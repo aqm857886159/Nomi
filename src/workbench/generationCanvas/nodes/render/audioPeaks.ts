@@ -2,6 +2,7 @@
 // 使用浏览器原生 Web Audio API `AudioContext.decodeAudioData` 计算每格峰值并归一化到 [0.12, 1]；
 // 平线只给真静音；读不出来（没有声轨、文件坏了、没有 AudioContext）是 null，界面不许画成平线或假的起伏。
 import pLimit from 'p-limit'
+import useSWRImmutable from 'swr/immutable'
 
 export const PEAK_FLOOR = 0.12
 
@@ -81,4 +82,12 @@ export async function decodeAudioPeaksFromUrl(url: string, barCount: number): Pr
       return null
     }
   })
+}
+
+/** 一段声音的峰值；还没解完是 undefined，读不出来是 null。 */
+export function useAudioPeaks(audioUrl: string, barCount: number): number[] | null | undefined {
+  return useSWRImmutable(
+    audioUrl ? (['audio-peaks', audioUrl, barCount] as const) : null,
+    ([, url, count]) => decodeAudioPeaksFromUrl(url, count),
+  ).data
 }

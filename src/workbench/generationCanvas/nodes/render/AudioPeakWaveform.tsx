@@ -6,7 +6,7 @@ import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '../../../../utils/cn'
 import { PEAK_FLOOR } from './audioPeaks'
-import { useAudioPeaks } from './useAudioPeaks'
+import { useAudioPeaks } from './audioPeaks'
 
 type AudioPeakWaveformProps = {
   audioUrl: string

@@ -1,6 +1,6 @@
 import useSWRImmutable from 'swr/immutable'
 import { readVideoHasSound } from '../../media/videoDurationProbe'
-import { useAudioPeaks } from '../generationCanvas/nodes/render/useAudioPeaks'
+import { useAudioPeaks } from '../generationCanvas/nodes/render/audioPeaks'
 import type { TimelineClip } from './timelineTypes'
 
 /** 波形每秒取多少个点：再密肉眼也分不出。 */

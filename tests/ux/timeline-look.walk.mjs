@@ -5,7 +5,7 @@
 // 零模型额度：隔离临时资料，仓库里的测试素材，屏外窗口。
 // 用法：pnpm run build && node tests/ux/timeline-look.walk.mjs [--out <截图目录>]
 //   环境：NOMI_WALK_LOCALE=zh-CN|en  NOMI_WALK_SCHEME=light|dark  ONLY=long,three,dragged,empty（只看其中几个项目）
-import { expect } from './_assert.mjs'
+import { expect, expectAbsent, proveProbe } from './_assert.mjs'
 import { carryToLane } from './_carryToLane.mjs'
 import { LONG_SHOT_COUNT, longTimeline, MUTED_SHOT, shotClipId, SILENT_SHOTS } from './_longTimeline.mjs'
 import { stationTimeout } from './_station-budget.mjs'
@@ -264,9 +264,11 @@ async function workOnLongFilm({ win, panel, now, clipAt }) {
   await tracksOf(panel).evaluate((tracks) => { tracks.scrollLeft = 0 })
   const uncut = (await read(shotClipId(3))).width
   const edge = await clipAt(shotClipId(3)).locator('.workbench-timeline-clip__handle--right').boundingBox()
+  await win.mouse.move(edge.x + 2, edge.y + 40)
+  const hint = await proveProbe(win.getByRole('tooltip'), '裁剪前指针停在这一段上，会弹出名字和时长')
   await dragBy(win, { x: edge.x + 2, y: edge.y + 40 }, -40, 0, async () => {
     await expect(clipAt(shotClipId(3)).locator('.workbench-timeline-clip__trim-tag')).toHaveText(/^0:0[0-3]\.\d\d\u3000\u22120:0\d\.\d\d$/, { timeout })
-    await expect(win.getByRole('tooltip')).toHaveCount(0)
+    await expectAbsent(win.getByRole('tooltip'), { provenBy: hint, message: '裁剪时只留裁剪那一条提示' })
     await snapTo(win, '06-trimming')
   })
   ok('裁剪时写着裁完多长、少了多少')
