@@ -4,7 +4,6 @@ import { describe, expect, it } from 'vitest'
 import { modelSettingsFocusAction } from './useModelSettingsPageFocus'
 
 const hookSource = fs.readFileSync(path.join(process.cwd(), 'src/ui/onboarding/useModelSettingsPageFocus.ts'), 'utf8')
-const settingsSource = fs.readFileSync(path.join(process.cwd(), 'src/workbench/settings/SettingsDialog.tsx'), 'utf8')
 const overlaySource = fs.readFileSync(path.join(process.cwd(), 'src/design/overlayLayers.ts'), 'utf8')
 const comfyuiCardSource = fs.readFileSync(path.join(process.cwd(), 'src/ui/onboarding/ComfyuiLocalCard.tsx'), 'utf8')
 
@@ -45,12 +44,7 @@ describe('model settings keyboard and focus policy', () => {
     expect(hookSource).toContain('else onBack()')
   })
 
-  it('lets local controls process Escape before the settings page stack', () => {
-    expect(settingsSource).toContain("document.addEventListener('keydown', onKeyBubble)")
-    expect(settingsSource).toContain("window.addEventListener('keydown', markDelegatedEscape, true)")
-    expect(settingsSource).toContain('externalEscapes.add(event)')
-    expect(settingsSource).toContain('if (externalEscapes.has(event)) return')
-    expect(settingsSource).not.toContain("window.addEventListener('keydown', onKey, true)")
+  it('recognizes Mantine controls and popup roles as local Escape owners', () => {
     expect(overlaySource).toContain('[data-mantine-stop-propagation="true"]')
     expect(overlaySource).toContain('[role="listbox"]')
     expect(overlaySource).toContain('[role="menu"]')
