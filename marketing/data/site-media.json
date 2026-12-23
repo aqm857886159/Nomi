@@ -26,11 +26,123 @@
     }
   },
   {
+    "source": "skills/curated-3pm-crash-lit-desk/assets/cover.webp",
+    "sourceHash": "0f84ac945806041a",
+    "files": {
+      "640": "/assets/library/curated-3pm-crash-lit-desk-640.webp",
+      "1280": "/assets/library/curated-3pm-crash-lit-desk-1280.webp"
+    }
+  },
+  {
+    "source": "skills/curated-absorption-time-lapse-hydrating-serum/assets/cover.webp",
+    "sourceHash": "c70b07c799f8da2b",
+    "files": {
+      "640": "/assets/library/curated-absorption-time-lapse-hydrating-serum-640.webp",
+      "1280": "/assets/library/curated-absorption-time-lapse-hydrating-serum-1280.webp"
+    }
+  },
+  {
+    "source": "skills/curated-bathroom-mirror-skincare-truth/assets/cover.webp",
+    "sourceHash": "1f3880db929bb0c2",
+    "files": {
+      "640": "/assets/library/curated-bathroom-mirror-skincare-truth-640.webp",
+      "1280": "/assets/library/curated-bathroom-mirror-skincare-truth-1280.webp"
+    }
+  },
+  {
+    "source": "skills/curated-black-serum-cold-marble/assets/cover.webp",
+    "sourceHash": "70e9d37188af3102",
+    "files": {
+      "640": "/assets/library/curated-black-serum-cold-marble-640.webp",
+      "1280": "/assets/library/curated-black-serum-cold-marble-1280.webp"
+    }
+  },
+  {
+    "source": "skills/curated-boardwalk-eyewear-heat-haze/assets/cover.webp",
+    "sourceHash": "51dcd1373c3d9b52",
+    "files": {
+      "640": "/assets/library/curated-boardwalk-eyewear-heat-haze-640.webp",
+      "1280": "/assets/library/curated-boardwalk-eyewear-heat-haze-1280.webp"
+    }
+  },
+  {
+    "source": "skills/curated-burnt-tongue-steady-sip/assets/cover.webp",
+    "sourceHash": "be5143e53f13489a",
+    "files": {
+      "640": "/assets/library/curated-burnt-tongue-steady-sip-640.webp",
+      "1280": "/assets/library/curated-burnt-tongue-steady-sip-1280.webp"
+    }
+  },
+  {
+    "source": "skills/curated-candle-cozy-rainy-night/assets/cover.webp",
+    "sourceHash": "e4b94bfbb08a24b9",
+    "files": {
+      "640": "/assets/library/curated-candle-cozy-rainy-night-640.webp",
+      "1280": "/assets/library/curated-candle-cozy-rainy-night-1280.webp"
+    }
+  },
+  {
+    "source": "skills/curated-candle-midnight-library/assets/cover.webp",
+    "sourceHash": "abf12d843b5199f2",
+    "files": {
+      "640": "/assets/library/curated-candle-midnight-library-640.webp",
+      "1280": "/assets/library/curated-candle-midnight-library-1280.webp"
+    }
+  },
+  {
     "source": "skills/curated-candle-mood/assets/cover.png",
     "sourceHash": "39194505091ccd01",
     "files": {
       "640": "/assets/library/curated-candle-mood-640.webp",
       "1280": "/assets/library/curated-candle-mood-1280.webp"
+    }
+  },
+  {
+    "source": "skills/curated-candle-wax-press/assets/cover.webp",
+    "sourceHash": "9736682baa51bfe4",
+    "files": {
+      "640": "/assets/library/curated-candle-wax-press-640.webp",
+      "1280": "/assets/library/curated-candle-wax-press-1280.webp"
+    }
+  },
+  {
+    "source": "skills/curated-candlelit-vinyl-wind-down/assets/cover.webp",
+    "sourceHash": "324d1f353aa92c42",
+    "files": {
+      "640": "/assets/library/curated-candlelit-vinyl-wind-down-640.webp",
+      "1280": "/assets/library/curated-candlelit-vinyl-wind-down-1280.webp"
+    }
+  },
+  {
+    "source": "skills/curated-car-vlog-supplement-confession/assets/cover.webp",
+    "sourceHash": "d3baf153bbac7f40",
+    "files": {
+      "640": "/assets/library/curated-car-vlog-supplement-confession-640.webp",
+      "1280": "/assets/library/curated-car-vlog-supplement-confession-1280.webp"
+    }
+  },
+  {
+    "source": "skills/curated-chocolate-fold-and-crackle/assets/cover.webp",
+    "sourceHash": "30686779595106b9",
+    "files": {
+      "640": "/assets/library/curated-chocolate-fold-and-crackle-640.webp",
+      "1280": "/assets/library/curated-chocolate-fold-and-crackle-1280.webp"
+    }
+  },
+  {
+    "source": "skills/curated-cluttered-desk-candle-reset/assets/cover.webp",
+    "sourceHash": "9eec4dafdf9a6942",
+    "files": {
+      "640": "/assets/library/curated-cluttered-desk-candle-reset-640.webp",
+      "1280": "/assets/library/curated-cluttered-desk-candle-reset-1280.webp"
+    }
+  },
+  {
+    "source": "skills/curated-coffee-bloom-resurrection/assets/cover.webp",
+    "sourceHash": "afa5a67f5ae868d6",
+    "files": {
+      "640": "/assets/library/curated-coffee-bloom-resurrection-640.webp",
+      "1280": "/assets/library/curated-coffee-bloom-resurrection-1280.webp"
     }
   },
   {
@@ -42,11 +154,147 @@
     }
   },
   {
+    "source": "skills/curated-cold-brew-pour-cascade/assets/cover.webp",
+    "sourceHash": "1c764cf16c4e962d",
+    "files": {
+      "640": "/assets/library/curated-cold-brew-pour-cascade-640.webp",
+      "1280": "/assets/library/curated-cold-brew-pour-cascade-1280.webp"
+    }
+  },
+  {
+    "source": "skills/curated-conservatory-serum-calm/assets/cover.webp",
+    "sourceHash": "0658fc1ad6367b3a",
+    "files": {
+      "640": "/assets/library/curated-conservatory-serum-calm-640.webp",
+      "1280": "/assets/library/curated-conservatory-serum-calm-1280.webp"
+    }
+  },
+  {
+    "source": "skills/curated-cracked-heels-glass-floor/assets/cover.webp",
+    "sourceHash": "97863b71ba6ea446",
+    "files": {
+      "640": "/assets/library/curated-cracked-heels-glass-floor-640.webp",
+      "1280": "/assets/library/curated-cracked-heels-glass-floor-1280.webp"
+    }
+  },
+  {
+    "source": "skills/curated-cross-section-cutaway-cold-brew-filter/assets/cover.webp",
+    "sourceHash": "304eac9c2271bbd1",
+    "files": {
+      "640": "/assets/library/curated-cross-section-cutaway-cold-brew-filter-640.webp",
+      "1280": "/assets/library/curated-cross-section-cutaway-cold-brew-filter-1280.webp"
+    }
+  },
+  {
+    "source": "skills/curated-desk-coffee-morning-ritual/assets/cover.webp",
+    "sourceHash": "68b7bde612845363",
+    "files": {
+      "640": "/assets/library/curated-desk-coffee-morning-ritual-640.webp",
+      "1280": "/assets/library/curated-desk-coffee-morning-ritual-1280.webp"
+    }
+  },
+  {
+    "source": "skills/curated-dull-skin-to-glow/assets/cover.webp",
+    "sourceHash": "99a4e80eecd58992",
+    "files": {
+      "640": "/assets/library/curated-dull-skin-to-glow-640.webp",
+      "1280": "/assets/library/curated-dull-skin-to-glow-1280.webp"
+    }
+  },
+  {
+    "source": "skills/curated-espresso-slow-pour/assets/cover.webp",
+    "sourceHash": "6e7aee8bcd19c17e",
+    "files": {
+      "640": "/assets/library/curated-espresso-slow-pour-640.webp",
+      "1280": "/assets/library/curated-espresso-slow-pour-1280.webp"
+    }
+  },
+  {
+    "source": "skills/curated-expectation-vs-reality-candle/assets/cover.webp",
+    "sourceHash": "b23a2f766b2429d3",
+    "files": {
+      "640": "/assets/library/curated-expectation-vs-reality-candle-640.webp",
+      "1280": "/assets/library/curated-expectation-vs-reality-candle-1280.webp"
+    }
+  },
+  {
+    "source": "skills/curated-exploded-assembly-reveal-clean-burn-candle/assets/cover.webp",
+    "sourceHash": "35a3071a8c4bfc81",
+    "files": {
+      "640": "/assets/library/curated-exploded-assembly-reveal-clean-burn-candle-640.webp",
+      "1280": "/assets/library/curated-exploded-assembly-reveal-clean-burn-candle-1280.webp"
+    }
+  },
+  {
+    "source": "skills/curated-eyewear-desert-noon/assets/cover.webp",
+    "sourceHash": "6e10600dfc0e1223",
+    "files": {
+      "640": "/assets/library/curated-eyewear-desert-noon-640.webp",
+      "1280": "/assets/library/curated-eyewear-desert-noon-1280.webp"
+    }
+  },
+  {
     "source": "skills/curated-eyewear-light/assets/cover.png",
     "sourceHash": "8f8821e66ada69ca",
     "files": {
       "640": "/assets/library/curated-eyewear-light-640.webp",
       "1280": "/assets/library/curated-eyewear-light-1280.webp"
+    }
+  },
+  {
+    "source": "skills/curated-foggy-lens-sharp-city/assets/cover.webp",
+    "sourceHash": "c0b6e82eccb667bd",
+    "files": {
+      "640": "/assets/library/curated-foggy-lens-sharp-city-640.webp",
+      "1280": "/assets/library/curated-foggy-lens-sharp-city-1280.webp"
+    }
+  },
+  {
+    "source": "skills/curated-foggy-lens-to-sharp/assets/cover.webp",
+    "sourceHash": "a9aff09e429e7292",
+    "files": {
+      "640": "/assets/library/curated-foggy-lens-to-sharp-640.webp",
+      "1280": "/assets/library/curated-foggy-lens-to-sharp-1280.webp"
+    }
+  },
+  {
+    "source": "skills/curated-gadget-foam-cradle/assets/cover.webp",
+    "sourceHash": "17206ceb217f0594",
+    "files": {
+      "640": "/assets/library/curated-gadget-foam-cradle-640.webp",
+      "1280": "/assets/library/curated-gadget-foam-cradle-1280.webp"
+    }
+  },
+  {
+    "source": "skills/curated-glow-up-transformation-whip/assets/cover.webp",
+    "sourceHash": "9a247e6de9884700",
+    "files": {
+      "640": "/assets/library/curated-glow-up-transformation-whip-640.webp",
+      "1280": "/assets/library/curated-glow-up-transformation-whip-1280.webp"
+    }
+  },
+  {
+    "source": "skills/curated-green-screen-spec-reveal/assets/cover.webp",
+    "sourceHash": "a35bf8b7a095dc97",
+    "files": {
+      "640": "/assets/library/curated-green-screen-spec-reveal-640.webp",
+      "1280": "/assets/library/curated-green-screen-spec-reveal-1280.webp"
+    }
+  },
+  {
+    "source": "skills/curated-honey-drizzle-on-toast/assets/cover.webp",
+    "sourceHash": "53df8ab36da27353",
+    "files": {
+      "640": "/assets/library/curated-honey-drizzle-on-toast-640.webp",
+      "1280": "/assets/library/curated-honey-drizzle-on-toast-1280.webp"
+    }
+  },
+  {
+    "source": "skills/curated-pov-morning-skincare-drop/assets/cover.webp",
+    "sourceHash": "2ec94a7721dcf84b",
+    "files": {
+      "640": "/assets/library/curated-pov-morning-skincare-drop-640.webp",
+      "1280": "/assets/library/curated-pov-morning-skincare-drop-1280.webp"
     }
   },
   {
@@ -87,6 +335,110 @@
     "files": {
       "640": "/assets/library/curated-product-unboxing-640.webp",
       "1280": "/assets/library/curated-product-unboxing-1280.webp"
+    }
+  },
+  {
+    "source": "skills/curated-rain-slick-city-run-at-dusk/assets/cover.webp",
+    "sourceHash": "be41622a1ca08e93",
+    "files": {
+      "640": "/assets/library/curated-rain-slick-city-run-at-dusk-640.webp",
+      "1280": "/assets/library/curated-rain-slick-city-run-at-dusk-1280.webp"
+    }
+  },
+  {
+    "source": "skills/curated-ramen-steam-ritual/assets/cover.webp",
+    "sourceHash": "cc3bdf42791b738a",
+    "files": {
+      "640": "/assets/library/curated-ramen-steam-ritual-640.webp",
+      "1280": "/assets/library/curated-ramen-steam-ritual-1280.webp"
+    }
+  },
+  {
+    "source": "skills/curated-scuffed-soles-clean-strike/assets/cover.webp",
+    "sourceHash": "f897416107264a1b",
+    "files": {
+      "640": "/assets/library/curated-scuffed-soles-clean-strike-640.webp",
+      "1280": "/assets/library/curated-scuffed-soles-clean-strike-1280.webp"
+    }
+  },
+  {
+    "source": "skills/curated-sneaker-tissue-reveal/assets/cover.webp",
+    "sourceHash": "18b9b63113b35c59",
+    "files": {
+      "640": "/assets/library/curated-sneaker-tissue-reveal-640.webp",
+      "1280": "/assets/library/curated-sneaker-tissue-reveal-1280.webp"
+    }
+  },
+  {
+    "source": "skills/curated-sneaker-unboxing-on-stairs/assets/cover.webp",
+    "sourceHash": "25e667bb59226f2d",
+    "files": {
+      "640": "/assets/library/curated-sneaker-unboxing-on-stairs-640.webp",
+      "1280": "/assets/library/curated-sneaker-unboxing-on-stairs-1280.webp"
+    }
+  },
+  {
+    "source": "skills/curated-sneaker-wet-concrete/assets/cover.webp",
+    "sourceHash": "c9ebfce58408634d",
+    "files": {
+      "640": "/assets/library/curated-sneaker-wet-concrete-640.webp",
+      "1280": "/assets/library/curated-sneaker-wet-concrete-1280.webp"
+    }
+  },
+  {
+    "source": "skills/curated-sparkling-citrus-burst/assets/cover.webp",
+    "sourceHash": "a2a32de8f17db3aa",
+    "files": {
+      "640": "/assets/library/curated-sparkling-citrus-burst-640.webp",
+      "1280": "/assets/library/curated-sparkling-citrus-burst-1280.webp"
+    }
+  },
+  {
+    "source": "skills/curated-sunrise-pour-over-ritual/assets/cover.webp",
+    "sourceHash": "21dc73d330b6028f",
+    "files": {
+      "640": "/assets/library/curated-sunrise-pour-over-ritual-640.webp",
+      "1280": "/assets/library/curated-sunrise-pour-over-ritual-1280.webp"
+    }
+  },
+  {
+    "source": "skills/curated-thermal-data-overlay-smart-mug/assets/cover.webp",
+    "sourceHash": "31d16c66dd2d5b24",
+    "files": {
+      "640": "/assets/library/curated-thermal-data-overlay-smart-mug-640.webp",
+      "1280": "/assets/library/curated-thermal-data-overlay-smart-mug-1280.webp"
+    }
+  },
+  {
+    "source": "skills/curated-this-or-that-sneaker-split/assets/cover.webp",
+    "sourceHash": "16993c582ea7d7ab",
+    "files": {
+      "640": "/assets/library/curated-this-or-that-sneaker-split-640.webp",
+      "1280": "/assets/library/curated-this-or-that-sneaker-split-1280.webp"
+    }
+  },
+  {
+    "source": "skills/curated-try-on-eyewear-street-spin/assets/cover.webp",
+    "sourceHash": "fa831aa7125963d3",
+    "files": {
+      "640": "/assets/library/curated-try-on-eyewear-street-spin-640.webp",
+      "1280": "/assets/library/curated-try-on-eyewear-street-spin-1280.webp"
+    }
+  },
+  {
+    "source": "skills/curated-watch-drawer-slide/assets/cover.webp",
+    "sourceHash": "9473b65d37bde76e",
+    "files": {
+      "640": "/assets/library/curated-watch-drawer-slide-640.webp",
+      "1280": "/assets/library/curated-watch-drawer-slide-1280.webp"
+    }
+  },
+  {
+    "source": "skills/curated-x-ray-energy-return-running-midsole/assets/cover.webp",
+    "sourceHash": "fc3e61bfbeb1ee84",
+    "files": {
+      "640": "/assets/library/curated-x-ray-energy-return-running-midsole-640.webp",
+      "1280": "/assets/library/curated-x-ray-energy-return-running-midsole-1280.webp"
     }
   },
   {
@@ -611,19 +963,6 @@
     }
   },
   {
-    "source": "skills/seedance-2-prompt-guide/assets/cover.png",
-    "sourceHash": "26e44f7a27d46d92",
-    "files": {
-      "640": "/assets/library/seedance-2-prompt-guide-640.webp",
-      "1280": "/assets/library/seedance-2-prompt-guide-1280.webp"
-    },
-    "artworkHash": "7ccd8f262592af02",
-    "fileHashes": {
-      "640": "2fc496281f2e4f47",
-      "1280": "3d7cdbcdb4fcb99d"
-    }
-  },
-  {
     "source": "skills/skill-author/assets/cover.png",
     "sourceHash": "98e964c2613a752f",
     "files": {
@@ -673,19 +1012,6 @@
     "fileHashes": {
       "640": "b6a57f9b8d93d69d",
       "1280": "b7f1e751cd900dd1"
-    }
-  },
-  {
-    "source": "skills/workbench-storyboard-planner/assets/cover.png",
-    "sourceHash": "9a1f04044b527cb5",
-    "files": {
-      "640": "/assets/library/workbench-storyboard-planner-640.webp",
-      "1280": "/assets/library/workbench-storyboard-planner-1280.webp"
-    },
-    "artworkHash": "91dab63dc0228fa0",
-    "fileHashes": {
-      "640": "a8756c240910a260",
-      "1280": "21383ce701873170"
     }
   },
   {
