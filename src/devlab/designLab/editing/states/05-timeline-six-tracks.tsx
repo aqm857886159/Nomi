@@ -37,8 +37,8 @@ const SIX_TRACKS: TimelineTrack[] = [
 
 function SixTracks({ down = 0, right = 0 }: { down?: number; right?: number }): JSX.Element {
   React.useMemo(() => {
-    // 读档只认得三条轨，六条是把列表直接换掉：将来能加轨道时就长这样。
-    useWorkbenchStore.setState({ timeline: { ...labTimeline(), scale: 3.2, playheadFrame: 75, transitions: [], tracks: SIX_TRACKS } as KernelTimeline, selectedTimelineClipIds: [], selectedTextClipId: '' })
+    // 读档只认得三条轨，内核也造不出六条（类型上对不上，所以硬转一次）：把列表直接换掉，将来能加轨道时就长这样。
+    useWorkbenchStore.setState({ timeline: { ...labTimeline(), scale: 3.2, playheadFrame: 75, transitions: [], tracks: SIX_TRACKS } as unknown as KernelTimeline, selectedTimelineClipIds: [], selectedTextClipId: '' })
   }, [])
   const stage = React.useRef<HTMLDivElement>(null)
   React.useLayoutEffect(() => { stage.current?.querySelector('.workbench-timeline__tracks')?.scrollTo(right, down) }, [down, right])
