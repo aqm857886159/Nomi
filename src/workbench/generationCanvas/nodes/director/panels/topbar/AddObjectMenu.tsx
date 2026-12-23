@@ -32,7 +32,7 @@ import { usePanoramaImport } from '../usePanoramaImport'
 const LIGHT_TYPES: DirectorLightType[] = ['directional', 'point', 'spot']
 type Sub = 'character' | 'crowd' | 'camera' | 'light' | null
 
-export function AddObjectMenu({ onOpenAssets }: { onOpenAssets: () => void }): JSX.Element {
+export function AddObjectMenu({ onOpenAssets, onActionPreviewReady }: { onOpenAssets: () => void; onActionPreviewReady?: () => void }): JSX.Element {
   const { t } = useTranslation()
   const store = useDirectorStoreApi()
   const apiRef = useViewportApi()
@@ -225,6 +225,7 @@ export function AddObjectMenu({ onOpenAssets }: { onOpenAssets: () => void }): J
         title={t('director.action.crowdModalTitle')}
         confirmLabel={(name) => t('director.action.useNamed', { name })}
         onPick={(entry) => setCrowdAction(entry.id)}
+        onPreviewReady={onActionPreviewReady}
       />
       {panoramaStatus}
       <input

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { createDefaultComposition } from '../../timeline/composition'
+import { createDefaultTimeline } from '../../timeline/kernel/timelineSavedForm'
 import { normalizePayload } from '../../project/projectNormalize'
 import { createDefaultWorkbenchProjectPayload } from '../../project/projectRecordSchema'
 import { useWorkbenchStore } from '../../workbenchStore'
@@ -20,7 +20,7 @@ function design(documentId: string, value: StoryboardPlan, committed = false): S
   return { id: `${documentId}-${value.title}`, documentId, title: value.title, plan: value, committed, status: committed ? 'committed' : 'draft', sourceDocumentUpdatedAt: 1, createdAt: 1, updatedAt: 1 }
 }
 function reset() {
-  useWorkbenchStore.setState({ workbenchDocuments: [{ id: DOC, version: 1, title: '', contentJson: { type: 'doc', content: [] }, updatedAt: 1 }], activeDocumentId: DOC, storyboardDesignsByDocumentId: {}, activeStoryboardId: null, timeline: createDefaultComposition() })
+  useWorkbenchStore.setState({ workbenchDocuments: [{ id: DOC, version: 1, title: '', contentJson: { type: 'doc', content: [] }, updatedAt: 1 }], activeDocumentId: DOC, storyboardDesignsByDocumentId: {}, activeStoryboardId: null, timeline: createDefaultTimeline() })
 }
 describe('分镜方案生命周期（单一 owner）', () => {
   beforeEach(reset)

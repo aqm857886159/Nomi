@@ -8,7 +8,6 @@ import { WorkspaceManifestLockBusyError } from "../../workspace/workspaceManifes
 import { WORKSPACE_MANIFEST_BUSY_ERROR_NAME } from "./workspaceBusy";
 import {
   CODE_CLASS_NAME,
-  createStructuredIpcFailure,
   ipcInvokeFailure,
   isCodeClassName,
   readIpcFailureMessage,
@@ -74,22 +73,7 @@ describe("ipcInvokeFailure：读回主进程那个错误", () => {
     expect(ipcInvokeFailure({ message: "Error invoking remote method 'x': Error: y" })).toBeNull();
   });
 
-  it("readStructuredIpcFailure：结构化载体（StructuredIpcFailure / IpcResult / NomiErrorCode）优先于外壳文本", () => {
-    const carrier = createStructuredIpcFailure({
-      channel: "nomi:tasks:run",
-      name: "AssetInvalidError",
-      code: "EASSET",
-      message: "NOMI_ERR::asset-invalid::图片不可用",
-    });
-    expect(readStructuredIpcFailure(carrier)).toEqual({
-      channel: "nomi:tasks:run",
-      name: "AssetInvalidError",
-      code: "EASSET",
-      errorCode: "asset-invalid",
-      message: "NOMI_ERR::asset-invalid::图片不可用",
-    });
-    expect(readIpcFailureMessage(carrier)).toBe("NOMI_ERR::asset-invalid::图片不可用");
-
+  it("readStructuredIpcFailure：结构化载体（IpcResult / NomiErrorCode）优先于外壳文本", () => {
     const ipcResultErr = new IpcResultError("project-save-failed", { kind: "busy", message: "save busy" });
     expect(readStructuredIpcFailure(ipcResultErr)).toEqual({
       channel: "",
@@ -97,6 +81,7 @@ describe("ipcInvokeFailure：读回主进程那个错误", () => {
       code: "busy",
       message: "save busy",
     });
+    expect(readIpcFailureMessage(ipcResultErr)).toBe("save busy");
     expect(readStructuredIpcFailure({ ok: false, error: "save-locked", reason: { code: "EBUSY", message: "Error invoking remote method 'nomi:projects:save-async': Error: locked" } })).toEqual({
       channel: "",
       name: "IpcResultError",

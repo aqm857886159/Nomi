@@ -1,4 +1,6 @@
 import React from 'react'
+import { useTranslation } from 'react-i18next'
+import { showInfoToast } from '../../utils/showInfoToast'
 import { isApimartKeyCandidate, type VendorBalanceCheck, type VendorBalanceFailure, type VendorReportedBalance } from '../../../electron/shared/contracts/vendorAccountBalance'
 import { getDesktopBridge } from '../../desktop/bridge'
 import { APIMART_CONNECTED_EVENT, persistApimartOpenedAt } from './apimartConnectRoute'
@@ -23,6 +25,7 @@ function receivedStage(result: Extract<VendorBalanceCheck, {status: 'received'}>
 }
 
 export function useApimartVerification(onSaved: () => void) {
+  const { t } = useTranslation()
   const [stage, setStage] = React.useState<Stage>('idle')
   const [suffix, setSuffix] = React.useState('')
   const [received, setReceived] = React.useState<Extract<VendorBalanceCheck, {status: 'received'}> | null>(null)
@@ -39,8 +42,7 @@ export function useApimartVerification(onSaved: () => void) {
   const check = React.useCallback(async (raw?: string) => {
     if (inFlight.current) return
     const key = normalizeApimartKeyInput(raw)
-    const isDirectSubmission = raw !== undefined
-    if (isDirectSubmission && (!key || !isApimartKeyCandidate(key))) {
+    if (raw !== undefined && (!key || !isApimartKeyCandidate(key))) {
       candidate.current = ''
       verifySucceededReported.current = false
       setSuffix('')
@@ -59,15 +61,21 @@ export function useApimartVerification(onSaved: () => void) {
     }
     setReceived(null)
     setStage('checking')
+    const fail = (failure: VendorBalanceFailure | 'keychain') => {
+      if (failure !== 'keychain') candidate.current = ''
+      setStage(failure)
+      const reason = failure === 'invalid' ? 'auth' : failure === 'offline' ? 'network' : 'unknown'
+      if (key) trackOnboardingStep({ step: 'verify_failed', providerClass: 'builtin', problem: generationIdentity(reason) })
+    }
     inFlight.current = true
     try {
       const result = key
         ? await catalog.upsertVendorApiKey('apimart', { apiKey: key, enabled: false, source: 'apimart-connect' }) as VendorBalanceCheck
         : await catalog.recheckApimartBalance?.()
-      candidate.current = ''
       if (result?.status === 'received') persistApimartOpenedAt(0)
       if (!mounted.current) return
       if (result?.status === 'received') {
+        candidate.current = ''
         const { checkedKeyId, keyQuota: quota } = result
         if (quota && isExhaustedBalance(quota)) exhaustedQuotas.current.set(checkedKeyId, quota)
         else if (quota?.unlimited || (quota?.remainCredits ?? 0) > 0) exhaustedQuotas.current.delete(checkedKeyId)
@@ -83,25 +91,12 @@ export function useApimartVerification(onSaved: () => void) {
         } else if (key) {
           trackOnboardingStep({ step: 'verify_failed', providerClass: 'builtin', problem: generationIdentity('balance') })
         }
-      } else {
-        const failedStage = result?.status ?? 'unavailable'
-        setStage(failedStage)
-        if (key) {
-          const problem = failedStage === 'invalid' ? generationIdentity('auth') : failedStage === 'offline' ? generationIdentity('network') : generationIdentity('unknown')
-          trackOnboardingStep({ step: 'verify_failed', providerClass: 'builtin', problem })
-        }
-      }
+      } else fail(result?.status ?? 'unavailable')
     } catch (error) {
       if (!mounted.current) return
-      if (/system (keychain|secure storage)|could not be encrypted/i.test(String(error))) {
-        setStage('keychain')
-        if (key) trackOnboardingStep({ step: 'verify_failed', providerClass: 'builtin', problem: generationIdentity('unknown') })
-      } else {
-        candidate.current = ''
-        const isInvalid = String(error).includes('apimart-key-invalid')
-        setStage(isInvalid ? 'invalid' : 'unavailable')
-        if (key) trackOnboardingStep({ step: 'verify_failed', providerClass: 'builtin', problem: generationIdentity(isInvalid ? 'auth' : 'unknown') })
-      }
+      const message = String(error)
+      if (/system (keychain|secure storage)|could not be encrypted/i.test(message)) fail('keychain')
+      else fail(message.includes('apimart-key-invalid') ? 'invalid' : 'unavailable')
     } finally {
       inFlight.current = false
     }
@@ -123,13 +118,18 @@ export function useApimartVerification(onSaved: () => void) {
     }
   }, [check, stage])
   React.useEffect(() => {
-    if (stage !== 'passed') return
+    if (stage !== 'passed' || !received) return
     const timer = window.setTimeout(() => {
-      window.dispatchEvent(new CustomEvent(APIMART_CONNECTED_EVENT, { detail: { remainCredits: received?.accountBalance?.remainCredits ?? null, unlimited: received?.accountBalance?.unlimited ?? null } }))
+      const { accountBalance, keyQuota } = received
+      const balanceUnavailable = accountBalance === null && keyQuota === null
+      const { remainCredits = null, unlimited = null } = accountBalance ?? {}
+      const detail = { remainCredits, unlimited, balanceUnavailable }
+      window.dispatchEvent(new CustomEvent(APIMART_CONNECTED_EVENT, { detail }))
       onSaved()
+      if (balanceUnavailable) showInfoToast(t('modelSetup.apimartVerification.savedBalanceUnavailable'))
     }, 450)
     return () => window.clearTimeout(timer)
-  }, [stage, received, onSaved])
+  }, [stage, received, onSaved, t])
   return { stage, suffix, received, check, retry: () => check(stage === 'keychain' ? candidate.current : undefined),
     reset: () => { setStage('idle'); setSuffix(''); candidate.current = ''; verifySucceededReported.current = false } }
 }

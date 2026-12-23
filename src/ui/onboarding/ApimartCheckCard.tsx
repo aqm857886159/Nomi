@@ -2,22 +2,28 @@ import React from 'react'
 import { IconAlertTriangle, IconCheck, IconCircleDashed } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
 import type { VendorReportedBalance } from '../../../electron/shared/contracts/vendorAccountBalance'
-import { isExhaustedBalance } from './useApimartVerification'
+import { isExhaustedBalance, type useApimartVerification } from './useApimartVerification'
+import { formatApimartBalance } from './apimartBalance'
+import { ApimartBalanceNotice } from './ApimartTopUpNotice'
 import type { ApimartCatalogCounts } from './onboardingModelAvailability'
 
-export function ApimartCheckCard({ complete, token, account, counts }: {
-  complete: boolean
+type VerificationStage = ReturnType<typeof useApimartVerification>['stage']
+
+type CheckCardProps = {
   token: VendorReportedBalance | null
   account?: VendorReportedBalance | null
   counts: ApimartCatalogCounts
-}) {
-  const { t } = useTranslation()
-  const credits = (snapshot?: VendorReportedBalance | null) => {
-    if (!snapshot) return t('modelSetup.apimartVerification.unknown')
-    if (snapshot.unlimited) return t('modelSetup.apimartVerification.unlimited')
-    if (snapshot.remainCredits !== null) return t('modelSetup.apimartVerification.credits', { value: snapshot.remainCredits })
-    return t('modelSetup.apimartVerification.unspecifiedUnit', { value: snapshot.reportedBalance })
-  }
+} & (
+  | { stage: Extract<VerificationStage, 'checking' | 'passed'> }
+  | { stage: React.ComponentProps<typeof ApimartBalanceNotice>['kind']; recheck: () => void }
+)
+
+export function ApimartCheckCard(props: CheckCardProps) {
+  const { stage, token, account, counts } = props
+  const complete = stage !== 'checking'
+  const { t, i18n } = useTranslation()
+  const credits = (snapshot?: VendorReportedBalance | null) =>
+    formatApimartBalance(t, i18n.language, snapshot) ?? t('modelSetup.apimartVerification.unknown')
   const accountEmpty = isExhaustedBalance(account)
   const keyEmpty = isExhaustedBalance(token)
   const rows = [
@@ -39,6 +45,8 @@ export function ApimartCheckCard({ complete, token, account, counts }: {
         </li>
       })}
     </ul>
-    {!accountEmpty && !keyEmpty && <p className="text-caption text-nomi-ink-60">{t('modelSetup.apimartVerification.afterPaste')}</p>}
+    {'recheck' in props
+      ? <ApimartBalanceNotice kind={props.stage} recheck={props.recheck} />
+      : <p className="text-caption text-nomi-ink-60">{t('modelSetup.apimartVerification.afterPaste')}</p>}
   </>
 }

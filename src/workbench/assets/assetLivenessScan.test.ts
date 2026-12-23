@@ -25,7 +25,7 @@ import { useWorkbenchStore } from '../workbenchStore'
 import { clearHistory } from '../generationCanvas/events/canvasPatchHistory'
 import { restoreWorkbenchProjectPayload } from '../project/workbenchProjectSession'
 import * as projectContent from '../project/workbenchProjectContent'
-import { createDefaultTimeline } from '../timeline/timelineMath'
+import { createDefaultTimeline } from '../timeline/kernel/timelineSavedForm'
 import { buildClipFromAssetRef } from '../timeline/buildClipFromAssetRef'
 import type { WorkbenchProjectPayload } from '../project/projectRecordSchema'
 import type { AssetRef } from './assetTypes'
@@ -159,7 +159,7 @@ describe('经装配口：项目里各处挂着这份文件都算（真 store）'
     ['时间轴片段（素材库拖进来的，真构造器）', () => {
       const clip = buildClipFromAssetRef({ id: 'project-1:assets/generated/a.png', kind: 'image', name: 'a', renderUrl: url, source: 'project', origin: { source: 'project', ...target } }, { fps: 30, startFrame: 0 })
       const timeline = createDefaultTimeline()
-      useWorkbenchStore.getState().setTimeline({ ...timeline, tracks: timeline.tracks.map((track) => track.type === 'image' ? { ...track, clips: [clip!] } : track) })
+      useWorkbenchStore.getState().setTimeline({ ...timeline, tracks: timeline.tracks.map((track) => track.id === 'imageTrack' ? { ...track, clips: [clip!] } : track) })
       expect(JSON.stringify(useWorkbenchStore.getState().timeline)).toContain('a.png')
     }],
     ['助手输入框的引用', () => useWorkbenchStore.setState({ projectAgentReferences: [{ url }] } as never)],

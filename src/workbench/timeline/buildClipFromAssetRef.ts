@@ -1,14 +1,15 @@
 import type { AssetRef } from '../assets/assetTypes'
-import type { TimelineClip, TimelineTrackType } from './timelineTypes'
+import { assetSourceId } from './clipSource'
+import type { TimelineClip, TimelineClipType } from './timelineTypes'
 import i18n from '../../i18n'
 
-const DEFAULT_DURATION_SECONDS: Record<TimelineTrackType, number> = {
+const DEFAULT_DURATION_SECONDS: Record<TimelineClipType, number> = {
   image: 3,
   video: 5,
   audio: 10,
 }
 
-function fallbackLabel(kind: TimelineTrackType): string {
+function fallbackLabel(kind: TimelineClipType): string {
   if (kind === 'image') return i18n.t('assetLibrary.image')
   if (kind === 'video') return i18n.t('assetLibrary.video')
   return i18n.t('assetLibrary.audio')
@@ -39,7 +40,7 @@ export function buildClipFromAssetRef(
     ? DEFAULT_DURATION_SECONDS.image
     : probedSeconds ?? DEFAULT_DURATION_SECONDS[asset.kind]
   const frameCount = Math.max(1, Math.round(seconds * fps))
-  const sourceNodeId = `asset:${asset.id}`
+  const sourceNodeId = assetSourceId(asset.id)
   const thumbnailUrl = asset.kind === 'image' ? String(asset.thumbUrl || '').trim() : ''
 
   return {

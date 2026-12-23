@@ -12,7 +12,7 @@
     "canvas": "生产组件真窗截图（不进仓库）：走查 tests/ux/timeline-drag-real-shape.walk.mjs 的 seam-row（悬停轨道 / 悬停圆钮）、ins-after4、ins-pastend、ins-gap 逐帧图 × zh 亮 / zh 暗 / en 亮 / en 暗，1280×933，改前改后同屏对照",
     "source": "协调会话派工 L-timeline-drag-fixes（用户 12-16：「时间轴甚至都不能拖动」）"
   },
-  "designIntent": "拖片段换位置要成立：落点在空位就原样放下；压到别的片段或拖过片尾，就按顺序插入，片段在拖动中实时让位、松手紧排，不留洞。接缝圆钮不再盖在片段上抢裁剪把手，挪到片段上方、和转场块同一行；这一行对能加转场的轨道固定存在，拖动中行高不跳、圆钮隐藏。落位规则只由内核 insert-in-order 一处决定，补位与后推复用 remove(ripple) / ripple。",
+  "designIntent": "拖片段换位置要成立：落点在空位就原样放下；压到别的片段或拖到片尾，就按顺序插入，片段在拖动中实时让位，松手停在离落点最近的地方，总空位不变。接缝圆钮不再盖在片段上抢裁剪把手，挪到片段上方、和转场块同一行；这一行对能加转场的轨道固定存在，拖动中行高不跳、圆钮隐藏。落位规则只由内核 insert-in-order 一处决定，补位与后推复用 remove(ripple) / ripple。",
   "priorArt": [
     {
       "kind": "same-surface",
@@ -38,7 +38,7 @@
     {
       "url": "https://docs.dndkit.com/presets/sortable",
       "takeaway": "dnd-kit sortable 的排序策略面向等宽、连续排列的列表项，按相邻项交换。",
-      "decisionImpact": "不采用：我们的轨道有空位、按时间定位，不是等宽列表；只借「中心过邻居中点才换位」的判定习惯。"
+      "decisionImpact": "不采用：我们的轨道有空位、按时间定位，不是等宽列表；只借「边到邻居中点就换位」的判定习惯。"
     }
   ],
   "boundarySheet": [
@@ -136,7 +136,7 @@
     {
       "id": "drag.insert-live",
       "region": "时间轴轨道 · 拖动中",
-      "label": "压到别的片段就按顺序插入：被拖片段中心过邻居中点才换位，其余片段在拖动中实时让位，回拖复位，松手紧排",
+      "label": "压到别的片段就按顺序插入：被拖片段往后看末尾、往前看开头，到邻居中点就换位，其余片段在拖动中实时让位，回拖复位，松手停在离落点最近的地方",
       "change": "added",
       "states": [
         "zh-en",
