@@ -6,6 +6,8 @@
 
 租约锁把「拿着干活」和「续租」分成两件事交给调用方记：`withLock` 只拿和放，续租靠谁想起来自己写一个定时器。提交那一处没写，同步出图超过 30 秒就被当成丢锁。
 
+回归范围（两个发布版各跑过 45 秒回图）：v0.25.0 落图并存住，v0.25.1 不落图，就是 `387049fb7d` 带进来的。同一条同步路上的不只中转出图：自定义调用脚本（脚本里自己轮询的视频，几分钟都在锁里）、方舟 Seedream 与 Agnes 的出图改图、ElevenLabs / MiniMax / 豆包 / APIMart 的同步配音与音乐音效。
+
 ### 1. 归类表：bug → 直接原因 → 类
 
 | 提交 / bug | 直接原因 | 类 |
@@ -61,3 +63,7 @@
 
 - `electron/productionRun/submissionOutbox.test.ts`「锁丢失拒绝恢复」（不放松）
 - `electron/productionRun/productionRunRuntimeEnvelope.test.ts`（等锁到期限抛 busy）
+
+## 自查：真窗口对过的预测
+
+用 v0.25.1 构建造出卡住的项目（节点 error、任务 submitting、收据已在信封里），换本分支构建打开两次：节点成功并有图、任务 completed，两次一致，零新请求。所以恢复这一半不需要第二套代码，缺的只是续租。
