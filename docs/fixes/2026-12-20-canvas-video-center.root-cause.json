@@ -1,0 +1,60 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-20-canvas-video-center",
+  "context": { "kind": "not-context-related" },
+  "problem_type": "视频卡布局依赖封面是否存在",
+  "symptom": "没有独立封面的视频首帧可能偏离卡片中心。",
+  "direct_cause": "只有带封面的播放器外层铺满卡片，无封面时视频的百分比高度依赖一个自动高度的父元素。",
+  "class_root": "播放守卫把封面可用性当成了播放器的布局条件，原播放测试只覆盖有封面的播放头恢复。",
+  "affected_population": ["没有缩略图或缩略图与视频同址的节点"],
+  "scope_paths": ["src/workbench/generationCanvas/nodes/NodeVideoPlaybackGuard.tsx", "src/workbench/generationCanvas/nodes/NodeStageSurface.tsx"],
+  "entry_points": ["画布和列表大详情共用的节点视频预览"],
+  "external_sources": [],
+  "internal_only_reason": "W10-A #7881188806 指定卡内居中，布局归仓内视频卡组件。",
+  "invariants": ["有无封面都用同一个铺满卡片的播放器容器，视频等比居中。"],
+  "invariant_owner_layer": {
+    "layer": "src/workbench/generationCanvas/nodes/NodeVideoPlaybackGuard.tsx",
+    "tests": ["src/workbench/generationCanvas/nodes/NodeVideoPlaybackGuard.test.tsx"]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-03",
+  "doors": [
+    { "kind": "read", "path": "src/workbench/creation/storyboard/shotRow/StoryboardShotFrame.tsx", "symbol": "DeferredNodeVideo" },
+    { "kind": "read", "path": "src/workbench/generation/list/GenerationListParts.tsx", "symbol": "DeferredNodeVideo" },
+    { "kind": "read", "path": "src/workbench/generationCanvas/nodes/NodeStageSurface.tsx", "symbol": "NodeVideoPlaybackGuard" },
+    { "kind": "read", "path": "src/workbench/generationCanvas/nodes/NodeVideoPlaybackGuard.tsx", "symbol": "DeferredNodeVideo" },
+    { "kind": "read", "path": "src/workbench/generationCanvas/nodes/versionCards/NodeVersionCards.tsx", "symbol": "DeferredNodeVideo" }
+  ],
+  "door_reduction": { "before": 5, "after": 5, "why_not": "舞台负责选择预览，守卫负责节点播放器布局。分镜、列表缩略图和历史版本各自有独立容器，只共用延迟加载。" },
+  "generality_proof": "所有节点视频都经同一守卫，封面缺失或后补不再改变容器几何。",
+  "shared_boundaries": [
+    { "path": "src/workbench/generationCanvas/nodes/NodeVideoPlaybackGuard.tsx", "symbol": "NodeVideoPlaybackGuard", "responsibility": "统一视频和封面的卡内尺寸与对齐。" }
+  ],
+  "same_class_entry_points": [
+    { "path": "src/workbench/generationCanvas/nodes/NodeStageSurface.tsx", "entry_point": "NodeStageSurface", "disposition": "enforced", "evidence": "视频结果只渲染一个 NodeVideoPlaybackGuard。" },
+    { "path": "src/workbench/generationCanvas/nodes/versionCards/NodeVersionCards.tsx", "entry_point": "DeferredNodeVideo", "disposition": "not-affected", "evidence": "历史版本播放器已有独立的 absolute inset-0 容器。" }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "每次没有独立封面时都能进入原自动高度分支。",
+    "same_class_scan": ["door-map NodeVideoPlaybackGuard DeferredNodeVideo 核对节点舞台、历史版本、分镜与列表缩略图。"]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "src/workbench/generationCanvas/nodes/NodeVideoPlaybackGuard.tsx",
+    "invariant": "播放器在两种封面状态下均铺满相对定位的卡片并保持内容居中。",
+    "failure_mode": "封面只决定是否垫图，不能切换播放器容器的定位方式。",
+    "exception_policy": "none",
+    "strategy": "移除定位条件，守卫向封面和视频传递同一套尺寸和对齐类。",
+    "artifacts": ["src/workbench/generationCanvas/nodes/NodeVideoPlaybackGuard.tsx"]
+  },
+  "regression_tests": ["src/workbench/generationCanvas/nodes/NodeVideoPlaybackGuard.test.tsx"],
+  "class_regression_tests": ["src/workbench/generationCanvas/nodes/NodeVideoPlaybackGuard.test.tsx"],
+  "legacy_paths": { "status": "not-applicable", "removed_paths": [], "rationale": "原组件内统一有无封面的布局，未移除文件。" },
+  "dependency_lifecycle": { "decision": "not-applicable", "rationale": "视频卡内部布局由本地组件决定。", "exit_criteria": [] },
+  "migration": "现有视频节点直接使用相同布局，无存储变更。",
+  "residual_risks": ["真实窗口中横竖视频的像素位置待验证。"]
+}

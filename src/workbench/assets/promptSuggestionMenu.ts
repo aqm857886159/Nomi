@@ -1,0 +1,139 @@
+import { Extension, type Editor } from '@tiptap/core'
+import { closeHistory, isHistoryTransaction } from '@tiptap/pm/history'
+import { PluginKey, TextSelection, type EditorState } from '@tiptap/pm/state'
+import Suggestion, { exitSuggestion, findSuggestionMatch, type SuggestionMatch } from '@tiptap/suggestion'
+import { createContext, type ReactNode } from 'react'
+import type { LibraryPickerRow } from '../library/LibraryPicker'
+import type { LibraryPrompt } from '../api/promptLibraryApi'
+import type { PromptReference } from './promptMentions'
+import { replacePromptRange } from './promptTranslateDoc'
+
+export type PromptSlashRow = LibraryPickerRow & { prompt?: LibraryPrompt; skillKey?: string; disabledReason?: string; noMatchFallback?: true }
+export type PromptSlashSource = {
+  host: 'canvas'
+  assistIcon?: ReactNode
+  /** Only already-loaded rows. Filtering a draft cannot await a task. */
+  rows(query: string): readonly PromptSlashRow[]
+  onSelect(row: PromptSlashRow): void
+} | {
+  host: 'agent'
+  content: ReactNode
+  onOpenChange(open: boolean): void
+  onKeyDown(event: KeyboardEvent): boolean
+}
+
+export function isPromptCompositionKey(event: KeyboardEvent): boolean {
+  return event.isComposing || event.keyCode === 229
+}
+
+export type SuggestionKeys = { onKeyDown(event: KeyboardEvent): boolean }
+type Trigger = '@' | '/'
+type ActiveMatch = NonNullable<SuggestionMatch> & { char: Trigger }
+export const AgentSuggestionContext = createContext<{
+  editor: Editor
+  match: ActiveMatch
+} | null>(null)
+
+const keys = { '@': new PluginKey('promptMention'), '/': new PluginKey('promptSlash') }
+const triggers = Object.keys(keys) as Trigger[]
+
+export function activeSuggestion(state: EditorState): ActiveMatch | null {
+  for (const char of triggers) {
+    const match = keys[char].getState(state)
+    if (match?.active) return { char, range: match.range, query: match.query, text: match.text }
+  }
+  return null
+}
+
+export function isAnySuggestionOpen(state: EditorState): boolean {
+  return activeSuggestion(state) !== null
+}
+
+export function dismissSuggestion(editor: Editor): void {
+  if (editor.isDestroyed) return
+  const active = activeSuggestion(editor.state)
+  if (active) exitSuggestion(editor.view, keys[active.char])
+}
+
+export function insertSlash(editor: Editor): void {
+  if (editor.isDestroyed || !editor.isEditable) return
+  editor.view.focus()
+  if (activeSuggestion(editor.state)?.char === '/') return
+  const at = Math.min(editor.state.selection.to, editor.state.doc.content.size - 1)
+  const tr = editor.state.tr.insertText('/', at, at)
+  editor.view.dispatch(tr.setSelection(TextSelection.create(tr.doc, at + 1)).scrollIntoView())
+}
+
+/** A command consumes precisely its own trigger. Never write the entire draft back to the store. */
+export function selectSlashRow(
+  editor: Editor,
+  match: ActiveMatch,
+  source: { host: 'canvas' | 'agent'; onSelect(row: PromptSlashRow): void },
+  row: PromptSlashRow,
+  references: readonly PromptReference[],
+): void {
+  if (editor.isDestroyed || !editor.isEditable || editor.view.composing || row.disabledReason) return
+  const live = activeSuggestion(editor.state)
+  if (live?.char !== '/' || live.range.from !== match.range.from || live.text !== match.text) return
+  const { range } = live
+  const tr = source.host === 'canvas' && row.prompt
+    ? replacePromptRange(editor.state, range, row.prompt.prompt, references)
+    : editor.state.tr.deleteRange(range.from, range.to)
+  editor.view.dispatch(closeHistory(tr.setMeta(keys['/'], { exit: true })))
+  editor.view.dispatch(closeHistory(editor.state.tr))
+  editor.view.focus()
+  source.onSelect(row)
+}
+
+/** Suggestion owns matching, dismissed ranges and Escape. The editor owns the single visible list. */
+export function createPromptSuggestionMenu(options: {
+  enabled(char: Trigger): boolean
+  list(char: Trigger): SuggestionKeys | null
+}): Extension {
+  return Extension.create({
+    name: 'promptSuggestionMenu',
+    priority: 1100,
+    onBlur() { dismissSuggestion(this.editor) },
+    addProseMirrorPlugins() {
+      const editor = this.editor
+      return triggers.map(char => Suggestion({
+        editor, char, pluginKey: keys[char],
+        allowedPrefixes: null, // Chinese sentences don't need a space before a trigger.
+        allowSpaces: char === '/',
+        findSuggestionMatch(config) {
+          if (!options.enabled(char)) return null
+          const previous = keys[char].getState(editor.state)
+          if (editor.view.composing) return previous?.active ? previous : null
+          const text = config.$position.nodeBefore?.text ?? ''
+          const start = Math.max(text.lastIndexOf('/'), text.lastIndexOf('@'))
+          if (start < 0 || text[start] !== char) return null
+          if (char === '@') return findSuggestionMatch(config)
+          if (/:\/\S*$/.test(text)) return null
+          const to = config.$position.pos
+          return { range: { from: to - text.length + start, to }, text: text.slice(start), query: text.slice(start + 1) }
+        },
+        shouldShow({ transaction, range }) {
+          if (transaction.getMeta('preventUpdate') || transaction.getMeta('paste') ||
+              transaction.getMeta('promptReplacement') || isHistoryTransaction(transaction)) return false
+          const previous = keys[char].getState(editor.state)
+          if (previous?.active && previous.range.from === range.from) return true
+          // Moving the caret back into a literal slash, or restoring a draft, isn't a new trigger.
+          if (transaction.getMeta('promptCompositionEnd')) return true
+          const inserted = transaction.mapping.invert()
+          return transaction.docChanged && inserted.mapResult(range.from, 1).deleted && !inserted.mapResult(range.from, -1).deleted
+        },
+        render: () => ({
+          onKeyDown({ event, view }) {
+            if (isPromptCompositionKey(event) || view.composing) return false
+            if (event.key === 'Tab') { dismissSuggestion(editor); return false }
+            if (event.key === 'Escape') { event.stopPropagation(); return true }
+            if (!['ArrowUp', 'ArrowDown', 'Enter'].includes(event.key)) return false
+            event.stopPropagation()
+            if (!event.repeat || event.key !== 'Enter') options.list(char)?.onKeyDown(event)
+            return true // even while an @ source is loading or the filter matched nothing
+          },
+        }),
+      }))
+    },
+  })
+}

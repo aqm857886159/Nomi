@@ -76,12 +76,8 @@ await once(server, 'listening')
 const origin = `http://127.0.0.1:${server.address().port}`
 
 const readTipLines = (tip) => tip.evaluate((el) => {
-  const copy = el.cloneNode(true)
-  for (const hidden of copy.querySelectorAll('[role="tooltip"]')) hidden.remove()
-  const visibleText = (copy.textContent ?? '').replace(/\s+/g, ' ').trim()
-  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, {
-    acceptNode: (n) => (n.parentElement?.closest('[role="tooltip"]') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
-  })
+  const visibleText = (el.textContent ?? '').replace(/\s+/g, ' ').trim()
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
   const chars = []
   for (let n = walker.nextNode(); n; n = walker.nextNode()) {
     for (let i = 0; i < n.data.length; i += 1) {

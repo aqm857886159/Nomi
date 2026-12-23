@@ -950,7 +950,7 @@ export async function launchNomiApp(rawOptions = {}) {
     // 这里原先等过一次启动路由改写（09-12「热启动时 browserWindow 句柄随页面导航失效」）。那个归因不成立：
     // `app.browserWindow(win)` 的句柄活在主进程，不绑页面上下文。当时那句「Execution context was destroyed」
     // 与 10-18 起打包冒烟的间歇红是同一类——主进程正忙时 Playwright 的 evaluate 结果被 GC 收掉
-    // （"Promise was collected" 被改写成导航报错），已在共享边界修掉：patches/playwright-core@1.60.0.patch，
+    // （"Promise was collected" 被改写成导航报错），已在共享边界修掉：patches/playwright-core@1.66.0.patch，
     // 回归见 tests/ux/playwright-main-evaluate.e2e.mjs。等路由只是挪了时机，按 P1 同批删掉。
     const viewportSize = options.viewportSize ?? ACCEPTANCE_VIEWPORT
     // Native resize alone may be clamped by CI's display; bind Chromium content geometry too.

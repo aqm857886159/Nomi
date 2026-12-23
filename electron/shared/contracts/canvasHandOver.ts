@@ -19,3 +19,11 @@ export type HandOverShotsRequest = Readonly<{
 export type HandOverShotsReply = Readonly<{
   skipped?: ReadonlyArray<Readonly<{ shotId: string; failure: GenerationHandOverFailure }>>;
 }>;
+
+/**
+ * 主进程收回了交给画布、还没交到供应商的那几镜（Agent 停了生成 / 那一次出价关了）：告诉渲染层把队列里这几行当场收掉，
+ * 画布、生成列表不再写「排队中」。只报收回**成功**的运行记录号。
+ */
+export const CANVAS_SHOTS_WITHDRAWN_OP = "canvas.shots-withdrawn";
+
+export type CanvasShotsWithdrawnNotice = Readonly<{ projectId: string; runRecordIds: readonly string[] }>;

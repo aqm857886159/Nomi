@@ -1,0 +1,28 @@
+{
+  "name": "发版亮点与 CHANGELOG PR 核对审计",
+  "subject": "delivery.release-highlight-audit",
+  "lifecycle": "delivery",
+  "authority_kind": "decision",
+  "trust_domain": "tooling",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "scripts/lib/releaseHighlightAudit.mjs",
+    "symbol": "auditReleaseHighlights"
+  },
+  "write_api": [
+    {
+      "path": "scripts/lib/releaseHighlightAudit.mjs",
+      "symbol": "auditReleaseHighlights"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "scripts/prepare-release-showcase.node-test.mjs",
+  "allowed_consumers": [
+    "scripts/prepare-release-showcase.mjs",
+    "scripts/check-release-notes.ts",
+    "scripts/prepare-release-showcase.node-test.mjs"
+  ],
+  "since": "2026-12-23",
+  "notes": "按真实 git 改动文件分类发版 PR（不按提交标题前缀猜词），从 v0.25.3 起强校验 CHANGELOG 最新正式版每条带 #NNN PR 号并拦截纯测试/门岗/文档/脚本/CI PR。同 docs/fixes/2026-12-23-release-notes-pr-audit.root-cause.json。"
+}

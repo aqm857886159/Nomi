@@ -3,6 +3,7 @@ import path from "node:path";
 import { clampNumber } from "../core/browserViewUtils";
 import type { BrowserChromeMenuItem, BrowserChromeMenuItemPayload, BrowserChromeMenuPayload, BrowserChromeMenuRecord } from "../core/browserViewTypes";
 import { registerAppWindow } from "../../appWindowRegistry";
+import { installWindowNavigation } from "../../windowNavigation";
 
 const browserChromeMenusByWindow = new Map<number, BrowserChromeMenuRecord>();
 const browserChromeMenusByWebContents = new Map<number, BrowserChromeMenuRecord>();
@@ -202,7 +203,6 @@ export function showBrowserChromeMenu(
       if (!menuWindow.isDestroyed()) menuWindow.destroy();
       closeBrowserChromeMenu(record, null);
     });
-    menuWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     menuWindow.webContents.once("did-finish-load", () => {
       void menuWindow.webContents.executeJavaScript(BROWSER_CHROME_MENU_BEHAVIOR, true).catch(() => {
         closeBrowserChromeMenu(record, null);
@@ -216,6 +216,7 @@ export function showBrowserChromeMenu(
     // 恒被打回（2026-09-08 与素材盒浮层同一类根因）。登记表按角色判，不再看 URL 长相。
     const menuEntryUrl = `data:text/html;charset=utf-8,${encodeURIComponent(browserChromeMenuHtml(payload.items))}`;
     registerAppWindow(menuWindow, "app-surface", menuEntryUrl);
+    installWindowNavigation(menuWindow, menuEntryUrl, { externalLinks: "open" });
     void menuWindow.loadURL(menuEntryUrl);
   });
 }

@@ -16,7 +16,7 @@
 |---|---|
 | `src/design/overlayLayers.ts` | 「谁在最上面」（`NOMI_OVERLAY_Z_INDEX` 六档 + CSS 变量 + Tailwind 刻度，数字只此一份） |
 | `src/design/AnchoredPopover.tsx` | 「锚点浮层怎么摆、怎么逃出祖先的 `overflow`、Esc 归谁」 |
-| `src/design/useOverlayEscape.ts` | 「手写 `fixed inset-0` 壳子的 Esc 怎么让位给更上面那层」 |
+| 手写弹层 Esc 钩子（已移除） | 「手写 `fixed inset-0` 壳子的 Esc 怎么让位给更上面那层」 |
 | `src/design/NomiSelect.tsx` | 「下拉的 portal 根算不算框架（React Flow）应当排除的输入面」 |
 
 四个文件回答的是**同一个问题的四个面**：`createPortal` 把「React 归属」和「DOM 归属」劈成两棵树之后，凡是靠"树"作判据的规则全部失效。
@@ -53,7 +53,7 @@
 
 1. **「谁在最上面」已经只有一个 owner**：`overlayLayers.ts` 的六档数字是唯一真相源，CSS 变量与 Tailwind `z-dialog`/`z-popover` 刻度都从它派生（文件注释里写明了「禁止两处各写一遍」的理由：Tailwind 默认刻度只到 50，className 侧没有合法出口，画布里五处浮层才硬写 `z-[9999]`）。今天生产侧消费方 8 个文件（`ui/feedbackLayer.ts`、`theme/nomiTheme.ts`、`ui/onboarding/ModelSettingsDetailDialog.tsx`、`workbench/settings/SettingsDialog.tsx`、`workbench/generationCanvas/spend/SpendConfirmDialog.tsx`、`generationCanvas/components/CanvasControlsHelpPopover.tsx` 等），没有第二份层表。
 2. **`AnchoredPopover` 在持续收编「原地 absolute」那一族**：09-12 收 `ProjectSyncBadge`、09-17 收 `ShotComposerBar`、09-21 收 `CanvasControlsHelpPopover`（即第 3 份合同本身）。今天生产侧消费者 6 个 + 设计实验室 3 处陈列。
-3. **Esc 这条已经有两级契约**：`useOverlayEscape`（手写壳）走 `hasOpenDialogAbove` 让位，`AnchoredPopover` 走 target 作用域仲裁；两者都不自己数 z-index。
+3. **Esc 这条已经有两级契约**：当时的手写弹层 Esc 钩子走 `hasOpenDialogAbove` 让位，`AnchoredPopover` 走 target 作用域仲裁；两者都不自己数 z-index。
 
 ## 5. 没收敛的那一处（下一刀，**不在本刀做**）
 

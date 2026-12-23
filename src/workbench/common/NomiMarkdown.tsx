@@ -95,7 +95,7 @@ function fenceOf(pre: FenceNode | undefined): { language: string; source: string
   return { language, source: text(code) }
 }
 
-function makeComponents(compact: boolean, profile: MarkdownProfile | undefined, labels: MarkdownLabels): Components {
+function makeComponents(compact: boolean, profile: MarkdownProfile | undefined, imageLabel: string): Components {
   const pMy = compact ? 'my-1' : 'my-2'
   const hMt = compact ? 'mt-2.5' : 'mt-4'
   const hMb = compact ? 'mb-1' : 'mb-2'
@@ -118,15 +118,14 @@ function makeComponents(compact: boolean, profile: MarkdownProfile | undefined, 
     },
     ol: ({ node: _n, ...p }) => <ol className={`list-decimal pl-5 ${pMy} ${bodyText} leading-relaxed text-nomi-ink-80`} {...p} />,
     li: ({ node: _n, className, ...p }) => <li className={`my-0.5 ${/task-list-item/.test(className || '') ? 'list-none' : ''}`.trim()} {...p} />,
-    a: ({ node: _n, children, href, ...p }) => {
-      const external = Boolean(href && /^https?:\/\//i.test(href))
-      const anchor = Boolean(href?.startsWith('#'))
-      const destination = href?.startsWith('#user-content-') ? `#${labels.anchorPrefix}${href.slice('#user-content-'.length)}` : href
+    a: ({ node: _n, children, href = '', ...p }) => {
+      const external = /^https?:\/\//i.test(href)
+      const anchor = href.startsWith('#')
       if (!external && !anchor) return <span>{children}</span>
-      return <a {...p} href={destination} onClick={anchor ? (event) => {
+      return <a {...p} href={href} onClick={anchor ? (event) => {
         // HashRouter owns location.hash; document references must scroll without navigation.
         event.preventDefault()
-        document.getElementById(destination!.slice(1))?.scrollIntoView({ block: 'nearest' })
+        document.getElementById(href.slice(1))?.scrollIntoView({ block: 'nearest' })
       } : undefined} className="text-nomi-accent underline underline-offset-2 [overflow-wrap:anywhere]" target={external ? '_blank' : undefined} rel={external ? 'noreferrer' : undefined}>{children}{external && profile === 'agent-v4' ? <span aria-hidden="true" className="ml-0.5 no-underline">↗</span> : null}</a>
     },
     blockquote: ({ node: _n, ...p }) => <blockquote className={`border-l-2 border-nomi-line pl-3 ${pMy} text-nomi-ink-60`} {...p} />,
@@ -136,7 +135,7 @@ function makeComponents(compact: boolean, profile: MarkdownProfile | undefined, 
     inlineCode: ({ node: _n, ...p }) => <code className="font-nomi-mono text-caption bg-nomi-ink-05 rounded-nomi-sm px-1 py-0.5 [overflow-wrap:anywhere]" {...p} />,
     // Do not request model-provided image URLs automatically. Preserve an explicit entry.
     img: ({ node: _n, alt, src }) => {
-      const content = <><IconPhoto size={12} />{alt || labels?.imageLabel}</>
+      const content = <><IconPhoto size={12} />{alt || imageLabel}</>
       const skin = 'inline-flex items-center gap-1 rounded-nomi-sm border border-nomi-line bg-nomi-ink-05 px-1.5 py-0.5 text-caption text-nomi-ink-60'
       return src && /^https?:\/\//i.test(src)
         ? <a className={skin} href={src} target="_blank" rel="noreferrer">{content}</a>
@@ -165,8 +164,6 @@ function makeComponents(compact: boolean, profile: MarkdownProfile | undefined, 
   }
 }
 
-type MarkdownLabels = { imageLabel: string; anchorPrefix: string }
-
 // Shiki keeps its tokenizer/cache; theme values follow the same Nomi tokens in both modes.
 const theme = {
   // The code-block container owns the one surface; the highlighted body stays transparent on top of it.
@@ -194,7 +191,7 @@ export const NomiMarkdown = memo(function NomiMarkdown({
 }): JSX.Element {
   const { t } = useTranslation()
   const id = useId()
-  const components = useMemo(() => makeComponents(compact, profile, { imageLabel: imageLabel ?? t('agentPanelV4.image'), anchorPrefix: `nomi-${id}-` }), [compact, profile, imageLabel, id, t])
+  const components = useMemo(() => makeComponents(compact, profile, imageLabel ?? t('agentPanelV4.image')), [compact, profile, imageLabel, t])
   const remarkRehypeOptions = useMemo(() => ({ clobberPrefix: `nomi-${id}-` }), [id])
   const normalizedChildren = useMemo(() => normalizeMarkdownHeadings(children), [children])
   // Code-block skin: Streamdown ships a card (border + header + bordered action pill) around a second bordered

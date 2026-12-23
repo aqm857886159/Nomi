@@ -20,5 +20,5 @@
   "parity_test": "scripts/motionTokenScan.test.mjs",
   "allowed_consumers": [],
   "since": "2026-11-24",
-  "notes": "设计令牌门岗通过同一入口识别生产 CSS 与渲染层中的裸动效时长、曲线和按压缩放，并用扫描结果与存量基线逐条比较。"
+  "notes": "设计令牌门岗和 ESLint 通过同一入口逐条报告生产 CSS 与渲染层中的裸动效时长、曲线、按压缩放和无条件平滑滚动。"
 }

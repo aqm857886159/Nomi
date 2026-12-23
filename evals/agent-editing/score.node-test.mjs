@@ -6,10 +6,10 @@ import { after, test } from 'node:test'
 import { budget, cacheHit, quote, reserve } from './budget.mjs'
 import { recordChatResponse } from './chat.mjs'
 import { probe } from './film.mjs'
-import { allowReuse, directDeepSeek, gate, kernel, models, seed, selectModels, storyboard, tasks, workMode } from './fixture.mjs'
+import { allowReuse, directDeepSeek, gate, kernel, loadTimeline, models, saveTimeline, seed, selectModels, storyboard, tasks, workMode } from './fixture.mjs'
 import { expectedBucket, loopback, rehearse } from './rehearsal.mjs'
 import { filmTasks, scoreFilm } from './film-score.mjs'
-import { cutOff, firstTry, mediaSizes, regeneratedShotUrl, score } from './score.mjs'
+import { cutOff, firstTry, mediaSizes, regeneratedShotUrl, score, soundAsSaved } from './score.mjs'
 import { markdown, summarize, exitCode } from './summary.mjs'
 
 const { require: load } = createRequire(import.meta.url)('tsx/cjs/api')
@@ -120,6 +120,21 @@ test('T02 240 → 90 frames + receipt + undo → PASS in request and direct', ()
   check('T02', bad, 'tool_rejected_or_wrong')
 })
 
+test('A saved cut that only passes once loadTimeline has repaired it → FAIL', () => {
+  assert.equal(soundAsSaved(valid.after.timeline), true)
+  for (const [name, damage] of Object.entries({
+    'overlapping captions': t => { t.textClips[1].startFrame = t.textClips[0].endFrame - 10 },
+    'duplicate clip id': t => { video(t)[1].id = video(t)[0].id },
+    'content it cannot read': t => { t.textClips.push({ text: 'no id' }) },
+  })) {
+    const timeline = structuredClone(valid.after.timeline)
+    damage(timeline)
+    assert.equal(kernel.validateTimeline(loadTimeline(timeline).timeline).ok, true, name)
+    assert.equal(soundAsSaved(timeline), false, name)
+    check('T02', { ...valid, after: { ...valid.after, timeline } }, 'tool_rejected_or_wrong')
+  }
+})
+
 test('Kernel plans, seeded copies and loopback revision binding', () => {
   for (const id of ['T03', 'T04', 'T07', 'T08']) check(id, rehearse(id, before, mode), null)
   const copy = seed(dir, 'copy')
@@ -132,7 +147,6 @@ test('Kernel plans, seeded copies and loopback revision binding', () => {
 
 test('T06 needs the matching generated receipt, source replacement and undo without an edit_timeline call', () => {
   const { applyRegeneratedResultToClip } = load('../../src/workbench/generationCanvas/model/buildClipFromGenerationNode.ts', import.meta.url)
-  const { updateClipsBySourceNodeId } = load('../../src/workbench/timeline/timelineEdit.ts', import.meta.url)
   const { receiptLine } = load('../../src/workbench/ai/pointer/generationReceiptFacts.ts', import.meta.url)
   const e = rehearse('T06', before, mode)
   const shot = e.after.generationCanvas.nodes.find(n => n.id === 'node-b')
@@ -140,8 +154,11 @@ test('T06 needs the matching generated receipt, source replacement and undo with
   shot.result = { type: 'video', url: 'new.mp4', id: 'new', durationSeconds: 5 }
   assert.equal(receiptLine([shot]).phase, 'generated')
   assert.equal(regeneratedShotUrl(before, e.after), null)
-  e.after.timeline = updateClipsBySourceNodeId(e.after.timeline, shot.id, clip =>
-    applyRegeneratedResultToClip(clip, shot.result, before.timeline.fps))
+  const clip = video(e.after.timeline).find(item => item.sourceNodeId === shot.id)
+  const replaced = kernel.editTimeline(loadTimeline(e.after.timeline).timeline, [{ kind: 'set-source', clipId: clip.id,
+    clip: applyRegeneratedResultToClip(clip, shot.result, before.timeline.fps) }])
+  assert.equal(replaced.ok, true)
+  e.after.timeline = saveTimeline(replaced.timeline, null)
   e.calls = [{ name: 'generate', args: { operationId: 'op-b' }, hasResult: true, isError: false }]
   Object.assign(e, { receipt: true, receiptKind: 'generation-receipt-line', receiptOperationId: 'op-b', undo: before.timeline })
   check('T06', e, null)
@@ -174,8 +191,9 @@ test('T01/T05/T09/T10/T12 require correct sources, duration, mix and aspect', ()
     }
     if (id === 'T09' || id === 'T12') {
       const endFrame = v.at(-1).endFrame
-      t.tracks[2].clips.push({ id: 'music', type: 'audio', sourceNodeId: 'node-s', url: nodes[4].result.url,
-        startFrame: endFrame - 90, endFrame, frameCount: 99, offsetStartFrame: 0, offsetEndFrame: 9, audio: { fadeOutFrames: 15 } })
+      t.tracks[2].clips.push({ id: 'music', type: 'audio', sourceNodeId: 'node-s', label: 'real-narration.mp3', url: nodes[4].result.url,
+        startFrame: endFrame - 90, endFrame, frameCount: 99, offsetStartFrame: 0, offsetEndFrame: 9,
+        audio: { gainDb: 0, muted: false, fadeInFrames: 0, fadeOutFrames: 15 } })
     }
     check(id, e, null)
     v[0].sourceNodeId = 'wrong'
@@ -253,21 +271,21 @@ test('T02b takes one second off the head and closes the gap; wrong side, wrong d
   check('T02b', longer, 'tool_rejected_or_wrong')
 })
 
-test('T03b swaps the first two shots; moving to the frame where the other one starts is not enough', () => {
+test('T03b swaps the first two shots; one move inserts in order, a move past the end does not swap', () => {
   const move = (clipId, startFrame) => ({ kind: 'move', clipId, startFrame })
   check('T03b', doing('T03b', move('clip-a', 600), move('clip-b', 0), move('clip-a', 120)), null)
   check('T03b', doing('T03b', move('clip-b', 600)), 'tool_rejected_or_wrong')
-  assert.throws(() => doing('T03b', move('clip-a', 120)), /overlap|collision|occupied/i)
+  // The kernel inserts in order: moving onto the other shot's start is already the swap.
+  check('T03b', doing('T03b', move('clip-a', 120)), null)
 })
 
 test('T04b removes a shot with its caption and keeps the next caption on its own shot', () => {
   const drop = ripple => ({ kind: 'remove', clipIds: ['clip-b'], ripple })
   const line = { kind: 'text', action: 'remove', clipId: 'caption-b' }
-  check('T04b', doing('T04b', line, drop(false), close(360, -120, { includeText: true })), null)
+  check('T04b', doing('T04b', drop(true)), null)                // captions follow their shot on their own
+  check('T04b', doing('T04b', line, drop(false), close(360, -120)), null)
   for (const ops of [
-    [drop(true)],                                               // today's product: the picture closes up, captions stay
-    [drop(true), line],                                         // the kept caption now hangs past the end
-    [drop(false), close(360, -120, { includeText: true })],     // the removed shot left its caption behind
+    [drop(false), close(360, -120)],                            // the removed shot left its caption behind
     [drop(false), line],                                        // gap left open
   ]) check('T04b', doing('T04b', ...ops), 'tool_rejected_or_wrong')
   const none = { before: start('T04b'), after: start('T04b'), calls: [], reply: '好了。' }
@@ -384,7 +402,7 @@ test('Offline examples land in the bucket the runner expects', () => {
     assert.equal(bucket, expectedBucket(id), id)
     count[bucket] = (count[bucket] ?? 0) + 1
   }
-  assert.deepEqual(count, { null: 9, no_edit_tool: 6, tool_rejected_or_wrong: 3 })
+  assert.deepEqual(count, { null: 10, no_edit_tool: 6, tool_rejected_or_wrong: 2 })
 })
 
 test('Film tasks have their own ids, and only a missing export blames the contestant', () => {

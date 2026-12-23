@@ -24,7 +24,7 @@ import {
  * file — never a truncated, corrupt one.
  */
 
-const DEFAULT_JSON_FILE_MODE = 0o666;
+const DEFAULT_JSON_FILE_MODE = 0o600;
 const monotonicNowMs = (): number => process.uptime() * 1_000;
 
 /** 判定和退避表的唯一一份在 sharingRetry.ts；这里转出判定与异步退避，现有调用方不必分两行导入。 */

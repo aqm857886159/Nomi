@@ -1,6 +1,6 @@
 import path from 'node:path'
 import { probe } from './film.mjs'
-import { kernel, needsCard, parsePlan, tasks } from './fixture.mjs'
+import { kernel, loadTimeline, needsCard, parsePlan, saveTimeline, tasks } from './fixture.mjs'
 import { mediaSizes } from './score.mjs'
 
 // Scripted inputs for both kernel and Electron rehearsals. No invented verbs for missing capabilities.
@@ -12,7 +12,7 @@ const operations = {
   T03: [move('clip-c', 600), move('clip-b', 360), move('clip-a', 120), move('clip-c', 0)],
   T03b: [move('clip-a', 600), move('clip-b', 0), move('clip-a', 120)],
   T04: [{ kind: 'remove', clipIds: ['clip-b'], ripple: true }],
-  // Removing with ripple closes the picture gap but leaves both captions where they were, so today this fails.
+  // Removing with ripple takes the shot's own caption with it and moves the next one along with its shot.
   T04b: [{ kind: 'remove', clipIds: ['clip-b'], ripple: true }],
   T07: ['a', 'b'].map((key, i) => ({ kind: 'transition', action: 'set', fromClipId: 'clip-' + key,
     toClipId: 'clip-' + 'bc'[i], type: 'dissolve', durationFrames: 15 })),
@@ -42,9 +42,9 @@ export function rehearse(id, before, mode, projectDir, ops = operations[id]) {
   if (id === 'T05') evidence.calls.push({ name: 'edit_timeline', hasResult: true, isError: true, resultText: 'denied' })
   if (!ops) return evidence
   const input = parsePlan({ ...plan(id, kernel.timelineRevision(before.timeline)), operations: ops, planId: id })
-  const out = kernel.applyTimelineOperations(before.timeline, input.operations, { expectedRevision: input.baseRevision })
+  const out = kernel.applyTimelineOperations(loadTimeline(before.timeline).timeline, input.operations, { expectedRevision: input.baseRevision })
   if (!out.ok) throw Error(JSON.stringify(out.diagnostics))
-  evidence.after.timeline = out.timeline
+  evidence.after.timeline = saveTimeline(out.timeline, null)
   evidence.calls.push({ name: 'edit_timeline', hasResult: true, isError: false, resultText: JSON.stringify({ applied: out.diff.changed }) })
   // Synthetic observations are never mixed with Electron click counts or real receipts.
   evidence.clicks = Number(needsCard(mode))
@@ -61,7 +61,7 @@ export function rehearse(id, before, mode, projectDir, ops = operations[id]) {
 
 // Contract of the offline examples only. Real Agent results have no expected score.
 export function expectedBucket(id) {
-  if (['T04b', 'T05', 'T11'].includes(id)) return 'tool_rejected_or_wrong'
+  if (['T05', 'T11'].includes(id)) return 'tool_rejected_or_wrong'
   if (id.startsWith('T') && !operations[id]) return 'no_edit_tool'
   return null
 }

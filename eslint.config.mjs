@@ -1,6 +1,6 @@
 import path from 'node:path'
 import { URL } from 'node:url'
-import { compareMotionBaseline, isMotionSource, scanMotionTokens } from './scripts/lib/motionTokenScan.mjs'
+import { isMotionSource, scanMotionTokens } from './scripts/lib/motionTokenScan.mjs'
 // ESLint flat config —— 宽松起步策略：
 //   真能抓 bug 的规则设 error（红牌，阻断 CI）；风格 / any / 未用变量等存量问题
 //   设 warn（黄牌，只提示不阻断）。目标是「挡住新增的脏东西」，存量债逐步还，
@@ -269,6 +269,13 @@ const nodeLockRemovedSelectors = [
   { selector: "Literal[value=/^(canvas[.]node[.](un)?locked|node_locked)$/]", message: NODE_LOCK_REMOVED_MESSAGE },
   { selector: "TemplateElement[value.raw=/^(canvas[.]node[.](un)?locked|node_locked)$/]", message: NODE_LOCK_REMOVED_MESSAGE },
 ]
+// 时间轴内容只有内核能改：内核函数的返回值带 KernelTimeline 这个戳，仓库里收时间轴的地方都要这个戳，自己拼的对象编译不过。
+// 类型断言是绕开它的唯一写法，所以内核目录以外不许把别的东西说成 KernelTimeline（测试也一样：用 loadTimeline 造）。
+const timelineStampPlugin = { rules: { 'no-restricted-syntax': builtinRules.get('no-restricted-syntax') } }
+const timelineStampSelectors = [
+  ':matches(TSAsExpression, TSTypeAssertion, TSTypePredicate) > .typeAnnotation Identifier[name="KernelTimeline"]',
+  'ImportSpecifier[imported.name="KernelTimeline"][local.name!="KernelTimeline"]',
+].map((selector) => ({ selector, message: '时间轴只能由 src/workbench/timeline/kernel/ 造出来或改：改内容走 editTimeline / commitTimelineEdit，读存盘走 loadTimeline，不要用类型断言说「这就是时间轴」。' }))
 // 生成底栏「窄了谁先让」只有一个量的人：InlineParameterBar（方向检查 docs/engineering/direction-checks/2026-11-17-bar-yield.md）。
 // 以前量的不是屏上画的、何时重量是手写清单；底栏里别的组件再自己量宽来挑样子，就又多一处会量错的地方。
 // 两目录内的尺寸读取默认禁止；与底栏无关的存量量法逐个列明用途，只豁免这些文件。
@@ -774,8 +781,6 @@ const directQuitExemptionFiles = [
   'electron/update/installGate.ts',
 ]
 
-const motionBaseline = JSON.parse(fs.readFileSync(new URL('./scripts/motion-token-baseline.json', import.meta.url), 'utf8'))
-
 export default tseslint.config(
   {
     ignores: [
@@ -988,6 +993,12 @@ export default tseslint.config(
     ignores: ['**/*.{test,spec}.{ts,tsx,mts}', '**/__tests__/**'],
     plugins: { 'node-lock-removed': nodeLockRemovedPlugin },
     rules: { 'node-lock-removed/no-restricted-syntax': ['error', ...nodeLockRemovedSelectors] },
+  },
+  {
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['src/workbench/timeline/kernel/**'],
+    plugins: { 'timeline-kernel-stamp': timelineStampPlugin },
+    rules: { 'timeline-kernel-stamp/no-restricted-syntax': ['error', ...timelineStampSelectors] },
   },
   {
     // 走查 / 脚本 / 测试里不按版面类名找弹窗。
@@ -1504,9 +1515,8 @@ export default tseslint.config(
               if (!isMotionSource(file)) return {}
               return {
                 Program(node) {
-                  const hits = scanMotionTokens(file, context.sourceCode.text)
-                  for (const message of compareMotionBaseline(file, hits, motionBaseline)) {
-                    context.report({ node, message })
+                  for (const { line, token } of scanMotionTokens(file, context.sourceCode.text)) {
+                    context.report({ node, loc: { line, column: 0 }, message: `${token} — use src/design/motion.ts` })
                   }
                 },
               }

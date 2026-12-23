@@ -53,16 +53,6 @@ export function createCanvasChromeOcclusionController(): CanvasChromeOcclusionCo
 
 const CanvasChromeOcclusionContext = React.createContext<CanvasChromeOcclusionController | null>(null)
 
-export function CanvasChromeOcclusionProvider({
-  controller,
-  children,
-}: {
-  controller: CanvasChromeOcclusionController
-  children: React.ReactNode
-}): React.JSX.Element {
-  return React.createElement(CanvasChromeOcclusionContext.Provider, { value: controller }, children)
-}
-
 export function CanvasChromeOcclusionScope({ children }: { children: React.ReactNode }): React.JSX.Element {
   const controller = React.useMemo(() => createCanvasChromeOcclusionController(), [])
   return React.createElement(CanvasChromeOcclusionContext.Provider, { value: controller }, children)

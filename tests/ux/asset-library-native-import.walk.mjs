@@ -3,6 +3,7 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 // 走查使用 Electron 原生 clipboard 写入 file-url，再走用户实际键盘粘贴路径，
 // 不直接调用 assets.copyFiles，避免只测 IPC 而漏掉面板事件、刷新和用户反馈。
 import { launchNomiApp } from './_launchApp.mjs'
+import { writeClipboardFile } from './_nativeClipboard.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { openRailDrawer } from './_shell.mjs'
 import crypto from 'node:crypto'
@@ -92,10 +93,7 @@ try {
   if (existingFile) throw new Error(`走查前项目已有导入图片：${initialFiles.join(', ')}`)
 
   // 模拟 Finder 复制文件：主进程写入 native file-url，渲染层仍通过 clipboard IPC 读取。
-  await app.evaluate(({ clipboard }, fileUrl) => {
-    clipboard.clear()
-    clipboard.writeText(fileUrl)
-  }, pathToFileURL(sourcePath).href)
+  await app.evaluate(writeClipboardFile, pathToFileURL(sourcePath).href)
   await panel.focus()
   await win.keyboard.press(process.platform === 'darwin' ? 'Meta+V' : 'Control+V')
   await win.waitForTimeout(400)

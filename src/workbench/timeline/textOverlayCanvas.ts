@@ -1,3 +1,4 @@
+import { filmFrame } from '../../../electron/shared/filmFrameColors'
 import type { TimelineTextClip } from './timelineTypes'
 import { resolveTextBox, wrapTextToWidth } from './textLayout'
 
@@ -12,10 +13,7 @@ function roundRectPath(ctx: CanvasRenderingContext2D, x: number, y: number, w: n
   ctx.closePath()
 }
 
-/**
- * 把一条字幕/标题卡画到 ctx。与预览 DOM 叠加层共用 textLayout 的几何 → 两端一致。
- * 颜色取自设计 token 的实际值（导出是离屏 canvas，拿不到 CSS 变量，按 token 对应值硬绑这一处）。
- */
+// 字幕与预览 DOM 共用 textLayout 几何和 filmFrame 颜色。
 export function drawTextBox(ctx: CanvasRenderingContext2D, clip: TimelineTextClip, width: number, height: number): void {
   const content = (clip.text || '').trim()
   if (!content) return
@@ -44,15 +42,14 @@ export function drawTextBox(ctx: CanvasRenderingContext2D, clip: TimelineTextCli
 
   if (box.hasBackdrop) {
     roundRectPath(ctx, boxLeft, boxTop, boxWidth, boxHeight, box.fontSizePx * 0.32)
-    // --nomi-paper 86% 不透明 + --nomi-line-soft 描边（token 对应值）
-    ctx.fillStyle = 'rgba(248, 247, 243, 0.86)'
+    ctx.fillStyle = filmFrame.pill
     ctx.fill()
     ctx.lineWidth = 1
-    ctx.strokeStyle = 'rgba(29, 29, 31, 0.10)'
+    ctx.strokeStyle = filmFrame.stroke
     ctx.stroke()
   }
 
-  ctx.fillStyle = 'rgb(29, 29, 31)' // --nomi-ink
+  ctx.fillStyle = filmFrame.text
   const firstLineY = box.centerY - textBlockHeight / 2 + lineHeightPx / 2
   lines.forEach((line, index) => {
     ctx.fillText(line, box.centerX, firstLineY + index * lineHeightPx)

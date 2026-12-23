@@ -404,7 +404,6 @@ const DOMAIN_PROBLEM_CLASSES = {
     approval_denied_by_policy: 'account',
     approval_denied_by_user: 'user',
     tool_cancelled: 'user',
-    surface_authority_denied: 'account',
     coding_access_denied: 'account',
     unknown_tool: 'user',
     question_has_no_one_to_ask: 'user',

@@ -9,8 +9,8 @@ import {
   AgentPanelV4Composer,
   V4ModelPopover,
   V4PermissionPopover,
-  V4SkillPopover,
 } from '../../../../workbench/ai/v4/AgentPanelV4Composer'
+import { PromptSuggestionList } from '../../../../workbench/assets/PromptSuggestionPanel'
 import { fixedEditorOwner } from '../../fixedEditorOwner'
 import type { ComposerMode, PermissionTier } from '../../../../workbench/ai/v4/agentPanelV4Types'
 import { Piece, useV4Fixtures, useV4Locale } from '../agentPanelV4LabKit'
@@ -237,7 +237,7 @@ export const V4_COMPOSER_STATES: readonly LabState[] = [
   },
   {
     id: 'v4-composer-skill-popover',
-    name: 'composer · Skill 弹层（搜索 + 分类 + 列表）',
+    name: 'composer · / 浮层（技能与提示词）',
     source: '2026-09-06-agent-panel-v4.md · Composer 板',
     coverage: 'component-only',
     render: () => {
@@ -245,7 +245,7 @@ export const V4_COMPOSER_STATES: readonly LabState[] = [
         const fx = useV4Fixtures()
         return (
           <Piece>
-            <V4SkillPopover rows={fx.commandRows} categories={fx.commandCategories} query="" />
+            <PromptSuggestionList host="agent" rows={fx.commandRows} onSelect={() => {}} />
           </Piece>
         )
       }

@@ -1,3 +1,4 @@
+import { filmFrame } from '../../../electron/shared/filmFrameColors'
 import React, { type JSX } from 'react'
 import { useVideoPlaybackHeal } from '../../media/useVideoPlaybackHeal'
 import { recordVideoPlaybackState, type VideoPlaybackTelemetryInput } from '../../media/videoPlaybackTelemetry'
@@ -141,11 +142,10 @@ function PreviewStageSlot({
 
   return (
     <>
-      <div ref={wrapperRef} className={cn(
-        'absolute inset-0',
-        (outgoing || (visible && transition?.backdrop === 'black')) && 'bg-[var(--nomi-paper)]',
-        outgoing && 'z-[2]',
-      )} style={{ opacity }}>
+      <div ref={wrapperRef} className={cn('absolute inset-0', outgoing && 'z-[2]')} style={{
+        opacity,
+        backgroundColor: outgoing || (visible && transition?.backdrop === 'black') ? filmFrame.background : undefined,
+      }}>
         {heal.playbackUrl && (
           <PreviewVideoHost
             ref={videoRef}

@@ -1,0 +1,258 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-22-prompt-slash-hosts",
+  "problem_type": "Prompt host decisions drift from live controls",
+  "symptom": "Demo submit bypasses desktop guidance, IME Escape hides the picker and assist searches show no results. The skill trigger could accept clicks without an editable menu, and both rewrite hosts independently read project identity.",
+  "direct_cause": "A deleted text key, unconditional capture dismissal and a singleton row heuristic bypassed the controls that own these decisions.",
+  "class_root": "Host adapters inferred action state independently. Editor-only tests missed parent capture, real submit labels and the two origins of a single row. Project identity and anchor tracking had also split across hosts.",
+  "affected_population": [
+    "Agent and canvas prompt authors, site demo visitors"
+  ],
+  "scope_paths": [
+    "src/workbench/ai/ProjectAgentResidentShell.tsx",
+    "src/workbench/assets/promptSlashRows.ts",
+    "src/siteDemo/kit/player.tsx",
+    "src/workbench/assets/promptSuggestionMenu.ts",
+    "src/workbench/assets/PromptSuggestionPanel.tsx",
+    "src/workbench/ai/v4/AgentPanelV4Composer.tsx",
+    "src/siteDemo/kit/desktopOnly.ts",
+    "src/workbench/creation/aiRewrite/aiRewriteBinding.ts",
+    "src/workbench/creation/WorkbenchEditor.tsx",
+    "src/workbench/generationCanvas/nodes/nodePromptRewrite.tsx",
+    "src/workbench/assets/promptRewrite.ts",
+    "src/workbench/creation/aiRewrite/rewriteModel.ts",
+    "src/workbench/creation/aiRewrite/AiRewriteBar.tsx",
+    "src/i18n/locales/agentPanelV4.ts"
+  ],
+  "entry_points": [
+    "Resident Escape capture",
+    "Canvas slash search",
+    "Demo click capture"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "Local event ownership, localized button names and match semantics are decided by Nomi. No vendor behavior changes.",
+  "invariants": [
+    "IME Escape leaves the skill picker open until ordinary Escape.",
+    "Only the zero-match assist row carries a fallback flag.",
+    "Demo intercepts the localized inline submit by accessible name and lets the trigger open.",
+    "The skill trigger explains disabled states and opens suggestions for an editable bound draft.",
+    "Both rewrite hosts invalidate by project and document through one display-only reader. A damaged reference reports a mismatch and preserves the draft."
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/workbench/assets/promptSuggestionMenu.ts",
+    "tests": [
+      "src/workbench/assets/promptSuggestionMenu.test.tsx",
+      "src/workbench/ai/ProjectAgentResidentShell.errorBar.test.tsx"
+    ]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-21",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "src/workbench/ai/ProjectAgentResidentShell.tsx",
+      "symbol": "dismissPopover"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/ai/ProjectAgentResidentShell.tsx",
+      "symbol": "dismissPopover"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/nodePromptRewrite.tsx",
+      "symbol": "canvasSlashRows"
+    },
+    {
+      "kind": "write",
+      "path": "src/siteDemo/kit/player.tsx",
+      "symbol": "desktopOnlyAction"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/ai/ProjectAgentResidentShell.tsx",
+      "symbol": "isPromptCompositionKey"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/ai/v4/AgentPanelV4Composer.tsx",
+      "symbol": "isPromptCompositionKey"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/assets/promptSuggestionMenu.ts",
+      "symbol": "isPromptCompositionKey"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/assets/PromptSuggestionPanel.tsx",
+      "symbol": "noMatchFallback"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/assets/promptSlashRows.ts",
+      "symbol": "matchesLibraryQuery"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/assets/PromptEditor.tsx",
+      "symbol": "PromptSuggestionPanel"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/creation/aiRewrite/AiRewriteBar.tsx",
+      "symbol": "openModelSettingsHome"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/creation/aiRewrite/aiRewriteBinding.ts",
+      "symbol": "setRewriteDocumentIdentityTransaction"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/creation/aiRewrite/rewriteModel.ts",
+      "symbol": "preparePromptRewrite"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/creation/WorkbenchEditor.tsx",
+      "symbol": "useAiRewrite"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/NodeGenerationComposer.tsx",
+      "symbol": "useNodePromptRewrite"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/nodePromptRewrite.tsx",
+      "symbol": "useAiRewrite"
+    },
+    {
+      "kind": "read",
+      "path": "src/siteDemo/kit/desktopOnly.ts",
+      "symbol": "DESKTOP_ONLY"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/assets/promptRewrite.ts",
+      "symbol": "restoreMentions"
+    },
+    {
+      "kind": "write",
+      "path": "src/i18n/locales/agentPanelV4.ts",
+      "symbol": "zhAgentPanelV4"
+    },
+    {
+      "kind": "write",
+      "path": "src/i18n/locales/agentPanelV4.ts",
+      "symbol": "enAgentPanelV4"
+    }
+  ],
+  "door_reduction": {
+    "before": 21,
+    "after": 20,
+    "why_not": "Capture, composer and editor each handle keys in different phases. Filtering and list rendering are separate producers and consumers. The demo intercept runs only on the website. The editor mounts one panel for both suggestion types. Both rewrite hosts now share one project reader."
+  },
+  "generality_proof": "Both keyboard layers use one composition predicate. All canvas searches preserve match origin and both locales use the submit accessible name.",
+  "shared_boundaries": [
+    {
+      "path": "src/workbench/assets/promptSuggestionMenu.ts",
+      "symbol": "createPromptSuggestionMenu",
+      "responsibility": "Own slash key dispatch and share isPromptCompositionKey with the capture and composer handlers."
+    },
+    {
+      "path": "src/workbench/creation/aiRewrite/aiRewriteBinding.ts",
+      "symbol": "useAiRewrite",
+      "responsibility": "Bind project and document identity before a controller can accept a rewrite."
+    },
+    {
+      "path": "src/workbench/assets/PromptSuggestionPanel.tsx",
+      "symbol": "PromptSuggestionPanel",
+      "responsibility": "Mount one caret popup using the design tracking owner."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/ai/ProjectAgentResidentShell.tsx",
+      "entry_point": "dismissPopover",
+      "disposition": "enforced",
+      "evidence": "IME Escape leaves the skill picker open until ordinary Escape."
+    },
+    {
+      "path": "src/workbench/assets/promptSlashRows.ts",
+      "entry_point": "canvasSlashRows",
+      "disposition": "enforced",
+      "evidence": "Only the zero-match assist row carries a fallback flag."
+    },
+    {
+      "path": "src/siteDemo/kit/desktopOnly.ts",
+      "entry_point": "desktopOnlyAction",
+      "disposition": "enforced",
+      "evidence": "Demo intercepts the localized inline submit by accessible name and lets the trigger open."
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Any composition cancellation, direct tool query or localized demo submission can repeat the failure.",
+    "same_class_scan": [
+      "Compared Escape capture with AgentPanelV4Composer and promptSuggestionMenu key handling.",
+      "Traced canvasSlashRows through nodePromptRewrite and compared AiRewriteBar with DESKTOP_ONLY."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "src/workbench/assets/promptSuggestionMenu.ts",
+    "invariant": "IME Escape leaves the skill picker open until ordinary Escape.",
+    "failure_mode": "Capture and composer skip composing gestures before any dismissal. The list reads match provenance and the demo registry accepts translation keys only.",
+    "exception_policy": "none",
+    "strategy": "Share composition detection from the editor through capture, label fallback at filtering time and type the demo keys. Bind both editors in useAiRewrite, use trackAnchoredPopover and derive disabled feedback from menu availability.",
+    "artifacts": [
+      "src/workbench/ai/ProjectAgentResidentShell.tsx",
+      "src/workbench/assets/promptSlashRows.ts",
+      "src/siteDemo/kit/player.tsx",
+      "src/workbench/assets/promptSuggestionMenu.ts",
+      "src/workbench/assets/PromptSuggestionPanel.tsx",
+      "src/workbench/ai/v4/AgentPanelV4Composer.tsx",
+      "src/workbench/creation/aiRewrite/aiRewriteBinding.ts",
+      "src/siteDemo/kit/desktopOnly.ts"
+    ]
+  },
+  "regression_tests": [
+    "src/workbench/assets/promptSuggestionMenu.test.tsx",
+    "src/workbench/ai/ProjectAgentResidentShell.errorBar.test.tsx",
+    "src/workbench/creation/aiRewrite/aiRewrite.test.ts",
+    "src/workbench/project/projectActionIssuance.contract.test.ts",
+    "src/workbench/pageLayerCensus.test.ts"
+  ],
+  "class_regression_tests": [
+    "src/workbench/assets/promptSuggestionMenu.test.tsx",
+    "src/workbench/ai/ProjectAgentResidentShell.errorBar.test.tsx",
+    "src/workbench/creation/aiRewrite/aiRewrite.test.ts",
+    "src/workbench/project/projectActionIssuance.contract.test.ts",
+    "src/workbench/pageLayerCensus.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "src/siteDemo/kit/player.tsx",
+      "src/workbench/assets/PromptSuggestionPanel.tsx"
+    ],
+    "rationale": "Remove the old optimizer text reference and singleton empty-state inference."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "Only internal React event routing and presentation data change.",
+    "exit_criteria": []
+  },
+  "migration": "No stored state changes. Rows and event handlers are created on render.",
+  "residual_risks": [
+    "Synthetic composition flags do not verify physical IME behavior."
+  ],
+  "context": {
+    "kind": "not-context-related"
+  }
+}

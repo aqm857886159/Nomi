@@ -119,7 +119,7 @@ export function isReadOnlyToolName(name: string, args?: unknown): boolean {
  * so the write matcher swallowed every delete that carried the operation in its name, and
  * `readableToolPreview`'s delete branch had been unreachable for that alias the whole time.
  */
-function isCanvasDeleteToolName(name: string, args?: unknown): boolean {
+export function isCanvasDeleteToolName(name: string, args?: unknown): boolean {
   const normalized = toolIdentity(name, args)
   return normalized.includes('delete_canvas_nodes') || normalized.includes('canvas.delete')
 }

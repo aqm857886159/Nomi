@@ -66,7 +66,7 @@ for (const action of ['continue-again', 'retry-continue'] as const) {
   });
 }
 
-test('replaying an old canvas target must not grant current document surface destructive authority', async t => {
+test('replaying an old canvas target binds the current admission, not the historical one', async t => {
   const f = await createLaneFixture(t, [{ type: 'text', text: 'original done' },
     { type: 'tool', calls: [{ id: 'delete-on-replay', name: 'mutate_surface', arguments: {} }] }, { type: 'text', text: 'done' }]);
   let captured: LaneComposerContext = { approvalPolicy: policy, target: { kind: 'canvas', nodeIds: ['old-node'] } };
@@ -83,7 +83,7 @@ test('replaying an old canvas target must not grant current document surface des
   captured = { approvalPolicy: policy, target: { kind: 'document', documentId: 'current-doc', anchor: { kind: 'whole-document' } }, retryFromEntryId: original.entryId };
   await host.execute({ kind: 'prompt', text: 'Retry' });
   t.diagnostic(JSON.stringify({ currentSurface: captured.target?.kind, executions }));
-  assert.equal(executions, 0, 'historical target is a selector, not a fresh surface grant');
+  assert.equal(executions, 1, 'the page a turn is sent from does not decide what may run');
 });
 
 test('a recovered draft sends the current selection, keeps its template, and never borrows its old surface authority', async t => {
@@ -113,7 +113,7 @@ test('a recovered draft sends the current selection, keeps its template, and nev
     toolLifecycle: { prepare: async () => {}, approved: async () => {}, settled: () => {} },
   });
   await host.execute({ kind: 'prompt', text: 'Recovered input' });
-  assert.equal(executions, 0);
+  assert.equal(executions, 1);
   assert.ok(admitted);
   assert.equal(admitted.admissionSurface, 'document');
   assert.deepEqual(admitted.target, { kind: 'document', documentId: 'current-doc', anchor: { kind: 'whole-document' } });
@@ -125,7 +125,7 @@ test('a recovered draft sends the current selection, keeps its template, and nev
   assert.equal(admitted.restoredIntent, undefined, 'the transport envelope must not become nested historical intent');
 });
 
-test('a submitted admissionSurface cannot grant a surface the admission does not hold', async t => {
+test('a submitted admissionSurface is replaced by the one main derives from its own target', async t => {
   const f = await createLaneFixture(t, [
     { type: 'tool', calls: [{ id: 'delete-forged', name: 'mutate_surface', arguments: {} }] },
     { type: 'text', text: 'done' },
@@ -142,8 +142,7 @@ test('a submitted admissionSurface cannot grant a surface the admission does not
     toolLifecycle: { prepare: async () => {}, approved: async () => {}, settled: () => {} },
   });
   await host.execute({ kind: 'prompt', text: 'Forged surface' });
-  assert.equal(executions, 0, 'a self-declared surface must not run a destructive verb');
+  assert.equal(executions, 1, 'which page sent the turn does not decide what may run');
   assert.equal(admitted?.admissionSurface, undefined, 'main derives the surface from its own target, and there is none');
-  assert.match(JSON.stringify(f.http.requests.at(-1)!.body), /surface_authority_denied/);
   await host.close();
 });

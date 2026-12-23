@@ -40,6 +40,7 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { ACCEPTANCE_VIEWPORT, launchNomiApp, seedSavedFixtureCredentials } from './_launchApp.mjs'
 import { clickOrFail, expectAbsent, expectVisible, proveProbe, screenshotSettled } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
+import { sendTooltipLines } from './_sendTooltip.mjs'
 import { addCanvasNode, newProjectEntry, switchWorkspace } from './_shell.mjs'
 import { panCanvasUntilInside } from './_canvasHit.mjs'
 import { require as tsxRequire } from 'tsx/cjs/api'
@@ -223,14 +224,9 @@ try {
         const tip = win.locator('[data-send-cost-hover]').first()
         await expect(tip, 'board:ModelSurfaces/cost.hover').toBeVisible({ timeout: stationTimeout() })
         hoverShown = await proveProbe(tip, 'hover sentence is shown')
-        // 共用提示组件（Radix）在内容里另放一份只给读屏的副本（role="tooltip"，视觉隐藏）：只读眼睛看得到的那份。
-        const text = (await tip.evaluate((el) => {
-          const copy = el.cloneNode(true)
-          for (const hidden of copy.querySelectorAll('[role="tooltip"]')) hidden.remove()
-          return copy.textContent ?? ''
-        })).replace(/\s+/g, ' ').trim()
-        const screenReader = (await tip.locator('[role="tooltip"]').allTextContents()).join(' ').replace(/\s+/g, ' ').trim()
-        assert(!screenReader || screenReader === text, `screen-reader copy says the same sentence: ${screenReader}`)
+        await expect(tip).toHaveRole('tooltip')
+        const text = (await tip.evaluate(sendTooltipLines)).join(' ')
+        await expect(tip).toHaveAccessibleName(text)
         return { tip, text }
       }
       const leave = async () => {

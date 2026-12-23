@@ -90,9 +90,7 @@ function requiredBy(policies) {
   if (any('desktop') || any('journeys') || policies.some((p) => p.canvas === 'critical')) shards('E2E Walkthroughs (Linux)', 3)
   if (policies.some((p) => p.canvas === 'full')) shards('Canvas Acceptance (Linux)', 2)
   if (any('performance')) shards('Canvas Performance (Linux)', 2)
-  if (any('visual')) {
-    for (const id of ['visual', 'orphan-2of3', 'orphan-3of3']) names.push(`Design Lab (macOS) ${id}`)
-  }
+  if (any('visual')) names.push('Design Lab (macOS) visual', 'Design Lab (macOS) orphan')
   return {
     names,
     successOnly: names.filter((name) => name !== 'Mac Package' || any('package')),

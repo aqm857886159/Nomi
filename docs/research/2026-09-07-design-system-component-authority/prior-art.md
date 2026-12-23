@@ -32,7 +32,7 @@
 - **决定性的一条**：这 22 个文件里，**没有任何一个**出现 `ArrowDown`（`for f in $(grep -rl 'role="menu"' src); do grep -q ArrowDown "$f" && echo "$f"; done` → 零输出）。方案 §0 那张表里「20 份里没有一份做了方向键遍历」这句，本报告独立复扫确认。**这是 WAI-ARIA menu 模式的必答项，我们 22 份里 0 份答了**——它比「77 处重复」更能说明这不是风格问题。
 - 已有的「买行为、不买结构」先例有两条，方案的两刀都是**扩它们**而不是新造：
   - [`src/design/tooltip.tsx:2`](../../../src/design/tooltip.tsx:2) `import * as TooltipPrimitive from '@radix-ui/react-tooltip'`、[`src/ui/switch.tsx:2`](../../../src/ui/switch.tsx:2) `import * as SwitchPrimitive from '@radix-ui/react-switch'`——**Radix 行为 + Nomi token className** 的模式在仓库里已经跑着。
-  - [`src/design/useOverlayEscape.ts:18`](../../../src/design/useOverlayEscape.ts:18) 已有 **4 个消费者**（`UpdaterDialog.tsx` / `ProvenancePanel.tsx` / `SpendConfirmDialog.tsx` / `TimelineShortcutsDialog.tsx`）——方案 §3.2 的 `useDialogShell` 是这条路的延长线，不是第一次尝试。
+  - 当时的手写弹层 Esc 钩子已有 **4 个消费者**（`UpdaterDialog.tsx` / `ProvenancePanel.tsx` / `SpendConfirmDialog.tsx` / `TimelineShortcutsDialog.tsx`）——方案 §3.2 的 `useDialogShell` 是这条路的延长线，不是第一次尝试。
 - 浮层定位的现状：[`src/design/AnchoredPopover.tsx:7`](../../../src/design/AnchoredPopover.tsx:7) 自称「全站唯一一套浮层定位机制」，实际生产消费者 **2 个**（`AssetPickerPopover.tsx:11`、`TimelineTransitionPicker.tsx:41`，第三处是实验室屏），而 `getBoundingClientRect` 散在 **67 个文件**里。
 
 ### 生态里已有？
@@ -66,7 +66,7 @@
 ### 仓库里已有？
 
 - 手写 `role="dialog"` 实扫 **35 个文件**（`grep -rlE 'role="dialog"' src`；方案写 32，量级一致）。
-- 行为已经被抽过一次：[`src/design/useOverlayEscape.ts:18`](../../../src/design/useOverlayEscape.ts:18)（4 个消费者，见 ①）。方案 §3.2 的 `useDialogShell` = 把「Esc + 焦点陷阱 + 返回焦点 + `role`/`aria-modal`」四件事收进同一个 hook，**是给已存在的东西补齐剩下三件**，不是新建一套。
+- 行为已经被抽过一次：当时的手写弹层 Esc 钩子（4 个消费者，见 ①）。方案 §3.2 的 `useDialogShell` = 把「Esc + 焦点陷阱 + 返回焦点 + `role`/`aria-modal`」四件事收进同一个 hook，**是给已存在的东西补齐剩下三件**，不是新建一套。
 
 ### 生态里已有？
 
@@ -123,13 +123,13 @@
 |---|---|---|
 | ① 菜单原语 | **买 Radix + 40 行换肤壳**（方案 §3.1 成立） | 依赖图上零新内核（tooltip 已拉进 popper/dismissable-layer）；22/22 份手写菜单 0 份实现 ArrowDown；连 Mantine 自己也是买的 |
 | ①附 | **更正方案 §2/§3.1 的两处事实** | 实装是 7.17.8 不是 7.13.1；`MenuSub` 代码在 7.17 的包里但**没导出**（`Menu.Sub === undefined`），不是「8.0 才加」 |
-| ② 对话框 | **只抽行为，不做壳**（方案 §3.2 / §5.1 成立） | Radix Dialog / Mantine `Modal.Root` / Headless UI 三家形状一致：行为可买、结构自持；仓库里 `useOverlayEscape` 已是这条路的第一步 |
+| ② 对话框 | **只抽行为，不做壳**（方案 §3.2 / §5.1 成立） | Radix Dialog / Mantine `Modal.Root` / Headless UI 三家形状一致：行为可买、结构自持；仓库里手写 Esc 钩子已是这条路的第一步 |
 | ③ 零调用件 | **删** | P1 直接推论；`StatusBadge` 的 tone 映射实读确认全是 Mantine 色板 key |
 | ④ 自媒体 | **两问有信号、两问空** | 「无头 vs 带样式」有直接对口的中文论述；「Mantine vs Radix」「77 处手写怎么迁」查不到——存量治理没有公开经验可借 |
 
 ## 诚实记分
 
-- **真跑了的**：`node_modules` 逐文件实读（Mantine 7.17.8 的 `Menu/index.d.ts` 导出面、`MenuSub.d.ts`、Radix tooltip 的 dependencies）；`node -e require('@mantine/core')` 运行时确认 `Menu.Sub === undefined`；`grep` 实扫（22 个 `role="menu"` 文件、其中 0 个含 `ArrowDown`、35 个 `role="dialog"` 文件、67 个 `getBoundingClientRect` 文件、`useOverlayEscape` 4 个消费者、`AnchoredPopover` 2 个生产消费者）；TikHub 两轮 96 条实抓有附件。
+- **真跑了的**：`node_modules` 逐文件实读（Mantine 7.17.8 的 `Menu/index.d.ts` 导出面、`MenuSub.d.ts`、Radix tooltip 的 dependencies）；`node -e require('@mantine/core')` 运行时确认 `Menu.Sub === undefined`；`grep` 实扫（22 个 `role="menu"` 文件、其中 0 个含 `ArrowDown`、35 个 `role="dialog"` 文件、67 个 `getBoundingClientRect` 文件、手写 Esc 钩子有 4 个消费者、`AnchoredPopover` 2 个生产消费者）；TikHub 两轮 96 条实抓有附件。
 - **只读没跑的**：Radix / Mantine / shadcn 的官方文档（读文档，没在本仓装 `react-dropdown-menu` 验证行为）；Mantine `color` 接受 `var(--nomi-*)`（读文档，**我们这套 CSS 加载路径下没实测**——归方案 §7 的 P0）。
 - **转引没复跑的**：方案 §3.1.1 那张五候选对比表的版本号与发布日期（npm registry / GitHub commits），本报告只核对了它的仓库侧前提。
 - **没覆盖到的**：`DesignPagination` 无选中态的根因（属方案 §7 的 P0，10 分钟浏览器实测，不在本报告范围）；Base UI 与 Radix 混跑的焦点/portal 冲突（方案 §3.1.1 的推断，**没有人实测过**，如果哪天真要迁 Base UI，那是一次独立的探针）。

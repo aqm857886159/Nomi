@@ -15,6 +15,11 @@ vi.mock('react', async original => {
   } }
 })
 vi.mock('react-dom', () => ({ createPortal: (element: unknown) => element }))
+// This fixture calls the viewer without a React renderer. Escape registration is independent of capture.
+vi.mock('../../../design/modalInputLayer', async original => ({
+  ...await original<typeof import('../../../design/modalInputLayer')>(),
+  useModalEscapeHandler: () => {},
+}))
 vi.mock('../../generation/pageLayerContext', () => ({ useGenerationPageLayerActive: () => true, useGenerationPageLayerTenantOpen: () => true, setGenerationPageLayerTenantOpen: () => {} }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
 vi.mock('../../../i18n', () => ({ default: { t: (key: string) => key } }))

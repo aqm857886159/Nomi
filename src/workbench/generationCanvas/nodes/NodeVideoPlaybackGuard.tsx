@@ -101,6 +101,7 @@ export function NodeVideoPlaybackGuard({
   const heal = useVideoPlaybackHeal({ rawUrl: node.result?.url ?? '', onHealed: persistHealedUrl })
   // 封面只认独立小图（canvasImageSource：thumbnailUrl 等于源的旧形状不算封面）。
   const posterUrl = canvasVideoPosterOf(node.result) ?? ''
+  const mediaClassName = cn(rest.className, 'h-full min-h-0 w-full object-contain object-center')
   // 没量过尺寸就先挂一次只读元数据的播放器（尺寸 owner 仍是 useNodeMediaMeasurement）。
   const measured = Boolean(node.meta?.videoWidth && node.meta?.videoHeight)
   const interacting = useSettledIntent(previewRequested || engaged || editing, hostRef)
@@ -162,15 +163,16 @@ export function NodeVideoPlaybackGuard({
           src={posterUrl}
           priority={rest.priority}
           alt=""
-          className={cn(rest.className, 'h-full w-full object-contain pointer-events-none')}
+          className={cn(mediaClassName, 'pointer-events-none')}
           draggable={false}
           data-node-video-poster="true"
         />
       ) : null}
       {wantsPlayer ? (
-        <div className={cn(posterUrl && 'absolute inset-0')}>
+        <div className="absolute inset-0">
           <DeferredNodeVideo
             {...rest}
+            className={mediaClassName}
             // 只要元数据：整段视频由用户主动播放时再拉。原片可能是 4K/10-bit HEVC，auto 会让每个挂上的播放器争抢解码与 IO。
             preload="metadata"
             priority={Boolean(rest.priority || previewRequested || engaged)}

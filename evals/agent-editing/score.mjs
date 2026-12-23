@@ -4,7 +4,7 @@ import path from 'node:path'
 import { isDeepStrictEqual as equal, parseArgs } from 'node:util'
 import { probe } from './film.mjs'
 import { report, scoreFilm } from './film-score.mjs'
-import { kernel, storyboard, tasks } from './fixture.mjs'
+import { kernel, loadTimeline, saveTimeline, storyboard, tasks } from './fixture.mjs'
 
 const { require: load } = createRequire(import.meta.url)('tsx/cjs/api')
 const { computeFramedRect, resolveClipFraming } = load('../../src/workbench/timeline/clipFraming.ts', import.meta.url)
@@ -81,10 +81,18 @@ function wholeShots(before, actual) {
     Math.abs(clip.endFrame - clip.startFrame - shots[i].result.durationSeconds * 30) <= 1)
 }
 
+// loadTimeline repairs what it reads: it spreads overlapping captions, renames duplicate ids and sets unknown content aside.
+// A saved cut is sound only when there was nothing to repair.
+export function soundAsSaved(saved) {
+  const { timeline, unread } = loadTimeline(saved)
+  const json = value => JSON.parse(JSON.stringify(value))
+  return !unread && kernel.validateTimeline(timeline).ok && equal(json(saveTimeline(timeline, null)), json(saved))
+}
+
 // Compare the requested cut, not tool arguments, proposal text or a success claim.
 function target(id, before, after, mp4) {
   const t = after.timeline
-  if (!kernel.validateTimeline(t).ok || t.fps !== 30 || clips(t, 'image').length) return false
+  if (!soundAsSaved(t) || t.fps !== 30 || clips(t, 'image').length) return false
   if (t.aspect !== (portrait(id) ? '9:16' : '16:9')) return false
   const [a, b, c] = video(before.timeline)
   const d = { sourceNodeId: 'node-d', url: node(before, 'node-d').url, offsetStartFrame: 0 }
@@ -124,6 +132,8 @@ function target(id, before, after, mp4) {
   }
   const text = x => [x.style, x.text, x.startFrame, x.endFrame]
   const captions = before.timeline.textClips.map(text)
+  // A caption stays on the shot it starts on. In T03 both sit on clip-a, which moves back 120 frames.
+  if (id === 'T03') for (const row of captions) { row[2] += 120; row[3] += 120 }
   if (id === 'T08') captions[1][1] = '回来了'
   if (id === 'T08' || id === 'T12') captions.push(['caption', '灯亮了', 270, 330])
   if (!equal(kernel.normalizeKernelTimeline(t).textClips.map(text), captions)) return false

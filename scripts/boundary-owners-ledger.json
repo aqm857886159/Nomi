@@ -3,6 +3,72 @@
   "note": "根因合同 shared_boundaries 声明过的 owner 的处置台账。由 scripts/check-boundary-owners.mjs 逐条核对。本文件只能手改：没有 --update，红了不许一键洗绿。2026-11-24 U-2：2026-10-02-paid-submit-no-blind-resend 的 submitOnce 仍在原锚。受理后的补记和结果未知时禁止机器重交由同一出口执行，故障证据见 2026-11-24-u2-paid-submission-recovery。",
   "reanchored": [
     {
+      "contract": "docs/fixes/2026-09-05-timeline-placement-strategy.root-cause.json",
+      "path": "src/workbench/timeline/timelinePlacement.ts",
+      "symbol": "nearestLegalStart",
+      "anchor": { "path": "src/workbench/timeline/kernel/timelineGeometry.ts", "symbol": "nearestLegalStart" },
+      "reason": "时间轴编辑规则收进内核一个目录，找最近空位的几何函数原样搬进来；放上轨、复制、字幕改时间共用它。"
+    },
+    {
+      "contract": "docs/fixes/2026-09-05-timeline-placement-strategy.root-cause.json",
+      "path": "src/workbench/timeline/timelineEdit.ts",
+      "symbol": "moveClipToLegalFrame / resolveLegalInsertStart",
+      "anchor": { "path": "src/workbench/timeline/kernel/timelineOperationRules.ts", "symbol": "insertInOrder" },
+      "reason": "手动侧自带的一套移动规则整份删掉，拖动、微移、剪辑节点和 Agent 都递内核的 move，落在哪只由 insertInOrder 定。"
+    },
+    {
+      "contract": "docs/fixes/2026-09-05-timeline-placement-strategy.root-cause.json",
+      "path": "src/workbench/timeline/timelineTextEdit.ts",
+      "symbol": "addTextClip / moveTextClip",
+      "anchor": { "path": "src/workbench/timeline/kernel/timelineOperationRules.ts", "symbol": "retimeText" },
+      "reason": "手动侧自带的字幕编辑整份删掉，字幕改时间只剩内核这一条规则。"
+    },
+    {
+      "contract": "docs/fixes/2026-10-11-node-delete-undo-timeline-clips.root-cause.json",
+      "path": "src/workbench/timeline/timelineEdit.ts",
+      "symbol": "detachClipsBySourceNodeIds",
+      "anchor": { "path": "src/workbench/timeline/timelineDetachedClips.ts", "symbol": "clipsOfNodes" },
+      "reason": "找出这些节点的片段和转场归它；摘下和放回改成内核的 remove / place，不再另写一套删除。"
+    },
+    {
+      "contract": "docs/fixes/2026-11-27-project-readonly-open.root-cause.json",
+      "path": "src/workbench/timeline/timelineEdit.ts",
+      "symbol": "moveClipToLegalFrame",
+      "anchor": { "path": "src/workbench/timeline/timelineCommit.ts", "symbol": "sameTimelineContent" },
+      "reason": "原位和夹紧到原位算不算改动，由提交口比较内容决定，对所有动作都成立，不再只管移动这一个。"
+    },
+    {
+      "contract": "docs/fixes/2026-12-12-timeline-text-plan-placement.root-cause.json",
+      "path": "src/workbench/timeline/kernel/timelineKernel.ts",
+      "symbol": "applyText",
+      "anchor": { "path": "src/workbench/timeline/kernel/timelineOperationRules.ts", "symbol": "retimeText" },
+      "reason": "每个操作怎么改时间轴都放进操作规则文件，字幕落位从 applyText 拆成 retimeText，仍用同一个找空位的函数。"
+    },
+    {
+      "contract": "docs/fixes/2026-12-16-timeline-drag-stuck.root-cause.json",
+      "path": "src/workbench/timeline/kernel/timelineInsertInOrder.ts",
+      "symbol": "insertInOrder",
+      "anchor": { "path": "src/workbench/timeline/kernel/timelineOperationRules.ts", "symbol": "insertInOrder" },
+      "reason": "按序插入从单独一个文件并进内核的 move 操作，规则只剩这一份。"
+    },
+    {
+      "contract": "docs/fixes/2026-12-18-tool-string-timeline-schema.root-cause.json",
+      "path": "electron/shared/agentCapabilities/timelineRead.ts",
+      "symbol": "timelineOperationSchema",
+      "anchor": { "path": "electron/shared/timeline/timelineOperations.ts", "symbol": "timelineOperationSchema" },
+      "reason": "操作表搬到单独一个文件，一行一个操作；给模型看的参数说明逐字节不变。"
+    },
+    {
+      "contract": "docs/fixes/2026-10-22-playwright-main-evaluate-promise-collected.root-cause.json",
+      "path": "patches/playwright-core@1.60.0.patch",
+      "symbol": "_retainUntilDelivered",
+      "anchor": {
+        "path": "patches/playwright-core@1.66.0.patch",
+        "symbol": "_retainUntilDelivered"
+      },
+      "reason": "2026-12-20 #2142 将 playwright/@playwright/test 升到 1.66.0 后，将 playwright-core 一并升到 1.66.0 并把保活与协议报错补丁移植到 patches/playwright-core@1.66.0.patch（删除 1.60.0 旧补丁以消除双份 playwright-core），同一不变量原样保留。"
+    },
+    {
       "contract": "docs/fixes/2026-11-24-preview-ux3.root-cause.json",
       "path": "src/workbench/preview/previewAspectRatios.ts",
       "symbol": "matchFirstVisualAspect",

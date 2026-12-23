@@ -17,6 +17,8 @@
  * 2026-09-08 asset-box overlay bug: imports failed and the asset grid was
  * permanently empty). This rule moves that from "someone notices in production"
  * to "the gate is red before it ships".
+ * Each constructed window must also install navigation on that instance.
+ * browserViews.ts creates WebContentsView tabs with their own browsing policy.
  *
  * The baseline is a **list of stable identities** (`file` + `kind` + `channel`),
  * not a bare count. A count cannot say *which* registration is new, so a failing
@@ -45,7 +47,7 @@ function listSourceFiles(dir) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     const file = path.join(dir, entry.name)
     if (entry.isDirectory()) files.push(...listSourceFiles(file))
-    else if (/\.(?:ts|tsx)$/.test(entry.name) && !/\.test\.(?:ts|tsx)$/.test(entry.name)) files.push(file)
+    else if (/\.[cm]?[jt]sx?$/.test(entry.name) && !/\.test\.[cm]?[jt]sx?$/.test(entry.name)) files.push(file)
   }
   return files
 }
@@ -81,26 +83,42 @@ function identityOf(entry) {
   return `${entry.file}|${entry.kind}|${entry.channel}`
 }
 
-/** Rule 2:每处建窗都必须在同文件声明信任角色。 */
+/** 建窗必须在同文件声明信任角色，并对每个实例安装导航策略。 */
 function scanWindowRegistrations(files) {
   const offenders = []
+  const missingNavigation = []
   for (const file of files) {
-    const source = fs.readFileSync(file, 'utf8')
-    const creations = [...source.matchAll(/new\s+BrowserWindow\s*\(/g)]
+    const raw = fs.readFileSync(file, 'utf8')
+    if (!/\bnew\s+BrowserWindow\s*\(/.test(raw)) continue
+    // Ignore comments and string examples, preserving line numbers.
+    const source = raw.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\/|(["'`])(?:\\[\s\S]|(?!\1)[^\\])*\1/g,
+      (text) => text.replace(/[^\n]/g, ' '))
+    const creations = [...source.matchAll(/\bnew\s+BrowserWindow\s*\(/g)]
     if (!creations.length) continue
+    const relative = path.relative(repoRoot, file).split(path.sep).join('/')
+    // Match by variable, even when two windows are created before either is configured.
+    const install = /\binstallWindowNavigation\s*\(\s*(?<installed>[\w$]+)\s*,/
+    const loadOrReassign = /(?<used>[\w$]+)\s*(?:\.\s*(?:webContents\s*\.\s*)?load(?:URL|File)\s*\(|=\s*new\s+BrowserWindow\s*\()/
+    const actions = [...source.matchAll(new RegExp(install.source + '|' + loadOrReassign.source, 'g'))]
+    for (const creation of creations) {
+      const name = source.slice(0, creation.index).match(/([\w$]+)\s*=\s*$/)?.[1]
+      const next = actions.find(({ index, groups }) => index > creation.index && (groups.installed ?? groups.used) === name)
+      if (name && next?.groups.installed === name) continue
+      missingNavigation.push({ file: relative, line: source.slice(0, creation.index).split('\n').length })
+    }
     // adoptMainWindow = 主窗口唯一登记入口（electron/mainWindowPresence.ts 内部调 setMainWindow）
     if (/\b(?:registerAppWindow|setMainWindow|adoptMainWindow)\s*\(/.test(source)) continue
     offenders.push({
-      file: path.relative(repoRoot, file).split(path.sep).join('/'),
+      file: relative,
       line: source.slice(0, creations[0].index).split('\n').length,
       count: creations.length,
     })
   }
-  return offenders
+  return { unregisteredWindows: offenders, missingNavigation }
 }
 
 const sourceFiles = listSourceFiles(electronRoot)
-const unregisteredWindows = scanWindowRegistrations(sourceFiles)
+const { unregisteredWindows, missingNavigation } = scanWindowRegistrations(sourceFiles)
 if (unregisteredWindows.length) {
   console.error(`✗ 有 ${unregisteredWindows.length} 个文件建了 BrowserWindow 却没登记信任角色`)
   for (const entry of unregisteredWindows) {
@@ -108,6 +126,13 @@ if (unregisteredWindows.length) {
   }
   console.error('  → 在建窗处调 registerAppWindow(win, role, entryUrl)；')
   console.error('    role 只有三种：main / app-surface / untrusted（装第三方网页、不给 IPC 的显式声明）')
+  process.exit(1)
+}
+
+if (missingNavigation.length) {
+  for (const entry of missingNavigation) {
+    console.error(`✗ ${entry.file}:${entry.line} 建窗后缺少对应的 installWindowNavigation(win, entryUrl, options)`)
+  }
   process.exit(1)
 }
 
@@ -169,5 +194,5 @@ if (removed.length) {
   for (const id of removed) console.log(`  ${id}`)
 }
 
-console.log(`✓ 建窗信任登记：${sourceFiles.length} 个源文件全过`)
+console.log(`✓ 建窗信任登记与导航策略：${sourceFiles.length} 个源文件全过`)
 console.log('✓ IPC sender binding 棘轮通过（只减不增）')

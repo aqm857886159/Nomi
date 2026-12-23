@@ -1,3 +1,4 @@
+import { filmFrame } from '../../../electron/shared/filmFrameColors'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { NomiImage } from '../../design/media'
@@ -86,7 +87,7 @@ function TransitionFrame({
   }, [heal.failureText, heal.healingText, onPlaybackError, t])
 
   return (
-    <div className="absolute inset-0 bg-[var(--nomi-paper)]" style={{ opacity }} aria-hidden="true">
+    <div className="absolute inset-0" style={{ opacity, backgroundColor: filmFrame.background }} aria-hidden="true">
       {clip.type === 'image' ? (
         <NomiImage
           eager
@@ -168,15 +169,14 @@ export function PreviewStageLayer({ resolved, playing, zIndex, outgoingOnTop = f
       className={cn(
         'absolute inset-0 overflow-hidden pointer-events-none',
         resolved && 'workbench-preview-transition',
-        resolved && (resolved.backdrop === 'black' ? 'bg-black' : 'bg-[var(--nomi-paper)]'),
       )}
       data-transition-type={resolved?.transition.type}
       data-transition-progress={resolved?.progress.toFixed(3)}
-      style={{ zIndex }}
+      style={{ zIndex, backgroundColor: resolved ? filmFrame.background : undefined }}
     >
       {children}
       {outgoingOnTop && resolved?.backdrop === 'black' && (
-        <div ref={blackRef} className="absolute inset-0 z-[1] bg-black" aria-hidden="true" />
+        <div ref={blackRef} className="absolute inset-0 z-[1]" style={{ backgroundColor: filmFrame.background }} aria-hidden="true" />
       )}
     </div>
   )

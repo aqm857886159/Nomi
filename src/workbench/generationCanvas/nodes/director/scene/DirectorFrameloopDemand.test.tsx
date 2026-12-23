@@ -210,6 +210,7 @@ async function mountDirectorCanvas(options: { initialActive?: boolean; store?: D
     setSize: vi.fn(),
     getPixelRatio: () => 1,
     getSize: (size: THREE.Vector2) => size.set(800, 600),
+    getContext: () => ({ getExtension: () => null }),
     getRenderTarget: () => null,
     setRenderTarget: vi.fn(),
     xr: { enabled: false, isPresenting: false, addEventListener: vi.fn(), removeEventListener: vi.fn() },
@@ -547,11 +548,9 @@ describe('DirectorCanvas frameloop="demand" characterization (all 6 mechanisms)'
     const ctx = await mountDirectorCanvas()
     try {
       ctx.raf.drainUntilIdle(30)
-      const spark = ctx.fiber.getState().scene.getObjectByName('directorSparkRenderer') as SparkRenderer
-      expect(spark).toBeDefined()
-      expect(typeof spark.onDirty).toBe('function')
+      expect(ctx.fiber.getState().scene.getObjectByName('directorSparkRenderer')).toBeUndefined()
 
-      // Add a splat -> revealBackdropCount > 0 -> FrameloopGate enters 'always'
+      // Add a splat -> revealBackdropCount > 0 -> FrameloopGate enters 'always', and SparkHost lazily mounts SparkRenderer
       harness.revealTicksRemaining = 2
       const origin = { x: 0, y: 0, z: 0 }
       await act(async () => {
@@ -560,6 +559,9 @@ describe('DirectorCanvas frameloop="demand" characterization (all 6 mechanisms)'
           visible: true, locked: false, position: origin, rotation: origin, scale: { x: 1, y: 1, z: 1 },
         })
       })
+      const spark = ctx.fiber.getState().scene.getObjectByName('directorSparkRenderer') as SparkRenderer
+      expect(spark).toBeDefined()
+      expect(typeof spark.onDirty).toBe('function')
       expect(ctx.director.getState().revealBackdropCount).toBe(1)
       expect(ctx.fiber.getState().frameloop).toBe('always')
 

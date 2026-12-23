@@ -23,7 +23,10 @@ import { requestDirectorPreviewRender } from './director/agent/directorPreviewCa
 import type { UnmetReferenceDependency } from './controls/referenceDependency'
 import { collectUngeneratedReferenceAncestors } from '../runner/generationScopeFacts'
 import NodeParameterControls from './NodeParameterControls'
+import { AiRewriteBar } from '../../creation/aiRewrite/AiRewriteBar'
+import { TextModelAvailability } from '../../library/useHasTextModel'
 import { NodePromptOptimizer } from './NodePromptOptimizer'
+import { canvasSlashMenu, useNodePromptRewrite } from './nodePromptRewrite'
 import { NodePromptTranslator } from './NodePromptTranslator'
 import { useNodeAssetDrop } from './useNodeAssetDrop'
 import { persistActiveWorkbenchProjectNow } from '../../project/workbenchProjectSession'
@@ -272,16 +275,15 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
     promptEditor.commands.insertAssetMention(url, reference?.index, reference?.kind)
   }, [orderedMediaReferences, promptEditor])
 
-  /**
-   * 描述框 placeholder：**这张卡已经有参考图时**才在尾巴上挂一句「打 @ 可引用参考图」。
-   *
-   * 为什么挂条件而不是写死进每条 placeholder 文案：@ 只是键盘加速器（可发现的主路径是点参考 tile
-   * 直接插 chip），没有参考图时打 @ 只会弹一个「没有可引用的图」的空面板——那句提示就成了误导。
-   * 挂在 placeholder 上而不是新增一行常驻说明，是因为这个面已经拍板过「最少文字」（omni 样张 v4
-   * 特意砍掉了三组标签/caption）：placeholder 一开始打字就消失，不占常驻预算。
-   */
   const appendMentionHint = (base: string): string =>
     mentionCandidates.length > 0 ? `${base} · ${t('assetLibrary.mentionPlaceholderHint')}` : base
+
+  const attachPromptReferences = React.useCallback((item: LibraryPrompt) => {
+    if (readOnlyRef.current) return
+    const referenceUrls = (item.referenceImages ?? []).map(reference => reference.url).filter(Boolean)
+    if (referenceUrls.length) applyPromptReferenceImages(node.id, referenceUrls, writeAccess)
+    void persistActiveWorkbenchProjectNow().catch((error) => logRendererWarn('composer-mention-persist-failed', { nodeId: node.id }, error))
+  }, [node.id, writeAccess])
 
   const applyPromptPickerItem = React.useCallback(
     (item: LibraryPrompt): void => {
@@ -297,11 +299,9 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
         updateNode(node.id, { prompt: before })
         if (promptEditor && !promptEditor.isDestroyed) promptEditor.commands.setContent(promptToContent(before, mentionCandidates))
       } })
-      const referenceUrls = (item.referenceImages ?? []).map((reference) => reference.url).filter(Boolean)
-      if (referenceUrls.length) applyPromptReferenceImages(node.id, referenceUrls, writeAccess)
-      void persistActiveWorkbenchProjectNow().catch((error) => logRendererWarn('composer-mention-persist-failed', { nodeId: node.id }, error))
+      attachPromptReferences(item)
     },
-    [mentionCandidates, node.id, node.prompt, promptEditor, t, updateNode, writeAccess],
+    [attachPromptReferences, mentionCandidates, node.id, node.prompt, promptEditor, t, updateNode],
   )
 
   const handleGenerate = async (event: React.MouseEvent<HTMLButtonElement>) => {
@@ -332,6 +332,13 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
   const showPromptPicker = hasPromptPickerButton
   const showOptimizer = acceptsPrompt && (nodeExecutionKind === 'image' || nodeExecutionKind === 'video')
   const hasPromptTools = showPromptPicker || showOptimizer
+  const hasTextModel = React.useContext(TextModelAvailability)
+  const rewrite = useNodePromptRewrite(promptEditor, node.id, showOptimizer && !readOnly)
+  // The host selects editor extensions for the node. Locking only changes editability.
+  const slashMenu = showOptimizer ? canvasSlashMenu({
+    items: effects.compatible, hasTextModel, rewrite, isVideo: nodeExecutionKind === 'video',
+    getDraft: promptOwner.getSnapshot, onPrompt: attachPromptReferences,
+  }) : undefined
 
   // 卡宽恒定（NODE_COMPOSER_WIDTH）；推荐项让位，输入内滚、底栏固定。
   // 「走」钮点不了时说清为什么（§1.6 C1/C4）；点得了时说点了会怎样。
@@ -449,9 +456,13 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
         >
           <ReferenceNamesContext.Provider value={referenceNames}>
           <PromptEditor
-            className={cn('min-h-[72px]')}
+            className={cn('min-h-[72px]', rewrite.session?.status === 'result' && [
+              '[&_.ProseMirror_p:last-of-type]:inline',
+              promptExpand.canToggle && '[&_.nomi-ai-rewrite-actions]:float-right',
+            ])}
             owner={promptOwner}
-            placeholder={layerSplit ? t('generationCommon.layerSplitComposer.placeholder') : appendMentionHint(getGenerationNodePromptPlaceholder(node.kind))}
+            slashMenu={slashMenu}
+            placeholder={layerSplit ? t('generationCommon.layerSplitComposer.placeholder') : slashMenu && !readOnly ? t('generationCommon.slash.hint') : appendMentionHint(getGenerationNodePromptPlaceholder(node.kind))}
             editable={!readOnly}
             onBlur={() => { if (!readOnlyRef.current) void persistActiveWorkbenchProjectNow().catch((error) => logRendererWarn('composer-blur-persist-failed', { nodeId: node.id }, error)) }}
             onReady={setPromptEditor}
@@ -475,6 +486,7 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
         ) : null}
         </div>
       )}
+      {showOptimizer && !readOnly && <AiRewriteBar editor={promptEditor} rewrite={rewrite} hasTextModel={hasTextModel} />}
       {/* 连进来的文字：拼进提示词的那几段，摆出来（和生成时拼提示词读同一个投影）。 */}
       <ConnectedTextChips node={node} graph={graph} onDisconnect={readOnly ? undefined : disconnectTextInput} />
       {/* 图层分离不放效果小胶囊（人物三视图这类是生图的配方，拆图用不上）；那一行换成一句有后果的说明：放多了只拆第 1 张 / 层数写死。 */}
@@ -504,8 +516,8 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
             tools: hasPromptTools ? (
               <>
                 {showPromptPicker ? effects.more : null}
-                {showOptimizer ? <NodePromptTranslator editor={promptEditor} prompt={node.prompt || ''} mentionReferences={orderedMediaReferences} onFeedback={reportFeedback} /> : null}
-                {showOptimizer ? <NodePromptOptimizer node={node} isVideo={nodeExecutionKind === 'video'} /> : null}
+                {showOptimizer ? <NodePromptTranslator rewrite={rewrite} empty={!node.prompt?.trim()} hasTextModel={hasTextModel} /> : null}
+                {showOptimizer ? <NodePromptOptimizer rewrite={rewrite} isVideo={nodeExecutionKind === 'video'} /> : null}
               </>
             ) : undefined,
             // 数量：模型声明了数量才有（section="quantity" 自己判断，没有就不渲染），紧挨 ↑ 左边。

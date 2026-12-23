@@ -88,3 +88,20 @@ test('not red: pages without any live demo need no bundle', (t) => {
   t.after(() => cleanupTestTemp(root))
   assert.deepEqual(checkLiveDemos({ root, built: true, ids }), { count: 0, problems: [] })
 })
+
+test('Workers accepts 25 MiB, but rejects even an indirectly loaded asset one byte larger', (t) => {
+  const wasm = 'marketing/assets/demo/assets/ort-wasm-simd-threaded.asyncify-hash.wasm'
+  const root = site({
+    'marketing/index.html': page(['/assets/demo/site-demo.html?demo=canvas-tour']),
+    'marketing/assets/demo/site-demo.html': builtEntry,
+    'marketing/assets/demo/assets/siteDemo-abc.js': '',
+    'marketing/assets/demo/assets/siteDemo-abc.css': '',
+    [wasm]: '',
+  })
+  t.after(() => cleanupTestTemp(root))
+  const check = () => checkLiveDemos({ root, built: true, ids }).problems
+  fs.truncateSync(path.join(root, wasm), 25 * 1024 ** 2)
+  assert.deepEqual(check(), [])
+  fs.truncateSync(path.join(root, wasm), 25 * 1024 ** 2 + 1)
+  assert.match(check().join('\n'), /asyncify-hash\.wasm.*25 MiB/)
+})

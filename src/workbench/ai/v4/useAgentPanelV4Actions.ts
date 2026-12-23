@@ -9,6 +9,8 @@ import { LANE_COMPOSER_CONTEXT_LIMITS, truncateUtf8ToBytes, type LaneComposerCon
 import { projectDomainProblem, type NomiProblemIdentity } from '../../../../electron/shared/observability/errorTaxonomy'
 import type { PreconditionSet } from '../../../../electron/shared/capabilityTargeting'
 import { laneClient, type LaneCommandResult } from '../lane/laneClient'
+import { deleteLaneWithUndo } from '../lane/pendingLaneDeletes'
+import { showUndoToast } from '../../../utils/showUndoToast'
 import { openFeedbackFor } from '../../../ui/community/FeedbackButton'
 import { withProjectAction } from '../../project/projectCanvasReadSurface'
 import { useWorkbenchStore } from '../../workbenchStore'
@@ -388,12 +390,10 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
     queueInterrupt: (index) => run(() => cancelQueued(index)),
     newThread: () => run(() => checked(laneClient.createLane(newLaneName()))),
     activateThread: (name) => run(() => checked(laneClient.selectLane(name))),
-    removeThread: (name) => run(async () => {
-      if (laneClient.projection().lane === name) {
-        const other = laneClient.lanes().find((lane) => lane.laneName !== name)
-        await checked(other ? laneClient.selectLane(other.laneName) : laneClient.createLane(newLaneName()))
-      }
-      await checked(laneClient.deleteLane(name))
+    removeThread: (name) => deleteLaneWithUndo({
+      name, client: laneClient, newLaneName, checked, showUndoToast,
+      message: t('agentResident.threadDeleted', { name: name === 'main' ? t('agentResident.untitledThread') : name }),
+      onError: error => setFailure(projectActionFailure(error, t)),
     }),
     undoTool: (toolCallId) => {
       const current = laneClient.context()

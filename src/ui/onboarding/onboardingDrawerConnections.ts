@@ -1,4 +1,5 @@
 import { ANTIGRAVITY_IMAGE_MODEL_KEY, ANTIGRAVITY_VENDOR_KEY } from '../../../electron/shared/antigravity'
+import { assertNever } from '../../../electron/shared/contracts/remoteState'
 import { builtinVendorKeyOfKey } from '../../../electron/shared/builtinVendorIdentity'
 import { isCandidateVendor, resolvedVendorLineageRoot } from '../../../electron/shared/vendorLineage'
 import { groupAntigravityCatalogModels } from './antigravityCardModel'
@@ -7,6 +8,7 @@ import { VENDOR_LOGOS } from '../../assets/vendor-logos'
 import { isComfyuiVendorKey } from '../../workbench/generationCanvas/model/comfyuiVendor'
 import type { ChipModel } from './ModelChipGroups'
 import type { ModelSettingsHomeConnection } from './ModelSettingsHome'
+import type { MoreBuiltinPlatformEntry } from './ModelSettingsSecondaryPages'
 import type { ModelSettingsPage } from './modelSettingsNavigation'
 import type { OnboardingVendorMeta } from './useOnboardingDrawerCatalog'
 import type { DreaminaStatus } from './DreaminaMemberCard'
@@ -17,6 +19,30 @@ import { DREAMINA_CONNECTION_KEY } from './onboardingDrawerConstants'
 import { groupOtherVendorModels } from './onboardingDrawerDerivations'
 import { openApimartConnect } from './apimartConnectRoute'
 import { translateModelDisplayText } from '../../i18n/modelDisplayText'
+
+export type ConnectionGroup = 'apimart' | 'local' | 'custom' | 'legacyBuiltin'
+export type ConnectionGroups = Record<ConnectionGroup, ModelSettingsHomeConnection[]>
+export type VendorMaintenance =
+  | { labelKey: 'settings.modelsHome.kie'; tone: 'neutral' }
+  | { labelKey: 'settings.modelsHome.maintenance'; tone: 'warning' }
+
+// 接入方式由目录决定。是否存过 Key 只影响可见性，不能证明它是内置平台。
+export function classifyConnection(
+  { kind, vendorKey }: Pick<ModelSettingsHomeConnection, 'kind' | 'vendorKey'>,
+  meta: OnboardingVendorMeta | undefined,
+): ConnectionGroup {
+  switch (kind) {
+    case 'local':
+    case 'account': // 即梦会员通过本机 CLI 登录
+      return 'local'
+    case 'api':
+      if (isCandidateVendor({ meta: meta?.raw })) return 'custom'
+      if (builtinVendorKeyOfKey(vendorKey) === 'apimart') return 'apimart'
+      return meta?.builtinPreset === true ? 'legacyBuiltin' : 'custom'
+    default:
+      return assertNever(kind)
+  }
+}
 
 export function projectOnboardingConnections({ models, vendorMeta, dreaminaStatus, localNames, openPage }: {
   models: ChipModel[]
@@ -143,7 +169,7 @@ export function projectOnboardingConnections({ models, vendorMeta, dreaminaStatu
       return homeConnection({
         vendorKey: group.vendorKey,
         name: group.name,
-        kind: 'api',
+        kind: group.vendorKey === 'local-speech' ? 'local' : 'api',
         models: group.models,
         // 与可用性主人同一条：要 key（authType 不是 none）而没有，才算「待接入」。
         keyMissing: meta ? !meta.hasApiKey && meta.authType !== 'none' : false,
@@ -245,22 +271,36 @@ export function projectOnboardingConnections({ models, vendorMeta, dreaminaStatu
       glyph: 'AG',
     })] : []),
   ]
-  const localOptions = [...homeConnections, ...availableHomeConnections].filter(c =>
+  const allConnections = [...homeConnections, ...availableHomeConnections]
+  const localOptions = allConnections.filter(c =>
     isComfyuiVendorKey(c.vendorKey) || c.vendorKey === LOCAL_TEXT_VENDOR_KEY || c.vendorKey === 'local-speech')
-  const accounts = homeConnections.filter(c => {
+  const groups: ConnectionGroups = { apimart: [], local: [], custom: [], legacyBuiltin: [] }
+  // 更多内置平台也显示未连接的家，所以先建维护字典，再筛选首页可见行。
+  const maintenanceByVendorKey = new Map<string, VendorMaintenance>()
+  const connectedRows = new Set(homeConnections)
+  for (const c of allConnections) {
     const meta = vendorMeta.get(c.vendorKey)
-    return builtinVendorKeyOfKey(c.vendorKey) === 'apimart' && meta?.enabled && meta.hasApiKey
-  })
-  const previous = [...homeConnections, ...availableHomeConnections].filter(c => {
-    if (accounts.includes(c) || c.vendorKey === 'local-speech') return false
-    const meta = vendorMeta.get(c.vendorKey)
-    if (meta?.credentialMaterialSaved || meta?.hasApiKey) return true
-    if (!homeConnections.includes(c)) return false
-    return c.kind !== 'api' || meta?.builtinPreset === false
-  }).map(c => availableHomeConnections.includes(c)
-    ? { ...c, onOpen: () => openPage({ type: 'connection', vendorKey: c.vendorKey }) } : c)
+    const group = classifyConnection(c, meta)
+    if (group === 'legacyBuiltin') {
+      maintenanceByVendorKey.set(c.vendorKey, builtinVendorKeyOfKey(c.vendorKey) === 'kie'
+        ? { labelKey: 'settings.modelsHome.kie', tone: 'neutral' }
+        : { labelKey: 'settings.modelsHome.maintenance', tone: 'warning' })
+    }
+    // 离线转写只在「其他接入方式」管理。孤立模型不能凭空生出一条连接。
+    if (c.vendorKey === 'local-speech' || (!meta && c.kind === 'api')) continue
+    const saved = meta?.credentialMaterialSaved || meta?.hasApiKey
+    const active = group === 'apimart' ? meta?.enabled && meta.hasApiKey : connectedRows.has(c)
+    if (!saved && (!active || group === 'legacyBuiltin')) continue
+    const row = active ? c : {
+      ...c,
+      savedOnly: true,
+      onOpen: () => openPage({ type: 'connection', vendorKey: c.vendorKey }),
+    }
+    const maintenance = maintenanceByVendorKey.get(c.vendorKey)
+    groups[group].push(maintenance ? { ...row, maintenance } : row)
+  }
   const connectedKnownKeys = new Set(connectedKnown.map((c) => c.directory.vendorKey))
-  const moreBuiltinPlatforms = [
+  const moreBuiltinPlatforms: MoreBuiltinPlatformEntry[] = [
     ...knownCards
       .filter((card) => builtinVendorKeyOfKey(card.directory.vendorKey) !== 'apimart')
       .map((card) => {
@@ -272,6 +312,7 @@ export function projectOnboardingConnections({ models, vendorMeta, dreaminaStatu
           logo: card.directory.logo,
           glyph: card.directory.glyph,
           connected,
+          maintenance: maintenanceByVendorKey.get(card.directory.vendorKey),
           onOpen: () => openPage(
             connected || card.directory.usesPlatformConnect === false
               ? { type: 'connection', vendorKey: card.directory.vendorKey }
@@ -289,6 +330,6 @@ export function projectOnboardingConnections({ models, vendorMeta, dreaminaStatu
       onOpen: () => openPage({ type: 'connection', vendorKey: DREAMINA_CONNECTION_KEY }),
     }] : []),
   ]
-  return { accounts, previous, localOptions, moreBuiltinPlatforms, knownCards, otherVendorGroups, comfyuiInstances, comfyuiConnected, codexImageEnabled,
+  return { groups, localOptions, moreBuiltinPlatforms, knownCards, otherVendorGroups, comfyuiInstances, comfyuiConnected, codexImageEnabled,
     antigravityEnabled, connectionTitle, homeConnections, availableHomeConnections }
 }

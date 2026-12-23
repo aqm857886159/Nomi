@@ -6,7 +6,7 @@ import {
 } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
 import { useApimartVerification } from './useApimartVerification'
-import { ApimartTopUpNotice } from './ApimartTopUpNotice'
+import { assertNever } from '../../../electron/shared/contracts/remoteState'
 import { ApimartCheckCard } from './ApimartCheckCard'
 import {
   DesignButton,
@@ -18,6 +18,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from '../../design'
+import { usePrefersReducedMotion } from '../../design/motion'
 import { modalInputLayerCovers } from '../../design/modalInputLayer'
 import { isMacPlatform, platformModifier } from '../../design/platformShortcut'
 import { cn } from '../../utils/cn'
@@ -29,6 +30,7 @@ import {
   APIMART_MIRROR_DOMAINS,
   APIMART_REGISTER_URL,
   buildApimartMirrorUrl,
+  buildApimartUrl,
   openExternalUrlWithDebounce,
   openModelSettingsHome,
   persistApimartOpenedAt,
@@ -66,19 +68,16 @@ function useIsNarrowConnectContainer(containerRef: React.RefObject<HTMLElement |
 }
 
 function useStepAutoCycle(paused: boolean): number {
+  const reduced = usePrefersReducedMotion()
   const [stepIndex, setStepIndex] = React.useState(0)
 
   React.useEffect(() => {
-    if (paused || typeof window === 'undefined') return undefined
-    const reduced =
-      typeof window.matchMedia === 'function'
-      && window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    if (reduced) return undefined
+    if (paused || reduced) return
     const timer = window.setInterval(() => {
       setStepIndex((prev) => (prev + 1) % 3)
     }, 2000)
     return () => window.clearInterval(timer)
-  }, [paused])
+  }, [paused, reduced])
 
   return stepIndex
 }
@@ -107,8 +106,6 @@ export function ApimartConnectPage({
   const verification = useApimartVerification(onSaved)
   const { stage, check: saveKey } = verification
   const lockingInput = stage === 'checking'
-  const showChecks = stage === 'checking' || stage === 'passed' || stage === 'topup' || stage === 'keyQuota'
-  const notice = stage === 'format' || stage === 'invalid' || stage === 'keychain' || stage === 'offline' ? stage : null
   const checking = verification.suffix !== '' && stage !== 'idle'
   const [showSteps, setShowSteps] = React.useState(false)
   const departing = !openedAt && !checking
@@ -123,6 +120,35 @@ export function ApimartConnectPage({
     }
   }
   const errorId = React.useId()
+
+  function stageFeedback(): { notice: JSX.Element | null; retryOnEnter?: () => void; invalid?: boolean } {
+    const { received, retry } = verification
+    const checks = { account: received?.accountBalance, token: received?.keyQuota ?? null, counts: apimartCounts }
+    switch (stage) {
+      case 'idle':
+        return { notice: null }
+      case 'checking':
+      case 'passed':
+        return { notice: <ApimartCheckCard {...checks} stage={stage} /> }
+      case 'topup':
+      case 'keyQuota':
+        return { notice: <ApimartCheckCard {...checks} stage={stage} recheck={retry} />, retryOnEnter: retry }
+      case 'offline':
+      case 'keychain':
+        return { notice: <ApimartStatusNotice id={errorId} kind={stage} onAction={retry} />, retryOnEnter: retry, invalid: stage === 'keychain' }
+      case 'format':
+      case 'invalid':
+        return {
+          notice: <ApimartStatusNotice id={errorId} kind={stage} onAction={() => openExternalUrlWithDebounce(buildApimartUrl('/keys'), lastOpenedSiteAtRef)} />,
+          invalid: true,
+        }
+      case 'unavailable':
+        return { notice: <p role="alert" className="text-caption text-workbench-danger-ink">{t('onboardingProviders.apimartConnect.keyInput.unavailable')}</p> }
+      default:
+        return assertNever(stage)
+    }
+  }
+  const { notice, retryOnEnter, invalid } = stageFeedback()
 
   const autoStep = useStepAutoCycle(hoveredStep !== null || (checking && !showSteps))
 
@@ -407,8 +433,8 @@ export function ApimartConnectPage({
             defaultValue=""
             autoComplete="off"
             disabled={lockingInput}
-            aria-invalid={error || (notice && notice !== 'offline') ? true : undefined}
-            aria-describedby={error || (notice && notice !== 'offline') ? errorId : undefined}
+            aria-invalid={error || invalid ? true : undefined}
+            aria-describedby={error || invalid ? errorId : undefined}
             placeholder={checking ? t('modelSetup.apimartVerification.maskedKey', { suffix: verification.suffix }) : t('onboardingProviders.apimartConnect.keyInput.placeholder')}
             onChange={() => {
               if (stage !== 'idle') verification.reset()
@@ -426,8 +452,8 @@ export function ApimartConnectPage({
             onKeyDown={(event) => {
               if (event.key === 'Enter') {
                 event.preventDefault()
-                if (checking && !event.currentTarget.value) {
-                  if (stage === 'offline' || stage === 'keychain') void verification.retry()
+                if (!event.currentTarget.value && (checking || retryOnEnter)) {
+                  retryOnEnter?.()
                   return
                 }
                 const value = event.currentTarget.value
@@ -439,7 +465,7 @@ export function ApimartConnectPage({
             className={cn(
               'h-9 min-w-0 flex-1 rounded-field border bg-nomi-paper px-3 font-nomi-sans text-body-sm font-normal text-nomi-ink disabled:cursor-wait',
               checking ? 'placeholder:text-nomi-ink' : 'placeholder:text-nomi-ink-40',
-              error || (notice && notice !== 'offline') ? 'border-workbench-danger' : 'border-nomi-line',
+              error || invalid ? 'border-workbench-danger' : 'border-nomi-line',
             )}
           />
           <TooltipProvider delayDuration={200} disableHoverableContent>
@@ -461,13 +487,7 @@ export function ApimartConnectPage({
             </Tooltip>
           </TooltipProvider>
         </div>
-        {showChecks && <ApimartCheckCard complete={stage !== 'checking'} account={verification.received?.accountBalance} token={verification.received?.keyQuota ?? null} counts={apimartCounts} />}
-        {stage === 'unavailable' && <p role="alert" className="text-caption text-workbench-danger-ink">{t('onboardingProviders.apimartConnect.keyInput.unavailable')}</p>}
-        {stage === 'topup' && <ApimartTopUpNotice recheck={() => void verification.retry()} />}
-        {notice && <ApimartStatusNotice id={errorId} kind={notice} onAction={() => {
-          if (notice === 'format' || notice === 'invalid') window.open('https://apimart.ai/keys', '_blank', 'noopener')
-          else void verification.retry()
-        }} />}
+        {notice}
         {error ? (
           <p id={errorId} role="alert" className="m-0 text-caption font-normal text-workbench-danger-ink" data-apimart-key-error>
             {error}

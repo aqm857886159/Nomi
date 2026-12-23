@@ -7,7 +7,7 @@
 
 1. 不点「改过去」，任何宿主配置字节不变；启动修复只做同传输（stdio→stdio）修复，**不 import 迁移模块**，永远不产出 HTTP 条目。
 2. 按宿主写不同条目，只走 `mcpHostMigration.ts` 一个写入边界：Claude Code `type:http` + url + 身份头；Codex TOML `url` + `http_headers`；Cursor `url` + `headers`；Claude Desktop 写 `mcpHttpForwarder.js` 转发口；WorkBuddy 保持 stdio（官方没有 HTTP 写法，界面不出现它）。条目的地址和身份头由第 2 段的 `buildMcpHttpHostEntry` 生成，不另写一份。
-3. 写之前重新读、校验；写盘走唯一的写盘门 `hostConfigWrite.atomicWrite`（锁里只读一次 → 从同一份字节算新内容 → 备份 → 临时文件 → 带核对的原子提交，见中途表）；迁移前原文单独备份为 `<配置>.nomi-backup-premigrate`，只存第一次，`installMcp` 的 `.nomi-backup` 不碰它；任何一步失败原文件字节不动，结果里如实带这个宿主的失败原因。`restorePreMigrationMcpConfig` 逐字节写回，同样原子写。**这一版界面上没有恢复入口（画布没有）**，缺口写在 PR 正文。
+3. 写之前重新读、校验；写盘走唯一的写盘门 `hostConfigWrite.atomicWrite`（锁里只读一次 → 从同一份字节算新内容 → 备份 → 临时文件 → 带核对的原子提交，见中途表）；迁移前原文单独备份为 `<配置>.nomi-backup-premigrate`，只存第一次，`installMcp` 的 `.nomi-backup` 不碰它；任何一步失败原文件字节不动，结果里如实带这个宿主的失败原因。界面上没有恢复入口：要退回去，用这份备份盖回原配置，或重新「连接」。
 4. 旧 stdio 启动器（`mcpNodeLauncher`）本版不改行为：它能在 Nomi 没开时冷启隐藏实例（#1139 的 C′ 建在这条路上），转发口做不到。没迁移的用户照旧能用。**迁移后 Nomi 必须开着**（卡底常驻那行字就是这么说的），冷启能力只留在没迁移的路上，等删旧启动器那一版再定。
 5. url 一律写稳定地址：服务端自己选端口的同一个函数 `resolveMcpHttpPort`（默认 47173 或显式覆盖）；显式 0（随机）或隔离实例（null）不是稳定地址，绝不写临时端口。迁移那一刻该地址上没有活着的 Nomi（端点文件不指向它，或写它的进程已死——端口被占、`mcp-http-unavailable` 都落在这里）→ 拒绝，reason `http-unavailable`，宿主保持 stdio。
 6. 通用 snippet 只使用独立签名的 `generic` 身份。环境变量或请求头中的身份和证明必须完整保留，缺失时握手返回 `-32001`。
@@ -38,7 +38,7 @@
 | 6 外部数据与失败 | 外部：宿主配置文件（用户可能手改、Claude Code 自己会改写 `~/.claude.json`、坏 JSON）。偏差：官方没给 WorkBuddy 的 HTTP 写法；Claude Desktop 无 HTTP 写法。失败：读不了 → `config-unreadable`，备份失败 → `backup-failed`，换名失败 → `write-failed`，新连接方式没起 → `http-unavailable`，每个界面都说人话和下一步 | 官方文档链接见上 |
 | 7 性能预算 | 同步写 ≤5 个小文件，毫秒级；名单读取是读 5 个配置文件，打开卡时一次。不进启动关键路径（启动只跑旧的 stdio 修复） | 人工 |
 | 8 真实条件 | Windows 本机已跑：必红测试 17 条；真握手 Claude Code（`claude mcp list` Connected）、Codex（`mcpServerStatus/list` 出工具清单），全部临时 HOME / `CLAUDE_CONFIG_DIR` / `CODEX_HOME`。**unverified**：Cursor、Claude Desktop、WorkBuddy 真握手（无界面做不了）；宿主正开着并改写同一文件的真竞态；打包版（asar 里 `mcpHttpForwarder.js` 路径）；macOS | 本卡 + PR 正文 |
-| ★9 验收与回滚 | 验收：另一条线跑 `mcpHostMigration.test.ts` + realHost 测试，设计实验室 host-config 屏截图对画布 v5 逐项核。回滚：revert 本 PR 的 feat 提交；已迁移用户配置：`restorePreMigrationMcpConfig`（本版无界面入口；缺口：已迁移的用户要回退只能手动用 `.nomi-backup-premigrate` 覆盖配置，或重新「连接」会写回 stdio 条目） | PR `## 独立验收` |
+| ★9 验收与回滚 | 验收：另一条线跑 `mcpHostMigration.test.ts` + realHost 测试，设计实验室 host-config 屏截图对画布 v5 逐项核。回滚：revert 本 PR 的 feat 提交；已迁移用户配置：手动用 `.nomi-backup-premigrate` 覆盖配置，或重新「连接」写回 stdio 条目 | PR `## 独立验收` |
 
 ### 中途表
 
