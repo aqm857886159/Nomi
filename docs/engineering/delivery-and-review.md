@@ -9,7 +9,7 @@
 
 CI 按风险面分层：contracts 始终跑（一次跑完全部门岗再汇总，不再第一个红就停；`check:concept-owners` 阻断（2026-10-19 用户拍板改回挡合并，取代 10-02 的警告档）；`check:docs-index` / `check:doc-status` / `check:ledger` 已移出 PR 的 Contracts——合入 main 后由 `docs-autosync` workflow 自动补齐回写；`check:root-cause-contracts` 只对 schema 不合法阻断）；unit 独立选 focused/full（**本机 `pnpm run gates` 也按同一份 `scripts/validation-policy.mjs` 分档**，全量一万两千多个测试交给 CI 并行机器，不再占着全机那把 gates 锁；想本机兜底跑全量用 `pnpm run gates:full`）；Electron、真实旅程、React Flow 画布、性能和 macOS package 各按受影响路径独立触发，`main` push 按上次绿点至当前的差异分类，不因事件名自动全量。删除/重命名、空 diff、测试/CI 分类器自身和手动发布边界 fail-closed 到全维度。连续小修先在本地收敛，再一次性验证和 push，不让每个微提交反复触发全套 CI。
 
-**Quality Gate 里 job 被调度器以「排不上托管机」取消，由 `.github/workflows/capacity-requeue.yml` 自动重排，不用再手动 `gh run rerun`**（判定 `scripts/ci/capacityRequeue.mjs`：注解含 `not acquired by Runner of type hosted`、没跑过 step、同 run 无 failure / timed_out、head 仍是当前头、最多重排 2 次；步骤失败、像素差异、孤字、超时、被新推送顶掉的取消一律不重排）。合并扫描与收据按最新 attempt 判；看到 Quality Gate 红先看该 workflow 的 summary 有没有「已自动重排」。
+**Quality Gate 里 job 被调度器以「排不上托管机」取消，由 `.github/workflows/capacity-requeue.yml` 自动重排，不用再手动 `gh run rerun`**（判定 `scripts/ci/capacityRequeue.mjs`：注解含 `not acquired by Runner of type hosted`、没跑过 step、同 run 无 failure / timed_out、head 仍是当前头、离这轮第一次开跑不到 8 小时；步骤失败、像素差异、孤字、超时、被新推送顶掉的取消一律不重排）。合并扫描与收据按最新 attempt 判；看到 Quality Gate 红先看该 workflow 的 summary 有没有「已自动重排」。
 
 ## 交付身份只走统一命令（R11）
 

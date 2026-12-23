@@ -11,7 +11,11 @@ const runtime = vi.hoisted(() => ({ three: {} as Record<string, unknown> }))
 vi.mock('@react-three/fiber', () => ({ useThree: () => runtime.three }))
 import { SparkHost } from './SparkHost'
 
-function mount(store = createDirectorStore({ defaultSceneName: 'Scene' })) {
+function mount(store = createDirectorStore({ defaultSceneName: 'Scene' }), { withSplat = true } = {}) {
+  if (withSplat && !store.getState().activeScene().objects.some((object) => object.type === 'splat' && object.visible)) {
+    const object = { name: 'Splat', position: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 }, locked: false }
+    store.getState().addObject({ ...object, type: 'splat', visible: true })
+  }
   const scene = new THREE.Scene()
   const gl = { getContext: () => ({ getExtension: () => null }) }
   const invalidate = vi.fn()
@@ -20,7 +24,7 @@ function mount(store = createDirectorStore({ defaultSceneName: 'Scene' })) {
   act(() => root.render(React.createElement(DirectorStoreContext.Provider, { value: store }, React.createElement(SparkHost))))
   const unmount = () => act(() => root.unmount())
   const spark = scene.children[0] as SparkRenderer
-  const dispose = vi.spyOn(spark, 'dispose')
+  const dispose = spark ? vi.spyOn(spark, 'dispose') : vi.fn()
   return { scene, spark, unmount, dispose, store, invalidate }
 }
 beforeEach(() => {
@@ -33,19 +37,44 @@ afterEach(() => {
 })
 
 describe('SparkHost visibility', () => {
-  it.each([false, true])('tracks visible splats on the same renderer (initially visible: %s)', (visible) => {
+  it('does not construct SparkRenderer when the active scene has no visible splat', () => {
+    const store = createDirectorStore({ defaultSceneName: 'Scene' })
+    const object = { name: 'Group', position: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 }, locked: false }
+    store.getState().addObject({ ...object, type: 'group', visible: true })
+    const { scene, unmount } = mount(store, { withSplat: false })
+    try {
+      expect(scene.children).toHaveLength(0)
+    } finally {
+      unmount()
+    }
+  })
+
+  it.each([false, true])('constructs and disposes SparkRenderer on visible splat transitions (initially visible: %s)', (visible) => {
     const store = createDirectorStore({ defaultSceneName: 'Scene' })
     const object = { name: 'Scene object', position: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 }, locked: false }
     store.getState().addObject({ ...object, type: 'group', visible: true })
     const id = store.getState().addObject({ ...object, type: 'splat', visible })
-    const { scene, spark, unmount } = mount(store)
+    const { scene, unmount } = mount(store, { withSplat: false })
     try {
-      expect(spark.visible).toBe(visible)
-      act(() => store.getState().toggleObjectVisible(id))
-      expect(spark.visible).toBe(!visible)
-      act(() => store.getState().deleteObject(id))
-      expect(spark.visible).toBe(false)
-      expect(scene.children).toEqual([spark])
+      if (visible) {
+        expect(scene.children).toHaveLength(1)
+        const initial = scene.children[0] as SparkRenderer
+        expect(initial.visible).toBe(true)
+        const initialDispose = vi.spyOn(initial, 'dispose')
+        act(() => store.getState().toggleObjectVisible(id))
+        expect(scene.children).toHaveLength(0)
+        expect(initialDispose).toHaveBeenCalledTimes(1)
+      } else {
+        expect(scene.children).toHaveLength(0)
+        act(() => store.getState().toggleObjectVisible(id))
+        expect(scene.children).toHaveLength(1)
+        const created = scene.children[0] as SparkRenderer
+        expect(created.visible).toBe(true)
+        const createdDispose = vi.spyOn(created, 'dispose')
+        act(() => store.getState().deleteObject(id))
+        expect(scene.children).toHaveLength(0)
+        expect(createdDispose).toHaveBeenCalledTimes(1)
+      }
     } finally {
       unmount()
     }

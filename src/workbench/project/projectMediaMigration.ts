@@ -19,6 +19,11 @@ function recordUrlFieldsHaveBlob(input: BlobLikeRecord | undefined): boolean {
   return Boolean(input && (isBlobUrl(input.url) || isBlobUrl(input.thumbnailUrl)))
 }
 
+/** 存盘那份里可能有别的版本写的轨，形状不保证：不是片段对象的一律跳过。 */
+function savedClips(track: { clips?: unknown }): BlobLikeRecord[] {
+  return Array.isArray(track.clips) ? track.clips.filter((clip): clip is BlobLikeRecord => Boolean(clip) && typeof clip === 'object') : []
+}
+
 function recordHasBlobMediaUrls(record: WorkbenchProjectRecordV1): boolean {
   const payload = record.payload
   for (const node of payload.generationCanvas.nodes) {
@@ -28,11 +33,7 @@ function recordHasBlobMediaUrls(record: WorkbenchProjectRecordV1): boolean {
     }
   }
   for (const track of payload.timeline.tracks) {
-    for (const clip of track.clips) {
-      if (clip && typeof clip === 'object' && recordUrlFieldsHaveBlob(clip as BlobLikeRecord)) {
-        return true
-      }
-    }
+    if (savedClips(track).some(recordUrlFieldsHaveBlob)) return true
   }
   return false
 }
@@ -129,23 +130,9 @@ export async function upgradeWorkbenchProjectMediaUrls(
   }))
 
   const nextTracks = await Promise.all(payload.timeline.tracks.map(async (track) => {
-    let changed = false
-    const nextTrack = { ...track }
-    const nextClips = await Promise.all(track.clips.map(async (clip) => {
-      if (!clip || typeof clip !== 'object') return clip
-      const nextClip = { ...clip }
-      const upgraded = await upgradeRecordUrlFields(nextClip as BlobLikeRecord, fetchBlob)
-      if (upgraded !== nextClip) {
-        changed = true
-        return upgraded
-      }
-      return clip
-    }))
-    if (changed) {
-      nextTrack.clips = nextClips as typeof track.clips
-      return nextTrack
-    }
-    return track
+    const upgraded = new Map(await Promise.all(savedClips(track).map(async (clip) => [clip, await upgradeRecordUrlFields(clip, fetchBlob)] as const)))
+    if ([...upgraded].every(([before, after]) => before === after)) return track
+    return { ...track, clips: track.clips?.map((clip) => upgraded.get(clip as BlobLikeRecord) ?? clip) }
   }))
 
   const nextGenerationCanvas = nextNodes.some((node, index) => node !== payload.generationCanvas.nodes[index])
@@ -289,10 +276,8 @@ export function assertWorkbenchProjectMediaUrlsPersistable(record: WorkbenchProj
     }
   }
   for (const track of payload.timeline.tracks) {
-    for (const clip of track.clips) {
-      if (isBlobUrl((clip as BlobLikeRecord).url)) {
-        throw new Error(i18n.t('generationCommon.runner.blobUrlNotPersistable', { id: record.id }))
-      }
+    if (savedClips(track).some((clip) => isBlobUrl(clip.url))) {
+      throw new Error(i18n.t('generationCommon.runner.blobUrlNotPersistable', { id: record.id }))
     }
   }
 }

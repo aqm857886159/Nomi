@@ -676,10 +676,48 @@ jobs:
   # 红了把 test-results（每格 -actual/-expected/-diff）与本机身份 runner.json 打包上传，
   # 本地 `pnpm run design-lab:accept -- --run <运行号>` 取回；工作流本身不写仓库。
   #
-  # 每格只导航一次。短末行和像素基线共用安装，单 worker 串行执行，分别阻断。
-  # 保留原 visual 检查名，合并收据仍要求该 job 成功。
+  # visual 与 orphan 拆成两个并行 macos-26 job，避免同机串行超时及 #2228 端口残留级联。
+  # 保留原 visual 检查名，合并收据同时要求两个 job 成功。
   design-lab-macos:
     name: Design Lab (macOS) visual
+    needs: scope
+    if: (github.event_name != 'pull_request' || github.event.pull_request.draft != true) && needs.scope.outputs.visual == 'true'
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10.8.1
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: ./.github/actions/cache-external-downloads
+        with:
+          playwright: 'true'
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Install Chromium
+        run: bash scripts/ci-install-chromium.sh
+      - name: Design lab visual baselines
+        id: visual
+        run: pnpm run check:design-lab --lane visual
+      - name: Upload design lab evidence
+        if: failure() && steps.visual.outcome == 'failure'
+        uses: actions/upload-artifact@v7
+        with:
+          name: design-lab-evidence
+          path: |
+            test-results/**
+            outputs/design-lab/runner.json
+          if-no-files-found: warn
+          retention-days: 14
+
+  design-lab-orphan-macos:
+    name: Design Lab (macOS) orphan
     needs: scope
     if: (github.event_name != 'pull_request' || github.event.pull_request.draft != true) && needs.scope.outputs.visual == 'true'
     runs-on: macos-26
@@ -705,28 +743,10 @@ jobs:
       - name: Design lab orphan lines
         id: orphan
         run: pnpm run check:design-lab --lane orphan
-      # Playwright 会清理上一次的 test-results，像素比对最后跑以保留取证图。
-      # 两步各自阻断，短末行失败仍做像素比对，准备失败或取消则不启动。
-      - name: Design lab visual baselines
-        id: visual
-        if: >-
-          !cancelled() &&
-          (steps.orphan.outcome == 'success' || steps.orphan.outcome == 'failure')
-        run: pnpm run check:design-lab --lane visual
-      - name: Upload design lab evidence
-        if: failure() && steps.visual.outcome == 'failure'
-        uses: actions/upload-artifact@v7
-        with:
-          name: design-lab-evidence
-          path: |
-            test-results/**
-            outputs/design-lab/runner.json
-          if-no-files-found: warn
-          retention-days: 14
 
   quality:
     name: Quality Gate
-    needs: [scope, contracts, contracts-hooks, unit, core-smoke, desktop-linux, canvas-acceptance, canvas-performance, mac-package, design-lab-macos]
+    needs: [scope, contracts, contracts-hooks, unit, core-smoke, desktop-linux, canvas-acceptance, canvas-performance, mac-package, design-lab-macos, design-lab-orphan-macos]
     if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.draft != true) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -791,4 +811,5 @@ jobs:
           fi
           if [ "${{ needs.scope.outputs.visual }}" = "true" ]; then
             test "${{ needs['design-lab-macos'].result }}" = "success"
+            test "${{ needs['design-lab-orphan-macos'].result }}" = "success"
           fi

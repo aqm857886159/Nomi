@@ -3,7 +3,7 @@ import type { AssetLibraryDragPayload } from '../assets/assetLibraryDrag'
 import type { TimelineState } from './timelineTypes'
 import { useWorkbenchStore } from '../workbenchStore'
 import { withProjectAction } from '../project/projectCanvasReadSurface'
-import { createDefaultTimeline } from './timelineMath'
+import { createDefaultTimeline } from './kernel/timelineSavedForm'
 import {
   addAssetToTimeline,
   addAssetToTimelineEnd,
@@ -45,10 +45,10 @@ const timeline: TimelineState = {
   playheadFrame: 0,
   textClips: [],
   tracks: [
-    { id: 'image', type: 'image', label: 'image', clips: [] },
+    { id: 'imageTrack', type: 'visual', label: 'image', clips: [] },
     {
-      id: 'video',
-      type: 'video',
+      id: 'videoTrack',
+      type: 'visual',
       label: 'video',
       clips: [{
         id: 'clip',
@@ -62,7 +62,7 @@ const timeline: TimelineState = {
         offsetEndFrame: 0,
       }],
     },
-    { id: 'audio', type: 'audio', label: 'audio', clips: [] },
+    { id: 'audioTrack', type: 'audio', label: 'audio', clips: [] },
   ],
 }
 
@@ -178,7 +178,7 @@ describe('同一份素材放两次：每段各有自己的编号', () => {
 
   it('放在开头、拖走、再放到开头：两段编号不同', async () => {
     const first = (await addAssetToTimeline(asset, { fps: 30, startFrame: 0 }, project))!
-    useWorkbenchStore.getState().moveTimelineClips({ [first.id]: 300 })
+    useWorkbenchStore.getState().dragTimelineClipTo(first.id, 300)
     await addAssetToTimeline(asset, { fps: 30, startFrame: 0 }, project)
     expect(clips().map((clip) => clip.startFrame)).toEqual([0, 300])
     expect(new Set(clips().map((clip) => clip.id)).size).toBe(2)
@@ -187,7 +187,7 @@ describe('同一份素材放两次：每段各有自己的编号', () => {
   it('老项目里已有的片段：编号原样保留，再加同一份素材也不撞', async () => {
     const legacyId = `clip-asset:${asset.id}-audio-0`
     const built = (await buildAssetTimelineClip(asset, { fps: 30, startFrame: 0 }))!
-    useWorkbenchStore.getState().addTimelineClipAtFrame({ ...built, id: legacyId }, 'audio', 0)
+    useWorkbenchStore.getState().addTimelineClipAtFrame({ ...built, id: legacyId }, 0)
     expect(await addAssetToTimelineEnd(asset, project)).toBe(true)
     expect(clips()[0].id).toBe(legacyId)
     expect(clips()[1].id).not.toBe(legacyId)
