@@ -42,7 +42,7 @@ const readPanel = (panel) => panel.evaluate((root) => {
   const box = (element) => { const { left, top, width, height } = element.getBoundingClientRect(); return { left, top, width, height } }
   const row = root.querySelector('[data-timeline-toolbar-row]')
   return {
-    bar: { ...box(root.querySelector('.workbench-timeline__controls-row')), text: row.innerText, groups: root.querySelectorAll('[data-control-scope], .workbench-preview-player__control-group').length },
+    bar: { ...box(root.querySelector('.workbench-timeline__controls-row')), text: row.innerText, hidden: row.scrollWidth - row.clientWidth, slider: Boolean(row.querySelector('[role="slider"]')?.getClientRects().length), groups: root.querySelectorAll('[data-control-scope], .workbench-preview-player__control-group').length },
     tools: [...root.querySelectorAll('[data-toolbar-item], [data-timeline-collapse]')].map((tool) => ({
       item: tool.dataset.toolbarItem ?? 'collapse', ...box(tool), disabled: Boolean(tool.disabled), text: tool.innerText, name: tool.getAttribute('aria-label') ?? tool.innerText, pressed: tool.getAttribute('aria-pressed'),
     })).sort((a, b) => a.left - b.left),
@@ -54,6 +54,7 @@ const readPanel = (panel) => panel.evaluate((root) => {
       const head = clip.querySelector('[data-clip-layer="head"]')
       return [clip.dataset.clipId, { ...box(clip), state: clip.dataset.clipState ?? '', chip: chip?.textContent ?? '', bar: progress ? box(progress).width / box(progress.parentElement).width : null, head: head.innerText, headColor: getComputedStyle(head).backgroundColor, warned: Boolean(head.querySelector('.tabler-icon-alert-triangle')), pictured: Boolean(clip.querySelector('[data-clip-layer="picture"] [style*="background-image"]')?.offsetWidth) }]
     })),
+    captions: [...root.querySelectorAll('[data-text-clip-id]')].map((line) => ({ id: line.dataset.textClipId, ...box(line), text: line.innerText.trim(), full: line.getAttribute('aria-label') })),
     gaps: [...root.querySelectorAll('[data-shot-gap]')].map((gap) => ({ shots: gap.dataset.shotGap, ...box(gap), text: gap.innerText, button: gap.querySelector('button')?.innerText ?? '', spill: gap.scrollWidth - gap.clientWidth })),
   }
 })
@@ -91,7 +92,7 @@ try {
     const from = clips[shotClipId(2)]
     const to = clips[shotClipId(4)]
     return [
-      gap.text.includes(uiTextWith(LOCALE, 'timelineEditor.gap.missing', { count: 1, numbers: '03' })) ? '' : gap.text, LOCALE === 'zh-CN' && gap.button !== uiText(LOCALE, 'timelineEditor.gap.generateShort') ? `钮写的是「${gap.button}」` : '', gap.spill > 1 ? '字溢出来了' : '',
+      gap.text.includes(uiTextWith(LOCALE, 'timelineEditor.gap.missing', { count: 1, numbers: '03' })) ? '' : gap.text, !gap.button.startsWith(uiText(LOCALE, 'timelineEditor.gap.generateShort')) ? `钮写的是「${gap.button}」` : '', gap.spill > 1 ? '字溢出来了' : '',
       Math.abs(gap.left - from.left - from.width - 1) <= 1 && Math.abs(gap.left + gap.width + 1 - to.left) <= 1 ? '' : `框 ${gap.left}–${gap.left + gap.width}，空 ${from.left + from.width}–${to.left}`,
     ].filter(Boolean)
   })
@@ -108,6 +109,10 @@ try {
     const again = tools.find((entry) => entry.item === 'regenerate')
     return [said.text.includes(uiTextWith(LOCALE, 'timelineEditor.toolbar.failed', { clip: shot(FAILED) })) ? '' : said.text, again.text.trim() === uiTextWith(LOCALE, 'timelineEditor.toolbar.regenerate', { clip: shot(FAILED) }) && !again.disabled ? '' : again.text, said.text.includes(uiText(LOCALE, 'generationCommon.observability.error.contentPolicy.requestReason')) ? '' : `原因写的是 ${said.text}`].filter(Boolean)
   })
+  await until('字幕、图片、画面，放得下第一个字的段都写了字，没有一段是空白的', now, ({ captions, clips }) => [
+    ...captions.filter(({ width, text }) => width >= 20 && !text).map(({ id, width }) => `${id} ${width}`),
+    ...Object.entries(clips).filter(([, { width, head }]) => width >= 20 && !head.trim()).map(([id, { width }]) => `${id} ${width}`),
+  ])
   await until('等画面都抽出来', now, ({ clips }) => Object.entries(clips).filter(([id, clip]) => id.startsWith('shot') && !clip.pictured).map(([id]) => id))
   await win.mouse.move(5, 5)
   await snapTo(win, '20-states')
@@ -140,6 +145,26 @@ try {
   await clipAt(9).click()
   await win.mouse.move(5, 5)
   await snapTo(win, '23-fit-selected')
+
+  console.log('\n【窄窗】')
+  const resize = async (width) => {
+    await (await app.browserWindow(win)).evaluate((window, size) => window.setContentSize(size.width, size.height), { width, height: 900 })
+    await win.setViewportSize({ width, height: 900 })
+    await win.waitForTimeout(600)
+  }
+  await win.keyboard.press('Escape')
+  for (const width of [1060, 1024, 700]) {
+    await resize(width)
+    await tool('fit').click()
+    await win.mouse.move(5, 5)
+    await until(`窗口 ${width}：工具一颗不少、不用横着滚，窄到放不下才收滑杆`, now, (seen) => [
+      items(seen).replace(/ (failed )?regenerate/, '') === ALWAYS() ? '' : items(seen), seen.bar.hidden <= 1 ? '' : `藏了 ${seen.bar.hidden}`, seen.bar.slider === seen.bar.width - 16 > 680 ? '' : `宽 ${seen.bar.width}，滑杆 ${seen.bar.slider}`,
+      seen.tools.every(({ left, width: own }) => left >= seen.bar.left && left + own <= seen.bar.left + seen.bar.width + 1) ? '' : '有工具在外面',
+      seen.gaps.every(({ spill }) => spill <= 1) ? '' : '空档里的字溢出来了',
+    ].filter(Boolean))
+    await snapTo(win, `25-window-${width}`)
+  }
+  await resize(1440)
 
   console.log('\n【生成页】')
   await switchWorkspace(win, 'generation', '去生成页')

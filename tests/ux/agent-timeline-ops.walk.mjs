@@ -227,7 +227,7 @@ try {
   expect(toolResultText(trimWire.body, 'walk-trim-1'), '批准后的 apply_edit_plan 必须真的应用，而不是报错后被模型的措辞盖过去').toContain('"applied":true')
   await expect(win.locator(PREVIEW_PANEL)).toContainText('WALK_TRIM_DONE')
   const receipt = win.locator('.mantine-Notifications-root').filter({ hasText: copy('agentResident.timelineAppliedReceipt') }).first()
-  await expect(receipt, '应用后必须出现「AI 拼片」同形态的收据 toast').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
+  await expect(receipt, '应用后必须出现和「按顺序排好镜头」同一种收据 toast').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
   await expect.poll(async () => (await persistedTimeline()).tracks[1].clips.find((clip) => clip.id === 'clip-b').endFrame,
     { message: '批准后的修剪必须真的落到磁盘', timeout: DEFAULT_TIMEOUT_MS }).toBe(210)
   await expectAbsent(previewBands.first(), { provenBy: bandsProof, message: '已应用的计划不该继续高亮' })

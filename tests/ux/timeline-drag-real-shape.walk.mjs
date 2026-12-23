@@ -350,7 +350,7 @@ const points = {
     record('zoom', '正例：手动放大后拖播放头 / 拖片段，缩放比例不被弹回', Math.abs(afterScrub - zoomed) < 0.01 && Math.abs(afterDrag - zoomed) < 0.01, { zoomed, afterScrub, afterDrag })
   },
   async 'seam-row'(kit) {
-    // 样张 + 判据：接缝圆钮在片段上方那一行，不再盖住里侧裁剪把手。
+    // 样张 + 判据：接缝圆钮只占接缝正中 24 见方，上下两截和两侧都还是裁剪把手。
     const b2 = await kit.box(kit.clipLoc(2))
     await kit.win.mouse.move(b2.x + b2.width, b2.y + b2.height / 2)
     await kit.win.waitForTimeout(300)
@@ -360,7 +360,7 @@ const points = {
     await kit.win.mouse.move(btn.x + btn.width / 2, btn.y + btn.height / 2)
     await kit.win.waitForTimeout(300)
     await panelShot(kit, 'hover-button')
-    // 里侧把手命中率：每条接缝两侧的里侧把手，在把手高度范围内取 8 个竖向位置，真命中（elementFromPoint）的该是把手本身。
+    // 里侧把手命中率：每个把手从上到下取 8 个位置，每个位置从边上往里找，总有一处真命中（elementFromPoint）把手本身。
     const hits = await kit.win.evaluate(() => {
       const result = { hit: 0, total: 0 }
       const clips = [...document.querySelectorAll('[data-shortcut-surface="timeline"] [data-testid="timeline-clip"]')].filter((el) => el.getBoundingClientRect().width > 0)
@@ -370,9 +370,9 @@ const points = {
           if (!handle) continue
           const r = handle.getBoundingClientRect()
           for (let i = 0; i < 8; i += 1) {
-            const el = document.elementFromPoint(r.x + r.width / 2, r.y + ((i + 0.5) * r.height) / 8)
+            const y = r.y + ((i + 0.5) * r.height) / 8
             result.total += 1
-            if (el && handle.contains(el)) result.hit += 1
+            if ([0.1, 0.3, 0.5, 0.7, 0.9].some((part) => handle.contains(document.elementFromPoint(r.x + r.width * part, y)))) result.hit += 1
           }
         }
       }
@@ -394,7 +394,7 @@ const points = {
     const order = await visualOrder(kit)
     const afterMoved = await count()
     const goneAfterMoved = await holdsAbsent(markers, markerProof, '断了的转场标记随这一步删掉')
-    const markerText = await kit.panel.locator('[data-timeline-transition]').evaluateAll((nodes) => nodes.map((n) => `${n.getAttribute('aria-label') || ''}|${n.getAttribute('data-unavailable') || ''}|${n.getAttribute('aria-disabled') || ''}|${(n.textContent || '').trim()}`))
+    const markerText = await kit.panel.locator('[data-timeline-transition]').evaluateAll((nodes) => nodes.map((n) => `${n.getAttribute('aria-label') || ''}|${n.getAttribute('data-timeline-transition') || ''}`))
     await dragClip(kit, 2, -2.5 * CLIP_FRAMES * ppf, { watchCapture: true })
     await kit.win.waitForTimeout(400)
     await panelShot(kit, 'after-back')

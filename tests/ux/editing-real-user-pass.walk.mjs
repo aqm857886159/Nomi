@@ -261,23 +261,23 @@ try {
     await musicSliderOff() && /还没有配乐/.test(await musicSlider.getAttribute('title') ?? ''),
     `disabled=${await musicSliderOff()} title=${await musicSlider.getAttribute('title')}`)
 
-  // ══ 第 3 步：AI 拼片 —— 三个镜头按镜序落轨 ═══════════════════════════════════════
-  await clickOrFail(timelinePanel.getByRole('button', { name: 'AI 拼片', exact: true }).first(), 'AI 拼片')
+  // ══ 第 3 步：按顺序排好 3 个镜头 —— 空时间轴正中那颗按钮 ═════════════════════════════
+  await clickOrFail(timelinePanel.getByRole('button', { name: '按顺序排好 3 个镜头', exact: true }).first(), '按顺序排好 3 个镜头')
   await expect.poll(async () => videoClips(await persisted()).length,
-    { message: 'AI 拼片没把镜头排进时间轴', timeout: DEFAULT_TIMEOUT_MS }).toBe(3)
+    { message: '没把镜头排进时间轴', timeout: DEFAULT_TIMEOUT_MS }).toBe(3)
   const arranged = videoClips(await persisted()).slice().sort((a, b) => a.startFrame - b.startFrame)
-  check('AI 拼片按镜序排进三镜（推门远景 → 推门近景 → 眼神反应）',
+  check('按镜序排进三镜（推门远景 → 推门近景 → 眼神反应）',
     arranged.map((clip) => clip.label).join(' / ') === SHOTS.map((shot) => shot.label).join(' / '),
     arranged.map((clip) => clip.label).join(' / '))
   check('三镜首尾相接、总长 15 秒（3 × 5s）', arranged[0].startFrame === 0 && arranged[2].endFrame === 450,
     `${arranged.map((clip) => `${clip.startFrame}-${clip.endFrame}`).join(' ')}`)
-  await snap('02-ai-arranged')
-  note('AI 拼片', '一下就铺满了，收据 toast 带撤销，心里有底；但按钮只有一个魔杖图标，第一次真的不知道它会做什么。')
+  await snap('02-arranged')
+  note('按顺序排好镜头', '空着的时候正中就一颗按钮，写着要排几个；一下就铺满了，收据 toast 带撤销，心里有底。')
 
   // ══ 第 4 步：接缝加转场 → 改成淡入淡出 → 改时长 ══════════════════════════════════
   const clipA = arranged[0].id
   const clipB = arranged[1].id
-  const seam = timelinePanel.locator(`[aria-label="${'添加默认叠化（15 帧）'}"]`).first()
+  const seam = timelinePanel.locator('[data-timeline-seam="add"]').first()
   await seam.scrollIntoViewIfNeeded()
   await clickOrFail(seam, '在第 1、2 镜之间点「+」加转场')
   await expect.poll(async () => (await persisted()).transitions?.length ?? 0,
@@ -315,14 +315,14 @@ try {
   for (let i = 0; i < 3; i += 1) await clickOrFail(picker.getByRole('button', { name: '转场调短一帧' }), '把转场调短一帧')
   await expect.poll(async () => (await persisted()).transitions[0].durationFrames,
     { message: '转场时长没改到 12 帧', timeout: DEFAULT_TIMEOUT_MS }).toBe(12)
-  await expect(marker, '改了时长，接缝标记上的帧数没跟着变').toContainText('12f')
+  await expect(marker, '改了时长，接缝标记说的长度没跟着变').toHaveAttribute('aria-label', /0:00\.40/)
   check('转场选择器能改类型与时长，改动同时落盘、并在接缝标记上看得出来',
     true, JSON.stringify((await persisted()).transitions[0]))
   // 改完时长再量一次：翻转/夹视口的逻辑不能因为面板变高就把它推出去。
   await expectOverlayReachable(picker, '改完时长后的转场选择器')
   await snap('03-transition-picker')
   await clickOrFail(picker.getByRole('button', { name: '关闭转场选择器' }), '关闭转场选择器')
-  note('加转场', '悬停接缝才冒出「+」，第一次容易找不到；但落下之后标记上直接写着「12f」，改起来很直观。')
+  note('加转场', '指针靠近接缝才冒出「+」，第一次容易找不到；落下之后那道斜线有多宽就是多长，停上去写着「0:00.40」。')
 
   // ══ 第 5 步：选中第 2 镜 → 属性面板改音量 / 淡出 / 画面 ════════════════════════════
   const clipTwo = timelinePanel.locator(`[data-clip-id="${clipB}"]`).first()
@@ -373,7 +373,8 @@ try {
   note('跟 Nomi 说话', 'chip 一眼能认出指的是哪一段，之前那串 id 完全看不出来。')
 
   // ══ 第 8 步：快捷键面板说的键位，按下去要真的是那件事 ═════════════════════════════
-  await clickOrFail(timelinePanel.getByRole('button', { name: '快捷键（?）' }).first(), '打开快捷键面板')
+  await clickOrFail(timelinePanel.locator('[data-toolbar-item="more"]'), '打开「更多」')
+  await clickOrFail(win.getByRole('menuitem', { name: /^快捷键/ }), '打开快捷键面板')
   const shortcuts = win.getByRole('dialog', { name: '快捷键' })
   await expectVisible(shortcuts, '快捷键面板没打开')
   const shortcutsProof = await proveProbe(shortcuts, '快捷键面板')

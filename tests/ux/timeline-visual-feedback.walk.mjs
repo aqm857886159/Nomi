@@ -1,265 +1,206 @@
-import { makeTempDir } from '../../scripts/_test-temp.mjs'
-// R13/R16: a creator reviews a rough cut and can tell what was trimmed,
-// which authored transitions render, and which ones need revision.
-// Zero-spend fixture: persisted timeline metadata only, no generation or media decoding.
-// Run: pnpm run build && node tests/ux/timeline-visual-feedback.walk.mjs
-import { launchNomiApp } from './_launchApp.mjs'
-import { clickOrFail, expect, expectAbsent, proveProbe, screenshotSettled, DEFAULT_TIMEOUT_MS } from './_assert.mjs'
+// 真窗口走查：接缝上的转场看得见、多长看得出、点得到，又不挡裁剪。
+// 9 段真素材：镜 01→02 叠化半秒，外加一条老项目里多记的淡入淡出；镜 03 只有一秒，两头都有叠化；镜 04→05 匹配剪辑（预览和导出都做不出来）；
+// 镜 05→06 还没有转场；镜 06→07 中间有空隙却记着一条淡入淡出。照着屏幕答：哪里有转场、多长、哪条没起作用、为什么。
+// 零模型额度：隔离临时资料，仓库里的测试素材，屏外窗口。
+// 用法：pnpm run build && node tests/ux/timeline-visual-feedback.walk.mjs [--out <截图目录>]
+//   环境：NOMI_WALK_LOCALE=zh-CN|en  NOMI_WALK_SCHEME=light|dark
+import { DEFAULT_TIMEOUT_MS, expect, expectAbsent, expectOverlayReachable, expectVisible, proveProbe } from './_assert.mjs'
+import { longTimeline, shotClipId } from './_longTimeline.mjs'
+import { LOCALE, snapTo, timelineProject } from './_timelineProject.mjs'
 import { uiText } from './full-walk/invariants.mjs'
-import fs from 'node:fs'
-import os from 'node:os'
-import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 
-const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
-const shotsDir = path.join(repoRoot, 'tests/ux/shots/timeline-visual-feedback')
-fs.mkdirSync(shotsDir, { recursive: true })
-
-const root = makeTempDir('nomi-timeline-feedback-')
-const userDataDir = path.join(root, 'user-data')
-const settingsDir = path.join(root, 'settings')
-const projectsDir = path.join(root, 'projects')
-const capabilityDir = path.join(root, 'capability')
-for (const dir of [userDataDir, settingsDir, projectsDir, capabilityDir]) fs.mkdirSync(dir, { recursive: true })
-
-const projectId = 'timeline-feedback-walk'
-const projectRoot = path.join(projectsDir, projectId)
-const projectManifestDir = path.join(projectRoot, '.nomi')
-fs.mkdirSync(projectManifestDir, { recursive: true })
-
-const makeClip = (id, label, startFrame, endFrame, sourceFrames, offsetStartFrame = 0, offsetEndFrame = 0) => ({
-  id,
-  type: 'video',
-  sourceNodeId: `node-${id}`,
-  label,
-  startFrame,
-  endFrame,
-  frameCount: sourceFrames,
-  offsetStartFrame,
-  offsetEndFrame,
-})
-
-const timeline = {
-  version: 1,
-  fps: 30,
-  scale: 1.5,
-  playheadFrame: 0,
-  tracks: [
-    { id: 'imageTrack', type: 'image', label: '图片轨', clips: [] },
-    {
-      id: 'videoTrack',
-      type: 'video',
-      label: '视频轨',
-      clips: [
-        makeClip('clip-a', '开场远景', 0, 120, 180, 20, 40),
-        makeClip('clip-b', '推门近景', 120, 240, 120),
-        makeClip('clip-c', '眼神反应', 240, 360, 150, 15, 15),
-        makeClip('clip-d', '走入夜色', 390, 510, 120),
-        makeClip('clip-e', '尾声', 510, 522, 30, 5, 5),
-      ],
-    },
-    { id: 'audioTrack', type: 'audio', label: '音频轨', clips: [] },
-  ],
-  textClips: [],
-  transitions: [
-    { fromClipId: 'clip-a', toClipId: 'clip-b', type: 'dissolve', durationFrames: 12 },
-    { fromClipId: 'clip-a', toClipId: 'clip-b', type: 'fade', durationFrames: 6 },
-    { fromClipId: 'clip-b', toClipId: 'clip-c', type: 'match_cut', durationFrames: 8 },
-    { fromClipId: 'clip-c', toClipId: 'clip-d', type: 'fade', durationFrames: 10 },
-  ],
+const PROJECT = 'timeline-transitions'
+/** 每段几帧。镜 02 用满整条素材，没裁过。 */
+const LENGTHS = [150, 240, 30, 150, 120, 150, 120, 60, 90]
+const NARROW = 3
+const GAP_AFTER = 6
+const HALF_SECOND = 15
+const text = (key) => uiText(LOCALE, key)
+async function until(message, read, wrong) {
+  await expect.poll(async () => wrong(await read()), { message, timeout: DEFAULT_TIMEOUT_MS }).toEqual([])
+  console.log(`  ✓ ${message}`)
 }
 
-const workbenchDocument = {
-  version: 1,
-  title: '时间轴视觉反馈验收片',
-  updatedAt: 1,
-  contentJson: { type: 'doc', content: [] },
-}
-const generationCanvas = { nodes: [], edges: [], selectedNodeIds: [], groups: [] }
-const payload = {
-  workbenchDocument,
-  timeline,
-  generationCanvas,
-  storyboardPlan: null,
-  storyboardPlanCommitted: false,
-}
-const project = {
-  id: projectId,
-  name: '时间轴视觉反馈验收片',
-  version: 2,
-  createdAt: 1,
-  updatedAt: 1,
-  savedAt: 1,
-  revision: 1,
-  lastKnownRootPath: projectRoot,
-  workbenchDocument,
-  timeline,
-  generationCanvas,
-  payload,
-}
-fs.writeFileSync(path.join(projectRoot, 'project.json'), JSON.stringify(project, null, 2))
-fs.writeFileSync(path.join(projectManifestDir, 'project.json'), JSON.stringify(project, null, 2))
-
-const launched = await launchNomiApp({
-  name: 'timeline-visual-feedback',
-  userDataDir,
-  settingsDir,
-  projectsDir,
-  capabilityDir,
-  timeout: 300_000,
-})
-const { app } = launched
-let win = launched.win
-win.on('console', (message) => {
-  if (message.type() === 'error') console.log(`[renderer:error] ${message.text()}`)
-})
-win.on('pageerror', (error) => console.log(`[renderer:pageerror] ${error.message}`))
-
-async function resize(width, height) {
-  const browserWindow = await app.browserWindow(win)
-  await browserWindow.evaluate(
-    (windowRef, bounds) => {
-      windowRef.setBounds({ x: 0, y: 0, ...bounds })
-      windowRef.center()
-    },
-    { width, height },
-  )
-  await win.waitForTimeout(300)
-}
-
-async function assertNoMetadataOverlap(label) {
-  const collisions = await win.locator('.workbench-preview [data-track-type="video"]').evaluate((track) => {
-    const rectangles = (selector) =>
-      Array.from(track.querySelectorAll(selector)).map((element) => {
-        const rect = element.getBoundingClientRect()
-        return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom }
-      })
-    const intersects = (left, right) =>
-      left.left < right.right && left.right > right.left && left.top < right.bottom && left.bottom > right.top
-    const markers = rectangles('[data-timeline-transition]')
-    const labels = rectangles('[data-clip-layer="head"]')
-    return {
-      markerMarker: markers.flatMap((marker, markerIndex) =>
-        markers
-          .slice(markerIndex + 1)
-          .map((otherMarker, offset) =>
-            intersects(marker, otherMarker) ? [markerIndex, markerIndex + offset + 1] : null,
-          )
-          .filter(Boolean),
-      ),
-      markerLabel: markers.flatMap((marker, markerIndex) =>
-        labels
-          .map((clipLabel, labelIndex) => (intersects(marker, clipLabel) ? [markerIndex, labelIndex] : null))
-          .filter(Boolean),
-      ),
-    }
+const project = timelineProject(PROJECT, (projectRoot) => {
+  const content = longTimeline({ projectId: PROJECT, projectRoot, locale: LOCALE, shotCount: LENGTHS.length })
+  const video = content.timeline.tracks.find((track) => track.type === 'video')
+  let cursor = 0
+  video.clips = video.clips.map((clip, index) => {
+    const startFrame = cursor
+    const offsetStartFrame = index === 0 ? 20 : 0
+    cursor += LENGTHS[index] + (index + 1 === GAP_AFTER ? 40 : 0)
+    return { ...clip, startFrame, endFrame: startFrame + LENGTHS[index], offsetStartFrame, offsetEndFrame: clip.frameCount - LENGTHS[index] - offsetStartFrame }
   })
-  expect(collisions.markerMarker, `${label}: transition markers overlap each other`).toEqual([])
-  expect(collisions.markerLabel, `${label}: transition markers cover clip labels`).toEqual([])
-}
-
-try {
-  await win.evaluate(() => {
-    localStorage.setItem('nomi-color-scheme', 'light')
-    for (const key of ['nomi:splash:v1', 'nomi:journey-tour:v1', 'nomi:canvas-gesture-hint:v1']) {
-      localStorage.setItem(key, 'seen')
-    }
-  })
-  await win.reload()
-  await resize(1440, 920)
-
-  const projectCard = win.locator('[data-project-card="true"]').filter({ hasText: '时间轴视觉反馈验收片' }).first()
-  await expect(projectCard, 'Fixture project card did not appear').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
-  await projectCard.hover()
-  await clickOrFail(projectCard.getByRole('button', { name: /继续创作/ }).first(), '打开时间轴视觉反馈验收片')
-  await expect
-    .poll(() => app.windows().some((candidate) => /[?&]projectId=/.test(candidate.url())), {
-      message: 'Project window did not open',
-      timeout: DEFAULT_TIMEOUT_MS,
-    })
-    .toBe(true)
-  win = app.windows().find((candidate) => /[?&]projectId=/.test(candidate.url())) ?? win
-  await win.waitForLoadState('domcontentloaded')
-  await resize(1440, 920)
-  const previewTab = win.locator('nav.nomi-stepper [data-mode="preview"]').first()
-  await clickOrFail(previewTab, '进入预览')
-
-  const timelinePanel = win.locator('.workbench-preview .workbench-timeline').first()
-  await expect(timelinePanel, 'Preview timeline did not become visible').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
-
-  // 「用的是素材的哪一截」不再常驻在片段上：选中裁过的片段，属性栏写出来；没裁过的不写。
-  const inspectorPanel = win.getByTestId('editing-surface-inspector')
-  const usedPart = inspectorPanel.locator('[data-inspector-source-window]')
-  const assertUsedPart = async () => {
-    const expand = inspectorPanel.getByRole('button', { name: uiText('zh-CN', 'timelinePreview.previewInspector.expand'), exact: true })
-    if (await expand.isVisible()) await expand.click()
-    const pick = (id) => timelinePanel.locator(`[data-clip-id="${id}"] [data-clip-layer="head"]`).click()
-    for (const [id, text] of [['clip-a', '0:00.67 – 0:04.67'], ['clip-c', '0:00.50 – 0:04.50']]) {
-      await pick(id)
-      await expect(usedPart, `${id}: used part is not derived from clip metadata`).toHaveText(text, { timeout: DEFAULT_TIMEOUT_MS })
-    }
-    const provenBy = await proveProbe(usedPart, '选中裁过的片段，属性栏写出用的是哪一截')
-    await pick('clip-b')
-    await expectAbsent(usedPart, { provenBy, message: 'clip-b: an untrimmed clip should not state a used part' })
+  const between = (from, type, durationFrames) => ({ fromClipId: shotClipId(from), toClipId: shotClipId(from + 1), type, durationFrames })
+  return {
+    ...content,
+    timeline: {
+      ...content.timeline,
+      transitions: [between(1, 'dissolve', HALF_SECOND), between(1, 'fade', 6), between(2, 'dissolve', 12), between(3, 'dissolve', 12), between(4, 'match_cut', 8), between(GAP_AFTER, 'fade', 10)],
+    },
   }
-  await assertUsedPart()
+}, [], { width: 1440, height: 900 })
 
-  const transitions = timelinePanel.locator('[data-timeline-transition]')
-  await expect(transitions, 'Authored transition markers were not rendered').toHaveCount(4, {
-    timeout: DEFAULT_TIMEOUT_MS,
+/** 从屏幕上读：每段在哪、开头那道斜线多宽，每条缝上那颗亮不亮、说什么。 */
+const readSeams = (panel) => panel.evaluate((root) => {
+  const box = (element) => { const { left, top, width, height } = element.getBoundingClientRect(); return { left, top, width, height } }
+  const clips = [...root.querySelectorAll('[data-track-type="video"] [data-testid="timeline-clip"]')]
+  return {
+    clips: Object.fromEntries(clips.map((clip) => {
+      const slope = clip.querySelector('[data-timeline-dissolve]')
+      return [clip.dataset.clipId, { ...box(clip), headBottom: clip.querySelector('[data-clip-layer="head"]').getBoundingClientRect().bottom, slope: slope ? box(slope) : null }]
+    })),
+    seams: [...root.querySelectorAll('[data-track-type="video"] [data-timeline-seam]')].map((seam) => ({
+      ...box(seam), kind: seam.dataset.timelineSeam, from: seam.dataset.transitionFrom ?? '', type: seam.dataset.transitionType ?? '', status: seam.dataset.timelineTransition ?? '', says: seam.getAttribute('aria-label'), opacity: Number(getComputedStyle(seam).opacity),
+    })),
+  }
+})
+
+const { app, win, panel } = await project.open('[data-track-type="video"]')
+try {
+  const now = () => readSeams(panel)
+  const clip = async (number) => (await now()).clips[shotClipId(number)]
+  const saved = () => project.savedTimeline().transitions
+  const seamOf = (seen, from, type) => seen.seams.find((seam) => seam.from === shotClipId(from) && (!type || seam.type === type))
+  const marker = (from, type) => panel.locator(`[data-timeline-transition][data-transition-from="${shotClipId(from)}"][data-transition-type="${type}"]`)
+  /** 一帧几像素：拿最长那段当尺子。 */
+  const perFrame = async () => ((await clip(2)).width + 1) / LENGTHS[1]
+  const rest = () => win.mouse.move(5, 5)
+  /** 镜 from 和下一镜的接缝，画面那一截的正中。 */
+  async function seamCenter(from) {
+    const { left, top, height, headBottom } = await clip(from + 1)
+    const seam = (await now()).seams.find((entry) => Math.abs(entry.left + entry.width / 2 - left) <= 2)
+    return { x: left, y: seam ? seam.top + seam.height / 2 : (headBottom + top + height) / 2 }
+  }
+  const hover = async (from, dx = 0) => { const { x, y } = await seamCenter(from); await win.mouse.move(x + dx, y) }
+  /** 指针在这里会碰到什么：裁剪把手、转场，还是片段本身。 */
+  const under = (x, y) => panel.evaluate((root, point) => {
+    const hit = document.elementFromPoint(point.x, point.y)
+    const handle = hit?.closest('[class*="workbench-timeline-clip__handle"]')
+    const owner = hit?.closest('[data-clip-id]')?.dataset.clipId ?? ''
+    return hit?.closest('[data-timeline-seam]') ? 'seam' : handle ? `${owner} ${handle.className.includes('--left') ? 'left' : 'right'}` : owner && `${owner} body`
+  }, { x, y })
+
+  console.log('\n【看一眼】')
+  await rest()
+  await until('斜线只画在后一段开头，占多宽就是多长', async () => [await now(), await perFrame()], ([{ clips }, scale]) => {
+    const want = { [shotClipId(2)]: HALF_SECOND, [shotClipId(NARROW)]: 12, [shotClipId(NARROW + 1)]: 12 }
+    return Object.entries(clips).flatMap(([id, { left, headBottom, slope }]) => {
+      if (!want[id]) return slope ? [`${id} 不该有斜线`] : []
+      return slope && Math.abs(slope.width - Math.max(6, want[id] * scale)) <= 1 && Math.abs(slope.left - left) <= 1 && slope.top >= headBottom - 1 ? [] : [`${id} ${JSON.stringify(slope)}，该宽 ${want[id] * scale}`]
+    })
   })
-  const dissolve = timelinePanel.locator('[data-timeline-transition][data-transition-type="dissolve"]').first()
-  const matchCut = timelinePanel.locator('[data-timeline-transition][data-transition-type="match_cut"]').first()
-  const gappedFade = timelinePanel.locator(
-    '[data-timeline-transition][data-transition-type="fade"][data-connected="false"]',
-  )
-  await expect(dissolve, 'Dissolve marker should be connected').toHaveAttribute('data-connected', 'true')
-  await expect(dissolve, 'Dissolve should reflect export support').toHaveAttribute('data-export-supported', 'true')
-  await expect(dissolve, 'Dissolve should reflect live-preview support').toHaveAttribute(
-    'data-preview-supported',
-    'true',
-  )
-  await expect(dissolve, 'Dissolve accessibility copy should explain preview/export parity').toHaveAttribute(
-    'aria-label',
-    /预览与导出一致/,
-  )
-  await expect(matchCut, 'Match cut should remain visibly unsupported').toHaveAttribute(
-    'data-export-supported',
-    'false',
-  )
-  await expect(matchCut, 'Match cut copy should not imply renderer support').toHaveAttribute(
-    'aria-label',
-    /预览与导出暂不支持/,
-  )
-  const duplicateFade = timelinePanel.locator(
-    '[data-timeline-transition][data-transition-type="fade"][data-connected="true"]',
-  )
-  await expect(duplicateFade, 'Duplicate transitions should remain visible for correction').toHaveAttribute(
-    'data-export-supported',
-    'false',
-  )
-  await expect(gappedFade, 'A transition across a timeline gap must not appear connected').toHaveAttribute(
-    'data-connected',
-    'false',
-  )
-  await expect(gappedFade, 'A disconnected fade must not claim renderer support').toHaveAttribute(
-    'data-supported',
-    'false',
-  )
+  await until('起作用的转场平时不摆图标；没起作用的一直亮着，压不到名字', now, (seen) => seen.seams.filter(({ kind }) => kind === 'transition').flatMap(({ from, status, opacity, top }) => {
+    const loud = status !== 'ready'
+    return (opacity === 1) === loud && top >= seen.clips[from].headBottom - 1 ? [] : [`${from} ${status} 透明度 ${opacity}`]
+  }))
+  await until('没起作用的三条，各说各的原因', now, (seen) => [
+    [4, 'match_cut', 'unsupported_type'], [GAP_AFTER, 'fade', 'not_contiguous'], [1, 'fade', 'duplicate_connection'],
+  ].flatMap(([from, type, status]) => {
+    const seam = seamOf(seen, from, type)
+    return seam?.status === status && seam.says.includes(text(`timelineEditor.transition.reasons.${status}`)) ? [] : [`${from} ${JSON.stringify(seam)}`]
+  }))
+  await snapTo(win, '40-transitions')
 
-  await screenshotSettled(win, { path: path.join(shotsDir, '01-desktop.png') })
-  await assertNoMetadataOverlap('desktop')
-
-  await resize(900, 760)
-  await expect(timelinePanel, 'Timeline disappeared at narrow desktop width').toBeVisible({
-    timeout: DEFAULT_TIMEOUT_MS,
+  console.log('\n【指针靠近】')
+  await hover(1)
+  await until('停在接缝正中：图标出来，写着叠化 0:00.50', now, (seen) => {
+    const seam = seamOf(seen, 1, 'dissolve')
+    return seam.opacity === 1 && seam.says === `${text('timelineEditor.transition.types.dissolve')} 0:00.50` ? [] : [JSON.stringify(seam)]
   })
-  await assertUsedPart()
-  await expect(transitions, 'Transition feedback disappeared at narrow width').toHaveCount(4)
-  await screenshotSettled(win, { path: path.join(shotsDir, '02-narrow.png') })
-  await assertNoMetadataOverlap('narrow')
+  await snapTo(win, '41-hover-dissolve')
+  await hover(1, 40)
+  await until('指针挪开 40 像素，图标又收起来', now, (seen) => (seamOf(seen, 1, 'dissolve').opacity === 0 ? [] : ['还亮着']))
+  await until('没有转场的那条缝上有一颗「加叠化」；有空隙的地方没有', now, ({ seams, clips }) => {
+    const adds = seams.filter(({ kind }) => kind === 'add')
+    const at = ({ left, width }) => Object.entries(clips).find(([, box]) => Math.abs(box.left - left - width / 2) <= 2)?.[0]
+    const where = adds.map(at).join(' ')
+    return where === [6, 8, 9].map(shotClipId).join(' ') && adds.every(({ says }) => says === text('timelineEditor.transition.addDefault')) ? [] : [where]
+  })
 
-  console.log(`timeline visual feedback walkthrough passed; screenshots: ${shotsDir}`)
+  console.log('\n【裁剪和转场各有各的地方】')
+  {
+    const { left, top, height } = await clip(2)
+    const { y } = await seamCenter(1)
+    const bottom = top + height - 6
+    await until('接缝正中是转场；往两边挪，上下挪，都是裁剪', async () => Promise.all([under(left, y), under(left - 14, y), under(left + 14, y), under(left - 4, bottom), under(left + 4, bottom)]), (seen) => {
+      const want = ['seam', `${shotClipId(1)} right`, `${shotClipId(2)} left`, `${shotClipId(1)} right`, `${shotClipId(2)} left`]
+      return seen.join('|') === want.join('|') ? [] : [seen.join('|')]
+    })
+  }
+  const slider = panel.getByRole('slider', { name: text('timelineEditor.toolbar.zoom') })
+  await slider.focus()
+  for (let step = 0; step < 80 && (await clip(NARROW)).width < 36; step += 1) await win.keyboard.press('ArrowRight')
+  await panel.locator(`[data-clip-id="${shotClipId(NARROW)}"]`).scrollIntoViewIfNeeded()
+  const narrow = await clip(NARROW)
+  expect(narrow.width, '那段一秒的画成 36 宽出头').toBeGreaterThanOrEqual(36)
+  expect(narrow.width).toBeLessThan(39)
+  {
+    const y = (narrow.headBottom + narrow.top + narrow.height) / 2
+    const third = narrow.width / 3
+    await until(`${narrow.width.toFixed(1)} 宽、两头都有叠化：左边三分之一裁开头，中间是这一段，右边三分之一裁结尾`, async () => Promise.all([2, third - 2, narrow.width / 2, narrow.width - third + 2, narrow.width - 2].map((dx) => under(narrow.left + dx, y))), (seen) => {
+      const want = ['left', 'left', 'body', 'right', 'right'].map((part) => `${shotClipId(NARROW)} ${part}`)
+      return seen.join('|') === want.join('|') ? [] : [seen.join('|')]
+    })
+    await snapTo(win, '42-narrow-both-ends')
+    // 真拖一次右边：这一段真的变短，不是点开了转场。
+    await win.mouse.move(narrow.left + narrow.width - 4, y)
+    await win.mouse.down()
+    for (let step = 1; step <= 6; step += 1) await win.mouse.move(narrow.left + narrow.width - 4 - step * 2, y)
+    await win.mouse.up()
+    await until('按住右边那截往回拖，这一段真的短了', () => clip(NARROW), ({ width }) => (width < narrow.width - 5 ? [] : [`还是 ${width}`]))
+    await win.keyboard.press('ControlOrMeta+z')
+    await until('撤销一次就回来，两头的叠化都在', now, ({ clips }) => (Math.abs(clips[shotClipId(NARROW)].width - narrow.width) < 1 && clips[shotClipId(NARROW)].slope && clips[shotClipId(NARROW + 1)].slope ? [] : [JSON.stringify(clips[shotClipId(NARROW)])]))
+  }
+
+  console.log('\n【加一个，再改】')
+  await panel.locator(`[data-clip-id="${shotClipId(6)}"]`).scrollIntoViewIfNeeded()
+  await hover(5)
+  await until('停上去，「加叠化」出来', now, ({ seams, clips }) => (seams.find(({ kind, left, width }) => kind === 'add' && Math.abs(left + width / 2 - clips[shotClipId(6)].left) <= 2)?.opacity === 1 ? [] : ['没出来']))
+  await snapTo(win, '43-hover-add')
+  { const { x, y } = await seamCenter(5); await win.mouse.click(x, y) }
+  await rest()
+  await until('点一下就加上半秒叠化，镜 06 开头多了一道斜线', async () => [await clip(6), await perFrame()], ([{ slope }, scale]) => (slope && Math.abs(slope.width - HALF_SECOND * scale) <= 1 ? [] : [JSON.stringify(slope)]))
+  { const { x, y } = await seamCenter(5); await win.mouse.click(x, y) }
+  const picker = win.getByRole('dialog', { name: text('timelineEditor.transition.pickerTitle') })
+  await expectVisible(picker, '再点一下，打开转场选择器')
+  await expectOverlayReachable(picker, '转场选择器')
+  await snapTo(win, '44-picker')
+  await picker.getByRole('button', { name: text('timelineEditor.transition.types.fade'), exact: true }).click()
+  for (let step = 0; step < 3; step += 1) await picker.getByRole('button', { name: text('timelineEditor.transition.durationShorter') }).click()
+  await until('改成淡入淡出、调短三帧：选择器还开着，存下来的也变了', async () => [await picker.isVisible(), saved().find(({ fromClipId }) => fromClipId === shotClipId(5))], ([open, transition]) => (open && transition.type === 'fade' && transition.durationFrames === HALF_SECOND - 3 ? [] : [`${open} ${JSON.stringify(transition)}`]))
+  await until('斜线跟着变窄，停上去写淡入淡出 0:00.40', async () => [await now(), await perFrame()], ([seen, scale]) => {
+    const { slope } = seen.clips[shotClipId(6)]
+    const seam = seamOf(seen, 5)
+    return Math.abs(slope.width - 12 * scale) <= 1 && seam.says === `${text('timelineEditor.transition.types.fade')} 0:00.40` ? [] : [`${slope.width} ${seam.says}`]
+  })
+  const markerProof = await proveProbe(marker(5, 'fade'), '镜 05 和 06 之间的转场')
+  await picker.getByRole('button', { name: text('timelineEditor.transition.remove') }).click()
+  await expectAbsent(marker(5, 'fade'), { provenBy: markerProof, message: '点「删除转场」，这条缝上就没有转场了' })
+  await until('斜线也没了', () => clip(6), ({ slope }) => (slope ? ['还在'] : []))
+
+  console.log('\n【用的是素材的哪一截】')
+  // 不常驻在片段上：选中裁过的片段，属性栏写出来；没裁过的不写。
+  const inspector = win.getByTestId('editing-surface-inspector')
+  const usedPart = inspector.locator('[data-inspector-source-window]')
+  const pick = async (number) => {
+    await panel.locator(`[data-clip-id="${shotClipId(number)}"]`).scrollIntoViewIfNeeded()
+    await panel.locator(`[data-clip-id="${shotClipId(number)}"] [data-clip-layer="head"]`).click()
+    const expand = inspector.getByRole('button', { name: text('timelinePreview.previewInspector.expand'), exact: true })
+    if (await expand.isVisible()) await expand.click()
+  }
+  for (const [number, used] of [[1, '0:00.67 – 0:05.67'], [4, '0:00.00 – 0:05.00']]) {
+    await pick(number)
+    await expect(usedPart, `镜 0${number} 用的是哪一截`).toHaveText(used, { timeout: DEFAULT_TIMEOUT_MS })
+  }
+  const usedProof = await proveProbe(usedPart, '选中裁过的片段，属性栏写出用的是哪一截')
+  await pick(2)
+  await expectAbsent(usedPart, { provenBy: usedProof, message: '没裁过的不写' })
+  console.log('\n✅ 转场看得见、多长看得出、点得到，又不挡裁剪')
+} catch (error) {
+  await snapTo(win, '98-error-transitions').catch(() => {})
+  console.error(`\n❌ ${error.message}`)
+  process.exitCode = 1
 } finally {
-  await app.close().catch(() => undefined)
+  await app.close()
 }

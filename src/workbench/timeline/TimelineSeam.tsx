@@ -114,10 +114,10 @@ export function TimelineSeams({ track, kind, transitions, still }: {
         // 老项目里同一条缝上可能记了几个转场：往右错开，个个点得到。
         const shift = all.slice(0, index).filter(({ boundaryFrame }) => boundaryFrame === feedback.boundaryFrame).length * SEAM_HIT
         return (
-          // key 只认接缝身份（哪两段之间），**不能**带上转场类型：选择器的开合状态在这颗按钮上，
+          // key 只认接缝身份（哪两段之间、第几个），**不能**带上转场类型：选择器的开合状态在这颗按钮上，
           // 换个类型就换 key 会让选择器当场消失，想接着改时长得再点开一次。
           <TimelineSeam
-            key={`${fromClipId}:${toClipId}`}
+            key={`${fromClipId}:${toClipId}:${shift}`}
             feedback={feedback}
             empty={index >= transitions.length}
             roomy={roomy.has(fromClipId) && roomy.has(toClipId)}

@@ -37,6 +37,8 @@ export function timelineProject(id, timeline, fixtures = [], viewport = { width:
   fs.cpSync(staged, root, { recursive: true })
   const projectFile = path.join(root, '.nomi', 'project.json')
   return {
+    /** 项目目录：要在外面动它的素材文件时用。 */
+    root,
     savedTimeline() {
       const saved = JSON.parse(fs.readFileSync(projectFile, 'utf8'))
       return saved.payload?.timeline ?? saved.timeline
