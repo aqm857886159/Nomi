@@ -522,6 +522,8 @@ export function buildNomiLaunchEnv({ extraEnv = {}, userDataDir, settingsDir, pr
   return hostConfigDir ? withIsolatedHostConfig(clean, { hostConfigDir, callerEnv: extraEnv, baseEnv }) : clean
 }
 
+const RETIRED_GL_SWITCH = '--use-gl=swiftshader'
+
 /**
  * Linux CI 没有可用的 setuid chrome-sandbox；所有测试进程统一显式关闭 Chromium sandbox。
  * 另：Chromium ≥139 移除了 SwiftShader 软件 WebGL 自动回退（安全策略，
@@ -529,8 +531,12 @@ export function buildNomiLaunchEnv({ extraEnv = {}, userDataDir, settingsDir, pr
  * 直接创建失败 → 导演台/轨迹面板不挂载（Electron 43 升级时 smoke 在 CI 死于此，macOS 本地全绿）。
  * headless 测试正是官方点名保留的 opt-in 场景 → Linux 测试进程统一带 --enable-unsafe-swiftshader。
  * 只影响测试启动器；生产桌面端有真 GPU，不带此旗标。
+ *
+ * 所有测试进程的参数都过这里，所以废掉的软件渲染写法也只在这里拦：Electron 45 不认 --use-gl=swiftshader，
+ * 带着它整个进程没有 WebGL（3D 导演台打不开），要等走查走到那一步才超时。Linux 要的软件渲染上面已经补了，走查不用自己写。
  */
 export function withLinuxNoSandbox(args, platform = process.platform) {
+  if (args.includes(RETIRED_GL_SWITCH)) throw new Error(`Electron 45 起带 ${RETIRED_GL_SWITCH} 就没有 WebGL，把它删掉：本机用真显卡，Linux 由启动入口补 --enable-unsafe-swiftshader`)
   const normalized = [...args]
   if (platform === 'linux' && !normalized.includes('--no-sandbox')) normalized.push('--no-sandbox')
   if (platform === 'linux' && !normalized.includes('--enable-unsafe-swiftshader')) normalized.push('--enable-unsafe-swiftshader')
