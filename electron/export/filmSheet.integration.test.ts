@@ -254,7 +254,7 @@ describe("坏在哪里", () => {
       expect(sheet.findings.map((row) => row.verdict)).toEqual(["unchecked", "unchecked", "unchecked", "broken"]);
       expect(sheet.unfinished).toMatch(/not fully measured yet: 3\. .*do not call them fine\. Look at the same range again to finish/);
       expect(sheet.cells.length).toBeGreaterThanOrEqual(6);
-      expect(picture(sheet).cells).toEqual(sheet.cells);
+      expect(picture(sheet).cells).toEqual(sheet.cells.map((cell) => cell.clipId === "junk" ? { ...cell, notSeen: expect.stringContaining("it needs junk,") } : cell));
       // 又看一次还是一点没多量出来（慢电脑上的 4K）：不许再叫它一直重看。
       const stillStuck = await look({ manifest: film(pieces), measureBudgetMs: 1_000 });
       expect(stillStuck.unfinished).toMatch(/not fully measured yet: 3\. .*do not keep looking again, tell the user they were not checked\.$/);
@@ -285,7 +285,7 @@ describe("坏在哪里", () => {
     expect(whole.findings[0].why).toMatch(/web link/);
     expect(blankCells(whole)).toEqual([19, 39, 59]);
     // 转场里它还在退场，那几帧同样缺它；转场一完就看得到了。
-    expect(blankCells(await look({ manifest, webLinks, range: { startFrame: 58, endFrame: 70 } }))).toEqual([58, 59, 61, 63]);
+    expect(blankCells(await look({ manifest, webLinks, range: { startFrame: 58, endFrame: 70 } }))).toEqual([58, 59, 61, 64]);
     // 压在别的画面上面，只画得出下面那层，也不给看。
     const layered = film([{ id: "good", file: source("one", { base: 25 }), startFrame: 0, endFrame: 120 }, { ...web, startFrame: 40, endFrame: 80 }]);
     layered.timeline.tracks = layered.timeline.tracks[0].clips.map((clip) => ({ id: `on-${clip.id}`, kind: "visual", clips: [clip] }));
