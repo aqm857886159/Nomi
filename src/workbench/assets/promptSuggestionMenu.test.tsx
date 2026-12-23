@@ -14,6 +14,8 @@ import type { LibraryPrompt } from '../api/promptLibraryApi'
 import { AiRewriteBar } from '../creation/aiRewrite/AiRewriteBar'
 import { NodePromptOptimizer } from '../generationCanvas/nodes/NodePromptOptimizer'
 import { canvasSlashMenu, useNodePromptRewrite } from '../generationCanvas/nodes/nodePromptRewrite'
+import { NodePromptToolCluster } from '../generationCanvas/nodes/NodePromptToolCluster'
+import { pickCanvasNode } from '../generationCanvas/store/canvasPickMode'
 import NodeGenerationComposer from '../generationCanvas/nodes/NodeGenerationComposer'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import type { MentionSuggestionItem } from './AssetMentionSuggestionList'
@@ -21,7 +23,10 @@ import { runRewriteModel } from '../creation/aiRewrite/rewriteModel'
 import { TooltipProvider } from '../../design'
 
 vi.mock('../creation/aiRewrite/rewriteModel', () => ({ runRewriteModel: vi.fn() }))
-vi.mock('../generationCanvas/nodes/NodeParameterControls', () => ({ default: () => null }))
+vi.mock('../generationCanvas/nodes/NodeParameterControls', () => ({
+  default: ({ footer }: { footer?: { tools: React.ReactNode } }) => footer
+    ? <NodePromptToolCluster ariaLabel="Tools">{footer.tools}</NodePromptToolCluster> : null,
+}))
 const model = vi.mocked(runRewriteModel)
 
 let root: Root
@@ -438,5 +443,104 @@ describe('PromptAssistInline and canvas slash commands', () => {
     expect(board('assist.stale')?.textContent).toBe(i18n.t('generationCommon.optimizer.stale'))
     expect(board('assist.accept-discard')).toBeNull()
     expect(draft).toBe('rain today')
+  })
+})
+
+describe('canvas @ references', () => {
+  const store = useGenerationCanvasStore
+  const link = () => board('mention.link')
+  const open = () => click(board('mention.trigger'))
+  const highlighted = () => document.querySelector('[data-mention-hover-highlight]')?.getAttribute('data-mention-source')
+  async function composer(prompt = '') {
+    vi.stubGlobal('CSS', { escape: (value: string) => value })
+    const shot = { id: 'shot', kind: 'image' as const, title: 'shot', position: { x: 500, y: 0 }, prompt, categoryId: 'shots' as const }
+    const nodes = ['Rain', '小张'].map((title, i) => ({
+      ...shot, title, id: 'src' + i, position: { x: i * 50, y: 0 },
+      result: { id: 'r' + i, type: 'image' as const, url: 'nomi-local://asset/' + i + '.png', createdAt: 1 },
+    }))
+    store.getState().restoreSnapshot({ nodes: [shot, ...nodes], edges: [], groups: [], selectedNodeIds: [shot.id] })
+    function Composer() {
+      const node = store(state => state.nodes.find(n => n.id === shot.id)!)
+      return <TooltipProvider><NodeGenerationComposer host="inline" node={node}
+        visualSize={{ width: 340, height: 192 }} onFeedback={vi.fn()} /></TooltipProvider>
+    }
+    for (const source of nodes) {
+      const wrapper = document.createElement('div')
+      wrapper.dataset.mentionSource = source.id
+      document.body.append(wrapper)
+    }
+    await act(async () => root.render(<Composer />))
+    editor = document.querySelector<HTMLElement & { editor: Editor }>('[data-node-composer-prompt] .ProseMirror')!.editor
+    await act(async () => { await vi.waitFor(() => expect(editor.isInitialized).toBe(true)) })
+    await act(async () => { editor.commands.focus('end') })
+  }
+
+  it('opens with the permanent button, highlights on hover and arrows, clears on leave, close and unmount', async () => {
+    await composer()
+    expect(board('mention.trigger')?.classList.contains('size-7')).toBe(true)
+    expect(board('slash.placeholder-hint')?.getAttribute('data-placeholder')).not.toContain('@')
+    expect(link()).toBeNull()
+    await open()
+    expect(menu()?.textContent).toContain('推荐')
+    expect(menu()?.textContent).not.toContain('连上')
+    expect(board('mention.actions')?.textContent).toContain(i18n.t('assetLibrary.mentionUpload'))
+    expect(highlighted()).toBe('src1')
+    await press('ArrowDown')
+    expect(highlighted()).toBe('src0')
+    const first = menu()!.querySelector('[role=option]')!
+    await act(async () => { first.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })) })
+    expect(highlighted()).toBe('src1')
+    await act(async () => { first.dispatchEvent(new MouseEvent('mouseout', { bubbles: true })) })
+    expect(highlighted()).toBeUndefined()
+    await press('ArrowDown')
+    expect(highlighted()).toBe('src0')
+    await press('Escape')
+    expect(highlighted()).toBeUndefined()
+    await open()
+    expect(highlighted()).toBeTruthy()
+    await act(async () => root.render(null))
+    expect(highlighted()).toBeUndefined()
+  })
+
+  it('keeps IME text when the mouse opens @ and routes upload through the file input', async () => {
+    await composer()
+    await act(async () => {
+      editor.view.dom.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+      editor.view.dispatch(editor.state.tr.insertText('林薇'))
+      editor.view.dom.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '林薇' }))
+    })
+    await open()
+    const input = document.querySelector<HTMLInputElement>('input[type=file]')!
+    const choose = vi.spyOn(input, 'click')
+    await click(board('mention.actions')!.querySelectorAll('button')[1]!)
+    expect(choose).toHaveBeenCalledTimes(1)
+    expect(editor.getText()).toBe('林薇')
+    expect(menu()).toBeNull()
+    expect(store.getState().edges).toHaveLength(0)
+  })
+
+  it('picks a source via the canvas layer and consumes the trigger', async () => {
+    await composer()
+    await open()
+    await click(board('mention.actions')!.querySelector('button'))
+    expect(menu()).toBeNull()
+    await act(async () => { expect(pickCanvasNode('src0')).toBe(true) })
+    expect(store.getState().edges).toMatchObject([{ source: 'src0', target: 'shot' }])
+    expect(store.getState().nodes.find(n => n.id === 'shot')?.prompt).toMatch(/^@\[asset:/)
+  })
+
+  it.each(['zh-CN', 'en'])('only shows a matching count until the click lands in %s', async locale => {
+    await i18n.changeLanguage(locale)
+    await composer()
+    await type('小张 Rain')
+    expect(document.querySelector('[data-auto-link-count]')?.textContent).toBe('2')
+    expect(link()?.getAttribute('aria-label')).toBe(i18n.t('assetLibrary.mentionAutoLink', { count: 2 }))
+    expect(store.getState().edges).toHaveLength(0)
+    await click(link())
+    expect(link()).toBeNull()
+    expect(board('mention.trigger')).toBeTruthy()
+    expect(store.getState().edges).toHaveLength(2)
+    expect(store.getState().nodes.find(n => n.id === 'shot')?.prompt?.match(/@\[asset:/g)).toHaveLength(2)
+    expect(editor.getJSON().content?.[0]?.content?.filter(item => item.type === 'assetMention')).toHaveLength(2)
   })
 })

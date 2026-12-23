@@ -1308,6 +1308,7 @@ showUndoToast({ message, onUndo, isUndoable, watchUndoable })
 | 生成方式：全能参考（图 / 视频 / 音频一起参考）| `IconStack2` | 同上。叠层 = 好几样东西一起放进去；和编组 / 图层用的同一个图形，那几处说的也是「一摞东西」，不冲突 |
 | 图层分离（一张图拆成底图 + 透明图层）| `IconStack2` | 图片节点浮条「改图 ▾」里「图层分离」一项、派生节点生成框的那一格、拆完节点下方的「N 层」状态行（板 `2026-11-26-layer-split`，裁定 C-E8：三处同一个图形）。叠层 = 拆出来的一摞层，和画板图层说的是同一件事。和视频方式菜单「全能参考」同图形：两处一个在图片节点、一个在视频节点，不同时出现在同一个菜单里，读法都是「一摞东西」，不另选 |
 | 让 AI / 系统替你自动选择 | `IconSparkles` | 模型菜单的自动选：`AgentPanelV4ModelPopover` 图片/视频默认首行「自动选 / Auto」，2026-12-13 定，取代与「定位」冲突的 `IconFocus2`；同词义复用见 `StoryboardPlanStrategyPanel`、`CustomCallEditor` |
+| 在提示词里引用参考（`@` 触发）| `IconAt` | 生成节点浮框 B 簇常驻 `@` 引用按钮 `NodeMentionTools`（`NodePromptToolCluster.tsx`，板 `PromptAutoReference` `mention.trigger`，2026-12-23）。词典里没有现成的：`IconLink` 已用于一键连线、`IconFocus2` 用于画布定位；`@` 字形与键入的触发符一致，遮住文字也一眼认得出是引用参考 |
 
 ### 选图规则
 
