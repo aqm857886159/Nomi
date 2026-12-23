@@ -7,7 +7,8 @@ import { launchNomiApp } from './_launchApp.mjs'
 import { makeIsolatedDirs, packagedMcpRuntime, parseToolResult, spawnMcpStdioClient } from './_mcpJourney.mjs'
 import { startFakeApimartServer, writeFakeApimartCatalog } from './_mcpL2Fixture.mjs'
 import { expectAbsent, expectHidden, expectVisible, proveProbe } from './_assert.mjs'
-import { AGENT_PANEL, ensureAgentPanelOpen, newProjectEntry, switchWorkspace } from './_shell.mjs'
+import { ensureAgentPanelOpen, newProjectEntry, switchWorkspace } from './_shell.mjs'
+import { APPROVAL_CARD, CANVAS_PANEL, INTERVENTION_CONFIRM } from './agent-runtime-walk-support.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 // 断连取消那条诊断的事件名派生自真相源（两条启动路共用的常量），不手抄散文：
 // 手抄的那份在日志收口时静默漂成假红，正是本轨踩到的坑。
@@ -399,10 +400,9 @@ try {
   // C9 (ACP S1 / D2 Step 3): nomi_operation_gate(phase='request') is non-blocking.
   // It lands draft nodes + edges, opens the unified PendingSpendConfirm card in the agent panel,
   // and returns immediately with operationId + nextAction='await_user'.
-  const canvasPanel = `${AGENT_PANEL}[data-agent-surface="generation"]`
-  const spendCard = win.locator(`${canvasPanel} [data-v4-approval-card][data-kind="spend"]`)
-  const offerRows = win.locator(`${canvasPanel} [data-v4-block="generation-receipt-pointers"][data-offer-open="true"] [data-node-pointer-row]`)
-  const spendConfirm = spendCard.locator('[data-v4-intervention="confirm"]')
+  const spendCard = win.locator(`${CANVAS_PANEL} ${APPROVAL_CARD}[data-kind="spend"]`)
+  const offerRows = win.locator(`${CANVAS_PANEL} [data-v4-block="generation-receipt-pointers"][data-offer-open="true"] [data-node-pointer-row]`)
+  const spendConfirm = spendCard.locator(INTERVENTION_CONFIRM)
   await ensureAgentPanelOpen(win, 'C9 展开常驻 Agent 面板')
 
   // Leg 1 (cancel while open): immediate return -> draft nodes + spend card + 4 offer rows -> cancel closes card with 0 spend.

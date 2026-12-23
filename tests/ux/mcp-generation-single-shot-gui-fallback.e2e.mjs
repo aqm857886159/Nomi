@@ -14,7 +14,8 @@ import { expect } from '@playwright/test'
 import { launchNomiApp } from './_launchApp.mjs'
 import { makeIsolatedDirs, parseToolResult, repoRoot, spawnMcpStdioClient } from './_mcpJourney.mjs'
 import { writeIsolatedCatalog } from './_mcpJourney.mjs'
-import { AGENT_PANEL, ensureAgentPanelOpen, newProjectEntry } from './_shell.mjs'
+import { ensureAgentPanelOpen, newProjectEntry } from './_shell.mjs'
+import { APPROVAL_CARD, CANVAS_PANEL, INTERVENTION_CONFIRM } from './agent-runtime-walk-support.mjs'
 
 const dirs = makeIsolatedDirs('nomi-semantic-gui-fallback-')
 const shotsDir = path.join(repoRoot, 'tests/ux/shots/mcp-generation-single-shot-gui-fallback')
@@ -149,14 +150,13 @@ try {
   await ensureAgentPanelOpen(window, '展开常驻 Agent 面板')
   const gate = parseToolResult(await mcp.callTool('nomi_operation_gate', { phase: 'request', leaseHandle, projectId, operationId }, { timeoutMs: 30_000 }))
   check(!gate.isError && (gate.json?.nextAction || gate.outcome?.nextAction) === 'await_user', '过门立即返回 nextAction=await_user（非阻塞）')
-  const canvasPanel = `${AGENT_PANEL}[data-agent-surface="generation"]`
-  const spendCard = window.locator(`${canvasPanel} [data-v4-approval-card][data-kind="spend"]`)
+  const spendCard = window.locator(`${CANVAS_PANEL} ${APPROVAL_CARD}[data-kind="spend"]`)
   await spendCard.waitFor({ timeout: 20_000 })
   check(await expect(spendCard).toHaveCount(1).then(() => true, () => false), '统一付费确认卡出现在 Agent 面板')
-  const offerText = await window.locator(`${canvasPanel} [data-v4-block="generation-receipt-pointers"][data-offer-open="true"]`).innerText()
+  const offerText = await window.locator(`${CANVAS_PANEL} [data-v4-block="generation-receipt-pointers"][data-offer-open="true"]`).innerText()
   check(offerText.includes('一张纸船'), '对话区指向行写清这一镜要做什么')
   await window.screenshot({ path: path.join(shotsDir, '01-semantic-gate.png') })
-  await spendCard.locator('[data-v4-intervention="confirm"]').click()
+  await spendCard.locator(INTERVENTION_CONFIRM).click()
 
   let readOp = {}
   for (let attempt = 0; attempt < 60; attempt += 1) {

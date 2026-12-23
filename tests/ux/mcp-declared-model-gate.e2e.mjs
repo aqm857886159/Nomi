@@ -21,7 +21,8 @@ import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/cli
 
 import { launchNomiApp } from './_launchApp.mjs'
 import { makeIsolatedDirs, parseToolResult, repoRoot, spawnMcpStdioClient } from './_mcpJourney.mjs'
-import { AGENT_PANEL, ensureAgentPanelOpen, newProjectEntry } from './_shell.mjs'
+import { ensureAgentPanelOpen, newProjectEntry } from './_shell.mjs'
+import { APPROVAL_CARD, CANVAS_PANEL, INTERVENTION_REJECT } from './agent-runtime-walk-support.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 
 const dirs = makeIsolatedDirs('nomi-declared-model-gate-')
@@ -108,12 +109,11 @@ async function reachConfirm(label, call, window, projectId, leaseHandle, { model
   const gate = await call('nomi_operation_gate', { phase: 'request', leaseHandle, projectId, operationId }, { timeoutMs: 30_000 })
   check(!gate.isError && !/configured_provider|Unknown model/i.test(gate.text), `${label}: 过门立即返回且未退回「没就绪」`, gate.text.slice(0, 600))
   check((gate.json?.nextAction || gate.outcome?.nextAction) === 'await_user', `${label}: 过门返回 nextAction=await_user（非阻塞统一付费卡）`, gate.text.slice(0, 400))
-  const canvasPanel = `${AGENT_PANEL}[data-agent-surface="generation"]`
-  const card = window.locator(`${canvasPanel} [data-v4-approval-card][data-kind="spend"]`)
+  const card = window.locator(`${CANVAS_PANEL} ${APPROVAL_CARD}[data-kind="spend"]`)
   await card.waitFor({ timeout: stationTimeout({ operations: 2 }) })
   check(await expect(card).toHaveCount(1).then(() => true, () => false), `${label}: 统一付费确认卡出现在 Agent 面板（${modelKey}）`)
   await window.screenshot({ path: path.join(shotsDir, `${shot}-confirm-card.png`) })
-  await card.locator('[data-v4-intervention="reject"]').click()
+  await card.locator(INTERVENTION_REJECT).click()
   await card.waitFor({ state: 'detached', timeout: stationTimeout() })
   return { gate: gate.text.slice(0, 400) }
 }
