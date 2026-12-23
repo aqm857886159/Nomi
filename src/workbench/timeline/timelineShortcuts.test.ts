@@ -101,7 +101,7 @@ describe('剪映 keys', () => {
 describe('delete keys', () => {
   it('actually remove the selection, not just resolve to an action', () => {
     const timeline = createDefaultTimeline()
-    timeline.textClips = [{ id: 't1', text: 'hi', style: 'subtitle', startFrame: 0, endFrame: 30 }] as typeof timeline.textClips
+    timeline.textClips = [{ id: 't1', text: 'hi', style: 'subtitle', startFrame: 0, endFrame: 30 }] as unknown as typeof timeline.textClips
     useWorkbenchStore.setState({ timeline, selectedTimelineClipIds: ['t1'] })
     for (const key of ['Delete', 'Backspace']) {
       useWorkbenchStore.setState({ timeline, selectedTimelineClipIds: ['t1'] })

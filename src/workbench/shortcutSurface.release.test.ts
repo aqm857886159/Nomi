@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
-// 按在时间轴 / 预览画面里，外面那颗按钮的焦点要放开；别处一律不碰。jsdom 的点按本来就不移焦点，等同于被 preventDefault 吃掉的那一下。
+// 按在时间轴 / 预览画面里，外面的焦点（按钮、输入框）要放开；别处一律不碰。jsdom 的点按本来就不移焦点，等同于被 preventDefault 吃掉的那一下。
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 
 import {
   installShortcutSurfaceTracker,
   keyboardHoldsControl,
-  RELEASES_OUTSIDE_BUTTON_ATTRIBUTE,
+  RELEASES_OUTSIDE_FOCUS_ATTRIBUTE,
   resetShortcutSurfaceForTest,
   SHORTCUT_SURFACE_ATTRIBUTE,
   shortcutSurfaceMayHandle,
@@ -24,25 +24,41 @@ function mount(): void {
       <input id="field" />
       <div id="script" contenteditable="true" tabindex="0">稿</div>
       <div id="elsewhere">别处</div>
-      <div ${RELEASES_OUTSIDE_BUTTON_ATTRIBUTE}><div id="picture">画面</div></div>
-      <section ${SHORTCUT_SURFACE_ATTRIBUTE}="timeline"><div id="clip">片段</div><button id="inside">分割</button></section>
+      <div ${RELEASES_OUTSIDE_FOCUS_ATTRIBUTE}><div id="picture">画面</div><textarea id="overlay"></textarea></div>
+      <section ${SHORTCUT_SURFACE_ATTRIBUTE}="timeline"><div id="clip">片段</div><input id="caption" /><button id="inside">分割</button></section>
       <div ${SHORTCUT_SURFACE_ATTRIBUTE}="canvas"><div id="node">节点</div></div>
     </div>`
 }
 
-describe('button focus is released when the pointer moves to the timeline or the preview picture', () => {
-  it.each(['clip', 'picture'])('releases an outside button on pointerdown in %s', (spot) => {
+describe('outside focus is released when the pointer moves to the timeline or the preview picture', () => {
+  it.each(['clip', 'picture'].flatMap((spot) => ['outside', 'field', 'script'].map((id) => [id, spot])))('releases %s on pointerdown in %s', (id, spot) => {
     mount()
-    byId('outside').focus()
+    byId(id).focus()
     press(spot)
     expect(document.activeElement).toBe(document.body)
   })
 
-  it.each(['field', 'script'])('leaves %s focused', (id) => {
+  // 属性栏里改到一半的数靠 blur 落盘：必须在片段自己的按下处理（换选区）之前。
+  it('releases before the pressed element handles the press', () => {
+    mount()
+    byId('field').focus()
+    let during: Element | null = null
+    byId('clip').addEventListener('pointerdown', () => { during = document.activeElement })
+    press('clip')
+    expect(during).toBe(document.body)
+  })
+
+  it.each([['caption', 'clip'], ['overlay', 'picture']])('leaves %s, which lives in the pressed area, focused', (id, spot) => {
     mount()
     byId(id).focus()
-    press('clip')
-    press('picture')
+    press(spot)
+    expect(document.activeElement).toBe(byId(id))
+  })
+
+  it.each(['field', 'script'])('leaves %s focused when the press is elsewhere', (id) => {
+    mount()
+    byId(id).focus()
+    press('node')
     press('elsewhere')
     expect(document.activeElement).toBe(byId(id))
   })

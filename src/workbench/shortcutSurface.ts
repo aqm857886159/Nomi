@@ -12,8 +12,9 @@
  *   4. 上面盖着模态的面什么都不接（层级优先）。键盘事件永远打到焦点元素再冒泡到 window，原生 inert 也拦不住，所以只能在这里判；
  *      开关的事实归 design/modalInputLayer.ts（宿主登记，不查 DOM），判断只有 workspaceInputSurfaceIsActive 这一处。
  *
- *   5. 按在时间轴或预览画面里 = 人已经离开外面那颗按钮：放开它的焦点（输入框、可编辑文字、画布不管）。
- *      时间轴的片段和刻度尺按下会 preventDefault，浏览器自带的「点别处就放开焦点」不发生，之后的空格还在按那颗按钮。
+ *   5. 按在时间轴或预览画面里 = 键盘归这里：这一块外面的焦点（按钮、输入框、可编辑文字）一律放开，和浏览器「点别处」本来的样子一样。
+ *      时间轴的片段和刻度尺按下会 preventDefault，浏览器自带的那一下不发生；不放开，空格还在按外面的按钮，⌘Z / Delete
+ *      还打给聊天框。在捕获阶段放开，比片段换选区早：属性栏里改到一半的数落在原来那段上。画布不管。
  *
  * 面的标记：根元素上写 `data-shortcut-surface="<名字>"`。
  */
@@ -23,8 +24,8 @@ import { cancelCanvasDraggingWithin } from './generationCanvas/components/canvas
 export const SHORTCUT_SURFACE_ATTRIBUTE = 'data-shortcut-surface'
 
 /** 预览画面只放开焦点、不认领快捷键，所以不是一个「面」——给它快捷键面的标记会把时间轴的 ⌘Z / Delete 抢走。 */
-export const RELEASES_OUTSIDE_BUTTON_ATTRIBUTE = 'data-releases-outside-button'
-const RELEASE_AREAS = `[${SHORTCUT_SURFACE_ATTRIBUTE}="timeline"], [${RELEASES_OUTSIDE_BUTTON_ATTRIBUTE}]`
+export const RELEASES_OUTSIDE_FOCUS_ATTRIBUTE = 'data-releases-outside-focus'
+const RELEASE_AREAS = `[${SHORTCUT_SURFACE_ATTRIBUTE}="timeline"], [${RELEASES_OUTSIDE_FOCUS_ATTRIBUTE}]`
 
 let lastPointerSurface: Element | null = null
 let installedOn: Window | null = null
@@ -36,13 +37,13 @@ function recordPointer(event: Event): void {
   if (workspaceInputSurfaceIsActive(surface)) lastPointerSurface = surface
 }
 
-function releaseOutsideButton(event: Event): void {
+function releaseOutsideFocus(event: Event): void {
   const target = event.target as Partial<Element> | null
   if (typeof target?.closest !== 'function') return
   const area = target.closest(RELEASE_AREAS)
   if (!area || !workspaceInputSurfaceIsActive(area)) return
   const focused = area.ownerDocument?.activeElement as HTMLElement | null | undefined
-  if (focused?.tagName === 'BUTTON' && !area.contains(focused)) focused.blur()
+  if (focused && !area.contains(focused)) focused.blur()
 }
 
 /**
@@ -60,7 +61,7 @@ export function keyboardHoldsControl(target: EventTarget | null): boolean {
 
 /** 最近一次按下是否落在这一面或预览画面里。还没按过 = 否。 */
 export function pressedInEditingArea(surface: Element | null): boolean {
-  return Boolean(lastPressed && (surface?.contains(lastPressed) || lastPressed.closest(`[${RELEASES_OUTSIDE_BUTTON_ATTRIBUTE}]`)))
+  return Boolean(lastPressed && (surface?.contains(lastPressed) || lastPressed.closest(`[${RELEASES_OUTSIDE_FOCUS_ATTRIBUTE}]`)))
 }
 
 function handleFocusIn(event: Event): void {
@@ -74,7 +75,7 @@ function handlePointerDown(event: Event): void {
   tabbedTo = null
   lastPressed = typeof (event.target as Partial<Element> | null)?.closest === 'function' ? event.target as Element : null
   recordPointer(event)
-  releaseOutsideButton(event)
+  releaseOutsideFocus(event)
 }
 
 /**

@@ -8,7 +8,7 @@ import { useFloatingOutsideDismiss } from '../../design'
 import { useTimelineEditSession } from '../timeline/timelineGesture'
 import { selectCompositionQuality, selectCompositionResolution } from '../timeline/composition'
 import { useWorkbenchStore } from '../workbenchStore'
-import { RELEASES_OUTSIDE_BUTTON_ATTRIBUTE } from '../shortcutSurface'
+import { RELEASES_OUTSIDE_FOCUS_ATTRIBUTE } from '../shortcutSurface'
 import type { TimelineClip, TimelineState } from '../timeline/timelineTypes'
 import { computeTimelineDuration, resolveActiveTextClipsAtFrame } from '../timeline/timelineMath'
 import { resolveTextBox, resolveOverlayTransform } from '../timeline/textLayout'
@@ -360,7 +360,7 @@ export default function TimelinePreview({
           'cursor-default touch-none',
           hasMedia && 'cursor-grab active:cursor-grabbing',
         )}
-        {...{ [RELEASES_OUTSIDE_BUTTON_ATTRIBUTE]: true }}
+        {...{ [RELEASES_OUTSIDE_FOCUS_ATTRIBUTE]: true }}
         data-aspect-ratio={activeRatio.value}
         data-fit-mode={framing.fit}
         data-has-media={hasMedia ? 'true' : 'false'}
