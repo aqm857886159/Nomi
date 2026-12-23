@@ -1,9 +1,10 @@
 import i18n from '../../../i18n'
 import { getDesktopBridge } from '../../../desktop/bridge'
-import { hostedAssetUrl, type WorkbenchAssetDto } from '../../api/assetUploadApi'
+import { hostedAssetCanvasPreview, hostedAssetUrl, type WorkbenchAssetDto } from '../../api/assetUploadApi'
 import { assetKindOf, type AssetKind } from '../../assets/assetTypes'
 import { AssetImportError, unwrapAssetImportResult, type AssetImportFailure, type RemoteLinkOf } from '../../../../electron/shared/contracts/assetImportResult'
 import { PROVIDER_MEDIA_BYTE_CAP } from '../../../../electron/shared/assets/providerMediaRetrievalBudget'
+import type { CanvasPreviewFields } from '../../../../electron/shared/canvas/canvasMediaPreview'
 import type { GenerationNodeResult } from '../model/generationCanvasTypes'
 import { readMediaDimensions, type MediaDimensions } from '../nodes/nodeSizing'
 import { awaitMediaTransfer } from './generationPhaseDeadline'
@@ -25,7 +26,7 @@ export function isRemoteHttpUrl(url: string | undefined | null): boolean {
 
 /** linkOf：刚生成出来的新结果一定真下；项目里已经在用的引用先认存过的那份（主进程按磁盘上的记录找）。 */
 export type RemoteMediaSaveRequest = Readonly<{ projectId: string; url: string; expectedKind: AssetKind; ownerNodeId: string | null; linkOf: RemoteLinkOf }>
-export type SavedRemoteMedia = Readonly<{ projectId: string; sourceUrl: string; asset: WorkbenchAssetDto }>
+export type SavedRemoteMedia = Readonly<{ projectId: string; sourceUrl: string; kind: AssetKind; asset: WorkbenchAssetDto }>
 
 const saveKey = ({ projectId, url }: Pick<RemoteMediaSaveRequest, 'projectId' | 'url'>) => `${projectId}\n${url}`
 /** 正在下的：同一条地址并进同一次。下成了就不记在这里——存成了哪个文件，只认磁盘。 */
@@ -93,7 +94,7 @@ export async function saveRemoteMedia(request: RemoteMediaSaveRequest): Promise<
     })
   }
   const asset = await save
-  for (const listener of savedListeners) listener({ projectId: request.projectId, sourceUrl: request.url, asset })
+  for (const listener of savedListeners) listener({ projectId: request.projectId, sourceUrl: request.url, kind: request.expectedKind, asset })
   return asset
 }
 
@@ -106,6 +107,28 @@ export function lastSaveFailure(request: Pick<RemoteMediaSaveRequest, 'projectId
 export function resetRemoteMediaSavesForTests(): void {
   saves.clear()
   failures.clear()
+}
+
+/**
+ * 存好了：结果换成本机那份。地址、小图、时长一起从同一张落盘回执来，不会地址换了、别的还是旧的。
+ * 图 / 视频的旧小图和旧事实先去掉——网页封面和源一起过期；声音 / 3D 没有派生预览，原有的封面留着。
+ * 原始 CDN 留进 providerUrl（若尚无）：vendor 侧可直用、留作诊断，但绝不再当播放主源。
+ */
+export function relocalizedResult(result: GenerationNodeResult, asset: WorkbenchAssetDto): GenerationNodeResult | null {
+  const url = hostedAssetUrl(asset)
+  if (!url || url === result.url) return null
+  return {
+    ...withCanvasPreview(result, hostedAssetCanvasPreview(asset, result.type)),
+    url,
+    providerUrl: result.providerUrl || result.url,
+    ...(asset.id ? { assetId: asset.id } : {}),
+  }
+}
+
+export function withCanvasPreview(result: GenerationNodeResult, fields: CanvasPreviewFields): GenerationNodeResult {
+  if (result.type !== 'image' && result.type !== 'video') return { ...result, ...fields }
+  const { thumbnailUrl: _staleThumbnail, previewState: _staleState, ...rest } = result
+  return { ...rest, ...fields }
 }
 
 /**
@@ -127,20 +150,13 @@ export async function localizeRemoteResultUrl(
   // 不是媒体结果就不落。
   const expectedKind = assetKindOf(result.type)
   if (!expectedKind) return result
-  const remoteUrl = String(result.url)
   try {
-    const asset = await saveRemoteMedia({ projectId: trimmedProjectId, url: remoteUrl, expectedKind, ownerNodeId: nodeId, linkOf: 'new-result' })
+    const asset = await saveRemoteMedia({ projectId: trimmedProjectId, url: String(result.url), expectedKind, ownerNodeId: nodeId, linkOf: 'new-result' })
     if (result.type === 'image' || result.type === 'video') {
       const dimensions = readMediaDimensions(asset.data?.width, asset.data?.height)
       if (dimensions) onMediaDimensions?.(dimensions)
     }
-    return {
-      ...result,
-      url: hostedAssetUrl(asset),
-      // 原始 CDN 留进 providerUrl（若尚无）：vendor 侧可直用、留作诊断，但绝不再当播放主源。
-      providerUrl: result.providerUrl || remoteUrl,
-      ...(asset.id ? { assetId: asset.id } : {}),
-    }
+    return relocalizedResult(result, asset) ?? result
   } catch {
     // 本地化失败绝不冒泡：新生成时 URL 还新鲜、几乎必成；存量隔天可能已过期救不回，
     // 那就保持原样，由播放守卫照 lastSaveFailure 说真原因，而不是让整轮生成/加载失败。

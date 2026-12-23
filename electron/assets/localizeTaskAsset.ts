@@ -6,7 +6,7 @@ import { withResultLandingEvidence } from "../outboundDispatchEvidence";
 import { retrievalStageError } from "../tasks/retrievalStageError";
 import { importRemoteAsset } from "./projectAssetStore";
 import { broadcastAssetLocalizationStarted } from "./assetEvents";
-import { localizedTaskAssetFileName, probeLocalizedDurationSeconds } from "./localizedAsset";
+import { localizedTaskAssetFileName } from "./localizedAsset";
 import { canvasPreviewFieldsFromReceipt } from "../shared/canvas/canvasMediaPreview";
 import { unlocalizedTaskAsset } from "../tasks/unlocalizedTaskAsset";
 
@@ -75,7 +75,6 @@ export async function localizeTaskAsset(
     warnLocalizationFailed(assetUrl, type, startedAt, error);
     throw withResultLandingEvidence(retrievalStageError("retrieval-download", error));
   }
-  const durationSeconds = imported.data?.durationSeconds ?? await probeLocalizedDurationSeconds(type, imported.data?.absolutePath);
   if (type === "image" || type === "video")
     scheduleTechnicalReview({
       projectId,
@@ -87,15 +86,14 @@ export async function localizeTaskAsset(
   const url = String(imported.data?.url || assetUrl);
   // 画布预览由落盘边界派生（assetPreview）并写在回执上：小图地址 + 预览事实（ready / source / missing）。
   // 没派生出来就是明确的 'missing'，不再把源地址填进 thumbnailUrl 冒充预览。
-  const preview = canvasPreviewFieldsFromReceipt(type, imported.data, url);
+  const { thumbnailUrl, ...facts } = canvasPreviewFieldsFromReceipt(type, imported.data, url);
   return {
     type,
     url,
-    thumbnailUrl: preview.thumbnailUrl ?? null,
-    ...(preview.previewState ? { previewState: preview.previewState } : {}),
+    thumbnailUrl: thumbnailUrl ?? null,
+    ...facts,
     assetId: imported.id || null,
     assetName: imported.name || null,
-    ...(durationSeconds !== undefined ? { durationSeconds } : {}),
     ...(imported.data?.width && imported.data?.height ? { width: imported.data.width, height: imported.data.height } : {}),
     // 写盘时算好的哈希一路带给 Run 回执（canvasLocalArtifactReceipt），回执不再整读文件重算。
     ...(imported.data?.contentHash ? { contentHash: imported.data.contentHash } : {}),

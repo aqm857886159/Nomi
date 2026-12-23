@@ -381,7 +381,7 @@ export const FULL_WALK_JOURNEYS = Object.freeze([
       { id: 'succeeded', kind: 'terminal', visibleText: ['taskCenter.exportJob.statuses.succeeded'], actions: ['打开文件'], owner: 'src/workbench/taskCenter/exportJobTaskCenter.ts#buildExportJobTaskRows' },
       { id: 'failed', kind: 'terminal', visibleText: ['taskCenter.exportJob.failed', 'taskCenter.exportJob.diskFull'], actions: ['重试'], owner: 'src/workbench/taskCenter/exportJobTaskCenter.ts#buildExportJobTaskRows' },
     ].map(Object.freeze)),
-    scripts: Object.freeze(['tests/ux/preview-export-busy.walk.mjs', 'tests/ux/agent-runtime-video-export.walk.mjs']),
+    scripts: Object.freeze(['tests/ux/preview-export-busy.walk.mjs', 'tests/ux/generated-video-export-restart.walk.mjs']),
     invariants: Object.freeze([4, 5, 7]),
     metric: Object.freeze({ success: 'export.completed{result=success}', failure: 'export.completed{result=failure}', owner: 'src/workbench/export/exportApi.ts' }),
   }),

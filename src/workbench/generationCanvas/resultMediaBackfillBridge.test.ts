@@ -33,12 +33,12 @@ vi.mock('./store/canvasVisibleArea', () => ({
   visibleCanvasRect: () => canvas.view,
 }))
 
-const { resetRemoteMediaSavesForTests, saveRemoteMedia } = await import('./runner/resultAssetLocalization')
+const { relocalizedResult, resetRemoteMediaSavesForTests, saveRemoteMedia } = await import('./runner/resultAssetLocalization')
+const { useSavedLinks } = await import('../timeline/timelinePlaybackUrl')
 const {
   backfilledPreviewPatch,
   collectPreviewCandidates,
   initResultMediaBackfillBridge,
-  relocalizedResultPatch,
   shouldBackfillPreview,
   shouldRelocalizeResult,
 } = await import('./resultMediaBackfillBridge')
@@ -71,10 +71,11 @@ describe('shouldRelocalizeResult', () => {
   })
 })
 
-describe('relocalizedResultPatch', () => {
+describe('relocalizedResult', () => {
+  const asset = (url: string, id = '', data: Record<string, unknown> = {}) => ({ id, data: { url, ...data } }) as never
   it('reported case：图片没派生预览时不再把本地源填进 thumbnailUrl，旧的远端「预览」（= 源）一并去掉', () => {
     const source = result({ type: 'image', url: 'https://cdn.vendor.com/a.png', thumbnailUrl: 'https://cdn.vendor.com/a.png' })
-    const patch = relocalizedResultPatch(source, 'nomi-local://p1/assets/a.png', 'asset-1', { previewState: 'source' })
+    const patch = relocalizedResult(source, asset('nomi-local://p1/assets/a.png', 'asset-1', { previewState: 'source' }))
     expect(patch?.url).toBe('nomi-local://p1/assets/a.png')
     expect(patch?.providerUrl).toBe('https://cdn.vendor.com/a.png')
     expect(patch).not.toHaveProperty('thumbnailUrl')
@@ -84,26 +85,33 @@ describe('relocalizedResultPatch', () => {
 
   it('落盘回执派生了预览 → 图片/视频都挂预览；视频没派生出 poster → 不留会过期的远端封面链', () => {
     const image = result({ type: 'image', url: 'https://cdn.vendor.com/a.png' })
-    const patch = relocalizedResultPatch(image, 'nomi-local://p1/assets/a.png', 'asset-1', { thumbnailUrl: 'nomi-local://p1/assets/a.preview.jpg', previewState: 'ready' })
+    const patch = relocalizedResult(image, asset('nomi-local://p1/assets/a.png', 'asset-1', { thumbnailUrl: 'nomi-local://p1/assets/a.preview.jpg', previewState: 'ready' }))
     expect(patch).toMatchObject({ thumbnailUrl: 'nomi-local://p1/assets/a.preview.jpg', previewState: 'ready' })
     const video = result({ type: 'video', url: 'https://cdn.vendor.com/a.mp4', thumbnailUrl: 'https://cdn.vendor.com/poster.jpg' })
-    expect(relocalizedResultPatch(video, 'nomi-local://p1/assets/a.mp4', undefined, { thumbnailUrl: 'nomi-local://p1/assets/a.preview.jpg', previewState: 'ready' })?.thumbnailUrl).toBe('nomi-local://p1/assets/a.preview.jpg')
-    const noPoster = relocalizedResultPatch(video, 'nomi-local://p1/assets/a.mp4', undefined, { previewState: 'missing' })
+    expect(relocalizedResult(video, asset('nomi-local://p1/assets/a.mp4', '', { thumbnailUrl: 'nomi-local://p1/assets/a.preview.jpg', previewState: 'ready' }))?.thumbnailUrl).toBe('nomi-local://p1/assets/a.preview.jpg')
+    const noPoster = relocalizedResult(video, asset('nomi-local://p1/assets/a.mp4', '', { previewState: 'missing' }))
     expect(noPoster).not.toHaveProperty('thumbnailUrl')
     expect(noPoster?.previewState).toBe('missing')
   })
 
   it('声音没有派生预览：换成本机地址时原有的封面留着', () => {
     const song = result({ type: 'audio', url: 'https://cdn.vendor.com/a.mp3', thumbnailUrl: 'https://cdn.vendor.com/cover.jpg' })
-    expect(relocalizedResultPatch(song, 'nomi-local://p1/assets/a.mp3', 'asset-1', {}))
+    expect(relocalizedResult(song, asset('nomi-local://p1/assets/a.mp3', 'asset-1', {})))
       .toMatchObject({ url: 'nomi-local://p1/assets/a.mp3', providerUrl: 'https://cdn.vendor.com/a.mp3', thumbnailUrl: 'https://cdn.vendor.com/cover.jpg' })
+  })
+
+  it('多长跟着存好的那份走：声音、视频都换成主进程量的数，图片没有这一格', () => {
+    const receipt = asset('nomi-local://p1/assets/a', 'asset-1', { durationSeconds: 15, previewState: 'missing' })
+    expect(relocalizedResult(result({ type: 'audio', url: 'https://cdn.vendor.com/a.mp3' }), receipt)?.durationSeconds).toBe(15)
+    expect(relocalizedResult(result({ type: 'video', url: 'https://cdn.vendor.com/a.mp4', durationSeconds: 5 }), receipt)?.durationSeconds).toBe(15)
+    expect(relocalizedResult(result({ type: 'image', url: 'https://cdn.vendor.com/a.png' }), receipt)).not.toHaveProperty('durationSeconds')
   })
 
   it('已有 providerUrl 不覆盖；本地 url 为空/与原值相同 → null（不产生无谓写）', () => {
     const source = result({ url: 'https://cdn.vendor.com/a.mp4', providerUrl: 'https://origin.vendor.com/a.mp4' })
-    expect(relocalizedResultPatch(source, 'nomi-local://p1/assets/a.mp4')?.providerUrl).toBe('https://origin.vendor.com/a.mp4')
-    expect(relocalizedResultPatch(source, '')).toBeNull()
-    expect(relocalizedResultPatch(source, 'https://cdn.vendor.com/a.mp4')).toBeNull()
+    expect(relocalizedResult(source, asset('nomi-local://p1/assets/a.mp4'))?.providerUrl).toBe('https://origin.vendor.com/a.mp4')
+    expect(relocalizedResult(source, asset(''))).toBeNull()
+    expect(relocalizedResult(source, asset('https://cdn.vendor.com/a.mp4'))).toBeNull()
   })
 })
 
@@ -119,6 +127,14 @@ describe('shouldBackfillPreview / backfilledPreviewPatch', () => {
     expect(shouldBackfillPreview(result({ url: 'https://cdn.vendor.com/a.mp4' }))).toBe(false)
     expect(shouldBackfillPreview(result({ type: 'text', url: 'nomi-local://asset/p1/a.txt' }))).toBe(false)
     expect(shouldBackfillPreview(undefined)).toBe(false)
+  })
+
+  it('本机声音没存过多长（老项目）→ 补；有了不再补；补回来只多一格时长，封面不动', () => {
+    const song = result({ type: 'audio', url: 'nomi-local://asset/p1/assets/a.mp3', thumbnailUrl: 'https://cdn.vendor.com/cover.jpg' })
+    expect(shouldBackfillPreview(song)).toBe(true)
+    expect(shouldBackfillPreview({ ...song, durationSeconds: 15 })).toBe(false)
+    expect(backfilledPreviewPatch(song, { durationSeconds: 15 })).toEqual({ ...song, durationSeconds: 15 })
+    expect(backfilledPreviewPatch(song, {})).toBeNull()
   })
 
   it('回执 → 写回：ready 挂小图；source / missing 只写事实并去掉等于源的旧 thumbnailUrl；不是本项目文件（null）→ 不写', () => {
@@ -192,6 +208,23 @@ describe('补预览队列', () => {
     expect(ensurePreview).toHaveBeenCalledTimes(7)
     // 打开一次 + 写回后的再扫描：这条路每次 nodes 变化都跑，一次都不现量 DOM。
     expect(canvas.measured).toBe(0)
+    dispose()
+  })
+
+  it('老项目的本机声音没有时长：打开后补上，不用点播放；有了就不再问', async () => {
+    const song = { ...imageNode('song', 0), kind: 'audio', result: result({ type: 'audio', url: 'nomi-local://asset/p1/assets/song.m4a' }) } as GenerationCanvasNode
+    const updateNode = vi.fn((id: string, patch: Partial<GenerationCanvasNode>) => {
+      canvas.state = { ...canvas.state, nodes: canvas.state.nodes.map((node) => node.id === id ? { ...node, ...patch } : node) }
+    })
+    canvas.state = { nodes: [song], updateNode }
+    const ensurePreview = vi.fn(async () => ({ durationSeconds: 15 }))
+    const dispose = initResultMediaBackfillBridge({ ensurePreview, decodePreview: async () => true, yieldToForeground: async () => {} })
+    canvas.openProject?.({ binding: { projectId: 'p1' } })
+    await vi.waitFor(() => expect(canvas.state.nodes[0]?.result?.durationSeconds).toBe(15))
+    expect(updateNode).toHaveBeenCalledWith('song', expect.anything(), { history: false, emit: false, persist: false })
+    for (const listener of canvas.listeners) listener(canvas.state, { nodes: [song] })
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(ensurePreview).toHaveBeenCalledTimes(1)
     dispose()
   })
 
@@ -339,6 +372,7 @@ describe('网页结果存到本机并写回', () => {
 
   beforeEach(() => {
     resetRemoteMediaSavesForTests()
+    useSavedLinks.setState({ local: new Map() })
     canvas.listeners = []
     importRemoteUrl = vi.fn().mockResolvedValue({ ok: true, asset: { id: 'a1', data: { url: local, width: 1080, height: 1920, previewState: 'missing' } } })
     vi.stubGlobal('window', { nomiDesktop: { assets: { importRemoteUrl } } })
@@ -353,6 +387,17 @@ describe('网页结果存到本机并写回', () => {
     expect(importRemoteUrl).toHaveBeenCalledWith({ projectId: 'p1', url, kind: 'generated', expectedKind: 'video', ownerNodeId: 'a', linkOf: 'existing-reference' })
     expect(nodeOf('a')).toMatchObject({ result: { url: local, providerUrl: url, assetId: 'a1' }, history: [{ url: local }], meta: { videoWidth: 1080, videoHeight: 1920 } })
     expect(nodeOf('c')?.history?.[0]?.url).toBe(local)
+    dispose()
+  })
+
+  it('多长只有存下来那份说了算：写回结果，也交给时间轴（来源节点没了的片段靠它）', async () => {
+    importRemoteUrl.mockResolvedValue({ ok: true, asset: { id: 'a1', data: { url: local, previewState: 'ready', thumbnailUrl: `${local}.jpg`, durationSeconds: 15 } } })
+    const song = webNode('song', { kind: 'audio', result: result({ id: 'song-r', type: 'audio', url }) })
+    seed([song])
+    const dispose = initResultMediaBackfillBridge(null)
+    canvas.openProject?.(context().context)
+    await vi.waitFor(() => expect(nodeOf('song')?.result).toMatchObject({ type: 'audio', url: local, durationSeconds: 15 }))
+    expect(useSavedLinks.getState().local.get(url)).toMatchObject({ url: local, durationSeconds: 15 })
     dispose()
   })
 

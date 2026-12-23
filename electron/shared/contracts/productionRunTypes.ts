@@ -487,6 +487,8 @@ export type ProductionArtifact = {
   previewState?: import("../canvas/canvasMediaPreview").CanvasPreviewState;
   width?: number;
   height?: number;
+  /** 视频 / 声音多长（落盘时量的）。旧产物没有这一栏。 */
+  durationSeconds?: number;
   createdAt: string;
   adoptedAt?: string;
 };

@@ -2,6 +2,7 @@ import { pulseSnap } from './pulseSnap'
 import React, { type JSX } from 'react'
 import { TimelineGenerationFeedback } from './TimelineGenerationFeedback'
 import { useTranslation } from 'react-i18next'
+import { useShallow } from 'zustand/react/shallow'
 import { IconCrop } from '@tabler/icons-react'
 import { cn } from '../../utils/cn'
 import { NomiImage } from '../../design/media'
@@ -13,7 +14,7 @@ import { buildSnapPoints, heldSnap, resolveSnap, pixelThresholdToFrames, snapLab
 import { clipSourceNode } from './clipSource'
 import type { TimelineClip as TimelineClipData } from './timelineTypes'
 import { resolveTimelineClipPreviewMedia } from './timelineClipPreview'
-import { resolveTimelineClipPlaybackUrl, useSavedLinks } from './timelinePlaybackUrl'
+import { playableClip, useSavedLinks } from './timelinePlaybackUrl'
 import { useFilmstrip } from '../../media/useFilmstrip'
 import { resolveTimelineSourceWindow } from './timelineVisualFeedback'
 import { useTimelineEditSession } from './timelineGesture'
@@ -60,10 +61,10 @@ function TimelineClip({ clip, transitionLaneRows = 0 }: TimelineClipProps): JSX.
         right: sourceWindow.trimmedEndFrames,
       })
     : ''
-  const url = useSavedLinks((state) => resolveTimelineClipPlaybackUrl(clip, sourceNode ? [sourceNode] : [], state.local))
-  const previewMedia = resolveTimelineClipPreviewMedia({ ...clip, url })
+  const played = useSavedLinks(useShallow((state) => playableClip(clip, sourceNode ? [sourceNode] : [], state.local)))
+  const previewMedia = resolveTimelineClipPreviewMedia(played)
   // 视频 clip 全员真帧：后台抽 16 帧胶片条（同源共享缓存），未就绪/失败回退静态图或占位色块
-  const filmstrip = useFilmstrip(clip.type === 'video' ? url : '')
+  const filmstrip = useFilmstrip(clip.type === 'video' ? played.url ?? '' : '')
 
   // 吸附"咔哒"微反馈：WAAPI 实现，免改全局 CSS（规则 10）；不与 React 的 style.left 冲突。
   const applySnapGuide = React.useCallback(

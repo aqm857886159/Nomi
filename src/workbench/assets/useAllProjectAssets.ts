@@ -83,6 +83,7 @@ export function assetRefFromDesktopAsset(asset: DesktopAssetDto, sourceProjectNa
     createdAt: asset.createdAt,
     updatedAt: asset.updatedAt,
     renderUrl: url,
+    ...(typeof asset.data.originalUrl === 'string' ? { originalUrl: asset.data.originalUrl } : {}),
     ...(thumbUrl ? { thumbUrl } : {}),
     ...(dimensions ? { dimensions } : {}),
     ...(aspectRatio !== undefined ? { aspectRatio } : {}),

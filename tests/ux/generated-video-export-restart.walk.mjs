@@ -16,7 +16,7 @@ import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const repoRoot = process.cwd()
 const shotsDir = walkEvidenceDir({ configured: process.env.EVIDENCE_DIR })
-const tempRoot = makeTempDir('nomi-agent-video-export-')
+const tempRoot = makeTempDir('nomi-generated-video-export-')
 const userDataDir = path.join(tempRoot, 'user-data')
 const settingsDir = path.join(tempRoot, 'settings')
 const projectsDir = path.join(tempRoot, 'projects')
@@ -119,7 +119,7 @@ let app
 let win
 try {
   ({ app, win } = await launchNomiApp({
-    name: 'agent-runtime-video-export', userDataDir, settingsDir, projectsDir, settleMs: 1200,
+    name: 'generated-video-export-restart', userDataDir, settingsDir, projectsDir, settleMs: 1200,
     env: { NOMI_RENDERER_URL: `file://${path.join(repoRoot, 'dist/index.html')}`, NODE_ENV: 'production' },
   }))
   await dismissFirstRun(win)
@@ -249,7 +249,7 @@ try {
   check(Boolean(beforePayload), '通过 public project bridge 读取导出前持久化 payload')
   const beforeRevision = beforePayload?.revision || beforePayload?.meta?.revision || beforePayload?.project?.revision
   await app.close()
-  ;({ app, win } = await launchNomiApp({ name: 'agent-runtime-video-export-restart', userDataDir, settingsDir, projectsDir, settleMs: 1200, env: { NOMI_RENDERER_URL: `file://${path.join(repoRoot, 'dist/index.html')}`, NODE_ENV: 'production' } }))
+  ;({ app, win } = await launchNomiApp({ name: 'generated-video-export-restart-restart', userDataDir, settingsDir, projectsDir, settleMs: 1200, env: { NOMI_RENDERER_URL: `file://${path.join(repoRoot, 'dist/index.html')}`, NODE_ENV: 'production' } }))
   await win.locator(`[data-project-card][data-project-id="${projectId}"]`).click()
   await switchWorkspace(win, 'preview', '重启后重新打开项目的剪辑页')
   await expect(win.locator('[data-track-type="video"] .workbench-timeline-clip:visible')).toHaveCount(persistedSplitClips.length)

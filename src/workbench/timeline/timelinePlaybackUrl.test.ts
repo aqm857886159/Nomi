@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
 import type { TimelineClip, TimelineState } from './timelineTypes'
-import { resolveTimelineClipPlaybackUrl, resolveTimelinePlaybackUrls } from './timelinePlaybackUrl'
+import { playableClip, resolveTimelinePlaybackUrls } from './timelinePlaybackUrl'
 
 function clip(url: string): TimelineClip {
   return {
@@ -35,24 +35,35 @@ function node(): GenerationCanvasNode {
   }
 }
 
-const nothingSaved = new Map<string, string>()
+const nothingSaved = new Map<string, { url: string }>()
 
-describe('resolveTimelineClipPlaybackUrl', () => {
+describe('playableClip', () => {
   it('存好的那份：来源节点没了也换；节点另有结果时先认节点', () => {
     const web = 'https://cdn.example.com/other.mp4'
-    const saved = new Map([[web, 'nomi-local://asset/project/assets/generated/other.mp4'], [node().result!.providerUrl!, 'nomi-local://asset/project/assets/generated/older.mp4']])
-    expect(resolveTimelineClipPlaybackUrl(clip(web), [], saved)).toBe(saved.get(web))
-    expect(resolveTimelineClipPlaybackUrl(clip(node().result!.providerUrl!), [node()], saved)).toBe(node().result!.url)
+    const saved = new Map([[web, { url: 'nomi-local://asset/project/assets/generated/other.mp4' }], [node().result!.providerUrl!, { url: 'nomi-local://asset/project/assets/generated/older.mp4' }]])
+    expect(playableClip(clip(web), [], saved).url).toBe(saved.get(web)?.url)
+    expect(playableClip(clip(node().result!.providerUrl!), [node()], saved).url).toBe(node().result!.url)
+  })
+
+  it('小图跟着文件一起换：旧的网页封面不留；没搬家还是原来那段', () => {
+    const web = 'https://cdn.example.com/other.mp4'
+    const old = { ...clip(web), thumbnailUrl: 'https://cdn.example.com/cover.jpg' }
+    const moved = { url: 'nomi-local://asset/project/assets/generated/other.mp4', thumbnailUrl: 'nomi-local://asset/project/assets/generated/other.preview.jpg' }
+    expect(playableClip(old, [], new Map([[web, moved]]))).toMatchObject(moved)
+    expect(playableClip(old, [], new Map([[web, { url: moved.url }]])).thumbnailUrl).toBeUndefined()
+    const landed = { ...node(), result: { ...node().result!, thumbnailUrl: moved.thumbnailUrl } }
+    expect(playableClip({ ...clip(landed.result.providerUrl!), thumbnailUrl: old.thumbnailUrl }, [landed], nothingSaved).thumbnailUrl).toBe(moved.thumbnailUrl)
+    expect(playableClip(old, [], nothingSaved)).toBe(old)
   })
 
   it('rewrites an old providerUrl timeline clip back to the local persisted asset', () => {
-    expect(resolveTimelineClipPlaybackUrl(clip(node().result!.providerUrl!), [node()], nothingSaved)).toBe(
+    expect(playableClip(clip(node().result!.providerUrl!), [node()], nothingSaved).url).toBe(
       'nomi-local://asset/project/assets/generated/video.mp4',
     )
   })
 
   it('keeps the clip url when it does not match the source node result', () => {
-    expect(resolveTimelineClipPlaybackUrl(clip('https://cdn.example.com/other.mp4'), [node()], nothingSaved)).toBe(
+    expect(playableClip(clip('https://cdn.example.com/other.mp4'), [node()], nothingSaved).url).toBe(
       'https://cdn.example.com/other.mp4',
     )
   })

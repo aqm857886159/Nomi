@@ -2,6 +2,7 @@ import { pulseSnap } from '../../timeline/pulseSnap'
 import { snapLabel } from '../../timeline/snapping'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useShallow } from 'zustand/react/shallow'
 import { IconPlus } from '@tabler/icons-react'
 import { WorkbenchIconButton } from '../../../design/actions'
 import { useFilmstrip } from '../../../media/useFilmstrip'
@@ -12,7 +13,7 @@ import { acceptsClipDropTypes, readClipDropPayload, type ClipDropPayload } from 
 import { startEdgeAutoScroll } from './clipNodeEdgeScroll'
 import { insertionFrame } from '../../timeline/kernel/timelineGeometry'
 import type { TimelineClip, TimelineState } from '../../timeline/timelineTypes'
-import { resolveTimelineClipPlaybackUrl, useSavedLinks } from '../../timeline/timelinePlaybackUrl'
+import { playableClip, useSavedLinks } from '../../timeline/timelinePlaybackUrl'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import {
   resolveClipNodeFilmstripStyle,
@@ -54,13 +55,11 @@ type ClipEditPreview = { clipId: string } & (ClipNodeDragTarget | (ClipNodeResiz
 
 function ClipThumb({ clip, pxPerFrame }: { clip: TimelineClip; pxPerFrame: number }): JSX.Element {
   const saved = useSavedLinks((state) => state.local)
-  const url = useGenerationCanvasStore((state) => clip.thumbnailUrl ? '' : resolveTimelineClipPlaybackUrl(clip, state.nodes, saved))
-  const filmstrip = useFilmstrip(clip.type === 'video' ? url : '')
-  if (clip.type === 'image' && (clip.thumbnailUrl || url)) {
-    return <img src={clip.thumbnailUrl || url} alt="" className="absolute inset-0 size-full object-cover" draggable={false} />
-  }
-  if (clip.type === 'video' && clip.thumbnailUrl) {
-    return <img src={clip.thumbnailUrl} alt="" className="absolute inset-0 size-full object-cover" draggable={false} />
+  const { url = '', thumbnailUrl } = useGenerationCanvasStore(useShallow((state) => playableClip(clip, state.nodes, saved)))
+  const still = clip.type === 'audio' ? '' : thumbnailUrl || (clip.type === 'image' ? url : '')
+  const filmstrip = useFilmstrip(clip.type === 'video' && !still ? url : '')
+  if (still) {
+    return <img src={still} alt="" className="absolute inset-0 size-full object-cover" draggable={false} />
   }
   if (clip.type === 'video' && filmstrip?.status === 'ready') {
     const filmstripStyle = resolveClipNodeFilmstripStyle(clip, pxPerFrame)

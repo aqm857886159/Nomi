@@ -1113,11 +1113,6 @@
       "count": 2
     }
   },
-  "tests/ux/agent-runtime-video-export.walk.mjs": {
-    "preserve-caught-error": {
-      "count": 1
-    }
-  },
   "tests/ux/agent-runtime-walk-support.test.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
@@ -1631,6 +1626,11 @@
   },
   "tests/ux/g1/sweep-evidence.node-test.mjs": {
     "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "tests/ux/generated-video-export-restart.walk.mjs": {
+    "preserve-caught-error": {
       "count": 1
     }
   },

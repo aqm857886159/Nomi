@@ -36,7 +36,7 @@ type MaterializeShotGenerationWire =
   | { state: "ended" };
 
 /** 一镜落到节点上的一份结果（跨 RPC 序列化形状）。 */
-type MaterializeShotResultWire = { id: string; type: "image" | "video"; url: string; createdAt: number; thumbnailUrl?: string; previewState?: CanvasPreviewState; providerUrl?: string; model?: string };
+type MaterializeShotResultWire = { id: string; type: "image" | "video"; url: string; createdAt: number; thumbnailUrl?: string; previewState?: CanvasPreviewState; durationSeconds?: number; providerUrl?: string; model?: string };
 
 /** 渲染层 materialize-shots 载荷里的一镜（与渲染层 MaterializeShotInput 对齐，跨 RPC 序列化形状）。 */
 type MaterializeShotWire = {
@@ -293,10 +293,10 @@ export function buildMaterializeShotsPayload(
           // 以前这里用的是 production-preview 签名链：5 分钟过期，而且优先指向缩略图——
           // 视频节点的 result.url 是一张封面图，过 5 分钟连封面也打不开。
           const url = localAssetUrl(run.projectId, mediaPath);
-          // 预览两栏只走落盘回执的那一个投影：小图 + 事实；旧产物没有事实时只带独立小图（由打开后补预览补齐）。
+          // 预览两栏和时长只走落盘回执的那一个投影；旧产物没有事实时只带独立小图（由打开后补预览补齐）。
           const preview = canvasPreviewFieldsFromReceipt(type, {
             thumbnailUrl: posterPath ? localAssetUrl(run.projectId, posterPath) : undefined,
-            previewState: artifact.previewState,
+            previewState: artifact.previewState, durationSeconds: artifact.durationSeconds,
           }, url);
           const recordId = productionRunRecordId(jobId);
           results.push({

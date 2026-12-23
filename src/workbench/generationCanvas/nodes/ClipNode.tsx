@@ -118,7 +118,6 @@ export default function ClipNode({ node: rawNode, selected, readOnly = false }: 
   const selectedClipId = meta.selectedClipId ? `clip-${meta.selectedClipId}` : undefined
   const activeClip = timelineClips.find((clip) => clip.id === selectedClipId)
   const visualMode = resolveClipNodeVisualMode({ hasClips: timelineClips.length > 0, editingOpen, selectedClip: Boolean(activeClip) })
-  const upstreamMediaKey = upstreamMedia.map((source) => source.id).join('|')
   const clipActionDisabledReason = exporting
     ? t('generationCommon.clipNode.exporting')
     : !activeClip
@@ -168,32 +167,26 @@ export default function ClipNode({ node: rawNode, selected, readOnly = false }: 
   }, [node.id, node.meta, updateNode])
 
   React.useEffect(() => {
-    if (!upstreamMediaKey) return
     const known = new Set([
       ...meta.clips.map((clip) => clip.sourceNodeId ?? clip.id),
       ...(meta.excludedSourceNodeIds ?? []),
     ])
-    const additions = upstreamMedia
-      .filter((source) => !known.has(source.id))
-      .map((source) => ({
-        id: source.id,
-        sourceNodeId: source.id,
-        type: source.result!.type as 'image' | 'video',
-        label: source.title || source.result!.type,
-        url: source.result!.url!,
-        ...(source.result!.thumbnailUrl ? { thumbnailUrl: source.result!.thumbnailUrl } : {}),
-        durationSeconds: source.result!.durationSeconds ?? 6,
-        trimStart: 0,
-        trimEnd: source.result!.durationSeconds ?? 6,
-      }))
-    if (!additions.length) return
-    persist({
-      ...meta,
-      sourceNodeIds: [...meta.sourceNodeIds, ...additions.map((source) => source.id)],
-      clips: [...meta.clips, ...additions],
-      selectedClipId: additions[additions.length - 1].id,
+    const arrivals = upstreamMedia.filter((source) => !known.has(source.id))
+    if (!arrivals.length) return
+    // 视频可能要现读长度：等的时候这边变了就作废，按新的重来，落下时用的永远是当前这份。
+    let stale = false
+    void Promise.all(arrivals.map((source) => clipNodeSourceFromGenerationNode(source, 6))).then((sources) => {
+      const additions = sources.filter((source) => source !== null)
+      if (stale || !additions.length) return
+      persist({
+        ...meta,
+        sourceNodeIds: [...meta.sourceNodeIds, ...additions.map((source) => source.id)],
+        clips: [...meta.clips, ...additions],
+        selectedClipId: additions[additions.length - 1].id,
+      })
     })
-  }, [meta, persist, upstreamMedia, upstreamMediaKey])
+    return () => { stale = true }
+  }, [meta, persist, upstreamMedia])
 
   const addAsset = React.useCallback(async (asset: AssetRef, context: ProjectExecutionContext) => {
     try {
@@ -256,7 +249,8 @@ export default function ClipNode({ node: rawNode, selected, readOnly = false }: 
         let failedCopies = 0
         if (payload.nodeId) {
           const live = useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === payload.nodeId) ?? payload.node
-          const source = live ? clipNodeSourceFromGenerationNode(live) : null
+          const source = live ? await clipNodeSourceFromGenerationNode(live) : null
+          project.assertCurrent()
           if (source) sources.push(source)
         }
         if (payload.assets.length) {

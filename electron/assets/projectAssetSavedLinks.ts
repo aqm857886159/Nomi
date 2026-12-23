@@ -3,8 +3,9 @@ import fs from "node:fs";
 import path from "node:path";
 import pLimit from "p-limit";
 import { isJsonRecord, type JsonRecord } from "../jsonUtils";
+import { projectDirById } from "../projects/repository";
 import { assetBucketFromMeta } from "./assetPaths";
-import type { AssetWriteContext } from "./assetWriteContext";
+import { captureAssetWriteContext, type AssetWriteContext } from "./assetWriteContext";
 import { isGeneratedAssetMeta } from "./generatedAssetStaging";
 import { localizedAssetTypeOf, type LocalizedAssetType } from "./localizedAsset";
 import { mediaKindFromContentType } from "./mediaTypes";
@@ -47,4 +48,11 @@ export async function findSavedLink(projectId: string, url: string, expectedKind
   const contentHash = await contentHashForFile(newest.file);
   context.assertCurrent();
   return storedAssetRecord(projectId, newest.file, path.basename(newest.file), contentTypeFromStoredFile(newest.file), newest.meta, contentHash, context);
+}
+
+/** 主进程自己要读一条链接（抽帧、转写）：存过就换成本机那份的地址，没存过、不是网页链接原样给回。 */
+export async function savedLinkUrl(projectId: string, url: string, expectedKind: LocalizedAssetType): Promise<string> {
+  if (!/^https?:\/\//i.test(url) || !projectDirById(projectId)) return url;
+  const saved = await findSavedLink(projectId, url, expectedKind, await captureAssetWriteContext(projectId));
+  return saved?.data.url ?? url;
 }

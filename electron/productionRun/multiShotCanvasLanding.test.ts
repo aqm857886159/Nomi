@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 
 import { buildMaterializeShotsPayload, canvasLandingOperationId, landCanvasForRun, materializeShotsSignature } from './multiShotCanvasLanding'
+import { artifactFromMaterializationReceipt } from './productionGenerationMaterialization'
 import type { ProductionRun, ProductionJob, ProductionGenerationShot, ProductionArtifact } from './productionRunTypes'
 
 // P4 S5 — 从 Run 投影出 materialize-shots 载荷（确认即落只投占位；打开项目补齐带上已完成 result）。
@@ -198,7 +199,7 @@ describe('buildMaterializeShotsPayload projects each shot\'s run state onto its 
     fs.writeFileSync(path.join(projectRoot, rel), 'fake-mp4')
     fs.writeFileSync(path.join(projectRoot, poster), 'fake-png')
     try {
-      const artifacts: ProductionArtifact[] = [{ artifactId: 'art-1', stageId: 'generate', jobId: 'job-s1', kind: 'video', status: 'ready', version: 1, projectRelativePath: rel, thumbnailRelativePath: poster, width: 1600, height: 900, createdAt: NOW }]
+      const artifacts = [artifactFromMaterializationReceipt({ artifactId: 'art-1', kind: 'video', contentHash: 'hash', projectRelativePath: rel, thumbnailRelativePath: poster, width: 1600, height: 900, durationSeconds: 8.04 }, 'job-s1', NOW)]
       const payload = buildMaterializeShotsPayload(run([shot('s1')], [job('s1', 'ready')], artifacts), { projectRoot })
       const s1 = payload!.shots[0]
       expect(s1.generation).toBeUndefined()
@@ -207,6 +208,8 @@ describe('buildMaterializeShotsPayload projects each shot\'s run state onto its 
         // 视频节点的 url 是**视频本身**，封面走 thumbnailUrl（以前两者都指向封面，而且 5 分钟后失效）。
         url: `nomi-local://asset/proj-1/${rel}`,
         thumbnailUrl: `nomi-local://asset/proj-1/${poster}`,
+        // 落盘时量到的长度：放进剪辑节点、时间轴才是真实长度。
+        durationSeconds: 8.04,
         createdAt: Date.parse(NOW),
       })
       expect(s1.mediaDimensions).toEqual({ width: 1600, height: 900 })

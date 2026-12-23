@@ -3,7 +3,9 @@ import { getDesktopBridge } from '../../../desktop/bridge'
 import { logRendererWarn } from '../../../desktop/rendererLog'
 import { requireCapabilityProjectId } from '../../capability/capabilityProjectBinding'
 import { readWorkbenchTimeline } from '../../adoption/adoptionStorePorts'
+import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
 import { clipSource } from '../clipSource'
+import { resolveTimelinePlaybackUrls, useSavedLinks } from '../timelinePlaybackUrl'
 import type { TimelineClip, TimelineState } from '../timelineTypes'
 import { ASSET_SOURCE_USAGE_LIMIT } from '../../../../electron/shared/agentCapabilities/assetRead'
 import { MODEL_TOOL_READ_TIMEOUT_MS_VALUE } from '../../../../electron/shared/agentCapabilities/verbDeclaration'
@@ -323,7 +325,8 @@ const defaultRuntime: MediaToolRuntime = {
   listProjectAssets,
   inspectAsset: loadElementMetadata,
   readWaveform: decodeWaveform,
-  readTimeline: readWorkbenchTimeline,
+  // 片段上写的可能还是网页链接：先换成正在放的那份，再和素材比。
+  readTimeline: () => resolveTimelinePlaybackUrls(readWorkbenchTimeline(), useGenerationCanvasStore.getState().nodes, useSavedLinks.getState().local),
 }
 
 /**

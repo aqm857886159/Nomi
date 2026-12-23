@@ -133,6 +133,14 @@ describe('project-scoped export Agent tools', () => {
     await expect(pending).rejects.toMatchObject({ name: 'AbortError' })
   })
 
+  it('任务刚开就点了停：任务一起停掉，不说成已经开始', async () => {
+    const turn = new AbortController()
+    const deps = runtime({ startExport: vi.fn(async () => { turn.abort(); return { jobId: 'job-1', backend: 'filtergraph' as const } }) })
+    await expect(applyExportToolCall('export_timeline', { projectId: 'project-1', expectedRevision: timelineRevision(deps.readTimeline()) }, deps, turn.signal))
+      .rejects.toMatchObject({ name: 'AbortError' })
+    expect(deps.cancelJob).toHaveBeenCalledWith('job-1')
+  })
+
   it('returns a path-free status receipt with useful progress diagnostics', async () => {
     const deps = runtime({ getJob: vi.fn(async () => job({ manifest: { ...job().manifest, diagnostics: { warnings: ['fallback'] } } })) })
     const result = await applyExportToolCall('inspect_export_job', { jobId: 'job-1', projectId: 'project-1' }, deps)

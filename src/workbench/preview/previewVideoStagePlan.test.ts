@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { resolveVideoClipMediaTimeSeconds } from '../player/timelinePlayback'
 import { createDefaultTimeline } from '../timeline/kernel/timelineSavedForm'
-import { resolveTimelineClipPlaybackUrl } from '../timeline/timelinePlaybackUrl'
+import { playableClip } from '../timeline/timelinePlaybackUrl'
 import { resolveTimelineTransitionsAtFrame } from '../timeline/timelineTransition'
 import type { TimelineClip, TimelineTransition } from '../timeline/timelineTypes'
 import { createPreviewVideoStagePlanner } from './previewVideoStagePlan'
@@ -55,8 +55,8 @@ describe('continuous video stage', () => {
   )
 
   it('compares resolved sources and accepts matching clips without node IDs', () => {
-    const saved = new Map([['a.mp4', 'resolved.mp4'], ['alias.mp4', 'resolved.mp4']])
-    const resolved = [a, { ...b, url: 'alias.mp4' }].map(item => ({ ...item, url: resolveTimelineClipPlaybackUrl(item, [], saved) }))
+    const saved = new Map([['a.mp4', { url: 'resolved.mp4' }], ['alias.mp4', { url: 'resolved.mp4' }]])
+    const resolved = [a, { ...b, url: 'alias.mp4' }].map(item => playableClip(item, [], saved))
     expect(setup(resolved)(30).activeVideoSlot).toMatchObject({ segKey: 'seg:a', url: 'resolved.mp4' })
     expect(setup([a, b].map(item => ({ ...item, sourceNodeId: '' })))(30).activeVideoSlot?.segKey).toBe('seg:a')
   })

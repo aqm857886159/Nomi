@@ -3,7 +3,7 @@ import type { RendererRenderAsset, RendererRenderManifestRequest } from './expor
 import { isDefaultFraming } from '../timeline/clipFraming'
 import { isDefaultClipAudio } from '../timeline/clipAudio'
 import { readTimeline, type ReadAsset, type ReadClip } from '../timeline/kernel/timelineReading'
-import type { TimelineState } from '../timeline/timelineTypes'
+import type { LocalTimeline } from './timelineMedia'
 import type { PreviewAspectRatio } from '../workbenchTypes'
 
 const THIN_TIMELINE_MODEL_WARNING =
@@ -29,7 +29,7 @@ function buildClip(
 
 export function buildRenderManifestRequest(options: {
   projectId: string
-  timeline: TimelineState
+  timeline: LocalTimeline
   aspectRatio: PreviewAspectRatio
   resolution: Exclude<ExportResolution, 'source'>
   quality: ExportQuality
