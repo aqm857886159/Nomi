@@ -33,6 +33,14 @@ const FPS = 30
 const CLIP_FRAMES = 150 // 5 秒一段
 const CLIP_COUNT = 4
 const SCRUB_ROUNDS = 10
+// 长短不一、带空位的几种排法（帧）：等长紧排照不到「长的挪到短的前面」和「换过去停在哪」。
+const SHAPES = {
+  'edge-long': [[0, 150], [150, 450]],
+  'edge-when': [[0, 30], [30, 330], [330, 480], [480, 630]],
+  'gap-line': [[0, 120], [120, 240], [300, 420]],
+  'line-true': [[0, 150], [150, 450], [450, 600]],
+}
+const spansOf = (point) => SHAPES[point] ?? Array.from({ length: CLIP_COUNT }, (_, index) => [index * CLIP_FRAMES, (index + 1) * CLIP_FRAMES])
 
 const results = []
 // 「不存在」类判据只认带基线的断言：先 proveProbe 证明这个探针在这一屏测得到东西，再 expectAbsent；红了记成假，不抛（走查要把后面几项跑完）。
@@ -52,16 +60,15 @@ const record = (point, name, pass, detail = {}) => {
 const wanted = (point) => !ONLY || ONLY.has(point)
 
 function buildTimeline(projectId, point = '') {
-  const clips = []
-  for (let index = 0; index < CLIP_COUNT; index += 1) {
+  const clips = spansOf(point).map(([startFrame, endFrame], index) => {
     const offsetStartFrame = index * 100
-    clips.push({
+    return {
       id: `clip-${index + 1}`, type: 'video', sourceNodeId: `node-${index + 1}`, label: `S${index + 1}`,
-      startFrame: index * CLIP_FRAMES, endFrame: (index + 1) * CLIP_FRAMES,
-      frameCount: 450, offsetStartFrame, offsetEndFrame: Math.max(0, 450 - offsetStartFrame - CLIP_FRAMES),
+      startFrame, endFrame,
+      frameCount: 450, offsetStartFrame, offsetEndFrame: Math.max(0, 450 - offsetStartFrame - (endFrame - startFrame)),
       url: `nomi-local://asset/${encodeURIComponent(projectId)}/assets/generated/shot-${index + 1}.mp4`,
-    })
-  }
+    }
+  })
   return { version: 1, fps: FPS, scale: 1.5, playheadFrame: 0, tracks: [
     { id: 'imageTrack', type: 'image', label: 'Image', clips: [] },
     { id: 'videoTrack', type: 'video', label: 'Video', clips },
@@ -111,8 +118,8 @@ function makeKit(win, panel, point) {
   const clipLoc = (index) => panel.locator(`[data-testid="timeline-clip"][data-clip-id="clip-${index}"]`)
   const box = (loc) => loc.boundingBox()
   const center = (b) => ({ x: b.x + b.width / 2, y: b.y + b.height / 2 })
-  // 每帧多少像素：用一段没动过的 150 帧片段的宽度反算（不读 store，只看屏幕上看得到的）。
-  const pxPerFrame = async (index) => (await box(clipLoc(index))).width / CLIP_FRAMES
+  // 每帧多少像素：用一段没裁过的片段的宽度反算（不读 store，只看屏幕上看得到的）。
+  const pxPerFrame = async (index) => (await box(clipLoc(index))).width / (spansOf(point)[index - 1][1] - spansOf(point)[index - 1][0])
   const shot = (name) => win.screenshot({ path: path.join(SHOT_DIR, `${LOCALE}-${SCHEME}-${point}-${name}.png`) })
   return { point, win, panel, clipLoc, box, center, pxPerFrame, shot }
 }
@@ -167,6 +174,42 @@ async function dragClip(kit, index, dxPx, { watchCapture = false, midSample = nu
   await kit.win.mouse.up()
   await kit.win.waitForTimeout(250)
   return { lostBeforeUp, draggingBeforeUp, samples }
+}
+
+/** 按住一段，一个像素一个像素推出去，再原路推回来：每次换位发生在推了多少像素的时候。 */
+async function pushAndBack(kit, index, dxPx) {
+  const b = await kit.box(kit.clipLoc(index))
+  const from = kit.center(b)
+  const orderNow = () => kit.panel.locator('[data-testid="timeline-clip"]').evaluateAll((nodes) => nodes.map((node) => [node.dataset.clipId, node.getBoundingClientRect().x]).sort((a, c) => a[1] - c[1]).map(([id]) => id).join())
+  await kit.win.mouse.move(from.x, from.y)
+  await kit.win.mouse.down()
+  const turns = { out: [], back: [] }
+  let last = await orderNow()
+  const step = Math.sign(dxPx)
+  const push = async (leg, px) => {
+    await kit.win.mouse.move(from.x + px, from.y)
+    const order = await orderNow()
+    if (order !== last) turns[leg].push(Math.abs(px))
+    last = order
+  }
+  for (let px = step; Math.abs(px) <= Math.abs(dxPx); px += step) await push('out', px)
+  await panelShot(kit, `push-${index}-far`)
+  for (let px = dxPx - step; px * step >= 0; px -= step) await push('back', px)
+  await kit.win.mouse.up()
+  await kit.win.waitForTimeout(250)
+  return turns
+}
+
+/** 拖到吸附线亮着就松手，返回最后一次看到的线在哪。 */
+async function dragToLine(kit, index, dxPx) {
+  const guide = kit.panel.locator('.workbench-timeline__snap-guide')
+  const seen = []
+  await dragClip(kit, index, dxPx, { midSample: async () => {
+    seen.push(await guide.count() ? (await kit.box(guide)).x : null)
+    await panelShot(kit, `f${seen.length}`)
+  } })
+  await panelShot(kit, 'release')
+  return seen.at(-1)
 }
 
 async function panelShot(kit, name) {
@@ -414,18 +457,50 @@ const points = {
   },
   async 'snap-swap'(kit) {
     // 四段等长，第 1 段拖到吸附线亮在第 2 段开头就松手：起点停在线上。只认起点：弹回原处时它的尾巴也正好压在这条线上。
-    const ppf = await kit.pxPerFrame(1)
-    const guide = kit.panel.locator('.workbench-timeline__snap-guide')
-    const seen = []
-    await dragClip(kit, 1, CLIP_FRAMES * ppf - 3, { midSample: async () => {
-      seen.push(await guide.count() ? (await kit.box(guide)).x : null)
-      await panelShot(kit, `f${seen.length}`)
-    } })
-    await panelShot(kit, 'release')
-    const line = seen.at(-1)
+    const line = await dragToLine(kit, 1, CLIP_FRAMES * (await kit.pxPerFrame(1)) - 3)
     const order = await visualOrder(kit)
     const landed = await kit.box(kit.clipLoc(1))
     record('snap-swap', '等长四段，第 1 段拖到第 2 段开头的吸附线松手：换到第 2 位，起点在线上', order.join() === '2,1,3,4' && line !== null && Math.abs(landed.x - line) < 1.5, { order, line, startX: landed.x })
+  },
+  async 'edge-long'(kit) {
+    // 前短后长，把长的拖到片头的吸附线松手：排第一，起点在线上，短的接在它后面。
+    const line = await dragToLine(kit, 2, -150 * (await kit.pxPerFrame(2)) + 3)
+    const order = await visualOrder(kit)
+    const landed = await kit.box(kit.clipLoc(2))
+    const other = await kit.box(kit.clipLoc(1))
+    record('edge-long', '前短后长，长的拖到片头松手：排第一、起点在线上、短的接在后面', order.join() === '2,1' && line !== null && Math.abs(landed.x - line) < 1.5 && Math.abs(other.x - landed.x - landed.width) < 1.5, { order, line, startX: landed.x })
+  },
+  async 'gap-line'(kit) {
+    // 第 2 段后面有空位，第 1 段拖到第 2 段开头的吸附线松手：换过去就停在线上，再后面的第 3 段一帧不动。
+    const third = await kit.box(kit.clipLoc(3))
+    const line = await dragToLine(kit, 1, 120 * (await kit.pxPerFrame(1)) - 3)
+    const order = await visualOrder(kit)
+    const landed = await kit.box(kit.clipLoc(1))
+    const thirdNow = await kit.box(kit.clipLoc(3))
+    record('gap-line', '后面有空位，第 1 段拖到第 2 段开头的吸附线松手：停在线上，第 3 段不动', order.join() === '2,1,3' && line !== null && Math.abs(landed.x - line) < 1.5 && Math.abs(thirdNow.x - third.x) < 0.5, { order, line, startX: landed.x, thirdDx: thirdNow.x - third.x })
+  },
+  async 'line-true'(kit) {
+    // 前短后长，短的一路拖过长的：线亮着的时候，它的头或尾一定压在线上；停不到线上就不亮。
+    const ppf = await kit.pxPerFrame(1)
+    const guide = kit.panel.locator('.workbench-timeline__snap-guide')
+    const lit = []
+    await dragClip(kit, 1, 300 * ppf, { midSample: async () => {
+      await panelShot(kit, `f${lit.length + 1}`)
+      const line = await guide.count() ? (await kit.box(guide)).x : null
+      const b = await kit.box(kit.clipLoc(1))
+      lit.push(line === null ? null : Math.round(Math.min(Math.abs(b.x - line), Math.abs(b.x + b.width - line)) * 10) / 10)
+    } })
+    await panelShot(kit, 'release')
+    record('line-true', '短的拖过长的：线亮着时片段一定停在线上', lit.some((off) => off !== null) && lit.every((off) => off === null || off < 1.5), { offBy: lit, order: await visualOrder(kit) })
+  },
+  async 'edge-when'(kit) {
+    // 轻轻挪一点不换位；推过去只换一次，原路推回来也只换一次。10 秒的往左推 1 秒的，5 秒的往右推 5 秒的。
+    const ppf = await kit.pxPerFrame(2)
+    const long = await pushAndBack(kit, 2, -Math.round(28 * ppf))
+    const equal = await pushAndBack(kit, 3, Math.round(140 * ppf))
+    const once = (turns) => turns.out.length === 1 && turns.back.length === 1
+    record('edge-when', '推过去换一次、推回来换一次', once(long) && once(equal), { ppf, long, equal })
+    record('edge-when', '推 10 像素以内不换位', Math.min(...long.out, ...equal.out) > 10, { long: long.out[0], equal: equal.out[0] })
   },
   async switch(kit) {
     // 预览页与生成页各有一个时间轴面板、共用一份缩放：切过去必须按那边的宽度重新适配（内容占满视口，不是停在预览页那份比例）。
@@ -498,7 +573,7 @@ const points = {
   },
 }
 
-const order = ['3.2b', '3.2c', '3.2+', '3.2+left', '3.3', 'handle', 'seam', 'zoom', 'switch', '3.4', 'seam-row', 'ins-after4', 'ins-pastend', 'ins-gap', 'snap-swap', 'trans-orphan']
+const order = ['3.2b', '3.2c', '3.2+', '3.2+left', '3.3', 'handle', 'seam', 'zoom', 'switch', '3.4', 'seam-row', 'ins-after4', 'ins-pastend', 'ins-gap', 'snap-swap', 'edge-long', 'gap-line', 'line-true', 'edge-when', 'trans-orphan']
 for (const point of order) {
   if (!wanted(point)) continue
   try {

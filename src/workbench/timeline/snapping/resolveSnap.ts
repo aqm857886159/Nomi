@@ -33,3 +33,7 @@ export function resolveSnap(
   }
   return best
 }
+
+/** 吸附线只在片段的边真停在那一帧时才亮：换了位、被挡住，就没停在那儿。 */
+export const heldSnap = (snap: SnapResult | null, ...edges: number[]): SnapResult | null =>
+  snap && edges.includes(snap.frame) ? snap : null

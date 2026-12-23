@@ -2,7 +2,7 @@ import { afterEach, describe, it, expect, vi } from 'vitest'
 import type { TimelineClip, TimelineState } from '../timelineTypes'
 import i18n from '../../../i18n'
 import { buildSnapPoints, snapLabel } from './snapPoints'
-import { resolveSnap, pixelThresholdToFrames, SNAP_THRESHOLD_PX } from './resolveSnap'
+import { heldSnap, resolveSnap, pixelThresholdToFrames, SNAP_THRESHOLD_PX } from './resolveSnap'
 
 function clip(id: string, start: number, end: number, type: TimelineClip['type'] = 'image'): TimelineClip {
   return {
@@ -103,5 +103,15 @@ describe('resolveSnap', () => {
     // 目标 95：到 90(尾) 距离 5，到 100(playhead) 距离 5 —— 取先命中且更近者
     const r = resolveSnap(96, points, 8)
     expect(r?.frame).toBe(100) // 距离 4 < 到 90 的距离 6
+  })
+})
+
+describe('heldSnap', () => {
+  it('片段的头或尾真停在那一帧才算吸住：换了位、被挡住就不亮线', () => {
+    const snap = resolveSnap(92, buildSnapPoints(timeline(0, [clip('a', 0, 90)])), 8)
+    expect(heldSnap(snap, 90, 150)).toBe(snap)
+    expect(heldSnap(snap, 30, 90)).toBe(snap)
+    expect(heldSnap(snap, 120, 180)).toBeNull()
+    expect(heldSnap(null, 90)).toBeNull()
   })
 })

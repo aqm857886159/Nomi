@@ -38,7 +38,7 @@
     {
       "url": "https://docs.dndkit.com/presets/sortable",
       "takeaway": "dnd-kit sortable 的排序策略面向等宽、连续排列的列表项，按相邻项交换。",
-      "decisionImpact": "不采用：我们的轨道有空位、按时间定位，不是等宽列表；只借「中心过邻居中点才换位」的判定习惯。"
+      "decisionImpact": "不采用：我们的轨道有空位、按时间定位，不是等宽列表；只借「边到邻居中点就换位」的判定习惯。"
     }
   ],
   "boundarySheet": [
@@ -136,7 +136,7 @@
     {
       "id": "drag.insert-live",
       "region": "时间轴轨道 · 拖动中",
-      "label": "压到别的片段就按顺序插入：被拖片段中心过邻居中点才换位，其余片段在拖动中实时让位，回拖复位，松手紧排",
+      "label": "压到别的片段就按顺序插入：被拖片段往后看末尾、往前看开头，到邻居中点就换位，其余片段在拖动中实时让位，回拖复位，松手紧排",
       "change": "added",
       "states": [
         "zh-en",

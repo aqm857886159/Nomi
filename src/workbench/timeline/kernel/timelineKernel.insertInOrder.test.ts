@@ -51,8 +51,10 @@ describe('move: insert in order', () => {
     const gappy = world([clip('a', 0, 30), clip('b', 40, 70), clip('c', 100, 130), clip('d', 200, 230)])
     // b 拖到 d 后面：b 原位置之后的 c、d 前移 30；a-b、b-c、c-d 之间的空位（10 / 30 / 70）里，b 两侧的 10 + 30 合成 40，其余不变
     expect(spans(insert(gappy, 'b', 215))).toEqual([['a', 0, 30], ['c', 70, 100], ['d', 170, 200], ['b', 200, 230]])
-    // a 拖到 c 的左半：补位只补 30 帧，b 前移后与 a 原先留给它的 10 帧空位保持；c 起点之后整体后推 30
-    expect(spans(insert(gappy, 'a', 85))).toEqual([['b', 10, 40], ['a', 70, 100], ['c', 100, 130], ['d', 200, 230]])
+    // a 的末尾还没过 c 的中点：排在 c 前面，b 补上 a 原来的 30 帧，c 不动
+    expect(spans(insert(gappy, 'a', 80))).toEqual([['b', 10, 40], ['a', 70, 100], ['c', 100, 130], ['d', 200, 230]])
+    // 末尾到了 c 的中点：排到 c 后面，停在离落点最近的地方
+    expect(spans(insert(gappy, 'a', 85))).toEqual([['b', 10, 40], ['c', 70, 100], ['a', 100, 130], ['d', 200, 230]])
   })
 
   it('dropping into a gap just places it and moves nothing else', () => {
@@ -83,13 +85,32 @@ describe('move: insert in order', () => {
     expect(trackOf(next, 'videoTrack').clips.map((item) => item.id).sort()).toEqual(['a', 'b'])
   })
 
-  // 从别的轨过来：正好压在中点上不算越过，插在那一段前面，就落在指定的那一帧
-  it('a clip from another track dropped on the start of an equally long clip lands there and pushes it back', () => {
+  // 比的是边和中点，和被挪的那段多长没关系：往后挪看它的末尾，往前挪、从别的轨过来看它的开头。边正好到了中点，算越过。
+  it.each([
+    ['长的挪到短的前面', [clip('s', 0, 150), clip('L', 150, 450)], 'L', 0, 'L 0-300 | s 300-450'],
+    ['短的挪到长的前面', [clip('L', 0, 300), clip('s', 300, 450)], 's', 0, 's 0-150 | L 150-450'],
+    ['往后挪，末尾差 1 帧到中点', [clip('s', 0, 150), clip('L', 150, 450)], 's', 149, 's 0-150 | L 150-450'],
+    ['往后挪，末尾正好到中点', [clip('s', 0, 150), clip('L', 150, 450)], 's', 150, 'L 0-300 | s 300-450'],
+    ['往前挪，开头差 1 帧到中点', [clip('L', 0, 300), clip('s', 300, 450)], 's', 151, 'L 0-300 | s 300-450'],
+    ['往前挪，开头正好到中点', [clip('L', 0, 300), clip('s', 300, 450)], 's', 150, 's 0-150 | L 150-450'],
+    ['后面有空位，换过去停在落点上', [clip('a', 0, 120), clip('b', 120, 240), clip('c', 300, 420)], 'a', 120, 'b 0-120 | a 120-240 | c 300-420'],
+    ['前面有空位，换过去停在落点上', [clip('a', 60, 180), clip('b', 180, 300)], 'b', 0, 'b 0-120 | a 180-300'],
+    ['老项目里叠着的，前后之间放不下：后面的只让到放得下它', [clip('a', 0, 90), clip('b', 90, 180), clip('c', 170, 260)], 'b', 89, 'a 0-90 | b 90-180 | c 180-270'],
+  ])('order by the moving edge: %s', (_name, clips, id, start, expected) => {
+    expect(spans(insert(world(clips), id, start)).map(([name, from, to]) => `${name} ${from}-${to}`).join(' | ')).toBe(expected)
+  })
+
+  it.each([
+    ['一样长，放到后一段开头', 30, 30, 'a 0-30 | x 30-60 | b 60-90'],
+    ['长的放到第 0 帧', 300, 0, 'x 0-300 | a 300-330 | b 330-360'],
+    ['开头正好在中点上：插在那一段前面', 30, 15, 'x 0-30 | a 30-60 | b 60-90'],
+    ['开头过了中点：插在那一段后面', 30, 16, 'a 0-30 | x 30-60 | b 60-90'],
+  ])('a clip from another track goes by its start: %s', (_name, length, start, expected) => {
     const state = world([clip('a', 0, 30), clip('b', 30, 60)])
-    const extra = { ...trackOf(state, 'videoTrack'), id: 'extra', clips: [clip('x', 0, 30)] }
-    const result = editTimeline({ ...state, tracks: [...state.tracks, extra] }, [{ kind: 'move', clipId: 'x', startFrame: 30, targetTrackId: 'videoTrack' }])
+    const extra = { ...trackOf(state, 'videoTrack'), id: 'extra', clips: [clip('x', 0, length)] }
+    const result = editTimeline({ ...state, tracks: [...state.tracks, extra] }, [{ kind: 'move', clipId: 'x', startFrame: start, targetTrackId: 'videoTrack' }])
     expect(result.ok).toBe(true)
-    expect(spans(result.timeline)).toEqual([['a', 0, 30], ['x', 30, 60], ['b', 60, 90]])
+    expect(spans(result.timeline).map(([name, from, to]) => `${name} ${from}-${to}`).join(' | ')).toBe(expected)
   })
 
   it('keeps existing transition records whose seam survives', () => {
@@ -122,10 +143,21 @@ describe('move: insert in order', () => {
     expect(spans(insert(state, 'b', 30))).toEqual(spans(state))
   })
 
-  // 类级检查：每种轨道形状（紧排 / 带空位）× 每个片段 × 一串落点，都满足同一组不变式（遍历登记的形状清单，不是单个场景）
+  // 老项目里叠着的：挪哪一段、挪到哪都做得成，被挪的那段不再压着别人
+  it.each(['p', 'c', 'n', 'q', 'z'])('a stacked track from an old project never refuses a move of %s', (id) => {
+    const stacked = world([clip('p', 0, 200), clip('c', 50, 100), clip('n', 110, 160), clip('q', 150, 240), clip('z', 230, 250)])
+    for (let start = 0; start <= 300; start += 1) {
+      const rows = spans(insert(stacked, id, start))
+      const [, from, to] = rows.find((item) => item[0] === id)!
+      if (start !== spans(stacked).find((item) => item[0] === id)![1]) expect(rows.filter((item) => item[0] !== id && item[1] < to && item[2] > from), `${id} → ${start}`).toEqual([])
+    }
+  })
+
+  // 类级检查：每种轨道形状（紧排 / 带空位 / 长短不一）× 每个片段 × 一串落点，都满足同一组不变式（遍历登记的形状清单，不是单个场景）
   const SHAPES: Array<[string, () => KernelTimeline]> = [
     ['packed', () => world([clip('a', 0, 30), clip('b', 30, 60), clip('c', 60, 90), clip('d', 90, 120)])],
     ['gappy', () => world([clip('a', 10, 40), clip('b', 70, 100), clip('c', 100, 130), clip('d', 200, 230)])],
+    ['uneven', () => world([clip('a', 20, 40), clip('b', 40, 130), clip('c', 190, 200), clip('d', 200, 260)])],
   ]
   const cases = SHAPES.flatMap(([name, build]) => ['a', 'b', 'c', 'd'].flatMap((id) => Array.from({ length: 28 }, (_, i) => [name, build, id, i * 11] as const)))
   it.each(cases)('invariants hold: %s track, drag %s to %i', (_name, build, id, start) => {
@@ -138,6 +170,15 @@ describe('move: insert in order', () => {
     expect([...after].map((item) => item[0]).sort()).toEqual([...prior].map((item) => item[0]).sort())
     for (const [clipId, from, to] of after) expect(to - from).toBe(prior.find((item) => item[0] === clipId)![2] - prior.find((item) => item[0] === clipId)![1])
     after.forEach((item, i) => { if (i > 0) expect(item[1]).toBeGreaterThanOrEqual(after[i - 1][2]) })
+    // 停在离落点最近的地方：没停在落点上，就一定是被紧挨着的那一段挡住了
+    const at = after.findIndex((item) => item[0] === id)
+    const before0 = after[at - 1]?.[2] ?? 0
+    if (after[at][1] < start) expect(after[at][at < after.length - 1 ? 2 : 1]).toBe(after[at + 1]?.[1] ?? before0)
+    if (after[at][1] > start) expect(after[at][1]).toBe(before0)
+    // 只补、只推它自己那段长度：不是最后一段、也没直接落进空位的，片尾不动，总空位就没变
+    const length = after[at][2] - after[at][1]
+    const free = prior.every((item) => item[0] === id || start >= item[2] || item[1] >= start + length)
+    if (id !== 'd' && !free) expect(after.at(-1)![2]).toBe(prior.at(-1)![2])
     // 别的片段的先后顺序不变；别的轨与文字不动；播放头不动
     expect(after.map((item) => item[0]).filter((clipId) => clipId !== id)).toEqual(prior.map((item) => item[0]).filter((clipId) => clipId !== id))
     expect(trackOf(result.timeline, 'audioTrack')).toBe(trackOf(before, 'audioTrack'))
@@ -196,6 +237,29 @@ describe('insert-in-order through the workbench drag action', () => {
     expect(useWorkbenchStore.getState().timelineHistory.entries.pastStates).toHaveLength(1)
     useWorkbenchStore.getState().undoTimeline()
     expect(useWorkbenchStore.getState().timeline.tracks).toEqual(original.tracks)
+  })
+
+  // 拿按下时的位置比：邻居让开以后，不会因为它挪了位置又换回来
+  it.each([
+    ['一样长', [clip('a', 0, 60), clip('b', 60, 120)], 'a', 1, 30],
+    ['长的往后推短的', [clip('L', 0, 200), clip('s', 200, 220)], 'L', 1, 10],
+    ['短的往后推长的', [clip('s', 0, 20), clip('L', 20, 220)], 's', 1, 100],
+    ['长的往前推短的', [clip('s', 0, 20), clip('L', 20, 220)], 'L', -1, 10],
+    ['短的往前推长的', [clip('L', 0, 200), clip('s', 200, 220)], 's', -1, 100],
+  ])('pushing one frame at a time trades places once each way: %s', (_name, clips, id, step, swapAt) => {
+    open(world(clips))
+    const token = useWorkbenchStore.getState().captureTimelineUndo()
+    const from = clips.find((item) => item.id === id)!.startFrame
+    const order = (pushed: number): string => {
+      useWorkbenchStore.getState().dragTimelineClipTo(id, from + pushed * step)
+      return spans(useWorkbenchStore.getState().timeline).map((item) => item[0]).join()
+    }
+    const there = Array.from({ length: 180 }, (_, pushed) => order(pushed))
+    const back = Array.from({ length: 180 }, (_, pushed) => order(179 - pushed)).reverse()
+    expect(there.flatMap((now, pushed) => pushed > 0 && now !== there[pushed - 1] ? [pushed] : [])).toEqual([swapAt])
+    expect(back).toEqual(there)
+    useWorkbenchStore.getState().commitTimelineGesture(token)
+    useWorkbenchStore.getState().timelineHistory.finishGesture(token)
   })
 
   it('dragging back to the start position restores the original layout (pushed clips return)', () => {

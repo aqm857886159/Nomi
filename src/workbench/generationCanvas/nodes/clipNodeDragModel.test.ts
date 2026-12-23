@@ -104,7 +104,7 @@ describe('clip node drag target', () => {
     expect(resolveClipNodeDragTarget({
       timeline: state,
       clipId: 'dragged',
-      desiredStartFrame: 150,
+      desiredStartFrame: 149,
       pxPerFrame: 8,
       snapping: false,
     })).toMatchObject({ startFrame: 120, snap: null })

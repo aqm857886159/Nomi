@@ -1,6 +1,6 @@
 import { clipVisibleFrames } from '../../timeline/kernel/timelineGeometry'
 import { editTimeline } from '../../timeline/kernel/timelineKernel'
-import { buildSnapPoints, pixelThresholdToFrames, resolveSnap, type SnapResult } from '../../timeline/snapping'
+import { buildSnapPoints, heldSnap, pixelThresholdToFrames, resolveSnap, type SnapResult } from '../../timeline/snapping'
 import type { TimelineClip, TimelineState } from '../../timeline/timelineTypes'
 
 type ClipNodeEditTarget = {
@@ -79,10 +79,7 @@ export function resolveClipNodeDragTarget({
 
   const moved = editTimeline(timeline, [{ kind: 'move', clipId, startFrame: desiredStart }]).timeline
   const startFrame = findClip(moved, clipId)?.startFrame ?? clip.startFrame
-  const legalSnap = snap && (startFrame === snap.frame || startFrame + visibleFrames === snap.frame)
-    ? snap
-    : null
-  return { timeline: moved, desiredStartFrame: desiredStart, startFrame, snap: legalSnap }
+  return { timeline: moved, desiredStartFrame: desiredStart, startFrame, snap: heldSnap(snap, startFrame, startFrame + visibleFrames) }
 }
 
 /** Resolve a trim preview from the gesture origin; callers can commit the returned total delta once on pointer-up. */
@@ -114,7 +111,7 @@ export function resolveClipNodeResizeTarget({
     timeline: resized,
     clip,
     deltaFrame: resolvedDelta,
-    snap: snap?.frame === resolvedEdge ? snap : null,
+    snap: heldSnap(snap, resolvedEdge),
     limited: resolvedDelta !== deltaFrame,
   }
 }

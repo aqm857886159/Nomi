@@ -9,7 +9,7 @@ import { useWorkbenchStore } from '../workbenchStore'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { storyboardLabelSource, timelineClipDisplayName } from '../generation/list/storyboardLabels'
 import { clipVisibleFrames, frameToPixel, pixelToFrame } from './kernel/timelineGeometry'
-import { buildSnapPoints, resolveSnap, pixelThresholdToFrames, snapLabel, type SnapResult } from './snapping'
+import { buildSnapPoints, heldSnap, resolveSnap, pixelThresholdToFrames, snapLabel, type SnapResult } from './snapping'
 import { clipSourceNode } from './clipSource'
 import type { TimelineClip as TimelineClipData } from './timelineTypes'
 import { resolveTimelineClipPreviewMedia } from './timelineClipPreview'
@@ -23,6 +23,9 @@ type TimelineClipProps = {
 }
 
 const EDGE_FIELD = { left: 'startFrame', right: 'endFrame' } as const
+/** 这一段此刻停在哪：拖动中内核可能让它换了位、停在别处。 */
+const clipNow = (pressed: TimelineClipData): TimelineClipData =>
+  useWorkbenchStore.getState().timeline.tracks.flatMap((track) => track.clips).find((item) => item.id === pressed.id) ?? pressed
 
 function TimelineClip({ clip, transitionLaneRows = 0 }: TimelineClipProps): JSX.Element {
   const { t } = useTranslation()
@@ -99,8 +102,8 @@ function TimelineClip({ clip, transitionLaneRows = 0 }: TimelineClipProps): JSX.
           const points = buildSnapPoints(pressed, { excludeClipIds: new Set([clip.id]), playheadFrame: store.timelinePlayheadFrame })
           const snap = moveEvent.shiftKey ? null : resolveSnap(trim.from + deltaFrame, points, pixelThresholdToFrames(scaleNow))
           if (snap) deltaFrame = snap.frame - trim.from
-          applySnapGuide(snap)
           store.resizeTimelineClip(clip.id, edge, deltaFrame)
+          applySnapGuide(heldSnap(snap, clipNow(clip)[EDGE_FIELD[edge]]))
           if (deltaFrame !== 0) setTrimming(trim)
         },
         onEnd: () => {
@@ -161,10 +164,11 @@ function TimelineClip({ clip, transitionLaneRows = 0 }: TimelineClipProps): JSX.
               guide = snapEnd
             }
           }
-          applySnapGuide(guide)
           // 多选整组平移，碰到没选中的就停；单片按序插入（落空位原样放下，压到别的片段 / 越过片尾就插进顺序位置）。
           if (selection.length > 1) now.shiftTimelineClips(selection, desiredStart - clip.startFrame)
           else now.dragTimelineClipTo(clip.id, desiredStart)
+          const { startFrame, endFrame } = clipNow(clip)
+          applySnapGuide(heldSnap(guide, startFrame, endFrame))
         },
         // 被系统打断：没有 click 会跟来，别让「刚拖过」的标记吞掉用户下一次真点击。
         onCancel: () => { didDragRef.current = false },
