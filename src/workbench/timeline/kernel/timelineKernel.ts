@@ -3,7 +3,9 @@ import type { Composition } from '../composition'
 import { savedTrackType, type TimelineState } from '../timelineTypes'
 import { clampInteger, clampTimelineScale, lastEndOf } from './timelineGeometry'
 import { inspectTimeline, validateTimeline, type Notes, type TimelineDiagnostic } from './timelineInspect'
-import { TimelineRefusal, applyOperationRule, type PlaceInOrder, type TimelineOperation } from './timelineOperationRules'
+import { TimelineRefusal } from './timelineClips'
+import { applyOperationRule, type TimelineOperation } from './timelineOperationRules'
+import type { PlaceInOrder } from './timelineOrder'
 
 export { validateTimeline }
 export type { PlaceInOrder, TimelineOperation }

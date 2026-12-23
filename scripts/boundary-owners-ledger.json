@@ -13,7 +13,7 @@
       "contract": "docs/fixes/2026-09-05-timeline-placement-strategy.root-cause.json",
       "path": "src/workbench/timeline/timelineEdit.ts",
       "symbol": "moveClipToLegalFrame / resolveLegalInsertStart",
-      "anchor": { "path": "src/workbench/timeline/kernel/timelineOperationRules.ts", "symbol": "insertInOrder" },
+      "anchor": { "path": "src/workbench/timeline/kernel/timelineOrder.ts", "symbol": "insertInOrder" },
       "reason": "手动侧自带的一套移动规则整份删掉，拖动、微移、剪辑节点和 Agent 都递内核的 move，落在哪只由 insertInOrder 定。"
     },
     {
@@ -48,7 +48,7 @@
       "contract": "docs/fixes/2026-12-16-timeline-drag-stuck.root-cause.json",
       "path": "src/workbench/timeline/kernel/timelineInsertInOrder.ts",
       "symbol": "insertInOrder",
-      "anchor": { "path": "src/workbench/timeline/kernel/timelineOperationRules.ts", "symbol": "insertInOrder" },
+      "anchor": { "path": "src/workbench/timeline/kernel/timelineOrder.ts", "symbol": "insertInOrder" },
       "reason": "按序插入从单独一个文件并进内核的 move 操作，规则只剩这一份。"
     },
     {

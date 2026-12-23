@@ -9060,11 +9060,13 @@
       "paths": [
         "electron/shared/timeline/timelineOperations.ts",
         "src/workbench/timeline/composition.ts",
+        "src/workbench/timeline/kernel/timelineClips.ts",
         "src/workbench/timeline/kernel/timelineFollow.ts",
         "src/workbench/timeline/kernel/timelineGeometry.ts",
         "src/workbench/timeline/kernel/timelineInspect.ts",
         "src/workbench/timeline/kernel/timelineKernel.ts",
         "src/workbench/timeline/kernel/timelineOperationRules.ts",
+        "src/workbench/timeline/kernel/timelineOrder.ts",
         "src/workbench/timeline/kernel/timelineReading.ts",
         "src/workbench/timeline/kernel/timelineSavedForm.ts",
         "src/workbench/timeline/timelineCommit.ts",

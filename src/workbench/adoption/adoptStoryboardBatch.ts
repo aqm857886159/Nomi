@@ -1,5 +1,5 @@
 import { buildGenerationNodeTimelineClip } from '../timeline/buildGenerationNodeTimelineClip'
-import type { PlaceInOrder, UntimedCaption } from '../timeline/kernel/timelineOperationRules'
+import type { PlaceInOrder, UntimedCaption } from '../timeline/kernel/timelineOrder'
 import type { TimelineState, TimelineTransition } from '../timeline/timelineTypes'
 import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
 import type { StoryboardTimelineUnit } from '../generationCanvas/agent/storyboardTimelinePlan'

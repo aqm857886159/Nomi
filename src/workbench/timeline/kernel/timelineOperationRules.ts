@@ -3,22 +3,17 @@ import { framingPatchSchema, hasTextLayout, textLayoutPatchSchema, type TextLayo
 import { MAX_CLIP_GAIN_DB, MIN_CLIP_GAIN_DB, resolveClipAudio } from '../clipAudio'
 import { resolveClipFraming } from '../clipFraming'
 import { isFramableClip } from '../framingTarget'
-import { trackAccepts, trackForClipType, type TimelineClip, type TimelineState, type TimelineTextClip, type TimelineTrack, type TimelineTransition } from '../timelineTypes'
+import { trackAccepts, trackForClipType, type TimelineClip, type TimelineState, type TimelineTextClip, type TimelineTransition } from '../timelineTypes'
 import { resolveTimelineTransitionFeedback } from '../timelineVisualFeedback'
-import { closeTime, followShots, openTime, shotsOf, shotUnder, uncovered, type ShotsChanged, type TimeMap } from './timelineFollow'
-import { appendFrame, blocksOf, insertionFrame, lastEndOf, moveTo, nearestLegalStart, withClipStartFrame, type Span } from './timelineGeometry'
-import { isFrame, isInteger, warn, type Notes, type TimelineDiagnostic } from './timelineInspect'
+import { allClipIds, findClip, freeId, refuse, requireClip, requireDelta, requireFrame, requireTrack, shiftClip, withClip, withTextClip, withTrackClips, withVisibleRange, without } from './timelineClips'
+import { closeTime, followShots, openTime, shotsOf, shotUnder, uncovered, type ShotsChanged } from './timelineFollow'
+import { blocksOf, lastEndOf, moveTo, nearestLegalStart, withClipStartFrame, type Span } from './timelineGeometry'
+import { isFrame, isInteger, warn, type Notes } from './timelineInspect'
+import { frameBefore, insertInOrder, placeInOrder, reorder, type PlaceInOrder } from './timelineOrder'
 
 // 每个操作怎么改时间轴，只在这一个文件里。界面、Agent、画布剪辑节点、采纳和对账都递操作进来，不自己算。
 
 export type TimelinePlacement = { clip: TimelineClip; startFrame: number; trackId?: string }
-export type UntimedCaption = Omit<TimelineTextClip, 'startFrame' | 'endFrame'>
-/** 连着放的一串，来源已经备好。落在第几帧由内核按当时的时间轴算：同一批里前面的操作会改位置。 */
-export type PlaceInOrder = {
-  sequence: readonly { clip: TimelineClip; caption?: UntimedCaption; /** 到这一串里下一段的转场。 */ transition?: Omit<TimelineTransition, 'fromClipId' | 'toClipId'> }[]
-  beforeClipId?: string
-  startFrame?: number
-}
 
 /** 只有我们自己代码能用的操作和参数。给模型的那张表里没有它们，模型填了会在解析时被拒。 */
 type HostOperations = {
@@ -41,70 +36,6 @@ export type TimelineOperation = { [K in TimelineOperationKind]: OperationOf<K> }
 /** 镜头挪了位置或长短的操作交回 ShotsChanged，别的轨统一在 applyOperationRule 里跟；其余操作直接交回时间轴。 */
 type Rule<K extends TimelineOperationKind> = (timeline: TimelineState, operation: OperationOf<K>, notes: Notes) => TimelineState | ShotsChanged
 
-export class TimelineRefusal extends Error {
-  readonly diagnostic: TimelineDiagnostic
-  constructor(code: string, path: string, message: string) {
-    super(message)
-    this.diagnostic = { code, severity: 'error', path, message }
-  }
-}
-function refuse(code: string, path: string, message: string): never { throw new TimelineRefusal(code, path, message) }
-
-type LocatedClip = { track: TimelineTrack; index: number; clip: TimelineClip }
-
-function findClip(timeline: TimelineState, clipId: string): LocatedClip | null {
-  for (const track of timeline.tracks) {
-    const index = track.clips.findIndex((clip) => clip.id === clipId)
-    if (index >= 0) return { track, index, clip: track.clips[index] }
-  }
-  return null
-}
-const requireClip = (timeline: TimelineState, clipId: string, path = 'operation.clipId'): LocatedClip =>
-  findClip(timeline, clipId) ?? refuse('clip_not_found', path, `Clip not found: ${clipId}. ${clipList(timeline)}`)
-function clipList({ tracks }: TimelineState): string {
-  const ids = tracks.flatMap((track) => track.clips).map((clip) => clip.id)
-  return ids.length === 0 ? 'The timeline is empty' : `The timeline has ${ids.slice(0, 20).join(', ')}${ids.length > 20 ? ` and ${ids.length - 20} more` : ''}`
-}
-const requireTrack = (timeline: TimelineState, trackId: string, path: string): TimelineTrack =>
-  timeline.tracks.find((track) => track.id === trackId) ?? refuse('track_not_found', path, `Track not found: ${trackId}`)
-function requireFrame(value: number, path: string): void {
-  if (!isFrame(value)) refuse('operation_frame_invalid', path, 'Frame must be a non-negative safe integer')
-}
-function requireDelta(value: number): void {
-  if (!isInteger(value)) refuse('operation_delta_invalid', 'operation.deltaFrame', 'deltaFrame must be an integer')
-}
-
-const withTrackClips = (timeline: TimelineState, trackId: string, clips: TimelineClip[]): TimelineState =>
-  ({ ...timeline, tracks: timeline.tracks.map((track) => track.id === trackId ? { ...track, clips } : track) })
-const withClip = (timeline: TimelineState, { track, index }: LocatedClip, clip: TimelineClip): TimelineState =>
-  withTrackClips(timeline, track.id, track.clips.map((item, at) => at === index ? clip : item))
-const withTextClip = (timeline: TimelineState, id: string, patch: Partial<TimelineTextClip>): TimelineState =>
-  ({ ...timeline, textClips: timeline.textClips.map((clip) => clip.id === id ? { ...clip, ...patch } : clip) })
-
-const shiftClip = <T extends { startFrame: number; endFrame: number }>(clip: T, delta: number): T =>
-  delta === 0 ? clip : { ...clip, startFrame: clip.startFrame + delta, endFrame: clip.endFrame + delta }
-const allClipIds = (timeline: TimelineState) => new Set([...timeline.tracks.flatMap((track) => track.clips), ...timeline.textClips].map((clip) => clip.id))
-function freeId(taken: ReadonlySet<string>, base: string): string {
-  if (!taken.has(base)) return base
-  let copy = 2
-  while (taken.has(`${base}-${copy}`)) copy += 1
-  return `${base}-${copy}`
-}
-
-/** 没有要去掉的就还是原来那一份。 */
-const without = <T>(items: T[], drop: (item: T, index: number) => boolean): T[] => items.some(drop) ? items.filter((item, index) => !drop(item, index)) : items
-
-/** 改一段露出来的范围。素材总长不变，藏起来的头尾跟着记账；淡入淡出收进新长度里。 */
-function withVisibleRange(clip: TimelineClip, startFrame: number, endFrame: number): TimelineClip {
-  const range = { startFrame, endFrame, ...(clip.audio ? { audio: resolveClipAudio(clip.audio, endFrame - startFrame) } : {}) }
-  return clip.type === 'image' ? { ...clip, ...range, frameCount: endFrame - startFrame } : {
-    ...clip,
-    ...range,
-    offsetStartFrame: Math.max(0, clip.offsetStartFrame + startFrame - clip.startFrame),
-    offsetEndFrame: Math.max(0, clip.offsetEndFrame + clip.endFrame - endFrame),
-  }
-}
-
 /** 转场跟着接缝走：原来首尾相接、挪动后不再相接的转场一起删掉；本来就不成立的不碰。 */
 function dropBrokenSeams(before: TimelineState, after: TimelineState, notes: Notes): TimelineState {
   if (!before.transitions?.length || !after.transitions) return after
@@ -115,95 +46,6 @@ function dropBrokenSeams(before: TimelineState, after: TimelineState, notes: Not
   const dropped = after.transitions.filter((item) => broken.has(item))
   if (dropped.length > 0) warn(notes, 'transitions_removed', `Removed with their cut: ${dropped.map((item) => `${item.fromClipId}>${item.toClipId} ${item.type}`).join(', ')}`)
   return { ...after, transitions }
-}
-
-/** 点名的那一段画面从第几帧开始。声音没有先后，不能当参照。 */
-function frameBefore(timeline: TimelineState, pictures: readonly Span[], clipId: string): number {
-  const { clip } = requireClip(timeline, clipId, 'operation.beforeClipId')
-  if (clip.type === 'audio') refuse('position_needs_picture', 'operation.beforeClipId', `${clipId} is sound, and only pictures have an order. Next: write startFrame ${clip.startFrame} instead of beforeClipId`)
-  return insertionFrame(pictures, clip.startFrame)
-}
-
-/** 一串连着放。画面插进次序里，后面的整体后移；声音不推别人，压到了留给整批做完那次检查去拒绝。 */
-function placeInOrder(timeline: TimelineState, { sequence, beforeClipId, startFrame }: PlaceInOrder, notes: Notes): ShotsChanged {
-  const pictures = shotsOf(timeline).all
-  const at = beforeClipId !== undefined ? frameBefore(timeline, pictures, beforeClipId)
-    : startFrame !== undefined ? insertionFrame(pictures, startFrame) : appendFrame(timeline, 'video')
-  const lengthOf = (sound: boolean) => sequence.reduce((sum, { clip }) => (clip.type === 'audio') === sound ? sum + clip.endFrame - clip.startFrame : sum, 0)
-  const later = pictures.filter((clip) => clip.startFrame >= at)
-  const push = later.reduce((most, clip) => Math.max(most, at + lengthOf(false) - clip.startFrame), 0)
-  const time = openTime(at, push)
-  const sounds = trackForClipType(timeline, 'audio')?.clips ?? []
-  const soundAt = startFrame ?? (beforeClipId === undefined ? 0 : at)
-  const fits = lengthOf(true) > 0 ? nearestLegalStart(sounds, lengthOf(true), soundAt) : soundAt
-  if (fits !== soundAt) {
-    const holders = sounds.filter((clip) => clip.endFrame > soundAt && clip.startFrame < soundAt + lengthOf(true)).map((clip) => `${clip.id} (${clip.startFrame}-${clip.endFrame})`)
-    notes.occupied = { code: 'place_occupied', severity: 'error', path: 'operation.startFrame', message: `Sound from frame ${soundAt} would cover ${holders.join(', ')}, and there is one sound track. Next: write startFrame ${fits}, or trim or remove that sound in the same batch` }
-  }
-  const captioned = new Set(timeline.textClips.map((clip) => clip.sourceNodeId))
-  const taken = allClipIds(timeline)
-  const cursor = { picture: at, sound: soundAt }
-  const captions: TimelineTextClip[] = []
-  const placed = sequence.map(({ clip, caption }) => {
-    const lane = clip.type === 'audio' ? 'sound' : 'picture'
-    const landed = withClipStartFrame(clip, cursor[lane])
-    cursor[lane] = landed.endFrame
-    if (caption && !captioned.has(caption.sourceNodeId)) {
-      const id = freeId(taken, caption.id)
-      taken.add(id)
-      captioned.add(caption.sourceNodeId)
-      captions.push({ ...caption, id, startFrame: landed.startFrame, endFrame: landed.endFrame })
-    }
-    return landed
-  })
-  const homeless = placed.find((clip) => !trackForClipType(timeline, clip.type))
-  if (homeless) refuse('track_not_found', 'operation.clips', `No track takes ${homeless.type} clips`)
-  const tracks = timeline.tracks.map((track) => ({
-    ...track,
-    clips: [
-      ...track.clips.map((clip) => clip.type === 'video' ? moveTo(clip, time(clip.startFrame)) : clip),
-      ...placed.filter((clip) => trackForClipType(timeline, clip.type) === track),
-    ],
-  }))
-  const inOrder = sequence.flatMap(({ clip, transition }) => clip.type === 'audio' ? [] : [{ id: clip.id, transition }])
-  const transitions = inOrder.slice(0, -1).flatMap(({ id, transition }, index) => transition ? [{ fromClipId: id, toClipId: inOrder[index + 1].id, ...transition }] : [])
-  return {
-    after: { ...timeline, tracks, textClips: [...timeline.textClips, ...captions], ...(transitions.length > 0 ? { transitions: [...(timeline.transitions ?? []), ...transitions] } : {}) },
-    ...(push > 0 ? { time } : {}),
-  }
-}
-
-/**
- * 把一段排到第 index 位，停在前后两段之间离 wanted 最近的地方。手拖和「排在哪一段前面」共用。
- *  - 次序没变：别的不动。次序变了：收掉它空出来的时间，再在它停下的地方插进同样长的时间；换到最后就紧接着前一段。
- *  - 所以片尾不动，总空位不变。只有挪的本来就是最后一段时例外：片尾由它自己定，它前面的空位会变。
- *  - 老项目里叠着的几段当一整段算：让到放得下它为止，不会插进一叠中间。
- * time 是同一次收和插的新旧对照：这条轨照它排，别的轨也照它跟。
- */
-function reorder(clip: TimelineClip, blocks: readonly Span[], index: number, wanted: number): { stays: boolean; at: number; time: TimeMap } {
-  const duration = clip.endFrame - clip.startFrame
-  const stays = index === blocks.filter((block) => block.startFrame < clip.startFrame).length
-  const close = closeTime(stays ? [] : uncovered(clip, blocks))
-  const low = index > 0 ? close(blocks[index - 1].endFrame) : 0
-  const next = index < blocks.length ? close(blocks[index].startFrame) : stays ? Number.MAX_SAFE_INTEGER : low
-  const room = Math.max(0, clip.endFrame - close(clip.endFrame), low + duration - next)
-  const at = Math.max(low, Math.min(next + room - duration, wanted))
-  return { stays, at, time: (frame) => openTime(at, room)(close(frame)) }
-}
-
-/**
- * 把一段放到某一帧：落点是空位就原样放下，别的不动。压到别的片段，或到了片尾（正好等于片尾也算），看它的边到没到邻居的中点，
- * 到了就排到那一侧，正好压在中点上也算到了。往后挪看末尾，往前挪看开头。
- */
-function insertInOrder(clips: readonly TimelineClip[], clip: TimelineClip, startFrame: number): { clips: TimelineClip[]; time?: TimeMap } {
-  const endFrame = startFrame + clip.endFrame - clip.startFrame
-  const others = clips.filter((item) => item.id !== clip.id)
-  if (startFrame < lastEndOf(others) && others.every((item) => startFrame >= item.endFrame || item.startFrame >= endFrame)) return { clips: [...others, withClipStartFrame(clip, startFrame)] }
-  const blocks = blocksOf(others)
-  const onward = startFrame > clip.startFrame
-  const index = blocks.map((block) => (block.startFrame + block.endFrame) / 2).filter((middle) => onward ? middle <= endFrame : middle < startFrame).length
-  const { at, time } = reorder(clip, blocks, index, startFrame)
-  return { clips: [...others.map((item) => moveTo(item, time(item.startFrame))), withClipStartFrame(clip, at)], time }
 }
 
 /** 成组拖动最多能挪多少：选中的不压到没选中的，也不越过 0。跟着选中镜头一起走的不算挡路。 */
