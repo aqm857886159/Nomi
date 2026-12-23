@@ -184,6 +184,21 @@ test('retry marker · stays through the whole second wait and clears at the firs
   assert.deepEqual(seen, ['2/2', undefined, undefined]);
 });
 
+test('retry marker · sending again after the stop puts the new message after the old failure', async (t) => {
+  const atThirdRequest: string[] = [];
+  const fixture = await createLaneFixture(t, [NEVER_REPLIES, NEVER_REPLIES, { type: 'deferred', beforeReply: async () => {
+    atThirdRequest.push(...lane.projection().parts.map((part) => part.kind));
+    return { type: 'text', text: 'Recovered.' };
+  } }]);
+  const lane = await fixture.openLane({ ...fixture.options, watchdog: SILENT_WATCHDOG });
+
+  await lane.execute({ kind: 'prompt', text: 'Say something.' });
+  await lane.execute({ kind: 'prompt', text: 'Say something.' });
+
+  // 末尾是创作者这一次发的话，旧红条留在它上面当历史；等待行挂在新消息后面，不和旧红条抢同一步。
+  assert.equal(atThirdRequest.at(-1), 'user');
+});
+
 test('retry marker · the creator pressing stop during the second wait clears it and sends nothing more', async (t) => {
   const fixture = await createLaneFixture(t, SILENT());
   const lane = await fixture.openLane({ ...fixture.options, watchdog: { firstTokenMs: 1_500, idleMs: 30_000 } });
