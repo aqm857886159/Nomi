@@ -22,7 +22,7 @@ import { openPaidWalk } from './_paidRun.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { laneMessages, readLaneTranscripts } from './agent-lane-observer.mjs'
 import {
-  APPROVAL_CARD, CANVAS_PANEL, COMPOSER, COMPOSER_PERMISSION, ERROR_BAR, SKILL_POPOVER, SKILL_SEARCH, COMPOSER_SKILL,
+  APPROVAL_CARD, CANVAS_PANEL, COMPOSER, COMPOSER_PERMISSION, ERROR_BAR, agentSlashMenu, COMPOSER_SKILL,
   chooseAssistantModel, closeSpendCard, openCanvas, permissionTier, sendCanvas,
 } from './agent-runtime-walk-support.mjs'
 import {
@@ -77,12 +77,10 @@ try {
 
   // 用户的真实操作：技能菜单 → 搜名字 → 点这一行 → composer 上出现 chip。
   await clickOrFail(panel.locator(COMPOSER_SKILL), '技能 / 命令菜单')
-  const menu = panel.locator(SKILL_POPOVER)
-  await expect(menu).toBeVisible()
-  await menu.locator(SKILL_SEARCH).fill(SKILL_TITLE)
+  const menu = await agentSlashMenu(panel, SKILL_TITLE)
   const row = menu.locator(`[data-v4-command="skill:${SKILL_KEY}"]`).first()
   await expect(row, `技能菜单里没有「${SKILL_TITLE}」`).toHaveCount(1)
-  if (!await row.isVisible()) await clickOrFail(menu.locator('details:has([data-v4-command]) > summary').first(), '展开技能分组')
+  await expect(row).toBeVisible()
   await clickOrFail(row, `挂上技能「${SKILL_TITLE}」`)
   const chip = panel.locator(`${COMPOSER} ${SKILL_CHIP}`).first()
   await expect(chip, '挂上后 composer 上出现技能 chip').toBeVisible()
