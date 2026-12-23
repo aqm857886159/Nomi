@@ -105,7 +105,9 @@ describe("model spec parity across the two model faces", () => {
     const [modelId, vendors] = shared[0]!;
 
     // 应用内面
-    const lane = await laneCall({ model: modelId });
+    const rawLane = await laneTool.execute("test-call", { model: modelId });
+    expect(rawLane.isError).toBe(true);
+    const lane = JSON.parse(rawLane.content[0].text) as Record<string, unknown>;
     expect(lane.model).toBeNull();
     expect(String(lane.errorCode)).toBe("ambiguous_model_vendor");
     // 出路是那几个完整名字（照抄就能用），不是让它再去拼 vendor。
@@ -131,7 +133,9 @@ describe("model spec parity across the two model faces", () => {
 
   it("refuses instead of silently falling back when the named vendor does not carry the model", async () => {
     const [modelId] = allIdentities[0]!;
-    const payload = await laneCall({ model: `${modelId}@no-such-vendor` });
+    const rawPayload = await laneTool.execute("test-call", { model: `${modelId}@no-such-vendor` });
+    expect(rawPayload.isError).toBe(true);
+    const payload = JSON.parse(rawPayload.content[0].text) as Record<string, unknown>;
     expect(payload.model).toBeNull();
     expect(payload.errorCode).toBe("unknown_model_identity");
     expect(Array.isArray(payload.candidates) && payload.candidates.length).toBeTruthy();

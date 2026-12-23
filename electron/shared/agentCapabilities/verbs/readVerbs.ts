@@ -182,7 +182,9 @@ export function readVerbs(): VerbDeclaration[] {
   };
   // 任务读经 `laneVerbTransport` 走生成域→导出域两跳（`laneExtendedDesktopPorts.executeRead`），与 draft_shots / generate 同组延迟披露。
   const checkJob: VerbDeclaration = {
-    name: "check_job", profiles: ["internal"], profileReason: "mcpHandwrittenTransport", contractId: "generation.run.read", alsoCovers: ["export.read"], effect: "read", nextAction: "none", internalGroup: "generation",
+    name: "check_job", profiles: ["internal"], profileReason: "mcpHandwrittenTransport", contractId: "generation.run.read", alsoCovers: ["export.read"],
+    domainCapabilityIds: { generation: "generation.run.read", export: "export.read" },
+    effect: "read", nextAction: "none", internalGroup: "generation",
     effectGroups: ["job-status-cancel"],
     describe: {
       does: "Read one generation or export job: its stage, progress, result reference and what it has cost so far.",

@@ -4,7 +4,8 @@ import { filmSheetRequestSchema, noPicture, type FilmSheetReply, type FilmSheetR
 import type { RendererRenderManifestRequest } from '../../export/exportTypes'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
 import { useWorkbenchStore } from '../../workbenchStore'
-import { createDefaultTimeline } from '../timelineMath'
+import { loadTimeline } from '../kernel/timelineSavedForm'
+import { useSavedLinks } from '../timelinePlaybackUrl'
 import { readTimelineSurface } from './timelineFilm'
 
 const filmSheet = vi.fn<(request: FilmSheetRequest) => Promise<FilmSheetReply>>()
@@ -18,15 +19,14 @@ const read = (range: { startFrame?: number; endFrame?: number } = {}, signal = n
   readTimelineSurface({ input: { operation: 'preview_timeline', ...range }, projectId: 'p', signal })
 const asked = () => filmSheet.mock.calls[0][0]
 
-function setTimeline(shots: Array<[string, number, number]>, captions: Array<[string, number, number]> = []) {
-  const timeline = createDefaultTimeline()
-  timeline.tracks.find((track) => track.type === 'video')!.clips = shots.map(([id, startFrame, endFrame]) => ({
+const film = (shots: Array<[string, number, number]>, captions: Array<[string, number, number]> = [], fps = 30) => loadTimeline({
+  fps,
+  tracks: [{ id: 'videoTrack', type: 'video', clips: shots.map(([id, startFrame, endFrame]) => ({
     id, type: 'video', sourceNodeId: 'n', startFrame, endFrame, label: id,
     frameCount: endFrame - startFrame, offsetStartFrame: 0, offsetEndFrame: 0, url: 'https://example.com/video.mp4',
-  }))
-  timeline.textClips = captions.map(([id, startFrame, endFrame]) => ({ id, text: id, style: 'caption', startFrame, endFrame }))
-  useWorkbenchStore.setState({ timeline })
-}
+  })) }],
+  textClips: captions.map(([id, startFrame, endFrame]) => ({ id, text: id, style: 'caption', startFrame, endFrame })),
+}).timeline
 
 describe('看成片：渲染层备料', () => {
   beforeEach(() => {
@@ -40,7 +40,7 @@ describe('看成片：渲染层备料', () => {
       id: 'n', kind: 'video', title: 'Video', position: { x: 0, y: 0 }, status: 'idle',
       result: { id: 'r', type: 'video', providerUrl: 'https://example.com/video.mp4', url: 'nomi-local://asset/p/assets/v.mp4', createdAt: 1 },
     }] })
-    setTimeline([['a', 0, 60], ['v', 60, 90]], [['early', 0, 20], ['late', 70, 90], ['between', 21, 22]])
+    useWorkbenchStore.setState({ timeline: film([['a', 0, 60], ['v', 60, 90]], [['early', 0, 20], ['late', 70, 90], ['between', 21, 22]]) })
   })
   afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals() })
 
@@ -63,6 +63,13 @@ describe('看成片：渲染层备料', () => {
     await read()
     const manifest = asked().manifest as RendererRenderManifestRequest
     expect(Object.values(manifest.assets)[0].url).toBe('nomi-local://asset/p/assets/v.mp4')
+    // 来源节点只剩网页链接、已经替他存过的，也看存好的那份，和预览同一个地址。
+    const web = { id: 'r', type: 'video' as const, url: 'https://example.com/video.mp4', createdAt: 1 }
+    useGenerationCanvasStore.setState(({ nodes }) => ({ nodes: nodes.map((node) => ({ ...node, result: web })) }))
+    useSavedLinks.setState({ local: new Map([['https://example.com/video.mp4', 'nomi-local://asset/p/assets/saved.mp4']]) })
+    await read()
+    useSavedLinks.setState({ local: new Map() })
+    expect(Object.values((filmSheet.mock.calls[1][0].manifest as RendererRenderManifestRequest).assets)[0].url).toBe('nomi-local://asset/p/assets/saved.mp4')
     expect(manifest).toMatchObject({ projectId: 'p', timeline: { durationFrames: 90 }, profile: { width: 1920, height: 1080, fps: 30 } })
   })
 
@@ -70,7 +77,7 @@ describe('看成片：渲染层备料', () => {
     await read()
     const { manifest, textBoxes } = asked()
     expect((manifest as RendererRenderManifestRequest).textOverlays?.map((overlay) => overlay.id)).toEqual(['early', 'late'])
-    expect(textBoxes.map((box) => box.clipId)).toEqual(['early', 'late', 'between'])
+    expect(textBoxes.map((box) => box.clipId)).toEqual(['early', 'between', 'late'])
     expect(textBoxes[0].box.width).toBeGreaterThan(0)
   })
 
@@ -80,13 +87,13 @@ describe('看成片：渲染层备料', () => {
     await expect(read({ startFrame: 900, endFrame: 930 })).resolves.toMatchObject({ startFrame: 60, endFrame: 90, picture: { given: true } })
     await expect(read({ startFrame: 90, endFrame: 900 })).resolves.toMatchObject({ startFrame: 0, endFrame: 90, picture: { given: true } })
     filmSheet.mockClear()
-    setTimeline([])
+    useWorkbenchStore.setState({ timeline: film([]) })
     await expect(read()).resolves.toMatchObject({ picture: noPicture('The timeline is empty: put clips on it first.') })
     expect(filmSheet).not.toHaveBeenCalled()
   })
 
   it('看的途中时间轴变了，不拿旧画面当新的；取消会叫停主进程', async () => {
-    filmSheet.mockImplementationOnce(async (request) => { useWorkbenchStore.setState(({ timeline }) => ({ timeline: { ...timeline, fps: 60 } })); return draw(request) })
+    filmSheet.mockImplementationOnce(async (request) => { useWorkbenchStore.setState({ timeline: film([['a', 0, 60], ['v', 60, 90]], [], 60) }); return draw(request) })
     await expect(read()).rejects.toMatchObject({ code: 'capability_target_stale' })
     const abort = new AbortController()
     filmSheet.mockImplementationOnce(async (request) => { abort.abort(); return draw(request) })

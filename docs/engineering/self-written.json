@@ -2259,6 +2259,10 @@
       "reason": "Agent 对话投影的渲染层：视图模型、回执撤销、任务候选动作、失败话术——把 lane 的快照画成面板"
     },
     {
+      "path": "src/workbench/ai/lane/pendingLaneDeletes.ts",
+      "reason": "Agent 对话删除与撤销按项目订阅和会话身份绑定，维护当前对话的切换与恢复，在释放项目权限前提交待删除的对话"
+    },
+    {
       "path": "src/workbench/ai/pointer/GenerationReceiptPointers.tsx",
       "reason": "聊天里的指向元素（2026-10-23 D2 P1）：代表一个画布节点、长得和节点一样、点了定位过去——一个东西一个家的聊天端，所有聊天卡共用"
     },
@@ -3486,10 +3490,6 @@
       "reason": "画布节点：各类生成节点的界面与状态呈现"
     },
     {
-      "path": "src/workbench/generationCanvas/nodes/director/scene/environment/retireSparkRenderer.ts",
-      "reason": "画布节点：各类生成节点的界面与状态呈现"
-    },
-    {
       "path": "src/workbench/generationCanvas/nodes/director/scene/environment/splatRevealDyno.ts",
       "reason": "画布节点：各类生成节点的界面与状态呈现"
     },
@@ -3556,6 +3556,10 @@
     {
       "path": "src/workbench/generationCanvas/nodes/frameTimecode.ts",
       "reason": "画布节点：各类生成节点的界面与状态呈现"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/generationComposerVisibility.ts",
+      "reason": "画布节点根据节点类型、版本宫格和附着面板判断能否挂载生成面板，供节点渲染、组工具栏避让和 Tab 聚焦共用"
     },
     {
       "path": "src/workbench/generationCanvas/nodes/historyVideoScrub.ts",
@@ -3662,15 +3666,7 @@
       "reason": "画布节点：各类生成节点的界面与状态呈现"
     },
     {
-      "path": "src/workbench/generationCanvas/nodes/promptDiff.ts",
-      "reason": "画布节点：各类生成节点的界面与状态呈现"
-    },
-    {
       "path": "src/workbench/generationCanvas/nodes/promptReferenceImages.ts",
-      "reason": "画布节点：各类生成节点的界面与状态呈现"
-    },
-    {
-      "path": "src/workbench/generationCanvas/nodes/promptTranslate*",
       "reason": "画布节点：各类生成节点的界面与状态呈现"
     },
     {
@@ -4091,10 +4087,6 @@
     },
     {
       "path": "src/workbench/generationCanvas/runner/nodeSubmitInFlight.ts",
-      "reason": "画布节点的生成执行：提交、轮询、失败归属"
-    },
-    {
-      "path": "src/workbench/generationCanvas/runner/projectAssetHealthCheck.ts",
       "reason": "画布节点的生成执行：提交、轮询、失败归属"
     },
     {
@@ -4950,8 +4942,8 @@
       "reason": "按画布节点和指定产物版本构造采纳片段并对齐产物实长"
     },
     {
-      "path": "src/workbench/timeline/composition.ts",
-      "reason": "调和手动设置、分镜和首个采纳画面的画幅优先权，撤销不能覆盖分镜决定"
+      "path": "src/workbench/timeline/clipSource.ts",
+      "reason": "说清时间轴上这一段来自哪个镜头或素材、用的是哪一版，读的地方不再各自猜"
     },
     {
       "path": "src/workbench/timeline/timelineDragPayload.ts",
@@ -4962,8 +4954,8 @@
       "reason": "以来源节点的当前及历史产物核对片段，回放采纳的版本"
     },
     {
-      "path": "src/workbench/timeline/timelineTypes.ts",
-      "reason": "硬切必须显式记录，Agent 不得将缺失转场当成创作者的剪辑决定"
+      "path": "src/workbench/export/timelineMedia.ts",
+      "reason": "逐段核对时间轴片段和它的画布来源：能存的交给素材库存到本机，存不下来的按镜头名点名并说去画布还是时间轴改"
     },
     {
       "path": "src/workbench/preview/PreviewSourcePanel.tsx",
@@ -4988,6 +4980,10 @@
     {
       "path": "src/workbench/assets/PromptEditor.tsx",
       "reason": "素材库界面：项目素材的浏览、分组、拖入画布"
+    },
+    {
+      "path": "src/workbench/assets/PromptSuggestionPanel.tsx",
+      "reason": "画布和 Agent 的提示词候选展示与选择，按入口组合项目素材引用、技能、提示词和画布帮写工具，定位与长列表复用 Floating UI 和 TanStack Virtual"
     },
     {
       "path": "src/workbench/assets/ThumbCornerX.tsx",
@@ -5027,7 +5023,7 @@
     },
     {
       "path": "src/workbench/assets/prompt*",
-      "reason": "素材库界面：项目素材的浏览、分组、拖入画布"
+      "reason": "提示词编辑器的素材引用、候选选择、帮写与翻译，保留项目素材身份和引用顺序"
     },
     {
       "path": "src/workbench/assets/referenceNames.ts",
@@ -7801,7 +7797,7 @@
     },
     {
       "id": "ipc-invoke-failure-text",
-      "capability": "Electron IPC 失败的唯一结构化契约读法：结构化通道返回 `IpcResult` / `StructuredIpcFailure`，异常拒绝通道优先解码结构化错误码（`IpcResult` / `StructuredIpcFailure` / `NomiErrorCode`）并经单一边界兜底拆解 Electron `Error invoking remote method '<通道>': <主进程错误 toString()>`；以及落盘出口认「代码里定义的类名」的形状",
+      "capability": "Electron IPC 失败的唯一结构化契约读法：结构化通道返回 `IpcResult`，异常拒绝通道优先解码结构化错误码（`IpcResult` / `NomiErrorCode`）并经单一边界兜底拆解 Electron `Error invoking remote method '<通道>': <主进程错误 toString()>`；以及落盘出口认「代码里定义的类名」的形状",
       "status": "justified",
       "revisitBy": "2027-02-28",
       "paths": [
@@ -8888,12 +8884,13 @@
     },
     {
       "id": "apimart-onboarding-balance",
-      "capability": "接入页和画布发送侧按官方来源展示账户资金，接入页单列这把 Key 的额度并恢复创作者的草稿",
+      "capability": "接入页、模型设置和画布发送侧按官方来源展示账户资金，接入页单列这把 Key 的额度并恢复创作者的草稿",
       "status": "justified",
       "plan": "docs/plan/2026-11-24-t5-onboarding-s6.md",
       "paths": [
         "electron/ai/onboarding/vendorAccountBalance.ts",
         "electron/shared/contracts/vendorAccountBalance.ts",
+        "src/ui/onboarding/apimartBalance.ts",
         "src/ui/onboarding/useApimartVerification.ts"
       ],
       "alternativesChecked": [
@@ -8910,7 +8907,7 @@
           "source": "electron/vendor/vendorBaseFallback.ts"
         }
       ],
-      "whyNotIntegrated": "领域约束：两份官方结果在 Nomi 中控制不同动作。只有账户确认为零才停在充值卡；Key 额度用于单行提示。保存凭据、回到原节点草稿与发送侧余额快照共享同一账户来源。",
+      "whyNotIntegrated": "领域约束：两份官方结果在 Nomi 中控制不同动作。只有账户确认为零才停在充值卡；Key 额度为零时引导管理密钥并复查。接入页和模型设置共用余额展示，未标明单位的金额不能当作积分。保存凭据、回到原节点草稿与发送侧余额快照共享同一账户来源。",
       "revisitWhen": "供应商账户合同或 Nomi 接入流程取消这两个独立信号时，合并或删除对应投影。"
     },
     {
@@ -9062,15 +9059,24 @@
     },
     {
       "id": "timeline-edit-operations",
-      "capability": "剪切、移动、裁边、插入与区间计算",
+      "capability": "时间轴的轨道与片段、编辑操作（移动、裁边、切开、删除、放上轨、转场、字幕）、存盘读写",
       "status": "under-review",
       "reviewBy": "2027-01-19",
       "paths": [
+        "electron/shared/timeline/timelineOperations.ts",
+        "src/workbench/timeline/composition.ts",
+        "src/workbench/timeline/kernel/timelineFollow.ts",
+        "src/workbench/timeline/kernel/timelineGeometry.ts",
+        "src/workbench/timeline/kernel/timelineInspect.ts",
         "src/workbench/timeline/kernel/timelineKernel.ts",
-        "src/workbench/timeline/timelineEdit.ts",
+        "src/workbench/timeline/kernel/timelineOperationRules.ts",
+        "src/workbench/timeline/kernel/timelineReading.ts",
+        "src/workbench/timeline/kernel/timelineSavedForm.ts",
+        "src/workbench/timeline/timelineCommit.ts",
+        "src/workbench/timeline/timelineDetachedClips.ts",
         "src/workbench/timeline/timelineMath.ts",
-        "src/workbench/timeline/timelinePlacement.ts",
-        "src/workbench/timeline/timelineTimecode.ts"
+        "src/workbench/timeline/timelineTimecode.ts",
+        "src/workbench/timeline/timelineTypes.ts"
       ],
       "alternativesChecked": [
         {
@@ -9082,8 +9088,8 @@
           "source": "https://github.com/OpenCut-app/OpenCut"
         }
       ],
-      "whyNotIntegrated": "现有内核还为 Agent 试算修订号和差异。替换帧运算前须保证同一计划预览、审批和提交得到相同片段。",
-      "revisitWhen": "F0 对照十种操作，逐帧核对空隙、相邻片段、批次撤销和修订前置条件。"
+      "whyNotIntegrated": "轨道、片段和操作语义照 OpenTimelineIO；官方没有 JavaScript 版，npm 移植版 timeline-ts 0.19.1 的 trim 不守素材边界（200 帧素材能拉成 360 帧），轨道模型也和存盘格式不同。自写的只剩领域约束：Agent 试算与内容版本、花钱生成的片段不许被盖掉、淡入淡出、转场跟着接缝、老项目原样读回。",
+      "revisitWhen": "拿 timeline-ts 当尺子（候选 timeline-ts-edit-parity），同一组操作两边各跑一遍逐帧比对。"
     },
     {
       "id": "timeline-track-controls",
@@ -9215,8 +9221,7 @@
         "src/workbench/preview/inspector/TextClipFields.tsx",
         "src/workbench/timeline/textFonts.ts",
         "src/workbench/timeline/textLayout.ts",
-        "src/workbench/timeline/textOverlayCanvas.ts",
-        "src/workbench/timeline/timelineTextEdit.ts"
+        "src/workbench/timeline/textOverlayCanvas.ts"
       ],
       "alternativesChecked": [
         {
@@ -9458,6 +9463,7 @@
       "status": "under-review",
       "reviewBy": "2027-01-19",
       "paths": [
+        "electron/shared/filmFrameColors.ts",
         "electron/export/ffmpegCommandBuilder.ts",
         "electron/export/ffmpegFiltergraph.ts",
         "electron/export/ffmpegGraphPrimitives.ts",
@@ -9568,6 +9574,7 @@
       "paths": [
         "src/siteDemo/kit/demoTrack.ts",
         "src/siteDemo/kit/player.tsx",
+        "src/siteDemo/kit/desktopOnly.ts",
         "src/siteDemo/kit/memoryStorage.ts",
         "src/siteDemo/siteDemo.tsx"
       ],

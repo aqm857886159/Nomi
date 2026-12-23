@@ -265,6 +265,18 @@ export const useGenerationQueueStore = create<GenerationQueueState>()((set, get)
   },
 }))
 
+/** 主进程替那一次出价收回了排队的同意（Agent 停了生成）：这几行当场记成取消，不等 worker 轮到它。 */
+export function settleWithdrawnShots(notice: { projectId: string; runRecordIds: readonly string[] }): void {
+  const withdrawn = new Set(notice.runRecordIds)
+  const { entries, batches, markSettled } = useGenerationQueueStore.getState()
+  for (const entry of entries) {
+    const batch = batches[entry.batchId]
+    const runRecordId = batch?.canvasRunRecordIds?.[entry.nodeId]
+    if (entry.state !== 'queued' || batch?.projectId !== notice.projectId || !runRecordId) continue
+    if (withdrawn.has(runRecordId)) markSettled(entry.batchId, entry.nodeId, 'cancelled', { countsTowardBrake: false })
+  }
+}
+
 /** 该条目是否已被用户取消（worker 取任务前查一次，命中即零 vendor 调用）。 */
 export function isEntryCancelled(batchId: string | undefined, nodeId: string): boolean {
   if (!batchId) return false

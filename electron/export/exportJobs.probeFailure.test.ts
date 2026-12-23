@@ -255,23 +255,23 @@ describe("cancel while probing", () => {
   });
 });
 
-describe("no probe process for exports that are rejected or fall back anyway", () => {
-  it("does not probe a manifest that falls back to WebM because an asset is not a local file (fallback unchanged)", async () => {
+describe("no probe process for exports that are rejected anyway", () => {
+  // 2026-12-23 实测：以前这里退去录屏，成片没声音、长 1.25 秒，却报导出成功。
+  it("refuses a manifest with an asset that is not on this computer, names every one, and starts nothing", async () => {
     vi.mocked(probeMediaMetadata).mockRejectedValue(new MediaProbeError("probe_failed", "would fail"));
     const manifest = manifestWithAssets([
       { kind: "video", fileName: "local.mp4" },
-      { kind: "video", fileName: "remote.mp4", url: "https://example.invalid/remote.mp4" },
+      { kind: "video", fileName: "remote.mp4", url: "https://example.invalid/remote.mp4?sign=secret" },
+      { kind: "audio", fileName: "deleted.m4a", url: `nomi-local://asset/${PROJECT_ID}/assets/deleted.m4a` },
     ]);
 
-    const { jobId, backend } = await startExportJob({
+    await expect(startExportJob({
       projectId: PROJECT_ID,
       manifest: { ...manifest, diagnostics: { warnings: ["Renderer request omits unsupported tracks while WebM capture migration is incomplete."] } },
       outputName: "out",
-    });
-
-    expect(backend).toBe("webm");
+    })).rejects.toMatchObject({ code: "asset_unreadable", fileName: "remote.mp4, deleted.m4a" });
     expect(probeMediaMetadata).not.toHaveBeenCalled();
-    await cancelExportJob(await identity(), jobId);
+    expect(listExportJobs(await identity())).toEqual([]);
   });
 
   it("rejects an invalid manifest before spawning any probe", async () => {

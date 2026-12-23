@@ -13,7 +13,7 @@ Electron smoke 打开节点更多效果菜单后按 Escape，菜单连同节点�
 ## 先查别人
 
 - 已读当前安装的 `node_modules/@xyflow/react/dist/esm/index.mjs:2299` NodeWrapper.onKeyDown（12.11.5）：非输入事件的 Escape 调用 handleNodeClick(unselect=true)。React Portal 仍可沿组件树传播到节点。
-- 仓内 `src/design/AnchoredPopover.tsx:126` 的 document 冒泡监听仅 onClose；`src/design/useOverlayEscape.ts:27` 消费事件但同样是 document 冒泡，不能提前拦住 React NodeWrapper，不能直接替换后宣称修复。
+- 仓内 `src/design/AnchoredPopover.tsx:126` 的 document 冒泡监听仅 onClose；当时的手写弹层 Esc 钩子消费事件但同样是 document 冒泡，不能提前拦住 React NodeWrapper，不能直接替换后宣称修复。
 - `src/design/overlayLayers.ts:98` / `src/design/overlayLayers.ts:169` 已有 `hasOpenDialogAbove`/`hasOpenPopupAbove`，复用它们。需让 dialog 判断使用浮层自己的 dialog 元素，避免把浮层内部的 role=dialog 误认为上层。
 - `door-map.mjs src/design/AnchoredPopover.tsx` 输出七个消费者入口，合同保留机器门表。`src/workbench/generationCanvas/nodes/NodeEffectChips.tsx:53`、`src/workbench/creation/storyboard/shotRow/ShotComposerBar.tsx:349`、`src/workbench/assets/AssetPickerPopover.tsx:11` 均使用同一边界。
 

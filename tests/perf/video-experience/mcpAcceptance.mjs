@@ -14,8 +14,8 @@ const projectId = 'positive-av-preview'
 const clipId = 'positive-clip'
 
 function seedProject(projectsDir) {
-  const { createDefaultTimeline } = load('../../../src/workbench/timeline/timelineMath.ts', import.meta.url)
-  const timeline = createDefaultTimeline()
+  const { createDefaultTimeline, saveTimeline } = load('../../../src/workbench/timeline/kernel/timelineSavedForm.ts', import.meta.url)
+  const timeline = saveTimeline(createDefaultTimeline(), null)
   timeline.fps = 24
   const root = path.join(projectsDir, projectId)
   const imported = path.join(root, 'assets', 'imported')

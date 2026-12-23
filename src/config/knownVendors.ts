@@ -90,10 +90,12 @@ export type KnownVendor = Omit<KnownVendorEntry, 'promoUrl' | 'credentialFields'
   credentialFields?: readonly CredentialField[]
 }
 
+export const APIMART_REGISTER_URL = 'https://apimart.ai/register?aff=t55VtP'
+
 /** 目录数据（顺序即卡片顺序）。没有界面文字；要显示的一律走 getLocalizedKnownVendors / getKnownVendor。 */
 export const KNOWN_VENDORS: readonly KnownVendorEntry[] = [
   // 聚合中转，一个 key 解锁图/视频/文本/配音 → 新手最省事的起点
-  { vendorKey: 'apimart', logo: VENDOR_LOGOS.apimart, glyph: 'A', recommended: true, promoUrl: 'https://apimart.ai/register?aff=t55VtP' },
+  { vendorKey: 'apimart', logo: VENDOR_LOGOS.apimart, glyph: 'A', recommended: true, promoUrl: APIMART_REGISTER_URL },
   { vendorKey: 'metaso', logo: VENDOR_LOGOS.metaso, glyph: 'Mt', promoUrl: 'https://metaso.cn/minimax-h3/?s=Nomi' },
   // Agnes AI: public model coverage and account eligibility are separate (checked 2026-08-26).
   { vendorKey: 'agnes', logo: VENDOR_LOGOS.agnes, glyph: 'Ag', promoUrl: 'https://agnes-ai.com' },

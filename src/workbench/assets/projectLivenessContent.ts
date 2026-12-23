@@ -13,6 +13,7 @@ import type { GenerationCanvasNode } from '../generationCanvas/model/generationC
 import { useWorkbenchStore } from '../workbenchStore'
 import { PROJECT_SESSION_FIELD_ROLES, readCurrentWorkbenchProjectContent, type ProjectSessionFieldRole } from '../project/workbenchProjectContent'
 import type { WorkbenchProjectPayload } from '../project/projectRecordSchema'
+import { projectTimelines, resolveTimelinePlaybackUrls, useSavedLinks } from '../timeline/timelinePlaybackUrl'
 
 /**
  * 不在渲染层 store 里、刻意不算「活引用」的三份持久数据（2026-11-17 协调裁定）。普查测试钉住它们装引用的形状：
@@ -56,6 +57,8 @@ export function readLoadedProjectLivenessContent(projectId: string, moment: Proj
       nodes,
       rest: {
         content: { ...content, generationCanvas: canvasRest },
+        // 片段上写的可能还是网页链接，正在放的却是存下来的那份：放着的就算有人用。
+        playing: projectTimelines(workbench.timeline, nodes).map((one) => resolveTimelinePlaybackUrls(one, nodes, useSavedLinks.getState().local)),
         workbenchSession: pickRoles('useWorkbenchStore', workbench, pending),
         canvasSession: pickRoles('useGenerationCanvasStore', canvas, pending),
         recoveredAgentDrafts: recoveredAgentDrafts(),

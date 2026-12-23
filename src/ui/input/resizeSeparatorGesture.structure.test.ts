@@ -142,9 +142,9 @@ describe('尺寸与位置把手按下即认领手势', () => {
   })
 
   it.each([
-    ['主体移动', 'beginDrag(event, clip.id, clip.startFrame)'],
-    ['左端尺寸', "beginResize(event, clip.id, 'left')"],
-    ['右端尺寸', "beginResize(event, clip.id, 'right')"],
+    ['主体移动', "beginEdit(event, clip, 'body')"],
+    ['左端尺寸', "beginEdit(event, clip, 'left')"],
+    ['右端尺寸', "beginEdit(event, clip, 'right')"],
   ])('字幕%s的独立入口仍被识别并认领', (_name, call) => {
     const handles = separators.filter((s) => s.file.endsWith('/TimelineTextTrack.tsx') && s.handler.includes(call))
     expect(handles).toHaveLength(1)

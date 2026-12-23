@@ -33,6 +33,7 @@ describe('exportTimelineToMp4', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.unstubAllGlobals()
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true }))) // 本机素材都在
   })
 
   it('cancels the desktop export job when temp input upload fails after chunks were written and keeps WebM fallback', async () => {
@@ -61,6 +62,7 @@ describe('exportTimelineToMp4', () => {
 
     await expect(
       exportTimelineToMp4({
+        generationNodes: [],
         projectId: 'project-1',
         timeline: makeTimeline(),
         aspectRatio: '16:9',
@@ -92,7 +94,7 @@ describe('exportTimelineToMp4', () => {
 
     const onJobStarted = vi.fn()
     await expect(
-      exportTimelineToMp4({ projectId: 'project-1', timeline: makeTimeline(), aspectRatio: '16:9', onJobStarted }),
+      exportTimelineToMp4({ generationNodes: [], projectId: 'project-1', timeline: makeTimeline(), aspectRatio: '16:9', onJobStarted }),
     ).resolves.toEqual({ absolutePath: '/tmp/out.mp4', relativePath: 'exports/out.mp4', size: 4 })
 
     // 主路径不录 WebM、不上传分块
@@ -128,6 +130,7 @@ describe('exportTimelineToMp4', () => {
 
     await expect(
       exportTimelineToMp4({
+        generationNodes: [],
         projectId: 'project-1',
         timeline: makeTimeline(),
         aspectRatio: '16:9',
@@ -165,6 +168,7 @@ describe('exportTimelineToMp4', () => {
     const { exportTimelineToMp4 } = await import('./exportApi')
 
     await exportTimelineToMp4({
+      generationNodes: [],
       projectId: 'project-1',
       timeline: makeTimeline(),
       aspectRatio: '16:9',
@@ -194,7 +198,7 @@ describe('exportTimelineToMp4', () => {
       tracks: [
         {
           id: 'videoTrack',
-          type: 'video',
+          type: 'visual',
           label: '视频轨',
           clips: [
             {
@@ -226,7 +230,7 @@ describe('exportTimelineToMp4', () => {
 
     const { exportTimelineToMp4 } = await import('./exportApi')
 
-    await exportTimelineToMp4({ projectId: 'project-1', timeline, aspectRatio: '16:9' })
+    await exportTimelineToMp4({ generationNodes: [], projectId: 'project-1', timeline, aspectRatio: '16:9' })
 
     const payload = startJob.mock.calls[0][0]
     expect(payload.manifest.timeline.tracks).toHaveLength(1)
@@ -252,7 +256,7 @@ describe('exportTimelineToMp4', () => {
       tracks: [
         {
           id: 'videoTrack',
-          type: 'video',
+          type: 'visual',
           label: '视频轨',
           clips: [
             {
@@ -345,7 +349,7 @@ describe('exportTimelineToMp4', () => {
 
     const { exportTimelineToMp4 } = await import('./exportApi')
 
-    await exportTimelineToMp4({ projectId: 'project-1', timeline: makeTimeline(), aspectRatio: '16:9', onProgress })
+    await exportTimelineToMp4({ generationNodes: [], projectId: 'project-1', timeline: makeTimeline(), aspectRatio: '16:9', onProgress })
 
     expect(onEvent).toHaveBeenCalledTimes(1)
     expect(onProgress).toHaveBeenCalledWith({ status: 'converting', ratio: 0.91 })
@@ -379,7 +383,7 @@ describe('exportTimelineToMp4', () => {
     })
 
     await expect(
-      exportTimelineToMp4({ projectId: 'project-1', timeline: makeTimeline(), aspectRatio: '16:9' }),
+      exportTimelineToMp4({ generationNodes: [], projectId: 'project-1', timeline: makeTimeline(), aspectRatio: '16:9' }),
     ).rejects.toThrow()
 
     expect(tracked).toHaveLength(1)
@@ -406,7 +410,7 @@ describe('exportTimelineToMp4', () => {
     })
 
     await expect(
-      exportTimelineToMp4({ projectId: 'project-1', timeline: makeTimeline(), aspectRatio: '16:9' }),
+      exportTimelineToMp4({ generationNodes: [], projectId: 'project-1', timeline: makeTimeline(), aspectRatio: '16:9' }),
     ).rejects.toThrow('EACCES: permission denied')
 
     expect(cancelSpy).not.toHaveBeenCalled()
@@ -456,6 +460,7 @@ describe('exportTimelineToMp4', () => {
     const { exportTimelineToMp4, isExportCancelledError } = await import('./exportApi')
     const controller = new AbortController()
     const firstExport = exportTimelineToMp4({
+      generationNodes: [],
       projectId: 'project-1',
       timeline: makeTimeline(),
       aspectRatio: '16:9',
@@ -480,6 +485,7 @@ describe('exportTimelineToMp4', () => {
 
     // Immediate second export after cancellation succeeds cleanly without cross-run interference
     const secondResult = await exportTimelineToMp4({
+      generationNodes: [],
       projectId: 'project-1',
       timeline: makeTimeline(),
       aspectRatio: '16:9',
@@ -532,6 +538,7 @@ describe('exportTimelineToMp4', () => {
 
     const controllerRec = new AbortController()
     const recPromise = exportTimelineToMp4({
+      generationNodes: [],
       projectId: 'project-1',
       timeline: makeTimeline(),
       aspectRatio: '16:9',
@@ -543,6 +550,7 @@ describe('exportTimelineToMp4', () => {
     expect(isExportCancelledError(recErr)).toBe(true)
 
     const uploadErr = await exportTimelineToMp4({
+      generationNodes: [],
       projectId: 'project-1',
       timeline: makeTimeline(),
       aspectRatio: '16:9',
@@ -600,6 +608,7 @@ describe('exportTimelineToMp4', () => {
 
     // External cancel (no local signal aborted)
     const extErr = await exportTimelineToMp4({
+      generationNodes: [],
       projectId: 'project-1',
       timeline: makeTimeline(),
       aspectRatio: '16:9',
@@ -609,6 +618,7 @@ describe('exportTimelineToMp4', () => {
     // Early abort while startJob is still probing in main process -> cancels created job immediately upon resolution
     const earlyController = new AbortController()
     const earlyPromise = exportTimelineToMp4({
+      generationNodes: [],
       projectId: 'project-1',
       timeline: makeTimeline(),
       aspectRatio: '16:9',
@@ -621,5 +631,64 @@ describe('exportTimelineToMp4', () => {
     expect(isExportCancelledError(earlyErr)).toBe(true)
     expect(cancel).toHaveBeenCalledWith('job-early')
     expect(finishTempInput).toHaveBeenCalledTimes(1)
+  })
+
+  // 2026-12-23 实测的坏结果：片段还是网页链接时，成片没声音、比时间轴长 1.25 秒，却报「已导出」。
+  describe('片段还挂在网页链接上', () => {
+    const web = 'https://cdn.test/a.mp4'
+    const timeline: TimelineState = { ...makeTimeline(), tracks: [{ id: 'videoTrack', type: 'visual', label: '视频轨', clips: [{
+      id: 'c1', type: 'video', sourceNodeId: 'n1', label: '雨夜', startFrame: 0, endFrame: 30, frameCount: 30, offsetStartFrame: 0, offsetEndFrame: 0, url: web,
+    }] }] }
+    const desktop = (importRemoteUrl: () => Promise<unknown>) => {
+      const exports = {
+        startJob: vi.fn().mockResolvedValue({ jobId: 'job-1', backend: 'filtergraph' }), writeTempInput: vi.fn(), cancel: vi.fn(),
+        finishTempInput: vi.fn().mockResolvedValue({ absolutePath: '/out.mp4', relativePath: 'exports/out.mp4', size: 4 }),
+      }
+      const track = vi.fn().mockResolvedValue({ queued: true })
+      vi.stubGlobal('window', { nomiDesktop: { exports, telemetry: { track }, assets: { importRemoteUrl: vi.fn(importRemoteUrl) } } })
+      return { exports, track }
+    }
+
+    it('能存下来就替创作者存好，清单里只有本机地址', async () => {
+      const local = 'nomi-local://asset/p/assets/generated/a.mp4'
+      const { exports } = desktop(async () => ({ ok: true, asset: { id: 'a1', data: { url: local } } }))
+      const { exportTimelineToMp4 } = await import('./exportApi')
+      await exportTimelineToMp4({ projectId: 'p-saved', timeline, aspectRatio: '16:9', generationNodes: [] })
+      expect(exports.startJob.mock.calls[0][0].manifest.assets.n1.url).toBe(local)
+      expect(exportTimelineToWebmMock).not.toHaveBeenCalled()
+    })
+
+    it('存不下来就不开任务，错误是点名的那句话，按素材问题记', async () => {
+      const { exports, track } = desktop(async () => ({ ok: false, failure: { code: 'capability_execution_failed', reason: 'link-expired' } }))
+      const { exportTimelineToMp4, exportFailureSentence } = await import('./exportApi')
+      const error = await exportTimelineToMp4({ projectId: 'p-dead', timeline, aspectRatio: '16:9', generationNodes: [] }).catch((caught: unknown) => caught)
+      expect(exportFailureSentence(error)).toContain('雨夜')
+      expect(exports.startJob).not.toHaveBeenCalled()
+      expect(track).toHaveBeenCalledWith(expect.objectContaining({ props: expect.objectContaining({ result: 'failure', ...classifyExportFailure({ code: 'clip_unavailable' }) }) }))
+    })
+
+    it('没走存素材这一步的时间轴搭不了清单（类型检查判：下面那行不报错，typecheck 就红）', async () => {
+      const { createTimelineExportManifest } = await import('./exportApi')
+      // @ts-expect-error 只收 saveTimelineMedia 给出的时间轴
+      const bypass = () => createTimelineExportManifest({ projectId: 'p', aspectRatio: '16:9', timeline })
+      expect(bypass).toBeTypeOf('function')
+    })
+
+    it('存的时候取消，不再往下导出，记成取消', async () => {
+      const { exports, track } = desktop(() => new Promise(() => undefined))
+      const { exportTimelineToMp4, isExportCancelledError } = await import('./exportApi')
+      const controller = new AbortController()
+      const pending = exportTimelineToMp4({ projectId: 'p-cancel', timeline, aspectRatio: '16:9', generationNodes: [], signal: controller.signal }).catch((caught: unknown) => caught)
+      controller.abort()
+      expect(isExportCancelledError(await pending)).toBe(true)
+      expect(exports.startJob).not.toHaveBeenCalled()
+      expect(track).toHaveBeenCalledWith(expect.objectContaining({ props: expect.objectContaining({ result: 'cancel' }) }))
+    })
+
+    it('主进程点名读不出的素材，那句话也原样给创作者；别的失败不冒充', async () => {
+      const { exportFailureSentence } = await import('./exportApi')
+      expect(exportFailureSentence(new Error("Error invoking remote method 'nomi:exports:start-job': ExportAssetProbeError: 读不出素材「a.mp4」"))).toBe('读不出素材「a.mp4」')
+      expect(exportFailureSentence(new Error("Error invoking remote method 'nomi:exports:start-job': Error: disk full"))).toBeNull()
+    })
   })
 })

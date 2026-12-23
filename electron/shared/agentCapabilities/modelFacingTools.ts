@@ -635,9 +635,10 @@ export function prepareMcpArguments(
   };
 }
 
-/** Invalid/missing operations retain the conservative base contract until schema validation rejects them. */
+/** Invalid/missing domains retain the conservative base contract until schema validation rejects them. */
 export function modelToolCapabilityId(spec: ModelFacingToolSpec, args: unknown): string {
-  const operation = args && typeof args === "object" && !Array.isArray(args)
-    ? (args as Record<string, unknown>).operation : undefined;
-  return typeof operation === "string" ? spec.operationCapabilityIds?.[operation] ?? spec.contractId : spec.contractId;
+  const domain = args && typeof args === "object" && !Array.isArray(args)
+    ? (args as Record<string, unknown>).domain : undefined;
+  return domain === "generation" || domain === "export"
+    ? spec.domainCapabilityIds?.[domain] ?? spec.contractId : spec.contractId;
 }

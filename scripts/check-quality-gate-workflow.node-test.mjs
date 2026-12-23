@@ -575,7 +575,7 @@ test('macOS package is selected independently and retains build, package, and si
 
 test('design lab visual baselines run only on the pinned macOS runner and hand evidence back without repo writes', () => {
   const lab = workflow.jobs['design-lab-macos']
-  assert.equal(lab.name, 'Design Lab (macOS) ${{ matrix.id }}')
+  assert.equal(lab.name, 'Design Lab (macOS) visual')
   assert.equal(lab.needs, 'scope')
   assert.equal(lab.if, ready + " && needs.scope.outputs.visual == 'true'")
   // 固定镜像：macos-latest 会被 GitHub 挪到新系统，字体一变整片基线红。
@@ -583,25 +583,18 @@ test('design lab visual baselines run only on the pinned macOS runner and hand e
   assert.deepEqual(runCommands(lab), [
     'pnpm install --frozen-lockfile',
     'bash scripts/ci-install-chromium.sh',
-    'pnpm run check:design-lab ${{ matrix.args }}',
+    'pnpm run check:design-lab --lane orphan',
     'pnpm run check:design-lab --lane visual',
   ])
-  // 逐格短末行按 Playwright 原生 --shard 切成 3 片，第一片与像素基线共用准备步骤。
-  // 超时不抬（40 分钟），一片红不取消其余片（被取消的片只剩看不出原因的 cancelled）。
   assert.equal(lab['timeout-minutes'], 40)
-  assert.equal(lab.strategy['fail-fast'], false)
-  assert.deepEqual(lab.strategy.matrix.include, [
-    { id: 'visual', args: '--lane orphan --shard 1/3' },
-    { id: 'orphan-2of3', args: '--lane orphan --shard 2/3' },
-    { id: 'orphan-3of3', args: '--lane orphan --shard 3/3' },
-  ])
+  assert.equal(lab.strategy, undefined)
   // 检查那一步保持串行、不带任何环境变量：同机 2 个 worker 实测更慢且假红（2026-11-14，见工作流里的注释）。
   const orphan = lab.steps.find(step => step.id === 'orphan')
   const visual = lab.steps.find(step => step.id === 'visual')
   assert.equal(orphan.if, undefined)
-  assert.equal(orphan.run, 'pnpm run check:design-lab ${{ matrix.args }}')
+  assert.equal(orphan.run, 'pnpm run check:design-lab --lane orphan')
   assert.equal(visual.run, 'pnpm run check:design-lab --lane visual')
-  assert.equal(visual.if, "!cancelled() && matrix.id == 'visual' && (steps.orphan.outcome == 'success' || steps.orphan.outcome == 'failure')")
+  assert.equal(visual.if, "!cancelled() && (steps.orphan.outcome == 'success' || steps.orphan.outcome == 'failure')")
   for (const step of [orphan, visual]) {
     assert.equal(step.env, undefined)
     assert.equal(step['continue-on-error'], undefined)
@@ -1220,7 +1213,6 @@ test('H4b full receipt checks match the workflow matrix', scopeFixtureOptions, (
     const shards = id === 'unit' ? [1, 2, 3] : job.strategy.matrix.shard
     names.push(...shards.map((n) => `${job.name} (${n})`))
   }
-  const lab = jobs['design-lab-macos']
-  names.push(...lab.strategy.matrix.include.map(({ id }) => lab.name.replace('${{ matrix.id }}', id)))
+  names.push(jobs['design-lab-macos'].name)
   assert.deepEqual(mergedCheckRequirement({ cwd: remote, commitSha: head }).successOnly.toSorted(), names.toSorted())
 })

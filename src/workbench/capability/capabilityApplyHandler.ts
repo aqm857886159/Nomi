@@ -21,6 +21,7 @@ import { runSingleShotAgent } from '../ai/agentLoopMode'
 import { useWorkbenchStore } from '../workbenchStore'
 import { arrangeStoryboardToTimeline } from '../generationCanvas/agent/sendStoryboardToTimeline'
 import { createTimelineExportManifest } from '../export/exportApi'
+import { saveTimelineMedia } from '../export/timelineMedia'
 import { exportTimelineToWebm } from '../export/timelineWebmExport'
 import { mapShotVerifyReportToProductionVerdicts } from '../generationCanvas/agent/shotVerify'
 import { verifyShotsAndReport, isShotVerifyEnabled } from '../generationCanvas/agent/shotVerifyStore'
@@ -56,7 +57,8 @@ import { handleMcpHostSurfaceOp } from './mcpHostSurfaceOps'
 import { presentStoryboard } from './storyboardPresent'
 import { directorPreviewBlocksOp } from './directorPreviewBlocksOp'
 import { handOverShotsOp } from './productionHandOverShotsOp'
-import { HAND_OVER_SHOTS_OP } from '../../../electron/shared/contracts/canvasHandOver'
+import { CANVAS_SHOTS_WITHDRAWN_OP, HAND_OVER_SHOTS_OP, type CanvasShotsWithdrawnNotice } from '../../../electron/shared/contracts/canvasHandOver'
+import { settleWithdrawnShots } from '../generationCanvas/runner/generationQueueStore'
 import { CANVAS_SHOT_SETTLED_OP, parseCanvasShotSettledNotice } from '../../../electron/shared/canvas/canvasShotSettled'
 import { landObservedCanvasRun } from '../generationCanvas/runner/recoverTaskActions'
 import { extendAgentStoryboardDesign, hasAgentStoryboardDesign, patchAgentStoryboardDesign, upsertAgentStoryboardDesign } from '../creation/storyboard/agentStoryboardDesign'
@@ -257,6 +259,17 @@ async function verifyShotsForProduction(shotNodeIds: readonly string[], loaded: 
   return { reviewedShotIds, verdicts: mapShotVerifyReportToProductionVerdicts(reviewedShotIds, report.shotOutcomes, titleByShotId) }
 }
 
+/** 制作流程要的导出清单：和手动导出同一步，先把素材存到本机；存不下来就抛那句点名的话。 */
+async function productionExportManifest(projectId: string, state: ReturnType<typeof useWorkbenchStore.getState>) {
+  return createTimelineExportManifest({
+    projectId,
+    timeline: await saveTimelineMedia({ projectId, timeline: state.timeline, generationNodes: useGenerationCanvasStore.getState().nodes }),
+    aspectRatio: selectCompositionAspectRatio(state),
+    resolution: selectCompositionResolution(state),
+    quality: selectCompositionQuality(state),
+  })
+}
+
 /** 处理一条主进程转发来的能力操作。未知操作抛错（主进程会把错误透传给 agent）。 */
 export async function handleCapabilityApply(op: string, payload: unknown): Promise<unknown> {
   const data = (payload && typeof payload === 'object' ? payload : {}) as Record<string, unknown>
@@ -284,6 +297,8 @@ export async function handleCapabilityApply(op: string, payload: unknown): Promi
 
   // 交给主进程观察者的那一笔收尾了：按它自己的项目身份收（不在前台写盘上副本），所以排在下面「只认活动项目」的闸之前。
   if (op === CANVAS_SHOT_SETTLED_OP) return landObservedCanvasRun(parseCanvasShotSettledNotice(payload))
+  // 队列是进程寿命的、按批次自带 projectId，不受「当前打开哪个项目」那道守卫管。
+  if (op === CANVAS_SHOTS_WITHDRAWN_OP) return settleWithdrawnShots(payload as CanvasShotsWithdrawnNotice)
 
   // 画布读写**只能**作用于当前打开的项目（动 store → 必须是活动项目，否则串台）；目标≠活动 → 拒。
   // 连接与模型属于整个应用，删除确认不要求打开项目。
@@ -665,14 +680,7 @@ export async function handleCapabilityApply(op: string, payload: unknown): Promi
       if (typeof data.runId === 'string' && data.runId.trim()) {
         assertDraftFilmReady(draftFilmTimelineFromState(state.timeline))
       }
-      const { manifest } = createTimelineExportManifest({
-        projectId: project || activeId || '',
-        timeline: state.timeline,
-        aspectRatio: selectCompositionAspectRatio(state),
-        resolution: selectCompositionResolution(state),
-        quality: selectCompositionQuality(state),
-        generationNodes: useGenerationCanvasStore.getState().nodes,
-      })
+      const { manifest } = await productionExportManifest(project || activeId || '', state)
       return { manifest }
     }
     case 'production.capture-export': {
@@ -681,14 +689,7 @@ export async function handleCapabilityApply(op: string, payload: unknown): Promi
       if (typeof data.runId === 'string' && data.runId.trim()) {
         assertDraftFilmReady(draftFilmTimelineFromState(state.timeline))
       }
-      const { timeline, manifest } = createTimelineExportManifest({
-        projectId: project || activeId || '',
-        timeline: state.timeline,
-        aspectRatio: selectCompositionAspectRatio(state),
-        resolution: selectCompositionResolution(state),
-        quality: selectCompositionQuality(state),
-        generationNodes: useGenerationCanvasStore.getState().nodes,
-      })
+      const { timeline, manifest } = await productionExportManifest(project || activeId || '', state)
       const webm = await exportTimelineToWebm({
         timeline,
         aspectRatio: selectCompositionAspectRatio(state),

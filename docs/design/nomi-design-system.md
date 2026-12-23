@@ -1104,7 +1104,7 @@ showUndoToast({ message, onUndo, isUndoable, watchUndoable })
 - 用：Agent 的话或聊天卡（起草结果、付费卡的每一镜、完成收据）里提到画布上的某一个 / 一批镜头——凡是「指着画布上那个节点说话」。
 - 不用：要在聊天里改参数 / 播放预览 → 点过去在节点里做（§1.0：聊天卡片不许引用编辑器组件）；指的不是画布节点（素材库里的素材、时间轴片段）→ 用它们各自的卡；画布上的节点自己 → 用节点。
 
-可访问性：整张指向元素就是一颗原生 `<button>`（Tab 可达，Enter / Space 定位），不嵌套别的可交互元素。读屏名 = 镜号 + 名字 + 状态（失败时再念宿主给的结局）+「点了在画布上定位」；已删除念「X，已删除」、占位念「X，现在还定位不到」，二者 `aria-disabled`；「还有 N 个」`aria-expanded="false"`、点了全部展开；行尾状态图标 `aria-hidden`，状态文字另在读屏名里。**焦点环只用全局那一份**（§8「焦点环」）：组件不自己加 `focus-visible:ring-*` / `outline-*`（`pointerDoors.test.ts` 守）；「回到对话」`useOverlayEscape` 接 Esc。
+可访问性：整张指向元素就是一颗原生 `<button>`（Tab 可达，Enter / Space 定位），不嵌套别的可交互元素。读屏名 = 镜号 + 名字 + 状态（失败时再念宿主给的结局）+「点了在画布上定位」；已删除念「X，已删除」、占位念「X，现在还定位不到」，二者 `aria-disabled`；「还有 N 个」`aria-expanded="false"`、点了全部展开；行尾状态图标 `aria-hidden`，状态文字另在读屏名里。**焦点环只用全局那一份**（§8「焦点环」）：组件不自己加 `focus-visible:ring-*` / `outline-*`（`pointerDoors.test.ts` 守）；「回到对话」经 `useModalEscapeHandler` 接 Esc，画布不在前台或有模态时让位。
 
 ---
 

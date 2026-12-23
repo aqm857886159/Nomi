@@ -1,0 +1,29 @@
+{
+  "name": "单选画布节点的生成面板挂载条件",
+  "subject": "canvas.composer-visibility",
+  "lifecycle": "projection",
+  "authority_kind": "decision",
+  "trust_domain": "renderer",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "src/workbench/generationCanvas/nodes/generationComposerVisibility.ts",
+    "symbol": "shouldMountGenerationComposer"
+  },
+  "write_api": [
+    {
+      "path": "src/workbench/generationCanvas/nodes/generationComposerVisibility.ts",
+      "symbol": "shouldMountGenerationComposer"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "src/workbench/generationCanvas/components/canvasTab.test.ts",
+  "allowed_consumers": [
+    "src/workbench/generationCanvas/nodes/nodePromptFocus.ts",
+    "src/workbench/generationCanvas/nodes/BaseGenerationNode.tsx",
+    "src/workbench/generationCanvas/components/CanvasGroupProjectionLayer.tsx",
+    "src/workbench/generationCanvas/components/useCanvasShortcuts.ts"
+  ],
+  "since": "2026-12-22",
+  "notes": "节点渲染和组工具栏通过 useShouldMountGenerationComposer 订阅挂载条件，Tab 读取同一判断。版本宫格或附着面板占用下沿时，Tab 打开添加菜单，避免留下延迟聚焦请求。"
+}

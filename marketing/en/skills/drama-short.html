@@ -607,7 +607,7 @@ body.mp-lock { overflow: hidden; }
 系统会在每镜生成后自动审片（身份/构图/连贯三轴），不达标的自动定向重滚；救不回的会标红告诉用户。
 <strong>这一步花额度</strong>，确认后才跑。</p>
 </li>
-<li><p><strong>assemble 排时间轴</strong> —— 先用 <code>read_timeline</code> 查看当前时间轴状态，再用 <code>edit_timeline</code> 按镜序排片，开场 3 秒留钩子、结尾留悬念。</p>
+<li><p><strong>assemble 剪辑</strong> —— 用 <code>read_timeline</code> 核对片段。缺镜头请用户先添加，再重读；用 <code>edit_timeline</code> 修剪已有片段，保留钩子和悬念。</p>
 </li>
 </ol>
 <h2 id="按需查阅方法论技能">按需查阅方法论技能</h2>
@@ -671,7 +671,7 @@ body.mp-lock { overflow: hidden; }
     <div><dt>Source</dt><dd><a href="https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/drama-short/SKILL.md" target="_blank" rel="noreferrer">Nomi contributors</a> · <code>7a072f1</code></dd></div>
     
     <div><dt>License</dt><dd>AGPL-3.0-only</dd></div>
-    <div><dt>Changes made by Nomi</dt><dd>Nomi adds library presentation metadata; the skill body is unchanged.</dd></div>
+    <div><dt>Changes made by Nomi</dt><dd>Nomi adds library metadata and clarifies timeline handoff.</dd></div>
   </dl>
   <a href="https://github.com/aqm857886159/Nomi/tree/main/skills/drama-short" target="_blank" rel="noreferrer">View the file on GitHub ↗</a>
   

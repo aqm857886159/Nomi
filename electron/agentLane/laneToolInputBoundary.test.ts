@@ -152,7 +152,7 @@ const SAMPLES: ReadonlyArray<readonly [string, unknown, Expect]> = [
   // 2026-10-05 起 `parameters.aspectRatio` 一律拒（比例只有一个家：镜头上的 aspectRatio）。这一拒在工具自己的准备步骤里，
   // 以前是一条没有码、熔断看不见的立即结果；现在走同一个出口。
   ['param-ratio-camel', { shots: [params({ duration: 4, aspectRatio: '16:9' })] },
-    { says: /set aspectRatio on the shot .*leave it out of parameters/, code: 'wrong_verb' }],
+    { says: /set aspectRatio on the shot .*leave it out of parameters/, code: 'tool_arguments_invalid', path: 'shots.0.parameters.aspectRatio' }],
   ['duration-out-of-range-0', { shots: [params({ duration: 0 })] }, { says: /- durationSec: expected number\./, code: 'generation_input_invalid', reason: 'parameter_not_allowed', path: 'durationSec' }],
   ['duration-string', { shots: [params({ duration: '4s' })] }, { says: /- durationSec: expected number\./, code: 'generation_input_invalid', reason: 'parameter_not_allowed', path: 'durationSec' }],
   ['duration-top-level', { shots: [shot({ duration: 4 })] },
@@ -309,7 +309,7 @@ describe('同一个工具连败熔断：同参 2 次即停、渐进换字段纠�
   it('工具自己准备步骤里的同参拒收同一条', async () => {
     const ratioInParameters = { shots: [params({ duration: 4, aspectRatio: '16:9' })] }
     const { results, requests } = await runLane([Array(4).fill(ratioInParameters)])
-    expect(codes(results)).toEqual(['wrong_verb', 'wrong_verb', 'tool_retry_stopped'])
+    expect(codes(results)).toEqual(['tool_arguments_invalid', 'tool_arguments_invalid', 'tool_retry_stopped'])
     expect(results[1]!.text).toMatch(STOP_IDENTICAL)
     expect(requests).toBe(3)
   }, 60_000)
@@ -362,7 +362,7 @@ describe('同一个工具连败熔断：同参 2 次即停、渐进换字段纠�
     const twoLeft = { shots: [shot({ duration: 4, parameters: { duration: 4, resolution: '4k', generate_audio: false } })] }
     const oneLeft = { shots: [params({ duration: 4, resolution: '4k', generate_audio: false })] }
     const { results, drafted, requests } = await runLane([[allThree, twoLeft, oneLeft, VALID]])
-    expect(codes(results)).toEqual(['wrong_verb', 'tool_arguments_invalid', 'generation_input_invalid', 'ok'])
+    expect(codes(results)).toEqual(['tool_arguments_invalid', 'tool_arguments_invalid', 'generation_input_invalid', 'ok'])
     expect(drafted).toBe(1)
     expect(requests).toBe(5)
     expect(results[0]!.text).not.toMatch(/durationSec|480p, 720p/)

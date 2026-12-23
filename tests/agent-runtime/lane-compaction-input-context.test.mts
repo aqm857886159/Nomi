@@ -36,7 +36,7 @@ test('admitted canvas input survives two compactions and an unrelated unsent dra
   const requests = f.http.requests.filter(r => Array.isArray(r.body.tools) && r.body.tools.length);
   const body = JSON.stringify(requests.at(-1)!.body);
   assert.equal(executions, 1, 'counter represents the original admitted surface, with no real project mutation');
-  assert.doesNotMatch(body, /surface_authority_denied|UNSENT_DRAFT/);
+  assert.doesNotMatch(body, /UNSENT_DRAFT/);
   assert.match(body, /ADMITTED_TEMPLATE/);
   assert.match(body, /ADMITTED_SKILL/);
   assert.equal(activations.at(-1)?.admissionSurface, 'canvas');

@@ -33,12 +33,12 @@ vi.mock('./store/canvasVisibleArea', () => ({
   visibleCanvasRect: () => canvas.view,
 }))
 
+const { resetRemoteMediaSavesForTests, saveRemoteMedia } = await import('./runner/resultAssetLocalization')
 const {
   backfilledPreviewPatch,
   collectPreviewCandidates,
   initResultMediaBackfillBridge,
   relocalizedResultPatch,
-  resetResultMediaBackfillAttemptsForTests,
   shouldBackfillPreview,
   shouldRelocalizeResult,
 } = await import('./resultMediaBackfillBridge')
@@ -56,15 +56,16 @@ function imageNode(id: string, x: number, partial: Partial<GenerationNodeResult>
 }
 
 describe('shouldRelocalizeResult', () => {
-  it('http(s) 的图/视频结果要救', () => {
+  it('http(s) 的媒体结果要救：图、视频、声音、3D', () => {
     expect(shouldRelocalizeResult(result({ type: 'video', url: 'https://cdn.vendor.com/a.mp4' }))).toBe(true)
     expect(shouldRelocalizeResult(result({ type: 'image', url: 'http://cdn.vendor.com/a.png' }))).toBe(true)
+    expect(shouldRelocalizeResult(result({ type: 'audio', url: 'https://cdn.vendor.com/a.mp3' }))).toBe(true)
+    expect(shouldRelocalizeResult(result({ type: 'model3d', url: 'https://x.com/a.glb' }))).toBe(true)
   })
 
-  it('已本地化(nomi-local)/文本/3D/空结果不动', () => {
+  it('已本地化(nomi-local)/文本/空结果不动', () => {
     expect(shouldRelocalizeResult(result({ url: 'nomi-local://p1/assets/a.mp4' }))).toBe(false)
     expect(shouldRelocalizeResult(result({ type: 'text', url: 'https://x.com/a' }))).toBe(false)
-    expect(shouldRelocalizeResult(result({ type: 'model3d', url: 'https://x.com/a.glb' }))).toBe(false)
     expect(shouldRelocalizeResult(result({ url: '' }))).toBe(false)
     expect(shouldRelocalizeResult(undefined)).toBe(false)
   })
@@ -90,6 +91,12 @@ describe('relocalizedResultPatch', () => {
     const noPoster = relocalizedResultPatch(video, 'nomi-local://p1/assets/a.mp4', undefined, { previewState: 'missing' })
     expect(noPoster).not.toHaveProperty('thumbnailUrl')
     expect(noPoster?.previewState).toBe('missing')
+  })
+
+  it('声音没有派生预览：换成本机地址时原有的封面留着', () => {
+    const song = result({ type: 'audio', url: 'https://cdn.vendor.com/a.mp3', thumbnailUrl: 'https://cdn.vendor.com/cover.jpg' })
+    expect(relocalizedResultPatch(song, 'nomi-local://p1/assets/a.mp3', 'asset-1', {}))
+      .toMatchObject({ url: 'nomi-local://p1/assets/a.mp3', providerUrl: 'https://cdn.vendor.com/a.mp3', thumbnailUrl: 'https://cdn.vendor.com/cover.jpg' })
   })
 
   it('已有 providerUrl 不覆盖；本地 url 为空/与原值相同 → null（不产生无谓写）', () => {
@@ -129,7 +136,6 @@ describe('shouldBackfillPreview / backfilledPreviewPatch', () => {
 
 describe('补预览队列', () => {
   beforeEach(() => {
-    resetResultMediaBackfillAttemptsForTests()
     canvas.listeners = []
     canvas.view = { x: 0, y: 0, width: 1000, height: 800 }
     canvas.measured = 0
@@ -242,7 +248,6 @@ describe('补预览会话的生命周期', () => {
   }
 
   beforeEach(() => {
-    resetResultMediaBackfillAttemptsForTests()
     canvas.listeners = []
     canvas.view = { x: 0, y: 0, width: 1000, height: 800 }
     canvas.state = { nodes: [imageNode('queued', 0)], updateNode: vi.fn() }
@@ -305,6 +310,95 @@ describe('补预览会话的生命周期', () => {
     await vi.waitFor(() => expect(ensurePreview).toHaveBeenCalledTimes(2))
     pendingCalls[1]!.resolve({ previewState: 'source' })
     await vi.waitFor(() => expect(update).toHaveBeenCalledTimes(1))
+    dispose()
+  })
+})
+
+// 打开项目时「存到本机」只有这一份（2026-12-23 并掉 projectAssetHealthCheck：同一条地址下两遍、写两次）。
+describe('网页结果存到本机并写回', () => {
+  const url = 'https://cdn.vendor.com/a.mp4'
+  const local = 'nomi-local://asset/p1/assets/generated/a.mp4'
+  let importRemoteUrl: ReturnType<typeof vi.fn>
+  const context = () => {
+    const controller = new AbortController()
+    return { context: { binding: { projectId: 'p1' }, signal: controller.signal }, close: () => controller.abort() }
+  }
+  const webNode = (id: string, partial: Partial<GenerationCanvasNode> = {}): GenerationCanvasNode =>
+    ({ id, kind: 'video', title: id, position: { x: 0, y: 0 }, result: result({ id: `${id}-r`, url }), ...partial }) as unknown as GenerationCanvasNode
+  const nodeOf = (id: string) => canvas.state.nodes.find((node) => node.id === id)
+  const seed = (nodes: GenerationCanvasNode[]) => {
+    canvas.state = {
+      nodes,
+      updateNode: (id, patch) => {
+        const previous = canvas.state
+        canvas.state = { ...canvas.state, nodes: canvas.state.nodes.map((node) => node.id === id ? { ...node, ...patch } : node) }
+        for (const listener of canvas.listeners) listener(canvas.state, previous)
+      },
+    }
+  }
+
+  beforeEach(() => {
+    resetRemoteMediaSavesForTests()
+    canvas.listeners = []
+    importRemoteUrl = vi.fn().mockResolvedValue({ ok: true, asset: { id: 'a1', data: { url: local, width: 1080, height: 1920, previewState: 'missing' } } })
+    vi.stubGlobal('window', { nomiDesktop: { assets: { importRemoteUrl } } })
+  })
+
+  it('两个节点用同一条地址、旧版本也用到：只下一遍，都换成本机地址，带上原始尺寸', async () => {
+    seed([webNode('a', { history: [result({ id: 'a-r', url })] }), webNode('b'), webNode('c', { result: undefined, history: [result({ id: 'old', url })] })])
+    const dispose = initResultMediaBackfillBridge(null)
+    canvas.openProject?.(context().context)
+    await vi.waitFor(() => expect(nodeOf('b')?.result?.url).toBe(local))
+    expect(importRemoteUrl).toHaveBeenCalledTimes(1)
+    expect(importRemoteUrl).toHaveBeenCalledWith({ projectId: 'p1', url, kind: 'generated', expectedKind: 'video', ownerNodeId: 'a', linkOf: 'existing-reference' })
+    expect(nodeOf('a')).toMatchObject({ result: { url: local, providerUrl: url, assetId: 'a1' }, history: [{ url: local }], meta: { videoWidth: 1080, videoHeight: 1920 } })
+    expect(nodeOf('c')?.history?.[0]?.url).toBe(local)
+    dispose()
+  })
+
+  it('不是它发起的下载（导出时才存下来的）也写回', async () => {
+    seed([])
+    const dispose = initResultMediaBackfillBridge(null)
+    canvas.openProject?.(context().context)
+    seed([webNode('late')])
+    await saveRemoteMedia({ projectId: 'p1', url, expectedKind: 'video', ownerNodeId: null, linkOf: 'existing-reference' })
+    expect(nodeOf('late')?.result?.url).toBe(local)
+    dispose()
+  })
+
+  it('下载途中节点换了新结果 / 项目关了 → 都不写；再打开同一个项目问主进程要存好的那份', async () => {
+    let finish!: (value: unknown) => void
+    importRemoteUrl.mockImplementation(() => new Promise((resolve) => { finish = resolve }))
+    seed([webNode('kept'), webNode('replaced')])
+    const dispose = initResultMediaBackfillBridge(null)
+    const first = context()
+    canvas.openProject?.(first.context)
+    canvas.state.updateNode('replaced', { result: result({ id: 'new', url: 'nomi-local://asset/p1/assets/new.mp4', previewState: 'missing' }) })
+    first.close()
+    finish({ ok: true, asset: { id: 'a1', data: { url: local } } })
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    expect(nodeOf('kept')?.result?.url).toBe(url)
+    importRemoteUrl.mockResolvedValue({ ok: true, asset: { id: 'a1', data: { url: local } } })
+    canvas.openProject?.(context().context)
+    await vi.waitFor(() => expect(nodeOf('kept')?.result?.url).toBe(local))
+    expect(nodeOf('replaced')?.result?.url).toBe('nomi-local://asset/p1/assets/new.mp4')
+    expect(importRemoteUrl).toHaveBeenCalledTimes(2)
+    expect(importRemoteUrl).toHaveBeenLastCalledWith(expect.objectContaining({ url, linkOf: 'existing-reference' }))
+    dispose()
+  })
+
+  it('存不下来 → 原样留着，本次打开不反复下；下次打开再试', async () => {
+    importRemoteUrl.mockResolvedValue({ ok: false, failure: { code: 'capability_execution_failed', reason: 'import-failed' } })
+    seed([webNode('dead')])
+    const dispose = initResultMediaBackfillBridge(null)
+    canvas.openProject?.(context().context)
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    canvas.state.updateNode('dead', { result: result({ id: 'dead-r', url, durationSeconds: 3 }) })
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    expect(nodeOf('dead')?.result?.url).toBe(url)
+    expect(importRemoteUrl).toHaveBeenCalledTimes(1)
+    canvas.openProject?.(context().context)
+    await vi.waitFor(() => expect(importRemoteUrl).toHaveBeenCalledTimes(2))
     dispose()
   })
 })

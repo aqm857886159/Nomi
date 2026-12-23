@@ -15,12 +15,12 @@ import { useWorkbenchStore } from '../../workbenchStore'
 import { selectCompositionAspectRatio, selectCompositionResolution } from '../composition'
 import { timelineRevision } from '../kernel/timelineKernel'
 import { drawTextBox } from '../textOverlayCanvas'
-import { resolveTimelinePlaybackUrls } from '../timelinePlaybackUrl'
+import { resolveTimelinePlaybackUrls, useSavedLinks } from '../timelinePlaybackUrl'
 import { executeTimelineReadTarget } from './timelineCapabilityTarget'
 
 function snapshot() {
   const state = useWorkbenchStore.getState()
-  const timeline = resolveTimelinePlaybackUrls(state.timeline, useGenerationCanvasStore.getState().nodes)
+  const timeline = resolveTimelinePlaybackUrls(state.timeline, useGenerationCanvasStore.getState().nodes, useSavedLinks.getState().local)
   const aspectRatio = selectCompositionAspectRatio(state)
   const revision = timelineRevision(state.timeline)
   const key = JSON.stringify([revision, aspectRatio, timelineRevision(timeline)])

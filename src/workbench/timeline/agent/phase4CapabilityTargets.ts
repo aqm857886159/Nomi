@@ -99,7 +99,7 @@ export async function executeExportWriteTarget(request: Readonly<{
   try {
     assertCurrent()
     effectStarted = true
-    const result = await applyExportToolCall(input.operation, { ...input, projectId: request.projectId }) as ExportWriteResult
+    const result = await applyExportToolCall(input.operation, { ...input, projectId: request.projectId }, undefined, request.signal) as ExportWriteResult
     assertCurrent()
     const committed = await receipts.commit({
       proposalId: request.receiptProposalId,

@@ -71,9 +71,51 @@ function loadPiCompactionModule(): Promise<PiCompactionModule> {
 }
 
 export const LANE_CONTEXT_TOKEN_BUDGET = 80_000;
-const SUMMARY_RESERVE = 5_120;
+const LANE_SUMMARY_MAX_OUTPUT_TOKENS = 5_120;
 const KEEP_RECENT_TOKENS = 5_000;
 const TRIGGER_FRACTION_OF_BUDGET = 0.75;
+
+function clampOutputTokenField(target: Record<string, unknown>, key: string, cap: number): void {
+  const existing = target[key];
+  if (typeof existing === 'number' && Number.isFinite(existing) && existing > cap) target[key] = cap;
+}
+
+/**
+ * Pi 1.10.0 ignores `settings.reserveTokens` for summary output length. Enforce the actual
+ * summary cap on the compaction stream only, respecting any lower declared, caller, or body cap.
+ */
+export function capCompactionStreamFn(
+  streamFn: StreamFn,
+  maxSummaryTokens = LANE_SUMMARY_MAX_OUTPUT_TOKENS,
+): StreamFn {
+  return (chosenModel, ctx, streamOpts) => {
+    const declaredCap = typeof chosenModel.maxTokens === 'number' && chosenModel.maxTokens > 0 ? chosenModel.maxTokens : undefined;
+    const requestedCap = typeof streamOpts?.maxTokens === 'number' && streamOpts.maxTokens > 0 ? streamOpts.maxTokens : undefined;
+    const cap = Math.min(
+      maxSummaryTokens,
+      ...(declaredCap !== undefined ? [declaredCap] : []),
+      ...(requestedCap !== undefined ? [requestedCap] : []),
+    );
+    return streamFn(chosenModel, ctx, {
+      ...streamOpts,
+      maxTokens: cap,
+      onPayload: async (payload, selectedModel) => {
+        const next = (await streamOpts?.onPayload?.(payload, selectedModel)) ?? payload;
+        if (!next || typeof next !== 'object' || Array.isArray(next)) return next;
+        const body = { ...(next as Record<string, unknown>) };
+        clampOutputTokenField(body, 'max_tokens', cap);
+        clampOutputTokenField(body, 'max_completion_tokens', cap);
+        clampOutputTokenField(body, 'max_output_tokens', cap);
+        if (body.config && typeof body.config === 'object' && !Array.isArray(body.config)) {
+          const config = { ...(body.config as Record<string, unknown>) };
+          clampOutputTokenField(config, 'maxOutputTokens', cap);
+          body.config = config;
+        }
+        return body;
+      },
+    });
+  };
+}
 
 /** Translate a cost limit to pi's public threshold setting without changing model window facts. */
 export function laneCompactionSettings(window: number, budget = LANE_CONTEXT_TOKEN_BUDGET): CompactionSettings {
@@ -260,8 +302,6 @@ export async function maybeCompactLaneSession(input: {
       ...preparation,
       messagesToSummarize: await project(preparation.messagesToSummarize),
       turnPrefixMessages: await project(preparation.turnPrefixMessages),
-      // reserveTokens also controls summary output; the cost-threshold translation must not inflate output.
-      settings: { ...preparation.settings, reserveTokens: Math.max(1, Math.min(SUMMARY_RESERVE, preparation.settings.reserveTokens)) },
     },
     model,
     undefined,
@@ -269,7 +309,7 @@ export async function maybeCompactLaneSession(input: {
     customInstructions,
     signal,
     'off',
-    streamFn,
+    capCompactionStreamFn(streamFn),
     undefined,
     retry,
     undefined,

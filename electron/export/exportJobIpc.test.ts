@@ -329,74 +329,24 @@ describe("runtime export job IPC functions", () => {
     await expect(startExportJob({ projectId: "missing", manifest: makeManifest("missing") })).rejects.toThrow(/Project not found/i);
   });
 
-  it("rejects unresolved renderer manifest requests with a clear asset resolution error", async () => {
-    const { createProject, startExportJob } = runtime;
+  it("names an asset it cannot find on this computer and creates no job", async () => {
+    const { createProject, listExportJobs, startExportJob } = runtime;
     createProject({ id: "project-1", rootPath: tempRoot, name: "Project One", version: 1 });
 
+    // 渲染层自己说「走录屏」也不行：录出来的成片会少掉这段的声音，片长也不对。
     await expect(
       startExportJob({
         projectId: "project-1",
         manifest: {
           ...makeManifest("project-1"),
+          diagnostics: { warnings: ["Renderer request omits unsupported tracks while WebM capture migration is incomplete."] },
           assets: {
             asset1: { id: "asset1", kind: "video", url: "nomi-local://project-1/assets/video.webm" },
           },
         },
       }),
-    ).rejects.toThrow(/asset resolution is not wired yet/i);
-  });
-
-  it("keeps canonical audit truth when a renderer manifest uses the WebM backend", async () => {
-    const { cancelExportJob, createProject, getExportJobStatus, startExportJob } = runtime;
-    createProject({ id: "project-1", rootPath: tempRoot, name: "Project One", version: 1 });
-
-    const { jobId } = await startExportJob({
-      projectId: "project-1",
-      manifest: {
-        ...makeManifest("project-1"),
-        diagnostics: {
-          warnings: ["Renderer request omits unsupported tracks while WebM capture migration is incomplete."],
-        },
-        timeline: {
-          fps: 30,
-          durationFrames: 30,
-          range: { startFrame: 0, endFrame: 30 },
-          tracks: [
-            {
-              id: "video-track",
-              kind: "video",
-              clips: [{ id: "clip-1", assetId: "asset1", startFrame: 0, endFrame: 30 }],
-            },
-          ],
-        },
-        assets: {
-          asset1: { id: "asset1", kind: "video", url: "nomi-local://project-1/assets/video.webm" },
-        },
-      },
-    });
-
-    const identity = await exportProjectIdentity();
-    const snapshot = getExportJobStatus(identity, jobId);
-    expect(snapshot.status).toBe("planning");
-    // 资产 URL 无法本地解析 → 后端降级为 webm（决策已前移到 startJob）
-    expect(snapshot.progress.message).toMatch(/webm/i);
-    expect(snapshot.manifest.timeline.tracks).toEqual([
-      {
-        id: "video-track",
-        kind: "video",
-        clips: [{ id: "clip-1", assetId: "asset1", startFrame: 0, endFrame: 30 }],
-      },
-    ]);
-    expect(snapshot.manifest.assets.asset1).toMatchObject({
-      id: "asset1",
-      kind: "video",
-      sourceDigest: expect.stringMatching(/^[a-f0-9]{64}$/),
-    });
-    expect(snapshot.manifest.execution).toEqual({ backend: "webm" });
-    const persisted = JSON.parse(fs.readFileSync(path.join(snapshot.jobDir, "manifest.json"), "utf8"));
-    expect(persisted).toEqual(snapshot.manifest);
-    expect(JSON.stringify(persisted)).not.toContain("nomi-local://");
-    await cancelExportJob(identity, jobId);
+    ).rejects.toMatchObject({ code: "asset_unreadable", assetId: "asset1", fileName: "video.webm" });
+    expect(listExportJobs(await exportProjectIdentity())).toEqual([]);
   });
 
   it("rejects invalid renderer clip audio instead of silently falling back to WebM", async () => {

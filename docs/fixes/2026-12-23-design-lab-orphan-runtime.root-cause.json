@@ -1,0 +1,176 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-23-design-lab-orphan-runtime",
+  "problem_type": "设计实验室按语言重复启动页面，单机耗时随格数增长",
+  "symptom": "逐格短末行检查需要三台 macOS 机器，每次 PR 重复准备环境、打包并冷启动浏览器页面。",
+  "direct_cause": "每格新建上下文，第二语言再次导航，Node 轮询就绪旗还会在页面已经落定后继续等待。第二语言继承了「以后再说」记录。导演台的旧步骤仍尝试添加已经存在的侍卫轨道。",
+  "class_root": "实验室只提供整页启动，不能在同一格内切换语言并重新走完整的挂载和就绪流程。分片只分摊墙钟时间。",
+  "affected_population": [
+    "所有触发 Design Lab 的 PR、主分支和本地逐格检查"
+  ],
+  "scope_paths": [
+    "src/devlab/designLab.tsx",
+    "tests/ux/design-lab/design-lab.orphan-lines.spec.mjs",
+    "src/devlab/designLab/directorRefine/states/01-refine-select-to-show.tsx",
+    ".github/workflows/quality-gate.yml",
+    "scripts/lib/batchMergedEvidence.mjs",
+    "tests/ux/design-lab/playwright.orphan-lines.config.mjs",
+    "tests/ux/design-lab/vite.lab.config.mjs"
+  ],
+  "entry_points": [
+    "check:design-lab 的默认路径和 --lane orphan 共用一份 spec。"
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://playwright.dev/docs/test-fixtures#worker-scoped-fixtures",
+      "checked_at": "2026-12-23",
+      "purpose": "一个 worker 持有上下文，单个测试持有页面。"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://playwright.dev/docs/api/class-page#page-wait-for-function",
+      "checked_at": "2026-12-23",
+      "purpose": "直接在页面内按渲染帧等原就绪旗。"
+    }
+  ],
+  "invariants": [
+    "每个登记状态保持中英两轮、默认和最小窗口，仍由 probeOrphanLines 和 isListedOnly 判定。",
+    "每格独立页面和干净存储。每轮按自己的挂载等待字体、图片、异步持有和 Suspense。",
+    "切换语言清除上一轮写入的交互记录。直接选取庭院工程已有的侍卫走路片段，不能误选同名女主片段。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/devlab/designLab.tsx",
+    "tests": [
+      "tests/ux/design-lab/design-lab.orphan-lines.spec.mjs"
+    ]
+  },
+  "detected_by": "ci",
+  "recurrence_check_on": "2027-01-14",
+  "context": {
+    "kind": "not-context-related"
+  },
+  "doors": [
+    {
+      "kind": "read",
+      "path": "scripts/check-site-orphan-lines.mjs",
+      "symbol": "probeOrphanLines"
+    },
+    {
+      "kind": "read",
+      "path": "scripts/check-site-orphan-lines.node-test.mjs",
+      "symbol": "probeOrphanLines"
+    },
+    {
+      "kind": "read",
+      "path": "tests/ux/design-lab/design-lab.orphan-lines.spec.mjs",
+      "symbol": "probeOrphanLines"
+    },
+    {
+      "kind": "write",
+      "path": "scripts/check-design-lab.mjs",
+      "symbol": "runOrphanStage"
+    },
+    {
+      "kind": "read",
+      "path": "src/devlab/designLab/directorRefine/states/01-refine-select-to-show.tsx",
+      "symbol": "PICK_GUARD_CLIP"
+    },
+    {
+      "kind": "write",
+      "path": "src/devlab/designLab.tsx",
+      "symbol": "markReady"
+    }
+  ],
+  "door_reduction": {
+    "before": 6,
+    "after": 6,
+    "why_not": "官网、官网量具回归测试、实验室各自需要读同一判据。实验室脚本负责调度和超时。删任一处都会丢覆盖。就绪旗由实验室宿主写，侍卫动作片段由格子声明点击目标。"
+  },
+  "generality_proof": "状态注册表驱动逐格测试。所有屏都在同一挂载点重建组件树，沿用 SingleState 的就绪信号，新增状态自动走两种语言和两种窗口。",
+  "shared_boundaries": [
+    {
+      "path": "src/devlab/designLab.tsx",
+      "symbol": "SingleState",
+      "responsibility": "首屏和切语后的组件挂载都通过同一就绪协议。"
+    },
+    {
+      "path": "tests/ux/design-lab/design-lab.orphan-lines.spec.mjs",
+      "symbol": "probeOrphanLines",
+      "responsibility": "统一调度逐格取景，保持原测量与断言。"
+    },
+    {
+      "path": ".github/workflows/quality-gate.yml",
+      "symbol": "design-lab-macos",
+      "responsibility": "同机串行跑全量短末行及像素比对，两步均阻断。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "scripts/check-design-lab.mjs",
+      "entry_point": "runOrphanStage",
+      "disposition": "enforced",
+      "evidence": "默认和独立短末行入口启动同一份 Playwright 配置。"
+    },
+    {
+      "path": "scripts/check-site-orphan-lines.mjs",
+      "entry_point": "probeOrphanLines",
+      "disposition": "not-affected",
+      "evidence": "官网按页面量三种宽度，共用判据，无实验室状态和切语流程。"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "每个新增状态和每次运行都会重复付出加载代价。",
+    "same_class_scan": [
+      "door-map 扫描 scripts 和 tests/ux/design-lab 中 probeOrphanLines、runOrphanStage 的引用。",
+      "核对 2026-12-14 逐格预算复盘与 H4 共享准备的矩阵，视觉基线使用单独的 spec。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "src/devlab/designLab.tsx",
+    "invariant": "两种语言同一页，切换先撤下旧就绪旗再重新挂载。",
+    "failure_mode": "每轮最多等 12 秒就绪。待拍板屏就绪超时仍记为未测，已拍板屏超时、切语失败或测到违规均失败。",
+    "exception_policy": "none",
+    "strategy": "每格独立页面，复用当次构建的 HTTP 缓存。切语言卸载组件，调用 releaseWorkbenchProjectRuntimeState 清项目状态，重置存储后复用同一挂载入口。",
+    "artifacts": [
+      "src/devlab/designLab.tsx",
+      "tests/ux/design-lab/design-lab.orphan-lines.spec.mjs",
+      "src/devlab/designLab/directorRefine/states/01-refine-select-to-show.tsx",
+      ".github/workflows/quality-gate.yml"
+    ]
+  },
+  "regression_tests": [
+    "tests/ux/design-lab/design-lab.orphan-lines.spec.mjs",
+    "scripts/check-quality-gate-workflow.node-test.mjs",
+    "scripts/git-delivery.node-test.mjs"
+  ],
+  "class_regression_tests": [
+    "tests/ux/design-lab/design-lab.orphan-lines.spec.mjs",
+    "scripts/check-quality-gate-workflow.node-test.mjs",
+    "scripts/git-delivery.node-test.mjs"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "tests/ux/design-lab/design-lab.orphan-lines.spec.mjs",
+      "src/devlab/designLab/directorRefine/states/01-refine-select-to-show.tsx",
+      ".github/workflows/quality-gate.yml",
+      "scripts/lib/batchMergedEvidence.mjs"
+    ],
+    "rationale": "删除第二次导航、跨进程退避轮询、重复添加既有轨道的步骤和 CI 三分片矩阵。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "问题在实验室生命周期和调度。沿用已锁定 Playwright 的现有接口。",
+    "exit_criteria": []
+  },
+  "migration": "仅影响测试流程，不改变桌面应用或存量数据。",
+  "residual_risks": [
+    "本地测量不能代替托管 macOS 机器耗时。2027-01-14 复查短末行阶段，超过 20 分钟或逐格结果改变即重开。"
+  ]
+}

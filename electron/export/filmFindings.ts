@@ -79,8 +79,13 @@ export function filmFindings(input: { manifest: NomiRenderManifestV1; textBoxes:
   const titles = input.textBoxes.filter((text) => text.title).map((text): Note => ({ startFrame: text.startFrame, endFrame: text.endFrame, verdict: "usable", why: "title card on an empty picture" }));
   for (const gap of filmGaps(tracks, range)) {
     const between = [gap.before && `after ${gap.before}`, gap.after && `before ${gap.after}`].filter(Boolean).join(", ");
+    // 片尾多出来的黑：说出是谁还没完，创作者才知道该收哪一段。
+    const { durationFrames } = manifest.timeline;
+    const outlasting = gap.before && gap.endFrame === durationFrames
+      ? [...sounds, ...input.textBoxes.map((text) => ({ ...text, id: text.clipId }))].filter((each) => each.endFrame === durationFrames).map((each) => each.id) : [];
+    const tail = outlasting.length ? `: the film ends in black because of ${outlasting.join(" and ")}, still running after the last picture` : "";
     rows.push(...rowsFor({ startFrame: gap.startFrame, endFrame: gap.endFrame }, titles)
-      .map((row) => row.why ? row : { ...row, verdict: "broken" as const, why: `no picture for ${long(row)}${between ? `, ${between}` : ""}` }));
+      .map((row) => row.why ? row : { ...row, verdict: "broken" as const, why: `no picture for ${long(row)}${between ? `, ${between}` : ""}${tail}` }));
   }
 
   // 字幕只写出画的；看过几条由调用方另报个数。

@@ -1,6 +1,8 @@
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { useWorkbenchStore } from '../workbenchStore'
 import { getCanvasEventLastSeq } from '../generationCanvas/events/canvasEventEmitter'
+import { saveTimeline } from '../timeline/kernel/timelineSavedForm'
+import { liveTimeline } from '../timeline/timelineCommit'
 import type { WorkbenchProjectPayload } from './projectRecordSchema'
 
 /** 写盘那份项目内容里，除「待删清单」以外的全部（待删清单记的是要删的文件，不是在用的东西）。 */
@@ -16,11 +18,7 @@ export function readCurrentWorkbenchProjectContent(): WorkbenchProjectContent {
   return {
     workbenchDocuments: workbench.workbenchDocuments,
     activeDocumentId: workbench.activeDocumentId,
-    timeline: {
-      ...workbench.timeline,
-      playheadFrame: workbench.timelinePlayheadFrame,
-      scale: workbench.persistedTimelineScale,
-    },
+    timeline: { ...saveTimeline(liveTimeline(workbench), workbench.unreadTimelineContent), scale: workbench.persistedTimelineScale },
     // S5-b-0:持久化走 document 视图(选区是会话态不进项目文件)
     generationCanvas: generation.readDocumentSnapshot(),
     categories: workbench.categories,
@@ -46,7 +44,7 @@ const UI_STATE = { none: '界面 / 选择 / 进度状态，只存 id、计数或
 
 export const PROJECT_SESSION_FIELD_ROLES: Readonly<Record<string, Readonly<Record<string, ProjectSessionFieldRole>>>> = {
   'useWorkbenchStore': {
-    workbenchDocuments: 'content', activeDocumentId: 'content', categories: 'content', timeline: 'content',
+    workbenchDocuments: 'content', activeDocumentId: 'content', categories: 'content', timeline: 'content', unreadTimelineContent: 'content',
     storyboardDesignsByDocumentId: 'content', editingPanelLayout: 'content',
     projectAgentDraft: 'pending', projectAgentDraftDisplayText: 'pending', projectAgentDraftIntent: 'pending',
     projectAgentAttachments: 'pending', projectAgentReferences: 'pending', selectedLibraryPrompt: 'pending', creationActiveSkill: 'pending',
@@ -87,6 +85,7 @@ export const PROJECT_SESSION_FIELD_ROLES: Readonly<Record<string, Readonly<Recor
   'useCanvasPickModeStore': { request: UI_STATE, returnToList: UI_STATE },
   'useBatchPlanPreviewStore': { plan: { none: '批量生成预览：引用来自节点本身（已在 content 里）' }, running: UI_STATE },
   'useNodeLivePreviewStore': { byNode: { none: '生成中的实时预览帧，不是项目文件' } },
+  'useSavedLinks': { local: { none: '网页链接存成了哪份本机文件。画布节点存过的也在里面，整张算在用，没人用的素材就删不掉了；时间轴正在放哪几份，由 `projectLivenessContent.ts` 单独算' } },
   'useResidentActivityStore': { dotClassName: UI_STATE, label: UI_STATE, dockStatus: UI_STATE, dockFaceStatus: UI_STATE, dockPendingCount: UI_STATE, dockUnreadCount: UI_STATE },
   'useResidentComposerFocusStore': { request: UI_STATE },
   'useProductionRunStore': {

@@ -175,7 +175,7 @@ export function NomiBrowserDialogView({
   webContainerRef,
   webContentBounds,
 }: NomiBrowserDialogViewProps): JSX.Element {
-  useModalInputLayer(true, null, { onEscape: onEscape ?? onClose })
+  useModalInputLayer(true, null, { onEscape: onEscape ?? onClose, priority: 520 })
   const openProjectId = useOpenProjectId()
   const { t } = useTranslation()
   const browserAssetPopoverBounds = React.useMemo(() => {

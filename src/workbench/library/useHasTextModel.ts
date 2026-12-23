@@ -3,6 +3,9 @@ import { subscribeCatalogStore } from '../../config/modelCatalogCache'
 import { getDesktopBridge } from '../../desktop/bridge'
 import { getTextBrain } from '../api/promptLibraryApi'
 
+/** Canvas nodes read the app's existing answer without probing the desktop bridge on mount. */
+export const TextModelAvailability = React.createContext<boolean | null>(null)
+
 /**
  * 「文本大脑是否**已配置**」——库页状态条 / 空库提示行 / 上手清单第一步 / 创作助手错误分支的单一数据源。
  * null = 未知（查询中），不渲染告警（避免闪条）；查询失败同样不报警，状态条只在确证缺失时出现。

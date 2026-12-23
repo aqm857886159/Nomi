@@ -11,10 +11,6 @@
     "count": 3,
     "reason": "素材气泡宿主：contained 时 absolute 560 压在内置浏览器面板里，非 contained 时 fixed 贴角落 2 / 1；该进 popover 档，随内置浏览器那一套一起迁"
   },
-  "src/workbench/assets/AssetMentionSuggestion.ts": {
-    "count": 1,
-    "reason": "@ 素材提及的建议气泡（命令式 fixed，60，挂 body）：该进 popover 档；60 低于顶栏 100，在顶栏带里弹不出来，留待以后迁"
-  },
   "src/workbench/assets/AssetPickerPopover.tsx": {
     "count": 1,
     "reason": "素材选择器气泡的 z 常量 60（覆盖 AnchoredPopover 的默认 popover 档）：该删这份常量走默认档；60 低于顶栏 100，留待以后迁"

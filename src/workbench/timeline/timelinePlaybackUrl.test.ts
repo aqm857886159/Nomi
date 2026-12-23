@@ -35,15 +35,24 @@ function node(): GenerationCanvasNode {
   }
 }
 
+const nothingSaved = new Map<string, string>()
+
 describe('resolveTimelineClipPlaybackUrl', () => {
+  it('存好的那份：来源节点没了也换；节点另有结果时先认节点', () => {
+    const web = 'https://cdn.example.com/other.mp4'
+    const saved = new Map([[web, 'nomi-local://asset/project/assets/generated/other.mp4'], [node().result!.providerUrl!, 'nomi-local://asset/project/assets/generated/older.mp4']])
+    expect(resolveTimelineClipPlaybackUrl(clip(web), [], saved)).toBe(saved.get(web))
+    expect(resolveTimelineClipPlaybackUrl(clip(node().result!.providerUrl!), [node()], saved)).toBe(node().result!.url)
+  })
+
   it('rewrites an old providerUrl timeline clip back to the local persisted asset', () => {
-    expect(resolveTimelineClipPlaybackUrl(clip(node().result!.providerUrl!), [node()])).toBe(
+    expect(resolveTimelineClipPlaybackUrl(clip(node().result!.providerUrl!), [node()], nothingSaved)).toBe(
       'nomi-local://asset/project/assets/generated/video.mp4',
     )
   })
 
   it('keeps the clip url when it does not match the source node result', () => {
-    expect(resolveTimelineClipPlaybackUrl(clip('https://cdn.example.com/other.mp4'), [node()])).toBe(
+    expect(resolveTimelineClipPlaybackUrl(clip('https://cdn.example.com/other.mp4'), [node()], nothingSaved)).toBe(
       'https://cdn.example.com/other.mp4',
     )
   })
@@ -57,11 +66,11 @@ describe('resolveTimelinePlaybackUrls', () => {
       fps: 30,
       scale: 1,
       playheadFrame: 0,
-      tracks: [{ id: 'video', type: 'video', label: 'Video', clips: [clip(providerUrl)] }],
+      tracks: [{ id: 'video', type: 'visual', label: 'Video', clips: [clip(providerUrl)] }],
       textClips: [],
     }
 
-    const resolved = resolveTimelinePlaybackUrls(timeline, [node()])
+    const resolved = resolveTimelinePlaybackUrls(timeline, [node()], nothingSaved)
 
     expect(resolved.tracks[0]?.clips[0]?.url).toBe('nomi-local://asset/project/assets/generated/video.mp4')
     expect(timeline.tracks[0]?.clips[0]?.url).toBe(providerUrl)

@@ -21,8 +21,8 @@ const timeline = (): TimelineState => ({
   scale: 1,
   playheadFrame: 0,
   tracks: [
-    { id: 'imageTrack', type: 'image', label: '图片轨', clips: [] },
-    { id: 'videoTrack', type: 'video', label: '视频轨', clips: [clip('clip-a', '开场', 0, 60), clip('clip-b', '推门', 60, 120)] },
+    { id: 'imageTrack', type: 'visual', label: '图片轨', clips: [] },
+    { id: 'videoTrack', type: 'visual', label: '视频轨', clips: [clip('clip-a', '开场', 0, 60), clip('clip-b', '推门', 60, 120)] },
     { id: 'audioTrack', type: 'audio', label: '音频轨', clips: [] },
   ],
   textClips: [{ id: 'caption-2', text: '旧字幕', style: 'caption', startFrame: 60, endFrame: 90 }],

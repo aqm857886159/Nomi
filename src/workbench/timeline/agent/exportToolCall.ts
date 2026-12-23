@@ -7,13 +7,18 @@ import type { ExportJobSnapshot, ExportJobVerification } from '../../../../elect
 import { EXPORT_STAGES, type ExportStage } from '../../../../electron/export/exportTypes'
 import { requireCapabilityProjectId } from '../../capability/capabilityProjectBinding'
 import { getDesktopBridge } from '../../../desktop/bridge'
-import { exportTimelineToMp4 } from '../../export/exportApi'
+import { exportTimelineToMp4, isExportCancelledError } from '../../export/exportApi'
+import { saveTimelineMedia, TimelineMediaError } from '../../export/timelineMedia'
+import i18n from '../../../i18n'
 import { exportCheckReceipt } from '../../export/exportCopy'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
 import { useWorkbenchStore } from '../../workbenchStore'
 import type { PreviewAspectRatio } from '../../workbenchTypes'
 import { normalizeKernelTimeline, timelineRevision } from '../kernel/timelineKernel'
 import type { TimelineState } from '../timelineTypes'
+
+/** 写类工具 60 秒没回就算失败（verbDeclaration 的 MODEL_TOOL_WRITE_TIMEOUT_MS_VALUE）：给存素材这么久，剩下的留给开任务。 */
+const SAVE_MEDIA_WITHIN_MS = 40_000
 
 type ExportProfileInput = {
   aspectRatio: PreviewAspectRatio
@@ -30,6 +35,8 @@ export type ExportToolRuntime = {
     timeline: TimelineState
     expectedRevision: string
     profile: ExportProfileInput
+    /** 只管开任务之前那一段；任务开了归 cancel_job。 */
+    signal?: AbortSignal
   }): Promise<{ jobId: string; backend: 'filtergraph' | 'webm' }>
   getJob(jobId: string): Promise<ExportJobSnapshot>
   verifyJob(jobId: string): Promise<ExportJobVerification>
@@ -115,7 +122,9 @@ async function scopedJob(runtime: ExportToolRuntime, jobId: string, boundProject
   return snapshot
 }
 
-function defaultStartExport(runtime: Omit<ExportToolRuntime, 'startExport'>, input: Parameters<ExportToolRuntime['startExport']>[0]): Promise<{ jobId: string; backend: 'filtergraph' | 'webm' }> {
+async function defaultStartExport(runtime: Omit<ExportToolRuntime, 'startExport'>, input: Parameters<ExportToolRuntime['startExport']>[0]): Promise<{ jobId: string; backend: 'filtergraph' | 'webm' }> {
+  const generationNodes = runtime.readGenerationNodes()
+  const timeline = await saveTimelineMedia({ ...input, generationNodes })
   let started = false
   let resolveStarted!: (value: { jobId: string; backend: 'filtergraph' | 'webm' }) => void
   let rejectStarted!: (error: unknown) => void
@@ -125,9 +134,9 @@ function defaultStartExport(runtime: Omit<ExportToolRuntime, 'startExport'>, inp
   })
   const completion = exportTimelineToMp4({
     projectId: input.projectId,
-    timeline: input.timeline,
+    timeline,
     ...input.profile,
-    generationNodes: runtime.readGenerationNodes(),
+    generationNodes,
     onJobStarted: (job) => {
       started = true
       resolveStarted(job)
@@ -167,6 +176,7 @@ export async function applyExportToolCall(
   toolName: string,
   args: unknown,
   runtime: ExportToolRuntime = defaultRuntime(),
+  signal?: AbortSignal,
 ): Promise<unknown> {
   const input = asRecord(args)
   if (toolName === 'export_timeline') {
@@ -180,7 +190,17 @@ export async function applyExportToolCall(
     const durationFrames = Math.max(0, ...timeline.tracks.flatMap((track) => track.clips.map((clip) => clip.endFrame)), ...timeline.textClips.map((clip) => clip.endFrame))
     if (durationFrames === 0) return { operation: toolName, accepted: false, code: 'empty_timeline', currentRevision }
     const profile = exportProfile(input, timeline)
-    const started = await runtime.startExport({ projectId, timeline, expectedRevision, profile })
+    const saveInTime = AbortSignal.timeout(SAVE_MEDIA_WITHIN_MS)
+    let started: Awaited<ReturnType<ExportToolRuntime['startExport']>>
+    try {
+      started = await runtime.startExport({ projectId, timeline, expectedRevision, profile, signal: signal ? AbortSignal.any([signal, saveInTime]) : saveInTime })
+    } catch (error) {
+      signal?.throwIfAborted()
+      const refused = { operation: toolName, accepted: false, currentRevision }
+      if (error instanceof TimelineMediaError) return { ...refused, code: 'media_unavailable', message: error.message.slice(0, 4_000) }
+      if (isExportCancelledError(error)) return { ...refused, code: 'media_saving', message: i18n.t('runtime.export.media.stillSaving') }
+      throw error
+    }
     return {
       operation: toolName,
       accepted: true,

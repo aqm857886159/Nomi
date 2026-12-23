@@ -5,9 +5,9 @@ import path from 'node:path'
 import { after, test } from 'node:test'
 import { budget, quote, reserve } from './budget.mjs'
 import { recordChatResponse } from './chat.mjs'
-import { allowReuse, directDeepSeek, kernel, models, seed, selectModels, tasks, workMode } from './fixture.mjs'
+import { allowReuse, directDeepSeek, kernel, loadTimeline, models, saveTimeline, seed, selectModels, tasks, workMode } from './fixture.mjs'
 import { loopback, rehearse } from './rehearsal.mjs'
-import { probe, regeneratedShotUrl, score } from './score.mjs'
+import { probe, regeneratedShotUrl, score, soundAsSaved } from './score.mjs'
 
 const { require: load } = createRequire(import.meta.url)('tsx/cjs/api')
 const dir = fs.mkdtempSync(path.join(import.meta.dirname, 'a0-test-'))
@@ -126,6 +126,21 @@ test('T02 240 → 90 frames + receipt + undo → PASS in request and direct', ()
   check('T02', bad, 'tool_rejected_or_wrong')
 })
 
+test('A saved cut that only passes once loadTimeline has repaired it → FAIL', () => {
+  assert.equal(soundAsSaved(valid.after.timeline), true)
+  for (const [name, damage] of Object.entries({
+    'overlapping captions': t => { t.textClips[1].startFrame = t.textClips[0].endFrame - 10 },
+    'duplicate clip id': t => { video(t)[1].id = video(t)[0].id },
+    'content it cannot read': t => { t.textClips.push({ text: 'no id' }) },
+  })) {
+    const timeline = structuredClone(valid.after.timeline)
+    damage(timeline)
+    assert.equal(kernel.validateTimeline(loadTimeline(timeline).timeline).ok, true, name)
+    assert.equal(soundAsSaved(timeline), false, name)
+    check('T02', { ...valid, after: { ...valid.after, timeline } }, 'tool_rejected_or_wrong')
+  }
+})
+
 test('Kernel plans, seeded copies and loopback revision binding', () => {
   for (const id of ['T03', 'T04', 'T07', 'T08']) check(id, rehearse(id, before, mode), null)
   const copy = seed(dir, 'copy')
@@ -138,7 +153,6 @@ test('Kernel plans, seeded copies and loopback revision binding', () => {
 
 test('T06 needs the matching generated receipt, source replacement and undo without an edit_timeline call', () => {
   const { applyRegeneratedResultToClip } = load('../../src/workbench/generationCanvas/model/buildClipFromGenerationNode.ts', import.meta.url)
-  const { updateClipsBySourceNodeId } = load('../../src/workbench/timeline/timelineEdit.ts', import.meta.url)
   const { receiptLine } = load('../../src/workbench/ai/pointer/generationReceiptFacts.ts', import.meta.url)
   const e = rehearse('T06', before, mode)
   const shot = e.after.generationCanvas.nodes.find(n => n.id === 'node-b')
@@ -146,8 +160,11 @@ test('T06 needs the matching generated receipt, source replacement and undo with
   shot.result = { type: 'video', url: 'new.mp4', id: 'new', durationSeconds: 5 }
   assert.equal(receiptLine([shot]).phase, 'generated')
   assert.equal(regeneratedShotUrl(before, e.after), null)
-  e.after.timeline = updateClipsBySourceNodeId(e.after.timeline, shot.id, clip =>
-    applyRegeneratedResultToClip(clip, shot.result, before.timeline.fps))
+  const clip = video(e.after.timeline).find(item => item.sourceNodeId === shot.id)
+  const replaced = kernel.editTimeline(loadTimeline(e.after.timeline).timeline, [{ kind: 'set-source', clipId: clip.id,
+    clip: applyRegeneratedResultToClip(clip, shot.result, before.timeline.fps) }])
+  assert.equal(replaced.ok, true)
+  e.after.timeline = saveTimeline(replaced.timeline, null)
   e.calls = [{ name: 'generate', args: { operationId: 'op-b' }, hasResult: true, isError: false }]
   Object.assign(e, { receipt: true, receiptKind: 'generation-receipt-line', receiptOperationId: 'op-b', undo: before.timeline })
   check('T06', e, null)
@@ -177,8 +194,9 @@ test('T01/T05/T09/T10/T12 require correct sources, duration, mix and aspect', ()
     }
     if (id === 'T09' || id === 'T12') {
       const endFrame = v.at(-1).endFrame
-      t.tracks[2].clips.push({ id: 'music', type: 'audio', sourceNodeId: 'node-s', url: nodes[4].result.url,
-        startFrame: endFrame - 90, endFrame, frameCount: 99, offsetStartFrame: 0, offsetEndFrame: 9, audio: { fadeOutFrames: 15 } })
+      t.tracks[2].clips.push({ id: 'music', type: 'audio', sourceNodeId: 'node-s', label: 'real-narration.mp3', url: nodes[4].result.url,
+        startFrame: endFrame - 90, endFrame, frameCount: 99, offsetStartFrame: 0, offsetEndFrame: 9,
+        audio: { gainDb: 0, muted: false, fadeInFrames: 0, fadeOutFrames: 15 } })
     }
     check(id, e, null)
     v[0].sourceNodeId = 'wrong'

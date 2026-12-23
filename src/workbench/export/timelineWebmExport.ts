@@ -1,3 +1,4 @@
+import { filmFrame } from '../../../electron/shared/filmFrameColors'
 import type { TimelineClip, TimelineState } from '../timeline/timelineTypes'
 import { computeTimelineDuration, resolveActiveClipsAtFrame, resolveActiveTextClipsAtFrame } from '../timeline/timelineMath'
 import type { PreviewAspectRatio } from '../workbenchTypes'
@@ -21,7 +22,6 @@ export type TimelineWebmExportOptions = {
   timeline: TimelineState
   aspectRatio: PreviewAspectRatio
   width?: number
-  background?: string
   mimeType?: string
   autoDownload?: boolean
   signal?: AbortSignal
@@ -51,7 +51,6 @@ type DrawTimelineFrameInput = {
   timeline: TimelineState
   frame: number
   size: ExportCanvasSize
-  background: string
   assets: TimelineAssetCache
 }
 
@@ -66,8 +65,6 @@ const RATIO_SIZE: Record<PreviewAspectRatio, { width: number; height: number }> 
 }
 
 const DEFAULT_EXPORT_WIDTH = 1280
-// WYSIWYG 背景：与预览舞台一致（--nomi-paper = 纯白）。三引擎统一白底，止「WebM 米白 / filtergraph 黑边」分裂。
-const DEFAULT_EXPORT_BACKGROUND = '#ffffff'
 
 export function resolveExportCanvasSize(aspectRatio: PreviewAspectRatio, width = DEFAULT_EXPORT_WIDTH): ExportCanvasSize {
   const ratio = RATIO_SIZE[aspectRatio]
@@ -188,7 +185,7 @@ async function seekFrame(timeline: TimelineState, frame: number, assets: Timelin
 }
 
 // 按 clip 取景把媒体画进帧：与预览 CSS / filtergraph 同一套公式（computeFramedRect）。
-// 超出帧的部分由 canvas 自动裁切（cover/放大），帧内空白露出白底（contain/缩小）。
+// 超出帧的部分由 canvas 自动裁切（cover/放大），帧内空白露出黑底（contain/缩小）。
 function drawFramedMedia(
   context: CanvasRenderingContext2D,
   source: CanvasImageSource,
@@ -231,20 +228,20 @@ function drawClipMedia(
   context.restore()
 }
 
-function fillFrame(context: CanvasRenderingContext2D, size: ExportCanvasSize, color: string): void {
-  context.fillStyle = color
+function fillFrame(context: CanvasRenderingContext2D, size: ExportCanvasSize): void {
+  context.fillStyle = filmFrame.background
   context.fillRect(0, 0, size.width, size.height)
 }
 
 export function drawTimelineFrame(input: DrawTimelineFrameInput): void {
-  const { context, timeline, frame, size, background, assets } = input
+  const { context, timeline, frame, size, assets } = input
   context.clearRect(0, 0, size.width, size.height)
-  fillFrame(context, size, background)
+  fillFrame(context, size)
 
   // Image below video. Preparation and drawing consume the same ordered layers.
   for (const { transition, samples } of frameLayers(timeline, frame)) {
     if (transition) {
-      fillFrame(context, size, transition.backdrop === 'black' ? '#000000' : background)
+      fillFrame(context, size)
       drawClipMedia(context, transition.fromClip, size, assets, transition.outgoingOpacity)
       drawClipMedia(context, transition.toClip, size, assets, transition.incomingOpacity)
     } else if (samples.length) drawClipMedia(context, samples[0].clip, size, assets)
@@ -356,14 +353,7 @@ export async function exportTimelineToWebm(options: TimelineWebmExportOptions): 
         try {
           throwIfWebmCancelled(options.signal)
           await seekFrame(options.timeline, frame, assets, options.signal)
-          drawTimelineFrame({
-            context,
-            timeline: options.timeline,
-            frame,
-            size,
-            background: options.background || DEFAULT_EXPORT_BACKGROUND,
-            assets,
-          })
+          drawTimelineFrame({ context, timeline: options.timeline, frame, size, assets })
           options.onProgress?.({
             status: 'recording',
             frame,

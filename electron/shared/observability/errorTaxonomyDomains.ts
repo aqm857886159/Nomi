@@ -79,6 +79,16 @@ export const GENERATION = {
   unknown: generation('unknown', 'unknown', RETRY_FIRST, false),
 } as const
 
+/** 素材没存成的原因，创作者的下一步各不相同：换一条、等网络好、腾空间、换小一点的。 */
+export const ASSET_IMPORT_FAILURE_REASONS = [
+  'unsupported-kind',
+  'no-disk-space',
+  'over-hard-cap',
+  'link-expired',
+  'link-unreachable',
+  'import-failed',
+] as const
+
 /**
  * lane 命令可能失败的全部原因。**新增一种失败必须在这里加一个码**，并在
  * `src/i18n/locales/agentLaneError.ts` 里给出两种语言的文案 + `LANE_ERROR_TEXT_KEY` 的整键
@@ -404,7 +414,6 @@ const DOMAIN_PROBLEM_CLASSES = {
     approval_denied_by_policy: 'account',
     approval_denied_by_user: 'user',
     tool_cancelled: 'user',
-    surface_authority_denied: 'account',
     coding_access_denied: 'account',
     unknown_tool: 'user',
     question_has_no_one_to_ask: 'user',

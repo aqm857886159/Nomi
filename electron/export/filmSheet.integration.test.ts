@@ -293,6 +293,22 @@ describe("坏在哪里", () => {
     ]);
   }, 60_000);
 
+  it("配乐比画面长，片尾一段黑：说出黑几秒、是哪段配乐撑着；配乐没那么长的不乱点名", async () => {
+    const voice = path.join(root, "long-voice.wav");
+    ffmpeg(["-f", "lavfi", "-i", "aevalsrc='0.3*sin(440*2*PI*t)':s=16000:d=8", voice]);
+    const sound = (id: string, startFrame: number, endFrame: number) => ({ id, assetId: "asset-voice", startFrame, endFrame, sourceStartFrame: 0, sourceEndFrame: endFrame - startFrame });
+    const manifest = film([{ id: "one", file: source("one"), startFrame: 0, endFrame: 60 }, { id: "last", file: source("one"), startFrame: 90, endFrame: 120 }], { endFrame: 210 });
+    manifest.timeline.tracks.push({ id: "audio", kind: "audio", clips: [sound("line", 0, 40), sound("music", 0, 210)] });
+    manifest.assets["asset-voice"] = { id: "asset-voice", kind: "audio", absolutePath: voice };
+    const whole = await look({ manifest });
+    expect(broken(whole).map((row) => [...span(row), row.why])).toEqual([
+      ["缺口", 60, 90, "no picture for 1.0s, after one, before last"],
+      ["缺口", 120, 210, "no picture for 3.0s, after last: the film ends in black because of music, still running after the last picture"],
+    ]);
+    // 只看中间一截时，这一截的结尾不是片尾，不许说成片尾。
+    expect(whyOf(await look({ manifest, range: { startFrame: 100, endFrame: 150 } }), undefined)).toBe("no picture for 1.0s, after last");
+  }, 60_000);
+
   it("只有标题卡、没有画面段的片子也看得到", async () => {
     const manifest = { ...film([]), assets: {} };
     manifest.timeline.durationFrames = manifest.timeline.range.endFrame = 60;

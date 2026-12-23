@@ -1,3 +1,4 @@
+import { filmFrame } from "../shared/filmFrameColors";
 import type { NomiRenderAsset, NomiRenderClip, NomiRenderManifestV1, NomiRenderTrack, NomiRenderTransition } from "./exportManifest";
 import {
   FfmpegFiltergraphError,
@@ -442,13 +443,13 @@ function buildTransitionClipFrame(
 
   filters.push(placeOnTimeline(resolved.clip, sourceLabel, fps, segmentLabel, 0));
   filters.push(framingFilters(framing, profile.width, profile.height, segmentLabel, fittedLabel));
-  filters.push(`color=white:size=${profile.width}x${profile.height}:rate=${fps}:duration=${formatSeconds(duration)}[${backgroundLabel}]`);
+  filters.push(`color=${filmFrame.background}:size=${profile.width}x${profile.height}:rate=${fps}:duration=${formatSeconds(duration)}[${backgroundLabel}]`);
   const { x, y } = framingOverlayPosition(framing);
   filters.push(`[${backgroundLabel}][${fittedLabel}]overlay=x='${x}':y='${y}':eof_action=pass,format=${profile.pixelFormat}[${fullLabel}]`);
   return fullLabel;
 }
 
-// 视觉链：白底 base + 逐单元（单个 clip 或一组转场）按取景 scale → 居中/偏移 overlay（所见即所得）。
+// 视觉链：黑底 base + 逐单元（单个 clip 或一组转场）按取景 scale → 居中/偏移 overlay（所见即所得）。
 // 输出未定型的视觉 label（[vcomposite] 或 [base]），format=pixelFormat 由 compile 收口到链尾一次
 // （避免中间媒体奇数尺寸触发 yuv420p 报错）。返回 { filters, videoLabel }。
 function buildVisualGraph(
@@ -461,8 +462,7 @@ function buildVisualGraph(
   const { profile } = manifest;
   const fps = manifest.timeline.fps;
   const durationSeconds = secondsFromFrames(windows.reduce((sum, window) => sum + window.endFrame - window.startFrame, 0), fps);
-  // 白底 = 与预览舞台一致（--nomi-paper 纯白）；contain 留白边、cover 铺满，三引擎统一。
-  const filters = [`color=white:size=${profile.width}x${profile.height}:rate=${fps}:duration=${formatSeconds(durationSeconds)}[base]`];
+  const filters = [`color=${filmFrame.background}:size=${profile.width}x${profile.height}:rate=${fps}:duration=${formatSeconds(durationSeconds)}[base]`];
   const groupByClipId = new Map<string, VisualTransitionGroup>();
   transitionGroups.forEach((group) => group.clips.forEach((clip) => groupByClipId.set(clip.clip.id, group)));
 

@@ -27,8 +27,8 @@ function timeline(transition: TimelineTransition): TimelineState {
     scale: 1,
     playheadFrame: 0,
     tracks: [
-      { id: 'imageTrack', type: 'image', label: 'Image', clips: [clip('a', 0, 30), clip('b', 30, 60)] },
-      { id: 'videoTrack', type: 'video', label: 'Video', clips: [] },
+      { id: 'imageTrack', type: 'visual', label: 'Image', clips: [clip('a', 0, 30), clip('b', 30, 60)] },
+      { id: 'videoTrack', type: 'visual', label: 'Video', clips: [] },
       { id: 'audioTrack', type: 'audio', label: 'Audio', clips: [] },
     ],
     textClips: [],
@@ -59,7 +59,6 @@ function renderFrame(state: TimelineState, frame: number): { fills: string[]; dr
     timeline: state,
     frame,
     size: { width: 320, height: 180 },
-    background: '#ffffff',
     assets: {
       images: new Map([
         ['asset://a', image('a')],
@@ -76,7 +75,7 @@ describe('drawTimelineFrame transition parity', () => {
   it('composites the held outgoing frame and incoming frame for dissolve', () => {
     const rendered = renderFrame(timeline({ fromClipId: 'a', toClipId: 'b', type: 'dissolve', durationFrames: 10 }), 35)
 
-    expect(rendered.fills).toEqual(['#ffffff', '#ffffff'])
+    expect(rendered.fills).toEqual(['black', 'black'])
     expect(rendered.draws).toEqual([
       { source: 'a', alpha: 1 },
       { source: 'b', alpha: 0.5 },
@@ -86,7 +85,7 @@ describe('drawTimelineFrame transition parity', () => {
   it('renders the black midpoint for fade-through-black', () => {
     const rendered = renderFrame(timeline({ fromClipId: 'a', toClipId: 'b', type: 'fade', durationFrames: 10 }), 35)
 
-    expect(rendered.fills).toEqual(['#ffffff', '#000000'])
+    expect(rendered.fills).toEqual(['black', 'black'])
     expect(rendered.draws).toEqual([])
   })
 
@@ -96,7 +95,7 @@ describe('drawTimelineFrame transition parity', () => {
       35,
     )
 
-    expect(rendered.fills).toEqual(['#ffffff'])
+    expect(rendered.fills).toEqual(['black'])
     expect(rendered.draws).toEqual([{ source: 'b', alpha: 1 }])
   })
 })
