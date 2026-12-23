@@ -6,8 +6,8 @@ import { createStageClock, judgeBudget, LAB_BUDGET_MS } from './labBudget.mjs'
 const MIN = 60_000
 
 describe('设计实验室时间预算', () => {
-  it('预算是 30 分钟，留给 CI 的 40 分钟超时足够的余量', () => {
-    expect(LAB_BUDGET_MS).toBe(30 * MIN)
+  it('预算是 36 分钟（临时，留给 CI 的 40 分钟超时余量；末行孤字挪到 Linux 后改回 30 分钟）', () => {
+    expect(LAB_BUDGET_MS).toBe(36 * MIN)
   })
 
   it('正常耗时判绿（main 上平时 6–9 分钟）', () => {
@@ -21,12 +21,12 @@ describe('设计实验室时间预算', () => {
     expect(verdict.ok).toBe(false)
     expect(verdict.culprit).toBe('短末行（逐格）')
     expect(verdict.message).toContain('超在「短末行（逐格）」（这一道 31.0 分）')
-    expect(verdict.message).toContain('预算 30.0 分')
+    expect(verdict.message).toContain('预算 36.0 分')
     expect(verdict.message).toContain('视觉基线：8.0 分')
   })
 
   it('刚好等于预算不算超', () => {
-    expect(judgeBudget([{ name: 'a', ms: 30 * MIN }]).ok).toBe(true)
+    expect(judgeBudget([{ name: 'a', ms: 36 * MIN }]).ok).toBe(true)
   })
 
   it('运行中到点：不等这一道跑完就报，点名正在跑的那一道', () => {
@@ -43,7 +43,7 @@ describe('设计实验室时间预算', () => {
     stages.begin('视觉基线')
     clock = 8 * MIN
     stages.begin('短末行（逐格）')
-    clock = 30 * MIN + 1
+    clock = 36 * MIN + 1
     timers[0].fn()
     expect(exceeded.ok).toBe(false)
     expect(exceeded.culprit).toBe('短末行（逐格）')
