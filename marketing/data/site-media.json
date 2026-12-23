@@ -611,6 +611,38 @@
     }
   },
   {
+    "source": "skills/h3-acting-facs/assets/cover.jpg",
+    "sourceHash": "d8830b702537b03d",
+    "files": {
+      "640": "/assets/library/h3-acting-facs-640.webp",
+      "1280": "/assets/library/h3-acting-facs-1280.webp"
+    }
+  },
+  {
+    "source": "skills/kling-official-guide/assets/cover.jpg",
+    "sourceHash": "8623b9288edefac9",
+    "files": {
+      "640": "/assets/library/kling-official-guide-640.webp",
+      "1280": "/assets/library/kling-official-guide-1280.webp"
+    }
+  },
+  {
+    "source": "skills/minimax-media-official-guide/assets/cover.jpg",
+    "sourceHash": "424539ce44249f8c",
+    "files": {
+      "640": "/assets/library/minimax-media-official-guide-640.webp",
+      "1280": "/assets/library/minimax-media-official-guide-1280.webp"
+    }
+  },
+  {
+    "source": "skills/pixverse-official-guide/assets/cover.jpg",
+    "sourceHash": "0e08fa6bded6c153",
+    "files": {
+      "640": "/assets/library/pixverse-official-guide-640.webp",
+      "1280": "/assets/library/pixverse-official-guide-1280.webp"
+    }
+  },
+  {
     "source": "skills/seedance-2-prompt-guide/assets/cover.png",
     "sourceHash": "26e44f7a27d46d92",
     "files": {
@@ -634,6 +666,14 @@
     "fileHashes": {
       "640": "b496cdc7df657197",
       "1280": "2b3dcaf7cb0019e5"
+    }
+  },
+  {
+    "source": "skills/wan-official-guide/assets/cover.jpg",
+    "sourceHash": "0633a305409f1dbb",
+    "files": {
+      "640": "/assets/library/wan-official-guide-640.webp",
+      "1280": "/assets/library/wan-official-guide-1280.webp"
     }
   },
   {
