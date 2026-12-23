@@ -674,27 +674,14 @@ jobs:
   # 红了把 test-results（每格 -actual/-expected/-diff）与本机身份 runner.json 打包上传，
   # 本地 `pnpm run design-lab:accept -- --run <运行号>` 取回；工作流本身不写仓库。
   #
-  # 矩阵（2026-12-14，docs/engineering/direction-checks/2026-12-14-design-lab-per-state-check-budget.md）：
-  # 逐格孤字检查 941 格约 31 分钟（#1931 当时还带着词中断行，本步只留短末行），与视觉基线串在一台机器上 > 40 分钟被取消。
-  # H4：像素基线与短末行第 1 片共用安装，三片仍各用 1 个 worker。
-  # 脚本自带 30 分钟预算，超了会点名是哪一道、多少分钟，抢在 CI 取消之前报出来。
+  # 每格只导航一次。短末行和像素基线共用安装，单 worker 串行执行，分别阻断。
+  # 保留原 visual 检查名，合并收据仍要求该 job 成功。
   design-lab-macos:
-    name: Design Lab (macOS) ${{ matrix.id }}
+    name: Design Lab (macOS) visual
     needs: scope
     if: (github.event_name != 'pull_request' || github.event.pull_request.draft != true) && needs.scope.outputs.visual == 'true'
     runs-on: macos-26
     timeout-minutes: 40
-    strategy:
-      # 一片红不取消其余片：被取消的片只会留下一个看不出原因的 cancelled。
-      fail-fast: false
-      matrix:
-        include:
-          - id: visual
-            args: --lane orphan --shard 1/3
-          - id: orphan-2of3
-            args: --lane orphan --shard 2/3
-          - id: orphan-3of3
-            args: --lane orphan --shard 3/3
     steps:
       - uses: actions/checkout@v7
         with:
@@ -715,17 +702,16 @@ jobs:
         run: bash scripts/ci-install-chromium.sh
       - name: Design lab orphan lines
         id: orphan
-        run: pnpm run check:design-lab ${{ matrix.args }}
+        run: pnpm run check:design-lab --lane orphan
       # Playwright 会清理上一次的 test-results，像素比对最后跑以保留取证图。
       # 两步各自阻断，短末行失败仍做像素比对，准备失败或取消则不启动。
       - name: Design lab visual baselines
         id: visual
         if: >-
-          !cancelled() && matrix.id == 'visual' &&
+          !cancelled() &&
           (steps.orphan.outcome == 'success' || steps.orphan.outcome == 'failure')
         run: pnpm run check:design-lab --lane visual
       - name: Upload design lab evidence
-        # 只有像素那一片产出可取回的基线图；孤字片的失败清单全在日志里。
         if: failure() && steps.visual.outcome == 'failure'
         uses: actions/upload-artifact@v7
         with:

@@ -16,7 +16,9 @@ import {
   type LocalProjectSummary,
 } from './library/localProjectStore'
 import type { WorkbenchProjectPersistenceService } from './project/projectPersistenceService'
-import { useProjectLeaveAction, useProjectWindowLifecycle } from './project/useProjectWindowLifecycle'
+import {
+  releaseProjectSession, saveBeforeProjectExit, suspendProjectSession, useProjectLeaveAction, useProjectWindowLifecycle,
+} from './project/useProjectWindowLifecycle'
 import { useWorkspaceEvents } from './useWorkspaceEvents'
 import { useWorkbenchStore, type WorkspaceMode } from './workbenchStore'
 import {
@@ -180,7 +182,7 @@ export default function NomiStudioApp(): JSX.Element {
     browserOpenedRef.current = browserOpened
   }, [browserOpened])
 
-  useProjectWindowLifecycle()
+  useProjectWindowLifecycle(activeProject?.id)
 
   // 素材面收敛一次性迁移（幂等）：旧素材盒 localStorage 提示词卡并入主提示词库；同步迁移 0.24 遥测本地标记。
   React.useEffect(() => {
@@ -300,11 +302,7 @@ export default function NomiStudioApp(): JSX.Element {
 
   const hydrateProject = React.useCallback(
     async (projectId: string, options: { replaceUrl?: boolean } = {}) => {
-      // This call synchronously invokes Surface suspend. Its ACK is deliberately
-      // the first await: neither a lazy import nor readLocalProjectAsync may run
-      // while the outgoing project's main route is still executable.
       markProjectOpenStart()
-      const surfaceEpoch = projectSurface.beginHydration()
       const hydrationSequence = ++hydrationSequenceRef.current
       hydratingProjectRef.current = true
       // The old/new Canvas must not accept user writes between disk hydration
@@ -313,9 +311,8 @@ export default function NomiStudioApp(): JSX.Element {
       setView('library')
       setFeedback(null)
       try {
-        await surfaceEpoch.waitUntilSuspended()
+        const surfaceEpoch = await suspendProjectSession(projectSurface, () => hydrationSequence === hydrationSequenceRef.current)
         surfaceEpoch.assertCurrent()
-        if (laneClient.context()) await laneClient.close()
         abandonPendingCanvasWrite()
         clearCommittedProposal()
         const { module, service } = await ensureProjectPersistenceService()
@@ -495,10 +492,7 @@ export default function NomiStudioApp(): JSX.Element {
         platform: getDesktopBridge()?.platform,
         confirm: confirmDialog,
         isActive: (projectId) => activeProjectIdRef.current === projectId,
-        releaseActive: async () => {
-          await projectSurface.releaseCurrent()
-          if (laneClient.context()) await laneClient.close()
-        },
+        releaseActive: () => releaseProjectSession(projectSurface),
         leaveToLibrary: () => {
           activeProjectIdRef.current = null
           setActiveProject(null)
@@ -612,17 +606,14 @@ export default function NomiStudioApp(): JSX.Element {
   const leaveProject = React.useCallback(async () => {
     const unbindPersistence = projectPersistenceUnbindRef.current
     try {
-      const { persistActiveWorkbenchProjectNow } = await import('./project/workbenchProjectSession')
-      await persistActiveWorkbenchProjectNow()
-      await unbindPersistence?.()
+      await saveBeforeProjectExit(unbindPersistence)
     } catch (error: unknown) {
       setActiveProject((project) => project ? { ...project } : project)
       throw error
     }
     if (projectPersistenceUnbindRef.current === unbindPersistence) projectPersistenceUnbindRef.current = null
     try {
-      await projectSurface.releaseCurrent()
-      if (laneClient.context()) await laneClient.close()
+      await releaseProjectSession(projectSurface)
     } catch (error: unknown) {
       logRendererError('project-release-failed', error)
       return
