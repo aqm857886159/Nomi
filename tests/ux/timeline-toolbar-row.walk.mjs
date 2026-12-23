@@ -17,7 +17,7 @@ const shotsDir = walkEvidenceDir()
 process.env.EVIDENCE_DIR ??= shotsDir
 
 /** 生产侧的下限真相源是 workbenchStore.TIMELINE_PANEL_MIN；这里写死同一个数当**独立**对账。 */
-const EXPECTED_MIN_HEIGHT = 95
+const EXPECTED_MIN_HEIGHT = 57
 
 const userDataDir = path.join(root, 'user-data')
 const settingsDir = path.join(root, 'settings')

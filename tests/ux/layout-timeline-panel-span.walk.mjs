@@ -31,7 +31,7 @@ const EXPECTED_SHELL_GUTTER = 8
  * 标尺行 + 一行画面 +「加配乐」那一行」派生）。这里写死同一个数当**独立**对账：走查从 UI 读 aria-valuenow，
  * 两边都错成同一个值的概率远低于抄同一个常量。
  */
-const EXPECTED_DEFAULT_HEIGHT = 269
+const EXPECTED_DEFAULT_HEIGHT = 231
 /** 主窗最小宽（electron/main.ts）之上的一个常规窗口，两态都够宽。 */
 const WINDOW = { width: 1440, height: 920 }
 

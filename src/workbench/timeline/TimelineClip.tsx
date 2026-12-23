@@ -3,17 +3,22 @@ import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '../../utils/cn'
 import type { TimelineClipName } from '../generation/list/storyboardLabels'
+import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
+import type { GenerationFeedback } from '../observability/generationFeedback'
+import { useGenerationFeedback } from '../observability/useGenerationFeedback'
 import { useWorkbenchStore } from '../workbenchStore'
+import { clipSourceNode } from './clipSource'
 import { clipVisibleFrames, frameToPixel, pixelToFrame } from './kernel/timelineGeometry'
 import { buildSnapPoints, heldSnap, resolveSnap, pixelThresholdToFrames, snapLabel, type SnapResult } from './snapping'
 import type { TimelineClip as TimelineClipData } from './timelineTypes'
 import { ClipHint, TimelineClipHead, TimelineClipPicture, TimelineClipWave, type ClipHintTarget } from './TimelineClipLayers'
+import { TimelineGenerationFeedback } from './TimelineGenerationFeedback'
 import { useClipSound, type ClipSound } from './useClipSound'
 import { CLIP_HANDLES_MIN_WIDTH, fullClipName } from './timelineClipFace'
 import { TIMELINE_CLIP_LAYERS, TIMELINE_ROW_HEIGHT, TIMELINE_SEAM_ROW } from './timelinePanelBounds'
 import { useTimelineEditSession } from './timelineGesture'
 import { timelineTimecodePrecise } from './timelineTimecode'
-import { useTimelineClipName } from './useTimelineClipName'
+import { useSpokenClipName, useTimelineClipName } from './useTimelineClipName'
 
 type ClipHandleProps = {
   edge: 'left' | 'right'
@@ -78,12 +83,15 @@ type ClipBodyProps = Required<TimelineClipProps> & {
   name: TimelineClipName
   duration: string
   sound: ClipSound
+  /** 画布上那个节点正在生成或没生成出来。 */
+  feedback: GenerationFeedback | null
+  failure: string
   startLabel: string
   endLabel: string
 }
 
 /** 跟着比例走的都在这里：缩放时每一段只重画这一层。 */
-function ClipBody({ clip, transitionLaneRows, fps, name, duration, sound, startLabel, endLabel, ...hint }: ClipBodyProps & ClipHintTarget): JSX.Element {
+function ClipBody({ clip, transitionLaneRows, fps, name, duration, sound, feedback, failure, startLabel, endLabel, ...hint }: ClipBodyProps & ClipHintTarget): JSX.Element {
   const scale = useWorkbenchStore((state) => state.timeline.scale)
   // 仅订阅"本 clip 是否选中"（布尔），避免选区变化时所有 clip 重渲染
   const isSelected = useWorkbenchStore((state) => state.selectedTimelineClipIds.includes(clip.id))
@@ -227,7 +235,10 @@ function ClipBody({ clip, transitionLaneRows, fps, name, duration, sound, startL
   const height = TIMELINE_ROW_HEIGHT[clip.type]
   const waveHeight = sound.wave === 'none' ? 0 : layers.wave
   const showHandles = width >= CLIP_HANDLES_MIN_WIDTH
+  // 窄得只剩几个像素的段，选中的框往两边让出来，不然找不到选中的是哪一段。
+  const ring = isSelected && !showHandles ? Math.min(0, (width - 10) / 2) : null
   const layer = { clip, left, width }
+  const picture = { top: layers.head, height: height - layers.head - waveHeight }
   const handle = { height: layers.head, selected: isSelected, shown: showHandles, splitMode, width: Math.min(8, width / 3), grab: Math.max(0, Math.min(8, width / 3 - 8)), onTrim: beginResize }
 
   return (
@@ -243,12 +254,13 @@ function ClipBody({ clip, transitionLaneRows, fps, name, duration, sound, startL
       data-source-end-frame={clip.frameCount - clip.offsetEndFrame}
       data-selected={isSelected ? 'true' : 'false'}
       data-dragging={isDragging ? 'true' : 'false'}
+      data-clip-state={failure ? 'failed' : feedback?.active ? 'generating' : undefined}
       style={{
         left,
         top: transitionLaneRows * TIMELINE_SEAM_ROW,
         width,
         height,
-        zIndex: isDragging ? 5 : undefined,
+        zIndex: isDragging ? 5 : ring !== null ? 4 : undefined,
         cursor: splitMode ? 'col-resize' : isDragging ? 'grabbing' : undefined,
       }}
       onClick={(event) => {
@@ -305,13 +317,14 @@ function ClipBody({ clip, transitionLaneRows, fps, name, duration, sound, startL
         className={cn('absolute inset-0 overflow-clip rounded-nomi-sm', clip.type === 'audio' ? 'bg-workbench-audio-wave-bg' : 'bg-workbench-video-wave-bg')}
         style={width < 15 ? { borderRadius: Math.max(1.5, width / 3) } : undefined}
       >
-        {layers.picture ? <TimelineClipPicture {...layer} top={layers.head} height={height - layers.head - waveHeight} /> : null}
+        {layers.picture ? <TimelineClipPicture {...layer} {...picture} /> : null}
+        {layers.picture && feedback?.active ? <TimelineGenerationFeedback feedback={feedback} left={left} width={width} {...picture} /> : null}
         {waveHeight > 0 ? <TimelineClipWave {...layer} height={waveHeight} sound={sound} /> : null}
-        <TimelineClipHead {...layer} height={layers.head} name={name} duration={duration} selected={isSelected} />
+        <TimelineClipHead {...layer} height={layers.head} name={name} duration={duration} selected={isSelected} failure={failure} />
         <TimelineClipHandle edge="left" label={startLabel} {...handle} />
         <TimelineClipHandle edge="right" label={endLabel} {...handle} />
-        {isSelected && !showHandles ? <span className="pointer-events-none absolute inset-0 rounded-[inherit] border-2 border-nomi-ink" aria-hidden="true" /> : null}
       </div>
+      {ring !== null ? <span className="pointer-events-none absolute inset-y-0 rounded-[3px] border-2 border-nomi-ink" style={{ left: ring, right: ring }} aria-hidden="true" /> : null}
       {/* 剪刀模式切点线：橙色虚线 + 剪刀图标，跟随光标 */}
       {splitMode && cutPx !== null ? (
         <span
@@ -347,15 +360,19 @@ function TimelineClip({ clip, transitionLaneRows = 0 }: TimelineClipProps): JSX.
   const name = useTimelineClipName(clip)
   const duration = timelineTimecodePrecise(clipVisibleFrames(clip), fps)
   const sound = useClipSound(clip, fps)
+  const spoken = useSpokenClipName()
+  const feedback = useGenerationFeedback(useGenerationCanvasStore((state) => clipSourceNode(clip, state.nodes)))
+  const failure = feedback?.phase === 'failed' ? t('timelineEditor.toolbar.failed', { clip: spoken(name, true) }) : ''
   // 停上去：哪一镜、多长；全名；波形没读出来时说一声。
   const hint = [
     `${name.shot ? fullClipName({ ...name, title: '' }) : name.title}\u3000${duration}`,
     name.shot && name.title,
+    failure && `${failure}\u3000${feedback?.message ?? ''}`,
     sound.wave === 'unreadable' && !clip.audio?.muted && t('generationCommon.audio.waveformUnreadable'),
   ].filter(Boolean).join('\n')
   return (
     <ClipHint hint={hint}>
-      <ClipBody clip={clip} transitionLaneRows={transitionLaneRows} fps={fps} name={name} duration={duration} sound={sound} startLabel={t('timelineEditor.clip.resizeStart')} endLabel={t('timelineEditor.clip.resizeEnd')} />
+      <ClipBody clip={clip} transitionLaneRows={transitionLaneRows} fps={fps} name={name} duration={duration} sound={sound} feedback={feedback} failure={failure} startLabel={t('timelineEditor.clip.resizeStart')} endLabel={t('timelineEditor.clip.resizeEnd')} />
     </ClipHint>
   )
 }

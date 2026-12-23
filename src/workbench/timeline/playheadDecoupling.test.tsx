@@ -113,7 +113,7 @@ describe('playheadFrame decoupling from state.timeline', () => {
       root.render(
         <MantineProvider env="test">
           <TimelineObserver />
-          <TimelinePanel regionLabel="Timeline" actionLabelPrefix="Timeline" />
+          <TimelinePanel regionLabel="Timeline" />
         </MantineProvider>,
       )
     })

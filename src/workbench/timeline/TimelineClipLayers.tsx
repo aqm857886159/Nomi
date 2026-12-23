@@ -1,5 +1,5 @@
 import React, { type JSX } from 'react'
-import { IconVolumeOff } from '@tabler/icons-react'
+import { IconAlertTriangle, IconVolumeOff } from '@tabler/icons-react'
 import { cn } from '../../utils/cn'
 import { NomiImage } from '../../design/media'
 import { ICON_TIERS } from '../../design/iconTiers'
@@ -8,12 +8,11 @@ import { useFilmstrip } from '../../media/useFilmstrip'
 import { AudioPeakWaveform } from '../generationCanvas/nodes/render/AudioPeakWaveform'
 import type { TimelineClipName } from '../generation/list/storyboardLabels'
 import { clipVisibleFrames } from './kernel/timelineGeometry'
-import { TimelineGenerationFeedback } from './TimelineGenerationFeedback'
 import { CLIP_HANDLES_MIN_WIDTH, timelineClipFace } from './timelineClipFace'
 import { resolveTimelineClipPreviewMedia } from './timelineClipPreview'
 import type { TimelineClip } from './timelineTypes'
 import type { ClipSound } from './useClipSound'
-import { useHiddenLeft, useVisibleSlice } from './timelineViewport'
+import { useHiddenLeft, useHiddenRight, useVisibleSlice } from './timelineViewport'
 
 type LayerProps = {
   clip: TimelineClip
@@ -94,31 +93,39 @@ export function TimelineClipPicture({ clip, left, width, height, top }: LayerPro
   return <div className="absolute inset-x-0 overflow-hidden bg-nomi-ink-10" style={{ top, height }} data-clip-layer="picture" aria-hidden="true">{picture}</div>
 }
 
-export function TimelineClipHead({ clip, name, duration, left, width, height, selected }: LayerProps & { name: TimelineClipName; duration: string; selected: boolean }): JSX.Element {
-  const hidden = useHiddenLeft(left, width)
+export function TimelineClipHead({ clip, name, duration, left, width, height, selected, failure }: LayerProps & {
+  name: TimelineClipName
+  duration: string
+  selected: boolean
+  /** 没生成出来：「镜 06 没生成出来」。 */
+  failure: string
+}): JSX.Element {
+  const hiddenLeft = useHiddenLeft(left, width)
+  const hiddenRight = useHiddenRight(left, width)
   const muted = clip.audio?.muted === true
   // 选中时两边让出把手；太窄没有把手就不用让。
   const padding = selected && width >= CLIP_HANDLES_MIN_WIDTH ? 11 : 6
-  const face = timelineClipFace({ name, duration, width: width - hidden, padding, reserved: muted ? ICON_TIERS.corner.size + 6 : 0 })
+  const iconRoom = ICON_TIERS.corner.size + 6
+  const face = timelineClipFace({ name, duration, width: width - hiddenLeft - hiddenRight, padding, reserved: (muted ? iconRoom : 0) + (failure ? iconRoom : 0), notice: failure })
   const centered = face.mode === 'number'
   return (
     <div
       className={cn(
         'absolute inset-x-0 top-0 flex items-center whitespace-nowrap text-micro font-semibold leading-4',
-        selected ? 'bg-nomi-ink text-nomi-paper' : cn('text-nomi-ink', clip.type === 'audio' ? 'bg-workbench-audio-head' : 'bg-workbench-video-head'),
+        failure ? 'bg-nomi-danger-soft text-nomi-danger-ink' : selected ? 'bg-nomi-ink text-nomi-paper' : cn('text-nomi-ink', clip.type === 'audio' ? 'bg-workbench-audio-head' : 'bg-workbench-video-head'),
         centered && 'justify-center',
       )}
       style={{ height, paddingInline: centered ? 0 : padding }}
       data-clip-layer="head"
       data-clip-name-mode={face.mode}
     >
-      {/* 名字和时长一起贴在看得见的左边：片段右头滚出屏幕，照样看得到多长。 */}
+      {/* 名字贴着看得见的左边，时长贴着看得见的右边：片段哪一头滚出屏幕，两样都还在。 */}
       <span className="sticky flex flex-none items-center gap-1.5" style={{ left: `calc(var(--workbench-timeline-label-width) + ${centered ? 0 : padding}px)` }}>
+        {failure && face.mode !== 'none' && !centered ? <IconAlertTriangle {...ICON_TIERS.corner} className="flex-none" aria-hidden="true" /> : null}
         {face.text ? <span className="truncate" style={{ maxWidth: centered ? undefined : face.textRoom }}>{face.text}</span> : null}
         {muted && face.mode !== 'none' && !centered ? <IconVolumeOff {...ICON_TIERS.corner} className="flex-none" aria-hidden="true" /> : null}
-        <TimelineGenerationFeedback nodeId={clip.sourceNodeId} />
-        {face.showDuration ? <span className={cn('flex-none font-medium tabular-nums', selected ? 'text-nomi-paper' : 'text-nomi-ink-80')}>{duration}</span> : null}
       </span>
+      {face.showDuration ? <span className={cn('sticky ml-auto flex-none font-medium tabular-nums', !failure && !selected && 'text-nomi-ink-80')} style={{ right: padding }}>{duration}</span> : null}
     </div>
   )
 }

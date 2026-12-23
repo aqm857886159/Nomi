@@ -11,10 +11,10 @@ import { savedTrackType, type TimelineState, type TimelineTrack } from './timeli
 const TIMELINE_HOST_TOP_PADDING = 8
 /** 面板顶边线（TimelinePanel 的 `border-t`）。 */
 const TIMELINE_PANEL_BORDER_TOP = 1
-/** 面板上下内边距（TimelinePanel compact 档的 pt-3 + pb-4）。 */
-const TIMELINE_PANEL_PADDING_Y = 12 + 16
-/** 工具条头部行：上下各 pt-2/pb-2，中间是 ControlGroup（1px 边框 + py-1 + --workbench-control-size 32px）。 */
-const TIMELINE_TOOLBAR_ROW = 8 + (1 + 4 + 32 + 4 + 1) + 8
+/** 面板底下留的空（TimelinePanel 的 pb-2）；工具条贴着面板的上左右三边，不另留。 */
+const TIMELINE_PANEL_PADDING_BOTTOM = 8
+/** 工具条那一行（TimelineToolbar 的 h-10，底线算在里面）。 */
+const TIMELINE_TOOLBAR_ROW = 40
 
 /**
  * 下限 = 「只剩头部工具条行」。2026-09-10 真机反馈「时间轴无法向下缩」：旧下限 140 里
@@ -22,7 +22,7 @@ const TIMELINE_TOOLBAR_ROW = 8 + (1 + 4 + 32 + 4 + 1) + 8
  * 这个数就能由「宿主顶缝 + 顶边线 + 头部行 + 面板内边距」派生，而不是拍一个 140（轨道区拿 0 高、自身可滚）。
  */
 export const TIMELINE_PANEL_MIN =
-  TIMELINE_HOST_TOP_PADDING + TIMELINE_PANEL_BORDER_TOP + TIMELINE_PANEL_PADDING_Y + TIMELINE_TOOLBAR_ROW
+  TIMELINE_HOST_TOP_PADDING + TIMELINE_PANEL_BORDER_TOP + TIMELINE_PANEL_PADDING_BOTTOM + TIMELINE_TOOLBAR_ROW
 export const TIMELINE_PANEL_MAX = 300
 
 /** 标尺高。 */
@@ -51,8 +51,8 @@ const TIMELINE_TRACK_SCROLLBAR_RESERVE = 6
  */
 export const timelineSeamRows = (track: TimelineTrack): number => (savedTrackType(track) !== 'audio' && track.clips.length >= 2 ? 1 : 0)
 
-/** 预览页那条（full 档）标尺以上占的高：两条顶边线、pt-[10px] + pb-5、工具条。 */
-const TIMELINE_PREVIEW_CHROME = 2 * TIMELINE_PANEL_BORDER_TOP + 10 + 20 + TIMELINE_TOOLBAR_ROW
+/** 预览页那条除了标尺和各行之外占的高：两条顶边线、工具条、底下的空。 */
+const TIMELINE_PREVIEW_CHROME = 2 * TIMELINE_PANEL_BORDER_TOP + TIMELINE_TOOLBAR_ROW + TIMELINE_PANEL_PADDING_BOTTOM
 
 /** 预览页那条要多高，才不用滚就看得见每一行：有内容的轨、字幕，加上「加一条」那行。 */
 export function timelineHeightForRows({ tracks, textClips }: Pick<TimelineState, 'tracks' | 'textClips'>): number {

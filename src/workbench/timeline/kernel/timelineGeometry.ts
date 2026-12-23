@@ -1,6 +1,6 @@
 import type { TimelineClip } from '../timelineTypes'
 
-const TIMELINE_MAX_SCALE = 16
+export const TIMELINE_MAX_SCALE = 16
 /** 只防除以零。能缩到多小由片长和面板宽算（minTimelineScale），这里不是下限。 */
 const TIMELINE_SCALE_EPSILON = 0.001
 /** 看全片时片子占面板的份额，右边留一点空，看得出片子到头了。 */

@@ -7,7 +7,6 @@ import { enTimelineEditor, zhTimelineEditor } from '../../i18n/locales/timelineE
 import { enTimelinePreview, zhTimelinePreview } from '../../i18n/locales/timelinePreview'
 import type { TimelineState } from '../timeline/timelineTypes'
 import { PanelRail } from './PanelRail'
-import { ControlGroup } from './PreviewControlBar'
 import PreviewInspector from './inspector/PreviewInspector'
 
 const mockState = vi.hoisted(() => ({
@@ -153,36 +152,5 @@ describe('preview and timeline copy', () => {
     ]
     expect(labels(zhTimelineEditor)).toEqual(['图片', '视频', '文字', '配乐', '字幕'])
     expect(labels(enTimelineEditor)).toEqual(['Images', 'Videos', 'Text', 'Music', 'Subtitles'])
-  })
-
-  it('renders ControlGroup as a calm tonal pill with an inline section label instead of a cutout fieldset border', () => {
-    const plain = renderToStaticMarkup(
-      <ControlGroup label={zhTimelineEditor.toolbar.wholeFilm}>
-        <button type="button">Undo</button>
-      </ControlGroup>,
-    )
-    expect(plain).toContain('bg-nomi-ink-05/70')
-    expect(plain).toContain(`aria-label="${zhTimelineEditor.toolbar.wholeFilm}"`)
-    expect(plain).toContain('data-control-scope="film"')
-    expect(plain).not.toContain('-top-[7px]')
-
-    const clipDisabled = renderToStaticMarkup(
-      <ControlGroup label={zhTimelineEditor.toolbar.thisSegment} tone="clip" disabled disabledReason="Select a clip first">
-        <button type="button" disabled>Split</button>
-      </ControlGroup>,
-    )
-    expect(clipDisabled).toContain('title="Select a clip first"')
-    expect(clipDisabled).toContain('data-control-scope="clip"')
-    // 变灰只由按钮自己做一次：整组再淡一层，图标就看不见了。
-    expect(clipDisabled).not.toContain('opacity-')
-    expect(clipDisabled).toContain('bg-nomi-ink-05/70')
-
-    const clipActive = renderToStaticMarkup(
-      <ControlGroup label={zhTimelineEditor.toolbar.thisSegment} tone="clip">
-        <button type="button">Split</button>
-      </ControlGroup>,
-    )
-    expect(clipActive).toContain('bg-workbench-accent-soft')
-    expect(clipActive).toContain('text-workbench-accent')
   })
 })

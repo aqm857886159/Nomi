@@ -5,7 +5,9 @@ import { useWorkbenchStore } from '../workbenchStore'
 import { TIMELINE_PANEL_DEFAULT, TIMELINE_PANEL_MAX, TIMELINE_PANEL_MIN, clampTimelinePanelHeight } from './timelinePanelBounds'
 import { dockCollapsedByDefault, readDockCollapsed, writeDockCollapsed } from '../generation/dockCollapsePrefs'
 
-const source = fs.readFileSync(path.join(process.cwd(), 'src/workbench/timeline/TimelinePanel.tsx'), 'utf8')
+const read = (file: string) => fs.readFileSync(path.join(process.cwd(), 'src/workbench/timeline', file), 'utf8')
+const source = read('TimelinePanel.tsx')
+const toolbar = read('TimelineToolbar.tsx')
 
 /**
  * 原有不变量（本文件既有内容，2026-09-10 工具条改行时保留）：轨道视口必须能纵向滚动。
@@ -25,8 +27,13 @@ describe('timeline panel overflow layout', () => {
     expect(tracksBlock).toContain('overflow-y-auto')
     expect(tracksBlock).not.toContain('overflow-y-hidden')
     expect(source).toContain('const showTextChip = showTextTrack')
-    expect(source).toContain('{showTextTrack ? <TimelineTextTrack /> : null}')
     expect(source).toContain('new ResizeObserver(update)')
+  })
+
+  it('字幕行排在画面和声音上面', () => {
+    const captions = source.indexOf('{showTextTrack ? <TimelineTextTrack /> : null}')
+    expect(captions).toBeGreaterThan(source.indexOf('<TimelineRuler'))
+    expect(captions).toBeLessThan(source.indexOf('<TimelineTrack '))
   })
 })
 
@@ -37,44 +44,30 @@ describe('timeline panel overflow layout', () => {
  * 走查断的是真实 rect 不相交，两条一起才盖住「浮层化回来」这一类。
  */
 describe('时间轴工具条 = 参与布局的头部行', () => {
-  const toolbarBlock = source.slice(
-    source.indexOf("'workbench-timeline__controls'"),
-    source.indexOf('workbench-timeline__tracks'),
-  )
-  /** 滚动区 = 三簇工具那一段（行尾固定槽之前）。 */
-  const scrollerBlock = source.slice(
-    source.indexOf("'workbench-timeline__controls'"),
-    source.indexOf("'workbench-timeline__controls-tail'"),
-  )
-  /** 钉住的行尾槽：帮助 + 收起，跟着面板走、不跟着滚。 */
-  const tailBlock = source.slice(
-    source.indexOf("'workbench-timeline__controls-tail'"),
-    source.indexOf('workbench-timeline__tracks'),
-  )
+  /** 横着滚的那一段；「更多」和「收起」在它后面，钉住不滚。 */
+  const [scrollerBlock, tailBlock] = toolbar.slice(toolbar.indexOf('workbench-timeline__controls-row')).split('workbench-timeline__controls-tail')
 
   it('面板为工具条留了一行（auto）再给轨道区剩余空间', () => {
     expect(source).toContain('grid-rows-[auto_minmax(0,1fr)]')
   })
 
   it('工具条容器不再是绝对定位浮层', () => {
-    expect(toolbarBlock.length).toBeGreaterThan(0)
-    expect(toolbarBlock).not.toMatch(/'absolute /)
-    expect(toolbarBlock).not.toContain('z-[8]')
-    expect(toolbarBlock).not.toContain('backdrop-blur')
+    expect(source.indexOf('<TimelineToolbar')).toBeLessThan(source.indexOf("'workbench-timeline__tracks'"))
+    expect(toolbar).not.toMatch(/['" ](absolute|fixed) /)
+    expect(toolbar).not.toContain('backdrop-blur')
   })
 
-  it('放不下时整行横向滚动，簇内不换行', () => {
-    expect(toolbarBlock).toContain('overflow-x-auto')
-    expect(toolbarBlock).not.toContain('flex-wrap')
+  it('放不下时整行横向滚动，不换行', () => {
+    expect(scrollerBlock).toContain('overflow-x-auto')
+    expect(toolbar).not.toContain('flex-wrap')
   })
 
-  it('三簇 legend 分组与图标原样保留（09-05 合同 §2.7）', () => {
-    for (const key of ['toolbar.thisSegment', 'toolbar.wholeFilm', 'toolbar.view']) {
-      expect(toolbarBlock).toContain(key)
-    }
-    for (const icon of ['IconScissors', 'IconCopy', 'IconTrash', 'IconWand', 'IconArrowBackUp', 'IconArrowForwardUp', 'IconMagnet', 'IconZoomOut', 'IconViewportWide', 'IconZoomIn']) {
-      expect(toolbarBlock).toContain(icon)
-    }
+  it('从左到右：撤销 重做、分割 删除、重新生成、吸附、缩放、更多、收起', () => {
+    const order = ['item="undo"', 'item="redo"', 'item="split"', 'item="delete"', '<ShotSlot', 'item="snap"', 'item="zoom-out"', '<DesignSlider', 'item="zoom-in"', 'item="fit"', 'data-toolbar-item="more"', 'data-timeline-collapse']
+    const row = scrollerBlock + tailBlock
+    const at = order.map((item) => row.indexOf(item))
+    expect(at.every((index) => index >= 0)).toBe(true)
+    expect(at).toEqual([...at].sort((left, right) => left - right))
   })
 
   /**
@@ -84,7 +77,6 @@ describe('时间轴工具条 = 参与布局的头部行', () => {
    * 是一颗无文字的 chevron，用户仍然报「收不回去」。
    */
   it('收起入口钉在行尾固定槽里，不在横向滚动区内', () => {
-    expect(tailBlock.length).toBeGreaterThan(0)
     expect(tailBlock).toContain('data-timeline-collapse="true"')
     expect(scrollerBlock).not.toContain('data-timeline-collapse')
     expect(tailBlock).toContain('flex-none')
@@ -99,31 +91,32 @@ describe('时间轴工具条 = 参与布局的头部行', () => {
 
   it('onCollapse 真的被用上了（不再是下划线弃用形参）', () => {
     expect(source).not.toContain('_onCollapse')
-    expect(source).toContain('onClick={onCollapse}')
+    expect(source).toContain('onCollapse={onCollapse}')
+    expect(tailBlock).toContain('onClick={onCollapse}')
   })
 })
 
 describe('面板高度下限 = 只剩头部行', () => {
-  it('下限比一条轨道更矮，且等于「宿主顶缝 + 顶边线 + 面板内边距 + 工具条行」', () => {
-    // 8(GenerationWorkspace pt-2) + 1(border-t) + 12(pt-3) + 16(pb-4) + 8 + (1+4+32+4+1) + 8
-    expect(TIMELINE_PANEL_MIN).toBe(95)
+  it('下限比一条轨道更矮，且等于「宿主顶缝 + 顶边线 + 工具条行 + 底下留的空」', () => {
+    // 8(GenerationWorkspace pt-2) + 1(border-t) + 40(工具条) + 8(pb-2)
+    expect(TIMELINE_PANEL_MIN).toBe(57)
     expect(TIMELINE_PANEL_MIN).toBeLessThan(140)
   })
 
   /**
-   * 默认高度由内容派生，不拍一个数：外壳 + 内边距 + 工具条行 + 标尺 + 一行画面 + 「加配乐」那一行 + 滚动条占位。
-   * 2026-12-23 起空轨不占行、一行画面是名字 20 + 画面 44 + 波形 20，默认能看全的就是一行画面，
-   * 总高仍是 2026-09-13 真机反馈「拉上来太大了」之后定下的 269。这里的数字独立重算，不 import 那几个常量。
+   * 默认高度由内容派生，不拍一个数：外壳 + 工具条行 + 标尺 + 一行画面 + 「加配乐」那一行 + 滚动条占位。
+   * 2026-12-23 起空轨不占行、一行画面是名字 20 + 画面 44 + 波形 20，默认能看全的就是一行画面；
+   * 工具条从 58 矮到 40、上下内边距收掉以后，同样的内容只要 231（原来 269）。这里的数字独立重算，不 import 那几个常量。
    */
   it('展开态默认高度刚好装下标尺、一行画面和「加配乐」那一行', () => {
     const hostChrome = 8 + 1 // GenerationWorkspace pt-2 + TimelinePanel border-t
-    const padding = 12 + 16 // TimelinePanel compact: pt-3 + pb-4
-    const toolbarRow = 8 + (1 + 4 + 32 + 4 + 1) + 8
+    const padding = 8 // TimelinePanel pb-2
+    const toolbarRow = 40
     const ruler = 24 + 4
     const videoRow = 20 + (20 + 44 + 20) + 6 // 接缝行 + 三层 + 行距
     const addRow = 30
     expect(TIMELINE_PANEL_DEFAULT).toBe(hostChrome + padding + toolbarRow + ruler + videoRow + addRow + 6)
-    expect(TIMELINE_PANEL_DEFAULT).toBe(269)
+    expect(TIMELINE_PANEL_DEFAULT).toBe(231)
     // 默认值必须落在可拖区间里，否则一展开就被 clamp 成另一个数。
     expect(clampTimelinePanelHeight(TIMELINE_PANEL_DEFAULT)).toBe(TIMELINE_PANEL_DEFAULT)
   })

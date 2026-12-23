@@ -53,7 +53,6 @@ export const zhTimelinePreview = {
   showExportedFile: '打开文件夹',
   timeSummary: '{{current}} / {{total}}',
   timelineRegion: '预览时间轴',
-  timelineActionPrefix: '预览时间轴-',
   previewInspector: {
     aria: '属性面板', title: '属性', railLabel: '属性', collapse: '收起属性', expand: '展开属性', wholeFilm: '整片', project: '项目',
     types: { video: '视频片段', image: '图片片段', text: '字幕' },
@@ -143,7 +142,6 @@ export const enTimelinePreview = {
   showExportedFile: 'Show file',
   timeSummary: '{{current}} / {{total}}',
   timelineRegion: 'Preview timeline',
-  timelineActionPrefix: 'Preview timeline - ',
   previewInspector: {
     aria: 'Inspector panel', title: 'Inspector', railLabel: 'Props', collapse: 'Collapse inspector', expand: 'Expand inspector', wholeFilm: 'Whole film', project: 'Project',
     types: { video: 'Video clip', image: 'Image clip', text: 'Subtitle' },

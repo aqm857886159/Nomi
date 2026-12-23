@@ -45,7 +45,7 @@ function SixTracks({ down = 0 }: { down?: number }): JSX.Element {
   return (
     <FixedStage width={860} height={360}>
       <div ref={stage} className="h-full">
-        <TimelinePanel density="full" regionLabel="时间轴" actionLabelPrefix="" showTextTrack />
+        <TimelinePanel density="full" regionLabel="时间轴" showTextTrack />
       </div>
     </FixedStage>
   )

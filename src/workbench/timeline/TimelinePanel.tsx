@@ -1,22 +1,7 @@
-import { useStore } from 'zustand'
 import React, { type JSX } from 'react'
 import { usePointerSession, useTimelineGestureActive } from './timelineGesture'
 import { useTranslation } from 'react-i18next'
-import {
-  IconArrowBackUp,
-  IconArrowForwardUp,
-  IconCopy,
-  IconTrash,
-  IconWand,
-  IconMagnet,
-  IconZoomOut,
-  IconViewportWide,
-  IconZoomIn,
-  IconScissors,
-  IconChevronDown,
-} from '@tabler/icons-react'
 import { useWorkbenchStore } from '../workbenchStore'
-import { WorkbenchIconButton } from '../../design'
 import { TooltipProvider } from '../../design/tooltip'
 import { cn } from '../../utils/cn'
 import { clipSource } from './clipSource'
@@ -32,27 +17,24 @@ import { fitTimelineScale, frameToPixel, pixelToFrame, resolveTimelineRulerEndFr
 import { buildSnapPoints, resolveSnap, pixelThresholdToFrames, snapLabel } from './snapping'
 import { notify } from '../../ui/notificationPolicy'
 import { reportAdoptionOutcome } from '../adoption/adoptionReceipt'
-import { dispatchTimelineShortcut, executeTimelinePanelShortcutAction, registerTimelineHistoryShortcut, isTimelineShortcutsHelpKey } from './timelineShortcuts'
+import { dispatchTimelineShortcut, executeTimelinePanelShortcutAction, registerTimelineHistoryShortcut, isTimelineShortcutsHelpKey, type TimelineShortcutAction } from './timelineShortcuts'
 import { shortcutSurfaceMayHandle } from '../shortcutSurface'
 import { groupTimelineTransitionFeedbackByTrack } from './timelineVisualFeedback'
 import { TimelineContextMenu, type TimelineContextTarget } from './TimelineContextMenu'
 import { TimelineShortcutsDialog } from './TimelineShortcutsDialog'
+import { TimelineToolbar } from './TimelineToolbar'
 import { openTimelineTransitionPicker } from './openTransitionPicker'
-import { ControlGroup } from '../preview/PreviewControlBar'
 
 const WHEEL_ZOOM_FACTOR = 1.24
 
 type TimelinePanelProps = {
   density?: 'compact' | 'full'
   regionLabel: string
-  actionLabelPrefix: string
   /** 是否显示文字轨（字幕/标题卡）。仅预览标签传 true；生成画布底部不传。 */
   showTextTrack?: boolean
   /**
-   * 传了就在工具条行尾渲染「收起时间轴」钮（生成画布传；预览面的时间轴是
+   * 传了工具条最右边才有「收起时间轴」（生成画布传；预览面的时间轴是
    * react-resizable-panels 的一格，没有折叠态，故不传）。
-   * 2026-09-10 之前这个 prop 被接进一个下划线形参从不使用 —— 面板内没有任何收起入口，
-   * 只能靠画布底部把手，用户真机反馈「时间轴无法向下缩」。
    */
   onCollapse?: () => void
 }
@@ -101,10 +83,7 @@ function TimelinePlayheadOverlay({
   )
 }
 
-const CLIP_TOOL_CLASS =
-  'workbench-timeline__tool w-auto min-w-[30px] h-[var(--workbench-control-size)] px-2 inline-grid place-items-center border-0 rounded-[var(--workbench-control-radius)] bg-transparent text-[var(--workbench-muted)] shadow-none cursor-pointer enabled:hover:bg-[var(--workbench-hover)] disabled:text-nomi-ink-30 disabled:opacity-100'
-
-export default function TimelinePanel({ density = 'compact', regionLabel, actionLabelPrefix, showTextTrack = false, onCollapse }: TimelinePanelProps): JSX.Element {
+export default function TimelinePanel({ density = 'compact', regionLabel, showTextTrack = false, onCollapse }: TimelinePanelProps): JSX.Element {
   const { t } = useTranslation()
   const timeline = useWorkbenchStore((state) => state.timeline)
   const selectedClipIds = useWorkbenchStore((state) => state.selectedTimelineClipIds)
@@ -117,10 +96,7 @@ export default function TimelinePanel({ density = 'compact', regionLabel, action
   const setTimelineZoom = useWorkbenchStore((state) => state.setTimelineZoom)
   const splitMode = useWorkbenchStore((state) => state.timelineSplitMode)
   const setTimelineSplitMode = useWorkbenchStore((state) => state.setTimelineSplitMode)
-  const history = useWorkbenchStore(state => state.timelineHistory.temporal)
-  const canUndo = useStore(history, state => state.pastStates.length > 0)
   const undoTimeline = useWorkbenchStore((state) => state.undoTimeline)
-  const canRedo = useStore(history, state => state.futureStates.length > 0)
   const redoTimeline = useWorkbenchStore((state) => state.redoTimeline)
   // 单片工具（分割/复制/微调）作用于"最后选中"的 primary
   const primaryClipId = selectedClipIds.length > 0 ? selectedClipIds[selectedClipIds.length - 1] : ''
@@ -137,9 +113,8 @@ export default function TimelinePanel({ density = 'compact', regionLabel, action
     notify({ identity: `timeline-panel:${density}`, reason: 'editing-action', level: 'inline', type: 'error', message, present: setFeedback })
   }, [density])
 
-  // AI 拼片仍保留在时间轴工具栏；移除空态里的大号「一键拼成初稿」促销条，
-  // 避免在用户尚未准备好时抢占工作区。Agent 后续可在对话中按状态给出建议。
-  const handleAiArrange = React.useCallback(() => {
+  /** 把已经出片、还没排上的镜头按镜号接在后面：工具条「更多」、空轨右键都走这里。 */
+  const handleArrange = React.useCallback(() => {
     setFeedback('')
     void import('../generationCanvas/agent/sendStoryboardToTimeline').then(({ arrangeStoryboardToTimeline }) => {
       return arrangeStoryboardToTimeline(activeStoryboardId ? { storyboardDesignId: activeStoryboardId } : {}).then((result) => {
@@ -211,6 +186,41 @@ export default function TimelinePanel({ density = 'compact', regionLabel, action
   React.useEffect(() => {
     if (!gestureActive) fitTimelineToViewport(durationFrame, contentViewportWidth)
   }, [contentViewportWidth, durationFrame, fitTimelineToViewport, gestureActive])
+  /** 键盘和工具条按钮共用的执行口；不点名哪一段就作用在选中的那段。 */
+  const runAction = React.useCallback((action: TimelineShortcutAction, clipId = primaryClipId) => executeTimelinePanelShortcutAction(action, {
+    primaryClipId: clipId,
+    selectedTextClipId,
+    scale: timeline.scale,
+    fitScale: fitTimelineScale(durationFrame, contentViewportWidth),
+    playheadFrame: useWorkbenchStore.getState().timelinePlayheadFrame,
+    tracks: timeline.tracks,
+    setTimelineSplitMode,
+    setTimelinePlayhead,
+    removeTimelineTextClip,
+    removeSelectedTimelineClips,
+    splitTimelineClip,
+    duplicateTimelineClip,
+    nudgeTimelineClip,
+    toggleSnap: () => setSnapEnabled((enabled) => !enabled),
+    setTimelineZoom,
+    removeTimelineClips: useWorkbenchStore.getState().removeTimelineClips,
+  }), [
+    contentViewportWidth,
+    duplicateTimelineClip,
+    durationFrame,
+    nudgeTimelineClip,
+    primaryClipId,
+    removeSelectedTimelineClips,
+    removeTimelineTextClip,
+    selectedTextClipId,
+    setSnapEnabled,
+    setTimelinePlayhead,
+    setTimelineSplitMode,
+    setTimelineZoom,
+    splitTimelineClip,
+    timeline.scale,
+    timeline.tracks,
+  ])
   React.useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       // 预览(full)与生成(compact)两个 TimelinePanel 因 keep-alive 同时挂载，各注册一个 window keydown。
@@ -221,49 +231,12 @@ export default function TimelinePanel({ density = 'compact', regionLabel, action
         hasPrimaryClip: Boolean(primaryClipId),
         hasSelectedTextClip: Boolean(selectedTextClipId),
         splitMode,
-      }, (action) => executeTimelinePanelShortcutAction(action, {
-        primaryClipId,
-        selectedTextClipId,
-        scale: timeline.scale,
-        fitScale: fitTimelineScale(durationFrame, contentViewportWidth),
-        playheadFrame: useWorkbenchStore.getState().timelinePlayheadFrame,
-        tracks: timeline.tracks,
-        setTimelineSplitMode,
-        setTimelinePlayhead,
-        removeTimelineTextClip,
-        removeSelectedTimelineClips,
-        splitTimelineClip,
-        duplicateTimelineClip,
-        nudgeTimelineClip,
-        toggleSnap: () => setSnapEnabled((enabled) => !enabled),
-        setTimelineZoom,
-        removeTimelineClips: useWorkbenchStore.getState().removeTimelineClips,
-      }), panelRef.current)
+      }, runAction, panelRef.current)
     }
     const unregisterHistory = registerTimelineHistoryShortcut(() => panelRef.current, undoTimeline, redoTimeline)
     window.addEventListener('keydown', onKeyDown)
     return () => { unregisterHistory(); window.removeEventListener('keydown', onKeyDown) }
-  }, [
-    duplicateTimelineClip,
-    undoTimeline,
-    redoTimeline,
-    hasSelection,
-    nudgeTimelineClip,
-    primaryClipId,
-    removeSelectedTimelineClips,
-    removeTimelineTextClip,
-    selectedTextClipId,
-    setTimelineSplitMode,
-    setTimelinePlayhead,
-    splitMode,
-    splitTimelineClip,
-    setSnapEnabled,
-    setTimelineZoom,
-    contentViewportWidth,
-    durationFrame,
-    timeline.scale,
-    timeline.tracks,
-  ])
+  }, [hasSelection, primaryClipId, redoTimeline, runAction, selectedTextClipId, splitMode, undoTimeline])
 
   const rulerContentRef = React.useRef<HTMLDivElement | null>(null)
   // hover 幽灵播放头：预告点击落点的半透明竖线。拖动中（buttons>0）与剪刀模式下隐藏（后者有 clip 级切点线）。
@@ -372,88 +345,20 @@ export default function TimelinePanel({ density = 'compact', regionLabel, action
         'workbench-timeline',
         'relative min-w-0 min-h-0 h-full grid grid-rows-[auto_minmax(0,1fr)]',
         'bg-[var(--workbench-surface-solid)] border-t border-nomi-line-soft',
-        'shadow-[0_-1px_0_var(--workbench-bevel)] overflow-hidden',
-        density === 'full' ? 'px-[18px] pt-[10px] pb-5' : 'px-4 pt-3 pb-4',
+        'shadow-[0_-1px_0_var(--workbench-bevel)] overflow-hidden pb-2',
       )}
       data-density={density}
       aria-label={regionLabel}
       style={{ '--workbench-timeline-content-width': `${rulerWidth}px` } as React.CSSProperties}
     >
-      {/*
-        工具条是**独立头部行**，不是浮层。2026-09-10 真机反馈「右上角的功能栏和下面有遮挡」：
-        原写法 `absolute top right z-[8]`，标尺与首轨从没给它留过行，面板一窄就压在内容上。
-        近邻做法同形：OpenCut `apps/web/src/timeline/components/timeline-toolbar.tsx:71-72`
-        也是「可横向滚动的容器 + 一行 flex」，由 `index.tsx:439` 当兄弟节点排在轨道区之上。
-        簇内不换行（ControlGroup 自带 flex-none），整行放不下时横向滚动。
-      */}
-      {/*
-        行尾那一槽（帮助 + 收起）**钉住**，只有三簇工具在滚。
-        2026-09-13 真机反馈「不小心点了下面的时间轴收不回去了」：收起钮自 09-10 起就在，
-        但它排在十几颗同款 icon 钮之后、住在这条 `overflow-x-auto` 里——面板一窄它第一个
-        被滚出视口，用户能看见的就只有「收不回去」。属「说坏了其实是找不到」那一族
-        （docs/lessons/group-says-broken-usually-means-undiscoverable.md）。
-        修在这一层而不是「把行做宽」：滚动是三簇工具的正当行为，**面板级动作不该跟着滚**。
-      */}
-      <div className={cn(
-        'workbench-timeline__controls-row',
-        'flex min-w-0 items-stretch gap-2',
-      )}>
-      <div className={cn(
-        'workbench-timeline__controls',
-        'flex min-w-0 flex-1 items-center gap-2 pt-2 pb-2',
-        'overflow-x-auto overflow-y-hidden',
-        '[scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
-      )} role="toolbar" aria-label={t('timelineEditor.toolbarLabel')} data-timeline-toolbar-row="true">
-        <div className="workbench-timeline__clip-tools flex-none">
-        <ControlGroup label={t('timelineEditor.toolbar.thisSegment')} tone="clip" disabled={!hasSelection} disabledReason={t('timelineEditor.clipToolsHint')}>
-          <WorkbenchIconButton className={CLIP_TOOL_CLASS} label={t('timelineEditor.context.split')} title={t('timelineEditor.context.splitShortcut')} icon={<IconScissors size={14} />} disabled={!primaryClipId} onClick={() => primaryClipId && splitTimelineClip(primaryClipId, useWorkbenchStore.getState().timelinePlayheadFrame)} />
-          <WorkbenchIconButton className={CLIP_TOOL_CLASS} label={t('timelineEditor.context.duplicate')} title={t('timelineEditor.context.duplicateShortcut')} icon={<IconCopy size={14} />} disabled={!primaryClipId} onClick={() => duplicateTimelineClip(primaryClipId)} />
-          <WorkbenchIconButton className={CLIP_TOOL_CLASS} label={t('timelineEditor.context.delete')} title={t('timelineEditor.context.deleteShortcut')} icon={<IconTrash size={14} />} disabled={!hasSelection} onClick={() => removeSelectedTimelineClips()} />
-        </ControlGroup>
-        </div>
-        <ControlGroup label={t('timelineEditor.toolbar.wholeFilm')}>
-          <WorkbenchIconButton className={CLIP_TOOL_CLASS} label={t('timelineEditor.aiArrange')} title={t('timelineEditor.aiArrangeShortcut')} icon={<IconWand size={14} />} onClick={handleAiArrange} />
-          <WorkbenchIconButton className={CLIP_TOOL_CLASS} label={t('timelineEditor.undo')} title={t('timelineEditor.undoShortcut')} icon={<IconArrowBackUp size={14} />} disabled={!canUndo} onClick={() => undoTimeline()} />
-          <WorkbenchIconButton className={CLIP_TOOL_CLASS} label={t('timelineEditor.redo')} title={t('timelineEditor.redoShortcut')} icon={<IconArrowForwardUp size={14} />} disabled={!canRedo} onClick={() => redoTimeline()} />
-        </ControlGroup>
-        <ControlGroup label={t('timelineEditor.toolbar.view')}>
-          <WorkbenchIconButton className={cn(CLIP_TOOL_CLASS, snapEnabled && 'bg-[var(--workbench-accent-soft)] text-[var(--workbench-accent)]')} label={t('timelineEditor.snapToggle')} title={t('timelineEditor.snapShortcut')} icon={<IconMagnet size={14} />} onClick={() => setSnapEnabled((value) => !value)} />
-          <WorkbenchIconButton className={CLIP_TOOL_CLASS} label={t('timelineEditor.zoomOut', { prefix: actionLabelPrefix })} title={t('timelineEditor.zoomOutShortcut')} icon={<IconZoomOut size={14} />} onClick={() => setTimelineZoom(timeline.scale / 1.25)} />
-          <WorkbenchIconButton className={CLIP_TOOL_CLASS} label={t('timelineEditor.resetZoom')} title={t('timelineEditor.fitShortcut')} icon={<IconViewportWide size={14} />} onClick={() => setTimelineZoom(fitTimelineScale(durationFrame, contentViewportWidth))} />
-          <WorkbenchIconButton className={CLIP_TOOL_CLASS} label={t('timelineEditor.zoomIn', { prefix: actionLabelPrefix })} title={t('timelineEditor.zoomInShortcut')} icon={<IconZoomIn size={14} />} onClick={() => setTimelineZoom(timeline.scale * 1.25)} />
-          <span className="min-w-8 text-center text-micro tabular-nums opacity-60">{Math.round(timeline.scale * 100)}%</span>
-        </ControlGroup>
-      </div>
-      <div className={cn(
-        'workbench-timeline__controls-tail',
-        'flex flex-none items-center gap-1 pt-2 pb-2 pl-2',
-        'border-l border-[var(--nomi-line-soft)]',
-      )} data-timeline-toolbar-tail="true">
-        <button type="button" className="grid h-7 w-7 flex-none place-items-center rounded-[var(--nomi-radius-sm)] text-micro text-[var(--workbench-muted)] hover:bg-[var(--workbench-hover)]" aria-label={t('timelineEditor.shortcuts.open')} title={t('timelineEditor.shortcuts.open')} onClick={() => setShortcutsOpen(true)}>?</button>
-        {/* 面板内的收起入口。只有真有折叠态的宿主才传 onCollapse，所以预览面不会长出
-            一个按了没反应的钮。09-13 之前它是**无文字的 chevron**，排在一排同款 icon 钮
-            之后——截图里它就在那儿、用户仍然报「收不回去」（公认图形≠这一颗在说什么）。
-            所以补上现役动作词「收起」：一颗带文字的动作钮，不再是一个像「更多」的尖角。 */}
-        {onCollapse ? (
-          <button
-            type="button"
-            className={cn(
-              'inline-flex h-7 flex-none items-center gap-1 rounded-[var(--nomi-radius-sm)] px-2',
-              'border-0 bg-transparent cursor-pointer font-inherit text-micro',
-              'text-[var(--workbench-muted)] transition-colors',
-              'hover:bg-[var(--workbench-hover)] hover:text-[var(--workbench-ink)]',
-            )}
-            data-timeline-collapse="true"
-            aria-label={t('timelineEditor.collapsePanel')}
-            title={t('timelineEditor.collapsePanel')}
-            onClick={onCollapse}
-          >
-            <IconChevronDown size={16} aria-hidden="true" />
-            <span>{t('timelineEditor.collapse')}</span>
-          </button>
-        ) : null}
-      </div>
-      </div>
+      <TimelineToolbar
+        run={runAction}
+        viewportWidth={contentViewportWidth}
+        onRegenerate={handleRegenerate}
+        onArrange={handleArrange}
+        onOpenShortcuts={() => setShortcutsOpen(true)}
+        onCollapse={onCollapse}
+      />
       <div
         className={cn(
           'workbench-timeline__tracks',
@@ -521,7 +426,8 @@ export default function TimelinePanel({ density = 'compact', regionLabel, action
           {/* 所有行自成一层。不然播放头每动一下，浏览器都要把每一段的名字、画面、波形和别处的层重新比一遍，48 段的片主线程要多忙一倍。
               写 will-change 也能成层，但会另起一套叠放次序，裁剪提示就被标尺盖住了。 */}
           <div className="pt-1 [backface-visibility:hidden]">
-            {/* 轨道列表里有几条就画几行，次序照列表；空的那条不占位置。 */}
+            {/* 字幕在最上面，和预览里字压在画面上一个次序；下面轨道列表里有几条就画几行。空的那条不占位置。 */}
+            {showTextTrack ? <TimelineTextTrack /> : null}
             {timeline.tracks.filter((track) => track.clips.length > 0 || track === landingTrack).map((track) => (
               <TimelineTrack
                 key={track.id}
@@ -530,12 +436,11 @@ export default function TimelinePanel({ density = 'compact', regionLabel, action
                 incoming={incoming && trackAccepts(track, incoming.kind) ? incoming : null}
               />
             ))}
-            {showTextTrack ? <TimelineTextTrack /> : null}
             {showAudioChip || showTextChip ? <TimelineSecondaryAddRow showAudio={showAudioChip} showText={showTextChip} /> : null}
           </div>
         </div>
-        {feedback ? <p role="status" data-timeline-action-feedback className="py-1 text-caption text-workbench-danger">{feedback}</p> : null}
-        {contextMenu ? <TimelineContextMenu target={contextMenu.target} x={contextMenu.x} y={contextMenu.y} onClose={() => setContextMenu(null)} onRegenerate={handleRegenerate} onChangeTransition={handleChangeTransition} onArrange={handleAiArrange} onFeedback={presentFeedback} /> : null}
+        {feedback ? <p role="status" data-timeline-action-feedback className="sticky left-0 w-max px-3 py-1 text-caption text-workbench-danger">{feedback}</p> : null}
+        {contextMenu ? <TimelineContextMenu target={contextMenu.target} x={contextMenu.x} y={contextMenu.y} onClose={() => setContextMenu(null)} onRegenerate={handleRegenerate} onChangeTransition={handleChangeTransition} onArrange={handleArrange} onFeedback={presentFeedback} /> : null}
         <TimelineShortcutsDialog opened={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
       </div>
     </section>

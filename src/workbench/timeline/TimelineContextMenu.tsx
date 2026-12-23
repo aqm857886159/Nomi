@@ -45,7 +45,7 @@ export function TimelineContextMenu({
   onFeedback: (message: string) => void
   onRegenerate?: (clipId: string) => void
   onChangeTransition?: (fromClipId: string, toClipId: string) => void
-  /** 空轨上的「AI 拼片」= 工具条那一颗，不是第二条链路。 */
+  /** 空轨上的「按顺序排好镜头」= 工具条「更多」里那一项，不是第二条链路。 */
   onArrange?: () => void
 }): JSX.Element {
   const { t } = useTranslation()
@@ -135,9 +135,9 @@ export function TimelineContextMenu({
     )
   } else {
     // 空轨两项以前都只是 onClose：菜单弹出来、点哪个都没反应。现在它们各自接到既有链路上
-    // ——AI 拼片就是工具条那一颗，「从素材库添加…」把左栏切到素材页（顺带展开左栏）。
+    // ——「按顺序排好镜头」就是工具条「更多」里那一项，「从素材库添加…」把左栏切到素材页（顺带展开左栏）。
     menuItems.push(
-      { id: 'ai-arrange', label: t('timelineEditor.aiArrange'), onClick: () => onArrange?.() },
+      { id: 'arrange', label: t('timelineEditor.toolbar.arrangeShots'), onClick: () => onArrange?.() },
       { id: 'add-from-assets', label: t('timelineEditor.context.addFromAssets'), onClick: () => openPreviewSourceTab('assets') },
     )
   }

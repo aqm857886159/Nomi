@@ -335,7 +335,6 @@ export default function PreviewWorkspace({ active = true, aiCollapsed = false, a
                 <TimelinePanel
                   density="full"
                   regionLabel={t('timelinePreview.timelineRegion')}
-                  actionLabelPrefix={t('timelinePreview.timelineActionPrefix')}
                   showTextTrack
                 />
               </div>

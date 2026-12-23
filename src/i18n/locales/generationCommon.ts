@@ -19,7 +19,6 @@ export const zhGenerationCommon = {
     clipSummary_one: '{{count}} 段 · {{duration}}',
     clipSummary_other: '{{count}} 段 · {{duration}}',
     resizeAssistant: '拖动调整助手宽度',
-    timelineActionPrefix: '生成时间轴-',
   },
   comfyuiCancel: {
     queueOnly: '这版 ComfyUI 只能安全移除排队任务；如果任务已经运行，它会在本地继续完成',
@@ -2146,7 +2145,6 @@ export const enGenerationCommon = {
     clipSummary_one: '1 clip · {{duration}}',
     clipSummary_other: '{{count}} clips · {{duration}}',
     resizeAssistant: 'Drag to resize assistant',
-    timelineActionPrefix: 'Generation timeline - ',
   },
   comfyuiCancel: {
     queueOnly: 'This ComfyUI version can only remove queued jobs safely. A running job will continue locally.',

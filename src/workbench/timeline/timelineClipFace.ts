@@ -32,7 +32,7 @@ export const fullClipName = ({ storyboard, shot, title }: Pick<TimelineClipName,
  * 一段写什么字。窄下去时先丢时长，再丢分镜名、截标题，镜号最后丢（只剩两位数字），再窄就不写。
  * `width` 是看得见的那一截：名字跟着横滚贴在左边，滚出去的部分不算。
  */
-export function timelineClipFace({ name, duration, width, padding = 6, reserved = 0 }: {
+export function timelineClipFace({ name, duration, width, padding = 6, reserved = 0, notice = '' }: {
   name: TimelineClipName
   duration: string
   width: number
@@ -40,8 +40,14 @@ export function timelineClipFace({ name, duration, width, padding = 6, reserved 
   padding?: number
   /** 名字条里别的东西占的宽（静音图标）。 */
   reserved?: number
+  /** 比名字更要紧的一句（「镜 06 没生成出来」）：整句放得下就写它，放不下照旧写名字。 */
+  notice?: string
 }): TimelineClipFace {
   const room = width - 2 * padding - reserved
+  if (notice && textWidth(notice) <= room) {
+    const both = textWidth(notice) + durationWidth(duration) <= room
+    return { mode: 'full', text: notice, textRoom: room - (both ? durationWidth(duration) : 0), showDuration: both }
+  }
   const shotWidth = textWidth(name.shot)
   const short = fullClipName({ ...name, storyboard: '' })
   const showDuration = name.title ? width - reserved >= TITLED_WITH_DURATION_WIDTH : shotWidth + durationWidth(duration) <= room

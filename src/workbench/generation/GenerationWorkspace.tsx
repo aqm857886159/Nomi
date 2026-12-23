@@ -192,7 +192,6 @@ export default function GenerationWorkspace({
               <TimelinePanel
                 density="compact"
                 regionLabel={t('generationCommon.workspace.timelineChunk')}
-                actionLabelPrefix={t('generationCommon.workspace.timelineActionPrefix')}
                 onCollapse={() => setTimelineCollapsed(true)}
               />
             </React.Suspense>

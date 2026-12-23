@@ -36,6 +36,15 @@ export function useHiddenLeft(left: number, width: number): number {
   return React.useSyncExternalStore(viewport.subscribe, () => Math.round(Math.min(width, Math.max(0, viewport.read().left - left))))
 }
 
+/** 这一段有多少像素还在右边屏幕外面。 */
+export function useHiddenRight(left: number, width: number): number {
+  const viewport = React.useContext(TimelineViewportContext)
+  return React.useSyncExternalStore(viewport.subscribe, () => {
+    const now = viewport.read()
+    return Math.round(Math.min(width, Math.max(0, left + width - now.left - now.width)))
+  })
+}
+
 /** 按这么宽一格取整：滚满一格才重画一次。 */
 const SLICE_STEP = 512
 /** 从 `left` 起 `width` 宽的一条里要画的那一截，前后多留至少一格；完全看不见时起止相同。 */

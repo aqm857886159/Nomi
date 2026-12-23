@@ -20,47 +20,6 @@ import { CONTROL_ICON_BUTTON_CLASS } from './previewControlTokens'
 // 契约（设计系统 §4.1 C1/C4）：可点即有效，否则禁用 + 说明为什么。
 // 禁用的 <button> 自己不触发 title，得靠外层 <span title> —— 沿用 NodeGenerationComposer 的既有范式。
 
-/** 一组控件 + 组名。组名是这版的关键：作用域从「猜」变成「写着」。 */
-export function ControlGroup({
-  label,
-  tone = 'plain',
-  disabled = false,
-  disabledReason,
-  children,
-}: {
-  label?: string
-  tone?: 'plain' | 'clip'
-  disabled?: boolean
-  disabledReason?: string
-  children: React.ReactNode
-}): JSX.Element {
-  const group = (
-    <div
-      className={cn(
-        'workbench-preview-player__control-group',
-        'inline-flex flex-none items-center gap-1 rounded-nomi-sm border border-transparent px-2 py-1',
-        tone === 'clip' && !disabled ? 'bg-workbench-accent-soft' : 'bg-nomi-ink-05/70',
-      )}
-      aria-label={label}
-      data-control-scope={tone === 'clip' ? 'clip' : 'film'}
-    >
-      {label ? (
-        <span
-          className={cn(
-            'select-none whitespace-nowrap pl-0.5 pr-1 text-micro font-medium leading-none',
-            tone === 'clip' && !disabled ? 'text-workbench-accent' : 'text-workbench-muted-soft',
-          )}
-        >
-          {label}
-        </span>
-      ) : null}
-      {children}
-    </div>
-  )
-  // 禁用整组时把原因挂在外层 span 上：内部按钮 disabled 后自身 title 不触发（浏览器行为）。
-  return disabled && disabledReason ? <span title={disabledReason} style={{ display: 'contents' }}>{group}</span> : group
-}
-
 const CURRENT_FIELD = '__CURRENT_TIME__'
 
 function PreviewTimecode({
