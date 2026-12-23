@@ -221,7 +221,7 @@ function reservationOf(repository: ReturnType<typeof setupCanvasShots>["reposito
 const ENTRIES = [
   {
     id: "canvas-node",
-    label: "画布节点",
+    label: "单镜画布节点",
     extras: (_model: string) => ({}),
   },
   {
