@@ -487,6 +487,10 @@
       "reason": "能力契约与动词：画布 / 文稿 / 时间轴 / 生成的领域读写、审批语义"
     },
     {
+      "path": "electron/shared/agentCapabilities/seenWriteAdmission.ts",
+      "reason": "能力契约与动词：画布 / 文稿 / 时间轴 / 生成的领域读写、审批语义"
+    },
+    {
       "path": "electron/shared/agentCapabilities/skillWrite.ts",
       "reason": "能力契约与动词：画布 / 文稿 / 时间轴 / 生成的领域读写、审批语义"
     },
