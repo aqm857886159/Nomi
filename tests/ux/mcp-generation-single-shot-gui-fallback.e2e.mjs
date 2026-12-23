@@ -13,7 +13,7 @@ import { expect } from '@playwright/test'
 
 import { launchNomiApp } from './_launchApp.mjs'
 import { makeIsolatedDirs, parseToolResult, repoRoot, spawnMcpStdioClient } from './_mcpJourney.mjs'
-import { writeIsolatedCatalog } from './_mcpJourney.mjs'
+import { writeFakeApimartCatalog } from './_mcpL2Fixture.mjs'
 import { ensureAgentPanelOpen, newProjectEntry, switchWorkspace } from './_shell.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { APPROVAL_CARD, CANVAS_PANEL, INTERVENTION_CONFIRM } from './agent-runtime-walk-support.mjs'
@@ -60,22 +60,14 @@ async function startSemanticProvider() {
   }
 }
 
-function configureSemanticCatalog(settingsDir, origin) {
-  writeIsolatedCatalog(settingsDir, origin)
-  const filePath = path.join(settingsDir, 'model-catalog.json')
-  const catalog = JSON.parse(fs.readFileSync(filePath, 'utf8'))
-  catalog.vendors.find((vendor) => vendor.key === 'apimart').baseUrlHint = origin
-  catalog.models.push({
-    modelKey: 'gpt-image-2', vendorKey: 'apimart', labelZh: '语义图片模型', kind: 'image', enabled: true,
-    onboarding: { addedVia: 'manual', addedAt: new Date().toISOString(), fields: [{ key: 'aspectRatio', displayName: '比例', type: 'select', options: [{ value: '1:1', label: '1:1' }] }] },
-    createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
-  })
-  catalog.mappings.push({
-    id: 'semantic-apimart-image', vendorKey: 'apimart', modelKey: 'gpt-image-2', taskKind: 'text-to-image', name: 'semantic image', enabled: true,
-    create: { method: 'POST', path: '/v1/images/generations', body: {} }, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
-  })
-  catalog.apiKeysByVendor.apimart = { vendorKey: 'apimart', apiKey: 'semantic-fixture-key', enc: 'plain', enabled: true, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }
-  fs.writeFileSync(filePath, JSON.stringify(catalog), 'utf8')
+function fixtureEnv(origin) {
+  return {
+    NOMI_E2E_PRODUCTION_FIXTURE: '1',
+    NOMI_E2E_FIXTURE_BASE_URL: origin,
+    NOMI_E2E_FIXTURE_API_KEY: 'semantic-fixture-key',
+    NOMI_TEST_NETWORK_GUARD: '1',
+    NO_PROXY: '127.0.0.1,localhost',
+  }
 }
 
 function proofFor(token, client) {
@@ -95,30 +87,40 @@ const check = (condition, message) => {
 
 try {
   provider = await startSemanticProvider()
-  configureSemanticCatalog(dirs.settingsDir, provider.origin)
+  writeFakeApimartCatalog(dirs.settingsDir, dirs.userDataDir, provider.origin, { withKey: false })
   gui = await launchNomiApp({
     name: 'mcp-generation-single-shot-gui-fallback',
     userDataDir: dirs.userDataDir,
     settingsDir: dirs.settingsDir,
     projectsDir: dirs.projectsDir,
+    capabilityDir: dirs.capabilityDir,
     env: {
       NOMI_CAPABILITY_DIR: dirs.capabilityDir,
+      ...fixtureEnv(provider.origin),
     },
     args: ['--disable-gpu', '--disable-software-rasterizer'],
     settleMs: 0,
+    syntheticCredentialStorage: true,
   })
   const window = gui.win
   await newProjectEntry(window).click()
   await window.waitForFunction(() => window.location.hash.includes('projectId='), undefined, { timeout: 10_000 })
   const projectId = await window.evaluate(() => new URLSearchParams(window.location.hash.split('?')[1] || '').get('projectId'))
   check(Boolean(projectId), '当前 Nomi 窗口打开了隔离项目')
+  await gui.app.evaluate(async (_electron, root) => {
+    const require = process.mainModule.require.bind(process.mainModule)
+    const { upsertModelCatalogVendorApiKey } = require(`${root}/dist-electron/catalog/catalogStore.js`)
+    upsertModelCatalogVendorApiKey('apimart', { apiKey: 'semantic-fixture-key', enabled: true })
+  }, process.cwd())
 
   const token = fs.readFileSync(path.join(dirs.capabilityDir, 'token'), 'utf8').trim()
   mcp = spawnMcpStdioClient({
     ...dirs,
     clientInfo: { name: 'Codex semantic GUI fallback', version: 'e2e' },
     capabilities: {},
+    syntheticCredentialStorage: true,
     env: {
+      ...fixtureEnv(provider.origin),
       NOMI_MCP_CLIENT: 'codex',
       NOMI_MCP_CLIENT_PROOF: proofFor(token, 'codex'),
     },
@@ -126,14 +128,14 @@ try {
   check(Boolean((await mcp.initialize())?.result), 'MCP stdio 与当前 GUI 建立真实握手')
 
   const opened = parseToolResult(await mcp.callTool('nomi_session_open', {
-    bootstrap: { mode: 'current_project', clientSessionNonce: 'semantic-gui-fallback-session' },
+    bootstrap: { mode: 'current_project' },
   }))
   const leaseHandle = opened.json?.leaseHandle || opened.outcome?.leaseHandle
   check(typeof leaseHandle === 'string' && leaseHandle.length > 20, '一次 session/open 返回可复用的当前项目句柄')
-  check(Array.isArray(opened.json?.effectiveScope) && opened.json.effectiveScope.includes('create'), '句柄默认包含零额度规划权限，不要求用户再复制第二个句柄')
+  check(Array.isArray(opened.json?.effectiveScope) && opened.json.effectiveScope.includes('generation:create'), '句柄默认包含零额度规划权限，不要求用户再复制第二个句柄')
 
   const candidate = {
-    candidateId: 'semantic-gui-candidate', revision: 1, moduleId: 'generation.single-shot', providerId: 'apimart', modelId: 'gpt-image-2', mode: 'text-to-image',
+    candidateId: 'semantic-gui-candidate', revision: 1, moduleId: 'generation.single-shot', providerId: 'apimart', modelId: 'gpt-image-2', mode: 'text_to_image',
     prompt: '一张纸船在湖面上，柔和晨光', parameters: { aspectRatio: '1:1' }, references: [],
   }
   const created = parseToolResult(await mcp.callTool('nomi_operation_plan', { leaseHandle, projectId, candidate }))
@@ -172,8 +174,10 @@ try {
 
   const canvasRunId = readOp.operation?.presentations?.at(-1)?.handOvers?.at(-1)?.canvasRunId
   check(typeof canvasRunId === 'string' && canvasRunId.length > 0, '交接记录带 canvasRunId')
-  const completedRun = parseToolResult(await mcp.callTool('nomi_read', { target: 'run', projectId, runId: canvasRunId }))
-  const artifacts = completedRun.json?.artifacts || completedRun.outcome?.artifacts || []
+  const completedRunRaw = await mcp.callTool('nomi_read', { target: 'run', projectId, runId: canvasRunId })
+  const completedRun = parseToolResult(completedRunRaw)
+  const runData = completedRunRaw?.structuredContent?.nomiRunData || completedRun.json || completedRun.outcome || {}
+  const artifacts = Array.isArray(runData.artifacts) ? runData.artifacts : []
   check(artifacts.length >= 1 && Boolean(artifacts[0]?.artifactId), '终态结果落成可持久化 Artifact')
 
   await window.screenshot({ path: path.join(shotsDir, '02-semantic-complete.png') })
