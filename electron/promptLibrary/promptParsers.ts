@@ -25,13 +25,13 @@ function stripInline(text: string): string {
   return text.replace(/[#*`>]/g, "").trim();
 }
 
-/** **Prompt:** 后的代码块或紧随段落(到下一个标题/分隔/img 为止)。 */
+/** **Prompt:** / **提示词:** 后的代码块或紧随段落(到下一个标题/分隔/img 为止)。 */
 function extractPrompt(block: string): string | null {
-  const fenced = first(block, /\*\*Prompt[^*]*:?\*\*\s*\n+```[a-zA-Z]*\n([\s\S]*?)\n```/);
+  const fenced = first(block, /\*\*(?:Prompt|提示词)[^*]*:?\*\*\s*\n+```[a-zA-Z]*\n([\s\S]*?)\n```/);
   if (fenced) return clean(fenced);
-  const inline = first(block, /\*\*Prompt[^*]*:?\*\*\s*`([^`]+)`/);
+  const inline = first(block, /\*\*(?:Prompt|提示词)[^*]*:?\*\*\s*`([^`]+)`/);
   if (inline) return clean(inline);
-  const para = first(block, /\*\*Prompt[^*]*:?\*\*\s*\n+([\s\S]*?)(?:\n###|\n---|\n<img|\n!\[|\n\*\*|$)/);
+  const para = first(block, /\*\*(?:Prompt|提示词)[^*]*:?\*\*\s*\n+([\s\S]*?)(?:\n###|\n---|\n<img|\n!\[|\n\*\*|$)/);
   return para ? clean(para) : null;
 }
 
@@ -93,6 +93,107 @@ export function parseSeedance2(markdown: string): ParsedPrompt[] {
     const mediaUrl = first(block, /<img[^>]+src="(https:\/\/[^"]+)"/);
     if (!prompt || !mediaUrl) continue;
     out.push({ title: stripInline(head[1]), prompt: clean(prompt), mediaUrl, mediaType: "image" });
+  }
+  return out;
+}
+
+function asNonEmptyString(value: unknown): string | undefined {
+  return typeof value === "string" && value.trim() ? value.trim() : undefined;
+}
+
+function safeJsonCases(rawJson: string): Record<string, unknown>[] {
+  try {
+    const parsed = JSON.parse(rawJson) as { cases?: unknown };
+    return Array.isArray(parsed?.cases) ? (parsed.cases as Record<string, unknown>[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** freestylefly/awesome-gpt-image-2 —— `data/cases.json` + GitHub raw `data/images/*`。 */
+export function parseFreestylefly(rawJson: string, rawBase: string): ParsedPrompt[] {
+  const out: ParsedPrompt[] = [];
+  for (const item of safeJsonCases(rawJson)) {
+    const prompt = asNonEmptyString(item.prompt);
+    const image = asNonEmptyString(item.image);
+    if (!prompt || !image) continue;
+    const mediaUrl = image.startsWith("https://")
+      ? image
+      : `${rawBase}/data/${image.replace(/^\/+/, "")}`;
+    const sourceLabel = asNonEmptyString(item.sourceLabel);
+    const sourceUrl = asNonEmptyString(item.sourceUrl) ?? asNonEmptyString(item.githubUrl);
+    const upstreamId = item.id != null && String(item.id).trim() ? String(item.id).trim() : undefined;
+    const title = asNonEmptyString(item.title) ?? (upstreamId ? `Case ${upstreamId}` : "Untitled");
+    out.push({
+      title: clean(title),
+      prompt: clean(prompt),
+      mediaUrl,
+      mediaType: "image",
+      ...(sourceLabel ? { sourceLabel } : {}),
+      ...(sourceUrl ? { sourceUrl } : {}),
+      ...(upstreamId ? { upstreamId } : {}),
+    });
+  }
+  return out;
+}
+
+/** PicoTrex/Awesome-Nano-Banana-images —— `### 例 N:` / `### 例N：` + `output.*` 封面优先。 */
+export function parsePicoTrex(markdown: string, rawBase: string): ParsedPrompt[] {
+  const out: ParsedPrompt[] = [];
+  for (const block of splitBlocks(markdown, "^###\\s+例\\s*\\d+[:：]")) {
+    const head = block.match(/^###\s+例\s*(\d+)[:：]\s*(.+)/);
+    if (!head) continue;
+    const prompt = extractPrompt(block);
+    if (!prompt) continue;
+    const relImg =
+      first(block, /<img[^>]+src="(images\/[^"]*output\.[^"]+)"/) ||
+      first(block, /<img[^>]+src="(images\/[^"]+)"/);
+    const absImg = first(block, /<img[^>]+src="(https:\/\/[^"]+)"/);
+    const mediaUrl = relImg ? `${rawBase}/${relImg}` : absImg;
+    if (!mediaUrl) continue;
+    const titleLink = head[2].match(/\[([^\]]+)\]\((https?:\/\/[^)]+)\)/);
+    const authorMatch = head[2].match(/by\s*\[([^\]]+)\]/i);
+    const title = stripInline(titleLink ? titleLink[1] : head[2]) || `例 ${head[1]}`;
+    const sourceUrl = titleLink?.[2]?.trim();
+    const sourceLabel = authorMatch?.[1]?.trim();
+    const upstreamId = relImg?.match(/^images\/([^/]+)\//)?.[1] ?? head[1];
+    out.push({
+      title,
+      prompt,
+      mediaUrl,
+      mediaType: "image",
+      ...(sourceLabel ? { sourceLabel } : {}),
+      ...(sourceUrl ? { sourceUrl } : {}),
+      upstreamId,
+    });
+  }
+  return out;
+}
+
+/** LearnPrompt/awesome-seedance —— `data/cases.json` 视频提示词 + 封面海报预览(降级为 image)。 */
+export function parseLearnPromptSeedance(rawJson: string): ParsedPrompt[] {
+  const out: ParsedPrompt[] = [];
+  for (const item of safeJsonCases(rawJson)) {
+    const rawPrompt = asNonEmptyString(item.promptFull);
+    const posterUrl = asNonEmptyString(item.posterUrl);
+    if (!rawPrompt || !posterUrl || !posterUrl.startsWith("https://")) continue;
+    const prompt = clean(rawPrompt).replace(/^prompt\s*[:：]\s*/i, "");
+    if (!prompt) continue;
+    const titleEn = asNonEmptyString(item.titleEn);
+    const upstreamId = asNonEmptyString(item.slug);
+    const sourceLabel = asNonEmptyString(item.creator);
+    const sourceUrl = asNonEmptyString(item.sourceUrl);
+    const title = asNonEmptyString(item.title) ?? titleEn ?? upstreamId ?? "Seedance Case";
+    out.push({
+      title: clean(title),
+      ...(titleEn ? { titleEn: clean(titleEn) } : {}),
+      prompt,
+      mediaUrl: posterUrl,
+      mediaType: "image",
+      ...(sourceLabel ? { sourceLabel } : {}),
+      ...(sourceUrl ? { sourceUrl } : {}),
+      ...(upstreamId ? { upstreamId } : {}),
+    });
   }
   return out;
 }
