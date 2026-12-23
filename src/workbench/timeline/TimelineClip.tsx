@@ -12,7 +12,7 @@ import { TimelineGenerationFeedback } from './TimelineGenerationFeedback'
 import { useClipSound, type ClipSound } from './useClipSound'
 import { useClipState, type ClipState } from './useClipState'
 import { CLIP_HANDLES_MIN_WIDTH, fullClipName } from './timelineClipFace'
-import { TIMELINE_CLIP_LAYERS, TIMELINE_ROW_HEIGHT, TIMELINE_SEAM_ROW } from './timelinePanelBounds'
+import { TIMELINE_CLIP_LAYERS, TIMELINE_ROW_HEIGHT } from './timelinePanelBounds'
 import { useTimelineEditSession } from './timelineGesture'
 import { timelineTimecodePrecise } from './timelineTimecode'
 import { useTimelineClipName } from './useTimelineClipName'
@@ -67,7 +67,10 @@ const TimelineClipHandle = React.memo(function TimelineClipHandle({ edge, label,
 
 type TimelineClipProps = {
   clip: TimelineClipData
-  transitionLaneRows?: number
+  /** 开头有多少帧和前一段叠在一起。 */
+  enterFrames?: number
+  /** 叠的是哪一段；没有就是从黑场进来。 */
+  enterFrom?: TimelineClipData
 }
 
 const EDGE_FIELD = { left: 'startFrame', right: 'endFrame' } as const
@@ -75,7 +78,7 @@ const EDGE_FIELD = { left: 'startFrame', right: 'endFrame' } as const
 const clipNow = (pressed: TimelineClipData): TimelineClipData =>
   useWorkbenchStore.getState().timeline.tracks.flatMap((track) => track.clips).find((item) => item.id === pressed.id) ?? pressed
 
-type ClipBodyProps = Required<TimelineClipProps> & {
+type ClipBodyProps = TimelineClipProps & {
   fps: number
   name: TimelineClipName
   duration: string
@@ -86,7 +89,7 @@ type ClipBodyProps = Required<TimelineClipProps> & {
 }
 
 /** 跟着比例走的都在这里：缩放时每一段只重画这一层。 */
-function ClipBody({ clip, transitionLaneRows, fps, name, duration, sound, state, startLabel, endLabel, ...hint }: ClipBodyProps & ClipHintTarget): JSX.Element {
+function ClipBody({ clip, enterFrames, enterFrom, fps, name, duration, sound, state, startLabel, endLabel, ...hint }: ClipBodyProps & ClipHintTarget): JSX.Element {
   const scale = useWorkbenchStore((state) => state.timeline.scale)
   // 仅订阅"本 clip 是否选中"（布尔），避免选区变化时所有 clip 重渲染
   const isSelected = useWorkbenchStore((state) => state.selectedTimelineClipIds.includes(clip.id))
@@ -252,7 +255,7 @@ function ClipBody({ clip, transitionLaneRows, fps, name, duration, sound, state,
       data-clip-state={state.kind === 'ready' ? undefined : state.kind}
       style={{
         left,
-        top: transitionLaneRows * TIMELINE_SEAM_ROW,
+        top: 0,
         width,
         height,
         zIndex: isDragging ? 5 : ring !== null ? 4 : undefined,
@@ -313,6 +316,7 @@ function ClipBody({ clip, transitionLaneRows, fps, name, duration, sound, state,
         style={width < 15 ? { borderRadius: Math.max(1.5, width / 3) } : undefined}
       >
         {layers.picture ? <TimelineClipPicture key={state.kind === 'lost' ? 'lost' : 'here'} {...layer} {...picture} /> : null}
+        {enterFrames ? <TimelineClipDissolve from={enterFrom} width={Math.min(width, Math.max(6, frameToPixel(enterFrames, scale)))} {...picture} /> : null}
         {layers.picture && state.kind === 'generating' ? <TimelineGenerationFeedback text={state.detail} percent={state.percent} left={left} width={width} {...picture} /> : null}
         {waveHeight > 0 ? <TimelineClipWave {...layer} height={waveHeight} sound={sound} /> : null}
         <TimelineClipHead {...layer} height={layers.head} name={name} duration={duration} selected={isSelected} state={state} />
@@ -349,7 +353,7 @@ function ClipBody({ clip, transitionLaneRows, fps, name, duration, sound, state,
 }
 
 /** 名字、多长、声音这些跟比例无关的在这一层算好，缩放时不重算，提示也不跟着重画。 */
-function TimelineClip({ clip, transitionLaneRows = 0 }: TimelineClipProps): JSX.Element {
+function TimelineClip({ clip, enterFrames, enterFrom }: TimelineClipProps): JSX.Element {
   const { t } = useTranslation()
   const fps = useWorkbenchStore((state) => state.timeline.fps) || 30
   const name = useTimelineClipName(clip)
@@ -365,7 +369,7 @@ function TimelineClip({ clip, transitionLaneRows = 0 }: TimelineClipProps): JSX.
   ].filter(Boolean).join('\n')
   return (
     <ClipHint hint={hint}>
-      <ClipBody clip={clip} transitionLaneRows={transitionLaneRows} fps={fps} name={name} duration={duration} sound={sound} state={state} startLabel={t('timelineEditor.clip.resizeStart')} endLabel={t('timelineEditor.clip.resizeEnd')} />
+      <ClipBody clip={clip} enterFrames={enterFrames} enterFrom={enterFrom} fps={fps} name={name} duration={duration} sound={sound} state={state} startLabel={t('timelineEditor.clip.resizeStart')} endLabel={t('timelineEditor.clip.resizeEnd')} />
     </ClipHint>
   )
 }

@@ -38,37 +38,28 @@ export const TIMELINE_CLIP_LAYERS = {
   video: { head: 20, wave: 20, picture: true },
   audio: { head: 18, wave: 26, picture: false },
 } as const
-/** 接缝圆钮与转场块那一行。叠在同一边界的转场各占一行。 */
-export const TIMELINE_SEAM_ROW = 20
 /** 「加配乐 / 加字幕」那一行。 */
 export const TIMELINE_ADD_ROW_HEIGHT = 30
 /** 横向滚动条。 */
 const TIMELINE_TRACK_SCROLLBAR_RESERVE = 6
-
-/**
- * 能加转场的轨（图片 / 视频、两段以上）片段上方固定留一行，不看当前有没有紧挨的两段：
- * 拖动中邻接关系实时在变，行高跟着变整轨（连同下面的轨）就会跳。
- */
-export const timelineSeamRows = (track: TimelineTrack): number => (savedTrackType(track) !== 'audio' && track.clips.length >= 2 ? 1 : 0)
 
 /** 预览页那条除了标尺和各行之外占的高：两条顶边线、工具条、底下的空。 */
 const TIMELINE_PREVIEW_CHROME = 2 * TIMELINE_PANEL_BORDER_TOP + TIMELINE_TOOLBAR_ROW + TIMELINE_PANEL_PADDING_BOTTOM
 
 /** 预览页那条要多高，才不用滚就看得见每一行：有内容的轨、字幕，加上「加一条」那行。 */
 export function timelineHeightForRows({ tracks, textClips }: Pick<TimelineState, 'tracks' | 'textClips'>): number {
-  const rows = tracks.filter((track) => track.clips.length > 0)
-    .map((track) => TIMELINE_ROW_HEIGHT[savedTrackType(track)] + timelineSeamRows(track) * TIMELINE_SEAM_ROW)
+  const rows: number[] = tracks.filter((track) => track.clips.length > 0).map((track) => TIMELINE_ROW_HEIGHT[savedTrackType(track)])
   if (textClips.length > 0) rows.push(TIMELINE_ROW_HEIGHT.text)
   rows.push(TIMELINE_ADD_ROW_HEIGHT)
   return rows.reduce((sum, height) => sum + height + TIMELINE_ROW_GAP, TIMELINE_PREVIEW_CHROME + TIMELINE_RULER_HEIGHT + TIMELINE_ROWS_TOP)
 }
 
 /**
- * 生成页展开时的默认高度 = 刚好装下标尺、一行画面（带接缝那一行）和「加配乐」那一行，派生而不是拍一个数。
+ * 生成页展开时的默认高度 = 刚好装下标尺、一行画面和「加配乐」那一行，派生而不是拍一个数。
  * 空轨不占行之后默认只剩这几行；多了图片轨、配乐轨就在轨道区里上下滚。
  */
 export const TIMELINE_PANEL_DEFAULT = TIMELINE_PANEL_MIN + TIMELINE_RULER_HEIGHT + TIMELINE_ROWS_TOP
-  + TIMELINE_SEAM_ROW + TIMELINE_ROW_HEIGHT.video + TIMELINE_ROW_GAP + TIMELINE_ADD_ROW_HEIGHT + TIMELINE_TRACK_SCROLLBAR_RESERVE
+  + TIMELINE_ROW_HEIGHT.video + TIMELINE_ROW_GAP + TIMELINE_ADD_ROW_HEIGHT + TIMELINE_TRACK_SCROLLBAR_RESERVE
 
 export function clampTimelinePanelHeight(value: number): number {
   if (!Number.isFinite(value)) return TIMELINE_PANEL_DEFAULT

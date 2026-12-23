@@ -4,6 +4,7 @@ import { IconCheck, IconTrash, IconX } from '@tabler/icons-react'
 import { AnchoredPopover } from '../../design'
 import { useWorkbenchStore } from '../workbenchStore'
 import { cn } from '../../utils/cn'
+import { timelineTimecodePrecise } from './timelineTimecode'
 import type { TimelineTransitionType } from './timelineTypes'
 import type { TimelineTransitionFeedback } from './timelineVisualFeedback'
 
@@ -11,7 +12,7 @@ const TYPES: TimelineTransitionType[] = ['cut', 'dissolve', 'fade', 'match_cut',
 
 /**
  * 转场选择器。**必须走 AnchoredPopover（Portal 到 body）**，不许改回原地 absolute：
- * 它挂在接缝标记上，而标记住在轨道格 `.workbench-timeline-track__clips` 里——那一格是
+ * 它挂在接缝那颗方块上，而方块住在轨道格 `.workbench-timeline-track__clips` 里——那一格是
  * `overflow-hidden`，原地定位会把选择器裁成「时长 − 12f +」一条边，五个类型和「删除转场」
  * 全部露不出来也点不到（2026-09-06 真机撞上；49 个采样点只命中 7 个）。
  * 走查判据在 tests/ux/_assert.mjs 的 expectOverlayReachable，别只断言 toBeVisible。
@@ -24,7 +25,7 @@ export function TimelineTransitionPicker({
 }: {
   feedback: TimelineTransitionFeedback
   fps: number
-  /** 贴哪儿：接缝标记那颗按钮。 */
+  /** 贴哪儿：接缝上那颗方块。 */
   anchorRef: React.RefObject<HTMLElement | null>
   onClose: () => void
 }): JSX.Element {
@@ -71,7 +72,7 @@ export function TimelineTransitionPicker({
           <span>{t('timelineEditor.transition.durationLabel')}</span>
           <span className="inline-flex items-center gap-1">
             <button type="button" aria-label={t('timelineEditor.transition.durationShorter')} title={t('timelineEditor.transition.durationShorter')} className="h-6 w-6 rounded-[var(--nomi-radius-sm)] border border-[var(--workbench-border)]" onClick={() => setTimelineTransition({ ...feedback.transition, durationFrames: Math.max(1, currentDuration - 1) })}>−</button>
-            <output aria-label={t('timelineEditor.transition.durationLabel')} className="min-w-10 text-center font-mono tabular-nums">{t('timelineEditor.transition.durationFrames', { count: currentDuration })}</output>
+            <output aria-label={t('timelineEditor.transition.durationLabel')} className="min-w-10 text-center font-mono tabular-nums">{timelineTimecodePrecise(currentDuration, fps)}</output>
             <button type="button" aria-label={t('timelineEditor.transition.durationLonger')} title={t('timelineEditor.transition.durationLonger')} className="h-6 w-6 rounded-[var(--nomi-radius-sm)] border border-[var(--workbench-border)]" onClick={() => setTimelineTransition({ ...feedback.transition, durationFrames: Math.min(maxFrames, currentDuration + 1) })}>+</button>
           </span>
         </div>

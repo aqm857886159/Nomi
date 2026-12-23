@@ -13,12 +13,11 @@ import { findAppendFrame } from './timelineMath'
 import { decodeTimelineGenerationNodeDragPayload, TIMELINE_GENERATION_NODE_DRAG_MIME, type TimelineIncoming } from './timelineDragPayload'
 import TimelineClip from './TimelineClip'
 import { TimelineTrackHead } from './TimelineTrackHead'
-import { TIMELINE_ROW_HEIGHT, TIMELINE_SEAM_ROW, timelineSeamRows } from './timelinePanelBounds'
+import { TIMELINE_ROW_HEIGHT } from './timelinePanelBounds'
 import { timelineTimecodePrecise } from './timelineTimecode'
 import { savedTrackType, trackAccepts, type TimelineClipType, type TimelineTrack as TimelineTrackData } from './timelineTypes'
 import { notify } from '../../ui/notificationPolicy'
-import TimelineTransitionMarker from './TimelineTransitionMarker'
-import TimelineSeamHandle from './TimelineSeamHandle'
+import { TimelineSeams } from './TimelineSeam'
 import { TimelineShotGaps } from './TimelineShotGap'
 import { useTimelineGestureActive } from './timelineGesture'
 import type { TimelineTransitionFeedback } from './timelineVisualFeedback'
@@ -45,15 +44,12 @@ function TimelineTrack({ track, transitionFeedback = [], incoming = null }: Time
     () => [...track.clips].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
     [track.clips],
   )
-  const transitionRowsAtBoundary = new Map<number, number>()
-  const laidOutTransitionFeedback = transitionFeedback.map((feedback) => {
-    const stackRow = transitionRowsAtBoundary.get(feedback.boundaryFrame) ?? 0
-    transitionRowsAtBoundary.set(feedback.boundaryFrame, stackRow + 1)
-    return { feedback, stackRow }
-  })
-  // 接缝圆钮与转场块同住片段上方这一行。
-  const transitionLaneRows = Math.max(timelineSeamRows(track), ...transitionRowsAtBoundary.values())
+  // 真起作用的转场画在后一段开头，占多长画多宽。硬切没有长度，不画。
+  const entering = new Map(transitionFeedback.flatMap(({ transition, exportSupported, durationFrames }) => (
+    exportSupported && durationFrames ? [[transition.toClipId, { frames: durationFrames, from: transition.type === 'dissolve' ? track.clips.find((clip) => clip.id === transition.fromClipId) : undefined }] as const] : []
+  )))
   const gestureActive = useTimelineGestureActive()
+  const splitMode = useWorkbenchStore((state) => state.timelineSplitMode)
   // 只订阅渲染真正用到的 scale/fps，**不订阅整条 timeline**：播放推进每帧换 timeline 引用，
   // 订阅整条会让本轨道（连同所有 clip）每帧重渲；playhead 由独立 overlay 订阅 playheadFrame。
   const scale = useWorkbenchStore((state) => state.timeline.scale)
@@ -146,8 +142,6 @@ function TimelineTrack({ track, transitionFeedback = [], incoming = null }: Time
     [handleAssetDrop, wantedStart, rejectWrongType, presentFeedback, fps, track, t],
   )
 
-  const laneHeight = TIMELINE_ROW_HEIGHT[trackType] + transitionLaneRows * TIMELINE_SEAM_ROW
-
   return (
     <div
       className="workbench-timeline-track mb-1.5"
@@ -155,7 +149,7 @@ function TimelineTrack({ track, transitionFeedback = [], incoming = null }: Time
       data-track-type={trackType}
       data-track-id={track.id}
     >
-      <div className="flex" style={{ height: laneHeight }}>
+      <div className="flex" style={{ height: TIMELINE_ROW_HEIGHT[trackType] }}>
         <TimelineTrackHead kind={trackType} track={track} />
         <div
           ref={clipsRef}
@@ -200,29 +194,11 @@ function TimelineTrack({ track, transitionFeedback = [], incoming = null }: Time
               </span>
             </div>
           ) : null}
-          {gestureActive ? null : track.clips.slice(0, -1).map((clip, index) => {
-            const next = track.clips[index + 1]
-            // 两边都放得下一颗圆钮才画，不然看全片时一排圆钮叠成一团。
-            return next && clip.endFrame === next.startFrame && Math.min(frameToPixel(clip.endFrame - clip.startFrame, scale), frameToPixel(next.endFrame - next.startFrame, scale)) >= TIMELINE_SEAM_ROW ? (
-              <TimelineSeamHandle key={`seam:${clip.id}:${next.id}`} track={track} from={clip} to={next} scale={scale} />
-            ) : null
-          })}
           {gestureActive || trackType === 'audio' ? null : <TimelineShotGaps track={track} height={TIMELINE_ROW_HEIGHT[trackType]} onFailure={presentFeedback} />}
           {clipsInDomOrder.map((clip) => (
-            <TimelineClip key={clip.id} clip={clip} transitionLaneRows={transitionLaneRows} />
+            <TimelineClip key={clip.id} clip={clip} enterFrames={entering.get(clip.id)?.frames} enterFrom={entering.get(clip.id)?.from} />
           ))}
-          {/* key 只认接缝身份（哪两段之间），**不能**带上转场类型：标记自己揣着选择器的开合状态，
-              key 里含 type 时「在选择器里换个类型」就换了 key → React 卸载重挂 → 选择器当场消失，
-              用户想接着改时长得再点开一次。接缝的身份是 from→to，类型只是它的值。 */}
-          {laidOutTransitionFeedback.map(({ feedback, stackRow }) => (
-            <TimelineTransitionMarker
-              key={`${feedback.transition.fromClipId}:${feedback.transition.toClipId}`}
-              feedback={feedback}
-              fps={fps}
-              scale={scale}
-              stackRow={stackRow}
-            />
-          ))}
+          {trackType === 'audio' ? null : <TimelineSeams track={track} kind={trackType} transitions={transitionFeedback} still={!gestureActive && !splitMode} />}
         </div>
       </div>
       {feedback ? <p role="status" data-timeline-track-feedback className="sticky left-[var(--workbench-timeline-label-width)] ml-[var(--workbench-timeline-label-width)] w-max py-1 text-caption text-workbench-danger">{feedback}</p> : null}

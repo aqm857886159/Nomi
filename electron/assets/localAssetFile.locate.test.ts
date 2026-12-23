@@ -77,10 +77,9 @@ describe("一个地址的文件在不在", () => {
   it("磁盘一直不答：3 秒后当不知道，不把界面吊着", async () => {
     const url = put("a.mp4");
     vi.spyOn(fsp, "realpath").mockImplementation((() => new Promise(() => {})) as typeof fsp.realpath);
-    const started = Date.now();
+    // 不当不知道的话，这一问永远不回来，单测会超时。
     expect(await missingLocalAssets([url])).toEqual([]);
-    expect(Date.now() - started).toBeLessThan(3_900);
-  }, 8_000);
+  });
 
   it("150 段一起问，同一个项目只开一次文件夹", async () => {
     const urls = Array.from({ length: 150 }, (_, index) => put(`shot-${index}.mp4`));

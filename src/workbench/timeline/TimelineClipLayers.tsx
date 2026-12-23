@@ -59,6 +59,12 @@ export function TimelineClipWave({ clip, left, width, height, sound }: LayerProp
   )
 }
 
+/** 胶片条里离素材这一帧最近的那一格。 */
+function filmstripCell({ url, tiles }: { url: string; tiles: number }, clip: TimelineClip, sourceFrame: number): React.CSSProperties {
+  const shown = Math.min(tiles - 1, Math.floor((sourceFrame / Math.max(1, clip.frameCount)) * tiles))
+  return { backgroundImage: `url(${JSON.stringify(url)})`, backgroundSize: `${tiles * 100}% 100%`, backgroundPosition: `${(shown / (tiles - 1)) * 100}% 0` }
+}
+
 /** 画面层：视频按原比例一格一格铺，每格是它所在那一刻的真画面，裁剪就是换一截；图片原比例重复。 */
 export function TimelineClipPicture({ clip, left, width, height, top }: LayerProps & { top: number }): JSX.Element {
   const slice = useVisibleSlice(left, width)
@@ -67,20 +73,18 @@ export function TimelineClipPicture({ clip, left, width, height, top }: LayerPro
   const [stillLoaded, setStillLoaded] = React.useState('')
   let picture: React.ReactNode = null
   if (filmstrip?.status === 'ready') {
-    const { url, tiles, tileAspect } = filmstrip
-    const tile = height * tileAspect
+    const tile = height * filmstrip.tileAspect
     // 只放得下一小条时露出画面中间，不露左边缘。
     const shift = width < tile / 2 ? (width - tile) / 2 : 0
     const framesPerPixel = clipVisibleFrames(clip) / width
     picture = Array.from({ length: Math.max(0, Math.ceil(slice.to / tile) - Math.floor(slice.from / tile)) }, (_, offset) => {
       const index = Math.floor(slice.from / tile) + offset
       const sourceFrame = clip.offsetStartFrame + Math.min(width, (index + 0.5) * tile) * framesPerPixel
-      const shown = Math.min(tiles - 1, Math.floor((sourceFrame / Math.max(1, clip.frameCount)) * tiles))
       return (
         <span
           key={index}
           className="absolute inset-y-0 bg-no-repeat"
-          style={{ left: shift + index * tile, width: tile + 0.5, backgroundImage: `url(${JSON.stringify(url)})`, backgroundSize: `${tiles * 100}% 100%`, backgroundPosition: `${(shown / (tiles - 1)) * 100}% 0` }}
+          style={{ left: shift + index * tile, width: tile + 0.5, ...filmstripCell(filmstrip, clip, sourceFrame) }}
         />
       )
     })
@@ -92,6 +96,27 @@ export function TimelineClipPicture({ clip, left, width, height, top }: LayerPro
     )
   }
   return <div className="absolute inset-x-0 overflow-hidden bg-nomi-ink-10" style={{ top, height }} data-clip-layer="picture" aria-hidden="true">{picture}</div>
+}
+
+/** 和前一段叠着的那几帧：左下是前一段还没退完的最后一格，蒙一层白，夜戏里也看得出；右上是这一段。没有前一段就是从黑场进来。 */
+export function TimelineClipDissolve({ from, width, top, height }: { from: TimelineClip | undefined; width: number; top: number; height: number }): JSX.Element {
+  const filmstrip = useFilmstrip(from?.type === 'video' ? from.url : '')
+  const still = from ? resolveTimelineClipPreviewMedia(from) : null
+  const last = from && filmstrip?.status === 'ready'
+    ? { width: height * filmstrip.tileAspect, ...filmstripCell(filmstrip, from, from.offsetStartFrame + clipVisibleFrames(from) - 1) }
+    : still?.kind === 'image' ? { width, backgroundImage: `url(${JSON.stringify(still.src)})`, backgroundSize: 'auto 100%' } : undefined
+  return (
+    <div className="pointer-events-none absolute left-0 overflow-hidden" style={{ top, width, height }} data-timeline-dissolve aria-hidden="true">
+      <div className={cn('absolute inset-0 [clip-path:polygon(0_0,0_100%,100%_100%)]', from ? 'bg-nomi-ink-20' : 'bg-nomi-overlay-chip-strong')}>
+        {last ? <span className="absolute inset-y-0 left-0 bg-no-repeat" style={last} /> : null}
+        {from ? <span className="absolute inset-0 bg-nomi-media-ink/35" /> : null}
+      </div>
+      <svg className="absolute inset-0 fill-none stroke-nomi-media-ink" width={width} height={height}>
+        <path d={`M0 0L${width} ${height}`} strokeWidth="1.75" />
+        <path d={`M.5 0V${height}M${width - 0.5} 0V${height}`} strokeOpacity="0.9" />
+      </svg>
+    </div>
+  )
 }
 
 export function TimelineClipHead({ clip, name, duration, left, width, height, selected, state }: LayerProps & {

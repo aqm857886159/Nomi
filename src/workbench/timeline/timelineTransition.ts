@@ -1,9 +1,5 @@
 import type { TimelineClip, TimelineState, TimelineTransition } from './timelineTypes'
-import { resolveTimelineTransitionFeedback } from './timelineVisualFeedback'
-
-export const DEFAULT_TRANSITION_FRAMES = 15
-
-const DEFAULT_TIMELINE_TRANSITION_FRAMES = 15
+import { defaultTransitionFrames, resolveTimelineTransitionFeedback } from './timelineVisualFeedback'
 
 export type ResolvedTimelineTransition = {
   transition: TimelineTransition
@@ -46,8 +42,7 @@ export function collectRenderableTransitionEdges(timeline: TimelineState): Resol
     if (!from || !to || from.trackIndex !== to.trackIndex || from.clip.endFrame !== to.clip.startFrame) continue
 
     const minimumDuration = Math.min(from.clip.endFrame - from.clip.startFrame, to.clip.endFrame - to.clip.startFrame)
-    const durationFrames =
-      transition.durationFrames ?? Math.min(DEFAULT_TIMELINE_TRANSITION_FRAMES, Math.floor(minimumDuration / 2))
+    const durationFrames = transition.durationFrames ?? defaultTransitionFrames(from.clip, to.clip)
     if (!Number.isInteger(durationFrames) || durationFrames < 1 || durationFrames >= minimumDuration) continue
     if (outgoing.has(from.clip.id) || incoming.has(to.clip.id)) continue
 
@@ -111,8 +106,8 @@ export function findTimelineTransitionForClipType(
 /**
  * 一条模板转场能落到哪些接缝上（右键「套用到所有接缝」用）。
  *
- * 判据借 `resolveTimelineTransitionFeedback`——就是接缝把手灰不灰用的同一把尺子，
- * 免得「把手说这里不能放、批量套用却硬塞进去」两套判断各说各话。
+ * 判据借 `resolveTimelineTransitionFeedback`——就是接缝上出不出「+」用的同一把尺子，
+ * 免得「缝上说这里不能放、批量套用却硬塞进去」两套判断各说各话。
  * 每条候选单独喂进去评一次：一次全喂，前一条造成的「同向重复」会把后一条误判成不可放。
  */
 export function collectApplicableSeams(
@@ -128,7 +123,7 @@ export function collectApplicableSeams(
         fromClipId: ordered[index].id,
         toClipId: ordered[index + 1].id,
         type: template.type,
-        durationFrames: template.durationFrames ?? DEFAULT_TRANSITION_FRAMES,
+        durationFrames: template.durationFrames ?? defaultTransitionFrames(ordered[index], ordered[index + 1]),
       }
       const others = (timeline.transitions ?? []).filter(
         (item) => item.fromClipId !== candidate.fromClipId || item.toClipId !== candidate.toClipId,

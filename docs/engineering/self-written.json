@@ -9112,7 +9112,6 @@
         "src/workbench/timeline/TimelinePanel.tsx",
         "src/workbench/timeline/TimelineResizeHandle.tsx",
         "src/workbench/timeline/TimelineRuler.tsx",
-        "src/workbench/timeline/TimelineSeamHandle.tsx",
         "src/workbench/timeline/TimelineSecondaryAddRow.tsx",
         "src/workbench/timeline/TimelineShortcutsDialog.tsx",
         "src/workbench/timeline/TimelineTextTrack.tsx",
@@ -9204,7 +9203,7 @@
       "paths": [
         "src/workbench/preview/TimelineTransitionLayer.tsx",
         "src/workbench/preview/inspector/ClipTransitionFields.tsx",
-        "src/workbench/timeline/TimelineTransitionMarker.tsx",
+        "src/workbench/timeline/TimelineSeam.tsx",
         "src/workbench/timeline/TimelineTransitionPicker.tsx",
         "src/workbench/timeline/openTransitionPicker.ts",
         "src/workbench/timeline/timelineTransition.ts",

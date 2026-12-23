@@ -104,7 +104,7 @@ export const zhTimelineEditor = {
     audioFadeOut: '淡出 {{seconds}} 秒',
   },
   transition: {
-    pickerTitle: '转场', close: '关闭转场选择器', addDefault: '添加默认叠化（15 帧）', durationLabel: '时长', durationShorter: '转场调短一帧', durationLonger: '转场调长一帧', remove: '删除转场', unsupportedNotice: '预览与导出暂不支持，将保持硬切', fpsHint: '{{fps}} fps',
+    pickerTitle: '转场', close: '关闭转场选择器', addDefault: '加叠化', durationLabel: '时长', durationShorter: '转场调短一帧', durationLonger: '转场调长一帧', remove: '删除转场', unsupportedNotice: '预览与导出暂不支持，将保持硬切', fpsHint: '{{fps}} fps',
     types: {
       cut: '硬切',
       dissolve: '叠化',
@@ -112,11 +112,6 @@ export const zhTimelineEditor = {
       match_cut: '匹配剪辑',
       whip_pan: '甩镜',
     },
-    durationFrames: '{{count}}f',
-    durationUnknown: '—',
-    durationWithSeconds: '{{frames}} 帧（{{seconds}} 秒）',
-    details: '{{type}} · {{duration}} · {{status}}',
-    previewAndExportReady: '已连接，预览与导出一致',
     reasons: {
       missing_endpoint: '端点片段不存在',
       non_visual: '视觉转场不能连接音频片段',
@@ -271,7 +266,7 @@ export const enTimelineEditor = {
     audioFadeOut: 'fade out {{seconds}}s',
   },
   transition: {
-    pickerTitle: 'Transition', close: 'Close transition picker', addDefault: 'Add default dissolve (15 frames)', durationLabel: 'Duration', durationShorter: 'One frame shorter', durationLonger: 'One frame longer', remove: 'Remove transition', unsupportedNotice: 'Preview and export do not support this effect; it remains a hard cut', fpsHint: '{{fps}} fps',
+    pickerTitle: 'Transition', close: 'Close transition picker', addDefault: 'Add dissolve', durationLabel: 'Duration', durationShorter: 'One frame shorter', durationLonger: 'One frame longer', remove: 'Remove transition', unsupportedNotice: 'Preview and export do not support this effect; it remains a hard cut', fpsHint: '{{fps}} fps',
     types: {
       cut: 'Cut',
       dissolve: 'Dissolve',
@@ -279,11 +274,6 @@ export const enTimelineEditor = {
       match_cut: 'Match cut',
       whip_pan: 'Whip pan',
     },
-    durationFrames: '{{count}}f',
-    durationUnknown: '—',
-    durationWithSeconds: '{{frames}} frames ({{seconds}}s)',
-    details: '{{type}} · {{duration}} · {{status}}',
-    previewAndExportReady: 'Connected; preview and export are consistent',
     reasons: {
       missing_endpoint: 'A transition endpoint is missing',
       non_visual: 'Visual transitions cannot connect audio clips',

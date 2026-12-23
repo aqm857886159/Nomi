@@ -1,6 +1,5 @@
 import type { TimelineClip, TimelineTrack, TimelineTransition } from './timelineTypes'
 
-const DEFAULT_TRANSITION_FRAMES = 15
 const PREVIEW_TRANSITION_TYPES = new Set<TimelineTransition['type']>(['cut', 'dissolve', 'fade'])
 const EXPORT_TRANSITION_TYPES = new Set<TimelineTransition['type']>(['cut', 'dissolve', 'fade'])
 
@@ -57,6 +56,10 @@ function resolveConnectionReason(
   return null
 }
 
+/** 没写时长的转场：15 帧，短段最多占一半。 */
+export const defaultTransitionFrames = (from: TimelineClip, to: TimelineClip): number =>
+  Math.min(15, Math.floor(Math.min(from.endFrame - from.startFrame, to.endFrame - to.startFrame) / 2))
+
 function resolvedTransitionDuration(
   transition: TimelineTransition,
   from: LocatedClip | undefined,
@@ -64,9 +67,7 @@ function resolvedTransitionDuration(
 ): number | null {
   if (transition.type === 'cut') return 0
   if (transition.durationFrames !== undefined) return transition.durationFrames
-  if (!from || !to) return null
-  const shortestClip = Math.min(from.clip.endFrame - from.clip.startFrame, to.clip.endFrame - to.clip.startFrame)
-  return Math.min(DEFAULT_TRANSITION_FRAMES, Math.floor(shortestClip / 2))
+  return from && to ? defaultTransitionFrames(from.clip, to.clip) : null
 }
 
 export function resolveTimelineTransitionFeedback(

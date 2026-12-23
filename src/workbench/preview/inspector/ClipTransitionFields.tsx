@@ -3,7 +3,8 @@ import { useTranslation } from 'react-i18next'
 import { IconTransitionLeft, IconTransitionRight } from '@tabler/icons-react'
 import { WorkbenchButton } from '../../../design'
 import { useWorkbenchStore } from '../../workbenchStore'
-import { DEFAULT_TRANSITION_FRAMES } from '../../timeline/timelineTransition'
+import { resolveTimelineTransitionFeedback } from '../../timeline/timelineVisualFeedback'
+import { timelineTimecodePrecise } from '../../timeline/timelineTimecode'
 import { openTimelineTransitionPicker } from '../../timeline/openTransitionPicker'
 import type { TimelineClip, TimelineState } from '../../timeline/timelineTypes'
 
@@ -15,8 +16,8 @@ import type { TimelineClip, TimelineState } from '../../timeline/timelineTypes'
  *
  * 现在它们是真入口，语义与接缝上的「+」把手完全一致（同一个 setTimelineTransition，
  * 同一个 picker）：
- *  · 这一头没有相邻片段 → 按钮 disabled，title 写清「缺少接缝端点」；
- *  · 这条接缝还没有转场 → 点一下落默认叠化 15 帧，跟悬停接缝点「+」是同一件事；
+ *  · 这一头没有相邻片段、两段没挨着、太短 → 按钮 disabled，title 写清为什么；
+ *  · 这条接缝还没有转场 → 点一下加叠化，跟接缝正中点「+」是同一件事；
  *  · 已经有转场 → 按钮上显示它现在是什么、多长，点开时间轴上那一个选择器改类型 / 时长 / 删除。
  * 属性面板不自带第二份 picker：接缝是转场的宿主，选择器只有那一份（P1）。
  */
@@ -47,13 +48,14 @@ function TransitionRow({
   const toClipId = edge === 'in' ? clip.id : neighbour?.id ?? ''
   const existing = (timeline.transitions ?? []).find((item) => item.fromClipId === fromClipId && item.toClipId === toClipId)
   const label = edge === 'in' ? t('timelinePreview.previewInspector.transitionIn') : t('timelinePreview.previewInspector.transitionOut')
-  const missing = !neighbour
-  const frames = existing?.durationFrames ?? DEFAULT_TRANSITION_FRAMES
+  const { transition, durationFrames, reason } = resolveTimelineTransitionFeedback(timeline.tracks, [existing ?? { fromClipId, toClipId, type: 'dissolve' }])[0]
+  // 已经有的转场再怎么不成立也得点得开：改它、删它都在选择器里。
+  const blocked = existing ? null : reason
   const text = existing
-    ? `${t(`timelineEditor.transition.types.${existing.type}`)} · ${t('timelineEditor.transition.durationFrames', { count: frames })}`
+    ? `${t(`timelineEditor.transition.types.${existing.type}`)}${durationFrames ? ` ${timelineTimecodePrecise(durationFrames, timeline.fps)}` : ''}`
     : t('timelinePreview.previewInspector.addTransition')
-  const title = missing
-    ? t('timelineEditor.transition.reasons.missing_endpoint')
+  const title = blocked
+    ? t(`timelineEditor.transition.reasons.${blocked}`)
     : existing
       ? t('timelinePreview.previewInspector.changeTransition')
       : t('timelineEditor.transition.addDefault')
@@ -64,13 +66,12 @@ function TransitionRow({
         className="h-7 min-w-0 px-2 text-micro"
         title={title}
         aria-label={`${label} · ${title}`}
-        disabled={missing}
+        disabled={blocked !== null}
         data-inspector-transition={edge}
-        data-inspector-transition-state={missing ? 'unavailable' : existing ? 'connected' : 'empty'}
+        data-inspector-transition-state={blocked ? 'unavailable' : existing ? 'connected' : 'empty'}
         onClick={() => {
-          if (missing) return
           if (existing) openTimelineTransitionPicker(fromClipId, toClipId)
-          else setTimelineTransition({ fromClipId, toClipId, type: 'dissolve', durationFrames: DEFAULT_TRANSITION_FRAMES })
+          else setTimelineTransition({ ...transition, durationFrames: durationFrames ?? undefined })
         }}
       >
         {edge === 'in' ? <IconTransitionLeft size={14} /> : <IconTransitionRight size={14} />}
