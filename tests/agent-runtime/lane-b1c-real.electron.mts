@@ -8,6 +8,7 @@ import { createDocumentLaneTools } from '../../electron/agentLane/laneDocumentTo
 import { LANE_MODEL_TOOL_CATALOG, LANE_DEFERRED_TOOL_CATALOG } from '../../electron/agentLane/laneToolCatalog.js';
 import { bindLaneTool } from '../../electron/agentLane/laneRuntimePort.js';
 import { createDocumentPort } from './laneFixture.mjs';
+import type { LanePart } from '../../electron/shared/agentLane/laneContracts.js';
 import type { NomiModelConfig } from '../../electron/shared/agentLane/laneModelConfig.js';
 import type { ApiKeyRecord } from '../../electron/catalog/secrets.js';
 
@@ -97,7 +98,7 @@ async function main() {
     native: { settingsRoot: settings, skills: [] }, limits: { maxModelRequests: 4 },
     systemPrompt: '你是 Nomi 创作助手。按用户要求调用工具，再用一句话回答。所有对象都在隔离测试项目。',
   });
-  const turns: unknown[] = [];
+  const turns: Array<{ text: string; result: unknown; requestStart: number; requestEnd: number; parts: readonly LanePart[] }> = [];
   try {
     for (const text of ['调用 read_script 读文稿，告诉我地点。',
       '先调用 nomi_request_tools，group=timeline；收到结果后调用 read_timeline，告诉我有没有片段。',
@@ -108,17 +109,16 @@ async function main() {
       await settleResponse;
       turns.push({ text, result, requestStart, requestEnd: requests.length, parts: lane.projection().parts.slice(start) });
     }
-    const typedTurns = turns as Array<{ parts: Array<{ kind: string; toolName?: string; isError?: boolean; text?: string }> }>;
-    const toolResults = typedTurns.flatMap(turn => turn.parts.filter(part => part.kind === 'tool-result'));
+    const toolCalls = turns.flatMap(turn => turn.parts.filter(part => part.kind === 'tool'));
     const expectedTools = [['read_script'], ['nomi_request_tools', 'read_timeline'], ['read_script']];
     const answers = [/海边/, /没有|无|空/, /灯塔/];
-    const successfulTurns = typedTurns.filter((turn, index) => {
-      const calls = turn.parts.filter(part => part.kind === 'tool-call').map(part => part.toolName);
+    const successfulTurns = turns.filter((turn, index) => {
+      const calls = turn.parts.filter(part => part.kind === 'tool').map(part => part.toolCall.name ?? part.toolCall.title);
       return JSON.stringify(calls) === JSON.stringify(expectedTools[index])
-        && !turn.parts.some(part => part.kind === 'tool-result' && part.isError)
+        && !turn.parts.some(part => part.kind === 'tool' && part.toolCall.status === 'failed')
         && answers[index]!.test(turn.parts.filter(part => part.kind === 'assistant-text').map(part => part.text).join(''));
     }).length;
-    const metrics = { toolCorrect: toolResults.filter(part => !part.isError).length, toolTotal: toolResults.length,
+    const metrics = { toolCorrect: toolCalls.filter(part => part.toolCall.status === 'completed').length, toolTotal: toolCalls.length,
       successfulTurns, totalTurns: turns.length, afterSwitch: requests.filter(record => record.afterSwitch),
       allPrefixesStable: requests.every(record => record.prefixStable) };
     await writeFile('docs/plan/agent-lane-b1c-evidence/deepseek-sample.json', JSON.stringify({

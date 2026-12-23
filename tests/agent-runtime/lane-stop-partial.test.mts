@@ -66,7 +66,7 @@ test('Stop commits the actual partial once, never runs pending tools, and cold h
   assert.equal(partial.length, 1)
   assert.deepEqual(partial[0], { ...partial[0], text: 'ACTUAL_PARTIAL', streaming: false, interrupted: true })
   assert.equal(fixture.document.text(), before)
-  assert.equal(after.parts.filter(part => part.kind === 'tool-result').length, 0)
+  assert.equal(after.parts.filter(part => part.kind === 'tool' && (part.toolCall.status === 'completed' || part.toolCall.status === 'failed')).length, 0)
   held.release()
   await lane.close()
   const cold = await openLaneHistory({ projectDir: fixture.projectDir })
