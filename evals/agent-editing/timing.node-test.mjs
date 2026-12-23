@@ -5,7 +5,8 @@ import { createRequire } from 'node:module'
 import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
-import { markdown } from './summary.mjs'
+import { models } from './fixture.mjs'
+import { markdown, processFacts } from './summary.mjs'
 import { readTiming, retire } from './timing.mjs'
 
 const { require: load } = createRequire(import.meta.url)('tsx/cjs/api')
@@ -84,4 +85,31 @@ test('The run itself writes the times into each trial and its evidence before th
   } finally {
     fs.rmSync(dir, { recursive: true, force: true })
   }
+})
+
+test('Process facts name refusals by cause, and say when the picture was checked, without judging', () => {
+  const call = (name, fields) => ({ name, args: {}, hasResult: true, isError: false, ...fields })
+  const refused = text => call('edit_timeline', { isError: true, resultText: text })
+  const facts = processFacts([
+    refused('edit_timeline could not move the clip (move_overlap). operation.startFrame (move_overlap)'),
+    refused('Validation failed for tool "edit_timeline":\n  - operations: required'),
+    refused('generate failed (generation_provider_unavailable).'),
+    call('look_at_media', { isError: true, resultText: 'look_at_media could not complete the requested action (capability_execution_failed).' }),
+    call('ask_user'), call('preview_timeline'), call('edit_timeline'), call('read_timeline'),
+  ])
+  assert.deepEqual(facts, { calls: 8, asked: 1, errors: { args: 1, state: 1, vendor: 1, unclear: 1 },
+    unclear: ['look_at_media（capability_execution_failed）'], looked: false })
+  assert.equal(processFacts([call('edit_timeline'), call('preview_timeline')]).looked, true)
+  assert.equal(processFacts([call('read_timeline')]).looked, null)
+  const row = (round, right) => ({ id: 'T01', round, provider: 'apimart', modelKey: 'm', mode: 'request', right, passed: right, cards: [], process: facts })
+  const text = markdown([row(1, true), row(2, false), row(3, true)])
+  assert.match(text, /^# 改时间轴写得对不对\n\n\*\*说不清原因的工具报错（当我们的 bug 查）\*\*\n\n- apimart\/m T01：look_at_media/)
+  assert.match(text, /\| apimart\/m \| T01 \| 3 \| 24 \| 3 \| 0 \| 3 \| 3 \| 3 \| 3 \| 0\/3 \| 0 \|/)
+  assert.match(text, /\| apimart\/m\/request \| 3 \| 2 \| 1\/12 \| 0\/12 \|/)
+})
+
+test('The slots are written out, so a new product default cannot move the baseline', () => {
+  assert.deepEqual(models.map(model => model.provider + '/' + model.modelKey), [
+    'apimart/deepseek-v4-pro', 'deepseek/deepseek-v4-pro', 'apimart/claude-sonnet-5-5', 'apimart/deepseek-v4.1-flash'])
+  assert.doesNotMatch(fs.readFileSync(path.join(import.meta.dirname, 'fixture.mjs'), 'utf8'), /autoTextPriority/)
 })

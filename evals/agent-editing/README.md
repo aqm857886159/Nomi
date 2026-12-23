@@ -28,11 +28,13 @@ A call with `validateOnly: true` is a trial run, not an edit attempt. Confirmati
 - Before a trial's isolated folder is removed, the run copies its phase times from the app's own trace into the evidence file and `report.json`: queue, waiting for the model's first token, model writing, tool execution and waiting for the confirm click, each summed over the trial, in milliseconds, numbers only. A missing number empties that phase alone and the trial still counts. The fixture run has no app, so every phase reads as missing there.
 - `summary.md` gives the median and the slowest trial per model and phase. The confirm click is made by the script, so it is not how long a creator would take.
 - The cache table is per model and keeps each trial's first request apart from its later ones. An earlier trial of the same model can already have warmed the vendor's cache for a first request.
-- `--cache-sample` runs T02 once on Claude Sonnet 5.5 and once on Gemini 3.8 Flash under the smoke caps. It does not change the three model slots and cannot stand in for a smoke report.
+- `--cache-sample` runs T02 once on Claude Sonnet 5.5 and once on Gemini 3.8 Flash under the smoke caps. It does not change the model slots and cannot stand in for a smoke report.
 
 ## First-try accuracy
 
 `--tasks gate --repeat 3` runs twelve tasks (T01, T02, T03, T03b, T04, T05, T07, T08, T09, T10, T12, T19) three times per model slot, 36 runs each. A run counts as right when every `edit_timeline` call was accepted and the final cut is right. Doing nothing never counts, and neither does a refused edit that was fixed later. The product's own repeated-failure breaker replays the calls to tell whether the app would have stopped the turn. A slot passes with at least 33 of 36 right and no stopped run. T02b and T04b are listed separately and do not change the 36.
+
+The summary also gives, per slot, how many gate tasks were right at least once and how many were right all three times. Neither changes the verdict. A process table per model and task counts tool calls, `ask_user` questions, confirmation cards, tool refusals by cause (wrong arguments, the timeline changed, vendor, unexplained) and how often the composed picture was looked at with `preview_timeline` after the last edit. It is reported and never scored. Unexplained refusals are named at the top of `summary.md`.
 
 `--tasks` also takes a comma-separated list, `--slot 1` picks one model slot, and `--repeat` goes up to 5. Compare T02, T03, T04, T07 and T08 with the runs made before a tool change. A run that is cut off before it can be judged is recorded as `unfinished` with the reason. It is neither right nor wrong: it leaves the count of runs, the table lists it under 没跑完, and a slot with any unfinished run gets no verdict (遍数不够). In a full live run, a turn that times out or reaches its own cap is unfinished and the run goes on. The stage cap, missing usage and transport errors still stop everything. A run with any unfinished trial exits non-zero.
 
@@ -61,8 +63,9 @@ Media files stay out of the repository. `media/manifest.json` lists each source,
 | 1 | `apimart` | `deepseek-v4-pro` | `deepseek-v4.1-flash` |
 | 2 | `deepseek` | `deepseek-v4-pro` | None |
 | 3 | `apimart` | `claude-sonnet-5-5` | `claude-opus-5-5` |
+| 4 | `apimart` | `deepseek-v4.1-flash` | `deepseek-v4-pro` |
 
-In [apimartTexts.ts](../../electron/catalog/apimartTexts.ts), Pro has `autoTextPriority` 2 and Flash has 1. Slot 2 sends requests directly to `api.deepseek.com`. It fails before any request if [UPSTREAM_TEXT_MODEL_FACTS](../../electron/shared/modelFacts.generated.ts) lacks the exact DeepSeek provider and wire ID. Rates, live summaries and case filenames distinguish providers even when the model keys match. `--fallback deepseek-v4-pro` changes only slot 1.
+The model keys are written out in `fixture.mjs` and do not follow the product's default, so a change of default cannot move the baseline. Slot 4 measures the model the default is moving to. The run prints the model it actually sends, at the start and on every trial line. Slot 2 sends requests directly to `api.deepseek.com`. It fails before any request if [UPSTREAM_TEXT_MODEL_FACTS](../../electron/shared/modelFacts.generated.ts) lacks the exact DeepSeek provider and wire ID. Rates, live summaries and case filenames distinguish providers even when the model keys match. `--fallback deepseek-v4-pro` changes only slot 1, and then needs `--slot 1`, because slot 4 already runs that fallback.
 
 ## Live stages
 

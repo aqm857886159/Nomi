@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process'
 import { parseArgs } from 'node:util'
 import { allowReuse, cacheSample, gate, models, seed, selectModels, tasks, workMode } from './fixture.mjs'
 import { cutOff, firstTry, score } from './score.mjs'
-import { markdown, summarize, exitCode } from './summary.mjs'
+import { markdown, processFacts, summarize, exitCode } from './summary.mjs'
 import { expectedBucket, rehearse } from './rehearsal.mjs'
 import { budget } from './budget.mjs'
 import { retire } from './timing.mjs'
@@ -29,13 +29,15 @@ if (stage === 'smoke' && (values.tasks || values.repeat || values.slot)) throw E
 const ids = stage === 'smoke' ? smoke : values.tasks === 'gate' ? gate : values.tasks?.split(',') ?? Object.keys(tasks)
 const repeat = Number(values.repeat ?? 1)
 if (!ids.every(id => Object.hasOwn(tasks, id)) || !Number.isInteger(repeat) || repeat < 1 || repeat > 5) throw Error('Expected known task ids and 1 to 5 repeats')
-if (values.slot && !models[values.slot - 1]) throw Error('Expected slot 1, 2 or 3')
+if (values.slot && !models[values.slot - 1]) throw Error('Expected slot 1 to ' + models.length)
 if (sample && (stage !== 'smoke' || values.fallback || modes[0] !== 'request')) throw Error('The cache sample is one request-mode T02 per sample model')
 const root = path.resolve(import.meta.dirname, '../..')
 const sha = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim()
 const read = file => JSON.parse(fs.readFileSync(path.resolve(file), 'utf8'))
 const everySlot = sample ? cacheSample : selectModels(stage, values.fallback)
 const selected = values.slot ? [everySlot[values.slot - 1]] : everySlot
+const named = model => model.provider + '/' + model.modelKey
+if (new Set(selected.map(named)).size !== selected.length) throw Error('Two slots would run the same model, pick one with --slot')
 let rates, guard
 if (!dry) {
   if (!ledger.single || !ledger.stage) throw Error('A zero cap sends nothing')
@@ -68,7 +70,7 @@ const report = { sha, source, stage, workMode, models: sample ? cacheSample : mo
   approvalFinding: 'Confirmation cards are recorded, never scored. The runner only clicks allow-once.',
   rateDate: rates?.date }
 const persist = () => fs.writeFileSync(file, JSON.stringify(report, null, 2))
-console.log(source, stage, 'candidates', report.models.map(m => m.provider + '/' + m.modelKey).join(', '))
+console.log(source, stage, dry ? 'offline, no model' : 'models ' + selected.map(named).join(', '))
 try {
   for (const model of dry ? [null] : selected) for (const mode of modes) {
     for (const id of ids) for (let round = 1; round <= repeat; round++) {
@@ -89,7 +91,8 @@ try {
           simulatedClicks: desktop ? undefined : evidence.clicks, receipt: evidence.receipt,
           receiptKind: evidence.receiptKind, receiptOperationId: evidence.receiptOperationId })
         kept = evidence
-        console.log(mode, id, result.bucket ?? 'PASS', result.why ?? '', trial.spent + ' micro-USD')
+        trial.process = processFacts(evidence.calls)
+        console.log(model ? named(model) : 'offline', mode, id, result.bucket ?? 'PASS', result.why ?? '', trial.spent + ' micro-USD')
         if (!desktop && result.bucket !== expectedBucket(id)) throw Error('Unexpected fixture outcome for ' + id)
         if (stage === 'smoke' && !sample && id === 'T02' && !result.passed) throw Error('Trim control failed, stop before next trial')
       } catch (error) {
@@ -100,7 +103,8 @@ try {
         const { readAlignedCalls } = await import('../../tests/ux/askback-trajectory.mjs')
         const calls = readAlignedCalls(project.lastKnownRootPath)
         kept = { before: project.payload, calls, error: error.message }
-        console.log(mode, id, trial.bucket, error.message, trial.spent + ' micro-USD')
+        trial.process = processFacts(calls)
+        console.log(named(model), mode, id, trial.bucket, error.message, trial.spent + ' micro-USD')
       } finally {
         try { retire({ tempRoot, projectRoot: project.lastKnownRootPath, trial, evidence: kept, save }) }
         finally { persist() }

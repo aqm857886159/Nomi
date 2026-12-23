@@ -31,6 +31,7 @@ test('Slot 2 only uses the registered direct DeepSeek wire id, even when APIMart
   const { UPSTREAM_TEXT_MODEL_FACTS: facts } = load('../../electron/shared/modelFacts.generated.ts', import.meta.url)
   assert.deepEqual(models.map(m => [m.provider, m.modelKey]), [
     ['apimart', 'deepseek-v4-pro'], ['deepseek', 'deepseek-v4-pro'], ['apimart', 'claude-sonnet-5-5'],
+    ['apimart', 'deepseek-v4.1-flash'],
   ])
   const direct = models[1]
   assert.equal(facts[direct.modelKey].piProvider, direct.provider)
@@ -345,7 +346,7 @@ test('Summary: 33 of 36 passes, 32 fails, one stopped run fails, a short run giv
   // Extra tasks are listed but never fill up or change the 36.
   assert.equal(verdict([...rows(4), { ...rows(0)[0], id: 'T04b' }]), 'fail')
   assert.equal(summarize([...rows(0), { ...rows(0)[0], provider: 'deepseek' }]).length, 2)
-  assert.match(markdown(rows(3)), /\| apimart\/m\/request \| 36 \| 33 \| 3 \| 0 \| 0 \| 0 \| 达标 \|/)
+  assert.match(markdown(rows(3)), /\| apimart\/m\/request \| 36 \| 33 \| 11\/12 \| 11\/12 \| 3 \| 0 \| 0 \| 0 \| 达标 \|/)
 })
 
 test('A run that was cut off is neither right nor wrong, and no slot passes on unfinished runs', () => {
@@ -363,7 +364,7 @@ test('A run that was cut off is neither right nor wrong, and no slot passes on u
   // Even with 36 finished runs beside it, one cut run leaves the slot undecided. A whole stage of them is not a pass.
   assert.equal(summarize([...rows, cut(rows[0])])[0].verdict, 'incomplete')
   assert.equal(summarize(rows.map(cut))[0].verdict, 'incomplete')
-  assert.match(markdown(rows.map(cut)), /\| 0 \| 0 \| 0 \| 0 \| 36 \| 0 \| 遍数不够/)
+  assert.match(markdown(rows.map(cut)), /\| 0 \| 0 \| 0\/12 \| 0\/12 \| 0 \| 0 \| 36 \| 0 \| 遍数不够/)
   // A task outside the gate that was cut off is listed apart and does not undo the verdict.
   const [extra] = summarize([...rows, cut({ ...rows[0], id: 'T04b' })])
   assert.deepEqual([extra.unfinished, extra.otherUnfinished, extra.verdict], [0, 1, 'pass'])

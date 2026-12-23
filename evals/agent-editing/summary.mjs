@@ -1,6 +1,29 @@
 import { gate } from './fixture.mjs'
 import { phases } from './timing.mjs'
 
+// Why a tool refused, from the code in its own message. A code on neither list is unexplained, and counts as our bug.
+export const causes = [['args', '写错参数'], ['state', '片子状态变了'], ['vendor', '供应商'], ['unclear', '说不清']]
+const stateCodes = /^(move_overlap|place_occupied|ripple_(overlap|inside_clip|before_zero)|source_window_overlap|clip_audio_fade_overlap|(clip|track|text_clip)_not_found|clip_id_duplicate|(text|split)_id_conflict|\w*(stale|revision)\w*)$/
+const argCodes = /^(tool_arguments_invalid|wrong_verb|unknown_tool|task_reference_required|track_type_mismatch|split_out_of_range|\w+_(invalid|required|unsupported)|source_window_out_of_range)$/
+function causeOf(text) {
+  const code = /\(([a-z][a-z0-9_]{2,})\)/.exec(text.split('\n', 1)[0])?.[1]
+  if (code && stateCodes.test(code)) return { cause: 'state', code }
+  if ((code && argCodes.test(code)) || /^Validation failed for tool/.test(text)) return { cause: 'args', code }
+  return { cause: code === 'generation_provider_unavailable' ? 'vendor' : 'unclear', code }
+}
+
+// What a trial did on the way, for finding causes. None of it changes a verdict.
+export function processFacts(calls) {
+  const failed = calls.filter(call => call.isError).map(call => ({ tool: call.name, ...causeOf(call.resultText ?? '') }))
+  const done = call => call.hasResult && !call.isError
+  const lastEdit = calls.findLastIndex(call => call.name === 'edit_timeline' && call.args?.validateOnly !== true && done(call))
+  return { calls: calls.length, asked: calls.filter(call => call.name === 'ask_user').length,
+    errors: Object.fromEntries(causes.map(([key]) => [key, failed.filter(item => item.cause === key).length])),
+    unclear: failed.filter(item => item.cause === 'unclear').map(item => item.tool + '（' + (item.code ?? '无错误码') + '）'),
+    // preview_timeline is the one tool that shows the model the composed picture. No edit, nothing to check.
+    looked: lastEdit < 0 ? null : calls.slice(lastEdit + 1).some(call => call.name === 'preview_timeline' && done(call)) }
+}
+
 // Three runs of the twelve gate tasks per model slot. A slot passes at 33 of 36 with no run stopped by the breaker.
 export const runsPerTask = 3
 export const needed = 33
@@ -18,6 +41,9 @@ export function summarize(rows) {
     return { slot: name, runs: runs.length, right, refusals: runs.reduce((n, row) => n + (row.refusals ?? 0), 0), stopped,
       unfinished: count(all, row => row.unfinished && gate.includes(row.id)), otherUnfinished: count(all, row => row.unfinished && !gate.includes(row.id)),
       verdict: !complete ? 'incomplete' : right >= needed && !stopped ? 'pass' : 'fail',
+      // Reported beside the line, never part of it: how many tasks can be done at all, and how many every time.
+      anyRight: by(runs, row => row.id).filter(([, mine]) => mine.some(row => row.right)).length,
+      allRight: by(runs, row => row.id).filter(([, mine]) => mine.length === runsPerTask && mine.every(row => row.right)).length,
       tasks: by(all, row => row.id).map(([id, mine]) => ({ id, runs: count(mine, row => !row.unfinished), unfinished: count(mine, row => row.unfinished),
         passed: count(mine, row => row.passed), right: count(mine, row => row.right) })) }
   })
@@ -57,13 +83,29 @@ export const exitCode = (rows, current) => current || (rows.some(row => row.unfi
 
 const table = (head, rows) => [head, head.map(() => '---'), ...rows].map(cells => '| ' + cells.join(' | ') + ' |').join('\n')
 
+function processRows(rows) {
+  return by(rows, row => model(row) + '\t' + row.id).map(([key, mine]) => {
+    const known = mine.filter(row => row.process), sum = read => known.length ? known.reduce((n, row) => n + read(row), 0) : '没有'
+    const looked = known.filter(row => row.process.looked !== null)
+    return [...key.split('\t'), mine.length, sum(row => row.process.calls), sum(row => row.process.asked),
+      mine.reduce((n, row) => n + (row.cards?.length ?? 0), 0), ...causes.map(([cause]) => sum(row => row.process.errors[cause])),
+      !known.length ? '没有' : !looked.length ? '没改动' : looked.filter(row => row.process.looked).length + '/' + looked.length,
+      mine.length - known.length]
+  })
+}
+
 export function markdown(rows) {
   const slots = summarize(rows)
+  const unclear = rows.flatMap(row => (row.process?.unclear ?? []).map(item => '- ' + model(row) + ' ' + row.id + '：' + item))
   return ['# 改时间轴写得对不对', '',
+    ...(unclear.length ? ['**说不清原因的工具报错（当我们的 bug 查）**', '', ...unclear, ''] : []),
     '一次写对：改时间轴从头到尾没被拒过，成片时间轴也对；没动手不算。达标：' + gate.length * runsPerTask + ' 次里至少对 ' + needed + ' 次，而且没有一次连错到被停。', '',
-    table(['模型位', '跑了', '一次写对', '被拒次数', '连错到被停', '达标题没跑完', '其他题没跑完', '结论'], slots.map(s => [s.slot, s.runs, s.right, s.refusals, s.stopped, s.unfinished, s.otherUnfinished, verdicts[s.verdict]])), '',
+    table(['模型位', '跑了', '一次写对', '至少一遍对的题', '三遍都对的题', '被拒次数', '连错到被停', '达标题没跑完', '其他题没跑完', '结论'], slots.map(s => [s.slot, s.runs, s.right, s.anyRight + '/' + gate.length, s.allRight + '/' + gate.length, s.refusals, s.stopped, s.unfinished, s.otherUnfinished, verdicts[s.verdict]])), '',
     table(['模型位', '题', '算进达标线', '跑了', '判过', '一次写对', '没跑完'], slots.flatMap(s => s.tasks.map(t =>
       [s.slot, t.id, gate.includes(t.id) ? '是' : '否', t.runs, t.passed, t.id.startsWith('N') ? '不适用' : t.right, t.unfinished]))), '',
+    '## 过程（只报不判）', '',
+    '次数是该题各遍相加。「交前看过画面」= 最后一次改动之后用 preview_timeline 看过的遍数 / 有改动的遍数。「没有」= 存档里没有这个数。', '',
+    table(['模型', '题', '遍数', '调用工具', '提问', '确认卡', ...causes.map(([, label]) => label), '交前看过画面', '缺过程记录的遍数'], processRows(rows)), '',
     '## 输入命中缓存', '',
     table(['模型', '全部请求', '每题第 1 次请求', '之后各次请求', '命中数不可信（按全价算）'], cacheRows(rows)), '',
     '## 等的时间花在哪', '',

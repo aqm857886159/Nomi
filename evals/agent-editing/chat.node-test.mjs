@@ -184,7 +184,7 @@ test('Every slot needs its own saved account, found without opening the key', ()
   const locked = { enc: 'safeStorage', value: 'x' }
   const catalog = { vendors: [{ key: 'apimart' }, { key: 'my-deepseek', baseUrlHint: 'https://api.deepseek.com/v1' }, { key: 'deepseek', baseUrlHint: 'https://elsewhere.example' }],
     apiKeysByVendor: { apimart: locked, 'my-deepseek': locked, deepseek: locked } }
-  assert.deepEqual(models.map(m => accountOf(m, catalog)), ['apimart', 'my-deepseek', 'apimart'])
+  assert.deepEqual(models.map(m => accountOf(m, catalog)), ['apimart', 'my-deepseek', 'apimart', 'apimart'])
   assert.equal(accountOf(model, { ...catalog, apiKeysByVendor: { apimart: { enc: 'plain', value: 'x' } } }), null)
   assert.equal(accountOf(models[1], { ...catalog, vendors: catalog.vendors.slice(0, 1) }), null)
   assert.throws(() => prepare(models, true), /Paid runs start from/)
