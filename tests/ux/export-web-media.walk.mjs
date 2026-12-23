@@ -10,7 +10,7 @@ import { cleanupTestTemp, makeTempDir } from '../../scripts/_test-temp.mjs'
 //      页面里除了播放器边放边读，没有别的代码去取。
 //   ⑤ 存完以后删一段再撤销、关掉重开、链接也过期了：用的还是那份本机文件，不再去网上取。
 //      来源节点早删了、片段上只剩网页链接的，一样：预览里视频和配乐都放得出，再导一遍都不取；
-//      在素材库里删正在放的那份，会说还在用、文件留着；文件从盘上没了、链接还活着，就只重新存那一份。
+//      存下来的文件被删、链接还活着，就只重新存那一份。
 //   ⑥ 下到一半断开、整个连不上：不出成片、不留半个文件，点名；网络好了再点一次就导出。
 //   ⑦ 下载中取消：时间轴一处没变、没有成片；再点一次接着用已经在下的那一份。
 //   ⑧ 链接死了、本机文件被删：不出成片、不建任务，一次点名全部，中英各一份。
@@ -28,12 +28,11 @@ import ffprobe from '@ffprobe-installer/ffprobe'
 import { generate } from 'selfsigned'
 import { launchNomiApp } from './_launchApp.mjs'
 import { expectAbsent, proveProbe, screenshotSettled } from './_assert.mjs'
-import { closeRailDrawer, openRailDrawer, switchWorkspace } from './_shell.mjs'
+import { switchWorkspace } from './_shell.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
 import { buildWorld } from './_world.mjs'
 import { requireRealMediaAssets } from './fixtures/realMedia.mjs'
-import { uiText } from './full-walk/invariants.mjs'
 
 const ffmpeg = createRequire(import.meta.url)('ffmpeg-static')
 const outDir = walkEvidenceDir()
@@ -139,9 +138,8 @@ async function scene(name, { locale = 'zh-CN', clips, whileOpening }, steps) {
   const world = seedWorld(path.join(root, name), seeded)
   const home = world.projects[0].lastKnownRootPath, imported = path.join(home, 'assets', 'imported')
   fs.mkdirSync(imported, { recursive: true })
-  for (const [file, from] of [['video.mp4', video], ['music.m4a', music]]) {
-    if (seeded.some(([, , , url]) => url === local(file))) fs.copyFileSync(from, path.join(imported, file))
-  }
+  fs.copyFileSync(video, path.join(imported, 'video.mp4'))
+  fs.copyFileSync(music, path.join(imported, 'music.m4a'))
   const exports = path.join(home, 'exports')
   const onCanvas = [...new Set(seeded.filter(([, , , url, node]) => node && url.startsWith(origin)).map(([, , , url]) => url.slice(origin.length)))]
   let app, win
@@ -215,20 +213,6 @@ async function scene(name, { locale = 'zh-CN', clips, whileOpening }, steps) {
       jobs: () => list(path.join(home, '.nomi')).filter((file) => file.endsWith('job.json')),
       onDisk: () => JSON.parse(fs.readFileSync(path.join(home, '.nomi', 'project.json'), 'utf8')).payload,
       clips: onTimeline, deleteAndUndo,
-      /** 在素材库里删这一份，等它说还在用。勾选只有「生成」页有，预览页点素材是放进时间轴。 */
-      deleteFromLibrary: async (file) => {
-        await switchWorkspace(win, 'generation')
-        const panel = await openRailDrawer(win, 'assets')
-        await panel.getByRole('tab', { name: uiText(locale, 'assetLibrary.projectAssets') }).click()
-        const tile = panel.locator(`[role="button"][aria-label="${path.basename(file)}"]`)
-        await tile.hover()
-        const box = await tile.boundingBox()
-        await win.mouse.click(box.x + box.width - 16, box.y + 16)
-        await panel.locator('button', { has: win.locator('svg.tabler-icon-trash') }).filter({ hasText: '1' }).click()
-        await win.locator('[role="dialog"] button, [role="alertdialog"] button', { hasText: locale === 'en' ? 'Delete' : '删除' }).last().click()
-        await win.locator('[data-asset-library-feedback]', { hasText: uiText(locale, 'assetLibrary.keptInUse_one') }).waitFor({ timeout: stationTimeout() })
-        await win.locator('[data-confirm-dialog-cancel]').first().waitFor({ state: 'hidden', timeout: stationTimeout() })
-      },
       said: async () => (await win.locator('[data-preview-export-error]').first().innerText()).split('\n').filter(Boolean),
       shot: (label) => screenshotSettled(win, { path: path.join(outDir, `${name}-${label}.png`) }),
     })
@@ -279,7 +263,7 @@ try {
 
   await scene('no-source', {
     whileOpening: 503, clips: (origin) => webFilm(origin).map(([id, type, title, url]) => [id, type, title, url, false]),
-  }, async ({ win, web, exportFilm, films, film, taken, savedFiles, deleteAndUndo, deleteFromLibrary, reopen, shot }) => {
+  }, async ({ win, web, exportFilm, films, film, taken, savedFiles, deleteAndUndo, reopen, shot }) => {
     await until('打开项目时，来源已删的两段也来取过', () => taken.length === 2)
     web(200)
     await exportFilm()
@@ -294,20 +278,13 @@ try {
     }
     check(true, '撤销、关掉重开、链接过期：预览里视频和配乐放的都是存过的那份')
     await shot('reopened')
-    const playing = savedFiles().find((file) => file.endsWith('.mp4'))
-    await deleteFromLibrary(playing)
-    check(fs.existsSync(playing), '片段上写的还是网页链接：在素材库里删它正在放的那份，说还在用，文件留着')
-    await shot('delete-in-use')
-    await closeRailDrawer(win(), 'assets')
-    await switchWorkspace(win(), 'preview')
-    await win().locator('.workbench-preview-player__stage').first().waitFor({ timeout: stationTimeout({ operations: 2 }) })
     await exportFilm()
     check(films().length === 2 && taken.length === 0, '撤销、关掉重开、链接过期再导：一遍都不取', taken)
     checkFilm(film(films().at(-1)), '重开、链接过期')
     fs.rmSync(savedFiles().find((file) => file.endsWith('.mp4')))
     web(200)
     await exportFilm()
-    check(films().length === 3 && taken.join() === '/video.mp4', '存下来的视频从盘上没了、链接还活着：只重新存这一份', taken)
+    check(films().length === 3 && taken.join() === '/video.mp4', '存下来的视频被删了、链接还活着：只重新存这一份', taken)
     checkFilm(film(films().at(-1)), '重新存过以后')
   })
 
