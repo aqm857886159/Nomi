@@ -1,4 +1,5 @@
 import equal from 'fast-deep-equal'
+import type { zhTimelineEditor } from '../../../i18n/locales/timelineEditor'
 import type { zhTimelinePreview } from '../../../i18n/locales/timelinePreview'
 import type { Item } from '../kernel/timelineFollow'
 import type { Span } from '../kernel/timelineGeometry'
@@ -9,6 +10,9 @@ import { isClip, lengthOf, type TimelineChange } from './timelineChanges'
 import type { Miss } from './timelineReceipt'
 
 export type PlanTranslate = (key: string, values?: Record<string, unknown>) => string
+
+/** 词典里 agentPlan 下的一句，写错名字过不了类型检查。单复数两份算一句。 */
+type Sentence = keyof typeof zhTimelineEditor.agentPlan extends infer Key ? Key extends `${infer Base}_${'one' | 'other'}` ? Base : Key : never
 
 type Change<K extends TimelineChange['kind']> = Extract<TimelineChange, { kind: K }>
 
@@ -33,7 +37,7 @@ function trimmed(was: TimelineClip, now: TimelineClip): Record<Extract<Miss, { k
  * 名单上没有的不说，说出来的位置、秒数、段数都是时间轴上现在的。
  */
 export function timelinePlanLines(changes: readonly TimelineChange[], misses: readonly Miss[], fps: number, t: PlanTranslate): string[] {
-  const say = (suffix: string, values?: Record<string, unknown>) => t(`timelineEditor.agentPlan.${suffix}`, values)
+  const say = (suffix: Sentence, values?: Record<string, unknown>) => t(`timelineEditor.agentPlan.${suffix}`, values)
   const seconds = (frames: number) => timelineSeconds(frames, fps)
   const time = (frame: number) => timelineTimecodePrecise(frame, fps)
   const span = ({ startFrame, endFrame }: Span) => say('textTime', { start: time(startFrame), end: time(endFrame) })
@@ -206,7 +210,7 @@ export function timelinePlanLines(changes: readonly TimelineChange[], misses: re
   })
 
   const { removed, ...counts } = along
-  const moved = Object.entries(counts).flatMap(([what, count]) => count > 0 ? [say(what, { count })] : [])
+  const moved = (Object.keys(counts) as (keyof typeof counts)[]).flatMap((what) => counts[what] > 0 ? [say(what, { count: counts[what] })] : [])
   return [
     ...(changes.length === 0 ? [say('unchanged')] : lines),
     ...[...missed.values()].map(missLine),
