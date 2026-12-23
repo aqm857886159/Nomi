@@ -53,3 +53,34 @@ describe("run lock renewal while the holder is working", () => {
     expect(other.acquire().ownerId).toBe("other");
   });
 });
+
+// 普查：续租只在 withLock 里。手工拿锁的地方进这份清单（都不许跨 await 长持），新增一处即红。
+const MANUAL_ACQUIRE_REGISTRY: Record<string, string> = {
+  "capabilityCore/approvalReceipt.ts": "同步临界区",
+  "capabilityCore/hostConfigWrite.ts": "同步写栅栏，自己续租",
+  "integrationCertification/operationLedger.ts": "同步临界区",
+  "integrationCertification/promotionJournal.ts": "同步临界区",
+  "productionRun/productionRunRepository.ts": "同步临界区",
+  "productionRun/productionRunRuntimeEnvelope.ts": "只抢锁，持锁工作交给 withLock",
+  "productionRun/submissionIntent.ts": "只抢锁，跨 await 的部分交给 withLock",
+  "providerAdapter/store.ts": "同步临界区",
+};
+
+describe("run lock holders census", () => {
+  const electronRoot = path.resolve(__dirname, "..");
+  const sources = (fs.readdirSync(electronRoot, { recursive: true }) as string[])
+    .map((file) => file.split(path.sep).join("/"))
+    .filter((file) => file.endsWith(".ts") && !file.endsWith(".test.ts") && !file.includes("node_modules/"))
+    .map((file) => ({ file, text: fs.readFileSync(path.join(electronRoot, file), "utf8") }))
+    .filter(({ text }) => /productionRunLock["']/.test(text));
+
+  it("lists every manual holder", () => {
+    const found = sources.filter(({ text }) => /\.acquire\(/.test(text)).map(({ file }) => file).sort();
+    expect(found).toEqual(Object.keys(MANUAL_ACQUIRE_REGISTRY).sort());
+  });
+
+  it("keeps hand renewal out of every other holder", () => {
+    const renewers = sources.filter(({ text }) => /\.renew\(/.test(text)).map(({ file }) => file).sort();
+    expect(renewers).toEqual(["capabilityCore/hostConfigWrite.ts"]);
+  });
+});

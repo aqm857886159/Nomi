@@ -1,0 +1,27 @@
+{
+  "id": "USER-20261223-slow-result-lost",
+  "since": "2026-12-23",
+  "source": "发版后发现：0.25.1 上同步出图超过 30 秒，结果回来却落不到节点。",
+  "category": "claims-and-outcomes",
+  "problem": "慢模型的图片 / 声音 / 视频超过 30 秒就落不到节点上，卡上给重试，点了会再花一次钱。",
+  "existingInvariants": [],
+  "ironLaws": [],
+  "useCases": [],
+  "fullWalkJourneys": [],
+  "status": "reviewed",
+  "manualReview": "reviewed",
+  "rootCauseContract": "docs/fixes/2026-12-23-lease-without-renewal.root-cause.json",
+  "classCheck": {
+    "kind": "matrix",
+    "file": "electron/productionRun/productionRunLockRenewal.test.ts"
+  },
+  "evidence": [
+    "electron/productionRun/productionRunLockRenewal.test.ts",
+    "electron/productionRun/productionGenerationSubmissionLock.test.ts"
+  ],
+  "completionCommits": [],
+  "notes": "PR 开出后填 fixedInPr 并转 fixed。",
+  "context": {
+    "kind": "not-context-related"
+  }
+}
