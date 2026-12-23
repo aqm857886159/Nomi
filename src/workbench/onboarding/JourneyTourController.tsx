@@ -20,7 +20,7 @@ export function JourneyTourController({ onStartReal }: { onStartReal: () => void
   const phase = useJourneyTourStore((s) => s.phase)
   const { loading: availabilityLoading, hasUsableModelConnection } = useOnboardingModelAvailability()
   // 只有收尾卡盖住整窗；教学那几步要用户真的操作工作区，不是模态。
-  useModalInputLayer(active && phase === 'finale')
+  useModalInputLayer(active && phase === 'finale', null, { priority: 3402 })
   const beat = useJourneyTourStore((s) => s.beat)
   const teachIndex = useJourneyTourStore((s) => s.teachIndex)
   const selectors = useJourneyTourStore((s) => s.selectors)

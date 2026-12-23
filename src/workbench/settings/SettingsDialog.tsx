@@ -3,11 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { IconAdjustmentsHorizontal, IconBrain, IconFolder, IconInfoCircle, IconPlugConnected, IconShieldCheck, IconX } from '@tabler/icons-react'
 import { cn } from '../../utils/cn'
 import { confirmDialog, DesignButton, DesignModal, ICON_TIERS, NOMI_OVERLAY_Z_INDEX, NomiSegmented } from '../../design'
-import {
-  getSettingsEscapeOwnership,
-  settingsEscapeTargetWasRemoved,
-  shouldYieldSettingsEscape,
-} from '../../design/overlayLayers'
+import { useSettingsEscape } from '../../design/overlayLayers'
 import { getDesktopBridge } from '../../desktop/bridge'
 import { useAutomationPolicyWrite } from './automationPolicyWrite'
 import { useNomiColorScheme } from '../../theme/colorScheme'
@@ -178,61 +174,14 @@ export function SettingsDialog({
     }
   }, [])
 
-  // 目标控件先处理 Esc；document 冒泡仍早于画布的 window 快捷键，所以不会误触画布。
-  React.useEffect(() => {
-    const delegatedEscapes = new WeakSet<KeyboardEvent>()
-    const externalEscapes = new WeakSet<KeyboardEvent>()
-
-    const markDelegatedEscape = (event: KeyboardEvent): void => {
-      const dialog = dialogRef.current
-      if (event.key !== 'Escape' || !dialog) return
-      if (event.isComposing) {
-        delegatedEscapes.add(event)
-        return
-      }
-      const ownership = getSettingsEscapeOwnership(dialog, event.target)
-      // A later dialog owns the complete event path, including its own document/window handler.
-      if (ownership.dialogAbove) {
-        externalEscapes.add(event)
-        return
-      }
-      if (shouldYieldSettingsEscape(ownership)) delegatedEscapes.add(event)
+  const escape = useSettingsEscape(dialogRef, (dialog) => {
+    // 模型子页先返回一层，首页和其余页签走原有的未保存确认。
+    if (tab === 'models' && dialog.querySelector('[data-model-settings-page]:not([data-model-settings-page="home"])')) {
+      window.dispatchEvent(new CustomEvent('nomi-model-settings-back'))
+      return
     }
-
-    const onKeyBubble = (event: KeyboardEvent): void => {
-      const dialog = dialogRef.current
-      if (event.key !== 'Escape' || !dialog) return
-      if (externalEscapes.has(event)) return
-      if (getSettingsEscapeOwnership(dialog, event.target).dialogAbove) return
-
-      const ownership = {
-        dialogAbove: false,
-        openPopup: delegatedEscapes.has(event),
-        targetOwnsEscape: event.defaultPrevented,
-        targetWasRemoved: settingsEscapeTargetWasRemoved(event.target),
-      }
-      if (shouldYieldSettingsEscape(ownership)) {
-        event.stopPropagation()
-        return
-      }
-
-      event.stopPropagation()
-      // 模型抽屉是下钻式的：站在子页上时 Esc 先退一层。排掉首页，保证首页按 Esc 可正常关闭设置。
-      if (tab === 'models' && dialog.querySelector('[data-model-settings-page]:not([data-model-settings-page="home"])')) {
-        event.preventDefault()
-        window.dispatchEvent(new CustomEvent('nomi-model-settings-back'))
-        return
-      }
-      void requestClose()
-    }
-
-    window.addEventListener('keydown', markDelegatedEscape, true)
-    document.addEventListener('keydown', onKeyBubble)
-    return () => {
-      window.removeEventListener('keydown', markDelegatedEscape, true)
-      document.removeEventListener('keydown', onKeyBubble)
-    }
-  }, [requestClose, tab])
+    void requestClose()
+  })
 
   const { update: updateAutomationPolicy, error: automationPolicyError } = useAutomationPolicyWrite(automationPolicy, setAutomationPolicy, automationPolicyLoaded)
 
@@ -251,7 +200,7 @@ export function SettingsDialog({
       size={800}
       padding={0}
       innerScroll
-      closeOnEscape={false}
+      {...escape}
       trapFocus={false}
       returnFocus={false}
       zIndex={NOMI_OVERLAY_Z_INDEX.applicationModal}
