@@ -144,10 +144,10 @@ export function AgentPanelV4HostSwitcher({
       data-acp-active-host={activeHostId}
     >
       {activeHostId === 'nomi' && showLivePersona ? (
-        <span className="relative block size-[34px] shrink-0" aria-hidden="true">
+        <span className="relative block size-[38px] shrink-0" aria-hidden="true">
           <NomiAgentFace
             pose={personaFace}
-            size={34}
+            size={38}
             className="[&_[data-nomi-agent-body]]:shadow-none"
             ringProps={{ 'data-v4-header-progress': true }}
           />

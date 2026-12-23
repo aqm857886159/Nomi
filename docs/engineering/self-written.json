@@ -2295,20 +2295,8 @@
       "reason": "ACP S2b 内联外部权限卡：以轻于付费卡的样式呈现外部 ACP 授权请求并在碰撞时让位于付费卡，属 Nomi 面板花钱语义领域边界"
     },
     {
-      "path": "src/workbench/ai/acp/useAcpHostSession.ts",
-      "reason": "ACP S2b 渲染层会话桥接 hook：将 preload acpHost 事件流接到 Nomi 右侧面板"
-    },
-    {
-      "path": "electron/shared/agentHost/acpHostContracts.ts",
-      "reason": "ACP S2b IPC 中立契约：定义发现、切换、会话事件与权限回应通道及类型"
-    },
-    {
       "path": "electron/agentHost/acpMcpServer.ts",
       "reason": "ACP S2b nomi-acp MCP 注入：复用 mcpServerEntry('nomi-acp') 把 Nomi 画布/分镜/生成工具交给外部 ACP 会话"
-    },
-    {
-      "path": "electron/agentHost/acpHostIpc.ts",
-      "reason": "ACP S2b 主进程 IPC 接线：把 electron/agentHost 会话监管与权限转交接到渲染层"
     },
     {
       "path": "src/workbench/ai/v4/spendCard*",
@@ -9616,7 +9604,10 @@
       "paths": [
         "electron/agentHost/acpHost.ts",
         "electron/agentHost/localAgentDiscovery.ts",
-        "electron/agentHost/acpSessionTransition.ts"
+        "electron/agentHost/acpSessionTransition.ts",
+        "electron/agentHost/acpHostIpc.ts",
+        "electron/shared/agentHost/acpHostContracts.ts",
+        "src/workbench/ai/acp/useAcpHostSession.ts"
       ],
       "alternativesChecked": [
         {

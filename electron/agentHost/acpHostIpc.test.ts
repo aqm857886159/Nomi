@@ -29,6 +29,24 @@ function makeSender() {
   }
 }
 
+function makeFakeHost(opts: AcpHostOptions, sessionId: string, closeSpy = vi.fn().mockResolvedValue(undefined)) {
+  return {
+    connect: vi.fn().mockResolvedValue({ protocolVersion: 1 }),
+    newSession: vi.fn().mockImplementation(async () => {
+      await opts.resolveMcpServers()
+      return { sessionId }
+    }),
+    loadSession: vi.fn(),
+    resumeSession: vi.fn(),
+    prompt: vi.fn().mockResolvedValue({ stopReason: 'end_turn' }),
+    cancel: vi.fn().mockResolvedValue(undefined),
+    close: closeSpy,
+    get initializeResponse() { return null },
+    get activeToolCount() { return 0 },
+    get pendingPermissionCount() { return 0 },
+  } as unknown as ReturnType<typeof import('./acpHost').createAcpAgentHost>
+}
+
 describe('toAcpMcpServers', () => {
   it('converts mcpServerEntry shape into ACP stdio McpServer with env array', () => {
     const servers = toAcpMcpServers({
@@ -51,14 +69,31 @@ describe('toAcpMcpServers', () => {
 })
 
 describe('registerAcpHostIpc', () => {
-  it('discovers agents, injects nomi-acp MCP into startOrSwitch, relays permissions, and disposes cleanly', async () => {
+  it('fails closed with adapter-not-installed instead of spawning unpinned npx when requiresAdapter has no launcher', async () => {
+    ipcHandlers.clear()
+    const createHost = vi.fn()
+    const reg = registerAcpHostIpc({
+      discover: () => [
+        { id: 'codex', displayName: 'Codex', acpArgs: [], requiresAdapter: '@agentclientprotocol/codex-acp', path: '/usr/local/bin/codex', source: 'path' },
+      ],
+      createHost,
+    })
+
+    const res = await ipcHandlers.get(ACP_HOST_IPC_CHANNELS.startOrSwitch)!({ sender: makeSender() }, { hostId: 'codex' })
+    expect(res).toEqual({
+      ok: false,
+      code: 'adapter-not-installed',
+      message: 'Adapter not installed: @agentclientprotocol/codex-acp',
+    })
+    expect(createHost).not.toHaveBeenCalled()
+    await reg.dispose()
+  })
+
+  it('discovers agents, injects nomi-acp MCP with pinned adapter launcher, validates permission optionId, and disposes cleanly', async () => {
     ipcHandlers.clear()
     let capturedOpts: AcpHostOptions | null = null
     let receivedServers: McpServer[] | null = null
     const closeSpy = vi.fn().mockResolvedValue(undefined)
-    const promptSpy = vi.fn().mockResolvedValue({ stopReason: 'end_turn' })
-    const cancelSpy = vi.fn().mockResolvedValue(undefined)
-
     const injectedServers: McpServer[] = toAcpMcpServers({
       command: '/bin/nomi',
       args: ['launcher.js'],
@@ -70,23 +105,20 @@ describe('registerAcpHostIpc', () => {
         { id: 'codex', displayName: 'Codex', acpArgs: [], requiresAdapter: '@agentclientprotocol/codex-acp', path: '/usr/local/bin/codex', source: 'path' },
         { id: 'gemini', displayName: 'Gemini CLI', acpArgs: ['--acp'], path: null, source: 'missing' },
       ],
+      resolveAdapterLaunch: () => ({
+        command: '/bin/electron',
+        args: ['/pinned/codex-acp/index.js'],
+        env: { ELECTRON_RUN_AS_NODE: '1' },
+      }),
       resolveMcpServers: () => injectedServers,
       createHost: (opts) => {
         capturedOpts = opts
         return {
-          connect: vi.fn().mockResolvedValue({ protocolVersion: 1 }),
+          ...makeFakeHost(opts, 'sess-1', closeSpy),
           newSession: vi.fn().mockImplementation(async () => {
             receivedServers = await opts.resolveMcpServers()
             return { sessionId: 'sess-1' }
           }),
-          loadSession: vi.fn(),
-          resumeSession: vi.fn(),
-          prompt: promptSpy,
-          cancel: cancelSpy,
-          close: closeSpy,
-          get initializeResponse() { return null },
-          get activeToolCount() { return 0 },
-          get pendingPermissionCount() { return 0 },
         } as unknown as ReturnType<typeof import('./acpHost').createAcpAgentHost>
       },
     })
@@ -106,8 +138,12 @@ describe('registerAcpHostIpc', () => {
     const started = await ipcHandlers.get(ACP_HOST_IPC_CHANNELS.startOrSwitch)!(event, { hostId: 'codex', cwd: '/tmp/proj' })
     expect(started).toEqual({ ok: true, activeHostId: 'codex', state: 'ready', sessionId: 'sess-1' })
     expect(receivedServers).toEqual(injectedServers)
+
     const opts = capturedOpts as AcpHostOptions | null
     expect(opts?.codexPath).toBe('/usr/local/bin/codex')
+    expect(opts?.command).toBe('/bin/electron')
+    expect(opts?.args).toEqual(['/pinned/codex-acp/index.js'])
+    expect(opts?.env).toEqual({ ELECTRON_RUN_AS_NODE: '1' })
 
     const reused = await ipcHandlers.get(ACP_HOST_IPC_CHANNELS.startOrSwitch)!(event, { hostId: 'codex', cwd: '/tmp/proj' })
     expect(reused).toEqual({ ok: true, activeHostId: 'codex', state: 'ready', sessionId: 'sess-1' })
@@ -124,7 +160,11 @@ describe('registerAcpHostIpc', () => {
     expect(permCall).toBeTruthy()
     const requestId = permCall![1].prompt.requestId as string
 
-    await ipcHandlers.get(ACP_HOST_IPC_CHANNELS.respondPermission)!(event, { requestId, optionId: 'opt-allow' })
+    const badOption = await ipcHandlers.get(ACP_HOST_IPC_CHANNELS.respondPermission)!(event, { requestId, optionId: 'forged-option' })
+    expect(badOption).toEqual({ ok: false, message: 'Invalid permission optionId' })
+
+    const validOption = await ipcHandlers.get(ACP_HOST_IPC_CHANNELS.respondPermission)!(event, { requestId, optionId: 'opt-allow' })
+    expect(validOption).toEqual({ ok: true })
     await expect(permPromise).resolves.toEqual({ outcome: { outcome: 'selected', optionId: 'opt-allow' } })
 
     const backToNomi = await ipcHandlers.get(ACP_HOST_IPC_CHANNELS.startOrSwitch)!(event, { hostId: 'nomi' })
@@ -133,5 +173,53 @@ describe('registerAcpHostIpc', () => {
 
     await reg.dispose()
     expect(ipcHandlers.size).toBe(0)
+  })
+
+  it('drops stale host A events after switching to host B and cancels stale permission requests', async () => {
+    ipcHandlers.clear()
+    const optsByAgent = new Map<string, AcpHostOptions>()
+
+    const reg = registerAcpHostIpc({
+      discover: () => [
+        { id: 'gemini', displayName: 'Gemini CLI', acpArgs: ['--acp'], path: '/usr/bin/gemini', source: 'path' },
+        { id: 'opencode', displayName: 'OpenCode', acpArgs: ['acp'], path: '/usr/bin/opencode', source: 'path' },
+      ],
+      resolveMcpServers: () => [],
+      createHost: (opts) => {
+        optsByAgent.set(opts.agentId, opts)
+        return makeFakeHost(opts, `sess-${opts.agentId}`)
+      },
+    })
+
+    const sender = makeSender()
+    const event = { sender }
+
+    await ipcHandlers.get(ACP_HOST_IPC_CHANNELS.startOrSwitch)!(event, { hostId: 'gemini', cwd: '/tmp/proj' })
+    await ipcHandlers.get(ACP_HOST_IPC_CHANNELS.startOrSwitch)!(event, { hostId: 'opencode', cwd: '/tmp/proj' })
+
+    sender.send.mockClear()
+
+    const staleOpts = optsByAgent.get('gemini')!
+    staleOpts.onStateChange?.('disconnected')
+    staleOpts.onStateChange?.('closed')
+    staleOpts.onMessageChunk?.({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'stale' } })
+    const stalePerm = await staleOpts.onPermissionRequest({
+      sessionId: 'sess-gemini',
+      toolCall: { toolCallId: 'tc-stale', title: 'Stale action' },
+      options: [{ optionId: 'allow', name: 'Allow', kind: 'allow_once' }],
+    })
+
+    expect(stalePerm).toEqual({ outcome: { outcome: 'cancelled' } })
+    expect(sender.send).not.toHaveBeenCalled()
+
+    optsByAgent.get('opencode')!.onStateChange?.('ready')
+    expect(sender.send).toHaveBeenCalledWith(ACP_HOST_IPC_CHANNELS.event, {
+      kind: 'state',
+      agentId: 'opencode',
+      state: 'ready',
+      sessionId: 'sess-opencode',
+    })
+
+    await reg.dispose()
   })
 })

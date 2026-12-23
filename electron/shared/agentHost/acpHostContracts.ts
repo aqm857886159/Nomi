@@ -45,7 +45,7 @@ export type AcpPermissionPromptPayload = Readonly<{
 export type AcpHostStartResult =
   | Readonly<{ ok: true; activeHostId: 'nomi'; state: 'ready'; sessionId: null }>
   | Readonly<{ ok: true; activeHostId: LocalAgentId; state: AcpHostState; sessionId: string }>
-  | Readonly<{ ok: false; code: 'not-installed' | 'start-failed' | 'invalid-request'; message: string }>
+  | Readonly<{ ok: false; code: 'not-installed' | 'adapter-not-installed' | 'start-failed' | 'invalid-request'; message: string }>
 
 export type AcpHostActionResult = Readonly<{ ok: true }> | Readonly<{ ok: false; message: string }>
 

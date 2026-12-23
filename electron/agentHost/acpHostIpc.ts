@@ -17,8 +17,15 @@ import { buildNomiAcpMcpServers } from './acpMcpServer'
 import { decideAcpSessionTransition } from './acpSessionTransition'
 import { discoverLocalAgents, type LocalAgentId, type LocalAgentLocation } from './localAgentDiscovery'
 
+export type AcpAdapterLaunch = Readonly<{
+  command: string
+  args: readonly string[]
+  env?: Readonly<Record<string, string | undefined>>
+}>
+
 export interface AcpHostIpcDependencies {
   discover?: () => LocalAgentLocation[]
+  resolveAdapterLaunch?: (found: LocalAgentLocation) => Promise<AcpAdapterLaunch | null> | AcpAdapterLaunch | null
   resolveMcpServers?: () => Promise<McpServer[]> | McpServer[]
   createHost?: (opts: AcpHostOptions) => ReturnType<typeof createAcpAgentHost>
   resolveDefaultCwd?: (event: IpcMainInvokeEvent) => string
@@ -26,6 +33,11 @@ export interface AcpHostIpcDependencies {
 
 export interface AcpHostIpcRegistration {
   dispose(): Promise<void>
+}
+
+type PendingPermissionEntry = {
+  resolve: (response: RequestPermissionResponse) => void
+  validOptionIds: Set<string>
 }
 
 function chunkText(chunk: ContentChunk): string {
@@ -56,7 +68,7 @@ export function registerAcpHostIpc(deps: AcpHostIpcDependencies = {}): AcpHostIp
   let activeSessionId: string | null = null
   let activeCwd: string | null = null
   let subscriber: WebContents | null = null
-  const pendingPermissions = new Map<string, (response: RequestPermissionResponse) => void>()
+  const pendingPermissions = new Map<string, PendingPermissionEntry>()
 
   const emit = (event: AcpHostEvent): void => {
     if (subscriber && !subscriber.isDestroyed()) {
@@ -65,9 +77,9 @@ export function registerAcpHostIpc(deps: AcpHostIpcDependencies = {}): AcpHostIp
   }
 
   const cancelAllPermissions = (): void => {
-    for (const [requestId, resolve] of pendingPermissions.entries()) {
+    for (const [requestId, entry] of pendingPermissions.entries()) {
       pendingPermissions.delete(requestId)
-      resolve({ outcome: { outcome: 'cancelled' } })
+      entry.resolve({ outcome: { outcome: 'cancelled' } })
       emit({ kind: 'permission-resolved', requestId })
     }
   }
@@ -118,45 +130,86 @@ export function registerAcpHostIpc(deps: AcpHostIpcDependencies = {}): AcpHostIp
       return { ok: true, activeHostId: hostId, state: 'ready', sessionId: activeSessionId }
     }
 
+    let launch: AcpAdapterLaunch = { command: found.path, args: found.acpArgs }
+    if (found.requiresAdapter) {
+      const resolvedAdapter = (await deps.resolveAdapterLaunch?.(found)) ?? null
+      if (!resolvedAdapter) {
+        return {
+          ok: false,
+          code: 'adapter-not-installed',
+          message: `Adapter not installed: ${found.requiresAdapter}`,
+        }
+      }
+      launch = resolvedAdapter
+    }
+
     await closeActive()
+
+    let createdHost: ReturnType<typeof createAcpAgentHost> | null = null
+    const isCurrent = () => createdHost !== null && activeHost === createdHost
 
     try {
       const host = createHost({
         agentId: hostId,
-        command: found.requiresAdapter ? 'npx' : found.path,
-        args: found.requiresAdapter ? ['-y', found.requiresAdapter] : found.acpArgs,
+        command: launch.command,
+        args: launch.args,
+        ...(launch.env ? { env: launch.env } : {}),
         cwd,
         ...(hostId === 'codex' ? { codexPath: found.path } : {}),
         resolveMcpServers,
-        onStateChange: (state) => emit({ kind: 'state', agentId: hostId, state, sessionId: activeSessionId }),
+        onStateChange: (state) => {
+          if (!isCurrent()) return
+          emit({ kind: 'state', agentId: hostId, state, sessionId: activeSessionId })
+        },
         onMessageChunk: (chunk) => {
+          if (!isCurrent()) return
           const text = chunkText(chunk)
           if (text) emit({ kind: 'message-chunk', agentId: hostId, text })
         },
         onThoughtChunk: (chunk) => {
+          if (!isCurrent()) return
           const text = chunkText(chunk)
           if (text) emit({ kind: 'thought-chunk', agentId: hostId, text })
         },
-        onToolCall: (call) => emit({ kind: 'tool-call', agentId: hostId, call }),
-        onToolCallUpdate: (update) => emit({ kind: 'tool-call-update', agentId: hostId, update }),
-        onPermissionRequest: (request) => new Promise<RequestPermissionResponse>((resolve) => {
-          const requestId = randomUUID()
-          pendingPermissions.set(requestId, resolve)
-          emit({ kind: 'permission-request', prompt: { requestId, agentId: hostId, request } })
-        }),
+        onToolCall: (call) => {
+          if (!isCurrent()) return
+          emit({ kind: 'tool-call', agentId: hostId, call })
+        },
+        onToolCallUpdate: (update) => {
+          if (!isCurrent()) return
+          emit({ kind: 'tool-call-update', agentId: hostId, update })
+        },
+        onPermissionRequest: (request) => {
+          if (!isCurrent()) {
+            return Promise.resolve({ outcome: { outcome: 'cancelled' } })
+          }
+          return new Promise<RequestPermissionResponse>((resolve) => {
+            const requestId = randomUUID()
+            const validOptionIds = new Set(request.options.map((opt) => opt.optionId))
+            pendingPermissions.set(requestId, { resolve, validOptionIds })
+            emit({ kind: 'permission-request', prompt: { requestId, agentId: hostId, request } })
+          })
+        },
       })
+      createdHost = host
       activeHost = host
       activeAgentId = hostId
       activeCwd = cwd
       await host.connect()
       const session = await host.newSession(cwd)
+      if (!isCurrent()) {
+        return { ok: false, code: 'start-failed', message: 'Session superseded before ready' }
+      }
       activeSessionId = session.sessionId
       emit({ kind: 'state', agentId: hostId, state: 'ready', sessionId: session.sessionId })
       return { ok: true, activeHostId: hostId, state: 'ready', sessionId: session.sessionId }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
-      await closeActive()
-      emit({ kind: 'state', agentId: hostId, state: 'error', sessionId: null, error: message })
+      const stillCurrent = isCurrent()
+      if (stillCurrent) {
+        await closeActive()
+        emit({ kind: 'state', agentId: hostId, state: 'error', sessionId: null, error: message })
+      }
       return { ok: false, code: 'start-failed', message }
     }
   })
@@ -189,13 +242,18 @@ export function registerAcpHostIpc(deps: AcpHostIpcDependencies = {}): AcpHostIp
     assertTrustedSender(event)
     const requestId = payload?.requestId
     if (!requestId) return { ok: false, message: 'Missing requestId' }
-    const resolve = pendingPermissions.get(requestId)
-    if (!resolve) return { ok: false, message: 'Permission request not found' }
-    pendingPermissions.delete(requestId)
-    if (payload.optionId) {
-      resolve({ outcome: { outcome: 'selected', optionId: payload.optionId } })
+    const entry = pendingPermissions.get(requestId)
+    if (!entry) return { ok: false, message: 'Permission request not found' }
+    const optionId = payload.optionId
+    if (optionId !== null && optionId !== undefined) {
+      if (typeof optionId !== 'string' || !entry.validOptionIds.has(optionId)) {
+        return { ok: false, message: 'Invalid permission optionId' }
+      }
+      pendingPermissions.delete(requestId)
+      entry.resolve({ outcome: { outcome: 'selected', optionId } })
     } else {
-      resolve({ outcome: { outcome: 'cancelled' } })
+      pendingPermissions.delete(requestId)
+      entry.resolve({ outcome: { outcome: 'cancelled' } })
     }
     emit({ kind: 'permission-resolved', requestId })
     return { ok: true }

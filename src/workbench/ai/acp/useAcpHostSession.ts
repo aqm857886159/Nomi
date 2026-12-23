@@ -36,6 +36,9 @@ export type AcpHostSessionState = Readonly<{
 export function useAcpHostSession(bridgeOverride?: AcpHostBridge): AcpHostSessionState {
   const bridge = bridgeOverride ?? resolveAcpHostBridge()
   const [activeHostId, setActiveHostId] = React.useState<AcpHostId>('nomi')
+  const activeHostIdRef = React.useRef<AcpHostId>('nomi')
+  const pendingHostIdRef = React.useRef<AcpHostId | null>(null)
+  activeHostIdRef.current = activeHostId
   const [hostState, setHostState] = React.useState<AcpHostState>('ready')
   const [agents, setAgents] = React.useState<readonly AcpDiscoveredAgent[]>([])
   const [pendingPermission, setPendingPermission] = React.useState<AcpPermissionPromptPayload | null>(null)
@@ -49,13 +52,18 @@ export function useAcpHostSession(bridgeOverride?: AcpHostBridge): AcpHostSessio
       if (active) setAgents(list)
     }).catch(() => undefined)
     const unsubscribe = bridge.onEvent((event: AcpHostEvent) => {
+      if (event.kind === 'permission-resolved') {
+        setPendingPermission((current) => (current?.requestId === event.requestId ? null : current))
+        return
+      }
+      const expectedHostId = pendingHostIdRef.current ?? activeHostIdRef.current
+      const eventAgentId = event.kind === 'permission-request' ? event.prompt.agentId : event.agentId
+      if (eventAgentId !== expectedHostId) return
       if (event.kind === 'state') {
         setHostState(event.state)
         setError(event.error ?? null)
       } else if (event.kind === 'permission-request') {
         setPendingPermission(event.prompt)
-      } else if (event.kind === 'permission-resolved') {
-        setPendingPermission((current) => (current?.requestId === event.requestId ? null : current))
       }
     })
     return () => {
@@ -66,14 +74,19 @@ export function useAcpHostSession(bridgeOverride?: AcpHostBridge): AcpHostSessio
 
   const selectHost = React.useCallback(async (hostId: AcpHostId) => {
     if (!bridge) {
+      activeHostIdRef.current = hostId
+      pendingHostIdRef.current = null
       setActiveHostId(hostId)
       return
     }
     setError(null)
     setPendingPermission(null)
+    pendingHostIdRef.current = hostId
     setHostState('connecting')
     const result = await bridge.startOrSwitch(hostId)
+    if (pendingHostIdRef.current === hostId) pendingHostIdRef.current = null
     if (result.ok) {
+      activeHostIdRef.current = result.activeHostId
       setActiveHostId(result.activeHostId)
       setHostState(result.state)
     } else {
