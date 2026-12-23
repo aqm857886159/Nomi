@@ -2,7 +2,7 @@ import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, vi } from 'vitest'
 import { useWorkbenchStore } from '../../workbenchStore'
-import { createDefaultTimeline } from '../../timeline/timelineMath'
+import { loadTimeline, type KernelTimeline } from '../../timeline/kernel/timelineSavedForm'
 import { createTimelineHistory } from '../../history/historyMiddleware'
 import type { TimelineClip, TimelineState } from '../../timeline/timelineTypes'
 import { PreviewStagePlayer } from '../PreviewWorkspace'
@@ -148,17 +148,9 @@ export function makeTimeline(clips: {
   video?: TimelineClip[]
   audio?: TimelineClip[]
   textClips?: TimelineState['textClips']
-} = {}): TimelineState {
-  const base = createDefaultTimeline()
-  return {
-    ...base,
-    fps: 30,
-    playheadFrame: 0,
-    tracks: base.tracks.map((track) => {
-      return { ...track, clips: clips[track.type] ?? track.clips }
-    }),
-    textClips: clips.textClips ?? [],
-  }
+} = {}): KernelTimeline {
+  const tracks = (['image', 'video', 'audio'] as const).map((type) => ({ id: `${type}Track`, type, clips: clips[type] ?? [] }))
+  return loadTimeline({ fps: 30, tracks, textClips: clips.textClips ?? [] }).timeline
 }
 
 export let host: HTMLDivElement
@@ -190,7 +182,7 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-export function mountPlaying(timeline: TimelineState, timelinePlayheadFrame = 0) {
+export function mountPlaying(timeline: KernelTimeline, timelinePlayheadFrame = 0) {
   vi.spyOn(window, 'requestAnimationFrame').mockReturnValue(1)
   useWorkbenchStore.setState({ timeline, timelinePlayheadFrame, timelinePlaying: true })
   mountStage(React.createElement(PreviewStagePlayer, { timeline, aspectRatio: '16:9' }))

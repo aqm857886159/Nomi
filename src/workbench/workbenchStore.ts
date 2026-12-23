@@ -1,45 +1,21 @@
 import type { LibraryPrompt } from './api/promptLibraryApi'
 import { applyStoryboardPlanProjection } from './creation/storyboard/exec/applyStoryboardPlanProjection'
+import equal from 'fast-deep-equal'
 import { create } from 'zustand'
 import { subscribeWithSelector } from 'zustand/middleware'
 import { clampAssistantWidth } from './assistantWidthBounds'
-import {
-  addClipAtFrame,
-  applyClipStartFrames,
-  duplicateClipById,
-  nudgeClipById,
-  removeClipById,
-  removeClipsByIds,
-  detachClipsBySourceNodeIds,
-  reattachClips,
-  stashDetachedClips,
-  takeDetachedClips,
-  type DetachedClips,
-  resizeClipEdge,
-  setTimelineScale,
-  splitClipAtFrame,
-  updateClipsBySourceNodeId,
-} from './timeline/timelineEdit'
+import { commitTimelineEdit, liveTimeline } from './timeline/timelineCommit'
+import { clipsOfNodes, stashDetachedClips, takeDetachedClips, type DetachedClips } from './timeline/timelineDetachedClips'
 import { applyRegeneratedResultToClip } from './generationCanvas/model/buildClipFromGenerationNode'
 import type { GenerationNodeResult } from './generationCanvas/model/generationCanvasTypes'
-import {
-  addTextClip,
-  moveTextClip,
-  removeTextClip,
-  resizeTextClip,
-  updateTextClipFont,
-  updateTextClipText,
-  updateTextClipTransform,
-} from './timeline/timelineTextEdit'
-import type { Vec2 } from './timeline/overlayTransform'
-import {
-  createDefaultComposition, normalizeComposition, resolveCompositionAspect,
-  type CompositionQuality, type CompositionResolution,
-} from './timeline/composition'
-import type { TimelineClip, TimelineState, TimelineTextStyle, TimelineTrackType } from './timeline/timelineTypes'
-import type { TimelineTransition } from './timeline/timelineTypes'
-import { applyTimelineOperation } from './timeline/kernel/timelineKernel'
-import { insertInOrder } from './timeline/kernel/timelineInsertInOrder'
+import { clampCenter, clampScale, type Vec2 } from './timeline/overlayTransform'
+import { DEFAULT_TEXT_CLIP_SECONDS, defaultTextForStyle } from './timeline/textLayout'
+import type { TextFontId } from './timeline/textFonts'
+import { resolveCompositionAspect, type CompositionQuality, type CompositionResolution } from './timeline/composition'
+import type { TimelineClip, TimelineTextStyle, TimelineTransition } from './timeline/timelineTypes'
+import { withTimelineProfile, withTimelineView } from './timeline/kernel/timelineKernel'
+import { clampInteger } from './timeline/kernel/timelineGeometry'
+import { createDefaultTimeline, loadTimeline, type KernelTimeline, type UnreadTimelineContent } from './timeline/kernel/timelineSavedForm'
 import { resolveTimelineFitScale } from './timeline/timelineMath'
 import { createTimelineHistory, type HistoryDirection } from './history/historyMiddleware'
 import { normalizeWorkbenchDocument, type PreviewAspectRatio, type WorkbenchDocument } from './workbenchTypes'
@@ -117,7 +93,9 @@ type WorkbenchState = WorkbenchDocumentSlice & EditingPanelLayoutSlice & Timelin
    */
   canvasFitNonce: number
   canvasFitCategoryId: string | null
-  timeline: TimelineState
+  timeline: KernelTimeline
+  /** 项目文件里这一版认不出的时间轴内容：界面不显示，存盘时原样放回。只有载入项目会写它。 */
+  unreadTimelineContent: UnreadTimelineContent | null
   timelinePlayheadFrame: number
   /** Monotonic epoch incremented only by explicit seeks (scrub/click/step/jump/restore), never by steady playback clock ticks. */
   timelinePlayheadSeekEpoch: number
@@ -179,16 +157,16 @@ type WorkbenchState = WorkbenchDocumentSlice & EditingPanelLayoutSlice & Timelin
   setProjectAgentAttachments: (attachments: ComposerAttachment[] | ((attachments: ComposerAttachment[]) => ComposerAttachment[])) => void
   setProjectAgentReferences: (references: ProjectAgentReference[] | ((references: ProjectAgentReference[]) => ProjectAgentReference[])) => void
   setProjectAgentApprovalPolicy: (policy: ProjectAgentApprovalPolicy) => void
-  setTimeline: (timeline: TimelineState) => void
-  restoreProjectWorkbenchState: (payload: { workbenchDocument: WorkbenchDocument; timeline: TimelineState }) => void
+  /** 载入项目文件里的时间轴（存盘那份的写法）。 */
+  setTimeline: (saved: unknown) => void
+  restoreProjectWorkbenchState: (payload: { workbenchDocument: WorkbenchDocument; timeline: unknown }) => void
   setTimelinePlaying: (playing: boolean) => void
-  addTimelineClipAtFrame: (clip: TimelineClip, trackType: TimelineTrackType, startFrame: number) => void
-  /** 单片拖动：永远从手势开始时的时间轴出发走内核「按序插入」，被推开的片段回拖时复位。拖动中不落盘，松手由 commitTimelineClipDrag 落盘一次。 */
-  dragTimelineClipTo: (base: TimelineState, clipId: string, desiredStart: number) => void
-  /** 成组移动多选 clip（外部传期望绝对起点）。拖动中 commit:false，松手 commit:true 落盘。 */
-  moveTimelineClips: (positions: Record<string, number>, options?: { commit?: boolean }) => void
+  addTimelineClipAtFrame: (clip: TimelineClip, startFrame: number) => void
+  /** 单片拖动 / 成组拖动 / 裁边：拖动中每次都从按下之前的时间轴重算，deltaFrame 是从按下算起的总位移。 */
+  dragTimelineClipTo: (clipId: string, startFrame: number) => void
+  shiftTimelineClips: (clipIds: string[], deltaFrame: number) => void
+  resizeTimelineClip: (clipId: string, edge: 'left' | 'right', deltaFrame: number) => void
   setTimelineSnapGuide: (guide: TimelineSnapGuide | null) => void
-  removeTimelineClip: (clipId: string) => void
   removeSelectedTimelineClips: () => void
   removeTimelineClips: (clipIds: string[], ripple?: boolean) => void
   // 一条或一批转场。整批走同一次 set，一次 ⌘Z 全撤（「套用到所有接缝」靠这条）。
@@ -208,7 +186,6 @@ type WorkbenchState = WorkbenchDocumentSlice & EditingPanelLayoutSlice & Timelin
    * 由 in-place 重生成完成后调用（见 generationRunController）。
    */
   reconcileTimelineForUpdatedNodes: (nodeId: string, result: GenerationNodeResult | null) => void
-  resizeTimelineClip: (clipId: string, edge: 'left' | 'right', deltaFrame: number) => void
   splitTimelineClip: (clipId: string, frame: number) => void
   duplicateTimelineClip: (clipId: string) => void
   nudgeTimelineClip: (clipId: string, deltaFrame: number) => void
@@ -220,44 +197,26 @@ type WorkbenchState = WorkbenchDocumentSlice & EditingPanelLayoutSlice & Timelin
   setTimelineZoom: (scale: number, source?: 'user' | 'viewport') => void
   /** 按面板自己的时长与视口宽度适配：与 timelineFitKey 一致就跳过；宽度 / 时长不是正数（面板隐藏）不写。 */
   fitTimelineToViewport: (durationFrame: number, viewportWidth: number) => void
-  restoreTimeline: (timeline: unknown) => void
   /** 文字轨（字幕/标题卡）。在 playhead 处加一条，选中并返回 id。 */
   addTimelineTextClip: (style: TimelineTextStyle, startFrame: number) => string
   updateTimelineTextClip: (id: string, text: string) => void
-  /** 拖动中传 commit:false 不落盘，松手 commit:true 落盘一次。 */
-  moveTimelineTextClip: (id: string, startFrame: number, options?: { commit?: boolean }) => void
-  resizeTimelineTextClip: (id: string, edge: 'left' | 'right', frame: number, options?: { commit?: boolean }) => void
+  /** 字幕改时间：两头都变是整条挪走，只变一头是改长短。 */
+  retimeTimelineTextClip: (id: string, startFrame: number, endFrame: number) => void
   removeTimelineTextClip: (id: string) => void
   selectTimelineTextClip: (id: string) => void
-  /** 画面内自由拖动/缩放：position(归一化中心)/scale。拖动中 commit:false 不落盘，松手 commit:true。 */
-  updateTimelineTextClipTransform: (id: string, patch: { position?: Vec2; scale?: number }, options?: { commit?: boolean }) => void
+  /** 画面内自由拖动/缩放：position(归一化中心)/scale。 */
+  updateTimelineTextClipTransform: (id: string, patch: { position?: Vec2; scale?: number }) => void
   /** 文字 clip 换字体（id，见 textFonts.ts）。 */
-  updateTimelineTextClipFont: (id: string, fontId: string) => void
+  updateTimelineTextClipFont: (id: string, fontId: TextFontId) => void
 }
 export function isWorkspaceMode(value: unknown): value is WorkspaceMode {
   return typeof value === 'string' && WORKSPACE_MODES.includes(value as WorkspaceMode)
 }
 
-function snapshotTimelineWithPlayhead(state: { timeline: TimelineState; timelinePlayheadFrame: number }): TimelineState {
-  return state.timeline.playheadFrame === state.timelinePlayheadFrame
-    ? state.timeline
-    : { ...state.timeline, playheadFrame: state.timelinePlayheadFrame }
-}
-
-function recordTimelineChange(
-  state: { timeline: TimelineState; timelinePlayheadFrame: number; timelineHistory: ReturnType<typeof createTimelineHistory> },
-  next: TimelineState,
-): TimelineState {
-  const before = snapshotTimelineWithPlayhead(state)
-  const after = next.playheadFrame === state.timelinePlayheadFrame ? next : { ...next, playheadFrame: state.timelinePlayheadFrame }
-  state.timelineHistory.record(before, after)
-  return after
-}
-
 function travelTimeline(state: WorkbenchState, direction: HistoryDirection): Partial<WorkbenchState> {
-  const traveled = state.timelineHistory.travel(snapshotTimelineWithPlayhead(state), direction)
+  const traveled = state.timelineHistory.travel(liveTimeline(state), direction)
   if (!traveled) return state
-  const timeline = resolveCompositionAspect({ kind: 'travel', current: state.timeline, traveled })
+  const timeline = withTimelineProfile(traveled, resolveCompositionAspect({ kind: 'travel', current: state.timeline, traveled }))
   const liveIds = new Set(timeline.tracks.flatMap(track => track.clips.map(clip => clip.id)))
   return {
     timeline,
@@ -270,8 +229,16 @@ function travelTimeline(state: WorkbenchState, direction: HistoryDirection): Par
   }
 }
 
-function projectTimeline(timeline: TimelineState) {
+/** 已经只选着它，就沿用原来那个数组：拖动每次都会来说一遍。 */
+const onlySelect = ({ selectedTimelineClipIds: ids }: WorkbenchState, clipId: string): string[] => ids.length === 1 && ids[0] === clipId ? ids : [clipId]
+
+function projectTimeline(timeline: KernelTimeline) {
   return { timeline, timelinePlayheadFrame: timeline.playheadFrame, persistedTimelineScale: timeline.scale }
+}
+
+function openTimeline(saved: unknown) {
+  const { timeline, unread } = loadTimeline(saved)
+  return { ...projectTimeline(timeline), unreadTimelineContent: unread }
 }
 
 export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector((set, get, store) => ({
@@ -365,7 +332,8 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
     projectAgentReferences: typeof references === 'function' ? references(state.projectAgentReferences) : references,
   })),
   setProjectAgentApprovalPolicy: (projectAgentApprovalPolicy) => set({ projectAgentApprovalPolicy: Object.freeze({ mode: projectAgentApprovalPolicy.mode }) }),
-  ...projectTimeline(createDefaultComposition()),
+  ...projectTimeline(createDefaultTimeline()),
+  unreadTimelineContent: null,
   timelineFitKey: '',
   timelinePlayheadSeekEpoch: 0,
   timelinePlaying: false,
@@ -411,7 +379,7 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
   },
   // Project hydration is a read. Only edits to the restored composition mark it dirty.
   setTimeline: (timeline) => set(state => ({
-    ...projectTimeline(normalizeComposition(timeline)),
+    ...openTimeline(timeline),
     timelinePlayheadSeekEpoch: state.timelinePlayheadSeekEpoch + 1,
   })),
   restoreProjectWorkbenchState: ({ workbenchDocument, timeline }) => {
@@ -422,7 +390,7 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
       activeDocumentId: doc.id,
       storyboardDesignsByDocumentId: {},
       activeStoryboardId: null,
-      ...projectTimeline(normalizeComposition(timeline)),
+      ...openTimeline(timeline),
       timelinePlayheadSeekEpoch: state.timelinePlayheadSeekEpoch + 1,
       timelinePlaying: false,
       selectedTimelineClipIds: [],
@@ -433,221 +401,94 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
     set({ timelinePlaying: Boolean(timelinePlaying) })
   },
   setCompositionAspect: (aspectRatio, kind = 'explicit') => set(state => {
-    const timeline = resolveCompositionAspect({ kind, current: state.timeline, aspectRatio })
+    const timeline = withTimelineProfile(state.timeline, resolveCompositionAspect({ kind, current: state.timeline, aspectRatio }))
     return timeline === state.timeline ? state : { timeline, persistRevision: state.persistRevision + 1 }
   }),
   setCompositionResolution: resolution => set(state => state.timeline.resolution === resolution ? state
-    : { timeline: { ...state.timeline, resolution }, persistRevision: state.persistRevision + 1 }),
+    : { timeline: withTimelineProfile(state.timeline, { resolution }), persistRevision: state.persistRevision + 1 }),
   setCompositionQuality: quality => set(state => state.timeline.quality === quality ? state
-    : { timeline: { ...state.timeline, quality }, persistRevision: state.persistRevision + 1 }),
-  addTimelineClipAtFrame: (clip, trackType, startFrame) => {
-    set((state) => {
-      const nextTimeline = addClipAtFrame(state.timeline, clip, trackType, startFrame)
-      const inserted = nextTimeline !== state.timeline
-        && nextTimeline.tracks.some((track) => track.clips.some((current) => current.id === clip.id))
-      if (!inserted) return state
-      const next = resolveCompositionAspect({ kind: 'visual-commit', previous: state.timeline, next: nextTimeline })
-      return {
-        timeline: recordTimelineChange(state, next),
-        selectedTimelineClipIds: [clip.id],
-        persistRevision: state.persistRevision + 1,
-      }
-    })
-  },
-  dragTimelineClipTo: (base, clipId, desiredStart) => {
-    set((state) => {
-      const result = insertInOrder(base, clipId, Math.max(0, Math.floor(desiredStart)))
-      if (!result.ok) return state
-      return { timeline: { ...result.timeline, playheadFrame: state.timeline.playheadFrame }, selectedTimelineClipIds: [clipId] }
-    })
-  },
-  moveTimelineClips: (positions, options) => {
-    const commit = options?.commit !== false
-    set((state) => {
-      const nextTimeline = applyClipStartFrames(state.timeline, positions)
-      const changed = nextTimeline !== state.timeline
-      return {
-        timeline: nextTimeline,
-        persistRevision: commit && changed ? state.persistRevision + 1 : state.persistRevision,
-      }
-    })
-  },
-  setTimelineSnapGuide: (guide) => {
-    set({ timelineSnapGuide: guide })
-  },
+    : { timeline: withTimelineProfile(state.timeline, { quality }), persistRevision: state.persistRevision + 1 }),
+  addTimelineClipAtFrame: (clip, startFrame) => set(state => {
+    const edit = commitTimelineEdit(state, [{ kind: 'place', clips: [{ clip, startFrame: clampInteger(startFrame, 0) }] }])
+    return edit ? { ...edit, selectedTimelineClipIds: [clip.id] } : state
+  }),
+  dragTimelineClipTo: (clipId, startFrame) => set(state => {
+    const edit = commitTimelineEdit(state, [{ kind: 'move', clipId, startFrame: clampInteger(startFrame, 0) }], { whileDragging: true })
+    return edit ? { ...edit, selectedTimelineClipIds: onlySelect(state, clipId) } : state
+  }),
+  shiftTimelineClips: (clipIds, deltaFrame) =>
+    set(state => commitTimelineEdit(state, [{ kind: 'shift', clipIds, deltaFrame }], { whileDragging: true }) ?? state),
+  resizeTimelineClip: (clipId, edge, deltaFrame) => set(state => {
+    const edit = commitTimelineEdit(state, [{ kind: 'trim', clipId, edge, deltaFrame }], { whileDragging: true })
+    const selectedTimelineClipIds = onlySelect(state, clipId)
+    return edit || selectedTimelineClipIds !== state.selectedTimelineClipIds ? { ...edit, selectedTimelineClipIds } : state
+  }),
+  setTimelineSnapGuide: guide => set(state => equal(state.timelineSnapGuide, guide) ? state : { timelineSnapGuide: guide }),
   setTimelineSplitMode: (on) => {
     set({ timelineSplitMode: Boolean(on) })
   },
   captureTimelineUndo: () => {
     const state = get()
-    const token = state.timelineHistory.capture(snapshotTimelineWithPlayhead(state))
+    const token = state.timelineHistory.capture(liveTimeline(state))
     set({})
     return token
   },
   undoTimeline: () => set(state => travelTimeline(state, 'undo')),
   redoTimeline: () => set(state => travelTimeline(state, 'redo')),
-  removeTimelineClip: (clipId) => {
-    set((state) => {
-      const id = String(clipId || '').trim()
-      const hasClip = state.timeline.tracks.some((track) => track.clips.some((clip) => clip.id === id))
-      return {
-        timeline: hasClip ? removeClipById(state.timeline, id) : state.timeline,
-        selectedTimelineClipIds: state.selectedTimelineClipIds.filter((current) => current !== id),
-        timelinePlaying: false,
-        persistRevision: hasClip ? state.persistRevision + 1 : state.persistRevision,
-      }
+  removeSelectedTimelineClips: () => get().removeTimelineClips(get().selectedTimelineClipIds),
+  removeTimelineClips: (clipIds, ripple = false) => set(state => {
+    const live = new Set(state.timeline.tracks.flatMap(track => track.clips.map(clip => clip.id)))
+    const edit = commitTimelineEdit(state, [{ kind: 'remove', clipIds: clipIds.filter(id => live.has(id)), ripple }])
+    return edit ? { ...edit, selectedTimelineClipIds: [], timelinePlaying: false } : state
+  }),
+  setTimelineTransition: (transition) => set(state => {
+    const transitions: readonly TimelineTransition[] = 'fromClipId' in transition ? [transition] : transition
+    return commitTimelineEdit(state, transitions.map(entry => ({ kind: 'transition', action: 'set', ...entry }))) ?? state
+  }),
+  removeTimelineTransition: (fromClipId, toClipId) =>
+    set(state => commitTimelineEdit(state, [{ kind: 'transition', action: 'remove', fromClipId, toClipId }]) ?? state),
+  setTimelineTrackMuted: (trackId, muted) =>
+    set(state => commitTimelineEdit(state, [{ kind: 'mute-track', trackId, muted }]) ?? state),
+  reconcileTimelineForDeletedNodes: (nodeIds) => set(state => {
+    const detached = clipsOfNodes(state.timeline, nodeIds)
+    if (!detached) return state // 没有片段引用这些节点 → 不动、不触发自动保存
+    const clipIds = detached.clips.map(({ clip }) => clip.id)
+    const edit = commitTimelineEdit(state, [{ kind: 'remove', clipIds }], { undoable: false })
+    // 被移除的片段可能正被选中 → 一并收口，避免选区指向已删片段
+    return edit ? {
+      ...edit,
+      detachedTimelineClips: stashDetachedClips(state.detachedTimelineClips, detached),
+      selectedTimelineClipIds: state.selectedTimelineClipIds.filter(id => !clipIds.includes(id)),
+    } : state
+  }),
+  reconcileTimelineForRestoredNodes: (nodeIds) => set(state => {
+    const taken = takeDetachedClips(state.detachedTimelineClips, nodeIds)
+    if (!taken) return state
+    const live = new Set(state.timeline.tracks.flatMap(track => track.clips.map(clip => clip.id)))
+    const clips = taken.detached.clips.filter(({ clip }) => !live.has(clip.id)).map(({ clip, trackId }) => ({ clip, trackId, startFrame: clip.startFrame }))
+    const { transitions } = taken.detached
+    return { ...commitTimelineEdit(state, [{ kind: 'place', clips, transitions }], { undoable: false }), detachedTimelineClips: taken.remaining }
+  }),
+  reconcileTimelineForUpdatedNodes: (nodeId, result) => set(state => {
+    const id = String(nodeId || '').trim()
+    const operations = (id ? state.timeline.tracks.flatMap(track => track.clips) : []).flatMap((current) => {
+      const clip = current.sourceNodeId === id ? applyRegeneratedResultToClip(current, result, state.timeline.fps) : current
+      return clip === current ? [] : [{ kind: 'set-source' as const, clipId: current.id, clip }]
     })
-  },
-  removeSelectedTimelineClips: () => {
-    set((state) => {
-      const ids = state.selectedTimelineClipIds
-      if (ids.length === 0) return state
-      const nextTimeline = removeClipsByIds(state.timeline, ids)
-      const changed = nextTimeline !== state.timeline
-      const timeline = changed ? recordTimelineChange(state, nextTimeline) : state.timeline
-      return {
-        timeline,
-        selectedTimelineClipIds: [],
-        timelinePlaying: false,
-        persistRevision: changed ? state.persistRevision + 1 : state.persistRevision,
-      }
-    })
-  },
-  removeTimelineClips: (clipIds, ripple = false) => {
-    set((state) => {
-      const ids = Array.from(new Set(clipIds.map((id) => String(id).trim()).filter(Boolean)))
-      if (ids.length === 0) return state
-      const result = applyTimelineOperation(state.timeline, { kind: 'remove', clipIds: ids, ripple })
-      if (!result.ok || !result.diff.changed) return state
-      return {
-        timeline: recordTimelineChange(state, result.timeline),
-        selectedTimelineClipIds: [],
-        timelinePlaying: false,
-        persistRevision: state.persistRevision + 1,
-      }
-    })
-  },
-  setTimelineTransition: (transition) => {
-    set((state) => {
-      const transitions = [...(state.timeline.transitions ?? [])]
-      for (const entry of Array.isArray(transition) ? transition : [transition as TimelineTransition]) {
-        const index = transitions.findIndex((item) => item.fromClipId === entry.fromClipId && item.toClipId === entry.toClipId)
-        if (index >= 0) transitions[index] = entry
-        else transitions.push(entry)
-      }
-      if (JSON.stringify(transitions) === JSON.stringify(state.timeline.transitions ?? [])) return state
-      return {
-        timeline: recordTimelineChange(state, { ...state.timeline, transitions }),
-        persistRevision: state.persistRevision + 1,
-      }
-    })
-  },
-  removeTimelineTransition: (fromClipId, toClipId) => {
-    set((state) => {
-      const transitions = state.timeline.transitions ?? []
-      const next = transitions.filter((item) => item.fromClipId !== fromClipId || item.toClipId !== toClipId)
-      if (next.length === transitions.length) return state
-      return {
-        timeline: recordTimelineChange(state, { ...state.timeline, transitions: next }),
-        persistRevision: state.persistRevision + 1,
-      }
-    })
-  },
-  setTimelineTrackMuted: (trackId, muted) => {
-    set((state) => {
-      const track = state.timeline.tracks.find((item) => item.id === trackId)
-      if (!track || track.type === 'image' || track.clips.length === 0) return state
-      const tracks = state.timeline.tracks.map((item) => item.id === trackId
-        ? { ...item, clips: item.clips.map((clip) => ({ ...clip, audio: { ...clip.audio, muted } })) }
-        : item)
-      return {
-        timeline: recordTimelineChange(state, { ...state.timeline, tracks }),
-        persistRevision: state.persistRevision + 1,
-      }
-    })
-  },
-  reconcileTimelineForDeletedNodes: (nodeIds) => {
-    set((state) => {
-      const { timeline: nextTimeline, detached } = detachClipsBySourceNodeIds(state.timeline, nodeIds)
-      if (!detached) return state // 无悬空 clip → 不动、不触发自动保存
-      // 被移除的 clip 可能正被选中/正在播 → 一并收口，避免选区指向已删 clip
-      const liveClipIds = new Set(nextTimeline.tracks.flatMap((track) => track.clips.map((clip) => clip.id)))
-      return {
-        timeline: nextTimeline,
-        detachedTimelineClips: stashDetachedClips(state.detachedTimelineClips, detached),
-        selectedTimelineClipIds: state.selectedTimelineClipIds.filter((id) => liveClipIds.has(id)),
-        persistRevision: state.persistRevision + 1,
-      }
-    })
-  },
-  reconcileTimelineForRestoredNodes: (nodeIds) => {
-    set((state) => {
-      const taken = takeDetachedClips(state.detachedTimelineClips, nodeIds)
-      if (!taken) return state
-      const timeline = reattachClips(state.timeline, taken.detached)
-      return { timeline, detachedTimelineClips: taken.remaining, persistRevision: state.persistRevision + (timeline === state.timeline ? 0 : 1) }
-    })
-  },
-  reconcileTimelineForUpdatedNodes: (nodeId, result) => {
-    set((state) => {
-      const id = String(nodeId || '').trim()
-      if (!id) return state
-      const nextTimeline = updateClipsBySourceNodeId(state.timeline, id, (clip) =>
-        applyRegeneratedResultToClip(clip, result, state.timeline.fps),
-      )
-      if (nextTimeline === state.timeline) return state // 无引用该节点的 clip → 不动、不触发自动保存
-      return {
-        timeline: nextTimeline,
-        persistRevision: state.persistRevision + 1,
-      }
-    })
-  },
-  resizeTimelineClip: (clipId, edge, deltaFrame) => {
-    set((state) => {
-      const nextTimeline = resizeClipEdge(state.timeline, clipId, edge, deltaFrame)
-      return {
-        timeline: nextTimeline,
-        selectedTimelineClipIds: [String(clipId || '').trim()].filter(Boolean),
-        persistRevision: nextTimeline !== state.timeline ? state.persistRevision + 1 : state.persistRevision,
-      }
-    })
-  },
-  splitTimelineClip: (clipId, frame) => {
-    set((state) => {
-      const nextTimeline = splitClipAtFrame(state.timeline, clipId, frame)
-      const changed = nextTimeline !== state.timeline
-      const timeline = changed ? recordTimelineChange(state, nextTimeline) : state.timeline
-      return {
-        timeline,
-        selectedTimelineClipIds: [String(clipId || '').trim()].filter(Boolean),
-        persistRevision: changed ? state.persistRevision + 1 : state.persistRevision,
-      }
-    })
-  },
-  duplicateTimelineClip: (clipId) => {
-    set((state) => {
-      const nextTimeline = duplicateClipById(state.timeline, clipId)
-      const changed = nextTimeline !== state.timeline
-      const timeline = changed ? recordTimelineChange(state, nextTimeline) : state.timeline
-      return {
-        timeline,
-        selectedTimelineClipIds: [String(clipId || '').trim()].filter(Boolean),
-        persistRevision: changed ? state.persistRevision + 1 : state.persistRevision,
-      }
-    })
-  },
-  nudgeTimelineClip: (clipId, deltaFrame) => {
-    set((state) => {
-      const nextTimeline = nudgeClipById(state.timeline, clipId, deltaFrame)
-      const changed = nextTimeline !== state.timeline
-      const timeline = changed ? recordTimelineChange(state, nextTimeline) : state.timeline
-      return {
-        timeline,
-        selectedTimelineClipIds: [String(clipId || '').trim()].filter(Boolean),
-        persistRevision: changed ? state.persistRevision + 1 : state.persistRevision,
-      }
-    })
-  },
+    return commitTimelineEdit(state, operations, { undoable: false }) ?? state
+  }),
+  splitTimelineClip: (clipId, frame) => set(state => ({
+    ...commitTimelineEdit(state, [{ kind: 'split', clipId, atFrame: clampInteger(frame, 0) }]), selectedTimelineClipIds: [clipId],
+  })),
+  duplicateTimelineClip: (clipId) => set(state => ({
+    ...commitTimelineEdit(state, [{ kind: 'duplicate', clipId }]), selectedTimelineClipIds: [clipId],
+  })),
+  nudgeTimelineClip: (clipId, deltaFrame) => set(state => {
+    const clip = state.timeline.tracks.flatMap(track => track.clips).find(item => item.id === clipId)
+    if (!clip) return state
+    const startFrame = clampInteger(clip.startFrame + deltaFrame, 0)
+    return { ...commitTimelineEdit(state, [{ kind: 'move', clipId, startFrame }]), selectedTimelineClipIds: [clipId] }
+  }),
   selectTimelineClip: (clipId, options) => {
     const id = String(clipId || '').trim()
     if (!id) return
@@ -685,7 +526,7 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
   },
   setTimelineZoom: (scale, source = 'user') => {
     set((state) => {
-      const timeline = setTimelineScale(state.timeline, scale)
+      const timeline = withTimelineView(state.timeline, { scale })
       if (source === 'viewport' || timeline.scale === state.persistedTimelineScale) return { timeline }
       return { ...projectTimeline(timeline), persistRevision: state.persistRevision + 1 }
     })
@@ -695,92 +536,39 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
     const key = `${durationFrame}x${viewportWidth}`
     set((state) => (state.timelineFitKey === key
       ? state
-      : { timeline: setTimelineScale(state.timeline, resolveTimelineFitScale(durationFrame, viewportWidth)), timelineFitKey: key }))
-  },
-  restoreTimeline: (timeline) => {
-    set((state) => ({
-      ...projectTimeline(normalizeComposition(timeline)),
-      timelinePlayheadSeekEpoch: state.timelinePlayheadSeekEpoch + 1,
-      persistRevision: state.persistRevision + 1,
-    }))
+      : { timeline: withTimelineView(state.timeline, { scale: resolveTimelineFitScale(durationFrame, viewportWidth) }), timelineFitKey: key }))
   },
   addTimelineTextClip: (style, startFrame) => {
-    const { timeline, id } = addTextClip(get().timeline, style, startFrame)
-    set((state) => ({
-      timeline: recordTimelineChange(state, timeline),
-      selectedTextClipId: id,
-      selectedTimelineClipIds: [],
-      persistRevision: state.persistRevision + 1,
-    }))
+    // 编号必须跨会话唯一：自增序列每次加载归零，会撞上存盘里的旧字幕，改一条变成改两条。
+    const id = `text-${crypto.randomUUID()}`
+    set((state) => {
+      const start = clampInteger(startFrame, 0)
+      const endFrame = start + Math.max(1, Math.round(DEFAULT_TEXT_CLIP_SECONDS * state.timeline.fps))
+      const edit = commitTimelineEdit(state, [{ kind: 'text', action: 'add', id, text: defaultTextForStyle(style), style, startFrame: start, endFrame }])
+      return edit ? { ...edit, selectedTextClipId: id, selectedTimelineClipIds: [] } : state
+    })
     return id
   },
-  updateTimelineTextClip: (id, text) => {
-    set((state) => {
-      const next = updateTextClipText(state.timeline, id, text)
-      if (next === state.timeline) return state
-      return { timeline: recordTimelineChange(state, next), persistRevision: state.persistRevision + 1 }
-    })
-  },
-  moveTimelineTextClip: (id, startFrame, options) => {
-    const commit = options?.commit !== false
-    set((state) => {
-      const next = moveTextClip(state.timeline, id, startFrame)
-      const changed = next !== state.timeline
-      return {
-        timeline: next,
-        selectedTextClipId: String(id || '').trim(),
-        selectedTimelineClipIds: [],
-        persistRevision: commit && changed ? state.persistRevision + 1 : state.persistRevision,
-      }
-    })
-  },
-  resizeTimelineTextClip: (id, edge, frame, options) => {
-    const commit = options?.commit !== false
-    set((state) => {
-      const next = resizeTextClip(state.timeline, id, edge, frame)
-      const changed = next !== state.timeline
-      return {
-        timeline: next,
-        persistRevision: commit && changed ? state.persistRevision + 1 : state.persistRevision,
-      }
-    })
-  },
-  removeTimelineTextClip: (id) => {
-    set((state) => {
-      const next = removeTextClip(state.timeline, id)
-      const changed = next !== state.timeline
-      const timeline = changed ? recordTimelineChange(state, next) : state.timeline
-      return {
-        timeline,
-        selectedTextClipId: state.selectedTextClipId === id ? '' : state.selectedTextClipId,
-        timelinePlaying: false,
-        persistRevision: changed ? state.persistRevision + 1 : state.persistRevision,
-      }
-    })
-  },
+  updateTimelineTextClip: (id, text) =>
+    set(state => commitTimelineEdit(state, [{ kind: 'text', action: 'edit', clipId: id, text }]) ?? state),
+  retimeTimelineTextClip: (id, startFrame, endFrame) =>
+    set(state => commitTimelineEdit(state, [{ kind: 'text', action: 'time', clipId: id, startFrame, endFrame }], { whileDragging: true }) ?? state),
+  removeTimelineTextClip: (id) => set(state => ({
+    ...commitTimelineEdit(state, [{ kind: 'text', action: 'remove', clipId: id }]),
+    selectedTextClipId: state.selectedTextClipId === id ? '' : state.selectedTextClipId,
+    timelinePlaying: false,
+  })),
   selectTimelineTextClip: (id) => {
     const next = String(id || '').trim()
     set({ selectedTextClipId: next, selectedTimelineClipIds: [] })
   },
-  updateTimelineTextClipTransform: (id, patch, options) => {
-    const commit = options?.commit !== false
-    set((state) => {
-      const next = updateTextClipTransform(state.timeline, id, patch)
-      const changed = next !== state.timeline
-      return {
-        timeline: next,
-        persistRevision: commit && changed ? state.persistRevision + 1 : state.persistRevision,
-      }
-    })
-  },
+  updateTimelineTextClipTransform: (id, { position, scale }) => set(state => {
+    const layout = { ...(position ? { position: clampCenter(position) } : {}), ...(scale === undefined ? {} : { scale: clampScale(scale) }) }
+    return commitTimelineEdit(state, [{ kind: 'text', action: 'layout', clipId: id, ...layout }], { whileDragging: true }) ?? state
+  }),
+  updateTimelineTextClipFont: (id, fontFamily) =>
+    set(state => commitTimelineEdit(state, [{ kind: 'text', action: 'layout', clipId: id, fontFamily }]) ?? state),
   ...createTimelineClipWritesSlice(set, get, store),
-  updateTimelineTextClipFont: (id, fontId) => {
-    set((state) => {
-      const next = updateTextClipFont(state.timeline, id, fontId)
-      if (next === state.timeline) return state
-      return { timeline: recordTimelineChange(state, next), persistRevision: state.persistRevision + 1 }
-    })
-  },
 })))
 
 registerTimelineReconciler(useWorkbenchStore)

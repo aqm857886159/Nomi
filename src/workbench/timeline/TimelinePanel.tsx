@@ -18,12 +18,13 @@ import {
 import { useWorkbenchStore } from '../workbenchStore'
 import { WorkbenchIconButton } from '../../design'
 import { cn } from '../../utils/cn'
+import { clipSource } from './clipSource'
 import { computeTimelineDuration, resolveTimelineFitScale } from './timelineMath'
 import TimelineTrack from './TimelineTrack'
 import TimelineTextTrack from './TimelineTextTrack'
 import { TimelineSecondaryAddRow } from './TimelineSecondaryAddRow'
-import { frameToPixel, pixelToFrame, resolveTimelineRulerEndFrame, buildTimelineRulerTicks, TIMELINE_MIN_SCALE, TIMELINE_MAX_SCALE } from './timelineEdit'
-import { buildSnapPoints, resolveSnap, pixelThresholdToFrames } from './snapping'
+import { frameToPixel, pixelToFrame, resolveTimelineRulerEndFrame, buildTimelineRulerTicks, TIMELINE_MIN_SCALE, TIMELINE_MAX_SCALE } from './kernel/timelineGeometry'
+import { buildSnapPoints, resolveSnap, pixelThresholdToFrames, snapLabel } from './snapping'
 import { notify } from '../../ui/notificationPolicy'
 import { reportAdoptionOutcome } from '../adoption/adoptionReceipt'
 import { dispatchTimelineShortcut, executeTimelinePanelShortcutAction, registerTimelineHistoryShortcut, isTimelineShortcutsHelpKey } from './timelineShortcuts'
@@ -289,11 +290,11 @@ export default function TimelinePanel({ density = 'compact', regionLabel, action
       const store = useWorkbenchStore.getState()
       let frame = frameFromClientX(clientX)
       if (!shiftKey && snapEnabled) {
-        const points = buildSnapPoints(store.timeline, { includePlayhead: false })
+        const points = buildSnapPoints(store.timeline)
         const snap = resolveSnap(frame, points, pixelThresholdToFrames(store.timeline.scale))
         if (snap) {
           frame = snap.frame
-          store.setTimelineSnapGuide({ frame: snap.frame, label: snap.point.label })
+          store.setTimelineSnapGuide({ frame: snap.frame, label: snapLabel(snap.point) })
         } else {
           store.setTimelineSnapGuide(null)
         }
@@ -350,8 +351,9 @@ export default function TimelinePanel({ density = 'compact', regionLabel, action
   }, [])
   const handleRegenerate = React.useCallback((clipId: string) => {
     const clip = useWorkbenchStore.getState().timeline.tracks.flatMap((track) => track.clips).find((item) => item.id === clipId)
-    if (!clip?.sourceNodeId) return
-    void import('../generationCanvas/runner/generationRunController').then(({ regenerateNodeInPlace }) => regenerateNodeInPlace(clip.sourceNodeId, { initiator: 'user' }))
+    const source = clip ? clipSource(clip) : null
+    if (source?.kind !== 'canvas-node') return
+    void import('../generationCanvas/runner/generationRunController').then(({ regenerateNodeInPlace }) => regenerateNodeInPlace(source.nodeId, { initiator: 'user' }))
   }, [])
   const handleChangeTransition = React.useCallback((fromClipId: string, toClipId: string) => {
     openTimelineTransitionPicker(fromClipId, toClipId)
