@@ -11,6 +11,8 @@
     "symbol": "renameSyncOnce"
   },
   "write_api": [
+    { "path": "electron/jsonFile.ts", "symbol": "writeJsonBytesAtomic" },
+    { "path": "electron/jsonFile.ts", "symbol": "writeJsonBytesAtomicAsync" },
     { "path": "electron/jsonFile.ts", "symbol": "renameOnce" },
     { "path": "electron/jsonFile.ts", "symbol": "renameSyncOnce" },
     { "path": "electron/jsonFile.ts", "symbol": "renameSyncWithRetry" },

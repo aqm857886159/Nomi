@@ -372,7 +372,7 @@ export function spendWorld(options: SpendWorldOptions = {}) {
   }));
   const runFacts = residentRunFacts(owner);
   /** 模型那一侧真正用的传输（和常驻工厂同一份依赖：读写 Run 的三件来自 `residentRunFacts`，代答交给同一台画布交接）。 */
-  const transport = (mode?: ProjectAgentApprovalPolicy["mode"]) => createPiGenerationTransportAdapter(
+  const transport = (mode?: ProjectAgentApprovalPolicy["mode"], readRun = runFacts.readRun) => createPiGenerationTransportAdapter(
     { projectId: PROJECT_ID, immutableProjectUuid: "uuid-1", projectGeneration: 1 },
     {
       planning: handler,
@@ -380,6 +380,7 @@ export function spendWorld(options: SpendWorldOptions = {}) {
       leaseFor: () => lease,
       ...(mode ? { approvalPolicy: () => ({ mode }) } : {}),
       ...runFacts,
+      readRun,
       draftLanding: canvasLanding.draftLandingOutcome,
       handOverToCanvas: handOver,
     },
