@@ -41,7 +41,7 @@
   },
   "electron/ai/onboarding/vendorPricePreview.ts": {
     "complexity": {
-      "count": 1
+      "count": 2
     }
   },
   "electron/ai/onboarding/vendorPriceRequest.ts": {
@@ -1184,7 +1184,7 @@
       "count": 1
     }
   },
-  "src/ui/app-shell/UpdateDialog.tsx": {
+  "src/ui/app-shell/ReleaseShowcaseMedia.tsx": {
     "complexity": {
       "count": 1
     }
@@ -1346,7 +1346,7 @@
   },
   "src/workbench/generationCanvas/runner/generationRunController.ts": {
     "complexity": {
-      "count": 1
+      "count": 2
     }
   },
   "src/workbench/generationCanvas/runner/runProjectDelivery.ts": {
