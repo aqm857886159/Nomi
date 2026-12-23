@@ -22,7 +22,7 @@ function clip(id: string, startFrame: number, endFrame: number, overrides: Parti
 }
 
 function track(id: string, clips: TimelineClip[]): TimelineTrack {
-  return { id, type: clips[0]?.type ?? 'video', label: id, clips }
+  return { id, type: 'visual', label: id, clips }
 }
 
 function feedback(tracks: TimelineTrack[], transition: TimelineTransition) {
