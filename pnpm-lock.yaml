@@ -31,6 +31,9 @@ importers:
 
   .:
     dependencies:
+      '@agentclientprotocol/sdk':
+        specifier: 2.16.0
+        version: 2.16.0(@modelcontextprotocol/server@2.5.0)(zod@3.25.76)
       '@anthropic-ai/sandbox-runtime':
         specifier: 0.0.83
         version: 0.0.83
