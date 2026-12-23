@@ -9,6 +9,7 @@ import {
   parsePicoTrex,
   parseSeedance2,
   parseYouMind,
+  safeHttpUrl,
 } from "./promptParsers";
 
 export type PromptSource = {
@@ -70,11 +71,14 @@ export function collectSourcePrompts(
   blockedIds: ReadonlySet<string> = BLOCKED_UPSTREAM_PROMPT_IDS,
 ): LibraryPrompt[] {
   const out: LibraryPrompt[] = [];
+  const seenIds = new Set<string>();
   for (const item of source.parse(content, source.rawBase)) {
     const key = item.prompt.slice(0, 120);
     if (!item.prompt || seen.has(key) || isBlockedUpstreamPrompt(source.id, item, blockedIds)) continue;
-    seen.add(key);
     const id = item.upstreamId ? `${source.id}-${item.upstreamId}` : `${source.id}-${startCount + out.length + 1}`;
+    if (seenIds.has(id)) continue;
+    seen.add(key);
+    seenIds.add(id);
     out.push({
       ...item,
       id,
@@ -82,7 +86,7 @@ export function collectSourcePrompts(
       origin: "public",
       source: source.label,
       sourceId: source.id,
-      sourceUrl: item.sourceUrl?.trim() || source.sourceUrl,
+      sourceUrl: safeHttpUrl(item.sourceUrl) ?? source.sourceUrl,
     });
     if (startCount + out.length >= cap) break;
   }

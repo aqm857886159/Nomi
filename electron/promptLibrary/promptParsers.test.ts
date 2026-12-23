@@ -250,4 +250,52 @@ describe("PROMPT_SOURCES & collectSourcePrompts", () => {
     expect(allAllowed).toHaveLength(2);
     expect(allAllowed[1].sourceUrl).toBe(source.sourceUrl);
   });
+
+  it("拒绝 javascript:/data: 链接,保留 http:// 绝对图地址,跳过非法 JSON 项并按 id 去重", () => {
+    const base = "https://raw.githubusercontent.com/freestylefly/awesome-gpt-image-2/main";
+    const json = JSON.stringify({
+      cases: [
+        null,
+        42,
+        [],
+        {
+          id: 10,
+          title: "HttpImage",
+          image: "http://cdn.example.com/10.jpg",
+          sourceUrl: "javascript:alert(1)",
+          githubUrl: "data:text/html,<script>",
+          prompt: "first distinct prompt",
+        },
+        {
+          id: 10,
+          title: "DupId",
+          image: "/images/10-dup.jpg",
+          sourceUrl: "https://x.com/ok/10-dup",
+          prompt: "second distinct prompt with duplicate id",
+        },
+        {
+          id: 11,
+          title: "BadImgScheme",
+          image: "javascript:alert(2)",
+          prompt: "should be skipped",
+        },
+      ],
+    });
+    const parsed = parseFreestylefly(json, base);
+    expect(parsed).toHaveLength(2);
+    expect(parsed[0].mediaUrl).toBe("http://cdn.example.com/10.jpg");
+    expect(parsed[0].sourceUrl).toBeUndefined();
+
+    const source = PROMPT_SOURCES.find((s) => s.id === "freestylefly-gpt-image-2")!;
+    const collected = collectSourcePrompts(source, json, new Set());
+    expect(collected).toHaveLength(1);
+    expect(collected[0].id).toBe("freestylefly-gpt-image-2-10");
+    expect(collected[0].sourceUrl).toBe(source.sourceUrl);
+
+    const maliciousSource = {
+      ...source,
+      parse: () => [{ title: "XSS", prompt: "safe prompt", mediaUrl: "https://x.com/a.jpg", mediaType: "image" as const, sourceUrl: "data:text/html,hi" }],
+    };
+    expect(collectSourcePrompts(maliciousSource, "", new Set())[0].sourceUrl).toBe(source.sourceUrl);
+  });
 });

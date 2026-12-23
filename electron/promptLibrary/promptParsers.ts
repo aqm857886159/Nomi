@@ -101,10 +101,25 @@ function asNonEmptyString(value: unknown): string | undefined {
   return typeof value === "string" && value.trim() ? value.trim() : undefined;
 }
 
+/** Single URL protocol guard: allows only valid http:/https: URLs. */
+export function safeHttpUrl(value: unknown): string | undefined {
+  const raw = asNonEmptyString(value);
+  if (!raw) return undefined;
+  try {
+    const parsed = new URL(raw);
+    return parsed.protocol === "https:" || parsed.protocol === "http:" ? raw : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function safeJsonCases(rawJson: string): Record<string, unknown>[] {
   try {
     const parsed = JSON.parse(rawJson) as { cases?: unknown };
-    return Array.isArray(parsed?.cases) ? (parsed.cases as Record<string, unknown>[]) : [];
+    if (!Array.isArray(parsed?.cases)) return [];
+    return parsed.cases.filter(
+      (item): item is Record<string, unknown> => Boolean(item && typeof item === "object" && !Array.isArray(item)),
+    );
   } catch {
     return [];
   }
@@ -117,11 +132,12 @@ export function parseFreestylefly(rawJson: string, rawBase: string): ParsedPromp
     const prompt = asNonEmptyString(item.prompt);
     const image = asNonEmptyString(item.image);
     if (!prompt || !image) continue;
-    const mediaUrl = image.startsWith("https://")
-      ? image
-      : `${rawBase}/data/${image.replace(/^\/+/, "")}`;
+    const mediaUrl =
+      safeHttpUrl(image) ??
+      (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(image) ? undefined : `${rawBase}/data/${image.replace(/^\/+/, "")}`);
+    if (!mediaUrl) continue;
     const sourceLabel = asNonEmptyString(item.sourceLabel);
-    const sourceUrl = asNonEmptyString(item.sourceUrl) ?? asNonEmptyString(item.githubUrl);
+    const sourceUrl = safeHttpUrl(item.sourceUrl) ?? safeHttpUrl(item.githubUrl);
     const upstreamId = item.id != null && String(item.id).trim() ? String(item.id).trim() : undefined;
     const title = asNonEmptyString(item.title) ?? (upstreamId ? `Case ${upstreamId}` : "Untitled");
     out.push({
@@ -148,13 +164,13 @@ export function parsePicoTrex(markdown: string, rawBase: string): ParsedPrompt[]
     const relImg =
       first(block, /<img[^>]+src="(images\/[^"]*output\.[^"]+)"/) ||
       first(block, /<img[^>]+src="(images\/[^"]+)"/);
-    const absImg = first(block, /<img[^>]+src="(https:\/\/[^"]+)"/);
+    const absImg = safeHttpUrl(first(block, /<img[^>]+src="(https?:\/\/[^"]+)"/));
     const mediaUrl = relImg ? `${rawBase}/${relImg}` : absImg;
     if (!mediaUrl) continue;
-    const titleLink = head[2].match(/\[([^\]]+)\]\((https?:\/\/[^)]+)\)/);
+    const titleLink = head[2].match(/\[([^\]]+)\]\(([^)]+)\)/);
     const authorMatch = head[2].match(/by\s*\[([^\]]+)\]/i);
     const title = stripInline(titleLink ? titleLink[1] : head[2]) || `例 ${head[1]}`;
-    const sourceUrl = titleLink?.[2]?.trim();
+    const sourceUrl = safeHttpUrl(titleLink?.[2]);
     const sourceLabel = authorMatch?.[1]?.trim();
     const upstreamId = relImg?.match(/^images\/([^/]+)\//)?.[1] ?? head[1];
     out.push({
@@ -175,14 +191,14 @@ export function parseLearnPromptSeedance(rawJson: string): ParsedPrompt[] {
   const out: ParsedPrompt[] = [];
   for (const item of safeJsonCases(rawJson)) {
     const rawPrompt = asNonEmptyString(item.promptFull);
-    const posterUrl = asNonEmptyString(item.posterUrl);
-    if (!rawPrompt || !posterUrl || !posterUrl.startsWith("https://")) continue;
+    const posterUrl = safeHttpUrl(item.posterUrl);
+    if (!rawPrompt || !posterUrl) continue;
     const prompt = clean(rawPrompt).replace(/^prompt\s*[:：]\s*/i, "");
     if (!prompt) continue;
     const titleEn = asNonEmptyString(item.titleEn);
     const upstreamId = asNonEmptyString(item.slug);
     const sourceLabel = asNonEmptyString(item.creator);
-    const sourceUrl = asNonEmptyString(item.sourceUrl);
+    const sourceUrl = safeHttpUrl(item.sourceUrl);
     const title = asNonEmptyString(item.title) ?? titleEn ?? upstreamId ?? "Seedance Case";
     out.push({
       title: clean(title),
