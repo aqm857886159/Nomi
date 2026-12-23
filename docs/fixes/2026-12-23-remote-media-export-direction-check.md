@@ -53,7 +53,7 @@
 - `timeline-track-controls`：`TimelineClip.tsx` 只改取地址那一处，胶片条和图片改用预览在用的那个地址，没有加控件。
 - `timeline-transitions`：转场层删掉自己取地址的那几行，改用预览已经换好的地址；接缝和混合没碰。预览与成片的边界帧还没和候选引擎逐帧比过，现在换不了。
 - `timeline-playback-clock`：`usePreviewVideoPlayheadSync.ts` 加一处，进页面时读一次播放器的 `error`。这是浏览器标准自带的状态，时钟和对时没动；连续切段的帧号还没和候选引擎对过，现在换不了。
-- `preview-editor-panels`：`PreviewWorkspace.tsx` 只删掉一个没有用处的传参，布局和面板没动；候选里没有能和项目选区、焦点接上的现成面板，现在换不了。
+- `preview-editor-panels`：`PreviewWorkspace.tsx` 只删掉一个传参（当前片段改由 `TimelinePreview` 自己算），布局和面板没动；候选里没有能和项目选区、焦点接上的现成面板，现在换不了。
 
 ### 6. 三条路对比表 + 推荐
 
