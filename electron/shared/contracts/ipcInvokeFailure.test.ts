@@ -81,6 +81,7 @@ describe("ipcInvokeFailure：读回主进程那个错误", () => {
       code: "busy",
       message: "save busy",
     });
+    expect(readIpcFailureMessage(ipcResultErr)).toBe("save busy");
     expect(readStructuredIpcFailure({ ok: false, error: "save-locked", reason: { code: "EBUSY", message: "Error invoking remote method 'nomi:projects:save-async': Error: locked" } })).toEqual({
       channel: "",
       name: "IpcResultError",

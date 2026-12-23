@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { fsyncDirectoryIfDurable, fsyncIfDurable } from "../durability";
+import { fsyncDirectoryIfDurable } from "../durability";
 import { ignoreExpectedError } from "./expectedError";
 import {
   isSharingViolation, readJsonFile, readJsonFileAsync, renameOnce, renameSyncOnce,
