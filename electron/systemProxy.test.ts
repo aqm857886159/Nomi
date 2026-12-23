@@ -1,9 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { getGlobalDispatcher, setGlobalDispatcher, type Dispatcher } from "undici";
+import { createServer } from "node:http";
+import type { AddressInfo, Socket } from "node:net";
+import { fetch as undiciFetch, getGlobalDispatcher, setGlobalDispatcher, type Dispatcher } from "undici";
 // 从纯模块导入，避免触发 electron 运行时（CI 纯 Node 会失败）。Session 仅类型引用，已被擦除。
 // ⚠️ 本模块**刻意不引 proxySettings**（那条链 → runtimePaths → electron），偏好由调用方注入。
 import {
   applySystemProxy,
+  createExplicitProxyDispatcher,
   describeNetworkError,
   getProxyStatus,
   getAppDispatcher,
@@ -13,6 +16,7 @@ import {
   resetProxyStateForTests,
   resolveProxy,
   SelectiveProxyDispatcher,
+  setProxyTunnelTimeoutForTests,
 } from "./systemProxy";
 
 afterEach(() => {
@@ -325,5 +329,73 @@ describe("applySystemProxy 可重复调用（热切换是本设置的前提）",
     } finally {
       setGlobalDispatcher(original);
     }
+  });
+});
+
+// 两个入口（单个服务商自己填的代理 / 应用级代理）都要过同一条建隧道超时。目标用公网形状的假域名，
+// 私网地址会被 SelectiveProxyDispatcher 直连掉，测不到代理。
+describe("HTTP 代理建隧道超时（只管 CONNECT，不管上游多久回话）", () => {
+  const fakeSession = { resolveProxy: async () => "DIRECT", setProxy: async () => {} } as never;
+  const closers: Array<() => Promise<void>> = [];
+  afterEach(async () => {
+    for (const close of closers.splice(0)) await close();
+    await applySystemProxy(fakeSession, { mode: "off", customUrl: "" });
+  });
+
+  async function fakeProxy(onConnect: (socket: Socket) => void) {
+    const sockets = new Set<Socket>();
+    let connects = 0;
+    const server = createServer();
+    server.on("connect", (_request, socket: Socket) => {
+      connects += 1;
+      sockets.add(socket);
+      socket.on("error", () => {});
+      onConnect(socket);
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    closers.push(async () => {
+      for (const socket of sockets) socket.destroy();
+      await new Promise((resolve) => server.close(resolve));
+    });
+    return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, connects: () => connects };
+  }
+
+  const entrances: Array<[string, (url: string) => Promise<Dispatcher>]> = [
+    ["单个服务商的代理", async (url) => {
+      const dispatcher = createExplicitProxyDispatcher(url);
+      closers.unshift(async () => { await dispatcher.destroy(); });
+      return dispatcher;
+    }],
+    ["应用级代理", async (url) => {
+      await applySystemProxy(fakeSession, { mode: "custom", customUrl: url });
+      return getAppDispatcher();
+    }],
+  ];
+
+  describe.each(entrances)("%s", (_label, open) => {
+    it("代理收下 CONNECT 不回话：到点就停", async () => {
+      setProxyTunnelTimeoutForTests(1000);
+      const proxy = await fakeProxy(() => {});
+      const dispatcher = await open(proxy.url);
+      await expect(undiciFetch("http://nomi-upstream.invalid/v1", { dispatcher }))
+        .rejects.toMatchObject({ cause: { code: "UND_ERR_HEADERS_TIMEOUT" } });
+      expect(proxy.connects()).toBe(1);
+    });
+
+    it("隧道通了，上游比建隧道超时还慢才回：不许被掐", async () => {
+      setProxyTunnelTimeoutForTests(1000);
+      const proxy = await fakeProxy((socket) => {
+        socket.write("HTTP/1.1 200 Connection Established\r\n\r\n");
+        socket.once("data", () => {
+          const timer = setTimeout(() => {
+            socket.end("HTTP/1.1 200 OK\r\ncontent-length: 2\r\nconnection: close\r\n\r\nok");
+          }, 3500);
+          socket.once("close", () => clearTimeout(timer));
+        });
+      });
+      const dispatcher = await open(proxy.url);
+      const response = await undiciFetch("http://nomi-upstream.invalid/v1", { dispatcher });
+      expect(await response.text()).toBe("ok");
+    });
   });
 });
