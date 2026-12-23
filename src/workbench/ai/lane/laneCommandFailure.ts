@@ -163,6 +163,14 @@ function laneFailureTextOf(error: unknown, t: Translate): string {
 export type AssistantFailureFacts = { readonly transient?: boolean; readonly fault?: LaneAssistantFault }
 
 /**
+ * 超时这一类的问题身份：投影已经给了事实，直接用它原来的码（`model-timeout:<相位>`），不拿报文或界面上那句话重判。
+ * 其余几类返回 `undefined`，维持原来的归类。
+ */
+export function assistantFaultProblem(fault: LaneAssistantFault | undefined): NomiProblemIdentity | undefined {
+  return fault?.kind === 'model-timeout' ? projectDomainProblem('trace', `model-timeout:${fault.phase}`) : undefined
+}
+
+/**
  * 看门狗 / pi 自己判的那几类 → 一句人话。**按事实取词条，不读原文**：原文是我们或 pi 写的英文，
  * 印出去就是 NF-1001-0004 那句「Nomi model idle timeout after 120000ms」。整键字面量，死键门岗认得。
  */
@@ -175,9 +183,8 @@ function assistantFaultText(fault: LaneAssistantFault, t: Translate): string {
         ? t('agentResident.faultOutputTruncatedToolCall')
         : t('agentResident.faultOutputTruncated')
     case 'model-timeout':
-      return fault.phase === 'first-response' ? t('agentResident.faultFirstResponse', { seconds: fault.seconds })
-        : fault.phase === 'first-token' ? t('agentResident.faultFirstToken', { seconds: fault.seconds })
-          : t('agentResident.faultIdle', { seconds: fault.seconds })
+      return fault.phase === 'first-token' ? t('agentResident.faultFirstToken', { seconds: fault.seconds })
+        : t('agentResident.faultIdle', { seconds: fault.seconds })
   }
 }
 

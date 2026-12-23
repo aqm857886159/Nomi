@@ -73,7 +73,6 @@ export function vendorErrorFromRuntimeFacts(error: RuntimeErrorFacts, vendorKey:
 }
 
 const STALL_KEYS: Record<LaneModelTimeoutPhase, Parameters<typeof desktopT>[0]> = {
-  'first-response': 'textTask.stall.firstResponse',
   'first-token': 'textTask.stall.firstToken',
   idle: 'textTask.stall.idle',
 };

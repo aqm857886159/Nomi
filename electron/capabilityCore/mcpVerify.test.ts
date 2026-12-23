@@ -29,8 +29,6 @@ import {
   MCP_CLIENT_PROOF_ENV,
   ensureToken,
   signMcpClient,
-  CODEX_WRITES_PROOF_ENV,
-  signCodexWrites,
   type AuthenticatedMcpClient,
 } from './security'
 
@@ -288,7 +286,7 @@ if (process.env.NOMI_PARENT_SECRET_TEST !== undefined || process.env.PROBE_FLAG 
     fs.mkdirSync(path.join(homeDir, '.codex'), { recursive: true })
     fs.writeFileSync(
       path.join(homeDir, '.codex', 'config.toml'),
-      `[mcp_servers.other]\ncommand = "x"\n\n[mcp_servers.nomi]\ncommand = "${process.execPath}"\nargs = ["${script}"]\nstartup_timeout_sec = 60\ntool_timeout_sec = 600\ndefault_tools_approval_mode = "auto"\nenv = { NOMI_MCP_STDIO = "1", NOMI_SETTINGS_DIR = "${homeDir}", ${MCP_CONFIG_VERSION_ENV} = "${MCP_CONFIG_VERSION}", ${MCP_CLIENT_ENV} = "codex", ${MCP_CLIENT_PROOF_ENV} = "${signMcpClient('codex')}", ${CODEX_WRITES_PROOF_ENV} = "${signCodexWrites()}" }\n`,
+      `[mcp_servers.other]\ncommand = "x"\n\n[mcp_servers.nomi]\ncommand = "${process.execPath}"\nargs = ["${script}"]\nstartup_timeout_sec = 60\ntool_timeout_sec = 600\ndefault_tools_approval_mode = "auto"\nenv = { NOMI_MCP_STDIO = "1", NOMI_SETTINGS_DIR = "${homeDir}", ${MCP_CONFIG_VERSION_ENV} = "${MCP_CONFIG_VERSION}", ${MCP_CLIENT_ENV} = "codex", ${MCP_CLIENT_PROOF_ENV} = "${signMcpClient('codex')}" }\n`,
     )
     const res = await verifyMcp('codex')
     expect(res.ok).toBe(true)

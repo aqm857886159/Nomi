@@ -10884,7 +10884,7 @@
     {
       "id": "evolink-gpt-image-2",
       "label": "GPT Image 2",
-      "sourceUrl": "https://github.com/EvoLinkAI/awesome-gpt-image-2-API-and-Prompts",
+      "sourceUrl": "https://github.com/Evolink-AI/awesome-gpt-image-2-API-Prompts",
       "promptType": "image",
       "license": "CC0-1.0",
       "prompts": [
@@ -11274,6 +11274,30 @@
       "sourceUrl": "https://github.com/YouMind-OpenLab/awesome-seedance-2-prompts",
       "promptType": "video",
       "license": "CC-BY-4.0",
+      "prompts": []
+    },
+    {
+      "id": "freestylefly-gpt-image-2",
+      "label": "GPT Image 2 (freestylefly)",
+      "sourceUrl": "https://github.com/freestylefly/awesome-gpt-image-2",
+      "promptType": "image",
+      "license": "MIT",
+      "prompts": []
+    },
+    {
+      "id": "picotrex-nano-banana",
+      "label": "Nano Banana (PicoTrex)",
+      "sourceUrl": "https://github.com/PicoTrex/Awesome-Nano-Banana-images",
+      "promptType": "image",
+      "license": "Apache-2.0",
+      "prompts": []
+    },
+    {
+      "id": "learnprompt-seedance",
+      "label": "Seedance (LearnPrompt)",
+      "sourceUrl": "https://github.com/LearnPrompt/awesome-seedance",
+      "promptType": "video",
+      "license": "MIT",
       "prompts": []
     }
   ],

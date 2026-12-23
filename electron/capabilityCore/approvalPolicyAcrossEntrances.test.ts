@@ -133,7 +133,7 @@ describe("三档 × 外部 MCP 的付费门", () => {
  * 与付费门在外部 MCP 上永远读不到用户选的档。
  */
 describe("每个宿主都把用户选的那一档递了下去", () => {
-  for (const host of ["mcpStdioServer.ts", "appIntegration.ts"] as const) {
+  for (const host of ["appIntegration.ts"] as const) {
     it(`${host}：档位来自持久化的那一份（readAgentApprovalPolicy），不是自己编一个`, () => {
       const source = fs.readFileSync(path.join(process.cwd(), "electron/capabilityCore", host), "utf8");
       expect(source.includes("approvalPolicy"), `${host} 没有把档位递进调度上下文`).toBe(true);

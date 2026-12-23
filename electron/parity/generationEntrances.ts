@@ -133,7 +133,7 @@ export const GENERATION_ENTRANCES: readonly GenerationEntrance[] = [
     id: "external-mcp-start-generation",
     userAction: "外部 MCP `nomi_start_generation`",
     engine: "provider",
-    entrySite: "electron/capabilityCore/mcpStdioServer.ts:326-380",
+    entrySite: "electron/capabilityCore/mcpHttpForwarder.ts → mcpHttpServer.ts → rpcServer.ts",
     dispatchSite: "electron/capabilityCore/generationRuntimeAdapter.ts:282-292",
     projectsPromptMentions: false,
     appendsRetryDirective: false,
