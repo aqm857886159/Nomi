@@ -25,7 +25,7 @@ A call with `validateOnly: true` is a trial run, not an edit attempt. Confirmati
 
 ## Waiting time and cache
 
-- Before a trial's isolated folder is removed, the run copies its phase times from the app's own trace into the evidence file and `report.json`: queue, waiting for the model's first token, model writing, tool execution and waiting for the confirm click, each summed over the trial, in milliseconds, numbers only. A missing number empties that phase alone and the trial still counts. The fixture run has no app, so every phase reads as missing there.
+- While the app is still open (closing it deletes the isolated copy), the run copies each trial's phase times from the app's own trace into the evidence file and `report.json`: queue, waiting for the model's first token, model writing, tool execution and waiting for the confirm click, each summed over the trial, in milliseconds, numbers only. A missing number empties that phase alone and the trial still counts. The fixture run has no app, so every phase reads as missing there. A free rehearsal with the real app fails if any trial has no timing at all.
 - `summary.md` gives the median and the slowest trial per model and phase. The confirm click is made by the script, so it is not how long a creator would take.
 - The cache table is per model and keeps each trial's first request apart from its later ones. An earlier trial of the same model can already have warmed the vendor's cache for a first request.
 - `--cache-sample` runs T02 once on Claude Sonnet 5.5 and once on Gemini 3.8 Flash under the smoke caps. It does not change the model slots and cannot stand in for a smoke report.
@@ -63,9 +63,9 @@ Media files stay out of the repository. `media/manifest.json` lists each source,
 | 1 | `apimart` | `deepseek-v4-pro` | `deepseek-v4.1-flash` |
 | 2 | `deepseek` | `deepseek-v4-pro` | None |
 | 3 | `apimart` | `claude-sonnet-5-5` | `claude-opus-5-5` |
-| 4 | `apimart` | `deepseek-v4.1-flash` | `deepseek-v4-pro` |
+| 4 | `apimart` | `gemini-3.8-flash` | None |
 
-The model keys are written out in `fixture.mjs` and do not follow the product's default, so a change of default cannot move the baseline. Slot 4 measures the model the default is moving to. The run prints the model it actually sends, at the start and on every trial line. Slot 2 sends requests directly to `api.deepseek.com`. It fails before any request if [UPSTREAM_TEXT_MODEL_FACTS](../../electron/shared/modelFacts.generated.ts) lacks the exact DeepSeek provider and wire ID. Rates, live summaries and case filenames distinguish providers even when the model keys match. `--fallback deepseek-v4-pro` changes only slot 1, and then needs `--slot 1`, because slot 4 already runs that fallback.
+The model keys are written out in `fixture.mjs` and do not follow the product's default, so a change of default cannot move the baseline. Slot 4 measures the model the default is moving to, one that sees pictures and video. The run prints the model it actually sends, at the start and on every trial line. Slot 2 sends requests directly to `api.deepseek.com`. It fails before any request if [UPSTREAM_TEXT_MODEL_FACTS](../../electron/shared/modelFacts.generated.ts) lacks the exact DeepSeek provider and wire ID. Rates, live summaries and case filenames distinguish providers even when the model keys match. `--fallback deepseek-v4-pro` changes only slot 1.
 
 ## Live stages
 

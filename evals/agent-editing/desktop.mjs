@@ -8,6 +8,7 @@ import { createAgentRuntimeFixture, FIXTURE_APIMART_API_KEY, FIXTURE_TEXT_MODEL,
 import { APPROVAL_CARD, COMPOSER, COMPOSER_PERMISSION, INTERVENTION_CONFIRM, INTERVENTION_ESCALATE,
   PREVIEW_PANEL, chooseAssistantModel, expandResidentPanel, permissionTier, sendPreview } from '../../tests/ux/agent-runtime-walk-support.mjs'
 import { readAlignedCalls } from '../../tests/ux/askback-trajectory.mjs'
+import { settledTiming } from './timing.mjs'
 import { lastAssistantText } from '../../tests/ux/agent-param-eval-collect.mjs'
 import { uiText } from '../../tests/ux/full-walk/invariants.mjs'
 import { stationTimeout } from '../../tests/ux/_station-budget.mjs'
@@ -51,7 +52,15 @@ async function openPreview(app, library, project, mode, label) {
   return { win, panel }
 }
 
-async function observe({ win, panel, project, id, relay, fixture }) {
+// The last moment the isolated copy surely exists. Closing the app deletes it, finished or not.
+async function observe(context) {
+  const root = context.project.lastKnownRootPath
+  try { return await play(context) }
+  catch (error) { error.calls = readAlignedCalls(root); throw error }
+  finally { context.trial.timing = await settledTiming(root) }
+}
+
+async function play({ win, panel, project, id, relay, fixture }) {
   const root = project.lastKnownRootPath
   const read = () => win.evaluate(async key => (await window.nomiDesktop.projects.readAsync(key)).payload, project.id)
   const before = await read()

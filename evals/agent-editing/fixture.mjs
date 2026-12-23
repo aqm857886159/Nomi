@@ -32,9 +32,13 @@ export const parsePlan = plan => timelineWriteInputForAlias(TIMELINE_WRITE_ALIAS
 const chat = APIMART_TEXT_MODELS.filter(row => !row.meta?.promptRefineOnly && modelSupportsToolCalls(row.meta))
 // Written out, never taken from the product's default: the baseline must not change under us when the default does.
 const pick = key => chat.find(row => row.modelKey === key)
+function written(row) {
+  if (!row) throw Error('A0 chat catalog changed, recheck candidates')
+  return { provider: 'apimart', modelKey: row.modelKey, label: row.labelZh }
+}
 function apimart(row, fallback) {
   if (!row || !fallback || row === fallback) throw Error('A0 chat catalog changed, recheck candidates')
-  return { provider: 'apimart', modelKey: row.modelKey, label: row.labelZh, fallback: fallback.modelKey, fallbackLabel: fallback.labelZh }
+  return { ...written(row), fallback: fallback.modelKey, fallbackLabel: fallback.labelZh }
 }
 
 // Only the upstream registry authorizes a direct wire id. The desktop fixture
@@ -52,14 +56,12 @@ export const models = [
   apimart(pick('deepseek-v4-pro'), pick('deepseek-v4.1-flash')),
   directDeepSeek(),
   apimart(pick('claude-sonnet-5-5'), pick('claude-opus-5-5')),
-  // The model the product's default is moving to, so both can be measured before and after the change.
-  apimart(pick('deepseek-v4.1-flash'), pick('deepseek-v4-pro')),
+  // The product's default is moving to a model that sees pictures and video. Measured here before and after.
+  written(pick('gemini-3.8-flash')),
 ]
 
-// Only for the cache sample (run.mjs --cache-sample): one Claude and one Gemini behind the same relay. It is not a slot.
-const gemini = chat.find(m => m.modelKey === 'gemini-3.8-flash')
-if (!gemini) throw Error('A0 chat catalog changed, recheck the cache sample')
-export const cacheSample = [models[2], { provider: 'apimart', modelKey: gemini.modelKey, label: gemini.labelZh }]
+// Only for the cache sample (run.mjs --cache-sample): one Claude and one Gemini behind the same relay.
+export const cacheSample = [models[2], models[3]]
 
 export function selectModels(stage, fallback) {
   const selected = stage === 'smoke' ? models.slice(0, 1) : models

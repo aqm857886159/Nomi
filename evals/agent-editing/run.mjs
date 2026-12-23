@@ -37,7 +37,6 @@ const read = file => JSON.parse(fs.readFileSync(path.resolve(file), 'utf8'))
 const everySlot = sample ? cacheSample : selectModels(stage, values.fallback)
 const selected = values.slot ? [everySlot[values.slot - 1]] : everySlot
 const named = model => model.provider + '/' + model.modelKey
-if (new Set(selected.map(named)).size !== selected.length) throw Error('Two slots would run the same model, pick one with --slot')
 let rates, guard
 if (!dry) {
   if (!ledger.single || !ledger.stage) throw Error('A zero cap sends nothing')
@@ -100,16 +99,18 @@ try {
         // everything else, including the stage cap and a dropped connection, stops the evaluation.
         cutOff(trial, error.message)
         if (stage === 'smoke' || !['Agent turn timed out', 'single_cap_exceeded'].includes(error.message)) throw error
-        const { readAlignedCalls } = await import('../../tests/ux/askback-trajectory.mjs')
-        const calls = readAlignedCalls(project.lastKnownRootPath)
-        kept = { before: project.payload, calls, error: error.message }
-        trial.process = processFacts(calls)
+        kept = { before: project.payload, calls: error.calls ?? null, error: error.message }
+        if (error.calls) trial.process = processFacts(error.calls)
         console.log(named(model), mode, id, trial.bucket, error.message, trial.spent + ' micro-USD')
       } finally {
-        try { retire({ tempRoot, projectRoot: project.lastKnownRootPath, trial, evidence: kept, save }) }
+        try { retire({ tempRoot, trial, evidence: kept, save }) }
         finally { persist() }
       }
     }
+  }
+  // A rehearsal runs the real app for free, so a paid run must never be the first to find the clock unwired.
+  if ((source === 'loopback' || source === 'rehearsal') && report.rows.some(row => row.timing.requests === null)) {
+    throw Error('A real app turn left no timing')
   }
   report.complete = true
   process.exitCode = exitCode(report.rows, process.exitCode)

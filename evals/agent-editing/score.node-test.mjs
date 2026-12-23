@@ -31,7 +31,7 @@ test('Slot 2 only uses the registered direct DeepSeek wire id, even when APIMart
   const { UPSTREAM_TEXT_MODEL_FACTS: facts } = load('../../electron/shared/modelFacts.generated.ts', import.meta.url)
   assert.deepEqual(models.map(m => [m.provider, m.modelKey]), [
     ['apimart', 'deepseek-v4-pro'], ['deepseek', 'deepseek-v4-pro'], ['apimart', 'claude-sonnet-5-5'],
-    ['apimart', 'deepseek-v4.1-flash'],
+    ['apimart', 'gemini-3.8-flash'],
   ])
   const direct = models[1]
   assert.equal(facts[direct.modelKey].piProvider, direct.provider)

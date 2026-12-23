@@ -1,6 +1,7 @@
 // Where one trial's waiting went, read from the trace the app writes beside its conversation
 // (`<session id>.trace/trace.jsonl`, `timing` from electron/agentLane/lanePhaseTiming.mts).
 // Numbers only: no text, key or path leaves the isolated copy.
+// Read it while the app is still open: closing the app, or the paid door, deletes that copy.
 import fs from 'node:fs'
 import path from 'node:path'
 
@@ -17,10 +18,12 @@ function turnsOf(projectRoot) {
     .flatMap(file => fs.readFileSync(path.join(root, file), 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line).timing))
 }
 
+export const noTiming = () => ({ requests: null, ...Object.fromEntries(phases.map(([key]) => [key, null])) })
+
 export function readTiming(projectRoot) {
   let turns = []
   try { turns = turnsOf(projectRoot) } catch { /* unreadable reads as missing, and the summary says so */ }
-  if (!turns.length || turns.some(turn => !turn)) return { requests: null, ...Object.fromEntries(phases.map(([key]) => [key, null])) }
+  if (!turns.length || turns.some(turn => !turn)) return noTiming()
   const requests = turns.flatMap(turn => turn.model), calls = turns.flatMap(turn => turn.calls)
   const ran = calls.filter(call => !call.blocked)
   return {
@@ -34,10 +37,21 @@ export function readTiming(projectRoot) {
   }
 }
 
-// The only way a trial's folder goes: its numbers are copied out first, finished or not.
-export function retire({ tempRoot, projectRoot, trial, evidence, save }) {
+// The app writes the trace shortly after the turn ends, not at the moment the composer goes idle.
+export async function settledTiming(projectRoot, { boundMs = 10_000, stepMs = 200 } = {}) {
+  const end = Date.now() + boundMs
+  let timing = readTiming(projectRoot)
+  while (timing.requests === null && Date.now() < end) {
+    await new Promise(resolve => setTimeout(resolve, stepMs))
+    timing = readTiming(projectRoot)
+  }
+  return timing
+}
+
+// Every trial's folder goes through here, and its evidence always says what was timed, even when that is nothing.
+export function retire({ tempRoot, trial, evidence, save }) {
   try {
-    trial.timing = readTiming(projectRoot)
+    trial.timing ??= noTiming()
     if (evidence) save({ ...evidence, timing: trial.timing })
   } finally {
     fs.rmSync(tempRoot, { recursive: true, force: true, maxRetries: 3 })

@@ -5,9 +5,10 @@ import { createRequire } from 'node:module'
 import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
+import { observe } from './desktop.mjs'
 import { models } from './fixture.mjs'
 import { markdown, processFacts } from './summary.mjs'
-import { readTiming, retire } from './timing.mjs'
+import { noTiming, readTiming, retire } from './timing.mjs'
 
 const { require: load } = createRequire(import.meta.url)('tsx/cjs/api')
 const { createLanePhaseTiming } = load('../../electron/agentLane/lanePhaseTiming.mts', import.meta.url)
@@ -30,19 +31,28 @@ function project(timing) {
   const trace = path.join(projectRoot, '.nomi', 'agent-sessions', '--nomi-lane-a--', 's1.trace')
   fs.mkdirSync(trace, { recursive: true })
   fs.writeFileSync(path.join(trace, 'trace.jsonl'), JSON.stringify({ prompt: '把第一镜剪短', response: '好了', timing }) + '\n')
-  return { tempRoot, projectRoot }
+  return { trace, tempRoot, projectRoot }
 }
 
-test('A trial keeps its phase times, as numbers only, when its folder is removed', async () => {
-  const where = project(await recordedTurn()), trial = {}, saved = []
-  retire({ ...where, trial, evidence: { reply: '好了' }, save: value => saved.push(value) })
+test('The times are read while the copy exists, waiting for the late trace, as numbers only', async () => {
+  const turn = await recordedTurn(), where = project(undefined), file = path.join(where.trace, 'trace.jsonl')
+  setTimeout(() => fs.writeFileSync(file, JSON.stringify({ prompt: '把第一镜剪短', response: '好了', timing: turn }) + '\n'), 100)
+  // The shared step of both real-app paths, failing as early as it can: it must still leave the times and the calls.
+  const context = { project: { id: 'p', lastKnownRootPath: where.projectRoot }, trial: {}, id: 'T02', panel: { locator: () => null },
+    win: { evaluate: async () => { throw Error('app went away') } } }
+  await assert.rejects(() => observe(context), error => error.message === 'app went away' && Array.isArray(error.calls))
+  const { timing } = context.trial
+  assert.deepEqual(Object.keys(timing), ['requests', 'queueMs', 'firstTokenMs', 'writingMs', 'toolMs', 'confirmMs'])
+  for (const key of ['queueMs', 'firstTokenMs', 'writingMs', 'toolMs', 'confirmMs']) assert.ok(timing[key] > 0, key)
+  assert.doesNotMatch(JSON.stringify(timing), /剪短|好了|a0-timing/)
+  const saved = []
+  retire({ tempRoot: where.tempRoot, trial: context.trial, evidence: { reply: '好了' }, save: value => saved.push(value) })
   assert.equal(fs.existsSync(where.tempRoot), false)
-  assert.equal(saved.length, 1)
-  assert.deepEqual(saved[0].timing, trial.timing)
-  assert.deepEqual(Object.keys(trial.timing), ['requests', 'queueMs', 'firstTokenMs', 'writingMs', 'toolMs', 'confirmMs'])
-  for (const value of Object.values(trial.timing)) assert.ok(Number.isFinite(value) && value >= 0, JSON.stringify(trial.timing))
-  for (const key of ['queueMs', 'firstTokenMs', 'writingMs', 'toolMs', 'confirmMs']) assert.ok(trial.timing[key] > 0, key)
-  assert.doesNotMatch(JSON.stringify(trial.timing), /剪短|好了|a0-timing/)
+  assert.deepEqual(saved[0].timing, timing)
+  // A trial that never reached the app still says so instead of leaving the field out.
+  const empty = project(undefined), trial = {}
+  retire({ tempRoot: empty.tempRoot, trial, evidence: null, save: () => assert.fail() })
+  assert.deepEqual(trial.timing, noTiming())
 })
 
 test('A missing phase is missing alone, and the trial still counts', async () => {
@@ -110,6 +120,6 @@ test('Process facts name refusals by cause, and say when the picture was checked
 
 test('The slots are written out, so a new product default cannot move the baseline', () => {
   assert.deepEqual(models.map(model => model.provider + '/' + model.modelKey), [
-    'apimart/deepseek-v4-pro', 'deepseek/deepseek-v4-pro', 'apimart/claude-sonnet-5-5', 'apimart/deepseek-v4.1-flash'])
+    'apimart/deepseek-v4-pro', 'deepseek/deepseek-v4-pro', 'apimart/claude-sonnet-5-5', 'apimart/gemini-3.8-flash'])
   assert.doesNotMatch(fs.readFileSync(path.join(import.meta.dirname, 'fixture.mjs'), 'utf8'), /autoTextPriority/)
 })
