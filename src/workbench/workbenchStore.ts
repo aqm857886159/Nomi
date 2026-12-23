@@ -13,7 +13,7 @@ import { DEFAULT_TEXT_CLIP_SECONDS, defaultTextForStyle } from './timeline/textL
 import type { TextFontId } from './timeline/textFonts'
 import { resolveCompositionAspect, type CompositionQuality, type CompositionResolution } from './timeline/composition'
 import type { TimelineClip, TimelineState, TimelineTextStyle, TimelineTransition } from './timeline/timelineTypes'
-import { editTimeline, withTimelineProfile, withTimelineView } from './timeline/kernel/timelineKernel'
+import { withTimelineProfile, withTimelineView } from './timeline/kernel/timelineKernel'
 import { clampInteger } from './timeline/kernel/timelineGeometry'
 import { createDefaultTimeline, loadTimeline, type KernelTimeline, type UnreadTimelineContent } from './timeline/kernel/timelineSavedForm'
 import { resolveTimelineFitScale } from './timeline/timelineMath'
