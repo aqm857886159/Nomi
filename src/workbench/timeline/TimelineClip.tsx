@@ -7,13 +7,61 @@ import { useWorkbenchStore } from '../workbenchStore'
 import { clipVisibleFrames, frameToPixel, pixelToFrame } from './kernel/timelineGeometry'
 import { buildSnapPoints, heldSnap, resolveSnap, pixelThresholdToFrames, snapLabel, type SnapResult } from './snapping'
 import type { TimelineClip as TimelineClipData } from './timelineTypes'
-import { ClipHint, TimelineClipHandle, TimelineClipHead, TimelineClipPicture, TimelineClipWave, type ClipHintTarget } from './TimelineClipLayers'
+import { ClipHint, TimelineClipHead, TimelineClipPicture, TimelineClipWave, type ClipHintTarget } from './TimelineClipLayers'
 import { useClipSound, type ClipSound } from './useClipSound'
 import { CLIP_HANDLES_MIN_WIDTH, fullClipName } from './timelineClipFace'
 import { TIMELINE_CLIP_LAYERS, TIMELINE_ROW_HEIGHT, TIMELINE_SEAM_ROW } from './timelinePanelBounds'
 import { useTimelineEditSession } from './timelineGesture'
 import { timelineTimecodePrecise } from './timelineTimecode'
 import { useTimelineClipName } from './useTimelineClipName'
+
+type ClipHandleProps = {
+  edge: 'left' | 'right'
+  label: string
+  /** 名字条多高：没选中时把手从它下面画起，不压名字。 */
+  height: number
+  selected: boolean
+  /** 段够宽，画得下两边的把手。 */
+  shown: boolean
+  splitMode: boolean
+  width: number
+  /** 从把手往里还能抓多宽。 */
+  grab: number
+  onTrim: (event: React.PointerEvent<HTMLButtonElement>, edge: 'left' | 'right') => void
+}
+
+/** 把手看得见的那条宽 8，能抓的地方每侧 16；窄段各让出三分之一，中间留给点选和拖动。 */
+const TimelineClipHandle = React.memo(function TimelineClipHandle({ edge, label, height, selected, shown, splitMode, width, grab, onTrim }: ClipHandleProps): JSX.Element {
+  const left = edge === 'left'
+  return (
+    <button
+      type="button"
+      tabIndex={selected ? 0 : -1}
+      aria-hidden={selected ? undefined : true}
+      className={cn(
+        'workbench-timeline-clip__handle',
+        'absolute inset-y-0 z-[2] m-0 border-0 bg-transparent p-0 appearance-none cursor-ew-resize',
+        'after:absolute after:inset-y-0 after:w-[var(--timeline-grab)]',
+        left ? 'workbench-timeline-clip__handle--left left-0 after:left-full' : 'workbench-timeline-clip__handle--right right-0 after:right-full',
+        // 选中时两边都亮；没选中时指针靠近哪一侧亮哪一侧。命中不依赖「先选中」。
+        shown && selected ? 'opacity-100' : 'opacity-0',
+        shown && !splitMode && (left
+          ? 'focus-visible:opacity-100 group-hover/tlclip:group-data-[near=left]/tlclip:opacity-100'
+          : 'focus-visible:opacity-100 group-hover/tlclip:group-data-[near=right]/tlclip:opacity-100'),
+        // 剪刀模式：点击 = 在光标处分割，边缘的手柄不抢这一下。
+        splitMode && 'pointer-events-none',
+      )}
+      style={{ width, '--timeline-grab': `${grab}px` } as React.CSSProperties}
+      aria-label={label}
+      onPointerDown={(event) => onTrim(event, edge)}
+    >
+      {/* 整条都抓得住；没选中时从名字条下面画起，不压名字。 */}
+      <span className="pointer-events-none absolute inset-x-0 bottom-0 bg-nomi-ink" style={{ top: selected ? 0 : height }} aria-hidden="true" />
+      <span className={cn('pointer-events-none absolute bottom-0 w-px bg-nomi-paper', left ? '-right-px' : '-left-px')} style={{ top: height }} aria-hidden="true" />
+      <span className="pointer-events-none absolute left-[3px] top-1/2 h-4 w-0.5 -translate-y-1/2 rounded-full bg-nomi-ink-30" aria-hidden="true" />
+    </button>
+  )
+})
 
 type TimelineClipProps = {
   clip: TimelineClipData
