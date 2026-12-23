@@ -14,6 +14,9 @@ import { getDesktopLocale, type DesktopLocale } from "./desktopLocale";
 // 导出只为门岗读（scripts/check-test-copy-literals.mjs：测试不许手抄这里的文案）；运行时取词仍只走 desktopT。
 export const desktopTranslations = {
   "zh-CN": {
+    "skillPackage.pathOutsideDirectory": "路径超出技能目录：{{path}}",
+    "skillPackage.directorySymlink": "技能包目录不能是符号链接",
+    "skillPackage.singleFileSymlink": "单文件技能不能是符号链接",
     "agent.legacySummary": "旧版摘要：",
     "agent.legacyUnverifiedTool": "旧版工具结果未验证。",
     "credential.invalid": "密钥验证失败，请检查密钥和权限后重试。",
@@ -336,6 +339,9 @@ export const desktopTranslations = {
     "mcpWidget.resource.description": "在支持 MCP Apps 的宿主里内嵌显示 Nomi 生成或制作 Run 的状态与安全预览。",
   },
   en: {
+    "skillPackage.pathOutsideDirectory": "Path is outside the skill directory: {{path}}",
+    "skillPackage.directorySymlink": "The skill package directory cannot be a symbolic link.",
+    "skillPackage.singleFileSymlink": "A single-file skill cannot be a symbolic link.",
     "agent.legacySummary": "Legacy summary: ",
     "agent.legacyUnverifiedTool": "Legacy tool outcome is unverified.",
     "credential.invalid": "Key validation failed. Check the key and permissions, then retry.",

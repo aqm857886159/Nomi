@@ -18,6 +18,7 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 // 真 Electron + 真构建产物，隔离 userData / projects，全程不发生成请求（零额度）。
 // 用法：pnpm run build && node tests/ux/canvas-shortcuts.walk.mjs
 import { launchNomiApp } from './_launchApp.mjs'
+import { writeClipboardImage } from './_nativeClipboard.mjs'
 import { createAgentRuntimeFixture, FIXTURE_VENDOR, FIXTURE_IMAGE_MODEL } from './agent-runtime-fixture.mjs'
 import { mkdirSync, mkdtempSync, copyFileSync, readFileSync, writeFileSync } from 'node:fs'
 import { require as tsxRequire } from 'tsx/cjs/api'
@@ -386,8 +387,7 @@ try {
     return { prompts: clones.map(node => node.prompt), linked: edges.some(edge =>
       edge.source === clones[0]?.id && edge.target === clones[1]?.id) }
   }, initialNodes)
-  const writeScreenshot = () => app.evaluate(({ clipboard, nativeImage }, file) =>
-    clipboard.writeImage(nativeImage.createFromPath(file)), c19MediaFile)
+  const writeScreenshot = () => app.evaluate(writeClipboardImage, c19MediaFile)
   const platformMod = process.platform === 'darwin' ? 'Meta' : 'Control'
   await writeScreenshot()
   await getWin().keyboard.press(platformMod + '+c')
