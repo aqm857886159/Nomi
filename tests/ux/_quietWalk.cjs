@@ -4,6 +4,9 @@ const Module = module.require('node:module')
 const electron = module.require('electron')
 
 const OFFSCREEN = [-32000, -32000]
+// Electron 45 在 Linux 上将全透明主窗的渲染降至约 1 帧/秒，即使页面可见。
+// GitHub 托管的 Linux 走查独占 Xvfb，保留屏外停靠和鼠标穿透即可。开发机仍须全透明。
+const QUIET_OPACITY = process.platform === 'linux' && process.env.RUNNER_ENVIRONMENT === 'github-hosted' ? 1 : 0
 const ALLOW_FOREGROUND = process.env.NOMI_WALK_FOREGROUND_OK === '1'
 const state = globalThis.__nomiQuietWalk ?? { events: [], startedAt: new Date().toISOString() }
 globalThis.__nomiQuietWalk = state
@@ -60,7 +63,7 @@ function patchWindow(win) {
   // 所以窗口全透明、鼠标穿透——用户看不见也点不着；App 自己改这两样只记录（应用内浏览器的浮层会切鼠标穿透）。
   patchMethod(win, 'setOpacity', (...args) => { record('window.setOpacity', args); return undefined })
   patchMethod(win, 'setIgnoreMouseEvents', (...args) => { record('window.setIgnoreMouseEvents', args); return undefined })
-  try { setOpacity(0); setIgnoreMouseEvents(true) } catch { /* destroyed during startup */ }
+  try { setOpacity(QUIET_OPACITY); setIgnoreMouseEvents(true) } catch { /* destroyed during startup */ }
   const park = keepOffscreen(win)
   // macOS 上缩窄再扩宽（setContentSize / setSize）后窗口左缘会停在窄窗时的钳位位置（如 x=-660），
   // 扩宽后右半边裸露进主屏，Playwright 截图时触发指针回扯打断悬停；setBounds / center 同理。
@@ -102,7 +105,7 @@ function QuietBrowserWindow(options = {}) {
   const requestedShow = options.show !== false
   const win = new NativeBrowserWindow(ALLOW_FOREGROUND
     ? options
-    : { ...options, show: false, x: OFFSCREEN[0], y: OFFSCREEN[1], focusable: false, opacity: 0 })
+    : { ...options, show: false, x: OFFSCREEN[0], y: OFFSCREEN[1], focusable: false, opacity: QUIET_OPACITY })
   patchWindow(win)
   if (!ALLOW_FOREGROUND && requestedShow) {
     const showInactive = typeof win.showInactive === 'function' ? win.showInactive.bind(win) : () => undefined

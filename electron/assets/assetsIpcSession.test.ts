@@ -1,11 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { IpcMainInvokeEvent } from 'electron'
+import type { FileClipboard } from './clipboardFilePaths'
 import type { CanvasReadSurfaceIpcCapture } from '../capabilityCore/canvasReadSurfaceIpc'
 import { SurfacePortWireError } from '../shared/surfacePortBinding'
 
 const mocks = vi.hoisted(() => ({ handlers: new Map<string, (event: IpcMainInvokeEvent, payload: unknown) => Promise<unknown>>(),
-  importFile: vi.fn(), importRemote: vi.fn(), trusted: vi.fn() }))
-vi.mock('electron', () => ({ clipboard: {}, dialog: {}, ipcMain: {
+  importFile: vi.fn(), importRemote: vi.fn(), trusted: vi.fn(),
+  readClipboard: vi.fn<FileClipboard['read']>() }))
+vi.mock('electron', () => ({ clipboard: { read: mocks.readClipboard }, dialog: {}, ipcMain: {
   handle: (name: string, handler: (event: IpcMainInvokeEvent, payload: unknown) => Promise<unknown>) => mocks.handlers.set(name, handler),
 } }))
 vi.mock('../ipcSenderGuard', () => ({ assertTrustedSender: mocks.trusted, assertTrustedUiSender: mocks.trusted }))
@@ -26,6 +28,23 @@ describe('interactive asset IPC publication authority', () => {
   // 导入经中立的在途请求登记：sender 要有窗口的样子（生产里 event.sender 永远是 WebContents）。
   const sender = { id: 1, isDestroyed: () => false, once: () => undefined, removeListener: () => undefined }
   const event = { sender, senderFrame: {} } as unknown as IpcMainInvokeEvent
+
+  it('checks the main window before reading file paths and returns the async clipboard result', async () => {
+    registerAssetsIpc(createProjectInteractionCapture({} as CanvasReadSurfaceIpcCapture, () => undefined))
+    const paste = () => mocks.handlers.get('nomi:clipboard:read-file-paths')!(event, undefined)
+    mocks.trusted.mockImplementationOnce(() => { throw new Error('untrusted') })
+    await expect(async () => paste()).rejects.toThrow('untrusted')
+    expect(mocks.readClipboard).not.toHaveBeenCalled()
+    const getType = vi.fn(async () => new Blob(['file:///fixtures/a.png\r\nfile:///fixtures/b%20c.png']))
+    mocks.readClipboard.mockResolvedValueOnce([{ types: ['text/uri-list'], getType }])
+    await expect(paste()).resolves.toEqual(['/fixtures/a.png', '/fixtures/b c.png'])
+    expect(mocks.readClipboard).toHaveBeenCalledTimes(1)
+    expect(getType).toHaveBeenCalledExactlyOnceWith('text/uri-list')
+    mocks.readClipboard.mockResolvedValueOnce([])
+    await expect(paste()).resolves.toEqual([])
+    mocks.readClipboard.mockRejectedValueOnce(new Error('access denied'))
+    await expect(paste()).rejects.toThrow('access denied')
+  })
 
   it.each(['nomi:assets:import-file', 'nomi:assets:import-native-file'])('preserves real admission reasons in the wire reply: %s', async channel => {
     registerAssetsIpc(createProjectInteractionCapture({} as CanvasReadSurfaceIpcCapture, () => undefined))

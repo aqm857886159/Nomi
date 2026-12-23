@@ -15,7 +15,6 @@
 // 提示词一句话。凭据、出网名单、三道闸、两张收据全部来自 _paidRun.mjs 的统一入口；脚本自己不碰真实资料目录。
 import fs from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { clickOrFail, expect, expectAbsent, proveProbe, waitForVisualQuiescence } from './_assert.mjs'
 import { SPEND_DIALOG, openPaidWalk, spendReceipt } from './_paidRun.mjs'
 import { switchGenerationView } from './_shell.mjs'
@@ -27,8 +26,6 @@ const IMAGE_LANDS_MS = stationTimeout({ turns: 1 })
 // 入口的参数解析只认 --packaged：预演开关先取走再交给入口。
 const REHEARSE = process.argv.includes('--rehearse')
 if (REHEARSE) process.argv.splice(process.argv.indexOf('--rehearse'), 1)
-const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
-const evidenceDir = path.join(repoRoot, 'docs/evidence/2026-10-08-generation-list-view/paid')
 const CHECKBOXES = '[data-v4-block="plan-rows"] input[type="checkbox"]'
 
 const paid = await openPaidWalk('generation-list-generate-all.paid.mjs', 'generation-list-generate-all', [IMAGE])
@@ -75,14 +72,6 @@ try {
 
   const nodesOnDisk = async () => (await readProject(win, projectId)).payload.generationCanvas.nodes ?? []
   const nodeOnDisk = async (id) => (await nodesOnDisk()).find((node) => node.id === id)
-  // 截图存两份：走查输出目录（留档）+ 仓库证据目录（给 PR 看）。
-  const snapEvidence = async (label) => {
-    const file = await walk.snap(label)
-    fs.mkdirSync(evidenceDir, { recursive: true })
-    fs.copyFileSync(file, path.join(evidenceDir, path.basename(file)))
-    return file
-  }
-
   // ① 花钱之前：种子节点落在被授权的模型上、都还没生成。
   for (const id of NODE_IDS) {
     const node = await nodeOnDisk(id)
@@ -108,7 +97,7 @@ try {
   expect(await boxes.nth(0).isChecked(), '第 1 行仍是勾选').toBe(true)
   const cardCount = await win.locator(`${CHECKBOXES}:checked`).count()
   expect(cardCount, '确认卡上勾着的数量 = 1').toBe(1)
-  await snapEvidence(REHEARSE ? 'rehearsal-confirm-card-after-untick' : 'confirm-card-after-untick')
+  await walk.snap(REHEARSE ? 'rehearsal-confirm-card-after-untick' : 'confirm-card-after-untick')
 
   if (REHEARSE) {
     // 预演到此为止：点「取消」，一笔都不发。
@@ -132,7 +121,7 @@ try {
     const skippedId = spentId === NODE_IDS[0] ? NODE_IDS[1] : NODE_IDS[0]
     // 确认卡第 1 行是 a（勾着）、第 2 行是 b（点掉）：归属读项目落盘的节点状态，不读收据条目的 nodeId（制作 Run 来源的条目没有它）。
     expect(spentId, '被勾着的是第 1 个节点 a').toBe(NODE_IDS[0])
-    await snapEvidence('generating')
+    await walk.snap('generating')
 
     await expect.poll(async () => (await nodeOnDisk(spentId))?.result?.url ?? '', { message: '被勾着的那个节点的真图落地', timeout: IMAGE_LANDS_MS }).toMatch(/^nomi-local:\/\//)
     await waitForVisualQuiescence(win)
@@ -152,7 +141,7 @@ try {
     expect([tasks[0].runId, tasks[0].jobId].some((value) => String(value ?? '').includes(NODE_IDS[0])), `收据条目的 runId / jobId 里带着 a 的节点 id（实际：${tasks[0].runId} / ${tasks[0].jobId}）`).toBe(true)
     expect(receipt.media.length, '账本里的记录恰好 1 条').toBe(1)
     expect([cardCount, tasks.length, receipt.media.length], '确认卡上的数量 = 实际发出的数量 = 账本里的记录').toEqual([1, 1, 1])
-    await snapEvidence('list-after-result')
+    await walk.snap('list-after-result')
     walk.report.verified = ['unticked-row-flips-in-the-card', 'unticked-node-no-task-no-result', 'one-provider-task', 'card-count-equals-dispatched-equals-ledger']
   }
 } catch (error) {
