@@ -142,7 +142,8 @@ for (const locale of ['zh-CN', 'en']) {
   const promptIndex = pageOf(locale, SAMPLE.promptIndex)
   expect(count(promptIndex, /<section class="block lib-section" id="(?:effects|expressions|collections)"/g) === 3, `${tag} prompt library has effects, expression presets and open-source collections`)
   const collectionCards = count(promptIndex.slice(promptIndex.indexOf('id="collections"')), /<article class="lib-card/g)
-  expect(collectionCards === 4, `${tag} prompt library lists the four open-source collections (found ${collectionCards})`)
+  const expectedCollections = JSON.parse(read('marketing/data/site-data.json')).collections.length
+  expect(collectionCards === expectedCollections, `${tag} prompt library lists all open-source collections (expected ${expectedCollections}, found ${collectionCards})`)
   expect(count(pageOf(locale, SAMPLE.skillIndex), /<article class="lib-card linked">/g) === countFiles(`${prefix}/skills`), `${tag} skill library has one linked card per skill page`)
   const expressions = pageOf(locale, SAMPLE.expressions)
   expect(count(expressions, /<button class="copy-button"/g) === count(expressions, /<article class="effect-entry"/g), `${tag} every expression preset can be copied`)
