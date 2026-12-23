@@ -31,17 +31,15 @@ function PreviewTimecode({
 }): JSX.Element {
   const { t } = useTranslation()
   const currentTime = useWorkbenchStore((state) => timelineTimecodePrecise(state.timelinePlayheadFrame || 0, fps))
-  const { template, fixedChars } = React.useMemo(() => {
-    const template = String(t('timelinePreview.timeSummary', { current: CURRENT_FIELD, total: totalTime })).split(CURRENT_FIELD)
-    return { template, fixedChars: template.join('').length }
-  }, [t, totalTime])
-  const chars = fixedChars + Math.max(totalTime.length, currentTime.length)
+  const [before = '', after = ''] = React.useMemo(
+    () => String(t('timelinePreview.timeSummary', { current: CURRENT_FIELD, total: totalTime })).split(CURRENT_FIELD),
+    [t, totalTime],
+  )
+  // 窄到摆不下时，总长掉到看不见的第二行，顶栏「预览」后面还写着它；全屏按钮不会被挤出去。
   return (
-    <span
-      className="inline-block h-[1lh] min-w-[72px] shrink-0 whitespace-nowrap px-2 text-micro tabular-nums text-[var(--workbench-muted)] [contain:strict]"
-      style={{ width: `calc(${chars}ch + 1rem)` }}
-    >
-      {template.join(currentTime)}
+    <span className="flex h-[1lh] min-w-0 flex-1 flex-wrap overflow-hidden whitespace-pre px-2 text-micro tabular-nums text-[var(--workbench-muted)]" data-preview-timecode>
+      <span className="h-[1lh] text-right [contain:strict]" style={{ width: `${before.length + Math.max(totalTime.length, currentTime.length)}ch` }}>{before}{currentTime}</span>
+      <span>{after}</span>
     </span>
   )
 }
@@ -72,17 +70,17 @@ export const PreviewControlBar = React.memo(function PreviewControlBar({
 }: PreviewControlBarProps): JSX.Element {
   const { t } = useTranslation()
   return (
-    <div className={cn('workbench-preview-player__control-bar', 'relative z-[3] h-10 shrink-0 w-full flex items-center justify-between px-2', 'border-t border-nomi-line-soft bg-[var(--workbench-surface)]')} role="toolbar" aria-label={t('timelinePreview.controls')}>
-      <div className="workbench-preview-player__control-group flex items-center gap-1" data-control-scope="transport" aria-label={t('timelinePreview.controls')}>
+    <div className={cn('workbench-preview-player__control-bar', 'relative z-[3] h-10 shrink-0 w-full flex items-center justify-between px-2', 'border-t border-nomi-line-soft bg-[var(--workbench-surface)] [container-type:inline-size]')} role="toolbar" aria-label={t('timelinePreview.controls')}>
+      <div className="workbench-preview-player__control-group flex min-w-0 flex-1 items-center gap-1" data-control-scope="transport" aria-label={t('timelinePreview.controls')}>
         <WorkbenchIconButton className={cn('workbench-preview-player__play', 'h-7 w-7 rounded-full border-0 bg-[var(--nomi-ink)] text-[var(--nomi-paper)]')} label={playing ? t('timelinePreview.pause') : t('timelinePreview.play')} icon={playing ? <IconPlayerPause size={15} /> : <IconPlayerPlay size={15} />} onClick={onTogglePlayback} disabled={isEmpty} title={isEmpty ? t('timelinePreview.emptyTimeline') : undefined} />
         <WorkbenchIconButton className={CONTROL_ICON_BUTTON_CLASS} label={t('timelinePreview.previousFrame')} title={t('timelinePreview.previousFrameShortcut')} icon={<IconPlayerSkipBack size={15} />} onClick={() => onStepFrame(-1)} disabled={isEmpty} />
         <WorkbenchIconButton className={CONTROL_ICON_BUTTON_CLASS} label={t('timelinePreview.nextFrame')} title={t('timelinePreview.nextFrameShortcut')} icon={<IconPlayerSkipForward size={15} />} onClick={() => onStepFrame(1)} disabled={isEmpty} />
         <PreviewTimecode fps={fps} totalTime={totalTime} />
       </div>
-      <div className="workbench-preview-player__control-group flex items-center gap-1" data-control-scope="overlay" aria-label={t('timelinePreview.controls')}>
+      <div className="workbench-preview-player__control-group flex flex-none items-center gap-1" data-control-scope="overlay" aria-label={t('timelinePreview.controls')}>
         <div ref={textMenuRef} className="relative flex items-center">
           <WorkbenchButton className="inline-flex h-7 items-center gap-1 border-0 bg-transparent px-2 text-micro text-[var(--workbench-muted)] hover:bg-[var(--workbench-hover)]" aria-label={t('timelinePreview.addText')} aria-expanded={textMenuOpen} title={t('timelinePreview.addTextHint')} onClick={() => onTextMenuOpenChange(!textMenuOpen)}>
-            <IconSubtitles size={14} />{t('timelinePreview.text')}<IconChevronDown size={12} />
+            <IconSubtitles size={14} /><span className="[@container_(max-width:440px)]:hidden">{t('timelinePreview.text')}</span><IconChevronDown size={12} />
           </WorkbenchButton>
           {textMenuOpen ? <div className="absolute bottom-full right-0 z-[5] mb-1 min-w-[148px] rounded-[var(--nomi-radius)] border border-[var(--workbench-border)] bg-[var(--nomi-paper)] p-1 shadow-[var(--workbench-shadow-pop)]" role="menu">
             {(['caption', 'title'] as const).map((style) => <button key={style} type="button" role="menuitem" className="flex w-full items-center gap-2 rounded-[var(--nomi-radius-sm)] px-2 py-1.5 text-left text-caption text-[var(--workbench-ink)] hover:bg-[var(--workbench-hover)]" onClick={() => onAddText(style)}><IconLetterCase size={14} /><span>{style === 'caption' ? t('timelinePreview.caption') : t('timelinePreview.titleCard')}</span></button>)}

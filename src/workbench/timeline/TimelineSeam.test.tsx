@@ -17,7 +17,7 @@ import { resolveTimelineTransitionFeedback } from './timelineVisualFeedback'
 
 let root: Root
 let host: HTMLElement
-const videoTrack = () => useWorkbenchStore.getState().timeline.tracks.find((track) => track.type === 'video')!
+const videoTrack = () => useWorkbenchStore.getState().timeline.tracks.find((track) => track.id === 'videoTrack')!
 const saved = () => useWorkbenchStore.getState().timeline.transitions ?? []
 const seams = () => [...host.querySelectorAll<HTMLButtonElement>('[data-timeline-seam]')]
 const blade = () => host.querySelector<HTMLElement>('[data-timeline-dissolve]')
@@ -27,13 +27,13 @@ const reachable = (button: HTMLElement) => !button.className.includes('pointer-e
 
 /** 一条画面轨，每段写「从哪一帧到哪一帧」；画出来再从屏幕上读。 */
 async function draw(ranges: ReadonlyArray<readonly [number, number]>, { scale = 2, transitions = [] as TimelineTransition[], inspect = -1 } = {}) {
-  useWorkbenchStore.setState({ timeline: loadTimeline({
-    version: 1, fps: 30, scale, playheadFrame: 0, textClips: [], transitions,
+  useWorkbenchStore.setState({ timeline: { ...loadTimeline({
+    version: 1, fps: 30, playheadFrame: 0, textClips: [], transitions,
     tracks: [{ id: 'video', type: 'video', label: '', clips: ranges.map(([startFrame, endFrame], index) => ({
-      id: 'abcdef'[index], type: 'image', sourceNodeId: '', label: '', url: `nomi-local://${index}`,
+      id: 'abcdef'[index], type: 'video', sourceNodeId: `node-${index}`, label: '', url: `nomi-local://${index}`,
       startFrame, endFrame, frameCount: endFrame - startFrame, offsetStartFrame: 0, offsetEndFrame: 0,
     })) }],
-  }).timeline })
+  }).timeline, scale } })
   await redraw(inspect)
 }
 async function redraw(inspect = -1) {
@@ -52,6 +52,8 @@ beforeEach(async () => {
   await i18n.changeLanguage('zh-CN')
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }))
+  vi.stubGlobal('CSS', { escape: (value: string) => value })
+  Element.prototype.scrollIntoView = () => {}
   host = document.body.appendChild(document.createElement('div'))
   root = createRoot(host)
 })

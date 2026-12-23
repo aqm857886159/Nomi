@@ -3,6 +3,7 @@
 - 状态：🚧 做着。
 - 接在 `docs/plan/2026-12-23-timeline-follow-shot.md` 后面。这一步只换样子，不改剪辑规则、手势、键位和存盘格式。
 - 样子的正本：`docs/design/boards/2026-12-23-timeline/`。
+- 后半段（工具条、行和行距、面板高度、转场的位置）在 `docs/plan/2026-12-23-timeline-look-states.md`，两份写得不一样的地方以那一份为准。
 
 ```
 改动名：时间轴片段三层、轨道头、一种时间写法    线：I-timeline-look    类别：[界面]（不花钱、不长跑）

@@ -1244,9 +1244,9 @@
       "symbol": "deriveTimelinePanelDefaultHeight",
       "anchor": {
         "path": "src/workbench/timeline/timelinePanelBounds.ts",
-        "symbol": "TIMELINE_PANEL_DEFAULT"
+        "symbol": "generationTimelineHeight"
       },
-      "reason": "空轨不占行以后，默认只有一行画面，函数的「主轨有几条」参数没有意义了；默认高度直接是同一个文件里的这个常量，仍由内边距、工具条、标尺、行高（含接缝那一行）和滚动条占位相加得出。"
+      "reason": "生成页时间轴改成没拖过就贴着内容高，不再有一个固定的默认高度；由同一个文件里的这个函数按有内容的轨逐行相加，内边距、工具条、标尺和滚动条占位仍算在里面。"
     },
     {
       "contract": "docs/fixes/2026-12-21-timeline-seam-budget.root-cause.json",
@@ -1254,9 +1254,9 @@
       "symbol": "deriveTimelinePanelDefaultHeight",
       "anchor": {
         "path": "src/workbench/timeline/timelinePanelBounds.ts",
-        "symbol": "TIMELINE_PANEL_DEFAULT"
+        "symbol": "generationTimelineHeight"
       },
-      "reason": "空轨不占行以后，默认只有一行画面，函数的「主轨有几条」参数没有意义了；默认高度直接是同一个文件里的这个常量，仍由内边距、工具条、标尺、行高（含接缝那一行）和滚动条占位相加得出。"
+      "reason": "生成页时间轴改成没拖过就贴着内容高，不再有一个固定的默认高度；由同一个文件里的这个函数按有内容的轨逐行相加，内边距、工具条、标尺和滚动条占位仍算在里面。"
     }
   ],
   "retirements": [

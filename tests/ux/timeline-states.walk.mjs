@@ -58,6 +58,12 @@ const readPanel = (panel) => panel.evaluate((root) => {
     gaps: [...root.querySelectorAll('[data-shot-gap]')].map((gap) => ({ shots: gap.dataset.shotGap, ...box(gap), text: gap.innerText, button: (gap.matches('button') ? gap : gap.querySelector('button'))?.innerText ?? '', spill: gap.scrollWidth - gap.clientWidth })),
   }
 })
+/** 剪辑页播放条：条本身、全屏那颗、时间那一格和里面的两个数各在哪。 */
+const readPlayer = (win) => win.locator('.workbench-preview-player__control-bar:visible').first().evaluate((bar) => {
+  const box = (element) => { const { left, top, right, bottom } = element.getBoundingClientRect(); return { left, top, right, bottom } }
+  const time = bar.querySelector('[data-preview-timecode]')
+  return { bar: box(bar), fullscreen: box([...bar.querySelectorAll('button')].at(-1)), whole: box(time), current: box(time.children[0]), total: box(time.children[1]) }
+})
 const items = ({ tools }) => tools.map((tool) => tool.item).join(' ')
 // 「收起」只在生成页有：预览页的时间轴一直摆着。
 const ALWAYS = (middle, page = 'preview') => ['undo redo split delete', middle, 'snap zoom-out zoom-in fit more', page === 'generation' && 'collapse'].filter(Boolean).join(' ')
@@ -163,6 +169,13 @@ try {
       seen.tools.every(({ left, width: own }) => left >= seen.bar.left && left + own <= seen.bar.left + seen.bar.width + 1) ? '' : '有工具在外面',
       seen.gaps.every(({ spill }) => spill <= 1) ? '' : '空档里的字溢出来了',
     ].filter(Boolean))
+    // 剪辑页播放条：地方不够先收「文字」两个字，再收总长；全屏一直在最右边，点得到。
+    await until(`窗口 ${width}：播放条的全屏整颗在条里，现在的时间看得全，总长要么写全要么不写`, () => readPlayer(win), ({ bar, fullscreen, current, total, whole }) => [
+      fullscreen.left >= bar.left && fullscreen.right <= bar.right ? '' : `全屏在 ${fullscreen.left}–${fullscreen.right}，条到 ${bar.right}`,
+      current.right <= whole.right ? '' : '现在的时间被切了', total.top >= whole.bottom || total.right <= whole.right ? '' : `总长切在 ${whole.right}，要到 ${total.right}`,
+    ].filter(Boolean))
+    for (const button of [win.getByRole('button', { name: uiText(LOCALE, 'timelinePreview.fullscreen') }).first(), tool('more')]) await button.click({ trial: true, timeout })
+    ok(`窗口 ${width}：全屏、更多都点得到`)
     await snapTo(win, `25-window-${width}`)
   }
   await resize(1440)

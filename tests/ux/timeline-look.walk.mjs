@@ -5,9 +5,10 @@
 // 零模型额度：隔离临时资料，仓库里的测试素材，屏外窗口。
 // 用法：pnpm run build && node tests/ux/timeline-look.walk.mjs [--out <截图目录>]
 //   环境：NOMI_WALK_LOCALE=zh-CN|en  NOMI_WALK_SCHEME=light|dark  ONLY=long,three,dragged,empty（只看其中几个项目）
-import { expect, expectAbsent, proveProbe } from './_assert.mjs'
+import { clickOrFail, expect, expectAbsent, proveProbe } from './_assert.mjs'
 import { carryToLane } from './_carryToLane.mjs'
 import { EMPTY_CAPTION, LONG_SHOT_COUNT, longTimeline, MUTED_SHOT, shotClipId, SILENT_SHOTS } from './_longTimeline.mjs'
+import { switchWorkspace } from './_shell.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { LOCALE, snapTo, timelineProject } from './_timelineProject.mjs'
 import { uiText } from './full-walk/invariants.mjs'
@@ -45,9 +46,10 @@ const readPanel = (panel) => panel.evaluate((root) => {
       const head = clip.querySelector('[data-clip-layer="head"]')
       const words = [...head.querySelectorAll(':scope > .sticky')].map((part) => part.textContent).filter(Boolean)
       const name = head.querySelector(':scope > span > span')
+      const time = head.querySelector(':scope > .sticky ~ .sticky')
       return {
         id: clip.dataset.clipId, type: clip.dataset.clipType, ...box(clip), mode: head.dataset.clipNameMode, words,
-        cut: Boolean(name) && name.scrollWidth > name.clientWidth + 1, nameBox: name ? box(name) : null,
+        cut: Boolean(name) && name.scrollWidth > name.clientWidth + 1, nameBox: name ? box(name) : null, timeBox: time ? box(time) : null,
         spill: head.scrollWidth - head.clientWidth, head: layer('head'), picture: layer('picture'), wave: layer('wave'), pictured: Boolean(clip.querySelector('[data-clip-layer="picture"] [style*="background-image"]')?.offsetWidth), mutedIcon: Boolean(head.querySelector('.tabler-icon-volume-off')),
         handles: ['left', 'right'].map((edge) => clip.querySelector(`.workbench-timeline-clip__handle--${edge}`)).map((handle) => ({ shown: shown(handle), width: handle.getBoundingClientRect().width, from: handle.firstElementChild?.offsetTop })),
       }
@@ -116,6 +118,9 @@ function brokenClips({ view, clips, captions, seams }) {
       if (number && ['full', 'name', 'shot'].includes(clip.mode) && !text.includes(shotWord(Number(number)))) say('镜号不完整')
       if (clip.mode === 'full' && !text.includes(seconds(own.length))) say(`没写时长 ${seconds(own.length)}`)
       if (['name', 'number', 'none'].includes(clip.mode) && /\d:\d\d\.\d\d/.test(text)) say('这么窄不该写时长')
+      // 名字再长也只截自己：写了时长，时长就在看得见的那一截里，不压着名字。
+      const right = Math.min(clip.left + clip.width, view.left + view.clientWidth)
+      if (clip.timeBox && right > view.left + 72 && clip.left < right && (clip.timeBox.left + clip.timeBox.width > right + 1 || clip.timeBox.left < clip.nameBox.left + clip.nameBox.width)) say(`时长在 ${clip.timeBox.left.toFixed(0)}–${(clip.timeBox.left + clip.timeBox.width).toFixed(0)}，看得见到 ${right.toFixed(0)}`)
       if (seen >= 151 && clip.mode !== 'full') say('够宽却没写全')
       if (number && seen < 16 && text) say('比 17 窄还写字')
       if (number && seen >= 18 && !text) say('写得下镜号却没写')
@@ -230,7 +235,21 @@ async function lookAtLongFilm() {
     ok(`照着图答得出：第 3 段是 ${third.words.join('，')}`)
     await until('放到最大能横着滚，标尺有半秒一格', now, ({ view, ruler }) => [view.scrollWidth > view.clientWidth ? '' : '滚不动', ruler.labels.some((label) => label.endsWith('.50')) ? '' : ruler.labels.join(' ')].filter(Boolean))
     await snapTo(win, '04-max')
+    await tracksOf(panel).evaluate((tracks, by) => { tracks.scrollLeft += by }, (await now()).clips.find((clip) => clip.id === shotClipId(19)).left - (await now()).view.left - 72)
+    await until('写了 120 字的那一镜比屏幕还宽：名字截断，时长 0:07.40 留在屏幕右边', now, (seen) => {
+      const clip = seen.clips.find((item) => item.id === shotClipId(19))
+      return [...brokenClips(seen), clip.cut ? '' : '名字没截断', clip.words.at(-1) === '0:07.40' ? '' : clip.words.join('|')].filter(Boolean)
+    })
+    await snapTo(win, '04b-max-long-name')
     await workOnLongFilm({ win, panel, now, clipAt })
+
+    console.log('\n【生成页】')
+    await switchWorkspace(win, 'generation', '去生成页')
+    await clickOrFail(win.locator('[data-timeline-strip]').first(), '点开时间轴')
+    const lower = win.locator('.workbench-generation__timeline .workbench-timeline').first()
+    await everyRowShows(win, lower)
+    await until('不拖不滚就看得见配乐叫什么', () => readPanel(lower), ({ clips }) => (clips.some((clip) => clip.type === 'audio' && clip.words.length) ? [] : ['一段配乐的名字都没有']))
+    await snapTo(win, '14-generation')
     return app
   } catch (error) {
     await snapTo(win, '98-error-long').catch(() => {})

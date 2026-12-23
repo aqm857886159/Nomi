@@ -53,5 +53,5 @@ it.each([
 })
 
 it('这一段大半滚出了屏幕：按看得见的那截来写', () => {
-  expect(draw(400, 46, { left: 360, width: 800 }).written).toBe('46%')
+  expect(draw(400, 46, { left: 356, width: 800 }).written).toBe('46%')
 })

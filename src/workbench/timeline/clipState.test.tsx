@@ -39,7 +39,7 @@ let first: TimelineClip | undefined
 
 function Probe(): null {
   useWatchTimelineFiles()
-  const clips = useWorkbenchStore((state) => state.timeline.tracks[0]!.clips)
+  const clips = useWorkbenchStore((state) => state.timeline.tracks.find((track) => track.id === 'videoTrack')!.clips)
   seen = [useClipState(clips[0]), useClipState(clips[1])]
   first = useFirstWrongClip(clips)
   return null
@@ -97,7 +97,7 @@ describe('素材找不到', () => {
     expect(missingFiles).toHaveBeenCalledTimes(1)
     expect(missingFiles.mock.calls[0]![0].urls).toEqual([file('a'), file('b')])
     expect(seen[0]).toMatchObject({ kind: 'ready', url: file('a') })
-    expect(seen[1]).toMatchObject({ kind: 'lost', wrong: true, title: 'b 的素材找不到', url: '' })
+    expect(seen[1]).toMatchObject({ kind: 'lost', wrong: true, title: '「b」 的素材找不到', url: '' })
     expect(first?.id).toBe('b')
 
     gone = []
@@ -147,7 +147,7 @@ describe('预览里播放头处没有画面时说什么', () => {
   it.each([false, true])('有镜头没画面：和时间轴那一段同一句（小窗 %s）', async (compact) => {
     const empty = clip('c', 0, '')
     await said([empty], [node('c', { status: 'error', error: 'upstream says no', result: undefined })], empty, compact)
-    expect(text()).toContain(i18n.t('timelineEditor.toolbar.failed', { clip: 'c' }))
+    expect(text()).toContain(i18n.t('timelineEditor.toolbar.failed', { clip: '「c」' }))
     expect(text()).not.toContain(i18n.t('timelinePreview.gapHint'))
   })
 

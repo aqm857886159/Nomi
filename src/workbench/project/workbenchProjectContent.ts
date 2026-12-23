@@ -57,7 +57,7 @@ export const PROJECT_SESSION_FIELD_ROLES: Readonly<Record<string, Readonly<Recor
     activeStoryboardId: UI_STATE, storyboardRowFocus: UI_STATE, projectAgentDraftRevision: UI_STATE, projectAgentAdmissionId: UI_STATE,
     projectAgentApprovalPolicy: UI_STATE, projectAgentDockCollapsed: UI_STATE, timelinePlaying: UI_STATE,
     selectedTimelineClipIds: UI_STATE, selectedTextClipId: UI_STATE, timelineSnapGuide: UI_STATE, timelineSplitMode: UI_STATE,
-    editingPanelHistory: { none: '面板尺寸 / 显隐的撤销，不装文件' }, editingPanelKeep: UI_STATE,
+    editingPanelHistory: { none: '面板尺寸 / 显隐的撤销，不装文件' }, editingPanelKeep: UI_STATE, previewAssetKinds: UI_STATE,
   },
   sessionFrameStore: {
     value: { none: 'temporal 的 present 是同步用的镜像。可恢复的引用只来自 workbench 的 timeline 和 timelineHistory.entries；旅行前以当前内容覆盖镜像。' },
@@ -79,6 +79,7 @@ export const PROJECT_SESSION_FIELD_ROLES: Readonly<Record<string, Readonly<Recor
     unverified: { none: '审片未校验说明（原因码 + 节点 id），不是素材引用' }, budget: UI_STATE,
     projectId: UI_STATE, requestId: UI_STATE, exhausted: UI_STATE,
   },
+  'useMissing': { urls: { none: '时间轴用到、文件此刻不在了的那几个地址：每次打开项目、切回窗口重新问，引用来自 timeline 本身（已在 content 里）' } },
   'useAssetImportProgressStore': { byNode: UI_STATE, settled: UI_STATE },
   'useNodeExternalHighlightStore': { hoverNodeId: UI_STATE, claims: UI_STATE, flashNodeIds: UI_STATE },
   'useSpendConfirmStore': { pending: { none: '付费确认卡：参数来自节点本身（已在 content 里）' }, queue: { none: '同 pending' } },

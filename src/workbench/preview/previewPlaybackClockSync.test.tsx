@@ -356,13 +356,14 @@ describe('preview iGPU playback clock sync and render isolation', () => {
       // PreviewStagePlayer / TimelinePreview MUST NOT re-render (0 extra TimelinePreview renders),
       // while the isolated PreviewTimecode leaf updates to 0:02.00!
       const controls = calls('timelinePreview.controls')
-      const timecode = host.querySelector<HTMLElement>('.tabular-nums')!
-      const width = timecode.style.width
+      const timecode = host.querySelector<HTMLElement>('[data-preview-timecode]')!
+      const now = timecode.firstElementChild as HTMLElement
+      const width = now.style.width
       for (let frame = 3; frame <= 60; frame += 3) tick(frame)
       expect(calls('timelinePreview.timeSummary')).toBe(1)
-      expect(timecode.classList.contains('[contain:strict]')).toBe(true)
+      expect(now.classList.contains('[contain:strict]')).toBe(true)
       expect(width).toContain('ch')
-      expect(timecode.style.width).toBe(width)
+      expect(now.style.width).toBe(width)
       expect(framingSpy.mock.calls.length).toBe(framingCallsAfterMount)
       expect(videoSpy.volumeWrites).toEqual([])
       expect(videoSpy.mutedWrites).toEqual([])

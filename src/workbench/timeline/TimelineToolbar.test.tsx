@@ -95,7 +95,7 @@ describe('没选中任何一段', () => {
   })
 
   it('「更多」里加得了配乐：生成页的素材栏不列音频，这一颗是那边唯一能点的入口', () => {
-    press('more')
+    act(() => { item('more').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 })) })
     const entry = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((one) => one.textContent?.includes(i18n.t('timelineEditor.toolbar.addMusic')))!
     act(() => entry.click())
     expect(addMusic).toHaveBeenCalledOnce()
@@ -108,7 +108,7 @@ describe('没选中任何一段', () => {
   })
 
   it('播放头停在一段的头一帧、或后面没有片子：分割灰着，说把播放头移进去', () => {
-    act(() => useWorkbenchStore.setState({ timeline: { ...useWorkbenchStore.getState().timeline, tracks: useWorkbenchStore.getState().timeline.tracks.filter((track) => track.type === 'video') }, timelinePlayheadFrame: 90 }))
+    act(() => useWorkbenchStore.setState({ timeline: { ...useWorkbenchStore.getState().timeline, tracks: useWorkbenchStore.getState().timeline.tracks.filter((track) => track.id === 'videoTrack') }, timelinePlayheadFrame: 90 }))
     expect(item('split').disabled).toBe(true)
     expect(hint('split')).toBe(i18n.t('timelineEditor.toolbar.splitNone'))
   })
@@ -157,7 +157,7 @@ describe('有一镜没生成出来', () => {
   it('没选中也站出来说：哪一镜、为什么、先用着上一版，旁边就是「重新生成」', () => {
     fail()
     expect(item('failed').textContent).toContain(i18n.t('timelineEditor.toolbar.failed', { clip: '镜 02' }))
-    expect(item('failed').textContent).toContain(i18n.t('timelineEditor.toolbar.keepsPrevious'))
+    expect(item('failed').textContent).toContain(i18n.t('timelineEditor.toolbar.keepsPrevious', { reason: 'upstream says no' }))
     press('regenerate')
     expect(regenerate).toHaveBeenCalledWith('2')
   })
@@ -165,7 +165,7 @@ describe('有一镜没生成出来', () => {
   it('一版画面都没有，就不说「先用着上一版」', () => {
     fail({ url: undefined }, { result: undefined })
     expect(item('failed').textContent).toContain(i18n.t('timelineEditor.toolbar.failed', { clip: '' }))
-    expect(item('failed').textContent).not.toContain(i18n.t('timelineEditor.toolbar.keepsPrevious'))
+    expect(item('failed').textContent).not.toContain(i18n.t('timelineEditor.toolbar.keepsPrevious', { reason: 'upstream says no' }))
   })
 
   it('选中了别的镜，中间说的是选中的那一镜', () => {

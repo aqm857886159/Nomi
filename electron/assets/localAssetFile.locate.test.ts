@@ -49,9 +49,10 @@ describe("一个地址的文件在不在", () => {
 
   it("整个项目文件夹不见了（移动硬盘拔了）：里面的都算没了；插回来又都在", async () => {
     const url = put("a.mp4");
-    fs.renameSync(folder, `${folder}-拔了`);
+    const away = path.join(world.rootDir, "拔掉的硬盘");
+    fs.renameSync(folder, away);
     expect(await missingLocalAssets([url])).toEqual([url]);
-    fs.renameSync(`${folder}-拔了`, folder);
+    fs.renameSync(away, folder);
     expect(await missingLocalAssets([url])).toEqual([]);
   });
 

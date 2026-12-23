@@ -39,7 +39,7 @@ async function draw(width: number, height = 84, nodes = [node(2), node(4)]) {
   useWorkbenchStore.setState({ timeline })
   useGenerationCanvasStore.setState({ nodes })
   await act(async () => root.render(
-    <MantineProvider><TooltipProvider><TimelineShotGaps track={timeline.tracks.find((track) => track.type === 'video')!} height={height} onFailure={() => {}} /></TooltipProvider></MantineProvider>,
+    <MantineProvider><TooltipProvider><TimelineShotGaps track={timeline.tracks.find((track) => track.id === 'videoTrack')!} height={height} onFailure={() => {}} /></TooltipProvider></MantineProvider>,
   ))
   return { text: (gap().textContent ?? '').replaceAll('\u00a0', ' '), chip: gap().querySelector('button')?.textContent ?? '', whole: gap().tagName === 'BUTTON' }
 }
@@ -66,7 +66,8 @@ describe('缺镜的空档窄下去：先丢「还没有」，「生成」留到�
     [160, '镜 03 还没有生成镜 03', '生成镜 03', false],
     [60, '镜 03 还没有生成', '生成', false],
     [46, '镜 03 还没有生成', '生成', false],
-    [40, '镜 03生成', '', true],
+    [42, '镜 03生成', '', true],
+    [40, '03', '', true],
     [26, '03', '', true],
     [10, '', '', true],
   ])('中文 %ipx', async (width, text, chip, whole) => {
@@ -84,8 +85,9 @@ describe('缺镜的空档窄下去：先丢「还没有」，「生成」留到�
   })
 
   it('矮的行（图片）左右排，也是先丢「还没有」', async () => {
-    expect(await draw(160, 44)).toMatchObject({ text: '镜 03 还没有生成', chip: '生成' })
-    expect(await draw(90, 44)).toMatchObject({ text: '镜 03生成', chip: '生成' })
+    expect(await draw(160, 44)).toMatchObject({ text: '镜 03 还没有生成镜 03', chip: '生成镜 03' })
+    expect(await draw(140, 44)).toMatchObject({ text: '镜 03 还没有生成', chip: '生成' })
+    expect(await draw(92, 44)).toMatchObject({ text: '镜 03生成', chip: '生成' })
   })
 
   it('任何宽度都点得到「生成」：有钮点钮，没有钮点框', async () => {

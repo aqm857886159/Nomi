@@ -2,7 +2,8 @@ import { describe, expect, it, beforeEach } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
 import { useWorkbenchStore } from '../workbenchStore'
-import { TIMELINE_PANEL_DEFAULT, TIMELINE_PANEL_MAX, TIMELINE_PANEL_MIN, clampTimelinePanelHeight } from './timelinePanelBounds'
+import { TIMELINE_PANEL_MAX, TIMELINE_PANEL_MIN, clampTimelinePanelHeight, generationTimelineHeight } from './timelinePanelBounds'
+import type { TimelineClip, TimelineTrack } from './timelineTypes'
 import { dockCollapsedByDefault, readDockCollapsed, writeDockCollapsed } from '../generation/dockCollapsePrefs'
 
 const read = (file: string) => fs.readFileSync(path.join(process.cwd(), 'src/workbench/timeline', file), 'utf8')
@@ -103,27 +104,35 @@ describe('面板高度下限 = 只剩头部行', () => {
   })
 
   /**
-   * 默认高度由内容派生，不拍一个数：外壳 + 工具条行 + 标尺 + 一行图片（或配乐）+ 一行画面 + 滚动条占位。
-   * 2026-12-23 起空轨不占行、一行画面是名字 20 + 画面 44 + 波形 20；
-   * 工具条从 58 矮到 40、上下内边距收掉，又没有了接缝那一行和「加配乐」那一行，只要 221（原来 269）。这里的数字独立重算，不 import 那几个常量。
+   * 没拖过就贴着内容：每一行都看得见、下面不空。这里的数字独立重算，不 import 那几个常量。
+   * 工具条、标尺、横向滚动条和上下的空一直在，加一行内容只加这一行的高和 2 的行距。
    */
-  it('展开态默认高度装得下标尺、一行画面，再加一行图片或配乐', () => {
-    const hostChrome = 8 + 1 // GenerationWorkspace pt-2 + TimelinePanel border-t
-    const padding = 8 // TimelinePanel pb-2
-    const toolbarRow = 40
-    const ruler = 24 + 4
-    const imageRow = 20 + 24
-    const videoRow = 20 + 44 + 20
-    expect(TIMELINE_PANEL_DEFAULT).toBe(hostChrome + padding + toolbarRow + ruler + imageRow + 2 + videoRow + 6)
-    expect(TIMELINE_PANEL_DEFAULT).toBe(221)
-    // 默认值必须落在可拖区间里，否则一展开就被 clamp 成另一个数。
-    expect(clampTimelinePanelHeight(TIMELINE_PANEL_DEFAULT)).toBe(TIMELINE_PANEL_DEFAULT)
+  const around = 8 + 1 + 40 + 24 + 4 + 6 + 8
+  const [imageRow, videoRow, audioRow] = [44, 84, 44]
+  const track = (id: string, type: 'visual' | 'audio', filled: boolean) => ({ id, type, label: '', clips: filled ? [{} as TimelineClip] : [] }) as TimelineTrack
+  const height = (image: boolean, video: boolean, audio: boolean, timelinePanelHeight: number | null = null) => generationTimelineHeight({
+    timelinePanelHeight,
+    timeline: { tracks: [track('imageTrack', 'visual', image), track('videoTrack', 'visual', video), track('audioTrack', 'audio', audio)] },
   })
 
-  it('钳制仍然守住上下限与默认值', () => {
+  it('没拖过：有几行就多高，空的轨不占；一段都没有按一行画面算，放进第一镜面板不跳', () => {
+    expect(height(false, true, false)).toBe(around + videoRow)
+    expect(height(true, true, false)).toBe(around + imageRow + 2 + videoRow)
+    expect(height(true, true, true)).toBe(around + imageRow + 2 + videoRow + 2 + audioRow)
+    expect([height(false, true, false), height(true, true, false), height(true, true, true)]).toEqual([175, 221, 267])
+    expect(height(false, false, false)).toBe(height(false, true, false))
+  })
+
+  it('拖过就照拖的来，内容多了少了都不动；再高也不过上限', () => {
+    expect(height(true, true, true, 120)).toBe(120)
+    expect(height(false, false, false, 120)).toBe(120)
+    expect(height(true, true, true)).toBeLessThanOrEqual(TIMELINE_PANEL_MAX)
+  })
+
+  it('拖到的高度守住上下限；算不出来的数当没拖过', () => {
     expect(clampTimelinePanelHeight(1)).toBe(TIMELINE_PANEL_MIN)
     expect(clampTimelinePanelHeight(9999)).toBe(TIMELINE_PANEL_MAX)
-    expect(clampTimelinePanelHeight(Number.NaN)).toBe(TIMELINE_PANEL_DEFAULT)
+    expect(clampTimelinePanelHeight(Number.NaN)).toBeNull()
   })
 })
 

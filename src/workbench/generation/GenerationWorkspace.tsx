@@ -11,6 +11,7 @@ import { lazyWithChunkBoundary } from '../../ui/chunkBoundary'
 import { useWorkbenchStore } from '../workbenchStore'
 import TimelineMiniPreview from '../timeline/TimelineMiniPreview'
 import TimelineResizeHandle from '../timeline/TimelineResizeHandle'
+import { generationTimelineHeight } from '../timeline/timelinePanelBounds'
 import { TimelineStrip } from './TimelineStrip'
 
 const TimelinePanel = lazyWithChunkBoundary(
@@ -69,7 +70,7 @@ export default function GenerationWorkspace({
   const width = useWorkbenchStore((s) => s.editingPanelLayout.assistantWidth)
   const reduceMotion = useReducedMotion()
   const timelineCollapsed = useWorkbenchStore((state) => state.timelinePanelCollapsed)
-  const timelineHeight = useWorkbenchStore((state) => state.timelinePanelHeight)
+  const timelineHeight = useWorkbenchStore(generationTimelineHeight)
   const setTimelineCollapsed = useWorkbenchStore((state) => state.setTimelinePanelCollapsed)
   const assistantTargetWidth = `${assistantPaneWidth(width)}px`
   const hasAssistant = Boolean(agentDockRef)

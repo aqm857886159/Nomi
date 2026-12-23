@@ -565,6 +565,5 @@ describe('settings dialog structure', () => {
 
     const previewBar = readCode(path.join(process.cwd(), 'src/workbench/preview/PreviewControlBar.tsx'))
     expect(previewBar).not.toContain('-top-[7px]')
-    expect(previewBar).toContain('bg-nomi-ink-05/70')
   })
 })

@@ -45,21 +45,28 @@ const TIMELINE_TRACK_SCROLLBAR_RESERVE = 6
 const TIMELINE_PREVIEW_CHROME = 2 * TIMELINE_PANEL_BORDER_TOP + TIMELINE_TOOLBAR_ROW + TIMELINE_RULER_HEIGHT + TIMELINE_ROWS_TOP
   + TIMELINE_TRACK_SCROLLBAR_RESERVE + TIMELINE_PANEL_PADDING_BOTTOM
 
+/** 有东西的轨各占多高，算上行和行之间的空。空的轨不画，不占。 */
+function trackRowsHeight(tracks: TimelineState['tracks']): number {
+  return tracks.filter((track) => track.clips.length > 0).reduce((sum, track) => sum + TIMELINE_ROW_HEIGHT[savedTrackType(track)] + TIMELINE_ROW_GAP, 0)
+}
+
 /** 预览页那条贴着内容要多高：有内容的轨加字幕，每一行都看得见、下面不空。一行都没有是 0，高度由空状态自己定。 */
 export function timelineHeightForRows({ tracks, textClips }: Pick<TimelineState, 'tracks' | 'textClips'>): number {
-  const rows: number[] = tracks.filter((track) => track.clips.length > 0).map((track) => TIMELINE_ROW_HEIGHT[savedTrackType(track)])
-  if (textClips.length > 0) rows.push(TIMELINE_ROW_HEIGHT.text)
-  return rows.length === 0 ? 0 : rows.reduce((sum, height) => sum + height + TIMELINE_ROW_GAP, TIMELINE_PREVIEW_CHROME - TIMELINE_ROW_GAP)
+  const rows = trackRowsHeight(tracks) + (textClips.length > 0 ? TIMELINE_ROW_HEIGHT.text + TIMELINE_ROW_GAP : 0)
+  return rows && rows - TIMELINE_ROW_GAP + TIMELINE_PREVIEW_CHROME
 }
 
 /**
- * 生成页展开时的默认高度 = 标尺、一行画面，再加一行图片或配乐，派生而不是拍一个数。
- * 图片排在画面上面：只留一行画面的高，有图片的片子一打开，画面就只露半截。更多的行在轨道区里上下滚。
+ * 生成页那条多高：拖过照拖的来，没拖过和预览页一样贴着内容，每一行都看得见、下面不空。这一页不画字幕，不算它。
+ * 一段都没有时按一行画面算：放进第一镜时面板不跳。
  */
-export const TIMELINE_PANEL_DEFAULT = TIMELINE_PANEL_MIN + TIMELINE_RULER_HEIGHT + TIMELINE_ROWS_TOP
-  + TIMELINE_ROW_HEIGHT.image + TIMELINE_ROW_GAP + TIMELINE_ROW_HEIGHT.video + TIMELINE_TRACK_SCROLLBAR_RESERVE
+export function generationTimelineHeight({ timelinePanelHeight, timeline }: { timelinePanelHeight: number | null; timeline: Pick<TimelineState, 'tracks'> }): number {
+  const rows = (trackRowsHeight(timeline.tracks) || TIMELINE_ROW_HEIGHT.video + TIMELINE_ROW_GAP) - TIMELINE_ROW_GAP
+  return timelinePanelHeight ?? Math.min(TIMELINE_PANEL_MAX, TIMELINE_PANEL_MIN + TIMELINE_RULER_HEIGHT + TIMELINE_ROWS_TOP + rows + TIMELINE_TRACK_SCROLLBAR_RESERVE)
+}
 
-export function clampTimelinePanelHeight(value: number): number {
-  if (!Number.isFinite(value)) return TIMELINE_PANEL_DEFAULT
+/** 拖到的高度收在上下限里。null 是没拖过；算不出来的数也当没拖过。 */
+export function clampTimelinePanelHeight(value: number | null): number | null {
+  if (value === null || !Number.isFinite(value)) return null
   return Math.max(TIMELINE_PANEL_MIN, Math.min(TIMELINE_PANEL_MAX, Math.round(value)))
 }

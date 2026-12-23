@@ -36,7 +36,7 @@ import { DEFAULT_PROJECT_AGENT_APPROVAL_POLICY, type ProjectAgentApprovalPolicy 
 import { createEditingPanelLayoutSlice, type EditingPanelLayoutSlice } from './preview/editingPanelLayoutSlice'
 import { createTimelineClipWritesSlice, type TimelineClipWritesSlice } from './timeline/timelineClipWritesSlice'
 import { readDockCollapsed, writeDockCollapsed } from './generation/dockCollapsePrefs'
-import { TIMELINE_PANEL_DEFAULT, clampTimelinePanelHeight } from './timeline/timelinePanelBounds'
+import { clampTimelinePanelHeight } from './timeline/timelinePanelBounds'
 import { registerTimelineReconciler } from './generationCanvas/store/canvasTimelineBridge'
 
 /** 拖动中临时吸附辅助线（非持久化）。 */
@@ -114,9 +114,9 @@ type WorkbenchState = WorkbenchDocumentSlice & EditingPanelLayoutSlice & Timelin
   /** 生成页底部时间轴收起/展开（会话级 UI 态；节点「加入时间轴」成功后会展开它）。 */
   timelinePanelCollapsed: boolean
   setTimelinePanelCollapsed: (collapsed: boolean) => void
-  /** 跨生成/预览共享的时间轴高度（会话级 UI 态，不写入项目）。 */
-  timelinePanelHeight: number
-  setTimelinePanelHeight: (height: number) => void
+  /** 生成页时间轴拖到的高度，没拖过是 null（会话级 UI 态，不写入项目）；真画多高见 generationTimelineHeight。 */
+  timelinePanelHeight: number | null
+  setTimelinePanelHeight: (height: number | null) => void
   setCompositionAspect: (aspect: PreviewAspectRatio, authority?: 'explicit' | 'storyboard') => void
   setCompositionResolution: (resolution: CompositionResolution) => void
   setCompositionQuality: (quality: CompositionQuality) => void
@@ -347,7 +347,7 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
     writeDockCollapsed('timelinePanel', Boolean(collapsed))
     set({ timelinePanelCollapsed: Boolean(collapsed) })
   },
-  timelinePanelHeight: TIMELINE_PANEL_DEFAULT,
+  timelinePanelHeight: null,
   setTimelinePanelHeight: (height) => set({ timelinePanelHeight: clampTimelinePanelHeight(height) }),
   ...createEditingPanelLayoutSlice(set, get, store),
   timelineHistory: createTimelineHistory(),
