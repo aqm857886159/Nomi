@@ -643,6 +643,9 @@ export function createProductionRunService(deps: ServiceDeps = {}) {
           else void proposeDirections(current)
         }
         if (current.status === 'running' && current.stageId === 'direction') void proposeScript(current)
+        // 脚本批了、分镜还没拟出来就停下的（项目没打开时窗口不替它拟，或上一次没拟成）：重新打开项目接着拟。
+        if (current.status === 'running' && current.stageId === 'storyboard'
+          && !current.artifacts.some((item) => item.kind === 'storyboard' && ['candidate', 'adopted'].includes(item.status))) void proposeStoryboard(current)
         const qaStage = current.stages.find((stage) => stage.stageId === 'qa')
         const resumableProductionStage = current.status === 'running'
           && (current.stageId === 'qa' || current.stageId === 'assemble' || current.stageId === 'generate' && qaStage?.status !== 'completed')
