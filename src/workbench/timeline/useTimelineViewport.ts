@@ -8,12 +8,36 @@ import { frameToPixel } from './kernel/timelineGeometry'
 
 const WHEEL_ZOOM_FACTOR = 1.24
 
+/** 改缩放，frame 这一帧前后停在屏幕原处。滚轮给指针底下那一帧，键和按钮给播放头。 */
+function zoomAroundFrame(scroller: HTMLElement, frame: number, nextScale: number): void {
+  const before = useWorkbenchStore.getState().timeline.scale
+  flushSync(() => useWorkbenchStore.getState().setTimelineZoom(nextScale))
+  scroller.scrollLeft += frame * (useWorkbenchStore.getState().timeline.scale - before)
+}
+
+/** 时间轴内容露出来多宽（不算左边的轨道名）。 */
+const visibleWidth = (scroller: HTMLElement, content: HTMLElement): number =>
+  scroller.clientWidth - (content.getBoundingClientRect().left - scroller.getBoundingClientRect().left + scroller.scrollLeft)
+
 export function useTimelineViewport(
   scrollerRef: React.RefObject<HTMLDivElement | null>,
   contentRef: React.RefObject<HTMLDivElement | null>,
   panelRef: React.RefObject<HTMLElement | null>,
   fullDensity: boolean,
-): void {
+): (nextScale: number) => void {
+  // 键和按钮缩放：播放头在视野里就原地不动，不在就滚到它那里。
+  const zoomAtPlayhead = React.useCallback((nextScale: number) => {
+    const scroller = scrollerRef.current
+    const content = contentRef.current
+    if (!scroller || !content) return
+    const { timeline, timelinePlayheadFrame: frame } = useWorkbenchStore.getState()
+    const visible = visibleWidth(scroller, content)
+    const x = frame * timeline.scale
+    const seen = x >= scroller.scrollLeft && x <= scroller.scrollLeft + visible
+    zoomAroundFrame(scroller, frame, nextScale)
+    if (!seen) scroller.scrollLeft = Math.max(0, frame * useWorkbenchStore.getState().timeline.scale - visible / 2)
+  }, [scrollerRef, contentRef])
+
   React.useEffect(() => {
     const scroller = scrollerRef.current
     if (!scroller) return
@@ -22,11 +46,9 @@ export function useTimelineViewport(
       if ((event.target as Element).closest('[role="dialog"], [role="menu"]')) return
       if (event.ctrlKey || event.metaKey) {
         event.preventDefault()
-        const { timeline, setTimelineZoom } = useWorkbenchStore.getState()
+        const { scale } = useWorkbenchStore.getState().timeline
         const x = Math.max(0, event.clientX - (contentRef.current?.getBoundingClientRect().left ?? event.clientX))
-        flushSync(() => setTimelineZoom(timeline.scale * (event.deltaY < 0 ? WHEEL_ZOOM_FACTOR : 1 / WHEEL_ZOOM_FACTOR)))
-        // 指针底下那一帧缩放前后停在原处。
-        scroller.scrollLeft += (x / timeline.scale) * useWorkbenchStore.getState().timeline.scale - x
+        zoomAroundFrame(scroller, x / scale, scale * (event.deltaY < 0 ? WHEEL_ZOOM_FACTOR : 1 / WHEEL_ZOOM_FACTOR))
       } else if (!event.shiftKey && Math.abs(event.deltaY) > Math.abs(event.deltaX) && scroller.scrollHeight <= scroller.clientHeight) {
         event.preventDefault()
         scroller.scrollLeft += event.deltaY
@@ -41,8 +63,7 @@ export function useTimelineViewport(
     const scroller = scrollerRef.current
     const content = contentRef.current
     if (state.timelinePlayheadFrame === previous.timelinePlayheadFrame || !scroller || !content || isTimelineGestureActive()) return
-    const labelWidth = content.getBoundingClientRect().left - scroller.getBoundingClientRect().left + scroller.scrollLeft
-    const visible = scroller.clientWidth - labelWidth
+    const visible = visibleWidth(scroller, content)
     const x = frameToPixel(state.timelinePlayheadFrame, state.timeline.scale)
     if (visible > 0 && (x < scroller.scrollLeft || x > scroller.scrollLeft + visible)) scroller.scrollLeft = Math.max(0, x - 8)
   }), [scrollerRef, contentRef])
@@ -51,7 +72,8 @@ export function useTimelineViewport(
     const panel = panelRef.current
     // 生成页的时间轴和画布同屏：刚按在时间轴里才轮到它。
     if (!shortcutSurfaceMayHandle(panel) || (!fullDensity && !pressedInEditingArea(panel))) return
-    const { timeline, setTimelineZoom } = useWorkbenchStore.getState()
-    setTimelineZoom(timeline.scale * (direction > 0 ? 1.25 : 0.8))
-  }), [panelRef, fullDensity])
+    zoomAtPlayhead(useWorkbenchStore.getState().timeline.scale * (direction > 0 ? 1.25 : 0.8))
+  }), [panelRef, fullDensity, zoomAtPlayhead])
+
+  return zoomAtPlayhead
 }

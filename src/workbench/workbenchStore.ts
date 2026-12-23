@@ -519,7 +519,8 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
     set((state) => {
       const timeline = withTimelineView(state.timeline, { scale })
       if (source === 'viewport' || timeline.scale === state.persistedTimelineScale) return { timeline }
-      return { ...projectTimeline(timeline), persistRevision: state.persistRevision + 1 }
+      // 只记下缩放；播放头另有主人（timelinePlayheadFrame），这里不许拿时间轴里那份旧的盖回去。
+      return { timeline, persistedTimelineScale: timeline.scale, persistRevision: state.persistRevision + 1 }
     })
   },
   fitTimelineToViewport: (durationFrame, viewportWidth) => {

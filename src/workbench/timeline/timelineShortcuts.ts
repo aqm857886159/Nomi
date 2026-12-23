@@ -193,7 +193,7 @@ export function cutFrame(clips: readonly Span[], frame: number, to: CutTarget, e
 
 export const spansFrame = (clip: Span, frame: number): boolean => clip.startFrame < frame && frame < clip.endFrame
 
-export function executeTimelinePanelShortcutAction(action: TimelineShortcutAction, { fitScale, toggleSnap, showsCaptions }: { fitScale: number; toggleSnap: () => void; showsCaptions: boolean }): void {
+export function executeTimelinePanelShortcutAction(action: TimelineShortcutAction, { fitScale, zoom, toggleSnap, showsCaptions }: { fitScale: number; zoom: (scale: number) => void; toggleSnap: () => void; showsCaptions: boolean }): void {
   const store = useWorkbenchStore.getState()
   const { timeline, selectedTimelineClipIds: selected, timelinePlayheadFrame: playheadFrame } = store
   const { tracks, scale } = timeline
@@ -228,7 +228,8 @@ export function executeTimelinePanelShortcutAction(action: TimelineShortcutActio
       break
     case 'toggle-snap': toggleSnap(); break
     case 'zoom':
-      store.setTimelineZoom(action.direction === 'fit' ? fitScale : action.direction === 'in' ? scale * 1.25 : scale / 1.25)
+      if (action.direction === 'fit') store.setTimelineZoom(fitScale)
+      else zoom(action.direction === 'in' ? scale * 1.25 : scale / 1.25)
       break
     case 'ripple-remove': store.removeTimelineClips(selected, true); break
     case 'remove-left':

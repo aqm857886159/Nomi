@@ -185,6 +185,8 @@ export default function TimelinePanel({ density = 'compact', regionLabel, action
   )
   const tracksRef = React.useRef<HTMLDivElement | null>(null)
   const panelRef = React.useRef<HTMLElement | null>(null)
+  const rulerContentRef = React.useRef<HTMLDivElement | null>(null)
+  const zoomAtPlayhead = useTimelineViewport(tracksRef, rulerContentRef, panelRef, density === 'full')
   const [tracksViewportWidth, setTracksViewportWidth] = React.useState(0)
   const contentViewportWidth = tracksViewportWidth
   const rulerWidth = Math.max(frameToPixel(rulerEndFrame, timeline.scale), contentViewportWidth)
@@ -223,6 +225,7 @@ export default function TimelinePanel({ density = 'compact', regionLabel, action
         hasPlayer: density === 'full',
       }, (action) => executeTimelinePanelShortcutAction(action, {
         fitScale: resolveTimelineFitScale(durationFrame, contentViewportWidth),
+        zoom: zoomAtPlayhead,
         toggleSnap: () => setSnapEnabled((enabled) => !enabled),
         showsCaptions: showTextTrack,
       }), panelRef.current)
@@ -230,10 +233,8 @@ export default function TimelinePanel({ density = 'compact', regionLabel, action
     const unregisterHistory = registerTimelineHistoryShortcut(() => panelRef.current, undoTimeline, redoTimeline)
     window.addEventListener('keydown', onKeyDown)
     return () => { unregisterHistory(); window.removeEventListener('keydown', onKeyDown) }
-  }, [undoTimeline, redoTimeline, hasSelection, primaryClipId, splitMode, setSnapEnabled, contentViewportWidth, density, durationFrame, showTextTrack])
+  }, [undoTimeline, redoTimeline, hasSelection, primaryClipId, splitMode, setSnapEnabled, contentViewportWidth, density, durationFrame, showTextTrack, zoomAtPlayhead])
 
-  const rulerContentRef = React.useRef<HTMLDivElement | null>(null)
-  useTimelineViewport(tracksRef, rulerContentRef, panelRef, density === 'full')
   // hover 幽灵播放头：预告点击落点的半透明竖线。拖动中（buttons>0）与剪刀模式下隐藏（后者有 clip 级切点线）。
   const [hoverFrame, setHoverFrame] = React.useState<number | null>(null)
 
@@ -379,9 +380,9 @@ export default function TimelinePanel({ density = 'compact', regionLabel, action
         </ControlGroup>
         <ControlGroup label={t('timelineEditor.toolbar.view')}>
           <WorkbenchIconButton className={cn(CLIP_TOOL_CLASS, snapEnabled && 'bg-[var(--workbench-accent-soft)] text-[var(--workbench-accent)]')} label={t('timelineEditor.snapToggle')} title={t('timelineEditor.snapShortcut', { keys: timelineKeyLabel('snap') })} icon={<IconMagnet size={14} />} onClick={() => setSnapEnabled((value) => !value)} />
-          <WorkbenchIconButton className={CLIP_TOOL_CLASS} label={t('timelineEditor.zoomOut', { prefix: actionLabelPrefix })} title={t('timelineEditor.zoomOutShortcut', { keys: timelineKeyLabel('zoom').split(' / ')[0] })} icon={<IconZoomOut size={14} />} onClick={() => setTimelineZoom(timeline.scale / 1.25)} />
+          <WorkbenchIconButton className={CLIP_TOOL_CLASS} label={t('timelineEditor.zoomOut', { prefix: actionLabelPrefix })} title={t('timelineEditor.zoomOutShortcut', { keys: timelineKeyLabel('zoom').split(' / ')[0] })} icon={<IconZoomOut size={14} />} onClick={() => zoomAtPlayhead(timeline.scale / 1.25)} />
           <WorkbenchIconButton className={CLIP_TOOL_CLASS} label={t('timelineEditor.resetZoom')} title={t('timelineEditor.fitShortcut', { keys: timelineKeyLabel('fit') })} icon={<IconViewportWide size={14} />} onClick={() => setTimelineZoom(resolveTimelineFitScale(durationFrame, contentViewportWidth))} />
-          <WorkbenchIconButton className={CLIP_TOOL_CLASS} label={t('timelineEditor.zoomIn', { prefix: actionLabelPrefix })} title={t('timelineEditor.zoomInShortcut', { keys: timelineKeyLabel('zoom').split(' / ')[2] })} icon={<IconZoomIn size={14} />} onClick={() => setTimelineZoom(timeline.scale * 1.25)} />
+          <WorkbenchIconButton className={CLIP_TOOL_CLASS} label={t('timelineEditor.zoomIn', { prefix: actionLabelPrefix })} title={t('timelineEditor.zoomInShortcut', { keys: timelineKeyLabel('zoom').split(' / ')[2] })} icon={<IconZoomIn size={14} />} onClick={() => zoomAtPlayhead(timeline.scale * 1.25)} />
           <span className="min-w-8 text-center text-micro tabular-nums opacity-60">{Math.round(timeline.scale * 100)}%</span>
         </ControlGroup>
       </div>

@@ -16,6 +16,7 @@ import TimelineTextTrack from './TimelineTextTrack'
 const store = () => useWorkbenchStore.getState()
 let zoomListeners: Array<(direction: -1 | 1) => void> = []
 let roots: Root[] = []
+let zoomers: Array<(scale: number) => void> = []
 
 const put = (element: HTMLElement, values: Record<string, number>) => {
   for (const [name, value] of Object.entries(values)) Object.defineProperty(element, name, { value, writable: true, configurable: true })
@@ -25,7 +26,7 @@ function Panel({ full }: { full: boolean }) {
   const scroller = React.useRef<HTMLDivElement>(null)
   const content = React.useRef<HTMLDivElement>(null)
   const panel = React.useRef<HTMLElement>(null)
-  useTimelineViewport(scroller, content, panel, full)
+  zoomers.push(useTimelineViewport(scroller, content, panel, full))
   return <section ref={panel} data-shortcut-surface="timeline"><div ref={scroller}><div ref={content}><TimelineTextTrack /></div></div></section>
 }
 
@@ -41,6 +42,7 @@ function mount(active: boolean, full = true): HTMLElement {
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
   zoomListeners = []
+  zoomers = []
   Object.assign(window, { nomiDesktop: { window: { onZoomShortcut: (cb: (direction: -1 | 1) => void) => { zoomListeners.push(cb); return () => {} } } } })
   installShortcutSurfaceTracker(window)
   const timeline = createDefaultTimeline()
@@ -70,6 +72,26 @@ describe('timeline viewport', () => {
     expect(wheel(scroller, { deltaY: -100, ctrlKey: true, clientX: 100 }).defaultPrevented).toBe(true)
     expect(store().timeline.scale).toBeCloseTo(1.24)
     expect(scroller.scrollLeft).toBeCloseTo(24)
+  })
+
+  it('zoom keys and buttons keep the playhead where it is on screen', () => {
+    // 两分钟的片子，播放头在 1:00，画面里露出 600px，播放头在屏幕 300px 处。
+    const scroller = scrollerOf(mount(true))
+    put(scroller, { scrollLeft: 1500, clientWidth: 600 })
+    const content = scroller.firstElementChild as HTMLElement
+    content.getBoundingClientRect = () => ({ left: -scroller.scrollLeft }) as DOMRect
+    useWorkbenchStore.setState({ timelinePlayheadFrame: 1800 })
+    const onScreen = () => 1800 * store().timeline.scale - scroller.scrollLeft
+    for (let press = 0; press < 3; press += 1) act(() => zoomListeners.forEach((listener) => listener(1)))
+    expect(store().timeline.scale).toBeCloseTo(1.953)
+    expect(store().timelinePlayheadFrame).toBe(1800)
+    expect(Math.abs(onScreen() - 300)).toBeLessThanOrEqual(1)
+    act(() => zoomers[zoomers.length - 1](1))
+    expect(Math.abs(onScreen() - 300)).toBeLessThanOrEqual(1)
+    // 播放头本来不在视野里：缩放后滚到它那里。
+    scroller.scrollLeft = 0
+    act(() => zoomers[zoomers.length - 1](2))
+    expect(onScreen()).toBeCloseTo(300)
   })
 
   it('a plain wheel scrolls sideways only when there is nothing to scroll down', () => {
