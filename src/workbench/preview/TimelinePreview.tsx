@@ -8,8 +8,8 @@ import { useFloatingOutsideDismiss } from '../../design'
 import { usePointerSession } from '../timeline/timelineGesture'
 import { selectCompositionQuality, selectCompositionResolution } from '../timeline/composition'
 import { useWorkbenchStore } from '../workbenchStore'
-import type { TimelineClip, TimelineState } from '../timeline/timelineTypes'
-import { computeTimelineDuration, resolveActiveTextClipsAtFrame } from '../timeline/timelineMath'
+import type { TimelineState } from '../timeline/timelineTypes'
+import { computeTimelineDuration, resolveActiveClipsAtFrame, resolveActiveTextClipsAtFrame } from '../timeline/timelineMath'
 import { resolveTextBox, resolveOverlayTransform } from '../timeline/textLayout'
 import { resolveClipFraming } from '../timeline/clipFraming'
 import { framingOfTarget, resolveFramingTarget } from '../timeline/framingTarget'
@@ -29,7 +29,7 @@ import { reportPreviewExportFailure, reportPreviewExportSuccess } from './previe
 import { isProjectOpen, withProjectAction } from '../project/projectCanvasReadSurface'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { selectStableCanvasNodes } from '../generationCanvas/store/canvasNodeProjection'
-import { resolveTimelineClipPlaybackUrl } from '../timeline/timelinePlaybackUrl'
+import { usePlayableTimeline } from '../timeline/timelinePlaybackUrl'
 import type { PreviewVideoMediaClockBridge } from './previewMediaSync'
 import { PreviewVideoStage } from './PreviewVideoStage'
 import { createPreviewVideoStagePlanner } from './previewVideoStagePlan'
@@ -49,7 +49,6 @@ import {
 } from './previewExportRequest'
 
 type TimelinePreviewProps = {
-  activeClips: TimelineClip[]
   aspectRatio: PreviewAspectRatio
   fps: number
   playheadFrame: number
@@ -59,7 +58,6 @@ type TimelinePreviewProps = {
 }
 
 export default function TimelinePreview({
-  activeClips,
   aspectRatio,
   fps,
   playheadFrame,
@@ -101,21 +99,19 @@ export default function TimelinePreview({
   const playing = useWorkbenchStore((state) => state.timelinePlaying)
   const setTimelinePlaying = useWorkbenchStore((state) => state.setTimelinePlaying)
   const setTimelinePlayhead = useWorkbenchStore((state) => state.setTimelinePlayhead)
-  // 预览只按 sourceNodeId 解析回放 URL（读 result/history），从不读 position → 位置稳定投影：
-  // 画布拖动期间成片预览不再被连坐重渲（suspect #1）。
+  // 导出要的节点（位置稳定投影：画布拖动期间成片预览不再被连坐重渲，suspect #1）。
   const generationNodes = useGenerationCanvasStore(selectStableCanvasNodes)
+  const playable = usePlayableTimeline(timeline)
+  const activeClips = React.useMemo(() => resolveActiveClipsAtFrame(playable, playheadFrame), [playable, playheadFrame])
   const imageClip = findClip(activeClips, 'image')
   const audioClip = findClip(activeClips, 'audio')
   const activeTransitions = React.useMemo(
-    () => timeline.transitions?.length ? resolveTimelineTransitionsAtFrame(timeline, playheadFrame) : [],
-    [playheadFrame, timeline],
+    () => playable.transitions?.length ? resolveTimelineTransitionsAtFrame(playable, playheadFrame) : [],
+    [playheadFrame, playable],
   )
   const imageTransition = findTimelineTransitionForClipType(activeTransitions, 'image')
   const videoTransition = findTimelineTransitionForClipType(activeTransitions, 'video')
-  const planVideoStage = React.useMemo(
-    () => createPreviewVideoStagePlanner(timeline, clip => resolveTimelineClipPlaybackUrl(clip, generationNodes)),
-    [timeline, generationNodes],
-  )
+  const planVideoStage = React.useMemo(() => createPreviewVideoStagePlanner(playable), [playable])
   const videoPlan = planVideoStage(playheadFrame, videoTransition, playing)
   const videoClip = videoPlan.activeVideoSlot?.clip
   const activeRatio = PREVIEW_RATIOS.find((ratio) => ratio.value === aspectRatio) || PREVIEW_RATIOS[0]
@@ -141,6 +137,7 @@ export default function TimelinePreview({
   const exportStageKey = previewExportStageKey(exportStatus)
   const exportStageLabel = exportStageKey ? t(exportStageKey) : ''
   const stopPlayback = React.useCallback(() => setTimelinePlaying(false), [setTimelinePlaying])
+  const resumePlayback = React.useCallback(() => setTimelinePlaying(true), [setTimelinePlaying])
   const { audioRef, audioUrl } = usePreviewBgmPlayback(audioClip, { playing, playheadFrame, fps, seekEpoch })
 
   // 全屏态跟随：用 fullscreenchange 同步图标，避免 document.fullscreenElement 在渲染期不反应。
@@ -422,6 +419,7 @@ export default function TimelinePreview({
           volume={volume}
           muted={muted}
           onPlaybackStop={stopPlayback}
+          onPlaybackResume={resumePlayback}
           renderPlaybackFailure={raw => <SurfaceFailure surface="playback" raw={raw} />}
         />
         {audioUrl ? (

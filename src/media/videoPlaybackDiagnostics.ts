@@ -1,5 +1,6 @@
 import { buildVideoPlaybackUrl } from './videoPlaybackUrl'
 import { logRendererError } from '../desktop/rendererLog'
+import { isRemoteHttpUrl } from '../workbench/generationCanvas/runner/resultAssetLocalization'
 
 export type VideoPlaybackFailureDiagnostics = {
   rawVideoUrl: string
@@ -9,29 +10,8 @@ export type VideoPlaybackFailureDiagnostics = {
   probeMessage: string
 }
 
-async function readResponseMessage(response: Response): Promise<string> {
-  const contentType = response.headers.get('content-type') || ''
-  const text = await response.text().catch(() => '')
-  const trimmed = text.trim()
-  if (!trimmed) return ''
-  if (contentType.includes('application/json')) {
-    try {
-      const parsed = JSON.parse(trimmed) as { message?: unknown; error?: unknown; code?: unknown }
-      const message = typeof parsed.message === 'string' && parsed.message.trim() ? parsed.message.trim() : ''
-      if (message) return message
-      const error = typeof parsed.error === 'string' && parsed.error.trim() ? parsed.error.trim() : ''
-      if (error) return error
-      const code = typeof parsed.code === 'string' && parsed.code.trim() ? parsed.code.trim() : ''
-      if (code) return code
-    } catch {
-      // fall through to raw text
-    }
-  }
-  return trimmed.slice(0, 240)
-}
-
-export async function probeVideoPlaybackFailure(rawVideoUrl: string): Promise<string> {
-  const playbackUrl = buildVideoPlaybackUrl(rawVideoUrl)
+/** 只问本机文件读不读得到。网页链接不从页面里试：跨域必然失败，说明不了链接死没死，那由主进程存一次来回答。 */
+async function probeLocalVideo(playbackUrl: string): Promise<string> {
   if (!playbackUrl) return '视频地址为空'
 
   try {
@@ -44,7 +24,7 @@ export async function probeVideoPlaybackFailure(rawVideoUrl: string): Promise<st
     })
     if (response.ok) return ''
 
-    const message = await readResponseMessage(response)
+    const message = (await response.text().catch(() => '')).trim().slice(0, 240)
     const statusText = response.status ? String(response.status) : 'unknown'
     return message
       ? `视频代理返回 ${statusText}：${message}`
@@ -60,7 +40,7 @@ export async function diagnoseVideoPlaybackFailure(
   mediaError?: MediaError | null,
 ): Promise<VideoPlaybackFailureDiagnostics> {
   const playbackUrl = buildVideoPlaybackUrl(rawVideoUrl)
-  const probeMessage = await probeVideoPlaybackFailure(rawVideoUrl)
+  const probeMessage = isRemoteHttpUrl(rawVideoUrl) ? '' : await probeLocalVideo(playbackUrl)
   return {
     rawVideoUrl,
     playbackUrl,

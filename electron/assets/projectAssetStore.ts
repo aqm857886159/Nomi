@@ -7,6 +7,7 @@ import fs from "node:fs";
 import crypto from "node:crypto";
 import path from "node:path";
 import { fetchProviderMedia } from "./providerMediaFetch";
+import { findSavedLink } from "./projectAssetSavedLinks";
 import { nowIso, type JsonRecord } from "../jsonUtils";
 import { projectDirById, sanitizeName } from "../projects/repository";
 import { ensureDir } from "../runtimePaths";
@@ -458,6 +459,8 @@ async function importRemoteAssetToStore(payload: unknown, options: RemoteAssetIm
     );
   }
   if (!/^https?:\/\//i.test(url)) throw new Error("Only http(s), data, and nomi-local assets are supported");
+  const saved = raw.linkOf === "existing-reference" && await findSavedLink(projectId, url, expectedKind, context);
+  if (saved) return saved;
   const fetched = await fetchProviderMedia(url, {
     ...(options.providerNetwork ? { providerNetwork: options.providerNetwork } : {}),
   });

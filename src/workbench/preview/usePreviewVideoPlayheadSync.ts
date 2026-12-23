@@ -38,6 +38,11 @@ export function usePreviewVideoPlayheadSync(
 ): void {
   const trackerRef = React.useRef(createMediaPlayheadSyncTracker())
 
+  // 整页晚放出来时，播放器还没进页面就可能已经报错，那次 React 接不到。error 会一直留着，进页面时补报一次，走同一个 onError。
+  React.useEffect(() => {
+    if (videoRef.current?.error) videoRef.current.dispatchEvent(new Event('error'))
+  }, [videoRef])
+
   // 与舞台的时钟绑定和透明度更新在同一次绘制前完成暂停、定位和起播请求。
   React.useLayoutEffect(() => syncMediaElementPlayhead({
     media: videoRef.current,

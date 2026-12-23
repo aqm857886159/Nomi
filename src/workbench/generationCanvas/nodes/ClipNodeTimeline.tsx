@@ -10,7 +10,7 @@ import { usePointerSession } from '../../timeline/timelineGesture'
 import { acceptsClipDropTypes, readClipDropPayload, type ClipDropPayload } from './clipNodeDrop'
 import { startEdgeAutoScroll } from './clipNodeEdgeScroll'
 import type { TimelineClip, TimelineState } from '../../timeline/timelineTypes'
-import { resolveTimelineClipPlaybackUrl } from '../../timeline/timelinePlaybackUrl'
+import { resolveTimelineClipPlaybackUrl, useSavedLinks } from '../../timeline/timelinePlaybackUrl'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import type { SnapResult } from '../../timeline/snapping'
 import {
@@ -59,10 +59,11 @@ type ClipResizePreview = ClipNodeResizeTarget & {
 }
 
 function ClipThumb({ clip, pxPerFrame }: { clip: TimelineClip; pxPerFrame: number }): JSX.Element {
-  const videoUrl = useGenerationCanvasStore((state) => clip.type === 'video' && !clip.thumbnailUrl ? resolveTimelineClipPlaybackUrl(clip, state.nodes) : '')
-  const filmstrip = useFilmstrip(videoUrl)
-  if (clip.type === 'image' && (clip.thumbnailUrl || clip.url)) {
-    return <img src={clip.thumbnailUrl || clip.url} alt="" className="absolute inset-0 size-full object-cover" draggable={false} />
+  const saved = useSavedLinks((state) => state.local)
+  const url = useGenerationCanvasStore((state) => clip.thumbnailUrl ? '' : resolveTimelineClipPlaybackUrl(clip, state.nodes, saved))
+  const filmstrip = useFilmstrip(clip.type === 'video' ? url : '')
+  if (clip.type === 'image' && (clip.thumbnailUrl || url)) {
+    return <img src={clip.thumbnailUrl || url} alt="" className="absolute inset-0 size-full object-cover" draggable={false} />
   }
   if (clip.type === 'video' && clip.thumbnailUrl) {
     return <img src={clip.thumbnailUrl} alt="" className="absolute inset-0 size-full object-cover" draggable={false} />

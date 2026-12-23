@@ -10,6 +10,7 @@ import { isBrowserCaptureAssetKind } from "./assetPaths";
 import type { AssetSourceEvidence, UsageStatus, IntendedRole } from "../connectors/connectorDefinition";
 import { ASSET_PROVENANCE_ALLOWED_USAGES, ASSET_PROVENANCE_ALLOWED_ROLES } from "../connectors/connectorDefinition";
 import type { ProviderNetworkConfig } from "../providerNetwork";
+import type { RemoteLinkOf } from "../shared/contracts/assetImportResult";
 import type { CertificationMediaEvidence } from "../providerAdapter/certificationMedia";
 import type { LocalizedAssetType } from "./localizedAsset";
 import type { NotGeneratedKind, UserAssetMeta } from "./generatedAssetStaging";
@@ -38,7 +39,7 @@ export type NonGeneratedRemoteAssetImportOptions = Omit<RemoteAssetImportOptions
 /** 渲染层 IPC 转发（nomi:assets:import-remote-url）专用选项：载荷不可信，严禁读载荷里的 sourceEvidence，仅由此显式标记通行。 */
 export type UntrustedIpcRemoteAssetImportOptions = Pick<RemoteAssetImportOptions, "assertCurrent"> & { untrustedRendererIpc: true };
 
-export type GeneratedRemoteAssetImportPayload = JsonRecord & { projectId: string; url: string; kind?: "generated"; expectedKind: LocalizedAssetType };
+export type GeneratedRemoteAssetImportPayload = JsonRecord & { projectId: string; url: string; kind?: "generated"; expectedKind: LocalizedAssetType; linkOf: RemoteLinkOf };
 export type NonGeneratedRemoteAssetImportPayload<K extends string = string> = JsonRecord & { projectId: string; url: string; kind: NotGeneratedKind<K>; expectedKind?: null };
 
 /**

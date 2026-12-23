@@ -350,7 +350,7 @@ describe('网页结果存到本机并写回', () => {
     canvas.openProject?.(context().context)
     await vi.waitFor(() => expect(nodeOf('b')?.result?.url).toBe(local))
     expect(importRemoteUrl).toHaveBeenCalledTimes(1)
-    expect(importRemoteUrl).toHaveBeenCalledWith({ projectId: 'p1', url, kind: 'generated', expectedKind: 'video', ownerNodeId: 'a' })
+    expect(importRemoteUrl).toHaveBeenCalledWith({ projectId: 'p1', url, kind: 'generated', expectedKind: 'video', ownerNodeId: 'a', linkOf: 'existing-reference' })
     expect(nodeOf('a')).toMatchObject({ result: { url: local, providerUrl: url, assetId: 'a1' }, history: [{ url: local }], meta: { videoWidth: 1080, videoHeight: 1920 } })
     expect(nodeOf('c')?.history?.[0]?.url).toBe(local)
     dispose()
@@ -361,12 +361,12 @@ describe('网页结果存到本机并写回', () => {
     const dispose = initResultMediaBackfillBridge(null)
     canvas.openProject?.(context().context)
     seed([webNode('late')])
-    await saveRemoteMedia({ projectId: 'p1', url, expectedKind: 'video', ownerNodeId: null })
+    await saveRemoteMedia({ projectId: 'p1', url, expectedKind: 'video', ownerNodeId: null, linkOf: 'existing-reference' })
     expect(nodeOf('late')?.result?.url).toBe(local)
     dispose()
   })
 
-  it('下载途中节点换了新结果 / 项目关了 → 都不写；再打开同一个项目直接用存好的那份，不再下', async () => {
+  it('下载途中节点换了新结果 / 项目关了 → 都不写；再打开同一个项目问主进程要存好的那份', async () => {
     let finish!: (value: unknown) => void
     importRemoteUrl.mockImplementation(() => new Promise((resolve) => { finish = resolve }))
     seed([webNode('kept'), webNode('replaced')])
@@ -378,10 +378,12 @@ describe('网页结果存到本机并写回', () => {
     finish({ ok: true, asset: { id: 'a1', data: { url: local } } })
     await new Promise((resolve) => setTimeout(resolve, 10))
     expect(nodeOf('kept')?.result?.url).toBe(url)
+    importRemoteUrl.mockResolvedValue({ ok: true, asset: { id: 'a1', data: { url: local } } })
     canvas.openProject?.(context().context)
     await vi.waitFor(() => expect(nodeOf('kept')?.result?.url).toBe(local))
     expect(nodeOf('replaced')?.result?.url).toBe('nomi-local://asset/p1/assets/new.mp4')
-    expect(importRemoteUrl).toHaveBeenCalledTimes(1)
+    expect(importRemoteUrl).toHaveBeenCalledTimes(2)
+    expect(importRemoteUrl).toHaveBeenLastCalledWith(expect.objectContaining({ url, linkOf: 'existing-reference' }))
     dispose()
   })
 

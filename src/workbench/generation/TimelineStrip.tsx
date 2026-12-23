@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next'
 import { cn } from '../../utils/cn'
 import { useWorkbenchStore } from '../workbenchStore'
 import { computeTimelineDuration } from '../timeline/timelineMath'
+import { usePlayableTimeline } from '../timeline/timelinePlaybackUrl'
 
 const MAX_THUMBS = 12
 
@@ -17,7 +18,7 @@ export function TimelineStrip({ onExpand, label, expandLabel, icon, expandIcon }
   expandIcon: React.ReactNode
 }): JSX.Element {
   const { t } = useTranslation()
-  const timeline = useWorkbenchStore((state) => state.timeline)
+  const timeline = usePlayableTimeline(useWorkbenchStore((state) => state.timeline))
   const summary = React.useMemo(() => {
     const clips = (timeline.tracks ?? []).flatMap((track) => track.clips ?? [])
     const clipCount = clips.length + (timeline.textClips?.length ?? 0)

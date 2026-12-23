@@ -211,7 +211,6 @@ describe('top-bar MP4 export availability, resolution display, and in-place canc
           <>
             <ShellTopBar workspaceMode="preview" />
             <TimelinePreview
-              activeClips={[]}
               aspectRatio="16:9"
               fps={30}
               playheadFrame={0}

@@ -6,19 +6,26 @@ import { cleanupTestTemp, makeTempDir } from '../../scripts/_test-temp.mjs'
 //      同一条地址只取一遍；再导一次一遍都不取。
 //   ② 全在本机：一遍都不取，成片同样三个数一样长（本机素材不许被重新下载）。
 //   ③ 图片、同一条视频链接用三次：各取一遍，成片里每一段都是那一段的画面。
-//   ④ 打开项目时就存下来的：从打开到导出总共只取一遍。
-//   ⑤ 存完以后删一段再撤销、关掉重开：用的还是那份本机文件，不再去网上取。
+//   ④ 打开项目时就存下来的（来源节点早删了的也算）：链接随后过期照样导得出，我们自己每条地址只取一遍；
+//      页面里除了播放器边放边读，没有别的代码去取。
+//   ⑤ 存完以后删一段再撤销、关掉重开、链接也过期了：用的还是那份本机文件，不再去网上取。
+//      来源节点早删了、片段上只剩网页链接的，一样：预览里视频和配乐都放得出，再导一遍都不取；
+//      存下来的文件被删、链接还活着，就只重新存那一份。
 //   ⑥ 下到一半断开、整个连不上：不出成片、不留半个文件，点名；网络好了再点一次就导出。
 //   ⑦ 下载中取消：时间轴一处没变、没有成片；再点一次接着用已经在下的那一份。
 //   ⑧ 链接死了、本机文件被删：不出成片、不建任务，一次点名全部，中英各一份。
+//   ⑨ 同一条死链接在画布节点、时间轴预览、右下角小预览里说的是同一个原因，中英各一份。
+//
+// 网页那头是本机的 HTTPS 服务：真实素材链接都是 HTTPS，HTTP 会被页面的安全策略先拦掉，看不到播放器的反应。
 //
 // 用法：pnpm run build && node tests/ux/export-web-media.walk.mjs [--only <情形>]
 import { execFileSync, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
-import http from 'node:http'
+import https from 'node:https'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import ffprobe from '@ffprobe-installer/ffprobe'
+import { generate } from 'selfsigned'
 import { launchNomiApp } from './_launchApp.mjs'
 import { screenshotSettled } from './_assert.mjs'
 import { switchWorkspace } from './_shell.mjs'
@@ -36,6 +43,12 @@ execFileSync(ffmpeg, ['-v', 'error', '-y', '-i', video, '-vn', '-c:a', 'copy', m
 const PICTURE_AT = 7
 const picture = path.join(root, 'picture.png')
 execFileSync(ffmpeg, ['-v', 'error', '-y', '-ss', String(PICTURE_AT), '-i', video, '-frames:v', '1', picture])
+
+const pems = await generate([{ name: 'commonName', value: '127.0.0.1' }], {
+  keySize: 2048, algorithm: 'sha256', extensions: [{ name: 'subjectAltName', altNames: [{ type: 7, ip: '127.0.0.1' }] }],
+})
+const certFile = path.join(root, 'web.pem')
+fs.writeFileSync(certFile, pems.cert)
 
 const MIN = JSON.parse(fs.readFileSync(new URL('../../electron/shared/mainWindowSize.json', import.meta.url), 'utf8'))
 const FPS = 24, CLIP_FRAMES = 96, SECONDS = CLIP_FRAMES / FPS
@@ -101,14 +114,15 @@ async function scene(name, { locale = 'zh-CN', clips, whileOpening }, steps) {
   // 状态码，或者 'half'（给一半就断）、'hold'（给一半停住，等 release）。
   let status = whileOpening
   let release = () => {}
-  const taken = []
-  const server = http.createServer((req, res) => {
-    // 只数主进程：页面自己也会拿网页地址去放，那不是「存到本机」。
-    if (!String(req.headers['user-agent'] ?? '').includes('Electron')) taken.push(req.url)
+  // taken：主进程存到本机时取的。inPage：页面里取的，记下是谁要的（video / audio / image 是播放器和图片自己，empty 是我们的代码）。
+  const taken = [], inPage = []
+  const server = https.createServer({ key: pems.private, cert: pems.cert }, (req, res) => {
+    if (String(req.headers['user-agent'] ?? '').includes('Electron')) inPage.push(`${req.headers['sec-fetch-dest']} ${req.url}`)
+    else taken.push(req.url)
     if (typeof status === 'number' && status !== 200) { res.writeHead(status); res.end(); return }
     const [file, type] = req.url.startsWith('/music') ? [music, 'audio/mp4'] : req.url.startsWith('/picture') ? [picture, 'image/png'] : [video, 'video/mp4']
     const bytes = fs.readFileSync(file), half = bytes.length >> 1
-    res.writeHead(200, { 'Content-Type': type, 'Content-Length': bytes.length })
+    res.writeHead(200, { 'Content-Type': type, 'Content-Length': bytes.length, 'Access-Control-Allow-Origin': '*' })
     if (status === 'half') res.write(bytes.subarray(0, half), () => res.destroy())
     else if (status === 'hold') {
       const before = release
@@ -119,7 +133,7 @@ async function scene(name, { locale = 'zh-CN', clips, whileOpening }, steps) {
   const listen = (port) => new Promise((resolve) => server.listen(port, '127.0.0.1', resolve))
   await listen(0)
   const { port } = server.address()
-  const origin = `http://127.0.0.1:${port}`
+  const origin = `https://127.0.0.1:${port}`
   const seeded = clips(origin)
   const world = seedWorld(path.join(root, name), seeded)
   const home = world.projects[0].lastKnownRootPath, imported = path.join(home, 'assets', 'imported')
@@ -136,9 +150,9 @@ async function scene(name, { locale = 'zh-CN', clips, whileOpening }, steps) {
         'nomi:locale:v1': locale, 'nomi-color-scheme': 'light',
         'nomi:splash:v1': 'seen', 'nomi:journey-tour:v1': 'seen', 'nomi:canvas-gesture-hint:v1': 'seen',
       },
-      args: ['--no-proxy-server'],
+      args: ['--no-proxy-server', '--ignore-certificate-errors'],
       env: {
-        NOMI_LAB_TRUSTED_PRIVATE_ORIGINS: origin,
+        NOMI_LAB_TRUSTED_PRIVATE_ORIGINS: origin, NODE_EXTRA_CA_CERTS: certFile,
         HTTP_PROXY: '', HTTPS_PROXY: '', http_proxy: '', https_proxy: '', NO_PROXY: '127.0.0.1', no_proxy: '127.0.0.1',
       },
     }))
@@ -166,13 +180,24 @@ async function scene(name, { locale = 'zh-CN', clips, whileOpening }, steps) {
     () => window.__nomiExportWasBusy && document.querySelector('[data-export-busy="false"]'),
     undefined, { timeout: stationTimeout({ operations: 12 }) },
   )
+  const onTimeline = () => win.locator('[data-testid="timeline-clip"]').evaluateAll((all) => all.map((el) => [el.dataset.clipId, el.style.left, el.style.width].join(' ')))
+  const deleteAndUndo = async () => {
+    const whole = await onTimeline()
+    const one = win.locator('[data-clip-id="c-video"]')
+    await one.click()
+    await win.keyboard.press('Delete')
+    await one.waitFor({ state: 'detached', timeout: stationTimeout({ operations: 1 }) })
+    await win.keyboard.press(process.platform === 'darwin' ? 'Meta+z' : 'Control+z')
+    await one.waitFor({ timeout: stationTimeout({ operations: 1 }) })
+    check((await onTimeline()).join() === whole.join(), '删一段再撤销：时间轴和原来一样', await onTimeline())
+  }
   const list = (folder) => (fs.existsSync(folder) ? fs.readdirSync(folder, { recursive: true }).map(String).sort() : [])
   try {
     await open()
     // 打开项目时那一轮先走完，再换链接的死活：不然分不清是打开时存的，还是导出时存的。
     await until('打开项目时来取过一轮', () => onCanvas.every((url) => taken.includes(url)))
     await steps({
-      win: () => win, taken, clickExport, exportEnds,
+      win: () => win, taken, inPage, clickExport, exportEnds,
       exportFilm: async () => { await clickExport(); await exportEnds() },
       /** 从现在起网页那头怎么答；之前取过几遍清零。 */
       web: (next) => { status = next; taken.length = 0 },
@@ -183,9 +208,11 @@ async function scene(name, { locale = 'zh-CN', clips, whileOpening }, steps) {
       films: () => list(exports).filter((file) => file.endsWith('.mp4')),
       film: (file) => path.join(exports, file),
       assets: () => list(path.join(home, 'assets')),
+      /** 存进项目的网页素材，完整路径。 */
+      savedFiles: () => list(path.join(home, 'assets', 'generated')).filter((file) => file.endsWith('.meta')).map((file) => path.join(home, 'assets', 'generated', file.slice(0, -'.meta'.length))),
       jobs: () => list(path.join(home, '.nomi')).filter((file) => file.endsWith('job.json')),
       onDisk: () => JSON.parse(fs.readFileSync(path.join(home, '.nomi', 'project.json'), 'utf8')).payload,
-      clips: () => win.locator('[data-testid="timeline-clip"]').evaluateAll((all) => all.map((el) => [el.dataset.clipId, el.style.left, el.style.width].join(' '))),
+      clips: onTimeline, deleteAndUndo,
       said: async () => (await win.locator('[data-preview-export-error]').first().innerText()).split('\n').filter(Boolean),
       shot: (label) => screenshotSettled(win, { path: path.join(outDir, `${name}-${label}.png`) }),
     })
@@ -211,7 +238,7 @@ function checkFilm(file, label, seconds = SECONDS) {
 const webFilm = (origin) => [['video', 'video', '镜头一', `${origin}/video.mp4`, true], ['music', 'audio', '配乐', `${origin}/music.m4a`, true]]
 
 try {
-  await scene('web', { whileOpening: 503, clips: webFilm }, async ({ win, web, exportFilm, films, film, taken, clips, onDisk, reopen, shot }) => {
+  await scene('web', { whileOpening: 503, clips: webFilm }, async ({ web, exportFilm, films, film, taken, deleteAndUndo, onDisk, reopen, shot }) => {
     web(200)
     await exportFilm()
     check(films().length === 1, '网页片段：点一次就导出了成片', films())
@@ -222,21 +249,43 @@ try {
     await exportFilm()
     check(films().length === 2 && taken.length === 0, '再导一次：一遍都不取', taken)
 
-    const whole = await clips()
-    await win().locator('[data-clip-id="c-video"]').click()
-    await win().keyboard.press('Delete')
-    await win().locator('[data-clip-id="c-video"]').waitFor({ state: 'detached', timeout: stationTimeout({ operations: 1 }) })
-    await win().keyboard.press(process.platform === 'darwin' ? 'Meta+z' : 'Control+z')
-    await win().locator('[data-clip-id="c-video"]').waitFor({ timeout: stationTimeout({ operations: 1 }) })
-    check((await clips()).join() === whole.join(), '删一段再撤销：时间轴和原来一样', await clips())
+    await deleteAndUndo()
     const saved = () => onDisk().generationCanvas.nodes.map((node) => node.result.url)
     await until('节点的本机地址存进项目文件', () => saved().every((url) => url.startsWith('nomi-local://')))
     const before = saved()
+    web(404)
     await reopen()
     await exportFilm()
-    check(films().length === 3 && taken.length === 0, '撤销、关掉重开再导：一遍都不取', taken)
+    check(films().length === 3 && taken.length === 0, '撤销、关掉重开、链接也过期了再导：一遍都不取', taken)
     checkFilm(film(films().at(-1)), '重开以后')
     check(saved().join() === before.join(), '重开以后节点还是那份本机文件', saved())
+  })
+
+  await scene('no-source', {
+    whileOpening: 503, clips: (origin) => webFilm(origin).map(([id, type, title, url]) => [id, type, title, url, false]),
+  }, async ({ win, web, exportFilm, films, film, taken, savedFiles, deleteAndUndo, reopen, shot }) => {
+    await until('打开项目时，来源已删的两段也来取过', () => taken.length === 2)
+    web(200)
+    await exportFilm()
+    check(films().length === 1, '来源节点已删：导出了成片', films())
+    check([...taken].sort().join() === '/music.m4a,/video.mp4', '来源节点已删：每条地址只取一遍', taken)
+    await deleteAndUndo()
+    web(404)
+    await reopen()
+    for (const kind of ['video', 'audio']) {
+      const player = await win().locator(`.workbench-preview-player ${kind}`).first().elementHandle()
+      await win().waitForFunction((el) => el.src.startsWith('nomi-local:') && el.readyState >= 2, player, { timeout: stationTimeout({ operations: 2 }) })
+    }
+    check(true, '撤销、关掉重开、链接过期：预览里视频和配乐放的都是存过的那份')
+    await shot('reopened')
+    await exportFilm()
+    check(films().length === 2 && taken.length === 0, '撤销、关掉重开、链接过期再导：一遍都不取', taken)
+    checkFilm(film(films().at(-1)), '重开、链接过期')
+    fs.rmSync(savedFiles().find((file) => file.endsWith('.mp4')))
+    web(200)
+    await exportFilm()
+    check(films().length === 3 && taken.join() === '/video.mp4', '存下来的视频被删了、链接还活着：只重新存这一份', taken)
+    checkFilm(film(films().at(-1)), '重新存过以后')
   })
 
   await scene('local', {
@@ -269,11 +318,25 @@ try {
     check(mixed < 0.9, `图片那段不是视频的画面（对照 ${mixed}）`, mixed)
   })
 
-  await scene('once', { whileOpening: 200, clips: webFilm }, async ({ exportFilm, films, film, taken }) => {
+  await scene('once', {
+    whileOpening: 200,
+    clips: (origin) => [
+      ['video', 'video', '镜头一', `${origin}/video.mp4`, true, CLIP_FRAMES / 2],
+      ['orphan', 'video', '来源已删的那段', `${origin}/orphan.mp4`, false, CLIP_FRAMES / 2],
+      ['music', 'audio', '配乐', `${origin}/music.m4a`, true],
+    ],
+  }, async ({ win, web, exportFilm, films, film, taken, inPage, savedFiles }) => {
+    await switchWorkspace(win(), 'generation')
+    await win().locator('[data-node-id="n-music"]').first().waitFor({ timeout: stationTimeout({ operations: 1 }) })
+    await until('三条都存进项目', () => savedFiles().length === 3)
+    const onOpen = [...taken]
+    web(404)
+    await switchWorkspace(win(), 'preview')
     await exportFilm()
-    check(films().length === 1, '打开时就存下来的：导出了成片', films())
+    check(films().length === 1, '打开时就存下来、链接随后过期：照样导出了成片', films())
     checkFilm(film(films()[0]), '打开时就存下来的')
-    check([...taken].sort().join() === '/music.m4a,/video.mp4', '从打开到导出，每条地址总共只取一遍', taken)
+    check(onOpen.sort().join() === '/music.m4a,/orphan.mp4,/video.mp4' && taken.length === 0, '从打开到导出，我们自己每条地址只取一遍', { onOpen, taken })
+    check(inPage.every((one) => !one.startsWith('empty ')), `页面里去取的只有播放器自己（${inPage.length} 次），没有别的代码`, inPage)
   })
 
   await scene('broken-off', { whileOpening: 503, clips: webFilm }, async ({ web, webDown, webUp, exportFilm, films, film, jobs, assets, said, shot }) => {
@@ -357,6 +420,30 @@ try {
       await win().setViewportSize({ width: MIN.minWidth, height: MIN.minHeight })
       await allSeen('最小窗口')
       await shot('named-narrow')
+    })
+  }
+
+  // 链接一问就 404：报错赶在预览那一页放出来之前。链接失效得慢的话，这条看不出问题。
+  const cannotPlay = {
+    'zh-CN': '视频链接已失效，播不了。重新生成或换掉。',
+    en: "This clip: the video link has expired, so it can't play. Regenerate or replace it.",
+  }
+  for (const locale of ['zh-CN', 'en']) {
+    await scene(`cannot-play-${locale}`, { locale, whileOpening: 404, clips: webFilm }, async ({ win, taken, shot }) => {
+      const says = async (where, selector) => {
+        const place = win().locator(selector).filter({ hasText: cannotPlay[locale] }).first()
+        const seen = await place.waitFor({ timeout: stationTimeout({ operations: 1 }) }).then(() => true, () => false)
+        check(seen, `${locale}：${where}说清了为什么播不了`, await win().locator(selector).allInnerTexts())
+      }
+      await says('打开后切到预览，时间轴预览', '.workbench-preview-player__media-error')
+      await shot('timeline-preview')
+      await switchWorkspace(win(), 'generation')
+      await win().locator('[data-timeline-strip]').click()
+      await says('右下角小预览', '.workbench-timeline-minipreview')
+      await win().locator('[data-node-id="n-video"]').first().click()
+      await says('画布节点', '[data-node-id="n-video"]')
+      await shot('canvas-and-mini-preview')
+      check(taken.filter((url) => url.startsWith('/video')).length === 1, `${locale}：切来切去只在打开时取过一次`, taken)
     })
   }
   console.log(`\n✅ 网页片段导出走查通过（${passed} 项断言）\n   截图：${outDir}`)

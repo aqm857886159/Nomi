@@ -5,12 +5,12 @@ import { useGenerationCanvasStore } from '../../generationCanvas/store/generatio
 import { selectCompositionAspectRatio } from '../composition'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { timelineRevision } from '../kernel/timelineKernel'
-import { resolveTimelinePlaybackUrls } from '../timelinePlaybackUrl'
+import { resolveTimelinePlaybackUrls, useSavedLinks } from '../timelinePlaybackUrl'
 import { executeTimelineReadTarget } from './timelineCapabilityTarget'
 
 function snapshot(projectId: string, frame: number) {
   const state = useWorkbenchStore.getState()
-  const timeline = resolveTimelinePlaybackUrls(state.timeline, useGenerationCanvasStore.getState().nodes)
+  const timeline = resolveTimelinePlaybackUrls(state.timeline, useGenerationCanvasStore.getState().nodes, useSavedLinks.getState().local)
   const aspectRatio = selectCompositionAspectRatio(state)
   const revision = timelineRevision(state.timeline)
   const playbackRevision = timeline === state.timeline ? revision : timelineRevision(timeline)

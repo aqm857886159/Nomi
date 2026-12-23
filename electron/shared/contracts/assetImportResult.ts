@@ -1,6 +1,13 @@
 import { ASSET_IMPORT_FAILURE_REASONS } from '../observability/errorTaxonomyDomains'
 import { parseSurfacePortFailure, type SurfacePortWireErrorCode } from '../surfacePortBinding'
 
+/**
+ * 这条链接是什么，由调用的人说清楚：
+ *   · new-result：刚生成出来的结果。一定真下——同一个地址会换内容（本机 ComfyUI 重用文件名）。
+ *   · existing-reference：项目里已经在用的引用。先认存过的那份，没有才下。
+ */
+export type RemoteLinkOf = 'new-result' | 'existing-reference'
+
 /** Ordinary data crosses IPC; Error prototypes and custom properties do not. */
 export type AssetImportFailure = Readonly<{
   code: SurfacePortWireErrorCode

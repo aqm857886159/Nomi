@@ -36,7 +36,7 @@
 ### 5. 这一整块归谁（P0）
 
 这一整块：把项目用到的网页素材存到本机，并让所有要用的地方只读本机那份。
-归谁：下载归主进程 `electron/assets/projectAssetStore.ts:411` 的 `importRemoteAsset`；渲染层唯一主人是 `src/workbench/generationCanvas/runner/resultAssetLocalization.ts:51` 的 `saveRemoteMedia`。
+归谁：下载归主进程 `electron/assets/projectAssetStore.ts:415` 的 `importRemoteAsset`；渲染层唯一主人是 `src/workbench/generationCanvas/runner/resultAssetLocalization.ts:80` 的 `saveRemoteMedia`。
 我们哪里绕开了它：`320d655479` 的 `projectAssetHealthCheck.ts:31` 与 `resultMediaBackfillBridge.ts` 各写一套找节点和写回；`useFilmstrip.ts` 拿网页地址直接去抽帧；`electron/export/exportJobs.ts:170` 拿不到素材就改走录屏。
 
 **成熟实现对照**
@@ -46,11 +46,14 @@
 
 做法照 Remotion。它的函数绑在自己的渲染器和临时目录里，接不进来；我们要存进项目、写回画布节点、点名是哪一镜，这几步是领域本身。
 
-被带到的自写登记有三条，状态都是 under-review、2027-01-19 复查。这次没有往里加通用能力，换不换按各自登记的日期定：
+被带到的自写登记有六条，状态都是 under-review、2027-01-19 复查。这次没有往里加通用能力，换不换按各自登记的日期定：
 
 - `export-job-lifecycle`：编码已经交给 FFmpeg。现在换不了的是任务要绑住提交时的项目，切项目、重启后不能投错。这次在任务开始之前多一步存素材，任务本身没改；录屏退路下一刀删，这一块会变小。
-- `preview-media-stage`：候选渲染器对取景、叠层的帧映射还没验证，现在换不了。`TimelinePreview.tsx` 这次只改失败时显示哪句话。
-- `timeline-track-controls`：`TimelineClip.tsx` 只改一行，胶片条改用预览在用的那个地址，没有加控件。
+- `preview-media-stage`：候选渲染器对取景、叠层的帧映射还没验证，现在换不了。这次只改三样：从哪儿拿地址、播不了时说哪句话、进页面时补看一次已经发生的报错。
+- `timeline-track-controls`：`TimelineClip.tsx` 只改取地址那一处，胶片条和图片改用预览在用的那个地址，没有加控件。
+- `timeline-transitions`：转场层删掉自己取地址的那几行，改用预览已经换好的地址；接缝和混合没碰。预览与成片的边界帧还没和候选引擎逐帧比过，现在换不了。
+- `timeline-playback-clock`：`usePreviewVideoPlayheadSync.ts` 加一处，进页面时读一次播放器的 `error`。这是浏览器标准自带的状态，时钟和对时没动；连续切段的帧号还没和候选引擎对过，现在换不了。
+- `preview-editor-panels`：`PreviewWorkspace.tsx` 只删掉一个没有用处的传参，布局和面板没动；候选里没有能和项目选区、焦点接上的现成面板，现在换不了。
 
 ### 6. 三条路对比表 + 推荐
 
@@ -77,6 +80,30 @@
 
 导出前多等几秒把素材存下来，换来导出的片子一定和时间轴一样；存不下来就说清是哪一镜，不再给一条坏片子。
 
+### 8. 第 1 次验收没过，连同预览一起改
+
+独立验收 10 条过了 8 条。没过的两条，加上顺着查出来的预览问题：
+
+| 现象 | 直接原因 | 我们信了什么 | 真相一直在哪 |
+|---|---|---|---|
+| 片段的来源节点早删了：导出过一次、关掉重开、链接过期，再导说「链接已失效」 | 存成了哪个文件，只记在这次运行的内存里，另写回画布节点；没有节点就没处写 | 内存里那张表 | 磁盘上：每个存下来的文件旁边都记着它原来的链接 |
+| 预览又去取了整条视频和配乐 | 播放器拿到的还是网页链接，自己边放边读 | 每个播放处各自拿到的链接 | 同上 |
+| 播不了时，画面里说「连不上服务商」，导出说「链接已失效」 | 页面直接去探那条链接，跨站被拦，就归成网络问题 | 页面里探到的表象 | 主进程去存那一次的真原因 |
+| 打开项目后第一次切到预览，链接一问就 404：一片黑，一个字没有 | 报错那个事件来的时候，播放器还没放进页面，没人接到 | 只来一次的事件 | 播放器自己的 `error` 状态，一直留着 |
+
+**共同的类**：把只来一次、只活在这次运行里的东西，当成「素材在不在、能不能播」的依据；而能一直查到的那份就在旁边，没有人去读。
+
+**改法**（都改成去读那份一直在的）：
+
+- 存成的只看磁盘：主进程下载之前，先在项目里找这条链接存过的文件。内存里只留两样：正在下的、没存成的原因。刚生成出来的新结果一定真下，不认旧文件，两种用法在类型上分开（`linkOf`，必填）。
+- 谁要播，拿到的就已经是本机那份：时间轴上放什么地址，只从 `resolveTimelineClipPlaybackUrl` 一处出，它必须收到「哪些链接已经存好」那张表才编译得过。打开项目时，时间轴上来源节点已删的片段也一起存。
+- 为什么播不了，只有 `describeMissingMedia` 一处说；七个播放的地方和导出说同一个原因。
+- 播放器进页面那一刻读一次 `error`，有就按报错处理。
+
+**哪一步本该拦住**：走查。这条走查第一版只在「有来源节点」时关掉重开过；数请求次数时把播放器自己取的排除了，没有写明；播不了的画面就停在截图里，断言只看了导出那一行字。现在三样都有断言（`no-source`、`once`、`cannot-play-*` 三个情形）。
+
+**量过的**：500 个素材、50 条链接一起问，主进程最长卡顿从 225 到 320 毫秒降到 40 到 61 毫秒，因为一批只扫一两遍目录，不再每问一条扫一遍。
+
 ## 先查别人
 
 - **依赖里已有？** 并发用在装的 `p-limit`；下载、超时、大小上限用主进程已有的取回函数。
@@ -86,4 +113,4 @@
 
 ## 特征测试清单（动结构前先锁住）
 
-`resultAssetLocalization.test.ts`、`resultMediaBackfillBridge.test.ts`（同一条地址全程只下一遍、失败可重试、换项目不写回）；`timelineMedia.test.ts`、`exportApi.test.ts`、`exportJobs.probeFailure.test.ts`（存不下来不开任务、点名、取消就停）；真 App：`tests/ux/export-web-media.walk.mjs`、`tests/ux/project-asset-healthcheck.walk.mjs`。2027-01-06 复查：每个导出入口各导一条网页片段，时长、音轨、请求次数任一不对就重开。
+`resultAssetLocalization.test.ts`、`resultMediaBackfillBridge.test.ts`（同一条地址全程只下一遍、失败可重试、换项目不写回）；`timelineMedia.test.ts`、`exportApi.test.ts`、`exportJobs.probeFailure.test.ts`（存不下来不开任务、点名、取消就停）；`savedLinkReuse.test.ts`、`savedLinkPlayback.test.tsx`、`webVideoFailureSurfaces.test.tsx`（存过的从磁盘认、每个播放处都换成本机那份、说同一个原因）；真 App：`tests/ux/export-web-media.walk.mjs`、`tests/ux/project-asset-healthcheck.walk.mjs`。2027-01-06 复查：每个导出入口各导一条网页片段，时长、音轨、请求次数任一不对就重开。

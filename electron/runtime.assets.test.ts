@@ -228,6 +228,7 @@ describe("runtime workspace asset storage", () => {
       fileName: "render.png",
       kind: "generated",
       expectedKind: "image",
+      linkOf: "new-result",
     })) as AssetRecord;
 
     expect(asset.data.relativePath).toBe("assets/generated/2026-05-31/render.png");
@@ -326,8 +327,8 @@ describe("runtime workspace asset storage", () => {
     const workspace = createWorkspace();
 
     const pngUrl = `data:image/png;base64,${PNG_BYTES.toString("base64")}`;
-    await importRemoteAsset({ projectId: workspace.id, url: pngUrl, fileName: "render.png", expectedKind: "image" });
-    const second = (await importRemoteAsset({ projectId: workspace.id, url: pngUrl, fileName: "render.png", expectedKind: "image" })) as AssetRecord;
+    await importRemoteAsset({ projectId: workspace.id, url: pngUrl, fileName: "render.png", expectedKind: "image", linkOf: "new-result" });
+    const second = (await importRemoteAsset({ projectId: workspace.id, url: pngUrl, fileName: "render.png", expectedKind: "image", linkOf: "new-result" })) as AssetRecord;
 
     expect(second.data.relativePath).toBe("assets/generated/2026-05-31/render-2.png");
     expect(fs.readFileSync(second.data.absolutePath)).toEqual(PNG_BYTES);

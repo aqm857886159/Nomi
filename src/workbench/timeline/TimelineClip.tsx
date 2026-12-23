@@ -12,7 +12,7 @@ import { frameToPixel, pixelToFrame, clampGroupDelta, clipVisibleFrames, type Cl
 import { buildSnapPoints, resolveSnap, pixelThresholdToFrames, type SnapResult } from './snapping'
 import type { TimelineClip as TimelineClipData } from './timelineTypes'
 import { resolveTimelineClipPreviewMedia } from './timelineClipPreview'
-import { resolveTimelineClipPlaybackUrl } from './timelinePlaybackUrl'
+import { resolveTimelineClipPlaybackUrl, useSavedLinks } from './timelinePlaybackUrl'
 import { useFilmstrip } from '../../media/useFilmstrip'
 import { resolveTimelineSourceWindow } from './timelineVisualFeedback'
 import { revertCapturedTimelineEdit, usePointerSession } from './timelineGesture'
@@ -51,9 +51,10 @@ function TimelineClip({ clip, transitionLaneRows = 0 }: TimelineClipProps): JSX.
         right: sourceWindow.trimmedEndFrames,
       })
     : ''
-  const previewMedia = resolveTimelineClipPreviewMedia(clip)
+  const url = useSavedLinks((state) => resolveTimelineClipPlaybackUrl(clip, sourceNode ? [sourceNode] : [], state.local))
+  const previewMedia = resolveTimelineClipPreviewMedia({ ...clip, url })
   // 视频 clip 全员真帧：后台抽 16 帧胶片条（同源共享缓存），未就绪/失败回退静态图或占位色块
-  const filmstrip = useFilmstrip(clip.type === 'video' ? resolveTimelineClipPlaybackUrl(clip, sourceNode ? [sourceNode] : []) : '')
+  const filmstrip = useFilmstrip(clip.type === 'video' ? url : '')
 
   // 吸附"咔哒"微反馈：WAAPI 实现，免改全局 CSS（规则 10）；不与 React 的 style.left 冲突。
   const applySnapGuide = React.useCallback(

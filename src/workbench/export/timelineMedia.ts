@@ -4,13 +4,11 @@
 // 成片没有声音、比时间轴长 1.25 秒，却照样报「已导出」。能存到本机的替创作者存好；存不下来就停，点名哪几段。
 import pLimit from 'p-limit'
 import i18n from '../../i18n'
-import { AssetImportError, type AssetImportFailure } from '../../../electron/shared/contracts/assetImportResult'
 import { ExportCancelledError } from '../../../electron/shared/contracts/exportTypes'
-import { PROVIDER_MEDIA_BYTE_CAP } from '../../../electron/shared/assets/providerMediaRetrievalBudget'
 import { hostedAssetUrl } from '../api/assetUploadApi'
 import { storyboardLabelSource, timelineClipDisplayName } from '../generation/list/storyboardLabels'
 import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
-import { saveRemoteMedia } from '../generationCanvas/runner/resultAssetLocalization'
+import { describeMissingMedia, missingMediaReason, saveRemoteMedia, type MissingMediaReason } from '../generationCanvas/runner/resultAssetLocalization'
 import { formatTimelineDropTimecode } from '../timeline/timelineDropFeedback'
 import { resolveTimelinePlaybackUrls } from '../timeline/timelinePlaybackUrl'
 import type { TimelineClip, TimelineState } from '../timeline/timelineTypes'
@@ -24,8 +22,6 @@ const LONG_NAME = /^(.{10}).{3,}(.{6})$/su
 declare const onThisComputer: unique symbol
 /** 每段素材都确认在本机的时间轴。只有 saveTimelineMedia 给得出；搭导出清单只收它。 */
 export type LocalTimeline = TimelineState & { readonly [onThisComputer]: true }
-
-type Missing = AssetImportFailure['reason'] | 'file-missing'
 
 /** 有素材到不了本机，这次没有开始。message 就是给创作者看的整句话，界面原样显示。 */
 export class TimelineMediaError extends Error {
@@ -45,12 +41,13 @@ export async function saveTimelineMedia({ projectId, timeline, generationNodes, 
   onProgress?: (ratio: number) => void
 }): Promise<LocalTimeline> {
   const designs = useWorkbenchStore.getState().storyboardDesignsByDocumentId
-  const current = resolveTimelinePlaybackUrls(timeline, generationNodes)
+  // 不看 useSavedLinks 那份影子：文件可能刚被删掉，每条都问主进程。
+  const current = resolveTimelinePlaybackUrls(timeline, generationNodes, new Map())
   const clips = current.tracks.flatMap((track) => track.clips)
   const nodeOf = (clip: TimelineClip) => generationNodes.find((node) => node.id === clip.sourceNodeId)
   const byUrl = new Map(clips.map((clip) => [clip.url ?? '', clip]))
   const saved = new Map<string, string>()
-  const missing = new Map<string, Missing>()
+  const missing = new Map<string, MissingMediaReason>()
   const limit = pLimit(SAVES_AT_ONCE)
 
   const settle = async ([url, clip]: [string, TimelineClip]): Promise<void> => {
@@ -61,10 +58,10 @@ export async function saveTimelineMedia({ projectId, timeline, generationNodes, 
       return
     }
     try {
-      const asset = await saveRemoteMedia({ projectId, url, expectedKind: clip.type, ownerNodeId: nodeOf(clip)?.id ?? null })
+      const asset = await saveRemoteMedia({ projectId, url, expectedKind: clip.type, ownerNodeId: nodeOf(clip)?.id ?? null, linkOf: 'existing-reference' })
       saved.set(url, hostedAssetUrl(asset))
     } catch (error) {
-      missing.set(url, error instanceof AssetImportError ? error.reason : 'import-failed')
+      missing.set(url, missingMediaReason(error))
     }
   }
 
@@ -89,7 +86,7 @@ export async function saveTimelineMedia({ projectId, timeline, generationNodes, 
 
   if (missing.size > 0) {
     const labels = storyboardLabelSource(designs)
-    const groups = new Map<string, { reason: Missing; clip: TimelineClip; onCanvas: boolean; names: Set<string> }>()
+    const groups = new Map<string, { reason: MissingMediaReason; clip: TimelineClip; onCanvas: boolean; names: Set<string> }>()
     for (const clip of clips) {
       const reason = missing.get(clip.url ?? '')
       if (!reason) continue
@@ -100,11 +97,9 @@ export async function saveTimelineMedia({ projectId, timeline, generationNodes, 
       group.names.add(timelineClipDisplayName(clip, node, labels, (name, options) => String(i18n.t(name as never, options as never)))
         || i18n.t('runtime.export.media.at', { time: formatTimelineDropTimecode(clip.startFrame, timeline.fps) }))
     }
-    throw new TimelineMediaError([...groups.values()].map(({ reason, clip, onCanvas, names }) => i18n.t(`runtime.export.media.${reason}`, {
+    throw new TimelineMediaError([...groups.values()].map(({ reason, clip, onCanvas, names }) => describeMissingMedia(reason, clip.type, {
       names: [...names].map((name) => i18n.t('runtime.export.media.name', { name: name.replace(LONG_NAME, '$1…$2') })).join(i18n.t('runtime.export.media.separator')),
-      kind: i18n.t(`runtime.modelCatalog.kind.${clip.type}`),
-      limit: PROVIDER_MEDIA_BYTE_CAP / 1024 / 1024,
-      replace: i18n.t(onCanvas ? 'runtime.export.media.replaceOnCanvas' : 'runtime.export.media.replaceOnTimeline'),
+      onCanvas,
     })).join('\n'))
   }
 

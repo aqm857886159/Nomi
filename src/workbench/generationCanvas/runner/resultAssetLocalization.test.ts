@@ -57,6 +57,8 @@ describe('localizeRemoteResultUrl — 厂商临时 URL 落地结构闸', () => {
       // 结果记着是视频：主进程落盘关口按字节核它（V-1213）。
       expectedKind: 'video',
       ownerNodeId: 'node-1',
+      // 刚生成出来的：同一个地址以前存过也要真下。
+      linkOf: 'new-result',
     })
   })
 
@@ -123,8 +125,8 @@ describe('localizeRemoteResultUrl — 厂商临时 URL 落地结构闸', () => {
   })
 })
 
-describe('saveRemoteMedia — 同一条地址全程只下一遍', () => {
-  const request = { projectId: 'proj-1', url: 'https://cdn.vendor/v.mp4', expectedKind: 'video', ownerNodeId: 'node-1' } as const
+describe('saveRemoteMedia — 正在下的并进同一次，存成了哪个文件只认磁盘', () => {
+  const request = { projectId: 'proj-1', url: 'https://cdn.vendor/v.mp4', expectedKind: 'video', ownerNodeId: 'node-1', linkOf: 'existing-reference' } as const
   const saved = { ok: true, asset: { id: 'a1', data: { url: 'nomi-local://asset/proj-1/assets/generated/v.mp4' } } }
 
   beforeEach(() => {
@@ -132,15 +134,26 @@ describe('saveRemoteMedia — 同一条地址全程只下一遍', () => {
     resetRemoteMediaSavesForTests()
   })
 
-  it('同时要、存好以后再要，都只下一遍；别的项目另算', async () => {
+  it('同时要只问一次；存好以后再要，去问主进程（文件可能删了）；别的项目另算', async () => {
     const importRemoteUrl = vi.fn().mockResolvedValue(saved)
     mockedBridge.mockReturnValue(bridgeWithImport(importRemoteUrl))
     const [first, second] = await Promise.all([saveRemoteMedia(request), saveRemoteMedia({ ...request, ownerNodeId: null })])
     expect(second).toBe(first)
-    expect(await saveRemoteMedia(request)).toBe(first)
     expect(importRemoteUrl).toHaveBeenCalledTimes(1)
-    await saveRemoteMedia({ ...request, projectId: 'proj-2' })
+    await saveRemoteMedia(request)
     expect(importRemoteUrl).toHaveBeenCalledTimes(2)
+    expect(importRemoteUrl).toHaveBeenLastCalledWith(expect.objectContaining({ linkOf: 'existing-reference' }))
+    await Promise.all([saveRemoteMedia(request), saveRemoteMedia({ ...request, projectId: 'proj-2' })])
+    expect(importRemoteUrl).toHaveBeenCalledTimes(4)
+  })
+
+  it('新结果正在下，引用并进去；引用正在下，新结果另下一次', async () => {
+    const importRemoteUrl = vi.fn().mockResolvedValue(saved)
+    mockedBridge.mockReturnValue(bridgeWithImport(importRemoteUrl))
+    await Promise.all([saveRemoteMedia({ ...request, linkOf: 'new-result' }), saveRemoteMedia(request)])
+    expect(importRemoteUrl).toHaveBeenCalledTimes(1)
+    await Promise.all([saveRemoteMedia(request), saveRemoteMedia({ ...request, linkOf: 'new-result' })])
+    expect(importRemoteUrl).toHaveBeenCalledTimes(3)
   })
 
   it('没存成的不记：原因原样抛出，下次会真的再下一遍', async () => {

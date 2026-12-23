@@ -120,7 +120,7 @@ export async function importWorkbenchRemoteAssetUrl(
     projectBinding: meta.projectBinding,
     url,
     kind: meta.kind || 'upload',
-    expectedKind: meta.kind === 'generated' ? meta.expectedKind : null,
+    ...(meta.kind === 'generated' ? { expectedKind: meta.expectedKind, linkOf: 'new-result' } : { expectedKind: null }),
     fileName: name,
     ownerNodeId: meta.ownerNodeId || null,
   })
