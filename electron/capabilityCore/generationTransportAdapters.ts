@@ -8,7 +8,7 @@ import { GenerationProviderCapabilityError, GenerationProviderObservationError, 
 import { ProductionGenerationAuthorizationError } from '../productionRun/productionGenerationAuthorization';
 import { z } from "zod";
 import { logWarn } from "../logging/logger";
-import { GENERATION_ARGUMENT_REFUSAL, refuseArgument, safeTransportFailure } from "./transportFailure";
+import { GENERATION_ARGUMENT_REFUSAL, refuseArgument, safeTransportFailure, TargetStaleRefusal } from "./transportFailure";
 import { ContractCompilationError } from "./executionContract";
 import { issuesFromParameterRejection } from "../shared/agentLane/toolInputIssues";
 import { generationProblemFrom, type GenerationProblem } from "../shared/generationProblem";
@@ -148,8 +148,10 @@ function safeFailure(error: unknown): Extract<RuntimeToolDecision, { ok: false }
   return safeTransportFailure(error, {
     allowedCodes: GENERATION_PUBLIC_FAILURE_CODES,
     fallbackCode: 'generation_execution_failed',
-    classify: (value) => productionTaskAbsenceCode(value)
-      ? 'generation_operation_not_found'
+    classify: (value) => value instanceof TargetStaleRefusal
+      ? value.code
+      : productionTaskAbsenceCode(value)
+        ? 'generation_operation_not_found'
       : value instanceof GenerationProviderCapabilityError || value instanceof GenerationProviderObservationError
         ? 'generation_provider_unavailable'
         : value instanceof ProductionGenerationAuthorizationError || value instanceof GenerationRuntimeBindingError

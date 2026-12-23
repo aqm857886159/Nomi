@@ -67,6 +67,23 @@ export function refuseGeneration(input: GenerationProblemInput): never {
 }
 
 /**
+ * 写前核对发现创作者刚改了目标格，本次没有写入。
+ * 码恒为 `capability_target_stale`，面板按同一处映射显示「它针对的那个对象已经变了」。
+ */
+export class TargetStaleRefusal extends Error {
+  readonly code = "capability_target_stale" as const;
+  constructor(message: string) {
+    super(message);
+    this.name = "TargetStaleRefusal";
+  }
+}
+
+/** 抛一条目标已变化的写前拒收。码恒为 `capability_target_stale`。 */
+export function refuseTargetStale(message: string): never {
+  throw new TargetStaleRefusal(message);
+}
+
+/**
  * 结构性拒收（调用的形状不对：缺一格、类型不对、这一步还没到）= `parameter_not_allowed`。八个码里只有它收散文：
  * `detail` 就是给模型读的正文。其余七个原因走 `refuseGeneration`，正文由事实生成。
  */
@@ -164,7 +181,9 @@ export function safeTransportFailure(error: unknown, options: SafeTransportFailu
   const code = options.classify?.(error)
     ?? (raw && options.allowedCodes.has(raw) ? raw : options.fallbackCode);
   if (code === options.fallbackCode) options.onFallback?.(raw, error);
-  const own = error instanceof GenerationRefusal ? error.message : options.ownMessage?.(error);
+  const own = error instanceof GenerationRefusal || error instanceof TargetStaleRefusal
+    ? error.message
+    : options.ownMessage?.(error);
   const detail = options.detail?.(error) ?? zodFieldDetail(error)
     ?? (error && typeof error === "object" && typeof (error as { detail?: unknown }).detail === "string"
       ? sanitizeCapabilityErrorText((error as { detail: string }).detail, 400)

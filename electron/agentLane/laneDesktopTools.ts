@@ -166,11 +166,12 @@ export function createDesktopLaneTools(input: {
     const selectedSet = new Set(selectedIds)
     const run = (async () => {
       try {
+        const sessionSignal = canvasReadSurfaceRuntime.registry.resolveProjectSession(input.session).signal
         const readDecision = await canvasRead.tryExecute({
           toolCallId: `seen-select-${randomUUID()}`,
           toolName: CANVAS_READ_CAPABILITY.aliases.pi,
           args: {},
-        }, new AbortController().signal)
+        }, sessionSignal)
         if (!readDecision?.ok) return
         const parsed = canvasReadResultSchema.safeParse(readDecision.result)
         if (!parsed.success) return

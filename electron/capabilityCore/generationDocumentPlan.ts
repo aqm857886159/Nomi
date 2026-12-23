@@ -16,7 +16,7 @@ import { storyboardReferenceSlot, storyboardSubjectFromCandidate } from '../shar
 import { GenerationOperationNotFoundError } from '../productionRun/productionRunErrors';
 import type { PlanCandidate } from './executionContract';
 import type { GenerationOperationDraftShot } from './mcpGenerationMultiShot';
-import { refuseArgument, refuseGeneration } from './transportFailure';
+import { refuseArgument, refuseGeneration, refuseTargetStale } from './transportFailure';
 
 type RequestRenderer = (op: string, payload: unknown, timeoutMs: number) => Promise<unknown>;
 type SourceDocument = Readonly<{ documentId: string; revision: number; contentHash: string }>;
@@ -271,7 +271,7 @@ function staleFieldMessage(shotId: string, reply: { changedFields?: unknown; cur
   const fields = Array.isArray(reply.changedFields) ? reply.changedFields.filter((f): f is string => typeof f === 'string') : [];
   const headline = typeof reply.message === 'string' && reply.message.trim()
     ? reply.message.trim()
-    : `The creator changed ${fields.join(', ') || 'this shot'} since you last saw it, so nothing was changed.`;
+    : `The creator changed ${fields.join(', ') || 'this shot'} of ${shotId} since you last saw it, so nothing was changed.`;
   return `${headline} Current ${shotId}: ${JSON.stringify(reply.current ?? null)}. Adapt your edit to keep the creator's changes and try again.`;
 }
 
@@ -367,7 +367,7 @@ export async function patchStoryboardAuthoring(
       STORYBOARD_RENDERER_TIMEOUT_MS,
     ) as (Record<string, unknown> & { status?: unknown; shotId?: unknown; shots?: unknown; anchorHoldsShotNumber?: unknown; changedFields?: unknown; current?: unknown; message?: unknown }) | null;
     if (reply?.status === 'shot-not-found') refuseArgument(shotNotFoundMessage(entry.shotId, reply));
-    if (reply?.status === 'stale-field') refuseArgument(staleFieldMessage(entry.shotId, reply));
+    if (reply?.status === 'stale-field') refuseTargetStale(staleFieldMessage(entry.shotId, reply));
     refuseIfStoryboardRejected(reply);
     if (!reply || reply.status !== 'saved' || reply.shotId !== entry.shotId) throw new Error('storyboard_design_save_rejected');
     return patchReceiptNoteOf(reply);
@@ -397,7 +397,11 @@ export async function patchStoryboardAuthoring(
         .join('; ');
       return `shots[${idx}] (${shotId}): ${issuesText || 'invalid storyboard patch'}`;
     });
-    refuseArgument(`${applyErrors.length} storyboard shots could not be revised (nothing changed): ${applyErrors.join('; ')}`);
+    const summary = `${applyErrors.length} storyboard shots could not be revised (nothing changed): ${applyErrors.join('; ')}`;
+    if (batchReply.failures.some((failure) => failure.kind === 'stale-field')) {
+      refuseTargetStale(summary);
+    }
+    refuseArgument(summary);
   }
   refuseIfStoryboardRejected(batchReply);
   if (!batchReply || batchReply.status !== 'saved' || !Array.isArray(batchReply.shotIds) || batchReply.shotIds.length !== prepared.length) {

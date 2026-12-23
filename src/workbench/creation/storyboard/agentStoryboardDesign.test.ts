@@ -344,6 +344,7 @@ describe('创作者刚改好的一镜，Agent 不会按旧印象盖回去（先�
       shotId: 'shot-1',
       changedFields: ['prompt'],
       current: expect.objectContaining({ prompt: '创作者手写：夜里下着大雨，只留一盏路灯' }),
+      message: 'The creator changed prompt since you last saw it, so nothing was changed.',
     })
     expect(designs()[0]!.plan.shots[0]!.prompt).toBe('创作者手写：夜里下着大雨，只留一盏路灯')
 

@@ -365,7 +365,75 @@ describe('P1-1 regression: single-shot create shares lease.sessionId with patch'
       lease,
       storyboardTarget: { ...target, requestId: 'single-2', plans: [{ id: designId, title: planOf(designId).title }] },
       params: { operationId: designId, shotId, patch: { prompt: '清晨海边再亮一点' } },
-    })).rejects.toThrow(/创作者手写：黄昏暴雨/)
+    })).rejects.toMatchObject({
+      code: 'capability_target_stale',
+      message: expect.stringMatching(/^The creator changed prompt since you last saw it/),
+    })
     expect(planOf(designId).shots[0]!.prompt).toBe('创作者手写：黄昏暴雨')
+
+    // 经传输适配器出去给 UI/lane 的码也必须是 capability_target_stale（不得误映射成 generation_input_invalid）
+    const adapter = createPiGenerationTransportAdapter(binding, { planning: handler, leaseFor: () => lease })
+    const translated = verbToTransportCall({
+      toolCallId: 'stale-transport-check',
+      toolName: 'draft_shots',
+      args: { operationId: designId, shots: [{ shotId, prompt: '清晨海边再亮一点' }] },
+    }, MODELS)!
+    // 上一次已带回最新内容更新了基线，这里再手改一次以复现 stale 走传输层
+    const hand2 = structuredClone(planOf(designId))
+    hand2.shots[0]!.prompt = '创作者再改：凌晨浓雾'
+    useWorkbenchStore.getState().setStoryboardPlan(hand2, 'doc', designId)
+    const decision = await adapter.tryExecute(translated.call, new AbortController().signal, {
+      storyboardTarget: { ...target, requestId: 'single-3', plans: [{ id: designId, title: planOf(designId).title }] },
+    })
+    expect(decision).toMatchObject({
+      ok: false,
+      code: 'capability_target_stale',
+      message: expect.stringContaining('The creator changed prompt since you last saw it'),
+    })
+    expect((decision as { message?: string }).message).not.toContain('这一镜的')
+    expect((decision as { message?: string }).message).toContain('创作者再改：凌晨浓雾')
+    expect(planOf(designId).shots[0]!.prompt).toBe('创作者再改：凌晨浓雾')
+  })
+
+  it('batch patch containing stale-field also refuses with capability_target_stale (not generation_input_invalid)', async () => {
+    const operations = createInMemoryGenerationOperationStore()
+    const handler = createGenerationPlanningHandler(withFixedCatalog({ registry, operations, requestRenderer: renderer, now: () => '2026-10-05T00:00:00.000Z' }))
+    const target: StoryboardRequestTarget = {
+      projectId: 'project-1', sourceDocumentId: 'doc', sourceDocumentRevision: 1,
+      sourceDocumentContentHash: 'hash', targetKind: 'storyboard', requestId: 'batch-stale-1', plans: [],
+    }
+    const created = await handler({
+      capability: 'create',
+      lease,
+      origin: { host: 'mcp', sourceDocument: { documentId: 'doc', revision: 1, contentHash: 'hash' } },
+      storyboardTarget: target,
+      params: {
+        shots: [
+          { title: 'A', prompt: '原 1', taskKind: 'text_to_image', providerId: 'apimart', modelId: 'gpt-image-2', mode: 'text-to-image' },
+          { title: 'B', prompt: '原 2', taskKind: 'text_to_image', providerId: 'apimart', modelId: 'gpt-image-2', mode: 'text-to-image' },
+        ],
+      },
+    }) as { operation: { operationId: string } }
+    const designId = created.operation.operationId
+    const hand = structuredClone(planOf(designId))
+    hand.shots[1]!.prompt = '创作者手改镜 2'
+    useWorkbenchStore.getState().setStoryboardPlan(hand, 'doc', designId)
+
+    await expect(handler({
+      capability: 'plan',
+      lease,
+      storyboardTarget: { ...target, requestId: 'batch-stale-2', plans: [{ id: designId, title: planOf(designId).title }] },
+      params: {
+        operationId: designId,
+        patches: [
+          { shotId: 'shot-1', patch: { prompt: '不该落盘 1' } },
+          { shotId: 'shot-2', patch: { prompt: '不该落盘 2' } },
+        ],
+      },
+    })).rejects.toMatchObject({
+      code: 'capability_target_stale',
+      message: expect.stringContaining('The creator changed prompt since you last saw it'),
+    })
+    expect(planOf(designId).shots.map((shot) => shot.prompt)).toEqual(['原 1', '创作者手改镜 2'])
   })
 })

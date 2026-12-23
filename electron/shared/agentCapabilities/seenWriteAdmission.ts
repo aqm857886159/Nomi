@@ -292,8 +292,8 @@ export function formatOtherChangedNotice(fields: readonly string[]): string {
 }
 
 export function formatTargetChangedNotice(fields: readonly string[]): string {
-  const labels = fields.map(fieldLabelZh).join("、");
-  return `这一镜的${labels}你刚改过，没有覆盖；已带回最新内容`;
+  const labels = fields.join(", ") || "this shot";
+  return `The creator changed ${labels} since you last saw it, so nothing was changed.`;
 }
 
 export function formatOverwrittenNotice(fields: readonly string[]): string {
