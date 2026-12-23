@@ -55,8 +55,8 @@
       "responsibility": "让文字新增和移动在文字轨的同一共享边界执行非重叠落位。"
     },
     {
-      "path": "src/workbench/timeline/kernel/timelineGeometry.ts",
-      "symbol": "fitTimelineScale",
+      "path": "src/workbench/timeline/timelineMath.ts",
+      "symbol": "resolveTimelineFitScale",
       "responsibility": "从内容时长和实际可视宽度推导带余量的默认缩放。"
     },
     {
