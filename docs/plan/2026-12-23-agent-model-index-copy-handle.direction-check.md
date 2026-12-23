@@ -2,6 +2,14 @@
 
 **这一处的全图在哪**：表外（关联概念登记 `docs/engineering/concept-owners/agent.written-model-name.json`）。
 
+## 先查别人
+
+- **依赖里已有？**：`node_modules/@earendil-works/pi-coding-agent`（1.10.0）不感知 Nomi 的双供应商模型句柄 `(vendor, modelId)`，仅透传宿主渲染的系统文本。
+- **仓库里已有？**：`electron/shared/agentCapabilities/modelHandle.ts:126` 已有唯一句柄生成器 `modelHandleOf` 与解析器 `resolveModelHandle`；问题仅在 `electron/agentLane/laneModelContext.ts:233,238` 把人类显示名插在分隔符 `: ` 之前。
+- **生态里已有？**：Dify Plugin SDK 将模型机器身份、provider schema 与展示标签分层，见 https://github.com/langgenius/dify-plugin-sdks/blob/3345471536c6a438884ac4942a2425b6627567f9/src/dify_plugin/entities/model/provider.py#L17-L24 ；工程原则见 https://www.anthropic.com/engineering/writing-tools-for-agents 。
+- **TikHub 自媒体里怎么说？**：无涉（内部模型索引行格式 bug，按源码与离线回环实证直接定位）。
+- **结论**：复用仓内唯一 `modelHandleOf` / `resolveModelHandle`，不自写新解析器，仅把 `（显示名：…）` 移至 `: ${modes}` 之后并补齐回环单测。
+
 ### 0. 一句话根因
 
 `formatLaneModelIndex` 同时生产「供人类阅读的显示名」与「供模型原样抄回的参数句柄」，却把显示名插在冒号分隔符之前，导致「抄冒号前完整名字」的指令必然把显示名一并抄入 `model` 参数。
