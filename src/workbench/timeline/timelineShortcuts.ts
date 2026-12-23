@@ -1,6 +1,8 @@
-import { registerHistoryShortcut, shortcutSurfaceMayHandle } from '../shortcutSurface'
+import { isShortcutTextTarget, keyboardHoldsControl, registerHistoryShortcut, shortcutSurfaceMayHandle } from '../shortcutSurface'
+import { toggleTimelinePlayback } from './useTimelinePlaybackClock'
 
 export type TimelineShortcutAction =
+  | { type: 'toggle-playback' }
   | { type: 'exit-split-mode' }
   | { type: 'nudge-playhead'; delta: -1 | 1 }
   | { type: 'remove-text-selection' }
@@ -19,6 +21,7 @@ export type TimelineShortcutInput = {
   metaKey?: boolean
   ctrlKey?: boolean
   shiftKey?: boolean
+  altKey?: boolean
 }
 
 export type TimelineShortcutContext = {
@@ -26,6 +29,8 @@ export type TimelineShortcutContext = {
   hasPrimaryClip: boolean
   hasSelectedTextClip: boolean
   splitMode: boolean
+  /** 这一面有播放器（预览页）。画布页的空格归平移画布。 */
+  hasPlayer: boolean
 }
 
 export function resolveTimelineShortcut(
@@ -34,6 +39,7 @@ export function resolveTimelineShortcut(
 ): TimelineShortcutAction | null {
   const key = input.key.toLowerCase()
   const mod = Boolean(input.metaKey || input.ctrlKey)
+  if (input.key === ' ') return context.hasPlayer && !mod && !input.shiftKey && !input.altKey ? { type: 'toggle-playback' } : null
   // 吸附归 N，不再占 ⌘\：⌘\ 是全站「收起 / 展开 Nomi」（合同 §2.1），两边都监听 window
   // 时用户按一次会同时翻吸附和翻面板——两个功能各自「偶尔自己变了」，谁都查不出为什么。
   if (key === 'n' && !mod && !input.shiftKey) return { type: 'toggle-snap' }
@@ -69,10 +75,6 @@ export function isTimelineShortcutsHelpKey(input: { key: string; shiftKey?: bool
   return input.key === '?' || (input.key === '/' && Boolean(input.shiftKey))
 }
 
-export function isTimelineShortcutEditingTarget(target: EventTarget | null): boolean {
-  return target instanceof HTMLElement && Boolean(target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])'))
-}
-
 /**
  * `surface`：发起这次认领的那一面的根元素（带 data-shortcut-surface）。看不见的面、或同屏另一面刚被
  * 按过时不认领——否则 keep-alive 的时间轴会吃掉画布上的 ⌘Z / Delete（见 ../shortcutSurface.ts）。
@@ -83,18 +85,20 @@ export function dispatchTimelineShortcut(
   onAction: (action: TimelineShortcutAction) => void,
   surface: Element | null,
 ): boolean {
-  if (event.defaultPrevented || isTimelineShortcutEditingTarget(event.target)) return false
+  if (event.defaultPrevented || isShortcutTextTarget(event.target)) return false
   if (!shortcutSurfaceMayHandle(surface)) return false
   const action = resolveTimelineShortcut(event, context)
   if (!action) return false
+  if (action.type === 'toggle-playback' && keyboardHoldsControl(event.target)) return false
   event.preventDefault()
-  onAction(action)
+  // 按住不放只算一次，但默认动作一样要拦：别让空格落到鼠标点过的那颗按钮上。
+  if (!(action.type === 'toggle-playback' && event.repeat)) onAction(action)
   return true
 }
 
 export function registerTimelineHistoryShortcut(surface: () => Element | null, undo: () => void, redo: () => void) {
   return registerHistoryShortcut('timeline', () => shortcutSurfaceMayHandle(surface()), (direction, event) => {
-    if (isTimelineShortcutEditingTarget(event.target)) return false
+    if (isShortcutTextTarget(event.target)) return false
     if (direction === 'undo') undo()
     else redo()
   })
@@ -122,6 +126,7 @@ export type TimelinePanelShortcutDeps = {
 export function executeTimelinePanelShortcutAction(action: TimelineShortcutAction, deps: TimelinePanelShortcutDeps): void {
   const trackClips = () => deps.tracks.find((item) => item.clips.some((clip) => clip.id === deps.primaryClipId))?.clips ?? []
   switch (action.type) {
+    case 'toggle-playback': toggleTimelinePlayback(); break
     case 'exit-split-mode': deps.setTimelineSplitMode(false); break
     case 'nudge-playhead': deps.setTimelinePlayhead(deps.playheadFrame + action.delta); break
     case 'remove-text-selection': if (deps.selectedTextClipId) deps.removeTimelineTextClip(deps.selectedTextClipId); break

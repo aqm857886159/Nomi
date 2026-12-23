@@ -7,6 +7,7 @@ const base = {
   hasPrimaryClip: true,
   hasSelectedTextClip: false,
   splitMode: false,
+  hasPlayer: true,
 }
 
 describe('timeline shortcuts', () => {
@@ -46,5 +47,13 @@ describe('timeline shortcuts', () => {
     expect(resolveTimelineShortcut({ key: 's' }, empty)).toBeNull()
     expect(resolveTimelineShortcut({ key: 'd', metaKey: true }, empty)).toBeNull()
     expect(resolveTimelineShortcut({ key: 'Delete' }, empty)).toBeNull()
+  })
+})
+
+describe('space plays the film', () => {
+  it('toggles playback only on a surface that has a player', () => {
+    expect(resolveTimelineShortcut({ key: ' ' }, base)).toEqual({ type: 'toggle-playback' })
+    expect(resolveTimelineShortcut({ key: ' ' }, { ...base, hasPlayer: false })).toBeNull()
+    expect(resolveTimelineShortcut({ key: ' ', metaKey: true }, base)).toBeNull()
   })
 })

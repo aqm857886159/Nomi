@@ -32,6 +32,7 @@ import { useGenerationCanvasStore } from '../generationCanvas/store/generationCa
 import { selectStableCanvasNodes } from '../generationCanvas/store/canvasNodeProjection'
 import { resolveTimelineClipPlaybackUrl } from '../timeline/timelinePlaybackUrl'
 import type { PreviewVideoMediaClockBridge } from './previewMediaSync'
+import { toggleTimelinePlayback } from '../timeline/useTimelinePlaybackClock'
 import { PreviewVideoStage } from './PreviewVideoStage'
 import { createPreviewVideoStagePlanner } from './previewVideoStagePlan'
 import { findTimelineTransitionForClipType, resolveTimelineTransitionsAtFrame } from '../timeline/timelineTransition'
@@ -289,14 +290,6 @@ export default function TimelinePreview({
   }, [handleExport])
 
   // 预览页的唯一导出入口是应用顶栏右上那颗「导出 MP4」（合同 §2.2）；事件桥让 transport 与导出实现解耦。
-
-  const togglePlayback = React.useCallback(() => {
-    if (totalFrames <= 0) return
-    if (!playing) void resumePreviewAudioOutput()
-    const baseFrame = useWorkbenchStore.getState().timelinePlayheadFrame
-    if (baseFrame >= totalFrames) setTimelinePlayhead(0)
-    setTimelinePlaying(!playing)
-  }, [playing, setTimelinePlayhead, setTimelinePlaying, totalFrames])
 
   const beginDrag = React.useCallback((event: React.PointerEvent<HTMLDivElement>) => {
     // 拖的是「舞台上看得见的那一段」，不是「当前选中的那一段」——否则会出现
@@ -557,7 +550,7 @@ export default function TimelinePreview({
       <PreviewControlBar
         playing={playing}
         isEmpty={isEmpty}
-        onTogglePlayback={togglePlayback}
+        onTogglePlayback={toggleTimelinePlayback}
         onStepFrame={stepFrame}
         fps={timeline.fps}
         totalSeconds={totalSeconds}

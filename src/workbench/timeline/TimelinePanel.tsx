@@ -226,6 +226,7 @@ export default function TimelinePanel({ density = 'compact', regionLabel, action
         hasPrimaryClip: Boolean(primaryClipId),
         hasSelectedTextClip: Boolean(selectedTextClipId),
         splitMode,
+        hasPlayer: density === 'full',
       }, (action) => executeTimelinePanelShortcutAction(action, {
         primaryClipId,
         selectedTextClipId,
@@ -265,6 +266,7 @@ export default function TimelinePanel({ density = 'compact', regionLabel, action
     setSnapEnabled,
     setTimelineZoom,
     contentViewportWidth,
+    density,
     durationFrame,
     timeline.scale,
     timeline.tracks,

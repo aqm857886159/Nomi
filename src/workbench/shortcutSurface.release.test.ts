@@ -4,6 +4,7 @@ import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 
 import {
   installShortcutSurfaceTracker,
+  keyboardHoldsControl,
   RELEASES_OUTSIDE_BUTTON_ATTRIBUTE,
   resetShortcutSurfaceForTest,
   SHORTCUT_SURFACE_ATTRIBUTE,
@@ -71,5 +72,32 @@ describe('button focus is released when the pointer moves to the timeline or the
       press('picture')
       expect([shortcutSurfaceMayHandle(timeline), shortcutSurfaceMayHandle(canvas)]).toEqual(before)
     }
+  })
+})
+
+describe('space stays on a button only when the keyboard walked there', () => {
+  // jsdom 不算 :focus-visible；这里替浏览器回答「焦点落下那一刻」的结果（真机由走查验）。
+  const focusAs = (visible: boolean) => {
+    mount()
+    const button = byId('inside')
+    button.matches = (selector: string) => selector === ':focus-visible' ? visible : Element.prototype.matches.call(button, selector)
+    button.focus()
+    return button
+  }
+
+  it('keeps space on a button reached by Tab', () => {
+    expect(keyboardHoldsControl(focusAs(true))).toBe(true)
+  })
+
+  it('gives space to playback after a mouse click, even once later key presses make it focus-visible', () => {
+    const button = focusAs(false)
+    button.matches = () => true
+    expect(keyboardHoldsControl(button)).toBe(false)
+  })
+
+  it('gives space to playback once the mouse is used again', () => {
+    const button = focusAs(true)
+    press('clip')
+    expect(keyboardHoldsControl(button)).toBe(false)
   })
 })

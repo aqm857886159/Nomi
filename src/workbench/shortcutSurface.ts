@@ -45,8 +45,27 @@ function releaseOutsideButton(event: Event): void {
   if (focused?.tagName === 'BUTTON' && !area.contains(focused)) focused.blur()
 }
 
+/**
+ * 用 Tab 特意走到的那颗按钮。只能在焦点落下那一刻认：鼠标点过按钮再按任何键，浏览器就把它也算成 `:focus-visible`
+ * （Chromium 实测），按键时再问永远是「是」。
+ */
+let tabbedTo: EventTarget | null = null
+const CONTROL_SELECTOR = 'button, a[href], summary, [role="button"], [role="menuitem"], [role="tab"], [role="slider"], [role="checkbox"], [role="switch"], [role="option"], [role="combobox"]'
+
+/** 空格归按钮自己，还是归播放：只有键盘走到的控件才留着空格。 */
+export function keyboardHoldsControl(target: EventTarget | null): boolean {
+  return target instanceof Element && target === tabbedTo && target.matches(CONTROL_SELECTOR)
+}
+
+function handleFocusIn(event: Event): void {
+  recordPointer(event)
+  const target = event.target as Partial<Element> | null
+  tabbedTo = typeof target?.matches === 'function' && target.matches(':focus-visible') ? event.target : null
+}
+
 /** focusin 只记归属；放开焦点只跟真的按下走。 */
 function handlePointerDown(event: Event): void {
+  tabbedTo = null
   recordPointer(event)
   releaseOutsideButton(event)
 }
@@ -61,6 +80,11 @@ export function shortcutLetter(event: Pick<KeyboardEvent, 'key' | 'code'>): stri
   if (/^[a-z]$/.test(key)) return key
   if (/^Key[A-Z]$/.test(event.code)) return event.code.slice(3).toLowerCase()
   return key
+}
+
+/** 键是打给输入框或可编辑文字的：时间轴和撤销都让开。 */
+export function isShortcutTextTarget(target: EventTarget | null): boolean {
+  return target instanceof HTMLElement && Boolean(target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])'))
 }
 
 type HistorySurface = 'director' | 'layout' | 'canvas' | 'timeline'
@@ -124,10 +148,10 @@ function handleWorkbenchKeydown(raw: Event): void {
 /** 幂等：同一个 window 只装一次，捕获期记录，任何浮层 stopPropagation 都挡不住。 */
 export function installShortcutSurfaceTracker(target: Window = window): void {
   if (installedOn === target) return
-  installedOn?.removeEventListener('focusin', recordPointer, true)
+  installedOn?.removeEventListener('focusin', handleFocusIn, true)
   installedOn?.removeEventListener('pointerdown', handlePointerDown, true)
   installedOn?.removeEventListener('keydown', handleWorkbenchKeydown)
-  target.addEventListener('focusin', recordPointer, true)
+  target.addEventListener('focusin', handleFocusIn, true)
   target.addEventListener('pointerdown', handlePointerDown, true)
   target.addEventListener('keydown', handleWorkbenchKeydown)
   installedOn = target
@@ -222,5 +246,6 @@ onModalInputLayerOpened((covers) => {
 /** 仅供单测：回到「还没按过指针」。 */
 export function resetShortcutSurfaceForTest(): void {
   lastPointerSurface = null
+  tabbedTo = null
   historyBindings.clear()
 }

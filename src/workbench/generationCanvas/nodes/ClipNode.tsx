@@ -482,6 +482,7 @@ export default function ClipNode({ node: rawNode, selected, readOnly = false }: 
         hasPrimaryClip: true,
         hasSelectedTextClip: false,
         splitMode: false,
+        hasPlayer: false,
       }, (action) => {
         switch (action.type) {
           case 'nudge-playhead': seekPlayheadFrame((frame) => Math.max(0, Math.min(durationFrames, frame + action.delta))); break
@@ -489,6 +490,7 @@ export default function ClipNode({ node: rawNode, selected, readOnly = false }: 
           case 'split-primary': handleSplitClip(activeClip.id, playheadFrame); break
           case 'duplicate-primary': handleDuplicateClip(activeClip.id); break
           case 'nudge-primary': handleNudgeClip(activeClip.id, action.delta); break
+          case 'toggle-playback':
           case 'exit-split-mode':
           case 'remove-text-selection': break
         }
