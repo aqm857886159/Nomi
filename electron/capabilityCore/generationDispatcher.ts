@@ -15,7 +15,8 @@ import { approveGateByPolicy } from './runOwnedGenerationGateAuthority'
 import type { ProjectLeaseV2 } from './projectLease'
 import { isTrustedGenerationHost, leaseFailureCode } from './dispatcherProjectSession'
 import { spendDecisionByPolicy, withHandedOverAttempts } from '../shared/agentCapabilities/directGenerationBrakes'
-import { currentPresentation, undecidedShotIds } from '../shared/productionGenerationPresentation'
+import { currentPresentation, generationPresentationOutcome, undecidedShotIds } from '../shared/productionGenerationPresentation'
+import { GenerationScopeRefusal } from '../shared/agentCapabilities/generationShotScope'
 import type { DraftCanvasLanding } from '../shared/agentLane/draftCanvasLanding'
 import { logWarn } from '../logging/logger'
 import type { DispatchContext } from './dispatcher'
@@ -376,7 +377,7 @@ async function dispatchSemanticStub(
     && route.capability !== 'gate_request'
     && route.capability !== 'gate_decide') {
     throwIfRequestAborted(ctx.signal)
-    const result = await ctx.generationPlanning({
+    const planningInput = {
       capability: route.capability,
       params: leased.params,
       lease: leased.lease,
@@ -384,7 +385,17 @@ async function dispatchSemanticStub(
       ...(route.capability === 'present' && isTrustedGenerationHost(ctx) && ctx.handOverToCanvas && ctx.approvalPolicy
         ? { approvalPolicy: ctx.approvalPolicy() }
         : {}),
-    })
+    }
+    let result: unknown
+    try {
+      result = await ctx.generationPlanning(planningInput)
+    } catch (error) {
+      if (route.capability === 'present' && leased.lease && leased.params.shotIds === undefined && error instanceof GenerationScopeRefusal) {
+        const observed = idempotentObserveOnReentry(ctx, leased.lease, leased.params)
+        if (observed) return observed
+      }
+      throw error
+    }
     if (route.capability === 'present' && leased.lease) {
       return finalizePresentedPlan(result, ctx, leased.lease, leased.params)
     }
@@ -431,6 +442,46 @@ async function awaitBoundedDraftLanding(
     return { state: 'not_placed', reason: 'not_landed' }
   } finally {
     if (timer) clearTimeout(timer)
+  }
+}
+
+function idempotentObserveOnReentry(
+  ctx: DispatchContext,
+  lease: ProjectLeaseV2,
+  params: Record<string, unknown>,
+): Record<string, unknown> | undefined {
+  const operationId = typeof params.operationId === 'string' ? params.operationId : ''
+  if (!operationId) return undefined
+  let existing
+  try { existing = ctx.productionRuns.readFull(lease.projectId, operationId) }
+  catch { return undefined }
+  const plan = existing?.generationPlan
+  if (!existing || existing.runId !== operationId || !plan) return undefined
+  const includedShots = plan.shots?.length
+    ? plan.shots.filter((shot) => shot.included !== false)
+    : [{ shotId: plan.candidate.candidateId, candidate: plan.candidate }]
+  const outcome = generationPresentationOutcome(existing)
+  if (!outcome || outcome.undecided.length > 0 || outcome.generating.length === 0
+    || outcome.failedBeforeSending.length > 0 || outcome.removed.length > 0 || outcome.takenByCanvas.length > 0
+    || includedShots.length === 0 || !includedShots.every((shot) => outcome.generating.includes(shot.shotId))) {
+    return undefined
+  }
+  const revisions = currentPresentation(plan)?.shotRevisions
+  if (!revisions || !includedShots.every((shot) => revisions[shot.shotId] === shot.candidate.revision)) return undefined
+  const latestByShot = new Map<string, { by: string; settled?: { outcome: string } }>()
+  for (const presentation of plan.presentations ?? []) {
+    for (const entry of presentation.handOvers ?? []) latestByShot.set(entry.shotId, entry)
+  }
+  const allByPolicy = outcome.generating.every((shotId) => {
+    const entry = latestByShot.get(shotId)
+    return entry?.by === 'policy' && entry.settled?.outcome === 'accepted'
+  })
+  return {
+    operationId: existing.runId,
+    projectId: lease.projectId,
+    shots: [...outcome.generating],
+    nextAction: 'observe',
+    ...(allByPolicy ? { spendDecision: { decidedBy: 'policy:full_auto' }, started: { handedToCanvas: [...outcome.generating] } } : {}),
   }
 }
 

@@ -6,6 +6,7 @@
  * 认名在合成器里经名字主人（`modelHandle.ts`）发生；`noteResolvedModelName` 只是把「这次不是一字不差
  * 落下的名字」交回给调用方装进回执，这里不判名字、不挑方式。
  */
+import { desktopT } from "../desktopStrings";
 import { admitPlanCandidate, type PlanCandidate } from "./executionContract";
 import type { DraftParameterAdjustment } from "./generationAuthoredDuration";
 import type { AssertReferencesResolvable, GenerationOperationDraftShot } from "./mcpGenerationMultiShot";
@@ -174,6 +175,7 @@ export function buildCreatedDraftReceipt(input: {
   namesReceipt: { modelNamesResolved?: readonly ResolvedModelName[]; adjustments?: readonly DraftParameterAdjustment[] };
   deviations: readonly DeclaredDefaultDeviation[];
   anchorsOnly?: boolean;
+  duplicateRunId?: string;
 }): Record<string, unknown> {
   const { deviations } = input;
   const anchorsNote = input.savedPlan
@@ -187,5 +189,6 @@ export function buildCreatedDraftReceipt(input: {
     ...input.namesReceipt,
     ...(deviations.length ? { modelDeviatesFromUserDefault: deviations, defaultDeviationNote: DECLARED_DEFAULT_DEVIATION_NOTE } : {}),
     ...(input.anchorsOnly ? { note: anchorsNote } : {}),
+    ...(input.duplicateRunId ? { notice: desktopT("operation.duplicateGenerating", { operationId: input.duplicateRunId }) } : {}),
   };
 }

@@ -1,8 +1,10 @@
 import { anySubmissionMayHaveReachedProvider } from "../shared/productionShotJobs";
 import { GenerationOperationNotFoundError, ProductionRunNotFoundError } from './productionRunErrors';
 import type { GenerationOperation, GenerationOperationDraftShot, GenerationOperationStore } from "../capabilityCore/mcpGenerationTools";
-import type { ExecutionContractV1 } from "../capabilityCore/executionContract";
+import type { ExecutionContractV1, PlanCandidate } from "../capabilityCore/executionContract";
 import { generationShotEnvelopeOf } from "../shared/generationShotEnvelope";
+import { stableAuthorizationJson } from "./productionGenerationAuthorization";
+import type { ProductionRun } from "./productionRunTypes";
 import type { ProductionRunService } from "./productionRunService";
 import { resolveGenerationPatchTarget } from "./productionGenerationPlanEdits";
 import { spendAuthorizationGates } from "../shared/productionSpendAuthority";
@@ -66,7 +68,39 @@ function operationFromRun(run: ReturnType<ProductionRunService["readFull"]>): Ge
  */
 export type ProductionGenerationOperationStoreHooks = {
   onPlanChanged?: (projectId: string, operationId: string) => void;
+  /** Optional project run listing used for advisory duplicate-generating checks on create. */
+  listRuns?: (projectId: string) => readonly ProductionRun[];
 };
+
+const TERMINAL_RUN_STATUSES = new Set(["completed", "succeeded", "failed", "cancelled", "needs_attention", "paused"]);
+const TERMINAL_JOB_STATUSES = new Set(["ready", "adopted", "cancelled_remote", "needs_attention"]);
+
+function frozenShotContent(item: Pick<PlanCandidate, "providerId" | "modelId" | "variantId" | "modeId" | "mode" | "prompt" | "parameters" | "references">): string {
+  return stableAuthorizationJson({
+    providerId: item.providerId,
+    modelId: item.modelId,
+    ...(item.variantId ? { variantId: item.variantId } : {}),
+    ...(item.modeId ? { modeId: item.modeId } : {}),
+    mode: item.mode,
+    prompt: item.prompt,
+    parameters: item.parameters,
+    references: item.references.map((ref) => ({
+      assetId: ref.assetId, contentHash: ref.contentHash, version: ref.version,
+      ...(ref.kind ? { kind: ref.kind } : {}), ...(ref.role ? { role: ref.role } : {}),
+    })),
+  });
+}
+
+function frozenPlanContent(plan: {
+  candidate: PlanCandidate;
+  contract?: ExecutionContractV1;
+  shots?: ReadonlyArray<{ included?: boolean; candidate: PlanCandidate; contract?: ExecutionContractV1 }>;
+}): string {
+  const units = plan.shots?.length
+    ? plan.shots.filter((shot) => shot.included !== false).map((shot) => shot.contract ?? shot.candidate)
+    : [plan.contract ?? plan.candidate];
+  return stableAuthorizationJson(units.map(frozenShotContent));
+}
 
 /** `cancel_job` 回给 Agent 的那一句：哪些能说停了、哪些不能。 */
 function stopNote(sentCount: number): string {
@@ -143,6 +177,33 @@ export function createProductionGenerationOperationStore(
       return operation;
     },
     read,
+    findGeneratingDuplicate(projectId, operation) {
+      if (!hooks.listRuns) return undefined;
+      const isGenerating = (run: ProductionRun): boolean => {
+        if (TERMINAL_RUN_STATUSES.has(run.status)) return false;
+        if (run.status !== "draft") {
+          return run.jobs.length === 0 || run.jobs.some((job) => !TERMINAL_JOB_STATUSES.has(job.status));
+        }
+        const latestByShot = new Map<string, { canvasRunId?: string; settled?: { outcome: string } }>();
+        for (const presentation of run.generationPlan?.presentations ?? []) {
+          for (const entry of presentation.handOvers ?? []) latestByShot.set(entry.shotId, entry);
+        }
+        return [...latestByShot.values()].some((entry) => {
+          if (!entry.settled) return true;
+          if (entry.settled.outcome !== "accepted" && entry.settled.outcome !== "unknown") return false;
+          if (!entry.canvasRunId) return true;
+          try { return !TERMINAL_RUN_STATUSES.has(owner.readFull(projectId, entry.canvasRunId).status); }
+          catch (error) { return error instanceof ProductionRunNotFoundError; }
+        });
+      };
+      const target = frozenPlanContent(operation);
+      return hooks.listRuns(projectId).find((run) =>
+        run.runId !== operation.operationId
+        && run.generationPlan
+        && isGenerating(run)
+        && frozenPlanContent(run.generationPlan) === target,
+      )?.runId;
+    },
     async patch(projectId, operationId, patch, now, shotId, target, envelope) {
       const current = read(projectId, operationId);
       const targetRun = owner.readFull(projectId, operationId);

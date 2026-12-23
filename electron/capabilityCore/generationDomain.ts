@@ -118,7 +118,10 @@ export function createGenerationDomain(host: GenerationHostPorts): GenerationDom
   });
   // The fetch policy (timeout / size / provider route) is the shared owner's (fetchProviderMedia).
   const outputMaterializer = createGenerationOutputMaterializer();
-  const operations = createProductionGenerationOperationStore(runs, { onPlanChanged: host.onPlanChanged });
+  const operations = createProductionGenerationOperationStore(runs, {
+    onPlanChanged: host.onPlanChanged,
+    listRuns: (projectId) => runs.repository.listRuns(projectId),
+  });
 
   const readProject = (projectId: string) => readWorkspaceProject(projectId, getWorkspaceRepositoryDeps());
   const projectRootOf = (projectId: string) => resolveWorkspaceProjectDir(projectId, getWorkspaceRepositoryDeps());

@@ -222,6 +222,7 @@ async function createMultiShotDraftOperation(
     namesReceipt,
     deviations: authored ? declaredDefaultDeviations(normalizedShots.map((shot, i) => ({ shotId: shot.shotId, params: (authored[i] ?? {}) as Record<string, unknown>, candidate: shot.candidate })), ctx.deps.defaultModelForTaskKind, input.modelNames) : [],
     anchorsOnly: normalizedShots.every((shot) => shot.role === "anchor"),
+    duplicateRunId: ctx.deps.operations.findGeneratingDuplicate?.(lease.projectId, operation),
   });
 }
 
@@ -257,6 +258,7 @@ async function createSingleShotDraftOperation(
     savedPlan: savedSingle,
     namesReceipt: namesReceipt(),
     deviations: declaredDefaultDeviations([{ params, candidate: normalizedSingle }], ctx.deps.defaultModelForTaskKind, input.modelNames),
+    duplicateRunId: ctx.deps.operations.findGeneratingDuplicate?.(lease.projectId, operation),
   });
 }
 

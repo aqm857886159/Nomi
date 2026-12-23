@@ -22,6 +22,16 @@ import { usesPendingSpendCard } from "../shared/productionGenerationPresentation
 import { unknownSubmissionShotLabels } from "../shared/productionShotPhase";
 import { handleReadOperation } from "./generationGateProjections";
 import { isOperationTerminal, operationOutcome } from "./mcpOperationResult";
+import { dispatchSemanticGeneration } from "./generationDispatcher";
+import { issueGenerationPlanningForTest } from "./generationPlanningIssue";
+import { createProjectLeaseAuthority } from "./projectLease";
+import { createProjectLeaseStore } from "./projectLeaseStore";
+import { createProjectSessionAuthority } from "./projectSessionAuthority";
+import { GenerationScopeRefusal } from "../shared/agentCapabilities/generationShotScope";
+import { buildCreatedDraftReceipt } from "./generationDraftAdmission";
+import { desktopT } from "../desktopStrings";
+import { ProductionRunNotFoundError } from "../productionRun/productionRunErrors";
+import type { DispatchContext } from "./dispatcher";
 import type { GenerationPlanningCallDependencies } from "./mcpGenerationTools";
 import type { ProjectLeaseV2 } from "./projectLease";
 import type { PlanCandidate } from "./executionContract";
@@ -587,5 +597,188 @@ describe("ACP S1: non-blocking MCP generation unified onto PendingSpendConfirm",
       unsubmittedShots: ["shot-2", "shot-3"],
       notice: "Not submitted (still in draft): shot-2, shot-3.",
     });
+  });
+
+  it("handles Mac1 re-entry: open card stays single, in-flight unchanged returns observe, edited content refuses, and duplicate create notifies non-blockingly", async () => {
+    const root = tempRoot();
+    const repository = createProductionRunRepository({
+      projectDirResolver: (projectId) => (projectId === "project-1" ? root : null),
+      now: () => NOW,
+    });
+    const owner = {
+      createGenerationDraft: repository.createGenerationDraft,
+      readFull: (projectId: string, runId: string) => {
+        const run = repository.read(projectId, runId);
+        if (!run) throw new ProductionRunNotFoundError();
+        return run;
+      },
+      command: (projectId: string, runId: string, command: Parameters<typeof repository.execute>[2]) =>
+        repository.execute(projectId, runId, command),
+    };
+    const operations = createProductionGenerationOperationStore(owner as never, {
+      listRuns: (projectId) => repository.listRuns(projectId),
+    });
+    const vendorSubmits = vi.fn();
+    const handOverToCanvas = {
+      handOver: vi.fn(async (input: { projectId: string; runId: string; shotIds: readonly string[]; by: "gesture" | "policy" }) => {
+        const current = owner.readFull(input.projectId, input.runId);
+        await owner.command(input.projectId, input.runId, {
+          commandId: `generation.handover:${input.runId}:${current.revision}`,
+          expectedRevision: current.revision,
+          type: "generation.handover",
+          payload: { shotIds: [...input.shotIds], by: input.by },
+          issuedAt: NOW,
+        });
+        vendorSubmits(input.runId, [...input.shotIds]);
+      }),
+      outcome: () => ({ accepted: [], pending: [], failed: [] }),
+      waitForSettlement: async () => ({ accepted: [], pending: [], failed: [] }),
+    };
+
+    const leaseAuthority = createProjectLeaseAuthority({
+      macKey: "reentry-key",
+      keyId: "reentry-v1",
+      store: createProjectLeaseStore({ filePath: path.join(root, "leases.json"), macKey: "reentry-store", keyId: "reentry-store-v1", now: () => NOW }),
+      verifyProjectIdentity: async () => ({ projectId: "project-1", immutableProjectUuid: "uuid-1", projectGeneration: 1, canonicalRootDigest: "digest-1" }),
+      now: () => NOW,
+    });
+    const connection = { authenticatedClient: "codex" as const, principal: "mcp:codex" as const, sessionId: "mcp-session:reentry", connectionNonce: "nonce-1" };
+    const projectSession = {
+      authority: createProjectSessionAuthority({
+        leaseAuthority,
+        resolveProjectSelection: async () => ({ projectId: "project-1", immutableProjectUuid: "uuid-1", projectGeneration: 1, canonicalRootDigest: "digest-1", manifestDigest: "manifest-1" }),
+      }),
+      connection,
+    };
+    const selection = leaseAuthority.issueSelectionHandle({
+      projectId: "project-1",
+      immutableProjectUuid: "uuid-1",
+      projectGeneration: 1,
+      canonicalRootDigest: "digest-1",
+      manifestDigest: "manifest-1",
+      scopeSet: ["generation:create", "generation:plan", "generation:read"],
+    }, connection);
+    const { token: leaseHandle } = await leaseAuthority.issueLease(selection.token, connection);
+
+    const ctx: DispatchContext = {
+      origin: { host: "semantic-mcp" },
+      projectSession,
+      productionRuns: owner as unknown as DispatchContext["productionRuns"],
+      approvalPolicy: () => ({ mode: "request" }),
+      handOverToCanvas,
+      generationPlanning: issueGenerationPlanningForTest(async ({ capability, params, lease, approvalPolicy }: {
+        capability: string;
+        params: Record<string, unknown>;
+        lease?: ProjectLeaseV2;
+        approvalPolicy?: import("../shared/agentCapabilities/capabilityApprovalPolicy").ProjectAgentApprovalPolicy;
+      }) => {
+        if (capability === "present") {
+          const op = await operations.present(lease!.projectId, String(params.operationId), NOW, params.shotIds, undefined, approvalPolicy);
+          return { operation: op, operationId: op.operationId, projectId: lease!.projectId, nextAction: "await_user" };
+        }
+        return undefined;
+      }),
+    } as unknown as DispatchContext;
+
+    // Case 1: Card open, same operationId re-enters present -> still 1 open card, 0 vendor submits
+    const op1 = await operations.create({
+      operationId: "op-case-1", projectId: "project-1", candidate: shotCandidate("cand-1", "Sunset harbour"), now: NOW, origin: { host: "semantic-mcp" },
+    });
+    await dispatchSemanticGeneration("nomi_present_generation_plan", { projectId: "project-1", leaseHandle, operationId: op1.operationId }, ctx);
+    await dispatchSemanticGeneration("nomi_present_generation_plan", { projectId: "project-1", leaseHandle, operationId: op1.operationId }, ctx);
+    expect(projectPendingSpendConfirm(owner.readFull("project-1", op1.operationId))).toBeDefined();
+    expect(vendorSubmits).not.toHaveBeenCalled();
+
+    // Case 2: User clicked Generate (in flight), same operationId re-enters present unchanged -> observe, 0 extra submits
+    await handOverToCanvas.handOver({ projectId: "project-1", runId: op1.operationId, shotIds: ["cand-1"], by: "gesture" });
+    expect(vendorSubmits).toHaveBeenCalledTimes(1);
+    const observed = await dispatchSemanticGeneration("nomi_present_generation_plan", { projectId: "project-1", leaseHandle, operationId: op1.operationId }, ctx);
+    expect(observed).toEqual({
+      operationId: op1.operationId,
+      projectId: "project-1",
+      shots: ["cand-1"],
+      nextAction: "observe",
+    });
+    expect(vendorSubmits).toHaveBeenCalledTimes(1);
+
+    // Case 2b: Content edited after handover (same frozen timestamp!) -> MUST NOT return observe (rethrows GenerationScopeRefusal)
+    await operations.patch("project-1", op1.operationId, { prompt: "Sunset harbour edited" }, NOW, "cand-1");
+    await expect(dispatchSemanticGeneration("nomi_present_generation_plan", { projectId: "project-1", leaseHandle, operationId: op1.operationId }, ctx))
+      .rejects.toThrow(GenerationScopeRefusal);
+
+    // Case 2c: Legacy presentation lacking shotRevisions fails closed (rethrows GenerationScopeRefusal)
+    const opLegacy = await operations.create({
+      operationId: "op-legacy-reentry", projectId: "project-1", candidate: shotCandidate("cand-leg", "No snapshot"), now: NOW, origin: { host: "semantic-mcp" },
+    });
+    await operations.present("project-1", opLegacy.operationId, NOW, undefined);
+    await handOverToCanvas.handOver({ projectId: "project-1", runId: opLegacy.operationId, shotIds: ["cand-leg"], by: "gesture" });
+    await expect(dispatchSemanticGeneration("nomi_present_generation_plan", { projectId: "project-1", leaseHandle, operationId: opLegacy.operationId }, {
+      ...ctx,
+      productionRuns: {
+        ...owner,
+        readFull: (projectId: string, runId: string) => {
+          const run = owner.readFull(projectId, runId);
+          if (runId === opLegacy.operationId && run.generationPlan?.presentations?.length) {
+            return {
+              ...run,
+              generationPlan: {
+                ...run.generationPlan,
+                presentations: run.generationPlan.presentations.map(({ shotRevisions: _, ...rest }) => rest),
+              },
+            };
+          }
+          return run;
+        },
+      } as unknown as DispatchContext["productionRuns"],
+    })).rejects.toThrow(GenerationScopeRefusal);
+
+    // Case 3: direct (full_auto) ON -> back-to-back & concurrent retry submit only once per shot
+    vendorSubmits.mockClear();
+    const directCtx: DispatchContext = { ...ctx, approvalPolicy: () => ({ mode: "direct" }), trustedHosts: () => ["semantic-mcp"] };
+    const opAuto = await operations.create({
+      operationId: "op-direct-1", projectId: "project-1", candidate: shotCandidate("cand-auto-1", "Snowy temple"), now: NOW,
+      origin: { host: "semantic-mcp" }, policySnapshot: { mode: "direct" },
+    });
+    await dispatchSemanticGeneration("nomi_present_generation_plan", { projectId: "project-1", leaseHandle, operationId: opAuto.operationId }, directCtx);
+    const autoReentry = await dispatchSemanticGeneration("nomi_present_generation_plan", { projectId: "project-1", leaseHandle, operationId: opAuto.operationId }, directCtx);
+    expect(autoReentry).toMatchObject({ operationId: opAuto.operationId, nextAction: "observe", shots: ["cand-auto-1"] });
+    const concurrentRetries = await Promise.all([
+      dispatchSemanticGeneration("nomi_present_generation_plan", { projectId: "project-1", leaseHandle, operationId: opAuto.operationId }, directCtx),
+      dispatchSemanticGeneration("nomi_present_generation_plan", { projectId: "project-1", leaseHandle, operationId: opAuto.operationId }, directCtx),
+    ]);
+    for (const res of concurrentRetries) {
+      expect(res).toMatchObject({ operationId: opAuto.operationId, nextAction: "observe", shots: ["cand-auto-1"] });
+    }
+    expect(vendorSubmits).toHaveBeenCalledTimes(1);
+
+    // Case 3b: Two separate create calls with identical params while first is generating -> both created, second carries non-blocking notice
+    const opAuto2 = await operations.create({
+      operationId: "op-direct-2", projectId: "project-1", candidate: shotCandidate("cand-auto-2", "Snowy temple"), now: NOW,
+      origin: { host: "semantic-mcp" },
+    });
+    expect(opAuto2.operationId).not.toBe(opAuto.operationId);
+    const duplicateRunId = operations.findGeneratingDuplicate!("project-1", opAuto2);
+    expect(duplicateRunId).toBe(opAuto.operationId);
+    const receipt = buildCreatedDraftReceipt({ operation: opAuto2, namesReceipt: {}, deviations: [], duplicateRunId });
+    expect(receipt.notice).toBe(desktopT("operation.duplicateGenerating", { operationId: opAuto.operationId }));
+
+    // Different content -> no duplicate notice
+    const opDiff = await operations.create({
+      operationId: "op-diff", projectId: "project-1", candidate: shotCandidate("cand-diff", "Sunny beach"), now: NOW,
+      origin: { host: "semantic-mcp" },
+    });
+    expect(operations.findGeneratingDuplicate!("project-1", opDiff)).toBeUndefined();
+
+    // Cancelled run -> no duplicate notice
+    const opCancelled = await operations.create({
+      operationId: "op-cancelled", projectId: "project-1", candidate: shotCandidate("cand-c", "Mountain lake"), now: NOW,
+      origin: { host: "semantic-mcp" },
+    });
+    await operations.cancel("project-1", opCancelled.operationId, NOW);
+    const opAfterCancel = await operations.create({
+      operationId: "op-after-cancel", projectId: "project-1", candidate: shotCandidate("cand-ac", "Mountain lake"), now: NOW,
+      origin: { host: "semantic-mcp" },
+    });
+    expect(operations.findGeneratingDuplicate!("project-1", opAfterCancel)).toBeUndefined();
   });
 });

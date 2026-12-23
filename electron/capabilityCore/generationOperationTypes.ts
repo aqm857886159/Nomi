@@ -85,6 +85,8 @@ export type GenerationOperationStore = {
   // P4 S6.5: `shots` seeds a multi-shot draft (anchor + video shots). Absent → single-shot (unchanged).
   create(input: { operationId: string; projectId: string; candidate: PlanCandidate; now: string; origin?: { host: string; actorId?: string; sourceDocument?: { documentId: string; revision: number; contentHash: string } }; shots?: ReadonlyArray<GenerationOperationDraftShot>; cardHidden?: boolean; policySnapshot?: ProjectAgentApprovalPolicy }): GenerationOperation | Promise<GenerationOperation>;
   read(projectId: string, operationId: string): GenerationOperation | null | Promise<GenerationOperation | null>;
+  /** Advisory lookup: returns the runId of an identical in-flight run (never blocks create). */
+  findGeneratingDuplicate?(projectId: string, operation: GenerationOperation): string | undefined;
   /** 多镜草稿必传已有 shotId，只给目标镜的候选 revision +1。单镜可省略，顶层预览跟随对应镜头。 */
   patch(projectId: string, operationId: string, patch: Partial<Omit<PlanCandidate, "candidateId" | "revision">>, now: string, shotId?: string, target?: GenerationInvocationContext['storyboardTarget'], envelope?: PlanPatchEnvelope): GenerationOperation | Promise<GenerationOperation>;
   /**
