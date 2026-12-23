@@ -6,7 +6,7 @@ import { renameWithRetry } from "../jsonFile";
 import { delaysFromTable, SHARING_RETRY_LONG_DELAYS_MS } from "../sharingRetry";
 import { ensureExecutable } from "./ensureExecutable";
 import { asarUnpackedPath } from "../shared/asarUnpackedPath";
-import { buildWebmToMp4Args } from "./ffmpegCommandBuilder";
+import { buildWebmToMp4Args } from "./renderFilm";
 import { parseFfmpegProgressChunk, progressFromOutTime } from "./ffmpegProgress";
 import { desktopT } from "../i18n";
 import { ExportCancelledError, isExportCancelledError } from "../shared/contracts/exportTypes";

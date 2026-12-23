@@ -2035,7 +2035,7 @@
         "recording"
       ],
       "reason": "**本地导出录制**状态机，preparing/recording 是 MediaRecorder 的真实阶段，无法映射到任务态。",
-      "site": "src/workbench/export/timelineWebmExport.ts::type:ExportStatus/type-union"
+      "site": "src/workbench/export/timelineFrameCanvas.ts::type:ExportStatus/type-union"
     },
     {
       "members": [

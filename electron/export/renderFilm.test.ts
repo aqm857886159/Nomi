@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ExportProfile } from "./exportTypes";
-import { buildWebmToMp4Args } from "./ffmpegCommandBuilder";
+import { buildWebmToMp4Args } from "./renderFilm";
 
 const standardProfile: ExportProfile = {
   preset: "publish",

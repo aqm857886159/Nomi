@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { TimelineClip, TimelineState, TimelineTransition } from '../timeline/timelineTypes'
-import { drawTimelineFrame, exportTimelineToWebm, renderTimelineFrame } from './timelineWebmExport'
+import { drawTimelineFrame, exportTimelineToWebm, renderTimelineFrame } from './timelineFrameCanvas'
 
 type DrawRecord = { source: string; alpha: number }
 

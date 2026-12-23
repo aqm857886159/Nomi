@@ -7,19 +7,19 @@
   "fact_kind": "rule",
   "migration_status": "converged",
   "owner": {
-    "path": "src/workbench/export/timelineWebmExport.ts",
+    "path": "src/workbench/export/timelineFrameCanvas.ts",
     "symbol": "seekFrame"
   },
   "write_api": [
     {
-      "path": "src/workbench/export/timelineWebmExport.ts",
+      "path": "src/workbench/export/timelineFrameCanvas.ts",
       "symbol": "seekFrame"
     }
   ],
   "forbidden_derivations": [],
-  "parity_test": "src/workbench/export/timelineWebmExport.test.ts",
+  "parity_test": "src/workbench/export/timelineFrameCanvas.test.ts",
   "allowed_consumers": [
-    "src/workbench/export/timelineWebmExport.ts",
+    "src/workbench/export/timelineFrameCanvas.ts",
     "src/workbench/timeline/agent/timelineFrameRead.ts"
   ],
   "since": "2026-12-12",

@@ -1,6 +1,6 @@
 import { previewResultSchema, type TimelineReadInput } from '../../../../electron/shared/agentCapabilities/timelineRead'
 import { SurfacePortWireError } from '../../../../electron/shared/surfacePortBinding'
-import { renderTimelineFrame } from '../../export/timelineWebmExport'
+import { renderTimelineFrame } from '../../export/timelineFrameCanvas'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
 import { selectCompositionAspectRatio } from '../composition'
 import { useWorkbenchStore } from '../../workbenchStore'

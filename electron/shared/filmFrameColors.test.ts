@@ -12,9 +12,9 @@ const sites = [
   ['src/workbench/generationCanvas/nodes/ClipNodePreview.tsx', 'background'],
   ['src/workbench/timeline/TimelineMiniPreview.tsx', 'background gapHint'],
   ['src/workbench/timeline/textOverlayCanvas.ts', 'pill stroke text'],
-  ['src/workbench/export/timelineWebmExport.ts', 'background'],
+  ['src/workbench/export/timelineFrameCanvas.ts', 'background'],
   ['electron/export/ffmpegFiltergraph.ts', 'background background'],
-  ['electron/export/ffmpegCommandBuilder.ts', 'background'],
+  ['electron/export/renderFilm.ts', 'background'],
 ] as const
 
 function checkPaint(source: string, fields: string) {

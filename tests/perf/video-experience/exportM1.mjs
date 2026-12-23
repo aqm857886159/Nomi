@@ -10,7 +10,7 @@ import { evaluateSixWindowQuality, inspectMp4WithFfprobeAndDecode, inspectStream
 
 const { assertValidManifest } = load('../../../electron/export/exportManifest.ts', import.meta.url)
 const { compileFfmpegFiltergraph } = load('../../../electron/export/ffmpegFiltergraph.ts', import.meta.url)
-const { buildWebmToMp4Args } = load('../../../electron/export/ffmpegCommandBuilder.ts', import.meta.url)
+const { buildWebmToMp4Args } = load('../../../electron/export/renderFilm.ts', import.meta.url)
 
 const baseline = 'baseline-blend', prototype = 'proto-xfade-veryfast'
 const normalize709 = 'scale=1920:1080:in_range=auto:out_range=tv:in_color_matrix=bt709:out_color_matrix=bt709'

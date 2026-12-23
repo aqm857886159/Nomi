@@ -5,7 +5,7 @@ import { spawnSync } from "node:child_process";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { resolveFfmpegPath } from "./ffmpegRunner";
 import ffprobeInstaller from "@ffprobe-installer/ffprobe";
-import { buildWebmToMp4Args } from "./ffmpegCommandBuilder";
+import { buildWebmToMp4Args } from "./renderFilm";
 import { compileFfmpegFiltergraph } from "./ffmpegFiltergraph";
 import type { NomiRenderManifestV1 } from "./exportManifest";
 import type { FfmpegTextOverlayInput } from "./ffmpegTextOverlayGraph";

@@ -158,7 +158,7 @@ async function main() {
 
   // 跑的是仓库真正的导出编译器，不是复刻（复刻只能证明复刻是对的）。
   const { compileFfmpegFiltergraph } = await import(pathToFileURL(path.join(repoRoot, 'electron/export/ffmpegFiltergraph.ts')).href)
-  const { buildWebmToMp4Args } = await import(pathToFileURL(path.join(repoRoot, 'electron/export/ffmpegCommandBuilder.ts')).href)
+  const { buildWebmToMp4Args } = await import(pathToFileURL(path.join(repoRoot, 'electron/export/renderFilm.ts')).href)
 
   const workDir = makeTempDir('nomi-overlay-cost-')
   // 导出画幅由真实素材推出来（竖屏成片：宽 = 源高的一半，再按 9:16 推高），不写死。

@@ -12,7 +12,7 @@ type ExportProgressEvent = {
   }
 }
 
-vi.mock('./timelineWebmExport', () => ({
+vi.mock('./timelineFrameCanvas', () => ({
   createTimelineExportFilename: vi.fn(() => 'fallback.webm'),
   downloadTimelineBlob: downloadTimelineBlobMock,
   exportTimelineToWebm: exportTimelineToWebmMock,
