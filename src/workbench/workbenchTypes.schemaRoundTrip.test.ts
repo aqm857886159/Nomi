@@ -3,7 +3,7 @@ import { generateText, getSchema, type AnyExtension, type JSONContent } from '@t
 import type { Mark, MarkType, Node as ProseMirrorNode, NodeType } from '@tiptap/pm/model'
 import StarterKit from '@tiptap/starter-kit'
 import { RICH_TEXT_FEATURE_EXTENSIONS } from './common/useNomiRichTextEditor'
-import { documentPlainText, normalizeWorkbenchContentJson, unreadDocumentContent } from '../../electron/shared/document/documentContent'
+import { documentPlainText, normalizeWorkbenchContentJson, unreadDocumentContent, writeDocumentContent } from '../../electron/shared/document/documentContent'
 
 // 文稿「存盘即归一」的合同：编辑器认得的每一种块、标记、属性，归一之后都还是它，也不会被当成「读不懂」。
 // 清单不手写：从编辑器自己登记的 schema 里取，每一种造一块、每个属性都给一个不是默认的值。新接一个扩展而没教会归一化，
@@ -101,6 +101,19 @@ describe('不认识的内容绝不悄悄丢', () => {
     const content = '第一场\n\n  林岚不敢回头。\r\n雨越下越大。'
     expect(unreadDocumentContent(content)).toBeNull()
     expect(generateText(normalizeWorkbenchContentJson(content), REAL_EDITOR_EXTENSIONS, { blockSeparator: '\n' })).toBe('第一场\n\n  林岚不敢回头。\n雨越下越大。')
+  })
+})
+
+describe('同一段 Markdown，关着项目写和开着写存下来逐字段相同', () => {
+  // 关着写没有编辑器经手；开着写过一遍编辑器（它替每个块补默认属性），存盘再归一。
+  it.each([
+    ['标题', '# 一\n\n###### 六'], ['一段两行，带标记', '一**粗**`码`\n==亮==_斜_'], ['无序列表', '- 甲\n- 乙'], ['有序列表', '3. 甲\n4. 乙'],
+    ['待办', '- [ ] 甲\n- [x] 乙'], ['表格，带空格子', '| 镜 | 秒 |\n| --- | --- |\n| 01 | |'], ['引用，带空行', '> 甲\n>\n> 乙'], ['空引用', '>'],
+    ['代码', '```\nCUT TO:\n```'], ['空代码', '```\n```'], ['分隔线', '---'],
+  ])('%s', (_name, content) => {
+    const closed = writeDocumentContent(undefined, { operation: 'append', content })
+    const open = normalizeWorkbenchContentJson(schema.nodeFromJSON(closed).toJSON())
+    expect(JSON.parse(JSON.stringify(closed))).toStrictEqual(open)
   })
 })
 

@@ -25,7 +25,7 @@ import { emitMcpToolCatalogChanged } from './mcpToolCatalogChanges'
 const settle = async () => { for (let index = 0; index < 5; index += 1) await new Promise<void>((resolve) => setImmediate(resolve)) }
 
 it('projects a successful read and a refused append with their advertised output schemas', async () => {
-  const invoke = vi.fn(async () => ({ text: 'Draft' }))
+  const invoke = vi.fn(async (_method: string) => ({ text: 'Draft' }))
   const nomi = createNomiMcpServer(createTestMcpHost({ invoke, isAppOpen: () => true }))
   const project = vi.spyOn(nomi.server, 'projectCallToolResult')
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair()
@@ -44,7 +44,8 @@ it('projects a successful read and a refused append with their advertised output
     expect(await call('nomi_document_edit', { where: 'end', content: 'More' })).toMatchObject({
       isError: true, structuredContent: { nomiOutcome: { denied: true, nextAction: 'stop' } },
     })
-    expect(invoke).toHaveBeenCalledOnce()
+    // 被拒之前只问过「会写进哪个项目」（确认那句要点名它），没有写。
+    expect(invoke.mock.calls.map(([method]) => method)).toEqual(['document.read', 'document.write-target'])
   } finally {
     await Promise.all([nomi.close(), client.close()])
   }

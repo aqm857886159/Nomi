@@ -10,6 +10,7 @@ import {
   overrideDocumentSessionPort,
   type DocumentSessionPort,
 } from "../project/documentSessionPort";
+import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from "../project/projectSessionTestHarness";
 import { setActiveWorkbenchProjectSaveTarget } from "../project/workbenchProjectSession";
 import type { WorkbenchProjectRecordV1 } from "../project/projectRecordSchema";
 import { handleCapabilityApply } from "./capabilityApplyHandler";
@@ -21,12 +22,16 @@ const originalDocumentId = useWorkbenchStore.getState().activeDocumentId;
 const originalDocuments = useWorkbenchStore.getState().workbenchDocuments;
 let restoreOverride: (() => void) | null = null;
 
-beforeEach(() => {
+let projectSession: ProjectSessionTestHarness;
+beforeEach(async () => {
   persist.mockClear();
+  projectSession = createProjectSessionTestHarness();
+  await projectSession.open(PROJECT);
   setActiveWorkbenchProjectSaveTarget({ projectId: PROJECT, canPersist: () => true, persist });
 });
 afterEach(() => {
   setActiveWorkbenchProjectSaveTarget(null);
+  projectSession.dispose();
   restoreOverride?.();
   restoreOverride = null;
   useWorkbenchStore.setState({ activeDocumentId: originalDocumentId, workbenchDocuments: originalDocuments });
@@ -123,11 +128,11 @@ describe("document.write renderer capability boundary", () => {
     expect(order).toEqual(["written", "saved"]);
   });
 
-  it.each([
+  it.each<readonly [string, () => Promise<WorkbenchProjectRecordV1 | null>]>([
     ["the save fails", async () => { throw new Error("disk full"); }],
     ["nothing was saved", async () => null],
     ["another project was saved", async () => ({ id: "project-2", revision: 8 }) as WorkbenchProjectRecordV1],
-  ] as const)("never answers applied when %s", async (_label, outcome) => {
+  ])("never answers applied when %s", async (_label, outcome) => {
     restoreOverride = overrideDocumentSessionPort(fakePort());
     useWorkbenchStore.setState({ activeDocumentId: "document-live" });
     persist.mockImplementationOnce(outcome);

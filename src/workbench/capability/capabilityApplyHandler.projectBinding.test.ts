@@ -12,6 +12,7 @@ import { HAND_OVER_SHOTS_OP } from '../../../electron/shared/contracts/canvasHan
 import { bindConfirmDialogHost, type DialogRequest } from '../../design/confirmDialogStore'
 import { useSpendConfirmStore } from '../generationCanvas/spend/spendConfirm'
 import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from '../project/projectSessionTestHarness'
+import { setActiveWorkbenchProjectSaveTarget } from '../project/workbenchProjectSession'
 import { handleCapabilityApply } from './capabilityApplyHandler'
 
 vi.mock('../timeline/agent/phase4CapabilityTargets', () => ({
@@ -31,10 +32,12 @@ let projectSession: ProjectSessionTestHarness
 async function openProject(projectId: string | null): Promise<void> {
   if (projectId) await projectSession.open(projectId)
   else projectSession.close()
+  // 真窗口打开项目时同时接上它的自动保存：没人存盘的窗口也不算开着（写了落不了盘）。
+  setActiveWorkbenchProjectSaveTarget(projectId ? { projectId, canPersist: () => true, persist: async () => null } : null)
 }
 
 beforeEach(() => { vi.clearAllMocks(); projectSession = createProjectSessionTestHarness() })
-afterEach(() => projectSession.dispose())
+afterEach(() => { setActiveWorkbenchProjectSaveTarget(null); projectSession.dispose() })
 
 describe('MCP lease project binding at the renderer capability boundary', () => {
   it.each([
