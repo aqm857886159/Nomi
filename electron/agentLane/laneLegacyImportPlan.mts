@@ -178,10 +178,15 @@ function pairSafe(operations: LegacyAppendOperation[], items: readonly LegacyIte
   });
 }
 
-function partCount(op: LegacyAppendOperation): number {
-  if (op.type === 'custom') return 1;
-  if (op.message.role !== 'assistant') return 1;
-  return op.message.content.length + (op.message.stopReason === 'error' && op.message.errorMessage ? 1 : 0);
+function countExpectedParts(operations: readonly LegacyAppendOperation[]): number {
+  const seen = new Set<string>();
+  return operations.reduce((sum, op) => {
+    if (op.type === 'custom') return sum + 1;
+    if (op.message.role === 'toolResult') return sum + (seen.has(op.message.toolCallId) ? 0 : 1);
+    if (op.message.role !== 'assistant') return sum + 1;
+    for (const block of op.message.content) if (block.type === 'toolCall') seen.add(block.id);
+    return sum + op.message.content.length + (op.message.stopReason === 'error' && op.message.errorMessage ? 1 : 0);
+  }, 0);
 }
 
 export function planLegacyImport(sources: readonly LegacySource[], binding: ProjectBinding, labels: LegacyImportLabels): {
@@ -201,7 +206,7 @@ export function planLegacyImport(sources: readonly LegacySource[], binding: Proj
     const operations = pairSafe(conversation.items.flatMap(item => conversation.format === 'host' ? hostItem(item, labels)
       : conversation.format === 'pi' ? piItem(item, conversation, labels) : sdkItem(item)), conversation.items);
     conversations.push({ sourceKind: source.kind, key: conversation.key, operations,
-      expectedParts: operations.reduce((sum, operation) => sum + partCount(operation), 0), sourceItems: conversation.items.length,
+      expectedParts: countExpectedParts(operations), sourceItems: conversation.items.length,
       facts: { arrayOrder: conversation.format === 'host',
         summaries: operations.some(op => op.type === 'custom' && legacyRecord(op.data)?.reason === 'legacy-summary'),
         archivedItems: operations.some(op => op.type === 'custom'),
