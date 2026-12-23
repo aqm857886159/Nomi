@@ -191,7 +191,7 @@
     },
     {
       "id": "slash.placeholder-hint",
-      "label": "空框占位提示：「打 @ 引用参考，打 / 插入提示词或工具」",
+      "label": "画布空框按节点类型展示内容占位词（12-23 方案 B，@ 改为常驻按钮）",
       "anchor": "[data-board=\"slash.placeholder-hint\"]",
       "status": "implemented",
       "owner": "#2108",
@@ -259,7 +259,8 @@
     {
       "place": "画布节点生成框",
       "files": [
-        "src/workbench/generationCanvas/nodes/NodeGenerationComposer.tsx"
+        "src/workbench/generationCanvas/nodes/NodeGenerationComposer.tsx",
+        "src/workbench/generationCanvas/nodes/useNodeMentionSource.ts"
       ],
       "board": "PromptSlashMenu",
       "element": "slash.canvas.groups"
