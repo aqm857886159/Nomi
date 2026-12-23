@@ -17,7 +17,7 @@
 //      已暂停 / 已取消一律不管（#934 只给「暂停中」开了口子），于是取消后的慢镜头、已暂停里点「重新取回」的那一镜
 //      钱花了、片出了，没人去取。现在三处都只问这里；派不派新活仍由调度派生按 Run 状态判，这里不管。
 import type { ProductionCommandEffect } from "./productionRunReducer";
-import type { ProductionRun, ProductionRunStatus, ProductionRunStop, RunCommand } from "./productionRunTypes";
+import type { ProductionRun, ProductionRunStatus, ProductionRunStop, ProductionRunStopReason, RunCommand } from "./productionRunTypes";
 import { transitionRun } from "./productionRunState";
 import { isStoppedRunStatus, parseRunStopReason } from "../shared/productionRunStop";
 import { isProductionJobInFlight, productionJobPhase } from "../shared/productionShotPhase";

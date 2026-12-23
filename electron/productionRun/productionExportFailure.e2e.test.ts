@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { EXPORT_GATE_ID, writeAwaitingExportRun } from '../../tests/ux/_awaitingExportRun.mjs'
 import { handleCapabilityApply } from '../../src/workbench/capability/capabilityApplyHandler'
 import { buildProductionRunView } from '../../src/workbench/production/productionRunView'
-import type { TimelineState } from '../../src/workbench/timeline/timelineTypes'
+import { loadTimeline } from '../../src/workbench/timeline/kernel/timelineSavedForm'
 import { useWorkbenchStore } from '../../src/workbench/workbenchStore'
 import { ExportFailedError } from '../shared/contracts/exportTypes'
 import { createProductionRunRepository } from './productionRunRepository'
@@ -18,18 +18,17 @@ const RUN = 'run-export'
 const SECONDS = 5
 
 /** 六镜各 5 秒、一条字幕、两处转场：制作流程要求的最小成片。每镜都还挂着网页链接。 */
-function film(): TimelineState {
+function film() {
   const clips = Array.from({ length: 6 }, (_, index) => ({
     id: `c${index + 1}`, type: 'video' as const, sourceNodeId: `n${index + 1}`, label: `海边${index + 1}`, url: `https://cdn.test/${index + 1}.mp4`,
     startFrame: index * SECONDS * 24, endFrame: (index + 1) * SECONDS * 24, frameCount: SECONDS * 24, offsetStartFrame: 0, offsetEndFrame: 0,
   }))
-  return {
-    ...useWorkbenchStore.getState().timeline,
+  return loadTimeline({
     fps: 24,
-    tracks: [{ id: 'videoTrack', type: 'visual', label: 'video', clips }],
+    tracks: [{ id: 'videoTrack', type: 'video', clips }],
     textClips: [{ id: 't1', text: '到海边了', startFrame: 0, endFrame: 48, style: 'caption' }],
     transitions: [{ fromClipId: 'c1', toClipId: 'c2', type: 'dissolve', durationFrames: 6 }, { fromClipId: 'c3', toClipId: 'c4', type: 'dissolve', durationFrames: 6 }],
-  } as TimelineState
+  }).timeline
 }
 
 describe('制作流程导出没做出来', () => {
