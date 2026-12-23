@@ -1,0 +1,12 @@
+Creative Commons Attribution 4.0 International (CC BY 4.0)
+
+Copyright Google LLC
+
+Source: https://docs.cloud.google.com/gemini/platform/models/video/video-gen-prompt-guide
+Notice from page footer (verified 2026-12-23):
+"Except as otherwise noted, the content of this page is licensed under the
+Creative Commons Attribution 4.0 License (https://creativecommons.org/licenses/by/4.0/),
+and code samples are licensed under the Apache 2.0 License."
+
+Adaptations by Nomi: Converted HTML guide body to Markdown, stripped site chrome/navigation,
+added Nomi frontmatter and model-parameter disclaimer, and indexed as search-only Tier 1.

@@ -119,6 +119,7 @@ function resolveActionLabel(
   if (action.kind === 'return_to_export') return t('taskCenter.exportJob.returnToExport')
   if (action.kind === 'make_sample_hd') return t('generationCommon.sample.makeFinal')
   if (action.kind === 'retry_generation' || action.kind === 'retry_sample_final') return t('taskCenter.row.retry')
+  if (action.kind === 'fix_failure') return narrateErrorActionLabel(action.lead, 'primary')
   if (action.kind === 'recover_generation') return t('generationCommon.production.runAction.retry-retrieval')
   return row.cancel === 'free' ? t('taskCenter.row.cancel') : t('taskCenter.row.interrupt')
 }
@@ -169,7 +170,10 @@ export function TaskRow({
   // 失败行：次数跟在「仍要重试」同一行末尾，原因行只放原因（窄宽英文下不会落出单独一行的碎点）。
   const attemptsOnActionLine = failed ? attemptsLabel : null
   const isPrimaryAction = row.action?.kind === 'make_sample_hd'
-  const lead = row.action?.kind === 'retry_generation' && onLead ? row.action.lead : undefined
+  const leadAction = row.action?.kind === 'retry_generation' || row.action?.kind === 'fix_failure' ? row.action : undefined
+  const lead = onLead ? leadAction?.lead : undefined
+  // 领头动作旁那颗「仍要重试」只在表里给了重试时才有。
+  const retryBeside = lead && leadAction?.kind === 'retry_generation' ? onAction : undefined
   const clockNow = now ?? Date.now()
   const relativeTime = isGeneration && row.timestamp && row.group === 'done'
     ? formatUsageAgo(row.timestamp, clockNow, i18n.language, t('taskCenter.row.justNow'))
@@ -271,24 +275,24 @@ export function TaskRow({
             ) : null}
           </div>
 
-          {(lead && onAction) || attemptsOnActionLine ? (
+          {retryBeside || attemptsOnActionLine ? (
             <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5">
-              {lead && onAction ? (
+              {retryBeside ? (
                 <WorkbenchButton
                   size="xs"
                   variant="text"
                   data-task-action="retry_generation"
                   onClick={(event) => {
                     event.stopPropagation()
-                    onAction()
+                    retryBeside()
                   }}
                 >
-                  {narrateErrorActionLabel('retry', 'secondary')}
+                  {narrateErrorActionLabel('retry', 'secondary', leadAction?.leadContext ? { context: leadAction.leadContext } : undefined)}
                 </WorkbenchButton>
               ) : null}
               {attemptsOnActionLine ? (
                 <>
-                  {lead && onAction ? <span aria-hidden="true" className="text-micro text-nomi-ink-40">·</span> : null}
+                  {retryBeside ? <span aria-hidden="true" className="text-micro text-nomi-ink-40">·</span> : null}
                   <span data-task-attempt-count className="text-micro text-nomi-ink-60">{attemptsOnActionLine}</span>
                 </>
               ) : null}
@@ -327,7 +331,7 @@ export function TaskRow({
                 }}
                 className="shrink-0"
               >
-                {narrateErrorActionLabel(lead, 'primary')}
+                {narrateErrorActionLabel(lead, 'primary', leadAction?.leadContext ? { context: leadAction.leadContext } : undefined)}
               </WorkbenchButton>
             ) : row.action && onAction ? (
               <RowActionHint hint={row.action.kind === 'recover_generation' ? t('taskCenter.row.recoverHint') : undefined}>
