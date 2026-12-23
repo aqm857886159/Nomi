@@ -71,7 +71,7 @@ metadata:
           - kind: video
             family: seedance
       - id: assemble
-        goal: 把生成好的镜头按镜序排到时间轴，节奏收紧、CTA 收尾，准备预览导出。
+        goal: 剪辑时间轴已有片段，收紧前 3 秒钩子，保留 CTA 收尾，准备预览导出。
         tools:
           - look_at_canvas
           - read_timeline
@@ -99,7 +99,7 @@ metadata:
         url: https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/brand-promo/SKILL.md
         revision: 7a072f12d4e35d1bf341403d942e5c0c702e6c7b
         author: Nomi contributors
-        changes: Nomi adds library presentation metadata; the skill body is unchanged.
+        changes: Nomi adds library metadata and clarifies timeline handoff.
         evidence:
         - https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/brand-promo/SKILL.md
       preview:
@@ -123,7 +123,7 @@ license: AGPL-3.0-only
 2. **storyboard 拆镜头** —— 基于已确认脚本，用 `draft_shots` 一次产出整份分镜方案，交给用户审阅。
 3. **build 落画布** —— 用户确认方案后，用 `draft_shots` 把镜头排成节点、`arrange_canvas` 把产品/风格锚连成参考边。
 4. **generate 生成** —— 用 `generate` 按波次生成：先生成产品参考图锁住一致性，再出各镜关键帧与视频。
-5. **assemble 排时间轴** —— 先用 `read_timeline` 查看当前时间轴状态，再用 `edit_timeline` 把已生成的镜头按镜序排入时间轴，收紧前 3 秒钩子与收尾行动号召的节奏。
+5. **assemble 剪辑** —— 用 `read_timeline` 核对片段。缺镜头请用户先添加，再重读；用 `edit_timeline` 移动或修剪已有片段。
 
 ## 按需查阅方法论技能
 
@@ -178,10 +178,10 @@ anchors（跨镜头一致）：
 
 ## 视频剪辑
 
-- 按镜序（shotIndex）排到时间轴，**整体收紧到 15–30 秒**，广告不拖。
+- 核对镜序（shotIndex），**整体收紧到 15–30 秒**，广告不拖。
 - 钩子镜留足（别被切短），卖点镜可快切，CTA 尾镜给足停留让人记住品牌。
-- 音乐/节拍若有，卡点对齐镜头切换（本阶段先排片占位，配乐是后续）。
-- 排完提示用户去预览区看流，确认后进导出。
+- 已有音乐时，切点对齐节拍；配乐另做。
+- 剪完请用户预览，确认后再导出。
 
 ## 输入
 
