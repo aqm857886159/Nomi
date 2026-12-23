@@ -178,15 +178,11 @@ function pairSafe(operations: LegacyAppendOperation[], items: readonly LegacyIte
   });
 }
 
-function countExpectedParts(operations: readonly LegacyAppendOperation[]): number {
-  const seen = new Set<string>();
-  return operations.reduce((sum, op) => {
-    if (op.type === 'custom') return sum + 1;
-    if (op.message.role === 'toolResult') return sum + (seen.has(op.message.toolCallId) ? 0 : 1);
-    if (op.message.role !== 'assistant') return sum + 1;
-    for (const block of op.message.content) if (block.type === 'toolCall') seen.add(block.id);
-    return sum + op.message.content.length + (op.message.stopReason === 'error' && op.message.errorMessage ? 1 : 0);
-  }, 0);
+function countExpectedParts(ops: readonly LegacyAppendOperation[], seen = new Set<string>()): number {
+  return ops.reduce((s, op) => op.type !== 'message' || (op.message.role !== 'assistant' && op.message.role !== 'toolResult') ? s + 1
+    : op.message.role === 'toolResult' ? s + Number(!seen.has(op.message.toolCallId))
+    : (op.message.content.forEach(b => b.type === 'toolCall' && seen.add(b.id)),
+      s + op.message.content.length + Number(op.message.stopReason === 'error' && !!op.message.errorMessage)), 0);
 }
 
 export function planLegacyImport(sources: readonly LegacySource[], binding: ProjectBinding, labels: LegacyImportLabels): {
