@@ -90,7 +90,7 @@ export function PromptPreviewOverlay({ prompt, originRect, onClose, onAddToCanva
     window.setTimeout(onClose, EXIT_MS)
   }, [closing, mapToOrigin, onClose])
 
-  useModalInputLayer(true, null, { onEscape: close })
+  useModalInputLayer(true, null, { onEscape: close, priority: NOMI_OVERLAY_Z_INDEX.applicationModal })
 
   const handleAdd = () => {
     onAddToCanvas(prompt)

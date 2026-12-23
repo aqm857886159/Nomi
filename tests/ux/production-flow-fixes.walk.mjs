@@ -19,6 +19,7 @@
 // 中文走完主路径；要看文案的那几步同时切到英文再拍一张（英文界面里不许出现中文、不许出现主进程英文原话以外的拼接）。
 import fs from 'node:fs'
 import path from 'node:path'
+import { require as tsxRequire } from 'tsx/cjs/api'
 
 import { DEFAULT_TIMEOUT_MS, clickOrFail, expect, screenshotSettled, waitForVisualQuiescence } from './_assert.mjs'
 import { bringNodeIntoView, findCanvasBlankPoint, findNodeHitPoint } from './_canvasHit.mjs'
@@ -36,11 +37,15 @@ const SCENARIO = process.env.NOMI_PFF_SCENARIO || 'checkpoint'
 const SCENARIOS = new Set(['checkpoint', 'anchor-fail', 'pause-settle', 'pause-resume-early', 'upgrade-open', 'consent-late-release', 'consent-late-resume'])
 if (!SCENARIOS.has(SCENARIO)) throw new Error(`NOMI_PFF_SCENARIO 只认 ${[...SCENARIOS].join(' / ')}`)
 
-const imageShot = (n, prompt) => ({ title: `镜${n}`, prompt, taskKind: 'text_to_image', modelId: FIXTURE_APIMART_MODEL, providerId: FIXTURE_APIMART_VENDOR })
+const { SEEDANCE_2_0 } = tsxRequire('../../electron/catalog/apimartVideosSeedance.ts', import.meta.url)
+const { modelHandleOf } = tsxRequire('../../electron/shared/agentCapabilities/modelHandle.ts', import.meta.url)
+const imageModel = modelHandleOf({ vendor: FIXTURE_APIMART_VENDOR, modelId: FIXTURE_APIMART_MODEL })
+const videoModel = modelHandleOf({ vendor: FIXTURE_APIMART_VENDOR, modelId: SEEDANCE_2_0.modelKey })
+const imageShot = (n, prompt) => ({ title: `镜${n}`, prompt, taskKind: 'text_to_image', model: imageModel })
 const harborShots = [
   { ...imageShot(0, '清晨的渔港全景，薄雾'), title: '渔港参考', role: 'anchor', storyboard: { kind: 'scene', carrier: 'visual' } },
   ...['清晨渔港，小船轻晃', '码头上一只猫晒太阳'].map((prompt, index) => ({ title: `镜${index + 1}`, prompt,
-    taskKind: 'text_to_video', modelId: 'doubao-seedance-2.0', providerId: FIXTURE_APIMART_VENDOR,
+    taskKind: 'text_to_video', model: videoModel,
     parameters: { duration: 4, resolution: '480p', generate_audio: false },
   })),
 ]
@@ -292,7 +297,7 @@ async function verifyDirectHandover(win, projectId) {
   const direct = await present(walk, win, {
     waitForCard: false,
     shots: tag => ['海面上的渔船', '码头上的海鸥'].map((prompt, index) => ({
-      title: `${tag} 镜${index + 1}`, prompt, taskKind: 'text_to_image', model: `${FIXTURE_APIMART_MODEL}@${FIXTURE_APIMART_VENDOR}`,
+      title: `${tag} 镜${index + 1}`, prompt, taskKind: 'text_to_image', model: imageModel,
     })),
   })
   await recorded(direct.turnDone.received, '直接生成完成逐镜交接', stationTimeout({ operations: 6 }))
