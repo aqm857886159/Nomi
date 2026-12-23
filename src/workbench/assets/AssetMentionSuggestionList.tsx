@@ -43,7 +43,7 @@ export function MentionContent({ item }: { item: MentionSuggestionItem }) {
   return (
     <>
       <span className={cn('relative size-7 shrink-0 select-none overflow-hidden rounded-nomi-sm bg-nomi-ink-05 flex items-center justify-center')} aria-hidden>
-        <AssetThumb asset={displayAsset(item.url, item.kind ?? 'image', item.label, item.thumbnailUrl)} playSize={12} />
+        <AssetThumb asset={displayAsset(item.url, item.kind ?? 'image', item.label, item.thumbnailUrl)} playSize={12} tiny />
       </span>
       <span className={cn('min-w-0 flex-1 truncate text-micro leading-none text-nomi-ink-80')}>{item.label}</span>
       {item.group === 'current' ? (

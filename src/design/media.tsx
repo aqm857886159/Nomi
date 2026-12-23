@@ -22,6 +22,8 @@ export type NomiImageProps = Omit<React.ImgHTMLAttributes<HTMLImageElement>, 'sr
   eager?: boolean
   /** 失败占位的短文案（默认「加载失败」）。参考图等语境可换成「图已失效」这类可理解的表述。 */
   fallbackLabel?: string
+  /** 小格子（十几像素）放不下「图标 + 短文案」：传了就只画这么大的图标，文案只进 title / aria-label。 */
+  fallbackIconSize?: number
   /** 失败占位的 hover 详情（默认带失败 URL）。语境方可给「怎么办」的可行动提示。 */
   fallbackTitle?: string
 }
@@ -35,6 +37,7 @@ export function NomiImage({
   draggable = false,
   onError,
   fallbackLabel,
+  fallbackIconSize,
   fallbackTitle,
   ...rest
 }: NomiImageProps): JSX.Element {
@@ -56,8 +59,8 @@ export function NomiImage({
           (resolvedSrc ? t('media.imageLoadFailedWithSource', { source: resolvedSrc }) : t('media.noImage'))
         }
         aria-label={fallbackLabel ?? t('media.imageLoadFailed')}>
-        <IconPhoto size={18} stroke={1.6} />
-        <span className='text-body-sm'>{fallbackLabel ?? t('media.loadFailed')}</span>
+        <IconPhoto size={fallbackIconSize ?? 18} stroke={1.6} />
+        {fallbackIconSize === undefined ? <span className='text-body-sm'>{fallbackLabel ?? t('media.loadFailed')}</span> : null}
       </div>
     )
   }

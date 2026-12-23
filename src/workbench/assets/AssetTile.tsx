@@ -156,7 +156,7 @@ function RemoveButton({ label, onRemove }: { label: string; onRemove: () => void
 }
 
 // 形态自明的内层渲染,被 56px 参考块和 48px picker 项共用(单一真相源,避免两份渲染逻辑)。
-export function AssetThumb({ asset, playSize = 22 }: { asset: AssetRef; playSize?: number }): JSX.Element {
+export function AssetThumb({ asset, playSize = 22, tiny = false }: { asset: AssetRef; playSize?: number; /** 十几像素的小格子：失效占位只画图标 */ tiny?: boolean }): JSX.Element {
   const { t } = useTranslation()
   if (asset.kind === 'audio') {
     return (
@@ -192,6 +192,7 @@ export function AssetThumb({ asset, playSize = 22 }: { asset: AssetRef; playSize
       // 参考语境的失效占位说「怎么办」：泛化的「加载失败」会被当成无害缩略图问题忽略，
       // 而这张图随后就是发不出去（预览与发送同一份 URL 口径）。
       fallbackLabel={t('assetLibrary.expiredReference')}
+      fallbackIconSize={tiny ? playSize + 2 : undefined}
       fallbackTitle={t('assetLibrary.expiredReferenceDetail', { url: asset.renderUrl })}
     />
   )
