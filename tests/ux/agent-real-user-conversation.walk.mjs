@@ -399,7 +399,8 @@ try {
   expect(deleteCardText, 'v4 已删除详情折叠，动作不能退化成通用摘要').not.toContain('查看细节')
   const summaryLine = approval.locator(SLOT_SUMMARY).first()
   await expect(summaryLine, '摘要那一行本身必须可见').toBeVisible()
-  await expect(summaryLine, '摘要必须报出这次要删几个对象').toContainText('1 个对象')
+  await expect(summaryLine, '摘要必须写出删的是哪一张（有镜号说镜号，没有用节点名），不是只报个数').toContainText(/多余的一个|镜头\s*0?3/)
+  await expect(summaryLine).not.toContainText('个对象')
   await expect(summaryLine, '模型给的理由必须在静息态就读得到，而不是折叠一层之下')
     .toContainText('这个镜头用不上')
   const restingSummary = (await summaryLine.innerText()).trim()
@@ -424,7 +425,7 @@ try {
   await expect(canvas.locator(TOOL_RECEIPT).last(), '工具行必须叫它「删除镜头卡」，而不是一句通用的「查看细节」')
     .toContainText('删除镜头卡')
   await walk.snap('08-irreversible-applied')
-  note('irreversible 只给「确认（仅这一次）」；卡片报出「1 个对象」，工具行叫它「删除镜头卡」')
+  note('irreversible 只给「确认（仅这一次）」；卡片写出删的是哪一张，工具行叫它「删除镜头卡」')
 
   const refillCall = walk.fixture.expectText({
     label: 'canvas turn 3 writes again under safe-auto',

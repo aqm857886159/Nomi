@@ -71,7 +71,14 @@ const timeline = {
 }
 
 const workbenchDocument = { version: 1, title: projectName, updatedAt: 1, contentJson: { type: 'doc', content: [] } }
-const generationCanvas = { nodes: [], edges: [], selectedNodeIds: [], groups: [] }
+// 画布上一个还没上轨的镜头，成片是真视频（15 秒）：放镜头、换镜头要真去打开它量长度。
+fs.mkdirSync(path.join(projectRoot, 'assets', 'imported'), { recursive: true })
+fs.copyFileSync(path.join(repoRoot, 'tests/ux/fixtures/canvas-follow-hand-1080p15.mp4'), path.join(projectRoot, 'assets', 'imported', 'spare.mp4'))
+const spareShot = {
+  id: 'node-spare', title: '备选', kind: 'video', categoryId: 'shots', status: 'success', position: { x: 0, y: 0 }, size: { width: 280, height: 190 },
+  result: { id: 'node-spare-r1', type: 'video', url: `nomi-local://asset/${projectId}/assets/imported/spare.mp4`, createdAt: 1, versionNo: 1 },
+}
+const generationCanvas = { nodes: [spareShot], edges: [], selectedNodeIds: [], groups: [] }
 const payload = { workbenchDocument, timeline, generationCanvas, storyboardPlan: null, storyboardPlanCommitted: false }
 const project = {
   id: projectId, name: projectName, version: 2, createdAt: 1, updatedAt: 1, savedAt: 1, revision: 1,
@@ -239,6 +246,42 @@ try {
     { message: '撤销必须把时间轴还原', timeout: DEFAULT_TIMEOUT_MS }).toBe(240)
   await screenshotSettled(win, { path: path.join(shotsDir, '04-undone.png') })
   await expectAbsent(approval, { provenBy: approvalProof, message: '已处理的审批卡不该还能再点' })
+
+  // 放镜头、插镜头、换镜头：各一次调用。盘上的位置、模型收到的回执、撤销三处都要对。
+  const pictures = async () => (await persistedTimeline()).tracks.flatMap((track) => track.clips).map((clip) => [clip.sourceNodeId, clip.startFrame, clip.endFrame, clip.offsetStartFrame]).sort((left, right) => left[1] - right[1])
+  const captionSpan = async () => (await persistedTimeline()).textClips.map((clip) => [clip.startFrame, clip.endFrame])
+  const shotsBefore = await pictures()
+  const shotEdits = [
+    {
+      name: 'append', prompt: '把备选的前 3 秒接到片尾', operation: { kind: 'place', items: [{ sourceId: 'node-spare', sourceEndFrame: 90 }] },
+      line: planLine('place', { clip: '备选', start: '0:12.00', end: '0:15.00' }), receipt: ['"startFrame":360,"endFrame":450'],
+      pictures: [...shotsBefore, ['node-spare', 360, 450, 0]], caption: [120, 180],
+    },
+    {
+      name: 'insert', prompt: '把备选的前 3 秒插到推门近景前面', operation: { kind: 'place', items: [{ sourceId: 'node-spare:node-spare-r1', sourceEndFrame: 90 }], beforeClipId: 'clip-b' },
+      line: planLine('place', { clip: '备选', start: '0:04.00', end: '0:07.00' }), receipt: ['"pushed":[{"clipId":"clip-b","startFrame":210,"wasStartFrame":120}', '"captionsMoved":[{"clipId":"caption-2","startFrame":210,"wasStartFrame":120}'],
+      pictures: [['node-clip-a', 0, 120, 20], ['node-spare', 120, 210, 0], ['node-clip-b', 210, 330, 0], ['node-clip-c', 330, 450, 15]], caption: [210, 270],
+    },
+    {
+      name: 'replace', prompt: '推门近景换成备选，从第 1 秒放起', operation: { kind: 'replace', clipId: 'clip-b', sourceId: 'node-spare-r1', sourceStartFrame: 30 },
+      line: planLine('replace', { clip: '推门近景', source: '备选' }), receipt: ['"op":"replace","clipId":"clip-b","sourceId":"node-spare","startFrame":120,"endFrame":240'],
+      pictures: [['node-clip-a', 0, 120, 20], ['node-spare', 120, 240, 30], ['node-clip-c', 240, 360, 15]], caption: [120, 180],
+    },
+  ]
+  for (const [index, edit] of shotEdits.entries()) {
+    const planToolId = `walk-shot-${edit.name}`
+    const landed = await proposePlan({ prompt: edit.prompt, readToolId: `walk-read-${edit.name}`, planToolId, plan: { summary: edit.prompt, operations: [edit.operation] }, doneText: `WALK_SHOT_${edit.name}` })
+    await expect(approval, `${edit.name}：确认卡要说清放了什么、放在哪`).toContainText(edit.line)
+    await clickOrFail(approval.locator(INTERVENTION_CONFIRM), `应用 ${edit.name}`, { noWaitAfter: true })
+    const wire = await recorded(landed.received, `${edit.name} 的结果回到模型`)
+    for (const part of ['"applied":true', ...edit.receipt]) expect(toolResultText(wire.body, planToolId), `${edit.name}：回执要写明落在哪、动了谁`).toContain(part)
+    await expect.poll(pictures, { message: `${edit.name}：盘上的画面要落在该在的位置`, timeout: DEFAULT_TIMEOUT_MS }).toEqual(edit.pictures)
+    expect(await captionSpan(), `${edit.name}：字幕要跟着自己那一镜`).toEqual([edit.caption])
+    await expect(win.locator(PREVIEW_PANEL)).toContainText(`WALK_SHOT_${edit.name}`)
+    await screenshotSettled(win, { path: path.join(shotsDir, `04-shot-${index + 1}-${edit.name}.png`) })
+    await clickOrFail(receipt.getByRole('button', { name: copy('common.undo') }).first(), `撤销 ${edit.name}`)
+    await expect.poll(pictures, { message: `${edit.name}：撤销要整批还原`, timeout: DEFAULT_TIMEOUT_MS }).toEqual(shotsBefore)
+  }
 
   // Review a collision, patch the new title and remove a different caption in one undoable plan.
   const beforeVisual = await persistedTimeline()

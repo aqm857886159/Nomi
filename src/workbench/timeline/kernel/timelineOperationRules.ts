@@ -27,8 +27,8 @@ type HostOperations = {
   /** 多选一起拖：几段的相对位置不变，碰到没选中的片段就停。 */
   shift: { clipIds: readonly string[]; deltaFrame: number }
   'mute-track': { trackId: string; muted: boolean }
-  /** 放上时间轴。位置被占时：滑到最近的空位（默认）、拒绝，或插进来（落在片段里就插在近的那条边），把后面的往后推到刚好放得下。 */
-  place: PlaceInOrder | { clips: readonly TimelinePlacement[]; textClips?: readonly TimelineTextClip[]; transitions?: readonly TimelineTransition[]; whenOccupied?: 'slide' | 'refuse' | 'push' }
+  /** 放上时间轴。一串连着插进次序里；或各放各的，位置被占时滑到最近的空位（默认）或拒绝。 */
+  place: PlaceInOrder | { clips: readonly TimelinePlacement[]; textClips?: readonly TimelineTextClip[]; transitions?: readonly TimelineTransition[]; whenOccupied?: 'refuse' }
   /** 换素材：换上备好的一段（从它的 offsetStartFrame 放起），或同一条素材改从第几帧放起。 */
   replace: { clipId: string } & ({ clip: TimelineClip; /** 新素材不够长：拒绝（默认），或缩短这一段（重新生成的结果一定要换上）。 */ whenShort?: 'shorten' } | { sourceStartFrame: number })
 }
@@ -117,13 +117,6 @@ function dropBrokenSeams(before: TimelineState, after: TimelineState, notes: Not
   return { ...after, transitions }
 }
 
-/** 抽出一段，插到某一帧前面：补上它原来空出的位置，再把落点起的推开它自己那么长。手拖和「排在哪一段前面」共用。 */
-function reorder(clip: TimelineClip, covers: readonly Span[], before: number): { at: number; time: TimeMap } {
-  const close = closeTime(uncovered(clip, covers))
-  const at = close(before)
-  return { at, time: (frame) => openTime(at, clip.endFrame - clip.startFrame)(close(frame)) }
-}
-
 /** 点名的那一段画面从第几帧开始。声音没有先后，不能当参照。 */
 function frameBefore(timeline: TimelineState, pictures: readonly Span[], clipId: string): number {
   const { clip } = requireClip(timeline, clipId, 'operation.beforeClipId')
@@ -182,27 +175,35 @@ function placeInOrder(timeline: TimelineState, { sequence, beforeClipId, startFr
 }
 
 /**
- * 按序插入：把一段放到某一帧的唯一规则。
- *  - 落点是空位，或它本来就是最后一段往后拖：原样放下，别的不动。
- *  - 压到别的片段，或到了片尾（正好等于片尾也算）：按中心越过了几个邻居的中点决定排在第几位。
- *    次序没变：停在前后两段之间离落点最近的空位，别的不动。
- *    次序变了：补上它原来空出的位置，后面的整体后推。只补、只推它自己那段长度，别处已有的空位一帧不动。
- * time 是同一次补和推的新旧对照：这条轨照它排，别的轨也照它跟。
+ * 把一段排到第 index 位，停在前后两段之间离 wanted 最近的地方。手拖和「排在哪一段前面」共用。
+ *  - 次序没变：别的不动。次序变了：收掉它空出来的时间，再在它停下的地方插进同样长的时间；换到最后就紧接着前一段。
+ *  - 所以片尾不动，总空位不变。只有挪的本来就是最后一段时例外：片尾由它自己定，它前面的空位会变。
+ *  - 老项目里叠着的几段当一整段算：让到放得下它为止，不会插进一叠中间。
+ * time 是同一次收和插的新旧对照：这条轨照它排，别的轨也照它跟。
+ */
+function reorder(clip: TimelineClip, blocks: readonly Span[], index: number, wanted: number): { stays: boolean; at: number; time: TimeMap } {
+  const duration = clip.endFrame - clip.startFrame
+  const stays = index === blocks.filter((block) => block.startFrame < clip.startFrame).length
+  const close = closeTime(stays ? [] : uncovered(clip, blocks))
+  const low = index > 0 ? close(blocks[index - 1].endFrame) : 0
+  const next = index < blocks.length ? close(blocks[index].startFrame) : stays ? Number.MAX_SAFE_INTEGER : low
+  const room = Math.max(0, clip.endFrame - close(clip.endFrame), low + duration - next)
+  const at = Math.max(low, Math.min(next + room - duration, wanted))
+  return { stays, at, time: (frame) => openTime(at, room)(close(frame)) }
+}
+
+/**
+ * 把一段放到某一帧：落点是空位就原样放下，别的不动。压到别的片段，或到了片尾（正好等于片尾也算），看它的边到没到邻居的中点，
+ * 到了就排到那一侧，正好压在中点上也算到了。往后挪看末尾，往前挪看开头。
  */
 function insertInOrder(clips: readonly TimelineClip[], clip: TimelineClip, startFrame: number): { clips: TimelineClip[]; time?: TimeMap } {
-  const duration = clip.endFrame - clip.startFrame
+  const endFrame = startFrame + clip.endFrame - clip.startFrame
   const others = clips.filter((item) => item.id !== clip.id)
-  const free = others.every((item) => startFrame >= item.endFrame || item.startFrame >= startFrame + duration)
-  const wasLast = others.every((item) => item.startFrame < clip.startFrame)
-  if (free && (startFrame < lastEndOf(others) || wasLast)) return { clips: [...others, withClipStartFrame(clip, startFrame)] }
+  if (startFrame < lastEndOf(others) && others.every((item) => startFrame >= item.endFrame || item.startFrame >= endFrame)) return { clips: [...others, withClipStartFrame(clip, startFrame)] }
   const blocks = blocksOf(others)
-  const center = startFrame + duration / 2
-  const index = blocks.filter((block) => (block.startFrame + block.endFrame) / 2 < center).length
-  const low = blocks[index - 1]?.endFrame ?? 0
-  const high = (blocks[index]?.startFrame ?? Number.MAX_SAFE_INTEGER) - duration
-  const sameOrder = index === blocks.filter((block) => block.startFrame < clip.startFrame).length
-  if (sameOrder && low <= high) return { clips: [...others, withClipStartFrame(clip, Math.max(low, Math.min(high, startFrame)))] }
-  const { at, time } = reorder(clip, blocks, blocks[index]?.startFrame ?? low)
+  const onward = startFrame > clip.startFrame
+  const index = blocks.map((block) => (block.startFrame + block.endFrame) / 2).filter((middle) => onward ? middle <= endFrame : middle < startFrame).length
+  const { at, time } = reorder(clip, blocks, index, startFrame)
   return { clips: [...others.map((item) => moveTo(item, time(item.startFrame))), withClipStartFrame(clip, at)], time }
 }
 
@@ -272,8 +273,9 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
       const others = shots.filter((shot) => shot !== clip)
       const before = frameBefore(timeline, others, beforeClipId)
       if (clip.type === 'audio') refuse('position_needs_picture', 'operation.clipId', `${clipId} is sound, and only pictures have an order. Next: write startFrame ${before} instead of beforeClipId`)
-      const { at, time } = reorder(clip, others, before)
-      if (beforeClipId === clipId || at === clip.startFrame) return timeline
+      const blocks = blocksOf(others)
+      const { stays, at, time } = reorder(clip, blocks, blocks.filter((block) => block.startFrame < before).length, before)
+      if (stays) return timeline
       const tracks = timeline.tracks.map((item) => ({ ...item, clips: item.clips.map((other) => other === clip ? withClipStartFrame(clip, at) : other.type === 'video' ? moveTo(other, time(other.startFrame)) : other) }))
       return { after: { ...timeline, tracks }, rearranged: true, time }
     }
@@ -334,7 +336,7 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
     const least = Math.min(clip.endFrame - clip.startFrame, Math.max(1, timeline.textClips.filter((item) => shotUnder(shots, item) === clip).length))
     // 现在的边永远算合法：老项目里已经重叠的片段也能照常裁。
     const [current, low, high] = edge === 'left'
-      ? [clip.startFrame, Math.min(clip.startFrame, Math.max(track.clips[index - 1]?.endFrame ?? 0, image ? 0 : sourceStart)), clip.endFrame - least]
+      ? [clip.startFrame, Math.min(clip.startFrame, Math.max(lastEndOf(track.clips.slice(0, index)), image ? 0 : sourceStart)), clip.endFrame - least]
       : [clip.endFrame, clip.startFrame + least, Math.max(clip.endFrame, Math.min(track.clips[index + 1]?.startFrame ?? Number.MAX_SAFE_INTEGER, image ? Number.MAX_SAFE_INTEGER : sourceStart + clip.frameCount))]
     const applied = Math.max(low, Math.min(high, current + deltaFrame))
     if (applied !== current + deltaFrame) warn(notes, 'trim_clamped', 'Trim was clamped by the track boundary, source window or its captions')
@@ -362,16 +364,18 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
     return { after, resized: true }
   },
 
-  /** 从某一帧起整体挪。画面切在起点上做不成；声音横跨起点的留下，归某一镜的跟那一镜走。指声音轨时镜头没动，只挪那条轨。 */
+  /** 从某一帧起整体挪。画面切在起点上做不成；声音横跨起点的留下，归某一镜的跟那一镜走。没指轨时只挪镜头，背景图、声音、字幕跟着。指声音轨时镜头没动，只挪那条轨。 */
   ripple(timeline, { fromFrame, deltaFrame, trackId }, notes) {
     requireFrame(fromFrame, 'operation.fromFrame')
     requireDelta(deltaFrame)
     if (deltaFrame === 0) { warn(notes, 'ripple_noop', 'deltaFrame is zero'); return timeline }
     const only = trackId === undefined ? null : requireTrack(timeline, trackId, 'operation.trackId')
+    const shots = new Set(shotsOf(timeline).all)
     const tracks = timeline.tracks.map((track, index) => {
       if (only ? track !== only : track.type === 'audio') return track
       if (track.type === 'visual' && track.clips.some((clip) => clip.startFrame < fromFrame && clip.endFrame > fromFrame)) refuse('ripple_inside_clip', `tracks[${index}]`, 'Ripple boundary cannot fall inside a clip')
-      return { ...track, clips: rippleLane(track.clips, fromFrame, deltaFrame, `tracks[${index}]`) }
+      const [ours, riding] = [true, false].map((mine) => track.clips.filter((clip) => (only !== null || shots.has(clip)) === mine))
+      return { ...track, clips: [...rippleLane(ours, fromFrame, deltaFrame, `tracks[${index}]`), ...riding] }
     })
     const after = { ...timeline, tracks }
     return only?.type === 'audio' ? after : { after, time: openTime(fromFrame, deltaFrame) }
@@ -463,11 +467,10 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
 
   place(timeline, operation, notes) {
     if ('sequence' in operation) return placeInOrder(timeline, operation, notes)
-    const { clips, textClips = [], transitions = [], whenOccupied = 'slide' } = operation
+    const { clips, textClips = [], transitions = [], whenOccupied } = operation
     let next = timeline
-    let time: TimeMap | undefined
-    for (const { clip, startFrame: wanted, trackId } of clips) {
-      requireFrame(wanted, 'operation.clips')
+    for (const { clip, startFrame, trackId } of clips) {
+      requireFrame(startFrame, 'operation.clips')
       const track = trackId === undefined
         ? trackForClipType(next, clip.type) ?? refuse('track_not_found', 'operation.clips', `No track takes ${clip.type} clips`)
         : requireTrack(next, trackId, 'operation.clips')
@@ -475,17 +478,9 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
       if (allClipIds(next).has(clip.id)) refuse('clip_id_duplicate', 'operation.clips', `Duplicate clip id: ${clip.id}`)
       const duration = clip.endFrame - clip.startFrame
       if (duration < 1) refuse('end_frame_invalid', 'operation.clips', `Clip ${clip.id} has no visible frames`)
-      const startFrame = whenOccupied === 'push' ? insertionFrame(track.clips, wanted) : wanted
-      const later = track.clips.filter((item) => item.startFrame >= startFrame)
-      const push = whenOccupied === 'push' ? later.reduce((most, item) => Math.max(most, startFrame + duration - item.startFrame), 0) : 0
-      const others = track.clips.map((item) => shiftClip(item, later.includes(item) ? push : 0))
-      const start = nearestLegalStart(others, duration, startFrame)
-      if (whenOccupied !== 'slide' && start !== startFrame) refuse('place_occupied', 'operation.clips', `Track ${track.id} is occupied at frame ${startFrame}`)
-      next = withTrackClips(next, track.id, [...others, withClipStartFrame(clip, start)])
-      if (push > 0 && shotsOf(next).all.some((shot) => shot.id === clip.id)) {
-        const [earlier, open] = [time, openTime(startFrame, push)]
-        time = (frame) => open(earlier ? earlier(frame) : frame)
-      }
+      const start = nearestLegalStart(track.clips, duration, startFrame)
+      if (whenOccupied === 'refuse' && start !== startFrame) refuse('place_occupied', 'operation.clips', `Track ${track.id} is occupied at frame ${startFrame}`)
+      next = withTrackClips(next, track.id, [...track.clips, withClipStartFrame(clip, start)])
     }
     next = textClips.reduce(placeTextClip, next)
     const kept = [...(next.transitions ?? [])]
@@ -493,8 +488,7 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
       const known = kept.some((other) => other.fromClipId === item.fromClipId && other.toClipId === item.toClipId)
       if (!known && findClip(next, item.fromClipId) && findClip(next, item.toClipId)) kept.push(item)
     }
-    const after = kept.length === (next.transitions?.length ?? 0) ? next : { ...next, transitions: kept }
-    return time ? { after, time } : after
+    return kept.length === (next.transitions?.length ?? 0) ? next : { ...next, transitions: kept }
   },
 
   /** 位置和长度都不动，也不变长：多出来的留在素材里。调好的取景、音量和淡入淡出留在这一段上。 */

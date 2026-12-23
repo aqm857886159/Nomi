@@ -1,0 +1,37 @@
+diff --git a/dist/index.cjs b/dist/index.cjs
+index 525a282f6f29eb16ed1e85f1e7e5c1fdfefb983d..638cd405ef27fb55535c7ca6703776f4a3f1ddb1 100644
+--- a/dist/index.cjs
++++ b/dist/index.cjs
+@@ -3178,6 +3178,8 @@ function initInput(view) {
+   ensureListeners(view);
+ }
+ function setSelectionOrigin(view, origin) {
++  // Native navigation (PageUp through ArrowDown) supersedes focus recovery.
++  if (origin == "key" && view.input.lastKeyCode >= 33 && view.input.lastKeyCode <= 40) view.input.lastFocus = 0;
+   view.input.lastSelectionOrigin = origin;
+   view.input.lastSelectionTime = Date.now();
+ }
+diff --git a/dist/index.js b/dist/index.js
+index e591db2ab5ed9051ce2de8e015707f5f46507c90..c3a6cbc4243f6d2a30832c4bd8ad34ccd7ed54cd 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -3303,6 +3303,8 @@ function initInput(view) {
+     ensureListeners(view);
+ }
+ function setSelectionOrigin(view, origin) {
++    // Native navigation (PageUp through ArrowDown) supersedes focus recovery.
++    if (origin == "key" && view.input.lastKeyCode >= 33 && view.input.lastKeyCode <= 40) view.input.lastFocus = 0;
+     view.input.lastSelectionOrigin = origin;
+     view.input.lastSelectionTime = Date.now();
+ }
+diff --git a/src/input.ts b/src/input.ts
+index 4e6871705e54133e4512c8b82a41214a2dba705f..91a53dcae609ac1748c40620437028a436407b7c 100644
+--- a/src/input.ts
++++ b/src/input.ts
+@@ -78,4 +78,6 @@
+ function setSelectionOrigin(view: EditorView, origin: string) {
++  // Native navigation (PageUp through ArrowDown) supersedes focus recovery.
++  if (origin == "key" && view.input.lastKeyCode >= 33 && view.input.lastKeyCode <= 40) view.input.lastFocus = 0
+   view.input.lastSelectionOrigin = origin
+   view.input.lastSelectionTime = Date.now()
+ }

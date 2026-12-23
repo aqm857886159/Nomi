@@ -9,6 +9,7 @@ import { createTimelineHistory } from '../../src/workbench/history/historyMiddle
 import { executeTimelineWriteTarget, type TimelineWriteTargetExecution } from '../../src/workbench/timeline/agent/timelineCapabilityTarget'
 import { timelineRevision } from '../../src/workbench/timeline/kernel/timelineKernel'
 import { loadTimeline } from '../../src/workbench/timeline/kernel/timelineSavedForm'
+import type { TimelineTextClip } from '../../src/workbench/timeline/timelineTypes'
 import { useWorkbenchStore } from '../../src/workbench/workbenchStore'
 import { createLaneExtendedDesktopPorts, type LaneExtendedDesktopPortsInput } from './laneExtendedDesktopPorts'
 
@@ -109,7 +110,8 @@ describe('place', () => {
   })
 
   it('插到回望前面：后面的镜头和它的字幕一起让位，回执说清谁动了', async () => {
-    useWorkbenchStore.setState(({ timeline: now }) => ({ timeline: { ...now, textClips: [...now.textClips, { id: 'later', style: 'caption', text: '回望', startFrame: 400, endFrame: 460 }] } }))
+    const later: TimelineTextClip = { id: 'later', style: 'caption', text: '回望', startFrame: 400, endFrame: 460 }
+    useWorkbenchStore.setState(({ timeline: now }) => ({ timeline: { ...now, textClips: [...now.textClips, later] } }))
     const receipt = await edit([{ kind: 'place', beforeClipId: 'clip-c', items: [{ sourceId: 'node-d', sourceStartFrame: 30, sourceEndFrame: 120 }] }])
     expect(clips().filter((clip) => clip.startsWith('clip-c') || clip.includes('360-'))).toEqual([expect.stringMatching(/ 360-450$/), 'clip-c 450-570'])
     expect(texts()).toEqual(['归途 0-30', '旧字幕 250-290', '回望 490-550'])

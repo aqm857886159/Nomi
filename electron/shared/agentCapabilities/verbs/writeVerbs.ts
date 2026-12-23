@@ -478,7 +478,9 @@ export function writeVerbs(): VerbDeclaration[] {
   };
 
   const cancelJob: VerbDeclaration = {
-    name: "cancel_job", profiles: ["internal"], profileReason: "mcpHandwrittenTransport", contractId: "export.write", alsoCovers: ["generation.control"], effect: "irreversible", nextAction: "user_sees_confirm_card", internalGroup: "media",
+    name: "cancel_job", profiles: ["internal"], profileReason: "mcpHandwrittenTransport", contractId: "export.write", alsoCovers: ["generation.control"],
+    domainCapabilityIds: { export: "export.write", generation: "generation.cancel" },
+    effect: "irreversible", nextAction: "user_sees_confirm_card", internalGroup: "media",
     effectGroups: ["job-status-cancel"],
     describe: {
       does: "Cancel one running generation or export job.",

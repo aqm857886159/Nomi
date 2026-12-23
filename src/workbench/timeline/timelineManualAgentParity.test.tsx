@@ -113,6 +113,20 @@ const spans = (clips: TimelineClip[]) => clips.map((item) => ({
   offsetStartFrame: item.offsetStartFrame, offsetEndFrame: item.offsetEndFrame,
 }))
 
+/** 挪一段的四条路。Agent 这条不要求真的动了：停在原处也是答案。 */
+const MOVE_ROUTES: Array<[string, (base: KernelTimeline, id: string, startFrame: number) => TimelineClip[] | Promise<TimelineClip[]>]> = [
+  ['拖动', (base, id, startFrame) => videoClips(manual(base, () => gesture(() => store().dragTimelineClipTo(id, startFrame))))],
+  ['方向键', (base, id, startFrame) => videoClips(manual(base, () => store().nudgeTimelineClip(id, startFrame - find(base, id)!.startFrame)))],
+  ['Agent', async (base, id, startFrame) => {
+    open(base)
+    const before = timelineRevision(base)
+    const input = { operation: 'apply_edit_plan' as const, planId: `keep-${id}-${startFrame}`, baseRevision: before, summary: '挪一点', operations: [{ kind: 'move' as const, clipId: id, startFrame }] }
+    await executeTimelineWriteTarget({ input, target: { kind: 'timeline', clipIds: [] }, preconditions: { timeline: { revision: before } }, projectId: 'project-parity', receiptProposalId: `keep-${id}-${startFrame}`, approvalId: 'keep', actionHash: 'b'.repeat(64), signal: new AbortController().signal, assertCurrent: () => undefined })
+    return videoClips(live())
+  }],
+  ['画布剪辑节点', (base, id, startFrame) => nodeClips(moveClipNode(clipNode(videoClips(base)), `clip-${id}`, startFrame))],
+]
+
 beforeEach(() => resetAdoptionRegistry())
 
 describe('移动', () => {
@@ -142,23 +156,25 @@ describe('移动', () => {
   describe('前面紧挨着别人、后面有空档的一段往前拖一点', () => {
     const tight = timelineOf([clip('a', 0, 90), clip('b', 90, 180), clip('c', 200, 290)])
     const loose = timelineOf([clip('a', 0, 90), clip('b', 100, 190), clip('c', 210, 300)])
-    const routes: Array<[string, (base: KernelTimeline, startFrame: number) => TimelineClip[]]> = [
-      ['拖动', (base, startFrame) => videoClips(manual(base, () => gesture(() => store().dragTimelineClipTo('b', startFrame))))],
-      ['方向键', (base, startFrame) => videoClips(manual(base, () => store().nudgeTimelineClip('b', startFrame - find(base, 'b')!.startFrame)))],
-      ['Agent', async (base, startFrame) => {
-        open(base)
-        const before = timelineRevision(base)
-        const input = { operation: 'apply_edit_plan' as const, planId: `keep-${startFrame}`, baseRevision: before, summary: '挪一点', operations: [{ kind: 'move' as const, clipId: 'b', startFrame }] }
-        await executeTimelineWriteTarget({ input, target: { kind: 'timeline', clipIds: [] }, preconditions: { timeline: { revision: before } }, projectId: 'project-parity', receiptProposalId: `keep-${startFrame}`, approvalId: 'keep', actionHash: 'b'.repeat(64), signal: new AbortController().signal, assertCurrent: () => undefined })
-        return videoClips(live())
-      }],
-      ['画布剪辑节点', (base, startFrame) => nodeClips(moveClipNode(clipNode(videoClips(base)), 'clip-b', startFrame))],
-    ]
-    it.each(routes)('%s：没有空位停在原处，有空位就挪过去，别人都不动', async (_name, move) => {
+    it.each(MOVE_ROUTES)('%s：没有空位停在原处，有空位就挪过去，别人都不动', async (_name, move) => {
       const starts = (clips: TimelineClip[]) => clips.map((item) => item.startFrame)
-      expect(starts(await move(tight, 89))).toEqual([0, 90, 200])
-      expect(starts(await move(loose, 95))).toEqual([0, 95, 210])
-      expect(starts(await move(loose, 80))).toEqual([0, 90, 210])
+      expect(starts(await move(tight, 'b', 89))).toEqual([0, 90, 200])
+      expect(starts(await move(loose, 'b', 95))).toEqual([0, 95, 210])
+      expect(starts(await move(loose, 'b', 80))).toEqual([0, 90, 210])
+    })
+  })
+
+  // 以前拿两段的中点比中点：一样长的正好对上，算没越过；长的永远过不了短的。都弹回原处。
+  describe.each([
+    ['两段等长，前一段挪到后一段开头：两段对调', [clip('a', 0, 120), clip('b', 120, 240)], 'a', 120, ['b 0', 'a 120']],
+    ['两段等长，后一段挪到最前：排第一', [clip('a', 0, 120), clip('b', 120, 240)], 'b', 0, ['b 0', 'a 120']],
+    ['三段等长，第一段挪到第三段开头：排最后', [clip('a', 0, 120), clip('b', 120, 240), clip('c', 240, 360)], 'a', 240, ['b 0', 'c 120', 'a 240']],
+    ['前短后长，长的挪到最前：排第一', [clip('a', 0, 150), clip('b', 150, 450)], 'b', 0, ['b 0', 'a 300']],
+    ['前长后短，短的挪到最前：排第一', [clip('a', 0, 300), clip('b', 300, 450)], 'b', 0, ['b 0', 'a 150']],
+    ['后面有空位，换过去停在落点上，再后面的不动', [clip('a', 0, 120), clip('b', 120, 240), clip('c', 300, 420)], 'a', 120, ['b 0', 'a 120', 'c 300']],
+  ])('%s', (_name, clips, id, startFrame, expected) => {
+    it.each(MOVE_ROUTES)('%s', async (_route, move) => {
+      expect(spans(await move(timelineOf(clips), id, startFrame)).map((item) => `${item.id} ${item.startFrame}`)).toEqual(expected)
     })
   })
 

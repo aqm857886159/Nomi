@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { timelinePlanOperations, timelinePlanPreviewBands } from './timelinePlanPreview'
 import { timelinePlanLines } from './timelinePlanSummary'
+import type { ResolvedOperation } from './resolveTimelinePlan'
 import type { TimelineState } from '../timelineTypes'
+
+/** 这里的计划不写来源，不用先去查画布。 */
+const plan = (value: unknown) => timelinePlanOperations(value) as ResolvedOperation[]
 
 const clip = (id: string, label: string, startFrame: number, endFrame: number): TimelineState['tracks'][number]['clips'][number] => ({
   id,
@@ -40,7 +44,7 @@ describe('timeline plan preview', () => {
     const frame = { kind: 'clip-framing', clipId: 'clip-b', framing: { fit: 'cover' } }
     for (const patch of [{ position: { x: 0.3, y: 0.7 } }, { scale: 2 }, { fontFamily: 'songti' }]) {
       const layout = { kind: 'text', action: 'layout', clipId: 'caption-2', ...patch }
-      const ops = timelinePlanOperations([frame, { kind: 'future' }, { kind: 'text', action: 'layout' }, layout])
+      const ops = plan([frame, { kind: 'future' }, { kind: 'text', action: 'layout' }, layout])
       expect(ops).toEqual([frame, layout])
       expect(timelinePlanPreviewBands(timeline(), ops)).toEqual([
         { kind: 'changed', clipId: 'clip-b', startFrame: 60, endFrame: 120 },
@@ -52,19 +56,19 @@ describe('timeline plan preview', () => {
   })
 
   it('marks only the frames a trim actually removes, not the whole clip', () => {
-    const bands = timelinePlanPreviewBands(timeline(), timelinePlanOperations([{ kind: 'trim', clipId: 'clip-b', edge: 'right', deltaFrame: -15 }]))
+    const bands = timelinePlanPreviewBands(timeline(), plan([{ kind: 'trim', clipId: 'clip-b', edge: 'right', deltaFrame: -15 }]))
     expect(bands).toEqual([{ kind: 'removed', clipId: 'clip-b', startFrame: 105, endFrame: 120 }])
   })
 
   it('places a new transition on the incoming clip head for its own duration', () => {
-    const bands = timelinePlanPreviewBands(timeline(), timelinePlanOperations([
+    const bands = timelinePlanPreviewBands(timeline(), plan([
       { kind: 'transition', action: 'set', fromClipId: 'clip-a', toClipId: 'clip-b', type: 'dissolve', durationFrames: 12 },
     ]))
     expect(bands).toEqual([{ kind: 'added', clipId: 'clip-b', startFrame: 60, endFrame: 72 }])
   })
 
   it('reports settings-only edits as a change over the clip rather than as geometry', () => {
-    const bands = timelinePlanPreviewBands(timeline(), timelinePlanOperations([
+    const bands = timelinePlanPreviewBands(timeline(), plan([
       { kind: 'clip-audio', clipId: 'clip-b', audio: { gainDb: -6, fadeOutFrames: 15 } },
       { kind: 'text', action: 'edit', clipId: 'caption-2', text: 'X' },
     ]))
@@ -75,7 +79,7 @@ describe('timeline plan preview', () => {
   })
 
   it('previews nothing when the plan would be rejected by the kernel', () => {
-    expect(timelinePlanPreviewBands(timeline(), timelinePlanOperations([
+    expect(timelinePlanPreviewBands(timeline(), plan([
       { kind: 'transition', action: 'set', fromClipId: 'clip-a', toClipId: 'missing', type: 'dissolve', durationFrames: 6 },
     ]))).toEqual([])
   })
@@ -102,7 +106,7 @@ describe('timeline plan summary', () => {
   })
 
   it('names the clip the user sees and states durations in seconds', () => {
-    const lines = timelinePlanLines(timelinePlanOperations([
+    const lines = timelinePlanLines(plan([
       { kind: 'trim', clipId: 'clip-b', edge: 'right', deltaFrame: -15 },
       { kind: 'transition', action: 'set', fromClipId: 'clip-a', toClipId: 'clip-b', type: 'dissolve', durationFrames: 12 },
       { kind: 'text', action: 'edit', clipId: 'caption-2', text: 'X' },

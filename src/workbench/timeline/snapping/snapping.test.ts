@@ -2,7 +2,7 @@ import { afterEach, describe, it, expect, vi } from 'vitest'
 import type { TimelineClip, TimelineState } from '../timelineTypes'
 import i18n from '../../../i18n'
 import { buildSnapPoints, snapLabel } from './snapPoints'
-import { resolveSnap, pixelThresholdToFrames, SNAP_THRESHOLD_PX } from './resolveSnap'
+import { heldSnap, resolveSnap, pixelThresholdToFrames, SNAP_THRESHOLD_PX } from './resolveSnap'
 
 function clip(id: string, start: number, end: number, type: TimelineClip['type'] = 'image'): TimelineClip {
   return {
@@ -103,5 +103,25 @@ describe('resolveSnap', () => {
     // 目标 95：到 90(尾) 距离 5，到 100(playhead) 距离 5 —— 取先命中且更近者
     const r = resolveSnap(96, points, 8)
     expect(r?.frame).toBe(100) // 距离 4 < 到 90 的距离 6
+  })
+})
+
+describe('heldSnap', () => {
+  const pressed = timeline(0, [clip('a', 0, 90), clip('b', 90, 180)])
+  const options = { excludeClipIds: new Set(['a']) }
+  const snap = resolveSnap(92, buildSnapPoints(pressed, options), 8)
+
+  it('片段的头或尾真停在那一帧才算吸住：换了位、被挡住就不亮线', () => {
+    expect(heldSnap(snap, [90, 180], pressed, options)?.frame).toBe(90)
+    expect(heldSnap(snap, [0, 90], pressed, options)?.frame).toBe(90)
+    expect(heldSnap(snap, [120, 210], pressed, options)).toBeNull()
+    expect(heldSnap(null, [90], pressed, options)).toBeNull()
+  })
+
+  it('写的是改完以后那一帧上是谁：没换位是后一段的头，换了位是它的尾，它走了就不亮', () => {
+    const nameAt = (after: TimelineState) => heldSnap(snap, [90, 180], after, options)?.point
+    expect(nameAt(pressed)).toMatchObject({ type: 'clipStart', clipName: 'b' })
+    expect(nameAt(timeline(0, [clip('b', 0, 90), clip('a', 90, 180)]))).toMatchObject({ type: 'clipEnd', clipName: 'b' })
+    expect(nameAt(timeline(0, [clip('a', 90, 180), clip('b', 180, 270)]))).toBeUndefined()
   })
 })

@@ -164,7 +164,7 @@ export const GENERATION_RUN_READ_CAPABILITY = {
   id: "generation.run.read",
   version: 1,
   // 模型可见的 `nomi_generation_status` 归 `generation.control`（它能 cancel），`read` 这一支经
-  // `operationCapabilityIds` 回到这里；本契约自己只有 dispatcher 方法名（审计 M4 的修法）。
+  // 动词声明的 `domainCapabilityIds` 回到这里；本契约自己只有 dispatcher 方法名（审计 M4 的修法）。
   aliases: { pi: "check_job", method: GENERATION_METHODS.read },
   inputSchema: generationStatusInputSchema.options[0],
   outputSchema: z.unknown(), // read 返回 GenerationOperation（含封存契约/授权），productionRunTypes 不是该投影的运行时 schema；待 operation owner 提供。

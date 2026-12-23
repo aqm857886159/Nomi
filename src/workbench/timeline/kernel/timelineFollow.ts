@@ -171,8 +171,9 @@ export function followShots(before: TimelineState, { after, time = (frame) => fr
   const pictures = after.tracks.map((track) => track.type === 'visual' ? settle(track) : track)
   const tracks = pictures.map((track) => track.type === 'audio' ? settle(track) : track)
 
-  // 先后按收进镜头之前的位置算：几句都收到同一头时，才不会打乱。
-  const captions = ride(after.textClips).sort((left, right) => byStart(left.now, right.now) || byStart(left.was, right.was)).map((rider) => rider.shot ? { ...rider, now: fitCaption(rider.now, rider.shot) } : rider)
+  // 先后按收进镜头以后的位置算；几句都收到同一头时，照收进之前的先后，不会打乱。
+  const edge = ({ now: { startFrame }, shot }: Rider<TimelineTextClip>) => shot ? Math.max(shot.startFrame, Math.min(shot.endFrame, startFrame)) : startFrame
+  const captions = ride(after.textClips).sort((left, right) => edge(left) - edge(right) || byStart(left.now, right.now) || byStart(left.was, right.was)).map((rider) => rider.shot ? { ...rider, now: fitCaption(rider.now, rider.shot) } : rider)
   // 跟着镜头新放上来的字幕，原来一帧没占：和谁压着都是这次新撞上的。
   const fresh = captions.filter((rider) => !was.has(rider.now.id))
   fresh.forEach((rider) => { rider.was = { ...rider.was, endFrame: rider.was.startFrame } })

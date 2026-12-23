@@ -56,7 +56,7 @@ describe('place：默认滑到最近的空位', () => {
   })
 })
 
-describe('place：位置被占时的另外两种放法', () => {
+describe('place：位置被占时不滑走的两种放法', () => {
   const state = timeline([clip('a', 0, 100), clip('b', 100, 200), clip('c', 260, 300)])
 
   it('refuse：只放指定那一帧，被占就拒绝', () => {
@@ -67,9 +67,10 @@ describe('place：位置被占时的另外两种放法', () => {
     expect(spans(place(state, 300, { whenOccupied: 'refuse' }).timeline).at(-1)).toEqual(['n', 300, 420])
   })
 
-  it('push：后面的只往后推到刚好放得下，彼此间隔不变', () => {
-    expect(spans(place(state, 100, { whenOccupied: 'push' }).timeline)).toEqual([['a', 0, 100], ['n', 100, 220], ['b', 220, 320], ['c', 380, 420]])
-    expect(spans(place(state, 200, { whenOccupied: 'push' }).timeline)).toEqual([['a', 0, 100], ['b', 100, 200], ['n', 200, 320], ['c', 320, 360]])
+  it('插进次序：后面的只往后推到刚好放得下，彼此间隔不变', () => {
+    const insert = (startFrame: number) => editTimeline(state, [{ kind: 'place', sequence: [{ clip: clip('n', 0, 120) }], startFrame }]).timeline
+    expect(spans(insert(100))).toEqual([['a', 0, 100], ['n', 100, 220], ['b', 220, 320], ['c', 380, 420]])
+    expect(spans(insert(200))).toEqual([['a', 0, 100], ['b', 100, 200], ['n', 200, 320], ['c', 320, 360]])
   })
 })
 

@@ -15,11 +15,15 @@ import type { GenerationAuthorizationProjectIdentity } from "../productionRun/pr
 import type { ProductionRun } from "../productionRun/productionRunTypes";
 import { jobAwaitsRetrieval } from "../shared/productionShotPhase";
 import type { CanvasShotSettledNotice } from "../shared/canvas/canvasShotSettled";
+import type { CanvasShotsWithdrawnNotice } from "../shared/contracts/canvasHandOver";
 import { logWarn } from "../logging/logger";
 
-type CanvasShotSettledBellDeps = {
+export type CanvasShotSettledBellDeps = {
   identity: (projectId: string) => { lease: GenerationAuthorizationProjectIdentity; projectRoot: string };
-  notify: (notice: CanvasShotSettledNotice) => Promise<unknown>;
+  /** 交给观察者的那一笔收尾了：摇渲染层按这一次的运行记录号去收。 */
+  notifySettled: (notice: CanvasShotSettledNotice) => Promise<unknown>;
+  /** 主进程替出价收回了排队的同意。 */
+  notifyWithdrawn: (notice: CanvasShotsWithdrawnNotice) => Promise<unknown>;
 };
 
 /** 有了渲染层该收的结局：出片落进了 Run，或确定失败（不是「只差取回」）。 */
@@ -50,13 +54,19 @@ export function createCanvasShotSettledBell(deps: CanvasShotSettledBellDeps) {
       return;
     }
     ringing.add(id);
-    void deps.notify(notice).then(
+    void deps.notifySettled(notice).then(
       () => { delivered.add(id); markCanvasRunSettled(projectRoot, run.runId); },
       (error) => logWarn("production-run", "canvas-shot-settled-bell-unanswered", { runId: run.runId }, error),
     ).finally(() => ringing.delete(id));
   }
 
   return {
+    /** 排队的那几镜被主进程收回了同意：摇渲染层当场收掉队列里那几行（不补摇：队列只活在这个进程里）。 */
+    withdrawn(projectId: string, runIds: readonly string[]): void {
+      if (runIds.length === 0) return;
+      void deps.notifyWithdrawn({ projectId, runRecordIds: runIds.map((runId) => runId.slice(CANVAS_RUN_PREFIX.length)) })
+        .catch((error: unknown) => logWarn("production-run", "canvas-shots-withdrawn-notice-unanswered", { projectId }, error));
+    },
     handedOff(projectId: string, runId: string): void {
       handedOff.add(key(projectId, runId));
     },

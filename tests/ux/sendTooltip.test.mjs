@@ -41,15 +41,13 @@ it.each(['zh-CN', 'en'])('reads the painted lines on the disabled H3-Max send bu
   const boxes = document.querySelectorAll('[data-send-cost-hover]')
   expect(boxes).toHaveLength(1)
   const tooltip = boxes[0]
-  const accessible = tooltip.querySelector('[role="tooltip"]')
-  expect(accessible.style.clip).toContain('rect')
-  expect(accessible.textContent).toEqual(reason + '\n' + cost)
+  const trigger = button.closest('[data-send-cost-trigger]')
+  expect(tooltip.getAttribute('role')).toBe('tooltip')
+  expect(document.getElementById(trigger.getAttribute('aria-describedby'))).toBe(tooltip)
+  expect(tooltip.textContent).toEqual(reason + '\n' + cost)
   expect(sendTooltipLines(tooltip)).toEqual([reason, cost])
 
   // A real second copy in the painted content must reach the walk's exact comparison.
-  accessible.style.clip = 'auto'
-  expect(sendTooltipLines(tooltip)).toEqual([reason, cost, reason, cost])
-  accessible.remove()
   tooltip.prepend(tooltip.firstElementChild.cloneNode(true))
   expect(sendTooltipLines(tooltip)).toEqual([reason, reason, cost])
 })

@@ -3474,10 +3474,6 @@
       "reason": "画布节点：各类生成节点的界面与状态呈现"
     },
     {
-      "path": "src/workbench/generationCanvas/nodes/director/scene/environment/retireSparkRenderer.ts",
-      "reason": "画布节点：各类生成节点的界面与状态呈现"
-    },
-    {
       "path": "src/workbench/generationCanvas/nodes/director/scene/environment/splatRevealDyno.ts",
       "reason": "画布节点：各类生成节点的界面与状态呈现"
     },
@@ -4918,6 +4914,10 @@
       "reason": "为绑定项目的 Agent 导出写入核对提案回执，避免重复执行"
     },
     {
+      "path": "src/workbench/timeline/agent/resolveTimelinePlan.ts",
+      "reason": "把 Agent 写的镜头号、版本号、素材号查成画布和素材库里能放的那一段，查不到的逐个点名"
+    },
+    {
       "path": "src/workbench/timeline/agent/timelineCapabilityTarget.ts",
       "reason": "以时间轴修订号和审批回执校验 Agent 提案，再经采纳端口提交"
     },
@@ -4932,6 +4932,10 @@
     {
       "path": "src/workbench/timeline/agent/timelinePlanSummary.ts",
       "reason": "将 Agent 编辑提案转成按片段名和秒数逐项核对的审批摘要"
+    },
+    {
+      "path": "src/workbench/timeline/agent/timelineReceipt.ts",
+      "reason": "说清这次放了哪几个镜头、在第几帧、推后了谁，以及画布上哪些镜头还没放、哪些放了两次"
     },
     {
       "path": "src/workbench/timeline/buildClipFromAssetRef.ts",
@@ -9453,6 +9457,7 @@
       "status": "under-review",
       "reviewBy": "2027-01-19",
       "paths": [
+        "electron/shared/filmFrameColors.ts",
         "electron/export/ffmpegCommandBuilder.ts",
         "electron/export/ffmpegFiltergraph.ts",
         "electron/export/ffmpegGraphPrimitives.ts",

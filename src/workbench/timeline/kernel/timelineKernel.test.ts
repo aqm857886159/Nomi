@@ -133,6 +133,13 @@ describe('timeline kernel operations', () => {
     expect(added.timeline).toBe(state)
   })
 
+  it('splits a clip that already overlaps another in an old project', () => {
+    const state = timeline([clip('a', 0, 100), clip('b', 60, 160)])
+    const result = applyTimelineOperation(state, { kind: 'split', clipId: 'a', atFrame: 30 })
+    expect(result.ok).toBe(true)
+    expect(result.timeline.tracks[0].clips.map((entry) => [entry.id, entry.startFrame, entry.endFrame])).toEqual([['a', 0, 30], ['a-split', 30, 100], ['b', 60, 160]])
+  })
+
   it('keeps every untouched part by reference, so nothing else re-renders', () => {
     const state = { ...timeline([clip('a', 0, 30), clip('b', 30, 60)], [clip('m', 0, 90, 'audio')]), transitions: [{ fromClipId: 'a', toClipId: 'b', type: 'dissolve' as const }] }
     const result = applyTimelineOperation(state, { kind: 'clip-audio', clipId: 'm', audio: { gainDb: -6 } })
