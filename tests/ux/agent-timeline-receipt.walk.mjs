@@ -16,6 +16,7 @@ import path from 'node:path'
 import { launchNomiApp, repoRoot } from './_launchApp.mjs'
 import { clickOrFail, expect, expectAbsent, proveProbe, screenshotSettled, DEFAULT_TIMEOUT_MS } from './_assert.mjs'
 import { ensureAgentPanelOpen } from './_shell.mjs'
+import { putRealFilm, shownPictures } from './_timelineRealFilm.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 import { createAgentRuntimeFixture, FIXTURE_TEXT_MODEL_LABEL, flattenRequestText } from './agent-runtime-fixture.mjs'
 import {
@@ -42,15 +43,16 @@ const projectRoot = path.join(projectsDir, projectId)
 fs.mkdirSync(path.join(projectRoot, '.nomi'), { recursive: true })
 
 const SPLIT_CLIP = 'clip-long'
+const media = putRealFilm(projectId, projectRoot, 240)
 const timeline = {
   version: 1, fps: 30, scale: 1.5, playheadFrame: 0,
   tracks: [
     { id: 'imageTrack', type: 'image', label: '图片轨', clips: [] },
     {
       id: 'videoTrack', type: 'video', label: '视频轨',
-      clips: [{ id: SPLIT_CLIP, type: 'video', sourceNodeId: 'node-long', label: '一整条长镜头', startFrame: 0, endFrame: 240, frameCount: 240, offsetStartFrame: 0, offsetEndFrame: 0 }],
+      clips: [{ id: SPLIT_CLIP, type: 'video', sourceNodeId: 'node-long', label: '一整条长镜头', url: media.url('long.mp4'), startFrame: 0, endFrame: 240, frameCount: 450, offsetStartFrame: 0, offsetEndFrame: 210 }],
     },
-    { id: 'audioTrack', type: 'audio', label: '音频轨', clips: [] },
+    { id: 'audioTrack', type: 'audio', label: '音频轨', clips: [media.music] },
   ],
   textClips: [],
   transitions: [],
@@ -269,7 +271,7 @@ try {
     .getByRole('button', { name: UNDO_TEXT }).first()
   const rowUndoProof = await proveProbe(undo, '撤销前回执行上有撤销钮')
   // 创作者自己又改了一下（在时间轴上删掉后半段）：撤销钮还在，点了不替他退，带他回时间轴。
-  await win.locator('.workbench-preview .workbench-timeline [data-testid="timeline-clip"]').last().click()
+  await win.locator('.workbench-preview .workbench-timeline [data-testid="timeline-clip"]').filter({ hasText: '一整条长镜头' }).last().click()
   await win.keyboard.press('Delete')
   await expect.poll(async () => (await persistedVideoClips()).length, { message: '手改落盘', timeout: DEFAULT_TIMEOUT_MS }).toBe(1)
   // 停在聊天输入框里、人在文稿页时点。
@@ -388,8 +390,10 @@ try {
   ])
   const marks = highlight.locator('[data-plan-preview-band]')
   await expect(marks, '删、挪、加各标一处（跟着删掉的字幕也标），被挤着挪的不标').toHaveCount(4)
-  expect(await marks.evaluateAll((nodes) => nodes.map((node) => `${node.dataset.planPreviewBand}:${node.dataset.planPreviewClipId}`)))
-    .toEqual(['changed:seg-d', 'removed:seg-c', 'removed:cap-old', 'added:cap-mix'])
+  // 现在是第一段 0–2 秒、挪过来的最后一段 2–4 秒、原来的第二段 4–6 秒：删掉的第三段标在挪过来那一段前面。
+  expect((await marks.evaluateAll((nodes) => nodes.map((node) => `${node.dataset.planPreviewBand}:${node.dataset.planPreviewClipId}:${node.dataset.planPreviewStartFrame}`))).sort())
+    .toEqual(['added:cap-mix:130', 'changed:seg-d:60', 'removed:cap-old:60', 'removed:seg-c:60'])
+  await expect.poll(() => shownPictures(win), { message: '停的那一帧是挪过来那一段的第一帧（素材第 6 秒）', timeout: DEFAULT_TIMEOUT_MS }).toEqual([['long.mp4', 6]])
   await expect.poll(async () => win.locator('.workbench-preview .workbench-timeline__playhead').first().evaluate((node) => node.style.transform),
     { message: '播放头落在最靠前的那一处', timeout: DEFAULT_TIMEOUT_MS }).toBe(await marks.first().evaluate((node) => node.style.transform))
   await expect(agent.locator('details[data-v4-block="tool"] li').filter({ hasText: ALONG }).last(), '跟着删掉的字幕，那一行写出名字').toBeVisible()
