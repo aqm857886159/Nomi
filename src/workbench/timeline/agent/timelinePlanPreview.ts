@@ -109,9 +109,13 @@ function clipBands(before: TimelineState, after: TimelineState, operations: read
   return bands
 }
 
-/** 带创作者去看某一帧时实际停哪：那里已经没有片子了就停在剩下片子的最后一帧（删光停在 0）。片长以内的空隙照停。 */
+/**
+ * 带创作者去看某一帧时实际停哪：不越过最后一帧看得见的东西（画面和字幕算，声音不算；什么都看不见停在 0）。
+ * 那之前按要求留出的空隙照停。
+ */
 export function landingFrame(changedAt: number, timeline: TimelineState): number {
-  return Math.max(0, Math.min(changedAt, computeTimelineDuration(timeline) - 1))
+  const picture = timeline.tracks.filter((track) => track.type !== 'audio')
+  return Math.max(0, Math.min(changedAt, computeTimelineDuration({ tracks: picture, textClips: timeline.textClips }) - 1))
 }
 
 /** Read-only: runs the plan as a `validateOnly` transaction and never commits it. */

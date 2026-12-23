@@ -103,15 +103,18 @@ function sentence(operation: ModelTimelineOperation, timeline: TimelineState, pr
       return t(key('remove'), { clips: (operation.clipIds ?? ('clipId' in operation ? [operation.clipId] : [])).map(clip).join('、') })
     case 'split':
       return t(key('split'), { clip: clip(operation.clipId), time: timecode(operation.atFrame, fps) })
-    case 'trim':
-      return t(key(`${operation.deltaFrame < 0 ? 'trimShorten' : 'trimExtend'}${operation.edge === 'left' ? 'Start' : 'End'}`), {
+    case 'trim': {
+      // deltaFrame 是那条边往后挪几帧：开头往后是收紧，结尾往后是延长。
+      const shortens = operation.edge === 'left' ? operation.deltaFrame > 0 : operation.deltaFrame < 0
+      return t(key(`${shortens ? 'trimShorten' : 'trimExtend'}${operation.edge === 'left' ? 'Start' : 'End'}`), {
         clip: clip(operation.clipId),
         seconds: seconds(operation.deltaFrame, fps),
       })
+    }
     case 'source-window':
       return t(key('sourceWindow'), { clip: clip(operation.clipId), start: timecode(operation.sourceStartFrame, fps), end: timecode(operation.sourceEndFrame, fps) })
     case 'ripple':
-      return t(key('ripple'), { time: timecode(operation.fromFrame, fps), seconds: seconds(operation.deltaFrame, fps) })
+      return t(key(operation.deltaFrame < 0 ? 'rippleEarlier' : 'rippleLater'), { time: timecode(operation.fromFrame, fps), seconds: seconds(operation.deltaFrame, fps) })
     case 'transition':
       return operation.action === 'remove'
         ? t(key('transitionRemove'), { from: clip(operation.fromClipId), to: clip(operation.toClipId) })
