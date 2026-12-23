@@ -61,7 +61,7 @@
     "src/workbench/ai/v4/AgentPanelV4FocusTag.tsx": 1,
     "src/workbench/ai/v4/AgentPanelV4Message.tsx": 3,
     "src/workbench/ai/v4/AgentPanelV4Panel.tsx": 4,
-    "src/workbench/ai/v4/AgentPanelV4Receipt.tsx": 3,
+    "src/workbench/ai/v4/AgentPanelV4Receipt.tsx": 2,
     "src/workbench/ai/v4/AgentPanelV4SlotShell.tsx": 3,
     "src/workbench/assets/AssetLibraryPanel.tsx": 3,
     "src/workbench/assets/AssetLibraryPanelParts.tsx": 4,

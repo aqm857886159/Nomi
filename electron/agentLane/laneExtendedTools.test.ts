@@ -118,20 +118,12 @@ describe('工具回执从真实审批结论派生', () => {
     operations: [{ kind: 'split', clipId: 'clip-1', atFrame: 30 }],
   }
 
-  it('自动放行的那一档：回执说「已经应用」，绝不提一张不存在的卡', async () => {
-    const outcome = await runVerb('edit_timeline', { changeId: 'undo-1' }, 'auto-granted', editArgs)
+  it.each(['auto-granted', 'granted-once'] as const)('时间轴改动的回执只说「已经应用、撤得回」，一个字不提确认（%s）', async (decision) => {
+    const outcome = await runVerb('edit_timeline', { changeId: 'undo-1' }, decision, editArgs)
     expect(outcome.nextAction?.kind).toBe('none')
-    expect(outcome.nextAction?.userSees).toMatch(/applied directly/)
-    // 「没有卡在等你」可以说；「一张卡在问你」不许说——后者正是 2026-09-12 那句话。
-    expect(outcome.nextAction?.userSees).toMatch(/no card is waiting/)
-    expect(outcome.nextAction?.userSees).not.toMatch(/card asks|review card/)
-  })
-
-  it('用户答过卡的那一档：回执说「他批了、已经应用」，同样不说「有卡在等你」', async () => {
-    const outcome = await runVerb('edit_timeline', { changeId: 'undo-1' }, 'granted-once', editArgs)
-    expect(outcome.nextAction?.kind).toBe('none')
-    expect(outcome.nextAction?.userSees).toMatch(/approved the review card/)
-    expect(outcome.nextAction?.userSees).toMatch(/now applied/)
+    expect(outcome.nextAction?.userSees).toMatch(/is applied/)
+    expect(outcome.nextAction?.userSees).toMatch(/undo/)
+    expect(outcome.nextAction?.userSees).not.toMatch(/card|approv|confirm/i)
   })
 
   it('停生成：有镜已经发给供应商时，回执不许说取消了', async () => {
@@ -148,7 +140,7 @@ describe('工具回执从真实审批结论派生', () => {
     expect(canvas.nextAction?.userSees).toMatch(/^The canvas is back/)
     expect(canvas.nextAction?.userSees).not.toMatch(/timeline/)
     const timeline = await runVerb('undo', { operation: 'undo_timeline_edit', ok: true, undone: true, revision: 'r-1', changeId: 'timeline:v1:receipt-2' }, 'auto-granted', { changeId: 'timeline:v1:receipt-2', expectedRevision: 'r-2' })
-    expect(timeline.nextAction?.userSees).toBe('The timeline is back to before that change.')
+    expect(timeline.nextAction?.userSees).toBe('The timeline is back to before your changes of that turn.')
   })
 
   it('不可逆动词的 kind 也从结论取：没出过卡就不说出过', async () => {
@@ -464,5 +456,28 @@ describe('draft_shots 回执首行写实际落成状态（复用 effectiveModePa
     expect(heading).toMatch(/^Saved draft summary/)
     expect(summaryLine).toContain('effectiveMode=t2i')
     expect(summaryLine).not.toContain('generate_audio')
+  })
+})
+
+// 看素材失败 6 次、改时间轴失败 2 次，收到的都是「别重复未知的付费提交」。它们一分钱都花不出去。
+describe('the reminder about paid submissions', () => {
+  const nextStepOf = async (name: string) => {
+    const tool = createExtendedLaneTools({ execute: async () => ({ ok: false, code: 'capability_execution_failed', message: 'capability_execution_failed' }) }).find(item => item.name === name)!
+    const error = await Promise.resolve(tool.execute({}, { toolCallId: 'call', signal: new AbortController().signal } as never)).catch((thrown: unknown) => thrown)
+    return (error as { failure: { nextAction: string } }).failure.nextAction
+  }
+
+  it('goes only to tools that can submit one', async () => {
+    const reminded: string[] = []
+    for (const { name } of createExtendedLaneTools({ execute: async () => null as never })) if (/paid/i.test(await nextStepOf(name))) reminded.push(name)
+    const canSubmit = VERB_DECLARATIONS.filter(verb => verb.effect === 'spend' || verb.nextAction === 'user_sees_spend_card').map(verb => verb.name)
+    expect(reminded.sort()).toEqual(canSubmit.filter(name => LANE_DEFERRED_TOOL_CATALOG.some(tool => tool.name === name)).sort())
+    expect(reminded).toContain('generate')
+    expect(reminded).not.toContain('look_at_media')
+    expect(reminded).not.toContain('edit_timeline')
+  })
+
+  it('stays word for word for generate, whose outcome can be unknown', async () => {
+    expect(await nextStepOf('generate')).toBe('Read the current project state and review the current identifiers, revision and approval before requesting a new action. Do not repeat an unknown paid submission.')
   })
 })

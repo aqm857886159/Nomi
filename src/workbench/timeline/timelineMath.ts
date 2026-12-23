@@ -1,4 +1,4 @@
-import type { TimelineClip, TimelineState, TimelineTextClip, TimelineTrack } from './timelineTypes'
+import type { TimelineClip, TimelineState, TimelineTextClip } from './timelineTypes'
 
 const DEFAULT_TIMELINE_SCALE = 1
 const TIMELINE_FIT_MARGIN = 0.08
@@ -22,15 +22,8 @@ export function resolveTimelineFitScale(durationFrame: number, availableWidth: n
 }
 
 export function computeTimelineDuration(timeline: Pick<TimelineState, 'tracks' | 'textClips'>): number {
-  // 防御缺字段：textClips 是后加的字段，旧时间轴 / 直接构造的对象可能没有；tracks 同理保险。
-  // 无文本片段 = 不撑时长（textMax 0），不应 undefined.reduce 崩掉整条导出/时长计算。
-  const trackMax = (timeline.tracks ?? []).reduce((maxFrame, track) => {
-    const clipMax = (track.clips ?? []).reduce((current, clip) => Math.max(current, clip.endFrame), 0)
-    return Math.max(maxFrame, clipMax)
-  }, 0)
-  // 末尾的标题卡/字幕也应撑出时长（如片尾标题）。
-  const textMax = (timeline.textClips ?? []).reduce((maxFrame, clip) => Math.max(maxFrame, clip.endFrame), 0)
-  return Math.max(trackMax, textMax)
+  // 末尾的标题卡 / 字幕也撑出时长。后加的字段旧时间轴里可能没有，没有就不撑。
+  return [...(timeline.tracks ?? []).flatMap((track) => track.clips ?? []), ...(timeline.textClips ?? [])].reduce((end, clip) => Math.max(end, clip.endFrame), 0)
 }
 
 /**
@@ -52,8 +45,4 @@ export function resolveActiveClipsAtFrame(timeline: TimelineState, frame: number
 export function resolveActiveTextClipsAtFrame(timeline: TimelineState, frame: number): TimelineTextClip[] {
   const targetFrame = toFiniteNonNegativeInteger(frame, 0)
   return (timeline.textClips ?? []).filter((clip) => clip.startFrame <= targetFrame && targetFrame < clip.endFrame)
-}
-
-export function findAppendFrame(track: TimelineTrack): number {
-  return track.clips.reduce((maxFrame, clip) => Math.max(maxFrame, clip.endFrame), 0)
 }

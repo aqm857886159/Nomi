@@ -656,9 +656,8 @@ try {
   // approving the export gate.
   const timelineRead = await call(mcp, 'nomi_read', { target: 'timeline', projectId: c9ProjectId, leaseHandle: c9Lease })
   const timeline = resultTextJson(timelineRead)
-  const timelineTracks = Array.isArray(timeline.tracks) ? timeline.tracks : []
-  console.log('  C12 timeline summary=', JSON.stringify({ operation: timeline.operation, revision: timeline.revision, tracks: timelineTracks.map((track) => ({ type: track.type, clips: track.clips?.length, clipTypes: (track.clips || []).map((clip) => clip.type) })) }))
-  check(timeline.operation === 'read_timeline' && typeof timeline.revision === 'string', 'C12 nomi_read(target=timeline) 返回真实时间轴修订号')
+  console.log('  C12 timeline summary=', JSON.stringify({ operation: timeline.operation, revision: timeline.revision, pictures: timeline.pictures?.length, sounds: timeline.sounds?.length }))
+  check(timeline.operation === 'read_timeline' && typeof timeline.revision === 'string' && Array.isArray(timeline.pictures), 'C12 nomi_read(target=timeline) 返回真实修订号和画面列表')
   const timelineArtifact = c9Artifacts.find((artifact) => artifact.kind === 'timeline')
   check(Boolean(timelineArtifact?.artifactId), 'C12 Run 产物包含持久时间轴编排')
   const timelineContentResult = await call(mcp, 'nomi_read', { target: 'artifact_content', projectId: c9ProjectId, runId: operationId, artifactId: timelineArtifact.artifactId })

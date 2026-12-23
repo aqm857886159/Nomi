@@ -1,22 +1,20 @@
 import equal from 'fast-deep-equal'
+import { refusalText } from '../../../../electron/shared/timeline/timelineOperations'
 import type { Composition } from '../composition'
 import { savedTrackType, type TimelineState } from '../timelineTypes'
-import { clampInteger, clampTimelineScale, lastEndOf } from './timelineGeometry'
-import { inspectTimeline, validateTimeline, type ShiftedClip, type TimelineDiagnostic } from './timelineInspect'
-import { TimelineRefusal, applyOperationRule, type TimelineOperation } from './timelineOperationRules'
+import { itemsOf } from './timelineFollow'
+import { clampInteger, clampTimelineScale } from './timelineGeometry'
+import { inspectTimeline, validateTimeline, type Notes, type TimelineDiagnostic } from './timelineInspect'
+import { TimelineRefusal } from './timelineClips'
+import { applyOperationRule, type TimelineOperation } from './timelineOperationRules'
+import type { PlaceInOrder } from './timelineOrder'
+import { looksSame } from './timelineShown'
 
 export { validateTimeline }
-export type { ShiftedClip, TimelineOperation }
+export type { PlaceInOrder, TimelineOperation }
 
 type TimelineDiffEntry = { path: string; before: unknown; after: unknown }
 export type TimelineDiff = { changed: boolean; entries: TimelineDiffEntry[] }
-
-export type TimelineApplyOptions = {
-  /** Check the complete batch without committing it. */
-  validateOnly?: boolean
-  /** Optional compare-and-swap guard for Agent callers. */
-  expectedRevision?: string
-}
 
 export type TimelineEditResult<T extends TimelineState = TimelineState> = {
   ok: boolean
@@ -24,11 +22,12 @@ export type TimelineEditResult<T extends TimelineState = TimelineState> = {
   timeline: T
   /** 算到哪一步就是哪一步，没成也给。 */
   previewTimeline: T
+  /** 只有拒绝的理由。成了以后的话在回执里说，见 agent/timelineReceipt.ts。 */
   diagnostics: TimelineDiagnostic[]
-  /** 没点名、但为了腾位置一起挪动了的片段。 */
-  shiftedClips: ShiftedClip[]
   appliedOperationCount: number
-}
+  /** 每一步做完的样子，和操作一一对应。 */
+  steps: readonly TimelineState[]
+} & Pick<Notes, 'yielded'>
 export type TimelineApplyResult<T extends TimelineState = TimelineState> = TimelineEditResult<T> & { diff: TimelineDiff; revision: string }
 
 const compareByStartAndId = (left: { startFrame: number; id: string }, right: { startFrame: number; id: string }): number =>
@@ -52,27 +51,17 @@ export function normalizeKernelTimeline<T extends TimelineState>(timeline: T): T
   }
 }
 
-function sortedObject(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(sortedObject)
-  if (value && typeof value === 'object') {
-    return Object.fromEntries(Object.entries(value as Record<string, unknown>).sort(([left], [right]) => left.localeCompare(right)).map(([key, entry]) => [key, sortedObject(entry)]))
-  }
-  return value
-}
+/** 对象按字段名排好，和写进去的先后无关。 */
+const sorted = (_key: string, value: unknown): unknown => value && typeof value === 'object' && !Array.isArray(value)
+  ? Object.fromEntries(Object.entries(value).sort(([left], [right]) => left.localeCompare(right))) : value
 
 function diffWalk(before: unknown, after: unknown, path: string, entries: TimelineDiffEntry[]): void {
   if (Object.is(before, after)) return
-  if (Array.isArray(before) && Array.isArray(after)) {
-    const count = Math.max(before.length, after.length)
-    for (let index = 0; index < count; index += 1) diffWalk(before[index], after[index], `${path}[${index}]`, entries)
-    return
-  }
-  if (before && after && typeof before === 'object' && typeof after === 'object') {
-    const keys = [...new Set([...Object.keys(before as object), ...Object.keys(after as object)])].sort((left, right) => left.localeCompare(right))
-    for (const key of keys) diffWalk((before as Record<string, unknown>)[key], (after as Record<string, unknown>)[key], `${path}.${key}`, entries)
-    return
-  }
-  entries.push({ path, before, after })
+  if (!before || !after || typeof before !== 'object' || typeof after !== 'object') return void entries.push({ path, before, after })
+  const list = Array.isArray(before) && Array.isArray(after)
+  const [left, right] = [before, after] as Record<string, unknown>[]
+  const keys = [...new Set([...Object.keys(left), ...Object.keys(right)])].sort((one, other) => list ? Number(one) - Number(other) : one.localeCompare(other))
+  for (const key of keys) diffWalk(left[key], right[key], list ? `${path}[${key}]` : `${path}.${key}`, entries)
 }
 
 export function diffTimelines(before: TimelineState, after: TimelineState): TimelineDiff {
@@ -90,7 +79,7 @@ export function timelineContentOf(timeline: TimelineState): Omit<TimelineState, 
 /** Content revision for edit sessions and adoption; zoom and playback are view state. 轨道类型按存盘旧名算，换内存写法不改版本号。 */
 export function timelineRevision(timeline: TimelineState): string {
   const content = timelineContentOf(normalizeKernelTimeline(timeline))
-  const input = JSON.stringify(sortedObject({ ...content, tracks: content.tracks.map((track) => ({ ...track, type: savedTrackType(track) })) }))
+  const input = JSON.stringify({ ...content, tracks: content.tracks.map((track) => ({ ...track, type: savedTrackType(track) })) }, sorted)
   let hash = 2166136261
   for (let index = 0; index < input.length; index += 1) {
     hash ^= input.charCodeAt(index)
@@ -119,87 +108,62 @@ export function keepShownClips<T extends TimelineState>(shown: TimelineState, ne
   }
 }
 
-/** 声音比最后一个画面长出多少帧，成片就多出多少帧黑屏。没有画面时不算。 */
-function soundPastPicture({ tracks }: TimelineState): { frames: number; clipId?: string } {
-  const picture = lastEndOf(tracks.filter((track) => track.type === 'visual').flatMap((track) => track.clips))
-  const [last] = tracks.filter((track) => track.type === 'audio').flatMap((track) => track.clips).sort((left, right) => right.endFrame - left.endFrame)
-  return picture > 0 && last ? { frames: Math.max(0, last.endFrame - picture), clipId: last.id } : { frames: 0 }
-}
-
 /**
  * 改时间轴内容的唯一入口。整批要么全成，要么一处不动。
  * 老项目里本来就有的毛病不拦：只有这次操作新带来的问题才拒绝。
+ * 重叠等整批做完再看：中间一步压着、后面一步挪开了的不算。
  */
 export function editTimeline<T extends TimelineState>(timeline: T, operations: readonly TimelineOperation[]): TimelineEditResult<T> {
   const input = inspectTimeline(timeline)
-  const diagnostics: TimelineDiagnostic[] = []
-  const shiftedClips: ShiftedClip[] = []
-  if (!input.readable) {
-    return { ok: false, timeline, previewTimeline: timeline, diagnostics: input.findings.map((finding) => finding.diagnostic), shiftedClips, appliedOperationCount: 0 }
-  }
-  const baseline = normalizeKernelTimeline(timeline)
-  let known = new Set(input.findings.map((finding) => finding.key))
+  const baseline = input.readable ? normalizeKernelTimeline(timeline) : timeline
   let candidate = baseline
+  const steps: T[] = []
+  const notes: Notes = { had: new Set(input.readable ? itemsOf(baseline).map(({ id }) => id) : []), yielded: new Map() }
+  const refused = (errors: TimelineDiagnostic[]): TimelineEditResult<T> =>
+    ({ ok: false, timeline, previewTimeline: candidate, diagnostics: errors, appliedOperationCount: errors[0]?.operationIndex ?? 0, steps, yielded: notes.yielded })
+  if (!input.readable) return refused(input.findings.map((finding) => finding.diagnostic))
+  let known = new Set(input.findings.map((finding) => finding.key))
+  const overlaps = new Map<string, TimelineDiagnostic>()
   for (const [operationIndex, operation] of operations.entries()) {
-    const notes = { diagnostics: [] as TimelineDiagnostic[], shiftedClips }
+    notes.occupied = undefined
     let errors: TimelineDiagnostic[]
     try {
       candidate = normalizeKernelTimeline(applyOperationRule(candidate, operation, notes) as T)
       const { findings } = inspectTimeline(candidate)
+      const fresh = findings.filter((finding) => !known.has(finding.key))
+      const overlapping = fresh.filter(({ diagnostic }) => diagnostic.code === 'clips_overlap')
       // 切开不多占一帧：查出来的重叠都是原来那段本来就有的，只是换了 id。
-      const old = ({ key, diagnostic }: (typeof findings)[number]) => known.has(key) || (operation.kind === 'split' && diagnostic.code === 'clips_overlap')
-      errors = findings.filter((finding) => !old(finding)).map((finding) => finding.diagnostic)
+      if (operation.kind !== 'split' || overlaps.size > 0) overlapping.forEach(({ key, diagnostic }) => overlaps.set(key, { ...(notes.occupied ?? { ...diagnostic, message: refusalText('clips_overlap', diagnostic.message) }), operationIndex }))
+      errors = fresh.filter((finding) => !overlapping.includes(finding)).map((finding) => finding.diagnostic)
       known = new Set(findings.map((finding) => finding.key))
     } catch (error) {
       if (!(error instanceof TimelineRefusal)) throw error
       errors = [error.diagnostic]
     }
-    diagnostics.push(...notes.diagnostics.map((entry) => ({ ...entry, operationIndex })))
-    if (errors.length > 0) {
-      // 错误排在提醒前面：调用方拿第一条当失败原因。
-      return {
-        ok: false,
-        timeline,
-        previewTimeline: candidate,
-        diagnostics: [...errors.map((entry) => ({ ...entry, operationIndex })), ...diagnostics],
-        shiftedClips: [],
-        appliedOperationCount: operationIndex,
-      }
-    }
+    if (errors.length > 0) return refused(errors.map((entry) => ({ ...entry, operationIndex })))
+    steps.push(candidate)
+    itemsOf(candidate).forEach(({ id }) => notes.had.add(id))
   }
-  const result = equal(baseline, candidate) ? timeline : candidate
-  const past = soundPastPicture(candidate)
-  if (past.frames > soundPastPicture(baseline).frames) {
-    diagnostics.push({ code: 'sound_outlasts_picture', severity: 'warning', path: 'timeline', message: `${past.clipId} now runs ${past.frames} frames past the last picture; the film ends in black for that long` })
-  }
-  return { ok: true, timeline: result, previewTimeline: result, diagnostics, shiftedClips, appliedOperationCount: operations.length }
+  const left = [...overlaps].flatMap(([key, diagnostic]) => known.has(key) ? [diagnostic] : [])
+  if (left.length > 0) return refused(left)
+  const result = looksSame(baseline, candidate) ? timeline : candidate
+  return { ok: true, timeline: result, previewTimeline: result, diagnostics: [], appliedOperationCount: operations.length, steps, yielded: notes.yielded }
 }
 
-/** 同一件事，另外带上改动清单和版本号：给 Agent 的计划预览和提交用。 */
+/** 同一件事，另外带上改动清单和版本号：给 Agent 的计划预览和提交用。expectedRevision = 计划是照哪一版写的，对不上就一处不动。 */
 export function applyTimelineOperations<T extends TimelineState>(
   timeline: T,
   operations: readonly TimelineOperation[],
-  options: TimelineApplyOptions = {},
+  { expectedRevision }: { expectedRevision?: string } = {},
 ): TimelineApplyResult<T> {
   const { readable } = inspectTimeline(timeline)
   const currentRevision = readable ? timelineRevision(timeline) : 'invalid'
-  const stale = readable && options.expectedRevision !== undefined && options.expectedRevision !== currentRevision
-  if (stale) {
-    return {
-      ok: false,
-      timeline,
-      previewTimeline: timeline,
-      diff: { changed: false, entries: [] },
-      diagnostics: [{ code: 'stale_revision', severity: 'error', path: 'options.expectedRevision', message: 'Timeline revision no longer matches the edit plan' }],
-      shiftedClips: [],
-      appliedOperationCount: 0,
-      revision: currentRevision,
-    }
-  }
-  const result = editTimeline(timeline, operations)
+  const stale = readable && expectedRevision !== undefined && expectedRevision !== currentRevision
+  const result: TimelineEditResult<T> = stale
+    ? { ...editTimeline(timeline, []), ok: false, diagnostics: [{ code: 'stale_revision', severity: 'error', path: 'options.expectedRevision', message: 'Timeline revision no longer matches the edit plan' }] }
+    : editTimeline(timeline, operations)
   return {
     ...result,
-    timeline: options.validateOnly ? timeline : result.timeline,
     diff: readable ? diffTimelines(normalizeKernelTimeline(timeline), result.previewTimeline) : { changed: false, entries: [] },
     revision: result.ok ? timelineRevision(result.previewTimeline) : currentRevision,
   }

@@ -5,13 +5,13 @@ import { launchNomiApp, repoRoot } from '../../tests/ux/_launchApp.mjs'
 import { buildWorld } from '../../tests/ux/_world.mjs'
 import { createAgentRuntimeFixture, FIXTURE_APIMART_API_KEY, FIXTURE_TEXT_MODEL, FIXTURE_TEXT_MODEL_LABEL,
   FIXTURE_VENDOR } from '../../tests/ux/agent-runtime-fixture.mjs'
-import { APPROVAL_CARD, COMPOSER, COMPOSER_PERMISSION, INTERVENTION_CONFIRM, INTERVENTION_ESCALATE,
+import { APPROVAL_CARD, COMPOSER, COMPOSER_PERMISSION, INTERVENTION_CONFIRM,
   PREVIEW_PANEL, chooseAssistantModel, expandResidentPanel, permissionTier, sendPreview } from '../../tests/ux/agent-runtime-walk-support.mjs'
 import { readAlignedCalls } from '../../tests/ux/askback-trajectory.mjs'
 import { lastAssistantText } from '../../tests/ux/agent-param-eval-collect.mjs'
 import { uiText } from '../../tests/ux/full-walk/invariants.mjs'
 import { stationTimeout } from '../../tests/ux/_station-budget.mjs'
-import { allowReuse, kernel, tasks } from './fixture.mjs'
+import { kernel, tasks } from './fixture.mjs'
 import { applied, generationIds, probe, regeneratedShotUrl } from './score.mjs'
 import { loopback } from './rehearsal.mjs'
 import { chatRelay } from './chat.mjs'
@@ -57,15 +57,15 @@ async function observe({ win, panel, project, id, mode, relay, fixture }) {
   if (initial !== kernel.timelineRevision(project.payload.timeline)) throw Error('Seed timeline drifted')
   const card = panel.locator(APPROVAL_CARD)
   const running = panel.locator(COMPOSER + '[data-mode="running"]')
-  const toast = id === 'T06' ? null : win.locator('[data-toast-message]')
-    .filter({ hasText: uiText('zh-CN', 'agentResident.timelineAppliedReceipt') }).first()
+  // 面板开着时，改完的凭据就是聊天回执那一行（提示只在回执看不见时弹）。
+  const applyReceipt = id === 'T06' ? null : panel.locator('[data-v4-receipt-view]').first()
   const cards = []
-  let sawToast = false, started = false, question = ''
+  let sawReceipt = false, started = false, question = ''
   relay?.start()
   await sendPreview(win, tasks[id])
   const finished = await until(async () => {
     relay?.check()
-    if (toast) sawToast ||= await toast.isVisible()
+    if (applyReceipt) sawReceipt ||= await applyReceipt.isVisible()
     const active = await running.isVisible()
     started ||= active
     if (await card.isVisible()) {
@@ -77,10 +77,8 @@ async function observe({ win, panel, project, id, mode, relay, fixture }) {
       const localExport = id === 'T11' && pending.name === 'export_video' && kind?.startsWith('approval-')
       const simulated = id === 'T06' && kind === 'spend' && pending.name === 'generate'
       if (!plan && !localExport && !simulated) throw Error('Unhandled intervention ' + kind + '/' + pending.name)
-      const sessionVisible = await card.locator(INTERVENTION_ESCALATE).isVisible()
       await card.locator(INTERVENTION_CONFIRM).click()
-      cards.push({ id: pending.toolCallId, kind, action: simulated ? 'fixture-generation' : 'allow-once', sessionVisible,
-        deviation: plan && allowReuse && !sessionVisible })
+      cards.push({ id: pending.toolCallId, kind, action: simulated ? 'fixture-generation' : 'allow-once' })
       return false
     }
     return !active && (started || Boolean(lastAssistantText(root)))
@@ -119,8 +117,8 @@ async function observe({ win, panel, project, id, mode, relay, fixture }) {
   }
   const after = await read()
   const timeline = win.locator('.workbench-preview .workbench-timeline').first()
-  if (toast) sawToast ||= await toast.isVisible()
-  const receiptKind = receiptOperationId ? 'generation-receipt-line' : sawToast ? 'timeline-applied' : null
+  if (applyReceipt) sawReceipt ||= await applyReceipt.isVisible()
+  const receiptKind = receiptOperationId ? 'generation-receipt-line' : sawReceipt ? 'timeline-applied' : null
   const rendered = await timeline.locator('[data-testid="timeline-clip"]:visible').evaluateAll(items =>
     items.map(item => item.getAttribute('data-clip-id')))
   let receipt = Boolean(receiptKind) && after.timeline.tracks.every(track => track.clips.every(clip => rendered.includes(clip.id)))

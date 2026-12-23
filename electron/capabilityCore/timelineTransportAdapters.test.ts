@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { projectForModel } from "../shared/agentCapabilities/capabilityErrorProjection";
+import { TIMELINE_REFUSAL_CODES } from "../shared/timeline/timelineOperations";
 import type { TimelineReadPort, TimelineWritePort } from "./capabilityExecutorRegistry";
 import { createMainCapabilityExecutorRegistry } from "./capabilityExecutorRegistry";
 import { createCanvasReadSurfaceRegistry, createSurfaceOwnerAuthority } from "./canvasReadSurfaceRegistry";
@@ -42,7 +44,7 @@ async function setup() {
         revision: "deadbeef",
         startFrame: semanticInput.startFrame,
         endFrame: semanticInput.endFrame,
-        tracks: [],
+        pictures: [], sounds: [],
         textClips: [],
       };
     }
@@ -54,7 +56,7 @@ async function setup() {
       playheadFrame: 0,
       durationFrames: 0,
       valid: true,
-      tracks: [],
+      pictures: [], sounds: [],
       textClips: [],
       transitions: [],
     };
@@ -188,7 +190,6 @@ describe("timeline capability Pi transports", () => {
       baseRevision: "deadbeef",
       appliedOperationCount: 1,
       diagnostics: [],
-      diff: { changed: true, totalEntryCount: 1, truncated: false, entries: [{ path: "$.tracks[0]", change: "changed" }] },
       changeId: "timeline:v1:receipt-a",
     });
     await expect(test.writeAdapter.execute(prepared!, approval, signal)).resolves.toMatchObject({
@@ -210,7 +211,7 @@ describe("timeline capability Pi transports", () => {
       revision: "deadbeef",
       startFrame: 0,
       endFrame: 24,
-      tracks: [],
+      pictures: [], sounds: [],
       textClips: [],
       path: "/private/project-a",
     });
@@ -224,7 +225,8 @@ describe("timeline capability Pi transports", () => {
       revision: "deadbeef",
       startFrame: 0,
       endFrame: 24,
-      tracks: [{ id: "video-track", type: "video", clips: [], url: "file:///private.mp4" }],
+      pictures: [{ id: "clip-a", type: "video", sourceNodeId: "a", label: "a", startFrame: 0, endFrame: 9, durationFrames: 9, sourceWindow: null, sourceAvailable: true, url: "file:///private.mp4" }],
+      sounds: [],
       textClips: [],
     });
     await expect(test.readAdapter.tryExecute(call, signal)).resolves.toMatchObject({
@@ -240,7 +242,7 @@ describe("timeline capability Pi transports", () => {
       playheadFrame: 0,
       durationFrames: 0,
       valid: true,
-      tracks: [],
+      pictures: [], sounds: [],
       textClips: [],
       transitions: [],
     });
@@ -304,7 +306,7 @@ describe("timeline capability Pi transports", () => {
     }, signal)).resolves.toMatchObject({ ok: false, code: "undo_conflict" });
   });
 
-  it("propagates prepare schema field paths and execute diagnostics (move_overlap, stale_revision, clip_not_found) instead of bare codes", async () => {
+  it("propagates prepare schema field paths and execute diagnostics (clips_overlap, stale_revision, clip_not_found) instead of bare codes", async () => {
     const test = await setup();
     const signal = new AbortController().signal;
 
@@ -336,9 +338,9 @@ describe("timeline capability Pi transports", () => {
       revision: "rev-1",
       applied: false,
       replayed: false,
-      code: "move_overlap",
+      code: "clips_overlap",
       diagnostics: [
-        { path: "operations.0.startFrame", code: "move_overlap", severity: "error", message: "Overlaps clip-b at frame 24..72" },
+        { path: "operations.0.startFrame", code: "clips_overlap", severity: "error", message: "Overlaps clip-b at frame 24..72" },
       ],
     });
     const overlapDecision = await test.writeAdapter.execute(prepared!, {
@@ -348,12 +350,12 @@ describe("timeline capability Pi transports", () => {
     }, signal);
     expect(overlapDecision).toMatchObject({
       ok: false,
-      code: "move_overlap",
-      diagnostics: [{ path: "operations.0.startFrame", code: "move_overlap", message: "Overlaps clip-b at frame 24..72" }],
+      code: "clips_overlap",
+      diagnostics: [{ path: "operations.0.startFrame", code: "clips_overlap", message: "Overlaps clip-b at frame 24..72" }],
       issues: [{ path: "operations.0.startFrame", kind: "invalid" }],
     });
     expect((overlapDecision as { ok: false; message: string }).message).toContain("Overlaps clip-b");
-    expect((overlapDecision as { ok: false; message: string }).message).not.toBe("move_overlap");
+    expect((overlapDecision as { ok: false; message: string }).message).not.toBe("clips_overlap");
 
     test.write.mockResolvedValueOnce({
       operation: "apply_edit_plan",
@@ -400,5 +402,29 @@ describe("timeline capability Pi transports", () => {
       diagnostics: [{ path: "operations.0.clipId", code: "clip_not_found" }],
     });
     expect((missingDecision as { ok: false; message: string }).message).toContain("clip-missing");
+  });
+
+  it("carries every refusal in the operation table to the model under its own code, with one next step", async () => {
+    const test = await setup();
+    const signal = new AbortController().signal;
+    const prepared = await test.writeAdapter.prepare({
+      toolCallId: "tool-refused",
+      toolName: "apply_edit_plan",
+      args: { planId: "plan-refused", baseRevision: "rev-1", summary: "Split", operations: [{ kind: "split", clipId: "clip-a", atFrame: 0 }] },
+    }, signal);
+    expect(TIMELINE_REFUSAL_CODES.length).toBeGreaterThan(40);
+    for (const [index, code] of TIMELINE_REFUSAL_CODES.entries()) {
+      test.write.mockResolvedValueOnce({
+        operation: "apply_edit_plan", ok: false, revision: "rev-1", applied: false, replayed: false, code,
+        diagnostics: [{ path: "operation", code, severity: "error", message: `Fact ${index}. Next: do it`, operationIndex: 0 }],
+      });
+      const decision = await test.writeAdapter.execute(prepared!, {
+        receiptProposalId: `receipt-${index}`, approvalId: `approval-${index}`, actionHash: prepared!.invocation.actionHash,
+      }, signal);
+      expect(decision, code).toMatchObject({ ok: false, code });
+      const told = projectForModel({ toolName: "edit_timeline", ...(decision as { code: string }) });
+      expect(told.message, code).toContain(`Fact ${index}. Next: do it`);
+      expect(told.nextAction, code).toMatch(/^Fix every operation named above/);
+    }
   });
 });

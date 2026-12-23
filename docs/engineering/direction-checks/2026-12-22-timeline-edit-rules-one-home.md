@@ -137,9 +137,68 @@
 - **归谁**：没变，内核一处。没学「把谁连着谁存进片段」（Final Cut Pro、LTX Desktop），理由在设计卡。现在换不了现成方案：`timeline-ts` 只有轨道和片段，没有字幕，也没有「配音归哪一镜」。2027-01-19 复查时一起看。
 - **为什么不算再加特例**：两处都是把条件或记法收成一条，没有按片子形状分支。归属规矩到此封口，再冒出特例先交协调。
 
+### 10. 「加到末尾是第几帧」四处各算各的（2026-12-23 补）
+
+同一类：规则多份。写内容的口收到内核了，「放在第几帧」这个数还是入口自己算好再交进来，内核只能照放。
+
+| 谁在算 | 算成什么 | 创作者看到的坏结果 |
+|---|---|---|
+| `adoptStoryboardBatch.ts` 的 `timelineEndFrame`：「按顺序排好」、整框进时间轴、自动成片 | 所有轨最靠右的一帧，配乐也算 | 配乐比画面长 10 秒，新镜头放在配乐后面，中间 10 秒黑场 |
+| `timelineMath.ts` 的 `findAppendFrame`：节点上的「加入时间轴」 | 这种类型自己那条轨的末尾 | 片尾是图片时加一段视频，视频叠到图片上 |
+| `addAssetToTimeline.ts` 的 `findAssetAppendFrame`：素材库点一下 | 同上，调的是同一个 `findAppendFrame` | 全是视频的片子加一张图片，图片落在第 0 帧 |
+| 内核 `placeInOrder`：Agent 不写位置 | 最后一个画面的末尾，图片和视频算同一层 | 没有，这份是对的 |
+
+改法是删掉前三份。批量那三个入口的 `startFrame` 参数整个去掉，想算也没处写。单个的几条入口（节点按钮、素材库、预览页素材栏、不按 ⌥ 拖到轨道上）要先知道落点才能放，都问内核的 `appendFrame`，`placeInOrder` 用的也是它：画面接在最后一个画面后面，声音接在最后一段声音后面。
+
+哪步本该拦住：单一内核那次的普查只问了「谁能写时间轴内容」，没问「写进去的位置谁定」，所以这三份没进清单。`timelineManualAgentParity.test.tsx` 现在有一组「把镜头接到片尾」，按钮和 Agent 逐字段比；换回旧算法，三个入口各两条加上对拍一条全红。单个的两条入口在 `addAssetToTimeline.test.ts`，每条四种片尾；把 `appendFrame` 改回「自己那条轨的末尾」，两条都红。
+
+### 11. 重新生成的结果放多长（2026-12-23 补）
+
+| 看到的 | 直接原因 | 这次怎么改 |
+|---|---|---|
+| 10 秒的镜头换成 4 秒，再换回 10 秒，停在 4 秒（合并前就有的能力，收成 `replace` 时丢了） | 长短只看「现在占多长」，没看「原来是不是放到素材末尾」 | 放到末尾的还放到末尾，最多到同轨下一段开头 |
+| 裁掉开头 5 秒，换成 4 秒的，只剩 1 帧（老毛病） | 起点不许动，只能砍长短 | 不够长先从更靠前的地方放起，整条都不够才缩短 |
+| 换短以后，上面的字幕被挪、被压短，再换回来也回不去 | 当成裁剪，走了「跟着镜头走」 | 只动那一镜，别的轨一帧不动 |
+
+- **哪步本该拦住**：收成一个 `replace` 时，设计卡写了「长度不变长」，没有列出「换短、再换回来」这一步，测试也只换一次。现在按来回换来测：换完两次，存盘逐字段等于最初。
+- **归谁**：没变，内核 `RULES.replace` 一处。Agent 换素材长短本来就不变，不受影响。
+
+### 12. 拿画布镜头的编号去查素材（2026-12-23 补，登记 `timeline-media-read`）
+
+| 看到的 | 直接原因 | 这次怎么改 |
+|---|---|---|
+| Agent 拿镜头「备选」的编号查素材，收到「执行失败，不要重复付费」，就停下不剪了 | 窗口里抛的是没登记过码的错。过窗口边界、过适配器时各换成一次笼统的码，原话丢了 | 登记一个码 `media_not_found`，带上我们自己写的一句话：是画布镜头就说清是哪个、编号直接给 `edit_timeline`；哪都没有就说找不到 |
+| 查素材、改时间轴一分钱花不出去，失败了也提醒别重复付费 | 兜底那句对所有工具一样 | 从「这个工具发不发得出付费提交」派生，只对发得出的说。`generate` 一字未动 |
+
+- **哪步本该拦住**：写错误的那一步。抛一个没登记码的错，编译和门岗都不响，到模型眼前才变成笼统的一句；测试只测了窗口里抛出什么，没有从窗口一路跑到模型读到的那句话。现在 `phase4SurfaceTransportAdapters.test.ts` 有一组整条路跑通的用例，把码去掉就红五条。
+- **归谁**：编号是不是画布镜头，只有 `canvasSource` 一处认，查素材和改时间轴共用，原来 `resolveTimelinePlan.ts` 里那份删了。换不了现成方案的原因没变：ffprobe 只认文件，不知道这个编号是项目里的哪个镜头。2027-01-19 复查时，看媒体读取能不能整块换成现成库，这句「它是画布镜头」留在我们这边。
+- **为什么不算再加特例**：没有按工具名或错误码加分支，一处是补登记，一处是改成派生。
+
+### 13. 照做了但和说的不一样，没人说（2026-12-23 补，登记 `timeline-edit-operations`）
+
+| 看到的 | 直接原因 | 这次怎么改 |
+|---|---|---|
+| 裁完开场再挪后两镜，两镜一帧没动，Agent 却收到「成功」，两镜还列在「改过的」里 | 「和说的不一样」每种操作各写一句，写在各自的规矩里；挪动那句写的是「插进了先后」，没有要的帧和停下的帧，换成回执时整句丢了 | 内核一句话都不写，只交出每一步做完的样子。回执拿每个操作写的帧数和落点比，`move`、`place`、`trim`、`text` 共用一处；没变的片段不列进「改过的」 |
+| 一批里先压短、后面又删掉的字幕，回执还说它被压短 | 话是做到半路时写的 | 旁注等整批做完再写 |
+| 真模型三次都用 `remove` 删字幕，三次被拒 | 删东西有两个入口，编号却是同一份 | `remove` 片段和字幕都收，应用内藏起 `text` 的 `remove` |
+| 一批里两处编号不对，只报第一处，来回两次才改对 | 内核做到出错的那步就停 | 拒绝时把后面点了不存在编号的步骤一起报；位置类的不猜 |
+
+- **哪步本该拦住**：设计卡那张「要多少、给了多少」的表。它按「哪种操作会停在边界」列，漏了 `move`；要是按「写了帧数的操作」列就漏不掉。现在代码按后一种写，新操作只要写帧数就自动算进去。测试用真模型当时发的原话重放：该说的没说会红，落准了却多说也会红。
+- **归谁**：时间轴怎么变归内核，对模型说什么归回执，各一处。换不了现成方案的原因没变：`timeline-ts` 没有「跟着镜头走的字幕」，也没有要的和落的比对。2027-01-19 复查时一起看。
+- **为什么不算再加特例**：散在各条规矩里的手写句子删了，换成一处比对，没有按题目或模型加分支。
+
+### 14. 填错一格时，说明给的是别的操作的可填值（2026-12-23 补，登记 `lane-tool-input-boundary`）
+
+| 现象 | 原因 | 收法 |
+|---|---|---|
+| Agent 删字幕写成 `text` 加 `remove`，收到「只能填 set」。`set` 是转场的，照着改还是错 | 一格参数有好几种填法时，说明从排在最前面的那一种里抄可填值，不看模型写的是哪一种 | 顺着模型写的内容往下找：前面的固定词对得上的几种才算，几种都有这一格就并在一起；一种都对不上，列出全部 |
+
+- **哪步本该拦住**：测试。原来 25 种错写都是 `draft_shots` 的，它的参数没有「几种填法选一种」，这个形状没测过。现在 `laneToolInputBoundary.test.ts` 有四条走 `edit_timeline` 的用例，换回旧做法四条都红。
+- **为什么不算再加特例**：没有按工具名或操作名加分支；原来另有一段专门找固定词的代码，由同一次查找代替，删掉了，这个文件少 5 行。
+
 ## 特征测试清单
 
 - 新增：`src/workbench/timeline/timelineManualAgentParity.test.tsx`（动手前 20 条里 17 红 3 绿，现在 24 条全绿）、`kernel/timelineSavedForm.test.ts`（存盘读写、老项目、绕不过内核）、`kernel/timelineReading.test.ts`、`clipSource.test.ts`、`agent/timelineHostOnlyOperations.test.ts`、`src/workbench/preview/inspector/PreviewInspector.sliders.test.tsx`。
-- 随规则搬进 `kernel/`、断言没放宽：`timelineEdit.test.ts` 和 `timelineClipVisibleSpan.test.ts` 重新分成 `timelineTrimAndSplit.test.ts`、`timelineRemoveAndNudge.test.ts`，`timelineEditReconcile.test.ts` → `timelineSetSource.test.ts`，`timelineGroupEdit.test.ts`，`timelineInsertPlacement.test.ts` → `timelinePlace.test.ts`，`clipFramingEdit.test.ts` → `timelineClipFraming.test.ts`，`timelineTextEdit.test.ts` 和 `timelineTextPlacement.test.ts` → `timelineTextClips.test.ts`、`timelineTextStore.test.ts`。
+- 随规则搬进 `kernel/`、断言没放宽：`timelineEdit.test.ts` 和 `timelineClipVisibleSpan.test.ts` 重新分成 `timelineTrimAndSplit.test.ts`、`timelineRemoveAndNudge.test.ts`，`timelineEditReconcile.test.ts` → `timelineReplace.test.ts`，`timelineGroupEdit.test.ts`，`timelineInsertPlacement.test.ts` → `timelinePlace.test.ts`，`clipFramingEdit.test.ts` → `timelineClipFraming.test.ts`，`timelineTextEdit.test.ts` 和 `timelineTextPlacement.test.ts` → `timelineTextClips.test.ts`、`timelineTextStore.test.ts`。
 - 原地不动、继续守着：`src/workbench/timelineUndo.test.ts`、`timelineNodeReconcile.test.ts`、`timelineGesture.test.ts`、`kernel/timelineKernel.test.ts`、`kernel/timelineKernel.insertInOrder.test.ts`、`agent/timelineCapabilityTarget.test.ts`、`addAssetToTimeline.test.ts`、`adoption/adoptionBridge.test.ts`、`generationCanvas/nodes/clipNodeSequence.test.ts`。
 - 真窗口：字幕轨补了 `tests/ux/timeline-text-track.walk.mjs`；裁剪手柄拉过头再拖回来在字幕轨那条里真拖。

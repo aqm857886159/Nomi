@@ -333,13 +333,13 @@ export function createCanvasReadSurfacePortRuntime(
     },
     createTimelineWritePort(captured) {
       return Object.freeze({
-        write({ input: semanticInput, target, preconditions, receiptProposalId, approvalId, actionHash, signal }) {
+        write({ input: semanticInput, target, preconditions, receiptProposalId, approvalId, actionHash, turnId, signal }) {
           return requestRead(
             captured,
             signal,
             SURFACE_TIMELINE_WRITE_REQUEST_CHANNEL,
             SURFACE_TIMELINE_WRITE_REPLY_CHANNEL,
-            { input: semanticInput, target, preconditions, receiptProposalId, approvalId, actionHash },
+            { input: semanticInput, target, preconditions, receiptProposalId, approvalId, actionHash, ...(turnId ? { turnId } : {}) },
             true,
           );
         },

@@ -103,7 +103,7 @@ export function preflightLaneApproval(
 
   // ② 档位 + 硬清单 + 本会话 grant，全部交给两个宿主共用的那一份判据。
   const granted = context.sessionGrants.has(subject.capabilityId);
-  if (capabilityMayReuseSafeApproval(context.policy, subject, granted)) {
+  if (capabilityMayReuseSafeApproval(subject, granted)) {
     return Object.freeze({ state: "auto-granted" as const, grantable: false as const });
   }
 

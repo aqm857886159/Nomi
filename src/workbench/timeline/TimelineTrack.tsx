@@ -8,8 +8,7 @@ import { adoptGenerationNode } from '../adoption/adoptGenerationNode'
 import { reportAdoptionOutcome } from '../adoption/adoptionReceipt'
 import { tryAddAssetFromDragData } from './addAssetToTimeline'
 import { ASSET_LIBRARY_DRAG_MIME } from '../assets/assetLibraryDrag'
-import { clientXToFrame, frameToPixel } from './kernel/timelineGeometry'
-import { findAppendFrame } from './timelineMath'
+import { appendFrame, clientXToFrame, frameToPixel } from './kernel/timelineGeometry'
 import { buildTimelineDropPreview, type TimelineDropPreview } from './timelineDropFeedback'
 import { decodeTimelineGenerationNodeDragPayload, TIMELINE_GENERATION_NODE_DRAG_MIME } from './timelineDragPayload'
 import TimelineClip from './TimelineClip'
@@ -99,8 +98,8 @@ function TimelineTrack({ track, transitionFeedback = [], variant = 'primary' }: 
   // L3 落点语义：默认贴尾追加（免思考串片）；按住 ⌥ 用光标处自由落点（精排）
   const resolveDesiredStart = React.useCallback(
     (event: { altKey: boolean; clientX: number }): number =>
-      event.altKey ? resolveFrame(event.clientX) : findAppendFrame(track),
-    [resolveFrame, track],
+      event.altKey ? resolveFrame(event.clientX) : appendFrame(useWorkbenchStore.getState().timeline, trackType),
+    [resolveFrame, trackType],
   )
 
   const resolveDropPreview = React.useCallback(

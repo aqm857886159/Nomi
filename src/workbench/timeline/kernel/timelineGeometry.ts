@@ -1,4 +1,4 @@
-import type { TimelineClip } from '../timelineTypes'
+import type { TimelineClip, TimelineClipType, TimelineState } from '../timelineTypes'
 
 export const TIMELINE_MIN_SCALE = 0.35
 export const TIMELINE_MAX_SCALE = 16
@@ -49,6 +49,10 @@ export const moveTo = <T extends Span>(clip: T, startFrame: number): T =>
   startFrame === clip.startFrame ? clip : withClipStartFrame(clip, startFrame)
 export const lastEndOf = (clips: readonly { endFrame: number }[]) => clips.reduce((end, clip) => Math.max(end, clip.endFrame), 0)
 
+/** 「加到末尾」是第几帧：画面接在最后一个画面后面，图片和视频算同一层；声音接在最后一段声音后面。 */
+export const appendFrame = ({ tracks }: Pick<TimelineState, 'tracks'>, type: TimelineClipType): number =>
+  lastEndOf(tracks.flatMap((track) => (track.type === 'audio') === (type === 'audio') ? track.clips : []))
+
 /** 互相叠着的几段合成一整段（老项目里有）；挨着不算叠着。插入和换次序都按整段算，不会插进一叠中间。 */
 export function blocksOf(clips: readonly Readonly<Span>[]): Span[] {
   const blocks: Span[] = []
@@ -71,35 +75,16 @@ export function insertionFrame(clips: readonly Readonly<Span>[], dropFrame: numb
   return frame - over.startFrame <= over.endFrame - frame ? over.startFrame : over.endFrame
 }
 
-/** Return the closest start that keeps a clip inside a non-overlapping gap. */
-export function nearestLegalStart(
-  others: readonly Readonly<Span>[],
-  length: number,
-  desiredStart: number,
-): number {
-  const desired = Number.isFinite(Number(desiredStart)) ? Math.max(0, Math.floor(Number(desiredStart))) : 0
-  const duration = Math.max(1, Number.isFinite(Number(length)) ? Math.floor(Number(length)) : 1)
-  const ranges: Array<[number, number]> = []
-  let cursor = 0
-  for (const other of [...others].sort((left, right) => left.startFrame - right.startFrame)) {
-    const start = Math.max(cursor, Math.floor(other.startFrame))
-    const end = Math.max(start, Math.floor(other.endFrame))
-    if (start - cursor >= duration) ranges.push([cursor, start - duration])
-    cursor = end
-  }
-  ranges.push([cursor, Number.MAX_SAFE_INTEGER])
-
-  let best = cursor
-  let bestDistance = Number.POSITIVE_INFINITY
-  for (const [low, high] of ranges) {
-    const candidate = Math.min(high, Math.max(low, desired))
-    const distance = Math.abs(candidate - desired)
-    if (distance < bestDistance) {
-      best = candidate
-      bestDistance = distance
-    }
-  }
-  return best
+/** 离想放的地方最近、又放得下这么长的开头。一样近就取靠前的。 */
+export function nearestLegalStart(others: readonly Readonly<Span>[], length: number, desiredStart: number): number {
+  const desired = clampInteger(desiredStart, 0)
+  const duration = clampInteger(length, 1)
+  const blocks = blocksOf(others)
+  return [0, ...blocks.map((block) => block.endFrame)].reduce((best, low, index) => {
+    const high = (blocks[index]?.startFrame ?? Infinity) - duration
+    const start = Math.min(high, Math.max(low, desired))
+    return high >= low && Math.abs(start - desired) < Math.abs(best - desired) ? start : best
+  }, Infinity)
 }
 
 function formatRulerLabel(frame: number, fps: number): string {

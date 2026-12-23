@@ -174,6 +174,14 @@ export function registerTimelineHistoryShortcut(surface: () => Element | null, u
   })
 }
 
+/** 把键盘焦点交给预览页的时间轴，接着按 ⌘Z 退的就是时间轴。刚切过页面时它还没露出来，逐帧再试。 */
+export function focusPreviewTimeline(framesLeft = 30): void {
+  if (typeof document === 'undefined') return
+  const panel = document.querySelector<HTMLElement>('.workbench-preview [data-shortcut-surface="timeline"]')
+  panel?.focus({ preventScroll: true })
+  if ((!panel || document.activeElement !== panel) && framesLeft > 0) requestAnimationFrame(() => focusPreviewTimeline(framesLeft - 1))
+}
+
 /** 主片段：最后点中的那个镜头 / 声音（字幕不算）。 */
 export function primaryClipIdOf(selectedIds: readonly string[], tracks: ReadonlyArray<{ clips: ReadonlyArray<{ id: string }> }>): string {
   return [...selectedIds].reverse().find((id) => tracks.some((track) => track.clips.some((clip) => clip.id === id))) ?? ''

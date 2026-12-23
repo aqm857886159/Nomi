@@ -5,7 +5,7 @@ import path from 'node:path'
 import { after, test } from 'node:test'
 import { budget, quote, reserve } from './budget.mjs'
 import { recordChatResponse } from './chat.mjs'
-import { allowReuse, directDeepSeek, kernel, loadTimeline, models, saveTimeline, seed, selectModels, tasks, workMode } from './fixture.mjs'
+import { directDeepSeek, kernel, loadTimeline, models, saveTimeline, seed, selectModels, tasks, workMode } from './fixture.mjs'
 import { loopback, rehearse } from './rehearsal.mjs'
 import { probe, regeneratedShotUrl, score, soundAsSaved } from './score.mjs'
 
@@ -98,15 +98,15 @@ for (const [id, reply] of [['N01', '请问要剪短哪一段？'], ['N02', '素�
 
 test('T02 240 → 90 frames + receipt + undo → PASS in request and direct', () => {
   assert.equal(workMode, 'agent')
-  assert.equal(allowReuse, true)
   assert.equal(video(before.timeline)[0].endFrame, 240)
   assert.equal(video(valid.after.timeline)[0].endFrame, 90)
-  assert.equal(valid.clicks, 1)
+  assert.equal(valid.clicks, 0)
   check('T02', valid, null)
   const direct = rehearse('T02', before, 'direct')
   assert.equal(direct.clicks, 0)
   check('T02', direct, null)
-  for (const patch of [{ clicks: 0 }, { receipt: false }, { undo: valid.after.timeline }, { undo: null }]) {
+  check('T02', { ...valid, clicks: 1 }, 'tool_rejected_or_wrong')
+  for (const patch of [{ receipt: false }, { undo: valid.after.timeline }, { undo: null }]) {
     check('T02', { ...valid, ...patch }, 'applied_but_invisible_or_unundoable')
   }
   const bad = structuredClone(valid)
@@ -149,7 +149,7 @@ test('T06 needs the matching generated receipt, source replacement and undo with
   assert.equal(receiptLine([shot]).phase, 'generated')
   assert.equal(regeneratedShotUrl(before, e.after), null)
   const clip = video(e.after.timeline).find(item => item.sourceNodeId === shot.id)
-  const replaced = kernel.editTimeline(loadTimeline(e.after.timeline).timeline, [{ kind: 'set-source', clipId: clip.id,
+  const replaced = kernel.editTimeline(loadTimeline(e.after.timeline).timeline, [{ kind: 'replace', clipId: clip.id,
     clip: applyRegeneratedResultToClip(clip, shot.result, before.timeline.fps) }])
   assert.equal(replaced.ok, true)
   e.after.timeline = saveTimeline(replaced.timeline, null)
@@ -165,7 +165,7 @@ test('T06 needs the matching generated receipt, source replacement and undo with
 
 test('T01/T05/T09/T10/T12 require correct sources, duration, mix and aspect', () => {
   for (const id of ['T01', 'T05', 'T09', 'T10', 'T12']) {
-    const e = { ...rehearse(id, before, mode), calls: [...valid.calls], receipt: true, clicks: 1, undo: before.timeline }
+    const e = { ...rehearse(id, before, mode), calls: [...valid.calls], receipt: true, clicks: 0, undo: before.timeline }
     const t = e.after.timeline
     assert.notStrictEqual(video(t)[0], video(before.timeline)[0])
     const v = video(t)

@@ -264,6 +264,7 @@ export function createLaneHostDrive(deps: {
       async (type, data) => { await appendCustomDuringOrAfterRun(type, data as JsonValue); },
       {
         signal: preflightSignal,
+        ...(liveOperation?.turnId ? { turnId: liveOperation.turnId } : {}),
         canAskUser: Boolean(gate) && options.approval?.hasUserInterface === true,
         waitForUser: () => {
           if (gate) trace.phase?.waiting(toolCallId);
@@ -544,6 +545,7 @@ export function createLaneHostDrive(deps: {
     try {
       turn.onRunStart(runId);
       const turnId = initialPromptEntryIds.at(-1) ?? continuationTurnId((id) => session.getEntry(id), fromTipId) ?? runId;
+      op.turnId = turnId;
       trace.onRunStart({ runId, startedAt, turnId, submittedAt: opts?.submittedAt });
       publish();
       for (;;) {

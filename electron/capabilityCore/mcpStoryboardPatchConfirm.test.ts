@@ -152,7 +152,6 @@ describe('canonical canvas.write patch_shots approval boundary', () => {
 describe('newly routed canvas writes: which ones ask the human first', () => {
   const askFirst: Array<[string, Record<string, unknown>]> = [
     ['propose_storyboard_plan', { operation: 'propose_storyboard_plan', title: 'T', anchors: [], shots: [{ index: 1, shotKind: 'image', durationSec: 0, anchorIds: [], prompt: 'p' }] }],
-    ['arrange_storyboard_to_timeline', { operation: 'arrange_storyboard_to_timeline', nodeIds: ['n1'] }],
   ]
 
   it.each(askFirst)('%s: declines before the write is invoked', async (operation, args) => {

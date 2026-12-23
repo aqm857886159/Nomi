@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { parseArgs } from 'node:util'
-import { allowReuse, models, seed, selectModels, tasks, workMode } from './fixture.mjs'
+import { models, seed, selectModels, tasks, workMode } from './fixture.mjs'
 import { buckets, score } from './score.mjs'
 import { expectedBucket, rehearse } from './rehearsal.mjs'
 import { budget } from './budget.mjs'
@@ -31,7 +31,7 @@ if (!dry) {
     if (!values['smoke-report']) throw Error('Full requires a completed smoke report')
     const s = read(values['smoke-report'])
     if (s.sha !== sha || s.stage !== 'smoke' || s.source !== 'live' || !s.complete || s.rows.length !== 3 ||
-        !s.rows[0].passed || !s.rows[0].clicks || !s.rows.every((r, i) => r.id === smoke[i] && r.mode === 'request' &&
+        !s.rows[0].passed || s.rows[0].clicks !== 0 || !s.rows.every((r, i) => r.id === smoke[i] && r.mode === 'request' &&
           r.provider === selected[0].provider && r.modelKey === selected[0].modelKey &&
           r.spent > 0 && r.spent <= 380_000 && r.usage.length) ||
         s.ledger.spent > 500_000) throw Error('Invalid smoke evidence')
@@ -47,8 +47,7 @@ const out = path.join(root, 'artifacts/agent-editing')
 fs.mkdirSync(out, { recursive: true })
 const dir = fs.mkdtempSync(path.join(out, source + '-' + stage + '-'))
 const file = path.join(dir, 'report.json')
-const report = { sha, source, stage, workMode, models, allowReuse, ledger, rows: [], complete: false,
-  approvalFinding: 'timeline.write declares allowReuse. For each plan, check whether the UI offers allow-session and click only allow-once.',
+const report = { sha, source, stage, workMode, models, ledger, rows: [], complete: false,
   rateDate: rates?.date }
 const persist = () => fs.writeFileSync(file, JSON.stringify(report, null, 2))
 console.log(source, stage, 'candidates', models.map(m => m.provider + '/' + m.modelKey).join(', '))
@@ -88,7 +87,6 @@ try {
     .map(([name, rows]) => [name, { passed: rows.filter(r => r.passed).length, total: rows.length,
       clicks: rows.reduce((n, r) => n + (r.clicks ?? 0), 0),
       allowOnceClicks: rows.flatMap(r => r.cards ?? []).filter(c => c.action === 'allow-once').length,
-      plansMissingAllowSession: rows.flatMap(r => r.cards ?? []).filter(c => c.deviation).length,
       ...Object.fromEntries(buckets.map(b => [b, rows.filter(r => r.bucket === b).length])) }]))
   persist()
   console.log(report.summary, ledger, file)

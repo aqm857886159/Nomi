@@ -65,6 +65,20 @@ describe('③ 同一个工具连着调 N 次 → 一行', () => {
     expect(flow.map((item) => item.kind)).toEqual(['process', 'assistant'])
   })
 
+  it('时间轴改动那一行留在原处：改了哪几处、撤销和「已撤销」不用展开就看得见', () => {
+    const edit = tool('改时间轴', 'output-available')
+    if (edit.kind !== 'tool') throw new Error('not a tool')
+    const live = { kind: 'tool' as const, receipt: { ...edit.receipt, jumpable: true, undoable: true } }
+    const flow = collapseV4Flow([tool('读时间轴', 'output-available'), live, assistant('改好了')], t)
+    expect(flow.map(item => item.kind)).toEqual(['process', 'tool', 'assistant'])
+    // 被手改盖住、或已经撤掉，也留在原处；这次会话之外的旧回执照常收进过程。
+    for (const facts of [{ jumpable: true }, { undone: true }]) {
+      const settled = { kind: 'tool' as const, receipt: { ...edit.receipt, ...facts } }
+      expect(collapseV4Flow([settled, assistant('改好了')], t).map(item => item.kind)).toEqual(['tool', 'assistant'])
+    }
+    expect(collapseV4Flow([edit, assistant('改好了')], t).map(item => item.kind)).toEqual(['process', 'assistant'])
+  })
+
   it('不同工具不合并：相邻同名才是一段', () => {
     const flow = collapseV4Flow(
       [tool('读取文稿', 'output-available'), tool('创建或修改镜头卡', 'output-error', '必须是数组'), tool('创建或修改镜头卡', 'output-error', '必须是数组')],

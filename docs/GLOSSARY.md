@@ -26,7 +26,9 @@
 | EDL · edit decision list · 剪辑决策 | **EditPlan**（一组类型化时间轴操作，每条带影响范围） | 同上 |
 | 剪辑提案 · 提案卡 · propose_edit | **剪辑计划卡** | 同上 |
 | 采纳 · 写回 · 落轴 · adopt | **采纳桥** | `src/workbench/adoption/adoptStoryboardBatch.ts` |
-| 排片 · 送上时间轴 · arrange | **arrange_storyboard_to_timeline** / `sendStoryboardToTimeline` | `src/workbench/generationCanvas/agent/sendStoryboardToTimeline.ts:77` |
+| 排片 · 送上时间轴 · arrange | Agent 用 **`place`**（`edit_timeline` 的一种操作）；界面上的批量按钮走 `sendStoryboardToTimeline` | `electron/shared/timeline/timelineOperations.ts`、`src/workbench/generationCanvas/agent/sendStoryboardToTimeline.ts` |
+| 插入 · 接到片尾 · 放到某镜前面 · insert | **`place`**（`beforeClipId` 不写就是接到最后一个画面后面） | `src/workbench/timeline/kernel/timelineOperationRules.ts` |
+| 换素材 · 换一版 · 替换镜头 · swap | **`replace`**（位置和长短不变。重新生成后自动换上也是它，只多一条：原来放到素材末尾的还放到末尾） | 同上 |
 | 字幕 · 台词 · caption · subtitle | 时间轴侧叫 **`textClips`**；分镜侧叫 **`subtitle` / `dialogue`**（node.meta） | `timelineTypes.ts`、`adoptStoryboardBatch.ts:79` |
 | 取景 · 构图 · 裁切 · crop | **framing / ClipFraming**（contain/cover + scale + offset） | `src/workbench/timeline/clipFraming.ts` |
 

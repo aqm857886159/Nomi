@@ -111,7 +111,6 @@ function captureCanvasWriteBatchRawEvidence(
 ): CanvasWriteBatchRawEvidence {
   const requestedIds = (() => {
     if (!input || input.operation === 'tidy_canvas' || input.operation === 'propose_storyboard_plan' || input.operation === 'patch_shots') return []
-    if (input.operation === 'arrange_storyboard_to_timeline') return [...input.nodeIds]
     if (input.operation === 'create_staging_reference' || input.operation === 'create_camera_move') {
       return input.shotClientId ? [input.shotClientId] : []
     }
@@ -408,7 +407,6 @@ export async function executeCanvasWriteTarget(
   if (
     input.operation === 'patch_shots' ||
     input.operation === 'propose_storyboard_plan' ||
-    input.operation === 'arrange_storyboard_to_timeline' ||
     input.operation === 'create_staging_reference' ||
     input.operation === 'create_camera_move'
   ) {

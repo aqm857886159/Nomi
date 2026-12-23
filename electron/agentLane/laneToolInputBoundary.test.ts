@@ -18,11 +18,13 @@ import { DEFAULT_PROJECT_AGENT_APPROVAL_POLICY } from '../shared/agentCapabiliti
 import { resetSpendFixture, spendWorld } from '../capabilityCore/agentPanelSpendConfirmTestUtils'
 import type { LaneHandle, LanePart } from '../shared/agentLane/laneContracts'
 import { LaneDomainFailure } from '../shared/agentLane/laneToolContract'
+import { editTimelineModelSchema } from '../shared/agentCapabilities/verbs/verbProjections'
 import type { GenerationProblemCode } from '../shared/generationProblem'
 import { buildVideoModelCandidates } from '../shared/videoCapabilities'
 import { createExtendedLaneTools } from './laneExtendedTools'
 import { openLane } from './laneHost.mjs'
 import { bindLaneTool, type LaneToolDescriptor, type LaneToolFailureEvent, type OpenLaneOptions } from './laneRuntimePort'
+import { toModelVisibleSchema } from './laneToolSchema.mjs'
 import { verbToTransportCall } from './laneVerbTransport'
 
 const cleanups: Array<() => unknown> = []
@@ -552,6 +554,23 @@ describe('正对照：做成的工作不被停', () => {
     })
     expect(events.at(-1)).toMatchObject({ toolName: 'draft_shots', code: 'tool_arguments_invalid', attempt: 2, breakerTripped: true })
   }, 60_000)
+})
+
+// 一格参数有好几种填法时，说明只认模型写的那一种：给错的可填值，它会照着再错一次。
+it.each([
+  ['删字幕写成了 text remove', { kind: 'text', action: 'remove', clipId: 'c' }, 'action', 'Use one of: add, edit.'],
+  ['转场写错动作', { kind: 'transition', action: 'add', fromClipId: 'a', toClipId: 'b' }, 'action', 'Use one of: set, remove.'],
+  ['没有这种操作：列出全部', { kind: 'caption', action: 'remove', clipId: 'a' }, 'kind', 'Use one of: place, replace, move, remove, split, trim, transition, text, clip-audio, clip-framing.'],
+  ['多写一格：只列这种操作能填的', { kind: 'move', clipId: 'a', startFrame: 3, targetTrackId: 'v' }, 'targetTrackId', 'Fields allowed here: kind, clipId, beforeClipId, startFrame.'],
+])('%s', (_name, operation, field, says) => {
+  const boundary = createLaneToolInputBoundary({ failures: createLaneRepeatedFailureTracker(), turn: { isOver: () => false, end: () => {} }, specs: [] })
+  const [tool] = boundary.wrap([{ name: 'edit_timeline', parameters: toModelVisibleSchema(editTimelineModelSchema, { toolName: 'edit_timeline' }) }] as never)
+  let text = ''
+  try { (tool as unknown as { prepareArguments(args: unknown): unknown }).prepareArguments({ baseRevision: 'r', summary: 's', operations: [operation] }) } catch (error) { text = String(error) }
+  const lines = text.split('\n').filter((line) => line.includes('operations.0.'))
+  expect(lines).toHaveLength(1)
+  expect(lines[0]).toContain(`operations.0.${field}:`)
+  expect(lines[0]).toContain(says)
 })
 
 it('preserves the caller identity through parsing, preflight, settlement and the retry wall', async () => {

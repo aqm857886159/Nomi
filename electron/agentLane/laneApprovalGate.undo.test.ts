@@ -1,7 +1,5 @@
-// 真实测试 ④（DeepSeek，3D-BOX）：用户说「撤销」，模型正确地调了 `undo`（带画布 changeId），闸却弹出一张
-// 「调整时间线」复审卡——`undo` 与 `edit_timeline` 同属 timeline.write，契约整体声明了 requiresPlanReview，
-// 而闸只看模型参数（里面没有 operation），认不出「这是撤销、不是一份编辑计划」。
-// 修在共享边界：动词名定死的 operation（aliasBoundInput）进审批对象；timeline.write 只给编辑计划复审。
+// 时间轴的编辑与撤销都直接做（改完高亮、一键撤得回）；花钱、导出、删画布、改分镜照旧先问。
+// 撤销那一半的来历：真实测试 ④（DeepSeek，3D-BOX）里用户说「撤销」，闸却弹出一张「调整时间线」复审卡。
 import { describe, expect, it } from 'vitest'
 import { createLaneApprovalGate } from './laneApprovalGate'
 import { createLaneNativeApprovalResolver } from './laneNativeApproval'
@@ -15,7 +13,7 @@ const gate = () => createLaneApprovalGate({
   workMode: () => 'agent',
 })
 
-describe('undo 不走「编辑计划」复审，edit_timeline 仍然走', () => {
+describe('时间轴改动与撤销不出卡，别的确认一张不少', () => {
   it('默认档（safe-auto）下撤销一笔画布改动直接放行，不出卡', async () => {
     const lane = gate()
     const outcome = await lane.preflight({ toolCallId: 'call-undo', toolName: 'undo', args: { changeId: 'canvas:v1:receipt-1' } }, undefined)
@@ -46,11 +44,19 @@ describe('undo 不走「编辑计划」复审，edit_timeline 仍然走', () => 
     expect(lane.decisionFor('256')).toBeUndefined()
   })
 
-  it('edit_timeline 的第一笔仍然先出复审卡', async () => {
-    const lane = gate()
+  it.each(['request', 'direct'] as const)('%s 档下 edit_timeline 直接放行，不出卡', async (mode) => {
+    const lane = createLaneApprovalGate({ specs: LANE_DEFERRED_TOOL_CATALOG, hasUserInterface: true, policy: () => ({ mode }), workMode: () => 'agent' })
+    const outcome = await lane.preflight({ toolCallId: 'call-edit', toolName: 'edit_timeline', args: { baseRevision: 'revision-1', summary: 'Move clip', operations: [{ kind: 'move', clipId: 'clip-1', startFrame: 0 }] } }, undefined)
+    expect(outcome).toMatchObject({ allow: true, decision: 'auto-granted' })
+    expect(lane.pending()).toBeUndefined()
+  })
+
+  it.each(['delete_from_canvas', 'export_video'])('%s 照旧先出卡（两档里默认的那一档）', async (toolName) => {
+    const lane = createLaneApprovalGate({ specs: [...LANE_MODEL_TOOL_CATALOG, ...LANE_DEFERRED_TOOL_CATALOG], hasUserInterface: true, policy: () => ({ mode: 'request' }), workMode: () => 'agent' })
+    expect(LANE_MODEL_TOOL_CATALOG.concat(LANE_DEFERRED_TOOL_CATALOG).some((spec) => spec.name === toolName)).toBe(true)
     const controller = new AbortController()
-    const waiting = lane.preflight({ toolCallId: 'call-edit', toolName: 'edit_timeline', args: { baseRevision: 'revision-1', summary: 'Move clip', operations: [{ kind: 'move', clipId: 'clip-1', startFrame: 0 }] } }, controller.signal)
-    expect(lane.pending()?.toolCallId).toBe('call-edit')
+    const waiting = lane.preflight({ toolCallId: toolName, toolName, args: {} }, controller.signal)
+    expect(lane.pending()?.toolCallId).toBe(toolName)
     controller.abort()
     lane.cancelAll('stopped')
     expect((await waiting).allow).toBe(false)

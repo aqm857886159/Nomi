@@ -137,6 +137,8 @@ export interface LaneApprovalOptions {
  */
 type LaneToolPreflightHost = Readonly<{
   signal: AbortSignal
+  /** 这次调用属于 Agent 的哪一轮。时间轴按它把同一轮的几次改动收成一步撤销。 */
+  turnId?: string
   /** 这条 lane 此刻有没有一个能问的人（没装闸 / MCP stdio / 后台批 = false）。 */
   canAskUser: boolean
   /** 开始替一张画在别处的卡等用户。`settle` 把那张卡上的结论递进来（只认第一次）。 */
@@ -277,6 +279,8 @@ export type LaneToolFailureEvent = Readonly<{
   /** 起草期被拒的闭合原因码（`generationProblem.ts`）；只有带原因的失败才有。 */
   reason?: string
   issues?: readonly string[]
+  /** 时间轴写入失败：哪种操作、真正的原因（闭合词表）。熔断仍按 `code` 认。 */
+  record?: import('../shared/agentLane/timelineFailureRecord').TimelineFailureRecord
 }>
 
 /** 一次 Agent 回合结算交给宿主的闭合事实。见 `OpenLaneOptions.onTurnCompleted`。 */

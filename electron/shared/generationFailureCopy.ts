@@ -134,6 +134,10 @@ const TOOL_ERROR_HINT: Record<ToolHintCode, { zh: string; en: string; recover: R
     zh: '当前文稿没有可用的光标或选区', en: 'No cursor or selection is available for this document',
     recover: [{ zh: '读取全文用 scope=full。需要选区时请用户在创作页选中文字', en: 'Use scope=full to read the document. For a selection, ask the user to select text in the editor' }],
   },
+  media_not_found: {
+    zh: '素材库里没有这个编号', en: 'The media library has nothing with this id',
+    recover: [{ zh: '画布镜头的编号不用在这里查，直接写进 edit_timeline 的 sourceId。要找素材就按名字搜', en: 'A canvas shot needs no lookup here: write its id as sourceId in edit_timeline. To find media, search by name' }],
+  },
   project_identity_unavailable: {
     zh: '无法核实项目身份', en: 'The project identity could not be verified',
     recover: [{ zh: '用 nomi_read（target=projects）重新查找项目，再用 nomi_session_open 建立会话', en: 'Find the project with nomi_read (target=projects), then open a session with nomi_session_open' }],

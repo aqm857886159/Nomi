@@ -48,7 +48,6 @@ export type VerbEffect = (typeof VERB_EFFECTS)[number];
 export const VERB_NEXT_ACTIONS = [
   "none",
   "user_sees_spend_card",
-  "user_sees_review_card",
   "user_sees_confirm_card",
   "user_sees_panel",
   /** 用户看到一张**提问卡**，这次调用的结果就是他的回答。见 `askUser.ts`。 */
@@ -151,9 +150,8 @@ const CONSEQUENCE_BY: Readonly<Record<VerbEffect, Partial<Record<VerbNextAction,
     user_sees_question_card: "Nothing changes. The turn pauses on a question card in Nomi and this call's result is the user's own answer, so carry on in the same turn once you have it; if he stops the turn instead, you get no answer.",
   }),
   reversible_local: Object.freeze({
-    none: "The change lands in the project as a reversible local edit (in step-by-step approval mode the user confirms it first; otherwise it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.",
+    none: "The change lands in the project as a reversible local edit (it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.",
     user_sees_spend_card: "Nomi applies the user's spending approval mode. In full-auto mode that mode approves the spend and generation starts at once. In every other mode the user sees a priced confirmation card and this call waits for him; its result is what he did with the card — approved (generation has started), closed it (the request is over), or wrote something else instead (the quote is withdrawn and his words are in the result). Say generation started only when the result says so. This request does not itself prove canvas placement.",
-    user_sees_review_card: "The user sees the plan highlighted with a review card before it applies (in full-auto mode it applies and the result says so). The edit is reversible.",
     user_sees_panel: "A Nomi panel opens for the user; this call stores nothing by itself.",
   }),
   spend: Object.freeze({

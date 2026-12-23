@@ -54,6 +54,7 @@ const hoisted = vi.hoisted(() => {
     binding: { projectId: 'proj-heal', immutableProjectUuid: 'uuid-heal', projectGeneration: 1 },
   }
   const storeState = {
+    timelineHistory: { entries: { pastStates: [] as unknown[] } },
     projectAgentDraft: '',
     projectAgentDraftRevision: 0,
     projectAgentDraftDisplayText: null as string | null,
@@ -103,6 +104,10 @@ vi.mock('../lane/laneClient', () => ({
     abort: vi.fn(async () => ({ ok: true as const })),
     retryOpen: vi.fn(async () => true),
   },
+}))
+
+vi.mock('../../timeline/agent/timelineAgentEdits', () => ({
+  useLiveTimelineAgentStep: () => undefined, liveTimelineAgentStep: () => undefined, timelineAgentEditOf: () => undefined,
 }))
 
 vi.mock('../../workbenchStore', () => ({

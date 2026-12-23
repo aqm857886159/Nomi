@@ -96,7 +96,7 @@ describe('project-scoped media Agent tools', () => {
     }, runtime())
     expect(result).toMatchObject({
       assetId: 'stable-video-id', valid: true, knownSourceFrames: 120,
-      usages: [{ clipId: 'clip-video', trackId: 'videoTrack', sourceWindow: { startFrame: 20, endFrame: 80 } }],
+      usages: [{ clipId: 'clip-video', sourceWindow: { startFrame: 20, endFrame: 80 } }],
       semanticInspection: 'not_performed',
     })
   })

@@ -1,5 +1,10 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { applyMediaToolCall, type MediaToolRuntime } from "../../src/workbench/timeline/agent/mediaToolCall";
+import { createProjectSessionTestHarness } from "../../src/workbench/project/projectSessionTestHarness";
+import { useGenerationCanvasStore } from "../../src/workbench/generationCanvas/store/generationCanvasStore";
+import { createExtendedLaneTools } from "../agentLane/laneExtendedTools";
+import { settleSurfacePortHandler, unwrapSurfacePortIpcResponse } from "../shared/surfacePortBinding";
 import { createCanvasReadSurfaceRegistry, createSurfaceOwnerAuthority } from "./canvasReadSurfaceRegistry";
 import { createPiPhase4SurfaceTransportAdapter } from "./phase4SurfaceTransportAdapters";
 
@@ -143,5 +148,53 @@ describe("Phase 4 Surface Pi transports", () => {
       ok: false,
       code: "surface_port_unavailable",
     });
+  });
+});
+
+// 真模型那几次：Agent 拿画布给的编号去查素材库，只收到「这一步没做成」和一句付费提醒，就停下来问人了。
+describe("looking up an id the media library does not have", () => {
+  const session = createProjectSessionTestHarness();
+  const runtime = { listProjectAssets: async () => [] } as unknown as MediaToolRuntime;
+  afterEach(() => useGenerationCanvasStore.setState({ nodes: [] }));
+
+  /** 窗口里抛出来的话，一路走到 Agent 收到的那句。 */
+  async function whatTheAgentReads(assetId: string, projectId = "project-a") {
+    await session.open("project-a");
+    useGenerationCanvasStore.setState({ nodes: [{
+      id: "node-d", kind: "video", title: "备选", position: { x: 0, y: 0 },
+      result: { id: "node-d-r1", type: "video", url: "nomi-local://project-a/assets/d.mp4", createdAt: 1 },
+    }] });
+    const { adapter, execute } = await setup();
+    execute.mockImplementation(async () => unwrapSurfacePortIpcResponse(
+      await settleSurfacePortHandler(() => applyMediaToolCall("inspect_media", { assetId, projectId }, runtime))));
+    const tool = createExtendedLaneTools({ execute: async (call, signal) =>
+      await adapter.tryExecuteRead({ ...call, toolName: "inspect_media" }, signal) ?? { ok: false, code: "none", message: "none" },
+    }).find(({ name }) => name === "look_at_media")!;
+    const error = await Promise.resolve(tool.execute({ assetId }, { toolCallId: "look", signal: new AbortController().signal } as never)).catch((thrown: unknown) => thrown);
+    return (error as { failure: { code: string; message: string; nextAction: string } }).failure;
+  }
+
+  it.each([
+    ["node-d-r1", "node-d-r1 is a version of canvas shot node-d \"备选\""],
+    ["node-d", "node-d is canvas shot node-d \"备选\""],
+    ["node-d:node-d-r1", "node-d:node-d-r1 is a version of canvas shot node-d \"备选\""],
+  ])("says which canvas shot %s is and where its id goes", async (assetId, which) => {
+    const failure = await whatTheAgentReads(assetId);
+    expect(failure.code).toBe("media_not_found");
+    expect(failure.message).toContain(which);
+    expect(failure.message).toContain(`write ${assetId} as sourceId in edit_timeline`);
+    expect(JSON.stringify(failure)).not.toMatch(/paid|approval|capability_execution_failed/i);
+  });
+
+  it("says an id that exists nowhere was not found, and does not call it a canvas shot", async () => {
+    const failure = await whatTheAgentReads("node-zzz");
+    expect(failure.code).toBe("media_not_found");
+    expect(failure.message).toContain("Nothing is called node-zzz");
+    expect(failure.message).not.toMatch(/canvas shot|sourceId/);
+    expect(JSON.stringify(failure)).not.toMatch(/paid|approval|capability_execution_failed/i);
+  });
+
+  it("does not recognise a shot of the open project when another project is searched", async () => {
+    expect((await whatTheAgentReads("node-d-r1", "project-b")).message).toContain("Nothing is called node-d-r1");
   });
 });

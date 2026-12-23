@@ -13,6 +13,7 @@ import { useGenerationCanvasStore } from '../../generationCanvas/store/generatio
 import { useWorkbenchStore } from '../../workbenchStore'
 import type { PreviewAspectRatio } from '../../workbenchTypes'
 import { normalizeKernelTimeline, timelineRevision } from '../kernel/timelineKernel'
+import { computeTimelineDuration } from '../timelineMath'
 import type { TimelineState } from '../timelineTypes'
 
 type ExportProfileInput = {
@@ -177,7 +178,7 @@ export async function applyExportToolCall(
     if (expectedRevision !== currentRevision) {
       return { operation: toolName, accepted: false, code: 'stale_revision', expectedRevision, currentRevision }
     }
-    const durationFrames = Math.max(0, ...timeline.tracks.flatMap((track) => track.clips.map((clip) => clip.endFrame)), ...timeline.textClips.map((clip) => clip.endFrame))
+    const durationFrames = computeTimelineDuration(timeline)
     if (durationFrames === 0) return { operation: toolName, accepted: false, code: 'empty_timeline', currentRevision }
     const profile = exportProfile(input, timeline)
     const started = await runtime.startExport({ projectId, timeline, expectedRevision, profile })

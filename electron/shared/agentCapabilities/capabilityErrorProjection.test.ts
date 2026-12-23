@@ -19,6 +19,7 @@ describe("capabilityErrorProjection (single owner for model semantics & MCP proj
       "stale_revision",
       "clip_not_found",
       "text_clip_not_found",
+      "media_not_found",
       "undo_stale_revision",
       "skill_invalid",
       "tool_retry_stopped",

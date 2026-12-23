@@ -1,4 +1,3 @@
-import { modelToolShowsReviewCard } from '../../../../electron/shared/agentCapabilities/modelFacingToolRegistry'
 import { capabilitySupportsUndo } from '../../../../electron/shared/agentCapabilities/registry'
 // Agent 面板 v4 · 积木 ⑤ 介入槽的投影。
 //
@@ -58,13 +57,10 @@ export type V4InterventionSource = Readonly<{
   targetSummary?: string
   /** 同时待决的总条数。>1 时槽头补一句「还有 N 条」，不静默藏起来。 */
   pendingCount: number
-  /** 时间轴计划的行（`useTimelinePlanRows` 的输出）。有就用它当计划清单。 */
-  planLines?: readonly Readonly<{ text: string; technical?: string }>[]
   /**
    * 计划槽里被**取消勾选**的行（按 label）。默认（空集）= 全勾。
    *
    * 记「取消的」而不是「勾上的」，是因为清单的行在同一次待决里可能还没投影出来
-   * （`planLines` 是异步查时间轴得到的）：记勾上的那一份要先有全表才填得满，
    * 空集在那一瞬会被读成「一条都没勾」。取消集没有这个先后问题。
    */
   uncheckedPlanRows?: ReadonlySet<string>
@@ -162,7 +158,7 @@ export function projectV4Intervention(
   const record = asRecord(source.args)
   // 是不是计划卡由这次调用的动词决定（声明写着「用户先看审阅卡」），不看清单行投影成没成功：
   // 行投影不出来是行的事，卡的授权面（有没有「不再问 →」）不跟着它变。
-  const isPlan = modelToolShowsReviewCard(source.toolName) || residentPlanShots(source.args).length > 0
+  const isPlan = residentPlanShots(source.args).length > 0
   const kind = interventionKindOf(source.args, source.effectClass, isPlan)
   const more = source.pendingCount > 1 ? t('agentPanelV4.interventionMore', { count: source.pendingCount - 1 }) : ''
   // 一张卡 1–3 题、一次显示一题（2026-09-21 版式拍板）。卡体（Approval Card）自己翻页：
@@ -255,13 +251,6 @@ export function planConfirmDecision(
 
 function planRowsOf(source: V4InterventionSource): readonly PlanRow[] {
   const unchecked = source.uncheckedPlanRows
-  if (source.planLines?.length) {
-    return source.planLines.map((line) => ({
-      label: line.text,
-      ...(line.technical ? { technical: line.technical } : {}),
-      checked: !unchecked?.has(line.text),
-    }))
-  }
   return residentPlanShots(source.args).map((shot) => ({
     label: shot.title,
     ...(shot.description ? { detail: shot.description } : {}),

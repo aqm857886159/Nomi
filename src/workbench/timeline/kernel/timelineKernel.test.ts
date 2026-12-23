@@ -91,7 +91,6 @@ describe('timeline kernel operations', () => {
     const moved = applyTimelineOperation(state, { kind: 'move', clipId: 'b', startFrame: 80 })
     expect(moved.ok).toBe(true)
     expect(moved.timeline.tracks[0].clips.map((entry) => [entry.id, entry.startFrame])).toEqual([['a', 0], ['b', 80]])
-    expect(moved.shiftedClips).toEqual([])
     expect(moved.diagnostics).toEqual([])
     const audioState = timeline([clip('a', 0, 30)], [clip('music', 0, 100, 'audio', 100)])
     const cross = applyTimelineOperation(audioState, { kind: 'move', clipId: 'music', startFrame: 120 })
@@ -99,23 +98,20 @@ describe('timeline kernel operations', () => {
     expect(cross.timeline.tracks[1].clips[0].startFrame).toBe(120)
   })
 
-  it('inserts an overlapping move in order and names every clip that made room', () => {
+  it('inserts an overlapping move in order and carries the followers along', () => {
     const state = timeline([clip('a', 0, 30), clip('b', 40, 70)])
     const result = applyTimelineOperation(state, { kind: 'move', clipId: 'a', startFrame: 50 })
     expect(result.ok).toBe(true)
     expect(result.timeline.tracks[0].clips.map((entry) => [entry.id, entry.startFrame])).toEqual([['b', 10], ['a', 40]])
-    expect(result.shiftedClips).toEqual([{ clipId: 'b', label: 'b', trackId: 'videoTrack', fromFrame: 40, toFrame: 10 }])
-    expect(result.diagnostics).toMatchObject([{ code: 'move_inserted', severity: 'warning', operationIndex: 0 }, { code: 'followers_moved', severity: 'warning', operationIndex: 0 }])
+    expect(result.diagnostics).toEqual([])
     expect(validateTimeline(result.timeline).ok).toBe(true)
   })
 
   // 默认三条轨各收一种素材，也没有任何操作能新建轨：存盘格式装不下的样子，写入时就造不出来。
   it.each([
-    ['move onto a track that takes something else', { kind: 'move', clipId: 'pic', startFrame: 0, targetTrackId: 'videoTrack' }, 'track_type_mismatch'],
     ['place onto a track that takes something else', { kind: 'place', clips: [{ clip: clip('new', 0, 30, 'image'), startFrame: 200, trackId: 'videoTrack' }] }, 'track_type_mismatch'],
-    ['move onto a track that does not exist', { kind: 'move', clipId: 'a', startFrame: 0, targetTrackId: 'videoTrack-2' }, 'track_not_found'],
     ['place onto a track that does not exist', { kind: 'place', clips: [{ clip: clip('new', 0, 30), startFrame: 200, trackId: 'videoTrack-2' }] }, 'track_not_found'],
-    ['swap in another kind of source', { kind: 'set-source', clipId: 'a', clip: clip('a', 0, 30, 'image') }, 'clip_track_type_mismatch'],
+    ['swap a picture for sound', { kind: 'replace', clipId: 'a', clip: clip('a', 0, 30, 'audio') }, 'replace_kind_mismatch'],
   ] as Array<[string, TimelineOperation, string]>)('refuses with a reason: %s', (_name, operation, code) => {
     const state = timeline([clip('a', 0, 30)])
     state.tracks.push({ id: 'imageTrack', type: 'visual', label: 'Images', clips: [clip('pic', 0, 30, 'image')] })
@@ -270,15 +266,15 @@ describe('timeline kernel operations', () => {
     expect(applyTimelineOperation(state, { kind: 'remove', clipId: 'missing' }).diagnostics[0].code).toBe('clip_not_found')
     // remove 认同一个选区：字幕的编号也删得掉。
     expect(applyTimelineOperation(state, { kind: 'remove', clipId: 'caption' }).timeline.textClips).toEqual([])
+    expect(applyTimelineOperation(state, { kind: 'remove', clipId: 'caption-9' }).ok).toBe(false)
   })
 
   it('preserves implicit style placement and patches only requested text fields', () => {
     const state = timeline()
     const result = applyTimelineOperations(state, [
-      { kind: 'text', action: 'layout', clipId: 'caption', scale: 5, fontFamily: 'songti' },
-      { kind: 'text', action: 'style', clipId: 'caption', style: 'title' },
+      { kind: 'text', action: 'edit', clipId: 'caption', scale: 5, fontFamily: 'songti', style: 'title' },
       { kind: 'text', action: 'add', id: 'intro', text: 'Intro', style: 'title', startFrame: 0, endFrame: 5, position: { x: 0, y: 1 }, scale: 0.2, fontFamily: 'kaiti' },
-      { kind: 'text', action: 'layout', clipId: 'intro', scale: 1.5 },
+      { kind: 'text', action: 'edit', clipId: 'intro', scale: 1.5 },
     ])
     expect(result.ok).toBe(true)
     expect(result.timeline.textClips[0]).toEqual({ ...state.textClips[0], style: 'title', scale: 5, fontFamily: 'songti' })
@@ -291,7 +287,7 @@ describe('timeline kernel operations', () => {
     const state = timeline([clip('a', 0, 30)])
     const added = applyTimelineOperation(state, { kind: 'text', action: 'add', id: 'caption-2', text: 'new', style: 'title', startFrame: 30, endFrame: 45 })
     expect(added.ok).toBe(true)
-    const retimed = applyTimelineOperation(added.timeline, { kind: 'text', action: 'time', clipId: 'caption-2', startFrame: 32, endFrame: 44 })
+    const retimed = applyTimelineOperation(added.timeline, { kind: 'text', action: 'edit', clipId: 'caption-2', startFrame: 32, endFrame: 44 })
     expect(retimed.ok).toBe(true)
     expect(retimed.timeline.textClips.find((clip) => clip.id === 'caption-2')).toMatchObject({ startFrame: 32, endFrame: 44 })
   })
@@ -322,14 +318,14 @@ describe('timeline kernel transactions and diffs', () => {
     expect(result.previewTimeline.tracks[0].clips.some((entry) => entry.startFrame === 80)).toBe(true)
   })
 
-  it('supports stale revision guards and validate-only previews', () => {
+  it('refuses a plan written for another revision, and never writes into the timeline it was given', () => {
     const state = timeline([clip('a', 0, 30)])
     const stale = applyTimelineOperations(state, [{ kind: 'remove', clipId: 'a' }], { expectedRevision: 'stale' })
     expect(stale.ok).toBe(false)
     expect(stale.diagnostics[0].code).toBe('stale_revision')
-    const preview = applyTimelineOperations(state, [{ kind: 'remove', clipId: 'a' }], { validateOnly: true })
+    const preview = applyTimelineOperations(state, [{ kind: 'remove', clipId: 'a' }])
     expect(preview.ok).toBe(true)
-    expect(preview.timeline).toBe(state)
+    expect(state.tracks[0].clips).toHaveLength(1)
     expect(preview.previewTimeline.tracks[0].clips).toHaveLength(0)
   })
 

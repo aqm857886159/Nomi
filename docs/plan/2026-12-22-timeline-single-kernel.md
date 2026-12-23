@@ -185,11 +185,11 @@ const TIMELINE_OPERATIONS = {
 }
 ```
 
-只有我们自己代码用的，写在内核 `timelineOperationRules.ts` 的 `HostOperations` 里：`duplicate`、`shift`（多选一起拖）、`mute-track`、`place`、`set-source`，以及 `remove` 的 `closeAllGaps`。原来打算和模型那张表放在一起，改成分开：这几个操作要收真实的片段对象，electron 一侧用不到，放在 shared 反而给模型那边多一条能误导出的路。
+只有我们自己代码用的，写在内核 `timelineOperationRules.ts` 的 `HostOperations` 里：`duplicate`、`shift`（多选一起拖）、`mute-track`、`place`、`replace`，以及 `remove` 的 `closeAllGaps`。原来打算和模型那张表放在一起，改成分开：这几个操作要收真实的片段对象，electron 一侧用不到，放在 shared 反而给模型那边多一条能误导出的路。
 
 - 模型填了只有我们能用的操作或字段，解析时就拒（`timelineHostOnlyOperations.test.ts`）。
 - 内核的处理函数按两张表的合集逐个对应，少写一个编译不过。
-- 地址、素材总长这类模型不该编的，只出现在 `place`、`set-source` 收的片段对象里。
+- 地址、素材总长这类模型不该编的，只出现在 `place`、`replace` 收的片段对象里。
 - 给模型看的参数说明改前改后逐字节相同（18069 字节）。
 
 `electron/shared/agentCapabilities/timelineRead.ts` 只把 `:18–141` 换成从表里导出（协调批准的破例），操作名和参数一个字不变。
