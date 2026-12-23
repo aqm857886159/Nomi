@@ -10,7 +10,7 @@ import { ClipTransitionFields } from '../preview/inspector/ClipTransitionFields'
 import { loadTimeline } from './kernel/timelineSavedForm'
 import { openTimelineTransitionPicker } from './openTransitionPicker'
 import TimelineTrack from './TimelineTrack'
-import type { TimelineState, TimelineTransition } from './timelineTypes'
+import type { TimelineTransition } from './timelineTypes'
 import { resolveTimelineTransitionFeedback } from './timelineVisualFeedback'
 
 ;(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true
@@ -33,7 +33,7 @@ async function draw(ranges: ReadonlyArray<readonly [number, number]>, { scale = 
       id: 'abcdef'[index], type: 'image', sourceNodeId: '', label: '', url: `nomi-local://${index}`,
       startFrame, endFrame, frameCount: endFrame - startFrame, offsetStartFrame: 0, offsetEndFrame: 0,
     })) }],
-  }) as TimelineState })
+  }).timeline })
   await redraw(inspect)
 }
 async function redraw(inspect = -1) {

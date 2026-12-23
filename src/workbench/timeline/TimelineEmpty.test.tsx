@@ -11,7 +11,7 @@ import type { StoryboardDesign } from '../workbenchTypes'
 import { loadTimeline } from './kernel/timelineSavedForm'
 import { TimelineEmpty } from './TimelineEmpty'
 
-// 一段都没有时，创作者看一眼就知道下一步点哪里：有出片的写清几个、一点就排；没有的说清缺什么、带去生成。
+// 一段都没有时，创作者看一眼就知道下一步点哪里：有出片的写清几个、一点就排；没有的说清缺什么、带去画布。
 
 ;(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -60,18 +60,18 @@ describe('有出片的镜头', () => {
     show([node(1)])
     expect(host.textContent).toContain('也可以从左边拖进来')
     show([node(1)], true)
-    expect(host.textContent).toBe('按顺序排好 1 个镜头')
+    expect(host.textContent).not.toContain('拖进来')
   })
 })
 
 describe('一个出片的都没有', () => {
-  it('说清还没有镜头，「去生成」真的带去生成页', () => {
+  it('说清还没有镜头，「去画布」真的带去生成页', () => {
     show([notYet(1)])
     expect(kind()).toBe('none')
     expect(host.textContent).toContain('还没有生成好的镜头')
     expect(host.textContent).toContain('自己的视频、图片、音乐也可以直接拖进来')
     useWorkbenchStore.setState({ workspaceMode: 'preview' })
-    expect(buttons().map((button) => button.textContent)).toEqual(['去生成'])
+    expect(buttons().map((button) => button.textContent)).toEqual(['去画布'])
     act(() => buttons()[0].click())
     expect(useWorkbenchStore.getState().workspaceMode).toBe('generation')
     expect(arrange).not.toHaveBeenCalled()

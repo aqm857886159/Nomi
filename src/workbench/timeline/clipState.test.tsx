@@ -27,7 +27,7 @@ const node = (id: string, rest: Partial<GenerationCanvasNode> = {}) => ({
 const timeline = (clips: TimelineClip[], rest: Partial<TimelineState> = {}) => loadTimeline({
   version: 1, fps: 30, scale: 1, playheadFrame: 0, textClips: [], transitions: [], ...rest,
   tracks: [{ id: 'video', type: 'video', label: '', clips }, ...(rest.tracks ?? [])],
-}) as TimelineState
+}).timeline
 
 /** 主进程那一问：现在哪几个地址的文件没了。 */
 let gone: string[] = []

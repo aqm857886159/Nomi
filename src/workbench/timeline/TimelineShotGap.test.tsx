@@ -11,7 +11,7 @@ import { useWorkbenchStore } from '../workbenchStore'
 import type { StoryboardDesign } from '../workbenchTypes'
 import { loadTimeline } from './kernel/timelineSavedForm'
 import { TimelineShotGaps } from './TimelineShotGap'
-import type { TimelineClip, TimelineState } from './timelineTypes'
+import type { TimelineClip } from './timelineTypes'
 
 ;(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true
 const generate = vi.hoisted(() => vi.fn(async () => undefined))
@@ -35,7 +35,7 @@ async function draw(width: number, height = 84, nodes = [node(2), node(4)]) {
   const timeline = loadTimeline({
     version: 1, fps: 30, scale: (width + 1) / GAP_FRAMES, playheadFrame: 0, textClips: [], transitions: [],
     tracks: [{ id: 'video', type: 'video', label: '', clips: [clip(2, 0), clip(4, 60 + GAP_FRAMES)] }],
-  }) as TimelineState
+  }).timeline
   useWorkbenchStore.setState({ timeline })
   useGenerationCanvasStore.setState({ nodes })
   await act(async () => root.render(

@@ -136,9 +136,12 @@ try {
   expect(narrow.width, '那段一秒的画成 36 宽出头').toBeGreaterThanOrEqual(36)
   expect(narrow.width).toBeLessThan(39)
   {
-    const y = (narrow.headBottom + narrow.top + narrow.height) / 2
     const third = narrow.width / 3
-    await until(`${narrow.width.toFixed(1)} 宽、两头都有叠化：左边三分之一裁开头，中间是这一段，右边三分之一裁结尾`, async () => Promise.all([2, third - 2, narrow.width / 2, narrow.width - third + 2, narrow.width - 2].map((dx) => under(narrow.left + dx, y))), (seen) => {
+    const middle = await seamCenter(NARROW - 1)
+    await until(`${narrow.width.toFixed(1)} 宽、两头都有叠化：两条缝的正中各点得到自己那颗转场`, async () => Promise.all([under(middle.x, middle.y), under(narrow.left + narrow.width + 1, middle.y)]), (seen) => (seen.join('|') === 'seam|seam' ? [] : [seen.join('|')]))
+    // 转场那颗只占画面正中 24 高，它底下这一截全归裁剪。
+    const y = narrow.top + narrow.height - 10
+    await until('同一段再往下：左边三分之一裁开头，中间是这一段，右边三分之一裁结尾', async () => Promise.all([2, third - 2, narrow.width / 2, narrow.width - third + 2, narrow.width - 2].map((dx) => under(narrow.left + dx, y))), (seen) => {
       const want = ['left', 'left', 'body', 'right', 'right'].map((part) => `${shotClipId(NARROW)} ${part}`)
       return seen.join('|') === want.join('|') ? [] : [seen.join('|')]
     })

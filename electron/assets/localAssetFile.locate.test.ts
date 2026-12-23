@@ -1,21 +1,19 @@
 import fs from "node:fs";
 import fsp from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createProject, projectDirById } from "../projects/repository";
+import { buildWorld, type World } from "../../tests/world";
+import { projectDirById } from "../projects/repository";
 import { localAssetUrl } from "./assetPaths";
 import { locateLocalAssets, missingLocalAssets } from "./localAssetFile";
 
 // 「素材找不到」只在文件确实没了的时候说。导出前拿路径用的是 locateLocalAssets，时间轴问的是 missingLocalAssets，
 // 后者就是前者答「没了」的那几个：两边不会一个说好好的、一个说找不到。
 
-let userData = "";
-let documents = "";
-vi.mock("electron", () => ({
-  app: { getPath: (name: string) => (name === "documents" ? documents : userData), getAppPath: () => process.cwd() },
-}));
+vi.mock("electron", () => ({ app: { getPath: () => world.userDataDir, getAppPath: () => process.cwd() } }));
 
+let world: World;
+let leave = () => {};
 let projectId = "";
 let folder = "";
 const put = (name: string) => {
@@ -26,15 +24,15 @@ const put = (name: string) => {
 const failing = (code: string) => Object.assign(new Error(code), { code });
 
 beforeEach(() => {
-  userData = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-locate-data-"));
-  documents = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-locate-docs-"));
-  projectId = String((createProject({ name: "locate" }) as { id: string }).id);
+  world = buildWorld({ builtinSeeds: false, projects: [{ name: "locate" }] });
+  leave = world.activate();
+  projectId = String((world.projects[0] as { id: string }).id);
   folder = projectDirById(projectId)!;
 });
 afterEach(() => {
   vi.restoreAllMocks();
-  vi.useRealTimers();
-  for (const dir of [userData, documents]) fs.rmSync(dir, { recursive: true, force: true });
+  leave();
+  world.cleanup();
 });
 
 describe("一个地址的文件在不在", () => {

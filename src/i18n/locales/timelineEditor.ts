@@ -32,7 +32,7 @@ export const zhTimelineEditor = {
     zoom: '缩放', fit: '看全片', more: '更多',
     arrange_one: '按顺序排好 {{count}} 个镜头', arrange_other: '按顺序排好 {{count}} 个镜头', arrangeShots: '按顺序排好镜头', allArranged: '生成好的镜头都已经在时间轴上了',
   },
-  empty: { title: '还没有生成好的镜头', generate: '去生成', dragOwn: '自己的视频、图片、音乐也可以直接拖进来', dragFromLeft: '也可以从左边拖进来' },
+  empty: { title: '还没有生成好的镜头', dragOwn: '自己的视频、图片、音乐也可以直接拖进来', dragFromLeft: '也可以从左边拖进来' },
   snapToggle: '吸附',
   context: {
     split: '在播放头处分割', duplicate: '复制一份', delete: '删除', rippleDelete: '涟漪删除', deleteLeft: '删除播放头左侧', deleteRight: '删除播放头右侧', mute: '静音', unmute: '取消静音', editText: '改文字', alignToShot: '对齐到所在镜头', changeTransition: '换转场…', applyTransitionAll: '套用到所有接缝', removeTransition: '删除转场', addFromAssets: '从素材库添加…', alignToShotMissing: '这条字幕下面没有画面，先把它拖到某一镜上', applyTransitionAllNone: '没有别的接缝放得下这个转场',
@@ -196,7 +196,7 @@ export const enTimelineEditor = {
     zoom: 'Zoom', fit: 'Fit timeline', more: 'More',
     arrange_one: 'Lay out {{count}} shot in order', arrange_other: 'Lay out {{count}} shots in order', arrangeShots: 'Lay out shots in order', allArranged: 'Every finished shot is already on the timeline',
   },
-  empty: { title: 'No finished shots yet', generate: 'Go generate', dragOwn: 'You can also drag in your own videos, images or music', dragFromLeft: 'Or drag from the left' },
+  empty: { title: 'No finished shots yet', dragOwn: 'You can also drag in your own videos, images or music', dragFromLeft: 'Or drag from the left' },
   snapToggle: 'Snapping',
   context: {
     split: 'Split at playhead', duplicate: 'Duplicate', delete: 'Delete', rippleDelete: 'Ripple delete', deleteLeft: 'Delete left of playhead', deleteRight: 'Delete right of playhead', mute: 'Mute', unmute: 'Unmute', editText: 'Edit text', alignToShot: 'Align to shot', changeTransition: 'Change transition…', applyTransitionAll: 'Apply to all seams', removeTransition: 'Remove transition', addFromAssets: 'Add from Assets…', alignToShotMissing: 'No shot under this caption — drag it onto one first', applyTransitionAllNone: 'No other seam can take this transition',

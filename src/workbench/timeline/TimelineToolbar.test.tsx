@@ -139,8 +139,8 @@ describe('选中一段', () => {
 })
 
 describe('有一镜没生成出来', () => {
-  const fail = (rest: Partial<TimelineClip> = {}) => act(() => {
-    useGenerationCanvasStore.setState({ nodes: [node(1), node(2, { status: 'error', error: 'Request blocked by content moderation' })] })
+  const fail = (rest: Partial<TimelineClip> = {}, made: Partial<GenerationCanvasNode> = {}) => act(() => {
+    useGenerationCanvasStore.setState({ nodes: [node(1), node(2, { status: 'error', error: 'Request blocked by content moderation', ...made })] })
     const timeline = useWorkbenchStore.getState().timeline
     useWorkbenchStore.setState({ timeline: { ...timeline, tracks: timeline.tracks.map((track) => ({ ...track, clips: track.clips.map((entry) => (entry.id === '2' ? { ...entry, ...rest } : entry)) })) } })
   })
@@ -153,8 +153,8 @@ describe('有一镜没生成出来', () => {
     expect(regenerate).toHaveBeenCalledWith('2')
   })
 
-  it('这一段自己没有上一版的画面，就不说「先用着上一版」', () => {
-    fail({ url: undefined })
+  it('一版画面都没有，就不说「先用着上一版」', () => {
+    fail({ url: undefined }, { result: undefined })
     expect(item('failed').textContent).toContain('没生成出来')
     expect(item('failed').textContent).not.toContain('上一版')
   })

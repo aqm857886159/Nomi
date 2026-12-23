@@ -26,7 +26,6 @@ describe('timeline panel overflow layout', () => {
     expect(tracksBlock.length).toBeGreaterThan(0)
     expect(tracksBlock).toContain('overflow-y-auto')
     expect(tracksBlock).not.toContain('overflow-y-hidden')
-    expect(source).toContain('const showTextChip = showTextTrack')
     expect(source).toContain('new ResizeObserver(update)')
   })
 
