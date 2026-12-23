@@ -54,7 +54,7 @@ import { APIMART_VENDOR_SEED } from "./apimartVendor";
 import { APIMART_IMAGE_MODELS, APIMART_IMAGE_QUERY, APIMART_IMAGE_STATUS } from "./apimartImages";
 import { APIMART_VIDEO_MODELS, APIMART_VIDEO_QUERY, APIMART_VIDEO_STATUS } from "./apimartVideos";
 import { APIMART_AUDIO_MODELS } from "./apimartAudios";
-import { APIMART_TEXT_MAPPINGS, APIMART_TEXT_MODELS } from "./apimartTexts";
+import { APIMART_FRESH_AUTO_TEXT_PRIORITY, APIMART_TEXT_MAPPINGS, APIMART_TEXT_MODELS } from "./apimartTexts";
 import { AGNES_VENDOR_SEED, AGNES_STATUS_MAPPING } from "./agnesVendor";
 import { AGNES_IMAGE_MODELS } from "./agnesImages";
 import { AGNES_VIDEO_MODELS } from "./agnesVideos";
@@ -402,7 +402,14 @@ function seedVendor(vendors: Vendor[], seed: VendorSeed, now: string): boolean {
  * 某供应商的 curated 模型 insert + 启动对账（供应商无关）。代码所有：kind + meta.archetypeId（漂移强制对账，
  * 否则模型套错能力）；用户所有：enabled/labelZh/createdAt 保留。返回是否变更。
  */
-function reconcileModels(models: Model[], vendorKey: string, curated: CuratedModel[], now: string, suppressed: CatalogState["suppressedBuiltinModels"]): boolean {
+function reconcileModels(
+  models: Model[],
+  vendorKey: string,
+  curated: CuratedModel[],
+  now: string,
+  suppressed: CatalogState["suppressedBuiltinModels"],
+  isFreshCatalog: boolean,
+): boolean {
   let changed = false;
   for (const c of curated) {
     if (suppressed?.some((row) => row.vendorKey === vendorKey && row.modelKey === c.modelKey)) continue;
@@ -422,9 +429,13 @@ function reconcileModels(models: Model[], vendorKey: string, curated: CuratedMod
     } as Pick<Model, "tokenPricing" | "free">;
     const i = models.findIndex((m) => m.modelKey === c.modelKey && m.vendorKey === vendorKey);
     if (i < 0) {
+      const freshPriority = isFreshCatalog && vendorKey === APIMART_VENDOR_SEED.key && Object.prototype.hasOwnProperty.call(APIMART_FRESH_AUTO_TEXT_PRIORITY, c.modelKey)
+        ? APIMART_FRESH_AUTO_TEXT_PRIORITY[c.modelKey]
+        : undefined;
+      const insertMeta = freshPriority !== undefined ? { ...curatedMeta, autoTextPriority: freshPriority } : curatedMeta;
       models.push({
         modelKey: c.modelKey, vendorKey, labelZh: c.labelZh, kind: c.kind, enabled: true,
-        meta: withModelDeclarationDefaults({ kind: c.kind, modelKey: c.modelKey, meta: curatedMeta }),
+        meta: withModelDeclarationDefaults({ kind: c.kind, modelKey: c.modelKey, meta: insertMeta }),
         ...curatedPricing,
         createdAt: now, updatedAt: now,
       });
@@ -433,12 +444,18 @@ function reconcileModels(models: Model[], vendorKey: string, curated: CuratedMod
     }
     const ex = models[i];
     const exMeta = (ex.meta || {}) as Record<string, unknown>;
-    // Compare every code-owned capability, including supportsImageInput added to existing text rows.
-    // Unrelated user metadata is not compared or removed.
-    // 文本行的能力声明初值（和写入口同一个函数算）也是代码所有的一格：差了就对账。
+    // autoTextPriority 是初始播种字段：已有行绝不覆盖（新装机保留 gemini-4-neon: 3，老装机不被静默升到更贵模型）。
+    // 仅当老行完全缺失该字段时，补回 curated 声明的优先级（deepseek-v4-pro: 2 / deepseek-v4.1-flash: 1）。
+    const { autoTextPriority: curatedAutoTextPriority, ...forcedMeta } = curatedMeta;
+    const reconcileMeta: Record<string, unknown> = {
+      ...forcedMeta,
+      ...(exMeta.autoTextPriority === undefined && curatedAutoTextPriority !== undefined
+        ? { autoTextPriority: curatedAutoTextPriority }
+        : {}),
+    };
     const declared = withModelDeclarationDefaults({ kind: c.kind, modelKey: c.modelKey, modelAlias: ex.modelAlias,
-      meta: { ...exMeta, ...curatedMeta } }) as Record<string, unknown>;
-    const metaDrift = Object.entries(curatedMeta).some(([key, value]) => JSON.stringify(exMeta[key]) !== JSON.stringify(value))
+      meta: { ...exMeta, ...reconcileMeta } }) as Record<string, unknown>;
+    const metaDrift = Object.entries(reconcileMeta).some(([key, value]) => JSON.stringify(exMeta[key]) !== JSON.stringify(value))
       || MODEL_DECLARATION_KEYS.some((key) => JSON.stringify(exMeta[key]) !== JSON.stringify(declared[key]));
     // 撤价（curated 不再声明）也算漂移：留着一份没人维护的旧价目就是留一个会说谎的数字。
     const pricingDrift = JSON.stringify(ex.tokenPricing) !== JSON.stringify(c.tokenPricing)
@@ -492,7 +509,12 @@ function reconcileMappings(mappings: Mapping[], vendorKey: string, curated: Cura
   return changed;
 }
 
-export function applyBuiltinSeeds(state: CatalogState, now: string): { state: CatalogState; changed: boolean } {
+export function applyBuiltinSeeds(
+  state: CatalogState,
+  now: string,
+  options?: { isFreshCatalog?: boolean },
+): { state: CatalogState; changed: boolean } {
+  const isFreshCatalog = options?.isFreshCatalog === true;
   const vendors = [...state.vendors];
   const models = [...state.models];
   const mappings = [...state.mappings];
@@ -529,7 +551,7 @@ export function applyBuiltinSeeds(state: CatalogState, now: string): { state: Ca
   // 模型 insert + 对账（两家各跑同一套逻辑）。
   for (const contract of CURATED_VENDOR_CONTRACTS) {
     if (deletedVendors.has(contract.vendorKey)) continue;
-    if (reconcileModels(models, contract.vendorKey, contract.models, now, deletions.models)) changed = true;
+    if (reconcileModels(models, contract.vendorKey, contract.models, now, deletions.models, isFreshCatalog)) changed = true;
   }
 
   // kie 历史包袱 repair：把视频形状的坏 (kie, text_to_image) 替换成正确的 GPT Image 2 文生图契约
