@@ -257,7 +257,7 @@ describe('Surface preload bridge', () => {
     }
     receivers.get('nomi:surface:timelineWrite:request')?.({
       requestId: 'write-a', binding, input, target, preconditions,
-      receiptProposalId: 'receipt-a', approvalId: 'approval-a', actionHash: 'action-a',
+      receiptProposalId: 'receipt-a', approvalId: 'approval-a', actionHash: 'action-a', turnId: 'turn-a',
     })
     await vi.waitFor(() => expect(send).toHaveBeenCalledWith('nomi:surface:timelineWrite:reply', {
       requestId: 'write-a', binding,
@@ -265,7 +265,7 @@ describe('Surface preload bridge', () => {
     }))
     expect(write).toHaveBeenCalledWith({
       binding, input, target, preconditions,
-      receiptProposalId: 'receipt-a', approvalId: 'approval-a', actionHash: 'action-a',
+      receiptProposalId: 'receipt-a', approvalId: 'approval-a', actionHash: 'action-a', turnId: 'turn-a',
       signal: expect.any(AbortSignal),
     })
 

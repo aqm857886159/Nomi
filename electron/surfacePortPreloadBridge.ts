@@ -465,24 +465,17 @@ export function createCanvasReadSurfacePreloadBridge(
       return events.subscribe(SURFACE_TIMELINE_WRITE_REQUEST_CHANNEL, (payload) => {
         const request = timelineWriteRequest(payload);
         if (!request) return;
-        const result = runCancellable(request, (signal) => handler({
-            binding: request.binding,
-            input: request.input,
-            target: request.target,
-            preconditions: request.preconditions,
-            receiptProposalId: request.receiptProposalId,
-            approvalId: request.approvalId,
-            actionHash: request.actionHash,
-            signal,
-          }));
+        // 整份交给处理方（只摘掉回执用的 requestId）：逐字段抄写漏过一格轮次编号，同一轮的撤销就合不起来。
+        const { requestId, ...body } = request;
+        const result = runCancellable(request, (signal) => handler({ ...body, signal }));
         void Promise.resolve(result).then(
           (value) => events.send(SURFACE_TIMELINE_WRITE_REPLY_CHANNEL, {
-            requestId: request.requestId,
+            requestId,
             binding: request.binding,
             ...surfacePortReplyPayload(value),
           }),
           (error) => events.send(SURFACE_TIMELINE_WRITE_REPLY_CHANNEL, {
-            requestId: request.requestId,
+            requestId,
             binding: request.binding,
             error: surfacePortFailure(error),
           }),

@@ -14,6 +14,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { launchNomiApp, repoRoot } from './_launchApp.mjs'
 import { clickOrFail, expect, screenshotSettled, DEFAULT_TIMEOUT_MS } from './_assert.mjs'
+import { ensureAgentPanelOpen } from './_shell.mjs'
 import { createAgentRuntimeFixture, FIXTURE_TEXT_MODEL_LABEL, flattenRequestText } from './agent-runtime-fixture.mjs'
 import {
   APPROVAL_CARD, COMPOSER_INPUT, COMPOSER_SEND, PREVIEW_PANEL,
@@ -198,6 +199,7 @@ try {
   // ③ 画布页和文稿页：回执照样在，能跳回剪辑面看；撤销一下回到原样。
   for (const [mode, name] of [['generation', '02-canvas'], ['creation', '03-creation']]) {
     await clickOrFail(win.locator(`nav.nomi-stepper [data-mode="${mode}"]`).first(), `切到 ${mode}`)
+    await ensureAgentPanelOpen(win, `${mode} 页叫出 Nomi`)
     const here = win.locator('[data-v4-receipt-view]:visible').first()
     await expect(here, `${mode} 页的回执要能跳过去看`).toBeVisible()
     await screenshotSettled(win, { path: path.join(shotsDir, `${name}-receipt.png`) })
