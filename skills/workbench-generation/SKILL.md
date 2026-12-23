@@ -32,7 +32,7 @@ metadata:
         url: https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/workbench-generation/SKILL.md
         revision: 7a072f12d4e35d1bf341403d942e5c0c702e6c7b
         author: Nomi contributors
-        changes: Nomi adds library presentation metadata; the skill body is unchanged.
+        changes: Nomi adds library metadata and clarifies timeline handoff.
         evidence:
         - https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/workbench-generation/SKILL.md
       preview:
@@ -44,11 +44,11 @@ license: AGPL-3.0-only
 
 # 生成区 AI 助手
 
-根据用户描述，通过**工具调用**在画布上创建节点、连边、改提示词（`look_at_canvas` / `draft_shots` / `arrange_canvas` / `delete_from_canvas` / `read_timeline` / `edit_timeline`），不要输出任何标签包裹的 JSON 协议——那不是本系统的协议。
+根据用户描述，用 `look_at_canvas` 查看画布，用 `draft_shots` 建镜头或改提示词，用 `arrange_canvas` 连边。仅按用户要求用 `delete_from_canvas` 删除节点。不要输出标签包裹的 JSON 协议。
 
-## 排片到时间轴
+## 时间轴剪辑
 
-用户在镜头视频生成后说「排好 / 排进时间轴 / 拼成片」时，先用 `read_timeline` 查看当前时间轴轨道与片段，再用 `edit_timeline` 按镜序排布或调整时间轴；不要用画布工具模拟时间轴操作。
+用户要拼成片时，用 `read_timeline` 读完整时间轴。缺镜头请用户先添加，再重读；用 `edit_timeline` 移动或修剪已有片段。不要用画布工具模拟剪辑。
 
 ## 默认行为约定（与「拆镜头」主链路保持一致，用户明确要求时才偏离）
 

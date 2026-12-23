@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest";
 
 import { MalformedJsonArgumentError, modelArgumentTolerance } from "./modelArgumentTolerance";
 import { VERB_DECLARATIONS } from "./verbDeclarations";
+import { LaneDomainFailure, renderLaneToolFailure } from "../agentLane/laneToolContract";
 
 const tolerate = modelArgumentTolerance({ arrayFields: ["shots"] });
 
@@ -48,9 +49,21 @@ describe("一镜把同一件事写了两遍", () => {
     return spec.prepareArguments!(args);
   };
 
-  it("durationSec 与 parameters.duration 打架 → 当场点名两个数", () => {
-    expect(() => prepare({ shots: [{ prompt: "镜4", durationSec: 43.7, parameters: { duration: 5 } }] }))
-      .toThrow(/durationSec=43.7 and parameters.duration=5/);
+  it("durationSec 与 parameters.duration 打架 → 当场点名字段路径与两个数，绝不自指 draft_shots", () => {
+    try {
+      prepare({ shots: [{ prompt: "镜4", durationSec: 43.7, parameters: { duration: 5 } }] });
+      expect.fail("conflicting duration must be rejected");
+    } catch (error) {
+      const failure = (error as LaneDomainFailure).failure;
+      expect(failure.code).toBe("tool_arguments_invalid");
+      expect(failure.useInstead).toBeUndefined();
+      expect(failure.issues?.[0]?.path).toBe("shots.0.parameters.duration");
+      expect(failure.issues?.[0]?.received).toBe("5");
+      const rendered = renderLaneToolFailure(failure);
+      expect(rendered).toMatch(/received 5/);
+      expect(rendered).toMatch(/Conflicts with durationSec=43\.7/);
+      expect(rendered).not.toMatch(/Use draft_shots instead/);
+    }
   });
 
   it("两处写的是同一个数 → 放行（那不是歧义）", () => {

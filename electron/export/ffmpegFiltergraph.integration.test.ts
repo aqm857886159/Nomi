@@ -123,11 +123,11 @@ describe("FFmpeg clip audio integration", () => {
 });
 
 // 每张素材帧的像素里写着「哪段素材、第几帧」，导出后逐帧读回来，和按帧号算出的答案比。
-// 白底亮度在 220 以上，素材只用 40–190，所以露底板认得出来，也不会和画面混。
+// 黑底亮度在 20 以下，素材只用 40–190，所以露底板认得出来，也不会和画面混。
 describe("每一帧显示哪张画面", () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-frame-identity-"));
   const SIZE = 64;
-  const PAPER = "底板";
+  const BLACK_BASE = "底板";
   const FPS = [24, 25, 29.97, 30, 60];
   const TITLE = 64;
   type Piece = { source: number; startFrame: number; endFrame: number; sourceStart: number; still?: boolean };
@@ -158,7 +158,7 @@ describe("每一帧显示哪张画面", () => {
   const sourceCells = (source: number, frame: number): number[] =>
     [...[0, 1, 2, 3, 4, 5, 6].map((digit) => 40 + 50 * (Math.floor(frame / 4 ** digit) % 4)), 40 + 50 * source];
   const describeCells = (cells: number[]): string => {
-    if (cells.every((value) => value > 220)) return PAPER;
+    if (cells.every((value) => value < 20)) return BLACK_BASE;
     const digits = cells.map((value) => Math.round((value - 40) / 50));
     return `素材${digits[7]} 第${digits.slice(0, 7).reduce((sum, digit, index) => sum + digit * 4 ** index, 0)}帧`;
   };
@@ -270,7 +270,7 @@ describe("每一帧显示哪张画面", () => {
     };
     const expected = Array.from({ length: durationFrames }, (_, frame) => {
       const index = pieces.findIndex((piece) => frame >= piece.startFrame && frame < piece.endFrame);
-      if (index < 0) return PAPER;
+      if (index < 0) return BLACK_BASE;
       const own = cellsAt(pieces[index], frame);
       const progress = dissolve && pieces[index].startFrame === dissolve.seam ? (frame - dissolve.seam) / dissolve.frames : 1;
       if (progress >= 1) return describeCells(own);

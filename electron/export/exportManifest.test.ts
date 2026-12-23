@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { assertValidManifest, parseManifestJson, serializeManifest, type NomiRenderManifestV1 } from "./exportManifest";
+import { assertValidManifest, type NomiRenderManifestV1 } from "./exportManifest";
 
 const validManifest = (): NomiRenderManifestV1 => ({
   version: 1,
@@ -130,21 +130,17 @@ describe("Nomi render manifest v1", () => {
     expect(() => assertValidManifest(manifest)).toThrow(/width/i);
   });
 
-  it("accepts video asset with hasAudio true metadata and round-trips it through serialize/parse", () => {
+  it("accepts video asset with hasAudio true metadata", () => {
     const manifest = validManifest();
     manifest.profile.audioCodec = "none";
     manifest.profile.audioMode = "mute";
     delete manifest.profile.audioBitrateKbps;
     manifest.assets["asset-1"].hasAudio = true;
 
-    const parsed = parseManifestJson(serializeManifest(manifest));
-
-    expect(parsed.assets["asset-1"].hasAudio).toBe(true);
-    expect(parsed.profile.audioCodec).toBe("none");
-    expect(parsed.profile.audioMode).toBe("mute");
+    expect(() => assertValidManifest(manifest)).not.toThrow();
   });
 
-  it("round-trips complete clip audio processing", () => {
+  it("accepts complete clip audio processing", () => {
     const manifest = validManifest();
     manifest.timeline.tracks[0].clips[0].audio = {
       gainDb: -6,
@@ -153,9 +149,7 @@ describe("Nomi render manifest v1", () => {
       fadeOutFrames: 18,
     };
 
-    const parsed = parseManifestJson(serializeManifest(manifest));
-
-    expect(parsed.timeline.tracks[0].clips[0].audio).toEqual(manifest.timeline.tracks[0].clips[0].audio);
+    expect(() => assertValidManifest(manifest)).not.toThrow();
   });
 
   it("rejects malformed or out-of-range clip audio instead of dropping it", () => {

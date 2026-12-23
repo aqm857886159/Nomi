@@ -6,6 +6,9 @@ import { toast } from '../../ui/toast'
 import { shareInFlight } from './projectCreationFlight'
 import { projectOperationFailureText } from './projectOperationFailureText'
 import { logRendererError } from '../../desktop/rendererLog'
+import { flushLaneDeletes, hiddenLaneIds } from '../ai/lane/pendingLaneDeletes'
+import { laneClient } from '../ai/lane/laneClient'
+import { ProjectHydrationSupersededError, type ProjectCanvasReadSurfaceCoordinator } from './projectCanvasReadSurface'
 
 /** Repeated library exits share the entire pending save/release operation. */
 export function useProjectLeaveAction(leave: () => Promise<void>): () => Promise<void> {
@@ -13,19 +16,61 @@ export function useProjectLeaveAction(leave: () => Promise<void>): () => Promise
   return useCallback(() => shareInFlight(pending, leave), [leave])
 }
 
+/** A second delete may arrive while persistence or a lock release is in flight. */
+export async function saveBeforeProjectExit(unbind?: (() => Promise<void>) | null) {
+  await flushLaneDeletes()
+  const { persistActiveWorkbenchProjectNow } = await import('./workbenchProjectSession')
+  await persistActiveWorkbenchProjectNow()
+  await unbind?.()
+  await flushLaneDeletes()
+}
+
+/** Suspension revokes the outgoing lane's authority. Dispatch synchronously
+ * when nothing is owed, and never let a slower switch supersede a newer one. */
+export async function suspendProjectSession(
+  surface: Pick<ProjectCanvasReadSurfaceCoordinator, 'beginHydration'>,
+  isCurrent: () => boolean,
+) {
+  if (hiddenLaneIds().size) {
+    await flushLaneDeletes()
+    if (!isCurrent()) throw new ProjectHydrationSupersededError()
+  }
+  const epoch = surface.beginHydration()
+  await epoch.waitUntilSuspended()
+  epoch.assertCurrent()
+  if (laneClient.context()) await laneClient.close()
+  return epoch
+}
+
+export async function releaseProjectSession(surface: Pick<ProjectCanvasReadSurfaceCoordinator, 'releaseCurrent'>) {
+  await flushLaneDeletes()
+  await surface.releaseCurrent()
+  if (laneClient.context()) await laneClient.close()
+}
+
 /** 关机 / 注销时主进程只给几百毫秒：不弹框，把已欠的保存写完就回执。 */
 export function bindShutdownProjectFlush(): (() => void) | undefined {
   return getDesktopBridge()?.window?.onProjectFlushRequest?.(async () => {
-    const { flushPendingWorkbenchProjectSaves } = await import('./workbenchProjectSession')
-    await flushPendingWorkbenchProjectSaves()
+    await Promise.all([flushLaneDeletes(), import('./workbenchProjectSession').then(m => m.flushPendingWorkbenchProjectSaves())])
   })
 }
 
 /** Close/reload acknowledges the active project's save before releasing its renderer. */
-export function useProjectWindowLifecycle(): void {
+export function useProjectWindowLifecycle(projectId?: string): void {
   const { t } = useTranslation()
   const pendingClose = useRef<string | null>(null)
   const reloading = useRef(false)
+  useEffect(() => {
+    // Unload cannot await IPC. Production close and quit both use the acknowledged path below.
+    const flush = () => { void flushLaneDeletes().catch(error => logRendererError('lane-delete-failed', error)) }
+    window.addEventListener('beforeunload', flush)
+    window.addEventListener('pagehide', flush)
+    return () => {
+      window.removeEventListener('beforeunload', flush)
+      window.removeEventListener('pagehide', flush)
+      flush()
+    }
+  }, [projectId])
   useEffect(() => {
     const windowBridge = getDesktopBridge()?.window
     if (!windowBridge?.onCloseRequest) return
@@ -37,8 +82,8 @@ export function useProjectWindowLifecycle(): void {
       void confirmDialog({ title: t('studio.closeTitle'), message: t('studio.closeMessage'), confirmLabel: t('common.close'), cancelLabel: t('common.cancel'), tone: 'info' })
         .then(async (confirmed) => {
           if (!confirmed) { getDesktopBridge()?.window?.cancelClose?.(requestId); return }
-          const { persistActiveWorkbenchProjectNow } = await import('./workbenchProjectSession')
-          await persistActiveWorkbenchProjectNow()
+          // BrowserWindow.close() and app.quit() both wait for this decision.
+          await saveBeforeProjectExit()
           getDesktopBridge()?.window?.confirmClose?.(requestId)
         })
         .catch((error: unknown) => {
@@ -59,8 +104,7 @@ export function useProjectWindowLifecycle(): void {
       event.preventDefault(); event.stopPropagation()
       if (reloading.current) return
       reloading.current = true
-      void import('./workbenchProjectSession')
-        .then(({ persistActiveWorkbenchProjectNow }) => persistActiveWorkbenchProjectNow())
+      void saveBeforeProjectExit()
         .then(() => { app.hardReloadWindow?.() })
         .catch((error: unknown) => {
           logRendererError('project-save-failed', error, { trigger: 'hard-reload' })

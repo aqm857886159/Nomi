@@ -1,0 +1,34 @@
+{
+  "name": "一次模型工具调用按哪份能力契约放行",
+  "subject": "agent.call-authority",
+  "lifecycle": "execution",
+  "authority_kind": "decision",
+  "trust_domain": "shared",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/shared/agentCapabilities/modelFacingTools.ts",
+    "symbol": "modelToolCapabilityId"
+  },
+  "write_api": [
+    {
+      "path": "electron/shared/agentCapabilities/modelFacingTools.ts",
+      "symbol": "modelToolCapabilityId"
+    },
+    {
+      "path": "electron/agentLane/laneHostDrive.mts",
+      "symbol": "preflightTool"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "tests/agent-runtime/lane-surface-authority.test.mts",
+  "allowed_consumers": [
+    "electron/agentLane/laneApprovalGate.ts",
+    "electron/agentLane/laneExtendedDesktopPorts.ts",
+    "electron/agentLane/laneHostDrive.mts",
+    "electron/shared/agentCapabilities/modelFacingToolRegistry.ts",
+    "electron/shared/agentCapabilities/verbDeclaration.ts"
+  ],
+  "since": "2026-12-22",
+  "notes": "跑还是问只由审批决定按契约效果给出，发起这句话时人在哪一页不参与。查任务、停任务两个动词按 domain 认各自契约（docs/fixes/2026-12-22-agent-surface-gate-removal.root-cause.json）。"
+}

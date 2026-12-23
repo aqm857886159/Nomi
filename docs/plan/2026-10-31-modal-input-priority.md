@@ -53,7 +53,7 @@
 ## ★3 一致与复用
 
 - 手势打断复用 #1384 的那一对：`cancelCanvasInputGestures()`、`cancelCanvasDraggingWithin()`，和「宿主把面藏起来」走同一条语义，不写第二套收尾。
-- `DesignModal` 仍是 Mantine `Modal`；Esc 原语 `useOverlayEscape` 不动（非模态的 `NodePointerGroup` 也在用，所以不把登记塞进它）。
+- `DesignModal` 仍是 Mantine `Modal`；当时的手写 Esc 钩子还给非模态的 `NodePointerGroup` 用，所以不在钩子里登记。
 - 栈本身是自写（Mantine 没有读接口，Radix 不是公开原语），登记进 `docs/engineering/self-written.json`，理由与退出条件写在条目里。
 - 普查照 `src/workbench/pageLayerCensus.test.ts` 的 AST 办法，不另造扫描器。
 

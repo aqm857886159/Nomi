@@ -97,6 +97,13 @@ if (typeof globalThis.ResizeObserver !== 'function') {
       this.callback = callback
     }
     observe(target: Element): void {
+      // TanStack Virtual reads the scrollport itself on resize. Give jsdom the same viewport as the observer.
+      if (target.hasAttribute('data-list-scroll')) {
+        Object.defineProperties(target, {
+          clientWidth: { configurable: true, value: 1200 },
+          clientHeight: { configurable: true, value: 800 },
+        })
+      }
       queueMicrotask(() => {
         this.callback(
           [{

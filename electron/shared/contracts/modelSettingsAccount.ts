@@ -3,6 +3,8 @@ import type { SnapshotPricePreview } from './vendorPricePreview'
 export type ModelAccountBalance = {
   keySuffix: string
   accountCredits: number | null
+  /** Account amount as reported, with no assumed credit conversion. */
+  reportedBalance: number | null
   keyCredits: number | null
   unlimited: boolean
   accountStaleSince: number | null
