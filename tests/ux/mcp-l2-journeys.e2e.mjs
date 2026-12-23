@@ -405,6 +405,7 @@ try {
   const spendCard = win.locator(`${CANVAS_PANEL} ${APPROVAL_CARD}[data-kind="spend"]`)
   const offerRows = win.locator(`${CANVAS_PANEL} [data-v4-block="generation-receipt-pointers"][data-offer-open="true"] [data-node-pointer-row]`)
   const spendConfirm = spendCard.locator(INTERVENTION_CONFIRM)
+  await switchWorkspace(win, 'generation', 'C9 切到生成画布工作区')
   await ensureAgentPanelOpen(win, 'C9 展开常驻 Agent 面板')
 
   // Leg 1 (cancel while open): immediate return -> draft nodes + spend card + 4 offer rows -> cancel closes card with 0 spend.

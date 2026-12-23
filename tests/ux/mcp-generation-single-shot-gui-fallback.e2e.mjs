@@ -14,7 +14,7 @@ import { expect } from '@playwright/test'
 import { launchNomiApp } from './_launchApp.mjs'
 import { makeIsolatedDirs, parseToolResult, repoRoot, spawnMcpStdioClient } from './_mcpJourney.mjs'
 import { writeIsolatedCatalog } from './_mcpJourney.mjs'
-import { ensureAgentPanelOpen, newProjectEntry } from './_shell.mjs'
+import { ensureAgentPanelOpen, newProjectEntry, switchWorkspace } from './_shell.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { APPROVAL_CARD, CANVAS_PANEL, INTERVENTION_CONFIRM } from './agent-runtime-walk-support.mjs'
 
@@ -148,6 +148,7 @@ try {
   // first project-open write.
   // ACP S1 / D2 Step 3: nomi_operation_gate returns immediately after landing the draft node and opening
   // the unified PendingSpendConfirm card in the agent panel (no blocking modal).
+  await switchWorkspace(window, 'generation', '切到生成画布工作区')
   await ensureAgentPanelOpen(window, '展开常驻 Agent 面板')
   const gate = parseToolResult(await mcp.callTool('nomi_operation_gate', { phase: 'request', leaseHandle, projectId, operationId }, { timeoutMs: 30_000 }))
   check(!gate.isError && (gate.json?.nextAction || gate.outcome?.nextAction) === 'await_user', '过门立即返回 nextAction=await_user（非阻塞）')

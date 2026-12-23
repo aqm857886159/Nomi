@@ -19,7 +19,7 @@ import { launchNomiApp } from './_launchApp.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { makeIsolatedDirs, parseToolResult, spawnMcpStdioClient } from './_mcpJourney.mjs'
 import { writeFakeApimartCatalog } from './_mcpL2Fixture.mjs'
-import { ensureAgentPanelOpen, newProjectEntry } from './_shell.mjs'
+import { ensureAgentPanelOpen, newProjectEntry, switchWorkspace } from './_shell.mjs'
 import { APPROVAL_CARD, CANVAS_PANEL, INTERVENTION_CONFIRM } from './agent-runtime-walk-support.mjs'
 
 async function startDroppingProvider() {
@@ -102,6 +102,7 @@ try {
   const operationId = created.operation?.operationId
   check(Boolean(operationId), '建了草稿')
   await mcp.callTool('nomi_operation_preview', { leaseHandle, projectId, operationId })
+  await switchWorkspace(gui.win, 'generation', '切到生成画布工作区')
   await ensureAgentPanelOpen(gui.win, '展开常驻 Agent 面板')
   const gate = dataOf(await mcp.callTool('nomi_operation_gate', { phase: 'request', leaseHandle, projectId, operationId }, { timeoutMs: 30_000 }))
   console.log('  gate 回话 =', JSON.stringify({ nextAction: gate.nextAction, text: (gate.__text || '').slice(0, 200) }))

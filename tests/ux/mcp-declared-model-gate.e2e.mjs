@@ -21,7 +21,7 @@ import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/cli
 
 import { launchNomiApp } from './_launchApp.mjs'
 import { makeIsolatedDirs, parseToolResult, repoRoot, spawnMcpStdioClient } from './_mcpJourney.mjs'
-import { ensureAgentPanelOpen, newProjectEntry } from './_shell.mjs'
+import { ensureAgentPanelOpen, newProjectEntry, switchWorkspace } from './_shell.mjs'
 import { APPROVAL_CARD, CANVAS_PANEL, INTERVENTION_REJECT } from './agent-runtime-walk-support.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 
@@ -105,6 +105,7 @@ async function reachConfirm(label, call, window, projectId, leaseHandle, { model
   const preview = await call('nomi_operation_preview', { leaseHandle, projectId, operationId })
   check(!preview.isError && !/Unknown model/i.test(preview.text), `${label}: 预览认得刚交卡的模型（修前这里是「Unknown model」）`, preview.text.slice(0, 400))
 
+  await switchWorkspace(window, 'generation', `${label}: 切到生成画布工作区`)
   await ensureAgentPanelOpen(window, `${label}: 展开常驻 Agent 面板`)
   const gate = await call('nomi_operation_gate', { phase: 'request', leaseHandle, projectId, operationId }, { timeoutMs: 30_000 })
   check(!gate.isError && !/configured_provider|Unknown model/i.test(gate.text), `${label}: 过门立即返回且未退回「没就绪」`, gate.text.slice(0, 600))

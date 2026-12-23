@@ -13,7 +13,7 @@ import { expectAbsent, proveProbe } from './_assert.mjs'
 import { launchNomiApp } from './_launchApp.mjs'
 import { makeIsolatedDirs, parseToolResult, repoRoot, spawnMcpStdioClient } from './_mcpJourney.mjs'
 import { writeFakeApimartCatalog } from './_mcpL2Fixture.mjs'
-import { ensureAgentPanelOpen, newProjectEntry } from './_shell.mjs'
+import { ensureAgentPanelOpen, newProjectEntry, switchWorkspace } from './_shell.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { APPROVAL_CARD, CANVAS_PANEL } from './agent-runtime-walk-support.mjs'
 
@@ -106,6 +106,7 @@ try {
   await win.waitForFunction(() => window.location.hash.includes('projectId='), undefined, { timeout: 10_000 })
   await win.waitForTimeout(1_000)
   const token = fs.readFileSync(path.join(dirs.capabilityDir, 'token'), 'utf8').trim()
+  await switchWorkspace(win, 'generation', '切到生成画布工作区')
   await ensureAgentPanelOpen(win, '展开常驻 Agent 面板')
   const spendCard = win.locator(`${CANVAS_PANEL} ${APPROVAL_CARD}[data-kind="spend"]`)
   const legacyDialog = win.locator('[data-spend-confirm-dialog]').filter({ hasText: '允许 Nomi 生成' })
