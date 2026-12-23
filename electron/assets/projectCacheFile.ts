@@ -21,14 +21,9 @@ const EXTENSIONS = { filmstrip: "jpg", "shot-cuts": "jpg", "audio-track": "mp3" 
 export type ProjectCacheBucket = keyof typeof EXTENSIONS;
 export type ProjectCacheFile = { url: string; absolutePath: string };
 
-/** 「盘上这份文件是哪一版」：大小 + 修改时间，不读内容。读不到返回 null。转写缓存与这里共用。 */
-export async function fileVersionFingerprint(filePath: string, locator: string = filePath): Promise<string | null> {
-  try {
-    const stat = await fs.promises.stat(filePath, { bigint: true });
-    return `file:${stat.size}:${stat.mtimeNs}:${locator}`;
-  } catch {
-    return null;
-  }
+/** 「盘上这份文件是哪一版」的唯一写法：大小 + 修改时间，不读内容。转写缓存与这里共用。 */
+export function fileVersionFingerprint(stat: { size: bigint; mtimeNs: bigint }, locator: string): string {
+  return `file:${stat.size}:${stat.mtimeNs}:${locator}`;
 }
 
 const digest = (text: string) => crypto.createHash("sha256").update(text).digest("hex").slice(0, 16);
@@ -55,7 +50,8 @@ export async function projectCacheFile(request: {
   const job = (async (): Promise<ProjectCacheFile | null> => {
     // 网络地址只能拿地址当身份（要判断内容得先整个下载）。
     const local = sourceUrl.startsWith("nomi-local://") ? absolutePathFromLocalAssetUrl(sourceUrl, projectId) : sourceUrl;
-    const version = (local && (await fileVersionFingerprint(local, sourceUrl))) || sourceUrl;
+    const stat = local ? await fs.promises.stat(local, { bigint: true }).catch(() => null) : null;
+    const version = stat ? fileVersionFingerprint(stat, sourceUrl) : sourceUrl;
     const fileName = `${source}-${digest(JSON.stringify([version, ...request.recipe]))}.${EXTENSIONS[bucket]}`;
     const absolutePath = path.join(directory, fileName);
     const file = { url: localAssetUrl(projectId, `.nomi/cache/${bucket}/${fileName}`), absolutePath };

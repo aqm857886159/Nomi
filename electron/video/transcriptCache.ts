@@ -235,11 +235,11 @@ export function matchAssetIdentityForUrl(
  * Computes a source identity fingerprint so any change to the underlying file (hash, byte length, or mtimeNs)
  * invalidates stale cached transcripts immediately.
  */
-export async function computeSourceFingerprint(
+export function computeSourceFingerprint(
   projectId: string,
   videoUrl: string,
   assetData?: Record<string, unknown>,
-): Promise<string> {
+): string {
   const recordedHash = firstString(assetData?.sha256, assetData?.contentHash);
   if (recordedHash) return `hash:${recordedHash}`;
 
@@ -262,8 +262,11 @@ export async function computeSourceFingerprint(
     }
   }
   for (const localPath of candidates) {
-    const fingerprint = await fileVersionFingerprint(localPath);
-    if (fingerprint) return fingerprint;
+    try {
+      return fileVersionFingerprint(fs.statSync(localPath, { bigint: true }), localPath);
+    } catch {
+      // Try next candidate or fall back to URL identity.
+    }
   }
   return `url:${videoUrl}`;
 }
