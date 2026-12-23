@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { historyShortcut } from '../shortcutSurface'
-import { resolveTimelineShortcut } from './timelineShortcuts'
+import { cutFrame, resolveTimelineShortcut, TIMELINE_SHORTCUT_ROWS, timelineKeyLabel } from './timelineShortcuts'
 
 const base = {
   hasSelection: true,
@@ -34,8 +34,8 @@ describe('timeline shortcuts', () => {
 
   it('keeps transport and history commands independent from clip selection', () => {
     const empty = { ...base, hasSelection: false, hasPrimaryClip: false }
-    expect(resolveTimelineShortcut({ key: 'ArrowLeft' }, empty)).toEqual({ type: 'nudge-playhead', delta: -1 })
-    expect(resolveTimelineShortcut({ key: 'ArrowRight' }, empty)).toEqual({ type: 'nudge-playhead', delta: 1 })
+    expect(resolveTimelineShortcut({ key: 'ArrowLeft' }, empty)).toEqual({ type: 'step', frames: -1 })
+    expect(resolveTimelineShortcut({ key: 'ArrowRight' }, empty)).toEqual({ type: 'step', frames: 1 })
     expect(historyShortcut({ key: 'z', ctrlKey: true })).toBe('undo')
     expect(historyShortcut({ key: 'z', ctrlKey: true, shiftKey: true })).toBe('redo')
     expect(resolveTimelineShortcut({ key: 'z', ctrlKey: true }, empty)).toBeNull()
@@ -54,5 +54,44 @@ describe('space plays the film', () => {
     expect(resolveTimelineShortcut({ key: ' ' }, base)).toEqual({ type: 'toggle-playback' })
     expect(resolveTimelineShortcut({ key: ' ' }, { ...base, hasPlayer: false })).toBeNull()
     expect(resolveTimelineShortcut({ key: ' ', metaKey: true }, base)).toBeNull()
+  })
+})
+
+describe('剪映 keys', () => {
+  const at = (key: string, more: object = {}) => resolveTimelineShortcut({ key, ...more }, { ...base, hasSelection: false, hasPrimaryClip: false })
+
+  it('works without a selection for split at playhead, select, modes, cuts and ten-frame steps', () => {
+    expect(at('b', { metaKey: true })).toEqual({ type: 'split-at-playhead' })
+    expect(at('b', { ctrlKey: true })).toEqual({ type: 'split-at-playhead' })
+    expect(at('b')).toEqual({ type: 'set-split-mode', on: true })
+    expect(at('a')).toEqual({ type: 'set-split-mode', on: false })
+    expect(at('a', { metaKey: true })).toEqual({ type: 'select', which: 'all' })
+    expect(at('z', { shiftKey: true })).toEqual({ type: 'zoom', direction: 'fit' })
+    expect(at('ArrowUp')).toEqual({ type: 'jump', to: 'previous' })
+    expect(at('ArrowDown')).toEqual({ type: 'jump', to: 'next' })
+    expect(at('Home')).toEqual({ type: 'jump', to: 'start' })
+    expect(at('End')).toEqual({ type: 'jump', to: 'end' })
+    expect(at('ArrowRight', { shiftKey: true })).toEqual({ type: 'step', frames: 10 })
+    expect(at('e', { metaKey: true })).toEqual({ type: 'export' })
+    expect(at('F', { metaKey: true, shiftKey: true })).toEqual({ type: 'fullscreen' })
+  })
+
+  it('recognizes keys under a Chinese input method and with caps lock on', () => {
+    expect(at('Process', { code: 'KeyB' })).toEqual({ type: 'set-split-mode', on: true })
+    expect(at('A', { code: 'KeyA' })).toEqual({ type: 'set-split-mode', on: false })
+    expect(at('【', { code: 'BracketLeft' })).toEqual({ type: 'select', which: 'left' })
+    expect(at('】', { code: 'BracketRight' })).toEqual({ type: 'select', which: 'right' })
+  })
+
+  it('finds the previous and next cut', () => {
+    const clips = [{ id: 'a', startFrame: 0, endFrame: 60 }, { id: 'b', startFrame: 90, endFrame: 150 }]
+    expect([cutFrame(clips, 100, 'previous', 150), cutFrame(clips, 60, 'next', 150), cutFrame(clips, 150, 'next', 150)]).toEqual([90, 90, 150])
+  })
+
+  it('writes every help row and hint from the same table', () => {
+    expect(timelineKeyLabel('splitAtPlayhead', 'MacIntel')).toBe('⌘B')
+    expect(timelineKeyLabel('splitAtPlayhead', 'Win32')).toBe('Ctrl+B')
+    expect(timelineKeyLabel('fullscreen', 'MacIntel')).toBe('⇧⌘F')
+    expect(TIMELINE_SHORTCUT_ROWS.every((row) => timelineKeyLabel(row, 'MacIntel').length > 0)).toBe(true)
   })
 })

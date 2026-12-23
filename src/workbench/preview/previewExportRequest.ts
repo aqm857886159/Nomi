@@ -107,6 +107,12 @@ export function requestPreviewExport(): void {
   window.dispatchEvent(new Event(PREVIEW_EXPORT_EVENT))
 }
 
+/** 快捷键 ⇧⌘F → 预览画面全屏。同步派发，浏览器认得出是用户按的。 */
+export const PREVIEW_FULLSCREEN_EVENT = 'nomi-preview-fullscreen'
+export function requestPreviewFullscreen(): void {
+  window.dispatchEvent(new Event(PREVIEW_FULLSCREEN_EVENT))
+}
+
 export function requestPreviewExportCancel(): void {
   if (typeof window === 'undefined') return
   window.dispatchEvent(new Event(PREVIEW_EXPORT_CANCEL_EVENT))

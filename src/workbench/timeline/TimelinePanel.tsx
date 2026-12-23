@@ -27,7 +27,7 @@ import { frameToPixel, pixelToFrame, resolveTimelineRulerEndFrame, buildTimeline
 import { buildSnapPoints, resolveSnap, pixelThresholdToFrames, snapLabel } from './snapping'
 import { notify } from '../../ui/notificationPolicy'
 import { reportAdoptionOutcome } from '../adoption/adoptionReceipt'
-import { dispatchTimelineShortcut, executeTimelinePanelShortcutAction, primaryClipIdOf, registerTimelineHistoryShortcut, isTimelineShortcutsHelpKey } from './timelineShortcuts'
+import { dispatchTimelineShortcut, executeTimelinePanelShortcutAction, primaryClipIdOf, registerTimelineHistoryShortcut, timelineKeyLabel, isTimelineShortcutsHelpKey } from './timelineShortcuts'
 import { shortcutSurfaceMayHandle } from '../shortcutSurface'
 import { groupTimelineTransitionFeedbackByTrack } from './timelineVisualFeedback'
 import { TimelineContextMenu, type TimelineContextTarget } from './TimelineContextMenu'
@@ -225,12 +225,13 @@ export default function TimelinePanel({ density = 'compact', regionLabel, action
       }, (action) => executeTimelinePanelShortcutAction(action, {
         fitScale: resolveTimelineFitScale(durationFrame, contentViewportWidth),
         toggleSnap: () => setSnapEnabled((enabled) => !enabled),
+        showsCaptions: showTextTrack,
       }), panelRef.current)
     }
     const unregisterHistory = registerTimelineHistoryShortcut(() => panelRef.current, undoTimeline, redoTimeline)
     window.addEventListener('keydown', onKeyDown)
     return () => { unregisterHistory(); window.removeEventListener('keydown', onKeyDown) }
-  }, [undoTimeline, redoTimeline, hasSelection, primaryClipId, splitMode, setSnapEnabled, contentViewportWidth, density, durationFrame])
+  }, [undoTimeline, redoTimeline, hasSelection, primaryClipId, splitMode, setSnapEnabled, contentViewportWidth, density, durationFrame, showTextTrack])
 
   const rulerContentRef = React.useRef<HTMLDivElement | null>(null)
   // hover 幽灵播放头：预告点击落点的半透明竖线。拖动中（buttons>0）与剪刀模式下隐藏（后者有 clip 级切点线）。
@@ -365,21 +366,21 @@ export default function TimelinePanel({ density = 'compact', regionLabel, action
       )} role="toolbar" aria-label={t('timelineEditor.toolbarLabel')} data-timeline-toolbar-row="true">
         <div className="workbench-timeline__clip-tools flex-none">
         <ControlGroup label={t('timelineEditor.toolbar.thisSegment')} tone="clip" disabled={!hasSelection} disabledReason={t('timelineEditor.clipToolsHint')}>
-          <WorkbenchIconButton className={CLIP_TOOL_CLASS} label={t('timelineEditor.context.split')} title={t('timelineEditor.context.splitShortcut')} icon={<IconScissors size={14} />} disabled={!primaryClipId} onClick={() => primaryClipId && splitTimelineClip(primaryClipId, useWorkbenchStore.getState().timelinePlayheadFrame)} />
-          <WorkbenchIconButton className={CLIP_TOOL_CLASS} label={t('timelineEditor.context.duplicate')} title={t('timelineEditor.context.duplicateShortcut')} icon={<IconCopy size={14} />} disabled={!primaryClipId} onClick={() => duplicateTimelineClip(primaryClipId)} />
-          <WorkbenchIconButton className={CLIP_TOOL_CLASS} label={t('timelineEditor.context.delete')} title={t('timelineEditor.context.deleteShortcut')} icon={<IconTrash size={14} />} disabled={!hasSelection} onClick={() => removeSelectedTimelineClips()} />
+          <WorkbenchIconButton className={CLIP_TOOL_CLASS} label={t('timelineEditor.context.split')} title={t('timelineEditor.context.splitShortcut', { keys: timelineKeyLabel('split') })} icon={<IconScissors size={14} />} disabled={!primaryClipId} onClick={() => primaryClipId && splitTimelineClip(primaryClipId, useWorkbenchStore.getState().timelinePlayheadFrame)} />
+          <WorkbenchIconButton className={CLIP_TOOL_CLASS} label={t('timelineEditor.context.duplicate')} title={t('timelineEditor.context.duplicateShortcut', { keys: timelineKeyLabel('duplicate') })} icon={<IconCopy size={14} />} disabled={!primaryClipId} onClick={() => duplicateTimelineClip(primaryClipId)} />
+          <WorkbenchIconButton className={CLIP_TOOL_CLASS} label={t('timelineEditor.context.delete')} title={t('timelineEditor.context.deleteShortcut', { keys: timelineKeyLabel('delete') })} icon={<IconTrash size={14} />} disabled={!hasSelection} onClick={() => removeSelectedTimelineClips()} />
         </ControlGroup>
         </div>
         <ControlGroup label={t('timelineEditor.toolbar.wholeFilm')}>
           <WorkbenchIconButton className={CLIP_TOOL_CLASS} label={t('timelineEditor.aiArrange')} title={t('timelineEditor.aiArrangeShortcut')} icon={<IconWand size={14} />} onClick={handleAiArrange} />
-          <WorkbenchIconButton className={CLIP_TOOL_CLASS} label={t('timelineEditor.undo')} title={t('timelineEditor.undoShortcut')} icon={<IconArrowBackUp size={14} />} disabled={!canUndo} onClick={() => undoTimeline()} />
-          <WorkbenchIconButton className={CLIP_TOOL_CLASS} label={t('timelineEditor.redo')} title={t('timelineEditor.redoShortcut')} icon={<IconArrowForwardUp size={14} />} disabled={!canRedo} onClick={() => redoTimeline()} />
+          <WorkbenchIconButton className={CLIP_TOOL_CLASS} label={t('timelineEditor.undo')} title={t('timelineEditor.undoShortcut', { keys: timelineKeyLabel('undo') })} icon={<IconArrowBackUp size={14} />} disabled={!canUndo} onClick={() => undoTimeline()} />
+          <WorkbenchIconButton className={CLIP_TOOL_CLASS} label={t('timelineEditor.redo')} title={t('timelineEditor.redoShortcut', { keys: timelineKeyLabel('redo') })} icon={<IconArrowForwardUp size={14} />} disabled={!canRedo} onClick={() => redoTimeline()} />
         </ControlGroup>
         <ControlGroup label={t('timelineEditor.toolbar.view')}>
-          <WorkbenchIconButton className={cn(CLIP_TOOL_CLASS, snapEnabled && 'bg-[var(--workbench-accent-soft)] text-[var(--workbench-accent)]')} label={t('timelineEditor.snapToggle')} title={t('timelineEditor.snapShortcut')} icon={<IconMagnet size={14} />} onClick={() => setSnapEnabled((value) => !value)} />
-          <WorkbenchIconButton className={CLIP_TOOL_CLASS} label={t('timelineEditor.zoomOut', { prefix: actionLabelPrefix })} title={t('timelineEditor.zoomOutShortcut')} icon={<IconZoomOut size={14} />} onClick={() => setTimelineZoom(timeline.scale / 1.25)} />
-          <WorkbenchIconButton className={CLIP_TOOL_CLASS} label={t('timelineEditor.resetZoom')} title={t('timelineEditor.fitShortcut')} icon={<IconViewportWide size={14} />} onClick={() => setTimelineZoom(resolveTimelineFitScale(durationFrame, contentViewportWidth))} />
-          <WorkbenchIconButton className={CLIP_TOOL_CLASS} label={t('timelineEditor.zoomIn', { prefix: actionLabelPrefix })} title={t('timelineEditor.zoomInShortcut')} icon={<IconZoomIn size={14} />} onClick={() => setTimelineZoom(timeline.scale * 1.25)} />
+          <WorkbenchIconButton className={cn(CLIP_TOOL_CLASS, snapEnabled && 'bg-[var(--workbench-accent-soft)] text-[var(--workbench-accent)]')} label={t('timelineEditor.snapToggle')} title={t('timelineEditor.snapShortcut', { keys: timelineKeyLabel('snap') })} icon={<IconMagnet size={14} />} onClick={() => setSnapEnabled((value) => !value)} />
+          <WorkbenchIconButton className={CLIP_TOOL_CLASS} label={t('timelineEditor.zoomOut', { prefix: actionLabelPrefix })} title={t('timelineEditor.zoomOutShortcut', { keys: timelineKeyLabel('zoom').split(' / ')[0] })} icon={<IconZoomOut size={14} />} onClick={() => setTimelineZoom(timeline.scale / 1.25)} />
+          <WorkbenchIconButton className={CLIP_TOOL_CLASS} label={t('timelineEditor.resetZoom')} title={t('timelineEditor.fitShortcut', { keys: timelineKeyLabel('fit') })} icon={<IconViewportWide size={14} />} onClick={() => setTimelineZoom(resolveTimelineFitScale(durationFrame, contentViewportWidth))} />
+          <WorkbenchIconButton className={CLIP_TOOL_CLASS} label={t('timelineEditor.zoomIn', { prefix: actionLabelPrefix })} title={t('timelineEditor.zoomInShortcut', { keys: timelineKeyLabel('zoom').split(' / ')[2] })} icon={<IconZoomIn size={14} />} onClick={() => setTimelineZoom(timeline.scale * 1.25)} />
           <span className="min-w-8 text-center text-micro tabular-nums opacity-60">{Math.round(timeline.scale * 100)}%</span>
         </ControlGroup>
       </div>

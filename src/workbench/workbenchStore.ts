@@ -201,7 +201,6 @@ type WorkbenchState = WorkbenchDocumentSlice & EditingPanelLayoutSlice & Timelin
   updateTimelineTextClip: (id: string, text: string) => void
   /** 字幕改时间：两头都变是整条挪走，只变一头是改长短。 */
   retimeTimelineTextClip: (id: string, startFrame: number, endFrame: number) => void
-  removeTimelineTextClip: (id: string) => void
   /** 画面内自由拖动/缩放：position(归一化中心)/scale。 */
   updateTimelineTextClipTransform: (id: string, patch: { position?: Vec2; scale?: number }) => void
   /** 文字 clip 换字体（id，见 textFonts.ts）。 */
@@ -559,11 +558,6 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
     set(state => commitTimelineEdit(state, [{ kind: 'text', action: 'edit', clipId: id, text }]) ?? state),
   retimeTimelineTextClip: (id, startFrame, endFrame) =>
     set(state => commitTimelineEdit(state, [{ kind: 'text', action: 'time', clipId: id, startFrame, endFrame }], { whileDragging: true }) ?? state),
-  removeTimelineTextClip: (id) => set(state => ({
-    ...commitTimelineEdit(state, [{ kind: 'text', action: 'remove', clipId: id }]),
-    selectedTimelineClipIds: state.selectedTimelineClipIds.filter(current => current !== id),
-    timelinePlaying: false,
-  })),
   updateTimelineTextClipTransform: (id, { position, scale }) => set(state => {
     const layout = { ...(position ? { position: clampCenter(position) } : {}), ...(scale === undefined ? {} : { scale: clampScale(scale) }) }
     return commitTimelineEdit(state, [{ kind: 'text', action: 'layout', clipId: id, ...layout }], { whileDragging: true }) ?? state

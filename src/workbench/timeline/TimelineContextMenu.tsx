@@ -1,9 +1,9 @@
 import type { JSX } from 'react'
-import { platformModifier } from '../../design/platformShortcut'
 import { useTranslation } from 'react-i18next'
 import { useWorkbenchStore } from '../workbenchStore'
 import { WorkbenchMenu, type WorkbenchMenuNode } from '../../design/menu'
 import { collectApplicableSeams } from './timelineTransition'
+import { timelineKeyLabel } from './timelineShortcuts'
 
 /**
  * 时间轴右键菜单。**2026-09-08 刀 1：只换实现，不动形态。**
@@ -49,28 +49,30 @@ export function TimelineContextMenu({
   onArrange?: () => void
 }): JSX.Element {
   const { t } = useTranslation()
-  // 平台字形从 design 层 derive：此前这里写死 `⌘D`，Windows 上照样显示 ⌘。
-  const mod = platformModifier(navigator.platform)
   const timeline = useWorkbenchStore((state) => state.timeline)
   const selectTimelineClip = useWorkbenchStore((state) => state.selectTimelineClip)
   const splitTimelineClip = useWorkbenchStore((state) => state.splitTimelineClip)
   const duplicateTimelineClip = useWorkbenchStore((state) => state.duplicateTimelineClip)
   const removeTimelineClips = useWorkbenchStore((state) => state.removeTimelineClips)
-  const removeTimelineTextClip = useWorkbenchStore((state) => state.removeTimelineTextClip)
   const removeTimelineTransition = useWorkbenchStore((state) => state.removeTimelineTransition)
   const setTimelineTransition = useWorkbenchStore((state) => state.setTimelineTransition)
   const setTimelineClipAudio = useWorkbenchStore((state) => state.setTimelineClipAudio)
   const retimeTimelineTextClip = useWorkbenchStore((state) => state.retimeTimelineTextClip)
   const openPreviewSourceTab = useWorkbenchStore((state) => state.openPreviewSourceTab)
   const addTimelineTextClip = useWorkbenchStore((state) => state.addTimelineTextClip)
+  // 右键在选区里的一项上 = 对整个选区动手（和键盘一样）。
+  const withSelection = (id: string): string[] => {
+    const selected = useWorkbenchStore.getState().selectedTimelineClipIds
+    return selected.includes(id) ? selected : [id]
+  }
   // id 只做 React key 与走查锚点（`data-menu-item`），不进界面。
   const menuItems: Array<{ id: string; label: string; shortcut?: string; danger?: boolean; onClick: () => void }> = []
   if (target.kind === 'clip') {
     const clip = timeline.tracks.flatMap((track) => track.clips).find((item) => item.id === target.clipId)
     const track = timeline.tracks.find((item) => item.id === target.trackId)
     menuItems.push(
-      { id: 'split', label: t('timelineEditor.context.split'), shortcut: 'S', onClick: () => clip && splitTimelineClip(clip.id, useWorkbenchStore.getState().timelinePlayheadFrame) },
-      { id: 'duplicate', label: t('timelineEditor.context.duplicate'), shortcut: `${mod}D`, onClick: () => duplicateTimelineClip(target.clipId) },
+      { id: 'split', label: t('timelineEditor.context.split'), shortcut: timelineKeyLabel('split'), onClick: () => clip && splitTimelineClip(clip.id, useWorkbenchStore.getState().timelinePlayheadFrame) },
+      { id: 'duplicate', label: t('timelineEditor.context.duplicate'), shortcut: timelineKeyLabel('duplicate'), onClick: () => duplicateTimelineClip(target.clipId) },
       { id: 'regenerate', label: t('timelineEditor.regenerate'), onClick: () => onRegenerate?.(target.clipId) },
       // 菜单是从**这一段**上点开的，静音就只静这一段（写 clip.audio，合同 §④#4）。
       // 上一版这里调的是 setTimelineTrackMuted：菜单写「静音」，动作却把整条轨都静了——
@@ -80,13 +82,13 @@ export function TimelineContextMenu({
         setTimelineClipAudio([clip.id], { muted: !(clip.audio?.muted === true) })
         useWorkbenchStore.getState().selectTimelineClip(clip.id)
       } },
-      { id: 'delete', label: t('timelineEditor.context.delete'), shortcut: '⌫', danger: true, onClick: () => removeTimelineClips([target.clipId]) },
-      { id: 'ripple-delete', label: t('timelineEditor.context.rippleDelete'), shortcut: '⇧⌫', danger: true, onClick: () => removeTimelineClips([target.clipId], true) },
-      { id: 'delete-left', label: t('timelineEditor.context.deleteLeft'), shortcut: 'Q', danger: true, onClick: () => {
+      { id: 'delete', label: t('timelineEditor.context.delete'), shortcut: timelineKeyLabel('delete'), danger: true, onClick: () => removeTimelineClips(withSelection(target.clipId)) },
+      { id: 'ripple-delete', label: t('timelineEditor.context.rippleDelete'), shortcut: timelineKeyLabel('rippleDelete'), danger: true, onClick: () => removeTimelineClips(withSelection(target.clipId), true) },
+      { id: 'delete-left', label: t('timelineEditor.context.deleteLeft'), shortcut: timelineKeyLabel('deleteLeft'), danger: true, onClick: () => {
         const playhead = useWorkbenchStore.getState().timelinePlayheadFrame
         removeTimelineClips((track?.clips ?? []).filter((item) => item.endFrame <= playhead).map((item) => item.id), true)
       } },
-      { id: 'delete-right', label: t('timelineEditor.context.deleteRight'), shortcut: 'W', danger: true, onClick: () => {
+      { id: 'delete-right', label: t('timelineEditor.context.deleteRight'), shortcut: timelineKeyLabel('deleteRight'), danger: true, onClick: () => {
         const playhead = useWorkbenchStore.getState().timelinePlayheadFrame
         removeTimelineClips((track?.clips ?? []).filter((item) => item.startFrame >= playhead).map((item) => item.id), true)
       } },
@@ -114,7 +116,7 @@ export function TimelineContextMenu({
         }
         retimeTimelineTextClip(textClip.id, shot.startFrame, shot.endFrame)
       } },
-      { id: 'delete', label: t('timelineEditor.context.delete'), shortcut: '⌫', danger: true, onClick: () => removeTimelineTextClip(target.textClipId) },
+      { id: 'delete', label: t('timelineEditor.context.delete'), shortcut: timelineKeyLabel('delete'), danger: true, onClick: () => removeTimelineClips(withSelection(target.textClipId)) },
     )
   } else if (target.kind === 'transition') {
     menuItems.push(

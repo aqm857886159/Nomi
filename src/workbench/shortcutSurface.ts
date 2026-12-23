@@ -50,11 +50,17 @@ function releaseOutsideButton(event: Event): void {
  * （Chromium 实测），按键时再问永远是「是」。
  */
 let tabbedTo: EventTarget | null = null
+let lastPressed: Element | null = null
 const CONTROL_SELECTOR = 'button, a[href], summary, [role="button"], [role="menuitem"], [role="tab"], [role="slider"], [role="checkbox"], [role="switch"], [role="option"], [role="combobox"]'
 
 /** 空格归按钮自己，还是归播放：只有键盘走到的控件才留着空格。 */
 export function keyboardHoldsControl(target: EventTarget | null): boolean {
   return target instanceof Element && target === tabbedTo && target.matches(CONTROL_SELECTOR)
+}
+
+/** 最近一次按下是否落在这一面或预览画面里。还没按过 = 否。 */
+export function pressedInEditingArea(surface: Element | null): boolean {
+  return Boolean(lastPressed && (surface?.contains(lastPressed) || lastPressed.closest(`[${RELEASES_OUTSIDE_BUTTON_ATTRIBUTE}]`)))
 }
 
 function handleFocusIn(event: Event): void {
@@ -66,6 +72,7 @@ function handleFocusIn(event: Event): void {
 /** focusin 只记归属；放开焦点只跟真的按下走。 */
 function handlePointerDown(event: Event): void {
   tabbedTo = null
+  lastPressed = typeof (event.target as Partial<Element> | null)?.closest === 'function' ? event.target as Element : null
   recordPointer(event)
   releaseOutsideButton(event)
 }
@@ -247,5 +254,6 @@ onModalInputLayerOpened((covers) => {
 export function resetShortcutSurfaceForTest(): void {
   lastPointerSurface = null
   tabbedTo = null
+  lastPressed = null
   historyBindings.clear()
 }

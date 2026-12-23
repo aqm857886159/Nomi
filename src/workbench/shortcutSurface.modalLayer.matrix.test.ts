@@ -18,13 +18,13 @@ import {
 
 type KeyCell = { name: string; input: { key: string; metaKey?: boolean; shiftKey?: boolean }; canvas: string; timeline: string | null }
 
-/** timeline：时间轴上这个键对应的动作；null = 时间轴本来就没绑（Cmd+A / Cmd+V 只归画布）。 */
+/** timeline：时间轴上这个键对应的动作；null = 时间轴本来就没绑（Cmd+V 只归画布）。 */
 const KEYS: readonly KeyCell[] = [
   { name: 'Delete', input: { key: 'Delete' }, canvas: 'delete', timeline: 'remove-selection' },
   { name: 'Backspace', input: { key: 'Backspace' }, canvas: 'delete', timeline: 'remove-selection' },
   { name: 'Cmd+Z', input: { key: 'z', metaKey: true }, canvas: 'undo', timeline: 'undo' },
   { name: 'Cmd+Shift+Z', input: { key: 'z', metaKey: true, shiftKey: true }, canvas: 'redo', timeline: 'redo' },
-  { name: 'Cmd+A', input: { key: 'a', metaKey: true }, canvas: 'selectAll', timeline: null },
+  { name: 'Cmd+A', input: { key: 'a', metaKey: true }, canvas: 'selectAll', timeline: 'select' },
   { name: 'Cmd+V', input: { key: 'v', metaKey: true }, canvas: 'paste', timeline: null },
 ]
 const TIMELINES = ['generation-timeline', 'preview-timeline'] as const
@@ -112,7 +112,7 @@ function pressTimeline(key: KeyCell, surface: Element): { effects: string[]; pre
   const unregister = registerTimelineHistoryShortcut(() => surface, () => effects.push('undo'), () => effects.push('redo'))
   dispatchHistoryShortcut(event)
   unregister()
-  dispatchTimelineShortcut(event, { hasSelection: true, hasPrimaryClip: true, hasSelectedTextClip: false, splitMode: false }, (action) => { effects.push(action.type) }, surface)
+  dispatchTimelineShortcut(event, { hasSelection: true, hasPrimaryClip: true, splitMode: false, hasPlayer: true }, (action) => { effects.push(action.type) }, surface)
   return { effects, prevented: event.defaultPrevented }
 }
 

@@ -41,6 +41,7 @@ import { isClickOnOwnSurface } from '../../design/ownSurfaceClick'
 import {
   PREVIEW_EXPORT_EVENT,
   PREVIEW_EXPORT_IDLE,
+  PREVIEW_FULLSCREEN_EVENT,
   canExportPreviewTimeline,
   getPreviewExportState,
   isPreviewExportBusy,
@@ -163,6 +164,11 @@ export default function TimelinePreview({
     if (document.fullscreenElement) void document.exitFullscreen()
     else void el.requestFullscreen?.()
   }, [])
+
+  React.useEffect(() => {
+    window.addEventListener(PREVIEW_FULLSCREEN_EVENT, toggleFullscreen)
+    return () => window.removeEventListener(PREVIEW_FULLSCREEN_EVENT, toggleFullscreen)
+  }, [toggleFullscreen])
 
   React.useLayoutEffect(() => {
     const target = playerRef.current
