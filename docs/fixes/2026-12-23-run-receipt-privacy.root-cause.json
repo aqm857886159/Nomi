@@ -1,0 +1,149 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-23-run-receipt-privacy",
+  "problem_type": "本地运行数据跨越文件与诊断导出边界时泄露",
+  "symptom": "自定义认证方案在诊断 ZIP 留下明文，默认 JSON 文件允许组读。",
+  "direct_cause": "只遮蔽认证方案名，头数组丢失字段语义，写入依赖 umask。",
+  "class_root": "收据出口曾直接复制原文，写入入口没有统一私有权限。",
+  "affected_population": [
+    "导出诊断或写入本地 JSON 的创作者"
+  ],
+  "scope_paths": [
+    "electron/diagnostics/diagnosticsBundle.ts",
+    "electron/jsonFile.ts"
+  ],
+  "entry_points": [
+    "诊断 IPC 构建 ZIP",
+    "同步和异步 JSON 字节写入"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "诊断包内容和权限是内部策略，沿用已有原子写接口。",
+  "invariants": [
+    "导出收据保留运行状态和时间，认证头不得原样出包，默认 JSON 写仅属主可读写。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/diagnostics/diagnosticsBundle.ts",
+    "tests": [
+      "electron/diagnostics/diagnosticsBundle.test.ts",
+      "electron/jsonFile.test.ts"
+    ]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-06",
+  "doors": [
+    {
+      "kind": "write",
+      "path": "electron/diagnostics/diagnosticsIpc.ts",
+      "symbol": "buildDiagnosticsBundle"
+    },
+    {
+      "kind": "read",
+      "path": "electron/diagnostics/diagnosticsBundle.ts",
+      "symbol": "redactRunReceipt"
+    },
+    {
+      "kind": "write",
+      "path": "electron/diagnostics/diagnosticsBundle.ts",
+      "symbol": "redactRunReceipt"
+    },
+    {
+      "kind": "read",
+      "path": "electron/jsonFile.ts",
+      "symbol": "DEFAULT_JSON_FILE_MODE"
+    }
+  ],
+  "door_reduction": {
+    "before": 4,
+    "after": 4,
+    "why_not": "IPC 发起导出，收据对象和数组共用递归投影，原子写独立读取权限常量。这些入口承担不同职责。"
+  },
+  "generality_proof": "每份收据在 ZIP 入口解析，头容器整体遮蔽。同步异步写共用默认值，保留显式权限。",
+  "shared_boundaries": [
+    {
+      "path": "electron/diagnostics/diagnosticsBundle.ts",
+      "symbol": "buildDiagnosticsBundle",
+      "responsibility": "仅添加解析脱敏后的状态机快照"
+    },
+    {
+      "path": "electron/jsonFile.ts",
+      "symbol": "writeJsonBytesAtomic",
+      "responsibility": "创建暂存文件时显式传入调用方指定的权限或统一默认的 0600。"
+    },
+    {
+      "path": "electron/jsonFile.ts",
+      "symbol": "writeJsonBytesAtomicAsync",
+      "responsibility": "创建暂存文件时显式传入调用方指定的权限或统一默认的 0600。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/diagnostics/diagnosticsBundle.ts",
+      "entry_point": "buildDiagnosticsBundle",
+      "evidence": "收据统一解析后投影并重新编码进入 ZIP",
+      "disposition": "enforced"
+    },
+    {
+      "path": "electron/jsonFile.ts",
+      "entry_point": "writeJsonBytesAtomic",
+      "evidence": "同步写将默认权限传入临时文件创建",
+      "disposition": "enforced"
+    },
+    {
+      "path": "electron/jsonFile.ts",
+      "entry_point": "writeJsonBytesAtomicAsync",
+      "evidence": "异步写同样在临时文件创建时应用默认值",
+      "disposition": "enforced"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "新旧运行记录都可能包含头数组或非标准认证方案。",
+    "same_class_scan": [
+      "rg run.json electron 定位收据与诊断包，核对 catalogRedaction 的独立目录语义",
+      "rg DEFAULT_JSON_FILE_MODE electron/jsonFile.ts 核对两个写入口"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/diagnostics/diagnosticsBundle.ts",
+    "invariant": "导出收据保留运行状态和时间，认证头不得原样出包，默认 JSON 写仅属主可读写。",
+    "failure_mode": "坏 JSON 跳过并记录，认证头整体替换，默认创建限制权限。",
+    "exception_policy": "none",
+    "strategy": "删除收据原始字节入包路径，统一投影和权限常量。复查要求 ZIP 夹具零明文且状态可读，默认写模式 0600，否则重开。",
+    "artifacts": [
+      "electron/diagnostics/diagnosticsBundle.ts",
+      "electron/jsonFile.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/diagnostics/diagnosticsBundle.test.ts",
+    "electron/jsonFile.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/diagnostics/diagnosticsBundle.test.ts",
+    "electron/jsonFile.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/diagnostics/diagnosticsBundle.ts"
+    ],
+    "rationale": "删除收据原文直接写入 ZIP 的路径。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "现有原子写已接收 mode，内容策略与默认权限由应用决定。",
+    "exit_criteria": []
+  },
+  "migration": "旧收据导出时脱敏，已有 JSON 下一次默认写时收紧权限。",
+  "residual_risks": [
+    "Windows ACL 未验证，任意无标记文本可能含不可识别的凭据。"
+  ],
+  "context": {
+    "kind": "not-context-related",
+    "evidence": "复现只依赖静态收据字节、诊断包导出和原子写权限。"
+  }
+}

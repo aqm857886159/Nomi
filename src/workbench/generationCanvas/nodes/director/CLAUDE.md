@@ -2,7 +2,7 @@
 > L2 | 父级: ../../ENTRY.md（生成画布代码入口图）
 > 导演台：Nomi 唯一的 3D 导演台，独立节点类型 `director`（方案 docs/plan/2026-09-02-director-console-v2.md；切换门 docs/plan/2026-09-03-director-cutover-gate.md 之后 V1 `scene3d` 已删，老节点在画布快照加载时经 migration/ 迁成 director）。
 > 自给自足：假人骨架数学 / 姿态预设 / 资产 URL / 落盘桥 / 上下文恢复都在本目录（切换门时从 V1 入籍），不依赖任何 V1 路径。
-> 第三方：@sparkjsdev/spark 2.1（泼溅渲染，three ≥0.180，WASM 内联）。
+> 第三方：@sparkjsdev/spark（泼溅渲染，three ≥0.180，WASM 内联）。
 > 依赖方向：panels/timeline/scene → model；model 不 import React/THREE；panels/inspector 可调 timeline/timelineCommands（命令层零 React）。产物只存资产句柄。
 > 成员清单
 > useMobilePreview.ts: 复用 captureFrame 与认证手机桥发送最长480px监视帧；单帧在途/大小上限/迟到帧丢弃，录制状态只回桌面真相
