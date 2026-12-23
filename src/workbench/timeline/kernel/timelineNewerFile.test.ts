@@ -95,7 +95,7 @@ describe('用这一版打开新一点的 Nomi 存的项目', () => {
     const changed = newerFile()
     changed.tracks[2].muted = false
     expect(told(changed)).not.toBe(base)
-    expect(told({ ...saveTimeline(createDefaultTimeline(), null), version: 9 })).toBe('')
+    for (const version of [9, '2-beta']) expect(told({ ...saveTimeline(createDefaultTimeline(), null), version })).toBe('')
   })
 
   it.each([
