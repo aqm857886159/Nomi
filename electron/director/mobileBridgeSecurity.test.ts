@@ -148,7 +148,11 @@ describe('③ 自签证书指纹可见可核', () => {
     server.grantConsent()
     const status = await server.start()
     const cached = JSON.parse(fs.readFileSync(path.join(certDir, 'director-mobile-cert.json'), 'utf8')) as { cert: string }
-    const expected = new crypto.X509Certificate(cached.cert).fingerprint256
+    const certificate = new crypto.X509Certificate(cached.cert)
+    expect(certificate.ca).toBe(false)
+    expect(certificate.checkHost('localhost')).toBe('localhost')
+    expect(certificate.checkIP('127.0.0.1')).toBe('127.0.0.1')
+    const expected = certificate.fingerprint256
     expect(status.certFingerprint).toBe(expected)
     expect(status.urls[0]).toContain(`#fp=${expected.replaceAll(':', '').toLowerCase()}`)
   })

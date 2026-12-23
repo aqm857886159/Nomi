@@ -54,6 +54,15 @@ export type GenerationOperation = Readonly<{
    * （`productionGenerationPresentation.handOverMayHaveReachedProvider`）。`false` = 一个字节都没离开过这台机器、没花钱。
    */
   submissionStarted?: boolean;
+  /**
+   * 只在 `cancel` 的回话上、且这份计划交给过画布时带：停这一下之后逐镜的实情。`number` = 计划里第几镜。
+   * `alreadySent` 撤不回（这时计划**不**记成 cancelled），`notSent` 一下都没交、也不会再交。
+   */
+  stop?: Readonly<{
+    alreadySent: ReadonlyArray<Readonly<{ shotId: string; number: number }>>;
+    notSent: ReadonlyArray<Readonly<{ shotId: string; number: number }>>;
+    note: string;
+  }>;
   updatedAt: string;
 }>;
 
