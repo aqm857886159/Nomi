@@ -6,13 +6,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createReactTestRenderer } from '../../ai/v4/testReactRenderer'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import {
-  CanvasChromeOcclusionProvider,
+  type CanvasChromeOcclusionController,
+  CanvasChromeOcclusionScope,
   clipPathForHoles,
-  createCanvasChromeOcclusionController,
   createFrameCoalescer,
   occludedHoles,
   reportComposerRect,
   useCanvasChromeOcclusion,
+  useCanvasChromeOcclusionController,
   useComposerOcclusionReport,
 } from './useCanvasChromeOcclusion'
 
@@ -193,8 +194,9 @@ describe('useCanvasChromeOcclusion · 框架生命周期与零手势重排守卫
       selectedNodeIds: ['n1'],
     })
 
-    const controller = createCanvasChromeOcclusionController()
+    let controller!: CanvasChromeOcclusionController
     function Harness() {
+      controller = useCanvasChromeOcclusionController()!
       const ref = React.useRef<HTMLElement | null>(dockEl)
       useCanvasChromeOcclusion(ref)
       return null
@@ -203,10 +205,7 @@ describe('useCanvasChromeOcclusion · 框架生命周期与零手势重排守卫
     const renderer = createReactTestRenderer()
     try {
       renderer.render(
-        React.createElement(
-          CanvasChromeOcclusionProvider,
-          { controller, children: React.createElement(Harness) },
-        ),
+        React.createElement(CanvasChromeOcclusionScope, null, React.createElement(Harness)),
       )
       renderer.flushPassiveEffects()
       flushRaf()
@@ -300,9 +299,13 @@ describe('生成框锚点报位置（按真实矩形，变了才报）', () => {
   })
 
   it('锚点挂的 hook：挂上报一次；重渲矩形没变不报、挪了报；卸下报一次', () => {
-    const controller = createCanvasChromeOcclusionController()
     let emits = 0
-    controller.subscribe(() => { emits += 1 })
+    // 排在锚点前面，锚点挂上那一次也听得到。
+    function Listener() {
+      const controller = useCanvasChromeOcclusionController()
+      React.useLayoutEffect(() => { controller?.subscribe(() => { emits += 1 }) }, [controller])
+      return null
+    }
     let rect = box(390, 468)
     const el = { getBoundingClientRect: () => rect as DOMRect } as unknown as HTMLElement
     function Anchor({ tick }: { tick: number }) {
@@ -310,7 +313,7 @@ describe('生成框锚点报位置（按真实矩形，变了才报）', () => {
       useComposerOcclusionReport(ref)
       return React.createElement('div', { tick })
     }
-    const view = (tick: number) => React.createElement(CanvasChromeOcclusionProvider, { controller, children: React.createElement(Anchor, { tick }) })
+    const view = (tick: number) => React.createElement(CanvasChromeOcclusionScope, null, React.createElement(Listener), React.createElement(Anchor, { tick }))
     const renderer = createReactTestRenderer()
     try {
       renderer.render(view(0))

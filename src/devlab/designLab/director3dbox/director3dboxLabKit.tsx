@@ -34,6 +34,7 @@ import { assistantPaneWidth } from '../../../workbench/assistantWidthBounds'
 import { S1_ORACLE_PLANS } from '../../../../evals/director/s1OraclePlans'
 import { ShellStage, labAssistantItem, labHostState, labToolItem, labUserItem } from '../v4/agentPanelV4LabHost'
 import { SHELL_TOPBAR_HEIGHT } from '../../../ui/app-shell/shellGeometry'
+import { applyLabLocale } from '../labLocaleGate'
 import type { Director3dBoxFixture, LabDrive, LabStep } from './director3dboxCell'
 /** 右侧 Agent 面板宽：与 v4 实验室同一取值，导演视图占的画布宽因此与真机 1280 窗口一致（≈858）。 */
 const AGENT_PANEL_WIDTH = 390
@@ -248,9 +249,9 @@ function afterPatchItems(): ReturnType<typeof labHostState> {
 }
 
 export function Director3dBoxStage({ locale, fixture, drive = 'none', steps = NO_STEPS, agentWidth = AGENT_PANEL_WIDTH, conversation = 'empty', preview = 'none', editable = false, release }: Director3dBoxStageProps): JSX.Element {
-  React.useMemo(() => {
+  const activeLocale = React.useMemo(() => {
     enableDirectorE2EBridge()
-    void i18n.changeLanguage(locale)
+    return applyLabLocale(locale)
   }, [locale])
   const courtyard = React.useMemo(() => (fixture === 'empty' ? null : courtyardFixture(fixture)), [fixture])
   const project = courtyard?.project ?? null
@@ -268,7 +269,7 @@ export function Director3dBoxStage({ locale, fixture, drive = 'none', steps = NO
       release()
     }
   }, [drive, project, release, steps])
-  const title = fixture !== 'empty' ? FIXTURE_TITLE[fixture][locale] : i18n.t('director.node.title')
+  const title = fixture !== 'empty' ? FIXTURE_TITLE[fixture][activeLocale] : i18n.t('director.node.title')
   const noop = React.useCallback(() => undefined, [])
   return (
     <>
@@ -292,7 +293,7 @@ export function Director3dBoxStage({ locale, fixture, drive = 'none', steps = NO
 export function Director3dBoxFocusTagOnlyStage({ locale, release }: { locale: AppLocale; release: () => void }): JSX.Element {
   React.useMemo(() => {
     enableDirectorE2EBridge()
-    void i18n.changeLanguage(locale)
+    applyLabLocale(locale)
   }, [locale])
   React.useEffect(() => {
     const fixture = courtyardFixture('courtyard')

@@ -194,7 +194,7 @@ describe('exportTimelineToMp4', () => {
       tracks: [
         {
           id: 'videoTrack',
-          type: 'video',
+          type: 'visual',
           label: '视频轨',
           clips: [
             {
@@ -252,7 +252,7 @@ describe('exportTimelineToMp4', () => {
       tracks: [
         {
           id: 'videoTrack',
-          type: 'video',
+          type: 'visual',
           label: '视频轨',
           clips: [
             {
