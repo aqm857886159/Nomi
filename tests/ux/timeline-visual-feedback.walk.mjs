@@ -120,11 +120,12 @@ try {
 
   console.log('\n【裁剪和转场各有各的地方】')
   {
-    const { left, top, height } = await clip(2)
-    const { y } = await seamCenter(1)
+    // 5、6 之间没有转场，也没有老项目里错开的第二颗，指针底下只该有三样东西。
+    const { left, top, height } = await clip(6)
+    const { y } = await seamCenter(5)
     const bottom = top + height - 6
     await until('接缝正中是转场；往两边挪，上下挪，都是裁剪', async () => Promise.all([under(left, y), under(left - 14, y), under(left + 14, y), under(left - 4, bottom), under(left + 4, bottom)]), (seen) => {
-      const want = ['seam', `${shotClipId(1)} right`, `${shotClipId(2)} left`, `${shotClipId(1)} right`, `${shotClipId(2)} left`]
+      const want = ['seam', `${shotClipId(5)} right`, `${shotClipId(6)} left`, `${shotClipId(5)} right`, `${shotClipId(6)} left`]
       return seen.join('|') === want.join('|') ? [] : [seen.join('|')]
     })
   }
@@ -154,6 +155,8 @@ try {
     await until('按住右边那截往回拖，这一段真的短了', () => clip(NARROW), ({ width }) => (width < narrow.width - 5 ? [] : [`还是 ${width}`]))
     await win.keyboard.press('ControlOrMeta+z')
     await until('撤销一次就回来，两头的叠化都在', now, ({ clips }) => (Math.abs(clips[shotClipId(NARROW)].width - narrow.width) < 1 && clips[shotClipId(NARROW)].slope && clips[shotClipId(NARROW + 1)].slope ? [] : [JSON.stringify(clips[shotClipId(NARROW)])]))
+    // 刚拖过，这一段选中着：两头亮着把手，抓手印就在正中，抓上去是裁剪。
+    await until('选中的一段，两头正中也归裁剪', async () => Promise.all([under(narrow.left + 3, middle.y), under(narrow.left + narrow.width - 3, middle.y)]), (seen) => (seen.join('|') === `${shotClipId(NARROW)} left|${shotClipId(NARROW)} right` ? [] : [seen.join('|')]))
   }
 
   console.log('\n【加一个，再改】')

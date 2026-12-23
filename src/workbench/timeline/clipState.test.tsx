@@ -87,6 +87,14 @@ describe('几件事同时发生时先说哪件', () => {
   })
 })
 
+it.each([[46, '生成中 46%'], [undefined, null]])('正在生成，服务商报 %s：报了才有数，没报就不编', async (percent, detail) => {
+  const progress = { updatedAt: 1, ...(percent === undefined ? {} : { report: { percent, updatedAt: 1 } }) } as GenerationCanvasNode['progress']
+  await show([node('a', { status: 'running', progress })], [clip('a', 0)])
+  expect(seen[0]).toMatchObject({ kind: 'generating', percent })
+  if (detail) expect(seen[0]!.detail).toBe(detail)
+  else expect(seen[0]!.detail).not.toMatch(/[%％]/)
+})
+
 describe('素材找不到', () => {
   const clips = [clip('a', 0), clip('b', 60)]
   const nodes = [node('a'), node('b')]

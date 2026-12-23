@@ -13,7 +13,7 @@ import { TimelineTransitionPicker } from './TimelineTransitionPicker'
 import type { TimelineTrack } from './timelineTypes'
 import { resolveOpenSeams, type TimelineTransitionFeedback } from './timelineVisualFeedback'
 
-/** 接缝正中能点的那一块，24 见方。上下两截、左右两侧都归裁剪把手。 */
+/** 接缝正中能点的那一块，24 见方。上下两截、左右两侧都归裁剪把手；旁边有一段选中时，正中也归把手。 */
 const SEAM_HIT = 24
 
 const ICON = { cut: IconCut, dissolve: IconLayersSubtract, fade: IconSun, match_cut: IconReplace, whip_pan: IconWaveSine }
@@ -45,6 +45,8 @@ function TimelineSeam({ feedback, empty, roomy, left, top }: {
     ? t('timelineEditor.transition.addDefault')
     : `${t(`timelineEditor.transition.types.${transition.type}`)}${length}${reason ? `\n${t(`timelineEditor.transition.reasons.${reason}`)}` : ''}`
   const reachable = (roomy || reason !== null) && !splitMode
+  // 选中的一段两头亮着把手，抓手印正好在正中：这时整条把手都归裁剪。转场在属性栏里改，键盘也走得到这颗。
+  const trimming = useWorkbenchStore(({ selectedTimelineClipIds: ids }) => ids.includes(transition.fromClipId) || ids.includes(transition.toClipId))
   return (
     <>
       <Tooltip>
@@ -55,7 +57,7 @@ function TimelineSeam({ feedback, empty, roomy, left, top }: {
             className={cn(
               'absolute z-[4] size-6 -translate-x-1/2 text-nomi-media-ink transition-opacity hover:bg-transparent hover:text-nomi-media-ink',
               open || reason ? 'opacity-100' : 'opacity-0 hover:opacity-100 focus-visible:opacity-100',
-              !reachable && 'pointer-events-none',
+              (!reachable || (trimming && !reason && !open)) && 'pointer-events-none',
             )}
             style={{ left, top }}
             label={label}

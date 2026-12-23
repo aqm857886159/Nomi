@@ -139,6 +139,18 @@ describe('接缝正中的方块', () => {
     expect(reachable(seam)).toBe(true)
   })
 
+  it('选中的一段两头都让给把手，隔壁那条缝照旧；没起作用的一直点得到', async () => {
+    const late: TimelineTransition = { ...dissolve(5), fromClipId: 'c', toClipId: 'd' }
+    await draw([[0, 100], [100, 200], [200, 300], [330, 430]], { transitions: [dissolve(15), late] })
+    const takesPointer = () => Object.fromEntries(seams().map((seam) => [seam.style.left, !seam.className.includes('pointer-events-none')]))
+    expect(takesPointer()).toEqual({ '200px': true, '400px': true, '600px': true })
+    act(() => useWorkbenchStore.setState({ selectedTimelineClipIds: ['a'] }))
+    expect(takesPointer()).toEqual({ '200px': false, '400px': true, '600px': true })
+    act(() => useWorkbenchStore.setState({ selectedTimelineClipIds: ['c'] }))
+    expect(takesPointer()).toEqual({ '200px': true, '400px': false, '600px': true })
+    expect(seams().every(({ tabIndex }) => tabIndex === 0)).toBe(true)
+  })
+
   it('拿着剪刀时让开，不挡在正中切', async () => {
     await draw([[0, 100], [100, 200], [200, 300]], { transitions: [dissolve(15)] })
     expect(seams()).toHaveLength(2)
