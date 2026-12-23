@@ -276,6 +276,10 @@
   ],
   "appearsInExcluded": [
     {
+      "file": "src/workbench/ai/v4/AgentPanelV4Tail.tsx",
+      "reason": "只取品牌标的三笔几何 NomiPulseMark 做回复尾状态行的三柱（P0U1AgentTopbar tail.b2-mark），不是顶栏入口，不算入口真身出现的一处"
+    },
+    {
       "file": "src/ui/onboarding/AssistedIntegrationProgress.tsx",
       "reason": "只取品牌加载标 NomiLoadingMark 做进度指示，不是顶栏入口，不算入口真身出现的一处"
     },

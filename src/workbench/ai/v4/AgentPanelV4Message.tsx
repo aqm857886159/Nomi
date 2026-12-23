@@ -1,14 +1,13 @@
 import { hasMentions, parsePromptSegments, mentionUrlsInOrder } from '../../assets/promptMentions'
 import AssetInlineReference from '../../assets/AssetInlineReference'
-import { V4Row, V4Shimmer } from './AgentPanelV4Row'
+import { V4Row } from './AgentPanelV4Row'
 // Agent 面板 v4 · 积木 ① 用户气泡 · ② 助手文本（含思考行）
 //
 // 定稿 Vocabulary 板 ①②：用户气泡右对齐 ink 深底，附件缩成 chip **在气泡内**；
 // 助手文本纯文本无框（AI Elements Message assistant 无底色），三态只改行尾：
 // 生成中光标 · 完成（**hover 才显**复制/重来）· 已中断（灰字 + 继续）。超长只折叠不换形态。
 //
-// 思考行是 Process 板时刻 2：shimmer 文字 +「4s · esc 打断」。刻意**不用转圈**——
-// 转圈没有时间感，秒数才告诉用户「没死」。它是助手文本的一个状态，不是第九个积木。
+// 思考只剩「思考过程」折叠；「正在想、几秒了」归回复尾状态行（AgentPanelV4Tail.tsx）。
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '../../../utils/cn'
@@ -107,7 +106,6 @@ export function V4AssistantMessage({
   labels,
   onCopy,
   onRetry,
-  onContinue,
 }: {
   text: string
   status: V4AssistantStatus
@@ -116,7 +114,7 @@ export function V4AssistantMessage({
    * 用户只能猜到底用上没有（2026-09-10 反馈 #6）。缺席 = 这一轮没挂技能，那一行整行不渲染。
    */
   skill?: string
-  labels: { copy: string; retry: string; continue: string; stopped: string }
+  labels: { copy: string; retry: string }
   /**
    * 三个动作都可缺，**缺了就不画那颗钮**。
    *
@@ -128,9 +126,7 @@ export function V4AssistantMessage({
    */
   onCopy?: (text: string) => void | Promise<void>
   onRetry?: () => void
-  /** 「继续」= 给这个还活着的回合追加一句指令（`turn.steer`），不是重发。 */
-  onContinue?: () => void
-}): JSX.Element {
+}): JSX.Element | null {
   const { t } = useTranslation()
   // 「已复制」不是装饰。复制本身 3ms 就完成了，而它**没有任何可见结果**——剪贴板在系统里，
   // 不在屏幕上。用户点完看不到任何变化，唯一能得到的结论就是「这颗钮坏了」
@@ -144,9 +140,9 @@ export function V4AssistantMessage({
     const timer = window.setTimeout(() => setCopied(false), 1_600)
     return () => window.clearTimeout(timer)
   }, [copied])
-  // 一次在模型吐出第一个字之前就被叫停的回合正文是空的。有半句话时那半句话自己就是回执；
-  // 没有话时必须由这一行来当回执，否则「停止」在界面上不留任何痕迹。
-  const stoppedWithoutProse = status === 'interrupted' && !text.trim()
+  // 被叫停的回合：「已停止 · 继续 ›」归回复尾状态行（V4TailStatus，读主进程 activity），这里不再另画一行。
+  // 一个字都没吐就被叫停的回合没有正文可画，整条不渲染（停止的回执在尾行）。
+  if (status === 'interrupted' && !text.trim()) return null
   return (
     <div className="group" data-v4-block="assistant" data-status={status}>
       <Message role="assistant">
@@ -184,62 +180,29 @@ export function V4AssistantMessage({
             ) : null}
           </MessageActions>
         ) : null}
-        {stoppedWithoutProse ? (
-          <p className="m-0 text-caption text-nomi-ink-60" data-v4-stopped="true">{labels.stopped}</p>
-        ) : null}
-        {status === 'interrupted' && !stoppedWithoutProse ? (
-          <button
-            type="button"
-            onClick={onContinue}
-            className="mt-1 inline-flex items-center gap-1 text-caption text-nomi-ink-60"
-          >
-            {labels.continue}
-            <IconChevronRight size={12} />
-          </button>
-        ) : null}
       </Message>
     </div>
   )
 }
 
 /**
- * 思考行（Process 板时刻 2）。`brain` icon **只在这一行出现**，秒数与 esc 提示在同一行右端。
- * shimmer 走背景渐变裁字，不是骨架屏。
+ * 思考过程折叠（P0-U1 起只剩折叠）：「思考过程」+ 展开看推理原文。`brain` icon **只在这一行出现**。
+ * 「它正在想、想了几秒」归回复尾状态行（V4TailStatus 读主进程 activity），这里不闪字、不掐表。
+ * 还没有推理原文的思考段整行不画。
  */
-export function V4Thinking({ label, meta, text, streaming }: {
-  label: string
-  meta: string
-  text?: string
-  streaming?: boolean
-}): JSX.Element {
+export function V4Thinking({ text }: { text?: string }): JSX.Element | null {
   const { t } = useTranslation()
-  // Only measure the live interval we actually observed. Restored history has no duration.
-  const [seconds, setSeconds] = React.useState<number>()
-  React.useEffect(() => {
-    if (!streaming) return undefined
-    const started = performance.now()
-    setSeconds(0)
-    const timer = window.setInterval(() => setSeconds(Math.floor((performance.now() - started) / 1000)), 1000)
-    return () => window.clearInterval(timer)
-  }, [streaming])
-  const row = (
-    <>
-      <span className="shrink-0"><ActionIcon action="think" /></span>
-      {streaming === false ? <span className="min-w-0 truncate">{t('agentPanelV4.thinkingDone')}</span> : <V4Shimmer>{label}</V4Shimmer>}
-      <span className="shrink-0 whitespace-nowrap font-nomi-mono text-micro text-nomi-ink-40">
-        {seconds === undefined ? meta : t('agentPanelV4.thinkingSeconds', { count: seconds })}
-      </span>
-      {text ? <IconChevronRight size={12} className="shrink-0 transition-transform group-open:rotate-90" /> : null}
-    </>
-  )
+  if (!text) return null
   return (
-    <div className="min-w-0 text-caption text-nomi-ink-60" data-v4-block="thinking" data-streaming={streaming}>
-      {text ? (
-        <details className="group">
-          <V4Row as="summary" className="min-h-7 cursor-pointer list-none [&::-webkit-details-marker]:hidden">{row}</V4Row>
-          <div className="whitespace-pre-wrap break-words py-2 text-body-sm [overflow-wrap:anywhere]" data-v4-thinking-body="true">{text}</div>
-        </details>
-      ) : <V4Row className="min-h-7">{row}</V4Row>}
+    <div className="min-w-0 text-caption text-nomi-ink-60" data-v4-block="thinking">
+      <details className="group">
+        <V4Row as="summary" className="min-h-7 cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+          <span className="shrink-0"><ActionIcon action="think" /></span>
+          <span className="min-w-0 truncate">{t('agentPanelV4.thinkingDone')}</span>
+          <IconChevronRight size={12} className="shrink-0 transition-transform group-open:rotate-90" />
+        </V4Row>
+        <div className="whitespace-pre-wrap break-words py-2 text-body-sm [overflow-wrap:anywhere]" data-v4-thinking-body="true">{text}</div>
+      </details>
     </div>
   )
 }

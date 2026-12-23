@@ -40,6 +40,9 @@ for (const kind of ['openai-compatible', 'openai-responses', 'anthropic'] as con
     release()
     const partial = first.projection().parts.find(part => part.kind === 'assistant-text')
     assert.ok(partial?.kind === 'assistant-text' && partial.interrupted)
+    // 「继续」接哪一条，归本轮活动（laneActivity.ts），且亲眼看着停下的这一轮带用时。
+    const stoppedActivity = first.projection().activity
+    assert.ok(stoppedActivity.kind === 'stopped' && typeof stoppedActivity.elapsedMs === 'number')
     await first.close()
 
     const inspectFirst = await openLaneSession({ projectDir: fixture.projectDir })
@@ -47,7 +50,7 @@ for (const kind of ['openai-compatible', 'openai-responses', 'anthropic'] as con
     const stopped = original.find(entry => entry.type === 'message' && entry.message.role === 'assistant')
     assert.ok(stopped?.type === 'message' && stopped.message.role === 'assistant')
     assert.equal(stopped.message.stopReason, 'aborted')
-    assert.equal(partial.continuationEntryId, stopped.id)
+    assert.deepEqual(stoppedActivity, { kind: 'stopped', elapsedMs: stoppedActivity.kind === 'stopped' ? stoppedActivity.elapsedMs : -1, continuationEntryId: stopped.id })
     assert.deepEqual(inspectFirst.session.getEntry(stopped.id), stopped)
     const activeTip = inspectFirst.session.getTipId()
     inspectFirst.session.branchTo(null)

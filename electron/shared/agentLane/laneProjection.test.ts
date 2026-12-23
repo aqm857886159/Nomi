@@ -222,9 +222,11 @@ describe('lane stop visibility', () => {
     }])
   })
 
-  it('carries no continuation entry for an empty stop, because there is nothing to continue from', () => {
-    const projection = projectLaneSnapshot(abortedLane([]), { pricing: 'unpriced', supportedThinkingLevels: ['off'] })
-    expect(projection.parts.every((part) => !('continuationEntryId' in part))).toBe(true)
+  it('names the stopped reply to continue from on the turn activity, and only when it spoke', () => {
+    const facts = { pricing: 'unpriced', supportedThinkingLevels: ['off'] } as const
+    expect(projectLaneSnapshot(abortedLane([]), facts).activity).toEqual({ kind: 'stopped' })
+    expect(projectLaneSnapshot(abortedLane([{ type: 'text', text: '开场先留' }]), facts).activity)
+      .toEqual({ kind: 'stopped', continuationEntryId: 'stopped' })
   })
 
   it('still leaves one interrupted receipt when the stop happened after a tool call and before any prose', () => {
@@ -242,7 +244,7 @@ describe('lane stop visibility', () => {
       { pricing: 'unpriced', supportedThinkingLevels: ['off'] },
     )
     expect(projection.parts.filter((part) => part.kind === 'assistant-text')).toHaveLength(1)
-    expect(projection.parts[0]).toMatchObject({ interrupted: true, continuationEntryId: 'stopped' })
+    expect(projection.parts[0]).toMatchObject({ interrupted: true })
   })
 })
 

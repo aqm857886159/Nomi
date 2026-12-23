@@ -135,6 +135,14 @@ export interface LaneOperationSnapshot {
   };
 }
 
+/** 一轮的终局，驾驶层在 `finally` 里记。只活在内存里：重开就没有，不落盘。 */
+export interface LaneRunOutcome {
+  readonly startedAt: number;
+  readonly endedAt: number;
+  /** 是不是被叫停的（完成和失败都算 false）——尾行只问这一件事，不另起一套终局词表。 */
+  readonly aborted: boolean;
+}
+
 export interface LaneSnapshot {
   readonly lane: string;
   readonly transcript: readonly LaneEntry[];
@@ -151,6 +159,8 @@ export interface LaneSnapshot {
   readonly operation: LaneOperationSnapshot | null;
   readonly queues: readonly LaneQueueItem[];
   readonly faulted: boolean;
+  /** 上一轮的终局（驾驶层内存里记的，不落盘）。只有「这次会话亲眼看着它结束」才有。 */
+  readonly lastRun?: LaneRunOutcome;
 }
 
 export interface LaneBranchQuery {

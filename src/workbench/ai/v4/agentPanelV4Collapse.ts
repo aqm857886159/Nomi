@@ -96,17 +96,16 @@ export function collapseV4Flow(
     if (!receipts.length) { out.push(...stretch); index = end; continue }
     const last = receipts[receipts.length - 1]!
     const turn = timing?.turns.find(entry => entry.turnId === last.turnId)
-    const inLiveTail = live === true && index > lastUserIndex
-      && !flow.slice(end).some(item => item.kind === 'assistant' && item.status !== 'streaming')
+    // `live` 是主进程那份本轮活动（laneActivity.ts）说的「这一轮还没落定」。它为真时，最后一次用户发话之后的
+    // 每一段都还在这一轮里——不再按流的形状去猜哪一段是活的（P0-U1 设计卡 ★2：删掉渲染端推断）。
+    // 只有实验室 / 单测不给 `live` 时才看收据自己的状态。
     const running = turn
       ? timing?.liveTurnId === turn.turnId
-      : live === false
-        ? false
-        : inLiveTail
-          || ((live === undefined || index > lastUserIndex)
-            && (receipts.some(receipt => receipt.status === 'input-streaming' || receipt.status === 'input-available')
-              || stretch.some(item => item.kind === 'thinking' ? item.streaming === true
-                : item.kind === 'assistant' && item.status === 'streaming')))
+      : live !== undefined
+        ? live && index > lastUserIndex
+        : receipts.some(receipt => receipt.status === 'input-streaming' || receipt.status === 'input-available')
+          || stretch.some(item => item.kind === 'thinking' ? item.streaming === true
+            : item.kind === 'assistant' && item.status === 'streaming')
     const work = stretch.filter(item => item.kind !== 'assistant')
     // Thinking is one process-level disclosure, never a receipt between tools.
     // Keep original receipt indices for actions; merging thoughts must not reindex tools.

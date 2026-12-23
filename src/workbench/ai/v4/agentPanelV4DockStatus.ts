@@ -44,6 +44,11 @@ export type V4DockFacts = Readonly<{
   failed: boolean
   /** 刚从「在跑」落到「不跑了」的那几秒（由 `useV4DockStatus` 掐表）。 */
   justFinished: boolean
+  /**
+   * 这一轮是被叫停的（主进程 turn activity = stopped，回复尾那行「已停止」读的同一份）。
+   * 叫停不是做完：顶栏不许在尾行说「已停止」的同时说「刚做完」。
+   */
+  stopped: boolean
 }>
 
 /**
@@ -56,7 +61,7 @@ export function resolveDockStatus(facts: V4DockFacts): V4DockStatus {
   if (facts.pendingCount > 0) return 'needs-confirm'
   if (facts.failed) return 'failed'
   if (facts.running) return 'running'
-  if (facts.justFinished) return 'done'
+  if (facts.justFinished && !facts.stopped) return 'done'
   return 'idle'
 }
 
@@ -98,10 +103,12 @@ export function useV4DockStatus({
   running,
   pendingCount,
   failed,
+  stopped,
 }: {
   running: boolean
   pendingCount: number
   failed: boolean
+  stopped: boolean
 }): V4DockStatuses {
   const [justFinished, setJustFinished] = React.useState(false)
   const wasRunning = React.useRef(running)
@@ -113,5 +120,5 @@ export function useV4DockStatus({
     const timer = setTimeout(() => setJustFinished(false), V4_DOCK_DONE_HOLD_MS)
     return () => clearTimeout(timer)
   }, [running])
-  return resolveDockStatuses({ running, pendingCount, failed, justFinished })
+  return resolveDockStatuses({ running, pendingCount, failed, justFinished, stopped })
 }

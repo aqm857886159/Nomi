@@ -221,8 +221,6 @@ export function AgentPanelV4Composer({
   // 免得三处各判一次、以后有人只改了其中一处（长相灰着但 Enter 还能发＝还是在假装能发）。
   const text = value.trim()
   const canSend = !admitting && text !== '/' && Boolean(chips?.length || text)
-  /** 这颗圆钮此刻是「停止」：在跑，而且框里没有要发的东西。 */
-  const stopping = running && !canSend
   return (
     <div
       className={cn(
@@ -367,41 +365,44 @@ export function AgentPanelV4Composer({
             <TooltipContent side="top" data-v4-permission-hint>{t(`agentPanelV4.permission.${permission}`)}</TooltipContent>
           </Tooltip>
         </TooltipProvider>
-        {/* 有东西可发才点亮（文本或已挂 chip）。画布自己两种画法都出现过——
-            高度① 那格（专门讲空框）画的是灰钮，Flow 三板画的是深钮。
-            取「空框不该假装能发」这一条：它是那格的**论点**，另两处只是背景。
-            2026-09-06 用户拍板补齐：灰只是长相，钮还是能按（Enter 也照样触发 submit），
-            那就还是在假装能发。空态直接 `disabled`——点不动、键盘跳过、读屏念「已停用」，
-            长相和行为这才是同一件事。
-
-            running 态：**框里有字就是「发送」，空着才是「停止」**（2026-09-22）。此前 running 态这颗钮
-            恒为「停止」——于是有卡在等他、他打了一句话再点这颗钮时，那句话留在框里没发出去，
-            回合反而被停掉（真机走查 `agent-spend-waiting-owner` 当场抓到；提问卡那条也是同一个现象）。
-            回车一直是「发送」（`laneComposerIntent` 的 primary = steer），同一个框上的钮却是相反的意思，
-            就是一功能两个家。想停的人框里本来就是空的；打了字的人要的是把这句话送到。 */}
-        <button
-          type="button"
-          disabled={!running && !canSend}
-          aria-busy={admitting || undefined}
-          onClick={stopping ? onStop : () => { if (canSend) onSubmit?.() }}
-          aria-label={stopping ? t('agentPanelV4.stop') : t('agentPanelV4.send')}
-          className={cn(
-            'grid size-7 shrink-0 place-items-center rounded-pill',
-            stopping
-              ? 'border-[1.5px] border-nomi-ink bg-nomi-paper text-nomi-ink'
-              : canSend
-                ? 'bg-nomi-ink text-nomi-paper'
-                : 'bg-nomi-ink-10 text-nomi-ink-40',
-          )}
-          data-v4-control="send"
-          data-v4-send-intent={stopping ? 'stop' : 'send'}
-        >
-          {stopping ? (
+        {/* 停止与发送是两颗钮、两个家（P0-U1 板 composer.stop-send-pair，替换 2026-09-22「一颗钮有字发送、空着停止」）：
+            在跑 + 有草稿：■ 与 ↑ 并排（各 28、间距 6），■ 停下回合、草稿留着；↑ 把这句送到（回车同一条路，
+            `laneComposerIntent` 的 primary = steer）。在跑 + 空：只有 ■。没在跑：只有 ↑。
+            09-22 那次防的「打了字点钮、话没发出去回合反被停掉」照样防住：有字时 ↑ 一直在，点 ↑ 就是发。
+            ↑ 空框时 `disabled`——灰只是长相，钮还能按就还是在假装能发（2026-09-06 拍板）。
+            两颗钮都挂 `data-v4-control="send"`，靠 `data-v4-send-intent` 分（走查一直按这对选择器找停止钮）。 */}
+        {/* 间距归这一对自己管（gap-1.5 = 6），不靠外层 V4Row 的 gap 去凑——外层改了间距这里也不会跟着歪。 */}
+        <span className="flex shrink-0 items-center gap-1.5" data-board={running && canSend ? 'composer.stop-send-pair' : undefined}>
+        {running ? (
+          <button
+            type="button"
+            onClick={onStop}
+            aria-label={t('agentPanelV4.stop')}
+            className="grid size-7 shrink-0 place-items-center rounded-pill border-[1.5px] border-nomi-ink bg-nomi-paper text-nomi-ink"
+            data-v4-control="send"
+            data-v4-send-intent="stop"
+          >
             <span className="size-2.5 rounded-sm bg-nomi-ink" aria-hidden="true" />
-          ) : (
+          </button>
+        ) : null}
+        {!running || canSend ? (
+          <button
+            type="button"
+            disabled={!canSend}
+            aria-busy={admitting || undefined}
+            onClick={() => { if (canSend) onSubmit?.() }}
+            aria-label={t('agentPanelV4.send')}
+            className={cn(
+              'grid size-7 shrink-0 place-items-center rounded-pill',
+              canSend ? 'bg-nomi-ink text-nomi-paper' : 'bg-nomi-ink-10 text-nomi-ink-40',
+            )}
+            data-v4-control="send"
+            data-v4-send-intent="send"
+          >
             <IconArrowUp size={16} />
-          )}
-        </button>
+          </button>
+        ) : null}
+        </span>
       </V4Row>
       </div>
     </div>

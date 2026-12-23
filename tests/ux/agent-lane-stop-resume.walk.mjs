@@ -23,11 +23,14 @@ try {
   await sendCreation(win, PROMPT)
   await recorded(held.received, 'partial stream request')
   await expect(win.locator(CREATION_PANEL)).toContainText(PARTIAL)
-  await clickOrFail(win.locator(`${CREATION_PANEL} ${COMPOSER}[data-mode="running"] ${COMPOSER_SEND}`), '停止当前回答')
+  await clickOrFail(win.locator(`${CREATION_PANEL} ${COMPOSER}[data-mode="running"] ${COMPOSER_SEND}[data-v4-send-intent="stop"]`), '停止当前回答')
   await expect(win.locator(`${CREATION_PANEL} ${COMPOSER}`)).toHaveAttribute('data-mode', 'idle')
   const interrupted = win.locator(`${CREATION_PANEL} ${ASSISTANT_MESSAGE}[data-status="interrupted"]`)
   await expect(interrupted).toContainText(PARTIAL)
-  const proceed = interrupted.getByRole('button', { name: '继续', exact: true })
+  // 「继续」在回复尾状态行上（P0-U1 板 tail.stopped-continue），用时冻结在停下那一秒。
+  const tail = win.locator(`${CREATION_PANEL} [data-v4-tail="stopped"]`)
+  await expect(tail.locator('[data-v4-tail-elapsed]')).toHaveText(/^\d+s$/)
+  const proceed = tail.getByRole('button', { name: '继续', exact: true })
   await expect(proceed).toBeVisible()
   const before = readLaneTranscripts(projectRoot)[0]
   const stopped = laneMessages(before).at(-1)

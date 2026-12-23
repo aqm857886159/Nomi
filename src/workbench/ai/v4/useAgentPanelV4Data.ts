@@ -1,4 +1,5 @@
 import { formatV4Tokens } from './agentPanelV4UsageFormat'
+import type { V4TailView } from './agentPanelV4TailModel'
 // The lane owns conversation state; workbenchStore owns unsent input.
 import React from 'react'
 import { useTranslation } from 'react-i18next'
@@ -113,6 +114,8 @@ export type AgentPanelV4Data = Readonly<{
   pendingRecords: readonly { call: LanePendingApproval }[]
   /** 有回合活着就是 running；composer 换成「停止」、占位文案改「将排队发送」。 */
   running: boolean
+  /** 回复尾状态行读的那一份（主进程 activity + 工具名的人话，同一张显示名表）。 */
+  tail: V4TailView
   models: readonly ModelCatalogModelDto[]
   /** 图片 / 视频目录（模型弹层的「图片默认 / 视频默认」两行读它）。 */
   generationModels: readonly ModelCatalogModelDto[]
@@ -270,7 +273,6 @@ export function useAgentPanelV4Data(): AgentPanelV4Data {
     thinkingLabel: t('agentPanelV4.thinkingLabel'),
     formatTokens: formatV4Tokens,
     formatCost: (amount) => t('agentPanelV4.costUsd', { amount: amount.toFixed(2) }),
-    retryLabel: (attempt, maxAttempts) => t('agentPanelV4.retrying', { attempt, maxAttempts }),
     unknown: t('agentPanelV4.contextUnknown'),
     attachmentUnavailable: t('agentPanelV4.attachmentUnavailable'),
     answered: t('agentPanelV4.questionAnswered'),
@@ -284,17 +286,13 @@ export function useAgentPanelV4Data(): AgentPanelV4Data {
     },
   }, undoableToolCallId), [snapshot.active, skills, skillLabel, t, toolDisplayCache, undoableToolCallId])
   useLogUnclassifiedProviderFailures(view.items)
+  // 「它还在干什么」不再往流里补假行：回复尾状态行读主进程那份 `view.activity`（P0-U1 设计卡 ★2）。
   const flow = React.useMemo(() => {
-    const items = [...view.items]
-    const last = items.at(-1)
-    if (view.retry || (view.running && !primaryPending && (!last || last.kind === 'user'))) {
-      items.push({ kind: 'thinking', label: view.retry ?? t('agentPanelV4.thinkingLabel'), meta: '' })
-    }
-    const next = collapseV4Flow(items, t, undefined, view.running)
+    const next = collapseV4Flow(view.items, t, undefined, view.running)
     const shared = shareFlowItems(previousFlowRef.current, next)
     previousFlowRef.current = shared
     return shared
-  }, [view.items, view.retry, view.running, primaryPending, t])
+  }, [view.items, view.running, t])
   const planRows = useTimelinePlanRows(primaryPending?.toolName, primaryPending?.args, timeline, t)
   const [planState, setPlanState] = React.useState<{ forCallId: string | null; unchecked: ReadonlySet<string>; collapsed: boolean }>(
     { forCallId: null, unchecked: new Set(), collapsed: false },
@@ -333,6 +331,10 @@ export function useAgentPanelV4Data(): AgentPanelV4Data {
     actions: [t('agentPanelV4.queueDelete')],
   }))
   const context = view.usage
+  const tail = React.useMemo<V4TailView>(() => ({
+    activity: view.activity,
+    ...(view.activity.kind === 'tool' ? { toolLabel: toolDisplayCache.label(view.activity.toolName, view.activity.args) } : {}),
+  }), [view.activity, toolDisplayCache])
 
   return {
     connectionFailure,
@@ -353,6 +355,7 @@ export function useAgentPanelV4Data(): AgentPanelV4Data {
     primaryPending,
     pendingRecords,
     running: view.running,
+    tail,
     models,
     generationModels,
     orderedVendorKeys,

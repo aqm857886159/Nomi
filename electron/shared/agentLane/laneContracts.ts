@@ -17,6 +17,7 @@ import type { PendingSpendRead } from '../contracts/pendingSpendConfirm'
 
 import type { NomiModelConfig } from './laneModelConfig'
 import type { LaneLegacyFacts } from './laneLegacyNote'
+import type { LaneActivity } from './laneActivity.js'
 import type { ProjectAgentAttachmentClaim, ProjectAgentAttachmentRef } from '../workbenchInput'
 import type { LaneToolNextAction } from './laneToolNextAction'
 import type { LaneToolPublicFailure } from './laneToolFailureEnvelope'
@@ -81,7 +82,7 @@ export type LanePart =
       /** 主进程确实注入了这份技能的凭据。`name` 是 SKILL.md 的标识（与 skillKey 同值），不是显示名。 */
       readonly skillSnapshot?: { name: string; contentHash: string }
     })
-  | (LanePartIdentity & { readonly kind: 'assistant-text'; readonly text: string; readonly streaming: boolean; readonly interrupted?: true; readonly continuationEntryId?: string; readonly retryInputEntryId?: string })
+  | (LanePartIdentity & { readonly kind: 'assistant-text'; readonly text: string; readonly streaming: boolean; readonly interrupted?: true; readonly retryInputEntryId?: string })
   | (LanePartIdentity & { readonly kind: 'thinking'; readonly text: string; readonly streaming: boolean })
   | (LanePartIdentity & {
       readonly kind: 'tool-call'
@@ -272,22 +273,6 @@ export const LANE_QUEUE_KINDS = ['steer', 'follow-up', 'next-run'] as const
 export type LaneQueueKind = (typeof LANE_QUEUE_KINDS)[number]
 
 /**
- * 这一轮正在重试中（`LaneSnapshot.operation.retry`，pi 自己记的）。
- *
- * **为什么必须上屏**：一次 429 或网络抖动今天在用户那边长成「它卡住了」——面板既不动也不报错，
- * 而底下 pi 正在 1s / 2s / 4s 地退避。三个数字上屏之后，同一件事变成「正在重试 2/4」，
- * 用户知道该等还是该按停。字段缺失 = **没有在重试**，不是重试了 0 次。
- */
-export interface LaneRetry {
-  /** 第几次重试（1 起）。 */
-  readonly attempt: number
-  /** 最多几次（pi 的 `maxRetries + 1`）。 */
-  readonly maxAttempts: number
-  /** 下一次不早于这个时刻（epoch ms）。倒计时由渲染层自己算，本层不算第二遍。 */
-  readonly nextAttemptAt: number
-}
-
-/**
  * 命令沙箱**没起来**的原因码。
  *
  * 只有两个成员，因为**用户能做的处置只有两种**：换一台支持的机器（平台不支持），
@@ -323,8 +308,11 @@ export interface LaneProjection {
   readonly thinking: LaneThinking
   /** 排着队还没被吃进去的插话，按 pi 的队列顺序。空数组 = 队列是空的。 */
   readonly queues: readonly LaneQueuedMessage[]
-  /** 只在真的在退避时存在。见 `LaneRetry`。 */
-  readonly retry?: LaneRetry
+  /**
+   * 这一轮此刻在干什么（唯一主人 `laneActivity.ts`）。尾行、顶栏头像、「回到最新」的点只读它。
+   * 重试的三个数也在这里（`kind: 'retrying'`），不再另开一个字段。
+   */
+  readonly activity: LaneActivity
   /**
    * 命令沙箱**没起来**时才有；值是原因码（`LaneSandboxInactiveCode`）。
    *

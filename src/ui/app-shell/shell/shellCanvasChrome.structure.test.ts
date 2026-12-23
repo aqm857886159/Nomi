@@ -75,8 +75,8 @@ describe('外壳 / 画布底部与拍板稿 Main 板对齐', () => {
     expect(host).not.toContain('data-shell-agent-capsule-status')
     expect(host).not.toContain('data-shell-agent-capsule-shortcut')
 
-    expect(panel).toContain('h-12')
-    expect(panel).toContain('size-[38px]')
-    expect(panel).toContain('size={38}')
+    expect(panel).toContain('h-[52px]')
+    expect(panel).toContain('size-[46px]')
+    expect(panel).toContain('size={46}')
   })
 })

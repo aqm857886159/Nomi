@@ -931,6 +931,16 @@ export default {
           '0%, 100%': { transform: 'translateY(0)' },
           '35%': { transform: 'translateY(calc(var(--nomi-agent-u) * -3))' },
         },
+        // 回复尾状态行的三柱律动（P0-U1 板 tail.b2-mark）：只动 scaleY + opacity；三笔错峰 0 / 160 / 320ms。
+        'nomi-pulse-stroke': {
+          '0%, 100%': { transform: 'scaleY(1)', opacity: '1' },
+          '50%': { transform: 'scaleY(0.45)', opacity: '0.5' },
+        },
+        // 「回到最新」上的呼吸点（P0-U1 板 jump.breathing-dot）。
+        'nomi-breathe': {
+          '0%, 100%': { transform: 'scale(1)', opacity: '1' },
+          '50%': { transform: 'scale(0.8)', opacity: '0.35' },
+        },
         // 眨一下眼（一次性；约 20 秒一次由组件里的定时器触发，不是无限循环）。
         'nomi-agent-blink': {
           '0%, 100%': { transform: 'scaleY(1)' },
@@ -947,6 +957,10 @@ export default {
         'nomi-agent-hop': 'nomi-agent-hop 700ms var(--nomi-ease-morph) 1',
         'nomi-agent-blink': 'nomi-agent-blink 600ms var(--nomi-ease-in-out) 1',
         'nomi-agent-spin': 'spin 1.1s linear infinite',
+        'nomi-pulse-stroke': 'nomi-pulse-stroke var(--nomi-duration-media-loading-cycle) var(--nomi-ease-in-out) infinite',
+        'nomi-pulse-stroke-2': 'nomi-pulse-stroke var(--nomi-duration-media-loading-cycle) var(--nomi-ease-in-out) 160ms infinite',
+        'nomi-pulse-stroke-3': 'nomi-pulse-stroke var(--nomi-duration-media-loading-cycle) var(--nomi-ease-in-out) 320ms infinite',
+        'nomi-breathe': 'nomi-breathe 2s var(--nomi-ease-in-out) infinite',
       },
       // 层级刻度由 NOMI_OVERLAY_Z_INDEX 派生（见 src/design/overlayLayers.ts）。
       zIndex: NOMI_OVERLAY_Z_INDEX_TAILWIND_SCALE,

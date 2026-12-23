@@ -1,0 +1,40 @@
+{
+  "name": "本轮活动",
+  "subject": "agent-lane.turn-activity",
+  "lifecycle": "execution",
+  "authority_kind": "writer",
+  "trust_domain": "shared",
+  "fact_kind": "state-machine",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/shared/agentLane/laneActivity.ts",
+    "symbol": "projectLaneActivity"
+  },
+  "write_api": [
+    {
+      "path": "electron/shared/agentLane/laneActivity.ts",
+      "symbol": "projectLaneActivity"
+    }
+  ],
+  "forbidden_derivations": [
+    {
+      "symbol": "inLiveTail",
+      "kind": "definition",
+      "why": "渲染端按「最后一条是不是用户 / 后面有没有落定的助手话」猜这一轮在不在跑（P0-U1 删）。在不在跑、在干什么只读主进程那份 activity。"
+    },
+    {
+      "symbol": "thinkingSeconds",
+      "kind": "reference",
+      "why": "思考行自己掐秒表的旧词条（P0-U1 删）：本轮用时起点由主进程 activity.startedAt 给，尾行显示。"
+    }
+  ],
+  "parity_test": "electron/shared/agentLane/laneActivity.test.ts",
+  "allowed_consumers": [
+    "electron/shared/agentLane/laneProjection.ts",
+    "src/workbench/ai/lane/laneViewModel.ts",
+    "src/workbench/ai/v4/AgentPanelV4Tail.tsx",
+    "src/workbench/ai/v4/useAgentPanelV4Data.ts"
+  ],
+  "since": "2026-12-20",
+  "notes": "这一轮此刻在干什么（thinking / tool / synthesizing / streaming / retrying / stopped / awaiting-user / idle）唯一主人。按快照里的 operation、转录末尾、pending（等用户）和驾驶层记的 lastRun（上一轮终局，内存里、不落盘）算，判别联合、渲染端 switch 穷举。读者：回复尾状态行、「回到最新」呼吸点。设计卡 docs/design/boards/2026-12-20-p0-u1-status-line/design-card.md ★2。"
+}

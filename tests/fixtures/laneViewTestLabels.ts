@@ -10,7 +10,6 @@ export const laneViewTestLabels: LaneViewModelLabels = {
   thinkingLabel: '[thinking]',
   formatTokens: (value) => `${value}t`,
   formatCost: (usd) => `$${usd.toFixed(4)}`,
-  retryLabel: (attempt, maxAttempts) => `[retry ${attempt}/${maxAttempts}]`,
   // 这一句在生产里是 i18n 的 `contextUnknown`。测试里写成醒目的假串，
   // 是为了让「本层自己编了一个字」当场露馅——占位符长什么样是调用方的事，不是这一层的。
   unknown: '[unknown]',

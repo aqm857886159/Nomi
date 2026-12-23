@@ -187,13 +187,13 @@ try {
   await sendCreation(win, 'F_STOP_REQUEST：先检查原稿，等我决定再改。')
   await recorded(stoppedRequest.received, 'streaming request before Stop')
   await expect(win.locator(CREATION_PANEL)).toContainText('F_STOP_PARTIAL')
-  // v4：发送与停止是同一颗钮，运行中由 composer 的 data-mode="running" 标记。
-  await clickOrFail(win.locator(`${CREATION_PANEL} ${COMPOSER}[data-mode="running"] ${COMPOSER_SEND}`), '停止在途模型请求')
+  // P0-U1：在跑时停止是 ■（data-v4-send-intent="stop"），框里有草稿时它和 ↑ 并排。
+  await clickOrFail(win.locator(`${CREATION_PANEL} ${COMPOSER}[data-mode="running"] ${COMPOSER_SEND}[data-v4-send-intent="stop"]`), '停止在途模型请求')
   await expect(win.locator(`${CREATION_PANEL} ${COMPOSER}:not([data-mode="running"]) ${COMPOSER_SEND}`)).toBeVisible()
-  // 助手文本三态里，被打断的那一态是 `interrupted`（灰字 + 一个「继续」出口）。
+  // 被打断的那半句话留在原处（`interrupted`）；「已停止 · 继续 ›」归回复尾状态行（主进程 activity = stopped）。
   const stoppedAssistant = win.locator(`${CREATION_PANEL} ${ASSISTANT_MESSAGE}[data-status="interrupted"]`).last()
   await expect(stoppedAssistant, 'A stopped assistant item remains visible with its terminal status').toBeVisible()
-  await expect(stoppedAssistant.getByRole('button', { name: '继续', exact: true }),
+  await expect(win.locator(`${CREATION_PANEL} [data-v4-tail="stopped"]`).getByRole('button', { name: '继续', exact: true }),
     'The retained stopped turn has an explicit user-facing marker').toBeVisible()
   stoppedRequest.release({ type: 'tool', id: 'f-late-write', name: 'write_script', args: { where: 'end', content: 'F_FORBIDDEN_LATE_WRITE' } })
   // 「晚到的写入不许落」这条以前是靠「审批卡没冒出来」来证的。safe-auto 档下可逆写本来就

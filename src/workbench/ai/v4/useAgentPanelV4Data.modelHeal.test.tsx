@@ -33,6 +33,7 @@ const hoisted = vi.hoisted(() => {
       lane: 'main',
       sessionId: 'session-heal',
       running: false,
+      activity: { kind: 'idle' },
       parts: [],
       queues: [],
       usage: {

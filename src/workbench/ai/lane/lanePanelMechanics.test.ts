@@ -14,7 +14,6 @@ const labels: LaneViewModelLabels = {
   thinkingLabel: '[thinking]',
   formatTokens: (value) => `${value}t`,
   formatCost: (usd) => `$${usd.toFixed(4)}`,
-  retryLabel: (attempt, maxAttempts) => `[retry ${attempt}/${maxAttempts}]`,
   // 这一句在生产里是 i18n 的 `contextUnknown`。测试里写成醒目的假串，
   // 是为了让「本层自己编了一个字」当场露馅——占位符长什么样是调用方的事，不是这一层的。
   unknown: '[unknown]',
@@ -43,7 +42,7 @@ const part = (input: Omit<LanePart, 'sequence' | 'entrySeq' | 'contentIndex'> & 
   ({ sequence: next++, entrySeq: next, contentIndex: 0, ...input }) as LanePart
 
 function projection(parts: LanePart[], overrides: Partial<LaneProjection> = {}): LaneProjection {
-  return { lane: 'main', parts, running: false, usage: usageOf(), thinking: THINKING, queues: [], ...overrides }
+  return { lane: 'main', parts, running: false, activity: { kind: 'idle' }, usage: usageOf(), thinking: THINKING, queues: [], ...overrides }
 }
 
 

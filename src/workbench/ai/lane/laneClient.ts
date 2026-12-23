@@ -50,6 +50,7 @@ export const EMPTY_LANE_PROJECTION: LaneProjection = Object.freeze({
   lane: 'main',
   parts: Object.freeze([]),
   running: false,
+  activity: Object.freeze({ kind: 'idle' }),
   usage: Object.freeze({
     inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, totalTokens: 0,
     cost: Object.freeze({ state: 'unknown', reason: 'no-settled-turn' }),

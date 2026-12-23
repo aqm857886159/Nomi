@@ -145,6 +145,7 @@ vi.mock('./v4/useAgentPanelV4Data', () => ({
     snapshot: hoisted.workspace,
     connectionFailure: hoisted.getConnectionFailure(),
     running: false,
+    tail: { activity: { kind: 'idle' } },
     flow: [],
     queue: [],
     context: {},
