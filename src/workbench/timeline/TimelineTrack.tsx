@@ -45,8 +45,8 @@ function TimelineTrack({ track, transitionFeedback = [], incoming = null }: Time
     [track.clips],
   )
   // 真起作用的转场画在后一段开头，占多长画多宽。硬切没有长度，不画。
-  const entering = new Map(transitionFeedback.flatMap(({ transition, exportSupported, durationFrames }) => (
-    exportSupported && durationFrames ? [[transition.toClipId, { frames: durationFrames, from: transition.type === 'dissolve' ? track.clips.find((clip) => clip.id === transition.fromClipId) : undefined }] as const] : []
+  const entering = new Map(transitionFeedback.flatMap(({ transition, from, durationFrames, reason }) => (
+    reason === null && from && durationFrames ? [[transition.toClipId, { frames: durationFrames, from: transition.type === 'dissolve' ? from : undefined }] as const] : []
   )))
   const gestureActive = useTimelineGestureActive()
   const splitMode = useWorkbenchStore((state) => state.timelineSplitMode)

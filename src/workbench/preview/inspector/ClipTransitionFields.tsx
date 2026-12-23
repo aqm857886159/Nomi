@@ -22,13 +22,9 @@ import type { TimelineClip, TimelineState } from '../../timeline/timelineTypes'
  * 属性面板不自带第二份 picker：接缝是转场的宿主，选择器只有那一份（P1）。
  */
 function neighbours(timeline: TimelineState, clip: TimelineClip): { previous: TimelineClip | null; next: TimelineClip | null } {
-  const track = timeline.tracks.find((candidate) => candidate.clips.some((item) => item.id === clip.id))
-  const ordered = [...(track?.clips ?? [])].sort((a, b) => a.startFrame - b.startFrame)
-  const index = ordered.findIndex((item) => item.id === clip.id)
-  return {
-    previous: index > 0 ? ordered[index - 1] : null,
-    next: index >= 0 && index < ordered.length - 1 ? ordered[index + 1] : null,
-  }
+  const clips = timeline.tracks.find((track) => track.clips.some((item) => item.id === clip.id))?.clips ?? []
+  const index = clips.findIndex((item) => item.id === clip.id)
+  return { previous: clips[index - 1] ?? null, next: clips[index + 1] ?? null }
 }
 
 function TransitionRow({

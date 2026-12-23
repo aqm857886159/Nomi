@@ -11,7 +11,7 @@ import { TIMELINE_CLIP_LAYERS, TIMELINE_ROW_HEIGHT } from './timelinePanelBounds
 import { timelineTimecodePrecise } from './timelineTimecode'
 import { TimelineTransitionPicker } from './TimelineTransitionPicker'
 import type { TimelineTrack } from './timelineTypes'
-import { resolveTimelineTransitionFeedback, type TimelineTransitionFeedback } from './timelineVisualFeedback'
+import { resolveOpenSeams, type TimelineTransitionFeedback } from './timelineVisualFeedback'
 
 /** 接缝正中能点的那一块，24 见方。上下两截、左右两侧都归裁剪把手。 */
 const SEAM_HIT = 24
@@ -104,11 +104,9 @@ export function TimelineSeams({ track, kind, transitions, still }: {
   const top = layers.head + (TIMELINE_ROW_HEIGHT[kind] - layers.head - layers.wave - SEAM_HIT) / 2
   const roomy = new Set(track.clips.filter((clip) => frameToPixel(clip.endFrame - clip.startFrame, scale) - 1 >= CLIP_HANDLES_MIN_WIDTH).map((clip) => clip.id))
   const taken = new Set(transitions.map(({ boundaryFrame }) => boundaryFrame))
-  const free = still ? track.clips.slice(1).flatMap((to, index) => {
-    const from = track.clips[index]
-    if (from.endFrame !== to.startFrame || taken.has(to.startFrame) || !roomy.has(from.id) || !roomy.has(to.id)) return []
-    return resolveTimelineTransitionFeedback([track], [{ fromClipId: from.id, toClipId: to.id, type: 'dissolve' }]).filter(({ reason }) => !reason)
-  }) : []
+  const free = still ? resolveOpenSeams(track, { type: 'dissolve' }).filter(({ transition, boundaryFrame }) => (
+    !taken.has(boundaryFrame) && roomy.has(transition.fromClipId) && roomy.has(transition.toClipId)
+  )) : []
   return (
     <>
       {[...transitions, ...free].map((feedback, index, all) => {

@@ -4894,6 +4894,10 @@
       "reason": "时间轴上这一镜怎么了（正在生成、没生成出来、文件不在了、还没有画面）：镜头与生成结果的对应关系是 Nomi 独有"
     },
     {
+      "path": "src/workbench/timeline/TimelineEmpty.tsx",
+      "reason": "时间轴一段都没有时：数出已经出片的镜头，一颗按钮按分镜顺序排进来；一个都没有就带去生成。镜头与分镜顺序是 Nomi 独有，和 arrangeableShots 同一件事的界面"
+    },
+    {
       "path": "src/workbench/timeline/TimelineShotGap.tsx",
       "reason": "时间轴上缺的那一镜：按分镜方案说清缺哪几镜，在原处就能去生成；分镜与镜头领域本身"
     },

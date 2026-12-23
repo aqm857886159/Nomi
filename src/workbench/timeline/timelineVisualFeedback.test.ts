@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { TimelineClip, TimelineTrack, TimelineTransition } from './timelineTypes'
 import {
   groupTimelineTransitionFeedbackByTrack,
+  resolveOpenSeams,
   resolveTimelineTransitionFeedback,
 } from './timelineVisualFeedback'
 
@@ -38,8 +39,6 @@ describe('resolveTimelineTransitionFeedback', () => {
       placementTrackId: 'video',
       boundaryFrame: 60,
       connected: true,
-      previewSupported: true,
-      exportSupported: true,
       reason: null,
     })
   })
@@ -47,8 +46,6 @@ describe('resolveTimelineTransitionFeedback', () => {
   it.each(['dissolve', 'fade'] as const)('marks connected %s as consistent in preview and export', (type) => {
     expect(feedback([videoTrack], { fromClipId: 'a', toClipId: 'b', type, durationFrames: 12 })).toMatchObject({
       connected: true,
-      previewSupported: true,
-      exportSupported: true,
       reason: null,
     })
   })
@@ -56,8 +53,6 @@ describe('resolveTimelineTransitionFeedback', () => {
   it.each(['match_cut', 'whip_pan'] as const)('keeps authored %s markers visible but unsupported', (type) => {
     expect(feedback([videoTrack], { fromClipId: 'a', toClipId: 'b', type, durationFrames: 12 })).toMatchObject({
       connected: true,
-      previewSupported: false,
-      exportSupported: false,
       reason: 'unsupported_type',
     })
   })
@@ -69,8 +64,6 @@ describe('resolveTimelineTransitionFeedback', () => {
   it('rejects a duration that is not shorter than both clips', () => {
     expect(feedback([videoTrack], { fromClipId: 'a', toClipId: 'b', type: 'fade', durationFrames: 60 })).toMatchObject({
       connected: true,
-      previewSupported: false,
-      exportSupported: false,
       reason: 'invalid_duration',
     })
   })
@@ -83,8 +76,6 @@ describe('resolveTimelineTransitionFeedback', () => {
     ).toBe('different_track')
     expect(feedback([videoTrack], { fromClipId: 'a', toClipId: 'missing', type: 'cut' })).toMatchObject({
       placementTrackId: 'video',
-      previewSupported: false,
-      exportSupported: false,
       reason: 'missing_endpoint',
     })
   })
@@ -107,5 +98,21 @@ describe('resolveTimelineTransitionFeedback', () => {
       [{ fromClipId: 'a', toClipId: 'b', type: 'dissolve', durationFrames: 8 }],
     )
     expect(grouped.get('video')).toHaveLength(1)
+  })
+})
+
+describe('resolveOpenSeams', () => {
+  const clips = [clip('a', 0, 60), clip('b', 60, 70), clip('c', 70, 130), clip('d', 160, 220)]
+
+  it('只给放得下的那几条缝：没挨着的不算，太短放不下这么长的也不算', () => {
+    const seams = (durationFrames?: number) => resolveOpenSeams(track('video', clips), { type: 'dissolve', durationFrames }).map(({ transition }) => `${transition.fromClipId}-${transition.toClipId}`)
+    expect(seams(8)).toEqual(['a-b', 'b-c'])
+    expect(seams(12)).toEqual([])
+    expect(seams()).toEqual(['a-b', 'b-c'])
+  })
+
+  it('配乐之间没有转场', () => {
+    const music = { ...track('audio', clips.map((item) => ({ ...item, type: 'audio' as const }))), type: 'audio' as const }
+    expect(resolveOpenSeams(music, { type: 'dissolve' })).toEqual([])
   })
 })

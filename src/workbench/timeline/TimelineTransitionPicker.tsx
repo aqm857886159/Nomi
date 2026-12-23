@@ -32,8 +32,7 @@ export function TimelineTransitionPicker({
   const { t } = useTranslation()
   const setTimelineTransition = useWorkbenchStore((state) => state.setTimelineTransition)
   const removeTimelineTransition = useWorkbenchStore((state) => state.removeTimelineTransition)
-  const from = useWorkbenchStore((state) => state.timeline.tracks.flatMap((track) => track.clips).find((clip) => clip.id === feedback.transition.fromClipId))
-  const to = useWorkbenchStore((state) => state.timeline.tracks.flatMap((track) => track.clips).find((clip) => clip.id === feedback.transition.toClipId))
+  const { from, to } = feedback
   const maxFrames = Math.max(1, Math.floor(Math.min((from?.endFrame ?? 1) - (from?.startFrame ?? 0), (to?.endFrame ?? 1) - (to?.startFrame ?? 0)) - 1))
   const currentDuration = feedback.transition.type === 'cut' ? 0 : Math.min(maxFrames, Math.max(1, feedback.durationFrames ?? 15))
   const unsupported = feedback.transition.type === 'match_cut' || feedback.transition.type === 'whip_pan'

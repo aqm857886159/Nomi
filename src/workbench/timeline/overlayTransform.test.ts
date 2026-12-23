@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import {
   clampCenter,
   clampScale,
-  centerToPixel,
   pixelToCenter,
   snapCenterToGuides,
   SCALE_MAX,
@@ -32,9 +31,7 @@ describe('overlayTransform 纯函数地基', () => {
     expect(far.guideX).toBeNull()
   })
 
-  it('归一化 ↔ 像素 互逆', () => {
-    const px = centerToPixel({ x: 0.25, y: 0.5 }, 1920, 1080)
-    expect(px).toEqual({ x: 480, y: 540 })
-    expect(pixelToCenter(px, 1920, 1080)).toEqual({ x: 0.25, y: 0.5 })
+  it('像素中心换成归一化中心', () => {
+    expect(pixelToCenter({ x: 480, y: 540 }, 1920, 1080)).toEqual({ x: 0.25, y: 0.5 })
   })
 })

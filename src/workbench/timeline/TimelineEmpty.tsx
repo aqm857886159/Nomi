@@ -1,9 +1,9 @@
 import type { JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconMovie } from '@tabler/icons-react'
+import { useShallow } from 'zustand/react/shallow'
 import { DesignButton, ICON_TIERS } from '../../design'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
-import { selectStableCanvasNodes } from '../generationCanvas/store/canvasNodeProjection'
 import { useWorkbenchStore } from '../workbenchStore'
 import { countArrangeableShots } from './arrangeableShots'
 
@@ -13,12 +13,9 @@ import { countArrangeableShots } from './arrangeableShots'
  */
 export function TimelineEmpty({ onCanvas, onArrange }: { onCanvas: boolean; onArrange: () => void }): JSX.Element {
   const { t } = useTranslation()
-  const nodes = useGenerationCanvasStore(selectStableCanvasNodes)
-  const edges = useGenerationCanvasStore((state) => state.edges)
-  const timeline = useWorkbenchStore((state) => state.timeline)
-  const activeStoryboardId = useWorkbenchStore((state) => state.activeStoryboardId)
+  const workbench = useWorkbenchStore(useShallow(({ activeStoryboardId, timeline }) => ({ activeStoryboardId, timeline })))
   const setWorkspaceMode = useWorkbenchStore((state) => state.setWorkspaceMode)
-  const { count, blocked } = countArrangeableShots({ nodes, edges }, { activeStoryboardId, timeline })
+  const { count, blocked } = useGenerationCanvasStore(useShallow((canvas) => countArrangeableShots(canvas, workbench)))
   const unscoped = blocked === 'timelineEditor.storyboardScopeRequired'
   const hint = count === 0 ? 'timelineEditor.empty.dragOwn' : onCanvas ? null : 'timelineEditor.empty.dragFromLeft'
   return (

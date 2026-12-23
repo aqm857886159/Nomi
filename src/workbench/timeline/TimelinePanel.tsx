@@ -91,24 +91,14 @@ export default function TimelinePanel({ density = 'compact', regionLabel, showTe
   const timeline = useWorkbenchStore((state) => state.timeline)
   const selectedClipIds = useWorkbenchStore((state) => state.selectedTimelineClipIds)
   const selectedTextClipId = useWorkbenchStore((state) => state.selectedTextClipId)
-  const removeTimelineTextClip = useWorkbenchStore((state) => state.removeTimelineTextClip)
   const snapGuide = useWorkbenchStore((state) => state.timelineSnapGuide)
-  const duplicateTimelineClip = useWorkbenchStore((state) => state.duplicateTimelineClip)
-  const nudgeTimelineClip = useWorkbenchStore((state) => state.nudgeTimelineClip)
-  const removeSelectedTimelineClips = useWorkbenchStore((state) => state.removeSelectedTimelineClips)
-  const setTimelineZoom = useWorkbenchStore((state) => state.setTimelineZoom)
   const splitMode = useWorkbenchStore((state) => state.timelineSplitMode)
-  const setTimelineSplitMode = useWorkbenchStore((state) => state.setTimelineSplitMode)
-  const undoTimeline = useWorkbenchStore((state) => state.undoTimeline)
-  const redoTimeline = useWorkbenchStore((state) => state.redoTimeline)
   // 单片工具（分割/复制/微调）作用于"最后选中"的 primary
   const primaryClipId = selectedClipIds.length > 0 ? selectedClipIds[selectedClipIds.length - 1] : ''
   const hasSelection = selectedClipIds.length > 0
-  const activeStoryboardId = useWorkbenchStore((state) => state.activeStoryboardId)
   // 吸附归 store（见 editingPanelLayoutSlice 里的说明）：两个 TimelinePanel 同时挂载，
   // 局部 state 会让键盘和工具条各翻各的。
   const snapEnabled = useWorkbenchStore((state) => state.timelineSnapEnabled)
-  const setSnapEnabled = useWorkbenchStore((state) => state.setTimelineSnapEnabled)
   const [contextMenu, setContextMenu] = React.useState<{ target: TimelineContextTarget; x: number; y: number } | null>(null)
   const [shortcutsOpen, setShortcutsOpen] = React.useState(false)
   const [feedback, setFeedback] = React.useState('')
@@ -119,6 +109,7 @@ export default function TimelinePanel({ density = 'compact', regionLabel, showTe
   /** 把已经出片、还没排上的镜头按镜号接在后面：工具条「更多」、空轨右键都走这里。 */
   const handleArrange = React.useCallback(() => {
     setFeedback('')
+    const { activeStoryboardId } = useWorkbenchStore.getState()
     void import('../generationCanvas/agent/sendStoryboardToTimeline').then(({ arrangeStoryboardToTimeline }) => {
       return arrangeStoryboardToTimeline(activeStoryboardId ? { storyboardDesignId: activeStoryboardId } : {}).then((result) => {
         if (result.scopeError) {
@@ -137,10 +128,8 @@ export default function TimelinePanel({ density = 'compact', regionLabel, showTe
         })
       })
     }).catch((error: unknown) => presentFeedback(error instanceof Error ? error.message : t('timelineEditor.adoption.failedRecovered')))
-  }, [activeStoryboardId, presentFeedback, t])
+  }, [presentFeedback, t])
 
-  const setTimelinePlayhead = useWorkbenchStore((state) => state.setTimelinePlayhead)
-  const splitTimelineClip = useWorkbenchStore((state) => state.splitTimelineClip)
   const durationFrame = computeTimelineDuration(timeline)
   const transitionFeedbackByTrack = React.useMemo(
     () => groupTimelineTransitionFeedbackByTrack(timeline.tracks, timeline.transitions),
@@ -160,8 +149,7 @@ export default function TimelinePanel({ density = 'compact', regionLabel, showTe
   )
   const tracksRef = React.useRef<HTMLDivElement | null>(null)
   const panelRef = React.useRef<HTMLElement | null>(null)
-  const [tracksViewportWidth, setTracksViewportWidth] = React.useState(0)
-  const contentViewportWidth = tracksViewportWidth
+  const [contentViewportWidth, setContentViewportWidth] = React.useState(0)
   const rulerWidth = Math.max(frameToPixel(rulerEndFrame, timeline.scale), contentViewportWidth)
   const [viewport] = React.useState(createTimelineViewport)
   React.useEffect(() => {
@@ -170,7 +158,7 @@ export default function TimelinePanel({ density = 'compact', regionLabel, showTe
     const update = () => {
       const labelWidth = Number.parseFloat(getComputedStyle(element).getPropertyValue('--workbench-timeline-label-width')) || 0
       const width = Math.max(0, element.clientWidth - labelWidth)
-      setTracksViewportWidth(width)
+      setContentViewportWidth(width)
       viewport.update(element.scrollLeft, width)
     }
     update()
@@ -189,41 +177,19 @@ export default function TimelinePanel({ density = 'compact', regionLabel, showTe
   React.useEffect(() => {
     if (!gestureActive) fitTimelineToViewport(durationFrame, contentViewportWidth)
   }, [contentViewportWidth, durationFrame, fitTimelineToViewport, gestureActive])
-  /** 键盘和工具条按钮共用的执行口；不点名哪一段就作用在选中的那段。 */
-  const runAction = React.useCallback((action: TimelineShortcutAction, clipId = primaryClipId) => executeTimelinePanelShortcutAction(action, {
-    primaryClipId: clipId,
-    selectedTextClipId,
-    scale: timeline.scale,
-    fitScale: fitTimelineScale(durationFrame, contentViewportWidth),
-    playheadFrame: useWorkbenchStore.getState().timelinePlayheadFrame,
-    tracks: timeline.tracks,
-    setTimelineSplitMode,
-    setTimelinePlayhead,
-    removeTimelineTextClip,
-    removeSelectedTimelineClips,
-    splitTimelineClip,
-    duplicateTimelineClip,
-    nudgeTimelineClip,
-    toggleSnap: () => setSnapEnabled((enabled) => !enabled),
-    setTimelineZoom,
-    removeTimelineClips: useWorkbenchStore.getState().removeTimelineClips,
-  }), [
-    contentViewportWidth,
-    duplicateTimelineClip,
-    durationFrame,
-    nudgeTimelineClip,
-    primaryClipId,
-    removeSelectedTimelineClips,
-    removeTimelineTextClip,
-    selectedTextClipId,
-    setSnapEnabled,
-    setTimelinePlayhead,
-    setTimelineSplitMode,
-    setTimelineZoom,
-    splitTimelineClip,
-    timeline.scale,
-    timeline.tracks,
-  ])
+  /** 键盘和工具条按钮共用的执行口；不点名哪一段就作用在选中的那段。按下那一刻才去读时间轴，不为它订阅。 */
+  const runAction = React.useCallback((action: TimelineShortcutAction, clipId = primaryClipId) => {
+    const store = useWorkbenchStore.getState()
+    executeTimelinePanelShortcutAction(action, {
+      ...store,
+      primaryClipId: clipId,
+      scale: store.timeline.scale,
+      fitScale: fitTimelineScale(durationFrame, contentViewportWidth),
+      playheadFrame: store.timelinePlayheadFrame,
+      tracks: store.timeline.tracks,
+      toggleSnap: () => store.setTimelineSnapEnabled((enabled) => !enabled),
+    })
+  }, [contentViewportWidth, durationFrame, primaryClipId])
   React.useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       // 预览(full)与生成(compact)两个 TimelinePanel 因 keep-alive 同时挂载，各注册一个 window keydown。
@@ -236,10 +202,11 @@ export default function TimelinePanel({ density = 'compact', regionLabel, showTe
         splitMode,
       }, runAction, panelRef.current)
     }
+    const { undoTimeline, redoTimeline } = useWorkbenchStore.getState()
     const unregisterHistory = registerTimelineHistoryShortcut(() => panelRef.current, undoTimeline, redoTimeline)
     window.addEventListener('keydown', onKeyDown)
     return () => { unregisterHistory(); window.removeEventListener('keydown', onKeyDown) }
-  }, [hasSelection, primaryClipId, redoTimeline, runAction, selectedTextClipId, splitMode, undoTimeline])
+  }, [hasSelection, primaryClipId, runAction, selectedTextClipId, splitMode])
 
   const rulerContentRef = React.useRef<HTMLDivElement | null>(null)
   // hover 幽灵播放头：预告点击落点的半透明竖线。拖动中（buttons>0）与剪刀模式下隐藏（后者有 clip 级切点线）。
@@ -329,12 +296,8 @@ export default function TimelinePanel({ density = 'compact', regionLabel, showTe
     if (source?.kind !== 'canvas-node') return
     void import('../generationCanvas/runner/generationRunController').then(({ regenerateNodeInPlace }) => regenerateNodeInPlace(source.nodeId, { initiator: 'user' }))
   }, [])
-  const handleChangeTransition = React.useCallback((fromClipId: string, toClipId: string) => {
-    openTimelineTransitionPicker(fromClipId, toClipId)
-  }, [])
 
   const showAudioChip = timeline.tracks.every((track) => track.type !== 'audio' || track.clips.length === 0)
-  const showTextChip = showTextTrack
 
   return (
     <TimelineViewportContext.Provider value={viewport}>
@@ -391,7 +354,7 @@ export default function TimelinePanel({ density = 'compact', regionLabel, showTe
           if (!e.ctrlKey && !e.metaKey) return
           e.preventDefault()
           const factor = e.deltaY < 0 ? WHEEL_ZOOM_FACTOR : 1 / WHEEL_ZOOM_FACTOR
-          setTimelineZoom(timeline.scale * factor)
+          useWorkbenchStore.getState().setTimelineZoom(timeline.scale * factor)
         }}
         onPointerMove={(e) => {
           if (e.buttons !== 0 || splitMode || (e.target as HTMLElement).closest('[data-track-head], .workbench-timeline__ruler-spacer')) {
@@ -441,11 +404,11 @@ export default function TimelinePanel({ density = 'compact', regionLabel, showTe
             ))}
             {/* 拎着东西进来就让位：这时只亮能落的那一行。 */}
             {durationFrame === 0 && !incoming ? <TimelineEmpty onCanvas={Boolean(onCollapse)} onArrange={handleArrange} /> : null}
-            {showAudioChip || showTextChip ? <TimelineSecondaryAddRow showAudio={showAudioChip} showText={showTextChip} /> : null}
+            {showAudioChip || showTextTrack ? <TimelineSecondaryAddRow showAudio={showAudioChip} showText={showTextTrack} /> : null}
           </div>
         </div>
         {feedback ? <p role="status" data-timeline-action-feedback className="sticky left-0 w-max px-3 py-1 text-caption text-workbench-danger">{feedback}</p> : null}
-        {contextMenu ? <TimelineContextMenu target={contextMenu.target} x={contextMenu.x} y={contextMenu.y} onClose={() => setContextMenu(null)} onRegenerate={handleRegenerate} onChangeTransition={handleChangeTransition} onArrange={handleArrange} onFeedback={presentFeedback} /> : null}
+        {contextMenu ? <TimelineContextMenu target={contextMenu.target} x={contextMenu.x} y={contextMenu.y} onClose={() => setContextMenu(null)} onRegenerate={handleRegenerate} onChangeTransition={openTimelineTransitionPicker} onArrange={handleArrange} onFeedback={presentFeedback} /> : null}
         <TimelineShortcutsDialog opened={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
       </div>
     </section>

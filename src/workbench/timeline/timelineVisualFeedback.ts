@@ -1,7 +1,7 @@
 import type { TimelineClip, TimelineTrack, TimelineTransition } from './timelineTypes'
 
-const PREVIEW_TRANSITION_TYPES = new Set<TimelineTransition['type']>(['cut', 'dissolve', 'fade'])
-const EXPORT_TRANSITION_TYPES = new Set<TimelineTransition['type']>(['cut', 'dissolve', 'fade'])
+/** 预览和导出都做得出来的转场。 */
+const RENDERED_TYPES = new Set<TimelineTransition['type']>(['cut', 'dissolve', 'fade'])
 
 export type TimelineTransitionFeedbackReason =
   | 'missing_endpoint'
@@ -19,14 +19,11 @@ export type TimelineTransitionFeedback = {
   placementTrackId: string | null
   boundaryFrame: number
   connected: boolean
-  previewSupported: boolean
-  exportSupported: boolean
+  from: TimelineClip | null
+  to: TimelineClip | null
   durationFrames: number | null
+  /** 为什么不起作用；空的就是预览、导出里都会有。 */
   reason: TimelineTransitionFeedbackReason | null
-}
-
-function finiteFrame(value: number, fallback: number): number {
-  return Number.isFinite(value) ? Math.max(0, Math.floor(value)) : fallback
 }
 
 type LocatedClip = {
@@ -57,7 +54,7 @@ function resolveConnectionReason(
 }
 
 /** 没写时长的转场：15 帧，短段最多占一半。 */
-export const defaultTransitionFrames = (from: TimelineClip, to: TimelineClip): number =>
+const defaultTransitionFrames = (from: TimelineClip, to: TimelineClip): number =>
   Math.min(15, Math.floor(Math.min(from.endFrame - from.startFrame, to.endFrame - to.startFrame) / 2))
 
 function resolvedTransitionDuration(
@@ -74,6 +71,8 @@ export function resolveTimelineTransitionFeedback(
   tracks: readonly TimelineTrack[],
   transitions: readonly TimelineTransition[] = [],
 ): TimelineTransitionFeedback[] {
+  // 播放和导出每一帧都来问，没有转场就别把整条片子过一遍。
+  if (transitions.length === 0) return []
   const located = locateClips(tracks)
   const outgoing = new Set<string>()
   const incoming = new Set<string>()
@@ -82,13 +81,13 @@ export function resolveTimelineTransitionFeedback(
     const from = located.get(transition.fromClipId)
     const to = located.get(transition.toClipId)
     const placementTrackId = from?.track.id ?? to?.track.id ?? null
-    const boundaryFrame = finiteFrame(from?.clip.endFrame ?? to?.clip.startFrame ?? 0, 0)
+    const boundaryFrame = from?.clip.endFrame ?? to?.clip.startFrame ?? 0
     const connectionReason = resolveConnectionReason(from, to)
     const connected = connectionReason === null
     const durationFrames = resolvedTransitionDuration(transition, from, to)
     let reason = connectionReason
 
-    if (reason === null && !EXPORT_TRANSITION_TYPES.has(transition.type)) {
+    if (reason === null && !RENDERED_TYPES.has(transition.type)) {
       reason = 'unsupported_type'
     }
 
@@ -119,12 +118,18 @@ export function resolveTimelineTransitionFeedback(
       placementTrackId,
       boundaryFrame,
       connected,
-      previewSupported: reason === null && PREVIEW_TRANSITION_TYPES.has(transition.type),
-      exportSupported: reason === null && EXPORT_TRANSITION_TYPES.has(transition.type),
+      from: from?.clip ?? null,
+      to: to?.clip ?? null,
       durationFrames,
       reason,
     }
   })
+}
+
+/** 这条轨上哪些接缝放得下这样一个转场。接缝上的「+」和右键「套用到所有接缝」读同一份。 */
+export function resolveOpenSeams(track: TimelineTrack, template: Pick<TimelineTransition, 'type' | 'durationFrames'>): TimelineTransitionFeedback[] {
+  const seams = track.clips.slice(1).map((to, index) => ({ ...template, fromClipId: track.clips[index].id, toClipId: to.id }))
+  return resolveTimelineTransitionFeedback([track], seams).filter(({ reason }) => reason === null)
 }
 
 export function groupTimelineTransitionFeedbackByTrack(

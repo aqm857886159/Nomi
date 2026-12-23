@@ -3,7 +3,7 @@ import { platformModifier } from '../../design/platformShortcut'
 import { useTranslation } from 'react-i18next'
 import { useWorkbenchStore } from '../workbenchStore'
 import { WorkbenchMenu, type WorkbenchMenuNode } from '../../design/menu'
-import { collectApplicableSeams } from './timelineTransition'
+import { resolveOpenSeams } from './timelineVisualFeedback'
 
 /**
  * 时间轴右键菜单。**2026-09-08 刀 1：只换实现，不动形态。**
@@ -124,7 +124,10 @@ export function TimelineContextMenu({
       { id: 'apply-transition-all', label: t('timelineEditor.context.applyTransitionAll'), onClick: () => {
         const source = (timeline.transitions ?? []).find((item) => item.fromClipId === target.fromClipId && item.toClipId === target.toClipId)
         if (!source) return
-        const seams = collectApplicableSeams(timeline, { type: source.type, durationFrames: source.durationFrames })
+        const { type, durationFrames } = source
+        const seams = timeline.tracks.flatMap((track) => resolveOpenSeams(track, { type, durationFrames })).map((seam) => ({
+          ...seam.transition, durationFrames: seam.durationFrames || undefined,
+        }))
         if (seams.length === 0) {
           onFeedback(t('timelineEditor.context.applyTransitionAllNone'))
           return
