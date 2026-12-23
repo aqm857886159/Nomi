@@ -23,11 +23,16 @@ export function SelectionOutline({ suspended = false }: { suspended?: boolean })
   const selection = useDirectorStore((state) => state.selection)
   const composerRef = React.useRef<EffectComposer | null>(null)
   const outlineRef = React.useRef<OutlinePass | null>(null)
+  const sizeRef = React.useRef(size)
+  React.useLayoutEffect(() => {
+    sizeRef.current = size
+  }, [size])
 
   React.useEffect(() => {
+    const { width, height } = sizeRef.current
     const composer = new EffectComposer(gl)
     const renderPass = new RenderPass(scene, camera)
-    const outline = new OutlinePass(new THREE.Vector2(size.width, size.height), scene, camera)
+    const outline = new OutlinePass(new THREE.Vector2(width, height), scene, camera)
     outline.edgeStrength = 3
     outline.edgeGlow = 0
     outline.edgeThickness = 1
@@ -37,6 +42,8 @@ export function SelectionOutline({ suspended = false }: { suspended?: boolean })
     composer.addPass(renderPass)
     composer.addPass(outline)
     composer.addPass(new OutputPass())
+    composer.setSize(width, height)
+    outline.resolution.set(Math.max(1, Math.floor(width * 0.5)), Math.max(1, Math.floor(height * 0.5)))
     composerRef.current = composer
     outlineRef.current = outline
     return () => {
@@ -45,7 +52,7 @@ export function SelectionOutline({ suspended = false }: { suspended?: boolean })
       composerRef.current = null
       outlineRef.current = null
     }
-  }, [camera, gl, scene, size.height, size.width])
+  }, [camera, gl, scene])
 
   React.useEffect(() => {
     const composer = composerRef.current

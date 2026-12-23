@@ -1,5 +1,5 @@
 {
-  "name": "Design Lab 短末行单机串行检查与同页切语宿主",
+  "name": "Design Lab 并行 macOS visual/orphan 检查与同页切语宿主",
   "subject": "ci.design-lab-orphan-runner",
   "lifecycle": "delivery",
   "authority_kind": "decision",
@@ -16,20 +16,30 @@
       "symbol": "SingleState"
     },
     {
+      "path": "src/devlab/designLab/labLocaleGate.tsx",
+      "symbol": "applyLabLocale"
+    },
+    {
       "path": "tests/ux/design-lab/design-lab.orphan-lines.spec.mjs",
       "symbol": "probeOrphanLines"
     },
     {
       "path": ".github/workflows/quality-gate.yml",
       "symbol": "design-lab-macos"
+    },
+    {
+      "path": ".github/workflows/quality-gate.yml",
+      "symbol": "design-lab-orphan-macos"
     }
   ],
   "forbidden_derivations": [],
   "parity_test": "scripts/check-quality-gate-workflow.node-test.mjs",
   "allowed_consumers": [
     "scripts/check-quality-gate-workflow.node-test.mjs",
-    "scripts/git-delivery.node-test.mjs"
+    "scripts/git-delivery.node-test.mjs",
+    "src/devlab/designLab/director3dbox/director3dboxLabKit.tsx",
+    "src/devlab/designLab/directorCrowd/directorCrowdLabKit.tsx"
   ],
   "since": "2026-12-23",
-  "notes": "Design Lab macOS 作业收敛为单 runner 串行先跑全量短末行再跑像素比对，两步各自阻断；实验室 SingleState 支持就绪后同页重置切语并保持每格干净存储。同 docs/fixes/2026-12-23-design-lab-orphan-runtime.root-cause.json。"
+  "notes": "Design Lab macOS 拆为并行 design-lab-macos (visual) 与 design-lab-orphan-macos (orphan)，均阻断并消除同机端口残留级联（#2228）；实验室 SingleState 支持就绪后同页重置切语，applyLabLocale 在 orphan 模式下保留宿主语言且跳过冗余切换。同 docs/fixes/2026-12-23-design-lab-orphan-runtime.root-cause.json。"
 }

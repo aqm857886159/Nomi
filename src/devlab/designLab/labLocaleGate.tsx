@@ -2,7 +2,21 @@
 // 只给"同一屏里某几格要英文"这种场景用；整屏固定语言的屏不需要它。
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
+import i18n, { getAppLocale, type AppLocale } from '../../i18n'
 import { holdDesignLabReady } from './labReadyHold'
+
+/**
+ * Apply a cell's declared locale without overriding the orphan-lines harness's
+ * per-round locale switch (`?orphan=1` + `window.__designLabSetLocale`), and
+ * without firing redundant `changeLanguage` calls when already active.
+ */
+export function applyLabLocale(locale: AppLocale): AppLocale {
+  if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('orphan') === '1') {
+    return getAppLocale()
+  }
+  if (getAppLocale() !== locale) void i18n.changeLanguage(locale)
+  return locale
+}
 
 export function LabLocaleGate({ locale, children }: { locale: 'zh-CN' | 'en'; children: React.ReactNode }): JSX.Element {
   const { i18n } = useTranslation()

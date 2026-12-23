@@ -20,14 +20,18 @@ import { CHARACTER_HEIGHT } from '../../model/directorSpace'
 import { UAL_MANNEQUIN_HEIGHT_M } from '../../model/assetCatalog/ualActions'
 import { findActionEntry } from '../../model/actionLibrary'
 import { applyMannequinSkeletonPose, rememberMannequinRestPose } from '../../scene/character/mannequinSkeleton'
-import { poseClipSourceBind, preloadPoseClips, samplePoseClip } from '../../scene/character/poseClipLibrary'
+import { hasPoseClips, loadPoseClipsFrom, poseClipSourceBind, preloadPoseClips, samplePoseClip } from '../../scene/character/poseClipLibrary'
 import { applyPoseSnapshot, bindWorldQuaternionsByBaseName, HIPS_BASE_NAME, indexBonesByBaseName } from '../../scene/character/poseSnapshot'
 
 const CAMERA_POSITION = new THREE.Vector3(0, 1.2, 2.6)
 const CAMERA_TARGET = new THREE.Vector3(0, 0.9, 0)
 
 function PreviewCharacter({ actionId, onReady }: { actionId: string; onReady: () => void }): JSX.Element {
-  const { scene } = useGLTF(MANNEQUIN_MODEL_URL)
+  const gltf = useGLTF(MANNEQUIN_MODEL_URL)
+  const { scene } = gltf
+  React.useLayoutEffect(() => {
+    if (!hasPoseClips()) loadPoseClipsFrom(gltf)
+  }, [gltf])
   const model = React.useMemo(() => {
     // 蒙皮模型必须用 SkeletonUtils.clone：Object3D.clone 不复制骨架，克隆出来的骨动了网格不跟
     const skeleton = cloneSkinned(scene)

@@ -19,13 +19,16 @@ const INITIAL_ACTION = resolveActionAlias('walking')?.id ?? ACTION_LIBRARY[1]?.i
 const KIND_LABEL_KEY: Record<ActionKind, string> = { loop: 'director.action.kindLoop', once: 'director.action.kindOnce', pose: 'director.action.kindStatic' }
 const KIND_BADGE_KEY: Record<ActionKind, string> = { loop: 'director.action.previewAnimated', once: 'director.action.previewOnce', pose: 'director.action.previewStatic' }
 
-export function ActionSelectModal({ open, onClose, onPick, title, confirmLabel, initialId }: { open: boolean; onClose: () => void; onPick: (entry: ActionLibraryEntry) => void; title?: string; confirmLabel?: (name: string) => string; initialId?: string }): JSX.Element {
+export function ActionSelectModal({ open, onClose, onPick, title, confirmLabel, initialId, onPreviewReady }: { open: boolean; onClose: () => void; onPick: (entry: ActionLibraryEntry) => void; title?: string; confirmLabel?: (name: string) => string; initialId?: string; onPreviewReady?: () => void }): JSX.Element {
   const { t } = useTranslation()
   const [query, setQuery] = React.useState('')
   const [selectedId, setSelectedId] = React.useState<string>(initialId ?? INITIAL_ACTION)
   const [ready, setReady] = React.useState(false)
   const [resetSignal, setResetSignal] = React.useState(0)
-  const onReady = React.useCallback(() => setReady(true), [])
+  const onReady = React.useCallback(() => {
+    setReady(true)
+    onPreviewReady?.()
+  }, [onPreviewReady])
 
   const entries = React.useMemo(() => {
     const needle = query.trim().toLowerCase()
