@@ -24,8 +24,8 @@ metadata:
         - image
         - video
       group:
-        zh-CN: "短剧漫剧"
-        en: "Short drama"
+        zh-CN: "创作流程"
+        en: "Workflow"
       slots: []
       source:
         url: "https://github.com/lixiaoxiao9888-create/manju-laoli-skill/tree/cbc8e437bf3404b8dad4c0694977e1b954f08127"

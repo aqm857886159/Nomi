@@ -22,8 +22,8 @@ metadata:
       appliesTo:
         - text
       group:
-        zh-CN: "短剧漫剧"
-        en: "Short drama"
+        zh-CN: "编剧"
+        en: "Writing"
       slots: []
       source:
         url: "https://github.com/0xsline/short-drama/tree/8979a428c31a865421d661bdb606e24314b683a0"
