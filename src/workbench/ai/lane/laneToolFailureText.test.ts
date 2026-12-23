@@ -207,4 +207,13 @@ describe.each(tracks)('起草被拒说原因，不说笼统那句（$name）', (
     expect(forged.problem).toBeUndefined()
     expect(laneToolFailureSummary(t, forged)).toBe(k('generation_input_invalid'))
   })
+
+  it('信封里的 staleReason 只保留闭合词 creator_hand_edit，未知值丢弃', () => {
+    const handEdit = laneToolFailureOf({ failure: { code: 'capability_target_stale', staleReason: 'creator_hand_edit' } })!
+    expect(handEdit.staleReason).toBe('creator_hand_edit')
+    const unknown = laneToolFailureOf({ failure: { code: 'capability_target_stale', staleReason: 'truncated_not_seen_in_full' } })!
+    expect(unknown.staleReason).toBeUndefined()
+    const forged = laneToolFailureOf({ failure: { code: 'capability_target_stale', staleReason: 123 } })!
+    expect(forged.staleReason).toBeUndefined()
+  })
 })

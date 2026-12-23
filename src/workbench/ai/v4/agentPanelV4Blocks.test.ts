@@ -10,7 +10,7 @@ import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { collapseV4Flow } from './agentPanelV4Collapse'
 import { zhAgentResident } from '../../../i18n/locales/agentResident'
-import { zhAgentPanelV4 } from '../../../i18n/locales/agentPanelV4'
+import { enAgentPanelV4, zhAgentPanelV4 } from '../../../i18n/locales/agentPanelV4'
 import { zhLibraries } from '../../../i18n/locales/libraries'
 import { V4Intervention, V4Queue } from './AgentPanelV4Cards'
 import { V4ContextRing } from './AgentPanelV4Context'
@@ -889,5 +889,75 @@ describe('V4ErrorBar, V4ToolFailureRow & receipt tooltip projection', () => {
       onAction: () => undefined,
     }))
     expect(nonDismissible).not.toContain('data-v4-error-dismiss="true"')
+  })
+
+  it('rereadAfterHandEdit renders plain gray single line in zh/en with zero red chrome; non-hand-edit stale and real failures stay red', () => {
+    for (const locale of [zhAgentPanelV4, enAgentPanelV4]) {
+      const flow = collapseV4Flow([{
+        kind: 'tool',
+        receipt: {
+          label: locale.rereadAfterHandEdit,
+          action: 'canvas',
+          status: 'output-error',
+          rereadAfterHandEdit: true,
+          trailing: '',
+        },
+      }], (key) => key, undefined, false)
+      const proc = flow[0]
+      if (!proc || proc.kind !== 'process') throw new Error('expected process')
+      expect(proc.failed).toBeUndefined()
+      const markup = html(el(V4FlowRow, {
+        item: proc.details![0]!.item,
+        darkMode: false,
+        inProcess: true,
+        handlers: { onErrorAction: () => undefined },
+      }))
+      expect(markup).toContain(locale.rereadAfterHandEdit)
+      expect(markup).toContain('text-nomi-ink-40')
+      expect(markup).toContain('data-reread-after-hand-edit="true"')
+      expect(markup).not.toContain('text-nomi-danger')
+      expect(markup).not.toContain('bg-nomi-danger-soft')
+      expect(markup).not.toContain('border-nomi-danger-edge')
+      expect(markup).not.toContain('data-v4-block="tool-error"')
+      expect(markup).not.toContain(locale.toolStatus.outputError)
+      expect(markup).not.toContain(locale.retry)
+      expect(markup).not.toContain('<details')
+      expect(markup).not.toContain('<button')
+      expect(markup).not.toContain('alert-triangle')
+    }
+
+    // Negative proof #2: both non-hand-edit capability_target_stale and real tool_execution_failed MUST remain red.
+    for (const [failure, summary] of [
+      [{ code: 'capability_target_stale' }, zhAgentPanelV4.capErrTargetStaleSummary],
+      [{ code: 'tool_execution_failed' }, zhAgentPanelV4.capErrToolFailedSummary],
+    ] as const) {
+      const flow = collapseV4Flow([{
+        kind: 'tool',
+        receipt: {
+          label: 'canvas',
+          action: 'canvas',
+          status: 'output-error',
+          summary,
+          output: summary,
+          failure,
+        },
+      }], (key) => key, undefined, false)
+      const proc = flow[0]
+      if (!proc || proc.kind !== 'process') throw new Error('expected process')
+      expect(proc.failed).toBe(true)
+      const detailsMarkup = proc.details!.map((detail, idx) =>
+        html(el(V4FlowRow, {
+          key: idx,
+          item: detail.item,
+          darkMode: false,
+          inProcess: true,
+          handlers: { onErrorAction: () => undefined },
+        })),
+      ).join('')
+      expect(detailsMarkup).toContain('text-nomi-danger')
+      expect(detailsMarkup).toContain('bg-nomi-danger-soft')
+      expect(detailsMarkup).toContain('border-nomi-danger-edge')
+      expect(detailsMarkup).toContain('data-v4-block="tool-error"')
+    }
   })
 })

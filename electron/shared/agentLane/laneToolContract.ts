@@ -123,6 +123,8 @@ export interface LaneToolFailureShape {
   readonly problem?: GenerationProblem;
   readonly recoveryAction?: CapabilityRecoveryAction;
   readonly targetSurface?: CapabilityTargetSurface;
+  /** Closed reason for `capability_target_stale`: pre-write `seenWriteAdmission` detected a creator hand-edit. */
+  readonly staleReason?: "creator_hand_edit";
 }
 
 /** 一个例子塞进拒收信的上限：再长就不是「照着改」，是又一份要读的说明书。 */
@@ -255,6 +257,7 @@ export function safeLaneFailure(input: LaneToolFailureShape): LaneToolFailureSha
     ...(toolField(input.reason) ? { reason: input.reason } : {}),
     ...(input.recoveryAction ? { recoveryAction: input.recoveryAction } : {}),
     ...(input.targetSurface ? { targetSurface: input.targetSurface } : {}),
+    ...(input.staleReason === "creator_hand_edit" ? { staleReason: "creator_hand_edit" as const } : {}),
     ...(problem ? { problem } : {}),
   };
 }
@@ -273,6 +276,7 @@ export function laneToolPublicFailure(input: LaneToolFailureShape): LaneToolPubl
     ...(failure.problem ? { problem: failure.problem } : {}),
     ...(failure.recoveryAction ? { recoveryAction: failure.recoveryAction } : {}),
     ...(failure.targetSurface ? { targetSurface: failure.targetSurface } : {}),
+    ...(failure.staleReason === "creator_hand_edit" ? { staleReason: "creator_hand_edit" as const } : {}),
   };
 }
 

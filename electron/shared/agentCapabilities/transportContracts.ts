@@ -34,7 +34,9 @@ export type RuntimeToolDecision =
     /** 生成起草期被拒的闭合原因（`generationProblem.ts`）：lane 把它挂进失败信封，面板按它说原因，遥测记它。 */
     problem?: GenerationProblem
     /** Domain-level structured diagnostics (e.g. timeline move_overlap / stale_revision / clip_not_found). */
-    diagnostics?: readonly CapabilityDiagnosticEntry[] }
+    diagnostics?: readonly CapabilityDiagnosticEntry[]
+    /** Closed reason for `capability_target_stale`: pre-write `seenWriteAdmission` detected a creator hand-edit. */
+    staleReason?: 'creator_hand_edit' }
 
 export interface RuntimeToolCallRecord extends RuntimeToolCall {
   status: 'ok' | 'denied' | 'cancelled' | 'error'

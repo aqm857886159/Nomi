@@ -85,6 +85,8 @@ export interface LaneToolPublicFailure {
   readonly recoveryAction?: CapabilityRecoveryAction;
   /** Optional closed target surface hint when failure originates from another surface. */
   readonly targetSurface?: CapabilityTargetSurface;
+  /** Optional closed reason for `capability_target_stale`: pre-write `seenWriteAdmission` detected a creator hand-edit. */
+  readonly staleReason?: "creator_hand_edit";
 }
 
 /** 从工具结果的 `details` 里读回信封。形状不对就当没有——历史转录里什么版本都可能有。 */
@@ -105,6 +107,7 @@ export function laneToolFailureOf(details: unknown): LaneToolPublicFailure | und
       ? { recoveryAction: record.recoveryAction as CapabilityRecoveryAction } : {}),
     ...(typeof record.targetSurface === "string" && TARGET_SURFACES.has(record.targetSurface)
       ? { targetSurface: record.targetSurface as CapabilityTargetSurface } : {}),
+    ...(record.staleReason === "creator_hand_edit" ? { staleReason: "creator_hand_edit" as const } : {}),
   };
 }
 

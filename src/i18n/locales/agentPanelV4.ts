@@ -339,6 +339,7 @@ export const zhAgentPanelV4 = {
   // 答完那一行收据的头两个字。协议上那次是 deny（lane 只有准/不准），
   // 但用户没有拒绝任何东西，他回答了一个问题。
   questionAnswered: '已回答',
+  rereadAfterHandEdit: '你刚改过这一处，先看了最新内容',
   credentialSummary: '在 Nomi 自己的窗口里填，模型看不到。',
   credentialTitle: '这个模型还没配密钥',
   credentialConfirm: '去配置',
@@ -977,6 +978,7 @@ export const enAgentPanelV4 = {
   questionRetryExhausted_one: '1 try failed — your call.',
   questionRetryExhausted_other: '{{count}} tries and none went through — your call.',
   questionAnswered: 'Answered',
+  rereadAfterHandEdit: 'You just edited this — read the latest first',
   credentialSummary: 'Enter it in Nomi\u2019s own window; the model never sees it.',
   credentialTitle: 'This model has no API key yet',
   credentialConfirm: 'Set it up',

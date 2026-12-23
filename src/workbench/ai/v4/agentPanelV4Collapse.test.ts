@@ -361,3 +361,46 @@ it('forces running=false on historical and crashed turns when projection.running
     failure: { code: 'surface_port_stale', recoveryAction: 'feedback', targetSurface: 'preview' },
   })
 })
+
+it('rereadAfterHandEdit is never treated as a failure, retry, or error group while real failures still fail', () => {
+  const reread: ToolReceipt = {
+    label: zhAgentPanelV4.rereadAfterHandEdit,
+    action: 'canvas',
+    status: 'output-error',
+    rereadAfterHandEdit: true,
+    trailing: '',
+  }
+  const single = collapseV4Flow([{ kind: 'tool', receipt: reread }, assistant('kept your edit')], t, undefined, false)
+  const proc = single[0]
+  if (!proc || proc.kind !== 'process') throw new Error('expected process')
+  expect(proc.failed).toBeUndefined()
+  expect(proc.retries).toBe(0)
+  expect(errorsUnderRows(proc)).toEqual([])
+  expect(proc.details?.map((d) => d.item.kind)).toEqual(['tool'])
+
+  // Consecutive reread rows remain individual plain lines (no error tool-group).
+  const pair = collapseV4Flow([{ kind: 'tool', receipt: reread }, { kind: 'tool', receipt: reread }], t, undefined, false)
+  const pairProc = pair[0]
+  if (!pairProc || pairProc.kind !== 'process') throw new Error('expected process')
+  expect(pairProc.failed).toBeUndefined()
+  expect(pairProc.retries).toBe(0)
+  expect(pairProc.details?.map((d) => d.item.kind)).toEqual(['tool', 'tool'])
+
+  // Positive control: non-hand-edit capability_target_stale still marks failed and attaches error row.
+  const staleError = collapseV4Flow([
+    {
+      kind: 'tool',
+      receipt: {
+        label: 'canvas',
+        action: 'canvas',
+        status: 'output-error',
+        summary: zhAgentPanelV4.capErrTargetStaleSummary,
+        failure: { code: 'capability_target_stale' },
+      },
+    },
+  ], t, undefined, false)
+  const staleProc = staleError[0]
+  if (!staleProc || staleProc.kind !== 'process') throw new Error('expected process')
+  expect(staleProc.failed).toBe(true)
+  expect(errorsUnderRows(staleProc)).toHaveLength(1)
+})

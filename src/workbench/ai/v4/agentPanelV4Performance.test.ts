@@ -57,6 +57,7 @@ const laneLabels: LaneViewModelLabels = {
   unknown: '?',
   attachmentUnavailable: 'attachment-unavailable',
   answered: 'answered',
+  rereadAfterHandEdit: 'reread-after-hand-edit',
   skillLabel: (key) => key,
 }
 

@@ -119,6 +119,11 @@ export type ToolReceipt = Readonly<{
    */
   answered?: true
   /**
+   * Pre-write `seenWriteAdmission` detected a creator hand-edit (`staleReason: 'creator_hand_edit'`).
+   * Nothing was written and live content was returned so the model could read first; not a failure.
+   */
+  rereadAfterHandEdit?: true
+  /**
    * 宿主确定性给出的一句提示（不是模型说的）：今天只有 3D-BOX 补丁覆盖了用户手调时的
    * 「这次改动覆盖了你在镜头 2 的手调，可撤销」（useDirectorPatchNotices 是唯一产地）。
    * 它画在这一行流水**外面**，收起的过程行也照样看得见。

@@ -105,6 +105,8 @@ export interface LaneViewModelLabels {
    * `vocabularies-baseline.json:1449`）；而在这里换一句话，说的正是这一行实际发生的事。
    */
   answered: string
+  /** Single plain-gray line shown when pre-write seen-admission stopped to read the creator's hand-edit first. */
+  rereadAfterHandEdit: string
   /**
    * 技能 key → 用户在技能库里看到的那个名字。
    *
@@ -404,9 +406,12 @@ export function laneViewModel(projection: LaneProjection, labels: LaneViewModelL
     // 没有摘要、没有展开体）。理由住在用户自己填它的那张介入槽里；再把它印到行尾、又塞进
     // 展开体，同一句话就在面板上出现三次——设计实验室 P6 探针把这一格接上真投影时当场红了。
     const { summary: _summary, ...withoutSummary } = existing.receipt
-    let failureEnvelope = part.isError ? part.failure : undefined
-    let failure = part.isError ? labels.toolFailure(part.text, part.failure) : undefined
-    if (part.isError && !part.failure && !failure) {
+    const isRereadAfterHandEdit = part.isError
+      && part.failure?.code === 'capability_target_stale'
+      && part.failure.staleReason === 'creator_hand_edit'
+    let failureEnvelope = part.isError && !isRereadAfterHandEdit ? part.failure : undefined
+    let failure = part.isError && !isRereadAfterHandEdit ? labels.toolFailure(part.text, part.failure) : undefined
+    if (part.isError && !isRereadAfterHandEdit && !part.failure && !failure) {
       if (NATIVE_TOOL_NAMES.has(slot.toolName)) {
         failureEnvelope = { code: 'tool_execution_failed', recoveryAction: 'feedback' }
         const firstLine = redactResidentSensitiveText(part.text.split(/\r?\n/, 1)[0]?.replace(/\bNext:.*$/i, '').trim() ?? '')
@@ -432,7 +437,10 @@ export function laneViewModel(projection: LaneProjection, labels: LaneViewModelL
           ? { ...withoutSummary, status: 'output-denied', answered: true as const,
               label: labels.answered, summary: redactResidentSensitiveText(denial.reason), trailing: '' }
           : { ...withoutSummary, status: 'output-denied' }
-        : { ...(part.isError ? withoutSummary : existing.receipt), status: settledStatus(part.isError, false),
+        : isRereadAfterHandEdit
+          ? { ...withoutSummary, status: 'output-error', rereadAfterHandEdit: true as const,
+              label: labels.rereadAfterHandEdit, trailing: '' }
+          : { ...(part.isError ? withoutSummary : existing.receipt), status: settledStatus(part.isError, false),
           ...(failure ? { summary: redactResidentSensitiveText(failure) } : {}),
           ...(failureEnvelope ? { failure: failureEnvelope } : {}),
           ...(!part.isError && part.toolCallId === undoableToolCallId

@@ -71,6 +71,8 @@ export function laneFailureFromDecision(input: {
   problem?: GenerationProblem | undefined;
   /** 领域层结构化诊断（例如时间轴 move_overlap / stale_revision / clip_not_found）。 */
   diagnostics?: readonly CapabilityDiagnosticEntry[] | undefined;
+  /** Closed reason for `capability_target_stale`: pre-write `seenWriteAdmission` detected a creator hand-edit. */
+  staleReason?: "creator_hand_edit" | undefined;
 }): LaneToolFailureShape {
   // 「提交结果可能未知」只有在真的可能有一笔到过供应商时才说（铁律 4）。账本说一笔都没有：兜底码按事实读成「没开始」，
   // 回给模型和面板的都是「没发出去、没花钱」。缺席（读不到账本）照旧按可能到过说。
@@ -127,5 +129,7 @@ export function laneFailureFromDecision(input: {
     ...(problem ? { problem } : {}),
     ...(projection.recoveryAction ? { recoveryAction: projection.recoveryAction } : {}),
     ...(projection.targetSurface ? { targetSurface: projection.targetSurface } : {}),
+    ...(code === "capability_target_stale" && input.staleReason === "creator_hand_edit"
+      ? { staleReason: "creator_hand_edit" as const } : {}),
   });
 }

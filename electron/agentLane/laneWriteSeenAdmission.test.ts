@@ -301,6 +301,7 @@ describe("画布 write_node_text 已见基线保护（端到端 lane 路径）",
         .rejects.toMatchObject({
           failure: {
             code: "capability_target_stale",
+            staleReason: "creator_hand_edit",
             message: expect.stringContaining("创作者手写：夜里下着大雨"),
           },
         });
@@ -356,6 +357,7 @@ describe("画布 write_node_text 已见基线保护（端到端 lane 路径）",
         refused = error;
       }
       expect(refused).toBeInstanceOf(LaneDomainFailure);
+      expect((refused as LaneDomainFailure).failure.staleReason).toBeUndefined();
       expect((refused as LaneDomainFailure).message).toContain(long800);
       expect(h.bodyOf("node-84")).toBe(long800);
 
@@ -398,6 +400,7 @@ describe("画布 write_node_text 已见基线保护（端到端 lane 路径）",
         .rejects.toMatchObject({
           failure: {
             code: "capability_target_stale",
+            staleReason: "creator_hand_edit",
             message: expect.stringContaining("创作者新改的正文"),
           },
         });
@@ -420,6 +423,7 @@ describe("画布 write_node_text 已见基线保护（端到端 lane 路径）",
         ok: false,
         failure: {
           code: "capability_target_stale",
+          staleReason: "creator_hand_edit",
           message: expect.stringContaining("审批期间用户抢先改了"),
         },
       });
@@ -474,6 +478,7 @@ describe("画布 write_node_text 已见基线保护（端到端 lane 路径）",
         refused = error;
       }
       expect(refused).toBeInstanceOf(LaneDomainFailure);
+      expect((refused as LaneDomainFailure).failure.staleReason).toBeUndefined();
       const message = (refused as LaneDomainFailure).message;
       expect(message).toContain("exceeds the read limit");
       expect(message).not.toContain("Full current text");

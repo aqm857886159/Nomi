@@ -792,4 +792,46 @@ describe('laneViewModel · 工具卡与失败行不摆原始内容', () => {
     expect(laneToolFailureSummary((key) => key, { code: 'surface_authority_denied', recoveryAction: 'feedback' }))
       .toBe('agentToolFailure.unknown')
   })
+
+  it('pre-write creator_hand_edit stale refusal becomes plain rereadAfterHandEdit receipt without error payload; non-hand-edit stale and real failures stay output-error', () => {
+    const translate = (key: string) => key
+    const display: LaneViewModelLabels = {
+      ...labels,
+      toolFailure: (_text, failure) => (failure ? laneToolFailureSummary(translate, failure) : undefined),
+      toolFailureDetail: failure => laneToolFailureDetail(translate, failure),
+    }
+
+    const projectCall = (toolCallId: string, failure: { code: string; staleReason?: 'creator_hand_edit' }) => {
+      next = 0
+      const model = laneViewModel(projection([
+        part({ kind: 'tool-call', toolCallId, toolName: 'write_node_text', args: { nodeId: 'n1', text: 'x' }, running: false }),
+        part({ kind: 'tool-result', toolCallId, toolName: 'write_node_text', text: 'Current text:\ncreator words', isError: true, failure }),
+      ]), display)
+      const item = model.items[0]
+      if (!item || item.kind !== 'tool') throw new Error('missing tool item')
+      return item.receipt
+    }
+
+    const handEdit = projectCall('he-1', { code: 'capability_target_stale', staleReason: 'creator_hand_edit' })
+    expect(handEdit.rereadAfterHandEdit).toBe(true)
+    expect(handEdit.label).toBe(labels.rereadAfterHandEdit)
+    expect(handEdit.trailing).toBe('')
+    expect(handEdit.summary).toBeUndefined()
+    expect(handEdit.output).toBeUndefined()
+    expect(handEdit.failure).toBeUndefined()
+
+    const otherStale = projectCall('st-1', { code: 'capability_target_stale' })
+    expect(otherStale.rereadAfterHandEdit).toBeUndefined()
+    expect(otherStale.status).toBe('output-error')
+    expect(otherStale.summary).toBe('agentToolFailure.capability_target_stale')
+    expect(otherStale.failure).toEqual({ code: 'capability_target_stale' })
+    expect(otherStale.output).toBe('agentToolFailure.capability_target_stale')
+
+    const realFail = projectCall('err-1', { code: 'tool_execution_failed' })
+    expect(realFail.rereadAfterHandEdit).toBeUndefined()
+    expect(realFail.status).toBe('output-error')
+    expect(realFail.summary).toBe('agentToolFailure.tool_execution_failed')
+    expect(realFail.failure).toEqual({ code: 'tool_execution_failed' })
+    expect(realFail.output).toBe('agentToolFailure.tool_execution_failed')
+  })
 })

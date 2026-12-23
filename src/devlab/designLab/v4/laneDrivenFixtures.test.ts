@@ -2,6 +2,7 @@
 // 钉住「今天的投影离拍板过的收据差什么」。像素那一半在设计实验室（`01-vocabulary.tsx` 的
 // `LaneReceiptCell`）；这里钉的是接不上去的那一格**为什么**接不上——缺口清单一变就红。
 import { describe, expect, it } from 'vitest'
+import { zhAgentPanelV4 } from '../../../i18n/locales/agentPanelV4'
 
 import { projectLaneSnapshot } from '../../../../electron/shared/agentLane/laneProjection'
 import { laneViewModel, type LaneViewModelLabels } from '../../../workbench/ai/lane/laneViewModel'
@@ -30,6 +31,7 @@ const labels: LaneViewModelLabels = {
   unknown: '—',
   attachmentUnavailable: '附件不可用',
   answered: '已回答',
+  rereadAfterHandEdit: zhAgentPanelV4.rereadAfterHandEdit,
   skillLabel: (key) => `[skill:${key}]`,
 }
 

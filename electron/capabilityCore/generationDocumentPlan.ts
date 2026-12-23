@@ -367,7 +367,7 @@ export async function patchStoryboardAuthoring(
       STORYBOARD_RENDERER_TIMEOUT_MS,
     ) as (Record<string, unknown> & { status?: unknown; shotId?: unknown; shots?: unknown; anchorHoldsShotNumber?: unknown; changedFields?: unknown; current?: unknown; message?: unknown }) | null;
     if (reply?.status === 'shot-not-found') refuseArgument(shotNotFoundMessage(entry.shotId, reply));
-    if (reply?.status === 'stale-field') refuseTargetStale(staleFieldMessage(entry.shotId, reply));
+    if (reply?.status === 'stale-field') refuseTargetStale(staleFieldMessage(entry.shotId, reply), 'creator_hand_edit');
     refuseIfStoryboardRejected(reply);
     if (!reply || reply.status !== 'saved' || reply.shotId !== entry.shotId) throw new Error('storyboard_design_save_rejected');
     return patchReceiptNoteOf(reply);
@@ -399,7 +399,8 @@ export async function patchStoryboardAuthoring(
     });
     const summary = `${applyErrors.length} storyboard shots could not be revised (nothing changed): ${applyErrors.join('; ')}`;
     if (batchReply.failures.some((failure) => failure.kind === 'stale-field')) {
-      refuseTargetStale(summary);
+      const onlyHandEdit = batchReply.failures.every((failure) => failure.kind === 'stale-field');
+      refuseTargetStale(summary, onlyHandEdit ? 'creator_hand_edit' : undefined);
     }
     refuseArgument(summary);
   }

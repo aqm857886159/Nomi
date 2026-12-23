@@ -75,6 +75,7 @@ function resultOf(decision: RuntimeToolDecision | null, toolName: string): unkno
       issues: decision?.issues,
       problem: decision?.problem,
       diagnostics: decision?.diagnostics,
+      ...(decision?.staleReason ? { staleReason: decision.staleReason } : {}),
       ...(decision && typeof decision.submissionStarted === 'boolean' ? { submissionStarted: decision.submissionStarted } : {}),
       fallbackCode: 'capability_unsupported',
       ...(advice ? { advice } : {}),
@@ -206,7 +207,12 @@ export function createDesktopLaneTools(input: {
           ? 'Do not blindly replace a node longer than the read limit; use mode="append" or ask the creator to trim or edit it directly.'
           : 'Revise your replacement against the full current text above so nothing is lost, then call write_node_text again.')
       : 'Adapt your edit to keep the creator\'s changes, then call write_node_text again.'
-    throw new LaneDomainFailure({ code: 'capability_target_stale', message, nextAction })
+    throw new LaneDomainFailure({
+      code: 'capability_target_stale',
+      ...(reason === 'target_changed' ? { staleReason: 'creator_hand_edit' as const } : {}),
+      message,
+      nextAction,
+    })
   }
 
   const tools = [
@@ -250,7 +256,19 @@ export function createDesktopLaneTools(input: {
         )
         if (!decision.ok && decision.code === 'capability_target_stale' && writeInput.operation === 'set_node_text') {
           const live = await readLiveTextNode(writeInput.nodeId, `seen-stale-${randomUUID()}`, context.signal)
-          if (live) refuseStaleTextNode(writeInput.nodeId, 'target_changed', live)
+          if (live) {
+            const verdict = textBaseline
+              ? judgeSeenWriteAdmission({
+                  baseline: textBaseline,
+                  currentDigests: canvasTextFieldDigests(live.text),
+                  targetFields: ['text'],
+                  mode: writeInput.mode ?? 'replace',
+                })
+              : undefined
+            if (verdict && !verdict.ok) {
+              refuseStaleTextNode(writeInput.nodeId, verdict.reason, live)
+            }
+          }
         }
         if (decision.ok && !committedProjectAgentReceiptMatchesApproval(input.binding, input.receipts.read(), approval)) {
           throw new Error('capability_receipt_unresolved')

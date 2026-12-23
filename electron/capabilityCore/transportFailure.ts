@@ -72,15 +72,17 @@ export function refuseGeneration(input: GenerationProblemInput): never {
  */
 export class TargetStaleRefusal extends Error {
   readonly code = "capability_target_stale" as const;
-  constructor(message: string) {
+  readonly staleReason?: "creator_hand_edit";
+  constructor(message: string, staleReason?: "creator_hand_edit") {
     super(message);
     this.name = "TargetStaleRefusal";
+    if (staleReason === "creator_hand_edit") this.staleReason = staleReason;
   }
 }
 
 /** 抛一条目标已变化的写前拒收。码恒为 `capability_target_stale`。 */
-export function refuseTargetStale(message: string): never {
-  throw new TargetStaleRefusal(message);
+export function refuseTargetStale(message: string, staleReason?: "creator_hand_edit"): never {
+  throw new TargetStaleRefusal(message, staleReason);
 }
 
 /**
@@ -195,10 +197,12 @@ export function safeTransportFailure(error: unknown, options: SafeTransportFailu
   const admission = options.admission?.(error);
   const issues = options.issues?.(error) ?? issuesFromTransportError(error);
   const problem = error instanceof GenerationRefusal && code === error.code ? error.problem : options.problem?.(error, code);
+  const staleReason = error instanceof TargetStaleRefusal && code === error.code ? error.staleReason : undefined;
   return {
     ok: false, code, message,
     ...(reason ? { reason } : {}), ...(admission ? { admission } : {}), ...(issues && issues.length > 0 ? { issues } : {}),
     ...(problem ? { problem } : {}),
+    ...(staleReason ? { staleReason } : {}),
   };
 }
 

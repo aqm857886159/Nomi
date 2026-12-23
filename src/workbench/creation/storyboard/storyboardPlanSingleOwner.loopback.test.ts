@@ -367,6 +367,7 @@ describe('P1-1 regression: single-shot create shares lease.sessionId with patch'
       params: { operationId: designId, shotId, patch: { prompt: '清晨海边再亮一点' } },
     })).rejects.toMatchObject({
       code: 'capability_target_stale',
+      staleReason: 'creator_hand_edit',
       message: expect.stringMatching(/^The creator changed prompt since you last saw it/),
     })
     expect(planOf(designId).shots[0]!.prompt).toBe('创作者手写：黄昏暴雨')
@@ -388,6 +389,7 @@ describe('P1-1 regression: single-shot create shares lease.sessionId with patch'
     expect(decision).toMatchObject({
       ok: false,
       code: 'capability_target_stale',
+      staleReason: 'creator_hand_edit',
       message: expect.stringContaining('The creator changed prompt since you last saw it'),
     })
     expect((decision as { message?: string }).message).not.toContain('这一镜的')
@@ -432,8 +434,53 @@ describe('P1-1 regression: single-shot create shares lease.sessionId with patch'
       },
     })).rejects.toMatchObject({
       code: 'capability_target_stale',
+      staleReason: 'creator_hand_edit',
       message: expect.stringContaining('The creator changed prompt since you last saw it'),
     })
     expect(planOf(designId).shots.map((shot) => shot.prompt)).toEqual(['原 1', '创作者手改镜 2'])
+  })
+
+  it('mixed batch patch (stale-field + shot-not-found) omits staleReason so real errors stay red', async () => {
+    const operations = createInMemoryGenerationOperationStore()
+    const handler = createGenerationPlanningHandler(withFixedCatalog({ registry, operations, requestRenderer: renderer, now: () => '2026-10-05T00:00:00.000Z' }))
+    const target: StoryboardRequestTarget = {
+      projectId: 'project-1', sourceDocumentId: 'doc', sourceDocumentRevision: 1,
+      sourceDocumentContentHash: 'hash', targetKind: 'storyboard', requestId: 'batch-mixed-1', plans: [],
+    }
+    const created = await handler({
+      capability: 'create',
+      lease,
+      origin: { host: 'mcp', sourceDocument: { documentId: 'doc', revision: 1, contentHash: 'hash' } },
+      storyboardTarget: target,
+      params: {
+        shots: [
+          { title: 'A', prompt: '原 1', taskKind: 'text_to_image', providerId: 'apimart', modelId: 'gpt-image-2', mode: 'text-to-image' },
+        ],
+      },
+    }) as { operation: { operationId: string } }
+    const designId = created.operation.operationId
+    const hand = structuredClone(planOf(designId))
+    hand.shots[0]!.prompt = '创作者手改镜 1'
+    useWorkbenchStore.getState().setStoryboardPlan(hand, 'doc', designId)
+
+    let caught: unknown
+    try {
+      await handler({
+        capability: 'plan',
+        lease,
+        storyboardTarget: { ...target, requestId: 'batch-mixed-2', plans: [{ id: designId, title: planOf(designId).title }] },
+        params: {
+          operationId: designId,
+          patches: [
+            { shotId: 'shot-1', patch: { prompt: '不该落盘 1' } },
+            { shotId: 'shot-missing', patch: { prompt: '不存在的镜头' } },
+          ],
+        },
+      })
+    } catch (error) {
+      caught = error
+    }
+    expect(caught).toMatchObject({ code: 'capability_target_stale' })
+    expect((caught as { staleReason?: string }).staleReason).toBeUndefined()
   })
 })

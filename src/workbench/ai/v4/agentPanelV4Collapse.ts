@@ -36,8 +36,12 @@ function retryKey(receipt: ToolReceipt): string {
  * `status` 取「这一组最后落在哪个态」，但**全失败**是一个独立的说法：
  * 六条里五条失败一条成功，和六条全失败，对用户是两件事。
  */
+function isFailureReceipt(receipt: ToolReceipt): boolean {
+  return receipt.status === 'output-error' && !receipt.rereadAfterHandEdit
+}
+
 function toolGroupFor(receipts: readonly ToolReceipt[], t: Translate): V4FlowItem {
-  const failures = receipts.filter((receipt) => receipt.status === 'output-error')
+  const failures = receipts.filter(isFailureReceipt)
   const allFailed = failures.length === receipts.length
   const status: V4ToolStatus = allFailed ? 'output-error' : receipts[receipts.length - 1]!.status
   // 原因取**第一条**失败的摘要：后面几次是同一个错的复读，第一条才是模型撞上的那堵墙。
@@ -68,6 +72,11 @@ function emitTools(receipts: readonly ToolReceipt[], t: Translate, out: V4FlowIt
     run = []
   }
   for (const receipt of receipts) {
+    if (receipt.rereadAfterHandEdit) {
+      flush()
+      out.push({ kind: 'tool', receipt })
+      continue
+    }
     if (run.length && groupKey(run[0]!) !== groupKey(receipt)) flush()
     run.push(receipt)
   }
@@ -122,7 +131,7 @@ export function collapseV4Flow(
       index: index + stretch.findIndex(item => item.kind === 'thinking'),
     })
     // An unsuccessful attempt counts as a retry only if the same operation was attempted again.
-    const retried = receipts.filter((receipt, at) => receipt.status === 'output-error'
+    const retried = receipts.filter((receipt, at) => isFailureReceipt(receipt)
       && receipts.slice(at + 1).some(next => retryKey(next) === retryKey(receipt)))
     // 「还没解决」只有**回合落定之后**才算得准（2026-09-21）。
     //
@@ -131,7 +140,7 @@ export function collapseV4Flow(
     // （真截图 v4-reconcile/now-A1-panel.png）。判据没错，只是算早了一拍。
     // 定稿的规则是「每个时刻只有一个东西在动」＋「失败跟着它那一行走」——跑着的时候
     // 那个「在动的东西」就是过程行自己，它会在摘要里说「第 N 次尝试」。
-    const unresolved = running ? [] : receipts.filter((receipt, at) => receipt.status === 'output-error'
+    const unresolved = running ? [] : receipts.filter((receipt, at) => isFailureReceipt(receipt)
       && !receipts.slice(at + 1).some(next => retryKey(next) === retryKey(receipt)))
     const duration = turn ? (running ? timing!.elapsedSeconds : (Date.parse(turn.updatedAt) - Date.parse(turn.createdAt)) / 1000) : undefined
     const elapsed = duration !== undefined && Number.isFinite(duration) ? `${Math.max(0, Math.round(duration))}s` : undefined

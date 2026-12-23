@@ -53,6 +53,18 @@ export function V4ToolReceipt({
   undoLabel?: string
   onUndo?: () => void
 }): JSX.Element {
+  if (receipt.rereadAfterHandEdit) {
+    return (
+      <V4Row
+        className="min-h-6 px-0.5 text-caption text-nomi-ink-40"
+        data-v4-block="tool"
+        data-status={receipt.status}
+        data-reread-after-hand-edit="true"
+      >
+        <span className="truncate font-normal">{receipt.label}</span>
+      </V4Row>
+    )
+  }
   const expandable = Boolean(receipt.output)
   // 答完的反问不红：协议上它是一次 `output-denied`（lane 只有准 / 不准），但用户没有拒绝
   // 任何东西——他回答了一个问题。红色在这条面板上只说一件事「这里出问题了」，

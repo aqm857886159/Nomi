@@ -274,6 +274,7 @@ export function useAgentPanelV4Data(): AgentPanelV4Data {
     unknown: t('agentPanelV4.contextUnknown'),
     attachmentUnavailable: t('agentPanelV4.attachmentUnavailable'),
     answered: t('agentPanelV4.questionAnswered'),
+    rereadAfterHandEdit: t('agentPanelV4.rereadAfterHandEdit'),
     // 名字与 `/` 菜单、技能库画廊同一个 owner：菜单里选的是「分镜规划」，气泡上就得也叫「分镜规划」。
     skillLabel,
     // 封面与名字同一份目录、同一次查：气泡里那颗 chip 和 composer 上那颗（`liveChips`）
