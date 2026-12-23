@@ -1,3 +1,4 @@
+import { desktopT } from '../desktopStrings'
 import { describe, it, expect, vi } from 'vitest'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -31,7 +32,7 @@ describe('resolveLauncherLocale（注入 provider → 归一 OS locale，缺省 
       const { protocol, frames } = harness(() => selected)
       protocol.handleIncoming({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'nomi_read', arguments: { target: 'models' } } } as never)
       await flush()
-      expect(listModelsText(frames)).toContain('可用模型')
+      expect(listModelsText(frames)).toContain(desktopT('models.usable', { count: 0 }, 'zh-CN'))
       protocol.dispose()
     } finally {
       fs.rmSync(root, { recursive: true, force: true })
@@ -59,7 +60,7 @@ describe('resolveLauncherLocale（注入 provider → 归一 OS locale，缺省 
   })
 })
 
-// 与 mcpLocale.test.ts 同款假 transport：证明 launcher 解出的 locale 经 getLocale 贯穿到 tool-result 的 L() 文本。
+// 与 mcpLocale.test.ts 同款假 transport：证明 launcher 解出的 locale 经 getLocale 贯穿到 tool-result 的 desktopT 文本。
 type RpcMessage = { id?: unknown; method?: string; params?: Record<string, unknown>; result?: unknown }
 
 function harness(getLocale: () => 'zh-CN' | 'en') {
@@ -69,7 +70,7 @@ function harness(getLocale: () => 'zh-CN' | 'en') {
     send: (m) => frames.push(m as RpcMessage),
     invoke: (async (method: string, params: Record<string, unknown>) => {
       forwarded.push(JSON.parse(JSON.stringify(params)))
-      if (method === 'models.list') return { models: [{ model: 'seedream@apimart', label: 'Seedream', kind: 'image', keyStatus: 'ok', statusReason: '已接入且可用', references: { image: false, video: false, audio: false, multiImage: false, referenceModes: [] } }] }
+      if (method === 'models.list') return { models: [{ model: 'seedream@apimart', label: 'Seedream', kind: 'image', keyStatus: 'ok', statusReason: desktopT('catalog.usable', {}, 'zh-CN'), references: { image: false, video: false, audio: false, multiImage: false, referenceModes: [] } }] }
       throw new Error(`unexpected ${method}`)
     }) as McpTransport['invoke'],
     isAppOpen: () => true,
@@ -84,7 +85,7 @@ function listModelsText(frames: RpcMessage[]): string {
   return ((frames.find((f) => f.id === 1)?.result as { content?: Array<{ type?: string; text?: string }> })?.content?.find((c) => c.type === 'text')?.text) || ''
 }
 
-describe('launcher locale → protocol getLocale → tool-result L() 文本', () => {
+describe('launcher locale → protocol getLocale → tool-result desktopT 文本', () => {
   it("OS locale='en-US' 经 resolveLauncherLocale 接进 protocol → list_models 转述是英文", async () => {
     const { protocol, frames, forwarded } = harness(() => resolveLauncherLocale(() => 'en-US'))
     protocol.handleIncoming({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'nomi_read', arguments: { target: 'models' } } } as never)
@@ -92,7 +93,7 @@ describe('launcher locale → protocol getLocale → tool-result L() 文本', ()
     expect(forwarded).toMatchObject([{ locale: 'en' }])
     const text = listModelsText(frames)
     expect(text).toContain('usable model(s)')
-    expect(text).not.toContain('可用模型')
+    expect(text).not.toContain(desktopT('models.usable', { count: 0 }, 'zh-CN'))
   })
 
   it("OS locale 取不到（provider 抛错）→ 缺省 zh-CN → 中文转述", async () => {
@@ -100,7 +101,7 @@ describe('launcher locale → protocol getLocale → tool-result L() 文本', ()
     protocol.handleIncoming({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'nomi_read', arguments: { target: 'models' } } } as never)
     await flush()
     expect(forwarded).toMatchObject([{ locale: 'zh-CN' }])
-    expect(listModelsText(frames)).toContain('可用模型')
+    expect(listModelsText(frames)).toContain(desktopT('models.usable', { count: 0 }, 'zh-CN'))
   })
 })
 

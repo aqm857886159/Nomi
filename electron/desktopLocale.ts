@@ -46,6 +46,6 @@ export function getDesktopLocale(): DesktopLocale {
 }
 
 /** 两字母语言码（zh / en）：供只认 ISO 639-1 两字母码、拒绝区域码（如 APIMart GET /v1/tasks/{id}?language=zh|en）的上游查询使用。 */
-export function getDesktopTwoLetterLanguage(): DesktopTwoLetterLanguage {
-  return currentLocale.startsWith('zh') ? 'zh' : 'en'
+export function getDesktopTwoLetterLanguage(locale: DesktopLocale = currentLocale): DesktopTwoLetterLanguage {
+  return locale.startsWith('zh') ? 'zh' : 'en'
 }

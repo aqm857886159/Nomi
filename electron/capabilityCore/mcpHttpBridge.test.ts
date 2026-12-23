@@ -1,6 +1,7 @@
 // 转发口的失败分类（2026-10-18）：Nomi 同端口重启后，连接池里指向旧进程的空闲连接被对面复位（ECONNRESET），
 // 旧写法第一次复位就判「Nomi 没开」，宿主看到「请先打开 Nomi」——Nomi 明明开着。满负荷下 mcpHostReliability 的重启用例
 // 12/12 复现；这里用假的上游把两种失败的真实形状（undici 的 `fetch failed` + cause）钉死，不依赖机器忙不忙。
+import { desktopT } from '../desktopStrings'
 import { once } from 'node:events'
 import http from 'node:http'
 import { setImmediate as nextTurn } from 'node:timers/promises'
@@ -397,8 +398,8 @@ describe('转发口状态表：Nomi 没开时被动帧本地答，真调用才�
     emit(HOST_INITIALIZE)
     await reply(1)
     emit(toolCall(2))
-    release(new Error('Nomi 在 60 秒内未能启动，请手动打开后重试。'))
-    expect((await reply(2)).error?.message).toBe('Nomi 在 60 秒内未能启动，请手动打开后重试。')
+    release(new Error(desktopT('launcher.notStarted', {}, 'zh-CN')))
+    expect((await reply(2)).error?.message).toBe(desktopT('launcher.notStarted', {}, 'zh-CN'))
     expect(sent).toEqual([])
   })
 
