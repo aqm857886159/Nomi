@@ -50,6 +50,16 @@ export function checkLiveDemos({ root, built, ids = registeredDemoIds() }) {
       if (!demo || !ids.has(demo)) problems.push(`${file}: demo=${demo ?? '（缺）'} 不是登记过的演示（${[...ids].join('、') || '一个都没有'}）`)
     }
   }
+  // Workers 上传整个静态目录。只查 HTML 直接引用会漏掉 Worker 间接加载的 WASM。
+  if (built) {
+    const dir = path.join(root, 'marketing')
+    for (const file of fs.readdirSync(dir, { recursive: true, withFileTypes: true })) {
+      if (!file.isFile()) continue
+      const asset = path.join(file.parentPath, file.name)
+      const size = fs.statSync(asset).size
+      if (size > 25 * 1024 ** 2) problems.push(`${path.relative(root, asset)}（${size} 字节）超过 Workers 单文件上限 25 MiB`)
+    }
+  }
   if (built && count > 0) {
     const entry = path.join(root, 'marketing', LIVE_DEMO_ENTRY)
     if (!fs.existsSync(entry)) {

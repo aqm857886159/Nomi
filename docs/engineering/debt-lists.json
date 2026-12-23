@@ -212,11 +212,6 @@
       "kind": "debt"
     },
     {
-      "file": "scripts/motion-token-baseline.json",
-      "gate": "check:tokens",
-      "kind": "debt"
-    },
-    {
       "file": "scripts/no-default-overwrite-baseline.json",
       "gate": "check:no-default-overwrite",
       "kind": "debt"

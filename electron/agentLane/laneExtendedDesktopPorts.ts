@@ -193,7 +193,7 @@ export function createLaneExtendedDesktopPorts(input: LaneExtendedDesktopPortsIn
     return translated
   }
 
-  const toolLifecycle: NonNullable<OpenLaneOptions['toolLifecycle']> = {
+  const toolLifecycle: Required<NonNullable<OpenLaneOptions['toolLifecycle']>> = {
     async prepare(wire, signal) {
       const spec = byName.get(wire.toolName)
       if (!spec) return
@@ -254,6 +254,12 @@ export function createLaneExtendedDesktopPorts(input: LaneExtendedDesktopPortsIn
       entry.approved = approval
     },
     settled(call) { pending.delete(call.toolCallId) },
+    nothingToRevoke(toolCallId) {
+      const entry = pending.get(toolCallId)
+      // 只有停「生成」问得出这一句；导出和别的任务照旧弹卡。
+      if (entry?.call.toolName !== 'cancel_job' || entry.prepared.kind !== 'direct') return false
+      return input.generation()?.stopHasNothingToRecall?.(String((entry.call.args as { jobId?: unknown }).jobId ?? '')) ?? false
+    },
   }
 
   /**

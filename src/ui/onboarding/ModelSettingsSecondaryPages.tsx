@@ -1,8 +1,10 @@
 import React, { type JSX } from 'react'
 import { IconCheck, IconInfoCircle, IconPlus } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
-import { DesignButton, DesignSearchInput, ICON_TIERS, StatusBadge, VendorLogoImage } from '../../design'
+import { DesignButton, DesignSearchInput, ICON_TIERS, VendorLogoImage } from '../../design'
 import { SettingsGroup, SettingsLogoFrame, SettingsPageHeader, SettingsRow } from '../../workbench/settings/SettingsPrimitives'
+import type { VendorMaintenance } from './onboardingDrawerConnections'
+import { VendorMaintenanceBadge } from './VendorMaintenanceBadge'
 
 export type MoreBuiltinPlatformEntry = {
   vendorKey: string
@@ -11,6 +13,7 @@ export type MoreBuiltinPlatformEntry = {
   logo?: string
   glyph: string
   connected: boolean
+  maintenance?: VendorMaintenance
   onOpen: () => void
 }
 
@@ -135,7 +138,7 @@ export function MoreBuiltinPlatformsPage({
             <SettingsRow
               key={item.vendorKey}
               title={item.name}
-              subtitle={item.tagline}
+              subtitle={[item.connected && t('settings.modelsHome.connected'), item.tagline].filter(Boolean).join(' · ')}
               leadingLogo={(
                 <SettingsLogoFrame>
                   {item.logo ? (
@@ -145,11 +148,7 @@ export function MoreBuiltinPlatformsPage({
                   )}
                 </SettingsLogoFrame>
               )}
-              trailing={(
-                <StatusBadge tone={item.connected ? 'success' : 'warning'}>
-                  {t(item.connected ? 'settings.modelsHome.connected' : 'settings.modelsHome.maintenanceShort')}
-                </StatusBadge>
-              )}
+              trailing={item.maintenance && <VendorMaintenanceBadge status={item.maintenance} />}
               chevron
               onClick={item.onOpen}
               dataAttrs={{ 'data-builtin-platform': item.vendorKey }}

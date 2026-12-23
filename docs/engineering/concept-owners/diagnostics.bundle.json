@@ -1,0 +1,24 @@
+{
+  "name": "诊断包内容与排除清单",
+  "subject": "diagnostics.bundle",
+  "lifecycle": "projection",
+  "authority_kind": "projection",
+  "trust_domain": "main",
+  "fact_kind": "projection",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/diagnostics/diagnosticsBundle.ts",
+    "symbol": "buildDiagnosticsBundle"
+  },
+  "write_api": [
+    {
+      "path": "electron/diagnostics/diagnosticsBundle.ts",
+      "symbol": "buildDiagnosticsBundle"
+    }
+  ],
+  "forbidden_derivations": [],
+  "allowed_consumers": [],
+  "parity_test": "electron/diagnostics/diagnosticsBundle.test.ts",
+  "since": "2026-12-23",
+  "notes": "主进程组装诊断包，决定收录范围和排除原因。收据字段与文本脱敏复用 privacy.redaction 的判定。"
+}

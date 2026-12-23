@@ -31,11 +31,9 @@ const menuItem = (label: string): LabStep => ({ clickText: { selector: '[data-no
 const OPEN_ADD_MENU: LabStep = { click: '[data-testid="director-add-menu"]' }
 const OPEN_ASSETS: readonly LabStep[] = [OPEN_ADD_MENU, { click: '[data-testid="director-open-assets"]' }]
 const ENTER_REFINE: LabStep = { click: '[data-testid="director-view-header"] button[aria-pressed="false"]' }
-/** 时间轴「＋ 添加轨道」把侍卫放上时间轴（AI 编出的工程没有轨道，S1 线在修），再按下他的走路片段 */
+/** 庭院计划已编出两人的轨道，两人都有 Walk_Loop。按侍卫的动作片段 id 限定到他的轨道。 */
 const PICK_GUARD_CLIP: readonly LabStep[] = [
-  { clickText: { selector: '[data-testid="director-timeline-tracks-header"] button', text: '添加轨道' } },
-  menuItem(GUARD),
-  { pointer: { selector: '[data-testid="director-timeline-lanes"] [data-clip-id]', text: 'standard_walk' } },
+  { pointer: { selector: '[data-testid="director-timeline-lanes"] [data-clip-id^="actor:guard-action-"]', text: 'Walk_Loop' } },
 ]
 /** 窄格：Agent 面板 520 → 壳 728（真机最小窗 1100 × 默认 Agent 时的壳宽） */
 const NARROW_AGENT = 520
@@ -145,7 +143,7 @@ export const REFINE_SELECT_TO_SHOW_STATES: readonly LabState[] = [
   },
   {
     id: 'd3a-clip-zh',
-    name: '精修 · 加轨道后选中侍卫的片段 · 中文',
+    name: '精修 · 选中侍卫的走路片段 · 中文',
     source: SOURCE,
     coverage: 'shell',
     scheme: 'dark',

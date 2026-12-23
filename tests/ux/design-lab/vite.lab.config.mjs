@@ -1,6 +1,6 @@
 // 设计实验室的单独打包配置：视觉基线与大屏走查共用，先打包再静态托管。
 //
-// 沿用正式的 vite.config.ts（插件、别名、分块、样式处理全一样，截到的才是同一套代码），只改两处：
+// 沿用正式的 vite.config.ts（插件、别名、分块、样式处理全一样，截到的才是同一套代码）：
 // 入口换成 design-lab.html，基线写到 LAB_BUNDLE_DIR，走查传独立临时目录。
 // 正式产品的构建配置一个字不动——design-lab.html 照旧不参与正式打包（check-design-lab.mjs 守着）。
 import path from 'node:path'
@@ -13,6 +13,11 @@ export default async (env) => {
   return {
     ...resolved,
     root: repoRoot,
+    // 每趟孤字检查都重打包、重启 preview 和浏览器。仅在这个隔离上下文中缓存本次静态包，
+    // 避免 Vite 默认 no-cache 让每个新页面都重新向服务器验证全部资源。
+    preview: process.env.NOMI_ORPHAN_PREVIEW === '1'
+      ? { ...resolved.preview, headers: { ...resolved.preview?.headers, 'Cache-Control': 'private, max-age=1800' } }
+      : resolved.preview,
     build: {
       ...resolved.build,
       outDir: LAB_BUNDLE_DIR,
