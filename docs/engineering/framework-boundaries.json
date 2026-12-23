@@ -1279,13 +1279,13 @@
         "@streamdown/code",
         "@streamdown/cjk"
       ],
-      "version": "2.6.0",
+      "version": "2.8.3",
       "fourColumnTable": "docs/plan/2026-09-09-b2e-streamdown.md",
       "why": "One Markdown kernel for all model prose; remove duplicate code extraction and lifecycle renderers.",
       "referenceConformance": {
         "doc": "docs/plan/2026-09-09-b2e-streamdown.md",
-        "upstreamVersion": "2.6.0",
-        "verifiedAt": "2026-09-09",
+        "upstreamVersion": "2.8.3",
+        "verifiedAt": "2026-12-24",
         "layers": [
           "控制流",
           "观测与测试"
@@ -1296,7 +1296,7 @@
         {
           "id": "markdown-kernel",
           "provides": "GFM, streaming blocks, CJK and source-owned code highlighting/copy",
-          "evidence": "https://github.com/vercel/streamdown; node_modules/streamdown/dist/index.d.ts:526",
+          "evidence": "https://github.com/vercel/streamdown; node_modules/streamdown/dist/index.d.ts:10",
           "scope": [
             "src/workbench/common/",
             "src/workbench/ai/v4/",
@@ -1347,7 +1347,7 @@
                   },
                   "components": {
                     "verdict": "derived",
-                    "at": "src/workbench/common/NomiMarkdown.tsx:203"
+                    "at": "src/workbench/common/NomiMarkdown.tsx:206"
                   },
                   "disallowedElements": {
                     "verdict": "unused",
@@ -1363,7 +1363,7 @@
                   },
                   "remarkRehypeOptions": {
                     "verdict": "derived",
-                    "at": "src/workbench/common/NomiMarkdown.tsx:205"
+                    "at": "src/workbench/common/NomiMarkdown.tsx:208"
                   },
                   "skipHtml": {
                     "verdict": "constant",
@@ -1400,9 +1400,8 @@
                     "why": "No domain override: retain upstream behavior; no new custom rendering pipeline."
                   },
                   "parseIncompleteMarkdown": {
-                    "verdict": "constant",
-                    "value": "true",
-                    "reason": "Prevent streaming headings, emphasis, and inline backticks from flashing raw unfinished markup."
+                    "verdict": "derived",
+                    "at": "src/workbench/common/NomiMarkdown.tsx:207"
                   },
                   "normalizeHtmlIndentation": {
                     "verdict": "unused",
@@ -1432,11 +1431,11 @@
                   },
                   "controls": {
                     "verdict": "derived",
-                    "at": "src/workbench/common/NomiMarkdown.tsx:203"
+                    "at": "src/workbench/common/NomiMarkdown.tsx:206"
                   },
                   "isAnimating": {
                     "verdict": "derived",
-                    "at": "src/workbench/common/NomiMarkdown.tsx:204"
+                    "at": "src/workbench/common/NomiMarkdown.tsx:207"
                   },
                   "tableMaxHeight": {
                     "verdict": "constant",
@@ -1454,7 +1453,7 @@
                   },
                   "plugins": {
                     "verdict": "derived",
-                    "at": "src/workbench/common/NomiMarkdown.tsx:203"
+                    "at": "src/workbench/common/NomiMarkdown.tsx:206"
                   },
                   "remend": {
                     "verdict": "unused",
@@ -1482,7 +1481,7 @@
                   },
                   "translations": {
                     "verdict": "derived",
-                    "at": "src/workbench/common/NomiMarkdown.tsx:207"
+                    "at": "src/workbench/common/NomiMarkdown.tsx:210"
                   },
                   "icons": {
                     "verdict": "unused",
@@ -1522,11 +1521,11 @@
                 "fields": {
                   "code": {
                     "verdict": "derived",
-                    "at": "src/workbench/common/NomiMarkdown.tsx:179"
+                    "at": "src/workbench/common/NomiMarkdown.tsx:181"
                   },
                   "cjk": {
                     "verdict": "derived",
-                    "at": "src/workbench/common/NomiMarkdown.tsx:179"
+                    "at": "src/workbench/common/NomiMarkdown.tsx:181"
                   },
                   "math": {
                     "verdict": "unused",
@@ -1564,7 +1563,7 @@
                 "fields": {
                   "themes": {
                     "verdict": "derived",
-                    "at": "src/workbench/common/NomiMarkdown.tsx:179"
+                    "at": "src/workbench/common/NomiMarkdown.tsx:181"
                   }
                 }
               }
