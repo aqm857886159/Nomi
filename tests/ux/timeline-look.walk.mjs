@@ -404,6 +404,27 @@ async function dragIntoEmpty() {
     await win.mouse.up()
     await until('松手：第一镜从头开始，写着镜号和时长', now, ({ view, clips }) => (clips.length === 1 && Math.abs(clips[0].left - view.left - 72) <= 1 && clips[0].words.join(' ').includes(shotWord(1)) && clips[0].words.includes('0:08.00') ? [] : [JSON.stringify(clips.map((clip) => clip.words))]))
 
+    // 第一行紧挨着标尺，裁剪提示会伸到标尺那一条里：时间必须看得全，不能被刻度盖掉。
+    const only = panel.locator('[data-testid="timeline-clip"]')
+    const body = await only.boundingBox()
+    await win.mouse.move(body.x + body.width - 3, body.y + 40, { steps: 4 })
+    await dragBy(win, { x: body.x + body.width - 3, y: body.y + 40 }, -30, 0, async () => {
+      const covered = await only.locator('.workbench-timeline-clip__trim-tag').evaluate((tag) => {
+        const { left, top, right, bottom } = tag.getBoundingClientRect()
+        const ruler = tag.ownerDocument.elementFromPoint(right - 4, top + 3)?.closest('[data-timeline-ruler]')
+        tag.style.pointerEvents = 'auto'
+        const points = [[left + 4, top + 3], [right - 4, top + 3], [left + 4, bottom - 3], [right - 4, bottom - 3]]
+        const over = points.filter(([x, y]) => tag.ownerDocument.elementFromPoint(x, y) !== tag).length
+        tag.style.pointerEvents = ''
+        return { onRuler: Boolean(ruler), over }
+      })
+      expect(covered, '提示伸到了标尺上，而且四个角都露在最上面').toEqual({ onRuler: true, over: 0 })
+      await snapTo(win, '12b-trim-over-ruler')
+    })
+    ok('裁第一行的片段：提示盖在刻度上面，一个字没被挡')
+    await press(panel, UNDO)
+    await until('点一下撤销，又是 0:08.00', now, ({ clips }) => (clips.length === 1 && clips[0].words.includes('0:08.00') ? [] : [JSON.stringify(clips.map((clip) => clip.words))]))
+
     console.log('\n【21 分钟的素材】')
     await carry(2)
     await win.mouse.up()
