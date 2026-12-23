@@ -189,6 +189,9 @@ const TRIM: Row[] = [
 ]
 
 const OTHERS: Row[] = [
+  ['一批里放、换、删都有：后推、原地不动、一起删，字幕、配音、图片各照各的规则走', { ...ABC, audio: 'vb 110-170', image: 'pc 210-290' },
+    [...insert('n', 60, 100), { kind: 'replace', clipId: 'b', clip: clip('video', { id: 'other', startFrame: 0, endFrame: 200 }) }, ...cut(['a'])],
+    { video: 'n 0-60 | b 60-160 | c 160-260', text: 'tb 70-120 | tc 170-220', audio: 'vb 70-130', image: 'pc 170-250' }],
   ['切开：什么都不挪', { ...ABC, audio: 'vb 110-160' }, [{ kind: 'split', clipId: 'b', atFrame: 150 }], { video: 'a 0-100 | b 100-150 | b-split 150-200 | c 200-300' }],
   ['成组移：选中镜头的字幕和配音自动跟着，落点上原有的字幕不动', { ...ABC, text: `${ABC.text} | tg 340-370`, audio: 'vc 220-280' }, [{ kind: 'shift', clipIds: ['b', 'c'], deltaFrame: 100 }],
     { video: 'a 0-100 | b 200-300 | c 300-400', text: 'ta 10-60 | tb 210-260 | tc 310-340 | tg 340-370', audio: 'vc 320-380' }, 'tc'],
@@ -282,14 +285,53 @@ describe('跟着镜头走：其余', () => {
     store.undoTimeline()
     expect(saved(live())).toBe(saved(base))
   })
+})
 
-  it('画布上删掉节点：走的是留空当的删，字幕和配音原地不动；恢复节点后和原来一样', () => {
-    const base = film({ ...ABC, audio: 'vb 110-160' })
+describe('画布上换结果、删节点、恢复节点：时间轴这边没有撤销可按，只动那一镜自己', () => {
+  /** 第 2 镜 10 秒，上面叠着一张图片、一段配音、三句字幕。 */
+  const TEN_SECONDS: Lanes = { video: 'a 0-60 | b 60-360 | c 360-460', image: 'pb 100-300', audio: 'vb 80-340', text: 't1 80-140 | t2 200-260 | t3 290-350' }
+  const store = () => useWorkbenchStore.getState()
+
+  it('内核：10 秒换成 5 秒，别的一帧不动；再换回 10 秒，整条时间轴和最初一样', () => {
+    const swap = (frames: number): TimelineOperation[] => [{ kind: 'replace', clipId: 'b', clip: clip('video', { id: 'b', startFrame: 0, endFrame: frames }), regenerated: true }]
+    const base = film(TEN_SECONDS)
+    const short = editTimeline(base, swap(150))
+    expect(table(short.timeline)).toEqual({ ...table(base), video: 'a 0-60 | b 60-210 | c 360-460' })
+    expect(short.diagnostics).toEqual([])
+    expect(saved(editTimeline(short.timeline, swap(300)).timeline)).toBe(saved(base))
+  })
+
+  it('重新生成：节点换回更短的结果，再换回原来那么长的', () => {
+    const base = film(TEN_SECONDS)
     open(base)
-    useWorkbenchStore.getState().reconcileTimelineForDeletedNodes(['node-b'])
-    expect(table(live())).toEqual({ ...table(base), video: 'a 0-100 | c 200-300' })
-    useWorkbenchStore.getState().reconcileTimelineForRestoredNodes(['node-b'])
+    const regenerate = (durationSeconds: number) => store().reconcileTimelineForUpdatedNodes('node-b', { id: `r${durationSeconds}`, type: 'video', url: 'nomi-local://b.mp4', createdAt: 1, durationSeconds })
+    regenerate(5)
+    expect(table(live())).toEqual({ ...table(base), video: 'a 0-60 | b 60-210 | c 360-460' })
+    regenerate(10)
+    expect(table(live())).toEqual(table(base))
+  })
+
+  it('删掉节点：留出空当，别的一帧不动', () => {
+    const base = film(TEN_SECONDS)
+    open(base)
+    store().reconcileTimelineForDeletedNodes(['node-b'])
+    expect(table(live())).toEqual({ ...table(base), video: 'a 0-60 | c 360-460' })
+  })
+
+  it('恢复节点：放回原处就和最初一样；原处被占了，它自己让到空位，别的一帧不动', () => {
+    const base = film(TEN_SECONDS)
+    open(base)
+    store().reconcileTimelineForDeletedNodes(['node-b'])
+    store().reconcileTimelineForRestoredNodes(['node-b'])
     expect(saved(live())).toBe(saved(base))
+
+    open(base)
+    store().reconcileTimelineForDeletedNodes(['node-b'])
+    commit(insert('d', 90, 60))
+    const taken = table(live())
+    expect(taken).toEqual({ ...table(base), video: 'a 0-60 | d 60-150 | c 360-460' })
+    store().reconcileTimelineForRestoredNodes(['node-b'])
+    expect(table(live())).toEqual({ ...taken, video: 'a 0-60 | d 60-150 | c 360-460 | b 460-760' })
   })
 })
 
