@@ -8,6 +8,7 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { collectRelativeDeps } from '../evals/t-text/scriptClosure.mjs'
+import { PR_BODY_CHECK_NAME, PR_BODY_WORKFLOW_NAME, isPrBodyCheckEntry, prBodyCheckVerdict } from './lib/prBodyCheck.mjs'
 import { execGhReadSync, execGhWriteSync, retryTransientSync } from './lib/transientRetry.mjs'
 import { PreflightDataError, runPreflight } from './merge-preflight.mjs'
 import { ROUTING_FILE } from './pr-judgement-lib.mjs'
@@ -202,6 +203,7 @@ export function verifyChecksGreen(rollup) {
   const byKey = new Map()
   let superseded = 0
   for (const entry of validEntries) {
+    if (isPrBodyCheckEntry(entry)) continue
     if (isSupersededCancelled(entry)) {
       superseded += 1
       continue
@@ -224,7 +226,11 @@ export function verifyChecksGreen(rollup) {
     if (!byKey.has(key)) byKey.set(key, { label, runs: [] })
     byKey.get(key).runs.push(entry)
   }
-  if (byKey.size === 0) {
+  const prBodyLabel = `${PR_BODY_WORKFLOW_NAME} / ${PR_BODY_CHECK_NAME}`
+  // PR Body 允许同 commit 随正文编辑反复重跑，唯一判据归 scripts/lib/prBodyCheck.mjs；缺失时由 merge-preflight 拦截，此处不拦无 PR Body 的旧夹具。
+  const prBodyVerdict = prBodyCheckVerdict(validEntries)
+  const hasPrBody = prBodyVerdict.state !== 'missing'
+  if (byKey.size === 0 && !hasPrBody) {
     return { ok: false, pending: [], failed: [], line: '✖ PR 检查列表没有有效条目，拒绝合并' }
   }
   const isEntryGreen = (entry) => entry.__typename === 'StatusContext'
@@ -259,6 +265,11 @@ export function verifyChecksGreen(rollup) {
     const bad = latestRuns.find((item) => !isEntryGreen(item.entry))
     if (bad) failed.push(`${label} (${statusOf(bad.entry)})`)
   }
+  if (hasPrBody) {
+    if (prBodyVerdict.state === 'pending') pending.push(prBodyLabel)
+    else if (prBodyVerdict.state === 'failure') failed.push(`${prBodyLabel} (${prBodyVerdict.conclusion || 'UNKNOWN'})`)
+  }
+  const totalChecks = byKey.size + (hasPrBody ? 1 : 0)
   if (pending.length > 0 || failed.length > 0) {
     const parts = []
     if (pending.length > 0) parts.push(`仍在跑：${pending.join('、')}`)
@@ -266,7 +277,7 @@ export function verifyChecksGreen(rollup) {
     return { ok: false, pending, failed, line: `✖ PR 当前 head 检查未全部通过（${parts.join('；')}）` }
   }
   const suffix = superseded > 0 ? `（已忽略被更新一轮 Quality Gate 成功取代的 ${superseded} 条 CANCELLED 记录）` : ''
-  return { ok: true, pending: [], failed: [], superseded, line: `✅ PR 当前 head 全部 ${byKey.size} 项检查均已完成且通过${suffix}` }
+  return { ok: true, pending: [], failed: [], superseded, line: `✅ PR 当前 head 全部 ${totalChecks} 项检查均已完成且通过${suffix}` }
 }
 
 /** 严格解析 CLI 参数：只允许 <PR 号>、[--repo owner/name]、[--dry-run]，拒绝任何合并策略或绕过参数。 */
