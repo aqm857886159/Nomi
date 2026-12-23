@@ -33,8 +33,8 @@ describe("M2 semantic editing surface", () => {
   });
 
   it.each([
-    ["zh-CN", "改用 `nomi_read`，target=timeline"],
-    ["en", 'Use `nomi_read` with target="timeline"'],
+    ["zh-CN", desktopT("mcp.timelineReadHint", {}, "zh-CN")],
+    ["en", desktopT("mcp.timelineReadHint", {}, "en")],
   ] as const)("rejects the retired timeline name with migration guidance in %s", async (locale, hint) => {
     const frames: unknown[] = [];
     const invoke = vi.fn();
