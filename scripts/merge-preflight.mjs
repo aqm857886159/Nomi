@@ -30,10 +30,12 @@ import { localApprovals } from './lib/coordApprovals.mjs'
 import { prBodyCheckVerdict } from './lib/prBodyCheck.mjs'
 import { prChanges } from './lib/prChanges.mjs'
 import { dueSoonReportLines } from './lib/datedDebts.mjs'
+import { countTextLines } from './lib/gitPaths.mjs'
 import { boardsAtHead, checkHeadAncestry, isRepoRelativeRef, suppressionsAt } from './lib/prEvidenceInputs.mjs'
 import { execGhReadSync, retryTransientSync } from './lib/transientRetry.mjs'
 import { RULES_INTRODUCED_BY_PR, evaluatePrBody, ledgerChanges, mergeReport, settledContracts } from './pr-body-criteria.mjs'
 import { SCENARIO_DIR, knownScenarios, scenarioEntriesFromReader } from './perf-scenarios-lib.mjs'
+import { SELF_WRITTEN_FILE, isProductionCode, selfWrittenScope } from './self-written-lib.mjs'
 import {
   GENERATED_ALLOWLIST_FILE,
   loadRoutingTable,
@@ -153,6 +155,90 @@ export function readReportRef(ref, readRepoFile, readLocal = (file) => fs.readFi
 const realGit = (args) => execFileSync('git', args, { cwd: repoRoot, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] })
 
 export const WORKERS_BUILD_CHECK_NAME = 'Workers Builds: nomi'
+const SELF_WRITTEN_LOC_FILE = 'scripts/self-written-loc-baseline.json'
+
+function readOptionalBlob(git, ref, file) {
+  let oid
+  try {
+    oid = git(['rev-parse', '--verify', '--quiet', `${ref}:${file}`]).trim()
+  } catch (error) {
+    if (error?.status === 1) return null
+    throw error
+  }
+  return git(['cat-file', 'blob', oid])
+}
+
+function parseMaxLoc(raw) {
+  const maxLoc = JSON.parse(raw)?.maxLoc
+  if (!Number.isSafeInteger(maxLoc) || maxLoc < 0) throw new Error('maxLoc 必须是非负整数')
+  return maxLoc
+}
+
+/**
+ * 合并树自写源码容量核验（复用 self-written-lib.mjs 与 countTextLines，不另写计数口径）：
+ * 防止两个并行 PR 各自在旧基线上绿灯、合入后叠加突破 scripts/self-written-loc-baseline.json（如 #2181 + #2182）。
+ */
+export function selfWrittenCapacityCheckVerdict({ git, baseSha, headSha }) {
+  let treeOid
+  try {
+    treeOid = git(['merge-tree', '--write-tree', baseSha, headSha]).split('\n')[0].trim()
+  } catch (error) {
+    return {
+      ok: false,
+      state: 'conflict',
+      line: `✖ 合并树检查失败（base 与 PR 存在合并冲突或无法合并，无法核对合并后自写源码容量）：${String(error?.message ?? error).split('\n')[0]}`,
+    }
+  }
+  const mergedBaselineRaw = readOptionalBlob(git, treeOid, SELF_WRITTEN_LOC_FILE)
+  if (mergedBaselineRaw === null) return { ok: true, state: 'absent', line: null }
+  let maxLoc
+  try {
+    maxLoc = parseMaxLoc(mergedBaselineRaw)
+  } catch (error) {
+    return { ok: false, state: 'invalid', line: `✖ 合并后 ${SELF_WRITTEN_LOC_FILE} 无效：${error.message}` }
+  }
+  const baseBaselineRaw = readOptionalBlob(git, baseSha, SELF_WRITTEN_LOC_FILE)
+  if (baseBaselineRaw !== null) {
+    let baseMaxLoc
+    try {
+      baseMaxLoc = parseMaxLoc(baseBaselineRaw)
+    } catch (error) {
+      return { ok: false, state: 'invalid', line: `✖ 基线 ${SELF_WRITTEN_LOC_FILE} 无效：${error.message}` }
+    }
+    if (maxLoc > baseMaxLoc) {
+      return { ok: false, state: 'raised', line: `✖ 合并后 ${SELF_WRITTEN_LOC_FILE} 的 maxLoc 从 ${baseMaxLoc} 调大到 ${maxLoc}，只许往下调` }
+    }
+  }
+  const registryRaw = readOptionalBlob(git, treeOid, SELF_WRITTEN_FILE)
+  if (registryRaw === null) return { ok: false, state: 'invalid', line: `✖ 合并后缺少 ${SELF_WRITTEN_FILE}，无法核对自写源码容量` }
+  let registry
+  try {
+    registry = JSON.parse(registryRaw)
+  } catch (error) {
+    return { ok: false, state: 'invalid', line: `✖ 合并后 ${SELF_WRITTEN_FILE} 解析失败：${error.message}` }
+  }
+  const { registered, inDomain } = selfWrittenScope(registry)
+  const files = git(['ls-tree', '-r', '-z', treeOid, '--', 'src', 'electron'])
+    .split('\0')
+    .filter(Boolean)
+    .map((entry) => {
+      const tab = entry.indexOf('\t')
+      const meta = entry.slice(0, tab).split(' ')
+      return { type: meta[1], oid: meta[2], file: entry.slice(tab + 1) }
+    })
+    .filter((item) => item.type === 'blob' && isProductionCode(item.file) && registered(item.file) && !inDomain(item.file))
+  const loc = files.reduce((sum, item) => sum + countTextLines(git(['cat-file', 'blob', item.oid])), 0)
+  if (loc > maxLoc) {
+    return {
+      ok: false,
+      state: 'exceeded',
+      loc,
+      maxLoc,
+      line: `✖ 合并后自写登记的非领域生产源码 ${files.length} 个文件 · ${loc} 行（上限 ${maxLoc}），超出 ${loc - maxLoc} 行：请先合入最新 main 并缩减自写代码后再合`,
+    }
+  }
+  return { ok: true, state: 'ok', loc, maxLoc, line: `✅ 合并后自写登记容量：${files.length} 个文件 · ${loc} 行 / 上限 ${maxLoc}` }
+}
 
 const checkTimestamp = (value) => {
   const ms = Date.parse(value ?? '')
@@ -364,11 +450,16 @@ function run(argv, exec, git, root) {
       baseSuppressions: () => must('base 上的 eslint-suppressions.json', () => suppressionsAt({ git, sha: forkSha })),
     },
   })
-  const checkLines = [prBodyCheck.line, ...(workersBuildCheck.line ? [workersBuildCheck.line] : [])]
+  const capacityCheck = must('合并后自写源码容量核验', () => selfWrittenCapacityCheckVerdict({ git, baseSha, headSha }))
+  const checkLines = [
+    prBodyCheck.line,
+    ...(workersBuildCheck.line ? [workersBuildCheck.line] : []),
+    ...(capacityCheck.line ? [capacityCheck.line] : []),
+  ]
   const report = mergeReport(prArg, {
     // 到期清单置顶：不进 blocked（判据取本检出，和其余判据代码同一份）。
     lines: [...dueSoonReportLines(root), ...judged.lines, ...checkLines],
-    blocked: judged.blocked || !prBodyCheck.ok || !workersBuildCheck.ok,
+    blocked: judged.blocked || !prBodyCheck.ok || !workersBuildCheck.ok || !capacityCheck.ok,
   })
   console.log(report.text)
   return report.blocked ? 1 : 0

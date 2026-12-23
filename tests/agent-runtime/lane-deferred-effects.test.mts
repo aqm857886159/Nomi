@@ -12,11 +12,11 @@ for (const spec of LANE_DEFERRED_TOOL_CATALOG) {
     const contract = capabilityContractById(spec.contractId)!
     // 一个动词恰好一个效果，且与契约对账（装配期不变量 A1 的运行期镜像）。
     assert.equal(spec.effect, verbEffectExpectedByContract(contract))
-    for (const operation of Object.keys(spec.operationCapabilityIds ?? {})) {
-      const actual = capabilityContractById(modelToolCapabilityId(spec, { operation }))!
+    for (const domain of Object.keys(spec.domainCapabilityIds ?? {})) {
+      const actual = capabilityContractById(modelToolCapabilityId(spec, { domain }))!
       assert.ok(actual)
-      assert.ok(actual.effect === 'read' || verbMutates(spec.effect), `${operation}: cannot advertise replay-safe writes`)
-      assert.ok(actual.effect !== 'paid' || verbBillable(spec.effect), `${operation}: cannot hide spending`)
+      assert.ok(actual.effect === 'read' || verbMutates(spec.effect), `${domain}: cannot advertise replay-safe writes`)
+      assert.ok(actual.effect !== 'paid' || verbBillable(spec.effect), `${domain}: cannot hide spending`)
       assert.ok(actual.effectClass !== 'irreversible' || spec.effect === 'irreversible')
     }
   })

@@ -1,7 +1,8 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconChevronRight, IconMessage } from '@tabler/icons-react'
-import { useOverlayEscape } from '../../../design'
+import { useModalEscapeHandler } from '../../../design/modalInputLayer'
+import { canvasLayerMayHandleInput } from '../../shortcutSurface'
 import { cn } from '../../../utils/cn'
 import { nodePointerGroupVisible, nodePointerTitleTails, pointerHoverStack } from './nodePointerFace'
 import { useNodePointerStore } from './nodePointerStore'
@@ -257,8 +258,10 @@ export function NodePointerReturnToChat({
 }): JSX.Element | null {
   const { t } = useTranslation()
   const target = useNodePointerStore((state) => state.returnTo)
-  const ref = React.useRef<HTMLButtonElement>(null)
-  useOverlayEscape(ref, Boolean(target), returnToChat)
+  useModalEscapeHandler(Boolean(target), {
+    canHandle: () => canvasLayerMayHandleInput(() => true),
+    onEscape: returnToChat,
+  })
   if (!target) return null
   // 看得见的字按设计系统 §1.8 规则 3 英文 ≤2 词（中文「回到对话」、英文「Back」）；读屏名 / 悬停名写全（英文「Back to chat」）。
   const text = withLabel ? t('nodePointer.backToChatWithLabel', { label: target.label }) : t('nodePointer.backToChat')
@@ -267,7 +270,6 @@ export function NodePointerReturnToChat({
     : t('nodePointer.backToChatName')
   return (
     <button
-      ref={ref}
       type="button"
       aria-label={name}
       title={name}

@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 
+import { desktopT } from '../desktopStrings'
 import { listProductionPlaybookNames } from '../productionRun/productionPlaybooks'
 import { validateToolArguments, createMcpProtocol, MCP_TOOL_NAMES, type McpTransport } from './mcpProtocol'
 

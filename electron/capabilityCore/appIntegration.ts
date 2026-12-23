@@ -14,7 +14,8 @@ import { parseDirectorPreviewBlockReply } from "../shared/director/directorPrevi
 // 这里只做接线，不碰 main.ts 的其它职责（保持 main.ts 精简、单一关注点）。
 import { app } from 'electron'
 import { mainWindowPhase, revealMainWindow } from '../mainWindowPresence'
-import { startRpcServer, type RpcServerHandle } from './rpcServer'
+import type { RpcServerHandle } from './rpcServer'
+import { setImmediate as yieldToMain } from 'node:timers/promises'
 import { ensureToken } from './security'
 import { clearInstanceAdvertisement, writeInstanceAdvertisement } from './lockfile'
 import { HEARTBEAT_INTERVAL_MS, type InstanceAdvertisement } from './instanceAdvert'
@@ -28,8 +29,6 @@ import { requestRenderer, requestRendererDecision } from './rendererBridge'
 import { resolveIndexedReferencePreview } from './pendingSpendReferences'
 import { installGuiResolveNarrowIpc } from './generationResolveIpc'
 import { withdrawStalePresentations } from '../productionRun/stalePresentationSweep'
-import {
-} from '../productionRun/prepareProductionGenerationAuthorization'
 import { createMultiShotBatchScheduler } from '../productionRun/multiShotBatchScheduler'
 import { registerBatchSchedulerKicker } from '../productionRun/batchSchedulerKick'
 import type { ProductionRun, ProductionShotActionResult } from '../productionRun/productionRunTypes'
@@ -37,7 +36,7 @@ import { createCanvasLandingHost } from '../productionRun/canvasLandingHost'
 import { createGuiLandingProjectAccess, landBatchBeforeKick } from './appIntegrationLandFirst'
 import { createRunObservationDrivers } from './appIntegrationRunObservation'
 import { hasWorkToWatch, runWantsDriver } from '../productionRun/productionRunLifecycle'
-import { readCatalog } from '../catalog/catalogStore'
+import { listCatalogVendorKeys } from '../catalog/catalogStore'
 import { installCatalogRowLookup } from './modelSpecRead'
 import { canvasReadSurfaceRuntime } from './canvasReadSurfaceRuntime'
 import type { CanvasReadExecutionRuntime } from './canvasReadExecutionRuntime'
@@ -49,15 +48,16 @@ import {
   hasGenerationOperationProviderReadiness,
   type GenerationOperationProviderShape,
 } from './generationOperationProviderReadiness'
-import { type LiveGenerationCallCatalog } from './liveGenerationRuntime'
+import type { LiveGenerationCallCatalog, LiveGenerationRuntime } from './liveGenerationRuntime'
 import { createGenerationDomain } from './generationDomain'
 import { createDefaultAuthorities } from './appIntegrationAuthorities'
 import { createProductionActionHooks } from './appIntegrationProductionActions'
 import { installPendingSpendActions, pendingSpendDependencies, readInstalledPendingSpend } from './appIntegrationSpendConfirm'
 import { createCanvasShotRuns, followCanvasShotChange, installCanvasShotRuns, withdrawQueuedHandOvers } from './appIntegrationCanvasShot'
 import { CANVAS_SHOT_SETTLED_OP } from '../shared/canvas/canvasShotSettled'
+import { CANVAS_SHOTS_WITHDRAWN_OP } from '../shared/contracts/canvasHandOver'
 import { createCanvasHandOver } from './canvasHandOver'
-import { canvasTransportProviders, lazyCanvasTransport } from './canvasTransportProvider'
+import { canvasProviderId, canvasTransportProviders, lazyCanvasTransport } from './canvasTransportProvider'
 import { quoteSpendLine } from '../spendQuote'
 import { ledgerShotPriceOf } from '../productionRun/shotPricing'
 export { canvasOpenRuns, decideCanvasResend, consentCanvasShots, submitCanvasShot, pollCanvasShot, releaseCanvasShot, withdrawCanvasShots, releaseCanvasShotSender } from './appIntegrationCanvasShot'
@@ -68,6 +68,7 @@ import { logDevDetail, logError, logInfo, logWarn } from '../logging/logger'
 import { markResidentSurfaceInstallFailed, markResidentSurfaceReady, markResidentSurfaceStarting, markResidentSurfaceStopped, readResidentSurfaceLifecycle } from './residentSurfaceLifecycle'
 
 let handle: RpcServerHandle | null = null
+let providerWarmup: NodeJS.Immediate | undefined
 // P4 S5：打开/切换项目时的补齐钩子（startCapabilityCore 装配后设进来）——按 run.jobs[].nodeId × artifacts
 // 幂等补落缺失节点/组、回填已完成 result，并恢复未完批次调度（resumeUnfinishedRuns）。模块级 hoist 是因为
 let reconcileOpenProjectHook: ((projectId: string) => void) | null = null
@@ -123,6 +124,28 @@ function buildAdvert(port: number, token: string, projectsRoot: string, startedA
   }
 }
 
+/** 画布合同只选 canvas:<key>。改密钥或别家解不开时，点击也无需重建整个规划表。 */
+export function createDesktopSubmissionProviders(runtime: Pick<LiveGenerationRuntime, 'current'>) {
+  const transport = lazyCanvasTransport()
+  let canvas: ReturnType<typeof canvasTransportProviders> = []
+  const canvasProviders = () => {
+    const keys = listCatalogVendorKeys()
+    if (keys.length !== canvas.length || keys.some((key, i) => canvas[i].providerId !== canvasProviderId(key))) {
+      canvas = canvasTransportProviders(keys, transport)
+    }
+    return canvas
+  }
+  const submissionProviders = () => [...runtime.current().bootstrap.providers, ...canvasProviders()]
+  const warm = () => setImmediate(() => {
+    try {
+      submissionProviders()
+    } catch (error) {
+      logWarn('capability', 'generation-catalog-warmup-failed', undefined, error)
+    }
+  })
+  return { canvasProviders, submissionProviders, warm }
+}
+
 /**
  * 启动能力核对外口。绝不拖垮 app 启动：任何失败只记日志、不抛（fail-open，与 applySystemProxy 同纪律）。
  */
@@ -143,6 +166,7 @@ export async function startCapabilityCore(
   } = {},
 ): Promise<void> {
   // 常驻生成面的相从这里起算：重启能力核时先回到 starting，上一轮的 install-failed 不许残留。
+  clearImmediate(providerWarmup)
   markResidentSurfaceStarting();
   try {
     // A second core start must invalidate observers owned by the previous
@@ -205,9 +229,7 @@ export async function startCapabilityCore(
     const liveGenerationRuntime = generation.catalog
     // 调用之外（后台活、调用结束之后才问的地方）读现在的目录；调用之内用入口收到的那一版。
     const readProviderBootstrap = () => liveGenerationRuntime.current().bootstrap
-    // 提交出口认得的执行器：目录执行器 + 画布那台的传输（按家各一个 `canvas:<key>`，发动机收敛第一刀）。
-    const canvasTransport = lazyCanvasTransport()
-    const submissionProviders = () => [...readProviderBootstrap().providers, ...canvasTransportProviders(readCatalog().vendors.map((vendor) => vendor.key), canvasTransport)]
+    const { canvasProviders, submissionProviders, warm } = createDesktopSubmissionProviders(liveGenerationRuntime)
     // P4 S2: real per-shot pricing from the live catalog (resolve lazily so pricing edits apply).
     // 调用之外按现在的目录算价（返工 / 续拍从这里走）；规划调用里用入口那一版的 `catalog.resolveShotPrice`。
     const resolveShotPrice: LiveGenerationCallCatalog['resolveShotPrice'] = (contract) => liveGenerationRuntime.current().resolveShotPrice(contract)
@@ -301,13 +323,14 @@ export async function startCapabilityCore(
       readProject: (projectId) => readWorkspaceProject(projectId, getWorkspaceRepositoryDeps()),
       resolveProjectRoot: (projectId) => resolveWorkspaceProjectDir(projectId, getWorkspaceRepositoryDeps()),
       receipts: defaults.approvalReceiptAuthority!,
-      providers: submissionProviders,
+      providers: canvasProviders,
       buildSubmission,
       // 回包只经唯一解析认：认不得的挡住原因按挡处理（fail-closed），不再白名单过滤成「放行」
       previewBlock: async (projectId, nodeId) => parseDirectorPreviewBlockReply(await requestRenderer('director.preview-blocks', { projectId, nodeIds: [nodeId] }, 10_000)),
       quote: (input) => ledgerShotPriceOf(quoteSpendLine(input).price),
       observe: observeSingleShotRun,
       notifySettled: (notice) => requestRenderer(CANVAS_SHOT_SETTLED_OP, notice, 60_000),
+      notifyWithdrawn: (notice) => requestRenderer(CANVAS_SHOTS_WITHDRAWN_OP, notice, 10_000),
     })
     installCanvasShotRuns(canvasShots)
     // 付费卡上点「生成」与「直接生成」档的策略共用这一台：把 Agent 那一次出价里的几镜交给画布（逐镜走上面那条画布单节点提交）。
@@ -466,7 +489,11 @@ export async function startCapabilityCore(
     })
     reworkProductionShotHook = reworkProductionShot
     resumeProductionBatchHook = resumeProductionBatch
-    handle = await startRpcServer({
+    // 画布已经接好。把外部 RPC 的 dispatcher / MCP 协议栈留在单独一轮加载。
+    await yieldToMain()
+    if (observation.stop !== disposeSingleShotObservationLifecycle) return
+    const { startRpcServer } = await import('./rpcServer')
+    const server = await startRpcServer({
       runTask,
       fetchTaskResult,
       isProjectOpen,
@@ -492,6 +519,11 @@ export async function startCapabilityCore(
       generationPlanning,
       onRpcActivity: authorities.onRpcActivity,
     })
+    if (observation.stop !== disposeSingleShotObservationLifecycle) {
+      void server.close()
+      return
+    }
+    handle = server
     const location = getProjectLocationState()
     const startedAt = Date.now()
     advertisedLibrary = { projectsRoot: location.path, isDefault: location.source === 'default' }
@@ -507,6 +539,7 @@ export async function startCapabilityCore(
       }
     }, HEARTBEAT_INTERVAL_MS)
     heartbeatTimer.unref?.()
+    providerWarmup = warm()
     logInfo('capability', 'rpc-listening', { port: handle.port })
     // 库路径是本机路径，只在开发终端里给人看，不落盘。
     logDevDetail('capability', `RPC 监听 127.0.0.1:${handle.port}（库 ${location.path}）`)
@@ -519,6 +552,7 @@ export async function startCapabilityCore(
 
 /** 退出清理：停心跳 + 清广告（按本实例的命名空间文件名）+ 关 server。同步触发、不抛，绝不卡退出。 */
 export function stopCapabilityCore(): void {
+  clearImmediate(providerWarmup)
   if (heartbeatTimer) {
     clearInterval(heartbeatTimer)
     heartbeatTimer = null

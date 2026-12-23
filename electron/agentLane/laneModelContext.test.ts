@@ -4,6 +4,7 @@
 // `list_models`，这句提示词没跟上：每一轮都在叫模型去调一个不存在的工具（2026-09-24 同类扫描发现）。
 import { describe, expect, it } from 'vitest'
 import { MODEL_FACING_TOOL_SPECS, modelCatalogReadSpec } from '../shared/agentCapabilities/modelFacingToolRegistry'
+import { resolveModelHandle } from '../shared/agentCapabilities/modelHandle'
 import type { LaneComposerContext } from '../shared/agentLane/laneDesktopContracts'
 import { formatLaneModelDelta, formatLaneModelIndex } from './laneModelContext'
 import { LANE_TOOL_REQUEST_TOOL_NAME } from './laneToolGroups.mjs'
@@ -37,7 +38,8 @@ describe('对用户提到模型时只说显示名，id 只给工具参数', () =
   it('默认那一行先写用户认得的名字，id 标明「仅供工具参数」；索引每个模型带显示名；规则写明只说显示名', () => {
     const text = formatLaneModelIndex(named, { text_to_image: { vendor: 'fixture', modelId: 'image-1' } })
     expect(text).toContain('图片默认（文生图）：Image One (display)（image-1@fixture——仅供工具参数）')
-    expect(text).toContain('image-1@fixture（显示名：Image One (display)）')
+    expect(text).toContain('image-1@fixture: standard*（显示名：Image One (display)）')
+    expect(text).toContain('原样抄「: 」前的完整名字')
     expect(text).toContain('只说它的显示名')
     expect(text).toContain('不要念括号里的完整名字')
   })
@@ -97,5 +99,27 @@ describe('索引、默认段、变化段印的都是完整名字（2026-11-15 �
     const removed = formatLaneModelDelta({ ...context, availableModels: [] } as unknown as LaneComposerContext, context)
     expect(removed).toContain('失效 image image-1@fixture')
     expect(formatLaneModelIndex(context)).not.toContain('nomi_request_tools')
+  })
+
+  it('照着索引抄「: 」前的完整名字回环 resolveModelHandle 100% 命中原厂商与 modelId（即使显示名含中英文冒号、括号、斜杠或换行）', () => {
+    const tricky = [
+      { ...context.availableModels![0], vendor: 'vendor-a', modelId: 'same-id', displayName: '夜景：电影感 (v2)' },
+      { ...context.availableModels![0], vendor: 'vendor-b', modelId: 'same-id', displayName: 'Pro: Studio/Alt\nNext' },
+      { ...context.availableModels![0], vendor: 'vendor-c', modelId: 'org/model-x', displayName: '含斜杠: 名称：测试' },
+    ]
+    const text = formatLaneModelIndex({ ...context, availableModels: tricky } as unknown as LaneComposerContext)
+    const modelLines = text.split('\n').filter((line) => line.includes('@') && line.includes(': ') && !line.startsWith('text ') && !line.includes('（仅供工具参数）'))
+    expect(modelLines).toHaveLength(tricky.length)
+    for (const line of modelLines) {
+      const copied = line.slice(0, line.indexOf(': '))
+      const looked = resolveModelHandle(tricky, copied)
+      expect(looked.ok, `${copied} from "${line}"`).toBe(true)
+      if (looked.ok) {
+        expect(looked.via).toBe('handle')
+        expect(tricky.some((row) => row.vendor === looked.row.vendor && row.modelId === looked.row.modelId)).toBe(true)
+      }
+      expect(copied).not.toContain('显示名')
+      expect(copied).not.toContain('\n')
+    }
   })
 })

@@ -95,7 +95,7 @@ describe('lane repeated-failure tracker', () => {
 
   // ── 2026-09-21 撞满转提问 ──────────────────────────────────────────────
 
-  it('三振/撞限之后点名 ask_user，并把上次拒收给的合法值当成选项交出去', () => {
+  it('撞限之后点名 ask_user，并把上次拒收给的合法值当成选项交出去', () => {
     const tracker = createLaneRepeatedFailureTracker();
     for (let index = 0; index < LANE_IDENTICAL_FAILURE_BLOCK; index += 1) {
       tracker.note('draft_shots', true, ['9:16', '16:9', '1:1'], { same: true });
@@ -125,6 +125,28 @@ describe('lane repeated-failure tracker', () => {
     expect(tracker.exhausted()).toEqual({ attempts: 3, allowed: ['9:16', '16:9'] });
     // 用户又说了一句话 = 回合边界：这一条和 block() 用的是同一个归零点，不许各归各的。
     tracker.reset();
+    expect(tracker.exhausted()).toBeUndefined();
+  });
+
+  it('exhausted() keeps blocked tool A attribution when unblocked tool B fails next, and falls back when newer blocked tool C succeeds', () => {
+    const tracker = createLaneRepeatedFailureTracker();
+    tracker.note('draft_shots', true, ['9:16', '16:9'], { same: true });
+    tracker.note('draft_shots', true, ['9:16', '16:9'], { same: true });
+    expect(tracker.exhausted()).toEqual({ attempts: 2, allowed: ['9:16', '16:9'] });
+
+    // An unrelated single failure on another tool must not erase draft_shots's exhausted attribution.
+    tracker.note('generate', true, WALL_FAILURE, { once: true });
+    expect(tracker.exhausted()).toEqual({ attempts: 2, allowed: ['9:16', '16:9'] });
+
+    // If a second tool also trips and later succeeds, attribution returns to draft_shots.
+    tracker.note('read_script', true, ['part-1'], { part: 1 });
+    tracker.note('read_script', true, ['part-1'], { part: 1 });
+    expect(tracker.exhausted()).toEqual({ attempts: 2, allowed: ['part-1'] });
+    tracker.note('read_script', false);
+    expect(tracker.exhausted()).toEqual({ attempts: 2, allowed: ['9:16', '16:9'] });
+
+    // Once draft_shots itself succeeds, exhausted() clears.
+    tracker.note('draft_shots', false);
     expect(tracker.exhausted()).toBeUndefined();
   });
 });

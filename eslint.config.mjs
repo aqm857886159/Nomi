@@ -1,6 +1,6 @@
 import path from 'node:path'
 import { URL } from 'node:url'
-import { compareMotionBaseline, isMotionSource, scanMotionTokens } from './scripts/lib/motionTokenScan.mjs'
+import { isMotionSource, scanMotionTokens } from './scripts/lib/motionTokenScan.mjs'
 // ESLint flat config —— 宽松起步策略：
 //   真能抓 bug 的规则设 error（红牌，阻断 CI）；风格 / any / 未用变量等存量问题
 //   设 warn（黄牌，只提示不阻断）。目标是「挡住新增的脏东西」，存量债逐步还，
@@ -774,8 +774,6 @@ const directQuitExemptionFiles = [
   'electron/update/installGate.ts',
 ]
 
-const motionBaseline = JSON.parse(fs.readFileSync(new URL('./scripts/motion-token-baseline.json', import.meta.url), 'utf8'))
-
 export default tseslint.config(
   {
     ignores: [
@@ -1097,8 +1095,8 @@ export default tseslint.config(
     // 2026-10-16 真付费验收：分镜方案整批生成直接调了 requestConfirm，绕过 owner，「直接生成」档对它完全不起作用，
     // 而且没有任何东西会红。下面这几处是允许的调用者——它们只**展示主进程已经做出的决定**，自己不判问不问：
     //   capabilityApplyHandler.ts + generationGateConfirm.ts（MCP 生成闸 / 计划门）、
-    //   promptExtractionSpendCard.ts（浏览器提取提示词：主进程每次经 confirmSpendAndMintGrant 问人，卡只展示）、
-    //   uncertainPriorTrialSpendCard.ts（试跑开新单而上一笔结果不确定：同样由主进程经 confirmSpendAndMintGrant 问人，卡只展示）、
+    //   promptExtractionSpendCard.ts（浏览器提取提示词：主进程每次按 Run 待批出价问人，卡只展示）、
+    //   uncertainPriorTrialSpendCard.ts（试跑开新单而上一笔结果不确定：同样由主进程按 Run 待批出价问人，卡只展示）、
     //   useProductionStatus.ts（制作流程门）；SpendConfirmDialog.tsx / NomiStudioApp.tsx 是 E2E 驱动桥。
     // 新增调用者 = 又一处自己决定弹不弹付费框 → 红；要么经 owner，要么先让主进程做决定、再登记进这张表。
     files: ['src/**/*.{ts,tsx}'],
@@ -1504,9 +1502,8 @@ export default tseslint.config(
               if (!isMotionSource(file)) return {}
               return {
                 Program(node) {
-                  const hits = scanMotionTokens(file, context.sourceCode.text)
-                  for (const message of compareMotionBaseline(file, hits, motionBaseline)) {
-                    context.report({ node, message })
+                  for (const { line, token } of scanMotionTokens(file, context.sourceCode.text)) {
+                    context.report({ node, loc: { line, column: 0 }, message: `${token} — use src/design/motion.ts` })
                   }
                 },
               }

@@ -36,16 +36,17 @@ export function catalogServerOptions(locale: ResultLocale): ServerOptions {
 /** tools/list 预声明 _meta.ui 的工具（name 级；nomi_read 整体广告，运行时按 target 决定是否真挂 widget frame）。 */
 export const WIDGET_TOOL_NAMES: ReadonlySet<string> = new Set(['nomi_run_start', 'nomi_read', 'nomi_operation_gate', 'nomi_operation_execute'])
 
-/** 把 tools/list 投成线上形状（字节由特征测试钉死；check:mcp-payload 量的是其中四个字段）。 */
+/** 离线与在线目录共用完整投影。 */
 function projectToolsList(locale: ResultLocale) {
   return MCP_TOOL_RESOLVER.list().map((tool) => {
-    const { name, description, inputSchema } = tool
-    const title = { title: tool.titleByLocale[locale] }
-    const projectedAnnotations = 'annotations' in tool ? tool.annotations : undefined
-    const annotations = projectedAnnotations ? { annotations: projectedAnnotations } : {}
+    const { name, description, inputSchema, outputSchema, annotations } = tool
+    const entry = {
+      name, title: tool.titleByLocale[locale], description, inputSchema,
+      ...(outputSchema && { outputSchema }), annotations,
+    }
     return WIDGET_TOOL_NAMES.has(name)
       ? {
-          name, ...title, description, inputSchema, ...annotations,
+          ...entry,
           _meta: {
             ui: { resourceUri: NOMI_LIVE_DRAFT_UI_URI },
             'openai/outputTemplate': NOMI_LIVE_DRAFT_UI_URI,
@@ -53,11 +54,11 @@ function projectToolsList(locale: ResultLocale) {
             'openai/toolInvocation/invoked': desktopT('mcp.invoked', {}, locale),
           },
         }
-      : { name, ...title, description, inputSchema, ...annotations }
+      : entry
   })
 }
 
-export function buildSkillResources(skills: readonly SkillSummaryFrame[]): Array<Record<string, string>> {
+function buildSkillResources(skills: readonly SkillSummaryFrame[]): Array<Record<string, string>> {
   return skills.flatMap(skill => {
     const uri = skillResourceUri(skill)
     return uri ? [{ uri, name: skill.name, description: skill.description, mimeType: skillFileMimeType('SKILL.md') }] : []
@@ -77,14 +78,13 @@ function buildSkillPrompts(skills: readonly SkillSummaryFrame[]): Array<Record<s
   }))
 }
 
-const STATIC_RESOURCE_LIST = MCP_APP_STATIC_RESOURCES.map(({ uri, name, description, mimeType }) => ({ uri, name, description, mimeType }))
 /** 静态资源 URI 集合：被动帧判定只查它，从同一份目录（MCP_APP_STATIC_RESOURCES）派生，不写死 URI。 */
 const STATIC_RESOURCE_URIS: ReadonlySet<string> = new Set(MCP_APP_STATIC_RESOURCES.map((resource) => resource.uri))
 
 /** 静态资源的 resources/read 回答；不是静态资源返回 undefined（交给活着的 Nomi 读技能 / 产物）。 */
-export function readStaticResource(uri: string): ReadResourceResult | undefined {
+export function readStaticResource(uri: string, locale: ResultLocale): ReadResourceResult | undefined {
   const resource = MCP_APP_STATIC_RESOURCES.find((candidate) => candidate.uri === uri)
-  return resource ? { contents: [{ uri, mimeType: resource.mimeType, text: resource.text }] } : undefined
+  return resource ? { contents: [{ uri, mimeType: resource.mimeType, text: resource.localized[locale].text }] } : undefined
 }
 
 const PASSIVE_METHODS: ReadonlySet<string> = new Set(['initialize', 'ping', 'tools/list', 'resources/list', 'resources/templates/list', 'prompts/list'])
@@ -110,7 +110,12 @@ type PassiveDiscoveryDeps = Readonly<{
 export function installPassiveDiscovery(server: Server, deps: PassiveDiscoveryDeps): void {
   server.setRequestHandler('tools/list', () => ({ tools: projectToolsList(deps.locale()) as ListToolsResult['tools'] }))
   server.setRequestHandler('resources/list', async () => {
-    const listed = [...STATIC_RESOURCE_LIST, ...buildSkillResources(await deps.readSkills())] as unknown as Resource[]
+    const locale = deps.locale()
+    const panels = MCP_APP_STATIC_RESOURCES.map(({ uri, mimeType, localized }) => {
+      const { name, description } = localized[locale]
+      return { uri, name, description, mimeType }
+    })
+    const listed = [...panels, ...buildSkillResources(await deps.readSkills())] as unknown as Resource[]
     return { resources: listed }
   })
   server.setRequestHandler('resources/templates/list', () => ({
@@ -137,7 +142,7 @@ export async function answerPassiveRequest(request: JSONRPCRequest, locale: Resu
   const server = new Server(SERVER_INFO, catalogServerOptions(locale))
   installPassiveDiscovery(server, { locale: () => locale, readSkills: async () => [] })
   server.setRequestHandler('resources/read', (read) => {
-    const fixed = readStaticResource(read.params.uri)
+    const fixed = readStaticResource(read.params.uri, locale)
     if (!fixed) throw new ResourceNotFoundError(read.params.uri)
     return fixed
   })

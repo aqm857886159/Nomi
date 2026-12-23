@@ -10,14 +10,14 @@ import type { GenerationInvocationContext } from "../shared/agentCapabilities/ge
 import type { ProductionGenerationAuthorizationEnvelopeV1 } from "../productionRun/productionGenerationAuthorization";
 import type { ProjectAgentApprovalPolicy } from "../shared/agentCapabilities/capabilityApprovalPolicy";
 
-export type { GenerationOperationState };
+
 
 /**
  * P4 S4: one shot within a multi-shot operation, projected for the MCP surface. `role` distinguishes
  * anchor (identity image) from video shot; `included` drives 试拍/分批. Present only when the operation's
  * plan has shots[]; a single-shot operation omits `shots` entirely (byte-identical to today).
  */
-export type GenerationOperationShot = Readonly<GenerationShotEnvelope & {
+type GenerationOperationShot = Readonly<GenerationShotEnvelope & {
   candidate: PlanCandidate;
   contract?: ExecutionContractV1;
 }>;
@@ -54,10 +54,19 @@ export type GenerationOperation = Readonly<{
    * （`productionGenerationPresentation.handOverMayHaveReachedProvider`）。`false` = 一个字节都没离开过这台机器、没花钱。
    */
   submissionStarted?: boolean;
+  /**
+   * 只在 `cancel` 的回话上、且这份计划交给过画布时带：停这一下之后逐镜的实情。`number` = 计划里第几镜。
+   * `alreadySent` 撤不回（这时计划**不**记成 cancelled），`notSent` 一下都没交、也不会再交。
+   */
+  stop?: Readonly<{
+    alreadySent: ReadonlyArray<Readonly<{ shotId: string; number: number }>>;
+    notSent: ReadonlyArray<Readonly<{ shotId: string; number: number }>>;
+    note: string;
+  }>;
   updatedAt: string;
 }>;
 
-export type GenerationOperationAuthorization = Readonly<{
+type GenerationOperationAuthorization = Readonly<{
   gateId: string;
   digest: string;
   envelope: ProductionGenerationAuthorizationEnvelopeV1;

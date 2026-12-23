@@ -1,3 +1,4 @@
+import { WhatsNewDialog } from '../ui/app-shell/WhatsNewDialog'
 import { UpdateDialog } from '../ui/app-shell/UpdateDialog'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -15,7 +16,9 @@ import {
   type LocalProjectSummary,
 } from './library/localProjectStore'
 import type { WorkbenchProjectPersistenceService } from './project/projectPersistenceService'
-import { useProjectLeaveAction, useProjectWindowLifecycle } from './project/useProjectWindowLifecycle'
+import {
+  releaseProjectSession, saveBeforeProjectExit, suspendProjectSession, useProjectLeaveAction, useProjectWindowLifecycle,
+} from './project/useProjectWindowLifecycle'
 import { useWorkspaceEvents } from './useWorkspaceEvents'
 import { useWorkbenchStore, type WorkspaceMode } from './workbenchStore'
 import {
@@ -59,7 +62,7 @@ import { toast } from '../ui/toast'
 import { logRendererError, logRendererWarn } from '../desktop/rendererLog'
 import { LaneCommandFailure, laneFailureText } from './ai/lane/laneCommandFailure'
 import { projectNotice, projectOperationFailureText, type UserText } from './project/projectOperationFailureText'
-import { useHasTextModel } from './library/useHasTextModel'
+import { TextModelAvailability, useHasTextModel } from './library/useHasTextModel'
 import { ApimartConnectPage } from '../ui/onboarding/ApimartConnectPage'
 import { NOMI_OPEN_APIMART_CONNECT_EVENT, openApimartConnect } from '../ui/onboarding/apimartConnectRoute'
 import { ensureTelemetryMigrated, hasSeenJourneyTour } from './onboarding/onboardingState'
@@ -144,6 +147,7 @@ export default function NomiStudioApp(): JSX.Element {
   const navigate = useNavigate()
   const location = useLocation()
   useComposerResidentData() // 生成框要用的目录 / 默认模型 / 提示词库：启动后后台载进内存，点卡只读内存
+  const chooseProject = React.useRef<(() => void) | null>(null)
   const [view, setView] = React.useState<AppView>('library')
   const [feedback, setFeedback] = React.useState<{ projectId: string | null; message: string } | null>(null)
   const report = React.useCallback((projectId: string | null, message: UserText) => notify({ identity: `project:${projectId ?? 'library'}`, reason: 'operation', level: 'inline', message, type: 'error', present: (value) => setFeedback({ projectId, message: value }) }), [])
@@ -178,7 +182,7 @@ export default function NomiStudioApp(): JSX.Element {
     browserOpenedRef.current = browserOpened
   }, [browserOpened])
 
-  useProjectWindowLifecycle()
+  useProjectWindowLifecycle(activeProject?.id)
 
   // 素材面收敛一次性迁移（幂等）：旧素材盒 localStorage 提示词卡并入主提示词库；同步迁移 0.24 遥测本地标记。
   React.useEffect(() => {
@@ -298,11 +302,7 @@ export default function NomiStudioApp(): JSX.Element {
 
   const hydrateProject = React.useCallback(
     async (projectId: string, options: { replaceUrl?: boolean } = {}) => {
-      // This call synchronously invokes Surface suspend. Its ACK is deliberately
-      // the first await: neither a lazy import nor readLocalProjectAsync may run
-      // while the outgoing project's main route is still executable.
       markProjectOpenStart()
-      const surfaceEpoch = projectSurface.beginHydration()
       const hydrationSequence = ++hydrationSequenceRef.current
       hydratingProjectRef.current = true
       // The old/new Canvas must not accept user writes between disk hydration
@@ -311,9 +311,8 @@ export default function NomiStudioApp(): JSX.Element {
       setView('library')
       setFeedback(null)
       try {
-        await surfaceEpoch.waitUntilSuspended()
+        const surfaceEpoch = await suspendProjectSession(projectSurface, () => hydrationSequence === hydrationSequenceRef.current)
         surfaceEpoch.assertCurrent()
-        if (laneClient.context()) await laneClient.close()
         abandonPendingCanvasWrite()
         clearCommittedProposal()
         const { module, service } = await ensureProjectPersistenceService()
@@ -459,13 +458,13 @@ export default function NomiStudioApp(): JSX.Element {
   const playJourneyTour = React.useCallback(() => {
     setJourneyTourControllerMounted(true)
     void (async () => {
-      const [{ DEMO_PROJECT_NAME, DEMO_PROJECT_SEED_KEY }, { useJourneyTourStore }] = await Promise.all([
+      const [{ getDemoProjectName, DEMO_PROJECT_SEED_KEY }, { useJourneyTourStore }] = await Promise.all([
         import('./onboarding/demoProject'),
         import('./onboarding/journeyTourStore'),
       ])
       const result = await createAndOpenProject({
         workspaceMode: 'creation',
-        name: DEMO_PROJECT_NAME,
+        name: getDemoProjectName(),
         seedKey: DEMO_PROJECT_SEED_KEY,
       })
       if (result.opened) useJourneyTourStore.getState().start()
@@ -493,10 +492,7 @@ export default function NomiStudioApp(): JSX.Element {
         platform: getDesktopBridge()?.platform,
         confirm: confirmDialog,
         isActive: (projectId) => activeProjectIdRef.current === projectId,
-        releaseActive: async () => {
-          await projectSurface.releaseCurrent()
-          if (laneClient.context()) await laneClient.close()
-        },
+        releaseActive: () => releaseProjectSession(projectSurface),
         leaveToLibrary: () => {
           activeProjectIdRef.current = null
           setActiveProject(null)
@@ -610,17 +606,14 @@ export default function NomiStudioApp(): JSX.Element {
   const leaveProject = React.useCallback(async () => {
     const unbindPersistence = projectPersistenceUnbindRef.current
     try {
-      const { persistActiveWorkbenchProjectNow } = await import('./project/workbenchProjectSession')
-      await persistActiveWorkbenchProjectNow()
-      await unbindPersistence?.()
+      await saveBeforeProjectExit(unbindPersistence)
     } catch (error: unknown) {
       setActiveProject((project) => project ? { ...project } : project)
       throw error
     }
     if (projectPersistenceUnbindRef.current === unbindPersistence) projectPersistenceUnbindRef.current = null
     try {
-      await projectSurface.releaseCurrent()
-      if (laneClient.context()) await laneClient.close()
+      await releaseProjectSession(projectSurface)
     } catch (error: unknown) {
       logRendererError('project-release-failed', error)
       return
@@ -687,6 +680,7 @@ export default function NomiStudioApp(): JSX.Element {
   const viewContent =
     view === 'library' ? (
       <ProjectLibraryPage
+        chooseProjectRef={chooseProject}
         projectFeedback={feedback}
         onOpenProject={openProject}
         onDeleteProject={deleteProject}
@@ -709,7 +703,7 @@ export default function NomiStudioApp(): JSX.Element {
             <React.Suspense fallback={<GenerationCanvasLoading />}>
               {/* relative 包一层:S2b 计划 overlay 与画布同坐标系,且不喂巨壳 */}
               <div className={cn('relative w-full h-full')}>
-                <GenerationCanvas />
+                <TextModelAvailability value={hasTextModel}><GenerationCanvas /></TextModelAvailability>
                 {/* P4 S5 画布落地 host（跟着画布常驻）：poll 活跃多镜 Run 喂占位三态 + 进度通知 + 删节点上报 detach。 */}
                 <ProductionCanvasLandingHost projectId={activeProject?.id ?? null} />
                 {/* 拆解面板宿主：为占着右槽的源视频渲染就近停靠面板（互斥共占，收起态状态留槽不丢）。 */}
@@ -762,6 +756,9 @@ export default function NomiStudioApp(): JSX.Element {
       <ConfirmDialogHost />
       <FeedbackShareHost />
       <UpdateDialog />
+      <WhatsNewDialog {...(view === 'studio' && activeProject
+        ? { openCanvas: () => useWorkbenchStore.getState().setWorkspaceMode('generation') }
+        : { chooseProject: () => chooseProject.current?.() })} />
       <SpendConfirmHost />
     </>
   )

@@ -530,6 +530,21 @@ test('慢测试不进相关单测：pre-push-contracts 与重 parity 矩阵被�
   for (const file of Object.keys(SLOW_TEST_FILES)) assert.ok(fs.existsSync(path.join(repoRoot, file)), `SLOW_TEST_FILES 里的 ${file} 已不存在`)
 })
 
+test('慢变异门岗自检不进相关单测，且仍由 gates:contracts 执行', () => {
+  const contractTokens = new Set(pkg.scripts['gates:contracts'].split(/\s+/))
+  const cases = [
+    ['scripts/check-mcp-operation-constructible.mjs', 'scripts/check-mcp-operation-constructible.node-test.mjs', 'check:mcp-operation-constructible'],
+    ['scripts/check-verb-host-conformance.mjs', 'scripts/check-verb-host-conformance.node-test.mjs', 'check:verb-host-conformance'],
+    ['scripts/check-model-face-frozen.mjs', 'scripts/check-model-face-frozen.node-test.mjs', 'check:model-face-frozen'],
+  ]
+  for (const [gateFile, testFile, scriptName] of cases) {
+    const selection = relatedTests([gateFile], { root: repoRoot })
+    assert.ok(!selection.node.includes(testFile), `${testFile} 不应进入 test:related`)
+    assert.ok(selection.skipped.some((item) => item.file === testFile && item.reason.includes(scriptName)), `skipped 原因应注明 ${scriptName}`)
+    assert.ok(contractTokens.has(scriptName), `package.json gates:contracts 必须继续包含 ${scriptName}`)
+  }
+})
+
 test('必红：假慢测试（永不退出）→ 到上限被终止、**非零**、note 照实写「超时，结果未知」并点名文件；真红的测试照样红', async (t) => {
   // 2026-12-05 复盘（docs/engineering/direction-checks/2026-12-05-pre-push-timeout-soft-pass.md）：以前这里断言「超时不算红」，
   // 把「没跑完」写成了通过。超时是「不知道」，不是「过了」——推送前不知道就不放行，照实说结果未知。

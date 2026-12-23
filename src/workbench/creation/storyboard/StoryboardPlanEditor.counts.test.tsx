@@ -13,3 +13,13 @@ it.each(['zh-CN', 'en'])('keeps the live result next to Generate Remaining even 
   expect(text).toContain(locale === 'en' ? 'Done 7 · 5 failed' : '已完成 7 · 失败 5')
   expect(text).toContain(i18n.t('storyboardEditor.footer.generateRemaining'))
 })
+
+it('omits empty exclusions and keeps the batch result visible', () => {
+  const footer = (progress: string) => renderToStaticMarkup(<StoryboardPlanEditorFooter progress={progress}
+    done={0} failed={0} onBack={vi.fn()} onGenerate={vi.fn()} busy={false} runnableCount={2} />)
+  const ready = footer('')
+  expect(ready).not.toContain('data-storyboard-progress')
+  expect(ready).toContain('data-batch-counts')
+  expect(ready).toContain('data-storyboard-batch')
+  expect(footer('1 缺参考')).toContain('data-storyboard-progress="true">1 缺参考</span>')
+})

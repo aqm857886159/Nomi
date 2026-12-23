@@ -91,7 +91,7 @@ const NO_CANVAS = Object.freeze({ persistRevision: '', nodes: Object.freeze([]),
  * to the canvas nodes here would re-render the whole panel on every node drag.
  * Members and names come from the same resolver the send path uses.
  */
-export function useResidentTimelineMembers(surface: ResidentSurface): readonly ResidentSelectionMember[] {
+function useResidentTimelineMembers(surface: ResidentSurface): readonly ResidentSelectionMember[] {
   const timeline = useWorkbenchStore((state) => state.timeline)
   const selectedTimelineClipIds = useWorkbenchStore((state) => state.selectedTimelineClipIds)
   const selectedTextClipId = useWorkbenchStore((state) => state.selectedTextClipId)

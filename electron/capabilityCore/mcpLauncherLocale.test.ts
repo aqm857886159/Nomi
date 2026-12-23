@@ -70,7 +70,7 @@ function harness(getLocale: () => 'zh-CN' | 'en') {
     send: (m) => frames.push(m as RpcMessage),
     invoke: (async (method: string, params: Record<string, unknown>) => {
       forwarded.push(JSON.parse(JSON.stringify(params)))
-      if (method === 'models.list') return { models: [{ vendor: 'apimart', modelKey: 'seedream', label: 'Seedream', kind: 'image', keyStatus: 'ok', statusReason: desktopT('catalog.usable', {}, 'zh-CN'), references: { image: false, video: false, audio: false, multiImage: false, referenceModes: [] } }] }
+      if (method === 'models.list') return { models: [{ model: 'seedream@apimart', label: 'Seedream', kind: 'image', keyStatus: 'ok', statusReason: desktopT('catalog.usable', {}, 'zh-CN'), references: { image: false, video: false, audio: false, multiImage: false, referenceModes: [] } }] }
       throw new Error(`unexpected ${method}`)
     }) as McpTransport['invoke'],
     isAppOpen: () => true,

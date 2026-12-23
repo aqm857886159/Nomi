@@ -339,7 +339,7 @@ it('forces running=false on historical and crashed turns when projection.running
     { kind: 'user', text: '历史轮' },
     { kind: 'thinking', label: '思考中', meta: '', streaming: true },
     tool('edit_timeline', 'input-available'),
-    { kind: 'error', reason: zhAgentPanelV4.capErrSurfaceAuthoritySummary, failure: { code: 'surface_authority_denied', recoveryAction: 'feedback', targetSurface: 'preview' } },
+    { kind: 'error', reason: zhAgentPanelV4.capErrSurfacePortStaleSummary, failure: { code: 'surface_port_stale', recoveryAction: 'feedback', targetSurface: 'preview' } },
     { kind: 'user', text: '新一轮' },
     { kind: 'thinking', label: '思考中', meta: '', streaming: true },
     tool('read_timeline', 'input-available'),
@@ -357,7 +357,7 @@ it('forces running=false on historical and crashed turns when projection.running
   const errorItem = liveCollapsed.find(item => item.kind === 'error')
   expect(errorItem).toMatchObject({
     kind: 'error',
-    reason: zhAgentPanelV4.capErrSurfaceAuthoritySummary,
-    failure: { code: 'surface_authority_denied', recoveryAction: 'feedback', targetSurface: 'preview' },
+    reason: zhAgentPanelV4.capErrSurfacePortStaleSummary,
+    failure: { code: 'surface_port_stale', recoveryAction: 'feedback', targetSurface: 'preview' },
   })
 })

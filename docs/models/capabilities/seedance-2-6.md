@@ -27,7 +27,7 @@
 | 清晰度 480p / 2k / 2160p | `Values such as 480p, 2k, and 2160p are not supported and synchronously return HTTP 400.` | 不露出 | `reason:模型无效`（选项里就没有这几档） |
 | 时长 4–30 | `4 ~ 30: a specific duration` / `When omitted, a 5-second video is generated.` | 露出 | `param:t2v+first+firstlast+omni+extend/duration=4..30@5` |
 | 编辑：时长不发（平台补 -1） | `Video editing (edit) only accepts -1 or omission; omission is treated as -1` | 不露出 | `absent:edit/duration` `reason:模型无效`（编辑时只有一个合法值，不发由平台补） |
-| 时长 -1（模型自选，按 30 秒预扣） | `-1: the model decides the duration automatically` / `duration: -1, or edit with omitted duration, reserves 30 seconds` | 待定 | `pending:数字控件没有「自动」这一档，需要新的控件形状（和 2.5 同一个缺口）；其余方式不受影响` |
+| 时长 -1（模型自选，按 30 秒预扣） | `-1: the model decides the duration automatically` / `duration: -1, or edit with omitted duration, reserves 30 seconds` | 露出 | `auto:t2v+first+firstlast+omni+extend/duration=-1`（时长控件里的「自动」档，选中发 -1；估价按最长 30 秒给上限「≤」） |
 | 生成音频 generate_audio | `Whether to generate audio. The field name audio is also accepted.` / `true: video with audio (default)` | 露出 | `param:*/generate_audio=bool@true` |
 | 别名 audio | `The field name audio is also accepted. This is separate from the reference audio in audio_urls.` | 不露出 | `absent:audio` `reason:同一件事` |
 | 返回尾帧 return_last_frame | `Set to true to also return a last-frame image after success at data.result.last_frame_url` | 露出 | `param:*/return_last_frame=bool@false` |
@@ -58,7 +58,7 @@
 | 联网搜索 web_search | 直接用（控件）+ 要改（花钱估算） | 档案加开关；价目行 `unquotableFlags: ["web_search"]`（`priceSnapshotNormalize.ts` 的 `VERIFIED_PER_SECOND` 登记） | L3（参数面板，同 FLUX 3「联网检索」） | 计费文档没写联网搜索收不收费：关着（官方默认）照常估价，打开就「估不出」，不猜 |
 | 按秒估价 | 要改（花钱估算） | `priceSnapshotNormalize.ts` 的 `VERIFIED_PER_SECOND` 登记 `seedance-2-6`；`vendorPriceRequest.ts` 按线上型号登记不改价的键 | — | 价目带 `billing_tiers`，不登记就整行「分档」估不出。文档：提交时按清晰度每秒价预扣，成功后按 completion_tokens 结算；三档每秒价正好等于 token 单价 × 16:9 标准画幅每秒 token 数，所以约数 = 预扣额。参考图只给下限，带参考视频「估不出」（换 input 档，输入秒数怎么算文档没写） |
 | 首帧 / 尾帧估价 | 要改（花钱估算） | `vendorPriceRequest.ts` 给 `seedance-2-6` 登记 `image_with_roles` 不改价 | L1（节点参考条） | 计费因素只有清晰度、秒数、参考视频；首帧 / 尾帧请求出约数 |
-| 时长 -1 | 待定 | 要新控件形状 | — | 同 2.5 |
+| 时长 -1 | 直接用（控件）+ 要改（花钱估算） | 时长控件声明 `autoValue: -1`，控件里多一档「自动」；估价按 max 30 秒出上限「≤」 | L1（底栏时长 chip） | 同 2.5 |
 | 样片 | 不露出 · 模型无效 | — | — | 文档明写 400，没有样片行 |
 
 ## 调用、价格、限制
@@ -76,6 +76,5 @@
 ## 汇总
 
 - 能力 32 项。
-- 露出 21 项：现有直接用 18 项，要改 3 项（清晰度三档按秒估价、首帧 / 尾帧（image_with_roles）估价、联网搜索开着时不报价——都在花钱估算，改的是价目登记，不加特例分支）。
+- 露出 22 项：现有直接用 18 项，要改 4 项（清晰度三档按秒估价、首帧 / 尾帧（image_with_roles）估价、联网搜索开着时不报价——都在花钱估算，改的是价目登记，不加特例分支；时长「自动」档按最长 30 秒出上限）。
 - 不露出 9 项：同一件事 5 项，模型无效 3 项，现在做不到 1 项（私有素材库）。管道 1 项（model）。
-- 待定 1 项：时长 -1（同 2.5，要新控件形状）。

@@ -9,6 +9,7 @@
 // 只读 meta（hasArchetypeArrayReferences 的口径）会把连线来的图当不存在 → 误拦。
 import type { ArchetypeMode, ArchetypeReferenceSlotKind } from '../../../../../electron/shared/modelArchetypes'
 import { readArchetypeArray, referenceSlotStorage } from './archetypeMeta'
+import i18n from '../../../../i18n'
 import { translateModelDisplayText } from '../../../../i18n/modelDisplayText'
 
 /** 未满足跨槽依赖的槽 + 它缺的伴随项（析取：任一即可）。标签已本地化，可直接进文案。 */
@@ -82,6 +83,18 @@ export function unmetReferenceDependency(
         .map((kind) => mode.slots.find((s) => s.kind === kind)?.label)
         .filter((label): label is string => Boolean(label))
         .map(translateModelDisplayText),
+    }
+  }
+  for (const slot of mode.slots) {
+    const banned = slot.excludes?.filter((kind) => filledKinds.has(kind)) ?? []
+    if (!slot.excludes?.length || !filledKinds.has(slot.kind) || banned.length === 0) continue
+    const names = [slot.kind, ...banned]
+      .map((kind) => mode.slots.find((candidate) => candidate.kind === kind)?.label)
+      .filter((label): label is string => Boolean(label))
+      .map(translateModelDisplayText)
+    return {
+      slotLabel: names.join(i18n.t('generationCommon.composer.companionOr')),
+      companionLabels: [i18n.t('generationCommon.composer.referencePickOneSide')],
     }
   }
   return null

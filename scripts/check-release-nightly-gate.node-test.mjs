@@ -44,11 +44,13 @@ function fixture(reds = [], waivers = [], walks = eight) {
     path: '.github/workflows/nightly-walkthroughs.yml', head_repository: { full_name: repository },
     event: 'schedule', status: 'completed', conclusion: reds.length ? 'failure' : 'success',
   }
+  const jobStart = '2026-12-20T06:00:00Z'
+  const jobEnd = '2026-12-20T06:30:00Z'
   const receipt = { sha: candidateSha, run: String(run.id), attempt: '1' }
   const expected = [{ batch: '0', walks }, { batch: 'packaged-mac', walks: [packaged] }, { batch: 'perf-smoke', walks: [perf] }]
-  const manifests = expected.map((entry) => ({ ...receipt, ...structuredClone(entry) }))
+  const manifests = expected.map((entry) => ({ ...receipt, time: '2026-12-20T06:01:00Z', ...structuredClone(entry) }))
   const sentinels = expected.map(({ batch, walks }) => ({
-    ...receipt, batch, result: walks.some((walk) => reds.includes(walk)) ? 'failure' : 'success',
+    ...receipt, time: '2026-12-20T06:29:00Z', batch, result: walks.some((walk) => reds.includes(walk)) ? 'failure' : 'success',
   }))
   const rows = expected.flatMap(({ batch, walks }) => walks.map((walk) => ({
     batch, walk, status: reds.includes(walk) ? 1 : 0, seconds: 9, log: 'walk.log',
@@ -56,6 +58,7 @@ function fixture(reds = [], waivers = [], walks = eight) {
   function job(name, conclusion, step) {
     return {
       name, run_id: run.id, run_attempt: run.run_attempt, head_sha: candidateSha, status: 'completed', conclusion,
+      started_at: jobStart, completed_at: jobEnd,
       steps: [{ name: step, status: 'completed', conclusion }],
     }
   }
@@ -298,9 +301,11 @@ test('#1924 §1 — green Nightly still BLOCKs #2070 and every other unmerged PR
   }
 })
 
-test('0.25 without a checkup receipt — BLOCK even on green', () => {
+test('0.25 without a checkup receipt — BLOCK even on green', (t) => {
+  const tmpDir = makeTempDir('nomi-release-gate-no-checkup-')
+  t.after(() => cleanupTestTemp(tmpDir))
   assert.throws(() => checkReleaseNightly({
-    ...fixture(), releaseTag: 'v0.25.0', blockerFile: resolved, gh: () => assert.fail('unexpected GitHub call'),
+    ...fixture(), releaseTag: 'v0.25.0', releaseDir: tmpDir, blockerFile: resolved, gh: () => assert.fail('unexpected GitHub call'),
   }), /Missing.*0\.25-checkup\.json/)
 })
 
@@ -357,12 +362,12 @@ test('missing or unreadable major.minor manifest fails closed', (t) => {
     ...fixture(), releaseTag: 'v0.25.1', releaseDir: tmpDir,
   }), /Unreadable checkup receipt.*0\.25-checkup\.json/)
 
-  // CLI exits non-zero when versioned manifest is missing
-  const cleanEnv = { ...process.env, RC_SHA: candidateSha, REPOSITORY: repository, RELEASE_TAG: 'v0.25.1' }
+  // CLI exits non-zero when versioned manifest is missing (use an unreleased synthetic tag so live docs/release/ never couples to this test)
+  const cleanEnv = { ...process.env, RC_SHA: candidateSha, REPOSITORY: repository, RELEASE_TAG: 'v99.0.1' }
   delete cleanEnv.BLOCKER_MANIFEST
   const cli = spawnSync(process.execPath, [gateScript], { encoding: 'utf8', env: cleanEnv })
   assert.notEqual(cli.status, 0)
-  assert.match(cli.stderr, /Missing blocker manifest.*0\.25-blockers\.json/)
+  assert.match(cli.stderr, /Missing blocker manifest.*99\.0-blockers\.json/)
 })
 
 test('manifest filename or release tag mismatch fails closed', (t) => {
@@ -530,4 +535,76 @@ test('the checked job and step names still match the Nightly producer', () => {
     assert.equal(job.name.replace('${{ matrix.batch }}', '0'), expectedJobs[index].name)
     assert.ok(job.steps.some((s) => s.name === expectedJobs[index].steps[0].name))
   }
+})
+
+test('mixed-attempt rerun --failed passes only when each batch artifact matches its job window', () => {
+  const input = fixture()
+  input.run.run_attempt = 4
+  for (const job of input.jobs) job.run_attempt = 4
+  // Carried-over batch 0 from attempt 1
+  input.manifests[0].attempt = '1'
+  input.sentinels[0].attempt = '1'
+  input.manifests[0].time = '2026-12-20T06:08:20Z'
+  input.sentinels[0].time = '2026-12-20T07:27:40Z'
+  input.jobs[0].started_at = '2026-12-20T06:08:14Z'
+  input.jobs[0].completed_at = '2026-12-20T07:27:45Z'
+  // Carried-over packaged-mac from attempt 2
+  input.manifests[1].attempt = '2'
+  input.sentinels[1].attempt = '2'
+  input.manifests[1].time = '2026-12-20T07:30:18Z'
+  input.sentinels[1].time = '2026-12-20T07:33:20Z'
+  input.jobs[1].started_at = '2026-12-20T07:30:12Z'
+  input.jobs[1].completed_at = '2026-12-20T07:33:24Z'
+  // Re-run perf-smoke in attempt 4
+  input.manifests[2].attempt = '4'
+  input.sentinels[2].attempt = '4'
+  input.manifests[2].time = '2026-12-20T09:02:40Z'
+  input.sentinels[2].time = '2026-12-20T09:47:20Z'
+  input.jobs[2].started_at = '2026-12-20T09:02:34Z'
+  input.jobs[2].completed_at = '2026-12-20T09:47:28Z'
+
+  const ok = evaluateNightlyGate(input)
+  assert.equal(ok.ok, true, ok.errors.join('\n'))
+
+  const stale = structuredClone(input)
+  stale.manifests[2].attempt = '1'
+  stale.sentinels[2].attempt = '1'
+  stale.manifests[2].time = '2026-12-20T06:10:00Z'
+  stale.sentinels[2].time = '2026-12-20T07:02:00Z'
+  assert.equal(evaluateNightlyGate(stale).ok, false)
+
+  const mismatched = structuredClone(input)
+  mismatched.manifests[0].attempt = '4'
+  mismatched.sentinels[0].attempt = '1'
+  assert.equal(evaluateNightlyGate(mismatched).ok, false)
+
+  const future = structuredClone(input)
+  future.manifests[0].attempt = '5'
+  future.sentinels[0].attempt = '5'
+  assert.equal(evaluateNightlyGate(future).ok, false)
+
+  const missingTimestamp = structuredClone(input)
+  delete missingTimestamp.sentinels[0].time
+  assert.equal(evaluateNightlyGate(missingTimestamp).ok, false)
+
+  const missingJobWindow = structuredClone(input)
+  delete missingJobWindow.jobs[0].completed_at
+  assert.equal(evaluateNightlyGate(missingJobWindow).ok, false)
+
+  const manifestAfterJob = structuredClone(input)
+  manifestAfterJob.manifests[0].time = '2026-12-20T07:29:00Z'
+  assert.equal(evaluateNightlyGate(manifestAfterJob).ok, false)
+
+  const sentinelBeforeJob = structuredClone(input)
+  sentinelBeforeJob.sentinels[0].time = '2026-12-20T06:06:00Z'
+  assert.equal(evaluateNightlyGate(sentinelBeforeJob).ok, false)
+
+  const invertedOrder = structuredClone(input)
+  invertedOrder.manifests[0].time = '2026-12-20T07:00:01Z'
+  invertedOrder.sentinels[0].time = '2026-12-20T07:00:00Z'
+  assert.equal(evaluateNightlyGate(invertedOrder).ok, false)
+
+  const offsetTimestamp = structuredClone(input)
+  offsetTimestamp.manifests[0].time = '2026-12-20T14:08:20+08:00'
+  assert.equal(evaluateNightlyGate(offsetTimestamp).ok, false)
 })

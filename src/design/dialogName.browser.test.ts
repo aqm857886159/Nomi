@@ -6,6 +6,7 @@ import { createRequire } from 'node:module'
 import { AxeBuilder } from '@axe-core/playwright'
 import { chromium, type Page } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { enTimelineEditor } from '../i18n/locales/timelineEditor'
 
 // 弹窗的读屏名字由外壳给（Mantine Modal.Title → aria-labelledby），在真浏览器里用真组件量：
 // · axe-core 的 aria-dialog-name 规则：对话框必须有名字；
@@ -32,25 +33,66 @@ import { DesignModal } from './src/design/overlays';
 import { SkillDetail } from './src/workbench/skillLibrary/SkillDetail';
 import { SpendConfirmDialog } from './src/workbench/generationCanvas/spend/SpendConfirmDialog';
 import { useSpendConfirmStore } from './src/workbench/generationCanvas/spend/spendConfirm';
-import { UpdateDialogCard } from './src/ui/app-shell/UpdateDialog';
+import { UpdateDialog, UpdateDialogCard } from './src/ui/app-shell/UpdateDialog';
+import { openUpdateDialog, useUpdateStore } from './src/ui/app-shell/updateStore';
+import { TimelineShortcutsDialog } from './src/workbench/timeline/TimelineShortcutsDialog';
+import { NodePointerReturnToChat } from './src/workbench/ai/pointer/NodePointerGroup';
+import { useNodePointerStore } from './src/workbench/ai/pointer/nodePointerStore';
+import { SettingsDialog } from './src/workbench/settings/SettingsDialog';
+import { ModelSettingsDetailDialog } from './src/ui/onboarding/ModelSettingsDetailDialog';
+import { NomiColorSchemeContext } from './src/theme/colorScheme';
+import { showcaseFromVersionNotes } from './electron/shared/releaseShowcase'
 const nop = () => undefined;
 const skill = { id: 'skill:name-census', title: ${JSON.stringify(SKILL_TITLE)}, description: 'Cut on action, keep the axis.', source: 'https://example.com/skill',
   body: '## Steps\\n\\nKeep the axis.', illustration: false, license: 'MIT', author: 'https://github.com/someone/skill',
   skill: { name: 'name-census', directoryName: 'name-census', label: 'name-census', description: null, author: null, stageLabels: [], isPlaybook: false,
     neededProviders: [], manifestError: null, origin: 'user', packageVersion: '1', contentHash: 'fixture' } };
 const digest = { title: 'Projects and assets stay on your computer', groups: [{ heading: 'New', items: ['One'] }], hiddenGroups: 0 };
+function ShortcutScene() {
+  const [opened, setOpened] = React.useState(false);
+  return <div data-workspace-input-active="true" data-shortcut-surface="canvas">
+    <NodePointerReturnToChat />
+    <button onClick={() => setOpened(true)}>Help</button>
+    <TimelineShortcutsDialog opened={opened} onClose={() => setOpened(false)} />
+    <button onClick={openUpdateDialog}>Update</button>
+    <UpdateDialog />
+  </div>;
+}
+function SettingsScene() {
+  const [settings, setSettings] = React.useState(true);
+  const [detail, setDetail] = React.useState(true);
+  const [back, setBack] = React.useState(0);
+  React.useEffect(() => {
+    const handler = () => setBack(n => n + 1);
+    window.addEventListener('nomi-model-settings-back', handler);
+    return () => window.removeEventListener('nomi-model-settings-back', handler);
+  }, []);
+  return <NomiColorSchemeContext.Provider value={{ colorScheme: 'light' }}>
+    {settings && <SettingsDialog onClose={() => setSettings(false)} />}
+    {detail && <ModelSettingsDetailDialog label="Detail" escapeAction={back ? 'close' : 'back'} onClose={() => setDetail(false)}>
+      <button data-nomi-escape-owner="true" onKeyDown={e => e.currentTarget.removeAttribute('data-nomi-escape-owner')}>Editor</button>
+      <output>{back}</output>
+    </ModelSettingsDetailDialog>}
+  </NomiColorSchemeContext.Provider>;
+}
 function Scene({ scene }) {
+  if (scene === 'keyboard') return <ShortcutScene />;
+  if (scene === 'settings') return <SettingsScene />;
   if (scene === 'plain') return <DesignModal opened onClose={nop} title="Plain title"><p>Body</p></DesignModal>;
   if (scene === 'slot') return <DesignModal opened onClose={nop} title="Slot title"
     header={(title) => <span className="flex items-center gap-2"><span aria-hidden="true">*</span><span>{title}<span>Subtitle beside the name</span></span></span>}><p>Body</p></DesignModal>;
   if (scene === 'skill') return <SkillDetail entry={skill} onClose={nop} onAddToChat={nop} onExport={nop} onDelete={nop} />;
-  if (scene === 'update') return <UpdateDialogCard view="available" version="0.25.0" digest={digest} releaseUrl={null} canAutoInstall onClose={nop} />;
+  if (scene === 'update') return <UpdateDialogCard view="available" showcase={showcaseFromVersionNotes({ version: '0.25.0', zh: digest, en: digest, platforms: null })} releaseUrl={null} canAutoInstall onClose={nop} />;
   if (scene.startsWith('spend-')) return <SpendConfirmDialog />;
   if (scene === 'nameless') return <div role="dialog" aria-modal="true"><p>No name at all</p></div>;
   return null;
 }
 window.__mount = async (scene) => {
   await i18n.changeLanguage('en');
+  if (scene === 'keyboard') {
+    useNodePointerStore.getState().setReturnTo({ surface: 'generation', nodeId: 'n1', label: 'Shot' });
+    useUpdateStore.setState(({ updater }) => ({ updater: { ...updater, phase: 'available', latestVersion: '0.25.0' } }));
+  }
   const agentTitle = i18n.t('runtime.capability.generationGateTitle');
   if (scene === 'spend-agent') void useSpendConfirmStore.getState().requestConfirm({ title: agentTitle, message: 'This will generate 1 image.', source: 'agent', kind: 'generation' });
   if (scene === 'spend-long') void useSpendConfirmStore.getState().requestConfirm({ title: ${JSON.stringify(LONG_TITLE)}, message: 'Confirm this draft.', source: 'user', kind: 'generation' });
@@ -78,12 +120,78 @@ async function mount(scene: string): Promise<{ page: Page; expected: string | nu
   await page.setContent('<main id="root"></main>')
   await page.addScriptTag({ content: script })
   await page.evaluate((name) => (window as unknown as { __mount: (s: string) => Promise<void> }).__mount(name), scene)
-  await page.locator('[role="dialog"]').first().waitFor({ state: 'visible', timeout: 15_000 })
+  await page.locator(scene === 'keyboard' ? '[data-node-pointer-return]' : '[role="dialog"]').first().waitFor({ state: 'visible', timeout: 15_000 })
   const expected = await page.evaluate(() => (window as unknown as { __expected: string | null }).__expected)
   return { page, expected, errors }
 }
 
 const closePage = (page: Page): Promise<void> => page.context().close()
+
+describe('Escape ownership', () => {
+  it.each(['Help', 'Update'])('%s traps focus, returns it and leaves Back to chat for the next Escape', async (name) => {
+    const { page, errors } = await mount('keyboard')
+    try {
+      const trigger = page.getByRole('button', { name, exact: true })
+      const dialog = page.getByRole('dialog')
+      const back = page.locator('[data-node-pointer-return]')
+      expect(await dialog.count()).toBe(0)
+      await trigger.click()
+      await expect.poll(() => dialog.evaluate(el => el.contains(document.activeElement))).toBe(true)
+      await page.keyboard.press('Tab')
+      expect(await dialog.evaluate(el => el.contains(document.activeElement))).toBe(true)
+      await page.keyboard.press('Escape')
+      await dialog.waitFor({ state: 'hidden' })
+      expect(await trigger.evaluate(el => document.activeElement === el)).toBe(true)
+      if (name === 'Help') {
+        await trigger.click()
+        await expect.poll(() => dialog.evaluate(el => el.contains(document.activeElement))).toBe(true)
+        await page.keyboard.press('?')
+        await dialog.waitFor({ state: 'hidden' })
+      }
+      await trigger.dispatchEvent('keydown', { key: 'Escape', isComposing: true })
+      expect(await back.count()).toBe(1)
+      await page.keyboard.press('Escape')
+      await back.waitFor({ state: 'detached' })
+      expect(errors).toEqual([])
+    } finally { await closePage(page) }
+  }, 30_000)
+
+  it('closes only the upper dialog when both listen for native Escape', async () => {
+    const { page, errors } = await mount('keyboard')
+    try {
+      const dialogs = page.getByRole('dialog')
+      await page.getByRole('button', { name: 'Help', exact: true }).click()
+      await dialogs.waitFor()
+      await page.getByRole('button', { name: 'Update', exact: true }).click()
+      await dialogs.nth(1).waitFor()
+      await page.keyboard.press('Escape')
+      await expect.poll(() => dialogs.count()).toBe(1)
+      expect(await dialogs.getByRole('heading').textContent()).toBe(enTimelineEditor.shortcuts.title)
+      await page.keyboard.press('Escape')
+      await dialogs.waitFor({ state: 'hidden' })
+      expect(await page.locator('[data-node-pointer-return]').count()).toBe(1)
+      expect(errors).toEqual([])
+    } finally { await closePage(page) }
+  }, 30_000)
+
+  it('lets the editor, detail Back and detail close consume one Escape each', async () => {
+    const { page, errors } = await mount('settings')
+    try {
+      const detail = page.getByRole('dialog', { name: 'Detail' })
+      await detail.getByText('Editor').click()
+      await page.keyboard.press('Escape')
+      expect(await detail.locator('output').textContent()).toBe('0')
+      await page.keyboard.press('Escape')
+      await expect.poll(() => detail.locator('output').textContent()).toBe('1')
+      await page.keyboard.press('Escape')
+      await detail.waitFor({ state: 'hidden' })
+      expect(await page.getByRole('dialog').count()).toBe(1)
+      await page.keyboard.press('Escape')
+      await page.getByRole('dialog').waitFor({ state: 'detached' })
+      expect(errors).toEqual([])
+    } finally { await closePage(page) }
+  }, 30_000)
+})
 
 type Labelled = { text: string; ariaLabel: string | null } | null
 async function labelledTargets(page: Page): Promise<Labelled[]> {

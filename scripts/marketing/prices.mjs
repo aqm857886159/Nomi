@@ -175,14 +175,6 @@ export const PRICE_AMOUNTS = Object.freeze([
   ...REFERENCE_ONLY_ROWS.map((row) => row.apimart),
 ])
 
-/** 首页交互画布演示用的单价映射（直接派生自 PRICE_ROWS，绝不另存第二份价格）。 */
-export const demoPriceOptions = (locale) => PRICE_ROWS.map((row) => ({
-  id: row.id,
-  label: row.label[locale],
-  apimart: row.apimart,
-  unit: row.unit,
-}))
-
 const COPY = {
   'zh-CN': {
     caption: '同样的模型，官方价与 APIMart 价对照',

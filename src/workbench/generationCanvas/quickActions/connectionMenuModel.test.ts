@@ -30,7 +30,7 @@ describe('which menu a ring opens', () => {
 
   it('right 「+」 keeps the 「用这个节点生成」 verdicts (an image can now also feed a text card: describe-image)', () => {
     state().restoreSnapshot({ nodes: [{ ...node('image', 'image'), result: { id: 'r', type: 'image', url: 'nomi-local://a.png', createdAt: 1 } }], edges: [], groups: [] })
-    expect(okKinds(connectionMenuVerdicts({ nodeId: 'image', side: 'right', sourceKind: 'node' }))).toEqual(['image', 'video', 'text'])
+    expect(okKinds(connectionMenuVerdicts({ nodeId: 'image', side: 'right', sourceKind: 'node' }))).toEqual(['image', 'video', 'audio', 'text'])
   })
 
   it('a click anchors the menu under the ring (left edge of the ring, 6px below)', () => {

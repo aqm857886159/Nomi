@@ -27,7 +27,7 @@ const seconds = timelineSeconds
 const timecode = timelineTimecodePrecise
 
 /** Prefer the label the user sees on the track; fall back to the id when unlabelled. */
-export function timelineClipLabel(timeline: TimelineState, clipId: string): string {
+function timelineClipLabel(timeline: TimelineState, clipId: string): string {
   for (const track of timeline.tracks) {
     for (const clip of track.clips) if (clip.id === clipId) return clip.label || clip.id
   }

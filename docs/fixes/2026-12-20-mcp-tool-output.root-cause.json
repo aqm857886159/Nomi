@@ -1,0 +1,234 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-20-mcp-tool-output",
+  "problem_type": "MCP 工具的输出和重复调用语义没有随目录发布",
+  "symptom": "接入 Nomi 的助手在离线和在线目录都读不到文稿回执的类型，也看不到写入能否安全重发。",
+  "direct_cause": "适配器只用 Zod 校验领域结果，丢弃了对外的输出契约。低层 Server 只做协议投影。注解没有幂等字段。",
+  "class_root": "目录装配时没有把对外输出和动词效果一起交给调用方。原有字节门只量名称、标题、描述和入参，无法发现遗漏的字段或其成本。",
+  "affected_population": [
+    "通过 MCP 列工具和读取结构化结果的外部助手"
+  ],
+  "scope_paths": [
+    "electron/capabilityCore/mcpCapabilityProjection.ts",
+    "electron/capabilityCore/mcpToolCatalog.ts",
+    "electron/capabilityCore/mcpGenerationToolCatalog.ts",
+    "electron/capabilityCore/mcpPassiveDiscovery.ts",
+    "electron/capabilityCore/mcpProtocol.ts",
+    "electron/capabilityCore/mcpCanonicalToolResult.ts",
+    "electron/capabilityCore/mcpTransportSchemaFromZod.ts",
+    "electron/capabilityCore/mcpInputValidationDetails.ts",
+    "electron/shared/agentCapabilities/modelFacingTools.ts",
+    "electron/shared/agentCapabilities/paidBoundary.ts"
+  ],
+  "entry_points": [
+    "Nomi 关闭时的被动发现",
+    "运行中通过进程内、stdio 和 HTTP 的发现和调用"
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://modelcontextprotocol.io/specification/2025-11-25/server/tools",
+      "checked_at": "2026-12-20",
+      "purpose": "核对成功结果与公开输出契约的关系。"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://modelcontextprotocol.io/specification/2025-11-25/schema#toolannotations",
+      "checked_at": "2026-12-20",
+      "purpose": "核对有副作用的工具重复调用提示默认值。"
+    }
+  ],
+  "invariants": [
+    "助手能读取有效文稿，拒绝追加仍收到停止指令。成功结果符合广播的 schema，错误结果保留原始拒绝。",
+    "只读以外的现有工具均不能承诺无额外副作用。中英文内置目录的名称、标题、描述与输入继续受原账本上限约束（PR-1 收紧到 47174 字节），含注解、输出契约和面板元数据的完整 tools/list 返回体均不超过 52525 字节。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/capabilityCore/mcpCapabilityProjection.ts",
+    "tests": [
+      "electron/capabilityCore/mcpPassiveDiscovery.test.ts",
+      "electron/capabilityCore/mcpProtocol.test.ts",
+      "electron/capabilityCore/mcpCanonicalToolResult.test.ts",
+      "electron/capabilityCore/mcpWireContract.test.ts"
+    ]
+  },
+  "context": {
+    "kind": "not-context-related"
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-03",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpCanonicalToolResult.ts",
+      "symbol": "CapabilityOutputInvalidError"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpGenerationToolCatalog.ts",
+      "symbol": "READ_ONLY_ANNOTATIONS"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpInputValidationDetails.ts",
+      "symbol": "compiledSchemas"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpProtocol.ts",
+      "symbol": "createNomiMcpServer"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpToolCatalog.ts",
+      "symbol": "READ_ONLY_ANNOTATIONS"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentCapabilities/modelFacingTools.ts",
+      "symbol": "READ_ONLY_ANNOTATIONS"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpCapabilityProjection.ts",
+      "symbol": "mcpAnnotationsFor"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpHttpServer.ts",
+      "symbol": "createNomiMcpServer"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpNodeLauncher.ts",
+      "symbol": "createNomiMcpServer"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpPassiveDiscovery.ts",
+      "symbol": "installPassiveDiscovery"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpProtocol.ts",
+      "symbol": "installPassiveDiscovery"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpProtocol.ts",
+      "symbol": "createNomiMcpServer"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpStdioServer.ts",
+      "symbol": "createNomiMcpServer"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpTransportSchemaFromZod.ts",
+      "symbol": "branchesOf"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/agentCapabilities/modelFacingTools.ts",
+      "symbol": "mcpAnnotationsFor"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/agentCapabilities/paidBoundary.ts",
+      "symbol": "mcpAnnotationsFor"
+    }
+  ],
+  "door_reduction": {
+    "before": 16,
+    "after": 16,
+    "why_not": "离线与在线分别装配。四种传输共用会话，读写目录、付费操作和适配器沿用各自的声明入口，统一消费共享注解、转换器和校验器。"
+  },
+  "generality_proof": "能力适配器从同一 Zod 结果推导公开对象。多分支只发布稳定字段，保留分支校验。所有传输以解析器中的同一份公开对象校验最终成功结果。",
+  "shared_boundaries": [
+    {
+      "path": "electron/capabilityCore/mcpCapabilityProjection.ts",
+      "symbol": "createMcpCapabilityResolver",
+      "responsibility": "同一适配器同时持有领域解析和对外输出投影。"
+    },
+    {
+      "path": "electron/capabilityCore/mcpProtocol.ts",
+      "symbol": "createNomiMcpServer",
+      "responsibility": "成功时用 SDK 验证最终结构，错误保留原意。"
+    },
+    {
+      "path": "electron/shared/agentCapabilities/modelFacingTools.ts",
+      "symbol": "mcpAnnotationsFor",
+      "responsibility": "从动词效果保守推导重复调用提示。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/capabilityCore/mcpPassiveDiscovery.ts",
+      "entry_point": "answerPassiveRequest",
+      "disposition": "enforced",
+      "evidence": "关闭应用时仍经 installPassiveDiscovery 取同一目录。"
+    },
+    {
+      "path": "electron/capabilityCore/mcpProtocol.ts",
+      "entry_point": "createNomiMcpServer",
+      "disposition": "enforced",
+      "evidence": "在线列举与工具调用都从 MCP_TOOL_RESOLVER 取契约。"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "任意宿主刷新目录或增加结果分支都会经过同一投影。",
+    "same_class_scan": [
+      "door-map 检查会话创建、被动发现与注解调用方。核对 mcpProtocolToolDispatch 的成功、确认拒绝与画布取消返回。",
+      "核对 G7、G12 审计和 mcpWireContract。复查时用 check:mcp-payload 及下列测试验证两种语言零超限、零错误重发提示，任一失守重开。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/capabilityCore/mcpCapabilityProjection.ts",
+    "invariant": "同一工具的发现和调用共用不可变输出契约与效果注解。",
+    "failure_mode": "类型要求每组注解明确幂等性。成功输出不匹配只返回安全的 capability_output_invalid。",
+    "exception_policy": "none",
+    "strategy": "移除调用时固定传空的分支，所有连接从共享目录取得同一份投影。",
+    "artifacts": [
+      "electron/capabilityCore/mcpCapabilityProjection.ts",
+      "electron/capabilityCore/mcpProtocol.ts",
+      "electron/shared/agentCapabilities/modelFacingTools.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/capabilityCore/mcpPassiveDiscovery.test.ts",
+    "electron/capabilityCore/mcpProtocol.test.ts",
+    "electron/capabilityCore/mcpCanonicalToolResult.test.ts",
+    "electron/capabilityCore/mcpWireContract.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/capabilityCore/mcpPassiveDiscovery.test.ts",
+    "electron/capabilityCore/mcpProtocol.test.ts",
+    "electron/capabilityCore/mcpCanonicalToolResult.test.ts",
+    "electron/capabilityCore/mcpWireContract.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/capabilityCore/mcpProtocol.ts"
+    ],
+    "rationale": "删除固定传 undefined 的调用路径。"
+  },
+  "dependency_lifecycle": {
+    "decision": "retain-with-exit",
+    "current": "@modelcontextprotocol/server@2.3.0",
+    "target": "@modelcontextprotocol/server@2.6.0",
+    "rationale": "低层 Server 保留动态目录、入参容忍和唯一付费审批入口，已安装的 fromJsonSchema 可直接验证输出。",
+    "exit_criteria": [
+      "升级时由 mcpProtocol 和 mcpWireContract 验证各传输的拒绝、成功与动态目录。若 SDK 低层入口原生校验公开 schema，删除显式校验调用。"
+    ]
+  },
+  "migration": "仅向工具元数据加入可选的标准字段，无持久化变更。旧宿主仍能读取文本。",
+  "residual_risks": [
+    "多分支的细节由完整 Zod 校验，紧凑 schema 只描述稳定部分。聚合工具无法直接采用单个内部动词的返回结构。"
+  ]
+}

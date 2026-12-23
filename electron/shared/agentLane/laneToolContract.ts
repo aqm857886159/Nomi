@@ -149,8 +149,11 @@ export function toolArgumentsRejected(toolName: string, issues: readonly ToolInp
   };
 }
 
-/** `wrong_verb` 的唯一构造点：拒绝的原因、该用哪个动词、下一步。 */
+/** `wrong_verb` 的唯一构造点：拒绝的原因、该用哪个动词、下一步。严禁自指（attempted === useInstead）。 */
 export function wrongVerbFailure(input: { readonly attempted: string; readonly useInstead: string; readonly because: string }): LaneToolFailureShape {
+  if (input.attempted === input.useInstead) {
+    throw new Error(`wrongVerbFailure cannot redirect "${input.attempted}" to itself; use toolArgumentsRejected with field issues instead.`);
+  }
   return {
     code: "wrong_verb",
     message: `${input.attempted} does not do this: ${input.because}`,

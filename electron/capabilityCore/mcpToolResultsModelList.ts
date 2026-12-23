@@ -49,7 +49,7 @@ export function buildListModelsOutcome(ctx: Ctx, value: Record<string, unknown>)
       Array.isArray(m.variantIds) && m.variantIds.length
         ? ` · ${desktopT("models.variants", {}, ctx.locale)}:${(m.variantIds as string[]).join("/")}`
         : "";
-    const head = `${str(m.vendor)} · ${str(m.modelId)}（${str(m.label)}, ${str(m.kind)}）${variants}`;
+    const head = `${str(m.model)}（${str(m.label)}, ${str(m.kind)}）${variants}`;
     const tail =
       m.usable === true
         ? `✓ ${desktopT(label, {}, ctx.locale)}${refTag ? " · " + refTag : ""}`
@@ -98,7 +98,8 @@ function controlChoices(value: unknown): string {
     const row = rec(option);
     return [row.value ?? option, row.outputResolution, row.priceLabel].filter(part => part != null).join(" ");
   }) : [];
-  const range = field.min != null && field.max != null ? `${field.min}–${field.max}` : "";
+  const auto = typeof field.autoValue === "number" ? ` / ${field.autoValue} = auto` : "";
+  const range = field.min != null && field.max != null ? `${field.min}–${field.max}${auto}` : "";
   const options = choices.join(" / ") || range || str(field.type);
   return `${field.key} · ${options}${field.defaultValue != null ? " (" + field.defaultValue + " ★)" : ""}`;
 }
@@ -107,7 +108,7 @@ export function buildModelDetailOutcome(ctx: Ctx, value: Record<string, unknown>
   const modes = Array.isArray(value.modes) ? value.modes.map(rec) : [];
   const variants = Array.isArray(value.variants) ? value.variants.map(rec) : [];
   const lines = [
-    [value.label || value.modelId, value.vendor, value.statusReason].filter(Boolean).join(" · "),
+    [value.label, value.model, value.statusReason].filter(Boolean).join(" · "),
     desktopT("models.default", {}, ctx.locale),
   ];
   for (const mode of modes) {

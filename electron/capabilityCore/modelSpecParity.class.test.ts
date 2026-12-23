@@ -41,25 +41,13 @@ const laneCall = async (args: { kind?: string; model?: string }) =>
   (await laneTool.execute("call-1", args)).details as Record<string, unknown>;
 
 /** 外部 MCP 那一面：与 `dispatcher` 的 `models.list` / `models.read` 用的是同一对函数。 */
-const mcpThin = () => entries.map((entry) => modelSpecRow(entry, "mcp", availabilityOf(entry)));
+const mcpThin = () => entries.map((entry) => modelSpecRow(entry, availabilityOf(entry)));
 // 读详情只经名字主人认（`requireModelSpecDetail` → `resolveModelIdentity`），这里走的就是外部面的那一个函数。
 const mcpDetail = (modelId: string, vendor?: string | null): ModelSpecDetail | null => {
   try { return requireModelSpecDetail(modelId, vendor ?? undefined, state); } catch { return null; }
 };
 const vendorsCarrying = (list: typeof entries, modelId: string) => list.filter((entry) => entry.modelId === modelId).map((entry) => entry.vendor);
 
-/**
- * 一份事实、两个身份头（2026-11-15）：应用内那一面的身份是一个完整名字 `model`，对外 MCP 那一面是 `modelId` + `vendor`。
- * 对等比的是**身份头以外的全部事实**——身份头各自另验。
- */
-const factsOf = (spec: unknown): Record<string, unknown> | null => {
-  if (!spec || typeof spec !== "object") return null;
-  const { model: _lane, modelId: _mcpId, vendor: _mcpVendor, ...facts } = spec as Record<string, unknown>;
-  if (Array.isArray(facts.variants)) {
-    facts.variants = facts.variants.map(({ modelKey: _variantIdentity, ...variant }) => variant);
-  }
-  return facts;
-};
 const handleOf = (modelId: string, vendor: string | null | undefined) => modelHandleOf({ modelId, vendor: vendor ?? null });
 
 /** **全量**：156 个模型逐个比，不抽样。抽 2 个挡不住「5/156 不一致」那种缺陷。 */
@@ -85,8 +73,8 @@ describe("model spec parity across the two model faces", () => {
     for (const [modelId, vendor] of allIdentities) {
       const lane = (await laneCall({ model: handleOf(modelId, vendor) })).model as Record<string, unknown> | null;
       const mcp = mcpDetail(modelId, vendor);
-      if (JSON.stringify(factsOf(lane)) !== JSON.stringify(factsOf(mcp))) mismatches.push(`${vendor}/${modelId}`);
-      if (lane?.model !== handleOf(modelId, vendor) || mcp?.modelId !== modelId) mismatches.push(`${vendor}/${modelId} identity head`);
+      if (JSON.stringify(lane) !== JSON.stringify(mcp && { ...mcp, ...(mcp.variants && { variants: mcp.variants.map(({ modelKey: _key, ...variant }) => variant) }) })) mismatches.push(`${vendor}/${modelId}`);
+      if (lane?.model !== handleOf(modelId, vendor) || mcp?.model !== lane?.model) mismatches.push(`${vendor}/${modelId} identity head`);
     }
     expect(mismatches, `${mismatches.length}/${allIdentities.length} models differ between the two faces`).toEqual([]);
     expect(allIdentities.length).toBeGreaterThan(150);
@@ -117,7 +105,9 @@ describe("model spec parity across the two model faces", () => {
     const [modelId, vendors] = shared[0]!;
 
     // 应用内面
-    const lane = await laneCall({ model: modelId });
+    const rawLane = await laneTool.execute("test-call", { model: modelId });
+    expect(rawLane.isError).toBe(true);
+    const lane = JSON.parse(rawLane.content[0].text) as Record<string, unknown>;
     expect(lane.model).toBeNull();
     expect(String(lane.errorCode)).toBe("ambiguous_model_vendor");
     // 出路是那几个完整名字（照抄就能用），不是让它再去拼 vendor。
@@ -143,7 +133,9 @@ describe("model spec parity across the two model faces", () => {
 
   it("refuses instead of silently falling back when the named vendor does not carry the model", async () => {
     const [modelId] = allIdentities[0]!;
-    const payload = await laneCall({ model: `${modelId}@no-such-vendor` });
+    const rawPayload = await laneTool.execute("test-call", { model: `${modelId}@no-such-vendor` });
+    expect(rawPayload.isError).toBe(true);
+    const payload = JSON.parse(rawPayload.content[0].text) as Record<string, unknown>;
     expect(payload.model).toBeNull();
     expect(payload.errorCode).toBe("unknown_model_identity");
     expect(Array.isArray(payload.candidates) && payload.candidates.length).toBeTruthy();
@@ -171,17 +163,12 @@ describe("model spec parity across the two model faces", () => {
     expect(checked, "no model/mode pair carried declared parameters — the assertion would be vacuous").toBeGreaterThan(100);
   });
 
-  it("the thin list carries the same facts through both faces; only the identity head differs", async () => {
+  it("the thin list carries the same facts through both faces; including the full model name", async () => {
     const lane = (await laneCall({})).models as Array<Record<string, unknown>>;
     const mcp = mcpThin();
-    expect(lane.map(factsOf)).toEqual(mcp.map(factsOf));
-    expect(lane.map((row) => row.model)).toEqual(mcp.map((row) => handleOf(row.modelId, row.vendor)));
-    // 应用内的行没有两半名字；对外的行没有完整名字。
-    for (const row of lane) { expect(row).not.toHaveProperty("modelId"); expect(row).not.toHaveProperty("vendor"); }
-    for (const row of mcp) expect(row).not.toHaveProperty("model");
-    // 对外 MCP 面逐字节不变（2026-11-15 前后导出逐字节比过一次，0 差异）：身份头仍是最前面的 modelId、vendor，
-    // 外部调用方按键序读 JSON 文本的也不受影响。
-    for (const row of mcp.slice(0, 20)) expect(Object.keys(row).slice(0, 3)).toEqual(["modelId", "vendor", "label"]);
+    expect(lane).toEqual(mcp);
+    expect(mcp.map(row => row.model)).toEqual(entries.map(modelHandleOf));
+    for (const row of mcp) { expect(row).not.toHaveProperty("modelId"); expect(row).not.toHaveProperty("vendor"); }
     for (const row of lane.slice(0, 20)) expect(Object.keys(row).slice(0, 2)).toEqual(["model", "label"]);
   });
 
@@ -218,7 +205,7 @@ describe("model spec parity across the two model faces", () => {
     for (const variant of detail.variants as object[]) expect(variant).not.toHaveProperty("modelKey");
     const mcp = mcpDetail(withVariants!.modelId, withVariants!.vendor);
     expect(mcp?.variants).toEqual(expect.arrayContaining([expect.objectContaining({ modelKey: expect.any(String) })]));
-    const thin = mcpThin().find((row) => row.modelId === withVariants!.modelId);
+    const thin = mcpThin().find((row) => row.model === modelHandleOf(withVariants!));
     expect(thin?.variantIds?.length).toBeGreaterThan(0);
   });
 
