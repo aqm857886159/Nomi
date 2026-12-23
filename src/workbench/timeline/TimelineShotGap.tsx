@@ -18,8 +18,24 @@ import type { TimelineTrack } from './timelineTypes'
 /** 字和框之间两边各让 6；钮自己的左右内边距 10，加一像素边。 */
 const FRAME_PADDING = 12
 const BUTTON_PADDING = 22
-/** 上下排得下一行字加一颗钮的行高；矮的行（图片）左右排。 */
+/** 上下排得下两行字加一颗钮的行高；矮的行（图片）左右排。 */
 const STACKED_HEIGHT = 60
+
+/** 在空格处折行（镜号里那个空格不断开）要几行；有一个词自己就放不下时算无数行。 */
+function linesNeeded(text: string, room: number): number {
+  let lines = 1
+  let used = 0
+  for (const word of text.split(' ')) {
+    const width = textWidth(word)
+    if (width > room) return Infinity
+    if (used > 0 && used + textWidth(' ') + width > room) {
+      lines += 1
+      used = 0
+    }
+    used += (used > 0 ? textWidth(' ') : 0) + width
+  }
+  return lines
+}
 
 function ShotGap({ gap, scale, height, onFailure }: { gap: MissingShotGap; scale: number; height: number; onFailure: (message: string) => void }): JSX.Element {
   const { t } = useTranslation()
@@ -29,13 +45,14 @@ function ShotGap({ gap, scale, height, onFailure }: { gap: MissingShotGap; scale
   const feedback = useGenerationFeedback(shot.node)
   const named = (number: number) => formatStoryboardShotLabel(t, { ...gap.label, number, scoped: false })
   const numbers = shotNumbers(gap.shots.map(({ number }) => number))
-  const active = pending || Boolean(feedback?.active)
+  const active = Boolean(feedback?.active)
   const text = feedback?.active
     ? feedback.message
     : feedback?.phase === 'failed' && gap.shots.length === 1
       ? t('timelineEditor.toolbar.failed', { clip: named(shot.number) })
       : t('timelineEditor.gap.missing', { count: gap.shots.length, numbers })
-  const action = t(shot.node?.status === 'recoverable' ? 'generationCommon.production.runAction.retry-retrieval' : 'timelineEditor.gap.generate', { clip: named(shot.number) })
+  const recoverable = shot.node?.status === 'recoverable'
+  const action = t(recoverable ? 'generationCommon.production.runAction.retry-retrieval' : 'timelineEditor.gap.generate', { clip: named(shot.number) })
 
   const left = frameToPixel(gap.startFrame, scale)
   const width = frameToPixel(gap.endFrame - gap.startFrame, scale) - 1
@@ -43,40 +60,43 @@ function ShotGap({ gap, scale, height, onFailure }: { gap: MissingShotGap; scale
   const hiddenRight = useHiddenRight(left, width)
   const room = width - hiddenLeft - hiddenRight - FRAME_PADDING
   const stacked = height >= STACKED_HEIGHT
-  const oneLine = textWidth(text) + (active ? 16 : 0) <= room
-  // 一行写不下就在空格处折行（镜号里那个空格不断开）；折了还写不下，只剩镜号。
-  const written = oneLine || (stacked && text.split(' ').every((word) => textWidth(word) <= room)) ? text : textWidth(numbers) <= room ? numbers : ''
-  // 上面已经写明是哪一镜，钮上就只留「生成」。
-  const buttonText = feedback?.active || !written
-    ? ''
-    : [action, t('timelineEditor.gap.generateShort')].find((label) => (stacked ? 0 : textWidth(written) + 6) + textWidth(label) + BUTTON_PADDING <= room + (stacked ? FRAME_PADDING - 2 : 0)) ?? ''
+  const short = t('timelineEditor.gap.shots', { count: gap.shots.length, numbers })
+  const generate = recoverable ? action : t('timelineEditor.gap.generateShort')
+  const fits = ({ label, button = '', plain = false }: { label: string; button?: string; plain?: boolean }) => (
+    linesNeeded(label, room - (active ? 16 : 0)) <= (stacked ? 2 : 1)
+    // 钮可以顶到框边；左右排时它前面还有镜号。
+    && (!button || textWidth(button) + (plain ? 0 : BUTTON_PADDING) <= (stacked ? room + FRAME_PADDING - 2 : room - textWidth(label) - 6))
+  )
+  // 虚线框本身就说明还没有。窄下去先丢「还没有」，「生成」留到最后；连它也写不下就只剩镜号，点框照样能生成。
+  const { label, button, plain }: { label: string; button?: string; plain?: boolean } = (active
+    ? [{ label: text }, { label: short }, { label: numbers }]
+    : [{ label: text, button: action }, { label: text, button: generate }, { label: short, button: generate }, { label: short, button: generate, plain: true }, { label: numbers }]
+  ).find(fits) ?? { label: '' }
+  // 摆不下一颗带边的钮时，整个框就是那颗钮。
+  const Frame = active || (button && !plain) ? 'div' : 'button'
+  const start = (event: React.MouseEvent) => {
+    event.stopPropagation()
+    void generateStoryboardShot({ documentId: gap.documentId, designId: gap.designId, shotId: shot.shotId, onPendingChange: setPending, onFailure })
+  }
   const scope = gap.label.scoped && gap.label.designTitle ? `${gap.label.designTitle} · ` : ''
   return (
     <ClipHint hint={[`${scope}${text}`, feedback?.phase === 'failed' && feedback.message].filter(Boolean).join('\n')}>
-      <div
-        className="absolute bottom-0 rounded-nomi-sm border border-dashed border-nomi-ink-60 bg-nomi-paper"
+      <Frame
+        className={cn(
+          'absolute bottom-0 rounded-nomi-sm border border-dashed border-nomi-ink-60 bg-nomi-paper p-0',
+          Frame === 'button' && 'cursor-pointer hover:bg-nomi-ink-05 focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink disabled:cursor-default',
+        )}
         style={{ left, width, height }}
         data-shot-gap={numbers}
-        aria-label={text}
+        aria-label={Frame === 'button' ? action : text}
+        {...(Frame === 'button' ? { type: 'button', disabled: pending, onClick: start } : {})}
       >
-        <div className={cn('absolute inset-y-0 flex items-center justify-center gap-1.5 whitespace-nowrap text-micro font-semibold leading-4 text-nomi-ink', stacked && 'flex-col')} style={{ left: hiddenLeft, right: hiddenRight }}>
-          {written ? <span className={cn('flex items-center gap-1 text-center', !oneLine && 'whitespace-normal [word-break:keep-all]')} style={oneLine ? undefined : { maxWidth: room }} aria-hidden="true">{active && written === text ? <NomiLoadingMark size={12} /> : null}{written}</span> : null}
-          {buttonText ? (
-            <WorkbenchButton
-              size="xs"
-              className="rounded-full px-2.5 text-micro"
-              disabled={pending}
-              aria-label={action}
-              onClick={(event) => {
-                event.stopPropagation()
-                void generateStoryboardShot({ documentId: gap.documentId, designId: gap.designId, shotId: shot.shotId, onPendingChange: setPending, onFailure })
-              }}
-            >
-              {buttonText}
-            </WorkbenchButton>
-          ) : null}
-        </div>
-      </div>
+        <span className={cn('absolute inset-y-0 flex items-center justify-center gap-1.5 whitespace-nowrap text-micro font-semibold leading-4 text-nomi-ink', stacked && 'flex-col')} style={{ left: hiddenLeft, right: hiddenRight }}>
+          <span className="flex items-center justify-center gap-1 whitespace-normal text-center [word-break:keep-all]" style={{ maxWidth: room }} aria-hidden="true">{active ? <NomiLoadingMark size={12} /> : null}{label}</span>
+          {button && !plain ? <WorkbenchButton size="xs" className="rounded-full px-2.5 text-micro" disabled={pending} aria-label={action} onClick={start}>{button}</WorkbenchButton>
+            : plain ? <span className="font-medium underline underline-offset-2" aria-hidden="true">{button}</span> : null}
+        </span>
+      </Frame>
     </ClipHint>
   )
 }

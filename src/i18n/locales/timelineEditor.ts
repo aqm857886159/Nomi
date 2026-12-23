@@ -64,6 +64,8 @@ export const zhTimelineEditor = {
   gap: {
     missing_one: '镜\u00a0{{numbers}} 还没有',
     missing_other: '镜\u00a0{{numbers}} 还没有',
+    shots_one: '镜\u00a0{{numbers}}',
+    shots_other: '镜\u00a0{{numbers}}',
     generate: '生成{{clip}}',
     generateShort: '生成',
     missingReference: '镜 {{index}} 还缺必填的参考（{{slots}}），先到分镜表里补上',
@@ -230,6 +232,8 @@ export const enTimelineEditor = {
   gap: {
     missing_one: 'Shot\u00a0{{numbers}} not ready',
     missing_other: 'Shots\u00a0{{numbers}} not ready',
+    shots_one: 'Shot\u00a0{{numbers}}',
+    shots_other: 'Shots\u00a0{{numbers}}',
     generate: 'Generate {{clip}}',
     generateShort: 'Generate',
     missingReference: 'Shot {{index}} still needs a reference ({{slots}}). Add it in the storyboard first.',

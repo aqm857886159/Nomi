@@ -5,7 +5,7 @@ export const textWidth = (text: string) => [...text].reduce((sum, char) => sum +
 /** 时长和名字之间的空：间隔 4，再往里让 4。时长的数字比名字窄一点。 */
 const DURATION_GAP = 8
 const durationWidth = (duration: string) => DURATION_GAP + duration.length * 6.2
-/** 标题至少露出这么宽才写：再窄只剩一个字加省略号。 */
+/** 镜号后面的标题至少露出这么宽才写：再窄只剩一个字加省略号，不如只留镜号。 */
 const TITLE_MIN_WIDTH = 30
 /** 有标题的段，到这么宽才又写名字又写时长。 */
 const TITLED_WITH_DURATION_WIDTH = 150
@@ -14,8 +14,16 @@ const NUMBER_MIN_WIDTH = 17
 /** 比这窄就放不下左右两个把手，选中时改画一圈框。 */
 export const CLIP_HANDLES_MIN_WIDTH = 36
 
-/** 字幕到这么宽就写得下头一个字加省略号；再窄只有放得下整句才写。 */
-export const CAPTION_MIN_WIDTH = 32
+/** 一个字加省略号要占的宽。 */
+const FIRST_LETTER_WIDTH = 20
+
+/** 句子放得下就写整句，放不下截断；再窄也露头一个字，居中写；一个字都放不下才空着，停上去看全文。`taken` 是平常两边的空和图标占掉的。 */
+export function shortText(text: string, width: number, taken = 12): { text: string; centered: boolean } {
+  if (Math.min(textWidth(text), FIRST_LETTER_WIDTH) <= width - taken) return { text, centered: false }
+  const [first = '', ...rest] = text
+  const fitting = [rest.length ? `${first}…` : first, first].find((short) => textWidth(short) + 2 <= width)
+  return { text: fitting ?? '', centered: true }
+}
 
 export type TimelineClipFace = {
   mode: 'full' | 'name' | 'shot' | 'number' | 'none'
@@ -61,6 +69,8 @@ export function timelineClipFace({ name, duration, width, padding = 6, reserved 
     return face(showDuration ? 'full' : 'shot', !name.title && textWidth(whole) <= textRoom ? whole : name.shot)
   }
   // 只剩两位数字时静音图标先让开：先答得出是哪一镜。
-  if (name.number && width >= NUMBER_MIN_WIDTH) return face('number', name.number)
-  return face('none', '')
+  if (name.number) return width >= NUMBER_MIN_WIDTH ? face('number', name.number) : face('none', '')
+  // 不是分镜里的段只有标题：一样截断，不整条不写。
+  const rest = shortText(name.title, width, width - textRoom)
+  return rest.text ? face(rest.centered ? 'number' : 'name', rest.text) : face('none', '')
 }

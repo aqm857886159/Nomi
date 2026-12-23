@@ -4890,6 +4890,10 @@
       "reason": "已采纳片段按画布节点展示再生成进度，保留原剪辑位置"
     },
     {
+      "path": "src/workbench/timeline/useClipState.ts",
+      "reason": "时间轴上这一镜怎么了（正在生成、没生成出来、文件不在了、还没有画面）：镜头与生成结果的对应关系是 Nomi 独有"
+    },
+    {
       "path": "src/workbench/timeline/TimelineShotGap.tsx",
       "reason": "时间轴上缺的那一镜：按分镜方案说清缺哪几镜，在原处就能去生成；分镜与镜头领域本身"
     },
@@ -9116,6 +9120,7 @@
         "src/workbench/timeline/TimelineTrack.tsx",
         "src/workbench/timeline/TimelineTrackHead.tsx",
         "src/workbench/timeline/timelineClipFace.ts",
+        "src/workbench/timeline/timelineFiles.ts",
         "src/workbench/timeline/timelinePanelBounds.ts",
         "src/workbench/timeline/timelineShortcuts.ts",
         "src/workbench/timeline/timelineViewport.ts",
@@ -9322,6 +9327,7 @@
       "reviewBy": "2027-01-19",
       "paths": [
         "src/workbench/preview/OverlaySelectionBox.tsx",
+        "src/workbench/preview/PlayheadNotice.tsx",
         "src/workbench/preview/PreviewMediaHost.tsx",
         "src/workbench/preview/PreviewVideoStage.tsx",
         "src/workbench/preview/TimelinePreview.tsx",

@@ -6,7 +6,7 @@ import { cn } from '../../utils/cn'
 import { clientXToFrame, frameToPixel, pixelToFrame } from './kernel/timelineGeometry'
 import { ClipHint } from './TimelineClipLayers'
 import { TimelineTrackHead } from './TimelineTrackHead'
-import { CAPTION_MIN_WIDTH, textWidth } from './timelineClipFace'
+import { shortText } from './timelineClipFace'
 import { TIMELINE_ROW_HEIGHT } from './timelinePanelBounds'
 import { timelineTimecodePrecise } from './timelineTimecode'
 import type { TimelineTextClip } from './timelineTypes'
@@ -69,6 +69,7 @@ export default function TimelineTextTrack(): JSX.Element | null {
           const width = Math.max(1, frameToPixel(clip.endFrame - clip.startFrame, scale) - 1)
           const selected = selectedTextClipId === clip.id
           const text = clip.text || t('timelineEditor.textTrack.empty')
+          const face = shortText(text, width)
           return (
             <ClipHint key={clip.id} hint={`${clip.style === 'title' ? t('timelineEditor.textTrack.titleCard') : t('timelineEditor.textTrack.caption')}\u3000${timelineTimecodePrecise(clip.endFrame - clip.startFrame, fps)}\n${text}`}>
               <button
@@ -87,7 +88,7 @@ export default function TimelineTextTrack(): JSX.Element | null {
                 onPointerDown={(event) => beginEdit(event, clip, 'body')}
                 onClick={() => setTimelinePlayhead(clip.startFrame)}
               >
-                {width >= CAPTION_MIN_WIDTH || textWidth(text) + 12 <= width ? <span className="sticky left-[var(--workbench-timeline-label-width)] max-w-full flex-none truncate px-1.5">{text}</span> : null}
+                {face.text ? <span className={cn('sticky left-[var(--workbench-timeline-label-width)] max-w-full flex-none truncate', face.centered ? 'mx-auto' : 'px-1.5')}>{face.text}</span> : null}
                 <span
                   role="separator"
                   aria-label={t('timelineEditor.textTrack.resizeLeft')}
