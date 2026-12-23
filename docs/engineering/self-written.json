@@ -3474,10 +3474,6 @@
       "reason": "画布节点：各类生成节点的界面与状态呈现"
     },
     {
-      "path": "src/workbench/generationCanvas/nodes/director/scene/environment/retireSparkRenderer.ts",
-      "reason": "画布节点：各类生成节点的界面与状态呈现"
-    },
-    {
       "path": "src/workbench/generationCanvas/nodes/director/scene/environment/splatRevealDyno.ts",
       "reason": "画布节点：各类生成节点的界面与状态呈现"
     },
@@ -9450,6 +9446,7 @@
       "status": "under-review",
       "reviewBy": "2027-01-19",
       "paths": [
+        "electron/shared/filmFrameColors.ts",
         "electron/export/ffmpegCommandBuilder.ts",
         "electron/export/ffmpegFiltergraph.ts",
         "electron/export/ffmpegGraphPrimitives.ts",
