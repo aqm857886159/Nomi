@@ -58,7 +58,7 @@ function PreviewOpener({ initiallyOpen = false }: { initiallyOpen?: boolean }): 
 /** 分镜裁切、截图框选的样子：只登记「盖住画布格」、portal 进格里，自己不碰焦点。 */
 function CellCover({ onClose }: { onClose: () => void }): React.JSX.Element | null {
   const viewport = document.querySelector<HTMLElement>('.workbench-generation__canvas')
-  useModalInputLayer(Boolean(viewport), viewport)
+  useModalInputLayer(Boolean(viewport), viewport, { priority: 9000 })
   return viewport ? createPortal(<button type="button" data-testid="cover-close" onClick={onClose}>done</button>, viewport) : null
 }
 
