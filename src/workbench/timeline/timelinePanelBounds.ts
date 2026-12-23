@@ -1,4 +1,4 @@
-import { savedTrackType, type TimelineState, type TimelineTrack } from './timelineTypes'
+import { savedTrackType, type TimelineState } from './timelineTypes'
 
 /**
  * 时间轴面板的高度界（纯换算，与 zustand 无关）。
