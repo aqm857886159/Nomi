@@ -43,3 +43,4 @@
 | 一轮两次改动不合并 | `timelineCapabilityTarget.test.ts`「folds every write of one turn」 |
 | 手改后撤销盖掉手改 | `timelineCapabilityTarget.test.ts`「refuses to undo over a later manual edit」 |
 | 失败记录抹掉「哪种操作」或塞进自由文字 | `timelineFailureRecord.test.ts` |
+| 渲染层收写入时丢掉轮次编号 | `surfacePortPreloadBridge.test.ts`、`agent-timeline-receipt.walk.mjs` |
