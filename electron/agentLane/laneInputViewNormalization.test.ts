@@ -44,7 +44,9 @@ function makeFixture(projectDir: string) {
   const models = createModels()
   models.setProvider(faux.provider)
   const model = faux.getModel('m1')!
-  const providerContent = vi.fn(async (msg: LaneInputMessage) => `[projected] ${msg.content}`)
+  const providerContent = vi.fn<NonNullable<OpenLaneOptions['input']>['providerContent']>(
+    async (msg) => `[projected] ${msg.content}`,
+  )
   const options: OpenLaneOptions = {
     projectDir,
     tools: [],
@@ -167,7 +169,11 @@ describe('nomi.input context view normalization for Pi 1.10.0 compaction', () =>
       // Raw branch remains untouched.
       const rawFirst = rawBranch.find((e) => e.id === firstId)
       expect(rawFirst?.type === 'message' && rawFirst.message.role).toBe('nomi.input')
-      expect(rawFirst?.type === 'message' && rawFirst.message.content).toBe(LARGE_TEXT)
+      expect(
+        rawFirst?.type === 'message' && rawFirst.message.role === 'nomi.input'
+          ? rawFirst.message.content
+          : undefined,
+      ).toBe(LARGE_TEXT)
 
       // Null omission hides the entry from projected context.
       const withNullOmit = normalizeLaneBranchForPi([

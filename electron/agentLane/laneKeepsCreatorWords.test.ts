@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createModels, fauxAssistantMessage, fauxProvider, fauxToolCall } from '@earendil-works/pi-ai'
+import { createModels, fauxAssistantMessage, fauxProvider, fauxToolCall, type JsonObject } from '@earendil-works/pi-ai'
 import type { AgentMessage } from '@earendil-works/pi-agent-core'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { projectCanvasForAgent } from '../shared/agentCapabilities/canvasReadCompact'
@@ -216,7 +216,7 @@ async function runFortyShotLongChat(opts: LongChatOptions = {}) {
     } as never).userSees
   }
 
-  type Step = { tool: string; args: Record<string, unknown>; result: () => string }
+  type Step = { tool: string; args: JsonObject; result: () => string }
   type Turn = { say: string; steps?: Step[]; reply: string }
   const look = (sel: string[] = []): Step => ({ tool: 'look_at_canvas', args: {}, result: () => lookCanvas(sel) })
   const tl = (): Step => ({ tool: 'read_timeline', args: {}, result: readTimeline })

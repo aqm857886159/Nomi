@@ -4,13 +4,15 @@
 
 ## 先查别人
 
-- **依赖里已有？**：Pi 1.10.0（`@earendil-works/pi-coding-agent`）的 `compact()` 只产出摘要文本，不自动保留摘要区间内的创作者原话；且 `dist/core/compaction/compaction.js`（`estimateTokens` / `isCutPointMessage` / `isTurnStartMessage`）与 `dist/core/session-manager.js`（`projectContextEntry` / `buildSessionProjection`）只识别 `user` / `assistant` / `toolResult` / `custom` 等内置角色，对 `nomi.input` 一律估 `0`、不认切点、不认回合起点、忽略 `context_edit` 文本替换。
-- **仓库里已有？**：`electron/agentLane/laneContextBudget.mts` 是唯一调用 `estimateProjectedContextTokens` / `prepareCompaction` / `compact` 的入口；`session.manager.getBranch()` 保存从根到叶的完整会话分支，是唯一原话真源（无需第二份持久化）。
-- **生态里已有？**：Codex（`codex-rs/core/src/compact.rs`）与 opencode（`packages/core/src/session/compaction.ts`）均在压缩后单独保留用户原话；本仓 30 轮长对话中全部原话仅 ~262 token，可直接按预算从 Pi 会话分支附在压缩摘要里。
+- **依赖里已有？**：Pi 1.10.0（`@earendil-works/pi-coding-agent`）的 `compact()` 只产出摘要文本，不自动保留摘要区间内的创作者原话；且 `node_modules/@earendil-works/pi-coding-agent/dist/core/compaction/compaction.js:201`（`estimateTokens`）、`node_modules/@earendil-works/pi-coding-agent/dist/core/compaction/compaction.js:256`（`isCutPointMessage`）、`node_modules/@earendil-works/pi-coding-agent/dist/core/compaction/compaction.js:270`（`isTurnStartMessage`）与 `node_modules/@earendil-works/pi-coding-agent/dist/core/session-manager.js:238`（`projectContextEntry`）、`node_modules/@earendil-works/pi-coding-agent/dist/core/session-manager.js:259`（`buildSessionProjection`）只识别 `user` / `assistant` / `toolResult` / `custom` 等内置角色，对 `nomi.input` 一律估 `0`、不认切点、不认回合起点、忽略 `context_edit` 文本替换。→ **改了**视图归一边界（先转 `user` 视图再进 Pi 投影与压缩）。
+- **仓库里已有？**：`electron/agentLane/laneContextBudget.mts:414`（`maybeCompactLaneSession`）是唯一调用 `estimateProjectedContextTokens` / `prepareCompaction` / `compact` 的入口；`session.manager.getBranch()` 保存从根到叶的完整会话分支，是唯一原话真源（无需第二份持久化）。→ **确认了**唯一主人落在 `electron/agentLane/laneContextBudget.mts:99`（`normalizeLaneBranchForPi`）与 `electron/agentLane/laneContextBudget.mts:373`（`formatCreatorWordsForCompaction`）。
+- **生态里已有？**：
+  - OpenAI Codex（https://github.com/openai/codex/blob/main/codex-rs/core/src/compact.rs）：通过 `collect_user_messages` 在压缩时从原始历史中过滤并保留用户消息，与摘要（`SUMMARY_PREFIX`）一起重建上下文。→ **确认了**从会话分支确定性保留创作者原话的做法。
+  - OpenCode（https://github.com/anomalyco/opencode/blob/dev/packages/core/src/session/compaction.ts）：通过结构化摘要模板（`## Objective`、`## Important Details`、`## Work State`）保留目标、约束与决策。→ **确认了**在 `electron/agentLane/laneContextBudget.mts:407`（`COMPACTION_DOMAIN_INSTRUCTIONS`）明确补齐否掉的版本、预算上限与创作禁忌。
 - **TikHub 自媒体里怎么说？**：无涉（上下文预算与 Pi 角色契约问题，离线重放已直接复现）。
 - **结论**：拆成两个独立提交，先留原话、再做视图归一：
-  1. **Commit 1（留原话）**：在 `laneContextBudget.mts` 新增 `formatCreatorWordsForCompaction(rawBranch, firstKeptEntryId)`，从当前分支按时间顺序逐句带上创作者原话并标清 `第 N 句：`，超长整条略过并注明「这一句太长没带，原文在文稿里或可重读」（不截半句）；摘要附加要求补「否掉的版本 / 预算 / 禁忌」。
-  2. **Commit 2（视图归一）**：保留既有持久化 `role: 'nomi.input'`（零跨 18 个文件和走查的磁盘格式震荡、零双算法），在 `buildSessionProjection` / `estimateProjectedContextTokens` / `prepareCompaction` 之前经唯一入口 `normalizeLaneBranchForPi` 派生 Pi 可识别的 `user` 视图，并用 `projectCompactionMessages` 严格 1:1 映射回原始 `LaneInputMessage` 调 `providerContent(..., { mode: 'compaction' })`。
+  1. **Commit 1（留原话）**：在 `electron/agentLane/laneContextBudget.mts:373` 新增 `formatCreatorWordsForCompaction(rawBranch, firstKeptEntryId)`，从当前分支按时间顺序逐句带上创作者原话并标清 `第 N 句：`，超长整条略过并注明「这一句太长没带，原文在文稿里或可重读」（不截半句）；摘要附加要求补「否掉的版本 / 预算 / 禁忌」。
+  2. **Commit 2（视图归一）**：保留既有持久化 `role: 'nomi.input'`（零跨 18 个文件和走查的磁盘格式震荡、零双算法），在 `buildSessionProjection` / `estimateProjectedContextTokens` / `prepareCompaction` 之前经唯一入口 `electron/agentLane/laneContextBudget.mts:99`（`normalizeLaneBranchForPi`）派生 Pi 可识别的 `user` 视图，并用 `electron/agentLane/laneContextBudget.mts:120`（`projectCompactionMessages`）严格 1:1 映射回原始 `LaneInputMessage` 调 `providerContent(..., { mode: 'compaction' })`。
 
 ### 0. 一句话根因
 
