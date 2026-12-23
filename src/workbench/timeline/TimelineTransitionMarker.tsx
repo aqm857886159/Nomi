@@ -2,7 +2,7 @@ import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconCut, IconLayersSubtract, IconReplace, IconSun, IconWaveSine } from '@tabler/icons-react'
 import { cn } from '../../utils/cn'
-import { frameToPixel } from './timelineEdit'
+import { frameToPixel } from './kernel/timelineGeometry'
 import type { TimelineTransitionFeedback, TimelineTransitionFeedbackReason } from './timelineVisualFeedback'
 import { TimelineTransitionPicker } from './TimelineTransitionPicker'
 

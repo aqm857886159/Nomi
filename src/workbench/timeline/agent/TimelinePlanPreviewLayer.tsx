@@ -1,6 +1,6 @@
 import React, { type JSX } from 'react'
 import { cn } from '../../../utils/cn'
-import { frameToPixel } from '../timelineEdit'
+import { frameToPixel } from '../kernel/timelineGeometry'
 import type { TimelinePlanPreviewBand } from './timelinePlanPreview'
 
 /**

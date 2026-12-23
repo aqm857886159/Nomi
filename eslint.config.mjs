@@ -269,6 +269,13 @@ const nodeLockRemovedSelectors = [
   { selector: "Literal[value=/^(canvas[.]node[.](un)?locked|node_locked)$/]", message: NODE_LOCK_REMOVED_MESSAGE },
   { selector: "TemplateElement[value.raw=/^(canvas[.]node[.](un)?locked|node_locked)$/]", message: NODE_LOCK_REMOVED_MESSAGE },
 ]
+// 时间轴内容只有内核能改：内核函数的返回值带 KernelTimeline 这个戳，仓库里收时间轴的地方都要这个戳，自己拼的对象编译不过。
+// 类型断言是绕开它的唯一写法，所以内核目录以外不许把别的东西说成 KernelTimeline（测试也一样：用 loadTimeline 造）。
+const timelineStampPlugin = { rules: { 'no-restricted-syntax': builtinRules.get('no-restricted-syntax') } }
+const timelineStampSelectors = [
+  ':matches(TSAsExpression, TSTypeAssertion, TSTypePredicate) > .typeAnnotation Identifier[name="KernelTimeline"]',
+  'ImportSpecifier[imported.name="KernelTimeline"][local.name!="KernelTimeline"]',
+].map((selector) => ({ selector, message: '时间轴只能由 src/workbench/timeline/kernel/ 造出来或改：改内容走 editTimeline / commitTimelineEdit，读存盘走 loadTimeline，不要用类型断言说「这就是时间轴」。' }))
 // 生成底栏「窄了谁先让」只有一个量的人：InlineParameterBar（方向检查 docs/engineering/direction-checks/2026-11-17-bar-yield.md）。
 // 以前量的不是屏上画的、何时重量是手写清单；底栏里别的组件再自己量宽来挑样子，就又多一处会量错的地方。
 // 两目录内的尺寸读取默认禁止；与底栏无关的存量量法逐个列明用途，只豁免这些文件。
@@ -986,6 +993,12 @@ export default tseslint.config(
     ignores: ['**/*.{test,spec}.{ts,tsx,mts}', '**/__tests__/**'],
     plugins: { 'node-lock-removed': nodeLockRemovedPlugin },
     rules: { 'node-lock-removed/no-restricted-syntax': ['error', ...nodeLockRemovedSelectors] },
+  },
+  {
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['src/workbench/timeline/kernel/**'],
+    plugins: { 'timeline-kernel-stamp': timelineStampPlugin },
+    rules: { 'timeline-kernel-stamp/no-restricted-syntax': ['error', ...timelineStampSelectors] },
   },
   {
     // 走查 / 脚本 / 测试里不按版面类名找弹窗。
