@@ -184,6 +184,30 @@ export async function createHttpFixture(initialReplies: FixtureReply[] = []) {
       response.end();
       return;
     }
+    if (pathname.includes(':streamGenerateContent')) {
+      refuseThinking(parts, 'google-generative-ai');
+      refuseResponsesReasoning(parts, 'google-generative-ai');
+      const gParts: Array<Record<string, unknown>> = [];
+      for (const part of parts) {
+        if (part.type === 'text') gParts.push({ text: part.text });
+        else if (part.type === 'toolCall') gParts.push({ functionCall: { id: part.id, name: part.name, args: part.arguments } });
+      }
+      await reply.beforeFinish?.();
+      send({
+        candidates: [{
+          content: { role: 'model', parts: gParts },
+          finishReason: reply.finishReason === 'length' ? 'MAX_TOKENS' : 'STOP',
+        }],
+        usageMetadata: {
+          promptTokenCount: usage.input + usage.cacheRead,
+          cachedContentTokenCount: usage.cacheRead,
+          candidatesTokenCount: usage.output,
+          totalTokenCount: total,
+        },
+      });
+      response.end();
+      return;
+    }
     // 连着的工具调用并成一条 delta（供应商就是这么发的，也让 `type:'tool'` 的字节
     // 与归一之前一模一样）；文字段照 `chunks` 铺开。段与段之间保持给定顺序。
     refuseResponsesReasoning(parts, 'openai-completions');

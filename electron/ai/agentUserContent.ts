@@ -1,6 +1,7 @@
 import { mediaKindFromContentType } from '../assets/mediaTypes'
 import { builtinCatalogModelKeys } from '../catalog/seedBuiltins'
 import type { Model } from '../catalog/types'
+import { declaredImageInputSupport } from '../shared/modelAvailability'
 import { mentionUrlsInOrder, numberPromptReferences, projectPromptForSend } from '../shared/storyboard/promptMentions'
 // 把「文字 prompt + 待发附件」拼成 Vercel AI SDK 的 user message content。
 // 纯函数（字节读取由 resolveBytes 回调注入），便于单测。
@@ -20,14 +21,6 @@ type ImagePart = { type: 'image'; image: Uint8Array; mimeType?: string }
 type FilePart = { type: 'file'; data: Uint8Array; mimeType: string; fileName: string }
 export type AgentUserContent = string | Array<TextPart | ImagePart | FilePart>
 
-function metaFlag(meta: unknown, key: string): boolean | undefined {
-  if (meta && typeof meta === 'object') {
-    const value = (meta as Record<string, unknown>)[key]
-    if (typeof value === 'boolean') return value
-  }
-  return undefined
-}
-
 /** 这一行模型能不能读图：能 / 不能 / 不知道。 */
 export type ImageInputSupport = 'supported' | 'unsupported' | 'unknown'
 
@@ -40,9 +33,12 @@ export type ImageInputSupport = 'supported' | 'unsupported' | 'unknown'
  * 「不知道」由每扇门按自己的语义处理：Agent 车道照发（让真后端说话），带图选型排在能与不能之间，拆解只拒「不能」。
  * 2026-10-27 之前没声明的行一律拿名字撞一条写死的正则，撞不上就当不能：新型号和用户自起名的中转模型附图被静默丢掉。
  */
-export function modelImageInputSupport(model: Pick<Model, 'vendorKey' | 'modelKey' | 'meta'>): ImageInputSupport {
-  const declared = metaFlag(model.meta, 'supportsImageInput')
-  if (declared !== undefined) return declared ? 'supported' : 'unsupported'
+export function modelImageInputSupport(
+  model: Pick<Model, 'vendorKey' | 'modelKey' | 'meta'> & { modelAlias?: string | null },
+  effectiveProtocol?: string,
+): ImageInputSupport {
+  const declared = declaredImageInputSupport(model, effectiveProtocol)
+  if (declared !== undefined) return declared
   return builtinCatalogModelKeys(model.vendorKey).has(model.modelKey) ? 'unsupported' : 'unknown'
 }
 
