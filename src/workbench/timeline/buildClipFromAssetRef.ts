@@ -43,7 +43,7 @@ export function buildClipFromAssetRef(
   const thumbnailUrl = asset.kind === 'image' ? String(asset.thumbUrl || '').trim() : ''
 
   return {
-    id: `clip-${sourceNodeId}-${asset.kind}-${startFrame}`,
+    id: `clip-${crypto.randomUUID()}`,
     type: asset.kind,
     sourceNodeId,
     label: asset.name || fallbackLabel(asset.kind),
