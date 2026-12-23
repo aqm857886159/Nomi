@@ -32,7 +32,7 @@
 ## 5. 这一整块归谁（P0）
 
 这一整块：项目内可重建的派生缓存（取名、复用、清旧）
-归谁：我们唯一的主人 `electron/assets/projectCacheFile.ts:45`；落盘用 atomically（`electron/jsonFile.ts`）
+归谁：我们唯一的主人 `electron/assets/projectCacheFile.ts:37`；落盘用 atomically（`electron/jsonFile.ts`）
 我们哪里绕开了它：`extractVideoFrame.ts`、`extractAudioTrack.ts`、`detectShotCuts.ts` 各自用内存表决定要不要重抽；`transcriptCache.ts` 自带一份版本指纹算法
 
 **成熟实现对照**　Shotcut 按素材指纹给代理文件取名，文件在就用，做到一半的用另一个名字：https://github.com/mltframework/shotcut/blob/master/src/proxymanager.cpp 。cacache 按内容哈希存、按键查索引，只把内容以 Buffer 交出：https://github.com/npm/cacache 。保留自写的领域约束：渲染层要按项目内稳定文件地址直接读取，缓存必须跟着项目目录走且不进素材库。
