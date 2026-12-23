@@ -12,7 +12,10 @@ export function ApimartConnectedHint() {
   const [fading, setFading] = React.useState(false)
   React.useEffect(() => {
     const show = (event: Event) => {
-      const credits = (event as CustomEvent).detail?.remainCredits
+      const detail = (event as CustomEvent).detail
+      // The global saved-key notice already covers this return, including non-composer origins.
+      if (detail?.balanceUnavailable) { setNotice(null); return }
+      const credits = detail?.remainCredits
       setFading(false)
       setNotice({ credits: typeof credits === 'number' ? credits : undefined, at: Date.now() })
     }
