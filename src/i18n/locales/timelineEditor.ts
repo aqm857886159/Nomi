@@ -62,9 +62,10 @@ export const zhTimelineEditor = {
     generating: '生成中 {{percent}}%',
   },
   gap: {
-    missing_one: '镜 {{numbers}} 还没有',
-    missing_other: '镜 {{numbers}} 还没有',
+    missing_one: '镜\u00a0{{numbers}} 还没有',
+    missing_other: '镜\u00a0{{numbers}} 还没有',
     generate: '生成{{clip}}',
+    generateShort: '生成',
     missingReference: '镜 {{index}} 还缺必填的参考（{{slots}}），先到分镜表里补上',
   },
   // Agent 编辑计划的逐条摘要：用户读秒和片段名，帧和 id 只进 tooltip（合同 §2.8）。
@@ -227,9 +228,10 @@ export const enTimelineEditor = {
     generating: 'Generating {{percent}}%',
   },
   gap: {
-    missing_one: 'Shot {{numbers}} not ready',
-    missing_other: 'Shots {{numbers}} not ready',
+    missing_one: 'Shot\u00a0{{numbers}} not ready',
+    missing_other: 'Shots\u00a0{{numbers}} not ready',
     generate: 'Generate {{clip}}',
+    generateShort: 'Generate',
     missingReference: 'Shot {{index}} still needs a reference ({{slots}}). Add it in the storyboard first.',
   },
   agentPlan: {

@@ -11,7 +11,7 @@ const CHIP_PADDING = 12
 
 /**
  * 这一镜正在生成：画面中间一小条写到哪了，压着画面底边一条进度。片段的长短位置一点不动。
- * 服务商没报百分比就不编一个数，只转圈加那句现成的话；窄得写不下时只剩转圈。
+ * 服务商没报百分比就不编一个数，只转圈加那句现成的话。窄了先去掉「生成中」只留数字，再窄只剩转圈。
  */
 export function TimelineGenerationFeedback({ feedback, left, width, top, height }: {
   feedback: GenerationFeedback
@@ -27,7 +27,8 @@ export function TimelineGenerationFeedback({ feedback, left, width, top, height 
   const { percent } = feedback
   const text = percent === undefined ? feedback.message : t('timelineEditor.clip.generating', { percent: Math.round(percent) })
   const room = width - hiddenLeft - hiddenRight - 4
-  const written = textWidth(text) + CHIP_PADDING + (percent === undefined ? MARK_WIDTH + 4 : 0) <= room
+  const written = (percent === undefined ? [text] : [text, `${Math.round(percent)}%`])
+    .find((label) => textWidth(label) + CHIP_PADDING + (percent === undefined ? MARK_WIDTH + 4 : 0) <= room)
   return (
     <div className="pointer-events-none absolute" style={{ top, height, left: hiddenLeft, right: hiddenRight }}>
       <span
@@ -39,7 +40,8 @@ export function TimelineGenerationFeedback({ feedback, left, width, top, height 
         style={written ? undefined : { paddingInline: 2 }}
       >
         {percent === undefined || !written ? <NomiLoadingMark size={MARK_WIDTH} /> : null}
-        <span className={written ? undefined : 'sr-only'}>{text}</span>
+        {written ? <span aria-hidden={written === text ? undefined : true}>{written}</span> : null}
+        {written === text ? null : <span className="sr-only">{text}</span>}
       </span>
       {percent === undefined ? null : (
         <span className="absolute inset-x-0 bottom-0 h-[3px] bg-nomi-overlay-chip-strong" data-timeline-generation-progress>
