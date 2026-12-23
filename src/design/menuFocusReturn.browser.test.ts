@@ -1,6 +1,6 @@
-import { createRequire } from 'node:module'
 import { chromium, type Page } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { bundleProduct, openProductPage } from './productPage.testkit'
 
 // 共用菜单关掉后焦点去哪（真浏览器里用真键盘、真鼠标走）：
 // · 用键盘关（Esc / 键盘选一项）→ 回到打开它之前聚焦的那个元素（按钮点开的回按钮，右键点位的回原来聚焦的元素）；
@@ -8,13 +8,6 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 // · 选中的那一项自己把焦点送去别处（同步 focus / 下一帧 focus）→ 不被抢回；
 // · 打开前的元素已经被卸载 / 本来就没有聚焦元素 → 什么都不做、不报错。
 // 共用菜单内部没有任何一个调用方的名字，所以这里用一个最小宿主覆盖三类调用方的形状（按钮点开 / 点位 / 自己安排焦点）。
-
-async function bundle(contents: string): Promise<string> {
-  const require = createRequire(import.meta.url)
-  const { build } = createRequire(require.resolve('vite/package.json'))('esbuild')
-  const result = await build({ stdin: { contents, resolveDir: process.cwd(), loader: 'tsx' }, bundle: true, write: false, platform: 'browser', format: 'iife', loader: { '.css': 'empty', '.svg': 'dataurl', '.png': 'dataurl' }, logLevel: 'error', define: { 'process.env.NODE_ENV': '"development"', 'import.meta.url': '"http://localhost/"', 'import.meta.env': '{}' } })
-  return result.outputFiles[0].text
-}
 
 const HOST = `
 import React from 'react'; import { createRoot } from 'react-dom/client';
@@ -62,15 +55,14 @@ createRoot(document.getElementById('root')).render(<Host />);
 let browser: Awaited<ReturnType<typeof chromium.launch>>
 let script = ''
 const errors: string[] = []
-beforeAll(async () => { script = await bundle(HOST); browser = await chromium.launch() }, 60_000)
+beforeAll(async () => { script = await bundleProduct(HOST); browser = await chromium.launch() }, 60_000)
 afterAll(async () => { await browser?.close() })
 
 async function open(): Promise<Page> {
   const page = await browser.newPage({ viewport: { width: 800, height: 600 } })
   errors.length = 0
   page.on('pageerror', (error) => errors.push(error.message))
-  await page.setContent('<main id="root"></main>')
-  await page.addScriptTag({ content: script })
+  await openProductPage(page, { scripts: [script] })
   await page.waitForSelector('#a-btn')
   return page
 }
