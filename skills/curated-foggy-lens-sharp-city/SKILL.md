@@ -22,8 +22,8 @@ metadata:
       appliesTo:
         - video
       group:
-        zh-CN: "痛点解决"
-        en: "Problem → Solution"
+        zh-CN: 广告
+        en: Advertising
       slots: []
       source:
         url: https://github.com/LichAmnesia/awesome-ad-video-prompts/blob/ac5b61177a81343e958f63212c4df7f25dc4c265/README.md

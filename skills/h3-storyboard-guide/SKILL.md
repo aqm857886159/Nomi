@@ -20,8 +20,8 @@ metadata:
       appliesTo:
         - video
       group:
-        zh-CN: 导演与分镜
-        en: Directing & Storyboard
+        zh-CN: 导演
+        en: Directing
       slots: []
       source:
         url: https://github.com/phileiny/h3-storyboard-skill/blob/1c6792baabcb2402cc2dc9252cc34566b4c75f1f/skills/h3-storyboard/SKILL.md

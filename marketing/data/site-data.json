@@ -7499,10 +7499,10 @@
       "name": "curated-3pm-crash-lit-desk",
       "kind": "effect",
       "group": {
-        "zh-CN": "痛点解决",
-        "en": "Problem → Solution"
+        "zh-CN": "广告",
+        "en": "Advertising"
       },
-      "groupId": "problem-solution",
+      "groupId": "advertising",
       "title": {
         "zh-CN": "午后疲惫工位痛点",
         "en": "3pm Crash, Lit Desk"
@@ -7537,10 +7537,10 @@
       "name": "curated-absorption-time-lapse-hydrating-serum",
       "kind": "effect",
       "group": {
-        "zh-CN": "卖点拆解",
-        "en": "Feature & Explainer"
+        "zh-CN": "广告",
+        "en": "Advertising"
       },
-      "groupId": "feature-explainer",
+      "groupId": "advertising",
       "title": {
         "zh-CN": "精华吸收延时演示",
         "en": "Absorption Time-Lapse: Hydrating Serum"
@@ -7575,10 +7575,10 @@
       "name": "curated-bathroom-mirror-skincare-truth",
       "kind": "effect",
       "group": {
-        "zh-CN": "UGC 实拍",
-        "en": "UGC & Authentic"
+        "zh-CN": "广告",
+        "en": "Advertising"
       },
-      "groupId": "ugc-authentic",
+      "groupId": "advertising",
       "title": {
         "zh-CN": "浴室镜前护肤实拍",
         "en": "Bathroom Mirror Skincare Truth"
@@ -7613,10 +7613,10 @@
       "name": "curated-black-serum-cold-marble",
       "kind": "effect",
       "group": {
-        "zh-CN": "奢品格调",
-        "en": "Luxury & Premium"
+        "zh-CN": "广告",
+        "en": "Advertising"
       },
-      "groupId": "luxury-premium",
+      "groupId": "advertising",
       "title": {
         "zh-CN": "黑大理石奢华精华",
         "en": "Black Serum, Cold Marble"
@@ -7651,10 +7651,10 @@
       "name": "curated-boardwalk-eyewear-heat-haze",
       "kind": "effect",
       "group": {
-        "zh-CN": "生活方式",
-        "en": "Lifestyle & Brand"
+        "zh-CN": "广告",
+        "en": "Advertising"
       },
-      "groupId": "lifestyle-brand",
+      "groupId": "advertising",
       "title": {
         "zh-CN": "海滨木栈道清凉特写",
         "en": "Boardwalk Eyewear Heat-Haze"
@@ -7689,10 +7689,10 @@
       "name": "curated-burnt-tongue-steady-sip",
       "kind": "effect",
       "group": {
-        "zh-CN": "痛点解决",
-        "en": "Problem → Solution"
+        "zh-CN": "广告",
+        "en": "Advertising"
       },
-      "groupId": "problem-solution",
+      "groupId": "advertising",
       "title": {
         "zh-CN": "过热饮品痛点特写",
         "en": "Burnt Tongue, Steady Sip"
@@ -7727,10 +7727,10 @@
       "name": "curated-candle-cozy-rainy-night",
       "kind": "effect",
       "group": {
-        "zh-CN": "UGC 实拍",
-        "en": "UGC & Authentic"
+        "zh-CN": "广告",
+        "en": "Advertising"
       },
-      "groupId": "ugc-authentic",
+      "groupId": "advertising",
       "title": {
         "zh-CN": "雨夜窗边香氛蜡烛",
         "en": "Candle Cozy Rainy Night"
@@ -7765,10 +7765,10 @@
       "name": "curated-candle-midnight-library",
       "kind": "effect",
       "group": {
-        "zh-CN": "奢品格调",
-        "en": "Luxury & Premium"
+        "zh-CN": "广告",
+        "en": "Advertising"
       },
-      "groupId": "luxury-premium",
+      "groupId": "advertising",
       "title": {
         "zh-CN": "午夜书房烛光大片",
         "en": "Candle, Midnight Library"
@@ -7846,10 +7846,10 @@
       "name": "curated-candle-wax-press",
       "kind": "effect",
       "group": {
-        "zh-CN": "开箱 ASMR",
-        "en": "Unboxing & ASMR"
+        "zh-CN": "广告",
+        "en": "Advertising"
       },
-      "groupId": "unboxing-asmr",
+      "groupId": "advertising",
       "title": {
         "zh-CN": "烛杯器皿压纹特写",
         "en": "Candle Wax Press"
@@ -7884,10 +7884,10 @@
       "name": "curated-candlelit-vinyl-wind-down",
       "kind": "effect",
       "group": {
-        "zh-CN": "生活方式",
-        "en": "Lifestyle & Brand"
+        "zh-CN": "广告",
+        "en": "Advertising"
       },
-      "groupId": "lifestyle-brand",
+      "groupId": "advertising",
       "title": {
         "zh-CN": "烛光黑胶晚间松弛",
         "en": "Candlelit Vinyl Wind-Down"
@@ -7922,10 +7922,10 @@
       "name": "curated-car-vlog-supplement-confession",
       "kind": "effect",
       "group": {
-        "zh-CN": "UGC 实拍",
-        "en": "UGC & Authentic"
+        "zh-CN": "广告",
+        "en": "Advertising"
       },
-      "groupId": "ugc-authentic",
+      "groupId": "advertising",
       "title": {
         "zh-CN": "车内自拍口播推荐",
         "en": "Car Vlog Supplement Confession"
@@ -7960,10 +7960,10 @@
       "name": "curated-chocolate-fold-and-crackle",
       "kind": "effect",
       "group": {
-        "zh-CN": "餐饮美食",
-        "en": "Food & Beverage"
+        "zh-CN": "广告",
+        "en": "Advertising"
       },
-      "groupId": "food-beverage",
+      "groupId": "advertising",
       "title": {
         "zh-CN": "黑巧掰断脆响特写",
         "en": "Chocolate Fold And Crackle"
@@ -7998,10 +7998,10 @@
       "name": "curated-cluttered-desk-candle-reset",
       "kind": "effect",
       "group": {
-        "zh-CN": "前后对比",
-        "en": "Before / After"
+        "zh-CN": "广告",
+        "en": "Advertising"
       },
-      "groupId": "before-after",
+      "groupId": "advertising",
       "title": {
         "zh-CN": "凌乱书桌点烛焕新",
         "en": "Cluttered Desk Candle Reset"
@@ -8036,10 +8036,10 @@
       "name": "curated-coffee-bloom-resurrection",
       "kind": "effect",
       "group": {
-        "zh-CN": "前后对比",
-        "en": "Before / After"
+        "zh-CN": "广告",
+        "en": "Advertising"
       },
-      "groupId": "before-after",
+      "groupId": "advertising",
       "title": {
         "zh-CN": "咖啡萃取前后对比",
         "en": "Coffee Bloom Resurrection"
@@ -8117,10 +8117,10 @@
       "name": "curated-cold-brew-pour-cascade",
       "kind": "effect",
       "group": {
-        "zh-CN": "餐饮美食",
-        "en": "Food & Beverage"
+        "zh-CN": "广告",
+        "en": "Advertising"
       },
-      "groupId": "food-beverage",
+      "groupId": "advertising",
       "title": {
         "zh-CN": "冰萃咖啡瀑布特写",
         "en": "Cold Brew Pour Cascade"
@@ -8155,10 +8155,10 @@
       "name": "curated-conservatory-serum-calm",
       "kind": "effect",
       "group": {
-        "zh-CN": "生活方式",
-        "en": "Lifestyle & Brand"
+        "zh-CN": "广告",
+        "en": "Advertising"
       },
-      "groupId": "lifestyle-brand",
+      "groupId": "advertising",
       "title": {
         "zh-CN": "温室晨光护肤日常",
         "en": "Conservatory Serum Calm"
@@ -8193,10 +8193,10 @@
       "name": "curated-cracked-heels-glass-floor",
       "kind": "effect",
       "group": {
-        "zh-CN": "痛点解决",
-        "en": "Problem → Solution"
+        "zh-CN": "广告",
+        "en": "Advertising"
       },
-      "groupId": "problem-solution",
+      "groupId": "advertising",
       "title": {
         "zh-CN": "足跟干裂痛点特写",
         "en": "Cracked Heels, Glass Floor"
@@ -8231,10 +8231,10 @@
       "name": "curated-cross-section-cutaway-cold-brew-filter",
       "kind": "effect",
       "group": {
-        "zh-CN": "卖点拆解",
-        "en": "Feature & Explainer"
+        "zh-CN": "广告",
+        "en": "Advertising"
       },
-      "groupId": "feature-explainer",
+      "groupId": "advertising",
       "title": {
         "zh-CN": "冷萃滤杯剖面解析",
         "en": "Cross-Section Cutaway: Cold-Brew Filter"
@@ -8269,10 +8269,10 @@
       "name": "curated-desk-coffee-morning-ritual",
       "kind": "effect",
       "group": {
-        "zh-CN": "UGC 实拍",
-        "en": "UGC & Authentic"
+        "zh-CN": "广告",
+        "en": "Advertising"
       },
-      "groupId": "ugc-authentic",
+      "groupId": "advertising",
       "title": {
         "zh-CN": "书桌晨间咖啡日常",
         "en": "Desk Coffee Morning Ritual"
@@ -8307,10 +8307,10 @@
       "name": "curated-dull-skin-to-glow",
       "kind": "effect",
       "group": {
-        "zh-CN": "前后对比",
-        "en": "Before / After"
+        "zh-CN": "广告",
+        "en": "Advertising"
       },
-      "groupId": "before-after",
+      "groupId": "advertising",
       "title": {
         "zh-CN": "肌肤暗沉到透亮对比",
         "en": "Dull Skin To Glow"
@@ -8345,10 +8345,10 @@
       "name": "curated-espresso-slow-pour",
       "kind": "effect",
       "group": {
-        "zh-CN": "奢品格调",
-        "en": "Luxury & Premium"
+        "zh-CN": "广告",
+        "en": "Advertising"
       },
-      "groupId": "luxury-premium",
+      "groupId": "advertising",
       "title": {
         "zh-CN": "意式浓缩慢镜萃取",
         "en": "Espresso, Slow Pour"
@@ -8383,10 +8383,10 @@
       "name": "curated-expectation-vs-reality-candle",
       "kind": "effect",
       "group": {
-        "zh-CN": "社媒趋势",
-        "en": "Social & Trend"
+        "zh-CN": "广告",
+        "en": "Advertising"
       },
-      "groupId": "social-trend",
+      "groupId": "advertising",
       "title": {
         "zh-CN": "微弱烛火反差开场",
         "en": "Expectation Vs Reality Candle"
@@ -8421,10 +8421,10 @@
       "name": "curated-exploded-assembly-reveal-clean-burn-candle",
       "kind": "effect",
       "group": {
-        "zh-CN": "卖点拆解",
-        "en": "Feature & Explainer"
+        "zh-CN": "广告",
+        "en": "Advertising"
       },
-      "groupId": "feature-explainer",
+      "groupId": "advertising",
       "title": {
         "zh-CN": "香氛蜡烛爆炸拆解",
         "en": "Exploded-Assembly Reveal: Clean-Burn Candle"
@@ -8459,10 +8459,10 @@
       "name": "curated-eyewear-desert-noon",
       "kind": "effect",
       "group": {
-        "zh-CN": "奢品格调",
-        "en": "Luxury & Premium"
+        "zh-CN": "广告",
+        "en": "Advertising"
       },
-      "groupId": "luxury-premium",
+      "groupId": "advertising",
       "title": {
         "zh-CN": "沙漠正午墨镜硬照",
         "en": "Eyewear, Desert Noon"
@@ -8540,10 +8540,10 @@
       "name": "curated-foggy-lens-sharp-city",
       "kind": "effect",
       "group": {
-        "zh-CN": "痛点解决",
-        "en": "Problem → Solution"
+        "zh-CN": "广告",
+        "en": "Advertising"
       },
-      "groupId": "problem-solution",
+      "groupId": "advertising",
       "title": {
         "zh-CN": "雨夜雾镜对比街景",
         "en": "Foggy Lens, Sharp City"
@@ -8578,10 +8578,10 @@
       "name": "curated-foggy-lens-to-sharp",
       "kind": "effect",
       "group": {
-        "zh-CN": "前后对比",
-        "en": "Before / After"
+        "zh-CN": "广告",
+        "en": "Advertising"
       },
-      "groupId": "before-after",
+      "groupId": "advertising",
       "title": {
         "zh-CN": "起雾镜片转清晰对比",
         "en": "Foggy Lens To Sharp"
@@ -8616,10 +8616,10 @@
       "name": "curated-gadget-foam-cradle",
       "kind": "effect",
       "group": {
-        "zh-CN": "开箱 ASMR",
-        "en": "Unboxing & ASMR"
+        "zh-CN": "广告",
+        "en": "Advertising"
       },
-      "groupId": "unboxing-asmr",
+      "groupId": "advertising",
       "title": {
         "zh-CN": "数码配件泡棉开箱",
         "en": "Gadget Foam Cradle"
@@ -8654,10 +8654,10 @@
       "name": "curated-glow-up-transformation-whip",
       "kind": "effect",
       "group": {
-        "zh-CN": "社媒趋势",
-        "en": "Social & Trend"
+        "zh-CN": "广告",
+        "en": "Advertising"
       },
-      "groupId": "social-trend",
+      "groupId": "advertising",
       "title": {
         "zh-CN": "倦态焕新甩镜转场",
         "en": "Glow-Up Transformation Whip"
@@ -8692,10 +8692,10 @@
       "name": "curated-green-screen-spec-reveal",
       "kind": "effect",
       "group": {
-        "zh-CN": "社媒趋势",
-        "en": "Social & Trend"
+        "zh-CN": "广告",
+        "en": "Advertising"
       },
-      "groupId": "social-trend",
+      "groupId": "advertising",
       "title": {
         "zh-CN": "绿幕手持产品讲解",
         "en": "Green-Screen Spec Reveal"
@@ -8730,10 +8730,10 @@
       "name": "curated-honey-drizzle-on-toast",
       "kind": "effect",
       "group": {
-        "zh-CN": "餐饮美食",
-        "en": "Food & Beverage"
+        "zh-CN": "广告",
+        "en": "Advertising"
       },
-      "groupId": "food-beverage",
+      "groupId": "advertising",
       "title": {
         "zh-CN": "蜂蜜淋吐司微距美食",
         "en": "Honey Drizzle On Toast"
@@ -8768,10 +8768,10 @@
       "name": "curated-pov-morning-skincare-drop",
       "kind": "effect",
       "group": {
-        "zh-CN": "社媒趋势",
-        "en": "Social & Trend"
+        "zh-CN": "广告",
+        "en": "Advertising"
       },
-      "groupId": "social-trend",
+      "groupId": "advertising",
       "title": {
         "zh-CN": "晨间护肤滴管第一视角",
         "en": "POV Morning Skincare Drop"
@@ -9025,10 +9025,10 @@
       "name": "curated-rain-slick-city-run-at-dusk",
       "kind": "effect",
       "group": {
-        "zh-CN": "生活方式",
-        "en": "Lifestyle & Brand"
+        "zh-CN": "广告",
+        "en": "Advertising"
       },
-      "groupId": "lifestyle-brand",
+      "groupId": "advertising",
       "title": {
         "zh-CN": "黄昏雨街夜跑镜头",
         "en": "Rain-Slick City Run At Dusk"
@@ -9063,10 +9063,10 @@
       "name": "curated-ramen-steam-ritual",
       "kind": "effect",
       "group": {
-        "zh-CN": "餐饮美食",
-        "en": "Food & Beverage"
+        "zh-CN": "广告",
+        "en": "Advertising"
       },
-      "groupId": "food-beverage",
+      "groupId": "advertising",
       "title": {
         "zh-CN": "暖灯拉面蒸汽特写",
         "en": "Ramen Steam Ritual"
@@ -9101,10 +9101,10 @@
       "name": "curated-scuffed-soles-clean-strike",
       "kind": "effect",
       "group": {
-        "zh-CN": "前后对比",
-        "en": "Before & After"
+        "zh-CN": "广告",
+        "en": "Advertising"
       },
-      "groupId": "before-after",
+      "groupId": "advertising",
       "title": {
         "zh-CN": "旧鞋甩镜防水新鞋对比",
         "en": "Scuffed Soles, Clean Strike"
@@ -9139,10 +9139,10 @@
       "name": "curated-sneaker-tissue-reveal",
       "kind": "effect",
       "group": {
-        "zh-CN": "开箱 ASMR",
-        "en": "Unboxing & ASMR"
+        "zh-CN": "广告",
+        "en": "Advertising"
       },
-      "groupId": "unboxing-asmr",
+      "groupId": "advertising",
       "title": {
         "zh-CN": "黑盒掀纸揭幕开箱",
         "en": "Sneaker Tissue Reveal"
@@ -9177,10 +9177,10 @@
       "name": "curated-sneaker-unboxing-on-stairs",
       "kind": "effect",
       "group": {
-        "zh-CN": "UGC 实拍",
-        "en": "UGC & Authentic"
+        "zh-CN": "广告",
+        "en": "Advertising"
       },
-      "groupId": "ugc-authentic",
+      "groupId": "advertising",
       "title": {
         "zh-CN": "楼梯球鞋开箱",
         "en": "Sneaker Unboxing On Stairs"
@@ -9215,10 +9215,10 @@
       "name": "curated-sneaker-wet-concrete",
       "kind": "effect",
       "group": {
-        "zh-CN": "运动潮鞋",
-        "en": "Footwear & Action"
+        "zh-CN": "广告",
+        "en": "Advertising"
       },
-      "groupId": "footwear-action",
+      "groupId": "advertising",
       "title": {
         "zh-CN": "雨夜湿地霓虹跑鞋广告",
         "en": "Sneaker, Wet Concrete"
@@ -9253,10 +9253,10 @@
       "name": "curated-sparkling-citrus-burst",
       "kind": "effect",
       "group": {
-        "zh-CN": "餐饮美食",
-        "en": "Food & Beverage"
+        "zh-CN": "广告",
+        "en": "Advertising"
       },
-      "groupId": "food-beverage",
+      "groupId": "advertising",
       "title": {
         "zh-CN": "柑橘气泡饮清爽特写",
         "en": "Sparkling Citrus Burst"
@@ -9291,10 +9291,10 @@
       "name": "curated-sunrise-pour-over-ritual",
       "kind": "effect",
       "group": {
-        "zh-CN": "生活方式",
-        "en": "Lifestyle & Brand"
+        "zh-CN": "广告",
+        "en": "Advertising"
       },
-      "groupId": "lifestyle-brand",
+      "groupId": "advertising",
       "title": {
         "zh-CN": "晨光手冲咖啡仪式",
         "en": "Sunrise Pour-Over Ritual"
@@ -9329,10 +9329,10 @@
       "name": "curated-thermal-data-overlay-smart-mug",
       "kind": "effect",
       "group": {
-        "zh-CN": "卖点拆解",
-        "en": "Feature & Explainer"
+        "zh-CN": "广告",
+        "en": "Advertising"
       },
-      "groupId": "feature-explainer",
+      "groupId": "advertising",
       "title": {
         "zh-CN": "智能恒温杯光环演示",
         "en": "Thermal Data Overlay: Smart Mug"
@@ -9367,10 +9367,10 @@
       "name": "curated-this-or-that-sneaker-split",
       "kind": "effect",
       "group": {
-        "zh-CN": "前后对比",
-        "en": "Before & After"
+        "zh-CN": "广告",
+        "en": "Advertising"
       },
-      "groupId": "before-after",
+      "groupId": "advertising",
       "title": {
         "zh-CN": "竖屏分屏鞋款回弹对比",
         "en": "This Or That Sneaker Split"
@@ -9405,10 +9405,10 @@
       "name": "curated-try-on-eyewear-street-spin",
       "kind": "effect",
       "group": {
-        "zh-CN": "UGC 实拍",
-        "en": "UGC & Authentic"
+        "zh-CN": "广告",
+        "en": "Advertising"
       },
-      "groupId": "ugc-authentic",
+      "groupId": "advertising",
       "title": {
         "zh-CN": "街头墨镜试戴转身",
         "en": "Try-On Eyewear Street Spin"
@@ -9443,10 +9443,10 @@
       "name": "curated-watch-drawer-slide",
       "kind": "effect",
       "group": {
-        "zh-CN": "开箱 ASMR",
-        "en": "Unboxing & ASMR"
+        "zh-CN": "广告",
+        "en": "Advertising"
       },
-      "groupId": "unboxing-asmr",
+      "groupId": "advertising",
       "title": {
         "zh-CN": "腕表木盒抽拉展示",
         "en": "Watch Drawer Slide"
@@ -9481,10 +9481,10 @@
       "name": "curated-x-ray-energy-return-running-midsole",
       "kind": "effect",
       "group": {
-        "zh-CN": "卖点拆解",
-        "en": "Feature & Explainer"
+        "zh-CN": "广告",
+        "en": "Advertising"
       },
-      "groupId": "feature-explainer",
+      "groupId": "advertising",
       "title": {
         "zh-CN": "跑鞋中底缓震透视",
         "en": "X-Ray Energy Return: Running Midsole"
@@ -11926,10 +11926,10 @@
       "name": "h3-storyboard-guide",
       "kind": "skill",
       "group": {
-        "zh-CN": "导演与分镜",
-        "en": "Directing & Storyboard"
+        "zh-CN": "导演",
+        "en": "Directing"
       },
-      "groupId": "directing-storyboard",
+      "groupId": "directing",
       "title": {
         "zh-CN": "H3 分镜与表演实测",
         "en": "H3 Storyboard & Performance Guide"
@@ -11986,7 +11986,7 @@
       "preview": null,
       "repositoryPath": "skills/seedance-2-prompt-guide",
       "nomiTools": [],
-      "body": "> Nomi: Duration, resolution, and reference-asset counts follow the parameters of the model selected in Nomi; upstream limits cited below are for reference only. 时长、清晰度和参考素材数量以 Nomi 中所选模型的参数为准；下文列出的平台限制仅供参考。 Camera language quick-reference table (preserved from `dexhunter/seedance2-skill`, MIT) is in `references/dexhunter-camera-table.md`.\n\n# Seedance PE - 原始视频提示词优化技能\n\n## 核心功能\n本技能接收用户提供的原始、非正式的视频提示描述，进行分析，并将其优化整理为符合 Seedance 2.0 工程化要求的标准结构化提示词。\n\n## 使用场景\n- 用户提供了一段粗糙的视频描述，要求\"帮我优化这个提示词\"\n- 用户分享了一段无结构的原始提示词，希望打磨它以获得更好的视频生成结果\n- 需要从杂乱输入中提取关键要素（主体、动作、风格、氛围、构图、光影、运镜等）并正确组织\n- 用户提供可公开分享的完整请求体内容，希望提取其中的文本提示词并优化\n\n## ⚠️ 重要前置要求（必须遵守）\n\n**每次收到用户的提示词优化请求，在开始优化前，必须完整阅读以下六个参考文档的内容**，确保掌握所有规则、最佳实践和典型效果问题处理案例后再进行优化工作。这是保证输出质量的核心前提，不可跳过。\n\n## 参考资料\n\n本技能依赖以下参考资料，优化时必须结合所有资料中的最佳实践：\n\n- `references/prompt-guide.md` - Seedance 2.0 官方提示词指南，包含各类场景基础句式\n- `references/api-doc-rules.md` - API 文档中的规则总结\n- `references/business-guide-examples.md` - 各行业优秀提示词示例集锦\n- `references/engineering-prompt-methodology.md` - 工程化提示词方法论\n- `references/seedance-2-troubleshooting-guide.md` - Seedance 2.0 参考生视频常见问题与处理指南\n- `references/typical-effect-cases.md` - Seedance 2.0 典型效果问题调优案例参考，包含人首部、音频台词、整体画质、多人、风格、字幕、视频编辑、视频延长、道具动物、比例参数等典型问题的原因与优化建议\n\n> **硬性要求**：六个文档是本技能的知识基础，每次优化前都必须重读，确保规则不遗忘、示例可借鉴、典型问题处理策略可复用、输出质量稳定。\n\n## 工作流程\n\n### 第一步：判断输入类型\n\n首先判断用户输入是原始提示词、完整请求体，还是仅有任务 ID：\n- **原始提示词**：直接进入第二步解析。\n- **完整请求体**：从请求体中提取文本提示词，并仅保留公开 API 需要的通用字段（如 `model` / `content` / `ratio` / `duration` / `resolution` / `generate_audio`）用于后续生成；不要保留或依赖内部字段。\n- **仅有 Task ID（如 `cgt-xxx`）**：不要尝试通过 task id 查询原始提示词或请求体。请告知用户不具备任务查询能力，并请用户直接提供原始提示词或可公开分享的完整请求体内容。\n\n### 第二步：接收并解析原始提示词\n\n仔细阅读用户的原始输入，识别所有提到的关键要素：\n\n- **主体**：视频的主要拍摄对象\n- **动作/剧情**：视频中正在发生什么\n- **场景/位置**：事件发生在哪里\n- **风格**：艺术风格、视频类型（电影感、动漫、写实等）\n- **情绪/氛围**：整体情感基调（戏剧性、平静、活力等）\n- **光影**：光照条件（黄金时刻、柔光、戏剧性、霓虹等）\n- **运镜**：镜头类型、运动方式（远景、特写、推镜等）\n- **时长/节奏**：时间分配、节奏快慢\n- **其他细节**：任何其他特定要求\n\n### 第三步：分析缺口和歧义\n\n检查哪些信息缺失会帮助生成更好的视频：\n- 描述不清晰的地方\n- 对视频重要的关键要素缺失\n- 模糊词汇，可以更具体\n- 指示冲突\n\n如果缺失重要信息，询问用户澄清。对于微小缺口，根据上下文做出合理假设并在输出中说明。\n\n### 第四步：构建优化后的提示词\n\n按照 Seedance 官方标准三段论结构组织信息，融合工程化方法论中的最佳实践：\n\n**标准结构（严格遵守）：**\n1.  **全局基础设定**：锁定角色、环境与核心资产，使用 `@图N` 语法明确声明映射关系\n    - 如果有首尾帧约束，在此处声明\n    - 必须明确 `@图N` 对应的角色/场景名称\n2.  **时间片分镜脚本**：按时间切片（如 0-3s, 3-10s），每个切片包含：\n    - 谁在哪做什么\n    - 一种运镜方式\n    - 必须使用带有 `@图N` 的强视觉指代，指代后紧跟名称防止歧义\n3.  **编辑指令**（仅视频编辑场景需要）：\n    - 增删改：明确时间段和空间位置\n    - 延长/拼接：使用标准语法\n    - 文字生成：明确内容、时机、位置\n4.  **画质、风格与约束**：自动挂载：\n    - 画质增强：`4K 高清，细节丰富`\n    - 防崩坏兜底约束：`面部稳定不变形、五官清晰、人体结构正常、动作自然流畅、不僵硬、画面无卡顿、无闪烁`\n\n**写作准则：**\n- 使用清晰、简洁的描述性语言\n- 关键词按重要性排序\n- 避免冗余\n- **严格保持用户原始意图和所有信息**，包括台词、音频要求，不能丢弃\n- 使用参考资料中积累的风格词汇、运镜词汇，让描述更专业准确\n- ⚠️【新增强制规则】优化后的提示词本身**绝对禁止使用⚠️✅❌等任何特殊图标符号**，仅使用标准中文、英文和必要的标点符号；图标仅可用于提示词之外的用户说明部分，不得出现在最终生成的提示词代码块中\n\n**强制约束（来自参考资料）：**\n- 所有 `@图N` / `@视频N` 引用后必须紧跟角色名或名词解释，防止分词歧义\n- 一个时间切片镜头内只存在一种运镜方式\n- 必须使用 `@图N` 建立 Asset ID 的文本桥梁，禁止直接使用 `[asset-xxx]` 独立出现在动作描述中\n- 最终输出必须包含防崩坏和高画质兜底约束\n- 复杂多人场景必须增加强方位约束\n- **必须完整保留用户提供的所有台词和音频信息，不得丢弃**\n\n### 第五步：输出结果\n\n提供：\n1.  **问题分析**：简要分析原始提示词存在的问题、缺口或需要优化的点\n2.  **优化后的标准提示词**：完整的优化后提示词内容\n3.  **优化说明**：说明具体优化了哪些内容，为什么这样优化\n4.  **【依据参考文档】必须在回复最后明确标注本次优化所依据的 reference 目录中的文档名称和具体章节**\n\n## 示例\n\n### 示例1：原始提示词优化\n\n**原始输入（用户）：**\n> \"公园里一只猫玩球，天气晴朗\"\n\n---\n##### 原始提示词\n```\n公园里一只猫玩球，天气晴朗\n```\n\n---\n##### 问题分析\n原始提示词过于简略，缺少关键要素：\n1.  主体特征不明确（猫的品种、颜色、外观）\n2.  道具不明确（球的类型、颜色、大小）\n3.  环境细节不足（公园具体环境、植被、时间）\n4.  缺少分镜和运镜描述\n5.  缺少画质和风格要求\n\n---\n##### 优化后的标准提示词\n```\n一只毛茸茸的橘猫在郁郁葱葱的公园里欢快地扑击一颗红色橡皮小球。金色阳光穿过橡树，在草地上投下斑驳光影。\n\n0-6 秒：橘猫俯身盯着小球，镜头特写，聚焦猫爪和球的互动；\n6-12 秒：猫跳起来扑向小球，镜头中景跟拍，阳光在毛发上反光；\n\n4K 高清，细节丰富，自然写实风格，暖色调，黄金时刻光影，整体氛围轻松愉悦；面部稳定不变形、五官清晰、人体结构正常、动作自然流畅、不僵硬、画面无卡顿、无闪烁。\n```\n\n---\n##### 优化说明\n- 为主体添加了纹理细节（毛茸茸的橘猫）\n- 明确了球的类型（红色橡皮小球）提高清晰度\n- 添加了环境细节（郁郁葱葱的公园、橡树、草地）\n- 明确了光影质量（金色阳光、斑驳光影）\n- 按时间分镜，每个切片指定了运镜\n- 添加了质量关键词和标准兜底约束\n\n**【依据参考文档】**\n- `references/prompt-guide.md` - 标准三段式结构规范\n- `references/engineering-prompt-methodology.md` - 画质兜底约束规范\n\n\n---\n\n### 示例2：用户只提供 Task ID\n\n**原始输入（用户）：**\n> \"帮我优化 cgt-20260511154725-k5hdz 这个任务的提示词\"\n\n**处理方式：**\n不要查询任务 ID，不要尝试获取原始请求体。回复用户：\n> 不支持通过任务 ID 查询原始提示词或请求体的能力。请直接粘贴原始提示词，或提供可公开分享的完整请求体内容，我会基于你提供的内容进行优化。\n\n---\n\n### 示例3：用户提供完整请求体\n\n**原始输入（用户）：**\n> \"帮我优化这个请求体里的提示词：{...}\"\n\n**处理流程：**\n1.  从请求体中提取文本提示词\n2.  删除内部字段或不可公开字段，仅保留公开 API 需要的通用字段\n3.  按照提示词优化流程处理\n\n**输出结果：**（同优化后的提示词格式）\n\n---"
+      "body": "> Nomi: Duration, resolution, and reference-asset counts follow the parameters of the model selected in Nomi; upstream limits cited below are for reference only. 时长、清晰度和参考素材数量以 Nomi 中所选模型的参数为准；下文列出的平台限制仅供参考。 Camera language quick-reference table (preserved from `dexhunter/seedance2-skill`, MIT) is in `references/dexhunter-camera-table.md`.\n\n# Seedance PE - 原始视频提示词优化技能\n\n## 核心功能\n本技能接收用户提供的原始、非正式的视频提示描述，进行分析，并将其优化整理为符合 Seedance 2.0 工程化要求的标准结构化提示词。\n\n## 使用场景\n- 用户提供了一段粗糙的视频描述，要求\"帮我优化这个提示词\"\n- 用户分享了一段无结构的原始提示词，希望打磨它以获得更好的视频生成结果\n- 需要从杂乱输入中提取关键要素（主体、动作、风格、氛围、构图、光影、运镜等）并正确组织\n- 用户提供可公开分享的完整请求体内容，希望提取其中的文本提示词并优化\n\n## ⚠️ 重要前置要求（必须遵守）\n\n**每次收到用户的提示词优化请求，在开始优化前，必须完整阅读以下六个参考文档的内容**，确保掌握所有规则、最佳实践和典型效果问题处理案例后再进行优化工作。这是保证输出质量的核心前提，不可跳过。\n\n## 参考资料\n\n本技能依赖以下参考资料，优化时必须结合所有资料中的最佳实践：\n\n- `references/prompt-guide.md` - Seedance 2.0 官方提示词指南，包含各类场景基础句式\n- `references/api-doc-rules.md` - API 文档中的规则总结\n- `references/business-guide-examples.md` - 各行业优秀提示词示例集锦\n- `references/engineering-prompt-methodology.md` - 工程化提示词方法论\n- `references/seedance-2-troubleshooting-guide.md` - Seedance 2.0 参考生视频常见问题与处理指南\n- `references/typical-effect-cases.md` - Seedance 2.0 典型效果问题调优案例参考，包含人首部、音频台词、整体画质、多人、风格、字幕、视频编辑、视频延长、道具动物、比例参数等典型问题的原因与优化建议\n\n> **硬性要求**：六个文档是本技能的知识基础，每次优化前都必须重读，确保规则不遗忘、示例可借鉴、典型问题处理策略可复用、输出质量稳定。\n\n## 工作流程\n\n### 第一步：判断输入类型\n\n首先判断用户输入是原始提示词、完整请求体，还是仅有任务 ID：\n- **原始提示词**：直接进入第二步解析。\n- **完整请求体**：从请求体中提取文本提示词，并仅保留公开 API 需要的通用字段（如 `model` / `content` / `ratio` / `duration` / `resolution` / `generate_audio`）用于后续生成；不要保留或依赖内部字段。\n- **仅有 Task ID（如 `cgt-xxx`）**：不要尝试通过 task id 查询原始提示词或请求体。请告知用户不具备任务查询能力，并请用户直接提供原始提示词或可公开分享的完整请求体内容。\n\n### 第二步：接收并解析原始提示词\n\n仔细阅读用户的原始输入，识别所有提到的关键要素：\n\n- **主体**：视频的主要拍摄对象\n- **动作/剧情**：视频中正在发生什么\n- **场景/位置**：事件发生在哪里\n- **风格**：艺术风格、视频类型（电影感、动漫、写实等）\n- **情绪/氛围**：整体情感基调（戏剧性、平静、活力等）\n- **光影**：光照条件（黄金时刻、柔光、戏剧性、霓虹等）\n- **运镜**：镜头类型、运动方式（远景、特写、推镜等）\n- **时长/节奏**：时间分配、节奏快慢\n- **其他细节**：任何其他特定要求\n\n### 第三步：分析缺口和歧义\n\n检查哪些信息缺失会帮助生成更好的视频：\n- 描述不清晰的地方\n- 对视频重要的关键要素缺失\n- 模糊词汇，可以更具体\n- 指示冲突\n\n如果缺失重要信息，询问用户澄清。对于微小缺口，根据上下文做出合理假设并在输出中说明。\n\n### 第四步：构建优化后的提示词\n\n按照 Seedance 官方标准三段论结构组织信息，融合工程化方法论中的最佳实践：\n\n**标准结构（严格遵守）：**\n1.  **全局基础设定**：锁定角色、环境与核心资产，使用 `@图N` 语法明确声明映射关系\n    - 如果有首尾帧约束，在此处声明\n    - 必须明确 `@图N` 对应的角色/场景名称\n2.  **时间片分镜脚本**：按时间切片（如 0-3s, 3-10s），每个切片包含：\n    - 谁在哪做什么\n    - 一种运镜方式\n    - 必须使用带有 `@图N` 的强视觉指代，指代后紧跟名称防止歧义\n3.  **编辑指令**（仅视频编辑场景需要）：\n    - 增删改：明确时间段和空间位置\n    - 延长/拼接：使用标准语法\n    - 文字生成：明确内容、时机、位置\n4.  **画质、风格与约束**：自动挂载：\n    - 画质增强：`4K 高清，细节丰富`\n    - 防崩坏兜底约束：`面部稳定不变形、五官清晰、人体结构正常、动作自然流畅、不僵硬、画面无卡顿、无闪烁`\n\n**写作准则：**\n- 使用清晰、简洁的描述性语言\n- 关键词按重要性排序\n- 避免冗余\n- **严格保持用户原始意图和所有信息**，包括台词、音频要求，不能丢弃\n- 使用参考资料中积累的风格词汇、运镜词汇，让描述更专业准确\n- ⚠️【新增强制规则】优化后的提示词本身**绝对禁止使用⚠️✅❌等任何特殊图标符号**，仅使用标准中文、英文和必要的标点符号；图标仅可用于提示词之外的用户说明部分，不得出现在最终生成的提示词代码块中\n\n**强制约束（来自参考资料）：**\n- 所有 `@图N` / `@视频N` 引用后必须紧跟角色名或名词解释，防止分词歧义\n- 一个时间切片镜头内只存在一种运镜方式\n- 必须使用 `@图N` 建立 Asset ID 的文本桥梁，禁止直接使用 `[asset-xxx]` 独立出现在动作描述中\n- 最终输出必须包含防崩坏和高画质兜底约束\n- 复杂多人场景必须增加强方位约束\n- **必须完整保留用户提供的所有台词和音频信息，不得丢弃**\n\n### 第五步：输出结果\n\n提供：\n1.  **问题分析**：简要分析原始提示词存在的问题、缺口或需要优化的点\n2.  **优化后的标准提示词**：完整的优化后提示词内容\n3.  **优化说明**：说明具体优化了哪些内容，为什么这样优化\n4.  **【依据参考文档】必须在回复最后明确标注本次优化所依据的 reference 目录中的文档名称和具体章节**\n\n## 示例\n\n### 示例1：原始提示词优化\n\n**原始输入（用户）：**\n> \"公园里一只猫玩球，天气晴朗\"\n\n---\n#### 原始提示词\n```\n公园里一只猫玩球，天气晴朗\n```\n\n---\n#### 问题分析\n原始提示词过于简略，缺少关键要素：\n1.  主体特征不明确（猫的品种、颜色、外观）\n2.  道具不明确（球的类型、颜色、大小）\n3.  环境细节不足（公园具体环境、植被、时间）\n4.  缺少分镜和运镜描述\n5.  缺少画质和风格要求\n\n---\n#### 优化后的标准提示词\n```\n一只毛茸茸的橘猫在郁郁葱葱的公园里欢快地扑击一颗红色橡皮小球。金色阳光穿过橡树，在草地上投下斑驳光影。\n\n0-6 秒：橘猫俯身盯着小球，镜头特写，聚焦猫爪和球的互动；\n6-12 秒：猫跳起来扑向小球，镜头中景跟拍，阳光在毛发上反光；\n\n4K 高清，细节丰富，自然写实风格，暖色调，黄金时刻光影，整体氛围轻松愉悦；面部稳定不变形、五官清晰、人体结构正常、动作自然流畅、不僵硬、画面无卡顿、无闪烁。\n```\n\n---\n#### 优化说明\n- 为主体添加了纹理细节（毛茸茸的橘猫）\n- 明确了球的类型（红色橡皮小球）提高清晰度\n- 添加了环境细节（郁郁葱葱的公园、橡树、草地）\n- 明确了光影质量（金色阳光、斑驳光影）\n- 按时间分镜，每个切片指定了运镜\n- 添加了质量关键词和标准兜底约束\n\n**【依据参考文档】**\n- `references/prompt-guide.md` - 标准三段式结构规范\n- `references/engineering-prompt-methodology.md` - 画质兜底约束规范\n\n\n---\n\n### 示例2：用户只提供 Task ID\n\n**原始输入（用户）：**\n> \"帮我优化 cgt-20260511154725-k5hdz 这个任务的提示词\"\n\n**处理方式：**\n不要查询任务 ID，不要尝试获取原始请求体。回复用户：\n> 不支持通过任务 ID 查询原始提示词或请求体的能力。请直接粘贴原始提示词，或提供可公开分享的完整请求体内容，我会基于你提供的内容进行优化。\n\n---\n\n### 示例3：用户提供完整请求体\n\n**原始输入（用户）：**\n> \"帮我优化这个请求体里的提示词：{...}\"\n\n**处理流程：**\n1.  从请求体中提取文本提示词\n2.  删除内部字段或不可公开字段，仅保留公开 API 需要的通用字段\n3.  按照提示词优化流程处理\n\n**输出结果：**（同优化后的提示词格式）\n\n---"
     },
     {
       "name": "skill-author",
