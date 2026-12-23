@@ -3,7 +3,7 @@ import { useWorkbenchStore } from '../../workbenchStore'
 import { collapseV4Flow } from '../v4/agentPanelV4Collapse'
 import { rememberTimelineAgentEdit } from '../../timeline/agent/timelineAgentEdits'
 import { loadTimeline } from '../../timeline/kernel/timelineSavedForm'
-import { timelineReceiptFacts } from './timelineReceipt'
+import { showTimelineReceiptChange, timelineReceiptFacts } from './timelineReceipt'
 
 const t = (key: string, values?: Record<string, unknown>) => `${key}(${JSON.stringify(values ?? {})})`
 const before = loadTimeline({ tracks: [{ id: 'videoTrack', type: 'video', clips: [{ id: 'clip-b', type: 'video', sourceNodeId: 'n', label: '近景', startFrame: 0, endFrame: 60, frameCount: 60, offsetStartFrame: 0, offsetEndFrame: 0 }] }], textClips: [] }).timeline
@@ -45,6 +45,13 @@ describe('聊天里的时间轴回执', () => {
     expect(facts.undoHint).toContain('agentPanelV4.capErrUndoStaleRevisionHint')
     expect(facts).not.toHaveProperty('trailing')
     expect(timelineReceiptFacts(ids, 'receipt-a', t)('call-a')).not.toHaveProperty('undoHint')
+  })
+
+  it('记着 20 秒、时间轴后来手动删到 12 秒：点「查看」停在最后一帧', () => {
+    rememberTimelineAgentEdit('receipt-a', before, [], 600)
+    useWorkbenchStore.setState({ timeline: loadTimeline({ tracks: [{ id: 'videoTrack', type: 'video', clips: [{ id: 'clip-b', type: 'video', sourceNodeId: 'n', label: '近景', startFrame: 0, endFrame: 360, frameCount: 360, offsetStartFrame: 0, offsetEndFrame: 0 }] }], textClips: [] }).timeline })
+    showTimelineReceiptChange('receipt-a')
+    expect(useWorkbenchStore.getState().timelinePlayheadFrame).toBe(359)
   })
 
   it('这次会话之外的旧回执不编内容', () => {

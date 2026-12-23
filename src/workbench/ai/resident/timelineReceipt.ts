@@ -1,6 +1,7 @@
 import { makeChangeId, parseChangeId } from '../../../../electron/shared/agentCapabilities/changeId'
 import { liveTimelineAgentStep, timelineAgentEditOf } from '../../timeline/agent/timelineAgentEdits'
 import { focusPreviewTimeline } from '../../timeline/timelineShortcuts'
+import { landingFrame } from '../../timeline/agent/timelinePlanPreview'
 import { timelinePlanLines } from '../../timeline/agent/timelinePlanSummary'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { laneClient } from '../lane/laneClient'
@@ -30,7 +31,7 @@ export function showTimelineReceiptChange(receiptProposalId: string): void {
   if (!step?.edits.length) return
   const workbench = useWorkbenchStore.getState()
   workbench.setWorkspaceMode('preview')
-  workbench.setTimelinePlayhead(Math.min(...step.edits.map(edit => edit.frame)))
+  workbench.setTimelinePlayhead(landingFrame(Math.min(...step.edits.map(edit => edit.frame)), workbench.timeline))
   focusPreviewTimeline()
 }
 

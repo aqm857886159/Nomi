@@ -1,6 +1,7 @@
 import { timelineOperationSchema } from '../../../../electron/shared/agentCapabilities/timelineRead'
 import type { ModelTimelineOperation } from '../../../../electron/shared/timeline/timelineOperations'
 import { applyTimelineOperations } from '../kernel/timelineKernel'
+import { computeTimelineDuration } from '../timelineMath'
 import type { TimelineState } from '../timelineTypes'
 
 /**
@@ -106,6 +107,11 @@ function clipBands(before: TimelineState, after: TimelineState, operations: read
     if (!beforeSpans.has(clipId)) bands.push({ kind: 'added', clipId, startFrame: span.startFrame, endFrame: span.endFrame })
   }
   return bands
+}
+
+/** 带创作者去看某一帧时实际停哪：那里已经没有片子了就停在剩下片子的最后一帧（删光停在 0）。片长以内的空隙照停。 */
+export function landingFrame(changedAt: number, timeline: TimelineState): number {
+  return Math.max(0, Math.min(changedAt, computeTimelineDuration(timeline) - 1))
 }
 
 /** Read-only: runs the plan as a `validateOnly` transaction and never commits it. */
