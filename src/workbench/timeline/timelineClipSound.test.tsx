@@ -3,9 +3,9 @@ import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const decode = vi.fn<(url: string) => Promise<number[] | null>>()
+const decode = vi.fn<(url: string) => number[] | null>()
 const hasSound = vi.fn<(url: string) => Promise<boolean | null>>()
-vi.mock('../generationCanvas/nodes/render/audioPeaks', () => ({ PEAK_FLOOR: 0.12, decodeAudioPeaksFromUrl: (url: string) => decode(url) }))
+vi.mock('../generationCanvas/nodes/render/audioPeaks', () => ({ PEAK_FLOOR: 0.12, useAudioPeaks: (url: string) => (url ? decode(url) : undefined) }))
 vi.mock('../../media/videoDurationProbe', () => ({ readVideoHasSound: (url: string) => hasSound(url) }))
 const { TimelineClipWave } = await import('./TimelineClipLayers')
 const { useClipSound } = await import('./useClipSound')
@@ -34,15 +34,15 @@ async function drawn(kind: 'video' | 'audio', seconds = 5): Promise<string> {
 }
 
 beforeEach(() => {
-  decode.mockReset().mockResolvedValue(null)
+  decode.mockReset().mockReturnValue(null)
   hasSound.mockReset().mockResolvedValue(null)
 })
 
 describe('平线只给真静音', () => {
   it('解出来：有起伏就画起伏，真静音是一条平线', async () => {
-    decode.mockResolvedValue(SILENCE.map((floor, index) => floor + (index % 7) / 10))
+    decode.mockReturnValue(SILENCE.map((floor, index) => floor + (index % 7) / 10))
     expect(await drawn('audio')).toBe('drawn 有起伏')
-    decode.mockResolvedValue(SILENCE)
+    decode.mockReturnValue(SILENCE)
     expect(await drawn('audio')).toBe('drawn 平线')
     expect(await drawn('video')).toBe('drawn 平线')
   })
