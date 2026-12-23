@@ -40,7 +40,7 @@ export const enApimartVerification: typeof zhApimartVerification = {
   maskedKey: "sk-••••••••••••••••{{suffix}}",
   topup: "Top up",
   manageKey: "Manage Key",
-  keyQuotaBody: "This key’s remaining quota is 0. Increase its quota in the APIMart dashboard. Nomi will check again when you return.",
+  keyQuotaBody: "This key’s remaining limit is 0. Raise its limit in the APIMart dashboard. Nomi will check again when you return.",
   savedBalanceUnavailable: "Key saved, balance temporarily unavailable. Check Settings again later.",
   topupBody: "Key saved. Images and asset uploads need a balance above zero. Top up, then return to Nomi for an automatic check.",
   delayed: "Balances can take time to update. If yours is still missing after an hour, contact APIMart support.",
