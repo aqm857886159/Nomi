@@ -555,7 +555,9 @@ export async function waitForVisualQuiescence(win, { timeout = QUIESCENCE_TIMEOU
       QUIESCENCE_STABLE_FRAMES,
       { timeout, polling: 'raf' },
     )
-    .catch(async () => {
+    .catch(async (error) => {
+      // 只有等满了才叫「没安定」；窗口关了、判据自己抛错，原样往外抛，不盖住真正的原因。
+      if (error?.name !== 'TimeoutError') throw error
       // 超时要说清**是什么还在动**，否则下一个人只会把 timeout 调大。
       const stillMoving = await win
         .evaluate(() => {
@@ -592,7 +594,7 @@ export async function waitForVisualQuiescence(win, { timeout = QUIESCENCE_TIMEOU
  * 两种接收者都收（和裸 .screenshot 的用法保持一致，迁移时不用改调用形状）：
  *   · Page（win）——整屏证据；
  *   · Locator（某个面板/弹窗）——裁到局部的证据，走查里是合法且常用的写法。
- * Locator 没有 waitForFunction，所以先从它身上取回所属的 Page 再等安定：
+ * Locator 先取回它所属的 Page 再等安定：
  * **安定是整页的属性**，只盯被裁的那一块会漏掉压在它上面的浮层（鬼影正是这么来的）。
  *
  * 失败路径的截图（catch 里那些 *-FAIL.png）**不要**用它：那时 app 可能已经卡住，
@@ -600,9 +602,9 @@ export async function waitForVisualQuiescence(win, { timeout = QUIESCENCE_TIMEOU
  */
 export async function screenshotSettled(target, options = {}) {
   const { quiescenceTimeout, ...shotOptions } = options
-  // Page 自己就有 waitForFunction；Locator 没有，但能用 .page() 拿到所属页面。
-  const page = typeof target.waitForFunction === 'function' ? target : target.page?.()
-  if (!page) {
+  // 只有 Locator 有 .page()。别拿「有没有 waitForFunction」分：Playwright 1.66 起 Locator 也有，第一个参数却是元素。
+  const page = typeof target.page === 'function' ? target.page() : target
+  if (typeof page.waitForFunction !== 'function') {
     throw new Error(
       'screenshotSettled(target)：target 既不是 Page 也不是 Locator，拿不到页面就等不了安定。\n'
         + '  传 win（整屏）或某个 locator（裁到局部）都行。',

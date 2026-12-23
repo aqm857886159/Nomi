@@ -315,6 +315,9 @@ describe("built-in skill packs", () => {
       expect(curation, `${dir}: no library metadata`).toBeDefined();
       if (!curation!.source.url.startsWith(OWN_REPO_SOURCE_PREFIX)) thirdParty += 1;
       expect(findLicenseProblems(curation!.source.url, readSkillTextFiles(dir)), dir).toEqual([]);
+      if (curation!.indexTier !== undefined) {
+        expect(["resident", "search-only"], `${dir}: invalid indexTier`).toContain(curation!.indexTier);
+      }
     }
     expect(thirdParty, "没有一个第三方技能被核——判据空转").toBeGreaterThan(0);
   });

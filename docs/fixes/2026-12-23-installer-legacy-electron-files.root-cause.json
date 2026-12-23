@@ -1,0 +1,157 @@
+{
+  "schema_version": 3,
+  "context": { "kind": "not-context-related" },
+  "id": "2026-12-23-installer-legacy-electron-files",
+  "problem_type": "替代卸载器跨版本运行时丢失旧安装包文件归属",
+  "symptom": "Windows run 51227815249 的 A1、A8 升级后多出 dxil.dll、libEGL.dll、libGLESv2.dll。",
+  "direct_cause": "0.24.0 登记的卸载器被本版安全卸载器替换，本版只遍历 Electron 45 打包树，漏掉 Electron 43 独有的顶层 DLL。",
+  "class_root": "构建清单只描述本版安装结果，无法表达替代卸载器仅在升级已知旧版时需要移走和回滚的路径。清单对拍只测单版目录。",
+  "affected_population": [
+    "Windows x64 用户从使用 Electron 43.4.1 且没有安全卸载器的发行版升级，含 HKCU 和 HKLM 安装。"
+  ],
+  "scope_paths": [
+    "scripts/packaging/installer-manifest.cjs",
+    "build/installer.nsh",
+    "tests/installer/windows-installer-scenarios.mjs"
+  ],
+  "entry_points": [
+    "旧版原目录升级、换目录升级及文件占用回滚",
+    "新版重装和普通卸载保留同名外来文件"
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://github.com/electron/electron/releases/tag/v43.4.1",
+      "checked_at": "2026-12-23",
+      "purpose": "核对官方 electron-v43.4.1-win32-x64.zip 中央目录的完整 DLL 文件名。"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://github.com/electron/electron/releases/tag/v45.8.1",
+      "checked_at": "2026-12-23",
+      "purpose": "核对官方 electron-v45.8.1-win32-x64.zip 中央目录的完整 DLL 文件名。"
+    }
+  ],
+  "invariants": [
+    "升级后顶层精确等于新包与用户条目。已知旧包的退役文件只参加升级移动与回滚，普通卸载和新版覆盖安装不认领这些名字。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "scripts/packaging/installer-manifest.cjs",
+    "tests": [
+      "tests/installer/installerScenarios.test.mjs",
+      "tests/installer/windows-installer-scenarios.mjs"
+    ]
+  },
+  "detected_by": "ci",
+  "recurrence_check_on": "2027-01-06",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "scripts/packaging/installer-manifest.cjs",
+      "symbol": "renderNsh"
+    },
+    {
+      "kind": "write",
+      "path": "scripts/after-pack-mac.cjs",
+      "symbol": "writeInstallerManifest"
+    },
+    {
+      "kind": "write",
+      "path": "scripts/packaging/installer-compile.cases.mjs",
+      "symbol": "writeInstallerManifest"
+    },
+    {
+      "kind": "write",
+      "path": "scripts/packaging/installer-manifest.cjs",
+      "symbol": "computeInstallerManifest"
+    },
+    {
+      "kind": "write",
+      "path": "scripts/packaging/installer-manifest.cjs",
+      "symbol": "writeInstallerManifest"
+    }
+  ],
+  "door_reduction": {
+    "before": 5,
+    "after": 5,
+    "why_not": "afterPack 和双轮编译各自构造产物，均调用同一写出函数，计算清单与渲染 NSIS 分工不变。"
+  },
+  "generality_proof": "按已发布的源版本选取历史文件，按 Windows 名称排除本版仍提供的路径。生成的 JSON 和 NSIS 共用同一差集，原目录、换目录和回滚均由同一卸载段处理。",
+  "shared_boundaries": [
+    {
+      "path": "scripts/packaging/installer-manifest.cjs",
+      "symbol": "computeInstallerManifest",
+      "responsibility": "区分本版安装文件和仅旧版升级需要清理的文件。"
+    },
+    {
+      "path": "build/installer.nsh",
+      "symbol": "customRemoveFiles",
+      "responsibility": "按登记版本选择升级范围，移动和还原完全对称。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "tests/installer/windows-installer-scenarios.mjs",
+      "entry_point": "old-to-new-user-folder",
+      "disposition": "enforced",
+      "evidence": "A1 核对升级后的顶层精确集合与用户文件内容，A5 同时核对迁址后的旧目录。"
+    },
+    {
+      "path": "tests/installer/windows-installer-scenarios.mjs",
+      "entry_point": "old-to-new-no-foreign-then-uninstall",
+      "disposition": "enforced",
+      "evidence": "A8 先检查无多余顶层条目，再按旧包探针逐文件比对卸载残留。"
+    },
+    {
+      "path": "tests/installer/windows-installer-scenarios.mjs",
+      "entry_point": "new-to-new-update",
+      "disposition": "enforced",
+      "evidence": "A11 用同名用户文件验证新版覆盖安装和卸载不扩大归属。"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "所有走替代卸载器的旧包都可能携带新版已不再分发的文件。",
+    "same_class_scan": [
+      "检索 NOMI_INSTALLER_FILES、legacyOnly、customRemoveFiles，核对升级、迁址、普通卸载和恢复路径。",
+      "核对 v0.21.0 至 v0.24.0 各 tag 的 Electron 版本与 installer.nsh，v0.24.1 起已有自带清单的卸载器。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "scripts/packaging/installer-manifest.cjs",
+    "invariant": "历史归属从同一清单生成，无法让移动、回滚和旧包残留期望各持一份文件名单。",
+    "failure_mode": "未知版本和普通卸载不认领历史路径。若漏清理，Windows 顶层精确断言仍会报错。",
+    "exception_policy": "none",
+    "strategy": "同一差集产生 JSON 和 NSIS 数据宏，升级移动与回滚共享枚举，保持本版安装清单精确。复查 A1、A5、A8、A11，预期顶层偏差和用户文件损失均为零，否则重开。",
+    "artifacts": [
+      "scripts/packaging/installer-manifest.cjs",
+      "build/installer.nsh"
+    ]
+  },
+  "regression_tests": [
+    "tests/installer/installerScenarios.test.mjs",
+    "tests/installer/windows-installer-scenarios.mjs"
+  ],
+  "class_regression_tests": [
+    "tests/installer/installerScenarios.test.mjs",
+    "tests/installer/windows-installer-scenarios.mjs"
+  ],
+  "legacy_paths": {
+    "status": "not-applicable",
+    "removed_paths": [],
+    "rationale": "沿用唯一的 afterPack 清单和安全卸载器，无需迁移旧用户状态或保留旧删除路径。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "Electron 45.8.1 的分发内容已由官方 ZIP 验证。Nomi 旧发行包的文件归属由本仓维护，升级依赖不能恢复这份历史。",
+    "exit_criteria": []
+  },
+  "migration": "升级时读取原登记版本，在现有文件移动事务内清理已知旧 DLL，其他旧包独有条目保留并计入报告。",
+  "residual_risks": [
+    "macOS 不能验证 NTFS、注册表与真实安装进程，需要 Windows 作业复跑。历史版本的原安装路径若被同名文件覆盖，按安装路径归属处理。"
+  ]
+}

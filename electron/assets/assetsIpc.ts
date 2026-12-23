@@ -6,7 +6,7 @@ import { app, clipboard, dialog, ipcMain } from "electron";
 import path from "node:path";
 import { assertTrustedSender, assertTrustedUiSender } from "../ipcSenderGuard";
 import { getAutoSavePrefs, setAutoSavePrefs, type AutoSavePrefs } from "./downloadPrefs";
-import { CLIPBOARD_FILE_PATH_FORMATS, parseClipboardFilePaths } from "./clipboardFilePaths";
+import { readClipboardFilePaths } from "./clipboardFilePaths";
 import { copyProjectAsset, importRemoteAsset } from "./projectAssetStore";
 import type { AssetImportResult } from '../shared/contracts/assetImportResult';
 import type { LocalFileImportPayload } from './localFileImport';
@@ -89,22 +89,6 @@ async function importAssetResult(
   }
 }
 
-export function readClipboardFilePathsFromFormats(
-  availableFormats: readonly string[],
-  readBuffer: (format: string) => Buffer,
-): string[] {
-  for (const format of CLIPBOARD_FILE_PATH_FORMATS) {
-    if (!availableFormats.includes(format)) continue;
-    try {
-      const paths = parseClipboardFilePaths(format, readBuffer(format));
-      if (paths.length > 0) return paths;
-    } catch {
-      // A clipboard format can disappear between availableFormats and readBuffer.
-    }
-  }
-  return [];
-}
-
 export function parseCopyFilesPayload(payload: unknown): { projectId: string; paths: string[] } | null {
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) return null;
   const raw = payload as { projectId?: unknown; paths?: unknown };
@@ -157,9 +141,7 @@ export function registerAssetsIpc(captureInteraction: ProjectInteractionCapture)
   ipcMain.handle("nomi:clipboard:read-file-paths", (event) => {
     // 外泄面：剪贴板里的文件路径会暴露用户磁盘布局，只准主窗口读。
     assertTrustedSender(event);
-    return readClipboardFilePathsFromFormats(clipboard.availableFormats(), (format) =>
-      format === "text/plain" ? Buffer.from(clipboard.readText(), "utf8") : clipboard.readBuffer(format),
-    );
+    return readClipboardFilePaths(clipboard);
   });
   // Finder 拖入 / 粘贴素材库：与「上传」按钮走同一条落盘路（importLocalFile），
   // 不再另有一份只收图片的窄实现（2026-09-14 删 localFileCopy.ts）。
