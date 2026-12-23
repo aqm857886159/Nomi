@@ -139,7 +139,6 @@ describe('laneTraceRecorder G1/G6/cacheWrite/frozenModel', () => {
         },
       ] as never,
       'sess-cache',
-      [],
     );
     expect(turns).toHaveLength(1);
     expect(turns[0]?.requestInputs).toEqual([450]);

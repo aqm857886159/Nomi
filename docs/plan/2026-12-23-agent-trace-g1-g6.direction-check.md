@@ -21,7 +21,7 @@
 - 预测：1 次传输重试 + 1 次非熔断工具失败后 `transportRetries=1, toolErrorCount=1, stopped=false`，失败归因等于真实工具码；`requestInputs` 含 `cacheWrite`。
 - 验证：`electron/agentLane/laneTraceRecorder.test.ts`。
 
-## 5. 归属与绕开位置
+## 4. 归属与绕开位置
 
 这一整块：本地运行轨迹计数、失败归因与请求输入估算。
 归谁：`electron/agentLane/laneTraceRecorder.mts:101-264` 与 `electron/agentLane/laneTrace.mts:169,187`。
