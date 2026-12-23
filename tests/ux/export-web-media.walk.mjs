@@ -27,7 +27,7 @@ import path from 'node:path'
 import ffprobe from '@ffprobe-installer/ffprobe'
 import { generate } from 'selfsigned'
 import { launchNomiApp } from './_launchApp.mjs'
-import { screenshotSettled } from './_assert.mjs'
+import { expectAbsent, proveProbe, screenshotSettled } from './_assert.mjs'
 import { switchWorkspace } from './_shell.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
@@ -362,6 +362,9 @@ try {
 
   await scene('cancel', { whileOpening: 503, clips: webFilm }, async ({ win, web, release, clickExport, exportEnds, exportFilm, films, film, jobs, clips, taken, shot }) => {
     const before = await clips()
+    await exportFilm()
+    const error = win().locator('[data-preview-export-error]')
+    const errorShows = await proveProbe(error, '连不上时导出，出错那一行会出来')
     web('hold')
     await clickExport()
     await until('两条都在下', () => taken.length === 2)
@@ -370,7 +373,8 @@ try {
     await exportEnds()
     check(films().length === 0 && jobs().length === 0, '下载中取消：没有成片，也没建任务', { films: films(), jobs: jobs() })
     check((await clips()).join() === before.join(), '下载中取消：时间轴一处没变', await clips())
-    check(await win().locator('[data-preview-export-error]').count() === 0, '下载中取消：不当成出错')
+    await expectAbsent(error, { provenBy: errorShows, message: '下载中取消：不当成出错' })
+    check(true, '下载中取消：不当成出错，上一次的错也收掉了')
     await shot('cancelled')
     release()
     await exportFilm()
