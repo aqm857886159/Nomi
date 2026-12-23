@@ -1,6 +1,6 @@
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
+import { AnimatePresence, motion } from 'framer-motion'
 import { useTranslation } from 'react-i18next'
-import { exitDurationMs, NOMI_DURATION_MS, NOMI_EASE } from '../../design/motion'
+import { exitDurationMs, NOMI_DURATION_MS, NOMI_EASE, usePrefersReducedMotion } from '../../design/motion'
 import { cn } from '../../utils/cn'
 import type { BrowserCaptureFlyout } from './dialog/NomiBrowserDialogModel'
 
@@ -14,7 +14,7 @@ export function BrowserCaptureFlyouts({ captureFlyouts, removeCaptureFlyout, cla
   className: string
 }) {
   const { t } = useTranslation()
-  const reduce = useReducedMotion()
+  const reduce = usePrefersReducedMotion()
   return (
     <AnimatePresence>
       {captureFlyouts.map((flyout) => (
@@ -70,12 +70,14 @@ export function BrowserCaptureFlyouts({ captureFlyouts, removeCaptureFlyout, cla
             <img src={flyout.url} alt="" draggable={false} className="block size-full object-contain" />
           )}
           <span className="absolute inset-0 rounded-nomi ring-1 ring-inset ring-nomi-paper/85" />
-          <motion.span
-            className="absolute inset-0 rounded-nomi bg-nomi-accent"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: [0, 0.28, 0] }}
-            transition={{ duration: NOMI_DURATION_MS.spatial / 1000, times: [0, 0.28, 1], ease: NOMI_EASE.out }}
-          />
+          {!reduce && (
+            <motion.span
+              className="absolute inset-0 rounded-nomi bg-nomi-accent"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: [0, 0.28, 0] }}
+              transition={{ duration: NOMI_DURATION_MS.spatial / 1000, times: [0, 0.28, 1], ease: NOMI_EASE.out }}
+            />
+          )}
         </motion.div>
       ))}
     </AnimatePresence>

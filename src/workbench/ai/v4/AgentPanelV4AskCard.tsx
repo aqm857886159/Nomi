@@ -1,4 +1,4 @@
-import { shouldReduceMotion } from '../../../design/motion'
+import { usePrefersReducedMotion } from '../../../design/motion'
 /**
  * 反问卡。**骨架**来自 Beautiful UI 的 Approval Card（MIT，见 `vendor/BEAUTIFUL-UI-LICENSE.md`），
  * **长相百分之百是 Nomi 的**（2026-09-22 用户：「卡族换壳，主要是要用我们的设计系统」）。
@@ -78,6 +78,7 @@ const SLIDE = 'var(--nomi-duration-spatial) var(--nomi-ease-spatial)'
  */
 function AskGlideMenu({ children, className }: { children: React.ReactNode; className?: string }): JSX.Element {
   const ref = React.useRef<HTMLDivElement>(null)
+  const reduced = usePrefersReducedMotion()
   const [box, setBox] = React.useState<{ top: number; height: number } | null>(null)
   const [visible, setVisible] = React.useState(false)
   const moveTo = (target: EventTarget | null): void => {
@@ -109,7 +110,7 @@ function AskGlideMenu({ children, className }: { children: React.ReactNode; clas
           top: box?.top ?? 0,
           height: box?.height ?? 0,
           opacity: box && visible ? 1 : 0,
-          transition: shouldReduceMotion()
+          transition: reduced
             ? 'opacity var(--nomi-duration-fast) var(--nomi-ease-out)'
             : 'top var(--nomi-duration-normal) var(--nomi-ease-spatial), height var(--nomi-duration-normal) var(--nomi-ease-spatial), opacity var(--nomi-duration-fast) var(--nomi-ease-out)',
         }}
@@ -166,6 +167,7 @@ export function V4AskCard({
   const itemRefs = React.useRef<(HTMLDivElement | null)[]>([])
   const inputRef = React.useRef<HTMLInputElement | null>(null)
   const advanceTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null)
+  const reduced = usePrefersReducedMotion()
   const measured = React.useRef(false)
   const [viewportH, setViewportH] = React.useState<number | undefined>(undefined)
   const [trackY, setTrackY] = React.useState(0)
@@ -192,13 +194,13 @@ export function V4AskCard({
   React.useLayoutEffect(() => {
     const item = itemRefs.current[index]
     if (!item) return
-    const withAnim = measured.current && !shouldReduceMotion()
+    const withAnim = measured.current && !reduced
     measured.current = true
     setViewportH(item.offsetHeight)
     setTrackY(item.offsetTop)
     setAnimate(withAnim)
     setReady(true)
-  }, [index, drafts, questions])
+  }, [index, drafts, questions, reduced])
 
   React.useEffect(() => () => { if (advanceTimer.current) clearTimeout(advanceTimer.current) }, [])
 
