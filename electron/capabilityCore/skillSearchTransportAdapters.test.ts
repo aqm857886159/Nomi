@@ -241,6 +241,64 @@ describe("search_library capability transport adapter", () => {
     expect(ids.some((id) => id.startsWith("effect-"))).toBe(false);
   });
 
+  it("still returns creator-visible search-only Tier 1 skills from search_library(kind=skill)", async () => {
+    const tier1Skill: SkillRecord = {
+      name: "flux-3-prompt-guide",
+      directoryName: "flux-3-prompt-guide",
+      filePath: "/skills/flux-3-prompt-guide/SKILL.md",
+      packageDir: "/skills/flux-3-prompt-guide",
+      description: "Prompt structure guide for FLUX 3 image generation",
+      content: "Use explicit lighting, lens, and subject placement cues for FLUX 3.",
+      body: "---\nname: flux-3-prompt-guide\ndescription: Prompt structure guide for FLUX 3\n---\nUse explicit lighting cues.",
+      manifest: { version: "1.0.0", selectableInWorkbench: true, tools: [], requiredProviders: ["image"] },
+      curation: {
+        kind: "skill",
+        indexTier: "search-only",
+        title: { "zh-CN": "FLUX 3 提示词指南", en: "FLUX 3 Prompt Guide" },
+        summary: { "zh-CN": "按需发现的 FLUX 3 构图与光线指南。", en: "On-demand FLUX 3 framing and lighting guide." },
+        appliesTo: ["image"],
+        group: { "zh-CN": "模型指南", en: "Model Guides" },
+        slots: [],
+        license: "MIT",
+        source: {
+          url: "https://github.com/example/flux-skill",
+          revision: "0".repeat(40),
+          author: "example",
+          changes: "tier1 test fixture",
+          evidence: ["https://github.com/example/flux-skill"],
+        },
+      },
+      origin: "builtin",
+      audience: "internal",
+      packageVersion: SKILL_PACKAGE_VERSION,
+      contentHash: "c".repeat(64),
+      requiresCodingTools: false,
+    };
+
+    const adapter = createPiLibrarySearchTransportAdapter({
+      readPrompts: async () => [],
+      readUserPrompts: () => [],
+      readSkills: async () => [tier1Skill],
+      getLocale: () => "en",
+    });
+
+    const res = await adapter.tryExecute({
+      toolCallId: "search-tier1-skill",
+      toolName: LIBRARY_SEARCH_CAPABILITY.aliases.method,
+      args: { query: "FLUX 3 framing", kind: "skill", language: "en" },
+    });
+    expect(res?.ok).toBe(true);
+    if (!res || !res.ok) throw new Error("expected tier1 search success");
+    expect(res.result.items).toEqual([
+      expect.objectContaining({
+        kind: "skill",
+        id: "flux-3-prompt-guide",
+        title: "FLUX 3 Prompt Guide",
+        license: "MIT",
+      }),
+    ]);
+  });
+
   it("derives kind strictly from PromptMediaType | 'skill' without dead 'audio' enum", async () => {
     expect(LIBRARY_SEARCH_KINDS).toEqual(["image", "video", "skill"]);
     expect((LIBRARY_SEARCH_KINDS as readonly string[]).includes("audio")).toBe(false);

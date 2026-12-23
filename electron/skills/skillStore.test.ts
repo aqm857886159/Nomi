@@ -177,7 +177,7 @@ describe("isCreatorVisibleSkill", () => {
         "      slots: []",
         "      source:",
         "        url: https://github.com/example/repo",
-        "        revision: 0000000000000000000000000000000000000000",
+        "        revision: \"0000000000000000000000000000000000000000\"",
         "        author: example",
         "        changes: sample",
         "        evidence: [https://github.com/example/repo]",
@@ -232,6 +232,76 @@ describe("isCreatorVisibleSkill", () => {
       expect(readSkillContentForMcp("creator-visible", "local-authenticated", records)?.body).toContain("Structure scenes around conflict.");
       expect(readSkillContentForMcp("dev-internal", "local-authenticated", records)).toBeNull();
       expect(readSkillContentForMcp("effect-sample", "local-authenticated", records)).toBeNull();
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps search-only Skills creator-visible across library, MCP, and read roots while omitting them from <available_skills>", async () => {
+    const root = await mkdtemp(join(tmpdir(), "nomi-search-only-tier-"));
+    const builtinDir = join(root, "builtin");
+    const projectDir = join(root, "project");
+    await mkdir(join(builtinDir, "tier1-guide"), { recursive: true });
+    await mkdir(projectDir, { recursive: true });
+
+    await writeFile(
+      join(builtinDir, "tier1-guide", "SKILL.md"),
+      [
+        "---",
+        "name: tier1-guide",
+        "description: On-demand model guide",
+        "license: MIT",
+        "metadata:",
+        "  nomi:",
+        "    version: 1.0.0",
+        "    selectable-in-workbench: true",
+        "    audience: mcp",
+        "    tools: []",
+        "    required-providers: [video]",
+        "    library:",
+        "      kind: skill",
+        "      indexTier: search-only",
+        "      title: { zh-CN: 按需模型指南, en: On-Demand Model Guide }",
+        "      summary: { zh-CN: 仅通过检索按需发现。, en: Discovered on demand via search. }",
+        "      appliesTo: [video]",
+        "      group: { zh-CN: 模型指南, en: Model Guides }",
+        "      slots: []",
+        "      source:",
+        "        url: https://github.com/example/repo",
+        "        revision: \"0000000000000000000000000000000000000000\"",
+        "        author: example",
+        "        changes: sample",
+        "        evidence: [https://github.com/example/repo]",
+        "---",
+        "Follow on-demand model prompt structure.",
+      ].join("\n"),
+    );
+
+    try {
+      const { records } = await discoverSkillRecords([{ path: builtinDir, origin: "builtin" }]);
+      expect(records).toHaveLength(1);
+      expect(records[0].manifestError).toBeUndefined();
+      expect(records[0].curation?.indexTier).toBe("search-only");
+      expect(isCreatorVisibleSkill(records[0])).toBe(true);
+
+      // Surface 1: Workbench Skill Library keeps it visible
+      expect(projectSkillsForRenderer(records).map((item) => item.directoryName)).toEqual(["tier1-guide"]);
+
+      // Surface 2: Agent <available_skills> omits search-only entries
+      const indexSource = createLaneSkillIndexSource(() => records.filter(isCreatorVisibleSkill));
+      const index = await indexSource.refresh();
+      expect(index.entries.map((entry) => entry.name)).toEqual(["tier1-guide"]);
+      expect(index.promptSection).toBe("");
+      expect(index.trustedSkillRoots).toEqual([join(builtinDir, "tier1-guide")]);
+
+      // Surface 3: Agent pi `read` trusted roots still allow reading it on demand
+      const paths = await createLaneCodingPaths(projectDir, () => indexSource.current().trustedSkillRoots);
+      await expect(paths.readSkill(join(builtinDir, "tier1-guide", "SKILL.md"))).resolves.toContain("tier1-guide");
+
+      // Surface 4: MCP keeps it visible on both local-authenticated and public (audience: mcp)
+      expect(listSkillSummariesForMcp("local-authenticated", records).map((item) => item.directoryName)).toEqual(["tier1-guide"]);
+      expect(listSkillSummariesForMcp("public", records).map((item) => item.directoryName)).toEqual(["tier1-guide"]);
+      expect(readSkillContentForMcp("tier1-guide", "local-authenticated", records)?.body).toContain("on-demand model prompt structure");
     } finally {
       await rm(root, { recursive: true, force: true });
     }
