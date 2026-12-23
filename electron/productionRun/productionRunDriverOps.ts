@@ -565,11 +565,7 @@ export function createDriverOps(deps: DriverOpsDeps): DriverOps {
           current = requireRun(projectId, runId)
           job = current.jobs.find((candidate) => candidate.jobId === jobId)
           if (job && ['reconciling', 'polling'].includes(job.status)) {
-            if (job.status === 'reconciling') {
-              current = executeInternal(projectId, runId, current, 'job.status', { jobId, status: 'needs_attention', patch: { errorCode: 'reconcile_failed', errorMessage: result.error || '供应商任务未找到或已失败' } }, `reconcile-${jobId}-failed-${current.revision}`).run
-            } else {
-              current = executeInternal(projectId, runId, current, 'job.status', { jobId, status: 'needs_attention', patch: { errorCode: 'reconcile_failed', errorMessage: result.error || '供应商任务未找到或已失败' } }, `reconcile-${jobId}-failed-${current.revision}`).run
-            }
+            current = executeInternal(projectId, runId, current, 'job.status', { jobId, status: 'needs_attention', patch: { errorCode: 'reconcile_failed', errorMessage: result.error || '供应商任务未找到或已失败' } }, `reconcile-${jobId}-failed-${current.revision}`).run
           }
           return
         }

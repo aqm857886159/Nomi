@@ -131,25 +131,25 @@ try {
   await win.waitForTimeout(1200)
 
   // Add one video node through the visible canvas toolbar and fill its prompt.
-  await win.locator('[aria-label="添加视频节点"]').first().click({ timeout: 5000 })
+  await win.locator('[aria-label="添加视频节点"]').first().click({ timeout: stationTimeout() })
   await win.waitForTimeout(800)
   const node = win.locator('[data-kind="video"][data-node-id]').last()
-  await node.waitFor({ timeout: 5000 })
+  await node.waitFor({ timeout: stationTimeout() })
   const nodeId = await node.getAttribute('data-node-id')
   await node.locator('div[contenteditable="true"]').last().fill('一个蓝色方块在深色背景上平稳移动的两秒视频')
   await win.waitForTimeout(500)
   const modelSelect = node.locator('button[aria-label="模型"]').first()
-  await modelSelect.waitFor({ state: 'visible', timeout: 10_000 })
+  await modelSelect.waitFor({ state: 'visible', timeout: stationTimeout() })
   await modelSelect.click()
   const modelOption = win.getByRole('option').filter({ hasText: '真实视频片段 fixture' }).first()
-  await modelOption.waitFor({ state: 'visible', timeout: 10_000 })
+  await modelOption.waitFor({ state: 'visible', timeout: stationTimeout() })
   await modelOption.click()
   await win.waitForTimeout(600)
 
   // The selected node composer is the production single-shot entry. It still uses
   // the same generation controller, spend gate, catalog mapping and persistence path.
   const generateAsset = node.locator('button[aria-label="生成素材"]').first()
-  await generateAsset.waitFor({ state: 'visible', timeout: 10_000 })
+  await generateAsset.waitFor({ state: 'visible', timeout: stationTimeout() })
   // 点之前的请求数先记下，与点之后的「恰好 1 次」放进同一条判据：同一个计数器既证明「点之前没发」，
   // 也证明它确实会涨（阳性对照），不是一条没有基线的「不存在」断言。
   const callsBeforeClick = wireCalls.length
@@ -157,13 +157,13 @@ try {
   // 用户自己点的单份生成不弹付费确认卡（2026-09-25 拍板，判据按份数不按入口）；若中间弹卡而不点，
   // 请求永远发不出去——下面节点 data-status 到 success 且 loopback 恰好收到 1 次请求（wireCalls）就是证据。
   try {
-    await win.waitForFunction((id) => document.querySelector(`[data-node-id="${id}"]`)?.getAttribute('data-status') === 'success', nodeId, { timeout: 45_000 })
+    await win.waitForFunction((id) => document.querySelector(`[data-node-id="${id}"]`)?.getAttribute('data-status') === 'success', nodeId, { timeout: stationTimeout({ operations: 3 }) })
   } catch (error) {
     const diagnostic = await win.evaluate((id) => {
       const el = document.querySelector(`[data-node-id="${id}"]`)
       return { status: el?.getAttribute('data-status'), text: el?.textContent?.slice(-500), html: el?.outerHTML.slice(-1200) }
     }, nodeId).catch(() => ({}))
-    throw new Error(`${error.message}; wireCalls=${JSON.stringify(wireCalls)} node=${JSON.stringify(diagnostic)}`)
+    throw new Error(`${error.message}; wireCalls=${JSON.stringify(wireCalls)} node=${JSON.stringify(diagnostic)}`, { cause: error })
   }
   check(callsBeforeClick === 0 && wireCalls.length === 1 && wireCalls[0].model === MODEL, '点之前零请求、点之后恰好 1 次，且通过真实 catalog mapping 发出', JSON.stringify({ callsBeforeClick, calls: wireCalls.length, model: wireCalls[0]?.model, prompt: wireCalls[0]?.prompt }))
   const projectFileAfterGeneration = findProjectJson(projectsDir)
@@ -177,12 +177,12 @@ try {
 
   // The generated-node affordance appends the real node result to the video track and probes duration.
   const timelineHandle = node.locator('[aria-label*="加入时间轴"]').first()
-  await timelineHandle.waitFor({ state: 'visible', timeout: 10_000 })
+  await timelineHandle.waitFor({ state: 'visible', timeout: stationTimeout() })
   await timelineHandle.click()
   const videoClip = win.locator('[data-track-type="video"] .workbench-timeline-clip').first()
   // Adding a video probes its real duration asynchronously; wait for the clip
   // itself instead of sleeping, so the evidence follows the production state.
-  await videoClip.waitFor({ state: 'visible', timeout: 10_000 })
+  await videoClip.waitFor({ state: 'visible', timeout: stationTimeout() })
   const clipMeta = await videoClip.evaluate((el) => ({ text: el.textContent?.trim() || '', width: el.getBoundingClientRect().width }))
   check(clipMeta.width > 0, '生成视频通过可见入口进入视频时间轴', JSON.stringify(clipMeta))
   await snap(win, 'video-clip-on-timeline')
@@ -197,14 +197,14 @@ try {
   await expect(splitButton).toBeEnabled()
   await splitButton.click()
   const splitClips = win.locator('[data-track-type="video"] .workbench-timeline-clip')
-  await win.waitForFunction(() => document.querySelectorAll('[data-track-type="video"] .workbench-timeline-clip').length === 2, undefined, { timeout: 10_000 })
+  await win.waitForFunction(() => document.querySelectorAll('[data-track-type="video"] .workbench-timeline-clip').length === 2, undefined, { timeout: stationTimeout() })
   check(await splitClips.count() === 2, '真实剪辑操作把视频片段分成两段')
   await expect.poll(() => {
     const projectFile = findProjectJson(projectsDir)
     if (!projectFile) return 0
     const payload = JSON.parse(fs.readFileSync(projectFile, 'utf8')).payload
     return payload?.timeline?.tracks?.flatMap((track) => track.clips || []).filter((clip) => clip.type === 'video').length || 0
-  }, { timeout: 10_000 }).toBe(2)
+  }, { timeout: stationTimeout() }).toBe(2)
   const splitProjectFile = findProjectJson(projectsDir)
   const splitPayload = splitProjectFile ? JSON.parse(fs.readFileSync(splitProjectFile, 'utf8')).payload : null
   const persistedSplitClips = splitPayload?.timeline?.tracks?.flatMap((track) => track.clips || []).filter((clip) => clip.type === 'video') || []
@@ -214,8 +214,8 @@ try {
   await switchWorkspace(win, 'preview', '切到预览区')
   await win.waitForTimeout(1200)
   const previewVideo = win.locator('.workbench-preview-player__video').first()
-  await previewVideo.waitFor({ state: 'visible', timeout: 10_000 })
-  await win.locator('[aria-label="播放"]:visible').first().click({ timeout: 3000 })
+  await previewVideo.waitFor({ state: 'visible', timeout: stationTimeout() })
+  await win.locator('[aria-label="播放"]:visible').first().click({ timeout: stationTimeout() })
   await win.waitForTimeout(900)
   const playback = await previewVideo.evaluate((el) => ({ duration: el.duration, currentTime: el.currentTime, readyState: el.readyState, src: el.currentSrc }))
   check(playback.duration > 0 && playback.currentTime > 0 && playback.readyState >= 2, '预览 video 真实加载并播放推进', JSON.stringify(playback))

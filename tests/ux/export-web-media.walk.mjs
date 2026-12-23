@@ -24,6 +24,7 @@ import { switchWorkspace } from './_shell.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { CLIP_FRAMES, FPS, check, checkFilm, finish, likeness, local, outDir, passedChecks, picture, scene, until, video, webFilm } from './_webMediaScene.mjs'
 import { FIXTURE_TEXT_MODEL_LABEL, flattenRequestText } from './agent-runtime-fixture.mjs'
+import { uiTextWith } from './full-walk/invariants.mjs'
 import { APPROVAL_CARD, COMPOSER_INPUT, COMPOSER_SEND, COMPOSER_STOP, INTERVENTION_CONFIRM, PREVIEW_PANEL, chooseAssistantModel, hasToolResult, recorded } from './agent-runtime-walk-support.mjs'
 
 const MIN = JSON.parse(fs.readFileSync(new URL('../../electron/shared/mainWindowSize.json', import.meta.url), 'utf8'))
@@ -222,7 +223,7 @@ try {
 
     web(404)
     const refused = await askAndHear('dead', '把片子导出来')
-    check(['镜头一', '配乐'].every((name) => refused.includes(name)) && refused.includes('链接已失效'), 'Nomi 导出、链接死了：它拿到的是哪几段、为什么', refused)
+    check(['镜头一', '配乐'].every((name) => refused.includes(name)) && refused.includes(uiTextWith('zh-CN', 'runtime.export.media.link-expired', { of: '', kind: '' })), 'Nomi 导出、链接死了：它拿到的是哪几段、为什么', refused)
     check(refused.includes('The export did not start') && !refused.includes('The export is running'), 'Nomi 导出、链接死了：不会说「正在导出」', refused)
     nothingLeft('Nomi 导出、链接死了')
     await shot('named')

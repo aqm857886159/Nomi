@@ -1,6 +1,7 @@
 // 一个走到「粗剪看过了，等创作者点头导出」的多镜制作。只写事件流，快照由仓库自己重建，不在这里抄校验和的算法。
 import fs from 'node:fs'
 import path from 'node:path'
+import { uiText } from './full-walk/invariants.mjs'
 
 export const EXPORT_GATE_ID = 'gate-export-v1'
 
@@ -27,7 +28,7 @@ export function writeAwaitingExportRun({ projectDir, projectId, runId, shots }) 
     stages: [{ stageId: 'export', title: 'Export', status: 'pending', order: 1 }],
     gates: [{
       gateId: EXPORT_GATE_ID, scope: 'export', status: 'waiting', planHash: 'a'.repeat(64), jobIds: [],
-      title: 'Review rough cut and approve export', summary: 'Check pacing and media in Preview before explicitly approving the MP4 export.',
+      title: uiText('en', 'generationCommon.production.gate.exportTitle'), summary: uiText('en', 'generationCommon.production.gate.exportSummary'),
       createdAt: at, expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
     }],
     jobs: [],

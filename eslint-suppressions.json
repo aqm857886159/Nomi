@@ -1624,11 +1624,6 @@
       "count": 1
     }
   },
-  "tests/ux/generated-video-export-restart.walk.mjs": {
-    "preserve-caught-error": {
-      "count": 1
-    }
-  },
   "tests/ux/golden-path.e2e.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 2

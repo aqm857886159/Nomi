@@ -70,7 +70,7 @@ describe('主进程自己读一条网页链接：存过就用本机那份', () =
     dead()
     expect((await resolveVideoLocalPath(link('red.mp4'), projectId)).filePath).toBe(saved.data.absolutePath)
     expect(mock.fetch).not.toHaveBeenCalled()
-    await expect(resolveVideoLocalPath(link('never-saved.mp4'), projectId)).rejects.toThrow('下载失败')
+    await expect(resolveVideoLocalPath(link('never-saved.mp4'), projectId)).rejects.toThrow(/404/)
     expect(mock.fetch).toHaveBeenCalledTimes(1)
   })
 
