@@ -20,6 +20,9 @@ import { launchNomiApp } from './_launchApp.mjs'
 import { repoRoot } from './_mcpJourney.mjs'
 import { clickOrFail, expectAbsent, proveProbe } from './_assert.mjs'
 import { newProjectEntry } from './_shell.mjs'
+import { uiText } from './full-walk/invariants.mjs'
+
+const batchTitle = uiText('zh-CN', 'runtime.capability.generationGateBatchTitle')
 
 const shotsDir = path.join(repoRoot, 'tests/ux/shots/mcp-generation-multishot-confirm')
 fs.rmSync(shotsDir, { recursive: true, force: true })
@@ -91,11 +94,11 @@ try {
       .then((r) => { window.__nomiMultiShotResult = r })
   }, MULTISHOT_PAYLOAD)
 
-  const card = win.locator('[data-spend-confirm-dialog]').filter({ hasText: '允许 Nomi 生成这一批镜头？' })
+  const card = win.getByRole('dialog', { name: batchTitle, exact: true })
   await card.waitFor({ timeout: 15_000 })
   // 证探针活（卡真的会出现）→ 供确认后 expectAbsent 用作阳性基线。
-  const cardProbe = await proveProbe(card, '多镜确认卡会浮出（标题「允许 Nomi 生成这一批镜头？」）', 15_000)
-  check(await expect(card).toHaveCount(1).then(() => true, () => false), '多镜确认卡弹出（标题「允许 Nomi 生成这一批镜头？」）')
+  const cardProbe = await proveProbe(card, `多镜确认卡会浮出（标题「${batchTitle}」）`, 15_000)
+  check(await expect(card).toHaveCount(1).then(() => true, () => false), `多镜确认卡弹出（标题「${batchTitle}」）`)
 
   // 卡宽 680（contract 形态）。
   const cardBox = await card.locator('> div').first().boundingBox()

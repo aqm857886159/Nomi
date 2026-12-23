@@ -19,6 +19,10 @@ import { projectPendingSpendConfirm } from "../productionRun/productionPendingSp
 import { buildMaterializeShotsPayload } from "../productionRun/multiShotCanvasLanding";
 import { decideShotClaim } from "../shared/decideShotClaim";
 import { usesPendingSpendCard } from "../shared/productionGenerationPresentation";
+import { unknownSubmissionShotLabels } from "../shared/productionShotPhase";
+import { handleReadOperation } from "./generationGateProjections";
+import type { GenerationPlanningCallDependencies } from "./mcpGenerationTools";
+import type { ProjectLeaseV2 } from "./projectLease";
 import type { PlanCandidate } from "./executionContract";
 
 const roots: string[] = [];
@@ -323,5 +327,86 @@ describe("ACP S1: non-blocking MCP generation unified onto PendingSpendConfirm",
       shotIds: ["shot-1"],
       by: "gesture",
     });
+  });
+
+  it("handleReadOperation projects all four D2 Step 3 draft presentation lifecycle states and retries", () => {
+    const lease = { projectId: "project-1" } as ProjectLeaseV2;
+    const baseOp = {
+      operationId: "op-read-states",
+      projectId: "project-1",
+      candidate: shotCandidate("shot-1", "test"),
+      state: "draft" as const,
+      updatedAt: NOW,
+    };
+    const deps = (overrides: Partial<GenerationPlanningCallDependencies> = {}) => overrides as GenerationPlanningCallDependencies;
+
+    // 1. Open presentation -> awaiting_user / await_user
+    expect(handleReadOperation(deps(), {
+      ...baseOp,
+      presentations: [{ shotIds: ["shot-1"], openedAt: NOW, fromGate: 0 }],
+    }, lease, baseOp.operationId)).toMatchObject({ executionState: "awaiting_user", nextAction: "await_user" });
+
+    // 2. Closed with 0 handOvers -> not_started / present
+    expect(handleReadOperation(deps(), {
+      ...baseOp,
+      presentations: [{ shotIds: ["shot-1"], openedAt: NOW, fromGate: 0, closed: { at: NOW, by: "user_closed" } }],
+    }, lease, baseOp.operationId)).toMatchObject({ executionState: "not_started", nextAction: "present" });
+
+    // 3. Closed with unsettled handOver -> submitted / observe
+    expect(handleReadOperation(deps(), {
+      ...baseOp,
+      presentations: [{
+        shotIds: ["shot-1"], openedAt: NOW, fromGate: 0, closed: { at: NOW, by: "handed_to_canvas" },
+        handOvers: [{ shotId: "shot-1", by: "gesture", at: NOW, canvasRunId: "canvas-1" }],
+      }],
+    }, lease, baseOp.operationId)).toMatchObject({ executionState: "submitted", nextAction: "observe" });
+
+    // 4a. All settled accepted (no live status port) -> succeeded / view_output
+    const settledAccepted = {
+      ...baseOp,
+      presentations: [{
+        shotIds: ["shot-1"], openedAt: NOW, fromGate: 0, closed: { at: NOW, by: "handed_to_canvas" as const },
+        handOvers: [
+          { shotId: "shot-1", by: "gesture" as const, at: NOW, settled: { at: NOW, outcome: "not_sent" as const } },
+          { shotId: "shot-1", by: "gesture" as const, at: NOW, canvasRunId: "canvas-1", settled: { at: NOW, outcome: "accepted" as const } },
+        ],
+      }],
+    };
+    expect(handleReadOperation(deps(), settledAccepted, lease, baseOp.operationId)).toMatchObject({ executionState: "succeeded", nextAction: "view_output" });
+
+    // 4b. Live canvasRunStatusOf distinguishes running vs completed vs needs_attention
+    expect(handleReadOperation(deps({ canvasRunStatusOf: () => "running" }), settledAccepted, lease, baseOp.operationId))
+      .toMatchObject({ executionState: "submitted", nextAction: "observe" });
+    expect(handleReadOperation(deps({ canvasRunStatusOf: () => "completed" }), settledAccepted, lease, baseOp.operationId))
+      .toMatchObject({ executionState: "succeeded", nextAction: "view_output" });
+    expect(handleReadOperation(deps({ canvasRunStatusOf: () => "needs_attention" }), settledAccepted, lease, baseOp.operationId))
+      .toMatchObject({ executionState: "needs_attention", nextAction: "review_in_nomi" });
+
+    // 4c. Settled not_sent -> needs_attention / review_in_nomi
+    expect(handleReadOperation(deps(), {
+      ...baseOp,
+      presentations: [{
+        shotIds: ["shot-1"], openedAt: NOW, fromGate: 0, closed: { at: NOW, by: "handed_to_canvas" },
+        handOvers: [{ shotId: "shot-1", by: "gesture", at: NOW, settled: { at: NOW, outcome: "not_sent" } }],
+      }],
+    }, lease, baseOp.operationId)).toMatchObject({ executionState: "needs_attention", nextAction: "review_in_nomi" });
+
+    // 5. Unknown handOver outcome surfaces in unknownSubmissionShotLabels and takes priority in handleReadOperation
+    const unknownRun = {
+      jobs: [],
+      generationPlan: {
+        presentations: [{
+          shotIds: ["shot-1", "shot-2"], openedAt: NOW, fromGate: 0,
+          handOvers: [
+            { shotId: "shot-1", by: "gesture" as const, at: NOW, settled: { at: NOW, outcome: "unknown" as const } },
+            { shotId: "shot-2", by: "gesture" as const, at: NOW, settled: { at: NOW, outcome: "unknown" as const } },
+            { shotId: "shot-2", by: "gesture" as const, at: NOW, settled: { at: NOW, outcome: "accepted" as const } },
+          ],
+        }],
+      },
+    };
+    expect(unknownSubmissionShotLabels(unknownRun as Parameters<typeof unknownSubmissionShotLabels>[0])).toEqual(["shot-1"]);
+    expect(handleReadOperation(deps({ unknownShotsOf: () => ["shot-1"] }), settledAccepted, lease, baseOp.operationId))
+      .toMatchObject({ unknownShots: ["shot-1"], nextAction: "ask_user_to_check_provider_do_not_generate" });
   });
 });

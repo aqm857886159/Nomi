@@ -77,7 +77,9 @@ function inAppOfferDecision(
   }
   if (presentation.closed) return undefined;
   switch (shot.state) {
-    case "undecided": return decision("canvas", "offered", requester);
+    case "undecided":
+      // Pre-S1 or explicitly sealed production gates awaiting approval stay owned by production.
+      return run.generationPlan?.state === "sealed" ? undefined : decision("canvas", "offered", requester);
     case "removed": return decision("canvas", "shot_excluded", requester);
     case "sent": case "unknown": case "not_sent": return decision("canvas", "handed_over", requester);
     case "taken_by_canvas": case "approved": return undefined;

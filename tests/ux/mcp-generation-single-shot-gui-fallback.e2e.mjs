@@ -14,7 +14,7 @@ import { expect } from '@playwright/test'
 import { launchNomiApp } from './_launchApp.mjs'
 import { makeIsolatedDirs, parseToolResult, repoRoot, spawnMcpStdioClient } from './_mcpJourney.mjs'
 import { writeIsolatedCatalog } from './_mcpJourney.mjs'
-import { newProjectEntry } from './_shell.mjs'
+import { AGENT_PANEL, ensureAgentPanelOpen, newProjectEntry } from './_shell.mjs'
 
 const dirs = makeIsolatedDirs('nomi-semantic-gui-fallback-')
 const shotsDir = path.join(repoRoot, 'tests/ux/shots/mcp-generation-single-shot-gui-fallback')
@@ -144,25 +144,35 @@ try {
   // Let the renderer finish its normal project-persistence tick before the
   // challenge is sealed; a human never experiences a confirmation racing the
   // first project-open write.
-  await window.waitForTimeout(1_000)
-  const gatePromise = mcp.callTool('nomi_operation_gate', { phase: 'request', leaseHandle, projectId, operationId }, { timeoutMs: 90_000 })
-  const gateCard = window.locator('[data-spend-confirm-dialog]').filter({ hasText: '允许 Nomi 生成这一镜？' })
-  await gateCard.waitFor({ timeout: 20_000 })
-  check(await expect(gateCard).toHaveCount(1).then(() => true, () => false), '不支持 elicitation 的客户端只看到一张 Nomi 语义确认卡')
-  const cardText = await gateCard.innerText()
-  check(cardText.includes('apimart/gpt-image-2') && cardText.includes('一张纸船'), '确认卡写清模型和这一镜要做什么')
+  // ACP S1 / D2 Step 3: nomi_operation_gate returns immediately after landing the draft node and opening
+  // the unified PendingSpendConfirm card in the agent panel (no blocking modal).
+  await ensureAgentPanelOpen(window, '展开常驻 Agent 面板')
+  const gate = parseToolResult(await mcp.callTool('nomi_operation_gate', { phase: 'request', leaseHandle, projectId, operationId }, { timeoutMs: 30_000 }))
+  check(!gate.isError && (gate.json?.nextAction || gate.outcome?.nextAction) === 'await_user', '过门立即返回 nextAction=await_user（非阻塞）')
+  const canvasPanel = `${AGENT_PANEL}[data-agent-surface="generation"]`
+  const spendCard = window.locator(`${canvasPanel} [data-v4-approval-card][data-kind="spend"]`)
+  await spendCard.waitFor({ timeout: 20_000 })
+  check(await expect(spendCard).toHaveCount(1).then(() => true, () => false), '统一付费确认卡出现在 Agent 面板')
+  const offerText = await window.locator(`${canvasPanel} [data-v4-block="generation-receipt-pointers"][data-offer-open="true"]`).innerText()
+  check(offerText.includes('一张纸船'), '对话区指向行写清这一镜要做什么')
   await window.screenshot({ path: path.join(shotsDir, '01-semantic-gate.png') })
-  await gateCard.locator('button').filter({ hasText: '确认生成' }).click()
-  const started = parseToolResult(await gatePromise)
-  check(!started.isError, '用户在 Nomi 点一次后，原 MCP 请求继续完成')
+  await spendCard.locator('[data-v4-intervention="confirm"]').click()
+
+  let readOp = {}
+  for (let attempt = 0; attempt < 60; attempt += 1) {
+    const polled = parseToolResult(await mcp.callTool('nomi_read', { target: 'operation', leaseHandle, projectId, operationId }))
+    readOp = polled.json || polled.outcome || {}
+    if (readOp.executionState === 'succeeded' || readOp.executionState === 'needs_attention') break
+    await window.waitForTimeout(500)
+  }
+  check(readOp.executionState === 'succeeded', '用户在统一付费卡点一次后，单镜画布 Run 执行完成')
   check(provider.hits.filter((hit) => hit.method === 'POST').length === 1, '确认后只提交一次 provider 请求')
 
-  const approved = started.outcome?.approved || started.json?.approved || {}
-  const upgradedLease = typeof approved.leaseHandle === 'string' ? approved.leaseHandle : leaseHandle
-  const reconciled = parseToolResult(await mcp.callTool('nomi_operation_control', { action: 'reconcile', leaseHandle: upgradedLease, projectId, operationId, outcome: 'found' }, { timeoutMs: 90_000 }))
-  check(!reconciled.isError, '同一 Run 通过查询恢复，而不是再次提交')
-  check(provider.hits.filter((hit) => hit.method === 'POST').length === 1 && provider.hits.filter((hit) => hit.method === 'GET').length === 1, '恢复只查询一次且没有重复扣费提交')
-  check(Boolean(reconciled.outcome?.artifactId || reconciled.json?.artifactId || reconciled.json?.artifact?.artifactId), '终态结果落成可持久化 Artifact')
+  const canvasRunId = readOp.operation?.presentations?.at(-1)?.handOvers?.at(-1)?.canvasRunId
+  check(typeof canvasRunId === 'string' && canvasRunId.length > 0, '交接记录带 canvasRunId')
+  const completedRun = parseToolResult(await mcp.callTool('nomi_read', { target: 'run', projectId, runId: canvasRunId }))
+  const artifacts = completedRun.json?.artifacts || completedRun.outcome?.artifacts || []
+  check(artifacts.length >= 1 && Boolean(artifacts[0]?.artifactId), '终态结果落成可持久化 Artifact')
 
   await window.screenshot({ path: path.join(shotsDir, '02-semantic-complete.png') })
   console.log(`\nSEMANTIC GUI FALLBACK PASS: ${passed} assertions; provider POST=1, GET=1, real quota=0.`)

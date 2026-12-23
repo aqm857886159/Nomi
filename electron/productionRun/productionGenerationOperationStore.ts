@@ -33,6 +33,7 @@ function operationFromRun(run: ReturnType<ProductionRunService["readFull"]>): Ge
     state: plan.state,
     ...(draftCardHidden(plan) ? { cardHidden: true } : {}),
     ...(outcome ? { presentationOutcome: outcome } : {}),
+    ...(plan.presentations?.length ? { presentations: structuredClone(plan.presentations) } : {}),
     ...(plan.presentations?.at(-1)?.presentationId ? { presentationId: plan.presentations.at(-1)!.presentationId } : {}),
     ...(plan.presentations?.at(-1)?.presentationEpoch !== undefined ? { presentationEpoch: plan.presentations.at(-1)!.presentationEpoch } : {}),
     ...(plan.presentations?.at(-1)?.policySnapshot ? { policySnapshot: structuredClone(plan.presentations.at(-1)!.policySnapshot) } : {}),
