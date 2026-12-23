@@ -280,7 +280,7 @@ async function workOnLongFilm({ win, panel, now, clipAt }) {
   await tracksOf(panel).evaluate((tracks, by) => { tracks.scrollLeft += by }, long.left - (await tracksOf(panel).boundingBox()).x + 120)
   await until('第 3 镜的开头滚出去了，镜号还贴在左边看得见', now, ({ view, clips }) => {
     const clip = clips.find((item) => item.id === shotClipId(3))
-    return clip.left < view.left + 72 && clip.nameBox.left >= view.left + 72 && clip.words.join(' ').includes(shotWord(3)) ? [] : [JSON.stringify(clip.nameBox)]
+    return clip.left < view.left + 72 && clip.nameBox?.left >= view.left + 72 && clip.words.join(' ').includes(shotWord(3)) ? [] : [JSON.stringify(clip.nameBox)]
   })
   await until('铺满的那句字幕，字也贴在左边看得见', now, ({ view, captions }) => {
     const line = captions.find((item) => item.left < view.left + 72 && item.left + item.width > view.left + view.width)

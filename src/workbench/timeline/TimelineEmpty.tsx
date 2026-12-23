@@ -2,7 +2,7 @@ import type { JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconMovie } from '@tabler/icons-react'
 import { useShallow } from 'zustand/react/shallow'
-import { DesignButton, ICON_TIERS } from '../../design'
+import { WorkbenchButton } from '../../design'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { useWorkbenchStore } from '../workbenchStore'
 import { countArrangeableShots } from './arrangeableShots'
@@ -24,14 +24,15 @@ export function TimelineEmpty({ onCanvas, onArrange }: { onCanvas: boolean; onAr
       data-timeline-empty={count > 0 ? 'ready' : 'none'}
     >
       {count > 0 ? (
-        <DesignButton size="md" variant="filled" className="rounded-full px-[18px]" leftSection={<IconMovie {...ICON_TIERS.tool} aria-hidden="true" />} onClick={onArrange}>
+        <WorkbenchButton variant="primary" className="h-9 rounded-full px-[18px]" onClick={onArrange}>
+          <IconMovie aria-hidden="true" />
           {t('timelineEditor.toolbar.arrange', { count })}
-        </DesignButton>
+        </WorkbenchButton>
       ) : (
         <p className="text-body-sm font-semibold text-nomi-ink">{t(unscoped ? 'timelineEditor.storyboardScopeRequired' : 'timelineEditor.empty.title')}</p>
       )}
       {count > 0 || onCanvas || unscoped ? null : (
-        <DesignButton variant="outline" className="rounded-full" onClick={() => setWorkspaceMode('generation')}>{t('generationList.openInCanvas')}</DesignButton>
+        <WorkbenchButton className="rounded-full px-[14px]" onClick={() => setWorkspaceMode('generation')}>{t('generationList.openInCanvas')}</WorkbenchButton>
       )}
       {hint ? <p>{t(hint)}</p> : null}
     </div>

@@ -395,7 +395,7 @@ export default function TimelinePanel({ density = 'compact', regionLabel, showTe
               <span className="sticky top-0 ml-1 block w-max rounded-nomi-sm bg-nomi-ink px-2 py-[3px] text-caption leading-[18px] text-nomi-paper">{snapGuide.label}</span>
             </div>
           ) : null}
-          <TimelinePlayheadOverlay scale={timeline.scale} hoverFrame={hoverFrame} onBeginScrub={beginScrub} />
+          <TimelinePlayheadOverlay scale={timeline.scale} hoverFrame={durationFrame > 0 ? hoverFrame : null} onBeginScrub={beginScrub} />
           {/* 所有行自成一层。不然播放头每动一下，浏览器都要把每一段的名字、画面、波形和别处的层重新比一遍，48 段的片主线程要多忙一倍。
               写 will-change 也能成层，但会另起一套叠放次序，裁剪提示就被标尺盖住了。 */}
           <div className="flex flex-1 flex-col gap-0.5 pt-1 [backface-visibility:hidden]">

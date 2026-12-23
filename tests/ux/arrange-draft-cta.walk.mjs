@@ -5,6 +5,7 @@
 // 用法：pnpm run build && node tests/ux/arrange-draft-cta.walk.mjs [--out <截图目录>]
 //   环境：NOMI_WALK_LOCALE=zh-CN|en  NOMI_WALK_SCHEME=light|dark
 import { clickOrFail, DEFAULT_TIMEOUT_MS, expect, expectVisible } from './_assert.mjs'
+import { carryToLane } from './_carryToLane.mjs'
 import { longTimeline } from './_longTimeline.mjs'
 import { switchWorkspace } from './_shell.mjs'
 import { LOCALE, snapTo, timelineProject } from './_timelineProject.mjs'
@@ -37,6 +38,7 @@ const readEmpty = (panel) => panel.evaluate((root) => {
     rows: [...root.querySelectorAll('[data-testid="timeline-track"]')].map((row) => row.dataset.trackType).sort(),
     lit: [...root.querySelectorAll('[data-testid="timeline-track"]')].filter((row) => row.querySelector('[data-drop-valid="true"]')).map((row) => row.dataset.trackType),
     landing: root.querySelector('[data-drag-over="true"]')?.innerText.trim() ?? '',
+    ghost: Boolean(root.querySelector('.workbench-timeline__ghost-playhead')),
     clips: [...root.querySelectorAll('[data-testid="timeline-clip"]')].map((clip) => ({ id: clip.dataset.clipId, left: clip.getBoundingClientRect().left })).sort((a, b) => a.left - b.left),
     dead: [...root.querySelectorAll('[data-toolbar-item]')].filter((tool) => tool.disabled || tool.closest('[inert]')).map((tool) => tool.dataset.toolbarItem).join(' '),
   }
@@ -53,17 +55,16 @@ try {
   await until('没有东西可动的工具都是灰的', now, ({ dead }) => (dead === 'undo redo split delete zoom-out zoom-in fit' ? [] : [dead]))
   await win.mouse.move(5, 5)
   await snapTo(win, '50-empty-ready')
+  const hint = await panel.locator('[data-timeline-empty]').boundingBox()
+  await win.mouse.move(hint.x + hint.width / 2, hint.y + hint.height - 12, { steps: 4 })
+  await snapTo(win, '50b-empty-hover')
+  await until('指针停在提示上，没有竖线从字里穿过去', now, ({ ghost }) => (ghost ? ['画着竖线'] : []))
 
   console.log('\n【从左边拖一个进来】')
   const source = win.locator('[data-testid="preview-source-shot"]').nth(2)
   await expectVisible(source, '左边素材栏里的第 3 个镜头')
-  const from = await source.boundingBox()
-  await win.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
-  await win.mouse.down()
-  await win.mouse.move(from.x + from.width / 2 + 12, from.y + from.height / 2 + 12, { steps: 3 })
-  await until('一拎起来，那块提示让位；只亮能收它的画面那一行', now, ({ state, lit }) => (state === '' && lit.join() === 'video' ? [] : [`${state} 亮着：${lit}`]))
-  const lane = await panel.locator('[data-track-type="video"] .workbench-timeline-track__clips').boundingBox()
-  await win.mouse.move(lane.x + 260, lane.y + lane.height / 2, { steps: 8 })
+  await carryToLane(win, source, panel, { timeout: DEFAULT_TIMEOUT_MS })
+  await until('拎进来，那块提示让位；只亮能收它的画面那一行', now, ({ state, lit }) => (state === '' && lit.join() === 'video' ? [] : [`${state} 亮着：${lit}`]))
   await until('第一段不管指针在哪，都吸到开头', now, ({ landing }) => (landing.includes(text('timelineEditor.track.placeAt', { timecode: '0:00.00' })) ? [] : [landing]))
   await snapTo(win, '51-empty-dragging')
   await win.mouse.up()
@@ -84,6 +85,7 @@ try {
   await switchWorkspace(win, 'preview', '回预览页')
   await clickOrFail(panel.getByRole('button', { name: arrange, exact: true }), arrange)
   await until(`${SHOTS} 段按镜号首尾相接`, saved, (clips) => (clips.length === SHOTS && clips.every((clip, index) => clip.sourceNodeId === `node-${index + 1}` && clip.startFrame === (index ? clips[index - 1].endFrame : 0)) ? [] : [JSON.stringify(clips.map(({ sourceNodeId, startFrame, endFrame }) => [sourceNodeId, startFrame, endFrame]))]))
+  await until('排好以后，指针那条竖线照常跟着', now, ({ ghost }) => (ghost ? [] : ['没有竖线']))
   await until('提示让位给片段，每段都写着镜号', async () => [await now(), await panel.locator('[data-clip-layer="head"]').allInnerTexts()], ([{ state, clips }, names]) => (state === '' && clips.length === SHOTS && names.every((name) => name.trim()) ? [] : [`${state} ${names.join('|')}`]))
   await win.mouse.move(5, 5)
   await snapTo(win, '53-arranged')
