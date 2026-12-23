@@ -372,7 +372,7 @@
     "clsx": "^2.1.1",
     "dependency-cruiser": "18.9.1",
     "diff": "8.0.4",
-    "electron": "43.4.1",
+    "electron": "45.8.1",
     "electron-builder": "26.18.0",
     "eslint": "^10.17.0",
     "eslint-config-prettier": "^10.2.0",
