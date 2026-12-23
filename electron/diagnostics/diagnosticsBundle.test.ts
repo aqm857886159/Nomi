@@ -155,6 +155,73 @@ describe("诊断包内容", () => {
     });
   });
 
+  it("run.json 脱敏：抹掉密钥、绝对路径与签名 URL query，保留状态机字段", () => {
+    const receiptPath = path.join(projectDir, ".nomi", "runs", "run-3", "run.json");
+    write(
+      receiptPath,
+      JSON.stringify({
+        runId: "run-3",
+        headers: [["Authorization", "Custom pair-value"]],
+        requestHeaders: [{ name: "X-API-Key", value: "header-value" }],
+        authHeader: "Custom auth-value",
+        detail: "request failed: Authorization: Custom inline-value",
+        metadata: { "Proxy-Authorization": "Basic proxy-value", key: "bare-value" },
+        phase: "export",
+        status: "failed",
+        createdAt: "2026-12-20T09:00:00.000Z",
+        updatedAt: "2026-12-20T09:05:00.000Z",
+        apiKey: "custom-secret-value-not-prefixed",
+        nested: {
+          token: "nested-tok-val",
+          paths: ["/tmp/work/foo.mp4"],
+        },
+        sourcePath: "/Users/alice/Movies/secret-film/input.mp4",
+        mediaUrl: "https://cdn.example.com/media/shot-1.mp4?X-Amz-Signature=deadbeef&token=topsecret",
+        error:
+          "upstream failed with sk-fake1234567890abcdef at /Users/alice/Movies/secret-film/clip.mp4 fetching https://cdn.example.com/media/shot-1.mp4?X-Amz-Signature=deadbeef&token=topsecret",
+      }),
+    );
+
+    const { files } = build();
+    const raw = strFromU8(files["project/runs/run-3/run.json"]);
+    for (const secret of ["pair-value", "header-value", "auth-value", "inline-value", "proxy-value", "bare-value"]) {
+      expect(raw).not.toContain(secret);
+    }
+    expect(raw).not.toContain("custom-secret-value-not-prefixed");
+    expect(raw).not.toContain("nested-tok-val");
+    expect(raw).not.toContain("sk-fake1234567890abcdef");
+    expect(raw).not.toContain("/Users/alice/Movies/secret-film");
+    expect(raw).not.toContain("/tmp/work/foo.mp4");
+    expect(raw).not.toContain("deadbeef");
+    expect(raw).not.toContain("topsecret");
+    expect(raw).not.toContain("X-Amz-Signature");
+
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    expect(parsed.runId).toBe("run-3");
+    expect(parsed.phase).toBe("export");
+    expect(parsed.status).toBe("failed");
+    expect(parsed.createdAt).toBe("2026-12-20T09:00:00.000Z");
+    expect(parsed.updatedAt).toBe("2026-12-20T09:05:00.000Z");
+    expect(parsed.apiKey).toBe("<redacted>");
+    expect(parsed.nested).toEqual({ token: "<redacted>", paths: ["<path>"] });
+    expect(parsed.sourcePath).toBe("<path>");
+    expect(parsed.mediaUrl).toBe("https://cdn.example.com/<path>");
+    expect(String(parsed.error)).toContain("<redacted>");
+    expect(String(parsed.error)).toContain("<path>");
+    expect(String(parsed.error)).toContain("https://cdn.example.com/<path>");
+  });
+
+  it("run.json 解析不了时整份不收，并在清单里记 invalid-json", () => {
+    write(path.join(projectDir, ".nomi", "runs", "run-bad", "run.json"), "{ broken json");
+    const { files, manifest } = build();
+    expect(files["project/runs/run-bad/run.json"]).toBeUndefined();
+    expect(files["project/runs/run-2/run.json"]).toBeDefined();
+    expect(manifest.excluded).toContainEqual({
+      what: "project/runs/run-bad/run.json",
+      why: "invalid-json",
+    });
+  });
+
   it("总量上限内，且清单里的字节数与实际一致", () => {
     const { manifest } = build();
     expect(manifest.totalBytes).toBeLessThanOrEqual(DIAGNOSTICS_BUNDLE_MAX_BYTES);

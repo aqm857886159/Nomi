@@ -4,8 +4,9 @@
   "stage": "built",
   "approval": {
     "status": "已拍板",
-    "approver": "用户（#2108 实现指令）",
-    "quote": "CONFIRMED — Proceed end-to-end immediately without stopping or asking for confirmation!",
+    "approver": "用户",
+    "quote": "按推荐定",
+    "source": "#2108（2026-12-20 五项拍板）",
     "canvas": "设计画布「Nomi 提示词框 · / 浮层与帮写叠在原文上」（私有，仓库主人可开）；源码原样存 source/，preview/ 是本机 Chromium 对 source/ 的静帧渲染（Inter + PingFang SC）"
   },
   "artboards": [

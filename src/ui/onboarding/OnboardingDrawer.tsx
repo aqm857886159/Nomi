@@ -275,7 +275,7 @@ export function OnboardingDrawer({ pageRequest = null, dataSourceRequested = fal
     antigravityEnabled,
     connectionTitle,
     homeConnections,
-    accounts, previous, localOptions, moreBuiltinPlatforms,
+    groups, localOptions, moreBuiltinPlatforms,
   } = projectOnboardingConnections({
     models,
     vendorMeta,
@@ -629,7 +629,8 @@ export function OnboardingDrawer({ pageRequest = null, dataSourceRequested = fal
   return (
     <ModelSettingsHome
       connections={homeConnections}
-      accounts={accounts} previous={previous}
+      groups={groups}
+      onOpenModel={openModelPage}
       onUsage={vendorKey => openPage({ type: 'usage', vendorKey })}
       onReplaceKey={vendorKey => openPage({ type: 'connection', vendorKey, focus: { target: 'apiKey', requestId: Date.now() } })}
       onAddress={vendorKey => openPage({ type: 'connection', vendorKey, focus: { target: 'baseUrl', requestId: Date.now() } })}

@@ -1,5 +1,5 @@
 {
-  "name": "模型设置首页账户摘要与接入入口的展示",
+  "name": "模型设置的账户摘要、接入分组、维护标记与接入入口",
   "subject": "settings.model-home",
   "lifecycle": "projection",
   "authority_kind": "projection",
@@ -18,13 +18,27 @@
     {
       "path": "src/ui/onboarding/ModelAccountCard.tsx",
       "symbol": "ModelAccountCard"
+    },
+    {
+      "path": "src/ui/onboarding/onboardingDrawerConnections.ts",
+      "symbol": "classifyConnection"
+    },
+    {
+      "path": "src/ui/onboarding/VendorMaintenanceBadge.tsx",
+      "symbol": "VendorMaintenanceBadge"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/InlineParameterBarParts.tsx",
+      "symbol": "handleComposerApimartConnect"
     }
   ],
   "forbidden_derivations": [],
   "allowed_consumers": [
     "src/ui/onboarding/ModelSettingsHome.tsx",
-    "src/ui/onboarding/AiAssistedOnboardingCard.tsx"
+    "src/ui/onboarding/AiAssistedOnboardingCard.tsx",
+    "src/ui/onboarding/ModelSettingsSecondaryPages.tsx",
+    "src/workbench/generationCanvas/nodes/InlineParameterBar.tsx"
   ],
   "since": "2026-11-28",
-  "notes": "账户三格由 ModelAccountCard 排版，两种接入入口共用 ModelEntryRow。"
+  "notes": "账户三格由 ModelAccountCard 排版，两种接入入口共用 ModelEntryRow。classifyConnection 按目录身份分组，首页和内置平台页共用 VendorMaintenanceBadge。画布两个空目录入口由 handleComposerApimartConnect 打开 APIMart 接入页。"
 }

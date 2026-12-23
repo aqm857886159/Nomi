@@ -23,16 +23,16 @@ const receipt = { paidCalls: 0, screenshots: [], checks: [] }
 async function shot(name) {
   if (/^(selected|unselected)-(generating|complete)$/.test(name)) {
     const media = page.locator('article[data-node-id]').first()
-    await expect(media.locator('[data-shot-number]')).toBeVisible()
+    await expect(media.locator('[data-node-label-row]')).toBeVisible()
     const geometry = await media.evaluate(el => {
       const rect = element => { const r = element.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height } }
-      return { node: rect(el), number: rect(el.querySelector('[data-shot-number]')), status: el.querySelector('[data-generation-status]') ? rect(el.querySelector('[data-generation-status]')) : null, toolbar: el.querySelector('[data-node-floating-toolbar]') ? rect(el.querySelector('[data-node-floating-toolbar]')) : null }
+      return { node: rect(el), labelRow: rect(el.querySelector('[data-node-label-row]')), status: el.querySelector('[data-generation-status]') ? rect(el.querySelector('[data-generation-status]')) : null, toolbar: el.querySelector('[data-node-floating-toolbar]') ? rect(el.querySelector('[data-node-floating-toolbar]')) : null }
     })
-    expect(geometry.number.bottom).toBeLessThanOrEqual(geometry.node.top)
-    expect(geometry.number.left).toBeGreaterThanOrEqual(geometry.node.left)
+    expect(geometry.labelRow.bottom).toBeLessThanOrEqual(geometry.node.top)
+    expect(geometry.labelRow.left).toBeGreaterThanOrEqual(geometry.node.left)
     if (name.endsWith('generating')) {
       expect(geometry.status.bottom).toBeLessThanOrEqual(geometry.node.top)
-      expect(geometry.status.left).toBeGreaterThan(geometry.number.right)
+      expect(geometry.status.bottom).toBeLessThanOrEqual(geometry.labelRow.top)
     } else expect(geometry.status).toBeNull()
     if (geometry.toolbar) expect(geometry.toolbar.bottom).toBeLessThanOrEqual(geometry.node.top)
     receipt.checks.push({ criterion: name, geometry, result: 'green' })

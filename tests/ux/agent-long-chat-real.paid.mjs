@@ -94,6 +94,9 @@ try {
       const paragraph = doc.getByText(edit.original, { exact: true })
       await clickOrFail(paragraph, `选中第 ${round} 轮要改的段落`)
       await paragraph.selectText()
+      // selectText 只改了屏幕上的选区，编辑器要等下一次 selectionchange 才收到；抢在它前面发送，这一轮带走的是
+      // 上一下点击留下的光标，Agent 写不回选区（2026-12-22 夜跑红）。等到产品自己把这一段标成选中再发。
+      await expect(doc.locator('.nomi-persistent-selection'), '编辑器记下的选区是这一轮要改的段落').toHaveText(edit.original)
       await sendCreation(win, edit.ask)
       await waitForV4TurnIdle(win, {
         panel: CREATION_PANEL, doneTimeout: paid.rehearsal ? DEFAULT_TIMEOUT_MS : stationTimeout({ turns: 3 }),

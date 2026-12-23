@@ -249,7 +249,7 @@ function NodeStageSurfaceBody({
             previewRequested={isListDetail || videoPreviewRequested}
             engaged={actionsActive}
             data-node-preview-video="true"
-            className={cn('h-full min-h-0 w-full object-contain pointer-events-auto', 'bg-nomi-ink-05 select-none')}
+            className="pointer-events-auto bg-nomi-ink-05 select-none"
             priority={isListDetail || mediaPreviewPriority}
             crossOrigin="use-credentials"
             controls

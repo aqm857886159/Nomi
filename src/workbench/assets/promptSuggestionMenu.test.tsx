@@ -238,13 +238,16 @@ describe('PromptSlashMenu on live editors', () => {
     const library = Array.from({ length: 615 }, (_, i) => ({
       id: String(i), name: 'Preset ' + i, desc: 'Scene', section: 'Presets', cover: 'https://example.test/poster.png',
     }))
-    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(300)
+    // jsdom has no layout. TanStack measures the viewport and its rows separately.
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(300)
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(39)
     await act(async () => {
       root.render(<PromptEditor owner={owner} onReady={instance => { editor = instance }}
         slashMenu={{ host: 'canvas', rows: () => library, onSelect: pick }} />)
     })
     await act(async () => { await vi.waitFor(() => expect(editor?.isInitialized && !editor.isDestroyed).toBe(true)) })
     await type('/')
+    expect(active()).toContain('Preset 0')
     expect(menu()!.querySelectorAll('[role=option]').length).toBeLessThan(30)
     expect(menu()!.querySelector('img,video')).toBeNull()
     await press('ArrowUp')
