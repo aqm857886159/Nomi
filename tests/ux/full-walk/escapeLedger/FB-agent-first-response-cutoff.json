@@ -16,7 +16,7 @@
     "tests/agent-runtime/observer.test.mts：生产预算下 120 秒才给响应头不掐、299 秒给响应头总计 300 秒收尾",
     "tests/agent-runtime/lane-resilience.test.mts：一直不回应恰好发出 2 次请求"
   ],
-  "completionCommits": [],
+  "completionCommits": ["bf6ddd4af0", "1374408976", "aca2259db4"],
   "classCheck": { "kind": "matrix", "file": "tests/agent-runtime/observer.test.mts" },
   "notes": "协调开 PR 后挂真实编号（fixedInPr）并把 status 改为 fixed。",
   "context": {"kind": "not-context-related"},
