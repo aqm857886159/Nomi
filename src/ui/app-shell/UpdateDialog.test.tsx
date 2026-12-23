@@ -46,16 +46,10 @@ vi.mock('../../design', async (importOriginal) => ({
 
 const digest: LocaleDigest = { title: '标题', groups: [{ heading: '组', items: ['条目'] }], hiddenGroups: 0 }
 const legacy = (version: string, copy = digest) => showcaseFromVersionNotes({ version, zh: copy, en: copy, platforms: null })
-const base = { dialogOpen: true, errorStage: null, canAutoInstall: true, macStepsShown: false } as const
+const base = { errorStage: null, canAutoInstall: true, macStepsShown: false } as const
 
 describe('更新弹窗显示条件（后台状态从不主动弹窗）', () => {
-  it('没被请求过：任何后台状态都不显示', () => {
-    for (const phase of ['available', 'downloading', 'downloaded', 'error'] as const) {
-      expect(deriveDialogView({ ...base, dialogOpen: false, phase, errorStage: phase === 'error' ? 'download' : null })).toBeNull()
-    }
-  })
-
-  it('请求过：按阶段给对应那一屏；Mac 点过「去下载」才进三步屏', () => {
+  it('按阶段给对应那一屏；Mac 点过「去下载」才进三步屏', () => {
     expect(deriveDialogView({ ...base, phase: 'available' })).toBe('available')
     expect(deriveDialogView({ ...base, phase: 'downloading' })).toBe('downloading')
     expect(deriveDialogView({ ...base, phase: 'downloaded' })).toBe('ready')
@@ -71,16 +65,27 @@ describe('更新弹窗显示条件（后台状态从不主动弹窗）', () => {
 })
 
 describe('检查结束清掉过期弹窗（接真实的状态订阅）', () => {
-  beforeEach(() => resetUpdateStoreForTests())
-
-  it('弹窗开着时来了新的检查 / 已是最新事件：弹窗收掉，Mac 三步屏标记也清掉', () => {
-    let emit: (event: UpdateEvent) => void = () => undefined
+  let emit: (event: UpdateEvent) => void
+  beforeEach(() => {
+    resetUpdateStoreForTests()
     startUpdateSync({
       snapshot: () => new Promise(() => undefined),
       onEvent: (callback) => { emit = callback; return () => undefined },
     })
     emit({ type: 'available', version: '0.24.0', notes: [], sizeBytes: null, releaseUrl: null })
-    expect(useUpdateStore.getState().dialogOpen).toBe(false) // 后台事件不开窗
+  })
+
+  it('后台事件可以改变详情，但不会打开更新弹窗', () => {
+    expect(useUpdateStore.getState().dialogOpen).toBe(false)
+    emit({ type: 'progress', percent: 50 })
+    expect(useUpdateStore.getState().dialogOpen).toBe(false)
+    emit({ type: 'downloaded', version: '0.24.0' })
+    expect(useUpdateStore.getState().dialogOpen).toBe(false)
+    emit({ type: 'error', message: 'failed', stage: 'install', reason: 'other' })
+    expect(useUpdateStore.getState().dialogOpen).toBe(false)
+  })
+
+  it('弹窗开着时来了新的检查 / 已是最新事件：弹窗收掉，Mac 三步屏标记也清掉', () => {
     openUpdateDialog()
     useUpdateStore.setState({ macStepsShown: true })
     expect(useUpdateStore.getState().dialogOpen).toBe(true)

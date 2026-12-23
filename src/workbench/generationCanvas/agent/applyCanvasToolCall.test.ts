@@ -15,7 +15,7 @@ import {
   resolveCanvasToolNodeId,
 } from './applyCanvasToolCall'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
-import { createDefaultComposition } from '../../timeline/composition'
+import { createDefaultTimeline } from '../../timeline/kernel/timelineSavedForm'
 import { useWorkbenchStore } from '../../workbenchStore'
 import type { StoryboardPlan } from './storyboardPlan'
 
@@ -324,7 +324,7 @@ describe('applyCanvasToolCall propose_storyboard_plan', () => {
 
   beforeEach(() => {
     resetCanvas()
-    useWorkbenchStore.setState({ timeline: createDefaultComposition() })
+    useWorkbenchStore.setState({ timeline: createDefaultTimeline() })
     useWorkbenchStore.getState().hydrateWorkbenchDocuments(
       [{ id: 'doc-1', version: 1, title: '', contentJson: { type: 'doc', content: [] }, updatedAt: 1 }],
       'doc-1',

@@ -1,7 +1,10 @@
 import React from 'react'
 import { IconCheck } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
+import { NOMI_DURATION_MS } from '../../design/motion'
 import { APIMART_CONNECTED_EVENT } from './apimartConnectRoute'
+
+const NOTICE_MS = 4000
 
 export function ApimartConnectedHint() {
   const { t } = useTranslation()
@@ -9,7 +12,10 @@ export function ApimartConnectedHint() {
   const [fading, setFading] = React.useState(false)
   React.useEffect(() => {
     const show = (event: Event) => {
-      const credits = (event as CustomEvent).detail?.remainCredits
+      const detail = (event as CustomEvent).detail
+      // The global saved-key notice already covers this return, including non-composer origins.
+      if (detail?.balanceUnavailable) { setNotice(null); return }
+      const credits = detail?.remainCredits
       setFading(false)
       setNotice({ credits: typeof credits === 'number' ? credits : undefined, at: Date.now() })
     }
@@ -18,11 +24,11 @@ export function ApimartConnectedHint() {
   }, [])
   React.useEffect(() => {
     if (!notice) return
-    const fade = window.setTimeout(() => setFading(true), 3800)
-    const end = window.setTimeout(() => setNotice(null), 4000)
+    const fade = window.setTimeout(() => setFading(true), NOTICE_MS - NOMI_DURATION_MS.normal)
+    const end = window.setTimeout(() => setNotice(null), NOTICE_MS)
     return () => { window.clearTimeout(fade); window.clearTimeout(end) }
   }, [notice])
-  return notice && <p role="status" data-apimart-connected className={`flex items-center gap-1 text-caption text-workbench-success transition-opacity duration-200 ${fading ? 'opacity-0' : 'opacity-100'}`}>
+  return notice && <p role="status" data-apimart-connected className={`flex items-center gap-1 text-caption text-workbench-success transition-opacity duration-nomi-normal ${fading ? 'opacity-0' : 'opacity-100'}`}>
     <IconCheck size={14} aria-hidden />{t('modelSetup.apimartVerification.connected')}
     {notice.credits !== undefined && t('modelSetup.apimartVerification.connectedBalance', { value: notice.credits })}
   </p>

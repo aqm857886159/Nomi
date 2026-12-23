@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
+import { MantineProvider } from '@mantine/core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 ;(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true
@@ -14,7 +15,7 @@ vi.mock('react-i18next', async (importOriginal) => {
 })
 
 import { useWorkbenchStore } from '../workbenchStore'
-import { createDefaultTimeline } from './timelineMath'
+import { loadTimeline } from './kernel/timelineSavedForm'
 import { createTimelineHistory } from '../history/historyMiddleware'
 import { readCurrentWorkbenchProjectContent } from '../project/workbenchProjectContent'
 import { readWorkbenchTimelineSnapshot } from '../adoption/adoptionStorePorts'
@@ -37,15 +38,7 @@ function makeClip(id: string, startFrame: number, endFrame: number): TimelineCli
 
 describe('playheadFrame decoupling from state.timeline', () => {
   beforeEach(() => {
-    const timeline = {
-      ...createDefaultTimeline(),
-      fps: 30,
-      scale: 2,
-      playheadFrame: 0,
-      tracks: [
-        { id: 'track-image', type: 'image' as const, label: 'Image', clips: [makeClip('c1', 0, 180)] },
-      ],
-    }
+    const { timeline } = loadTimeline({ fps: 30, scale: 2, tracks: [{ id: 'imageTrack', type: 'image', clips: [makeClip('c1', 0, 180)] }] })
     useWorkbenchStore.setState({
       timeline,
       timelinePlayheadFrame: 0,
@@ -61,6 +54,7 @@ describe('playheadFrame decoupling from state.timeline', () => {
 
   afterEach(() => {
     document.body.innerHTML = ''
+    vi.unstubAllGlobals()
   })
 
   it('updates timelinePlayheadFrame across 60fps ticks without changing state.timeline identity while syncing persistence, read_timeline, and undo', () => {
@@ -111,15 +105,16 @@ describe('playheadFrame decoupling from state.timeline', () => {
       return null
     }
 
+    vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
     const host = document.createElement('div')
     document.body.appendChild(host)
     const root = createRoot(host)
     act(() => {
       root.render(
-        <>
+        <MantineProvider env="test">
           <TimelineObserver />
           <TimelinePanel regionLabel="Timeline" actionLabelPrefix="Timeline" />
-        </>,
+        </MantineProvider>,
       )
     })
 
