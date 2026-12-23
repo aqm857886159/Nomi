@@ -56,23 +56,25 @@ async function main() {
   const dirs = makeIsolatedDirs('nomi-mcp-l1-')
   const token = crypto.randomBytes(24).toString('hex')
   fs.writeFileSync(path.join(dirs.capabilityDir, 'token'), token, { mode: 0o600 })
+  const world = buildWorld({ rootDir: dirs.tempRoot, settingsDir: dirs.settingsDir, projectsDir: dirs.projectsDir, builtinSeeds: false, projects: [] })
   const gui = await launchNomiApp({
     name: 'mcp-l1-handshake',
-    world: buildWorld({ rootDir: dirs.tempRoot, settingsDir: dirs.settingsDir, projectsDir: dirs.projectsDir, builtinSeeds: false, projects: [] }),
+    world,
     capabilityDir: dirs.capabilityDir,
     args: ['--disable-gpu', '--disable-software-rasterizer'], settleMs: 0, syntheticCredentialStorage: true,
   })
-  const endpointFile = path.join(dirs.capabilityDir, 'mcp-http.json')
-  for (let waited = 0; waited < 10_000 && !fs.existsSync(endpointFile); waited += 100) await new Promise((resolve) => setTimeout(resolve, 100))
-  check(fs.existsSync(endpointFile), 'C1 isolated Nomi MCP HTTP endpoint is live')
-  const mcp = spawnMcpStdioClient({
-    ...dirs,
-    clientInfo: { name: 'Codex MCP L1', version: '1.0.0' },
-    capabilities: {},
-    env: { NOMI_MCP_CLIENT: 'codex', NOMI_MCP_CLIENT_PROOF: proofFor(token) },
-    captureStderr: true,
-  })
+  let mcp = null
   try {
+    const endpointFile = path.join(dirs.capabilityDir, 'mcp-http.json')
+    for (let waited = 0; waited < 10_000 && !fs.existsSync(endpointFile); waited += 100) await new Promise((resolve) => setTimeout(resolve, 100))
+    check(fs.existsSync(endpointFile), 'C1 isolated Nomi MCP HTTP endpoint is live')
+    mcp = spawnMcpStdioClient({
+      ...dirs,
+      clientInfo: { name: 'Codex MCP L1', version: '1.0.0' },
+      capabilities: {},
+      env: { NOMI_MCP_CLIENT: 'codex', NOMI_MCP_CLIENT_PROOF: proofFor(token) },
+      captureStderr: true,
+    })
     // C1 · supported and rejected protocol versions.
     const init = await mcp.rpc('initialize', {
       protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'Codex MCP L1', version: '1.0.0' },
@@ -169,7 +171,7 @@ async function main() {
 
     console.log('MCP-L1 PASS: C1/C2/C3/C4/C5 green; C6 declaration green (change-source notification is covered by the A1 unit contract).')
   } finally {
-    await mcp.terminate()
+    await mcp?.terminate()
     await gui.app.close().catch(() => undefined)
   }
 }
