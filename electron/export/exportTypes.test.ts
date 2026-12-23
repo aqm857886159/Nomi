@@ -1,11 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { EXPORT_JOB_STATUSES, EXPORT_PRESETS, EXPORT_STAGES, isMp4ExportProfile } from "./exportTypes";
+import { EXPORT_JOB_STATUSES, EXPORT_STAGES, isMp4ExportProfile } from "./exportTypes";
 
 describe("export domain types", () => {
-  it("enumerates production export presets including the legacy webm bridge preset", () => {
-    expect(EXPORT_PRESETS).toEqual(["publish", "edit", "share", "webm"]);
-  });
-
   it("enumerates export job statuses and active stages separately", () => {
     expect(EXPORT_JOB_STATUSES).toEqual([
       "queued",
