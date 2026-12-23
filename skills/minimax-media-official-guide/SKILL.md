@@ -37,6 +37,11 @@ metadata:
           - https://github.com/MiniMax-AI/skills/blob/02853d885acb1abc157477ce00c4d98a8ed14a71/skills/frontend-dev/references/minimax-video-guide.md
           - https://github.com/MiniMax-AI/skills/blob/02853d885acb1abc157477ce00c4d98a8ed14a71/skills/frontend-dev/references/minimax-image-guide.md
           - https://github.com/MiniMax-AI/skills/blob/02853d885acb1abc157477ce00c4d98a8ed14a71/LICENSE
+      preview:
+        path: assets/cover.jpg
+        type: image
+        provenance: upstream-output
+        sourceUrl: https://github.com/sirioberati/ai-filmmaking-camera-control-seedance-2-5/blob/602aa2348b0ae67589ce533fff571adced724811/environments/10-hazy-cafe-nostalgia.png
 ---
 
 > Nomi: Resolution, duration, reference counts, and audio formats follow the parameters of the model selected in Nomi. This pack contains prompt methodology only (no MiniMax CLI scripts or API endpoints).

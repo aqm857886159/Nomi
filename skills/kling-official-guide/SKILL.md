@@ -32,10 +32,16 @@ metadata:
           Consolidated official Kling AI video, image, and audio prompting rules from klingai-tech/claude-plugin (EN) and
           klingai-tech/claude-plugin-cn (zh-CN references). Replaced upstream frontmatter with Nomi metadata.nomi.library
           (indexTier: search-only), stripped Claude Code MCP/OAuth/billing/script scaffolding, and added a note that
-          available model parameters follow the model selected in Nomi. No upstream images or videos are included.
+          available model parameters follow the model selected in Nomi. Added an MIT-licensed upstream showcase cover
+          (assets/cover.jpg, see ATTRIBUTION.md).
         evidence:
           - https://github.com/klingai-tech/claude-plugin/blob/2155849c3db7509b59d72566337c8a036a00c906/LICENSE
           - https://github.com/klingai-tech/claude-plugin-cn/blob/f78c03d1afb372d3f4cee1b9a046828db0e38036/LICENSE
+      preview:
+        path: assets/cover.jpg
+        type: image
+        provenance: upstream-output
+        sourceUrl: https://github.com/sirioberati/ai-filmmaking-camera-control-seedance-2-5/blob/602aa2348b0ae67589ce533fff571adced724811/environments/14-rain-teal-amber.png
 ---
 
 > Nomi: When the user works in Chinese, read `references/SKILL.zh-CN.md` (and `references/zh/*.md` for native Chinese reference sheets). Duration, resolution, HDR, voice, and reference-slot limits follow the parameters of the model selected in Nomi. This pack contains prompt methodology only (no MCP/OAuth/billing commands).

@@ -36,6 +36,11 @@ metadata:
         evidence:
           - https://github.com/lixiaoxiao9888-create/forest-laoli-h3/blob/b7618696e8fa699585842a0aeead87c64207fdaa/forest-laoli-h3/references/acting-recipes.md
           - https://github.com/lixiaoxiao9888-create/forest-laoli-h3/blob/b7618696e8fa699585842a0aeead87c64207fdaa/LICENSE
+      preview:
+        path: assets/cover.jpg
+        type: image
+        provenance: upstream-output
+        sourceUrl: https://github.com/sirioberati/ai-filmmaking-camera-control-seedance-2-5/blob/602aa2348b0ae67589ce533fff571adced724811/environments/23-directional-blue-amber.png
 ---
 
 > Nomi: This skill complements `h3-storyboard-guide` with **acting & micro-expression craft** for MiniMax H3 (and generalizes well to other dramatic video models). Duration, resolution, and reference limits follow the model selected in Nomi.

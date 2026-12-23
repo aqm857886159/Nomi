@@ -137,13 +137,7 @@ Use the selected contract from [prompt-contracts.md](references/prompt-contracts
 
 ### Step 6: Validate and deliver
 
-If Python execution is available, run:
-
-```bash
-python3 scripts/validate_prompt.py --mode <mode> --duration <seconds> --prompt-file <file>
-```
-
-Otherwise apply the equivalent native checklist:
+Apply the checklist below before delivering the prompt:
 
 - the chosen mode matches the intent and duration;
 - hard duration, resolution, and asset limits pass;

@@ -8,3 +8,4 @@
 ## Modifications by Nomi
 - Staged without top-level `SKILL.md` (frontmatter stripped into `upstream-skill-body.md`) to avoid duplicating `seedance-2-prompt-guide`.
 - Stripped `scripts/`, `agents/`, `assets/logo.svg`, and `README*.md` (contained install CLI snippets).
+- Removed the dead `validate_prompt.py` command block from `upstream-skill-body.md`.

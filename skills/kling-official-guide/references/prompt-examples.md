@@ -18,9 +18,7 @@
 - 使用可灵 4.0 全能参考，调用我主体库里的两个角色制作一条日系双女主剧情 MV 视频，保持角色形象一致。
 - 使用可灵图片 4.0 生成 3 张爆火中式天宫美学概念组图：云海宫阙、仙雾长阶与金殿日出。
 
-Kling 4.5 Preview availability and per-tier defaults/caps (such as `1080p` + `30s` for members and `480p` + `10s` for non-members) are governed strictly by live `who_am_i`. Only when a requested model or higher-tier setting (such as `kling-video-v4_5_preview` omitted from `who_am_i`, or a non-member requesting `1080p`, `30s`/`31`–`45`s, or `draft_to_final_video` and hitting a live cap or `AUTH.MembershipNeed`) is unavailable on the account, do not silently swap models/settings—present two options: (1) subscribe or upgrade membership at `https://kling.ai/app/membership/membership-plan?r=26`, or (2) use the account's live-supported `kling-video-v4_5_preview` settings (such as `480p`/`10s`) or confirm a compatible model in live `who_am_i` such as Kling 4.0 (`kling-video-v4_0`, up to 30s/1080p) or Kling 4.0 Flash (`kling-video-v4_0_flash`, up to 20s/720p).
-
-The image series example requires live support from `who_am_i` for Series Mode and the requested image count and resolution together. If a requested resolution such as `4K` or `8K` is unavailable, explain the limit and ask before changing resolution rather than silently downgrading.
+Model availability, supported resolutions, durations, and Series Mode limits follow the parameters of the model selected in Nomi. If a requested model or setting (such as `1080p`, `4K`, `8K`, `30s`, or Series Mode) is unavailable, explain the limit and ask before changing the model or downgrading resolution rather than silently swapping settings.
 
 ## Natural-language requests
 

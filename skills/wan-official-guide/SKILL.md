@@ -35,6 +35,11 @@ metadata:
         evidence:
           - https://github.com/Wan-Video/Wan-skills/blob/3e92371e23b8d43bae0316ae2c87e496675ceb9d/skills/wan2.7-image-skill/SKILL.md
           - https://github.com/Wan-Video/Wan-skills/blob/3e92371e23b8d43bae0316ae2c87e496675ceb9d/LICENSE.txt
+      preview:
+        path: assets/cover.jpg
+        type: image
+        provenance: upstream-output
+        sourceUrl: https://github.com/sirioberati/ai-filmmaking-camera-control-seedance-2-5/blob/602aa2348b0ae67589ce533fff571adced724811/environments/19-cobalt-rooftop.png
 ---
 
 > Nomi: Resolution, image count, reference count, and aspect ratio limits follow the parameters of the model selected in Nomi. This pack contains prompt and mode methodology only (no DashScope setup or scripts).

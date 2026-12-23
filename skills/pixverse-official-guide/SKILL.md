@@ -36,6 +36,11 @@ metadata:
         evidence:
           - https://github.com/PixVerseAI/skills/blob/e58a7dee1eb9fe1f8a980c669e935bccdcbb12a6/skills/capabilities/pixverse-v7-prompting/SKILL.md
           - https://github.com/PixVerseAI/skills/blob/e58a7dee1eb9fe1f8a980c669e935bccdcbb12a6/LICENSE
+      preview:
+        path: assets/cover.jpg
+        type: image
+        provenance: upstream-output
+        sourceUrl: https://github.com/sirioberati/ai-filmmaking-camera-control-seedance-2-5/blob/602aa2348b0ae67589ce533fff571adced724811/environments/12-electric-dream-solitary-glow.png
 ---
 
 > Nomi: Duration, aspect ratio, resolution, audio, and reference-asset limits follow the parameters of the model selected in Nomi. This pack contains prompt methodology only (no PixVerse CLI commands).
