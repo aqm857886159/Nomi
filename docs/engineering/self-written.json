@@ -7581,7 +7581,6 @@
       "plan": "docs/plan/2026-10-05-mcp-official-sdk.md",
       "paths": [
         "electron/capabilityCore/mcpProtocol.ts",
-        "electron/capabilityCore/mcpStdioServer.ts",
         "electron/capabilityCore/mcpNodeLauncher.ts",
         "electron/capabilityCore/mcpInstanceBoot.ts",
         "electron/capabilityCore/mcpHttpServer.ts",
@@ -7602,8 +7601,8 @@
           "source": "https://github.com/geelen/mcp-remote"
         }
       ],
-      "whyNotIntegrated": "2026-12-20 从原 21 路径中拆出真正的协议/传输/桥接/旧 stdio 层（其余 14 个 Nomi 领域胶合文件已独立登记为 mcp-domain-glue，不再混标 to-replace）。本条 7 路径仍包含：（1）手写转发桥 mcpHttpBridge.ts（4 处 jsonrpc: '2.0'），在 SDK Transport 之上做协商版本透传、404 重握手与保活探活；（2）mcpHttpServer.ts（7 处）与 mcpProtocol.ts（3 处）虽已走官方 SDK v2，但仍保留少量 HTTP/鉴权/校验错误帧字面量，统一受 scripts/mcp-jsonrpc-literal-cap.json（合计 17 处，含 mcpAppWidget.ts 3 处）严格只减不增封顶；（3）旧 stdio 启动器 mcpStdioServer.ts / mcpNodeLauncher.ts 及其共用裸 Node 引导 mcpInstanceBoot.ts 与转发壳 mcpHttpForwarder.ts，待按 docs/plan/2026-12-17-mcp-session-home.md 迁完后退役。",
-      "revisitWhen": "2026-12-20 MCP 工具输出契约与注解齐平：mcpProtocol.ts 净增 2 行，按已发布的 outputSchema 校验成功的结构化输出（isError: true 跳过），并将同一份 schema 交给官方 SDK 的 projectCallToolResult，未新增协议层。2026-12-20 A-agent-tools PR-1 在 electron/capabilityCore/mcpProtocol.ts 净增 +7 行（+10/-3）仅用于移除 tools/list 中重复的 nomi_timeline_read 注册（25 → 24 个工具，实测上限 47472 → 47174 B，-298 B）后向旧调用方返回双语 -32602 迁移指引（nomi_timeline_read → nomi_read(target=\"timeline\")），未新增协议层；2026-12-20 接入 SDK 的 onsessionclosed 和 oninitialized，两条 stdio 启动器仅向活实例报告握手。改用 HTTP 转发时，验证非探针握手只记一次、关闭应用后仍可读取中英文静态资源，再随启动器删除 nomi_mcp_client_connected 路由和上报函数；mcpHttpBridge.ts 经 mcp-remote 实测替代或随 Claude Desktop 原生 Streamable HTTP 退役、旧 stdio 启动器（mcpStdioServer.ts / mcpNodeLauncher.ts / mcpInstanceBoot.ts）按 docs/plan/2026-12-17-mcp-session-home.md 退役，且 scripts/mcp-jsonrpc-literal-cap.json 清零后删除本条"
+      "whyNotIntegrated": "2026-12-20 从原 21 路径中拆出真正的协议/传输/桥接/旧 stdio 层（其余 14 个 Nomi 领域胶合文件已独立登记为 mcp-domain-glue，不再混标 to-replace）。2026-12-23 Slice A (PR #1924) 删除 mcpStdioServer.ts 并把 mcpNodeLauncher.ts 收口为指向 mcpHttpForwarder.ts 的 3 行薄壳，整条条目净减约 520 行。本条 6 路径仍包含：（1）手写转发桥 mcpHttpBridge.ts（4 处 jsonrpc: '2.0'），在 SDK Transport 之上做协商版本透传、404 重握手与保活探活；（2）mcpHttpServer.ts（7 处）与 mcpProtocol.ts（3 处）虽已走官方 SDK v2，但仍保留少量 HTTP/鉴权/校验错误帧字面量，统一受 scripts/mcp-jsonrpc-literal-cap.json（合计 17 处，含 mcpAppWidget.ts 3 处）严格只减不增封顶；（3）薄壳 mcpNodeLauncher.ts、共用裸 Node 引导 mcpInstanceBoot.ts 与转发壳 mcpHttpForwarder.ts。",
+      "revisitWhen": "2026-12-23 Slice A (PR #1924)：删除 mcpStdioServer.ts（-379 行），mcpNodeLauncher.ts 减为 3 行薄壳，mcpInstanceBoot.ts 删除 createLauncherLocale/runWithLiveInstance 并补单一安装根判定。mcpHttpBridge.ts（+10 行）仅增加旧未签名条目报错常量 NOMI_LEGACY_UNSIGNED_ENTRY_MESSAGE 与受信任离线态下的 ForwarderTargetRefused 预派发重拉判断；mcpHttpForwarder.ts（+19 行）仅增加未签名/伪造签名立即回 -32001（不拉起、不挂起）、缺省启动命令解析与 POST connection: close 防复用已死 keep-alive socket。2026-12-20 MCP 工具输出契约与注解齐平：mcpProtocol.ts 净增 2 行，按已发布的 outputSchema 校验成功的结构化输出（isError: true 跳过），并将同一份 schema 交给官方 SDK 的 projectCallToolResult，未新增协议层。2026-12-20 A-agent-tools PR-1 在 electron/capabilityCore/mcpProtocol.ts 净增 +7 行（+10/-3）仅用于移除 tools/list 中重复的 nomi_timeline_read 注册（25 → 24 个工具，实测上限 47472 → 47174 B，-298 B）后向旧调用方返回双语 -32602 迁移指引（nomi_timeline_read → nomi_read(target=\"timeline\")），未新增协议层；2026-12-20 接入 SDK 的 onsessionclosed 和 oninitialized，两条 stdio 启动器仅向活实例报告握手。mcpHttpBridge.ts 经 mcp-remote 实测替代或随 Claude Desktop 原生 Streamable HTTP 退役、薄壳 mcpNodeLauncher.ts 与 mcpInstanceBoot.ts 按 docs/plan/2026-12-17-mcp-session-home.md 退役，且 scripts/mcp-jsonrpc-literal-cap.json 清零后删除本条"
     },
     {
       "id": "mcp-domain-glue",
