@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import i18n from '../../../i18n'
-import { encodeMention } from '../../assets/promptMentions'
+import i18n from '../../i18n'
+import { encodeMention } from './promptMentions'
 import {
   buildTranslatePrompt,
   cleanTranslationOutput,
@@ -110,7 +110,7 @@ describe('buildTranslatePrompt', () => {
   it('英译中指向中文', async () => {
     await i18n.changeLanguage('en')
     const p = buildTranslatePrompt('a cat', 'en-to-zh', 0)
-    expect(p).toContain('Simplified Chinese')
+    expect(p).toContain(i18n.t('generationCommon.translator.targetChinese'))
     await i18n.changeLanguage('zh-CN')
   })
 })

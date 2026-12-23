@@ -29,7 +29,7 @@ import { clickOrFail, expect, proveProbe, screenshotSettled } from './_assert.mj
 import { openRailDrawer } from './_shell.mjs'
 import { FIXTURE_TEXT_MODEL_LABEL, flattenRequestText } from './agent-runtime-fixture.mjs'
 import {
-  ASSISTANT_MESSAGE, CANVAS_PANEL, COMPOSER_CHIP, COMPOSER_SKILL, SKILL_POPOVER,
+  ASSISTANT_MESSAGE, CANVAS_PANEL, COMPOSER_CHIP, COMPOSER_SKILL, agentSlashMenu,
   chooseAssistantModel, createRuntimeWalk, openCanvas, recorded, sendCanvas,
 } from './agent-runtime-walk-support.mjs'
 
@@ -197,7 +197,7 @@ try {
 
   // ── 用户第二步：在 Agent 里用上它（这一段就是那条缝） ────────────────────────
   await clickOrFail(win.locator(`${CANVAS_PANEL} ${COMPOSER_SKILL}`), 'Agent composer 的「技能」钮')
-  const popover = win.locator(`${CANVAS_PANEL} ${SKILL_POPOVER}`)
+  const popover = await agentSlashMenu(win.locator(CANVAS_PANEL))
   await expect(popover).toBeVisible()
   // 阳性对照：菜单里本来就该有内置技能，证明这一屏确实是活的技能菜单而不是一个空壳。
   await proveProbe(

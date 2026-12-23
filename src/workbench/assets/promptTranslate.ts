@@ -8,8 +8,8 @@
  * 为什么和组件分开：这三件是「翻坏了用户看不出来」的那一层（丢引用、方向反了），必须能单测；
  * 组件只管选区、调用和一次事务替换。
  */
-import i18n from '../../../i18n'
-import { encodeMention, parsePromptSegments } from '../../assets/promptMentions'
+import i18n from '../../i18n'
+import { encodeMention, parsePromptSegments } from './promptMentions'
 
 export type TranslateDirection = 'zh-to-en' | 'en-to-zh'
 
