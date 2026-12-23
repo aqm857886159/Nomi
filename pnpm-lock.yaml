@@ -130,6 +130,9 @@ importers:
         specifier: 3.25.2
         version: 3.25.2(zod@3.25.76)
     devDependencies:
+      '@agentclientprotocol/sdk':
+        specifier: 2.16.0
+        version: 2.16.0(@modelcontextprotocol/server@2.5.0)(zod@3.25.76)
       '@axe-core/playwright':
         specifier: 4.14.1
         version: 4.14.1(playwright-core@1.66.0(patch_hash=c20238b57a2f65e3bffa48d21ccade604d4689be17d178355c8fe509c17963a2))
@@ -489,6 +492,15 @@ packages:
 
   '@acemir/cssom@0.9.33':
     resolution: {integrity: sha512-52IMmrBsIsDZLp/KFM+KmaMLJ8GTj113K+iFGFCoOjstZSZbsAxMJE8KYtwao7bz1LsEG810ts1m5wvkVEqPlg==}
+
+  '@agentclientprotocol/sdk@2.16.0':
+    resolution: {integrity: sha512-5OZ8Q5YBQDMjaPyn1K6L1VjnJpPMG8x3szl1a66mKMY3a70mKdyOGoyrwZO3pguxkuM6rvIhRuX+Qr91/lF+gA==}
+    peerDependencies:
+      '@modelcontextprotocol/server': ^2.4.0
+      zod: ^3.25.76 || ^4.0.0
+    peerDependenciesMeta:
+      '@modelcontextprotocol/server':
+        optional: true
 
   '@ai-sdk/provider-utils@4.0.66':
     resolution: {integrity: sha512-tITCIYBJlxD4PmDIAI2VXb67yEbWRepvJBJrv2pIY5vMRUta51AFRxLlxm0IexRGdIBGuQ10+ClClZMXtawkbA==}
@@ -7469,6 +7481,12 @@ snapshots:
       express: 5.2.1
 
   '@acemir/cssom@0.9.33': {}
+
+  '@agentclientprotocol/sdk@2.16.0(@modelcontextprotocol/server@2.5.0)(zod@3.25.76)':
+    dependencies:
+      zod: 3.25.76
+    optionalDependencies:
+      '@modelcontextprotocol/server': 2.5.0
 
   '@ai-sdk/provider-utils@4.0.66(zod@3.25.76)':
     dependencies:

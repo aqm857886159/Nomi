@@ -74,7 +74,7 @@ test('three source files complete archive/import/cold reopen in array order with
     assert.equal(fx.http.requests.length, 2);
     const firstRequest = fx.http.requests[0].body as { tools?: Array<{ function?: { name?: string } }> };
     assert.ok(firstRequest.tools?.some(tool => tool.function?.name === 'read_script'));
-    assert.ok(continued.projection().parts.some(part => part.kind === 'tool-result' && part.toolCallId === 'new-read' && !part.isError));
+    assert.ok(continued.projection().parts.some(part => part.kind === 'tool' && part.toolCall.toolCallId === 'new-read' && part.toolCall.status === 'completed'));
     await continued.close();
     const again = await fx.openLane({ ...fx.options, laneName: manifest.targets[0].laneName });
     assert.equal(again.projection().legacy?.arrayOrder, source.name === 'host-snapshot');

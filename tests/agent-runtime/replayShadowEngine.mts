@@ -20,7 +20,7 @@ import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import { createDocumentLaneTools } from '../../electron/agentLane/laneDocumentTools.js';
 import { projectLaneSnapshot } from '../../electron/shared/agentLane/laneProjection.js';
 import type { OpenLaneOptions } from '../../electron/agentLane/laneRuntimePort.js';
-import type { LaneProjection } from '../../electron/shared/agentLane/laneContracts.js';
+import { laneToolTextOf, type LaneProjection } from '../../electron/shared/agentLane/laneContracts.js';
 import { createHttpFixture, type FixturePart, type FixtureReply } from './httpFixture.mjs';
 import { createDocumentPort, LANE_SYSTEM_PROMPT } from './laneFixture.mjs';
 import type { RecordedConversation, RecordedMessage, RecordedPart } from './replayShadowSources.mjs';
@@ -133,11 +133,19 @@ export function stepsOfProjection(projection: LaneProjection): ComparableStep[] 
       case 'user': return { kind: 'user', text: part.text };
       case 'assistant-text': return { kind: 'assistant-text', text: part.text };
       case 'thinking': return { kind: 'thinking', text: part.text };
-      case 'tool-call':
-        return { kind: 'tool-call', toolCallId: part.toolCallId, toolName: part.toolName, args: canonicalArgs(part.args) };
-      case 'tool-result':
-        return { kind: 'tool-result', toolCallId: part.toolCallId, toolName: part.toolName,
-          text: part.text, isError: part.isError };
+      case 'tool': {
+        const name = part.toolCall.name ?? part.toolCall.title;
+        if (part.toolCall.status === 'completed' || part.toolCall.status === 'failed') {
+          return {
+            kind: 'tool-result',
+            toolCallId: part.toolCall.toolCallId,
+            toolName: name,
+            text: laneToolTextOf(part.toolCall),
+            isError: part.toolCall.status === 'failed',
+          };
+        }
+        return { kind: 'tool-call', toolCallId: part.toolCall.toolCallId, toolName: name, args: canonicalArgs(part.toolCall.rawInput) };
+      }
       case 'host-note': return { kind: 'host-note', noteType: part.noteType };
     }
   });
