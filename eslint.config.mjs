@@ -1,6 +1,6 @@
 import path from 'node:path'
 import { URL } from 'node:url'
-import { compareMotionBaseline, isMotionSource, scanMotionTokens } from './scripts/lib/motionTokenScan.mjs'
+import { isMotionSource, scanMotionTokens } from './scripts/lib/motionTokenScan.mjs'
 // ESLint flat config —— 宽松起步策略：
 //   真能抓 bug 的规则设 error（红牌，阻断 CI）；风格 / any / 未用变量等存量问题
 //   设 warn（黄牌，只提示不阻断）。目标是「挡住新增的脏东西」，存量债逐步还，
@@ -781,8 +781,6 @@ const directQuitExemptionFiles = [
   'electron/update/installGate.ts',
 ]
 
-const motionBaseline = JSON.parse(fs.readFileSync(new URL('./scripts/motion-token-baseline.json', import.meta.url), 'utf8'))
-
 export default tseslint.config(
   {
     ignores: [
@@ -1517,9 +1515,8 @@ export default tseslint.config(
               if (!isMotionSource(file)) return {}
               return {
                 Program(node) {
-                  const hits = scanMotionTokens(file, context.sourceCode.text)
-                  for (const message of compareMotionBaseline(file, hits, motionBaseline)) {
-                    context.report({ node, message })
+                  for (const { line, token } of scanMotionTokens(file, context.sourceCode.text)) {
+                    context.report({ node, loc: { line, column: 0 }, message: `${token} — use src/design/motion.ts` })
                   }
                 },
               }

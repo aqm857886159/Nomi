@@ -2,27 +2,10 @@ import React, { type JSX } from 'react'
 import { IconPlayerPause, IconPlayerPlay } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
 import { ICON_TIERS, IconActionButton, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../../design'
+import { usePrefersReducedMotion } from '../../design/motion'
 import { translateModelDisplayText } from '../../i18n/modelDisplayText'
 import { cn } from '../../utils/cn'
 import { ONBOARDING_DEMO_RUNTIME_URLS, ONBOARDING_DEMO_WORKS } from './apimartConnectRoute'
-
-function usePrefersReducedMotion(): boolean {
-  const [reduced, setReduced] = React.useState<boolean>(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false
-    return window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  })
-
-  React.useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return undefined
-    const media = window.matchMedia('(prefers-reduced-motion: reduce)')
-    const onChange = (): void => setReduced(media.matches)
-    onChange()
-    media.addEventListener('change', onChange)
-    return () => media.removeEventListener('change', onChange)
-  }, [])
-
-  return reduced
-}
 
 /**
  * 大页 `Seedance 2.0` 视频格（`big.motion` 方案 1）：

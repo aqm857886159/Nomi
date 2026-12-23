@@ -70,7 +70,6 @@ export {
   useFloatingOutsideDismiss,
 } from './overlayLayers'
 
-export { useOverlayEscape } from './useOverlayEscape'
 
 
 export { ICON_TIER_CLASSES, ICON_TIERS } from './iconTiers'

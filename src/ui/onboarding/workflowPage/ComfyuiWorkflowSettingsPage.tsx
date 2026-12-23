@@ -132,7 +132,7 @@ export function ComfyuiWorkflowSettingsPage({
   const closePage = React.useCallback(() => { onClose() }, [onClose])
   // Esc 关整页：经 modalInputLayer 唯一派发器，并由其 preventDefault + stopPropagation，不误关底下的设置对话框。
   // 节点菜单开着时其 capture 监听先吃掉 Esc（WorkflowNodeMenu）。
-  useModalInputLayer(true, null, { onEscape: closePage })
+  useModalInputLayer(true, null, { onEscape: closePage, priority: NOMI_OVERLAY_Z_INDEX.dialog })
   const selectVendor = React.useCallback((next: string) => {
     replaceCandidate(null)
     setVerificationPending(false)

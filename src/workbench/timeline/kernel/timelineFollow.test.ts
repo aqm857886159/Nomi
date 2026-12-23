@@ -181,8 +181,8 @@ const TRIM: Row[] = [
     { image: 'b 43-89', text: 'tv 24-36 | tb 43-55' }, 'tb'],
   ['老项目里叠着的一镜换结果：不会被压在上面的那段挤成一帧', { video: 'a 0-100 | b 0-60' }, [{ kind: 'set-source', clipId: 'a', clip: clip('video', { id: 'a', startFrame: 0, endFrame: 140 }) }],
     { video: 'a 0-100 | b 0-60' }],
-  ['换成更短的结果：起点不动，字幕同右裁', { ...ABC, text: 'tb 150-180' }, [{ kind: 'set-source', clipId: 'b', clip: clip('video', { id: 'b', startFrame: 0, endFrame: 40 }) }],
-    { video: 'a 0-100 | b 100-140 | c 200-300', text: 'tb 110-140' }, 'tb'],
+  ['换成更短的结果：只有这一镜变短，它的字幕、图片、配音一帧不动', { ...ABC, image: 'pb 110-190', audio: 'vb 105-195', text: 'tb 150-180' }, [{ kind: 'set-source', clipId: 'b', clip: clip('video', { id: 'b', startFrame: 0, endFrame: 40 }) }],
+    { video: 'a 0-100 | b 100-140 | c 200-300' }],
 ]
 
 const OTHERS: Row[] = [
@@ -279,14 +279,53 @@ describe('跟着镜头走：其余', () => {
     store.undoTimeline()
     expect(saved(live())).toBe(saved(base))
   })
+})
 
-  it('画布上删掉节点：走的是留空当的删，字幕和配音原地不动；恢复节点后和原来一样', () => {
-    const base = film({ ...ABC, audio: 'vb 110-160' })
+describe('画布上换结果、删节点、恢复节点：时间轴这边没有撤销可按，只动那一镜自己', () => {
+  /** 第 2 镜 10 秒，上面叠着一张图片、一段配音、三句字幕。 */
+  const TEN_SECONDS: Lanes = { video: 'a 0-60 | b 60-360 | c 360-460', image: 'pb 100-300', audio: 'vb 80-340', text: 't1 80-140 | t2 200-260 | t3 290-350' }
+  const store = () => useWorkbenchStore.getState()
+
+  it('内核：10 秒换成 5 秒，别的一帧不动；再换回 10 秒，整条时间轴和最初一样', () => {
+    const swap = (frames: number): TimelineOperation[] => [{ kind: 'set-source', clipId: 'b', clip: clip('video', { id: 'b', startFrame: 0, endFrame: frames }) }]
+    const base = film(TEN_SECONDS)
+    const short = editTimeline(base, swap(150))
+    expect(table(short.timeline)).toEqual({ ...table(base), video: 'a 0-60 | b 60-210 | c 360-460' })
+    expect(short.diagnostics).toEqual([])
+    expect(saved(editTimeline(short.timeline, swap(300)).timeline)).toBe(saved(base))
+  })
+
+  it('重新生成：节点换回更短的结果，再换回原来那么长的', () => {
+    const base = film(TEN_SECONDS)
     open(base)
-    useWorkbenchStore.getState().reconcileTimelineForDeletedNodes(['node-b'])
-    expect(table(live())).toEqual({ ...table(base), video: 'a 0-100 | c 200-300' })
-    useWorkbenchStore.getState().reconcileTimelineForRestoredNodes(['node-b'])
+    const regenerate = (durationSeconds: number) => store().reconcileTimelineForUpdatedNodes('node-b', { id: `r${durationSeconds}`, type: 'video', url: 'nomi-local://b.mp4', createdAt: 1, durationSeconds })
+    regenerate(5)
+    expect(table(live())).toEqual({ ...table(base), video: 'a 0-60 | b 60-210 | c 360-460' })
+    regenerate(10)
+    expect(table(live())).toEqual(table(base))
+  })
+
+  it('删掉节点：留出空当，别的一帧不动', () => {
+    const base = film(TEN_SECONDS)
+    open(base)
+    store().reconcileTimelineForDeletedNodes(['node-b'])
+    expect(table(live())).toEqual({ ...table(base), video: 'a 0-60 | c 360-460' })
+  })
+
+  it('恢复节点：放回原处就和最初一样；原处被占了，它自己让到空位，别的一帧不动', () => {
+    const base = film(TEN_SECONDS)
+    open(base)
+    store().reconcileTimelineForDeletedNodes(['node-b'])
+    store().reconcileTimelineForRestoredNodes(['node-b'])
     expect(saved(live())).toBe(saved(base))
+
+    open(base)
+    store().reconcileTimelineForDeletedNodes(['node-b'])
+    commit([{ kind: 'place', clips: [{ clip: clip('video', { id: 'd', startFrame: 0, endFrame: 90 }), startFrame: 60 }] }])
+    const taken = table(live())
+    expect(taken).toEqual({ ...table(base), video: 'a 0-60 | d 60-150 | c 360-460' })
+    store().reconcileTimelineForRestoredNodes(['node-b'])
+    expect(table(live())).toEqual({ ...taken, video: 'a 0-60 | d 60-150 | c 360-460 | b 460-760' })
   })
 })
 
@@ -454,7 +493,7 @@ describe('跟着镜头走：随机操作', () => {
           if (shorter) squeezed += 1
           if (shorter || (inPlace && !unchanged)) expect(yielded(item.id), `${item.id} 变了，回执没说：${said}\n${where}`).toBe(true)
           else if (inPlace) expect(named(item.id), `${item.id} 没变，回执多说了：${said}\n${where}`).toBe(false)
-          if (operation.kind === 'split') expect(next, where).toEqual(item)
+          if (operation.kind === 'split' || operation.kind === 'set-source') expect(next, where).toEqual(item)
           else if (ownerNow && !packed(ownerNow)) expect(next.startFrame >= ownerNow.startFrame && next.startFrame < ownerNow.endFrame, `${item.id} 要还在 ${owner.id} 上\n${where}`).toBe(true)
         }
         expect(captionsClear(after), `字幕重叠\n${where}`).toBe(true)
