@@ -212,11 +212,12 @@ describe("GPT-6：Agent 文本请求走 Responses 协议", () => {
 });
 
 describe("协议只写在行声明一处，别的行不被带着变", () => {
-  it("全部内置文本行：只有四行带 textProtocol，且只有它们的协议和连接默认不同", async () => {
+  it("全部内置文本行：只有四行 Responses 与四行 Google 原生带 textProtocol，且只有它们的协议和连接默认不同", async () => {
+    const googleNativeRows = ["gemini-3.8-flash", "gemini-4-carbon", "gemini-4-hydrogen", "gemini-4-neon"] as const;
     const rows = await seededRows();
     expect(rows.length).toBeGreaterThan(30);
     const declared = rows.filter((row) => readModelDeclaration(row.model.meta).textProtocol !== undefined).map((row) => row.model.modelKey).sort();
-    expect(declared, "rows that carry a textProtocol declaration").toEqual([...RESPONSES_ROWS].sort());
+    expect(declared, "rows that carry a textProtocol declaration").toEqual([...RESPONSES_ROWS, ...googleNativeRows].sort());
     const reasoning = rows.filter((row) => readModelDeclaration(row.model.meta).reasoning === true)
       .map((row) => `${row.vendor.key}/${row.model.modelKey}`).sort();
     expect(reasoning).toEqual(["apimart/gpt-6-astra", "apimart/gpt-6-luna", "apimart/gpt-6.1-sol", "apimart/gpt-6.1-terra"]);
@@ -228,6 +229,9 @@ describe("协议只写在行声明一处，别的行不被带着变", () => {
       if ((RESPONSES_ROWS as readonly string[]).includes(row.model.modelKey)) {
         expect(connectionDefault, `${label}: the connection default differs, so the declaration is what moved it`).not.toBe("openai-responses");
         expect(actual, label).toBe("openai-responses");
+      } else if ((googleNativeRows as readonly string[]).includes(row.model.modelKey)) {
+        expect(connectionDefault, `${label}: the connection default differs, so the declaration is what moved it`).not.toBe("google-generative-ai");
+        expect(actual, label).toBe("google-generative-ai");
       } else {
         expect.soft(actual, `${label}: unchanged protocol`).toBe(connectionDefault);
       }
