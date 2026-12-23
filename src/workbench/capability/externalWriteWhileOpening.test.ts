@@ -51,7 +51,7 @@ import { suspendProjectSession } from '../project/useProjectWindowLifecycle'
 import { persistActiveWorkbenchProjectNow } from '../project/workbenchProjectSession'
 import { registerCapabilityApplyHandler } from './capabilityApplyHandler'
 
-type Step = 'openReply' | 'commitReply' | 'save'
+type Step = 'openReply' | 'commitReply' | 'autosaveOn' | 'save'
 const gates = new Map<Step, { reached: () => void; released: Promise<void> }>()
 /** 把下一次这种往返停在半路：主进程那边已经做完，窗口还没收到。 */
 function holdNext(step: Step): { reached: Promise<void>; release: () => void } {
@@ -110,6 +110,7 @@ function createWindow() {
         if (!project) return false
         activeId = project.id
         await opening.commitCanvasRead(project.id)
+        await passGate('autosaveOn') // 真窗口要等 React 下一次提交才接上自动保存
         const bound = service.bindProjectPersistence({
           project, isHydrating: () => hydrating, canPersist: () => activeId === project.id, onSaved: () => {}, onSaveError: (error) => { throw error },
         })
@@ -251,22 +252,28 @@ describe('an outside write that meets the creator opening the same project', () 
     expect(nodesOnDisk(id)[0].prompt).toBe('创作者刚改的字')
   })
 
+  const aShot = { what: 'a shot', write: (id: string) => addFromOutside(id, '外部的'), onDisk: (id: string) => titlesOnDisk(id).join() }
+  const aParagraph = { what: 'a paragraph', write: (id: string) => writeScript(id, '外部的'), onDisk: (id: string) => textOf(blocksIn(documentsOnDisk(id)[0].contentJson)) }
   it.each([
-    ['a shot', (id: string) => addFromOutside(id, '外部的'), (id: string) => titlesOnDisk(id).join()],
-    ['a paragraph', (id: string) => writeScript(id, '外部的'), (id: string) => textOf(blocksIn(documentsOnDisk(id)[0].contentJson))],
-  ])('the main process already counts it as open but the window has not taken over yet: %s waits, lands and stays', async (_what, write, onDisk) => {
+    { until: 'the window has heard back', step: 'commitReply' as const, ...aShot },
+    { until: 'the window has heard back', step: 'commitReply' as const, ...aParagraph },
+    { until: 'its autosave is on', step: 'autosaveOn' as const, ...aShot },
+    { until: 'its autosave is on', step: 'autosaveOn' as const, ...aParagraph },
+  ])('the main process already counts it as open: $what waits until $until, lands and stays', async ({ step, write, onDisk }) => {
     const id = await oneScript('刚登记')
-    const commitReply = holdNext('commitReply')
+    const takingOver = holdNext(step)
     const opening = nomi.open(id)
-    await commitReply.reached
+    await takingOver.reached
     expect(presence(id)).toBe('open')
     let answered = false
     const outside = write(id).then(() => { answered = true })
     await new Promise((resolve) => setTimeout(resolve, 50))
     expect(answered).toBe(false)
-    commitReply.release()
+    takingOver.release()
     await opening
     await outside
+    await nomi.autosave()
+    expect(onDisk(id)).toContain('外部的')
     nomi.type(MINE, '创作者刚改的字')
     await nomi.autosave()
     expect(onDisk(id)).toContain('外部的')
