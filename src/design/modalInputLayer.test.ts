@@ -265,6 +265,76 @@ describe('模态输入层：从焦点元素派发', () => {
     expect(onArrow).not.toHaveBeenCalled()
   })
 
+  it('设置让编辑器先处理 Escape，上层模态关掉后才恢复冒泡派发', () => {
+    const onEscapeBubble = vi.fn()
+    const input = dialog.appendChild(document.createElement('input'))
+    opened.push(openModalInputLayer(null, { onEscapeBubble }))
+    input.addEventListener('keydown', (event) => event.preventDefault(), { once: true })
+    press(input, 'Escape')
+    expect(onEscapeBubble).not.toHaveBeenCalled()
+    const upper = openModalInputLayer()
+    opened.push(upper)
+    press(dialog, 'Escape')
+    expect(onEscapeBubble).not.toHaveBeenCalled()
+    upper.close()
+    const event = press(input, 'Escape')
+    expect(onEscapeBubble).toHaveBeenCalledExactlyOnceWith(event)
+  })
+
+  it('上层模态失活（canHandle=false）时，onEscapeBubble 仍只在冒泡期执行', () => {
+    const order: string[] = []
+    const input = dialog.appendChild(document.createElement('input'))
+    opened.push(openModalInputLayer(null, {
+      onEscapeBubble: () => { order.push('bubble') },
+    }))
+    opened.push(openModalInputLayer(null, { canHandle: () => false }))
+    input.addEventListener('keydown', (event) => {
+      order.push('control')
+      event.preventDefault()
+    }, { once: true })
+    press(input, 'Escape')
+    expect(order).toEqual(['control'])
+  })
+
+  it('高 priority 模态先打开时仍居栈顶，避免与视觉 zIndex 倒挂死锁', () => {
+    const high = openModalInputLayer(null, { priority: 9100 })
+    const low = openModalInputLayer(null, { priority: 9000 })
+    opened.push(high, low)
+    expect(high.isTop()).toBe(true)
+    expect(low.isTop()).toBe(false)
+    high.close()
+    expect(low.isTop()).toBe(true)
+  })
+
+  it('SettingsDialog(9000) 打开 ComfyuiWorkflowSettingsPage(9100) 后，Escape 先关工作流页再回设置页', () => {
+    const onSettingsEscape = vi.fn()
+    const onWorkflowEscape = vi.fn()
+    const settings = openModalInputLayer(null, { priority: 9000, onEscapeBubble: onSettingsEscape })
+    const workflow = openModalInputLayer(null, { priority: 9100, onEscape: onWorkflowEscape })
+    opened.push(settings, workflow)
+    press(dialog, 'Escape')
+    expect(onWorkflowEscape).toHaveBeenCalledOnce()
+    expect(onSettingsEscape).not.toHaveBeenCalled()
+    workflow.close()
+    press(dialog, 'Escape')
+    expect(onSettingsEscape).toHaveBeenCalledOnce()
+  })
+
+  it('onEscapeCapture 在原生 document 捕获期先于目标卸载运行', () => {
+    const order: string[] = []
+    const inner = dialog.appendChild(document.createElement('button'))
+    opened.push(openModalInputLayer(null, {
+      onEscapeCapture: (event) => { order.push(`capture:${(event.target as Element).isConnected}`) },
+      onEscapeBubble: () => { order.push('bubble') },
+    }))
+    inner.addEventListener('keydown', () => {
+      order.push('target-remove')
+      inner.remove()
+    }, { once: true })
+    press(inner, 'Escape')
+    expect(order).toEqual(['capture:true', 'target-remove', 'bubble'])
+  })
+
   it('非模态仍然等控件处理完，不能抢走控件已经消费的 Esc', () => {
     const onEscape = vi.fn()
     opened.push(openModalEscapeHandler({ onEscape }))
@@ -302,13 +372,14 @@ describe('模态输入层：唯一 document keydown 派发（Escape / Arrow）',
 
   afterEach(() => { vi.restoreAllMocks() })
 
-  it('单层模态：只挂 1 个 document keydown，按 Escape 调 onEscape 并 preventDefault + stopPropagation', () => {
+  it('单层模态：只挂捕获+冒泡一对 document keydown，按 Escape 调 onEscape 并 preventDefault + stopPropagation', () => {
     const onEscape = vi.fn()
     const add = vi.spyOn(document, 'addEventListener')
     const remove = vi.spyOn(document, 'removeEventListener')
     const layer = openWith(null, { onEscape })
     const registered = add.mock.calls.filter(([type]) => type === 'keydown')
-    expect(registered).toHaveLength(1)
+    expect(registered).toHaveLength(2)
+    expect(registered.map((call) => call[2])).toEqual([true, false])
 
     const event = dispatchKey('Escape')
     expect(onEscape).toHaveBeenCalledTimes(1)
@@ -316,7 +387,7 @@ describe('模态输入层：唯一 document keydown 派发（Escape / Arrow）',
     expect(event.stopPropagation).toHaveBeenCalledTimes(1)
 
     layer.close()
-    expect(remove).toHaveBeenCalledWith(...registered[0])
+    for (const call of registered) expect(remove).toHaveBeenCalledWith(...call)
   })
 
   it('多层叠放：一次 Escape 只派给栈顶层；顶层关闭后下一次 Escape 才归下层', () => {
@@ -325,8 +396,8 @@ describe('模态输入层：唯一 document keydown 派发（Escape / Arrow）',
     const topEscape = vi.fn()
     openWith(cell, { onEscape: lowerEscape })
     const top = openWith(null, { onEscape: topEscape })
-    // 多层仍只有 1 个全局监听
-    expect(add.mock.calls.filter(([type]) => type === 'keydown')).toHaveLength(1)
+    // 多层仍只有一对捕获+冒泡全局监听
+    expect(add.mock.calls.filter(([type]) => type === 'keydown')).toHaveLength(2)
 
     dispatchKey('Escape')
     expect(topEscape).toHaveBeenCalledTimes(1)

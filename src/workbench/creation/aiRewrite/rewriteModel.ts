@@ -3,16 +3,17 @@ import { getTextBrain } from '../../api/promptLibraryApi'
 import { runWorkbenchTextTaskStream, textTaskFailureText } from '../../api/taskApi'
 import { isProjectExecutionContextCurrent, withProjectAction } from '../../project/projectCanvasReadSurface'
 import { useWorkbenchStore } from '../../workbenchStore'
+import { preparePromptRewrite, type PromptIntent } from '../../assets/promptRewrite'
 import { buildRewritePrompt, cleanRewriteOutput } from './rewritePrompt'
 import type { RewriteRequirement } from './rewriteSession'
 
 type RewriteModelOutcome =
   | { ok: true; text: string }
   | { ok: false; aborted: true }
-  | { ok: false; aborted: false; reason: string; raw?: string }
+  | { ok: false; aborted: false; reason: string; raw?: string; code?: 'no-text-model' | 'unchanged' }
 
-function failure(reason: string): RewriteModelOutcome {
-  return { ok: false, aborted: false, reason }
+function failure(reason: string, code?: 'no-text-model' | 'unchanged'): RewriteModelOutcome {
+  return { ok: false, aborted: false, reason, code }
 }
 
 /**
@@ -23,18 +24,22 @@ function failure(reason: string): RewriteModelOutcome {
  */
 export async function runRewriteModel(input: {
   original: string
+  promptIntent?: PromptIntent
   requirement: RewriteRequirement
   signal: AbortSignal
 }): Promise<RewriteModelOutcome> {
   // 项目身份在用户点下去的这一刻同步签发（任何 await 之前），结果回来时核它还在不在。
   const project = withProjectAction((issued) => issued)
   if (!project) return failure(i18n.t('creationAi.rewrite.noProject'))
+  const prepared = input.promptIntent ? preparePromptRewrite(input.original, input.requirement.instruction, input.promptIntent) : null
+  if (input.promptIntent && !prepared) return failure(i18n.t('generationCommon.translator.nothingToTranslate'))
   let prompt: string
   let brain: Awaited<ReturnType<typeof getTextBrain>>
   try {
     brain = await getTextBrain({ strict: true })
-    if (!brain) return failure(i18n.t('creationAi.rewrite.noTextModel'))
-    prompt = buildRewritePrompt({
+    if (input.signal.aborted || !isProjectExecutionContextCurrent(project)) return { ok: false, aborted: true }
+    if (!brain) return failure(i18n.t('creationAi.rewrite.noTextModel'), 'no-text-model')
+    prompt = prepared?.prompt ?? buildRewritePrompt({
       original: input.original,
       instruction: input.requirement.instruction,
       skill: input.requirement.skill,
@@ -62,8 +67,10 @@ export async function runRewriteModel(input: {
     }
   }
   if (input.signal.aborted || !isProjectExecutionContextCurrent(project)) return { ok: false, aborted: true }
-  const text = cleanRewriteOutput(streamed, input.original)
+  const output = prepared?.read(streamed)
+  if (output && 'error' in output) return failure(output.error)
+  const text = output ? output.text : cleanRewriteOutput(streamed, input.original)
   if (!text) return failure(i18n.t('creationAi.rewrite.emptyResult'))
-  if (text === input.original) return failure(i18n.t('creationAi.rewrite.unchanged'))
+  if (text === input.original) return failure(i18n.t('creationAi.rewrite.unchanged'), 'unchanged')
   return { ok: true, text }
 }

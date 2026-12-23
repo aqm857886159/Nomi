@@ -65,7 +65,8 @@ describe('curation 双语显示(按界面语言取值)', () => {
   })
 
   it('无 curation 的存量/用户条目回退原字段', () => {
-    expect(promptDisplayTitle({ title: '我的提示词' })).toBe('我的提示词')
+    const title = '日落时分的天空'
+    expect(promptDisplayTitle({ title })).toBe(title)
   })
 })
 
