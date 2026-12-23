@@ -23,7 +23,7 @@ function imageClip(id: string, start: number, frames: number): TimelineClip {
 describe('时间轴撤销栈', () => {
   beforeEach(() => {
     const tl = createDefaultTimeline()
-    useWorkbenchStore.setState({ timeline: tl, timelineHistory: createTimelineHistory(), selectedTimelineClipIds: [], selectedTextClipId: '' })
+    useWorkbenchStore.setState({ timeline: tl, timelineHistory: createTimelineHistory(), selectedTimelineClipIds: [] })
   })
 
   it('离散编辑（分割）压栈，undo 还原', () => {

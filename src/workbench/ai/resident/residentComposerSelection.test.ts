@@ -19,29 +19,26 @@ beforeAll(() => {
 })
 afterAll(() => vi.unstubAllGlobals())
 
-beforeEach(() => useWorkbenchStore.setState({ selectedTimelineClipIds: ['a', 'b'], selectedTextClipId: 'caption' }))
+beforeEach(() => useWorkbenchStore.setState({ selectedTimelineClipIds: ['a', 'b', 'caption'] }))
 describe('owner cancellation is atomic and idempotent, never toggles or clears the other subtype', () => {
   it('removes only one media id, preserves caption and source data, repeated × does not reselect', () => {
     const before = useWorkbenchStore.getState().timeline
-    const cancel = () => useWorkbenchStore.getState().deselectTimelineItem('a', 'media', () => true)
+    const cancel = () => useWorkbenchStore.getState().deselectTimelineItem('a', () => true)
     cancel(); cancel()
     const state = useWorkbenchStore.getState()
-    expect(state.selectedTimelineClipIds).toEqual(['b'])
-    expect(state.selectedTextClipId).toBe('caption')
+    expect(state.selectedTimelineClipIds).toEqual(['b', 'caption'])
     expect(state.timeline).toBe(before)
   })
   it('removes caption only, preserves both media ids, repeated × is a no-op', () => {
-    const cancel = () => useWorkbenchStore.getState().deselectTimelineItem('caption', 'text', () => true)
+    const cancel = () => useWorkbenchStore.getState().deselectTimelineItem('caption', () => true)
     cancel(); cancel()
     expect(useWorkbenchStore.getState().selectedTimelineClipIds).toEqual(['a', 'b'])
-    expect(useWorkbenchStore.getState().selectedTextClipId).toBe('')
   })
   it('a stale owner or nonmember changes nothing, including store identity', () => {
     const before = useWorkbenchStore.getState()
-    before.deselectTimelineItem('a', 'media', () => false)
-    before.deselectTimelineItem('caption', 'text', () => false)
-    before.deselectTimelineItem('ghost', 'media', () => true)
-    before.deselectTimelineItem('ghost', 'text', () => true)
+    before.deselectTimelineItem('a', () => false)
+    before.deselectTimelineItem('caption', () => false)
+    before.deselectTimelineItem('ghost', () => true)
     expect(useWorkbenchStore.getState()).toBe(before)
   })
 })

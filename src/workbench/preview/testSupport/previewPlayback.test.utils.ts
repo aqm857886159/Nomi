@@ -172,7 +172,6 @@ beforeEach(() => {
     persistRevision: 0,
     timelineHistory: createTimelineHistory(),
     selectedTimelineClipIds: [],
-    selectedTextClipId: '',
   })
 })
 

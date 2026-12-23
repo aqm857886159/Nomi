@@ -56,7 +56,7 @@ const timelineOf = (clips: TimelineClip[], extra: Partial<Pick<TimelineState, 't
 function open(timeline: KernelTimeline): KernelTimeline {
   useWorkbenchStore.setState({
     timeline, timelinePlayheadFrame: timeline.playheadFrame, timelineHistory: createTimelineHistory(),
-    selectedTimelineClipIds: [], selectedTextClipId: '', detachedTimelineClips: {},
+    selectedTimelineClipIds: [], detachedTimelineClips: {},
   })
   return timeline
 }

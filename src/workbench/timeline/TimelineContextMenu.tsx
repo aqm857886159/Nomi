@@ -52,7 +52,7 @@ export function TimelineContextMenu({
   // 平台字形从 design 层 derive：此前这里写死 `⌘D`，Windows 上照样显示 ⌘。
   const mod = platformModifier(navigator.platform)
   const timeline = useWorkbenchStore((state) => state.timeline)
-  const selectTimelineTextClip = useWorkbenchStore((state) => state.selectTimelineTextClip)
+  const selectTimelineClip = useWorkbenchStore((state) => state.selectTimelineClip)
   const splitTimelineClip = useWorkbenchStore((state) => state.splitTimelineClip)
   const duplicateTimelineClip = useWorkbenchStore((state) => state.duplicateTimelineClip)
   const removeTimelineClips = useWorkbenchStore((state) => state.removeTimelineClips)
@@ -93,7 +93,7 @@ export function TimelineContextMenu({
     )
   } else if (target.kind === 'text') {
     menuItems.push(
-      { id: 'edit-text', label: t('timelineEditor.context.editText'), shortcut: '↩', onClick: () => selectTimelineTextClip(target.textClipId) },
+      { id: 'edit-text', label: t('timelineEditor.context.editText'), shortcut: '↩', onClick: () => selectTimelineClip(target.textClipId) },
       { id: 'duplicate', label: t('timelineEditor.context.duplicate'), onClick: () => {
         const clip = timeline.textClips.find((item) => item.id === target.textClipId)
         if (clip) addTimelineTextClip(clip.style, clip.startFrame + Math.max(1, clip.endFrame - clip.startFrame))

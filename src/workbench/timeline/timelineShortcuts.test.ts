@@ -5,7 +5,6 @@ import { resolveTimelineShortcut } from './timelineShortcuts'
 const base = {
   hasSelection: true,
   hasPrimaryClip: true,
-  hasSelectedTextClip: false,
   splitMode: false,
   hasPlayer: true,
 }
@@ -15,8 +14,8 @@ describe('timeline shortcuts', () => {
     expect(resolveTimelineShortcut({ key: 's' }, base)).toEqual({ type: 'split-primary' })
     expect(resolveTimelineShortcut({ key: 'd', metaKey: true }, base)).toEqual({ type: 'duplicate-primary' })
     expect(resolveTimelineShortcut({ key: 'Delete' }, base)).toEqual({ type: 'remove-selection' })
-    expect(resolveTimelineShortcut({ key: '>', shiftKey: true }, base)).toEqual({ type: 'nudge-primary', delta: 1 })
-    expect(resolveTimelineShortcut({ key: '<', shiftKey: true }, base)).toEqual({ type: 'nudge-primary', delta: -1 })
+    expect(resolveTimelineShortcut({ key: '>', shiftKey: true }, base)).toEqual({ type: 'nudge-selection', delta: 1 })
+    expect(resolveTimelineShortcut({ key: '<', shiftKey: true }, base)).toEqual({ type: 'nudge-selection', delta: -1 })
     expect(resolveTimelineShortcut({ key: 'q' }, base)).toEqual({ type: 'remove-left' })
     expect(resolveTimelineShortcut({ key: 'w' }, base)).toEqual({ type: 'remove-right' })
     // 涟漪删除的键位就是右键菜单与快捷键面板上写的那个 ⇧⌫。它一度绑在没人写出来的 ⇧Z 上，

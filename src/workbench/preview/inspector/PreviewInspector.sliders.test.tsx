@@ -31,7 +31,7 @@ beforeEach(() => {
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }))
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
   const { timeline } = loadTimeline({ tracks: [{ id: 'audioTrack', type: 'audio', clips: [song('m1', 0), song('m2', 60)] }] })
-  useWorkbenchStore.setState({ timeline, timelineHistory: createTimelineHistory(), selectedTimelineClipIds: [], selectedTextClipId: '' })
+  useWorkbenchStore.setState({ timeline, timelineHistory: createTimelineHistory(), selectedTimelineClipIds: [] })
   const host = document.body.appendChild(document.createElement('div'))
   host.setAttribute('data-workspace-input-active', 'true')
   root = createRoot(host)

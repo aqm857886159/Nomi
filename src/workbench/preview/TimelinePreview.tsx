@@ -93,8 +93,7 @@ export default function TimelinePreview({
   const addTimelineTextClip = useWorkbenchStore((state) => state.addTimelineTextClip)
   const updateTimelineTextClip = useWorkbenchStore((state) => state.updateTimelineTextClip)
   const updateTimelineTextClipTransform = useWorkbenchStore((state) => state.updateTimelineTextClipTransform)
-  const selectTimelineTextClip = useWorkbenchStore((state) => state.selectTimelineTextClip)
-  const selectedTextClipId = useWorkbenchStore((state) => state.selectedTextClipId)
+  const selectTimelineClip = useWorkbenchStore((state) => state.selectTimelineClip)
   const exportResolution = useWorkbenchStore(selectCompositionResolution)
   const exportQuality = useWorkbenchStore(selectCompositionQuality)
   const setTimelineClipFraming = useWorkbenchStore((state) => state.setTimelineClipFraming)
@@ -213,10 +212,10 @@ export default function TimelinePreview({
   })
 
   const beginEditText = React.useCallback((id: string, text: string) => {
-    selectTimelineTextClip(id)
+    selectTimelineClip(id)
     setEditingTextId(id)
     setEditingDraft(text)
-  }, [selectTimelineTextClip])
+  }, [selectTimelineClip])
 
   const commitEditText = React.useCallback((id: string) => {
     const text = editingDraft.trim()
@@ -442,7 +441,7 @@ export default function TimelinePreview({
               const box = resolveTextBox(clip, stageSize.width, stageSize.height)
               const transform = resolveOverlayTransform(clip)
               const editing = editingTextId === clip.id
-              const selected = selectedTextClipId === clip.id
+              const selected = selectedClipIds.includes(clip.id)
               const contentStyle: React.CSSProperties = {
                 maxWidth: `${box.maxWidthPx}px`,
                 fontSize: `${box.fontSizePx}px`,
@@ -515,7 +514,7 @@ export default function TimelinePreview({
                   key={clip.id}
                   className="workbench-preview-player__text-box absolute pointer-events-auto cursor-pointer select-none"
                   style={{ ...centerStyle, ...contentStyle }}
-                  onPointerDown={(event) => { event.stopPropagation(); selectTimelineTextClip(clip.id) }}
+                  onPointerDown={(event) => { event.stopPropagation(); selectTimelineClip(clip.id) }}
                   onDoubleClick={(event) => { event.stopPropagation(); beginEditText(clip.id, clip.text) }}
                   title={t('timelinePreview.selectEdit')}
                 >

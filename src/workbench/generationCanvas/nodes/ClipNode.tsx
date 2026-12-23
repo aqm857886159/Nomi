@@ -480,7 +480,6 @@ export default function ClipNode({ node: rawNode, selected, readOnly = false }: 
       dispatchTimelineShortcut(event, {
         hasSelection: true,
         hasPrimaryClip: true,
-        hasSelectedTextClip: false,
         splitMode: false,
         hasPlayer: false,
       }, (action) => {
@@ -489,10 +488,9 @@ export default function ClipNode({ node: rawNode, selected, readOnly = false }: 
           case 'remove-selection': handleRemoveClip(activeClip.id); break
           case 'split-primary': handleSplitClip(activeClip.id, playheadFrame); break
           case 'duplicate-primary': handleDuplicateClip(activeClip.id); break
-          case 'nudge-primary': handleNudgeClip(activeClip.id, action.delta); break
+          case 'nudge-selection': handleNudgeClip(activeClip.id, action.delta); break
           case 'toggle-playback':
-          case 'exit-split-mode':
-          case 'remove-text-selection': break
+          case 'exit-split-mode': break
         }
       }, articleRef.current?.closest(`[${SHORTCUT_SURFACE_ATTRIBUTE}]`) ?? null)
     }

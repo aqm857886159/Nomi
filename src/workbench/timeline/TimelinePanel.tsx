@@ -27,7 +27,7 @@ import { frameToPixel, pixelToFrame, resolveTimelineRulerEndFrame, buildTimeline
 import { buildSnapPoints, resolveSnap, pixelThresholdToFrames, snapLabel } from './snapping'
 import { notify } from '../../ui/notificationPolicy'
 import { reportAdoptionOutcome } from '../adoption/adoptionReceipt'
-import { dispatchTimelineShortcut, executeTimelinePanelShortcutAction, registerTimelineHistoryShortcut, isTimelineShortcutsHelpKey } from './timelineShortcuts'
+import { dispatchTimelineShortcut, executeTimelinePanelShortcutAction, primaryClipIdOf, registerTimelineHistoryShortcut, isTimelineShortcutsHelpKey } from './timelineShortcuts'
 import { shortcutSurfaceMayHandle } from '../shortcutSurface'
 import { groupTimelineTransitionFeedbackByTrack } from './timelineVisualFeedback'
 import { TimelineContextMenu, type TimelineContextTarget } from './TimelineContextMenu'
@@ -112,22 +112,18 @@ export default function TimelinePanel({ density = 'compact', regionLabel, action
   const { t } = useTranslation()
   const timeline = useWorkbenchStore((state) => state.timeline)
   const selectedClipIds = useWorkbenchStore((state) => state.selectedTimelineClipIds)
-  const selectedTextClipId = useWorkbenchStore((state) => state.selectedTextClipId)
-  const removeTimelineTextClip = useWorkbenchStore((state) => state.removeTimelineTextClip)
   const snapGuide = useWorkbenchStore((state) => state.timelineSnapGuide)
   const duplicateTimelineClip = useWorkbenchStore((state) => state.duplicateTimelineClip)
-  const nudgeTimelineClip = useWorkbenchStore((state) => state.nudgeTimelineClip)
   const removeSelectedTimelineClips = useWorkbenchStore((state) => state.removeSelectedTimelineClips)
   const setTimelineZoom = useWorkbenchStore((state) => state.setTimelineZoom)
   const splitMode = useWorkbenchStore((state) => state.timelineSplitMode)
-  const setTimelineSplitMode = useWorkbenchStore((state) => state.setTimelineSplitMode)
   const history = useWorkbenchStore(state => state.timelineHistory.temporal)
   const canUndo = useStore(history, state => state.pastStates.length > 0)
   const undoTimeline = useWorkbenchStore((state) => state.undoTimeline)
   const canRedo = useStore(history, state => state.futureStates.length > 0)
   const redoTimeline = useWorkbenchStore((state) => state.redoTimeline)
   // 单片工具（分割/复制/微调）作用于"最后选中"的 primary
-  const primaryClipId = selectedClipIds.length > 0 ? selectedClipIds[selectedClipIds.length - 1] : ''
+  const primaryClipId = primaryClipIdOf(selectedClipIds, timeline.tracks)
   const hasSelection = selectedClipIds.length > 0
   const activeStoryboardId = useWorkbenchStore((state) => state.activeStoryboardId)
   // 吸附归 store（见 editingPanelLayoutSlice 里的说明）：两个 TimelinePanel 同时挂载，
@@ -224,53 +220,17 @@ export default function TimelinePanel({ density = 'compact', regionLabel, action
       dispatchTimelineShortcut(event, {
         hasSelection,
         hasPrimaryClip: Boolean(primaryClipId),
-        hasSelectedTextClip: Boolean(selectedTextClipId),
         splitMode,
         hasPlayer: density === 'full',
       }, (action) => executeTimelinePanelShortcutAction(action, {
-        primaryClipId,
-        selectedTextClipId,
-        scale: timeline.scale,
         fitScale: resolveTimelineFitScale(durationFrame, contentViewportWidth),
-        playheadFrame: useWorkbenchStore.getState().timelinePlayheadFrame,
-        tracks: timeline.tracks,
-        setTimelineSplitMode,
-        setTimelinePlayhead,
-        removeTimelineTextClip,
-        removeSelectedTimelineClips,
-        splitTimelineClip,
-        duplicateTimelineClip,
-        nudgeTimelineClip,
         toggleSnap: () => setSnapEnabled((enabled) => !enabled),
-        setTimelineZoom,
-        removeTimelineClips: useWorkbenchStore.getState().removeTimelineClips,
       }), panelRef.current)
     }
     const unregisterHistory = registerTimelineHistoryShortcut(() => panelRef.current, undoTimeline, redoTimeline)
     window.addEventListener('keydown', onKeyDown)
     return () => { unregisterHistory(); window.removeEventListener('keydown', onKeyDown) }
-  }, [
-    duplicateTimelineClip,
-    undoTimeline,
-    redoTimeline,
-    hasSelection,
-    nudgeTimelineClip,
-    primaryClipId,
-    removeSelectedTimelineClips,
-    removeTimelineTextClip,
-    selectedTextClipId,
-    setTimelineSplitMode,
-    setTimelinePlayhead,
-    splitMode,
-    splitTimelineClip,
-    setSnapEnabled,
-    setTimelineZoom,
-    contentViewportWidth,
-    density,
-    durationFrame,
-    timeline.scale,
-    timeline.tracks,
-  ])
+  }, [undoTimeline, redoTimeline, hasSelection, primaryClipId, splitMode, setSnapEnabled, contentViewportWidth, density, durationFrame])
 
   const rulerContentRef = React.useRef<HTMLDivElement | null>(null)
   // hover 幽灵播放头：预告点击落点的半透明竖线。拖动中（buttons>0）与剪刀模式下隐藏（后者有 clip 级切点线）。
@@ -476,7 +436,6 @@ export default function TimelinePanel({ density = 'compact', regionLabel, action
           const target = event.target as HTMLElement
           if (target.closest('[data-clip-id], [data-text-clip-id], [data-timeline-transition], button, [role="menuitem"], [role="dialog"], .workbench-timeline__ruler-content')) return
           useWorkbenchStore.getState().setTimelineSelection([])
-          useWorkbenchStore.getState().selectTimelineTextClip('')
         }}
         onWheel={(e) => {
           if (!e.ctrlKey && !e.metaKey) return

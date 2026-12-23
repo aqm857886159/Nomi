@@ -1,15 +1,15 @@
 import { isShortcutTextTarget, keyboardHoldsControl, registerHistoryShortcut, shortcutSurfaceMayHandle } from '../shortcutSurface'
+import { useWorkbenchStore } from '../workbenchStore'
 import { toggleTimelinePlayback } from './useTimelinePlaybackClock'
 
 export type TimelineShortcutAction =
   | { type: 'toggle-playback' }
   | { type: 'exit-split-mode' }
   | { type: 'nudge-playhead'; delta: -1 | 1 }
-  | { type: 'remove-text-selection' }
   | { type: 'remove-selection' }
   | { type: 'split-primary' }
   | { type: 'duplicate-primary' }
-  | { type: 'nudge-primary'; delta: -1 | 1 }
+  | { type: 'nudge-selection'; delta: -1 | 1 }
   | { type: 'remove-left' }
   | { type: 'remove-right' }
   | { type: 'ripple-remove' }
@@ -27,7 +27,6 @@ export type TimelineShortcutInput = {
 export type TimelineShortcutContext = {
   hasSelection: boolean
   hasPrimaryClip: boolean
-  hasSelectedTextClip: boolean
   splitMode: boolean
   /** 这一面有播放器（预览页）。画布页的空格归平移画布。 */
   hasPlayer: boolean
@@ -51,9 +50,6 @@ export function resolveTimelineShortcut(
   if (input.key === 'ArrowLeft' || input.key === 'ArrowRight') {
     return { type: 'nudge-playhead', delta: input.key === 'ArrowLeft' ? -1 : 1 }
   }
-  if (context.hasSelectedTextClip && (input.key === 'Backspace' || input.key === 'Delete')) {
-    return { type: 'remove-text-selection' }
-  }
   if (!context.hasSelection) return null
   if (input.key === 'q' && !mod) return { type: 'remove-left' }
   if (input.key === 'w' && !mod) return { type: 'remove-right' }
@@ -61,12 +57,12 @@ export function resolveTimelineShortcut(
   // ⇧⌫ 落到下面的普通删除——菜单上的键位是假的，用户按了以为涟漪、其实只是删。
   if (input.shiftKey && !mod && (input.key === 'Backspace' || input.key === 'Delete')) return { type: 'ripple-remove' }
   if (input.key === 'Backspace' || input.key === 'Delete') return { type: 'remove-selection' }
+  if (input.shiftKey && (input.key === '<' || input.key === '>')) {
+    return { type: 'nudge-selection', delta: input.key === '<' ? -1 : 1 }
+  }
   if (!context.hasPrimaryClip) return null
   if (key === 's' && !mod) return { type: 'split-primary' }
   if (mod && key === 'd') return { type: 'duplicate-primary' }
-  if (input.shiftKey && (input.key === '<' || input.key === '>')) {
-    return { type: 'nudge-primary', delta: input.key === '<' ? -1 : 1 }
-  }
   return null
 }
 
@@ -104,48 +100,37 @@ export function registerTimelineHistoryShortcut(surface: () => Element | null, u
   })
 }
 
-export type TimelinePanelShortcutDeps = {
-  primaryClipId: string
-  selectedTextClipId: string
-  scale: number
-  fitScale: number
-  playheadFrame: number
-  tracks: Array<{ clips: Array<{ id: string; startFrame: number; endFrame: number }> }>
-  setTimelineSplitMode: (enabled: boolean) => void
-  setTimelinePlayhead: (frame: number) => void
-  removeTimelineTextClip: (id: string) => void
-  removeSelectedTimelineClips: () => void
-  splitTimelineClip: (clipId: string, frame: number) => void
-  duplicateTimelineClip: (clipId: string) => void
-  nudgeTimelineClip: (clipId: string, delta: -1 | 1) => void
-  toggleSnap: () => void
-  setTimelineZoom: (scale: number) => void
-  removeTimelineClips: (clipIds: string[], ripple?: boolean) => void
+/** 主片段：最后点中的那个镜头 / 声音（字幕不算）。 */
+export function primaryClipIdOf(selectedIds: readonly string[], tracks: ReadonlyArray<{ clips: ReadonlyArray<{ id: string }> }>): string {
+  return [...selectedIds].reverse().find((id) => tracks.some((track) => track.clips.some((clip) => clip.id === id))) ?? ''
 }
 
-export function executeTimelinePanelShortcutAction(action: TimelineShortcutAction, deps: TimelinePanelShortcutDeps): void {
-  const trackClips = () => deps.tracks.find((item) => item.clips.some((clip) => clip.id === deps.primaryClipId))?.clips ?? []
+export function executeTimelinePanelShortcutAction(action: TimelineShortcutAction, { fitScale, toggleSnap }: { fitScale: number; toggleSnap: () => void }): void {
+  const store = useWorkbenchStore.getState()
+  const { timeline: { tracks, scale }, selectedTimelineClipIds: selection, timelinePlayheadFrame: playheadFrame } = store
+  const primaryClipId = primaryClipIdOf(selection, tracks)
+  const trackClips = () => tracks.find((item) => item.clips.some((clip) => clip.id === primaryClipId))?.clips ?? []
   switch (action.type) {
     case 'toggle-playback': toggleTimelinePlayback(); break
-    case 'exit-split-mode': deps.setTimelineSplitMode(false); break
-    case 'nudge-playhead': deps.setTimelinePlayhead(deps.playheadFrame + action.delta); break
-    case 'remove-text-selection': if (deps.selectedTextClipId) deps.removeTimelineTextClip(deps.selectedTextClipId); break
-    case 'remove-selection': deps.removeSelectedTimelineClips(); break
-    case 'split-primary': if (deps.primaryClipId) deps.splitTimelineClip(deps.primaryClipId, deps.playheadFrame); break
-    case 'duplicate-primary': if (deps.primaryClipId) deps.duplicateTimelineClip(deps.primaryClipId); break
-    case 'nudge-primary': if (deps.primaryClipId) deps.nudgeTimelineClip(deps.primaryClipId, action.delta); break
-    case 'toggle-snap': deps.toggleSnap(); break
-    case 'zoom':
-      deps.setTimelineZoom(action.direction === 'fit'
-        ? deps.fitScale
-        : action.direction === 'in' ? deps.scale * 1.25 : deps.scale / 1.25)
+    case 'exit-split-mode': store.setTimelineSplitMode(false); break
+    case 'nudge-playhead': store.setTimelinePlayhead(playheadFrame + action.delta); break
+    case 'remove-selection': store.removeSelectedTimelineClips(); break
+    case 'split-primary': if (primaryClipId) store.splitTimelineClip(primaryClipId, playheadFrame); break
+    case 'duplicate-primary': if (primaryClipId) store.duplicateTimelineClip(primaryClipId); break
+    case 'nudge-selection':
+      if (selection.length === 1 && primaryClipId) store.nudgeTimelineClip(primaryClipId, action.delta)
+      else store.shiftTimelineClips(selection, action.delta)
       break
-    case 'ripple-remove': if (deps.primaryClipId) deps.removeTimelineClips([deps.primaryClipId], true); break
+    case 'toggle-snap': toggleSnap(); break
+    case 'zoom':
+      store.setTimelineZoom(action.direction === 'fit' ? fitScale : action.direction === 'in' ? scale * 1.25 : scale / 1.25)
+      break
+    case 'ripple-remove': store.removeTimelineClips(selection, true); break
     case 'remove-left':
-      deps.removeTimelineClips(trackClips().filter((clip) => clip.endFrame <= deps.playheadFrame).map((clip) => clip.id), true)
+      store.removeTimelineClips(trackClips().filter((clip) => clip.endFrame <= playheadFrame).map((clip) => clip.id), true)
       break
     case 'remove-right':
-      deps.removeTimelineClips(trackClips().filter((clip) => clip.startFrame >= deps.playheadFrame).map((clip) => clip.id), true)
+      store.removeTimelineClips(trackClips().filter((clip) => clip.startFrame >= playheadFrame).map((clip) => clip.id), true)
       break
   }
 }
