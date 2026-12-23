@@ -243,17 +243,17 @@ try {
     {
       name: 'append', prompt: '把备选的前 3 秒接到片尾', operation: { kind: 'place', items: [{ sourceId: 'node-spare', sourceEndFrame: 90 }] },
       line: planLine('place', { clip: '备选', start: '0:12.00', end: '0:15.00' }), receipt: ['"startFrame":360,"endFrame":450'],
-      pictures: [...shotsBefore, ['node-spare', 360, 450, 0]], caption: [120, 180], marks: ['added:360'],
+      pictures: [...shotsBefore, ['node-spare', 360, 450, 0]], caption: [120, 180], marks: ['added:360'], plays: 0,
     },
     {
       name: 'insert', prompt: '把备选的前 3 秒插到推门近景前面', operation: { kind: 'place', items: [{ sourceId: 'node-spare:node-spare-r1', sourceEndFrame: 90 }], beforeClipId: 'clip-b' },
       line: planLine('place', { clip: '备选', start: '0:04.00', end: '0:07.00' }), receipt: ['"pushed":[{"clipId":"clip-b","startFrame":210,"wasStartFrame":120}', '"captionsMoved":[{"clipId":"caption-2","startFrame":210,"wasStartFrame":120}'],
-      pictures: [['node-clip-a', 0, 120, 20], ['node-spare', 120, 210, 0], ['node-clip-b', 210, 330, 0], ['node-clip-c', 330, 450, 15]], caption: [210, 270], marks: ['added:120'],
+      pictures: [['node-clip-a', 0, 120, 20], ['node-spare', 120, 210, 0], ['node-clip-b', 210, 330, 0], ['node-clip-c', 330, 450, 15]], caption: [210, 270], marks: ['added:120'], plays: 0,
     },
     {
       name: 'replace', prompt: '推门近景换成备选，从第 1 秒放起', operation: { kind: 'replace', clipId: 'clip-b', sourceId: 'node-spare-r1', sourceStartFrame: 30 },
       line: planLine('replace', { clip: '推门近景', source: '备选' }), receipt: ['"op":"replace","clipId":"clip-b","sourceId":"node-spare","startFrame":120,"endFrame":240'],
-      pictures: [['node-clip-a', 0, 120, 20], ['node-spare', 120, 240, 30], ['node-clip-c', 240, 360, 15]], caption: [120, 180], marks: ['changed:120'],
+      pictures: [['node-clip-a', 0, 120, 20], ['node-spare', 120, 240, 30], ['node-clip-c', 240, 360, 15]], caption: [120, 180], marks: ['changed:120'], plays: 1,
     },
     {
       name: 'source-ends', prompt: '眼神反应再长 2 秒', operation: { kind: 'trim', clipId: 'clip-c', edge: 'right', deltaFrame: 60 },
@@ -266,6 +266,9 @@ try {
       pictures: [['node-clip-a', 0, 120, 20], ['node-clip-c', 120, 240, 15], ['node-clip-b', 240, 360, 0]], caption: [240, 300], marks: ['changed:120'],
     },
   ]
+  // 播放器停着的那一秒：放上去的从头放，「从第 1 秒放起」换上去的停在第 1 秒。
+  const sparePlayers = win.locator('video[data-preview-stage-role]:not([data-preview-stage-role="standby"])')
+  const spareSeconds = () => sparePlayers.evaluateAll((nodes) => nodes.filter((node) => node.currentSrc.includes('spare.mp4') && node.readyState >= 2).map((node) => Number(node.currentTime.toFixed(1))))
   for (const [index, edit] of shotEdits.entries()) {
     const planToolId = `walk-shot-${edit.name}`
     const landed = await proposePlan({ prompt: edit.prompt, readToolId: `walk-read-${edit.name}`, planToolId, plan: { summary: edit.prompt, operations: [edit.operation] }, doneText: `WALK_SHOT_${edit.name}` })
@@ -277,6 +280,7 @@ try {
     await expect(agent, `${edit.name}：聊天回执要说清放了什么、放在哪；没照要求落下的，说停在哪、为什么`).toContainText(edit.line)
     await expect.poll(() => bands.evaluateAll((nodes) => nodes.map((node) => `${node.dataset.planPreviewBand}:${node.dataset.planPreviewStartFrame}`)),
       { message: `${edit.name}：放上去、换掉、点名挪的那段要高亮，被挤着挪的不标`, timeout: DEFAULT_TIMEOUT_MS }).toEqual(edit.marks)
+    if (edit.plays !== undefined) await expect.poll(spareSeconds, { message: `${edit.name}：预览要停在素材的第 ${edit.plays} 秒`, timeout: DEFAULT_TIMEOUT_MS }).toEqual([edit.plays])
     await screenshotSettled(win, { path: path.join(shotsDir, `04-shot-${index + 1}-${edit.name}.png`) })
     await clickOrFail(receipt.getByRole('button', { name: copy('common.undo') }).first(), `撤销 ${edit.name}`)
     await expect.poll(pictures, { message: `${edit.name}：撤销要整批还原`, timeout: DEFAULT_TIMEOUT_MS }).toEqual(shotsBefore)
