@@ -73,7 +73,7 @@ const REORDER: Row[] = [
     { video: D_FIRST, audio: 'vd 0-50 | m 50-250' }, 'm'],
   ['配音落在配乐中间：配音让到配乐后面', { ...MUSIC_THEN_VOICE, audio: 'm 0-200 | vd 210-250' }, move('d', 0),
     { video: D_FIRST, audio: 'm 0-200 | vd 200-240' }, 'vd'],
-  ['配音撞上另一段配音：先开头的先占，后一段让到它后面', { ...ABC, audio: 'va 0-110 | vc 200-260' }, move('a', 150),
+  ['配音撞上另一段配音：先开头的先占，后一段让到它后面', { ...ABC, audio: 'va 0-110 | vc 200-260' }, move('a', 140),
     { video: 'b 0-100 | a 100-200 | c 200-300', text: 'tb 10-60 | ta 110-160 | tc 210-260', audio: 'va 100-210 | vc 210-270' }, 'vc'],
   ['跟着走的图片撞上另一张图片：同一个让法', { video: 'a 0-100 | b 100-200', image: 'pb 110-190 | p 300-400' }, move('b', 300),
     { video: 'a 0-100 | b 300-400', image: 'p 300-400 | pb 400-480' }, 'pb'],
@@ -86,7 +86,7 @@ const REORDER: Row[] = [
     { video: 'c 100-200 | a 200-300', image: 'p 0-100', text: 'tp 10-60 | tc 110-160 | ta 210-260' }],
   ['拖自己算一镜的图片：它的字幕跟着，视频不动', PICTURE_SHOT, move('p', 300), { image: 'p 300-400', text: 'ta 10-60 | tc 210-260 | tp 310-360' }],
   ['⑥拖图片不带视频，照样能叠到另一段视频下面', { ...ABC, image: 'pb 110-190' }, move('pb', 10), { image: 'pb 10-90' }],
-  ['字幕撞上：次序不变，前一条的尾巴让到后一条开头', { ...ABC, text: 'ta 0-50 | tb 150-220 | tc 230-260' }, move('a', 150),
+  ['字幕撞上：次序不变，前一条的尾巴让到后一条开头', { ...ABC, text: 'ta 0-50 | tb 150-220 | tc 230-260' }, move('a', 140),
     { video: 'b 0-100 | a 100-200 | c 200-300', text: 'tb 50-100 | ta 100-150 | tc 230-260' }],
   ['老项目里两段视频叠着，把后一镜拖进去：叠着的当一整段，排到它前面', { video: 'a 0-100 | b 90-200 | c 200-300', text: 'tb 110-160' }, move('c', 40),
     { video: 'c 0-100 | a 100-200 | b 190-300', text: 'tb 210-260' }],
@@ -118,6 +118,8 @@ const REMOVE: Row[] = [
   ['靠拢删视频：垫在它下面的图片一起删，后面那张跟着靠', { ...ABC, image: 'pb 110-190 | pc 210-290' }, cut(['b']),
     { video: 'a 0-100 | c 100-200', image: 'pc 110-190', text: 'ta 10-60 | tc 110-160' }],
   ['靠拢删视频：背景图不删，也不算占着那段时间', { ...ABC, image: 'bg 0-300' }, cut(['b']), { video: 'a 0-100 | c 100-200', text: 'ta 10-60 | tc 110-160' }],
+  ['从中间开始、垫着两镜的背景图，前面靠拢删一镜：还垫着原来那两镜', { ...ABCD, image: 'bg 100-300' }, cut(['a']),
+    { video: 'b 0-100 | c 100-200 | d 200-300', image: 'bg 0-200' }],
   ['靠拢删第 1 镜：在它之后才开始的铺底和背景图跟着平移', { ...ABCD, image: 'bg 110-390', audio: 'm 110-390' }, cut(['a']),
     { video: 'b 0-100 | c 100-200 | d 200-300', image: 'bg 10-290', audio: 'm 10-290' }],
   ['铺底从被删那一镜中间开始：落到接缝处，长短不变', { ...ABCD, audio: 'm 150-400' }, cut(['b']),
@@ -268,9 +270,13 @@ const shotsOf = (timeline: TimelineState): TimelineClip[] => {
   return [...videos, ...laneOf(timeline, 'image').filter((image) => bareFrames(image, videos) * 2 >= image.endFrame - image.startFrame)]
 }
 
+/** 共两万步，分给这些固定的种子：只跑一个种子时，漏过三处真问题。红了会报是哪个种子。 */
+const SEEDS = [1, 7, 11, 23, 31, 47, 101, 271, 828, 2024, 4099, 65_537, 123_457, 987_654, 1_618_033, 20_261_223]
+const STEPS = 20_000 / SEEDS.length
+
 describe('跟着镜头走：随机操作', () => {
-  it('⑨两万步，每一步没点名的视频和铺底不丢、各跟各的镜头、字幕不重叠、撤销一步逐字节回到原样', { timeout: 120_000 }, () => {
-    let seed = 7
+  it.each(SEEDS)('⑨种子 %i：每一步没点名的视频和铺底不丢、各跟各的镜头、字幕不重叠、挪动不改总空位、撤销一步逐字节回到原样', { timeout: 60_000 }, (first) => {
+    let seed = first
     const pick = (count: number) => { seed = (seed * 16807) % 2147483647; return Math.floor((seed / 2147483647) * count) }
     const randomFilm = (): KernelTimeline => {
       const lanes = { video: [] as Span[], image: [] as Span[], audio: [] as Span[], text: [] as Span[] }
@@ -305,10 +311,11 @@ describe('跟着镜头走：随机操作', () => {
     const captionsClear = ({ textClips }: TimelineState) => textClips.every((item, index) => index === 0 || textClips[index - 1].endFrame <= item.startFrame)
     const accepted = new Map<string, number>()
     let steps = 0
-    for (let round = 0; steps < 20_000; round += 1) {
+    let movesChecked = 0
+    for (let round = 0; steps < STEPS; round += 1) {
       open(randomFilm())
       expect(captionsClear(live()), '起始就不该有字幕重叠').toBe(true)
-      for (let turn = 0; turn < 12 && steps < 20_000; turn += 1, steps += 1) {
+      for (let turn = 0; turn < 12 && steps < STEPS; turn += 1, steps += 1) {
         const before = live()
         const shots = shotsOf(before)
         if (shots.length < 2) break
@@ -318,8 +325,10 @@ describe('跟着镜头走：随机操作', () => {
         const alone = (item: TimelineClip) => laneOf(before, item.type).every((other) => other.id === item.id || !overlap(item, other))
         const mates = shots.filter((item) => item !== shot && item.type === shot.type && item.endFrame - item.startFrame === shot.endFrame - shot.startFrame && alone(item) && alone(shot))
         const mate = mates[pick(Math.max(1, mates.length))]
+        const endOf = (timeline: TimelineState) => Math.max(...laneOf(timeline, shot.type).map((item) => item.endFrame))
         const operations: TimelineOperation[] = [
-          { kind: 'move', clipId: shot.id, startFrame: pick(700) },
+          // 有时正好是片尾那一帧：吸附过去，或者 Agent 说「挪到最后」，填的就是它。
+          { kind: 'move', clipId: shot.id, startFrame: pick(3) ? pick(700) : endOf(before) },
           { kind: 'move', clipId: shot.id, startFrame: mate?.startFrame ?? pick(700) },
           { kind: 'remove', clipIds: [shot.id], ripple: true },
           { kind: 'remove', clipIds: [shot.id] },
@@ -363,6 +372,12 @@ describe('跟着镜头走：随机操作', () => {
           return start + (operation.kind === 'ripple' ? operation.deltaFrame : pushed ? now.get(pushed.id)!.startFrame - pushed.startFrame : 0)
         }
 
+        // 段长不变，片尾不动就是总空位不变。最后一段自己定片尾，叠着的本来就没空出那么多，都不算。
+        if (operation.kind === 'move' && alone(shot) && shot.endFrame < endOf(before)) {
+          expect(endOf(after), `总空位变了\n${where}`).toBe(endOf(before))
+          movesChecked += 1
+        }
+
         // 没点名的视频一段不少，也不变长短。
         const lengths = (items: readonly Span[]) => items.filter((item) => item.id !== shot.id).map((item) => `${item.id} ${item.endFrame - item.startFrame}`)
         expect(lengths(laneOf(after, 'video')), where).toEqual(expect.arrayContaining(lengths(videos)))
@@ -397,6 +412,7 @@ describe('跟着镜头走：随机操作', () => {
     }
     // 每种操作都真的做成过很多次，不是一路被拒。
     expect([...accepted.keys()].sort()).toEqual(['move', 'move 到一样长的邻居开头', 'place', 'remove 留空当', 'remove 靠拢', 'ripple', 'set-source', 'shift', 'source-window', 'split', 'trim'])
-    expect(Math.min(...accepted.values())).toBeGreaterThan(200)
+    expect(Math.min(...accepted.values())).toBeGreaterThan(8)
+    expect(movesChecked).toBeGreaterThan(20)
   })
 })

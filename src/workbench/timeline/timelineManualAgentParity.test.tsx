@@ -164,15 +164,17 @@ describe('移动', () => {
     })
   })
 
-  // 创作者的镜头多半一样长：把一段挪到下一段开头，两段的中点正好对上。以前算没越过，弹回原处。
+  // 以前拿两段的中点比中点：一样长的正好对上，算没越过；长的永远过不了短的。都弹回原处。
   describe.each([
-    ['两段等长，前一段挪到后一段开头：两段对调', 2, 'a', 120, ['b 0', 'a 120']],
-    ['两段等长，后一段挪到最前：排第一', 2, 'b', 0, ['b 0', 'a 120']],
-    ['三段等长，第一段挪到第三段开头：排最后', 3, 'a', 240, ['b 0', 'c 120', 'a 240']],
-  ])('%s', (_name, count, id, startFrame, expected) => {
-    const equalLength = timelineOf(['a', 'b', 'c'].slice(0, count).map((name, index) => clip(name, index * 120, (index + 1) * 120)))
+    ['两段等长，前一段挪到后一段开头：两段对调', [clip('a', 0, 120), clip('b', 120, 240)], 'a', 120, ['b 0', 'a 120']],
+    ['两段等长，后一段挪到最前：排第一', [clip('a', 0, 120), clip('b', 120, 240)], 'b', 0, ['b 0', 'a 120']],
+    ['三段等长，第一段挪到第三段开头：排最后', [clip('a', 0, 120), clip('b', 120, 240), clip('c', 240, 360)], 'a', 240, ['b 0', 'c 120', 'a 240']],
+    ['前短后长，长的挪到最前：排第一', [clip('a', 0, 150), clip('b', 150, 450)], 'b', 0, ['b 0', 'a 300']],
+    ['前长后短，短的挪到最前：排第一', [clip('a', 0, 300), clip('b', 300, 450)], 'b', 0, ['b 0', 'a 150']],
+    ['后面有空位，换过去停在落点上，再后面的不动', [clip('a', 0, 120), clip('b', 120, 240), clip('c', 300, 420)], 'a', 120, ['b 0', 'a 120', 'c 300']],
+  ])('%s', (_name, clips, id, startFrame, expected) => {
     it.each(MOVE_ROUTES)('%s', (_route, move) => {
-      expect(spans(move(equalLength, id, startFrame)).map((item) => `${item.id} ${item.startFrame}`)).toEqual(expected)
+      expect(spans(move(timelineOf(clips), id, startFrame)).map((item) => `${item.id} ${item.startFrame}`)).toEqual(expected)
     })
   })
 

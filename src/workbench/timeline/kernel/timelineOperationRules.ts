@@ -103,32 +103,31 @@ function dropBrokenSeams(before: TimelineState, after: TimelineState): TimelineS
 
 /**
  * 按序插入：把一段放到某一帧的唯一规则。
- *  - 落点是空位，或它本来就是最后一段往后拖：原样放下，别的不动。
- *  - 压到别的片段，或到了片尾（正好等于片尾也算）：按中心越过了几个邻居的中点决定排在第几位。正好压在中点上，往后挪算越过了，往前挪和从别的轨过来不算。
- *    次序没变：停在前后两段之间离落点最近的空位，别的不动。
- *    次序变了：补上它原来空出的位置，后面的整体后推。只补、只推它自己那段长度，别处已有的空位一帧不动。
- *  - 从别的轨过来的：这条轨上没有它空出的位置，只推不补。
- * time 是同一次补和推的新旧对照：这条轨照它排，别的轨也照它跟。
+ *  - 落点是空位：原样放下，别的不动。
+ *  - 压到别的片段，或到了片尾（正好等于片尾也算）：看它的边到没到邻居的中点，到了就排到那一侧，正好压在中点上也算到了。往后挪看末尾；往前挪、从别的轨过来看开头。
+ *    次序没变：别的不动。次序变了：收掉它空出来的时间，再在它停下的地方插进同样长的时间。
+ *    它停在前后两段之间离落点最近的地方；换到最后就紧接着前一段。从别的轨过来的没有空出位置，只插不收。
+ *    所以片尾不动，总空位不变。只有挪的本来就是最后一段时例外：片尾由它自己定，它前面的空位会变。
+ *  - 老项目里叠着的几段当一整段算：让到放得下它为止，不会插进一叠中间。
+ * time 是同一次收和插的新旧对照：这条轨照它排，别的轨也照它跟。
  */
 function insertInOrder(clips: readonly TimelineClip[], clip: TimelineClip, startFrame: number): { clips: TimelineClip[]; time?: TimeMap } {
   const duration = clip.endFrame - clip.startFrame
   const others = clips.filter((item) => item.id !== clip.id)
   const fromThisTrack = others.length < clips.length
   const free = others.every((item) => startFrame >= item.endFrame || item.startFrame >= startFrame + duration)
-  const wasLast = others.every((item) => item.startFrame < clip.startFrame)
-  if (free && (startFrame < lastEndOf(others) || wasLast || !fromThisTrack)) return { clips: [...others, withClipStartFrame(clip, startFrame)] }
+  if (free && (startFrame < lastEndOf(others) || !fromThisTrack)) return { clips: [...others, withClipStartFrame(clip, startFrame)] }
   const blocks = blocksOf(others)
-  const center = startFrame + duration / 2
   const onward = fromThisTrack && startFrame > clip.startFrame
-  const index = blocks.map((block) => (block.startFrame + block.endFrame) / 2).filter((middle) => onward ? middle <= center : middle < center).length
-  const low = blocks[index - 1]?.endFrame ?? 0
-  const high = (blocks[index]?.startFrame ?? Number.MAX_SAFE_INTEGER) - duration
-  const sameOrder = fromThisTrack && index === blocks.filter((block) => block.startFrame < clip.startFrame).length
-  if (sameOrder && low <= high) return { clips: [...others, withClipStartFrame(clip, Math.max(low, Math.min(high, startFrame)))] }
-  const close = closeTime(fromThisTrack ? uncovered(clip, blocks) : [])
-  const at = close(blocks[index]?.startFrame ?? low)
-  const time = (frame: number) => openTime(at, duration)(close(frame))
-  return { clips: [...others.map((item) => moveTo(item, time(item.startFrame))), withClipStartFrame(clip, at)], time }
+  const index = blocks.map((block) => (block.startFrame + block.endFrame) / 2).filter((middle) => onward ? middle <= startFrame + duration : middle < startFrame).length
+  const stays = fromThisTrack && index === blocks.filter((block) => block.startFrame < clip.startFrame).length
+  const close = closeTime(fromThisTrack && !stays ? uncovered(clip, blocks) : [])
+  const low = index > 0 ? close(blocks[index - 1].endFrame) : 0
+  const next = index < blocks.length ? close(blocks[index].startFrame) : stays ? Number.MAX_SAFE_INTEGER : low
+  const room = Math.max(fromThisTrack ? clip.endFrame - close(clip.endFrame) : duration, low + duration - next)
+  const at = Math.max(low, Math.min(next + room - duration, startFrame))
+  const time = (frame: number) => openTime(at, room)(close(frame))
+  return { clips: [...others.map((item) => moveTo(item, time(item.startFrame))), withClipStartFrame(clip, at)], ...(room > 0 ? { time } : {}) }
 }
 
 /** 换结果后这一段占多长：起点不动，最多拉到下一段为止；本来就压着下一段的，最多还是现在这么长。要改这条规则只改这里。 */
