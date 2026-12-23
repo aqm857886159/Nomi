@@ -45,31 +45,6 @@ type MediaTechnicalMetadata = {
   channels?: number
 }
 
-type WaveformBucket = {
-  startSeconds: number
-  endSeconds: number
-  peak: number
-  rms: number
-}
-
-export type MediaToolRuntime = {
-  listProjectAssets: (projectId: string, signal?: AbortSignal) => Promise<DesktopAssetDto[]>
-  inspectAsset: (asset: ProjectMediaAsset) => Promise<MediaTechnicalMetadata>
-  readWaveform: (
-    asset: ProjectMediaAsset,
-    range: { startSeconds: number; endSeconds?: number; buckets: number },
-    signal: AbortSignal,
-  ) => Promise<{
-    durationSeconds: number
-    sampleRate: number
-    channels: number
-    startSeconds: number
-    endSeconds: number
-    buckets: WaveformBucket[]
-  }>
-  readTimeline: () => TimelineState
-}
-
 function asRecord(value: unknown): JsonRecord {
   return value && typeof value === 'object' && !Array.isArray(value) ? value as JsonRecord : {}
 }
@@ -154,65 +129,45 @@ function compactMedia(asset: ProjectMediaAsset): JsonRecord {
 
 function metadataFromAsset(asset: ProjectMediaAsset): MediaTechnicalMetadata {
   const data = asRecord(asset.dto.data)
-  const metadata: MediaTechnicalMetadata = {}
-  const durationSeconds = finitePositive(data.durationSeconds) ?? finitePositive(data.duration)
-  const width = finitePositive(data.width)
-  const height = finitePositive(data.height)
-  const fps = finitePositive(data.fps)
-  const sampleRate = finitePositive(data.sampleRate)
-  const channels = finitePositive(data.channels)
-  if (durationSeconds !== undefined) metadata.durationSeconds = durationSeconds
-  if (width !== undefined) metadata.width = Math.round(width)
-  if (height !== undefined) metadata.height = Math.round(height)
-  if (fps !== undefined) metadata.fps = fps
-  if (sampleRate !== undefined) metadata.sampleRate = Math.round(sampleRate)
-  if (channels !== undefined) metadata.channels = Math.round(channels)
-  if (typeof data.videoCodec === 'string' && data.videoCodec.trim()) metadata.videoCodec = data.videoCodec.trim()
-  if (typeof data.audioCodec === 'string' && data.audioCodec.trim()) metadata.audioCodec = data.audioCodec.trim()
-  if (typeof data.hasAudio === 'boolean') metadata.hasAudio = data.hasAudio
-  return metadata
+  const whole = (value: unknown) => finitePositive(value) === undefined ? undefined : Math.round(finitePositive(value)!)
+  const word = (value: unknown) => typeof value === 'string' && value.trim() ? value.trim() : undefined
+  return {
+    durationSeconds: finitePositive(data.durationSeconds) ?? finitePositive(data.duration),
+    width: whole(data.width),
+    height: whole(data.height),
+    fps: finitePositive(data.fps),
+    videoCodec: word(data.videoCodec),
+    audioCodec: word(data.audioCodec),
+    hasAudio: typeof data.hasAudio === 'boolean' ? data.hasAudio : undefined,
+    sampleRate: whole(data.sampleRate),
+    channels: whole(data.channels),
+  }
 }
 
+/** 打开素材量一次。打不开，或 10 秒还没打开，就只说素材库里记着的那些。 */
 function loadElementMetadata(asset: ProjectMediaAsset): Promise<MediaTechnicalMetadata> {
   const stored = metadataFromAsset(asset)
   if (!asset.renderUrl || typeof document === 'undefined') return Promise.resolve(stored)
-  if (asset.kind === 'image') {
-    return new Promise((resolve) => {
-      const image = document.createElement('img')
-      // 闹钟在 `finish` 之后声明：`finish` 只会被闹钟或事件回调调用，那时它早就赋好了值。
-      // 这样它就是 const，也不用再写一句「有没有闹钟」的判断（prefer-const）。
-      const finish = (extra: MediaTechnicalMetadata = {}) => {
-        window.clearTimeout(timeout)
-        image.onload = null
-        image.onerror = null
-        image.removeAttribute('src')
-        resolve({ ...stored, ...extra })
-      }
-      const timeout = window.setTimeout(() => finish(), 10_000)
-      image.onload = () => finish({ width: image.naturalWidth, height: image.naturalHeight })
-      image.onerror = () => finish()
-      image.src = asset.renderUrl
-    })
-  }
   return new Promise((resolve) => {
-    const media = document.createElement(asset.kind === 'video' ? 'video' : 'audio')
-    // 同上：闹钟在 `finish` 之后声明，于是它是 const。
+    const element = document.createElement(asset.kind === 'image' ? 'img' : asset.kind)
     const finish = (extra: MediaTechnicalMetadata = {}) => {
       window.clearTimeout(timeout)
-      media.onloadedmetadata = null
-      media.onerror = null
-      media.removeAttribute('src')
-      media.load()
+      element.onload = element.onerror = element.onloadedmetadata = null
+      element.removeAttribute('src')
+      if (element instanceof HTMLMediaElement) element.load()
       resolve({ ...stored, ...extra })
     }
     const timeout = window.setTimeout(() => finish(), 10_000)
-    media.preload = 'metadata'
-    media.onloadedmetadata = () => finish({
-      ...(Number.isFinite(media.duration) && media.duration > 0 ? { durationSeconds: media.duration } : {}),
-      ...(media instanceof HTMLVideoElement && media.videoWidth > 0 ? { width: media.videoWidth, height: media.videoHeight } : {}),
-    })
-    media.onerror = () => finish()
-    media.src = asset.renderUrl
+    element.onerror = () => finish()
+    if (element instanceof HTMLImageElement) element.onload = () => finish({ width: element.naturalWidth, height: element.naturalHeight })
+    else {
+      element.preload = 'metadata'
+      element.onloadedmetadata = () => finish({
+        ...(finitePositive(element.duration) ? { durationSeconds: element.duration } : {}),
+        ...(element instanceof HTMLVideoElement && element.videoWidth > 0 ? { width: element.videoWidth, height: element.videoHeight } : {}),
+      })
+    }
+    element.src = asset.renderUrl
   })
 }
 
@@ -239,7 +194,7 @@ async function decodeWaveform(
   asset: ProjectMediaAsset,
   range: { startSeconds: number; endSeconds?: number; buckets: number },
   signal: AbortSignal,
-): Promise<{ durationSeconds: number; sampleRate: number; channels: number; startSeconds: number; endSeconds: number; buckets: WaveformBucket[] }> {
+) {
   signal.throwIfAborted()
   if (asset.kind === 'image') throw new Error('read_waveform requires an audio or video asset')
   if (!asset.renderUrl) throw new Error('The selected asset has no readable local media source')
@@ -278,7 +233,7 @@ async function decodeWaveform(
     const startSample = Math.floor(startSeconds * decoded.sampleRate)
     const endSample = Math.min(decoded.length, Math.ceil(endSeconds * decoded.sampleRate))
     const samplesPerBucket = Math.max(1, Math.ceil((endSample - startSample) / range.buckets))
-    const buckets: WaveformBucket[] = []
+    const buckets: { startSeconds: number; endSeconds: number; peak: number; rms: number }[] = []
     for (let index = 0; index < range.buckets; index += 1) {
       const bucketStart = startSample + index * samplesPerBucket
       const bucketEnd = Math.min(endSample, bucketStart + samplesPerBucket)
@@ -322,12 +277,13 @@ async function decodeWaveform(
   }
 }
 
-const defaultRuntime: MediaToolRuntime = {
+const defaultRuntime = {
   listProjectAssets,
   inspectAsset: loadElementMetadata,
   readWaveform: decodeWaveform,
-  readTimeline: readWorkbenchTimeline,
+  readTimeline: (): TimelineState => readWorkbenchTimeline(),
 }
+export type MediaToolRuntime = typeof defaultRuntime
 
 /**
  * 素材库按 projectId 在主进程寻址——不需要项目正开着。项目只认调用方显式带来的

@@ -316,14 +316,14 @@ describe('timeline kernel transactions and diffs', () => {
     expect(result.previewTimeline.tracks[0].clips.some((entry) => entry.startFrame === 80)).toBe(true)
   })
 
-  it('supports stale revision guards and validate-only previews', () => {
+  it('refuses a plan written for another revision, and never writes into the timeline it was given', () => {
     const state = timeline([clip('a', 0, 30)])
     const stale = applyTimelineOperations(state, [{ kind: 'remove', clipId: 'a' }], { expectedRevision: 'stale' })
     expect(stale.ok).toBe(false)
     expect(stale.diagnostics[0].code).toBe('stale_revision')
-    const preview = applyTimelineOperations(state, [{ kind: 'remove', clipId: 'a' }], { validateOnly: true })
+    const preview = applyTimelineOperations(state, [{ kind: 'remove', clipId: 'a' }])
     expect(preview.ok).toBe(true)
-    expect(preview.timeline).toBe(state)
+    expect(state.tracks[0].clips).toHaveLength(1)
     expect(preview.previewTimeline.tracks[0].clips).toHaveLength(0)
   })
 

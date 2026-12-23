@@ -15,13 +15,6 @@ export type { PlaceInOrder, TimelineOperation }
 type TimelineDiffEntry = { path: string; before: unknown; after: unknown }
 export type TimelineDiff = { changed: boolean; entries: TimelineDiffEntry[] }
 
-export type TimelineApplyOptions = {
-  /** Check the complete batch without committing it. */
-  validateOnly?: boolean
-  /** Optional compare-and-swap guard for Agent callers. */
-  expectedRevision?: string
-}
-
 export type TimelineEditResult<T extends TimelineState = TimelineState> = {
   ok: boolean
   /** 改好的时间轴；没成，或结果与原来一样时，就是传进来的那一个对象。 */
@@ -57,27 +50,17 @@ export function normalizeKernelTimeline<T extends TimelineState>(timeline: T): T
   }
 }
 
-function sortedObject(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(sortedObject)
-  if (value && typeof value === 'object') {
-    return Object.fromEntries(Object.entries(value as Record<string, unknown>).sort(([left], [right]) => left.localeCompare(right)).map(([key, entry]) => [key, sortedObject(entry)]))
-  }
-  return value
-}
+/** 对象按字段名排好，和写进去的先后无关。 */
+const sorted = (_key: string, value: unknown): unknown => value && typeof value === 'object' && !Array.isArray(value)
+  ? Object.fromEntries(Object.entries(value).sort(([left], [right]) => left.localeCompare(right))) : value
 
 function diffWalk(before: unknown, after: unknown, path: string, entries: TimelineDiffEntry[]): void {
   if (Object.is(before, after)) return
-  if (Array.isArray(before) && Array.isArray(after)) {
-    const count = Math.max(before.length, after.length)
-    for (let index = 0; index < count; index += 1) diffWalk(before[index], after[index], `${path}[${index}]`, entries)
-    return
-  }
-  if (before && after && typeof before === 'object' && typeof after === 'object') {
-    const keys = [...new Set([...Object.keys(before as object), ...Object.keys(after as object)])].sort((left, right) => left.localeCompare(right))
-    for (const key of keys) diffWalk((before as Record<string, unknown>)[key], (after as Record<string, unknown>)[key], `${path}.${key}`, entries)
-    return
-  }
-  entries.push({ path, before, after })
+  if (!before || !after || typeof before !== 'object' || typeof after !== 'object') return void entries.push({ path, before, after })
+  const list = Array.isArray(before) && Array.isArray(after)
+  const [left, right] = [before, after] as Record<string, unknown>[]
+  const keys = [...new Set([...Object.keys(left), ...Object.keys(right)])].sort((one, other) => list ? Number(one) - Number(other) : one.localeCompare(other))
+  for (const key of keys) diffWalk(left[key], right[key], list ? `${path}[${key}]` : `${path}.${key}`, entries)
 }
 
 export function diffTimelines(before: TimelineState, after: TimelineState): TimelineDiff {
@@ -95,7 +78,7 @@ export function timelineContentOf(timeline: TimelineState): Omit<TimelineState, 
 /** Content revision for edit sessions and adoption; zoom and playback are view state. 轨道类型按存盘旧名算，换内存写法不改版本号。 */
 export function timelineRevision(timeline: TimelineState): string {
   const content = timelineContentOf(normalizeKernelTimeline(timeline))
-  const input = JSON.stringify(sortedObject({ ...content, tracks: content.tracks.map((track) => ({ ...track, type: savedTrackType(track) })) }))
+  const input = JSON.stringify({ ...content, tracks: content.tracks.map((track) => ({ ...track, type: savedTrackType(track) })) }, sorted)
   let hash = 2166136261
   for (let index = 0; index < input.length; index += 1) {
     hash ^= input.charCodeAt(index)
@@ -166,32 +149,20 @@ export function editTimeline<T extends TimelineState>(timeline: T, operations: r
   return { ok: true, timeline: result, previewTimeline: result, diagnostics: [], appliedOperationCount: operations.length, steps, yielded: notes.yielded }
 }
 
-/** 同一件事，另外带上改动清单和版本号：给 Agent 的计划预览和提交用。 */
+/** 同一件事，另外带上改动清单和版本号：给 Agent 的计划预览和提交用。expectedRevision = 计划是照哪一版写的，对不上就一处不动。 */
 export function applyTimelineOperations<T extends TimelineState>(
   timeline: T,
   operations: readonly TimelineOperation[],
-  options: TimelineApplyOptions = {},
+  { expectedRevision }: { expectedRevision?: string } = {},
 ): TimelineApplyResult<T> {
   const { readable } = inspectTimeline(timeline)
   const currentRevision = readable ? timelineRevision(timeline) : 'invalid'
-  const stale = readable && options.expectedRevision !== undefined && options.expectedRevision !== currentRevision
-  if (stale) {
-    return {
-      ok: false,
-      timeline,
-      previewTimeline: timeline,
-      diff: { changed: false, entries: [] },
-      diagnostics: [{ code: 'stale_revision', severity: 'error', path: 'options.expectedRevision', message: 'Timeline revision no longer matches the edit plan' }],
-      appliedOperationCount: 0,
-      steps: [],
-      yielded: new Map(),
-      revision: currentRevision,
-    }
-  }
-  const result = editTimeline(timeline, operations)
+  const stale = readable && expectedRevision !== undefined && expectedRevision !== currentRevision
+  const result: TimelineEditResult<T> = stale
+    ? { ...editTimeline(timeline, []), ok: false, diagnostics: [{ code: 'stale_revision', severity: 'error', path: 'options.expectedRevision', message: 'Timeline revision no longer matches the edit plan' }] }
+    : editTimeline(timeline, operations)
   return {
     ...result,
-    timeline: options.validateOnly ? timeline : result.timeline,
     diff: readable ? diffTimelines(normalizeKernelTimeline(timeline), result.previewTimeline) : { changed: false, entries: [] },
     revision: result.ok ? timelineRevision(result.previewTimeline) : currentRevision,
   }

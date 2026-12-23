@@ -202,10 +202,7 @@ function refusalsOf(operations: TimelineEditPlanInput['operations'], resolved: R
 export async function previewTimelineEditPlan(plan: TimelineEditPlanInput, { projectId, signal }: { projectId: string; signal: AbortSignal }): Promise<JsonRecord> {
   const resolved = await resolveTimelinePlan(plan.operations, { projectId, fps: readWorkbenchTimeline().fps, signal })
   const base = readWorkbenchTimeline()
-  const result = applyTimelineOperations(base, resolved.ok ? resolved.operations : [], {
-    expectedRevision: plan.baseRevision,
-    validateOnly: true,
-  })
+  const result = applyTimelineOperations(base, resolved.ok ? resolved.operations : [], { expectedRevision: plan.baseRevision })
   const ok = resolved.ok && result.ok
   return {
     operation: 'propose_edit_plan' as const,
@@ -315,9 +312,7 @@ async function applyPlan(request: TimelineWriteTargetExecution & { input: Extrac
   // 查来源要等文件打开；这期间项目可能换了、时间轴可能被手改了，都以现在的为准再核一次。
   assertExecutionCurrent(request)
   const base = ports.readTimeline()
-  const result = applyTimelineOperations(base, resolved.ok ? resolved.operations : [], {
-    expectedRevision: input.baseRevision,
-  })
+  const result = applyTimelineOperations(base, resolved.ok ? resolved.operations : [], { expectedRevision: input.baseRevision })
   if (!resolved.ok || !result.ok) return refused(refusalsOf(input.operations, resolved, result), result.revision)
   const next = withFilmShape(base, result.timeline)
   const revision = timelineRevision(next)
