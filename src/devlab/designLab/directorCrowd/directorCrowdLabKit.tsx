@@ -18,6 +18,7 @@ import { ViewportApiContext, type ViewportApiRef } from '../../../workbench/gene
 import { AddObjectMenu } from '../../../workbench/generationCanvas/nodes/director/panels/topbar/AddObjectMenu'
 import { SceneObjectsTab } from '../../../workbench/generationCanvas/nodes/director/panels/side/SceneObjectsTab'
 import { ContextCard } from '../../../workbench/generationCanvas/nodes/director/panels/context/ContextCard'
+import { applyLabLocale } from '../labLocaleGate'
 import { DIRECTOR_CROWD_CELL_HEIGHT, DIRECTOR_CROWD_CELL_WIDTH } from './directorCrowdConstants'
 
 export type CrowdCell = 'add-menu-character' | 'crowd-panel' | 'action-picker' | 'placed-group' | 'group-action-changed'
@@ -39,10 +40,8 @@ const STAGE_TITLE: Record<AppLocale, Record<CrowdCell, string>> = {
   },
 }
 
-function useLocale(locale: AppLocale): void {
-  React.useMemo(() => {
-    void i18n.changeLanguage(locale)
-  }, [locale])
+function useLocale(locale: AppLocale): AppLocale {
+  return React.useMemo(() => applyLabLocale(locale), [locale])
 }
 
 const NOOP = (): void => undefined
@@ -89,19 +88,35 @@ async function drive(depth: number): Promise<void> {
   await clickWhenPresent(() => document.querySelector<HTMLElement>('[data-testid="director-action-pick"]') ?? undefined)
 }
 
-function AddMenu({ locale, depth }: { locale: AppLocale; depth: number }): JSX.Element {
+function AddMenu({ locale, depth, onSettled }: { locale: AppLocale; depth: number; onSettled: () => void }): JSX.Element {
   useLocale(locale)
   const store = React.useMemo(() => createDirectorStore({ defaultSceneName: i18n.t('director.node.sceneDefaultName') }), [])
   const viewportRef = React.useRef(null) as ViewportApiRef
+  const [driveDone, setDriveDone] = React.useState(false)
+  const [previewReady, setPreviewReady] = React.useState(depth < 3)
+  const handlePreviewReady = React.useCallback(() => setPreviewReady(true), [])
   React.useEffect(() => {
-    void drive(depth)
+    let alive = true
+    drive(depth)
+      .then(() => {
+        if (alive) setDriveDone(true)
+      })
+      .catch((error: unknown) => {
+        if (alive) window.setTimeout(() => { throw error })
+      })
+    return () => { alive = false }
   }, [depth])
+  React.useEffect(() => {
+    if (!driveDone || !previewReady) return
+    const raf = requestAnimationFrame(() => onSettled())
+    return () => cancelAnimationFrame(raf)
+  }, [driveDone, previewReady, onSettled])
   return (
     <DirectorStoreContext.Provider value={store}>
       <CreationModeContext.Provider value={CREATION}>
         <ViewportApiContext.Provider value={viewportRef}>
           <div className="flex h-12 items-center gap-2 border-b border-nomi-line bg-nomi-paper px-3">
-            <AddObjectMenu onOpenAssets={NOOP} />
+            <AddObjectMenu onOpenAssets={NOOP} onActionPreviewReady={depth >= 3 ? handlePreviewReady : undefined} />
           </div>
         </ViewportApiContext.Provider>
       </CreationModeContext.Provider>
@@ -110,8 +125,8 @@ function AddMenu({ locale, depth }: { locale: AppLocale; depth: number }): JSX.E
 }
 
 /** 放下以后：现役 store 真动作建出来的场景 → 现役大纲 + 现役右卡。 */
-function PlacedGroup({ locale, changed }: { locale: AppLocale; changed: boolean }): JSX.Element {
-  useLocale(locale)
+function PlacedGroup({ locale, changed, onSettled }: { locale: AppLocale; changed: boolean; onSettled: () => void }): JSX.Element {
+  const activeLocale = useLocale(locale)
   const store = React.useMemo<DirectorStore>(() => {
     const created = createDirectorStore({ defaultSceneName: i18n.t('director.node.sceneDefaultName') })
     const state = created.getState()
@@ -126,7 +141,11 @@ function PlacedGroup({ locale, changed }: { locale: AppLocale; changed: boolean 
     })
     if (groupId && changed) created.getState().applyPosePresetToGroup(groupId, 'standard_walk')
     return created
-  }, [changed, locale])
+  }, [changed, activeLocale])
+  React.useEffect(() => {
+    const raf = requestAnimationFrame(() => onSettled())
+    return () => cancelAnimationFrame(raf)
+  }, [onSettled])
   return (
     <DirectorStoreContext.Provider value={store}>
       <div className="flex h-full">
@@ -142,29 +161,15 @@ function PlacedGroup({ locale, changed }: { locale: AppLocale; changed: boolean 
 }
 
 export function DirectorCrowdStage({ cell, locale, release }: { cell: CrowdCell; locale: AppLocale; release: () => void }): JSX.Element {
-  useLocale(locale)
-  React.useEffect(() => {
-    // 真按钮点击 / portal 定位 / 弹窗里的 3D 预览都在挂载后落定：数帧后释放就绪持有
-    let frames = 0
-    let raf = 0
-    const tick = () => {
-      frames += 1
-      if (frames < (cell === 'action-picker' ? 240 : 60)) raf = requestAnimationFrame(tick)
-      else release()
-    }
-    raf = requestAnimationFrame(tick)
-    return () => {
-      cancelAnimationFrame(raf)
-      release()
-    }
-  }, [cell, release])
+  const activeLocale = useLocale(locale)
+  React.useEffect(() => release, [release])
   return (
-    <Frame cell={cell} locale={locale}>
-      {cell === 'add-menu-character' ? <AddMenu locale={locale} depth={1} /> : null}
-      {cell === 'crowd-panel' ? <AddMenu locale={locale} depth={2} /> : null}
-      {cell === 'action-picker' ? <AddMenu locale={locale} depth={3} /> : null}
-      {cell === 'placed-group' ? <PlacedGroup locale={locale} changed={false} /> : null}
-      {cell === 'group-action-changed' ? <PlacedGroup locale={locale} changed /> : null}
+    <Frame cell={cell} locale={activeLocale}>
+      {cell === 'add-menu-character' ? <AddMenu locale={activeLocale} depth={1} onSettled={release} /> : null}
+      {cell === 'crowd-panel' ? <AddMenu locale={activeLocale} depth={2} onSettled={release} /> : null}
+      {cell === 'action-picker' ? <AddMenu locale={activeLocale} depth={3} onSettled={release} /> : null}
+      {cell === 'placed-group' ? <PlacedGroup locale={activeLocale} changed={false} onSettled={release} /> : null}
+      {cell === 'group-action-changed' ? <PlacedGroup locale={activeLocale} changed onSettled={release} /> : null}
     </Frame>
   )
 }

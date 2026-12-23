@@ -9,7 +9,8 @@
 //   · 一段配乐（a1）      → 才有「配乐片段选中」这一态；
 //   · 一条字幕（t1）      → 才有「字幕选中」这一态；
 //   · 一条 dissolve 转场  → 才有转场右键菜单与选择器的当前值。
-import type { TimelineState, TimelineTransition } from '../../../workbench/timeline/timelineTypes'
+import { loadTimeline, type KernelTimeline } from '../../../workbench/timeline/kernel/timelineSavedForm'
+import type { TimelineTransition } from '../../../workbench/timeline/timelineTypes'
 
 const LAB_FPS = 30
 
@@ -26,8 +27,8 @@ export const LAB_TRANSITION: TimelineTransition = {
 }
 
 /** 剪辑面的固定时间轴。三轨 + 一条字幕 + 一条转场，够喂所有已登记状态。 */
-export function labTimeline(): TimelineState {
-  return {
+export function labTimeline(): KernelTimeline {
+  return loadTimeline({
     version: 1,
     fps: LAB_FPS,
     scale: 1,
@@ -94,5 +95,5 @@ export function labTimeline(): TimelineState {
       },
     ],
     transitions: [LAB_TRANSITION],
-  }
+  }).timeline
 }
