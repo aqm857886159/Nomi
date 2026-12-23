@@ -95,6 +95,7 @@ afterEach(async () => {
 async function canvasEdit(args: Record<string, unknown>) {
   return client!.callTool({ name: 'nomi_canvas_edit', arguments: { leaseHandle: 'verified-lease', projectId: PROJECT_ID, ...args } }) as Promise<{
     isError?: boolean
+    content: Array<{ text?: string }>
     structuredContent?: { nomiOutcome?: Record<string, unknown> }
   }>
 }
@@ -152,7 +153,7 @@ describe('external MCP canvas operations that used to answer capability_unsuppor
     const result = await canvasEdit({ operation: 'arrange_storyboard_to_timeline', shotNodeIds: ['a', 'b'] })
     expect(result.isError).toBe(true)
     // 只读得到正文的客户端也要看得见，不能只放在结构化结果里。
-    const text = (result.content as Array<{ text?: string }>).map((part) => part.text).join('')
+    const text = result.content.map((part) => part.text).join('')
     expect(text).toContain('nomi_timeline_edit with operations [{"kind":"place","items":[{"sourceId":"shot node id"}]}]')
     expect(rendererCalls).toEqual([])
   })
