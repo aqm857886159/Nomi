@@ -54,7 +54,7 @@ export function timelineProject(id, timeline, fixtures = [], viewport = { width:
       await clickOrFail(win.locator('nav.nomi-stepper [data-mode="preview"]').first(), '进入预览')
       const panel = win.locator('[data-shortcut-surface="timeline"]:visible').first()
       await expectVisible(panel, '预览页的时间轴')
-      // 这个窗口高度下最下面的轨只露一条边，和用户一样先滚过去。
+      // 面板矮、行多的时候要看的那一行可能在下面，和用户一样先滚过去。
       await panel.locator(scrollTo).scrollIntoViewIfNeeded()
       await win.waitForTimeout(600)
       return { app, win, panel }

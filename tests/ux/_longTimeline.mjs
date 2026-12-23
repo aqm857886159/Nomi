@@ -46,6 +46,8 @@ const DESIGN_ID = 'long-design'
 const DOCUMENT_ID = 'long-document'
 
 export const LONG_SHOT_COUNT = SHOT_SECONDS.length
+/** 太长、不会把声音整个解开的那种素材（界限是 20 分钟）。 */
+export const ENDLESS_SECONDS = 21 * 60
 export const shotClipId = (number) => `shot-${String(number).padStart(2, '0')}`
 
 function run(args) {
@@ -80,14 +82,19 @@ function media() {
     cached('music-0.mp3', ['-f', 'lavfi', '-i', tone(0.9, 196), '-t', '110', '-b:a', '64k']),
     cached('music-1.mp3', ['-f', 'lavfi', '-i', tone(0.35, 110), '-t', '110', '-b:a', '64k']),
   ]
-  return { shots, silent, still, music }
+  const endless = () => cached('endless.mp4', [
+    '-loop', '1', '-framerate', '1', '-i', still, '-stream_loop', '-1', '-i', voice, '-t', String(ENDLESS_SECONDS), '-map', '0:v', '-map', '1:a',
+    '-vf', 'scale=160:90', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-c:a', 'aac', '-ac', '1', '-b:a', '24k',
+  ])
+  return { shots, silent, still, music, endless }
 }
 
 /**
  * 把素材拷进项目，返回要并进项目内容的几样：时间轴、文稿、分镜方案，和画布节点（nodes 归画布那一格）。
- * @param {{ projectId: string, projectRoot: string, locale?: 'zh-CN' | 'en' }} input
+ * `shotCount` 少于 48 就只拍前几镜；`onTimeline: false` 时镜头都在画布上、时间轴还空着，最后一镜换成 21 分钟的素材。
+ * @param {{ projectId: string, projectRoot: string, locale?: 'zh-CN' | 'en', shotCount?: number, onTimeline?: boolean }} input
  */
-export function longTimeline({ projectId, projectRoot, locale = 'zh-CN' }) {
+export function longTimeline({ projectId, projectRoot, locale = 'zh-CN', shotCount = LONG_SHOT_COUNT, onTimeline = true }) {
   const word = ([zh, en]) => (locale === 'en' ? en : zh)
   const source = media()
   const directory = path.join(projectRoot, 'assets', 'generated')
@@ -102,9 +109,10 @@ export function longTimeline({ projectId, projectRoot, locale = 'zh-CN' }) {
     frameCount: sourceFrames, offsetStartFrame: 0, offsetEndFrame: sourceFrames - length, ...rest,
   })
   let cursor = 0
-  const shots = SHOT_SECONDS.map((seconds, index) => {
+  const shots = SHOT_SECONDS.slice(0, shotCount).map((seconds, index) => {
     const number = index + 1
-    const url = place(SILENT_SHOTS.includes(number) ? source.silent : source.shots[index % source.shots.length], `${shotClipId(number)}.mp4`)
+    const endless = !onTimeline && number === shotCount
+    const url = place(endless ? source.endless() : SILENT_SHOTS.includes(number) ? source.silent : source.shots[index % source.shots.length], `${shotClipId(number)}.mp4`)
     const startFrame = cursor
     cursor += frames(seconds)
     const title = TITLES[number] ? word(TITLES[number]) : locale === 'en' ? `Shot ${number}` : `镜头 ${number}`
@@ -113,25 +121,28 @@ export function longTimeline({ projectId, projectRoot, locale = 'zh-CN' }) {
       node: {
         id: `node-${number}`, kind: 'video', categoryId: 'shots', title, prompt: title, references: [], history: [], runs: [], status: 'success',
         position: { x: 80 + (index % 8) * 390, y: 80 + Math.floor(index / 8) * 300 }, exactPosition: true, size: { width: 320, height: 180 },
-        result: { id: `result-${number}`, type: 'video', url, previewState: 'missing', durationSeconds: SOURCE_SECONDS, createdAt: 1 },
+        result: { id: `result-${number}`, type: 'video', url, previewState: 'missing', durationSeconds: endless ? ENDLESS_SECONDS : SOURCE_SECONDS, createdAt: 1 },
         meta: { storyboardDesignId: DESIGN_ID, shotId: `shot-${number}`, videoWidth: 640, videoHeight: 360, videoAspectRatio: 16 / 9 },
       },
       plan: { index: number, shotId: `shot-${number}`, shotKind: 'video', durationSec: Math.max(1, Math.round(seconds)), anchorIds: [], prompt: title },
     }
   })
-  const half = shots[24].clip.startFrame
+  const inside = ([start, length]) => frames(start + length) <= cursor
+  const half = shots[24]?.clip.startFrame
+  const songs = half ? [[0, half], [half, cursor]] : [[0, cursor]]
   const stillUrl = place(source.still, 'still.jpg')
   const title = locale === 'en' ? 'Night shift' : '夜班便利店'
+  const track = (type, clips) => ({ id: `${type}Track`, type, label: type, clips: onTimeline ? clips : [] })
   return {
     timeline: {
       version: 1, fps: FPS, scale: 1, playheadFrame: 0, transitions: [],
-      textClips: CAPTIONS.map(([start, length, ...text], index) => ({ id: `line-${index + 1}`, style: 'caption', text: word(text), startFrame: frames(start), endFrame: frames(start + length) })),
+      textClips: (onTimeline ? CAPTIONS.filter(inside) : []).map(([start, length, ...text], index) => ({ id: `line-${index + 1}`, style: 'caption', text: word(text), startFrame: frames(start), endFrame: frames(start + length) })),
       tracks: [
-        { id: 'imageTrack', type: 'image', label: 'Image', clips: STILLS.map(([start, length, ...name], index) => clip('image', `still-${index + 1}`, `asset:still-${index + 1}`, word(name), frames(start), frames(length), frames(length), stillUrl)) },
-        { id: 'videoTrack', type: 'video', label: 'Video', clips: shots.map((shot) => shot.clip) },
-        { id: 'audioTrack', type: 'audio', label: 'Audio', clips: [[0, half], [half, cursor]].map(([start, end], index) => clip(
+        track('image', STILLS.filter(inside).map(([start, length, ...name], index) => clip('image', `still-${index + 1}`, `asset:still-${index + 1}`, word(name), frames(start), frames(length), frames(length), stillUrl))),
+        track('video', shots.map((shot) => shot.clip)),
+        track('audio', songs.map(([start, end], index) => clip(
           'audio', `music-${index + 1}`, `asset:music-${index + 1}`, word(MUSIC[index]), start, end - start, 110 * FPS, place(source.music[index], `music-${index + 1}.mp3`),
-        )) },
+        ))),
       ],
     },
     nodes: shots.map((shot) => shot.node),

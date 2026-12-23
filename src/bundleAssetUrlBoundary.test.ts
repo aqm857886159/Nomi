@@ -29,7 +29,7 @@ const RENDER_ONLY_ALLOWLIST: Record<string, string> = {
   'workbench/generationCanvas/videoDepth/videoDepthClient.ts':
     '深度推理 worker 的脚本地址：new Worker 当场消费，随这次运行结束即弃，不进节点结果也不落项目。',
   'devlab/designLab/videoNodeNext/videoNodeNextFixtures.ts':
-    '设计实验室「视频节点的下一步」屏的样张素材（真实雨衣视频、胶片条缩略图）：只喂实验室里的生产组件当场渲染，实验室仅有临时组件状态与种子内存节点，不持久化用户项目。',
+    '设计实验室「视频节点的下一步」屏的样张素材（真实雨衣视频、胶片条缩略图、带人声的视频和旁白）：只喂实验室里的生产组件当场渲染，实验室仅有临时组件状态与种子内存节点，不持久化用户项目。',
 }
 
 const BUNDLE_ASSET_URL = /new URL\(\s*['"`][^'"`\n]+['"`]\s*,\s*import\.meta\.url\s*\)/

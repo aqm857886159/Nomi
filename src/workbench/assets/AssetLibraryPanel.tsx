@@ -428,7 +428,7 @@ export function AssetLibraryContent({
     )
     event.dataTransfer.setData(ASSET_LIBRARY_DRAG_MIME, serializeAssetLibraryDrag(payloads))
     // 落到时间轴的只有第一份（见 parseAssetLibraryDrag）。
-    markTimelineIncomingAsset(event.dataTransfer, payloads[0].kind)
+    markTimelineIncomingAsset(event.dataTransfer, selectedForDrag[0])
     event.dataTransfer.effectAllowed = 'copy'
     event.dataTransfer.setData('text/plain', assetLibraryDragText(payloads.length, asset.name))
   }, [present])

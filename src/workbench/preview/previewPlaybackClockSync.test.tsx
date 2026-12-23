@@ -354,7 +354,7 @@ describe('preview iGPU playback clock sync and render isolation', () => {
 
       // Advance 60 playback frames inside the same clip before the text clip starts (frames 1..60):
       // PreviewStagePlayer / TimelinePreview MUST NOT re-render (0 extra TimelinePreview renders),
-      // while the isolated PreviewTimecode leaf updates to 2.0s!
+      // while the isolated PreviewTimecode leaf updates to 0:02.00!
       const controls = calls('timelinePreview.controls')
       const timecode = host.querySelector<HTMLElement>('.tabular-nums')!
       const width = timecode.style.width
@@ -367,7 +367,7 @@ describe('preview iGPU playback clock sync and render isolation', () => {
       expect(videoSpy.volumeWrites).toEqual([])
       expect(videoSpy.mutedWrites).toEqual([])
       expect(videoSpy.currentTimeWrites).toEqual([])
-      expect(host.textContent).toContain('"current":"2.0"')
+      expect(host.textContent).toContain('"current":"0:02.00"')
       expect(host.textContent).not.toContain('Hello')
 
       // Cross into the text clip at frame 90: discrete stage state changes -> stage mounts subtitle,
@@ -387,14 +387,14 @@ describe('preview iGPU playback clock sync and render isolation', () => {
       const longer = makeTimeline({ video: [makeVideoClip({ endFrame: 600 })] })
       act(() => root.render(<PreviewStagePlayer timeline={longer} aspectRatio="16:9" />))
       expect(calls('timelinePreview.timeSummary')).toBe(2)
-      expect(timecode.textContent).toContain('"total":"20.0"')
+      expect(timecode.textContent).toContain('"total":"0:20.00"')
       t.mockRestore()
       for (const locale of [zhTimelinePreview, enTimelinePreview]) {
         const localized = vi.spyOn(translation, 't').mockImplementation((key, params) =>
           key === 'timelinePreview.timeSummary' ? locale.timeSummary.replace('{{current}}', String(params?.current)).replace('{{total}}', String(params?.total)) : key)
         tick(useWorkbenchStore.getState().timelinePlayheadFrame + 3)
         expect(localized).toHaveBeenCalledTimes(1)
-        expect(timecode.textContent).toBe(locale === zhTimelinePreview ? '5.1s / 20.0s' : '5.2s / 20.0s')
+        expect(timecode.textContent).toBe(locale === zhTimelinePreview ? '0:05.10 / 0:20.00' : '0:05.20 / 0:20.00')
         localized.mockRestore()
       }
     } finally {

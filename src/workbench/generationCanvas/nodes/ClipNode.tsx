@@ -46,9 +46,10 @@ import {
   splitClipNode,
 } from './clipNodeSequence'
 import { buildClipNodeOutputPatch } from './clipNodeOutput'
-import { formatClipNodeDuration, resolveClipNodeVisualMode } from './clipNodeVisual'
+import { resolveClipNodeVisualMode } from './clipNodeVisual'
 import { buildClipNodeExportTasks, type ClipNodeExportScope } from './clipNodeExport'
 import { dispatchTimelineShortcut } from '../../timeline/timelineShortcuts'
+import { timelineTimecodePrecise } from '../../timeline/timelineTimecode'
 import { canvasWindowInput, SHORTCUT_SURFACE_ATTRIBUTE } from '../../shortcutSurface'
 import { useExplicitSeekPlayhead, useTimelinePlaybackClock } from '../../timeline/useTimelinePlaybackClock'
 import { readVideoDurationSeconds } from '../../../media/videoDurationProbe'
@@ -577,7 +578,7 @@ export default function ClipNode({ node: rawNode, selected, readOnly = false }: 
           <span className="truncate text-body-sm font-semibold text-nomi-ink">{t('generationCommon.clipNode.axis')}</span>
           <span className="ml-auto text-micro text-nomi-ink/60">{t('generationCommon.clipNode.count', { count: timelineClips.length })}</span>
           <span className="text-micro text-nomi-ink/45">·</span>
-          <span className="text-micro text-nomi-ink/60">{t('generationCommon.clipNode.totalDuration', { duration: formatClipNodeDuration(durationFrames, timeline.fps) })}</span>
+          <span className="text-micro text-nomi-ink/60">{t('generationCommon.clipNode.totalDuration', { duration: timelineTimecodePrecise(durationFrames, timeline.fps) })}</span>
           {!readOnly ? (
             <>
               <ClipNodeActionToolbar

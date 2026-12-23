@@ -10,6 +10,7 @@ import { selectCompositionQuality, selectCompositionResolution } from '../timeli
 import { useWorkbenchStore } from '../workbenchStore'
 import type { TimelineClip, TimelineState } from '../timeline/timelineTypes'
 import { computeTimelineDuration, resolveActiveTextClipsAtFrame } from '../timeline/timelineMath'
+import { timelineTimecodePrecise } from '../timeline/timelineTimecode'
 import { resolveTextBox, resolveOverlayTransform } from '../timeline/textLayout'
 import { resolveClipFraming } from '../timeline/clipFraming'
 import { framingOfTarget, resolveFramingTarget } from '../timeline/framingTarget'
@@ -135,7 +136,7 @@ export default function TimelinePreview({
   const visibleFraming = videoClip ? videoFraming : imageFraming
   const isEmpty = timeline.tracks.every(t => t.clips.length === 0) && (timeline.textClips ?? []).length === 0
   const totalFrames = computeTimelineDuration(timeline)
-  const totalSeconds = (totalFrames / (timeline.fps || 30)).toFixed(1)
+  const totalTime = timelineTimecodePrecise(totalFrames, timeline.fps)
   const exportBusy = isPreviewExportBusy(exportStatus)
   const exportPercent = Math.round(exportProgress * 100)
   const exportStageKey = previewExportStageKey(exportStatus)
@@ -558,7 +559,7 @@ export default function TimelinePreview({
         onTogglePlayback={togglePlayback}
         onStepFrame={stepFrame}
         fps={timeline.fps}
-        totalSeconds={totalSeconds}
+        totalTime={totalTime}
         muted={muted}
         onMutedChange={setMuted}
         volume={volume}

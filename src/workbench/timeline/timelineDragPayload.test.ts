@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
-import { decodeTimelineGenerationNodeDragPayload, encodeTimelineGenerationNodeDragPayload } from './timelineDragPayload'
+import { decodeTimelineGenerationNodeDragPayload, encodeTimelineGenerationNodeDragPayload, markTimelineIncomingAsset, readTimelineIncoming, startGenerationNodeDrag } from './timelineDragPayload'
 
 function node(overrides: Partial<GenerationCanvasNode> = {}): GenerationCanvasNode {
   return {
@@ -27,5 +27,30 @@ describe('timeline generation node drag payload', () => {
 
     expect(decoded?.nodeId).toBe('node-1')
     expect(decoded?.node.id).toBe('node-1')
+  })
+})
+
+describe('拖着的时候就知道是哪种、多长', () => {
+  /** 浏览器拖动途中只给看 types；松手前读不到内容。 */
+  const incoming = (start: (data: DataTransfer) => void) => {
+    const types: string[] = []
+    start({ setData: (type: string) => { types.push(type.toLowerCase()) } } as unknown as DataTransfer)
+    return readTimelineIncoming(types)
+  }
+
+  it('镜头：种类和时长都在', () => {
+    expect(incoming((data) => startGenerationNodeDrag(data, node()))).toEqual({ kind: 'video', seconds: 5 })
+  })
+
+  it('素材：存着时长就带上，没存只有种类，图片按落轨的长度', () => {
+    expect(incoming((data) => markTimelineIncomingAsset(data, { kind: 'audio', durationSeconds: 91.4 }))).toEqual({ kind: 'audio', seconds: 91.4 })
+    expect(incoming((data) => markTimelineIncomingAsset(data, { kind: 'video' }))).toEqual({ kind: 'video' })
+    expect(incoming((data) => markTimelineIncomingAsset(data, { kind: 'image' }))).toEqual({ kind: 'image', seconds: 3 })
+  })
+
+  it('时间轴收不了的不亮落点：三维模型、桌面文件、还没出片的镜头', () => {
+    expect(incoming((data) => markTimelineIncomingAsset(data, { kind: 'model3d' }))).toBeNull()
+    expect(incoming((data) => startGenerationNodeDrag(data, node({ result: undefined })))).toBeNull()
+    expect(readTimelineIncoming(['Files', 'text/plain'])).toBeNull()
   })
 })

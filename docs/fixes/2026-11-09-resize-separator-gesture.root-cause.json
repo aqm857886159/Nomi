@@ -325,11 +325,6 @@
     },
     {
       "kind": "read",
-      "path": "src/workbench/timeline/timelineDropFeedback.ts",
-      "symbol": "TimelineClip"
-    },
-    {
-      "kind": "read",
       "path": "src/workbench/timeline/timelineEdit.ts",
       "symbol": "TimelineClip"
     },

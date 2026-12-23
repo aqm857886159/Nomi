@@ -13,7 +13,7 @@ import { findAppendFrame } from './timelineMath'
 import { decodeTimelineGenerationNodeDragPayload, TIMELINE_GENERATION_NODE_DRAG_MIME, type TimelineIncoming } from './timelineDragPayload'
 import TimelineClip from './TimelineClip'
 import { TimelineTrackHead } from './TimelineTrackHead'
-import { TIMELINE_ROW_HEIGHT, TIMELINE_SEAM_ROW } from './timelinePanelBounds'
+import { TIMELINE_ROW_HEIGHT, TIMELINE_SEAM_ROW, timelineSeamRows } from './timelinePanelBounds'
 import { timelineTimecodePrecise } from './timelineTimecode'
 import { savedTrackType, trackAccepts, type TimelineClipType, type TimelineTrack as TimelineTrackData } from './timelineTypes'
 import { notify } from '../../ui/notificationPolicy'
@@ -50,10 +50,8 @@ function TimelineTrack({ track, transitionFeedback = [], incoming = null }: Time
     transitionRowsAtBoundary.set(feedback.boundaryFrame, stackRow + 1)
     return { feedback, stackRow }
   })
-  // 接缝圆钮与转场块同住片段上方这一行。能加转场的轨（图片 / 视频、≥2 段）固定留这一行，
-  // 不看当前有没有紧挨的两段——拖动中邻接关系实时在变，行高跟着变整轨（连同下面的轨）就会跳。
-  const canTransition = trackType !== 'audio' && track.clips.length >= 2
-  const transitionLaneRows = Math.max(canTransition ? 1 : 0, ...transitionRowsAtBoundary.values())
+  // 接缝圆钮与转场块同住片段上方这一行。
+  const transitionLaneRows = Math.max(timelineSeamRows(track), ...transitionRowsAtBoundary.values())
   const gestureActive = useTimelineGestureActive()
   // 只订阅渲染真正用到的 scale/fps，**不订阅整条 timeline**：播放推进每帧换 timeline 引用，
   // 订阅整条会让本轨道（连同所有 clip）每帧重渲；playhead 由独立 overlay 订阅 playheadFrame。

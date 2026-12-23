@@ -273,7 +273,7 @@ export const createEditingPanelLayoutSlice: StateCreator<
       visibility: { ...state.editingPanelLayout.visibility, ...(patch.visibility ?? {}) },
       preset: patch.preset ?? 'custom',
     })
-    next.timelineHeight = restoredTimelineHeight(next)
+    next.timelineHeight = restoredTimelineHeight(next.timelineHeight)
     return { editingPanelLayout: next, projectAgentDockCollapsed: !next.visibility.assistant, editingPanelKeep: DEFAULT_KEEP }
   }),
 

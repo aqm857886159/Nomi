@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { IconChevronDown, IconLetterCase, IconMaximize, IconMinimize, IconPlayerPause, IconPlayerPlay, IconPlayerSkipBack, IconPlayerSkipForward, IconSubtitles, IconVolume, IconVolumeOff } from '@tabler/icons-react'
 import { WorkbenchButton, WorkbenchIconButton } from '../../design'
 import { cn } from '../../utils/cn'
+import { timelineTimecodePrecise } from '../timeline/timelineTimecode'
 import { useWorkbenchStore } from '../workbenchStore'
 import { CONTROL_ICON_BUTTON_CLASS } from './previewControlTokens'
 
@@ -61,36 +62,28 @@ export function ControlGroup({
   return disabled && disabledReason ? <span title={disabledReason} style={{ display: 'contents' }}>{group}</span> : group
 }
 
-const CURRENT_FIELD = '__CURRENT_SECONDS__'
+const CURRENT_FIELD = '__CURRENT_TIME__'
 
 function PreviewTimecode({
   fps,
-  totalSeconds,
-  currentSeconds: explicitCurrentSeconds,
+  totalTime,
 }: {
   fps: number
-  totalSeconds: string
-  currentSeconds?: string
+  totalTime: string
 }): JSX.Element {
   const { t } = useTranslation()
-  const safeFps = Math.max(1, fps || 30)
-  const liveSeconds = useWorkbenchStore((state) => {
-    if (explicitCurrentSeconds !== undefined) return explicitCurrentSeconds
-    const frame = state.timelinePlayheadFrame
-    if (typeof frame !== 'number' || !Number.isFinite(frame)) return '0.0'
-    return (frame / safeFps).toFixed(1)
-  })
+  const currentTime = useWorkbenchStore((state) => timelineTimecodePrecise(state.timelinePlayheadFrame || 0, fps))
   const { template, fixedChars } = React.useMemo(() => {
-    const template = String(t('timelinePreview.timeSummary', { current: CURRENT_FIELD, total: totalSeconds })).split(CURRENT_FIELD)
+    const template = String(t('timelinePreview.timeSummary', { current: CURRENT_FIELD, total: totalTime })).split(CURRENT_FIELD)
     return { template, fixedChars: template.join('').length }
-  }, [t, totalSeconds])
-  const chars = fixedChars + Math.max(totalSeconds.length, liveSeconds.length)
+  }, [t, totalTime])
+  const chars = fixedChars + Math.max(totalTime.length, currentTime.length)
   return (
     <span
       className="inline-block h-[1lh] min-w-[72px] shrink-0 whitespace-nowrap px-2 text-micro tabular-nums text-[var(--workbench-muted)] [contain:strict]"
       style={{ width: `calc(${chars}ch + 1rem)` }}
     >
-      {template.join(liveSeconds)}
+      {template.join(currentTime)}
     </span>
   )
 }
@@ -101,8 +94,7 @@ export type PreviewControlBarProps = {
   onTogglePlayback: () => void
   onStepFrame: (delta: number) => void
   fps?: number
-  currentSeconds?: string
-  totalSeconds: string
+  totalTime: string
   muted: boolean
   onMutedChange: (muted: boolean) => void
   volume: number
@@ -116,7 +108,7 @@ export type PreviewControlBarProps = {
 }
 
 export const PreviewControlBar = React.memo(function PreviewControlBar({
-  playing, isEmpty, onTogglePlayback, onStepFrame, fps = 30, currentSeconds, totalSeconds,
+  playing, isEmpty, onTogglePlayback, onStepFrame, fps = 30, totalTime,
   muted, onMutedChange, volume, onVolumeChange, isFullscreen, onToggleFullscreen,
   textMenuRef, textMenuOpen, onTextMenuOpenChange, onAddText,
 }: PreviewControlBarProps): JSX.Element {
@@ -127,7 +119,7 @@ export const PreviewControlBar = React.memo(function PreviewControlBar({
         <WorkbenchIconButton className={cn('workbench-preview-player__play', 'h-7 w-7 rounded-full border-0 bg-[var(--nomi-ink)] text-[var(--nomi-paper)]')} label={playing ? t('timelinePreview.pause') : t('timelinePreview.play')} icon={playing ? <IconPlayerPause size={15} /> : <IconPlayerPlay size={15} />} onClick={onTogglePlayback} disabled={isEmpty} title={isEmpty ? t('timelinePreview.emptyTimeline') : undefined} />
         <WorkbenchIconButton className={CONTROL_ICON_BUTTON_CLASS} label={t('timelinePreview.previousFrame')} title={t('timelinePreview.previousFrameShortcut')} icon={<IconPlayerSkipBack size={15} />} onClick={() => onStepFrame(-1)} disabled={isEmpty} />
         <WorkbenchIconButton className={CONTROL_ICON_BUTTON_CLASS} label={t('timelinePreview.nextFrame')} title={t('timelinePreview.nextFrameShortcut')} icon={<IconPlayerSkipForward size={15} />} onClick={() => onStepFrame(1)} disabled={isEmpty} />
-        <PreviewTimecode fps={fps} totalSeconds={totalSeconds} currentSeconds={currentSeconds} />
+        <PreviewTimecode fps={fps} totalTime={totalTime} />
       </div>
       <div className="workbench-preview-player__control-group flex items-center gap-1" data-control-scope="overlay" aria-label={t('timelinePreview.controls')}>
         <div ref={textMenuRef} className="relative flex items-center">

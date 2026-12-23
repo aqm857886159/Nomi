@@ -28,7 +28,7 @@ async function settle(page) {
     await page.waitForTimeout(250)
     const now = await page.evaluate((root) => {
       const panel = document.querySelector(root)
-      return [panel.querySelectorAll('[data-testid="timeline-clip"]').length, panel.querySelectorAll('[data-wave-decoded="true"]').length, panel.querySelector('.workbench-timeline__tracks').scrollWidth].join(':')
+      return [panel.querySelectorAll('[data-testid="timeline-clip"]').length, panel.querySelectorAll('[data-wave="drawn"]').length, panel.querySelector('.workbench-timeline__tracks').scrollWidth].join(':')
     }, PREVIEW)
     stable = now === previous ? stable + 1 : 0
     previous = now

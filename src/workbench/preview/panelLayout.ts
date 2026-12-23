@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { EDITING_TIMELINE_HEIGHT } from '../../../electron/shared/agentCapabilities/layout'
 import { ASSISTANT_WIDTH_MIN, ASSISTANT_WIDTH_MAX, normalizeAssistantWidth } from '../assistantWidthBounds'
 export type EditingPanelPreset = 'default' | 'focus' | 'result' | 'portrait' | 'custom'
 
@@ -21,7 +22,7 @@ export const EDITING_PANEL_DEFAULTS: EditingPanelLayout = {
   sourceWidth: 300,
   inspectorWidth: 240,
   assistantWidth: 390,
-  // 一条片子的常见样子（字幕、画面、配乐、加一条）加工具条和标尺，不滚就看全。
+  // 起步高度；没人拖过时，行多了会再高一点，见 resolveEditingTimelineHeight。
   timelineHeight: 300,
   visibility: { source: true, inspector: true, assistant: true },
   preset: 'default',
@@ -44,7 +45,7 @@ export const EDITING_PANEL_BOUNDS = {
   inspector: { min: 200, max: 420 },
   assistant: { min: ASSISTANT_WIDTH_MIN, max: ASSISTANT_WIDTH_MAX },
   /** max 是存得下的上限（大屏也够拖）；屏上最多占这一列的一半，见 editingTimelineHeightMax。 */
-  timeline: { min: 140, max: 720 },
+  timeline: EDITING_TIMELINE_HEIGHT,
   /**
    * 预览列不可收起。min = 两侧栏都开着时预览至少留的宽（合同 §2.1）：不够就先把让出的那一栏收成条。
    * floor = 留下的那一栏放不下时，预览最多让到的宽（2026-11-04 拍板）。它由最窄内容区推出：
@@ -187,15 +188,21 @@ export function editingTimelineHeightMax(columnHeight: number): number {
   return Math.max(EDITING_PANEL_BOUNDS.timeline.min, Math.min(EDITING_PANEL_BOUNDS.timeline.max, Math.floor(column / 2), column - EDITING_PANEL_BOUNDS.stage.min))
 }
 
-/** 时间轴高度：用户想要的高度夹进这一列放得下的范围。只派生、不存储。 */
-export function resolveEditingTimelineHeight(columnHeight: number, timelineHeight: number): number {
-  return Math.min(clamp(timelineHeight, EDITING_PANEL_BOUNDS.timeline), editingTimelineHeightMax(columnHeight))
+/** 没人拖过的高度，就是某个预设给的那个数。 */
+const PRESET_TIMELINE_HEIGHTS: readonly number[] = Object.values(EDITING_PANEL_PRESETS).map((preset) => preset.timelineHeight)
+
+/**
+ * 时间轴画多高：夹进这一列放得下的范围。只派生、不存储。
+ * 没人拖过时至少高到每一行都看得见（`rowsHeight`，见 timelineHeightForRows）；拖过就照拖的来，露不全的上下滚。
+ */
+export function resolveEditingTimelineHeight(columnHeight: number, timelineHeight: number, rowsHeight: number): number {
+  const wanted = PRESET_TIMELINE_HEIGHTS.includes(timelineHeight) ? Math.max(timelineHeight, rowsHeight) : timelineHeight
+  return Math.min(clamp(wanted, EDITING_PANEL_BOUNDS.timeline), editingTimelineHeightMax(columnHeight))
 }
 
-/** 打开项目：没人拖过（还是某个预设）的高度跟着预设走，拖过的照旧。 */
-export function restoredTimelineHeight(saved: Pick<EditingPanelLayout, 'preset' | 'timelineHeight'>): number {
-  return saved.preset === 'custom' ? saved.timelineHeight : EDITING_PANEL_PRESETS[saved.preset].timelineHeight
-}
+/** 上一版的默认高度。存着它就是没拖过（只收过侧栏的也算），打开时换成现在的默认；别的数照旧。 */
+const PREVIOUS_DEFAULT_TIMELINE_HEIGHT = 260
+export const restoredTimelineHeight = (saved: number): number => (saved === PREVIOUS_DEFAULT_TIMELINE_HEIGHT ? EDITING_PANEL_DEFAULTS.timelineHeight : saved)
 
 function clamp(value: number, bounds: { min: number; max: number }): number {
   return Math.max(bounds.min, Math.min(bounds.max, Math.round(value)))

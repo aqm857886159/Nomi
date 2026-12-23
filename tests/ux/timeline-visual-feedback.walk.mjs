@@ -5,6 +5,7 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 // Run: pnpm run build && node tests/ux/timeline-visual-feedback.walk.mjs
 import { launchNomiApp } from './_launchApp.mjs'
 import { clickOrFail, expect, screenshotSettled, DEFAULT_TIMEOUT_MS } from './_assert.mjs'
+import { uiText } from './full-walk/invariants.mjs'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -136,8 +137,7 @@ async function assertNoMetadataOverlap(label) {
     const intersects = (left, right) =>
       left.left < right.right && left.right > right.left && left.top < right.bottom && left.bottom > right.top
     const markers = rectangles('[data-timeline-transition]')
-    const labels = rectangles('.workbench-timeline-clip__label')
-    const sourceWindows = rectangles('[data-timeline-source-window]')
+    const labels = rectangles('[data-clip-layer="head"]')
     return {
       markerMarker: markers.flatMap((marker, markerIndex) =>
         markers
@@ -152,16 +152,10 @@ async function assertNoMetadataOverlap(label) {
           .map((clipLabel, labelIndex) => (intersects(marker, clipLabel) ? [markerIndex, labelIndex] : null))
           .filter(Boolean),
       ),
-      sourceLabel: sourceWindows.flatMap((sourceWindow, sourceIndex) =>
-        labels
-          .map((clipLabel, labelIndex) => (intersects(sourceWindow, clipLabel) ? [sourceIndex, labelIndex] : null))
-          .filter(Boolean),
-      ),
     }
   })
   expect(collisions.markerMarker, `${label}: transition markers overlap each other`).toEqual([])
   expect(collisions.markerLabel, `${label}: transition markers cover clip labels`).toEqual([])
-  expect(collisions.sourceLabel, `${label}: source-window strips cover clip labels`).toEqual([])
 }
 
 try {
@@ -193,22 +187,19 @@ try {
   const timelinePanel = win.locator('.workbench-preview .workbench-timeline').first()
   await expect(timelinePanel, 'Preview timeline did not become visible').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
 
-  const sourceWindows = timelinePanel.locator('[data-timeline-source-window]')
-  await expect(sourceWindows, 'Trimmed source windows were not rendered').toHaveCount(3, {
-    timeout: DEFAULT_TIMEOUT_MS,
-  })
-  await expect(sourceWindows.first(), 'Source-window start is not derived from clip metadata').toHaveAttribute(
-    'data-source-start-frame',
-    '20',
-  )
-  await expect(sourceWindows.first(), 'Source-window end is not derived from clip metadata').toHaveAttribute(
-    'data-source-end-frame',
-    '140',
-  )
-  await expect(
-    timelinePanel.locator('[data-timeline-source-window-icon]'),
-    'Crop icons should be omitted when a clip is too narrow',
-  ).toHaveCount(2)
+  // 「用的是素材的哪一截」不再常驻在片段上：选中裁过的片段，属性栏写出来；没裁过的不写。
+  const inspectorPanel = win.getByTestId('editing-surface-inspector')
+  const usedPart = inspectorPanel.locator('[data-inspector-source-window]')
+  const assertUsedPart = async () => {
+    const expand = inspectorPanel.getByRole('button', { name: uiText('zh-CN', 'timelinePreview.previewInspector.expand'), exact: true })
+    if (await expand.isVisible()) await expand.click()
+    for (const [id, text] of [['clip-a', '0:00.67 – 0:04.67'], ['clip-b', null], ['clip-c', '0:00.50 – 0:04.50']]) {
+      await timelinePanel.locator(`[data-clip-id="${id}"] [data-clip-layer="head"]`).click()
+      if (text) await expect(usedPart, `${id}: used part is not derived from clip metadata`).toHaveText(text, { timeout: DEFAULT_TIMEOUT_MS })
+      else await expect(usedPart, `${id}: an untrimmed clip should not state a used part`).toHaveCount(0)
+    }
+  }
+  await assertUsedPart()
 
   const transitions = timelinePanel.locator('[data-timeline-transition]')
   await expect(transitions, 'Authored transition markers were not rendered').toHaveCount(4, {
@@ -260,7 +251,7 @@ try {
   await expect(timelinePanel, 'Timeline disappeared at narrow desktop width').toBeVisible({
     timeout: DEFAULT_TIMEOUT_MS,
   })
-  await expect(sourceWindows, 'Source-window feedback disappeared at narrow width').toHaveCount(3)
+  await assertUsedPart()
   await expect(transitions, 'Transition feedback disappeared at narrow width').toHaveCount(4)
   await screenshotSettled(win, { path: path.join(shotsDir, '02-narrow.png') })
   await assertNoMetadataOverlap('narrow')

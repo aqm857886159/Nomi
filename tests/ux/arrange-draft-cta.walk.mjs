@@ -118,13 +118,11 @@ try {
   await sleep(3000)
   await snap(win, 'after-arrange')
 
-  const clipCount = await win.evaluate(() => document.querySelectorAll('.workbench-timeline [data-testid="timeline-clip"], .workbench-timeline .workbench-timeline-clip').length)
-  const trackCounts = await win.evaluate(() =>
-    Array.from(document.querySelectorAll('.workbench-timeline-track__count')).map((e) => e.textContent?.trim()))
-  console.log('  时间轴片段数(DOM):', clipCount, ' 轨道计数:', JSON.stringify(trackCounts))
+  const clipCount = await win.evaluate(() => document.querySelectorAll('.workbench-preview [data-testid="timeline-clip"]').length)
+  console.log('  时间轴片段数(DOM):', clipCount)
 
-  const hasClips = clipCount === 3 || trackCounts.some((c) => c === '3')
-  console.log(`\n═══ ARRANGE-CTA：旧横幅退场=✓ · 工具条「AI 拼片」=✓ · 镜头进轨=${hasClips ? '✓' : '✗'}（clips=${clipCount}, tracks=${JSON.stringify(trackCounts)}） ═══`)
+  const hasClips = clipCount === 3
+  console.log(`\n═══ ARRANGE-CTA：旧横幅退场=✓ · 工具条「AI 拼片」=✓ · 镜头进轨=${hasClips ? '✓' : '✗'}（clips=${clipCount}） ═══`)
   console.log(`  截图 → ${shotsDir}（人眼复核）`)
   if (!hasClips) exitCode = 1
 } catch (err) {

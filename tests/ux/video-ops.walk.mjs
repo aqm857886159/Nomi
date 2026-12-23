@@ -116,9 +116,9 @@ try {
     if (!ruler) return { sec: null, why: 'no visible ruler' }
     const ticks = Array.from(ruler.querySelectorAll('.workbench-timeline__ruler-tick')).map((t) => {
       const m = /translateX\(([-\d.]+)px\)/.exec(t.style.transform || '')
-      const label = (t.textContent || '').trim() // "m:ss"
-      const mm = /^(\d+):(\d+)$/.exec(label)
-      return m && mm ? { x: parseFloat(m[1]), sec: parseInt(mm[1], 10) * 60 + parseInt(mm[2], 10) } : null
+      const label = (t.textContent || '').trim() // "0:05.00"
+      const mm = /^(\d+):(\d+\.\d+)$/.exec(label)
+      return m && mm ? { x: parseFloat(m[1]), sec: Number(mm[1]) * 60 + Number(mm[2]) } : null
     }).filter(Boolean)
     if (ticks.length < 2) return { sec: null, why: 'few ticks' }
     const a = ticks[0], b = ticks[ticks.length - 1]
@@ -138,8 +138,9 @@ try {
   if (box) {
     await getWin().mouse.click(box.x + box.width * 0.4, box.y + box.height / 2)
     await getWin().waitForTimeout(600)
-    const afterClick = await getWin().locator('span.tabular-nums:visible', { hasText: /s \/ .*s/ }).first().textContent().catch(() => '')
-    const cur = Number((afterClick.split('/')[0] || '').replace(/[^\d.]/g, ''))
+    const afterClick = await getWin().locator('span.tabular-nums:visible', { hasText: /^\d+:\d+\.\d+ \/ \d+:\d+\.\d+$/ }).first().textContent().catch(() => '')
+    const [, minutes, seconds] = /^(\d+):(\d+\.\d+)/.exec(afterClick) ?? []
+    const cur = Number(minutes) * 60 + Number(seconds)
     check('点时间轴中间 → playhead 跳到该处（非回 0）', cur > 0.3, `current=${cur}s`)
   } else {
     check('点时间轴中间 → playhead 跳到该处（非回 0）', false, '找不到可见标尺')

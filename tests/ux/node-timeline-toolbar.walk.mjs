@@ -118,9 +118,9 @@ const action = (win, id) => node(win, id).locator(hasToolbar(id)
 const timeline = (win) => win.locator('.workbench-generation__timeline')
 // 片段编号是随机的，不带来源也不带帧号。核的是创作者看得见的：新的一段画的是哪张图、落在哪一帧。
 const addedClip = (win) => timeline(win).locator('[data-testid="timeline-clip"]:not([data-clip-id="baseline"])')
-const clipImage = (clip) => clip.locator('img.workbench-timeline-clip__thumb')
+const clipImage = (clip) => clip.locator('[data-clip-layer="picture"] img')
 async function startFrameOf(win, clip) {
-  const framePx = await timeline(win).locator('[data-clip-id="baseline"]').evaluate((el) => parseFloat(el.style.width) / 60)
+  const framePx = await timeline(win).locator('[data-clip-id="baseline"]').evaluate((el) => (parseFloat(el.style.width) + 1) / 60) // 每段少画 1px 当缝
   return Math.round(await clip.evaluate((el) => parseFloat(el.style.left)) / framePx)
 }
 const timelineMime = 'application/x-tapcanvas-generation-node'
@@ -172,7 +172,7 @@ async function freeImageTrackPoint(win, track) {
   const baselineRect = await baseline.boundingBox()
   const lane = await track.boundingBox()
   assert.ok(baselineRect && lane, 'A real baseline clip and track must establish drop geometry')
-  const scale = baselineRect.width / 60
+  const scale = (baselineRect.width + 1) / 60 // 每段少画 1px 当缝
   const frame = 75
   const targetPosition = { x: scale * (frame + 0.5), y: 24 }
   const hittable = await track.evaluate((el, point) => {

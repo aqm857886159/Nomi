@@ -1,10 +1,12 @@
 // 真窗口走查：时间轴上一眼看得懂。48 镜、三分钟、整条配乐（夹具 _longTimeline.mjs），照着屏幕答题：
 // 每段是哪一镜、多长、配乐从哪开始；再把片子放大到底、缩到一屏，任何宽度都不许写半个镜号、不许压到下一段。
-// 然后换一个空项目，从左边把第一镜拖进来。
+// 接着选中、裁剪、整轨静音、把面板拖矮再滚到底、改属性栏；换一个只有 3 镜的项目看默认高度；
+// 最后换一个空项目，从左边把第一镜拖进来，再拖一段 21 分钟的素材。
 // 零模型额度：隔离临时资料，仓库里的测试素材，屏外窗口。
 // 用法：pnpm run build && node tests/ux/timeline-look.walk.mjs [--out <截图目录>]
-//   环境：NOMI_WALK_LOCALE=zh-CN|en  NOMI_WALK_SCHEME=light|dark
+//   环境：NOMI_WALK_LOCALE=zh-CN|en  NOMI_WALK_SCHEME=light|dark  ONLY=long,three,empty（只看其中几个项目）
 import { expect } from './_assert.mjs'
+import { carryToLane } from './_carryToLane.mjs'
 import { LONG_SHOT_COUNT, longTimeline, MUTED_SHOT, shotClipId, SILENT_SHOTS } from './_longTimeline.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { LOCALE, snapTo, timelineProject } from './_timelineProject.mjs'
@@ -37,7 +39,7 @@ const readPanel = (panel) => panel.evaluate((root) => {
       kind: head.dataset.trackHead, ...box(head), text: head.textContent, name: head.querySelector('[aria-label]')?.getAttribute('aria-label') ?? '', mutePressed: head.querySelector('button')?.getAttribute('aria-pressed') ?? null,
     })),
     clips: [...root.querySelectorAll('[data-testid="timeline-clip"]')].map((clip) => {
-      const layer = (name) => { const element = clip.querySelector(`[data-clip-layer="${name}"]`); return element && { height: element.getBoundingClientRect().height, muted: element.dataset.muted, decoded: element.dataset.waveDecoded } }
+      const layer = (name) => { const element = clip.querySelector(`[data-clip-layer="${name}"]`); return element && { height: element.getBoundingClientRect().height, muted: element.dataset.muted, wave: element.dataset.wave } }
       const head = clip.querySelector('[data-clip-layer="head"]')
       const words = [...head.querySelectorAll(':scope > span')].map((span) => span.textContent)
       const name = head.querySelector(':scope > span')
@@ -52,6 +54,28 @@ const readPanel = (panel) => panel.evaluate((root) => {
     sourceWindows: root.querySelectorAll('[data-timeline-source-window]').length,
   }
 })
+/** 属性栏：名字折没折行、滑杆和读数有没有被裁、写着哪些时间。 */
+const readInspector = (win) => win.locator('aside:has([data-testid="preview-inspector-object"])').evaluate((aside) => {
+  const right = aside.getBoundingClientRect().left + aside.clientWidth
+  return {
+    width: aside.clientWidth, overflow: aside.scrollWidth - aside.clientWidth, text: aside.innerText,
+    labels: [...aside.querySelectorAll('section .grid > span:first-child')].map((label) => ({ text: label.textContent, lines: Math.round(label.getBoundingClientRect().height / Number.parseFloat(getComputedStyle(label).lineHeight)), cut: label.scrollWidth > label.clientWidth + 1 })),
+    outside: [...aside.querySelectorAll('section .grid *')].filter((element) => element.getBoundingClientRect().right > right + 0.5).map((element) => element.textContent || element.className),
+    source: aside.querySelector('[data-inspector-source-window]')?.textContent ?? '',
+  }
+})
+const brokenInspector = ({ overflow, labels, outside, text }) => [
+  ...labels.filter((label) => label.lines !== 1 || label.cut).map((label) => `「${label.text}」折成 ${label.lines} 行`),
+  labels.length ? '' : '一个名字都没读到', overflow > 0 ? `内容比栏宽 ${overflow}` : '', ...outside.map((what) => `伸出栏外：${what}`),
+  ...(text.match(/\d+(\.\d+)?\s?(秒|s)(?![a-z])/gi) ?? []).map((old) => `还有旧写法「${old}」`),
+].filter(Boolean)
+/** 没人拖过高度时：每一行都露得出来、不用上下滚，也不占过半屏。 */
+async function everyRowShows(win, panel) {
+  await until('没拖过高度：每一行都露得出来，不占过这一列的一半', async () => ({ ...await readPanel(panel), height: (await panel.boundingBox()).height, half: VIEWPORT.height / 2 }), ({ rows, view, height, half }) => [
+    ...rows.filter((row) => row.top + row.height > view.top + view.height + 0.5).map((row) => `${row.kind} 那一行露到 ${(view.top + view.height - row.top).toFixed(0)}/${row.height}`),
+    view.scrollHeight > view.clientHeight + 1 ? `还要上下滚 ${view.scrollHeight - view.clientHeight}` : '', height >= 299 && height <= half ? '' : `高 ${height}`,
+  ].filter(Boolean))
+}
 const press = async (panel, name) => { await panel.getByRole('button', { name }).first().click() }
 const FIT = /重置|看全片|reset|fit/i
 const ZOOM_IN = /放大时间轴|zoom timeline in/i
@@ -99,7 +123,9 @@ async function lookAtLongFilm() {
   const clipAt = (id) => panel.locator(`[data-testid="timeline-clip"][data-clip-id="${id}"]`)
   try {
     console.log('\n【开项目】')
-    await until('没拖过高度的人打开就是 300 高', async () => (await panel.boundingBox()).height, (height) => (Math.abs(height - 300) <= 1 ? [] : [`高 ${height}`]))
+    await everyRowShows(win, panel)
+    await expect(win.locator('.workbench-preview')).toContainText('0:00.00 / 3:00.00')
+    await until('属性栏（整片）名字都在一行里，时间只有 0:00.00 一种写法', () => readInspector(win), brokenInspector)
     await until('行的次序和今天一样：图片、画面、配乐、字幕、加一条', now, ({ rows }) => {
       const order = [...rows].sort((a, b) => a.top - b.top).map((row) => row.kind).join(' ')
       return order === 'image video audio text add' ? [] : [order]
@@ -108,7 +134,7 @@ async function lookAtLongFilm() {
       head.width === 64 ? '' : `${head.kind} 宽 ${head.width}`, head.text ? `${head.kind} 写着「${head.text}」` : '', head.name ? '' : `${head.kind} 没有名字`,
       (head.mutePressed !== null) === ['video', 'audio'].includes(head.kind) ? '' : `${head.kind} 的静音钮不对`,
     ]).filter(Boolean))
-    await until('整条片的波形都解出来了', now, ({ clips }) => clips.filter((clip) => clip.wave && clip.wave.decoded !== 'true').map((clip) => clip.id).concat(clips.filter((clip) => clip.wave).length === LONG_SHOT_COUNT - SILENT_SHOTS.length + 2 ? [] : [`有波形的 ${clips.filter((clip) => clip.wave).length} 段`]))
+    await until('整条片的波形都解出来了', now, ({ clips }) => clips.filter((clip) => clip.wave && clip.wave.wave !== 'drawn').map((clip) => clip.id).concat(clips.filter((clip) => clip.wave).length === LONG_SHOT_COUNT - SILENT_SHOTS.length + 2 ? [] : [`有波形的 ${clips.filter((clip) => clip.wave).length} 段`]))
     await until('三层高矮对：有声的画面 44、波形 20；没声轨的画面补满 64；图片 24；配乐名字 18、波形 26', now, ({ clips }) => clips.flatMap((clip) => {
       const silent = SILENT_SHOTS.some((number) => clip.id === shotClipId(number))
       const want = clip.type === 'audio' ? [18, null, 26] : clip.type === 'image' ? [20, 24, null] : silent ? [20, 64, null] : [20, 44, 20]
@@ -118,6 +144,7 @@ async function lookAtLongFilm() {
     await until('老的源素材色条没有了，播放头线宽 1.5，字幕高 24', now, ({ sourceWindows, playheadWidth, captions }) => [
       sourceWindows ? `色条 ${sourceWindows} 个` : '', playheadWidth === '1.5px' ? '' : playheadWidth, captions.length === 20 && captions.every((line) => line.height === 24) ? '' : '字幕高矮不对',
     ].filter(Boolean))
+    await until('只有第 8 镜写着静音，波形跟着变淡', now, ({ clips }) => clips.filter((clip) => clip.type !== 'image' && (clip.id === shotClipId(MUTED_SHOT)) !== (clip.wave?.muted === 'true')).map((clip) => clip.id))
     await snapTo(win, '01-open')
 
     console.log('\n【看全片】')
@@ -167,7 +194,8 @@ async function lookAtLongFilm() {
     ok(`照着图答得出：第 3 段是 ${third.words.join('，')}`)
     await until('放到最大能横着滚，标尺有半秒一格', now, ({ view, ruler }) => [view.scrollWidth > view.clientWidth ? '' : '滚不动', ruler.labels.some((label) => label.endsWith('.50')) ? '' : ruler.labels.join(' ')].filter(Boolean))
     await snapTo(win, '04-max')
-    return { app, win, panel, now, clipAt }
+    await workOnLongFilm({ win, panel, now, clipAt })
+    return app
   } catch (error) {
     await snapTo(win, '98-error-long').catch(() => {})
     await app.close().catch(() => {})
@@ -175,14 +203,160 @@ async function lookAtLongFilm() {
   }
 }
 
-const opened = []
+const tracksOf = (panel) => panel.locator('.workbench-timeline__tracks')
+/** 按住 (x, y) 拖过 (dx, dy)；`held` 在松手前看一眼。 */
+async function dragBy(win, { x, y }, dx, dy, held) {
+  await win.mouse.move(x, y)
+  await win.mouse.down()
+  for (let step = 1; step <= 8; step += 1) await win.mouse.move(x + (dx * step) / 8, y + (dy * step) / 8)
+  await held?.()
+  await win.mouse.up()
+}
+const center = async (locator) => { const box = await locator.boundingBox(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 } }
+
+async function workOnLongFilm({ win, panel, now, clipAt }) {
+  const away = () => win.mouse.move(5, 5)
+  const read = async (id) => (await now()).clips.find((clip) => clip.id === id)
+  await tracksOf(panel).evaluate((tracks) => { tracks.scrollLeft = 0 })
+
+  console.log('\n【放大着往右滚】')
+  const long = await read(shotClipId(3))
+  await tracksOf(panel).evaluate((tracks, by) => { tracks.scrollLeft += by }, long.left - (await tracksOf(panel).boundingBox()).x + 120)
+  await until('第 3 镜的开头滚出去了，镜号还贴在左边看得见', now, ({ view, clips }) => {
+    const clip = clips.find((item) => item.id === shotClipId(3))
+    return clip.left < view.left + 72 && clip.nameBox.left >= view.left + 72 && clip.words.join(' ').includes(shotWord(3)) ? [] : [JSON.stringify(clip.nameBox)]
+  })
+  await snapTo(win, '05-scrolled')
+
+  console.log('\n【选中和靠近】')
+  await press(panel, FIT)
+  await tracksOf(panel).evaluate((tracks) => { tracks.scrollLeft = 0 })
+  for (let step = 0; step < 7; step += 1) await press(panel, ZOOM_IN)
+  await clipAt(shotClipId(3)).click()
+  await away()
+  await until('选中：两边把手都亮，各 8 宽', () => read(shotClipId(3)), ({ handles }) => handles.filter((handle) => !handle.shown || handle.width !== 8).map((handle) => JSON.stringify(handle)))
+  for (const [side, at] of [['左', 0.2], ['右', 0.8]]) {
+    const box = await clipAt(shotClipId(4)).boundingBox()
+    await win.mouse.move(box.x + box.width * at, box.y + 40)
+    await until(`没选中的一段，指针靠近${side}边只亮${side}边`, () => read(shotClipId(4)), ({ handles }) => (handles[0].shown === (side === '左') && handles[1].shown === (side === '右') ? [] : [JSON.stringify(handles)]))
+  }
+  await clipAt(shotClipId(MUTED_SHOT)).scrollIntoViewIfNeeded()
+  await expect(clipAt(shotClipId(MUTED_SHOT)).locator('[data-clip-layer="head"] .tabler-icon-volume-off')).toBeVisible()
+  ok('第 8 镜的名字条上有静音图标')
+
+  console.log('\n【裁剪】')
+  await tracksOf(panel).evaluate((tracks) => { tracks.scrollLeft = 0 })
+  const edge = await clipAt(shotClipId(3)).locator('.workbench-timeline-clip__handle--right').boundingBox()
+  await dragBy(win, { x: edge.x + 2, y: edge.y + 40 }, -40, 0, async () => {
+    await expect(clipAt(shotClipId(3)).locator('.workbench-timeline-clip__trim-tag')).toHaveText(/^0:0[0-3]\.\d\d\u3000\u22120:0\d\.\d\d$/, { timeout })
+    await snapTo(win, '06-trimming')
+  })
+  ok('裁剪时写着裁完多长、少了多少')
+  await win.keyboard.press('Meta+z')
+  await until('撤销一次就回到 0:03.80', () => read(shotClipId(3)), ({ words }) => (words.join(' ').includes('0:03.80') ? [] : words))
+
+  console.log('\n【属性栏】')
+  await clipAt(shotClipId(3)).click()
+  await until('选中一段：名字都在一行里，没有东西伸出栏外', () => readInspector(win), brokenInspector)
+  await until('写着这一段用了素材的哪一截', () => readInspector(win), ({ source }) => (source === '0:00.00 – 0:03.80' ? [] : [source]))
+  const zoomSlider = win.locator('aside:has([data-testid="preview-inspector-object"])').getByRole('slider', { name: EN ? 'Scale' : '缩放' })
+  const before = await zoomSlider.getAttribute('aria-valuenow')
+  await dragBy(win, await center(zoomSlider), 24, 0)
+  await until('缩放滑杆拖得动', () => zoomSlider.getAttribute('aria-valuenow'), (value) => (value !== before ? [] : [`还是 ${value}`]))
+  await snapTo(win, '07-inspector')
+  await clipAt(shotClipId(3)).click()
+  await win.keyboard.press('Meta+z')
+  await until('拖一次滑杆只要撤销一次', () => zoomSlider.getAttribute('aria-valuenow'), (value) => (value === before ? [] : [`撤销后是 ${value}，原来 ${before}`]))
+
+  console.log('\n【整轨静音】')
+  const mute = panel.locator('[data-track-head="video"] button')
+  await mute.click()
+  await away()
+  await until('按一下：钮按下去了，整轨的波形都变淡', now, ({ heads, clips }) => [heads.find((head) => head.kind === 'video').mutePressed === 'true' ? '' : '钮没按下', ...clips.filter((clip) => clip.type === 'video' && clip.wave && clip.wave.muted !== 'true').map((clip) => clip.id)].filter(Boolean))
+  await snapTo(win, '08-muted')
+  await win.keyboard.press('Meta+z')
+  await until('撤销：只剩第 8 镜静音', now, ({ clips }) => clips.filter((clip) => clip.type === 'video' && clip.wave && (clip.wave.muted === 'true') !== (clip.id === shotClipId(MUTED_SHOT))).map((clip) => clip.id))
+
+  console.log('\n【拖高拖矮】')
+  const seam = async () => { const box = await panel.boundingBox(); return { x: box.x + box.width / 2, y: box.y } }
+  await dragBy(win, await seam(), 0, 170)
+  await tracksOf(panel).evaluate((tracks) => { tracks.scrollTop = tracks.scrollHeight })
+  await until('拖矮再滚到底：标尺和行头还钉着，最后一行看得全', now, ({ view, ruler, rows, heads }) => {
+    const last = rows.reduce((low, row) => (row.top > low.top ? row : low))
+    return [
+      view.scrollHeight > view.clientHeight + 20 ? '' : '没矮下去', Math.abs(ruler.top - view.top) <= 1 ? '' : `标尺在 ${ruler.top - view.top}`,
+      last.top + last.height <= view.top + view.height + 1 ? '' : `${last.kind} 只露半行`, ...heads.filter((head) => Math.abs(head.left - view.left) > 1).map((head) => `${head.kind} 行头跑了`),
+    ].filter(Boolean)
+  })
+  await snapTo(win, '09-short')
+  await dragBy(win, await seam(), 0, -600)
+  await until('往上拖到头：不过这一列的一半，画面还有 260', async () => ({ panel: await panel.boundingBox(), stage: await win.locator('#editing-surface-stage-row').boundingBox() }), ({ panel: box, stage }) => (box.height <= (box.height + stage.height) / 2 + 1 && stage.height >= 260 && box.height > 300 ? [] : [`时间轴 ${box.height}，画面 ${stage.height}`]))
+  await snapTo(win, '10-tall')
+}
+
+async function lookAtThreeShots() {
+  const { app, win, panel } = await timelineProject('timeline-look-three', (projectRoot) => longTimeline({ projectId: 'timeline-look-three', projectRoot, locale: LOCALE, shotCount: 3 }), [], VIEWPORT).open('[data-track-type="video"]')
+  try {
+    console.log('\n【只有 3 镜】')
+    await everyRowShows(win, panel)
+    await until('没有图片就没有图片那一行；三镜都写着镜号和时长', () => readPanel(panel), ({ rows, clips }) => [
+      rows.some((row) => row.kind === 'image') ? '空的图片行还占着' : '',
+      ...clips.filter((clip) => clip.type === 'video' && clip.mode !== 'full').map((clip) => `${clip.id} 只写了 ${clip.words.join(' ')}`),
+    ].filter(Boolean))
+    await until('波形都解出来了', () => readPanel(panel), ({ clips }) => clips.filter((clip) => clip.wave?.wave !== 'drawn').map((clip) => clip.id))
+    await snapTo(win, '11-three-shots')
+    return app
+  } catch (error) {
+    await snapTo(win, '98-error-three').catch(() => {})
+    await app.close().catch(() => {})
+    throw error
+  }
+}
+
+async function dragIntoEmpty() {
+  const { app, win, panel } = await timelineProject('timeline-look-empty', (projectRoot) => longTimeline({ projectId: 'timeline-look-empty', projectRoot, locale: LOCALE, shotCount: 2, onTimeline: false }), [], VIEWPORT).open('[data-timeline-ruler]')
+  const now = () => readPanel(panel)
+  const card = (number) => win.locator(`[data-testid="preview-source-shot"][data-node-id="node-${number}"]:visible`).first()
+  const carry = (number) => carryToLane(win, card(number), panel, { timeout })
+  try {
+    console.log('\n【空项目拖第一镜进来】')
+    await until('空着的行一条都不占位置', now, ({ rows }) => rows.filter((row) => row.kind !== 'add').map((row) => row.kind))
+    await carry(1)
+    await until('拎着的时候只亮出画面那一行', now, ({ rows }) => (rows.filter((row) => row.kind !== 'add').map((row) => row.kind).join(' ') === 'video' ? [] : [rows.map((row) => row.kind).join(' ')]))
+    await expect(panel.locator('[data-timeline-track-feedback]').first()).toHaveText(EN ? /0:00\.00/ : '放到 0:00.00', { timeout })
+    ok('写着会放到 0:00.00')
+    await snapTo(win, '12-carrying')
+    const out = await center(card(1))
+    await win.mouse.move(out.x, out.y, { steps: 6 })
+    await until('拎出去：亮出来的那一行收回去', now, ({ rows }) => rows.filter((row) => row.kind !== 'add').map((row) => row.kind))
+    await win.mouse.up()
+    await carry(1)
+    await win.mouse.up()
+    await until('松手：第一镜从头开始，写着镜号和时长', now, ({ view, clips }) => (clips.length === 1 && Math.abs(clips[0].left - view.left - 72) <= 1 && clips[0].words.join(' ').includes(shotWord(1)) && clips[0].words.includes('0:08.00') ? [] : [JSON.stringify(clips.map((clip) => clip.words))]))
+
+    console.log('\n【21 分钟的素材】')
+    await carry(2)
+    await win.mouse.up()
+    await until('接在后面；留着声音那一层，不画线', now, ({ clips }) => (clips.length === 2 && clips.some((clip) => clip.wave?.wave === 'unreadable') ? [] : [JSON.stringify(clips.map((clip) => clip.wave))]))
+    await panel.locator('[data-testid="timeline-clip"]').last().hover()
+    await expect(win.getByRole('tooltip').first()).toContainText(EN ? 'Couldn’t draw the waveform. Sound still plays.' : '波形没读出来，声音照常播', { timeout })
+    ok('停上去说：波形没读出来，声音照常播')
+    await snapTo(win, '13-endless')
+    return app
+  } catch (error) {
+    await snapTo(win, '98-error-empty').catch(() => {})
+    await app.close().catch(() => {})
+    throw error
+  }
+}
+
+const only = process.env.ONLY?.split(',')
 try {
-  const film = await lookAtLongFilm()
-  opened.push(film.app)
+  for (const [name, look] of [['long', lookAtLongFilm], ['three', lookAtThreeShots], ['empty', dragIntoEmpty]]) {
+    if (!only || only.includes(name)) await (await look()).close()
+  }
   console.log('\n✅ 时间轴一眼看得懂，走查通过')
 } catch (error) {
   console.error(`\n❌ ${error.message}`)
   process.exitCode = 1
-} finally {
-  for (const app of opened) await app.close().catch(() => {})
 }

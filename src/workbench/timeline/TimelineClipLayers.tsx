@@ -1,9 +1,11 @@
 import React, { type JSX } from 'react'
 import { IconVolumeOff } from '@tabler/icons-react'
+import useSWRImmutable from 'swr/immutable'
 import { cn } from '../../utils/cn'
 import { NomiImage } from '../../design/media'
 import { ICON_TIERS } from '../../design/iconTiers'
 import { useFilmstrip } from '../../media/useFilmstrip'
+import { readVideoHasSound } from '../../media/videoDurationProbe'
 import { AudioPeakWaveform, useAudioPeaks } from '../generationCanvas/nodes/render/AudioPeakWaveform'
 import type { TimelineClipName } from '../generation/list/storyboardLabels'
 import { clipVisibleFrames } from './kernel/timelineGeometry'
@@ -23,19 +25,33 @@ type LayerProps = {
 
 /** 波形每秒取多少个点：再密肉眼也分不出。 */
 const PEAKS_PER_SECOND = 24
-/** 更长的素材整个解开要占几百兆内存，不解，画平线。 */
+/** 更长的素材整个解开要占几百兆内存，不解，也就不画线。 */
 const LONGEST_DECODED_SECONDS = 20 * 60
 
-/** 这一段有没有声音可画。视频要真解出声音才算有；还没解完、没有声轨都不留空条。 */
-export function useClipSound(clip: TimelineClip, fps: number): { barCount: number; decoded: boolean; audible: boolean } {
+/**
+ * 这一段的声音画成什么：
+ * · `none` 不留声音那一层（图片、没有声轨的视频；视频还没读完也先不留）；
+ * · `reading` 配乐还没读完，先留着底；
+ * · `drawn` 画波形，真静音是一条平线；
+ * · `unreadable` 有声音但波形没读出来（太长没解、解不了），留着底、不画线，停上去说一句。
+ */
+type ClipSound = { barCount: number; wave: 'none' | 'reading' | 'drawn' | 'unreadable' }
+
+export function useClipSound(clip: TimelineClip, fps: number): ClipSound {
   const seconds = clip.frameCount / fps
   const barCount = Math.max(8, Math.round(seconds * PEAKS_PER_SECOND))
+  const url = clip.type === 'image' ? '' : clip.url || ''
   const tooLong = seconds > LONGEST_DECODED_SECONDS
-  const decoded = Boolean(useAudioPeaks(clip.type === 'image' || tooLong ? '' : clip.url || '', barCount)?.decoded)
-  return { barCount, decoded, audible: clip.type === 'audio' || decoded || (clip.type === 'video' && tooLong) }
+  const decoded = useAudioPeaks(tooLong ? '' : url, barCount)
+  const peaks = tooLong ? null : decoded
+  // 视频画不出波形，可能只是没有声轨：问过放得出声音才留那一层。
+  const hasSound = useSWRImmutable(clip.type === 'video' && url && peaks === null ? (['video-has-sound', url] as const) : null, ([, source]) => readVideoHasSound(source)).data
+  if (peaks) return { barCount, wave: 'drawn' }
+  if (clip.type === 'audio') return { barCount, wave: peaks === null ? 'unreadable' : 'reading' }
+  return { barCount, wave: hasSound ? 'unreadable' : 'none' }
 }
 
-export function TimelineClipWave({ clip, left, width, height, barCount, decoded }: LayerProps & { barCount: number; decoded: boolean }): JSX.Element {
+export function TimelineClipWave({ clip, left, width, height, sound }: LayerProps & { sound: ClipSound }): JSX.Element {
   const slice = useVisibleSlice(left, width)
   const muted = clip.audio?.muted === true
   const at = (px: number) => (clip.offsetStartFrame + (px / width) * clipVisibleFrames(clip)) / Math.max(1, clip.frameCount)
@@ -44,12 +60,12 @@ export function TimelineClipWave({ clip, left, width, height, barCount, decoded 
       className={cn('absolute inset-x-0 bottom-0', muted ? 'text-nomi-ink-30' : clip.type === 'audio' ? 'text-workbench-audio-wave' : 'text-workbench-video-wave')}
       style={{ height }}
       data-clip-layer="wave"
-      data-wave-decoded={decoded}
+      data-wave={sound.wave}
       data-muted={muted}
     >
-      {slice.to > slice.from ? (
+      {sound.wave === 'drawn' && slice.to > slice.from ? (
         <div className="absolute inset-y-0" style={{ left: slice.from }}>
-          <AudioPeakWaveform variant="strip" audioUrl={decoded ? clip.url || '' : ''} barCount={barCount} from={at(slice.from)} to={at(slice.to)} width={slice.to - slice.from} height={height} />
+          <AudioPeakWaveform variant="strip" audioUrl={clip.url || ''} barCount={sound.barCount} from={at(slice.from)} to={at(slice.to)} width={slice.to - slice.from} height={height} />
         </div>
       ) : null}
     </div>

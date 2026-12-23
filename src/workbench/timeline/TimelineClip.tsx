@@ -4,17 +4,15 @@ import { useTranslation } from 'react-i18next'
 import { cn } from '../../utils/cn'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../design/tooltip'
 import { useWorkbenchStore } from '../workbenchStore'
-import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
-import { storyboardLabelSource, timelineClipName } from '../generation/list/storyboardLabels'
 import { clipVisibleFrames, frameToPixel, pixelToFrame } from './kernel/timelineGeometry'
 import { buildSnapPoints, heldSnap, resolveSnap, pixelThresholdToFrames, snapLabel, type SnapResult } from './snapping'
-import { clipSourceNode } from './clipSource'
 import type { TimelineClip as TimelineClipData } from './timelineTypes'
 import { TimelineClipHead, TimelineClipPicture, TimelineClipWave, useClipSound } from './TimelineClipLayers'
 import { CLIP_HANDLES_MIN_WIDTH, fullClipName } from './timelineClipFace'
 import { TIMELINE_CLIP_LAYERS, TIMELINE_ROW_HEIGHT, TIMELINE_SEAM_ROW } from './timelinePanelBounds'
 import { useTimelineEditSession } from './timelineGesture'
 import { timelineTimecodePrecise } from './timelineTimecode'
+import { useTimelineClipName } from './useTimelineClipName'
 
 type TimelineClipProps = {
   clip: TimelineClipData
@@ -47,10 +45,7 @@ function TimelineClip({ clip, transitionLaneRows = 0 }: TimelineClipProps): JSX.
   const lastSnapLabelRef = React.useRef<string | null>(null)
   const didDragRef = React.useRef(false)
 
-  // 来自分镜镜头的片段叫分镜号（「镜 03」/「<分镜名> · 镜 03」），与画布、列表、Agent 同一个名字。
-  const sourceNode = useGenerationCanvasStore((state) => clipSourceNode(clip, state.nodes))
-  const designs = useWorkbenchStore((state) => state.storyboardDesignsByDocumentId)
-  const name = timelineClipName(clip, sourceNode, storyboardLabelSource(designs), t)
+  const name = useTimelineClipName(clip)
   const fullName = fullClipName(name)
   const sound = useClipSound(clip, fps)
 
@@ -178,8 +173,14 @@ function TimelineClip({ clip, transitionLaneRows = 0 }: TimelineClipProps): JSX.
   const width = Math.max(1, frameToPixel(clipVisibleFrames(clip), scale) - 1)
   const layers = TIMELINE_CLIP_LAYERS[clip.type]
   const height = TIMELINE_ROW_HEIGHT[clip.type]
-  const waveHeight = sound.audible ? layers.wave : 0
+  const waveHeight = sound.wave === 'none' ? 0 : layers.wave
   const showHandles = width >= CLIP_HANDLES_MIN_WIDTH
+  // 停上去：哪一镜、多长；全名；波形没读出来时说一声。
+  const hint = [
+    `${name.shot ? fullClipName({ ...name, title: '' }) : name.title}　${duration}`,
+    name.shot && name.title,
+    sound.wave === 'unreadable' && !clip.audio?.muted && t('generationCommon.audio.waveformUnreadable'),
+  ].filter(Boolean).join('\n')
   const layer = { clip, left, width }
 
   // 把手看得见的那条宽 8，能抓的地方每侧 16；窄段各让出三分之一，中间留给点选和拖动。
@@ -281,7 +282,7 @@ function TimelineClip({ clip, transitionLaneRows = 0 }: TimelineClipProps): JSX.
         style={width < 15 ? { borderRadius: Math.max(1.5, width / 3) } : undefined}
       >
         {layers.picture ? <TimelineClipPicture {...layer} top={layers.head} height={height - layers.head - waveHeight} /> : null}
-        {waveHeight > 0 ? <TimelineClipWave {...layer} height={waveHeight} barCount={sound.barCount} decoded={sound.decoded} /> : null}
+        {waveHeight > 0 ? <TimelineClipWave {...layer} height={waveHeight} sound={sound} /> : null}
         <TimelineClipHead {...layer} height={layers.head} name={name} duration={duration} selected={isSelected} />
         {handle('left')}
         {handle('right')}
@@ -313,7 +314,7 @@ function TimelineClip({ clip, transitionLaneRows = 0 }: TimelineClipProps): JSX.
       ) : null}
     </div>
     </TooltipTrigger>
-    <TooltipContent side="bottom" align="start">{`${name.shot ? fullClipName({ ...name, title: '' }) : name.title}　${duration}\n${name.shot && name.title}`.trim()}</TooltipContent>
+    <TooltipContent side="bottom" align="start">{hint}</TooltipContent>
     </Tooltip>
   )
 }

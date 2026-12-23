@@ -58,7 +58,6 @@ export const zhTimelineEditor = {
   clip: {
     resizeStart: '调整片段起点',
     resizeEnd: '调整片段终点',
-    sourceWindow: '源素材第 {{start}}–{{end}} 帧 · 左裁 {{left}} 帧 · 右裁 {{right}} 帧',
   },
   // Agent 编辑计划的逐条摘要：用户读秒和片段名，帧和 id 只进 tooltip（合同 §2.8）。
   agentPlan: {
@@ -120,20 +119,16 @@ export const zhTimelineEditor = {
     },
   },
   track: {
-    mute: '静音轨道', unmute: '取消轨道静音', muteShortcut: '静音轨道', unmuteShortcut: '取消轨道静音', muteEmpty: '这条轨还是空的，没有声音可以静音',
-    unavailable: '这里暂时不能放置素材',
+    mute: '静音轨道', unmute: '取消轨道静音', muteShortcut: '静音轨道', unmuteShortcut: '取消轨道静音',
     placeAt: '放到 {{timecode}}',
-    // rail*Label = 轨道左侧固定宽标签列（--workbench-timeline-label-width，132px，标尺/播放头都按它对齐）
-    //   里显示的短名，几何约束：必须塞得进这列，不能靠加宽列来容纳（那会牵动整条轴的内容起点与标尺对齐）。
-    // *Label（不带 rail 前缀）= 句子里用的描述名（如 wrongType「…需要放到{{track}}」），要读得通顺。
-    //   中文两者恰好同字；英文分开——rail 用 Images/Videos/Audio（进得了 132px 列），句子用 Image track/… 更自然。
+    // rail*Label = 轨道头图标的名字（悬停和读屏用，屏上不写字）；
+    // *Label = 句子里用的描述名（如 wrongType「…需要放到{{track}}」），要读得通顺。
     railImageLabel: '图片',
     railVideoLabel: '视频',
     railAudioLabel: '配乐',
     imageLabel: '图片轨',
     videoLabel: '视频轨',
     audioLabel: '音频轨',
-    genericLabel: '对应轨道',
     wrongType: '这个素材需要放到{{track}}',
   },
   snap: {
@@ -146,7 +141,6 @@ export const zhTimelineEditor = {
   secondary: {
     addCaption: '添加字幕',
     caption: '字幕',
-    overlay: '叠加层',
     addMusic: '添加配乐',
     music: '配乐',
   },
@@ -222,7 +216,6 @@ export const enTimelineEditor = {
   clip: {
     resizeStart: 'Adjust clip start',
     resizeEnd: 'Adjust clip end',
-    sourceWindow: 'Source frames {{start}}–{{end}} · {{left}} trimmed left · {{right}} trimmed right',
   },
   agentPlan: {
     move: '{{clip}}: move to {{time}}',
@@ -283,10 +276,9 @@ export const enTimelineEditor = {
     },
   },
   track: {
-    mute: 'Mute track', unmute: 'Unmute track', muteShortcut: 'Mute track', unmuteShortcut: 'Unmute track', muteEmpty: 'This track is empty — there is no audio to mute',
-    unavailable: 'This asset cannot be placed here yet',
+    mute: 'Mute track', unmute: 'Unmute track', muteShortcut: 'Mute track', unmuteShortcut: 'Unmute track',
     placeAt: 'Place at {{timecode}}',
-    // rail*Label: short names for the fixed-width rail column (132px); must fit without widening it.
+    // rail*Label: names of the track-head icons (tooltip and screen readers only, never drawn).
     // *Label (no rail prefix): descriptive names used inside sentences (e.g. wrongType), kept readable.
     railImageLabel: 'Images',
     railVideoLabel: 'Videos',
@@ -294,7 +286,6 @@ export const enTimelineEditor = {
     imageLabel: 'Image track',
     videoLabel: 'Video track',
     audioLabel: 'Audio track',
-    genericLabel: 'matching track',
     wrongType: 'This asset belongs on the {{track}}',
   },
   snap: {
@@ -307,7 +298,6 @@ export const enTimelineEditor = {
   secondary: {
     addCaption: 'Add subtitle',
     caption: 'Subtitles',
-    overlay: 'Overlay',
     addMusic: 'Add music',
     music: 'Music',
   },

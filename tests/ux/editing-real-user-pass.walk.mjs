@@ -242,7 +242,7 @@ try {
   await expectVisible(timelinePanel, '剪辑面时间轴没出现')
   await win.waitForTimeout(600)
   await snap('01-opened-empty-timeline')
-  note('第一眼', '时间轴是空的，四条轨都在，空轨收成窄条不占地方——但要不要「先干什么」全靠自己猜，没有一句引导。')
+  note('第一眼', '时间轴是空的，只剩「加配乐、加字幕」那一行——但要不要「先干什么」全靠自己猜，没有一句引导。')
 
   // ══ 第 2 步：空音频轨时，整片属性里的「配乐音量」必须是禁用+说明，而不是拖得动却没用 ══
   const inspectorPanel = win.getByTestId('editing-surface-inspector')
@@ -255,10 +255,11 @@ try {
   }
   await showInspector()
   const musicSlider = inspector.locator('[data-inspector-music-volume="true"]')
+  const musicSliderOff = async () => await musicSlider.getAttribute('data-disabled') === 'true'
   await expectVisible(musicSlider, '整片态没有「配乐音量」')
   check('空音频轨时「配乐音量」禁用并说明为什么（不再是拖得动却不生效的死滑杆）',
-    await musicSlider.isDisabled() && /还没有配乐/.test(await musicSlider.getAttribute('title') ?? ''),
-    `disabled=${await musicSlider.isDisabled()} title=${await musicSlider.getAttribute('title')}`)
+    await musicSliderOff() && /还没有配乐/.test(await musicSlider.getAttribute('title') ?? ''),
+    `disabled=${await musicSliderOff()} title=${await musicSlider.getAttribute('title')}`)
 
   // ══ 第 3 步：AI 拼片 —— 三个镜头按镜序落轨 ═══════════════════════════════════════
   await clickOrFail(timelinePanel.getByRole('button', { name: 'AI 拼片', exact: true }).first(), 'AI 拼片')
@@ -473,17 +474,17 @@ try {
   await snap('08-context-menu-and-ripple')
   note('右键', '八项全是动词，读得懂；⇧⌫ 终于和菜单上写的一致了。')
 
-  // ══ 第 10 步：空轨右键「从素材库添加…」要真的把左栏切到素材页 ═══════════════════════
-  // 空的图片轨是真正的轨道行（带 data-track-id）；叠加层那条虚线不是轨道，右键它没有菜单。
-  const emptyTrackLane = timelinePanel.locator('[data-track-type="image"]').first()
-  await emptyTrackLane.click({ button: 'right', position: { x: 260, y: 12 } })
+  // ══ 第 10 步：轨道空白处右键「从素材库添加…」要真的把左栏切到素材页 ═══════════════════
+  // 空着的行不出现，所以在画面那一行的片尾后面右键。
+  const lastClip = await timelinePanel.locator('[data-testid="timeline-clip"]').last().boundingBox()
+  await win.mouse.click(lastClip.x + lastClip.width + 40, lastClip.y + lastClip.height / 2, { button: 'right' })
   const trackMenu = win.locator('[role="menu"]').last()
-  await expectVisible(trackMenu, '空轨右键菜单没打开')
+  await expectVisible(trackMenu, '轨道空白处右键菜单没打开')
   await clickOrFail(trackMenu.getByRole('menuitem', { name: /从素材库添加/ }), '从素材库添加…')
   const assetsTab = win.locator('.workbench-preview-source [role="tab"]').nth(1)
   await expect.poll(async () => assetsTab.getAttribute('aria-selected'),
     { message: '「从素材库添加…」没有把左栏切到素材页', timeout: DEFAULT_TIMEOUT_MS }).toBe('true')
-  check('空轨右键「从素材库添加…」真的把左栏切到素材页（原来点了没反应）', true)
+  check('轨道空白处右键「从素材库添加…」真的把左栏切到素材页（原来点了没反应）', true)
   await snap('09-assets-tab')
 
   // ══ 第 11 步：配乐进音频轨 → 轨道头静音 → 配乐音量滑杆解禁并写盘 ══════════════════
@@ -515,8 +516,9 @@ try {
   await expect(inspector.locator('[data-testid="preview-inspector-object"]'),
     '点轨道空白处应当取消选中、回到整片属性').toHaveAttribute('data-object-type', 'film')
   check('点轨道空白处能取消选中、回到整片属性（原来选中后再也回不去）', true)
-  check('有了配乐之后「配乐音量」不再禁用', !(await musicSlider.isDisabled()))
-  await musicSlider.fill('-12')
+  check('有了配乐之后「配乐音量」不再禁用', !(await musicSliderOff()))
+  await musicSlider.getByRole('slider').focus()
+  for (let step = 0; step < 12; step++) await win.keyboard.press('ArrowLeft')
   await expect.poll(async () => ((await persisted()).tracks.find((track) => track.id === 'audioTrack')?.clips ?? [])[0]?.audio?.gainDb ?? null,
     { message: '「配乐音量」滑杆没有写进 clip.audio', timeout: DEFAULT_TIMEOUT_MS }).toBe(-12)
   check('「配乐音量」滑杆真的改配乐音量（原来它连 onChange 都没有）', true)
@@ -589,7 +591,7 @@ try {
   // 导出参数在整片态，先点空白处取消字幕的选中。
   await clickTimelineBlank(win)
   await expect(inspector.locator('[data-testid="preview-inspector-object"]')).toHaveAttribute('data-object-type', 'film')
-  await clickOrFail(inspector.getByLabel('导出分辨率'), '打开导出分辨率下拉')
+  await clickOrFail(inspector.getByLabel('分辨率', { exact: true }), '打开导出分辨率下拉')
   await clickOrFail(win.getByRole('option', { name: '720p' }).first(), '把导出分辨率选成 720p')
   const exportedBefore = Date.now()
   await clickOrFail(win.locator('[data-shell-topbar] [aria-label="导出 MP4"]').first(), '导出 MP4（720p）')
@@ -639,7 +641,7 @@ try {
 
   // 1080p 再导一次，验分辨率真的跟着属性面板走
   await clickTimelineBlank(win)
-  await clickOrFail(inspector.getByLabel('导出分辨率'), '打开导出分辨率下拉')
+  await clickOrFail(inspector.getByLabel('分辨率', { exact: true }), '打开导出分辨率下拉')
   await clickOrFail(win.getByRole('option', { name: '1080p' }).first(), '把导出分辨率改成 1080p')
   const exported1080Before = Date.now()
   await clickOrFail(win.locator('[data-shell-topbar] [aria-label="导出 MP4"]').first(), '导出 MP4（1080p）')

@@ -121,7 +121,7 @@ function makeKit(win, panel, point) {
   const box = (loc) => loc.boundingBox()
   const center = (b) => ({ x: b.x + b.width / 2, y: b.y + b.height / 2 })
   // 每帧多少像素：用一段没裁过的片段的宽度反算（不读 store，只看屏幕上看得到的）。
-  const pxPerFrame = async (index) => (await box(clipLoc(index))).width / (spansOf(point)[index - 1][1] - spansOf(point)[index - 1][0])
+  const pxPerFrame = async (index) => ((await box(clipLoc(index))).width + 1) / (spansOf(point)[index - 1][1] - spansOf(point)[index - 1][0])
   const shot = (name) => win.screenshot({ path: path.join(SHOT_DIR, `${LOCALE}-${SCHEME}-${point}-${name}.png`) })
   return { point, win, panel, clipLoc, box, center, pxPerFrame, shot }
 }

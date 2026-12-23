@@ -6,6 +6,7 @@ import { cn } from '../../utils/cn'
 import { NomiImage } from '../../design/media'
 import { useWorkbenchStore } from '../workbenchStore'
 import { resolveActiveClipsAtFrame } from './timelineMath'
+import { timelineTimecodePrecise } from './timelineTimecode'
 import type { TimelineState } from './timelineTypes'
 import { useVideoPlaybackHeal } from '../../media/useVideoPlaybackHeal'
 import { usePreviewVideoPlayheadSync } from '../preview/usePreviewVideoPlayheadSync'
@@ -88,7 +89,7 @@ function TimelineMiniPreviewLive({ onCollapse }: { onCollapse: () => void }): JS
     syncPlayback,
   })
 
-  const timecode = `${(playheadFrame / Math.max(1, fps)).toFixed(1)}s`
+  const timecode = timelineTimecodePrecise(playheadFrame, fps)
 
   return (
     <div

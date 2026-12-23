@@ -1,5 +1,5 @@
 import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
-import type { AssetKind } from '../assets/assetTypes'
+import type { AssetRef } from '../assets/assetTypes'
 import { buildClipFromGenerationNode } from '../generationCanvas/model/buildClipFromGenerationNode'
 import { DEFAULT_DURATION_SECONDS } from './buildClipFromAssetRef'
 import type { TimelineClipType } from './timelineTypes'
@@ -31,10 +31,10 @@ export function readTimelineIncoming(types: readonly string[]): TimelineIncoming
   return null
 }
 
-/** 从素材库拖出去：图片铺多长是定好的，视频和配乐要松手后读文件才知道。 */
-export function markTimelineIncomingAsset(data: DataTransfer, kind: AssetKind): void {
+/** 从素材库拖出去：图片铺多长是定好的；视频和配乐存着时长就用它，没存的要松手后读文件才知道。 */
+export function markTimelineIncomingAsset(data: DataTransfer, { kind, durationSeconds }: Pick<AssetRef, 'kind' | 'durationSeconds'>): void {
   if (kind === 'model3d') return
-  markTimelineIncoming(data, { kind, ...(kind === 'image' ? { seconds: DEFAULT_DURATION_SECONDS.image } : {}) })
+  markTimelineIncoming(data, { kind, seconds: kind === 'image' ? DEFAULT_DURATION_SECONDS.image : durationSeconds })
 }
 
 /** 把一个生成好的镜头拖出去：发起这种拖拽都走这里。 */

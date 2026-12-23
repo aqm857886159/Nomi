@@ -9089,17 +9089,23 @@
       "reviewBy": "2027-01-19",
       "paths": [
         "src/workbench/timeline/TimelineClip.tsx",
+        "src/workbench/timeline/TimelineClipLayers.tsx",
         "src/workbench/timeline/TimelineContextMenu.tsx",
         "src/workbench/timeline/TimelineMiniPreview.tsx",
         "src/workbench/timeline/TimelinePanel.tsx",
         "src/workbench/timeline/TimelineResizeHandle.tsx",
+        "src/workbench/timeline/TimelineRuler.tsx",
         "src/workbench/timeline/TimelineSeamHandle.tsx",
         "src/workbench/timeline/TimelineSecondaryAddRow.tsx",
         "src/workbench/timeline/TimelineShortcutsDialog.tsx",
         "src/workbench/timeline/TimelineTextTrack.tsx",
         "src/workbench/timeline/TimelineTrack.tsx",
+        "src/workbench/timeline/TimelineTrackHead.tsx",
+        "src/workbench/timeline/timelineClipFace.ts",
         "src/workbench/timeline/timelinePanelBounds.ts",
-        "src/workbench/timeline/timelineShortcuts.ts"
+        "src/workbench/timeline/timelineShortcuts.ts",
+        "src/workbench/timeline/timelineViewport.ts",
+        "src/workbench/timeline/useTimelineClipName.ts"
       ],
       "alternativesChecked": [
         {
@@ -9128,8 +9134,7 @@
         "src/workbench/timeline/snapping/index.ts",
         "src/workbench/timeline/snapping/resolveSnap.ts",
         "src/workbench/timeline/snapping/snapPoints.ts",
-        "src/workbench/timeline/snapping/snapTypes.ts",
-        "src/workbench/timeline/timelineDropFeedback.ts"
+        "src/workbench/timeline/snapping/snapTypes.ts"
       ],
       "alternativesChecked": [
         {

@@ -4,17 +4,6 @@ const DEFAULT_TRANSITION_FRAMES = 15
 const PREVIEW_TRANSITION_TYPES = new Set<TimelineTransition['type']>(['cut', 'dissolve', 'fade'])
 const EXPORT_TRANSITION_TYPES = new Set<TimelineTransition['type']>(['cut', 'dissolve', 'fade'])
 
-export type TimelineSourceWindowFeedback = {
-  trimmed: boolean
-  sourceFrameCount: number
-  sourceStartFrame: number
-  sourceEndFrame: number
-  trimmedStartFrames: number
-  trimmedEndFrames: number
-  startPercent: number
-  widthPercent: number
-}
-
 export type TimelineTransitionFeedbackReason =
   | 'missing_endpoint'
   | 'non_visual'
@@ -39,40 +28,6 @@ export type TimelineTransitionFeedback = {
 
 function finiteFrame(value: number, fallback: number): number {
   return Number.isFinite(value) ? Math.max(0, Math.floor(value)) : fallback
-}
-
-export function resolveTimelineSourceWindow(
-  clip: Pick<TimelineClip, 'type' | 'frameCount' | 'offsetStartFrame' | 'offsetEndFrame'>,
-): TimelineSourceWindowFeedback {
-  const sourceFrameCount = Math.max(1, finiteFrame(clip.frameCount, 1))
-  if (clip.type === 'image') {
-    return {
-      trimmed: false,
-      sourceFrameCount,
-      sourceStartFrame: 0,
-      sourceEndFrame: sourceFrameCount,
-      trimmedStartFrames: 0,
-      trimmedEndFrames: 0,
-      startPercent: 0,
-      widthPercent: 100,
-    }
-  }
-
-  const sourceStartFrame = Math.min(sourceFrameCount - 1, finiteFrame(clip.offsetStartFrame, 0))
-  const requestedEndFrame = sourceFrameCount - finiteFrame(clip.offsetEndFrame, 0)
-  const sourceEndFrame = Math.min(sourceFrameCount, Math.max(sourceStartFrame + 1, requestedEndFrame))
-  const trimmedEndFrames = sourceFrameCount - sourceEndFrame
-
-  return {
-    trimmed: sourceStartFrame > 0 || trimmedEndFrames > 0,
-    sourceFrameCount,
-    sourceStartFrame,
-    sourceEndFrame,
-    trimmedStartFrames: sourceStartFrame,
-    trimmedEndFrames,
-    startPercent: (sourceStartFrame / sourceFrameCount) * 100,
-    widthPercent: ((sourceEndFrame - sourceStartFrame) / sourceFrameCount) * 100,
-  }
 }
 
 type LocatedClip = {

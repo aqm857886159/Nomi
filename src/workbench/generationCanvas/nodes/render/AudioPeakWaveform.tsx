@@ -4,22 +4,15 @@
 // - `variant="strip"`：时间轴片段底下那一层（面积填充、只画用到的那一截）。
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import useSWR from 'swr'
+import useSWRImmutable from 'swr/immutable'
 import { cn } from '../../../../utils/cn'
-import { decodeAudioPeaksFromUrl, flatPeaks, PEAK_FLOOR } from './audioPeaks'
+import { decodeAudioPeaksFromUrl, PEAK_FLOOR } from './audioPeaks'
 
-const SWR_STATIC_OPTIONS = {
-  revalidateIfStale: false,
-  revalidateOnFocus: false,
-  revalidateOnReconnect: false,
-} as const
-
-/** 一段声音的峰值；还没解完是 undefined。 */
-export function useAudioPeaks(audioUrl: string, barCount: number): { peaks: number[]; decoded: boolean } | undefined {
-  return useSWR(
+/** 一段声音的峰值；还没解完是 undefined，读不出来是 null。 */
+export function useAudioPeaks(audioUrl: string, barCount: number): number[] | null | undefined {
+  return useSWRImmutable(
     audioUrl ? (['audio-peaks', audioUrl, barCount] as const) : null,
     ([, url, count]) => decodeAudioPeaksFromUrl(url, count),
-    SWR_STATIC_OPTIONS,
   ).data
 }
 
@@ -58,27 +51,19 @@ function stripPath(peaks: readonly number[], from: number, to: number, width: nu
 export function AudioPeakWaveform(props: AudioPeakWaveformProps): JSX.Element {
   const { t } = useTranslation()
   const { audioUrl, barCount, variant } = props
-  const resolved = useAudioPeaks(audioUrl, barCount)
-  const peaks = React.useMemo(() => resolved?.peaks ?? flatPeaks(barCount), [resolved, barCount])
-  const decoded = Boolean(resolved?.decoded)
+  const peaks = useAudioPeaks(audioUrl, barCount)
+  const state = { 'data-audio-waveform': variant, 'data-audio-waveform-decoded': peaks ? 'true' : 'false' }
   if (props.variant === 'strip') {
     const { from, to, width, height } = props
     return (
-      <svg
-        className="pointer-events-none block"
-        width={width}
-        height={height}
-        aria-hidden="true"
-        data-audio-waveform="strip"
-        data-audio-waveform-decoded={decoded ? 'true' : 'false'}
-      >
-        <path d={stripPath(peaks, from, to, width, height)} fill="currentColor" />
+      <svg className="pointer-events-none block" width={width} height={height} aria-hidden="true" {...state}>
+        {peaks ? <path d={stripPath(peaks, from, to, width, height)} fill="currentColor" /> : null}
       </svg>
     )
   }
   const { progress, onSeek } = props
   const clamped = Math.min(1, Math.max(0, progress))
-  const playedIndex = Math.round(peaks.length * clamped)
+  const playedIndex = peaks ? Math.round(peaks.length * clamped) : 0
 
   return (
     <div
@@ -86,10 +71,9 @@ export function AudioPeakWaveform(props: AudioPeakWaveformProps): JSX.Element {
         'relative flex min-w-0 select-none items-center',
         variant === 'stage' ? 'h-24 w-full gap-[3px]' : 'h-8 flex-1 gap-[2px]',
       )}
-      data-audio-waveform={variant}
-      data-audio-waveform-decoded={decoded ? 'true' : 'false'}
+      {...state}
     >
-      {peaks.map((amp, index) => (
+      {peaks ? peaks.map((amp, index) => (
         <span
           key={index}
           aria-hidden
@@ -99,7 +83,12 @@ export function AudioPeakWaveform(props: AudioPeakWaveformProps): JSX.Element {
           )}
           style={{ height: `${Math.round(amp * 100)}%` }}
         />
-      ))}
+      )) : (
+        // 没有波形可画：只留一条进度，还能点着跳。
+        <span aria-hidden className="pointer-events-none h-0.5 flex-1 overflow-hidden rounded-full bg-nomi-ink-20">
+          <span className="block h-full bg-nomi-ink" style={{ width: `${clamped * 100}%` }} />
+        </span>
+      )}
       {variant === 'stage' ? (
         <span
           aria-hidden
@@ -113,6 +102,7 @@ export function AudioPeakWaveform(props: AudioPeakWaveformProps): JSX.Element {
         max={1000}
         step={1}
         value={Math.round(clamped * 1000)}
+        title={peaks === null ? t('generationCommon.audio.waveformUnreadable') : undefined}
         aria-label={t('generationCommon.audio.progress')}
         aria-valuetext={`${Math.round(clamped * 100)}%`}
         onPointerDown={(event) => event.stopPropagation()}

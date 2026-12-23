@@ -11,6 +11,9 @@ import { usePointerSession } from '../../timeline/timelineGesture'
 import { acceptsClipDropTypes, readClipDropPayload, type ClipDropPayload } from './clipNodeDrop'
 import { startEdgeAutoScroll } from './clipNodeEdgeScroll'
 import { insertionFrame } from '../../timeline/kernel/timelineGeometry'
+import { fullClipName } from '../../timeline/timelineClipFace'
+import { timelineTimecodePrecise } from '../../timeline/timelineTimecode'
+import { useTimelineClipName } from '../../timeline/useTimelineClipName'
 import type { TimelineClip, TimelineState } from '../../timeline/timelineTypes'
 import {
   resolveClipNodeFilmstripStyle,
@@ -24,7 +27,6 @@ import {
   type ClipNodeDragTarget,
   type ClipNodeResizeTarget,
 } from './clipNodeDragModel'
-import { formatClipNodeDuration } from './clipNodeVisual'
 import { clientXToDesignPx, clipHandleHitWidth, clipHitPadWidth, clipLabelInset, playheadHitWidth } from './clipNodeGestureModel'
 import { NODE_SCROLL_REGION_CLASS_NAME } from './nodeScrollRegionClassName'
 
@@ -315,10 +317,9 @@ function ClipItem({
     onSelectClip(clip.id, Math.min(clip.endFrame - 1, clip.startFrame + Math.floor(ratio * visibleFrames)))
   }
 
+  const name = fullClipName(useTimelineClipName(clip))
   const shownFrames = shown.endFrame - shown.startFrame
   const resizeDurationDelta = shownFrames - (clip.endFrame - clip.startFrame)
-  const resizeDuration = shownFrames / Math.max(1, timeline.fps || 30)
-  const resizeDurationLabel = `${resizeDurationDelta >= 0 ? '+' : '-'}${Math.abs(resizeDurationDelta / Math.max(1, timeline.fps || 30)).toFixed(1)}s · ${resizeDuration.toFixed(1)}s`
 
   // 窄片段的点击下限：片段本身窄于 24 屏幕像素时，两侧各补一条看不见的命中垫（垫在片段之下，邻居的手柄不被盖）。
   const hitPad = clipHitPadWidth({ clipWidth: width, canvasZoom })
@@ -370,16 +371,16 @@ function ClipItem({
       <ClipThumb clip={clip} pxPerFrame={pxPerFrame} />
       {dragging ? (
         <span className="pointer-events-none absolute right-1 top-1 z-20 rounded-nomi-sm bg-nomi-ink-80 px-1 py-px font-mono text-micro tabular-nums text-nomi-paper">
-          {formatClipNodeDuration(shown.startFrame, timeline.fps || 30)}
+          {timelineTimecodePrecise(shown.startFrame, timeline.fps)}
         </span>
       ) : null}
       {resizingEdge ? (
         <span className="pointer-events-none absolute right-1 top-1 z-20 rounded-nomi-sm bg-nomi-ink-80 px-1 py-px font-mono text-micro tabular-nums text-nomi-paper">
-          {resizeDurationLabel}
+          {timelineTimecodePrecise(shownFrames, timeline.fps)}{'\u2003'}{resizeDurationDelta < 0 ? '\u2212' : '+'}{timelineTimecodePrecise(Math.abs(resizeDurationDelta), timeline.fps)}
         </span>
       ) : null}
       {/* 标签两侧让出的宽度读 clipLabelInset（和手柄同源）：手柄压在片段边缘，标签自己不让就会盖住首字符。 */}
-      <span data-clip-label="true" className="absolute inset-x-0 bottom-0 truncate bg-nomi-paper/80 py-1 text-micro font-medium text-nomi-ink" style={{ paddingInline: clipLabelInset({ clipWidth: width, canvasZoom }) }}>{clip.label || t('generationCommon.clipNode.timeline')}</span>
+      <span data-clip-label="true" className="absolute inset-x-0 bottom-0 truncate bg-workbench-video-head py-1 text-micro font-medium text-nomi-ink" style={{ paddingInline: clipLabelInset({ clipWidth: width, canvasZoom }) }}>{name || t('generationCommon.clipNode.timeline')}</span>
       <ClipHandle edge="left" canvasZoom={canvasZoom} clipWidth={width} selected={selected} onPointerDown={beginResize} />
       <ClipHandle edge="right" canvasZoom={canvasZoom} clipWidth={width} selected={selected} onPointerDown={beginResize} />
     </div>
@@ -433,7 +434,7 @@ export default function ClipNodeTimeline({
     return Array.from({ length: tickCount + 1 }, (_, index) => {
       const seconds = index * 10
       const frame = Math.round(seconds * fps)
-      return { frame, pixel: viewport.frameToPixel(frame), label: formatClipNodeDuration(frame, fps) }
+      return { frame, pixel: viewport.frameToPixel(frame), label: timelineTimecodePrecise(frame, fps) }
     })
   }, [timeline.fps, viewport])
 

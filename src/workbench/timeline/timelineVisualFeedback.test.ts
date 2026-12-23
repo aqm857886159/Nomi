@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import type { TimelineClip, TimelineTrack, TimelineTransition } from './timelineTypes'
 import {
   groupTimelineTransitionFeedbackByTrack,
-  resolveTimelineSourceWindow,
   resolveTimelineTransitionFeedback,
 } from './timelineVisualFeedback'
 
@@ -28,65 +27,6 @@ function track(id: string, clips: TimelineClip[]): TimelineTrack {
 function feedback(tracks: TimelineTrack[], transition: TimelineTransition) {
   return resolveTimelineTransitionFeedback(tracks, [transition])[0]
 }
-
-describe('resolveTimelineSourceWindow', () => {
-  it('keeps an untrimmed media source at the full width', () => {
-    expect(resolveTimelineSourceWindow(clip('a', 0, 120))).toEqual({
-      trimmed: false,
-      sourceFrameCount: 120,
-      sourceStartFrame: 0,
-      sourceEndFrame: 120,
-      trimmedStartFrames: 0,
-      trimmedEndFrames: 0,
-      startPercent: 0,
-      widthPercent: 100,
-    })
-  })
-
-  it('maps both trim offsets to the visible source segment', () => {
-    expect(
-      resolveTimelineSourceWindow(
-        clip('a', 0, 60, {
-          frameCount: 120,
-          offsetStartFrame: 30,
-          offsetEndFrame: 30,
-        }),
-      ),
-    ).toMatchObject({
-      trimmed: true,
-      sourceStartFrame: 30,
-      sourceEndFrame: 90,
-      trimmedStartFrames: 30,
-      trimmedEndFrames: 30,
-      startPercent: 25,
-      widthPercent: 50,
-    })
-  })
-
-  it('clamps malformed legacy offsets to a non-empty segment', () => {
-    expect(
-      resolveTimelineSourceWindow(
-        clip('a', 0, 1, {
-          frameCount: 100,
-          offsetStartFrame: 140,
-          offsetEndFrame: 200,
-        }),
-      ),
-    ).toMatchObject({ sourceStartFrame: 99, sourceEndFrame: 100, widthPercent: 1 })
-  })
-
-  it('does not present still images as source-trimmed media', () => {
-    expect(
-      resolveTimelineSourceWindow(
-        clip('still', 0, 30, {
-          type: 'image',
-          offsetStartFrame: 10,
-          offsetEndFrame: 10,
-        }),
-      ).trimmed,
-    ).toBe(false)
-  })
-})
 
 describe('resolveTimelineTransitionFeedback', () => {
   const a = clip('a', 0, 60)
