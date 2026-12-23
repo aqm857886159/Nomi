@@ -19,7 +19,9 @@
     "electron/productionRun/productionRunLockRenewal.test.ts",
     "electron/productionRun/productionGenerationSubmissionLock.test.ts"
   ],
-  "completionCommits": [],
+  "completionCommits": [
+    "0197756582ca8aa663342188d9fdcfd17f57db13"
+  ],
   "notes": "PR 开出后填 fixedInPr 并转 fixed。",
   "context": {
     "kind": "not-context-related"
