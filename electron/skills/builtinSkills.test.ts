@@ -265,7 +265,7 @@ describe("built-in skill packs", () => {
 
   it("gives every curated advertising recipe a distinct, non-template English summary", () => {
     const adDirs = dirs.filter((dir) => dir.startsWith("curated-"));
-    expect(adDirs).toHaveLength(8);
+    expect(adDirs).toHaveLength(49);
     const englishSummaries = new Set<string>();
     for (const dir of adDirs) {
       const body = fs.readFileSync(path.join(SKILLS_DIR, dir, "SKILL.md"), "utf8");
@@ -322,25 +322,33 @@ describe("built-in skill packs", () => {
     expect(thirdParty, "没有一个第三方技能被核——判据空转").toBeGreaterThan(0);
   });
 
-  describe("seedance-2-prompt-guide (dexhunter/seedance2-skill, first ingested third-party skill)", () => {
+  describe("seedance-2-prompt-guide (bytedance/agentkit-samples, Apache-2.0 + preserved dexhunter camera table)", () => {
     const DIR = "seedance-2-prompt-guide";
-    const PINNED = "516284d5bab58361bfdfed3cc96cee3e837d4c44";
+    const PINNED = "d90d3a09b17718398dec4dbc58c55bf76a8b7492";
     const frontValues = () => parseSkillFrontmatter(fs.readFileSync(path.join(SKILLS_DIR, DIR, "SKILL.md"), "utf8")).values;
 
-    it("ships body, upstream license, Chinese edition and cover inside the package", () => {
+    it("ships body, Apache-2.0 license, NOTICE, 6 Volcano Engine references, preserved dexhunter camera table, and cover", () => {
       const files = readSkillTextFiles(DIR);
-      expect(files["LICENSE.txt"]).toContain("Copyright (c) 2026 Dex");
-      expect(files["references/SKILL.zh-CN.md"]).toContain("Seedance 2.0");
-      expect(files["SKILL.md"]).toContain("references/SKILL.zh-CN.md");
-      // 正文列的是即梦 App 的限制；指路行必须声明 Nomi 里以所选模型为准，否则 Agent 会把 720p / 15 秒当成 Nomi 的上限。
-      expect(files["SKILL.md"]).toContain("时长、清晰度和参考素材数量以 Nomi 中所选模型的参数为准；下文列的是即梦 App 的限制，仅供参考。");
+      expect(files["LICENSE.txt"]).toContain("Apache License");
+      expect(fs.readFileSync(path.join(SKILLS_DIR, DIR, "NOTICE"), "utf8")).toContain("Volcano Engine");
+      expect(files["references/dexhunter-LICENSE.txt"]).toContain("Copyright (c) 2026 Dex");
+      expect(files["references/dexhunter-camera-table.md"]).toContain("Seedance 2.0");
+      expect(files["references/prompt-guide.md"]).toBeDefined();
+      expect(files["references/api-doc-rules.md"]).toBeDefined();
+      expect(files["references/business-guide-examples.md"]).toBeDefined();
+      expect(files["references/engineering-prompt-methodology.md"]).toBeDefined();
+      expect(files["references/seedance-2-troubleshooting-guide.md"]).toBeDefined();
+      expect(files["references/typical-effect-cases.md"]).toBeDefined();
+      expect(files["SKILL.md"]).toContain("references/dexhunter-camera-table.md");
+      // 指路行必须声明 Nomi 里以所选模型为准，否则 Agent 会把上游平台限制当成 Nomi 的上限。
+      expect(files["SKILL.md"]).toContain("时长、清晰度和参考素材数量以 Nomi 中所选模型的参数为准；下文列出的平台限制仅供参考。");
       expect(files["SKILL.md"]).toContain("follow the parameters of the model selected in Nomi");
       expect(fs.statSync(path.join(SKILLS_DIR, DIR, "assets/cover.png")).size).toBeGreaterThan(0);
     });
 
-    it("declares MIT license, a pinned 40-char upstream commit and provenance the schema accepts", () => {
+    it("declares Apache-2.0 license, a pinned 40-char upstream commit and provenance the schema accepts", () => {
       const curation = readSkillCuration(frontValues())!;
-      expect(curation.license).toBe("MIT");
+      expect(curation.license).toBe("Apache-2.0");
       expect(curation.kind).toBe("skill");
       expect(curation.appliesTo).toEqual(["video"]);
       expect(curation.source.revision).toBe(PINNED);
