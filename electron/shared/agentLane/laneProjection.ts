@@ -31,6 +31,8 @@ import {
   type LaneAttachmentResolver, type LaneMetric, type LanePart, type LanePendingApproval, type LaneProjection,
   type LaneWorkspaceProjection,
   type LaneQueueKind, type LaneQueuedMessage, type LaneThinking, type LaneThinkingLevel,
+  type LaneToolMeta, type ToolCall, type ToolCallContent, type ToolKind,
+  withLaneToolMeta,
 } from './laneContracts.js';
 import { laneToolNextActionOf } from './laneToolNextAction.js';
 import { laneToolFailureOf, type LaneToolPublicFailure } from './laneToolFailureEnvelope.js';
@@ -48,9 +50,28 @@ function textOf(content: unknown): string {
     .join('');
 }
 
+const TOOL_KIND_BY_NAME: Readonly<Record<string, ToolKind>> = {
+  read: 'read',
+  edit: 'edit',
+  write: 'edit',
+  grep: 'search',
+  find: 'search',
+  ls: 'search',
+  bash: 'execute',
+};
+
+function toolKindOf(name: string): ToolKind {
+  return TOOL_KIND_BY_NAME[name] ?? 'other';
+}
+
+function toolContentOf(text: string): ToolCallContent[] {
+  return text ? [{ type: 'content', content: { type: 'text', text } }] : [];
+}
+
 function pushAssistantParts(
   message: AssistantMessage, entrySeq: number, streaming: boolean,
-  runningToolCallIds: ReadonlySet<string>, out: LanePart[], entryId?: string, inputEntryId?: string,
+  runningToolCallIds: ReadonlySet<string>, out: LanePart[], toolIndexById: Map<string, number>,
+  entryId?: string, inputEntryId?: string,
 ): void {
   message.content.forEach((part, contentIndex) => {
     const identity = { sequence: out.length, entrySeq, contentIndex, ...(entryId ? { entryId } : {}) };
@@ -66,8 +87,16 @@ function pushAssistantParts(
       return;
     }
     if (part.type === 'toolCall') {
-      out.push({ ...identity, kind: 'tool-call', toolCallId: part.id, toolName: part.name,
-        args: part.arguments, running: runningToolCallIds.has(part.id) });
+      const toolCall: ToolCall = {
+        toolCallId: part.id,
+        title: part.name,
+        name: part.name,
+        kind: toolKindOf(part.name),
+        status: runningToolCallIds.has(part.id) ? 'in_progress' : 'pending',
+        rawInput: part.arguments,
+      };
+      toolIndexById.set(part.id, out.length);
+      out.push({ ...identity, kind: 'tool', toolCall });
     }
   });
   // 「停止」的回执不是正文的一个属性，是**这一回合的终局**。上面那圈只按 `content` 发段，
@@ -256,13 +285,12 @@ function projectThinking(snapshot: LaneSnapshot, supportedLevels: readonly LaneT
   };
 }
 
-/** 同一次调用的入参：从已经投出来的 tool-call 段里倒着找（结果总在调用之后）。 */
-function toolCallArgsOf(parts: readonly LanePart[], toolCallId: string): unknown {
-  for (let index = parts.length - 1; index >= 0; index -= 1) {
-    const part = parts[index]!;
-    if (part.kind === 'tool-call' && part.toolCallId === toolCallId) return part.args;
-  }
-  return undefined;
+/** 同一次调用的入参：按 toolCallId 从已投出来的 ACP `tool` 行读取。 */
+function toolCallArgsOf(parts: readonly LanePart[], toolIndexById: ReadonlyMap<string, number>, toolCallId: string): unknown {
+  const index = toolIndexById.get(toolCallId);
+  if (index === undefined) return undefined;
+  const part = parts[index];
+  return part?.kind === 'tool' ? part.toolCall.rawInput : undefined;
 }
 
 export function projectLaneSnapshot(
@@ -283,6 +311,7 @@ export function projectLaneSnapshot(
   attachments?: LaneAttachmentResolver,
 ): LaneProjection {
   const parts: LanePart[] = [];
+  const toolIndexById = new Map<string, number>();
   let inputEntryId = previousInputId;
   let legacy: ReturnType<typeof laneLegacyFacts>;
   const running = snapshot.operation?.runningTools ?? [];
@@ -322,7 +351,7 @@ export function projectLaneSnapshot(
       continue;
     }
     if (message.role === 'assistant') {
-      pushAssistantParts(message, entry.seq, false, runningToolCallIds, parts, entry.id, inputEntryId);
+      pushAssistantParts(message, entry.seq, false, runningToolCallIds, parts, toolIndexById, entry.id, inputEntryId);
       if (message.stopReason === 'error' && message.errorMessage) {
         // 文字先取上游失败的结构化载荷（主进程按这次调用的传输事实铸的，见 laneVendorFailureText）；
         // 没有才用 pi 的展示串。瞬时 / 故障两样事实照旧读 pi 的 errorMessage、溢出判据与输出截断诊断。
@@ -339,22 +368,46 @@ export function projectLaneSnapshot(
       continue;
     }
     if (message.role === 'toolResult') {
-      // 正文逐字带上来（这一层不做取舍），信封另起一个字段——渲染层要靠它把「给模型看的那行尾巴」
-      // 按结构摘掉。信封是这条消息自己的 `details.nextAction`，不是从别处 join 来的第二份真相。
+      // 正文与信封合并回同一次 toolCallId 的那一行（ACP ToolCall 一行语义，无双轨成对段）。
       const nextAction = laneToolNextActionOf(message.details);
-      // 失败的结构化信封同理：这一层只走一遍、不翻译。翻译（按 code 查 i18n 词条）是渲染层的事，
-      // 而它必须拿到**结构**才翻得了——否则只能去正则那段英文散文，那条老路只认得出
-      // schema 校验一种，其余一律落回英文（C5 / 审计 §5）。
       const text = textOf(message.content);
       const failure = laneToolFailureOf(message.details) ?? (message.isError && facts.toolInputFailure
         ? facts.toolInputFailure({ toolName: message.toolName, toolCallId: message.toolCallId, text,
-          args: toolCallArgsOf(parts, message.toolCallId) })
+          args: toolCallArgsOf(parts, toolIndexById, message.toolCallId) })
         : undefined);
-      parts.push({ sequence: parts.length, entryId: entry.id, entrySeq: entry.seq, contentIndex: 0, kind: 'tool-result',
-        toolCallId: message.toolCallId, toolName: message.toolName,
-        text, isError: message.isError,
+      const content = toolContentOf(text);
+      const status = message.isError ? 'failed' : 'completed';
+      const metaPatch: LaneToolMeta = {
+        resultEntryId: entry.id,
+        resultEntrySeq: entry.seq,
         ...(nextAction ? { nextAction } : {}),
-        ...(failure ? { failure } : {}) });
+        ...(failure ? { failure } : {}),
+      };
+      const existingIndex = toolIndexById.get(message.toolCallId);
+      const existingPart = existingIndex === undefined ? undefined : parts[existingIndex];
+      if (existingPart?.kind === 'tool') {
+        parts[existingIndex!] = {
+          ...existingPart,
+          toolCall: withLaneToolMeta(
+            { ...existingPart.toolCall, status, content },
+            metaPatch,
+          ),
+        };
+      } else {
+        const orphan: ToolCall = withLaneToolMeta(
+          {
+            toolCallId: message.toolCallId,
+            title: message.toolName,
+            name: message.toolName,
+            kind: toolKindOf(message.toolName),
+            status,
+            content,
+          },
+          { ...metaPatch, resultOnly: true },
+        );
+        toolIndexById.set(message.toolCallId, parts.length);
+        parts.push({ sequence: parts.length, entryId: entry.id, entrySeq: entry.seq, contentIndex: 0, kind: 'tool', toolCall: orphan });
+      }
     }
   }
   // 流式中的那条助手消息还没落成 entry。它接在转录末尾，用同一套编号继续往下走——
@@ -362,7 +415,7 @@ export function projectLaneSnapshot(
   const streaming = snapshot.operation?.streamingMessage;
   if (streaming) {
     const nextSeq = (snapshot.transcript.at(-1)?.seq ?? 0) + 1;
-    pushAssistantParts(streaming, nextSeq, true, runningToolCallIds, parts);
+    pushAssistantParts(streaming, nextSeq, true, runningToolCallIds, parts, toolIndexById);
   }
   const usage = snapshot.stats.usage;
   const walk = walkUsage(snapshot);
@@ -410,16 +463,17 @@ export function projectSingleShotResponse(message: AssistantMessage, facts: Lane
 }
 
 /**
- * 推往渲染层 IPC 的投影裁剪（唯一边界）：非报错 `tool-result` 的正文 `text` 是给模型读的大段 JSON / 原文，
- * 渲染层（`laneViewModel.ts`）对成功工具完全不读 `part.text`（只用 `toolCallId` / `toolName` / `isError` / `nextAction`）；
- * 报错工具结果（`isError: true`）照留原文与 `failure` 信封供本地化错误文案和排障使用。
+ * 推往渲染层 IPC 的投影裁剪（唯一边界）：已完成（`status === 'completed'`）的 ACP `ToolCall.content`
+ * 是给模型读的大段 JSON / 原文，渲染层对成功工具完全不读正文（只用 `toolCallId` / `name` / `status` / `_meta.nomi.nextAction`）；
+ * 失败工具（`status === 'failed'`）照留 `content` 与 `_meta.nomi.failure` 信封供本地化错误文案和排障使用。
  */
 export function trimLaneProjectionForIpc(projection: LaneProjection): LaneProjection {
   let changed = false;
   const parts = projection.parts.map((part) => {
-    if (part.kind !== 'tool-result' || part.isError || part.text === '') return part;
+    if (part.kind !== 'tool' || part.toolCall.status !== 'completed' || !part.toolCall.content?.length) return part;
     changed = true;
-    return { ...part, text: '' };
+    const { content: _content, ...rest } = part.toolCall;
+    return { ...part, toolCall: rest };
   });
   return changed ? { ...projection, parts } : projection;
 }
