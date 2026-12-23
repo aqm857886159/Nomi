@@ -36,17 +36,18 @@
 
 - 两个失败均由 PR2 引入的 `proveProbe` 基线守卫暴露，不是业务测试自证；
 - 未削弱任何断言：`react-flow-read-only.walk.mjs` 原样保留 `proveProbe(win.locator('.react-flow__edge path'))` 与 `expectAbsent(source.locator('.generation-canvas-react-flow__handle'))`；
-- `group-reference-direction.walk.mjs` 改为在 `target` 选中且参考区可见时取基线，断开后重选 `target` 并等 `[data-node-composer-references]` 可见后再验参考图清空，最后 `clearSelection()` 恢复未挂载前提供后续重连断言使用。
+- `group-reference-direction.walk.mjs` 改为在 `target` 选中且参考区可见时取基线，断开后重选 `target` 并等 `[data-node-composer-references]` 可见后再验参考图清空，最后 `clearSelection()` 恢复未挂载前提，供后续重连断言使用。
 
 ### 5. 这一整块归谁（P0）
 
 这一整块：React Flow 节点边锚点声明与只读态非交互化。
-归谁：`@xyflow/react` 12/13 与 `@xyflow/system` `0.0.81`（`node_modules/@xyflow/system/dist/esm/index.js:1417-1437`、`1894-1905`）及仓库唯一手柄 ID 常量 `src/workbench/generationCanvas/reactFlow/generationCanvasReactFlowAdapter.ts:59-62`。
+归谁：`@xyflow/react@13.1.0` 与 `@xyflow/system@1.0.2`（`node_modules/.pnpm/@xyflow+system@1.0.2/node_modules/@xyflow/system/dist/index.js`）及仓库唯一手柄 ID 常量 `src/workbench/generationCanvas/reactFlow/generationCanvasReactFlowAdapter.ts:59-62`。
 我们哪里绕开了它：`src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowNodes.tsx:373-378`、`421-426` 在 `data.readOnly` 时直接返回 `null` 卸载 `<Handle>`，破坏了 `@xyflow/system` 对 DOM `handleBounds` 的测量前提。
 
 **成熟实现对照**：
-- React Flow 官方文档与源码（`xyflow/xyflow`，`packages/system/src/utils/edges/positions.ts` 的 `getEdgePosition`）：节点只要被 DOM 测量过，`node.internals.handleBounds` 即为 `{ source, target }` 对象，边位置解析始终依赖已挂载的 `<Handle>`；官方只读模式推荐保持 `<Handle>` 存在并通过 `nodesConnectable={false}` / `isConnectable={false}` 与 `pointer-events: none` 禁用交互，而非卸载 `<Handle>`。
+- React Flow 官方文档与源码（https://github.com/xyflow/xyflow ，`packages/system/src/utils/edges/positions.ts` 的 `getEdgePosition`；文档 https://reactflow.dev/api-reference/components/handle ）：节点只要被 DOM 测量过，`node.internals.handleBounds` 即为 `{ source, target }` 对象，边位置解析始终依赖已挂载的 `<Handle>`；官方只读模式推荐保持 `<Handle>` 存在并通过 `nodesConnectable={false}` / `isConnectable={false}` 与 `pointer-events: none` 禁用交互，而非卸载 `<Handle>`。
 - 本仓已有的编组端口与不可用侧模式（`src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowNodes.tsx:197-204`、`251-252`）也明确写明：为了画旧边必须保留隐藏、不接指针的把手元素。
+- Rete.js / ComfyUI LiteGraph 等节点图库的只读渲染（https://retejs.org/docs/ ）同样保留端口几何坐标槽位而禁用连线交互事件，不将「禁止交互」与「销毁锚点坐标」耦合。
 
 ### 6. 三条路对比表 + 推荐
 
