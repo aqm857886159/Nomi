@@ -103,8 +103,8 @@
   "shared_boundaries": [
     {
       "path": "electron/productionRun/productionRunLock.ts",
-      "symbol": "withLock",
-      "responsibility": "持锁执行期间续租，结束时放锁"
+      "symbol": "createProductionRunLock",
+      "responsibility": "它给出的 withLock 在持锁执行期间续租，结束时放锁"
     }
   ],
   "same_class_entry_points": [
