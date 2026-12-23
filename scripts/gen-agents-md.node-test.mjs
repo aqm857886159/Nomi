@@ -39,3 +39,12 @@ test('必红：CLAUDE.md 超过 rule-homes.json 登记的字节上限时默认�
   assert.equal(runCli([], dir), 0)
   assert.equal(runCli(['--check'], dir), 0)
 })
+
+test('.claude/ 替换仅作用于 hooks/ 与 skills/，不破坏共享日志路径', () => {
+  const src = 'hook: .claude/hooks/self-check.sh, skill: .claude/skills/foo, logs: .claude/violations.log and .claude/push-bypass.log\n'
+  const out = generate(src)
+  assert.ok(out.includes('.Codex/hooks/self-check.sh'), out)
+  assert.ok(out.includes('.Codex/skills/foo'), out)
+  assert.ok(out.includes('.claude/violations.log'), out)
+  assert.ok(out.includes('.claude/push-bypass.log'), out)
+})
