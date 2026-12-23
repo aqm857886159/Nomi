@@ -45,6 +45,11 @@ const ABC: Lanes = { video: 'a 0-100 | b 100-200 | c 200-300', text: 'ta 10-60 |
 const ABCD: Lanes = { video: 'a 0-100 | b 100-200 | c 200-300 | d 300-400' }
 /** 中间那一镜是图片，没被视频盖住，自己算一镜。 */
 const PICTURE_SHOT: Lanes = { video: 'a 0-100 | c 200-300', image: 'p 100-200', text: 'ta 10-60 | tp 110-160 | tc 210-260' }
+/** 镜头长短不一，配乐和背景图铺满全片：过半压在第 1 镜上，也不归它。 */
+const LONG: Lanes = { video: 'a 0-300 | b 300-450', image: 'bg 0-450', audio: 'm 0-450', text: 'ta 10-60 | tb 310-360' }
+const LONG_THREE: Lanes = { video: 'a 0-300 | b 300-420 | c 420-540', image: 'bg 0-540', audio: 'm 0-540', text: 'ta 10-60 | tb 310-360 | tc 430-480' }
+/** 第 1 镜的配音和图片从 0 起，拖进第 2 镜不到一半。 */
+const SPILL: Lanes = { video: 'a 0-300 | b 300-450', image: 'pa 0-360', audio: 'va 0-360' }
 /** 空当里有一句字幕。 */
 const GAP: Lanes = { video: 'a 0-100 | b 150-250', text: 'ta 10-60 | tg 110-140 | tb 160-200' }
 /** 配乐盖着前三镜，第 4 镜有配音；第 4 镜够短，拖到 0 就排最前。 */
@@ -58,6 +63,7 @@ const trim = (edge: 'left' | 'right', deltaFrame: number): TimelineOperation[] =
 const insert = (id: string, duration: number, startFrame: number): TimelineOperation[] =>
   [{ kind: 'place', clips: [{ clip: clip('video', { id, startFrame: 0, endFrame: duration }), startFrame }], whenOccupied: 'push' }]
 
+/** yielded：回执里点名「没待在该在的位置、或长短变了」的那几段。不写就是一句都不该有。 */
 type Row = [name: string, before: Lanes, operations: TimelineOperation[], after: Lanes, yielded?: string]
 
 const REORDER: Row[] = [
@@ -82,12 +88,19 @@ const REORDER: Row[] = [
     { video: 'a 0-100 | c 100-200 | b 200-300', image: 'pb 210-290', text: 'ta 10-60 | tc 110-160 | tb 210-260' }],
   ['跨几段的背景图不动', { ...ABC, image: 'bg 0-300' }, move('a', 250),
     { video: 'b 0-100 | c 100-200 | a 200-300', text: 'tb 10-60 | tc 110-160 | ta 210-260' }],
+  ['10+5 秒，第 1 镜拖到最后：铺满全片的配乐和背景图不动', LONG, move('a', 450), { video: 'b 0-150 | a 150-450', text: 'tb 10-60 | ta 160-210' }],
+  ['10+4+4 秒，第 1 镜拖到最后：铺满全片的配乐和背景图不动', LONG_THREE, move('a', 540),
+    { video: 'b 0-120 | c 120-240 | a 240-540', text: 'tb 10-60 | tc 130-180 | ta 250-300' }],
+  ['第 1 镜的配音和图片从 0 起、拖进第 2 镜不到一半：照旧跟着走', SPILL, move('a', 450), { video: 'b 0-150 | a 150-450', image: 'pa 150-510', audio: 'va 150-510' }],
+  ['声音盖住第 2 镜正好一半：算铺底，不动', { video: SPILL.video, audio: 'm 0-375' }, move('a', 450), { video: 'b 0-150 | a 150-450' }],
+  ['老项目里两段视频叠着，配音盖住两段：叠着的那段不算别的镜头，照旧跟着走', { video: 'a 0-100 | b 20-60 | c 100-200', audio: 'va 0-90' }, move('a', 200),
+    { video: 'b 0-40 | c 40-140 | a 140-240', audio: 'va 140-230' }],
   ['图片自己算一镜：前面的视频拖走，它和它的字幕一起补上来', PICTURE_SHOT, move('a', 250),
     { video: 'c 100-200 | a 200-300', image: 'p 0-100', text: 'tp 10-60 | tc 110-160 | ta 210-260' }],
   ['拖自己算一镜的图片：它的字幕跟着，视频不动', PICTURE_SHOT, move('p', 300), { image: 'p 300-400', text: 'ta 10-60 | tc 210-260 | tp 310-360' }],
   ['⑥拖图片不带视频，照样能叠到另一段视频下面', { ...ABC, image: 'pb 110-190' }, move('pb', 10), { image: 'pb 10-90' }],
   ['字幕撞上：次序不变，前一条的尾巴让到后一条开头', { ...ABC, text: 'ta 0-50 | tb 150-220 | tc 230-260' }, move('a', 140),
-    { video: 'b 0-100 | a 100-200 | c 200-300', text: 'tb 50-100 | ta 100-150 | tc 230-260' }],
+    { video: 'b 0-100 | a 100-200 | c 200-300', text: 'tb 50-100 | ta 100-150 | tc 230-260' }, 'tb'],
   ['老项目里两段视频叠着，把后一镜拖进去：叠着的当一整段，排到它前面', { video: 'a 0-100 | b 90-200 | c 200-300', text: 'tb 110-160' }, move('c', 40),
     { video: 'c 0-100 | a 100-200 | b 190-300', text: 'tb 210-260' }],
   ['老项目里两段视频叠着，把下面那段拖到最后：只收真正空出来的时间', { video: 'a 0-100 | b 20-60 | c 100-200', text: 'tc 110-160' }, move('a', 200),
@@ -120,6 +133,10 @@ const REMOVE: Row[] = [
   ['靠拢删视频：垫在它下面的图片一起删，后面那张跟着靠', { ...ABC, image: 'pb 110-190 | pc 210-290' }, cut(['b']),
     { video: 'a 0-100 | c 100-200', image: 'pc 110-190', text: 'ta 10-60 | tc 110-160' }],
   ['靠拢删视频：背景图不删，也不算占着那段时间', { ...ABC, image: 'bg 0-300' }, cut(['b']), { video: 'a 0-100 | c 100-200', text: 'ta 10-60 | tc 110-160' }],
+  ['10+5 秒，靠拢删第 1 镜：铺满全片的配乐和背景图还在', LONG, cut(['a']), { video: 'b 0-150', text: 'tb 10-60' }],
+  ['10+4+4 秒，靠拢删第 1 镜：铺满全片的配乐和背景图还在', LONG_THREE, cut(['a']), { video: 'b 0-120 | c 120-240', text: 'tb 10-60 | tc 130-180' }],
+  ['长图片上叠着两镜短的，靠拢删图片：垫着两镜的配乐还在', { video: 'b 30-120 | c 120-150', image: 'p 10-300', audio: 'm 0-210' }, cut(['p']), { video: 'b 10-100 | c 100-130', image: '' }],
+  ['靠拢删第 1 镜：它的配音和图片拖进第 2 镜不到一半，一起删', SPILL, cut(['a']), { video: 'b 0-150', image: '', audio: '' }],
   ['从中间开始、垫着两镜的背景图，前面靠拢删一镜：还垫着原来那两镜', { ...ABCD, image: 'bg 100-300' }, cut(['a']),
     { video: 'b 0-100 | c 100-200 | d 200-300', image: 'bg 0-200' }],
   ['靠拢删第 1 镜：在它之后才开始的铺底和背景图跟着平移', { ...ABCD, image: 'bg 110-390', audio: 'm 110-390' }, cut(['a']),
@@ -143,33 +160,35 @@ const REMOVE: Row[] = [
 ]
 
 const TRIM: Row[] = [
+  ['10+5 秒，裁第 2 镜的尾：铺满全片的配乐和背景图不动', LONG, trim('right', -50), { video: 'a 0-300 | b 300-400' }],
+  ['10+4+4 秒，裁第 1 镜的头：铺满全片的配乐和背景图不动', LONG_THREE, [{ kind: 'trim', clipId: 'a', edge: 'left', deltaFrame: 5 }], { video: 'a 5-300 | b 300-420 | c 420-540' }],
   ['左裁：裁掉那截里开头的字幕挪到新开头，长短不变；配音不动', { ...ABC, audio: 'vb 110-170' }, trim('left', 30),
-    { video: 'a 0-100 | b 130-200 | c 200-300', text: 'ta 10-60 | tb 130-180 | tc 210-260' }],
+    { video: 'a 0-100 | b 130-200 | c 200-300', text: 'ta 10-60 | tb 130-180 | tc 210-260' }, 'tb'],
   ['左裁：两句都挤到新开头，就在这一镜里平分', { ...ABC, text: 'tb 110-130 | tb2 140-170' }, trim('left', 60),
-    { video: 'a 0-100 | b 160-200 | c 200-300', text: 'tb 160-180 | tb2 180-200' }],
-  ['右裁：裁掉那截里开头的字幕挪到在新末尾结束', { ...ABC, text: 'tb 150-180' }, trim('right', -60), { video: 'a 0-100 | b 100-140 | c 200-300', text: 'tb 110-140' }],
+    { video: 'a 0-100 | b 160-200 | c 200-300', text: 'tb 160-180 | tb2 180-200' }, 'tb tb2'],
+  ['右裁：裁掉那截里开头的字幕挪到在新末尾结束', { ...ABC, text: 'tb 150-180' }, trim('right', -60), { video: 'a 0-100 | b 100-140 | c 200-300', text: 'tb 110-140' }, 'tb'],
   ['右裁撞上：前一条让到不足半秒，开头往前补够', { ...ABC, text: 'tb 120-140 | tb2 170-190' }, trim('right', -50),
-    { video: 'a 0-100 | b 100-150 | c 200-300', text: 'tb 115-130 | tb2 130-150' }],
+    { video: 'a 0-100 | b 100-150 | c 200-300', text: 'tb 115-130 | tb2 130-150' }, 'tb tb2'],
   ['右裁撞上：补到这一镜开头还不够，平分', { ...ABC, text: 'tb 110-130 | tb2 150-180' }, trim('right', -60),
-    { video: 'a 0-100 | b 100-140 | c 200-300', text: 'tb 100-120 | tb2 120-140' }],
+    { video: 'a 0-100 | b 100-140 | c 200-300', text: 'tb 100-120 | tb2 120-140' }, 'tb tb2'],
   ['一镜里五句字幕，裁得只剩一句的地方：先后不变，一句接一句往前让', { video: 'b 0-300', text: 't1 60-75 | t2 100-130 | t3 150-180 | t4 200-214 | t5 250-280' }, trim('right', -200),
-    { video: 'b 0-100', text: 't1 11-26 | t2 26-41 | t3 41-56 | t4 56-70 | t5 70-100' }],
+    { video: 'b 0-100', text: 't1 11-26 | t2 26-41 | t3 41-56 | t4 56-70 | t5 70-100' }, 't1 t2 t3 t4 t5'],
   ['名下有两句字幕，最短裁到两帧', { ...ABC, text: 'tb 110-130 | tb2 150-180' }, trim('right', -99),
-    { video: 'a 0-100 | b 100-102 | c 200-300', text: 'tb 100-101 | tb2 101-102' }],
+    { video: 'a 0-100 | b 100-102 | c 200-300', text: 'tb 100-101 | tb2 101-102' }, 'tb tb2'],
   ['Agent 改素材起止：起点不动，字幕同右裁', { ...ABC, text: 'tb 150-180' }, [{ kind: 'source-window', clipId: 'b', sourceStartFrame: 20, sourceEndFrame: 60 }],
-    { video: 'a 0-100 | b 100-140 | c 200-300', text: 'tb 110-140' }],
+    { video: 'a 0-100 | b 100-140 | c 200-300', text: 'tb 110-140' }, 'tb'],
   ['图片镜头上叠着一段短视频，裁掉图片的头：两句字幕各跟各的，都不变短', { image: 'b 6-89', video: 'v 20-36', text: 'tb 12-24 | tv 24-36' }, trim('left', 37),
-    { image: 'b 43-89', text: 'tv 24-36 | tb 43-55' }],
+    { image: 'b 43-89', text: 'tv 24-36 | tb 43-55' }, 'tb'],
   ['老项目里叠着的一镜换结果：不会被压在上面的那段挤成一帧', { video: 'a 0-100 | b 0-60' }, [{ kind: 'set-source', clipId: 'a', clip: clip('video', { id: 'a', startFrame: 0, endFrame: 140 }) }],
     { video: 'a 0-100 | b 0-60' }],
   ['换成更短的结果：起点不动，字幕同右裁', { ...ABC, text: 'tb 150-180' }, [{ kind: 'set-source', clipId: 'b', clip: clip('video', { id: 'b', startFrame: 0, endFrame: 40 }) }],
-    { video: 'a 0-100 | b 100-140 | c 200-300', text: 'tb 110-140' }],
+    { video: 'a 0-100 | b 100-140 | c 200-300', text: 'tb 110-140' }, 'tb'],
 ]
 
 const OTHERS: Row[] = [
   ['切开：什么都不挪', { ...ABC, audio: 'vb 110-160' }, [{ kind: 'split', clipId: 'b', atFrame: 150 }], { video: 'a 0-100 | b 100-150 | b-split 150-200 | c 200-300' }],
   ['成组移：选中镜头的字幕和配音自动跟着，落点上原有的字幕不动', { ...ABC, text: `${ABC.text} | tg 340-370`, audio: 'vc 220-280' }, [{ kind: 'shift', clipIds: ['b', 'c'], deltaFrame: 100 }],
-    { video: 'a 0-100 | b 200-300 | c 300-400', text: 'ta 10-60 | tb 210-260 | tc 310-340 | tg 340-370', audio: 'vc 320-380' }],
+    { video: 'a 0-100 | b 200-300 | c 300-400', text: 'ta 10-60 | tb 210-260 | tc 310-340 | tg 340-370', audio: 'vc 320-380' }, 'tc'],
   ['老项目里长镜头叠着几段短的：后半段的字幕照样认得长镜头', { video: 'a 0-1000 | b 10-20 | c 30-40 | d 50-60', text: 'ta 500-540' }, [{ kind: 'shift', clipIds: ['a', 'b', 'c', 'd'], deltaFrame: 100 }],
     { video: 'a 100-1100 | b 110-120 | c 130-140 | d 150-160', text: 'ta 600-640' }],
   ['字幕开头处图片和视频重叠：归视频', { video: 'a 0-100 | c 200-300', image: 'p 60-200', text: 'tx 70-90' }, [{ kind: 'shift', clipIds: ['a'], deltaFrame: 20 }],
@@ -195,7 +214,7 @@ describe.each([['换次序', REORDER], ['插入', INSERT], ['删除', REMOVE], [
     const result = editTimeline(base, operations)
     expect(result.diagnostics.filter((item) => item.severity === 'error')).toEqual([])
     expect(table(result.timeline)).toEqual({ ...table(base), ...Object.fromEntries(Object.entries(after).map(([lane, spans]) => [lane, print(parse(spans))])) })
-    if (yielded) expect(warned(base, operations, 'follower_yielded')).toMatch(new RegExp(`\\b${yielded}\\b`))
+    expect([...warned(base, operations, 'follower_yielded').matchAll(/(\S+) (?:shortened|moved) to/g)].map(([, id]) => id).join(' ')).toBe(yielded ?? '')
     // 传进来的那份不许改；工作台里做同一件事，一步撤销逐字节回到原样。
     expect(saved(base)).toBe(untouched)
     open(base)
@@ -219,6 +238,16 @@ describe('跟着镜头走：其余', () => {
     const base = film({ ...ABC, image: 'pa 10-90', audio: 'va 0-60 | vb 100-160 | vc 200-260' })
     expect(warned(base, cut(['a']), 'followers_removed')).toMatch(/1 caption\D+1 image\D+1 audio/)
     expect(warned(base, cut(['a']), 'followers_moved')).toMatch(/2 captions\D+2 audio/)
+  })
+
+  it('回执说清谁被压短、谁挪开了，现在几帧到几帧：字幕、声音、图片同一句话；条数多时写前五条和总数', () => {
+    const yielded = (lanes: Lanes, operations: TimelineOperation[]) => warned(film(lanes), operations, 'follower_yielded')
+    expect(yielded({ ...ABC, text: 'ta 0-50 | tb 150-220 | tc 230-260' }, move('a', 140))).toBe('No room at their own place (1): tb shortened to 50-100')
+    expect(yielded({ ...ABC, text: 'tb 120-140 | tb2 170-190' }, trim('right', -50)))
+      .toBe('No room at their own place (2): tb shortened to 115-130, tb2 moved to 130-150')
+    expect(yielded({ ...MUSIC_THEN_VOICE, audio: 'm 0-200 | vd 210-250' }, move('d', 0))).toBe('No room at their own place (1): vd moved to 200-240')
+    expect(yielded({ video: 'b 0-300', text: 't1 160-170 | t2 180-190 | t3 200-210 | t4 220-230 | t5 240-250 | t6 260-270 | t7 280-290' }, trim('right', -230)))
+      .toBe('No room at their own place (7): t1 moved to 0-10, t2 moved to 10-20, t3 moved to 20-30, t4 moved to 30-40, t5 moved to 40-50, …')
   })
 
   it('回执说清声音比最后一个画面长出多少；这次没让它更长就不说', () => {
@@ -263,7 +292,13 @@ describe('跟着镜头走：其余', () => {
 
 // 下面这几条归属规矩是测试自己写的一份，不引用内核的：内核算错时两边对不上。
 const overlap = (a: Span, b: Span) => Math.max(0, Math.min(a.endFrame, b.endFrame) - Math.max(a.startFrame, b.startFrame))
-const mostlyOn = (item: Span, shots: readonly Span[]) => shots.find((shot) => overlap(item, shot) * 2 > item.endFrame - item.startFrame)
+/** 至少盖住了这一镜的一半。 */
+const covers = (item: Span, shot: Span) => overlap(item, shot) * 2 >= shot.endFrame - shot.startFrame
+/** 垫着两镜以上：盖住的镜头里有两镜互不重叠。老项目里叠在一起的只算一镜。 */
+const spans = (item: Span, shots: readonly Span[]) => shots.some((one) => covers(item, one) && shots.some((other) => covers(item, other) && overlap(one, other) === 0))
+/** 过半压在哪一镜上，又没再盖住别处的镜头一半。 */
+const mostlyOn = (item: Span, holders: readonly Span[], shots: readonly Span[]) => spans(item, shots) ? undefined
+  : holders.find((shot) => overlap(item, shot) * 2 > item.endFrame - item.startFrame && shots.every((other) => overlap(other, shot) > 0 || !covers(item, other)))
 /** 这一段里没被盖住的有几帧：一帧一帧数，叠着的不重复算。 */
 const bareFrames = ({ startFrame, endFrame }: Omit<Span, 'id'>, covers: readonly Span[]) => Array.from({ length: Math.max(0, endFrame - startFrame) }, (_, index) => startFrame + index)
   .filter((frame) => !covers.some((cover) => cover.startFrame <= frame && frame < cover.endFrame)).length
@@ -284,23 +319,27 @@ describe('跟着镜头走：随机操作', () => {
       const lanes = { video: [] as Span[], image: [] as Span[], audio: [] as Span[], text: [] as Span[] }
       // 老项目里有同一条轨上叠着的视频：一段长的垫在下面，或者后一段压着前一段的尾巴。
       const stacked = pick(4) === 0
-      // 创作者的镜头多半一样长：一半的片子每一镜都是 90 帧。
+      // 创作者的镜头多半一样长：一半的片子每一镜都是 90 帧。另一半里有的差不多长，有的长短差很多。
       const even = pick(2) === 0
+      const uneven = pick(2) === 0
+      const backdrop = pick(3) === 0
       if (stacked && pick(2)) lanes.video.push({ id: 'long', startFrame: 0, endFrame: 200 + pick(400) })
       let end = 0
       for (let index = 0; index < 3 + pick(4); index += 1) {
         const startFrame = end + (pick(3) ? 0 : 20 + pick(40))
-        const shot = { id: `s${index}`, startFrame, endFrame: startFrame + (even ? 90 : 60 + pick(60)) }
-        const lane = pick(5) ? 'video' : 'image'
+        const shot = { id: `s${index}`, startFrame, endFrame: startFrame + (even ? 90 : uneven ? 20 + pick(300) : 60 + pick(60)) }
+        const lane = pick(5) || backdrop ? 'video' : 'image'
         lanes[lane].push(shot)
-        if (stacked && lane === 'video' && pick(2)) lanes.video.push({ id: `o${index}`, startFrame: startFrame + 1 + pick(50), endFrame: shot.endFrame - 5 + pick(40) })
-        if (lane === 'video' && !pick(3)) lanes.image.push({ id: `p${index}`, startFrame: startFrame + pick(10), endFrame: shot.endFrame - pick(10) })
+        const over = { id: `o${index}`, startFrame: startFrame + 1 + pick(50), endFrame: shot.endFrame - 5 + pick(40) }
+        if (stacked && lane === 'video' && pick(2) && over.startFrame < over.endFrame) lanes.video.push(over)
+        if (lane === 'video' && !backdrop && !pick(3)) lanes.image.push({ id: `p${index}`, startFrame: startFrame + pick(10), endFrame: shot.endFrame - pick(10) })
         if (startFrame - end > 25) lanes.text.push({ id: `g${index}`, startFrame: end + 5, endFrame: end + 20 })
         lanes.text.push({ id: `t${index}`, startFrame: startFrame + pick(10), endFrame: startFrame + 20 + pick(10) })
         for (let extra = pick(2) * (1 + pick(4)), at = startFrame + 30; extra > 0 && at < shot.endFrame; extra -= 1, at += 6 + pick(20)) lanes.text.push({ id: `u${index}-${extra}`, startFrame: at, endFrame: at + 5 + pick(30) })
         end = shot.endFrame
       }
-      const bed = pick(2) ? Math.floor(end * 0.7) : 0
+      const bed = pick(2) ? Math.floor(end * (pick(2) ? 1 : 0.7)) : 0
+      if (backdrop) lanes.image.push({ id: 'bg', startFrame: pick(2) * pick(60), endFrame: Math.floor(end * (pick(2) ? 1 : 0.7)) })
       if (bed) lanes.audio.push({ id: 'm', startFrame: pick(2) * pick(60), endFrame: bed })
       for (const shot of [...lanes.video, ...lanes.image.filter((item) => item.id.startsWith('s'))].sort((a, b) => a.startFrame - b.startFrame)) {
         const startFrame = Math.max(shot.startFrame + pick(10), lanes.audio.at(-1)?.endFrame ?? 0)
@@ -314,6 +353,8 @@ describe('跟着镜头走：随机操作', () => {
     const accepted = new Map<string, number>()
     let steps = 0
     let movesChecked = 0
+    let spanning = 0
+    let squeezed = 0
     for (let round = 0; steps < STEPS; round += 1) {
       open(randomFilm())
       expect(captionsClear(live()), '起始就不该有字幕重叠').toBe(true)
@@ -360,7 +401,9 @@ describe('跟着镜头走：随机操作', () => {
 
         const where = `第 ${steps} 步 ${JSON.stringify(operation)}\n之前 ${JSON.stringify(table(before))}\n之后 ${JSON.stringify(table(after))}`
         const said = report.diagnostics.filter((item) => item.code === 'follower_yielded').map((item) => item.message).join(' ')
-        const yielded = (id: string) => new RegExp(`(^|[^\\w-])${id}([^\\w-]|$)`).test(said)
+        const named = (id: string) => new RegExp(`(^|[^\\w-])${id}([^\\w-]|$)`).test(said)
+        // 回执只写前五条和总数。
+        const yielded = (id: string) => named(id) || Number(/\((\d+)\)/.exec(said)?.[1] ?? 0) > 5
         const now = new Map<string, Span>([...after.tracks.flatMap((track) => track.clips), ...after.textClips].map((item) => [item.id, item]))
         const closing = operation.kind === 'remove' && operation.ripple
         const inPlace = ['trim', 'source-window', 'split', 'set-source'].includes(operation.kind)
@@ -384,8 +427,13 @@ describe('跟着镜头走：随机操作', () => {
         const lengths = (items: readonly Span[]) => items.filter((item) => item.id !== shot.id).map((item) => `${item.id} ${item.endFrame - item.startFrame}`)
         expect(lengths(laneOf(after, 'video')), where).toEqual(expect.arrayContaining(lengths(videos)))
         for (const item of [...laneOf(before, 'audio'), ...laneOf(before, 'image').filter((image) => !shots.includes(image))]) {
-          const owner = mostlyOn(item, item.type === 'audio' ? shots : videos)
+          const owner = mostlyOn(item, item.type === 'audio' ? shots : videos, shots)
           const next = now.get(item.id)
+          // 这一条不管归谁：盖住两镜以上各一半的，换次序和靠拢删都不许弄丢。
+          if (spans(item, shots)) {
+            expect(next, `${item.id} 铺着两镜以上，不该消失\n${where}`).toBeDefined()
+            if (operation.kind === 'move' || closing) spanning += 1
+          }
           if (!next) { expect(closing && owner?.id === shot.id, `${item.id} 不该消失\n${where}`).toBe(true); continue }
           expect(next.endFrame - next.startFrame, `${item.id} 不裁短\n${where}`).toBe(item.endFrame - item.startFrame)
           // 动的就是图片轨时，那条轨先按自己的规则排好，被推开的图片不算跟丢。
@@ -401,6 +449,11 @@ describe('跟着镜头走：随机操作', () => {
           const next = now.get(item.id)
           if (!next) { expect(closing && owner?.id === shot.id, `${item.id} 不该消失\n${where}`).toBe(true); continue }
           const ownerNow = owner && now.get(owner.id)
+          // 短了、挪开了都要说；镜头没挪、字幕也没变，就不提它。
+          const [shorter, unchanged] = [next.endFrame - next.startFrame < item.endFrame - item.startFrame, next.startFrame === item.startFrame && next.endFrame === item.endFrame]
+          if (shorter) squeezed += 1
+          if (shorter || (inPlace && !unchanged)) expect(yielded(item.id), `${item.id} 变了，回执没说：${said}\n${where}`).toBe(true)
+          else if (inPlace) expect(named(item.id), `${item.id} 没变，回执多说了：${said}\n${where}`).toBe(false)
           if (operation.kind === 'split') expect(next, where).toEqual(item)
           else if (ownerNow && !packed(ownerNow)) expect(next.startFrame >= ownerNow.startFrame && next.startFrame < ownerNow.endFrame, `${item.id} 要还在 ${owner.id} 上\n${where}`).toBe(true)
         }
@@ -416,5 +469,7 @@ describe('跟着镜头走：随机操作', () => {
     expect([...accepted.keys()].sort()).toEqual(['move', 'move 到一样长的邻居开头', 'place', 'remove 留空当', 'remove 靠拢', 'ripple', 'set-source', 'shift', 'source-window', 'split', 'trim'])
     expect(Math.min(...accepted.values())).toBeGreaterThan(8)
     expect(movesChecked).toBeGreaterThan(20)
+    expect(spanning).toBeGreaterThan(20)
+    expect(squeezed).toBeGreaterThan(5)
   })
 })
