@@ -126,6 +126,21 @@
 
 哪步本该拦住：设计时没查拖拽排序的现成做法。react-beautiful-dnd 几年前就因为同一个毛病改成比边。另外，测试里的片段全是一样长的，长短不一照不到；现在形状表加了长短混排，每一段都放到 28 个落点上，核它停在离落点最近的地方、总空位不变。
 
+### 9. 「加到末尾是第几帧」四处各算各的（2026-12-23 补）
+
+同一类：规则多份。写内容的口收到内核了，「放在第几帧」这个数还是入口自己算好再交进来，内核只能照放。
+
+| 谁在算 | 算成什么 | 创作者看到的坏结果 |
+|---|---|---|
+| `adoptStoryboardBatch.ts` 的 `timelineEndFrame`：「按顺序排好」、整框进时间轴、自动成片 | 所有轨最靠右的一帧，配乐也算 | 配乐比画面长 10 秒，新镜头放在配乐后面，中间 10 秒黑场 |
+| `timelineMath.ts` 的 `findAppendFrame`：节点上的「加入时间轴」 | 这种类型自己那条轨的末尾 | 片尾是图片时加一段视频，视频叠到图片上 |
+| `addAssetToTimeline.ts` 的 `findAssetAppendFrame`：素材库点一下 | 同上，另写了一份 | 全是视频的片子加一张图片，图片落在第 0 帧 |
+| 内核 `placeInOrder`：Agent 不写位置 | 最后一个画面的末尾，图片和视频算同一层 | 没有，这份是对的 |
+
+改法是删掉前三份，入口不再报帧号。批量那三个入口的 `startFrame` 参数整个去掉，想算也没处写。
+
+哪步本该拦住：单一内核那次的普查只问了「谁能写时间轴内容」，没问「写进去的位置谁定」，所以这三份没进清单。`timelineManualAgentParity.test.tsx` 现在有一组「把镜头接到片尾」，按钮和 Agent 逐字段比；换回旧算法，三个入口各两条加上对拍一条全红。
+
 ## 特征测试清单
 
 - 新增：`src/workbench/timeline/timelineManualAgentParity.test.tsx`（动手前 20 条里 17 红 3 绿，现在 24 条全绿）、`kernel/timelineSavedForm.test.ts`（存盘读写、老项目、绕不过内核）、`kernel/timelineReading.test.ts`、`clipSource.test.ts`、`agent/timelineHostOnlyOperations.test.ts`、`src/workbench/preview/inspector/PreviewInspector.sliders.test.tsx`。

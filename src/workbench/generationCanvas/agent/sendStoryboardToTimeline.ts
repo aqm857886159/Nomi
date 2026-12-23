@@ -7,7 +7,7 @@ import {
   type StoryboardTimelineScopeError,
   type StoryboardTimelineUnitRole,
 } from './storyboardTimelinePlan'
-import { adoptStoryboardBatch, timelineEndFrame } from '../../adoption/adoptStoryboardBatch'
+import { adoptStoryboardBatch } from '../../adoption/adoptStoryboardBatch'
 import type { BatchAdoptionResult } from '../../adoption/adoptStoryboardBatch'
 
 // 纯规划辅助函数保持原模块导出，旧单测与调用方继续复用同一份实现；写轴本身已汇流到桥。
@@ -21,7 +21,7 @@ export { partitionUnitsByTimelinePresence, storyboardCaptionText } from '../../a
  *  · 第 N 个算失败不再留「半落的轴」（全算完才写）；
  *  · 12 个镜头 = **一层**撤销栈（原来 12 层，用户要按 12 次 Cmd+Z）。
  * 排序仍来自纯规划器 `planStoryboardTimeline`（shotIndex 镜序），本文件只管
- * 「排哪些、从哪帧起」这层意图，落轴机制归桥。
+ * 「排哪些」这层意图，落轴机制归桥，片尾在哪归内核。
  */
 
 export type SendStoryboardToTimelineResult = {
@@ -67,7 +67,7 @@ export type ArrangeStoryboardToTimelineOptions = {
 
 /**
  * 预览页「按顺序排好」、自动成片和新手引导：把整条（或指定子集）故事板按剧本镜序
- * **追加**到时间轴末尾（用户拍板：追加语义，非破坏现有 clip）。视频优先、缺视频走
+ * **接在最后一个画面后面**（追加，不动已有的；配乐和字幕再长也不算片尾）。视频优先、缺视频走
  * 关键帧占位、未生成跳过并回报。Agent 自己写顺序，用内核同一个 `place`。
  */
 export async function arrangeStoryboardToTimeline(
@@ -82,12 +82,10 @@ export async function arrangeStoryboardToTimeline(
     const outcome: BatchAdoptionResult = { status: 'nothing_to_adopt', skipped: [], total: 0 }
     return { ok: false, total: 0, placed: 0, sent: [], skipped: [], scopeError, outcome }
   }
-  const startFrame = timelineEndFrame(useWorkbenchStore.getState().timeline)
   if (units.length) syncStoryboardAspect(storyboardDesignId)
   const outcome = await adoptStoryboardBatch({
     units,
     skipped,
-    startFrame,
     readNodes: () => useGenerationCanvasStore.getState().nodes,
   })
   return toResult(outcome, units.length)

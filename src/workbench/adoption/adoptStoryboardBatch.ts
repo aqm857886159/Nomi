@@ -28,21 +28,8 @@ type AdoptStoryboardBatchOptions = {
   units: readonly StoryboardTimelineUnit[]
   /** 规划阶段就跳过的单位（没生成画面等），原样透传进回执。 */
   skipped?: Array<{ nodeId: string; reason: string }>
-  /** 起始帧。贴尾 = 全轴最右端；「发送选中」= 播放头。 */
-  startFrame: number
   readNodes: () => readonly GenerationCanvasNode[]
   ports?: AdoptionApplyPorts
-}
-
-/** 全轴最右端帧（跨所有轨）。 */
-export function timelineEndFrame(timeline: TimelineState): number {
-  let end = 0
-  for (const track of timeline.tracks) {
-    for (const clip of track.clips) {
-      if (clip.endFrame > end) end = clip.endFrame
-    }
-  }
-  return end
 }
 
 /** 轴上已落 clip 的 sourceNodeId 集合。 */
@@ -184,8 +171,8 @@ export async function adoptStoryboardBatch(options: AdoptStoryboardBatchOptions)
     return { status: 'needs_attention', proposal: lookup.proposal, reason: 'artifact_version_changed', total }
   }
 
-  // ── 阶段 ③：一次写定，一层撤销栈。
-  const applied = applyAdoption(ports, { kind: 'place', sequence, startFrame: options.startFrame })
+  // ── 阶段 ③：一次写定，一层撤销栈。不写位置 = 接在片尾，片尾在哪由内核说。
+  const applied = applyAdoption(ports, { kind: 'place', sequence })
   if (applied.ok) {
     const proposal = registerAdoptionProposal(key, 'applied', {
       placementKind: 'batch',

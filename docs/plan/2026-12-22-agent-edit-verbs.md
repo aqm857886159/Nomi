@@ -870,7 +870,7 @@ edit_timeline: [place, replace, aspect, move, trim, remove, split, transition, t
 
 - §6 那张表 14 条，全部有结果。先后是：内核 → 字幕跟着镜头走 → 不问就改 → `place`。
 - 切主版本带着时间轴换；不加「钉住哪一版」字段（§5.3）。
-- 删 `arrange_storyboard_to_timeline`、`send_to_timeline`、导出的画幅参数：和 `place` 同一个 PR，`place` 覆盖到了才删，预览页那个按钮照旧能用。两个转写工具跟着看素材那个 PR 退役。
+- 删 `arrange_storyboard_to_timeline`、`send_to_timeline`、导出的画幅参数：和 `place` 同一个 PR，`place` 覆盖到了才删，预览页那个按钮照旧能用；按钮、画布整框、自动成片和 `place` 同一个片尾：最后一个画面的末尾，配乐和字幕不算（12-23 定，之前按钮算上了配乐，会留黑场）。两个转写工具跟着看素材那个 PR 退役。
 - 听写只用本机，不加确认卡，先说要下载多少（§2.2）。云端以后再接，Agent 发起的一律弹现有的价格卡，不沿用「30 次以内不弹」。
 - 看片结果那个类型（§2.4）由看成片那条线建，单位用帧，带 `unchecked`；看素材照用。
 - 评分器三处由评测线改，在 `place` 之前。

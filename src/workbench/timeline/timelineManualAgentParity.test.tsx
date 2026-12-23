@@ -6,9 +6,11 @@ import type { TimelineOperation } from '../../../electron/shared/timeline/timeli
 import { adoptGenerationNode } from '../adoption/adoptGenerationNode'
 import { resetAdoptionRegistry } from '../adoption/adoptionProposalRegistry'
 import type { AssetRef } from '../assets/assetTypes'
+import { arrangeStoryboardToTimeline } from '../generationCanvas/agent/sendStoryboardToTimeline'
 import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
 import { emptyClipNodeMeta, type ClipNodeMeta } from '../generationCanvas/nodes/clipNodeModel'
 import { clipNodeTimelineFromMeta, moveClipNode, removeClipNode, resizeClipNode } from '../generationCanvas/nodes/clipNodeSequence'
+import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { createTimelineHistory } from '../history/historyMiddleware'
 import type { ProjectExecutionContext } from '../project/projectCanvasReadSurface'
 import { useWorkbenchStore } from '../workbenchStore'
@@ -32,6 +34,7 @@ vi.mock('../project/projectCanvasReadSurface', async (importOriginal) => ({
 vi.mock('../../media/videoDurationProbe', async (importOriginal) => ({
   ...await importOriginal<typeof import('../../media/videoDurationProbe')>(),
   readImageAspectRatio: async () => null,
+  readVideoMetadata: async () => ({ durationSeconds: 2, aspectRatio: undefined }),
 }))
 
 const store = () => useWorkbenchStore.getState()
@@ -339,6 +342,29 @@ describe('一步撤销', () => {
     act(() => store().retimeTimelineTextClip('t1', 0, 120))
     store().undoTimeline()
     expect(timelineContentOf(live())).toEqual(timelineContentOf(base))
+  })
+})
+
+describe('把镜头接到片尾', () => {
+  const shot = (id: string, shotIndex: number, meta: Record<string, unknown>) => ({
+    id, kind: 'video', shotIndex, title: id, status: 'success', position: { x: 0, y: 0 }, meta,
+    result: { id: `r-${id}`, type: 'video', url: `nomi-local://${id}.mp4`, durationSeconds: 2, createdAt: 1 },
+  }) as GenerationCanvasNode
+
+  it('配乐比画面长：按钮和 Agent 逐字段相同，字幕和转场也跟着上轨', async () => {
+    useGenerationCanvasStore.setState({ edges: [], nodes: [shot('n1', 1, { dialogue: '灯亮了', transition: { type: 'dissolve', durationFrames: 6 } }), shot('n2', 2, {})] })
+    const base = loadTimeline({
+      tracks: [{ id: 'videoTrack', type: 'video', clips: [clip('a', 0, 90)] }, { id: 'audioTrack', type: 'audio', clips: [clip('music', 0, 390, { type: 'audio' })] }],
+    }).timeline
+    open(base)
+    await arrangeStoryboardToTimeline()
+    const byButton = live()
+    expect(videoClips(byButton).map((item) => [item.sourceNodeId, item.startFrame, item.endFrame])).toEqual([['node-a', 0, 90], ['n1', 90, 150], ['n2', 150, 210]])
+    expect(byButton.textClips).toMatchObject([{ text: '灯亮了', startFrame: 90, endFrame: 150 }])
+    expect(byButton.transitions).toHaveLength(1)
+    // 片段编号是随机的：让 Agent 用按钮起的那两个，其余逐字段比。
+    const items = videoClips(byButton).slice(1).map((item) => ({ sourceId: item.sourceNodeId, clipId: item.id }))
+    expect(timelineContentOf(await agent(base, [{ kind: 'place', items }]))).toEqual(timelineContentOf(byButton))
   })
 })
 

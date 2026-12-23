@@ -242,11 +242,11 @@ describe('P5 E1 adoption bridge', () => {
       { nodeId: 'batch-node-0', shotIndex: 1, role: 'still' as const },
       { nodeId: 'batch-node-1', shotIndex: 2, role: 'still' as const },
     ]
-    const first = await adoptStoryboardBatch({ units, startFrame: 0, readNodes: () => nodes, ports })
+    const first = await adoptStoryboardBatch({ units, readNodes: () => nodes, ports })
     expect(first).toMatchObject({ status: 'applied', replayed: false })
     expect(first.placedItems?.map((item) => item.startFrame)).toEqual([0, 90])
     expect(first.status === 'applied' ? first.proposal.placedCount : 0).toBe(2)
-    const replay = await adoptStoryboardBatch({ units, startFrame: 0, readNodes: () => nodes, ports })
+    const replay = await adoptStoryboardBatch({ units, readNodes: () => nodes, ports })
     expect(replay).toMatchObject({ status: 'applied', replayed: true })
   })
 

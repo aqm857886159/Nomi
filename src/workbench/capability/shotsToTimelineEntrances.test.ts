@@ -59,4 +59,18 @@ describe.each(ENTRANCES)('%s', (_name, send) => {
     useWorkbenchStore.getState().undoTimeline()
     expect(timelineContentOf(live())).toEqual(timelineContentOf(before))
   })
+
+  it('配乐比画面长 10 秒：紧接最后一个画面，中间没有黑场，配乐一帧不动', async () => {
+    open([clip('old', 0, 90)], [clip('music', 0, 390, 'audio')])
+    await send()
+    expect(lane('videoTrack')).toEqual(['node-old 0-90', 'one 90-150', 'two 150-210'])
+    expect(lane('audioTrack')).toEqual(['node-music 0-390'])
+  })
+
+  it('时间轴上只有配乐：从第 0 帧开始放', async () => {
+    open([], [clip('music', 30, 390, 'audio')])
+    await send()
+    expect(lane('videoTrack')).toEqual(['one 0-60', 'two 60-120'])
+    expect(lane('audioTrack')).toEqual(['node-music 30-390'])
+  })
 })
