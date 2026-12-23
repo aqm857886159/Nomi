@@ -61,6 +61,12 @@ export const zhTimelineEditor = {
     resizeEnd: '调整片段终点',
     generating: '生成中 {{percent}}%',
   },
+  gap: {
+    missing_one: '镜 {{numbers}} 还没有',
+    missing_other: '镜 {{numbers}} 还没有',
+    generate: '生成{{clip}}',
+    missingReference: '镜 {{index}} 还缺必填的参考（{{slots}}），先到分镜表里补上',
+  },
   // Agent 编辑计划的逐条摘要：用户读秒和片段名，帧和 id 只进 tooltip（合同 §2.8）。
   agentPlan: {
     move: '{{clip}}：移到 {{time}}',
@@ -219,6 +225,12 @@ export const enTimelineEditor = {
     resizeStart: 'Adjust clip start',
     resizeEnd: 'Adjust clip end',
     generating: 'Generating {{percent}}%',
+  },
+  gap: {
+    missing_one: 'Shot {{numbers}} not ready',
+    missing_other: 'Shots {{numbers}} not ready',
+    generate: 'Generate {{clip}}',
+    missingReference: 'Shot {{index}} still needs a reference ({{slots}}). Add it in the storyboard first.',
   },
   agentPlan: {
     move: '{{clip}}: move to {{time}}',

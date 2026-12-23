@@ -19,6 +19,7 @@ import { savedTrackType, trackAccepts, type TimelineClipType, type TimelineTrack
 import { notify } from '../../ui/notificationPolicy'
 import TimelineTransitionMarker from './TimelineTransitionMarker'
 import TimelineSeamHandle from './TimelineSeamHandle'
+import { TimelineShotGaps } from './TimelineShotGap'
 import { useTimelineGestureActive } from './timelineGesture'
 import type { TimelineTransitionFeedback } from './timelineVisualFeedback'
 
@@ -206,6 +207,7 @@ function TimelineTrack({ track, transitionFeedback = [], incoming = null }: Time
               <TimelineSeamHandle key={`seam:${clip.id}:${next.id}`} track={track} from={clip} to={next} scale={scale} />
             ) : null
           })}
+          {gestureActive || trackType === 'audio' ? null : <TimelineShotGaps track={track} height={TIMELINE_ROW_HEIGHT[trackType]} onFailure={presentFeedback} />}
           {clipsInDomOrder.map((clip) => (
             <TimelineClip key={clip.id} clip={clip} transitionLaneRows={transitionLaneRows} />
           ))}

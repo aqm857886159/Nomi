@@ -4890,6 +4890,18 @@
       "reason": "已采纳片段按画布节点展示再生成进度，保留原剪辑位置"
     },
     {
+      "path": "src/workbench/timeline/TimelineShotGap.tsx",
+      "reason": "时间轴上缺的那一镜：按分镜方案说清缺哪几镜，在原处就能去生成；分镜与镜头领域本身"
+    },
+    {
+      "path": "src/workbench/timeline/missingShots.ts",
+      "reason": "从分镜方案和时间轴现算哪几处空是因为镜头还没生成；分镜镜号与时间轴的对应关系是 Nomi 独有"
+    },
+    {
+      "path": "src/workbench/timeline/arrangeableShots.ts",
+      "reason": "数一数按分镜顺序能排进时间轴的镜头有几个，和真去排的那一下同一套规则；分镜领域本身"
+    },
+    {
       "path": "src/workbench/timeline/addAssetToTimeline.ts",
       "reason": "素材采纳绑定动作签发的项目，区分画布与导入来源并记录采纳"
     },
@@ -9100,6 +9112,7 @@
         "src/workbench/timeline/TimelineSecondaryAddRow.tsx",
         "src/workbench/timeline/TimelineShortcutsDialog.tsx",
         "src/workbench/timeline/TimelineTextTrack.tsx",
+        "src/workbench/timeline/TimelineToolbar.tsx",
         "src/workbench/timeline/TimelineTrack.tsx",
         "src/workbench/timeline/TimelineTrackHead.tsx",
         "src/workbench/timeline/timelineClipFace.ts",
