@@ -8,18 +8,24 @@ import { NomiImage } from '../../design/media'
 import { useWorkbenchStore } from '../workbenchStore'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { storyboardLabelSource, timelineClipDisplayName } from '../generation/list/storyboardLabels'
-import { frameToPixel, pixelToFrame, clampGroupDelta, clipVisibleFrames, type ClipOrigin } from './timelineEdit'
-import { buildSnapPoints, resolveSnap, pixelThresholdToFrames, type SnapResult } from './snapping'
+import { clipVisibleFrames, frameToPixel, pixelToFrame } from './kernel/timelineGeometry'
+import { buildSnapPoints, heldSnap, resolveSnap, pixelThresholdToFrames, snapLabel, type SnapResult } from './snapping'
+import { clipSourceNode } from './clipSource'
 import type { TimelineClip as TimelineClipData } from './timelineTypes'
 import { resolveTimelineClipPreviewMedia } from './timelineClipPreview'
 import { useFilmstrip } from '../../media/useFilmstrip'
 import { resolveTimelineSourceWindow } from './timelineVisualFeedback'
-import { revertCapturedTimelineEdit, usePointerSession } from './timelineGesture'
+import { useTimelineEditSession } from './timelineGesture'
 
 type TimelineClipProps = {
   clip: TimelineClipData
   transitionLaneRows?: number
 }
+
+const EDGE_FIELD = { left: 'startFrame', right: 'endFrame' } as const
+/** 这一段此刻停在哪：拖动中内核可能让它换了位、停在别处。 */
+const clipNow = (pressed: TimelineClipData): TimelineClipData =>
+  useWorkbenchStore.getState().timeline.tracks.flatMap((track) => track.clips).find((item) => item.id === pressed.id) ?? pressed
 
 function TimelineClip({ clip, transitionLaneRows = 0 }: TimelineClipProps): JSX.Element {
   const { t } = useTranslation()
@@ -31,14 +37,17 @@ function TimelineClip({ clip, transitionLaneRows = 0 }: TimelineClipProps): JSX.
   const [isDragging, setIsDragging] = React.useState(false)
   // 剪刀模式：悬停时切点线相对本 clip 左缘的像素位置（null = 不在切点范围/未悬停）
   const [cutPx, setCutPx] = React.useState<number | null>(null)
-  // P1 trim 气泡：拖边裁剪中浮「Δ帧 · 时长」（仅拖动瞬时显示，用 snap-tag 暖橙——与吸附同语义层）
-  const [resizeTag, setResizeTag] = React.useState<{ edge: 'left' | 'right'; text: string } | null>(null)
+  // P1 trim 气泡：拖边裁剪中浮「Δ帧 · 时长」（仅拖动瞬时显示，用 snap-tag 暖橙——与吸附同语义层）。
+  // 只记从哪条边、哪一帧开始裁；显示的数按片段现在真实的边算（可能被相邻片段或素材长度挡住）。
+  const [trimming, setTrimming] = React.useState<{ edge: 'left' | 'right'; from: number; fps: number } | null>(null)
+  const trimmedFrames = trimming ? clip[EDGE_FIELD[trimming.edge]] - trimming.from : 0
+  const trimText = trimming ? `${trimmedFrames >= 0 ? '+' : '−'}${Math.abs(trimmedFrames)}f · ${(clipVisibleFrames(clip) / trimming.fps).toFixed(1)}s` : ''
   const clipRef = React.useRef<HTMLDivElement | null>(null)
   const lastSnapLabelRef = React.useRef<string | null>(null)
   const didDragRef = React.useRef(false)
 
   // 来自分镜镜头的片段叫分镜号（「镜 03」/「<分镜名> · 镜 03」），与画布、列表、Agent 同一个名字。
-  const sourceNode = useGenerationCanvasStore((state) => clip.sourceNodeId ? state.nodes.find((node) => node.id === clip.sourceNodeId) : undefined)
+  const sourceNode = useGenerationCanvasStore((state) => clipSourceNode(clip, state.nodes))
   const designs = useWorkbenchStore((state) => state.storyboardDesignsByDocumentId)
   const title = timelineClipDisplayName(clip, sourceNode, storyboardLabelSource(designs), t)
   const sourceWindow = resolveTimelineSourceWindow(clip)
@@ -59,9 +68,10 @@ function TimelineClip({ clip, transitionLaneRows = 0 }: TimelineClipProps): JSX.
     (snap: SnapResult | null) => {
       const store = useWorkbenchStore.getState()
       if (snap) {
-        store.setTimelineSnapGuide({ frame: snap.frame, label: snap.point.label })
-        if (snap.point.label !== lastSnapLabelRef.current) {
-          lastSnapLabelRef.current = snap.point.label
+        const label = snapLabel(snap.point)
+        store.setTimelineSnapGuide({ frame: snap.frame, label })
+        if (label !== lastSnapLabelRef.current) {
+          lastSnapLabelRef.current = label
           pulseSnap(clipRef.current)
         }
       } else {
@@ -72,60 +82,37 @@ function TimelineClip({ clip, transitionLaneRows = 0 }: TimelineClipProps): JSX.
     [],
   )
 
-  const startSession = usePointerSession()
+  const startEditSession = useTimelineEditSession()
 
   const beginResize = React.useCallback(
     (event: React.PointerEvent<HTMLButtonElement>, edge: 'left' | 'right') => {
       event.preventDefault()
       event.stopPropagation()
       const startX = event.clientX
-      const originEdge = edge === 'left' ? clip.startFrame : clip.endFrame
-      let appliedDelta = 0
-      let captured: symbol | undefined
+      const pressed = useWorkbenchStore.getState().timeline
+      const trim = { edge, from: clip[EDGE_FIELD[edge]], fps: pressed.fps || 30 }
       lastSnapLabelRef.current = null
 
-      startSession({
+      startEditSession({
         event,
         onMove: (moveEvent) => {
-          const scaleNow = useWorkbenchStore.getState().timeline.scale
+          const store = useWorkbenchStore.getState()
+          const { scale: scaleNow } = store.timeline
           let deltaFrame = Math.round((moveEvent.clientX - startX) / scaleNow)
-          if (!moveEvent.shiftKey) {
-            const timeline = useWorkbenchStore.getState().timeline
-            const points = buildSnapPoints(timeline, { excludeClipIds: new Set([clip.id]) })
-            const snap = resolveSnap(originEdge + deltaFrame, points, pixelThresholdToFrames(scaleNow))
-            if (snap) deltaFrame = snap.frame - originEdge
-            applySnapGuide(snap)
-          } else {
-            applySnapGuide(null)
-          }
-          const incremental = deltaFrame - appliedDelta
-          if (incremental === 0) return
-          // 手势首次真正改动才压撤销栈（避免空点也压）
-          if (!captured) {
-            captured = useWorkbenchStore.getState().captureTimelineUndo()
-          }
-          appliedDelta = deltaFrame
-          useWorkbenchStore.getState().resizeTimelineClip(clip.id, edge, incremental)
-          // 气泡：读回 live clip 算可见时长 + 累计 Δ帧（裁掉相邻夹紧后的真实增量）
-          const liveTimeline = useWorkbenchStore.getState().timeline
-          const live = liveTimeline.tracks.flatMap((track) => track.clips).find((candidate) => candidate.id === clip.id)
-          if (live) {
-            const fpsNow = liveTimeline.fps || 30
-            const visible = live.endFrame - live.startFrame
-            const sign = appliedDelta >= 0 ? '+' : '−'
-            setResizeTag({ edge, text: `${sign}${Math.abs(appliedDelta)}f · ${(visible / fpsNow).toFixed(1)}s` })
-          }
+          const targets = { excludeClipIds: new Set([clip.id]), playheadFrame: store.timelinePlayheadFrame }
+          const snap = moveEvent.shiftKey ? null : resolveSnap(trim.from + deltaFrame, buildSnapPoints(pressed, targets), pixelThresholdToFrames(scaleNow))
+          if (snap) deltaFrame = snap.frame - trim.from
+          store.resizeTimelineClip(clip.id, edge, deltaFrame)
+          applySnapGuide(heldSnap(snap, [clipNow(clip)[EDGE_FIELD[edge]]], useWorkbenchStore.getState().timeline, targets))
+          if (deltaFrame !== 0) setTrimming(trim)
         },
-        // 被系统打断（pointercancel / 失焦 / 丢 capture / Esc）：回到按下之前，不留半截裁剪。
-        onCancel: () => revertCapturedTimelineEdit(captured),
         onEnd: () => {
-          useWorkbenchStore.getState().timelineHistory.finishGesture(captured)
           useWorkbenchStore.getState().setTimelineSnapGuide(null)
-          setResizeTag(null)
+          setTrimming(null)
         },
       })
     },
-    [applySnapGuide, clip.endFrame, clip.id, clip.startFrame, startSession],
+    [applySnapGuide, clip, startEditSession],
   )
 
   const beginDrag = React.useCallback(
@@ -149,91 +136,50 @@ function TimelineClip({ clip, transitionLaneRows = 0 }: TimelineClipProps): JSX.
         selection = [clip.id]
       }
       const selectionSet = new Set(selection)
-      const isGroup = selection.length > 1
-
-      // 捕获选区内各 clip 的 origin（从 store 真实起止读）
-      const origins: ClipOrigin[] = []
-      for (const track of store.timeline.tracks) {
-        for (const candidate of track.clips) {
-          if (selectionSet.has(candidate.id))
-            origins.push({ id: candidate.id, startFrame: candidate.startFrame, endFrame: candidate.endFrame })
-        }
-      }
-      const dragged = origins.find((origin) => origin.id === clip.id) ?? {
-        id: clip.id,
-        startFrame: clip.startFrame,
-        endFrame: clip.endFrame,
-      }
-      const draggedLen = Math.max(1, dragged.endFrame - dragged.startFrame)
-      const baseTimeline = store.timeline
-      let captured: symbol | undefined
+      const pressed = store.timeline
+      const length = Math.max(1, clipVisibleFrames(clip))
 
       setIsDragging(true)
 
-      startSession({
+      startEditSession({
         event,
+        clickSlop: 3,
         onMove: (moveEvent) => {
-          const scaleNow = useWorkbenchStore.getState().timeline.scale
-          if (Math.abs(moveEvent.clientX - startX) > 3 && !didDragRef.current) {
-            didDragRef.current = true
-            // 拖拽手势首次真正移动 → 压撤销栈（拖动前的状态）
-            captured = useWorkbenchStore.getState().captureTimelineUndo()
-          }
-          if (!didDragRef.current) return
-          let desiredStart = Math.max(0, dragged.startFrame + Math.round((moveEvent.clientX - startX) / scaleNow))
-
+          didDragRef.current = true
+          const now = useWorkbenchStore.getState()
+          const { scale: scaleNow } = now.timeline
+          let desiredStart = Math.max(0, clip.startFrame + Math.round((moveEvent.clientX - startX) / scaleNow))
+          let guide: SnapResult | null = null
+          // 排除整个选区（成组同速平移，不互相吸附）
+          const targets = { excludeClipIds: selectionSet, playheadFrame: now.timelinePlayheadFrame }
           if (!moveEvent.shiftKey) {
-            const timeline = useWorkbenchStore.getState().timeline
-            // 排除整个选区（成组同速平移，不互相吸附）
-            const points = buildSnapPoints(timeline, { excludeClipIds: selectionSet })
+            const points = buildSnapPoints(pressed, targets)
             const threshold = pixelThresholdToFrames(scaleNow)
             const snapStart = resolveSnap(desiredStart, points, threshold)
-            const snapEnd = resolveSnap(desiredStart + draggedLen, points, threshold)
-            let guide: SnapResult | null = null
+            const snapEnd = resolveSnap(desiredStart + length, points, threshold)
             if (snapStart && (!snapEnd || Math.abs(snapStart.deltaFrame) <= Math.abs(snapEnd.deltaFrame))) {
               desiredStart = Math.max(0, snapStart.frame)
               guide = snapStart
             } else if (snapEnd) {
-              desiredStart = Math.max(0, snapEnd.frame - draggedLen)
+              desiredStart = Math.max(0, snapEnd.frame - length)
               guide = snapEnd
             }
-            applySnapGuide(guide)
-          } else {
-            applySnapGuide(null)
           }
-
-          if (isGroup) {
-            // 以被拖 clip 推出整组 delta，夹紧到合法范围（任一成员不与非选中重叠）
-            const delta = clampGroupDelta(
-              useWorkbenchStore.getState().timeline,
-              origins,
-              desiredStart - dragged.startFrame,
-            )
-            const positions: Record<string, number> = {}
-            for (const origin of origins) positions[origin.id] = Math.max(0, origin.startFrame + delta)
-            useWorkbenchStore.getState().moveTimelineClips(positions, { commit: false })
-          } else {
-            // 单片：从手势起点出发按序插入（落空位原样放下；压到别的片段 / 越过片尾就插进顺序位置）
-            useWorkbenchStore.getState().dragTimelineClipTo(baseTimeline, clip.id, desiredStart)
-          }
+          // 多选整组平移，碰到没选中的就停；单片按序插入（落空位原样放下，压到别的片段 / 越过片尾就插进顺序位置）。
+          if (selection.length > 1) now.shiftTimelineClips(selection, desiredStart - clip.startFrame)
+          else now.dragTimelineClipTo(clip.id, desiredStart)
+          const { startFrame, endFrame } = clipNow(clip)
+          applySnapGuide(heldSnap(guide, [startFrame, endFrame], useWorkbenchStore.getState().timeline, targets))
         },
-        // 松手落盘一次（commit:true）
-        onCommit: () => {
-          if (captured) useWorkbenchStore.getState().commitTimelineClipDrag(origins, captured)
-        },
-        // 被系统打断：回到按下之前。没有 click 会跟来，别让「刚拖过」的标记吞掉用户下一次真点击。
-        onCancel: () => {
-          revertCapturedTimelineEdit(captured)
-          didDragRef.current = false
-        },
+        // 被系统打断：没有 click 会跟来，别让「刚拖过」的标记吞掉用户下一次真点击。
+        onCancel: () => { didDragRef.current = false },
         onEnd: () => {
-          useWorkbenchStore.getState().timelineHistory.finishGesture(captured)
           setIsDragging(false)
           useWorkbenchStore.getState().setTimelineSnapGuide(null)
         },
       })
     },
-    [applySnapGuide, clip.endFrame, clip.id, clip.startFrame, startSession],
+    [applySnapGuide, clip, startEditSession],
   )
 
   const clipWidth = Math.max(36, frameToPixel(clipVisibleFrames(clip), scale))
@@ -450,18 +396,18 @@ function TimelineClip({ clip, transitionLaneRows = 0 }: TimelineClipProps): JSX.
       >
         <span className={gripClasses} aria-hidden="true" />
       </button>
-      {resizeTag ? (
+      {trimming ? (
         <span
           className={cn(
             'workbench-timeline-clip__trim-tag',
             'absolute -top-[19px] z-[4] pointer-events-none whitespace-nowrap',
             'px-[5px] py-px rounded-nomi-sm text-micro tabular-nums',
             'bg-[var(--nomi-snap-tag)] text-[var(--nomi-paper)]',
-            resizeTag.edge === 'left' ? 'left-0' : 'right-0',
+            trimming.edge === 'left' ? 'left-0' : 'right-0',
           )}
           aria-hidden="true"
         >
-          {resizeTag.text}
+          {trimText}
         </span>
       ) : null}
     </div>

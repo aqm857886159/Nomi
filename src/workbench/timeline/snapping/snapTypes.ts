@@ -4,11 +4,12 @@
 
 type SnapPointType = 'origin' | 'playhead' | 'clipStart' | 'clipEnd'
 
-/** 一个吸附目标点（帧坐标 + 来源类型 + 给用户看的标签）。 */
+/** 一个吸附目标点（帧坐标 + 来源类型）。给用户看的字真吸上了才由 snapLabel 取：拖动每动一下都要收一遍全部片段的边。 */
 export type SnapPoint = {
   frame: number
   type: SnapPointType
-  label: string
+  /** clipStart / clipEnd 时为来源 clip 的名字；没名字就空着。 */
+  clipName?: string
   /** clipStart / clipEnd 时为来源 clip 的 id（用于排除自身）。 */
   clipId?: string
 }

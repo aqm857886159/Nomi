@@ -405,7 +405,7 @@ async function scenario(kind, locale = 'zh-CN', theme = 'light', width = 1280) {
       await expect(account.getByRole('button', { name: labelFor('usageTitle') }), 'board: usage link label').toHaveText(new RegExp('^' + labelFor('usageTitle')))
       await expect(loc('[data-model-home-action="other-ways"]'), 'board: other ways row title').toContainText(labelFor('waysTitle'))
       await expect(account).toContainText(labelFor('credits', { amount: 19.6 }))
-      await expect(account.getByRole('link')).toHaveAttribute('href', 'https://apimart.ai/billing')
+      await expect(account.getByRole('link')).toHaveAttribute('href', /^https:\/\/apimart\.ai\/billing\?aff=[^&]+$/)
       await expect(loc('[data-model-settings-page="home"] header').first(), 'board:ModelSurfaces/settings.header').toContainText(zh ? /图片 \d+/ : /Image \d+/)
       await expect(dialog.getByRole('searchbox'), 'Option S-A v2: persistent search box when >=1 connection exists').toBeVisible()
       const frame = loc('[data-settings-frame="fixed"]')
@@ -556,6 +556,7 @@ async function scenario(kind, locale = 'zh-CN', theme = 'light', width = 1280) {
         await account.getByRole('button', { name: labelFor('refresh') }).click()
         await expect(account).toContainText(labelFor('stale', { time: '' }).trim())
         await expect(account).toContainText(labelFor('retry'))
+        await expect(account.getByRole('link', { name: labelFor('topup') })).toBeVisible()
         await expect(account).toContainText(labelFor('unlimited'))
         offline = false
         await account.getByRole('button', { name: labelFor('retry') }).first().click()

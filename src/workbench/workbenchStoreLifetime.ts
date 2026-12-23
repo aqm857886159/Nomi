@@ -8,7 +8,7 @@ import { DEFAULT_PROJECT_AGENT_APPROVAL_POLICY } from '../../electron/shared/age
 import { cloneEditingPanelLayout, EDITING_PANEL_DEFAULTS } from './preview/panelLayout'
 import { declareStoreLifetime } from './project/storeLifetime'
 import { cloneBuiltinCategories, DEFAULT_CATEGORY_ID } from './project/projectCategories'
-import { createDefaultComposition } from './timeline/composition'
+import { createDefaultTimeline } from './timeline/kernel/timelineSavedForm'
 import { useWorkbenchStore } from './workbenchStore'
 import { createDefaultWorkbenchDocument } from './workbenchTypes'
 
@@ -76,6 +76,7 @@ export const workbenchStoreLifetime = declareStoreLifetime({
     projectAgentApprovalPolicy: 'project',
     projectAgentDockCollapsed: 'project',
     timeline: 'project',
+    unreadTimelineContent: 'project',
     timelinePlayheadFrame: 'project',
     persistedTimelineScale: 'project',
     timelineFitKey: 'project',
@@ -92,7 +93,7 @@ export const workbenchStoreLifetime = declareStoreLifetime({
     editingPanelKeep: 'project',
   },
   releaseProject: () => {
-    const timeline = createDefaultComposition()
+    const timeline = createDefaultTimeline()
     const emptyDocument = createDefaultWorkbenchDocument()
     useWorkbenchStore.setState({
       workspaceMode: 'generation',
@@ -118,6 +119,7 @@ export const workbenchStoreLifetime = declareStoreLifetime({
       projectAgentApprovalPolicy: DEFAULT_PROJECT_AGENT_APPROVAL_POLICY,
       projectAgentDockCollapsed: false,
       timeline,
+      unreadTimelineContent: null,
       timelinePlayheadFrame: timeline.playheadFrame,
       persistedTimelineScale: timeline.scale,
       timelineFitKey: '',

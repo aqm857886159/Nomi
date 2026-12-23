@@ -294,7 +294,7 @@ export function workersBuildCheckVerdict(rollup) {
 /** 对外入口：任何取数失败都收成一行「结论：✖」，退出码 1。exec（gh）、git 与仓库根（读整本逃逸账本用）可注入（测试用）。 */
 export function main(argv = process.argv.slice(2), exec = execGhReadSync, git = realGit, root = repoRoot) {
   try {
-    return run(argv, exec, git, root)
+    return runPreflight(argv, exec, git, root).code
   } catch (error) {
     if (!(error instanceof PreflightDataError)) throw error
     console.log(`✖ ${error.message}——取数不全就不下结论，重跑一次；反复失败再查网络 / gh 登录 / 本机 git 仓库`)
@@ -303,14 +303,15 @@ export function main(argv = process.argv.slice(2), exec = execGhReadSync, git = 
   }
 }
 
-function run(argv, exec, git, root) {
+/** 结构化入口（供 merge-pr.mjs 复用同一套判据与取数结果，不复制逻辑）：返回 { code, blocked, headSha, baseSha, report }。 */
+export function runPreflight(argv = process.argv.slice(2), exec = execGhReadSync, git = realGit, root = repoRoot) {
   const gh = (args, { repo } = {}) => exec(repo ? [...args, '--repo', repo] : args, { cwd: repoRoot, maxBuffer: 64 * 1024 * 1024 })
   const prArg = argv.find((arg) => /^\d+$/.test(arg))
   const repoIndex = argv.indexOf('--repo')
   const repo = repoIndex >= 0 ? argv[repoIndex + 1] : undefined
   if (!prArg) {
     console.error('用法：node scripts/merge-preflight.mjs <PR 号> [--repo owner/name]')
-    return 2
+    return { code: 2, blocked: true, headSha: null, baseSha: null, report: null }
   }
   const view = must('PR 基本信息', () => JSON.parse(gh(['pr', 'view', prArg, '--json', 'title,body,headRefOid,baseRefName,createdAt,statusCheckRollup'], { repo })))
   if (typeof view.title !== 'string' || !view.title.trim()) throw new PreflightDataError('PR 标题')
@@ -464,7 +465,7 @@ function run(argv, exec, git, root) {
     blocked: judged.blocked || !prBodyCheck.ok || !workersBuildCheck.ok || !capacityCheck.ok,
   })
   console.log(report.text)
-  return report.blocked ? 1 : 0
+  return { code: report.blocked ? 1 : 0, blocked: report.blocked, headSha, baseSha, report }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) process.exitCode = main()

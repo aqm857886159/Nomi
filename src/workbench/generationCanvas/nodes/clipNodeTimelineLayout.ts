@@ -1,4 +1,4 @@
-import { clipVisibleFrames } from '../../timeline/timelineEdit'
+import { clipVisibleFrames } from '../../timeline/kernel/timelineGeometry'
 import type { TimelineClip, TimelineState } from '../../timeline/timelineTypes'
 
 export type ClipNodeTimelineLayout = { id: string; left: number; width: number }
