@@ -14,6 +14,7 @@ import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { IconX } from '@tabler/icons-react'
 import { useModalInputLayer } from '../../../design/modalInputLayer'
+import { NOMI_OVERLAY_Z_INDEX } from '../../../design/overlayLayers'
 import { cn } from '../../../utils/cn'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { dataUrlToFile, persistNodeImageFile } from '../adapters/persistNodeImage'
@@ -43,6 +44,7 @@ export function ScreenshotCropOverlay({ capture, project, basePosition, category
   useModalInputLayer(Boolean(canvasViewport), canvasViewport, {
     canHandle: () => canvasLayerMayHandleInput(() => true),
     onEscape: onClose,
+    priority: NOMI_OVERLAY_Z_INDEX.applicationModal,
   })
 
   const pointFromEvent = (event: React.PointerEvent): { x: number; y: number } => {

@@ -1,3 +1,4 @@
+import { NOMI_DURATION_MS } from '../../../design/motion'
 import {
   createViewportAnimationSettlement,
   type ViewportAnimationSettlement,
@@ -72,7 +73,7 @@ export function createViewportAnimationCoordinator(input: {
   const animateTo: ViewportAnimationCoordinator['animateTo'] = (
     targetZoom,
     targetOffset,
-    duration = 140,
+    duration = NOMI_DURATION_MS.fast,
     onSettled,
   ) => {
     if (disposed) return false
