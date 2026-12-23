@@ -101,6 +101,30 @@ describe('canonical Timeline capability target', () => {
     expect(depth()).toBe(0)
   })
 
+  // 开场 0–240（8 秒）、近景 240–360、回望 360–480。
+  const shot = (id: string, startFrame: number, endFrame: number) => ({
+    id, type: 'video', sourceNodeId: `node-${id}`, label: id, startFrame, endFrame,
+    frameCount: endFrame - startFrame, offsetStartFrame: 0, offsetEndFrame: 0,
+  })
+  it.each([
+    ['删最后一段：停在剩下片子的最后一帧', [{ kind: 'remove', clipIds: ['c'], ripple: true }], 359],
+    ['连删后面两段', [{ kind: 'remove', clipIds: ['b', 'c'], ripple: true }], 239],
+    ['全部删光：停在 0', [{ kind: 'remove', clipIds: ['a', 'b', 'c'], ripple: true }], 0],
+    ['只剩一段', [{ kind: 'remove', clipIds: ['a', 'b'], ripple: true }], 0],
+    ['删中间一段：停在改动处', [{ kind: 'remove', clipIds: ['b'], ripple: true }], 240],
+    ['把最后一段往前挪', [{ kind: 'move', clipId: 'c', startFrame: 240 }], 240],
+    ['按要求留空：停在空隙', [{ kind: 'remove', clipIds: ['b'] }], 240],
+  ])('改完播放头落在看得到改动的地方，%s', (_name, operations, frame) => {
+    useWorkbenchStore.setState({ timeline: fixture([], [shot('a', 0, 240), shot('b', 240, 360), shot('c', 360, 480)]) })
+    const baseRevision = content()
+    applyEditWrite(executeTimelineWriteTarget({
+      ...approval, turnId: 'turn-land',
+      input: { operation: 'apply_edit_plan', planId: 'land', summary: 'Edit', baseRevision, operations: operations as never },
+      target: { kind: 'timeline', clipIds: [] }, preconditions: { timeline: { revision: baseRevision } },
+    }))
+    expect(useWorkbenchStore.getState().timelinePlayheadFrame).toBe(frame)
+  })
+
   it('keeps writes of different turns (and turn-less callers) as separate steps', () => {
     turnEdit('receipt-1', 'clip-b', 60, 'turn-1')
     turnEdit('receipt-2', 'clip-b', 90, 'turn-2')

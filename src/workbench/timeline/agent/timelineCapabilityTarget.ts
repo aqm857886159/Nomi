@@ -24,12 +24,19 @@ import { isFramableClip } from '../framingTarget'
 import { resolveOverlayTransform } from '../textLayout'
 import { DEFAULT_TEXT_FONT_ID, normalizeTextFontId } from '../textFonts'
 import { resolveClipAudio } from '../clipAudio'
+import { computeTimelineDuration } from '../timelineMath'
 import { liveTimelineAgentStep, rememberTimelineAgentEdit } from './timelineAgentEdits'
 import { timelineEditBands, timelinePlanOperations } from './timelinePlanPreview'
 import { ownsChangeId, type TimelineAgentUndoMetadata } from '../../history/historyMiddleware'
 import { runProposalUndoByChangeId } from '../../generationCanvas/agent/proposalUndo'
 
 type JsonRecord = Record<string, unknown>
+
+/** 改完带创作者看哪一帧：第一处改动；那里已经没有片子了就停在剩下片子的最后一帧（删光停在 0）。片长以内的空隙照停。 */
+function landingFrame(before: TimelineState, after: TimelineState, operations: Parameters<typeof timelineEditBands>[2]): number {
+  const changedAt = timelineEditBands(before, after, operations)[0]?.startFrame ?? 0
+  return Math.max(0, Math.min(changedAt, computeTimelineDuration(after) - 1))
+}
 
 type TimelineCapabilityTarget = Readonly<{ kind: 'timeline'; clipIds: readonly string[] }>
 type TimelineCapabilityPreconditions = Readonly<{ timeline: Readonly<{ revision: string }> }>
@@ -323,9 +330,9 @@ function applyPlan(request: TimelineWriteTargetExecution & { input: Extract<Time
   if (request.turnId) {
     // 应用内 Agent 直接改：这一次记给它的回执；播放头带到这一轮第一处改动（和高亮同一个「改之前」）。
     const operations = timelinePlanOperations(input.operations)
-    rememberTimelineAgentEdit(request.receiptProposalId, base, operations, timelineEditBands(base, landed, operations)[0]?.startFrame ?? 0)
+    rememberTimelineAgentEdit(request.receiptProposalId, base, operations, landingFrame(base, landed, operations))
     const step = liveTimelineAgentStep()
-    useWorkbenchStore.getState().setTimelinePlayhead(timelineEditBands(step?.before ?? base, landed, step?.operations ?? operations)[0]?.startFrame ?? 0)
+    useWorkbenchStore.getState().setTimelinePlayhead(landingFrame(step?.before ?? base, landed, step?.operations ?? operations))
   }
   return {
     operation: input.operation,
