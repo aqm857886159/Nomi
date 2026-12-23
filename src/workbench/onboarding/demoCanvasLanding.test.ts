@@ -66,7 +66,12 @@ describe('demo project lands on the canvas bound to its storyboard', () => {
 
     await applyCanvasToolCall('arrange_storyboard_to_timeline', {})
 
-    const clips = useWorkbenchStore.getState().timeline.tracks.flatMap((track) => track.clips).sort((left, right) => left.startFrame - right.startFrame)
-    expect(clips.map((clip) => clip.url)).toEqual([1, 2, 3, 4, 5, 6, 7, 8].map((number) => `nomi-local://demo/shot-${number}.jpg`))
+    const clips = () => useWorkbenchStore.getState().timeline.tracks.flatMap((track) => track.clips).sort((left, right) => left.startFrame - right.startFrame)
+    const arranged = clips()
+    expect(arranged.map((clip) => clip.url)).toEqual([1, 2, 3, 4, 5, 6, 7, 8].map((number) => `nomi-local://demo/shot-${number}.jpg`))
+
+    // 引导接着叫人点「生成」：第 1 镜真出了视频，时间轴上那张图还是好的，不会被换进一个视频文件。
+    useWorkbenchStore.getState().reconcileTimelineForUpdatedNodes(map['shot-1'], { id: 'made', type: 'video', url: 'nomi-local://made.mp4', durationSeconds: 8, createdAt: 2 })
+    expect(clips()).toEqual(arranged)
   })
 })

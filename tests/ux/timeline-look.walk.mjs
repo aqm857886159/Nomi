@@ -212,7 +212,7 @@ async function lookAtLongFilm() {
 
     console.log('\n【拖播放头】')
     // 播放头一路吸到每镜的头一帧，那里切不开。分割要是跟着算，就一灰一黑闪一路。
-    // 面板每动一下都要画预告线，工具条要是陪着重画，滑杆每一下都会被改写一遍。所以数的是整条工具条，不只是分割那颗。
+    // 数的是整条工具条，不只是分割那颗。
     const split = panel.locator('[data-toolbar-item="split"]')
     await panel.getByRole('toolbar').evaluate((toolbar) => { window.toolbarChanges = 0; new MutationObserver((changes) => { window.toolbarChanges += changes.length }).observe(toolbar.parentElement, { attributes: true, childList: true, characterData: true, subtree: true }) })
     const changes = () => win.evaluate(() => window.toolbarChanges)

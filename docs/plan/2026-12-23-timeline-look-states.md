@@ -144,7 +144,7 @@
 | 每段空都画（不管镜号连不连） | `missingShots.test.ts` 的「不该画」几条 |
 | 分割、删除一直灰着（全部拦下） | `TimelineToolbar.test.tsx`；走查 `timeline-states` 真点那一站 |
 | 拖播放头时分割跟着一灰一黑地闪 | `TimelineToolbar.test.tsx`；走查 `timeline-look`「拖播放头」 |
-| 拖播放头时整条工具条陪着重画 | 走查 `timeline-look`「拖播放头」：数整条工具条变了几处 |
+| 指针扫过标尺时工具条陪着重画 | `playheadDecoupling.test.tsx`：工具条画了几次 |
 | 视频节点里只有一张图的不算一镜（示例片数成 0 镜） | `storyboardTimelinePlan.test.ts`、`demoCanvasLanding.test.ts`；走查 `journey-tour-timeline` |
 | 什么图都当镜头排，定妆图也进时间轴 | `demoCanvasLanding.test.ts`；走查 `journey-tour-timeline` |
 | 图片段被换进视频文件 / 视频段被换进图片 / 一律不换 | `buildClipFromGenerationNode.test.ts` |

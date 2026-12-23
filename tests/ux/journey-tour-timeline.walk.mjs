@@ -37,12 +37,13 @@ try {
   await expectVisible(panel, '预览页的时间轴')
   const clips = panel.locator('[data-testid="timeline-clip"]')
   await expect(clips, `时间轴上有 ${SHOTS} 镜`).toHaveCount(SHOTS, { timeout })
-  const seen = await clips.evaluateAll((elements) => elements
-    .map((element) => ({ left: element.getBoundingClientRect().left, said: element.getAttribute('aria-label') ?? '', drawn: [...element.querySelectorAll('img')].some((image) => image.naturalWidth > 0) || getComputedStyle(element).backgroundImage !== 'none' }))
+  const look = () => clips.evaluateAll((elements) => elements
+    .map((element) => ({ left: element.getBoundingClientRect().left, said: element.getAttribute('aria-label') ?? '', wrong: element.getAttribute('data-clip-state'), drawn: [...element.querySelectorAll('img')].some((image) => image.naturalWidth > 0) }))
     .sort((one, other) => one.left - other.left))
-  console.log(JSON.stringify(seen))
+  await expect.poll(async () => (await look()).filter(({ wrong, drawn }) => wrong || !drawn), { message: '每一镜都看得见画面，没有一镜说「素材找不到」「还没有」', timeout }).toEqual([])
+  const seen = await look()
   await snapTo(win, 'tour-timeline')
-  const shotName = (value) => uiTextWith(LOCALE, 'timelineEditor.clip.shot', { number: number(value) })
+  const shotName = (value) => uiTextWith(LOCALE, 'generationList.shot', { index: number(value) })
   expect(seen.map(({ said }, index) => said.includes(shotName(index + 1)) ? '' : `第 ${index + 1} 段说的是「${said}」`).filter(Boolean), '8 镜按镜号从左到右排，没有定妆图混进来').toEqual([])
 
   const ring = await win.locator('[data-onboarding-spotlight-ring]').boundingBox()
