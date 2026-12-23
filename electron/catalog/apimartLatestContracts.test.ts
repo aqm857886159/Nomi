@@ -22,7 +22,7 @@ import { CATALOG_LATEST_SAMPLES, actualChargeOf, runCatalogLatestSamples, settle
 const VERSIONS = ['v6', 'v6-wild', 'v6-mini'];
 const BRAINS = ['gpt-6-astra', 'gpt-6.1-sol', 'gpt-6.1-terra', 'gpt-6-luna',
   'claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-fable-5.1',
-  'gemini-4-argon', 'gemini-3.8-flash', 'deepseek-v4-pro', 'deepseek-v4.1-flash',
+  'gemini-4-neon', 'gemini-4-carbon', 'gemini-4-hydrogen', 'gemini-3.8-flash', 'deepseek-v4-pro', 'deepseek-v4.1-flash',
   'qwen3.8-max', 'qwen3.8-flash', 'qwen3.8-27b', 'qwen3.8-2.4t-a95b',
   'glm-5.3', 'glm-5.3-flash', 'kimi-k3', 'grok-4.7', 'minimax-m3', 'step-3.7-flash'];
 
@@ -230,14 +230,21 @@ describe('every text declaration names where it comes from', () => {
     if (evidence.liveCall !== '未') expect(evidence.liveCall).toEqual({ checkedAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), record: expect.any(String) });
   });
 
-  it('the four Responses rows cite the correct protocol and only count verified calls', () => {
+  it('the Responses and Google native rows cite the correct protocol and only count verified calls', () => {
     const declared = APIMART_TEXT_MODELS.filter(row => row.meta?.textProtocol !== undefined);
-    expect(declared.map(row => row.modelKey)).toEqual(['gpt-6-astra', 'gpt-6.1-sol', 'gpt-6.1-terra', 'gpt-6-luna']);
+    const responses = declared.filter(row => row.meta?.textProtocol === 'openai-responses');
+    const google = declared.filter(row => row.meta?.textProtocol === 'google-generative-ai');
+    expect(responses.map(row => row.modelKey)).toEqual(['gpt-6-astra', 'gpt-6.1-sol', 'gpt-6.1-terra', 'gpt-6-luna']);
+    expect(google.map(row => row.modelKey)).toEqual(['gemini-4-neon', 'gemini-4-carbon', 'gemini-4-hydrogen', 'gemini-3.8-flash']);
+    for (const row of google) {
+      expect(row.evidence.protocolDoc, row.modelKey).toBe('https://docs.apimart.ai/en/api-reference/texts/gemini/quickstart');
+    }
+    expect(declared).toHaveLength(responses.length + google.length);
     const record = 'docs/evidence/2026-12-19-gpt6-luna-terra-reasoning-r13/eval-single.json';
     const evidence = JSON.parse(fs.readFileSync(new URL(`../../${record}`, import.meta.url), 'utf8'));
     expect(evidence).toMatchObject({ tier: 'single', countsAsR13RealModel: true, totalRequests: 4, passed: true });
     expect(evidence.results).toHaveLength(4);
-    for (const row of declared) {
+    for (const row of responses) {
       expect(row.meta?.textProtocol, row.modelKey).toBe('openai-responses');
       expect(row.evidence.protocolDoc, row.modelKey).toBe('https://docs.apimart.ai/en/api-reference/texts/openai/responses');
       if (row.modelKey === 'gpt-6-astra' || row.modelKey === 'gpt-6.1-sol') {
@@ -258,12 +265,12 @@ describe('every text declaration names where it comes from', () => {
   it('an image-input claim needs its own first-hand record; nothing claims image input on the protocol page alone', () => {
     const claimed = APIMART_TEXT_MODELS.filter(row => row.meta?.supportsImageInput === true);
     for (const row of claimed) expect(row.evidence.imageInput, `${row.modelKey} claims image input without a Vision tag or a live image call`).toEqual({ checkedAt: expect.any(String), record: expect.any(String) });
-    // 读图只认一手依据：这 6 个是 2026-11-08 一问一个带暗号图读出来的（gemini-3.5-flash 2026-12-05 下架）。
-    // claude-fable-5.1 那次没调成（402），不写读图。
-    expect(claimed.map(row => row.modelKey)).toEqual(['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'gemini-4-argon', 'gemini-3.8-flash', 'deepseek-v4.1-flash']);
+    // 读图只认一手依据：gemini-4-argon 2026-12-23 下架，gemini-4-neon / gemini-4-carbon 经原生 /v1beta 实测保留读图；
+    // gemini-4-hydrogen 即使在原生 /v1beta 也丢工具结果内联图，不声明读图。claude-fable-5.1 那次没调成（402），不写读图。
+    expect(claimed.map(row => row.modelKey)).toEqual(['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'gemini-4-neon', 'gemini-4-carbon', 'gemini-3.8-flash', 'deepseek-v4.1-flash']);
     const state = applyBuiltinSeeds({ version: 11, vendors: [], models: [], mappings: [], apiKeysByVendor: {} }, '2026-11-07').state;
     const seededReaders = state.models.filter(row => row.vendorKey === 'apimart' && row.kind === 'text' && (row.meta as { supportsImageInput?: unknown } | undefined)?.supportsImageInput === true);
-    expect(seededReaders.map(row => row.modelKey).sort()).toEqual([...['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'gemini-4-argon', 'gemini-3.8-flash', 'deepseek-v4.1-flash']].sort());
+    expect(seededReaders.map(row => row.modelKey).sort()).toEqual([...['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'gemini-4-neon', 'gemini-4-carbon', 'gemini-3.8-flash', 'deepseek-v4.1-flash']].sort());
   });
 
   it.each(['fresh', 'v0.24.1'])('%s keeps automatic text and image choices when only APIMart is available', (installation) => {
@@ -327,7 +334,7 @@ describe('current brains and old catalog compatibility', () => {
     for (const key of BRAINS) expect(APIMART_TEXT_MODELS.find(row => row.modelKey === key), key).toBeDefined();
     expect(APIMART_TEXT_MODELS.some(row => row.modelKey.startsWith('mimo-'))).toBe(false);
     // 下架的（electron/shared/modelRetirement.ts）不在声明里；没下架的老身份照留。
-    for (const key of ['deepseek-v4-flash', 'gemini-3.5-flash']) {
+    for (const key of ['deepseek-v4-flash', 'gemini-3.5-flash', 'gemini-4-argon']) {
       expect(APIMART_TEXT_MODELS.find(row => row.modelKey === key)).toBeUndefined();
       expect(retiredModelFor('apimart', key)).toBeDefined();
     }

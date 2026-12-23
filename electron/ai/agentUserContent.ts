@@ -1,4 +1,5 @@
 import { mediaKindFromContentType } from '../assets/mediaTypes'
+import { readModelDeclaration } from '../catalog/modelDeclaration'
 import { builtinCatalogModelKeys } from '../catalog/seedBuiltins'
 import type { Model } from '../catalog/types'
 import { mentionUrlsInOrder, numberPromptReferences, projectPromptForSend } from '../shared/storyboard/promptMentions'
@@ -40,7 +41,14 @@ export type ImageInputSupport = 'supported' | 'unsupported' | 'unknown'
  * 「不知道」由每扇门按自己的语义处理：Agent 车道照发（让真后端说话），带图选型排在能与不能之间，拆解只拒「不能」。
  * 2026-10-27 之前没声明的行一律拿名字撞一条写死的正则，撞不上就当不能：新型号和用户自起名的中转模型附图被静默丢掉。
  */
-export function modelImageInputSupport(model: Pick<Model, 'vendorKey' | 'modelKey' | 'meta'>): ImageInputSupport {
+export function modelImageInputSupport(
+  model: Pick<Model, 'vendorKey' | 'modelKey' | 'meta'> & { modelAlias?: string | null },
+  effectiveProtocol?: string,
+): ImageInputSupport {
+  const protocol = effectiveProtocol ?? readModelDeclaration(model.meta).textProtocol
+  if ((/^gemini/i.test((model.modelAlias || model.modelKey).trim()) || /^gemini/i.test(model.modelKey.trim())) && protocol !== 'google-generative-ai') {
+    return 'unsupported'
+  }
   const declared = metaFlag(model.meta, 'supportsImageInput')
   if (declared !== undefined) return declared ? 'supported' : 'unsupported'
   return builtinCatalogModelKeys(model.vendorKey).has(model.modelKey) ? 'unsupported' : 'unknown'

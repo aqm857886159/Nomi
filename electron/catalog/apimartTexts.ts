@@ -60,6 +60,7 @@ const PRICING_CHECKED_AT = "2026-11-07";
 const CHAT_PROTOCOL_DOC = "https://docs.apimart.ai/en/api-reference/texts/general/chat-completions";
 /** 走 Responses 的那几行发请求依据的协议页（同一个中转的 `POST /v1/responses`，Bearer，支持 function calling）。 */
 const RESPONSES_PROTOCOL_DOC = "https://docs.apimart.ai/en/api-reference/texts/openai/responses";
+const GEMINI_NATIVE_PROTOCOL_DOC = "https://docs.apimart.ai/en/api-reference/texts/gemini/quickstart";
 export const apimartTextPricingApi = (modelKey: string) =>
   `https://api.apimart.ai/api/pricing/model?model=${encodeURIComponent(modelKey)}`;
 const pricingSource = (modelKey: string) => ({ url: apimartTextPricingApi(modelKey), checkedAt: PRICING_CHECKED_AT });
@@ -96,6 +97,13 @@ const probedOnResponses = (modelKey: string, modelDoc?: string): ApimartTextEvid
     checkedAt: "2026-12-19",
     record: "docs/evidence/2026-12-19-gpt6-luna-terra-reasoning-r13/eval-single.json",
   },
+});
+/** 2026-12-23 实测 APIMart 原生 /v1beta（google-generative-ai）通畅；neon / carbon 支持工具结果内联图，hydrogen 仍丢图。 */
+const geminiNative = (modelKey: string, sawImage?: "sawImage"): ApimartTextEvidence => ({
+  ...unrun(modelKey),
+  protocolDoc: GEMINI_NATIVE_PROTOCOL_DOC,
+  liveCall: { checkedAt: "2026-12-23", record: "Issue #1924 / APIMart live /v1beta wire probe (2026-12-23)" },
+  ...(sawImage ? { imageInput: { checkedAt: "2026-12-23", record: "Issue #1924 / APIMart /v1beta tool-result PNG probe (2026-12-23)" } } : {}),
 });
 /** 协议页 + 价目 + 2026-11-08 真调用通过；`sawImage` = 同一次带图也读出来了。 */
 const asked = (modelKey: string, modelDoc?: string, sawImage?: "sawImage"): ApimartTextEvidence => ({
@@ -177,16 +185,27 @@ const textModels: ApimartTextModel[] = [
     evidence: unrun("claude-fable-5.1"),
   },
   {
-    modelKey: "gemini-4-argon", labelZh: "Gemini 4 Argon", meta: { supportsImageInput: true },
-    tokenPricing: { inputPerMTokUsd: 1.6, outputPerMTokUsd: 8, cacheReadPerMTokUsd: 0.08, source: pricingSource("gemini-4-argon") },
-    evidence: asked("gemini-4-argon", undefined, "sawImage"),
+    modelKey: "gemini-4-neon", labelZh: "Gemini 4 Neon", meta: { supportsImageInput: true },
+    tokenPricing: { inputPerMTokUsd: 2.4, outputPerMTokUsd: 12, cacheReadPerMTokUsd: 0.12, source: pricingSource("gemini-4-neon") },
+    evidence: geminiNative("gemini-4-neon", "sawImage"),
+  },
+  {
+    modelKey: "gemini-4-carbon", labelZh: "Gemini 4 Carbon", meta: { supportsImageInput: true },
+    tokenPricing: { inputPerMTokUsd: 3.2, outputPerMTokUsd: 16, cacheReadPerMTokUsd: 0.16, source: pricingSource("gemini-4-carbon") },
+    evidence: geminiNative("gemini-4-carbon", "sawImage"),
+  },
+  {
+    // 2026-12-23 实测：即使走原生 /v1beta，hydrogen 仍丢工具结果内联 PNG，不声明 supportsImageInput。
+    modelKey: "gemini-4-hydrogen", labelZh: "Gemini 4 Hydrogen",
+    tokenPricing: { inputPerMTokUsd: 1.2, outputPerMTokUsd: 6, cacheReadPerMTokUsd: 0.06, source: pricingSource("gemini-4-hydrogen") },
+    evidence: geminiNative("gemini-4-hydrogen"),
   },
   {
     // autoImageReader：没指定模型时自动读图（视频拆解读帧）用它。2026-12-05 从 Gemini 3.5 Flash 接过来
     // （3.5 下架，用户拍板；3.8 同样能读图、收 PDF，价格一半）。
     modelKey: "gemini-3.8-flash", labelZh: "Gemini 3.8 Flash", meta: { supportsImageInput: true, autoImageReader: true },
     tokenPricing: { inputPerMTokUsd: 0.6, outputPerMTokUsd: 3, cacheReadPerMTokUsd: 0.06, source: pricingSource("gemini-3.8-flash") },
-    evidence: asked("gemini-3.8-flash", undefined, "sawImage"),
+    evidence: { ...asked("gemini-3.8-flash", undefined, "sawImage"), protocolDoc: GEMINI_NATIVE_PROTOCOL_DOC },
   },
   {
     modelKey: "deepseek-v4-pro", labelZh: "DeepSeek V4 Pro", meta: { autoTextPriority: 2 },
