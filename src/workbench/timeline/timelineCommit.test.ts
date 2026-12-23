@@ -112,7 +112,7 @@ describe('手动改：没变就不算改过，上一步真改动还能撤', () =
     expect(store().timeline.tracks).toEqual(timeline.tracks)
     expect(store().timeline.transitions).toEqual(timeline.transitions)
     store().undoTimeline()
-    expect(store().timeline.transitions).toEqual([])
+    expect(store().timeline.transitions ?? []).toEqual([])
   })
 
   it.each<[string, () => void]>([

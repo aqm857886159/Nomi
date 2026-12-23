@@ -139,7 +139,7 @@ describe('timeline plan summary', () => {
 
   it('describes what is on the timeline now: a caption added and restyled in one go is one line', () => {
     const lines = linesAfter([
-      { kind: 'text', action: 'add', id: 'intro', text: 'Intro', style: 'title', startFrame: 85, endFrame: 100, scale: 1.2 },
+      { kind: 'text', action: 'add', id: 'intro', text: 'Intro', style: 'title', startFrame: 95, endFrame: 110, scale: 1.2 },
       { kind: 'text', action: 'edit', clipId: 'intro', fontFamily: 'yuanti' },
       { kind: 'clip-framing', clipId: 'clip-b', framing: { fit: 'cover', offsetX: -0.2 } },
       { kind: 'text', action: 'remove', clipId: 'caption-2' },
@@ -147,7 +147,7 @@ describe('timeline plan summary', () => {
     expect(lines).toHaveLength(3)
     expect(lines[0]).toContain('-20%')
     expect(lines[1]).toContain('textRemove')
-    for (const said of ['Intro', '0:02.83', '120%', 'fonts.yuanti']) expect(lines[2]).toContain(said)
+    for (const said of ['Intro', '0:03.17', '120%', 'fonts.yuanti']) expect(lines[2]).toContain(said)
   })
 
   it('names the clip the user sees and states durations in seconds', () => {

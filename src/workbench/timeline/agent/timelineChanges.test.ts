@@ -26,7 +26,9 @@ const film = (): TimelineState => loadTimeline({
   transitions: [{ id: 'ab', fromClipId: 'a', toClipId: 'b', type: 'dissolve', durationFrames: 15 }, { id: 'bc', fromClipId: 'b', toClipId: 'c', type: 'fade' }],
 }).timeline
 const placeOf = ({ startFrame, endFrame }: { startFrame: number; endFrame: number }) => `${startFrame}-${endFrame}`
-const itemsIn = (change: TimelineChange) => change.kind === 'added' ? [change.now] : change.kind === 'removed' ? [change.was] : change.kind === 'cut' ? [...change.pieces] : change.kind === 'seam' ? [] : [change.now]
+/** 这一条说的是现在时间轴上的哪几段；was 是原来的哪一段（切开只留后半的，编号换了）。 */
+const nowIn = (change: TimelineChange) => change.kind === 'cut' ? [...change.pieces] : change.kind === 'seam' || change.kind === 'removed' ? [] : [change.now]
+const wasIn = (change: TimelineChange) => change.kind === 'seam' || change.kind === 'added' ? [] : [change.was]
 
 describe('改动名单', () => {
   it('随机改一两步：名单空 = 内核说没变；动了的都在上面，没动的一个不提；那一行有话、没有编号', () => {
@@ -63,10 +65,10 @@ describe('改动名单', () => {
       expect(changes.length === 0, told).toBe(after === before)
       seen[after === before ? 'same' : 'changed'] += 1
       const [was, now] = [before, after].map((timeline) => new Map(itemsOf(timeline).map((item) => [item.id, placeOf(item)])))
-      const listed = new Set(changes.flatMap(itemsIn).map(({ id }) => id))
+      const listed = new Set(changes.flatMap((change) => [...nowIn(change), ...wasIn(change)]).map(({ id }) => id))
       for (const id of new Set([...was.keys(), ...now.keys()])) if (was.get(id) !== now.get(id)) expect(listed.has(id), `${id} ${told}`).toBe(true)
       // 名单上写的位置就是时间轴上现在的位置；标亮的地方也在时间轴上。
-      for (const change of changes) if (change.kind !== 'removed') for (const item of itemsIn(change)) expect(now.get(item.id), told).toBe(placeOf(item))
+      for (const item of changes.flatMap(nowIn)) expect(now.get(item.id), told).toBe(placeOf(item))
       for (const mark of timelineEditBands(changes)) if (mark.kind !== 'removed') expect(now.has(mark.clipId), told).toBe(true)
       expect(landingFrame(changes, after) === undefined, told).toBe(changes.length === 0)
       const lines = timelinePlanLines(changes, missesOf(operations, [before, ...steps]), 30, zh)
@@ -87,7 +89,7 @@ describe('改动名单', () => {
     expect(say(before, after)).toBe(words('thenClose', sentence('trimShortenEnd')))
     expect(say(after, before)).toBe(words('thenOpen', sentence('trimExtendEnd')))
     const kinds = (from: TimelineState, to: TimelineState) => timelineChanges(from, to, []).filter((change) => change.kind === 'added' || change.kind === 'removed').map(({ kind }) => kind)
-    const without = editTimeline(before, [{ kind: 'remove', clipIds: ['c'] }]).timeline
+    const without = editTimeline(before, [{ kind: 'remove', clipIds: ['c'], ripple: true }]).timeline
     expect(kinds(before, without)).toEqual(['removed', 'removed'])
     expect(kinds(without, before)).toEqual(['added', 'added'])
   })
@@ -101,7 +103,7 @@ describe('改动名单', () => {
   })
 })
 
-// 放和换遇上配乐、旁白、更靠后的字幕：接在最后一个画面后面，播放头停在新镜头第一帧，声音一帧不动。
+// 放和换遇上配乐、旁白、更靠后的字幕：接在最后一个画面后面，播放头停在新镜头第一帧，声音一帧不动；插在中间，那一处往后的旁白跟着让开，从头铺的配乐不动。
 describe('放上去、换上去停在哪', () => {
   const piece = (type: TimelineClip['type'], id: string, startFrame: number, endFrame: number): TimelineClip => ({ id, type, sourceNodeId: `node-${id}`, label: id, startFrame, endFrame, frameCount: endFrame - startFrame, offsetStartFrame: 0, offsetEndFrame: 0 })
   const SHOTS = [piece('video', 'a', 0, 100), piece('video', 'b', 100, 200), piece('video', 'c', 200, 300)]
@@ -110,32 +112,32 @@ describe('放上去、换上去停在哪', () => {
     textClips: tail ? [{ id: 'tail', text: '片尾', style: 'caption', startFrame: 400, endFrame: 500 }] : [],
   }).timeline
   const music = piece('audio', 'm', 0, 900)
-  /** 最后一个数是片尾：最后一个画面结束在第几帧。 */
-  const FILMS: [string, TimelineState, number][] = [
-    ['只有画面', of([]), 300],
-    ['整条配乐', of([music]), 300],
-    ['旁白比画面长', of([piece('audio', 'n1', 0, 200), piece('audio', 'n2', 200, 450)]), 300],
-    ['字幕更靠后', of([], { tail: true }), 300],
-    ['最后是图片', of([music], { image: [piece('image', 'p', 300, 360)] }), 360],
-    ['只有配乐', of([music], { video: [] }), 0],
+  /** 片尾（最后一个画面结束在第几帧）；把 90 帧插到近景前面以后，声音在哪。 */
+  const FILMS: [string, TimelineState, number, string[]][] = [
+    ['只有画面', of([]), 300, []],
+    ['整条配乐', of([music]), 300, ['0-900']],
+    ['旁白比画面长', of([piece('audio', 'n1', 0, 200), piece('audio', 'n2', 200, 450)]), 300, ['0-200', '290-540']],
+    ['字幕更靠后', of([], { tail: true }), 300, []],
+    ['最后是图片', of([music], { image: [piece('image', 'p', 300, 360)] }), 360, ['0-900']],
+    ['只有配乐', of([music], { video: [] }), 0, ['0-900']],
   ]
   const x = piece('video', 'x', 0, 90)
   const place = (clips: TimelineClip[], beforeClipId?: string): ResolvedOperation => ({ kind: 'place', sequence: clips.map((item) => ({ clip: item })), ...(beforeClipId ? { beforeClipId } : {}) })
   const swap: ResolvedOperation = { kind: 'replace', clipId: 'c', clip: { ...x, id: 'c', endFrame: 100, frameCount: 100 } }
 
-  it.each(FILMS)('%s', (_name, before, end) => {
-    const lands = (operations: ResolvedOperation[], id: string, at: number) => {
+  it.each(FILMS)('%s', (_name, before, end, afterInsert) => {
+    const soundsOf = (timeline: TimelineState) => itemsOf(timeline).filter((item) => isClip(item) && item.type === 'audio').map(placeOf)
+    const lands = (operations: ResolvedOperation[], id: string, at: number, sounds = soundsOf(before)) => {
       const { ok, timeline: after } = editTimeline(before, operations)
       expect(ok).toBe(true)
       expect(itemsOf(after).find((item) => item.id === id)?.startFrame).toBe(at)
       expect(landingFrame(timelineChanges(before, after, operations), after)).toBe(at)
-      const sounds = (timeline: TimelineState) => itemsOf(timeline).filter((item) => isClip(item) && item.type === 'audio').map(placeOf)
-      expect(sounds(after)).toEqual(sounds(before))
+      expect(soundsOf(after)).toEqual(sounds)
     }
     lands([place([x])], 'x', end)
     lands([place([x, piece('video', 'y', 0, 60)])], 'x', end)
     if (end === 0) return
-    lands([place([x], 'b')], 'x', 100)
+    lands([place([x], 'b')], 'x', 100, afterInsert)
     lands([swap], 'c', 200)
     if (end === 300) lands([{ kind: 'remove', clipIds: ['c'], ripple: true }, place([x])], 'x', 200)
   })

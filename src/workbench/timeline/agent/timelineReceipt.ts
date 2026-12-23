@@ -44,7 +44,7 @@ function receiptLists(changes: readonly TimelineChange[]) {
     } else {
       const { was, now } = change
       if (was.id !== now.id) changed.set(was.id, { op: 'remove', clipId: was.id })
-      if (was.id !== now.id || change.part !== undefined || (asked && (kind === 'edited' || asked.moved))) changed.set(now.id, row(asked?.op ?? 'split', now))
+      if (change.part !== undefined || (asked && (kind === 'edited' || asked.moved))) changed.set(now.id, row(asked?.op ?? 'split', now))
       else if (was.startFrame !== now.startFrame) (isClip(now) ? pushed : captionsMoved).push({ clipId: now.id, startFrame: now.startFrame, wasStartFrame: was.startFrame })
     }
   }

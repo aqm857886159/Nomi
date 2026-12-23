@@ -92,7 +92,7 @@ function justCut(whole: TimelineClip, pieces: readonly TimelineClip[], index: nu
 function compare(was: Item, now: Item, asked?: Asked): Extract<TimelineChange, { kind: 'edited' | 'moved' }>[] {
   if (equal(shownItem(was), shownItem(now))) return []
   const kind = equal(shownItem({ ...moveTo(was, now.startFrame), id: now.id }), shownItem(now)) ? 'moved' : 'edited'
-  return [{ kind, was, now, at: now.startFrame, asked, marks: kind === 'edited' || asked?.moved ? [markOf('changed', now)] : [] }]
+  return [{ kind, was, now, at: now.startFrame, asked, marks: (kind === 'edited' ? asked : asked?.moved) ? [markOf('changed', now)] : [] }]
 }
 
 export function timelineChanges(before: TimelineState, after: TimelineState, operations: readonly TimelineOperation[]): TimelineChange[] {
@@ -117,14 +117,18 @@ export function timelineChanges(before: TimelineState, after: TimelineState, ope
 
   const shots = shotsOf(before)
   const inOrder = [...shots.all].sort((left, right) => left.startFrame - right.startFrame)
-  // 没了的那一段，现在的时间轴上是哪一处：跟着前面最近那个还在的镜头走，不越过后面那个。跟着镜头一起没的，就是那一镜的地方。
+  const left = inOrder.filter(({ id }) => headOf(id))
+  // 没了的那一段，现在的时间轴上是哪一处：跟着前面最近那个还在的镜头走，不越过后面那个；后面没有镜头了，没了的镜头就在片尾。
+  // 跟着镜头一起没的，就是那一镜的地方。
   const seamOf = (item: Item): number => {
-    const { id, startFrame } = shotUnder(shots, item) ?? item
-    const left = inOrder.filter((shot) => shot.id !== id && headOf(shot.id))
-    const previous = left.filter((shot) => shot.startFrame <= startFrame).at(-1)
-    const next = left.find((shot) => shot.startFrame >= startFrame)
+    const owner = (shotUnder(shots, item) ?? item).id
+    const shot = inOrder.find(({ id }) => id === owner && !headOf(id))
+    const { startFrame } = shot ?? item
+    const previous = left.filter((other) => other.startFrame <= startFrame).at(-1)
+    const next = left.find((other) => other.startFrame >= startFrame)
+    const end = shot ? previous ? tailOf(previous.id)!.endFrame : 0 : Infinity
     const shift = !previous ? 0 : startFrame < previous.endFrame ? headOf(previous.id)!.startFrame - previous.startFrame : tailOf(previous.id)!.endFrame - previous.endFrame
-    return Math.min(Math.max(0, startFrame + shift), next ? headOf(next.id)!.startFrame : Infinity)
+    return Math.min(startFrame + shift, next ? headOf(next.id)!.startFrame : end)
   }
   /** 这一镜的末尾从 was.endFrame 到了 end，后面那一镜是不是正好跟着挪了这么多。中间连着没了的几镜一起算。 */
   const followOf = (shot: Item, end: number): TimelineChange['follow'] => {
@@ -139,12 +143,13 @@ export function timelineChanges(before: TimelineState, after: TimelineState, ope
   const changes: TimelineChange[] = added.map((item) => ({ kind: 'added', now: item, at: item.startFrame, asked: asked.get(item.id), marks: [markOf('added', item)] }))
   for (const item of was.values()) {
     const pieces = piecesOf.get(item.id)
-    const left = pieces?.[0] ?? now.get(item.id)
-    if (!left) {
+    const head = headOf(item.id)
+    if (!head) {
       const at = seamOf(item)
       changes.push({ kind: 'removed', was: item, at, asked: asked.get(item.id), follow: followOf(item, at), marks: [{ kind: 'removed', clipId: item.id, startFrame: at, endFrame: at + 1 }] })
     } else if (!isClip(item) || !pieces || pieces.length === 1) {
-      changes.push(...compare(item, left, asked.get(left.id)).map((change) => lengthOf(left) === lengthOf(item) ? change : { ...change, follow: followOf(item, left.endFrame) }))
+      // 切开以后只留下一段，编号不是原来那个：也是点名切的。
+      changes.push(...compare(item, head, asked.get(head.id) ?? (head.id === item.id ? undefined : { op: 'split' })).map((change) => lengthOf(head) === lengthOf(item) ? change : { ...change, follow: followOf(item, head.endFrame) }))
     } else {
       const lost = pieces.slice(1).map((piece, index) => item.type === 'image' ? 0 : Math.max(0, piece.offsetStartFrame - sourceEnd(pieces[index])))
       const shorter = lost.some((frames) => frames > 0)
