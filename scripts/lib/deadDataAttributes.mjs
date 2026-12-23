@@ -9,6 +9,8 @@
 import fs from 'node:fs'
 import path from 'node:path'
 
+import { askOnce, includesOnce } from './askOnce.mjs'
+
 /**
  * 「谁在渲染这个属性」的全文：App 源码（src/）+ 官网静态页（marketing/，官网走查的锚点住在那里）
  * + 走查自带的组件夹具（tests/ux/fixtures/）。只扫 src/ 会把官网与夹具的锚点误报成悬空（首版实测 26 条）。
@@ -68,8 +70,13 @@ export function collectDataAttributeSelectors(code) {
   return out
 }
 
+/** 全文里提到 `data-` 的那些行：带 `data-` 又不跨行的串，在这里找和在全文里找，答案一样，但要翻的字少得多。 */
+function dataLines(srcText) {
+  return askOnce(srcText, 'data- lines', () => (srcText.match(/^.*data-.*$/gm) ?? []).join('\n'))
+}
+
 function quoted(text, value) {
-  return text.includes(`'${value}'`) || text.includes(`"${value}"`) || text.includes(`\`${value}\``)
+  return includesOnce(text, `'${value}'`) || includesOnce(text, `"${value}"`) || includesOnce(text, `\`${value}\``)
 }
 
 /**
@@ -83,20 +90,21 @@ export function isDataAttributeAlive({ attr, value }, { srcText, walkCode }) {
   if (THIRD_PARTY_ATTRS.has(attr) || THIRD_PARTY_PREFIXES.some((prefix) => attr.startsWith(prefix))) return true
   const withoutSelectors = walkCode.replace(DATA_ATTR_SELECTOR_RE, '')
   const key = datasetKey(attr)
-  const nameAlive = srcText.includes(attr) || srcText.includes(`dataset.${key}`)
+  const attrText = dataLines(srcText)
+  const nameAlive = includesOnce(attrText, attr) || includesOnce(srcText, `dataset.${key}`)
     || withoutSelectors.includes(attr) || withoutSelectors.includes(`dataset.${key}`)
   if (!nameAlive) return false
   if (value === null || value === '' || /^(true|false|-?\d+(\.\d+)?)$/.test(value)) return true
   // 值只在「这个属性从来都是写死字面量」时才判：只要有一处 `attr={表达式}`，值就是数据驱动的，静态判不了。
-  if (!srcText.includes(`${attr}="`) || isDynamicallyAssigned(attr, srcText)) return true
-  return quoted(srcText, value) || srcText.includes(`${attr}="${value}"`) || withoutSelectors.includes(value)
+  if (!includesOnce(attrText, `${attr}="`) || isDynamicallyAssigned(attr, srcText)) return true
+  return quoted(srcText, value) || includesOnce(attrText, `${attr}="${value}"`) || withoutSelectors.includes(value)
 }
 
 /** 这个属性在渲染源里有没有一处是表达式赋值（JSX `attr={…}`，或对象键 `'attr': 变量`）——有就说明值是数据驱动的。 */
 function isDynamicallyAssigned(attr, srcText) {
-  if (srcText.includes(`${attr}={`)) return true
+  if (includesOnce(dataLines(srcText), `${attr}={`)) return true
   // 属性名只含小写字母、数字和连字符（见 DATA_ATTR_SELECTOR_RE），拼进正则不用转义。
-  return new RegExp(`['"]${attr}['"]\\s*:\\s*[^'"\\s]`).test(srcText)
+  return askOnce(srcText, `assigned ${attr}`, () => new RegExp(`['"]${attr}['"]\\s*:\\s*[^'"\\s]`).test(srcText))
 }
 
 export function findDeadDataAttributes(code, srcText) {
