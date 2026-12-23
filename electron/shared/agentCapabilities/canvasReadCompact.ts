@@ -89,8 +89,13 @@ function createPromptWriter(maxCharacters: number) {
   };
 }
 
-/** 紧凑文本，加上它对选区做的账（让调用方 / 测试读事实，而不是反过来解析排版）。 */
-type CanvasAgentProjection = Readonly<{ text: string; selection: CanvasSelectionAccount }>;
+/** 紧凑文本，加上它对选区做的账和每个文本节点模型实际看到是否完整。 */
+export type CanvasTextSeenEntry = Readonly<{ id: string; text: string; truncated: boolean }>;
+type CanvasAgentProjection = Readonly<{
+  text: string;
+  selection: CanvasSelectionAccount;
+  textSeen: readonly CanvasTextSeenEntry[];
+}>;
 
 const EMPTY_SELECTION: CanvasSelectionAccount = Object.freeze({ total: 0, listed: 0, omitted: 0 });
 
@@ -104,7 +109,7 @@ export function formatCanvasForAgent(result: CanvasReadResult): string {
  * 选中的节点优先进入节点预算，放不下就明说列出了多少。截断不是静默的——`…` 只用来说节点 / 边 / 分镜表被截了。
  */
 export function projectCanvasForAgent(result: CanvasReadResult): CanvasAgentProjection {
-  if (result.nodes.length === 0) return { text: "画布当前为空。", selection: EMPTY_SELECTION };
+  if (result.nodes.length === 0) return { text: "画布当前为空。", selection: EMPTY_SELECTION, textSeen: [] };
 
   const selectedAll = result.selectedNodeIds ?? [];
   const selectedIds = new Set(selectedAll);
@@ -182,6 +187,8 @@ export function projectCanvasForAgent(result: CanvasReadResult): CanvasAgentProj
     promptTruncated = writer.appendRemaining(node.prompt, coreTruncated ? 2 : 0);
     if (promptTruncated) break;
   }
+  const listedIds = new Set(orderedNodes.slice(0, nodes.listed).map((node) => node.id));
+  const fullTextShownIds = new Set<string>();
   for (const node of result.nodes) {
     if (promptTruncated || !selectedIds.has(node.id) || !node.text || node.text.length <= 60) continue;
     const heading = `「${compactHead(node.title, 80)}」(${compactHead(node.id, 120)}) 文本正文${node.textTruncated ? "(已截断)" : ""}:`;
@@ -192,7 +199,22 @@ export function projectCanvasForAgent(result: CanvasReadResult): CanvasAgentProj
     writer.appendLine("");
     writer.appendLine(heading);
     promptTruncated = writer.appendRemaining(node.text, coreTruncated ? 2 : 0);
+    if (!promptTruncated && !node.textTruncated) {
+      fullTextShownIds.add(node.id);
+    }
   }
+  const textSeen: CanvasTextSeenEntry[] = result.nodes
+    .filter((node) => node.kind === "text")
+    .map((node) => {
+      const body = node.text ?? "";
+      const seenShortInRow = listedIds.has(node.id) && body.length <= 60 && !node.textTruncated;
+      const seenFullSection = fullTextShownIds.has(node.id);
+      return Object.freeze({
+        id: node.id,
+        text: body,
+        truncated: !(seenShortInRow || seenFullSection),
+      });
+    });
   if ((coreTruncated || promptsOmitted) && !promptTruncated) writer.appendLine("…");
-  return { text: writer.text(), selection };
+  return { text: writer.text(), selection, textSeen };
 }

@@ -1,4 +1,5 @@
 import { SURFACE_PORT_WIRE_ERROR_CODES } from "../shared/surfacePortBinding";
+import type { SeenWriteBaseline } from "../shared/agentCapabilities/seenWriteAdmission";
 import {
   ASSET_READ_CAPABILITY,
   assetReadSemanticInputSchema,
@@ -133,6 +134,7 @@ export type CanvasWritePort = Readonly<{
       receiptProposalId: string;
       approvalId: string;
       actionHash: string;
+      seenBaseline?: SeenWriteBaseline;
       signal: AbortSignal;
     }>,
   ): Promise<unknown>;
@@ -198,6 +200,7 @@ type CapabilityExecuteOptions = Readonly<{
     approvalId: string;
     actionHash: string;
   }>;
+  seenBaseline?: SeenWriteBaseline;
 }>;
 
 type CapabilityResult<Input> =
@@ -477,6 +480,7 @@ export class CapabilityExecutorRegistry {
         if (!resolvePort) throw new CapabilityExecutionError("capability_unsupported");
         return readAdapter(async (signal) => {
           const approval = proposalApproval(invocation, signal);
+          const seenBaseline = executionOptionsBySignal.get(signal)?.seenBaseline;
           const port = await resolvePort(invocation);
           return port.write({
             input: invocation.input,
@@ -485,6 +489,7 @@ export class CapabilityExecutorRegistry {
             receiptProposalId: approval.receiptProposalId,
             approvalId: approval.approvalId,
             actionHash: approval.actionHash,
+            ...(seenBaseline !== undefined ? { seenBaseline } : {}),
             signal,
           });
         });

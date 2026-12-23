@@ -7,6 +7,7 @@ import type { CanvasDeleteInput } from "./agentCapabilities/canvasDelete";
 import type { AssetReadInput } from "./agentCapabilities/assetRead";
 import type { ExportReadInput, ExportWriteInput } from "./agentCapabilities/exportCapabilities";
 import type { TimelineReadInput } from "./agentCapabilities/timelineRead";
+import type { SeenWriteBaseline } from "./agentCapabilities/seenWriteAdmission";
 import type { TimelineWriteInput } from "./agentCapabilities/timelineWrite";
 
 export const SURFACE_PORT_BINDING_VERSION = 1 as const;
@@ -179,6 +180,7 @@ export type CanvasWriteExecuteSurfaceRequestWire = Readonly<{
   receiptProposalId: string;
   approvalId: string;
   actionHash: string;
+  seenBaseline?: SeenWriteBaseline;
 }>;
 
 export type CanvasWriteExecuteSurfaceReplyWire = Readonly<{

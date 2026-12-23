@@ -195,7 +195,7 @@ export function createDesktopLaneDependencies(surface: DesktopCanvasReadRuntime,
       // 都发生在这条 lane 活着的时候。所以这里**不预先算好**——
       // 读放在下面 `systemPrompt` 的函数体里，由宿主在每个回合边界求值一次。
       const input = createDesktopLaneInput({ projectId: binding.projectId,
-        capture: () => composer, prepare: prepareInput, activate: (context) => { activeInput = context }, model: () => selected })
+        capture: () => composer, prepare: prepareInput, activate: (context) => { activeInput = context; ports.onTurnActivated?.(context) }, model: () => selected })
       try {
         const { openDesktopLaneWorkspace } = createRequire(__filename)('./laneNativeLoader.cjs') as { openDesktopLaneWorkspace: OpenDesktopLaneWorkspace }
         workspace = await measureProjectOpenMainStage('lane-workspace-open', () => openDesktopLaneWorkspace({ projectDir, fetch: appFetch,

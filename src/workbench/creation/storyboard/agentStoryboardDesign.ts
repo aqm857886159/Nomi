@@ -1,8 +1,19 @@
 import { planAnchorSchema, planShotSchema, storyboardPlanSchema } from '../../../../electron/shared/storyboard/storyboardPlanSchema'
 import { patchStoryboardSubject } from '../../../../electron/shared/storyboard/storyboardSubjectAdapter'
 import {
-  appendStoryboardSubjects, stableShotId, StoryboardSubjectNotFoundError, type AppendedStoryboardSubject,
+  appendStoryboardSubjects, stableShotId, storyboardSubjectAt, StoryboardSubjectNotFoundError, type AppendedStoryboardSubject,
 } from '../../../../electron/shared/storyboard/storyboardSubjectIdentity'
+import {
+  createSeenBaselineStore,
+  DEFAULT_STORYBOARD_SEEN_SESSION,
+  formatOtherChangedNotice,
+  formatOverwrittenNotice,
+  formatTargetChangedNotice,
+  judgeSeenWriteAdmission,
+  storyboardPatchTargetFields,
+  storyboardSubjectFieldDigests,
+  storyboardSubjectSeenKey,
+} from '../../../../electron/shared/agentCapabilities/seenWriteAdmission'
 import type { PlanAnchor, PlanShot } from '../../../../electron/shared/storyboard/storyboardPlan'
 import { withDefaultStoryboardAspect, type StoryboardPlan } from '../../generationCanvas/agent/storyboardPlan'
 import { selectCompositionAspectRatio } from '../../timeline/composition'
@@ -54,6 +65,59 @@ function findDocumentDesign(documentId: string, designId: string) {
   return useWorkbenchStore.getState().storyboardDesignsByDocumentId[documentId]?.find(design => design.id === designId)
 }
 
+/** 会话级分镜已见基线：由宿主在起草、补镜、改镜和读取时自动维护，不让模型填版本号。 */
+const storyboardSeenBaselines = createSeenBaselineStore()
+
+function seenSessionOf(data: Record<string, unknown>): string {
+  return typeof data.seenSessionId === 'string' && data.seenSessionId.trim()
+    ? data.seenSessionId.trim()
+    : DEFAULT_STORYBOARD_SEEN_SESSION
+}
+
+function subjectIdOf(subject: PlanAnchor | PlanShot): string {
+  return 'description' in subject ? subject.id : stableShotId(subject)
+}
+
+function findSubject(plan: StoryboardPlan, shotId: string): PlanAnchor | PlanShot | undefined {
+  const found = storyboardSubjectAt(plan, shotId)
+  if (found.kind === 'missing') return undefined
+  return found.kind === 'anchor' ? found.anchor : found.shot
+}
+
+function recordPlanWritten(sessionId: string, projectId: string, documentId: string, designId: string, plan: StoryboardPlan): void {
+  for (const shot of plan.shots) {
+    storyboardSeenBaselines.recordWrite(
+      storyboardSubjectSeenKey(sessionId, projectId, documentId, designId, stableShotId(shot)),
+      storyboardSubjectFieldDigests(shot as unknown as Readonly<Record<string, unknown>>),
+    )
+  }
+  for (const anchor of plan.anchors) {
+    storyboardSeenBaselines.recordWrite(
+      storyboardSubjectSeenKey(sessionId, projectId, documentId, designId, anchor.id),
+      storyboardSubjectFieldDigests(anchor as unknown as Readonly<Record<string, unknown>>),
+    )
+  }
+}
+
+export function recordStoryboardDesignSeen(
+  projectId: string,
+  documentId: string,
+  designId: string,
+  plan: StoryboardPlan,
+  sessionId = DEFAULT_STORYBOARD_SEEN_SESSION,
+): void {
+  for (const subject of [...plan.shots, ...plan.anchors]) {
+    storyboardSeenBaselines.recordSeen(
+      storyboardSubjectSeenKey(sessionId, projectId, documentId, designId, subjectIdOf(subject)),
+      { digests: storyboardSubjectFieldDigests(subject as unknown as Readonly<Record<string, unknown>>), truncated: false },
+    )
+  }
+}
+
+export function resetStoryboardSeenBaselinesForTest(): void {
+  storyboardSeenBaselines.clear()
+}
+
 /** Check the request's named design against the live document before routing a command without a Run. */
 export function hasAgentStoryboardDesign(data: Record<string, unknown>): boolean {
   const { documentId, designId } = targetDocument(data.projectId, data.documentId, data.designId)
@@ -81,16 +145,31 @@ export function upsertAgentStoryboardDesign(data: Record<string, unknown>): { st
     : store.addStoryboardDesign({ initiator: data.initiator, documentId, source: createdPlan, identity: { id: designId, title: createdPlan.title } })
   if (!saved) { const rejected = explainRejection(plan); if (rejected) return rejected }
   if (!saved || saved.id !== designId) throw new Error('storyboard_design_save_rejected')
+  recordPlanWritten(seenSessionOf(data), data.projectId as string, documentId, designId, saved.plan as StoryboardPlan)
   return { status: 'saved', designId }
 }
 
 /** 改一镜时按 id 没找到那一行：回给主进程真实的镜头清单，由它如实告诉模型（不是一个看不懂的异常）。 */
 type ShotNotFoundReply = { status: 'shot-not-found'; shotId: string; shots: ReadonlyArray<{ id: string; row: number }>; anchorHoldsShotNumber: boolean }
+type StaleFieldReply = {
+  status: 'stale-field'
+  shotId: string
+  changedFields: string[]
+  current: PlanAnchor | PlanShot
+  message: string
+}
+type PatchReceiptMeta = {
+  notice?: string
+  otherChangedFields?: string[]
+  otherChangedValues?: Record<string, unknown>
+  overwrittenFields?: string[]
+}
 type BatchPatchFailureItem =
   | ({ index: number } & Omit<ShotNotFoundReply, 'status'> & { kind: 'shot-not-found' })
+  | ({ index: number } & Omit<StaleFieldReply, 'status'> & { kind: 'stale-field' })
   | { index: number; shotId: string; kind: 'rejected'; issues: SchemaFieldIssue[] }
 type BatchPatchReply =
-  | { status: 'saved'; shotIds: string[] }
+  | ({ status: 'saved'; shotIds: string[] } & PatchReceiptMeta)
   | { status: 'batch-failed'; failures: BatchPatchFailureItem[] }
   | StoryboardRejectedReply
 
@@ -119,19 +198,75 @@ function applyOneStoryboardPatch(
   return { ok: true, next }
 }
 
+function patchReceiptMeta(
+  otherChangedFields: readonly string[],
+  otherChangedValues: Readonly<Record<string, unknown>>,
+  overwrittenFields: readonly string[],
+): PatchReceiptMeta {
+  const notices: string[] = []
+  if (otherChangedFields.length > 0) notices.push(formatOtherChangedNotice(otherChangedFields))
+  if (overwrittenFields.length > 0) notices.push(formatOverwrittenNotice(overwrittenFields))
+  return {
+    ...(notices.length > 0 ? { notice: notices.join('；') } : {}),
+    ...(otherChangedFields.length > 0 ? { otherChangedFields: [...otherChangedFields], otherChangedValues: { ...otherChangedValues } } : {}),
+    ...(overwrittenFields.length > 0 ? { overwrittenFields: [...overwrittenFields] } : {}),
+  }
+}
+
 /** 改一份 Agent 方案里的一镜或多镜（批量路径在副本上全量校验通过后单次写回，任一镜失败则整批零落盘、零 undo）。方案不存在就拒——绝不「顺手新建一份」。 */
-export function patchAgentStoryboardDesign(data: Record<string, unknown>): { status: 'saved'; shotId: string } | ShotNotFoundReply | StoryboardRejectedReply | BatchPatchReply {
+export function patchAgentStoryboardDesign(data: Record<string, unknown>): ({ status: 'saved'; shotId: string } & PatchReceiptMeta) | ShotNotFoundReply | StaleFieldReply | StoryboardRejectedReply | BatchPatchReply {
   const { documentId, designId } = targetDocument(data.projectId, data.documentId, data.designId)
-  assertProject(data.projectId as string)
+  const projectId = data.projectId as string
+  const sessionId = seenSessionOf(data)
+  assertProject(projectId)
   const store = useWorkbenchStore.getState()
   const design = findDocumentDesign(documentId, designId)
   if (!design) throw new Error('storyboard_design_missing')
+
+  const checkSeenForEntry = (
+    liveSubject: PlanAnchor | PlanShot,
+    shotId: string,
+    patch: Record<string, unknown>,
+    hasReferences: boolean,
+  ):
+    | { ok: true; otherChangedFields: readonly string[]; otherChangedValues: Record<string, unknown>; overwrittenFields: readonly string[] }
+    | { ok: false; stale: StaleFieldReply } => {
+    const liveRecord = liveSubject as unknown as Readonly<Record<string, unknown>>
+    const key = storyboardSubjectSeenKey(sessionId, projectId, documentId, designId, shotId)
+    const baseline = storyboardSeenBaselines.getBaseline(key)
+    const currentDigests = storyboardSubjectFieldDigests(liveRecord)
+    const targetFields = storyboardPatchTargetFields(patch, liveRecord, hasReferences)
+    const verdict = judgeSeenWriteAdmission({ baseline, currentDigests, targetFields })
+    if (!verdict.ok) {
+      // 把当前最新内容回给模型，同时把宿主已见基线更新为这一份，让模型下一轮顺着新内容改。
+      storyboardSeenBaselines.recordSeen(key, { digests: currentDigests, truncated: false })
+      return {
+        ok: false,
+        stale: {
+          status: 'stale-field',
+          shotId,
+          changedFields: [...verdict.changedFields],
+          current: structuredClone(liveSubject),
+          message: formatTargetChangedNotice(verdict.changedFields),
+        },
+      }
+    }
+    const otherChangedValues: Record<string, unknown> = {}
+    for (const field of verdict.otherChangedFields) {
+      otherChangedValues[field] = liveRecord[field]
+    }
+    return { ok: true, otherChangedFields: verdict.otherChangedFields, otherChangedValues, overwrittenFields: verdict.overwrittenFields }
+  }
 
   if (Array.isArray(data.patches)) {
     if (data.patches.length === 0) throw new Error('Invalid generation patch')
     let workingPlan = design.plan
     const shotIds: string[] = []
     const failures: BatchPatchFailureItem[] = []
+    const otherChangedSet = new Set<string>()
+    const otherChangedValues: Record<string, unknown> = {}
+    const overwrittenSet = new Set<string>()
+    const checkedLiveSubjects = new Set<string>()
     for (const [index, rawEntry] of data.patches.entries()) {
       const entry = rawEntry && typeof rawEntry === 'object' && !Array.isArray(rawEntry) ? rawEntry as Record<string, unknown> : null
       const shotId = typeof entry?.shotId === 'string' && entry.shotId.trim() ? entry.shotId.trim() : ''
@@ -139,6 +274,20 @@ export function patchAgentStoryboardDesign(data: Record<string, unknown>): { sta
       const patch = entry?.patch && typeof entry.patch === 'object' && !Array.isArray(entry.patch) ? entry.patch as Record<string, unknown> : null
       if (!patch) throw new Error('Invalid generation patch')
       const references = entry?.references as Record<string, Array<{ url: string }>> | undefined
+      const liveSubject = findSubject(design.plan, shotId)
+      if (liveSubject && !checkedLiveSubjects.has(shotId)) {
+        checkedLiveSubjects.add(shotId)
+        const admission = checkSeenForEntry(liveSubject, shotId, patch, Boolean(references))
+        if (!admission.ok) {
+          failures.push({ index, kind: 'stale-field', shotId: admission.stale.shotId, changedFields: admission.stale.changedFields, current: admission.stale.current, message: admission.stale.message })
+          continue
+        }
+        for (const field of admission.otherChangedFields) {
+          otherChangedSet.add(field)
+          otherChangedValues[field] = admission.otherChangedValues[field]
+        }
+        for (const field of admission.overwrittenFields) overwrittenSet.add(field)
+      }
       const step = applyOneStoryboardPatch(workingPlan, shotId, patch, references)
       if (!step.ok) {
         if (step.reply.status === 'shot-not-found') {
@@ -157,7 +306,16 @@ export function patchAgentStoryboardDesign(data: Record<string, unknown>): { sta
       if (rejected) return rejected
       throw new Error('storyboard_design_save_rejected')
     }
-    return { status: 'saved', shotIds }
+    for (const id of new Set(shotIds)) {
+      const savedSubject = findSubject(workingPlan, id)
+      if (savedSubject) {
+        storyboardSeenBaselines.recordWrite(
+          storyboardSubjectSeenKey(sessionId, projectId, documentId, designId, id),
+          storyboardSubjectFieldDigests(savedSubject as unknown as Readonly<Record<string, unknown>>),
+        )
+      }
+    }
+    return { status: 'saved', shotIds, ...patchReceiptMeta(Array.from(otherChangedSet), otherChangedValues, Array.from(overwrittenSet)) }
   }
 
   const shotId = typeof data.shotId === 'string' && data.shotId.trim() ? data.shotId.trim() : ''
@@ -165,6 +323,13 @@ export function patchAgentStoryboardDesign(data: Record<string, unknown>): { sta
   const patch = data.patch && typeof data.patch === 'object' && !Array.isArray(data.patch) ? data.patch as Record<string, unknown> : null
   if (!patch) throw new Error('Invalid generation patch')
   const references = data.references as Record<string, Array<{ url: string }>> | undefined
+  const liveSubject = findSubject(design.plan, shotId)
+  let receiptMeta: PatchReceiptMeta = {}
+  if (liveSubject) {
+    const admission = checkSeenForEntry(liveSubject, shotId, patch, Boolean(references))
+    if (!admission.ok) return admission.stale
+    receiptMeta = patchReceiptMeta(admission.otherChangedFields, admission.otherChangedValues, admission.overwrittenFields)
+  }
   const step = applyOneStoryboardPatch(design.plan, shotId, patch, references)
   if (!step.ok) return step.reply
   if (!store.setStoryboardPlan(step.next, documentId, designId, true)) {
@@ -172,7 +337,14 @@ export function patchAgentStoryboardDesign(data: Record<string, unknown>): { sta
     if (rejected) return rejected
     throw new Error('storyboard_design_save_rejected')
   }
-  return { status: 'saved', shotId }
+  const savedSubject = findSubject(step.next, shotId)
+  if (savedSubject) {
+    storyboardSeenBaselines.recordWrite(
+      storyboardSubjectSeenKey(sessionId, projectId, documentId, designId, shotId),
+      storyboardSubjectFieldDigests(savedSubject as unknown as Readonly<Record<string, unknown>>),
+    )
+  }
+  return { status: 'saved', shotId, ...receiptMeta }
 }
 
 /**
@@ -200,6 +372,16 @@ export function extendAgentStoryboardDesign(data: Record<string, unknown>): { st
     const rejected = explainRejection(plan)
     if (rejected) return rejected
     throw new Error('storyboard_design_save_rejected')
+  }
+  const sessionId = seenSessionOf(data)
+  for (const item of added) {
+    const savedSubject = findSubject(plan, item.id)
+    if (savedSubject) {
+      storyboardSeenBaselines.recordWrite(
+        storyboardSubjectSeenKey(sessionId, data.projectId as string, documentId, designId, item.id),
+        storyboardSubjectFieldDigests(savedSubject as unknown as Readonly<Record<string, unknown>>),
+      )
+    }
   }
   return { status: 'saved', designId, added }
 }

@@ -1,10 +1,19 @@
 import { parseSurfacePortFailure, surfacePortFailureAdvice } from '../shared/surfacePortBinding'
+import { ignoreExpectedError } from '../shared/expectedError'
 import { committedProjectAgentReceiptMatchesApproval } from '../capabilityCore/projectAgentProposalReceiptCorrelation'
 import type { CanvasWriteApprovalAuthority } from '../shared/agentCapabilities/transportContracts'
 import { randomUUID } from 'node:crypto'
 import type { ProjectSurfaceSession } from '../capabilityCore/canvasReadSurfaceRegistry'
 import type { ProjectBinding } from '../shared/projectBinding'
-import { CANVAS_READ_CAPABILITY } from '../shared/agentCapabilities/canvasRead'
+import { CANVAS_READ_CAPABILITY, canvasReadResultSchema } from '../shared/agentCapabilities/canvasRead'
+import type { CanvasTextSeenEntry } from '../shared/agentCapabilities/canvasReadCompact'
+import {
+  canvasTextFieldDigests,
+  canvasTextSeenKey,
+  createSeenBaselineStore,
+  judgeSeenWriteAdmission,
+  type SeenWriteBaseline,
+} from '../shared/agentCapabilities/seenWriteAdmission'
 import type { LaneComposerContext } from '../shared/agentLane/laneDesktopContracts'
 import type { ProjectAgentApprovalPolicy } from '../shared/agentCapabilities/capabilityApprovalPolicy'
 import type { RuntimeToolCall, RuntimeToolDecision } from '../shared/agentCapabilities/transportContracts'
@@ -115,9 +124,85 @@ export function createDesktopLaneTools(input: {
   const skillWrite = createPiSkillWriteTransportAdapter({ binding: input.binding })
   const preparedDocuments = new Map<string, PreparedDocumentWrite>()
   const preparedCanvases = new Map<string, PreparedCanvasWrite>()
+  const preparedTextBaselines = new Map<string, SeenWriteBaseline>()
+  const seenBaselines = createSeenBaselineStore()
+  let pendingSelectedRead: Promise<void> | undefined
   const approvals = new Map<string, CanvasWriteApprovalAuthority>()
   const approvedCalls = new Set<string>()
   const documentReceipts = new Map<string, { proposal: ReturnType<typeof documentProposalReceiptFor>; prepared: ReturnType<typeof prepareDocumentProposalReceipt>; approvalId: string }>()
+
+  const readLiveTextNode = async (nodeId: string, toolCallId: string, signal: AbortSignal): Promise<{ text: string; truncated: boolean } | null> => {
+    try {
+      const readDecision = await canvasRead.tryExecute({
+        toolCallId,
+        toolName: CANVAS_READ_CAPABILITY.aliases.pi,
+        args: {},
+      }, signal)
+      if (!readDecision?.ok) return null
+      const parsed = canvasReadResultSchema.safeParse(readDecision.result)
+      if (!parsed.success) return null
+      const node = parsed.data.nodes.find((item) => item.id === nodeId && item.kind === 'text')
+      if (!node) return null
+      return { text: node.text ?? '', truncated: Boolean(node.textTruncated) }
+    } catch {
+      return null
+    }
+  }
+
+  const recordCanvasProjected = (entries: readonly CanvasTextSeenEntry[]): void => {
+    for (const entry of entries) {
+      seenBaselines.recordSeen(canvasTextSeenKey(entry.id), {
+        digests: canvasTextFieldDigests(entry.text),
+        truncated: entry.truncated,
+      })
+    }
+  }
+
+  const onTurnActivated = (context: LaneComposerContext): void => {
+    const selectedIds = (context.contextSnapshot?.handles ?? [])
+      .filter((handle) => handle.kind === 'canvasNode' && typeof handle.targetId === 'string' && handle.targetId.trim().length > 0)
+      .map((handle) => handle.targetId.trim())
+    if (selectedIds.length === 0) return
+    const selectedSet = new Set(selectedIds)
+    const run = (async () => {
+      try {
+        const readDecision = await canvasRead.tryExecute({
+          toolCallId: `seen-select-${randomUUID()}`,
+          toolName: CANVAS_READ_CAPABILITY.aliases.pi,
+          args: {},
+        }, new AbortController().signal)
+        if (!readDecision?.ok) return
+        const parsed = canvasReadResultSchema.safeParse(readDecision.result)
+        if (!parsed.success) return
+        for (const node of parsed.data.nodes) {
+          if (node.kind !== 'text' || !selectedSet.has(node.id)) continue
+          seenBaselines.recordSeen(canvasTextSeenKey(node.id), {
+            digests: canvasTextFieldDigests(node.text ?? ''),
+            truncated: Boolean(node.textTruncated),
+          })
+        }
+      } catch (error) {
+        ignoreExpectedError('seen-selected-read-failed', error)
+      }
+    })()
+    pendingSelectedRead = run.finally(() => {
+      if (pendingSelectedRead === run) pendingSelectedRead = undefined
+    })
+  }
+
+  const refuseStaleTextNode = (nodeId: string, reason: 'target_changed' | 'truncated_not_seen_in_full', live: { text: string; truncated: boolean }): never => {
+    seenBaselines.recordSeen(canvasTextSeenKey(nodeId), {
+      digests: canvasTextFieldDigests(live.text),
+      truncated: live.truncated,
+    })
+    const message = reason === 'truncated_not_seen_in_full'
+      ? `This text node (${nodeId}) was previously shown truncated, not in full, so nothing was changed. Full current text:\n${live.text}`
+      : `The creator edited this text node (${nodeId}) since you last saw it, so nothing was changed. Current text:\n${live.text}`
+    const nextAction = reason === 'truncated_not_seen_in_full'
+      ? 'Revise your replacement against the full current text above so nothing is lost, then call write_node_text again.'
+      : 'Adapt your edit to keep the creator\'s changes, then call write_node_text again.'
+    throw new LaneDomainFailure({ code: 'capability_target_stale', message, nextAction })
+  }
 
   const tools = [
     ...createDocumentLaneTools({
@@ -144,14 +229,31 @@ export function createDesktopLaneTools(input: {
       read: async (context) => resultOf(await canvasRead.tryExecute({
         toolCallId: context.toolCallId, toolName: CANVAS_READ_CAPABILITY.aliases.pi, args: {},
       }, context.signal), 'look_at_canvas'),
-      write: async (_value, context) => {
+      onCanvasProjected: recordCanvasProjected,
+      write: async (writeInput, context) => {
         const prepared = preparedCanvases.get(context.toolCallId)
         const approval = approvals.get(context.toolCallId)
+        const textBaseline = preparedTextBaselines.get(context.toolCallId)
+        preparedTextBaselines.delete(context.toolCallId)
         if (!prepared || !approval || !approvedCalls.delete(context.toolCallId)) throw new Error('capability_authority_invalid')
         preparedCanvases.delete(context.toolCallId)
-        const decision = await canvasWrite.execute(prepared, approval, context.signal)
+        const decision = await canvasWrite.execute(
+          prepared,
+          approval,
+          context.signal,
+          textBaseline !== undefined ? { seenBaseline: textBaseline } : undefined,
+        )
+        if (!decision.ok && decision.code === 'capability_target_stale' && writeInput.operation === 'set_node_text') {
+          const live = await readLiveTextNode(writeInput.nodeId, `seen-stale-${randomUUID()}`, context.signal)
+          if (live) refuseStaleTextNode(writeInput.nodeId, 'target_changed', live)
+        }
         if (decision.ok && !committedProjectAgentReceiptMatchesApproval(input.binding, input.receipts.read(), approval)) {
           throw new Error('capability_receipt_unresolved')
+        }
+        if (decision.ok && writeInput.operation === 'set_node_text') {
+          const liveAfter = await readLiveTextNode(writeInput.nodeId, `seen-after-${randomUUID()}`, context.signal)
+          const postText = liveAfter ? liveAfter.text : writeInput.text
+          seenBaselines.recordWrite(canvasTextSeenKey(writeInput.nodeId), canvasTextFieldDigests(postText))
         }
         return resultOf(decision, 'canvas write') as CanvasWriteResult
       },
@@ -205,7 +307,27 @@ export function createDesktopLaneTools(input: {
         preparedCanvases.set(call.toolCallId, prepared)
       } else if (tool.contractId === 'canvas.write') {
         // 三个画布写动词 → 契约 operation（声明上的 `semanticInputOf`）；传输层按 `nomi_canvas_edit` + operation 认路。
-        const prepared = await canvasWrite.prepare({ ...call, toolName: 'nomi_canvas_edit', args: toSemanticInput(tool, verbArgs as Record<string, unknown>) }, signal)
+        const semanticArgs = toSemanticInput(tool, verbArgs as Record<string, unknown>) as Record<string, unknown>
+        if (semanticArgs.operation === 'set_node_text' && typeof semanticArgs.nodeId === 'string') {
+          if (pendingSelectedRead) await pendingSelectedRead
+          const nodeId = semanticArgs.nodeId
+          const mode = semanticArgs.mode === 'append' ? 'append' : 'replace'
+          const baseline = seenBaselines.getBaseline(canvasTextSeenKey(nodeId))
+          const live = await readLiveTextNode(nodeId, `seen-prep-${randomUUID()}`, signal)
+          if (live) {
+            const verdict = judgeSeenWriteAdmission({
+              baseline,
+              currentDigests: canvasTextFieldDigests(live.text),
+              targetFields: ['text'],
+              mode,
+            })
+            if (!verdict.ok) {
+              refuseStaleTextNode(nodeId, verdict.reason, live)
+            }
+          }
+          preparedTextBaselines.set(call.toolCallId, baseline)
+        }
+        const prepared = await canvasWrite.prepare({ ...call, toolName: 'nomi_canvas_edit', args: semanticArgs }, signal)
         if (!prepared) throw new Error('capability_unsupported')
         preparedCanvases.set(call.toolCallId, prepared)
       }
@@ -213,6 +335,7 @@ export function createDesktopLaneTools(input: {
     settled: (call) => {
       preparedDocuments.delete(call.toolCallId)
       preparedCanvases.delete(call.toolCallId)
+      preparedTextBaselines.delete(call.toolCallId)
       approvals.delete(call.toolCallId)
       approvedCalls.delete(call.toolCallId)
       documentReceipts.delete(call.toolCallId)
@@ -257,6 +380,7 @@ export function createDesktopLaneTools(input: {
   })
   return {
     tools: [...tools, ...extended.tools],
+    onTurnActivated,
     toolLifecycle: {
       prepare: async (call, signal) => { await toolLifecycle.prepare(call, signal); await extended.toolLifecycle.prepare(call, signal) },
       approved: async (call, record, host) => { await toolLifecycle.approved(call, record, host); await extended.toolLifecycle.approved(call, record, host) },
@@ -266,7 +390,7 @@ export function createDesktopLaneTools(input: {
     dispose: () => {
       extended.dispose(); generation?.dispose()
       for (const port of [canvasRead, documentRead, documentWrite, canvasWrite, timelineRead, timelineWrite, phase4, transcriptRead, librarySearch, skillWrite]) port.dispose()
-      preparedDocuments.clear(); preparedCanvases.clear(); approvals.clear(); approvedCalls.clear()
+      preparedDocuments.clear(); preparedCanvases.clear(); preparedTextBaselines.clear(); seenBaselines.clear(); approvals.clear(); approvedCalls.clear()
       documentReceipts.clear()
     },
   }

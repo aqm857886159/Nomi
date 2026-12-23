@@ -111,6 +111,7 @@ type PlanningCallContext = {
     shots: readonly GenerationOperationDraftShot[],
     names: { modelNamesResolved?: readonly ResolvedModelName[]; adjustments?: readonly DraftParameterAdjustment[] },
     note?: string,
+    seenSessionId?: string,
   ) => Promise<Record<string, unknown>>;
   sealMultiShotFor: MultiShotHelpers["sealMultiShotFor"];
   admitDraftShots: DraftAdmissionHelpers["admitDraftShots"];
@@ -214,7 +215,7 @@ async function createMultiShotDraftOperation(
     ...(params.cardHidden === true ? { cardHidden: true } : {}),
     ...(input.approvalPolicy ? { policySnapshot: input.approvalPolicy } : {}),
   });
-  const savedPlan = await ctx.documentPlans.saveDocumentPlan(lease.projectId, input.origin?.sourceDocument, operation.operationId, normalizedShots, input.storyboardTarget);
+  const savedPlan = await ctx.documentPlans.saveDocumentPlan(lease.projectId, input.origin?.sourceDocument, operation.operationId, normalizedShots, input.storyboardTarget, lease.sessionId);
   const authored = Array.isArray(params.shots) ? params.shots : undefined;
   return buildCreatedDraftReceipt({
     operation,
@@ -292,7 +293,7 @@ async function handleCreateOperation(
       candidate: ctx.admitSingleCandidate(lease.projectId, operationId, params, draftRegistry, noteName, noteAdjustment),
       ...(params.storyboard ? { storyboard: params.storyboard as GenerationOperationDraftShot["storyboard"] } : {}),
     }];
-    return ctx.extendedReceipt(requestPlan, shots, namesReceipt(), `Added to plan ${requestPlan.operationId}, which this request already drafted, instead of starting a second plan. ${addShotsGuidance(requestPlan.operationId)}`);
+    return ctx.extendedReceipt(requestPlan, shots, namesReceipt(), `Added to plan ${requestPlan.operationId}, which this request already drafted, instead of starting a second plan. ${addShotsGuidance(requestPlan.operationId)}`, lease.sessionId);
   }
   if (normalizedShots) {
     return createMultiShotDraftOperation(ctx, input, lease, operationId, normalizedShots, namesReceipt());
@@ -322,7 +323,7 @@ async function handleExtendOperation(
   return ctx.extendedReceipt(current, shots, {
     ...(resolvedNames.length ? { modelNamesResolved: resolvedNames } : {}),
     ...(adjustments.length ? { adjustments } : {}),
-  });
+  }, undefined, lease.sessionId);
 }
 
 async function handlePresentOperation(
@@ -473,7 +474,7 @@ async function dispatchOperationCapability(
     current,
     resolveDocumentId: () => ctx.documentPlans.resolveDesignDocument(lease.projectId, operationId, input.storyboardTarget),
     present: (sourceDocumentId) => presentStoryboardAuthoring(sourceDocumentId, lease.projectId, operationId, params.shotIds, ctx.deps.requestRendererDecision),
-    patch: (sourceDocumentId) => patchStoryboardAuthoring({ sourceDocumentId }, params, lease.projectId, operationId, ctx.resolvePatchReferences, ctx.deps.resolveStoryboardReferenceUrl, ctx.deps.requestRenderer),
+    patch: (sourceDocumentId) => patchStoryboardAuthoring({ sourceDocumentId }, params, lease.projectId, operationId, ctx.resolvePatchReferences, ctx.deps.resolveStoryboardReferenceUrl, ctx.deps.requestRenderer, lease.sessionId),
   });
   if (docResult !== undefined) return docResult;
   if (!current) throw new GenerationOperationNotFoundError();
@@ -523,8 +524,8 @@ function planningForCall(deps: GenerationPlanningCallDependencies, documentPlans
   const contractFor = (candidate: PlanCandidate, projectId: string) => compileCandidateContract(deps, candidate, projectId);
   const resolvePatchReferences = (projectId: string, value: unknown) => resolvePatchReferencesFor(deps, projectId, value);
   /** 补进一份文稿方案后的回执：草稿还是那份（id 不变），补上的行与它们的 id 在 `storyboardExtended` 里。 */
-  const extendedReceipt = async (operation: GenerationOperation, shots: readonly GenerationOperationDraftShot[], names: { modelNamesResolved?: readonly ResolvedModelName[] }, note?: string) => {
-    const storyboardExtended = await documentPlans.extendDocumentPlan(operation.projectId, operation.sourceDocumentId!, operation.operationId, shots);
+  const extendedReceipt = async (operation: GenerationOperation, shots: readonly GenerationOperationDraftShot[], names: { modelNamesResolved?: readonly ResolvedModelName[] }, note?: string, seenSessionId?: string) => {
+    const storyboardExtended = await documentPlans.extendDocumentPlan(operation.projectId, operation.sourceDocumentId!, operation.operationId, shots, seenSessionId);
     return { operation, taskRef: generationTaskReference(operation.operationId), nextAction: "preview", storyboardExtended, ...names, ...(note ? { note } : {}) };
   };
   // P4 S6.5 生产入口: the multi-shot create/seal helpers (resolveCreateShots + sealMultiShotFor) live in

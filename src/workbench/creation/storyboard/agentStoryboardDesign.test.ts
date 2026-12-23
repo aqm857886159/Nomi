@@ -320,3 +320,102 @@ describe('文稿分镜方案批量改镜的原子性（零半截脏写、单次�
     spy.mockRestore()
   })
 })
+
+describe('创作者刚改好的一镜，Agent 不会按旧印象盖回去（先红后绿）', () => {
+  it('起草 → 创作者手改镜 1 提示词 → Agent 按旧印象改同一镜：被拒、手写仍在、回执带回当前内容；Agent 按新内容再改：写成', () => {
+    upsert('op-hand-1', {
+      title: '旧城早晨',
+      anchors: [],
+      shots: [{ index: 1, shotId: 'shot-1', shotKind: 'image', durationSec: 0, anchorIds: [], prompt: '清晨街口，侧逆光' }],
+    })
+    const hand = structuredClone(designs()[0]!.plan) as StoryboardPlan
+    hand.shots[0]!.prompt = '创作者手写：夜里下着大雨，只留一盏路灯'
+    useWorkbenchStore.getState().setStoryboardPlan(hand, 'doc', 'op-hand-1')
+
+    const stale = patchAgentStoryboardDesign({
+      projectId: 'p',
+      documentId: 'doc',
+      designId: 'op-hand-1',
+      shotId: 'shot-1',
+      patch: { prompt: '清晨街口，侧逆光，再亮一点' },
+    })
+    expect(stale).toMatchObject({
+      status: 'stale-field',
+      shotId: 'shot-1',
+      changedFields: ['prompt'],
+      current: expect.objectContaining({ prompt: '创作者手写：夜里下着大雨，只留一盏路灯' }),
+    })
+    expect(designs()[0]!.plan.shots[0]!.prompt).toBe('创作者手写：夜里下着大雨，只留一盏路灯')
+
+    const adapted = patchAgentStoryboardDesign({
+      projectId: 'p',
+      documentId: 'doc',
+      designId: 'op-hand-1',
+      shotId: 'shot-1',
+      patch: { prompt: '夜里下着大雨，只留一盏路灯，路面反光更柔和' },
+    })
+    expect(adapted).toEqual({ status: 'saved', shotId: 'shot-1' })
+    expect(designs()[0]!.plan.shots[0]!.prompt).toBe('夜里下着大雨，只留一盏路灯，路面反光更柔和')
+  })
+
+  it('手改时长、Agent 改提示词：写得进，时长不变，回执提到「时长」', () => {
+    upsert('op-hand-2', {
+      title: 'Rain',
+      anchors: [],
+      shots: [{ index: 1, shotId: 'shot-1', shotKind: 'video', durationSec: 4, anchorIds: [], prompt: '雨夜街角' }],
+    })
+    const hand = structuredClone(designs()[0]!.plan) as StoryboardPlan
+    hand.shots[0]!.durationSec = 8
+    useWorkbenchStore.getState().setStoryboardPlan(hand, 'doc', 'op-hand-2')
+
+    const reply = patchAgentStoryboardDesign({
+      projectId: 'p',
+      documentId: 'doc',
+      designId: 'op-hand-2',
+      shotId: 'shot-1',
+      patch: { prompt: '雨夜街角，霓虹倒影' },
+    })
+    expect(reply).toMatchObject({
+      status: 'saved',
+      shotId: 'shot-1',
+      otherChangedFields: ['durationSec'],
+      otherChangedValues: { durationSec: 8 },
+    })
+    expect((reply as { notice?: string }).notice).toContain('这一镜的时长你刚改过')
+    expect(designs()[0]!.plan.shots[0]!.prompt).toBe('雨夜街角，霓虹倒影')
+    expect(designs()[0]!.plan.shots[0]!.durationSec).toBe(8)
+  })
+
+  it('同一轮连改同一镜三次（无手改）：三次都成', () => {
+    upsert('op-hand-3', plan('Chain', '第 0 版'))
+    for (const next of ['第 1 版', '第 2 版', '第 3 版']) {
+      expect(patchAgentStoryboardDesign({
+        projectId: 'p',
+        documentId: 'doc',
+        designId: 'op-hand-3',
+        shotId: 'shot-1',
+        patch: { prompt: next },
+      })).toEqual({ status: 'saved', shotId: 'shot-1' })
+    }
+    expect(designs()[0]!.plan.shots[0]!.prompt).toBe('第 3 版')
+  })
+
+  it('外部客户端（无该会话的已见基线）：照旧能写，回执说明盖掉了什么', () => {
+    upsert('op-hand-ext', plan('Ext', '桌面端原稿'))
+    const reply = patchAgentStoryboardDesign({
+      projectId: 'p',
+      documentId: 'doc',
+      designId: 'op-hand-ext',
+      shotId: 'shot-1',
+      patch: { prompt: '外部 MCP 改写' },
+      seenSessionId: 'mcp-session:external-client',
+    })
+    expect(reply).toMatchObject({
+      status: 'saved',
+      shotId: 'shot-1',
+      overwrittenFields: ['prompt'],
+    })
+    expect((reply as { notice?: string }).notice).toContain('提示词')
+    expect(designs()[0]!.plan.shots[0]!.prompt).toBe('外部 MCP 改写')
+  })
+})

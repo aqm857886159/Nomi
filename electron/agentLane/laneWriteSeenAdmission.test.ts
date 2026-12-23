@@ -1,0 +1,418 @@
+import { describe, expect, it, vi } from "vitest";
+import { createDesktopLaneTools } from "./laneDesktopTools";
+import { createCanvasReadSurfaceRegistry, createSurfaceOwnerAuthority } from "../capabilityCore/canvasReadSurfaceRegistry";
+import { createMainCapabilityExecutorRegistry, type CanvasWritePort } from "../capabilityCore/capabilityExecutorRegistry";
+import { projectCanvasRead } from "../shared/agentCapabilities/canvasRead";
+import { projectCanvasForAgent } from "../shared/agentCapabilities/canvasReadCompact";
+import {
+  canvasTextFieldDigests,
+  judgeSeenWriteAdmission,
+  type SeenWriteBaseline,
+} from "../shared/agentCapabilities/seenWriteAdmission";
+import { tiptapDocFromPlainText } from "../shared/canvas/textNodeBody";
+import { createProjectAgentProposalReceiptService } from "../capabilityCore/projectAgentProposalReceiptStore";
+import { LaneDomainFailure } from "../shared/agentLane/laneToolContract";
+import type { DesktopCanvasReadRuntime } from "../capabilityCore/canvasReadMainRuntime";
+import type { LaneComposerContext } from "../shared/agentLane/laneDesktopContracts";
+import type { RuntimeToolCall } from "../shared/agentCapabilities/transportContracts";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+const desktopRuntime = vi.hoisted(() => ({ registry: undefined as unknown }));
+vi.mock("../capabilityCore/canvasReadSurfaceRuntime", () => ({ canvasReadSurfaceRuntime: desktopRuntime }));
+
+type LiveTextNode = {
+  id: string;
+  kind: "text";
+  title: string;
+  prompt: string;
+  status: "idle";
+  position: { x: number; y: number };
+  contentJson: ReturnType<typeof tiptapDocFromPlainText>;
+};
+
+function makeTextNode(id: string, body: string, title = id, index = 0): LiveTextNode {
+  return {
+    id,
+    kind: "text",
+    title,
+    prompt: "",
+    status: "idle",
+    position: { x: index * 120, y: 0 },
+    contentJson: tiptapDocFromPlainText(body),
+  };
+}
+
+function nodeBodyText(node: LiveTextNode): string {
+  const paragraphs = (node.contentJson as { content?: Array<{ content?: Array<{ text?: string }> }> }).content ?? [];
+  return paragraphs.map((p) => (p.content ?? []).map((c) => c.text ?? "").join("")).join("\n");
+}
+
+async function createHarness(initialNodes: LiveTextNode[], selectedNodeIds: string[] = []) {
+  const projectRoot = mkdtempSync(path.join(tmpdir(), "nomi-seen-lane-"));
+  mkdirSync(path.join(projectRoot, ".nomi"), { recursive: true });
+  const nodes = new Map(initialNodes.map((node) => [node.id, structuredClone(node)]));
+  let selected = [...selectedNodeIds];
+
+  const binding = {
+    projectId: "proj-seen",
+    immutableProjectUuid: "00000000-0000-4000-8000-000000000099",
+    projectGeneration: 1,
+  };
+  const ownerAuthority = createSurfaceOwnerAuthority();
+  const owner = ownerAuthority.capture({
+    contents: {},
+    frame: {},
+    webContentsId: 1,
+    processId: 2,
+    frameRoutingId: 3,
+    origin: "file://",
+    isLive: () => true,
+  });
+  let seq = 0;
+  const localRegistry = createCanvasReadSurfaceRegistry({
+    ownerAuthority,
+    resolveProjectIdentity: async () => ({
+      ...binding,
+      canonicalRootPath: projectRoot,
+      canonicalRootDigest: "root-seen",
+    }),
+    randomId: () => `id-${++seq}`,
+  });
+  const suspension = localRegistry.suspend(owner, { surfaceInstanceId: "surface-seen" });
+  const committed = await localRegistry.commitCanvasRead(owner, { projectId: binding.projectId, suspension });
+  const session = localRegistry.openProjectSession(owner, committed.binding);
+  desktopRuntime.registry = localRegistry;
+
+  const receipts = createProjectAgentProposalReceiptService({ projectRoot, binding });
+  let capturedApproval: { receiptProposalId: string; approvalId: string; actionHash: string } | undefined;
+
+  const readSnapshot = () => ({
+    nodes: Array.from(nodes.values()),
+    edges: [],
+    groups: [],
+    selectedNodeIds: selected,
+  });
+
+  const canvasWritePort: CanvasWritePort = {
+    capture: async ({ nodeId }) => {
+      const target = nodes.get(nodeId ?? "");
+      if (!target) throw new Error("capability_target_stale");
+      return {
+        node: {
+          id: target.id,
+          kind: target.kind,
+          title: target.title,
+          prompt: target.prompt,
+          categoryId: null,
+          groupId: null,
+          model: { modelKey: null, vendorKey: null, archetypeId: null, modeId: null, variantId: null },
+          currentResult: null,
+        },
+        groups: [],
+      };
+    },
+    write: async ({ input, receiptProposalId, approvalId, actionHash, seenBaseline }) => {
+      const typed = input as { operation: string; nodeId: string; text: string; mode?: "replace" | "append" };
+      const target = nodes.get(typed.nodeId);
+      if (!target) throw new Error("capability_target_stale");
+      const currentBody = nodeBodyText(target);
+      const effectiveBaseline: SeenWriteBaseline = seenBaseline ?? { kind: "external-unseen" };
+      const verdict = judgeSeenWriteAdmission({
+        baseline: effectiveBaseline,
+        currentDigests: canvasTextFieldDigests(currentBody),
+        targetFields: ["text"],
+        mode: typed.mode ?? "replace",
+      });
+      if (!verdict.ok) {
+        throw Object.assign(new Error("capability_target_stale"), { code: "capability_target_stale" });
+      }
+      const nextBody = typed.mode === "append" && currentBody ? `${currentBody}\n${typed.text}` : typed.text;
+      target.contentJson = tiptapDocFromPlainText(nextBody);
+      const proposal = {
+        proposalId: receiptProposalId,
+        hostApprovalId: approvalId,
+        hostActionHash: actionHash,
+        summary: "write text",
+        stepLabels: [target.title],
+        compensation: [],
+        watchNodes: [],
+        reconciliationOk: true,
+      };
+      receipts.write({
+        expectedRevision: receipts.read()?.revision ?? 0,
+        proposalId: receiptProposalId,
+        operationId: `prep-${receiptProposalId}`,
+        lifecycle: "preparing",
+        proposal,
+      });
+      receipts.write({
+        expectedRevision: receipts.read()?.revision ?? 0,
+        proposalId: receiptProposalId,
+        operationId: `commit-${receiptProposalId}`,
+        lifecycle: "committed",
+        proposal,
+      });
+      capturedApproval = { receiptProposalId, approvalId, actionHash };
+      return {
+        applied: true,
+        proposalId: receiptProposalId,
+        changeId: `canvas:v1:${receiptProposalId}`,
+        operation: "set_node_text",
+        affectedNodeIds: [target.id],
+        reconciliation: { ok: true, deviationCount: 0 },
+        ...(verdict.overwrittenFields.length ? { overwrittenFields: [...verdict.overwrittenFields] } : {}),
+      };
+    },
+  };
+
+  const executor = createMainCapabilityExecutorRegistry({
+    resolveCanvasReadPort: async () => ({ read: async () => projectCanvasRead(readSnapshot()) }),
+    resolveCanvasWritePort: async () => canvasWritePort,
+  });
+  const surface = {
+    executor,
+    surfacePortRuntime: { createCanvasWritePort: () => canvasWritePort },
+  } as unknown as DesktopCanvasReadRuntime;
+
+  const composer: LaneComposerContext = { approvalPolicy: { mode: "project" } };
+  const lane = createDesktopLaneTools({
+    session,
+    binding,
+    surface,
+    context: () => composer,
+    receipts,
+    generationFactory: () => undefined,
+    spendCard: { whenCardCloses: () => { throw new Error("unused"); } },
+    approvalPolicy: () => ({ mode: "project" }),
+    modelDefaults: () => ({}),
+    availableModels: () => [],
+  });
+
+  const lookAtCanvas = async (callId = "read-1") => {
+    const tool = lane.tools.find((t) => t.name === "look_at_canvas")!;
+    return tool.execute({}, {
+      toolCallId: callId,
+      signal: new AbortController().signal,
+      approvalDecision: "direct",
+    } as never);
+  };
+
+  const writeNodeText = async (
+    callId: string,
+    args: { nodeId: string; text: string; mode?: "replace" | "append" },
+    opts?: { editBeforeExecute?: () => void },
+  ) => {
+    const tool = lane.tools.find((t) => t.name === "write_node_text")!;
+    const call: RuntimeToolCall = { toolCallId: callId, toolName: "write_node_text", args };
+    const signal = new AbortController().signal;
+    await lane.toolLifecycle.prepare(call, signal);
+    await lane.toolLifecycle.approved(call, async () => undefined, { canAskUser: false, signal, waitForUser: () => { throw new Error("unused"); } } as never);
+    opts?.editBeforeExecute?.();
+    try {
+      return await tool.execute(args, {
+        toolCallId: callId,
+        signal,
+        approvalDecision: "direct",
+      } as never);
+    } finally {
+      lane.toolLifecycle.settled(call);
+    }
+  };
+
+  return {
+    lane,
+    lookAtCanvas,
+    writeNodeText,
+    bodyOf: (id: string) => nodeBodyText(nodes.get(id)!),
+    handEdit: (id: string, nextBody: string) => {
+      nodes.get(id)!.contentJson = tiptapDocFromPlainText(nextBody);
+    },
+    setSelected: (ids: string[]) => { selected = [...ids]; },
+    lastApproval: () => capturedApproval,
+    cleanup: () => {
+      lane.dispose();
+      vi.restoreAllMocks();
+      rmSync(projectRoot, { recursive: true, force: true });
+    },
+  };
+}
+
+describe("judgeSeenWriteAdmission (shared pure core)", () => {
+  it("refuses truncated baseline for replace, allows append when unchanged, and allows external-unseen with overwrittenFields", () => {
+    const digests = canvasTextFieldDigests("完整的八百字内容");
+    expect(judgeSeenWriteAdmission({
+      baseline: { kind: "seen", digests, truncated: true },
+      currentDigests: digests,
+      targetFields: ["text"],
+      mode: "replace",
+    })).toEqual({
+      ok: false,
+      reason: "truncated_not_seen_in_full",
+      changedFields: ["text"],
+    });
+
+    expect(judgeSeenWriteAdmission({
+      baseline: { kind: "seen", digests, truncated: true },
+      currentDigests: digests,
+      targetFields: ["text"],
+      mode: "append",
+    })).toEqual({
+      ok: true,
+      otherChangedFields: [],
+      overwrittenFields: [],
+    });
+
+    expect(judgeSeenWriteAdmission({
+      baseline: { kind: "external-unseen" },
+      currentDigests: digests,
+      targetFields: ["text"],
+      mode: "replace",
+    })).toEqual({
+      ok: true,
+      otherChangedFields: [],
+      overwrittenFields: ["text"],
+    });
+  });
+});
+
+describe("画布 write_node_text 已见基线保护（端到端 lane 路径）", () => {
+  it("读 → 手改 → Agent 按旧印象改：被拒、手写仍在、带回最新正文；再按新内容改：写成", async () => {
+    const h = await createHarness([makeTextNode("text-1", "清晨街口，侧逆光", "风格说明")]);
+    try {
+      await h.lookAtCanvas();
+      h.handEdit("text-1", "创作者手写：夜里下着大雨");
+
+      await expect(h.writeNodeText("w-1", { nodeId: "text-1", text: "清晨街口再亮一点" }))
+        .rejects.toMatchObject({
+          failure: {
+            code: "capability_target_stale",
+            message: expect.stringContaining("创作者手写：夜里下着大雨"),
+          },
+        });
+      expect(h.bodyOf("text-1")).toBe("创作者手写：夜里下着大雨");
+
+      const second = await h.writeNodeText("w-2", { nodeId: "text-1", text: "夜里下着大雨，霓虹反光" });
+      expect(second.ok).toBe(true);
+      expect(h.bodyOf("text-1")).toBe("夜里下着大雨，霓虹反光");
+    } finally {
+      h.cleanup();
+    }
+  });
+
+  it("没手改时，同一轮连改同一节点三次：三次都成", async () => {
+    const h = await createHarness([makeTextNode("text-chain", "初稿", "连写说明")]);
+    try {
+      await h.lookAtCanvas();
+      for (const [idx, text] of ["第 1 版", "第 2 版", "第 3 版"].entries()) {
+        const res = await h.writeNodeText(`c-${idx}`, { nodeId: "text-chain", text });
+        expect(res.ok).toBe(true);
+        expect(h.bodyOf("text-chain")).toBe(text);
+      }
+    } finally {
+      h.cleanup();
+    }
+  });
+
+  it("84 个节点的画布，改一个没选中、正文 800 字的节点：第一次拒写并返回全文，第二次写成且不丢字", async () => {
+    const long800 = `开头。${"雨夜巷口镜头推进，灯影斑驳。".repeat(56)}TAIL_MARKER_800`;
+    expect(long800.length).toBeGreaterThanOrEqual(780);
+    const nodes = Array.from({ length: 84 }, (_, idx) =>
+      makeTextNode(
+        `node-${idx + 1}`,
+        idx === 83 ? long800 : `节点 ${idx + 1} 简短说明`,
+        `节点 ${idx + 1}`,
+        idx,
+      ),
+    );
+    // 先确认紧凑投影确实没把 node-84 的全文给模型
+    const projection = projectCanvasForAgent(projectCanvasRead({ nodes, edges: [], groups: [], selectedNodeIds: [] }));
+    expect(projection.text).not.toContain("TAIL_MARKER_800");
+    expect(projection.textSeen.find((entry) => entry.id === "node-84")?.truncated).toBe(true);
+
+    const h = await createHarness(nodes, []);
+    try {
+      await h.lookAtCanvas();
+
+      // 第一次 replace：必须被拒，并把完整 800 字正文（含尾部标记）回给模型
+      let refused: unknown;
+      try {
+        await h.writeNodeText("w-trunc-1", { nodeId: "node-84", text: "只有开头摘要", mode: "replace" });
+      } catch (error) {
+        refused = error;
+      }
+      expect(refused).toBeInstanceOf(LaneDomainFailure);
+      expect((refused as LaneDomainFailure).message).toContain(long800);
+      expect(h.bodyOf("node-84")).toBe(long800);
+
+      // 第二次 replace：保留尾部并补充内容，成功落盘且零丢字
+      const updated = `${long800}\n补充：保持冷蓝暗调`;
+      const second = await h.writeNodeText("w-trunc-2", { nodeId: "node-84", text: updated, mode: "replace" });
+      expect(second.ok).toBe(true);
+      expect(h.bodyOf("node-84")).toBe(updated);
+    } finally {
+      h.cleanup();
+    }
+  });
+
+  it("创作者选中了这个 800 字节点再说话：选中的内容就算看过，未手改直接写成，手改过则被拒", async () => {
+    const long800 = `开头。${"天台风声渐紧。".repeat(110)}SELECTED_END`;
+    const h = await createHarness([makeTextNode("sel-1", long800, "选中节点")], ["sel-1"]);
+    try {
+      h.lane.onTurnActivated({
+        approvalPolicy: { mode: "project" },
+        contextSnapshot: {
+          version: 1,
+          handles: [{
+            id: "canvas-node:sel-1",
+            kind: "canvasNode",
+            targetId: "sel-1",
+            revision: "1",
+            display: { title: "选中节点" },
+            intentRole: "subject",
+          }],
+        },
+      });
+      // 没手改 → 无需先调 look_at_canvas 就能直接写成
+      const okWrite = await h.writeNodeText("s-1", { nodeId: "sel-1", text: "选中后直接改写" });
+      expect(okWrite.ok).toBe(true);
+      expect(h.bodyOf("sel-1")).toBe("选中后直接改写");
+
+      // 再手改一次 → 被同一份已见基线挡住并返回最新正文
+      h.handEdit("sel-1", "创作者新改的正文");
+      await expect(h.writeNodeText("s-2", { nodeId: "sel-1", text: "旧印象覆盖" }))
+        .rejects.toMatchObject({
+          failure: {
+            code: "capability_target_stale",
+            message: expect.stringContaining("创作者新改的正文"),
+          },
+        });
+      expect(h.bodyOf("sel-1")).toBe("创作者新改的正文");
+    } finally {
+      h.cleanup();
+    }
+  });
+
+  it("审批窗口内创作者抢先改了正文：同一份 judgeSeenWriteAdmission 拒写并返回最新正文", async () => {
+    const h = await createHarness([makeTextNode("win-1", "初稿", "审批窗口节点")]);
+    try {
+      await h.lookAtCanvas();
+      const staleWindow = await h.writeNodeText(
+        "win-w1",
+        { nodeId: "win-1", text: "Agent 的版本" },
+        { editBeforeExecute: () => h.handEdit("win-1", "审批期间用户抢先改了") },
+      );
+      expect(staleWindow).toMatchObject({
+        ok: false,
+        failure: {
+          code: "capability_target_stale",
+          message: expect.stringContaining("审批期间用户抢先改了"),
+        },
+      });
+      expect(h.bodyOf("win-1")).toBe("审批期间用户抢先改了");
+    } finally {
+      h.cleanup();
+    }
+  });
+});

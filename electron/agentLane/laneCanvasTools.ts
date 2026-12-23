@@ -9,7 +9,7 @@ import { canvasReadResultSchema, type CanvasReadResult } from "../shared/agentCa
 import { type CanvasWriteInput, type CanvasWriteResult } from "../shared/agentCapabilities/canvasWrite";
 import { specsForCapability } from "../shared/agentCapabilities/modelFacingToolRegistry";
 import { projectsToProfile } from "../shared/agentCapabilities/modelFacingTools";
-import { projectCanvasForAgent } from "../shared/agentCapabilities/canvasReadCompact";
+import { projectCanvasForAgent, type CanvasTextSeenEntry } from "../shared/agentCapabilities/canvasReadCompact";
 import { bindLaneTool, type LaneToolDescriptor, type LaneToolExecutionContext } from "./laneRuntimePort";
 import { toSemanticInput } from "../shared/agentCapabilities/modelFacingTools";
 import { DIRECTOR_WRITE_CAPABILITY, type DirectorWriteInput, type DirectorWriteResult } from "../shared/agentCapabilities/directorWrite";
@@ -24,6 +24,8 @@ export interface CanvasLanePort {
    * 没接上时，`stage_shot` 如实报「这个宿主不支持」。
    */
   writeDirector?(input: DirectorWriteInput, context: LaneToolExecutionContext): Promise<DirectorWriteResult>;
+  /** 可选：把 `look_at_canvas` 投影结果里每个文本节点是否完整展示交给宿主记入已见基线。 */
+  onCanvasProjected?(textSeen: readonly CanvasTextSeenEntry[]): void;
 }
 
 export function createCanvasLaneTools(port: CanvasLanePort): LaneToolDescriptor[] {
@@ -34,6 +36,7 @@ export function createCanvasLaneTools(port: CanvasLanePort): LaneToolDescriptor[
       return bindLaneTool(spec, async (_args, context) => {
         const result: CanvasReadResult = canvasReadResultSchema.parse(await port.read(context));
         const projection = projectCanvasForAgent(result);
+        port.onCanvasProjected?.(projection.textSeen);
         return { ok: true, text: projection.text, details: { nodeCount: result.nodes.length, selection: projection.selection } };
       });
     }

@@ -306,13 +306,21 @@ export function createCanvasReadSurfacePortRuntime(
             },
           );
         },
-        write({ input: semanticInput, target, preconditions, receiptProposalId, approvalId, actionHash, signal }) {
+        write({ input: semanticInput, target, preconditions, receiptProposalId, approvalId, actionHash, signal, seenBaseline }) {
           return requestRead(
             captured,
             signal,
             SURFACE_CANVAS_WRITE_EXECUTE_REQUEST_CHANNEL,
             SURFACE_CANVAS_WRITE_EXECUTE_REPLY_CHANNEL,
-            { input: semanticInput, target, preconditions, receiptProposalId, approvalId, actionHash },
+            {
+              input: semanticInput,
+              target,
+              preconditions,
+              receiptProposalId,
+              approvalId,
+              actionHash,
+              ...(seenBaseline !== undefined ? { seenBaseline } : {}),
+            },
             true,
           );
         },

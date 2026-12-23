@@ -36,8 +36,6 @@ export const canvasWriteRawEvidenceSchema = z
         kind: z.string().trim().min(1).max(128),
         title: z.string().max(4_096),
         prompt: z.string().max(CANVAS_WRITE_MAX_PROMPT_CHARS),
-        /** 文本节点正文的指纹（只有文本节点带）：取证之后用户又改了正文，这次写就是过期的。 */
-        bodyHash: z.string().max(128).optional(),
         categoryId: optionalCanonicalIdSchema,
         groupId: optionalCanonicalIdSchema,
         model: canvasWriteModelEvidenceSchema,
@@ -212,7 +210,6 @@ export function buildCanvasWriteAdmission(value: unknown): CanvasWriteAdmission 
     kind: evidence.node.kind,
     title: evidence.node.title,
     prompt: evidence.node.prompt,
-    ...(evidence.node.bodyHash ? { bodyHash: evidence.node.bodyHash } : {}),
     model: evidence.node.model,
     currentResult: evidence.node.currentResult,
     membership,

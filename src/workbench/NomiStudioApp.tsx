@@ -276,7 +276,10 @@ export default function NomiStudioApp(): JSX.Element {
             throw new SurfacePortWireError(code)
           }
         },
-        (request) => executeCanvasWriteTarget(request, readGenerationCanvasSnapshot),
+        (request) => executeCanvasWriteTarget(
+          { ...request, seenBaseline: request.seenBaseline ?? { kind: 'external-unseen' } },
+          readGenerationCanvasSnapshot,
+        ),
         readTimelineSurface,
         (request) => executeTimelineWriteTarget(request as TimelineWriteTargetExecution),
         {

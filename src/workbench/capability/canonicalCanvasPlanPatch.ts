@@ -75,6 +75,7 @@ export async function executeCanonicalCanvasPlanPatch(
       receiptProposalId: request.receiptProposalId,
       approvalId: request.approvalId,
       actionHash: request.actionHash,
+      seenBaseline: { kind: 'external-unseen' },
       signal: new AbortController().signal,
       assertCurrent: assertLoaded,
     },

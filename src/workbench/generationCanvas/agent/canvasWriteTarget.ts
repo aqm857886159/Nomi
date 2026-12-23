@@ -32,9 +32,14 @@ import {
   type DirectorWriteInput,
   type DirectorWriteResult,
 } from '../../../../electron/shared/agentCapabilities/directorWrite'
+import {
+  canvasTextFieldDigests,
+  judgeSeenWriteAdmission,
+  type SeenWriteBaseline,
+} from '../../../../electron/shared/agentCapabilities/seenWriteAdmission'
+import { textNodeBody } from '../../../../electron/shared/canvas/textNodeBody'
 import { surfacePortFailure, SurfacePortWireError } from '../../../../electron/shared/surfacePortBinding'
 import type { GenerationCanvasSnapshot, GenerationNodeResult } from '../model/generationCanvasTypes'
-import { textDocumentDigest } from '../runner/textGenerationDocument'
 import { buildStepDetailLabels, summarizeToolCall } from '../components/toolCallSummary'
 import { resolveCanvasToolNodeId } from './clientIdRegistry'
 import { createProposalReceiptCoordinator } from './proposalUndo'
@@ -223,7 +228,6 @@ export function captureCanvasWriteRawEvidence(
       kind: node.kind,
       title: node.title,
       prompt: node.prompt ?? '',
-      ...(node.kind === 'text' ? { bodyHash: textDocumentDigest(node.contentJson) } : {}),
       categoryId: trimmedString(node.categoryId),
       groupId: trimmedString(node.groupId),
       model: {
@@ -252,6 +256,8 @@ export type CanvasWriteTargetExecution = Readonly<{
   approvalId: string
   /** Optional for direct MCP calls: only Host-claimed executions may carry Host correlation. */
   actionHash?: string
+  /** 必填：由宿主从「模型上次看到的那份」构造，或外部客户端显式传 `external-unseen`。漏传直接编译不过。 */
+  seenBaseline: SeenWriteBaseline
   signal: AbortSignal
   assertCurrent(): void
 }>
@@ -285,6 +291,7 @@ export async function executeCanvasWriteTarget(
     hostActionHash: request.actionHash,
   })
   let admittedNodeId: string | undefined
+  let overwrittenFields: readonly string[] = []
   const beforeSnapshot = readSnapshot()
   const storyboardTarget = captureStoryboardTarget(input)
   let outcome: Awaited<ReturnType<typeof applyProposalBatch>>
@@ -315,15 +322,31 @@ export async function executeCanvasWriteTarget(
         beforePrepare() {
           try {
             assertExecutionCurrent(request)
+            const liveSnapshot = readSnapshot()
             const admission = assertCanvasWriteAdmissionMatches(
               captureCanvasWriteRawEvidence(
-                readSnapshot(),
+                liveSnapshot,
                 input.operation === 'set_node_prompt' || input.operation === 'set_node_text' ? input.nodeId : { operation: input.operation, input },
               ),
               { target: request.target, preconditions: request.preconditions },
               input,
             )
             admittedNodeId = admission.target.nodeIds[0]
+            if (input.operation === 'set_node_text') {
+              const liveNode = liveSnapshot.nodes.find((node) => node.id === admittedNodeId)
+              if (liveNode && liveNode.kind === 'text') {
+                const seenVerdict = judgeSeenWriteAdmission({
+                  baseline: request.seenBaseline,
+                  currentDigests: canvasTextFieldDigests(textNodeBody(liveNode)),
+                  targetFields: ['text'],
+                  mode: input.mode ?? 'replace',
+                })
+                if (!seenVerdict.ok) {
+                  throw new SurfacePortWireError('capability_target_stale')
+                }
+                overwrittenFields = seenVerdict.overwrittenFields
+              }
+            }
           } catch (error) {
             throw wireError(error)
           }
@@ -348,6 +371,7 @@ export async function executeCanvasWriteTarget(
       operation: input.operation,
       affectedNodeIds: [admittedNodeId],
       reconciliation,
+      ...(overwrittenFields.length > 0 ? { overwrittenFields: [...overwrittenFields] } : {}),
     } satisfies CanvasWriteResult
   }
   if (input.operation === 'create_canvas_nodes') {

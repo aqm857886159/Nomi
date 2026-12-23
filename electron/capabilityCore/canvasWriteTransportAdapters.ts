@@ -17,6 +17,7 @@ import {
   type NodeTargetedWriteOperation,
 } from "../shared/agentCapabilities/canvasWrite";
 import { DIRECTOR_WRITE_CAPABILITY, directorWriteSemanticInputSchema, type DirectorWriteInput } from "../shared/agentCapabilities/directorWrite";
+import type { SeenWriteBaseline } from "../shared/agentCapabilities/seenWriteAdmission";
 import type { TargetRef } from "../shared/capabilityTargeting";
 import type { CapabilityExecutorRegistry } from "./capabilityExecutorRegistry";
 import type { CanvasReadSurfacePortRuntime } from "./canvasReadSurfacePort";
@@ -41,6 +42,7 @@ export type PiCanvasWriteTransportAdapter = Readonly<{
     prepared: PreparedCanvasWrite,
     approval: CanvasWriteApprovalAuthority,
     signal: AbortSignal,
+    options?: Readonly<{ seenBaseline?: SeenWriteBaseline }>,
   ): Promise<RuntimeToolDecision>;
   dispose(): void;
 }>;
@@ -149,10 +151,14 @@ export function createPiCanvasWriteTransportAdapter(
         : await factory.mint({ toolCallId: call.toolCallId, input: semanticInput, rawEvidence });
       return Object.freeze({ call, invocation: invocation as PreparedCanvasWrite["invocation"] });
     },
-    async execute(prepared, approval, signal) {
+    async execute(prepared, approval, signal, options) {
       if (disposed) return { ok: false, code: "surface_port_unavailable", message: "surface_port_unavailable" };
       try {
-        const result = await input.executor.execute(prepared.invocation, { signal, approval });
+        const result = await input.executor.execute(prepared.invocation, {
+          signal,
+          approval,
+          ...(options?.seenBaseline !== undefined ? { seenBaseline: options.seenBaseline } : {}),
+        });
         return { ok: true, result, silent: true };
       } catch (error) {
         return safeFailure(error);

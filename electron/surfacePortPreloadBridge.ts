@@ -45,6 +45,7 @@ import { assetReadSemanticInputSchema } from "./shared/agentCapabilities/assetRe
 import { exportReadSemanticInputSchema, exportWriteSemanticInputSchema } from "./shared/agentCapabilities/exportCapabilities";
 import { timelineReadSemanticInputSchema } from "./shared/agentCapabilities/timelineRead";
 import { timelineWriteSemanticInputSchema } from "./shared/agentCapabilities/timelineWrite";
+import { isSeenWriteBaseline } from "./shared/agentCapabilities/seenWriteAdmission";
 import { DIRECTOR_WRITE_OPERATIONS } from "./shared/agentCapabilities/directorWrite";
 
 type Invoke = (channel: string, payload: unknown) => Promise<unknown>;
@@ -150,6 +151,7 @@ function canvasWriteExecuteRequest(value: unknown): CanvasWriteExecuteSurfaceReq
   if (typeof request.receiptProposalId !== "string" || !request.receiptProposalId.trim()) return null;
   if (typeof request.approvalId !== "string" || !request.approvalId.trim()) return null;
   if (typeof request.actionHash !== "string" || !request.actionHash.trim()) return null;
+  if (request.seenBaseline !== undefined && !isSeenWriteBaseline(request.seenBaseline)) return null;
   return request as unknown as CanvasWriteExecuteSurfaceRequestWire;
 }
 

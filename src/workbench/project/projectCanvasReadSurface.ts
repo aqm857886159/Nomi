@@ -7,6 +7,7 @@ import type {
 import { sameSurfacePortBindingWire, settleSurfacePortHandler, surfacePortFailure, SurfacePortWireError } from '../../../electron/shared/surfacePortBinding'
 import { sameProjectAgentBinding, type ProjectBinding } from '../../../electron/shared/projectBinding'
 import type { CanvasWriteInput, CanvasWriteOperation } from '../../../electron/shared/agentCapabilities/canvasWrite'
+import type { SeenWriteBaseline } from '../../../electron/shared/agentCapabilities/seenWriteAdmission'
 import type { DirectorWriteOperation } from '../../../electron/shared/agentCapabilities/directorWrite'
 import type { CanvasDeleteInput } from '../../../electron/shared/agentCapabilities/canvasDelete'
 import type { AssetReadInput } from '../../../electron/shared/agentCapabilities/assetRead'
@@ -71,6 +72,7 @@ export type ProjectCanvasReadSurfaceCoordinator = Readonly<{
       receiptProposalId: string
       approvalId: string
       actionHash: string
+      seenBaseline?: SeenWriteBaseline
     } & ProjectSurfaceExecutionGuard) => unknown,
   ): () => void
   registerTimelineReadSource(
@@ -158,6 +160,7 @@ export function registerProjectCanvasReadSurface(
     receiptProposalId: string
     approvalId: string
     actionHash: string
+    seenBaseline?: SeenWriteBaseline
   } & ProjectSurfaceExecutionGuard) => unknown,
   readTimeline?: (input: { input: TimelineReadInput; target: unknown; preconditions: unknown; projectId: string; signal: AbortSignal }) => unknown,
   writeTimeline?: (input: {

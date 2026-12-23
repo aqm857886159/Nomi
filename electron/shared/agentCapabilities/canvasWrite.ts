@@ -547,6 +547,7 @@ export const canvasWriteResultSchema = z.union([
       operation: z.enum(["set_node_prompt", "set_node_text"]),
       affectedNodeIds: z.array(canonicalIdSchema).length(1),
       reconciliation: reconciliationSchema,
+      overwrittenFields: z.array(canonicalIdSchema).optional(),
     })
     .strict(),
   z

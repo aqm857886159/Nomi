@@ -116,7 +116,7 @@ export type StoryboardExtendedFact = Readonly<{
 
 async function extendStoryboardDesign(
   request: RequestRenderer,
-  input: { projectId: string; documentId: string; designId: string; subjects: ReadonlyArray<PlanAnchor | PlanShot> },
+  input: { projectId: string; documentId: string; designId: string; subjects: ReadonlyArray<PlanAnchor | PlanShot>; seenSessionId?: string },
 ): Promise<StoryboardExtendedFact> {
   const reply = await request('storyboard.extend-design', input, STORYBOARD_RENDERER_TIMEOUT_MS) as
     { status?: unknown; designId?: unknown; added?: unknown } | null;
@@ -129,7 +129,7 @@ async function extendStoryboardDesign(
 
 async function upsertStoryboardDesign(
   request: RequestRenderer,
-  input: { projectId: string; documentId: string; designId: string; plan: StoryboardPlan; initiator: 'user' | 'agent' },
+  input: { projectId: string; documentId: string; designId: string; plan: StoryboardPlan; initiator: 'user' | 'agent'; seenSessionId?: string },
 ): Promise<void> {
   const reply = await request('storyboard.upsert-design', input, STORYBOARD_RENDERER_TIMEOUT_MS) as
     { status?: unknown; designId?: unknown } | null;
@@ -267,6 +267,42 @@ function shotNotFoundMessage(shotId: string, reply: { shots?: unknown; anchorHol
   return `${why} Its shots are: ${listed || 'none yet'}. Use the shotId of the row the user means.`;
 }
 
+function staleFieldMessage(shotId: string, reply: { changedFields?: unknown; current?: unknown; message?: unknown }): string {
+  const fields = Array.isArray(reply.changedFields) ? reply.changedFields.filter((f): f is string => typeof f === 'string') : [];
+  const headline = typeof reply.message === 'string' && reply.message.trim()
+    ? reply.message.trim()
+    : `The creator changed ${fields.join(', ') || 'this shot'} since you last saw it, so nothing was changed.`;
+  return `${headline} Current ${shotId}: ${JSON.stringify(reply.current ?? null)}. Adapt your edit to keep the creator's changes and try again.`;
+}
+
+export type StoryboardPatchReceiptNote = Readonly<{
+  notice?: string;
+  otherChangedFields?: readonly string[];
+  otherChangedValues?: Readonly<Record<string, unknown>>;
+  overwrittenFields?: readonly string[];
+}>;
+
+function patchReceiptNoteOf(reply: Record<string, unknown> | null | undefined): StoryboardPatchReceiptNote | undefined {
+  if (!reply) return undefined;
+  const notice = typeof reply.notice === 'string' && reply.notice.trim() ? reply.notice : undefined;
+  const otherChangedFields = Array.isArray(reply.otherChangedFields)
+    ? reply.otherChangedFields.filter((f): f is string => typeof f === 'string')
+    : undefined;
+  const otherChangedValues = reply.otherChangedValues && typeof reply.otherChangedValues === 'object' && !Array.isArray(reply.otherChangedValues)
+    ? reply.otherChangedValues as Readonly<Record<string, unknown>>
+    : undefined;
+  const overwrittenFields = Array.isArray(reply.overwrittenFields)
+    ? reply.overwrittenFields.filter((f): f is string => typeof f === 'string')
+    : undefined;
+  if (!notice && !otherChangedFields?.length && !overwrittenFields?.length) return undefined;
+  return {
+    ...(notice ? { notice } : {}),
+    ...(otherChangedFields?.length ? { otherChangedFields } : {}),
+    ...(otherChangedValues ? { otherChangedValues } : {}),
+    ...(overwrittenFields?.length ? { overwrittenFields } : {}),
+  };
+}
+
 export async function patchStoryboardAuthoring(
   current: { sourceDocumentId?: string },
   params: Record<string, unknown>,
@@ -275,7 +311,8 @@ export async function patchStoryboardAuthoring(
   resolveReferences: (projectId: string, value: unknown) => PlanCandidate['references'],
   resolveUrl: ResolveUrl | undefined,
   request?: RequestRenderer,
-): Promise<void> {
+  seenSessionId?: string,
+): Promise<StoryboardPatchReceiptNote | undefined> {
   if (!current.sourceDocumentId) refuseArgument('This storyboard revision needs a document-backed plan.');
   if (!request) throw new Error('storyboard_renderer_required');
   const rawBatch = Array.isArray(params.patches) ? params.patches : undefined;
@@ -318,30 +355,42 @@ export async function patchStoryboardAuthoring(
     const entry = prepared[0]!;
     const reply = await request(
       'storyboard.patch-design',
-      { projectId, documentId: current.sourceDocumentId, designId, shotId: entry.shotId, patch: entry.patch, ...(entry.references ? { references: entry.references } : {}) },
+      {
+        projectId,
+        documentId: current.sourceDocumentId,
+        designId,
+        shotId: entry.shotId,
+        patch: entry.patch,
+        ...(entry.references ? { references: entry.references } : {}),
+        ...(seenSessionId ? { seenSessionId } : {}),
+      },
       STORYBOARD_RENDERER_TIMEOUT_MS,
-    ) as { status?: unknown; shotId?: unknown; shots?: unknown; anchorHoldsShotNumber?: unknown } | null;
+    ) as (Record<string, unknown> & { status?: unknown; shotId?: unknown; shots?: unknown; anchorHoldsShotNumber?: unknown; changedFields?: unknown; current?: unknown; message?: unknown }) | null;
     if (reply?.status === 'shot-not-found') refuseArgument(shotNotFoundMessage(entry.shotId, reply));
+    if (reply?.status === 'stale-field') refuseArgument(staleFieldMessage(entry.shotId, reply));
     refuseIfStoryboardRejected(reply);
     if (!reply || reply.status !== 'saved' || reply.shotId !== entry.shotId) throw new Error('storyboard_design_save_rejected');
-    return;
+    return patchReceiptNoteOf(reply);
   }
 
   const batchReply = await request(
     'storyboard.patch-design',
-    { projectId, documentId: current.sourceDocumentId, designId, patches: prepared },
+    { projectId, documentId: current.sourceDocumentId, designId, patches: prepared, ...(seenSessionId ? { seenSessionId } : {}) },
     STORYBOARD_RENDERER_TIMEOUT_MS,
-  ) as {
+  ) as (Record<string, unknown> & {
     status?: unknown;
     shotIds?: unknown;
-    failures?: Array<{ index?: unknown; kind?: unknown; shotId?: unknown; shots?: unknown; anchorHoldsShotNumber?: unknown; issues?: Array<{ path?: unknown; problem?: unknown }> }>;
-  } | null;
+    failures?: Array<{ index?: unknown; kind?: unknown; shotId?: unknown; shots?: unknown; anchorHoldsShotNumber?: unknown; changedFields?: unknown; current?: unknown; message?: unknown; issues?: Array<{ path?: unknown; problem?: unknown }> }>;
+  }) | null;
   if (batchReply?.status === 'batch-failed' && Array.isArray(batchReply.failures) && batchReply.failures.length > 0) {
     const applyErrors = batchReply.failures.map((failure) => {
       const idx = typeof failure.index === 'number' ? failure.index : 0;
       const shotId = typeof failure.shotId === 'string' ? failure.shotId : prepared[idx]?.shotId ?? 'unknown';
       if (failure.kind === 'shot-not-found') {
         return `shots[${idx}] (${shotId}): ${shotNotFoundMessage(shotId, failure)}`;
+      }
+      if (failure.kind === 'stale-field') {
+        return `shots[${idx}] (${shotId}): ${staleFieldMessage(shotId, failure)}`;
       }
       const issuesText = (Array.isArray(failure.issues) ? failure.issues : [])
         .flatMap((issue) => (typeof issue?.path === 'string' && typeof issue?.problem === 'string' ? [`${issue.path} ${issue.problem}`] : []))
@@ -354,6 +403,7 @@ export async function patchStoryboardAuthoring(
   if (!batchReply || batchReply.status !== 'saved' || !Array.isArray(batchReply.shotIds) || batchReply.shotIds.length !== prepared.length) {
     throw new Error('storyboard_design_save_rejected');
   }
+  return patchReceiptNoteOf(batchReply);
 }
 
 export function createDocumentPlanAuthoring(deps: { requestRenderer?: RequestRenderer; resolveStoryboardReferenceUrl?: ResolveUrl }) {
@@ -392,12 +442,20 @@ export function createDocumentPlanAuthoring(deps: { requestRenderer?: RequestRen
       designId: string,
       shots: readonly GenerationOperationDraftShot[],
       target: GenerationInvocationContext['storyboardTarget'],
+      seenSessionId?: string,
     ): Promise<StoryboardSavedFact | undefined> {
       if (!source) return undefined;
       const request = renderer();
       const plan = storyboardPlanFromDraftSubjects(shots, projectId, deps.resolveStoryboardReferenceUrl);
       const initiator = target?.openResult ? 'user' : 'agent';
-      await upsertStoryboardDesign(request, { projectId, documentId: source.documentId, designId, plan, initiator });
+      await upsertStoryboardDesign(request, {
+        projectId,
+        documentId: source.documentId,
+        designId,
+        plan,
+        initiator,
+        ...(seenSessionId ? { seenSessionId } : {}),
+      });
       const key = requestKey(projectId, target);
       if (key) planOfRequest.set(key, designId);
       return storyboardSavedFact(designId, plan, initiator === 'user');
@@ -408,12 +466,14 @@ export function createDocumentPlanAuthoring(deps: { requestRenderer?: RequestRen
       documentId: string,
       designId: string,
       shots: readonly GenerationOperationDraftShot[],
+      seenSessionId?: string,
     ): Promise<StoryboardExtendedFact> {
       return extendStoryboardDesign(renderer(), {
         projectId,
         documentId,
         designId,
         subjects: storyboardSubjectsFromDrafts(shots, projectId, deps.resolveStoryboardReferenceUrl),
+        ...(seenSessionId ? { seenSessionId } : {}),
       });
     },
   };
@@ -448,8 +508,14 @@ export async function dispatchDocumentAuthoringCapability(args: {
   const sourceDocumentId = current ? current.sourceDocumentId : await args.resolveDocumentId();
   if (!sourceDocumentId) return undefined;
   if (capability === 'present') return args.present(sourceDocumentId);
-  if (capability === 'plan') await args.patch(sourceDocumentId);
-  return { ...(current ? { operation: current } : { operationId }), taskRef: generationTaskReference(operationId), nextAction: capability === 'plan' ? 'preview' : 'present' };
+  const patchNote = capability === 'plan' ? await args.patch(sourceDocumentId) : undefined;
+  const noteFields = patchNote && typeof patchNote === 'object' ? patchNote as Record<string, unknown> : undefined;
+  return {
+    ...(current ? { operation: current } : { operationId }),
+    taskRef: generationTaskReference(operationId),
+    nextAction: capability === 'plan' ? 'preview' : 'present',
+    ...(noteFields ? noteFields : {}),
+  };
 }
 
 export function startSealedGenerationOperation(args: {

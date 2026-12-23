@@ -21,6 +21,7 @@ vi.mock("./proposalUndo", () => ({ createProposalReceiptCoordinator: deps.create
 import { captureCanvasWriteRawEvidence, executeCanvasWriteTarget } from "./canvasWriteTarget";
 
 const executionGuard = {
+  seenBaseline: { kind: "external-unseen" as const },
   signal: new AbortController().signal,
   assertCurrent: vi.fn(),
 };

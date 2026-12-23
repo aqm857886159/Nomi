@@ -4,6 +4,7 @@ import { projectCanvasRead } from '../../../../electron/shared/agentCapabilities
 import { formatCanvasForAgent } from '../../../../electron/shared/agentCapabilities/canvasReadCompact'
 import { buildCanvasWriteAdmissionForOperation } from '../../../../electron/shared/agentCapabilities/canvasWriteEvidence'
 import type { CanvasWriteInput } from '../../../../electron/shared/agentCapabilities/canvasWrite'
+import { canvasTextFieldDigests } from '../../../../electron/shared/agentCapabilities/seenWriteAdmission'
 import { textNodeBody, tiptapDocFromPlainText } from '../../../../electron/shared/canvas/textNodeBody'
 import { abandonPendingCanvasWrite } from '../events/canvasWriteBoundary'
 import { clearHistory } from '../events/canvasPatchHistory'
@@ -42,13 +43,18 @@ import { captureCanvasWriteRawEvidence, executeCanvasWriteTarget, type CanvasWri
 
 function buildRequest(input: CanvasWriteInput): CanvasWriteTargetExecution {
   const nodeId = input.operation === 'set_node_text' ? input.nodeId : ''
-  const evidence = captureCanvasWriteRawEvidence(readGenerationCanvasSnapshot(), nodeId)
+  const snapshot = readGenerationCanvasSnapshot()
+  const evidence = captureCanvasWriteRawEvidence(snapshot, nodeId)
+  const targetNode = snapshot.nodes.find((node) => node.id === nodeId)
   return {
     input,
     ...buildCanvasWriteAdmissionForOperation(evidence, input),
     receiptProposalId: 'receipt-text',
     approvalId: 'approval-text',
     actionHash: 'a'.repeat(64),
+    seenBaseline: targetNode && targetNode.kind === 'text'
+      ? { kind: 'seen', digests: canvasTextFieldDigests(textNodeBody(targetNode)) }
+      : { kind: 'external-unseen' },
     signal: new AbortController().signal,
     assertCurrent: vi.fn(),
   }
@@ -153,5 +159,23 @@ describe('Agent 写文本节点正文（真实宿主执行路径）', () => {
     expect(inputs.map((input) => input.text)).toEqual([read?.text])
     expect(withConnectedTextPrompts(target, context).prompt).toBe('基础提示词\n\n冷蓝色夜景')
     expect(formatCanvasForAgent(projectCanvasRead(snapshot))).toContain('冷蓝色夜景')
+  })
+
+  it('外部无会话基线写入（external-unseen）：照常写入并在回执中标出被覆盖的字段', async () => {
+    const node = addTextNode('桌面端原稿')
+    const evidence = captureCanvasWriteRawEvidence(readGenerationCanvasSnapshot(), node.id)
+    const input: CanvasWriteInput = { operation: 'set_node_text', nodeId: node.id, text: '外部改写' }
+    const result = await executeCanvasWriteTarget({
+      input,
+      ...buildCanvasWriteAdmissionForOperation(evidence, input),
+      receiptProposalId: 'receipt-ext',
+      approvalId: 'approval-ext',
+      actionHash: 'b'.repeat(64),
+      seenBaseline: { kind: 'external-unseen' },
+      signal: new AbortController().signal,
+      assertCurrent: vi.fn(),
+    }, readGenerationCanvasSnapshot)
+    expect(result).toMatchObject({ applied: true, operation: 'set_node_text', overwrittenFields: ['text'] })
+    expect(bodyOf(node.id)).toBe('外部改写')
   })
 })
