@@ -1,0 +1,500 @@
+{
+  "$comment": "时间轴新样子的第一次交付（2026-12-23）：一段看得懂。样图在 Claude Design 画布上，这里只登记元素；工具条、转场、生成中 / 没成 / 缺镜头、空时间轴、窄窗由第二次交付在同一张清单里接着登记。",
+  "board": "TimelineLook",
+  "approvedOn": "2026-12-23",
+  "stage": "built",
+  "manifestOnly": true,
+  "approval": {
+    "status": "已拍板",
+    "date": "2026-12-23",
+    "approver": "用户",
+    "quote": "「设计没有问题。但是我没有看你的那个浅色的那个。反正只要你注意就好」；同日「剪辑这边的设计没啥问题；大部分都是你自己去确定好就行」",
+    "canvas": "Claude Design 画布 P7Q5cnHDQAXBJek5EfdZUN，版本 1797964689-7d6d：Main、MainLight、Long、Gestures、Seam、States、StatesLight、Empty、Narrow",
+    "source": "决定台账 D-1223-timeline-look-approved、D-1223-timeline-boards-final、D-1223-timeline-look-answers"
+  },
+  "designIntent": "低头看一眼就答得出：这是哪一镜、多长、哪里有声音、配乐从哪开始。每一笔都说实话——片段多宽就是多长，画面是它那一刻的画面，波形是它真的声音；没有的东西不占位置。",
+  "priorArt": [
+    {
+      "kind": "same-surface",
+      "product": "剪映",
+      "url": "https://www.capcut.cn/",
+      "screenshotSha256": "ea0945476e646721e66e9a04b222ae4fdc99da67cce28fcddc4472b8dc74901b",
+      "seenOn": "2026-12-22",
+      "takeaway": "一段从上到下是名字和时长、画面、波形；没有内容的轨不出现；字幕在画面上面，配乐在最下面。",
+      "decisionImpact": "三层、名字条、空轨不出现照它做，会用剪映的人不用学。",
+      "differences": [
+        {
+          "what": "轨道头只有类型和静音，没有锁、隐藏、独奏",
+          "why": "这几样能力今天没有，不放点不动的按钮；锁已经定了不做"
+        },
+        {
+          "what": "时间写 0:03.40，它写 00:00:03:12",
+          "why": "创作者说「三秒四」，不数第几帧"
+        },
+        {
+          "what": "名字条写「镜 03 · 推门进店」，它写文件名",
+          "why": "我们的片段从分镜来，认镜号比认文件名快"
+        },
+        {
+          "what": "图片单独一行，它和视频在一条轨上",
+          "why": "并进画面轨要改剪辑内核，不在换样子这一步"
+        },
+        {
+          "what": "这一次交付字幕还在最下面",
+          "why": "挪次序和去掉单占一行的转场一起放第二次交付"
+        }
+      ]
+    },
+    {
+      "url": "https://support.apple.com/en-in/guide/final-cut-pro/verb8e5d346/mac",
+      "takeaway": "Final Cut Pro 给六档片段外观：只看波形、波形大画面小、画面大波形小、只看画面、只看名字，另有高度滑杆。",
+      "decisionImpact": "不学这排按钮：不该先学会调显示才看得懂。固定一种，画面最大、名字和波形各一条。"
+    },
+    {
+      "url": "https://github.com/OpenCut-app/OpenCut/blob/cf5e79e919144200294fb9fed22a222592a0aeea/apps/web/src/timeline/zoom-utils.ts#L12-L32",
+      "takeaway": "OpenCut 的最小缩放按片长和面板宽算，不写死。",
+      "decisionImpact": "删掉写死的 0.35，「看全片」和最小缩放用同一个函数。它缩到底只占四分之一屏，我们占满。"
+    },
+    {
+      "url": "https://github.com/OpenCut-app/OpenCut/blob/cf5e79e919144200294fb9fed22a222592a0aeea/apps/web/src/timeline/components/audio-waveform.tsx#L104-L150",
+      "takeaway": "OpenCut 的波形峰值算一次存着，滚动时每一帧重画看得见的那一截。",
+      "decisionImpact": "峰值同样只算一次；用一条矢量线，缩放只拉伸，滚动不重画。"
+    }
+  ],
+  "boundarySheet": [
+    {
+      "where": "一条片里有多少段",
+      "max": "48 段、3 分钟、最窄一段 10 像素宽",
+      "source": "tests/ux/_longTimeline.mjs（48 镜、整条配乐、20 句字幕、两张图）",
+      "layout": "看全片时一屏放得下；段窄下去先丢时长、再丢标题、镜号最后丢，比 17 窄不写字，指针停上去写全",
+      "board": "TimelineLook",
+      "element": "clip.name"
+    },
+    {
+      "where": "标题多长",
+      "max": "120 字",
+      "source": "src/workbench/timeline/timelineClipFace.test.ts；走查 timeline-look 里的 120 字那一镜",
+      "layout": "截尾，镜号和时长不被挤掉；指针停上去写全 120 字",
+      "board": "TimelineLook",
+      "element": "clip.name"
+    },
+    {
+      "where": "有几条轨",
+      "max": "6 条（今天存盘最多三条，加字幕一行）",
+      "source": "设计实验室 editing 屏 timeline-01-six-tracks、timeline-02-six-tracks-scrolled",
+      "layout": "每条一行，面板放不下就上下滚；标尺钉在顶上，轨道头钉在左边",
+      "board": "TimelineLook",
+      "element": "rows.list"
+    },
+    {
+      "where": "素材多长",
+      "max": "21 分钟以上不解波形",
+      "source": "src/workbench/timeline/TimelineClipLayers.tsx 的 LONGEST_DECODED_SECONDS；走查 timeline-look 的空项目那一站",
+      "layout": "声音那一层留底不画线，指针停上去写「波形没读出来，声音照常播」",
+      "board": "TimelineLook",
+      "element": "clip.wave"
+    },
+    {
+      "where": "整条片多长",
+      "max": "48 段、3 分钟（再长也一样按片长算）",
+      "source": "tests/ux/_longTimeline.mjs；src/workbench/timeline/kernel/timelineGeometry.ts 的 fitTimelineScale",
+      "layout": "缩到底正好一屏放得下整条片；不到一分钟的片还能再缩到看见一分钟",
+      "board": "TimelineLook",
+      "element": "zoom.floor"
+    }
+  ],
+  "components": [
+    "src/workbench/timeline/TimelinePanel.tsx",
+    "src/workbench/timeline/TimelineTrack.tsx",
+    "src/workbench/timeline/TimelineTrackHead.tsx",
+    "src/workbench/timeline/TimelineClip.tsx",
+    "src/workbench/timeline/TimelineClipLayers.tsx",
+    "src/workbench/timeline/TimelineTextTrack.tsx",
+    "src/workbench/timeline/TimelineRuler.tsx",
+    "src/workbench/generationCanvas/nodes/render/AudioPeakWaveform.tsx"
+  ],
+  "appearsIn": [
+    {
+      "place": "预览页底下的时间轴",
+      "files": [
+        "src/workbench/preview/PreviewWorkspace.tsx",
+        "src/workbench/timeline/TimelinePanel.tsx",
+        "src/workbench/timeline/TimelineTrack.tsx",
+        "src/workbench/timeline/TimelineTextTrack.tsx",
+        "src/workbench/timeline/TimelineClip.tsx",
+        "src/workbench/timeline/TimelineClipLayers.tsx",
+        "src/workbench/timeline/TimelineSecondaryAddRow.tsx"
+      ],
+      "board": "TimelineLook",
+      "element": "rows.list"
+    },
+    {
+      "place": "生成页底下的时间轴（同一个组件，高度不变，多出来的行上下滚）",
+      "files": [
+        "src/workbench/generation/GenerationWorkspace.tsx"
+      ],
+      "board": "TimelineLook",
+      "element": "rows.list"
+    },
+    {
+      "place": "设计实验室 editing 屏：6 条轨、上下滚",
+      "files": [
+        "src/devlab/designLab/editing/states/05-timeline-six-tracks.tsx"
+      ],
+      "board": "TimelineLook",
+      "element": "rows.sticky"
+    }
+  ],
+  "appearsInExcluded": [
+    {
+      "file": "src/devlab/designLab/processFeedback/processFeedbackLabKit.tsx",
+      "reason": "过程反馈屏只借一段片段演示生成中的字，样子跟着组件走，不另出图"
+    },
+    {
+      "file": "src/workbench/generationCanvas/nodes/render/AudioStripNode.tsx",
+      "reason": "画布上的声音节点用的是波形的另一档，样子不变；只有解不出来时从假波形改成一条平线"
+    },
+    {
+      "file": "src/workbench/generationCanvas/nodes/director/timeline/DirectorTimeline.tsx",
+      "reason": "3D 导演台自己的标尺，同名不同件"
+    }
+  ],
+  "functionCensus": [
+    {
+      "censusId": "TL-1",
+      "function": "看出一段是哪一镜、多长",
+      "before": "左下角压在画面上的小标签，一段窄了就看不见",
+      "after": "clip.name",
+      "placement": "direct",
+      "ifRemoved": "要一段一段点开才知道是哪一镜"
+    },
+    {
+      "censusId": "TL-2",
+      "function": "知道一段裁掉了素材的哪一截",
+      "before": "片段底下一条常驻彩线加裁剪图标，看不出是什么",
+      "after": "inspector.used-part",
+      "placement": "direct",
+      "ifRemoved": "想把裁掉的找回来时不知道还剩多少"
+    },
+    {
+      "censusId": "TL-3",
+      "function": "看出哪里有声音",
+      "before": "时间轴上没有波形",
+      "after": "clip.wave",
+      "placement": "direct",
+      "ifRemoved": "对白和配乐撞在一起要靠听才发现"
+    },
+    {
+      "censusId": "TL-4",
+      "function": "把一条轨静音",
+      "before": "轨道名后面的小按钮",
+      "after": "track.head",
+      "placement": "direct",
+      "ifRemoved": "想只听配乐要一段一段去关"
+    },
+    {
+      "censusId": "TL-5",
+      "function": "把东西拖到空着的轨上",
+      "before": "空轨常驻一行虚线框，写着 0",
+      "after": "rows.empty-hidden",
+      "placement": "direct",
+      "ifRemoved": "拖进来不知道会落在哪"
+    },
+    {
+      "censusId": "TL-6",
+      "function": "看一条轨上有几段",
+      "before": "轨道名后面的数字",
+      "after": "track.head",
+      "placement": "dropped"
+    }
+  ],
+  "priorDecisions": [
+    {
+      "what": "时间轴不加锁定",
+      "source": "决定台账 D-1223-timeline-no-lock",
+      "stillValid": "算数：轨道头没有锁"
+    },
+    {
+      "what": "「加配乐、加字幕」那一行留着，不收进菜单",
+      "source": "派工 I-timeline-look 第 1 条（协调 2026-12-23）",
+      "stillValid": "算数：它是加配乐唯一的点击入口"
+    },
+    {
+      "what": "接缝圆钮和转场块单占一行",
+      "source": "docs/design/boards/2026-12-16-timeline-drag/TimelineDrag.board.json 的 drag.seam-lane",
+      "stillValid": "这一次照旧；第二次交付把它画回接缝上"
+    },
+    {
+      "what": "没有声音的视频段画一条平线",
+      "source": "docs/plan/2026-12-23-timeline-look-clips.md 初稿",
+      "stillValid": "撤回：平线只表示真静音，解不出来的留底不画线（协调 2026-12-23）"
+    }
+  ],
+  "elements": [
+    {
+      "id": "rows.list",
+      "region": "时间轴 · 轨道区",
+      "label": "有内容的轨一条一行，图片 44、画面 84、配乐 44、字幕 24，行距 6；没拖过高度的人，面板高到每一行都露得出来，最多占半屏",
+      "change": "changed",
+      "states": [
+        "zh-en",
+        "dark",
+        "max-count"
+      ],
+      "component": "src/workbench/timeline/TimelinePanel.tsx + timelinePanelBounds.ts",
+      "status": "implemented",
+      "owner": "I-timeline-look（本 PR）",
+      "anchor": "未定",
+      "assertions": [
+        "走查 timeline-look：每行都露全、不用上下滚，面板高在 300 到半屏之间",
+        "实验室 timeline-01-six-tracks：6 条轨都画出来"
+      ]
+    },
+    {
+      "id": "rows.sticky",
+      "region": "时间轴 · 标尺和轨道头",
+      "label": "上下滚时标尺钉在顶上，左右滚时轨道头钉在左边",
+      "change": "changed",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/timeline/TimelinePanel.tsx + TimelineRuler.tsx + TimelineTrackHead.tsx",
+      "status": "implemented",
+      "owner": "I-timeline-look（本 PR）",
+      "anchor": "未定",
+      "assertions": [
+        "走查 timeline-look：拖矮滚到底，标尺的顶还贴着轨道区的顶，轨道头左边不动"
+      ]
+    },
+    {
+      "id": "rows.empty-hidden",
+      "region": "时间轴 · 空着的轨",
+      "label": "没有内容的轨不占行；拎着素材进来，只亮出能收它的那一行，写着会放到几秒，拎出去就收回",
+      "change": "changed",
+      "states": [
+        "empty",
+        "hover",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/timeline/TimelineTrack.tsx",
+      "status": "implemented",
+      "owner": "I-timeline-look（本 PR）",
+      "anchor": "未定",
+      "assertions": [
+        "走查 timeline-look：空项目里一行都没有；拎着第一镜只亮画面那一行，写「放到 0:00.00」；拎出去那一行没了"
+      ]
+    },
+    {
+      "id": "track.head",
+      "region": "时间轴 · 每行左边",
+      "label": "宽 64：类型图标，画面和配乐行多一个静音按钮；没有名字、数量和彩点",
+      "change": "changed",
+      "states": [
+        "selected",
+        "hover",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/timeline/TimelineTrackHead.tsx",
+      "status": "implemented",
+      "owner": "I-timeline-look（本 PR）",
+      "anchor": "未定",
+      "assertions": [
+        "走查 timeline-look：轨道头宽 64，里面没有字",
+        "点静音，这一行的波形变灰，再点回来"
+      ]
+    },
+    {
+      "id": "clip.frame",
+      "region": "时间轴 · 一段的外框",
+      "label": "宽就是它的时长（减 1 像素当缝）；选中时名字条变墨色、两边各一个 8 宽的把手，太窄放不下把手就画一圈框",
+      "change": "changed",
+      "states": [
+        "selected",
+        "hover",
+        "narrow",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/timeline/TimelineClip.tsx",
+      "status": "implemented",
+      "owner": "I-timeline-look（本 PR）",
+      "anchor": "未定",
+      "assertions": [
+        "走查 timeline-look：每段的宽和「时长 × 比例」差不超过 1 像素，不盖住隔壁",
+        "选中后两边把手宽 8；靠近一边只亮那一边"
+      ]
+    },
+    {
+      "id": "clip.name",
+      "region": "时间轴 · 一段顶上的名字条",
+      "label": "镜号、标题、时长；窄下去先丢时长、再丢标题、镜号最后丢，比 17 窄不写字；左右滚时名字留在看得见的那一截",
+      "change": "changed",
+      "states": [
+        "narrow",
+        "long-text",
+        "max-count",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/timeline/timelineClipFace.ts + TimelineClipLayers.tsx",
+      "status": "implemented",
+      "owner": "I-timeline-look（本 PR）",
+      "anchor": "未定",
+      "assertions": [
+        "走查 timeline-look：第 3 段答得出是哪一镜、多长",
+        "120 字标题停上去写全"
+      ]
+    },
+    {
+      "id": "clip.picture",
+      "region": "时间轴 · 一段中间的画面",
+      "label": "视频按原比例一格一格铺，每格是它那一刻的画面，裁剪就是换一截；没有声音的段画面补满",
+      "change": "changed",
+      "states": [
+        "empty",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/timeline/TimelineClipLayers.tsx",
+      "status": "implemented",
+      "owner": "I-timeline-look（本 PR）",
+      "anchor": "未定",
+      "assertions": [
+        "走查 timeline-look：有声 44 高、没声 64 高，图片行 24 高"
+      ]
+    },
+    {
+      "id": "clip.wave",
+      "region": "时间轴 · 一段底下的声音",
+      "label": "画它真的声音；真静音是一条平线；没有声轨不留这一层；读不出来留底不画线、停上去说一句；静音了变灰",
+      "change": "added",
+      "states": [
+        "loading",
+        "error",
+        "disabled",
+        "zh-en",
+        "dark",
+        "max-count"
+      ],
+      "component": "src/workbench/timeline/TimelineClipLayers.tsx + src/workbench/generationCanvas/nodes/render/AudioPeakWaveform.tsx",
+      "status": "implemented",
+      "owner": "I-timeline-look（本 PR）",
+      "anchor": "未定",
+      "assertions": [
+        "走查 timeline-look：第 5、14 镜没有声音那一层，其余都画出波形",
+        "21 分钟素材留底不画线，停上去写「波形没读出来，声音照常播」"
+      ]
+    },
+    {
+      "id": "clip.music",
+      "region": "时间轴 · 配乐",
+      "label": "名字条 18、波形 26，紫色",
+      "change": "changed",
+      "states": [
+        "selected",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/timeline/TimelineClip.tsx",
+      "status": "implemented",
+      "owner": "I-timeline-look（本 PR）",
+      "anchor": "未定",
+      "assertions": [
+        "走查 timeline-look：两段配乐都写着曲名和时长，波形画满"
+      ]
+    },
+    {
+      "id": "clip.caption",
+      "region": "时间轴 · 字幕",
+      "label": "高 24，写字幕原文；比 36 窄时要么写全、要么不写",
+      "change": "changed",
+      "states": [
+        "selected",
+        "narrow",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/timeline/TimelineTextTrack.tsx",
+      "status": "implemented",
+      "owner": "I-timeline-look（本 PR）",
+      "anchor": "未定",
+      "assertions": [
+        "走查 timeline-look：窄字幕没有半个字"
+      ]
+    },
+    {
+      "id": "time.one-format",
+      "region": "时间轴、预览条、属性栏、画布剪辑节点",
+      "label": "时间只有 0:03.40 一种写法（转场时长的 15f 留到第二次交付）",
+      "change": "changed",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/timeline/timelineTimecode.ts",
+      "status": "implemented",
+      "owner": "I-timeline-look（本 PR）",
+      "anchor": "未定",
+      "assertions": [
+        "走查 timeline-look：标尺每个字、预览条、属性栏的时长都认得出 0:03.40 这个样子"
+      ]
+    },
+    {
+      "id": "inspector.used-part",
+      "region": "属性栏 · 时间",
+      "label": "裁过的片段写「用了素材 0:00.10 – 0:04.90」，没裁过不写",
+      "change": "changed",
+      "states": [
+        "selected",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/preview/inspector/PreviewInspector.tsx",
+      "status": "implemented",
+      "owner": "I-timeline-look（本 PR）",
+      "anchor": "未定",
+      "assertions": [
+        "走查 timeline-visual-feedback：裁过的两段各写对两个时间，没裁过的不写"
+      ]
+    },
+    {
+      "id": "inspector.labels",
+      "region": "属性栏 · 每一行",
+      "label": "标签不折行，窄了先让滑杆变短",
+      "change": "changed",
+      "states": [
+        "narrow",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/preview/inspector/PreviewInspector.tsx + src/design/forms.tsx（DesignSlider）",
+      "status": "implemented",
+      "owner": "I-timeline-look（本 PR）",
+      "anchor": "未定",
+      "assertions": [
+        "走查 timeline-look：中英文每个标签都只有一行，滑杆、读数不出栏"
+      ]
+    },
+    {
+      "id": "zoom.floor",
+      "region": "时间轴 · 缩放",
+      "label": "最小缩放按片长算：缩到底和「看全片」是同一处，48 镜一屏放得下",
+      "change": "changed",
+      "states": [
+        "max-count",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/timeline/kernel/timelineGeometry.ts（fitTimelineScale）",
+      "status": "implemented",
+      "owner": "I-timeline-look（本 PR）",
+      "anchor": "未定",
+      "assertions": [
+        "走查 timeline-look：点「看全片」，内容宽不超过看得见的宽"
+      ]
+    }
+  ]
+}

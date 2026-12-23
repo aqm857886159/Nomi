@@ -1,10 +1,10 @@
 // 真窗口走查：时间轴上一眼看得懂。48 镜、三分钟、整条配乐（夹具 _longTimeline.mjs），照着屏幕答题：
 // 每段是哪一镜、多长、配乐从哪开始；再把片子放大到底、缩到一屏，任何宽度都不许写半个镜号、不许压到下一段。
-// 接着选中、裁剪、整轨静音、把面板拖矮再滚到底、改属性栏；换一个只有 3 镜的项目看默认高度；
+// 接着选中、裁剪、整轨静音、把面板拖矮再滚到底、改属性栏；换一个只有 3 镜的老项目看默认高度，另一个老项目看拖过的高度；
 // 最后换一个空项目，从左边把第一镜拖进来，再拖一段 21 分钟的素材。
 // 零模型额度：隔离临时资料，仓库里的测试素材，屏外窗口。
 // 用法：pnpm run build && node tests/ux/timeline-look.walk.mjs [--out <截图目录>]
-//   环境：NOMI_WALK_LOCALE=zh-CN|en  NOMI_WALK_SCHEME=light|dark  ONLY=long,three,empty（只看其中几个项目）
+//   环境：NOMI_WALK_LOCALE=zh-CN|en  NOMI_WALK_SCHEME=light|dark  ONLY=long,three,dragged,empty（只看其中几个项目）
 import { expect } from './_assert.mjs'
 import { carryToLane } from './_carryToLane.mjs'
 import { LONG_SHOT_COUNT, longTimeline, MUTED_SHOT, shotClipId, SILENT_SHOTS } from './_longTimeline.mjs'
@@ -79,6 +79,8 @@ async function everyRowShows(win, panel) {
 const press = async (panel, name) => { await panel.getByRole('button', { name }).first().click() }
 const FIT = /重置|看全片|reset|fit/i
 const ZOOM_IN = /放大时间轴|zoom timeline in/i
+const UNDO = /撤销时间轴编辑|undo timeline edit/i
+const SPLIT = /在播放头处分割|split at playhead/i
 
 const LONG = 'timeline-look'
 let content
@@ -252,8 +254,18 @@ async function workOnLongFilm({ win, panel, now, clipAt }) {
     await snapTo(win, '06-trimming')
   })
   ok('裁剪时写着裁完多长、少了多少')
-  await win.keyboard.press('Meta+z')
-  await until('撤销一次就回到 0:03.80', () => read(shotClipId(3)), ({ words }) => (words.join(' ').includes('0:03.80') ? [] : words))
+  await press(panel, UNDO)
+  await until('点一下撤销就回到 0:03.80', () => read(shotClipId(3)), ({ words }) => (words.join(' ').includes('0:03.80') ? [] : words))
+
+  console.log('\n【分割】')
+  const fourth = await clipAt(shotClipId(4)).boundingBox()
+  const ruler = await panel.locator('[data-timeline-ruler]').boundingBox()
+  await win.mouse.click(fourth.x + fourth.width / 2, ruler.y + ruler.height / 2)
+  await clipAt(shotClipId(4)).click()
+  await press(panel, SPLIT)
+  await until('点一下分割，第 4 镜变成两段', now, ({ clips }) => (clips.length === Object.keys(saved).length + 1 ? [] : [`${clips.length} 段`]))
+  await press(panel, UNDO)
+  await until('点一下撤销，又是一段', now, ({ clips }) => (clips.length === Object.keys(saved).length ? [] : [`${clips.length} 段`]))
 
   console.log('\n【属性栏】')
   await clipAt(shotClipId(3)).click()
@@ -294,8 +306,15 @@ async function workOnLongFilm({ win, panel, now, clipAt }) {
   await snapTo(win, '10-tall')
 }
 
+/** 3 镜的项目，布局是上一版存下来的样子。 */
+const threeShots = (id, timelineHeight) => timelineProject(id, (projectRoot) => ({
+  ...longTimeline({ projectId: id, projectRoot, locale: LOCALE, shotCount: 3 }),
+  editingPanelLayout: { sourceWidth: 292, inspectorWidth: 200, assistantWidth: 390, timelineHeight, visibility: { source: true, inspector: true, assistant: true }, preset: 'custom' },
+}), [], VIEWPORT)
+
 async function lookAtThreeShots() {
-  const { app, win, panel } = await timelineProject('timeline-look-three', (projectRoot) => longTimeline({ projectId: 'timeline-look-three', projectRoot, locale: LOCALE, shotCount: 3 }), [], VIEWPORT).open('[data-track-type="video"]')
+  // 老用户的项目：存着上一版的默认高度，只收过侧栏（布局因此记成「自定义」），没拖过时间轴。
+  const { app, win, panel } = await threeShots('timeline-look-three', 260).open('[data-track-type="video"]')
   try {
     console.log('\n【只有 3 镜】')
     await everyRowShows(win, panel)
@@ -304,10 +323,24 @@ async function lookAtThreeShots() {
       ...clips.filter((clip) => clip.type === 'video' && clip.mode !== 'full').map((clip) => `${clip.id} 只写了 ${clip.words.join(' ')}`),
     ].filter(Boolean))
     await until('波形都解出来了', () => readPanel(panel), ({ clips }) => clips.filter((clip) => clip.wave?.wave !== 'drawn').map((clip) => clip.id))
+    await until('属性栏拖到最窄 200：名字还是一行，滑杆让出地方', () => readInspector(win), (seen) => (seen.width <= 200 ? brokenInspector(seen) : [`宽 ${seen.width}`]))
     await snapTo(win, '11-three-shots')
     return app
   } catch (error) {
     await snapTo(win, '98-error-three').catch(() => {})
+    await app.close().catch(() => {})
+    throw error
+  }
+}
+
+async function keepOldHeight() {
+  const { app, win, panel } = await threeShots('timeline-look-dragged', 210).open('[data-track-type="video"]')
+  try {
+    console.log('\n【上一版拖过高度的项目】')
+    await until('还是他拖的 210，露不全的行往下滚得到', async () => ({ ...await readPanel(panel), height: (await panel.boundingBox()).height }), ({ height, view }) => (Math.abs(height - 210) <= 1.5 && view.scrollHeight > view.clientHeight ? [] : [`高 ${height}`]))
+    return app
+  } catch (error) {
+    await snapTo(win, '98-error-dragged').catch(() => {})
     await app.close().catch(() => {})
     throw error
   }
@@ -352,7 +385,7 @@ async function dragIntoEmpty() {
 
 const only = process.env.ONLY?.split(',')
 try {
-  for (const [name, look] of [['long', lookAtLongFilm], ['three', lookAtThreeShots], ['empty', dragIntoEmpty]]) {
+  for (const [name, look] of [['long', lookAtLongFilm], ['three', lookAtThreeShots], ['dragged', keepOldHeight], ['empty', dragIntoEmpty]]) {
     if (!only || only.includes(name)) await (await look()).close()
   }
   console.log('\n✅ 时间轴一眼看得懂，走查通过')
