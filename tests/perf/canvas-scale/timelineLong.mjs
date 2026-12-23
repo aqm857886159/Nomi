@@ -24,7 +24,7 @@ async function settle(page) {
   await page.locator(PREVIEW).getByRole('button', { name: /重置缩放|看全片|Reset zoom|Fit timeline/ }).first().click()
   await page.mouse.move(5, 5)
   let previous = ''
-  for (let stable = 0, attempt = 0; attempt < 60 && stable < 4; attempt += 1) {
+  for (let stable = 0, attempt = 0; attempt < 120 && stable < 8; attempt += 1) {
     await page.waitForTimeout(250)
     const now = await page.evaluate((root) => {
       const panel = document.querySelector(root)
