@@ -161,7 +161,6 @@ export default function TimelinePanel({ density = 'compact', regionLabel, action
     }).catch((error: unknown) => presentFeedback(error instanceof Error ? error.message : t('timelineEditor.adoption.failedRecovered')))
   }, [activeStoryboardId, presentFeedback, t])
 
-  const setTimelinePlayhead = useWorkbenchStore((state) => state.setTimelinePlayhead)
   const splitTimelineClip = useWorkbenchStore((state) => state.splitTimelineClip)
   const durationFrame = computeTimelineDuration(timeline)
   const transitionFeedbackByTrack = React.useMemo(
