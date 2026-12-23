@@ -7805,7 +7805,7 @@
     },
     {
       "id": "ipc-invoke-failure-text",
-      "capability": "Electron IPC 失败的唯一结构化契约读法：结构化通道返回 `IpcResult` / `StructuredIpcFailure`，异常拒绝通道优先解码结构化错误码（`IpcResult` / `StructuredIpcFailure` / `NomiErrorCode`）并经单一边界兜底拆解 Electron `Error invoking remote method '<通道>': <主进程错误 toString()>`；以及落盘出口认「代码里定义的类名」的形状",
+      "capability": "Electron IPC 失败的唯一结构化契约读法：结构化通道返回 `IpcResult`，异常拒绝通道优先解码结构化错误码（`IpcResult` / `NomiErrorCode`）并经单一边界兜底拆解 Electron `Error invoking remote method '<通道>': <主进程错误 toString()>`；以及落盘出口认「代码里定义的类名」的形状",
       "status": "justified",
       "revisitBy": "2027-02-28",
       "paths": [
