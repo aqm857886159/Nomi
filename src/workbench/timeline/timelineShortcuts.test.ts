@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { historyShortcut } from '../shortcutSurface'
-import { cutFrame, resolveTimelineShortcut, TIMELINE_SHORTCUT_ROWS, timelineKeyLabel } from './timelineShortcuts'
+import { cutFrame, executeTimelinePanelShortcutAction, resolveTimelineShortcut, TIMELINE_SHORTCUT_ROWS, timelineKeyLabel } from './timelineShortcuts'
+import { useWorkbenchStore } from '../workbenchStore'
+import { createDefaultTimeline } from './kernel/timelineSavedForm'
 
 const base = {
   hasSelection: true,
@@ -93,5 +95,19 @@ describe('剪映 keys', () => {
     expect(timelineKeyLabel('splitAtPlayhead', 'Win32')).toBe('Ctrl+B')
     expect(timelineKeyLabel('fullscreen', 'MacIntel')).toBe('⇧⌘F')
     expect(TIMELINE_SHORTCUT_ROWS.every((row) => timelineKeyLabel(row, 'MacIntel').length > 0)).toBe(true)
+  })
+})
+
+describe('delete keys', () => {
+  it('actually remove the selection, not just resolve to an action', () => {
+    const timeline = createDefaultTimeline()
+    timeline.textClips = [{ id: 't1', text: 'hi', style: 'subtitle', startFrame: 0, endFrame: 30 }] as typeof timeline.textClips
+    useWorkbenchStore.setState({ timeline, selectedTimelineClipIds: ['t1'] })
+    for (const key of ['Delete', 'Backspace']) {
+      useWorkbenchStore.setState({ timeline, selectedTimelineClipIds: ['t1'] })
+      const action = resolveTimelineShortcut({ key }, { hasSelection: true, hasPrimaryClip: false, splitMode: false, hasPlayer: true })
+      executeTimelinePanelShortcutAction(action!, { fitScale: 1, zoom: () => {}, toggleSnap: () => {}, showsCaptions: true })
+      expect(useWorkbenchStore.getState().timeline.textClips).toEqual([])
+    }
   })
 })

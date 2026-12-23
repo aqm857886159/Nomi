@@ -231,6 +231,7 @@ export function executeTimelinePanelShortcutAction(action: TimelineShortcutActio
       if (action.direction === 'fit') store.setTimelineZoom(fitScale)
       else zoom(action.direction === 'in' ? scale * 1.25 : scale / 1.25)
       break
+    case 'remove-selection': store.removeSelectedTimelineClips(); break
     case 'ripple-remove': store.removeTimelineClips(selected, true); break
     case 'remove-left':
       store.removeTimelineClips(trackClips().filter((clip) => clip.endFrame <= playheadFrame).map((clip) => clip.id), true)
@@ -240,5 +241,7 @@ export function executeTimelinePanelShortcutAction(action: TimelineShortcutActio
       break
     case 'export': requestPreviewExport(); break
     case 'fullscreen': requestPreviewFullscreen(); break
+    // 少接一个动作，类型检查就过不去（删除键曾经认得出、没人执行）。
+    default: action satisfies never
   }
 }
