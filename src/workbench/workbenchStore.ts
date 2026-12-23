@@ -3,13 +3,14 @@ import { applyStoryboardPlanProjection } from './creation/storyboard/exec/applyS
 import equal from 'fast-deep-equal'
 import { create } from 'zustand'
 import { subscribeWithSelector } from 'zustand/middleware'
+import i18n from '../i18n'
 import { clampAssistantWidth } from './assistantWidthBounds'
 import { commitTimelineEdit, liveTimeline } from './timeline/timelineCommit'
 import { clipsOfNodes, stashDetachedClips, takeDetachedClips, type DetachedClips } from './timeline/timelineDetachedClips'
 import { applyRegeneratedResultToClip } from './generationCanvas/model/buildClipFromGenerationNode'
 import type { GenerationNodeResult } from './generationCanvas/model/generationCanvasTypes'
 import { clampCenter, clampScale, type Vec2 } from './timeline/overlayTransform'
-import { DEFAULT_TEXT_CLIP_SECONDS, defaultTextForStyle } from './timeline/textLayout'
+import { DEFAULT_TEXT_CLIP_SECONDS } from './timeline/textLayout'
 import type { TextFontId } from './timeline/textFonts'
 import { resolveCompositionAspect, type CompositionQuality, type CompositionResolution } from './timeline/composition'
 import type { TimelineClip, TimelineTextStyle, TimelineTransition } from './timeline/timelineTypes'
@@ -544,7 +545,8 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
     set((state) => {
       const start = clampInteger(startFrame, 0)
       const endFrame = start + Math.max(1, Math.round(DEFAULT_TEXT_CLIP_SECONDS * state.timeline.fps))
-      const edit = commitTimelineEdit(state, [{ kind: 'text', action: 'add', id, text: defaultTextForStyle(style), style, startFrame: start, endFrame }])
+      const text = i18n.t(style === 'title' ? 'timelineEditor.defaultTitleText' : 'timelineEditor.defaultSubtitleText')
+      const edit = commitTimelineEdit(state, [{ kind: 'text', action: 'add', id, text, style, startFrame: start, endFrame }])
       return edit ? { ...edit, selectedTextClipId: id, selectedTimelineClipIds: [] } : state
     })
     return id

@@ -4922,6 +4922,10 @@
       "reason": "把 Agent 写的镜头号、版本号、素材号查成画布和素材库里能放的那一段，查不到的逐个点名"
     },
     {
+      "path": "src/workbench/timeline/agent/timelineChanges.ts",
+      "reason": "从改之前和改之后的两份时间轴认出「开头剪短、切成两半、字幕跟着走」这类镜头层的改动；通用数据比对只说得出哪个字段变了"
+    },
+    {
       "path": "src/workbench/timeline/agent/timelineCapabilityTarget.ts",
       "reason": "以时间轴修订号和审批回执校验 Agent 提案，再经采纳端口提交"
     },
@@ -4931,11 +4935,11 @@
     },
     {
       "path": "src/workbench/timeline/agent/timelinePlanPreview.ts",
-      "reason": "比较改动前后的时间轴，算出 Agent 刚改过的片段区间，供时间轴上高亮"
+      "reason": "照改动名单画高亮，再把播放头带到第一处看得见的改动"
     },
     {
       "path": "src/workbench/timeline/agent/timelinePlanSummary.ts",
-      "reason": "把 Agent 做过的编辑转成聊天回执里按片段名和秒数说的一行，没照要求落下的说停在哪、为什么"
+      "reason": "把改动名单说成聊天回执里按片段名和秒数的一行，没照要求落下的说停在哪、为什么"
     },
     {
       "path": "src/workbench/timeline/agent/timelineReceipt.ts",
@@ -9078,6 +9082,7 @@
         "src/workbench/timeline/kernel/timelineOrder.ts",
         "src/workbench/timeline/kernel/timelineReading.ts",
         "src/workbench/timeline/kernel/timelineSavedForm.ts",
+        "src/workbench/timeline/kernel/timelineShown.ts",
         "src/workbench/timeline/timelineCommit.ts",
         "src/workbench/timeline/timelineDetachedClips.ts",
         "src/workbench/timeline/timelineMath.ts",

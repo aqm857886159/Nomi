@@ -8,6 +8,7 @@ import { inspectTimeline, validateTimeline, type Notes, type TimelineDiagnostic 
 import { TimelineRefusal } from './timelineClips'
 import { applyOperationRule, type TimelineOperation } from './timelineOperationRules'
 import type { PlaceInOrder } from './timelineOrder'
+import { looksSame } from './timelineShown'
 
 export { validateTimeline }
 export type { PlaceInOrder, TimelineOperation }
@@ -145,7 +146,7 @@ export function editTimeline<T extends TimelineState>(timeline: T, operations: r
   }
   const left = [...overlaps].flatMap(([key, diagnostic]) => known.has(key) ? [diagnostic] : [])
   if (left.length > 0) return refused(left)
-  const result = equal(baseline, candidate) ? timeline : candidate
+  const result = looksSame(baseline, candidate) ? timeline : candidate
   return { ok: true, timeline: result, previewTimeline: result, diagnostics: [], appliedOperationCount: operations.length, steps, yielded: notes.yielded }
 }
 
