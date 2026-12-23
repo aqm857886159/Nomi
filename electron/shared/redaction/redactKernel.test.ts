@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { nomiErrorParams, tagNomiError } from '../nomiErrorCodes';
 import { redactKernel } from './redactKernel';
 
 // Build sample keys so the repository's credential scanner does not need a test exemption.
@@ -38,5 +39,32 @@ describe('outbound redaction', () => {
     const nested = JSON.stringify({ body: json });
     expect(JSON.parse(JSON.parse(redactKernel(nested)).body)).toEqual({ password: '<redacted>', text: 'trim the intro' });
     expect(redactKernel('NOMI_API_KEY="secret value"')).toBe('NOMI_API_KEY="<redacted>"');
+  });
+});
+
+describe('encoded failure-reason params (NOMI_ERR::code?…::)', () => {
+  const key = ['sk', 'fake1234567890abcdef'].join('-');
+  const words = `upload failed /Users/alice/Movies/clip.mp4 https://cdn.example.com/a.mp4?X-Amz-Signature=deadbeef ${key}`;
+  const leaks = ['alice', 'deadbeef', key];
+  const decoded = (text: string) => { try { return decodeURIComponent(text); } catch { return text; } };
+
+  it('scrubs inside the encoded segment with the same rules and keeps the code', () => {
+    const safe = redactKernel(tagNomiError('custom-script-failed', words, { subject: words }), { urls: 'origin', pathMask: '<path>' });
+    for (const leak of leaks) expect(decoded(safe)).not.toContain(leak);
+    expect(safe).toContain('NOMI_ERR::custom-script-failed?');
+    expect(nomiErrorParams(safe).subject).toBe('upload failed <path> https://cdn.example.com/<path> <redacted>');
+  });
+
+  it('keeps ordinary params byte for byte, even inside serialized JSON', () => {
+    const message = tagNomiError('reference-limit-exceeded', '最多 3 张', { subject: 'Seedance 2.0 参考版（很长的模型名，超过四十个字符）', max: '3', count: '5' });
+    expect(redactKernel(message)).toBe(message);
+    expect(redactKernel(JSON.stringify({ errorMessage: message }))).toBe(JSON.stringify({ errorMessage: message }));
+  });
+
+  it('drops a segment cut off by a length limit instead of passing it through', () => {
+    const cut = tagNomiError('custom-script-failed', words, { subject: words }).slice(0, 150);
+    const safe = redactKernel(cut);
+    for (const leak of leaks) expect(decoded(safe)).not.toContain(leak);
+    expect(safe).toBe('NOMI_ERR::custom-script-failed?<redacted>');
   });
 });

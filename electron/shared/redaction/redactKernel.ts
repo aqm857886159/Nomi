@@ -1,5 +1,7 @@
 // Pure so that the renderer, main process and R2 Worker apply the same rules.
 // No size limit here. Each destination owns its framing and truncates *after* redaction.
+import { mapNomiErrorText } from '../nomiErrorCodes';
+
 export const REDACTED = '<redacted>';
 
 type Options = {
@@ -80,12 +82,15 @@ function stripUrlCredentials(value: string): string {
 }
 
 export function redactKernel(input: string, options: Options = {}): string {
+  const text = options.secrets?.length
+    ? replaceKnownSecrets(input, knownSecretVariants(options.secrets), options.mask ?? REDACTED, true) : input;
+  return mapNomiErrorText(text, (part) => redactText(part, options), options.mask ?? REDACTED);
+}
+
+function redactText(text: string, options: Options): string {
   const mask = options.mask ?? REDACTED;
   const home = options.pathMask ?? '~';
   const path = options.pathMask ?? '<path>';
-  let text = options.secrets?.length
-    ? replaceKnownSecrets(input, knownSecretVariants(options.secrets), mask, true) : input;
-
   text = text.replace(/\b(?:data|blob):[^\s"'<>]+/gi, '<blob>');
   const urls = options.urls;
   text = text.replace(/\b(?:https?|socks[45]h?):\/\/[^\s<>"']+/gi, (url) => {

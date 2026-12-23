@@ -7,14 +7,8 @@ import type { GenerationErrorAction, NomiProblemClass } from './errorTaxonomy'
 // 默认；不走默认的类（fix-model-kind、model-retired）在表里直接写出来，不在函数里另开例外。
 /** `actionContext`：同一个动作按原因换一个更准的按钮字（i18n 的 context 后缀；动作和去处不变）。 */
 export type GenerationErrorActions = Readonly<{ primary: GenerationErrorAction; secondary: GenerationErrorAction | null; unchangedResend: UnchangedResend; actionContext?: string }>
-/**
- * 什么都不改、从画布把这个节点原样再发一次会怎样。每一类必须回答（漏填类型检查就红）；整组「重试失败的 N 个」和任务中心
- * 「全部重试」只读它（generationFailureCopy.joinsBatchRetry）。
- * - same-request：发的就是刚才那一份请求，和在节点上点「重试」一样。
- * - stops-here：还停在本机，一个请求都不发；改好以后发得出。
- * - trimmed-request：画布会改少了再发（超上限的参考被截掉），不是创作者看到的那一份。
- * - not-offered：这一类本来就不给原样重发。
- */
+/** 什么都不改原样再发一次会怎样（漏填类型检查就红；批量重试只读它）：同一份请求 / 仍停在本机，改好才发得出 /
+ * 画布会截掉超上限参考再发 / 本来就不给原样重发。 */
 export type UnchangedResend = 'same-request' | 'stops-here' | 'trimmed-request' | 'not-offered'
 const RETRY_FIRST: GenerationErrorActions = { primary: 'retry', secondary: 'switch-model', unchangedResend: 'same-request' }
 const SWITCH_FIRST: GenerationErrorActions = { primary: 'switch-model', secondary: 'retry', unchangedResend: 'same-request' }

@@ -73,6 +73,28 @@ export function tagNomiError(code: NomiErrorCode, humanMessage: string, params?:
   return `${MARKER_PREFIX}${code}${suffix}${MARKER_SUFFIX} ${humanMessage}`
 }
 
+/**
+ * 把一段文本按同一个改写过一遍，标记里编码着的插值先解开再改写（抹除核用：编码后的路径 / 链接 / 密钥按形状认不出来）。
+ * 插值没被改就原字节不动；读不出（被长度上限截断）整段换成 `unreadable`。
+ */
+export function mapNomiErrorText(text: string, map: (plain: string) => string, unreadable: string): string {
+  const params = (encoded: string): string => {
+    try {
+      let changed = false
+      const next = Object.entries(JSON.parse(decodeURIComponent(encoded)) as Record<string, unknown>).map(([key, value]) => {
+        const mapped = typeof value === 'string' ? map(value) : value
+        changed ||= mapped !== value
+        return [key, mapped]
+      })
+      return changed ? encodeURIComponent(JSON.stringify(Object.fromEntries(next))) : encoded
+    } catch {
+      return unreadable
+    }
+  }
+  // 奇数段是捕获到的插值。
+  return text.split(/(?<=NOMI_ERR::[a-z-]+\?)([^:\s"\\]+)/).map((part, index) => (index % 2 ? params(part) : map(part))).join('')
+}
+
 /** 标记里带的插值；没有 / 读不出 = 空。 */
 export function nomiErrorParams(message: string): Record<string, string> {
   const encoded = MARKER_RE.exec(String(message || ''))?.[2]
