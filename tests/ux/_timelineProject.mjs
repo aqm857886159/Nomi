@@ -41,11 +41,12 @@ export function timelineProject(id, timeline, fixtures = [], viewport = { width:
       const saved = JSON.parse(fs.readFileSync(projectFile, 'utf8'))
       return saved.payload?.timeline ?? saved.timeline
     },
-    async open(scrollTo) {
+    /** storage：这一趟另外要预置的本机开关（例：`__nomiE2E` 让走查够得着画布数据）。 */
+    async open(scrollTo, storage = {}) {
       const { app, win } = await launchNomiApp({
         name: id, world, settleMs: 1200, args: ['--disable-gpu'], viewportSize: viewport,
         mainRequire: [path.join(repoRoot, 'tests/ux/_quietWalk.cjs')],
-        initialLocalStorage: { 'nomi:splash:v1': 'seen', 'nomi:journey-tour:v1': 'seen', 'nomi-color-scheme': SCHEME, 'nomi:locale:v1': LOCALE },
+        initialLocalStorage: { 'nomi:splash:v1': 'seen', 'nomi:journey-tour:v1': 'seen', 'nomi-color-scheme': SCHEME, 'nomi:locale:v1': LOCALE, ...storage },
       })
       win.setDefaultTimeout(stationTimeout({ operations: 1 }))
       const card = win.locator('[data-project-card]', { hasText: id }).first()

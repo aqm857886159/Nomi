@@ -1,0 +1,146 @@
+// 真窗口走查：工具条那一行，和片子没拍完时的三种样子。12 镜的项目：第 3 镜还没有、第 6 镜没生成出来（先用着上一版）、
+// 第 7 镜生成到 46%、第 8 镜在生成但服务商没报进度。照着屏幕答：缺哪一镜、哪一镜没成、为什么、下一步点哪里。
+// 零模型额度：隔离临时资料，仓库里的测试素材，屏外窗口。「生成中」由走查把画布上那两镜的状态写成生成中，不真的发请求。
+// 用法：pnpm run build && node tests/ux/timeline-states.walk.mjs [--out <截图目录>]
+//   环境：NOMI_WALK_LOCALE=zh-CN|en  NOMI_WALK_SCHEME=light|dark
+import { expect, expectVisible } from './_assert.mjs'
+import { longTimeline, shotClipId } from './_longTimeline.mjs'
+import { stationTimeout } from './_station-budget.mjs'
+import { LOCALE, snapTo, timelineProject } from './_timelineProject.mjs'
+import { uiText, uiTextWith } from './full-walk/invariants.mjs'
+
+const EN = LOCALE === 'en'
+const PROJECT = 'timeline-states'
+const MISSING = 3
+const FAILED = 6
+const REPORTED = 7
+const SILENT = 8
+const timeout = stationTimeout({ operations: 1 })
+const ok = (message) => console.log(`  ✓ ${message}`)
+const shot = (number) => (EN ? `Shot ${String(number).padStart(2, '0')}` : `镜 ${String(number).padStart(2, '0')}`)
+async function until(message, read, wrong) {
+  await expect.poll(async () => wrong(await read()), { message, timeout }).toEqual([])
+  ok(message)
+}
+
+const project = timelineProject(PROJECT, (projectRoot) => {
+  const content = longTimeline({ projectId: PROJECT, projectRoot, locale: LOCALE, shotCount: 12 })
+  const video = content.timeline.tracks.find((track) => track.type === 'video')
+  video.clips = video.clips.filter((clip) => clip.id !== shotClipId(MISSING))
+  return {
+    ...content,
+    nodes: content.nodes.filter((node) => node.id !== `node-${MISSING}`).map((node) => (node.id === `node-${FAILED}`
+      ? { ...node, status: 'error', error: 'Request blocked by content moderation: input image rejected' } : node)),
+  }
+}, [], { width: 1440, height: 900 })
+
+/** 从屏幕上读：工具条从左到右有什么、各行从上到下是什么、每段是什么状态。 */
+const readPanel = (panel) => panel.evaluate((root) => {
+  const box = (element) => { const { left, top, width, height } = element.getBoundingClientRect(); return { left, top, width, height } }
+  const row = root.querySelector('[data-timeline-toolbar-row]')
+  return {
+    bar: { ...box(root.querySelector('.workbench-timeline__controls-row')), text: row.innerText, groups: root.querySelectorAll('[data-control-scope], .workbench-preview-player__control-group').length },
+    tools: [...root.querySelectorAll('[data-toolbar-item], [data-timeline-collapse]')].map((tool) => ({
+      item: tool.dataset.toolbarItem ?? 'collapse', ...box(tool), disabled: Boolean(tool.disabled), text: tool.innerText, name: tool.getAttribute('aria-label') ?? tool.innerText, pressed: tool.getAttribute('aria-pressed'),
+    })).sort((a, b) => a.left - b.left),
+    rows: [...root.querySelectorAll('[data-testid="timeline-track"], [data-testid="timeline-text-track"], [data-testid="timeline-secondary-add"]')]
+      .map((line) => ({ kind: line.dataset.trackType ?? (line.dataset.testid === 'timeline-text-track' ? 'text' : 'add'), ...box(line) })).sort((a, b) => a.top - b.top),
+    clips: Object.fromEntries([...root.querySelectorAll('[data-testid="timeline-clip"]')].map((clip) => {
+      const chip = clip.querySelector('[data-timeline-generation-feedback]')
+      const progress = clip.querySelector('[data-timeline-generation-progress] > span')
+      const head = clip.querySelector('[data-clip-layer="head"]')
+      return [clip.dataset.clipId, { ...box(clip), state: clip.dataset.clipState ?? '', chip: chip?.textContent ?? '', bar: progress ? box(progress).width / box(progress.parentElement).width : null, head: head.innerText, headColor: getComputedStyle(head).backgroundColor, warned: Boolean(head.querySelector('.tabler-icon-alert-triangle')), pictured: Boolean(clip.querySelector('[data-clip-layer="picture"] [style*="background-image"]')?.offsetWidth) }]
+    })),
+    gaps: [...root.querySelectorAll('[data-shot-gap]')].map((gap) => ({ shots: gap.dataset.shotGap, ...box(gap), text: gap.innerText, button: gap.querySelector('button')?.innerText ?? '', spill: gap.scrollWidth - gap.clientWidth })),
+  }
+})
+const items = ({ tools }) => tools.map((tool) => tool.item).join(' ')
+const ALWAYS = (middle) => ['undo redo split delete', middle, 'snap zoom-out zoom-in fit more collapse'].filter(Boolean).join(' ')
+
+const { app, win, panel } = await project.open('[data-track-type="video"]', { __nomiE2E: '1' })
+try {
+  const now = () => readPanel(panel)
+  const clipAt = (number) => panel.locator(`[data-testid="timeline-clip"][data-clip-id="${shotClipId(number)}"]`)
+  const tool = (item) => panel.locator(`[data-toolbar-item="${item}"]`)
+  const at = async (item) => (await now()).tools.find((entry) => entry.item === item)
+
+  console.log('\n【工具条】')
+  await win.evaluate(({ reported, silent }) => {
+    const store = window.__nomiCanvasStore.getState()
+    const updatedAt = Date.now()
+    const running = (percent) => ({ status: 'running', runs: [{ id: 'walk-run', status: 'running', startedAt: updatedAt, updatedAt }], progress: { heartbeat: { phase: 'generating', updatedAt }, ...(percent === undefined ? {} : { report: { percent, updatedAt } }), updatedAt } })
+    store.updateNode(reported, running(46))
+    store.updateNode(silent, running())
+  }, { reported: `node-${REPORTED}`, silent: `node-${SILENT}` })
+  await until('一行 40 高，从左到右：撤销 重做 分割 删除 …… 吸附 缩放 看全片 更多 收起；没有三个组名，也没有百分比', now, (seen) => [
+    items(seen) === ALWAYS('failed regenerate') ? '' : items(seen), seen.bar.height === 40 ? '' : `高 ${seen.bar.height}`, seen.bar.groups ? '还有外框' : '', /%/.test(seen.bar.text) ? seen.bar.text : '',
+  ].filter(Boolean))
+  await until('行的次序：字幕、图片、画面、配乐、加一条', now, ({ rows }) => (rows.map((row) => row.kind).join(' ') === 'text image video audio add' ? [] : [rows.map((row) => row.kind).join(' ')]))
+  const idle = await at('delete')
+  expect(idle.disabled, '没选中时删除是灰的').toBe(true)
+  ok('没选中：删除是灰的')
+
+  console.log('\n【三种样子】')
+  await until('缺的那一镜：空档里写着哪一镜还没有，框正好占满那段空', now, ({ gaps, clips }) => {
+    const [gap] = gaps
+    if (gaps.length !== 1 || gap.shots !== '03') return [JSON.stringify(gaps)]
+    const from = clips[shotClipId(2)]
+    const to = clips[shotClipId(4)]
+    return [
+      gap.text.includes(uiTextWith(LOCALE, 'timelineEditor.gap.missing', { count: 1, numbers: '03' })) ? '' : gap.text, gap.spill > 1 ? '字溢出来了' : '',
+      Math.abs(gap.left - from.left - from.width - 1) <= 1 && Math.abs(gap.left + gap.width + 1 - to.left) <= 1 ? '' : `框 ${gap.left}–${gap.left + gap.width}，空 ${from.left + from.width}–${to.left}`,
+    ].filter(Boolean)
+  })
+  await until('第 7 镜写着 46%，底边进度走到 46%；第 8 镜没有数字就不编', now, ({ clips }) => [
+    clips[shotClipId(REPORTED)].state === 'generating' && clips[shotClipId(REPORTED)].chip.includes('46%') && Math.abs(clips[shotClipId(REPORTED)].bar - 0.46) < 0.01 ? '' : JSON.stringify(clips[shotClipId(REPORTED)]),
+    clips[shotClipId(SILENT)].state === 'generating' && clips[shotClipId(SILENT)].chip && !/\d/.test(clips[shotClipId(SILENT)].chip) && clips[shotClipId(SILENT)].bar === null ? '' : JSON.stringify(clips[shotClipId(SILENT)]),
+  ].filter(Boolean))
+  await until('第 6 镜名字条变色带警告；别的镜都没有状态', now, ({ clips }) => Object.entries(clips).flatMap(([id, clip]) => {
+    const want = id === shotClipId(FAILED) ? 'failed' : [REPORTED, SILENT].map(shotClipId).includes(id) ? 'generating' : ''
+    return clip.state === want && clip.warned === (want === 'failed') ? [] : [`${id} ${clip.state}`]
+  }))
+  await until('没选中也说得出：第 6 镜没生成出来、为什么、先用着上一版，旁边就是「重新生成」', now, ({ tools }) => {
+    const said = tools.find((entry) => entry.item === 'failed')
+    const again = tools.find((entry) => entry.item === 'regenerate')
+    return [said.text.includes(uiTextWith(LOCALE, 'timelineEditor.toolbar.failed', { clip: shot(FAILED) })) ? '' : said.text, again.text.trim() === uiTextWith(LOCALE, 'timelineEditor.toolbar.regenerate', { clip: shot(FAILED) }) && !again.disabled ? '' : again.text].filter(Boolean)
+  })
+  await until('等画面都抽出来', now, ({ clips }) => Object.entries(clips).filter(([id, clip]) => id.startsWith('shot') && !clip.pictured).map(([id]) => id))
+  await win.mouse.move(5, 5)
+  await snapTo(win, '20-states')
+
+  console.log('\n【选中一镜】')
+  await clipAt(5).click()
+  await win.mouse.move(5, 5)
+  await until('中间变成「重新生成镜 05」，删除亮了，前四颗一像素没挪', now, (seen) => {
+    const again = seen.tools.find((entry) => entry.item === 'regenerate')
+    const remove = seen.tools.find((entry) => entry.item === 'delete')
+    return [items(seen) === ALWAYS('regenerate') ? '' : items(seen), again?.text.trim() === uiTextWith(LOCALE, 'timelineEditor.toolbar.regenerate', { clip: shot(5) }) ? '' : again?.text, !remove.disabled && remove.left === idle.left ? '' : `删除在 ${remove.left}，原来 ${idle.left}`].filter(Boolean)
+  })
+  await snapTo(win, '21-selected')
+  await clipAt(REPORTED).click()
+  await until('选中正在生成的那一镜：「重新生成」在，但点不了', now, ({ tools }) => (tools.find((entry) => entry.item === 'regenerate')?.disabled ? [] : ['还能点']))
+
+  console.log('\n【更多】')
+  await tool('more').click()
+  const menu = win.getByRole('menu')
+  await expectVisible(menu, '「更多」菜单')
+  expect(await menu.getByRole('menuitem').allInnerTexts().then((texts) => texts.map((text) => text.split('\n')[0]))).toEqual([
+    uiText(LOCALE, 'timelineEditor.context.duplicate'), uiText(LOCALE, 'timelineEditor.toolbar.arrangeShots'), uiText(LOCALE, 'timelineEditor.shortcuts.title'),
+  ])
+  ok('三样：复制一份、按顺序排好镜头、快捷键')
+  await snapTo(win, '22-more')
+  await win.keyboard.press('Escape')
+
+  console.log('\n【看全片时选中一镜】')
+  await tool('fit').click()
+  await clipAt(9).click()
+  await win.mouse.move(5, 5)
+  await snapTo(win, '23-fit-selected')
+  console.log('\n✅ 工具条和三种样子，走查通过')
+} catch (error) {
+  await snapTo(win, '98-error-states').catch(() => {})
+  console.error(`\n❌ ${error.message}`)
+  process.exitCode = 1
+} finally {
+  await app.close()
+}

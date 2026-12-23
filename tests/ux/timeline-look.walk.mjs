@@ -80,10 +80,9 @@ async function everyRowShows(win, panel) {
   ].filter(Boolean))
 }
 const press = async (panel, name) => { await panel.getByRole('button', { name }).first().click() }
-const FIT = /重置|看全片|reset|fit/i
+const FIT = /看全片|fit timeline/i
 const ZOOM_IN = /放大时间轴|zoom timeline in/i
 const UNDO = /撤销时间轴编辑|undo timeline edit/i
-const SPLIT = /在播放头处分割|split at playhead/i
 
 const LONG = 'timeline-look'
 let content
@@ -139,7 +138,7 @@ async function lookAtLongFilm() {
     await until('停在这里等，每一段都画出了画面', now, ({ clips }) => clips.filter((clip) => clip.picture && !clip.pictured).map((clip) => clip.id))
     console.log(`    从时间轴出来算起 ${((Date.now() - opened) / 1000).toFixed(1)} 秒（素材都没有封面，要现抽 48 条）`)
     await everyRowShows(win, panel)
-    await until('没选中片段时「这一段」是灰的，但只淡一次，图标看得清', () => panel.getByRole('button', { name: SPLIT }).first().evaluate((button) => {
+    await until('没选中片段：分割能点，删除是灰的，但只淡一次，图标看得清', () => panel.locator('[data-toolbar-item="delete"]').evaluate((button) => {
       let opacity = 1
       for (let element = button; element; element = element.parentElement) opacity *= Number(getComputedStyle(element).opacity)
       const swatch = document.body.appendChild(document.createElement('i'))
@@ -153,9 +152,9 @@ async function lookAtLongFilm() {
     }), ({ opacity, color, want, disabled }) => (disabled && opacity === 1 && color === want ? [] : [`透明度 ${opacity}，颜色 ${color}，该是 ${want}`]))
     await expect(win.locator('.workbench-preview')).toContainText('0:00.00 / 3:00.00')
     await until('属性栏（整片）名字都在一行里，时间只有 0:00.00 一种写法', () => readInspector(win), brokenInspector)
-    await until('行的次序和今天一样：图片、画面、配乐、字幕、加一条', now, ({ rows }) => {
+    await until('行的次序：字幕、图片、画面、配乐、加一条', now, ({ rows }) => {
       const order = [...rows].sort((a, b) => a.top - b.top).map((row) => row.kind).join(' ')
-      return order === 'image video audio text add' ? [] : [order]
+      return order === 'text image video audio add' ? [] : [order]
     })
     await until('行头 64 宽，只有图标没有字；画面和配乐有静音，图片和字幕没有', now, ({ heads }) => heads.flatMap((head) => [
       head.width === 64 ? '' : `${head.kind} 宽 ${head.width}`, head.text ? `${head.kind} 写着「${head.text}」` : '', head.name ? '' : `${head.kind} 没有名字`,
@@ -299,7 +298,7 @@ async function workOnLongFilm({ win, panel, now, clipAt }) {
   const ruler = await panel.locator('[data-timeline-ruler]').boundingBox()
   await win.mouse.click(fourth.x + fourth.width / 2, ruler.y + ruler.height / 2)
   await clipAt(shotClipId(4)).click()
-  await press(panel, SPLIT)
+  await panel.locator('[data-toolbar-item="split"]').click()
   await until('点一下分割，第 4 镜变成两段', now, ({ clips }) => (clips.length === Object.keys(saved).length + 1 ? [] : [`${clips.length} 段`]))
   await press(panel, UNDO)
   await until('点一下撤销，又是一段', now, ({ clips }) => (clips.length === Object.keys(saved).length ? [] : [`${clips.length} 段`]))
