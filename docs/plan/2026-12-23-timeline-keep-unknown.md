@@ -85,11 +85,11 @@
 
 最坏的一格多 4.5 毫秒，预算 16 毫秒。存盘本来就有防抖，拖动中途不存。
 
-登记过的拖修剪场景各 5 次（负载接近 200 时量的，仍在预算内）：
+登记过的拖修剪场景各 5 次（负载 186 到 220 时量的，仍在预算内）：
 
 | 场景 | 中位数 | p95 | 预算 | 原始结果 |
 |---|---|---|---|---|
-| `timeline-trim-history` 帧间隔（毫秒） | 15.9 | 17.3 | 33 | `tests/perf/results/timeline-keep-unknown-trim.json` |
+| `timeline-trim-history` 每次跑的 p95 帧间隔（毫秒） | 15.9 | 17.3 | 33 | `tests/perf/results/timeline-keep-unknown-trim.json` |
 | `timeline-trim-script-400` 脚本耗时（毫秒） | 289.6 | 295.6 | 450 | `tests/perf/results/timeline-keep-unknown-trim-400.json` |
 
 两个场景都没有大于 50 毫秒的长任务。
@@ -133,7 +133,7 @@
 
 ## 走查
 
-跑在 `beacc898d3` 的构建上；之后只补了一个测试取值、写了这张卡、并了主干。
+跑在 `beacc898d3` 的构建上。之后补了一个测试取值、写了这张卡、并了主干（没碰剪辑页）；产品代码只删了关闭按钮图标上的 `size` 和 `stroke`，这两个值一直被按钮自己的样式盖着，画面不变。
 
 - `tests/ux/timeline-newer-content.walk.mjs`：中文、英文各亮暗，四场全过。打开手写的新版项目：提示在、没压住时间轴；只打开，文件字节不变；提示能关；把第 1 镜拖到第 2 镜后面，存得下，看不到的内容一样不少，旁边留的原文件和存盘前逐字节相同；撤销、重开都对。
 - `tests/ux/open-writes-nothing.walk.mjs`：0.24.1、0.25.0、0.25.1 和手写的新版各一份，1440 和 1100 两种宽度，打开不点、关掉，文件逐字节不变，也不多出文件。

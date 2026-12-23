@@ -282,7 +282,7 @@ export default function PreviewWorkspace({ active = true, aiCollapsed = false, a
             >
               <IconInfoCircle size={16} stroke={1.5} className="shrink-0" aria-hidden="true" />
               <span className="min-w-0 flex-1">{t('timelinePreview.newerContent')}</span>
-              <WorkbenchIconButton size="sm" label={t('common.close')} icon={<IconX size={14} stroke={1.8} />} onClick={() => setDismissedUnread(unread)} className="shrink-0 border-0 bg-transparent" />
+              <WorkbenchIconButton size="sm" label={t('common.close')} icon={<IconX />} onClick={() => setDismissedUnread(unread)} className="shrink-0 border-0 bg-transparent" />
             </div>
           ) : null}
           <Group orientation="vertical" className="min-h-0 flex-1" id="editing-surface-left" groupRef={columnGroupRef} elementRef={columnElementRef} onLayoutChanged={onColumnLayoutChanged}>
