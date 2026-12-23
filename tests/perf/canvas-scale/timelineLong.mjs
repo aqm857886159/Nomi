@@ -48,11 +48,14 @@ async function scrub(page, ctx) {
   const box = await page.evaluate((root) => {
     const rect = (name) => document.querySelector(`${root} .workbench-timeline__${name}`).getBoundingClientRect()
     const left = Math.max(rect('ruler-content').left, rect('ruler-spacer').right)
-    return { left, right: Math.min(rect('ruler-content').right, rect('tracks').right), y: rect('ruler-content').top + rect('ruler-content').height / 2 }
+    const shot = (id) => document.querySelector(`${root} [data-testid="timeline-clip"][data-clip-id="${id}"]`).getBoundingClientRect().left
+    return { left, right: Math.min(rect('ruler-content').right, rect('tracks').right), y: rect('ruler-content').top + rect('ruler-content').height / 2, twentyShots: shot('shot-21') - shot('shot-01') }
   }, PREVIEW)
   const playhead = () => page.evaluate((root) => document.querySelector(`${root} .workbench-timeline__playhead`).getBoundingClientRect().left, PREVIEW)
   const left = box.left + 24
-  const span = Math.min(box.right - box.left - 48, 900)
+  // 拖过的是前 20 镜，不是固定多少像素：看全片的比例一变，同样的像素会多跨几镜、多换几次画面，前后就没法比。
+  const span = box.twentyShots
+  if (left + span > box.right - 24) throw new Error(`前 20 镜宽 ${Math.round(span)}px，一屏里拖不完`)
   await page.mouse.move(left, box.y)
   await page.mouse.down()
   await page.waitForTimeout(150)
