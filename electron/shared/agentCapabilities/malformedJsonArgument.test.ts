@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 
 import { MalformedJsonArgumentError, modelArgumentTolerance } from "./modelArgumentTolerance";
 import { VERB_DECLARATIONS } from "./verbDeclarations";
-import { renderLaneToolFailure } from "../agentLane/laneToolContract";
+import { LaneDomainFailure, renderLaneToolFailure } from "../agentLane/laneToolContract";
 
 const tolerate = modelArgumentTolerance({ arrayFields: ["shots"] });
 
@@ -54,7 +54,7 @@ describe("一镜把同一件事写了两遍", () => {
       prepare({ shots: [{ prompt: "镜4", durationSec: 43.7, parameters: { duration: 5 } }] });
       expect.fail("conflicting duration must be rejected");
     } catch (error) {
-      const failure = (error as { failure: { code: string; useInstead?: string; issues?: Array<{ path: string; received?: string }> } }).failure;
+      const failure = (error as LaneDomainFailure).failure;
       expect(failure.code).toBe("tool_arguments_invalid");
       expect(failure.useInstead).toBeUndefined();
       expect(failure.issues?.[0]?.path).toBe("shots.0.parameters.duration");

@@ -10,7 +10,7 @@ import { verbToTransportCall } from "../../../agentLane/laneVerbTransport";
 import { NOT_YET_DECLARED, PROVENANCE_UNVERIFIABLE, VERB_FIELD_PROVENANCE } from "./verbFieldProvenance";
 import { VERB_DECLARATIONS } from "../verbDeclarations";
 import { toPublishedJsonSchema } from "../modelVisibleJsonSchema";
-import { renderLaneToolFailure, wrongVerbFailure } from "../../agentLane/laneToolContract";
+import { LaneDomainFailure, renderLaneToolFailure, wrongVerbFailure } from "../../agentLane/laneToolContract";
 
 const MODELS = [
   { vendor: "apimart", modelId: "image-1", modelAlias: null },
@@ -118,7 +118,7 @@ describe("比例只有一个家（2026-10-05：用户说 16:9，卡上是档案�
       draftShots.prepareArguments!({ shots: [{ prompt: "p", parameters: { aspectRatio: "16:9" } }] });
       expect.fail("parameters.aspectRatio must be rejected");
     } catch (error) {
-      const failure = (error as { failure: { code: string; useInstead?: string; issues?: Array<{ path: string }> } }).failure;
+      const failure = (error as LaneDomainFailure).failure;
       expect(failure.code).toBe("tool_arguments_invalid");
       expect(failure.useInstead).toBeUndefined();
       expect(failure.issues?.[0]?.path).toBe("shots.0.parameters.aspectRatio");
