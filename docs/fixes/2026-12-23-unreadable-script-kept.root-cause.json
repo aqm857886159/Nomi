@@ -15,9 +15,7 @@
   ],
   "scope_paths": [
     "electron/shared/document/documentContent.ts",
-    "src/workbench/project/projectNormalize.ts",
-    "src/workbench/project/projectOperationFailureText.ts",
-    "src/i18n/resources.ts"
+    "src/workbench/project/projectNormalize.ts"
   ],
   "entry_points": [
     "打开项目",

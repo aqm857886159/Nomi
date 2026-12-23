@@ -250,6 +250,18 @@ describe('an outside write that meets the creator opening the same project', () 
     expect(nodesOnDisk(id)[0].prompt).toBe('创作者刚改的字')
   })
 
+  // 上面的窗口替身照 NomiStudioApp 的次序写；真窗口那一份在组件里、这里跑不起来，所以把次序钉在源码上。
+  it('the real window opens in the same order, and hands the registration back however the opening ended', () => {
+    const app = fs.readFileSync(path.resolve('src/workbench/NomiStudioApp.tsx'), 'utf8')
+    const opening = app.slice(app.indexOf('const hydrateProject = '), app.indexOf('[ensureProjectPersistenceService, navigate, projectSurface'))
+    const steps = [
+      'await suspendProjectSession(projectSurface,', 'projectPersistenceUnbindRef.current)', 'await hydrateWorkbenchProjectWithRecovery(',
+      'commitCanvasRead(hydrated.id)', '} finally {', 'await opening?.releaseUnlessCommitted()',
+    ].map((step) => opening.indexOf(step))
+    expect(steps).not.toContain(-1)
+    expect(steps).toEqual([...steps].sort((a, b) => a - b))
+  })
+
   it('an opening that fails lets the outside write through at once instead of making it wait out the deadline', async () => {
     const id = await projectWithOneShot('没开成')
     const openReply = holdNext('openReply')
