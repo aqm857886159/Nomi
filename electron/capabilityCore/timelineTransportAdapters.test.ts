@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { projectForModel } from "../shared/agentCapabilities/capabilityErrorProjection";
+import { TIMELINE_REFUSAL_CODES } from "../shared/timeline/timelineOperations";
 import type { TimelineReadPort, TimelineWritePort } from "./capabilityExecutorRegistry";
 import { createMainCapabilityExecutorRegistry } from "./capabilityExecutorRegistry";
 import { createCanvasReadSurfaceRegistry, createSurfaceOwnerAuthority } from "./canvasReadSurfaceRegistry";
@@ -42,7 +44,7 @@ async function setup() {
         revision: "deadbeef",
         startFrame: semanticInput.startFrame,
         endFrame: semanticInput.endFrame,
-        tracks: [],
+        pictures: [], sounds: [],
         textClips: [],
       };
     }
@@ -54,7 +56,7 @@ async function setup() {
       playheadFrame: 0,
       durationFrames: 0,
       valid: true,
-      tracks: [],
+      pictures: [], sounds: [],
       textClips: [],
       transitions: [],
     };
@@ -209,7 +211,7 @@ describe("timeline capability Pi transports", () => {
       revision: "deadbeef",
       startFrame: 0,
       endFrame: 24,
-      tracks: [],
+      pictures: [], sounds: [],
       textClips: [],
       path: "/private/project-a",
     });
@@ -223,7 +225,8 @@ describe("timeline capability Pi transports", () => {
       revision: "deadbeef",
       startFrame: 0,
       endFrame: 24,
-      tracks: [{ id: "video-track", type: "video", clips: [], url: "file:///private.mp4" }],
+      pictures: [{ id: "clip-a", type: "video", sourceNodeId: "a", label: "a", startFrame: 0, endFrame: 9, durationFrames: 9, sourceWindow: null, sourceAvailable: true, url: "file:///private.mp4" }],
+      sounds: [],
       textClips: [],
     });
     await expect(test.readAdapter.tryExecute(call, signal)).resolves.toMatchObject({
@@ -239,7 +242,7 @@ describe("timeline capability Pi transports", () => {
       playheadFrame: 0,
       durationFrames: 0,
       valid: true,
-      tracks: [],
+      pictures: [], sounds: [],
       textClips: [],
       transitions: [],
     });
@@ -399,5 +402,29 @@ describe("timeline capability Pi transports", () => {
       diagnostics: [{ path: "operations.0.clipId", code: "clip_not_found" }],
     });
     expect((missingDecision as { ok: false; message: string }).message).toContain("clip-missing");
+  });
+
+  it("carries every refusal in the operation table to the model under its own code, with one next step", async () => {
+    const test = await setup();
+    const signal = new AbortController().signal;
+    const prepared = await test.writeAdapter.prepare({
+      toolCallId: "tool-refused",
+      toolName: "apply_edit_plan",
+      args: { planId: "plan-refused", baseRevision: "rev-1", summary: "Split", operations: [{ kind: "split", clipId: "clip-a", atFrame: 0 }] },
+    }, signal);
+    expect(TIMELINE_REFUSAL_CODES.length).toBeGreaterThan(40);
+    for (const [index, code] of TIMELINE_REFUSAL_CODES.entries()) {
+      test.write.mockResolvedValueOnce({
+        operation: "apply_edit_plan", ok: false, revision: "rev-1", applied: false, replayed: false, code,
+        diagnostics: [{ path: "operation", code, severity: "error", message: `Fact ${index}. Next: do it`, operationIndex: 0 }],
+      });
+      const decision = await test.writeAdapter.execute(prepared!, {
+        receiptProposalId: `receipt-${index}`, approvalId: `approval-${index}`, actionHash: prepared!.invocation.actionHash,
+      }, signal);
+      expect(decision, code).toMatchObject({ ok: false, code });
+      const told = projectForModel({ toolName: "edit_timeline", ...(decision as { code: string }) });
+      expect(told.message, code).toContain(`Fact ${index}. Next: do it`);
+      expect(told.nextAction, code).toMatch(/^Fix every operation named above/);
+    }
   });
 });

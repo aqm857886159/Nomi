@@ -389,7 +389,6 @@ function sourceRangeUsages(timeline: TimelineState, asset: ProjectMediaAsset, st
     if (sourceStartFrame >= endFrame || startFrame >= sourceEndFrame) return []
     return [{
       clipId: clip.id,
-      trackId: track.id,
       timelineRange: { startFrame: clip.startFrame, endFrame: clip.endFrame },
       sourceWindow: { startFrame: sourceStartFrame, endFrame: sourceEndFrame },
     }]

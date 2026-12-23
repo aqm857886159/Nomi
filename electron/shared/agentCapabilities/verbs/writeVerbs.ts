@@ -421,7 +421,7 @@ export function writeVerbs(): VerbDeclaration[] {
       does: "Apply one edit at the read revision.",
       useWhen: "Put shots on the timeline, cut, reframe, mix audio, edit text or add transitions.",
       notWhen: "Not without a fresh read_timeline — a stale revision is rejected and resending it cannot succeed. Not for shot content (draft_shots). To revert use undo.",
-      params: "Use baseRevision, summary and 1-128 operations. place adds shots or assets in play order: pictures at the end, sound at frame 0, or where beforeClipId or startFrame says. replace swaps what a clip shows and keeps its position and length. move takes one of those two. Later clips shift by themselves; captions, stills and audio follow their shot. Text add uses id, text, style and range. edit/style/time/layout/remove use clipId. Only add/layout take position, scale or fontFamily. Supply at least one for layout.",
+      params: "Use baseRevision, summary and 1-128 operations. place adds shots or assets in play order: pictures at the end, sound at frame 0, or where beforeClipId or startFrame says. replace swaps what a clip shows and keeps its position and length. move takes one of those two. Later clips shift by themselves; captions, stills and audio follow their shot. trim cuts one end and leaves a gap; with ripple:true the later shots follow. text edit takes only the fields that change.",
     },
     promptGuidelines: [
       "Use integer frames at the timeline fps for all positions and durations.",

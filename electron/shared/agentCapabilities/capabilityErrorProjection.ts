@@ -638,8 +638,10 @@ export function formatCapabilityDiagnosticsSummary(
 function issuesFromDiagnostics(
   diagnostics: readonly CapabilityDiagnosticEntry[] | undefined,
 ): LaneToolPublicIssue[] | undefined {
-  if (!diagnostics || diagnostics.length === 0) return undefined;
-  return diagnostics.slice(0, 8).map((diag) => ({
+  // 点名到第几个操作的，句子里已经说全了，不再列一行「哪个字段不对」。
+  const unnamed = diagnostics?.filter((diag) => diag.operationIndex === undefined) ?? [];
+  if (unnamed.length === 0) return undefined;
+  return unnamed.slice(0, 8).map((diag) => ({
     path: toolField(diag.path) || "(root)",
     kind: "invalid" as const,
   }));
@@ -656,7 +658,8 @@ export function projectForModel(input: CapabilityErrorProjectionInput): Capabili
   const baseMessage = diagText ? "Nothing was changed."
     : spec ? spec.modelMessage(input.toolName || "tool")
     : `${input.toolName || "tool"} could not complete the requested action (${code}).`;
-  const nextAction = !spec && diagText ? "Fix every operation named above, then send the whole batch again. The revision you used is still current." : undefined;
+  // 点名到第几个操作的拒绝，句子里已经带着自己那句下一步，这里不再给第二句。
+  const nextAction = input.diagnostics?.some(({ operationIndex }) => operationIndex !== undefined) ? "Fix every operation named above, then send the whole batch again. The revision you used is still current." : undefined;
   const message = `${baseMessage}${detailSuffix}`;
   const issues = input.issues && input.issues.length > 0
     ? input.issues

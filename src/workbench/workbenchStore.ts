@@ -552,7 +552,7 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
   updateTimelineTextClip: (id, text) =>
     set(state => commitTimelineEdit(state, [{ kind: 'text', action: 'edit', clipId: id, text }]) ?? state),
   retimeTimelineTextClip: (id, startFrame, endFrame) =>
-    set(state => commitTimelineEdit(state, [{ kind: 'text', action: 'time', clipId: id, startFrame, endFrame }], { whileDragging: true }) ?? state),
+    set(state => commitTimelineEdit(state, [{ kind: 'text', action: 'edit', clipId: id, startFrame, endFrame }], { whileDragging: true }) ?? state),
   removeTimelineTextClip: (id) => set(state => ({
     ...commitTimelineEdit(state, [{ kind: 'text', action: 'remove', clipId: id }]),
     selectedTextClipId: state.selectedTextClipId === id ? '' : state.selectedTextClipId,
@@ -564,10 +564,10 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
   },
   updateTimelineTextClipTransform: (id, { position, scale }) => set(state => {
     const layout = { ...(position ? { position: clampCenter(position) } : {}), ...(scale === undefined ? {} : { scale: clampScale(scale) }) }
-    return commitTimelineEdit(state, [{ kind: 'text', action: 'layout', clipId: id, ...layout }], { whileDragging: true }) ?? state
+    return commitTimelineEdit(state, [{ kind: 'text', action: 'edit', clipId: id, ...layout }], { whileDragging: true }) ?? state
   }),
   updateTimelineTextClipFont: (id, fontFamily) =>
-    set(state => commitTimelineEdit(state, [{ kind: 'text', action: 'layout', clipId: id, fontFamily }]) ?? state),
+    set(state => commitTimelineEdit(state, [{ kind: 'text', action: 'edit', clipId: id, fontFamily }]) ?? state),
   ...createTimelineClipWritesSlice(set, get, store),
 })))
 

@@ -81,7 +81,9 @@ async function refusal(operations: unknown[]): Promise<string> {
   expect(timelineRevision(timeline())).toBe(before)
   expect(useWorkbenchStore.getState().timelineHistory.entries.pastStates).toHaveLength(0)
   if (outcome.ok) throw new Error(`没有拒绝：${outcome.text}`)
-  const { message } = outcome.failure
+  const { message, issues } = outcome.failure
+  // 句子里已经说全了，不再跟一行「哪个字段不对」。
+  expect(issues).toBeUndefined()
   expect(message).toMatch(/^Nothing was changed\. Operation \d+ \(.+\): .+ Next: /)
   return message
 }
@@ -155,6 +157,37 @@ describe('place', () => {
   })
 })
 
+describe('拒绝时一次说全', () => {
+  it('两步点了不存在的编号：两步都点名，没错的那步不提', async () => {
+    const said = await refusal([
+      { kind: 'move', clipId: 'ghost-1', startFrame: 0 },
+      { kind: 'trim', clipId: 'clip-a', edge: 'right', deltaFrame: -30 },
+      { kind: 'remove', clipIds: ['ghost-2'] },
+      { kind: 'replace', clipId: 'ghost-3', sourceId: 'node-d' },
+    ])
+    expect(said.match(/Operation \d+ \(/g)).toEqual(['Operation 1 (', 'Operation 3 (', 'Operation 4 ('])
+    expect(said).toMatch(/ghost-1.*ghost-2.*ghost-3/)
+  })
+
+  it('来源不对和编号不对一起说；要等前面那步才有的编号，不算找不到', async () => {
+    const said = await refusal([
+      { kind: 'place', items: [{ sourceId: 'node-x', clipId: 'new' }] },
+      { kind: 'move', clipId: 'new', beforeClipId: 'clip-a' },
+      { kind: 'clip-audio', clipId: 'ghost', audio: { muted: true } },
+    ])
+    expect(said.match(/Operation \d+ \(/g)).toEqual(['Operation 1 (', 'Operation 3 ('])
+  })
+
+  it('整批做完才看出压着了：只说压着，后面做过的步骤不当成错', async () => {
+    const said = await refusal([
+      { kind: 'place', startFrame: 0, items: [{ sourceId: 'node-s', sourceEndFrame: 60, clipId: 'one' }] },
+      { kind: 'place', startFrame: 30, items: [{ sourceId: 'node-s', sourceEndFrame: 60, clipId: 'two' }] },
+      { kind: 'remove', clipIds: ['caption'] },
+    ])
+    expect(said.match(/Operation \d+ \(/g)).toEqual(['Operation 2 ('])
+  })
+})
+
 describe('move', () => {
   it('回望挪到开场前面：只写在谁前面，不算帧', async () => {
     const receipt = await edit([{ kind: 'move', clipId: 'clip-c', beforeClipId: 'clip-a' }])
@@ -181,7 +214,7 @@ describe('replace', () => {
     expect(clips()).toEqual(['clip-a 0-240', 'clip-b 240-360', 'clip-c 360-480'])
     expect(only('clip-b')).toMatchObject({ sourceNodeId: 'node-d', url: shot('d').result?.url, frameCount: 450, offsetStartFrame: 0, offsetEndFrame: 330 })
     expect(texts()).toEqual(['归途 0-30', '旧字幕 250-290'])
-    expect(receipt).toMatchObject({ changed: [{ op: 'replace', clipId: 'clip-b', sourceId: 'node-d', startFrame: 240, endFrame: 360 }], notes: [expect.stringContaining('330 more frames')] })
+    expect(receipt).toMatchObject({ changed: [{ op: 'replace', clipId: 'clip-b', sourceId: 'node-d', startFrame: 240, endFrame: 360 }], notes: ['End of the new source left out, because a replaced clip keeps its length (1): clip-b 330 frames'] })
     expect(receipt).not.toHaveProperty('pushed')
   })
 

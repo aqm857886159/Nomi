@@ -1,8 +1,10 @@
-import { previewTimelinePlan } from './timelinePlanPreview'
 import type { ModelTimelineOperation } from '../../../../electron/shared/timeline/timelineOperations'
 import type { zhTimelinePreview } from '../../../i18n/locales/timelinePreview'
 import type { TimelineState } from '../timelineTypes'
+import type { Span } from '../kernel/timelineGeometry'
 import type { ResolvedOperation } from './resolveTimelinePlan'
+import { editTimeline } from '../kernel/timelineKernel'
+import { askedAndLanded, timelineChanges, type Miss } from './timelineReceipt'
 import { timelineSeconds, timelineTimecodePrecise } from '../timelineTimecode'
 
 /**
@@ -50,8 +52,10 @@ function percent(value: number): string {
   return Math.round(value * 10000) / 100 + '%'
 }
 
-function layoutFragments(operation: Extract<ModelTimelineOperation, { kind: 'text'; action: 'add' | 'layout' }>, t: PlanTranslate): string[] {
-  const { position, scale, fontFamily } = operation
+type TextOperation = Extract<ModelTimelineOperation, { kind: 'text' }>
+
+/** 位置、大小、字体：加字幕和改字幕写的是同样几格。 */
+function layoutFragments({ position, scale, fontFamily }: Pick<Extract<TextOperation, { action: 'edit' }>, 'position' | 'scale' | 'fontFamily'>, t: PlanTranslate): string[] {
   const parts: string[] = []
   if (position) parts.push(t('timelineEditor.agentPlan.position', { x: percent(position.x), y: percent(position.y) }))
   if (scale !== undefined) parts.push(t('timelineEditor.agentPlan.scale', { scale: percent(scale) }))
@@ -63,7 +67,7 @@ function layoutFragments(operation: Extract<ModelTimelineOperation, { kind: 'tex
 }
 
 function textSentence(
-  operation: Extract<ModelTimelineOperation, { kind: 'text' }>,
+  operation: TextOperation,
   preview: TimelineState,
   fps: number,
   clip: (id: string) => string,
@@ -76,24 +80,47 @@ function textSentence(
       const add = t(key('textAdd'), { text: operation.text, time: timecode(placed.startFrame, fps), style: t(key(`textStyle_${operation.style}`)) })
       return [add, ...layoutFragments(operation, t)].join(' · ')
     }
-    case 'edit': return t(key('textEdit'), { clip: clip(operation.clipId), text: operation.text })
-    case 'style': return t(key('textStyle'), { clip: clip(operation.clipId), style: t(key(`textStyle_${operation.style}`)) })
-    case 'time': {
-      const placed = preview.textClips.find(item => item.id === operation.clipId) ?? operation
-      return t(key('textTime'), { clip: clip(operation.clipId), start: timecode(placed.startFrame, fps), end: timecode(placed.endFrame, fps) })
+    case 'edit':
+    case 'style':
+    case 'time':
+    case 'layout': {
+      const placed = preview.textClips.find(item => item.id === operation.clipId)
+      const retimed = operation.startFrame !== undefined || operation.endFrame !== undefined
+      return t(key('textEdit'), { clip: clip(operation.clipId), changes: [
+        ...(operation.text ? [t(key('textWords'), { text: operation.text })] : []),
+        ...(operation.style ? [t(key(`textStyle_${operation.style}`))] : []),
+        ...(retimed && placed ? [t(key('textTime'), { start: timecode(placed.startFrame, fps), end: timecode(placed.endFrame, fps) })] : []),
+        ...layoutFragments(operation, t),
+      ].join(' · ') })
     }
-    case 'layout': return t(key('textLayout'), { clip: clip(operation.clipId), changes: layoutFragments(operation, t).join(' · ') })
     case 'remove': return t(key('textRemove'), { clip: clip(operation.clipId) })
   }
 }
 
-function sentence(operation: ResolvedOperation, timeline: TimelineState, preview: TimelineState, t: PlanTranslate): string {
-  const fps = timeline.fps
-  const clip = (clipId: string): string => {
-    const label = timelineClipLabel(timeline, clipId)
-    return label === clipId ? timelineClipLabel(preview, clipId) : label
-  }
+/** 没点名、却跟着动了的：挪了几段、几条字幕，删了哪几句。 */
+function alongSentence(operations: readonly ResolvedOperation[], timeline: TimelineState, preview: TimelineState, t: PlanTranslate): string {
   const key = (suffix: string): string => `timelineEditor.agentPlan.${suffix}`
+  const { pushed, captionsMoved, captionsRemoved } = timelineChanges(timeline, preview, operations)
+  return [
+    ...(pushed.length > 0 ? [t(key('pushed'), { count: pushed.length })] : []),
+    ...(captionsMoved.length > 0 ? [t(key('captionsMoved'), { count: captionsMoved.length })] : []),
+    ...(captionsRemoved.length > 0 ? [t(key('captionsRemoved'), { count: captionsRemoved.length, texts: captionsRemoved.map(({ text }) => t(key('named'), { clip: text })).join('') })] : []),
+  ].join(' · ')
+}
+
+/** 没照要求落下的一处：停在哪、谁占着。 */
+function missSentence(miss: Miss, clip: (id: string) => string, fps: number, t: PlanTranslate): string {
+  const key = (suffix: string): string => `timelineEditor.agentPlan.${suffix}`
+  const why = t(key(`why_${miss.why}`), { clips: miss.holders.map(({ id }) => t(key('named'), { clip: clip(id) })).join('') })
+  if (miss.kind === 'length') return t(key(miss.asked > 0 ? 'missLonger' : 'missShorter'), { clip: clip(miss.id), got: seconds(Math.abs(miss.got), fps), asked: seconds(Math.abs(miss.asked), fps), why })
+  const span = ({ startFrame, endFrame }: Span) => t(key('textTime'), { start: timecode(startFrame, fps), end: timecode(endFrame, fps) })
+  return t(key('missPlace'), { clip: clip(miss.id), landed: span(miss.landed), asked: span(miss.asked), why })
+}
+
+function sentence(operation: ResolvedOperation, timeline: TimelineState, preview: TimelineState, clip: (id: string) => string, t: PlanTranslate): string {
+  const fps = timeline.fps
+  const key = (suffix: string): string => `timelineEditor.agentPlan.${suffix}`
+  const followed = (change: string, ripple: boolean | undefined, closes: boolean): string => ripple ? t(key(closes ? 'thenClose' : 'thenOpen'), { change }) : change
   switch (operation.kind) {
     case 'place': {
       const ids = new Set(operation.sequence.map((item) => item.clip.id))
@@ -114,14 +141,17 @@ function sentence(operation: ResolvedOperation, timeline: TimelineState, preview
       return t(key('move'), { clip: clip(operation.clipId), time: timecode(placed?.startFrame ?? operation.startFrame ?? 0, fps) })
     }
     case 'remove':
-      return t(key('remove'), { clips: (operation.clipIds ?? ('clipId' in operation ? [operation.clipId] : [])).map(clip).join('、') })
+      return followed(t(key('remove'), { clips: (operation.clipIds ?? ('clipId' in operation ? [operation.clipId] : [])).map((id) => t(key('named'), { clip: clip(id) })).join('') }), operation.ripple, true)
     case 'split':
       return t(key('split'), { clip: clip(operation.clipId), time: timecode(operation.atFrame, fps) })
-    case 'trim':
-      return t(key(`${operation.deltaFrame < 0 ? 'trimShorten' : 'trimExtend'}${operation.edge === 'left' ? 'Start' : 'End'}`), {
+    case 'trim': {
+      // 左边往后移是变短，右边往后移是变长。
+      const shorter = operation.edge === 'left' ? operation.deltaFrame > 0 : operation.deltaFrame < 0
+      return followed(t(key(`${shorter ? 'trimShorten' : 'trimExtend'}${operation.edge === 'left' ? 'Start' : 'End'}`), {
         clip: clip(operation.clipId),
-        seconds: seconds(operation.deltaFrame, fps),
-      })
+        seconds: seconds(Math.abs(operation.deltaFrame), fps),
+      }), operation.ripple, shorter)
+    }
     case 'source-window':
       return t(key('sourceWindow'), { clip: clip(operation.clipId), start: timecode(operation.sourceStartFrame, fps), end: timecode(operation.sourceEndFrame, fps) })
     case 'ripple':
@@ -155,7 +185,20 @@ export function timelinePlanLines(
   timeline: TimelineState,
   t: PlanTranslate,
 ): TimelinePlanLine[] {
-  const landsElsewhere = operations.some(op => op.kind === 'place' || op.kind === 'move' || (op.kind === 'text' && (op.action === 'add' || op.action === 'time')))
-  const preview = landsElsewhere ? previewTimelinePlan(timeline, operations) ?? timeline : timeline
-  return operations.map((operation) => ({ text: sentence(operation, timeline, preview, t), technical: JSON.stringify(operation) }))
+  const { ok, timeline: preview, steps } = editTimeline(timeline, operations)
+  const clip = (clipId: string): string => {
+    const label = timelineClipLabel(timeline, clipId)
+    return label === clipId ? timelineClipLabel(preview, clipId) : label
+  }
+  const misses = ok ? [...askedAndLanded(operations, [timeline, ...steps]).values()] : []
+  const along = alongSentence(operations, timeline, preview, t)
+  return [
+    ...operations.map((operation, index) => {
+      const missed = misses.flatMap((miss) => miss?.step === index ? [missSentence(miss, clip, timeline.fps, t)] : [])
+      // 挪和裁只说这一件事，没照做时一句话说完；别的操作还说了别的，接在后面。
+      const own = missed.length > 0 && (operation.kind === 'move' || operation.kind === 'trim') ? [] : [sentence(operation, timeline, preview, clip, t)]
+      return { text: [...own, ...missed].join(' · '), technical: JSON.stringify(operation) }
+    }),
+    ...(along ? [{ text: along, technical: '' }] : []),
+  ]
 }

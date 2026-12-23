@@ -120,7 +120,7 @@ describe('move: insert in order', () => {
   it('reports exactly the clips that moved along', () => {
     const state = packed()
     const operations = [{ kind: 'move' as const, clipId: 'b', startFrame: 105 }]
-    expect(timelineReceipt(state, editTimeline(state, operations).timeline, operations, [], [])).toMatchObject({
+    expect(timelineReceipt(state, editTimeline(state, operations).timeline, operations, editTimeline(state, operations), [])).toMatchObject({
       changed: [{ op: 'move', clipId: 'b', startFrame: 90 }],
       pushed: [{ clipId: 'c', startFrame: 30, wasStartFrame: 60 }, { clipId: 'd', startFrame: 60, wasStartFrame: 90 }],
     })

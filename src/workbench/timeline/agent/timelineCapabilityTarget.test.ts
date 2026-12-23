@@ -125,10 +125,8 @@ describe('canonical Timeline capability target', () => {
     const range = executeTimelineReadTarget({ operation: 'inspect_timeline_range', startFrame: 0, endFrame: 20 })
     for (const read of [full, range]) {
       expect(timelineReadResultSchema.parse(read)).toMatchObject({
-        tracks: expect.arrayContaining([expect.objectContaining({
-          type: 'video', clips: expect.arrayContaining([expect.objectContaining({
-            id: 'clip-a', framing: { fit: 'contain', scale: 1, offsetX: 0, offsetY: 0 },
-          })]),
+        pictures: expect.arrayContaining([expect.objectContaining({
+          id: 'clip-a', framing: { fit: 'contain', scale: 1, offsetX: 0, offsetY: 0 },
         })]),
         textClips: [{ position: { x: 0.5, y: 0.86 }, scale: 1, fontFamily: 'default' }],
       })
@@ -136,38 +134,41 @@ describe('canonical Timeline capability target', () => {
     const proposal = await previewTimelineEditPlan({
       planId: 'style', summary: 'Center title', baseRevision: timelineRevision(base),
       operations: [
-        { kind: 'text', action: 'style', clipId: 'c', style: 'title' },
-        { kind: 'text', action: 'layout', clipId: 'c', scale: 2, fontFamily: 'yuanti' },
+        { kind: 'text', action: 'edit', clipId: 'c', style: 'title', scale: 2, fontFamily: 'yuanti' },
         { kind: 'clip-framing', clipId: 'clip-a', framing: { fit: 'cover', offsetY: -0.3 } },
       ],
     }, executionGuard)
     expect(timelineReadResultSchema.parse(proposal)).toMatchObject({
       ok: true, preview: {
         textClips: [{ style: 'title', position: { x: 0.5, y: 0.5 }, scale: 2, fontFamily: 'yuanti' }],
-        tracks: expect.arrayContaining([expect.objectContaining({
-          type: 'video', clips: expect.arrayContaining([expect.objectContaining({
-            id: 'clip-a', framing: { fit: 'cover', scale: 1, offsetX: 0, offsetY: -0.3 },
-          })]),
+        pictures: expect.arrayContaining([expect.objectContaining({
+          id: 'clip-a', framing: { fit: 'cover', scale: 1, offsetX: 0, offsetY: -0.3 },
         })]),
       },
     })
     expect(useWorkbenchStore.getState().timeline.textClips[0]).not.toHaveProperty('position')
   })
 
-  it('names the picture track image and the video track video, in a shape the model-facing schema accepts', async () => {
-    const named = [['imageTrack', 'image'], ['videoTrack', 'video'], ['audioTrack', 'audio']]
-    const base = useWorkbenchStore.getState().timeline
+  it('lists pictures and sounds in play order and never names a track', async () => {
+    const piece = (id: string, type: 'image' | 'video' | 'audio', startFrame: number) => ({ id, type, sourceNodeId: `node-${id}`, label: id, startFrame, endFrame: startFrame + 20, frameCount: 20, offsetStartFrame: 0, offsetEndFrame: 0, url: `nomi-local://asset/${id}` })
+    const base = loadTimeline({ version: 1, fps: 30, tracks: [
+      { id: 'imageTrack', type: 'image', label: 'Images', clips: [piece('still', 'image', 20)] },
+      { id: 'videoTrack', type: 'video', label: 'Videos', clips: [piece('first', 'video', 0), piece('last', 'video', 40)] },
+      { id: 'audioTrack', type: 'audio', label: 'Audio', clips: [piece('music', 'audio', 0)] },
+    ], textClips: [] }).timeline
+    useWorkbenchStore.setState({ timeline: base })
     const reads = [
       executeTimelineReadTarget({ operation: 'read_timeline' }),
-      executeTimelineReadTarget({ operation: 'inspect_timeline_range', startFrame: 0, endFrame: 20 }),
+      executeTimelineReadTarget({ operation: 'inspect_timeline_range', startFrame: 0, endFrame: 60 }),
       (await previewTimelineEditPlan({
-        planId: 'names', summary: 'Trim', baseRevision: timelineRevision(base),
-        operations: [{ kind: 'remove', clipId: 'clip-b' }],
+        planId: 'columns', summary: 'Quieter', baseRevision: timelineRevision(base),
+        operations: [{ kind: 'clip-audio', clipId: 'music', audio: { gainDb: -6 } }],
       }, executionGuard)).preview,
-    ]
+    ] as Array<{ pictures: Array<{ id: string }>; sounds: Array<{ id: string }> }>
     for (const read of reads) {
-      const { tracks } = read as { tracks: Array<{ id: string; type: string }> }
-      expect(tracks.map((track) => [track.id, track.type])).toEqual(named)
+      expect(read.pictures.map(({ id }) => id)).toEqual(['first', 'still', 'last'])
+      expect(read.sounds.map(({ id }) => id)).toEqual(['music'])
+      expect(JSON.stringify(read)).not.toMatch(/track/i)
     }
     for (const read of reads.slice(0, 2)) expect(timelineReadResultSchema.safeParse(read).success).toBe(true)
   })

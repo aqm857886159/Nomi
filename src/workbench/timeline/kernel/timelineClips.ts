@@ -1,3 +1,4 @@
+import { refusalText, type RefusalCode, type RefusalFacts } from '../../../../electron/shared/timeline/timelineOperations'
 import { resolveClipAudio } from '../clipAudio'
 import type { TimelineClip, TimelineState, TimelineTextClip, TimelineTrack } from '../timelineTypes'
 import { isFrame, isInteger, type TimelineDiagnostic } from './timelineInspect'
@@ -11,7 +12,8 @@ export class TimelineRefusal extends Error {
     this.diagnostic = { code, severity: 'error', path, message }
   }
 }
-export function refuse(code: string, path: string, message: string): never { throw new TimelineRefusal(code, path, message) }
+/** 只说事实和数字；下一步在操作表里，那里没有的码这里写不出来。 */
+export function refuse<C extends RefusalCode>(code: C, path: string, fact: string, ...facts: RefusalFacts<C>): never { throw new TimelineRefusal(code, path, refusalText(code, fact, ...facts)) }
 
 export type LocatedClip = { track: TimelineTrack; index: number; clip: TimelineClip }
 
@@ -23,18 +25,16 @@ export function findClip(timeline: TimelineState, clipId: string): LocatedClip |
   return null
 }
 export const requireClip = (timeline: TimelineState, clipId: string, path = 'operation.clipId'): LocatedClip =>
-  findClip(timeline, clipId) ?? refuse('clip_not_found', path, `Clip not found: ${clipId}. ${clipList(timeline)}`)
-export function clipList({ tracks }: TimelineState): string {
-  const ids = tracks.flatMap((track) => track.clips).map((clip) => clip.id)
-  return ids.length === 0 ? 'The timeline is empty' : `The timeline has ${ids.slice(0, 20).join(', ')}${ids.length > 20 ? ` and ${ids.length - 20} more` : ''}`
-}
+  findClip(timeline, clipId) ?? refuse('clip_not_found', path, `Clip not found: ${clipId}. ${listed(timeline.tracks.flatMap((track) => track.clips))}`)
+export const listed = (clips: readonly { id: string }[]): string => clips.length === 0 ? 'There is none on the timeline'
+  : `The timeline has ${clips.slice(0, 20).map((clip) => clip.id).join(', ')}${clips.length > 20 ? ` and ${clips.length - 20} more` : ''}`
 export const requireTrack = (timeline: TimelineState, trackId: string, path: string): TimelineTrack =>
   timeline.tracks.find((track) => track.id === trackId) ?? refuse('track_not_found', path, `Track not found: ${trackId}`)
 export function requireFrame(value: number, path: string): void {
-  if (!isFrame(value)) refuse('operation_frame_invalid', path, 'Frame must be a non-negative safe integer')
+  if (!isFrame(value)) refuse('operation_frame_invalid', path, `${value} is not a frame number`)
 }
 export function requireDelta(value: number): void {
-  if (!isInteger(value)) refuse('operation_delta_invalid', 'operation.deltaFrame', 'deltaFrame must be an integer')
+  if (!isInteger(value)) refuse('operation_delta_invalid', 'operation.deltaFrame', `deltaFrame ${value} is not a whole number`)
 }
 
 export const withTrackClips = (timeline: TimelineState, trackId: string, clips: TimelineClip[]): TimelineState =>

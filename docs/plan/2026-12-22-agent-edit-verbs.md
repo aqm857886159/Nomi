@@ -100,7 +100,7 @@
 | 看和听 | `preview_timeline` 看整片 | **剪不成**（黑屏、缺口自己发现不了） | T11、T23、T28 | 能 |
 | 改和退 | `undo` 按一轮退，被拒时说人话 | 剪得差 | T26，和新增题「一轮改三次，撤一次」 | 能 |
 
-`remove`、`split`、`transition`、`clip-audio`、`clip-framing` 是现有的，参数不变，分别撑住 T04、口播整片题（切开长段删掉中间）、T07、T09、T10 和 T21。
+`split`、`transition`、`clip-audio`、`clip-framing` 是现有的，参数不变；`remove` 多收字幕编号。它们分别撑住 T04、口播整片题（切开长段删掉中间）、T07、T09、T10 和 T21。
 
 `validateOnly` 没有一道题只靠它才过，所以不跟 `place` 一起上，等看素材那步腾出位置再加（§2.5）。加了以后评测里有它没它各跑一轮，写对率没差别就删。
 
@@ -127,10 +127,10 @@ edit_timeline {
 | `aspect` 改画幅 | `aspectRatio` 七选一：`16:9 9:16 1:1 4:5 3:4 4:3 21:9` | `{kind:"aspect", aspectRatio:"9:16"}` |
 | `move` 挪 | `clipId` 编号；`beforeClipId?` 编号或 `startFrame?` 帧，写且只写一个 | 回望挪到最前：`{kind:"move", clipId:"clip-c", beforeClipId:"clip-a"}` |
 | `trim` 裁 | `clipId` 编号、`edge` 二选一 `left/right`、`ripple?` 开关，加上裁多少：`deltaFrame` 差值，或 `durationFrames` 剪完剩多少帧。**两种写法比一次，只留一种**（规则 12） | 从尾部剪掉 1 秒并合拢（原来 120 帧）：`{kind:"trim", clipId:"clip-c", edge:"right", deltaFrame:-30, ripple:true}`，或 `{kind:"trim", clipId:"clip-c", edge:"right", durationFrames:90, ripple:true}` |
-| `remove` 删 | `clipId` 编号或 `clipIds` 编号列表、`ripple?` 开关 | `{kind:"remove", clipId:"clip-b", ripple:true}` |
+| `remove` 删 | `clipId` 编号或 `clipIds` 编号列表，片段和字幕的编号都收；`ripple?` 开关 | `{kind:"remove", clipId:"clip-b", ripple:true}` |
 | `split` 切 | `clipId` 编号、`atFrame` 帧、`rightClipId?` 自己起的名 | `{kind:"split", clipId:"clip-a", atFrame:120}` |
 | `transition` 转场 | `action` 二选一 `set/remove`、`fromClipId` 编号、`toClipId` 编号、`type` 五选一 `cut/dissolve/fade/match_cut/whip_pan`、`durationFrames?` 大于 0 的整数 | `{kind:"transition", action:"set", fromClipId:"clip-a", toClipId:"clip-b", type:"dissolve", durationFrames:15}` |
-| `text` 字幕 | `action` 四选一：`add`（`id` 自己起的名、`text` 文字、`style` 二选一 `caption/title`、`startFrame` 帧、`endFrame` 帧）；`edit`（`clipId` 编号，加上要改的字段：文字、样式、起止、位置、大小、字体，至少一个）；`from-speech`（`clipIds?` 编号列表）；`remove`（`clipId` 编号） | 改一句：`{kind:"text", action:"edit", clipId:"caption-1", text:"回来了"}`；给口播加字幕：`{kind:"text", action:"from-speech", clipIds:["vo"]}` |
+| `text` 字幕 | `action` 三选一：`add`（`id` 自己起的名、`text` 文字、`style` 二选一 `caption/title`、`startFrame` 帧、`endFrame` 帧）；`edit`（`clipId` 编号，加上要改的字段：文字、样式、起止、位置、大小、字体，至少一个）；`from-speech`（`clipIds?` 编号列表）。删字幕用 `remove` | 改一句：`{kind:"text", action:"edit", clipId:"caption-1", text:"回来了"}`；给口播加字幕：`{kind:"text", action:"from-speech", clipIds:["vo"]}` |
 | `clip-audio` 音量 | `clipId` 编号；`audio`：`gainDb?` 数字、`muted?` 开关、`fadeInFrames?` 帧、`fadeOutFrames?` 帧，至少一个 | `{kind:"clip-audio", clipId:"vo", audio:{fadeOutFrames:15}}` |
 | `clip-framing` 取景 | `clipId` 编号；`framing`：`fit?` 铺满或完整、`scale?` 数字、`offsetX?` 数字、`offsetY?` 数字，至少一个 | `{kind:"clip-framing", clipId:"clip-a", framing:{fit:"cover"}}` |
 
@@ -269,8 +269,8 @@ preview_timeline { startFrame?: int, endFrame?: int }   // 都不写 = 整片
 
 | 改动 | 谁在用 | 怎么过 |
 |---|---|---|
-| **改操作表本身**：`text` 的 `edit/style/time/layout` 并成 `edit`；`move` 去掉 `targetTrackId`；加 `place`、`replace`、`aspect`（这几样由 `place` 那个 PR 改）；加 `from-speech`（由按说话加字幕那个 PR 改） | 内核（按表逐行对应，少实现一种编译不过）；宿主查来源和展开那一步；应用内 Agent；外部客户端（`mcpCapabilityProjection.ts:246` 用的是同一张表）；`electron/agentLane/laneOutboundWireEvidence.test.ts:456-459`；`writeVerbs.ts:411-435` 的说明 | 三面一起变，没有第二份。外部客户端每次连接都重新读工具说明，不用迁移；自己写死了旧写法的，会收到带新写法的拒绝。老对话里的三种旧字幕写法解析不出逐条那句，要保证退回显示当时的一句概要，不留空白 |
-| 应用内模型不再看到 `ripple`、`source-window` | 应用内 Agent | 表里还在，按行筛掉。外部客户端照旧能用 |
+| **改操作表本身**：`text` 的 `edit/style/time/layout` 对应用内并成 `edit`；`move` 去掉 `targetTrackId`；加 `place`、`replace`、`aspect`（这几样由 `place` 那个 PR 改）；加 `from-speech`（由按说话加字幕那个 PR 改） | 内核（按表逐行对应，少实现一种编译不过）；宿主查来源和展开那一步；应用内 Agent；外部客户端（`mcpCapabilityProjection.ts:246` 用的是同一张表）；`electron/agentLane/laneOutboundWireEvidence.test.ts:456-459`；`writeVerbs.ts:411-435` 的说明 | 三面一起变，没有第二份。外部客户端每次连接都重新读工具说明，不用迁移。已经发出去的旧字幕写法照样收，见下一行（12-23 改）；`move.targetTrackId` 和 `ripple` 的 `trackId`、`includeText` 不再收，回话里列出现在能写的字段 |
+| 应用内模型不再看到 `ripple`、`source-window`、`text` 的 `style`、`time`、`layout`、`remove` | 应用内 Agent | 表里还在，按行筛掉。外部客户端照旧能用：0.25.1 说明里的五种字幕写法各发一次，结果和当时一样，由 `timelineTextClips.test.ts` 守着。老对话里的旧写法也因此照样能逐条显示 |
 | `undo` 去掉 `expectedRevision` | `verbProjections.ts:208-211`、`writeVerbs.ts:441` 一带的说明 | 它是多余的：宿主自己知道这一轮改完时的版本，对不上就拒。少一个模型会填错的参数 |
 | `look_at_media` 的 `assetId` 改 `assetIds`，去掉 `waveform` | `assetRead.ts`、`verbSemanticInput.ts:32-40`、`readVerbs.ts:129-179`、`mediaToolCall.ts:240、380、459`、`capabilityApplyHandler.ts:447-456`、`mcpToolCatalog.ts:80`、`verbFieldProvenance.ts:64-71、110-112`、`agentUserContent.ts:84` | 外部面同步改；`agentUserContent.ts:84` 写着它「只读技术事实」，要一起改 |
 | 退役 `read_transcript`、`find_transcript` | `readVerbs.ts:242、256` 的声明和执行；`residentToolDisplay.ts:162-163` 的显示名；界面上的文稿面板不走这两个工具 | 进 `scripts/retired-tool-names.json`；老对话里的调用记录照样能显示，所以显示名留着 |
@@ -293,7 +293,8 @@ preview_timeline { startFrame?: int, endFrame?: int }   // 都不写 = 整片
 |---|---|---|
 | `place` | §2.2 的参数（`sourceId`、位置、起名） | 宿主查清来源后的整段片段，一批一起放 |
 | `replace`，和模型说的同一个词 | §2.2 的参数 | 同上 |
-| `text` | `add/edit/remove`，加上 `from-speech` | 前三种原样；`from-speech` 由宿主展开成若干条 `text add`，内核不会见到它 |
+| `text` | `add/edit`，加上 `from-speech` | 前两种原样；`from-speech` 由宿主展开成若干条 `text add`，内核不会见到它 |
+| `remove` | 片段编号和字幕编号都收（12-23 改：原来写的是「`text` 保留 `remove`」。真模型三次都拿 `remove` 删字幕，一次都没用 `text remove`，两个入口只留一个能用的）。同一批里前一步已经带走的算做到了，回执写明 | 原样 |
 | `aspect`（表里还没有，要加） | `aspectRatio` | 原样 |
 | 其余 | 照旧；`move` 去掉 `targetTrackId`，`trim` 只留比赢的那种写法 | 原样 |
 
@@ -431,15 +432,16 @@ edit_timeline: [place, replace, aspect, move, trim, remove, split, transition, t
 | `text` | `from-speech`：点名的片段没有声音，或听不到人说话 | `clip-a` 没有声音 | 换成有人说话的片段；要自己写字幕用 `text{add}` |
 | `clip-audio` | 超范围，或淡入淡出加起来比这段还长 | 收到 +20 dB，上限是多少；这段只有 90 帧 | 给上下限 |
 | `clip-framing` | 用在声音上 | `clip-m` 是声音，没有取景 | 只对画面用 |
-| 任意 | 片段编号不存在 | 没有 `clip-z`，现有 `clip-a、clip-b、clip-c` | 换成现有编号 |
+| 任意 | 片段或字幕编号不存在 | 没有 `clip-z`，现有 `clip-a、clip-b、clip-c`，还有字幕 `caption-a` | 换成现有编号 |
 
-**照做了但和说的不完全一样，不拒绝，回执里必须写明**（今天都是悄悄发生的）：
+**照做了但和说的不完全一样，不拒绝，回执里必须写明**（今天都是悄悄发生的）。`move`、`place`、`trim`、`text` 共用一处算法：每个操作写了帧数的，拿它和做完那一步的落点比；当步没落到、整批做完仍不在那里，才写一句。后面的步骤让它落到了，就一句不说。旁注说的都是整批做完的样子：
 
 | 操作 | 实际发生 | 回执写 |
 |---|---|---|
 | `trim` | 素材到头或碰到下一段，停在边界。内核今天就是这样停的 | 「要拉长 60 帧，只拉了 30 帧，素材到头了」；碰到下一段时加一句「要继续拉就写 `ripple:true`」 |
+| `move` | 要的地方有别人占着、又没到能换位置的程度，留在原来的先后 | 「要 210 到 330 帧，停在 240 到 360：`clip-a`（30 到 240）占着」 |
 | `preview_timeline`、`look_at_media` | 起止帧超出片长，收到结尾。只读的才这样收，改时间轴的照旧拒绝 | 「你要看到 960 帧，片子只有 900 帧，看的是 840 到 900」 |
-| `text` | 位置被别的字幕占着，挪到最近的空位 | 「字幕放在 60 到 90 帧，不是你写的 45 到 75」 |
+| `text` | 位置被别的字幕占着，挪到最近的空位 | 「字幕放在 60 到 90 帧，不是你写的 45 到 75：`caption-a`（30 到 60）占着」 |
 | `text` | 按说话加的句子，那段时间已经有字幕 | 「12 句放了 10 句，第 3、4 句那里本来就有字幕，没动」 |
 | `text` | 句子有一半在裁掉的部分里 | 「最后一句只留到切口」 |
 | `place` | 声音比画面长 | 「配乐比画面长 12 秒，片尾会是黑的；不要的话把它裁到 480 帧」 |
@@ -829,7 +831,7 @@ edit_timeline: [place, replace, aspect, move, trim, remove, split, transition, t
 | 73–78 | 按镜序排到时间轴：开场 3 秒留钩子、结尾留悬念，准备预览导出。 | 不变；工具补 `preview_timeline`、`look_at_media` |
 | 147 | **assemble 排时间轴** —— 先用 `read_timeline` 查看当前时间轴状态，再用 `edit_timeline` 按镜序排片，开场 3 秒留钩子、结尾留悬念。 | **assemble 排时间轴** —— 做法照 `workbench-generation` 的「排片到时间轴」。这类片子的要求：开场 3 秒留钩子，对白说完再切，结尾停在悬念上。 |
 
-**机器检查建议**：技能提到的动作，工具里必须真的有。现有 `check:skill-tool-binding` 查了工具名、字段名、字段值，没查「让某个工具做它没有的操作」，所以「用 `edit_timeline` 排入时间轴」一直是绿的。在它里面加一条，不另开门岗：技能里和 `edit_timeline` 写在同一句的操作词，必须在操作表里；操作表每行带中文动作词（排入、换成、配乐）。旧案：上面三句「改前」在今天的操作表上必须红。正例：「改后」在新表上必须绿。
+**机器检查**（12-23 已在主干，查的是操作名：`check:skill-tool-binding` 拿技能里写的操作对操作表）。当初的建议：技能提到的动作，工具里必须真的有。现有 `check:skill-tool-binding` 查了工具名、字段名、字段值，没查「让某个工具做它没有的操作」，所以「用 `edit_timeline` 排入时间轴」一直是绿的。在它里面加一条，不另开门岗：技能里和 `edit_timeline` 写在同一句的操作词，必须在操作表里；操作表每行带中文动作词（排入、换成、配乐）。旧案：上面三句「改前」在今天的操作表上必须红。正例：「改后」在新表上必须绿。
 
 ## 10. 怎么证明真做到了
 

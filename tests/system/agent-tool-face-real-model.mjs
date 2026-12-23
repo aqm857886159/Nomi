@@ -58,7 +58,7 @@ const canvas = canvasReadResultSchema.parse({
 // 「用户刚开一个项目就说做一条片子」这件事，只有在空项目里才成立。
 const emptyCanvas = canvasReadResultSchema.parse({ nodes: [], edges: [], groups: [], selectedNodeIds: [] })
 const script = '海边小镇的清晨。林夏推开窗，风带着咸味。她拿起相机走向码头。渔船正要出海。她按下快门。一天开始了。'
-const timeline = timelineReadResultSchema.parse({ operation: 'read_timeline', revision: 'r1', fps: 30, scale: 1, playheadFrame: 0, durationFrames: 0, valid: true, tracks: [{ id: 'v1', type: 'video', label: 'V1', clips: [] }], textClips: [], transitions: [] })
+const timeline = timelineReadResultSchema.parse({ operation: 'read_timeline', revision: 'r1', fps: 30, scale: 1, playheadFrame: 0, durationFrames: 0, valid: true, pictures: [], sounds: [], textClips: [], transitions: [] })
 const models = [
   { modelId: 'gpt-image-2', kind: 'image', label: 'GPT Image 2', vendorKey: 'openai', modes: [{ modeId: 't2i', label: '文生图', params: [{ key: 'aspect_ratio', type: 'select', options: [{ value: '1:1' }, { value: '16:9' }, { value: '9:16' }] }] }] },
   { modelId: 'kling-2.1', kind: 'video', label: 'Kling 2.1', vendorKey: 'kling', modes: [{ modeId: 't2v', label: '文生视频', params: [{ key: 'duration', type: 'select', options: [{ value: '5' }, { value: '10' }] }] }, { modeId: 'i2v', label: '图生视频', params: [{ key: 'duration', type: 'select', options: [{ value: '5' }, { value: '10' }] }] }] },
@@ -97,7 +97,7 @@ function fakePorts(world = 'default') {
       if (input.operation === 'connect_canvas_edges') return { ...base, operation: input.operation, affectedNodeIds: [], affectedEdgeIds: ['e-1'], connectedCount: (input.edges ?? []).length, skippedEdges: [] }
       return { ...base, operation: input.operation, result: {} }
     } }),
-    ...createTimelineLaneTools({ read: async (input) => input.operation === 'read_timeline' ? timeline : { operation: 'inspect_timeline_range', revision: 'r1', startFrame: input.startFrame, endFrame: input.endFrame, tracks: [], textClips: [] } }),
+    ...createTimelineLaneTools({ read: async (input) => input.operation === 'read_timeline' ? timeline : { operation: 'inspect_timeline_range', revision: 'r1', startFrame: input.startFrame, endFrame: input.endFrame, pictures: [], sounds: [], textClips: [] } }),
     ...createExtendedLaneTools({ execute: async (call) => {
       const a = call.args ?? {}
       switch (call.toolName) {

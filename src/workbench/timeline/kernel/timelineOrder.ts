@@ -1,3 +1,4 @@
+import { refusalText } from '../../../../electron/shared/timeline/timelineOperations'
 import { trackForClipType, type TimelineClip, type TimelineState, type TimelineTextClip, type TimelineTransition } from '../timelineTypes'
 import { allClipIds, freeId, refuse, requireClip } from './timelineClips'
 import { closeTime, openTime, shotsOf, uncovered, type ShotsChanged, type TimeMap } from './timelineFollow'
@@ -17,7 +18,7 @@ export type PlaceInOrder = {
 /** 点名的那一段画面从第几帧开始。声音没有先后，不能当参照。 */
 export function frameBefore(timeline: TimelineState, pictures: readonly Span[], clipId: string): number {
   const { clip } = requireClip(timeline, clipId, 'operation.beforeClipId')
-  if (clip.type === 'audio') refuse('position_needs_picture', 'operation.beforeClipId', `${clipId} is sound, and only pictures have an order. Next: write startFrame ${clip.startFrame} instead of beforeClipId`)
+  if (clip.type === 'audio') refuse('position_needs_picture', 'operation.beforeClipId', `${clipId} is sound, and only pictures have an order`, clip.startFrame)
   return insertionFrame(pictures, clip.startFrame)
 }
 
@@ -35,10 +36,12 @@ export function placeInOrder(timeline: TimelineState, { sequence, beforeClipId, 
   const fits = lengthOf(true) > 0 ? nearestLegalStart(sounds, lengthOf(true), soundAt) : soundAt
   if (fits !== soundAt) {
     const holders = sounds.filter((clip) => clip.endFrame > soundAt && clip.startFrame < soundAt + lengthOf(true)).map((clip) => `${clip.id} (${clip.startFrame}-${clip.endFrame})`)
-    notes.occupied = { code: 'place_occupied', severity: 'error', path: 'operation.startFrame', message: `Sound from frame ${soundAt} would cover ${holders.join(', ')}, and there is one sound track. Next: write startFrame ${fits}, or trim or remove that sound in the same batch` }
+    notes.occupied = { code: 'place_occupied', severity: 'error', path: 'operation.startFrame', message: refusalText('place_occupied', `Sound from frame ${soundAt} would cover ${holders.join(', ')}, and there is one sound track`, fits) }
   }
   const captioned = new Set(timeline.textClips.map((clip) => clip.sourceNodeId))
   const taken = allClipIds(timeline)
+  const used = sequence.map(({ clip }) => clip.id).find((id, index, ids) => taken.has(id) || ids.indexOf(id) !== index)
+  if (used) refuse('clip_id_duplicate', 'operation.clips', `${used} is already used`)
   const cursor = { picture: at, sound: soundAt }
   const captions: TimelineTextClip[] = []
   const placed = sequence.map(({ clip, caption }) => {

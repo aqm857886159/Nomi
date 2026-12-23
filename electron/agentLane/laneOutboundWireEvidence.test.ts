@@ -150,7 +150,7 @@ it('accounts for both profiles, native factories, shared verb identities and the
     'read_script', 'read_timeline', 'read_transcript', 'write_script'])
   expect(new Set(inputs.map(([name]) => name))).toEqual(new Set(published.keys()))
   expect(inputs.filter(row => row[3] === 'normal').map(row => row[0])).toEqual(Object.keys(optional))
-  expect(new Set(inputs.map(([name, id]) => name + '/' + id)).size).toBe(110)
+  expect(new Set(inputs.map(([name, id]) => name + '/' + id)).size).toBe(112)
   for (const name of published.keys()) {
     const samples = inputs.filter(row => row[0] === name)
     expect(new Set(samples.map(row => row[4] === 'ok')), name).toEqual(new Set([true, false]))
@@ -292,7 +292,7 @@ function checkCorpus(rows: WireTool[], enabled: boolean) {
   // Optional scope:null is dropped on normal schemas. In strict mode pi can coerce "" to
   // the null branch of outputName, but the actual pattern must still reject that string.
   expect(coercions).toEqual(enabled ? ['export_video/blank'] : ['read_script/null'])
-  expect([inputs.length, rawGap, preparedGap, reverse]).toEqual(enabled ? [110, 28, 31, 9] : [110, 27, 30, 2])
+  expect([inputs.length, rawGap, preparedGap, reverse]).toEqual(enabled ? [112, 28, 31, 9] : [112, 27, 30, 2])
   expect(gaps).toEqual({
     ...(enabled ? { read_script: 1 } : {}), read_timeline: 2, arrange_canvas: 3, stage_shot: 5, look_at_media: 4,
     read_transcript: 1, draft_shots: 10, edit_timeline: 4, delete_from_canvas: 1,
@@ -457,19 +457,21 @@ const inputs: Sample[] = [
   ['edit_timeline', 'trim-bad', {"baseRevision":"r","summary":"x","operations":[{"kind":"trim","clipId":"c","deltaFrame":1}]}, 'neither', 'invalid_union:operations.0', '缺 edge'],
   ['edit_timeline', 'replace', {"baseRevision":"r","summary":"x","operations":[{"kind":"replace","clipId":"c","sourceId":"s"}]}, 'both', 'ok', '分支字段齐全'],
   ['edit_timeline', 'replace-bad', {"baseRevision":"r","summary":"x","operations":[{"kind":"replace","sourceId":"s"}]}, 'neither', 'invalid_union:operations.0', '缺 clipId'],
-  ['edit_timeline', 'ripple', {"baseRevision":"r","summary":"x","operations":[{"kind":"ripple","fromFrame":1,"deltaFrame":1}]}, 'both', 'ok', '分支字段齐全'],
-  ['edit_timeline', 'ripple-bad', {"baseRevision":"r","summary":"x","operations":[{"kind":"ripple","deltaFrame":1}]}, 'neither', 'invalid_union:operations.0', '缺 fromFrame'],
+  ['edit_timeline', 'trim-ripple', {"baseRevision":"r","summary":"x","operations":[{"kind":"trim","clipId":"c","edge":"right","deltaFrame":-1,"ripple":true}]}, 'both', 'ok', '裁短并合拢'],
+  ['edit_timeline', 'ripple', {"baseRevision":"r","summary":"x","operations":[{"kind":"ripple","fromFrame":1,"deltaFrame":1}]}, 'neither', 'invalid_union:operations.0', '只给外部客户端'],
+  ['edit_timeline', 'source-window', {"baseRevision":"r","summary":"x","operations":[{"kind":"source-window","clipId":"c","sourceStartFrame":0,"sourceEndFrame":9}]}, 'neither', 'invalid_union:operations.0', '只给外部客户端'],
   ['edit_timeline', 'transition', {"baseRevision":"r","summary":"x","operations":[{"kind":"transition","action":"set","fromClipId":"c","toClipId":"d","type":"cut"}]}, 'both', 'ok', '分支字段齐全'],
   ['edit_timeline', 'transition-bad', {"baseRevision":"r","summary":"x","operations":[{"kind":"transition","action":"set","fromClipId":"c","toClipId":"d"}]}, 'neither', 'invalid_union:operations.0', '设置缺 type'],
-  ['edit_timeline', 'text', {"baseRevision":"r","summary":"x","operations":[{"kind":"text","action":"layout","clipId":"c","scale":1}]}, 'both', 'ok', '分支字段齐全'],
-  ['edit_timeline', 'text-bad', {"baseRevision":"r","summary":"x","operations":[{"kind":"text","action":"layout","clipId":"c"}]}, 'both', 'custom:operations.0', '缺布局变化'],
+  ['edit_timeline', 'text', {"baseRevision":"r","summary":"x","operations":[{"kind":"text","action":"edit","clipId":"c","text":"x","style":"title","startFrame":0,"endFrame":9,"scale":1}]}, 'both', 'ok', '分支字段齐全'],
+  ['edit_timeline', 'text-bad', {"baseRevision":"r","summary":"x","operations":[{"kind":"text","action":"edit","clipId":"c"}]}, 'both', 'custom:operations.0', '一样都没改'],
   ['edit_timeline', 'clip-audio', {"baseRevision":"r","summary":"x","operations":[{"kind":"clip-audio","clipId":"c","audio":{"muted":true}}]}, 'both', 'ok', '分支字段齐全'],
   ['edit_timeline', 'clip-audio-bad', {"baseRevision":"r","summary":"x","operations":[{"kind":"clip-audio","clipId":"c","audio":{}}]}, 'both', 'custom:operations.0.audio', '空音频补丁'],
   ['edit_timeline', 'clip-framing', {"baseRevision":"r","summary":"x","operations":[{"kind":"clip-framing","clipId":"c","framing":{"scale":1}}]}, 'both', 'ok', '分支字段齐全'],
   ['edit_timeline', 'clip-framing-bad', {"baseRevision":"r","summary":"x","operations":[{"kind":"clip-framing","clipId":"c","framing":{}}]}, 'both', 'custom:operations.0.framing', '空构图补丁'],
   ['edit_timeline', 'transition-action', {"baseRevision":"r","summary":"x","operations":[{"kind":"transition","fromClipId":"c","toClipId":"d","action":"layout"}]}, 'neither', 'invalid_union:operations.0', '转场动作越界'],
   ['edit_timeline', 'transition-remove', {"baseRevision":"r","summary":"x","operations":[{"kind":"transition","fromClipId":"c","toClipId":"d","action":"remove","type":"cut"}]}, 'neither', 'unrecognized_keys:operations.0', '移除禁带 type'],
-  ['edit_timeline', 'text-edit', {"baseRevision":"r","summary":"x","operations":[{"kind":"text","action":"edit","clipId":"c","text":"x","scale":1}]}, 'neither', 'unrecognized_keys:operations.0', '编辑禁带布局'],
+  ['edit_timeline', 'text-old', {"baseRevision":"r","summary":"x","operations":[{"kind":"text","action":"layout","clipId":"c","scale":1}]}, 'neither', 'invalid_union:operations.0', '旧写法'],
+  ['edit_timeline', 'text-by-part', {"baseRevision":"r","summary":"x","operations":[{"kind":"text","action":"remove","clipId":"c"}]}, 'neither', 'invalid_union:operations.0', '只给外部客户端，应用内用 remove'],
   ['edit_timeline', 'move-extra', {"baseRevision":"r","summary":"x","operations":[{"kind":"move","clipId":"c","startFrame":1,"atFrame":1}]}, 'neither', 'unrecognized_keys:operations.0', '混入切分字段'],
   ['undo', 'canvas', {"changeId":"c"}, 'normal', 'ok', '省略版本'],
   ['undo', 'timeline', {"changeId":"timeline:v1:t","expectedRevision":"r"}, 'both', 'ok', '提供版本'],

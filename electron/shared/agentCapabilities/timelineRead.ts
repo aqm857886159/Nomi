@@ -4,7 +4,7 @@ import { inAppTimelineOperationSchema, timelineOperationSchema } from "../timeli
 
 import type { CapabilityContract } from "./capabilityContract";
 
-export { timelineOperationSchema, timelineTextRequirements } from "../timeline/timelineOperations";
+export { timelineOperationRequirements, timelineOperationSchema } from "../timeline/timelineOperations";
 
 const canonicalIdSchema = z.string().trim().min(1);
 const revisionSchema = canonicalIdSchema.max(64);
@@ -126,7 +126,6 @@ const projectedClipSchema = z
   .object({
     id: canonicalIdSchema,
     type: z.enum(["image", "video", "audio"]),
-    trackId: canonicalIdSchema,
     sourceNodeId: canonicalIdSchema,
     label: z.string(),
     startFrame: nonNegativeFrameSchema,
@@ -137,14 +136,6 @@ const projectedClipSchema = z
     framing: framingSchema.optional(),
     text: z.string().optional(),
     sourceAvailable: z.boolean(),
-  })
-  .strict();
-const projectedTrackSchema = z
-  .object({
-    id: canonicalIdSchema,
-    type: z.enum(["image", "video", "audio"]),
-    label: z.string().optional(),
-    clips: z.array(projectedClipSchema),
   })
   .strict();
 const projectedTextClipSchema = z
@@ -166,6 +157,12 @@ const projectedTransitionSchema = z
     durationFrames: z.number().int().safe().positive().optional(),
   })
   .strict();
+/** 给模型看的只有画面、声音、文字三列，各按先后排。没有轨道编号和轨道名：写操作里也没有地方填。 */
+const projectedContents = {
+  pictures: z.array(projectedClipSchema),
+  sounds: z.array(projectedClipSchema),
+  textClips: z.array(projectedTextClipSchema),
+} as const;
 const projectedTimelineFields = {
   revision: revisionSchema,
   fps: z.number().finite().positive(),
@@ -174,8 +171,7 @@ const projectedTimelineFields = {
   durationFrames: nonNegativeFrameSchema,
   valid: z.boolean(),
   diagnostics: z.array(timelineDiagnosticSchema).optional(),
-  tracks: z.array(projectedTrackSchema),
-  textClips: z.array(projectedTextClipSchema),
+  ...projectedContents,
   transitions: z.array(projectedTransitionSchema),
 } as const;
 
@@ -190,8 +186,7 @@ export const timelineReadResultSchema = z.discriminatedUnion("operation", [
       revision: revisionSchema,
       startFrame: nonNegativeFrameSchema,
       endFrame: nonNegativeFrameSchema,
-      tracks: z.array(projectedTrackSchema),
-      textClips: z.array(projectedTextClipSchema),
+      ...projectedContents,
     })
     .strict(),
   z

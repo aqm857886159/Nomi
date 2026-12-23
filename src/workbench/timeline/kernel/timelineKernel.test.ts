@@ -103,7 +103,7 @@ describe('timeline kernel operations', () => {
     const result = applyTimelineOperation(state, { kind: 'move', clipId: 'a', startFrame: 50 })
     expect(result.ok).toBe(true)
     expect(result.timeline.tracks[0].clips.map((entry) => [entry.id, entry.startFrame])).toEqual([['b', 10], ['a', 40]])
-    expect(result.diagnostics).toMatchObject([{ code: 'followers_moved', severity: 'warning', operationIndex: 0 }])
+    expect(result.diagnostics).toEqual([])
     expect(validateTimeline(result.timeline).ok).toBe(true)
   })
 
@@ -263,16 +263,16 @@ describe('timeline kernel operations', () => {
       expect(result.timeline).toBe(state)
     }
     expect(applyTimelineOperation(state, { kind: 'text', action: 'remove', clipId: 'a' }).diagnostics[0].code).toBe('text_clip_not_found')
-    expect(applyTimelineOperation(state, { kind: 'remove', clipId: 'caption' }).ok).toBe(false)
+    expect(applyTimelineOperation(state, { kind: 'remove', clipId: 'caption' }).timeline.textClips).toEqual([])
+    expect(applyTimelineOperation(state, { kind: 'remove', clipId: 'caption-9' }).ok).toBe(false)
   })
 
   it('preserves implicit style placement and patches only requested text fields', () => {
     const state = timeline()
     const result = applyTimelineOperations(state, [
-      { kind: 'text', action: 'layout', clipId: 'caption', scale: 5, fontFamily: 'songti' },
-      { kind: 'text', action: 'style', clipId: 'caption', style: 'title' },
+      { kind: 'text', action: 'edit', clipId: 'caption', scale: 5, fontFamily: 'songti', style: 'title' },
       { kind: 'text', action: 'add', id: 'intro', text: 'Intro', style: 'title', startFrame: 0, endFrame: 5, position: { x: 0, y: 1 }, scale: 0.2, fontFamily: 'kaiti' },
-      { kind: 'text', action: 'layout', clipId: 'intro', scale: 1.5 },
+      { kind: 'text', action: 'edit', clipId: 'intro', scale: 1.5 },
     ])
     expect(result.ok).toBe(true)
     expect(result.timeline.textClips[0]).toEqual({ ...state.textClips[0], style: 'title', scale: 5, fontFamily: 'songti' })
@@ -285,7 +285,7 @@ describe('timeline kernel operations', () => {
     const state = timeline([clip('a', 0, 30)])
     const added = applyTimelineOperation(state, { kind: 'text', action: 'add', id: 'caption-2', text: 'new', style: 'title', startFrame: 30, endFrame: 45 })
     expect(added.ok).toBe(true)
-    const retimed = applyTimelineOperation(added.timeline, { kind: 'text', action: 'time', clipId: 'caption-2', startFrame: 32, endFrame: 44 })
+    const retimed = applyTimelineOperation(added.timeline, { kind: 'text', action: 'edit', clipId: 'caption-2', startFrame: 32, endFrame: 44 })
     expect(retimed.ok).toBe(true)
     expect(retimed.timeline.textClips.find((clip) => clip.id === 'caption-2')).toMatchObject({ startFrame: 32, endFrame: 44 })
   })

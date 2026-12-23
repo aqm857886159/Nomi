@@ -8,9 +8,15 @@ export type TimelineDiagnostic = {
   message: string
   operationIndex?: number
 }
-/** occupied：这一步放的声音压到了别的声音。整批做完还压着，就拿它当拒绝的理由。 */
-export type Notes = { diagnostics: TimelineDiagnostic[]; occupied?: TimelineDiagnostic }
-export const warn = (notes: Notes, code: string, message: string) => { notes.diagnostics.push({ code, severity: 'warning', path: 'operation', message }) }
+/** 做的过程里只有内核知道的几件事。话不在这里写：回执等整批做完再说，见 agent/timelineReceipt.ts。 */
+export type Notes = {
+  /** 这一批里出现过的所有编号。 */
+  had: Set<string>
+  /** 跟着镜头走、却没地方放的：被压短了还是挪开了。 */
+  yielded: Map<string, 'shortened' | 'moved'>
+  /** 这一步放的声音压到了别的声音。整批做完还压着，就拿它当拒绝的理由。 */
+  occupied?: TimelineDiagnostic
+}
 export type TimelineValidationResult = { ok: boolean; diagnostics: TimelineDiagnostic[] }
 
 /** key 说的是「谁出了什么问题」，与它排在第几位无关：改动前后都有的同一个问题不算这次改动造成的。 */

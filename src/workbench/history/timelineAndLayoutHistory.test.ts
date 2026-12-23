@@ -210,7 +210,7 @@ describe('timeline and layout session history', () => {
       expect(receipt.isUndoable!()).toBe(true)
       expect(await undo('B')).toMatchObject({ code: 'undo_token_invalid' })
       // 内容变了、但没占撤销（画布那边引起的改动就是这样）
-      useWorkbenchStore.setState({ timeline: editTimeline(after, [{ kind: 'text', action: 'time', clipId: 'caption', startFrame: 24, endFrame: 36 }]).timeline })
+      useWorkbenchStore.setState({ timeline: editTimeline(after, [{ kind: 'text', action: 'edit', clipId: 'caption', startFrame: 24, endFrame: 36 }]).timeline })
       expect(receipt.isUndoable!()).toBe(false)
       expect(await undo('A')).toMatchObject({ code: 'undo_stale_revision' })
       // Same content again, but another edit owns the head.

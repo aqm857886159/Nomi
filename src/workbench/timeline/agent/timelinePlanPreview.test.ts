@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { timelinePlanOperations, timelinePlanPreviewBands } from './timelinePlanPreview'
 import { timelinePlanLines } from './timelinePlanSummary'
+import { zhTimelineEditor } from '../../../i18n/locales/timelineEditor'
 import type { ResolvedOperation } from './resolveTimelinePlan'
 import type { TimelineState } from '../timelineTypes'
 
@@ -43,8 +44,8 @@ describe('timeline plan preview', () => {
   it('keeps recognized entries and highlights framing, layout, font and text removal', () => {
     const frame = { kind: 'clip-framing', clipId: 'clip-b', framing: { fit: 'cover' } }
     for (const patch of [{ position: { x: 0.3, y: 0.7 } }, { scale: 2 }, { fontFamily: 'songti' }]) {
-      const layout = { kind: 'text', action: 'layout', clipId: 'caption-2', ...patch }
-      const ops = plan([frame, { kind: 'future' }, { kind: 'text', action: 'layout' }, layout])
+      const layout = { kind: 'text', action: 'edit', clipId: 'caption-2', ...patch }
+      const ops = plan([frame, { kind: 'future' }, { kind: 'text', action: 'edit' }, layout])
       expect(ops).toEqual([frame, layout])
       expect(timelinePlanPreviewBands(timeline(), ops)).toEqual([
         { kind: 'changed', clipId: 'clip-b', startFrame: 60, endFrame: 120 },
@@ -93,7 +94,7 @@ describe('timeline plan summary', () => {
   it('describes placed time and actual text settings in review order', () => {
     const lines = timelinePlanLines([
       { kind: 'text', action: 'add', id: 'intro', text: 'Intro', style: 'title', startFrame: 85, endFrame: 100, scale: 1.2 },
-      { kind: 'text', action: 'layout', clipId: 'intro', fontFamily: 'yuanti' },
+      { kind: 'text', action: 'edit', clipId: 'intro', fontFamily: 'yuanti' },
       { kind: 'clip-framing', clipId: 'clip-b', framing: { fit: 'cover', offsetX: -0.2 } },
       { kind: 'text', action: 'remove', clipId: 'caption-2' },
     ], timeline(), t)
@@ -116,9 +117,22 @@ describe('timeline plan summary', () => {
     expect(lines[0]?.text).toContain('"clip":"推门"')
     expect(lines[0]?.text).toContain('"seconds":"0.50"')
     expect(lines[1]?.text).toContain('transitionSet')
-    expect(lines[2]?.text).toContain('"text":"X"')
+    expect(lines[2]?.text).toContain('textWords')
     expect(lines[3]?.text).toContain('audioGain')
     expect(lines[3]?.text).toContain('audioFadeOut')
     expect(lines.every((line) => line.technical.startsWith('{'))).toBe(true)
+  })
+
+  it.each<[string, unknown[], string[]]>([
+    ['左边往后移是变短', [{ kind: 'trim', clipId: 'clip-b', edge: 'left', deltaFrame: 15 }], ['「推门」开头收紧 0.50 秒', '1 条字幕跟着挪']],
+    ['想拉长、素材到头了：说要多少、给了多少、为什么', [{ kind: 'trim', clipId: 'clip-b', edge: 'right', deltaFrame: 30 }], ['「推门」要拉长 1.00 秒，只拉了 0.00 秒：素材到头了']],
+    ['想挪的地方有人占着：说停在哪、谁占着', [{ kind: 'move', clipId: 'clip-b', startFrame: 45 }], ['「推门」停在 0:02.00 到 0:04.00，要的是 0:01.50 到 0:03.50：「开场」在那里']],
+    ['裁短并合拢：说清后面跟着动了几段', [{ kind: 'trim', clipId: 'clip-a', edge: 'right', deltaFrame: -30, ripple: true }], ['「开场」结尾收紧 1.00 秒，后面往前合拢', '顺带挪了 1 段 · 1 条字幕跟着挪']],
+    ['一条字幕一次改几样，只成一句', [{ kind: 'text', action: 'edit', clipId: 'caption-2', text: '回来了', style: 'title', endFrame: 120 }], ['字幕「旧字幕」：改成「回来了」 · 标题体 · 0:02.00 到 0:04.00']],
+    ['删镜头带走字幕：字幕写的什么也说出来', [{ kind: 'remove', clipId: 'clip-b', ripple: true }], ['删掉「推门」，后面往前合拢', '跟着删了 1 条字幕：「旧字幕」']],
+  ])('%s', (_name, operations, said) => {
+    const words = { ...zhTimelineEditor.agentPlan } as Record<string, string>
+    const zh = (key: string, values: Record<string, unknown> = {}) => (words[key.split('.').at(-1)!] ?? key).replace(/\{\{(\w+)\}\}/g, (_match, name: string) => String(values[name]))
+    expect(timelinePlanLines(plan(operations), timeline(), zh).map((line) => line.text)).toEqual(said)
   })
 })

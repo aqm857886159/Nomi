@@ -295,7 +295,7 @@ try {
       operations: [
         { kind: 'clip-framing', clipId: 'clip-b', framing },
         { kind: 'text', action: 'add', id: 'title-new', text: '归来', style: 'title', startFrame: 165, endFrame: 195, position },
-        { kind: 'text', action: 'layout', clipId: 'title-new', scale: 1.5, fontFamily: 'kaiti' },
+        { kind: 'text', action: 'edit', clipId: 'title-new', scale: 1.5, fontFamily: 'kaiti' },
         { kind: 'text', action: 'remove', clipId: 'caption-2' },
       ],
     },
@@ -305,8 +305,7 @@ try {
   for (const part of [
     planLine('framing', { clip: '推门近景', changes: copy('timelinePreview.cover') }),
     planLine('textAdd', { text: '归来', time: '0:06.00', style: copy('timelineEditor.agentPlan.textStyle_title') }),
-    planLine('textLayout', { clip: '归来', changes: planLine('scale', { scale: '150%' }) }),
-    copy('timelinePreview.textStyle.fonts.kaiti'),
+    planLine('textEdit', { clip: '归来', changes: [planLine('scale', { scale: '150%' }), copy('timelinePreview.textStyle.fonts.kaiti')].join(' · ') }),
     planLine('textRemove', { clip: '旧字幕' }),
   ]) {
     await expect(approval).toContainText(part)
@@ -359,7 +358,7 @@ try {
   await expect(opsApproval, '三类 op 走同一个介入槽').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
   for (const sentence of [
     copy('timelineEditor.transition.types.dissolve'),
-    planLine('textEdit', { clip: '旧字幕', text: '他终于推开了门' }),
+    planLine('textEdit', { clip: '旧字幕', changes: planLine('textWords', { text: '他终于推开了门' }) }),
     planLine('audioGain', { gain: -6 }),
   ]) {
     await expect(opsApproval, `介入槽必须逐条列出三类 op：缺了「${sentence}」`).toContainText(sentence)

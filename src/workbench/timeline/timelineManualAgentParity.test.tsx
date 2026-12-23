@@ -294,6 +294,8 @@ describe('字幕和配音跟着镜头走', () => {
       (node) => moveClipNode(node, 'clip-a', 250), { tb: 60, tc: 110, ta: 210, voice: 10 }],
     ['正好拖到片尾那一帧', () => gesture(() => store().dragTimelineClipTo('a', 300)), { kind: 'move', clipId: 'a', startFrame: 300 },
       (node) => moveClipNode(node, 'clip-a', 300), { tb: 60, tc: 110, ta: 210, voice: 10 }],
+    ['拖到某一镜前面', () => gesture(() => store().dragTimelineClipTo('c', 100)), { kind: 'move', clipId: 'c', beforeClipId: 'b' },
+      (node) => moveClipNode(node, 'clip-c', 100), { ta: 10, tc: 110, tb: 260, voice: 210 }],
     ['右键靠拢删', () => rightClick('a', 'ripple-delete'), { kind: 'remove', clipId: 'a', ripple: true },
       (node) => removeClipNode(node, 'clip-a'), { tb: 60, tc: 110, voice: 10 }],
     ['拖右边裁短', () => gesture(() => store().resizeTimelineClip('b', 'right', -50)), { kind: 'trim', clipId: 'b', edge: 'right', deltaFrame: -50 },
@@ -337,7 +339,7 @@ describe('一步撤销', () => {
     const aligned = timelineContentOf(live())
     store().undoTimeline()
     expect(timelineContentOf(live())).toEqual(timelineContentOf(base))
-    expect(timelineContentOf(await agent(base, [{ kind: 'text', action: 'time', clipId: 't1', startFrame: 0, endFrame: 120 }]))).toEqual(aligned)
+    expect(timelineContentOf(await agent(base, [{ kind: 'text', action: 'edit', clipId: 't1', startFrame: 0, endFrame: 120 }]))).toEqual(aligned)
     open(base)
     act(() => store().retimeTimelineTextClip('t1', 0, 120))
     store().undoTimeline()
@@ -365,6 +367,21 @@ describe('把镜头接到片尾', () => {
     // 片段编号是随机的：让 Agent 用按钮起的那两个，其余逐字段比。
     const items = videoClips(byButton).slice(1).map((item) => ({ sourceId: item.sourceNodeId, clipId: item.id }))
     expect(timelineContentOf(await agent(base, [{ kind: 'place', items }]))).toEqual(timelineContentOf(byButton))
+  })
+})
+
+describe('换掉一镜的画面', () => {
+  it('镜头重新生成后自己换上，和 Agent 换成那一版：逐字段相同，位置、长短、转场都不动', async () => {
+    const result = { id: 'r2', type: 'video' as const, url: 'nomi-local://b2.mp4', durationSeconds: 2, createdAt: 2 }
+    const node = { id: 'node-b', kind: 'video', title: 'b', status: 'success', position: { x: 0, y: 0 }, result } as GenerationCanvasNode
+    useGenerationCanvasStore.setState({ edges: [], nodes: [node] })
+    const base = timelineOf([clip('a', 0, 60), clip('b', 60, 100), clip('c', 100, 160)], { textClips: [caption('tb', 70, 90)], transitions: [dissolve('a', 'b')] })
+    const regenerated = manual(base, () => store().reconcileTimelineForUpdatedNodes('node-b', result))
+    expect(find(regenerated, 'b')).toMatchObject({ url: 'nomi-local://b2.mp4', startFrame: 60, endFrame: 100, frameCount: 60 })
+    expect(timelineContentOf(await agent(base, [{ kind: 'replace', clipId: 'b', sourceId: 'node-b:r2' }]))).toEqual(timelineContentOf(regenerated))
+    expect(live().transitions).toEqual([dissolve('a', 'b')])
+    store().undoTimeline()
+    expect(timelineContentOf(live())).toEqual(timelineContentOf(base))
   })
 })
 

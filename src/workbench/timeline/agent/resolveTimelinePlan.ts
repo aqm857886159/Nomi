@@ -1,4 +1,4 @@
-import type { ModelTimelineOperation } from '../../../../electron/shared/timeline/timelineOperations'
+import { refusalText, type ModelTimelineOperation, type RefusalCode, type RefusalFacts } from '../../../../electron/shared/timeline/timelineOperations'
 import { storyboardCaption, storyboardTransition } from '../../adoption/adoptStoryboardBatch'
 import { buildClipFromGenerationNode } from '../../generationCanvas/model/buildClipFromGenerationNode'
 import type { GenerationCanvasNode } from '../../generationCanvas/model/generationCanvasTypes'
@@ -20,18 +20,18 @@ type Window = { sourceStartFrame?: number; sourceEndFrame?: number }
 export type ResolvedOperation = Exclude<ModelTimelineOperation, { kind: 'place' | 'replace' }> | ({ kind: 'place' } & PlaceInOrder) | Extract<TimelineOperation, { kind: 'replace' }>
 export type ResolvedTimelinePlan = { ok: true; operations: ResolvedOperation[] } | { ok: false; diagnostics: TimelineDiagnostic[] }
 
-/** 说得出原因和下一步的「用不了」。 */
-class Unusable extends Error {
-  constructor(readonly code: string, message: string) { super(message) }
+/** 说得出原因和下一步的「用不了」。下一步在操作表里。 */
+class Unusable<C extends RefusalCode = RefusalCode> extends Error {
+  constructor(readonly code: C, fact: string, ...facts: RefusalFacts<C>) { super(refusalText(code, fact, ...facts)) }
 }
 
 function clipOfNode(sourceId: string, node: GenerationCanvasNode, resultId: string | undefined, fps: number): TimelineClip {
   const clip = buildClipFromGenerationNode(node, { fps, resultId })
   if (clip) return clip
   const finished = node.result?.id
-  throw new Unusable('source_not_ready', finished
-    ? `${sourceId} is being regenerated or its last run failed. Next: write ${node.id}:${finished} to use its last finished version`
-    : `${sourceId} has no finished picture, video or sound. Next: generate it first, or leave it out and place the rest`)
+  throw finished
+    ? new Unusable('source_not_ready', `${sourceId} is being regenerated or its last run failed`, `${node.id}:${finished}`)
+    : new Unusable('source_not_ready', `${sourceId} has no finished picture, video or sound`)
 }
 
 async function sourceOf(sourceId: string, { fps, projectId, signal }: Host): Promise<Source> {
@@ -40,14 +40,14 @@ async function sourceOf(sourceId: string, { fps, projectId, signal }: Host): Pro
   const assetId = saved?.kind === 'asset' ? saved.assetId : sourceId
   const assets = canvas ? [] : await projectMediaAssets(projectId, signal).catch(() => {
     signal.throwIfAborted()
-    throw new Unusable('source_unreadable', `${sourceId} is not a shot on the canvas, and the asset library could not be read just now. Next: send the same edit once more`)
+    throw new Unusable('source_list_unreadable', `${sourceId} is not a shot on the canvas, and the asset library could not be read just now`)
   })
   const asset = assets.find((item) => item.id === assetId || item.relativePath === assetId)
-  if (!canvas && !asset) throw new Unusable('source_not_found', `No shot or asset is called ${sourceId}. Next: copy a shot id or resultIds entry from look_at_canvas, or an asset id from look_at_media`)
+  if (!canvas && !asset) throw new Unusable('source_not_found', `No shot or asset is called ${sourceId}`)
   const clip = canvas ? clipOfNode(sourceId, canvas.node, canvas.resultId, fps)
     : asset && buildClipFromAssetRef({ ...asset, id: asset.relativePath || asset.id, source: 'project', origin: { source: 'project', projectId, relativePath: asset.relativePath } }, { fps, startFrame: 0 })
   const measured = clip && await measureClip(clip, fps)
-  if (!measured) throw new Unusable('source_unreadable', `The file of ${sourceId} cannot be opened. Next: use another version or source, or leave it out and place the rest`)
+  if (!measured) throw new Unusable('source_unreadable', `The file of ${sourceId} cannot be opened`)
   return { clip: measured, node: canvas?.node }
 }
 
@@ -55,8 +55,8 @@ async function sourceOf(sourceId: string, { fps, projectId, signal }: Host): Pro
 function cut(sourceId: string, clip: TimelineClip, { sourceStartFrame: from = 0, sourceEndFrame }: Window): TimelineClip {
   const total = clip.frameCount
   const to = sourceEndFrame ?? (clip.type === 'image' ? from + total : total)
-  if (clip.type !== 'image' && (to > total || from >= total)) throw new Unusable('source_window_out_of_range', `${sourceId} has ${total} frames. Next: keep sourceStartFrame below ${total} and sourceEndFrame at most ${total}`)
-  if (to <= from) throw new Unusable('source_window_invalid', `sourceEndFrame ${to} is not after sourceStartFrame ${from}. Next: write a later sourceEndFrame`)
+  if (clip.type !== 'image' && (to > total || from >= total)) throw new Unusable('source_window_out_of_range', `${sourceId} has ${total} frames`, total)
+  if (to <= from) throw new Unusable('source_window_invalid', `sourceEndFrame ${to} is not after sourceStartFrame ${from}`)
   const length = to - from
   return clip.type === 'image' ? { ...clip, frameCount: length, endFrame: length } : { ...clip, offsetStartFrame: from, offsetEndFrame: total - to, endFrame: length }
 }

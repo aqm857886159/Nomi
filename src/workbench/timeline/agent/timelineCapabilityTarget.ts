@@ -16,11 +16,14 @@ import { useWorkbenchStore } from '../../workbenchStore'
 import { withFilmShape } from '../timelineCommit'
 import {
   applyTimelineOperations,
+  editTimeline,
   normalizeKernelTimeline,
   timelineRevision,
   validateTimeline,
+  type TimelineEditResult,
 } from '../kernel/timelineKernel'
-import { savedTrackType, type TimelineState, type TimelineTextClip, type TimelineTrack } from '../timelineTypes'
+import type { TimelineClip, TimelineState, TimelineTextClip } from '../timelineTypes'
+import { byStart, type Span } from '../kernel/timelineGeometry'
 import { resolveClipFraming } from '../clipFraming'
 import { isFramableClip } from '../framingTarget'
 import { resolveOverlayTransform } from '../textLayout'
@@ -31,8 +34,8 @@ import { runProposalUndoByChangeId } from '../../generationCanvas/agent/proposal
 import { planStoryboardTimeline } from '../../generationCanvas/agent/storyboardTimelinePlan'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
 import type { TimelineDiagnostic } from '../kernel/timelineInspect'
-import { resolveTimelinePlan } from './resolveTimelinePlan'
-import { timelineReceipt } from './timelineReceipt'
+import { resolveTimelinePlan, type ResolvedTimelinePlan } from './resolveTimelinePlan'
+import { timelineNotes, timelineReceipt } from './timelineReceipt'
 
 type JsonRecord = Record<string, unknown>
 
@@ -70,11 +73,10 @@ function assertExecutionCurrent(request: TimelineWriteTargetExecution): void {
   request.assertCurrent()
 }
 
-function compactClip(clip: TimelineTrack['clips'][number], trackId: string): JsonRecord {
+function compactClip(clip: TimelineClip): JsonRecord {
   return {
     id: clip.id,
     type: clip.type,
-    trackId,
     sourceNodeId: clip.sourceNodeId,
     label: clip.label,
     startFrame: clip.startFrame,
@@ -105,6 +107,16 @@ function compactTextClip(clip: TimelineTextClip): JsonRecord {
   }
 }
 
+/** 画面、声音、文字三列，各按先后排。图片和视频是同一条先后，不分轨。 */
+function contentsOf({ tracks, textClips }: TimelineState, shown: (item: Span) => boolean = () => true): JsonRecord {
+  const clips = tracks.flatMap((track) => track.clips).filter(shown).sort(byStart)
+  return {
+    pictures: clips.filter(({ type }) => type !== 'audio').map(compactClip),
+    sounds: clips.filter(({ type }) => type === 'audio').map(compactClip),
+    textClips: textClips.filter(shown).map(compactTextClip),
+  }
+}
+
 function projectTimeline(timeline: TimelineState): JsonRecord {
   const normalized = normalizeKernelTimeline(timeline)
   const validation = validateTimeline(normalized)
@@ -121,19 +133,9 @@ function projectTimeline(timeline: TimelineState): JsonRecord {
     durationFrames,
     valid: validation.ok,
     ...(validation.ok ? {} : { diagnostics: validation.diagnostics }),
-    tracks: normalized.tracks.map((track) => ({
-      id: track.id,
-      type: savedTrackType(track),
-      label: track.label,
-      clips: track.clips.map((clip) => compactClip(clip, track.id)),
-    })),
-    textClips: normalized.textClips.map(compactTextClip),
+    ...contentsOf(normalized),
     transitions: normalized.transitions ?? [],
   }
-}
-
-function intersects(startFrame: number, endFrame: number, rangeStart: number, rangeEnd: number): boolean {
-  return startFrame < rangeEnd && rangeStart < endFrame
 }
 
 function stableJson(value: unknown): string {
@@ -174,6 +176,24 @@ function projectTimelineDiff(diff: Readonly<{
   }
 }
 
+/**
+ * 一次报全：做到哪一步停下的，后面还有哪几步点了不存在的编号，一起说。
+ * 只查编号。位置要等前面的步骤做完才知道，不猜；编号要靠这一批前面的步骤才有的，也不算。
+ */
+function refusalsOf(operations: TimelineEditPlanInput['operations'], resolved: ResolvedTimelinePlan, result: TimelineEditResult): TimelineDiagnostic[] {
+  const first = resolved.ok || !result.ok ? result.diagnostics : resolved.diagnostics
+  if (first.every((entry) => entry.operationIndex === undefined)) return first
+  const from = result.ok ? 0 : result.steps.length + 1
+  const coming = new Set<unknown>(operations.flatMap((operation) => operation.kind === 'place' ? operation.items.flatMap((item) => item.clipId ?? [])
+    : operation.kind === 'split' ? operation.rightClipId ?? [] : operation.kind === 'text' && operation.action === 'add' ? operation.id : []))
+  const later = operations.flatMap((operation, operationIndex) => {
+    if (operationIndex < from || operation.kind === 'place' || Object.values(operation).flat().some((value) => coming.has(value))) return []
+    const { diagnostics } = editTimeline(result.previewTimeline, [operation.kind === 'replace' ? { kind: 'replace', clipId: operation.clipId, sourceStartFrame: 0 } : operation])
+    return diagnostics.flatMap((entry) => entry.code.endsWith('_not_found') ? [{ ...entry, operationIndex }] : [])
+  })
+  return [...first, ...later].sort((left, right) => (left.operationIndex ?? 0) - (right.operationIndex ?? 0))
+}
+
 /** 试算一份计划：来源照样真去查，时间轴一处不动。 */
 export async function previewTimelineEditPlan(plan: TimelineEditPlanInput, { projectId, signal }: { projectId: string; signal: AbortSignal }): Promise<JsonRecord> {
   const resolved = await resolveTimelinePlan(plan.operations, { projectId, fps: readWorkbenchTimeline().fps, signal })
@@ -182,19 +202,21 @@ export async function previewTimelineEditPlan(plan: TimelineEditPlanInput, { pro
     expectedRevision: plan.baseRevision,
     validateOnly: true,
   })
-  if (!resolved.ok && result.ok) Object.assign(result, { ok: false, diagnostics: resolved.diagnostics })
+  const ok = resolved.ok && result.ok
   return {
     operation: 'propose_edit_plan' as const,
     planId: plan.planId,
     summary: plan.summary,
-    ok: result.ok,
+    ok,
     validateOnly: true,
     baseRevision: plan.baseRevision,
     revision: result.revision,
     appliedOperationCount: result.appliedOperationCount,
-    diagnostics: result.diagnostics,
+    diagnostics: resolved.ok && result.ok
+      ? timelineNotes(base, resolved.operations, result).map((message) => ({ code: 'timeline_note', severity: 'warning' as const, path: 'timeline', message }))
+      : refusalsOf(plan.operations, resolved, result),
     diff: projectTimelineDiff(result.diff),
-    ...(result.ok ? { preview: projectTimeline(result.previewTimeline) } : {}),
+    ...(ok ? { preview: projectTimeline(result.previewTimeline) } : {}),
   }
 }
 
@@ -208,16 +230,7 @@ export function executeTimelineReadTarget(input: Exclude<TimelineReadInput, { op
     revision: timelineRevision(timeline),
     startFrame: input.startFrame,
     endFrame: input.endFrame,
-    tracks: timeline.tracks.map((track) => ({
-      id: track.id,
-      type: savedTrackType(track),
-      clips: track.clips
-        .filter((clip) => intersects(clip.startFrame, clip.endFrame, input.startFrame, input.endFrame))
-        .map((clip) => compactClip(clip, track.id)),
-    })),
-    textClips: timeline.textClips
-      .filter((clip) => intersects(clip.startFrame, clip.endFrame, input.startFrame, input.endFrame))
-      .map(compactTextClip),
+    ...contentsOf(timeline, (item) => item.startFrame < input.endFrame && input.startFrame < item.endFrame),
   }
 }
 
@@ -292,7 +305,7 @@ async function applyPlan(request: TimelineWriteTargetExecution & { input: Extrac
 
   const refused = (diagnostics: TimelineDiagnostic[], revision: string) => failure(input.operation, diagnostics[0]?.code ?? 'timeline_plan_invalid', revision, {
     planId: input.planId,
-    diagnostics: diagnostics.filter(({ severity }) => severity === 'error').map((entry) => ({ ...entry, message: `${operationName(input.operations, entry.operationIndex)}${entry.message.replace(/[.]?$/, '.')}` })),
+    diagnostics: diagnostics.map((entry) => ({ ...entry, message: `${operationName(input.operations, entry.operationIndex)}${entry.message.replace(/[.]?$/, '.')}` })),
   })
   const resolved = await resolveTimelinePlan(input.operations, { projectId, fps: ports.readTimeline().fps, signal: request.signal })
   // 查来源要等文件打开；这期间项目可能换了、时间轴可能被手改了，都以现在的为准再核一次。
@@ -301,13 +314,12 @@ async function applyPlan(request: TimelineWriteTargetExecution & { input: Extrac
   const result = applyTimelineOperations(base, resolved.ok ? resolved.operations : [], {
     expectedRevision: input.baseRevision,
   })
-  if (!result.ok) return refused(result.diagnostics, result.revision)
-  if (!resolved.ok) return refused(resolved.diagnostics, result.revision)
+  if (!resolved.ok || !result.ok) return refused(refusalsOf(input.operations, resolved, result), result.revision)
   const next = withFilmShape(base, result.timeline)
   const revision = timelineRevision(next)
 
   const { nodes, edges } = useGenerationCanvasStore.getState()
-  const receipt = timelineReceipt(base, next, resolved.operations, result.diagnostics, planStoryboardTimeline(nodes, edges).units.map((unit) => unit.nodeId))
+  const receipt = timelineReceipt(base, next, resolved.operations, result, planStoryboardTimeline(nodes, edges).units.map((unit) => unit.nodeId))
   const changeId = makeChangeId('timeline', request.receiptProposalId)
   const metadata: TimelineAgentUndoMetadata = {
     projectId,
