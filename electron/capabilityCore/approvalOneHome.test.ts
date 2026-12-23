@@ -253,9 +253,7 @@ async function externalReceipt(result: unknown, trust = false): Promise<string[]
         reply = { content: [{ type: 'text', text: denied.text }], isError: true, structuredContent: denied.structuredContent }
       } else if (!confirmation.confirmed || (!confirmation.receiptId && !confirmation.receiptToken)) {
         reply = {
-          content: [{ type: 'text', text: locale === 'en'
-            ? 'Not started: confirm this generation in the current client or in the single Nomi fallback card.'
-            : '未开始：请在当前客户端确认这次生成，或在唯一的 Nomi 兜底卡中确认。' }],
+          content: [{ type: 'text', text: desktopT('spend.confirmInClient', {}, locale) }],
           isError: true,
         }
       } else {
