@@ -1,0 +1,25 @@
+{
+  "name": "素材库素材做成时间轴片段（片段编号在这里发）",
+  "subject": "timeline.library-asset-clip",
+  "lifecycle": "project-data",
+  "authority_kind": "decision",
+  "trust_domain": "renderer",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "src/workbench/timeline/buildClipFromAssetRef.ts",
+    "symbol": "buildClipFromAssetRef"
+  },
+  "write_api": [
+    {
+      "path": "src/workbench/timeline/buildClipFromAssetRef.ts",
+      "symbol": "buildClipFromAssetRef"
+    }
+  ],
+  "forbidden_derivations": [],
+  "allowed_consumers": [
+    "src/workbench/timeline/addAssetToTimeline.ts"
+  ],
+  "since": "2026-12-22",
+  "notes": "合同 docs/fixes/2026-12-22-asset-clip-unique-id.root-cause.json：编号随机发，不收素材、类型、起始帧等任何输入，同一份素材放几次都各有各的编号。只管素材库这条路；画布节点、字幕、切分的编号不归这里。"
+}

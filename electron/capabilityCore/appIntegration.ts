@@ -55,6 +55,7 @@ import { createProductionActionHooks } from './appIntegrationProductionActions'
 import { installPendingSpendActions, pendingSpendDependencies, readInstalledPendingSpend } from './appIntegrationSpendConfirm'
 import { createCanvasShotRuns, followCanvasShotChange, installCanvasShotRuns, withdrawQueuedHandOvers } from './appIntegrationCanvasShot'
 import { CANVAS_SHOT_SETTLED_OP } from '../shared/canvas/canvasShotSettled'
+import { CANVAS_SHOTS_WITHDRAWN_OP } from '../shared/contracts/canvasHandOver'
 import { createCanvasHandOver } from './canvasHandOver'
 import { canvasProviderId, canvasTransportProviders, lazyCanvasTransport } from './canvasTransportProvider'
 import { quoteSpendLine } from '../spendQuote'
@@ -329,6 +330,7 @@ export async function startCapabilityCore(
       quote: (input) => ledgerShotPriceOf(quoteSpendLine(input).price),
       observe: observeSingleShotRun,
       notifySettled: (notice) => requestRenderer(CANVAS_SHOT_SETTLED_OP, notice, 60_000),
+      notifyWithdrawn: (notice) => requestRenderer(CANVAS_SHOTS_WITHDRAWN_OP, notice, 10_000),
     })
     installCanvasShotRuns(canvasShots)
     // 付费卡上点「生成」与「直接生成」档的策略共用这一台：把 Agent 那一次出价里的几镜交给画布（逐镜走上面那条画布单节点提交）。
