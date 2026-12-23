@@ -25,14 +25,13 @@ import { useGenerationCanvasStore } from '../generationCanvas/store/generationCa
 import { useGenerationFeedback } from '../observability/useGenerationFeedback'
 import { useWorkbenchStore } from '../workbenchStore'
 import { countArrangeableShots } from './arrangeableShots'
-import { clipSourceNode } from './clipSource'
 import { minTimelineScale, TIMELINE_MAX_SCALE } from './kernel/timelineGeometry'
 import { editTimeline } from './kernel/timelineKernel'
 import { useTimelineGestureActive } from './timelineGesture'
 import { computeTimelineDuration } from './timelineMath'
 import type { TimelineShortcutAction } from './timelineShortcuts'
 import type { TimelineClip } from './timelineTypes'
-import { useSpokenClipName, useTimelineClipName } from './useTimelineClipName'
+import { useClipSourceNode, useSpokenClipName, useTimelineClipName } from './useTimelineClipName'
 
 /** 28 见方一颗，灰掉的颜色写死成 ink-30：整块再乘一次透明度就看不清是什么了。 */
 const TOOL = 'text-nomi-ink-80 hover:bg-nomi-ink-05 disabled:pointer-events-none disabled:text-nomi-ink-30 disabled:opacity-100'
@@ -83,7 +82,7 @@ const Divider = () => <span className="mx-2 h-4 w-px flex-none bg-nomi-line" ari
 /** 选中的那一镜能重新生成；没生成出来的，就在这里说原因，旁边是「重新生成」。导入的素材两样都没有。 */
 function ShotSlot({ clip, selected, onRegenerate }: { clip: TimelineClip; selected: boolean; onRegenerate: (clipId: string) => void }): JSX.Element | null {
   const { t } = useTranslation()
-  const node = useGenerationCanvasStore((state) => clipSourceNode(clip, state.nodes))
+  const node = useClipSourceNode(clip)
   const name = useSpokenClipName()(useTimelineClipName(clip), true)
   const feedback = useGenerationFeedback(node)
   const failed = feedback?.phase === 'failed'

@@ -3,7 +3,8 @@ import { useTranslation } from 'react-i18next'
 import { NomiLoadingMark, WorkbenchButton } from '../../design'
 import { cn } from '../../utils/cn'
 import { formatStoryboardShotLabel } from '../generation/list/storyboardLabels'
-import { generateStoryboardShot } from '../creation/storyboard/exec/generateStoryboardShot'
+import { generateStoryboardShot } from '../creation/storyboard/exec/storyboardGenerateShot'
+import { selectStableCanvasNodes } from '../generationCanvas/store/canvasNodeProjection'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { useGenerationFeedback } from '../observability/useGenerationFeedback'
 import { useWorkbenchStore } from '../workbenchStore'
@@ -80,7 +81,7 @@ export function TimelineShotGaps({ track, height, onFailure }: { track: Timeline
   const scale = useWorkbenchStore((state) => state.timeline.scale)
   const tracks = useWorkbenchStore((state) => state.timeline.tracks)
   const designs = useWorkbenchStore((state) => state.storyboardDesignsByDocumentId)
-  const nodes = useGenerationCanvasStore((state) => state.nodes)
+  const nodes = useGenerationCanvasStore(selectStableCanvasNodes)
   const gaps = React.useMemo(() => missingShotGaps(track, tracks, designs, nodes), [designs, nodes, track, tracks])
   return <>{gaps.map((gap) => <ShotGap key={`${gap.designId}:${gap.shots[0]!.shotId}`} gap={gap} scale={scale} height={height} onFailure={onFailure} />)}</>
 }

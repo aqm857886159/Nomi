@@ -3,11 +3,9 @@ import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '../../utils/cn'
 import type { TimelineClipName } from '../generation/list/storyboardLabels'
-import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import type { GenerationFeedback } from '../observability/generationFeedback'
 import { useGenerationFeedback } from '../observability/useGenerationFeedback'
 import { useWorkbenchStore } from '../workbenchStore'
-import { clipSourceNode } from './clipSource'
 import { clipVisibleFrames, frameToPixel, pixelToFrame } from './kernel/timelineGeometry'
 import { buildSnapPoints, heldSnap, resolveSnap, pixelThresholdToFrames, snapLabel, type SnapResult } from './snapping'
 import type { TimelineClip as TimelineClipData } from './timelineTypes'
@@ -18,7 +16,7 @@ import { CLIP_HANDLES_MIN_WIDTH, fullClipName } from './timelineClipFace'
 import { TIMELINE_CLIP_LAYERS, TIMELINE_ROW_HEIGHT, TIMELINE_SEAM_ROW } from './timelinePanelBounds'
 import { useTimelineEditSession } from './timelineGesture'
 import { timelineTimecodePrecise } from './timelineTimecode'
-import { useSpokenClipName, useTimelineClipName } from './useTimelineClipName'
+import { useClipSourceNode, useSpokenClipName, useTimelineClipName } from './useTimelineClipName'
 
 type ClipHandleProps = {
   edge: 'left' | 'right'
@@ -361,7 +359,7 @@ function TimelineClip({ clip, transitionLaneRows = 0 }: TimelineClipProps): JSX.
   const duration = timelineTimecodePrecise(clipVisibleFrames(clip), fps)
   const sound = useClipSound(clip, fps)
   const spoken = useSpokenClipName()
-  const feedback = useGenerationFeedback(useGenerationCanvasStore((state) => clipSourceNode(clip, state.nodes)))
+  const feedback = useGenerationFeedback(useClipSourceNode(clip))
   const failure = feedback?.phase === 'failed' ? t('timelineEditor.toolbar.failed', { clip: spoken(name, true) }) : ''
   // 停上去：哪一镜、多长；全名；波形没读出来时说一声。
   const hint = [
