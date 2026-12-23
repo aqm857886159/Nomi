@@ -99,7 +99,7 @@ describe('系统剪贴板里的记号和画布是同一种，谁后复制归谁'
     const values = new Map<string, string>()
     return { getData: (type: string) => values.get(type) ?? '', setData: (type: string, value: string) => { values.set(type, value) } }
   }
-  const fire = (type: 'copy' | 'paste', data: ReturnType<typeof clipboard>) => {
+  const fire = (type: 'copy' | 'cut' | 'paste', data: ReturnType<typeof clipboard>) => {
     const event = new Event(type, { cancelable: true })
     Object.defineProperty(event, 'clipboardData', { value: data })
     window.dispatchEvent(event)
@@ -131,5 +131,19 @@ describe('系统剪贴板里的记号和画布是同一种，谁后复制归谁'
     const before = store().timeline
     expect(fire('paste', data)).toBe(false)
     expect(store().timeline).toBe(before)
+  })
+
+  it('最近一次按下不在时间轴：复制、剪切、粘贴都不认领', () => {
+    vi.mocked(surfaces.pressedInEditingArea).mockReturnValue(false)
+    const before = store().timeline
+    expect([fire('copy', clipboard()), fire('cut', clipboard()), fire('paste', clipboard())]).toEqual([false, false, false])
+    expect(store().timelineClipboard).toBeNull()
+    expect(store().timeline).toBe(before)
+  })
+
+  it('框选着文字：复制剪切让给文字', () => {
+    vi.spyOn(window, 'getSelection').mockReturnValue({ isCollapsed: false } as Selection)
+    expect([fire('copy', clipboard()), fire('cut', clipboard())]).toEqual([false, false])
+    expect(store().timelineClipboard).toBeNull()
   })
 })

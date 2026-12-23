@@ -314,7 +314,7 @@ export default function TimelinePanel({ density = 'compact', regionLabel, action
             ? { kind: 'track', trackId: track.dataset.trackId ?? '', frame: frameFromClientX(event.clientX) }
             : null
     if (target) setContextMenu({ target, x: event.clientX, y: event.clientY })
-  }, [])
+  }, [frameFromClientX])
   const handleRegenerate = React.useCallback((clipId: string) => {
     const clip = useWorkbenchStore.getState().timeline.tracks.flatMap((track) => track.clips).find((item) => item.id === clipId)
     const source = clip ? clipSource(clip) : null

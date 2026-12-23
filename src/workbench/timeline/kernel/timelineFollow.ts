@@ -1,3 +1,5 @@
+import { resolveTimelineTransitionFeedback } from '../timelineVisualFeedback'
+import { without } from './timelineClips'
 import type { TimelineClip, TimelineState, TimelineTextClip, TimelineTrack } from '../timelineTypes'
 import { byStart, lastEndOf, moveTo, type Span } from './timelineGeometry'
 import type { Notes } from './timelineInspect'
@@ -195,4 +197,13 @@ export function followShots(before: TimelineState, { after, time = (frame) => fr
   const transitions = after.transitions?.some((item) => gone(item.fromClipId) || gone(item.toClipId))
     ? after.transitions.filter((item) => !gone(item.fromClipId) && !gone(item.toClipId)) : after.transitions
   return { ...after, tracks, textClips, ...(transitions ? { transitions } : {}) }
+}
+
+/** 转场跟着接缝走：原来首尾相接、挪动后不再相接的转场一起删掉；本来就不成立的不碰。 */
+export function dropBrokenSeams(before: TimelineState, after: TimelineState): TimelineState {
+  if (!before.transitions?.length || !after.transitions) return after
+  const was = resolveTimelineTransitionFeedback(before.tracks, before.transitions)
+  const now = resolveTimelineTransitionFeedback(after.tracks, before.transitions)
+  const broken = new Set(before.transitions.filter((_transition, index) => was[index].connected && !now[index].connected))
+  return { ...after, transitions: without(after.transitions, (item) => broken.has(item)) }
 }

@@ -1,0 +1,70 @@
+import { trackForClipType, type TimelineClip, type TimelineState } from '../timelineTypes'
+import { allClipIds, freeId, refuse, requireClip, requireFrame, withTrackClips } from './timelineClips'
+import { dropBrokenSeams, followShots, itemsOf, shotsOf, shotUnder, type Item } from './timelineFollow'
+import { nearestLegalStart, withClipStartFrame, type Span } from './timelineGeometry'
+import type { Notes } from './timelineInspect'
+import { placeInOrder, type PlaceInOrder } from './timelineOrder'
+
+// 复制和粘贴。操作表在 timelineOperationRules.ts，这里只放它用的两个动作。
+
+/** 复制下来的那几段。画面按次序插；其余的记着跟哪一镜、差几帧，落单的记着比第一段晚几帧。剪掉原件以后也贴得出来。 */
+export type TimelineClipboard = {
+  /** 这几段原来占的那一截。 */
+  span: Span
+  pictures: PlaceInOrder['sequence']
+  riders: readonly { item: Item; shotId?: string; offset: number }[]
+}
+
+export function copyOf(timeline: TimelineState, ids: readonly string[]): TimelineClipboard | null {
+  const picked = itemsOf(timeline).filter((item) => ids.includes(item.id)).sort((left, right) => left.startFrame - right.startFrame)
+  if (picked.length === 0) return null
+  const shots = shotsOf(timeline)
+  const isShot = new Set(shots.all.map((shot) => shot.id))
+  const pictures = picked.filter((item): item is TimelineClip => isShot.has(item.id))
+  return {
+    span: { startFrame: picked[0].startFrame, endFrame: Math.max(...picked.map((item) => item.endFrame)) },
+    pictures: pictures.map((clip, index) => {
+      const next = pictures[index + 1]?.id
+      const seam = timeline.transitions?.find((item) => item.fromClipId === clip.id && item.toClipId === next)
+      if (!seam) return { clip }
+      const { fromClipId: _from, toClipId: _to, ...transition } = seam
+      return { clip, transition }
+    }),
+    riders: picked.filter((item) => !isShot.has(item.id)).map((item) => {
+      const shot = shotUnder(shots, item)
+      const owner = shot && pictures.some((clip) => clip.id === shot.id) ? shot : undefined
+      return { item, shotId: owner?.id, offset: item.startFrame - (owner ?? picked[0]).startFrame }
+    }),
+  }
+}
+
+/** 画面插进离 atFrame 最近的接缝、后面顺移；跟着一起复制的落在它那一镜的原位置，落单的落在 atFrame 起，被占就滑到最近的空位。 */
+export function paste(timeline: TimelineState, { pictures, riders }: TimelineClipboard, atFrame: number, notes: Notes): TimelineState {
+  requireFrame(atFrame, 'operation.atFrame')
+  const taken = allClipIds(timeline)
+  const renamed = new Map<string, string>()
+  const rename = (id: string) => {
+    const next = freeId(taken, `${id}-copy`)
+    taken.add(next)
+    renamed.set(id, next)
+    return next
+  }
+  const sequence = pictures.map(({ clip, transition }) => ({ clip: { ...clip, id: rename(clip.id) }, transition }))
+  let next = timeline
+  if (sequence.length > 0) {
+    const placed = placeInOrder(timeline, { sequence, startFrame: atFrame }, notes)
+    next = dropBrokenSeams(timeline, followShots(timeline, placed, notes))
+  }
+  for (const { item, shotId, offset } of riders) {
+    const from = shotId ? requireClip(next, renamed.get(shotId)!).clip.startFrame : atFrame
+    const length = item.endFrame - item.startFrame
+    const landing = (lane: readonly Span[]) => nearestLegalStart(lane, length, Math.max(0, from + offset))
+    if (!('type' in item)) {
+      next = { ...next, textClips: [...next.textClips, withClipStartFrame({ ...item, id: rename(item.id) }, landing(next.textClips))] }
+      continue
+    }
+    const track = trackForClipType(next, item.type) ?? refuse('track_not_found', 'operation.clipboard', `No track takes ${item.type} clips`)
+    next = withTrackClips(next, track.id, [...track.clips, withClipStartFrame({ ...item, id: rename(item.id) }, landing(track.clips))])
+  }
+  return next
+}

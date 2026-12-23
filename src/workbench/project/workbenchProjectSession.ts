@@ -24,7 +24,7 @@ export function restoreWorkbenchProjectPayload(payload: WorkbenchProjectPayload,
     payload.workbenchDocuments ?? (payload.workbenchDocument ? [payload.workbenchDocument] : []),
     payload.activeDocumentId ?? null,
   )
-  useWorkbenchStore.setState({ timelineHistory: createTimelineHistory(), detachedTimelineClips: {} })
+  useWorkbenchStore.setState({ timelineHistory: createTimelineHistory(), detachedTimelineClips: {}, timelineClipboard: null })
   useWorkbenchStore.getState().setTimeline(payload.timeline)
   useWorkbenchStore.getState().setCategories(payload.categories)
   // P4：恢复整套分镜方案映射。用 hydrateStoryboardDesigns（非 setStoryboardPlan）载入不标脏。

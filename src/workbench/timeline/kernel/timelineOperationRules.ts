@@ -6,10 +6,11 @@ import { isFramableClip } from '../framingTarget'
 import { trackAccepts, trackForClipType, type TimelineClip, type TimelineState, type TimelineTextClip, type TimelineTransition } from '../timelineTypes'
 import { resolveTimelineTransitionFeedback, type TimelineTransitionFeedbackReason } from '../timelineVisualFeedback'
 import { allClipIds, findClip, freeId, listed, refuse, requireClip, requireDelta, requireFrame, requireTrack, shiftClip, withClip, withTextClip, withTrackClips, withVisibleRange, without } from './timelineClips'
-import { closeTime, followShots, itemsOf, openTime, shotsOf, shotUnder, uncovered, type Item, type ShotsChanged } from './timelineFollow'
+import { closeTime, dropBrokenSeams, followShots, itemsOf, openTime, shotsOf, shotUnder, uncovered, type ShotsChanged } from './timelineFollow'
 import { blocksOf, lastEndOf, moveTo, nearestLegalStart, withClipStartFrame, type Span } from './timelineGeometry'
 import { isFrame, isInteger, type Notes } from './timelineInspect'
 import { frameBefore, insertInOrder, placeInOrder, reorder, type PlaceInOrder } from './timelineOrder'
+import { copyOf, paste, type TimelineClipboard } from './timelinePaste'
 
 // 每个操作怎么改时间轴，只在这一个文件里。界面、Agent、画布剪辑节点、采纳和对账都递操作进来，不自己算。
 
@@ -39,15 +40,6 @@ export type TimelineOperation = { [K in TimelineOperationKind]: OperationOf<K> }
 
 /** 镜头挪了位置或长短的操作交回 ShotsChanged，别的轨统一在 applyOperationRule 里跟；其余操作直接交回时间轴。换素材（replace）也直接交回：只许动那一镜自己。 */
 type Rule<K extends TimelineOperationKind> = (timeline: TimelineState, operation: OperationOf<K>, notes: Notes) => TimelineState | ShotsChanged
-
-/** 转场跟着接缝走：原来首尾相接、挪动后不再相接的转场一起删掉；本来就不成立的不碰。 */
-function dropBrokenSeams(before: TimelineState, after: TimelineState): TimelineState {
-  if (!before.transitions?.length || !after.transitions) return after
-  const was = resolveTimelineTransitionFeedback(before.tracks, before.transitions)
-  const now = resolveTimelineTransitionFeedback(after.tracks, before.transitions)
-  const broken = new Set(before.transitions.filter((_transition, index) => was[index].connected && !now[index].connected))
-  return { ...after, transitions: without(after.transitions, (item) => broken.has(item)) }
-}
 
 /** 成组拖动最多能挪多少：选中的不压到没选中的，也不越过 0。跟着选中镜头一起走的不算挡路。 */
 function clampShift(timeline: TimelineState, ids: ReadonlySet<string>, deltaFrame: number): number {
@@ -83,68 +75,6 @@ export function cutSideOperation(timeline: TimelineState, clipId: string, frame:
   if (!clip || frame <= clip.startFrame || frame >= clip.endFrame) return null
   const deltaFrame = frame - (side === 'left' ? clip.startFrame : clip.endFrame)
   return { kind: 'trim' as const, clipId, edge: side, deltaFrame, ripple: shotsOf(timeline).all.includes(clip) }
-}
-
-/** 复制下来的那几段。画面按次序插；其余的记着跟哪一镜、差几帧，落单的记着比第一段晚几帧。剪掉原件以后也贴得出来。 */
-export type TimelineClipboard = {
-  /** 这几段原来占的那一截。 */
-  span: Span
-  pictures: PlaceInOrder['sequence']
-  riders: readonly { item: Item; shotId?: string; offset: number }[]
-}
-
-export function copyOf(timeline: TimelineState, ids: readonly string[]): TimelineClipboard | null {
-  const picked = itemsOf(timeline).filter((item) => ids.includes(item.id)).sort((left, right) => left.startFrame - right.startFrame)
-  if (picked.length === 0) return null
-  const shots = shotsOf(timeline)
-  const isShot = new Set(shots.all.map((shot) => shot.id))
-  const pictures = picked.filter((item): item is TimelineClip => isShot.has(item.id))
-  return {
-    span: { startFrame: picked[0].startFrame, endFrame: Math.max(...picked.map((item) => item.endFrame)) },
-    pictures: pictures.map((clip, index) => {
-      const next = pictures[index + 1]?.id
-      const seam = timeline.transitions?.find((item) => item.fromClipId === clip.id && item.toClipId === next)
-      if (!seam) return { clip }
-      const { fromClipId: _from, toClipId: _to, ...transition } = seam
-      return { clip, transition }
-    }),
-    riders: picked.filter((item) => !isShot.has(item.id)).map((item) => {
-      const shot = shotUnder(shots, item)
-      const owner = shot && pictures.some((clip) => clip.id === shot.id) ? shot : undefined
-      return { item, shotId: owner?.id, offset: item.startFrame - (owner ?? picked[0]).startFrame }
-    }),
-  }
-}
-
-/** 画面插进离 atFrame 最近的接缝、后面顺移；跟着一起复制的落在它那一镜的原位置，落单的落在 atFrame 起，被占就滑到最近的空位。 */
-function paste(timeline: TimelineState, { pictures, riders }: TimelineClipboard, atFrame: number, notes: Notes): TimelineState {
-  requireFrame(atFrame, 'operation.atFrame')
-  const taken = allClipIds(timeline)
-  const renamed = new Map<string, string>()
-  const rename = (id: string) => {
-    const next = freeId(taken, `${id}-copy`)
-    taken.add(next)
-    renamed.set(id, next)
-    return next
-  }
-  const sequence = pictures.map(({ clip, transition }) => ({ clip: { ...clip, id: rename(clip.id) }, transition }))
-  let next = timeline
-  if (sequence.length > 0) {
-    const placed = placeInOrder(timeline, { sequence, startFrame: atFrame }, notes)
-    next = dropBrokenSeams(timeline, followShots(timeline, placed, notes))
-  }
-  for (const { item, shotId, offset } of riders) {
-    const from = shotId ? requireClip(next, renamed.get(shotId)!).clip.startFrame : atFrame
-    const length = item.endFrame - item.startFrame
-    const landing = (lane: readonly Span[]) => nearestLegalStart(lane, length, Math.max(0, from + offset))
-    if (!('type' in item)) {
-      next = { ...next, textClips: [...next.textClips, withClipStartFrame({ ...item, id: rename(item.id) }, landing(next.textClips))] }
-      continue
-    }
-    const track = trackForClipType(next, item.type) ?? refuse('track_not_found', 'operation.clipboard', `No track takes ${item.type} clips`)
-    next = withTrackClips(next, track.id, [...track.clips, withClipStartFrame({ ...item, id: rename(item.id) }, landing(track.clips))])
-  }
-  return next
 }
 
 function rippleLane<T extends { startFrame: number; endFrame: number }>(clips: T[], fromFrame: number, deltaFrame: number, path: string): T[] {

@@ -441,7 +441,10 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
   shiftTimelineClips: (ids, deltaFrame) => set(state => {
     const clipIds = stillThere(state.timelineHistory.gestureBase() ?? state.timeline, ids)
     const edit = commitTimelineEdit(state, [{ kind: 'shift', clipIds, deltaFrame }], { whileDragging: true })
-    return edit ? { ...edit, selectedTimelineClipIds: clipIds } : state
+    if (!edit) return state
+    // ⌥ 拖到一半松开：选中的副本随这一步没了，换回原来那几段。
+    const left = new Set(itemsOf(edit.timeline).map((item) => item.id))
+    return state.selectedTimelineClipIds.every((id) => left.has(id)) ? edit : { ...edit, selectedTimelineClipIds: clipIds }
   }),
   resizeTimelineClip: (clipId, edge, deltaFrame) => set(state => {
     const edit = commitTimelineEdit(state, [{ kind: 'trim', clipId, edge, deltaFrame }], { whileDragging: true })
