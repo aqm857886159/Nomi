@@ -205,7 +205,7 @@ try {
   const returnedAgain = await win.evaluate((id) => document.activeElement?.id === id, triggerId)
   check(returnedAgain, '③ 走「取消」钮关闭时焦点同样回到触发元素')
 
-  // ── 顺带：其它手写浮层的 Esc（同一个 useOverlayEscape 原语） ────────────────────
+  // ── 顺带：时间轴快捷键说明框的原生 Esc ────────────────────
   // 时间轴「快捷键」说明框：它自己就是那张教键盘的卡，此前偏偏不认 Esc。
   await clickOrFail(win.getByRole('button', { name: '预览', exact: true }).first(), '切到预览视图')
   await win.waitForTimeout(1200)
@@ -218,7 +218,7 @@ try {
   await screenshotSettled(win, { path: path.join(shotsDir, '04-timeline-shortcuts-open.png') })
   await win.keyboard.press('Escape')
   await expectAbsent(shortcuts, { provenBy: shortcutsProbe, message: '① 快捷键说明框按 Esc 后关闭' })
-  check(true, '① 顺带：时间轴「快捷键」说明框现在认 Esc（同一 useOverlayEscape 原语）')
+  check(true, '① 顺带：时间轴「快捷键」说明框现在认 Esc')
   await screenshotSettled(win, { path: path.join(shotsDir, '05-timeline-shortcuts-escaped.png') })
 
   console.log('\n—— 证据 ——')

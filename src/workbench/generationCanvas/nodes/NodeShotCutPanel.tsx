@@ -15,6 +15,7 @@ import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { IconAlertTriangle, IconX } from '@tabler/icons-react'
 import { useModalInputLayer } from '../../../design/modalInputLayer'
+import { NOMI_OVERLAY_Z_INDEX } from '../../../design/overlayLayers'
 import { cn } from '../../../utils/cn'
 import { getDesktopBridge } from '../../../desktop/bridge'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
@@ -56,6 +57,7 @@ export default function NodeShotCutPanel({ onFeedback, node, onClose }: Props): 
   useModalInputLayer(Boolean(canvasViewport), canvasViewport, {
     canHandle: () => canvasLayerMayHandleInput(() => true),
     onEscape: onClose,
+    priority: NOMI_OVERLAY_Z_INDEX.applicationModal,
   })
   const feedbackOwnerRef = React.useRef<string | null>(node.id)
   feedbackOwnerRef.current = node.id

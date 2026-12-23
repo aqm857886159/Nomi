@@ -32,7 +32,9 @@ function open(argv) {
     ...(values.title ? { NOMI_PR_TITLE: values.title } : {}),
   }
   const checks = ['push', 'merge'].map(stage => {
-    const result = spawnSync(process.execPath, [path.join(import.meta.dirname, 'check-pr-judgement.mjs'), `--stage=${stage}`], { env, stdio: 'inherit' })
+    const result = spawnSync(process.execPath, [path.join(import.meta.dirname, 'check-pr-judgement.mjs'), `--stage=${stage}`,
+      // 创建时还没有 PR 号，账本的 fixedInPr 填不出来；edit 时编号已有，照旧按合并档。
+      ...(operation === 'create' && stage === 'merge' ? ['--pr-number-pending'] : [])], { env, stdio: 'inherit' })
     if (result.error) throw result.error
     return result.status
   })

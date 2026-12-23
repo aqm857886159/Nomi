@@ -79,7 +79,6 @@
   "src/workbench/generationCanvas/nodes/director/panels/shotStrip/useShotFocusTag.test.ts": 4,
   "src/workbench/generationCanvas/nodes/mentionCandidates.test.ts": 5,
   "src/workbench/generationCanvas/nodes/NodePromptToolCluster.test.ts": 1,
-  "src/workbench/generationCanvas/nodes/promptTranslate.test.ts": 1,
   "src/workbench/generationCanvas/quickActions/deriveFromNode.run.test.ts": 1,
   "src/workbench/generationCanvas/quickActions/deriveFromNode.test.ts": 2,
   "src/workbench/generationCanvas/runner/catalogTaskResultParse.test.ts": 8,
