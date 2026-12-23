@@ -75,7 +75,7 @@ export function CanvasArrivalHint({ hint, onGo }: { hint: ArrivalHint; onGo: () 
       onClick={(event) => { event.stopPropagation(); onGo() }}
       onPointerDown={(event) => event.stopPropagation()}
       className={cn(
-        'absolute z-[9] inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full border border-nomi-line bg-nomi-paper px-3',
+        'absolute z-[9] inline-flex h-8 max-w-[calc(100%-32px)] items-center gap-1.5 rounded-full border border-nomi-line bg-nomi-paper px-3',
         'text-caption font-medium text-nomi-ink shadow-nomi-md cursor-pointer',
         'transition-[background] duration-nomi-fast ease-nomi-fast hover:bg-nomi-ink-05',
         side === 'right' && 'right-3 top-1/2 -translate-y-1/2',
@@ -84,9 +84,9 @@ export function CanvasArrivalHint({ hint, onGo }: { hint: ArrivalHint; onGo: () 
         side === 'down' && 'bottom-20 left-1/2 -translate-x-1/2',
       )}
     >
-      <span aria-hidden="true" className="size-1.5 rounded-full bg-nomi-accent" />
-      <span>{label}</span>
-      <Arrow size={14} stroke={1.6} aria-hidden="true" />
+      <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-nomi-accent" />
+      <span className="min-w-0 truncate">{label}</span>
+      <Arrow className="shrink-0" size={14} stroke={1.6} aria-hidden="true" />
     </button>
   )
 }
