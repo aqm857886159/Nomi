@@ -53,6 +53,19 @@ describe('clip node drag target', () => {
     expect(source).toMatchObject({ startFrame: 0, endFrame: 60, offsetStartFrame: 7, offsetEndFrame: 11 })
   })
 
+  it('names what is on the snap line now: the neighbour head, its tail after trading places, the head again on the way back', () => {
+    const state = timeline([clip('S1', 30, 150), clip('S2', 150, 270), clip('S3', 330, 450)], 500)
+    const lineAt = (desiredStartFrame: number) => {
+      const snap = resolveClipNodeDragTarget({ timeline: state, clipId: 'S1', desiredStartFrame, pxPerFrame: 1, snapping: true })?.snap
+      return snap ? [snap.frame, snap.point.clipName, snap.point.type] : null
+    }
+    expect([35, 148, 35].map(lineAt)).toEqual([
+      [150, 'S2', 'clipStart'],
+      [150, 'S2', 'clipEnd'],
+      [150, 'S2', 'clipStart'],
+    ])
+  })
+
   it('snaps an isolated clip back to the timeline origin', () => {
     const state = timeline([clip('solo', 120, 180)])
     const target = resolveClipNodeDragTarget({

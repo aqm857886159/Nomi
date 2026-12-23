@@ -107,11 +107,21 @@ describe('resolveSnap', () => {
 })
 
 describe('heldSnap', () => {
+  const pressed = timeline(0, [clip('a', 0, 90), clip('b', 90, 180)])
+  const options = { excludeClipIds: new Set(['a']) }
+  const snap = resolveSnap(92, buildSnapPoints(pressed, options), 8)
+
   it('片段的头或尾真停在那一帧才算吸住：换了位、被挡住就不亮线', () => {
-    const snap = resolveSnap(92, buildSnapPoints(timeline(0, [clip('a', 0, 90)])), 8)
-    expect(heldSnap(snap, 90, 150)).toBe(snap)
-    expect(heldSnap(snap, 30, 90)).toBe(snap)
-    expect(heldSnap(snap, 120, 180)).toBeNull()
-    expect(heldSnap(null, 90)).toBeNull()
+    expect(heldSnap(snap, [90, 180], pressed, options)?.frame).toBe(90)
+    expect(heldSnap(snap, [0, 90], pressed, options)?.frame).toBe(90)
+    expect(heldSnap(snap, [120, 210], pressed, options)).toBeNull()
+    expect(heldSnap(null, [90], pressed, options)).toBeNull()
+  })
+
+  it('写的是改完以后那一帧上是谁：没换位是后一段的头，换了位是它的尾，它走了就不亮', () => {
+    const nameAt = (after: TimelineState) => heldSnap(snap, [90, 180], after, options)?.point
+    expect(nameAt(pressed)).toMatchObject({ type: 'clipStart', clipName: 'b' })
+    expect(nameAt(timeline(0, [clip('b', 0, 90), clip('a', 90, 180)]))).toMatchObject({ type: 'clipEnd', clipName: 'b' })
+    expect(nameAt(timeline(0, [clip('a', 90, 180), clip('b', 180, 270)]))).toBeUndefined()
   })
 })

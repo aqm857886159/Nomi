@@ -309,11 +309,13 @@ describe('存盘和内存之间换算', () => {
 
 describe('改过之后存盘再载入', () => {
   // 固定种子的随机操作：内核让时间轴走得到的每个样子，都要存得下、读得回。
-  it('每一步都逐字段相同，图片轨和视频轨里不会混进对方', () => {
+  it('每一步都逐字段相同，图片轨和视频轨里不会混进对方，挪动不改总空位', () => {
     let seed = 7
     const pick = (count: number) => { seed = (seed * 16807) % 2147483647; return Math.floor((seed / 2147483647) * count) }
     let timeline = load(savedTimeline([savedClip('a', 0, 60), savedClip('b', 70, 130)]))
     const accepted = new Map<string, number>()
+    const endOf = (clipId: string) => Math.max(...timeline.tracks.find((track) => track.clips.some((item) => item.id === clipId))!.clips.map((item) => item.endFrame))
+    let movesChecked = 0
     for (let step = 0; step < 400; step += 1) {
       const clips = timeline.tracks.flatMap((track) => track.clips)
       const clip = clips[pick(clips.length)]
@@ -331,17 +333,24 @@ describe('改过之后存盘再载入', () => {
         ...(clips.length > 6 ? [{ kind: 'remove', clipIds: [clip.id], ripple: Boolean(pick(2)) } as const] : []),
       ]
       const operation = operations[pick(operations.length)]
+      const endBefore = endOf(clip.id)
       const result = editTimeline(timeline, [operation])
       if (!result.ok) continue
       const name = operation.kind === 'text' ? `text ${operation.action}` : operation.kind
       accepted.set(name, (accepted.get(name) ?? 0) + 1)
       timeline = result.timeline
+      // 段长不变，片尾就等于总空位。最后一段自己定片尾，挪它不算。
+      if (operation.kind === 'move' && clip.endFrame < endBefore) {
+        expect(endOf(clip.id)).toBe(endBefore)
+        movesChecked += 1
+      }
       expect(load(saveTimeline(timeline, null))).toEqual(timeline)
       expect(timeline.tracks.map((track) => [...new Set(track.clips.map((item) => item.type))])).toEqual([['image'], ['video'], ['audio']])
     }
     // 每种操作都真的做成过几次，不是一路被拒绝
     expect([...accepted.keys()].sort()).toEqual(['duplicate', 'move', 'place', 'remove', 'shift', 'split', 'text add', 'text time', 'trim'])
     expect(Math.min(...accepted.values())).toBeGreaterThan(5)
+    expect(movesChecked).toBeGreaterThan(20)
   })
 })
 

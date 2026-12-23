@@ -18,7 +18,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { stationTimeout } from './_station-budget.mjs'
 import { buildWorld } from './_world.mjs'
-import { uiText } from './full-walk/invariants.mjs'
+import { uiText, uiTextWith } from './full-walk/invariants.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
 import { expectAbsent, proveProbe } from './_assert.mjs'
 
@@ -37,8 +37,10 @@ const SCRUB_ROUNDS = 10
 const SHAPES = {
   'edge-long': [[0, 150], [150, 450]],
   'edge-when': [[0, 30], [30, 330], [330, 480], [480, 630]],
+  'edge-min': [[0, 30], [30, 330]],
   'gap-line': [[0, 120], [120, 240], [300, 420]],
   'line-true': [[0, 150], [150, 450], [450, 600]],
+  'line-name': [[30, 150], [150, 270], [330, 450]],
 }
 const spansOf = (point) => SHAPES[point] ?? Array.from({ length: CLIP_COUNT }, (_, index) => [index * CLIP_FRAMES, (index + 1) * CLIP_FRAMES])
 
@@ -177,12 +179,13 @@ async function dragClip(kit, index, dxPx, { watchCapture = false, midSample = nu
 }
 
 /** 按住一段，一个像素一个像素推出去，再原路推回来：每次换位发生在推了多少像素的时候。 */
-async function pushAndBack(kit, index, dxPx) {
+async function pushAndBack(kit, index, dxPx, { free = false } = {}) {
   const b = await kit.box(kit.clipLoc(index))
   const from = kit.center(b)
   const orderNow = () => kit.panel.locator('[data-testid="timeline-clip"]').evaluateAll((nodes) => nodes.map((node) => [node.dataset.clipId, node.getBoundingClientRect().x]).sort((a, c) => a[1] - c[1]).map(([id]) => id).join())
   await kit.win.mouse.move(from.x, from.y)
   await kit.win.mouse.down()
+  if (free) await kit.win.keyboard.down('Shift') // 按住 Shift 拖，不吸附
   const turns = { out: [], back: [] }
   let last = await orderNow()
   const step = Math.sign(dxPx)
@@ -196,6 +199,7 @@ async function pushAndBack(kit, index, dxPx) {
   await panelShot(kit, `push-${index}-far`)
   for (let px = dxPx - step; px * step >= 0; px -= step) await push('back', px)
   await kit.win.mouse.up()
+  if (free) await kit.win.keyboard.up('Shift')
   await kit.win.waitForTimeout(250)
   return turns
 }
@@ -493,6 +497,24 @@ const points = {
     await panelShot(kit, 'release')
     record('line-true', '短的拖过长的：线亮着时片段一定停在线上', lit.some((off) => off !== null) && lit.every((off) => off === null || off < 1.5), { offBy: lit, order: await visualOrder(kit) })
   },
+  async 'line-name'(kit) {
+    // 线上的字说的是那一帧上现在是谁：没换位是「S2头」，换了位那里成了 S2 的尾，推回来又是「S2头」。
+    const ppf = await kit.pxPerFrame(1)
+    const guide = kit.panel.locator('.workbench-timeline__snap-guide')
+    const from = kit.center(await kit.box(kit.clipLoc(1)))
+    const said = []
+    await kit.win.mouse.move(from.x, from.y)
+    await kit.win.mouse.down()
+    for (const [name, px] of [['before', 5], ['swapped', 120 * ppf - 3], ['back', 5]]) {
+      await kit.win.mouse.move(from.x + px, from.y, { steps: 12 })
+      await kit.win.waitForTimeout(120)
+      said.push(await guide.count() ? (await guide.innerText()).trim() : null)
+      await panelShot(kit, name)
+    }
+    await kit.win.mouse.up()
+    const name = (edge) => uiTextWith(LOCALE === 'en' ? 'en' : 'zh-CN', `timelineEditor.snap.${edge}`, { clip: 'S2' })
+    record('line-name', '换位前写 S2 的头，换位后写 S2 的尾，推回来又写 S2 的头', said.join() === [name('clipStart'), name('clipEnd'), name('clipStart')].join(), { said })
+  },
   async 'edge-when'(kit) {
     // 轻轻挪一点不换位；推过去只换一次，原路推回来也只换一次。10 秒的往左推 1 秒的，5 秒的往右推 5 秒的。
     const ppf = await kit.pxPerFrame(2)
@@ -501,6 +523,22 @@ const points = {
     const once = (turns) => turns.out.length === 1 && turns.back.length === 1
     record('edge-when', '推过去换一次、推回来换一次', once(long) && once(equal), { ppf, long, equal })
     record('edge-when', '推 10 像素以内不换位', Math.min(...long.out, ...equal.out) > 10, { long: long.out[0], equal: equal.out[0] })
+  },
+  async 'edge-min'(kit) {
+    // 最容易误换的样子：时间轴缩到最小，邻居只有 1 秒，再加上按住 Shift 不吸附。量换位在第几个像素。
+    let ppf = await kit.pxPerFrame(2)
+    for (let press = 0; press < 20; press += 1) {
+      await kit.win.keyboard.press('-')
+      await kit.win.waitForTimeout(120)
+      const next = await kit.pxPerFrame(2)
+      if (Math.abs(next - ppf) < 0.001) break
+      ppf = next
+    }
+    const snapped = await pushAndBack(kit, 2, -Math.round(29 * ppf + 8))
+    const free = await pushAndBack(kit, 2, -Math.round(29 * ppf + 8), { free: true })
+    const once = (turns) => turns.out.length === 1 && turns.back.length === 1
+    record('edge-min', '缩到最小、邻居 1 秒：推过去换一次、推回来换一次，吸不吸附都一样', once(snapped) && once(free), { ppf, ppfAfter: await kit.pxPerFrame(2), snapped, free })
+    record('edge-min', '手抖 3 像素以内不换位', Math.min(...snapped.out, ...free.out) > 3, { snapped: snapped.out[0], free: free.out[0] })
   },
   async switch(kit) {
     // 预览页与生成页各有一个时间轴面板、共用一份缩放：切过去必须按那边的宽度重新适配（内容占满视口，不是停在预览页那份比例）。
@@ -573,7 +611,7 @@ const points = {
   },
 }
 
-const order = ['3.2b', '3.2c', '3.2+', '3.2+left', '3.3', 'handle', 'seam', 'zoom', 'switch', '3.4', 'seam-row', 'ins-after4', 'ins-pastend', 'ins-gap', 'snap-swap', 'edge-long', 'gap-line', 'line-true', 'edge-when', 'trans-orphan']
+const order = ['3.2b', '3.2c', '3.2+', '3.2+left', '3.3', 'handle', 'seam', 'zoom', 'switch', '3.4', 'seam-row', 'ins-after4', 'ins-pastend', 'ins-gap', 'snap-swap', 'edge-long', 'gap-line', 'line-true', 'line-name', 'edge-when', 'edge-min', 'trans-orphan']
 for (const point of order) {
   if (!wanted(point)) continue
   try {

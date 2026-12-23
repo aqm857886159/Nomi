@@ -99,11 +99,11 @@ function TimelineClip({ clip, transitionLaneRows = 0 }: TimelineClipProps): JSX.
           const store = useWorkbenchStore.getState()
           const { scale: scaleNow } = store.timeline
           let deltaFrame = Math.round((moveEvent.clientX - startX) / scaleNow)
-          const points = buildSnapPoints(pressed, { excludeClipIds: new Set([clip.id]), playheadFrame: store.timelinePlayheadFrame })
-          const snap = moveEvent.shiftKey ? null : resolveSnap(trim.from + deltaFrame, points, pixelThresholdToFrames(scaleNow))
+          const targets = { excludeClipIds: new Set([clip.id]), playheadFrame: store.timelinePlayheadFrame }
+          const snap = moveEvent.shiftKey ? null : resolveSnap(trim.from + deltaFrame, buildSnapPoints(pressed, targets), pixelThresholdToFrames(scaleNow))
           if (snap) deltaFrame = snap.frame - trim.from
           store.resizeTimelineClip(clip.id, edge, deltaFrame)
-          applySnapGuide(heldSnap(snap, clipNow(clip)[EDGE_FIELD[edge]]))
+          applySnapGuide(heldSnap(snap, [clipNow(clip)[EDGE_FIELD[edge]]], useWorkbenchStore.getState().timeline, targets))
           if (deltaFrame !== 0) setTrimming(trim)
         },
         onEnd: () => {
@@ -150,9 +150,10 @@ function TimelineClip({ clip, transitionLaneRows = 0 }: TimelineClipProps): JSX.
           const { scale: scaleNow } = now.timeline
           let desiredStart = Math.max(0, clip.startFrame + Math.round((moveEvent.clientX - startX) / scaleNow))
           let guide: SnapResult | null = null
+          // 排除整个选区（成组同速平移，不互相吸附）
+          const targets = { excludeClipIds: selectionSet, playheadFrame: now.timelinePlayheadFrame }
           if (!moveEvent.shiftKey) {
-            // 排除整个选区（成组同速平移，不互相吸附）
-            const points = buildSnapPoints(pressed, { excludeClipIds: selectionSet, playheadFrame: now.timelinePlayheadFrame })
+            const points = buildSnapPoints(pressed, targets)
             const threshold = pixelThresholdToFrames(scaleNow)
             const snapStart = resolveSnap(desiredStart, points, threshold)
             const snapEnd = resolveSnap(desiredStart + length, points, threshold)
@@ -168,7 +169,7 @@ function TimelineClip({ clip, transitionLaneRows = 0 }: TimelineClipProps): JSX.
           if (selection.length > 1) now.shiftTimelineClips(selection, desiredStart - clip.startFrame)
           else now.dragTimelineClipTo(clip.id, desiredStart)
           const { startFrame, endFrame } = clipNow(clip)
-          applySnapGuide(heldSnap(guide, startFrame, endFrame))
+          applySnapGuide(heldSnap(guide, [startFrame, endFrame], useWorkbenchStore.getState().timeline, targets))
         },
         // 被系统打断：没有 click 会跟来，别让「刚拖过」的标记吞掉用户下一次真点击。
         onCancel: () => { didDragRef.current = false },
