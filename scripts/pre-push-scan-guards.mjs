@@ -43,6 +43,8 @@ export const SCAN_GUARDS = Object.freeze([
   { file: 'scripts/asset-file-owner.node-test.mjs', roots: ['src/workbench/generationCanvas/nodes/versionCards'], files: ['eslint.config.mjs', 'src/workbench/assets/assetFileDeletion.ts', 'src/workbench/assets/removeAssetVersion.ts', 'src/workbench/assets/assetResultMutation.ts'] }, // 两种桥删除及版本面间接绕法片段必须报错，真实owner必须通过
   // 2026-11-22：走查启动器手传目录的冻结名单对账；遍历 tests / scripts / evals 找名单外手传目录的走查启动调用（<2 秒）。
   { file: 'tests/ux/launcherDirs.test.mjs', roots: ['tests', 'scripts', 'evals'], files: ['tests/ux/not-yet-migrated/launcherDirs.json'] },
+  // 时间轴内核新增拒绝码而失败记录的词表没跟上，推送前就红（<2 秒）。
+  { file: 'electron/shared/agentLane/timelineFailureRecord.test.ts', roots: ['src/workbench/timeline/kernel'] },
   { file: 'scripts/typecheck.node-test.mjs', roots: ['scripts'], exts: '*' }, // tsc 启动只归统一入口；新增文件也必须检查（<1 秒）。
   { file: 'scripts/ci-external-download-cache.node-test.mjs', roots: ['.github/workflows', '.github/actions/cache-external-downloads'], exts: '*', files: ['package.json', 'pnpm-lock.yaml'] }, // node 批次：新增工作流也必须先恢复外部二进制缓存（<1 秒）。
   // 2026-11-12：模型能力表（docs/models/capabilities/*.md）与档案双向对账；新增一张表或改任一档案都要推送前就跑（<1 秒）。

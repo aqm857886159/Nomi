@@ -633,7 +633,7 @@ try {
     const record = await persisted()
     const timeline = record?.payload?.timeline ?? record?.timeline ?? {}
     return (timeline.textClips ?? []).map((clip) => clip.text)
-  }, { message: '改完的字幕必须真的落盘', timeout: 30_000 }).toContain(CAPTION_TEXT)
+  }, { message: '改完的字幕必须真的落盘', timeout: stationTimeout({ operations: 1 }) }).toContain(CAPTION_TEXT)
   await walk.snap('13-timeline-caption-applied')
   note('时间轴改动：不先问，字幕真的落盘')
 

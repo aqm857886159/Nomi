@@ -42,6 +42,26 @@ const STATUS_TONE: Record<string, string> = {
   'output-denied': 'text-nomi-danger',
 }
 
+// 回执行尾的文字钮。`<details>` 的 summary 里点它会连带把展开体折起来（浏览器默认行为）；
+// 用户按的是「查看 / 撤销」不是「收起」，所以两件事分开。
+function ReceiptAction({ label, onPress, view }: { label: string; onPress: () => void; view?: boolean }): JSX.Element {
+  return (
+    <WorkbenchButton
+      variant="text"
+      size="xs"
+      className="font-normal text-nomi-accent hover:text-nomi-accent"
+      data-v4-receipt-view={view ? 'true' : undefined}
+      onClick={(event) => {
+        event.preventDefault()
+        event.stopPropagation()
+        onPress()
+      }}
+    >
+      {label}
+    </WorkbenchButton>
+  )
+}
+
 export function V4ToolReceipt({
   receipt,
   statusLabel,
@@ -76,35 +96,8 @@ export function V4ToolReceipt({
       <span className={cn('flex shrink-0 items-center gap-1 text-micro', tone)}>
         {receipt.answered ? <IconCheck size={12} aria-hidden="true" /> : <ToolStatusIcon status={receipt.status} />}
         {receipt.trailing ?? statusLabel}
-        {receipt.jumpable && viewLabel ? (
-          <button
-            type="button"
-            className="text-nomi-accent"
-            data-v4-receipt-view="true"
-            onClick={(event) => {
-              event.preventDefault()
-              event.stopPropagation()
-              onView?.()
-            }}
-          >
-            {viewLabel}
-          </button>
-        ) : null}
-        {receipt.undoable && undoLabel ? (
-          // `<details>` 的 summary 里点这个钮会连带把展开体折起来——那是浏览器默认行为，
-          // 不是 bug，但用户按的是「撤销」不是「收起」。stopPropagation 把两件事分开。
-          <button
-            type="button"
-            className="text-nomi-accent"
-            onClick={(event) => {
-              event.preventDefault()
-              event.stopPropagation()
-              onUndo?.()
-            }}
-          >
-            {undoLabel}
-          </button>
-        ) : null}
+        {receipt.jumpable && viewLabel ? <ReceiptAction label={viewLabel} onPress={() => onView?.()} view /> : null}
+        {receipt.undoable && undoLabel ? <ReceiptAction label={undoLabel} onPress={() => onUndo?.()} /> : null}
         {/* › 只在有展开体时出现：没有内容可看的行不该给用户一个空按钮。 */}
         {expandable ? (
           <IconChevronRight

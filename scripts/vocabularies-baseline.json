@@ -80,85 +80,6 @@
   "registered": [
     {
       "members": [
-        "capability_authority_invalid",
-        "capability_cancelled",
-        "capability_execution_failed",
-        "capability_input_invalid",
-        "capability_receipt_unresolved",
-        "capability_surface_unavailable",
-        "capability_target_stale",
-        "capability_timeout",
-        "capability_unsupported",
-        "clip_not_found",
-        "document_position_unavailable",
-        "generation_input_invalid",
-        "generation_provider_unavailable",
-        "generation_surface_unavailable",
-        "move_overlap",
-        "plan_id_conflict",
-        "project_scope_required",
-        "skill_invalid",
-        "stale_revision",
-        "surface_port_stale",
-        "surface_port_suspended",
-        "surface_port_unavailable",
-        "text_clip_not_found",
-        "timeline_plan_invalid",
-        "tool_arguments_invalid",
-        "tool_execution_failed",
-        "tool_retry_stopped",
-        "tool_timed_out",
-        "undo_conflict",
-        "undo_stale_revision",
-        "undo_token_invalid",
-        "wrong_verb"
-      ],
-      "reason": "能力失败投影的闭合键集：PROJECTION_SPECS 用 `satisfies Record<CapabilityProjectedCode, …>` 逼每个码都必须有 modelMessage / nextAction / recoveryAction，漏一个码在 TS 编译期就红（源头无错）。它是「哪些码有投影」的唯一声明，渲染层文案表与 MCP 文案表都 `satisfies` 同一个联合；这些码本身分属传输 / 时间轴 / 文稿 / lane 各域的线上码，本联合不新增码，只声明投影覆盖面，所以不能复用任何单一域的 owner。",
-      "site": "electron/shared/agentCapabilities/capabilityErrorProjection.ts::type:CapabilityProjectedCode/type-union"
-    },
-    {
-      "members": [
-        "appendNodeRun",
-        "applyRunOutcome",
-        "dismissNodeError",
-        "holdRunOutcome",
-        "setNodeProgress",
-        "setNodeStatus",
-        "trackNodeRun"
-      ],
-      "reason": "RunStateWriters 是画布 writeBoundary 编译期闭集锁，确保 fact:run 运行态写口集合固定、禁止新增脱离 nodeRunOutcome 运行记录投影的展示旁路（如已删除的 setNodeRecoveryPresentation）。",
-      "site": "src/workbench/generationCanvas/events/canvasWriteBoundary.ts::type:RunStateWriters/type-union"
-    },
-    {
-      "members": [
-        "canvas",
-        "list-detail"
-      ],
-      "reason": "NodeStageHost 标识共享节点舞台 NodeStageSurface 的挂载宿主（React Flow 画布反向缩放浮条宿主 canvas 与列表大详情 600px 内联同轴宿主 list-detail），与顶栏视图切换词表 [canvas | list] 及生成框宿主 [canvas | inline | modal] 语义不同。",
-      "site": "src/workbench/generationCanvas/nodes/nodeStageHostContext.ts::type:NodeStageHost/type-union"
-    },
-    {
-      "members": [
-        "canvas-only",
-        "shared-stage"
-      ],
-      "reason": "NodeSurfaceStageMode 是编译期穷尽契约 NODE_SURFACE_CONTRACTS 的唯一舞台策略词表：shared-stage 表示画布与列表大详情共用 NodeStageSurface，canvas-only 表示多节点空间工具在列表大详情显式给出直达画布入口。",
-      "site": "src/workbench/generationCanvas/nodes/nodeSurfaceContract.ts::type:NodeSurfaceStageMode/type-union"
-    },
-    {
-      "members": [
-        "first_generation_succeeded",
-        "key_submitted",
-        "prompt_shown",
-        "setup_opened",
-        "verify_failed",
-        "verify_succeeded"
-      ],
-      "reason": "新手模型接入漏斗（onboarding.step）的唯一跨端闭合步骤词表，由渲染层引导入口、主进程遥测白名单与 intake-radar 聚合共用；它度量激活漏斗离散节点，与后台任务或适配器运行生命周期状态机语义不同。",
-      "site": "electron/shared/contracts/telemetry.ts::variable:ONBOARDING_STEPS/as-const"
-    },
-    {
-      "members": [
         "completed",
         "prepared",
         "verified"
@@ -254,16 +175,6 @@
       ],
       "reason": "执行器**自己抛得出**的失败档，不是线上放行清单：它是端口码的真子集（没有 surface_port_* / project_* 这些由更外层判定的码），把它 spread 成全集等于声称执行器会抛它抛不出的码。同文件的 PASSTHROUGH_CODES 才是放行清单，已经 spread owner。",
       "site": "electron/capabilityCore/capabilityExecutorRegistry.ts::type:CapabilityExecutionErrorCode/type-union"
-    },
-    {
-      "members": [
-        "cancelled",
-        "draft",
-        "sealed",
-        "submitted"
-      ],
-      "reason": "GenerationOperationState 是语义生成计划从 draft、sealed 到 submitted 或 cancelled 的导出状态合同；GenerationOperationStore 以它为接口，ProductionGenerationPlan.state 只是持久化适配投影，必须复用该 named owner。（2026-09-22 总合并：main 把这份类型抽到 generationOperationTypes.ts，成员与语义一字未改，只是搬家。）",
-      "site": "electron/shared/contracts/productionRunTypes.ts::type:GenerationOperationState/type-union"
     },
     {
       "members": [
@@ -658,6 +569,44 @@
     },
     {
       "members": [
+        "capability_authority_invalid",
+        "capability_cancelled",
+        "capability_execution_failed",
+        "capability_input_invalid",
+        "capability_receipt_unresolved",
+        "capability_surface_unavailable",
+        "capability_target_stale",
+        "capability_timeout",
+        "capability_unsupported",
+        "clip_not_found",
+        "document_position_unavailable",
+        "generation_input_invalid",
+        "generation_provider_unavailable",
+        "generation_surface_unavailable",
+        "move_overlap",
+        "plan_id_conflict",
+        "project_scope_required",
+        "skill_invalid",
+        "stale_revision",
+        "surface_port_stale",
+        "surface_port_suspended",
+        "surface_port_unavailable",
+        "text_clip_not_found",
+        "timeline_plan_invalid",
+        "tool_arguments_invalid",
+        "tool_execution_failed",
+        "tool_retry_stopped",
+        "tool_timed_out",
+        "undo_conflict",
+        "undo_stale_revision",
+        "undo_token_invalid",
+        "wrong_verb"
+      ],
+      "reason": "能力失败投影的闭合键集：PROJECTION_SPECS 用 `satisfies Record<CapabilityProjectedCode, …>` 逼每个码都必须有 modelMessage / nextAction / recoveryAction，漏一个码在 TS 编译期就红（源头无错）。它是「哪些码有投影」的唯一声明，渲染层文案表与 MCP 文案表都 `satisfies` 同一个联合；这些码本身分属传输 / 时间轴 / 文稿 / lane 各域的线上码，本联合不新增码，只声明投影覆盖面，所以不能复用任何单一域的 owner。",
+      "site": "electron/shared/agentCapabilities/capabilityErrorProjection.ts::type:CapabilityProjectedCode/type-union"
+    },
+    {
+      "members": [
         "found",
         "not_found"
       ],
@@ -695,6 +644,17 @@
       ],
       "reason": "ProductionRun 账本域的产物评审业务合同（approved / changes_requested / rejected），描述关卡产物的人工裁决，不等同于通用后台任务态。改为同文件 as-const 元组单源后 ArtifactReviewDecision 由它 derive。",
       "site": "electron/shared/agentCapabilities/productionRun.ts::variable:ARTIFACT_REVIEW_DECISIONS/as-const"
+    },
+    {
+      "members": [
+        "complete",
+        "failed",
+        "no_audio",
+        "partial",
+        "untranscribed"
+      ],
+      "reason": "Canonical transcript honesty state machine shared by electron/video/understanding.ts, transcriptCache.ts, and transcript.read capability/MCP projections (docs/plan/2026-12-13-e-edit-slice2b-transcript.md): distinguishes silent media (no_audio), missing cache (untranscribed), untimed/truncated text (partial), failed ASR, and verified timed transcripts (complete).",
+      "site": "electron/shared/agentCapabilities/transcriptRead.ts::variable:transcriptStatusSchema/z.enum"
     },
     {
       "members": [
@@ -760,36 +720,6 @@
     },
     {
       "members": [
-        "agent_lane_approval_missing",
-        "agent_lane_bridge_absent",
-        "agent_lane_busy_running",
-        "agent_lane_closed",
-        "agent_lane_conversation_exists",
-        "agent_lane_conversation_in_use",
-        "agent_lane_conversation_missing",
-        "agent_lane_disposed",
-        "agent_lane_execute_failed",
-        "agent_lane_input_cancelled",
-        "agent_lane_input_reference_invalid",
-        "agent_lane_invalid_command",
-        "agent_lane_model_unconfigured",
-        "agent_lane_opening",
-        "agent_lane_original_media_unavailable",
-        "agent_lane_owner_mismatch",
-        "agent_lane_provider_error",
-        "agent_lane_request_duplicate",
-        "agent_lane_workspace_stale",
-        "agent_skill_unavailable",
-        "agent_skill_version_changed",
-        "project_agent_unavailable",
-        "project_binding_stale",
-        "project_identity_unavailable"
-      ],
-      "reason": "Canonical lane error codes shared by IPC and renderer translations, including cancelled admissions, invalid original-input references, unavailable replay media and changed skill versions. Consumers import this owner.",
-      "site": "electron/shared/observability/errorTaxonomyDomains.ts::variable:LANE_ERROR_CODES/as-const"
-    },
-    {
-      "members": [
         "aborted",
         "deferred",
         "error",
@@ -800,6 +730,55 @@
       ],
       "reason": "Pi runtime 端口/快照协议的结果词表（aborted / deferred / error / length / pending / stop / toolUse），描述 turn、tool 或 stop reason 的协议语义。",
       "site": "electron/shared/agentLane/legacyPiSnapshot.mts::variable:message/property:stopReason/z.enum"
+    },
+    {
+      "members": [
+        "capability_target_stale",
+        "clip_audio_fade_invalid",
+        "clip_audio_fade_overlap",
+        "clip_audio_gain_invalid",
+        "clip_audio_unsupported",
+        "clip_framing_invalid",
+        "clip_framing_unsupported",
+        "clip_id_duplicate",
+        "clip_not_found",
+        "clips_overlap",
+        "end_frame_invalid",
+        "move_overlap",
+        "operation_delta_invalid",
+        "operation_frame_invalid",
+        "place_occupied",
+        "plan_id_conflict",
+        "project_scope_required",
+        "remove_ids_required",
+        "ripple_before_zero",
+        "ripple_inside_clip",
+        "ripple_overlap",
+        "sound_outlasts_picture",
+        "source_window_invalid",
+        "source_window_out_of_range",
+        "source_window_overlap",
+        "source_window_unsupported",
+        "split_id_conflict",
+        "split_out_of_range",
+        "stale_revision",
+        "surface_port_unavailable",
+        "text_clip_not_found",
+        "text_id_conflict",
+        "text_layout_invalid",
+        "text_time_invalid",
+        "timeline_plan_invalid",
+        "track_not_found",
+        "track_type_mismatch",
+        "transition_duration_invalid",
+        "transition_type_required",
+        "undo_conflict",
+        "undo_stale_revision",
+        "undo_token_invalid",
+        "undo_verification_failed"
+      ],
+      "reason": "时间轴写入在我们自己失败记录里写的「真正原因」：把内核拒绝码、撤销拒绝码、计划与通道错误收成一张闭合表，只让表里的固定词进记录（不带创作者的字和入参）。不能复用模型和外部客户端看到的公开错误码：约四十种原因今天共用同一个公开码，公开码这次不改。内核新增拒绝码而这里没跟上会被 timelineFailureRecord.test.ts 拦住。",
+      "site": "electron/shared/agentLane/timelineFailureRecord.ts::variable:TIMELINE_FAILURE_CAUSES/as-const"
     },
     {
       "members": [
@@ -976,6 +955,16 @@
     },
     {
       "members": [
+        "cancelled",
+        "draft",
+        "sealed",
+        "submitted"
+      ],
+      "reason": "GenerationOperationState 是语义生成计划从 draft、sealed 到 submitted 或 cancelled 的导出状态合同；GenerationOperationStore 以它为接口，ProductionGenerationPlan.state 只是持久化适配投影，必须复用该 named owner。（2026-09-22 总合并：main 把这份类型抽到 generationOperationTypes.ts，成员与语义一字未改，只是搬家。）",
+      "site": "electron/shared/contracts/productionRunTypes.ts::type:GenerationOperationState/type-union"
+    },
+    {
+      "members": [
         "failed",
         "pending"
       ],
@@ -1132,22 +1121,6 @@
     },
     {
       "members": [
-        "failed",
-        "succeeded"
-      ],
-      "reason": "任务终态子集：isTerminalTaskStatus 的类型守卫，全仓「任务是不是终态」的唯一判据（原 core.ts / catalogTaskActions / recoverTaskActions 各写一份 Set，已同提交删除，改引用它）。",
-      "site": "electron/shared/contracts/taskStatus.ts::function:isTerminalTaskStatus/type-union"
-    },
-    {
-      "members": [
-        "in-flight",
-        "terminal"
-      ],
-      "reason": "任务状态的阶段归类（在路上 / 有结果了）：TASK_STATUS_PHASE 用 satisfies Record<TaskStatus,…> 写，给 TaskStatus 加新成员不归类就编译红；isTerminalTaskStatus 是全仓「任务是不是终态」的唯一判据，主进程轮询、渲染层轮询、遥测上报都引用它，不再各写一份 failed/succeeded 集合。",
-      "site": "electron/shared/contracts/taskStatus.ts::variable:TASK_STATUS_PHASE/type-union"
-    },
-    {
-      "members": [
         "cancelled",
         "failure",
         "success"
@@ -1158,12 +1131,28 @@
     {
       "members": [
         "failed",
+        "succeeded"
+      ],
+      "reason": "任务终态子集：isTerminalTaskStatus 的类型守卫，全仓「任务是不是终态」的唯一判据（原 core.ts / catalogTaskActions / recoverTaskActions 各写一份 Set，已同提交删除，改引用它）。",
+      "site": "electron/shared/contracts/taskStatus.ts::function:isTerminalTaskStatus/type-union"
+    },
+    {
+      "members": [
+        "failed",
         "queued",
         "running",
         "succeeded"
       ],
       "reason": "任务状态四态的中立合同：主进程（responseParsing 重导出）与渲染层（taskApi 重导出）共用这一份，不再各自重复写在两个实现层。",
       "site": "electron/shared/contracts/taskStatus.ts::variable:TASK_STATUSES/as-const"
+    },
+    {
+      "members": [
+        "in-flight",
+        "terminal"
+      ],
+      "reason": "任务状态的阶段归类（在路上 / 有结果了）：TASK_STATUS_PHASE 用 satisfies Record<TaskStatus,…> 写，给 TaskStatus 加新成员不归类就编译红；isTerminalTaskStatus 是全仓「任务是不是终态」的唯一判据，主进程轮询、渲染层轮询、遥测上报都引用它，不再各写一份 failed/succeeded 集合。",
+      "site": "electron/shared/contracts/taskStatus.ts::variable:TASK_STATUS_PHASE/type-union"
     },
     {
       "members": [
@@ -1212,6 +1201,18 @@
       ],
       "reason": "遥测 generation.completed 的 upstreamStatus：上游怎么答的（含「没发出去」和「受理后自己报失败」）。不能复用供应商失败类别（vendorFailure 的 category）：那张表是查表得来的业务类别，没有 ok / not-sent / task-failed，且这里按 HTTP 状态码优先归类；也不能复用 errorType 失败类别码（开放的标识符形状，不是闭合集合）。",
       "site": "electron/shared/contracts/telemetry.ts::variable:GENERATION_UPSTREAM_STATUSES/as-const"
+    },
+    {
+      "members": [
+        "first_generation_succeeded",
+        "key_submitted",
+        "prompt_shown",
+        "setup_opened",
+        "verify_failed",
+        "verify_succeeded"
+      ],
+      "reason": "新手模型接入漏斗（onboarding.step）的唯一跨端闭合步骤词表，由渲染层引导入口、主进程遥测白名单与 intake-radar 聚合共用；它度量激活漏斗离散节点，与后台任务或适配器运行生命周期状态机语义不同。",
+      "site": "electron/shared/contracts/telemetry.ts::variable:ONBOARDING_STEPS/as-const"
     },
     {
       "members": [
@@ -1373,6 +1374,36 @@
       ],
       "reason": "模型 / 连接「显示成什么」的唯一五档（可使用 / 配置中 / 待设置 / 已关闭 / 待接入，D-1117-delete-verification，协调 2026-11-18 Q1 Q2 Q8）。它是可用性主人 deriveModelAvailability 结论的展示投影，不是第二个可用性判断：MODEL_UNUSABLE_REASONS 回答「为什么不能用」（十几个原因码），这里回答「对创作者说哪一个词」，多个原因折成同一档。词条键、点色、i18n 动态前缀成员都从这一个 as const 派生；原来各出口各自的状态词表（ModelHomeStatus、ModelHomeConnectionState、VendorPill.status、AdapterProviderCardState、ChipModel.adapterState 等）同提交删除，收成这一份。",
       "site": "electron/shared/modelStatusPresentation.ts::variable:MODEL_STATUS_STATES/as-const"
+    },
+    {
+      "members": [
+        "agent_lane_approval_missing",
+        "agent_lane_bridge_absent",
+        "agent_lane_busy_running",
+        "agent_lane_closed",
+        "agent_lane_conversation_exists",
+        "agent_lane_conversation_in_use",
+        "agent_lane_conversation_missing",
+        "agent_lane_disposed",
+        "agent_lane_execute_failed",
+        "agent_lane_input_cancelled",
+        "agent_lane_input_reference_invalid",
+        "agent_lane_invalid_command",
+        "agent_lane_model_unconfigured",
+        "agent_lane_opening",
+        "agent_lane_original_media_unavailable",
+        "agent_lane_owner_mismatch",
+        "agent_lane_provider_error",
+        "agent_lane_request_duplicate",
+        "agent_lane_workspace_stale",
+        "agent_skill_unavailable",
+        "agent_skill_version_changed",
+        "project_agent_unavailable",
+        "project_binding_stale",
+        "project_identity_unavailable"
+      ],
+      "reason": "Canonical lane error codes shared by IPC and renderer translations, including cancelled admissions, invalid original-input references, unavailable replay media and changed skill versions. Consumers import this owner.",
+      "site": "electron/shared/observability/errorTaxonomyDomains.ts::variable:LANE_ERROR_CODES/as-const"
     },
     {
       "members": [
@@ -1687,6 +1718,17 @@
     },
     {
       "members": [
+        "done",
+        "handed-over",
+        "idle",
+        "paused",
+        "playing"
+      ],
+      "reason": "官网活演示轨迹自己的播放状态（src/siteDemo）：自动演示播放中 / 被暂停 / 播完 / 访客接手 / 还没开播。只活在演示页内存里，应用里没有同一件事（时间轴播放头只有播放 / 暂停，没有「交给访客」），不与它合并。",
+      "site": "src/siteDemo/kit/demoTrack.ts::type:TrackStatus/type-union"
+    },
+    {
+      "members": [
         "available",
         "downloading",
         "failed",
@@ -1737,6 +1779,36 @@
       ],
       "reason": "FeedbackStage 是反馈中心让用户定位摩擦发生阶段的本地 view model；它只服务反馈草稿与诊断 envelope，不代表生成任务或导出流水线状态，故保持独立并由表单阶段列表复用。",
       "site": "src/ui/community/feedbackTypes.ts::type:FeedbackStage/type-union"
+    },
+    {
+      "members": [
+        "error",
+        "ok",
+        "todo"
+      ],
+      "reason": "FoldableModelCard.status 是 Assistant、ComfyUI、Dreamina 共用的模型接入卡视觉合同：ok、todo、error 分别驱动已连通、待接入与需行动样式；各供应商卡只能从这份共享 props 类型 derive 子集。",
+      "site": "src/ui/onboarding/FoldableModelCard.tsx::type:FoldableModelCardProps/property:status/type-union"
+    },
+    {
+      "members": [
+        "fail",
+        "idle",
+        "ok",
+        "partial",
+        "running"
+      ],
+      "reason": "**网络连通性检测**结果，ok/partial/fail 是探测结论不是执行状态。",
+      "site": "src/ui/onboarding/NetworkSection.tsx::type:TestState/property:phase/type-union"
+    },
+    {
+      "members": [
+        "error",
+        "input",
+        "running",
+        "success"
+      ],
+      "reason": "**接入向导**步骤态，input 表示「等用户填表」，非后台任务。",
+      "site": "src/ui/onboarding/OnboardingWizard.tsx::type:Phase/type-union"
     },
     {
       "members": [
@@ -1799,15 +1871,6 @@
     },
     {
       "members": [
-        "error",
-        "ok",
-        "todo"
-      ],
-      "reason": "FoldableModelCard.status 是 Assistant、ComfyUI、Dreamina 共用的模型接入卡视觉合同：ok、todo、error 分别驱动已连通、待接入与需行动样式；各供应商卡只能从这份共享 props 类型 derive 子集。",
-      "site": "src/ui/onboarding/FoldableModelCard.tsx::type:FoldableModelCardProps/property:status/type-union"
-    },
-    {
-      "members": [
         "adapting",
         "needsCapability",
         "needsTransport",
@@ -1815,27 +1878,6 @@
       ],
       "reason": "模型适配与接入验证域的状态（adapting / failed / needsCapability / needsTransport / partial / readyUntested / readyVerified），包含接入专属阶段/结论，不等同于生成任务生命周期。",
       "site": "src/ui/onboarding/modelAdapterDetailState.ts::type:ModelAdapterDetailState/property:state/type-union"
-    },
-    {
-      "members": [
-        "fail",
-        "idle",
-        "ok",
-        "partial",
-        "running"
-      ],
-      "reason": "**网络连通性检测**结果，ok/partial/fail 是探测结论不是执行状态。",
-      "site": "src/ui/onboarding/NetworkSection.tsx::type:TestState/property:phase/type-union"
-    },
-    {
-      "members": [
-        "error",
-        "input",
-        "running",
-        "success"
-      ],
-      "reason": "**接入向导**步骤态，input 表示「等用户填表」，非后台任务。",
-      "site": "src/ui/onboarding/OnboardingWizard.tsx::type:Phase/type-union"
     },
     {
       "site": "src/ui/onboarding/useApimartVerification.ts::type:LocalStage/type-union",
@@ -1873,21 +1915,21 @@
     },
     {
       "members": [
-        "error",
-        "ready",
-        "uploading"
-      ],
-      "reason": "**附件上传**三态，生命周期归 composer 管，不进任务账本。",
-      "site": "src/workbench/ai/composer/composerAttachmentTypes.ts::type:ComposerAttachmentStatus/type-union"
-    },
-    {
-      "members": [
         "done",
         "enabling",
         "prompt"
       ],
       "reason": "NoTextModelRecoveryCard.CardState 是单张恢复卡的本地交互阶段：prompt 等用户选择，enabling 正在启用候选文本模型，done 已完成并退场；它只控制 CTA 呈现，不写入 catalog 或任务账本。",
       "site": "src/workbench/ai/NoTextModelRecoveryCard.tsx::type:CardState/type-union"
+    },
+    {
+      "members": [
+        "error",
+        "ready",
+        "uploading"
+      ],
+      "reason": "**附件上传**三态，生命周期归 composer 管，不进任务账本。",
+      "site": "src/workbench/ai/composer/composerAttachmentTypes.ts::type:ComposerAttachmentStatus/type-union"
     },
     {
       "members": [
@@ -1993,6 +2035,16 @@
     },
     {
       "members": [
+        "clear",
+        "error",
+        "loading",
+        "stale"
+      ],
+      "reason": "执行计划审阅条（Generation Strategy Resolver GUI 面）对 resolve 结果的**呈现**状态机：loading 检查中 / stale 项目已切换 / error 检查失败 / clear 合规无需调整。它描述「主进程 resolve 对当前方案给出的呈现结论」，不是任务/审批/素材生命周期；无现有词表可复用（browserAssetData.status 是素材数据状态，语义不同）。注意「没有可用视频模型」与「能力核未就绪」不在这个词表里：前者是面板自己的一整块呈现（data-storyboard-strategy-state=\"no-video-model\"），后者按 R2 什么都不显示——状态机只登记真正会渲染成一行状态条的那几个。",
+      "site": "src/workbench/creation/storyboard/StoryboardPlanStrategyPanel.tsx::function:StatusBar/parameter:0/property:stateKey/type-union"
+    },
+    {
+      "members": [
         "anchor-ignored",
         "done",
         "failed",
@@ -2004,16 +2056,6 @@
       ],
       "reason": "ShotRowStatus 是分镜表行的执行态投影词表（v5 B）：从「plan × 画布节点」实时 derive（不持久化），missing-required 是表独有的前置就绪判定（必填槽无来源），与节点自身的 GenerationCanvasNode.status（queued/running/error…）不同源不同义——节点态只描述单节点生命周期，行态还要综合必填槽来源；recoverable 与 failed 是两条必须分开的钱路：recoverable 投影自节点 status='recoverable'（任务已提交、已扣费、上游多半已出片，只是本地轮询没接住），只配免费的 recoverNodeResult 续查且永不进批量，failed 只投影 status='error' 且重跑要重新付费；组头/footer/批量判定必须从本 owner derive，禁止另写快照。 anchor-ignored 是从槽派生的非阻断提示：这一行参考列里摆着的参考图、当前模式没有对应的槽，发不出去，仍可按用户指定模式生成（名字是旧的，含义只看行上看得见的参考图）。",
       "site": "src/workbench/creation/storyboard/exec/storyboardRowStatus.ts::variable:SHOT_ROW_STATUSES/as-const"
-    },
-    {
-      "members": [
-        "clear",
-        "error",
-        "loading",
-        "stale"
-      ],
-      "reason": "执行计划审阅条（Generation Strategy Resolver GUI 面）对 resolve 结果的**呈现**状态机：loading 检查中 / stale 项目已切换 / error 检查失败 / clear 合规无需调整。它描述「主进程 resolve 对当前方案给出的呈现结论」，不是任务/审批/素材生命周期；无现有词表可复用（browserAssetData.status 是素材数据状态，语义不同）。注意「没有可用视频模型」与「能力核未就绪」不在这个词表里：前者是面板自己的一整块呈现（data-storyboard-strategy-state=\"no-video-model\"），后者按 R2 什么都不显示——状态机只登记真正会渲染成一行状态条的那几个。",
-      "site": "src/workbench/creation/storyboard/StoryboardPlanStrategyPanel.tsx::function:StatusBar/parameter:0/property:stateKey/type-union"
     },
     {
       "members": [
@@ -2076,6 +2118,19 @@
       ],
       "reason": "**视口动画结算**结果，描述一次动画怎么收场，非任务。",
       "site": "src/workbench/generationCanvas/components/viewportAnimationSettlement.ts::type:ViewportAnimationSettlementOutcome/type-union"
+    },
+    {
+      "members": [
+        "appendNodeRun",
+        "applyRunOutcome",
+        "dismissNodeError",
+        "holdRunOutcome",
+        "setNodeProgress",
+        "setNodeStatus",
+        "trackNodeRun"
+      ],
+      "reason": "RunStateWriters 是画布 writeBoundary 编译期闭集锁，确保 fact:run 运行态写口集合固定、禁止新增脱离 nodeRunOutcome 运行记录投影的展示旁路（如已删除的 setNodeRecoveryPresentation）。",
+      "site": "src/workbench/generationCanvas/events/canvasWriteBoundary.ts::type:RunStateWriters/type-union"
     },
     {
       "members": [
@@ -2155,6 +2210,22 @@
       ],
       "reason": "CameraVisualState 是导演台 V2 场内机位模型的四态着色（idle/selected/active/preview 四色），由选中态、激活机位、预览机位三个 store 事实推导出的纯视觉枚举，只在 CameraEntity 内消费，与画布节点选中态或任务状态词表语义不同。",
       "site": "src/workbench/generationCanvas/nodes/director/scene/entities/CameraEntity.tsx::type:CameraVisualState/type-union"
+    },
+    {
+      "members": [
+        "canvas",
+        "list-detail"
+      ],
+      "reason": "NodeStageHost 标识共享节点舞台 NodeStageSurface 的挂载宿主（React Flow 画布反向缩放浮条宿主 canvas 与列表大详情 600px 内联同轴宿主 list-detail），与顶栏视图切换词表 [canvas | list] 及生成框宿主 [canvas | inline | modal] 语义不同。",
+      "site": "src/workbench/generationCanvas/nodes/nodeStageHostContext.ts::type:NodeStageHost/type-union"
+    },
+    {
+      "members": [
+        "canvas-only",
+        "shared-stage"
+      ],
+      "reason": "NodeSurfaceStageMode 是编译期穷尽契约 NODE_SURFACE_CONTRACTS 的唯一舞台策略词表：shared-stage 表示画布与列表大详情共用 NodeStageSurface，canvas-only 表示多节点空间工具在列表大详情显式给出直达画布入口。",
+      "site": "src/workbench/generationCanvas/nodes/nodeSurfaceContract.ts::type:NodeSurfaceStageMode/type-union"
     },
     {
       "members": [
@@ -2335,28 +2406,6 @@
       ],
       "reason": "Storyboard design status is the persisted lifecycle of a draft-owned creative asset: draft is proposed, committed is placed on canvas, and stale needs synchronization after its source draft changes.",
       "site": "src/workbench/workbenchTypes.ts::variable:STORYBOARD_DESIGN_STATUSES/as-const"
-    },
-    {
-      "members": [
-        "complete",
-        "failed",
-        "no_audio",
-        "partial",
-        "untranscribed"
-      ],
-      "reason": "Canonical transcript honesty state machine shared by electron/video/understanding.ts, transcriptCache.ts, and transcript.read capability/MCP projections (docs/plan/2026-12-13-e-edit-slice2b-transcript.md): distinguishes silent media (no_audio), missing cache (untranscribed), untimed/truncated text (partial), failed ASR, and verified timed transcripts (complete).",
-      "site": "electron/shared/agentCapabilities/transcriptRead.ts::variable:transcriptStatusSchema/z.enum"
-    },
-    {
-      "members": [
-        "done",
-        "handed-over",
-        "idle",
-        "paused",
-        "playing"
-      ],
-      "reason": "官网活演示轨迹自己的播放状态（src/siteDemo）：自动演示播放中 / 被暂停 / 播完 / 访客接手 / 还没开播。只活在演示页内存里，应用里没有同一件事（时间轴播放头只有播放 / 暂停，没有「交给访客」），不与它合并。",
-      "site": "src/siteDemo/kit/demoTrack.ts::type:TrackStatus/type-union"
     }
   ],
   "debt": [

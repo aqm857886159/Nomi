@@ -14,6 +14,8 @@
 3. **我们自己的外部确认通道** · `electron/capabilityCore/rpcServer.ts:334` 的 `planConfirmed` 按工具名认，不读能力契约的 `requiresPlanReview` · **确认了**：删掉时间轴的先审声明不会连带放开外部 Agent。
 4. **撤销历史** · `src/workbench/history/historyMiddleware.ts`（zundo，已装） · 一步 = 一帧，可以只换栈顶那帧的记录 · **确认了**：合并整轮不用另写撤销栈。
 
+5. **zundo（已装 2.3.0）源码** · [temporal.ts](https://github.com/charkour/zundo/blob/main/src/temporal.ts) · 一次写入压一帧，`undo(steps)` 能退几步，没有把几次写入并成一步的接口 · **改了**：整轮合并在我们自己的历史层做（换栈顶那帧的记录），不叠一层包装。
+
 出口：不涉及：没有新增、扩大或挪动会挡住人的保护，这一刀是拿掉一道确认。
 
 ## 九格
