@@ -25,39 +25,22 @@ export const ACP_LOCAL_INSTALL_COMMANDS: Readonly<Record<LocalAgentId, string>> 
 }
 
 export type AcpDiscoveredAgent = Readonly<{
-  id: LocalAgentId
-  displayName: string
-  installed: boolean
-  path: string | null
-  source: 'env' | 'path' | 'missing'
-  acpArgs: readonly string[]
-  requiresAdapter?: string
-  installCommand: string
-  error?: string
+  id: LocalAgentId; displayName: string; installed: boolean; path: string | null; source: 'env' | 'path' | 'missing'
+  acpArgs: readonly string[]; requiresAdapter?: string; installCommand: string; error?: string
 }>
-
-export type AcpPermissionPromptPayload = Readonly<{
-  requestId: string
-  agentId: LocalAgentId
-  request: RequestPermissionRequest
-}>
-
+export type AcpPermissionPromptPayload = Readonly<{ requestId: string; agentId: LocalAgentId; request: RequestPermissionRequest }>
 export type AcpHostStartResult =
   | Readonly<{ ok: true; activeHostId: 'nomi'; state: 'ready'; sessionId: null }>
   | Readonly<{ ok: true; activeHostId: LocalAgentId; state: AcpHostState; sessionId: string }>
   | Readonly<{ ok: false; code: 'not-installed' | 'adapter-not-installed' | 'start-failed' | 'invalid-request'; message: string }>
-
 export type AcpHostActionResult = Readonly<{ ok: true }> | Readonly<{ ok: false; message: string }>
-
 export type AcpHostEvent =
   | Readonly<{ kind: 'state'; agentId: LocalAgentId; state: AcpHostState; sessionId: string | null; error?: string }>
-  | Readonly<{ kind: 'message-chunk'; agentId: LocalAgentId; text: string }>
-  | Readonly<{ kind: 'thought-chunk'; agentId: LocalAgentId; text: string }>
+  | Readonly<{ kind: 'message-chunk' | 'thought-chunk'; agentId: LocalAgentId; text: string }>
   | Readonly<{ kind: 'tool-call'; agentId: LocalAgentId; call: ToolCall }>
   | Readonly<{ kind: 'tool-call-update'; agentId: LocalAgentId; update: ToolCallUpdate }>
   | Readonly<{ kind: 'permission-request'; prompt: AcpPermissionPromptPayload }>
   | Readonly<{ kind: 'permission-resolved'; requestId: string }>
-
 export type AcpHostBridge = Readonly<{
   discover: () => Promise<readonly AcpDiscoveredAgent[]>
   startOrSwitch: (hostId: AcpHostId, cwd?: string) => Promise<AcpHostStartResult>
