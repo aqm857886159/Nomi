@@ -42,7 +42,7 @@
 ### 4. 靶子独立性检查
 
 - `laneKeepsCreatorWords.test.ts` 使用占位摘要 `'summary placeholder'`（确保四句不可能靠摘要模型蒙过），真走 `openLaneSession` / `recordSupersededReadEdits` / `maybeCompactLaneSession`；测「什么都不做」红（0/4）、「全部拦下」红（>60k）、修后绿（4/4、压后 <40k、后 5 轮不重压、超长整条略过不截半句）。
-- `laneInputViewNormalization.test.ts` 直比 `role: 'user'` 与 `role: 'nomi.input'` 在 Pi 1.10.0 的真实估算、触发、切点、split-turn 与 `context_edit` 行为，并打开仓内真实 v0.24.1（v4）和 v0.25.1（v3）会话文件验证条数、字数、顺序不变且可继续回复。
+- `laneInputViewNormalization.test.ts` 直比 `role: 'user'` 与 `role: 'nomi.input'` 在 Pi 1.10.0 的真实估算、触发、切点、split-turn 与 `context_edit` 行为，并打开打包版 `v0.24.1`（v4 4 轮真对话，8 条消息：4 `nomi.input` + 4 `assistant`）和 `v0.25.1`（v3 多轮）真实会话文件验证条数、字数、顺序与投影文本不变且可继续回复。
 
 ### 5. 这一整块归谁（P0）
 

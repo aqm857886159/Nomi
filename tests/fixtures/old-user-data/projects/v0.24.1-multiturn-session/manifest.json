@@ -1,0 +1,31 @@
+{
+  "recordedFrom": "v0.24.1",
+  "recordedOn": "2026-12-23",
+  "how": "已发布的 v0.24.1 打包版 Nomi.app（arm64，CFBundleShortVersionString=0.24.1，isPackaged=true）在完全隔离的临时 userData/settings/projects 目录与本机回环零花费 OpenAI 兼容假服务（127.0.0.1 随机端口，authType=none）下，经 Playwright _electron 真实新建项目并在 Agent 面板完成 4 轮对话（创意指令、否掉第 2 版与 50 块预算/禁用霓虹色、俯拍与环境音修改、锁定约束）。关闭应用后拷出项目 .nomi/agent-sessions/ 下的会话 jsonl，未留 trace 目录，字节未改。",
+  "session": "project/.nomi/agent-sessions/--nomi-lane-main--/2026-12-23T10-01-52-829Z_01a2a259-a1bd-71a2-8750-5b1d1cc7a705.jsonl",
+  "sessionId": "01a2a259-a1bd-71a2-8750-5b1d1cc7a705",
+  "fileBytes": 73386,
+  "lineCount": 42,
+  "schema": {
+    "headerVersion": 4,
+    "storageVersion": 1,
+    "cwd": "/nomi-lane/main",
+    "arrayTransactionLines": 17,
+    "objectLines": 25,
+    "kinds": {
+      "header": 1,
+      "value": 59,
+      "entry": 12,
+      "list": 16,
+      "usage": 4
+    },
+    "entryRoles": {
+      "nomi.input": 4,
+      "assistant": 4
+    },
+    "customTypes": {
+      "nomi.ui.trace": 4
+    }
+  },
+  "privacyScan": "不含绝对路径、用户名、主机名、邮箱、IP/端口或密钥；projectId 与 sourceDocumentId 为隔离运行时生成的随机占位 ID。"
+}

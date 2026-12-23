@@ -372,16 +372,32 @@ describe('nomi.input context view normalization for Pi 1.10.0 compaction', () =>
     }
   })
 
-  it('opens real v0.24.1 (v4 header) and v0.25.1 (v3 multi-turn) session files with unchanged count/chars/order and allows follow-up replies', async () => {
+  it('opens real v0.24.1 (v4 4-turn) and v0.25.1 (v3 multi-turn) session files with unchanged count/chars/order and allows follow-up replies', async () => {
     const repoRoot = process.cwd()
     const cases = [
       {
-        label: 'v0.24.1-v4',
+        label: 'v0.24.1-v4-multiturn',
         sourceFile: path.join(
           repoRoot,
-          'tests/fixtures/old-user-data/projects/v0.24.1-readonly-open/userData/Nomi Projects/未命名项目 11_26 23_35-mwxpruev-0e2d3280/.nomi/agent-sessions/--nomi-lane-main--/2026-11-26T15-35-18-255Z_01a2187f-2fef-7555-8776-72b98081ba40.jsonl',
+          'tests/fixtures/old-user-data/projects/v0.24.1-multiturn-session/project/.nomi/agent-sessions/--nomi-lane-main--/2026-12-23T10-01-52-829Z_01a2a259-a1bd-71a2-8750-5b1d1cc7a705.jsonl',
         ),
-        expectedMinMessages: 0,
+        expectedMinMessages: 8,
+        expectedSummary: [
+          { role: 'nomi.input', chars: 48 },
+          { role: 'assistant', chars: 117 },
+          { role: 'nomi.input', chars: 40 },
+          { role: 'assistant', chars: 137 },
+          { role: 'nomi.input', chars: 30 },
+          { role: 'assistant', chars: 92 },
+          { role: 'nomi.input', chars: 36 },
+          { role: 'assistant', chars: 72 },
+        ],
+        expectedCreatorSnippets: [
+          '帮我设计一段3镜头的雨夜咖啡馆开场',
+          '第 2 版不要，太花了；整体预算别超过 50 块',
+          '镜 02 改成俯拍 4 秒',
+          '后面分镜继续保持暖黄钨丝灯和 50 块预算上限',
+        ],
       },
       {
         label: 'v0.25.1-v3',
@@ -393,17 +409,18 @@ describe('nomi.input context view normalization for Pi 1.10.0 compaction', () =>
       },
     ]
 
+    const msgText = (message: AgentMessage) => {
+      const content = 'content' in message ? message.content : ''
+      return typeof content === 'string'
+        ? content
+        : Array.isArray(content)
+          ? content.map((b) => (b.type === 'text' ? b.text : '')).join('')
+          : ''
+    }
+
     const msgSummary = (entries: readonly { type: string; message?: AgentMessage }[]) => entries
       .filter((e): e is { type: 'message'; message: AgentMessage } => e.type === 'message' && Boolean(e.message))
-      .map((e) => {
-        const content = 'content' in e.message ? e.message.content : ''
-        const chars = typeof content === 'string'
-          ? content.length
-          : Array.isArray(content)
-            ? content.reduce((sum, b) => sum + (b.type === 'text' ? b.text.length : 0), 0)
-            : 0
-        return { role: e.message.role, chars }
-      })
+      .map((e) => ({ role: e.message.role, chars: msgText(e.message).length }))
 
     for (const item of cases) {
       const projectDir = makeTempDir(`nomi-session-compat-${item.label}-`)
@@ -417,6 +434,18 @@ describe('nomi.input context view normalization for Pi 1.10.0 compaction', () =>
         const rawBranch = opened.session.manager.getBranch()
         const rawSummary = msgSummary(rawBranch)
         expect(rawSummary.length, item.label).toBeGreaterThanOrEqual(item.expectedMinMessages)
+        if (item.expectedSummary) {
+          expect(rawSummary, item.label).toEqual(item.expectedSummary)
+        }
+        if (item.expectedCreatorSnippets) {
+          const creatorTexts = rawBranch
+            .filter((e): e is Extract<typeof e, { type: 'message' }> => e.type === 'message' && e.message.role === 'nomi.input')
+            .map((e) => msgText(e.message))
+          expect(creatorTexts.length, item.label).toBe(item.expectedCreatorSnippets.length)
+          item.expectedCreatorSnippets.forEach((snippet, idx) => {
+            expect(creatorTexts[idx], `${item.label} turn ${idx + 1}`).toContain(snippet)
+          })
+        }
 
         // Normalized Pi view preserves exact message count, character counts, and order.
         const normalized = normalizeLaneBranchForPi(rawBranch)
@@ -427,6 +456,18 @@ describe('nomi.input context view normalization for Pi 1.10.0 compaction', () =>
           normalizedSummary.map((m) => m.role),
           item.label,
         ).toEqual(rawSummary.map((m) => (m.role === 'nomi.input' ? 'user' : m.role)))
+
+        // Projected Pi context preserves exact creator wording in chronological order.
+        const projected = buildSessionProjection(normalized.entries, normalized.leafId)
+        if (item.expectedCreatorSnippets) {
+          const projectedUserTexts = projected.messages
+            .filter((m) => m.role === 'user')
+            .map((m) => msgText(m))
+          expect(projectedUserTexts.length, item.label).toBe(item.expectedCreatorSnippets.length)
+          item.expectedCreatorSnippets.forEach((snippet, idx) => {
+            expect(projectedUserTexts[idx], `${item.label} projected turn ${idx + 1}`).toContain(snippet)
+          })
+        }
 
         // Appending a follow-up turn and reply persists cleanly and survives reopen.
         const followUpId = await opened.session.appendMessage(makeInputMessage('继续下一镜', 99))
