@@ -22,7 +22,7 @@ import { cleanupTestTemp, makeTempDir } from '../../scripts/_test-temp.mjs'
 //
 // ── 跑法（花钱：只有大脑模型的文字费，由协调跑）──
 //   pnpm run build
-//   NOMI_SPEND_OK=1 node tests/ux/agent-param-eval-real-model.walk.mjs --model "<在线大脑模型展示名>" --label base [--only P01,P02] [--limit 10]
+//   NOMI_SPEND_OK=1 node tests/ux/agent-param-eval-real-model.walk.mjs --model "<供应商>/<模型编号>" --label base [--only P01,P02] [--limit 10]
 //   node tests/ux/agent-param-eval-real-model.walk.mjs --dry-run      # 不连真实模型、不用真实凭据：验起 App / 所有起始态 / 假模型进入测试段 / 写轨迹文件
 // 产物：artifacts/agent-param-eval/<label>/（被忽略）：report.json、summary.json、trajectories/<题号>.jsonl、<题号>.outcome.json
 import { stationTimeout } from './_station-budget.mjs'
@@ -37,13 +37,13 @@ import { assertPaidRunAllowed } from './_paidRun.mjs'
 import { ENV_KEY_VAR } from './_paidEnvKey.mjs'
 import { closeNomiApp, launchNomiApp } from './_launchApp.mjs'
 import { readAlignedCalls } from './askback-trajectory.mjs'
-import { createAgentRuntimeFixture, FIXTURE_TEXT_MODEL_LABEL } from './agent-runtime-fixture.mjs'
+import { createAgentRuntimeFixture, FIXTURE_TEXT_MODEL, FIXTURE_VENDOR } from './agent-runtime-fixture.mjs'
 import { draftFixture, seedDraftFixture } from './agent-param-eval-fixtures.mjs'
 import { createCardDriver } from './agent-param-eval-cards.mjs'
 import { lastAssistantText, taskTrajectory, readCanvasSummary, readRunJsons } from './agent-param-eval-collect.mjs'
 import { formatSummary, judgeTask, planShotsFromRuns, summarize } from './agent-param-eval-judge.mjs'
 import {
-  CANVAS_PANEL, COMPOSER_INPUT, COMPOSER_MODEL, COMPOSER_SEND, DOCUMENT, MODEL_POPOVER, escapeForRegExp, expandResidentPanel,
+  CANVAS_PANEL, COMPOSER_INPUT, COMPOSER_MODEL, COMPOSER_SEND, DOCUMENT, MODEL_POPOVER, expandResidentPanel,
 } from './agent-runtime-walk-support.mjs'
 import { leaveProjectIfOpen, newProjectEntry, openRailDrawer, switchWorkspace } from './_shell.mjs'
 
@@ -58,9 +58,11 @@ const { values } = parseArgs({ options: {
 
 const BANK = JSON.parse(fs.readFileSync(path.join(here, 'agent-param-eval.cases.json'), 'utf8'))
 const DRY_RUN = values['dry-run'] === true
-const MODEL_LABEL = values.model
-if (!DRY_RUN && !MODEL_LABEL) {
-  throw new Error('必须用 --model "<在线大脑模型展示名>" 指定被测大脑模型（走查里的默认模型会下架，不留默认）。只想验仪器用 --dry-run。')
+// 大脑模型按「供应商 / 模型编号」点名：同名模型多家都有，按展示名取第一个会量错对象。
+const MODEL = values.model ?? (DRY_RUN ? `${FIXTURE_VENDOR}/${FIXTURE_TEXT_MODEL}` : '')
+const [, vendorKey, modelKey] = /^([^/]+)\/(.+)$/.exec(MODEL) ?? []
+if (!modelKey) {
+  throw new Error('必须用 --model "<供应商>/<模型编号>" 指定被测大脑模型（走查里的默认模型会下架，不留默认）。只想验仪器用 --dry-run。')
 }
 const LABEL = values.label || (DRY_RUN ? 'dry-run' : 'run')
 const outputDir = path.resolve(repoRoot, values['output-dir'] || `artifacts/agent-param-eval/${LABEL}`)
@@ -94,7 +96,7 @@ function makeAssetFiles() {
 }
 
 const report = {
-  label: LABEL, dryRun: DRY_RUN, model: MODEL_LABEL ?? null, tasks: TASKS.length,
+  label: LABEL, dryRun: DRY_RUN, model: MODEL, tasks: TASKS.length,
   sourceSha: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repoRoot, encoding: 'utf8' }).trim(),
   startedAt: new Date().toISOString(), cases: [],
 }
@@ -192,11 +194,10 @@ try {
     await expandResidentPanel(win)
     await win.locator(`${CANVAS_PANEL} ${COMPOSER_MODEL}`).click({ timeout: stationTimeout({ operations: 2 }) })
     const popover = win.locator(`${CANVAS_PANEL} ${MODEL_POPOVER}`)
-    const target = DRY_RUN ? FIXTURE_TEXT_MODEL_LABEL : MODEL_LABEL
-    const search = popover.locator('[data-v4-model-search="true"] input').first()
-    if (await search.isVisible().catch(() => false)) await search.fill(target)
-    const option = popover.locator('[role="listbox"] [role="option"]')
-      .filter({ has: win.locator('[data-v4-model-option-label]').filter({ hasText: new RegExp(escapeForRegExp(target)) }) }).first()
+    const value = `${encodeURIComponent(vendorKey)}/${encodeURIComponent(modelKey)}`
+    const option = popover.locator(`[role="option"][data-v4-model-option="${value}"]`)
+    await option.waitFor({ timeout: stationTimeout({ operations: 2 }) }).catch(() => {})
+    if (await option.count() !== 1) throw Object.assign(new Error(`模型列表里找不到 ${MODEL}，整场停下`), { fatal: true })
     await option.click({ timeout: stationTimeout({ operations: 2 }) })
     await win.waitForTimeout(800)
   }
@@ -266,6 +267,7 @@ try {
       writeOutcome(task, projectDir, { turns: [turn], finalText, shotsBefore, shotsAfter, judged, preludeCalls })
       console.log(`${task.id} ${judged.passed ? 'PASS' : 'FAIL'} calls=[${judged.calls.join(',')}] retries=${judged.retries}${judged.failed.length ? ` failed=${judged.failed.join(' | ')}` : ''}`)
     } catch (error) {
+      if (error.fatal) throw error
       row.error = error.message
       if (error.setup) { row.unscorable = true; unscorable.push(task.id) } else { row.instrumentError = true; unscorable.push(task.id) }
       console.log(`${task.id} UNSCORABLE ${error.message}`)
