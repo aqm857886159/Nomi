@@ -19,8 +19,7 @@ import {
   CREATION_PANEL,
   DOCUMENT,
   PROCESS,
-  SKILL_POPOVER,
-  SKILL_SEARCH,
+  agentSlashMenu,
   USER_BUBBLE,
   chooseAssistantModel,
   createRuntimeWalk,
@@ -98,22 +97,25 @@ try {
 
   // ── ② 挂技能发一条 ─────────────────────────────────────────────────────
   await clickOrFail(panel.locator(COMPOSER_SKILL), '技能 / 命令菜单')
-  const menu = panel.locator(SKILL_POPOVER)
-  await expect(menu).toBeVisible()
-  // 真人会打字找它。搜完这一行仍可能收在一个折起来的分组里，那就先把分组点开——
-  // 直接对着不可见的行点，报的红说的是「没找到」，会把「收起来了」误诊成「没有这个技能」。
-  await menu.locator(SKILL_SEARCH).fill(SKILL_ID)
-  const skillRow = menu.locator(`[data-v4-command="skill:${SKILL_ID}"]`).first()
-  await expect(skillRow, `技能库里没有 ${SKILL_ID}`).toHaveCount(1)
-  if (!await skillRow.isVisible()) {
-    await clickOrFail(menu.locator('details:has([data-v4-command]) > summary').first(), '展开技能分组')
-  }
-  await clickOrFail(skillRow, `挂上技能 ${SKILL_ID}`)
+  const menu = await agentSlashMenu(panel)
+  const firstSkill = menu.locator('[data-v4-command^="skill:"]').first()
+  await expect(firstSkill).toBeVisible()
+  await expect(firstSkill).toHaveAttribute('aria-selected', 'true')
+  await win.keyboard.press('ArrowDown')
+  await expect(menu.getByRole('option').nth(1)).toHaveAttribute('aria-selected', 'true')
+  await win.keyboard.insertText(SKILL_ID)
+  const skillRow = menu.locator(`[data-v4-command="skill:${SKILL_ID}"]`)
+  await expect(skillRow, `技能库里没有 ${SKILL_ID}`).toBeVisible()
+  await expect(skillRow).toHaveAttribute('aria-selected', 'true')
+  const selectedName = await skillRow.getAttribute('aria-label')
+  await win.keyboard.press('Enter')
+  await expect(menu).toBeHidden()
   // 菜单里选的那个名字 = composer 上那颗 chip 上的名字。转录里印的必须还是它，
   // 否则用户没法确认自己挂的就是刚才那个（同一语义两份名字）。
   const composerChip = panel.locator(`${COMPOSER} ${SKILL_CHIP}`).first()
   await expect(composerChip).toBeVisible()
   const skillName = (await composerChip.innerText()).trim()
+  expect(skillName).toBe(selectedName)
   expect(skillName.length, '技能 chip 上没有名字').toBeGreaterThan(0)
   // 尺子本身先证不是 key：两头一起印 key 也会让下面几条变绿。
   expect(skillName, 'composer 上那颗 chip 印的是技能 key，不是技能库里的名字').not.toContain(SKILL_ID)

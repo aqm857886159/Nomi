@@ -3,9 +3,9 @@ import { getSchema } from '@tiptap/core'
 import StarterKit from '@tiptap/starter-kit'
 import { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { AllSelection, EditorState, TextSelection } from '@tiptap/pm/state'
-import { AssetMention } from '../../assets/AssetMentionNode'
-import { encodeMention } from '../../assets/promptMentions'
-import { promptToContent } from '../../assets/promptEditorContent'
+import { AssetMention } from './AssetMentionNode'
+import { encodeMention } from './promptMentions'
+import { promptToContent } from './promptEditorContent'
 import { promptTextBetween, replacePromptRange, translateRange } from './promptTranslateDoc'
 
 // 真 schema（与 PromptEditor 同一组扩展）上验「翻哪段」和「换回去之后 prompt 字符串长什么样」。

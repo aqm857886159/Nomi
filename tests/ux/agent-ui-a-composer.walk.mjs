@@ -14,7 +14,7 @@ import { expect, expectAbsent, proveProbe } from './_assert.mjs'
 import {
   AGENT_PANEL, COLLAPSED_DOCK, COLLAPSED_SHELL, COMPOSER, COMPOSER_ADD_FILE, COMPOSER_INPUT,
   COMPOSER_MODEL, COMPOSER_PERMISSION, COMPOSER_SEND, COMPOSER_SKILL, PERMISSION_POPOVER,
-  SKILL_POPOVER,
+  agentSlashMenu,
 } from './agent-runtime-walk-support.mjs'
 
 import { fileURLToPath } from 'node:url'
@@ -85,9 +85,10 @@ try {
   // 2026-09-06 拍板③：提示词库并进同一个 `/` 命令菜单，底栏不再有第二颗「提示词」钮
   //（上面的顺序断言已经钉死底栏恰是这五颗）。这里验它在菜单里有自己的一段。
   await composer.locator(COMPOSER_SKILL).click()
-  const skillMenu = page.locator(SKILL_POPOVER).last()
-  await skillMenu.waitFor({ state: 'visible', timeout: 3000 })
-  check(await expect(skillMenu.getByRole('button', { name: '提示词', exact: true })).toHaveCount(1).then(() => true, () => false), '`/` 命令菜单承载提示词那一段')
+  const skillMenu = await agentSlashMenu(composer)
+  await expect(skillMenu.locator('[data-v4-command^="skill:"]').first()).toBeVisible()
+  await page.keyboard.insertText('人物三视图')
+  check(await expect(skillMenu.locator('[data-v4-command="prompt:effect-character-three-view"]')).toBeVisible().then(() => true, () => false), '`/` 命令菜单承载提示词那一段')
   // 「底栏没有第二颗提示词钮」不另写缺席断言：上面的顺序断言已经钉死底栏**恰是**这五颗，
   // 多一颗就红。对着一个源码里根本不存在的挂点写 expectAbsent 只会得到一条恒真的死断言。
   await page.screenshot({ path: path.join(outputDir, '03-skill-menu.png') })
