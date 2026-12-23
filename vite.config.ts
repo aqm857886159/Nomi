@@ -283,6 +283,7 @@ export default defineConfig(async ({ command, mode }: ConfigEnv): Promise<UserCo
         'react-dom/client',
         'react-router-dom',
         'diff',
+        'fast-deep-equal',
         '@radix-ui/react-context-menu',
         '@radix-ui/react-hover-card',
         '@floating-ui/dom',
