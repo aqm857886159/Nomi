@@ -5,8 +5,8 @@ import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { createMcpConnectionContext } from './mcpConnectionContext'
-import { callMcpLoopbackRpc, createStdioClientGateVerifier, mcpRpcTimeoutMessage, mcpRequestMayHaveRunMessage } from './mcpLoopbackRpcCall'
-import { CAPABILITY_DIR_ENV, CODEX_WRITES_PROOF_ENV, ensureToken, signCodexWrites, signMcpClient, verifiedCodexWrites } from './security'
+import { callMcpLoopbackRpc, mcpRpcTimeoutMessage, mcpRequestMayHaveRunMessage } from './mcpLoopbackRpcCall'
+import { CAPABILITY_DIR_ENV, ensureToken, signMcpClient } from './security'
 
 function assertLauncherAcquisitionBoundary(file: string, source: string) {
   if (file === 'lockfile.ts') {
@@ -14,9 +14,7 @@ function assertLauncherAcquisitionBoundary(file: string, source: string) {
     expect(source, file).not.toMatch(/fs\.writeFileSync\s*\(\s*instancePath\(/)
     return
   }
-  // 转发口只在真调用时冷启（桥的 offline.boot → ensureLiveInstance），「能证明没写出去才冷启后重发」由桥按
-  // outboundRequestWasNeverWritten 判（docs/plan/2026-12-17-mcp-session-home.md）；stdio 启动器每次转发都走 runWithLiveInstance。
-  expect(source, file).toContain(file === 'mcpHttpForwarder.ts' ? 'ensureLiveInstance(' : 'runWithLiveInstance(')
+  expect(source, file).toContain('ensureLiveInstance(')
   expect(source, file).not.toContain('isConnectionRefused(')
   expect(source, file).not.toMatch(/\battempt\s*>\s*0\b/)
 }
@@ -115,13 +113,12 @@ describe('shared MCP loopback RPC call (both launchers go through it)', () => {
     expect(mcpRpcTimeoutMessage(360_000)).toContain('360s')
   })
 
-  it('structure guard: neither launcher builds its own RPC request or calls fetch directly', () => {
-    for (const file of ['mcpNodeLauncher.ts', 'mcpStdioServer.ts']) {
-      const source = fs.readFileSync(path.join(__dirname, file), 'utf8')
-      expect(source, file).toContain('callMcpLoopbackRpc(')
-      expect(source, file).not.toContain('createMcpLoopbackRpcRequest(')
-      expect(source, file).not.toMatch(/\b(?:await\s+)?(?:appFetch|fetch)\(`http:\/\/127\.0\.0\.1/)
-    }
+  it('structure guard: mcpNodeLauncher is a thin shell forwarding directly to mcpHttpForwarder', () => {
+    const source = fs.readFileSync(path.join(__dirname, 'mcpNodeLauncher.ts'), 'utf8')
+    expect(source).toContain('./mcpHttpForwarder')
+    expect(source).not.toContain('createMcpLoopbackRpcRequest(')
+    expect(source).not.toMatch(/\b(?:await\s+)?(?:appFetch|fetch)\(`http:\/\/127\.0\.0\.1/)
+    expect(fs.existsSync(path.join(__dirname, 'mcpStdioServer.ts'))).toBe(false)
   })
 
   const failing = (cause: Record<string, unknown>): typeof fetch => (async () => {
@@ -167,46 +164,12 @@ describe('shared MCP loopback RPC call (both launchers go through it)', () => {
     expect((error as Error).message).not.toContain("连接中断了")
   })
 
-  it("verifies headless stdio client elicitation in-process when GUI is closed and via loopback when GUI is open", async () => {
-    const viaLoopback = vi.fn(async () => ({ confirmed: true, receiptId: "r-loop", receiptToken: "t-loop" }))
-    const inProcess = vi.fn(async () => ({ confirmed: true, receiptId: "r-local", receiptToken: "t-local" }))
-    let guiOpen = false
-    const verify = createStdioClientGateVerifier({
-      hasLiveGui: () => guiOpen,
-      verifyViaLoopback: viaLoopback,
-      verifyInProcess: inProcess,
-      authenticatedClient: () => "codex",
-    })
-    const challenge = { handoff: { challengeToken: "tok-1" } }
-    const answer = { action: "accept", confirm: true }
-
-    expect(await verify(challenge, answer)).toEqual({ confirmed: true, receiptId: "r-local", receiptToken: "t-local" })
-    expect(inProcess).toHaveBeenCalledWith({ challengeToken: "tok-1", authenticatedClient: "codex", answer })
-    expect(viaLoopback).not.toHaveBeenCalled()
-
-    guiOpen = true
-    expect(await verify(challenge, answer)).toEqual({ confirmed: true, receiptId: "r-loop", receiptToken: "t-loop" })
-    expect(viaLoopback).toHaveBeenCalledTimes(1)
-  })
-
-  it("verifies legacy codex write proof even on non-stdio transports (NOMI_MCP_STDIO unset)", () => {
-    connection()
-    vi.stubEnv("NOMI_MCP_STDIO", undefined)
-    vi.stubEnv(CODEX_WRITES_PROOF_ENV, signCodexWrites()!)
-    try {
-      expect(verifiedCodexWrites("codex")).toBe(true)
-      expect(verifiedCodexWrites("claude")).toBe(false)
-    } finally {
-      vi.stubEnv(CODEX_WRITES_PROOF_ENV, undefined)
-    }
-  })
-
-  it("structure guard: launchers share runWithLiveInstance without duplicate isConnectionRefused or non-atomic advert writes (with RED legacy counterexamples)", () => {
-    for (const file of ["mcpNodeLauncher.ts", "mcpHttpForwarder.ts", "lockfile.ts"]) {
+  it("structure guard: forwarder uses ensureLiveInstance without duplicate isConnectionRefused or non-atomic advert writes (with RED legacy counterexamples)", () => {
+    for (const file of ["mcpHttpForwarder.ts", "lockfile.ts"]) {
       const source = fs.readFileSync(path.join(__dirname, file), "utf8")
       assertLauncherAcquisitionBoundary(file, source)
     }
-    expect(() => assertLauncherAcquisitionBoundary("mcpNodeLauncher.ts", `
+    expect(() => assertLauncherAcquisitionBoundary("mcpHttpForwarder.ts", `
       let instance = await ensureLiveInstance(signal)
       for (let attempt = 0; ; attempt += 1) {
         try { return await invokeLiveRpc(instance) }

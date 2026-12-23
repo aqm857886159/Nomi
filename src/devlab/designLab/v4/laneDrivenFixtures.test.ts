@@ -7,6 +7,7 @@ import { projectLaneSnapshot } from '../../../../electron/shared/agentLane/laneP
 import { laneViewModel, type LaneViewModelLabels } from '../../../workbench/ai/lane/laneViewModel'
 import {
   laneDrivenReceipt,
+  laneFlowItems,
   laneSnapshotGenerateDone,
   laneSnapshotQuestionAnswered,
   laneSnapshotQuestionAnsweredLegacy,
@@ -93,6 +94,16 @@ describe('design-lab fixtures driven by a LaneSnapshot (probe P6)', () => {
     expect(receipt.generation).toEqual({ operationId: 'op-lab' })
     // 正文是宿主那句逐镜结局（给模型看的），不进面板（收据不印正文）。
     expect(receipt.output).toBeUndefined()
+  })
+
+  it.each([false, true])('generate keeps the assistant closing sentence after the tool result (english=%s)', (english) => {
+    const lane = laneSnapshotGenerateDone('op-lab', ['s1'], english)
+    const items = laneFlowItems(lane, labels)
+    expect(items.map(item => item.kind)).toEqual(['user', 'tool', 'assistant'])
+    expect(items.at(-1)).toMatchObject({
+      status: 'complete',
+      text: english ? 'The 4s paper-boat video is running… check the task list for progress.' : '纸船在水洼里漂的 4 秒视频正在跑……去任务列表看进度吧。',
+    })
   })
 
   it('single tool, done: pins the two fields the projection cannot derive yet (why that cell stays hand-written)', () => {

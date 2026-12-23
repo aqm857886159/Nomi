@@ -19,7 +19,7 @@ import { chatModelBrandIcon } from '../../../../config/modelFamilyIcons'
 import { reasoningRow } from '../../../../workbench/ai/v4/agentPanelV4ModelRows'
 import { useGenerationCanvasStore } from '../../../../workbench/generationCanvas/store/generationCanvasStore'
 import type { GenerationCanvasNode } from '../../../../workbench/generationCanvas/model/generationCanvasTypes'
-import { mention } from '../../nodeComposerBar/nodeComposerB3LabKit'
+import { mention, referencePictureUrl, type ReferencePicture } from '../../nodeComposerBar/referencePictures'
 import type { LabState } from '../../labScreen'
 
 
@@ -104,10 +104,9 @@ function SevenLevelPopoverCell(): JSX.Element {
 function ReferenceButtonCell(): JSX.Element {
   const [ready, setReady] = React.useState(false)
   React.useLayoutEffect(() => {
-    const url = (name: string): string => `${window.location.origin}/tests/ux/fixtures/b3-refs/${encodeURIComponent(name)}.svg`
-    const node = (name: string, index: number): GenerationCanvasNode => ({
+    const node = (name: ReferencePicture, index: number): GenerationCanvasNode => ({
       id: `e1b-${index}`, kind: 'image', categoryId: 'shots', title: name, prompt: '', position: { x: index * 200, y: 0 },
-      size: { width: 120, height: 90 }, status: 'success', result: { id: `e1b-r-${index}`, type: 'image', url: url(name), createdAt: 1 },
+      size: { width: 120, height: 90 }, status: 'success', result: { id: `e1b-r-${index}`, type: 'image', url: referencePictureUrl(name), createdAt: 1 },
     } as GenerationCanvasNode)
     useGenerationCanvasStore.setState({ nodes: [node('女主肖像', 0), node('海边小镇', 1)], edges: [], selectedNodeIds: [] })
     setReady(true)

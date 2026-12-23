@@ -112,10 +112,10 @@
       "evidence": "不再在请求开头挑网关，画布和剧本都调 createProjectGateway。"
     },
     {
-      "path": "electron/capabilityCore/mcpStdioServer.ts",
+      "path": "electron/capabilityCore/mcpHttpForwarder.ts",
       "entry_point": "旧入口来的读写",
       "disposition": "enforced",
-      "evidence": "删掉它自己那条磁盘网关，调同一个 createProjectGateway。"
+      "evidence": "旧入口自己的那个进程已删（#2246），它现在只转发给开着的 Nomi，落在 rpcServer 那同一个 createProjectGateway 上。"
     },
     {
       "path": "electron/productionRun/productionRunDriverOps.ts",
@@ -127,7 +127,7 @@
       "path": "src/workbench/project/projectPersistenceService.ts",
       "entry_point": "窗口自己的整份保存",
       "disposition": "not-affected",
-      "evidence": "窗口对没打开的项目整份写、以及旧入口判定之后几毫秒，要靠保存时比对修订号，协调另立一条。"
+      "evidence": "窗口对没打开的项目整份写，要靠保存时比对修订号，协调另立一条。"
     }
   ],
   "recurrence_of": [
@@ -188,9 +188,9 @@
     "rationale": "没有新增或升级依赖，用的是已有的写盘队列、登记表和编辑器转换。",
     "exit_criteria": []
   },
-  "migration": "项目文件的形状不变，老项目不用转换。以前已经被压成纯文字、或写进无主空白稿的内容找不回来。旧入口的配置不自动改写，走的是同一个写法。",
+  "migration": "项目文件的形状不变，老项目不用转换。以前已经被压成纯文字、或写进无主空白稿的内容找不回来。旧入口的配置不自动改写：有身份的照样转给开着的 Nomi，走同一个写法；没有身份的会提示先打开一次 Nomi 更新连接。",
   "residual_risks": [
-    "窗口对没打开的项目整份保存，以及旧入口判定之后几毫秒里打开项目，仍可能盖掉外部写入，要靠保存时比对修订号。",
+    "窗口对没打开的项目整份保存，仍可能盖掉外部写入，要靠保存时比对修订号。",
     "外部写进盘上的内容不在编辑器的撤销历史里，确认卡不再说可以撤销。"
   ]
 }

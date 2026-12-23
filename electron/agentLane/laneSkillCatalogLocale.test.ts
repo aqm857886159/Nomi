@@ -94,4 +94,64 @@ describe("laneSkillCatalog locale projection and byte budget", () => {
       /byte budget exceeded/,
     );
   });
+
+  it("excludes search-only Tier 1 skills from <available_skills> while keeping them in entries and trustedSkillRoots", async () => {
+    const skillsRoot = path.resolve(process.cwd(), "skills");
+    const { records } = await discoverSkillRecords([{ path: skillsRoot, origin: "builtin" }]);
+    const visible = canonicalizeLocations(records.filter(isCreatorVisibleSkill));
+    const seedance = visible.find((record) => record.directoryName === "seedance-2-prompt-guide");
+    expect(seedance).toBeDefined();
+
+    const tieredRecords: SkillRecord[] = [
+      ...visible,
+      {
+        ...seedance!,
+        name: "tier1-search-only-guide",
+        directoryName: "tier1-search-only-guide",
+        filePath: "/skills/tier1-search-only-guide/SKILL.md",
+        packageDir: "/skills/tier1-search-only-guide",
+        curation: {
+          ...seedance!.curation!,
+          indexTier: "search-only",
+          title: { "zh-CN": "按需指南", en: "On-demand guide" },
+          summary: { "zh-CN": "只通过按需检索发现。", en: "Discover only via search_library." },
+        },
+      },
+    ];
+
+    for (const locale of ["zh-CN", "en"] as const) {
+      setDesktopLocale(locale);
+      const indexSource = createLaneSkillIndexSource(() => tieredRecords);
+      const index = await indexSource.refresh();
+      expect(index.entries.some((entry) => entry.name === "tier1-search-only-guide")).toBe(true);
+      expect(index.trustedSkillRoots).toContain("/skills/tier1-search-only-guide");
+      expect(index.promptSection).not.toContain("tier1-search-only-guide");
+      assertWithinAvailableSkillsBudget(
+        index.promptSection,
+        locale === "zh-CN" ? AVAILABLE_SKILLS_ZH_BYTE_CEILING : AVAILABLE_SKILLS_EN_BYTE_CEILING,
+      );
+    }
+
+    // 切换 indexTier 必须让 fingerprint 失效并立即重算 promptSection
+    let currentTier: "resident" | "search-only" = "search-only";
+    setDesktopLocale("en");
+    const source = createLaneSkillIndexSource(() => [
+      {
+        ...seedance!,
+        name: "flip-tier-skill",
+        directoryName: "flip-tier-skill",
+        filePath: "/skills/flip-tier-skill/SKILL.md",
+        packageDir: "/skills/flip-tier-skill",
+        curation: { ...seedance!.curation!, indexTier: currentTier },
+      },
+    ]);
+    const hidden = await source.refresh();
+    expect(hidden.promptSection).toBe("");
+    expect(hidden.trustedSkillRoots).toEqual(["/skills/flip-tier-skill"]);
+
+    currentTier = "resident";
+    const shown = await source.refresh();
+    expect(shown).not.toBe(hidden);
+    expect(shown.promptSection).toContain("<name>flip-tier-skill</name>");
+  });
 });
