@@ -219,16 +219,16 @@ try {
   await expect.poll(async () => (await persistedTimeline()).tracks[1].clips.find((clip) => clip.id === 'clip-b').endFrame,
     { message: '修剪必须真的落到磁盘', timeout: DEFAULT_TIMEOUT_MS }).toBe(210)
 
-  // ③ 改完看得见：时间轴高亮 + 聊天回执列出这一处 + 收据 toast（含撤销）
+  // ③ 改完看得见：时间轴高亮 + 聊天回执列出这一处（含撤销；面板开着就不另弹提示）
   const bands = win.locator('[data-timeline-plan-preview="true"] [data-plan-preview-band]')
   await expect(win.locator('[data-plan-preview-clip-id="clip-b"][data-plan-preview-band="changed"]'), '被裁的那一段要高亮').toBeVisible()
   const bandsProof = await proveProbe(bands.first(), '改完的时间轴会画出高亮带')
   await expect(agent, '聊天回执要列出改了哪里').toContainText(planLine('trimShortenEnd', { clip: '推门近景', seconds: '1.00' }))
-  const receipt = win.locator('.mantine-Notifications-root').filter({ hasText: copy('agentResident.timelineAppliedReceipt') }).first()
-  await expect(receipt, '应用后必须出现「AI 拼片」同形态的收据 toast').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
+  const receipt = agent.locator('[data-v4-block="tool"]').filter({ has: win.locator('[data-v4-receipt-view]') })
+  await expect(receipt.getByRole('button', { name: copy('common.undo') }), '回执上要有撤销').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
   await screenshotSettled(win, { path: path.join(shotsDir, '02-applied-highlight-and-receipt.png') })
 
-  // ④ 收据上的撤销 = 同一个 ⌘Z 栈
+  // ④ 回执上的撤销 = 同一个 ⌘Z 栈
   await clickOrFail(receipt.getByRole('button', { name: copy('common.undo') }).first(), '收据上的撤销')
   await expect.poll(async () => (await persistedTimeline()).tracks[1].clips.find((clip) => clip.id === 'clip-b').endFrame,
     { message: '撤销必须把时间轴还原', timeout: DEFAULT_TIMEOUT_MS }).toBe(240)
@@ -243,27 +243,27 @@ try {
     {
       name: 'append', prompt: '把备选的前 3 秒接到片尾', operation: { kind: 'place', items: [{ sourceId: 'node-spare', sourceEndFrame: 90 }] },
       line: planLine('place', { clip: '备选', start: '0:12.00', end: '0:15.00' }), receipt: ['"startFrame":360,"endFrame":450'],
-      pictures: [...shotsBefore, ['node-spare', 360, 450, 0]], caption: [120, 180],
+      pictures: [...shotsBefore, ['node-spare', 360, 450, 0]], caption: [120, 180], marks: ['added:360'],
     },
     {
       name: 'insert', prompt: '把备选的前 3 秒插到推门近景前面', operation: { kind: 'place', items: [{ sourceId: 'node-spare:node-spare-r1', sourceEndFrame: 90 }], beforeClipId: 'clip-b' },
       line: planLine('place', { clip: '备选', start: '0:04.00', end: '0:07.00' }), receipt: ['"pushed":[{"clipId":"clip-b","startFrame":210,"wasStartFrame":120}', '"captionsMoved":[{"clipId":"caption-2","startFrame":210,"wasStartFrame":120}'],
-      pictures: [['node-clip-a', 0, 120, 20], ['node-spare', 120, 210, 0], ['node-clip-b', 210, 330, 0], ['node-clip-c', 330, 450, 15]], caption: [210, 270],
+      pictures: [['node-clip-a', 0, 120, 20], ['node-spare', 120, 210, 0], ['node-clip-b', 210, 330, 0], ['node-clip-c', 330, 450, 15]], caption: [210, 270], marks: ['added:120'],
     },
     {
       name: 'replace', prompt: '推门近景换成备选，从第 1 秒放起', operation: { kind: 'replace', clipId: 'clip-b', sourceId: 'node-spare-r1', sourceStartFrame: 30 },
       line: planLine('replace', { clip: '推门近景', source: '备选' }), receipt: ['"op":"replace","clipId":"clip-b","sourceId":"node-spare","startFrame":120,"endFrame":240'],
-      pictures: [['node-clip-a', 0, 120, 20], ['node-spare', 120, 240, 30], ['node-clip-c', 240, 360, 15]], caption: [120, 180],
+      pictures: [['node-clip-a', 0, 120, 20], ['node-spare', 120, 240, 30], ['node-clip-c', 240, 360, 15]], caption: [120, 180], marks: ['changed:120'],
     },
     {
       name: 'source-ends', prompt: '眼神反应再长 2 秒', operation: { kind: 'trim', clipId: 'clip-c', edge: 'right', deltaFrame: 60 },
       line: planLine('missLonger', { clip: '眼神反应', asked: '2.00', got: '0.50', why: planLine('why_source_end') }), receipt: ['clip-c got 15 of the 60 frames longer'],
-      pictures: [...shotsBefore.slice(0, 2), ['node-clip-c', 240, 375, 15]], caption: [120, 180],
+      pictures: [...shotsBefore.slice(0, 2), ['node-clip-c', 240, 375, 15]], caption: [120, 180], marks: ['changed:240'],
     },
     {
       name: 'taken', prompt: '把眼神反应放到第 3 秒', operation: { kind: 'move', clipId: 'clip-c', startFrame: 90 },
       line: planLine('missPlace', { clip: '眼神反应', landed: planLine('textTime', { start: '0:04.00', end: '0:08.00' }), asked: planLine('textTime', { start: '0:03.00', end: '0:07.00' }), why: planLine('why_taken', { clips: planLine('named', { clip: '开场远景' }) }) }), receipt: ['clip-c is at 120-240, not 90-210: clip-a (0-120) is there'],
-      pictures: [['node-clip-a', 0, 120, 20], ['node-clip-c', 120, 240, 15], ['node-clip-b', 240, 360, 0]], caption: [240, 300],
+      pictures: [['node-clip-a', 0, 120, 20], ['node-clip-c', 120, 240, 15], ['node-clip-b', 240, 360, 0]], caption: [240, 300], marks: ['changed:120'],
     },
   ]
   for (const [index, edit] of shotEdits.entries()) {
@@ -275,6 +275,8 @@ try {
     expect(await captionSpan(), `${edit.name}：字幕要跟着自己那一镜`).toEqual([edit.caption])
     await expect(win.locator(PREVIEW_PANEL)).toContainText(`WALK_SHOT_${edit.name}`)
     await expect(agent, `${edit.name}：聊天回执要说清放了什么、放在哪；没照要求落下的，说停在哪、为什么`).toContainText(edit.line)
+    await expect.poll(() => bands.evaluateAll((nodes) => nodes.map((node) => `${node.dataset.planPreviewBand}:${node.dataset.planPreviewStartFrame}`)),
+      { message: `${edit.name}：放上去、换掉、点名挪的那段要高亮，被挤着挪的不标`, timeout: DEFAULT_TIMEOUT_MS }).toEqual(edit.marks)
     await screenshotSettled(win, { path: path.join(shotsDir, `04-shot-${index + 1}-${edit.name}.png`) })
     await clickOrFail(receipt.getByRole('button', { name: copy('common.undo') }).first(), `撤销 ${edit.name}`)
     await expect.poll(pictures, { message: `${edit.name}：撤销要整批还原`, timeout: DEFAULT_TIMEOUT_MS }).toEqual(shotsBefore)
