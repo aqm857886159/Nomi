@@ -138,13 +138,14 @@ try {
   await composerInput().click()
   await page.keyboard.type('/no-such-skill-prompt-991827')
   await expect(list.getByRole('status')).toHaveText(zh('agentPanelV4.skillNoMatch'))
+  const skillPopoverProof = await proveProbe(skillPopover, '输入 / 后技能弹层可见')
   await page.keyboard.press('Escape')
   await expect(skillPopover).toBeHidden()
   await clearComposerText(composerInput())
 
   // 验证与 `@` 引用互不打架
   await page.keyboard.type('@')
-  await expect(skillPopover).toHaveCount(0)
+  await expectAbsent(skillPopover, { provenBy: skillPopoverProof, message: '输入 @ 时不应弹出技能菜单' })
   await page.keyboard.press('Escape')
   await clearComposerText(composerInput())
 
