@@ -15,7 +15,7 @@ import { launchNomiApp, repoRoot } from './_launchApp.mjs'
 import { clickOrFail, expect, expectAbsent, proveProbe, screenshotSettled, DEFAULT_TIMEOUT_MS } from './_assert.mjs'
 import { createAgentRuntimeFixture, FIXTURE_TEXT_MODEL_LABEL, flattenRequestText } from './agent-runtime-fixture.mjs'
 import {
-  APPROVAL_CARD, COLLAPSED_DOCK, COLLAPSED_SHELL, COLLAPSE_BUTTON, COMPOSER, COMPOSER_INPUT,
+  COLLAPSED_DOCK, COLLAPSED_SHELL, COLLAPSE_BUTTON, COMPOSER, COMPOSER_INPUT,
   COMPOSER_SEND, PREVIEW_PANEL,
   chooseAssistantModel, hasToolResult, recorded,
 } from './agent-runtime-walk-support.mjs'
@@ -116,7 +116,7 @@ async function resize(width, height) {
   await win.waitForTimeout(300)
 }
 
-/** One Agent round: prompt → read_timeline → plan → approval card → applied. */
+/** One Agent round: prompt → read_timeline → plan → applied. */
 async function proposePlan({ prompt, readToolId, planToolId, plan, doneText, readbackId }) {
   const readCall = fixture.expectText({
     label: `${planToolId}: the Agent reads the live timeline first`,
@@ -206,11 +206,9 @@ try {
     plan: { summary: '把「推门近景」的结尾收紧 1 秒', operations: [{ kind: 'trim', clipId: 'clip-b', edge: 'right', deltaFrame: -30 }] },
     doneText: 'WALK_TRIM_DONE：已按计划把结尾收紧。',
   })
-  const approval = agent.locator(APPROVAL_CARD).first()
   const trimWire = await recorded(trimmed.received, '已应用的剪辑结果回到模型')
   expect(toolResultText(trimWire.body, 'walk-trim-1'), 'apply_edit_plan 必须真的应用，而不是报错后被模型的措辞盖过去').toContain('"applied":true')
   await expect(win.locator(PREVIEW_PANEL)).toContainText('WALK_TRIM_DONE')
-  await expect(approval, '时间轴改动不许先问').toHaveCount(0)
   await expect.poll(async () => (await persistedTimeline()).tracks[1].clips.find((clip) => clip.id === 'clip-b').endFrame,
     { message: '修剪必须真的落到磁盘', timeout: DEFAULT_TIMEOUT_MS }).toBe(210)
 
@@ -250,7 +248,6 @@ try {
   })
   const visualWire = await recorded(visual.received, '应用后从工具读回取景与文字')
   expect(toolResultText(visualWire.body, 'walk-visual')).toContain('"applied":true')
-  await expect(approval, '时间轴改动不许先问').toHaveCount(0)
   for (const part of [
     planLine('framing', { clip: '推门近景', changes: copy('timelinePreview.cover') }),
     planLine('textAdd', { text: '归来', time: '0:06.00', style: copy('timelineEditor.agentPlan.textStyle_title') }),
@@ -302,7 +299,6 @@ try {
   })
   const opsWire = await recorded(authored.received, '三类 op 的结果回到模型')
   expect(toolResultText(opsWire.body, 'walk-ops-2'), '三类 op 必须真的应用').toContain('"applied":true')
-  await expect(approval, '时间轴改动不许先问').toHaveCount(0)
   for (const sentence of [
     copy('timelineEditor.transition.types.dissolve'),
     planLine('textEdit', { clip: '旧字幕', text: '他终于推开了门' }),

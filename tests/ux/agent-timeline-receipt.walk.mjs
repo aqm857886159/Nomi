@@ -13,7 +13,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { launchNomiApp, repoRoot } from './_launchApp.mjs'
-import { clickOrFail, expect, screenshotSettled, DEFAULT_TIMEOUT_MS } from './_assert.mjs'
+import { clickOrFail, expect, expectAbsent, proveProbe, screenshotSettled, DEFAULT_TIMEOUT_MS } from './_assert.mjs'
 import { ensureAgentPanelOpen } from './_shell.mjs'
 import { createAgentRuntimeFixture, FIXTURE_TEXT_MODEL_LABEL, flattenRequestText } from './agent-runtime-fixture.mjs'
 import {
@@ -178,8 +178,7 @@ try {
     },
   })
 
-  // ① 不问：改动直接落盘，槽里一张确认卡都没有（下面导出那一步证明这把尺子量得出卡）。
-  const approval = agent.locator(APPROVAL_CARD).first()
+  // ① 不问：没人点过任何东西，结果就回到了模型、磁盘也改了（弹了卡会停在这里等）。
   const settledWire = await recorded(settled.received, '应用结果回到模型')
   await expect.poll(async () => (await persistedVideoClips()).length,
     { message: '话说完这一刀就该落盘', timeout: DEFAULT_TIMEOUT_MS }).toBe(2)
@@ -187,11 +186,12 @@ try {
   expect(receipt).toContain('"applied":true')
   expect(receipt).toContain('The timeline edit is applied')
   await expect(win.locator(PREVIEW_PANEL)).toContainText('WALK_SPLIT_DONE')
-  await expect(approval, '时间轴改动不许先问').toHaveCount(0)
 
   // ② 看得见：高亮在剪辑面的时间轴上，回执行里有「查看」和「撤销」。
   const highlight = win.locator('.workbench-preview [data-timeline-plan-preview]')
-  await expect(highlight.locator('[data-plan-preview-band]').first(), '改动段要高亮').toBeVisible()
+  const band = highlight.locator('[data-plan-preview-band]').first()
+  await expect(band, '改动段要高亮').toBeVisible()
+  const bandProof = await proveProbe(band, '改完的时间轴会画出高亮带')
   const view = agent.locator('[data-v4-receipt-view]').first()
   await expect(view, '聊天回执要能跳过去看').toBeVisible()
   await screenshotSettled(win, { path: path.join(shotsDir, '01-preview-applied.png') })
@@ -210,7 +210,7 @@ try {
     .getByRole('button', { name: locale === 'en' ? /Undo/ : /撤销/ }).first()
   await clickOrFail(undo, '回执里的撤销')
   await expect.poll(async () => (await persistedVideoClips()).length, { message: '一下撤回', timeout: DEFAULT_TIMEOUT_MS }).toBe(1)
-  await expect(highlight, '撤掉以后不该再标着').toHaveCount(0)
+  await expectAbsent(band, { provenBy: bandProof, message: '撤掉以后不该再标着' })
   await screenshotSettled(win, { path: path.join(shotsDir, '04-undone.png') })
 
   // ④ 导出照旧先问。
@@ -226,6 +226,7 @@ try {
   })
   await input.fill(EXPORT_PROMPT)
   await clickOrFail(agent.locator(COMPOSER_SEND), '发送导出指令')
+  const approval = agent.locator(APPROVAL_CARD).first()
   await expect(approval, '导出必须先出确认卡').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
   await screenshotSettled(win, { path: path.join(shotsDir, '05-export-still-asks.png') })
   await closeSpendCard(approval, '不导出')

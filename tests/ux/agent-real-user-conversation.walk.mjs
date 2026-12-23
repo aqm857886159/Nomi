@@ -627,7 +627,6 @@ try {
   const planResultWire = await recorded(planResult.received, 'timeline plan tool-result request')
   expect(toolResultText(planResultWire.body, TIMELINE_PLAN_CALL), '时间轴改动直接应用，不先问')
     .toContain('"applied":true')
-  await expect(win.locator(INTERVENTION), '时间轴改动不许先问').toHaveCount(0)
   await expect(preview).toContainText('K_TL_DONE')
   await expect.poll(async () => {
     const record = await persisted()
