@@ -8,6 +8,7 @@ import path from "node:path";
 import { marked } from "marked";
 import { digestReleaseNotesHtml } from "../electron/shared/releaseNotesDigest";
 import { auditReleaseHighlights, findPreviousReleaseTag, readShowcase, releaseManifest, resolveGitRef } from "./prepare-release-showcase.mjs";
+import { latestChangelog, requiresPrAudit } from "./lib/releaseHighlightAudit.mjs";
 import { compareVersions } from "../electron/shared/updateReminder";
 
 const FIRST_GATED_VERSION = "0.23.0";
@@ -18,6 +19,9 @@ const INTERNAL_TERMS = /攒批|热修|hotfix|batch release|批量发版|灰度/i
 const FIRST_VENDOR_AUDIT_VERSION = "0.25.2";
 const root = path.resolve(process.cwd(), "docs/release-notes");
 const problems: string[] = [];
+const changelog = fs.readFileSync(path.resolve("CHANGELOG.md"), "utf8");
+const releases = new Map<string, ReturnType<typeof readShowcase> | null>();
+let latest = latestChangelog(changelog).version;
 
 for (const file of fs.readdirSync(root).sort()) {
   if (file.endsWith(".showcase.json")) {
@@ -25,22 +29,13 @@ for (const file of fs.readdirSync(root).sort()) {
     const tag = `v${showcase.version}`;
     if (!showcase.preview || fs.existsSync(path.join(root, tag + ".md"))) releaseManifest(tag, root);
     if (!showcase.preview && compareVersions(showcase.version, FIRST_VENDOR_AUDIT_VERSION) >= 0) {
-      const prevTag = findPreviousReleaseTag(process.cwd(), showcase.version);
-      if (!prevTag) {
-        problems.push(`docs/release-notes/${file}：找不到 ${tag} 之前的正式版本 tag，无法核对新增内置供应商覆盖（请确保 fetch-depth: 0 且拉取 tags）`);
-      } else {
-        // 已打标的历史版本固定对比其不可变 tag，避免未来新供应商 PR 误伤旧版清单。
-        const targetRef = resolveGitRef(process.cwd(), tag) ? tag : "HEAD";
-        const audit = auditReleaseHighlights({ repoRoot: process.cwd(), prevTag, targetRef, showcase });
-        for (const missing of audit.missingVendors) {
-          problems.push(`docs/release-notes/${file}：漏掉 ${prevTag}..${targetRef} 新增内置供应商 ${missing.name}（${missing.key}），缺失语言：${missing.missingIn.join("/")}`);
-        }
-      }
+      releases.set(showcase.version, showcase);
     }
     continue;
   }
   const match = /^v(\d+\.\d+\.\d+)\.md$/.exec(file);
   if (!match || compareVersions(match[1], FIRST_GATED_VERSION) < 0) continue;
+  if (!latest || compareVersions(match[1], latest) > 0) latest = match[1];
   const markdown = fs.readFileSync(path.join(root, file), "utf8");
   const notes = digestReleaseNotesHtml(marked.parse(markdown, { async: false }), match[1]);
   const fail = (message: string): void => { problems.push(`docs/release-notes/${file}：${message}`); };
@@ -54,6 +49,25 @@ for (const file of fs.readdirSync(root).sort()) {
     if (leaked) fail(`标题 / 分组 / 条目里有内部用词「${leaked}」：这些文字会原样显示给用户，换成用户看得懂的说法（如「修复」「常规更新」）`)
   }
   if (/^(?:适用平台|平台|Platforms?)\s*[:：]/im.test(markdown) && notes.platforms === null) fail("「适用平台」写了但认不出平台（可用 Mac / Windows / Linux）");
+}
+
+// 最新正式版即使只提交 CHANGELOG 或 Markdown，也不能绕开 PR 核对。历史清单沿用原供应商检查。
+if (latest && requiresPrAudit(latest) && !releases.has(latest)) releases.set(latest, null);
+for (const [version, showcase] of releases) {
+  const tag = `v${version}`;
+  const prevTag = findPreviousReleaseTag(process.cwd(), version);
+  if (!prevTag) {
+    problems.push(`找不到 ${tag} 之前的正式版本 tag，无法核对发版说明（请确保 fetch-depth: 0 且拉取 tags）`);
+    continue;
+  }
+  const targetRef = resolveGitRef(process.cwd(), tag) ? tag : "HEAD";
+  const audit = auditReleaseHighlights({
+    repoRoot: process.cwd(), prevTag, targetRef, showcase, changelog, version: version === latest ? version : null,
+  });
+  problems.push(...audit.prErrors);
+  for (const missing of audit.missingVendors) {
+    problems.push(`docs/release-notes/${tag}.showcase.json：漏掉 ${prevTag}..${targetRef} 新增内置供应商 ${missing.name}（${missing.key}），缺失语言：${missing.missingIn.join("/")}`);
+  }
 }
 
 if (problems.length) {

@@ -22,6 +22,10 @@
     {
       "path": "src/workbench/assets/PromptEditor.tsx",
       "symbol": "PromptEditor"
+    },
+    {
+      "path": "patches/prosemirror-view@1.44.4.patch",
+      "symbol": "setSelectionOrigin"
     }
   ],
   "forbidden_derivations": [],
@@ -32,5 +36,5 @@
     "src/workbench/generationCanvas/nodes/NodeGenerationComposer.tsx"
   ],
   "since": "2026-09-28",
-  "notes": "PR #910（合同 docs/fixes/2026-09-28-react19-tiptap-selection.root-cause.json）：升 React 19 后画布提示词框选区错乱。每个 TipTap 面都经 useNomiTiptapEditor 拿编辑器，React 19 的生命周期策略钉在这一处；一个挂载期只有一个 EditorView 拥有 DOM 选区。eslint no-restricted-imports 拒绝别处直接 import useEditor，守门走查 tests/ux/canvas-shortcuts.walk.mjs。"
+  "notes": "PR #910（合同 docs/fixes/2026-09-28-react19-tiptap-selection.root-cause.json）：升 React 19 后画布提示词框选区错乱。每个 TipTap 面都经 useNomiTiptapEditor 拿编辑器，React 19 的生命周期策略钉在这一处；一个挂载期只有一个 EditorView 拥有 DOM 选区。eslint no-restricted-imports 拒绝别处直接 import useEditor，守门走查 tests/ux/canvas-shortcuts.walk.mjs。原生键盘导航接手选区时，setSelectionOrigin 结束聚焦恢复，防止回到行首被当作浏览器重置。上游通过 useNomiTiptapEditor.browser.test.ts 两个聚焦用例和 C19 后撤补丁。"
 }

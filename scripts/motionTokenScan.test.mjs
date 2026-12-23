@@ -1,13 +1,19 @@
-import { describe, expect, it } from 'vitest'
-import { compareMotionBaseline, scanMotionTokens } from './lib/motionTokenScan.mjs'
+import * as vitest from 'vitest'
+import { scanMotionTokens } from './lib/motionTokenScan.mjs'
+
+// Keep one set of cases for direct node --test and the repository's Vitest suite.
+const { describe, it } = process.env.NODE_TEST_CONTEXT ? await import('node:test') : vitest
+const { expect } = vitest
 
 const file = 'src/workbench/dialog.tsx'
 const scan = source => scanMotionTokens(file, source)
 
 describe('motion tokens at production call sites', () => {
-  it.each(['duration-150', 'duration-[140ms]', 'ease-in-out', 'ease-[steps(2)]', 'transition-all'])('catches variants of %s', utility => {
-    expect(scan(`const label = cn(active && "hover:!${utility}")`).map(hit => hit.token)).toEqual([utility])
-  })
+  for (const utility of ['duration-150', 'duration-[140ms]', 'ease-in-out', 'ease-[steps(2)]', 'transition-all']) {
+    it(`catches variants of ${utility}`, () => {
+      expect(scan(`const label = cn(active && "hover:!${utility}")`).map(hit => hit.token)).toEqual([utility])
+    })
+  }
 
   it('checks CSS curves, component keyframes, Motion props and preference queries', () => {
     expect(scanMotionTokens('src/dialog.css', '.box { transition: opacity 1s cubic-bezier(.2,.7,.3,1) }').map(hit => hit.token))
@@ -65,13 +71,18 @@ describe('motion tokens at production call sites', () => {
     expect(scanMotionTokens('src/dialog.css', '/* cubic-bezier( */ @keyframes open { from { opacity: 0 } }')).toEqual([])
   })
 
-  it('protects each occurrence and requires shrinking stale entries', () => {
-    const old = scan('const a = "duration-150"')
-    const baseline = { [file]: old.map(hit => hit.signature) }
-    expect(compareMotionBaseline(file, old, baseline)).toEqual([])
-    expect(compareMotionBaseline(file, [...old, ...old], baseline)).toHaveLength(1)
-    expect(compareMotionBaseline(file, scan('const b = "duration-150"'), baseline)).toHaveLength(2)
-    expect(compareMotionBaseline(file, [], baseline)).toHaveLength(1)
-    expect(compareMotionBaseline('src/new.tsx', old, baseline)).toHaveLength(1)
+  it('reports every raw duration even in onboarding', () => {
+    const path = 'src/ui/onboarding/ApimartConnectedHint.tsx'
+    expect(scanMotionTokens(path, 'const cls = "duration-200 hover:duration-200"')).toEqual([
+      { line: 1, token: 'duration-200' }, { line: 1, token: 'duration-200' },
+    ])
+    expect(scanMotionTokens(path, 'const cls = "duration-nomi-fast"')).toEqual([])
+  })
+
+  it('rejects literal smooth scrolling and allows a preference-dependent choice', () => {
+    expect(scan("field?.scrollIntoView({ block: 'center', behavior: 'smooth' })"))
+      .toEqual([{ line: 1, token: 'unconditional smooth scroll' }])
+    expect(scan("field?.scrollIntoView({ behavior: shouldReduceMotion() ? 'auto' : 'smooth' })")).toEqual([])
+    expect(scan("// behavior: 'smooth'\nscrollBy({ behavior: 'auto' })")).toEqual([])
   })
 })

@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { NOMI_DURATION_MS } from '../../../design/motion'
 import { createViewportAnimationCoordinator } from './viewportAnimationCoordinator'
 
 function createFrameHarness() {
@@ -19,6 +20,26 @@ function createFrameHarness() {
 }
 
 describe('viewport animation coordinator ownership', () => {
+  it('settles at the fast token duration when the caller omits a duration', () => {
+    const harness = createFrameHarness()
+    const coordinator = createViewportAnimationCoordinator({
+      ...harness,
+      readViewport: () => ({ zoom: 1, offset: { x: 0, y: 0 } }),
+      writeViewport: vi.fn(),
+    })
+    coordinator.animateTo(2, { x: 0, y: 0 })
+    const tick = (time: number) => {
+      const [frame, callback] = [...harness.frames][0]
+      harness.frames.delete(frame)
+      callback(time)
+    }
+    tick(0)
+    tick(NOMI_DURATION_MS.fast - 1)
+    expect(coordinator.isAnimating()).toBe(true)
+    tick(NOMI_DURATION_MS.fast)
+    expect(coordinator.isAnimating()).toBe(false)
+  })
+
   it('keeps only the reentrant latest animation when cancelling the previous owner', () => {
     const frameHarness = createFrameHarness()
     const firstSettled = vi.fn()

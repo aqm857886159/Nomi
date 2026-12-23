@@ -318,4 +318,59 @@ describe('P0-1: main-process single-owner availableModels eliminates 263KB IPC o
     expect(replayed.context.availableModels).toBeUndefined()
     expect('availableModels' in replayed.context).toBe(false)
   })
+
+  it('preserves unknown_model_identity error payload and isError through openLane and settleLaneToolResult', async () => {
+    const world = setupLargeBuiltinCatalogWorld()
+    const root = await makeTempDirAsync('nomi-list-models-miss-')
+    cleanups.push(() => cleanupTestTemp(root))
+    const failureEvents: Array<{ toolName: string; code: string; attempt: number }> = []
+    const context = parseLaneComposerContext({ approvalPolicy: { mode: 'request' } })
+    const http = await createHttpFixture([
+      { type: 'tool', calls: [{ id: 'call-miss-1', name: 'list_models', arguments: { model: 'does-not-exist@no-vendor' } }] },
+      { type: 'text', text: '未找到该模型。' },
+    ])
+    cleanups.push(() => http.close())
+
+    const input = createDesktopLaneInput({
+      projectId: 'proj-miss',
+      capture: () => context,
+      prepare: async (captured) => captured,
+      activate: () => undefined,
+      model: () => ({ model: { modelKey: 'text-1' } as CatalogState['models'][number], kind: 'openai-compatible' }),
+    })
+    const lane = await openLane({
+      projectDir: root,
+      fetch: globalThis.fetch,
+      native: { settingsRoot: world.settingsDir, skills: [] },
+      model: {
+        kind: 'openai-compatible',
+        providerId: 'fixture',
+        modelId: 'fixture-text',
+        baseURL: http.baseURL,
+        authType: 'api-key',
+        apiKey: 'fixture-key',
+      },
+      systemPrompt: 'Base prompt',
+      tools: [],
+      input,
+      availableModels: readLaneAvailableModels,
+      onToolFailure: (event) => { failureEvents.push({ toolName: event.toolName, code: event.code, attempt: event.attempt }) },
+    })
+    try {
+      await lane.execute({ kind: 'prompt', text: '查询不存在的模型' })
+      const missPart = lane.projection().parts.find((part) => part.kind === 'tool-result' && part.toolName === 'list_models')
+      expect(missPart?.kind).toBe('tool-result')
+      if (!missPart || missPart.kind !== 'tool-result') throw new Error('expected list_models tool-result')
+      expect(missPart.isError).toBe(true)
+      const payload = JSON.parse(missPart.text) as { model: null; errorCode: string; candidates: string[]; recoveryActions: string[] }
+      expect(payload.model).toBeNull()
+      expect(payload.errorCode).toBe('unknown_model_identity')
+      expect(Array.isArray(payload.candidates)).toBe(true)
+      expect(payload.recoveryActions.length).toBeGreaterThan(0)
+      expect(missPart.failure?.code).toBe('unknown_model_identity')
+      expect(failureEvents).toEqual([{ toolName: 'list_models', code: 'unknown_model_identity', attempt: 1 }])
+    } finally {
+      await lane.close()
+    }
+  })
 })

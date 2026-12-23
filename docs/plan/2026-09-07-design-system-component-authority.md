@@ -22,7 +22,7 @@
 **仓库里已有？**
 
 - **22 个文件写了 `role="menu"`，其中 0 个出现 `ArrowDown`**（`for f in $(grep -rl 'role="menu"' src); do grep -q ArrowDown "$f" && echo "$f"; done` → 零输出）。方向键遍历是 WAI-ARIA menu 模式的必答项，**22 份里 0 份答了**——这比「77 处重复」更能说明它不是风格问题，是「靠人记得必漏」。
-- **「买行为、不买结构」在仓库里已经跑着，两刀都是延长线不是新起炉灶**：[`src/design/tooltip.tsx:2`](../../src/design/tooltip.tsx:2) 与 [`src/ui/switch.tsx:2`](../../src/ui/switch.tsx:2) 是 Radix 行为 + Nomi token className 的现役先例；[`src/design/useOverlayEscape.ts:18`](../../src/design/useOverlayEscape.ts:18) 已有 4 个消费者（`UpdaterDialog` / `ProvenancePanel` / `SpendConfirmDialog` / `TimelineShortcutsDialog`），刀 3 的 `useDialogShell` 是给它补齐剩下三件事。
+- **「买行为、不买结构」在仓库里已经跑着，两刀都是延长线不是新起炉灶**：[`src/design/tooltip.tsx:2`](../../src/design/tooltip.tsx:2) 与 [`src/ui/switch.tsx:2`](../../src/ui/switch.tsx:2) 是 Radix 行为 + Nomi token className 的现役先例；当时的手写弹层 Esc 钩子已有 4 个消费者（`UpdaterDialog` / `ProvenancePanel` / `SpendConfirmDialog` / `TimelineShortcutsDialog`），刀 3 的 `useDialogShell` 是给它补齐剩下三件事。
 - 自称「全站唯一」的 [`src/design/AnchoredPopover.tsx:7`](../../src/design/AnchoredPopover.tsx:7) 生产消费者只有 2 个，而 `getBoundingClientRect` 散在 **67 个文件**里。
 - `StatusBadge` 的 tone 映射实读确认全是 Mantine 原生色板 key、一个 Nomi token 都没有：[`src/design/status.tsx:7`](../../src/design/status.tsx:7)。
 
@@ -43,7 +43,7 @@
 - 「右键菜单组件的封装」确实是被单独讲的题（抖音 · 渡一前端必修课，<https://www.douyin.com/video/7634467698935696667>）——**但这条只有标题，拿不到论证内容**，只能证明「这是公认要封装的东西」，不能当技术判断的依据。
 - **查不到的（如实记账）**：96 条里**没有任何一条**讨论「Mantine vs Radix 该选哪个」「Mantine 7 的 Menu 有没有 submenu」「一个仓库里 77 处手写菜单怎么迁」，也没有一条讲对话框的焦点管理或 Esc 语义。关键词命中率约 4%。⇒ 中文自媒体讲「怎么选型」很多，讲「已有的一堆手写实现怎么收口」几乎不讲——**存量治理这一族拿不到公开经验，只能靠自己的实扫和门岗**。这条反过来支持刀 2 的 `role="menu"` 棘轮。
 
-**结论：买 + 抽，不自研。** 菜单买 Radix（依赖图零新内核 · 22/22 份手写菜单 0 份实现方向键 · 连 Mantine 自己都是买的）；对话框只抽行为不做壳（三家框架形状一致，且 `useOverlayEscape` 已走了第一步）；零调用件删不修（P1 直接推论）。**要更正的只有一条**：Mantine 7.17 的 submenu 是「有代码没出口」，不是「没有」。
+**结论：买 + 抽，不自研。** 菜单买 Radix（依赖图零新内核 · 22/22 份手写菜单 0 份实现方向键 · 连 Mantine 自己都是买的）；对话框只抽行为不做壳（三家框架形状一致，且手写 Esc 钩子已走了第一步）；零调用件删不修（P1 直接推论）。**要更正的只有一条**：Mantine 7.17 的 submenu 是「有代码没出口」，不是「没有」。
 
 ---
 
@@ -255,12 +255,12 @@ https://www.npmjs.com/package/@radix-ui/react-dropdown-menu · https://github.co
 ### 3.2 Dialog 壳 —— **别做一个 God 组件。把 B3 那套「行为钩子」抽出来。**
 
 **先说 B3 的先例，本方案在它之上长，不推翻它。**
-`SpendConfirmDialog.tsx:32-34` 的原话是：手写壳保留，因为「倒计时 / 三种宽度 / 滚动内容区 + 固定 footer 是 Mantine Modal 结构给不了的」；然后**只补齐模态该有的四件事**（Esc / 焦点陷阱 / 返回焦点 / `role`+`aria-modal`+`aria-labelledby`），并把 Esc 让位规则抽成共用原语 `src/design/useOverlayEscape.ts`。
+`SpendConfirmDialog.tsx:32-34` 的原话是：手写壳保留，因为「倒计时 / 三种宽度 / 滚动内容区 + 固定 footer 是 Mantine Modal 结构给不了的」；然后**只补齐模态该有的四件事**（Esc / 焦点陷阱 / 返回焦点 / `role`+`aria-modal`+`aria-labelledby`），并把 Esc 让位规则抽成共用原语。
 
 这个判断**方向完全正确，并且已经证明可行**——它没有换掉结构，只换掉了「每个人各抄一遍 keydown」。
 
 > 一处需要向用户说明的更正：Mantine 的 `Modal.Root` compound API **其实能**做到「完全自定义宽度和滚动结构、只借用 focus trap + portal + esc」（官方文档核实，见 §2.1）。所以 B3 注释里「Mantine Modal 结构给不了」这句，严格讲对扁平 `Modal` 成立、对 `Modal.Root` 不成立。
-> **但结论不变**：走 `Modal.Root` 会把 Mantine 的 CSS 一起拖进来（§1.5 那条没人守的接缝），而 B3 现在的写法（Mantine `FocusTrap` 当 headless 件 + 我们自己的 `useOverlayEscape` + 我们的 `BodyPortal`）**接缝为零、且已经在跑**。所以：**照 B3 的路走，不改道。**
+> **但结论不变**：走 `Modal.Root` 会把 Mantine 的 CSS 一起拖进来（§1.5 那条没人守的接缝），而 B3 现在的写法（Mantine `FocusTrap` 当 headless 件 + 我们自己的手写 Esc 钩子 + 我们的 `BodyPortal`）**接缝为零、且已经在跑**。所以：**照 B3 的路走，不改道。**
 
 | 问 | 答 |
 |---|---|
@@ -271,7 +271,7 @@ https://www.npmjs.com/package/@radix-ui/react-dropdown-menu · https://github.co
 **判断：新建 `src/design/dialogShell.tsx`，只出行为，不出结构。**
 ```
 useDialogShell({ ref, open, onClose })  →  返回要摊到壳上的 props（role/aria-modal/tabIndex）
-                                           内部 = useOverlayEscape + FocusTrap + 返回焦点 + NOMI_OVERLAY_Z_INDEX
+                                           内部 = 手写 Esc 钩子 + FocusTrap + 返回焦点 + NOMI_OVERLAY_Z_INDEX
 ```
 调用方继续自己写 `fixed inset-0` 和内容布局。**32 个手写 dialog 一个都不用改结构，只用把「四件事」换成一行 hook。**
 

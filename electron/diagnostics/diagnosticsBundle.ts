@@ -12,6 +12,7 @@ import path from "node:path";
 import { zipSync, strToU8 } from "fflate";
 import { listLogFilesForBundle } from "../logging/logFiles";
 import { redactModelCatalog } from "./catalogRedaction";
+import { isSecretFieldName, REDACTED, redactKernel } from "../shared/redaction/redactKernel";
 import { STALL_SAMPLE_INTERVAL_MS } from "../shared/contracts/stallTimeline";
 import { stallRowsToJsonl, type StallTimelineRead } from "./stallTimeline";
 import type {
@@ -67,6 +68,28 @@ function readFileOrNull(file: string): Uint8Array | null {
   } catch {
     return null;
   }
+}
+
+/** 制作运行收据进诊断包前的脱敏：按字段名抹凭据，字符串过共享脱敏核（URL 只留 origin、路径抹成 <path>）。 */
+function redactRunReceipt(node: unknown): unknown {
+  if (typeof node === "string") {
+    // 认证方案可能含空格、逗号或换行，不能把首个单词当作完整凭据。
+    const safe = redactKernel(node, { urls: "origin", pathMask: "<path>" });
+    for (const [, label] of safe.matchAll(/(?<![\w-])([\w-]+)["']?\s*[:=]/g)) {
+      if (isSecretFieldName(label)) return REDACTED;
+    }
+    return safe;
+  }
+  if (Array.isArray(node)) return node.map(redactRunReceipt);
+  if (node && typeof node === "object") {
+    const out: Record<string, unknown> = Object.create(null);
+    for (const [key, value] of Object.entries(node as Record<string, unknown>)) {
+      // 请求头也可以是元组或 name/value 列表，逐项递归会丢失名称和值的对应关系。
+      out[key] = /headers?$/i.test(key) || isSecretFieldName(key) ? REDACTED : redactRunReceipt(value);
+    }
+    return out;
+  }
+  return node;
 }
 
 /** `<projectDir>/.nomi/runs/<runId>/run.json`，按目录名倒序取最近若干个。 */
@@ -177,13 +200,25 @@ export function buildDiagnosticsBundle(input: DiagnosticsBundleInput): Diagnosti
     });
   }
 
-  // ④ 制作运行收据。只取 run.json（状态机快照）——brief / script / storyboard 那些产物
-  //    整篇都是提示词，不进包。
+  // ④ 制作运行收据。只取 run.json（状态机快照，解析并脱敏后重序列化）——brief / script /
+  //    storyboard 那些产物整篇都是提示词，不进包。
   if (input.projectDir) {
     const receipts = collectRunReceipts(input.projectDir);
     for (const receipt of receipts) {
       const bytes = readFileOrNull(receipt.file);
-      if (bytes) add(`project/runs/${receipt.runId}/run.json`, bytes, "制作运行收据（状态机快照）");
+      if (!bytes) continue;
+      const zipPath = `project/runs/${receipt.runId}/run.json`;
+      try {
+        const parsed = JSON.parse(Buffer.from(bytes).toString("utf8")) as unknown;
+        add(
+          zipPath,
+          strToU8(`${JSON.stringify(redactRunReceipt(parsed), null, 2)}\n`),
+          "制作运行收据（状态机快照，已脱敏）",
+        );
+      } catch {
+        // 解析不了就整份不收：一份坏 JSON 没法保证抹干净，宁可不给。
+        excluded.push({ what: zipPath, why: "invalid-json" });
+      }
     }
     if (!receipts.length) excluded.push({ what: "project/runs/*/run.json", why: "no-production-runs" });
   }

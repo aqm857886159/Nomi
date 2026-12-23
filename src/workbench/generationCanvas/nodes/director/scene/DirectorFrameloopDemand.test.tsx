@@ -210,6 +210,7 @@ async function mountDirectorCanvas(options: { initialActive?: boolean; store?: D
     setSize: vi.fn(),
     getPixelRatio: () => 1,
     getSize: (size: THREE.Vector2) => size.set(800, 600),
+    getContext: () => ({ getExtension: () => null }),
     getRenderTarget: () => null,
     setRenderTarget: vi.fn(),
     xr: { enabled: false, isPresenting: false, addEventListener: vi.fn(), removeEventListener: vi.fn() },
