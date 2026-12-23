@@ -109,8 +109,9 @@ try {
     }
   }
   // A rehearsal runs the real app for free, so a paid run must never be the first to find the clock unwired.
-  if ((source === 'loopback' || source === 'rehearsal') && report.rows.some(row => row.timing.requests === null)) {
-    throw Error('A real app turn left no timing')
+  // One trial may honestly have none (cut off, or stopped to ask); none at all means the clock is not connected.
+  if ((source === 'loopback' || source === 'rehearsal') && report.rows.every(row => row.timing.requests === null)) {
+    throw Error('No real app turn left any timing')
   }
   report.complete = true
   process.exitCode = exitCode(report.rows, process.exitCode)
