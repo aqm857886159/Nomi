@@ -32,7 +32,7 @@ function verifyTree(initial, current) {
   const after = new Map(current)
   for (const [file, sha] of before) assert.equal(after.get(file), sha, file)
   const added = [...after.keys()].filter(file => !before.has(file))
-  for (const file of added) assert.match(file, /^[^/]+\/\.nomi\/cache\/filmstrip\/filmstrip-[^/]+\.jpg$/)
+  for (const file of added) assert.match(file, /^[^/]+\/\.nomi\/cache\/filmstrip\/[0-9a-f]{16}-[0-9a-f]{16}\.jpg$/)
   console.log('H0 files unchanged:', before.size, 'new filmstrips:', added.length)
 }
 

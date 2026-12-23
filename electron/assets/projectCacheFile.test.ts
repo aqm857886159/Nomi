@@ -1,61 +1,49 @@
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { buildWorld, type World } from "../../tests/world";
+import { projectCacheFile } from "./projectCacheFile";
 
-let projectRoot = "";
+let world: World;
+let restore: () => void;
+let projectId = "";
 
-vi.mock("../projects/repository", () => ({
-  projectDirById: vi.fn(() => projectRoot),
-  sanitizeName: vi.fn((name: string, fallback: string) => name || fallback),
-}));
-
-import { projectCacheRelativePath, writeProjectCacheFile } from "./projectCacheFile";
-
-beforeAll(() => {
-  projectRoot = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-project-cache-"));
+beforeEach(() => {
+  world = buildWorld({ builtinSeeds: false, projects: [{ name: "cache", payload: {} }] });
+  restore = world.activate();
+  projectId = (world.projects[0] as { id: string }).id;
+});
+afterEach(() => {
+  restore();
+  world.cleanup();
 });
 
-afterAll(() => {
-  if (projectRoot) fs.rmSync(projectRoot, { recursive: true, force: true });
-});
+const make = (sourceUrl: string, recipe: string[], text: string | null = "bytes") =>
+  projectCacheFile({ projectId, bucket: "filmstrip", sourceUrl, recipe, produce: async () => (text === null ? null : Buffer.from(text)) });
 
 // 回归锁：缓存（可重建的中间产物）绝不能落进 assets/ ——
 // listProjectAssets 递归扫 assets/ 整棵树，落那里就会污染用户素材库
 // （胶片条曾以 26:1 长条身份涌进素材库，把真素材挤成细线，看着像空的）。
-
-describe("projectCacheRelativePath", () => {
-  it("路径固定在 .nomi/cache/<bucket>/ 下，且不含 assets 段", () => {
-    const relative = projectCacheRelativePath("filmstrip", "strip.jpg");
-    expect(relative).toBe(".nomi/cache/filmstrip/strip.jpg");
-    expect(relative.split("/")).not.toContain("assets");
-  });
-});
-
-describe("writeProjectCacheFile", () => {
-  it("写进 .nomi/cache/filmstrip 且 assets/ 保持不存在（素材库扫不到）", () => {
-    const result = writeProjectCacheFile("project-a", Buffer.from("jpegbytes"), "filmstrip", ".jpg");
-
-    expect(fs.existsSync(result.absolutePath)).toBe(true);
-    expect(path.relative(projectRoot, result.absolutePath).split(path.sep).slice(0, 3)).toEqual([
-      ".nomi",
-      "cache",
-      "filmstrip",
-    ]);
-    expect(fs.existsSync(path.join(projectRoot, "assets"))).toBe(false);
+describe("projectCacheFile", () => {
+  it("落在 .nomi/cache/<bucket>/，返回 nomi-local 地址，不碰 assets/", async () => {
+    const file = (await make("https://cdn.example/a.mp4", ["r"]))!;
+    expect(file.url.startsWith(`nomi-local://asset/${projectId}/.nomi/cache/filmstrip/`)).toBe(true);
+    expect(fs.readFileSync(file.absolutePath, "utf8")).toBe("bytes");
+    expect(file.absolutePath.split(path.sep)).not.toContain("assets");
   });
 
-  it("返回 nomi-local URL，协议侧照常可读（缓存也走同一条读取链）", () => {
-    const result = writeProjectCacheFile("project-a", Buffer.from("x"), "filmstrip", "jpg");
-    expect(result.url.startsWith("nomi-local://asset/project-a/")).toBe(true);
-    expect(result.url).toContain(".nomi/cache/filmstrip/");
+  it("做法变了是另一份，同一素材的旧份清掉；别的素材不动", async () => {
+    const other = (await make("https://cdn.example/b.mp4", ["r"]))!;
+    const old = (await make("https://cdn.example/a.mp4", ["16 格"]))!;
+    const next = (await make("https://cdn.example/a.mp4", ["20 格"]))!;
+    expect(next.absolutePath).not.toBe(old.absolutePath);
+    expect(fs.existsSync(old.absolutePath)).toBe(false);
+    expect(fs.existsSync(other.absolutePath)).toBe(true);
   });
 
-  it("同 bucket 连写两次不互相覆盖（随机段）", () => {
-    const first = writeProjectCacheFile("project-a", Buffer.from("a"), "filmstrip", ".jpg");
-    const second = writeProjectCacheFile("project-a", Buffer.from("b"), "filmstrip", ".jpg");
-    expect(first.absolutePath).not.toBe(second.absolutePath);
-    expect(fs.readFileSync(first.absolutePath, "utf8")).toBe("a");
-    expect(fs.readFileSync(second.absolutePath, "utf8")).toBe("b");
+  it("做不出来就什么都不写，旧的那份也不删", async () => {
+    const old = (await make("https://cdn.example/a.mp4", ["1"]))!;
+    expect(await make("https://cdn.example/a.mp4", ["2"], null)).toBeNull();
+    expect(fs.readdirSync(path.dirname(old.absolutePath))).toEqual([path.basename(old.absolutePath)]);
   });
 });

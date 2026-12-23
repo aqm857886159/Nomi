@@ -222,7 +222,7 @@ export async function transcribeVideo(request: TranscribeVideoRequest): Promise<
   const language = trim(request.language) || transcribeLanguage();
   const matchedAsset = matchAssetIdentityForUrl(projectId, videoUrl, request.sourceAssetId);
   const sourceAssetId = request.sourceAssetId || matchedAsset?.id || videoUrl;
-  const sourceFingerprint = computeSourceFingerprint(projectId, videoUrl, matchedAsset?.data);
+  const sourceFingerprint = await computeSourceFingerprint(projectId, videoUrl, matchedAsset?.data);
   const fps = resolveProjectTranscriptFps(projectId);
 
   if (!forceRerun) {
@@ -352,7 +352,7 @@ export async function transcribeProjectAsset(options: TranscribeProjectAssetOpti
   if (!videoUrl) {
     throw new TranscriptServiceError("asset_not_found", `Asset "${asset.id}" has no resolvable video/audio URL.`);
   }
-  const sourceFingerprint = computeSourceFingerprint(options.projectId, videoUrl, asset.data);
+  const sourceFingerprint = await computeSourceFingerprint(options.projectId, videoUrl, asset.data);
   const fps = resolveProjectTranscriptFps(options.projectId);
 
   if (!options.forceRerun) {
@@ -421,7 +421,7 @@ export function readTranscript(input: ReadTranscriptInput): ReadTranscriptResult
   const maxSegments = Math.min(MAX_READ_SEGMENTS_LIMIT, Math.max(1, Math.floor(input.maxSegments ?? DEFAULT_READ_MAX_SEGMENTS)));
   const target = resolveTargetMediaAsset(projectId, sourceAssetId);
   const fps = resolveProjectTranscriptFps(projectId);
-  const fingerprint = computeSourceFingerprint(projectId, target.url, target.data);
+  const fingerprint = await computeSourceFingerprint(projectId, target.url, target.data);
   const cached = readCachedTranscriptAsset(projectId, [target.id, target.url], fingerprint);
 
   if (!cached) {
@@ -537,7 +537,7 @@ export function findTranscript(input: FindTranscriptInput): FindTranscriptResult
   let noAudioCount = 0;
 
   for (const target of targets) {
-    const fingerprint = computeSourceFingerprint(input.projectId, target.url, target.data);
+    const fingerprint = await computeSourceFingerprint(input.projectId, target.url, target.data);
     const cached = readCachedTranscriptAsset(input.projectId, [target.id, target.url], fingerprint);
     if (!cached) {
       untranscribedCount += 1;

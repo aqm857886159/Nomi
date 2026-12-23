@@ -6,6 +6,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { fileVersionFingerprint } from "../assets/projectCacheFile";
 import { absolutePathFromLocalAssetUrl } from "../assets/localAssetFile";
 import { listProjectAssets } from "../assets/projectAssetStore";
 import { writeJsonFileAtomic } from "../jsonFile";
@@ -234,11 +235,11 @@ export function matchAssetIdentityForUrl(
  * Computes a source identity fingerprint so any change to the underlying file (hash, byte length, or mtimeNs)
  * invalidates stale cached transcripts immediately.
  */
-export function computeSourceFingerprint(
+export async function computeSourceFingerprint(
   projectId: string,
   videoUrl: string,
   assetData?: Record<string, unknown>,
-): string {
+): Promise<string> {
   const recordedHash = firstString(assetData?.sha256, assetData?.contentHash);
   if (recordedHash) return `hash:${recordedHash}`;
 
@@ -261,12 +262,8 @@ export function computeSourceFingerprint(
     }
   }
   for (const localPath of candidates) {
-    try {
-      const stat = fs.statSync(localPath, { bigint: true });
-      return `file:${stat.size}:${stat.mtimeNs}:${localPath}`;
-    } catch {
-      // Try next candidate or fall back to URL identity.
-    }
+    const fingerprint = await fileVersionFingerprint(localPath);
+    if (fingerprint) return fingerprint;
   }
   return `url:${videoUrl}`;
 }
