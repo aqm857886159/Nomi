@@ -12,7 +12,7 @@ import { clampCenter, clampScale, type Vec2 } from './timeline/overlayTransform'
 import { DEFAULT_TEXT_CLIP_SECONDS, defaultTextForStyle } from './timeline/textLayout'
 import type { TextFontId } from './timeline/textFonts'
 import { resolveCompositionAspect, type CompositionQuality, type CompositionResolution } from './timeline/composition'
-import type { TimelineClip, TimelineTextStyle, TimelineTransition } from './timeline/timelineTypes'
+import type { TimelineClip, TimelineState, TimelineTextStyle, TimelineTransition } from './timeline/timelineTypes'
 import { editTimeline, withTimelineProfile, withTimelineView } from './timeline/kernel/timelineKernel'
 import { clampInteger } from './timeline/kernel/timelineGeometry'
 import { createDefaultTimeline, loadTimeline, type KernelTimeline, type UnreadTimelineContent } from './timeline/kernel/timelineSavedForm'
@@ -210,16 +210,21 @@ export function isWorkspaceMode(value: unknown): value is WorkspaceMode {
   return typeof value === 'string' && WORKSPACE_MODES.includes(value as WorkspaceMode)
 }
 
+/** 编号里现在还在的那些：选区可能留着刚被别处删掉的。 */
+function stillThere(timeline: TimelineState, ids: readonly string[]): string[] {
+  const live = new Set([...timeline.tracks.flatMap(track => track.clips), ...timeline.textClips].map(clip => clip.id))
+  return ids.filter(id => live.has(id))
+}
+
 function travelTimeline(state: WorkbenchState, direction: HistoryDirection): Partial<WorkbenchState> {
   const traveled = state.timelineHistory.travel(liveTimeline(state), direction)
   if (!traveled) return state
   const timeline = withTimelineProfile(traveled, resolveCompositionAspect({ kind: 'travel', current: state.timeline, traveled }))
-  const liveIds = new Set([...timeline.tracks.flatMap(track => track.clips), ...timeline.textClips].map(clip => clip.id))
   return {
     timeline,
     timelinePlayheadFrame: timeline.playheadFrame,
     timelinePlayheadSeekEpoch: state.timelinePlayheadSeekEpoch + 1,
-    selectedTimelineClipIds: state.selectedTimelineClipIds.filter(id => liveIds.has(id)),
+    selectedTimelineClipIds: stillThere(timeline, state.selectedTimelineClipIds),
     timelinePlaying: false,
     persistRevision: state.persistRevision + 1,
   }
@@ -411,22 +416,8 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
     const edit = commitTimelineEdit(state, [{ kind: 'move', clipId, startFrame: clampInteger(startFrame, 0) }], { whileDragging: true })
     return edit ? { ...edit, selectedTimelineClipIds: onlySelect(state, clipId) } : state
   }),
-  shiftTimelineClips: (ids, deltaFrame) => set(state => {
-    // 镜头和点名的字幕一起挪：名下字幕由内核跟着走，没跟着走的那几句补同样的量（顺着方向挪，前一步不撞后一步）。
-    const base = state.timelineHistory.gestureBase() ?? state.timeline
-    const media = base.tracks.flatMap(track => track.clips).filter(clip => ids.includes(clip.id))
-    const picked = base.textClips.filter(clip => ids.includes(clip.id))
-    const shift = media.length ? [{ kind: 'shift' as const, clipIds: media.map(clip => clip.id), deltaFrame }] : []
-    const after = editTimeline(base, shift).timeline
-    const moved = media.length
-      ? after.tracks.flatMap(track => track.clips).find(clip => clip.id === media[0].id)!.startFrame - media[0].startFrame
-      : Math.max(deltaFrame, -Math.min(...picked.map(clip => clip.startFrame)))
-    const loose = picked.filter(clip => after.textClips.some(now => now.id === clip.id && now.startFrame === clip.startFrame))
-    const captions = (moved > 0 ? loose.reverse() : loose).map(clip => ({
-      kind: 'text' as const, action: 'time' as const, clipId: clip.id, startFrame: clip.startFrame + moved, endFrame: clip.endFrame + moved,
-    }))
-    return commitTimelineEdit(state, [...shift, ...captions], { whileDragging: true }) ?? state
-  }),
+  shiftTimelineClips: (ids, deltaFrame) => set(state => commitTimelineEdit(
+    state, [{ kind: 'shift', clipIds: stillThere(state.timelineHistory.gestureBase() ?? state.timeline, ids), deltaFrame }], { whileDragging: true }) ?? state),
   resizeTimelineClip: (clipId, edge, deltaFrame) => set(state => {
     const edit = commitTimelineEdit(state, [{ kind: 'trim', clipId, edge, deltaFrame }], { whileDragging: true })
     const selectedTimelineClipIds = onlySelect(state, clipId)
@@ -446,12 +437,7 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
   redoTimeline: () => set(state => travelTimeline(state, 'redo')),
   removeSelectedTimelineClips: () => get().removeTimelineClips(get().selectedTimelineClipIds),
   removeTimelineClips: (clipIds, ripple = false) => set(state => {
-    const live = new Set(state.timeline.tracks.flatMap(track => track.clips.map(clip => clip.id)))
-    const media = clipIds.filter(id => live.has(id))
-    // 字幕先删：删镜头会连带删掉它名下的字幕，反过来就有「点名的字幕找不到」。
-    const captions = state.timeline.textClips.filter(clip => clipIds.includes(clip.id))
-      .map(clip => ({ kind: 'text' as const, action: 'remove' as const, clipId: clip.id }))
-    const edit = commitTimelineEdit(state, [...captions, ...(media.length ? [{ kind: 'remove' as const, clipIds: media, ripple }] : [])])
+    const edit = commitTimelineEdit(state, [{ kind: 'remove', clipIds: stillThere(state.timeline, clipIds), ripple }])
     return edit ? { ...edit, selectedTimelineClipIds: [], timelinePlaying: false } : state
   }),
   setTimelineTransition: (transition) => set(state => {

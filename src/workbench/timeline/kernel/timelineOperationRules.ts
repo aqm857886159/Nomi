@@ -217,14 +217,17 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
     return { after: withTrackClips(removed, target.id, placed), rearranged: true, time: shotsOf(timeline).all.includes(clip) ? time : undefined }
   },
 
+  /** 编号是一个选区：镜头、图片、声音、字幕都行。名下字幕跟着镜头删，点了名的字幕照删。 */
   remove(timeline, { clipId, clipIds, ripple, closeAllGaps }) {
     const ids = new Set([clipId, ...(clipIds ?? [])].map((id) => String(id ?? '').trim()).filter(Boolean))
     if (ids.size === 0) refuse('remove_ids_required', 'operation.clipIds', 'At least one clip id is required')
-    const missing = [...ids].filter((id) => !findClip(timeline, id))
+    const known = allClipIds(timeline)
+    const missing = [...ids].filter((id) => !known.has(id))
     if (missing.length > 0) refuse('clip_not_found', 'operation.clipIds', `Clip not found: ${missing.join(', ')}`)
     const after = {
       ...timeline,
       tracks: timeline.tracks.map((track) => ({ ...track, clips: without(track.clips, (clip) => ids.has(clip.id)) })),
+      textClips: without(timeline.textClips, (clip) => ids.has(clip.id)),
       transitions: timeline.transitions && without(timeline.transitions, (item) => ids.has(item.fromClipId) || ids.has(item.toClipId)),
     }
     if (!ripple && !closeAllGaps) return after
@@ -379,16 +382,31 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
     return withTrackClips(timeline, track.id, [...track.clips, withClipStartFrame(copy, start)])
   },
 
-  shift(timeline, { clipIds, deltaFrame }) {
+  /**
+   * 编号是一个选区。镜头挪了，名下字幕跟着走，点了名也只走这一次；其余点了名的字幕挪同样的量。
+   * 只选字幕时往左到 0 为止；混着选时，最靠左的那句到 0，整个选区一起停。
+   */
+  shift(timeline, { clipIds, deltaFrame }, notes) {
     requireDelta(deltaFrame)
     const ids = new Set(clipIds)
-    ids.forEach((id) => requireClip(timeline, id))
-    const delta = clampShift(timeline, ids, deltaFrame)
+    const picked = timeline.textClips.filter((clip) => ids.has(clip.id))
+    const media = new Set([...ids].filter((id) => !picked.some((clip) => clip.id === id)))
+    media.forEach((id) => requireClip(timeline, id))
+    const shots = shotsOf(timeline)
+    const loose = picked.filter((clip) => !media.has(shotUnder(shots, clip)?.id ?? ''))
+    const wanted = loose.reduce((delta, clip) => Math.max(delta, -clip.startFrame), deltaFrame)
+    const delta = media.size > 0 ? clampShift(timeline, ids, wanted) : wanted
     if (delta === 0) return timeline
-    const tracks = timeline.tracks.map((track) => track.clips.some((clip) => ids.has(clip.id))
-      ? { ...track, clips: track.clips.map((clip) => ids.has(clip.id) ? shiftClip(clip, delta) : clip) }
+    // 点名又没跟着主走的字幕先拿出来，镜头和名下的排好以后再放回去。
+    const rest = { ...timeline, textClips: without(timeline.textClips, (clip) => loose.includes(clip)) }
+    const tracks = rest.tracks.map((track) => track.clips.some((clip) => media.has(clip.id))
+      ? { ...track, clips: track.clips.map((clip) => media.has(clip.id) ? shiftClip(clip, delta) : clip) }
       : track)
-    return { after: { ...timeline, tracks }, rearranged: true }
+    const moved = media.size > 0 ? dropBrokenSeams(rest, followShots(rest, { after: { ...rest, tracks }, rearranged: true }, notes)) : rest
+    return loose.reduce((next, clip) => {
+      const start = nearestLegalStart(next.textClips, clip.endFrame - clip.startFrame, clip.startFrame + delta)
+      return { ...next, textClips: [...next.textClips, withClipStartFrame(clip, start)] }
+    }, moved)
   },
 
   'mute-track'(timeline, { trackId, muted }) {
