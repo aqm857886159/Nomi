@@ -93,7 +93,7 @@ try {
     dt.setData('application/x-nomi-timeline-audio-0', '')
     // 没有配乐时没有配乐行：拎着配乐进了时间轴，那一行才亮出来。
     const timeline = [...document.querySelectorAll('.workbench-timeline')].find((panel) => panel.offsetParent)
-    const enter = timeline?.querySelector('[data-testid="timeline-content"]')
+    const enter = timeline?.querySelector('.workbench-timeline__tracks')
     enter?.dispatchEvent(new DragEvent('dragenter', { bubbles: true, cancelable: true, dataTransfer: dt }))
     await new Promise((settled) => setTimeout(settled, 300))
     const trackClips = timeline?.querySelector('[data-track-type="audio"] .workbench-timeline-track__clips')

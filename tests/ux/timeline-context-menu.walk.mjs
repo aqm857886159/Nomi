@@ -16,6 +16,7 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 // 真 Electron + 真构建产物，隔离 userData / projects，全程不发生成请求（零额度）。
 // 用法：pnpm run build && node tests/ux/timeline-context-menu.walk.mjs
 import { launchNomiApp } from './_launchApp.mjs'
+import { uiText } from './full-walk/invariants.mjs'
 import { clickOrFail, expect, expectAbsent, expectVisible, proveProbe, screenshotSettled, DEFAULT_TIMEOUT_MS } from './_assert.mjs'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -212,8 +213,8 @@ try {
   await snap('04-track-menu.png')
   assert(
     trackMenu.items.length === 2
-      && trackMenu.items[0].label.includes('拼片')
-      && trackMenu.items[1].label === '从素材库添加…',
+      && trackMenu.items[0].label === uiText('zh-CN', 'timelineEditor.toolbar.arrangeShots')
+      && trackMenu.items[1].label === uiText('zh-CN', 'timelineEditor.context.addFromAssets'),
     '右键轨道空处换成 2 项的那一套（target 分支没挂）',
     trackMenu.items.map((item) => item.label).join(' / '),
   )

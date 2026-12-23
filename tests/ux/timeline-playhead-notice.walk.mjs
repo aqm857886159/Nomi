@@ -141,23 +141,25 @@ try {
   await moveAwayAndBack('mini')
 
   console.log('\n【画面和字幕全删，只剩配乐】')
-  const kinds = '[data-track-type="video"] [data-testid="timeline-clip"], [data-text-clip-id]'
-  const rest = windows.mini.timeline.locator(kinds)
+  // 生成页不画字幕那一行，回预览页才删得到它们。
+  await switchWorkspace(win, 'preview', '回预览页')
+  const rest = panel.locator('[data-track-type="video"] [data-testid="timeline-clip"], [data-text-clip-id]')
+  await expectVisible(panel.locator('[data-text-clip-id]').first(), '片子里有字幕')
   for (let left = await rest.count(); left > 0; left -= 1) {
     await rest.first().click()
     await win.keyboard.press('Backspace')
     await expect(rest).toHaveCount(left - 1, { timeout })
   }
-  const music = windows.mini.timeline.locator('[data-track-type="audio"] [data-testid="timeline-clip"]')
-  await expect(music, '配乐还在').toHaveCount(1)
+  await expect(panel.locator('[data-track-type="audio"] [data-testid="timeline-clip"]'), '配乐还在').toHaveCount(1)
   const blank = ({ kind, lines }) => (kind === 'empty' && lines.at(-1) === text('timelinePreview.emptyHint') ? [] : [kind, ...lines])
-  await until('小窗是平常的空状态，不说是空隙', () => readNotice(windows.mini), blank)
+  await until('大预览是平常的空状态，不说是空隙', () => readNotice(windows.big), blank)
   await win.mouse.move(5, 5)
-  await snapTo(win, '33-mini-music-only')
-  await switchWorkspace(win, 'preview', '回预览页')
-  await until('大预览也是', () => readNotice(windows.big), blank)
   await snapTo(win, '33-big-music-only')
   const musicOnly = await readNotice(windows.big)
+  await switchWorkspace(win, 'generation', '去生成页')
+  await until('小窗也是', () => readNotice(windows.mini), blank)
+  await snapTo(win, '33-mini-music-only')
+  await switchWorkspace(win, 'preview', '回预览页')
   await panel.locator('[data-track-type="audio"] [data-testid="timeline-clip"]').click()
   await win.keyboard.press('Backspace')
   await expect(panel.locator('[data-timeline-empty]'), '一段都没有了').toBeVisible({ timeout })

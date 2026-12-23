@@ -28,7 +28,8 @@ type ShotToGenerate = {
  * 已经提交、结果还没取回来的那一镜只去取，不再花一次钱。是哪个项目，按下的那一刻就定了，中途换项目也不会记到别处。
  */
 export function generateStoryboardShot(input: ShotToGenerate): Promise<void> {
-  return withProjectAction((project) => generateShot(input, project), async () => input.onFailure(i18n.t('storyboardEditor.exec.actionFailed')))
+  const failed = () => input.onFailure(i18n.t('storyboardEditor.exec.actionFailed'))
+  return withProjectAction((project) => generateShot(input, project), async () => failed()).catch(failed)
 }
 
 async function generateShot({ documentId, designId, shotId, onPendingChange, onFailure }: ShotToGenerate, project: ProjectExecutionContext): Promise<void> {

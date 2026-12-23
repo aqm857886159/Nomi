@@ -360,7 +360,10 @@ const points = {
     await kit.win.mouse.move(btn.x + btn.width / 2, btn.y + btn.height / 2)
     await kit.win.waitForTimeout(300)
     await panelShot(kit, 'hover-button')
-    // 里侧把手命中率：每个把手从上到下取 8 个位置，每个位置从边上往里找，总有一处真命中（elementFromPoint）把手本身。
+    // 指针挪开，提示收走再量：它只在停着的时候出来。
+    await kit.win.mouse.move(5, 5)
+    await kit.win.waitForTimeout(300)
+    // 里侧把手命中率：每个把手从上到下取 8 个位置，每个位置从片段的边往里找 16 像素，总有一处真命中（elementFromPoint）把手本身。
     const hits = await kit.win.evaluate(() => {
       const result = { hit: 0, total: 0 }
       const clips = [...document.querySelectorAll('[data-shortcut-surface="timeline"] [data-testid="timeline-clip"]')].filter((el) => el.getBoundingClientRect().width > 0)
@@ -372,7 +375,7 @@ const points = {
           for (let i = 0; i < 8; i += 1) {
             const y = r.y + ((i + 0.5) * r.height) / 8
             result.total += 1
-            if ([0.1, 0.3, 0.5, 0.7, 0.9].some((part) => handle.contains(document.elementFromPoint(r.x + r.width * part, y)))) result.hit += 1
+            if ([1, 3, 5, 7, 9, 11, 13, 15].some((inward) => handle.contains(document.elementFromPoint(side === 'left' ? r.left + inward : r.right - inward, y)))) result.hit += 1
           }
         }
       }
