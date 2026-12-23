@@ -57,15 +57,15 @@ async function observe({ win, panel, project, id, mode, relay, fixture }) {
   if (initial !== kernel.timelineRevision(project.payload.timeline)) throw Error('Seed timeline drifted')
   const card = panel.locator(APPROVAL_CARD)
   const running = panel.locator(COMPOSER + '[data-mode="running"]')
-  const toast = id === 'T06' ? null : win.locator('[data-toast-message]')
-    .filter({ hasText: uiText('zh-CN', 'agentResident.timelineAppliedReceipt') }).first()
+  // 面板开着时，改完的凭据就是聊天回执那一行（提示只在回执看不见时弹）。
+  const applyReceipt = id === 'T06' ? null : panel.locator('[data-v4-receipt-view]').first()
   const cards = []
-  let sawToast = false, started = false, question = ''
+  let sawReceipt = false, started = false, question = ''
   relay?.start()
   await sendPreview(win, tasks[id])
   const finished = await until(async () => {
     relay?.check()
-    if (toast) sawToast ||= await toast.isVisible()
+    if (applyReceipt) sawReceipt ||= await applyReceipt.isVisible()
     const active = await running.isVisible()
     started ||= active
     if (await card.isVisible()) {
@@ -117,8 +117,8 @@ async function observe({ win, panel, project, id, mode, relay, fixture }) {
   }
   const after = await read()
   const timeline = win.locator('.workbench-preview .workbench-timeline').first()
-  if (toast) sawToast ||= await toast.isVisible()
-  const receiptKind = receiptOperationId ? 'generation-receipt-line' : sawToast ? 'timeline-applied' : null
+  if (applyReceipt) sawReceipt ||= await applyReceipt.isVisible()
+  const receiptKind = receiptOperationId ? 'generation-receipt-line' : sawReceipt ? 'timeline-applied' : null
   const rendered = await timeline.locator('[data-testid="timeline-clip"]:visible').evaluateAll(items =>
     items.map(item => item.getAttribute('data-clip-id')))
   let receipt = Boolean(receiptKind) && after.timeline.tracks.every(track => track.clips.every(clip => rendered.includes(clip.id)))

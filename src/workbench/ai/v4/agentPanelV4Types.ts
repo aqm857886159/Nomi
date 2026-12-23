@@ -111,6 +111,8 @@ export type ToolReceipt = Readonly<{
   undoable?: boolean
   /** 时间轴改动：行尾多一个「查看」，跳到剪辑面的第一处改动。 */
   jumpable?: boolean
+  /** 这次时间轴改动已经撤掉了：行留在原处，只剩灰字。 */
+  undone?: boolean
   /**
    * 这一行是**答完的反问**（`laneViewModel` 是唯一产地）。
    *

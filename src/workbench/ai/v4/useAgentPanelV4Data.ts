@@ -24,6 +24,7 @@ import { skillForKey, skillLabelForKey } from '../../skillLibrary/skillDisplay'
 import { onSkillLibraryChanged } from '../../skillLibrary/skillLibraryChanged'
 import { decodeModelIdentity, encodeModelIdentity, filterUsableAssistantTextModels, labelForModel, reconcileAssistantModelPref } from '../assistantModelIdentity'
 import { getAssistantModelPref, setAssistantModelPref } from '../assistantModelPref'
+import { useWorkbenchStore } from '../../workbenchStore'
 import { useLiveTimelineAgentStep } from '../../timeline/agent/timelineAgentEdits'
 import { timelineReceiptFacts } from '../resident/timelineReceipt'
 import { useVendorPreferenceOrder } from '../../common/useVendorPreference'
@@ -141,6 +142,8 @@ export function useAgentPanelV4Data(): AgentPanelV4Data {
   const committedProposal = React.useSyncExternalStore(subscribeCommittedProposal, getCommittedProposal, getCommittedProposal)
   const undoableToolCallId = undoableLaneToolCallId(snapshot.active.parts, committedProposal)
   const timelineStep = useLiveTimelineAgentStep()
+  // 撤销 / 重做 / 手改都会换掉撤销栈顶，回执行上的状态跟着重算。
+  const timelineHead = useWorkbenchStore(state => state.timelineHistory.entries.pastStates.at(-1))
   const activeThreadId = snapshot.lanes.find((lane) => lane.laneName === snapshot.active.lane)?.sessionId ?? null
   const spend = useAgentPanelSpendCard(snapshot.spend)
   const primaryPending = snapshot.active.pending
@@ -256,7 +259,8 @@ export function useAgentPanelV4Data(): AgentPanelV4Data {
     void laneClient.setModel(nextModel).catch(() => undefined)
   }, [snapshot.workspaceId, selectedVendorKey, selectedModelKey])
 
-  const view = React.useMemo(() => laneViewModel(snapshot.active, {
+  const view = React.useMemo(() => { void timelineHead // 撤销栈顶一变就重算回执状态
+    return laneViewModel(snapshot.active, {
     toolLabel: toolDisplayCache.label,
     toolSummary: toolDisplayCache.summary,
     // C5：有结构化信封就按 `code` 查本地词条；没有就不说——**不按正文猜**（2026-11-07 删掉了那条正则老路：
@@ -280,8 +284,8 @@ export function useAgentPanelV4Data(): AgentPanelV4Data {
       const found = skillForKey(skills, key)
       return found ? { cover: found.cover, preview: found.preview } : undefined
     },
-  }, undoableToolCallId, timelineReceiptFacts(laneReceiptProposalIds(snapshot.active.parts), timelineStep?.metadata.receiptProposalId, t)),
-  [snapshot.active, skills, skillLabel, t, toolDisplayCache, undoableToolCallId, timelineStep])
+  }, undoableToolCallId, timelineReceiptFacts(laneReceiptProposalIds(snapshot.active.parts), timelineStep?.metadata.receiptProposalId, t)) },
+  [snapshot.active, skills, skillLabel, t, toolDisplayCache, undoableToolCallId, timelineStep, timelineHead])
   useLogUnclassifiedProviderFailures(view.items)
   const flow = React.useMemo(() => {
     const items = [...view.items]

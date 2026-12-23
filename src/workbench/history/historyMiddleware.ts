@@ -44,6 +44,15 @@ function createSessionHistory<T>(limit: number) {
   let lastTarget = 0
   function activate() { lastTarget = ++targetSequence }
   const journal = sessionFrameStore.temporal
+  // 撤掉之后又另起了一步：那几次改动从重做里丢掉了，历史仍记得它们是撤掉的。
+  const discarded = new Set<string>()
+  const holds = (frame: Frame<T>, changeId: string) => Boolean(frame.metadata && ownsChangeId(frame.metadata, changeId))
+  const unapplied = () => [sessionFrameStore.getState(), ...journal.getState().futureStates as Frame<T>[]]
+  function discardRedoFrames() {
+    for (const { metadata } of unapplied()) {
+      if (metadata) for (const id of [metadata.changeId, ...metadata.mergedChangeIds ?? []]) discarded.add(id)
+    }
+  }
   function sync(value?: T, metadata?: TimelineAgentUndoMetadata) {
     const present = sessionFrameStore.getState()
     if (present.value === value && present.metadata === metadata) return
@@ -55,15 +64,23 @@ function createSessionHistory<T>(limit: number) {
     release() {
       sync(undefined)
       journal.getState().clear()
+      discarded.clear()
       lastTarget = 0
     },
     get lastTarget() { return lastTarget },
     temporal: journal,
     // Enumerable session material for the project asset-liveness scan.
     get entries() { return journal.getState() },
+    /** Agent 那一次改动现在是什么下场；历史里已经没有它（换了项目、超出步数上限）时 undefined。 */
+    changeState(changeId: string): 'applied' | 'undone' | undefined {
+      if (journal.getState().pastStates.some(frame => holds(frame as Frame<T>, changeId))) return 'applied'
+      if (discarded.has(changeId) || unapplied().some(frame => holds(frame, changeId))) return 'undone'
+      return undefined
+    },
     record(before: T, after: T, options: { metadata?: TimelineAgentUndoMetadata; target?: boolean } = {}) {
       if (options.target !== false) activate()
       const { metadata } = options
+      discardRedoFrames()
       sync(before, metadata)
       sessionFrameStore.setState({ value: after, metadata: undefined }, true)
     },
@@ -72,6 +89,7 @@ function createSessionHistory<T>(limit: number) {
       const top = journal.getState().pastStates.at(-1)
       if (!top) return
       activate()
+      discardRedoFrames()
       journal.setState(state => ({ pastStates: [...state.pastStates.slice(0, -1), { ...top, metadata }], futureStates: [] }))
       sync(after)
     },
@@ -79,18 +97,20 @@ function createSessionHistory<T>(limit: number) {
       const history = journal.getState()
       if (!(direction === 'undo' ? history.pastStates : history.futureStates).length) return
       activate()
-      sync(current)
+      // 现值要带着它那一步的记录走，否则撤销再重做之后认不出是哪一次改动。
+      sync(current, sessionFrameStore.getState().metadata)
       history[direction]()
-      if (discardRedo) journal.setState({ futureStates: [] })
+      if (discardRedo) { discardRedoFrames(); journal.setState({ futureStates: [] }) }
       return sessionFrameStore.getState().value
     },
     checkpoint(current: T) {
       // zundo 2.3 mutates the outgoing array during eviction and travel.
       const { pastStates, futureStates } = journal.getState()
       const previousTarget = lastTarget
+      const { metadata } = sessionFrameStore.getState()
       const saved = { pastStates: [...pastStates], futureStates: [...futureStates] }
       return () => {
-        sync(current)
+        sync(current, metadata)
         lastTarget = previousTarget
         journal.setState(saved)
       }

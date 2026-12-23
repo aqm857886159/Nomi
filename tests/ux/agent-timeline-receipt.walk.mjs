@@ -5,6 +5,7 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 // 2026-09-12 用户实录：模型说「请在确认卡中批准」而槽里一张卡都没有。2026-12-22 起时间轴改动
 // 不再先问，这条走查钉住：① 不出确认卡、改动直接落盘；② 时间轴上高亮、播放头到第一处改动；③ 聊天回执说清
 // 改了哪里，在画布页 / 文稿页也能「查看」跳过去、「撤销」退回；④ 导出照旧先问（量确认卡的那把尺子是好的）。
+// 「撤销」只留一处：聊天收起时弹提示，回执看得见就不弹；撤掉后那一行留着写「已撤销」，跟着 ⌘Z / ⌘⇧Z 变。
 //
 // 零额度：文本模型是本机 loopback fixture，无生成、无解码、隔离 profile。
 // Run: pnpm run build && node tests/ux/agent-timeline-receipt.walk.mjs
@@ -15,9 +16,10 @@ import path from 'node:path'
 import { launchNomiApp, repoRoot } from './_launchApp.mjs'
 import { clickOrFail, expect, expectAbsent, proveProbe, screenshotSettled, DEFAULT_TIMEOUT_MS } from './_assert.mjs'
 import { ensureAgentPanelOpen } from './_shell.mjs'
+import { uiText } from './full-walk/invariants.mjs'
 import { createAgentRuntimeFixture, FIXTURE_TEXT_MODEL_LABEL, flattenRequestText } from './agent-runtime-fixture.mjs'
 import {
-  APPROVAL_CARD, COMPOSER_INPUT, COMPOSER_SEND, PREVIEW_PANEL,
+  APPROVAL_CARD, COLLAPSE_BUTTON, COMPOSER_INPUT, COMPOSER_SEND, PREVIEW_PANEL,
   chooseAssistantModel, closeSpendCard, hasToolResult, recorded,
 } from './agent-runtime-walk-support.mjs'
 
@@ -108,6 +110,14 @@ const EDIT_ID = 'receipt-edit-1'
 const DONE = 'WALK_SPLIT_DONE：已经按你说的劈开了。'
 const EXPORT_PROMPT = '导出成 1080p'
 const EXPORT_ID = 'receipt-export-1'
+const AWAY_PROMPT = '先帮我在正中间切一刀'
+const AWAY_READ_ID = 'away-read-1'
+const AWAY_EDIT_ID = 'away-edit-1'
+const AWAY_DONE = 'WALK_AWAY_DONE'
+const TOAST_TEXT = uiText(locale, 'agentResident.timelineAppliedReceipt')
+const UNDO_TEXT = uiText(locale, 'common.undo')
+const UNDONE_TEXT = uiText(locale, 'agentPanelV4.receiptUndone')
+const MOD = process.platform === 'darwin' ? 'Meta' : 'Control'
 
 let failure
 try {
@@ -143,6 +153,48 @@ try {
   await expect(clip, '要被劈开的那一条没渲染出来').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
   await clip.click()
 
+  // ⓪ 聊天收起时改完：回执看不见，弹带「撤销」的提示。
+  const input = agent.locator(COMPOSER_INPUT)
+  const awayRead = fixture.expectText({
+    label: 'away turn reads the timeline',
+    match: (body) => flattenRequestText(body).includes(AWAY_PROMPT) && !hasToolResult(body, AWAY_READ_ID),
+    reply: { type: 'tool', id: AWAY_READ_ID, name: 'read_timeline', args: {} },
+  })
+  const awayEdit = fixture.expectText({
+    label: 'away turn asks to split',
+    match: (body) => hasToolResult(body, AWAY_READ_ID) && !hasToolResult(body, AWAY_EDIT_ID),
+    reply: { type: 'hold' },
+  })
+  const awaySettled = fixture.expectText({
+    label: 'away turn gets the applied result',
+    match: (body) => hasToolResult(body, AWAY_EDIT_ID),
+    reply: { type: 'text', text: AWAY_DONE },
+  })
+  await input.fill(AWAY_PROMPT)
+  await clickOrFail(agent.locator(COMPOSER_SEND), `发送剪辑指令：${AWAY_PROMPT}`)
+  await recorded(awayRead.received, 'away read')
+  const awayWire = await recorded(awayEdit.received, 'away edit')
+  await clickOrFail(agent.locator(COLLAPSE_BUTTON).first(), '收起聊天')
+  awayEdit.release({
+    type: 'tool', id: AWAY_EDIT_ID, name: 'edit_timeline',
+    args: {
+      baseRevision: revisionFromToolResult(awayWire.body, AWAY_READ_ID),
+      summary: '切一刀', operations: [{ kind: 'split', clipId: SPLIT_CLIP, atFrame: 120 }],
+    },
+  })
+  await recorded(awaySettled.received, 'away result')
+  const toast = win.locator('.mantine-Notifications-root').filter({ hasText: TOAST_TEXT }).first()
+  await expect(toast, '聊天收起时必须弹提示').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
+  const toastProof = await proveProbe(toast, '聊天收起时改完会弹提示')
+  await screenshotSettled(win, { path: path.join(shotsDir, '00-collapsed-toast.png') })
+  await clickOrFail(toast.getByRole('button', { name: UNDO_TEXT }).first(), '提示上的撤销')
+  await expect.poll(async () => (await persistedVideoClips()).length, { message: '提示能撤回', timeout: DEFAULT_TIMEOUT_MS }).toBe(1)
+  await ensureAgentPanelOpen(win, '撤完叫回 Nomi')
+  const undoneRows = agent.locator('[data-v4-block="tool"]').filter({ hasText: UNDONE_TEXT })
+  await expect(undoneRows, '别处撤掉的，回执那一行也写已撤销').toHaveCount(1)
+  await expect(undoneRows.first()).toBeVisible()
+  await clip.click()
+
   // 模型这一轮：先读时间轴，再按刚读到的 revision 发一次 `edit_timeline` 分割。
   const readCall = fixture.expectText({
     label: 'the agent reads the live timeline first',
@@ -160,7 +212,6 @@ try {
     reply: { type: 'text', text: DONE },
   })
 
-  const input = agent.locator(COMPOSER_INPUT)
   await expect(input).toBeVisible()
   await input.fill(PROMPT)
   await clickOrFail(agent.locator(COMPOSER_SEND), `发送剪辑指令：${PROMPT}`)
@@ -194,6 +245,7 @@ try {
   const bandProof = await proveProbe(band, '改完的时间轴会画出高亮带')
   const view = agent.locator('[data-v4-receipt-view]').first()
   await expect(view, '聊天回执要能跳过去看').toBeVisible()
+  await expectAbsent(toast, { provenBy: toastProof, message: '回执看得见就不另弹提示' })
   await screenshotSettled(win, { path: path.join(shotsDir, '01-preview-applied.png') })
 
   // ③ 画布页和文稿页：回执照样在，能跳回剪辑面看；撤销一下回到原样。
@@ -207,11 +259,23 @@ try {
     await expect(highlight.locator('[data-plan-preview-band]').first(), '跳回剪辑面，高亮还在').toBeVisible()
   }
   const undo = win.locator('[data-v4-block="tool"]:visible').filter({ has: win.locator('[data-v4-receipt-view]') })
-    .getByRole('button', { name: locale === 'en' ? /Undo/ : /撤销/ }).first()
+    .getByRole('button', { name: UNDO_TEXT }).first()
+  const rowUndoProof = await proveProbe(undo, '撤销前回执行上有撤销钮')
   await clickOrFail(undo, '回执里的撤销')
   await expect.poll(async () => (await persistedVideoClips()).length, { message: '一下撤回', timeout: DEFAULT_TIMEOUT_MS }).toBe(1)
   await expectAbsent(band, { provenBy: bandProof, message: '撤掉以后不该再标着' })
+  await expect(undoneRows, '撤掉的那一行留在原处写已撤销').toHaveCount(2)
+  await expect(undoneRows.last()).toBeVisible()
+  await expectAbsent(undoneRows.last().getByRole('button', { name: UNDO_TEXT }), { provenBy: rowUndoProof, message: '已撤销那一行没有可点的撤销' })
   await screenshotSettled(win, { path: path.join(shotsDir, '04-undone.png') })
+  // ⌘⇧Z 重做回来、⌘Z 再退掉：那一行跟着撤销历史变。
+  await win.keyboard.press(`${MOD}+Shift+z`)
+  await expect.poll(async () => (await persistedVideoClips()).length, { message: '重做', timeout: DEFAULT_TIMEOUT_MS }).toBe(2)
+  await expect(undoneRows).toHaveCount(1)
+  await expect(undo, '重做回来又能撤').toBeVisible()
+  await win.keyboard.press(`${MOD}+z`)
+  await expect.poll(async () => (await persistedVideoClips()).length, { message: '⌘Z', timeout: DEFAULT_TIMEOUT_MS }).toBe(1)
+  await expect(undoneRows).toHaveCount(2)
 
   // ④ 导出照旧先问。
   fixture.expectText({

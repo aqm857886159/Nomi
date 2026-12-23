@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { showUndoToast } from '../../utils/showUndoToast'
 import { createWorkbenchAdoptionPorts } from '../adoption/adoptionStorePorts'
 import { TimelineAgentReceiptEffect } from '../ai/resident/TimelineAgentReceiptEffect'
+import { laneClient } from '../ai/lane/laneClient'
 import { executeTimelineWriteTarget } from '../timeline/agent/timelineCapabilityTarget'
 import { editTimeline, timelineRevision } from '../timeline/kernel/timelineKernel'
 import { useWorkbenchStore } from '../workbenchStore'
@@ -178,6 +179,66 @@ describe('timeline and layout session history', () => {
     } finally {
       off.forEach(unregister => unregister())
       resetShortcutSurfaceForTest()
+    }
+  })
+
+  it('takes its undone mark from the history, through undo, redo and a later edit', () => {
+    const history = state().timelineHistory
+    const commit = (id: string, changeId: string) => {
+      const base = state().timeline
+      const revision = timelineRevision(base)
+      executeTimelineWriteTarget({
+        projectId: 'A', target: { kind: 'timeline', clipIds: [] }, preconditions: { timeline: { revision } },
+        receiptProposalId: changeId, approvalId: 'approval', actionHash: 'a'.repeat(64),
+        signal: new AbortController().signal, assertCurrent() {},
+        input: { operation: 'apply_edit_plan', planId: id, summary: id, baseRevision: revision,
+          operations: [{ kind: 'text', action: 'add', id, style: 'caption', text: id, startFrame: 0, endFrame: 12 }] },
+      })
+      return `timeline:v1:${changeId}`
+    }
+    const first = commit('one', 'receipt-one')
+    expect(history.changeState(first)).toBe('applied')
+    state().undoTimeline()
+    expect(history.changeState(first)).toBe('undone')
+    state().redoTimeline()
+    expect(history.changeState(first)).toBe('applied')
+    expect(history.entries.pastStates.at(-1)?.metadata?.changeId).toBe(first)
+    state().undoTimeline()
+    const second = commit('two', 'receipt-two')
+    expect(history.changeState(first)).toBe('undone')
+    expect(history.changeState(second)).toBe('applied')
+  })
+
+  it.each([
+    ['收起了聊天', true, 'turn-1', true],
+    ['开着的是别的对话', false, 'turn-other', true],
+    ['回执就在眼前', false, 'turn-1', false],
+  ])('%s：提示弹不弹', async (name, collapsed, shownEntry, toasts) => {
+    const doc = Object.assign(new EventTarget(), { activeElement: null })
+    const container = Object.assign(new EventTarget(), { nodeType: 1, nodeName: 'DIV', tagName: 'DIV', ownerDocument: doc })
+    vi.stubGlobal('window', { HTMLIFrameElement: class {} })
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+    const shown = vi.spyOn(laneClient, 'projection').mockReturnValue({ parts: [{ kind: 'user', entryId: shownEntry }] } as never)
+    useWorkbenchStore.setState({ projectAgentDockCollapsed: collapsed })
+    const root = createRoot(container as unknown as HTMLElement)
+    try {
+      await act(() => root.render(React.createElement(TimelineAgentReceiptEffect)))
+      vi.mocked(showUndoToast).mockClear()
+      const revision = timelineRevision(state().timeline)
+      await act(() => {
+        executeTimelineWriteTarget({
+          projectId: 'A', turnId: 'turn-1', target: { kind: 'timeline', clipIds: [] }, preconditions: { timeline: { revision } },
+          receiptProposalId: `seen-${name.length}-${String(collapsed)}-${shownEntry}`, approvalId: 'approval', actionHash: 'a'.repeat(64),
+          signal: new AbortController().signal, assertCurrent() {},
+          input: { operation: 'apply_edit_plan', planId: 'seen', summary: 'seen', baseRevision: revision,
+            operations: [{ kind: 'text', action: 'add', id: 'seen', style: 'caption', text: 'seen', startFrame: 0, endFrame: 12 }] },
+        })
+      })
+      expect(vi.mocked(showUndoToast).mock.calls.length).toBe(toasts ? 1 : 0)
+    } finally {
+      await act(() => root.unmount())
+      shown.mockRestore()
+      useWorkbenchStore.setState({ projectAgentDockCollapsed: false })
     }
   })
 

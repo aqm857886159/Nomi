@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { useWorkbenchStore } from '../../workbenchStore'
+import { collapseV4Flow } from '../v4/agentPanelV4Collapse'
 import { rememberTimelineAgentEdit } from '../../timeline/agent/timelineAgentEdits'
 import { loadTimeline } from '../../timeline/kernel/timelineSavedForm'
 import { timelineReceiptFacts } from './timelineReceipt'
@@ -7,6 +9,10 @@ const t = (key: string, values?: Record<string, unknown>) => `${key}(${JSON.stri
 const before = loadTimeline({ tracks: [{ id: 'videoTrack', type: 'video', clips: [{ id: 'clip-b', type: 'video', sourceNodeId: 'n', label: '近景', startFrame: 0, endFrame: 60, frameCount: 60, offsetStartFrame: 0, offsetEndFrame: 0 }] }], textClips: [] }).timeline
 
 describe('聊天里的时间轴回执', () => {
+  const history = useWorkbenchStore.getState().timelineHistory
+  const changeState = vi.spyOn(history, 'changeState').mockReturnValue('applied')
+  afterEach(() => changeState.mockReturnValue('applied'))
+
   rememberTimelineAgentEdit('receipt-a', before, [{ kind: 'trim', clipId: 'clip-b', edge: 'right', deltaFrame: -15 }], 0)
   const ids = new Map([['call-a', 'receipt-a'], ['call-old', 'receipt-from-last-session']])
 
@@ -17,6 +23,18 @@ describe('聊天里的时间轴回执', () => {
     const past = timelineReceiptFacts(ids, undefined, t)('call-a')
     expect(past?.summary).toContain('近景')
     expect(past).not.toHaveProperty('undoable')
+  })
+
+  it('撤掉以后那一行留在原处、写「已撤销」、没有可点的东西', () => {
+    changeState.mockReturnValue('undone')
+    const facts = timelineReceiptFacts(ids, undefined, t)('call-a')!
+    expect(facts).toMatchObject({ undone: true, expanded: true })
+    expect(facts.trailing).toContain('agentPanelV4.receiptUndone')
+    expect(facts).not.toHaveProperty('undoable')
+    expect(facts).not.toHaveProperty('jumpable')
+    const row = { kind: 'tool' as const, receipt: { action: 'timeline' as const, label: '调整时间线', status: 'output-available' as const, ...facts } }
+    const other = { kind: 'tool' as const, receipt: { action: 'read' as const, label: '读', status: 'output-available' as const } }
+    expect(collapseV4Flow([other, row as never], t)).toContainEqual(row)
   })
 
   it('这次会话之外的旧回执不编内容', () => {

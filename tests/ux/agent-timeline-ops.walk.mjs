@@ -212,16 +212,16 @@ try {
   await expect.poll(async () => (await persistedTimeline()).tracks[1].clips.find((clip) => clip.id === 'clip-b').endFrame,
     { message: '修剪必须真的落到磁盘', timeout: DEFAULT_TIMEOUT_MS }).toBe(210)
 
-  // ③ 改完看得见：时间轴高亮 + 聊天回执列出这一处 + 收据 toast（含撤销）
+  // ③ 改完看得见：时间轴高亮 + 聊天回执列出这一处（含撤销；面板开着就不另弹提示）
   const bands = win.locator('[data-timeline-plan-preview="true"] [data-plan-preview-band]')
   await expect(win.locator('[data-plan-preview-clip-id="clip-b"][data-plan-preview-band="changed"]'), '被裁的那一段要高亮').toBeVisible()
   const bandsProof = await proveProbe(bands.first(), '改完的时间轴会画出高亮带')
   await expect(agent, '聊天回执要列出改了哪里').toContainText(planLine('trimShortenEnd', { clip: '推门近景', seconds: '1.00' }))
-  const receipt = win.locator('.mantine-Notifications-root').filter({ hasText: copy('agentResident.timelineAppliedReceipt') }).first()
-  await expect(receipt, '应用后必须出现「AI 拼片」同形态的收据 toast').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
+  const receipt = agent.locator('[data-v4-block="tool"]').filter({ has: win.locator('[data-v4-receipt-view]') })
+  await expect(receipt.getByRole('button', { name: copy('common.undo') }), '回执上要有撤销').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
   await screenshotSettled(win, { path: path.join(shotsDir, '02-applied-highlight-and-receipt.png') })
 
-  // ④ 收据上的撤销 = 同一个 ⌘Z 栈
+  // ④ 回执上的撤销 = 同一个 ⌘Z 栈
   await clickOrFail(receipt.getByRole('button', { name: copy('common.undo') }).first(), '收据上的撤销')
   await expect.poll(async () => (await persistedTimeline()).tracks[1].clips.find((clip) => clip.id === 'clip-b').endFrame,
     { message: '撤销必须把时间轴还原', timeout: DEFAULT_TIMEOUT_MS }).toBe(240)
