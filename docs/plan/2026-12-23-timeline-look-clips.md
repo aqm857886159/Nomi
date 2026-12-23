@@ -218,4 +218,16 @@
 
 ## 走查
 
-（跑完填）
+都在真窗口里跑，窗口不抢前台，零模型额度。提交 `39045f6055`（之后只并主干、补文档和证据图，时间轴的代码没再动）。
+
+- **照图答题**（`tests/ux/timeline-look.walk.mjs`，中文、英文 × 明、暗，1440 × 900，48 镜三分钟）：四遍都过。第 3 段是镜 03、3.8 秒；配乐从 0 秒起，先响后停再响；看全片时 48 镜都在一屏里；没有声音的那段没有声音层；120 字的标题不压到下一段。同一套问题拿改前的构建来答，第一题就答不出。
+- **改坏要红**：11 种改坏各重跑一遍，全红，清单见「验收清单与反例」。
+- **老走查**：量得到时间轴的 21 条在同一个提交上重跑，全绿：nomi-entry-topbar、agent-selection-one-home、timeline-visual-feedback、timeline-context-menu、clip-drop-zoom、timeline-drag-real-shape、timeline-follow-shot、timeline-transition-preview、agent-timeline-ops、audio-timeline、node-timeline-toolbar、timeline-text-track、editing-real-user-pass、clip-gesture-ownership、editing-panel-system、timeline-toolbar-row、preview-control-scope、arrange-draft-cta、adoption-bridge、layout-timeline-panel-span、clip-node-editing。
+- **逐个真点**（常驻驱动，1280 × 800，12 镜带配乐和字幕）：点标尺、拖播放头，播放条的时间跟着变；点镜 04，名字条变黑、Nomi 那边写上「镜头 4」；分割后存盘从 12 段变 13 段，撤销回 12、重做回 13；创建副本、删除、裁短镜 03（390 帧 → 337 帧）、加默认叠化、加字幕，都从存盘文件里读回来；画面和配乐静音后，波形和名字旁一起变灰；放大、缩小、看全片、快捷键、右键菜单、生成页收起再打开，都照点的动。
+
+没过、和这次无关的：
+
+- `video-ops`：改前改后都红在第一步「进入项目」。它先清空资料，再去点库里第一张项目卡，空库里没有卡可点。它要量的两件（点标尺播放头跟过去、标尺和播放条的写法）在「逐个真点」里点过。
+- `clip-label-under-handle`：改前改后都红在最后截图那一步，等画布静止等到超时，前面的量法都过。
+- `design-fidelity`、`i18n-sweep`：改前改后红的是同样几处，都不在时间轴上。
+- `shell-redesign`：它会占满整个屏幕，本机不跑，留给 CI。
