@@ -1,0 +1,11 @@
+# Attribution — `minimax-media-official-guide`
+
+- **Upstream:** [`MiniMax-AI/skills`](https://github.com/MiniMax-AI/skills)
+- **Commit SHA:** `02853d885acb1abc157477ce00c4d98a8ed14a71`
+- **License:** `MIT` (`Copyright (c) 2026 MiniMax`)
+- **Raw LICENSE URL:** `https://raw.githubusercontent.com/MiniMax-AI/skills/02853d885acb1abc157477ce00c4d98a8ed14a71/LICENSE`
+
+## Modifications by Nomi
+- Consolidated `asset-prompt-guide.md`, `minimax-video-guide.md`, `minimax-image-guide.md`, `minimax-music-guide.md`, `minimax-music-gen/references/prompt_guide.md`, and `gif-sticker-maker/assets/*-prompt-template.txt` into one `search-only` skill pack.
+- Stripped all CLI commands, Python scripts, REST API endpoints, `env-setup.md`, `minimax-cli-reference.md`, and API-key troubleshooting guides.
+- Excluded unrelated plugins (`pptx-plugin`, `minimax-docx`, etc.).
