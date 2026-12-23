@@ -113,6 +113,12 @@ export function requestPreviewFullscreen(): void {
   window.dispatchEvent(new Event(PREVIEW_FULLSCREEN_EVENT))
 }
 
+/** 时间轴上双击字幕 → 预览画面里打开那一条改字。 */
+export const PREVIEW_TEXT_EDIT_EVENT = 'nomi-preview-text-edit'
+export function requestPreviewTextEdit(textClipId: string): void {
+  window.dispatchEvent(new CustomEvent<string>(PREVIEW_TEXT_EDIT_EVENT, { detail: textClipId }))
+}
+
 export function requestPreviewExportCancel(): void {
   if (typeof window === 'undefined') return
   window.dispatchEvent(new Event(PREVIEW_EXPORT_CANCEL_EVENT))

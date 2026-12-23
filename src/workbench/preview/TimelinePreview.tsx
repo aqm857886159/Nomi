@@ -42,6 +42,7 @@ import {
   PREVIEW_EXPORT_EVENT,
   PREVIEW_EXPORT_IDLE,
   PREVIEW_FULLSCREEN_EVENT,
+  PREVIEW_TEXT_EDIT_EVENT,
   canExportPreviewTimeline,
   getPreviewExportState,
   isPreviewExportBusy,
@@ -222,6 +223,15 @@ export default function TimelinePreview({
     setEditingTextId(id)
     setEditingDraft(text)
   }, [selectTimelineClip])
+
+  React.useEffect(() => {
+    const onEditText = (event: Event) => {
+      const clip = useWorkbenchStore.getState().timeline.textClips.find((item) => item.id === (event as CustomEvent<string>).detail)
+      if (clip) beginEditText(clip.id, clip.text)
+    }
+    window.addEventListener(PREVIEW_TEXT_EDIT_EVENT, onEditText)
+    return () => window.removeEventListener(PREVIEW_TEXT_EDIT_EVENT, onEditText)
+  }, [beginEditText])
 
   const commitEditText = React.useCallback((id: string) => {
     const text = editingDraft.trim()

@@ -4,6 +4,7 @@ import { useWorkbenchStore } from '../workbenchStore'
 import { WorkbenchMenu, type WorkbenchMenuNode } from '../../design/menu'
 import { collectApplicableSeams } from './timelineTransition'
 import { timelineKeyLabel } from './timelineShortcuts'
+import { requestPreviewTextEdit } from '../preview/previewExportRequest'
 
 /**
  * 时间轴右键菜单。**2026-09-08 刀 1：只换实现，不动形态。**
@@ -50,7 +51,6 @@ export function TimelineContextMenu({
 }): JSX.Element {
   const { t } = useTranslation()
   const timeline = useWorkbenchStore((state) => state.timeline)
-  const selectTimelineClip = useWorkbenchStore((state) => state.selectTimelineClip)
   const splitTimelineClip = useWorkbenchStore((state) => state.splitTimelineClip)
   const duplicateTimelineClip = useWorkbenchStore((state) => state.duplicateTimelineClip)
   const removeTimelineClips = useWorkbenchStore((state) => state.removeTimelineClips)
@@ -95,7 +95,7 @@ export function TimelineContextMenu({
     )
   } else if (target.kind === 'text') {
     menuItems.push(
-      { id: 'edit-text', label: t('timelineEditor.context.editText'), shortcut: '↩', onClick: () => selectTimelineClip(target.textClipId) },
+      { id: 'edit-text', label: t('timelineEditor.context.editText'), onClick: () => requestPreviewTextEdit(target.textClipId) },
       { id: 'duplicate', label: t('timelineEditor.context.duplicate'), onClick: () => {
         const clip = timeline.textClips.find((item) => item.id === target.textClipId)
         if (clip) addTimelineTextClip(clip.style, clip.startFrame + Math.max(1, clip.endFrame - clip.startFrame))

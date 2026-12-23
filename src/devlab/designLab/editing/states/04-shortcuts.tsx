@@ -15,7 +15,7 @@ import type { LabState } from '../../labScreen'
 export const SHORTCUTS_STATES: readonly LabState[] = [
   {
     id: 'shortcuts-01-dialog',
-    name: '快捷键面板 · 11 条键位',
+    name: '快捷键面板 · 按键位表生成',
     source: '现役 TimelineShortcutsDialog.tsx（走查 editing-real-user-pass 第 8 步逐条对账）',
     coverage: 'shell',
     render: () => (

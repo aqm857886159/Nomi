@@ -23,19 +23,19 @@ import { computeTimelineDuration, resolveTimelineFitScale } from './timelineMath
 import TimelineTrack from './TimelineTrack'
 import TimelineTextTrack from './TimelineTextTrack'
 import { TimelineSecondaryAddRow } from './TimelineSecondaryAddRow'
-import { frameToPixel, pixelToFrame, resolveTimelineRulerEndFrame, buildTimelineRulerTicks, TIMELINE_MIN_SCALE, TIMELINE_MAX_SCALE } from './kernel/timelineGeometry'
+import { frameToPixel, pixelToFrame, resolveTimelineRulerEndFrame, buildTimelineRulerTicks } from './kernel/timelineGeometry'
 import { buildSnapPoints, resolveSnap, pixelThresholdToFrames, snapLabel } from './snapping'
 import { notify } from '../../ui/notificationPolicy'
 import { reportAdoptionOutcome } from '../adoption/adoptionReceipt'
 import { dispatchTimelineShortcut, executeTimelinePanelShortcutAction, primaryClipIdOf, registerTimelineHistoryShortcut, timelineKeyLabel, isTimelineShortcutsHelpKey } from './timelineShortcuts'
 import { shortcutSurfaceMayHandle } from '../shortcutSurface'
+import { createDragSnapSwitch } from './snapping/dragSnapSwitch'
+import { useTimelineViewport } from './useTimelineViewport'
 import { groupTimelineTransitionFeedbackByTrack } from './timelineVisualFeedback'
 import { TimelineContextMenu, type TimelineContextTarget } from './TimelineContextMenu'
 import { TimelineShortcutsDialog } from './TimelineShortcutsDialog'
 import { openTimelineTransitionPicker } from './openTransitionPicker'
 import { ControlGroup } from '../preview/PreviewControlBar'
-
-const WHEEL_ZOOM_FACTOR = 1.24
 
 type TimelinePanelProps = {
   density?: 'compact' | 'full'
@@ -234,6 +234,7 @@ export default function TimelinePanel({ density = 'compact', regionLabel, action
   }, [undoTimeline, redoTimeline, hasSelection, primaryClipId, splitMode, setSnapEnabled, contentViewportWidth, density, durationFrame, showTextTrack])
 
   const rulerContentRef = React.useRef<HTMLDivElement | null>(null)
+  useTimelineViewport(tracksRef, rulerContentRef, panelRef, density === 'full')
   // hover 幽灵播放头：预告点击落点的半透明竖线。拖动中（buttons>0）与剪刀模式下隐藏（后者有 clip 级切点线）。
   const [hoverFrame, setHoverFrame] = React.useState<number | null>(null)
 
@@ -243,16 +244,17 @@ export default function TimelinePanel({ density = 'compact', regionLabel, action
     return Math.max(0, pixelToFrame(clientX - rect.left, useWorkbenchStore.getState().timeline.scale))
   }, [])
 
-  // 可拖 playhead scrub：拖把手或在标尺上按下都能 scrub；吸附到片段边/起点；Shift 关吸附。
+  // 可拖 playhead scrub：拖把手或在标尺上按下都能 scrub；吸附到片段边/起点，跟着磁铁开关走。
   const startSession = usePointerSession()
   const beginScrub = React.useCallback((event: React.PointerEvent<HTMLElement>) => {
     event.preventDefault()
     event.stopPropagation()
 
-    const applyAt = (clientX: number, shiftKey: boolean) => {
+    const snaps = createDragSnapSwitch(event)
+    const applyAt = (clientX: number, snapping: boolean) => {
       const store = useWorkbenchStore.getState()
       let frame = frameFromClientX(clientX)
-      if (!shiftKey && snapEnabled) {
+      if (snapping) {
         const points = buildSnapPoints(store.timeline)
         const snap = resolveSnap(frame, points, pixelThresholdToFrames(store.timeline.scale))
         if (snap) {
@@ -267,14 +269,14 @@ export default function TimelinePanel({ density = 'compact', regionLabel, action
       store.setTimelinePlayhead(frame)
     }
 
-    applyAt(event.clientX, event.shiftKey)
+    applyAt(event.clientX, snaps(event))
     startSession({
       event,
-      onMove: (moveEvent) => applyAt(moveEvent.clientX, moveEvent.shiftKey),
+      onMove: (moveEvent) => applyAt(moveEvent.clientX, snaps(moveEvent)),
       // 松手与被系统打断（触控手势 / alt-tab / 失焦）都清掉吸附线；播放头停在最后一个位置，本就是非破坏性的。
       onEnd: () => useWorkbenchStore.getState().setTimelineSnapGuide(null),
     })
-  }, [frameFromClientX, snapEnabled, startSession])
+  }, [frameFromClientX, startSession])
 
   React.useEffect(() => {
     const onHelp = (event: KeyboardEvent) => {
@@ -437,12 +439,6 @@ export default function TimelinePanel({ density = 'compact', regionLabel, action
           const target = event.target as HTMLElement
           if (target.closest('[data-clip-id], [data-text-clip-id], [data-timeline-transition], button, [role="menuitem"], [role="dialog"], .workbench-timeline__ruler-content')) return
           useWorkbenchStore.getState().setTimelineSelection([])
-        }}
-        onWheel={(e) => {
-          if (!e.ctrlKey && !e.metaKey) return
-          e.preventDefault()
-          const factor = e.deltaY < 0 ? WHEEL_ZOOM_FACTOR : 1 / WHEEL_ZOOM_FACTOR
-          setTimelineZoom(Math.min(TIMELINE_MAX_SCALE, Math.max(TIMELINE_MIN_SCALE, timeline.scale * factor)))
         }}
         onPointerMove={(e) => {
           if (e.buttons !== 0 || splitMode) {

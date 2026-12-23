@@ -3,6 +3,7 @@ import { useTimelineEditSession } from './timelineGesture'
 import { useTranslation } from 'react-i18next'
 import { IconLetterCase } from '@tabler/icons-react'
 import { useWorkbenchStore } from '../workbenchStore'
+import { requestPreviewTextEdit } from '../preview/previewExportRequest'
 import { cn } from '../../utils/cn'
 import { clientXToFrame, frameToPixel, pixelToFrame } from './kernel/timelineGeometry'
 import type { TimelineTextClip } from './timelineTypes'
@@ -144,6 +145,7 @@ export default function TimelineTextTrack(): JSX.Element {
                 useWorkbenchStore.getState().selectTimelineClip(clip.id)
                 setTimelinePlayhead(clip.startFrame)
               }}
+              onDoubleClick={() => requestPreviewTextEdit(clip.id)}
             >
               <IconLetterCase size={12} className="flex-none opacity-70" />
               <span className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap">

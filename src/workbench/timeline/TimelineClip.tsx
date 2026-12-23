@@ -10,6 +10,7 @@ import { useGenerationCanvasStore } from '../generationCanvas/store/generationCa
 import { storyboardLabelSource, timelineClipDisplayName } from '../generation/list/storyboardLabels'
 import { clipVisibleFrames, frameToPixel, pixelToFrame } from './kernel/timelineGeometry'
 import { buildSnapPoints, heldSnap, resolveSnap, pixelThresholdToFrames, snapLabel, type SnapResult } from './snapping'
+import { createDragSnapSwitch } from './snapping/dragSnapSwitch'
 import { clipSourceNode } from './clipSource'
 import type { TimelineClip as TimelineClipData } from './timelineTypes'
 import { resolveTimelineClipPreviewMedia } from './timelineClipPreview'
@@ -92,6 +93,7 @@ function TimelineClip({ clip, transitionLaneRows = 0 }: TimelineClipProps): JSX.
       const pressed = useWorkbenchStore.getState().timeline
       const trim = { edge, from: clip[EDGE_FIELD[edge]], fps: pressed.fps || 30 }
       lastSnapLabelRef.current = null
+      const snaps = createDragSnapSwitch(event)
 
       startEditSession({
         event,
@@ -100,7 +102,7 @@ function TimelineClip({ clip, transitionLaneRows = 0 }: TimelineClipProps): JSX.
           const { scale: scaleNow } = store.timeline
           let deltaFrame = Math.round((moveEvent.clientX - startX) / scaleNow)
           const targets = { excludeClipIds: new Set([clip.id]), playheadFrame: store.timelinePlayheadFrame }
-          const snap = moveEvent.shiftKey ? null : resolveSnap(trim.from + deltaFrame, buildSnapPoints(pressed, targets), pixelThresholdToFrames(scaleNow))
+          const snap = snaps(moveEvent) ? resolveSnap(trim.from + deltaFrame, buildSnapPoints(pressed, targets), pixelThresholdToFrames(scaleNow)) : null
           if (snap) deltaFrame = snap.frame - trim.from
           store.resizeTimelineClip(clip.id, edge, deltaFrame)
           applySnapGuide(heldSnap(snap, [clipNow(clip)[EDGE_FIELD[edge]]], useWorkbenchStore.getState().timeline, targets))
@@ -131,10 +133,13 @@ function TimelineClip({ clip, transitionLaneRows = 0 }: TimelineClipProps): JSX.
       // 确保被拖 clip 在选区里：不在则单选它
       const store = useWorkbenchStore.getState()
       let selection = store.selectedTimelineClipIds
+      // ⌘ / Ctrl 按下是加选：只点一下交给 onClick 加进选区；真拖起来才在这里加。
+      const adding = !selection.includes(clip.id) && (event.metaKey || event.ctrlKey)
       if (!selection.includes(clip.id)) {
-        store.selectTimelineClip(clip.id)
-        selection = [clip.id]
+        if (!adding) store.selectTimelineClip(clip.id)
+        selection = adding ? [...selection, clip.id] : [clip.id]
       }
+      const snaps = createDragSnapSwitch(event)
       const selectionSet = new Set(selection)
       const pressed = store.timeline
       const length = Math.max(1, clipVisibleFrames(clip))
@@ -145,6 +150,7 @@ function TimelineClip({ clip, transitionLaneRows = 0 }: TimelineClipProps): JSX.
         event,
         clickSlop: 3,
         onMove: (moveEvent) => {
+          if (adding && !didDragRef.current) useWorkbenchStore.getState().selectTimelineClip(clip.id, { additive: true })
           didDragRef.current = true
           const now = useWorkbenchStore.getState()
           const { scale: scaleNow } = now.timeline
@@ -152,7 +158,7 @@ function TimelineClip({ clip, transitionLaneRows = 0 }: TimelineClipProps): JSX.
           let guide: SnapResult | null = null
           // 排除整个选区（成组同速平移，不互相吸附）
           const targets = { excludeClipIds: selectionSet, playheadFrame: now.timelinePlayheadFrame }
-          if (!moveEvent.shiftKey) {
+          if (snaps(moveEvent)) {
             const points = buildSnapPoints(pressed, targets)
             const threshold = pixelThresholdToFrames(scaleNow)
             const snapStart = resolveSnap(desiredStart, points, threshold)
