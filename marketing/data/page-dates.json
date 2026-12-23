@@ -8,8 +8,8 @@
     "date": "2026-12-20"
   },
   "/changelog": {
-    "hash": "a5fa54916dce7c75",
-    "date": "2026-12-20"
+    "hash": "061a358401bbd3ad",
+    "date": "2026-12-22"
   },
   "/docs": {
     "hash": "d05c98241fc05b46",
@@ -44,8 +44,8 @@
     "date": "2026-12-20"
   },
   "/en/changelog": {
-    "hash": "b5f42e9ce4754c92",
-    "date": "2026-12-20"
+    "hash": "d0878091eaff3f30",
+    "date": "2026-12-22"
   },
   "/en/docs": {
     "hash": "d619fc7b0cff35a8",
@@ -344,8 +344,8 @@
     "date": "2026-12-20"
   },
   "/en/quickstart": {
-    "hash": "c58b83bee804bc76",
-    "date": "2026-12-20"
+    "hash": "258bacd046a08498",
+    "date": "2026-12-22"
   },
   "/en/skills": {
     "hash": "3812a6f9d25ff911",
@@ -760,8 +760,8 @@
     "date": "2026-12-20"
   },
   "/quickstart": {
-    "hash": "fa0b9708be33a4ca",
-    "date": "2026-12-20"
+    "hash": "4dc086282a9ad941",
+    "date": "2026-12-22"
   },
   "/skills": {
     "hash": "c1faf870ed334742",
