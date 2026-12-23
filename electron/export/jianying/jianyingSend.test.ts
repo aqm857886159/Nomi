@@ -191,7 +191,8 @@ describe("sendToJianying", () => {
 
   it("says a short music source goes silent instead of turning black", async () => {
     const input = request();
-    input.manifest.timeline.tracks.find((track) => track.id === "audio")!.clips[0].endFrame = 900;
+    const manifest = input.manifest as { timeline: { tracks: Array<{ id: string; clips: Array<{ endFrame: number }> }> } };
+    manifest.timeline.tracks.find((track) => track.id === "audio")!.clips[0].endFrame = 900;
     const result = await sendToJianying(input, { compile, now: NOW });
     expect(result.ok).toBe(true);
     if (result.ok) expect(result.differences.find((d) => d.code === "audioShort")?.clipIds).toEqual(["m1"]);
