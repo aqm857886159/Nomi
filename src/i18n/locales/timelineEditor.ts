@@ -63,7 +63,8 @@ export const zhTimelineEditor = {
   // Agent 编辑计划的逐条摘要：用户读秒和片段名，帧和 id 只进 tooltip（合同 §2.8）。
   agentPlan: {
     place: '放上「{{clip}}」：{{start}} 到 {{end}}',
-    placeMany: '放上 {{count}} 段，共 {{seconds}} 秒',
+    placeMany_one: '放上 {{count}} 段，共 {{seconds}} 秒',
+    placeMany_other: '放上 {{count}} 段，共 {{seconds}} 秒',
     replace: '「{{clip}}」换成「{{source}}」，位置和时长没动',
     replaceWindow: '「{{clip}}」改从素材第 {{seconds}} 秒放起，位置和时长没动',
     move: '{{clip}}：移到 {{time}}',
@@ -231,7 +232,8 @@ export const enTimelineEditor = {
   },
   agentPlan: {
     place: 'Place “{{clip}}”: {{start}} to {{end}}',
-    placeMany: 'Place {{count}} clips, {{seconds}}s in total',
+    placeMany_one: 'Place {{count}} clip, {{seconds}}s in total',
+    placeMany_other: 'Place {{count}} clips, {{seconds}}s in total',
     replace: 'Replace “{{clip}}” with “{{source}}”, same position and length',
     replaceWindow: 'Play “{{clip}}” from {{seconds}}s into its source, same position and length',
     move: '{{clip}}: move to {{time}}',
