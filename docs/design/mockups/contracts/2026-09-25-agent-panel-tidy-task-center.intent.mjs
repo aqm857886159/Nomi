@@ -11,6 +11,7 @@ export default {
   mockup: 'docs/design/mockups/2026-09-25-agent-panel-tidy/index.html',
   mechanizes: {
     sections: ['D1-A 等你处理排最上面、行上常驻重新拉取', 'D2-A 顶栏数字计入等你处理'],
+    authoritySha256: '29d71660ac47b1d4be0e7f035396c6bd90fad23e810efc7d8cd8275ab8c84b42',
     migratedAt: '2026-09-25',
   },
   surface: '任务面板',

@@ -10,6 +10,12 @@ import { nomiTheme } from '../../../theme/nomiTheme'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import InlineParameterBar from './InlineParameterBar'
 import NodeParameterControls from './NodeParameterControls'
+import { seedModelCatalogForTests } from '../../../config/modelCatalogCache'
+import type { ModelCatalogModelDto } from '../../api/modelCatalogApi'
+
+import { beforeAll } from 'vitest'
+const row = (vendorKey: string, modelKey: string, labelZh: string, kind: 'image' | 'video' = 'image') => ({ vendorKey, modelKey, labelZh, kind, enabled: false, createdAt: '', updatedAt: '' }) as unknown as ModelCatalogModelDto
+beforeAll(() => seedModelCatalogForTests({ ok: true, counts: { vendors: 1, enabledVendors: 0, models: 1, enabledModels: 0, mappings: 0, enabledMappings: 0, enabledApiKeys: 0 }, byKind: [], issues: [] } as Parameters<typeof seedModelCatalogForTests>[0], [], [row('relay', 'seedream-4-0', 'Seedream 4.0')]))
 
 const sendLabel = i18n.t('generationCommon.composer.generateAsset')
 
@@ -69,7 +75,7 @@ it('lets the creator send from the retired model chip with an empty catalog', as
     await act(async () => root.render(
       <MantineProvider env="test">
         <InlineParameterBar modelOptions={[]} modelCatalogStatus={{ status: 'kind_empty', message: '' }} selectedModelOption={null}
-          unavailableModel={{ label: 'Nano Banana', retired: true }} renderedControls={[]} archetype={null}
+          savedModel={{ vendorKey: 'apimart', modelKey: 'gemini-2.5-flash-image-preview' }} renderedControls={[]} archetype={null}
           meta={{}} onModelChange={vi.fn()} onCatalogControlChange={vi.fn()} onParameterControlChange={vi.fn()}
           wrap footer={{ send: { ariaLabel: sendLabel, onClick: onSend } }} />
       </MantineProvider>,

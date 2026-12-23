@@ -21,7 +21,7 @@ import type { ArchetypeMode, ArchetypeReferenceSlotKind, ModelArchetype } from '
 import { effectiveArchetypeMode, effectiveArchetypeModeWithUpload } from '../nodes/controls/archetypeMeta'
 import { SLOT_ACCEPTS, type ReferenceAssetKind } from '../../../../electron/shared/modelArchetypes/anchorPolicy'
 // 「这条边合不合法」的规则只有 electron/shared/canvas/edgeAdmission 一份（主进程 headless 写图也要过它）；这里只 re-export 给渲染层调用方。
-import { EDGE_MODE_SLOTS, archetypeForNode, edgeModeForReferenceRole, genericAcceptedReferenceAssets, isTextPromptEdge, referenceAssetKindForNode, referenceDemandForRole, validateReferenceEdge, type ReferenceDemand } from '../../../../electron/shared/canvas/edgeAdmission'
+import { EDGE_MODE_SLOTS, archetypeForNode, edgeModeForReferenceRole, genericAcceptedReferenceAssets, isTextPromptEdge, referenceAssetKindForNode, referenceDemandForRole, validateReferenceEdge } from '../../../../electron/shared/canvas/edgeAdmission'
 export { SLOT_ACCEPTS, type ReferenceAssetKind } from '../../../../electron/shared/modelArchetypes/anchorPolicy'
 export { archetypeForNode, isTextPromptEdge, referenceAssetKindForNode, validateReferenceEdge }
 import type { EdgeCapabilityResult, EdgeSkipReason } from '../../../../electron/shared/canvas/edgeAdmission'
@@ -66,7 +66,7 @@ export function findVideoRefMode(
  * - `model_rejects`：（左「+」）这张卡**当前选的模型**不收这种素材；
  * - `not_accepted`：（左「+」）这张卡这一类根本不收这种输入（例如剪辑卡不收文字）。
  */
-export type ConnectionCreateBlockReason = 'source_not_referenceable' | 'no_model_accepts' | 'model_rejects' | 'not_accepted'
+type ConnectionCreateBlockReason = 'source_not_referenceable' | 'no_model_accepts' | 'model_rejects' | 'not_accepted'
 
 export type ConnectionCreateVerdict<K extends GenerationNodeKind = GenerationNodeKind> =
   | { kind: K; ok: true }
@@ -175,7 +175,7 @@ function preferredIncomingImageEdgeMode(
 }
 
 /** 按用途给出的参考 → 槽偏好：住在共享层（主进程归一候选也用它），这里只转出去。 */
-export { edgeModeForReferenceRole, referenceDemandForRole, type ReferenceDemand }
+export { edgeModeForReferenceRole, referenceDemandForRole }
 
 /**
  * 一条边（语义 × 源资产）可落的槽，**按偏好排好序**——落槽（referenceSlots.assignEdgeToSlot）与现算方式

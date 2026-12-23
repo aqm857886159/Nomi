@@ -45,6 +45,7 @@ export const APIMART_AUDIO_LAB_ROWS: readonly Row[] = [
   ["suno-v6-mini", "Suno V6 MINI", "suno-v6-mini", ["text_to_audio"]],
   ["suno-sounds-v6-mini", "Suno Sounds V6 MINI", "suno-sfx-v6-mini", ["text_to_audio"]],
   ["flowmusic-lyria-3.5", "Lyria 3.5", "lyria-3.5", ["text_to_audio"]],
+  ["seed-audio-1.5", "Seed Audio 1.5", "seed-audio-1.5", ["text_to_audio"]],
 ]
 
 export const APIMART_VIDEO_LAB_ROWS: readonly Row[] = [
@@ -57,6 +58,7 @@ export const APIMART_VIDEO_LAB_ROWS: readonly Row[] = [
   ["doubao-seedance-2.0","Seedance 2.0","seedance-2-apimart",["text_to_video","image_to_video"]],
   ["doubao-seedance-2.5","Seedance 2.5","seedance-2.5-apimart",["text_to_video","image_to_video"]],
   ["doubao-seedance-2.5-sample","Seedance 2.5（样片模式）","seedance-2.5-apimart-sample",["text_to_video","image_to_video"]],
+  ["seedance-2-6","Seedance 2.6","seedance-2-6-apimart",["text_to_video","image_to_video"]],
   ["MiniMax-H3","MiniMax H3","minimax-h3-apimart",["text_to_video","image_to_video"]],
   ["wan2.7","Wan 2.7","wan-2.7",["text_to_video","image_to_video"]],
   ["wan3.0-video","Wan 3.0","wan-3.0-apimart",["text_to_video","image_to_video"]],
@@ -65,6 +67,7 @@ export const APIMART_VIDEO_LAB_ROWS: readonly Row[] = [
   ["kling-v4","可灵 4.0","kling-v4",["text_to_video","image_to_video"]],
   ["magi-2","MAGI-2","magi-2",["text_to_video","image_to_video"]],
   ["kling-v4-flash","可灵 4.0 Flash","kling-v4-flash",["text_to_video","image_to_video"]],
+  ["kling-v4.5-preview","可灵 4.5 Preview","kling-v4.5-preview",["text_to_video","image_to_video"]],
   ["MiniMax-H3-Max","MiniMax H3-Max","minimax-h3-max",["text_to_video","image_to_video"]],
   ["grok-imagine-video-1.5","Grok Imagine Video 1.5 官方","grok-imagine-video-1.5-official",["text_to_video","image_to_video"]],
   ["pixverse-v6","PixVerse V6","pixverse-v6",["text_to_video","image_to_video"]],

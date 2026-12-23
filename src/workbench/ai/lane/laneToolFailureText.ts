@@ -95,7 +95,7 @@ function valuesText(t: Translate, values: readonly string[]): string {
  * 一条入参问题 → 「哪个字段 · 该填什么」。按 `kind` 出本地话；2026-11-07 之前的信封没有 `kind`，
  * 只有 `expected / receivedType`，按「应是什么类型」那一句说。
  */
-export function laneToolIssueText(t: Translate, issue: LaneToolPublicIssue): string {
+function laneToolIssueText(t: Translate, issue: LaneToolPublicIssue): string {
   const field = issue.path === '(root)' || issue.path === 'root' || !issue.path ? t('agentToolFailure.issueRoot') : issue.path
   const typeText = (name: string): string => {
     const key = TYPE_TEXT_KEY[name]
@@ -183,10 +183,6 @@ function problemDetailLines(t: Translate, problem: GenerationProblem): string[] 
 }
 
 const CAPABILITY_FAILURE_COPY = {
-  surface_authority_denied: {
-    summaryKey: 'agentPanelV4.capErrSurfaceAuthoritySummary',
-    hintKey: 'agentPanelV4.capErrSurfaceAuthorityHint',
-  },
   document_position_unavailable: {
     summaryKey: 'agentPanelV4.capErrDocumentPositionSummary',
     hintKey: 'agentPanelV4.capErrDocumentPositionHint',

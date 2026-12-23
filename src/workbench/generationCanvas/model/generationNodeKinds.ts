@@ -13,7 +13,7 @@ export type { GenerationNodeExecutionKind, GenerationNodeKind }
 
 export type GenerationNodeDefinition = Omit<GenerationNodePluginDefinition<GenerationNodeKind>, 'component' | 'icon'>
 
-export const GENERATION_NODE_DEFINITIONS: Record<GenerationNodeKind, GenerationNodeDefinition> = Object.fromEntries(
+const GENERATION_NODE_DEFINITIONS: Record<GenerationNodeKind, GenerationNodeDefinition> = Object.fromEntries(
   GENERATION_NODE_PLUGINS.map((plugin) => {
     const { component: _component, icon: _icon, ...definition } = plugin
     return [plugin.kind, definition]
@@ -25,10 +25,6 @@ const NODE_KIND_SET = new Set<GenerationNodeKind>(GENERATION_NODE_KINDS)
 export const DEFAULT_NODE_SIZE: Record<GenerationNodeKind, { width: number; height: number }> = Object.fromEntries(
   GENERATION_NODE_KINDS.map((kind) => [kind, GENERATION_NODE_DEFINITIONS[kind].defaultSize]),
 ) as Record<GenerationNodeKind, { width: number; height: number }>
-
-export const NODE_KIND_LABEL: Record<GenerationNodeKind, string> = Object.fromEntries(
-  GENERATION_NODE_KINDS.map((kind) => [kind, GENERATION_NODE_DEFINITIONS[kind].label]),
-) as Record<GenerationNodeKind, string>
 
 export function isGenerationNodeKind(value: unknown): value is GenerationNodeKind {
   return typeof value === 'string' && NODE_KIND_SET.has(value as GenerationNodeKind)
@@ -119,10 +115,6 @@ export function getGenerationNodePromptPlaceholder(kind: GenerationNodeKind): st
 export function getGenerationNodeConnectionSides(kind: GenerationNodeKind): { left: boolean; right: boolean } {
   const { input, output } = getGenerationNodeDefinition(kind).connects
   return { left: input === 'models' || (Array.isArray(input) && input.length > 0), right: output }
-}
-
-export function getAgentCreatableGenerationNodeKinds(): GenerationNodeKind[] {
-  return GENERATION_NODE_KINDS.filter((kind) => GENERATION_NODE_DEFINITIONS[kind].agentCreatable === true)
 }
 
 export function getGenerationNodeCatalogKind(kind: GenerationNodeKind): GenerationNodeDefinition['catalogKind'] {

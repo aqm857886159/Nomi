@@ -99,7 +99,7 @@ export function getLibraryUsage(kind: LibraryKind, id: string): LibraryUsage {
 }
 
 /** Subscribe to same-window usage updates so a just-used item moves immediately. */
-export function subscribeLibraryUsage(listener: () => void): () => void {
+function subscribeLibraryUsage(listener: () => void): () => void {
   const target = globalThis as typeof globalThis & {
     addEventListener?: (type: string, handler: EventListener) => void
     removeEventListener?: (type: string, handler: EventListener) => void

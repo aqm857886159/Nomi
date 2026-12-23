@@ -3,7 +3,7 @@ import { resolveTimelineTransitionFeedback } from './timelineVisualFeedback'
 
 export const DEFAULT_TRANSITION_FRAMES = 15
 
-export const DEFAULT_TIMELINE_TRANSITION_FRAMES = 15
+const DEFAULT_TIMELINE_TRANSITION_FRAMES = 15
 
 export type ResolvedTimelineTransition = {
   transition: TimelineTransition

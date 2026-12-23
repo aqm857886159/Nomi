@@ -36,7 +36,7 @@ export function readCameraMoveAutoCapture(node: Pick<GenerationCanvasNode, 'meta
 }
 
 /** spec 的速度 → 采帧数（round(时长秒 × fps)）。只在这里算，锁死不变量。 */
-export function cameraMoveFrameCount(spec: CameraMoveSpec, fps: number = CAMERA_MOVE_CAPTURE_FPS): number {
+function cameraMoveFrameCount(spec: CameraMoveSpec, fps: number = CAMERA_MOVE_CAPTURE_FPS): number {
   return Math.round(CAMERA_SPEED_DURATION[spec.speed ?? 'medium'] * fps)
 }
 

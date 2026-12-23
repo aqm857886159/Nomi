@@ -1,0 +1,35 @@
+{
+  "name": "Design Lab 短末行单机串行检查与同页切语宿主",
+  "subject": "ci.design-lab-orphan-runner",
+  "lifecycle": "delivery",
+  "authority_kind": "decision",
+  "trust_domain": "tooling",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": ".github/workflows/quality-gate.yml",
+    "symbol": "design-lab-macos"
+  },
+  "write_api": [
+    {
+      "path": "src/devlab/designLab.tsx",
+      "symbol": "SingleState"
+    },
+    {
+      "path": "tests/ux/design-lab/design-lab.orphan-lines.spec.mjs",
+      "symbol": "probeOrphanLines"
+    },
+    {
+      "path": ".github/workflows/quality-gate.yml",
+      "symbol": "design-lab-macos"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "scripts/check-quality-gate-workflow.node-test.mjs",
+  "allowed_consumers": [
+    "scripts/check-quality-gate-workflow.node-test.mjs",
+    "scripts/git-delivery.node-test.mjs"
+  ],
+  "since": "2026-12-23",
+  "notes": "Design Lab macOS 作业收敛为单 runner 串行先跑全量短末行再跑像素比对，两步各自阻断；实验室 SingleState 支持就绪后同页重置切语并保持每格干净存储。同 docs/fixes/2026-12-23-design-lab-orphan-runtime.root-cause.json。"
+}

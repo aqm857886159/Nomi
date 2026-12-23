@@ -35,10 +35,11 @@ const EXIT_MS = exitDurationMs(NOMI_DURATION_MS.spatial)
  * 底栏左边是「来源 ↗」（我的条目是删除），右边（我的）编辑、复制图标、唯一主按钮「放上画布」。
  */
 export function PromptPreviewOverlay({ prompt, originRect, onClose, onAddToCanvas, addToCanvasBlockedReason, onEdit, onDelete }: Props): JSX.Element {
-  useModalInputLayer(true)
   const { t, i18n } = useTranslation()
-  const boxRef = React.useRef<HTMLDivElement>(null)
-  const [closing, setClosing] = React.useState(false)
+  const boxRef = React.useRef<{ box: HTMLDivElement; originTransform: string } | null>(null)
+  const enterRaf = React.useRef<number | null>(null)
+  const autoCloseTimer = React.useRef<number | null>(null)
+  const closeTimer = React.useRef<number | null>(null)
   const [sent, setSent] = React.useState(false)
   const [copied, setCopied] = React.useState(false)
   const [copyError, setCopyError] = React.useState<string | null>(null)
@@ -52,57 +53,63 @@ export function PromptPreviewOverlay({ prompt, originRect, onClose, onAddToCanva
     : isBuiltinPromptSourceId(prompt.sourceId) ? t('libraries.layout.segment.builtin') : t('libraries.layout.segment.public')
   const TypeIcon = prompt.mediaType === 'video' ? IconVideo : IconPhoto
 
-  const mapToOrigin = React.useCallback(
-    (box: HTMLDivElement) => {
-      const rect = box.getBoundingClientRect()
-      const scale = originRect.width / rect.width
-      const dx = originRect.left - rect.left
-      const dy = originRect.top - rect.top
-      return `translate(${dx}px, ${dy}px) scale(${scale})`
-    },
-    [originRect],
-  )
+  const cancelPendingPreviewMotion = React.useCallback(() => {
+    if (enterRaf.current !== null) cancelAnimationFrame(enterRaf.current)
+    if (autoCloseTimer.current !== null) window.clearTimeout(autoCloseTimer.current)
+    if (closeTimer.current !== null) window.clearTimeout(closeTimer.current)
+    enterRaf.current = null
+    autoCloseTimer.current = null
+    closeTimer.current = null
+  }, [])
 
-  // 进场：挂载即贴回原卡位置 → 下一帧过渡到正位。
-  React.useLayoutEffect(() => {
-    const box = boxRef.current
-    if (!box || shouldReduceMotion()) return
+  // Portal 晚于父组件挂载内容。等盒子就位再量原位，打断时不从半途的变换反推。
+  const attachBox = React.useCallback((box: HTMLDivElement | null) => {
+    if (!box) {
+      boxRef.current = null
+      cancelPendingPreviewMotion()
+      return
+    }
+    box.style.transition = ''
+    box.style.transform = ''
+    box.style.opacity = ''
+    if (shouldReduceMotion()) return
+    const rect = box.getBoundingClientRect()
+    const scale = originRect.width / rect.width
+    const originTransform = `translate(${originRect.left - rect.left}px, ${originRect.top - rect.top}px) scale(${scale})`
+    boxRef.current = { box, originTransform }
     box.style.transformOrigin = '0 0'
-    box.style.transform = mapToOrigin(box)
+    box.style.transform = originTransform
     box.style.opacity = '0.4'
-    const id = requestAnimationFrame(() => {
+    enterRaf.current = requestAnimationFrame(() => {
+      enterRaf.current = null
       box.style.transition = `transform var(--nomi-duration-spatial) var(--nomi-ease-spatial), opacity var(--nomi-duration-spatial) var(--nomi-ease-out)`
       box.style.transform = 'translate(0, 0) scale(1)'
       box.style.opacity = '1'
     })
-    return () => cancelAnimationFrame(id)
-  }, [mapToOrigin])
+  }, [cancelPendingPreviewMotion, originRect])
 
   const close = React.useCallback(() => {
-    const box = boxRef.current
-    if (!box || closing || shouldReduceMotion()) {
+    if (closeTimer.current !== null) return
+    cancelPendingPreviewMotion()
+    if (!boxRef.current || shouldReduceMotion()) {
       onClose()
       return
     }
-    setClosing(true)
+    const { box, originTransform } = boxRef.current
     box.style.transition = `transform var(--nomi-duration-spatial-exit) var(--nomi-ease-in), opacity var(--nomi-duration-spatial-exit) var(--nomi-ease-in)`
-    box.style.transform = mapToOrigin(box)
+    box.style.transform = originTransform
     box.style.opacity = '0'
-    window.setTimeout(onClose, EXIT_MS)
-  }, [closing, mapToOrigin, onClose])
+    closeTimer.current = window.setTimeout(onClose, EXIT_MS)
+  }, [cancelPendingPreviewMotion, onClose])
 
-  React.useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') close()
-    }
-    window.addEventListener('keydown', handler)
-    return () => window.removeEventListener('keydown', handler)
-  }, [close])
+  useModalInputLayer(true, null, { onEscape: close, priority: NOMI_OVERLAY_Z_INDEX.applicationModal })
 
   const handleAdd = () => {
+    if (closeTimer.current !== null) return
+    if (autoCloseTimer.current !== null) window.clearTimeout(autoCloseTimer.current)
+    autoCloseTimer.current = window.setTimeout(close, 950)
     onAddToCanvas(prompt)
     setSent(true)
-    window.setTimeout(close, 950)
   }
   const handleCopy = () => {
     // 写进剪贴板成功才显示「已复制」；失败（无剪贴板权限 / 不可用）就地说明，不假装成功。
@@ -127,7 +134,7 @@ export function PromptPreviewOverlay({ prompt, originRect, onClose, onAddToCanva
         }}
       >
         <div
-          ref={boxRef}
+          ref={attachBox}
           data-prompt-preview={prompt.id}
           className={cn('flex max-h-[88vh] w-[640px] max-w-full flex-col overflow-hidden rounded-modal bg-nomi-paper shadow-nomi-lg ring-1 ring-nomi-line-soft')}
         >

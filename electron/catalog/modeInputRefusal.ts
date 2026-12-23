@@ -76,6 +76,11 @@ export function modeInputRefusal(archetype: ModelArchetype, mode: ArchetypeMode,
         slot: slotName(mode, violation.slot),
         companions: violation.companions.map((kind) => slotName(mode, kind)).join(desktopT("modeInput.or")),
       }));
+    case "excluded":
+      return refuse(desktopT("modeInput.excluded", {
+        slot: slotName(mode, violation.slot),
+        others: violation.others.map((kind) => slotName(mode, kind)).join(desktopT("modeInput.or")),
+      }));
     case "optionNeedsSlot": {
       const control = mode.params.find((candidate) => candidate.key === violation.key);
       const option = control?.options.find((candidate) => String(candidate.value) === String(violation.value));

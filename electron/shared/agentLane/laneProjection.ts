@@ -160,6 +160,17 @@ const KNOWN = (value: number): LaneMetric => ({ state: 'known', value });
  * 「刚压缩完」的判据是**位置**不是内容：压缩条目出现在最后一条结算助手消息之后，就说明那条消息
  * 的 prompt 描述的是压缩前的上下文——数字还在，但它已经不回答「现在装了多少」这个问题了。
  */
+/**
+ * 这条回复的用量是不是供应商**报过**的。pi-ai 每条回复的 usage 先填四个 0，收到供应商的用量报文才改写
+ * （`pi-ai/dist/api/openai-completions.js` 初值与 `parseChunkUsage` 两处）；OpenAI 系在流的最后才报，
+ * 半路叫停、请求失败、或供应商根本不报用量时，留下的就是那四个 0。真发出去的请求 prompt 不可能是空的，
+ * 所以四列全 0 = 「没量过」，不是「装了 0 个」——把它当测量值，「已用」就会在叫停后从 11 掉到 0。
+ * 有的供应商开头就报输入（Anthropic 的 message_start），那种叫停照样算一次测量。
+ */
+function usageReported(usage: Usage): boolean {
+  return usage.input + usage.output + usage.cacheRead + usage.cacheWrite > 0;
+}
+
 function walkUsage(snapshot: LaneSnapshot): {
   lastPrompt?: number; compactedAfterLastTurn: boolean; reasoning?: number; sawSettledTurn: boolean;
 } {
@@ -171,6 +182,8 @@ function walkUsage(snapshot: LaneSnapshot): {
     if (entry.type === 'compaction') { compactedAfterLastTurn = true; continue; }
     if (entry.type !== 'message' || entry.message.role !== 'assistant') continue;
     const usage: Usage = entry.message.usage;
+    // 没报过用量的回复不是一次测量：跳过，不覆盖上一次真量到的数（理由见 `usageReported`）。
+    if (!usageReported(usage)) continue;
     sawSettledTurn = true;
     compactedAfterLastTurn = false;
     // pi 自己对「输入」的定义就是这三列之和（`calculateCost` 第一行），照抄，不另立一份。

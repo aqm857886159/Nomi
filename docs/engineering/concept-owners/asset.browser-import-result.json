@@ -1,0 +1,27 @@
+{
+  "name": "网页导入结果能否作为图片或视频展示",
+  "subject": "asset.browser-import-result",
+  "lifecycle": "materialized-artifact",
+  "authority_kind": "decision",
+  "trust_domain": "renderer",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "src/ui/browser/popover/browserAssetPopoverUtils.ts",
+    "symbol": "requireImportedBrowserAsset"
+  },
+  "write_api": [
+    {
+      "path": "src/ui/browser/popover/browserAssetPopoverUtils.ts",
+      "symbol": "requireImportedBrowserAsset"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "src/ui/browser/popover/browserAssetPopoverUtils.test.ts",
+  "allowed_consumers": [
+    "src/ui/browser/dialog/useBrowserDialogActions.ts",
+    "src/ui/browser/overlay/BrowserAssetOverlayApp.tsx"
+  ],
+  "since": "2026-12-20",
+  "notes": "浏览器对话框和独立浮层共用导入校验。映射成功时返回托盘素材，无法识别时通过 browserCaptureError 传递 unrecognized-media，由失败卡在显示时翻译。"
+}

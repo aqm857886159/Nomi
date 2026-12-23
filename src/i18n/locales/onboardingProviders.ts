@@ -648,7 +648,7 @@ export const zhOnboardingProviders = {
     },
     promptBody:
       '用 nomi-add-model 这个技能，帮我把 <模型名，或厂商文档页链接> 接进 Nomi。\n如果你的助手有技能目录，把下面那份 SKILL.md 存进去；没有就直接照它做。\n先读这家的官方 API 文档再动手，凭记忆填等于没查。\n密钥默认由我本人在 Nomi 自己的页面里粘贴：不要向我索要、不要打印、不要写进文件或提交。除非我主动把密钥交给你并要求你代填——那时才用 set_key，填完告诉我它绑到了哪个地址。轮到我操作时停下来告诉我该点哪里。\n没有真跑成一次、拿到产物之前，不要说「接好了」；跑不成就直说卡在哪一步、对方回了什么。\n最后告诉我它在模型列表里叫什么。',
-    mcpNote: '只有「其它」要手动粘这段；上面三家由 Nomi 一键写入。',
+    mcpNote: '指引包含本机 MCP 连接凭证。只粘贴给你信任的助手，请勿公开分享。',
     otherOneClickHint: 'Nomi 也能替 {{clients}} 一键写好配置。',
     steps: {
       paste: { title: '粘到助手里', body: '在 {{host}} 的对话框里粘贴一次。' },
@@ -735,10 +735,15 @@ export const zhOnboardingProviders = {
       hint: '关闭时它只能发起草稿、查看状态和打开安全深链；发起生成前仍然每次都要你确认。',
     },
     noneDetected: '本机没有检测到 {{clients}}。装好其中任何一个再回来，或用下面的通用配置接入别的客户端。',
-    // 通用入口：不带客户端身份的条目，Nomi 把它当作外部客户端（不在可信发起方之列）。
+    manual: {
+      title: '手动接入命令和安装链接',
+      hint: '命令在 Bash 或 Zsh 中运行，链接在本机浏览器打开。含专属连接凭证，请勿分享。',
+      command: '复制 {{client}} 命令',
+      link: '复制 {{client}} 链接',
+    },
     generic: {
       title: '其他客户端',
-      body: '用 Cline / Windsurf / pi-mcp-adapter 等别的 MCP 客户端？复制这段通用配置粘进它的 MCP 设置。它不带客户端身份，Nomi 会把它当作外部客户端。',
+      body: '将通用配置粘贴到 Cline、Windsurf 或 pi-mcp-adapter 等客户端的 MCP 设置。配置含独立的本机凭证，请勿分享。',
       copy: '复制配置',
     },
     // 迁移提示（第 3 段）：不出现协议名 / 口令 / 价格；失败如实说哪个、为什么、下一步。
@@ -2033,7 +2038,7 @@ export const enOnboardingProviders = {
     },
     promptBody:
       'Use the nomi-add-model skill to connect <model name, or a link to the vendor API docs> to Nomi.\nIf your assistant has a skills directory, save the SKILL.md below into it; otherwise just follow it directly.\nRead the provider\'s official API docs first — working from memory counts as not having checked.\nBy default the key is pasted by me, on Nomi\'s own page: never ask me for it, never print it, never write it into a file or a commit. Only if I hand you the key myself and ask you to fill it in should you use set_key — then tell me which origin it was bound to. When it is my turn, stop and tell me exactly what to click.\nDo not tell me it works until you have actually generated something with it; if a run fails, say so plainly and name the step it stopped at.\nFinally, tell me what it is called in the model list.',
-    mcpNote: 'Only "Other" needs this pasted by hand; Nomi writes it for the three hosts above.',
+    mcpNote: 'This guide contains a local MCP credential. Only paste it into a trusted assistant. Keep it private.',
     otherOneClickHint: 'Nomi can also write the config for {{clients}} in one click.',
     steps: {
       paste: { title: 'Paste it into your assistant', body: 'Paste once into the {{host}} chat box.' },
@@ -2118,9 +2123,15 @@ export const enOnboardingProviders = {
       hint: 'When off, it can only start drafts, read status, and open safe deep links. Generation still asks you every time.',
     },
     noneDetected: 'None of {{clients}} was detected on this computer. Install one and come back, or connect another client with the generic configuration below.',
+    manual: {
+      title: 'Setup commands and install links',
+      hint: 'Run commands in Bash or Zsh. Open links in a local browser. Each contains a private client credential.',
+      command: 'Copy {{client}} command',
+      link: 'Copy {{client}} link',
+    },
     generic: {
       title: 'Other clients',
-      body: 'Using Cline, Windsurf, pi-mcp-adapter, or another MCP client? Copy this generic configuration into its MCP settings. It carries no client identity, so Nomi treats it as an external client.',
+      body: 'Paste the generic configuration into the MCP settings of Cline, Windsurf, pi-mcp-adapter or another client. It contains a separate local credential. Keep it private.',
       copy: 'Copy config',
     },
     // Migration prompt (segment 3): no protocol names, passwords or prices; failures say which one, why, and what to do.

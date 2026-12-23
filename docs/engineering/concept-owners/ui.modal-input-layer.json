@@ -22,6 +22,10 @@
     {
       "path": "src/design/modalInputLayer.ts",
       "symbol": "useRegionCoveredByModalInputLayer"
+    },
+    {
+      "path": "src/design/modalInputLayer.ts",
+      "symbol": "handleModalLayerKeydown"
     }
   ],
   "forbidden_derivations": [],

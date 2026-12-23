@@ -4,6 +4,7 @@ import React, { type JSX } from 'react'
 import { flushSync } from 'react-dom'
 import { defaultRangeExtractor, measureElement, observeElementRect, useVirtualizer, type Range } from '@tanstack/react-virtual'
 import { useWorkbenchStore } from '../../workbenchStore'
+import { observeBottomDockClearance } from '../../generation/workspaceBottomDocks'
 import { useTranslation } from 'react-i18next'
 import { IconChevronDown, IconChevronRight, IconPlayerPlay, IconPlus } from '@tabler/icons-react'
 import { storyboardProfileForKey } from '../../generationCanvas/agent/storyboardProfiles'
@@ -154,6 +155,7 @@ export default function StoryboardShotTable({ pendingActions, plan, planSource, 
   const [overIndex, setOverIndex] = React.useState<number | null>(null)
   const [foldedScenes, setFoldedScenes] = React.useState<ReadonlySet<string>>(new Set())
   const [selectedShotIds, setSelectedShotIds] = React.useState<ReadonlySet<string>>(new Set())
+  const selectionTarget = React.useRef<string | null>(null)
   const [selectionAnchor, setSelectionAnchor] = React.useState<number | null>(null)
   const [appendedShotId, setAppendedShotId] = React.useState<string | null>(null)
   React.useImperativeHandle(appendRevealRef, () => setAppendedShotId, [])
@@ -330,12 +332,23 @@ export default function StoryboardShotTable({ pendingActions, plan, planSource, 
     if (foldedScenes.size) { setFoldedScenes(new Set()); return }
     // 被参考卡筛选挡住时先不动：编辑器收到定位会清掉筛选，下一次渲染这一镜回到列表里再滚。
     if (!revealShot(focusShot, 'row')) return
+    selectionTarget.current = shotKeyOf(focusShot)
     setSelectedShotIds(new Set([focusShot.shotId ?? `index:${focusShot.index}`]))
     useWorkbenchStore.getState().setStoryboardRowFocus(null)
   }, [focusShot, foldedScenes, filterAnchorId, workspaceMode])
   const selectedRows = rows.filter((runtime) => selectedShotIds.has(runtime.shot.shotId ?? `index:${runtime.shot.index}`))
+  const toolbarVisible = selectedRows.length > 0
+  React.useLayoutEffect(() => {
+    const scroll = scrollRef?.current
+    if (!scroll || !toolbarVisible) return
+    // Reveal the range endpoint or toggled shot, never another member of the selection.
+    const key = selectionTarget.current
+    const row = key ? itemElementOf(key)?.querySelector<HTMLElement>('[data-storyboard-row][data-selected]') : null
+    return observeBottomDockClearance(scroll, row ?? null)
+  }, [itemElementOf, scrollRef, selectedShotIds, toolbarVisible])
   const selectKeyOf = (shot: StoryboardRowRuntime['shot']): string => shot.shotId ?? `index:${shot.index}`
   const onSelectShot = (position: number, event: React.MouseEvent): void => {
+    selectionTarget.current = shotKeyOf(rows[position].shot)
     const keyAt = (index: number): string => selectKeyOf(rows[index].shot)
     const visible = visiblePositions
     if (event.shiftKey && selectionAnchor !== null) {
@@ -357,6 +370,7 @@ export default function StoryboardShotTable({ pendingActions, plan, planSource, 
     onStoryboardShotSelect?.(rows[position].shot)
   }
   const toggleSelectedAt = (position: number): void => {
+    selectionTarget.current = shotKeyOf(rows[position].shot)
     const key = selectKeyOf(rows[position].shot)
     setSelectedShotIds((previous) => {
       const next = new Set(previous)
@@ -552,8 +566,8 @@ export default function StoryboardShotTable({ pendingActions, plan, planSource, 
   return (
     // 外层不裁切：多选浮条是 `sticky`，它的「粘住」只认**最近的滚动祖先**——放在 `overflow-hidden` 的框里，
     // 那个框就成了它的滚动祖先（却永远不滚），浮条于是不跟屏、只在滚到最底时才出现。
-    // 所以圆角描边的裁切只留给行区这一层，浮条挂在它外面、直接坐在分镜页的滚动区里。
-    <div>
+    // 浮条在行区外按实高占位。flow-root 保留末尾外边距，抵消 sticky 上移的 inset，行与浮条之间仍有间距。
+    <div className="flow-root">
     <div
       ref={tableRef}
       className="overflow-hidden rounded-nomi-lg border border-nomi-line-soft bg-nomi-paper"
@@ -595,7 +609,7 @@ export default function StoryboardShotTable({ pendingActions, plan, planSource, 
       </StoryboardPromptHistoryContext.Provider>
       </StoryboardRowDensityContext.Provider>
     </div>
-    {selectedRows.length > 0 ? (
+    {toolbarVisible ? (
         <StoryboardSelectionToolbar
           selectedCount={selectedRows.length}
           onDelete={() => { void deleteSelected() }}

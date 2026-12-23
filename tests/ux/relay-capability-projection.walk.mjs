@@ -48,7 +48,7 @@ try {
   fs.writeFileSync(path.join(evidence, 'declaration-card.json'), JSON.stringify(card, null, 2))
   report.declaration = await client.call('nomi_model_setup', { action: 'submit_declaration', vendorKey: vendor.key, declaration: JSON.stringify(card) })
   report.specifications = []
-  for (const model of models) report.specifications.push(await client.call('nomi_read', { target: 'model', modelId: model.id, vendor: vendor.key }))
+  for (const model of models) report.specifications.push(await client.call('nomi_read', { target: 'model', model: `${model.id}@${vendor.key}` }))
   fs.writeFileSync(path.join(evidence, 'model-specifications.json'), JSON.stringify(report.specifications, null, 2))
   expect(report.specifications[1].modes.map((mode) => mode.modeId)).toEqual(['i2v'])
   // The existing capability form displays the projection; it is never edited to prepare the test.

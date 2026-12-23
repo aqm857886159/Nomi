@@ -17,6 +17,10 @@
     },
     {
       "path": "src/workbench/generation/workspaceBottomDocks.ts",
+      "symbol": "observeBottomDockClearance"
+    },
+    {
+      "path": "src/workbench/generation/workspaceBottomDocks.ts",
       "symbol": "collectBottomDockRects"
     },
     {
@@ -39,6 +43,7 @@
   "forbidden_derivations": [],
   "parity_test": "src/design/anchoredPopoverPlacement.test.ts",
   "allowed_consumers": [
+    "src/workbench/creation/storyboard/StoryboardShotTable.tsx",
     "src/workbench/generationCanvas/nodes/NodeFloatingToolbar.tsx",
     "src/workbench/generationCanvas/nodes/NodeEffectChips.tsx",
     "src/workbench/generationCanvas/nodes/whiteboard/WhiteboardEditingToolbar.tsx",
@@ -46,5 +51,5 @@
     "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowViewport.tsx"
   ],
   "since": "2026-10-12",
-  "notes": "登记既有共享 owner，不新建生产实现。workspaceBottomDocks 以元素自身标记数完整工作区名单并转换坐标，resolveUsableBottomAboveDocks 是唯一横向相交/底部让位判据；useCanvasBottomDockRects 只管理 active 时的观测寿命。near-left宽浮层回归组合真实 placement+dock owner 验最终不相交，不能复制 selector 或碰撞算法。"
+  "notes": "workspaceBottomDocks 从 data-canvas-bottom-dock 读取实测矩形，resolveUsableBottomAboveDocks 统一判断横向相交和底部让位。画布由 useCanvasBottomDockRects 管理观测寿命。分镜由 observeBottomDockClearance 在选中期间观测滚动区和浮条，原生滚动与选中行共用同一下沿。单向让位者用 data-bottom-dock-avoids，避让时通过 skipAvoiders 排除。"
 }

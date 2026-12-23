@@ -7,6 +7,8 @@ import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { parseArgs } from 'node:util'
 import { require as tsxRequire } from 'tsx/cjs/api'
+import { expect } from '../ux/_assert.mjs'
+import { waitForCanvasViewportSettled } from '../ux/_canvasHit.mjs'
 import { launchNomiApp } from '../ux/_launchApp.mjs'
 import { createBlankProject, switchWorkspace } from '../ux/_shell.mjs'
 
@@ -43,6 +45,9 @@ try {
   await createBlankProject(win)
   await switchWorkspace(win, 'generation')
   await win.waitForFunction(() => Boolean(window.__nomiCanvasStore?.getState().isReady))
+  // Let React Flow finish opening the empty canvas before it sees the wide grid.
+  await win.locator('.react-flow__pane').waitFor({ state: 'visible' })
+  await waitForCanvasViewportSettled(win)
   const cdp = await win.context().newCDPSession(win)
   const samples = []
   for (let i = 0; i < runs; i++) {
@@ -64,7 +69,29 @@ try {
       await frame()
     }, { nodes, runId })
     // Snapshot writes, image decode and the initial 200-node mount are setup work.
-    await win.locator('.react-flow__node[data-id="shot-0"]').waitFor({ state: 'attached' })
+    // Nightly runs 50783277979 and 50935338523 timed out waiting for shot-0.
+    // A fit of all 20 columns can cull shot-0. Use the app's focus path without opening the composer.
+    await win.evaluate(nodeId => {
+      window.dispatchEvent(new CustomEvent('nomi-focus-generation-node', { detail: { nodeId, select: false } }))
+    }, nodes[0].id)
+    const shot = win.locator('.react-flow__node[data-id="shot-0"]')
+    try {
+      await shot.waitFor({ state: 'attached' })
+      await waitForCanvasViewportSettled(win)
+      await shot.locator('[data-focus-flash="false"]').waitFor({ state: 'visible' })
+      await expect(shot).toBeInViewport()
+    } catch (error) {
+      const scene = await win.evaluate(() => {
+        const state = window.__nomiCanvasStore?.getState()
+        return {
+          url: location.hash, visibility: document.visibilityState, ready: state?.isReady, storeNodes: state?.nodes.length,
+          domNodes: document.querySelectorAll('.react-flow__node').length,
+          viewport: document.querySelector('.react-flow__viewport')?.style.transform ?? null,
+          pane: document.querySelector('.react-flow')?.getBoundingClientRect().toJSON() ?? null,
+        }
+      })
+      throw new Error(`Timeout: landed canvas did not settle on shot-0; scene ${JSON.stringify(scene)}\n${error.message}`, { cause: error })
+    }
     const snapshot = fs.readdirSync(projectsDir).map(dir => path.join(projectsDir, dir, '.nomi', 'project.json')).find(file => fs.existsSync(file))
     assert.ok(snapshot, 'Missing project snapshot')
     const savedLanding = () => JSON.parse(fs.readFileSync(snapshot, 'utf8')).payload.generationCanvas?.nodes?.[0]?.runs?.some(run => run.id === runId && run.status === 'success')

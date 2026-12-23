@@ -38,7 +38,7 @@ export function useGenerationCanvasReactFlowPointer({
   const onPanSettledRef = React.useRef(onPanSettled)
   onPanSettledRef.current = onPanSettled
   const panLeaseRef = React.useRef<CanvasDragLease | null>(null)
-  const captureRef = React.useRef<{ target: HTMLDivElement; pointerId: number } | null>(null)
+  const captureRef = React.useRef<{ target: Element; pointerId: number } | null>(null)
   const panOriginRef = React.useRef<HTMLDivElement | null>(null)
   const cancelPanRef = React.useRef<() => void>(() => {})
   const canvasPanMovedRef = React.useRef(false)
@@ -69,12 +69,27 @@ export function useGenerationCanvasReactFlowPointer({
 
   React.useEffect(() => () => nativePanReconciler.cancel(), [nativePanReconciler])
 
+  const capturePanPointer = React.useCallback((target: Element, pointerId: number) => {
+    try {
+      target.setPointerCapture(pointerId)
+      captureRef.current = { target, pointerId }
+    } catch {
+      // Pointer capture can be unavailable in test DOMs.
+    }
+  }, [])
+
   const handleCanvasPointerDown = React.useCallback((event: React.PointerEvent<HTMLDivElement>) => {
     if (!(event.target instanceof Element) || !event.currentTarget.contains(event.target)) return
-    if (readOnly || !event.target.closest('.react-flow__pane')) return
+    const pane = event.target.closest('.react-flow__pane')
+    if (readOnly || !pane) return
     canvasPointerStartRef.current = { x: event.clientX, y: event.clientY }
     canvasPanMovedRef.current = false
-  }, [readOnly])
+    // 画框工具已让出这次按下。只捕获空白 pane 自身，保留后代节点的拖动和框选。
+    // 否则指针先碰到卡边、视口跟上又移出，每一步都会让标题反复为悬停按钮让位。
+    if (event.target === pane && nativeLeftPanRef.current?.pointerId === event.pointerId) {
+      capturePanPointer(pane, event.pointerId)
+    }
+  }, [capturePanPointer, readOnly])
 
   const handleCanvasPointerDownCapture = React.useCallback((event: React.PointerEvent<HTMLDivElement>) => {
     // GenerationPageLayer / Radix Portal 等经 createPortal 挂在舞台 DOM 之外，但仍在 React Fiber 子树里；
@@ -110,7 +125,7 @@ export function useGenerationCanvasReactFlowPointer({
     cancelPanRef.current()
     panOriginRef.current = event.currentTarget
     panLeaseRef.current = beginCanvasDragging(event.currentTarget, CANVAS_DRAGGING_OWNER.reactFlowPan, { pointerId: event.pointerId, active: false, onCancel: () => cancelPanRef.current() })
-    captureRef.current = { target: event.currentTarget, pointerId: event.pointerId }
+    capturePanPointer(event.currentTarget, event.pointerId)
     auxiliaryPanRef.current = {
       pointerId: event.pointerId,
       lastX: event.clientX,
@@ -123,12 +138,7 @@ export function useGenerationCanvasReactFlowPointer({
     // 它由 `:active` 管，写属性等于给整个 stage 子树白白排一次样式（旧内核同一处判据：
     // OLD useCanvasViewportGestures.ts:302 `button !== 0 || spaceHeld`）。
     hostRef.current?.setAttribute('data-panning', 'true')
-    try {
-      event.currentTarget.setPointerCapture(event.pointerId)
-    } catch {
-      // Pointer capture can be unavailable in test DOMs.
-    }
-  }, [hostRef, readOnly])
+  }, [capturePanPointer, hostRef, readOnly])
 
   const handleCanvasPointerMoveCapture = React.useCallback((event: React.PointerEvent<HTMLDivElement>) => {
     const nativeLeftPan = nativeLeftPanRef.current

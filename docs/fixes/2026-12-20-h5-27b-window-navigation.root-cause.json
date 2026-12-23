@@ -1,0 +1,170 @@
+{
+  "schema_version": 3,
+  "context": {
+    "kind": "not-context-related"
+  },
+  "id": "2026-12-20-h5-27b-window-navigation",
+  "problem_type": "BrowserWindow 创建点可漏装顶层导航策略",
+  "symptom": "菜单、素材盒和隐藏的工作流转换窗口可以被页面带离原入口。",
+  "direct_cause": "三个辅助窗口只装了弹窗处理器。初版共用处理器漏接 will-redirect，且用 deny 推断子路径权限。原主窗策略还会放过改变查询串的 data URL、拦下 ComfyUI 子路由。",
+  "class_root": "建窗时只有 IPC 角色登记受检查，未要求同一实例在加载前绑定导航入口与外链策略。",
+  "affected_population": [
+    "使用浏览器菜单、素材盒或导入 ComfyUI 工作流的创作者"
+  ],
+  "scope_paths": [
+    "electron/windowNavigation.ts",
+    "electron/browser/chrome/browserViewChromeMenu.ts",
+    "electron/browser/overlay/browserViewOverlay.ts",
+    "electron/comfyuiGraphConvert.ts",
+    "electron/main.ts",
+    "scripts/check-ipc-sender-binding.mjs"
+  ],
+  "entry_points": [
+    "showBrowserChromeMenu",
+    "ensureBrowserAssetOverlay",
+    "ensureWindow",
+    "buildMainWindow"
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://www.electronjs.org/docs/latest/api/web-contents",
+      "checked_at": "2026-12-23",
+      "purpose": "核对 will-navigate、will-redirect 的可取消范围及 setWindowOpenHandler 的职责。"
+    }
+  ],
+  "invariants": [
+    "创作者可以正常加载入口、切换 ComfyUI 子路由和打开主窗外链。四个窗口都拦截越界导航，隐藏窗口不向系统转交链接。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/windowNavigation.ts",
+    "tests": [
+      "electron/windowNavigation.test.ts",
+      "scripts/check-ipc-sender-binding.test.mjs"
+    ]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-03",
+  "doors": [
+    {
+      "kind": "write",
+      "path": "electron/browser/chrome/browserViewChromeMenu.ts",
+      "symbol": "installWindowNavigation"
+    },
+    {
+      "kind": "write",
+      "path": "electron/browser/overlay/browserViewOverlay.ts",
+      "symbol": "installWindowNavigation"
+    },
+    {
+      "kind": "write",
+      "path": "electron/comfyuiGraphConvert.ts",
+      "symbol": "installWindowNavigation"
+    },
+    {
+      "kind": "write",
+      "path": "electron/main.ts",
+      "symbol": "installWindowNavigation"
+    },
+    {
+      "kind": "write",
+      "path": "electron/windowNavigation.ts",
+      "symbol": "isAllowedNavigation"
+    }
+  ],
+  "door_reduction": {
+    "before": 5,
+    "after": 5,
+    "why_not": "主窗、临时菜单、可复用浮层及独立 session 的转换窗生命周期不同，各在建窗时绑定一次。四处共用一处 URL 判定。"
+  },
+  "generality_proof": "每种窗口把实际入口交给同一个导航处理器。逐个比对构造变量和安装调用，第二个窗口不能借用第一个的登记。",
+  "shared_boundaries": [
+    {
+      "path": "electron/windowNavigation.ts",
+      "symbol": "installWindowNavigation",
+      "responsibility": "统一处理导航、服务端重定向与弹窗，只有 open 模式可转交 HTTP(S) 外链。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/browser/chrome/browserViewChromeMenu.ts",
+      "entry_point": "showBrowserChromeMenu",
+      "disposition": "enforced",
+      "evidence": "菜单只允许原样载入生成的 data URL，不能靠不透明来源判等。"
+    },
+    {
+      "path": "electron/browser/overlay/browserViewOverlay.ts",
+      "entry_point": "ensureBrowserAssetOverlay",
+      "disposition": "enforced",
+      "evidence": "浮层绑定 overlayRendererUrl 生成的渲染路径。"
+    },
+    {
+      "path": "electron/comfyuiGraphConvert.ts",
+      "entry_point": "ensureWindow",
+      "disposition": "enforced",
+      "evidence": "转换窗沿用配置的 base 路径及其同源子路由，不调用系统浏览器。"
+    },
+    {
+      "path": "electron/main.ts",
+      "entry_point": "buildMainWindow",
+      "disposition": "enforced",
+      "evidence": "主窗保留原渲染入口及 HTTP(S) 外链行为。"
+    },
+    {
+      "path": "electron/browser/core/browserViews.ts",
+      "entry_point": "registerBrowserViewIpc",
+      "disposition": "not-affected",
+      "evidence": "网页浏览使用 WebContentsView，允许按 normalizeBrowserUrl 在不同站点间浏览。"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "每新增一个窗口都可能只声明 IPC 角色或只拦弹窗。",
+    "same_class_scan": [
+      "搜索 electron 下 new BrowserWindow 发现四处，原 installWindowNavigation 只有 main.ts 一处。",
+      "对照 will-navigate 与 setWindowOpenHandler，菜单、浮层、转换窗均只有后者。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/windowNavigation.ts",
+    "invariant": "普通导航与服务端重定向共用入口判定，子路径须显式授权，外链模式只决定是否交给系统。",
+    "failure_mode": "越界时同步取消导航，deny 禁止调用 shell，扫描器拒绝漏装的窗口。",
+    "exception_policy": "none",
+    "strategy": "删除辅助窗口的独立弹窗实现。复查时扫描器应报告零遗漏，放行全部和拦截全部都必须使导航测试失败，否则重开。",
+    "artifacts": [
+      "electron/windowNavigation.ts",
+      "scripts/check-ipc-sender-binding.mjs"
+    ]
+  },
+  "regression_tests": [
+    "electron/browser/chrome/browserViewChromeMenu.test.ts",
+    "electron/windowNavigation.test.ts",
+    "scripts/check-ipc-sender-binding.test.mjs"
+  ],
+  "class_regression_tests": [
+    "electron/windowNavigation.test.ts",
+    "scripts/check-ipc-sender-binding.test.mjs"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/browser/chrome/browserViewChromeMenu.ts",
+      "electron/browser/overlay/browserViewOverlay.ts",
+      "electron/comfyuiGraphConvert.ts"
+    ],
+    "rationale": "删除三个局部 setWindowOpenHandler，直接复用统一处理器。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "Electron 已提供所需事件，入口和转交策略由 Nomi 定义，无须变更依赖。",
+    "exit_criteria": []
+  },
+  "migration": "窗口实例在新进程中重新创建，无持久数据变化。",
+  "residual_risks": [
+    "事件测试不覆盖真实 Electron 加载、服务器重定向或主进程主动 loadURL。"
+  ]
+}

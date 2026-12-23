@@ -413,7 +413,7 @@ try {
   const stoppedGatePromise = mcp.callTool('nomi_operation_gate', { projectId: c9ProjectId, leaseHandle: c9Lease, operationId: stoppedOperationId, phase: 'request' }, { timeoutMs: 120_000 })
   await waitForGenerationCard(stoppedGatePromise, 'C9 stopped leg')
   await takeScreenshot(win, 'C9-generation-gate-stale')
-  const cancelledWhileOpen = await call(mcp, 'nomi_operation_control', { projectId: c9ProjectId, leaseHandle: c9Lease, operationId: stoppedOperationId, action: 'cancel' })
+  const cancelledWhileOpen = await call(mcp, 'nomi_operation_cancel', { projectId: c9ProjectId, leaseHandle: c9Lease, operationId: stoppedOperationId })
   const cancelledWhileOpenData = resultTextJson(cancelledWhileOpen)
   check((cancelledWhileOpenData.operation || resultData(cancelledWhileOpen).operation)?.state === 'cancelled', 'C9 卡开着时取消这次操作，计划不再可提交')
   await generationCard.locator('[data-production-action="confirm"]').click()
@@ -498,9 +498,9 @@ try {
   await takeScreenshot(win, 'C9b-phase-a-baseline-gui-card')
   // 关闭基线卡（不确认，避免实际启动生成），并取消这条仅作探针的 Phase A 计划，避免留在 awaiting_contract 抢走 C12 任务中心当前卡
   await c9bGenerationCard.locator('[data-production-action="ignore"]').click()
-  await expectAbsent(c9bGenerationCard, { provenBy: c9bBaselineProof, message: 'C9b baseline confirmation was ignored without generation' })
+  await expectAbsent(c9bGenerationCard, { provenBy: c9bBaselineProof, message: 'C9b baseline confirmation was cancelled without generation' })
   await c9bBaselineGatePromise.catch(() => {})
-  await call(mcp, 'nomi_operation_control', { projectId: c9bProjectId, leaseHandle: c9bLease, operationId: c9bBaselineOperationId, action: 'cancel' })
+  await call(mcp, 'nomi_operation_cancel', { projectId: c9bProjectId, leaseHandle: c9bLease, operationId: c9bBaselineOperationId })
   // Phase B：c9bClient（声明 elicitation）在自己的项目上创建计划。
   // projectSelectionHandle 是 connection-bound（含 sessionId/connectionNonce），
   // 不能把 Phase A 的 mcp 句柄跨连接交给 c9bClient；这样测到的只会是
@@ -654,11 +654,11 @@ try {
   // C12: the production driver has already arranged the real generated nodes;
   // read and validate that timeline through the MCP editing surface before
   // approving the export gate.
-  const timelineRead = await call(mcp, 'nomi_timeline_read', { projectId: c9ProjectId, leaseHandle: c9Lease })
+  const timelineRead = await call(mcp, 'nomi_read', { target: 'timeline', projectId: c9ProjectId, leaseHandle: c9Lease })
   const timeline = resultTextJson(timelineRead)
   const timelineTracks = Array.isArray(timeline.tracks) ? timeline.tracks : []
   console.log('  C12 timeline summary=', JSON.stringify({ operation: timeline.operation, revision: timeline.revision, tracks: timelineTracks.map((track) => ({ type: track.type, clips: track.clips?.length, clipTypes: (track.clips || []).map((clip) => clip.type) })) }))
-  check(timeline.operation === 'read_timeline' && typeof timeline.revision === 'string', 'C12 nomi_timeline_read 返回真实时间轴修订号')
+  check(timeline.operation === 'read_timeline' && typeof timeline.revision === 'string', 'C12 nomi_read(target=timeline) 返回真实时间轴修订号')
   const timelineArtifact = c9Artifacts.find((artifact) => artifact.kind === 'timeline')
   check(Boolean(timelineArtifact?.artifactId), 'C12 Run 产物包含持久时间轴编排')
   const timelineContentResult = await call(mcp, 'nomi_read', { target: 'artifact_content', projectId: c9ProjectId, runId: operationId, artifactId: timelineArtifact.artifactId })
@@ -690,7 +690,7 @@ try {
   console.log('  C12 task cards=', JSON.stringify(cardTexts))
   // The task center keeps the last opened Run card mounted; select the semantic
   // Run row by its stable task id when another production Run (such as C9b's
-  // ignored baseline gate) currently owns that card, then reopen the panel.
+  // cancelled baseline gate) currently owns that card, then reopen the panel.
   let productionCard = taskPanel.locator('[data-production-task-card]').filter({ hasText: text('generationCommon.production.status.roughCutReady') }).first()
   if (await productionCard.count() === 0) {
     const semanticRunRow = taskPanel.locator(`[data-task-id="production-run:${operationId}"]`).first()

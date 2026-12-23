@@ -26,8 +26,8 @@ async function getJson(url) {
   throw new Error(`${url} 一直被限流`)
 }
 
-// 总表可能漏列变体，仍按独立的单模型价目刷新。
-const EXTRA_APIMART_MODEL_IDS = ['veo3.1-fast', 'veo3.1-quality']
+// 图片 / 视频总表不含音频，也可能漏列变体，仍按独立的单模型价目刷新。
+const EXTRA_APIMART_MODEL_IDS = ['seed-audio-1.5', 'veo3.1-fast', 'veo3.1-quality']
 
 async function apimart() {
   const { listPath, modelPath } = APIMART_VENDOR_SEED.publicPricing
@@ -62,6 +62,7 @@ async function apimart() {
       endpoints: {
         image: ['/v1/images/generations'],
         video: ['/v1/videos/generations'],
+        audio: ['/v1/audios/generations'],
       },
     },
     source: { list: new URL(listPath, origin).href, model: `${new URL(modelPath, origin).href}?model=<id>` },

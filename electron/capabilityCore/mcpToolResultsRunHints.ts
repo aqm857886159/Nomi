@@ -238,9 +238,9 @@ export function stalledDraftHint(value: Record<string, unknown>): (typeof RUN_ST
     zh: "起不来的草稿",
     en: "stalled draft",
     nextZh:
-      "这个制作没建起任何阶段（起草时用的 playbook 未实现），不会自己往前走。用 nomi_run_control（action=cancel）取消它，再用受支持的 playbook 重新发起。",
+      "这个制作没建起任何阶段（起草时用的 playbook 未实现），不会自己往前走。用 nomi_run_cancel 取消它，再用受支持的 playbook 重新发起。",
     nextEn:
-      "This run has no stages (its playbook was never implemented), so it will never progress. Cancel it with nomi_run_control (action=cancel), then start again with a supported playbook.",
+      "This run has no stages (its playbook was never implemented), so it will never progress. Cancel it with nomi_run_cancel, then start again with a supported playbook.",
     action: "cancel_run",
   };
 }

@@ -14,6 +14,10 @@
     {
       "path": "electron/shared/agentCapabilities/modelSpecProjection.ts",
       "symbol": "modelSpecDetail"
+    },
+    {
+      "path": "electron/shared/agentCapabilities/modelSpecProjection.ts",
+      "symbol": "modelSpecRow"
     }
   ],
   "forbidden_derivations": [],

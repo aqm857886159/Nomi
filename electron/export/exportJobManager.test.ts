@@ -6,7 +6,6 @@ import {
   createExportJobExecutionEvidence,
   ExportJobManager,
   type ExportJobEvent,
-  type ExportJobResult,
 } from "./exportJobManager";
 import type { ExportAuditManifestV1 } from "./exportAuditManifest";
 import type { ExportJobProjectIdentity } from "./exportJobManager";
@@ -63,7 +62,9 @@ function identityFor(projectId = "project-1"): ExportJobProjectIdentity {
   };
 }
 
-function successfulResult(projectDir: string, manifest: ExportAuditManifestV1, contents = "video"): ExportJobResult {
+const decoded = { contentDecoded: true, width: 1920, height: 1080, durationSeconds: 1, audioExpected: false, audio: "none", black: "none" } as const;
+
+function successfulResult(projectDir: string, manifest: ExportAuditManifestV1, contents = "video") {
   const outputPath = path.join(projectDir, "exports", "video.mp4");
   fs.mkdirSync(path.dirname(outputPath), { recursive: true });
   fs.writeFileSync(outputPath, contents);
@@ -71,6 +72,7 @@ function successfulResult(projectDir: string, manifest: ExportAuditManifestV1, c
     outputPath,
     relativeOutputPath: "exports/video.mp4",
     bytes: Buffer.byteLength(contents),
+    selfCheck: decoded,
     execution: createExportJobExecutionEvidence(manifest, { kind: "webm", sha256: "a".repeat(64), bytes: 5 }),
   };
 }
@@ -285,6 +287,13 @@ describe("ExportJobManager", () => {
     const restarted = new ExportJobManager();
 
     expect(restarted.listJobsForProject(projectIdentity, projectDir)).toEqual([completed]);
+    expect(restarted.verifyJobOutputForProject(projectIdentity, job.id)).toMatchObject({ verified: true, contentDecoded: true, selfCheck: decoded });
+    const file = completed.result!.outputPath;
+    fs.writeFileSync(file, "other");
+    fs.utimesSync(file, 1, 1);
+    expect(restarted.verifyJobOutputForProject(projectIdentity, job.id)).toMatchObject({
+      verified: false, contentDecoded: false, code: "output_receipt_mismatch",
+    });
   });
 
   it("archives erased legacy evidence without rewriting or binding it during restart inspection", async () => {
@@ -385,17 +394,18 @@ describe("ExportJobManager", () => {
     const execution = createExportJobExecutionEvidence(job.manifest, { kind: "webm", sha256: "b".repeat(64), bytes: 8 });
     const missingPath = path.join(projectDir, "exports", "missing.mp4");
 
-    expect(() => manager.completeJob(job.id, { outputPath: missingPath, execution })).toThrow(/missing/i);
+    const result = { outputPath: missingPath, execution, selfCheck: decoded };
+    expect(() => manager.completeJob(job.id, result)).toThrow(/missing/i);
     fs.mkdirSync(path.dirname(missingPath), { recursive: true });
     fs.writeFileSync(missingPath, "");
-    expect(() => manager.completeJob(job.id, { outputPath: missingPath, execution })).toThrow(/empty/i);
+    expect(() => manager.completeJob(job.id, result)).toThrow(/empty/i);
 
     const outsidePath = path.join(outsideDir, "video.mp4");
     fs.writeFileSync(outsidePath, "outside");
-    expect(() => manager.completeJob(job.id, { outputPath: outsidePath, execution })).toThrow(/outside|project/i);
+    expect(() => manager.completeJob(job.id, { ...result, outputPath: outsidePath })).toThrow(/outside|project/i);
 
     fs.writeFileSync(missingPath, "valid");
-    manager.completeJob(job.id, { outputPath: missingPath, relativeOutputPath: "exports/missing.mp4", execution });
+    manager.completeJob(job.id, { ...result, relativeOutputPath: "exports/missing.mp4" });
     expect(manager.verifyJobOutputForProject(projectIdentity, job.id)).toMatchObject({ verified: true, bytes: 5 });
     fs.rmSync(missingPath);
     expect(manager.verifyJobOutputForProject(projectIdentity, job.id)).toMatchObject({ verified: false, code: "missing_output" });

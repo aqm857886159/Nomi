@@ -43,7 +43,7 @@ import { modelText } from '../ai/systemPrompt/modelText'
  * 没出片的一镜此刻在节点上该挂的运行状态（主进程 `MaterializeShotGenerationWire` 的渲染半，判定在主进程那一份）。
  * `runRecordId` = 节点运行记录的身份（取自那次任务），同一任务反复投影幂等。
  */
-export type MaterializeShotGeneration =
+type MaterializeShotGeneration =
   | { state: 'running'; runRecordId: string; startedAt: number }
   | { state: 'failed'; runRecordId: string; startedAt: number; message?: string }
   // 已经生成、结果没能取回（#975 V-975）：节点挂「可找回」——分镜表同一份状态词（recoverable），不进任何批量生成。

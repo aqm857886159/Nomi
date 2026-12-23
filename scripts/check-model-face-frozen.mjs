@@ -27,6 +27,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { captureModelFace, serializeModelFace } from './model-face-snapshot.mjs'
+import { cancellationVerbs } from '../electron/shared/agentCapabilities/verbs/cancellationVerbs.ts'
 import { onboardingVerbs } from '../electron/shared/agentCapabilities/verbs/onboardingVerbs.ts'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -41,7 +42,7 @@ const baselinePath = path.join(repoRoot, 'scripts', 'model-face-baseline.json')
  */
 const EXPECTED_INTERNAL_VERB_COUNT = 25
 const isMcpOnly = (verb) => verb.profiles?.length === 1 && verb.profiles[0] === 'mcp'
-const expectedMcpOnlyCount = onboardingVerbs().filter(isMcpOnly).length
+const expectedMcpOnlyCount = [...onboardingVerbs(), ...cancellationVerbs()].filter(isMcpOnly).length
 
 const face = await captureModelFace()
 const internalVerbCount = face.tools.filter((verb) => !isMcpOnly(verb)).length

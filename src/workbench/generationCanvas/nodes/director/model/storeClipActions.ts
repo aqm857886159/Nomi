@@ -37,7 +37,7 @@ import { resolveActionAlias } from './actionLibrary'
 import { FRAME_EPSILON, laneClips, quantizeToFrame, secondsToFrame, syncInTimeline } from './timeGrid'
 
 export type ClipFamily = Exclude<SelectedClipType, null>
-export type InsertMode = 'append' | 'prepend' | 'at_time'
+type InsertMode = 'append' | 'prepend' | 'at_time'
 export type PovCheck = { allowed: boolean; reasonKey?: 'director.reason.closeupLocked' | 'director.reason.cameraMissing' }
 
 export type DirectorClipActions = {

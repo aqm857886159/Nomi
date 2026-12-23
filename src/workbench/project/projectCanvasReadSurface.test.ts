@@ -115,7 +115,7 @@ function harness() {
   let timelineWriteHandler:
     | ((request: {
         binding: ReturnType<typeof binding>
-        input: { operation: 'undo_timeline_edit'; undoToken: string; expectedRevision: string }
+        input: { operation: 'undo_timeline_edit'; changeId: string; expectedRevision: string }
         target: unknown
         preconditions: unknown
         receiptProposalId: string
@@ -575,7 +575,7 @@ describe('project canvas-read Surface hydration coordinator', () => {
       binding: committed!,
       input: {
         operation: 'undo_timeline_edit' as const,
-        undoToken: 'timeline-undo:v1:receipt-a',
+        changeId: 'timeline:v1:receipt-a',
         expectedRevision: 'deadbeef',
       },
       target,

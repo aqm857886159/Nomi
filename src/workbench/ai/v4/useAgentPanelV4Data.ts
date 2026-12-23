@@ -11,7 +11,7 @@ import { useLogUnclassifiedProviderFailures } from './useLogUnclassifiedProvider
 import { laneInterventionSource, laneViewModel } from '../lane/laneViewModel'
 import { readableToolName, readableToolSummary } from '../resident/residentToolDisplay'
 import { laneToolFailureDetail, laneToolFailureSummary } from '../lane/laneToolFailureText'
-import { projectV4Intervention } from './agentPanelV4Intervention'
+import { projectV4Intervention, useDeleteTargetSummary } from './agentPanelV4Intervention'
 import { useWorkbenchStore } from '../../workbenchStore'
 import type { ModelCatalogModelDto } from '../../api/modelCatalogApi'
 import {
@@ -320,10 +320,12 @@ export function useAgentPanelV4Data(): AgentPanelV4Data {
       }),
     }
   }, [planCallId, planState])
+  const targetSummary = useDeleteTargetSummary(primaryPending?.toolName, primaryPending?.args)
   const slot = primaryPending ? projectV4Intervention({
     ...laneInterventionSource(primaryPending),
     ...(planRows.length ? { planLines: planRows } : {}),
     uncheckedPlanRows: plan.unchecked,
+    ...(targetSummary ? { targetSummary } : {}),
   }, labels.interventionCopy, t) : undefined
   const queue = view.queues.map((entry) => ({
     title: entry.text || t('agentPanelV4.queueUntitled'),

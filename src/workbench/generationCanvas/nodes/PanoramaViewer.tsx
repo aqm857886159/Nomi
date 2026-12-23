@@ -1,4 +1,5 @@
-import { canvasDocumentInput } from '../../shortcutSurface'
+import { canvasLayerMayHandleInput } from '../../shortcutSurface'
+import { useModalEscapeHandler } from '../../../design/modalInputLayer'
 /**
  * [INPUT]: 依赖 @photo-sphere-viewer/core 的 Viewer / EquirectangularAdapter、
  *          ../../generation/pageLayer 的 GenerationPageLayer（全屏态挂进生成页那一格）、../../generation/pageLayerContext 的页格层租户状态与 active、
@@ -531,17 +532,13 @@ export default function PanoramaViewer({
     return () => onEnterFullscreen?.(null)
   }, [onEnterFullscreen, openFullscreen])
 
-  // Esc 关闭。藏着（切去别的页 / 列表视图）时不接：那一下 Esc 是别的页的。
+  // Esc 关闭：经 modalInputLayer 唯一派发器。藏着（切去别的页 / 列表视图）时 canHandle 放行，不吞别的页的 Esc。
   // （此前这里还锁 body / html 的滚动——那是挂 body 的模态时代的做法；整个 App 在 main.tsx 里本来就锁着，查看器现在是页面里的一块，不再有页面级滚动可锁。）
   const layerActive = useGenerationPageLayerActive()
-  React.useEffect(() => {
-    if (!fullscreen || !layerActive) return undefined
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setFullscreen(false)
-    }
-    canvasDocumentInput.addEventListener('keydown', handleKeyDown)
-    return () => canvasDocumentInput.removeEventListener('keydown', handleKeyDown)
-  }, [fullscreen, layerActive, setFullscreen])
+  useModalEscapeHandler(fullscreen, {
+    canHandle: () => layerActive && canvasLayerMayHandleInput(() => true),
+    onEscape: () => setFullscreen(false),
+  })
 
   if (!imageUrl) {
     return (

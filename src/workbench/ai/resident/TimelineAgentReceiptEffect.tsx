@@ -9,7 +9,7 @@ import { timelineContentOf, timelineRevision } from '../../timeline/kernel/timel
  * Turns an Agent timeline commit into the same reversible toast the adoption
  * ("AI 拼片") path already uses — same words, same undo affordance, same ⌘Z
  * stack (design contract §2.6). The trigger is the shared undo stack because
- * that is where the commit records its `undoToken`, which is what makes the
+ * that is where the commit records its `changeId`, which is what makes the
  * receipt honest: it can prove the entry it offers to revert is still the one
  * on top.
  *
@@ -19,23 +19,23 @@ import { timelineContentOf, timelineRevision } from '../../timeline/kernel/timel
  * unseen on every remount and re-announce an edit the user already approved
  * minutes ago.
  */
-let announcedUndoToken: string | null = null
+let announcedChangeId: string | null = null
 let receiptPrimed = false
 
 export function TimelineAgentReceiptEffect(): JSX.Element | null {
   const metadata = useWorkbenchStore(state => state.timelineHistory.entries.pastStates.at(-1)?.metadata)
 
   React.useEffect(() => {
-    const token = metadata?.undoToken ?? null
+    const token = metadata?.changeId ?? null
     // The first observation only records where the stack already was; a receipt
     // for an edit that happened before this surface existed would be a lie.
     if (!receiptPrimed) {
       receiptPrimed = true
-      announcedUndoToken = token
+      announcedChangeId = token
       return
     }
-    if (!metadata || !token || token === announcedUndoToken) return
-    announcedUndoToken = token
+    if (!metadata || !token || token === announcedChangeId) return
+    announcedChangeId = token
     showUndoToast({
       message: i18n.t('agentResident.timelineAppliedReceipt'),
       onUndo: () => useWorkbenchStore.getState().undoTimeline(),

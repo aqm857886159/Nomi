@@ -16,7 +16,7 @@ import type { GenerationProvider, GenerationProviderOutput, GenerationProviderRe
  * 设计卡：docs/plan/2026-10-05-engine-convergence-cut1-step12-design-card.md §6 格 3。
  */
 
-export const CANVAS_PROVIDER_PREFIX = "canvas:";
+const CANVAS_PROVIDER_PREFIX = "canvas:";
 
 export function canvasProviderId(vendorKey: string): string {
   return `${CANVAS_PROVIDER_PREFIX}${vendorKey}`;
@@ -26,10 +26,6 @@ export function isCanvasProviderId(providerId: string | undefined): boolean {
   return typeof providerId === "string" && providerId.startsWith(CANVAS_PROVIDER_PREFIX);
 }
 
-/** 这个 providerId 背后的**连接 key**：画布那台是 `canvas:<key>`，去掉前缀；目录引擎的 providerId 本来就是连接 key。 */
-export function vendorKeyOfProviderId(providerId: string): string {
-  return isCanvasProviderId(providerId) ? providerId.slice(CANVAS_PROVIDER_PREFIX.length) : providerId;
-}
 
 type CanvasTaskRequest = {
   kind: string;
@@ -54,7 +50,7 @@ export type CanvasTaskResult = {
 
 export type CanvasWireRequest = { vendor: string; request: CanvasTaskRequest };
 
-export type CanvasTransportExecuteOptions = {
+type CanvasTransportExecuteOptions = {
   /** Upload localization finished; verify the canvas/Run scope before dispatching the paid provider call. */
   beforeSend?: () => void | Promise<void>;
   /** Bound idempotency key forwarded out-of-band so request.extras cache fingerprints never drift. */

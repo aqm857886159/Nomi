@@ -20,7 +20,6 @@
     "nomi_operation_plan",
     "nomi_operation_preview",
     "nomi_project_create",
-    "nomi_read",
     "nomi_run_control",
     "nomi_run_gate",
     "nomi_run_start",

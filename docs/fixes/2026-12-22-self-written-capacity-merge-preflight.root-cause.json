@@ -1,0 +1,135 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-22-self-written-capacity-merge-preflight",
+  "context": {
+    "kind": "not-context-related",
+    "evidence": "Reproduced deterministically via git merge-tree --write-tree baseSha headSha and scripts/check-self-written.mjs; unrelated to AI conversation context."
+  },
+  "problem_type": "cumulative-ratchet-collision-across-parallel-prs",
+  "symptom": "main quality gate run 51063189835 (904f0143c) failed in Contracts and Contracts (hook entrypoints) on check:self-written: 登记的非领域生产源码 358 个文件 · 57917 行（上限 57891），超出 26 行",
+  "direct_cause": "PR #2181 (56b5e963a) introduced scripts/self-written-loc-baseline.json (maxLoc: 57891) and checkCapacity() in scripts/check-self-written.mjs. PR #2182 (904f0143c) ran CI on bc54c9787 before #2181 merged, adding +26 net lines across registered non-domain self-written files (mcpCancellation.ts +12, mcpInputValidationDetails.ts +13, mcpToolDisplayTitles.ts +2, historyMiddleware.ts -1), and merged cleanly via git without re-checking cumulative capacity.",
+  "class_root": "scripts/merge-preflight.mjs verified PR-local checks and PR-vs-fork diffs but never evaluated the in-memory merged tree (baseSha + headSha) against cumulative repository capacity ratchets (scripts/self-written-loc-baseline.json), so two green parallel PRs could exceed the ratchet immediately after merge.",
+  "affected_population": [
+    "All parallel PRs modifying registered non-domain production source files under src/ or electron/ while scripts/self-written-loc-baseline.json is tightened or introduced on main"
+  ],
+  "scope_paths": [
+    "scripts/merge-preflight.mjs",
+    "scripts/self-written-lib.mjs"
+  ],
+  "entry_points": [
+    "Coordinator merge preflight (scripts/merge-preflight.mjs) evaluating PR head against latest origin/main before merge",
+    "CI and pre-push contract gate (scripts/check-self-written.mjs)"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "Internal repository ratchet invariant and coordinator merge-preflight gate using local git merge-tree --write-tree and scripts/self-written-lib.mjs; no third-party documentation decides this invariant.",
+  "invariants": [
+    "The merged tree (baseSha + headSha) must keep registered non-domain production source line count <= scripts/self-written-loc-baseline.json maxLoc.",
+    "scripts/self-written-loc-baseline.json maxLoc must never increase relative to baseSha.",
+    "Both check-self-written.mjs and merge-preflight.mjs reuse selfWrittenScope and isProductionCode from scripts/self-written-lib.mjs and countTextLines from scripts/lib/gitPaths.mjs with zero duplicate counting logic."
+  ],
+  "invariant_owner_layer": {
+    "layer": "scripts/merge-preflight.mjs",
+    "tests": [
+      "scripts/merge-preflight.node-test.mjs"
+    ]
+  },
+  "detected_by": "ci",
+  "recurrence_check_on": "2027-01-22",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "scripts/prior-art-lib.mjs",
+      "symbol": "selfWrittenScope"
+    },
+    {
+      "kind": "write",
+      "path": "scripts/check-self-written.mjs",
+      "symbol": "selfWrittenScope"
+    },
+    {
+      "kind": "write",
+      "path": "scripts/merge-preflight.mjs",
+      "symbol": "selfWrittenScope"
+    },
+    {
+      "kind": "write",
+      "path": "scripts/self-written-lib.mjs",
+      "symbol": "selfWrittenScope"
+    }
+  ],
+  "door_reduction": {
+    "before": 3,
+    "after": 4,
+    "why_not": "self-written-lib.mjs defines the single counting scope rule; prior-art-lib.mjs reads it for prior-art reporting; check-self-written.mjs enforces it at pre-push/CI on a branch checkout; merge-preflight.mjs must additionally enforce it on the in-memory git merge-tree (baseSha + headSha) at merge time because parallel PR branches cannot see each other before merge."
+  },
+  "generality_proof": "By computing git merge-tree --write-tree baseSha headSha in memory inside merge-preflight.mjs and reusing selfWrittenScope, isProductionCode, and countTextLines, every future pair of parallel PRs that touch registered non-domain files or tighten maxLoc is blocked before merge regardless of whether either PR's CI ran before the other landed.",
+  "shared_boundaries": [
+    {
+      "path": "scripts/merge-preflight.mjs",
+      "symbol": "selfWrittenCapacityCheckVerdict",
+      "responsibility": "Evaluate scripts/self-written-loc-baseline.json on the in-memory merged tree (baseSha + headSha) and fail closed on conflict, invalid JSON, raised maxLoc, or cumulative line count overshoot."
+    },
+    {
+      "path": "scripts/self-written-lib.mjs",
+      "symbol": "selfWrittenScope",
+      "responsibility": "Single source of truth for registered non-domain production file classification."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "scripts/merge-preflight.mjs",
+      "entry_point": "run",
+      "disposition": "enforced",
+      "evidence": "Invokes selfWrittenCapacityCheckVerdict({ git, baseSha, headSha }), includes its line in mergeReport, and blocks merge when ok is false."
+    },
+    {
+      "path": "scripts/check-self-written.mjs",
+      "entry_point": "checkCapacity",
+      "disposition": "not-affected",
+      "evidence": "Already enforces maxLoc against merge-base on the branch checkout; the gap only existed when merging parallel PRs whose CI ran against older main."
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Any pair of parallel PRs touching registered non-domain files or tightening scripts/self-written-loc-baseline.json can individually pass CI on stale base and cumulatively break main upon merge.",
+    "same_class_scan": [
+      "Inspected scripts/check-self-written.mjs checkCapacity() and scripts/merge-preflight.mjs run() — confirmed merge-preflight checked statusCheckRollup, PR body, escape ledger, and generated-allowlist but never evaluated merged-tree self-written LOC.",
+      "Replayed #2181+#2182 shape in scripts/merge-preflight.node-test.mjs (base adds maxLoc=3 after PR fork while PR brings src/glue.ts to 4 lines): failed before fix (exit 0) and passes after fix (exit 1)."
+    ]
+  },
+  "prevention": {
+    "kind": "static-gate",
+    "poka_yoke_tier": "post-hoc-gate",
+    "why_not_impossible_by_construction": "Independent parallel PR branches cannot statically observe each other's post-merge cumulative line counts in TypeScript or schemas before merge; evaluating the in-memory git merge-tree at coordinator merge-preflight is the earliest shared boundary that sees both baseSha and headSha together.",
+    "enforcement_path": "scripts/merge-preflight.mjs",
+    "invariant": "Merged tree (baseSha + headSha) registered non-domain production LOC <= maxLoc and maxLoc <= baseMaxLoc.",
+    "failure_mode": "Fails closed (ok: false, exit 1) with exact overshoot count, raised maxLoc delta, invalid JSON error, or merge conflict notice.",
+    "exception_policy": "none",
+    "strategy": "Reuse selfWrittenScope, isProductionCode, and countTextLines directly on git merge-tree --write-tree baseSha headSha inside merge-preflight.mjs so every merge candidate is checked against current main before merging.",
+    "artifacts": [
+      "scripts/merge-preflight.mjs"
+    ]
+  },
+  "regression_tests": [
+    "scripts/merge-preflight.node-test.mjs"
+  ],
+  "class_regression_tests": [
+    "scripts/merge-preflight.node-test.mjs"
+  ],
+  "legacy_paths": {
+    "status": "not-applicable",
+    "removed_paths": [],
+    "rationale": "No alternate capacity checker existed in merge-preflight.mjs; this adds the missing merged-tree check reusing existing self-written-lib.mjs helpers."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "Uses built-in git merge-tree --write-tree (git >= 2.38, host git 2.50.1) and existing repo modules; no third-party dependency change.",
+    "exit_criteria": []
+  },
+  "migration": "No data or schema migration needed; repos/branches without scripts/self-written-loc-baseline.json pass through with state absent.",
+  "residual_risks": [
+    "Other cumulative ratchets (e.g. eslint-suppressions or separate baseline JSONs) are not yet evaluated via git merge-tree in merge-preflight.mjs; this fix covers scripts/self-written-loc-baseline.json specifically.",
+    "Git older than 2.38 lacks merge-tree --write-tree and would fail closed as conflict."
+  ]
+}

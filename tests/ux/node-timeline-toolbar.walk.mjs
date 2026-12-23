@@ -351,7 +351,11 @@ try {
       await second.hover()
       await second.locator('[data-toolbar-action="set-primary"]').click()
       await win.keyboard.press('Escape')
-      await expect(node(win, 'image').locator('.generation-canvas-v2-node__preview img')).toHaveAttribute('src', fixture.imageUrl2)
+      const previewImages = node(win, 'image').locator('.generation-canvas-v2-node__preview img')
+      await expect.poll(
+        () => previewImages.evaluateAll((imgs) => imgs.map((img) => img.getAttribute('src'))),
+        { message: 'Image preview settles on the new primary version after crossfade' },
+      ).toEqual([fixture.imageUrl2])
       await (await select(win, 'image')).click()
       const latest = timeline(win).locator('[data-testid="timeline-clip"][data-clip-id*="image-r2"]')
       await expect(latest).toHaveCount(1)

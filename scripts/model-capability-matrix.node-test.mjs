@@ -168,3 +168,54 @@ test('SCOPE_CUT 拦截「默认值够用」和「不新增字段」', () => {
   assert.equal(cutByDefault.ok, false)
   assert.match(cutByDefault.lines.join('\n'), /砍能力/)
 })
+
+// 2026-12-20：按关键词对账。同一个 PR 里某个能力关键词新增次数多于删除次数才算接入；搬家、收窄 re-export 两边相抵。
+const toMap = (byPath) => new Map(Object.entries(byPath).map(([path, lines]) => [path, lines.join('\n')]))
+
+test('回放三份真实 PR：拆文件搬家判 touch，真接入判 integrate，收窄 re-export 判 touch', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const { replays } = JSON.parse(await readFile(new URL('./fixtures/model-matrix-keyword-replay.json', import.meta.url), 'utf8'))
+  assert.deepEqual(replays.map((replay) => replay.expect), ['touch', 'integrate', 'touch'])
+  for (const replay of replays) {
+    const added = toMap(replay.added)
+    const removed = toMap(replay.removed)
+    assert.equal(classifyModelIntegration(replay.files, added, removed), replay.expect, replay.name)
+    // 只看新增行（改之前的判法）三份都是 integrate：回放确实踩在这次修的形状上
+    assert.equal(classifyModelIntegration(replay.files, added), 'integrate', `${replay.name}（只看新增行）`)
+  }
+})
+
+test('关键词多出来才算接入：搬家时顺手多加一个能力字段仍判 integrate', () => {
+  const files = [
+    { path: 'electron/catalog/apimartVideos.ts', status: 'M' },
+    { path: 'electron/catalog/apimartVideosKling.ts', status: 'A' },
+  ]
+  const removed = new Map([['electron/catalog/apimartVideos.ts', '-    i2vBody: { generation_type: GENERATION_TYPE, nsfw_check: "{{request.params.nsfw_check}}" },']])
+  const moved = new Map([['electron/catalog/apimartVideosKling.ts', '+  i2vBody: { generation_type: GENERATION_TYPE, nsfw_check: "{{request.params.nsfw_check}}" },']])
+  assert.equal(classifyModelIntegration(files, moved, removed), 'touch')
+  const grown = new Map([['electron/catalog/apimartVideosKling.ts', `${moved.get('electron/catalog/apimartVideosKling.ts')}\n+  t2vBody: { generation_type: GENERATION_TYPE },`]])
+  assert.equal(classifyModelIntegration(files, grown, removed), 'integrate')
+})
+
+test('入口文件按接上的模块记账：收窄导出判 touch，接上新的同级模块判 integrate，只有类型的导出不算', () => {
+  const files = [{ path: 'electron/shared/videoCapabilities/index.ts', status: 'M' }]
+  const removed = new Map([['electron/shared/videoCapabilities/index.ts', '-export { SAMPLE_FINAL_MODE_ID, findArchetypeMode } from "./sampleMode";']])
+  const narrowed = new Map([['electron/shared/videoCapabilities/index.ts', '+export { findArchetypeMode } from "./sampleMode";']])
+  assert.equal(classifyModelIntegration(files, narrowed, removed), 'touch')
+  const wired = new Map([['electron/shared/videoCapabilities/index.ts', '+export { findArchetypeMode } from "./sampleMode";\n+export { KLING_45_ARCHETYPE } from "./kling45";']])
+  assert.equal(classifyModelIntegration(files, wired, removed), 'integrate')
+  const typeOnly = new Map([['electron/shared/videoCapabilities/index.ts', '+export type { Kling45Mode } from "./kling45";']])
+  assert.equal(classifyModelIntegration(files, typeOnly, new Map()), 'touch')
+})
+
+test('档案文件整份搬家判 touch；新档案没有对应删除判 integrate', () => {
+  const body = 'export const X = { identifierPatterns: [/^x$/], sources: [{ url: "https://example.com" }] }'
+  const files = [
+    { path: 'electron/shared/videoCapabilities/old.ts', status: 'D' },
+    { path: 'electron/shared/videoCapabilities/new.ts', status: 'A' },
+  ]
+  const removed = new Map([['electron/shared/videoCapabilities/old.ts', `-${body}`]])
+  const added = new Map([['electron/shared/videoCapabilities/new.ts', `+${body}`]])
+  assert.equal(classifyModelIntegration(files, added, removed), 'touch')
+  assert.equal(classifyModelIntegration([files[1]], added, new Map()), 'integrate')
+})

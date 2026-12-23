@@ -1,19 +1,19 @@
 import i18n from '../../../i18n'
 import type { GenerationCanvasEdge, GenerationCanvasNode, NodeGroup } from '../model/generationCanvasTypes'
 
-export type CanvasWorkflowTemplateNode = {
+type CanvasWorkflowTemplateNode = {
   sourceId: string
   node: GenerationCanvasNode
   relativePosition: { x: number; y: number }
 }
 
-export type CanvasWorkflowTemplateGroup = {
+type CanvasWorkflowTemplateGroup = {
   sourceId: string
   group: NodeGroup
   relativeFrameBounds?: { x: number; y: number; w: number; h: number }
 }
 
-export type CanvasWorkflowTemplateAsset = {
+type CanvasWorkflowTemplateAsset = {
   sourceUrl: string
   sourceProjectId: string
   relativePath: string

@@ -202,6 +202,17 @@ function isDefinition(node, name) {
   return !selectsSameName(initializer, name)
 }
 
+/**
+ * 对象字面量里「键: 数据」（`{ trackedFiles: files.filter(...) }`）：键只是传参 / 取名，不是声明。
+ * 值是函数 / 类的成员（`applyX: (p) => ...`）才是在定义写口。数据键仍可当主人登记（`moveNodes: wrap(...)`，
+ * 主人在不在要认它），所以记成 `kind: 'member'`：证明「主人在」，但不算第二个写口。
+ */
+function isDataMember(node) {
+  if (!ts.isPropertyAssignment(node)) return false
+  const value = unwrapExpression(node.initializer)
+  return !(value && (ts.isArrowFunction(value) || ts.isFunctionExpression(value) || ts.isClassExpression(value)))
+}
+
 /** 接口 / 类型字面量里声明的成员（`beforeDispatch?: (...) => void`）：一个**契约槽位**，不是实现。 */
 function signatureName(node) {
   if ((ts.isPropertySignature(node) || ts.isMethodSignature(node)) && node.name && ts.isIdentifier(node.name)) return node.name.text
@@ -211,6 +222,7 @@ function signatureName(node) {
 /**
  * 一批符号在哪些文件里被**定义**：`Map<symbol, [{ path, line, kind }]>`。
  * `kind: 'implementation'` = 真的实现了一份（函数 / 类 / 类型 / 变量 / 对象成员）；
+ * `kind: 'member'` = 对象字面量里「键: 数据」，只证明主人在，不算第二个写口（见 isDataMember）。
  * `kind: 'signature'` = 只在接口或类型里声明了这个成员（依赖注入的钩子槽位）。槽位能让「主人在不在」成立，
  * 但它本身不是第二个写口——别处给这个槽位填实现，是在接线，不是另立主人。
  * 行号只给人看（跳过去核对），不进基线身份——门的身份是「文件 + 符号」（R21.3）。
@@ -233,7 +245,7 @@ export function collectDefinitions({ files, read, symbols }) {
     const visit = (node) => {
       const name = definedName(node)
       if (name && wanted.has(name) && isDefinition(node, name)) {
-        record(name, node, 'implementation')
+        record(name, node, isDataMember(node) ? 'member' : 'implementation')
       } else {
         const slot = signatureName(node)
         if (slot && wanted.has(slot)) record(slot, node, 'signature')

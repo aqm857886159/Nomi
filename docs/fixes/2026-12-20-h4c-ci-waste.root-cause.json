@@ -1,0 +1,73 @@
+{
+  "schema_version": 3,
+  "context": {"kind": "not-context-related", "evidence": "复现涉及 PR 正文输入、Git 基线和 CI 调度条件。"},
+  "id": "2026-12-20-h4c-ci-waste",
+  "problem_type": "提交前没区分需要新证据的改动和重复请求",
+  "symptom": "#2134 的正文缺格等到 CI 才发现。运行 50588918606 被新推送取代后，汇总仍排队并执行。",
+  "direct_cause": "首推可以没有 PR，创建和改正文没有本地判据。推送只看 ref，旧基线闸要求每次追平。草稿与待审的调度相同，汇总 always() 在取消后仍成立。",
+  "class_root": "交付入口未按分支在途状态、正文和审查阶段决定是否需要发起新的验证。",
+  "affected_population": ["共用 GitHub Actions 并发额度的实现线、验收线和协调"],
+  "scope_paths": ["scripts/check-pr-judgement.mjs", "scripts/pr-body-criteria.mjs", ".github/workflows/quality-gate.yml", "scripts/pr-open.mjs", "scripts/pre-push-contracts.mjs", "scripts/lib/pushRound.mjs", "scripts/check-fresh-base.mjs", "scripts/ci-waste.mjs"],
+  "entry_points": ["pnpm run pr:open 创建或编辑", "git pre-push 分发器", "Quality Gate 的 pull_request 和 push"],
+  "external_sources": [
+    {"kind": "official-doc", "url": "https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request", "checked_at": "2026-12-20", "purpose": "ready_for_review 须显式订阅，仍验 PR 合并树"},
+    {"kind": "official-doc", "url": "https://docs.github.com/en/actions/reference/workflows-and-actions/expressions#always", "checked_at": "2026-12-20", "purpose": "取消时停止调度，失败或跳过仍汇总"},
+    {"kind": "official-doc", "url": "https://git-scm.com/docs/git-merge-tree", "checked_at": "2026-12-20", "purpose": "用 Git 三方合并判断冲突，无需改动工作树"}
+  ],
+  "invariants": ["正文两档过才调用 gh 写入。无在途且没有冲突和同改路径的分支可推。", "草稿只验范围和正文，转待审恢复原检查。未取消的待审运行要在上游结束后审计注解并要求原有证据。"],
+  "invariant_owner_layer": {"layer": ".github/workflows/quality-gate.yml", "tests": ["scripts/check-quality-gate-workflow.node-test.mjs"]},
+  "detected_by": "ci",
+  "recurrence_check_on": "2026-12-21",
+  "doors": [
+    {
+      "kind": "write",
+      "path": "scripts/check-pr-judgement.mjs",
+      "symbol": "evaluatePrBody"
+    },
+    {
+      "kind": "write",
+      "path": "scripts/merge-preflight.mjs",
+      "symbol": "evaluatePrBody"
+    },
+    {
+      "kind": "write",
+      "path": "scripts/pre-push-contracts.mjs",
+      "symbol": "pushDecision"
+    }
+  ],
+  "door_reduction": {"before": 3, "after": 3, "why_not": "推送要核对目的分支，正文命令检查本地输入，合并前扫描要独立读取远端 head 和正文。三个时点的数据不同。"},
+  "generality_proof": "同一判据覆盖创建、编辑和 CI。按目标 ref 逐个查在途运行。草稿条件在矩阵展开前判，风险档和必过检查仍由原策略决定。",
+  "shared_boundaries": [
+    {"path": "scripts/pr-body-criteria.mjs", "symbol": "evaluatePrBody", "responsibility": "两档共用正文政策与真实 Git 改动范围"},
+    {"path": "scripts/lib/pushRound.mjs", "symbol": "pushDecision", "responsibility": "先核对推送目标和 HEAD，再检查基线与在途运行"},
+    {"path": ".github/workflows/quality-gate.yml", "symbol": "quality", "responsibility": "汇总所有上游结果与注解"}
+  ],
+  "same_class_entry_points": [
+    {"path": "scripts/pr-open.mjs", "entry_point": "create / edit", "disposition": "enforced", "evidence": "推送档和合并档都交给 check-pr-judgement.mjs，失败时不调用 gh。"},
+    {"path": ".github/workflows/pr-body.yml", "entry_point": "pr-body", "disposition": "not-affected", "evidence": "独立工作流继续对 opened、edited、synchronize、reopened 现取正文判合并档。"},
+    {"path": "scripts/merge-preflight.mjs", "entry_point": "evaluatePrBody", "disposition": "not-affected", "evidence": "合并前扫描仍按远端实际证据复核。"}
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "每个新分支、草稿和多次推送都能重新占用有限的 runner。",
+    "same_class_scan": ["door-map --roots=scripts pushDecision evaluatePrBody 核对三个入口。", "核对 git-hooks.json、gates 的 check:fresh-base、PR Body 工作流和 Quality Gate 的 needs。"]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": ".github/workflows/quality-gate.yml",
+    "invariant": "按事件在 job 分发前排除草稿，汇总只排除草稿和已取消的运行。",
+    "failure_mode": "正常运行仍逐一校验结果、注解和产物，任何缺失的必需证据都不能让汇总通过。",
+    "exception_policy": "none",
+    "strategy": "删除无条件调度，保留同一个审计脚本、必过清单和正文判据。覆盖在途运行的理由只影响推送节奏，不能跳过检查。",
+    "artifacts": [".github/workflows/quality-gate.yml", "scripts/pr-open.mjs", "scripts/pre-push-contracts.mjs", "scripts/check-fresh-base.mjs"]
+  },
+  "regression_tests": ["scripts/check-quality-gate-workflow.node-test.mjs", "scripts/pr-open.node-test.mjs", "scripts/push-round.node-test.mjs", "scripts/ci-waste.node-test.mjs"],
+  "class_regression_tests": ["scripts/check-quality-gate-workflow.node-test.mjs", "scripts/pr-open.node-test.mjs", "scripts/push-round.node-test.mjs"],
+  "legacy_paths": {"status": "removed", "removed_paths": ["scripts/check-fresh-base.mjs", ".github/workflows/quality-gate.yml"], "rationale": "替换只认祖先的判断和取消后仍调度的条件，删除汇总的重复检出。"},
+  "dependency_lifecycle": {"decision": "not-applicable", "rationale": "沿用 Git、gh 和 GitHub Actions 原生事件、状态和产物，问题来自仓内调度规则。", "exit_criteria": []},
+  "migration": "无数据迁移。既有草稿转为待审时使用当前 head，新开和改正文共用 pr:open。",
+  "residual_risks": ["本地查询到推送之间远端状态可能变化。原生 gh 和网页编辑仍由 CI 把关。", "合入次日以 pnpm run ci:waste -- --since 24h 复查，推断浪费占比未低于 15% 则重开。托管调度和实际节省待合入验证。"]
+}

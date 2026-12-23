@@ -9,6 +9,8 @@ export type ModelSettingsPage =
       type: 'connection'
       vendorKey: string
       focus?: ModelSettingsConnectionFocus
+      workflowModelKey?: string
+      workflowRequestId?: number
     }
   | { type: 'model'; vendorKey: string; modelKey: string }
   | { type: 'capability'; vendorKey: string; modelKey: string }
@@ -63,6 +65,7 @@ export function openModelSettingsConnectionPage(
   navigation: ModelSettingsNavigation,
   vendorKey: string,
   focus?: ModelSettingsConnectionFocus,
+  workflow?: { modelKey?: string; requestId?: number },
 ): ModelSettingsNavigation {
   let connectionIndex = -1
   for (let index = navigation.stack.length - 1; index >= 0; index -= 1) {
@@ -76,11 +79,45 @@ export function openModelSettingsConnectionPage(
     type: 'connection',
     vendorKey,
     ...(focus ? { focus } : {}),
+    ...(workflow?.modelKey ? { workflowModelKey: workflow.modelKey } : {}),
+    ...(workflow?.requestId !== undefined ? { workflowRequestId: workflow.requestId } : {}),
   }
   if (connectionIndex >= 0) {
     return { stack: [...navigation.stack.slice(0, connectionIndex), connection] }
   }
   return { stack: [{ type: 'home' }, connection] }
+}
+
+export type SelfCheckReturnOrigin = { vendorKey?: string; modelKey?: string }
+
+export type SelfCheckBackContext = {
+  origin?: SelfCheckReturnOrigin | null
+  sessionModelKey?: string
+  sessionBaseUrl?: string
+  models: ReadonlyArray<{ vendorKey: string; modelKey: string }>
+  vendors: ReadonlyArray<{ vendorKey: string; baseUrl?: string }>
+  requestId?: number
+}
+
+export function resolveSelfCheckBackNavigation(
+  navigation: ModelSettingsNavigation,
+  context: SelfCheckBackContext,
+): ModelSettingsNavigation {
+  const normalize = (value = '') => value.trim().replace(/\/+$/, '')
+  const baseUrl = normalize(context.sessionBaseUrl)
+  const modelKey = (context.sessionModelKey || context.origin?.modelKey || '').trim() || undefined
+  let vendorKey = context.vendors.find((vendor) => vendor.vendorKey === context.origin?.vendorKey)?.vendorKey
+  if (!vendorKey) {
+    const byAddress = context.vendors.filter((vendor) => baseUrl && normalize(vendor.baseUrl) === baseUrl)
+    const matches = modelKey ? context.models.filter((model) => model.modelKey === modelKey) : []
+    vendorKey = matches.find((model) => byAddress.some((vendor) => vendor.vendorKey === model.vendorKey))?.vendorKey
+      ?? (!baseUrl ? matches[0]?.vendorKey : undefined)
+      ?? byAddress[0]?.vendorKey
+  }
+  if (!vendorKey) return createModelSettingsNavigation()
+  return openModelSettingsConnectionPage(
+    navigation, vendorKey, undefined, modelKey ? { modelKey, requestId: context.requestId } : undefined,
+  )
 }
 
 export function backModelSettingsPage(navigation: ModelSettingsNavigation): ModelSettingsNavigation {

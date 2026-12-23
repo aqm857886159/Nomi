@@ -9,7 +9,7 @@ export type CollapsedGroupCardProjection = {
   coverNode?: GenerationCanvasNode
 }
 
-export type AggregateGroupEdgeProjection = {
+type AggregateGroupEdgeProjection = {
   groupId: string
   direction: 'input' | 'output'
   memberEdgeIds: string[]

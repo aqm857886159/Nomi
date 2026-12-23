@@ -10,7 +10,7 @@ import { hasMentions, numberPromptReferences, projectPromptForSend } from "../sh
 import { closestKey as nearestKeyOf } from "../shared/agentLane/toolInputIssues";
 import { generationProblemFrom, type GenerationProblem, type GenerationProblemInput } from "../shared/generationProblem";
 
-export const EXECUTION_CONTRACT_SCHEMA_VERSION = 1 as const;
+const EXECUTION_CONTRACT_SCHEMA_VERSION = 1 as const;
 
 export type PlanAssetReference = {
   assetId: string;
@@ -134,7 +134,7 @@ export class ContractCompilationError extends Error {
   }
 }
 
-export class NewDraftRequiredError extends Error {
+class NewDraftRequiredError extends Error {
   readonly code = "new_draft_required" as const;
 
   constructor() {
@@ -189,7 +189,7 @@ const displayValue = (value: unknown): string => (typeof value === "string" ? va
  * `generationPlanningParameters.ts`**（2026-09-22 总合并：打捞分支的键名表与 #837 的类型表
  * 并成了那一张）。这里只转出去给现有导入方用，不在本文件再写一份。
  */
-export { GENERATION_PLANNING_HINTS, GENERATION_PLANNING_HINT_KEYS } from "./generationPlanningParameters";
+export { GENERATION_PLANNING_HINT_KEYS } from "./generationPlanningParameters";
 
 
 /**
@@ -271,7 +271,7 @@ function compileParameters(candidate: PlanCandidate, module: ResolvedModule, all
         { code: "parameter_not_in_enum", path: `parameters.${key}`, allowedValues: [...field.enum], allowedKeys },
       );
     }
-    if (isFiniteNumber(admitted)
+    if (isFiniteNumber(admitted) && !Object.is(admitted, field.autoValue)
       && ((field.min !== undefined && admitted < field.min) || (field.max !== undefined && admitted > field.max))) {
       throw new ContractCompilationError(
         `参数 parameters.${key} 的取值 ${admitted} 超出 ${model} 声明的范围`

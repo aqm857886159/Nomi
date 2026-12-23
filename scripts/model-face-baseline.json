@@ -1,5 +1,5 @@
 {
-  "verbCount": 32,
+  "verbCount": 34,
   "tools": [
     {
       "aliasBoundInput": null,
@@ -3204,6 +3204,103 @@
     {
       "aliasBoundInput": null,
       "alsoCovers": null,
+      "contractId": "generation.cancel",
+      "description": "Cancel one generation draft. The user wants to discard a draft. To stop a production run use nomi_run_cancel. Copy operationId from the draft. Cancellation cannot be undone. The external host controls confirmation.",
+      "effect": "irreversible",
+      "effectGroups": null,
+      "examples": [
+        {
+          "arguments": {
+            "operationId": "op-1"
+          },
+          "when": "Discard a draft."
+        }
+      ],
+      "execution": {
+        "timeoutMs": 60000
+      },
+      "internalGroup": null,
+      "mcpTransportFields": null,
+      "name": "nomi_operation_cancel",
+      "nextAction": "none",
+      "profileReason": "headlessHost",
+      "profiles": [
+        "mcp"
+      ],
+      "promptGuidelines": [
+        "Pass operationId from the draft. For an uncertain submission use nomi_operation_control with action=reconcile."
+      ],
+      "promptSnippet": "Cancel one generation draft.",
+      "publishedJsonSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "operationId": {
+            "description": "Draft ID.\nmaxLength=160.",
+            "pattern": "\\S",
+            "type": "string"
+          }
+        },
+        "required": [
+          "operationId"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "aliasBoundInput": null,
+      "alsoCovers": null,
+      "contractId": "production.run.cancel",
+      "description": "Cancel a production run. The user wants to terminate the run. To discard one generation draft use nomi_operation_cancel. Copy projectId and runId from the run. Cancellation cannot be undone. The external host controls confirmation.",
+      "effect": "irreversible",
+      "effectGroups": null,
+      "examples": [
+        {
+          "arguments": {
+            "projectId": "p-1",
+            "runId": "r-1"
+          },
+          "when": "Terminate a run."
+        }
+      ],
+      "execution": {
+        "timeoutMs": 60000
+      },
+      "internalGroup": null,
+      "mcpTransportFields": null,
+      "name": "nomi_run_cancel",
+      "nextAction": "none",
+      "profileReason": "headlessHost",
+      "profiles": [
+        "mcp"
+      ],
+      "promptGuidelines": [
+        "Pass projectId and runId. Finished artifacts stay in the project. For a temporary stop use nomi_run_control with action=pause."
+      ],
+      "promptSnippet": "Cancel a production run.",
+      "publishedJsonSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "projectId": {
+            "description": "Project containing this run.",
+            "pattern": "[\\s\\S]",
+            "type": "string"
+          },
+          "runId": {
+            "description": "Run ID.\nmaxLength=160.",
+            "pattern": "\\S",
+            "type": "string"
+          }
+        },
+        "required": [
+          "runId",
+          "projectId"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "aliasBoundInput": null,
+      "alsoCovers": null,
       "contractId": "agent.ask",
       "description": "Ask up to three related questions on one card and wait for his answers. Use it the moment one of these is true: (1) you just read the canvas, the document or the model list and MORE THAN ONE of the things you found matches what he pointed at (\"that one\", \"this\", \"the model\") — ask which, do not pick for him and do not stop; (2) you know exactly what he wants but one fact you cannot read anywhere would change the result (how long, who it is for, which look) — ask that one fact; (3) the next call spends his credit on something he has not described, or cannot be taken back; (4) there is more than one good way to do it and the results would not look the same — two approaches both worth taking, two of his own requirements pulling against each other (a cold look and a warm one), or a target that could sit on another surface or mean more than one thing — name the two or three you mean and let him pick. In all of them, asking costs one card; guessing wrong costs him a rerun, and stopping costs him the turn. Do not ask when a sensible default exists — take it, do the work and say which one you took. Do not ask for something you can look up: read it with look_at_canvas, read_script or list_models first, and when the read comes back with exactly ONE match, that is your answer, not a question. Never ask for confirmation of something you are allowed to do: a reversible edit (rewriting a line of the script, renaming a shot) just happens and the user can undo it, and what a generation costs and whether to pay for it is settled on generate's own card — asking \"shall I?\" about the price is one more click for nothing. Scope is not price: when \"all of them\" could mean the whole canvas or only what he selected, which shots he means is yours to ask before you draft, and no card downstream will ask it for you. Never end a turn on a question you only typed into your reply: prose is not a card — he cannot answer it, the turn is already over, and he is left reading a question nobody is waiting on. If you need his answer, ask it with this tool; if you do not, take a default and say which one you took. questions holds one to 3 questions; he sees them one at a time on one card. Each question is one sentence in his own language, naming the choice itself (\"which one do you want deleted?\"), never a yes/no about one candidate. options is two to four answers he can click: each label is one of the actual candidates, at most about twelve characters, and does not repeat the question. description is one short line that helps him tell this one apart — what he would recognise or what happens if he picks it. Mark at most one recommended. Set multiSelect when several answers can be true at once. Leave options out when there is no short list — he can always type instead. Nothing changes. The turn pauses on a question card in Nomi and this call's result is the user's own answer, so carry on in the same turn once you have it; if he stops the turn instead, you get no answer.",
       "effect": "read",
@@ -3549,7 +3646,7 @@
       },
       "alsoCovers": null,
       "contractId": "model.onboarding.setup",
-      "description": "Set picker visibility. The user asks to tidy up the model list, or to bring a hidden model back. Hiding is not deleting and frees nothing: to remove a model or a whole connection use remove_model_provider. To add new models use submit_model_declaration. vendorKey and modelKeys come from nomi_read target=models. visible=false hides them. The change lands in the project as a reversible local edit (in step-by-step approval mode the user confirms it first; otherwise it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.",
+      "description": "Set picker visibility. The user asks to tidy up the model list, or to bring a hidden model back. Hiding is not deleting and frees nothing: to remove a model or a whole connection use remove_model_provider. To add new models use submit_model_declaration. Use management.vendorKey and management.modelKey from nomi_read target=models. visible=false hides them. The change lands in the project as a reversible local edit (in step-by-step approval mode the user confirms it first; otherwise it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.",
       "effect": "reversible_local",
       "effectGroups": null,
       "examples": [
@@ -3738,7 +3835,7 @@
       "aliasBoundInput": null,
       "alsoCovers": null,
       "contractId": "model.onboarding.remove",
-      "description": "Propose deletion in Nomi. The user wants to delete specific models or an entire connection. To tidy the picker, hide models with show_provider_models. Copy vendor to vendorKey and fingerprint to ifUnchanged from nomi_read target=models. target=\"models\" requires nonempty modelKeys and keeps the connection and key. target=\"connection\" deletes the entire connection, all models and any saved key. Nothing is deleted if Nomi is closed or the user cancels or declines. The user always sees a confirmation card first, in every approval mode; once applied it cannot be undone by Nomi.",
+      "description": "Propose deletion in Nomi. The user wants to delete specific models or an entire connection. To tidy the picker, hide models with show_provider_models. Use management.vendorKey and management.modelKey from nomi_read target=models. Copy fingerprint to ifUnchanged. target=\"models\" requires nonempty modelKeys and keeps the connection and key. target=\"connection\" deletes the entire connection, all models and any saved key. Nothing is deleted if Nomi is closed or the user cancels or declines. The user always sees a confirmation card first, in every approval mode; once applied it cannot be undone by Nomi.",
       "effect": "irreversible",
       "effectGroups": null,
       "examples": [

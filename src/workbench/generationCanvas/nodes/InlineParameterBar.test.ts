@@ -7,6 +7,7 @@ import type { NomiSelectProps } from '../../../design/NomiSelect'
 import type { WorkbenchIconButtonProps } from '../../../design/actions'
 import { toCatalogModelOptions } from '../../../config/modelOptionMappers'
 import InlineParameterBar from './InlineParameterBar'
+import { seedModelCatalogForTests } from '../../../config/modelCatalogCache'
 import { summaryFitCandidates } from './composerHeadlineSummary'
 import type { DynamicModelControl } from './controls/parameterControlModel'
 
@@ -283,8 +284,9 @@ describe('InlineParameterBar 清单空态（走查 §4）', () => {
   })
 
   it('冷启动加载失败但节点持有已存模型时保留芯片与发送钮并透出失败原因', () => {
+    seedModelCatalogForTests({ ok: true, counts: { vendors: 1, enabledVendors: 0, models: 1, enabledModels: 0, mappings: 0, enabledMappings: 0, enabledApiKeys: 0 }, byKind: [], issues: [] } as Parameters<typeof seedModelCatalogForTests>[0], [], [])
     const html = renderEmpty('api_unreachable', 'catalog-ipc-failed: models:list exploded', {
-      unavailableModel: { label: 'seedance-2', retired: false },
+      savedModel: { vendorKey: 'apimart', modelKey: 'seedance-2' },
       footer: { send: { ariaLabel: 'gen', onClick: vi.fn(), attrs: { 'data-test-send': 'true' } } },
     })
     expect(html).toContain('seedance-2')

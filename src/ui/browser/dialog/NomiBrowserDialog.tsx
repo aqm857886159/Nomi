@@ -99,14 +99,9 @@ export function NomiBrowserDialog({ opened, onClose }: NomiBrowserDialogProps): 
       if (promptModePickerRef.current?.contains(target)) return
       setPromptModePicker(null)
     }
-    const handleKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') setPromptModePicker(null)
-    }
     window.addEventListener('pointerdown', handlePointerDown, { capture: true })
-    window.addEventListener('keydown', handleKeyDown)
     return () => {
       window.removeEventListener('pointerdown', handlePointerDown, { capture: true })
-      window.removeEventListener('keydown', handleKeyDown)
     }
   }, [promptModePicker])
 
@@ -117,14 +112,9 @@ export function NomiBrowserDialog({ opened, onClose }: NomiBrowserDialogProps): 
       if (materialSitesRef.current?.contains(target)) return
       setMaterialSitesOpen(false)
     }
-    const handleKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') setMaterialSitesOpen(false)
-    }
     window.addEventListener('pointerdown', handlePointerDown, { capture: true })
-    window.addEventListener('keydown', handleKeyDown)
     return () => {
       window.removeEventListener('pointerdown', handlePointerDown, { capture: true })
-      window.removeEventListener('keydown', handleKeyDown)
     }
   }, [materialSitesOpen])
 
@@ -313,33 +303,26 @@ export function NomiBrowserDialog({ opened, onClose }: NomiBrowserDialogProps): 
     [browserAssetPopoverOpen, browserBridge, useNativeBrowserAssetOverlay],
   )
 
-  React.useEffect(() => {
-    if (!opened) return
-    const handleKeyDown = (event: KeyboardEvent): void => {
-      if (event.key !== 'Escape') return
-      event.preventDefault()
-      const layer = escapeLayerRef.current
-      if (layer.materialSitesOpen) {
-        setMaterialSitesOpen(false)
-        return
-      }
-      if (layer.promptModePicker) {
-        setPromptModePicker(null)
-        return
-      }
-      if (layer.tabContextMenu) {
-        setTabContextMenu(null)
-        return
-      }
-      if (layer.bookmarkContextMenu) {
-        setBookmarkContextMenu(null)
-        return
-      }
-      onClose()
+  const handleEscape = React.useCallback((): void => {
+    const layer = escapeLayerRef.current
+    if (layer.materialSitesOpen) {
+      setMaterialSitesOpen(false)
+      return
     }
-    window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [onClose, opened])
+    if (layer.promptModePicker) {
+      setPromptModePicker(null)
+      return
+    }
+    if (layer.tabContextMenu) {
+      setTabContextMenu(null)
+      return
+    }
+    if (layer.bookmarkContextMenu) {
+      setBookmarkContextMenu(null)
+      return
+    }
+    onClose()
+  }, [onClose])
 
   useFloatingOutsideDismiss({
     open: Boolean(tabContextMenu),
@@ -658,6 +641,7 @@ export function NomiBrowserDialog({ opened, onClose }: NomiBrowserDialogProps): 
       materialSitesRef={materialSitesRef}
       navigateActiveTab={navigateActiveTab}
       onClose={onClose}
+      onEscape={handleEscape}
       openBookmarkContextMenu={openBookmarkContextMenu}
       openBrowserScreenshotPromptModePicker={openBrowserScreenshotPromptModePicker}
       openTabContextMenu={openTabContextMenu}

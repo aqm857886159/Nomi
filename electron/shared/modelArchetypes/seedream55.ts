@@ -1,6 +1,7 @@
 import type { ModelParameterControl } from "../videoCapabilities/types";
 import type { ModelArchetype } from "./types";
 import { LAYER_COUNT_KEY, LAYER_SIZE_KEY, LAYER_SPLIT_MODE_ID, LAYER_SPLIT_WIRE_KEY, TEXT_RECOGNITION_KEY } from "./modeForInputs";
+import { enumOptions } from "./enumLabels";
 
 // Seedream 5.5（APIMart 官方页 docs.apimart.ai/en/api-reference/images/seedream-5-5/generation.md，2026-11-12 核）。
 // 单 model id `seedream-5-5`；文生图与改图同端点（image_urls 有无决定），≤10 张参考图，单图输出（n 必须为 1）。
@@ -20,7 +21,7 @@ const opt = (values: string[]): ModelParameterControl["options"] => values.map((
 const PARAMS: ModelParameterControl[] = [
   { key: "size", label: "比例", type: "select", options: opt(["1:1", "4:3", "3:4", "16:9", "9:16", "3:2", "2:3", "21:9", "2:1", "1:2"]), defaultValue: "1:1" },
   { key: "resolution", label: "清晰度", type: "select", options: opt(["1K", "1.5K", "2K"]), defaultValue: "2K" },
-  { key: "background", label: "背景", type: "select", options: [{ value: "auto", label: "auto" }, { value: "transparent", label: "透明底" }, { value: "opaque", label: "不透明" }], defaultValue: "auto" },
+  { key: "background", label: "背景", type: "select", options: [...enumOptions(["auto", "transparent", "opaque"])], defaultValue: "auto" },
   {
     key: "output_format", label: "格式", type: "select", options: opt(["png", "jpeg"]), defaultValue: "png",
     optionConstraints: [{ when: { key: "background", value: "transparent" }, values: ["png"] }],

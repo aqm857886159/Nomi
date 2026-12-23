@@ -31,32 +31,32 @@ describe('confirmGenerationSpend 走判据', () => {
 
   it('reported case: a single user run skips the card and starts', async () => {
     const card = vi.spyOn(useSpendConfirmStore.getState(), 'requestConfirm')
-    expect(await confirmGenerationSpend([paidNode], { title: 'Generate', message: 'One image', initiator: 'user' })).toBe(true)
+    expect(await confirmGenerationSpend([paidNode], { title: 'Generate', message: 'One image', initiator: 'user', price: [] })).toBe(true)
     expect(card).not.toHaveBeenCalled()
   })
 
   it('×2 on the same node asks once', async () => {
     const card = vi.spyOn(useSpendConfirmStore.getState(), 'requestConfirm').mockResolvedValue(true)
-    expect(await confirmGenerationSpend([paidNode, paidNode], { title: 'Generate', message: 'Two images', initiator: 'user' })).toBe(true)
+    expect(await confirmGenerationSpend([paidNode, paidNode], { title: 'Generate', message: 'Two images', initiator: 'user', price: [] })).toBe(true)
     expect(card).toHaveBeenCalledTimes(1)
   })
 
   it('declining a card that had to be shown is a decline', async () => {
     const card = vi.spyOn(useSpendConfirmStore.getState(), 'requestConfirm').mockResolvedValue(false)
-    expect(await confirmGenerationSpend([paidNode, paidNode], { title: 'Generate', message: 'Two videos', initiator: 'user' })).toBe(false)
+    expect(await confirmGenerationSpend([paidNode, paidNode], { title: 'Generate', message: 'Two videos', initiator: 'user', price: [] })).toBe(false)
     expect(card).toHaveBeenCalledTimes(1)
   })
 
   it('an Agent-initiated single run still asks', async () => {
     const card = vi.spyOn(useSpendConfirmStore.getState(), 'requestConfirm').mockResolvedValue(true)
-    await confirmGenerationSpend([paidNode], { title: 'Generate', message: 'One image', initiator: 'agent' })
+    await confirmGenerationSpend([paidNode], { title: 'Generate', message: 'One image', initiator: 'agent', price: [] })
     expect(card).toHaveBeenCalledTimes(1)
   })
 
   it('local ComfyUI spends nothing: no card even for a batch', async () => {
     const card = vi.spyOn(useSpendConfirmStore.getState(), 'requestConfirm')
     const local = { meta: { modelVendor: 'comfyui-local', modelKey: 'flux' } }
-    expect(await confirmGenerationSpend([local, local], { title: 'Generate', message: 'Two images', initiator: 'user' })).toBe(true)
+    expect(await confirmGenerationSpend([local, local], { title: 'Generate', message: 'Two images', initiator: 'user', price: [] })).toBe(true)
     expect(card).not.toHaveBeenCalled()
   })
 })

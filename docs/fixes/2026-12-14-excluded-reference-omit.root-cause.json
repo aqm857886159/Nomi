@@ -1,0 +1,175 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-14-excluded-reference-omit",
+  "problem_type": "互斥参考槽被整单拒发，已有的参考链接序列化矩阵过不去",
+  "symptom": "seed-audio-1.5 生成档在出站参考链接矩阵的平铺参数、archetypeInput 和标准输入键三条路上抛出「参考音频和参考图不能一起用」，矩阵原预期要求这一次请求里出现序列化后的链接。",
+  "direct_cause": "发送口把槽位 excludes 当成整单失败。矩阵按模板读到的键一次填满，生成档的图和音频不能同时留在报文里，于是请求在渲染前被拒。",
+  "class_root": "接口要求的是省略不能同行的那一侧，发送口却没有一份共用的省略，只把校验结果抛成整单失败。",
+  "affected_population": [
+    "任何在同一条请求体里声明了互斥参考槽、又要走过既有出站参考链接矩阵的模型",
+    "无头或 MCP 调用方一次传入互斥两侧的 Seed Audio 1.5 生成请求"
+  ],
+  "scope_paths": [
+    "electron/catalog/apimartAudios.ts",
+    "electron/catalog/modeInputRefusal.ts",
+    "electron/catalog/paramTranslate.ts",
+    "electron/catalog/seedBuiltins.ts",
+    "electron/catalog/taskParams.ts",
+    "electron/shared/videoCapabilities/crossFieldConstraints.ts"
+  ],
+  "entry_points": [
+    "runtime.ts 发送前的 applyHeadlessParamDefaults",
+    "apimartGenerationProvider 组请求",
+    "vendorPriceRequest 组报价请求"
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://docs.apimart.ai/en/api-reference/audios/seed-audio-1-5/generation.md",
+      "checked_at": "2026-12-14",
+      "purpose": "使用参考图时省略 audio_urls 和 video_urls，不是整单拒绝。"
+    }
+  ],
+  "invariants": [
+    "方式列表里更靠前且有料的槽留下，它 excludes 里同时有料的槽在校验前从报文键里拿掉。",
+    "拿掉之后仍不合法的请求继续由 validateModeConstraints 拒发。画布发送键仍按同一份 excludes 关闭。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/shared/videoCapabilities/crossFieldConstraints.ts",
+    "tests": [
+      "electron/catalog/apimartSeedAudio15.test.ts",
+      "electron/catalog/outboundReferenceUrl.matrix.test.ts"
+    ]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-14",
+  "doors": [
+    {
+      "kind": "write",
+      "path": "electron/catalog/apimartAudios.ts",
+      "symbol": "seedAudio15Model"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/modeInputRefusal.ts",
+      "symbol": "modeInputRefusal"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/paramTranslate.ts",
+      "symbol": "PARAM_TRANSFORMS"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/seedBuiltins.ts",
+      "symbol": "applyBuiltinSeeds"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/taskParams.ts",
+      "symbol": "withoutOmittedReferenceSlots"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/videoCapabilities/crossFieldConstraints.ts",
+      "symbol": "slotsOmittedByExcludes"
+    },
+    {
+      "kind": "write",
+      "path": "electron/ai/onboarding/vendorPriceRequest.ts",
+      "symbol": "applyHeadlessParamDefaults"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/apimartGenerationProvider.ts",
+      "symbol": "applyHeadlessParamDefaults"
+    },
+    {
+      "kind": "write",
+      "path": "electron/runtime.ts",
+      "symbol": "applyHeadlessParamDefaults"
+    }
+  ],
+  "door_reduction": {
+    "before": 9,
+    "after": 9,
+    "why_not": "报价、生成适配和运行时是三条入口，必须各自调用同一份参数出口。目录种子、三条请求体、参数变换和拒发文案是这条模型的实现段，不能并进一个函数。省略规则只留在 slotsOmittedByExcludes。"
+  },
+  "generality_proof": "任何带 excludes 的方式都走 slotsOmittedByExcludes，再由 withoutOmittedReferenceSlots 按素材族拿键。没有按模型名分支。三个发送入口都调用 applyHeadlessParamDefaults，所以下一次互斥模型不会再把矩阵整单打红。",
+  "shared_boundaries": [
+    {
+      "path": "electron/shared/videoCapabilities/crossFieldConstraints.ts",
+      "symbol": "slotsOmittedByExcludes",
+      "responsibility": "按方式槽位顺序决定留下哪一侧、拿掉哪一侧。"
+    },
+    {
+      "path": "electron/catalog/taskParams.ts",
+      "symbol": "withoutOmittedReferenceSlots",
+      "responsibility": "在校验和渲染前从顶层与 archetypeInput 拿掉被省略的键。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/runtime.ts",
+      "entry_point": "applyHeadlessParamDefaults",
+      "disposition": "enforced",
+      "evidence": "运行时发送调用 applyHeadlessParamDefaults，省略发生在返回给模板之前。"
+    },
+    {
+      "path": "electron/capabilityCore/apimartGenerationProvider.ts",
+      "entry_point": "applyHeadlessParamDefaults",
+      "disposition": "enforced",
+      "evidence": "生成适配走同一个函数，互斥键在组 body 前被拿掉。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/controls/referenceDependency.ts",
+      "entry_point": "unmetReferenceDependency",
+      "disposition": "not-affected",
+      "evidence": "画布按钮仍按 excludes 关闭，不把省略后的报文当成用户已经选了一侧。"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "下一个在同一请求体里声明互斥参考槽的模型，会再次让出站参考链接矩阵一次填满全部键。只改 Seed Audio 的测试或加模型名分支，下一支模型还会红。",
+    "same_class_scan": [
+      "rg excludes electron/shared/modelArchetypes electron/shared/videoCapabilities：目前只有 seedAudio15 的生成档使用 excludes。",
+      "electron/catalog/outboundReferenceUrl.matrix.test.ts 对每条读参考键的 mapping 一次填满全部键。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/catalog/taskParams.ts",
+    "invariant": "互斥槽同时有料时，报文里只留下方式列表中更靠前的一侧。",
+    "failure_mode": "被省略的键不会进入模板上下文；省略后仍缺必需输入的请求继续拒发。",
+    "exception_policy": "none",
+    "strategy": "发送口共用 slotsOmittedByExcludes，不按模型名分支，也不改矩阵测试的预期。",
+    "artifacts": [
+      "electron/catalog/taskParams.ts",
+      "electron/shared/videoCapabilities/crossFieldConstraints.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/catalog/apimartSeedAudio15.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/catalog/apimartSeedAudio15.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "not-applicable",
+    "removed_paths": [],
+    "rationale": "没有删文件。矩阵测试恢复成原来的一次请求，按键重试不留在仓库里。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "省略规则在仓库自己的发送口，不由第三方库决定。",
+    "exit_criteria": []
+  },
+  "migration": "没有已保存的项目字段变化。旧的无头调用若同时传入互斥两侧，现在得到省略后的报文，不再收到整单拒发。",
+  "residual_risks": [
+    "无头调用方不会收到「哪一侧被拿掉」的单独说明，只能从报文里看见缺了哪一侧。画布按钮仍然关闭，用户要自己去掉一边。",
+    "付费生成仍未授权，本线不调用生成接口。"
+  ]
+}

@@ -1,10 +1,11 @@
 // 模型页「分数和价钱」/「分数」板块：双尺寸 SVG（桌面 600px .c-wide + 手机 360px .c-narrow，字号 >= 13px）+ 收起的对比表 <details>。
 // 所有名次、分数、区间、票数全部读自 marketing/content/benchmarks/<id>.json 快照；
 // 所有价格全部读自 scripts/marketing/prices.mjs（estimateVideo10s1080p），绝不手写或回退 0。
+import { note } from '../note.mjs'
 import { MODEL_SCORES_PRICE_NOTES, PRICE_CHECKED, estimateVideo10s1080p } from '../prices.mjs'
 import { escapeAttr, escapeText, localizedPath } from '../shell.mjs'
 import { formatDurationMaxText, primaryDurationOf } from './common.mjs'
-import { findBenchmarkRow, formatInteger, formatRoundedScore, getBenchmark, getBenchmarkSnapshot } from './benchmarks.mjs'
+import { findBenchmarkRow, formatRoundedScore, getBenchmark, getBenchmarkSnapshot } from './benchmarks.mjs'
 import { libraryPaths, modelEditorial, publicModels } from './data.mjs'
 import { resolveFactOwner } from './works.mjs'
 
@@ -183,22 +184,6 @@ export function renderRankChartFigure(evalOrBenchmarkId, currentSlug, locale, op
     borrowed: isBorrowed,
   })
 
-  const metaParts = [isZh ? '点是分数，横线是 95% 区间' : 'Dot is score; bar is 95% CI']
-  if (snapshot.totalPrompts && snapshot.totalVotes) {
-    metaParts.push(
-      isZh
-        ? `${formatInteger(snapshot.totalPrompts)} 题、${formatInteger(snapshot.totalVotes)} 票`
-        : `${formatInteger(snapshot.totalPrompts)} prompts, ${formatInteger(snapshot.totalVotes)} votes`,
-    )
-  } else if (currentRow?.votes) {
-    metaParts.push(
-      isZh
-        ? `${formatInteger(currentRow.votes)} ${bench.sampleUnit['zh-CN']}`
-        : `${formatInteger(currentRow.votes)} ${bench.sampleUnit.en}`,
-    )
-  }
-  metaParts.push(isZh ? `读于 ${snapshot.checkedAt}` : `read ${snapshot.checkedAt}`)
-
   return `<figure class="mp-chart-card" data-benchmark-chart="${escapeAttr(benchmarkId)}">
   <figcaption class="mp-chart-cap">
     <span class="mp-chart-title">${escapeText(headText)}</span>
@@ -206,7 +191,6 @@ export function renderRankChartFigure(evalOrBenchmarkId, currentSlug, locale, op
   </figcaption>
   <div class="c-wide">${wideSvg}</div>
   <div class="c-narrow">${narrowSvg}</div>
-  <p class="mp-chart-foot">${escapeText(metaParts.join(' · '))}</p>
 </figure>`
 }
 
@@ -443,10 +427,6 @@ export function renderPriceScoreScatterFigure(evalOrBenchmarkId, currentSlug, lo
     titleId: `sc-${benchmarkId}-360`,
   })
 
-  const footNote = isZh
-    ? `只画已核实 1080P 价的模型 · ${MODEL_SCORES_PRICE_NOTES['zh-CN']}`
-    : `Plots models with verified 1080p rates only · ${MODEL_SCORES_PRICE_NOTES.en}`
-
   const scatterSubText = isBorrowed
     ? (isZh
         ? `10 秒 1080P 预估价 · 分数取自 ${currentEval.ownerName}（${boardShort}）`
@@ -460,7 +440,6 @@ export function renderPriceScoreScatterFigure(evalOrBenchmarkId, currentSlug, lo
   </figcaption>
   <div class="c-wide">${wideSvg}</div>
   <div class="c-narrow">${narrowSvg}</div>
-  <p class="mp-chart-foot" data-scores-price-note>${escapeText(footNote)}</p>
 </figure>`
 }
 
@@ -700,7 +679,7 @@ export function renderScoresSection({
     ? `看对比表：${comparedNames.join(' · ')}`
     : `Compare table: ${comparedNames.join(' · ')}`
   const extraPriceNote = !scatterFig && hasAnyTablePrice
-    ? `<p class="mp-chart-foot" data-scores-price-note>${escapeText(MODEL_SCORES_PRICE_NOTES[locale])}</p>`
+    ? note(escapeText(MODEL_SCORES_PRICE_NOTES[locale]), 'data-scores-price-note')
     : ''
 
   const compareHash = model.kind === 'image' ? '#image-matrix' : '#video-matrix'

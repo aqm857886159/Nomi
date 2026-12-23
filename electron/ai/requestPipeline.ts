@@ -103,17 +103,20 @@ function isExactTemplateString(input: unknown): input is string {
 export function renderTemplateValue(value: unknown, context: JsonRecord): unknown {
   if (typeof value === "string") return renderTemplateString(value, context);
   if (Array.isArray(value)) {
-    return value.flatMap((item) => {
+    const items = value.flatMap((item) => {
       const rendered = renderTemplateValue(item, context);
       if (typeof rendered === "undefined") return [];
       return Array.isArray(rendered) && isExactTemplateString(item) ? rendered : [rendered];
-    });
+    }).filter((item) => item !== "" && item !== null);
+    return items.length ? items : undefined;
   }
   if (isRecord(value)) {
     const out: JsonRecord = {};
     for (const [key, child] of Object.entries(value)) {
       const rendered = renderTemplateValue(child, context);
-      if (typeof rendered !== "undefined") out[key] = rendered;
+      if (typeof rendered === "undefined") continue;
+      if (Array.isArray(rendered) && rendered.length === 0) continue;
+      out[key] = rendered;
     }
     return out;
   }

@@ -46,6 +46,7 @@ import PromptSkeletonSegments from './PromptSkeletonSegments'
 import type { NomiEditorSource } from '../../../common/useNomiRichTextEditor'
 import type { ShotVariant } from './shotVariants'
 import { usePromptHistoryCarry } from './promptHistoryCarry'
+import { isClickOnOwnSurface } from '../../../../design/ownSurfaceClick'
 
 /**
  * 分镜表的一行：`[行首 | 视觉列 | 内容列]`（2026-10-06 第二轮，版面由协调会话定；行网格在 `StoryboardRowShell`）。
@@ -523,7 +524,7 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
       onDragOver={props.onDragOver}
       onDrop={props.onDrop}
       onClick={(event) => {
-        if (event.target instanceof Element && event.target.closest('button, input, textarea, select')) return
+        if (!isClickOnOwnSurface(event)) return
         props.onSelect?.(event)
       }}
       onKeyDown={(event) => {

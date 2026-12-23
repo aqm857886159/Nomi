@@ -1,0 +1,46 @@
+{
+  "name": "设置模型抽屉自检交接单与统一退出边界",
+  "subject": "onboarding.self-check-handoff-exit",
+  "lifecycle": "projection",
+  "authority_kind": "decision",
+  "trust_domain": "renderer",
+  "fact_kind": "state-machine",
+  "migration_status": "converged",
+  "owner": {
+    "path": "src/ui/onboarding/ModelSettingsPageSurface.tsx",
+    "symbol": "ModelSettingsPageSurface"
+  },
+  "write_api": [
+    {
+      "path": "src/ui/onboarding/ModelSettingsPageSurface.tsx",
+      "symbol": "ModelSettingsPageSurface"
+    },
+    {
+      "path": "src/ui/onboarding/IntegrationSelfCheckPanel.tsx",
+      "symbol": "IntegrationSelfCheckPanel"
+    },
+    {
+      "path": "src/ui/onboarding/modelSettingsNavigation.ts",
+      "symbol": "resolveSelfCheckBackNavigation"
+    },
+    {
+      "path": "electron/integrationCertification/handoffQueue.ts",
+      "symbol": "notifyHandoffSubscribers"
+    },
+    {
+      "path": "src/ui/onboarding/useOnboardingDrawerCatalog.ts",
+      "symbol": "useIntegrationHandoffs"
+    }
+  ],
+  "forbidden_derivations": [],
+  "allowed_consumers": [
+    "src/ui/onboarding/OnboardingDrawer.tsx",
+    "src/ui/onboarding/AiAssistedOnboardingSection.tsx",
+    "src/workbench/capability/useIntegrationSelfCheckNotice.ts",
+    "src/ui/onboarding/CustomCallEditor.tsx",
+    "src/ui/onboarding/KnownVendorKeyConnectPage.tsx",
+    "src/ui/onboarding/OnboardingWizard.tsx"
+  ],
+  "since": "2026-12-21",
+  "notes": "所有非首页设置子页（含自检交接屏）共享 ModelSettingsPageSurface 的返回与 Escape 链；队列增删确认统一经 notifyHandoffSubscribers 广播，前端经 useIntegrationHandoffs 读取与防乱序覆盖，退出路由统一由 resolveSelfCheckBackNavigation 计算。"
+}

@@ -8,17 +8,12 @@ import { EXPORT_STAGES, type ExportStage } from '../../../../electron/export/exp
 import { requireCapabilityProjectId } from '../../capability/capabilityProjectBinding'
 import { getDesktopBridge } from '../../../desktop/bridge'
 import { exportTimelineToMp4 } from '../../export/exportApi'
+import { exportCheckReceipt } from '../../export/exportCopy'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
 import { useWorkbenchStore } from '../../workbenchStore'
 import type { PreviewAspectRatio } from '../../workbenchTypes'
 import { normalizeKernelTimeline, timelineRevision } from '../kernel/timelineKernel'
 import type { TimelineState } from '../timelineTypes'
-
-export type ExportToolCallName =
-  | 'export_timeline'
-  | 'inspect_export_job'
-  | 'verify_render'
-  | 'cancel_export_job'
 
 type ExportProfileInput = {
   aspectRatio: PreviewAspectRatio
@@ -87,6 +82,8 @@ function failureCategory(snapshot: ExportJobSnapshot): string | null {
 
 function compactJob(snapshot: ExportJobSnapshot): Record<string, unknown> {
   const outputBytes = snapshot.result?.bytes
+  const check = snapshot.status === 'succeeded' ? snapshot.result?.selfCheck : undefined
+  const receipt = check && exportCheckReceipt(check)
   return {
     jobId: snapshot.id,
     taskRef: { domain: 'export', jobId: snapshot.id },
@@ -101,10 +98,11 @@ function compactJob(snapshot: ExportJobSnapshot): Record<string, unknown> {
     ...(snapshot.completedAt ? { completedAt: snapshot.completedAt } : {}),
     output: {
       available: snapshot.status === 'succeeded' && typeof outputBytes === 'number' && outputBytes > 0,
+      ...(check && receipt ? { contentDecoded: check.contentDecoded, summary: receipt.summary } : {}),
       ...(typeof outputBytes === 'number' ? { bytes: outputBytes } : {}),
       ...(typeof snapshot.result?.durationMs === 'number' ? { durationMs: snapshot.result.durationMs } : {}),
     },
-    warningCount: snapshot.manifest.diagnostics?.warnings.length ?? 0,
+    warningCount: (snapshot.manifest.diagnostics?.warnings.length ?? 0) + (receipt?.warningCount ?? 0),
     ...(snapshot.manifestIntegrity ? { manifestIntegrity: snapshot.manifestIntegrity } : {}),
     ...(failureCategory(snapshot) ? { failure: { category: failureCategory(snapshot) } } : {}),
   }
@@ -203,8 +201,8 @@ export async function applyExportToolCall(
   if (toolName === 'verify_render') {
     // 与 inspect/cancel 同族：作业归属必须先过项目闸，否则一条 lease 能验别的项目的渲染产物。
     await scopedJob(runtime, jobId, input.projectId)
-    const verification = await runtime.verifyJob(jobId)
-    return { operation: toolName, ...verification }
+    const { selfCheck, ...verification } = await runtime.verifyJob(jobId)
+    return { operation: toolName, ...verification, ...(selfCheck ? exportCheckReceipt(selfCheck) : {}) }
   }
   const snapshot = await scopedJob(runtime, jobId, input.projectId)
   if (toolName === 'inspect_export_job') return { operation: toolName, ...compactJob(snapshot) }

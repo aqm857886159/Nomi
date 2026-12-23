@@ -7,9 +7,9 @@
  * React panel 用 HANDBOOK_ICON map（key→vendor 组件，都已登记，build 安全）。
  */
 
-export type HandbookPipelineStep = { iconKey: string; label: string; accent?: boolean }
-export type HandbookFirstWinStep = { n: number; title: string; body: string }
-export type HandbookIntentRoute = {
+type HandbookPipelineStep = { iconKey: string; label: string; accent?: boolean }
+type HandbookFirstWinStep = { n: number; title: string; body: string }
+type HandbookIntentRoute = {
   iconKey: string
   title: string
   body: string
@@ -18,10 +18,10 @@ export type HandbookIntentRoute = {
   /** 缺口诚实标——渲成 warning 配色。 */
   warn?: boolean
 }
-export type HandbookGotcha = { iconKey: string; title: string; body: string }
+type HandbookGotcha = { iconKey: string; title: string; body: string }
 
 /** 顶部一行流水线图：写故事 → 拆分镜 → 落画布 → 锁身份/运镜 → 时间轴 → 导出。 */
-export const HANDBOOK_PIPELINE: HandbookPipelineStep[] = [
+const HANDBOOK_PIPELINE: HandbookPipelineStep[] = [
   { iconKey: 'pencil', label: '写故事' },
   { iconKey: 'scissors', label: 'AI 拆分镜' },
   { iconKey: 'layout-grid', label: '落画布' },
@@ -31,7 +31,7 @@ export const HANDBOOK_PIPELINE: HandbookPipelineStep[] = [
 ]
 
 /** 90 秒先尝甜头：不用读完手册，先看一条片自己跑出来。 */
-export const HANDBOOK_FIRST_WIN: HandbookFirstWinStep[] = [
+const HANDBOOK_FIRST_WIN: HandbookFirstWinStep[] = [
   { n: 1, title: '看回放', body: '首页点「看 Nomi 怎么出片」，60 秒看整条流水线跑一遍。' },
   { n: 2, title: '连接模型', body: '点「连接模型」打开 APIMart 官网：注册、充值、建 Key 并复制粘贴，一个账户解锁文 / 图 / 视 / 声音。' },
   {
@@ -43,7 +43,7 @@ export const HANDBOOK_FIRST_WIN: HandbookFirstWinStep[] = [
 ]
 
 /** 「我想做 X → 走这条路」：能做的指清楚路径，做不到的当场标 ⚠️。 */
-export const HANDBOOK_INTENT_ROUTES: HandbookIntentRoute[] = [
+const HANDBOOK_INTENT_ROUTES: HandbookIntentRoute[] = [
   {
     iconKey: 'user-check',
     title: '让同一个人每个镜头长一样',
@@ -79,7 +79,7 @@ export const HANDBOOK_INTENT_ROUTES: HandbookIntentRoute[] = [
 ]
 
 /** 卡住了看这里：四个真实坑（都在反馈雷达 / changelog 里真出现过）。 */
-export const HANDBOOK_GOTCHAS: HandbookGotcha[] = [
+const HANDBOOK_GOTCHAS: HandbookGotcha[] = [
   {
     iconKey: 'plug-connected-x',
     title: '接了模型却不能生成',
@@ -102,8 +102,8 @@ export const HANDBOOK_GOTCHAS: HandbookGotcha[] = [
   },
 ]
 
-export const HANDBOOK_TITLE = 'Nomi 一页上手：从安装到第一条 AI 视频'
-export const HANDBOOK_SUBTITLE = '本地优先的 AI 视频创作台 · 从一句话到一条成片'
+const HANDBOOK_TITLE = 'Nomi 一页上手：从安装到第一条 AI 视频'
+const HANDBOOK_SUBTITLE = '本地优先的 AI 视频创作台 · 从一句话到一条成片'
 
 const EN_HANDBOOK_PIPELINE: HandbookPipelineStep[] = [
   { iconKey: 'pencil', label: 'Write story' },

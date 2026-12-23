@@ -142,6 +142,16 @@ export function listIntegrationHandoffs(): IntegrationHandoff[] {
   return structuredClone(readState().entries);
 }
 
+function notifyHandoffSubscribers(payload: unknown): void {
+  for (const sender of subscribers) {
+    try {
+      sender.send("nomi:integration-handoff:changed", payload);
+    } catch {
+      subscribers.delete(sender);
+    }
+  }
+}
+
 export function enqueueIntegrationHandoff(
   input: Omit<IntegrationHandoff, "requestId" | "createdAt"> & { requestId?: string; createdAt?: string },
 ): IntegrationHandoff {
@@ -156,13 +166,7 @@ export function enqueueIntegrationHandoff(
   state.entries.push(entry);
   if (state.entries.length > MAX_ENTRIES) state.entries.splice(0, state.entries.length - MAX_ENTRIES);
   persist(state);
-  for (const sender of subscribers) {
-    try {
-      sender.send("nomi:integration-handoff:changed", entry);
-    } catch {
-      subscribers.delete(sender);
-    }
-  }
+  notifyHandoffSubscribers(entry);
   return structuredClone(entry);
 }
 
@@ -182,7 +186,10 @@ export function retireIntegrationHandoffs(sessionId: unknown, target: Integratio
   const state = readState();
   const next = state.entries.filter((entry) => !(entry.sessionId === id && entry.target === target));
   const removed = state.entries.length - next.length;
-  if (removed > 0) persist({ version: 1, entries: next });
+  if (removed > 0) {
+    persist({ version: 1, entries: next });
+    notifyHandoffSubscribers({ action: "retired", sessionId: id, target });
+  }
   return removed;
 }
 
@@ -192,6 +199,7 @@ export function acknowledgeIntegrationHandoff(requestId: unknown): boolean {
   const next = state.entries.filter((entry) => entry.requestId !== id);
   if (next.length === state.entries.length) return false;
   persist({ version: 1, entries: next });
+  notifyHandoffSubscribers({ action: "acked", requestId: id });
   return true;
 }
 
@@ -210,7 +218,9 @@ export function registerIntegrationHandoffIpc(): void {
       send: (channel: string, payload: unknown) => void;
       once?: (event: string, listener: () => void) => void;
     };
-    subscribers.add(sender);
-    sender.once?.("destroyed", () => subscribers.delete(sender));
+    if (!subscribers.has(sender)) {
+      subscribers.add(sender);
+      sender.once?.("destroyed", () => subscribers.delete(sender));
+    }
   });
 }

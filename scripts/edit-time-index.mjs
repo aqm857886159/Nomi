@@ -6,7 +6,8 @@ import { execFileSync, spawn } from 'node:child_process'
 import { loadConceptRegistry, CONCEPT_OWNERS_DIR } from './concept-registry-lib.mjs'
 import { FRONTEND_RUNTIME_PACKAGES } from './build-capability-index.mjs'
 import { isFixSubject, isRevertOfFix, loadHistory } from './fix-churn.mjs'
-import { conceptUnits, selfWrittenUnits, SELF_WRITTEN_WINDOW_DAYS } from './fix-churn-units.mjs'
+import { conceptUnits, selfWrittenUnits } from './fix-churn-units.mjs'
+import { readLedger, moveResolver, LEDGER_PATH } from './boundary-owners.mjs'
 import { scanSymbols, sourceStamps } from './edit-time-symbols.mjs'
 
 const architecture = 'docs/ARCHITECTURE-NOW.md'
@@ -61,7 +62,7 @@ function parseArchitecture(source) {
 }
 
 export function computeInputFingerprint(root) {
-  const files = [architecture, routing, frameworks, selfWritten, 'package.json',
+  const files = [architecture, routing, LEDGER_PATH, frameworks, selfWritten, 'package.json',
     ...names(root, CONCEPT_OWNERS_DIR, '.json').map(n => CONCEPT_OWNERS_DIR + '/' + n),
     ...names(root, fixes, suffix).map(n => fixes + '/' + n)]
   return hash(files.map(file => {
@@ -139,11 +140,14 @@ export function buildEditTimeIndex(root = process.cwd(), { light = false, target
     allowed_consumers: paths(c.allowed_consumers), forbidden_derivations: list(c.forbidden_derivations),
     derived: [], parity_test: normalizePath(c.parity_test),
   })).filter(c => c.owner)
+  // 合同是立约当天的快照；代码后来搬去哪只读台账（boundary-owners.mjs 的唯一读法），不在这里另拼搬家表。
+  const moves = safe(() => moveResolver(readLedger(root)), { follow: () => [], sources: () => [] })
+  const origins = targetRel ? moves.sources(targetRel) : []
   const contracts = []
   for (const name of names(root, fixes, suffix).reverse()) {
     if (performance.now() >= deadline) break
     const raw = read(fixes + '/' + name)
-    if (light && targetRel && !raw.includes(targetRel) && !raw.includes('\\')) continue
+    if (light && targetRel && !raw.includes(targetRel) && !origins.some(file => raw.includes(file)) && !raw.includes('\\')) continue
     const item = safe(() => readContract(JSON.parse(raw), name.slice(0, -suffix.length)))
     if (item) contracts.push(item)
   }
@@ -153,13 +157,18 @@ export function buildEditTimeIndex(root = process.cwd(), { light = false, target
     ...routes.flatMap(r => r.wiring.map(anchor => anchor.split('#')[1])),
   ])
   const symbols = light ? {} : safe(() => scanSymbols(root, concepts, targets, memo), {})
-  const history = light ? [] : loadHistory(root, { days: SELF_WRITTEN_WINDOW_DAYS })
+  const history = light ? [] : loadHistory(root)
     .filter(c => isFixSubject(c.subject) || isRevertOfFix(c.subject))
   return {
     routes, table, hints, concepts, contracts, ...symbols, history,
     units: [...conceptUnits({ concepts }), ...selfWrittenUnits(json(selfWritten))],
     byConcept: invert(concepts, c => [c.owner.path, ...paths(c.write_api), ...c.allowed_consumers, ...c.derived]),
-    byContract: invert(contracts, c => [...c.scope_paths, ...paths(c.doors), ...paths(c.shared_boundaries)]),
+    byContract: invert(contracts, c => {
+      const contract = fixes + '/' + c.slug + suffix
+      const refs = [...c.scope_paths.map(path => ({ path })), ...c.doors, ...c.shared_boundaries]
+      return [...c.scope_paths, ...paths(c.doors), ...paths(c.shared_boundaries),
+        ...refs.flatMap(({ path, symbol }) => moves.follow({ contract, path, symbol }))]
+    }),
   }
 }
 

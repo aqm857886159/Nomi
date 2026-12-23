@@ -29,7 +29,7 @@ import { localProcessingError } from '../../observability/localProcessingError'
 
 const DATA_URL_FALLBACK_MAX_BYTES = 512 * 1024
 
-export type GenerationAssetImportItem = {
+type GenerationAssetImportItem = {
   node: GenerationCanvasNode
   file: File
   kind: 'image' | 'video'
@@ -196,7 +196,7 @@ function readFileDataUrl(file: File): Promise<string> {
 
 /** 画布素材节点只承载 image / video（无音频节点 archetype）。这条窄化不再写在这里，
  *  由 mediaImportPolicy 的 'generation-canvas' 面声明（带领域理由），此处只负责调它。 */
-export function filterImportableMediaFiles(
+function filterImportableMediaFiles(
   files: File[],
   capacity: StorageCapacity | null,
 ): {

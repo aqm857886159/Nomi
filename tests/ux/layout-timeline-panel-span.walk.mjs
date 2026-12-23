@@ -31,7 +31,7 @@ const EXPECTED_SHELL_GUTTER = 8
  * 标尺行 + 两条主轨行」派生）。这里写死同一个数当**独立**对账：走查从 UI 读 aria-valuenow，
  * 两边都错成同一个值的概率远低于抄同一个常量。
  */
-const EXPECTED_DEFAULT_HEIGHT = 249
+const EXPECTED_DEFAULT_HEIGHT = 269
 /** 主窗最小宽（electron/main.ts）之上的一个常规窗口，两态都够宽。 */
 const WINDOW = { width: 1440, height: 920 }
 
@@ -46,9 +46,9 @@ const projectRoot = path.join(projectsDir, projectId)
 const projectManifestDir = path.join(projectRoot, '.nomi')
 fs.mkdirSync(projectManifestDir, { recursive: true })
 
-const makeClip = (id, label, startFrame, endFrame) => ({
+const makeClip = (type, id, label, startFrame, endFrame) => ({
   id,
-  type: 'video',
+  type,
   sourceNodeId: `node-${id}`,
   label,
   startFrame,
@@ -64,12 +64,17 @@ const timeline = {
   scale: 1.5,
   playheadFrame: 0,
   tracks: [
-    { id: 'imageTrack', type: 'image', label: '图片轨', clips: [] },
+    {
+      id: 'imageTrack',
+      type: 'image',
+      label: '图片轨',
+      clips: [makeClip('image', 'still-a', '门外', 0, 120), makeClip('image', 'still-b', '室内', 120, 240)],
+    },
     {
       id: 'videoTrack',
       type: 'video',
       label: '视频轨',
-      clips: [makeClip('clip-a', '开场远景', 0, 120), makeClip('clip-b', '推门近景', 120, 240)],
+      clips: [makeClip('video', 'clip-a', '开场远景', 0, 120), makeClip('video', 'clip-b', '推门近景', 120, 240)],
     },
     { id: 'audioTrack', type: 'audio', label: '音频轨', clips: [] },
   ],
@@ -341,8 +346,10 @@ try {
   for (const id of ['imageTrack', 'videoTrack']) {
     const row = both.trackRows[id]
     expect(row, `③b ${id} 没渲染`).not.toBeNull()
+    expect(row.h, `③b ${id} 两段相邻片段应保留一行接缝`).toBe(42 + 20)
+    expect(row.top, `③b ${id} 顶部不应被裁剪`).toBeGreaterThanOrEqual(both.tracksViewport.top)
     expect(
-      row.bottom <= both.tracksViewport.bottom + 1,
+      row.bottom <= both.tracksViewport.bottom,
       `③b ${id} 被轨道视口裁掉了——默认高度装不下两条主轨（row.bottom=${row.bottom} viewport.bottom=${both.tracksViewport.bottom}）`,
     ).toBe(true)
   }

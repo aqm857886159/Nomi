@@ -26,7 +26,7 @@
 //     「+」里是空间一组）；左下缩放簇「⛶ | − 100% + | ⋯」（`.generation-canvas-v2__zoom-bar`），重置视图 / 画框 / 整理 / 小地图 / 操作帮助 / 缩放滑块都收在 ⋯ 里。
 //   · 新建项目：空库是三张动作卡里的「新建空白项目」；库里有项目时是右上角的「新建项目」钮。
 import { require as tsxRequire } from 'tsx/cjs/api'
-import { clickOrFail, DEFAULT_TIMEOUT_MS, expect } from './_assert.mjs'
+import { clickOrFail, DEFAULT_TIMEOUT_MS, expect, expectAbsent, proveProbe } from './_assert.mjs'
 import { findCanvasBlankPoint, readCanvasViewport, waitForCanvasViewportSettled } from './_canvasHit.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 
@@ -636,6 +636,24 @@ export function nodeModelTrigger(win) {
 export async function openNodeModelMenu(win, label = 'open node model menu') {
   await clickOrFail(nodeModelTrigger(win), label)
   await expect(win.getByRole('listbox').or(win.getByRole('menu')).first(), `${label}：点了模型芯片，菜单没出来`).toBeVisible()
+}
+
+const MODEL_MENU_MORE_ROW = new RegExp(`^(${alternatives(['onboardingProviders.modelControls.more'])})$`)
+
+/**
+ * 开着的模型菜单里点「更多」，露出默认收起的行（`src/config/modelBoxDefaults.ts` 的 DEFAULT_COLLAPSED，没整理过模型框的人都收着）。
+ * 没有「更多」这一行（整理过模型框 / 没有收起的行）就什么也不点。返回点没点。
+ * 为什么要有：只看默认那一屏会把收起的现役模型当成「选不到 / 已下架」（2026-12-20 V-2084 误判 grok-imagine-1.5-video-apimart）。
+ * 「隐藏模型」是另一回事：钉在菜单底部、去设置页的入口，不展开收起的行。
+ */
+export async function expandModelMenuMore(win, label = 'expand model menu more') {
+  const more = win.getByRole('listbox').filter({ visible: true }).getByRole('button', { name: MODEL_MENU_MORE_ROW })
+  // 菜单已由 openNodeModelMenu 等到可见，行与「更多」同一次渲染出来——此刻看不见就是真没有，不等。
+  if (!(await more.first().isVisible())) return false
+  const proof = await proveProbe(more, `${label}：菜单末尾有「更多」`)
+  await clickOrFail(more.first(), label)
+  await expectAbsent(more, { provenBy: proof, message: `${label}：点了「更多」，收起的行展开、这一行消失` })
+  return true
 }
 
 /** 打开选中节点底栏的参数面板（点那颗参数摘要 pill），等面板出来。 */

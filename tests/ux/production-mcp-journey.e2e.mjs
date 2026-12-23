@@ -202,13 +202,13 @@ try {
     nodeIds: [nodeId],
     reason: 'semantic maintenance cleanup',
   })
-  const undoToken = deletedSemanticNode.structuredContent?.undoToken
-  check(deletedSemanticNode.structuredContent?.deletedNodeIds?.includes(nodeId) && typeof undoToken === 'string', 'canvas maintenance deletes through the real renderer gateway and returns undo')
+  const changeId = deletedSemanticNode.structuredContent?.changeId
+  check(deletedSemanticNode.structuredContent?.deletedNodeIds?.includes(nodeId) && typeof changeId === 'string', 'canvas maintenance deletes through the real renderer gateway and returns undo')
   const restoredSemanticNode = await callTool('nomi_canvas_maintenance', {
     leaseHandle,
     projectId: semanticProjectId,
     operation: 'undo_canvas_delete',
-    undoToken,
+    changeId,
   })
   check(restoredSemanticNode.structuredContent?.restoredNodeIds?.includes(nodeId), 'canvas maintenance undo restores the real node')
 

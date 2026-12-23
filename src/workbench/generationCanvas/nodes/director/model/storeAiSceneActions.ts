@@ -13,9 +13,9 @@ import { createAssetId } from './storeAssetActions'
 import type { CommitProject, StoreGet, StoreSet } from './directorStore'
 import type { DirectorAssetItem, DirectorObject, DirectorScene } from './directorTypes'
 
-export type AiSceneLibraryAsset = Omit<DirectorAssetItem, 'id' | 'createdAt'>
+type AiSceneLibraryAsset = Omit<DirectorAssetItem, 'id' | 'createdAt'>
 
-export type AiSceneTarget = 'current_layer' | 'new_layer'
+type AiSceneTarget = 'current_layer' | 'new_layer'
 
 export type DirectorAiSceneActions = {
   // 返回落点：图层 id 与总成组 id（新图层时总成组 = 每个 AI 组直接挂图层根，rootGroupId 为 null）

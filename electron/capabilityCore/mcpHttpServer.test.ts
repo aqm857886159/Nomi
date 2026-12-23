@@ -130,6 +130,18 @@ describe('本机 HTTP 直连 · HTTP 这一层的边界', () => {
     expect(sessionless.status).toBe(400)
   })
 
+  it('DELETE 只移除指定会话，再用旧会话号返回原样的 404 错误帧', async () => {
+    const id = await openSession('codex')
+    await openSession('claude')
+    const headers = { ...identity('codex'), 'mcp-session-id': id, 'mcp-protocol-version': '2025-11-25' }
+    const closed = await fetch(server.url, { method: 'DELETE', headers })
+    expect(closed.status).toBe(200)
+    expect(server.sessionCount()).toBe(1)
+    const missing = await post(JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'ping' }), headers)
+    expect(missing.status).toBe(404)
+    expect(await missing.json()).toEqual({ jsonrpc: '2.0', id: null, error: { code: -32001, message: 'Session not found. Reconnect to Nomi.' } })
+  })
+
   it('会话数有上限：宿主不发 DELETE 也不会无限攒（挤掉最久没动静的那条）', async () => {
     await openSession('codex')
     await openSession('codex')

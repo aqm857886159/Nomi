@@ -12,7 +12,6 @@ import { isProjectExecutionContextCurrent, withProjectAction, type ProjectExecut
 import { useTranslation } from 'react-i18next'
 import { IconBox, IconPlayerStop, IconUpload } from '../../../../vendor/tablerIcons'
 import { cn } from '../../../../utils/cn'
-import i18n from '../../../../i18n'
 import { NodeEmptyState } from './NodeEmptyState'
 import type { GenerationCanvasNode } from '../../model/generationCanvasTypes'
 import { getGenerationNodeLabel } from '../../model/generationNodeKinds'
@@ -33,24 +32,6 @@ export const EMPTY_SURFACE_CLASS =
  */
 export const CHECKERBOARD_BG_CLASS =
   'bg-[repeating-conic-gradient(var(--nomi-ink-10)_0_25%,var(--nomi-paper)_0_50%)] bg-[length:16px_16px]'
-
-/**
- * 节点 body 左上角标题行（统一规格：text-body-sm font-semibold 标题；没有镜号——镜号只来自 storyboardShotLabel）。
- * 收口占位卡 / 画板 / 音频等非图片 body 的标题——此前各写一套字号字重，扫节点找标题没稳定落点。
- * 图片卡（角色/场景/道具）的标题压在图上/图下是刻意沉浸式，不走这里（仅字号字重经 EditableNodeTitle 对齐）。
- */
-export function NodeBodyHeader({
-  title,
-}: {
-  title?: string
-}): JSX.Element | null {
-  if (!title) return null
-  return (
-    <div className="flex flex-col gap-1 min-w-0">
-      {title ? <span className="text-body-sm font-semibold text-nomi-ink-80 truncate">{title}</span> : null}
-    </div>
-  )
-}
 
 /**
  * 空态启动器（统一：size-12 圆形实心墨图标 + 主文案 + 副提示）。收口画板「点击打开」/ 3D「点击进入」
@@ -482,15 +463,6 @@ export function UploadFallback({
       <input disabled={!activation.canActivate} className="hidden" type="file" accept={accept} onChange={handleChange} />
     </label>
   )
-}
-
-/**
- * 取节点的"placeholder 标签"
- * shots → "分镜 NN"（由 BaseGenerationNode 接管，不走这里）
- * 其它 → 分类名 / fallback title
- */
-export function placeholderLabel(categoryName: string | undefined, title: string | undefined): string {
-  return categoryName || title || i18n.t('generationCommon.card.node')
 }
 
 export function NodeResizeHandles({

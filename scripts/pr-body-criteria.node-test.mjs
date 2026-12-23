@@ -201,6 +201,18 @@ test('规则生效宽限：写死了 #961 的合并时刻，推送前没有 gh �
   assert.equal(blocked.blocked, true)
 })
 
+test('package.json 删掉的门岗命令经总入口从 removedByFile 取：正文没点名判红，写明删除理由才过', () => {
+  const files = [{ path: 'package.json', status: 'M' }]
+  const removedByFile = new Map([['package.json', '-    "check:x": "node scripts/check-x.mjs",\n-    "lint": "eslint ."']])
+  const judge = (body) => evaluatePrBody({ body, files, removedByFile, createdAt: '2026-10-08T00:00:00Z' }).judgement.scope
+  assert.equal(judge(STAR).ok, false)
+  assert.match(judge(STAR).lines.join('\n'), /package\.json/)
+  assert.equal(judge(`${STAR}\n## 碰到的规则与门岗\n- package.json：删除 check:x，已被 check:y 取代`).ok, true)
+  // 没删门岗命令（只删普通脚本）不算碰门岗
+  const plain = new Map([['package.json', '-    "lint": "eslint ."']])
+  assert.equal(evaluatePrBody({ body: STAR, files, removedByFile: plain, createdAt: '2026-10-08T00:00:00Z' }).judgement.scope.ok, true)
+})
+
 test('合并前报告：抬头 + 判据行 + 结论', () => {
   const report = mergeReport(7, evaluatePrBody({ body: STAR, files: docsChange, createdAt: '2026-10-08T00:00:00Z' }))
   assert.match(report.text, /^合并前扫描 · PR #7/)

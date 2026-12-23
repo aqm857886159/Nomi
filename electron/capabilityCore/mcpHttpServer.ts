@@ -23,7 +23,7 @@ import { createMcpConnectionContext, McpConnectionAuthenticationError, type McpC
 import { ignoreExpectedError } from '../shared/expectedError'
 import { MCP_HTTP_CLIENT_HEADER, MCP_HTTP_CLIENT_PROOF_HEADER, MCP_HTTP_PATH, MCP_VERIFY_PROBE_NAME } from './mcpHttpEndpoint'
 import { createLoopbackGenerationConfirmation, callMcpLoopbackRpc } from './mcpLoopbackRpcCall'
-import { createNomiMcpServer, MCP_REQUEST_SIGNAL, mcpUnauthenticatedResponse, type McpInvokeOptions, type NomiMcpServer } from './mcpProtocol'
+import { createNomiMcpServer, jsonRpcErrorResponse, MCP_REQUEST_SIGNAL, mcpUnauthenticatedResponse, type McpInvokeOptions, type NomiMcpServer } from './mcpProtocol'
 import { SUPPORTED_PROTOCOL_VERSIONS, isPassiveRequest } from './mcpPassiveDiscovery'
 import { verifyMcpClient } from './security'
 import type { ResultLocale } from './mcpToolResults'
@@ -78,7 +78,7 @@ async function readJsonBody(req: http.IncomingMessage): Promise<{ ok: true; valu
 /** 一帧（或一批）客户端消息里每个请求都回 -32001；只有通知 / 响应的批次回 202（规范：无需回内容）。 */
 function rejectUnauthenticated(res: http.ServerResponse, method: string | undefined, body: unknown): void {
   if (method !== 'POST') {
-    sendJson(res, 403, { jsonrpc: '2.0', id: null, error: { code: -32001, message: new McpConnectionAuthenticationError().message } })
+    sendJson(res, 403, jsonRpcErrorResponse(null, -32001, new McpConnectionAuthenticationError().message))
     return
   }
   const messages = (Array.isArray(body) ? body : [body]) as Array<Partial<JSONRPCMessage> | null>
@@ -137,7 +137,7 @@ export function startMcpHttpServer(options: McpHttpServerOptions): Promise<McpHt
 
   async function openSession(client: string, proof: string, req: http.IncomingMessage, res: http.ServerResponse, body: unknown): Promise<void> {
     if (canAdmitSession(req, body) && !(await evictIfFull())) {
-      sendJson(res, 503, { jsonrpc: '2.0', id: null, error: { code: -32000, message: 'Too many active MCP sessions; retry after an in-flight call finishes' } })
+      sendJson(res, 503, jsonRpcErrorResponse(null, -32000, 'Too many active MCP sessions; retry after an in-flight call finishes'))
       return
     }
     const connection = createMcpConnectionContext({ client, proof })
@@ -153,8 +153,9 @@ export function startMcpHttpServer(options: McpHttpServerOptions): Promise<McpHt
         sessions.set(id, { transport, nomi, client, proof, lastSeen: Date.now(), probe })
         if (!probe) options.onClientConnected?.(client, typeof reportedName === 'string' ? reportedName : undefined)
       },
+      onsessionclosed: (id) => { sessions.delete(id) },
     })
-    // 会话关了（宿主发 DELETE、被挤掉、整个服务停）：SDK 中止这条会话上全部在途调用，这里只把账本里那条摘掉。
+    // SDK 仅在 DELETE 时调用 onsessionclosed，直接关闭 Server 也要释放会话。
     nomi.onClose(() => { if (sessionId) sessions.delete(sessionId) })
     const previousOnError = nomi.server.onerror
     nomi.server.onerror = (error) => {
@@ -174,14 +175,14 @@ export function startMcpHttpServer(options: McpHttpServerOptions): Promise<McpHt
     if (!validateHost(req, res) || !validateOrigin(req, res)) return
     const pathname = new URL(req.url ?? '/', 'http://127.0.0.1').pathname
     if (pathname !== MCP_HTTP_PATH) {
-      sendJson(res, 404, { jsonrpc: '2.0', id: null, error: { code: -32000, message: `Not found. Connect to ${MCP_HTTP_PATH}.` } })
+      sendJson(res, 404, jsonRpcErrorResponse(null, -32000, `Not found. Connect to ${MCP_HTTP_PATH}.`))
       return
     }
     let body: unknown
     if (req.method === 'POST') {
       const read = await readJsonBody(req)
       if (!read.ok) {
-        sendJson(res, read.status, { jsonrpc: '2.0', id: null, error: { code: read.status === 400 ? -32700 : -32000, message: read.message } })
+        sendJson(res, read.status, jsonRpcErrorResponse(null, read.status === 400 ? -32700 : -32000, read.message))
         return
       }
       body = read.value
@@ -203,7 +204,7 @@ export function startMcpHttpServer(options: McpHttpServerOptions): Promise<McpHt
       return
     }
     if (sessionId) {
-      sendJson(res, 404, { jsonrpc: '2.0', id: null, error: { code: -32001, message: 'Session not found. Reconnect to Nomi.' } })
+      sendJson(res, 404, jsonRpcErrorResponse(null, -32001, 'Session not found. Reconnect to Nomi.'))
       return
     }
     // 无 id 的 initialize 是通知，不能开会话。带 id 的坏帧仍交给 SDK 回错。
@@ -211,12 +212,12 @@ export function startMcpHttpServer(options: McpHttpServerOptions): Promise<McpHt
       await openSession(verified, proof, req, res, body)
       return
     }
-    sendJson(res, 400, { jsonrpc: '2.0', id: null, error: { code: -32000, message: 'Bad Request: No valid session ID provided. Initialize a session first.' } })
+    sendJson(res, 400, jsonRpcErrorResponse(null, -32000, 'Bad Request: No valid session ID provided. Initialize a session first.'))
   }
 
   const server = http.createServer((req, res) => {
     handle(req, res).catch(() => {
-      sendJson(res, 500, { jsonrpc: '2.0', id: null, error: { code: -32603, message: 'Nomi could not complete the request. Check the current state before retrying.' } })
+      sendJson(res, 500, jsonRpcErrorResponse(null, -32603, 'Nomi could not complete the request. Check the current state before retrying.'))
     })
   })
 
@@ -285,5 +286,6 @@ export function createLoopbackMcpHttpSession(deps: Readonly<{
     verifyClientGenerationConfirmation: generationConfirmation.verifyClientGenerationConfirmation,
     getLocale: deps.getLocale,
     onClientDetected: (name) => deps.onClientDetected?.(name),
+    onClientConnected: null,
   })
 }

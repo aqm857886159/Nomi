@@ -54,7 +54,7 @@ export function jumpSplitPoint(store: DirectorStore, direction: 'prev' | 'next')
   if (target !== null) seekTo(store, target)
 }
 
-export function selectedTimelineEntity(store: DirectorStore): TimelineEntity | null {
+function selectedTimelineEntity(store: DirectorStore): TimelineEntity | null {
   const state = store.getState()
   return state.findObject(state.selection.objectId) ?? state.findCamera(state.selection.cameraId) ?? null
 }

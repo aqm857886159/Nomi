@@ -7,7 +7,7 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 //   ② 没装的助手不出现在一键列表里，目录也不会被凭空建出来（此前 pi 是 stub 假项）；
 //   ③ 配置里的 NOMI_SETTINGS_DIR 指向一个已删除的 profile → 卡上说「配置需要更新」而不是绿灯，
 //      「升级接入」一键指回当前 profile（此前照样判绿，助手连上的是空白 Nomi）；
-//   ④ 「其他客户端 · 复制通用配置」进剪贴板的是**不带身份**的条目（此前带着 Claude Code 的签名）；
+//   ④ 「其他客户端 · 复制通用配置」进剪贴板的是独立签名的 generic 条目（此前带着 Claude Code 的签名）；
 //   ⑤ 「允许自动发起制作」开关就在客户端卡里，翻它改的是 automationPolicy.trustedHosts。
 //
 // 用法：node tests/ux/mcp-connection-truthfulness.walk.mjs [--shots-out=<dir>]
@@ -36,7 +36,7 @@ const cursorJson = path.join(testHome, '.cursor', 'mcp.json')
 const workbuddyDir = path.join(testHome, '.workbuddy')
 // 已有内容：别人的 server + Claude Code 自己的字段，必须原样保留。
 fs.writeFileSync(claudeJson, JSON.stringify({ oauthAccount: { keep: 'me' }, mcpServers: { other: { command: '/fixture/other' } } }, null, 2))
-fs.writeFileSync(codexToml, '[mcp_servers.other]\ncommand = "x"\n\n[projects."/Users/example"]\ntrust_level = "trusted"\n')
+fs.writeFileSync(codexToml, '[mcp_servers.other]\ncommand = "x"\n\n[projects."/opt/example"]\ntrust_level = "trusted"\n')
 const digest = (file) => (fs.existsSync(file) ? createHash('sha256').update(fs.readFileSync(file)).digest('hex') : 'absent')
 const digests = () => ({ claude: digest(claudeJson), codex: digest(codexToml), cursor: digest(cursorJson), workbuddy: fs.existsSync(workbuddyDir) })
 
@@ -90,13 +90,14 @@ try {
   assert.deepEqual(digests(), before, 'opening the MCP page must not write any host config')
   assert.equal(before.workbuddy, false, 'undetected client must not get a directory created')
 
-  // ④ 通用配置不带身份。
+  // ④ 通用配置只带自己的签名。
   await clickOrFail(panel.locator('[data-assistant-generic-copy]'), 'Copy generic configuration')
   await expect(panel.locator('[data-assistant-generic-copy]')).toHaveText(/已复制|Copied/)
   const generic = JSON.parse(await app.evaluate(({ clipboard }) => clipboard.readText()))
   assert.ok(generic.mcpServers?.nomi?.command, 'generic snippet must be an mcpServers.nomi entry')
-  assert.equal(generic.mcpServers.nomi.env.NOMI_MCP_CLIENT, undefined, 'generic snippet must carry no client identity')
-  assert.equal(generic.mcpServers.nomi.env.NOMI_MCP_CLIENT_PROOF, undefined, 'generic snippet must carry no client proof')
+  assert.equal(generic.mcpServers.nomi.env.NOMI_MCP_CLIENT, 'generic')
+  assert.ok(generic.mcpServers.nomi.env.NOMI_MCP_CLIENT_PROOF)
+  assert.ok(!(await trustedHosts(win)).includes('generic'))
   await snap(win, 'zh-light-02-generic-copied')
 
   // 接入 Claude Code（HOME 是临时目录，写的是临时文件）：别人的字段原样保留；⑤ 开关就在卡里。
@@ -106,6 +107,7 @@ try {
   assert.deepEqual(afterConnect.oauthAccount, { keep: 'me' })
   assert.deepEqual(afterConnect.mcpServers.other, { command: '/fixture/other' })
   assert.equal(afterConnect.mcpServers.nomi.env.NOMI_MCP_CLIENT, 'claude')
+  assert.ok(afterConnect.mcpServers.nomi.env.NOMI_MCP_CLIENT_PROOF !== generic.mcpServers.nomi.env.NOMI_MCP_CLIENT_PROOF)
   assert.equal(digest(codexToml), before.codex, 'connecting Claude Code must not touch the Codex config')
   const trustRow = panel.locator('[data-assistant-trust-row="claude"]')
   await expect(trustRow).toBeVisible()
@@ -177,7 +179,7 @@ try {
   const afterDisconnect = JSON.parse(fs.readFileSync(claudeJson, 'utf8'))
   assert.deepEqual(afterDisconnect, { oauthAccount: { keep: 'me' }, mcpServers: { other: { command: '/fixture/other' } } })
   assert.equal(fs.existsSync(workbuddyDir), false)
-  console.log('MCP CONNECTION TRUTHFULNESS WALK PASS: no writes on read, undetected client hidden, stale profile not green, generic snippet unsigned, trust switch inline')
+  console.log('MCP CONNECTION TRUTHFULNESS WALK PASS: no writes on read, undetected client hidden, stale profile not green, generic proof isolated, trust switch inline')
 } finally {
   if (launched) await launched.close()
   fs.rmSync(tempRoot, { recursive: true, force: true })

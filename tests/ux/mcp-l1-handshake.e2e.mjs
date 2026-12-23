@@ -9,10 +9,6 @@ import { fileURLToPath } from 'node:url'
 import { makeIsolatedDirs, spawnMcpStdioClient, parseToolResult } from './_mcpJourney.mjs'
 import { measureMcpToolsListPayload, measureMcpToolsListPayloadByLocale } from '../../scripts/mcp-payload.mjs'
 
-// 面收敛（surface-16-collapse）：拉分支时存在的 42 个 API 镜像塌成 15 个按对象归并的工具。nomi_intake_brief 从
-// MCP 目录移除（无外部 MCP 消费者，内部 capability 保留）。并线 main 后 **+4 个 M2 语义编辑工具**
-// （nomi_timeline_read/edit · nomi_export_job · nomi_media_query，main #16290f6e 收敛后新增的独立对象，原样保留、
-// 未并入 nomi_read/collapse，续裁见 PR body）→ 面数与 payload 不再手抄：随源码目录与棘轮 json 派生（ratchet 只减不增仍由 check:mcp-payload 守）。
 // 三个锚全部派生自真相源（手抄版三次被有意扩容撞红：#337 波、#360 slice-3；教训见
 // docs/fixes/2026-09-02-stale-hand-copied-surface-baseline.root-cause.json）：
 // 名单 ← 源码目录 MCP_TOOL_NAMES；只读表 ← catalog annotations.readOnlyHint；载荷 ← 棘轮 json（check:mcp-payload 单一真相）。
@@ -99,9 +95,9 @@ async function main() {
     for (const field of ['goal', 'audience', 'channel', 'tone', 'durationSeconds', 'sellingPoints']) {
       assert.deepEqual(tools.find(tool => tool.name === 'nomi_run_start').inputSchema.properties.brief.properties[field], runSchema.properties[field], `C51 production ${field} is the lane schema`)
     }
-    const { generationPlanInputSchema } = tsxRequire('../../electron/shared/agentCapabilities/generationPlanSchemas.ts', import.meta.url)
+    const { generationCreateMcpSchema } = tsxRequire('../../electron/capabilityCore/mcpGenerationToolCatalog.ts', import.meta.url)
     // newPlan 只对文稿方案有意义，外部宿主不发布（mcpGenerationToolCatalog.ts 同样 omit）。
-    const create = toPublishedJsonSchema(generationPlanInputSchema.options[1].omit({ operation: true, newPlan: true }))
+    const create = toPublishedJsonSchema(generationCreateMcpSchema)
     for (const [field, schema] of Object.entries(create.properties)) {
       assert.deepEqual(tools.find(tool => tool.name === 'nomi_operation_plan').inputSchema.properties[field], schema, `C51 generation ${field} is the lane schema`)
     }

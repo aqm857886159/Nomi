@@ -14,9 +14,9 @@ export type TimelineOperation =
   | Exclude<WireOperation, { kind: 'remove' }>
   | { kind: 'remove'; clipId?: string; clipIds?: readonly string[]; ripple?: boolean }
 
-export type TimelineDiagnosticSeverity = 'error' | 'warning'
+type TimelineDiagnosticSeverity = 'error' | 'warning'
 
-export type TimelineDiagnostic = {
+type TimelineDiagnostic = {
   code: string
   severity: TimelineDiagnosticSeverity
   path: string
@@ -29,7 +29,7 @@ export type TimelineValidationResult = {
   diagnostics: TimelineDiagnostic[]
 }
 
-export type TimelineDiffEntry = {
+type TimelineDiffEntry = {
   path: string
   before: unknown
   after: unknown

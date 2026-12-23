@@ -12,7 +12,7 @@ import { RAD_TO_DEG } from './vec3'
 
 import type { AiSceneSpec, AiSceneGroup } from '../../../../../../electron/shared/director/aiSceneSchema'
 
-export const AI_SCENE_MAX_ELEMENTS = 60
+const AI_SCENE_MAX_ELEMENTS = 60
 
 // LLM 给的类型名 → 几何体；V2 只有八种，多出的映射到最近似的
 const TYPE_ALIASES: Record<string, DirectorPrimitiveType> = {
@@ -70,7 +70,7 @@ function toVec3(value: [number, number, number] | undefined, fallback: number): 
   return { x: round2(value?.[0] ?? fallback), y: round2(value?.[1] ?? fallback), z: round2(value?.[2] ?? fallback) }
 }
 
-export type NormalizedAiElement = {
+type NormalizedAiElement = {
   name: string
   type: DirectorPrimitiveType
   position: Vec3

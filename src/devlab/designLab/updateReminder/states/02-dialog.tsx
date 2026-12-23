@@ -45,14 +45,14 @@ export const UPDATE_DIALOG_STATES: readonly LabState[] = [
   },
   {
     id: 'update-06-dialog-ready-zh',
-    name: '⑥ 下好了、没有任务在跑：稍后 · 重启以更新；不点也会在退出时装好（中文）',
+    name: '⑥ 下好了、没有任务在跑：稍后 · 立即重启体验新版；不点也会在退出时装好（中文）',
     source: SOURCE,
     coverage: 'component-only',
     render: () => <DialogStage locale={'zh-CN'} view="ready" version="0.23.0" />,
   },
   {
     id: 'update-06-dialog-ready-en',
-    name: '⑥ 下好了、没有任务在跑：稍后 · 重启以更新；不点也会在退出时装好（English）',
+    name: '⑥ 下好了、没有任务在跑：稍后 · 立即重启体验新版；不点也会在退出时装好（English）',
     source: SOURCE,
     coverage: 'component-only',
     render: () => <DialogStage locale={'en'} view="ready" version="0.23.0" />,
@@ -137,14 +137,14 @@ export const UPDATE_DIALOG_STATES: readonly LabState[] = [
   },
   {
     id: 'update-07-dialog-blocked-zh',
-    name: '⑦ 点「重启以更新」被主进程拒绝（有任务在跑、数量未知）：回到「有任务在跑，退出时自动装好」，只有「知道了」（中文）',
+    name: '⑦ 点「立即重启体验新版」被主进程拒绝（有任务在跑、数量未知）：回到「有任务在跑，退出时自动装好」，只有「知道了」（中文）',
     source: SOURCE,
     coverage: 'component-only',
     render: () => <DialogStage locale={'zh-CN'} view="ready" version="0.23.0" installBlocked />,
   },
   {
     id: 'update-07-dialog-blocked-en',
-    name: '⑦ 点「重启以更新」被主进程拒绝（有任务在跑、数量未知）：回到「有任务在跑，退出时自动装好」，只有「知道了」（English）',
+    name: '⑦ 点「立即重启体验新版」被主进程拒绝（有任务在跑、数量未知）：回到「有任务在跑，退出时自动装好」，只有「知道了」（English）',
     source: SOURCE,
     coverage: 'component-only',
     render: () => <DialogStage locale={'en'} view="ready" version="0.23.0" installBlocked />,

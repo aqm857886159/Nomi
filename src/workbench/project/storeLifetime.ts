@@ -19,7 +19,7 @@
  * - `view`：活到那个视图卸载。由组件自己的 effect 清理，不该住在全局 store 里（声明成它 = 一条待收的债）。
  * - `turn`：活到这一轮对话/操作结束。
  */
-export type StateLifetime = 'process' | 'window' | 'project' | 'view' | 'turn'
+type StateLifetime = 'process' | 'window' | 'project' | 'view' | 'turn'
 
 export type StoreLifetimeDeclaration = Readonly<{
   /** store 的导出名，与 `check:store-lifetime` 扫到的名字逐字相同。 */
@@ -47,9 +47,4 @@ export function declareStoreLifetime(declaration: StoreLifetimeDeclaration): Sto
 /** 注册表快照，供释放点与门岗自测读。 */
 export function storeLifetimeRegistry(): readonly StoreLifetimeDeclaration[] {
   return registry
-}
-
-/** 这个声明有没有 `project` 级字段——有就必须给得出 `releaseProject`。 */
-export function hasProjectScopedFields(declaration: StoreLifetimeDeclaration): boolean {
-  return Object.values(declaration.fields).includes('project')
 }

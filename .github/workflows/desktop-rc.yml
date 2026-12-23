@@ -21,7 +21,7 @@ concurrency:
 jobs:
   validate:
     runs-on: ubuntu-24.04
-    timeout-minutes: 75
+    timeout-minutes: 100
     env:
       RELEASE_VERSION: ${{ inputs.version }}
     outputs:
@@ -65,13 +65,43 @@ jobs:
         run: node scripts/check-price-snapshot-age.mjs
       - name: Repository gates
         run: pnpm run gates
+
+  # 单独构建同一提交，避免 gates 挤占旅程时间。七条旅程在同一 runner 串行执行并统一判定。
+  validate-journeys:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+          fetch-depth: 0
+      - name: Verify workflow ref matches dispatched commit
+        env:
+          WORKFLOW_REF: ${{ inputs.ref }}
+          WORKFLOW_SHA: ${{ github.sha }}
+          TRIGGER_REF: ${{ github.ref }}
+          TRIGGER_EVENT: ${{ github.event_name }}
+        run: node scripts/verify-workflow-ref.mjs
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.8.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: ./.github/actions/cache-external-downloads
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run build
       - name: Electron smoke journeys
+        id: smoke
+        continue-on-error: true
+        timeout-minutes: 20
         run: xvfb-run -a pnpm run test:e2e
       - name: Real user journey suite
+        id: journeys
+        continue-on-error: true
+        timeout-minutes: 20
         run: xvfb-run -a pnpm run test:journeys
-      # 一次收齐所有 release-critical 失败，再统一修复。不要恢复成一个 set -e 长链：
-      # Clip 红了也必须继续拿到 MCP 和性能证据；这些 Electron 旅程仍然串行，避免
-      # userData/端口/临时素材互相污染。末尾 summary 才是 validate 的结论。
       - name: Clip editing journey
         id: clip
         continue-on-error: true
@@ -105,6 +135,8 @@ jobs:
         env:
           CHAIN_LABEL: Release-critical feature journeys
           CHAIN: >-
+            smoke:${{ steps.smoke.outcome }}
+            journeys:${{ steps.journeys.outcome }}
             clip:${{ steps.clip.outcome }}
             production-mcp:${{ steps.production-mcp.outcome }}
             mcp-journey:${{ steps.mcp-journey.outcome }}
@@ -125,7 +157,7 @@ jobs:
           retention-days: 14
 
   macos:
-    needs: validate
+    needs: [validate, validate-journeys]
     runs-on: macos-26
     timeout-minutes: 40
     steps:
@@ -190,7 +222,7 @@ jobs:
           retention-days: 30
 
   windows:
-    needs: validate
+    needs: [validate, validate-journeys]
     runs-on: windows-2025
     timeout-minutes: 30
     steps:
@@ -255,7 +287,7 @@ jobs:
     uses: ./.github/workflows/win-installer.yml
 
   finalize:
-    needs: [validate, macos, windows, windows-installer]
+    needs: [validate, validate-journeys, macos, windows, windows-installer]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:

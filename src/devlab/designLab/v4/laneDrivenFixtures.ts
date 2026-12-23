@@ -23,7 +23,7 @@ import type { ToolReceipt } from '../../../workbench/ai/v4/agentPanelV4Types'
 
 /** 冻结时间戳（基线不能随钟走）。 */
 const AT = 1_757_154_000_000
-const TOOL = 'nomi_timeline_read'
+const TOOL = 'read_timeline'
 const CALL = 'call-timeline-1'
 /** 提问工具的名字。真正的那个由主进程 lane 接（C-1），这里只需要一个不是读时间轴的名字。 */
 const ASK_TOOL = 'nomi_ask_user'

@@ -7,8 +7,8 @@
 // 禁止各视图手抄散落的 kind 集合。
 import { isGenerationNodeKind, type GenerationNodeKind } from '../model/generationNodeKinds'
 
-export type NodeSurfaceStageMode = 'shared-stage' | 'canvas-only'
-export type NodeListDefaultRole = 'generation' | 'tool' | 'asset'
+type NodeSurfaceStageMode = 'shared-stage' | 'canvas-only'
+type NodeListDefaultRole = 'generation' | 'tool' | 'asset'
 
 export type NodeSurfaceContract = Readonly<{
   stageMode: NodeSurfaceStageMode

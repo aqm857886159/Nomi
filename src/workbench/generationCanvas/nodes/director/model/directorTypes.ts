@@ -63,7 +63,7 @@ export type BoneKeyframe = {
   hipsOffset?: Vec3
 }
 
-export type ActionClipType = 'action' | 'custom_pose'
+type ActionClipType = 'action' | 'custom_pose'
 
 export type ActionClip = {
   id: string
@@ -130,7 +130,7 @@ export type CloseupClip = {
 export type DirectorMeasuredBounds = { min: Vec3; max: Vec3 }
 
 // 空间实体共有的「时间轴身份」：有轨迹片段即进时间轴
-export type TimelineEntityFields = {
+type TimelineEntityFields = {
   motionTrajectory?: Waypoint[]
   trajectoryClips?: TrajectoryClip[]
   inTimeline?: boolean
@@ -171,8 +171,8 @@ export type DirectorObject = TimelineEntityFields & {
   lookAtTrackEnabled?: boolean
 }
 
-export type CameraLookAtType = 'none' | 'object' | 'coordinates'
-export type CameraRigType = 'none' | 'follow' | 'track_aim'
+type CameraLookAtType = 'none' | 'object' | 'coordinates'
+type CameraRigType = 'none' | 'follow' | 'track_aim'
 
 export type DirectorCamera = TimelineEntityFields & {
   id: string
@@ -253,7 +253,7 @@ export type DirectorAssetKind = 'model' | 'splat' | 'panorama' | 'scene'
 export const DIRECTOR_ASSET_KINDS: readonly DirectorAssetKind[] = ['model', 'splat', 'panorama', 'scene']
 export type DirectorAssetFolder = { id: string; name: string; parentId: string | null }
 export type DirectorAssetItem = { id: string; name: string; kind: DirectorAssetKind; url: string; folderId: string | null; createdAt: number; sizeBytes?: number }
-export type DirectorAssetLibrary = { folders: DirectorAssetFolder[]; items: DirectorAssetItem[] }
+type DirectorAssetLibrary = { folders: DirectorAssetFolder[]; items: DirectorAssetItem[] }
 // 画布连线带进来的引用（全景节点 / 资产节点的泼溅或模型文件）：只读，不入工程，随连线增减
 export type DirectorLinkedAsset = { id: string; name: string; kind: Exclude<DirectorAssetKind, 'scene'>; url: string }
 

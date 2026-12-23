@@ -165,6 +165,7 @@ function TimelineClip({ clip, transitionLaneRows = 0 }: TimelineClipProps): JSX.
         endFrame: clip.endFrame,
       }
       const draggedLen = Math.max(1, dragged.endFrame - dragged.startFrame)
+      const baseTimeline = store.timeline
       let captured: symbol | undefined
 
       setIsDragging(true)
@@ -212,8 +213,8 @@ function TimelineClip({ clip, transitionLaneRows = 0 }: TimelineClipProps): JSX.
             for (const origin of origins) positions[origin.id] = Math.max(0, origin.startFrame + delta)
             useWorkbenchStore.getState().moveTimelineClips(positions, { commit: false })
           } else {
-            // 单片：合法落位（撞了滑入最近空位，不弹回）
-            useWorkbenchStore.getState().moveTimelineClip(clip.id, desiredStart, { commit: false })
+            // 单片：从手势起点出发按序插入（落空位原样放下；压到别的片段 / 越过片尾就插进顺序位置）
+            useWorkbenchStore.getState().dragTimelineClipTo(baseTimeline, clip.id, desiredStart)
           }
         },
         // 松手落盘一次（commit:true）

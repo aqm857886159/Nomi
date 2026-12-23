@@ -8,7 +8,7 @@ import i18n from '../../i18n'
 // E.2C-14: NodeRenderKind 系统。
 // 每个分类有 defaultNodeRenderKind，新建节点默认走该 kind 的 React 组件。
 // 5 个 kind 对应 5 个分类的默认渲染样式；后续可扩展到节点级 override。
-export const NODE_RENDER_KINDS = [
+const NODE_RENDER_KINDS = [
   'shot-frame', // 分镜默认：图像 + 内嵌 composer + 编号
   'character-card', // 角色默认：缩略图 + 名字 + 设定
   'scene-card', // 场景默认：环境图 + 名字 + 关联角色
@@ -91,13 +91,12 @@ export const BUILTIN_CATEGORIES: ProjectCategory[] = [
 ]
 
 export const DEFAULT_CATEGORY_ID: BuiltinCategoryId = 'shots'
-export const FALLBACK_CATEGORY_ID: BuiltinCategoryId = 'shots'
 
 const tablerIconNameSchema = z.enum(['IconLayoutRows', 'IconUser', 'IconPhoto', 'IconBox', 'IconChartBar', 'IconTag'])
 
 /** 自定义顶层分类的默认外观：通用图标 + 通用「分镜帧」节点样式（用户已拍板：通用第一）。 */
-export const CUSTOM_CATEGORY_ICON_NAME: TablerIconName = 'IconTag'
-export const CUSTOM_CATEGORY_RENDER_KIND: NodeRenderKind = 'shot-frame'
+const CUSTOM_CATEGORY_ICON_NAME: TablerIconName = 'IconTag'
+const CUSTOM_CATEGORY_RENDER_KIND: NodeRenderKind = 'shot-frame'
 
 /** 生成不与现有 id 冲突的自定义分类 id。 */
 export function createCustomCategoryId(existingIds: readonly string[]): string {

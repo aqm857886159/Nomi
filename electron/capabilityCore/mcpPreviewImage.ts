@@ -9,7 +9,7 @@
 // 空图 / 超顶 / 视频无 poster）一律优雅省略（返回 null），绝不塞超大 payload、绝不做视频抽帧。
 
 /** nativeImage 的最小面（只用到这几个 API）。真实注入 electron.nativeImage。 */
-export type ThumbnailImage = {
+type ThumbnailImage = {
   isEmpty(): boolean
   getSize(): { width: number; height: number }
   resize(options: { width?: number; height?: number; quality?: string }): ThumbnailImage

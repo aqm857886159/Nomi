@@ -7,7 +7,7 @@
 //     写经 GUI 网关（不撞正在编辑的工程，所见即所得）、付费生成弹应用内实时确认卡。
 //   · 没开 → 进程内 dispatch（磁盘网关，本进程是唯一写者，安全）。付费经 elicitation 真人确认后铸令牌放行。
 // 取代旧 scripts/nomi-mcp.mjs + scripts/lib/nomiClient.mjs 的 MCP 路径：无 node 依赖、入口在包内永远存在（P1）。
-import { isE2eSyntheticCredentialStorage } from '../shared/productionRunE2eFixtureGate'
+import { enableE2ePlainTextEncryption, isE2eSyntheticCredentialStorage } from '../shared/productionRunE2eFixtureGate'
 import { app, safeStorage, session } from 'electron'
 import { StdioServerTransport } from '@modelcontextprotocol/server/stdio'
 import { createNomiMcpServer, MCP_REQUEST_SIGNAL, type McpInvokeOptions } from './mcpProtocol'
@@ -41,7 +41,7 @@ import { installCatalogRowLookup } from './modelSpecRead'
 import type { McpConnectionContext } from './mcpConnectionContext'
 import { createMcpStdioProjectSessionRouter } from './mcpStdioProjectSessionRouter'
 import { createProductionMcpStdioProjectSessionBinding } from './mcpStdioProjectSessionBinding'
-import { callMcpLoopbackRpc, createLoopbackGenerationConfirmation, createStdioClientGateVerifier } from './mcpLoopbackRpcCall'
+import { callMcpLoopbackRpc, createLoopbackClientConnected, createLoopbackGenerationConfirmation, createStdioClientGateVerifier } from './mcpLoopbackRpcCall'
 import { createHeadlessCanvasReadExecutionRuntime, type CanvasReadExecutionRuntime } from './canvasReadExecutionRuntime'
 import { createMcpCanvasReadTransportAdapter } from './canvasReadTransportAdapters'
 import type { VerifiedProjectSessionBinding } from './projectSessionRuntime'
@@ -204,7 +204,7 @@ async function invoke(
 /** 启动 stdio JSON-RPC server。main.ts 在 NOMI_MCP_STDIO 模式的 app.whenReady 后调；不开窗、不抢单实例锁。 */
 export async function startMcpStdioServer(authorities: McpStdioServerOptions = {}): Promise<void> {
   if (isE2eSyntheticCredentialStorage() && process.platform === 'linux') {
-    safeStorage.setUsePlainTextEncryption(true)
+    enableE2ePlainTextEncryption(app, safeStorage)
   }
   const defaultAuthorities = createDefaultAuthorities()
   const projectRevisionResolver = authorities.projectRevisionResolver ?? defaultAuthorities.projectRevisionResolver!
@@ -318,11 +318,12 @@ export async function startMcpStdioServer(authorities: McpStdioServerOptions = {
     projectSession(),
     canvasReadExecutionRuntime,
   )
+  const rpcIfOpen = (method: string, params: Record<string, unknown>) => {
+    const instance = readLiveInstance(currentLibrary())
+    return instance ? callViaRpc(instance, method, params, projectSession().connection) : undefined
+  }
   const generationConfirmation = createLoopbackGenerationConfirmation({
-    rpcIfOpen: (method, params) => {
-      const instance = readLiveInstance(currentLibrary())
-      return instance ? callViaRpc(instance, method, params, projectSession().connection) : undefined
-    },
+    rpcIfOpen,
     authenticatedClient: () => projectSession().connection.authenticatedClient,
   })
   const inProcessGateAnswers = authorities.approvalReceiptAuthority && approvalReceiptAuthority
@@ -359,6 +360,7 @@ export async function startMcpStdioServer(authorities: McpStdioServerOptions = {
     isAppOpen: () => Boolean(readLiveInstance(currentLibrary())),
     getAuthenticatedClient: () => projectSession().connection.authenticatedClient,
     onClientDetected: (name) => { recordDetectedMcpClient(name) },
+    onClientConnected: createLoopbackClientConnected(rpcIfOpen),
     // GUI 开着时回环交主进程；headless 无窗口时用本进程权威验证客户端确认并铸收据。
     confirmGenerationInNomi: generationConfirmation.confirmGenerationInNomi,
     verifyClientGenerationConfirmation,

@@ -175,7 +175,7 @@ export type PromotionJournalState = {
 };
 
 /**
- * 本机 ComfyUI 认证真正要用的三样运行时能力。**必填，不许 optional**：
+ * 本机 ComfyUI 认证真正要用的两样运行时能力。**必填，不许 optional**：
  * 2026-09-11 真机矩阵实锤，它们一旦缺席，`certifyComfy` 照样挂得上去，
  * 「有没有这个能力」的检查全过，真调用才在闭包里炸、还被 catch 洗成
  * `certification_unavailable` —— 整条 ComfyUI 接入链必炸且静默（R28）。
@@ -185,6 +185,4 @@ export type ComfyCertificationRuntime = {
   /** Canonical native ComfyUI candidate runner. Supplied by both GUI and stdio. */
   runTask: RunTaskFn;
   fetchTaskResult: FetchTaskResultFn;
-  /** Main-process spend authority used after the integration receipt is consumed. */
-  mintSpendGrant: (nodeIds: string[], maxAttemptsPerNode?: number) => string;
 };

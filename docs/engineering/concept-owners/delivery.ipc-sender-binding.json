@@ -1,0 +1,24 @@
+{
+  "name": "主进程 IPC 发送方校验的静态检查",
+  "subject": "delivery.ipc-sender-binding",
+  "lifecycle": "delivery",
+  "authority_kind": "gateway",
+  "trust_domain": "tooling",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "scripts/check-ipc-sender-binding.mjs",
+    "symbol": "scanFile"
+  },
+  "write_api": [
+    {
+      "path": "scripts/check-ipc-sender-binding.mjs",
+      "symbol": "scanFile"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "scripts/check-ipc-sender-binding.test.mjs",
+  "allowed_consumers": [],
+  "since": "2026-12-20",
+  "notes": "check:ipc-sender-binding 逐项检查 ipcMain.handle 和 ipcMain.on 注册处是否校验发送方，并标记在 ipcMain.on 中直接调用会抛异常的守卫。"
+}

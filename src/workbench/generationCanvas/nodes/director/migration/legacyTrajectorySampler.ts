@@ -46,7 +46,7 @@ function catmullSegment(base: THREE.CatmullRomCurve3, segmentIndex: number, segm
   return new THREE.CatmullRomCurve3(samples, false, 'catmullrom', 0.5)
 }
 
-export function buildLegacyCurve(trajectory: LegacyTrajectory): THREE.Curve<THREE.Vector3> | null {
+function buildLegacyCurve(trajectory: LegacyTrajectory): THREE.Curve<THREE.Vector3> | null {
   if (trajectory.points.length < 2) return null
   const points = trajectory.points.map((point) => toVector(point.position))
   const controls = controlMap(trajectory)
@@ -80,7 +80,7 @@ function pointTimeRatio(trajectory: LegacyTrajectory, pointIndex: number): numbe
 }
 
 // 路标自带的 timeRatio（节奏）→ 曲线参数（V1 remapTrajectoryTimeRatio）
-export function remapLegacyTimeRatio(trajectory: LegacyTrajectory, ratio: number): number {
+function remapLegacyTimeRatio(trajectory: LegacyTrajectory, ratio: number): number {
   const pointCount = trajectory.points.length
   if (pointCount < 2) return clampRatio(ratio)
   const normalized = trajectory.closed ? wrapRatio(ratio) : clampRatio(ratio)

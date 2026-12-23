@@ -40,6 +40,7 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { ACCEPTANCE_VIEWPORT, launchNomiApp, seedSavedFixtureCredentials } from './_launchApp.mjs'
 import { clickOrFail, expectAbsent, expectVisible, proveProbe, screenshotSettled } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
+import { sendTooltipLines } from './_sendTooltip.mjs'
 import { addCanvasNode, newProjectEntry, switchWorkspace } from './_shell.mjs'
 import { panCanvasUntilInside } from './_canvasHit.mjs'
 import { require as tsxRequire } from 'tsx/cjs/api'
@@ -84,7 +85,8 @@ server.listen(0, '127.0.0.1')
 await once(server, 'listening')
 const origin = `http://127.0.0.1:${server.address().port}`
 const credits = (usd) => String(Math.round(usd * 10 * 100) / 100)
-const approxCredits = (_locale, usd) => credits(usd)
+// 键上的估价一律带「≈」（用户 12-20 拍板：积分纯数字看着像实扣）；上限 / 下限另印 ≤ / ≥。悬停那一句里的数不带记号，用 credits()。
+const approxCredits = (_locale, usd) => `≈${credits(usd)}`
 const usdText = (usd) => `$${Math.round(usd * 1000) / 1000}`
 const nonGet = () => calls.filter((call) => call.method !== 'GET').length
 const priceReads = () => calls.filter((call) => call.path.startsWith('/api/pricing')).length
@@ -222,14 +224,9 @@ try {
         const tip = win.locator('[data-send-cost-hover]').first()
         await expect(tip, 'board:ModelSurfaces/cost.hover').toBeVisible({ timeout: stationTimeout() })
         hoverShown = await proveProbe(tip, 'hover sentence is shown')
-        // 共用提示组件（Radix）在内容里另放一份只给读屏的副本（role="tooltip"，视觉隐藏）：只读眼睛看得到的那份。
-        const text = (await tip.evaluate((el) => {
-          const copy = el.cloneNode(true)
-          for (const hidden of copy.querySelectorAll('[role="tooltip"]')) hidden.remove()
-          return copy.textContent ?? ''
-        })).replace(/\s+/g, ' ').trim()
-        const screenReader = (await tip.locator('[role="tooltip"]').allTextContents()).join(' ').replace(/\s+/g, ' ').trim()
-        assert(!screenReader || screenReader === text, `screen-reader copy says the same sentence: ${screenReader}`)
+        await expect(tip).toHaveRole('tooltip')
+        const text = (await tip.evaluate(sendTooltipLines)).join(' ')
+        await expect(tip).toHaveAccessibleName(text)
         return { tip, text }
       }
       const leave = async () => {
@@ -315,7 +312,7 @@ try {
         await win.waitForTimeout(400)
         const frames = await stopRecording(win)
         const values = frames.map((frame) => frame.value)
-        assert(!values.some((value) => /^0([.,]0+)?$/.test(value)), `no 0 flashed: ${values}`)
+        assert(!values.some((value) => /^[≈≥≤]?0([.,]0+)?$/.test(value)), `no 0 flashed: ${values}`)
         const firstNew = values.indexOf(expected)
         assert(values.slice(firstNew).every((value) => value === expected), `old value never returns after the new one: ${values}`)
         assert(values.every((value) => [before, expected, 'arrow'].includes(value)), `only old / new / arrow while updating: ${values}`)
@@ -335,10 +332,10 @@ try {
       const refPicker = win.locator('[data-testid="asset-picker"]').first()
       await expectVisible(refPicker, 'reference picker')
       await refPicker.locator('input[type="file"]').setInputFiles(path.resolve('resources/onboarding-demo/shot-5.jpg'))
-      await expect(pill, 'board:ModelSurfaces/cost.send-pill').toHaveText(`≥${approxCredits(locale, s25)}`, { timeout: stationTimeout() })
+      await expect(pill, 'board:ModelSurfaces/cost.send-pill').toHaveText(`≥${credits(s25)}`, { timeout: stationTimeout() })
       await win.keyboard.press('Escape')
       const lowerHover = await hoverText()
-      assert(lowerHover.text.includes(approxCredits(locale, s25)), `lower-bound hover carries the number: ${lowerHover.text}`)
+      assert(lowerHover.text.includes(credits(s25)), `lower-bound hover carries the number: ${lowerHover.text}`)
       assert(lowerHover.text.endsWith(asOfSentence(locale)), `lower-bound hover ends with the price-list date: ${lowerHover.text}`)
       assert(!lowerHover.text.includes(uiText(locale, 'generationCommon.composer.sendCost.unknownPill')), 'lower-bound is not "unknown"')
       await frame('lower-bound-hover')
@@ -353,7 +350,7 @@ try {
       await expect(pill, 'board:ModelSurfaces/cost.send-pill').toHaveText(approxCredits(locale, s25), { timeout: stationTimeout() })
       // c. 4K 只按预扣档粗估。d. 分档模型按档案默认 pro、5 秒、无声计。
       const checkRough = async (amount, basisKey, label) => {
-        const text = `≈${approxCredits(locale, amount)}`
+        const text = approxCredits(locale, amount)
         await expect(pill, 'board:ModelSurfaces/cost.send-pill').toHaveText(text, { timeout: stationTimeout() })
         await expect(pillGroup.locator('svg.tabler-icon-coin')).toHaveCount(1)
         const hover = await hoverText()

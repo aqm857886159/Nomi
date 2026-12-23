@@ -1,0 +1,66 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-20-artboard-changed",
+  "problem_type": "拍板文件归属按目录推断",
+  "symptom": "#1924#issuecomment-7871315049：改一张板的源图，同目录无关板也要重新确认。首轮修复又漏掉已拍板的拼页源文件，改一格布局仍触发整幅画布的板。",
+  "direct_cause": "目录全收把相邻板绑在一起。首轮只跟踪可从预览猜到的文件名，未记录改名、拼页、生成物与跨目录 cells，过滤了画布引用却仍比较整份索引。",
+  "class_root": "设计清单缺少从逻辑画板到归档文件的明确映射。取证时混淆了布局归属和嵌入依赖，验收夹具也没有逐板核对真实归档。",
+  "context": { "kind": "not-context-related" },
+  "affected_population": ["以 Git 提交核对板合同的实现线和协调会话"],
+  "scope_paths": ["scripts/lib/prEvidenceInputs.mjs", "scripts/lib/coordApprovals.mjs"],
+  "entry_points": ["PR Body、推送与合并前扫描", "coord-approve --board"],
+  "external_sources": [],
+  "internal_only_reason": "归属由仓库的板清单、历史命名和提交里的静态引用决定。",
+  "invariants": ["协调签发与合并核验必须覆盖每份已批准的源图、预览和静态依赖，增删和内容变化同样有效。", "修改共享索引中一个画板的标题或布局只改变直接认领方的批准指纹。修改共用的源文件则所有实际引用方都要确认。"],
+  "invariant_owner_layer": {
+    "layer": "scripts/lib/prEvidenceInputs.mjs",
+    "tests": ["scripts/gates-evidence-approvals.node-test.mjs"]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-19",
+  "doors": [
+    { "kind": "read", "path": "scripts/coord-approve.mjs", "symbol": "boardsAtHead" },
+    { "kind": "read", "path": "scripts/coord-approve.mjs", "symbol": "boardApprovalSubject" },
+    { "kind": "read", "path": "scripts/lib/prEvidenceInputs.mjs", "symbol": "boardsAtHead" },
+    { "kind": "read", "path": "scripts/merge-preflight.mjs", "symbol": "boardsAtHead" },
+    { "kind": "read", "path": "scripts/pr-body-criteria.mjs", "symbol": "boardApprovalSubject" }
+  ],
+  "door_reduction": { "before": 5, "after": 5, "why_not": "取证、判定与签发各有调用方，均经同一份按板取证逻辑。" },
+  "generality_proof": "base 和 head 独立从清单取直接归属，用同一份归属投影索引，再沿本地静态引用取依赖。拼页中的缩写、生成器和改名文件由清单声明，布局不会随 dc-import 扩散。",
+  "shared_boundaries": [
+    { "path": "scripts/lib/prEvidenceInputs.mjs", "symbol": "boardsAtHead", "responsibility": "只从指定提交生成各板的文件指纹。" },
+    { "path": "scripts/lib/coordApprovals.mjs", "symbol": "collectArtboardBlobs", "responsibility": "收集本板的文件对象 ID，布局索引只计本板条目和相对顺序的规范化摘要。" }
+  ],
+  "same_class_entry_points": [
+    { "path": "scripts/coord-approve.mjs", "entry_point": "buildApproval", "disposition": "enforced", "evidence": "签发用 boardsAtHead 和 boardApprovalSubject。" },
+    { "path": "scripts/merge-preflight.mjs", "entry_point": "boardsAtHead", "disposition": "enforced", "evidence": "合并前按 forkSha、headSha 取同形证据交给 checkBoardContracts。" }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "新旧清单都能共享目录和实际文件。",
+    "same_class_scan": [
+      "git grep boardsAtHead 与 boardApprovalSubject 核对签发和判定入口。2026-10-08 的 Chrome、Library 分用预览，2026-12-11-site-pages 的 SiteTopbar、SiteCalculator 共用 Main.dc.html。",
+      "逐一核对 79 份清单。b3cdc0e84 下 ComposerB3 漏掉 13 格，ShotTableNode 漏掉 5 格，2026-10-24 的 19 个布局条目逐次改动误触发旁板 133 次。",
+      "只读对比 939355738、b3cdc0e84 与补录后清单，板与文件的归属数依次为 1047、329、406。原有 312 个不同的 HTML/SVG 中保留 310 个，2026-10-23/source 下 Main.dc.html（00）与 Z-compare.dc.html（Z）在 NodePointer.sourceBoundary 明确排除。",
+      "按 expectedArtboards 的独立归属逐文件改动内存副本，376 组触发，797 组保持不变。再逐条改动 21 份布局索引的坐标和标题，207 组触发，174 组保持不变。artboardChanged、needsApproval 和签名均与预期一致。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "scripts/lib/prEvidenceInputs.mjs",
+    "invariant": "每张板的证据只含本板直接认领的布局切片和可达文件。",
+    "failure_mode": "删除目标会从本板集合消失，越界引用不能读到目录外文件。",
+    "exception_policy": "none",
+    "strategy": "清单 artboardFiles 记录不规则映射。签发与核验共用按板取证，仓库回归独立核对各板的精确文件集合。",
+    "artifacts": ["scripts/lib/prEvidenceInputs.mjs", "scripts/lib/coordApprovals.mjs"]
+  },
+  "regression_tests": ["scripts/gates-evidence-approvals.node-test.mjs"],
+  "class_regression_tests": ["scripts/gates-evidence-approvals.node-test.mjs"],
+  "legacy_paths": { "status": "not-applicable", "removed_paths": [], "rationale": "在原有 scripts/lib/prEvidenceInputs.mjs 内改写取证逻辑，保留该文件与调用入口，没有删除文件。" },
+  "dependency_lifecycle": { "decision": "not-applicable", "rationale": "PR Body 只用 Node 内置模块，归属规则由本仓库决定。", "exit_criteria": [] },
+  "migration": "在 10 份历史清单补录 artboardFiles，保留原审批白名单。这 10 份清单合并前须协调确认，另 69 份清单在同一取证规则下无变动。",
+  "residual_risks": ["静态取证不执行生成脚本，新增生成物需在清单声明。复查日重跑 gates-evidence-approvals.node-test.mjs，预期漏收及误收均为零，任一不符即重开。"]
+}

@@ -9,7 +9,13 @@ import { SceneObjectsTab } from './side/SceneObjectsTab'
 import { PlacementHud } from './viewport/ViewportOverlays'
 
 // 服务端渲染只读 store 的初始快照；这里让订阅直接读现值，才能在同一个 store 上先选中、再渲染
-vi.mock('zustand', () => ({ useStore: (api: { getState: () => unknown }, selector: (state: unknown) => unknown) => selector(api.getState()) }))
+vi.mock('zustand', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('zustand')>()
+  return {
+    ...actual,
+    useStore: (api: { getState: () => unknown }, selector: (state: unknown) => unknown) => selector(api.getState()),
+  }
+})
 const locale = vi.hoisted(() => ({ dict: {} as Record<string, unknown> }))
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({

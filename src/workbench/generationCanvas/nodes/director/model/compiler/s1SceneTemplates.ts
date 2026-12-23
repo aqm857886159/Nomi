@@ -7,7 +7,7 @@ type Size = { x: number; y: number; z: number }
 const GROUND_THICKNESS = 0.05
 
 /** 模板里的一件东西：渲染对象 + 舞台种类（种类决定它在舞台上的角色，见 directorStage）。 */
-export type TemplatePart = { object: DirectorObject; kind: DirectorStageKind }
+type TemplatePart = { object: DirectorObject; kind: DirectorStageKind }
 /**
  * 命名站位（借 FilmAgent 的离散站位结构，站位由我们按每个模板手标）：id = `<模板件 id>#<名>`。
  * stand = 演员站的点；set = 家具 / 布景件靠里放的点（不挡镜头那一侧）。facing 是站在这里默认朝哪（yaw 度，0 = +Z 朝观众）。
@@ -97,4 +97,3 @@ export function buildS1Template(template: Template): S1TemplateSpec {
   }
 }
 
-export type S1Template = Template

@@ -6,7 +6,7 @@ import { findPriceMentions, pageText, priceBlockProblems } from '../../scripts/c
 import { tagAttributes } from '../../scripts/marketing/html-scan.mjs'
 import { formatExpiry, groupQrExpiredForBuild } from '../../scripts/marketing/community-qr.mjs'
 import { contentByLocale, shared } from '../../scripts/marketing/content.mjs'
-import { PRICE_NOTES } from '../../scripts/marketing/prices.mjs'
+import { PRICE_ESTIMATE_LABELS, PRICE_NOTES } from '../../scripts/marketing/prices.mjs'
 import { serifSubset } from '../../scripts/marketing/shell.mjs'
 import { renderHomepage } from '../../scripts/marketing/template.mjs'
 
@@ -125,7 +125,7 @@ for (const [locale, html] of [['zh-CN', zh], ['en', en]]) {
   // 宣传片位：海报（结尾画面）一直在，预加载的就是它；片子文件进了仓库才出对应的循环底片 / 播放键，没进就只放海报、不报错。
   const posterSrc = `/assets/home-2026-12-07/poster-${locale === 'en' ? 'en' : 'zh'}.webp`
   expect(html.includes(`<link rel="preload" as="image" href="${posterSrc}" fetchpriority="high" />`), 'the head preloads the film-slot poster')
-  expect(new RegExp(`<div class="film-frame" data-film-frame><img src="${posterSrc}" alt="[^"]+" width="1600" height="900" fetchpriority="high"`).test(html), 'the film slot shows the poster with its intrinsic size')
+  expect(new RegExp(`<div class="film-frame" data-film-frame data-board="home.film-live-demo" data-live-demo="[^"]+" data-live-demo-title="[^"]+"><img src="${posterSrc}" alt="[^"]+" width="1600" height="900" fetchpriority="high"`).test(html), 'the film slot shows the poster with its intrinsic size')
   const localFilm = shared.promoFilm[locale]
   const localLoop = shared.promoLoop[locale]
   const filmOnDisk = Boolean(localFilm) && fs.existsSync(path.join(root, 'marketing', localFilm))
@@ -137,7 +137,7 @@ for (const [locale, html] of [['zh-CN', zh], ['en', en]]) {
 
   // 价格：只有 prices.mjs 那张对照表能写价（D-1207-site-style-a），表里带核对日期和「金额为预估」；块外一个报价都没有。
   expect((html.match(/data-price-table/g) || []).length === 1, 'one price table on the homepage')
-  expect(html.includes(PRICE_NOTES[locale]), 'the price table carries the checked date and the estimate note')
+  expect(html.includes(PRICE_NOTES[locale]) && html.includes(PRICE_ESTIMATE_LABELS[locale]), 'the price table carries the source + checked date once and marks the amount column as an estimate')
   expect(priceBlockProblems(html).length === 0, `price table is clean: ${priceBlockProblems(html).join('; ')}`)
   expect(findPriceMentions(pageText(html)).length === 0, 'no price outside the price table')
   expect(/<td class="price-official"><s>\$[\d.]+<\/s><\/td>/.test(html), 'the official price is struck through')
@@ -155,7 +155,7 @@ for (const [locale, html] of [['zh-CN', zh], ['en', en]]) {
   expect((html.match(/data-mac-install-guide/g) || []).length === 2, 'dialog and no-JS fallback explain macOS first launch')
   expect(html.includes('xattr -dr com.apple.quarantine "/Applications/Nomi.app"'), 'macOS damaged-app recovery uses the scoped quarantine command')
   expect(!html.includes('spctl --master-disable'), 'macOS guidance never disables Gatekeeper globally')
-  expect((html.match(/data-download-nomi href="#download-options"/g) || []).length === 4, 'nav, hero, demo Open-in-Nomi and download-band buttons use the in-page fallback')
+  expect((html.match(/data-download-nomi href="#download-options"/g) || []).length === 3, 'nav, hero and download-band buttons use the in-page fallback')
   expect((html.match(/data-direct-download href=/g) || []).length === 6, 'dialog and no-JS fallback both expose three direct installers')
   expect(!/<a[^>]+href="https:\/\/github\.com\/aqm857886159\/Nomi\/releases\/latest"/.test(html), 'no download button links to the Releases listing')
   for (const installer of ['Nomi-windows-setup.exe', 'Nomi-mac-arm64.dmg', 'Nomi-mac-intel.dmg']) {
@@ -174,9 +174,10 @@ for (const [locale, html] of [['zh-CN', zh], ['en', en]]) {
   expect(!html.includes('data-open-dialog="group'), 'community QR does not require a dialog trigger')
   expect(!/qr-content|微信截图|7 天内/.test(html), 'no WeChat screenshot leftovers on the page')
   expect(html.includes('<link rel="icon" type="image/svg+xml" href="/assets/nomi-logo.svg" />'), 'official Nomi mark stays the favicon')
-  // 03 好用：轻量零花费可交互画布演示（三个真实镜头节点、模型选择、预估花费胶囊、引导在 Nomi 中打开）+ 页脚教程链接。
-  expect(html.includes('data-demo-canvas') && (html.match(/<button class="demo-node/g) || []).length === 3, 'interactive canvas demo renders three shot nodes')
-  expect(html.includes('data-demo-model') && html.includes('data-demo-capsule') && html.includes('data-demo-generate') && html.includes('data-demo-open-nomi'), 'interactive canvas demo includes model selector, cost capsule, generate CTA and Open-in-Nomi guidance')
+  // 宣传片位与 03 段：真实 Nomi 页面的活演示（build:site 现打包；入口与演示 id 由 check-site-live-demos 守），框里的图就是海报。
+  expect(/<div class="film-frame" data-film-frame data-board="home.film-live-demo" data-live-demo="\/assets\/demo\/site-demo\.html\?demo=canvas-tour&amp;lang=(?:zh|en)&amp;scheme=dark/.test(html), 'the film slot carries the live canvas demo over its poster')
+  expect(/<figure class="flow-shot live-slot" data-board="home.flow-live-demo" data-live-demo="\/assets\/demo\/site-demo\.html\?demo=list-view&amp;/.test(html), 'section 03 carries the live list-view demo over its still')
+  expect(!/data-demo-canvas|class="demo-/.test(html), 'the hand-built fake canvas is gone')
   expect(html.includes(`href="${locale === 'en' ? '/en/docs' : '/docs'}"`), 'footer links to docs')
   expect(!html.includes('AI 剪辑') && !html.includes('AI editing.'), 'community copy dropped the retired AI-editing narrative')
   expect(html.includes(`macOS ${macFloor}+`), `macOS minimum version matches what Electron ${electronMajor} requires`)
@@ -221,7 +222,7 @@ const macFirstOpen = [
 ]
 for (const { locale, home, quickstart, names, monterey, rightClick } of macFirstOpen) {
   const guides = [...home.matchAll(/<section class="mac-install-guide" data-mac-install-guide>([\s\S]*?)<\/section>/g)].map((match) => match[1])
-  const tip = /<p class="tip">([\s\S]*?)<\/p>/.exec(quickstart)?.[1] ?? ''
+  const tip = (quickstart.match(/<p class="note"[^>]*>[\s\S]*?<\/p>/g) ?? []).find((item) => names.every((name) => item.includes(name))) ?? ''
   expect(guides.length === 2, `${locale} macOS guide renders in the dialog and the no-JS fallback`)
   for (const [where, text] of [...guides.map((guide) => ['guide', guide]), ['quickstart tip', tip]]) {
     expect(names.every((name) => text.includes(name)), `${locale} ${where} sends a blocked first launch to ${names.join(' → ')}`)

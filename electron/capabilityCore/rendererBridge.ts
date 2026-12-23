@@ -19,7 +19,7 @@ import { ipcMain, type WebContents } from 'electron'
 import { assertTrustedFireAndForget, assertTrustedSender } from '../ipcSenderGuard'
 import { logWarn } from '../logging/logger'
 
-export const CAPABILITY_APPLY_CHANNEL = 'nomi:capability:apply'
+const CAPABILITY_APPLY_CHANNEL = 'nomi:capability:apply'
 export const CAPABILITY_APPLY_REPLY_CHANNEL = 'nomi:capability:apply-reply'
 /**
  * preload 挂上 / 摘掉 apply 处理器时发，payload `{ ready: boolean }`。
@@ -34,7 +34,7 @@ export class RendererUnavailableError extends Error {
   }
 }
 
-export class RendererApplyError extends Error {
+class RendererApplyError extends Error {
   constructor(message: string) {
     super(message)
     this.name = 'RendererApplyError'

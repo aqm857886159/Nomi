@@ -1,6 +1,7 @@
 import type { ModelParameterControl } from "../videoCapabilities/types";
 import type { ModelArchetype } from "./types";
 import { runwayImageParams } from "../imageCapabilities/runwayImageWireFacts";
+import { enumOptions } from "./enumLabels";
 
 // ---------------------------------------------------------------------------
 // kie 渠道的 Seedream 5.0（pro / lite 两档）图像档案。
@@ -50,14 +51,14 @@ const OUTPUT_FORMAT_PARAM: ModelParameterControl = {
 // pro：quality 仅 basic|high（basic=1K / high=2K，见 5-pro-image-to-image.md 的字段说明）。
 const PRO_PARAMS: ModelParameterControl[] = [
   ASPECT_RATIO_PARAM,
-  { key: "quality", label: "质量", type: "select", options: opt(["basic", "high"]), defaultValue: "basic" },
+  { key: "quality", label: "质量", type: "select", options: enumOptions(["basic", "high"]), defaultValue: "basic" },
   OUTPUT_FORMAT_PARAM,
 ];
 
 // lite：quality 多一档 ultra —— 这是 lite 独有，pro 发它会 400。
 const LITE_PARAMS: ModelParameterControl[] = [
   ASPECT_RATIO_PARAM,
-  { key: "quality", label: "质量", type: "select", options: opt(["basic", "high", "ultra"]), defaultValue: "basic" },
+  { key: "quality", label: "质量", type: "select", options: enumOptions(["basic", "high", "ultra"]), defaultValue: "basic" },
   OUTPUT_FORMAT_PARAM,
 ];
 

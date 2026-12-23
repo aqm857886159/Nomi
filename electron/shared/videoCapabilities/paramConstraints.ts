@@ -20,7 +20,7 @@
  *
  * 值的**类型**不归这里：`5` 和 `"5"` 是不是同一档，由门口（paramValue.ts 的声明门 + 值门）先规整成一种，这里只判规整后的值。
  */
-import { declaredNumericOptions, isFiniteNumber } from "./paramValue";
+import { admitNumber, declaredNumericOptions, isFiniteNumber } from "./paramValue";
 import type { ArchetypeMode, ModelParameterControl } from "./types";
 
 /** 在一组档位里取离 `wanted` 最近的那个（档位非空时才有意义）。 */
@@ -45,6 +45,20 @@ export function modeDurationRange(mode: ArchetypeMode): ParamRange | null {
   return numericRangeOf(mode.params.find((item) => item.key === "duration"));
 }
 
+/**
+ * 「自动」档按最长时长估：这组方式里键为 `key` 的数字控件，声明的 `autoValue` 正是 `value`（时长 -1）时，
+ * 返回它们 `max` 里最大的那个——估价按它给上限「≤」。不是自动档、或没声明 max → undefined。
+ */
+export function autoTierCeiling(modes: readonly Pick<ArchetypeMode, "params">[], key: string, value: unknown): number | undefined {
+  const wanted = admitNumber(value);
+  if (wanted === undefined) return undefined;
+  const ceilings = modes.flatMap((mode) => mode.params)
+    .filter((control) => control.key === key && control.type === "number" && Object.is(control.autoValue, wanted))
+    .map((control) => control.max)
+    .filter(isFiniteNumber);
+  return ceilings.length > 0 ? Math.max(...ceilings) : undefined;
+}
+
 /** 把想要的数值钳进合法集合：枚举取最近档，区间取四舍五入后 clamp。 */
 export function clampToRange(wanted: number, range: ParamRange): { value: number; changed: boolean } {
   const raw = Number.isFinite(wanted) ? wanted : range.min;
@@ -62,6 +76,8 @@ export function isParamValueAllowed(control: ModelParameterControl, value: strin
   if (control.options.length > 0) return control.options.some((option) => Object.is(option.value, value));
   if (control.type === "number") {
     if (!isFiniteNumber(value)) return false;
+    // 「自动」档的报文值（时长 -1）在 min–max 之外也合法：它就是控件里的一档。
+    if (control.autoValue !== undefined && Object.is(value, control.autoValue)) return true;
     if (control.min !== undefined && value < control.min) return false;
     if (control.max !== undefined && value > control.max) return false;
     return true;

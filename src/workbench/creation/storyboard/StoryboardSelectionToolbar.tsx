@@ -12,7 +12,7 @@ export default function StoryboardSelectionToolbar({ selectedCount, onDelete, on
   const { t } = useTranslation()
   return (
     <SelectionToolbarFrame
-      className="flex w-fit sticky bottom-2 z-10 mx-auto max-w-full flex-wrap justify-center gap-1.5 overflow-x-visible rounded-3xl"
+      className="flex w-fit sticky bottom-2 z-10 mx-auto mt-4 mb-2 max-w-full flex-wrap justify-center gap-1.5 overflow-x-visible rounded-3xl"
       ariaLabel={t('storyboardEditor.selection.aria')}
       dataStoryboardSelectionToolbar
       onPointerDown={(event) => event.stopPropagation()}

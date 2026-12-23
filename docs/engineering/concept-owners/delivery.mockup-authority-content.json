@@ -1,0 +1,24 @@
+{
+  "name": "形态契约正本内容摘要核对",
+  "subject": "delivery.mockup-authority-content",
+  "lifecycle": "delivery",
+  "authority_kind": "decision",
+  "trust_domain": "tooling",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "since": "2026-12-20",
+  "owner": {
+    "path": "scripts/check-mockup-contracts.mjs",
+    "symbol": "authoritySha256"
+  },
+  "write_api": [
+    {
+      "path": "scripts/check-mockup-contracts.mjs",
+      "symbol": "authoritySha256"
+    }
+  ],
+  "parity_test": "scripts/check-mockup-contracts.node-test.mjs",
+  "forbidden_derivations": [],
+  "allowed_consumers": [],
+  "notes": "所有形态契约正本版本统一由磁盘 UTF-8 归一化换行后的 SHA-256（authoritySha256）确定，禁止用 git log 提交日期替代，确保任意检出深度下结论一致。"
+}

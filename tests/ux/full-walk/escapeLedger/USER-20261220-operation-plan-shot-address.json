@@ -1,0 +1,29 @@
+{
+  "id": "USER-20261220-operation-plan-shot-address",
+  "since": "2026-12-20",
+  "source": "#7870740497 第 2 项，基线 c409f7a02 的两镜草稿复现。",
+  "category": "parameter-contract",
+  "problem": "外部 Agent 改第二镜后收到 preview，报价与封印仍用原镜头。漏传或传错 shotId 也被当作成功。",
+  "context": {
+    "kind": "multi-source-drift",
+    "evidence": "At c409f7a02 the same two-shot edit returned preview with an omitted, blank or unknown address. Even an explicit close edit left close at revision 1, duration 4, instead of revision 2, duration 7. The single-shot case passed."
+  },
+  "existingInvariants": [],
+  "ironLaws": [],
+  "useCases": [],
+  "fullWalkJourneys": [],
+  "status": "fixed",
+  "fixedInPr": 2131,
+  "manualReview": "reviewed",
+  "classCheck": {
+    "kind": "matrix",
+    "file": "electron/productionRun/productionGenerationOperationStore.test.ts"
+  },
+  "rootCauseContract": "docs/fixes/2026-12-20-p0-m2-operation-plan-shot-address.root-cause.json",
+  "evidence": [
+    "electron/productionRun/productionGenerationOperationStore.test.ts"
+  ],
+  "completionCommits": [
+    "96772a0e47726ce9c74ac49eda1fd4b1321cbdb9"
+  ]
+}

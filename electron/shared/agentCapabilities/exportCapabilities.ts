@@ -32,9 +32,12 @@ export const exportWriteSemanticInputSchema = z.discriminatedUnion("operation", 
 export type ExportReadInput = z.infer<typeof exportReadSemanticInputSchema>;
 export type ExportWriteInput = z.infer<typeof exportWriteSemanticInputSchema>;
 
+const exportSummarySchema = z.string().trim().min(1).max(256);
 const safeOutputReceiptSchema = z
   .object({
     available: z.boolean(),
+    contentDecoded: z.boolean().optional(),
+    summary: exportSummarySchema.optional(),
     bytes: z.number().int().safe().nonnegative().optional(),
     durationMs: z.number().finite().nonnegative().optional(),
   })
@@ -69,8 +72,10 @@ export const exportReadResultSchema = z.discriminatedUnion("operation", [
       operation: z.literal("verify_render"),
       jobId: exportJobIdSchema,
       verified: z.boolean(),
-      verificationLevel: z.literal("export_job_receipt"),
-      contentDecoded: z.literal(false),
+      verificationLevel: z.literal("export_job_output"),
+      contentDecoded: z.boolean(),
+      summary: exportSummarySchema.optional(),
+      warningCount: z.number().int().safe().nonnegative().optional(),
       status: exportStatusSchema,
       bytes: z.number().int().safe().positive().optional(),
       durationMs: z.number().finite().nonnegative().nullable().optional(),

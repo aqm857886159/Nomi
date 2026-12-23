@@ -1,0 +1,198 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-20-mcp-onboarding-proof",
+  "problem_type": "MCP onboarding copied credentials diverge from the transport contract",
+  "symptom": "Other clients cannot initialize or list tools with the copied Nomi configuration (-32001).",
+  "direct_cause": "readMcpInfo built an unsigned server and the shared clipboard formatter deleted identity and proof.",
+  "class_root": "The acceptance test asserted anonymity instead of authenticating the exported entry and checking isolation. Both onboarding surfaces inherited the broken assumption.",
+  "affected_population": [
+    "Creators copying a generic launcher from either settings card"
+  ],
+  "scope_paths": [
+    "electron/capabilityCore/mcpConfig.ts",
+    "src/ui/onboarding/mcpGenericSnippet.ts",
+    "src/ui/onboarding/AiAssistedOnboardingCard.tsx",
+    "src/ui/onboarding/ConnectAssistantCard.tsx",
+    "src/ui/onboarding/aiAssistedOnboardingContent.ts",
+    "src/desktop/mcpBridgeTypes.ts"
+  ],
+  "entry_points": [
+    "Assistant connection settings",
+    "Assisted model setup guide for Other"
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://code.claude.com/docs/en/mcp",
+      "checked_at": "2026-12-20",
+      "purpose": "Claude user scope, variadic --env and stdio separator"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://developers.openai.com/codex/mcp/",
+      "checked_at": "2026-12-20",
+      "purpose": "Codex repeated --env flags and launcher arguments"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://cursor.com/docs/context/mcp/install-links",
+      "checked_at": "2026-12-20",
+      "purpose": "Cursor server configuration in a base64 query parameter"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://github.com/microsoft/vscode-docs/blob/main/api/extension-guides/ai/mcp.md",
+      "checked_at": "2026-12-20",
+      "purpose": "VS Code percent-encoded named server JSON"
+    }
+  ],
+  "invariants": [
+    "The copied launcher completes initialize and tools/list as generic. Missing or substituted proofs fail with -32001. Only Codex receives its write proof."
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/capabilityCore/mcpConfig.ts",
+    "tests": [
+      "electron/capabilityCore/mcpConfig.test.ts",
+      "electron/capabilityCore/mcpConfigOfficialFixture.test.ts"
+    ]
+  },
+  "detected_by": "user",
+  "recurrence_check_on": "2027-01-19",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpConfig.ts",
+      "symbol": "McpOnboarding"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpConfig.ts",
+      "symbol": "GENERIC_MCP_CLIENT"
+    },
+    {
+      "kind": "read",
+      "path": "electron/main.ts",
+      "symbol": "readMcpInfo"
+    },
+    {
+      "kind": "read",
+      "path": "src/desktop/mcpBridgeTypes.ts",
+      "symbol": "McpOnboarding"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/AiAssistedOnboardingSection.tsx",
+      "symbol": "readMcpInfo"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/mcpGenericSnippet.ts",
+      "symbol": "GENERIC_MCP_CLIENT"
+    },
+    {
+      "kind": "write",
+      "path": "src/ui/onboarding/AiAssistedOnboardingCard.tsx",
+      "symbol": "genericMcpSnippet"
+    },
+    {
+      "kind": "write",
+      "path": "src/ui/onboarding/aiAssistedOnboardingContent.ts",
+      "symbol": "genericMcpSnippet"
+    },
+    {
+      "kind": "write",
+      "path": "src/ui/onboarding/ConnectAssistantCard.tsx",
+      "symbol": "genericMcpSnippet"
+    }
+  ],
+  "door_reduction": {
+    "before": 4,
+    "after": 9,
+    "why_not": "IPC serves the snapshot and the model section refreshes it. The config button, guide preview and guide clipboard share one projection. Signing and serialization read the shared identity. The bridge and main process read the same onboarding type."
+  },
+  "generality_proof": "All client exports start at mcpServerEntry with a fixed identity. Both generic consumers share the same serialization, independent of detected clients and selected tabs.",
+  "shared_boundaries": [
+    {
+      "path": "electron/capabilityCore/mcpConfig.ts",
+      "symbol": "readMcpInfo",
+      "responsibility": "Issue a dedicated generic launcher and independently scoped client exports."
+    },
+    {
+      "path": "src/ui/onboarding/mcpGenericSnippet.ts",
+      "symbol": "genericMcpSnippet",
+      "responsibility": "Only serialize the intact generic entry, never substitute selected-client credentials."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/ui/onboarding/ConnectAssistantCard.tsx",
+      "entry_point": "handleCopyGeneric",
+      "disposition": "enforced",
+      "evidence": "The clipboard receives the generic entry even when Claude is selected."
+    },
+    {
+      "path": "src/ui/onboarding/AiAssistedOnboardingCard.tsx",
+      "entry_point": "AiAssistedOnboardingCard",
+      "disposition": "enforced",
+      "evidence": "Only Other attaches the same launcher to the guide."
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Every new copy could produce unusable credentials or impersonate a selected host.",
+    "same_class_scan": [
+      "door-map readMcpInfo and genericMcpSnippet covered IPC and both onboarding cards.",
+      "Searched NOMI_MCP_CLIENT and -32001 across the launcher, RPC, protocol and UX walks. The previous truthfulness walk pinned proof removal."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/capabilityCore/mcpConfig.ts",
+    "invariant": "The generic entry has its own proof and the four manual exports use their target identities.",
+    "failure_mode": "Unavailable credentials provide no copyable launcher. The protocol still rejects invalid credentials before dispatch.",
+    "exception_policy": "none",
+    "strategy": "Build generic and official exports via the signed launcher and share one generic projection between both clipboard surfaces.",
+    "artifacts": [
+      "electron/capabilityCore/mcpConfig.ts",
+      "src/ui/onboarding/mcpGenericSnippet.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/capabilityCore/mcpConfig.test.ts",
+    "electron/capabilityCore/mcpConfigOfficialFixture.test.ts",
+    "src/ui/onboarding/mcpGenericSnippet.test.ts",
+    "src/ui/onboarding/aiAssistedOnboardingContent.test.ts",
+    "src/ui/onboarding/connectAssistantCard.behavior.test.tsx"
+  ],
+  "class_regression_tests": [
+    "electron/capabilityCore/mcpConfig.test.ts",
+    "electron/capabilityCore/mcpConfigOfficialFixture.test.ts",
+    "src/ui/onboarding/mcpGenericSnippet.test.ts",
+    "src/ui/onboarding/aiAssistedOnboardingContent.test.ts",
+    "src/ui/onboarding/connectAssistantCard.behavior.test.tsx"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/capabilityCore/mcpConfig.ts",
+      "src/ui/onboarding/mcpGenericSnippet.ts"
+    ],
+    "rationale": "Retire unsigned onboarding and the destructive renderer filter."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "Nomi owns the proof and launcher projection. No SDK change is involved.",
+    "exit_criteria": []
+  },
+  "migration": "Re-copy previously unsigned manual entries locally. No third-party files are changed by inspecting the card.",
+  "residual_risks": [
+    "Manual exports contain local credentials and must remain private. Reopen if either clipboard fails the handshake or permits cross-client proof reuse."
+  ],
+  "context": {
+    "kind": "not-context-related",
+    "evidence": "The signed launcher is required at initialize, before any agent context is available."
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "name": "可执行代码中的工具引用与所属目录识别",
+  "subject": "delivery.mcp-tool-references",
+  "lifecycle": "delivery",
+  "authority_kind": "gateway",
+  "trust_domain": "tooling",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "scripts/check-mcp-tool-references-lib.mjs",
+    "symbol": "scanFile"
+  },
+  "write_api": [
+    {
+      "path": "scripts/check-mcp-tool-references-lib.mjs",
+      "symbol": "scanFile"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "scripts/check-mcp-tool-references.node-test.mjs",
+  "allowed_consumers": [
+    "scripts/check-mcp-tool-references.ts"
+  ],
+  "since": "2026-12-20",
+  "notes": "check:mcp-tool-refs 从源码和 Markdown 的可执行代码块提取工具名，保留原文件行号与对应的工具目录，供调用方核对声明。"
+}

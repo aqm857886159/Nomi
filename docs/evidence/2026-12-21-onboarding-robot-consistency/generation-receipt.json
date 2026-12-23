@@ -1,0 +1,478 @@
+{
+  "model": "gemini-nano-banana-3",
+  "contractUrl": "https://docs.apimart.ai/en/api-reference/images/gemini-nano-banana-3/generation.md",
+  "maxCnyPerRun": 40,
+  "runs": [
+    {
+      "startedAt": "2026-12-20T16:43:02.072Z",
+      "take": 1,
+      "reserveUsdPerCall": 0.15,
+      "jobs": [
+        {
+          "id": "robot-turnaround",
+          "prompt": "Character turnaround model sheet on a plain warm cream background, four views of the same robot in a row: front, three-quarter, side, back. THE LITTLE ROBOT: knee-high to the child and small enough to be carried in his arms; a round matte-silver dome head with ONE short antenna topped by a tiny red ball; two large round black glass lens eyes set wide apart; a boxy matte-silver torso with ONE round chest lamp in the centre and a faded orange stripe around the waist; short stubby arms ending in three-finger clamp hands; short legs with round flat feet; light scuffs and small dents. The robot is broken: its lens eyes and chest lamp are dark and unlit. Clean even studio lighting, stylized 3D animated feature-film look, no text, no labels.",
+          "refs": [],
+          "reservedCny": 1.2,
+          "state": "completed",
+          "taskId": "task_01MAA5BNWGS1AY9BDA23WWFVC1",
+          "providerCost": 0.033718,
+          "providerCreditsCost": 0.33718,
+          "take": "robot-turnaround-t1.png"
+        }
+      ],
+      "endedAt": "2026-12-20T16:43:24.743Z"
+    },
+    {
+      "startedAt": "2026-12-20T16:43:30.995Z",
+      "take": 1,
+      "reserveUsdPerCall": 0.15,
+      "jobs": [
+        {
+          "id": "robot",
+          "prompt": "Character portrait of a single robot centred on a plain warm cream background, three-quarter front view, full body. THE LITTLE ROBOT: knee-high to the child and small enough to be carried in his arms; a round matte-silver dome head with ONE short antenna topped by a tiny red ball; two large round black glass lens eyes set wide apart; a boxy matte-silver torso with ONE round chest lamp in the centre and a faded orange stripe around the waist; short stubby arms ending in three-finger clamp hands; short legs with round flat feet; light scuffs and small dents. The robot is broken: its lens eyes and chest lamp are dark and unlit. Soft studio lighting. Stylized 3D animated feature-film still, warm cinematic lighting, cozy and heartwarming, soft depth of field, high detail, square 1:1 composition. No text, no watermark.",
+          "refs": [
+            "docs/evidence/2026-12-21-onboarding-robot-consistency/robot-turnaround.png"
+          ],
+          "reservedCny": 1.2,
+          "state": "completed",
+          "taskId": "task_01MAA5CM25EW6W7CC7C2WD7SG3",
+          "providerCost": 0.033988,
+          "providerCreditsCost": 0.33988,
+          "take": "robot-t1.png"
+        }
+      ],
+      "endedAt": "2026-12-20T16:43:54.206Z"
+    },
+    {
+      "startedAt": "2026-12-20T16:44:00.673Z",
+      "take": 1,
+      "reserveUsdPerCall": 0.15,
+      "jobs": [
+        {
+          "id": "shot-8",
+          "prompt": "Very wide shot, camera pulled far back. THE ROOFTOP: the flat roof of an old city apartment building with a round metal water tank on legs and a clothesline with a few pieces of laundry, overlooking an orange-gold sunset skyline. The child and the little robot sit side by side on the roof's edge, small silhouettes against a vast orange-gold sky; the robot's antenna with its red tip and its amber chest glow are still readable. The robot is alive: its lens eyes and chest lamp glow warm amber (never blue, never cyan). THE CHILD: a 10-year-old boy with short black hair, a round friendly face and big curious warm brown eyes, wearing a mustard-yellow hooded sweatshirt, a small grey backpack, dark grey trousers and white sneakers. THE LITTLE ROBOT: knee-high to the child and small enough to be carried in his arms; a round matte-silver dome head with ONE short antenna topped by a tiny red ball; two large round black glass lens eyes set wide apart; a boxy matte-silver torso with ONE round chest lamp in the centre and a faded orange stripe around the waist; short stubby arms ending in three-finger clamp hands; short legs with round flat feet; light scuffs and small dents. Every character must match its reference images exactly in shape, proportions, colours and details. Stylized 3D animated feature-film still, warm cinematic lighting, cozy and heartwarming, soft depth of field, high detail, square 1:1 composition. No text, no watermark.",
+          "refs": [
+            "resources/onboarding-demo/kid.jpg",
+            "docs/evidence/2026-12-21-onboarding-robot-consistency/robot-turnaround.png",
+            "resources/onboarding-demo/robot.jpg"
+          ],
+          "reservedCny": 1.2,
+          "state": "completed",
+          "taskId": "task_01MAA5DJ44P0FH612JVEME9M8G",
+          "providerCost": 0.040508,
+          "providerCreditsCost": 0.40508,
+          "take": "shot-8-t1.png"
+        },
+        {
+          "id": "shot-1",
+          "prompt": "Wide shot of a quiet dusk alley with old brick walls and warm side light. The little robot sits slumped against the brick wall, head tilted, one clamp hand detached on the ground beside it with a few scattered screws. The robot fills about a quarter of the frame and is clearly visible. The robot is broken: its lens eyes and chest lamp are dark and unlit. THE LITTLE ROBOT: knee-high to the child and small enough to be carried in his arms; a round matte-silver dome head with ONE short antenna topped by a tiny red ball; two large round black glass lens eyes set wide apart; a boxy matte-silver torso with ONE round chest lamp in the centre and a faded orange stripe around the waist; short stubby arms ending in three-finger clamp hands; short legs with round flat feet; light scuffs and small dents. Every character must match its reference images exactly in shape, proportions, colours and details. Stylized 3D animated feature-film still, warm cinematic lighting, cozy and heartwarming, soft depth of field, high detail, square 1:1 composition. No text, no watermark.",
+          "refs": [
+            "docs/evidence/2026-12-21-onboarding-robot-consistency/robot-turnaround.png",
+            "resources/onboarding-demo/robot.jpg"
+          ],
+          "reservedCny": 1.2,
+          "state": "completed",
+          "taskId": "task_01MAA5EPGC8TPYKY9PBSDGEA7H",
+          "providerCost": 0.042752,
+          "providerCreditsCost": 0.42752,
+          "take": "shot-1-t1.png"
+        },
+        {
+          "id": "shot-3",
+          "prompt": "Rear tracking shot on a quiet dusk residential street. The child walks away from the camera carrying the little robot in both arms; the robot's dome head and antenna with its red tip peek over the child's shoulder, its dark lens eyes facing the camera. The robot is broken: its lens eyes and chest lamp are dark and unlit. THE CHILD: a 10-year-old boy with short black hair, a round friendly face and big curious warm brown eyes, wearing a mustard-yellow hooded sweatshirt, a small grey backpack, dark grey trousers and white sneakers. THE LITTLE ROBOT: knee-high to the child and small enough to be carried in his arms; a round matte-silver dome head with ONE short antenna topped by a tiny red ball; two large round black glass lens eyes set wide apart; a boxy matte-silver torso with ONE round chest lamp in the centre and a faded orange stripe around the waist; short stubby arms ending in three-finger clamp hands; short legs with round flat feet; light scuffs and small dents. Every character must match its reference images exactly in shape, proportions, colours and details. Stylized 3D animated feature-film still, warm cinematic lighting, cozy and heartwarming, soft depth of field, high detail, square 1:1 composition. No text, no watermark.",
+          "refs": [
+            "resources/onboarding-demo/kid.jpg",
+            "docs/evidence/2026-12-21-onboarding-robot-consistency/robot-turnaround.png",
+            "resources/onboarding-demo/robot.jpg"
+          ],
+          "reservedCny": 1.2,
+          "state": "completed",
+          "taskId": "task_01MAA5FWYNBBNDADF8J5BWHE6W",
+          "providerCost": 0.04464,
+          "providerCreditsCost": 0.4464,
+          "take": "shot-3-t1.png"
+        }
+      ],
+      "endedAt": "2026-12-20T16:45:53.423Z"
+    },
+    {
+      "startedAt": "2026-12-20T16:46:15.779Z",
+      "take": 1,
+      "reserveUsdPerCall": 0.15,
+      "jobs": [
+        {
+          "id": "shot-2",
+          "prompt": "Medium shot in the same dusk brick alley. The child crouches down, hands on his knees, curiously studying the little robot slumped against the wall in front of him. Both are clearly visible. The robot is broken: its lens eyes and chest lamp are dark and unlit. THE CHILD: a 10-year-old boy with short black hair, a round friendly face and big curious warm brown eyes, wearing a mustard-yellow hooded sweatshirt, a small grey backpack, dark grey trousers and white sneakers. THE LITTLE ROBOT: knee-high to the child and small enough to be carried in his arms; a round matte-silver dome head with ONE short antenna topped by a tiny red ball; two large round black glass lens eyes set wide apart; a boxy matte-silver torso with ONE round chest lamp in the centre and a faded orange stripe around the waist; short stubby arms ending in three-finger clamp hands; short legs with round flat feet; light scuffs and small dents. Every character must match its reference images exactly in shape, proportions, colours and details. Stylized 3D animated feature-film still, warm cinematic lighting, cozy and heartwarming, soft depth of field, high detail, square 1:1 composition. No text, no watermark.",
+          "refs": [
+            "resources/onboarding-demo/kid.jpg",
+            "docs/evidence/2026-12-21-onboarding-robot-consistency/robot-turnaround.png",
+            "resources/onboarding-demo/robot.jpg"
+          ],
+          "reservedCny": 1.2,
+          "state": "completed",
+          "taskId": "task_01MAA5HP9W1E88X37VR13C9QHQ",
+          "providerCost": 0.034448,
+          "providerCreditsCost": 0.34448,
+          "take": "shot-2-t1.png"
+        },
+        {
+          "id": "shot-4",
+          "prompt": "Medium close-up at a wooden desk at night under a warm desk lamp. The little robot sits on the desk with its chest panel open; the child, focused, tightens a screw inside it with a small screwdriver. The robot's head and face are clearly visible. The robot is broken: its lens eyes and chest lamp are dark and unlit. THE CHILD: a 10-year-old boy with short black hair, a round friendly face and big curious warm brown eyes, wearing a mustard-yellow hooded sweatshirt, a small grey backpack, dark grey trousers and white sneakers. THE LITTLE ROBOT: knee-high to the child and small enough to be carried in his arms; a round matte-silver dome head with ONE short antenna topped by a tiny red ball; two large round black glass lens eyes set wide apart; a boxy matte-silver torso with ONE round chest lamp in the centre and a faded orange stripe around the waist; short stubby arms ending in three-finger clamp hands; short legs with round flat feet; light scuffs and small dents. Every character must match its reference images exactly in shape, proportions, colours and details. Stylized 3D animated feature-film still, warm cinematic lighting, cozy and heartwarming, soft depth of field, high detail, square 1:1 composition. No text, no watermark.",
+          "refs": [
+            "resources/onboarding-demo/kid.jpg",
+            "docs/evidence/2026-12-21-onboarding-robot-consistency/robot-turnaround.png",
+            "resources/onboarding-demo/robot.jpg"
+          ],
+          "reservedCny": 1.2,
+          "state": "completed",
+          "taskId": "task_01MAA5JDDD063PM4V727VHAZ6M",
+          "providerCost": 0.038986,
+          "providerCreditsCost": 0.38986,
+          "take": "shot-4-t1.png"
+        },
+        {
+          "id": "shot-5",
+          "prompt": "Close-up of the little robot sitting on the desk under the warm desk lamp: its round chest lamp and both lens eyes flick on, glowing warm amber, a tiny sparkle in the air. The robot is alive: its lens eyes and chest lamp glow warm amber (never blue, never cyan). THE LITTLE ROBOT: knee-high to the child and small enough to be carried in his arms; a round matte-silver dome head with ONE short antenna topped by a tiny red ball; two large round black glass lens eyes set wide apart; a boxy matte-silver torso with ONE round chest lamp in the centre and a faded orange stripe around the waist; short stubby arms ending in three-finger clamp hands; short legs with round flat feet; light scuffs and small dents. Every character must match its reference images exactly in shape, proportions, colours and details. Stylized 3D animated feature-film still, warm cinematic lighting, cozy and heartwarming, soft depth of field, high detail, square 1:1 composition. No text, no watermark.",
+          "refs": [
+            "docs/evidence/2026-12-21-onboarding-robot-consistency/robot-turnaround.png",
+            "resources/onboarding-demo/robot.jpg"
+          ],
+          "reservedCny": 1.2,
+          "state": "completed",
+          "taskId": "task_01MAA5K74YV8J09PM0H7RSMPAA",
+          "providerCost": 0.033272,
+          "providerCreditsCost": 0.33272,
+          "take": "shot-5-t1.png"
+        },
+        {
+          "id": "shot-6",
+          "prompt": "Medium two-shot at the same desk under the warm lamp. The child leans in with his chin on his folded arms, smiling; the little robot stands on the desk facing him and tilts its head. The robot is alive: its lens eyes and chest lamp glow warm amber (never blue, never cyan). THE CHILD: a 10-year-old boy with short black hair, a round friendly face and big curious warm brown eyes, wearing a mustard-yellow hooded sweatshirt, a small grey backpack, dark grey trousers and white sneakers. THE LITTLE ROBOT: knee-high to the child and small enough to be carried in his arms; a round matte-silver dome head with ONE short antenna topped by a tiny red ball; two large round black glass lens eyes set wide apart; a boxy matte-silver torso with ONE round chest lamp in the centre and a faded orange stripe around the waist; short stubby arms ending in three-finger clamp hands; short legs with round flat feet; light scuffs and small dents. Every character must match its reference images exactly in shape, proportions, colours and details. Stylized 3D animated feature-film still, warm cinematic lighting, cozy and heartwarming, soft depth of field, high detail, square 1:1 composition. No text, no watermark.",
+          "refs": [
+            "resources/onboarding-demo/kid.jpg",
+            "docs/evidence/2026-12-21-onboarding-robot-consistency/robot-turnaround.png",
+            "resources/onboarding-demo/robot.jpg"
+          ],
+          "reservedCny": 1.2,
+          "state": "completed",
+          "taskId": "task_01MAA5M4EPT355GZZQTS6ZN42Y",
+          "providerCost": 0.034334,
+          "providerCreditsCost": 0.34334,
+          "take": "shot-6-t1.png"
+        },
+        {
+          "id": "shot-7",
+          "prompt": "Medium shot from behind on the rooftop at sunset. The child and the little robot sit side by side on the roof's edge with their backs to the camera, looking at the glowing skyline; the robot's antenna with its red tip and its amber glow are visible; the water tank stands to one side and the clothesline runs above. The robot is alive: its lens eyes and chest lamp glow warm amber (never blue, never cyan). THE CHILD: a 10-year-old boy with short black hair, a round friendly face and big curious warm brown eyes, wearing a mustard-yellow hooded sweatshirt, a small grey backpack, dark grey trousers and white sneakers. THE LITTLE ROBOT: knee-high to the child and small enough to be carried in his arms; a round matte-silver dome head with ONE short antenna topped by a tiny red ball; two large round black glass lens eyes set wide apart; a boxy matte-silver torso with ONE round chest lamp in the centre and a faded orange stripe around the waist; short stubby arms ending in three-finger clamp hands; short legs with round flat feet; light scuffs and small dents. THE ROOFTOP: the flat roof of an old city apartment building with a round metal water tank on legs and a clothesline with a few pieces of laundry, overlooking an orange-gold sunset skyline. Every character must match its reference images exactly in shape, proportions, colours and details. Stylized 3D animated feature-film still, warm cinematic lighting, cozy and heartwarming, soft depth of field, high detail, square 1:1 composition. No text, no watermark.",
+          "refs": [
+            "resources/onboarding-demo/kid.jpg",
+            "docs/evidence/2026-12-21-onboarding-robot-consistency/robot-turnaround.png",
+            "resources/onboarding-demo/robot.jpg",
+            "resources/onboarding-demo/shot-8.jpg"
+          ],
+          "reservedCny": 1.2,
+          "state": "completed",
+          "taskId": "task_01MAA5MYRAP0W2D7XCY8M44JWZ",
+          "providerCost": 0.051752,
+          "providerCreditsCost": 0.51752,
+          "take": "shot-7-t1.png"
+        }
+      ],
+      "endedAt": "2026-12-20T16:48:42.995Z"
+    },
+    {
+      "startedAt": "2026-12-20T16:52:34.206Z",
+      "take": 2,
+      "reserveUsdPerCall": 0.15,
+      "jobs": [
+        {
+          "id": "shot-8",
+          "prompt": "Very wide shot, camera pulled far back. THE ROOFTOP: the flat roof of an old city apartment building with a round metal water tank on legs and a clothesline with a few pieces of laundry, overlooking an orange-gold sunset skyline. Seen from behind, the child and the little robot sit side by side on the rooftop floor against the low parapet, small figures against a vast orange-gold sky. The robot is knee-high, about half the child's seated height. From behind only the robot's plain rectangular back panel and its red-tipped antenna show; there is NO lamp on its back, its amber chest glow only spills forward onto the parapet. The robot is alive: its lens eyes and chest lamp glow warm amber (never blue, never cyan). THE CHILD: a 10-year-old boy with short black hair, a round friendly face and big curious warm brown eyes, wearing a mustard-yellow hooded sweatshirt, a small grey backpack, dark grey trousers and white sneakers. THE LITTLE ROBOT: knee-high to the child and small enough to be carried in his arms, its whole head clearly smaller than the child's head; a round matte-silver dome head with ONE short antenna topped by a tiny red ball; two large round black glass lens eyes set wide apart; a boxy matte-silver torso with ONE round chest lamp in the centre and a faded orange stripe around the waist; short stubby arms ending in three-finger clamp hands; short legs with round flat feet; light scuffs and small dents. Every character must match its reference images exactly in shape, proportions, colours and details. Stylized 3D animated feature-film still, warm cinematic lighting, cozy and heartwarming, soft depth of field, high detail, square 1:1 composition. No text, no watermark.",
+          "refs": [
+            "resources/onboarding-demo/kid.jpg",
+            "docs/evidence/2026-12-21-onboarding-robot-consistency/robot-turnaround.png",
+            "resources/onboarding-demo/robot.jpg"
+          ],
+          "reservedCny": 1.2,
+          "state": "completed",
+          "taskId": "task_01MAA5X8BXRX056SJ72MZ699J8",
+          "providerCost": 0.04252,
+          "providerCreditsCost": 0.4252,
+          "take": "shot-8-t2.png"
+        },
+        {
+          "id": "shot-2",
+          "prompt": "Medium shot in the same dusk brick alley. The child crouches down, hands on his knees, curiously studying the little robot slumped against the wall in front of him. The robot's right hand has fallen off and lies on the ground beside it; its right arm ends in a bare stub. Both are clearly visible. The robot is broken: its lens eyes and chest lamp are dark and unlit. THE CHILD: a 10-year-old boy with short black hair, a round friendly face and big curious warm brown eyes, wearing a mustard-yellow hooded sweatshirt, a small grey backpack, dark grey trousers and white sneakers. THE LITTLE ROBOT: knee-high to the child and small enough to be carried in his arms, its whole head clearly smaller than the child's head; a round matte-silver dome head with ONE short antenna topped by a tiny red ball; two large round black glass lens eyes set wide apart; a boxy matte-silver torso with ONE round chest lamp in the centre and a faded orange stripe around the waist; short stubby arms ending in three-finger clamp hands; short legs with round flat feet; light scuffs and small dents. Every character must match its reference images exactly in shape, proportions, colours and details. Stylized 3D animated feature-film still, warm cinematic lighting, cozy and heartwarming, soft depth of field, high detail, square 1:1 composition. No text, no watermark.",
+          "refs": [
+            "resources/onboarding-demo/kid.jpg",
+            "docs/evidence/2026-12-21-onboarding-robot-consistency/robot-turnaround.png",
+            "resources/onboarding-demo/robot.jpg"
+          ],
+          "reservedCny": 1.2,
+          "state": "completed",
+          "taskId": "task_01MAA5Y8WGT9PFNYF07GMK15S9",
+          "providerCost": 0.034732,
+          "providerCreditsCost": 0.34732,
+          "take": "shot-2-t2.png"
+        },
+        {
+          "id": "shot-3",
+          "prompt": "Rear tracking shot on a quiet dusk residential street. The child walks away from the camera carrying the little robot in his arms, holding its fallen-off clamp hand; the robot's dome head and antenna with its red tip peek over the child's shoulder, its dark lens eyes facing the camera. The robot is broken: its lens eyes and chest lamp are dark and unlit. THE CHILD: a 10-year-old boy with short black hair, a round friendly face and big curious warm brown eyes, wearing a mustard-yellow hooded sweatshirt, a small grey backpack, dark grey trousers and white sneakers. THE LITTLE ROBOT: knee-high to the child and small enough to be carried in his arms, its whole head clearly smaller than the child's head; a round matte-silver dome head with ONE short antenna topped by a tiny red ball; two large round black glass lens eyes set wide apart; a boxy matte-silver torso with ONE round chest lamp in the centre and a faded orange stripe around the waist; short stubby arms ending in three-finger clamp hands; short legs with round flat feet; light scuffs and small dents. Every character must match its reference images exactly in shape, proportions, colours and details. Stylized 3D animated feature-film still, warm cinematic lighting, cozy and heartwarming, soft depth of field, high detail, square 1:1 composition. No text, no watermark.",
+          "refs": [
+            "resources/onboarding-demo/kid.jpg",
+            "docs/evidence/2026-12-21-onboarding-robot-consistency/robot-turnaround.png",
+            "resources/onboarding-demo/robot.jpg"
+          ],
+          "reservedCny": 1.2,
+          "state": "completed",
+          "taskId": "task_01MAA5YZMDKSCTP8DE6A595B48",
+          "providerCost": 0.03474,
+          "providerCreditsCost": 0.3474,
+          "take": "shot-3-t2.png"
+        }
+      ],
+      "endedAt": "2026-12-20T16:53:55.688Z"
+    },
+    {
+      "startedAt": "2026-12-20T16:54:29.212Z",
+      "take": 3,
+      "reserveUsdPerCall": 0.15,
+      "jobs": [
+        {
+          "id": "shot-8",
+          "prompt": "Very wide shot, camera pulled far back. THE ROOFTOP: the flat roof of an old city apartment building with a round metal water tank on legs and a clothesline with a few pieces of laundry, overlooking an orange-gold sunset skyline. Seen from behind, the child and the little robot sit side by side on the rooftop floor against the low parapet, small figures against a vast orange-gold sky. The robot is tiny next to him: even with its antenna, the seated robot reaches only the child's shoulder, and its head is about half the size of his head. From behind only the robot's plain rectangular back panel and its red-tipped antenna show; there is NO lamp on its back, its amber chest glow only spills forward onto the parapet. The robot is alive: its lens eyes and chest lamp glow warm amber (never blue, never cyan). THE CHILD: a 10-year-old boy with short black hair, a round friendly face and big curious warm brown eyes, wearing a mustard-yellow hooded sweatshirt, a small grey backpack, dark grey trousers and white sneakers. THE LITTLE ROBOT: knee-high to the child and small enough to be carried in his arms, its whole head clearly smaller than the child's head; a round matte-silver dome head with ONE short antenna topped by a tiny red ball; two large round black glass lens eyes set wide apart; a boxy matte-silver torso with ONE round chest lamp in the centre and a faded orange stripe around the waist; short stubby arms ending in three-finger clamp hands; short legs with round flat feet; light scuffs and small dents. Every character must match its reference images exactly in shape, proportions, colours and details. Stylized 3D animated feature-film still, warm cinematic lighting, cozy and heartwarming, soft depth of field, high detail, square 1:1 composition. No text, no watermark.",
+          "refs": [
+            "resources/onboarding-demo/kid.jpg",
+            "docs/evidence/2026-12-21-onboarding-robot-consistency/robot-turnaround.png",
+            "resources/onboarding-demo/robot.jpg"
+          ],
+          "reservedCny": 1.2,
+          "state": "completed",
+          "taskId": "task_01MAA60RF9H44BM9Z6J2GPKRTC",
+          "providerCost": 0.03631,
+          "providerCreditsCost": 0.3631,
+          "take": "shot-8-t3.png"
+        }
+      ],
+      "endedAt": "2026-12-20T16:54:54.233Z"
+    },
+    {
+      "startedAt": "2026-12-20T16:55:11.919Z",
+      "take": 2,
+      "reserveUsdPerCall": 0.15,
+      "jobs": [
+        {
+          "id": "shot-7",
+          "prompt": "Medium shot from behind on the rooftop at sunset. The child and the little robot sit side by side on the rooftop floor, leaning on the low parapet with their backs to the camera, looking at the glowing skyline; the child's legs are tucked in front of him, out of view. The robot is knee-high: seated it reaches only about half the child's seated height and its head is clearly smaller than his. From behind the robot shows its plain rectangular back panel and red-tipped antenna, NO lamp on its back; its amber glow spills forward. The water tank stands to one side and the clothesline runs above. The robot is alive: its lens eyes and chest lamp glow warm amber (never blue, never cyan). THE CHILD: a 10-year-old boy with short black hair, a round friendly face and big curious warm brown eyes, wearing a mustard-yellow hooded sweatshirt, a small grey backpack, dark grey trousers and white sneakers. THE LITTLE ROBOT: knee-high to the child and small enough to be carried in his arms, its whole head clearly smaller than the child's head; a round matte-silver dome head with ONE short antenna topped by a tiny red ball; two large round black glass lens eyes set wide apart; a boxy matte-silver torso with ONE round chest lamp in the centre and a faded orange stripe around the waist; short stubby arms ending in three-finger clamp hands; short legs with round flat feet; light scuffs and small dents. THE ROOFTOP: the flat roof of an old city apartment building with a round metal water tank on legs and a clothesline with a few pieces of laundry, overlooking an orange-gold sunset skyline. Every character must match its reference images exactly in shape, proportions, colours and details. Stylized 3D animated feature-film still, warm cinematic lighting, cozy and heartwarming, soft depth of field, high detail, square 1:1 composition. No text, no watermark.",
+          "refs": [
+            "resources/onboarding-demo/kid.jpg",
+            "docs/evidence/2026-12-21-onboarding-robot-consistency/robot-turnaround.png",
+            "resources/onboarding-demo/robot.jpg",
+            "resources/onboarding-demo/shot-8.jpg"
+          ],
+          "reservedCny": 1.2,
+          "state": "completed",
+          "taskId": "task_01MAA62251PFDQ5MVXMB19AXAF",
+          "providerCost": 0.062292,
+          "providerCreditsCost": 0.62292,
+          "take": "shot-7-t2.png"
+        }
+      ],
+      "endedAt": "2026-12-20T16:56:08.576Z"
+    },
+    {
+      "startedAt": "2026-12-20T18:37:26.913Z",
+      "take": 9,
+      "reserveUsdPerCall": 0.15,
+      "jobs": [
+        {
+          "id": "shot-8",
+          "prompt": "Very wide shot, camera pulled far back. THE ROOFTOP: the flat roof of an old city apartment building with a round metal water tank on legs and a clothesline with a few pieces of laundry, overlooking an orange-gold sunset skyline. Seen from behind, the child and the little robot sit side by side on the rooftop floor against the low parapet, small figures against a vast orange-gold sky. The robot is tiny next to him: even with its antenna, the seated robot reaches only the child's shoulder, and its head is about half the size of his head. From behind only the robot's plain rectangular back panel and its red-tipped antenna show; there is NO lamp on its back, its amber chest glow only spills forward onto the parapet. The robot is alive: its lens eyes and chest lamp glow warm amber (never blue, never cyan). THE CHILD: a 10-year-old boy with short black hair, a round friendly face and big curious warm brown eyes, wearing a mustard-yellow hooded sweatshirt, a small grey backpack, dark grey trousers and white sneakers. THE LITTLE ROBOT: knee-high to the child and small enough to be carried in his arms, its whole head clearly smaller than the child's head; a round matte-silver dome head with ONE short antenna topped by a tiny red ball; two large round black glass lens eyes set wide apart; a boxy matte-silver torso with ONE round chest lamp in the centre and a faded orange stripe around the waist; short stubby arms ending in three-finger clamp hands; short legs with round flat feet; light scuffs and small dents. Every character must match its reference images exactly in shape, proportions, colours and details. Stylized 3D animated feature-film still, warm cinematic lighting, cozy and heartwarming, soft depth of field, high detail, widescreen 16:9 cinematic composition. No text, no watermark.",
+          "refs": [
+            "resources/onboarding-demo/kid.jpg",
+            "docs/evidence/2026-12-21-onboarding-robot-consistency/robot-turnaround.png",
+            "resources/onboarding-demo/robot.jpg"
+          ],
+          "reservedCny": 1.2,
+          "state": "completed",
+          "taskId": "task_01MAABX9D5TD4VASGDQX4Z8NDM",
+          "providerCost": 0.036006,
+          "providerCreditsCost": 0.36006,
+          "take": "shot-8-t9.png"
+        }
+      ],
+      "endedAt": "2026-12-20T18:37:53.803Z"
+    },
+    {
+      "startedAt": "2026-12-20T18:37:54.363Z",
+      "take": 9,
+      "reserveUsdPerCall": 0.15,
+      "jobs": [
+        {
+          "id": "shot-1",
+          "prompt": "Wide shot of a quiet dusk alley with old brick walls and warm side light. The little robot sits slumped against the brick wall, head tilted; its RIGHT clamp hand has fallen off and lies on the ground beside it with a few scattered screws, its right arm ending in a bare stub. The robot fills about a quarter of the frame and is clearly visible. The robot is broken: its lens eyes and chest lamp are dark and unlit. THE LITTLE ROBOT: knee-high to the child and small enough to be carried in his arms, its whole head clearly smaller than the child's head; a round matte-silver dome head with ONE short antenna topped by a tiny red ball; two large round black glass lens eyes set wide apart; a boxy matte-silver torso with ONE round chest lamp in the centre and a faded orange stripe around the waist; short stubby arms ending in three-finger clamp hands; short legs with round flat feet; light scuffs and small dents. Every character must match its reference images exactly in shape, proportions, colours and details. Stylized 3D animated feature-film still, warm cinematic lighting, cozy and heartwarming, soft depth of field, high detail, widescreen 16:9 cinematic composition. No text, no watermark.",
+          "refs": [
+            "docs/evidence/2026-12-21-onboarding-robot-consistency/robot-turnaround.png",
+            "resources/onboarding-demo/robot.jpg"
+          ],
+          "reservedCny": 1.2,
+          "state": "completed",
+          "taskId": "task_01MAABY46746WZB96FR8SR5WW4",
+          "providerCost": 0.03354,
+          "providerCreditsCost": 0.3354,
+          "take": "shot-1-t9.png"
+        },
+        {
+          "id": "shot-2",
+          "prompt": "Medium shot in the same dusk brick alley. The child crouches down, hands on his knees, curiously studying the little robot slumped against the wall in front of him. The robot's right hand has fallen off and lies on the ground beside it; its right arm ends in a bare stub. Both are clearly visible. The robot is broken: its lens eyes and chest lamp are dark and unlit. THE CHILD: a 10-year-old boy with short black hair, a round friendly face and big curious warm brown eyes, wearing a mustard-yellow hooded sweatshirt, a small grey backpack, dark grey trousers and white sneakers. THE LITTLE ROBOT: knee-high to the child and small enough to be carried in his arms, its whole head clearly smaller than the child's head; a round matte-silver dome head with ONE short antenna topped by a tiny red ball; two large round black glass lens eyes set wide apart; a boxy matte-silver torso with ONE round chest lamp in the centre and a faded orange stripe around the waist; short stubby arms ending in three-finger clamp hands; short legs with round flat feet; light scuffs and small dents. Every character must match its reference images exactly in shape, proportions, colours and details. Stylized 3D animated feature-film still, warm cinematic lighting, cozy and heartwarming, soft depth of field, high detail, widescreen 16:9 cinematic composition. No text, no watermark.",
+          "refs": [
+            "resources/onboarding-demo/kid.jpg",
+            "docs/evidence/2026-12-21-onboarding-robot-consistency/robot-turnaround.png",
+            "resources/onboarding-demo/robot.jpg"
+          ],
+          "reservedCny": 1.2,
+          "state": "completed",
+          "taskId": "task_01MAABYWDBPB2B4NYDTTS0M5AT",
+          "providerCost": 0.035018,
+          "providerCreditsCost": 0.35018,
+          "take": "shot-2-t9.png"
+        },
+        {
+          "id": "shot-3",
+          "prompt": "Rear tracking shot on a quiet dusk residential street. The child walks away from the camera carrying the little robot in his arms, holding its fallen-off clamp hand; the robot's dome head and antenna with its red tip peek over the child's shoulder, its dark lens eyes facing the camera. The robot is broken: its lens eyes and chest lamp are dark and unlit. THE CHILD: a 10-year-old boy with short black hair, a round friendly face and big curious warm brown eyes, wearing a mustard-yellow hooded sweatshirt, a small grey backpack, dark grey trousers and white sneakers. THE LITTLE ROBOT: knee-high to the child and small enough to be carried in his arms, its whole head clearly smaller than the child's head; a round matte-silver dome head with ONE short antenna topped by a tiny red ball; two large round black glass lens eyes set wide apart; a boxy matte-silver torso with ONE round chest lamp in the centre and a faded orange stripe around the waist; short stubby arms ending in three-finger clamp hands; short legs with round flat feet; light scuffs and small dents. Every character must match its reference images exactly in shape, proportions, colours and details. Stylized 3D animated feature-film still, warm cinematic lighting, cozy and heartwarming, soft depth of field, high detail, widescreen 16:9 cinematic composition. No text, no watermark.",
+          "refs": [
+            "resources/onboarding-demo/kid.jpg",
+            "docs/evidence/2026-12-21-onboarding-robot-consistency/robot-turnaround.png",
+            "resources/onboarding-demo/robot.jpg"
+          ],
+          "reservedCny": 1.2,
+          "state": "completed",
+          "taskId": "task_01MAABZTMP0M96PVAKV81VSF6M",
+          "providerCost": 0.03455,
+          "providerCreditsCost": 0.3455,
+          "take": "shot-3-t9.png"
+        },
+        {
+          "id": "shot-4",
+          "prompt": "Medium close-up at a wooden desk at night under a warm desk lamp. The little robot sits on the desk with its chest panel open; the child, focused, tightens a screw inside it with a small screwdriver. The robot's head and face are clearly visible. The robot is broken: its lens eyes and chest lamp are dark and unlit. THE CHILD: a 10-year-old boy with short black hair, a round friendly face and big curious warm brown eyes, wearing a mustard-yellow hooded sweatshirt, a small grey backpack, dark grey trousers and white sneakers. THE LITTLE ROBOT: knee-high to the child and small enough to be carried in his arms, its whole head clearly smaller than the child's head; a round matte-silver dome head with ONE short antenna topped by a tiny red ball; two large round black glass lens eyes set wide apart; a boxy matte-silver torso with ONE round chest lamp in the centre and a faded orange stripe around the waist; short stubby arms ending in three-finger clamp hands; short legs with round flat feet; light scuffs and small dents. Every character must match its reference images exactly in shape, proportions, colours and details. Stylized 3D animated feature-film still, warm cinematic lighting, cozy and heartwarming, soft depth of field, high detail, widescreen 16:9 cinematic composition. No text, no watermark.",
+          "refs": [
+            "resources/onboarding-demo/kid.jpg",
+            "docs/evidence/2026-12-21-onboarding-robot-consistency/robot-turnaround.png",
+            "resources/onboarding-demo/robot.jpg"
+          ],
+          "reservedCny": 1.2,
+          "state": "completed",
+          "taskId": "task_01MAAC0JR7C2XM6WS5WHMKX97C",
+          "providerCost": 0.035786,
+          "providerCreditsCost": 0.35786,
+          "take": "shot-4-t9.png"
+        },
+        {
+          "id": "shot-5",
+          "prompt": "Close-up of the little robot sitting on the desk under the warm desk lamp: its round chest lamp and both lens eyes flick on, glowing warm amber, a tiny sparkle in the air. The robot is alive: its lens eyes and chest lamp glow warm amber (never blue, never cyan). THE LITTLE ROBOT: knee-high to the child and small enough to be carried in his arms, its whole head clearly smaller than the child's head; a round matte-silver dome head with ONE short antenna topped by a tiny red ball; two large round black glass lens eyes set wide apart; a boxy matte-silver torso with ONE round chest lamp in the centre and a faded orange stripe around the waist; short stubby arms ending in three-finger clamp hands; short legs with round flat feet; light scuffs and small dents. Every character must match its reference images exactly in shape, proportions, colours and details. Stylized 3D animated feature-film still, warm cinematic lighting, cozy and heartwarming, soft depth of field, high detail, widescreen 16:9 cinematic composition. No text, no watermark.",
+          "refs": [
+            "docs/evidence/2026-12-21-onboarding-robot-consistency/robot-turnaround.png",
+            "resources/onboarding-demo/robot.jpg"
+          ],
+          "reservedCny": 1.2,
+          "state": "completed",
+          "taskId": "task_01MAAC1EW5NHP0QD4K8NB95A63",
+          "providerCost": 0.033416,
+          "providerCreditsCost": 0.33416,
+          "take": "shot-5-t9.png"
+        },
+        {
+          "id": "shot-6",
+          "prompt": "Medium two-shot at the same desk under the warm lamp. The child leans in with his chin on his folded arms, smiling; the little robot stands on the desk facing him and tilts its head. The robot is alive: its lens eyes and chest lamp glow warm amber (never blue, never cyan). THE CHILD: a 10-year-old boy with short black hair, a round friendly face and big curious warm brown eyes, wearing a mustard-yellow hooded sweatshirt, a small grey backpack, dark grey trousers and white sneakers. THE LITTLE ROBOT: knee-high to the child and small enough to be carried in his arms, its whole head clearly smaller than the child's head; a round matte-silver dome head with ONE short antenna topped by a tiny red ball; two large round black glass lens eyes set wide apart; a boxy matte-silver torso with ONE round chest lamp in the centre and a faded orange stripe around the waist; short stubby arms ending in three-finger clamp hands; short legs with round flat feet; light scuffs and small dents. Every character must match its reference images exactly in shape, proportions, colours and details. Stylized 3D animated feature-film still, warm cinematic lighting, cozy and heartwarming, soft depth of field, high detail, widescreen 16:9 cinematic composition. No text, no watermark.",
+          "refs": [
+            "resources/onboarding-demo/kid.jpg",
+            "docs/evidence/2026-12-21-onboarding-robot-consistency/robot-turnaround.png",
+            "resources/onboarding-demo/robot.jpg"
+          ],
+          "reservedCny": 1.2,
+          "state": "completed",
+          "taskId": "task_01MAAC22PP0JFQM3NCK5F8XEZ7",
+          "providerCost": 0.035066,
+          "providerCreditsCost": 0.35066,
+          "take": "shot-6-t9.png"
+        },
+        {
+          "id": "shot-7",
+          "prompt": "Medium-wide shot from behind on the rooftop at sunset. The child sits on the rooftop floor by the low parapet with his back to the camera, looking at the glowing skyline, and the little robot stands beside him. The robot is tiny next to him: even with its antenna, the standing robot reaches only the seated child's shoulder, and its head is about half the size of his head. From behind the robot shows its plain rectangular back panel and red-tipped antenna, NO lamp on its back; its amber glow spills forward. The water tank stands to one side and the clothesline runs above. The robot is alive: its lens eyes and chest lamp glow warm amber (never blue, never cyan). THE CHILD: a 10-year-old boy with short black hair, a round friendly face and big curious warm brown eyes, wearing a mustard-yellow hooded sweatshirt, a small grey backpack, dark grey trousers and white sneakers. THE LITTLE ROBOT: knee-high to the child and small enough to be carried in his arms, its whole head clearly smaller than the child's head; a round matte-silver dome head with ONE short antenna topped by a tiny red ball; two large round black glass lens eyes set wide apart; a boxy matte-silver torso with ONE round chest lamp in the centre and a faded orange stripe around the waist; short stubby arms ending in three-finger clamp hands; short legs with round flat feet; light scuffs and small dents. THE ROOFTOP: the flat roof of an old city apartment building with a round metal water tank on legs and a clothesline with a few pieces of laundry, overlooking an orange-gold sunset skyline. Every character must match its reference images exactly in shape, proportions, colours and details. Stylized 3D animated feature-film still, warm cinematic lighting, cozy and heartwarming, soft depth of field, high detail, widescreen 16:9 cinematic composition. No text, no watermark.",
+          "refs": [
+            "resources/onboarding-demo/kid.jpg",
+            "docs/evidence/2026-12-21-onboarding-robot-consistency/robot-turnaround.png",
+            "resources/onboarding-demo/robot.jpg",
+            "resources/onboarding-demo/shot-8.jpg"
+          ],
+          "reservedCny": 1.2,
+          "state": "completed",
+          "taskId": "task_01MAAC2SPBQKV21D60HAAQEV4C",
+          "providerCost": 0.037172,
+          "providerCreditsCost": 0.37172,
+          "take": "shot-7-t9.png"
+        }
+      ],
+      "endedAt": "2026-12-20T18:40:57.402Z"
+    },
+    {
+      "startedAt": "2026-12-20T18:43:04.544Z",
+      "take": 10,
+      "reserveUsdPerCall": 0.15,
+      "jobs": [
+        {
+          "id": "shot-8",
+          "prompt": "Extreme wide closing shot from high above and far behind, the camera pulled far back. THE ROOFTOP: the flat roof of an old city apartment building with a round metal water tank on legs and a clothesline with a few pieces of laundry, overlooking an orange-gold sunset skyline. The orange-gold sky and the glowing skyline fill most of the frame; on the rooftop the child and the little robot sit close together side by side as two tiny figures, each less than a tenth of the frame height, the robot now sitting and leaning against the child. From behind the robot shows only its plain back and red-tipped antenna, no lamp on its back. The robot is alive: its lens eyes and chest lamp glow warm amber (never blue, never cyan). THE CHILD: a 10-year-old boy with short black hair, a round friendly face and big curious warm brown eyes, wearing a mustard-yellow hooded sweatshirt, a small grey backpack, dark grey trousers and white sneakers. THE LITTLE ROBOT: knee-high to the child and small enough to be carried in his arms, its whole head clearly smaller than the child's head; a round matte-silver dome head with ONE short antenna topped by a tiny red ball; two large round black glass lens eyes set wide apart; a boxy matte-silver torso with ONE round chest lamp in the centre and a faded orange stripe around the waist; short stubby arms ending in three-finger clamp hands; short legs with round flat feet; light scuffs and small dents. Every character must match its reference images exactly in shape, proportions, colours and details. Stylized 3D animated feature-film still, warm cinematic lighting, cozy and heartwarming, soft depth of field, high detail, widescreen 16:9 cinematic composition. No text, no watermark.",
+          "refs": [
+            "resources/onboarding-demo/kid.jpg",
+            "docs/evidence/2026-12-21-onboarding-robot-consistency/robot-turnaround.png",
+            "resources/onboarding-demo/robot.jpg"
+          ],
+          "reservedCny": 1.2,
+          "state": "completed",
+          "taskId": "task_01MAAC7K04Q3BJ4BZ46VB1HSS9",
+          "providerCost": 0.035706,
+          "providerCreditsCost": 0.35706,
+          "take": "shot-8-t10.png"
+        }
+      ],
+      "endedAt": "2026-12-20T18:43:29.431Z"
+    }
+  ],
+  "installed": {
+    "robot": {
+      "from": "robot-t1.png",
+      "at": "2026-12-20T16:56:35.400Z"
+    },
+    "shot-8": {
+      "from": "shot-8-t10.png",
+      "at": "2026-12-20T18:43:43.359Z"
+    },
+    "shot-1": {
+      "from": "shot-1-t9.png",
+      "at": "2026-12-20T18:41:34.793Z"
+    },
+    "shot-3": {
+      "from": "shot-3-t9.png",
+      "at": "2026-12-20T18:41:35.037Z"
+    },
+    "shot-2": {
+      "from": "shot-2-t9.png",
+      "at": "2026-12-20T18:41:34.920Z"
+    },
+    "shot-4": {
+      "from": "shot-4-t9.png",
+      "at": "2026-12-20T18:41:35.165Z"
+    },
+    "shot-5": {
+      "from": "shot-5-t9.png",
+      "at": "2026-12-20T18:41:35.285Z"
+    },
+    "shot-6": {
+      "from": "shot-6-t9.png",
+      "at": "2026-12-20T18:41:35.398Z"
+    },
+    "shot-7": {
+      "from": "shot-7-t9.png",
+      "at": "2026-12-20T18:41:35.512Z"
+    }
+  }
+}

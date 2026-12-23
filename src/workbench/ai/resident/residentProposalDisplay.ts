@@ -3,7 +3,7 @@
  * owned by the Host; these hints only decide what is safe to show at a glance
  * and what belongs in the evidence disclosure.
  */
-export type ResidentProposalFieldKind = 'prompt' | 'model' | 'parameters' | 'estimate' | 'target' | 'references' | 'boundary' | 'technical'
+type ResidentProposalFieldKind = 'prompt' | 'model' | 'parameters' | 'estimate' | 'target' | 'references' | 'boundary' | 'technical'
 export type ResidentApprovalDetail = Readonly<{ label: string; value: string; kind?: ResidentProposalFieldKind }>
 export type ResidentProposalData = Readonly<{ fields: readonly ResidentApprovalDetail[] }>
 
@@ -54,8 +54,4 @@ export function partitionResidentProposalFields(fields: readonly ResidentApprova
     }
   }
   return { compact, prompt, details: fields, ...(estimate ? { estimate } : {}) }
-}
-
-export function residentProposalFieldKind(field: ResidentApprovalDetail): ResidentProposalFieldKind {
-  return inferProposalFieldKind(field)
 }

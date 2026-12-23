@@ -1,64 +1,86 @@
-// 读写词表必须对得上（2026-09-05 探针 c-3）。
-//
-// 修复前：`nomi_read(target=models)` 吐 `{vendor, modelKey, kind, label, keyStatus}`；
-// `nomi_operation_plan` 却要 `{moduleId, providerId, modelId}` 三元组，缺一不可，
-// 而 `moduleId` 在任何读工具的输出里都不出现。宿主只能猜（探针猜了 `image`：plan 过了，
-// preview 立刻回 `Unknown module: image`），而拒绝文案是「请先在设置中选择模型」——
-// 一个无头宿主没有设置界面可点。
-//
-// 这里钉两件事：① 读出来的一行**含齐**写工具要的三项；② 写工具**收得下读工具吐出的字段名**。
 import { describe, expect, it } from "vitest";
-
-import { deriveModelListing } from "../catalog/modelCatalogListing";
-import { SINGLE_SHOT_GENERATION_MODULE_ID } from "../shared/generationModuleId";
+import { projectCanvasRead } from "../shared/agentCapabilities/canvasRead";
+import { plannedNodeIdentity } from "../shared/agentCapabilities/canvasWrite";
+import { buildToolErrorOutcome } from "./mcpToolErrorResults";
+import { modelSpecRow } from "../shared/agentCapabilities/modelSpecProjection";
 import { MCP_TOOL_RESOLVER } from "./mcpToolCatalog";
+import { validateToolArguments } from "./mcpInputValidationDetails";
 
-const catalogState = {
-  version: 1,
-  vendors: [{ key: "apimart", name: "APIMart", enabled: true, authType: "bearer" }],
-  models: [{ vendorKey: "apimart", modelKey: "seedream-4", kind: "image", enabled: true, labelZh: "即梦 4" }],
-  mappings: [{ vendorKey: "apimart", modelKey: "seedream-4", taskKind: "text_to_image", enabled: true, create: { body: {} } }],
-  apiKeysByVendor: {},
-} as never;
+const plan = MCP_TOOL_RESOLVER.resolve("nomi_operation_plan")!;
+const leaseHandle = "lease";
+const entry = { modelId: "org/image", vendor: "studio", kind: "image", label: "Image", modes: [], modelAlias: null, defaultModeId: "" } as const;
 
-describe("model identity reads and writes use one vocabulary", () => {
-  it("every listed model carries the whole identity triple the write tool requires", () => {
-    const [entry] = deriveModelListing(catalogState, { keyStatusProbe: () => "ok" });
-    expect(entry.moduleId).toBe(SINGLE_SHOT_GENERATION_MODULE_ID);
-    expect(entry.vendor).toBe("apimart");
-    expect(entry.modelKey).toBe("seedream-4");
-  });
-
-  it("nomi_operation_plan accepts the exact field names nomi_read(models) emits", () => {
-    const tool = MCP_TOOL_RESOLVER.resolve("nomi_operation_plan");
-    const properties = (tool?.inputSchema as { properties?: Record<string, unknown> }).properties ?? {};
-    for (const field of ["moduleId", "providerId", "modelId", "vendor", "modelKey"]) {
-      expect(properties, `${field} must be declared or additionalProperties:false rejects it`).toHaveProperty(field);
+describe("MCP model and effect vocabulary", () => {
+  it("reuses the listed model for detail, drafting, per-shot edits and canvas nodes", () => {
+    expect(plan.annotations).toMatchObject({ destructiveHint: false });
+    const { model } = modelSpecRow({ ...entry, modes: [] });
+    expect(model).toBe("org/image@studio");
+    const read = MCP_TOOL_RESOLVER.resolve("nomi_read")!;
+    const canvas = MCP_TOOL_RESOLVER.resolve("nomi_canvas_edit")!;
+    const node = { clientId: "n", title: "Image", prompt: "sun", kind: "image", model };
+    const rows = [entry, { ...entry, vendor: "other" }];
+    const meta = plannedNodeIdentity(rows, model);
+    expect(meta).toEqual({ modelKey: entry.modelId, vendor: entry.vendor });
+    expect(() => plannedNodeIdentity(rows, entry.modelId)).toThrow();
+    expect(projectCanvasRead({ nodes: [{ ...node, id: "n", meta }] }).nodes[0]?.model).toBe(model);
+    expect(read.build({ target: "model", model })).toEqual({ modelId: model });
+    for (const [tool, args] of [
+      [read, { target: "model", model }],
+      [canvas, { leaseHandle, operation: "create_canvas_nodes", summary: "sun", nodes: [node] }],
+      [plan, { leaseHandle, prompt: "sun", model }],
+      [plan, { leaseHandle, shots: [{ prompt: "sun", model }] }],
+      [plan, { leaseHandle, operationId: "o", patch: { model } }],
+    ] as const) {
+      for (const schema of [tool.inputSchema, tool.runtimeInputSchema])
+        expect(validateToolArguments(tool.name, schema, args)).toBeNull();
     }
-    const [entry] = deriveModelListing(catalogState, { keyStatusProbe: () => "ok" });
-    const built = tool?.build({
-      leaseHandle: "lease-a",
-      projectId: "project-1",
-      prompt: "一只猫",
-      moduleId: entry.moduleId,
-      vendor: entry.vendor,
-      modelKey: entry.modelKey,
-    }) as Record<string, unknown>;
-    // 读侧别名折成写侧的 canonical 名字；身份键定义本身不变。
-    expect(built).toMatchObject({
-      moduleId: SINGLE_SHOT_GENERATION_MODULE_ID,
-      providerId: "apimart",
-      modelId: "seedream-4",
+    expect(plan.build({ leaseHandle, prompt: "sun", model })).toMatchObject({ modelId: model });
+    expect(plan.build({ leaseHandle, shots: [{ model }] })).toMatchObject({ shots: [{ modelId: model }] });
+    expect(plan.build({ leaseHandle, operationId: "o", shotId: "close", patch: { model } })).toMatchObject({
+      operationId: "o", shotId: "close", patch: { modelId: model },
     });
   });
 
-  it("keeps the canonical names authoritative when both spellings arrive", () => {
-    const tool = MCP_TOOL_RESOLVER.resolve("nomi_operation_plan");
-    const built = tool?.build({
-      leaseHandle: "lease-a", prompt: "x",
-      providerId: "canonical", vendor: "alias", modelId: "canonical-model", modelKey: "alias-model",
-    }) as Record<string, unknown>;
-    expect(built.providerId).toBe("canonical");
-    expect(built.modelId).toBe("canonical-model");
+  it("rejects obsolete fields before execution and points to the replacement", () => {
+    for (const old of ["vendor", "modelKey"]) {
+      expect(plan.inputSchema.properties).not.toHaveProperty(old);
+      const error = validateToolArguments(plan.name, plan.runtimeInputSchema, { leaseHandle, prompt: "sun", [old]: "x" });
+      expect(error).toMatchObject({ nextAction: expect.stringContaining("model") });
+      expect(buildToolErrorOutcome(plan.name, error, "en").text).toContain('did you mean "model"');
+    }
+  });
+
+  it.each([
+    ["nomi_timeline_edit", "undo"],
+    ["nomi_canvas_maintenance", "undo_canvas_delete"],
+  ])("only accepts changeId for %s undo", (name, operation) => {
+    const tool = MCP_TOOL_RESOLVER.resolve(name)!;
+    const address = { leaseHandle, operation, ...(operation === "undo" && { expectedRevision: "rev" }) };
+    for (const schema of [tool.inputSchema, tool.runtimeInputSchema]) {
+      expect(schema.properties).not.toHaveProperty("undoToken");
+      expect(validateToolArguments(name, schema, { ...address, changeId: "receipt" })).toBeNull();
+      const invalid = validateToolArguments(name, schema, { ...address, undoToken: "receipt" });
+      expect(invalid).toMatchObject({ nextAction: expect.stringContaining("changeId") });
+      expect(buildToolErrorOutcome(name, invalid, "en").text).toContain('did you mean "changeId"');
+    }
+    expect(tool.build({ ...address, changeId: "receipt" })).toMatchObject({ changeId: "receipt" });
+  });
+
+  it.each(["run", "operation"])("only the destructive %s tool can cancel", (kind) => {
+    const control = MCP_TOOL_RESOLVER.resolve(`nomi_${kind}_control`)!;
+    const cancel = MCP_TOOL_RESOLVER.resolve(`nomi_${kind}_cancel`)!;
+    const ids = { leaseHandle, projectId: "p", [kind + "Id"]: "id" };
+    expect(control.annotations).toMatchObject({ destructiveHint: false });
+    expect(cancel.annotations).toMatchObject({ destructiveHint: true });
+    const safe = kind === "run" ? { action: "pause" } : { action: "reconcile", outcome: "found" };
+    for (const schema of [control.inputSchema, control.runtimeInputSchema]) {
+      expect(validateToolArguments(control.name, schema, { ...ids, ...safe })).toBeNull();
+      expect(validateToolArguments(control.name, schema, { ...ids, ...safe, action: "cancel" })).not.toBeNull();
+      expect(validateToolArguments(control.name, schema, ids)).not.toBeNull();
+    }
+    expect(validateToolArguments(cancel.name, cancel.runtimeInputSchema, ids)).toBeNull();
+    expect(validateToolArguments(cancel.name, cancel.runtimeInputSchema, { ...ids, action: "pause" })).not.toBeNull();
+    expect(cancel.method).toBe(kind === "run" ? "production.control" : "nomi_cancel_generation");
+    expect(cancel.build(ids)).toEqual(kind === "run" ? { ...ids, action: "cancel" } : ids);
   });
 });

@@ -12,9 +12,9 @@ import { createWhiteboardId, inferWhiteboardAspectRatio } from './whiteboardStat
 import type { WhiteboardState } from './whiteboardTypes'
 
 /** 白板画布的长边（与 createDefaultWhiteboardState 的 1280 同一个数）。 */
-export const LAYER_SPLIT_BOARD_LONG_EDGE = 1280
+const LAYER_SPLIT_BOARD_LONG_EDGE = 1280
 
-export type LayerSplitPiece = {
+type LayerSplitPiece = {
   url: string
   layer: TaskResultLayer
   /** 这一层图自己的像素（读得到才给）：和底图一样大 = 整幅透明图，铺满；不给 / 不一样大 = 按框摆。 */
@@ -22,7 +22,7 @@ export type LayerSplitPiece = {
 }
 
 /** 这一层的图是不是和底图一样大的整幅图（整幅透明图不缩进框，铺满）。 */
-export function isFullCanvasPiece(size: LayerSplitPiece['size'], baseSize: { width: number; height: number }): boolean {
+function isFullCanvasPiece(size: LayerSplitPiece['size'], baseSize: { width: number; height: number }): boolean {
   return Boolean(size && size.width === baseSize.width && size.height === baseSize.height)
 }
 

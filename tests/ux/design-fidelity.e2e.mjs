@@ -370,8 +370,8 @@ try {
     const column = document.querySelector(".workbench-preview-player");
     const inspector = document.querySelector('[aria-label="属性面板"]');
     const timeline = document.querySelector(".workbench-timeline");
-    // NomiSelect 触发里的值 span（truncate）：scrollWidth>clientWidth 即被截断成 …。
-    const valueSpan = (chip) => chip?.querySelector("span.truncate") || null;
+    // NomiSelect 触发里的值 span（[data-nomi-select-text] / truncate）：scrollWidth>clientWidth 即被截断成 …。
+    const valueSpan = (chip) => chip?.querySelector("[data-nomi-select-text]") || chip?.querySelector("span.truncate") || null;
     const truncated = (chip) => { const s = valueSpan(chip); return s ? (s.scrollWidth > s.clientWidth + 1) : false; };
     const aspectChip = inspector?.querySelector('[aria-label="画幅"]') || null;
     const resolutionChip = inspector?.querySelector('[aria-label="导出分辨率"]') || null;

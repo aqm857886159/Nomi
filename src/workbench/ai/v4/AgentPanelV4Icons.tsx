@@ -1,7 +1,7 @@
 // Agent 面板 v4 · icon ↔ 动词的**唯一**映射（定稿 Process 板下半张表）。
 //
 // 规则（照抄定稿）：icon 标的是**动的那个对象**（文稿 / 时间轴 / 节点 / 图 / 视频 / 音频），
-// 不是具体工具名——用户不认识 `nomi_timeline_read`，认识「时间轴」。「读」「写」由动词说，不占 icon。
+// 不是具体工具名——用户不认识 `read_timeline`，认识「时间轴」。「读」「写」由动词说，不占 icon。
 // 状态永远在行尾，只用 spinner / ✓ / ⚠ 三个，不用 icon 表达状态。
 //
 // 明令禁用（定稿画的虚线框）：机器人头、闪光「AI」、芯片「模型」、纯转圈无文字、沙漏。
@@ -103,9 +103,9 @@ export {
   IconFocus2,
   IconHistory,
   IconLayoutSidebarRightCollapse,
-  IconMessage,
+  
   IconPackage,
-  IconPaperclip,
+  
   IconPlus,
   IconRefresh,
   IconSparkles,

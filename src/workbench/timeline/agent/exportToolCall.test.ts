@@ -1,3 +1,12 @@
+import { createElement, type ReactElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { notifications, notificationsStore } from '@mantine/notifications'
+import { projectExportReadResult } from '../../../../electron/shared/agentCapabilities/exportCapabilities'
+import i18n from '../../../i18n'
+import { enTimelinePreview, zhTimelinePreview } from '../../../i18n/locales/timelinePreview'
+import { reportPreviewExportSuccess } from '../../preview/previewExportFeedback'
+import { buildExportJobTaskRows, exportJobTaskLabels } from '../../taskCenter/exportJobTaskCenter'
+import { TaskRow } from '../../taskCenter/TaskCenterRow'
 import { describe, expect, it, vi } from 'vitest'
 import type { ExportJobSnapshot, ExportJobVerification } from '../../../../electron/export/exportJobManager'
 import { createDefaultTimeline } from '../timelineMath'
@@ -136,7 +145,7 @@ describe('project-scoped export Agent tools', () => {
     expect(deps.cancelJob).not.toHaveBeenCalled()
   })
 
-  it('labels receipt verification honestly without claiming media decode', async () => {
+  it('preserves byte-only verification for legacy jobs without a decode result', async () => {
     const success = runtime({ verifyJob: vi.fn(async (): Promise<ExportJobVerification> => ({
       jobId: 'job-1', verified: true, verificationLevel: 'export_job_output' as const, contentDecoded: false as const,
       status: 'succeeded', manifestIntegrity: 'canonical' as const, bytes: 4096, durationMs: 2000,
@@ -153,5 +162,52 @@ describe('project-scoped export Agent tools', () => {
     const result = await applyExportToolCall('verify_render', { jobId: 'job-1', projectId: 'project-1' }, failed)
     expect(result).toMatchObject({ verified: false, status: 'succeeded', code: 'missing_output' })
     expect(JSON.stringify(result)).not.toContain('C:/private')
+  })
+})
+
+describe('export completion facts', () => {
+  const good = { contentDecoded: true, width: 90, height: 160, durationSeconds: 1, audioExpected: true, audio: 'present', black: 'none' } as const
+  it.each([
+    ['zh-CN', good, 'MP4 已导出 · 竖版 90×160，1 秒，有声音，未检测到黑屏', 0],
+    ['en', good, 'MP4 exported · Portrait 90×160, 1s, audio present, no black sections detected', 0],
+    ['zh-CN', { ...good, audio: 'silent' }, zhTimelinePreview.exportCheck.silent, 1],
+    ['en', { ...good, audio: 'none' }, enTimelinePreview.exportCheck.missing, 1],
+    ['en', { ...good, black: 'mostly', audio: 'silent' }, 'mostly black', 2],
+    ['zh-CN', { ...good, audio: 'silent', audioExpected: false }, '已静音', 0],
+    ['en', { ...good, audio: 'none', audioExpected: false }, enTimelinePreview.exportCheck.noTrack, 0],
+    ['zh-CN', { contentDecoded: false }, '无法完整解码', 1],
+    ['en', { contentDecoded: false }, 'could not decode', 1],
+  ] as const)('renders the same %s line for %j in the card, notification and both Agent reads', async (locale, selfCheck, expected, warningCount) => {
+    const previous = i18n.language
+    await i18n.changeLanguage(locale)
+    try {
+      const snapshot = job({ status: 'succeeded', result: {
+        outputPath: 'C:/private/file.mp4', relativeOutputPath: 'exports/file.mp4', bytes: 100, selfCheck,
+        execution: { auditManifestDigest: 'a', input: { kind: 'filtergraph' }, correlationDigest: 'c' },
+      } })
+      const deps = runtime({
+        getJob: async () => snapshot,
+        verifyJob: async () => ({ jobId: snapshot.id, verified: selfCheck.contentDecoded, status: 'succeeded',
+          manifestIntegrity: 'canonical', verificationLevel: 'export_job_output', contentDecoded: selfCheck.contentDecoded, selfCheck }),
+      })
+      const input = { jobId: snapshot.id, projectId: snapshot.projectId }
+      const [row] = buildExportJobTaskRows([snapshot], exportJobTaskLabels((key) => i18n.t(key)))
+      const summary = row.phaseText
+      expect(summary).toContain(expected)
+      expect(Boolean(row.checkWarning)).toBe(warningCount > 0)
+      expect(renderToStaticMarkup(createElement(TaskRow, { row }))).toContain(summary)
+      reportPreviewExportSuccess({ projectId: snapshot.projectId, relativePath: 'exports/file.mp4', selfCheck, actionLabel: 'Show file' })
+      const toast = notificationsStore.getState().notifications[0].message as ReactElement<{ message: string }>
+      expect(toast.props.message).toBe(summary)
+      for (const operation of ['inspect_export_job', 'verify_render'] as const) {
+        const receipt = projectExportReadResult(await applyExportToolCall(operation, input, deps), operation)
+        expect(receipt.warningCount).toBe(warningCount)
+        expect(receipt.operation === 'inspect_export_job' ? receipt.output : receipt).toMatchObject({ summary, contentDecoded: selfCheck.contentDecoded })
+        expect(JSON.stringify(receipt)).not.toContain('private')
+      }
+    } finally {
+      notifications.clean()
+      await i18n.changeLanguage(previous)
+    }
   })
 })

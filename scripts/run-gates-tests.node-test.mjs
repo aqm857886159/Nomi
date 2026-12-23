@@ -16,6 +16,17 @@ test('普通隔离改动走 focused——这一档存在的全部理由', () => 
   assert.equal(tierOf(modify('docs/plan/2026-09-12-gates-risk-tier.md')), 'focused')
 })
 
+test('local gates use the shared docs and static-check reasons without downgrading mixed risks', () => {
+  const check = 'scripts/check-rule-aliases.mjs'
+  assert.deepEqual(resolveGatesTier(modify(check, 'scripts/check-rule-aliases.node-test.mjs')),
+    { tier: 'focused', reasons: ['static_checks_only'] })
+  assert.deepEqual(resolveGatesTier(modify('docs/design/boards/sample/Main.board.json')),
+    { tier: 'focused', reasons: ['docs_only'] })
+  for (const risk of ['electron/main.ts', 'package.json', 'scripts/validation-policy.mjs', 'tests/ux/_assert.mjs', 'unknown/file']) {
+    assert.equal(tierOf(modify(check, risk)), 'full', risk)
+  }
+})
+
 test('高风险面照旧全量：electron/、画布、打包配置', () => {
   assert.equal(tierOf(modify('electron/harness/tools/index.ts')), 'full')
   assert.equal(tierOf(modify('src/workbench/generationCanvas/reactFlow/GenerationCanvas.tsx')), 'full')

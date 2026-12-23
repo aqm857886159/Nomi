@@ -17,7 +17,7 @@ import { logRendererWarn } from '../../desktop/rendererLog'
 
 const MP4_WEBM_IPC_CHUNK_BYTES = 1024 * 1024
 
-export { ExportCancelledError, isExportCancelledError }
+export { isExportCancelledError }
 
 export type ExportTimelineToMp4Options = {
   timeline: TimelineState

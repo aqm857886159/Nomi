@@ -69,6 +69,7 @@ export function composerBarSummary({ t, workflowParamCount, isImageLike, isVideo
     meta,
     formatSeconds: (value) => t('generationCommon.composerBarV1.seconds', { value }),
     autoLabel: t('generationCommon.parameters.auto'),
+    autoDurationLabel: t('generationCommon.composerBarV1.autoSeconds'),
   })
   const summaryOverride = workflowSummary ?? (headlineParts.length ? headlineParts.map((part) => part.text).join(' · ') : undefined)
   return {

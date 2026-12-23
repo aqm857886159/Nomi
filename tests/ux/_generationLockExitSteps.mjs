@@ -77,7 +77,8 @@ export async function generationLockExitJourney(input) {
   const list = async id => {
     await switchWorkspace(page, 'generation'); await switchGenerationView(page, 'list'); await collapseAgentPanel(page)
     if (await page.locator('[data-list-detail-back]').isVisible()) await page.locator('[data-list-detail-back]').click()
-    if (id) await page.locator(`[data-list-card="${id}"]`).click()
+    // 点卡面左上角打开详情，避开失败卡底部居中的「重试」按钮（BulkResultInline 板）
+    if (id) await page.locator(`[data-list-card="${id}"] [data-list-open-detail]`).click({ position: { x: 24, y: 24 } })
   }
   const submit = async (expectCard = false) => { await page.locator('[data-composer-host="canvas"] [data-bar-segment="generate"]').first().click(); if (expectCard) await expect(page.locator(dialog)).toBeVisible() }
   const settled = async ids => expect.poll(async () => (await state()).filter(n => ids.includes(n.id) && ['success', 'error', 'recoverable'].includes(n.status)).length, { timeout }).toBe(ids.length)

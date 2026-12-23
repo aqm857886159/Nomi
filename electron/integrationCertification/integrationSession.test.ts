@@ -261,7 +261,6 @@ describe("IntegrationSessionService", () => {
       // 本例不走 ComfyUI 认证，注入会抛的桩：被调用到就说明用例走错了路。
       runTask: () => { throw new Error("runTask must not be reached in this case"); },
       fetchTaskResult: () => { throw new Error("fetchTaskResult must not be reached in this case"); },
-      mintSpendGrant: () => { throw new Error("mintSpendGrant must not be reached in this case"); },
       enqueueHandoff: enqueue,
       save: undefined,
     });

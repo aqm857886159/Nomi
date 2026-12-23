@@ -16,7 +16,7 @@ const NOT_EXPOSED_REASONS = ['管道', '同一件事', '文档废弃', '模型�
 export type TableRow = { item: string; quote: string; disposition: string; tokens: Array<{ kind: string; value: string }> }
 export type CapabilityTable = { file: string; archetypeId: string; vendor: string; rows: TableRow[] }
 
-const TOKEN_KINDS = ['mode', 'param', 'slot', 'fixed', 'absent', 'reason', 'pending', 'prompt', 'combine', 'total', 'constrain', 'requires', 'when', 'sample', 'condition', 'source', 'why']
+const TOKEN_KINDS = ['mode', 'param', 'slot', 'fixed', 'absent', 'reason', 'pending', 'prompt', 'combine', 'total', 'constrain', 'requires', 'when', 'sample', 'auto', 'condition', 'source', 'why']
 
 // 文档用 input 标识参考输入，与现有表共用同一组模式、参数和输入校验。
 const [modeKind, paramKind, inputKind] = TOKEN_KINDS
@@ -60,7 +60,7 @@ function modesOf(archetype: ModelArchetype, spec: string): Mode[] {
 /** 逐条核落点，返回问题清单（空 = 一致）。 */
 export function checkTable(table: CapabilityTable, archetype: ModelArchetype): string[] {
   const problems: string[] = []
-  const claimed = { modes: new Set<string>(), params: new Set<string>(), slots: new Set<string>(), fixed: new Set<string>(), requires: new Set<string>(), when: new Set<string>(), sample: new Set<string>() }
+  const claimed = { modes: new Set<string>(), params: new Set<string>(), slots: new Set<string>(), fixed: new Set<string>(), requires: new Set<string>(), when: new Set<string>(), sample: new Set<string>(), auto: new Set<string>() }
 
   for (const row of table.rows) {
     const where = `${table.file} · ${row.item}`
@@ -68,7 +68,7 @@ export function checkTable(table: CapabilityTable, archetype: ModelArchetype): s
     if (row.quote.replace(/[`/ ]/g, '').length < 8) problems.push(`${where}：没有文档原文`)
     const kinds = row.tokens.map((t) => t.kind)
     const counts = row.disposition === '露出' || row.disposition === '替创作者定'
-    if (row.disposition === '露出' && !kinds.some((k) => ['mode', 'param', 'slot', 'fixed', 'combine', 'total', 'constrain', 'requires', 'when', 'sample', 'absent'].includes(k))) problems.push(`${where}：「露出」没有任何落点记号`)
+    if (row.disposition === '露出' && !kinds.some((k) => ['mode', 'param', 'slot', 'fixed', 'combine', 'total', 'constrain', 'requires', 'when', 'sample', 'auto', 'absent'].includes(k))) problems.push(`${where}：「露出」没有任何落点记号`)
     if (row.disposition === '替创作者定' && !kinds.some((k) => k === 'absent' || k === 'fixed')) problems.push(`${where}：「替创作者定」要写固定成什么（fixed）或固定不发（absent）`)
     if (row.disposition === '替创作者定' && !kinds.includes('source')) problems.push(`${where}：「替创作者定」要写出处（source:产品已定·出处 / source:出处未找到）`)
     if (row.disposition === '待用户判' && !row.tokens.some((t) => t.kind === 'why' && t.value.trim())) problems.push(`${where}：「待用户判」要写理由（why）`)
@@ -175,6 +175,16 @@ export function checkTable(table: CapabilityTable, archetype: ModelArchetype): s
         if (!SAMPLE_FIELDS.includes(field as (typeof SAMPLE_FIELDS)[number])) bad('写法不对（只认 ttl / draft / final）')
         else if (actual !== expected) bad(`与档案的样片规格不符（档案 ${actual ?? '没有'}）`)
         else if (counts) claimed.sample.add(field!)
+      } else if (kind === 'auto') {
+        const slash = value.indexOf('/')
+        const [key, want] = value.slice(slash + 1).split('=')
+        for (const mode of modesOf(archetype, value.slice(0, slash))) {
+          if (!mode) { bad('档案里没有这个方式'); continue }
+          const control = mode.params.find((p) => p.key === key)
+          if (!control) bad(`${mode.id} 里没有这个参数`)
+          else if (control.type !== 'number' || control.autoValue !== Number(want)) bad(`${mode.id} 的「自动」档与档案不符（档案 autoValue=${String(control.autoValue)}）`)
+          else if (counts) claimed.auto.add(`${mode.id}/${key}`)
+        }
       } else if (kind === 'absent') {
         const [scope, key] = value.includes('/') ? value.split('/') : [undefined, value]
         const modes = scope ? [archetype.modes.find((m) => m.id === scope)].filter(Boolean) as Mode[] : archetype.modes
@@ -197,6 +207,7 @@ export function checkTable(table: CapabilityTable, archetype: ModelArchetype): s
   for (const mode of archetype.modes) {
     if (!claimed.modes.has(mode.id)) problems.push(`${table.file}：档案有方式 ${mode.id}，表里没有「露出」它的行`)
     for (const p of mode.params) if (!claimed.params.has(`${mode.id}/${p.key}`)) problems.push(`${table.file}：档案有参数 ${mode.id}/${p.key}，表里没有认领它的行`)
+    for (const p of mode.params) if (p.autoValue !== undefined && !claimed.auto.has(`${mode.id}/${p.key}`)) problems.push(`${table.file}：档案有 ${mode.id}/${p.key} 的「自动」档，表里没有「露出」它的 auto 行`)
     for (const s of mode.slots) if (!claimed.slots.has(`${mode.id}/${s.kind}`)) problems.push(`${table.file}：档案有输入槽 ${mode.id}/${s.kind}，表里没有认领它的行`)
     for (const key of Object.keys(mode.fixedParams ?? {})) if (!claimed.fixed.has(`${mode.id}/${key}`)) problems.push(`${table.file}：档案有固定参数 ${mode.id}/${key}，表里没有认领它的行`)
     for (const s of mode.slots) if (s.requiresAnyOf?.length && !claimed.requires.has(`${mode.id}/${s.kind}`)) problems.push(`${table.file}：档案有 ${mode.id}/${s.kind} 的 requiresAnyOf，表里没有认领它的 requires 记号`)
@@ -213,7 +224,7 @@ export function checkTable(table: CapabilityTable, archetype: ModelArchetype): s
 export function fieldsClaimedByRow(row: TableRow): Set<string> {
   const fields = new Set<string>(row.item.match(/[a-z][a-z0-9_]*/g) ?? [])
   for (const { kind, value } of row.tokens) {
-    if (kind === 'param' || kind === 'constrain' || kind === 'when') fields.add(value.slice(value.indexOf('/') + 1).split(/[=:]/)[0]!)
+    if (kind === 'param' || kind === 'constrain' || kind === 'when' || kind === 'auto') fields.add(value.slice(value.indexOf('/') + 1).split(/[=:]/)[0]!)
     else if (kind === 'prompt') fields.add('prompt')
     else if (kind === 'absent') fields.add(value.includes('/') ? value.split('/')[1]! : value)
     else if (kind === 'slot') { const inputKey = value.split(':')[2]; if (inputKey) fields.add(inputKey) }
@@ -231,10 +242,11 @@ export function checkRequestFields(table: CapabilityTable, requestFields: Readon
 
 // 表 → 官方夹具（tests/fixtures/vendor-official/apimart/<modelKey>.json）。
 const FIXTURE_BY_ARCHETYPE: Record<string, string> = {
-  'kling-v4-flash': 'kling-v4-flash', 'minimax-h3-apimart': 'MiniMax-H3', 'minimax-h3-max': 'MiniMax-H3-Max', 'seedance-2.5-apimart': 'doubao-seedance-2.5',
+  'kling-v4-flash': 'kling-v4-flash', 'kling-v4.5-preview': 'kling-v4.5-preview', 'seedance-2-6-apimart': 'seedance-2-6', 'minimax-h3-apimart': 'MiniMax-H3', 'minimax-h3-max': 'MiniMax-H3-Max', 'seedance-2.5-apimart': 'doubao-seedance-2.5',
   'kling-3.0': 'kling-v3', 'veo-3.1': 'veo3.1-fast', 'wan-3.0-apimart': 'wan3.0-video',
   'veo3.1-fast-official': 'request-fields/veo3.1-official', 'veo3.1-quality-official': 'request-fields/veo3.1-official',
   'seedream-5-5': 'seedream-5-5', 'seedream-5-pro': 'doubao-seedream-5-0-pro',
+  'seed-audio-1.5': 'request-fields/seed-audio-1-5',
   'minimax-h3-metaso': '../metaso/MiniMax-H3',
   'seedance-2.0-mini-metaso': '../metaso/seedance-2.0',
   'seedance-2.0-fast-metaso': '../metaso/seedance-2.0',
@@ -261,11 +273,66 @@ function archetypeFor(table: CapabilityTable): ModelArchetype {
   return specializeArchetypeForVendor(base, table.vendor)
 }
 
+/** 文档原文里写了「交给模型自选」的那个值（Seedance 的 `-1: model picks duration`、Wan 3.0 的 `-1: model decides`）。只认原文，不看去处，所以这一行还标着「待定」时也认得出来。 */
+const DOC_AUTO_VALUE = /(?:^|[`\s*])(-1)`?\**\s*[:：][^|]*\b(?:model (?:picks|decides)|automatically)\b/i
+export function docAutoValue(row: TableRow): number | undefined {
+  const match = DOC_AUTO_VALUE.exec(row.quote)
+  return match ? Number(match[1]) : undefined
+}
+
+/** 普查：文档列了「模型自选」值的型号，每个带这个参数的方式里，控件都要有同值的「自动」档。返回缺口（空 = 都有）。 */
+export function autoTierGaps(list: readonly CapabilityTable[], archetypeOf: (table: CapabilityTable) => ModelArchetype): string[] {
+  const gaps: string[] = []
+  for (const table of list) {
+    for (const row of table.rows) {
+      const want = docAutoValue(row)
+      if (want === undefined) continue
+      const key = row.tokens.find((t) => t.kind === 'auto')?.value.split('/')[1]?.split('=')[0] ?? 'duration'
+      for (const mode of archetypeOf(table).modes) {
+        const control = mode.params.find((p) => p.key === key)
+        if (control && control.autoValue !== want) gaps.push(`${table.file}：文档列了 ${key}=${want}（模型自选），${mode.id} 的控件没有「自动」档`)
+      }
+    }
+  }
+  return gaps
+}
+
+/**
+ * 反向普查：声明了「自动」档的档案（含没有能力表的），都要有一张引了文档原文的表。没有自己表的档案只认两种继承：
+ * 样片档案跟父档案（`sampleOf.parentId`），以及原样复用某张表档案整份方式表的（Wan 3.0 Prime：官方写明参数逐字相同）。
+ */
+export function autoTierWithoutDoc(archetypes: readonly ModelArchetype[], list: readonly CapabilityTable[]): string[] {
+  const documentedIds = new Set(list.filter((t) => t.rows.some((row) => docAutoValue(row) !== undefined)).map((t) => t.archetypeId))
+  const documentedModes = new Set(archetypes.filter((a) => documentedIds.has(a.id)).map((a) => a.modes))
+  return archetypes
+    .filter((a) => a.modes.some((m) => m.params.some((p) => p.autoValue !== undefined)))
+    .filter((a) => !documentedIds.has(a.sampleOf?.parentId ?? a.id) && !documentedModes.has(a.modes))
+    .map((a) => `${a.id}：档案声明了「自动」档，但没有能力表引文档原文`)
+}
+
 const tables = load()
 
 describe('capability tables (docs/models/capabilities) vs archetypes', () => {
   it('ships a table for each docs-aligned model', () => {
     expect(tables.map((t) => t.archetypeId).sort()).toEqual(Object.keys(FIXTURE_BY_ARCHETYPE).sort())
+  })
+
+  // 普查（D-1220-duration-auto）：文档列了 -1（模型自选时长）的型号，时长控件里有「自动」档；没列的型号不出这一档。
+  it('gives every model whose docs list the model-decides value an auto tier, and no other model one', () => {
+    expect(tables.filter((t) => t.rows.some((row) => docAutoValue(row) !== undefined)).map((t) => t.archetypeId).sort()).toEqual(['seedance-2-6-apimart', 'seedance-2.5-apimart', 'wan-3.0-apimart'])
+    expect(autoTierGaps(tables, archetypeFor)).toEqual([])
+    expect(autoTierWithoutDoc(MODEL_ARCHETYPES, tables)).toEqual([])
+  })
+
+  it('goes red when a documented auto tier is missing, or an undocumented model grows one', () => {
+    const seedance = tables.find((t) => t.archetypeId === 'seedance-2.5-apimart')!
+    const stripped = (a: ModelArchetype): ModelArchetype => ({ ...a, modes: a.modes.map((m) => ({ ...m, params: m.params.map(({ autoValue: _drop, ...p }) => p) })) })
+    expect(autoTierGaps([seedance], (t) => stripped(archetypeFor(t))).length).toBeGreaterThan(0)
+    expect(checkTable(seedance, stripped(archetypeFor(seedance))).some((p) => p.includes('auto'))).toBe(true)
+    const kling = tables.find((t) => t.archetypeId === 'kling-v4.5-preview')!
+    const grown = (a: ModelArchetype): ModelArchetype => ({ ...a, modes: a.modes.map((m) => ({ ...m, params: m.params.map((p) => (p.key === 'duration' ? { ...p, autoValue: -1 } : p)) })) })
+    expect(checkTable(kling, grown(archetypeFor(kling))).some((p) => p.includes('「自动」档'))).toBe(true)
+    expect(autoTierWithoutDoc([grown(getArchetypeById('kling-v4.5-preview')!)], tables).length).toBe(1)
   })
 
   it.each(tables.map((t) => [t.file, t] as const))('%s matches its archetype both ways', (_file, table) => {

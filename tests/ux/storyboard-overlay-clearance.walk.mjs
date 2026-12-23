@@ -1,0 +1,75 @@
+// K2: hit-test the model before any post-selection scroll or Playwright action can reveal it.
+import path from 'node:path'
+import { expect, expectAbsent, expectHittable, proveProbe, screenshotSettled } from './_assert.mjs'
+import { openStoryboardEditor } from './_creationResourceTree.mjs'
+import { collapseAgentPanel, switchWorkspace } from './_shell.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
+import { launchCoreSmoke } from './core-smoke/fixture.mjs'
+import { uiText } from './full-walk/invariants.mjs'
+
+const viewport = { width: 700, height: 720 }
+const output = walkEvidenceDir()
+const documentId = 'doc-1'
+const designId = 'selection-clearance'
+const shots = Array.from({ length: 6 }, (_, i) => ({
+  index: i + 1, shotId: `shot-${i + 1}`, shotKind: 'video', durationSec: 5, anchorIds: [],
+  prompt: `Rainy street, shot ${i + 1}`, modelKey: 'doubao-seedance-2.5', modelVendor: 'apimart',
+}))
+const seed = () => ({
+  nodes: [], groups: [], edges: [],
+  payload: {
+    workbenchDocuments: [{ id: documentId, version: 1, title: 'Street', updatedAt: 10,
+      contentJson: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Rain' }] }] } }],
+    activeDocumentId: documentId,
+    storyboardDesignsByDocumentId: { [documentId]: [{ id: designId, documentId, title: 'Street shots',
+      plan: { title: 'Street shots', anchors: [], shots }, committed: false, status: 'draft',
+      sourceDocumentUpdatedAt: 10, createdAt: 11, updatedAt: 12 }] },
+  },
+})
+
+for (const locale of ['zh-CN', 'en']) {
+  const smoke = await launchCoreSmoke({ name: `storyboard-overlay-clearance-${locale}`, seed, locale, emptyViewport: viewport })
+  try {
+    const win = await smoke.openProject()
+    await switchWorkspace(win, 'creation')
+    await openStoryboardEditor(win, designId)
+    await collapseAgentPanel(win)
+    expect(await win.evaluate(() => ({ width: innerWidth, height: innerHeight }))).toEqual(viewport)
+    const scroll = win.locator('[data-storyboard-editor]:visible [data-storyboard-scroll]')
+    const row = scroll.locator(`[data-storyboard-row="${shots.length}"]`)
+    const model = row.getByRole('button', { name: uiText(locale, 'generationCommon.parameters.model'), exact: true })
+    const toolbar = scroll.locator('[data-storyboard-selection-toolbar]')
+    const toEnd = () => scroll.evaluate(el => { el.scrollTop = el.scrollHeight })
+    const capture = phase => screenshotSettled(win, { path: path.join(output, `${locale}-${phase}.png`) })
+
+    // Get the last virtual row mounted and measured before positioning it at the lower edge.
+    await toEnd()
+    await expect(model).toBeVisible()
+    await toEnd()
+    await expectAbsent(toolbar, { provenBy: await proveProbe(row, 'Unselected final shot') })
+    const beforeRow = await row.boundingBox()
+    await expectHittable(model, 'Last shot before selection')
+    await row.locator('input[type="checkbox"][data-storyboard-select]').check()
+    await expect(row).toHaveAttribute('data-selected', 'true')
+    await expectHittable(toolbar, 'Selection actions')
+    await expectHittable(model, 'Last shot immediately after selection')
+    const afterRow = await row.boundingBox()
+    const pill = await model.boundingBox()
+    const bar = await toolbar.boundingBox()
+    expect(beforeRow.y + beforeRow.height, 'Fixture must put the last row in the incoming toolbar area').toBeGreaterThan(bar.y)
+    expect(afterRow.y + afterRow.height, 'Selected row must clear the toolbar before manual scroll').toBeLessThanOrEqual(bar.y)
+    expect(pill.y + pill.height).toBeLessThanOrEqual(bar.y)
+    await capture('selected')
+
+    await toEnd()
+    await expect.poll(() => scroll.evaluate(el => Math.round(el.scrollHeight - el.clientHeight - el.scrollTop))).toBe(0)
+    const last = await row.boundingBox()
+    const dock = await toolbar.boundingBox()
+    console.log({ locale, pillBottom: pill.y + pill.height, selectedTop: bar.y, lastBottom: last.y + last.height, dockTop: dock.y })
+    expect(last.y + last.height).toBeLessThan(dock.y)
+    await expectHittable(model, 'Last shot at maximum scroll')
+    await capture('end')
+  } finally {
+    await smoke.close()
+  }
+}

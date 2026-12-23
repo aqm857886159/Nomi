@@ -110,11 +110,13 @@ export const FEATURES = {
     },
   },
   'model-menu': {
-    summary: '选中节点底栏的模型菜单（参数：image | video，默认 image）',
-    exits: ['_shell.mjs#selectOrAddCanvasNode', '_shell.mjs#openNodeModelMenu'],
+    summary: '选中节点底栏的模型菜单，已点开「更多」露出默认收起的行（参数：image | video，默认 image）',
+    exits: ['_shell.mjs#selectOrAddCanvasNode', '_shell.mjs#openNodeModelMenu', '_shell.mjs#expandModelMenuMore'],
     async goto(ctx) {
       await ensureSelectedNode(ctx, ctx.args[0] || 'image')
       await shell.openNodeModelMenu(ctx.win())
+      // 走到的是「能选哪些模型」的全集：收起的行只在「更多」里，停在默认那一屏会把它们当成选不到。
+      await shell.expandModelMenuMore(ctx.win())
     },
   },
   'mode-menu': {

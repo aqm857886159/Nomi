@@ -1,0 +1,252 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-20-mcp-model-change-and-cancel",
+  "problem_type": "Divergent identities and action effects in public tool projections",
+  "symptom": "Hosts cannot copy a model selection or an undo receipt across tools. Pausing and reconciling advertise the same destructive effect as cancellation.",
+  "direct_cause": "Transport aliases diverged from modelHandleOf and changeId. Two control schemas admitted cancellation under a shared annotation.",
+  "class_root": "Publication grouped by object independently of effect and duplicated field projections independently of the consumers. The parity test read a catalog helper instead of the published model spec.",
+  "affected_population": [
+    "External MCP clients and internal agents creating a draft, editing a canvas, undoing an edit or controlling work."
+  ],
+  "scope_paths": [
+    "electron/capabilityCore/mcpGenerationToolCatalog.ts",
+    "electron/capabilityCore/mcpToolCatalog.ts",
+    "electron/capabilityCore/mcpCapabilityProjection.ts",
+    "electron/capabilityCore/mcpInputValidationDetails.ts",
+    "electron/capabilityCore/dispatcherCanvas.ts",
+    "electron/shared/agentCapabilities/timelineWrite.ts",
+    "electron/shared/agentCapabilities/canvasWrite.ts",
+    "electron/shared/agentCapabilities/modelSpecProjection.ts",
+    "src/workbench/timeline/agent/timelineCapabilityTarget.ts",
+    "electron/capabilityCore/mcpCancellation.ts",
+    "electron/shared/agentCapabilities/cancellation.ts",
+    "electron/shared/agentCapabilities/verbs/cancellationVerbs.ts"
+  ],
+  "entry_points": [
+    "models.list → nomi_read → nomi_operation_plan and nomi_canvas_edit",
+    "timeline.write and canvas.delete receipts → scoped undo",
+    "production.control and generation reconciliation and cancellation"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "Nomi owns its model handle, receipt vocabulary and the grouping of commands into MCP tools. No SDK behavior changes.",
+  "invariants": [
+    "The listed model can be used for a draft and the changeId from a write can undo it. Only a destructive tool can cancel.",
+    "Keep both localized tools/list payloads within the existing byte budget while retaining nested draft parameters and both cancellation tools.",
+    "Check bilingual titles on every tool, including both cancellation tools, independently of dispatch and result hooks.",
+    "For multi-shot edits, publish the top-level shotId and its source shots[].shotId on the field itself within the existing payload budget."
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/capabilityCore/mcpGenerationToolCatalog.ts",
+    "tests": [
+      "electron/capabilityCore/mcpModelIdentityVocabulary.test.ts",
+      "electron/capabilityCore/mcpSemanticOperationMatrix.test.ts",
+      "electron/shared/agentCapabilities/timelineWrite.test.ts"
+    ]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-03",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpGenerationToolCatalog.ts",
+      "symbol": "MCP_GENERATION_TOOL_CATALOG"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpToolCatalog.ts",
+      "symbol": "MCP_GENERATION_TOOL_CATALOG"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentCapabilities/canvasWrite.ts",
+      "symbol": "plannedNodeSchema"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneModelRead.mts",
+      "symbol": "modelSpecRow"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/dispatcher.ts",
+      "symbol": "dispatchCanvasDelete"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpCapabilityProjection.ts",
+      "symbol": "timelineWritePiInputSchemaForAlias"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/modelSpecRead.ts",
+      "symbol": "modelSpecRow"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/agentCapabilities/timelineWrite.ts",
+      "symbol": "timelineWritePiInputSchemaForAlias"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/dispatcherCanvas.ts",
+      "symbol": "dispatchCanvasDelete"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpInputValidationDetails.ts",
+      "symbol": "validateToolArguments"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentCapabilities/modelSpecProjection.ts",
+      "symbol": "modelSpecRow"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/timeline/agent/timelineCapabilityTarget.ts",
+      "symbol": "undoPlan"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpCancellation.ts",
+      "symbol": "cancellationTool"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentCapabilities/cancellation.ts",
+      "symbol": "OPERATION_CANCEL_CAPABILITY"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentCapabilities/verbs/cancellationVerbs.ts",
+      "symbol": "cancellationVerbs"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpToolCatalog.ts",
+      "symbol": "assertMcpToolTitles"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpGenerationToolCatalog.ts",
+      "symbol": "generationTransportSchema"
+    }
+  ],
+  "door_reduction": {
+    "before": 14,
+    "after": 17,
+    "why_not": "Each cancellation needs a separate host-visible effect. The shared capabilities own the target fields and effect, the verbs provide guidance, and the transport binds the fixed action. The lane and MCP use the same model projection and undo vocabulary. The existing title check runs once when indexing a snapshot. The plan schema supplies field guidance and parses the same edit address."
+  },
+  "generality_proof": "Publishing model handles from one projection and consuming changeId on both transports removes spelling choices. Fixed cancel dispatch and closed action enums prevent a cancel request from taking a low-friction route.",
+  "shared_boundaries": [
+    {
+      "path": "electron/capabilityCore/mcpGenerationToolCatalog.ts",
+      "symbol": "MCP_GENERATION_TOOL_CATALOG",
+      "responsibility": "Project model handles and separate reconciliation from cancellation."
+    },
+    {
+      "path": "electron/capabilityCore/mcpToolCatalog.ts",
+      "symbol": "RUN_CONTROL_TOOL",
+      "responsibility": "Exclude cancel from non-destructive run actions."
+    },
+    {
+      "path": "electron/shared/agentCapabilities/timelineWrite.ts",
+      "symbol": "undoTimelineEditInputBaseSchema",
+      "responsibility": "Require changeId across undo consumers."
+    },
+    {
+      "path": "electron/shared/agentCapabilities/modelSpecProjection.ts",
+      "symbol": "modelSpecRow",
+      "responsibility": "Publish one reusable model handle for both clients."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/capabilityCore/mcpGenerationToolCatalog.ts",
+      "entry_point": "nomi_operation_control",
+      "disposition": "enforced",
+      "evidence": "Reconciliation previously shared a cancel fallback. Validate both schemas against cancel."
+    },
+    {
+      "path": "electron/capabilityCore/mcpToolCatalog.ts",
+      "entry_point": "nomi_run_control",
+      "disposition": "enforced",
+      "evidence": "Pause shared its advertised effect with cancel. The run cancel tool binds its own action."
+    },
+    {
+      "path": "electron/capabilityCore/mcpCapabilityProjection.ts",
+      "entry_point": "nomi_timeline_edit",
+      "disposition": "enforced",
+      "evidence": "The transport previously required a token even when the lane had a changeId."
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Any host consuming the same static schema sees the same ambiguous action and fields on every call.",
+    "same_class_scan": [
+      "git grep undoToken and changeId across renderer, transport and receipts",
+      "git grep nomi_operation_plan, nomi_run_control, nomi_operation_control and inspect tools/list. The plan only creates or edits drafts.",
+      "git grep assertMcpToolTitles found indexTools and its negative title test. Both cancellation projections expose string names, so changing a media title in the test also pulled their unrelated dispatch types into the check.",
+      "productionGenerationOperationStore.test.ts requires the shot address on the field. mcpToolResults.test.ts requires outcome guidance on reconcile. Both must survive catalog compression."
+    ]
+  },
+  "prevention": {
+    "kind": "schema-validation",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "type-or-schema",
+    "enforcement_path": "electron/capabilityCore/mcpGenerationToolCatalog.ts",
+    "invariant": "A non-destructive tool has no cancellation route and public receipts need only the shared identifier.",
+    "failure_mode": "Old keys and cancel on a control tool fail before dispatch. Valid handle, pause, reconcile and explicit cancel calls remain usable.",
+    "exception_policy": "none",
+    "strategy": "Remove the alias table and legacy undo schema. Give destructive calls separate closed inputs and fixed dispatch. Publish recursive parameters at the draft root so all nested copies share a short reference. Describe model selection once for the entire draft. Restrict title validation to name, title and titleByLocale so adding a dispatch variant cannot invalidate title-only fixtures. Derive the public shotId field from the edit schema and attach its source before JSON Schema projection.",
+    "artifacts": [
+      "electron/capabilityCore/mcpGenerationToolCatalog.ts",
+      "electron/capabilityCore/mcpToolCatalog.ts",
+      "electron/capabilityCore/mcpCapabilityProjection.ts",
+      "electron/capabilityCore/mcpInputValidationDetails.ts",
+      "electron/capabilityCore/dispatcherCanvas.ts",
+      "electron/shared/agentCapabilities/timelineWrite.ts",
+      "electron/shared/agentCapabilities/canvasWrite.ts",
+      "electron/shared/agentCapabilities/modelSpecProjection.ts",
+      "src/workbench/timeline/agent/timelineCapabilityTarget.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/capabilityCore/mcpModelIdentityVocabulary.test.ts",
+    "electron/capabilityCore/mcpSemanticOperationMatrix.test.ts",
+    "electron/shared/agentCapabilities/timelineWrite.test.ts",
+    "electron/capabilityCore/nomiMcpGenerationPlanning.test.ts",
+    "electron/capabilityCore/mcpConversationJourney.test.ts",
+    "electron/capabilityCore/mcpToolCatalog.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/capabilityCore/mcpModelIdentityVocabulary.test.ts",
+    "electron/capabilityCore/mcpSemanticOperationMatrix.test.ts",
+    "electron/shared/agentCapabilities/timelineWrite.test.ts",
+    "electron/capabilityCore/mcpToolCatalog.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/capabilityCore/mcpGenerationToolCatalog.ts",
+      "electron/capabilityCore/mcpToolCatalog.ts",
+      "electron/capabilityCore/mcpCapabilityProjection.ts",
+      "electron/shared/agentCapabilities/timelineWrite.ts"
+    ],
+    "rationale": "Delete old field spellings and remove cancel from the two control tools."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "These projections and routing decisions are local application code.",
+    "exit_criteria": []
+  },
+  "migration": "Refresh tools/list and use model and changeId and dedicated cancel tools per CHANGELOG. Stored candidates and node metadata remain unchanged. Undo histories are session-local.",
+  "residual_risks": [
+    "External hosts choose whether to prompt. Recheck the catalog tests on 2027-01-03 and reopen for any non-destructive cancellation route or failed receipt round trip."
+  ],
+  "context": {
+    "kind": "multi-source-drift",
+    "evidence": "The published MCP identity fields and control annotations differed from the lane declarations and the actual operations selected by dispatch."
+  }
+}

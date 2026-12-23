@@ -33,3 +33,11 @@ describe("desktop credential startup ordering", () => {
     expect(integration).not.toContain("notifyHostConfigRepaired");
   });
 });
+
+it("yields after opening the window and only warms the runtime when the capability core is enabled", () => {
+  const source = fs.readFileSync(new URL("./main.ts", import.meta.url), "utf8");
+  const desktop = source.slice(source.indexOf("async function startDesktopCapabilityCore"), source.indexOf("function stopDesktopCapabilityCore"));
+  expect(source).toMatch(/await openMainWindow\(\);[\s\S]*if \(!capabilityCoreDisabled\) \{\s*void startDesktopCapabilityCore/);
+  expect(desktop).toMatch(/await yieldToMain\(\);[\s\S]*await loadCapabilityCoreModule\(\)/);
+  expect(desktop).toMatch(/await yieldToMain\(\);\s*await loadRuntimeModule\(\)/);
+});

@@ -31,7 +31,7 @@ import {
 
 export { sanitizeArtifactResource } from "./mcpToolResultsArtifact";
 export { buildToolErrorOutcome } from "./mcpToolErrorResults";
-export { buildCanonicalMcpToolResult, type CanonicalMcpToolResult } from "./mcpCanonicalToolResult";
+export { buildCanonicalMcpToolResult } from "./mcpCanonicalToolResult";
 export { buildProgressStartMessage } from "./mcpToolResultsProgress";
 export type { ResultLocale, ToolOutcome } from "./mcpToolResultsFormat";
 
@@ -92,6 +92,7 @@ export function buildToolOutcome(
   if (toolName === "nomi_run_gate" && str(args.action) === "materialize") {
     return buildStoryboardMaterializeOutcome(ctx, args, value, scope);
   }
+  if (toolName === "nomi_run_cancel") return buildRunControlOutcome(ctx, { ...args, action: "cancel" }, value, scope);
   if (toolName === "nomi_run_control") return buildRunControlOutcome(ctx, args, value, scope);
   if (toolName === "nomi_run_gate" && str(args.action) === "decide") {
     return buildGateDecisionOutcome(ctx, args, value, scope);

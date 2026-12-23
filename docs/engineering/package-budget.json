@@ -604,18 +604,18 @@
       ]
     },
     "win32-x64": {
-      "measuredAt": "2026-12-11",
+      "measuredAt": "2026-12-21",
       "baseline": {
-        "installedBytes": 777207704,
-        "asarBytes": 297808085,
-        "unpackedBytes": 152145284,
-        "installer.nsis": 224893527
+        "installedBytes": 798683178,
+        "asarBytes": 300834869,
+        "unpackedBytes": 170593974,
+        "installer.nsis": 231705400
       },
       "budgets": {
-        "installedBytes": 816068090,
-        "asarBytes": 312698490,
-        "unpackedBytes": 159752549,
-        "installer.nsis": 236138204
+        "installedBytes": 838617337,
+        "asarBytes": 315876613,
+        "unpackedBytes": 179123673,
+        "installer.nsis": 243290670
       },
       "locales": [
         "en-US",
@@ -645,6 +645,7 @@
         "@aws-sdk/xml-builder",
         "@aws/lambda-invoke-store",
         "@babel/runtime",
+        "@derhuerst/http-basic",
         "@earendil-works/pi-agent-core",
         "@earendil-works/pi-ai",
         "@earendil-works/pi-codemode",
@@ -653,8 +654,6 @@
         "@earendil-works/pi-schema",
         "@earendil-works/pi-telemetry",
         "@earendil-works/pi-tui",
-        "@ffmpeg-installer/ffmpeg",
-        "@ffmpeg-installer/win32-x64",
         "@ffprobe-installer/ffprobe",
         "@ffprobe-installer/win32-x64",
         "@google/genai",
@@ -717,9 +716,11 @@
         "bowser",
         "brace-expansion",
         "buffer-equal-constant-time",
+        "buffer-from",
         "builder-util-runtime",
         "bytestreamjs",
         "camelcase",
+        "caseless",
         "cfb",
         "chalk",
         "cliui",
@@ -727,6 +728,7 @@
         "color-convert",
         "color-name",
         "commander",
+        "concat-stream",
         "core-util-is",
         "crc-32",
         "cross-spawn",
@@ -741,12 +743,14 @@
         "electron-updater",
         "emoji-regex",
         "entities",
+        "env-paths",
         "eventsource",
         "eventsource-parser",
         "extend",
         "fast-sha256",
         "fetch-blob",
         "fflate",
+        "ffmpeg-static",
         "find-up",
         "flatbuffers",
         "formdata-polyfill",
@@ -764,6 +768,7 @@
         "hono",
         "hosted-git-info",
         "http-proxy-agent",
+        "http-response-object",
         "https-proxy-agent",
         "ignore",
         "immediate",
@@ -807,6 +812,7 @@
         "p-retry",
         "p-try",
         "pako",
+        "parse-cache-control",
         "parse5",
         "partial-json",
         "path-exists",
@@ -817,6 +823,7 @@
         "platform",
         "pngjs",
         "process-nextick-args",
+        "progress",
         "proper-lockfile",
         "protobufjs",
         "proxy-agent-negotiate",
@@ -856,6 +863,7 @@
         "tslib",
         "tsyringe",
         "typebox",
+        "typedarray",
         "underscore",
         "undici",
         "undici-types",
@@ -941,6 +949,18 @@
         "unpackedBytes 153.6MB → 161.5MB",
         "installer.dmg 270.9MB → 274.1MB",
         "installer.zip 270.3MB → 273.6MB",
+        "新增 npm 包 @derhuerst/http-basic、buffer-from、caseless、concat-stream、env-paths、ffmpeg-static、http-response-object、parse-cache-control、progress、typedarray"
+      ]
+    },
+    {
+      "date": "2026-12-21",
+      "platform": "win32-x64",
+      "reason": "Unify FFmpeg 6.1.1 via ffmpeg-static@5.3.0 (win32-x64 build replaces @ffmpeg-installer/ffmpeg 4.4)",
+      "growth": [
+        "installedBytes 778.3MB → 799.8MB",
+        "asarBytes 298.2MB → 301.2MB",
+        "unpackedBytes 152.4MB → 170.8MB",
+        "installer.nsis 225.2MB → 232.0MB",
         "新增 npm 包 @derhuerst/http-basic、buffer-from、caseless、concat-stream、env-paths、ffmpeg-static、http-response-object、parse-cache-control、progress、typedarray"
       ]
     }

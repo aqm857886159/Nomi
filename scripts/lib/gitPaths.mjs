@@ -34,6 +34,9 @@ export function splitNulPaths(stdout) {
   return stdout.split('\0').filter(Boolean)
 }
 
+/** 与 git numstat 一致，末行没有换行符也算一行。 */
+export const countTextLines = (text) => (!text ? 0 : text.split('\n').length - (text.endsWith('\n') ? 1 : 0))
+
 /**
  * 跑一条列路径的 git 命令，返回未转义的路径数组。
  * 用法与原来一致，只是别自己写 `-z`：`gitPaths(['diff', '--name-only', base, head])`。

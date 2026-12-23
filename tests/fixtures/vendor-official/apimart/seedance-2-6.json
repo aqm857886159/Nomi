@@ -1,0 +1,726 @@
+{
+  "modelKey": "seedance-2-6",
+  "fetchedAt": "2026-12-20",
+  "modes": {
+    "t2v": {
+      "why": "文生视频不带参考",
+      "referenceKeys": {},
+      "noReference": {
+        "evidenceLevel": "mode-definition",
+        "interpretation": "Pure text intent only; reference media select another task type on the same endpoint.",
+        "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+        "fetchedAt": "2026-12-20",
+        "quote": "| Text to video | Provide only `prompt`, without reference media |"
+      }
+    },
+    "first": {
+      "referenceKeys": {
+        "image_urls": {
+          "shape": "string[]",
+          "max": 30,
+          "meaning": {
+            "roles": [
+              "reference_image"
+            ],
+            "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+            "fetchedAt": "2026-12-20",
+            "quote": "Reference image array, all treated as reference images (`reference_image`)."
+          },
+          "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+          "fetchedAt": "2026-12-20",
+          "quote": "At most 30 images combined across `image_urls` and `image_with_roles`. Use `image_with_roles` for first and last frames."
+        },
+        "image_with_roles": {
+          "shape": "role-array",
+          "max": 30,
+          "roles": [
+            "first_frame",
+            "last_frame",
+            "reference_image"
+          ],
+          "evidence": [
+            {
+              "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+              "fetchedAt": "2026-12-20",
+              "quote": "`first_frame`: first frame, at most 1"
+            },
+            {
+              "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+              "fetchedAt": "2026-12-20",
+              "quote": "`last_frame`: last frame, at most 1, must be paired with a first frame"
+            },
+            {
+              "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+              "fetchedAt": "2026-12-20",
+              "quote": "`reference_image`: reference image"
+            }
+          ],
+          "meaning": {
+            "roles": [
+              "$role"
+            ],
+            "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+            "fetchedAt": "2026-12-20",
+            "quote": "Image array with roles, used for a first frame, first and last frames, or to declare reference images."
+          },
+          "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+          "fetchedAt": "2026-12-20",
+          "quote": "Image array with roles, used for a first frame, first and last frames, or to declare reference images."
+        },
+        "video_urls": {
+          "shape": "string[]",
+          "max": 10,
+          "meaning": {
+            "roles": [
+              "reference_video"
+            ],
+            "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+            "fetchedAt": "2026-12-20",
+            "quote": "Reference video array."
+          },
+          "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+          "fetchedAt": "2026-12-20",
+          "quote": "At most 10 videos"
+        },
+        "audio_urls": {
+          "shape": "string[]",
+          "max": 10,
+          "meaning": {
+            "roles": [
+              "reference_audio"
+            ],
+            "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+            "fetchedAt": "2026-12-20",
+            "quote": "Reference audio array."
+          },
+          "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+          "fetchedAt": "2026-12-20",
+          "quote": "At most 10 clips"
+        }
+      },
+      "roleCaps": [
+        {
+          "role": "first_frame",
+          "max": 1,
+          "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+          "fetchedAt": "2026-12-20",
+          "quote": "`first_frame`: first frame, at most 1"
+        },
+        {
+          "role": "last_frame",
+          "max": 1,
+          "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+          "fetchedAt": "2026-12-20",
+          "quote": "`last_frame`: last frame, at most 1, must be paired with a first frame"
+        },
+        {
+          "role": "reference_image",
+          "max": 30,
+          "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+          "fetchedAt": "2026-12-20",
+          "quote": "At most 30 images combined across `image_urls` and `image_with_roles`. Use `image_with_roles` for first and last frames."
+        }
+      ],
+      "jointCaps": [
+        {
+          "keys": [
+            "image_urls",
+            "image_with_roles"
+          ],
+          "max": 30,
+          "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+          "fetchedAt": "2026-12-20",
+          "quote": "At most 30 images combined across `image_urls` and `image_with_roles`. Use `image_with_roles` for first and last frames."
+        }
+      ],
+      "exclusive": [
+        {
+          "a": [
+            "role:first_frame",
+            "role:last_frame"
+          ],
+          "b": [
+            "video_urls",
+            "audio_urls"
+          ],
+          "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+          "fetchedAt": "2026-12-20",
+          "quote": "First and last frames (`first_frame` / `last_frame`) cannot be combined with `video_urls` / `audio_urls`; such requests synchronously return HTTP 400."
+        }
+      ],
+      "requires": [
+        {
+          "when": [
+            "role:last_frame"
+          ],
+          "anyOf": [
+            "role:first_frame"
+          ],
+          "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+          "fetchedAt": "2026-12-20",
+          "quote": "`last_frame`: last frame, at most 1, must be paired with a first frame"
+        }
+      ],
+      "intent": {
+        "roles": [
+          "first_frame"
+        ],
+        "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+        "fetchedAt": "2026-12-20",
+        "quote": "| First frame / first and last frames | Use `image_with_roles`; `size` must be `adaptive` |"
+      }
+    },
+    "firstlast": {
+      "referenceKeys": {
+        "image_urls": {
+          "shape": "string[]",
+          "max": 30,
+          "meaning": {
+            "roles": [
+              "reference_image"
+            ],
+            "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+            "fetchedAt": "2026-12-20",
+            "quote": "Reference image array, all treated as reference images (`reference_image`)."
+          },
+          "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+          "fetchedAt": "2026-12-20",
+          "quote": "At most 30 images combined across `image_urls` and `image_with_roles`. Use `image_with_roles` for first and last frames."
+        },
+        "image_with_roles": {
+          "shape": "role-array",
+          "max": 30,
+          "roles": [
+            "first_frame",
+            "last_frame",
+            "reference_image"
+          ],
+          "evidence": [
+            {
+              "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+              "fetchedAt": "2026-12-20",
+              "quote": "`first_frame`: first frame, at most 1"
+            },
+            {
+              "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+              "fetchedAt": "2026-12-20",
+              "quote": "`last_frame`: last frame, at most 1, must be paired with a first frame"
+            },
+            {
+              "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+              "fetchedAt": "2026-12-20",
+              "quote": "`reference_image`: reference image"
+            }
+          ],
+          "meaning": {
+            "roles": [
+              "$role"
+            ],
+            "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+            "fetchedAt": "2026-12-20",
+            "quote": "Image array with roles, used for a first frame, first and last frames, or to declare reference images."
+          },
+          "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+          "fetchedAt": "2026-12-20",
+          "quote": "Image array with roles, used for a first frame, first and last frames, or to declare reference images."
+        },
+        "video_urls": {
+          "shape": "string[]",
+          "max": 10,
+          "meaning": {
+            "roles": [
+              "reference_video"
+            ],
+            "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+            "fetchedAt": "2026-12-20",
+            "quote": "Reference video array."
+          },
+          "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+          "fetchedAt": "2026-12-20",
+          "quote": "At most 10 videos"
+        },
+        "audio_urls": {
+          "shape": "string[]",
+          "max": 10,
+          "meaning": {
+            "roles": [
+              "reference_audio"
+            ],
+            "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+            "fetchedAt": "2026-12-20",
+            "quote": "Reference audio array."
+          },
+          "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+          "fetchedAt": "2026-12-20",
+          "quote": "At most 10 clips"
+        }
+      },
+      "roleCaps": [
+        {
+          "role": "first_frame",
+          "max": 1,
+          "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+          "fetchedAt": "2026-12-20",
+          "quote": "`first_frame`: first frame, at most 1"
+        },
+        {
+          "role": "last_frame",
+          "max": 1,
+          "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+          "fetchedAt": "2026-12-20",
+          "quote": "`last_frame`: last frame, at most 1, must be paired with a first frame"
+        },
+        {
+          "role": "reference_image",
+          "max": 30,
+          "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+          "fetchedAt": "2026-12-20",
+          "quote": "At most 30 images combined across `image_urls` and `image_with_roles`. Use `image_with_roles` for first and last frames."
+        }
+      ],
+      "jointCaps": [
+        {
+          "keys": [
+            "image_urls",
+            "image_with_roles"
+          ],
+          "max": 30,
+          "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+          "fetchedAt": "2026-12-20",
+          "quote": "At most 30 images combined across `image_urls` and `image_with_roles`. Use `image_with_roles` for first and last frames."
+        }
+      ],
+      "exclusive": [
+        {
+          "a": [
+            "role:first_frame",
+            "role:last_frame"
+          ],
+          "b": [
+            "video_urls",
+            "audio_urls"
+          ],
+          "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+          "fetchedAt": "2026-12-20",
+          "quote": "First and last frames (`first_frame` / `last_frame`) cannot be combined with `video_urls` / `audio_urls`; such requests synchronously return HTTP 400."
+        }
+      ],
+      "requires": [
+        {
+          "when": [
+            "role:last_frame"
+          ],
+          "anyOf": [
+            "role:first_frame"
+          ],
+          "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+          "fetchedAt": "2026-12-20",
+          "quote": "`last_frame`: last frame, at most 1, must be paired with a first frame"
+        }
+      ],
+      "intent": {
+        "roles": [
+          "first_frame",
+          "last_frame"
+        ],
+        "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+        "fetchedAt": "2026-12-20",
+        "quote": "| First frame / first and last frames | Use `image_with_roles`; `size` must be `adaptive` |"
+      }
+    },
+    "omni": {
+      "referenceKeys": {
+        "image_urls": {
+          "shape": "string[]",
+          "max": 30,
+          "meaning": {
+            "roles": [
+              "reference_image"
+            ],
+            "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+            "fetchedAt": "2026-12-20",
+            "quote": "Reference image array, all treated as reference images (`reference_image`)."
+          },
+          "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+          "fetchedAt": "2026-12-20",
+          "quote": "At most 30 images combined across `image_urls` and `image_with_roles`. Use `image_with_roles` for first and last frames."
+        },
+        "image_with_roles": {
+          "shape": "role-array",
+          "max": 30,
+          "roles": [
+            "first_frame",
+            "last_frame",
+            "reference_image"
+          ],
+          "evidence": [
+            {
+              "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+              "fetchedAt": "2026-12-20",
+              "quote": "`first_frame`: first frame, at most 1"
+            },
+            {
+              "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+              "fetchedAt": "2026-12-20",
+              "quote": "`last_frame`: last frame, at most 1, must be paired with a first frame"
+            },
+            {
+              "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+              "fetchedAt": "2026-12-20",
+              "quote": "`reference_image`: reference image"
+            }
+          ],
+          "meaning": {
+            "roles": [
+              "$role"
+            ],
+            "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+            "fetchedAt": "2026-12-20",
+            "quote": "Image array with roles, used for a first frame, first and last frames, or to declare reference images."
+          },
+          "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+          "fetchedAt": "2026-12-20",
+          "quote": "Image array with roles, used for a first frame, first and last frames, or to declare reference images."
+        },
+        "video_urls": {
+          "shape": "string[]",
+          "max": 10,
+          "meaning": {
+            "roles": [
+              "reference_video"
+            ],
+            "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+            "fetchedAt": "2026-12-20",
+            "quote": "Reference video array."
+          },
+          "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+          "fetchedAt": "2026-12-20",
+          "quote": "At most 10 videos"
+        },
+        "audio_urls": {
+          "shape": "string[]",
+          "max": 10,
+          "meaning": {
+            "roles": [
+              "reference_audio"
+            ],
+            "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+            "fetchedAt": "2026-12-20",
+            "quote": "Reference audio array."
+          },
+          "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+          "fetchedAt": "2026-12-20",
+          "quote": "At most 10 clips"
+        }
+      },
+      "roleCaps": [
+        {
+          "role": "first_frame",
+          "max": 1,
+          "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+          "fetchedAt": "2026-12-20",
+          "quote": "`first_frame`: first frame, at most 1"
+        },
+        {
+          "role": "last_frame",
+          "max": 1,
+          "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+          "fetchedAt": "2026-12-20",
+          "quote": "`last_frame`: last frame, at most 1, must be paired with a first frame"
+        },
+        {
+          "role": "reference_image",
+          "max": 30,
+          "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+          "fetchedAt": "2026-12-20",
+          "quote": "At most 30 images combined across `image_urls` and `image_with_roles`. Use `image_with_roles` for first and last frames."
+        }
+      ],
+      "jointCaps": [
+        {
+          "keys": [
+            "image_urls",
+            "image_with_roles"
+          ],
+          "max": 30,
+          "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+          "fetchedAt": "2026-12-20",
+          "quote": "At most 30 images combined across `image_urls` and `image_with_roles`. Use `image_with_roles` for first and last frames."
+        }
+      ],
+      "exclusive": [
+        {
+          "a": [
+            "role:first_frame",
+            "role:last_frame"
+          ],
+          "b": [
+            "video_urls",
+            "audio_urls"
+          ],
+          "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+          "fetchedAt": "2026-12-20",
+          "quote": "First and last frames (`first_frame` / `last_frame`) cannot be combined with `video_urls` / `audio_urls`; such requests synchronously return HTTP 400."
+        }
+      ],
+      "intent": {
+        "roles": [
+          "reference_image",
+          "reference_video",
+          "reference_audio",
+          "first_frame",
+          "last_frame"
+        ],
+        "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+        "fetchedAt": "2026-12-20",
+        "quote": "| Reference to video | Provide reference media; `reference` is optional; no extra limits on duration or aspect ratio |"
+      }
+    },
+    "edit": {
+      "why": "edit 方式：omni_reference_task_type 声明子任务，源视频走 video_urls，参考图走 image_urls",
+      "referenceKeys": {
+        "image_urls": {
+          "shape": "string[]",
+          "max": 30,
+          "meaning": {
+            "roles": [
+              "reference_image"
+            ],
+            "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+            "fetchedAt": "2026-12-20",
+            "quote": "Reference image array, all treated as reference images (`reference_image`)."
+          },
+          "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+          "fetchedAt": "2026-12-20",
+          "quote": "At most 30 images combined across `image_urls` and `image_with_roles`. Use `image_with_roles` for first and last frames."
+        },
+        "video_urls": {
+          "shape": "string[]",
+          "max": 10,
+          "meaning": {
+            "roles": [
+              "reference_video"
+            ],
+            "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+            "fetchedAt": "2026-12-20",
+            "quote": "Reference video array."
+          },
+          "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+          "fetchedAt": "2026-12-20",
+          "quote": "At most 10 videos"
+        },
+        "audio_urls": {
+          "shape": "string[]",
+          "max": 10,
+          "meaning": {
+            "roles": [
+              "reference_audio"
+            ],
+            "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+            "fetchedAt": "2026-12-20",
+            "quote": "Reference audio array."
+          },
+          "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+          "fetchedAt": "2026-12-20",
+          "quote": "At most 10 clips"
+        }
+      },
+      "jointCaps": [
+        {
+          "keys": [
+            "image_urls",
+            "image_with_roles"
+          ],
+          "max": 30,
+          "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+          "fetchedAt": "2026-12-20",
+          "quote": "At most 30 images combined across `image_urls` and `image_with_roles`. Use `image_with_roles` for first and last frames."
+        }
+      ]
+    },
+    "extend": {
+      "why": "extend 方式：omni_reference_task_type 声明子任务，源视频走 video_urls，参考图走 image_urls",
+      "referenceKeys": {
+        "image_urls": {
+          "shape": "string[]",
+          "max": 30,
+          "meaning": {
+            "roles": [
+              "reference_image"
+            ],
+            "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+            "fetchedAt": "2026-12-20",
+            "quote": "Reference image array, all treated as reference images (`reference_image`)."
+          },
+          "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+          "fetchedAt": "2026-12-20",
+          "quote": "At most 30 images combined across `image_urls` and `image_with_roles`. Use `image_with_roles` for first and last frames."
+        },
+        "video_urls": {
+          "shape": "string[]",
+          "max": 10,
+          "meaning": {
+            "roles": [
+              "reference_video"
+            ],
+            "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+            "fetchedAt": "2026-12-20",
+            "quote": "Reference video array."
+          },
+          "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+          "fetchedAt": "2026-12-20",
+          "quote": "At most 10 videos"
+        },
+        "audio_urls": {
+          "shape": "string[]",
+          "max": 10,
+          "meaning": {
+            "roles": [
+              "reference_audio"
+            ],
+            "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+            "fetchedAt": "2026-12-20",
+            "quote": "Reference audio array."
+          },
+          "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+          "fetchedAt": "2026-12-20",
+          "quote": "At most 10 clips"
+        }
+      },
+      "jointCaps": [
+        {
+          "keys": [
+            "image_urls",
+            "image_with_roles"
+          ],
+          "max": 30,
+          "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+          "fetchedAt": "2026-12-20",
+          "quote": "At most 30 images combined across `image_urls` and `image_with_roles`. Use `image_with_roles` for first and last frames."
+        }
+      ]
+    }
+  },
+  "requestFields": [
+    {
+      "name": "model",
+      "quote": "Video generation model name. Always `seedance-2-6`.",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+      "fetchedAt": "2026-12-20"
+    },
+    {
+      "name": "nsfw_check",
+      "quote": "Whether to run content moderation before submitting the video task.",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+      "fetchedAt": "2026-12-20"
+    },
+    {
+      "name": "prompt",
+      "quote": "Text instruction describing the scene content, action, camera work, and style.",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+      "fetchedAt": "2026-12-20"
+    },
+    {
+      "name": "resolution",
+      "quote": "Values such as `480p`, `2k`, and `2160p` are not supported and synchronously return HTTP 400.",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+      "fetchedAt": "2026-12-20"
+    },
+    {
+      "name": "size",
+      "quote": "Video aspect ratio. The field name `aspect_ratio` is also accepted.",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+      "fetchedAt": "2026-12-20"
+    },
+    {
+      "name": "duration",
+      "quote": "`4` ~ `30`: a specific duration",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+      "fetchedAt": "2026-12-20"
+    },
+    {
+      "name": "generate_audio",
+      "quote": "Whether to generate audio. The field name `audio` is also accepted.",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+      "fetchedAt": "2026-12-20"
+    },
+    {
+      "name": "watermark",
+      "quote": "Whether to add an \"AI generated\" watermark; default `false`.",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+      "fetchedAt": "2026-12-20"
+    },
+    {
+      "name": "seed",
+      "quote": "Random seed. The same seed produces similar results, but identical output is not guaranteed.",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+      "fetchedAt": "2026-12-20"
+    },
+    {
+      "name": "output_format",
+      "quote": "Output container format:",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+      "fetchedAt": "2026-12-20"
+    },
+    {
+      "name": "omni_reference_task_type",
+      "quote": "Subtask type, used only for tasks with reference media:",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+      "fetchedAt": "2026-12-20"
+    },
+    {
+      "name": "image_urls",
+      "quote": "Reference image array, all treated as reference images (`reference_image`).",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+      "fetchedAt": "2026-12-20"
+    },
+    {
+      "name": "image_with_roles",
+      "quote": "Image array with roles, used for a first frame, first and last frames, or to declare reference images.",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+      "fetchedAt": "2026-12-20"
+    },
+    {
+      "name": "video_urls",
+      "quote": "Reference video array. Supports public HTTP/HTTPS URLs or `asset://` asset IDs.",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+      "fetchedAt": "2026-12-20"
+    },
+    {
+      "name": "audio_urls",
+      "quote": "Reference audio array. Supports public HTTP/HTTPS URLs or `asset://` asset IDs.",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+      "fetchedAt": "2026-12-20"
+    },
+    {
+      "name": "return_last_frame",
+      "quote": "Set to `true` to also return a last-frame image after success at `data.result.last_frame_url`",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+      "fetchedAt": "2026-12-20"
+    },
+    {
+      "name": "web_search",
+      "quote": "Whether to allow the model to search the web as needed; default `false`.",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+      "fetchedAt": "2026-12-20"
+    },
+    {
+      "name": "tools",
+      "quote": "List of tools for enhanced capabilities such as web search.",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+      "fetchedAt": "2026-12-20"
+    },
+    {
+      "name": "draft",
+      "quote": "Draft mode (`draft: true` / `draft_task_id`) is not supported; these fields synchronously return HTTP 400.",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+      "fetchedAt": "2026-12-20"
+    },
+    {
+      "name": "draft_task_id",
+      "quote": "Draft mode (`draft: true` / `draft_task_id`) is not supported; these fields synchronously return HTTP 400.",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation",
+      "fetchedAt": "2026-12-20"
+    }
+  ]
+}

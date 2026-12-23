@@ -22,11 +22,11 @@ const RETIRED_OLD_NAMES = [
   // session_open 保留原名（唯一 1→1），不在退役表。
 ]
 
-// 收敛后的 15 个工具名 + T14 管理补充工具 + 8 个 M2 语义编辑工具。
+// 按对象归并的工具（时间轴读取并入 nomi_read）。
 const COLLAPSED_TOOL_NAMES = [
   'nomi_session_open', 'nomi_read', 'nomi_canvas_edit', 'nomi_asset_import', 'nomi_operation_plan',
-  'nomi_operation_preview', 'nomi_operation_gate', 'nomi_operation_execute', 'nomi_operation_control',
-  'nomi_run_start', 'nomi_run_control', 'nomi_artifact_review', 'nomi_run_gate',
+  'nomi_operation_preview', 'nomi_operation_gate', 'nomi_operation_execute', 'nomi_operation_control', 'nomi_operation_cancel',
+  'nomi_run_start', 'nomi_run_control', 'nomi_run_cancel', 'nomi_artifact_review', 'nomi_run_gate',
   'nomi_project_create',
 ]
 // M2 语义编辑（非本次 42→15 收敛的一员；此处只断言「原样保留、不被误删」）。并线裁定（2026-09-02）：
@@ -37,7 +37,7 @@ const COLLAPSED_TOOL_NAMES = [
 // 即全部合法动作（含原先只在 plan 上放行的 5 个分镜/站位/运镜动作）。
 const M2_EDITING_TOOL_NAMES = [
   'nomi_canvas_maintenance', 'nomi_document_read', 'nomi_document_edit',
-  'nomi_timeline_read', 'nomi_timeline_edit', 'nomi_export_job', 'nomi_media_query', 'nomi_transcript_read',
+  'nomi_timeline_edit', 'nomi_export_job', 'nomi_media_query', 'nomi_transcript_read',
   // 2026-09-18（#754）：接模型两口与它们走同一条路（从动词声明派生的能力适配器），
   // 所以在 tools/list 上也排在同一段——顺序是 prompt/KV-cache 的前缀合同，不是审美。
   // 2026-09-21：试跑（`nomi_try_model`）是**付费**能力，所以它有自己的名字与 destructiveHint，
@@ -69,11 +69,12 @@ describe('MCP surface collapse 42→15 · P1 retirement', () => {
       expect(listed, `${oldName} must not appear in tools/list`).not.toContain(oldName)
       expect(MCP_TOOL_NAMES, `${oldName} must not appear in MCP_TOOL_NAMES`).not.toContain(oldName)
     }
+    expect(MCP_TOOL_RESOLVER.resolve('nomi_timeline_read')).toBeUndefined()
     // nomi_generate stays retired too (pre-existing tombstone).
     expect(MCP_TOOL_RESOLVER.resolve('nomi_generate')).toBeUndefined()
   })
 
-  it('exposes exactly the 15 collapsed tools + the preserved M2 editing tools', () => {
+  it('exposes exactly the collapsed tools and standalone capability tools', () => {
     const listed = MCP_TOOL_RESOLVER.list()
     expect(listed.map((t) => t.name)).toEqual(NEW_TOOL_NAMES)
     // 所有公开工具都必须带人读 title；M2 语义工具的中英文标题由目录层补齐。
@@ -85,11 +86,8 @@ describe('MCP surface collapse 42→15 · P1 retirement', () => {
 
   it('marks read-only via annotations (not a name set): nomi_read + nomi_operation_preview + M2 read tools', () => {
     const readOnly = MCP_TOOL_RESOLVER.list().filter((t) => (t as { annotations?: { readOnlyHint?: boolean } }).annotations?.readOnlyHint).map((t) => t.name)
-    // timeline_edit 是写（reversible_write），不在只读集；timeline_read/export_job/media_query 是读。
-    // 阶段 5a：注解**全量派生**自契约的 effect/effectClass（`mcpAnnotationsFor`），不再是一张
-    // 手写的 4 个适配器名单。名单漏掉的两个（document_read / layout_read）因此第一次带上
-    // readOnlyHint —— 它们的契约本来就是 `effect:"read"`，漏标的后果是宿主对一次读也去问用户。
-    expect(readOnly).toEqual(['nomi_read', 'nomi_operation_preview', 'nomi_document_read', 'nomi_timeline_read', 'nomi_export_job', 'nomi_media_query', 'nomi_transcript_read'])
+    // 时间轴读取并入只读的 nomi_read，编辑仍需确认。
+    expect(readOnly).toEqual(['nomi_read', 'nomi_operation_preview', 'nomi_document_read', 'nomi_export_job', 'nomi_media_query', 'nomi_transcript_read'])
   })
 })
 
@@ -136,7 +134,7 @@ describe('MCP surface collapse · equivalence-anchor mapping table', () => {
 
   it('T3 nomi_canvas_edit routes canvas writes through the semantic lease-scoped surface (no legacy catalog methods)', () => {
     // 并线裁定：action→canvas.addNodes/... 薄路由被 M2 语义面（根因契约）取代——leaseHandle 必填、operation 枚举、
-    // 统一 canvas.write 能力路由；删除/撤销拆去 nomi_canvas_maintenance（destructiveHint + confirmation + undoToken）。
+    // 统一 canvas.write 能力路由；删除/撤销拆去 nomi_canvas_maintenance（destructiveHint + confirmation + changeId）。
     expect(route('nomi_canvas_edit', { leaseHandle: L, projectId: P, operation: 'set_node_prompt', nodeId: 'n-1', prompt: 'x' }))
       .toEqual({ method: 'canvas.write', params: { leaseHandle: L, projectId: P, operation: 'set_node_prompt', nodeId: 'n-1', prompt: 'x' } })
     expect(route('nomi_canvas_edit', {
@@ -186,8 +184,8 @@ describe('MCP surface collapse · equivalence-anchor mapping table', () => {
       .toEqual({ method: 'nomi_start_generation', params: { projectId: P, leaseHandle: L, operationId: 'op-1', receiptId: 'rc', receiptToken: 'tk' } })
   })
 
-  it('T9 nomi_operation_control absorbs cancel + reconcile (action switches)', () => {
-    expect(route('nomi_operation_control', { action: 'cancel', leaseHandle: L, operationId: 'op-1', projectId: P }))
+  it('T9 separates cancellation from reconciliation', () => {
+    expect(route('nomi_operation_cancel', { leaseHandle: L, operationId: 'op-1', projectId: P }))
       .toEqual({ method: 'nomi_cancel_generation', params: { projectId: P, leaseHandle: L, operationId: 'op-1' } })
     expect(route('nomi_operation_control', { action: 'reconcile', leaseHandle: L, operationId: 'op-1', projectId: P, outcome: 'found' }))
       .toEqual({ method: 'nomi_reconcile_generation', params: { projectId: P, leaseHandle: L, operationId: 'op-1', outcome: 'found' } })
@@ -255,9 +253,9 @@ describe('MCP surface collapse · equivalence-anchor mapping table', () => {
     // App 级能力不发租约字段：接模型不该先要求用户开一个项目。
     expect((setup.inputSchema as unknown as { properties: Record<string, unknown> }).properties.leaseHandle).toBeUndefined()
     // 撤不回的那一个带 destructiveHint（宿主的硬闸靠它）。
-    expect(MCP_TOOL_RESOLVER.resolve('nomi_remove_provider')!.annotations).toEqual({ destructiveHint: true })
+    expect(MCP_TOOL_RESOLVER.resolve('nomi_remove_provider')!.annotations).toEqual({ destructiveHint: true, idempotentHint: false })
     // 花钱的那一个也带（宿主据此停下来问用户；缺了它，一次真花钱的调用在宿主眼里和一次读一样普通）。
-    expect(MCP_TOOL_RESOLVER.resolve('nomi_try_model')!.annotations).toEqual({ destructiveHint: true })
+    expect(MCP_TOOL_RESOLVER.resolve('nomi_try_model')!.annotations).toEqual({ destructiveHint: true, idempotentHint: false })
   })
 
   it('T15 nomi_project_create ≡ nomi_create_project', () => {

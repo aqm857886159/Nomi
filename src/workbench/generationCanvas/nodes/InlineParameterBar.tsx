@@ -1,4 +1,5 @@
 import { shouldReduceMotion } from '../../../design/motion'
+import { useSavedModelChip } from './retiredModelChip'
 import React, { type JSX } from 'react'
 import { createPortal, flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
@@ -166,7 +167,7 @@ type InlineParameterBarProps = {
   /** 节点当前处于「自动 · 实际模型名」状态：触发器选中首项、底层参数仍读 `selectedModelOption`。 */
   forceLeadingModelSelected?: boolean
   /** 已存的不可选模型在菜单里置灰，只有下架表登记过的显示「已下线」。 */
-  unavailableModel?: { label: string; retired?: boolean; icon?: NomiSelectOption['icon'] } | undefined
+  savedModel?: { vendorKey: string | null | undefined; modelKey: string | null | undefined; modelAuto?: boolean } | undefined
   /** 模型触发胶囊上的拍板图锚点（如 `node.model-chip-auto`）。 */
   modelChipBoardAnchor?: string
   modelGroupLabels?: Record<'image' | 'video', string> | undefined
@@ -240,7 +241,7 @@ export default function InlineParameterBar({
   onModeSelect,
   leadingModelOption,
   forceLeadingModelSelected = false,
-  unavailableModel,
+  savedModel,
   modelChipBoardAnchor,
   modelGroupLabels,
   panelFooter,
@@ -257,6 +258,11 @@ export default function InlineParameterBar({
     variantMenu,
   )
 
+  // 已存模型的名字只从目录行取（useSavedModelChip）：调用方只交身份，传不进自己的显示名。
+  const unavailableModel = useSavedModelChip({
+    selectedOption: selectedModelOption, vendorKey: savedModel?.vendorKey, modelKey: savedModel?.modelKey,
+    modelAuto: savedModel?.modelAuto, candidateCount: modelOptions.length,
+  })
   const emptyCatalog = modelOptions.length === 0 && !unavailableModel
   const modelSelectValue = unavailableModel ? SAVED_MODEL_VALUE : forceLeadingModelSelected && leadingModelOption ? '' : modelSelect.modelValue
   const neverTruncateModel = Boolean(leadingModelOption?.neverTruncate && modelSelectValue === '')
@@ -507,7 +513,7 @@ export default function InlineParameterBar({
       role="group"
       aria-label={t('generationCommon.parameters.panel')}
       data-agent-parameter-panel="true"
-      data-board={summaryBoardAnchor === 'layers.composer-cell' ? 'layers.params-panel' : undefined}
+      data-board={summaryBoardAnchor === 'layers.composer-cell' ? 'layers.params-panel' : 'params.panel'}
       className="nokey fixed rounded-nomi-lg border border-nomi-line bg-nomi-paper"
       style={{
         zIndex: NOMI_OVERLAY_Z_INDEX.popover,

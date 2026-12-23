@@ -24,6 +24,8 @@ const agentParamShape = {
   defaultValue: value.optional(), min: z.number().finite().optional(), max: z.number().finite().optional(),
   step: z.number().finite().optional(), placeholder: text.optional(),
   presets: z.array(z.number().finite()).max(64).optional(), note: text.optional(),
+  // 「自动」档的报文值（时长 -1 = 交给模型自选）；在 min–max 之外也合法。
+  autoValue: z.number().finite().optional(),
   // 报文写法只由声明门写（paramValue.ts），渲染层投影的控件原样带过来。
   wireEncoding: z.literal('numeric-string').optional(),
 } satisfies Record<keyof ModelParameterControl, z.ZodTypeAny>

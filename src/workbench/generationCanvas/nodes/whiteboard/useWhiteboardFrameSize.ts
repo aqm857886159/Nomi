@@ -3,7 +3,7 @@ import { useDebouncedCallback } from '@mantine/hooks'
 import type { CanvasDimensions } from './lib/canvas'
 
 /** How long the frame has to rest before its size becomes the board size. */
-export const FRAME_SIZE_COMMIT_DELAY_MS = 250
+const FRAME_SIZE_COMMIT_DELAY_MS = 250
 
 type FrameSize = { width: number; height: number }
 

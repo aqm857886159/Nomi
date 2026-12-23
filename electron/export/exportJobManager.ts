@@ -14,6 +14,7 @@ import {
 import { assertProjectExportRelativePath, createExportTempDir } from "./exportPaths";
 import type { ExportJobStatus } from "./exportTypes";
 import { ExportJobStore } from "./exportJobStore";
+import type { ExportSelfCheck } from "../shared/contracts/exportTypes";
 
 type ExportJobProgress = {
   ratio: number;
@@ -23,6 +24,9 @@ type ExportJobProgress = {
 
 export type ExportJobResult = {
   outputPath: string;
+  /** 旧作业只有字节回执。自检证据只属于导出时的那个文件。 */
+  selfCheck?: ExportSelfCheck;
+  outputMtimeMs?: number;
   relativeOutputPath?: string;
   bytes?: number;
   durationMs?: number;
@@ -39,7 +43,8 @@ export type ExportJobVerification = Readonly<{
   jobId: string;
   verified: boolean;
   verificationLevel: "export_job_output";
-  contentDecoded: false;
+  contentDecoded: boolean;
+  selfCheck?: ExportSelfCheck;
   status: ExportJobStatus;
   manifestIntegrity: ExportJobSnapshot["manifestIntegrity"];
   bytes?: number;
@@ -198,11 +203,15 @@ function normalizeSuccessfulResult(current: ExportJobSnapshot, result: ExportJob
   if (result.bytes !== undefined && result.bytes !== stat.size) {
     outputError("output_receipt_mismatch", "Export output byte receipt does not match the output file");
   }
+  if (result.outputMtimeMs !== undefined && result.outputMtimeMs !== stat.mtimeMs) {
+    outputError("output_receipt_mismatch", "Export output changed after the self-check");
+  }
   return {
     ...result,
     outputPath,
     relativeOutputPath,
     bytes: stat.size,
+    ...(result.selfCheck ? { outputMtimeMs: stat.mtimeMs } : {}),
     execution: Object.freeze({ ...result.execution, input: Object.freeze({ ...result.execution.input }) }),
   };
 }
@@ -354,7 +363,7 @@ export class ExportJobManager {
     return this.saveAndEmit(failed, ["status", "error"]);
   }
 
-  completeJob(jobId: string, result: ExportJobResult): ExportJobSnapshot {
+  completeJob(jobId: string, result: ExportJobResult & { selfCheck: ExportSelfCheck }): ExportJobSnapshot {
     const current = this.requireJob(jobId);
     const completedAt = this.clock();
     const completed: ExportJobSnapshot = {
@@ -398,30 +407,27 @@ export class ExportJobManager {
     const base = {
       jobId: job.id,
       verificationLevel: "export_job_output" as const,
-      contentDecoded: false as const,
       status: job.status,
       manifestIntegrity: job.manifestIntegrity,
     };
-    if (job.manifestIntegrity === "legacy_incomplete") {
-      return { ...base, verified: false, code: "legacy_incomplete_manifest" };
-    }
-    if (job.status !== "succeeded" || !job.result) {
-      return { ...base, verified: false, code: `export_${job.status}` };
-    }
+    const failed = (code: string) => ({ ...base, verified: false, contentDecoded: false, code });
+    if (job.manifestIntegrity === "legacy_incomplete") return failed("legacy_incomplete_manifest");
+    if (job.status !== "succeeded" || !job.result) return failed(`export_${job.status}`);
     try {
       const result = normalizeSuccessfulResult(job, job.result);
+      // 历史任务仅验证文件回执，绝不补签解码成功。
+      const decoded = result.selfCheck?.contentDecoded;
       return {
         ...base,
-        verified: true,
+        verified: decoded !== false,
+        contentDecoded: decoded === true,
+        ...(decoded === false ? { code: "output_verification_failed" } : {}),
+        ...(result.selfCheck ? { selfCheck: result.selfCheck } : {}),
         bytes: result.bytes,
         durationMs: result.durationMs ?? null,
       };
     } catch (error) {
-      return {
-        ...base,
-        verified: false,
-        code: error instanceof ExportJobOutputError ? error.code : "output_verification_failed",
-      };
+      return failed(error instanceof ExportJobOutputError ? error.code : "output_verification_failed");
     }
   }
 

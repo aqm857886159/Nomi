@@ -11,9 +11,15 @@ import type { RoughEstimateSpec, SnapshotCategory, SnapshotModelRow, SnapshotUni
  * - `seedance-2.5`：价目带 `token*` 档，但官方 Billing（docs.apimart.ai/en/api-reference/videos/seedance-2-5/generation.md，2026-12-15 取）
  *   写「Billed by seconds × resolution tier」，只有「4K is reserved at the selected resolution tier and settled using actual token usage」按 token 结算；
  *   带参考**视频**才换 input-reference 档，参考图一句未提（所以参考图只给下限，不给约数）。
+ * - `seedance-2-6`：价目带 `token*` 档，官方 Billing（docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation.md，2026-12-20 取）
+ *   写「Submission reserves an amount using the per-second rate for the resolution; requests with reference videos use the input tier」，
+ *   成功后三档都按 `completion_tokens` 多退少补。约数取提交时的预扣额（每秒价 × 秒数）：三档每秒价正好等于 token 单价 × 16:9 标准画幅
+ *   每秒 token 数（720p 1280×720×24/1024 = 21600 × $11.7/M = 0.25272，1080p、4K 同理），所以不记 token 结算档；
+ *   参考图同 2.5 只给下限；`web_search` 计费文档没写，打开即不报价（关着 = 官方默认，照常报价）。
  */
-const VERIFIED_PER_SECOND: Readonly<Record<string, { imageRefKeepsTier: boolean; tokenSettledTiers: readonly string[] }>> = {
+const VERIFIED_PER_SECOND: Readonly<Record<string, { imageRefKeepsTier: boolean; tokenSettledTiers: readonly string[]; unquotableFlags?: readonly string[] }>> = {
   "seedance-2.5": { imageRefKeepsTier: true, tokenSettledTiers: ["4k"] },
+  "seedance-2-6": { imageRefKeepsTier: true, tokenSettledTiers: [], unquotableFlags: ["web_search"] },
 };
 
 // 2026-12-19 核对 https://docs.apimart.ai/en/api-reference/images/gpt-image-2/generation.md
@@ -138,6 +144,14 @@ export function normalizeApimartModel(modelId: string, detail: unknown, imageLis
   const d = detail.data;
   if (d.model_name !== modelId || !isJsonRecord(d.membership)) return null;
   const category = d.membership.category;
+  if (category === "audio" && d.billing_type === "per_minute" && isJsonRecord(d.billing_tier_paid_prices)) {
+    const usdPerMinute: Record<string, number> = {};
+    for (const [tier, value] of Object.entries(d.billing_tier_paid_prices)) {
+      if (!positive(value)) return null;
+      usdPerMinute[tier] = value;
+    }
+    return Object.keys(usdPerMinute).length ? { billing: "per-minute", category: "audio", usdPerMinute } : null;
+  }
   if (category !== "image" && category !== "video") return null;
   if (category === "video" && d.billing_type === "resolution_duration" && isJsonRecord(d.resolution_duration_paid_prices)) {
     const rates = new Map<string, number>();
@@ -191,5 +205,6 @@ export function normalizeApimartModel(modelId: string, detail: unknown, imageLis
     ...(inputImageRate !== undefined ? { inputImageRate } : {}),
     ...(editVerified?.editWithoutSizeUsesMinTier ? { editWithoutSizeUsesMinTier: true } : {}),
     ...(layerSplit ? { layerSplit } : {}),
+    ...(verified?.unquotableFlags?.length ? { unquotableFlags: verified.unquotableFlags } : {}),
   };
 }

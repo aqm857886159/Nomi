@@ -99,7 +99,7 @@ export const NO_ARGUMENTS_SCHEMA = z.object({}).strict();
 export interface VerbDeclaration {
   /** 内部 profile 的工具名。一别名一工具。 */
   readonly name: string;
-  /** 归属契约。MCP profile 按它归并成一个对外工具；审批按它（或 `operationCapabilityIds`）查。 */
+  /** 归属契约。MCP profile 按它归并成一个对外工具；审批按它（双域动词按 `domainCapabilityIds`）查。 */
   readonly contractId: string;
   /** 恰好一个。见 `VERB_EFFECTS`。 */
   readonly effect: VerbEffect;
@@ -116,8 +116,11 @@ export interface VerbDeclaration {
   readonly promptGuidelines?: readonly string[];
   /** 延迟披露的领域组。缺省 = 常驻。 */
   readonly internalGroup?: LaneDomainToolGroup;
-  /** 混合读写工具按 operation 解析审批对象。 */
-  readonly operationCapabilityIds?: Readonly<Record<string, string>>;
+  /**
+   * 双域动词（`check_job` / `cancel_job`）：参数里的 `domain` 决定这一次按哪个契约判。
+   * 审批、执行前检查、回执都经 `modelToolCapabilityId` 读这一份。
+   */
+  readonly domainCapabilityIds?: Readonly<{ generation: string; export: string }>;
   /**
    * 这个动词还替哪些契约说话（`check_job` 同时读生成任务与导出任务；`cancel_job` 同时取消两者）。
    * 审批仍按 `contractId`；这里只影响「哪些契约有说明书」——对外 MCP 的描述从它派生，不再有第二份文案。
@@ -157,6 +160,7 @@ const CONSEQUENCE_BY: Readonly<Record<VerbEffect, Partial<Record<VerbNextAction,
     user_sees_spend_card: "The user's provider credit is spent only after the user approves the card in the host; the call itself never spends.",
   }),
   irreversible: Object.freeze({
+    none: "Cancellation cannot be undone. The external host controls confirmation.",
     user_sees_confirm_card: "The user always sees a confirmation card first, in every approval mode; once applied it cannot be undone by Nomi.",
     job_running: "After the user confirms, the job runs and can be followed with the matching status tool; it cannot be undone.",
   }),

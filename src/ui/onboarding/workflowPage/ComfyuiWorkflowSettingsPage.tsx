@@ -57,7 +57,7 @@ type ComfyuiWorkflowSettingsPageProps = {
   /** 保存/删除后冒泡，让底下的模型面重查。 */
   onChanged: () => void
   /** Navigate to the trusted verification handoff after save prepares a session. */
-  onVerificationRequested?: () => void
+  onVerificationRequested?: (modelKey?: string) => void
 }
 
 type LoadedWorkflowDraft = { owner: string; text: string; bindingSignature: string }
@@ -85,7 +85,6 @@ export function ComfyuiWorkflowSettingsPage({
   onChanged,
   onVerificationRequested,
 }: ComfyuiWorkflowSettingsPageProps): JSX.Element {
-  useModalInputLayer(true)
   const { t } = useTranslation()
   const [vendorKey, setVendorKey] = React.useState(initialVendorKey)
   const [refreshToken, setRefreshToken] = React.useState(0)
@@ -131,6 +130,9 @@ export function ComfyuiWorkflowSettingsPage({
     if (candidate) void cancelComfyCandidateTestRevision(candidate).catch(() => undefined)
   }, [])
   const closePage = React.useCallback(() => { onClose() }, [onClose])
+  // Esc 关整页：经 modalInputLayer 唯一派发器，并由其 preventDefault + stopPropagation，不误关底下的设置对话框。
+  // 节点菜单开着时其 capture 监听先吃掉 Esc（WorkflowNodeMenu）。
+  useModalInputLayer(true, null, { onEscape: closePage, priority: NOMI_OVERLAY_Z_INDEX.dialog })
   const selectVendor = React.useCallback((next: string) => {
     replaceCandidate(null)
     setVerificationPending(false)
@@ -146,18 +148,6 @@ export function ComfyuiWorkflowSettingsPage({
     setRefreshToken((v) => v + 1)
     onChanged()
   }, [onChanged])
-
-  // Esc 关整页。capture 阶段并 stopPropagation：否则会一路冒到设置对话框那个 window keydown，
-  // 把设置也一起关掉（用户只想退出这一层）。节点菜单开着时它自己先吃掉 Esc。
-  React.useEffect(() => {
-    const onKey = (event: KeyboardEvent): void => {
-      if (event.key !== 'Escape') return
-      event.stopPropagation()
-      closePage()
-    }
-    window.addEventListener('keydown', onKey, true)
-    return () => window.removeEventListener('keydown', onKey, true)
-  }, [closePage])
 
   // 换后端 → 选中它的第一条工作流（别把上一台的选中项留在这儿，那条在这台上不存在）。
   const workflowKeys = catalog.workflows.map((w) => w.modelKey).join(',')
@@ -298,7 +288,7 @@ export function ComfyuiWorkflowSettingsPage({
       onChanged()
       if (onVerificationRequested) {
         onClose()
-        onVerificationRequested()
+        onVerificationRequested(selectedModelKey)
       } else {
         setVerificationPending(true)
       }

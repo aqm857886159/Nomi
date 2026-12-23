@@ -112,7 +112,7 @@ function oneTurn() {
   const projectionMs = performance.now() - projectionStartedAt
   // 量具自检：量的是该量的那两类拒收，不是别的什么错。
   const codes = envelopes.map((envelope) => envelope?.code)
-  const expected = [...Array(SHAPE_REJECTIONS).fill('tool_arguments_invalid'), ...Array(PREPARE_REJECTIONS).fill('wrong_verb')]
+  const expected = [...Array(SHAPE_REJECTIONS).fill('tool_arguments_invalid'), ...Array(PREPARE_REJECTIONS).fill('tool_arguments_invalid')]
   if (codes.join() !== expected.join()) throw new Error(`Unexpected envelope codes: ${codes.join(', ')}`)
   const unnamedShape = rejected.slice(0, SHAPE_REJECTIONS).filter(({ text }, n) => !text.includes(`- shots.${n % SHOTS}.duration:`))
   if (unnamedShape.length > 0) throw new Error(`A shape rejection does not name its field: ${unnamedShape[0].text.slice(0, 300)}`)

@@ -1,3 +1,4 @@
+import { modelHandleOf } from "./modelHandle";
 import { z } from "zod";
 import { taskReferenceSchema } from './taskReference';
 import { resolveShotIdentities } from "../canvas/shotNumbering";
@@ -90,15 +91,9 @@ const canvasReadNodeSchema = z
       })
       .strict()
       .optional(),
-    model: z
-      .object({
-        modelKey: trimmedNonEmptyStringSchema,
-        vendor: trimmedNonEmptyStringSchema.optional(),
-        variantId: trimmedNonEmptyStringSchema.optional(),
-        modeId: trimmedNonEmptyStringSchema.optional(),
-      })
-      .strict()
-      .optional(),
+    model: trimmedNonEmptyStringSchema.optional(),
+    variantId: trimmedNonEmptyStringSchema.optional(),
+    modeId: trimmedNonEmptyStringSchema.optional(),
   })
   .strict();
 
@@ -259,15 +254,14 @@ function stableResultIds(node: UnknownRecord): string[] {
  * 节点 meta 里的模型身份。读的键与解析器读的是**同一组**（`canvasNodeFactory.bindModelIdentity`
  * 写的那四件 + 变体/模式）——读写不许各认一套键，否则「读得回来」只是看起来读得回来。
  */
-function projectNodeModel(meta: UnknownRecord | undefined): CanvasReadNode["model"] | undefined {
+function projectNodeModel(meta: UnknownRecord | undefined) {
   const modelKey = nonEmptyString(meta?.modelKey) ?? nonEmptyString(meta?.modelAlias);
   if (!modelKey) return undefined;
   const vendor = nonEmptyString(meta?.modelVendor) ?? nonEmptyString(meta?.vendor);
   const variantId = nonEmptyString(meta?.variantId);
   const modeId = nonEmptyString(meta?.modeId);
   return {
-    modelKey,
-    ...(vendor ? { vendor } : {}),
+    model: modelHandleOf({ modelId: modelKey, vendor: vendor ?? null }),
     ...(variantId ? { variantId } : {}),
     ...(modeId ? { modeId } : {}),
   };
@@ -347,7 +341,7 @@ function projectNode(value: unknown, seen: Set<string>): CanvasReadNode | undefi
     ...(currentResultId ? { currentResultId } : {}),
     ...(resultIds.length ? { resultIds } : {}),
     ...(runId ? { taskRef: { domain: 'generation' as const, jobId: runId } } : {}),
-    ...(model ? { model } : {}),
+    ...model,
     ...(director ? { director } : {}),
     ...(shotTable ? { shotTable } : {}),
   };

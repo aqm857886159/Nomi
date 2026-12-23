@@ -1,8 +1,9 @@
 // 更新日志独立页（/changelog 与 /en/changelog）。
-// 唯一数据源：仓库 main 上的 docs/release-notes/vX.Y.Z.md（排除 *-rule-health.md）；
+// 以正式 .md 文件枚举版本。有亮点清单时直接消费同一导出，旧版解析 Markdown。
 // 日期优先读正文日期行，缺失时读已提交的 marketing/data/release-dates.json（由 pnpm run site:refresh-releases 从 git 标签刷新），构建期不读 git。
 // 无主题筛选（协调 2026-12-12 方案 A 裁决：发版说明无主题标记，按版本倒序展示）。
 import fs from 'node:fs'
+import { changelogEntry, releaseManifest } from '../prepare-release-showcase.mjs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { contentByLocale } from './content.mjs'
@@ -250,6 +251,8 @@ export function loadReleaseEntries({ notesDir = DEFAULT_NOTES_DIR, tagDates = re
     .map((name) => name.replace(/\.md$/, ''))
     .sort(compareSemverDesc)
   return files.map((version, index) => {
+    const manifest = releaseManifest(version, notesDir)
+    if (manifest) return { ...changelogEntry(manifest), date: tagDates.get(version) ?? manifest.releasedAt, latest: index === 0 }
     const raw = fs.readFileSync(path.join(notesDir, `${version}.md`), 'utf8')
     return {
       ...parseReleaseNote(version, raw, tagDates.get(version) ?? ''),
@@ -275,7 +278,6 @@ const zhCN = {
   fullNotes: '看这一版完整说明 →',
   githubRelease: 'GitHub 发布页 ↗',
   earlierTitle: (count) => `更早 ${count} 个版本`,
-  earlierDesc: '点击版本号查看该版完整发版说明，或直达 GitHub 发布页下载对应安装包。',
   archiveNotesLink: '完整说明 →',
   archiveReleaseLink: 'GitHub ↗',
 }
@@ -297,7 +299,6 @@ const english = {
   fullNotes: 'Read full notes →',
   githubRelease: 'GitHub release ↗',
   earlierTitle: (count) => `${count} earlier releases`,
-  earlierDesc: 'Earlier releases were published with Chinese release notes only. Open any release on GitHub for its full changelog and installers.',
   chineseOnlyBadge: 'Chinese notes only',
   archiveNotesLink: 'Notes (ZH) →',
   archiveReleaseLink: 'GitHub release ↗',
@@ -337,7 +338,7 @@ function renderEarlierList(entries, locale, page, repositoryUrl) {
     const tagUrl = `${repositoryUrl}/releases/tag/${entry.version}`
     const summary = locale === 'zh-CN'
       ? `<span class="cl-archive-title">${escapeText(entry.zh.title)}</span>`
-      : `<span class="cl-archive-note">${escapeText(page.chineseOnlyBadge)}</span>`
+      : `<span class="cl-archive-tag">${escapeText(page.chineseOnlyBadge)}</span>`
     return `<li class="cl-archive-row" id="${escapeAttr(entry.anchorId)}">
       <div class="cl-archive-main">
         <span class="cl-ver">${escapeText(entry.version)}</span>
@@ -353,7 +354,6 @@ function renderEarlierList(entries, locale, page, repositoryUrl) {
   return `<section class="cl-archive" id="earlier-releases" aria-labelledby="earlier-releases-title" data-board="changelog.earlier-archive">
   <div class="cl-archive-head">
     <h2 id="earlier-releases-title">${escapeText(page.earlierTitle(entries.length))}</h2>
-    <p>${escapeText(page.earlierDesc)}</p>
   </div>
   <ol class="cl-archive-list">${rows}</ol>
 </section>`
@@ -476,7 +476,7 @@ const changelogCss = `
 .cl-archive-row:last-child { border-bottom: 0; padding-bottom: 0; }
 .cl-archive-main { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; min-width: 0; flex: 1 1 280px; }
 .cl-archive-title { font-size: 15px; color: var(--ink-2); min-width: 0; overflow-wrap: anywhere; }
-.cl-archive-note {
+.cl-archive-tag {
   font-family: var(--font-mono); font-size: 12px; color: var(--ink-3);
   padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line);
 }

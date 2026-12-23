@@ -5,9 +5,8 @@ import { resolveDownloadRequest, selectDownload } from './downloads.mjs'
  * 页面脚本。home 为真时才带上首页独有的两段：宣传片位、「点一下打开弹窗」的触发器
  * （其它页没有这两样东西，带上就是死代码——评审指出）。
  */
-export function homepageClientJs(downloadUrls, { home = true, demoPrices = [], locale = 'zh-CN' } = {}) {
-  const homeOnly = home ? `  // 语言建议条：浏览器首选语言属于另一种语言、：存过选择时只看选择（存的不是本页语言就显示），没存过才看浏览器首选语言；点链接（由 data-locale-choice 记下）或关闭都把选择写进 localStorage，
-  // 选了本页语言之后不再出现。永远不自动跳转——爬虫以任何语言渲染首页都停在本页（2026-12-20 拍板）。
+export function homepageClientJs(downloadUrls, { home = true } = {}) {
+  const homeOnly = home ? `  // 语言提示条：存过选择就只看选择，没存过才看浏览器语言；从不自动跳转。
   const localeHint = document.querySelector('[data-locale-hint]')
   if (localeHint) {
     let savedLocale = null
@@ -27,8 +26,12 @@ export function homepageClientJs(downloadUrls, { home = true, demoPrices = [], l
   const filmLoop = filmFrame?.querySelector('video[data-film-loop]')
   const filmPlay = filmFrame?.querySelector('[data-film-play]')
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  // 活演示（宣传片位、03 段）只在宽屏挂（手机上框只有两百来像素高，画布点不动）；省流量模式不挂。宣传片位挂了就不再下循环底片。
+  const wantLiveDemos = !navigator.connection?.saveData && window.matchMedia('(min-width: 760px)').matches && 'IntersectionObserver' in window
+  const filmLiveDemo = wantLiveDemos && Boolean(filmFrame?.dataset.liveDemo)
   const openFilm = (focusPlayer) => {
     if (!filmFrame || !filmPlay || filmFrame.querySelector('video.film-video')) return
+    filmFrame.querySelector('iframe.live-demo')?.remove()
     const player = document.createElement('video')
     player.className = 'film-video'
     player.src = filmPlay.getAttribute('href')
@@ -50,7 +53,7 @@ export function homepageClientJs(downloadUrls, { home = true, demoPrices = [], l
     const scrollTarget = document.getElementById('film') || filmFrame
     requestAnimationFrame(() => scrollTarget.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'center' }))
     openFilm(false)
-  } else if (filmLoop && !reduceMotion && !navigator.connection?.saveData) {
+  } else if (filmLoop && !filmLiveDemo && !reduceMotion && !navigator.connection?.saveData) {
     const startLoop = () => {
       filmLoop.preload = 'auto'
       filmLoop.addEventListener('playing', () => filmLoop.classList.add('playing'), { once: true })
@@ -63,6 +66,45 @@ export function homepageClientJs(downloadUrls, { home = true, demoPrices = [], l
     event.preventDefault()
     openFilm(true)
   })
+
+  // 活演示：每个带 data-live-demo 的框都一样——整页加载完、框滚进眼前才挂 iframe（框里的图一直是海报）；准备好了再淡入盖住它。
+  // 滚出视口就让它暂停轨迹，回来再继续。演示里点「下载 Nomi」走页面自己的下载按钮；宣传片位的演示顶栏里点「看整片」，就地打开整片播放器。
+  const liveSlots = wantLiveDemos ? Array.from(document.querySelectorAll('[data-live-demo]')).filter((slot) => !(wantFilm && slot === filmFrame)) : []
+  if (liveSlots.length) {
+    const frameOf = (slot) => slot.querySelector('iframe.live-demo')
+    window.addEventListener('message', (event) => {
+      if (event.origin !== location.origin || event.data?.type !== 'nomi-demo') return
+      const slot = liveSlots.find((candidate) => frameOf(candidate)?.contentWindow === event.source)
+      if (!slot) return
+      if (event.data.event === 'ready') {
+        frameOf(slot).classList.add('ready')
+        if (slot === filmFrame) {
+          filmLoop?.remove()
+          filmPlay?.remove()
+        }
+      }
+      if (event.data.event === 'download') document.querySelector('[data-download-nomi]')?.click()
+      if (event.data.event === 'film' && slot === filmFrame && filmPlay) openFilm(true)
+    })
+    const liveObserver = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        const slot = entry.target
+        const frame = frameOf(slot)
+        if (entry.isIntersecting && !frame && !slot.querySelector('video.film-video')) {
+          const iframe = document.createElement('iframe')
+          iframe.className = 'live-demo'
+          iframe.src = slot.dataset.liveDemo
+          iframe.title = slot.dataset.liveDemoTitle || ''
+          slot.append(iframe)
+        } else {
+          frame?.contentWindow?.postMessage({ type: 'nomi-demo', cmd: entry.isIntersecting ? 'resume' : 'pause' }, location.origin)
+        }
+      }
+    }, { threshold: 0.35 })
+    const watchLiveDemos = () => liveSlots.forEach((slot) => liveObserver.observe(slot))
+    if (document.readyState === 'complete') watchLiveDemos()
+    else window.addEventListener('load', watchLiveDemos, { once: true })
+  }
   document.querySelectorAll('[data-open-dialog]').forEach((trigger) => trigger.addEventListener('click', (event) => {
     const dialog = document.querySelector('#' + trigger.dataset.openDialog)
     if (!dialog || typeof dialog.showModal !== 'function') return
@@ -83,109 +125,6 @@ export function homepageClientJs(downloadUrls, { home = true, demoPrices = [], l
     if (wait > 0 && wait < 2 ** 31 - 1) setTimeout(lapseIfDue, wait)
   }
 
-  // 首页 03 段可交互画布演示：点选或拖动节点看提示词、切换模型、实时算每镜约价胶囊，点生成引导在 Nomi 中打开。
-  const demoCanvas = document.querySelector('[data-demo-canvas]')
-  if (demoCanvas) {
-    const priceById = new Map(${JSON.stringify(demoPrices)}.map((item) => [item.id, item]))
-    const zh = ${JSON.stringify(locale === 'zh-CN')}
-    const demoNodes = Array.from(demoCanvas.querySelectorAll('[data-demo-node]'))
-    const promptEl = demoCanvas.querySelector('[data-demo-prompt]')
-    const modeEl = demoCanvas.querySelector('[data-demo-mode]')
-    const modelSelect = demoCanvas.querySelector('[data-demo-model]')
-    const capsuleEl = demoCanvas.querySelector('[data-demo-capsule]')
-    const openNomiEl = demoCanvas.querySelector('[data-demo-open-nomi]')
-    const selectedModels = new Map(demoNodes.map((node) => [node.dataset.nodeId, node.dataset.defaultModel]))
-    let activeNode = demoNodes[0] || null
-
-    const formatEstimate = (modelId, durationSeconds) => {
-      const price = priceById.get(modelId)
-      if (!price) return ''
-      const rate = Number(String(price.apimart).replace(/[^0-9.]/g, ''))
-      if (!Number.isFinite(rate)) return price.apimart
-      if (price.unit === 'second') {
-        const secs = Math.max(1, Number(durationSeconds) || 5)
-        const total = (rate * secs).toFixed(4).replace(/0+$/, '').replace(/\\.$/, '')
-        return zh ? ('预估 $' + total + '（' + secs + 's）') : ('Est. $' + total + ' (' + secs + 's)')
-      }
-      if (price.unit === 'image') {
-        return zh ? ('预估 ' + price.apimart + ' / 张') : ('Est. ' + price.apimart + ' / image')
-      }
-      return zh ? ('预估 ' + price.apimart + ' / 百万 token') : ('Est. ' + price.apimart + ' / 1M tokens')
-    }
-
-    const syncDemoInspector = () => {
-      if (!activeNode) return
-      const nodeId = activeNode.dataset.nodeId
-      const modelId = selectedModels.get(nodeId) || activeNode.dataset.defaultModel
-      for (const node of demoNodes) {
-        const selected = node === activeNode
-        node.classList.toggle('active', selected)
-        node.setAttribute('aria-pressed', String(selected))
-      }
-      if (promptEl) promptEl.textContent = activeNode.dataset.prompt || ''
-      if (modeEl) modeEl.textContent = activeNode.dataset.mode || ''
-      if (modelSelect && modelId) modelSelect.value = modelId
-      if (capsuleEl && modelId) capsuleEl.textContent = formatEstimate(modelId, activeNode.dataset.duration)
-    }
-
-    demoNodes.forEach((node) => {
-      let dragState = null
-      const offset = { x: 0, y: 0 }
-      node.dataset.dx = '0'
-      node.dataset.dy = '0'
-      node.addEventListener('pointerdown', (event) => {
-        if (event.button !== 0 && event.pointerType === 'mouse') return
-        const dx = Number(node.dataset.dx) || 0
-        const dy = Number(node.dataset.dy) || 0
-        dragState = { id: event.pointerId, startX: event.clientX, startY: event.clientY, baseX: dx, baseY: dy, moved: false }
-        node.setPointerCapture?.(event.pointerId)
-      })
-      node.addEventListener('pointermove', (event) => {
-        if (!dragState || dragState.id !== event.pointerId) return
-        const deltaX = event.clientX - dragState.startX
-        const deltaY = event.clientY - dragState.startY
-        if (!dragState.moved && Math.hypot(deltaX, deltaY) > 5) dragState.moved = true
-        if (!dragState.moved) return
-        offset.x = Math.max(-48, Math.min(48, dragState.baseX + deltaX))
-        offset.y = Math.max(-24, Math.min(24, dragState.baseY + deltaY))
-        node.dataset.dx = String(offset.x)
-        node.dataset.dy = String(offset.y)
-        node.style.transform = 'translate3d(' + offset.x + 'px,' + offset.y + 'px,0)'
-      })
-      const finishDrag = (event) => {
-        if (!dragState || dragState.id !== event.pointerId) return
-        dragState = null
-        activeNode = node
-        syncDemoInspector()
-      }
-      node.addEventListener('pointerup', finishDrag)
-      node.addEventListener('pointercancel', finishDrag)
-      node.addEventListener('click', () => {
-        activeNode = node
-        syncDemoInspector()
-      })
-    })
-
-    modelSelect?.addEventListener('change', () => {
-      if (!activeNode) return
-      selectedModels.set(activeNode.dataset.nodeId, modelSelect.value)
-      syncDemoInspector()
-    })
-    demoCanvas.querySelector('[data-demo-reset]')?.addEventListener('click', () => {
-      demoNodes.forEach((node) => {
-        node.dataset.dx = '0'
-        node.dataset.dy = '0'
-        node.style.transform = ''
-      })
-      activeNode = demoNodes[0] || null
-      if (openNomiEl) openNomiEl.hidden = true
-      syncDemoInspector()
-    })
-    demoCanvas.querySelector('[data-demo-generate]')?.addEventListener('click', () => {
-      if (openNomiEl) openNomiEl.hidden = !openNomiEl.hidden
-    })
-    syncDemoInspector()
-  }
 ` : ''
   return `(() => {
   const downloadUrls = ${JSON.stringify(downloadUrls)}

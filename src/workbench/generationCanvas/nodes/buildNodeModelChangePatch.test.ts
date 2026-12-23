@@ -169,6 +169,15 @@ describe('buildNodeModelChangePatch', () => {
       expect(kinds.has('first_frame') || kinds.has('image_ref'), key).toBe(true)
     })
 
+    it('时长选了「自动」（-1）换到没有自动档的模型（可灵 4.5 Preview）：-1 不跟过去', () => {
+      const node: GenerationCanvasNode = { ...createGenerationNode({ id: 'v-auto', kind: 'video' }),
+        meta: { modelKey: 'doubao-seedance-2.5', modelVendor: 'apimart', vendor: 'apimart', archetype: { id: 'seedance-2.5-apimart', modeId: 't2v' }, duration: -1 } }
+      const from = option({ value: 'doubao-seedance-2.5', modelKey: 'doubao-seedance-2.5', vendor: 'apimart', label: 'Seedance 2.5' })
+      const to = option({ value: 'kling-v4.5-preview', modelKey: 'kling-v4.5-preview', vendor: 'apimart', label: '可灵 4.5 Preview' })
+      const patch = buildNodeModelChangePatch({ node, nodes: [node], edges: [], modelOptions: [from, to], value: 'kling-v4.5-preview', vendor: 'apimart' })
+      expect(patch.meta.duration).not.toBe(-1)
+    })
+
     it('新模型一个能收图的方式都没有：图留在参考列表里（不丢），不删', () => {
       const textOnly = resolveModelArchetype({ modelKey: 'minimax-h3-regeneration', vendorKey: 'apimart', meta: {} } as never, { variant: EVERY_VARIANT })
       if (!textOnly) return

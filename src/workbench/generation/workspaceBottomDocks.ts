@@ -1,7 +1,7 @@
 import { resolveAnchoredPopoverPlacement, type AnchoredPopoverAlign, type AnchoredPopoverSide } from '../../design/anchoredPopoverPlacement'
 
 /**
- * 「工作区底部停靠区」的唯一 owner —— 谁常驻在生成面的下沿、别把浮的东西排到它身上。
+ * 「工作区底部停靠区」的唯一 owner —— 生成工作区和分镜滚动区各自在自己的范围里量。
  *
  * ## 为什么归到外壳层
  *
@@ -131,6 +131,38 @@ export function resolveUsableBottomAboveDocks(input: Readonly<{
     bottom = Math.min(bottom, dock.top - clearance)
   }
   return Math.max(viewport.top, bottom)
+}
+
+/**
+ * Sticky docks reserve their own height in flow. Use the same visible edge for
+ * browser scrolling and selection reveal. Adding the height again as layout
+ * padding would also lift the sticky edge. Bind for the mounted set of docks.
+ */
+export function observeBottomDockClearance(scroll: HTMLElement, reveal: HTMLElement | null = null): () => void {
+  const previous = scroll.style.scrollPaddingBottom
+  const options = { skipAvoiders: true }
+  const measure = (): void => {
+    const viewport = scroll.getBoundingClientRect()
+    const bottom = resolveUsableBottomAboveDocks({
+      viewport: { top: 0, bottom: viewport.height },
+      span: { left: 0, right: viewport.width },
+      docks: collectBottomDockRects(scroll, viewport, null, options),
+      clearance: Number.parseFloat(getComputedStyle(scroll).rowGap) || 0,
+    })
+    scroll.style.scrollPaddingBottom = bottom < viewport.height ? `${viewport.height - bottom}px` : previous
+    if (!reveal || bottom === viewport.height || !scroll.contains(reveal)) return
+    const row = reveal.getBoundingClientRect()
+    const overlap = row.bottom - viewport.top - bottom
+    if (row.top < viewport.bottom && overlap > 0) scroll.scrollTop += Math.ceil(overlap)
+  }
+  measure()
+  const observer = new ResizeObserver(measure)
+  observer.observe(scroll)
+  for (const dock of collectBottomDockElements(scroll, null, options)) observer.observe(dock, { box: 'border-box' })
+  return () => {
+    observer.disconnect()
+    scroll.style.scrollPaddingBottom = previous
+  }
 }
 
 /** Shared stage-bounded collision rect for canvas popovers, excluding topbar/sidebar/timeline/bottom docks. */

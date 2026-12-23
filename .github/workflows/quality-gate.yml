@@ -5,6 +5,8 @@ on:
     branches:
       - main
   pull_request:
+    # 草稿只跑 scope 和独立的 PR Body。转待审时对同一 PR 重新走原风险档。
+    types: [opened, synchronize, reopened, ready_for_review]
   # Merge queue builds run required checks on the speculative merge result;
   # without this trigger a queued PR waits forever for checks that never start.
   merge_group:
@@ -23,19 +25,9 @@ on:
         options:
           - full
 
-# PR 按 PR 号分组：PR 里 github.sha 每次推送都变，按 sha 分组就不会取消旧班、会堆积；按 PR 号才对。
-# 其余事件（push / merge_group / workflow_dispatch）按 commit SHA 分组。
-#
-# 为什么不能回落到 github.ref：main 的 ref 恒为 refs/heads/main，按它分组会让每个新 merge 取消上一个
-# merge 还在跑的班。实测 2026-09-02 10:51–10:55 连续四班里三班被取消；被取消的班留不下任何证据，
-# delivery:verify-merged 因此在那些 merge SHA 上发不出 exact-SHA 收据（它正确拒绝把 cancelled 当成功）。
-# 没有任何作者能规避——取消你的是下一个 merge。故每个 commit 各跑各的。
-#
-# 这里刻意不用 `event_name == 'push' && github.sha || github.ref` 那套三元惯用法：它依赖「&& 右侧必须
-# 是真值」这个隐式前提，写错一次就静默回落到错误分支。github.sha 在上述每种事件下都有定义且唯一，
-# 两段式就够，少一个能出错的地方。
+# 同一 PR 和 main push 各自在组内取消旧运行，手动运行与合并队列按 SHA 隔离。
 concurrency:
-  group: quality-gate-${{ github.event.pull_request.number || github.sha }}
+  group: quality-gate-${{ github.event.pull_request.number || (github.event_name == 'push' && github.ref == 'refs/heads/main' && 'main') || github.sha }}
   cancel-in-progress: true
 
 permissions:
@@ -51,9 +43,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
-      NOMI_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before || '' }}
+      NOMI_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || '' }}
       NOMI_HEAD_SHA: ${{ github.sha }}
     outputs:
+      base_sha: ${{ steps.profile.outputs.base_sha }}
+      contracts_base_sha: ${{ steps.batch.outputs.contracts_base_sha || steps.profile.outputs.base_sha }}
       core_smoke: ${{ steps.profile.outputs.core_smoke }}
       unit: ${{ steps.profile.outputs.unit }}
       desktop: ${{ steps.profile.outputs.desktop }}
@@ -68,6 +62,7 @@ jobs:
       fail_closed: ${{ steps.profile.outputs.fail_closed }}
       reason: ${{ steps.profile.outputs.reason }}
       changed_count: ${{ steps.profile.outputs.changed_count }}
+      hygiene_artifact: ${{ steps.hygiene.outputs.artifact-id }}
     steps:
       # An empty runner cannot import repository code yet. The workflow test
       # executes this bootstrap and checks its Git classifier against transientRetry.mjs.
@@ -128,20 +123,44 @@ jobs:
           }
           execFileSync('git', ['checkout', '--quiet', '--detach', head], options)
           NODE
+      - name: Find and fetch the last green main push
+        id: batch
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          NOMI_BEFORE_SHA: ${{ github.event.before }}
+        run: node scripts/ci/mainBatchBase.mjs
       - name: Select fail-closed validation profile
         id: profile
         env:
           GITHUB_EVENT_NAME: ${{ github.event_name }}
-          NOMI_VALIDATION_MODE: ${{ inputs.validation_mode || '' }}
+          NOMI_BASE_SHA: ${{ steps.batch.outputs.base_sha || env.NOMI_BASE_SHA }}
+          NOMI_VALIDATION_MODE: ${{ steps.batch.outputs.mode || inputs.validation_mode || '' }}
         run: node scripts/select-quality-gate-profile.mjs
+      # 只传本次检出的审计输入。审计仍在所有上游结束后执行，分类失败也要能取到输入。
+      - name: Share annotation audit inputs
+        id: hygiene
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && (github.event_name != 'pull_request' || github.event.pull_request.draft != true) }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: ci-hygiene-inputs-${{ github.run_attempt }}
+          if-no-files-found: error
+          path: |
+            scripts/ci-annotation-hygiene.mjs
+            scripts/ci-annotation-allowlist.json
+            scripts/lib/transientRetry.mjs
+            scripts/validation-policy.mjs
+            docs/engineering/test-routing.json
 
   contracts:
     name: Contracts
+    if: (github.event_name != 'pull_request' || github.event.pull_request.draft != true)
+    needs: scope
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      VOCAB_BASE_REF: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before || inputs.base_ref }}
-      ROOT_CAUSE_BASE_REF: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before || inputs.base_ref }}
+      VOCAB_BASE_REF: ${{ needs.scope.outputs.contracts_base_sha || inputs.base_ref }}
+      ROOT_CAUSE_BASE_REF: ${{ needs.scope.outputs.contracts_base_sha || inputs.base_ref }}
       # 正文侧判据（check:prior-art R27）不再读 `github.event.pull_request.body`。
       # 那是 **push 那一刻**的正文快照：推完再把方案链接补进正文，正在跑的这轮仍判「没引用」，
       # 只能空提交重推换一轮 40 分钟（2026-09-17 PR #804 就栽在正文比 push 晚 19 秒）。
@@ -154,8 +173,8 @@ jobs:
       GH_REPO: ${{ github.repository }}
       NOMI_PR_NUMBER: ${{ github.event.pull_request.number }}
       GITHUB_EVENT_NAME: ${{ github.event_name }}
-      PRIOR_ART_BASE_REF: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before || inputs.base_ref }}
-      DOOR_MAP_BASE_REF: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before || inputs.base_ref }}
+      PRIOR_ART_BASE_REF: ${{ needs.scope.outputs.contracts_base_sha || inputs.base_ref }}
+      DOOR_MAP_BASE_REF: ${{ needs.scope.outputs.contracts_base_sha || inputs.base_ref }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -192,24 +211,27 @@ jobs:
   # 从 Contracts 里拆出来的并行作业：同一份门岗清单（package.json 的 gates:contracts）里最慢的一道
   # （check:claude-hooks-real-entry，钩子真入口测试整份，约 8 分钟）单独跑，Contracts 用 --except 跳过它。
   # 一道门都没少：profiles 里 --except / --only 成对，check:gates-chain 核对；本机 pnpm run gates 仍是全量。
-  # 它和 Contracts 一样每个 PR 必跑（没有 if / needs），也在 Quality Gate 的必过名单里。
+  # 它和 Contracts 一样非草稿必跑（共用 scope 的比较基线），也在 Quality Gate 的必过名单里。
+  # 真入口测试在副本里自建 origin/main 和待推提交，merge-base 只读夹具历史。
   contracts-hooks:
     name: Contracts (hook entrypoints)
+    if: (github.event_name != 'pull_request' || github.event.pull_request.draft != true)
+    needs: scope
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      VOCAB_BASE_REF: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before || inputs.base_ref }}
-      ROOT_CAUSE_BASE_REF: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before || inputs.base_ref }}
+      VOCAB_BASE_REF: ${{ needs.scope.outputs.contracts_base_sha || inputs.base_ref }}
+      ROOT_CAUSE_BASE_REF: ${{ needs.scope.outputs.contracts_base_sha || inputs.base_ref }}
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       NOMI_PR_NUMBER: ${{ github.event.pull_request.number }}
       GITHUB_EVENT_NAME: ${{ github.event_name }}
-      PRIOR_ART_BASE_REF: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before || inputs.base_ref }}
-      DOOR_MAP_BASE_REF: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before || inputs.base_ref }}
+      PRIOR_ART_BASE_REF: ${{ needs.scope.outputs.contracts_base_sha || inputs.base_ref }}
+      DOOR_MAP_BASE_REF: ${{ needs.scope.outputs.contracts_base_sha || inputs.base_ref }}
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0
+          fetch-depth: 1
       - uses: pnpm/action-setup@v6
         with:
           version: 10.8.1
@@ -225,12 +247,13 @@ jobs:
 
   unit:
     name: Unit
+    if: (github.event_name != 'pull_request' || github.event.pull_request.draft != true)
     needs: scope
     runs-on: ubuntu-24.04
     timeout-minutes: 50
     # 2026-10-09：full 档按 vitest 原生 `--shard` 分 3 片并行（实测此前单机 16.3 分钟，其中 vitest 7.6 分钟）。
     # vitest 按文件路径哈希把测试文件无重叠无遗漏地分到各片（脚本侧证据见 PR 正文）；focused 档只有一片，照旧。
-    # 非 vitest 的 node:test 套件（agent-runtime 等）不属于 vitest 的分片，固定放在第 1 片。
+    # focused 需要基准提交做 git diff，完整档也包含读历史的测试。
     strategy:
       fail-fast: false
       matrix:
@@ -265,7 +288,7 @@ jobs:
       - name: Changed and related tests (fast lane)
         if: needs.scope.outputs.unit == 'focused'
         env:
-          NOMI_CHANGED_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before || 'origin/main' }}
+          NOMI_CHANGED_BASE: ${{ needs.scope.outputs.base_sha }}
           NOMI_CHANGED_HEAD: ${{ github.sha }}
         run: pnpm run test:system:focused
 
@@ -277,22 +300,23 @@ jobs:
     name: E2E Walkthroughs (Linux)
     needs: scope
     if: >-
-      needs.scope.outputs.desktop == 'true' ||
+      (github.event_name != 'pull_request' || github.event.pull_request.draft != true) &&
+      (needs.scope.outputs.desktop == 'true' ||
       needs.scope.outputs.journeys == 'true' ||
-      needs.scope.outputs.canvas == 'critical'
+      needs.scope.outputs.canvas == 'critical')
     runs-on: ubuntu-24.04
     timeout-minutes: 40
-    # 2026-10-09：按 4 片并行（实测此前单机串行 38.9 分钟）；2026-11-14 改 5 片，装箱数据按 11-13 的实测更新（最慢一片 20.3 → 约 15 分钟）。每片跑哪些走查、哪些普查格由
+    # H4：3 片复用原来的走查单元与普查格，按实际矩阵长度分配。
     # scripts/lib/e2eShardPlan.mjs 按历史耗时装箱，这里不写死；每个步骤只靠 `Plan shard` 的输出决定跑不跑。
     # 每片各自 build（~65 秒，与 Canvas Acceptance 同写法）：共享 artifact 要多一个串行上游 job，墙钟更长。
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5]
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0
+          fetch-depth: 1
       - uses: pnpm/action-setup@v6
         with:
           version: 10.8.1
@@ -452,7 +476,7 @@ jobs:
   canvas-acceptance:
     name: Canvas Acceptance (Linux)
     needs: scope
-    if: needs.scope.outputs.canvas == 'full'
+    if: (github.event_name != 'pull_request' || github.event.pull_request.draft != true) && needs.scope.outputs.canvas == 'full'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
@@ -462,7 +486,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0
+          fetch-depth: 1
       - uses: pnpm/action-setup@v6
         with:
           version: 10.8.1
@@ -505,7 +529,7 @@ jobs:
   canvas-performance:
     name: Canvas Performance (Linux)
     needs: scope
-    if: needs.scope.outputs.performance == 'true'
+    if: (github.event_name != 'pull_request' || github.event.pull_request.draft != true) && needs.scope.outputs.performance == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
@@ -515,7 +539,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0
+          fetch-depth: 1
       - uses: pnpm/action-setup@v6
         with:
           version: 10.8.1
@@ -554,14 +578,14 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
   # 核心流程冒烟（2026-09-22 用户拍板，docs/plan/2026-09-22-core-flow-smoke-three-defenses.md）：
-  # 除纯文档外每个 PR、每次 main push 都跑，分类器不许降档。两种夹具各一片：
+  # 除纯文档和 PR 的纯静态检查外都跑，main push 保留原判据。两种夹具各一片：
   # empty = 空白起点；used = 用过的项目（24 张真实卡、编组 + 空编组框、时间轴展开、Agent 面板开着、1280×800）。
   # 场景清单唯一 owner：tests/ux/core-smoke/scenarios.mjs；夹具清单与 check 名派生自 scripts/validation-policy.mjs。
-  # 合后 delivery:verify-merged 要这两份 check 在该 merge SHA 上是 success 才发收据。
+  # 合后收据要求实际覆盖整批的运行通过阻断档，非阻断档只记录结论。
   core-smoke:
     name: Core Flow Smoke (${{ matrix.fixture }})
     needs: scope
-    if: needs.scope.outputs.core_smoke == 'true'
+    if: (github.event_name != 'pull_request' || github.event.pull_request.draft != true) && needs.scope.outputs.core_smoke == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     # used 这一格**照跑、照传证据，但不阻断**（2026-09-22 用户拍板）：实测同一份代码连跑 5 次
@@ -578,7 +602,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0
+          fetch-depth: 1
       - uses: pnpm/action-setup@v6
         with:
           version: 10.8.1
@@ -593,7 +617,7 @@ jobs:
         run: pnpm run build
       - name: Core flow smoke
         run: xvfb-run -a pnpm run test:core-smoke -- --fixture ${{ matrix.fixture }}
-      # 画布跟手结构断言（2026-09-25 用户拍板：每个非纯文档 PR 都跑，docs/plan/2026-09-25-canvas-follow-hand.md「守住」第 1 条）。
+      # 画布跟手结构断言（与核心冒烟同档，docs/plan/2026-09-25-canvas-follow-hand.md「守住」第 1 条）。
       # 判的是计数不是毫秒（空闲 <video> = 0、同时在播 ≤ 1、悬停离开不留播放器、打字 / 新建节点别的节点重渲 0、
       # 叠放拖出不粘、方向键能挪），Linux 软件渲染上也判得准。它自带 76 节点真实素材画布、与冒烟夹具无关，
       # 所以只在阻断的 empty 那一格跑、复用上面同一次构建（约 +2 分钟，不另起 runner、不重装依赖）。
@@ -617,11 +641,13 @@ jobs:
   mac-package:
     name: Mac Package
     needs: scope
-    if: needs.scope.outputs.package == 'true'
+    if: (github.event_name != 'pull_request' || github.event.pull_request.draft != true) && needs.scope.outputs.package == 'true'
     runs-on: macos-26
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
       - uses: pnpm/action-setup@v6
         with:
           version: 10.8.1
@@ -648,32 +674,18 @@ jobs:
   # 红了把 test-results（每格 -actual/-expected/-diff）与本机身份 runner.json 打包上传，
   # 本地 `pnpm run design-lab:accept -- --run <运行号>` 取回；工作流本身不写仓库。
   #
-  # 矩阵（2026-12-14，docs/engineering/direction-checks/2026-12-14-design-lab-per-state-check-budget.md）：
-  # 逐格孤字检查 941 格约 31 分钟（#1931 当时还带着词中断行，本步只留短末行），与视觉基线串在一台机器上 > 40 分钟被取消。
-  # 像素基线整道一台机器（证据与 design-lab:accept 取回是一份），孤字检查用 Playwright 原生 --shard 按格切成三台并行；
-  # 每台机器仍是 1 个 worker 串行（同机并发实测更慢还假红，见下）。覆盖不变：三片测试数之和 = 941，超时不变。
-  # 脚本自带 30 分钟预算，超了会点名是哪一道、多少分钟，抢在 CI 取消之前报出来。
+  # 每格只导航一次。短末行和像素基线共用安装，单 worker 串行执行，分别阻断。
+  # 保留原 visual 检查名，合并收据仍要求该 job 成功。
   design-lab-macos:
-    name: Design Lab (macOS) ${{ matrix.id }}
+    name: Design Lab (macOS) visual
     needs: scope
-    if: needs.scope.outputs.visual == 'true'
+    if: (github.event_name != 'pull_request' || github.event.pull_request.draft != true) && needs.scope.outputs.visual == 'true'
     runs-on: macos-26
     timeout-minutes: 40
-    strategy:
-      # 一片红不取消其余片：被取消的片只会留下一个看不出原因的 cancelled。
-      fail-fast: false
-      matrix:
-        include:
-          - id: visual
-            args: --lane visual
-          - id: orphan-1of3
-            args: --lane orphan --shard 1/3
-          - id: orphan-2of3
-            args: --lane orphan --shard 2/3
-          - id: orphan-3of3
-            args: --lane orphan --shard 3/3
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
       - uses: pnpm/action-setup@v6
         with:
           version: 10.8.1
@@ -688,12 +700,19 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Install Chromium
         run: bash scripts/ci-install-chromium.sh
-      - name: Design lab checks
-        # 每台机器保持 1 个 worker 串行。2026-11-14 在这台 3 核机器上试过 2 个 worker：180 条从 16.9 分变成 19.8 分，另有 3 条截图等待超时假红。要更快得分到两台机器或换平台，不是同机并发。
-        run: pnpm run check:design-lab ${{ matrix.args }}
+      - name: Design lab orphan lines
+        id: orphan
+        run: pnpm run check:design-lab --lane orphan
+      # Playwright 会清理上一次的 test-results，像素比对最后跑以保留取证图。
+      # 两步各自阻断，短末行失败仍做像素比对，准备失败或取消则不启动。
+      - name: Design lab visual baselines
+        id: visual
+        if: >-
+          !cancelled() &&
+          (steps.orphan.outcome == 'success' || steps.orphan.outcome == 'failure')
+        run: pnpm run check:design-lab --lane visual
       - name: Upload design lab evidence
-        # 只有像素那一片产出可取回的基线图；孤字片的失败清单全在日志里。
-        if: failure() && matrix.id == 'visual'
+        if: failure() && steps.visual.outcome == 'failure'
         uses: actions/upload-artifact@v7
         with:
           name: design-lab-evidence
@@ -706,14 +725,17 @@ jobs:
   quality:
     name: Quality Gate
     needs: [scope, contracts, contracts-hooks, unit, core-smoke, desktop-linux, canvas-acceptance, canvas-performance, mac-package, design-lab-macos]
-    if: ${{ always() }}
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.draft != true) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      # 锁定 scope 上传的 ID。缺 ID 时禁止下载全部产物，单独重跑汇总时仍从本次 run 取。
+      - uses: actions/download-artifact@v7
+        if: needs.scope.outputs.hygiene_artifact != ''
         with:
-          node-version: 24
+          artifact-ids: ${{ needs.scope.outputs.hygiene_artifact }}
+          merge-multiple: true
+          github-token: ${{ github.token }}
       - name: Audit CI annotations
         id: ci-hygiene
         continue-on-error: true
@@ -730,17 +752,23 @@ jobs:
           retention-days: 7
       - name: Require every validation surface
         if: ${{ always() }}
+        env:
+          SCOPE_REASON: ${{ needs.scope.outputs.reason }}
         run: |
           test "${{ steps.ci-hygiene.outcome }}" = "success"
           test "${{ needs.scope.result }}" = "success"
           test "${{ needs.contracts.result }}" = "success"
           test "${{ needs['contracts-hooks'].result }}" = "success"
           test "${{ needs.unit.result }}" = "success"
-          # 核心冒烟：只有纯文档才允许 skipped；其余（含分类器没给出结论）一律要求 success。
+          # 核心冒烟：只有纯文档或纯静态检查 PR 才允许 skipped；其余一律要求 success。
           # 非阻断的 used 带 continue-on-error，它红时 conclusion 仍是 success，
           # 所以下面这一行实际判的是**阻断档（empty）过没过**——这正是要的语义。
           if [ "${{ needs.scope.outputs.core_smoke }}" = "false" ]; then
-            test "${{ needs.scope.outputs.reason }}" = "docs_only"
+            case "$SCOPE_REASON" in
+              docs_only) ;;
+              static_checks_only) test "$GITHUB_EVENT_NAME" = "pull_request" ;;
+              *) exit 1 ;;
+            esac
             test "${{ needs['core-smoke'].result }}" = "skipped"
           else
             test "${{ needs['core-smoke'].result }}" = "success"

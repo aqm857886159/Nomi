@@ -22,7 +22,8 @@ import type { GenerationCanvasNode, GenerationNodeKind } from '../../../workbenc
 import { useGenerationCanvasStore } from '../../../workbench/generationCanvas/store/generationCanvasStore'
 import { useWorkbenchStore } from '../../../workbench/workbenchStore'
 import { holdDesignLabReady } from '../labReadyHold'
-import { COMPOSER_CHUNK, installCatalogBridge } from '../nodeComposerBar/nodeComposerBarLabKit'
+import { COMPOSER_CHUNK } from '../nodeComposerBar/nodeComposerBarLabKit'
+import { installCatalogBridge } from '../../../config/offlineCatalogBridge'
 import { STREET_FRAME } from '../nodeQuickActions/nodeQuickActionsLabKit'
 import { useLabLocale } from '../versionCards/versionCardsFlowLabKit'
 

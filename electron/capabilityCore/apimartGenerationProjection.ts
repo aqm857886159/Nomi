@@ -20,26 +20,7 @@ import { tagNomiError } from "../shared/nomiErrorCodes";
 
 type JsonRecord = Record<string, unknown>;
 
-export type ApimartImageReferenceWithRole = Readonly<{
-  url: string;
-  role?: string;
-}>;
 
-/** Provider URL projection understood by APIMart's flat image/video bodies. */
-export type ApimartReferenceProjection = Readonly<{
-  imageUrls?: readonly string[];
-  inputUrls?: readonly string[];
-  referenceImageUrls?: readonly string[];
-  imageWithRoles?: readonly ApimartImageReferenceWithRole[];
-  videoUrls?: readonly string[];
-  referenceVideoUrls?: readonly string[];
-  audioUrls?: readonly string[];
-  referenceAudioUrls?: readonly string[];
-  firstFrameImage?: string;
-  firstFrameUrl?: string;
-  lastFrameImage?: string;
-  lastFrameUrl?: string;
-}>;
 
 export const PROJECTION_CREDENTIAL = "__nomi_catalog_projection__";
 

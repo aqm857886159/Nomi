@@ -1,5 +1,6 @@
 import { enShotTable, zhShotTable } from './locales/shotTable'
 import { enGenerationList, zhGenerationList } from './locales/generationList'
+import { enSiteDemo, zhSiteDemo } from './locales/siteDemo'
 import { enNodePointer, zhNodePointer } from './locales/nodePointer'
 import { enAntigravity, zhAntigravity } from './locales/antigravity'
 import { enModelSetup, zhModelSetup } from './locales/modelSetup'
@@ -31,6 +32,7 @@ export const zhCN = {
   appShell: zhAppShell,
   shotTable: zhShotTable,
   generationList: zhGenerationList,
+  siteDemo: zhSiteDemo,
   nodePointer: zhNodePointer,
   common: {
     language: '语言',
@@ -528,6 +530,7 @@ export const en = {
   appShell: enAppShell,
   shotTable: enShotTable,
   generationList: enGenerationList,
+  siteDemo: enSiteDemo,
   nodePointer: enNodePointer,
   common: {
     language: 'Language',

@@ -179,7 +179,7 @@ export const LEGACY_DRAWING_LAYER_ID = 'drawing-layer-1'
  * 删掉东西之后当前层落到哪（当前层的唯一回退口径）：老项目还有「图层 1」就回它（与今天一样）；
  * 没有就落到最上面一层没锁的；全锁了（只剩背景）给空串——画笔每一笔自己建层，不靠当前层。
  */
-export function fallbackActiveLayerId(layers: readonly LayerItem[]): string {
+function fallbackActiveLayerId(layers: readonly LayerItem[]): string {
   if (layers.some((layer) => layer.id === LEGACY_DRAWING_LAYER_ID)) return LEGACY_DRAWING_LAYER_ID
   return [...layers].reverse().find((layer) => !layer.locked && layer.kind !== 'background')?.id ?? ''
 }

@@ -20,7 +20,6 @@ const zhCN = {
   lede: '覆盖无订阅计费逻辑、ComfyUI 与多渠道接入、分镜画布与 Agent 权限，以及本地文件夹、隐私与当前能力边界。做不到的功能一律写「目前不支持」。',
   pricingBtn: '看完整价格透明页',
   quickstartBtn: '看快速上手',
-  refTableTitle: '核对参考价速览（详细对比见价格透明页）',
   groups: [
     {
       id: 'billing',
@@ -90,7 +89,6 @@ const english = {
   lede: 'Covers zero-subscription billing, ComfyUI and model connections, storyboard and agent permissions, plus local-first privacy and unsupported features.',
   pricingBtn: 'Open pricing sheet',
   quickstartBtn: 'Read quickstart',
-  refTableTitle: 'Reference rate snapshot (see Pricing page for full breakdown)',
   groups: [
     {
       id: 'billing',
@@ -163,7 +161,7 @@ export function renderFaqPage(locale, runtimeFacts) {
   <p>${escapeText(item.a)}</p>
 </details>`).join('\n')
     const tableBlock = group.id === 'billing'
-      ? `<div class="faq-price-box"><p class="faq-ref-title">${escapeText(page.refTableTitle)}</p>${renderPriceTable(locale)}</div>`
+      ? `<div class="faq-price-box">${renderPriceTable(locale)}</div>`
       : ''
     return `<section class="block faq-group" id="${escapeAttr(group.id)}" aria-labelledby="${escapeAttr(group.id)}-title">
   <div class="wrap">
@@ -224,7 +222,6 @@ const faqCss = `
 .faq-kicker { margin: 0; font-family: var(--font-mono, var(--font-ui)); font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
 .faq-group h2 { margin-top: 8px; font-size: clamp(24px, 2.6vw, 32px); }
 .faq-price-box { margin-top: 22px; background: var(--paper); border: 1px solid var(--line); border-radius: 16px; padding: 20px 22px; }
-.faq-ref-title { margin: 0 0 12px; font-family: var(--font-mono, var(--font-ui)); font-size: 12px; color: var(--ink-2); }
 .faq-price-box .price-scroll { overflow-x: auto; border: 1px solid var(--line-soft); border-radius: 12px; background: var(--ground); }
 .faq-price-box table { width: 100%; border-collapse: collapse; text-align: left; }
 .faq-price-box th, .faq-price-box td { padding: 12px 16px; border-bottom: 1px solid var(--line-soft); vertical-align: middle; font-size: 14px; }
@@ -233,7 +230,7 @@ const faqCss = `
 .faq-price-box .price-official { color: var(--ink-3); white-space: nowrap; }
 .faq-price-box .price-apimart { color: var(--accent); font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .faq-price-box .price-unit { display: block; margin-top: 2px; font-size: 12px; color: var(--ink-3); font-weight: 400; }
-.faq-price-box .price-note { margin: 10px 0 0; font-family: var(--font-mono, var(--font-ui)); font-size: 12px; color: var(--ink-3); }
+.faq-price-box .note { margin: 10px 0 0; }
 .faq-list { margin-top: 22px; }
 .faq-item { border-top: 1px solid var(--line); padding-block: 18px; }
 .faq-item:last-child { border-bottom: 1px solid var(--line); }

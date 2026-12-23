@@ -4,7 +4,7 @@ import { useGenerationCanvasStore } from '../generationCanvas/store/generationCa
 import { useWorkbenchStore } from '../workbenchStore'
 import { setPerfScene, type PerfScene } from './perfCollector'
 
-export function readPerfScene(): PerfScene {
+function readPerfScene(): PerfScene {
   const nodes = useGenerationCanvasStore.getState().nodes
   let imageNodes = 0
   let generating = false

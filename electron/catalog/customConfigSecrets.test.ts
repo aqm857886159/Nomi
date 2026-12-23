@@ -644,7 +644,8 @@ describe("custom-call custom config secure persistence", () => {
       store.upsertModelCatalogCustomCallConfig("signed-relay", [
         { name: "signingKey", keepFrom: "signingKey" },
       ]),
-    ).toThrow(/安全存储不可用/);
+    ).toThrow("系统安全存储不可用，无法迁移旧版自定义配置；目录未写入。请解锁本机安全存储后重试。");
+    expect(fs.readFileSync(new URL("./catalogStore.ts", import.meta.url), "utf8")).not.toContain("系统钥匙串");
     expect(fs.readFileSync(catalogFile(), "utf8")).toBe(before);
   });
 

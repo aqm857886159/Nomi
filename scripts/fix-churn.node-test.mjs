@@ -8,6 +8,8 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, test } from 'node:test'
 import { decideDirectionTrailer, docLooksReal, subjectOf } from './check-direction-trailer.mjs'
+import { buildEditTimeIndex } from './edit-time-index.mjs'
+import { decideEditTimeReminder } from './edit-time-reminder.mjs'
 import { conceptUnits, CONCEPT_MAX_FILES, isSeamProduction, loadSeams, loadUnits, seamUnits, selfWrittenUnits } from './fix-churn-units.mjs'
 import { rangeReport, seamFixCommits, churnFor,desktopNamespaceLines, directionMessage, findHotspots, isDictionaryFile, isUnitSource, isFixSubject, isRevertOfFix, namespaceLines, parseDirectionTrailer, parseHunks, PRIOR_FIX_THRESHOLD, ROOT_NS, stagedNamespaces, touchedNamespaces } from './fix-churn.mjs'
 
@@ -67,11 +69,40 @@ describe('fix-churn 计数', () => {
     } finally { r.cleanup() }
   })
 
-  test('findHotspots 只看 src/ electron/ 下的源码：测试文件、文档不算', () => {
+  test('findHotspots 只看源码：测试文件、文档不算', () => {
     const r = repo(['feat: add', 'fix: one', 'fix: two'])
     try {
       assert.equal(findHotspots(r.root, ['src/feature/a.ts']).length, 1)
-      assert.equal(findHotspots(r.root, ['src/feature/a.test.ts', 'docs/x.md', 'scripts/a.mjs']).length, 0)
+      assert.equal(findHotspots(r.root, ['src/feature/a.test.ts', 'docs/x.md']).length, 0)
+    } finally { r.cleanup() }
+  })
+
+  test('scripts/ 下的源码与产品源码同门槛，测试和生成物仍不触发', () => {
+    const r = repo(['fix: one', 'hotfix: two'], { dir: 'scripts', files: ['gate.mjs'] })
+    try {
+      const hits = findHotspots(r.root, ['scripts/gate.mjs', 'scripts/gate.node-test.mjs', 'scripts/x.generated.ts'])
+      assert.deepEqual(hits.map(h => [h.path, h.file.fixes]), [['scripts/gate.mjs', 2]])
+      assert.match(hits[0].reasons[0], /文件近 14 天已有 2 个 fix/)
+      // 与全仓日志一致：即使合并保留第一父提交的内容，也不能漏数侧分支上的修补。
+      const tip = r.git('rev-parse', 'HEAD').trim()
+      r.git('checkout', '-qb', 'keep-first', 'HEAD^')
+      r.git('merge', '-q', '--no-ff', '-s', 'ours', '-m', 'Merge repairs', tip)
+      assert.equal(churnFor(r.root, 'scripts/gate.mjs').file.fixes, 2)
+    } finally { r.cleanup() }
+  })
+
+  test('目录第七个文件不再关掉升级，跨文件的 fix 和 revert 各提示一次', () => {
+    const files = Array.from({ length: 7 }, (_, i) => `f${i}.ts`)
+    const r = repo([...files.map(f => 'fix: ' + f), 'Revert "fix: f0"'], { files })
+    try {
+      const hits = findHotspots(r.root, ['src/feature/new.ts', 'src/feature/other.ts'])
+      assert.equal(hits.length, 2)
+      assert.equal(hits[0].file.fixes, 0)
+      assert.deepEqual(hits[0].dirCounts, { fixes: 7, fixFiles: 7, reverts: 1 })
+      assert.ok(hits[0].reasons.every(reason => reason.startsWith('目录 ')))
+      const message = directionMessage(hits)
+      assert.equal(message.match(/目录 src\/feature\/ .*7 个 fix/g)?.length, 1)
+      assert.equal(message.match(/目录 src\/feature\/ .*revert fix/g)?.length, 1)
     } finally { r.cleanup() }
   })
 
@@ -83,7 +114,7 @@ describe('fix-churn 计数', () => {
 
 describe('trailer 解析与决策', () => {
   const hit = [{ path: 'src/a.ts', reasons: ['x'] }]
-  const deps = (over = {}) => ({ stagedFiles: () => ['src/a.ts'], hotspots: () => hit, docOk: () => true, ...over })
+  const deps = (over = {}) => ({ stagedFiles: () => ['src/a.ts'], hotspots: () => hit, docOk: () => true, reviewedAt: Date.now, ...over })
 
   test('标题与 trailer 解析（忽略注释行）', () => {
     assert.equal(subjectOf('# c\n\nfix: a\n\nbody'), 'fix: a')
@@ -269,7 +300,7 @@ describe('词典按功能键（命名空间）计数', () => {
   })
 })
 
-describe('按概念计数：自写登记条目（30 天 / 第 2 个）与 concept-owners 概念（14 天 / 第 3 个）', () => {
+describe('真 git 时间窗口：文件、复盘与登记单位', () => {
   const day = 86400000
   const registry = (entries, genericZones = []) => ({ genericZones, entries })
   const entry = (over = {}) => ({ id: 'mcp-like', status: 'under-review', paths: ['src/mcp/a.ts', 'src/mcp/b.ts', 'src/mcp/c.ts'], ...over })
@@ -281,7 +312,7 @@ describe('按概念计数：自写登记条目（30 天 / 第 2 个）与 concep
     run({}, 'init', '-q'); run({}, 'config', 'user.email', 't@t'); run({}, 'config', 'user.name', 't')
     commits.forEach((c, i) => {
       fs.mkdirSync(path.dirname(path.join(root, c.file)), { recursive: true })
-      fs.writeFileSync(path.join(root, c.file), `export const v = ${i}\n`)
+      fs.writeFileSync(path.join(root, c.file), c.content ?? `export const v = ${i}\n`)
       const when = new Date(Date.now() - c.daysAgo * day).toISOString()
       run({ GIT_AUTHOR_DATE: when, GIT_COMMITTER_DATE: when }, 'add', '-A')
       run({ GIT_AUTHOR_DATE: when, GIT_COMMITTER_DATE: when }, 'commit', '-q', '-m', c.subject)
@@ -289,6 +320,92 @@ describe('按概念计数：自写登记条目（30 天 / 第 2 个）与 concep
     for (const [file, content] of Object.entries(extra)) { fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true }); fs.writeFileSync(path.join(root, file), content) }
     return { root, git: (...a) => run({}, ...a), cleanup: () => fs.rmSync(root, { recursive: true, force: true }) }
   }
+
+  function runReview(root, review) {
+    const msg = path.join(root, 'MSG')
+    fs.writeFileSync(msg, `fix: next\n\nDirection-Check: ${review}\n`)
+    return spawnSync(process.execPath, [path.join(SCRIPTS, 'check-direction-trailer.mjs'), msg], { cwd: root, encoding: 'utf8' })
+  }
+
+  test('慢烧按 2/14 的频率向上取整：60 天已有 9 个 fix 命中，8 个加窗口外一刀不命中', () => {
+    const file = 'scripts/slow.mjs'
+    const r = dated([65, 59, 54, 48, 43, 38, 33, 28, 21, 1].map(daysAgo => ({ file, daysAgo, subject: 'fix: slow' })))
+    try {
+      assert.deepEqual(findHotspots(r.root, [file], { ref: 'HEAD^' }), [])
+      const [hit] = findHotspots(r.root, [file])
+      assert.equal(hit.file.fixes, 1)
+      assert.match(hit.reasons[0], /文件近 60 天已有 9 个 fix.*第 10 个/)
+      assert.deepEqual(churnFor(r.root, file), hit)
+      const reminder = decideEditTimeReminder({ tool_name: 'Edit', tool_input: { file_path: file } },
+        { root: r.root, index: buildEditTimeIndex(r.root) })
+      assert.match(reminder.message, /60 天已有 9 个 fix/)
+      fs.appendFileSync(path.join(r.root, file), '// next\n')
+      r.git('commit', '-qam', 'fix: next')
+      const rows = rangeReport(r.root, 'HEAD~2..HEAD', undefined, [])
+      assert.deepEqual(rows.map(row => row.subject), ['fix: next'])
+      assert.match(rows[0].hits[0].reasons[0], /60 天已有 9 个 fix/)
+    } finally { r.cleanup() }
+  })
+
+  test('复盘满 30 天且仍热才重开，按 Git 历史判龄，真正暂存更新可重新使用', () => {
+    const file = 'src/feature/hot.ts'
+    const doc = 'docs/review.md'
+    const r = dated([
+      { file: doc, daysAgo: 30, subject: 'docs: review', content: 'x'.repeat(400) },
+      { file: 'docs/fresh.md', daysAgo: 29, subject: 'docs: fresh', content: 'y'.repeat(400) },
+      { file, daysAgo: 8, subject: 'fix: one' }, { file, daysAgo: 2, subject: 'fix: two' },
+    ])
+    try {
+      fs.appendFileSync(path.join(r.root, file), '// next\n')
+      r.git('add', file)
+      assert.equal(runReview(r.root, 'docs/fresh.md').status, 0)
+      const stale = runReview(r.root, doc)
+      assert.equal(stale.status, 1)
+      assert.match(stale.stderr, /30 天.*重开/)
+      r.git('update-index', '--chmod=+x', doc)
+      assert.equal(runReview(r.root, doc).status, 1)
+      fs.appendFileSync(path.join(r.root, doc), '复查根因与处理方案')
+      assert.equal(runReview(r.root, doc).status, 1)
+      r.git('add', doc)
+      assert.equal(runReview(r.root, doc).status, 0)
+    } finally { r.cleanup() }
+  })
+
+  test('--range 以每次提交时的复盘年龄为准，后来更新不能抹去过期复用', () => {
+    const file = 'src/feature/hot.ts'
+    const doc = 'docs/review.md'
+    const subject = `fix: reuse\n\nDirection-Check: ${doc}`
+    const r = dated([
+      { file: doc, daysAgo: 65, subject: 'docs: review', content: 'x'.repeat(400) },
+      ...[42, 41, 40, 34].map(daysAgo => ({ file, daysAgo, subject })),
+      { file: doc, daysAgo: 1, subject: 'docs: reopen', content: 'y'.repeat(400) },
+    ])
+    try {
+      const rows = rangeReport(r.root, 'HEAD~3..HEAD', undefined, [])
+      assert.deepEqual(rows.map(row => row.docOk), [false, true])
+    } finally { r.cleanup() }
+  })
+
+  test('复盘后 30 天无修补，60 天旧账仍提示但不要求重开；冷文件也放行', () => {
+    const file = 'src/feature/cooled.ts'
+    const r = dated([
+      ...Array.from({ length: 9 }, (_, i) => ({ file, daysAgo: 54 - i * 2, subject: 'fix: old' })),
+      { file: 'docs/old.md', daysAgo: 35, subject: 'docs: review', content: 'x'.repeat(400) },
+    ])
+    try {
+      assert.match(findHotspots(r.root, [file])[0].reasons[0], /60 天/)
+      for (const target of ['src/feature/new.ts', file]) {
+        fs.appendFileSync(path.join(r.root, target), '// next\n')
+        r.git('add', target)
+        const result = runReview(r.root, 'docs/old.md')
+        assert.equal(result.status, 0, result.stderr)
+      }
+      r.git('commit', '-qm', 'fix: recurring')
+      fs.appendFileSync(path.join(r.root, file), '// again\n')
+      r.git('add', file)
+      assert.equal(runReview(r.root, 'docs/old.md').status, 1, '慢烧窗口内重新出现修补，不能继续使用旧复盘')
+    } finally { r.cleanup() }
+  })
 
   test('自写登记（under-review）：散在不同文件的 fix，30 天内第 2 个就命中，文件 / 目录那票不响', () => {
     const r = dated([{ subject: 'feat: add', file: 'src/mcp/a.ts', daysAgo: 25 }, { subject: 'fix: one', file: 'src/mcp/a.ts', daysAgo: 20 }])
@@ -509,7 +626,7 @@ describe('交接处表与计数', () => {
 describe('trailer 校验：复盘模板 §5「这一整块归谁」（2026-11-23 起的新复盘）', () => {
   const hit = [{ path: 'src/a.ts', reasons: ['x'] }]
   const full = '### 5. 这一整块归谁（P0）\n这一整块：分镜时间轴的排布\n归谁：@xyflow/react 12.x，https://reactflow.dev/api-reference\n我们哪里绕开了它：src/a.ts:10 自己算了布局\n'
-  const mk = (text, over = {}) => ({ stagedFiles: () => ['src/a.ts'], hotspots: () => hit, docOk: () => true, docText: () => text, ...over })
+  const mk = (text, over = {}) => ({ stagedFiles: () => ['src/a.ts'], hotspots: () => hit, docOk: () => true, docText: () => text, reviewedAt: Date.now, ...over })
   const NEW = 'Direction-Check: docs/engineering/direction-check/2026-11-23-x.md'
   const OLD = 'Direction-Check: docs/engineering/direction-check/2026-11-22-x.md'
   const run = (text, trailer = NEW, over = {}) => decideDirectionTrailer(`fix: a\n\n${trailer}`, mk(text, over))

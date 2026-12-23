@@ -1,0 +1,27 @@
+{
+  "name": "导出成片里一段画面或字幕占时间轴哪几帧",
+  "subject": "export.frame-placement",
+  "lifecycle": "execution",
+  "authority_kind": "gateway",
+  "trust_domain": "main",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/export/ffmpegGraphPrimitives.ts",
+    "symbol": "placeOnTimeline"
+  },
+  "write_api": [
+    {
+      "path": "electron/export/ffmpegGraphPrimitives.ts",
+      "symbol": "placeOnTimeline"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "electron/export/ffmpegFiltergraph.integration.test.ts",
+  "allowed_consumers": [
+    "electron/export/ffmpegFiltergraph.ts",
+    "electron/export/ffmpegTextOverlayGraph.ts"
+  ],
+  "since": "2026-12-22",
+  "notes": "合同 docs/fixes/2026-12-22-export-frame-placement.root-cause.json：片段、转场、字幕都只传整数帧区间，由它裁成恰好 N 张并落位；不许再用 overlay 的 enable 或按秒算的 setpts 决定显示哪一帧。逐帧测试把字幕和预览的 resolveActiveTextClipsAtFrame 逐帧比对。"
+}

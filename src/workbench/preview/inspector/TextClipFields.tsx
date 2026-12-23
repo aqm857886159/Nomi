@@ -83,4 +83,3 @@ export function TextClipFields({ clip }: { clip: TimelineTextClip }): JSX.Elemen
   )
 }
 
-export default TextClipFields

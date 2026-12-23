@@ -220,7 +220,7 @@ const cases = [
       nodes: [{ ...node, position: { x: 0, y: 0 } }], edges: [], groups: [], resolvedReferences: [{ requestedId: 'node', nodeId: 'node' }],
     } } },
   { name: 'timeline read', factory: factories.createRendererTimelineReadVerifiedInvocationFactory, args: { ...context, input: { operation: 'read_timeline' } } },
-  { name: 'timeline write', factory: factories.createRendererTimelineWriteVerifiedInvocationFactory, args: { ...context, input: { operation: 'undo_timeline_edit', undoToken: 'undo', expectedRevision: 'before' } } },
+  { name: 'timeline write', factory: factories.createRendererTimelineWriteVerifiedInvocationFactory, args: { ...context, input: { operation: 'undo_timeline_edit', changeId: 'undo', expectedRevision: 'before' } } },
   { name: 'asset read', factory: factories.createRendererAssetReadVerifiedInvocationFactory, args: { ...context, input: { operation: 'search_media' } } },
   { name: 'export read', factory: factories.createRendererExportReadVerifiedInvocationFactory, args: { ...context, input: { operation: 'inspect_export_job', jobId: 'job' } } },
   { name: 'export write', factory: factories.createRendererExportWriteVerifiedInvocationFactory, args: { ...context, input: { operation: 'export_timeline', expectedRevision: 'before' } } },

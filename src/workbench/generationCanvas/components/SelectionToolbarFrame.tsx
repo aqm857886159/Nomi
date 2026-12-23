@@ -32,6 +32,7 @@ export function SelectionToolbarFrame({
       style={{ transform, maxWidth, zIndex }}
       aria-label={ariaLabel}
       data-storyboard-selection-toolbar={dataStoryboardSelectionToolbar ? 'true' : undefined}
+      data-canvas-bottom-dock={dataStoryboardSelectionToolbar ? 'true' : undefined}
       onPointerDown={onPointerDown}
     >
       {children}

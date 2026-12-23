@@ -34,7 +34,7 @@ import type { CanvasDocumentActions, CanvasSliceCreator, GenerationCanvasState, 
 import { assertProductionCanvasProjectIdentity, emitProductionCanvasSignal } from '../../production/productionCanvasSignals'
 
 /** 一次整写：哪扇门、带了什么。commit 按种类穷举处理，新加种类不处理就编译不过。 */
-export type CanvasDocumentWrite =
+type CanvasDocumentWrite =
   /** 打开项目：没有活的画布可比，事实就是快照里的（含重启收敛）；暂存清空，撤销基线从这里起。 */
   | Readonly<{ kind: 'load'; snapshot: unknown; projectId?: string }>
   /** 打开项目时重放快照之后落盘的事件尾巴（崩溃恢复）。 */
@@ -65,7 +65,7 @@ const isPaidLanding = (outcome: HeldNodeOutcome | null) => outcome?.kind === 're
 /**
  * 唯一的事实层规则：活着的节点按 `rule` 取活的事实；活的画布上没有、这次被带回来的节点，叠上它不在期间暂存的结局。
  */
-export function settleNodeFacts(
+function settleNodeFacts(
   target: readonly GenerationCanvasNode[],
   live: readonly GenerationCanvasNode[],
   held: HeldNodeOutcomes,

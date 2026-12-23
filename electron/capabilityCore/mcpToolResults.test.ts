@@ -75,18 +75,18 @@ describe('buildToolOutcome (A2 结果重写：转述原材料 + 参数回显)', 
 describe('nomi_read target=models 转述（交付1：只有 usable=true 说可用 + 参考能力 + locale）', () => {
   it.each(['zh-CN', 'en'] as const)('uses canonical usability for groups, labels and next actions (%s)', locale => {
     const models = [
-      { modelId: 'ready', keyStatus: 'ok', usable: true },
-      { modelId: 'blocked', keyStatus: 'ok', usable: false, statusReason: 'executor unavailable' },
-      { modelId: 'unknown', keyStatus: 'ok', statusReason: 'not verified' },
+      { model: 'ready', keyStatus: 'ok', usable: true },
+      { model: 'blocked', keyStatus: 'ok', usable: false, statusReason: 'executor unavailable' },
+      { model: 'unknown', keyStatus: 'ok', statusReason: 'not verified' },
     ]
     const { text, outcome } = buildToolOutcome('nomi_read', { target: 'models' }, { models }, locale)
     expect(outcome).toMatchObject({ total: 3, usable: 1, models, nextActions: ['pick_model'] })
     expect(outcome!.models).toBe(models)
     const lines = text!.split('\n')
-    expect(lines.find(line => line.includes(' · blocked'))).toContain(locale === 'en' ? '✗ unavailable' : '✗ 不可用')
-    expect(lines.find(line => line.includes(' · blocked'))).toContain('executor unavailable')
-    expect(lines.find(line => line.includes(' · unknown'))).toContain('not verified')
-    expect(lines.find(line => line.includes(' · ready'))).toContain('✓')
+    expect(lines.find(line => line.trimStart().startsWith('blocked（'))).toContain(locale === 'en' ? '✗ unavailable' : '✗ 不可用')
+    expect(lines.find(line => line.trimStart().startsWith('blocked（'))).toContain('executor unavailable')
+    expect(lines.find(line => line.trimStart().startsWith('unknown（'))).toContain('not verified')
+    expect(lines.find(line => line.trimStart().startsWith('ready（'))).toContain('✓')
     const none = buildToolOutcome('nomi_read', { target: 'models' }, { models: models.slice(1) }, locale)
     expect(none.outcome).toMatchObject({ usable: 0, nextActions: ['inspect_model'] })
     expect(none.text).not.toContain(locale === 'en' ? 'configure an API key first' : '请先配置 API Key')
@@ -94,29 +94,29 @@ describe('nomi_read target=models 转述（交付1：只有 usable=true 说可�
 
   const modelsResult = {
     models: [
-      { vendor: 'apimart', modelId: 'seedream', label: 'Seedream', kind: 'image', keyStatus: 'ok', usable: true, statusReason: '已接入且可用', accepts: { image: true, video: false, audio: false, multiImage: true }, modeIds: ['image_edit'] },
-      { vendor: 'kie', modelId: 'kie-x', label: 'Kie X', kind: 'video', keyStatus: 'missing', statusReason: '未配置 Kie 的 API Key；请先在 Nomi 应用的模型接入里填入', accepts: { image: false, video: false, audio: false, multiImage: false }, modeIds: [] },
-      { vendor: 'volcengine', modelId: 'volc-y', label: '火山 Y', kind: 'image', keyStatus: 'locked', statusReason: '火山 的 API Key 已保存但当前宿主身份解不开；请在 Nomi 应用里重新保存该 Key', accepts: { image: false, video: false, audio: false, multiImage: false }, modeIds: [] },
+      { model: 'seedream@apimart', label: 'Seedream', kind: 'image', keyStatus: 'ok', usable: true, statusReason: '已接入且可用', accepts: { image: true, video: false, audio: false, multiImage: true }, modeIds: ['image_edit'] },
+      { model: 'kie-x@kie', label: 'Kie X', kind: 'video', keyStatus: 'missing', statusReason: '未配置 Kie 的 API Key；请先在 Nomi 应用的模型接入里填入', accepts: { image: false, video: false, audio: false, multiImage: false }, modeIds: [] },
+      { model: 'volc-y@volcengine', label: '火山 Y', kind: 'image', keyStatus: 'locked', statusReason: '火山 的 API Key 已保存但当前宿主身份解不开；请在 Nomi 应用里重新保存该 Key', accepts: { image: false, video: false, audio: false, multiImage: false }, modeIds: [] },
     ],
   }
 
   it('分组：可用（usable=true）与「已列出但不可用」（missing/locked）分开；只 usable=true 打 ✓', () => {
     const { text, outcome } = buildToolOutcome('nomi_read', { target: 'models' }, modelsResult)
     expect(text).toContain('可用模型 1 个')
-    expect(text).toContain('apimart · seedream')
+    expect(text).toContain('seedream@apimart')
     expect(text).toContain('✓ 可用')
     // 不可用的照列，带缺口，不静默丢。
     expect(text).toContain('另有 2 个已列出但暂不可用')
-    expect(text).toContain('kie · kie-x')
+    expect(text).toContain('kie-x@kie')
     expect(text).toContain('未配置 Kie')
-    expect(text).toContain('volcengine · volc-y')
+    expect(text).toContain('volc-y@volcengine')
     expect(text).toContain('重新保存')
     // 参考能力点出来：seedream 多图 @image_edit。
     expect(text).toContain('参考:多图@image_edit')
     expect(outcome).toMatchObject({ kind: 'model_list', total: 3, usable: 1, nextActions: ['pick_model'] })
     // 结构化逐模型真话透传。
     const outModels = (outcome!.models as Array<Record<string, unknown>>)
-    expect(outModels.find((m) => m.vendor === 'kie')!.keyStatus).toBe('missing')
+    expect(outModels.find((m) => m.model === 'kie-x@kie')!.keyStatus).toBe('missing')
   })
 
   it('en locale：分组标题与状态标签全英文（走 L(ctx,zh,en) 机制）', () => {
@@ -133,7 +133,7 @@ describe('nomi_read target=models 转述（交付1：只有 usable=true 说可�
 
   it('全部无 key：明说去配 + nextActions=configure_api_key', () => {
     const { text, outcome } = buildToolOutcome('nomi_read', { target: 'models' }, {
-      models: [{ vendor: 'kie', modelId: 'x', label: 'X', kind: 'image', keyStatus: 'missing', statusReason: '未配置', accepts: { image: false, video: false, audio: false, multiImage: false }, modeIds: [] }],
+      models: [{ model: 'x@kie', label: 'X', kind: 'image', keyStatus: 'missing', statusReason: '未配置', accepts: { image: false, video: false, audio: false, multiImage: false }, modeIds: [] }],
     })
     expect(text).toContain('无——请先配置 API Key')
     expect(outcome).toMatchObject({ usable: 0, nextActions: ['configure_api_key'] })
@@ -169,7 +169,7 @@ describe('nomi_run_control 诚实敞口（中转已提交≈收不回）', () =>
     const clean = buildToolOutcome('nomi_run_control', { runId: 'r', action: 'pause' }, { runId: 'r', status: 'paused', jobs: [] })
     expect(clean.text).toContain('✓ 已暂停')
     expect(clean.text).not.toContain('⚠')
-    const cancelled = buildToolOutcome('nomi_run_control', { runId: 'r', action: 'cancel' }, {
+    const cancelled = buildToolOutcome('nomi_run_cancel', { runId: 'r' }, {
       runId: 'r', status: 'cancelled', jobs: [{ jobId: 'j1', status: 'downloading' }],
     })
     expect(cancelled.text).toContain('⚠ 1 个已提交的任务无法撤回，会跑完并计费')
@@ -476,7 +476,7 @@ describe('nomi_read / nomi_run_control：预算只报知道的数', () => {
 })
 
 describe('MCP domain recovery', () => {
-  it.each(['nomi_read', 'nomi_canvas_edit', 'nomi_timeline_edit', 'nomi_timeline_read', 'nomi_document_edit'])('never suggests a generation tool to %s', (tool) => {
+  it.each(['nomi_read', 'nomi_canvas_edit', 'nomi_timeline_edit', 'nomi_document_edit'])('never suggests a generation tool to %s', (tool) => {
     const invalid = validateToolArguments(tool, MCP_TOOL_RESOLVER.resolve(tool)!.runtimeInputSchema, { bogus: true })
     for (const locale of ['zh-CN', 'en'] as const) {
       const projected = buildToolErrorOutcome(tool, invalid, locale)
@@ -527,7 +527,7 @@ describe('External assistant recovery and receipts', () => {
       expect(invalid).not.toBeNull()
       expect(buildToolErrorOutcome(tool.name, invalid, 'en').text).toContain('outcome')
       expect(validateToolArguments(tool.name, schema, { ...args, outcome: 'found' })).toBeNull()
-      expect(validateToolArguments(tool.name, schema, { ...args, action: 'cancel' })).toBeNull()
+      expect(validateToolArguments(tool.name, schema, { ...args, action: 'cancel' })).not.toBeNull()
     }
     const bad = validateToolArguments(tool.name, tool.runtimeInputSchema, { ...args, outcome: 1 })
     const zh = buildToolErrorOutcome(tool.name, bad, 'zh-CN')
@@ -564,7 +564,7 @@ describe('External assistant recovery and receipts', () => {
 
 describe('operation and model choices', () => {
   it('shows real controls, variant differences and reference slots', () => {
-    const result = { modelId: 'studio', usable: true, modes: [{ modeId: 'animate', slots: [{ kind: 'first_frame', max: 1 }],
+    const result = { model: 'studio', usable: true, modes: [{ modeId: 'animate', slots: [{ kind: 'first_frame', max: 1 }],
       params: [{ key: 'aspectRatio', options: [{ value: '16:9' }, { value: '9:16' }] }, { key: 'duration', min: 2, max: 10 }] }],
       variants: [{ id: 'fast', parameterOverridesByMode: { animate: { resolution: null } } }] }
     const { text, outcome } = buildToolOutcome('nomi_read', { target: 'model' }, result, 'en')

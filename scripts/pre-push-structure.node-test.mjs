@@ -90,7 +90,7 @@ const SCANNER_READS = {
   'test:temp-helper': ['scripts/x.node-test.mjs', 'tests/ux/y.walk.mjs', 'tests/ux/z.probe.mjs', 'tests/ux/_helper.mjs', 'tests/agent-runtime/a.test.mts', 'scripts/b.test.cjs', 'tests/ux/c.tsx', 'scripts/check-test-temp-static.node-test.mjs', 'scripts/_test-temp.node-test.mjs', 'scripts/_test-temp.mjs', 'scripts/lib/systemTempScan.mjs', 'scripts/test-temp-bypass-baseline.json'],
   'check:i18n-visible-text': ['src/ui/A.tsx', 'src/i18n/locales/zh.ts', 'electron/b.ts', 'scripts/i18n-electron-baseline.json', 'scripts/check-i18n-visible-text.mjs'],
   'check:root-cause-contracts': ['docs/fixes/2026-12-17-x.root-cause.json', 'scripts/check-root-cause-contracts.mjs'],
-  'check:concept-owners': ['docs/fixes/2026-12-17-x.root-cause.json', 'docs/engineering/concept-owners/canvas.view.json', 'scripts/check-concept-owners.mjs'],
+  'check:concept-owners': ['docs/fixes/2026-12-17-x.root-cause.json', 'docs/engineering/concept-owners/canvas.view.json', 'scripts/check-concept-owners.mjs', 'scripts/check-rule-aliases.mjs', 'src/a.ts', 'electron/x.mts'],
   'check:test-copy-literals': ['src/a.test.ts', 'electron/b.test.ts', 'scripts/c.node-test.mjs', 'tests/ux/d.walk.mjs', 'tests/ux/exempt.json', 'evals/e.test.mjs', 'packages/p/f.test.ts', 'src/i18n/locales/zh.ts', 'electron/desktopStrings.ts', 'scripts/check-test-copy-literals.mjs'],
   'test:control-contract': ['scripts/check-control-contract.test.mjs', 'scripts/control-contract-copy.mjs', 'scripts/control-contract-discarded-commands.mjs', 'scripts/_test-temp.mjs'],
   'test:pre-push-structure': ['scripts/x.mjs', 'package.json', 'scripts/git-hooks.json', 'scripts/pre-push-structure.node-test.mjs', 'scripts/pre-push-gate-table.mjs', 'scripts/pre-push-gate-inputs.mjs', 'scripts/pre-push-contracts.mjs', 'scripts/pre-push-related-tests.mjs'],
@@ -528,6 +528,21 @@ test('慢测试不进相关单测：pre-push-contracts 与重 parity 矩阵被�
   assert.ok(paritySelection.vitest.some((file) => file.startsWith('electron/parity/') && !file.endsWith('.matrix.test.ts')), '快 parity 单测必须留在 test:related')
 
   for (const file of Object.keys(SLOW_TEST_FILES)) assert.ok(fs.existsSync(path.join(repoRoot, file)), `SLOW_TEST_FILES 里的 ${file} 已不存在`)
+})
+
+test('慢变异门岗自检不进相关单测，且仍由 gates:contracts 执行', () => {
+  const contractTokens = new Set(pkg.scripts['gates:contracts'].split(/\s+/))
+  const cases = [
+    ['scripts/check-mcp-operation-constructible.mjs', 'scripts/check-mcp-operation-constructible.node-test.mjs', 'check:mcp-operation-constructible'],
+    ['scripts/check-verb-host-conformance.mjs', 'scripts/check-verb-host-conformance.node-test.mjs', 'check:verb-host-conformance'],
+    ['scripts/check-model-face-frozen.mjs', 'scripts/check-model-face-frozen.node-test.mjs', 'check:model-face-frozen'],
+  ]
+  for (const [gateFile, testFile, scriptName] of cases) {
+    const selection = relatedTests([gateFile], { root: repoRoot })
+    assert.ok(!selection.node.includes(testFile), `${testFile} 不应进入 test:related`)
+    assert.ok(selection.skipped.some((item) => item.file === testFile && item.reason.includes(scriptName)), `skipped 原因应注明 ${scriptName}`)
+    assert.ok(contractTokens.has(scriptName), `package.json gates:contracts 必须继续包含 ${scriptName}`)
+  }
 })
 
 test('必红：假慢测试（永不退出）→ 到上限被终止、**非零**、note 照实写「超时，结果未知」并点名文件；真红的测试照样红', async (t) => {
@@ -1096,7 +1111,11 @@ test('便宜检查本体按改动碰到的输入进推送前：可见文案扫�
   assert.equal(gateCommands(pkg.scripts['check:root-cause-contracts'], ['docs/fixes/x.root-cause.json']).length, 1)
   assert.equal(gateCommands(pkg.scripts['check:root-cause-contracts'], ['scripts/check-root-cause-contracts.node-test.mjs']).length, 2)
   const src = selectGates(['src/workbench/x/Y.tsx'])
-  assert.ok(src.includes('check:i18n-visible-text') && !src.includes('check:root-cause-contracts') && !src.includes('check:concept-owners'))
+  assert.ok(src.includes('check:i18n-visible-text') && !src.includes('check:root-cause-contracts') && src.includes('check:concept-owners'))
+  // 2026-12-20 回放：#2082 只改了 scripts/check-rule-aliases.mjs 与测试，旧触发条件不跑它、CI 才红；现在改到 scripts / src / electron 的源码都跑
+  for (const file of ['scripts/check-rule-aliases.mjs', 'scripts/check-rule-aliases.node-test.mjs', 'scripts/rules-x.mjs']) {
+    assert.ok(selectGates([file]).includes('check:concept-owners'), `${file} 要触发 check:concept-owners`)
+  }
   const contract = selectGates(['docs/fixes/2026-12-17-x.root-cause.json'])
   assert.ok(contract.includes('check:root-cause-contracts') && contract.includes('check:concept-owners') && !contract.includes('check:i18n-visible-text'))
   const owner = selectGates(['docs/engineering/concept-owners/canvas.view.json'])

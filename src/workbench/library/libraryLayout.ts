@@ -8,7 +8,7 @@ import type { LibraryCategory } from './libraryGroups'
  * 这里只把它们排成三段：我的 / 内置 / 公开库（技能库只有前两段）。
  */
 
-export type LibrarySegment = 'mine' | 'builtin' | 'public'
+type LibrarySegment = 'mine' | 'builtin' | 'public'
 
 /** 两个宿主：项目库页签（宽页，没开项目）与项目里左栏抽屉（280px 起，可拖宽）。 */
 export type LibraryHost = 'page' | 'drawer'
@@ -50,7 +50,7 @@ export function buildLibrarySections<T>(
   ]
 }
 
-export type LibraryNavEntry = Readonly<{ id: string; label: string; count: number }>
+type LibraryNavEntry = Readonly<{ id: string; label: string; count: number }>
 export type LibraryNavGroup = Readonly<{ segment: 'top' | 'builtin' | 'public'; entries: readonly LibraryNavEntry[] }>
 
 /** 分类列：顶上「全部 N」「我的 N」，下面「内置」「公开库」两段各组带计数；空组不列。 */

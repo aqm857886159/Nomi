@@ -8,17 +8,20 @@ import i18n from '../../../i18n'
 // 节点状态、结果落地、任务队列、取消的样子一条没改；改的只有边上的调用形状（不再铸令牌，交的时候带这一次运行记录号）。
 // 「写出去之后断了」那一条按 2026-10-05 拍板（F3）翻成「结果没法确认、确认可能再扣费后可以再发」；「当场拒绝」本来就是失败可再点。
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { canvasOpenRuns } from '../../api/taskApi'
+import { canvasOpenRuns, canvasResendDecide } from '../../api/taskApi'
 import { confirmAndRunNode, regenerateNodeInPlace } from './generationRunController'
+import { startGenerationFromComposer } from '../nodes/composerRun'
 import { recoverNodeResult } from './recoverTaskActions'
 import { withProjectAction } from '../../project/projectCanvasReadSurface'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { useGenerationQueueStore } from './generationQueueStore'
 import { useSpendConfirmStore } from '../spend/spendConfirm'
+import { priceCandidateOf } from '../spend/useNodePricePreview'
 import { requestTaskCancel } from './localTaskControl'
 import { classifyGenerationError } from '../../observability/classifyError'
 import { matchNomiErrorCode, RETRIEVAL_UNAVAILABLE_MESSAGE } from '../../../../electron/shared/nomiErrorCodes'
 import { semanticCanvasNodeSnapshotFromGraph, type CanvasScopeStamp } from '../../../../electron/shared/canvas/canvasNodeScopeSnapshot'
+import { progressViewOf } from '../model/progressView'
 import { readCanvasScopeStamp } from '../store/canvasGuards'
 import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from '../../project/projectSessionTestHarness'
 import type { WorkbenchProjectRecordV1 } from '../../project/projectRecordSchema'
@@ -29,7 +32,7 @@ type SubmitInput = Parameters<typeof import('../../api/taskApi').submitCanvasSho
 
 const calls = vi.hoisted(() => ({
   disk: new Map<string, unknown>(),
-  mint: vi.fn(),
+  directTask: vi.fn(),
   runTask: vi.fn(),
   submitScopeSnapshots: [] as Array<string | undefined>,
   submitScopeStamps: [] as Array<CanvasScopeStamp | undefined>,
@@ -47,8 +50,8 @@ vi.mock('../../library/localProjectStore', () => ({
 }))
 vi.mock('../../api/taskApi', async (original) => ({
   ...await original<typeof import('../../api/taskApi')>(),
-  canvasResendDecide: (input: Parameters<typeof import('../../api/canvasResendDecideTestUtils').canvasResendDecideLikeMain>[0]) => import('../../api/canvasResendDecideTestUtils').then(fake => fake.canvasResendDecideLikeMain(input)), canvasOpenRuns: vi.fn(async () => []),
-  mintSpendGrant: calls.mint,
+  canvasResendDecide: vi.fn((input: Parameters<typeof import('../../api/canvasResendDecideTestUtils').canvasResendDecideLikeMain>[0]) => import('../../api/canvasResendDecideTestUtils').then(fake => fake.canvasResendDecideLikeMain(input))), canvasOpenRuns: vi.fn(async () => []),
+  runWorkbenchTaskByVendor: calls.directTask,
   submitCanvasShotRun: (input: SubmitInput) => {
     calls.submitScopeSnapshots.push(input.scopeSnapshot)
     calls.submitScopeStamps.push(input.scopeStamp)
@@ -83,7 +86,7 @@ function structuredIpcError(structured: Record<string, unknown>, message: string
 let session: ProjectSessionTestHarness
 beforeEach(async () => {
   calls.disk.clear()
-  calls.mint.mockReset().mockImplementation(async () => `grant-${calls.mint.mock.calls.length}`)
+  calls.directTask.mockReset()
   calls.runTask.mockReset()
   calls.submitScopeSnapshots.length = 0
   calls.submitScopeStamps.length = 0
@@ -126,7 +129,7 @@ describe('画布单节点 ↑ —— 用户看得见的样子', () => {
     expect(vendor).toBe('acme')
     expect(projectId).toBe('project-a')
     // 收敛后：不再铸令牌——批准就是这一下点击，记在主进程的单镜 Run 里。
-    expect(calls.mint).not.toHaveBeenCalled()
+    expect(calls.directTask).not.toHaveBeenCalled()
     expect(request.extras).toMatchObject({ nodeId: id })
     expect(request.extras?.grantId).toBeUndefined()
     // 同一次意图 = 节点这一次的运行记录号：幂等键与单镜 Run 号都认它（重试不二次下单靠它）。
@@ -180,7 +183,7 @@ describe('画布单节点 ↑ —— 用户看得见的样子', () => {
     useGenerationCanvasStore.getState().updateNode(id, { prompt: 'a blue cube' })
     await confirmAndRunNode(id, { initiator: 'user' })
 
-    expect(calls.mint).not.toHaveBeenCalled()
+    expect(calls.directTask).not.toHaveBeenCalled()
     expect(calls.runTask).toHaveBeenCalledTimes(2)
     // 再点一次 = 新的一次运行、新的单镜 Run。
     expect(submitted(1).extras?.runRecordId).not.toBe(submitted(0).extras?.runRecordId)
@@ -319,7 +322,7 @@ describe('画布单节点 ↑ —— 用户看得见的样子', () => {
     await expect(regenerateNodeInPlace(id, { initiator: 'user' })).resolves.toBe('started')
 
     expect(calls.confirm).not.toHaveBeenCalled()
-    expect(calls.mint).not.toHaveBeenCalled()
+    expect(calls.directTask).not.toHaveBeenCalled()
     expect(submitted(1).extras?.nodeId).toBe(id)
     expect(useGenerationCanvasStore.getState().nodes).toHaveLength(1)
     // 派发必须携带发起那一刻渲染层 store 算出的语义范围快照（与主进程共核），不靠主进程读盘重算。
@@ -337,8 +340,117 @@ describe('画布单节点 ↑ —— 用户看得见的样子', () => {
     await expect(confirmAndRunNode(id, { initiator: 'agent' })).resolves.toBe('declined')
 
     expect(calls.confirm).toHaveBeenCalledOnce()
-    expect(calls.mint).not.toHaveBeenCalled()
+    expect(calls.directTask).not.toHaveBeenCalled()
     expect(calls.runTask).not.toHaveBeenCalled()
     expect(nodeOf(id).status ?? 'idle').toBe('idle')
+  })
+})
+
+describe('single-click preparation owns only its queued display', () => {
+  it.each(['composer', 'resend'] as const)('asks once without republishing a recoverable node before or after cancellation (%s)', async entry => {
+    const id = addImageNode()
+    const store = useGenerationCanvasStore.getState()
+    store.appendNodeRun(id, { id: 'original', status: 'recoverable', taskId: 'slow', projectId: 'project-a' })
+    store.setNodeStatus(id, 'recoverable', 'still waiting')
+    const beforePersistRevision = useGenerationCanvasStore.getState().persistRevision
+    vi.mocked(canvasOpenRuns).mockResolvedValueOnce([{ nodeId: id, runId: 'canvas-original', runRecordId: 'original', startedAt: 1, reason: 'in_flight', hasTaskId: true }])
+    calls.confirm.mockResolvedValueOnce(false)
+    const changes: string[] = []
+    const unsubscribe = useGenerationCanvasStore.subscribe((next, prev) => {
+      if (next.nodes !== prev.nodes) changes.push(nodeOf(id).status ?? 'idle')
+    })
+    try {
+      if (entry === 'composer') await startGenerationFromComposer(nodeOf(id), false)
+      else await expect(confirmAndRunNode(id, { initiator: 'user', resend: true })).resolves.toBe('declined')
+    } finally { unsubscribe() }
+    expect(calls.confirm).toHaveBeenCalledOnce()
+    expect(calls.runTask).not.toHaveBeenCalled()
+    expect(changes).toEqual([])
+    expect(useGenerationCanvasStore.getState().persistRevision).toBe(beforePersistRevision)
+    expect(nodeOf(id)).toMatchObject({ status: 'recoverable', runs: [{ id: 'original', taskId: 'slow' }] })
+  })
+
+  it('keeps a free retrieval and a subsequent provider refusal on separate runs', async () => {
+    const id = addImageNode()
+    const store = useGenerationCanvasStore.getState()
+    store.appendNodeRun(id, { id: 'original', status: 'recoverable', taskId: 'slow', projectId: 'project-a', startedAt: 1 })
+    store.setNodeStatus(id, 'recoverable')
+    calls.fetchResult.mockResolvedValueOnce({ result: succeeded({ kind: 'text_to_image' }, 'slow') })
+    await withProjectAction(project => recoverNodeResult(id, project))
+    expect(nodeOf(id)).toMatchObject({ status: 'success', result: { taskId: 'slow' } })
+    expect(calls.runTask).not.toHaveBeenCalled()
+    calls.runTask.mockRejectedValue(new Error('HTTP 429: concurrency limit exceeded; too many simultaneous requests'))
+    await startGenerationFromComposer(nodeOf(id), true)
+    expect(calls.runTask).toHaveBeenCalledOnce()
+    expect(nodeOf(id)).toMatchObject({
+      status: 'error', error: expect.stringContaining('429'), result: { taskId: 'slow' },
+      runs: [{ status: 'error', id: submitted(0).extras?.runRecordId }, { status: 'success', id: 'original', taskId: 'slow' }],
+    })
+  })
+
+  it('queues synchronously before the resend reply and hands the same ID to the paid run', async () => {
+    const id = addImageNode()
+    let send!: () => void
+    vi.mocked(canvasResendDecide).mockImplementationOnce(() => new Promise(resolve => { send = () => resolve({ action: 'send' }) }))
+    calls.runTask.mockImplementation(async (_vendor: string, request: TaskRequestDto) => succeeded(request))
+    const work = confirmAndRunNode(id, { initiator: 'user' })
+    const pending = nodeOf(id)
+    expect(pending).toMatchObject({ status: 'queued', progress: { runId: expect.any(String) } })
+    expect(progressViewOf(pending)?.phase).toBe('queued')
+    expect(pending.runs ?? []).toHaveLength(0)
+    expect(calls.runTask).not.toHaveBeenCalled()
+    await vi.waitFor(() => expect(send).toBeTypeOf('function'))
+    send()
+    await expect(work).resolves.toBe('started')
+    expect(submitted(0).extras?.runRecordId).toBe(pending.progress?.runId)
+    expect(nodeOf(id).runs?.map(run => run.id)).toEqual([pending.progress?.runId])
+    expect(nodeOf(id).status).toBe('success')
+  })
+
+  it.each(['busy', 'variant', 'deferred', 'final'] as const)('leaves the original node alone during preparation (%s)', async mode => {
+    const id = addImageNode()
+    if (mode === 'busy') useGenerationCanvasStore.getState().updateNode(id, { status: 'running' })
+    const original = nodeOf(id)
+    const work = confirmAndRunNode(id, {
+      initiator: 'user',
+      rerun: mode === 'variant',
+      deferredMaterialization: mode === 'deferred' ? { draftNode: original, price: priceCandidateOf(original, useGenerationCanvasStore.getState()), materialize: async () => id } : undefined,
+      sampleFinal: mode === 'final' ? { draftTaskId: 'sample', resolution: '1080p' } : undefined,
+      prepareDependencies: () => true,
+    })
+    expect(nodeOf(id)).toBe(original)
+    await expect(work).resolves.toBe('nothing-to-run')
+    expect(nodeOf(id)).toBe(original)
+    expect(calls.runTask).not.toHaveBeenCalled()
+  })
+
+  it.each(['refuse', 'throw', 'prepare', 'resend', 'spend', 'guard', 'unavailable'] as const)('clears the attempt before exit or modal (%s)', async exit => {
+    const id = addImageNode()
+    const clear = () => {
+      expect(nodeOf(id).progress).toBeUndefined()
+      expect(nodeOf(id).status).not.toBe('queued')
+      expect(nodeOf(id).runs ?? []).toHaveLength(0)
+    }
+    calls.confirm.mockImplementationOnce(async () => { clear(); return false })
+    vi.mocked(canvasResendDecide).mockImplementationOnce(async () => {
+      if (exit === 'throw') throw new Error('lost IPC')
+      if (exit === 'refuse') return { action: 'refuse', code: 'node_generation_in_flight' }
+      if (exit === 'resend') return { action: 'ask', resultUnknown: false, decisionId: 'd', release: [], open: [] }
+      return { action: 'send' }
+    })
+    const work = confirmAndRunNode(id, {
+      initiator: exit === 'spend' ? 'agent' : 'user',
+      prepareDependencies: () => exit === 'prepare',
+      assertCurrent: async () => {
+        if (exit === 'guard') throw new Error('stale')
+        if (exit === 'unavailable') await session.open('project-a') // Same binding, new epoch.
+      },
+      assertAuthorCurrent: async () => {},
+    })
+    if (exit === 'refuse' || exit === 'throw' || exit === 'guard') await expect(work).rejects.toThrow()
+    else if (exit === 'unavailable') await expect(work).resolves.toBe('unavailable')
+    else await expect(work).resolves.toBe(exit === 'prepare' ? 'nothing-to-run' : 'declined')
+    clear()
+    expect(calls.runTask).not.toHaveBeenCalled()
   })
 })

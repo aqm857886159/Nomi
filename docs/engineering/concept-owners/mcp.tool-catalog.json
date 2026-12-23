@@ -16,6 +16,14 @@
       "symbol": "MCP_TOOL_RESOLVER"
     },
     {
+      "path": "electron/capabilityCore/mcpToolCatalog.ts",
+      "symbol": "RUN_CONTROL_TOOL"
+    },
+    {
+      "path": "electron/capabilityCore/mcpGenerationToolCatalog.ts",
+      "symbol": "MCP_GENERATION_TOOL_CATALOG"
+    },
+    {
       "path": "electron/productionRun/productionPlaybooks.ts",
       "symbol": "registerProductionPlaybook"
     }

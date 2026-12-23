@@ -8,6 +8,7 @@ import { MCP_REQUEST_SIGNAL, type McpInvokeOptions } from './mcpProtocol'
 import { createMcpLoopbackRpcRequest } from './mcpLoopbackRpcRequest'
 import { rpcErrorFromPayload } from './mcpRpcError'
 import { outboundRequestWasNeverWritten } from '../outboundDispatchEvidence'
+import { ignoreExpectedError } from '../shared/expectedError'
 
 // 传输兜底超时：须 ≥ 服务端最长合法耗时（core.ts 视频轮询 300s）才不误杀真生成；默认 360s，可经 env 调。
 function mcpRpcTimeoutMs(): number {
@@ -107,6 +108,19 @@ export async function callMcpLoopbackRpc(input: McpLoopbackRpcCallInput): Promis
   }
 }
 
+type RpcIfOpen = (method: string, params: Record<string, unknown>) => Promise<unknown> | undefined
+
+/** 只转展示名。主进程从回环请求的签名头认人，实例退出不影响 stdio 握手。 */
+export function createLoopbackClientConnected(rpcIfOpen: RpcIfOpen) {
+  return async (_client: string, reportedName: string | undefined): Promise<void> => {
+    try {
+      await rpcIfOpen('nomi_mcp_client_connected', { reportedName })
+    } catch (error) {
+      ignoreExpectedError('mcp-stdio-connection-report', error)
+    }
+  }
+}
+
 type GateVerdict = { confirmed: boolean; receiptId?: string; receiptToken?: string }
 type GateChallenge = { handoff?: Record<string, unknown> }
 /** 客户端确认框里人的原话：elicitation 的 action，与表单里「是否确认」那一格。 */
@@ -127,7 +141,7 @@ function gateVerdict(result: unknown): GateVerdict {
  * `rpcIfOpen` 在没有活 Nomi 时返回 undefined——确认绝不为了问一句而冷启动 Nomi。
  */
 export function createLoopbackGenerationConfirmation(deps: {
-  rpcIfOpen: (method: string, params: Record<string, unknown>) => Promise<unknown> | undefined
+  rpcIfOpen: RpcIfOpen
   authenticatedClient: () => string | null
 }) {
   const challengeTokenOf = (challenge: GateChallenge) =>

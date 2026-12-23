@@ -8,6 +8,8 @@ import { WorkbenchButton, WorkbenchIconButton } from '../../../design'
 import { WORKBENCH_MENU_TRIGGER_OPEN_CLASS, WorkbenchMenu, type WorkbenchMenuNode } from '../../../design/menu'
 import { cn } from '../../../utils/cn'
 import { resolveLightweightNodePreview } from '../../generationCanvas/components/canvasNodeLevelOfDetail'
+import { GroupBatchCounts } from '../../generationCanvas/components/BatchCounts'
+import { batchPlacement } from '../../generationCanvas/components/batchPlacement'
 import { runGroupGenerate, useGroupGenerateDisabledReason } from '../../generationCanvas/components/groupGenerate'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
 import { useWorkbenchStore } from '../../workbenchStore'
@@ -58,15 +60,16 @@ export function GenerationListSectionHeader({
   // 可用态与点击后真正派发的集合同一份推导（共用主人的 group 意图，见 groupGenerate）。
   // 订阅画布节点和在跑的生产任务，状态一变这颗钮的可用态跟着变。
   // 置灰时的原因也从主人的分行来（几个可找回 / 生成中），和画布组工具条、框头、框右键同一句。
-  const generateDisabledReason = useGroupGenerateDisabledReason(section.kind === 'ungrouped' ? undefined : sectionGenerateNodeIds(section))
+  const ids = sectionGenerateNodeIds(section)
+  const origin = { kind: 'list' as const, key: section.key }
+  const generateDisabledReason = useGroupGenerateDisabledReason(section.kind === 'ungrouped' ? undefined : ids)
   const canGenerate = section.kind !== 'ungrouped' && generateDisabledReason === undefined
   const count = section.cards.length
-  const done = section.cards.filter((card) => card.status === 'done' || card.status === 'locked').length
   const title = section.kind === 'storyboard'
     ? t('generationList.storyboardSection', { title: section.title })
     : section.kind === 'group' ? section.title || t('generationList.untitled') : t('generationList.ungrouped')
   const subtitle = section.kind === 'storyboard'
-    ? t('generationList.storyboardSubtitle', { count, done })
+    ? t('generationList.storyboardSubtitle', { count })
     : section.kind === 'group' ? t('generationList.groupSubtitle', { count }) : t('generationList.ungroupedSubtitle', { count })
   const storyboard = section.storyboard
   const menuItems: WorkbenchMenuNode[] = storyboard ? [{
@@ -74,11 +77,11 @@ export function GenerationListSectionHeader({
     onSelect: () => { setActiveStoryboardId(storyboard.designId, storyboard.documentId); setWorkspaceMode('storyboard') },
   }] : []
   return (
-    <div className="flex h-8 min-w-0 items-center gap-2.5" data-section-header={section.key}>
+    <div className="flex min-h-8 min-w-0 items-center gap-2" data-section-header={section.key}>
       <WorkbenchButton
         onClick={onToggle}
         iconTier="corner"
-        className="group h-auto max-w-[45%] shrink-0 justify-start gap-1.5 rounded-nomi-sm border-0 bg-transparent p-0 text-left font-normal hover:bg-transparent"
+        className="group h-auto min-w-0 max-w-[45%] justify-start gap-1.5 rounded-nomi-sm border-0 bg-transparent p-0 text-left font-normal hover:bg-transparent"
         aria-label={collapsed ? t('generationList.expandSection') : t('generationList.collapseSection')}
         aria-expanded={!collapsed}
       >
@@ -90,6 +93,7 @@ export function GenerationListSectionHeader({
         {section.anchors.map((anchor) => <AnchorChip key={anchor.key} anchor={anchor} onOpen={onOpenAnchor} />)}
       </span>
       {leadingAction}
+      {section.kind !== 'ungrouped' ? <GroupBatchCounts ids={ids} origin={origin} /> : null}
       {section.kind !== 'ungrouped' ? (
         // 禁用的 <button> 自己不触发 title（浏览器行为）→ 外层包一层承载原因（§1.6 C1）。
         <span title={generateDisabledReason} className="contents">
@@ -98,8 +102,9 @@ export function GenerationListSectionHeader({
             variant="default"
             iconTier="corner"
             disabled={!canGenerate}
+            className="shrink-0 whitespace-nowrap"
             data-section-generate={section.key}
-            onClick={() => { runGroupGenerate(sectionGenerateNodeIds(section)) }}
+            onClick={() => { runGroupGenerate(ids, batchPlacement(origin)) }}
           >
             <IconPlayerPlay aria-hidden /> {t('generationList.generateAll')}
           </WorkbenchButton>

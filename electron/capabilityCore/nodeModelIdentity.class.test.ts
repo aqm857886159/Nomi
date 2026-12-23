@@ -57,14 +57,17 @@ describe("canvas node model identity", () => {
       nodes: snapshot.nodes.map((node) => ({ ...node, meta: { ...(node.meta as Record<string, unknown>), variantId: "mini", modeId: "t2v" } })),
     };
     const read = projectCanvasRead(withVariant);
-    expect(read.nodes[0]!.model).toEqual({
-      modelKey: "doubao-seedance-2.0", vendor: "apimart", variantId: "mini", modeId: "t2v",
+    expect(read.nodes[0]).toMatchObject({
+      model: "doubao-seedance-2.0@apimart", variantId: "mini", modeId: "t2v",
     });
+    expect(read.nodes[0]).not.toHaveProperty("modelKey");
+    expect(read.nodes[0]).not.toHaveProperty("vendor");
   });
 
-  it("omits the model block entirely for a node that carries none", () => {
-    // 分级披露：读画布只带标识，不带参数表；没有模型的节点连这个块都不出现。
+  it("omits model, variant and mode for a node that carries no model", () => {
     const read = projectCanvasRead({ nodes: [{ id: "n1", kind: "text", meta: {} }], edges: [] });
     expect(read.nodes[0]).not.toHaveProperty("model");
+    expect(read.nodes[0]).not.toHaveProperty("variantId");
+    expect(read.nodes[0]).not.toHaveProperty("modeId");
   });
 });

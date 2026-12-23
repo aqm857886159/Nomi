@@ -87,7 +87,7 @@ function hostNamePositions(source) {
 /**
  * 静态入参形状（2026-09-15 补）：工具**名**对得上不等于**入参**对得上。
  *
- * #797 把 `nomi_timeline_read` / `nomi_media_query` / `nomi_document_edit` 的入参从
+ * #797 把 时间轴读取 / `nomi_media_query` / `nomi_document_edit` 的入参从
  * `operation` 改成派生（range / query / where），单测都改了，四个 e2e 调用点漏了——
  * CI 只在跑到那一条时才红（`capability_input_invalid`），而另外三处压根还没跑到。
  * 名字门岗当时是绿的：它只查名字。

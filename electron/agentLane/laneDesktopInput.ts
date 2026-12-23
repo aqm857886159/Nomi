@@ -32,8 +32,8 @@ const intentSchema = z.object({
     openResult: z.literal(true).optional(),
   }).strict().optional(),
   documentId: z.string().max(256).optional(),
-  // `admissionSurface` is deliberately absent: it decides whether a destructive verb may run
-  // (laneHost before_tool), so it is main-derived from this admission's own target — never
+  // `admissionSurface` is deliberately absent: it says which page this turn was sent from
+  // (storyboard / document source for generation), so it is main-derived from this admission's own target — never
   // submitted. Same discipline as `skillPrompt`/`skillSnapshot`: type-only, not in this schema.
   // These are untrusted selectors. The verified Surface factories validate their domain schema.
   target: z.record(z.unknown()).optional(),

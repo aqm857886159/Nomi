@@ -11,8 +11,7 @@ export type TimelineAgentUndoMetadata = Readonly<{
   planSignature: string
   beforeRevision: string
   afterRevision: string
-  undoToken: string
-  changeId?: string
+  changeId: string
   receiptProposalId: string
   approvalId: string
   actionHash: string

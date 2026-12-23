@@ -2,6 +2,13 @@
   "board": "ShotTableNode",
   "approvedOn": "2026-10-18",
   "stage": "explored",
+  "artboardFiles": [
+    "source/Main.dc.html",
+    "source/MainDarkEn.dc.html",
+    "source/RowsSelected.dc.html",
+    "source/Sizing.dc.html",
+    "source/Fullscreen.dc.html"
+  ],
   "source": null,
   "approval": "用户 10-18 看 Claude Design 画布：「方向对，细节要改」；唯一的画布评论「为什么不居中设计上下的参数框」已改（浮条与下方栏以节点为中心）；随后「做完你去弄吧」。",
   "sourceBoundary": "画布是 Claude Design（https://claude.ai/artifact/HbWD5RLYnLKzeq9JXs4pcj），板源是 .dc.html 运行时模板（sc-for / 数据在脚本里）；源码原样存档在 source/。",

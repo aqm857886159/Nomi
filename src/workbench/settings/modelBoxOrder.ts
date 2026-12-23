@@ -8,7 +8,7 @@ import { applyModelBoxDefaults } from '../../config/modelBoxDefaults'
 import { partitionByModelBoxPreference, rememberedProviderIndex, rememberedVendorFor } from '../../config/modelBoxPreference'
 import type { ModelBoxPreferenceSettings } from '../../../electron/shared/contracts/modelBoxPreference'
 
-export type ModelBoxRowChip = { vendorKey: string; label: string; active: boolean }
+type ModelBoxRowChip = { vendorKey: string; label: string; active: boolean }
 export type ModelBoxRow = {
   canonicalId: string
   label: string

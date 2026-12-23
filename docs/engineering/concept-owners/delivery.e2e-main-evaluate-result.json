@@ -7,12 +7,12 @@
   "fact_kind": "rule",
   "migration_status": "converged",
   "owner": {
-    "path": "patches/playwright-core@1.60.0.patch",
+    "path": "patches/playwright-core@1.66.0.patch",
     "symbol": "_retainUntilDelivered"
   },
   "write_api": [
     {
-      "path": "patches/playwright-core@1.60.0.patch",
+      "path": "patches/playwright-core@1.66.0.patch",
       "symbol": "_retainUntilDelivered"
     }
   ],

@@ -62,6 +62,7 @@ const CARD_DANGER_ACTION_CLASS = cn(
 
 type Props = {
   projectFeedback?: { projectId: string | null; message: string } | null
+  chooseProjectRef?: React.Ref<() => void>
   onOpenProject: (projectId: string) => void
   onDeleteProject: (project: LocalProjectSummary) => void
   /** 项目卡铅笔启动行内改名；缺省则隐藏铅笔。 */
@@ -148,6 +149,7 @@ function isProjectUnavailable(project: LocalProjectSummary): boolean {
 
 export default function ProjectLibraryPage({
   projectFeedback,
+  chooseProjectRef,
   onOpenProject,
   onDeleteProject,
   onRenameProject,
@@ -265,6 +267,11 @@ export default function ProjectLibraryPage({
   }, [onOpenProject, syncInspectionByProject])
   // 10-08 外壳重设计：模型接入 / 浏览器 / 设置都在 40px 合一顶栏或设置里；已有项目且未连模型时顶部出一行提示条（O1b-library）。
   const [tab, setTab] = React.useState<LibraryTab>('projects')
+  const projectsTab = React.useRef<HTMLButtonElement>(null)
+  React.useImperativeHandle(chooseProjectRef, () => () => {
+    setTab('projects')
+    projectsTab.current?.focus()
+  }, [])
   // Skill / 提示词页签的工具（搜索、类型、导入、新建）和页签同一行（拍板图 SkillLibrary / PromptLibrary）：这一格是它们的落点，库内容自己 portal 进来。
   const [libraryToolbar, setLibraryToolbar] = React.useState<HTMLDivElement | null>(null)
   const libraryTab = tab === 'skills' || tab === 'prompts'
@@ -335,7 +342,7 @@ export default function ProjectLibraryPage({
   const page = (
     <div className="nomi-library-page flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-panel bg-nomi-paper font-nomi-sans text-body-sm leading-normal text-nomi-ink antialiased ring-1 ring-nomi-line-soft" data-library-tab={tab}>
       <main className={cn('nomi-library-page__main flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-8 pt-6 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden', libraryTab ? 'pb-0' : 'pb-12')}>
-        {/* 通知位（#1135）：热修横幅 / 已更新卡；没有要出的内容时自己隐藏。 */}
+        {/* 通知位（#1135）：热修横幅；没有要出的内容时自己隐藏。 */}
         <UpdateNotices />
         {projectFeedback?.message && !filteredProjects.some((project) => project.id === projectFeedback.projectId) ? <p role="alert" className="m-0 text-caption text-nomi-danger">{projectFeedback.message}</p> : null}
         {/* ── 页签行：项目 · Skill · 提示词；项目页签有项目时同一行是筛选、搜索与右上两颗按钮 ── */}
@@ -347,6 +354,7 @@ export default function ProjectLibraryPage({
                 type="button"
                 role="tab"
                 aria-selected={tab === item.id}
+                ref={item.id === 'projects' ? projectsTab : undefined}
                 data-library-tab-button={item.id}
                 onClick={() => setTab(item.id)}
                 className={cn(

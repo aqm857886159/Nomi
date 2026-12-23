@@ -17,6 +17,28 @@ function fixtureRoot() {
 }
 
 describe('IPC sender scanner', () => {
+  it('requires navigation on each window even when another window in the file is covered', () => {
+    const root = fixtureRoot()
+    const target = path.join(root, 'electron', 'windows.mts')
+    const run = () => execFileSync(process.execPath, [script, '--root', root], { encoding: 'utf8', stdio: 'pipe' })
+    const fixture = [
+      'const first = new BrowserWindow({})',
+      'registerAppWindow(first, "app-surface", entry)',
+      'installWindowNavigation(first, entry, { externalLinks: "open" })',
+      'const second = new BrowserWindow({})',
+      'registerAppWindow(second, "untrusted", base)',
+    ].join('\n')
+    const install = 'installWindowNavigation(second, base, { externalLinks: "deny" })'
+    fs.writeFileSync(target, fixture + '\n// ' + install)
+    expect(run).toThrow(/windows\.mts:4.*installWindowNavigation/)
+    fs.writeFileSync(target, fixture + '\nsecond.loadURL(base)\n' + install)
+    expect(run).toThrow(/windows\.mts:4.*installWindowNavigation/)
+    fs.writeFileSync(target, fixture + '\nsecond.webContents.loadURL(base)\n' + install)
+    expect(run).toThrow(/windows\.mts:4.*installWindowNavigation/)
+    fs.writeFileSync(target, fixture + '\n' + install)
+    expect(run()).toMatch(/IPC sender binding/)
+  })
+
   it('resolves its repository root on Windows', () => {
     const output = execFileSync(process.execPath, [script], { encoding: 'utf8' })
     expect(output).toMatch(/IPC sender binding/)

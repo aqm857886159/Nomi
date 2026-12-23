@@ -73,7 +73,8 @@ const APPROVED_NON_MODEL_SECTION_SHA256 = {
   'AiModelsSection.tsx': '5e5f449ed4a6f8bd79b5494ef9ab1ce54ef7c9d3543d435d99c1efa9eb6acdc3',
   'AutomationPermissionsSection.tsx': '858e1b9687dc08f83347d1af71dfa1a6aad8f559d8d23859d095087f6320d0fd',
   'CanvasGestureSection.tsx': '96b34892d4f6c8f5a305037eff6507cbd6a7281f97e44164493cd1413e607a4b',
-  'AboutSection.tsx': '3ba22de364192a84932b784a657fd483c99bdfefba5241e1939df65b3d4bedca',
+  // 2026-12-21：关于可重看当前版本亮点，入口行为见 AboutSection.test.tsx；收窄冗余守卫对齐 check:controls。
+  'AboutSection.tsx': 'b2568bc09dfe9a67d127e795aca3964b4b0c91c47cf48be77bc57a63e92d9574',
 } as const
 
 describe('settings dialog structure', () => {

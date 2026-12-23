@@ -37,7 +37,7 @@ function seedProject(projectsDir) {
 async function exercise(ctx, mcp, leaseHandle) {
   const { createTimelineLaneTools } = load('../../../electron/agentLane/laneTimelineTools.ts', import.meta.url)
   const { previewResultSchema } = load('../../../electron/shared/agentCapabilities/timelineRead.ts', import.meta.url)
-  const read = args => mcp.callToolOrThrow('nomi_timeline_read', { leaseHandle, ...args })
+  const read = args => mcp.callToolOrThrow('nomi_read', { target: 'timeline', leaseHandle, ...args })
   async function readFrame(frame) {
     ctx.signal.throwIfAborted()
     const response = await read({ frame })
@@ -62,7 +62,7 @@ async function exercise(ctx, mcp, leaseHandle) {
     const lane = await tool.execute({ frame }, { toolCallId: 'preview-' + frame, signal: ctx.signal })
     assert.ok(lane.ok && lane.images?.length === 1 && !lane.text.includes(lane.images[0].data))
     const agent = previewResultSchema.parse({ ...JSON.parse(lane.text), image: lane.images[0] })
-    for (const [entry, value] of [['nomi_timeline_read', direct], ['preview_timeline', agent]]) {
+    for (const [entry, value] of [['nomi_read', direct], ['preview_timeline', agent]]) {
       assert.deepEqual([value.frame, value.projectId, value.revision, value.width, value.height, value.aspectRatio],
         [frame, projectId, expectedRevision, 768, 432, '16:9'])
       const bytes = Buffer.from(value.image.data, 'base64')

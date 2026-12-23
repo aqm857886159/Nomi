@@ -25,13 +25,6 @@ export const ANCHOR_META_KEYS = {
   anchorKind: ANCHOR_KIND_META_KEY,
 } as const
 
-/** 冻结记录形态：交付/审计要显示「XX 冻结于何时」；未来若「改了 static 自动解冻」需要时间戳判据。 */
-export type AnchorFrozenMark = {
-  /** 冻结时刻（epoch ms）。 */
-  at: number
-  /** 谁冻的：目前只有用户视觉确认这一种（不吃 spend/plan 会话信任的自动放行）。 */
-  by: 'user'
-}
 
 /** 锚节点的最小读取形状（GUI/headless 两侧的节点都满足：kind + 可选 meta map）。 */
 export type AnchorNodeLike = {

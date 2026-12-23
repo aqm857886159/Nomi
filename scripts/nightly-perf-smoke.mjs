@@ -25,6 +25,27 @@ export function perfSmokePlanFor(root, env = process.env) {
   return perfSmokePlan(loadScenarios(root), env)
 }
 
+export function parseSmokeRetries(raw, isSmoke) {
+  if (raw === undefined || raw === null || raw === '') return 0
+  const text = String(raw)
+  if (text !== '0' && text !== '1') throw new Error(`--smoke-retries 只允许 0 或 1（收到：${text}）`)
+  const retries = Number(text)
+  if (retries > 0 && !isSmoke) throw new Error('--smoke-retries 只能配合 --smoke 使用')
+  return retries
+}
+
+export function runSmokeWithRetry({ retries, attempt, onRetry }) {
+  if (retries !== 0 && retries !== 1) throw new Error(`retries 只允许 0 或 1（收到：${String(retries)}）`)
+  const maxAttempts = 1 + retries
+  let last
+  for (let n = 1; n <= maxAttempts; n++) {
+    last = attempt(n)
+    if (last?.ok) return { ...last, attempts: n }
+    if (n < maxAttempts) onRetry?.(n, last)
+  }
+  return { ...last, attempts: maxAttempts }
+}
+
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
   const plan = perfSmokePlanFor(root)

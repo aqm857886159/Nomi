@@ -18,7 +18,6 @@ import type { ProjectBinding } from '../../../../electron/shared/projectBinding'
 
 vi.mock('../../api/taskApi', () => ({
   canvasOpenRuns: vi.fn(async () => []),
-  mintSpendGrant: vi.fn(async () => 'grant-test'),
   fetchWorkbenchTaskResultByVendor: vi.fn(),
   // 令牌路交出去的旧记录（没有单镜 Run）：Run 那一侧回 null，走按任务号查。
   pollCanvasShotRun: vi.fn(async () => null),

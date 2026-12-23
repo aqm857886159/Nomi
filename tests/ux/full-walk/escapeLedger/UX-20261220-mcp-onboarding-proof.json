@@ -1,0 +1,33 @@
+{
+  "id": "UX-20261220-mcp-onboarding-proof",
+  "since": "2026-12-20",
+  "source": "User report G1",
+  "category": "parameter-contract",
+  "problem": "Generic MCP configuration fails with -32001 on initialize and tools/list.",
+  "existingInvariants": [],
+  "ironLaws": [],
+  "useCases": [],
+  "fullWalkJourneys": [],
+  "status": "fixed",
+  "manualReview": "reviewed",
+  "rootCauseContract": "docs/fixes/2026-12-20-mcp-onboarding-proof.root-cause.json",
+  "classCheck": {
+    "kind": "matrix",
+    "file": "electron/capabilityCore/mcpConfig.test.ts"
+  },
+  "evidence": [
+    "electron/capabilityCore/mcpConfig.test.ts",
+    "electron/capabilityCore/mcpConfigOfficialFixture.test.ts",
+    "src/ui/onboarding/mcpGenericSnippet.test.ts",
+    "src/ui/onboarding/aiAssistedOnboardingContent.test.ts",
+    "src/ui/onboarding/connectAssistantCard.behavior.test.tsx"
+  ],
+  "completionCommits": [
+    "dbc764f7a833f4942d0ff6d6f1f0dee2310dfe9d"
+  ],
+  "context": {
+    "kind": "not-context-related",
+    "evidence": "Copying the server entry reproduces the authentication failure before any conversation."
+  },
+  "fixedInPr": 2159
+}

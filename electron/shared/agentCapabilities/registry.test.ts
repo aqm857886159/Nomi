@@ -1,5 +1,6 @@
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { CAPABILITY_EFFECT_CLASSES, type CapabilityContract } from "./capabilityContract";
+import { OPERATION_CANCEL_CAPABILITY, RUN_CANCEL_CAPABILITY } from "./cancellation";
 import { AGENT_ASK_CAPABILITY } from "./askUser";
 import { ASSET_READ_CAPABILITY } from "./assetRead";
 import { CANVAS_DELETE_CAPABILITY } from "./canvasDelete";
@@ -100,6 +101,8 @@ describe("capability contract registry", () => {
       MODEL_ONBOARDING_SETUP_CAPABILITY,
       MODEL_ONBOARDING_TRY_CAPABILITY,
       MODEL_ONBOARDING_REMOVE_CAPABILITY,
+      OPERATION_CANCEL_CAPABILITY,
+      RUN_CANCEL_CAPABILITY,
       // 3D-BOX 是唯一的导演台（2026-10-16）：仅内部的 director.write 恒注册。
       DIRECTOR_WRITE_CAPABILITY,
     ]);
@@ -144,6 +147,7 @@ describe("capability contract registry", () => {
       "model.onboarding.setup",
       "model.onboarding.try",
       "model.onboarding.remove",
+      "generation.cancel", "production.run.cancel",
       "director.write",
     ]);
     // 主别名按 surface 摆平：`pi` 只放模型可见动词名（与 `verbDeclarations.ts` 对账，门岗
@@ -158,10 +162,10 @@ describe("capability contract registry", () => {
       "read_script", "nomi_document_read", "read_full_text",
       "write_script", "nomi_document_edit", "insert_at_cursor",
       "nomi_export_job", "inspect_export_job", "export_video", "export_timeline",
-      "read_timeline", "nomi_timeline_read", "inspect_timeline_range",
+      "read_timeline", "inspect_timeline_range",
       "edit_timeline", "nomi_timeline_edit", "apply_edit_plan",
       "read_transcript", "nomi_transcript_read", "find_transcript",
-      "nomi_layout_read", "nomi_layout_write", "get_production_run",
+      "get_production_run",
       "start_production_run", "revise_production_artifact", "search_library", "query_library",
       "save_skill", "author_skill", "list_models", "nomi_get_generation_context",
       "draft_shots", "nomi_resolve_generation_plan", "nomi_request_generation_gate",
@@ -171,6 +175,7 @@ describe("capability contract registry", () => {
       // 试跑是付费能力，所以它有自己的契约与自己的名字（付费边界的判据全挂在 effect 上）。
       "try_model", "nomi_try_model",
       "remove_model_provider", "nomi_remove_provider",
+      "nomi_operation_cancel", "nomi_run_cancel",
       "stage_shot",
     ]);
     expect(CAPABILITY_CONTRACTS.find((contract) => contract.id === "canvas.read")?.exposure).toBe("mcp_safe");

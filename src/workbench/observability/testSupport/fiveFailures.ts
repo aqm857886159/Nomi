@@ -13,7 +13,7 @@ export const METASO_400 = 'Idempotency-Key 不能超过 128 个字符 (2013)'
 const ipcWrapped = (message: string) => `Error invoking remote method 'nomi:tasks:run': Error: ${message}`
 
 /** 守卫拦下：请求头 X-Note 写中文，守卫判出的那个结构化错（requestJson 在发请求之前原样抛出它）。 */
-export async function guardFailureRaw(): Promise<string> {
+async function guardFailureRaw(): Promise<string> {
   const error = illegalHeaderRequestError({ Authorization: 'Bearer k', 'Content-Type': 'application/json', 'X-Note': '标题' },
     { vendorKey: 'apimart', method: 'POST', url: SUBMIT_URL })
   if (!error) throw new Error('guard fixture: the header guard did not reject a non-ByteString header')
@@ -21,7 +21,7 @@ export async function guardFailureRaw(): Promise<string> {
 }
 
 /** 服务商回 400、没点名参数（节点存的 node.error 真实形状）。 */
-export function rejected400Raw(upstreamMsg = METASO_400): string {
+function rejected400Raw(upstreamMsg = METASO_400): string {
   const structured = { vendorKey: 'apimart', method: 'POST', url: SUBMIT_URL, httpStatus: 400, upstreamMsg, category: 'input', retryable: false }
   return ipcWrapped(encodeStructuredErrorMessage(structured, `Provider request failed (HTTP 400) at apimart POST ${SUBMIT_URL}: ${upstreamMsg}`))
 }

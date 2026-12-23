@@ -21,6 +21,10 @@
     },
     {
       "path": "electron/productionRun/productionPendingSpend.ts",
+      "symbol": "projectAppPendingSpendConfirm"
+    },
+    {
+      "path": "electron/productionRun/productionPendingSpend.ts",
       "symbol": "assertPendingSpendIdentity"
     },
     {
@@ -52,6 +56,11 @@
       "symbol": "assertAndConsumeQuotedSpend",
       "kind": "reference",
       "why": "按令牌核销——同一条旧路，只剩登记的附属付费口例外经 TOKEN_ADMISSION 走（到期日与原因见本文件 exception_deadlines）"
+    },
+    {
+      "symbol": "confirmSpendAndMintGrant",
+      "kind": "reference",
+      "why": "旧报价铸币只剩视频拆解与转写，共用 deconstructSpend。"
     }
   ],
   "parity_test": "electron/spendTokenDoors.census.test.ts",
@@ -63,32 +72,28 @@
     "electron/capabilityCore/pendingSpendReferences.ts",
     "src/workbench/ai/v4/agentPanelSpendCard.ts",
     "electron/spendConfirmGrant.ts",
-    "electron/tasks/taskIpcHandlers.ts",
     "electron/tasks/taskSpend.ts",
-    "electron/integrationCertification/integrationSession.ts",
-    "electron/integrationCertification/integrationSessionRuntimeInstall.ts",
-    "electron/capabilityCore/modelOnboarding/tryModel.ts",
     "electron/parity/generationParityTestUtils.ts",
-    "src/ui/onboarding/workflowPage/runTestGeneration.ts",
     "src/workbench/ai/v4/useAgentPanelSpendCard.ts",
-    "src/devlab/designLab/spendCard/spendCardLabKit.tsx"
+    "src/devlab/designLab/spendCard/spendCardLabKit.tsx",
+    "electron/video/deconstructSpend.ts",
+    "electron/productionRun/submissionIntent.ts",
+    "electron/productionRun/appSpendDecision.ts"
   ],
   "exception_deadlines": [
     {
       "id": "legacy-spend-ports",
       "due": "2027-01-31",
       "paths": [
-        "electron/capabilityCore/modelOnboarding/tryModel.ts",
-        "electron/integrationCertification/integrationSession.ts",
-        "electron/integrationCertification/integrationSessionRuntimeInstall.ts",
         "electron/spendConfirmGrant.ts",
         "electron/spendGrant.ts",
         "electron/spendQuote.ts",
-        "electron/tasks/taskSpend.ts"
+        "electron/tasks/taskSpend.ts",
+        "electron/video/deconstructSpend.ts"
       ],
-      "reason": "A3 迁移另立线，见 TODO（私有待办 A3；逐口盘点见 docs/plan/2026-12-16-legacy-spend-ports-inventory.md）。2026-12-16 只重定一次：原 2026-12-15 到期，逐口盘点后 directKeyCredential.ts 已不走旧路（4fb7792da 删了它的付费路），从例外删去；其余口仍走令牌；核销时令牌没带覆盖这一次的报价就走 assertAndConsumeQuotedSpend 的问人分支，不弹卡只有三种：用户已确认过的那一批、拆解 / 转写在免问次数内由用户在 Nomi 里点「拆解」发起、用户设了全自动审批策略的模型试跑。"
+      "reason": "A3-PR1 已删渲染层铸币入口，读图、认证和模型试跑改用 Run。PR2 迁走视频拆解与转写的批量确认后，整包删除四份令牌实现。见 docs/plan/2026-12-16-spend-a3-migration-design-card.md。"
     }
   ],
   "since": "2026-09-22",
-  "notes": "「这一笔」的身份只有 ProductionRun 的 operationId（projectId + operationId）；仍走令牌的附属付费口不在这里抄：哪些门、令牌从哪来，以 SPEND_TOKEN_DOORS 登记表为准，到期日与原因以本文件的 exception_deadlines 为准。 卡上确认尝试的身份是 quoteId 与 handOverRevision。宿主投影从这次出价的逐镜交接记录数读版本，只有交接动作核这个版本。"
+  "notes": "「这一笔」的身份只有 ProductionRun 的 operationId（projectId + operationId）；仍走令牌的附属付费口不在这里抄：哪些门、令牌从哪来，以 SPEND_TOKEN_DOORS 登记表为准，到期日与原因以本文件的 exception_deadlines 为准。 卡上确认尝试的身份是 quoteId 与 handOverRevision。宿主投影从这次出价的逐镜交接记录数读版本，只有交接动作核这个版本。app-executions 从唯一待批作业投影同一身份，保持 presentations 为空，不打开项目面板出价。"
 }

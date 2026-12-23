@@ -111,9 +111,9 @@ export function hostOnlyTransitions(): readonly HostOnlyTransition[] {
  * 后果具体：Codex 一类宿主用 `destructiveHint` 决定要不要停下来问用户，缺了它，一次
  * 花用户钱的调用在宿主眼里和一次读一样普通。
  */
-export function paidBoundaryAnnotations(): { readonly destructiveHint: true } {
+export function paidBoundaryAnnotations() {
   const annotations = mcpAnnotationsFor(PAID_CAPABILITY_CONTRACTS[0]!);
-  if (!annotations?.destructiveHint) {
+  if (!annotations.destructiveHint) {
     throw new Error("A paid capability must derive destructiveHint; check effectClass on the contract.");
   }
   return annotations;

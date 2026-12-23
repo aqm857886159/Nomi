@@ -215,8 +215,6 @@ export function applyProductionCommand(
       const currentPlan = current.generationPlan;
       if (!currentPlan || currentPlan.state !== "draft")
         throw new Error("new_draft_required: edit a new generation draft");
-      // P4 S1 shot-addressing patch variant: edit one shot's candidate (model/mode/params/prompt/refs)
-      // and/or its included flag (试拍/分批). No shotId → patch the top-level candidate exactly as today.
       return {
         run: { ...current, generationPlan: applyGenerationCandidatePatch(currentPlan, command, now), updatedAt: now },
         eventType: "generation.plan.updated",

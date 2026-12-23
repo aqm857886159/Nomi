@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { marked } from "marked";
 import { describe, expect, it } from "vitest";
-import { deriveHotfixBanner, deriveUpdatedCard, isHotfixVersion, shortVersion, UPDATER_INITIAL_STATE } from "./updateReminder";
+import { deriveHotfixBanner, showcaseForRelease, updatedFromVersion, isHotfixVersion, shortVersion, UPDATER_INITIAL_STATE } from "./updateReminder";
 import { digestReleaseNotesHtml } from "./releaseNotesDigest";
 
 // 真实发版说明做输入：生产里 electron-updater 给的是 GitHub 把这份 md 渲染出来的 HTML，
@@ -80,9 +80,9 @@ describe("digestReleaseNotesHtml · 真实发版说明", () => {
     expect(notes.en.telemetryFixes).toEqual([
       "Agent retried bad args in a loop → Now stops after 3 failures and names the rejected field",
     ]);
-    const cardView = deriveUpdatedCard({ fromVersion: "0.25.0", toVersion: "0.26.0", notes: [notes] }, "zh");
-    expect(cardView?.telemetryFixes).toEqual(notes.zh.telemetryFixes);
-    expect(deriveUpdatedCard({ fromVersion: "0.25.0", toVersion: "0.26.0", notes: [notes] }, "en")?.telemetryFixes).toEqual(notes.en.telemetryFixes);
+    const view = showcaseForRelease(notes.version, [notes]);
+    expect(view.telemetryFixes.zh).toEqual(notes.zh.telemetryFixes);
+    expect(view.telemetryFixes.en).toEqual(notes.en.telemetryFixes);
   });
 });
 
@@ -123,16 +123,13 @@ describe("热修横幅与更新后卡片的取舍", () => {
     expect(deriveHotfixBanner({ ...available, notes: [bare] }, memory, "darwin", "zh")).toBeNull();
   });
 
-  it("更新后卡片：跳版合成（从 A 到 B，标题取最新，条目从新到旧取 3 条）；只升一个补丁版不写「从」", () => {
-    const merged = deriveUpdatedCard({ fromVersion: "0.22.5", toVersion: "0.23.1", notes: [v231, digestOf("0.23.0")] }, "zh");
-    expect(merged).toEqual({
-      fromVersion: "0.22.5",
-      toVersion: "0.23.1",
-      headline: "Mac 升级与退出热修",
-      items: ["安装更新后项目打不开", "旧版 Agent 记录拖住项目", "点「退出」没反应"],
-    });
-    expect(deriveUpdatedCard({ fromVersion: "0.23.0", toVersion: "0.23.1", notes: [v231] }, "en")?.fromVersion).toBeNull();
-    expect(deriveUpdatedCard(null, "zh")).toBeNull();
+  it("跳版沿用最新标题和合并组，单补丁不写起始版本", () => {
+    const merged = showcaseForRelease("0.23.1", [digestOf("0.23.0"), v231]);
+    expect(merged.hero.zh.headline).toBe("Mac 升级与退出热修");
+    expect(merged.improvements.zh.flatMap((group) => group.items).slice(0, 3))
+      .toEqual(["安装更新后项目打不开", "旧版 Agent 记录拖住项目", "点「退出」没反应"]);
+    expect(updatedFromVersion("0.22.5", "0.23.1")).toBe("0.22.5");
+    expect(updatedFromVersion("0.23.0", "0.23.1")).toBeNull();
   });
 
   it("热修 = 第三位非 0；胶囊只在 .0 时省略第三位", () => {

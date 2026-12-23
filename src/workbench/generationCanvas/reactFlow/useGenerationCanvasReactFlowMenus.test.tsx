@@ -91,7 +91,7 @@ it.each([
 
 it('passes the same live viewport through native and menu paste, preserving their distinct target points', () => {
   vi.stubGlobal('window', input)
-  vi.stubGlobal('document', { activeElement: null })
+  vi.stubGlobal('document', Object.assign(new EventTarget(), { activeElement: null }))
   const values = new Map<string, string>()
   const clipboardData = { getData: (key: string) => values.get(key) ?? '', setData: (key: string, value: string) => { values.set(key, value) } }
   setClipboard({ nodes: [], edges: [] })

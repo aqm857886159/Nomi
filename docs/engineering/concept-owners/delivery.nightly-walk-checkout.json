@@ -24,6 +24,14 @@
       "symbol": "walkVerdict"
     },
     {
+      "path": "scripts/nightly-walk-summary.mjs",
+      "symbol": "validBatchAttemptPair"
+    },
+    {
+      "path": "scripts/nightly-perf-smoke.mjs",
+      "symbol": "runSmokeWithRetry"
+    },
+    {
       "path": "scripts/check-quality-gate-workflow.node-test.mjs",
       "symbol": "every workflow job that runs a repository script checks out the repository first"
     }

@@ -7,8 +7,8 @@
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 
 /** 章的两个 meta 键名（节点上持久化的就是这两个）。 */
-export const MATERIALIZATION_OPERATION_META_KEY = 'materializationOperationId'
-export const MATERIALIZATION_CLIENT_META_KEY = 'materializationClientId'
+const MATERIALIZATION_OPERATION_META_KEY = 'materializationOperationId'
+const MATERIALIZATION_CLIENT_META_KEY = 'materializationClientId'
 
 export type MaterializationStamp = { operationId: string; clientId: string }
 

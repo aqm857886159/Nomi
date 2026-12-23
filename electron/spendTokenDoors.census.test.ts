@@ -30,9 +30,16 @@ describe("令牌路付费口普查", () => {
     expect(judge({})).toEqual([]);
   });
 
-  it("浏览器提取：自己问人、自己铸令牌（mints），旧的渲染层门已删，runWorkbenchTaskByVendor 只剩画布一扇", () => {
-    expect(SPEND_TOKEN_DOORS.find((row) => row.door === EXTRACTION_RUN)?.role).toBe("mints");
-    expect(mintDoors).toContainEqual({ kind: "write", path: "electron/browser/prompt/browserPromptExtractionRun.ts", symbol: "confirmSpendAndMintGrant" });
+  it("三口只认 Run，视频两口共用唯一剩余的铸令牌入口", () => {
+    const migrated = [EXTRACTION_RUN, "write|electron/capabilityCore/modelOnboarding/tryModel.ts|runTask",
+      "write|electron/integrationCertification/integrationSession.ts|runTask"];
+    for (const id of migrated) {
+      expect(SPEND_TOKEN_DOORS.find((row) => row.door === id)).toMatchObject({ role: "run-approved", test: expect.any(String) });
+      expect(mintDoors.some((door) => door.path === id.split("|")[1])).toBe(false);
+    }
+    expect(SPEND_TOKEN_DOORS.filter((row) => row.role === "mints").map((row) => row.door)).toEqual([
+      "write|electron/video/deconstructVideo.ts|runTask", "write|electron/video/understanding.ts|runTask",
+    ]);
     expect(doors.filter((door) => door.symbol === "runWorkbenchTaskByVendor").map((door) => door.path)).toEqual([
       "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
     ]);
@@ -44,9 +51,12 @@ describe("令牌路付费口普查", () => {
       expect(kinds(judge({ doors: [...doors, stray] }))).toEqual(["unregistered write|electron/someNewPaidDoor.ts|runTask"]);
     });
 
-    it("(b) 提取模块里拿掉铸令牌那一步（同文件不再有 confirmSpendAndMintGrant 写门）→ mints 行红", () => {
-      const withoutMint = mintDoors.filter((door) => door.path !== "electron/browser/prompt/browserPromptExtractionRun.ts");
-      expect(kinds(judge({ mintDoors: withoutMint }))).toEqual([`mints-without-mint ${EXTRACTION_RUN}`]);
+    it("(b) 拿掉视频批量铸令牌，拆解和转写一起红", () => {
+      const withoutMint = mintDoors.filter((door) => door.path !== "electron/video/deconstructSpend.ts");
+      expect(kinds(judge({ mintDoors: withoutMint }))).toEqual([
+        "mints-without-mint write|electron/video/deconstructVideo.ts|runTask",
+        "mints-without-mint write|electron/video/understanding.ts|runTask",
+      ]);
     });
 
     it("(c) 表里留着一行代码里已经没有的门 → stale；登记表里删掉一扇门 → unregistered", () => {
@@ -73,9 +83,14 @@ describe("令牌路付费口普查", () => {
       expect(kinds(judge({ table: revived }))).toEqual([`invalid-row ${door}`]);
     });
 
-    it("forwards 落不到 mints 行 → forwards-dangling", () => {
-      const table = SPEND_TOKEN_DOORS.map((row) => row.door === "write|electron/main.ts|runTask" ? { ...row, to: "write|electron/capabilityCore/canvasTransportProvider.ts|runTask" } : row);
-      expect(kinds(judge({ table }))).toEqual(["forwards-dangling write|electron/main.ts|runTask"]);
+    it("把旧路藏进不直接调用 runTask 的共享提交内核仍会报错", () => {
+      const hidden = { kind: "write", path: "electron/productionRun/submissionIntent.ts", symbol: "mintSpendGrant" };
+      expect(kinds(judge({ mintDoors: [...mintDoors, hidden] }))).toEqual([`unregistered-mint ${hidden.path}`]);
+    });
+
+    it.each(MINT_SYMBOLS)("Run 口重新出现 %s 即拒绝双轨", (symbol) => {
+      const minted = { kind: "write", path: EXTRACTION_RUN.split("|")[1], symbol };
+      expect(kinds(judge({ mintDoors: [...mintDoors, minted] }))).toContain(`dual-admission ${EXTRACTION_RUN}`);
     });
   });
 });

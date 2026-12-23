@@ -55,7 +55,7 @@ export function NodeCornerPill({ label, icon, className, attributes }: {
 }
 
 /** 制作小标：阶段有小标才画（排队带钟）。 */
-export function ProductionShotCornerLabel({ state, t, className, attributes }: {
+function ProductionShotCornerLabel({ state, t, className, attributes }: {
   state: ProductionShotState | null
   t: Translate
   className?: string

@@ -7,6 +7,7 @@ import { execFileSync } from 'node:child_process'
 import { parseArgs } from 'node:util'
 import { fileURLToPath } from 'node:url'
 import yaml from 'js-yaml'
+import { releaseManifest } from './prepare-release-showcase.mjs'
 import { makeTempDir } from './_test-temp.mjs'
 import { execGhReadSync, execGhWriteSync, retryTransientSync } from './lib/transientRetry.mjs'
 
@@ -20,19 +21,20 @@ function document(text, version) {
   if (!doc || typeof doc !== 'object' || Array.isArray(doc) || doc.version !== version || !Array.isArray(doc.files) || !doc.files.length) throw new Error('更新元数据必须是目标版本的 mapping，且含 files')
   return doc
 }
-export function rewriteMetadata(text, value, version) {
+export function rewriteMetadata(text, value, version, showcase) {
   const doc = document(text, version)
   doc.stagingPercentage = percentage(value)
+  if (showcase) doc.releaseShowcase = showcase
   return yaml.dump(doc, { lineWidth: -1, noRefs: true })
 }
 const sha256 = text => crypto.createHash('sha256').update(text).digest('hex')
-export function planMetadata(files, value, version) {
+export function planMetadata(files, value, version, showcase) {
   const next = {}
   const changes = []
   for (const name of METADATA) {
     if (typeof files[name] !== 'string') throw new Error(`缺少 ${name}`)
     const old = document(files[name], version)
-    next[name] = rewriteMetadata(files[name], value, version)
+    next[name] = rewriteMetadata(files[name], value, version, showcase)
     changes.push({ name, before: old.stagingPercentage ?? '未设置', after: percentage(value) })
   }
   if (typeof files['SHA256SUMS.txt'] !== 'string') throw new Error('缺少 SHA256SUMS.txt')
@@ -77,7 +79,7 @@ export function runRollout(argv, { gh = ghCommand, log = console.log } = {}) {
   if (action === 'prepare') {
     percentage(values.percentage)
     if (!values.dir || !/^v\d+\.\d+\.\d+$/.test(tag ?? '')) throw new Error('prepare 需要 --dir 和 --tag')
-    const plan = planMetadata(readFiles(values.dir), values.percentage, tag.slice(1))
+    const plan = planMetadata(readFiles(values.dir), values.percentage, tag.slice(1), releaseManifest(tag))
     log(JSON.stringify({ action, dir: values.dir, changes: plan.changes, apply: values.yes }, null, 2))
     if (values.yes) for (const [name, text] of Object.entries(plan.files)) fs.writeFileSync(path.join(values.dir, name), text)
     return plan

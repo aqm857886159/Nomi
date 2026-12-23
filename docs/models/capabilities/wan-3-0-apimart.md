@@ -23,7 +23,7 @@
 | 21:9 档位 | explicit ratios including `21:9` are also supported | 待用户判 | `why:现有档案未列此档，需确认是否补入` |
 | resolution | Only `480P` / `720P` / `1080P` | 露出 | `param:*/resolution=480P,720P,1080P@1080P` |
 | duration | `2`–`30`: fixed output length (default `5`) | 露出 | `param:*/duration=2..30@5` |
-| 自动时长 | `-1`: **model decides** the duration | 待定 | `pending:需要在固定时长之外提供自动档` |
+| 自动时长 | `-1`: **model decides** the duration | 露出 | `auto:*/duration=-1`（时长控件里的「自动」档，选中发 -1；估价按最长 30 秒给上限「≤」） |
 | audio | Whether the output includes an audio track. | 露出 | `param:*/audio=bool@true` |
 | watermark | Whether to add a watermark. | 露出 | `param:*/watermark=bool@false` |
 | seed | Integer random seed: `-1` or `[0, 2147483647]`. | 露出 | `param:*/seed` |

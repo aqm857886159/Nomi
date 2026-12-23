@@ -1,12 +1,6 @@
 import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
 
 export const TIMELINE_GENERATION_NODE_DRAG_MIME = 'application/x-tapcanvas-generation-node'
-export const TIMELINE_CLIP_DRAG_MIME = 'application/x-tapcanvas-workbench-clip'
-
-export type TimelineClipDragPayload = {
-  kind: 'clip'
-  clipId: string
-}
 
 export type TimelineGenerationNodeDragPayload = {
   kind: 'generationNode'
@@ -54,17 +48,4 @@ export function decodeTimelineGenerationNodeDragPayload(value: string): Timeline
     },
     ...(typeof payload.resultId === 'string' && payload.resultId.trim() ? { resultId: payload.resultId.trim() } : {}),
   }
-}
-
-export function encodeTimelineClipDragPayload(clipId: string): string {
-  return JSON.stringify({ kind: 'clip', clipId: String(clipId || '').trim() } satisfies TimelineClipDragPayload)
-}
-
-export function decodeTimelineClipDragPayload(value: string): TimelineClipDragPayload | null {
-  const parsed = parseJsonPayload(value)
-  if (!parsed || typeof parsed !== 'object') return null
-  const payload = parsed as { kind?: unknown; clipId?: unknown }
-  const clipId = typeof payload.clipId === 'string' ? payload.clipId.trim() : ''
-  if (payload.kind !== 'clip' || !clipId) return null
-  return { kind: 'clip', clipId }
 }

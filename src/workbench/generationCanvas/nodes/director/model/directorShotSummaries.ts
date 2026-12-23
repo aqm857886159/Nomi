@@ -10,7 +10,7 @@ import { recognizeCameraMotion, sampleDirectorProject, type EvalShotSize } from 
 import { subjectAt, sampleForSubject } from './directorShotSubject'
 import type { DirectorProject } from './directorTypes'
 
-export type DirectorShotAction = { objectId: string; objectName: string; actionPose: string; clipName: string }
+type DirectorShotAction = { objectId: string; objectName: string; actionPose: string; clipName: string }
 
 export type DirectorShotSummary = {
   start: number

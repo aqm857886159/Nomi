@@ -111,9 +111,6 @@ function install(
     fetchTaskResult: (async () => {
       throw new Error("unused");
     }) as never,
-    mintSpendGrant: (() => {
-      throw new Error("unused");
-    }) as never,
   } as never);
   registerIntegrationSessionIpc(service);
   const session = service.begin(

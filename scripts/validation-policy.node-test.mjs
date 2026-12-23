@@ -46,6 +46,51 @@ test('documentation and isolated renderer changes pay only focused-unit cost', (
   assert.deepEqual(surfaces(classifyValidationPolicy(['src/workbench/timeline/TimelinePanel.tsx'])), focusedOnly)
 })
 
+test('docs and approved boards retain docs_only, reviewed static checks have a separate PR exemption', () => {
+  for (const [reason, files] of [
+    ['docs_only', ['docs/plan/change.md', 'docs/design/boards/sample/Main.board.json']],
+    ['static_checks_only', ['scripts/check-file-sizes.mjs']],
+    ['static_checks_only', [{ status: 'A', path: 'scripts/check-i18n-key-refs.ts' }]],
+    ['static_checks_only', ['scripts/check-rule-aliases.node-test.mjs']],
+    ['static_checks_only', ['scripts/check-dangling-tailwind.mjs', 'scripts/check-dangling-tailwind.node-test.mjs']],
+  ]) {
+    const policy = classifyValidationPolicy(files)
+    assert.equal(policy.reason, reason)
+    assert.deepEqual(surfaces(policy), docsOnly)
+    assert.equal(policy.visual, false)
+    assert.equal(policy.spendWalks, false)
+    assert.equal(policy.disclosureWalks, false)
+  }
+})
+
+test('a static check never masks a risk, unknown script, structural change or main receipt', () => {
+  const check = 'scripts/check-file-sizes.mjs'
+  for (const file of [
+    'src/App.tsx', 'electron/main.ts', 'package.json', 'tests/ux/_launchApp.mjs', 'new-root/feature.js',
+    'scripts/check-unknown.mjs', 'scripts/other/check-file-sizes.mjs', 'scripts/validation-policy.mjs',
+    'scripts/select-quality-gate-profile.mjs', 'scripts/check-quality-gate-workflow.node-test.mjs',
+    'scripts/check-test-waits.mjs', 'scripts/check-board-parity.mjs', 'scripts/check-error-registries.mjs',
+    'scripts/electron-install-identity.mjs', 'scripts/release-contract.mjs', 'scripts/gen-model-facts.mjs',
+    'scripts/real-user-test-gates.mjs', 'scripts/check-walkthroughs.node-test.mjs', 'scripts/check-design-lab.mjs',
+    'scripts/canvas-performance-verdict.mjs', 'scripts/canvas-performance-other.mjs', 'scripts/build-electron.mjs',
+    'scripts/check-packaged-deps.mjs', 'scripts/package-build-stamp.mjs', 'scripts/check-site-orphan-lines.mjs',
+    'scripts/check-mcp-operation-constructible.mjs', 'scripts/check-hook-behavior.mjs', 'scripts/check-electron-install.mjs',
+  ]) {
+    const expected = classifyValidationPolicy([file])
+    assert.equal(expected.coreSmoke, true, file)
+    for (const files of [[check, file], [file, check]]) {
+      assert.deepEqual(classifyValidationPolicy(files), { ...expected, files: files.map(path => ({ status: 'M', path })) }, file)
+    }
+  }
+  for (const eventName of ['push', 'merge_group', 'workflow_dispatch']) {
+    assert.equal(classifyValidationPolicy([check], { eventName }).coreSmoke, true)
+  }
+  assert.equal(classifyValidationPolicy([check], { requestedMode: 'full' }).failClosed, true)
+  for (const status of ['D', 'R100']) {
+    assert.equal(classifyValidationPolicy([{ status, path: check }]).failClosed, true)
+  }
+})
+
 // 根目录的 Agent 说明文档（AGENTS.md / CLAUDE.md）算纯文档（2026-09-22 用户拍板）：
 // 此前只认 docs/|marketing/|README*，于是 #843 那种只改一份 Agent 说明的 PR 被判
 // isolated_change，两格核心冒烟在纯文档 diff 上白跑一遍。
@@ -247,7 +292,7 @@ test('canvas group/reference walkthroughs belong to functional canvas without fo
   })
 })
 
-test('core flow smoke is on for every non-docs diff — including the shared CSS / generation-workspace shape that escaped on 09-22', () => {
+test('core flow smoke is on for every product diff — including the shared CSS / generation-workspace shape that escaped on 09-22', () => {
   // 09-22 回归坏在共享 CSS 开关：画布套件因为「没改到 generationCanvas」被跳过。冒烟不跟路径挂钩。
   for (const file of [
     'src/styles/workbench.css',
@@ -262,7 +307,7 @@ test('core flow smoke is on for every non-docs diff — including the shared CSS
   }
   // 文档混进一个非文档文件 = 不是纯文档。
   assert.equal(classifyValidationPolicy(['docs/a.md', 'src/styles/workbench.css']).coreSmoke, true)
-  // 只有纯文档关掉它。
+  // 纯文档仍然关掉它。
   assert.equal(classifyValidationPolicy(['docs/a.md', 'README.md']).coreSmoke, false)
   // 冒烟自身的清单 / 夹具 / 跑法算验证基础设施：改它就全跑。
   assert.equal(classifyValidationPolicy(['tests/ux/core-smoke/scenarios.mjs']).failClosed, true)
@@ -573,7 +618,8 @@ test('telemetry and update PRs require the same blocking walks that Linux runs',
   for (const file of [
     'electron/telemetry/telemetryOutbox.ts', 'electron/settings/telemetryIpc.ts', 'electron/shared/contracts/trajectorySubmission.ts',
     'src/workbench/ai/v4/AgentPanelV4Consent.tsx', 'src/workbench/settings/TelemetrySection.tsx',
-    'electron/update/updateReminderStore.ts', 'electron/shared/releaseNotesDigest.ts', 'src/ui/app-shell/UpdatedCard.tsx',
+    'electron/update/updateReminderStore.ts', 'electron/shared/releaseNotesDigest.ts', 'src/ui/app-shell/WhatsNewDialog.tsx',
+    'src/ui/app-shell/ReleaseShowcaseView.tsx', 'electron/shared/releaseShowcase.ts',
   ]) {
     const { categories } = inferRoutes([{ path: file, status: 'M' }])
     const evidence = requiredEvidence(categories.map(({ id }) => id)).find(({ id }) => id === 'disclosure-walks')

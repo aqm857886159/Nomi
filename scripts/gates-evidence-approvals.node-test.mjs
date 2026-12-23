@@ -11,9 +11,11 @@ import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 
+import { REPO_ROOT } from './check-board-parity.mjs'
 import { buildApproval } from './coord-approve.mjs'
 import { checkIndependentAcceptance, evaluatePrBody } from './pr-body-criteria.mjs'
 import { boardApprovalSubject, checkSuppressionContracts, ciApprovals, localApprovals, pushApprovals, suppressionApprovalSubject } from './lib/coordApprovals.mjs'
+import { gitPaths } from './lib/gitPaths.mjs'
 import { boardsAtHead, checkHeadAncestry, isRepoRelativeRef } from './lib/prEvidenceInputs.mjs'
 import { knownScenarios, scenarioPolicyHash } from './perf-scenarios-lib.mjs'
 import { evidenceJudgementEnforced } from './pr-judgement-lib.mjs'
@@ -274,8 +276,341 @@ function ancestryRepo(t) {
   g('checkout', '-q', '-b', 'pr'); fs.writeFileSync(path.join(root, 'f.txt'), 'f\n'); g('add', '-A'); g('commit', '-q', '-m', 'feature')
   const accepted = g('rev-parse', 'HEAD')
   const addEvidence = (file, content) => { fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true }); fs.writeFileSync(path.join(root, file), content); g('add', '-A'); g('commit', '-q', '-m', `evidence ${file}`) }
-  return { g, root, accepted, addEvidence, check: () => checkHeadAncestry({ git: gitFn, accepted, head: g('rev-parse', 'HEAD') }) }
+  return { g, git: gitFn, root, accepted, addEvidence, check: () => checkHeadAncestry({ git: gitFn, accepted, head: g('rev-parse', 'HEAD') }) }
 }
+
+// 走真实的 Git 取证入口，不能在夹具里预先替被测代码分好 __artboardBlobs。
+const boardDir = 'docs/design/boards/2026-12-11-site-pages'
+function boardSnapshots(t) {
+  const { g, git, root } = ancestryRepo(t)
+  return (files) => {
+    for (const [name, content] of Object.entries(files)) {
+      const file = path.join(root, boardDir, name)
+      fs.mkdirSync(path.dirname(file), { recursive: true })
+      if (content === null) fs.unlinkSync(file)
+      else fs.writeFileSync(file, typeof content === 'object' ? JSON.stringify(content) : content)
+    }
+    g('add', '-A')
+    g('commit', '-q', '-m', 'board snapshot')
+    return boardsAtHead({ git, sha: g('rev-parse', 'HEAD') })
+  }
+}
+
+function assertArtboardChange(name, base, head, expected) {
+  const before = boardApprovalSubject(name, base[name], base[name])
+  const after = boardApprovalSubject(name, base[name], head[name])
+  assert.equal(after.artboardChanged, expected, name)
+  assert.equal(after.needsApproval, expected, name)
+  assert.equal(after.fingerprint !== before.fingerprint, expected, name)
+  assert.deepEqual(after, { ...before, artboardChanged: expected, needsApproval: expected, fingerprint: after.fingerprint })
+}
+
+test('artboardChanged · 同目录分板取证，分别改 A、B 和无人引用的文件', (t) => {
+  const snapshot = boardSnapshots(t)
+  const base = snapshot({
+    'SiteCalculator.board.json': { board: 'SiteCalculator', approval: { source: `${boardDir}/source/Main.dc.html` } },
+    'SiteChangelog.board.json': { board: 'SiteChangelog', source: './source/Changelog.dc.html' },
+    'source/Main.dc.html': '<main>A</main>',
+    'source/Changelog.dc.html': '<main>B</main>',
+    'source/other.svg': '<svg/>',
+    'source/SiteCalculator.dc.html': 'same name, different source',
+  })
+  const a = snapshot({ 'source/Main.dc.html': '<main>A2</main>' })
+  assertArtboardChange('SiteCalculator', base, a, true)
+  assertArtboardChange('SiteChangelog', base, a, false)
+  const b = snapshot({ 'source/Changelog.dc.html': '<main>B2</main>' })
+  assertArtboardChange('SiteCalculator', a, b, false)
+  assertArtboardChange('SiteChangelog', a, b, true)
+  const other = snapshot({ 'source/other.svg': '<svg width="10"/>', 'source/SiteCalculator.dc.html': 'still unrelated' })
+  assertArtboardChange('SiteCalculator', b, other, false)
+  assertArtboardChange('SiteChangelog', b, other, false)
+})
+
+test('artboardChanged · 真正共用源图的两张板都要确认，旧板独立保留亮暗预览和画板名', (t) => {
+  const snapshot = boardSnapshots(t)
+  const base = snapshot({
+    'SiteTopbar.board.json': { board: 'SiteTopbar', approval: { source: `${boardDir}/source/Main.dc.html` } },
+    'SiteCalculator.board.json': { board: 'SiteCalculator', artboards: ['Main'], sourceBoundary: '画布索引（source/canvas.json）' },
+    'Legacy.board.json': { board: 'Legacy', source: 'preview/Legacy.html' },
+    'TextOnly.board.json': { board: 'TextOnly', manifestOnly: true },
+    'source/Main.dc.html': '<main/>',
+    'source/canvas.json': { boards: { 'Main.dc.html': {}, 'Legacy.dc.html': {} } },
+    'source/Legacy.dc.html': '<main/>',
+    'preview/Legacy.html': 'light',
+    'preview/Legacy-dark.html': 'dark',
+  })
+  assert.deepEqual(Object.keys(base.SiteCalculator.__artboardBlobs).sort(), ['source/Main.dc.html', 'source/canvas.json'])
+  assert.deepEqual(Object.keys(base.Legacy.__artboardBlobs).sort(), ['preview/Legacy-dark.html', 'preview/Legacy.html', 'source/Legacy.dc.html'])
+  const shared = snapshot({ 'source/Main.dc.html': '<main>new</main>' })
+  assertArtboardChange('SiteTopbar', base, shared, true)
+  assertArtboardChange('SiteCalculator', base, shared, true)
+  assertArtboardChange('Legacy', base, shared, false)
+  assertArtboardChange('TextOnly', base, shared, false)
+  const dark = snapshot({ 'preview/Legacy-dark.html': 'new dark' })
+  assertArtboardChange('Legacy', shared, dark, true)
+  assertArtboardChange('SiteCalculator', shared, dark, false)
+})
+
+test('artboardChanged · 预览跟随 dc-import、样式链接和背景图，忽略外链、注释与越界路径', (t) => {
+  const snapshot = boardSnapshots(t)
+  const base = snapshot({
+    'Detail.board.json': { board: 'Detail', preview: 'preview\\nested\\card.html', source: '../source/unused.svg' },
+    'Other.board.json': { board: 'Other', approval: { canvas: '预览 preview/other.jpg' } },
+    'preview/nested/card.html': `<dc-import name="Prompt"></dc-import>
+      <!-- <img src="../../source/unused.svg"> --><img src="https://example.org/source/unused.svg">`,
+    'source/Prompt.dc.html': '<link href="./theme.css">',
+    'source/theme.css': 'body {background: url(../preview/bg.webp)}',
+    'source/unused.svg': '<svg/>',
+    'preview/bg.webp': 'background',
+    'preview/other.jpg': 'other',
+  })
+  assert.deepEqual(Object.keys(base.Detail.__artboardBlobs).sort(),
+    ['preview/bg.webp', 'preview/nested/card.html', 'source/Prompt.dc.html', 'source/theme.css'])
+  const changed = snapshot({ 'preview/bg.webp': 'new background' })
+  assertArtboardChange('Detail', base, changed, true)
+  assertArtboardChange('Other', base, changed, false)
+  const other = snapshot({ 'preview/other.jpg': 'changed' })
+  assertArtboardChange('Detail', changed, other, false)
+  assertArtboardChange('Other', changed, other, true)
+})
+
+test('artboardChanged · 单板跟随 JSON、HTML 和图片引用，处理环、越界、删除与补回', (t) => {
+  const snapshot = boardSnapshots(t)
+  const artboardFiles = [{ name: 'Main', source: 'source/page.json', png: 'preview/Main.png' }]
+  const base = snapshot({
+    'Demo.board.json': { board: 'Demo', artboardFiles },
+    'source/page.json': { artboard: { dcHtml: './nested/page.dc.html' } },
+    'source/nested/page.dc.html': `<a href='../page.json#top'></a><img src="../../preview/pic%201.jpg?v=1">
+      <img src="../../../preview/other.svg"><img src="https://example.org/preview/other.svg">`,
+    'preview/Main.png': 'direct',
+    'preview/pic 1.jpg': 'nested',
+    'preview/other.svg': '<svg/>',
+  })
+  assert.deepEqual(base.Demo.artboardFiles, artboardFiles)
+  assert.deepEqual(Object.keys(base.Demo.__artboardBlobs).sort(),
+    ['preview/Main.png', 'preview/pic 1.jpg', 'source/nested/page.dc.html', 'source/page.json'])
+  const picture = snapshot({ 'preview/pic 1.jpg': 'changed' })
+  assertArtboardChange('Demo', base, picture, true)
+  const missing = snapshot({ 'source/nested/page.dc.html': null })
+  assertArtboardChange('Demo', picture, missing, true)
+  const unrelated = snapshot({ 'preview/pic 1.jpg': 'unreachable' })
+  assertArtboardChange('Demo', missing, unrelated, false)
+  const restored = snapshot({ 'source/nested/page.dc.html': '<img src="../../preview/pic%201.jpg">' })
+  assertArtboardChange('Demo', unrelated, restored, true)
+})
+
+// 历史样张按实际交付分组核账。这里不用清单里的引用、文件前缀推断或被测函数生成期望值。
+function expectedArtboards(dir, name, files) {
+  const sources = (ids) => ids.split(' ').map((id) => `source/${id}.dc.html`)
+  const light = `preview/${name}.html`
+  const dark = `preview/${name}-dark.html`
+  const canvas = 'source/canvas.json'
+  const pngFrames = (...ids) => [canvas, ...ids.flatMap((id) => [`source/${id}.dc.html`, `preview/${id}.png`])]
+  if (dir === '2026-10-08') return [light, dark, ...sources(name)]
+  const libraries = {
+    LibraryDrawers: 'DrawerSkill DrawerSkill-Dark DrawerPrompt DrawerPrompt-En-Dark',
+    LibraryMine: 'Mine Mine-Prompt Mine-Empty',
+    LibraryPointers: 'Pointers',
+    LibraryStates: 'States',
+    PromptDetail: 'PromptDetail PromptDetail-Mine-Dark Prompt',
+    PromptLibrary: 'Prompt Prompt-Dark Prompt-En-Category',
+    SkillDetail: 'SkillDetail SkillDetail-En-Dark Main',
+    SkillLibrary: 'Main Skill-Dark Skill-En',
+  }
+  if (Object.hasOwn(libraries, name)) return [light, canvas, ...sources(libraries[name])]
+  const sharedDirs = {
+    ContextualEmptyNodes: ['source/ContextualEmptyNodes.html'],
+    VideoNodeEdit: ['source/VideoNodeEdit.json'],
+    InlineWhiteboard: [light, ...sources(name)],
+    NodeTimelineToolbar: ['source/NodeTimelineToolbar.json'],
+    ReferenceEntry: [light],
+    AgentPermissionTiers: [],
+    Director3dbox: ['source/Director3dbox.json'],
+    AnnotateToAgent: [canvas, ...sources('Main D2-version-draft D3-confirm-target D4-over-limit D5-draft-node')]
+      .map((file) => `docs/design/boards/2026-10-21/select-to-iterate/${file}`),
+    ComposerB3: [light, canvas, ...sources('B3a-video-empty B3b-video-params B3c-video-three-refs B3d-video-first-last B3e-video-ambiguous B3f-video-switch-first-last B3g-image-empty B3h-image-three-refs B3i-image-no-ref-model B3j-model-swap B3k-compare B3l-english B3m-bar-layouts')],
+    IconsF1: [light, dark, ...sources('F1a-icons-node F1b-icons-bar F1c-icons-topbar F1d-icons-empty')],
+    ShotTableNode: sources('Main MainDarkEn RowsSelected Sizing Fullscreen'),
+    NodePointer: [light, canvas, 'source/nomi-ds.css', ...sources('A1-anatomy A2-states A3-link A4-narrow A5-i18n-dark')],
+    SpendCardQ1: [light, canvas, 'source/P1-canvas.json', 'source/nomi-ds.css',
+      ...sources('Q1-flow Q1-states Q4-i18n P1-One-Zh-Wide P1-One-Zh-Narrow P1-One-En-Wide P1-One-En-Narrow P1-States-En P1-States-Zh P1-SpendCard P1-SpendCardQ1')],
+    DirectorProduce: [],
+    AgentIdentityRow: [light, canvas, ...sources(name)],
+    AgentPersona: [light, canvas, ...sources(name)],
+    ListB1: ['source/build.mjs'],
+    ListDetailA1: ['source/build.mjs'],
+    SiteAltLibtv: sources('AltLibtv'),
+    SiteCalculator: sources('Main'),
+    SiteTopbar: sources('Main'),
+    SiteChangelog: sources('Changelog'),
+    ModelPageV2: [...sources('ModelPageV2 ModelPageCard'), 'preview/happywan-zh-1440.jpg', 'preview/design-card-1440.jpg'],
+    ModelPageV2Phone: [...sources(name), 'preview/happywan-zh-390.jpg'],
+    ModelPageVariants: [...sources(name), 'preview/variants-1440.jpg'],
+    P0U1AgentTopbar: pngFrames('B01-topbar', 'B02-states', 'Main'),
+    P0U1WindowNarrow: pngFrames('B03-narrow', 'Main'),
+    P0U1JumpToLatest: pngFrames('B04-jump'),
+    P0U1FailureYield: pngFrames('B05-failure', 'B02-states'),
+    P0U1CornerBall: pngFrames('B06-ball'),
+    P0U1ShellSafeArea: pngFrames('B07-safe-area'),
+    P0U1NarrowComposer: pngFrames('B08-narrow-composer'),
+    PromptAssistInline: pngFrames('Main', 'B1-assist-canvas', 'S1-states'),
+    PromptSlashMenu: pngFrames('Main', 'A1-slash-canvas', 'A2-slash-agent', 'S1-states'),
+  }
+  if (Object.hasOwn(sharedDirs, name)) return sharedDirs[name]
+  // 其余各板独占一份归档，走查结果不属于样张。
+  return files.filter((file) => !file.startsWith('preview/walk-result-'))
+}
+
+test('artboardChanged · 逐板核对仓库所有已提交清单与实际归档，不能漏收或串板', () => {
+  const git = (args) => {
+    const run = spawnSync('git', args, { cwd: REPO_ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
+    assert.equal(run.status, 0, run.stderr)
+    return run.stdout
+  }
+  const sha = git(['rev-parse', 'HEAD']).trim()
+  const head = boardsAtHead({ git, sha })
+  const paths = gitPaths(['ls-tree', '-r', '--name-only', sha, 'docs/design/boards/'], { cwd: REPO_ROOT })
+  const manifests = paths.filter((file) => file.endsWith('.board.json'))
+  assert.ok(manifests.length >= 86)
+  for (const file of manifests) {
+    const dir = path.posix.dirname(file)
+    const name = path.posix.basename(file, '.board.json')
+    assert.equal(head[name]?.board, name)
+    const files = paths.filter((p) => p.startsWith(dir + '/')).map((p) => p.slice(dir.length + 1))
+      .filter((p) => /^(?:source|preview)\//.test(p))
+    assert.deepEqual(Object.keys(head[name].__artboardBlobs ?? {}).sort(),
+      expectedArtboards(path.posix.basename(dir), name, files).sort(), file)
+  }
+})
+
+const archivedBoard = (dir, name) => JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'docs/design/boards', dir, `${name}.board.json`), 'utf8'))
+
+test('artboardChanged · NodePointer 的 A2 与 SpendCardQ1 的 P1 帧分开取证，共用样式两边都算', (t) => {
+  const snapshot = boardSnapshots(t)
+  const base = snapshot({
+    'NodePointer.board.json': archivedBoard('2026-10-23', 'NodePointer'),
+    'SpendCardQ1.board.json': archivedBoard('2026-10-23', 'SpendCardQ1'),
+    'preview/NodePointer.html': '<section data-board-cell="A2"></section>',
+    'preview/SpendCardQ1.html': '<section data-board-cell="P1"><figure data-board-frame="One-Zh-Wide"></figure></section>',
+    'source/A2-states.dc.html': '<link href="nomi-ds.css">',
+    'source/A2.dc.html': 'unrelated',
+    'source/Q1-flow.dc.html': '<link href="nomi-ds.css">',
+    'source/P1-One-Zh-Wide.dc.html': 'approved',
+    'source/P1-canvas.json': { boards: { 'One-Zh-Wide.dc.html': { x: 1 } } },
+    'source/nomi-ds.css': 'original',
+  })
+  const a = snapshot({ 'source/A2-states.dc.html': '<link href="nomi-ds.css"><main>changed</main>' })
+  assertArtboardChange('NodePointer', base, a, true)
+  assertArtboardChange('SpendCardQ1', base, a, false)
+  const p = snapshot({ 'source/P1-One-Zh-Wide.dc.html': 'new frame', 'source/A2.dc.html': 'unrelated edit' })
+  assertArtboardChange('NodePointer', a, p, false)
+  assertArtboardChange('SpendCardQ1', a, p, true)
+  const layout = snapshot({ 'source/P1-canvas.json': { boards: { 'One-Zh-Wide.dc.html': { x: 2 } } } })
+  assertArtboardChange('SpendCardQ1', p, layout, true)
+  assertArtboardChange('NodePointer', p, layout, false)
+  const shared = snapshot({ 'source/nomi-ds.css': 'new' })
+  for (const name of ['NodePointer', 'SpendCardQ1']) assertArtboardChange(name, layout, shared, true)
+})
+
+test('artboardChanged · ComposerB3 纯 class 拼页与 SettingsRedesign 生成的 board.html 都要确认', (t) => {
+  const snapshot = boardSnapshots(t)
+  const base = snapshot({
+    'ComposerB3.board.json': archivedBoard('2026-10-18', 'ComposerB3'),
+    'SettingsRedesign.board.json': archivedBoard('2026-11-29-settings-redesign', 'SettingsRedesign'),
+    'preview/ComposerB3.html': '<section class="bd bd-B3m"></section>',
+    'source/B3m-bar-layouts.dc.html': 'approved',
+    'source/board.html': 'generated',
+    'source/build.mjs': 'throw Error("must not run")',
+  })
+  const composer = snapshot({ 'source/B3m-bar-layouts.dc.html': 'new layout' })
+  assertArtboardChange('ComposerB3', base, composer, true)
+  assertArtboardChange('SettingsRedesign', base, composer, false)
+  const settings = snapshot({ 'source/board.html': 'regenerated' })
+  assertArtboardChange('ComposerB3', composer, settings, false)
+  assertArtboardChange('SettingsRedesign', composer, settings, true)
+})
+
+test('artboardChanged · 2026-10-24 共享画布只签本板布局，导入源文件不继承布局', (t) => {
+  const snapshot = boardSnapshots(t)
+  const main = 'Main.dc.html'
+  const detail = 'SkillDetail.dc.html'
+  const index = { boards: { [main]: { x: 1, title: 'A' }, [detail]: { x: 2 }, 'extra.svg': { src: 'other.jpg' } }, order: [main, detail] }
+  const base = snapshot({
+    'SkillLibrary.board.json': archivedBoard('2026-10-24', 'SkillLibrary'),
+    'SkillDetail.board.json': archivedBoard('2026-10-24', 'SkillDetail'),
+    'Extra.board.json': { board: 'Extra', artboards: ['extra.svg'] },
+    'source/extra.svg': '<svg/>',
+    'source/Main.dc.html': 'library',
+    'source/SkillDetail.dc.html': '<dc-import name="Main"></dc-import>',
+    'source/canvas.json': index,
+    'source/other.jpg': 'unrelated',
+  })
+  const a = snapshot({ 'source/canvas.json': { ...index, boards: { ...index.boards, [main]: { x: 3, title: 'new' } } } })
+  assertArtboardChange('SkillLibrary', base, a, true)
+  assertArtboardChange('SkillDetail', base, a, false)
+  assertArtboardChange('Extra', base, a, false)
+  const b = snapshot({ 'source/canvas.json': { boards: { ...index.boards, [detail]: { x: 4 }, [main]: { title: 'A', x: 1 } }, order: [detail, main] } })
+  assertArtboardChange('SkillLibrary', base, b, false)
+  assertArtboardChange('SkillDetail', base, b, true)
+  const unrelated = snapshot({ 'source/other.jpg': 'still unrelated' })
+  for (const name of ['SkillLibrary', 'SkillDetail']) assertArtboardChange(name, b, unrelated, false)
+  assertArtboardChange('Extra', b, unrelated, true)
+  const shared = snapshot({ 'source/Main.dc.html': 'changed library' })
+  for (const name of ['SkillLibrary', 'SkillDetail']) assertArtboardChange(name, unrelated, shared, true)
+})
+
+test('artboardChanged · cells 允许明确的仓内跨目录源文件，拒绝越界和同名旁板', (t) => {
+  const snapshot = boardSnapshots(t)
+  const cell = 'docs/design/boards/2026-10-21/select-to-iterate/source/Main.dc.html'
+  const base = snapshot({
+    'AnnotateToAgent.board.json': { board: 'AnnotateToAgent', elements: [{ id: 'chip', cells: [cell, '../source/Main.dc.html', 'M1'] }] },
+    '../2026-10-21/select-to-iterate/source/Main.dc.html': '<img src="chip.png"><dc-import name="Part"></dc-import>',
+    '../2026-10-21/select-to-iterate/source/Part.dc.html': 'external part',
+    '../2026-10-21/select-to-iterate/source/chip.png': 'chip',
+    'source/Main.dc.html': 'unrelated',
+    'source/Part.dc.html': 'unrelated',
+    'source/M1.dc.html': 'local',
+  })
+  assert.deepEqual(Object.keys(base.AnnotateToAgent.__artboardBlobs).sort(),
+    [cell, cell.replace('Main.dc.html', 'Part.dc.html'), cell.replace('Main.dc.html', 'chip.png'), 'source/M1.dc.html'])
+  const other = snapshot({ 'source/Main.dc.html': 'still unrelated' })
+  assertArtboardChange('AnnotateToAgent', base, other, false)
+  const chip = snapshot({ '../2026-10-21/select-to-iterate/source/chip.png': 'new chip' })
+  assertArtboardChange('AnnotateToAgent', other, chip, true)
+})
+
+test('artboardChanged · JSON 内嵌源码、srcset、CSS 导入与带括号的 URL 只跟随本地依赖', (t) => {
+  const snapshot = boardSnapshots(t)
+  const base = snapshot({
+    'Demo.board.json': { board: 'Demo', source: 'page.json', preview: 'card.html' },
+    'preview/card.html': '<img srcset="small.jpg 1x, large.jpg 2x, https://example.org/other.jpg 3x">',
+    'preview/Demo-dark.html': 'dark',
+    'preview/small.jpg': '1',
+    'preview/large.jpg': '2',
+    'preview/other.jpg': 'unrelated',
+    'source/page.json': { html: '<dc-import name="Part"></dc-import>' },
+    'source/Part.dc.html': '<style>@import "theme.css";</style>',
+    'preview/Part.html': 'unrelated',
+    'source/theme.css': 'body { background: url("image(1).png") }',
+    'source/image(1).png': 'bg',
+  })
+  assert.deepEqual(Object.keys(base.Demo.__artboardBlobs).sort(), [
+    'preview/Demo-dark.html', 'preview/card.html', 'preview/large.jpg', 'preview/small.jpg',
+    'source/Part.dc.html', 'source/image(1).png', 'source/page.json', 'source/theme.css',
+  ])
+  const changed = snapshot({ 'source/image(1).png': 'new background' })
+  assertArtboardChange('Demo', base, changed, true)
+})
+
+test('artboardChanged · __hasArtboard 只参与锚点校验，不进入合同或签名', (t) => {
+  const snapshot = boardSnapshots(t)
+  const base = snapshot({ 'Info.board.json': { board: 'Info' } })
+  const head = snapshot({ 'source/unrelated.svg': '<svg/>' })
+  assert.equal(base.Info.__hasArtboard, false)
+  assert.deepEqual(Object.getOwnPropertyDescriptor(head.Info, '__hasArtboard'),
+    { value: true, enumerable: false, configurable: true, writable: true })
+  assertArtboardChange('Info', base, head, false)
+})
 
 test('S1·验收后只附 docs/evidence 下的图片 / 数据 / 文本 → 绿；附可执行类型（.mjs / .js / .html / .sh）→ 红', (t) => {
   const r = ancestryRepo(t)

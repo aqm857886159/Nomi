@@ -69,7 +69,7 @@ const WIDTH_KEY: Record<EditingSidePanel, 'sourceWidth' | 'inspectorWidth'> = { 
 const otherSide = (panel: EditingSidePanel): EditingSidePanel => (panel === 'source' ? 'inspector' : 'source')
 
 /** 一块侧栏这一刻画成什么：展开（width ≥ 它的最小宽）或收起条（width = 收起条宽）。 */
-export type EditingSideFrame = { open: boolean; width: number }
+type EditingSideFrame = { open: boolean; width: number }
 
 /**
  * 舞台行这一刻的实际布局。**只派生、不存储**：存档（editingPanelLayout）只记用户想要的开合与宽度，

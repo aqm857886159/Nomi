@@ -2,19 +2,7 @@ import { refuseArgument, refuseGeneration } from "./transportFailure";
 import { nextStoryboardSubjectIds, StoryboardSubjectIdentityError } from '../shared/storyboard/storyboardSubjectIdentity';
 import { storyboardAuthorFieldsSchema, type StoryboardAuthorFields } from '../shared/agentCapabilities/generationPlanSchemas';
 import { currentOfferFrom, resolveNamedGenerationShots, resolveUndecidedGenerationShotScope, type OfferOutcomeFacts } from '../shared/agentCapabilities/generationShotScope';
-export {
-  addShotsGuidance,
-  extendStoryboardDesign,
-  patchStoryboardAuthoring,
-  presentStoryboardAuthoring,
-  refuseIfStoryboardRejected,
-  storyboardPlanFromDraftSubjects,
-  storyboardSavedFact,
-  storyboardSubjectsFromDrafts,
-  upsertStoryboardDesign,
-  type StoryboardExtendedFact,
-  type StoryboardSavedFact,
-} from './generationDocumentPlan';
+export { addShotsGuidance, patchStoryboardAuthoring, presentStoryboardAuthoring, refuseIfStoryboardRejected } from './generationDocumentPlan';
 // 能力核 · P4 S6.5 语义多镜 create 入口逻辑（从 mcpGenerationTools.ts 抽出，守 800 行门岗 R9）。
 //
 // 这份文件是「语义多镜生产入口」的单一职责家：把 `nomi_operation_create` 收到的 `shots`（client 逐镜计划）
@@ -50,7 +38,7 @@ export type GenerationOperationDraftShot = Readonly<GenerationShotEnvelope & {
 }>;
 
 /** A sealed shot within the multi-shot bundle (candidate + its compiled sub-contract). */
-export type SealedMultiShotEntry = Readonly<GenerationShotEnvelope & {
+type SealedMultiShotEntry = Readonly<GenerationShotEnvelope & {
   candidate: PlanCandidate;
   contract?: ExecutionContractV1;
 }>;
@@ -192,7 +180,7 @@ export function draftShotFromPlan(
  * one mode owner at normalization. 2026-11-17：这里以前逐字段补默认（连默认的 `modeId` 一起），点名别家时
  * 也把默认那家的方式带过去；夹具还有一个「取第一个视频候选」的逃生口——都删了，拟镜不再是第二台合成器。
  */
-export function draftShotFromStoryboard(
+function draftShotFromStoryboard(
   draft: StoryboardShotDraft,
   index: number,
   assignedId: string,

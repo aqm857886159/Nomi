@@ -2,6 +2,20 @@
   "board": "StoryboardOnlyWhatWorks",
   "approvedOn": "2026-11-02",
   "stage": "built",
+  "artboardFiles": [
+    "source/canvas.json",
+    "source/Before.dc.html",
+    "source/EnDark.dc.html",
+    "source/Main.dc.html",
+    "source/ModelMenu.dc.html",
+    "source/Picked.dc.html",
+    "source/StoryboardOnlyWhatWorks.dc.html",
+    "preview/Before.html",
+    "preview/ModelMenu.html",
+    "preview/Picked.html",
+    "preview/StoryboardOnlyWhatWorks.html",
+    "preview/StoryboardOnlyWhatWorks-dark.html"
+  ],
   "sourceBoundary": "已批准的五张画布源码在 source；preview 是同一源码展开的亮、暗及选中/菜单/旧版变体。作废全选变体不收录。未由本线实跑的保留项保持 in-progress，交独立验收逐项确认。",
   "priorArt": [
     {

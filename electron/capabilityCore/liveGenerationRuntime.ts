@@ -12,7 +12,7 @@ import type { ModelPricing, ShotPrice, ShotPricingCandidateInput } from "../prod
 import { readGenerationModelDefaults } from "../settings/generationModelDefaultsSettings";
 import type { GenerationDefaultTaskKind } from "../shared/contracts/generationModelDefaultsContract";
 
-export type { ShotPricingCandidateInput };
+
 export type LiveGenerationRegistry = Pick<ModuleRegistry, "resolve"> & Partial<Pick<ModuleRegistry, "snapshot">>;
 
 /**

@@ -436,17 +436,6 @@ export function nudgeClipById(timeline: TimelineState, clipId: string, deltaFram
   return moveClipToLegalFrame(timeline, id, current.startFrame + delta)
 }
 
-/** The actual landing point used by nudge buttons, for disabled-state explanations. */
-export function resolveNudgeStartFrame(timeline: TimelineState, clipId: string, deltaFrame: number): number | null {
-  const id = String(clipId || '').trim()
-  const delta = clampInteger(deltaFrame, Number.MIN_SAFE_INTEGER)
-  if (!id || delta === 0) return null
-  const track = timeline.tracks.find((candidate) => candidate.clips.some((clip) => clip.id === id))
-  const current = track?.clips.find((clip) => clip.id === id)
-  if (!track || !current) return null
-  return resolveLegalStartFrame(track, id, current.startFrame + delta)
-}
-
 export function resizeClipEdge(timeline: TimelineState, clipId: string, edge: 'left' | 'right', deltaFrame: number): TimelineState {
   const id = String(clipId || '').trim()
   if (!id) return timeline
@@ -531,13 +520,6 @@ export function setClipFraming(timeline: TimelineState, clipId: string, patch: P
     }
   })
   return changed ? { ...timeline, tracks } : timeline
-}
-
-export function setTimelinePlayheadFrame(timeline: TimelineState, frame: number): TimelineState {
-  return {
-    ...timeline,
-    playheadFrame: clampInteger(frame, 0),
-  }
 }
 
 export function setTimelineScale(timeline: TimelineState, scale: number): TimelineState {

@@ -1,6 +1,7 @@
 // 模型接入能力矩阵（R5.1）。推送前与合并前共用这一份。
 // 触发看改动路径和新增行，不看 PR 自报的标题。纯修复可以写「不适用」；
 // 新档案、新官方文档出处、或新增能力字段，必须交矩阵，不能用「不适用」绕过。
+import { posix } from 'node:path'
 import { extractSection } from './pr-judgement-lib.mjs'
 
 /** 此时间之前开的 PR 只警告。#1863 开在 2026-12-10T08:34Z，赶不上这条。 */
@@ -14,7 +15,6 @@ const isAdded = (status) => status === 'added' || status === 'A'
 const ARCHETYPE = /^electron\/shared\/modelArchetypes\/.+\.ts$/
 const WIRE = /^electron\/(?:catalog|connectors|shared\/videoCapabilities)\/.+\.ts$/
 const REGISTRY_ENTRYPOINT = /(?:^|\/)(?:registry|builtInCatalog|index)\.ts$/
-const SIBLING_IMPORT = /\bfrom\s+["']\.\/[^"']+["']/
 
 /** 这些写法出现在新增行里，就是在登记模型或能力，不是顺手改一句。 */
 const INTEGRATE_LINE = /identifierPatterns\s*:|generation\.md|key\s*:\s*["'](?:n|seed|mask_url|nsfw_check|enhance_prompt|return_last_frame|google_search|thinking_level|output_format|background|layer_decomposition)["']|task\s*:\s*["'](?:upscale|svg)["']|omni_reference_task_type|generation_type/
@@ -28,9 +28,10 @@ export const SCOPE_CUT = /对齐(?:最近|已有|兄弟|同层)|同一层|兄弟
 const FOLLOW_UP = /#\d+|https?:\/\/\S+|docs\/\S+/
 const SOURCE = /https?:\/\/\S+|文档未写明/
 
-function addedText(file, addedByFile) {
-  const raw = addedByFile?.get?.(file.path) ?? addedByFile?.get?.(norm(file.path)) ?? ''
-  return String(raw).split('\n').map((line) => line.replace(/^\+/, '')).join('\n')
+/** 一个文件一侧（新增或删除）的行文本，去掉 diff 行首的「+」/「-」。 */
+function sideText(file, linesByFile, mark) {
+  const raw = linesByFile?.get?.(file.path) ?? linesByFile?.get?.(norm(file.path)) ?? ''
+  return String(raw).split('\n').map((line) => (line.startsWith(mark) ? line.slice(1) : line)).join('\n')
 }
 
 function stripCommentLines(text) {
@@ -61,31 +62,53 @@ function stripCommentLines(text) {
   return out.join('\n')
 }
 
-/** @returns {'none' | 'touch' | 'integrate'} */
-export function classifyModelIntegration(files = [], addedByFile = null) {
+const INTEGRATE_TOKEN = new RegExp(INTEGRATE_LINE.source, 'g')
+const ARCHETYPE_BODY = /\bidentifierPatterns\s*:|\bsources\s*:\s*\[/
+const SIBLING_SPECIFIER = /\bfrom\s+["'](\.\/[^"']+)["']/
+const TYPE_ONLY = /^\s*(?:import|export)\s+type\b/
+
+/**
+ * 一侧代码里的能力关键词记账：登记能力的写法（INTEGRATE_LINE，空白、引号归一）、入口文件接上的同级模块（按解析后的路径）、
+ * 整个新增 / 删除的档案文件（有档案主体才算）。
+ */
+function countKeywords(counts, path, code, { archetype, wholeFile }) {
+  const bump = (key) => counts.set(key, (counts.get(key) ?? 0) + 1)
+  for (const match of code.matchAll(INTEGRATE_TOKEN)) bump(match[0].replace(/\s+/g, '').replaceAll("'", '"'))
+  const registryEntry = REGISTRY_ENTRYPOINT.test(path)
+  if (registryEntry) {
+    for (const line of code.split('\n')) {
+      const specifier = SIBLING_SPECIFIER.exec(line)?.[1]
+      if (specifier && !TYPE_ONLY.test(line)) bump(`接线 ${posix.join(posix.dirname(path), specifier)}`)
+    }
+  }
+  if (wholeFile && archetype && !registryEntry && !/\/types\.ts$/.test(path) && ARCHETYPE_BODY.test(code)) bump('档案文件')
+}
+
+/**
+ * 判这次改动是不是在接入或扩模型能力（2026-12-20 起按关键词对账）：同一个 PR 的 diff 里，某个能力关键词在新增行出现的次数
+ * 多于删除行，才算 integrate；相等或更少（拆文件搬家、收窄 re-export）只算 touch。只看新增行会把搬家和收窄误判成接入（拆
+ * apimartVideos.ts、#2083 收窄两处 index.ts），逼着交名不副实的矩阵。removedByFile 不传 = 删除侧记零，退回只看新增行。
+ * @returns {'none' | 'touch' | 'integrate'}
+ */
+export function classifyModelIntegration(files = [], addedByFile = null, removedByFile = null) {
   let touch = false
-  let integrate = false
+  let emptyNewArchetype = false
+  const added = new Map()
+  const removed = new Map()
   for (const file of files) {
     const path = norm(file.path)
-    if (isTest(path) || isRemoved(file.status)) continue
+    if (isTest(path)) continue
     const archetype = ARCHETYPE.test(path)
-    const wire = WIRE.test(path)
-    if (!archetype && !wire) continue
+    if (!archetype && !WIRE.test(path)) continue
+    countKeywords(removed, path, stripCommentLines(sideText(file, removedByFile, '-')), { archetype, wholeFile: isRemoved(file.status) })
+    if (isRemoved(file.status)) continue
     touch = true
-    const rawAdded = addedText(file, addedByFile)
-    const codeAdded = stripCommentLines(rawAdded)
-    const hasAddedDiff = rawAdded.trim().length > 0
-    const isRegistryEntry = REGISTRY_ENTRYPOINT.test(path)
-    const isTypes = /\/types\.ts$/.test(path)
-    const isArchetypeBody = /\bidentifierPatterns\s*:|\bsources\s*:\s*\[/.test(codeAdded)
-    const hasSiblingWiring = isRegistryEntry
-      && codeAdded.split('\n').some((line) => SIBLING_IMPORT.test(line) && !/^\s*(?:import|export)\s+type\b/.test(line))
-    if (archetype && isAdded(file.status) && !isRegistryEntry && !isTypes) {
-      if (!hasAddedDiff || isArchetypeBody) integrate = true
-    }
-    if (INTEGRATE_LINE.test(codeAdded) || hasSiblingWiring) integrate = true
+    const rawAdded = sideText(file, addedByFile, '+')
+    const newArchetypeFile = archetype && isAdded(file.status) && !REGISTRY_ENTRYPOINT.test(path) && !/\/types\.ts$/.test(path)
+    if (newArchetypeFile && !rawAdded.trim()) emptyNewArchetype = true
+    countKeywords(added, path, stripCommentLines(rawAdded), { archetype, wholeFile: isAdded(file.status) })
   }
-  if (integrate) return 'integrate'
+  if (emptyNewArchetype || [...added].some(([key, count]) => count > (removed.get(key) ?? 0))) return 'integrate'
   if (touch) return 'touch'
   return 'none'
 }
@@ -157,8 +180,8 @@ function excuse(text) {
  * @returns {{ ok: boolean, lines: string[] }}
  * soft：规则生效前开的 PR，缺矩阵只警告。
  */
-export function checkModelCapabilityMatrix(body, { files = [], addedByFile = null, createdAt = null, enforce = false } = {}) {
-  const kind = classifyModelIntegration(files, addedByFile)
+export function checkModelCapabilityMatrix(body, { files = [], addedByFile = null, removedByFile = null, createdAt = null, enforce = false } = {}) {
+  const kind = classifyModelIntegration(files, addedByFile, removedByFile)
   if (kind === 'none') return { ok: true, lines: [] }
   const grandfathered = !enforce && createdAt && new Date(createdAt) < new Date(MODEL_MATRIX_EFFECTIVE_AT)
   const mark = (hard) => (grandfathered ? hard.replace(/^✖/, '⚠') : hard)

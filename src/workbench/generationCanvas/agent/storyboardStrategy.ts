@@ -171,7 +171,7 @@ export function classifyResolveStrategy(value: GenerationResolvePlanValue): Reso
  * 截断/出不来」。第 7 镜超限不该拦住单点第 3 镜的生成。所以：整份方案照算，闸按本次镜头集合过滤。
  * 传 undefined = 不收窄（整批/面板视图）。
  */
-export function scopeResolveStrategy(view: ResolveStrategyView, shotIds?: readonly string[]): ResolveStrategyView {
+function scopeResolveStrategy(view: ResolveStrategyView, shotIds?: readonly string[]): ResolveStrategyView {
   if (!shotIds) return view;
   const scope = new Set(shotIds);
   const touches = (ids: readonly string[]): boolean => ids.some((id) => scope.has(id));

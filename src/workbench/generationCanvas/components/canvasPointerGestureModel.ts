@@ -5,11 +5,11 @@
 // 低频动作退到修饰键后（Shift）——这是 ComfyUI / Figma / Miro 的最大公约数。
 import { isMacPlatform } from '../../../design/platformShortcut'
 
-export const CANVAS_DRAG_THRESHOLD = 4
+const CANVAS_DRAG_THRESHOLD = 4
 
 // 「画布空白」的反向定义：命中这些元素就不是空白，指针归它们自己（节点、工具条、边命中区、菜单、表单控件）。
 // 收在模型层是为了让「谁算空白」只有一处定义——平移与框选共用同一张表，语义不会漂移。
-export const CANVAS_INTERACTIVE_TARGET_SELECTOR =
+const CANVAS_INTERACTIVE_TARGET_SELECTOR =
   '.generation-canvas-v2-node, .generation-canvas-v2-toolbar, .generation-canvas-v2__zoom-bar, .generation-canvas-v2__minimap, .generation-canvas-v2__selection-toolbar, .generation-canvas-v2__edge-hit, .generation-canvas-v2__edge-cut, .generation-canvas-v2__edge-control, button, input, textarea, select, [role="menu"], [role="menuitem"]'
 
 export function isCanvasInteractiveTarget(target: EventTarget | null): boolean {

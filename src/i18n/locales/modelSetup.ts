@@ -86,6 +86,8 @@ export const zhModelSetup = {
   integrationSelfCheckHint: '自检只检查调用方式是否完整：不用这把密钥发请求，也不发起生成请求。',
   integrationSelfCheckScope: '自检只访问显示的接入地址。Nomi 不会把 API Key 展示给对话助手。',
   integrationSelfCheckAction: '开始自检',
+  integrationSelfCheckBack: '返回设置',
+  integrationSelfCheckBackFailed: '未能退出自检页，请重试。',
   integrationSelfCheckFailed: '自检没有跑起来，请检查窗口状态后重试。',
   integrationFailed: '验证没有通过，这条工作流还没接进来。',
   integrationFailedWithReason: '验证没有通过（{{code}}），这条工作流还没接进来。',
@@ -210,6 +212,8 @@ export const enModelSetup = {
   integrationSelfCheckScope:
     'The self-check only reaches the integration address shown here. Nomi never shows your API key to the assistant.',
   integrationSelfCheckAction: 'Start self-check',
+  integrationSelfCheckBack: 'Edit settings',
+  integrationSelfCheckBackFailed: 'Could not leave self-check. Please try again.',
   integrationSelfCheckFailed: 'The self-check did not start. Check the window and try again.',
   integrationFailed: 'Verification did not pass. This workflow is not connected yet.',
   integrationFailedWithReason: 'Verification did not pass ({{code}}). This workflow is not connected yet.',

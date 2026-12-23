@@ -186,9 +186,10 @@ describe('credential source matrix', () => {
   })
 })
 
-function runtimeStorage(platform, mode = 'synthetic', availableAfterInit = true) {
+function runtimeStorage(platform, mode = 'synthetic', availableAfterInit = true, isPackaged = false) {
   const app = new EventEmitter()
   let initialized = platform !== 'linux' || mode === 'real'
+  app.isPackaged = isPackaged
   app.isReady = () => false
   app.commandLine = { removeSwitch: vi.fn(), appendSwitch: vi.fn() }
   const handlers = new Map()
@@ -200,14 +201,20 @@ function runtimeStorage(platform, mode = 'synthetic', availableAfterInit = true)
   const logs = []
   const ipcMain = { handle: (channel, handler) => handlers.set(channel, handler) }
   const runtimeRequire = (id) => id === 'electron' ? { app, safeStorage, ipcMain } : require(id)
-  const context = { require: runtimeRequire, module: { exports: {}, require: runtimeRequire }, process: { platform, env: { NOMI_WALK_CREDENTIAL_SOURCE: mode, NOMI_WALK_CREDENTIAL_ARGS: JSON.stringify(mode === 'synthetic' ? syntheticCredentialBackendArgs(platform) : []) }, stderr: { write: (line) => logs.push(line) } }, Buffer }
+  const context = { __filename: CREDENTIAL_STORAGE_MODULE, require: runtimeRequire, module: { exports: {}, require: runtimeRequire }, process: { platform, env: { NOMI_E2E: '1', NOMI_WALK_CREDENTIAL_SOURCE: mode, NOMI_WALK_CREDENTIAL_ARGS: JSON.stringify(mode === 'synthetic' ? syntheticCredentialBackendArgs(platform) : []) }, stderr: { write: (line) => logs.push(line) } }, Buffer }
   vm.runInNewContext(fs.readFileSync(new URL('_credentialStorage.cjs', import.meta.url), 'utf8'), context)
   return { app, safeStorage, ipcMain, handlers, logs }
 }
 
 describe('credential first-save initialization', () => {
-  test.each(platforms.flatMap((platform) => ['GUI-development', 'GUI-packaged', 'MCP', 'pre-encryption'].map((entry) => [platform, entry])))('%s / %s initializes before the first catalog save', (platform) => {
-    const runtime = runtimeStorage(platform)
+  test.each(platforms.flatMap((platform) => ['GUI-development', 'GUI-packaged', 'MCP', 'pre-encryption'].map((entry) => [platform, entry])))('%s / %s initializes before the first catalog save', (platform, entry) => {
+    const packaged = entry === 'GUI-packaged'
+    const runtime = runtimeStorage(platform, 'synthetic', true, packaged)
+    if (packaged && platform === 'linux') {
+      expect(() => runtime.app.emit('ready')).toThrow(/safeStorage plaintext refused/)
+      expect(runtime.safeStorage.isEncryptionAvailable()).toBe(false)
+      return
+    }
     let saved
     runtime.app.once('ready', () => { saved = runtime.safeStorage.encryptString('fixture-first-save').toString() })
     runtime.app.emit('ready')

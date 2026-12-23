@@ -20,7 +20,7 @@ import { currentUpdaterState, publishUpdateEvent } from "./updateHub";
 import { openUpdateReminderStore, type UpdateReminderStore } from "./updateReminderStore";
 import { quitStartProbeResult, registerQuitDrain, registerQuitStartProbe } from "../quitTeardown";
 import type { UpdateInfo } from "electron-updater";
-import { buildReleaseNotesUrl, type UpdaterErrorStage, type UpdateSnapshot, type VersionNotes } from "../shared/updateReminder";
+import { buildReleaseNotesUrl, withReleaseShowcase, type UpdaterErrorStage, type UpdateSnapshot, type VersionNotes } from "../shared/updateReminder";
 // 版本号 + 检查更新 + 一键更新（功能需求 1/2/3）。
 // GitHub Releases provider 由 package.json build.publish 自动派生，无需额外服务器。
 // 下载与安装都由用户显式触发（P2 用户掌控）：点「下载更新」= 同意更新，下好后下次退出时自动装
@@ -78,9 +78,10 @@ function publishError(error: unknown, at: UpdaterErrorStage = stage): void {
 /** 从 electron-updater 给的 releaseNotes（单段 HTML，或 fullChangelog 下每个新版本一段）摘出每个版本的两种语言摘要。 */
 function toVersionNotes(info: UpdateInfo): VersionNotes[] {
   const raw = info.releaseNotes;
-  if (!raw) return [];
-  if (typeof raw === "string") return [digestReleaseNotesHtml(raw, info.version)];
-  return raw.filter((entry) => entry.note).map((entry) => digestReleaseNotesHtml(entry.note ?? "", entry.version));
+  const notes = typeof raw === "string"
+    ? [digestReleaseNotesHtml(raw, info.version)]
+    : (raw ?? []).filter((entry) => entry.note).map((entry) => digestReleaseNotesHtml(entry.note ?? "", entry.version));
+  return withReleaseShowcase(notes, info.version, (info as UpdateInfo & { releaseShowcase?: unknown }).releaseShowcase);
 }
 
 /** 安装包大小：Windows 取 .exe 那一项，其余取最大的一项；更新信息没给就返回 null（界面不写这一行）。 */

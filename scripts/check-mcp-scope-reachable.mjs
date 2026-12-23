@@ -1,11 +1,9 @@
 #!/usr/bin/env node
 // 门岗：**公开出去的 MCP 工具，它要的 scope 必须真有代码路径发得出来。**
 //
-// 为什么需要这道门（2026-09-06 真宿主走查抓出来的）：`nomi_timeline_edit` / `nomi_layout_read` /
-// `nomi_layout_write` 三个工具在 `tools/list` 里公开、schema 完整、preview 还能跑，但它们要的
-// `timeline:write` / `layout:read` / `layout:write` **没有任何代码路径会发放**——`deriveProjectSessionScopes`
-// 里压根没有这几行。于是任何客户端调到写那一步都撞 `Project lease scope is insufficient`，
-// 而这在进程内部完全看不出来：两边各自都长得很对，只是从来没人把它们对过一次。
+// 2026-09-06 真宿主走查发现，`nomi_timeline_edit` 能预览却不能应用。
+// `deriveProjectSessionScopes` 没有发放 `timeline:write`，任何客户端写入都会撞到
+// `Project lease scope is insufficient`。这道门把适配器需要的权限与实际授予的权限对齐。
 //
 // 这是本仓反复出现的一族（见 docs/fixes/2026-09-05-mcp-host-holes.root-cause.json：
 // 「公开的契约有两份定义——给宿主看的那份，和代码真正执行的那份」）。MCP 面上它是致命的而不是瑕疵：

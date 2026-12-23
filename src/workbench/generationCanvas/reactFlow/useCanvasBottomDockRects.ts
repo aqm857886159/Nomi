@@ -1,24 +1,9 @@
 import React from 'react'
 import type { StageDockRect } from './selectionToolbarPlacement'
 import {
-  BOTTOM_DOCK_ATTR,
   collectBottomDockRects,
   resolveBottomDockScope,
 } from '../../generation/workspaceBottomDocks'
-
-/**
- * 「我常驻在工作区底部，别把浮层排到我身上」——标记与范围的 owner 已上移到外壳层
- * （`src/workbench/generation/workspaceBottomDocks.ts`）。
- *
- * 2026-09-13 之前这里自己持有标记名与范围（`.workbench-generation__canvas`），
- * 而时间轴胶囊那一侧在 `GenerationWorkspace` 里又写了第二份同样的查询——两份都把范围钉在
- * 画布这棵子树上，于是 Nomi 面板收起后那条浮起的输入条（工作区的孩子、不是画布的孩子）
- * 在两份名单里都不存在。合成一个 owner、范围提到工作区之后，这里只剩「什么时候重量」。
- *
- * 转发 `CANVAS_BOTTOM_DOCK_ATTR` 是为了不动 5 处现役标记与走查锚点的名字：
- * 要改的是「在哪一层找」，不是「叫什么名字」。
- */
-export const CANVAS_BOTTOM_DOCK_ATTR = BOTTOM_DOCK_ATTR
 
 function sameRects(a: readonly StageDockRect[], b: readonly StageDockRect[]): boolean {
   if (a.length !== b.length) return false

@@ -3,6 +3,16 @@
   "note": "根因合同 shared_boundaries 声明过的 owner 的处置台账。由 scripts/check-boundary-owners.mjs 逐条核对。本文件只能手改：没有 --update，红了不许一键洗绿。2026-11-24 U-2：2026-10-02-paid-submit-no-blind-resend 的 submitOnce 仍在原锚。受理后的补记和结果未知时禁止机器重交由同一出口执行，故障证据见 2026-11-24-u2-paid-submission-recovery。",
   "reanchored": [
     {
+      "contract": "docs/fixes/2026-10-22-playwright-main-evaluate-promise-collected.root-cause.json",
+      "path": "patches/playwright-core@1.60.0.patch",
+      "symbol": "_retainUntilDelivered",
+      "anchor": {
+        "path": "patches/playwright-core@1.66.0.patch",
+        "symbol": "_retainUntilDelivered"
+      },
+      "reason": "2026-12-20 #2142 将 playwright/@playwright/test 升到 1.66.0 后，将 playwright-core 一并升到 1.66.0 并把保活与协议报错补丁移植到 patches/playwright-core@1.66.0.patch（删除 1.60.0 旧补丁以消除双份 playwright-core），同一不变量原样保留。"
+    },
+    {
       "contract": "docs/fixes/2026-11-24-preview-ux3.root-cause.json",
       "path": "src/workbench/preview/previewAspectRatios.ts",
       "symbol": "matchFirstVisualAspect",
@@ -1151,6 +1161,16 @@
         "symbol": "TIKHUB_ERROR_KINDS"
       },
       "reason": "O-loop Slice 1 将 TIKHUB_ERROR_KINDS 的定义收进 errorTaxonomy，线协议编解码继续读取同一份注册表。"
+    },
+    {
+      "contract": "docs/fixes/2026-09-02-apimart-model-id-and-reference-contract.root-cause.json",
+      "path": "electron/catalog/apimartVideos.ts",
+      "symbol": "videoModel",
+      "anchor": {
+        "path": "electron/catalog/apimartVideoBuilders.ts",
+        "symbol": "videoModel"
+      },
+      "reason": "apimartVideos.ts 按模型家族拆文件（只搬代码），行构造器 videoModel 原样搬进 apimartVideoBuilders.ts；各家族文件的目录行都经它造。"
     }
   ],
   "retirements": [

@@ -116,7 +116,7 @@ class Scope {
 /**
  * @param {string} source 走查源码（原文，含注释；注释本来就不会进语法树）
  * @param {string} fileName 只用来给解析器当名字
- * @returns {{ line: number, text: string }[]} 每个命中的行（一行里有几个归零比较只记一次），按行号排序
+ * @returns {{ line: number, text: string, expressions: string[] }[]} 每个命中的行（一行里有几个归零比较只记一次），按行号排序
  */
 export function findAbsenceWithoutBaseline(source, fileName = 'walk.mjs') {
   const sourceFile = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS)
@@ -367,17 +367,21 @@ export function findAbsenceWithoutBaseline(source, fileName = 'walk.mjs') {
   }
 
   const lines = source.split(/\r?\n/)
-  const hitLines = new Set()
-  const consider = (position, isHit) => {
-    if (isHit()) hitLines.add(sourceFile.getLineAndCharacterOfPosition(position.getStart(sourceFile)).line + 1)
+  const hitLines = new Map()
+  const consider = (expression, position, isHit) => {
+    if (!isHit()) return
+    const line = sourceFile.getLineAndCharacterOfPosition(position.getStart(sourceFile)).line + 1
+    // 基线按行计数，但同一行的每个断言都要与 merge-base 核对，不能用删一条抵新一条。
+    if (!hitLines.has(line)) hitLines.set(line, [])
+    hitLines.get(line).push(expression.getText(sourceFile))
   }
   const visit = (node) => {
     if (ts.isBinaryExpression(node) && ZERO_OPERATORS.has(node.operatorToken.kind) && ts.isNumericLiteral(node.right) && Number(node.right.text) === 0) {
-      consider(node.operatorToken, () => newObserver()(node.left, []))
+      consider(node, node.operatorToken, () => newObserver()(node.left, []))
     } else if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && ZERO_MATCHERS.has(node.expression.name.text)
       && node.arguments.length === 1 && ts.isNumericLiteral(node.arguments[0]) && Number(node.arguments[0].text) === 0) {
       const subject = matcherSubject(node)
-      consider(node.expression.name, () => {
+      consider(node, node.expression.name, () => {
         if (subject === null) return false
         if (node.expression.name.text === 'toHaveCount') return true
         if (!subject) return false
@@ -391,5 +395,29 @@ export function findAbsenceWithoutBaseline(source, fileName = 'walk.mjs') {
   }
   visit(sourceFile)
 
-  return [...hitLines].sort((a, b) => a - b).map((line) => ({ line, text: (lines[line - 1] ?? '').trim().slice(0, 120) }))
+  return [...hitLines].sort(([a], [b]) => a - b).map(([line, expressions]) => ({ line, expressions, text: (lines[line - 1] ?? '').trim().slice(0, 120) }))
+}
+
+export function scanWalkAbsences(_code, file, raw) {
+  return findAbsenceWithoutBaseline(raw, file).map((hit) => ({ ...hit, file }))
+}
+
+export function newWalkAbsences(before, current) {
+  const remaining = new Map()
+  const key = (file, expression) => JSON.stringify([file, expression])
+  for (const { file, expressions } of before) {
+    for (const expr of expressions) {
+      const id = key(file, expr)
+      remaining.set(id, (remaining.get(id) ?? 0) + 1)
+    }
+  }
+  return current.filter(({ file, expressions }) => {
+    let added = false
+    for (const expr of expressions) {
+      const id = key(file, expr)
+      if (remaining.get(id)) remaining.set(id, remaining.get(id) - 1)
+      else added = true
+    }
+    return added
+  })
 }

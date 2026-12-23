@@ -31,7 +31,7 @@ const TOOL_CONTEXT_KEYS = new Set([
   'nodes', 'edges', 'nodeIds', 'clientId', 'title', 'kind', 'summary', 'parameters', 'candidate', 'patch',
   'shots', 'references', 'scriptText', 'operationId', 'taskKind', 'mode', 'modeId', 'leaseHandle', 'operation',
   'baseRevision', 'expectedRevision', 'planId', 'operations', 'clipId', 'clipIds', 'trackId', 'changeId',
-  'undoToken', 'shotId', 'shotIds', 'nodeId', 'projectId', 'documentId', 'scope', 'section', 'query',
+  'shotId', 'shotIds', 'nodeId', 'projectId', 'documentId', 'scope', 'section', 'query',
   'kinds', 'limit', 'dirName', 'skillMarkdown', 'fileType', 'sourceClientId', 'targetClientId', 'jobId',
   'runId', 'assetId', 'offsetStartFrame', 'offsetEndFrame', 'gainDb', 'muted', 'fadeInFrames', 'fadeOutFrames',
   'durationFrames', 'startFrame', 'endFrame', 'deltaFrame', 'newPlan', 'replace', 'position', 'cursor',

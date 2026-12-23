@@ -244,7 +244,7 @@
         "narrow"
       ],
       "assertions": ["board:ComposerParams/params.panel"],
-      "anchor": "未定"
+      "anchor": "[data-board=\"params.panel\"]"
     },
     {
       "id": "params.option-group.capped",

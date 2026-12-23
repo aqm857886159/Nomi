@@ -19,7 +19,7 @@ import { OVERLAY_SCALE_MIN as SCALE_MIN, OVERLAY_SCALE_MAX as SCALE_MAX } from '
 export { SCALE_MIN, SCALE_MAX }
 
 /** 中线吸附阈值（占画布的比例）——拖到接近水平/垂直中线时吸附。*/
-export const SNAP_THRESHOLD_FRAC = 0.012
+const SNAP_THRESHOLD_FRAC = 0.012
 
 export function clampScale(scale: number): number {
   if (!Number.isFinite(scale)) return 1

@@ -1,5 +1,4 @@
 import NodeInputReferenceEntry from './NodeInputReferenceEntry'
-import { resolveUnavailableModelChip } from './retiredModelChip'
 import { notify } from '../../../ui/notificationPolicy'
 import { normalizeConditionalParameters } from '../../../../electron/shared/videoCapabilities/crossFieldConstraints'
 import { nodeReferenceCapacity, nodeReferenceCounts } from './controls/nodeCrossFieldConstraints'
@@ -35,7 +34,6 @@ import {
   isImportedComfyWorkflowModel,
   isParameterControl,
   nodeSelectedModelAddress,
-  readMeta,
   parameterControlRole,
   resultPreviewUrl,
 } from './controls/parameterControlModel'
@@ -489,21 +487,13 @@ export default function NodeParameterControls({
       mode: archMode,
       sendCost: footer?.send?.cost,
     })
-    const unavailableModel = resolveUnavailableModelChip({
-      selectedOption: selectedModelOption,
-      vendorKey: selectedModelVendor,
-      modelKey: selectedModelValue,
-      explicitLabel: readMeta(meta, 'modelLabel').trim(),
-      modelAuto: meta.modelAuto === true,
-      candidateCount: modelOptions.length,
-    })
     return (
       <InlineParameterBar
         modelOptions={modelOptions}
         modelCatalogStatus={modelCatalogStatus}
         renderedControls={panelRenderedControls}
         selectedModelOption={selectedModelOption}
-        unavailableModel={unavailableModel}
+        savedModel={{ vendorKey: selectedModelVendor, modelKey: selectedModelValue, modelAuto: meta.modelAuto === true }}
         archetype={archetype}
         meta={meta}
         onModelChange={handleModelChange}

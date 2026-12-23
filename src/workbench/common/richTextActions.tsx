@@ -71,9 +71,6 @@ const DEFINITIONS: readonly RichTextActionDefinition[] = [
   { id: 'redo', labelKey: 'creationAi.selection.redo', icon: <IconArrowForwardUp size={15} />, isDisabled: (editor) => !editor.can().redo(), run: (editor) => editor.chain().focus().redo().run() },
 ]
 
-/** 全部按钮 id（壳按这个挑子集、排分组）。 */
-export const RICH_TEXT_ACTION_IDS: readonly string[] = DEFINITIONS.map((definition) => definition.id)
-
 const NO_STATES: Array<[string, boolean, boolean]> = []
 
 /** 每个可用按钮此刻的按下 / 禁用态。只放布尔，供 useEditorState 做深比较——没变就不重渲。 */

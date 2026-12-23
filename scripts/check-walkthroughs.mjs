@@ -16,9 +16,9 @@ import { findRawShellAnchors, RAW_SHELL_EXEMPT } from './lib/rawShellAnchors.mjs
 import { findComposerInputReads } from './lib/composerInputReads.mjs'
 import { findBareComposerWidths, readComposerWidth } from './lib/bareComposerWidth.mjs'
 import { findPositionalProjectOpens } from './lib/positionalProjectOpen.mjs'
-import { findAbsenceWithoutBaseline } from './lib/absenceWithoutBaseline.mjs'
+import { newWalkAbsences, scanWalkAbsences } from './lib/absenceWithoutBaseline.mjs'
 import { collectRenderText, countDeadDataAttributesAtRevision, findDeadDataAttributes } from './lib/deadDataAttributes.mjs'
-import { judgeBaselineGrowth, judgeBaseUnavailable, readJsonAtRevision, resolveMergeBase } from './lib/walkthroughBaselineGuard.mjs'
+import { judgeBaselineGrowth, judgeBaseUnavailable, readJsonAtRevision, readTreeTexts, resolveMergeBase } from './lib/walkthroughBaselineGuard.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const BASELINE_FILE = path.join(repoRoot, 'scripts/walkthrough-baseline.json')
@@ -95,19 +95,22 @@ const SRC_INTERPOLATED = extractInterpolatedValues(SRC_TEXT)
 /** 生成框现宽（bare-composer-width 规则用）。 */
 const COMPOSER_WIDTH_NOW = readComposerWidth(fs.readFileSync(path.join(repoRoot, 'src/workbench/generationCanvas/nodes/nodeSizing.ts'), 'utf8'))
 
+// 旧键只统计未用 expectAbsent 的文件。全量口径用新键，首发上限由 merge-base 实测。
+const ABSENCE_RULE = 'absence-without-baseline-all'
 const RULES = [
   {
-    id: 'absence-without-baseline',
+    id: ABSENCE_RULE,
     label: '「不存在」断言没有基线（和「探针根本没生效」无法区分）',
     appliesTo: (file) => file.includes(`${path.sep}tests${path.sep}ux${path.sep}`),
     // 2026-10-30：判据从「归零比较附近 5 行有没有界面观测词」换成「被比较的那个表达式是不是界面观测」——
     // 中转视频线的 `expect(readCreates(), …).toBe(0)` 数的是 HTTP POST，却因为上面 5 行碰巧有 locator 被判成界面断言。
     // 判定逻辑住 scripts/lib/absenceWithoutBaseline.mjs（可单测）；吃原文、不吃 stripComments 之后的文本：
     // 它会被 `// …/*.png …` 这类行注释里的 `/*` 吃掉后面几十行代码。
-    scan(code, file, raw) {
-      // 用了共享的 expectAbsent 就天然带基线（它签名上强制 provenBy），整份文件豁免。
-      if (code.includes('expectAbsent(')) return []
-      return findAbsenceWithoutBaseline(raw, repoRelative(file)).map((hit) => ({ ...hit, file }))
+    scan: scanWalkAbsences,
+    newHits: newWalkAbsences,
+    scanAtRevision(rev) {
+      const walks = readTreeTexts(repoRoot, rev, ['tests/ux'], /^tests\/ux\/(g1\/[^/]+\.mjs|[^/]+\.(mjs|cjs))$/)
+      return walks.flatMap((walk) => scanWalkAbsences(null, path.join(repoRoot, walk.path), walk.text))
     },
   },
   {
@@ -367,7 +370,7 @@ let failed = false
   const baseBaseline = base ? readJsonAtRevision(repoRoot, base, 'scripts/walkthrough-baseline.json') : null
   if (!baseBaseline) {
     // fail-closed：拿不到就不能当作没事。只放行「没有任何带 merge-base 实测规则的基线是非零」的情形（见 judgeBaseUnavailable）。
-    for (const message of judgeBaseUnavailable({ rules: RULES.map((rule) => ({ id: rule.id, measurable: Boolean(rule.measureAtRevision) })), baseline })) {
+    for (const message of judgeBaseUnavailable({ rules: RULES.map((rule) => ({ id: rule.id, measurable: Boolean(rule.measureAtRevision || rule.scanAtRevision) })), baseline })) {
       failed = true
       console.error(`
 ✖ 走查基线无法核对：${message}`)
@@ -375,6 +378,14 @@ let failed = false
   } else {
     const measured = {}
     for (const rule of RULES) {
+      if (rule.scanAtRevision && (baseline[rule.id] ?? 0) > 0) {
+        const previous = rule.scanAtRevision(base)
+        if (!Object.hasOwn(baseBaseline, rule.id)) measured[rule.id] = previous.length
+        for (const hit of rule.newHits(previous, found[rule.id])) {
+          failed = true
+          console.error(`✖ 新增无基线断言：${repoRelative(hit.file)}:${hit.line}  ${hit.text} —— 请用 expectAbsent(locator, { provenBy })`)
+        }
+      }
       if (rule.measureAtRevision && !Object.prototype.hasOwnProperty.call(baseBaseline, rule.id) && (baseline[rule.id] ?? 0) > 0) {
         measured[rule.id] = await rule.measureAtRevision(base)
       }
@@ -399,7 +410,7 @@ for (const rule of RULES) {
     for (const hit of found[rule.id].slice(0, 8)) {
       console.error(`    ${repoRelative(hit.file)}:${hit.line}  ${hit.text}`)
     }
-    if (rule.id === 'absence-without-baseline') {
+    if (rule.id === ABSENCE_RULE) {
       console.error('  → 改用 tests/ux/_assert.mjs 的 expectAbsent(locator, { provenBy })：')
       console.error('    它在签名上强制你先用 proveProbe() 证明「这个检查测得到东西」。')
     }

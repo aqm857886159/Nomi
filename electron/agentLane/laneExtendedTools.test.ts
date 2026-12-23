@@ -119,7 +119,7 @@ describe('工具回执从真实审批结论派生', () => {
   }
 
   it('自动放行的那一档：回执说「已经应用」，绝不提一张不存在的卡', async () => {
-    const outcome = await runVerb('edit_timeline', { undoToken: 'undo-1' }, 'auto-granted', editArgs)
+    const outcome = await runVerb('edit_timeline', { changeId: 'undo-1' }, 'auto-granted', editArgs)
     expect(outcome.nextAction?.kind).toBe('none')
     expect(outcome.nextAction?.userSees).toMatch(/applied directly/)
     // 「没有卡在等你」可以说；「一张卡在问你」不许说——后者正是 2026-09-12 那句话。
@@ -128,10 +128,18 @@ describe('工具回执从真实审批结论派生', () => {
   })
 
   it('用户答过卡的那一档：回执说「他批了、已经应用」，同样不说「有卡在等你」', async () => {
-    const outcome = await runVerb('edit_timeline', { undoToken: 'undo-1' }, 'granted-once', editArgs)
+    const outcome = await runVerb('edit_timeline', { changeId: 'undo-1' }, 'granted-once', editArgs)
     expect(outcome.nextAction?.kind).toBe('none')
     expect(outcome.nextAction?.userSees).toMatch(/approved the review card/)
     expect(outcome.nextAction?.userSees).toMatch(/now applied/)
+  })
+
+  it('停生成：有镜已经发给供应商时，回执不许说取消了', async () => {
+    const shot = (number: number) => ({ shotId: `shot-${number}`, number })
+    const receipt = async (alreadySent: unknown[], notSent: unknown[]) => (await runVerb('cancel_job',
+      { operation: { stop: { alreadySent, notSent } } }, 'granted-once', { domain: 'generation', jobId: 'op-1' })).nextAction?.userSees
+    expect(await receipt([shot(1)], [shot(2), shot(3)])).toBe('Not stopped: shot 1 already sent to the provider, cannot be recalled and will still be billed. Shot 2, 3 was never sent and will not be.')
+    expect(await receipt([], [shot(1)])).toMatch(/^The job was cancelled/)
   })
 
   // 真实测试 ④：撤销一笔 3D-BOX 画布改动，回执却说「时间线回去了」。同一个动词撤两种面，回执跟 changeId 前缀走。

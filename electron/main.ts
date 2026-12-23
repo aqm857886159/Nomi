@@ -6,6 +6,7 @@ import { mainWindowChromeOptions, registerMainWindowChromeIpc } from "./mainWind
 import { startCatalogReconciliation } from "./ai/onboarding/catalogReconciliation";
 import type { Rectangle, WebContents } from "electron";
 import path from "node:path";
+import { setImmediate as yieldToMain } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import { createProject, createProjectAsync, deleteProject, diagnoseProject, drainWorkspacePersistenceWrites, listProjects, readProject, readProjectAsync, recoverProject, saveProject } from "./projects/repository";
 import { registerProjectsIpc } from "./projects/projectsIpc";
@@ -78,9 +79,11 @@ import { canvasReadSurfaceRuntime } from "./capabilityCore/canvasReadSurfaceRunt
 import { registerDesktopCanvasReadRuntime, type CanvasReadExecutionRuntime } from "./capabilityCore/canvasReadMainRuntime";
 import { registerAgentLaneIpc, type LaneIpcRegistration } from "./agentLane/laneIpc";
 import { createDesktopLaneDependencies } from "./agentLane/laneDesktopRuntime";
-import { bootResidentSurfaceLifecycle, residentGenerationFactory } from "./capabilityCore/residentSurfaceLifecycle";
+import { bootResidentSurfaceLifecycle, residentGenerationFactory, residentGenerationUnavailableMessage } from "./capabilityCore/residentSurfaceLifecycle";
 import { createDesktopProposalReceiptResolver } from "./capabilityCore/projectAgentReceiptResolver";
 import { installContentSecurityPolicy } from "./contentSecurityPolicy";
+import { installSessionPermissionPolicy } from "./security/permissionPolicy";
+import { resolveDevRemoteDebuggingPort } from "./security/remoteDebugging";
 import { registerSkillIpc } from "./skills/skillIpc";
 import { logError, logWarn } from "./logging/logger";
 import { seedFromStableInstallAtBoot } from "./settings/sideBySideInstallSeed";
@@ -134,7 +137,12 @@ if (!isUnexpectedHelperMain)
     },
   ]);
 const isDev = Boolean(process.env.VITE_DEV_SERVER_URL || process.env.NOMI_DESKTOP_DEV);
-const devRemoteDebuggingPort = process.env.NOMI_DESKTOP_REMOTE_DEBUGGING_PORT;
+const devRemoteDebuggingPort = resolveDevRemoteDebuggingPort({
+  isPackaged: app.isPackaged,
+  isDev,
+  isE2e: isE2eModeEnabled(),
+  raw: process.env.NOMI_DESKTOP_REMOTE_DEBUGGING_PORT,
+});
 const DEV_RENDERER_LOAD_ATTEMPTS = 20;
 const DEV_RENDERER_LOAD_RETRY_MS = 500;
 const lowMemoryMode = process.env.NOMI_LOW_MEMORY_MODE === "1";
@@ -152,6 +160,7 @@ function loadRuntimeModule(): Promise<typeof import("./runtime")> {
   return runtimeModulePromise;
 }
 async function loadCapabilityCoreModule(): Promise<typeof import("./capabilityCore/appIntegration")> {
+  if (capabilityCoreDisabled) throw new Error(residentGenerationUnavailableMessage());
   if (capabilityCoreModule) return capabilityCoreModule;
   capabilityCoreModulePromise ??= import("./capabilityCore/appIntegration").then((module) => {
     capabilityCoreModule = module;
@@ -163,11 +172,13 @@ async function loadCapabilityCoreModule(): Promise<typeof import("./capabilityCo
 let desktopLaneIpc: LaneIpcRegistration | undefined;
 async function startDesktopCapabilityCore(): Promise<void> {
   if (!desktopCanvasReadExecutionRuntime) throw new Error("Canvas read execution runtime is unavailable");
+  // TypeScript 的 CommonJS 动态 import 仍在一个微任务里同步加载整棵依赖树。首窗先交还事件循环。
+  await yieldToMain();
   const core = await loadCapabilityCoreModule();
   await core.startCapabilityCore(
-    async (payload) => {
+    async (payload, admission, options) => {
       const { runTask } = await loadRuntimeModule();
-      return runTask(payload);
+      return runTask(payload, admission, options);
     },
     async (payload) => {
       const { fetchTaskResult } = await loadRuntimeModule();
@@ -181,6 +192,8 @@ async function startDesktopCapabilityCore(): Promise<void> {
   );
   capabilityPortCache = core.getCapabilityPort();
   await startDesktopMcpHttp({ rpcPort: () => capabilityPortCache, onActivity: touchBackgroundActivity }); // MCP 本机 HTTP 直连：领域调用经上面的回环 RPC 进来，必须在它之后起
+  await yieldToMain();
+  await loadRuntimeModule();
 }
 
 function stopDesktopCapabilityCore(): void {
@@ -287,11 +300,11 @@ async function buildMainWindow(
   installMainWindowInteractions(mainWindow);
 
   const rendererUrl = options.rendererUrl || getRendererUrl();
-  installWindowNavigation(mainWindow, rendererUrl);
-
   // 纵深防御：setWindowOpenHandler 只拦新窗口，拦不住顶层框架自身被诱导导航
   // （window.location = 'http://evil'）。一旦发生，整个 app 会变成加载远端页面的浏览器。
   // 这里把任何「离开本地渲染入口」的顶层导航一律拦下；外链改走系统浏览器。
+  installWindowNavigation(mainWindow, rendererUrl, { externalLinks: "open" });
+
   // 能力核 A 模式实时桥：登记当前窗口 webContents，让主进程把外部 MCP 的画布改动/付费确认
   // 转发进运行中的渲染层（所见即所得）。窗口销毁即清除，避免向死窗口发送。
   setRendererTarget(mainWindow.webContents);
@@ -582,6 +595,7 @@ if (hasSingleInstanceLock)
       watchMcpProfiles();
       registerNomiProtocolClient(app);
       registerLocalProtocol();
+      installSessionPermissionPolicy(session.defaultSession, "default");
       installContentSecurityPolicy(session.defaultSession, {
         isDev,
         lowMemoryMode,

@@ -14,7 +14,7 @@ import { DIRECTOR_EDITOR_ONLY_KEY } from '../sceneRefs'
 import { layoutCharacterLabels } from '../character/characterLabel'
 
 // 采集本次出片要隐藏的对象：带 editor-only 旗标的（tagEditorOnly 打的整棵子树）；调用方负责恢复 visible
-export function collectCaptureHiddenObjects(scene: THREE.Object3D): THREE.Object3D[] {
+function collectCaptureHiddenObjects(scene: THREE.Object3D): THREE.Object3D[] {
   const hidden: THREE.Object3D[] = []
   scene.traverse((object) => {
     if (object.userData?.[DIRECTOR_EDITOR_ONLY_KEY] === true) hidden.push(object)

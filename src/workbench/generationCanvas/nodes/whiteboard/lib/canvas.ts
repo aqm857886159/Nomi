@@ -30,16 +30,6 @@ export type CanvasAsset = {
   height: number
 }
 
-export type MaterialItem = {
-  id: string
-  name: string
-  url: string
-  file?: File
-  source?: 'upload' | 'generated'
-  width?: number
-  height?: number
-}
-
 export const ASPECT_RATIOS: Array<{
   label: AspectRatioKey
   width: number

@@ -30,7 +30,6 @@ const zhCN = {
     { head: '关键帧', body: '镜头数 × 平均生成几次 × 每张单价' },
     { head: '配乐', body: '首数 × 每首单价' },
   ],
-  howNote: '一镜往往要抽两三次才满意，所以「平均生成几次」默认按 2 次算。',
   sourceTitle: '单价从哪来',
   sourceBody: `只用核对过的 APIMart 公开价（${PRICE_CHECKED}），出处都在价格页。没公开单价的模型不进计算器，也不编数。`,
   sourceLink: '看价格页与出处 →',
@@ -53,7 +52,6 @@ const english = {
     { head: 'Keyframes', body: 'shots × average takes × unit rate per image' },
     { head: 'Music', body: 'tracks × unit rate per track' },
   ],
-  howNote: 'Most shots take two or three tries to nail, so average takes defaults to 2.',
   sourceTitle: 'Where the rates come from',
   sourceBody: `Only verified APIMart public rates (${PRICE_CHECKED}), with full vendor links on the pricing page. Models without a published unit rate are left out rather than guessed.`,
   sourceLink: 'View pricing & sources →',
@@ -197,7 +195,6 @@ export function renderCalculatorPage(locale, runtimeFacts) {
       <div class="calc-explain-col">
         <h2 id="how-title">${escapeText(page.howTitle)}</h2>
         <ul class="calc-how-list">${howList}</ul>
-        <p class="calc-explain-note">${escapeText(page.howNote)}</p>
       </div>
       <div class="calc-explain-col">
         <h2>${escapeText(page.sourceTitle)}</h2>
@@ -293,8 +290,6 @@ const calculatorCss = `
 .calc-line { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; font-size: 14px; }
 .calc-line-what { color: var(--ink-2); min-width: 0; }
 .calc-line-cost { font-family: var(--font-mono); color: var(--ink); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.calc-hint { margin: 0; padding: 12px 14px; border-radius: var(--radius); background: var(--accent-soft); color: var(--ink); font-size: 14px; line-height: 1.6; }
-.calc-disclaimer { margin: 0; font-size: 13px; line-height: 1.6; color: var(--ink-3); }
 .calc-actions { display: flex; flex-wrap: wrap; gap: 12px; }
 .calc-explain {
   margin-top: 80px; border-top: 1px solid var(--line); padding-top: 40px;
@@ -305,7 +300,6 @@ const calculatorCss = `
 .calc-explain-col h2 { margin: 0; font-size: clamp(26px, 3vw, 32px); line-height: 1.25; }
 .calc-how-list { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; font-size: 16px; color: var(--ink-2); }
 .calc-how-head { color: var(--ink); font-weight: 500; }
-.calc-explain-note { margin: 0; font-size: 15px; color: var(--ink-3); }
 .calc-explain-body { margin: 0; font-size: 16px; color: var(--ink-2); line-height: 1.7; }
 .calc-source-link { align-self: flex-start; font-size: 15px; color: var(--ink); text-decoration: none; font-weight: 500; }
 .calc-source-link:hover { color: var(--accent); text-decoration: underline; }

@@ -531,36 +531,39 @@ try {
     if (await overflowToggle.isVisible()) await win.keyboard.press('Escape')
   }
   await assertQuoteHome('收起技术详情后')
-  const batchFailureAlert = notificationRoot.getByRole('alert').filter({ hasText: /已完成 2 个，1 个失败/ }).first()
-  const notificationProof = await proveProbe(batchFailureAlert, '同一通知容器确实能测到本批失败反馈')
+  const doneLabel = uiText('zh-CN', 'generationCommon.batchPlan.doneCount').replace('{{count}}', '2')
+  const retryLabel = uiText('zh-CN', 'generationCommon.batchPlan.retryFailed').replace('{{count}}', '1')
+  const groupCounts = win.locator('[data-group-id] [data-batch-counts]').first()
+  await expect(groupCounts, '组框头部内联显示已完成与失败计数').toContainText(doneLabel)
+  const inlineProof = await proveProbe(groupCounts, '组框内联批量结果计数器在屏上（证明同屏探针是活的）')
   await expectAbsent(notificationRoot.getByRole('alert').filter({ hasText: /开始生成/ }), {
-    provenBy: notificationProof, message: '节点已承担进度，不再弹开始生成通知',
+    provenBy: inlineProof, message: '节点已承担进度，不再弹开始生成通知',
   })
-  check(await expect(notificationRoot.getByRole('alert').filter({ hasText: /已完成 2 个，1 个失败/ })).toHaveCount(1).then(() => true, () => false), '失败后只有一条批量重试通知')
-  const runningBox = await batchFailureAlert.boundingBox()
-  check(Boolean(runningBox && Math.abs(runningBox.width - 344) <= 1), '通知宽度为 344px', JSON.stringify(runningBox))
+  await expectAbsent(notificationRoot.getByRole('alert').filter({ hasText: /已完成|失败/ }), {
+    provenBy: inlineProof, message: '原位组框已内联显示本批结果，不再弹遮挡通知',
+  })
   const notificationRootTop = await notificationRoot.evaluate((element) => Number.parseFloat(getComputedStyle(element).top))
   // 通知容器必须落在 40px 合一顶栏下面（外壳重设计前这里写死「Windows 100 / 其他 68」是旧的窗口栏 + 应用栏高度）。
   const topbarBox = await win.locator('[data-shell-topbar]').first().boundingBox()
   const topbarBottom = topbarBox ? topbarBox.y + topbarBox.height : Number.POSITIVE_INFINITY
-  check(notificationRootTop >= topbarBottom - 1, `通知容器避开顶栏（top ≥ 顶栏下沿 ${topbarBottom}px）`, JSON.stringify({ notificationRootTop, topbarBottom, runningBox }))
-  check(Boolean(runningBox && runningBox.y >= notificationRootTop), '堆叠通知不会越过通知容器顶部', JSON.stringify({ notificationRootTop, runningBox }))
-  const retryAction = batchFailureAlert.getByRole('button', { name: /重试失败的/ })
-  check(await expect(retryAction).toHaveCount(1).then(() => true, () => false), '失败通知提供独立的重试按钮')
+  check(notificationRootTop >= topbarBottom - 1, `通知容器避开顶栏（top ≥ 顶栏下沿 ${topbarBottom}px）`, JSON.stringify({ notificationRootTop, topbarBottom }))
+  const retryAction = groupCounts.locator('[data-batch-retry]')
+  check(await expect(retryAction).toHaveCount(1).then(() => true, () => false), '组框内联结果提供独立的重试按钮')
+  await expect(retryAction, '重试按钮无障碍名标明可重试失败数').toHaveAttribute('aria-label', retryLabel)
   await retryAction.waitFor({ timeout: 15000 })
   await snap(win, 'failed-with-retry-action')
   // 「重试失败的」这里只有 1 张：同上，不弹卡、直接开始。
   await retryAction.click()
   await expect(retryNode).toHaveAttribute('data-status', /queued|running/)
   await expectAbsent(notificationRoot.getByRole('alert').filter({ hasText: /开始生成/ }), {
-    provenBy: notificationProof, message: '重试确已运行时持续观测，不允许进度 toast 短暂出现',
+    provenBy: inlineProof, message: '重试确已运行时持续观测，不允许进度 toast 短暂出现',
   })
   await win.waitForFunction((id) => document.querySelector(`[data-node-id="${id}"]`)?.getAttribute('data-status') === 'success', retryImageId, { timeout: 30000 })
   const completedAlert = retryNode.and(win.locator('[data-status="success"]'))
   await completedAlert.waitFor({ timeout: 5000 })
   check(await retryNode.getAttribute('data-batch-stable') === 'true', '失败到重试成功仍为同一个节点 DOM')
   await expectAbsent(notificationRoot.getByRole('alert').filter({ hasText: /已完成/ }), {
-    provenBy: notificationProof, message: '节点已成功，普通完成不重复弹通知',
+    provenBy: inlineProof, message: '节点已成功，普通完成不重复弹通知',
   })
   check(wireCalls.filter((call) => call.prompt.includes('重试')).map((call) => call.status).join(',') === '422,200', '失败节点通过一键重试成功')
   await snap(win, 'retry-completed-dark')

@@ -1,0 +1,337 @@
+{
+  "board": "BulkResultInline",
+  "approvedOn": "2026-12-19",
+  "stage": "built",
+  "manifestOnly": true,
+  "approval": {
+    "status": "已拍板",
+    "date": "2026-12-19",
+    "approver": "Mac1",
+    "quote": "数量从镜头状态直接算，不存一条「批量结果」消息。",
+    "canvas": "Task 7b Phase 1 · task7b-inline-bulk-result-zh-en.png",
+    "source": "https://github.com/aqm857886159/Nomi/issues/1924#issuecomment-7868520225"
+  },
+  "designIntent": "生成结果跟着镜头更新。保留生成全部与页脚生成剩余。当前结果看不见时，通知把创作者带回原处。",
+  "priorArt": [
+    {
+      "kind": "same-surface",
+      "product": "Runway",
+      "url": "https://help.runwayml.com/hc/en-us/sections/51474678698899-Generation-Troubleshooting",
+      "absent": "公开的 Generation Troubleshooting 区分生成错误与卡住，未展示中英文批量分区头和失败计数。"
+    },
+    {
+      "product": "Higgsfield",
+      "url": "https://higgsfield.ai/creator-hub/help-center/troubleshooting/generation-is-stuck-or-failed",
+      "takeaway": "生成失败后的下一步取决于原因。",
+      "decisionImpact": "复用已有失败判定，只为允许直接重跑的镜头显示重试。"
+    },
+    {
+      "product": "GitHub Actions",
+      "url": "https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs",
+      "takeaway": "可以选择仅重跑失败任务。",
+      "decisionImpact": "把失败重试放到失败数量上，避免重新提交成功的镜头。"
+    }
+  ],
+  "priorDecisions": [
+    {
+      "what": "组生成逐项勾选，成功镜头可手动勾选重跑。",
+      "source": "docs/design/2026-10-08-approved-designs.md C10",
+      "stillValid": "保留生成全部的勾选语义。"
+    },
+    {
+      "what": "可见变化不弹通知。",
+      "source": "docs/design/nomi-design-system.md §4.5",
+      "stillValid": "按结果位置在结算时判断。"
+    },
+    {
+      "what": "付费重试只含可直接重跑的失败。",
+      "source": "FailureActionsOneTable fa.batch-retry-failed",
+      "stillValid": "资格判据保留，动作从通知移到原地。"
+    }
+  ],
+  "components": [
+    "src/workbench/generationCanvas/components/BatchCounts.tsx"
+  ],
+  "appearsIn": [
+    {
+      "place": "列表分区头",
+      "files": [
+        "src/workbench/generation/list/GenerationListSectionHeader.tsx"
+      ],
+      "board": "BulkResultInline",
+      "element": "bulk.list"
+    },
+    {
+      "place": "分镜编辑器页脚",
+      "files": [
+        "src/workbench/creation/storyboard/StoryboardPlanEditorFooter.tsx"
+      ],
+      "board": "BulkResultInline",
+      "element": "bulk.footer"
+    },
+    {
+      "place": "画布分组框右上角",
+      "files": [
+        "src/workbench/generationCanvas/components/GroupFrameHeader.tsx"
+      ],
+      "board": "BulkResultInline",
+      "element": "bulk.frame"
+    }
+  ],
+  "boundarySheet": [
+    {
+      "where": "12 镜，5 镜失败",
+      "max": "12 镜，5 镜失败，700 × 720，zh-CN / en",
+      "source": "https://github.com/aqm857886159/Nomi/issues/1924#issuecomment-7868520225",
+      "layout": "The failure count offers a fresh spend confirmation for the eligible failures only.",
+      "board": "BulkResultInline",
+      "element": "bulk.many"
+    },
+    {
+      "where": "700 × 720 最窄窗口",
+      "max": "12 镜，5 镜失败，700 × 720，zh-CN / en",
+      "source": "https://github.com/aqm857886159/Nomi/issues/1924#issuecomment-7868520225",
+      "layout": "Keep counts and actions legible and unbroken. The title may truncate.",
+      "board": "BulkResultInline",
+      "element": "bulk.narrow"
+    }
+  ],
+  "functionCensus": [
+    {
+      "function": "生成全部",
+      "after": "bulk.list",
+      "placement": "direct",
+      "ifRemoved": "不能选择重跑的镜头。"
+    },
+    {
+      "function": "打开详情",
+      "after": "bulk.card",
+      "placement": "direct",
+      "ifRemoved": "找不到调整模型的入口。"
+    },
+    {
+      "function": "批量重试",
+      "after": "bulk.many",
+      "placement": "direct",
+      "ifRemoved": "必须逐个重试或手动排除成功镜头。"
+    },
+    {
+      "function": "生成剩余",
+      "after": "bulk.footer",
+      "placement": "direct",
+      "ifRemoved": "在分镜表中无法继续。"
+    },
+    {
+      "function": "离屏结果通知",
+      "after": "bulk.background",
+      "placement": "direct",
+      "ifRemoved": "切换项目后找不到原批次。"
+    }
+  ],
+  "elements": [
+    {
+      "id": "bulk.list",
+      "region": "列表分区头",
+      "label": "列表分区头",
+      "change": "modify",
+      "states": [
+        "error",
+        "zh-en"
+      ],
+      "locales": {
+        "zh-CN": "3 镜 · 已完成 2 · 失败 1 · 生成全部",
+        "en": "3 shots · Done 2 · 1 failed · Generate all"
+      },
+      "component": "src/workbench/generation/list/GenerationListSectionHeader.tsx",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "3 镜 · 已完成 2 · 失败 1 · 生成全部",
+        "3 shots · Done 2 · 1 failed · Generate all",
+        "Replace the generated subtitle. No foreground notification. The next natural click opens the spend card in under 3 s."
+      ]
+    },
+    {
+      "id": "bulk.card",
+      "region": "失败小卡",
+      "label": "失败小卡",
+      "change": "modify",
+      "states": [
+        "error",
+        "disabled",
+        "zh-en"
+      ],
+      "locales": {
+        "zh-CN": "重试 / 打开详情",
+        "en": "Retry / Open details"
+      },
+      "component": "src/workbench/generation/list/GenerationListCard.tsx",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "重试 / 打开详情",
+        "Retry / Open details",
+        "Independent sibling buttons. Omit Retry if the shared failure policy disallows paid reruns."
+      ]
+    },
+    {
+      "id": "bulk.many",
+      "region": "12 镜，5 镜失败",
+      "label": "12 镜，5 镜失败",
+      "change": "modify",
+      "states": [
+        "max-count",
+        "error",
+        "zh-en"
+      ],
+      "locales": {
+        "zh-CN": "已完成 7 · 失败 5",
+        "en": "Done 7 · 5 failed"
+      },
+      "component": "src/workbench/generation/list/GenerationListSectionHeader.tsx",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "已完成 7 · 失败 5",
+        "Done 7 · 5 failed",
+        "The failure count offers a fresh spend confirmation for the eligible failures only."
+      ]
+    },
+    {
+      "id": "bulk.narrow",
+      "region": "700 × 720 最窄窗口",
+      "label": "700 × 720 最窄窗口",
+      "change": "modify",
+      "states": [
+        "narrow",
+        "long-text",
+        "error",
+        "zh-en"
+      ],
+      "locales": {
+        "zh-CN": "已完成 7 · 失败 5 · 生成全部",
+        "en": "Done 7 · 5 failed · Generate all"
+      },
+      "component": "src/workbench/generation/list/GenerationListSectionHeader.tsx",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "已完成 7 · 失败 5 · 生成全部",
+        "Done 7 · 5 failed · Generate all",
+        "Keep counts and actions legible and unbroken. The title may truncate."
+      ]
+    },
+    {
+      "id": "bulk.footer",
+      "region": "分镜编辑器页脚",
+      "label": "分镜编辑器页脚",
+      "change": "modify",
+      "states": [
+        "error",
+        "narrow",
+        "zh-en"
+      ],
+      "locales": {
+        "zh-CN": "已完成 2 · 失败 1 · 生成剩余",
+        "en": "Done 2 · 1 failed · Generate Remaining"
+      },
+      "component": "src/workbench/creation/storyboard/StoryboardPlanEditorFooter.tsx",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "已完成 2 · 失败 1 · 生成剩余",
+        "Done 2 · 1 failed · Generate Remaining",
+        "Keep the original footer action and exclusion reasons. Only shot rows count."
+      ]
+    },
+    {
+      "id": "bulk.frame",
+      "region": "画布分组框右上角",
+      "label": "画布分组框右上角",
+      "change": "modify",
+      "states": [
+        "error",
+        "narrow",
+        "zh-en"
+      ],
+      "locales": {
+        "zh-CN": "已完成 2 · 失败 1 · 生成全部",
+        "en": "Done 2 · 1 failed · Generate all"
+      },
+      "component": "src/workbench/generationCanvas/components/GroupFrameHeader.tsx",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "已完成 2 · 失败 1 · 生成全部",
+        "Done 2 · 1 failed · Generate all",
+        "Count current group members next to Generate all. Leave the left membership count in place."
+      ]
+    },
+    {
+      "id": "bulk.background",
+      "region": "结果离屏",
+      "label": "结果离屏",
+      "change": "modify",
+      "states": [
+        "error",
+        "zh-en"
+      ],
+      "locales": {
+        "zh-CN": "查看结果",
+        "en": "View results"
+      },
+      "component": "src/workbench/generationCanvas/components/batchPlacement.ts",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "查看结果",
+        "View results",
+        "One background notice. Dismiss and reveal the original project and surface through guarded navigation."
+      ]
+    },
+    {
+      "id": "bulk.reload",
+      "region": "已有结果的空闲镜头",
+      "label": "已有结果的空闲镜头",
+      "change": "modify",
+      "states": [
+        "error",
+        "zh-en"
+      ],
+      "locales": {
+        "zh-CN": "重试失败的 5 个",
+        "en": "Retry 5 failed"
+      },
+      "component": "src/workbench/generationCanvas/components/BatchCounts.tsx",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "重试失败的 5 个",
+        "Retry 5 failed",
+        "When the checklist includes completed shots, label the failure action explicitly. Use retry-failed and the existing spend path."
+      ]
+    },
+    {
+      "id": "bulk.recovered",
+      "region": "单镜重试成功",
+      "label": "单镜重试成功",
+      "change": "modify",
+      "states": [
+        "empty",
+        "zh-en"
+      ],
+      "locales": {
+        "zh-CN": "已完成 3",
+        "en": "Done 3"
+      },
+      "component": "src/workbench/generationCanvas/components/BatchCounts.tsx",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "已完成 3",
+        "Done 3",
+        "Recompute on changes. Omit the separator and failure count at zero."
+      ]
+    }
+  ]
+}

@@ -2,6 +2,7 @@ import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconAlertTriangle, IconCircleCheck } from '@tabler/icons-react'
 import { DesignButton, ICON_TIERS, NomiLoadingMark, NomiLogoMark, NomiWordmark, StatusBadge } from '../../design'
+import { openWhatsNew } from '../../ui/app-shell/updateStore'
 import { useUpdater } from '../../ui/app-shell/useUpdater'
 import { FeedbackShareContent } from '../../ui/community/FeedbackShareContent'
 import { OnboardingChecklistSection } from '../onboarding/OnboardingChecklist'
@@ -98,6 +99,19 @@ export function AboutSection({ onClose }: AboutSectionProps): JSX.Element {
               )}
             </div>
           </div>
+          {updater.appInfo && (() => {
+            const { version } = updater.appInfo
+            return (
+              <SettingsRow
+                title={t('updateReminder.showcase.title')}
+                chevron
+                onClick={() => {
+                  onClose()
+                  openWhatsNew(version)
+                }}
+              />
+            )
+          })()}
         </SettingsGroup>
 
         <SettingsGroup title={t('settings.about.groupHelp')}>

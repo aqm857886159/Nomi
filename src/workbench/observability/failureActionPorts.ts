@@ -20,7 +20,7 @@ export const FAILURE_ACTION_ICON: Readonly<Record<GenerationErrorAction, typeof 
 const modelPickerSelector = () => `[aria-label="${i18n.t('generationCommon.parameters.model')}"]`
 
 /** 这个范围里那颗模型下拉（节点卡、镜头行、参考卡的底栏是同一个 InlineParameterBar，读同一个无障碍名）。 */
-export function modelPickerIn(scope: ParentNode | null | undefined): HTMLElement | null {
+function modelPickerIn(scope: ParentNode | null | undefined): HTMLElement | null {
   return scope?.querySelector<HTMLElement>(modelPickerSelector()) ?? null
 }
 

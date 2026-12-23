@@ -21,9 +21,9 @@ import type {
  */
 type ProjectSelectionSource = 'current_project' | 'created_project' | 'listed_project' | 'server_allowlist'
 
-export type ProjectSelectionResolution = Readonly<Omit<ProjectSelectionInput, 'scopeSet' | 'ttlMs'>>
+type ProjectSelectionResolution = Readonly<Omit<ProjectSelectionInput, 'scopeSet' | 'ttlMs'>>
 
-export type ProjectSelectionRequest = Readonly<{
+type ProjectSelectionRequest = Readonly<{
   source: ProjectSelectionSource
   connection: McpConnectionContext
   projectHint: string | undefined
@@ -90,13 +90,9 @@ export function deriveProjectSessionScopes(): readonly string[] {
   // (canvas → plan confirm, document → `documentConfirmed`, timeline → `planConfirmed`, all minted
   // only after a real elicitation accept), so the scope is the transport capability, not the approval.
   //
-  // `timeline:write` and the two `layout:*` scopes used to be missing here on the theory that those
-  // surfaces "use their own approval path". They do — but the scope check runs first, so leaving them
-  // out did not add a gate, it removed the tools: `nomi_timeline_edit` could preview a plan and never
-  // apply it, and `nomi_layout_read` / `nomi_layout_write` were published in tools/list while being
-  // unreachable from any client. `check:mcp-scope-reachable` now holds the whole set, so this list and
-  // the adapters' `authority.requiredScope` cannot drift apart again. Generation submit and export
-  // writes stay out on purpose; those are spend/irreversible boundaries, and the gate records that.
+  // Without `timeline:write`, a client could preview a plan but never apply it.
+  // `check:mcp-scope-reachable` checks the adapters' required scopes against these grants.
+  // Generation submit and export writes have separate spend/irreversible boundaries.
   const scopes = new Set<string>([
     ...PRODUCTION_WRITE_METHODS,
     CANVAS_READ_CAPABILITY.requiredScope,
@@ -114,7 +110,7 @@ export function deriveProjectSessionScopes(): readonly string[] {
     // 而工具本身连地址都决定不了（§6.1）；删一家的人闸是宿主按 destructiveHint 弹的那一下，
     // 外加「先读再删」的指纹（`ifUnchanged` 不符就什么都不删）。
     // 不发这两个的后果不是多一道闸，而是把工具从 tools/list 上公开着、却谁都调不动
-    //（`timeline:write` 与两个 `layout:*` 已经栽过这一次）。
+    //（`timeline:write` 已经栽过这一次）。
     MODEL_ONBOARDING_SETUP_CAPABILITY.requiredScope,
     MODEL_ONBOARDING_REMOVE_CAPABILITY.requiredScope,
   ])

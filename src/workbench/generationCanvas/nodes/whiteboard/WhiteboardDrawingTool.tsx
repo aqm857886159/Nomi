@@ -24,7 +24,7 @@ import {
   serializeWhiteboardState,
 } from './whiteboardState'
 import { applyTextChanges, createWhiteboardText, type TextMeasure } from './whiteboardTextMetrics'
-import { WhiteboardEditingToolbar } from './WhiteboardEditingToolbar'
+import { WhiteboardEditingToolbar, type WhiteboardPanel } from './WhiteboardEditingToolbar'
 import { WhiteboardLibraryPanel, type WhiteboardLibraryTabKey } from './WhiteboardLibraryPanel'
 import { useWhiteboardFrameSize } from './useWhiteboardFrameSize'
 import { whiteboardCanvasDimensions } from './whiteboardRasterState'
@@ -151,7 +151,7 @@ const WhiteboardDrawingTool = React.forwardRef<WhiteboardDrawingToolHandle, Whit
       if (previous.state === next) return
       storeDocument({ ...previous, state: next })
     }, [storeDocument])
-    const [panel, setPanel] = React.useState<import('./WhiteboardEditingToolbar').WhiteboardPanel>(null)
+    const [panel, setPanel] = React.useState<WhiteboardPanel>(null)
     const [selectedTargets, setSelectedTargets] = React.useState<CanvasObjectTarget[]>([])
     const [textSize, setTextSize] = React.useState(32)
     const frameRef = React.useRef<HTMLDivElement | null>(null)

@@ -18,13 +18,14 @@ import type { JSONRPCMessage, JSONRPCRequest, Transport } from '@modelcontextpro
 import type { StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
 import { isTransportLevelFailure, outboundRequestWasNeverWritten } from '../outboundDispatchEvidence'
 import { ignoreExpectedError } from '../shared/expectedError'
+import { jsonRpcErrorResponse } from './mcpProtocol'
 
 export const NOMI_UNREACHABLE_MESSAGE =
   '连不上 Nomi：请先打开 Nomi 再试。 / Cannot reach Nomi: open the Nomi app first, then try again.'
 
 export const NOMI_SESSION_LOST_MESSAGE =
   'Nomi 这边的会话已失效，自动重连没成功：请在助手里重新连接 Nomi（或重启这个助手）。 / The Nomi session expired and automatic reconnect failed: reconnect Nomi in your assistant (or restart it).'
-export const NOMI_AUTH_MESSAGE =
+const NOMI_AUTH_MESSAGE =
   'Nomi 没认出这个助手的身份：请在 Nomi 设置里重新接入这个助手。 / Nomi did not accept this assistant identity: reconnect it from Nomi settings.'
 
 export const NOMI_INTERRUPTED_MESSAGE =
@@ -185,7 +186,7 @@ export async function bridgeStdioToHttp(
   }
 
   const replyError = (id: string | number, message: string) => {
-    if (!closing) void downstream.send({ jsonrpc: '2.0', id, error: { code: -32000, message } }).catch(report)
+    if (!closing) void downstream.send(jsonRpcErrorResponse(id, -32000, message)).catch(report)
   }
 
   const answerLocally = async (discovery: OfflineDiscovery, request: JSONRPCRequest): Promise<void> => {

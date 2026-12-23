@@ -1,4 +1,5 @@
-import { canvasWindowInput } from '../../../shortcutSurface'
+import { canvasLayerMayHandleInput, canvasWindowInput } from '../../../shortcutSurface'
+import { useModalEscapeHandler } from '../../../../design/modalInputLayer'
 // 版本卡片接进节点（V2）：图片右上角的数字角标入口（10-07） + 原地铺开的宫格 + 悬停条的三个动作 + 预览。
 //
 // 数据只从唯一主人读写：版本列表 / 编号 / 主图 → model/nodeResultLifecycle.ts；铺开状态 → store.setNodeResultStackOpen；
@@ -139,19 +140,22 @@ export function NodeVersionCardsHost({ node, readOnly, nodeSize, onFeedback, ent
     useGenerationCanvasStore.getState().setNodeResultStackOpen(node.id, !expanded, expanded ? undefined : measurePlacement() ?? 'right')
   }, [expanded, measurePlacement, node.id, readOnly])
 
-  // Esc 收起：宫格开着时，焦点在画布空白处、角标、宫格里都算；输入框 / 提示词框里打字、预览等弹层里按的不归这里。
+  // Esc 收起：经 modalInputLayer 唯一派发器，灯箱叠在宫格上时只会先关灯箱。
+  // 宫格开着时，焦点在画布空白处、角标、宫格里都算；输入框 / 提示词框里打字、别的弹层里按的不归这里。
   // 一次 Esc 收最后铺开的那一组，和点一次角标一样（「+N」展开全部之后也是直接收起）。
   React.useEffect(() => {
     if (!expanded) return undefined
-    const unregister = registerOpenVersionGrid(node.id)
-    const onKeyDown = (event: KeyboardEvent): void => {
-      if (!escapeBelongsToVersionGrid(event) || lastOpenedVersionGrid() !== node.id) return
-      event.preventDefault()
-      useGenerationCanvasStore.getState().setNodeResultStackOpen(node.id, false)
-    }
-    canvasWindowInput.addEventListener('keydown', onKeyDown)
-    return () => { canvasWindowInput.removeEventListener('keydown', onKeyDown); unregister() }
+    return registerOpenVersionGrid(node.id)
   }, [expanded, node.id])
+  useModalEscapeHandler(expanded, {
+    canHandle: (event) =>
+      canvasLayerMayHandleInput(() => true)
+      && (!event || escapeBelongsToVersionGrid(event))
+      && lastOpenedVersionGrid() === node.id,
+    onEscape: () => {
+      useGenerationCanvasStore.getState().setNodeResultStackOpen(node.id, false)
+    },
+  })
 
   const setPrimary = React.useCallback(async (entry: VersionCardEntry) => {
     await switchNodeMainVersion(node.id, entry.identity, {

@@ -1,0 +1,131 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-20-context-usage-unreported-reply",
+  "problem_type": "把「没量过」的零当成测量值：供应商没报用量的回复被当成上下文占用的最新测量",
+  "context": {
+    "kind": "not-context-related"
+  },
+  "symptom": "Agent 面板输入栏下方的「已用」在第一轮答完后显示 11，第二轮说到一半点 ■ 叫停后变成「已用 0」（2026-12-20 真窗走查截图）",
+  "direct_cause": "walkUsage 取转录里最后一条助手消息的 usage 当「现在装了多少」；被叫停的那条回复 usage 是 pi-ai 的初值四个 0（OpenAI 系的用量报文在流的最后才到，叫停时还没到）",
+  "class_root": "上下文占用与花费的三态门只认「有没有助手消息」，没认「这条消息的用量是不是供应商报过的」：pi-ai 用全 0 初值表示未报，我们把未报读成了已知的 0",
+  "affected_population": [
+    "所有用 OpenAI 兼容协议（流末才报用量）的对话模型：半路叫停后「已用」归零",
+    "所有对话模型：请求失败（流没开始或中途断）后「已用」归零",
+    "不报用量的兼容供应商：每一轮都显示「已用 0」，首轮被叫停时花费显示为已知 $0 而不是不可知"
+  ],
+  "scope_paths": [
+    "electron/shared/agentLane/laneProjection.ts"
+  ],
+  "entry_points": [
+    "Agent 面板输入栏下方的上下文用量钮（「已用 N」/ 百分比环）与它的弹层",
+    "lane 投影的 usage.contextTokens 与 usage.cost 三态"
+  ],
+  "external_sources": [
+    {
+      "kind": "source",
+      "url": "node_modules/@earendil-works/pi-ai/dist/api/openai-completions.js:88",
+      "checked": "2026-12-20",
+      "finding": "每条回复的 output.usage 初值为 input/output/cacheRead/cacheWrite 全 0；只有收到 chunk.usage 或 choice.usage 时才由 parseChunkUsage 改写（同文件 294、302 行）；叫停或出错走 catch，usage 保持当时的值"
+    }
+  ],
+  "invariants": [
+    "上下文占用只取供应商报过用量的回复；四列全 0 的回复不是一次测量，不覆盖上一次测量",
+    "一条报过用量的回复都没有时，上下文与花费都是 unknown(no-settled-turn)，界面不画 0"
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/shared/agentLane/laneProjection.ts",
+    "tests": [
+      "electron/shared/agentLane/laneProjection.test.ts"
+    ]
+  },
+  "detected_by": "walkthrough",
+  "recurrence_check_on": "2027-01-03",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "electron/shared/agentLane/laneProjection.ts",
+      "symbol": "walkUsage"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/agentLane/laneProjection.ts",
+      "symbol": "walkUsage"
+    }
+  ],
+  "door_reduction": {
+    "before": 2,
+    "after": 2,
+    "why_not": "两扇门是同一个文件里的同一个函数：walkUsage 产出一次，contextMetric 与 costMetric 读它；已经是唯一一处，没有可合并的第二份"
+  },
+  "generality_proof": "「这条回复的用量算不算测量」只在 usageReported 一处判定，walkUsage 是上下文占用、推理累计和「是否已结算」三者唯一的来源，contextMetric 与 costMetric 都只读它的结果；任何供应商、任何结束方式（叫停、出错、不报用量）留下的全 0 用量都在这一处被排除",
+  "shared_boundaries": [
+    {
+      "path": "electron/shared/agentLane/laneProjection.ts",
+      "symbol": "usageReported",
+      "responsibility": "判定一条助手回复的 usage 是否是供应商报过的测量；walkUsage 只用通过判定的回复"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/shared/agentLane/laneProjection.ts",
+      "entry_point": "walkUsage",
+      "disposition": "enforced",
+      "evidence": "上下文占用、推理累计与 sawSettledTurn 都在这一个循环里取；未报用量的回复现在直接跳过"
+    },
+    {
+      "path": "electron/agentLane/laneTrace.mts",
+      "entry_point": "requestInputs",
+      "disposition": "not-affected",
+      "evidence": "轨迹只把每次请求的输入记成列表，下游 trajectoryProjection 取最大值与请求次数；一个 0 不会拉低最大值，请求次数本就应当包含被叫停的那次"
+    },
+    {
+      "path": "electron/agentLane/laneSession.mts",
+      "entry_point": "addUsage",
+      "disposition": "not-affected",
+      "evidence": "这里是会话累计求和，全 0 的回复加进去不改变总数"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "每次半路叫停、每次请求失败、每个不报用量的供应商都会走到同一个判定；不是某个模型或某次输入独有",
+    "same_class_scan": [
+      "rg \"message.usage|usage.input \\+\" electron src：laneProjection.walkUsage（已修）、laneTrace requestInputs（不受影响）、laneSession addUsage（求和，不受影响）、laneModelProvider 输出截断判定（只读 output 对比上限，不受影响）"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/shared/agentLane/laneProjection.ts",
+    "invariant": "上下文占用与「已结算」只来自 usageReported 为真的回复",
+    "failure_mode": "未报用量的回复在唯一的取数循环里被跳过；没有任何测量时三态给 unknown，界面退回「—」",
+    "exception_policy": "none",
+    "strategy": "shared-core：walkUsage 是用量三态唯一的取数处，判定收在它旁边的 usageReported 一个函数里，contextMetric / costMetric 不能绕开它自己读转录",
+    "artifacts": [
+      "electron/shared/agentLane/laneProjection.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/shared/agentLane/laneProjection.test.ts",
+    "tests/ux/agent-context-usage-stop.walk.mjs"
+  ],
+  "class_regression_tests": [
+    "electron/shared/agentLane/laneProjection.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "not-applicable",
+    "removed_paths": [],
+    "rationale": "没有旧的第二条取数路径；修的是唯一一处的判据"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "pi-ai 用全 0 初值表示未报用量是它的既定行为，不是缺陷；我们在自己的投影里正确解读它，不需要升级或替换依赖",
+    "exit_criteria": []
+  },
+  "migration": "不需要迁移：判定只发生在投影时，旧转录重开后立即按新规则算",
+  "residual_risks": [
+    "叫停后「已用」显示的是上一次测量值，比真实占用略少（被叫停那段已流出的文字也进了上下文）；下一条报过用量的回复会更正",
+    "Anthropic 一类在开头就报输入的供应商，叫停那条会被当作测量（这是对的），但未在真窗里用该协议验证"
+  ]
+}

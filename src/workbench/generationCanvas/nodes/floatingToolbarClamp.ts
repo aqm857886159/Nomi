@@ -15,9 +15,9 @@
  */
 
 /** 浮条离舞台边缘至少留多少屏幕像素。 */
-export const FLOATING_TOOLBAR_EDGE = 8
+const FLOATING_TOOLBAR_EDGE = 8
 /** 舞台再窄，浮条也至少这么宽（屏幕像素），再窄就让它被裁。 */
-export const FLOATING_TOOLBAR_MIN_WIDTH = 240
+const FLOATING_TOOLBAR_MIN_WIDTH = 240
 /**
  * 低于这个变化量（**屏幕像素**）就算收敛：不再 setState。
  *

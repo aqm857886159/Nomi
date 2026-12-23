@@ -20,7 +20,7 @@ import React from 'react'
 import { CANVAS_DRAGGING_OWNER, beginCanvasDragging } from '../generationCanvas/components/canvasDraggingFlag'
 import { useWorkbenchStore } from '../workbenchStore'
 
-export type PointerSessionEndReason = 'release' | 'interrupted' | 'escape' | 'dispose'
+type PointerSessionEndReason = 'release' | 'interrupted' | 'escape' | 'dispose'
 
 export type PointerSessionInput = {
   /** 触发手势的 pointerdown（React 合成事件或原生事件都行）。 */

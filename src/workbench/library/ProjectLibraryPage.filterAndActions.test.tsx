@@ -71,10 +71,12 @@ describe('ProjectLibraryPage source filter visibility and card action placement'
   let onOpenProject: ReturnType<typeof vi.fn<(projectId: string) => void>>
   let onDeleteProject: ReturnType<typeof vi.fn<(project: LocalProjectSummary) => void>>
 
+  const chooseProjectRef = React.createRef<() => void>()
   const renderPage = () => {
     act(() => {
       root.render(
         <ProjectLibraryPage
+          chooseProjectRef={chooseProjectRef}
           onOpenProject={onOpenProject}
           onDeleteProject={onDeleteProject}
           onRenameProject={() => undefined}
@@ -100,6 +102,14 @@ describe('ProjectLibraryPage source filter visibility and card action placement'
     act(() => root.unmount())
     container.remove()
     vi.unstubAllGlobals()
+  })
+
+  it('focuses the projects tab for a canvas deep link without opening an arbitrary project', () => {
+    state.projects = [makeProject('local-1', { name: 'Alpha' })]
+    renderPage()
+    act(() => chooseProjectRef.current?.())
+    expect(document.activeElement).toBe(container.querySelector('[data-library-tab-button="projects"]'))
+    expect(onOpenProject).not.toHaveBeenCalled()
   })
 
   it('hides the source filter pill when there are only local projects, while still rendering project cards', () => {

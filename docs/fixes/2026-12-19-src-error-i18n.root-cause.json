@@ -1,0 +1,287 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-19-src-error-i18n",
+  "problem_type": "渲染层的错误消息绕过界面语言和工具协议",
+  "symptom": "英文界面生成一组节点时，空提示词的失败卡显示「请先写点提示词再生成。」。",
+  "direct_cause": "buildCatalogTaskRequest 把中文写进 Error.message，classifyGenerationError 会直接采用可读的本地失败原因。",
+  "class_root": "check-i18n-visible-text 只在主进程识别 Error 构造器。渲染层的属性、返回值和模板规则漏掉直接抛错，整文件文案豁免还会漏掉工具协议里的异常。",
+  "affected_population": [
+    "用英文生成、导入网页素材或导出 WebM 的创作者",
+    "依赖画布工具失败原因修正请求的模型"
+  ],
+  "scope_paths": [
+    "scripts/check-i18n-visible-text.mjs",
+    "src/ui/browser/dialog/useBrowserDialogActions.ts",
+    "src/ui/browser/overlay/BrowserAssetOverlayApp.tsx",
+    "src/workbench/capability/capabilityApplyHandler.ts",
+    "src/workbench/generationCanvas/agent/applyCanvasToolCall.ts",
+    "src/workbench/generationCanvas/agent/runDirectionPlanner.ts",
+    "src/workbench/generationCanvas/agent/shotVerify.ts",
+    "src/workbench/generationCanvas/agent/shotVerifyJudge.ts",
+    "src/workbench/generationCanvas/agent/storyboardLoopBudget.ts",
+    "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
+    "src/lib/removeBackground.ts",
+    "src/workbench/export/timelineWebmExport.ts",
+    "src/workbench/generationCanvas/adapters/persistNodeImage.ts",
+    "src/i18n/locales/browserAssets.ts",
+    "src/i18n/locales/generationCommon.ts",
+    "src/i18n/locales/runtime.ts",
+    "src/ui/browser/popover/browserAssetPopoverUtils.ts",
+    "electron/shared/observability/errorTaxonomyDomains.ts"
+  ],
+  "entry_points": [
+    "画布单节点和分组生成、出高清、浏览器导入和导出录制",
+    "画布工具调用、制作规划、校验与图片读取诊断"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "界面语言由仓内 i18n.t 和既有错误码投影负责，工具协议和测试文件约定均由仓库定义。删除校验会放行无效请求，新增错误机制会分散现有翻译责任。",
+  "invariants": [
+    "创作者要能在当前语言看清缺哪项输入，补齐后可以生成。工具模型要读到英文诊断和原有错误码。",
+    "复查两种语言的请求与分类、门岗正反夹具和全 src 扫描。预期漏拦和误拦均为零，任一非零重开。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "scripts/check-i18n-visible-text.mjs",
+    "tests": [
+      "scripts/check-i18n-visible-text.test.ts",
+      "src/workbench/generationCanvas/runner/catalogTaskActions.test.ts"
+    ]
+  },
+  "detected_by": "review",
+  "context": {
+    "kind": "not-context-related"
+  },
+  "recurrence_check_on": "2027-01-16",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "electron/shared/observability/errorTaxonomyDomains.ts",
+      "symbol": "DOMAIN_PROBLEM_CLASSES"
+    },
+    {
+      "kind": "read",
+      "path": "src/i18n/locales/browserAssets.ts",
+      "symbol": "zhBrowserAssets"
+    },
+    {
+      "kind": "read",
+      "path": "src/i18n/locales/generationCommon.ts",
+      "symbol": "zhGenerationCommon"
+    },
+    {
+      "kind": "read",
+      "path": "src/i18n/locales/runtime.ts",
+      "symbol": "zhRuntime"
+    },
+    {
+      "kind": "read",
+      "path": "src/i18n/resources.ts",
+      "symbol": "zhBrowserAssets"
+    },
+    {
+      "kind": "read",
+      "path": "src/i18n/resources.ts",
+      "symbol": "zhGenerationCommon"
+    },
+    {
+      "kind": "read",
+      "path": "src/i18n/resources.ts",
+      "symbol": "zhRuntime"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/browser/dialog/useBrowserDialogActions.ts",
+      "symbol": "requireImportedBrowserAsset"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/browser/overlay/BrowserAssetOverlayApp.tsx",
+      "symbol": "requireImportedBrowserAsset"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/browser/popover/useBrowserAssetCaptureImport.ts",
+      "symbol": "browserAssetImportErrorMessage"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
+      "symbol": "buildCatalogTaskRequest"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/imageActions.ts",
+      "symbol": "buildCatalogTaskRequest"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/videoActions.ts",
+      "symbol": "buildCatalogTaskRequest"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/spend/useNodePricePreview.ts",
+      "symbol": "buildCatalogTaskRequest"
+    },
+    {
+      "kind": "write",
+      "path": "src/lib/removeBackground.ts",
+      "symbol": "Error"
+    },
+    {
+      "kind": "write",
+      "path": "src/ui/browser/popover/browserAssetPopoverUtils.ts",
+      "symbol": "browserCaptureError"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/capability/capabilityApplyHandler.ts",
+      "symbol": "Error"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/export/timelineWebmExport.ts",
+      "symbol": "Error"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/adapters/persistNodeImage.ts",
+      "symbol": "Error"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/agent/applyCanvasToolCall.ts",
+      "symbol": "Error"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/agent/runDirectionPlanner.ts",
+      "symbol": "Error"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/agent/shotVerify.ts",
+      "symbol": "Error"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/agent/shotVerifyJudge.ts",
+      "symbol": "Error"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/agent/storyboardLoopBudget.ts",
+      "symbol": "Error"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
+      "symbol": "Error"
+    }
+  ],
+  "door_reduction": {
+    "before": 24,
+    "after": 25,
+    "why_not": "画布请求供图片、视频、批量提交与价格预览共用。失败来源各自构造诊断，三份词典各自校验双语形状。浏览器两个窗口改读同一导入校验，新增的错误码只在该校验处发出，失败卡仍经原有捕捞错误表翻译。"
+  },
+  "generality_proof": "在 TypeScript AST 上复用消息字面量提取，直抛、Object.assign 包装和 Promise 拒绝都检查 Error 的首参。普通文案扫描跳过的协议文件也受约束。",
+  "shared_boundaries": [
+    {
+      "path": "scripts/check-i18n-visible-text.mjs",
+      "symbol": "scanFile",
+      "responsibility": "生产渲染层 Error 消息不得写死中文，测试、开发实验室和 React Provider 断言除外。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
+      "symbol": "buildCatalogTaskRequest",
+      "responsibility": "预览、单发与批量提交按当前语言给出本地校验原因。"
+    },
+    {
+      "path": "src/ui/browser/popover/browserAssetPopoverUtils.ts",
+      "symbol": "requireImportedBrowserAsset",
+      "responsibility": "对话框和独立浮层共用网页导入校验。无法识别时用既有 captureError 携带 unrecognized-media，避免失败卡把本地异常正文归成通用重试。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
+      "entry_point": "buildCatalogTaskRequest",
+      "disposition": "enforced",
+      "evidence": "生成组缺提示词的原句在旧门岗返回 0，语言切换后仍抛中文。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/agent/applyCanvasToolCall.ts",
+      "entry_point": "applyCanvasToolCall",
+      "disposition": "enforced",
+      "evidence": "patch_shots 用 Object.assign 包装 Error 并保留 capability_target_stale，工具文件原先整份跳过。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/director/panels/CreationModeContext.ts",
+      "entry_point": "useCreationMode",
+      "disposition": "not-affected",
+      "evidence": "React 上下文缺失断言只供开发者定位组件装配错误。"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "不同入口直接构造 Error 即可绕开原有文案检查，新增入口也能复发。",
+    "same_class_scan": [
+      "git grep 在 0475b59fe 找到 41 处直接抛错，包含 15 处 devlab、5 处 testkit 与 1 处 Provider 断言。",
+      "扩大至 new Error 找到两处包装抛错和三处 Promise 拒绝，逐一核对消费方。"
+    ]
+  },
+  "prevention": {
+    "kind": "static-gate",
+    "poka_yoke_tier": "post-hoc-gate",
+    "why_not_impossible_by_construction": "原生 Error 接受任意字符串，翻译结果、工具协议与外部错误均是 string，TypeScript 无法在原生构造器上禁止中文硬编码。",
+    "enforcement_path": "scripts/check-i18n-visible-text.mjs",
+    "invariant": "渲染层生产代码中 Error 的消息字面量不写死中文。",
+    "failure_mode": "门岗列出文件、消息和 throw-error 并以非零状态退出。",
+    "exception_policy": "none",
+    "strategy": "沿用现有翻译与错误码，静态检查构造器首参，按用途隔离通用文案豁免和主进程基线。",
+    "artifacts": [
+      "scripts/check-i18n-visible-text.mjs"
+    ]
+  },
+  "regression_tests": [
+    "scripts/check-i18n-visible-text.test.ts",
+    "src/workbench/generationCanvas/runner/catalogTaskActions.test.ts",
+    "src/ui/browser/popover/browserAssetPopoverUtils.test.ts",
+    "src/workbench/observability/generationFailureSurfaces.test.tsx",
+    "src/workbench/generationCanvas/agent/applyCanvasToolCall.test.ts"
+  ],
+  "class_regression_tests": [
+    "scripts/check-i18n-visible-text.test.ts",
+    "src/workbench/generationCanvas/runner/catalogTaskActions.test.ts",
+    "src/ui/browser/popover/browserAssetPopoverUtils.test.ts",
+    "src/workbench/observability/generationFailureSurfaces.test.tsx",
+    "src/workbench/generationCanvas/agent/applyCanvasToolCall.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "src/ui/browser/dialog/useBrowserDialogActions.ts",
+      "src/ui/browser/overlay/BrowserAssetOverlayApp.tsx",
+      "src/workbench/capability/capabilityApplyHandler.ts",
+      "src/workbench/generationCanvas/agent/applyCanvasToolCall.ts",
+      "src/workbench/generationCanvas/agent/runDirectionPlanner.ts",
+      "src/workbench/generationCanvas/agent/shotVerify.ts",
+      "src/workbench/generationCanvas/agent/shotVerifyJudge.ts",
+      "src/workbench/generationCanvas/agent/storyboardLoopBudget.ts",
+      "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
+      "src/lib/removeBackground.ts",
+      "src/workbench/export/timelineWebmExport.ts",
+      "src/workbench/generationCanvas/adapters/persistNodeImage.ts"
+    ],
+    "rationale": "删除直接写入 Error 的中文消息，保留原有校验、错误码和调用路径。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "问题来自本地消息和扫描范围，无需变更依赖。",
+    "exit_criteria": []
+  },
+  "migration": "新失败按抛错时的语言生成，原有项目与历史记录不改写。",
+  "residual_risks": [
+    "静态规则不跨函数追踪动态消息或供应商返回的文本。"
+  ]
+}

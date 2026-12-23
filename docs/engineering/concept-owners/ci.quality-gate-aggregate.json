@@ -1,0 +1,26 @@
+{
+  "name": "Quality Gate 汇总与注解审计作业",
+  "subject": "ci.quality-gate-aggregate",
+  "lifecycle": "delivery",
+  "authority_kind": "decision",
+  "trust_domain": "tooling",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": ".github/workflows/quality-gate.yml",
+    "symbol": "quality"
+  },
+  "write_api": [
+    {
+      "path": ".github/workflows/quality-gate.yml",
+      "symbol": "quality"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "scripts/check-quality-gate-workflow.node-test.mjs",
+  "allowed_consumers": [
+    "scripts/check-quality-gate-workflow.node-test.mjs"
+  ],
+  "since": "2026-12-20",
+  "notes": "Quality Gate 汇总 job 在所有上游结束后运行，排除草稿和已取消运行，从 scope 精确产物下载审计输入并要求全部必需结果通过。同 docs/fixes/2026-12-20-h4c-ci-waste.root-cause.json。"
+}

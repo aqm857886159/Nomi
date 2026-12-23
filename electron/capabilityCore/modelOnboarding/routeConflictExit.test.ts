@@ -283,7 +283,7 @@ describe("a card naming several models", () => {
 
 describe("the guard rails on the exits", () => {
   it("removal is still the destructive tool with a fresh read in front of it", async () => {
-    expect(MCP_TOOL_RESOLVER.resolve("nomi_remove_provider")!.annotations).toEqual({ destructiveHint: true });
+    expect(MCP_TOOL_RESOLVER.resolve("nomi_remove_provider")!.annotations).toEqual({ destructiveHint: true, idempotentHint: false });
     seedConnection({ rows: [LEGACY_ROW] });
     const reply = await submit(correctCard());
     expect(reply.exits[0].steps.map((step: ExitStep) => step.tool)).toEqual(["nomi_read", "nomi_remove_provider", "nomi_model_setup"]);

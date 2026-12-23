@@ -45,6 +45,7 @@ function useSectionDefaultAspects(sections: readonly GenerationListSection[]): M
 export function GenerationListView(): JSX.Element {
   const { t } = useTranslation()
   const model = useGenerationListModel()
+  const reveal = useGenerationViewStore((state) => state.reveal)
   const inspectorKey = useGenerationViewStore((state) => state.inspectorKey)
   const setInspectorKey = useGenerationViewStore((state) => state.setInspectorKey)
   const setView = useGenerationViewStore((state) => state.setView)
@@ -112,6 +113,21 @@ export function GenerationListView(): JSX.Element {
     initialRect: { width: 1200, height: 800 },
     overscan: 4,
   })
+
+  // A section outside the virtual window has no DOM node to scroll into view.
+  React.useLayoutEffect(() => {
+    if (reveal?.view !== 'list' || !scrollRef.current) return
+    const index = rows.findIndex((row) => row.kind === 'header' && row.section.key === reveal.key)
+    if (index < 0) return
+    setCollapsed((current) => {
+      if (!current.has(reveal.key)) return current
+      const expanded = new Set(current)
+      expanded.delete(reveal.key)
+      return expanded
+    })
+    virtualizer.scrollToIndex(index, { align: 'start' })
+    useGenerationViewStore.setState({ reveal: null })
+  }, [reveal, rows, virtualizer])
 
   React.useEffect(() => {
     if (!focusNodeId) return

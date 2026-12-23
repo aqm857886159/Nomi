@@ -11,13 +11,14 @@
 //   node scripts/check-pr-judgement.mjs --stage=push    Quality Gate 的 Contracts（package.json 的 check:pr-judgement）：推送档
 //   node scripts/check-pr-judgement.mjs --stage=merge   「PR Body」检查（.github/workflows/pr-body.yml）：合并档，正文一改就重判
 //   node scripts/check-pr-judgement.mjs                 没写档位：CI 里按合并档；本机看 NOMI_PR_JUDGEMENT_STAGE（推送前钩子写 push）；本地无 PR 正文时跳过
+//   node scripts/check-pr-judgement.mjs --stage=merge --pr-number-pending
+//                                                       只给 pr:open create：PR 还没编号、账本填不了 fixedInPr，账本这一条按推送档判，其余照合并档
 //   node scripts/check-pr-judgement.mjs --gaps          体检：列出路由表里所有「工具还没建」的缺口
 //
 // 环境变量（给测试用）：PR_JUDGEMENT_BASE_REF 可信 base；PR_JUDGEMENT_REPO_ROOT 覆盖仓库根；PR_JUDGEMENT_CREATED_AT 覆盖 PR 创建时间；NOMI_PR_BODY 指定正文（见 prBody.mjs）。
 import { execFileSync } from 'node:child_process'
-import fs from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { ESCAPE_LEDGER_DIR, escapeIdOfPath, loadEscapeLedger } from './escape-ledger-lib.mjs'
 import { gitPaths } from './lib/gitPaths.mjs'
@@ -25,7 +26,7 @@ import { execGhReadSync } from './lib/transientRetry.mjs'
 import { resolvePullRequestBody } from './lib/prBody.mjs'
 import { evaluatePrBody, ledgerChanges, resolveJudgementStage, reviewedContracts, settledContracts } from './pr-body-criteria.mjs'
 import { knownScenarios, scenarioEntriesFromReader } from './perf-scenarios-lib.mjs'
-import { PRIOR_ART_THRESHOLD_DATE, evaluatePlans, evaluatePullRequest, scopePlansToChanged } from './prior-art-lib.mjs'
+import { evaluatePlans, evaluatePullRequest, referencedPlans, scopePlansToChanged } from './prior-art-lib.mjs'
 import { GENERATED_ALLOWLIST_FILE, checkGeneratedWeight, loadRoutingTable, ROUTING_FILE, toolGaps } from './pr-judgement-lib.mjs'
 import { pushApprovals, resolveEffectiveAllowlist } from './lib/coordApprovals.mjs'
 import defaultAllowlist from '../docs/engineering/generated-allowlist.json' with { type: 'json' }
@@ -51,30 +52,34 @@ function prCreatedAt() {
   } catch { return null }
 }
 
-function checkPriorArtAlongside({ base, files, body, show }) {
-  const planDir = path.join(repoRoot, 'docs', 'plan')
+export function checkPriorArtAlongside({ base, head = 'HEAD', files, body, show }) {
+  // 方案、登记表与 numstat 取同一对提交。未改登记表也要检查已有实现。
+  const changedPlans = new Set(files.filter((file) => file.status !== 'D' && file.path.startsWith('docs/plan/') && file.path.endsWith('.md')).map((file) => file.path))
   const plans = new Map()
-  const walk = (dir) => {
-    if (!fs.existsSync(dir)) return
-    for (const entry of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
-      const full = path.join(dir, entry.name)
-      if (entry.isDirectory()) walk(full)
-      else if (entry.name.endsWith('.md')) plans.set(path.relative(repoRoot, full).split(path.sep).join('/'), fs.readFileSync(full, 'utf8'))
+  for (const file of new Set([...changedPlans, ...referencedPlans(body)])) {
+    const markdown = show(head, file)
+    if (markdown !== null) plans.set(file, markdown)
+    else if (changedPlans.has(file)) return [`读不到改动的方案：${file}`]
+  }
+  const fileExists = (candidate) => show(head, candidate) !== null
+  const errors = evaluatePlans({ plans: scopePlansToChanged(plans, changedPlans), fileExists })
+  const registration = files.find((file) => file.path === SELF_WRITTEN_FILE)
+  const parseRegistry = (raw) => {
+    if (raw === null) return null
+    try {
+      const parsed = JSON.parse(raw)
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null
+    } catch {
+      return null
     }
   }
-  walk(planDir)
-  const changedPlans = new Set(files.filter((file) => file.status !== 'D' && file.path.startsWith('docs/plan/') && file.path.endsWith('.md')).map((file) => file.path))
-  const fileExists = (candidate) => fs.existsSync(path.join(repoRoot, candidate))
-  const errors = evaluatePlans({ plans: scopePlansToChanged(plans, changedPlans), threshold: PRIOR_ART_THRESHOLD_DATE, fileExists })
-  if (files.some((file) => file.path === SELF_WRITTEN_FILE)) {
-    let baseRegistry = {}
-    try { baseRegistry = JSON.parse(show(base, SELF_WRITTEN_FILE) ?? '{}') } catch { /* base 无登记表 */ }
-    let headRegistry = null
-    try { headRegistry = JSON.parse(fs.readFileSync(path.join(repoRoot, SELF_WRITTEN_FILE), 'utf8')) } catch { /* 读不到 */ }
-    if (headRegistry) {
-      const changes = registryChanges(baseRegistry, headRegistry)
-      if (changes.changed) errors.push(...evaluatePullRequest({ body, registryChanged: true, plans, fileExists }))
-    }
+  const registry = parseRegistry(show(head, SELF_WRITTEN_FILE))
+  const baseRegistry = registration ? parseRegistry(show(base, SELF_WRITTEN_FILE)) : registry
+  if (!registry || (registration && registration.status !== 'A' && !baseRegistry)) {
+    errors.push(`读不到 ${SELF_WRITTEN_FILE}，无法判定通用代码范围`)
+  } else {
+    const registryChanged = registration && registryChanges(baseRegistry, registry).changed
+    errors.push(...evaluatePullRequest({ body, files, registry, baseRegistry, registryChanged, plans, fileExists }))
   }
   return errors
 }
@@ -88,6 +93,7 @@ function main() {
   }
   // 档位先定（写错的 --stage 当场报错，不等取到正文才发现）
   const stage = resolveJudgementStage(process.env, process.argv.slice(2))
+  const numberPending = process.argv.includes('--pr-number-pending')
   const parseAllowlist = (raw) => {
     if (raw === null) return null
     try { return JSON.parse(raw) } catch { return 'invalid-json' }
@@ -131,7 +137,7 @@ function main() {
     console.error(`✖ 拿不到 base 上的路由政策表（${ROUTING_FILE}），无法判——不拿 PR 头上的版本顶替`)
     return 1
   }
-  const { files, addedByFile, packageRemovedLines } = prChanges({ git, base, head: 'HEAD', contentScope: policyTable.abortSignal?.scope })
+  const { files, addedByFile, removedByFile } = prChanges({ git, base, head: 'HEAD', contentScope: policyTable.abortSignal?.scope })
   // 逃逸账本一条一个文件：条目被删 = 条目文件在 base 有、HEAD 没有；转 fixed 看两版（同一份 ledgerChanges）。
   const ledger = { transitions: [], ids: [], removed: [], settledContracts: [], preparedContracts: [] }
   if (files.some((file) => escapeIdOfPath(file.path))) {
@@ -139,7 +145,7 @@ function main() {
     ledger.transitions = changes.transitions
     ledger.removed = changes.removed
     ledger.ids = gitPaths(['ls-tree', '--name-only', 'HEAD', `${ESCAPE_LEDGER_DIR}/`], { cwd: repoRoot }).map((name) => escapeIdOfPath(name)).filter(Boolean)
-    if (stage === 'push') ledger.preparedContracts = reviewedContracts(files, (file) => show('HEAD', file), {
+    if (stage === 'push' || numberPending) ledger.preparedContracts = reviewedContracts(files, (file) => show('HEAD', file), {
       hasCommit: (commit) => { try { git(['cat-file', '-e', `${commit}^{commit}`]); git(['merge-base', '--is-ancestor', commit, 'HEAD']); return true } catch { return false } },
     })
   }
@@ -154,6 +160,10 @@ function main() {
   if (contracts.some((contract) => !contract.added && ['user', 'post-release'].includes(contract.detected_by)) && ledger.transitions.length === 0) {
     try { ledger.settledContracts = settledContracts(loadEscapeLedger(repoRoot, { ref: base })) } catch { /* 取不到 = 不当已结账（fail-closed） */ }
   }
+  // 还没编号时 fixed 写不出来：推送档准许待结账的那几份新增合同（同一个 reviewedContracts），这一次合并档不向它们要 fixed。
+  const awaitingNumber = numberPending && ledger.transitions.length === 0
+    ? contracts.filter((contract) => contract.added && ledger.preparedContracts.includes(contract.file))
+    : []
   // 性能场景 id：基线登记表（base 版本）∪ 本 PR 新增 / 改动的场景文件（HEAD 版本）；与合并前扫描同一个 knownScenarios（G-perfreg）
   const scenarioRe = /^tests\/perf\/scenarios\/[^/]+\.json$/
   const baseScenarioNames = gitPaths(['ls-tree', '--name-only', base, 'tests/perf/scenarios/'], { cwd: repoRoot }).filter((file) => scenarioRe.test(file)).map((file) => file.split('/').pop())
@@ -167,11 +177,12 @@ function main() {
   const headAllowlist = touchedAllowlist
     ? (files.find((file) => file.path === GENERATED_ALLOWLIST_FILE)?.status === 'D' ? 'deleted' : parseAllowlist(show('HEAD', GENERATED_ALLOWLIST_FILE)))
     : undefined
-  const result = evaluatePrBody({ body: pr.body, files, baseAllowlist, headAllowlist, addedByFile, packageRemovedLines, contracts, ledger, createdAt: prCreatedAt(), stage, scenarios, table: policyTable })
+  const result = evaluatePrBody({ body: pr.body, files, baseAllowlist, headAllowlist, addedByFile, removedByFile, contracts: contracts.filter((contract) => !awaitingNumber.includes(contract)), ledger, createdAt: prCreatedAt(), stage, scenarios, table: policyTable })
   const priorArtErrors = checkPriorArtAlongside({ base, files, body: pr.body, show })
   const categories = result.judgement.inferred.categories.map((category) => category.label)
   console.log(`PR 正文判据（${stage === 'merge' ? '合并档' : '推送档'}，正文取自 ${pr.source}）：路径推出的类别 = ${categories.length ? categories.join('、') : '（无）'}`)
   for (const line of result.lines) console.log(line)
+  if (awaitingNumber.length > 0) console.log(`⚠ 账本待结账（${awaitingNumber.map((contract) => contract.file).join('、')}）：拿到 PR 号后把条目改成 fixed 并填 fixedInPr，否则「PR Body」检查与合并前扫描判红`)
   if (priorArtErrors.length > 0) {
     for (const error of priorArtErrors) console.log(`✖ 先查别人：${error}`)
   }
@@ -187,4 +198,4 @@ function main() {
   return 0
 }
 
-process.exitCode = main()
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) process.exitCode = main()

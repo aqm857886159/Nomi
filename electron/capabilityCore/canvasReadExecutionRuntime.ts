@@ -36,7 +36,7 @@ export async function resolveProductionCanvasReadProjectIdentity(
   return identity;
 }
 
-export const productionDiskCanvasReadPortDeps: DiskCanvasReadPortDeps = Object.freeze({
+const productionDiskCanvasReadPortDeps: DiskCanvasReadPortDeps = Object.freeze({
   resolveProjectIdentity: resolveProductionCanvasReadProjectIdentity,
   readCanvas(projectId: string): unknown {
     const project = readWorkspaceProject(projectId, getWorkspaceRepositoryDeps());

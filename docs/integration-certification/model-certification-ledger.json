@@ -551,6 +551,24 @@
       "status": "blocked"
     },
     {
+      "id": "apimart/audio/seed-audio-1-5-generate",
+      "vendorKey": "apimart",
+      "modelKey": "seed-audio-1.5",
+      "archetypeId": "seed-audio-1.5",
+      "modeId": "generate",
+      "mappingId": "seed-apimart-seed-audio-1-5-generate",
+      "coveredMappingIds": ["seed-apimart-seed-audio-1-5-separate", "seed-apimart-seed-audio-1-5-dubbing"],
+      "contractPath": "electron/catalog/apimartAudios.ts",
+      "archetypePath": "electron/shared/modelArchetypes/seedAudio15.ts",
+      "official": [
+        {"url": "https://docs.apimart.ai/en/api-reference/audios/seed-audio-1-5/generation", "checkedAt": "2026-12-14"},
+        {"url": "https://docs.apimart.ai/en/api-reference/audios/seed-audio-1-5/voices", "checkedAt": "2026-12-14"}
+      ],
+      "evidence": {"static": "passed", "loopback": "not-run", "failureMatrix": "not-run", "mcpDryRun": "not-run"},
+      "live": {"status": "blocked", "blocker": "Repository owner has not authorized a paid generation, so this mapping has no production receipt."},
+      "status": "blocked"
+    },
+    {
       "id": "runway/gen4.5/t2v",
       "vendorKey": "runway",
       "modelKey": "gen4.5",

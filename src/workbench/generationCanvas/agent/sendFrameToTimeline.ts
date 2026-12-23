@@ -23,7 +23,7 @@ export type SendFrameToTimelineResult =
   | { ok: true; placed: number; skipped: number; outcome: BatchAdoptionResult }
 
 /** 框里的成员 + 各自占的地方（排序要位置，所以在这里一次取全）。 */
-export function readFrameTimelineMembers(groupId: string): FrameTimelineMember[] | null {
+function readFrameTimelineMembers(groupId: string): FrameTimelineMember[] | null {
   const state = useGenerationCanvasStore.getState()
   const group = state.groups.find((candidate) => candidate.id === groupId)
   if (!group) return null

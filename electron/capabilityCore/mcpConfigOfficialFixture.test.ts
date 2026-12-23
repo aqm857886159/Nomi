@@ -10,6 +10,7 @@
 // 形状比官方样例简单得多（没有 args 数组、没有 npx 这类真实字段）。
 //
 // 门岗 `pnpm run check:standard-formats` 要求登记表里每份夹具都有测试引用它；本文件是 mcp-servers-config 那份的引用方。
+import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -25,8 +26,8 @@ vi.mock('node:os', async (importOriginal) => {
   return { ...actual, default: { ...actual, homedir: () => homeDir }, homedir: () => homeDir }
 })
 
-import { installMcp, uninstallMcp } from './mcpConfig'
-import { CAPABILITY_DIR_ENV, ensureToken } from './security'
+import { buildMcpOnboarding, installMcp, mcpServerEntry, uninstallMcp } from './mcpConfig'
+import { CAPABILITY_DIR_ENV, CODEX_WRITES_PROOF_ENV, ensureToken, readToken, verifyMcpClient } from './security'
 
 const FIXTURE = 'tests/fixtures/standard-formats/mcp/.mcp.json'
 const officialConfig = fs.readFileSync(path.resolve(process.cwd(), FIXTURE), 'utf8')
@@ -71,5 +72,60 @@ describe('MCP 官方配置样例（R31 夹具对账）', () => {
     const after = JSON.parse(fs.readFileSync(cursorPath, 'utf8'))
     expect(after.mcpServers.nomi).toBeUndefined()
     expect(after.mcpServers.filesystem).toEqual(officialFilesystemEntry)
+  })
+})
+
+// 不调用或改写开发者的宿主。用 shell 函数接收 argv，确保特殊字符只作为数据到达客户端。
+const runtime = {
+  appCommand: "/opt/视频 & Nomi's App",
+  appArgs: ['--profile', "a=b & c#d ' $HOME", 'a "quote"'],
+  launcherCommand: "/opt/O'Brien & Nomi/Helper",
+  launcherScript: '/opt/脚本/$(printf injected); `printf oops` #.js',
+  settingsDir: "/opt/设置 ' &?+#% = $HOME",
+}
+
+describe('official MCP manual onboarding', () => {
+  it.skipIf(process.platform === 'win32').each(['claude', 'codex'] as const)('round-trips %s argv through a POSIX shell', client => {
+    const command = buildMcpOnboarding(runtime).onboarding![client]
+    const entry = mcpServerEntry(client, runtime)
+    const args = execFileSync('/bin/sh', ['-c', `${client}() { printf '%s\\0' "$@"; }\n${command}`],
+      { encoding: 'utf8', env: { PATH: '', HOME: '/fake/home' } }).split('\0').slice(0, -1)
+    const env = Object.entries(entry.env).map(([key, value]) => `${key}=${value}`)
+    expect(args).toEqual([
+      'mcp', 'add',
+      ...(client === 'claude'
+        ? ['--scope', 'user', '--env', ...env, '--transport', 'stdio', 'nomi']
+        : ['nomi', ...env.flatMap(pair => ['--env', pair])]),
+      '--', entry.command, ...entry.args,
+    ])
+  })
+
+  it('decodes the exact Cursor base64 and VS Code named server JSON, including unicode and reserved characters', () => {
+    const { cursor, vscode } = buildMcpOnboarding(runtime).onboarding!
+    const url = new URL(cursor)
+    expect(url.protocol).toBe('cursor:')
+    expect(url.host).toBe('anysphere.cursor-deeplink')
+    expect(url.pathname).toBe('/mcp/install')
+    expect([...url.searchParams.keys()]).toEqual(['name', 'config'])
+    expect(url.searchParams.get('name')).toBe('nomi')
+    expect(url.hash).toBe('')
+    const decoded = JSON.parse(Buffer.from(url.searchParams.get('config')!, 'base64').toString('utf8'))
+    expect(decoded).toEqual(mcpServerEntry('cursor', runtime))
+    expect(vscode).toMatch(/^vscode:mcp\/install\?%7B[^#&?]+$/)
+    expect(JSON.parse(decodeURIComponent(vscode.split('?')[1]))).toEqual({
+      name: 'nomi', type: 'stdio', ...mcpServerEntry('vscode', runtime),
+    })
+  })
+
+  it('binds every export to a distinct proof and only delegates writes to Codex', () => {
+    const { servers } = buildMcpOnboarding(runtime)
+    for (const [client, { env }] of Object.entries(servers)) {
+      expect(env.NOMI_MCP_CLIENT).toBe(client)
+      expect(CODEX_WRITES_PROOF_ENV in env).toBe(client === 'codex')
+      expect(JSON.stringify(env)).not.toContain(readToken()!)
+      for (const key of [...Object.keys(servers), 'generic']) {
+        expect(verifyMcpClient(key, env.NOMI_MCP_CLIENT_PROOF)).toBe(key === client ? client : null)
+      }
+    }
   })
 })

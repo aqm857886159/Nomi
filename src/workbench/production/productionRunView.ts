@@ -17,7 +17,7 @@ export type ProductionRunTone = 'working' | 'attention' | 'danger' | 'success' |
 /** 门类：决定文案与「在哪决定」。方向/样片/形象检查点不花钱，预算/导出才是钱与不可逆。 */
 export type ProductionGateKind = 'direction' | 'sample' | 'shot' | 'checkpoint' | 'contract' | 'export' | 'stage'
 /** 决定的家：origin=发起端（CLI）主决策、Nomi 只指路兜底；nomi=用户自主发起，门在 Nomi 是主路径。 */
-export type ProductionDecisionHome = 'origin' | 'nomi'
+type ProductionDecisionHome = 'origin' | 'nomi'
 
 /** gateId/scope → 门类（gateId 前缀是 driver 侧的既有约定，scope 兜底）。 */
 export function gateKindOf(gate: { gateId: string; scope: string }): ProductionGateKind {
@@ -32,7 +32,7 @@ export function gateKindOf(gate: { gateId: string; scope: string }): ProductionG
 }
 export type ProductionRunPrimaryAction = 'open-stage' | 'open-gate' | 'review-script' | 'review-storyboard' | 'reconcile' | 'release-unknown' | 'retry-retrieval' | 'review-rough-cut' | 'open-export' | 'resume-run' | null
 /** A4 情境控制（§1.5 L2：进行中才出现，不占常驻预算）。 */
-export type ProductionRunControl = 'pause' | 'cancel'
+type ProductionRunControl = 'pause' | 'cancel'
 
 export type ProductionRunView = {
   /**

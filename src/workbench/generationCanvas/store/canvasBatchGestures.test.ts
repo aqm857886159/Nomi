@@ -79,3 +79,35 @@ it('Alt copies preserve the current paste grouping rule and internal edges witho
   state().undo()
   expect(state().readDocumentSnapshot()).toEqual(before)
 })
+
+it('addNodes adds 40 nodes in one atomic batch with incrementing shotIndex, preserved meta, one subscriber fire, one persist bump, and one undo', () => {
+  const before = state().readDocumentSnapshot()
+  const beforeRevision = state().persistRevision
+  let notifications = 0
+  const unsubscribe = useGenerationCanvasStore.subscribe(() => { notifications += 1 })
+  const batch = Array.from({ length: 40 }, (_, i) => ({
+    kind: 'video' as const,
+    categoryId: 'shots' as const,
+    title: `Shot ${i + 1}`,
+    prompt: `Prompt ${i + 1}`,
+    position: { x: 100 + (i % 5) * 320, y: 100 + Math.floor(i / 5) * 240 },
+    exactPosition: true,
+    meta: { modelKey: 'seedance-2', productionShotId: `shot-${i + 1}` },
+  }))
+  const created = state().addNodes(batch)
+  unsubscribe()
+
+  expect(created).toHaveLength(40)
+  expect(state().nodes).toHaveLength(before.nodes.length + 40)
+  expect(notifications).toBe(1)
+  expect(state().persistRevision).toBe(beforeRevision + 1)
+  const indexes = created.map((node) => node.shotIndex)
+  expect(new Set(indexes).size).toBe(40)
+  for (let i = 1; i < indexes.length; i++) expect(indexes[i]!).toBe(indexes[i - 1]! + 1)
+  expect(created[0]?.meta).toMatchObject({ modelKey: 'seedance-2', productionShotId: 'shot-1' })
+  expect(created[39]?.meta).toMatchObject({ modelKey: 'seedance-2', productionShotId: 'shot-40' })
+  expect(state().selectedNodeIds).toEqual([created[39]!.id])
+
+  state().undo()
+  expect(state().readDocumentSnapshot()).toEqual(before)
+})

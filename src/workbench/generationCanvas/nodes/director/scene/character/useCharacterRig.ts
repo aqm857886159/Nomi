@@ -40,7 +40,7 @@ import {
 import { createCharacterPoseContext, poseCharacterFrame } from './characterPosePipeline'
 import { preloadPoseClips } from './poseClipLibrary'
 
-export type IkDrag = { key: IkHandleKey; target: THREE.Vector3 }
+type IkDrag = { key: IkHandleKey; target: THREE.Vector3 }
 /** 拖骨盆时两脚钉在原地：世界位置 + 世界朝向 */
 type PinnedFoot = { position: THREE.Vector3; quaternion: THREE.Quaternion }
 

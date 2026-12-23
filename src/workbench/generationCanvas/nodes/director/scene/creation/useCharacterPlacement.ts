@@ -13,10 +13,10 @@ import { RAD_TO_DEG } from '../../model/vec3'
 import { frameTransform, invertFrame, localFrame, multiplyFrames, sceneFrame } from '../../model/sceneObjectGraph'
 import { useViewportApi } from '../ViewportApiContext'
 
-export type PlacementGender = CharacterGender
+type PlacementGender = CharacterGender
 
 /** 缇や紬鏀剧疆锛氳惤鐐瑰寤轰竴涓兢浼楃粍锛堝弬鏁版潵鑷€岋紜鈫掕鑹测啋缇や紬銆嶆诞灞傦級 */
-export type CrowdPlacementSpec = Pick<CrowdSpec, 'rows' | 'cols' | 'spacing' | 'actionId'>
+type CrowdPlacementSpec = Pick<CrowdSpec, 'rows' | 'cols' | 'spacing' | 'actionId'>
 
 export type PlacementGhostState = {
   visible: boolean

@@ -1,4 +1,4 @@
-// 「这个 PR 改了什么」的本地 git 取法（2026-10-24）：对 base..head 做 diff，文件表、逐文件新增行、package.json 被删行都从这一处出。
+// 「这个 PR 改了什么」的本地 git 取法（2026-10-24）：对 base..head 做 diff，文件表、逐文件新增行 / 删除行都从这一处出，diff 两侧的解析也在这里。
 // 合并前扫描（scripts/merge-preflight.mjs）用它：base = merge-base(基线分支末端, PR head)，head = fetch 到的 PR head。
 // 推送前 / CI（scripts/check-pr-judgement.mjs）和合并前扫描调同一个函数，保持同一口径。
 //
@@ -20,7 +20,27 @@
 //   --diff-algorithm=myers           diff.algorithm；
 //   --ignore-submodules=none --submodule=short   diff.ignoreSubmodules / diff.submodule；
 //   -c core.quotePath=false          非 ASCII 路径在 diff 头里被转成八进制，对不上文件表（文件表用 -z，本来就不转义）。
-import { addedLinesByFile, isGeneratedArtifact } from '../pr-judgement-lib.mjs'
+import { isGeneratedArtifact } from '../pr-judgement-lib.mjs'
+import { countTextLines } from './gitPaths.mjs'
+
+/** unified diff 文本 → Map(文件路径 → 该文件一侧的行文本，行首保留 diff 的「+」或「-」)。新增、删除两侧共用这一份解析。 */
+function diffSideByFile(diffText, mark) {
+  const header = mark.repeat(3)
+  const out = new Map()
+  for (const block of String(diffText || '').split(/^diff --git /m).slice(1)) {
+    const lines = block.split(/\r?\n/)
+    const paths = /^a\/(.+?) b\/(.+)$/.exec(lines[0] ?? '')
+    if (!paths) continue
+    out.set(paths[2], lines.filter((line) => line.startsWith(mark) && !line.startsWith(header)).join('\n'))
+  }
+  return out
+}
+
+/** unified diff 文本 → Map(文件路径 → 该文件的新增行文本)。AbortController 这类「看内容」的判据要按文件排除测试，不能整个 diff 一起扫。 */
+export const addedLinesByFile = (diffText) => diffSideByFile(diffText, '+')
+
+/** unified diff 文本 → Map(文件路径 → 该文件的删除行文本)。模型接入矩阵拿它和新增行对账：搬家、收窄 re-export 两边相抵，不算新增能力；package.json 被删的门岗命令也从这里取。 */
+export const removedLinesByFile = (diffText) => diffSideByFile(diffText, '-')
 
 export const PINNED_DIFF_ARGS = Object.freeze([
   '--no-color', '--no-ext-diff', '--no-textconv', '--no-renames', '--no-relative',
@@ -33,11 +53,10 @@ const SINGLE_STATUS = /^[ADMTUX]$/
 
 /**
  * git(args) → 标准输出（失败抛错）。base / head：提交号或引用。
- * 返回 { files: [{ path, status, additions, binary }]（status 是 git 的一个字母：A 新增 / D 删除 / M 修改 / T 类型变了），
- *        addedByFile: Map(路径 → 该文件的新增行), packageRemovedLines: package.json 被删的行（去掉 diff 的「-」前缀） }。
+ * 返回 { files: [{ path, status, additions, deletions, binary }]（status 是 git 的一个字母：A 新增 / D 删除 / M 修改 / T 类型变了），
+ *        addedByFile: Map(路径 → 该文件的新增行), removedByFile: Map(路径 → 该文件的删除行，package.json 被删的门岗命令也从这里取) }。
  */
 const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904'
-const countTextLines = (text) => (!text ? 0 : text.split('\n').length - (text.endsWith('\n') ? 1 : 0))
 
 export function prChanges({ git, base, head, contentScope }) {
   const diff = (args, paths = []) => git([
@@ -53,7 +72,8 @@ export function prChanges({ git, base, head, contentScope }) {
   for (const record of diff(['--numstat', '-z']).split('\0').filter(Boolean)) {
     const row = /^(\d+|-)\t(\d+|-)\t(.+)$/s.exec(record)
     if (!row || (row[1] === '-') !== (row[2] === '-')) throw new Error('git diff --numstat 输出无效')
-    stats.set(row[3], { additions: row[1] === '-' ? 0 : Number(row[1]), binary: row[1] === '-' })
+    const binary = row[1] === '-'
+    stats.set(row[3], { additions: binary ? 0 : Number(row[1]), deletions: binary ? 0 : Number(row[2]), binary })
   }
   const files = []
   for (let i = 0; i < records.length; i += 2) {
@@ -61,7 +81,7 @@ export function prChanges({ git, base, head, contentScope }) {
     if (!SINGLE_STATUS.test(status)) throw new Error(`git diff --name-status 出了预料之外的状态「${status}」（${records[i + 1]}）：格式没钉住，不拿错位的文件表去判`)
     const name = records[i + 1]
     if (!stats.has(name)) throw new Error(`git diff --numstat 缺少 ${name}`)
-    let { additions, binary } = stats.get(name)
+    let { additions, deletions, binary } = stats.get(name)
     // 防 .git/info/attributes 把文本机器产出标成 -diff：若候选机器产出被标 binary，核对真实 blob 前 8000 字节是否真含 NUL
     if (binary && status !== 'D' && isGeneratedArtifact(name.replaceAll('\\', '/'))) {
       const headBlob = git(['cat-file', 'blob', `${head}:${name}`])
@@ -71,11 +91,13 @@ export function prChanges({ git, base, head, contentScope }) {
         else {
           let baseBlob
           try { baseBlob = git(['cat-file', 'blob', `${base}:${name}`]) } catch { baseBlob = '' }
-          additions = Math.max(0, countTextLines(headBlob) - countTextLines(baseBlob))
+          const delta = countTextLines(headBlob) - countTextLines(baseBlob)
+          additions = Math.max(0, delta)
+          deletions = Math.max(0, -delta)
         }
       }
     }
-    files.push({ path: name, status, additions, binary })
+    files.push({ path: name, status, additions, deletions, binary })
   }
   // 正文门岗只有路由表指定的内容和 package.json 删行需要补丁；大的报告只读取计数。
   // 不传范围的调用者仍取得完整补丁。按批传 literal pathspec，路径中的 glob 也按字面匹配。
@@ -88,10 +110,5 @@ export function prChanges({ git, base, head, contentScope }) {
     patches.push(diff(['-U0']))
   }
   const patch = patches.join('')
-  const packageBlock = patch.split(/^diff --git /m).find((block) => block.startsWith('a/package.json b/package.json')) ?? ''
-  return {
-    files,
-    addedByFile: addedLinesByFile(patch),
-    packageRemovedLines: packageBlock.split('\n').filter((line) => line.startsWith('-') && !line.startsWith('---')).map((line) => line.slice(1)),
-  }
+  return { files, addedByFile: addedLinesByFile(patch), removedByFile: removedLinesByFile(patch) }
 }

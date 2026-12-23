@@ -1,16 +1,16 @@
 import type { CanvasGestureScheme } from '../../../utils/canvasGesturePreference'
 import { platformAltGlyph, platformAltKey, platformModifier, platformShiftKey } from '../../../design/platformShortcut'
 
-export type CanvasControlsHelpSectionId = 'selection' | 'pan' | 'zoom' | 'create' | 'node'
+type CanvasControlsHelpSectionId = 'selection' | 'pan' | 'zoom' | 'create' | 'node'
 
-export type CanvasControlsHelpRow = {
+type CanvasControlsHelpRow = {
   shortcutKey: string
   actionKey: string
   shortcutValues?: CanvasShortcutGlyphs
 }
 
 /** 修饰键字形：全部从 `design/platformShortcut` 按平台派生，文案里不写字面量 ⌘ / ⌥ / ⇧。 */
-export type CanvasShortcutGlyphs = {
+type CanvasShortcutGlyphs = {
   mod: '⌘' | 'Ctrl'
   /** 拖动类手势用的全称（Mac 键帽印「⌥ Option」）。 */
   alt: '⌥ Option' | 'Alt'

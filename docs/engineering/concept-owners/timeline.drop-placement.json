@@ -1,0 +1,23 @@
+{
+  "name": "预览页时间轴拖动落位（空位原样放下，压到别的片段或越过片尾 = 按序插入并紧排）",
+  "subject": "timeline.drop-placement",
+  "lifecycle": "project-data",
+  "authority_kind": "decision",
+  "trust_domain": "renderer",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "src/workbench/timeline/kernel/timelineInsertInOrder.ts",
+    "symbol": "insertInOrder"
+  },
+  "write_api": [
+    {
+      "path": "src/workbench/timeline/kernel/timelineInsertInOrder.ts",
+      "symbol": "insertInOrder"
+    }
+  ],
+  "forbidden_derivations": [],
+  "allowed_consumers": [],
+  "since": "2026-12-16",
+  "notes": "合同 docs/fixes/2026-12-16-timeline-drag-stuck.root-cause.json：拖动落位只有这一条规则，只组合内核公开的 move / remove(ripple) / ripple；界面手势与 workbenchStore.dragTimelineClipTo 只读它的结果，不再自己找最近空位。"
+}

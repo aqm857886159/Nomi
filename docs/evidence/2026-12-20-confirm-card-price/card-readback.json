@@ -1,0 +1,19 @@
+{
+  "how": "node tests/ux/ui.mjs up --vendor fake-apimart（隔离资料、内置 APIMart 目录、回环假服务）；画布建组后点组工具条「生成整组」/ 列表分区头「生成全部」，用 ui.mjs read 读 [role=dialog] [data-batch-plan-cost] 的文字与 [data-spend-confirm-action=confirm] 的 disabled；全程没点「生成」，假服务只收到 GET（/models、/v1/models、/v1/user/balance）",
+  "head": "4faaddaaf",
+  "nodes": "两个图片节点（自动 · GPT Image 2.6 Sunburst、Seedream 4.5：发送键都是价未知；Seedream 4.5 悬停读到原因 not-listed，Sunburst 的原因没读）+ 两个视频节点（自动 · Seedance 2.5 · 5s：发送键 ≈10.8）",
+  "zh": [
+    { "shot": "zh-all-unknown.png", "rows": "2 张图全勾", "cost": "价未知", "generateDisabled": false },
+    { "shot": "zh-mixed-unknown.png", "rows": "4 行全勾", "cost": "预估：≥21.6 其中 2 项价未知，未计入", "generateDisabled": false },
+    { "shot": "zh-priced.png", "rows": "勾掉 2 张图", "cost": "预估：≈21.6", "generateDisabled": false },
+    { "rows": "再勾掉 1 条视频", "cost": "预估：≈10.8", "generateDisabled": false },
+    { "shot": "zh-none-ticked.png", "rows": "全勾掉", "cost": null, "generateDisabled": true },
+    { "shot": "zh-list-section.png", "entry": "列表分区头「生成全部」", "rows": "4 行全勾", "cost": "预估：≥21.6 其中 2 项价未知，未计入", "generateDisabled": false }
+  ],
+  "en": [
+    { "shot": "en-mixed-unknown.png", "rows": "all 4 ticked", "cost": "Estimate: ≥21.6 · 2 with no estimate, not included", "generateDisabled": false },
+    { "shot": "en-priced.png", "rows": "2 images unticked", "cost": "Estimate: ≈21.6", "generateDisabled": false },
+    { "shot": "en-none-ticked.png", "rows": "none ticked", "cost": null, "generateDisabled": true },
+    { "shot": "en-700-all-unknown.png", "window": "700x720", "rows": "2 images ticked", "cost": "No estimate", "generateDisabled": false }
+  ]
+}

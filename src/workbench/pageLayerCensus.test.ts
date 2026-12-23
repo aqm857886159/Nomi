@@ -4,7 +4,7 @@
 // 那一类的根：全屏编辑器 / 查看器图方便 `createPortal(…, document.body)`，于是它们自己算「我占窗口哪一块」（右边留多少、顶偏移）、
 // 靠节点本地 state 管「什么时候消失」——外壳一变（10-08 Agent 三形态）就错位，切页就出不去。
 // 门岗此前只认字面量 `fixed inset-0`（windowChrome.test.ts），`fixed inset-x-0 bottom-0` 漏网，左 / 右 / 下三边和生命周期没人守。
-// 这里换成按机制判：**`src/workbench` 里每一个挂到 document.body 的 portal（createPortal(…, document.body) 与 <BodyPortal>）都要登记归属和生命周期**，
+// 这里换成按机制判：**`src/workbench` 里每一个挂到 document.body 的 portal（createPortal(…, document.body)、<BodyPortal> 与 <FloatingPortal>）都要登记归属和生命周期**，
 // 没登记就红；登记里多出来的（那个文件已经不是 body portal）也红。归属只有三种：
 //   · shell-modal：外壳级模态 / 灯箱 / 全局对话框——不属于任何一页，层级走 NOMI_OVERLAY_Z_INDEX 刻度；
 //   · anchored：锚在触发器上的菜单 / 提示 / 参数面板——不是一层，跟触发它的状态走；
@@ -27,11 +27,15 @@ const WORKBENCH = new URL('./', import.meta.url)
 type BodyPortalOwner = 'shell-modal' | 'anchored'
 type BodyPortalEntry = { owner: BodyPortalOwner; count: number; lifecycle: string }
 
-/** 挂到 document.body 的 portal（含 <BodyPortal>），按文件登记；count = 该文件里这类 portal 的处数。 */
+/** 挂到 document.body 的 portal（含 <BodyPortal> 和 <FloatingPortal>），按文件登记；count = 该文件里这类 portal 的处数。 */
 const BODY_PORTALS: Readonly<Record<string, BodyPortalEntry>> = {
   'src/workbench/assets/AssetPreviewDialog.tsx': {
     owner: 'shell-modal', count: 1,
     lifecycle: '素材库双击放大预览（全屏 lightbox，applicationModal 档，从顶栏下沿起画）。素材库在左栏抽屉里、跨创作 / 生成 / 预览三页，所以必须在 body；开关是调用方的本地 state，点背景 / ✕ / Esc 关，随调用方卸载（切项目）一起没。',
+  },
+  'src/workbench/assets/PromptSuggestionPanel.tsx': {
+    owner: 'anchored', count: 1,
+    lifecycle: '提示词编辑器的 / 和 @ 候选跟随光标，匹配时打开，选中、外点或 Esc 结束匹配，随编辑器卸载。',
   },
   'src/workbench/assets/AssetTile.tsx': {
     owner: 'anchored', count: 2,
@@ -51,7 +55,7 @@ const BODY_PORTALS: Readonly<Record<string, BodyPortalEntry>> = {
   },
   'src/workbench/generationCanvas/nodes/director/panels/Popover.tsx': {
     owner: 'anchored', count: 1,
-    lifecycle: '导演台浮层原语（BodyPortal + fixed，popover 档）：外点关闭、捕获期 Esc 关闭；用户要切页必须先点顶栏，那一下就是浮层的外点，浮层先收掉。',
+    lifecycle: '导演台浮层（FloatingPortal + fixed，popover 档）：调用方控制开关，外点或 Esc 逐层关闭，页格隐藏时卸载面板并停用 useDismiss。',
   },
 }
 
@@ -112,13 +116,14 @@ const calleeName = (call: ts.CallExpression): string | null => {
   return null
 }
 
-/** 每个文件里挂到 document.body 的 portal 处数：`createPortal(x, document.body)` 与 JSX `<BodyPortal>`。 */
+/** 每个文件里挂到 document.body 的 portal 处数：`createPortal(x, document.body)` 与 JSX `<BodyPortal>` / `<FloatingPortal>`。 */
 function bodyPortalCounts(sources: readonly SourceFileEntry[]): Record<string, number> {
   const counts: Record<string, number> = {}
   for (const { rel, source } of sources) {
     visit(source, (node) => {
       const isCreatePortalToBody = ts.isCallExpression(node) && calleeName(node) === 'createPortal' && node.arguments[1]?.getText(source) === 'document.body'
-      const isBodyPortalElement = (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) && node.tagName.getText(source) === 'BodyPortal'
+      const isBodyPortalElement = (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node))
+        && ['BodyPortal', 'FloatingPortal'].includes(node.tagName.getText(source))
       if (isCreatePortalToBody || isBodyPortalElement) counts[rel] = (counts[rel] ?? 0) + 1
     })
   }
@@ -218,7 +223,15 @@ describe('页内全屏层普查：页格内的层只经 GenerationPageLayer 挂�
       const inRoot = SOURCES.filter(({ rel }) => rel === entry.keyboardRoot || rel.startsWith(`${entry.keyboardRoot}/`))
       expect(inRoot.length, `${file} 的键盘扫描根不存在`).toBeGreaterThan(0)
       const ownership = keyboardListenerOwnership(inRoot)
-      expect(Object.keys(ownership).length, `${entry.keyboardRoot} 没扫到监听，不能空集合报绿`).toBeGreaterThan(0)
+      const usesModalEscape = inRoot.some((sourceEntry) =>
+        sourceEntry.source.statements.some((statement) =>
+          ts.isImportDeclaration(statement)
+          && ts.isStringLiteral(statement.moduleSpecifier)
+          && path.posix.normalize(path.posix.join(path.posix.dirname(sourceEntry.rel), statement.moduleSpecifier.text.replace(/\.tsx?$/, ''))) === 'src/design/modalInputLayer'
+          && statement.importClause?.namedBindings !== undefined
+          && ts.isNamedImports(statement.importClause.namedBindings)
+          && statement.importClause.namedBindings.elements.some((el) => (el.propertyName ?? el.name).text === 'useModalEscapeHandler')))
+      expect(Object.keys(ownership).length > 0 || usesModalEscape, `${entry.keyboardRoot} 没扫到监听也没经 modalInputLayer，不能空集合报绿`).toBe(true)
       expect(Object.entries(ownership).filter(([, guarded]) => !guarded).map(([rel]) => rel),
         '页格内全局键盘监听必须使用 shortcutSurface 导出的受控目标；原始监听或同名伪 owner 都拒绝',
       ).toEqual([])
@@ -282,16 +295,17 @@ describe('页内全屏层普查：画布格的第二种找法只减不增', () =
 describe('页内全屏层普查：判据自身不恒真（必红用例）', () => {
   const parse = (name: string, text: string): SourceFileEntry => ({ rel: name, source: ts.createSourceFile(name, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX) })
 
-  it('createPortal 到 body、<BodyPortal>、<GenerationPageLayer>、class 查找、window 键盘监听各自被认出来，别的目标 / 事件不算', () => {
+  it('createPortal 到 body、<BodyPortal>、<FloatingPortal>、<GenerationPageLayer>、class 查找、window 键盘监听各自被认出来，别的目标 / 事件不算', () => {
     const sample = [
       parse('a.tsx', 'const x = createPortal(<i />, document.body); const y = ReactDOM.createPortal(<i />, document.body)'),
       parse('b.tsx', 'const x = <BodyPortal><i /></BodyPortal>'),
+      parse('floating.tsx', 'const x = <FloatingPortal><i /></FloatingPortal>'),
       parse('c.tsx', 'const x = createPortal(<i />, host); const y = createPortal(<i />, scene)'),
       parse('d.tsx', 'const x = <GenerationPageLayer><i /></GenerationPageLayer>'),
       parse('e.tsx', "const x = document.querySelector('.workbench-generation__canvas'); const y = document.querySelector('.other')"),
       parse('f.tsx', "window.addEventListener('keydown', f); document.addEventListener('keyup', f); window.addEventListener('resize', f); el.addEventListener('keydown', f)"),
     ]
-    expect(bodyPortalCounts(sample)).toEqual({ 'a.tsx': 2, 'b.tsx': 1 })
+    expect(bodyPortalCounts(sample)).toEqual({ 'a.tsx': 2, 'b.tsx': 1, 'floating.tsx': 1 })
     expect(pageCellTenantFiles(sample)).toEqual(['d.tsx'])
     expect(cellQueryFiles(sample)).toEqual(['e.tsx'])
     expect(keyboardListenerFiles(sample)).toEqual(['f.tsx'])

@@ -12,7 +12,7 @@ import { planDefaultAspect, resolveKeyframeParams, resolveShotParams } from './s
 import { LEGACY_OMITTED_SHOT_KIND, type PlanAnchor, type PlanShot, type StoryboardPlan } from '../../../../electron/shared/storyboard/storyboardPlan'
 import { stableShotId } from '../../../../electron/shared/storyboard/storyboardSubjectIdentity'
 import { anchorKindToNodeKind } from '../../../../electron/shared/visualAnchorKind'
-export type { PlanAnchorKind, PlanAnchorCarrier, StoryboardPromptSkeletonSegment, StoryboardProfile, PromptSegmentRange, PlanAnchor, PlanReferenceBinding, PlanShot, StoryboardPlan } from '../../../../electron/shared/storyboard/storyboardPlan'
+export type { PlanAnchorKind, PlanAnchorCarrier, StoryboardProfile, PromptSegmentRange, PlanAnchor, PlanReferenceBinding, PlanShot, StoryboardPlan } from '../../../../electron/shared/storyboard/storyboardPlan'
 
 /**
  * Blank starter rows for a newly-created project or storyboard design. These rows
@@ -101,7 +101,7 @@ export type PlanCreatedNode = {
   storyboardKeyframe?: true
 }
 
-export type PlanCreatedEdge = {
+type PlanCreatedEdge = {
   sourceClientId: string
   targetClientId: string
   mode?: GenerationCanvasEdgeMode

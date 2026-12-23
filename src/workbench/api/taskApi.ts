@@ -146,19 +146,6 @@ function requireDesktopRuntime(feature: string): DesktopBridge {
   return desktop
 }
 
-/**
- * 付费守卫：真人确认后铸一次性令牌（绑 nodeIds），返回 grantId。画布已不用它（批准住在各自的单镜 Run 上）；
- * 只剩登记的附属付费口（例外到期 2026-12-15，见 concept-owners 的 spend.pending-identity）。
- */
-export async function mintSpendGrant(nodeIds: string[], maxAttemptsPerNode?: number): Promise<string> {
-  const desktop = requireDesktopRuntime('spend authorization')
-  const { grantId } = await desktop.tasks.grantSpend({
-    nodeIds,
-    ...(maxAttemptsPerNode ? { maxAttemptsPerNode } : {}),
-  })
-  return grantId
-}
-
 function telemetryCapability(kind: TaskKind): CapabilitySlot | null {
   if (kind === 'text_to_image') return 'image'
   if (kind === 'image_edit') return 'image-edit'

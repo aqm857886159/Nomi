@@ -10,7 +10,8 @@ import { useWorkbenchStore } from '../../../workbench/workbenchStore'
 import { useGenerationViewStore } from '../../../workbench/generation/list/generationViewStore'
 import { GenerationListView } from '../../../workbench/generation/list/GenerationListView'
 import { holdDesignLabReady } from '../labReadyHold'
-import { COMPOSER_CHUNK, installCatalogBridge } from '../nodeComposerBar/nodeComposerBarLabKit'
+import { COMPOSER_CHUNK } from '../nodeComposerBar/nodeComposerBarLabKit'
+import { installCatalogBridge } from '../../../config/offlineCatalogBridge'
 import { ART_LIN_WEI, ART_PENDING, ART_STORE_NEON, ART_WATCH, shotArt } from './generationListArt'
 
 export const GENERATION_LIST_CELL_WIDTH = 1440

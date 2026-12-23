@@ -7,7 +7,7 @@ import type {
 import type { ProjectBinding } from "../shared/projectBinding";
 import { sameProjectAgentBinding } from "../shared/projectBinding";
 
-export function projectAgentProposalMatchesApproval(
+function projectAgentProposalMatchesApproval(
   proposalId: string,
   proposal: ProjectAgentCommittedProposalRecord,
   approval: CanvasWriteApprovalAuthority,

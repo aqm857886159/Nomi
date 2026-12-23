@@ -83,18 +83,8 @@ export function addUpstreamNodes(targetId: string, kind: GenerationNodeKind, mod
   })
 }
 
-/** 在一张卡旁边建空的下游节点、把这张卡接进去（配方用：拿文本生图 / 生视频）。返回新节点 id。 */
-export function addDownstreamNode(sourceId: string, kind: GenerationNodeKind): string | null {
-  const source = store().nodes.find((node) => node.id === sourceId)
-  if (!source) return null
-  const created = store().addNode({ kind, position: resolveRingMenuPlacement(source, 'right', kind), categoryId: source.categoryId, select: false })
-  store().startConnection(sourceId, 'right')
-  store().connectToNode(created.id)
-  return created.id
-}
-
 /** 已有的一张卡接进目标（点选模式点中 / 素材卡建好之后）：过同一道总闸，一步撤销。 */
-export function connectExistingInput(sourceId: string, targetId: string): void {
+function connectExistingInput(sourceId: string, targetId: string): void {
   runAsSingleUndoStep(txn('connect-input'), () => {
     store().startConnection(targetId, 'left')
     completeNodeConnection(sourceId)
@@ -102,7 +92,7 @@ export function connectExistingInput(sourceId: string, targetId: string): void {
 }
 
 /** 这张卡能不能作为输入接进目标：和真正连线走同一个判据（含参考槽容量）。 */
-export function canConnectInput(sourceId: string, targetId: string): boolean {
+function canConnectInput(sourceId: string, targetId: string): boolean {
   if (sourceId === targetId) return false
   const { nodes, edges } = store()
   const source = nodes.find((node) => node.id === sourceId)
@@ -136,7 +126,7 @@ export function addAssetInput(targetId: string, asset: AssetRef): string | null 
  * 上传完成后把新建的素材卡接进来：**不另起撤销点**（只压住连线自己的撤销屏障、不再 pushUndoSnapshot），
  * 并进导入那一步——Ctrl+Z 一次撤干净「导入 + 连线」。
  */
-export function connectUploadedInputs(createdIds: readonly string[], targetId: string, undoTxn: string = txn('upload-input')): void {
+function connectUploadedInputs(createdIds: readonly string[], targetId: string, undoTxn: string = txn('upload-input')): void {
   withCanvasGestureContext({ source: 'user', txnId: undoTxn, suppressUndoBarriers: true }, () => {
     for (const nodeId of createdIds) {
       store().startConnection(targetId, 'left')

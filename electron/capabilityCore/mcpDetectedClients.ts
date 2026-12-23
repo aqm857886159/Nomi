@@ -29,7 +29,7 @@ export function profilesPath(): string {
 }
 
 /** 从自报名字派生稳定 key（小写字母数字横杠，≤63 字符）。 */
-export function deriveClientKeyFromName(name: string): string {
+function deriveClientKeyFromName(name: string): string {
   const slug = name
     .toLowerCase()
     .replace(/[^a-z0-9-]+/g, '-')

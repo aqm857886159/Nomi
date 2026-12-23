@@ -6,7 +6,7 @@ import { priceBucketAmount, sumPricesByUnit, type PriceBucketKey } from "./share
 // 方案：docs/plan/2026-06-21-spend-confirmation-gate.md（务实纵深 + 媒体生成/调试出口闸）。
 //
 // 不变量（红队结论钉死）：
-// - 令牌只在主进程铸造与持有，渲染层只拿到不透明 grantId；
+// - 令牌只在主进程铸造与持有，桌面桥不提供铸造入口；
 // - grantId 用 crypto.randomUUID（勿可猜的 Date.now+Math.random）；
 // - 绑定 nodeIds + 每节点重试上限：重试天然落在本节点预算内，不放大；
 // - 校验+消费在同一同步 tick 原子完成（先减再发请求），防并发 TOCTOU 一令牌烧两次；
@@ -62,7 +62,7 @@ function purgeExpired(): void {
 }
 
 /**
- * 铸造一颗付费令牌。**只允许由「真实用户确认事件」的处理链调用**（铸令牌 IPC handler）。
+ * 只供已登记的主进程付费流程调用。没有覆盖本次请求的报价时，核销前仍须确认。
  * @param nodeIds 本次确认要生成的节点 id 集合（空集 = 非节点付费，如 onboarding/调试，用占位 key）。
  * @returns 不透明 grantId。
  */

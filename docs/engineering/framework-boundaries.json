@@ -1347,7 +1347,7 @@
                   },
                   "components": {
                     "verdict": "derived",
-                    "at": "src/workbench/common/NomiMarkdown.tsx:99"
+                    "at": "src/workbench/common/NomiMarkdown.tsx:203"
                   },
                   "disallowedElements": {
                     "verdict": "unused",
@@ -1363,7 +1363,7 @@
                   },
                   "remarkRehypeOptions": {
                     "verdict": "derived",
-                    "at": "src/workbench/common/NomiMarkdown.tsx:101"
+                    "at": "src/workbench/common/NomiMarkdown.tsx:205"
                   },
                   "skipHtml": {
                     "verdict": "constant",
@@ -1390,6 +1390,10 @@
                   "BlockComponent": {
                     "verdict": "unused",
                     "why": "No domain override: retain upstream behavior; no new custom rendering pipeline."
+                  },
+                  "fallbackComponent": {
+                    "verdict": "unused",
+                    "why": "NomiMarkdown skips raw HTML and registers no custom tags requiring a catch-all renderer."
                   },
                   "parseMarkdownIntoBlocksFn": {
                     "verdict": "unused",
@@ -1422,13 +1426,17 @@
                     "value": "0",
                     "reason": "Answers including code never fold under C25/B2a."
                   },
+                  "codeBlockRawLanguages": {
+                    "verdict": "unused",
+                    "why": "Keep Streamdown highlighting for supported fences. Nomi's prose classification only selects the typeface."
+                  },
                   "controls": {
                     "verdict": "derived",
-                    "at": "src/workbench/common/NomiMarkdown.tsx:99"
+                    "at": "src/workbench/common/NomiMarkdown.tsx:203"
                   },
                   "isAnimating": {
                     "verdict": "derived",
-                    "at": "src/workbench/common/NomiMarkdown.tsx:100"
+                    "at": "src/workbench/common/NomiMarkdown.tsx:204"
                   },
                   "tableMaxHeight": {
                     "verdict": "constant",
@@ -1446,7 +1454,7 @@
                   },
                   "plugins": {
                     "verdict": "derived",
-                    "at": "src/workbench/common/NomiMarkdown.tsx:99"
+                    "at": "src/workbench/common/NomiMarkdown.tsx:203"
                   },
                   "remend": {
                     "verdict": "unused",
@@ -1455,6 +1463,14 @@
                   "linkSafety": {
                     "verdict": "unused",
                     "why": "Custom link adapter delegates HTTP links to the existing Electron boundary; internal anchors stay in document."
+                  },
+                  "disableAutolinkProtocols": {
+                    "verdict": "unused",
+                    "why": "Keep GFM autolinking. The shared anchor component already limits both explicit and automatic links to HTTP(S) and local fragments."
+                  },
+                  "portal": {
+                    "verdict": "unused",
+                    "why": "NomiMarkdown uses its own links and tables and has no Mermaid plugin, so no built-in modal or fullscreen container needs redirecting."
                   },
                   "allowedTags": {
                     "verdict": "unused",
@@ -1466,7 +1482,7 @@
                   },
                   "translations": {
                     "verdict": "derived",
-                    "at": "src/workbench/common/NomiMarkdown.tsx:103"
+                    "at": "src/workbench/common/NomiMarkdown.tsx:207"
                   },
                   "icons": {
                     "verdict": "unused",
@@ -1506,11 +1522,11 @@
                 "fields": {
                   "code": {
                     "verdict": "derived",
-                    "at": "src/workbench/common/NomiMarkdown.tsx:81"
+                    "at": "src/workbench/common/NomiMarkdown.tsx:179"
                   },
                   "cjk": {
                     "verdict": "derived",
-                    "at": "src/workbench/common/NomiMarkdown.tsx:81"
+                    "at": "src/workbench/common/NomiMarkdown.tsx:179"
                   },
                   "math": {
                     "verdict": "unused",
@@ -1548,7 +1564,7 @@
                 "fields": {
                   "themes": {
                     "verdict": "derived",
-                    "at": "src/workbench/common/NomiMarkdown.tsx:81"
+                    "at": "src/workbench/common/NomiMarkdown.tsx:179"
                   }
                 }
               }
@@ -1592,8 +1608,9 @@
           "forbidden": [
             {
               "id": "raw-custom-jsonrpc-framing",
-              "pattern": "(?:Content-Length:|createInterface\\([^)]*stdin|mcpStdioLine|mcpArgValidation|mcpRequestRegistry|JSON\\.stringify\\(\\{\\s*jsonrpc)",
-              "why": "在 mcpProtocol.ts / mcpHttpServer.ts 之外手写原始 JSON-RPC 分帧、Content-Length 解析或自研请求账本，会绕过 SDK Server / Transport 的版本协商、取消传播与读缓冲上限。"
+              "pattern": "(?:Content-Length:|createInterface\\([^)]*stdin|mcpStdioLine|mcpArgValidation|mcpRequestRegistry|JSON\\.stringify\\(\\{\\s*jsonrpc|\\bjsonrpc\\s*:\\s*['\"]2\\.0['\"])",
+              "capacityFile": "scripts/mcp-jsonrpc-literal-cap.json",
+              "why": "在官方 SDK 之外手写原始 JSON-RPC 分帧、Content-Length 解析、自研请求账本或新增 jsonrpc: '2.0' 字面量，会绕过 SDK Server / Transport 的版本协商、取消传播与读缓冲上限。存量 17 处生产字面量受 scripts/mcp-jsonrpc-literal-cap.json 容量上限严格只减不增约束。"
             },
             {
               "id": "hand-rolled-jsonrpc-method-dispatch",

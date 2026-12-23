@@ -5,7 +5,7 @@ import { replaceEqualDeep } from '../../../../ai/v4/shareEqualDeep'
 import type { DirectorStoreState, StoreGet, StoreSet } from './directorStore'
 import type { DirectorProject } from './directorTypes'
 
-export const HISTORY_LIMIT = 50
+const HISTORY_LIMIT = 50
 const WHEEL_MERGE_MS = 200
 /** 连续手势里「不是自带撤销写口写的」那一笔的记号：它一出现，手势就不再接受并入。 */
 const FOREIGN_WRITE = '\u0000foreign'

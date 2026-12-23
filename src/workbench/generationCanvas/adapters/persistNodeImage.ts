@@ -95,7 +95,7 @@ function blobToBase64Url(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader()
     reader.onload = () => resolve(String(reader.result || ''))
-    reader.onerror = () => reject(reader.error || new Error('blob → base64 失败'))
+    reader.onerror = () => reject(reader.error || new Error('Failed to convert the image blob to a data URL.'))
     reader.readAsDataURL(blob)
   })
 }

@@ -43,7 +43,7 @@ import { projectNodeDisplay, retrievalReopenedPatch } from './nodeRunOutcome'
  * 它的「生成中 / 失败 / 结束 / 出片」只由制作投影写（`applyShotGeneration`）：App 重启时主进程重新补齐一次，
  * 窗口重开期间 Run 的每次变化都由跟随者投影过来。
  */
-export function convergeStuckMidFlightNode<T extends Omit<GenerationCanvasNode, 'categoryId'>>(node: T): T {
+function convergeStuckMidFlightNode<T extends Omit<GenerationCanvasNode, 'categoryId'>>(node: T): T {
   if (node.status === 'recoverable') {
     const converged = convergeRecoverableDisplay(node)
     return converged.status === 'recoverable' ? converged : convergeStuckMidFlightNode(converged)

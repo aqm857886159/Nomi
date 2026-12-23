@@ -471,7 +471,7 @@ describe("dedicated renderer CanvasReadPort", () => {
 
     const input = {
       operation: "undo_timeline_edit" as const,
-      undoToken: "timeline-undo:v1:receipt-a",
+      changeId: "timeline:v1:receipt-a",
       expectedRevision: "revision-a",
     };
     const writing = test.runtime.createTimelineWritePort(captured).write({

@@ -38,7 +38,7 @@ export const useProductionCanvasLandingStore = create<LandingStore>()((set, get)
  * C1 寿命声明：这个 store 的第一个字段就叫 `projectId`——它自己写着它归项目管。
  * `pinnedForE2E` 是走查夹具的钉子，同样只对当前项目成立。
  */
-export const productionCanvasLandingStoreLifetime = declareStoreLifetime({
+declareStoreLifetime({
   store: 'useProductionCanvasLandingStore',
   fields: { projectId: 'project', runs: 'project', pinnedForE2E: 'project' },
   releaseProject: () => useProductionCanvasLandingStore.getState().reset(),

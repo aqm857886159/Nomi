@@ -8,14 +8,16 @@ export function ModelSettingsPageSurface({
   title,
   backLabel,
   onBack,
+  backDisabled = false,
   contentClassName,
   footer,
   children,
 }: {
-  page: 'add' | 'platformConnect' | 'verification' | 'script'
+  page: 'add' | 'platformConnect' | 'verification' | 'script' | 'selfCheck'
   title: React.ReactNode
   backLabel: string
   onBack: () => void
+  backDisabled?: boolean
   contentClassName?: string
   footer?: React.ReactNode
   children: React.ReactNode
@@ -25,6 +27,7 @@ export function ModelSettingsPageSurface({
       <header className="flex h-14 min-h-14 shrink-0 items-center gap-2 border-b border-nomi-line bg-nomi-paper px-4 pr-12">
         <IconActionButton
           data-model-settings-back
+          disabled={backDisabled}
           onClick={onBack}
           aria-label={backLabel}
           title={backLabel}

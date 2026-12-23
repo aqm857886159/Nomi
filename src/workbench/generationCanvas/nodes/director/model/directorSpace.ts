@@ -14,7 +14,7 @@ import type { DirectorMeasuredBounds, DirectorObjectType, DirectorPrimitiveType,
 // 假人真实身高（米）：渲染按骨骼量高度缩放到它，脚底落在对象原点
 export const CHARACTER_HEIGHT = 1.75
 // unverified：渲染只量身高，宽 / 深没有真值，沿用测量模块一直以来的假设
-export const CHARACTER_FOOTPRINT = { x: 0.6, z: 0.4 } as const
+const CHARACTER_FOOTPRINT = { x: 0.6, z: 0.4 } as const
 
 export type PrimitiveGeometrySpec = {
   geometry: 'box' | 'sphere' | 'cylinder' | 'cone' | 'torus' | 'tetrahedron' | 'icosahedron'
@@ -35,7 +35,7 @@ export const PRIMITIVE_GEOMETRY: Record<DirectorPrimitiveType, PrimitiveGeometry
   icosahedron: { geometry: 'icosahedron', args: [0.55], meshY: 0.5 },
 }
 
-export function buildPrimitiveGeometry(spec: PrimitiveGeometrySpec): THREE.BufferGeometry {
+function buildPrimitiveGeometry(spec: PrimitiveGeometrySpec): THREE.BufferGeometry {
   const a = spec.args
   switch (spec.geometry) {
     case 'sphere':

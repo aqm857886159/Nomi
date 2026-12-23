@@ -418,7 +418,7 @@ describe('U1-2 落 Nomi 兜底卡，人隔了 361 秒（越过回环 360 秒）�
     expect(receiptCount()).toBe(1)
   })
 
-  it('反半边：第 361 秒点「忽略」→ 不签', async () => {
+  it('反半边：第 361 秒点「取消」→ 不签', async () => {
     const settled = await fallbackAfter361({ confirmed: false })
     expect('value' in settled ? settled.value : settled.error).toMatchObject({ confirmed: false, surface: 'nomi' })
     expect(await externalReceipt('value' in settled ? settled.value : {})).toMatchInlineSnapshot(`
@@ -859,13 +859,13 @@ describe('不变行：界面出口同一输入同一说法、同一动作', () =
     await pending
   })
 
-  it('D5 应用内卡点「忽略」→ 拒绝；渲染端没应答 → 不是拒绝', async () => {
+  it('D5 应用内卡点「取消」→ 拒绝，渲染端未应答时没有拒绝信号', async () => {
     const authorities = createDefaultAuthorities()
     const challenge = gateChallenge()
-    const ignored = authorities.confirmGenerationInNomi!({ challengeToken: challenge.token })
+    const declined = authorities.confirmGenerationInNomi!({ challengeToken: challenge.token })
     await until(() => renderer.asks.length === 1, '卡')
     renderer.asks[0]!.answer({ confirmed: false })
-    expect(await ignored).toEqual({ confirmed: false, challengeId: challenge.challenge.challengeId, declined: true })
+    expect(await declined).toEqual({ confirmed: false, challengeId: challenge.challenge.challengeId, declined: true })
     const silent = authorities.confirmGenerationInNomi!({ challengeToken: challenge.token })
     await until(() => renderer.asks.length === 2, '卡 2')
     renderer.asks[1]!.answer(null)
@@ -884,7 +884,7 @@ describe('不变行：界面出口同一输入同一说法、同一动作', () =
     expect(onTrialFirst).toHaveBeenCalledWith({ projectId: 'project-1', operationId: 'op-1' })
   })
 
-  it('D5 外部走 Nomi 兜底卡点「忽略」→ 回执仍是「还没确认」（回环把「忽略」丢了，现状）', async () => {
+  it('D5 外部走 Nomi 兜底卡点「取消」→ 回环丢失拒绝信号，回执仍是「还没确认」', async () => {
     const authorities = createDefaultAuthorities()
     const gate = nomiOnlyGate(launcherLoopback(fakeRpcFetch(authorities)))
     const challenge = gateChallenge()
@@ -1017,7 +1017,7 @@ describe('不变行：返工确认、面板卡、画布', () => {
     expect(owner.commands.map((command) => command.payload.status)).toEqual(['approved', 'approved'])
   })
 
-  it('返工卡点「忽略」→ 门被否决', async () => {
+  it('返工卡点「取消」→ 门被否决', async () => {
     const authorities = createDefaultAuthorities()
     const owner = fakeRunOwner()
     const decided = decideRunOwnedGenerationGate({

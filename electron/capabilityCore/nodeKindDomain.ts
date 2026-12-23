@@ -8,7 +8,6 @@
 //
 // 纯净：零 import（可在纯 Node 单测）。
 
-import { CANVAS_NODE_KINDS } from '../shared/agentCapabilities/canvasRead'
 
 /** per-kind 名义默认尺寸（镜像 registry.defaultSize）。 */
 export const NODE_KIND_DEFAULT_SIZE: Record<string, { width: number; height: number }> = {
@@ -52,8 +51,6 @@ export const NODE_KIND_DEFAULT_TITLE: Record<string, string> = {
   'agent-artifact': 'Agent Artifact',
 }
 
-/** Persisted canvas kind registry. Every reader and writer uses this list. */
-export const NODE_KINDS = CANVAS_NODE_KINDS
 
 export function isNodeKind(value: unknown): value is string {
   return typeof value === 'string' && Object.prototype.hasOwnProperty.call(NODE_KIND_DEFAULT_SIZE, value)

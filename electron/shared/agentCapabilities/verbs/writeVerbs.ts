@@ -1,3 +1,4 @@
+import { cancellationVerbs } from "./cancellationVerbs";
 import { storyboardModelFaceSchema } from '../generationPlanSchemas'
 // 十四个写动词（设计正本 §5.2）：一个动词一种状态一种效果。执行那一半住 `electron/agentLane/`：常驻的
 // （write_script / 三个画布写 / start_model_setup）在 `laneDocumentTools.ts` / `laneCanvasTools.ts` /
@@ -14,7 +15,7 @@ import { canvasDeletePiInputSchema } from "../canvasDelete";
 import { CANVAS_NODE_PROMPT_GUIDELINES, plannedEdgeSchema } from "../canvasWrite";
 import { modelArgumentTolerance } from "../modelArgumentTolerance";
 import { isGeneratingNodeKind } from "../../canvas/nodeExecutionKinds";
-import { LaneDomainFailure, wrongVerbFailure } from "../../agentLane/laneToolContract";
+import { LaneDomainFailure, toolArgumentsRejected, wrongVerbFailure } from "../../agentLane/laneToolContract";
 import type { VerbDeclaration } from "../verbDeclaration";
 import { DOCUMENT_ID_TRANSPORT_FIELD, READ_GUIDELINES } from "./readVerbs";
 import { canvasWriteInputOf, documentWriteInputOf } from "./verbSemanticInput";
@@ -122,22 +123,27 @@ const prepareWriteScriptArguments = (() => {
 function rejectDuplicateShotFacts(args: unknown): Record<string, unknown> {
   const record = (args && typeof args === "object" && !Array.isArray(args) ? args : {}) as Record<string, unknown>;
   const shots = Array.isArray(record.shots) ? record.shots : [];
-  const refuse = (because: string): never => {
-    throw new LaneDomainFailure(wrongVerbFailure({ attempted: "draft_shots", useInstead: "draft_shots", because }));
-  };
-  for (const shot of shots) {
+  for (let i = 0; i < shots.length; i += 1) {
+    const shot = shots[i];
     if (!shot || typeof shot !== "object") continue;
     const { durationSec, parameters } = shot as { durationSec?: unknown; parameters?: { duration?: unknown; aspectRatio?: unknown } };
     // 比例只有一个家：模型面上的 `aspectRatio`。`parameters.aspectRatio` 正是 2026-10-05 那次被静默吞掉的写法，
     // 现在当场说清，而不是替它挪过去——挪过去就又成了「同一件事写两处、宿主替它挑一个」。
     if (parameters && typeof parameters === "object" && Object.prototype.hasOwnProperty.call(parameters, "aspectRatio")) {
-      refuse("A shot puts its frame ratio in parameters.aspectRatio. Ratio has one home: set aspectRatio on the shot "
-        + "(for example \"aspectRatio\": \"16:9\") and leave it out of parameters; the host maps it to this model's own key.");
+      throw new LaneDomainFailure(toolArgumentsRejected("draft_shots", [{
+        path: `shots.${i}.parameters.aspectRatio`,
+        kind: "invalid",
+        note: "Ratio has one home: set aspectRatio on the shot (for example \"aspectRatio\": \"16:9\") and leave it out of parameters; the host maps it to this model's own key.",
+      }]));
     }
     const nestedDuration = parameters && typeof parameters === "object" ? parameters.duration : undefined;
     if (typeof durationSec === "number" && typeof nestedDuration === "number" && durationSec !== nestedDuration) {
-      refuse(`A shot names two different lengths: durationSec=${durationSec} and parameters.duration=${nestedDuration}. `
-        + "Length has one home: set durationSec and leave duration out of parameters.");
+      throw new LaneDomainFailure(toolArgumentsRejected("draft_shots", [{
+        path: `shots.${i}.parameters.duration`,
+        kind: "invalid",
+        received: String(nestedDuration),
+        note: `Conflicts with durationSec=${durationSec}. Length has one home: set durationSec and leave duration out of parameters.`,
+      }]));
     }
   }
   return record;
@@ -477,7 +483,9 @@ export function writeVerbs(): VerbDeclaration[] {
   };
 
   const cancelJob: VerbDeclaration = {
-    name: "cancel_job", profiles: ["internal"], profileReason: "mcpHandwrittenTransport", contractId: "export.write", alsoCovers: ["generation.control"], effect: "irreversible", nextAction: "user_sees_confirm_card", internalGroup: "media",
+    name: "cancel_job", profiles: ["internal"], profileReason: "mcpHandwrittenTransport", contractId: "export.write", alsoCovers: ["generation.control"],
+    domainCapabilityIds: { export: "export.write", generation: "generation.cancel" },
+    effect: "irreversible", nextAction: "user_sees_confirm_card", internalGroup: "media",
     effectGroups: ["job-status-cancel"],
     describe: {
       does: "Cancel one running generation or export job.",
@@ -522,5 +530,5 @@ export function writeVerbs(): VerbDeclaration[] {
     prepareArguments: modelArgumentTolerance({}),
   };
 
-  return [writeScript, draftShots, generate, arrangeCanvas, makeArtifact, writeNodeText, directorStageShot, editTimeline, undo, deleteFromCanvas, exportVideo, cancelJob, saveSkill, startModelSetup];
+  return [writeScript, draftShots, generate, arrangeCanvas, makeArtifact, writeNodeText, directorStageShot, editTimeline, undo, deleteFromCanvas, exportVideo, cancelJob, saveSkill, startModelSetup, ...cancellationVerbs()];
 }

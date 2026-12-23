@@ -15,6 +15,7 @@ import type {
   ProductionRun,
   RunCommand,
 } from "./productionRunTypes";
+import { refuseArgument } from "../capabilityCore/transportFailure";
 import { withShotAnchorIds } from "../shared/generationShotEnvelope";
 import { spendAuthorizationGates, waitingAuthorizationGates } from "../shared/productionSpendAuthority";
 
@@ -95,42 +96,52 @@ export function unsealedGenerationPlanFields(plan: ProductionGenerationPlan, now
   };
 }
 
+/** Merge, command identity and persistence must select the same shot. Only flat Runs have no target row. */
+export function resolveGenerationPatchTarget<T extends Pick<ProductionGenerationShot, "shotId" | "candidate">>(
+  plan: { candidate: ProductionGenerationPlan["candidate"]; shots?: readonly T[] },
+  rawShotId: unknown,
+) {
+  const shots = plan.shots ?? [];
+  if (rawShotId === undefined && shots.length === 0) {
+    return { shot: undefined, baseCandidate: plan.candidate, mirrorsCandidate: true };
+  }
+  const id = typeof rawShotId === "string" ? rawShotId.trim() : "";
+  const implicit = rawShotId === undefined && shots.length === 1;
+  const shot = implicit ? shots[0] : shots.find((item) => id !== "" && item.shotId === id);
+  if (!shot) {
+    const allowed = shots.map((item) => item.shotId);
+    const reason = id ? `Unknown shotId "${id}".` : "A shotId is required to edit this draft.";
+    const guidance = allowed.length ? `Use one of the available shotIds (${allowed.join(", ")}).` : "This flat draft has no shots. Omit shotId.";
+    refuseArgument(`${reason} ${guidance}`, { field: "shotId", allowed });
+  }
+  // Creation mirrors the first candidate. A later presentation can select a different one.
+  const mirrorsCandidate = shots.length === 1 || shots.find((item) => item.candidate.candidateId === plan.candidate.candidateId) === shot;
+  return { shot, baseCandidate: shot.candidate, mirrorsCandidate };
+}
+
 export function applyGenerationCandidatePatch(
   plan: ProductionGenerationPlan,
   command: RunCommand,
   now: string,
 ): ProductionGenerationPlan {
   const patch = record(command.payload, "patch") as Partial<ProductionGenerationShot["candidate"]>;
-  const rawShotId = typeof command.payload.shotId === "string" ? command.payload.shotId.trim() : "";
-  // A lone shot and the top-level preview describe the same candidate. External edits may omit shotId.
-  const soleShot = plan.shots?.length === 1 ? plan.shots[0] : undefined;
-  const shotId = rawShotId || soleShot?.shotId;
-  if (shotId) {
-    const hasIncluded = typeof command.payload.included === "boolean";
-    const envelope = command.payload.envelope && typeof command.payload.envelope === "object" ? command.payload.envelope as { anchorIds?: unknown } : undefined;
-    const anchorEnvelope = envelope && Array.isArray(envelope.anchorIds) ? { anchorIds: envelope.anchorIds.filter((id): id is string => typeof id === "string") } : undefined;
-    const shots = replaceShot(plan, shotId, (shot) => withShotAnchorIds({
-      ...shot,
-      candidate: {
-        ...shot.candidate,
-        ...patch,
-        revision: shot.candidate.revision + 1,
-        parameters: patch.parameters ? structuredClone(patch.parameters) : structuredClone(shot.candidate.parameters),
-        references: patch.references ? structuredClone(patch.references) : structuredClone(shot.candidate.references),
-      },
-      ...(hasIncluded ? { included: command.payload.included as boolean } : {}),
-      updatedAt: now,
-    }, anchorEnvelope));
-    return { ...plan, shots, ...(soleShot ? { candidate: shots[0].candidate } : {}), updatedAt: now };
-  }
+  const { shot, baseCandidate: base, mirrorsCandidate } = resolveGenerationPatchTarget(plan, command.payload.shotId);
   const candidate = {
-    ...plan.candidate,
+    ...base,
     ...patch,
-    revision: plan.candidate.revision + 1,
-    parameters: patch.parameters ? structuredClone(patch.parameters) : structuredClone(plan.candidate.parameters),
-    references: patch.references ? structuredClone(patch.references) : structuredClone(plan.candidate.references),
+    candidateId: base.candidateId,
+    revision: base.revision + 1,
+    parameters: structuredClone(patch.parameters ?? base.parameters),
+    references: structuredClone(patch.references ?? base.references),
   };
-  return { ...plan, candidate, updatedAt: now };
+  if (!shot) return { ...plan, candidate, updatedAt: now };
+  const { included, envelope } = command.payload;
+  const anchorIds = envelope && typeof envelope === "object" && "anchorIds" in envelope ? envelope.anchorIds : undefined;
+  const anchorEnvelope = Array.isArray(anchorIds) ? { anchorIds: anchorIds.filter((id): id is string => typeof id === "string") } : undefined;
+  const shots = replaceShot(plan, shot.shotId, (row) => withShotAnchorIds({
+    ...row, candidate, ...(typeof included === "boolean" ? { included } : {}), updatedAt: now,
+  }, anchorEnvelope));
+  return { ...plan, shots, ...(mirrorsCandidate ? { candidate } : {}), updatedAt: now };
 }
 
 

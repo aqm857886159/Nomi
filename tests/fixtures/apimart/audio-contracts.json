@@ -61,5 +61,22 @@
       "length",
       "seed"
     ]
+  },
+  "seed-audio": {
+    "url": "https://docs.apimart.ai/en/api-reference/audios/seed-audio-1-5/generation",
+    "checkedAt": "2026-12-14",
+    "fields": [
+      "model",
+      "task_type",
+      "prompt",
+      "output_format",
+      "watermark",
+      "audio_urls",
+      "image_urls",
+      "video_urls",
+      "audio_config",
+      "include",
+      "dubbing_config"
+    ]
   }
 }

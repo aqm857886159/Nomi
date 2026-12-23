@@ -1,0 +1,118 @@
+{
+  "requestFields": [
+    {
+      "name": "model",
+      "quote": "Use `seed-audio-1.5`.",
+      "source": "https://docs.apimart.ai/en/api-reference/audios/seed-audio-1-5/generation.md",
+      "fetchedAt": "2026-12-14"
+    },
+    {
+      "name": "task_type",
+      "quote": "`generate` creates audio from a prompt, with optional references. `separate` splits one audio file into up to 6 tracks. `dubbing` translates and replaces the dialogue in a video.",
+      "source": "https://docs.apimart.ai/en/api-reference/audios/seed-audio-1-5/generation.md",
+      "fetchedAt": "2026-12-14"
+    },
+    {
+      "name": "prompt",
+      "quote": "Required for `generate` and `separate`. Omit for `dubbing`.",
+      "source": "https://docs.apimart.ai/en/api-reference/audios/seed-audio-1-5/generation.md",
+      "fetchedAt": "2026-12-14"
+    },
+    {
+      "name": "audio_urls",
+      "quote": "`generate` accepts up to 6 entries.",
+      "source": "https://docs.apimart.ai/en/api-reference/audios/seed-audio-1-5/generation.md",
+      "fetchedAt": "2026-12-14"
+    },
+    {
+      "name": "image_urls",
+      "quote": "`generate` accepts one reference image. When using an image, omit `audio_urls` and `video_urls`.",
+      "source": "https://docs.apimart.ai/en/api-reference/audios/seed-audio-1-5/generation.md",
+      "fetchedAt": "2026-12-14"
+    },
+    {
+      "name": "video_urls",
+      "quote": "Accepts one video URL. Use it as a reference for `generate`. It is required for `dubbing` and must be omitted for `separate`.",
+      "source": "https://docs.apimart.ai/en/api-reference/audios/seed-audio-1-5/generation.md",
+      "fetchedAt": "2026-12-14"
+    },
+    {
+      "name": "output_format",
+      "quote": "Choose `mp3`, `wav`, `pcm`, or `ogg_opus`.",
+      "source": "https://docs.apimart.ai/en/api-reference/audios/seed-audio-1-5/generation.md",
+      "fetchedAt": "2026-12-14"
+    },
+    {
+      "name": "audio_config",
+      "quote": "`generate` also accepts `speech_rate` (-50 to 100), `loudness_rate` (-50 to 100), and `pitch_rate` (-12 to 12).",
+      "source": "https://docs.apimart.ai/en/api-reference/audios/seed-audio-1-5/generation.md",
+      "fetchedAt": "2026-12-14"
+    },
+    {
+      "name": "sample_rate",
+      "quote": "`sample_rate` sets the sample rate.",
+      "source": "https://docs.apimart.ai/en/api-reference/audios/seed-audio-1-5/generation.md",
+      "fetchedAt": "2026-12-14"
+    },
+    {
+      "name": "speech_rate",
+      "quote": "`generate` also accepts `speech_rate` (-50 to 100), `loudness_rate` (-50 to 100), and `pitch_rate` (-12 to 12).",
+      "source": "https://docs.apimart.ai/en/api-reference/audios/seed-audio-1-5/generation.md",
+      "fetchedAt": "2026-12-14"
+    },
+    {
+      "name": "loudness_rate",
+      "quote": "`generate` also accepts `speech_rate` (-50 to 100), `loudness_rate` (-50 to 100), and `pitch_rate` (-12 to 12).",
+      "source": "https://docs.apimart.ai/en/api-reference/audios/seed-audio-1-5/generation.md",
+      "fetchedAt": "2026-12-14"
+    },
+    {
+      "name": "pitch_rate",
+      "quote": "`generate` also accepts `speech_rate` (-50 to 100), `loudness_rate` (-50 to 100), and `pitch_rate` (-12 to 12).",
+      "source": "https://docs.apimart.ai/en/api-reference/audios/seed-audio-1-5/generation.md",
+      "fetchedAt": "2026-12-14"
+    },
+    {
+      "name": "include",
+      "quote": "Pass an array to request extra assets.",
+      "source": "https://docs.apimart.ai/en/api-reference/audios/seed-audio-1-5/generation.md",
+      "fetchedAt": "2026-12-14"
+    },
+    {
+      "name": "dubbing_config",
+      "quote": "Required for `dubbing`.",
+      "source": "https://docs.apimart.ai/en/api-reference/audios/seed-audio-1-5/generation.md",
+      "fetchedAt": "2026-12-14"
+    },
+    {
+      "name": "target_language",
+      "quote": "Set `target_language` to a code listed below.",
+      "source": "https://docs.apimart.ai/en/api-reference/audios/seed-audio-1-5/generation.md",
+      "fetchedAt": "2026-12-14"
+    },
+    {
+      "name": "glossaries",
+      "quote": "Optionally set `glossaries` (up to 20 term pairs)",
+      "source": "https://docs.apimart.ai/en/api-reference/audios/seed-audio-1-5/generation.md",
+      "fetchedAt": "2026-12-14"
+    },
+    {
+      "name": "custom_subtitle",
+      "quote": "`custom_subtitle` (a URL to an existing translated SRT file).",
+      "source": "https://docs.apimart.ai/en/api-reference/audios/seed-audio-1-5/generation.md",
+      "fetchedAt": "2026-12-14"
+    },
+    {
+      "name": "dialogue_enhancement",
+      "quote": "`dialogue_enhancement` accepts `off`, `low`, `medium`, or `high`.",
+      "source": "https://docs.apimart.ai/en/api-reference/audios/seed-audio-1-5/generation.md",
+      "fetchedAt": "2026-12-14"
+    },
+    {
+      "name": "watermark",
+      "quote": "Set to `true` to add an audio watermark.",
+      "source": "https://docs.apimart.ai/en/api-reference/audios/seed-audio-1-5/generation.md",
+      "fetchedAt": "2026-12-14"
+    }
+  ]
+}

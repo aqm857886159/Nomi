@@ -239,7 +239,7 @@ export async function commitProposalReceipt(record: CommittedProposalRecord): Pr
   return true
 }
 
-export async function abortPreparedProposalReceipt(proposalId: string): Promise<void> {
+async function abortPreparedProposalReceipt(proposalId: string): Promise<void> {
   const context = activeReceiptContext()
   let prepared = currentReceipt
   if (!prepared || prepared.lifecycle !== 'preparing' || prepared.proposalId !== proposalId) {
@@ -345,12 +345,6 @@ export function createProposalReceiptCoordinator(metadata: ProposalReceiptMetada
     abort: abortPreparedProposalReceipt,
     disposition: readProposalReceiptDisposition,
   })
-}
-
-/** Compatibility helper for non-transaction tests; production prepares before Canvas apply. */
-export async function persistCommittedProposal(record: CommittedProposalRecord): Promise<boolean> {
-  if (!(await prepareProposalReceipt(record))) return false
-  return commitProposalReceipt(record)
 }
 
 /** 撤销前哨检:用户 commit 后改过的提议节点(提示词/标题)——列明再丢,不静默吞(N13)。 */

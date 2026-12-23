@@ -8,22 +8,12 @@ const revisionSchema = canonicalIdSchema.max(64);
 const changeIdSchema = canonicalIdSchema.max(200).describe("Versioned reversible change id returned by a write.");
 const applyEditPlanInputSchema = timelineEditPlanSchema.extend({ operation: z.literal("apply_edit_plan") });
 export const undoTimelineEditInputBaseSchema = z.object({
-    changeId: changeIdSchema.optional(),
-    // Kept at the transport edge for existing MCP callers; semantic callers use changeId.
-    undoToken: canonicalIdSchema.max(160).optional(),
-    expectedRevision: revisionSchema.optional(),
-    reason: z.string().trim().max(300).optional(),
-  });
-const undoTimelineEditLegacyPiInputSchema = z.object({
-  undoToken: canonicalIdSchema.max(160),
-  expectedRevision: revisionSchema,
+  changeId: changeIdSchema,
+  expectedRevision: revisionSchema.optional(),
   reason: z.string().trim().max(300).optional(),
 }).strict();
 const undoTimelineEditInputSchema = undoTimelineEditInputBaseSchema.extend({
   operation: z.literal("undo_timeline_edit"),
-}).superRefine((value, context) => {
-  if (!value.changeId && !value.undoToken) context.addIssue({ code: z.ZodIssueCode.custom, path: ["changeId"], message: "changeId is required" });
-  if (value.changeId && value.undoToken) context.addIssue({ code: z.ZodIssueCode.custom, path: ["undoToken"], message: "give changeId, not both changeId and undoToken" });
 });
 
 export const timelineWriteSemanticInputSchema = z.union([
@@ -57,7 +47,6 @@ export const timelineWriteResultSchema = z.discriminatedUnion("operation", [
       appliedOperationCount: z.number().int().safe().nonnegative().optional(),
       diagnostics: z.array(timelineDiagnosticSchema).optional(),
       diff: timelineDiffResultSchema.optional(),
-      undoToken: canonicalIdSchema.max(160).optional(),
       changeId: changeIdSchema.optional(),
     })
     .strict(),
@@ -95,23 +84,16 @@ export function timelineWritePiInputSchemaForAlias(alias: string): z.ZodTypeAny 
     case TIMELINE_WRITE_ALIASES.applyPlan:
       return timelineEditPlanSchema;
     case TIMELINE_WRITE_ALIASES.undo:
-      return undoTimelineEditLegacyPiInputSchema;
+      return undoTimelineEditInputBaseSchema;
     default:
       return undefined;
   }
 }
 
 export function timelineWriteInputForAlias(alias: string, value: unknown): TimelineWriteInput | undefined {
-  if (alias === TIMELINE_WRITE_ALIASES.undo && value && typeof value === "object" && "changeId" in value) {
-    return timelineWriteSemanticInputSchema.parse({ operation: alias, ...(value as Record<string, unknown>) });
-  }
   const schema = timelineWritePiInputSchemaForAlias(alias);
   if (!schema) return undefined;
   const parsed = schema.parse(value) as Record<string, unknown>;
-  if (alias === TIMELINE_WRITE_ALIASES.undo && parsed.changeId === undefined && parsed.undoToken !== undefined) {
-    parsed.changeId = parsed.undoToken;
-    delete parsed.undoToken;
-  }
   return timelineWriteSemanticInputSchema.parse({ operation: alias, ...parsed });
 }
 

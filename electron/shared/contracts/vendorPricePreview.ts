@@ -6,7 +6,8 @@ export type DurationMultiplierNotice = { afterSeconds: number; multiplier: numbe
 export type VendorPriceRequest = { vendorKey: string; request: TaskRequest };
 /** Preview of a public rate, never a consumable approval or a record of actual billing. */
 export type VendorPriceQuery = {
-  vendorKey: string; modelId: string; kind: "image" | "video"; resolution?: string; size?: string; quality?: string;
+  vendorKey: string; modelId: string; kind: "image" | "video" | "audio"; resolution?: string; size?: string; quality?: string;
+  audioTier?: "text" | "reference" | "reference-video" | "separate" | "dubbing";
   durationSec?: number; count: number; referenceCount: number; hasAudio?: boolean; hasVideoInput?: boolean;
   flags?: Readonly<Record<string, boolean>>;
   /** 已知有未计价的输出选项，只允许显示基础档。 */
@@ -16,6 +17,11 @@ export type VendorPriceQuery = {
    * 供应商按「上限 × 档位单价 + 输入图费」预扣、按实际层数结算，所以这里给的是预扣口径的约数，不是实际扣费。
    */
   layerSplit?: { maxImages: number };
+  /**
+   * 时长选了「自动」（报文 -1 = 交给模型自选）：`durationSec` 是这个控件的最长秒数（档案 `max`），按它给上限——
+   * 供应商出完按模型实际选的时长结算，所以这次「最多大约多少」。
+   */
+  durationAuto?: true;
 };
 /** 价目日期（快照日期，`YYYY-MM-DD`）；价永远连着它出来，渲染层拿不到没日期的价。 */
 export type PriceAsOf = string;
@@ -33,11 +39,17 @@ export type PriceUnknownReason = typeof PRICE_UNKNOWN_REASONS[number];
  * 有价的四种口径：
  * - `estimate`：按公开价的这次约数；
  * - `output-estimate`：只算了输出、实际按 token 结算 → 键上印「≈」；
- * - `upper-bound`：按请求里的上限预扣、出完按实际产出结算（今天只有图层分离）→ 键上印「≤」；
+ * - `upper-bound`：按上限估、出完按实际产出结算（图层分离按层数上限；时长「自动」档 / Seed Audio 生成按最长秒数）→ 键上印「≤」，必带 `bound` 说按哪个上限；
  * - `lower-bound`：只算了出片部分、输入媒体另计（只加不减）→ 键上印「≥」。
  */
 export const PRICE_QUOTE_KINDS = ["estimate", "output-estimate", "upper-bound", "lower-bound"] as const;
 export type PriceQuoteKind = typeof PRICE_QUOTE_KINDS[number];
+/** 「≤」按哪个上限估（悬停按它说依据）：图层分离的层数上限，或时长「自动」档按最长 `seconds` 秒。 */
+export type UpperBoundBasis = { by: "layers" } | { by: "auto-duration"; seconds: number };
+/** 口径与上限依据绑在一起：只有 `upper-bound` 带 `bound`，而且必带——「≤」说不出依据的报价造不出来。 */
+export type PriceQuoteKindFields =
+  | { kind: Exclude<PriceQuoteKind, "upper-bound">; bound?: undefined }
+  | { kind: "upper-bound"; bound: UpperBoundBasis };
 export type VendorPriceQuoteAmount =
   | { unit: "usd"; usd: number; credits?: undefined; creditsConversionAsOf?: undefined; usdConversionAsOf?: undefined }
   | { unit: "usd"; usd: number; credits: number; creditsConversionAsOf: PriceAsOf; usdConversionAsOf?: undefined }
@@ -48,8 +60,7 @@ export type VendorPriceQuoteAmount =
  * 价从哪来：`snapshot` = 入仓价目快照（必带日期）；`catalog` = 用户自己在目录里给这个模型填的价（`model.pricing`，用户填的优先，
  * 没有「价目日期」可言——悬停说「按你填的价」）。两支都由主进程那一个报价函数出，渲染层只读。
  */
-export type VendorPriceQuote = {
-  kind: PriceQuoteKind;
+export type VendorPriceQuote = PriceQuoteKindFields & {
   durationMultiplier?: DurationMultiplierNotice;
   vendorName?: string;
   source: string;
@@ -83,7 +94,7 @@ export type RoughPriceBasis = typeof ROUGH_PRICE_BASES[number];
 /** 仅供展示。金额与正式报价同形，判别值独立，不能交给要求 VendorPriceQuote 的消费者。 */
 export type VendorPriceRough = {
   kind: "rough";
-  mediaKind: VendorPriceQuery["kind"];
+  mediaKind: "image" | "video";
   origin: "snapshot";
   /** 固定预扣按次展示，不附加每秒或每张的单位。 */
   perCall?: true;

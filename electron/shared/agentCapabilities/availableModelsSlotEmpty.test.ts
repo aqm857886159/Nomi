@@ -41,8 +41,8 @@ describe("Agent 模型清单带 slotEmpty 约束照常过边界校验", () => {
 
   it("list_models 输出校验通过整张清单", () => {
     const listModels = readVerbs().find((verb) => verb.name === "list_models")!;
-    // 应用内这一面的真实返回：行由 `modelSpecRow(entry, "lane")` 投影（身份头是完整名字），不是条目本身。
-    expect(() => listModels.outputSchema!.parse({ models: models.map((entry) => modelSpecRow(entry, "lane")) })).not.toThrow();
-    expect(() => listModels.outputSchema!.parse({ model: modelSpecDetail(models.find((entry) => entry.modelId === "kling-v4-flash")!, "lane") })).not.toThrow();
+    // 应用内这一面的真实返回：行由 `modelSpecRow(entry)` 投影（身份头是完整名字），不是条目本身。
+    expect(() => listModels.outputSchema!.parse({ models: models.map((entry) => modelSpecRow(entry)) })).not.toThrow();
+    expect(() => listModels.outputSchema!.parse({ model: modelSpecDetail(models.find((entry) => entry.modelId === "kling-v4-flash")!) })).not.toThrow();
   });
 });

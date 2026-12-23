@@ -35,8 +35,6 @@ export type NodePointerFace =
   | Readonly<{ kind: 'stopped'; state: Extract<ProductionShotState, { phase: 'stopped' }> }>
   | Readonly<{ kind: 'empty' }>
 
-export type NodePointerFaceKind = NodePointerFace['kind']
-
 export function nodePointerFace(input: Readonly<{
   node: GenerationCanvasNode | undefined
   /** 宿主给的显式事实：这个节点被删了（删除事件 / 制作脱离记录）。节点还在画布上时以节点为准（撤销回来了）。 */

@@ -27,7 +27,10 @@ export interface LaneTraceRun {
   startedAt: number | null; endedAt: number; status: string;
   pricing: NomiPricingBasis; error: string | null;
   model: { provider: string; model: string };
-  retryCount?: number; stopped?: boolean;
+  retryCount?: number;
+  transportRetries?: number;
+  toolErrorCount?: number;
+  stopped?: boolean;
   unattributedFailureCount?: number;
   tools: { toolCallId: string; durationMs?: number; failureCode?: string; issues?: readonly string[] }[];
 }
@@ -38,7 +41,7 @@ export interface LaneTraceTurn {
   spanName: string; prompt: string; response: string;
   models: { provider: string; model: string }[];
   tokens: { input: number; cacheRead: number; cacheWrite: number; output: number };
-  /** 每一次模型请求各自的输入（input + cacheRead），顺序即请求顺序。 */
+  /** 每一次模型请求各自的输入（input + cacheRead + cacheWrite），顺序即请求顺序。 */
   requestInputs: number[];
   estimatedCostUsd: number | null; pricing: NomiPricingBasis | null;
   durationMs: number | null; status: string;
@@ -101,7 +104,6 @@ function immediateToolFailureCode(text: string): string | null {
   const stoppedHead = /^[a-zA-Z_][a-zA-Z0-9_-]* was not run \(([a-z][a-z0-9_]{0,47})\)\./.exec(firstLine);
   if (stoppedHead && isClosedTrajectoryToolFailureCode(stoppedHead[1])) return stoppedHead[1];
   if (/^Validation failed for tool "[^"]+"/.test(trimmed)) return 'tool_arguments_invalid';
-  if (/^surface_authority_denied:/.test(trimmed)) return 'surface_authority_denied';
   if (/^Request coding before accessing project files\./.test(trimmed)) return 'coding_access_denied';
   if (/does not do this:[\s\S]*\nUse [a-z][a-z0-9_]* instead\./.test(trimmed)) return 'wrong_verb';
   if (/^Tool "[^"]+" (?:not found|is not available|is not active)|^unknown tool\b/i.test(trimmed)) return 'unknown_tool';
@@ -166,7 +168,7 @@ export function deriveLaneTrace(entries: readonly LaneEntry[], sessionId: string
         turn.models.push({ provider: message.provider, model: message.model });
       }
       for (const key of Object.keys(turn.tokens) as (keyof LaneTraceTurn['tokens'])[]) turn.tokens[key] += message.usage[key];
-      turn.requestInputs.push(message.usage.input + message.usage.cacheRead);
+      turn.requestInputs.push(message.usage.input + message.usage.cacheRead + message.usage.cacheWrite);
       rawCosts.set(turn.turnId, (rawCosts.get(turn.turnId) ?? 0) + message.usage.cost.total);
       turn.response += message.content.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('');
       const diagnosticKind = vendorDiagnosticErrorKind(message);
@@ -184,7 +186,7 @@ export function deriveLaneTrace(entries: readonly LaneEntry[], sessionId: string
     }
     if ((entry.type === 'compaction' || entry.type === 'branch_summary') && entry.usage) {
       for (const key of Object.keys(turn.tokens) as (keyof LaneTraceTurn['tokens'])[]) turn.tokens[key] += entry.usage[key];
-      turn.requestInputs.push(entry.usage.input + entry.usage.cacheRead);
+      turn.requestInputs.push(entry.usage.input + entry.usage.cacheRead + entry.usage.cacheWrite);
       rawCosts.set(turn.turnId, (rawCosts.get(turn.turnId) ?? 0) + entry.usage.cost.total);
     }
     if (entry.type === 'message' && entry.message.role === 'toolResult') {

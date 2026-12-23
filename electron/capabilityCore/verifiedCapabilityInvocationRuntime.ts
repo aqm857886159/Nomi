@@ -19,8 +19,8 @@ export const ASSET_READ_INVOCATION_POLICY_REVISION = 1 as const;
 export const EXPORT_READ_INVOCATION_POLICY_REVISION = 1 as const;
 export const EXPORT_WRITE_INVOCATION_POLICY_REVISION = 1 as const;
 
-export type { PreconditionSet } from "../shared/capabilityTargeting";
-export type { ProjectBinding } from "../shared/projectBinding";
+
+
 
 export type VerifiedCaller =
   | Readonly<{ kind: "embedded-agent"; requestId: string; toolCallId: string }>
@@ -349,11 +349,4 @@ export {
   parseCanonicalInput,
   projectBinding,
 };
-export type {
-  CapabilityAuthorityEvidence,
-  CapturedRendererAuthorityEvidence,
-  InternalAuthorityEvidence,
-  McpAuthorityEvidence,
-  McpCanvasReadInvocation,
-  RendererAuthorityEvidence,
-};
+export type { CapturedRendererAuthorityEvidence, InternalAuthorityEvidence, McpAuthorityEvidence, McpCanvasReadInvocation, RendererAuthorityEvidence };

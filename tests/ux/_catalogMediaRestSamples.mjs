@@ -37,6 +37,10 @@ export const MEDIA_REST_SAMPLES = Object.freeze({
   'kling-v4-flash': { kind: 'video' },
   // MiniMax H3-Max（APIMart）：文生 · 默认参数下最低清晰度与最短时长。
   'MiniMax-H3-Max': { kind: 'video' },
+  // 可灵 4.5 Preview：文生 · 默认 1080p · 5 秒，预计 $0.1985296 × 5 ≈ $0.99（2026-12-20 价目）。
+  'kling-v4.5-preview': { kind: 'video' },
+  // Seedance 2.6：文生 · 默认 720p · 5 秒，预扣 $0.25272 × 5 ≈ $1.26，成功后按 completion_tokens 多退少补。
+  'seedance-2-6': { kind: 'video' },
   'grok-imagine-video-1.5': { kind: 'video' },
   'veo3.1-fast-official': { kind: 'video' },
   'muse-video-ext': { kind: 'video' },

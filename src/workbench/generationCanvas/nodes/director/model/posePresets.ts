@@ -15,11 +15,11 @@ export type MannequinPosePreset = {
   pose?: Record<string, PoseVec3>
 }
 
-export function degreesToRadians(value: number): number {
+function degreesToRadians(value: number): number {
   return Number(((value * Math.PI) / 180).toFixed(4))
 }
 
-export function makePoseOffset(values: Record<string, PoseVec3>): Record<string, PoseVec3> {
+function makePoseOffset(values: Record<string, PoseVec3>): Record<string, PoseVec3> {
   return Object.fromEntries(
     Object.entries(values).map(([boneName, rotation]) => [boneName, rotation.map((value) => degreesToRadians(value)) as PoseVec3]),
   )

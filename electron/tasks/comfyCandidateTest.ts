@@ -23,7 +23,7 @@ type CandidatePayload = {
 type CandidateEnvelope = { revisionId: string; modelKey: string; taskKind: ProfileKind };
 
 type CandidateTestDependencies = {
-  runTask: (payload: unknown) => Promise<TaskResult>;
+  runTask: (payload: unknown, signal: AbortSignal) => Promise<TaskResult>;
   fetchTaskResult: (payload: unknown) => Promise<{ vendor: string; result: TaskResult }>;
   /** Called immediately after the production create response yields its
    * remote prompt/task id, before any poll. A canonical run owner persists
@@ -127,7 +127,7 @@ async function executeCandidate(
     controller.abort(Object.assign(new Error("candidate timeout"), { name: "AbortError" }));
   }, dependencies.timeoutMs ?? 300_000);
   try {
-    let result = await awaitWithAbort(dependencies.runTask(intent.payload), controller.signal);
+    let result = await awaitWithAbort(dependencies.runTask(intent.payload, controller.signal), controller.signal);
     // For ComfyUI the task result id is the remote prompt id (the mapping's
     // response_mapping reads prompt_id). Preserve it as soon as the create
     // response crosses the runtime boundary; callers can persist it before

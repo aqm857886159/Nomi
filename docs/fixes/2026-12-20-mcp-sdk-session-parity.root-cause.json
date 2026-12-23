@@ -1,0 +1,186 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-20-mcp-sdk-session-parity",
+  "problem_type": "MCP 接入路径遗漏共享会话信息",
+  "symptom": "stdio 已握手却不刷新助手连接卡，英文宿主得到中文面板。",
+  "direct_cause": "只有 HTTP 的握手事件通知了主进程，静态资源初始化与 Run 投影没有使用会话语言。",
+  "class_root": "装配层没有要求各入口指定握手记账位置，发现测试只比较两端输出，没有验证语言。",
+  "affected_population": [
+    "使用 Electron 或裸 Node stdio 的助手，以及读取活生成面板的英文宿主"
+  ],
+  "scope_paths": [
+    "electron/capabilityCore/mcpHttpServer.ts",
+    "electron/capabilityCore/mcpProtocol.ts",
+    "electron/capabilityCore/mcpHttpBridge.ts",
+    "electron/capabilityCore/mcpNodeLauncher.ts",
+    "electron/capabilityCore/mcpStdioServer.ts",
+    "electron/capabilityCore/mcpLoopbackRpcCall.ts",
+    "electron/capabilityCore/rpcServer.ts",
+    "electron/capabilityCore/mcpAppWidget.ts",
+    "electron/capabilityCore/mcpPassiveDiscovery.ts",
+    "electron/capabilityCore/mcpProtocolResources.ts"
+  ],
+  "entry_points": [
+    "每条传输的 SDK 会话",
+    "活实例与离线转发口的资源发现、读取和工具结果"
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle",
+      "checked_at": "2026-12-20",
+      "purpose": "核对 initialize 与 initialized 通知的顺序。"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://modelcontextprotocol.io/specification/2025-11-25/basic/transports",
+      "checked_at": "2026-12-20",
+      "purpose": "核对 HTTP 会话终止和失效后的响应。"
+    }
+  ],
+  "invariants": [
+    "每个已验证的非探针握手只记一次，身份取自验证过的请求，握手不触发冷启动。",
+    "静态目录、正文和 Run 缺省文案使用同一语言。错误帧保留状态码和原始载荷。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/capabilityCore/mcpProtocol.ts",
+    "tests": [
+      "electron/capabilityCore/mcpProtocol.test.ts",
+      "electron/capabilityCore/rpcServerMcpUsage.test.ts",
+      "electron/capabilityCore/nomiMcpApps.test.ts",
+      "electron/capabilityCore/mcpHttpServer.test.ts"
+    ]
+  },
+  "detected_by": "review",
+  "context": {
+    "kind": "not-context-related"
+  },
+  "recurrence_check_on": "2027-01-20",
+  "doors": [
+    { "kind": "read", "path": "electron/capabilityCore/mcpNodeLauncher.ts", "symbol": "rpcIfOpen" },
+    { "kind": "read", "path": "electron/capabilityCore/mcpPassiveDiscovery.ts", "symbol": "readStaticResource" },
+    { "kind": "read", "path": "electron/capabilityCore/mcpProtocol.ts", "symbol": "createNomiMcpServer" },
+    { "kind": "read", "path": "electron/capabilityCore/mcpProtocolResources.ts", "symbol": "readStaticResource" },
+    { "kind": "read", "path": "electron/capabilityCore/mcpStdioServer.ts", "symbol": "rpcIfOpen" },
+    { "kind": "write", "path": "electron/capabilityCore/mcpAppWidget.ts", "symbol": "liveDraftWidgetHtml" },
+    { "kind": "write", "path": "electron/capabilityCore/mcpHttpBridge.ts", "symbol": "jsonRpcErrorResponse" },
+    { "kind": "write", "path": "electron/capabilityCore/mcpHttpDesktop.ts", "symbol": "mcpUsageRegistry" },
+    { "kind": "write", "path": "electron/capabilityCore/mcpHttpServer.ts", "symbol": "jsonRpcErrorResponse" },
+    { "kind": "write", "path": "electron/capabilityCore/mcpHttpServer.ts", "symbol": "createNomiMcpServer" },
+    { "kind": "write", "path": "electron/capabilityCore/mcpLoopbackRpcCall.ts", "symbol": "rpcIfOpen" },
+    { "kind": "write", "path": "electron/capabilityCore/mcpNodeLauncher.ts", "symbol": "createNomiMcpServer" },
+    { "kind": "write", "path": "electron/capabilityCore/mcpNodeLauncher.ts", "symbol": "createLoopbackClientConnected" },
+    { "kind": "write", "path": "electron/capabilityCore/mcpProtocol.ts", "symbol": "jsonRpcErrorResponse" },
+    { "kind": "write", "path": "electron/capabilityCore/mcpProtocol.ts", "symbol": "buildNomiRunFromProjection" },
+    { "kind": "write", "path": "electron/capabilityCore/mcpProtocol.ts", "symbol": "createNomiMcpServer" },
+    { "kind": "write", "path": "electron/capabilityCore/mcpStdioServer.ts", "symbol": "createNomiMcpServer" },
+    { "kind": "write", "path": "electron/capabilityCore/mcpStdioServer.ts", "symbol": "createLoopbackClientConnected" },
+    { "kind": "write", "path": "electron/capabilityCore/mcpUsageIpc.ts", "symbol": "mcpUsageRegistry" },
+    { "kind": "write", "path": "electron/capabilityCore/rpcServer.ts", "symbol": "mcpUsageRegistry" }
+  ],
+  "door_reduction": {
+    "before": 12,
+    "after": 20,
+    "why_not": "三种传输与内存协议分别装配，HTTP 和回环验证身份，IPC 读账。新计入的调用点是共享的错误帧、上报函数与模板。它们取代各处内联代码，不新增对外工具。"
+  },
+  "generality_proof": "每个 stdio 入口都在 SDK 通知后通过同一回环上报，HTTP 仅以传输的建会话事件为准。两条资源路径都按请求语言选取同一目录的内容。",
+  "shared_boundaries": [
+    {
+      "path": "electron/capabilityCore/mcpProtocol.ts",
+      "symbol": "createNomiMcpServer",
+      "responsibility": "在成功初始化后向宿主转交已验证的身份，并把会话语言传给 Run 投影。"
+    },
+    {
+      "path": "electron/capabilityCore/mcpPassiveDiscovery.ts",
+      "symbol": "readStaticResource",
+      "responsibility": "为活实例与本地应答选取同一语言的面板。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/capabilityCore/mcpStdioServer.ts",
+      "entry_point": "createNomiMcpServer",
+      "disposition": "enforced",
+      "evidence": "Electron 通过当前库的活实例回环上报。"
+    },
+    {
+      "path": "electron/capabilityCore/mcpNodeLauncher.ts",
+      "entry_point": "createNomiMcpServer",
+      "disposition": "enforced",
+      "evidence": "裸 Node 只向已运行的 Nomi 上报。"
+    },
+    {
+      "path": "electron/capabilityCore/mcpHttpServer.ts",
+      "entry_point": "createNomiMcpServer",
+      "disposition": "enforced",
+      "evidence": "HTTP 使用 onsessioninitialized，禁用协议层重复上报。"
+    }
+  ],
+  "recurrence_of": [
+    "2026-12-17-mcp-http-session-lifecycle",
+    "2026-09-06-mcp-locale-and-tool-titles"
+  ],
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "两种独立启动器每次握手和两条资源路径每次英文请求都可重现。",
+    "same_class_scan": [
+      "检索 createNomiMcpServer 和 mcpUsageRegistry 核对三处生产装配及主进程读写。",
+      "检索 MCP_APP_STATIC_RESOURCES 和 buildNomiRunFromProjection 核对目录、正文和工具结果。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/capabilityCore/mcpProtocol.ts",
+    "invariant": "SDK 事件决定连接是否成立，已验证身份决定登记位置。资源和结果沿用宿主语言。",
+    "failure_mode": "无有效身份不记账，缺少活实例不上报，探针不改变使用记录。",
+    "exception_policy": "none",
+    "strategy": "集中处理协议错误和初始化，复用单一回环请求与面板模板。复查日重跑回归及 HTTP 拒绝矩阵，要求真实握手一次、探针零次、中英文在线离线一致，任一失败重开。",
+    "artifacts": [
+      "electron/capabilityCore/mcpProtocol.ts",
+      "electron/capabilityCore/rpcServer.ts",
+      "electron/capabilityCore/mcpPassiveDiscovery.ts",
+      "electron/capabilityCore/mcpAppWidget.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/capabilityCore/mcpProtocol.test.ts",
+    "electron/capabilityCore/rpcServerMcpUsage.test.ts",
+    "electron/capabilityCore/nomiMcpApps.test.ts",
+    "electron/capabilityCore/mcpHttpServer.test.ts",
+    "electron/capabilityCore/mcpHttpServer.usage.test.ts",
+    "electron/capabilityCore/mcpPassiveDiscovery.addedPanel.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/capabilityCore/mcpProtocol.test.ts",
+    "electron/capabilityCore/rpcServerMcpUsage.test.ts",
+    "electron/capabilityCore/nomiMcpApps.test.ts",
+    "electron/capabilityCore/mcpHttpServer.test.ts",
+    "electron/capabilityCore/mcpHttpServer.usage.test.ts",
+    "electron/capabilityCore/mcpPassiveDiscovery.addedPanel.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/capabilityCore/mcpHttpServer.ts",
+      "electron/capabilityCore/mcpHttpBridge.ts",
+      "electron/capabilityCore/mcpProtocol.ts",
+      "electron/capabilityCore/mcpPassiveDiscovery.ts"
+    ],
+    "rationale": "删除各处手拼的错误帧和模块加载时固定语言的资源列表。"
+  },
+  "dependency_lifecycle": {
+    "decision": "retain-with-exit",
+    "rationale": "当前 SDK 已提供握手与关闭回调，升级不能替代本机记账和翻译。",
+    "current": "@modelcontextprotocol/server 2.3.0 和 node 2.1.1",
+    "target": "在 mcpProtocol.ts 和 mcpHttpServer.ts 评估 server 2.6.0 与 node 2.1.3",
+    "exit_criteria": [
+      "升级前通过握手、会话删除、传输错误帧与双语发现测试。"
+    ]
+  },
+  "migration": "仅更新内存账本和按 URI 返回的内容，重连生效，无存量数据迁移。",
+  "residual_risks": [
+    "外部宿主若按 URI 缓存 HTML，语言更新需等待其刷新。"
+  ]
+}

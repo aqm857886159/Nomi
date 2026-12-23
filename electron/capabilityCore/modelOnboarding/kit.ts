@@ -29,7 +29,7 @@ let cachedCardSchema: Record<string, unknown> | undefined;
  * 所以卡自己带着它，而「已经绑过 key 的连接不许被卡改地址」那条判据落在登记门上
  * （`catalog/declaredProviderRegistration.ts`），不落在 schema 上——schema 拦不住第二次提交。
  */
-export function declarationCardJsonSchema(): Record<string, unknown> {
+function declarationCardJsonSchema(): Record<string, unknown> {
   // 与 `agentCompileRequest.ts` 同一处理：zod-to-json-schema 的公开签名在这种深度的 schema 上
   // 会把 tsc 推到 TS2589，转换本身是运行时正确的。
   const convert = zodToJsonSchema as unknown as (schema: unknown, options: Record<string, unknown>) => Record<string, unknown>;

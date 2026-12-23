@@ -1,9 +1,12 @@
 // 「先查别人」门岗的判据测试（R17：加规则必须先证明它会红）。
-// 喂的是假仓库（Map<路径, 正文>），不依赖今天的真实文档——门岗的测试只测存量，
-// 就永远测不到「明天新增一份没查就写的方案会不会红」。
+// 合成边界用例加真实提交回放。回放读提交自己的登记表，不依赖今天的登记。
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import test from 'node:test'
+import { checkPriorArtAlongside } from './check-pr-judgement.mjs'
+import { prChanges } from './lib/prChanges.mjs'
+import { SELF_WRITTEN_FILE, pathMatches, registryChanges } from './self-written-lib.mjs'
 import {
   PRIOR_ART_THRESHOLD_DATE,
   evaluatePlans,
@@ -15,13 +18,14 @@ import {
   scopePlansToChanged,
 } from './prior-art-lib.mjs'
 
+const CODE = 'https://github.com/danger/danger-js/blob/main/source/dsl/GitDSL.ts#L73'
 const GOOD_SECTION = `# 方案
 
 ## 先查别人
 
 - 依赖里已有？@earendil-works/pi-coding-agent@0.84.3 dist/core/session-manager.d.ts:184 有 SessionManager
 - 仓库里已有？electron/harness/runtime/pi/session.mts:41 已经接了一半
-- 生态里已有？https://example.com/docs/session 官方文档说明了持久化语义
+- 生态里已有？${CODE} 逐文件区分增删改
 - TikHub 自媒体里怎么说？https://example.com/post/123 有人抱怨恢复会丢历史
 - 结论：用已有（pi 的 SessionManager），理由：版本迁移我们跟不动
 
@@ -75,8 +79,7 @@ test('目标真旧案：★0 卡出处不足被核，没动旧卡不追溯；变
 })
 
 // 2026-10-01（P0「只写我们独有的」）：方案不再被强制写「先查别人」——领域工作（分镜、制作流程、画布……）
-// 没有现成的可查，逼人写一节只会写出「查过了，没有」。这一节只在**引入通用能力**时才有人要（见下面
-// 「登记表变了」那几条）；写了就必须写像样——有节但出处不足仍然红。
+// 没有现成的可查，逼人写一节只会写出「查过了，没有」。写了就必须写像样——有节但出处不足仍然红。
 test('没有「先查别人」这一节的方案 → 绿（领域工作不再要手续）', () => {
   const plans = new Map([['docs/plan/2026-09-08-x.md', '# 方案\n\n## 范围\n- 改这改那\n']])
   assert.deepEqual(evaluatePlans({ plans }), [])
@@ -112,10 +115,86 @@ test('节的边界只到同级或更高级标题，四级小标题算节内', ()
   assert.equal(section.sourced.length, 3)
 })
 
-test('PR 不动自写登记表：改多少行都不要求引用方案（旧的「超过 300 行」那道纸面门岗已删）', () => {
+test('PR 未改登记且没有通用代码净增，不要求引用方案', () => {
   const plans = new Map()
   assert.deepEqual(evaluatePullRequest({ body: '顺手改了点东西', registryChanged: false, plans }), [])
   assert.deepEqual(evaluatePullRequest({ body: '', plans }), [])
+})
+
+const git = (args) => execFileSync('git', args, {
+  cwd: new URL('..', import.meta.url), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
+})
+for (const [head, id, expected] of [
+  ['d3a0bee471a1f8d2f0cdf8dccec2d304d5da911a', 'mcp-protocol', ['mcpHttpServer.ts', 'mcpHttpBridge.ts']],
+  ['8eceabd645c644620706eba64d52a33d449e4359', 'modal-input-layer', ['modalInputLayer.ts']],
+  ['66c879bb9e548f5ec2e4c3d4c9cf113be0efb17f', null, ['productionGenerationOperationStore.ts']],
+]) {
+  test(`H8 真实回放 ${head.slice(0, 9)} · ${id ?? '纯领域'}`, (t) => {
+    const base = `${head}^`
+    if (git(['rev-parse', '--is-shallow-repository']).trim() === 'true') {
+      try { git(['rev-parse', '--verify', '--quiet', base]) } catch (error) {
+        if (error.status === 1) return t.skip('浅克隆缺少提交或其父提交')
+        throw error
+      }
+    }
+    const { files } = prChanges({ git, base, head, contentScope: '^$' })
+    const show = (ref, file) => git(['show', `${ref}:${file}`])
+    const read = (ref) => JSON.parse(show(ref, SELF_WRITTEN_FILE))
+    const baseRegistry = read(base)
+    const registry = read(head)
+    const registryChanged = registryChanges(baseRegistry, registry).changed
+    assert.equal(registryChanged, id === 'mcp-protocol')
+    if (!registryChanged) assert.ok(!files.some((file) => file.path === SELF_WRITTEN_FILE))
+    const paths = id ? registry.entries.find((entry) => entry.id === id).paths : registry.domainRoots.map((root) => root.path)
+    for (const name of expected) {
+      const file = files.find((row) => row.path.endsWith('/' + name))
+      assert.ok(file && file.additions > file.deletions && paths.some((p) => pathMatches(p, file.path)), name)
+    }
+    const input = { base, head, files, show }
+    const errors = checkPriorArtAlongside({ ...input, body: '' })
+    if (!id) return assert.deepEqual(errors, [])
+    assert.match(errors.join(), /## 先查别人/)
+    // MCP 同时改了登记表，单独回放生产路径，避免只测到旧触发器。
+    assert.match(evaluatePullRequest({ files, registry, body: '' }).join(), /## 先查别人/)
+    assert.deepEqual(checkPriorArtAlongside({ ...input, body: GOOD_SECTION }), [])
+  })
+}
+
+const scope = {
+  domainRoots: [{ path: 'src/canvas/layer.ts' }, { path: 'src/canvas/shot.ts' }, { path: 'src/canvas/hooks/other.ts' }],
+  genericZones: [{ path: '**/hooks/' }],
+  entries: [{ paths: ['src/canvas/layer.ts', 'src/canvas/hooks/use*.ts'] }],
+}
+const change = (path, additions, deletions = 0) => ({ path, additions, deletions, status: additions ? 'M' : 'D' })
+const judge = (files, extra = {}) => evaluatePullRequest({ registry: scope, files, body: '', ...extra })
+
+test('H8 通用区和登记都覆盖领域，只在命中的生产文件间抵消，每个路径计一次', () => {
+  const registered = change('src/canvas/layer.ts', 5, 4)
+  const generic = change('src/canvas/hooks/other.ts', 1)
+  const both = change('src/canvas/hooks/useOld.ts', 0, 2)
+  for (const file of [registered, generic]) assert.match(judge([file]).join(), /先查别人/)
+  assert.deepEqual(judge([both]), [])
+  assert.deepEqual(judge([registered, generic, both]), [])
+  assert.match(judge([registered, both], { registryChanged: true }).join(), /## 先查别人/, '登记表变更不能被无关净删绕过')
+  assert.match(judge([registered, generic, both, change('src/canvas/hooks/useNew.ts', 1)]).join(), /先查别人/)
+  const irrelevant = ['src/canvas/shot.ts', 'src/canvas/hooks/a.test.ts', 'src/canvas/hooks/__fixtures__/a.ts', 'scripts/hooks/check.mjs']
+  assert.deepEqual(judge(irrelevant.map((p) => change(p, 200))), [])
+  assert.match(judge([registered, ...irrelevant.map((p) => change(p, 0, 200))]).join(), /先查别人/)
+  assert.match(judge([registered], { baseRegistry: scope, registry: {} }).join(), /先查别人/, '同批删登记不能掩盖增量')
+  assert.match(judge([{ ...registered, binary: true }]).join(), /先查别人/)
+  assert.deepEqual(judge([{ ...both, binary: true }]), [])
+})
+
+test('H8 开源实现须在节内，正文或合格方案任一满足即可', () => {
+  const files = [change('src/canvas/layer.ts', 1)]
+  const plan = 'docs/plan/2026-12-20-check.md'
+  const body = GOOD_SECTION.replace(CODE, 'https://github.com/danger/danger-js/issues/42')
+  assert.match(judge(files, { body: body + CODE }).join(), /开源/)
+  assert.match(judge(files, { body: GOOD_SECTION.replace(CODE, 'https://github.com/danger/danger-js/blob/main/README.md') }).join(), /开源/)
+  assert.match(judge(files, { body: plan, plans: new Map([[plan, body]]) }).join(), /开源/)
+  assert.deepEqual(judge(files, { body: `## 先查别人\n- [开源实现](${CODE})` }), [])
+  assert.deepEqual(judge(files, { body: '## 先查别人\nhttps://gitlab.com/gitlab-org/gitlab/-/blob/master/app/models/project.rb' }), [])
+  assert.deepEqual(judge(files, { body: body + plan, plans: new Map([[plan, GOOD_SECTION]]) }), [])
 })
 
 test('PR 新增 / 修改了自写登记表（= 新增通用能力）：正文既没引用方案也没带查证 → 红', () => {
@@ -198,4 +277,75 @@ test('历史方案的链接后来指不到了：没动它就不判；动了它�
   assert.match(errors[0], /2026-10-05-new\.md/)
   assert.equal(scopePlansToChanged(plans, null), plans, '算不出改动集 → 全量，不拿算不出来当通过')
 })
+
+test('H8 边界回归：README 链接后紧跟中英文标点/强调符/斜杠不能绕过源码链接要求，正例放行，非对象/缺失/损坏登记表 fail-closed', () => {
+  const negativeLinks = [
+    'https://github.com/danger/danger-js/blob/main/README.md。',
+    'https://github.com/danger/danger-js/blob/main/README.md,',
+    'https://github.com/danger/danger-js/blob/main/guide.rst;',
+    'https://github.com/danger/danger-js/blob/main/README.md、',
+    'https://github.com/danger/danger-js/blob/main/README.md）',
+    'https://github.com/danger/danger-js/blob/main/README.md）——参考',
+    'https://github.com/danger/danger-js/blob/main/README.md”',
+    'https://github.com/danger/danger-js/blob/main/README.md」',
+    'https://github.com/danger/danger-js/blob/main/README.md…',
+    'https://github.com/danger/danger-js/blob/main/README.md"',
+    "https://github.com/danger/danger-js/blob/main/README.md'",
+    'https://github.com/danger/danger-js/blob/main/README.md**',
+    'https://github.com/danger/danger-js/blob/main/README.md/',
+    '_https://github.com/danger/danger-js/blob/main/README.md_',
+    '__https://github.com/danger/danger-js/blob/main/README.md__',
+    'https://github.com/danger/danger-js/blob/main/README.md//',
+    'https://github.com/danger/danger-js/blob/main/README.md参考',
+    'https://github.com/danger/danger-js/blob/main/README.md-说明',
+    'https://github.com/danger/danger-js/blob/main/README.md:1',
+    'https://github.com/danger/danger-js/blob/main/README.md=foo',
+    'https://github.com/danger/danger-js/blob/main/docs/(intro)/README.md',
+  ]
+  for (const url of negativeLinks) {
+    const body = ['## 先查别人', `- 参考 ${url}`, '- 仓库 scripts/prior-art-lib.mjs:1', '- 另见 scripts/check-pr-judgement.mjs:1'].join('\n')
+    const errs = evaluatePullRequest({ body, registryChanged: true, plans: new Map() })
+    assert.equal(errs.length, 1, `should reject ${url}`)
+    assert.match(errs[0], /开源代码链接/, `wrong error for ${url}`)
+  }
+
+  const positiveLinks = [
+    `${CODE}。`,
+    `${CODE}、`,
+    `${CODE}）`,
+    CODE,
+    `${CODE}"`,
+    `_${CODE}_`,
+    'https://github.com/a/b/blob/main/src/中文.ts。',
+    'https://github.com/a/b/blob/main/Dockerfile',
+  ]
+  for (const url of positiveLinks) {
+    const body = ['## 先查别人', `- 参考 ${url}`, '- 仓库 scripts/prior-art-lib.mjs:1', '- 另见 scripts/check-pr-judgement.mjs:1'].join('\n')
+    assert.deepEqual(evaluatePullRequest({ body, registryChanged: true, plans: new Map() }), [], `should accept ${url}`)
+  }
+
+  for (const badRaw of [null, '{broken', '[]', '"str"']) {
+    const errs = checkPriorArtAlongside({
+      base: 'base',
+      head: 'head',
+      files: [{ path: 'scripts/foo.mjs', status: 'M', additions: 5, deletions: 0 }],
+      body: GOOD_SECTION,
+      show: (_rev, file) => (file === SELF_WRITTEN_FILE ? badRaw : null),
+    })
+    assert.equal(errs.length, 1, `should fail closed for registry=${String(badRaw)}`)
+    assert.match(errs[0], /读不到/)
+  }
+
+  // 修改登记表时若 base 损坏，同样 fail-closed
+  const badBaseErrs = checkPriorArtAlongside({
+    base: 'base',
+    head: 'head',
+    files: [{ path: SELF_WRITTEN_FILE, status: 'M', additions: 1, deletions: 0 }],
+    body: GOOD_SECTION,
+    show: (rev, file) => (file === SELF_WRITTEN_FILE ? (rev === 'base' ? '{broken' : '{"entries":[]}') : null),
+  })
+  assert.equal(badBaseErrs.length, 1)
+  assert.match(badBaseErrs[0], /读不到/)
+})
+
 

@@ -117,7 +117,7 @@ export type GenerationProviderQueryResult = {
   raw?: unknown;
 };
 
-export type GenerationProviderReconcileDisposition = "found" | "not_found" | "indeterminate";
+type GenerationProviderReconcileDisposition = "found" | "not_found" | "indeterminate";
 
 export type GenerationProviderReconcileResult = {
   disposition: GenerationProviderReconcileDisposition;
@@ -127,7 +127,7 @@ export type GenerationProviderReconcileResult = {
   raw?: unknown;
 };
 
-export type GenerationProviderCancelDisposition = "unsupported" | "requested" | "confirmed" | "already_terminal" | "too_late";
+type GenerationProviderCancelDisposition = "unsupported" | "requested" | "confirmed" | "already_terminal" | "too_late";
 
 export type GenerationProviderCancelResult = {
   disposition: GenerationProviderCancelDisposition;
@@ -171,7 +171,7 @@ export class GenerationProviderObservationError extends Error {
 }
 
 /** 上游状态词 → 任务态：问全仓唯一那张词表（shared/taskStatus，#1213 收口），不在这里另存一份。 */
-export function normalizeGenerationProviderTaskState(providerStatus: string): GenerationProviderTaskState {
+function normalizeGenerationProviderTaskState(providerStatus: string): GenerationProviderTaskState {
   return classifyUpstreamTaskStatus(providerStatus);
 }
 

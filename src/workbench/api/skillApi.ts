@@ -3,7 +3,7 @@
 import type { SkillCuration } from '../../../electron/shared/skillCuration'
 import { getDesktopBridge, type DesktopBridge } from '../../desktop/bridge'
 
-export type SkillProviderKind = 'text' | 'image' | 'video'
+type SkillProviderKind = 'text' | 'image' | 'video'
 
 export type SkillListItemDto = {
   cover?: string

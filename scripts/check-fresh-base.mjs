@@ -1,58 +1,51 @@
 #!/usr/bin/env node
-// 本地 gates 的「新鲜基线」闸（2026-09-02）。治的是一类**本地全绿、CI 卫生红**：
-//
-// CI 的 Contracts job 跑的就是 `pnpm run gates:contracts`（quality-gate.yml → test:system:contracts
-// → tests/system/profiles.mjs 的 contracts stage）——脚本集合与本地一字不差。但它验的**树**不同：
-// pull_request / merge_group 验的是「分支 ∪ 最新 main 的合并树」，本地 gates 验的是「分支树」。
-// 棘轮基线、门岗定义、validator 全都住在树里——main 一收紧，分支树照旧绿、合并树当场红：
-//   · PR #337 run 33584973338：check:docs-index 红（合并树 323 篇未收录 > main 收紧后的基线 322）
-//   · PR #337 run 33592817875：check:root-cause-contracts 红（main 当天扩了 HIGH_RISK 清单，
-//     分支树上的旧 validator 根本不知道这些文件算高风险）
-//   · PR #344：merge queue 上线，speculative merge 树再次红在根因契约
-// 所以「本地 gates 绿 ⟹ CI 静态面绿」要成立，前提是本地树 ⊇ origin/main——这正是
-// CLAUDE.md 并行纪律③「push 前 fetch 最新 origin/main 并在任务分支上整合」的机器化。
-//
-// 附带收敛的第二个缺口：CI 给 check:root-cause-contracts / check:vocabularies 钉了
-// ROOT_CAUSE_BASE_REF / VOCAB_BASE_REF = PR base sha，本地 fallback 是 merge-base HEAD origin/main。
-// 一旦 origin/main 是 HEAD 的祖先，merge-base 就等于 origin/main tip，两边基线语义收敛。
-//
-// 为什么 CI 里跳过：GitHub runner（CI=true）checkout 的树**就是**要验的树——
-// pull_request 是合并结果、desktop-rc 是指定的发布 ref，拿 origin/main 祖先关系去拦它们
-// 全是误伤（发布 ref 落后 main tip 是常态）。这一闸只管本机跑 `pnpm run gates` 的那棵树。
+// 开工仍从最新 main 起步。推送时只拦同改文件或合并冲突，CI 始终验证合并树。
 import { execFileSync } from 'node:child_process'
+import { pathToFileURL } from 'node:url'
+import { gitPaths } from './lib/gitPaths.mjs'
 
-function git(args) {
-  return execFileSync('git', args, { encoding: 'utf8' }).trim()
+function git(args, cwd) {
+  return execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
 }
 
-if (process.env.CI === 'true') {
-  console.log('✅ 新鲜基线闸：CI 环境跳过（CI 验的就是目标树本身）')
-  process.exit(0)
+// 历史合并的浪费量具也用同一判据。--no-renames 让改名前后的路径都参与交集。
+export function baseComparison(head, main, cwd = process.cwd()) {
+  const base = git(['merge-base', head, main], cwd)
+  if (base === main) return { behind: false }
+  const paths = ref => gitPaths(['diff', '--name-only', '--no-renames', base, ref, '--'], { cwd })
+  const ours = new Set(paths(head))
+  const overlap = paths(main).filter(file => ours.has(file))
+  if (overlap.length) return { behind: true, overlap }
+  // 不同路径也可能冲突（文件与同名目录、目录重命名）。只在对象库生成树，不动索引或工作树。
+  try {
+    return { behind: true, tree: git(['merge-tree', '--write-tree', head, main], cwd).split('\n')[0] }
+  } catch (error) {
+    if (error.status === 1) return { behind: true, conflict: true }
+    throw error
+  }
 }
 
-let mainSha
-try {
-  mainSha = git(['rev-parse', '--verify', 'origin/main^{commit}'])
-} catch {
-  console.error('❌ 新鲜基线闸：本地没有 origin/main——先 `git fetch origin` 再跑 gates。')
-  process.exit(1)
+export function checkFreshBase(cwd = process.cwd()) {
+  const main = git(['rev-parse', '--verify', 'origin/main^{commit}'], cwd)
+  const result = baseComparison('HEAD', main, cwd)
+  if (result.overlap || result.conflict) {
+    const reason = result.conflict ? '合并有冲突' : '双方同改：' + result.overlap.slice(0, 8).join('、')
+    throw new Error(`${reason}。请 git fetch origin main && git merge origin/main，解决冲突后重试。`)
+  }
+  const hours = (Date.now() / 1000 - Number(git(['log', '-1', '--format=%ct', main], cwd))) / 3600
+  if (hours > 24) console.warn(`本地 origin/main 已有 ${Math.round(hours)} 小时，若很久没 fetch 请先 git fetch origin main。`)
+  return result
 }
 
-try {
-  execFileSync('git', ['merge-base', '--is-ancestor', mainSha, 'HEAD'], { stdio: 'ignore' })
-} catch {
-  console.error(`❌ 新鲜基线闸：origin/main（${mainSha.slice(0, 12)}）不是 HEAD 的祖先——分支还没整合最新 main。`)
-  console.error('')
-  console.error('   CI 验的是「你的分支 + 最新 main」的合并树；棘轮基线和门岗定义都住在树里，')
-  console.error('   main 收紧过的门岗在你这棵旧树上根本不跑/不严——本地全绿证不了 CI 绿')
-  console.error('   （实证：#337 红在 docs-index 与根因契约、#344 红在 merge queue 的合并树）。')
-  console.error('')
-  console.error('   → git fetch origin && git merge origin/main，解完冲突重跑 pnpm run gates')
-  process.exit(1)
-}
-
-const ageHours = (Date.now() / 1000 - Number(git(['log', '-1', '--format=%ct', mainSha]))) / 3600
-console.log(`✅ 新鲜基线闸：origin/main（${mainSha.slice(0, 12)}）已整合进 HEAD`)
-if (ageHours > 24) {
-  console.log(`   ⚠ 本地 origin/main 的 tip 已是 ${Math.round(ageHours)} 小时前的提交——若很久没 fetch，先 git fetch origin 再信这枚绿。`)
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  if (process.env.CI === 'true') console.log('新鲜基线闸：CI 已检出目标树，跳过')
+  else {
+    try {
+      const result = checkFreshBase()
+      console.log('✅ 新鲜基线闸：' + (result.behind ? '落后但无同改文件或冲突' : '已包含 origin/main'))
+    } catch (error) {
+      console.error('❌ 新鲜基线闸：', error.message, '请确认已 git fetch origin main，Git ≥ 2.38。')
+      process.exitCode = 1
+    }
+  }
 }

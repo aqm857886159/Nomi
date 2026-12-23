@@ -36,9 +36,7 @@ export function secondsFromFrames(frames: number, fps: number): number {
  * `formatNumber` 返回 "0"，这里返回 "NaN"。合并等于把「写出 NaN、ffmpeg 当场报错」
  * 换成「静悄悄写出 0 秒」，正是这条分支在治的那一族（零报错的错值）。
  *
- * 只保留 6 位小数：这一点是有语义的——
- * `enable='between(t,a,b)'` 的端点就是这样写出去的，200/30 = 6.666666… 截成 6.666667 之后
- * 够不够得着那一帧，取决于滤镜链的 time_base 取整。改这里等于改所有窗口的边界帧。
+ * 只留 6 位小数，写不准 1/30，所以只用于时长和声音；画面落在哪一帧一律走 `placeOnTimeline`。
  */
 export function formatSeconds(seconds: number): string {
   if (Number.isInteger(seconds)) return String(seconds);
@@ -52,13 +50,38 @@ export function formatNumber(value: number): string {
 }
 
 /**
+ * 一段画面在滤镜图里的唯一写法：恰好「结束帧 − 起始帧」张，第一张落在 `firstFrame`
+ * （默认就是起始帧；转场两侧先从 0 排起）。片段、转场两侧、字幕都走这里。
+ *
+ * 显示哪一帧只由整数帧决定，不用 overlay 的 `enable`：那个开关两路输入共用，后到的一路会用
+ * 自己的 n / t 重算它（FFmpeg 6.1.1 avfilter.c `consume_update`），切点上就露出白底、
+ * 相接的字幕就叠在一起。流本身不多不少，流里没有的帧自然露下一层。
+ *
+ * - `round=up`：第 n 格放「不晚于 n/fps 的最近一张」，和预览定位到那一刻看到的同一张。
+ *   先提前 501 微秒：mkv / webm 只存整毫秒，取整最多晚 500 微秒，换成微秒再差 1，
+ *   不提前就会把本该到的那张推迟一格；再多就会拿到高帧率素材的下一张。
+ * - `tpad`：素材不够长就停在最后一张，由 `trim` 收在结束帧。
+ */
+export function placeOnTimeline(
+  range: { startFrame: number; endFrame: number; sourceStartFrame?: number },
+  sourceLabel: string,
+  fps: number,
+  outLabel: string,
+  firstFrame = range.startFrame,
+): string {
+  const sourceStart = range.sourceStartFrame ?? 0;
+  const sourceEnd = sourceStart + range.endFrame - range.startFrame;
+  return `${sourceLabel}settb=AVTB,setpts=PTS-501,fps=${fps}:start_time=0:round=up,tpad=stop_mode=clone:stop=-1,` +
+    `trim=start_frame=${sourceStart}:end_frame=${sourceEnd},setpts=N+${firstFrame}[${outLabel}]`;
+}
+
+/**
  * 全仓唯一构造「循环静帧输入」（`-loop 1`）的地方。守一条不变量：
  *
  * > **`-t` 只能是消费这张静帧的那个可见窗口的长度，绝不是时间轴全长。**
  *
- * `enable` 只挡混合、不挡上游生成，`-t` 写成全片长 ⇒ 成本 = 条目数 × 全片帧数 × 全画幅 RGBA。
- * **不要加 `-framerate`**：它改这条链的 time_base，framesync 取两路的公约数当输出 time_base，
- * 下游 `enable` 的闭区间端点帧会翻转（试过，被逐帧对照抓到）。
+ * 后面的裁剪和混合都挡不住上游生成，`-t` 写成全片长 ⇒ 成本 = 条目数 × 全片帧数 × 全画幅 RGBA。
+ * 帧率不用声明，`placeOnTimeline` 会统一到时间轴帧率。
  *
  * 事故经过、实测数字、同类扫描、残余风险：
  * `docs/fixes/2026-09-21-export-text-overlay-cost.root-cause.json`。

@@ -24,7 +24,7 @@ const enabled = readEnabled()
 export const projectOpenTimelineEnabled = enabled
 
 /** 阶段名统一加前缀，跑器按前缀取，别的 User Timing 条目混不进来。 */
-export const PROJECT_OPEN_PREFIX = 'nomi:open:'
+const PROJECT_OPEN_PREFIX = 'nomi:open:'
 
 export type ProjectOpenStage =
   | 'read-project'

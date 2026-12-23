@@ -1,0 +1,266 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-20-p0-m2-operation-plan-shot-address",
+  "problem_type": "A draft edit can report success without addressing the shot that will be quoted and sealed",
+  "symptom": "In #7870740497 item 2, nomi_operation_plan returned preview for a multi-shot patch while the per-shot candidates still contained the old work.",
+  "direct_cause": "The MCP catalog omitted shotId from both schema and build. The planner accepted an absent address and the reducer wrote only plan.candidate for two or more shots. Preview pricing and sealing read shots[].candidate.",
+  "class_root": "Address selection was optional at the write boundary even when the Run owned several candidates. The original store test asserted only the top-level text and the addressed planner test bypassed the tool builder.",
+  "affected_population": [
+    "External agents editing a production operation and creators confirming its per-shot quote",
+    "Canvas draft patches from any host reaching the same planner or Run command"
+  ],
+  "scope_paths": [
+    "electron/productionRun/productionGenerationPlanEdits.ts",
+    "electron/productionRun/productionGenerationOperationStore.ts",
+    "electron/capabilityCore/mcpGenerationToolCatalog.ts",
+    "electron/capabilityCore/generationPlanPatch.ts",
+    "electron/capabilityCore/mcpGenerationTools.ts",
+    "electron/capabilityCore/mcpGenerationOperationMemoryStore.ts",
+    "electron/productionRun/productionRunReducer.ts",
+    "electron/capabilityCore/generationOperationTypes.ts"
+  ],
+  "entry_points": [
+    "nomi_operation_plan → nomi_submit_generation_plan → executeCanvasPlanPatchBatch → operations.patch → generation.patch",
+    "Stored draft cleanup → operations.patch → generation.patch",
+    "Generation preview and gate request → per-shot pricing and sealed contracts"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "The Run owns shot identity, candidate revisions and the preview mirror. Neither the wire format nor an external dependency can infer a missing target from the number of stored shots.",
+  "invariants": [
+    "A creator can change exactly one shot and see that content in the next quote and sealed contract. Shot order, identities and sibling revisions are preserved.",
+    "Reject ambiguous or unknown addresses before any edit with field shotId and the available IDs. Omission is valid for a lone shot and remains valid for historical flat Runs.",
+    "The preview candidate follows its corresponding shot, including after changing presentation scope. Parameter cleanup addresses the execution rows once."
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/productionRun/productionGenerationPlanEdits.ts",
+    "tests": [
+      "electron/productionRun/productionGenerationOperationStore.test.ts"
+    ]
+  },
+  "context": {
+    "kind": "multi-source-drift",
+    "evidence": "At c409f7a02 the tool builder and planner returned preview for an omitted or unknown address. Even a request naming close left it at revision 1 and 4 seconds instead of revision 2 and 7 seconds. Single-shot editing passed. Blocking all edits failed both success cases."
+  },
+  "detected_by": "user",
+  "recurrence_check_on": "2027-01-19",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/generationOperationTypes.ts",
+      "symbol": "PlanPatchEnvelope"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/generationPlanPatch.ts",
+      "symbol": "PlanPatchEnvelope"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/generationPlanPatch.ts",
+      "symbol": "resolveGenerationPatchTarget"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpGenerationMultiShot.ts",
+      "symbol": "sealMultiShotFor"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpGenerationOperationMemoryStore.ts",
+      "symbol": "resolveGenerationPatchTarget"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpGenerationToolCatalog.ts",
+      "symbol": "MCP_GENERATION_TOOL_CATALOG"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpGenerationTools.ts",
+      "symbol": "projectGenerationOperationPreview"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpGenerationTools.ts",
+      "symbol": "sealMultiShotFor"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpToolCatalog.ts",
+      "symbol": "MCP_GENERATION_TOOL_CATALOG"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionGenerationOperationStore.ts",
+      "symbol": "resolveGenerationPatchTarget"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionGenerationOperationStore.ts",
+      "symbol": "createProductionGenerationOperationStore"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionGenerationPlanEdits.ts",
+      "symbol": "resolveGenerationPatchTarget"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/agentPanelSpendConfirmTestUtils.ts",
+      "symbol": "createProductionGenerationOperationStore"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/generationDomain.ts",
+      "symbol": "createProductionGenerationOperationStore"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/generationPlanPatch.ts",
+      "symbol": "mergeNamedParameters"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpGenerationOperationMemoryStore.ts",
+      "symbol": "withShotAnchorIds"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpGenerationTools.ts",
+      "symbol": "executeCanvasPlanPatchBatch"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpGenerationTools.ts",
+      "symbol": "normalizeStoredDraft"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/productionGenerationPlanEdits.ts",
+      "symbol": "withShotAnchorIds"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/productionRunReducer.ts",
+      "symbol": "applyGenerationCandidatePatch"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/storyboard/storyboardSubjectAdapter.ts",
+      "symbol": "mergeNamedParameters"
+    }
+  ],
+  "door_reduction": {
+    "before": 17,
+    "after": 21,
+    "why_not": "The four new reads all call resolveGenerationPatchTarget for admission, command identity, durable writes and test-store parity. The write paths are unchanged in count. Catalog assembly, input types, document parameter merging, draft cleanup, pricing and sealing each retain their own role."
+  },
+  "generality_proof": "The stored shot list selects the candidate before merging parameters and again at the Run write. Every model, shot role and patch kind uses the same lookup. Replaying the tool through durable storage checks the quote and contract, so ignoring or rejecting valid edits fails the test.",
+  "shared_boundaries": [
+    {
+      "path": "electron/productionRun/productionGenerationPlanEdits.ts",
+      "symbol": "applyGenerationCandidatePatch",
+      "responsibility": "Apply a patch to one resolved execution candidate and keep the preview mirror synchronized. Only a flat Run has a standalone candidate."
+    },
+    {
+      "path": "electron/productionRun/productionGenerationOperationStore.ts",
+      "symbol": "createProductionGenerationOperationStore",
+      "responsibility": "Use the addressed shot and its revision for the durable command. Preserve the non-empty DraftShots creation contract."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/capabilityCore/mcpGenerationToolCatalog.ts",
+      "entry_point": "nomi_operation_plan",
+      "disposition": "enforced",
+      "evidence": "The edit branch carries the host patch schema's shotId alongside operationId and patch."
+    },
+    {
+      "path": "electron/capabilityCore/generationPlanPatch.ts",
+      "entry_point": "executeCanvasPlanPatchBatch",
+      "disposition": "enforced",
+      "evidence": "The shared canvas edit handler resolves the candidate before merging user parameters and validates all entries before writing."
+    },
+    {
+      "path": "electron/capabilityCore/generationPlanPatch.ts",
+      "entry_point": "normalizeStoredDraft",
+      "disposition": "enforced",
+      "evidence": "Cleanup issues addressed edits for stored shots. The top-level candidate is an independent cleanup unit only on flat Runs."
+    },
+    {
+      "path": "electron/capabilityCore/mcpGenerationOperationMemoryStore.ts",
+      "entry_point": "createInMemoryGenerationOperationStore.patch",
+      "disposition": "enforced",
+      "evidence": "The fixture store uses the Run resolver to select the candidate and synchronize its preview."
+    },
+    {
+      "path": "electron/agentLane/laneVerbTransport.ts",
+      "entry_point": "draft_shots",
+      "disposition": "enforced",
+      "evidence": "writeVerbs and laneVerbTransport already carry shotId for revisions. Canvas revisions reach executeCanvasPlanPatchBatch. The append decision in P0-A2 is separate and unchanged."
+    },
+    {
+      "path": "electron/capabilityCore/generationDocumentPlan.ts",
+      "entry_point": "patchStoryboardAuthoring",
+      "disposition": "not-affected",
+      "evidence": "Document revisions already require explicit IDs and write through the document owner."
+    },
+    {
+      "path": "electron/capabilityCore/appIntegrationCanvasShot.ts",
+      "entry_point": "canvas-shot-freeze",
+      "disposition": "not-affected",
+      "evidence": "Canvas consent creates a flat Run directly and freezes its one candidate without an address."
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Every multi-shot plan was reachable. #2070 preserved lone-shot edits but left the existing multi-shot branch open. The 2026-09-21 presentation replay also needs to prove the edits persisted in the selected rows.",
+    "same_class_scan": [
+      "node scripts/door-map.mjs executeCanvasPlanPatchBatch applyGenerationCandidatePatch normalizeStoredDraft createProductionGenerationOperationStore withShotAnchorIds mergeNamedParameters --read=projectGenerationOperationPreview,sealMultiShotFor,MCP_GENERATION_TOOL_CATALOG,PlanPatchEnvelope,resolveGenerationPatchTarget",
+      "Searched nomi_operation_plan, nomi_submit_generation_plan, editOperationPlan, generation.patch and operations.patch. Followed generationDispatcher through mcpGenerationTools to the Run and checked the in-memory store.",
+      "Compared the shot table consumed by projectGenerationOperationPreview, sealMultiShotFor and productionGenerationSeal with create and presentGenerationPlan. Checked draft_shots in writeVerbs and laneVerbTransport."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/productionRun/productionGenerationPlanEdits.ts",
+    "invariant": "Every patch on a shot table selects an existing shot. A successful revision advances the addressed candidate once.",
+    "failure_mode": "An absent address on multiple shots or a non-member ID raises generation_input_invalid with the available shot IDs before a successful receipt can be returned.",
+    "exception_policy": "none",
+    "strategy": "Share resolveGenerationPatchTarget across admission and writing. Passing the ID only in the catalog would still allow unaddressed direct commands. Removing the flat path would break canvas consent. Recheck the rejection, successful quote and seal, and presentation replay matrix on 2027-01-19. Reopen on any stale row or sibling write.",
+    "artifacts": [
+      "electron/productionRun/productionGenerationPlanEdits.ts",
+      "electron/productionRun/productionGenerationOperationStore.ts",
+      "electron/capabilityCore/mcpGenerationToolCatalog.ts",
+      "electron/capabilityCore/generationPlanPatch.ts",
+      "electron/capabilityCore/mcpGenerationTools.ts",
+      "electron/capabilityCore/mcpGenerationOperationMemoryStore.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/productionRun/productionGenerationOperationStore.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/productionRun/productionGenerationOperationStore.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/productionRun/productionGenerationPlanEdits.ts",
+      "electron/capabilityCore/generationPlanPatch.ts"
+    ],
+    "rationale": "Removed standalone top-level patching and duplicate cleanup for drafts with a shot table."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "The existing host schema already defines shotId. Selection depends on Nomi's stored operation state.",
+    "exit_criteria": []
+  },
+  "migration": "No stored data changes. Existing single-shot clients can omit shotId. Multi-shot clients retry with one of the returned IDs. Previously lost edits cannot be assigned retroactively and must be reapplied.",
+  "residual_risks": [
+    "The regression uses a local catalog and a test lease through the MCP builder, planner and durable Run. It does not exercise a live external host, provider submission or billing."
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "name": "PR 正文两档共用判定入口",
+  "subject": "delivery.pr-body-criteria",
+  "lifecycle": "delivery",
+  "authority_kind": "decision",
+  "trust_domain": "tooling",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "scripts/pr-body-criteria.mjs",
+    "symbol": "evaluatePrBody"
+  },
+  "write_api": [
+    {
+      "path": "scripts/pr-body-criteria.mjs",
+      "symbol": "evaluatePrBody"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "scripts/pr-open.node-test.mjs",
+  "allowed_consumers": [
+    "scripts/check-pr-judgement.mjs",
+    "scripts/merge-preflight.mjs",
+    "scripts/pr-open.mjs"
+  ],
+  "since": "2026-12-20",
+  "notes": "推送档（pr:open / pre-push）与合并档（PR Body 工作流 / merge-preflight）共用 evaluatePrBody 同一判据，不维护两套正文规则。同 docs/fixes/2026-12-20-h4c-ci-waste.root-cause.json。"
+}

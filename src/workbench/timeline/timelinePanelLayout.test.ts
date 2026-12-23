@@ -120,9 +120,9 @@ describe('面板高度下限 = 只剩头部行', () => {
     const padding = 12 + 16 // TimelinePanel compact: pt-3 + pb-4
     const toolbarRow = 8 + (1 + 4 + 32 + 4 + 1) + 8
     const rulerRow = 22 + 6 // .workbench-timeline__ruler: h-[22px] mb-1.5
-    const primaryTrackRow = 52 + 6 // TimelineTrack primary: min-h-[52px] mb-1.5
+    const primaryTrackRow = 42 + 20 + 6 // 片段区 + 固定接缝行 + mb-1.5
     expect(TIMELINE_PANEL_DEFAULT).toBe(hostChrome + padding + toolbarRow + rulerRow + 2 * primaryTrackRow + 10)
-    expect(TIMELINE_PANEL_DEFAULT).toBe(249)
+    expect(TIMELINE_PANEL_DEFAULT).toBe(269)
     // 两条主轨装不下的那个旧值不许再回来。
     expect(TIMELINE_PANEL_DEFAULT).toBeGreaterThan(hostChrome + padding + toolbarRow + rulerRow + primaryTrackRow)
     // 默认值必须落在可拖区间里，否则一展开就被 clamp 成另一个数。
@@ -133,7 +133,7 @@ describe('面板高度下限 = 只剩头部行', () => {
 
   it('derives one extra primary track from the same row geometry', () => {
     const hostChrome = 8 + 1
-    const primaryTrackRow = 52 + 6
+    const primaryTrackRow = 42 + 20 + 6
     const padding = 12 + 16
     const toolbarRow = 8 + (1 + 4 + 32 + 4 + 1) + 8
     const rulerRow = 22 + 6

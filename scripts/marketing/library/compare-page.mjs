@@ -2,6 +2,7 @@
 // 规格与渠道全部实时读自 site-data.json（单一数据源），公开评测严格标注排行榜版本与日期，绝不跨榜混算。
 import { contentByLocale } from '../content.mjs'
 import { buildMetadata } from '../metadata.mjs'
+import { note } from '../note.mjs'
 import { escapeAttr, escapeText, localizedPath, otherLocale, renderDocument } from '../shell.mjs'
 import { formatCompareBenchmarks } from './benchmarks.mjs'
 import { copyFor, formatDurationRangeText, renderDownloadBand, renderLibraryHero } from './common.mjs'
@@ -221,7 +222,6 @@ export function renderModelComparePage(locale, runtimeFacts, data, helpers) {
   <div class="wrap">
     <p class="spec-head">${escapeText(c.picksKicker)}</p>
     <h2 id="picks-title">${escapeText(c.picksTitle)}</h2>
-    <p class="model-cta-note">${escapeText(c.ctaNote)}</p>
     <div class="compare-picks">${picksHtml}</div>
   </div>
 </section>`,
@@ -235,7 +235,7 @@ export function renderModelComparePage(locale, runtimeFacts, data, helpers) {
         <tbody>${videoRowsHtml}</tbody>
       </table>
     </div>
-    <p class="compare-note">${escapeText(c.videoNote)}</p>
+    ${note(escapeText(c.videoNote))}
   </div>
 </section>`,
     `<section class="block lib-section" id="image-matrix" aria-labelledby="image-matrix-title">
@@ -248,14 +248,16 @@ export function renderModelComparePage(locale, runtimeFacts, data, helpers) {
         <tbody>${imageRowsHtml}</tbody>
       </table>
     </div>
-    <p class="compare-note">${escapeText(c.imageNote)}</p>
+    ${note(escapeText(c.imageNote))}
   </div>
 </section>`,
     `<section class="block lib-section" id="compare-faq" aria-labelledby="compare-faq-title">
-  <div class="wrap prose-wrap">
-    <p class="spec-head">${escapeText(c.faqKicker)}</p>
-    <h2 id="compare-faq-title">${escapeText(c.faqTitle)}</h2>
-    <div class="compare-faq-list">${faqHtml}</div>
+  <div class="wrap">
+    <div class="prose-wrap">
+      <p class="spec-head">${escapeText(c.faqKicker)}</p>
+      <h2 id="compare-faq-title">${escapeText(c.faqTitle)}</h2>
+      <div class="compare-faq-list">${faqHtml}</div>
+    </div>
   </div>
 </section>`,
     renderDownloadBand(locale),

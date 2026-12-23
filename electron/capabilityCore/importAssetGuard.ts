@@ -23,7 +23,7 @@ import { MEDIA_IMPORT_SURFACES } from '../shared/contracts/mediaImportPolicy'
  * 2026-09-14 之前这里是一份写死的 12 项，比素材库窄（没有 .avif/.mkv/.avi，也没有任何音频），
  * 于是「Agent 能导入的素材」和「用户能导入的素材」悄悄是两套。
  */
-export const IMPORT_ALLOWED_EXTENSIONS: readonly string[] = MEDIA_TYPES
+const IMPORT_ALLOWED_EXTENSIONS: readonly string[] = MEDIA_TYPES
   .filter((entry) => (MEDIA_IMPORT_SURFACES['asset-library'].kinds as readonly string[]).includes(entry.kind))
   .map((entry) => entry.ext)
 

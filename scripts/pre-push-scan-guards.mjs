@@ -170,12 +170,16 @@ export const SCAN_GUARDS = Object.freeze([
   { file: 'scripts/marketing/serving-contract.test.mjs', roots: ['marketing'], exts: '*', files: ['wrangler.json', 'worker/mediaAssetSizes.ts'] },
   { file: 'scripts/marketing/docs-site.node-test.mjs', roots: ['marketing', 'marketing-docs'], exts: '*', files: ['scripts/marketing/content.mjs', 'scripts/marketing/metadata.mjs', 'scripts/seo/seo-audit.mjs'] }, // 全站 12 个教程构建页静态 SEO/OG 与本地化社会化标签对账（<1 秒）
   { file: 'scripts/marketing/home-features-quickstart-resources.node-test.mjs', roots: ['marketing'], exts: '*', files: ['scripts/marketing/content.mjs', 'scripts/marketing/shell.mjs', 'scripts/marketing/styles.mjs', 'scripts/marketing/template.mjs', 'scripts/marketing/features.mjs', 'scripts/marketing/html-scan.mjs'] }, // 中英首页/功能/快速上手 6 页静态字体回退与 WebP 封面/静帧加载门岗（<1 秒）
+  { file: 'scripts/marketing/calculator-changelog.node-test.mjs', roots: ['docs/release-notes'], exts: '*', files: ['package.json', 'scripts/marketing/changelog-page.mjs', 'scripts/marketing/calculator-page.mjs', 'scripts/marketing/prices.mjs'] }, // 更新日志从 docs/release-notes 动态计算正式版条数与中英渲染校验（<1 秒）
+  { file: 'scripts/site/released-version.node-test.mjs', roots: ['docs/release-notes'], exts: '*', files: ['marketing/data/site-data.json', 'marketing/data/release-dates.json', 'scripts/site/released-version.mjs', 'scripts/site/refresh-releases.mjs', 'scripts/marketing/changelog-page.mjs'] }, // 构建路径禁读 git 标签与正式版更新日志日期全集校验（~2 秒）
+  { file: 'scripts/check-site-live-demos.node-test.mjs', roots: ['marketing', 'src/siteDemo/demos'], exts: '*', files: ['scripts/check-site-live-demos.mjs', 'scripts/marketing/html-scan.mjs', 'scripts/marketing/template.mjs'] }, // 官网页面挂的活演示 id 都登记过、入口唯一（committed 首页的正例 + 演示清单）
   { file: 'scripts/vitest-lanes.test.ts', match: TEST_STYLE_FILE }, // 全仓每个测试样式文件都必须被某条车道认领；vitest.config.ts 在闭包里
   { file: 'tests/ux/_launchApp.test.mjs', roots: ['tests/ux', 'scripts'], exts: ['mjs'] }, // 每个字面凭据夹具都显式声明隔离合成存储（3 秒）
   { file: 'tests/ux/_paidRun.test.mjs', roots: ['tests/ux'], exts: ['mjs'] }, // 每个 *.paid.mjs 都走 openPaidWalk 或在例外表里
   { file: 'tests/ux/_paidEnvKey.test.mjs', roots: ['tests/ux'], files: ['electron/catalog/seedBuiltins.ts'], exts: ['mjs'] }, // 2026-10-28：走查脚本不许点名 seedBuiltins.ts 退役名单里的 APIMart 文本模型；退役名单一改也跑（<1 秒）
   { file: 'tests/ux/storyboard-editor-entry.test.mjs', roots: ['tests/ux'], exts: ['mjs'] }, // 走查不许自己点方案行进编辑器，只经 openStoryboardEditor（1 秒）
   { file: 'tests/ux/design-lab/labFailureTriage.test.mjs', roots: ['tests/ux'], exts: ['mjs'] }, // 每份设计实验室走查入口认领角色、不写死端口
+  { file: 'tests/ux/design-lab/labPage.test.mjs', roots: ['tests/ux'], exts: ['mjs'] }, // 走打包托管的 design-lab 走查不许在浏览器里动态 import 开发期 /src/ 模块（<1 秒）
   { file: 'tests/ux/full-walk/limitsRegistry.test.mjs', roots: ['tests/ux/full-walk'], exts: ['mjs'] }, // 2026-10-25：全功能走查（监视器 / 动作 / 剧本）读的每一个 limits.<名字> 都在 loadLimits 登记、带出处（<1 秒）
   // 2026-10-29：Windows 安装器普查按路径读这些固定文件（不 import），改到就跑；electron-builder 的 NSIS 模板指纹随 package.json / 锁文件变。
   // 识别器认到的 readdirSync 在它 import 的 Windows 执行器里（列被测的安装目录，只在 Windows 作业里跑），普查本身不遍历仓库目录（<1 秒）
@@ -197,6 +201,10 @@ export const SCAN_GUARD_CI_ONLY = Object.freeze([
   {
     reason: '官网短末行门岗的反例测试要起真 Chromium 排版 222 页之中的页面；单跑远超 20 秒。门岗本体 check-site-orphan-lines 在 check:site 里跑，CI 的 contracts 车道装了 Chromium',
     files: ['scripts/check-site-orphan-lines.node-test.mjs'],
+  },
+  {
+    reason: '官网图文两栏门岗与说明小字门岗的反例测试要起真 Chromium 排版整站页面（layout 的正例 1440 / 1024 两宽、notes 的小字探针全站）；单跑远超 20 秒。门岗本体 check-site-layout / check-site-notes 在 check:site 里跑，CI 的 contracts 车道装了 Chromium',
+    files: ['scripts/check-site-layout.node-test.mjs', 'scripts/check-site-notes.node-test.mjs'],
   },
 ])
 

@@ -16,6 +16,7 @@ import type { ShotRowExec } from '../exec/storyboardRowStatus'
 import { storyboardFailureCopy } from '../exec/storyboardFailureCopy'
 import { containedBox, densityBox, sameAspectAsBox, type FrameMediaBox } from './shotFrameGeometry'
 import { useStoryboardRowDensity } from './storyboardRowDensity'
+import { isClickOnOwnSurface } from '../../../../design/ownSurfaceClick'
 
 /**
  * 画面格 = 视觉列顶上那只预览框（2026-10-06 第二轮）——行状态机的脸。
@@ -127,7 +128,7 @@ export default function StoryboardShotFrame({
         className="relative rounded-nomi overflow-hidden border border-nomi-line bg-nomi-ink-05"
         style={mediaStyle}
         onClick={(event) => {
-          if ((event.target as HTMLElement).closest('button')) return
+          if (!isClickOnOwnSurface(event)) return
           onOpenPreview?.()
         }}
         data-storyboard-frame-media={aspect || 'default'}

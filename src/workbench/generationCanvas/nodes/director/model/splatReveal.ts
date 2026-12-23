@@ -9,7 +9,6 @@
 export type SplatRevealEffect = 'Magic' | 'Spread' | 'Unroll' | 'Twister' | 'Rain'
 
 export const SPLAT_REVEAL_EFFECT_ID: Record<SplatRevealEffect, number> = { Magic: 1, Spread: 2, Unroll: 3, Twister: 4, Rain: 5 }
-export const SPLAT_REVEAL_EFFECTS = Object.keys(SPLAT_REVEAL_EFFECT_ID) as SplatRevealEffect[]
 // 默认只在这两种里随机（另外三种视觉过强，留给显式选择）
 export const SPLAT_REVEAL_DEFAULT_POOL: readonly SplatRevealEffect[] = ['Magic', 'Spread']
 export const SPLAT_REVEAL_SPEED = 2

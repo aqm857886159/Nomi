@@ -178,9 +178,9 @@ describe("nomi_try_model 提交步骤的预算", () => {
 
   it("提交和等待共用一份预算：提交占了 30 秒，等待只剩 10 秒，总共仍是 40 秒", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
-    const { box } = await start(vendorKey, "slow apple", (real) => async (payload) => {
+    const { box } = await start(vendorKey, "slow apple", (real) => async (payload, admission, options) => {
       await new Promise<void>((resolve) => setTimeout(resolve, 30_000));
-      return real(payload);
+      return real(payload, admission, options);
     });
     await advance(39_000);
     expect(box.settled).toBe(false);

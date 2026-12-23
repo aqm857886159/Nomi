@@ -34,9 +34,11 @@ const CAPABILITY_ACTION_FAMILY: Readonly<Record<string, V4ActionFamily>> = {
   'generation.plan': 'plan',
   'generation.gate': 'spend',
   'generation.control': 'video',
+  'generation.cancel': 'video',
   'generation.run.read': 'search',
   'production.run.read': 'search',
   'production.run.write': 'video',
+  'production.run.cancel': 'video',
   'production.artifact.write': 'image',
 }
 
@@ -86,16 +88,4 @@ export function actionFamilyForCapability(capabilityId: string, args?: unknown):
     if (media) return media
   }
   return CAPABILITY_ACTION_FAMILY[canonical] ?? FALLBACK
-}
-
-/** 介入槽的 icon 家族：付费 / 缺凭证 / 反问三种自己有家，其余跟着能力走。 */
-export function actionFamilyForIntervention(
-  kind: 'spend' | 'credential' | 'question' | 'capability',
-  capabilityId: string,
-  args?: unknown,
-): V4ActionFamily {
-  if (kind === 'spend') return 'spend'
-  if (kind === 'credential') return 'credential'
-  if (kind === 'question') return 'question'
-  return actionFamilyForCapability(capabilityId, args)
 }

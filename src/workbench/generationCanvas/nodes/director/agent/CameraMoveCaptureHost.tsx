@@ -35,10 +35,10 @@ import { notifyHostOutcome } from './hostNotice'
 import { readDirectorPreview } from '../model/directorPreviewState'
 import { applyPreviewCaptured, markPreviewFailed, previewAttemptTimeoutMs, previewCapturePlan } from './directorPreviewCapture'
 
-export const CAMERA_MOVE_VIDEO_META_KEY = 'cameraMoveVideo'
+const CAMERA_MOVE_VIDEO_META_KEY = 'cameraMoveVideo'
 
 /** 写回节点 meta 的产物（目标镜头 / 产物卡靠它判「出片完成」） */
-export type CameraMoveVideoResult = { url: string; assetId?: string; fps: number; targetNodeId?: string; createdAt: number }
+type CameraMoveVideoResult = { url: string; assetId?: string; fps: number; targetNodeId?: string; createdAt: number }
 
 const DEFAULT_FRAME_COUNT = 120 // 缺时长时的兜底：5s @ 24fps
 const MIN_FRAME_COUNT = 2

@@ -186,13 +186,13 @@ describe("canvas.write canonical contract", () => {
     expect(
       createSchema?.safeParse({
         summary: "Use the selected generation model",
-        nodes: [{ ...node, vendor: "apimart", variantId: "mini" }],
+        nodes: [{ ...node, model: "image@apimart", variantId: "mini" }],
       }).success,
     ).toBe(true);
     expect(
       createSchema?.safeParse({
-        summary: "Reject contradictory provider aliases",
-        nodes: [{ ...node, vendor: "apimart", modelVendor: "kie" }],
+        summary: "Reject obsolete vendor and modelKey fields",
+        nodes: [{ ...node, vendor: "apimart", modelKey: "image" }],
       }).success,
     ).toBe(false);
 

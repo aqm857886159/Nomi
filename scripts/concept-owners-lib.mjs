@@ -401,7 +401,7 @@ export function evaluateOwnership({ concepts, definitions, exists, read }) {
       if (entry?.kind === 'definition' && isIdentifierSymbol(entry.symbol)) targets.set(entry.symbol, 'forbidden')
     }
     for (const [symbol, origin] of targets) {
-      for (const definition of implementations(symbol)) {
+      for (const definition of implementations(symbol).filter((item) => item.kind === 'implementation')) {
         if (claimed.has(pairKey(definition.path, symbol))) continue
         if (origin === 'forbidden' && ownPaths.has(definition.path)) continue
         secondWritePorts.push({ concept: concept.name, path: definition.path, symbol, line: definition.line, origin })

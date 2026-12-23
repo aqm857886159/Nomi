@@ -104,7 +104,7 @@ export function hasAskedAgentConsent(): boolean {
 }
 
 /** 0.24 只读迁移读口：检查旧版 localStorage 是否记过 v2 范围升级再确认标记。 */
-export function hasAskedAgentConsentScope(): boolean {
+function hasAskedAgentConsentScope(): boolean {
   try {
     return window.localStorage.getItem(LEGACY_AGENT_CONSENT_SCOPE_KEY) === 'asked'
   } catch (error) {

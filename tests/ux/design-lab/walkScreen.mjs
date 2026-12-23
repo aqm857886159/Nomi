@@ -56,6 +56,57 @@ function waitForServer(url, timeoutMs = 60000) {
 }
 
 /**
+ * 每一格都在全新浏览上下文（无 HTTP 缓存）里打开 design-lab.html；未打包的 Vite dev 服务器
+ * 每格重拉整张 ESM 模块图，先后在 agent-panel-v4（123 态）、composer-b3、node-composer-bar
+ * （79 态，601/602s 撞 timeout 600）三次触发超时。达到阈值默认走一次性打包 + preview 托管。
+ */
+export const AUTO_BUNDLE_STATE_THRESHOLD = 16
+
+export function shouldBundleLabWalk(stateCount, explicitBundle) {
+  if (typeof explicitBundle === 'boolean') return explicitBundle
+  return stateCount >= AUTO_BUNDLE_STATE_THRESHOLD
+}
+
+/** 视觉走查共享构建、端口归属检查和启动。大矩阵整趟只打包一次，各格仍独立加载。 */
+export async function startWalkLabServer(role, { bundle = false, timeoutMs } = {}) {
+  const HOST = '127.0.0.1'
+  // 端口按 worktree 派生，不再写死（labServer.mjs）：写死的端口是整台机器的全局单例，
+  // 而这台机器上常年挂着 20+ worktree。下面那道 waitForServer 只探「有没有人应答」——
+  // 端口被别的树占着时它会**照样成功**，然后整份走查截的是别人分支的 UI。
+  const PORT = labPortFor(role)
+  const BASE = `http://${HOST}:${PORT}`
+  console.log('▶ 生成 tailwind 产物…')
+  const tailwind = spawnSync('node', ['scripts/build-tailwind.mjs'], { cwd: REPO_ROOT, stdio: 'inherit' })
+  if (tailwind.status !== 0) throw new Error('build-tailwind 失败：整页会没有样式，截图无意义')
+
+  const viteCli = path.join(REPO_ROOT, 'node_modules/vite/bin/vite.js')
+  let serverArgs = []
+  if (bundle) {
+    // 大屏逐格重载同一份打包产物；各趟有自己的目录，不与视觉基线或别的走查互相覆盖。
+    const bundleArgs = ['--config', 'tests/ux/design-lab/vite.lab.config.mjs', '--outDir', makeTempDir('lab-walk-bundle')]
+    const build = spawnSync(process.execPath, [viteCli, 'build', ...bundleArgs, '--logLevel', 'warn'], { cwd: REPO_ROOT, stdio: 'inherit' })
+    if (build.status !== 0) throw new Error('实验室打包失败')
+    serverArgs = ['preview', ...bundleArgs]
+  }
+  console.log('▶ 启动实验室服务器…')
+  // 起之前先看这口是不是别人的；是就当场停，别把别人的服务器当自己的。
+  assertLabPortOwnership(role)
+  // 直接用 node 跑 vite 的入口：Windows 上 spawn('npx') 找不到可执行文件（npx 是 .cmd），整趟走查起不来。
+  const vite = spawn(process.execPath, [viteCli, ...serverArgs, '--host', HOST, '--port', String(PORT), '--strictPort'], {
+    cwd: REPO_ROOT,
+    // stderr 不再丢掉：--strictPort 撞口时 vite 是从这里喊的，
+    // 以前 'ignore' 把它咽掉，于是「没绑上」和「绑上了」在日志里长得一模一样。
+    stdio: ['ignore', 'ignore', 'pipe'],
+  })
+  vite.stderr?.on('data', (chunk) => process.stderr.write(`[vite] ${chunk}`))
+  await waitForServer(`${BASE}/design-lab.html`, timeoutMs)
+  // 应答了不等于是我起的那一个：--strictPort 绑失败时应答的是原来占口的那个进程。
+  // 截图之前必须证明答话的就是本树（fail-closed）。
+  assertLabPortOwnership(role)
+  return { vite, base: BASE, port: PORT }
+}
+
+/**
  * 入口文件传进来的取景参数，**只认这几个键**。
  *
  * 立项根因（2026-09-06）：端口写死那一版留下的 `port` 键，在改成 `labPortFor(role)` 派生之后
@@ -86,12 +137,6 @@ export async function walkDesignLabScreen(config) {
     throw new Error(`走查入口传了没人读的参数：${strayKeys.join(', ')}（已登记：${[...CONFIG_KEYS].join(', ')}）`)
   }
   const OUT_DIR = config.outDir ?? path.join(REPO_ROOT, `tests/ux/shots/design-lab-${config.screen}`)
-  const HOST = '127.0.0.1'
-  // 端口按 worktree 派生，不再写死（labServer.mjs）：写死的端口是整台机器的全局单例，
-  // 而这台机器上常年挂着 20+ worktree。下面那道 waitForServer 只探「有没有人应答」——
-  // 端口被别的树占着时它会**照样成功**，然后整份走查截的是别人分支的 UI。
-  const PORT = labPortFor(config.role)
-  const BASE = `http://${HOST}:${PORT}`
   const ONLY = (process.env.ONLY || '').split(',').map((value) => value.trim()).filter(Boolean)
 
   const failures = []
@@ -104,35 +149,9 @@ export async function walkDesignLabScreen(config) {
   const wanted = ONLY.length ? states.filter((state) => ONLY.includes(state.id)) : states
   if (!wanted.length) throw new Error(`ONLY=${ONLY.join(',')} 没有匹配到任何状态`)
 
-  console.log('▶ 生成 tailwind 产物…')
-  const tailwind = spawnSync('node', ['scripts/build-tailwind.mjs'], { cwd: REPO_ROOT, stdio: 'inherit' })
-  if (tailwind.status !== 0) throw new Error('build-tailwind 失败：整页会没有样式，截图无意义')
-
-  const viteCli = path.join(REPO_ROOT, 'node_modules/vite/bin/vite.js')
-  let serverArgs = []
-  if (config.bundle) {
-    // 大屏逐格重载同一份打包产物；各趟有自己的目录，不与视觉基线或别的走查互相覆盖。
-    const bundleArgs = ['--config', 'tests/ux/design-lab/vite.lab.config.mjs', '--outDir', makeTempDir('lab-walk-bundle')]
-    const build = spawnSync(process.execPath, [viteCli, 'build', ...bundleArgs, '--logLevel', 'warn'], { cwd: REPO_ROOT, stdio: 'inherit' })
-    if (build.status !== 0) throw new Error('实验室打包失败')
-    serverArgs = ['preview', ...bundleArgs]
-  }
-  console.log('▶ 启动实验室服务器…')
-  // 起之前先看这口是不是别人的；是就当场停，别把别人的服务器当自己的。
-  assertLabPortOwnership(config.role)
-  // 直接用 node 跑 vite 的入口：Windows 上 spawn('npx') 找不到可执行文件（npx 是 .cmd），整趟走查起不来。
-  const vite = spawn(process.execPath, [viteCli, ...serverArgs, '--host', HOST, '--port', String(PORT), '--strictPort'], {
-    cwd: REPO_ROOT,
-    // stderr 不再丢掉：--strictPort 撞口时 vite 是从这里喊的，
-    // 以前 'ignore' 把它咽掉，于是「没绑上」和「绑上了」在日志里长得一模一样。
-    stdio: ['ignore', 'ignore', 'pipe'],
+  const { vite, base: BASE, port: PORT } = await startWalkLabServer(config.role, {
+    bundle: shouldBundleLabWalk(wanted.length, config.bundle),
   })
-  vite.stderr?.on('data', (chunk) => process.stderr.write(`[vite] ${chunk}`))
-  await waitForServer(`${BASE}/design-lab.html`)
-  // 应答了不等于是我起的那一个：--strictPort 绑失败时应答的是原来占口的那个进程。
-  // 截图之前必须证明答话的就是本树（fail-closed）。
-  assertLabPortOwnership(config.role)
-
   const browser = await chromium.launch({ headless: true })
   const contextOptions = {
     viewport: config.viewport ?? { width: 1440, height: 1000 },

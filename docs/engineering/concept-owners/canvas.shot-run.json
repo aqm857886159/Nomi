@@ -12,6 +12,10 @@
   },
   "write_api": [
     {
+      "path": "electron/tasks/taskIpcHandlers.ts",
+      "symbol": "registerTaskIpcHandlers"
+    },
+    {
       "path": "electron/capabilityCore/appIntegrationCanvasShot.ts",
       "symbol": "createCanvasShotRuns"
     },
@@ -60,7 +64,6 @@
   "parity_test": "electron/capabilityCore/appIntegrationCanvasShot.test.ts",
   "allowed_consumers": [
     "electron/capabilityCore/appIntegration.ts",
-    "electron/tasks/taskIpcHandlers.ts",
     "electron/runtime.ts",
     "electron/productionRun/productionRunRepository.ts",
     "src/workbench/api/taskApi.ts",

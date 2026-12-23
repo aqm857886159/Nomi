@@ -33,7 +33,7 @@ export type V4DockStatus =
   | 'failed'
 
 /** `done` 这一档停留多久（之后落回 `idle`）。够 tooltip 说完那句「刚做完」，不够变成一块常驻装饰。 */
-export const V4_DOCK_DONE_HOLD_MS = 2400
+const V4_DOCK_DONE_HOLD_MS = 2400
 
 export type V4DockFacts = Readonly<{
   /** 有回合活着（`useAgentPanelV4Data` 的 `running`）。 */

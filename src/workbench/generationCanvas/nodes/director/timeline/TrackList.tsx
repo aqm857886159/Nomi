@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 react、react-i18next、../../../../../design 的 WorkbenchIconButton / WORKBENCH_MENU_TRIGGER_OPEN_CLASS、../../../../../vendor/tablerIcons、../../../../../utils/cn、
- *          ../DirectorEditorContext、../model/timelineTracks（TimelineTrack / TimelineSubTrack / familyMarkerTimes / stepToNeighbor / entitiesOutsideTimeline）、
+ *          ../DirectorEditorContext、../model/timelineTracks（DirectorTimelineTrack / TimelineSubTrack / familyMarkerTimes / stepToNeighbor / entitiesOutsideTimeline）、
  *          ../model/directorTypes 的 isDirectorCamera、../panels/Popover、./clipTone、./timelineRows（ROW_HEIGHT / TimelineRow）、./timelineCommands 的 seekTo
  * [OUTPUT]: 对外提供 TrackList：左栏——列头「轨道列表 (N) ｜ + 添加轨道 ▾」+ 主行（拖序把手 / 类型图标 / 名字 ｜ 追加片段菜单 / 追加路径 / 播放头切割 / 钉住 / 删除实体）
  *           + 副行（色标 / 名字 / 旁路 / 上一下一关键帧 / 清空）
@@ -31,28 +31,28 @@ import {
 import { cn } from '../../../../../utils/cn'
 import { useDirectorStore, useDirectorStoreApi } from '../DirectorEditorContext'
 import { isDirectorCamera } from '../model/directorTypes'
-import { entitiesOutsideTimeline, familyMarkerTimes, stepToNeighbor, type TimelineSubTrack, type TimelineTrack } from '../model/timelineTracks'
+import { entitiesOutsideTimeline, familyMarkerTimes, stepToNeighbor, type TimelineSubTrack, type DirectorTimelineTrack } from '../model/timelineTracks'
 import { Popover, PopoverItem } from '../panels/Popover'
 import { seekTo } from './timelineCommands'
 import { ROW_HEIGHT, type TimelineRow } from './timelineRows'
 
 export type TrackListProps = {
   rows: TimelineRow[]
-  tracks: TimelineTrack[]
+  tracks: DirectorTimelineTrack[]
   /** 主行「+」：把这颗按钮包成「追加动作 / 骨骼 / 视线 / 特写片段」下拉的真触发器 */
-  renderAddClipMenu: (track: TimelineTrack, trigger: React.ReactElement) => React.ReactElement
+  renderAddClipMenu: (track: DirectorTimelineTrack, trigger: React.ReactElement) => React.ReactElement
   /** 主行「追加路径片段」/「播放头切割」/「删除实体」直接打命令 */
   /** 行内「创建特写片段」（角色行 = 新机位 + 特写；机位行 = 追加特写） */
-  onCreateCloseup: (track: TimelineTrack) => void
-  onSplitAtPlayhead: (track: TimelineTrack) => void
-  onDeleteEntity: (track: TimelineTrack) => void
+  onCreateCloseup: (track: DirectorTimelineTrack) => void
+  onSplitAtPlayhead: (track: DirectorTimelineTrack) => void
+  onDeleteEntity: (track: DirectorTimelineTrack) => void
   /** 把一行包成右键菜单的真触发器 */
   renderRowMenu: (row: TimelineRow, trigger: React.ReactElement) => React.ReactElement
   // 双击机位主行 = 进入该机位视角（清单 §6 C1「轨道/机位选择」）
   onEnterPov: (cameraId: string) => void
 }
 
-function KindIcon({ kind }: { kind: TimelineTrack['kind'] }): JSX.Element {
+function KindIcon({ kind }: { kind: DirectorTimelineTrack['kind'] }): JSX.Element {
   const className = 'shrink-0 text-nomi-ink-40'
   if (kind === 'camera') return <IconVideo size={14} stroke={1.9} className={className} />
   if (kind === 'character') return <IconUser size={14} stroke={1.9} className={className} />
@@ -66,7 +66,7 @@ function SubTrackRow({
   selected,
   renderRowMenu,
 }: {
-  track: TimelineTrack
+  track: DirectorTimelineTrack
   sub: TimelineSubTrack
   isLast: boolean
   selected: boolean
@@ -191,7 +191,7 @@ export function TrackList({ rows, tracks, renderAddClipMenu, onCreateCloseup, on
   const selectedEntityId = useDirectorStore((state) => state.selection.objectId ?? state.selection.cameraId)
 
   // 拖序：按住把手，按指针 y 落到哪个主行就插到它前面；松手一次写 reorderTimelineTracks
-  const beginReorder = (event: React.PointerEvent<HTMLElement>, track: TimelineTrack) => {
+  const beginReorder = (event: React.PointerEvent<HTMLElement>, track: DirectorTimelineTrack) => {
     if (event.button !== 0) return
     event.preventDefault()
     const handle = event.currentTarget

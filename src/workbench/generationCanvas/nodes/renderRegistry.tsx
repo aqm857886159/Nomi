@@ -29,7 +29,7 @@ import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { canvasPluginRegistry } from '../plugins/defaultCanvasPluginRegistry'
 import { MissingCanvasPluginNode } from '../plugins/MissingCanvasPluginNode'
 
-export type { GenerationNodeRenderProps, GenerationNodeComponent } from './registry'
+export type { GenerationNodeRenderProps } from './registry'
 
 export type GenerationNodeIcon = React.ComponentType<IconProps>
 
@@ -82,7 +82,7 @@ function getLazyGenerationNodeComponent(
   return component
 }
 
-export function getGenerationNodePlugin(kind: GenerationNodeKind): GenerationNodeRenderPlugin {
+function getGenerationNodePlugin(kind: GenerationNodeKind): GenerationNodeRenderPlugin {
   const plugin = GENERATION_NODE_PLUGIN_BY_KIND[kind]
   return {
     ...plugin,
@@ -95,7 +95,7 @@ export function getGenerationNodePlugin(kind: GenerationNodeKind): GenerationNod
   }
 }
 
-export function getGenerationNodeComponent(kind: GenerationNodeKind): GenerationNodeRenderPlugin['component'] {
+function getGenerationNodeComponent(kind: GenerationNodeKind): GenerationNodeRenderPlugin['component'] {
   return getGenerationNodePlugin(kind).component
 }
 

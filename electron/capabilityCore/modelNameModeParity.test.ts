@@ -7,7 +7,7 @@
 //
 // 五个入口都走真链（不出网、不花钱）：
 //   ① 应用内助手：`draft_shots` 参数 → lane 翻译（`verbToTransportCall`，完整名字在这里认）→ 宿主规划 handler；
-//   ② 外部助手：`nomi_operation_plan` 的参数 → 它自己的 `build`（`vendor` / `modelKey` 别名表）→ 同一个 handler；
+//   ② 外部助手：`nomi_operation_plan` 的参数 → 它自己的 `build`（完整名字）→ 同一个 handler；
 //   ③ 宿主短创建：handler 的 create（`providerId` / `modelId`）；
 //   ④ 剧本拟镜：handler 的 create（`scriptText`，规划器桩只产提示词和时长，和生产注入的形状一样）；
 //   ⑤ 改计划：先建一份别家模型的草稿，再 handler 的 plan 换模型。
@@ -30,6 +30,7 @@ import { modeForInputs, modesInTask } from "../shared/modelArchetypes/modeForInp
 import { referenceDemandsForCandidate } from "../shared/canvas/edgeAdmission";
 import { applyBuiltinSeeds } from "../catalog/seedBuiltins";
 import { agentModelEntriesFromCatalog } from "../catalog/agentModelEntriesFromCatalog";
+import { modelHandleOf } from "../shared/agentCapabilities/modelHandle";
 import { modelSpecDetail } from "../shared/agentCapabilities/modelSpecProjection";
 import { sendArchetypeMode } from "../../src/workbench/generationCanvas/nodes/controls/archetypeMeta";
 import { GENERATION_DEFAULT_TASK_KINDS, type GenerationDefaultTaskKind } from "../shared/contracts/generationModelDefaultsContract";
@@ -178,7 +179,7 @@ async function fiveEntries(name: NameForm, input: InputCombo, defaultFor: Defaul
   }
   await attempt("外部助手", async () => {
     const tool = MCP_GENERATION_TOOL_CATALOG.find((item) => item.name === "nomi_operation_plan")!;
-    const params = tool.build({ projectId: PROJECT_ID, leaseHandle: "lease", prompt: "海浪推近", ...(name.providerId ? { vendor: name.providerId } : {}), modelKey: name.modelId, references });
+    const params = tool.build({ projectId: PROJECT_ID, leaseHandle: "lease", prompt: "海浪推近", model: name.lane, references });
     return outcomeOf(firstCandidate(await host(defaultFor)({ capability: "create", params, lease } as never) as Created));
   });
   await attempt("宿主短创建", async () => outcomeOf(firstCandidate(await host(defaultFor)({
@@ -384,15 +385,15 @@ const READ_REFUSALS = {
   },
 } as const;
 
-describe("外部读详情：成功回包逐字节不变（读的是名字主人认出的那一行本身）", () => {
+describe("外部读详情：按完整名字取模型（读的是名字主人认出的那一行本身）", () => {
   const seeded = applyBuiltinSeeds({ version: 4, vendors: [], models: [], mappings: [], apiKeysByVendor: {} }, "2026-11-17T00:00:00.000Z").state;
   const rows = agentModelEntriesFromCatalog(seeded);
 
-  it("每一行按完整两段读，回包 = 这一行的投影", () => {
+  it("每一行按清单完整名读，回包 = 这一行的投影", () => {
     expect(rows.length).toBeGreaterThan(100);
     for (const row of rows) {
-      const read = requireModelSpecDetail(row.entry.modelId, row.entry.vendor, seeded);
-      expect(JSON.stringify(read), `${row.entry.vendor}/${row.entry.modelId}`).toBe(JSON.stringify(modelSpecDetail(row.entry, "mcp", row.availability)));
+      const read = requireModelSpecDetail(modelHandleOf(row.entry), undefined, seeded);
+      expect(JSON.stringify(read), `${row.entry.vendor}/${row.entry.modelId}`).toBe(JSON.stringify(modelSpecDetail(row.entry, row.availability)));
     }
   });
 
@@ -425,11 +426,11 @@ describe("外部读详情：成功回包逐字节不变（读的是名字主人�
   });
 });
 
-// 外部助手看到的生成工具表逐字节不变（★1b：这一刀不改外部字段）。现有的模型面基线只冻结应用内动词，
+// 外部助手看到的生成工具表（完整模型名和独立取消工具）。现有的模型面基线只冻结应用内动词，
 // 外部 MCP 工具的描述与入参表没有逐字节的门，所以在这里补一道：改了它就红，要改须在 PR 里说明外部助手看到的什么变了再换这串。
 describe("外部生成工具表逐字节不变", () => {
   it("nomi_operation_plan 等外部生成工具的名字、标题、描述、入参表", () => {
     const face = MCP_GENERATION_TOOL_CATALOG.map((tool) => ({ name: tool.name, title: tool.title, description: tool.description, inputSchema: tool.inputSchema }));
-    expect(createHash("sha256").update(JSON.stringify(face)).digest("hex")).toBe("60dae70b481d46795b74f6edae8bb5720e02a4e61d908bd7c3244489b2e02f82");
+    expect(createHash("sha256").update(JSON.stringify(face)).digest("hex")).toBe("0fe6d8feab04597bb5b0e7645dbfd252546bdba52028dc220f2160d054ffeca7");
   });
 });

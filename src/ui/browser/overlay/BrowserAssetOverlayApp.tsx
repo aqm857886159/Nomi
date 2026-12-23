@@ -13,7 +13,7 @@ import {
 // 否则确认请求进 preMountQueue 永不 resolve（主窗宿主在 NomiStudioApp，跨窗口不共享）。
 import { ConfirmDialogHost } from '../../../design'
 import type { NomiBrowserAsset } from '../assets/browserAssetData'
-import { browserAssetFromDesktopAsset } from '../popover/browserAssetPopoverUtils'
+import { requireImportedBrowserAsset } from '../popover/browserAssetPopoverUtils'
 import {
   NomiBrowserAssetPopover,
   type BrowserAssetCaptureRequest,
@@ -357,9 +357,7 @@ export function BrowserAssetOverlayApp(): JSX.Element {
         title: input.title,
         mediaType: input.mediaType,
       })
-      const mapped = browserAssetFromDesktopAsset(asset, fallbackTitle)
-      if (!mapped) throw new Error('导入的素材无法识别为图片或视频')
-      return mapped
+      return requireImportedBrowserAsset(asset, fallbackTitle)
     },
     [browserBridge, config.viewId, t],
   )

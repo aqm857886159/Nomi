@@ -34,7 +34,7 @@ import { verifyHttpEntry } from './mcpVerifyHttp'
 import type { McpVerifyReason } from '../shared/mcpConnectionContract'
 
 /** 失败原因：中立契约层 electron/shared/mcpConnectionContract.ts 的唯一 owner，这里只 derive。 */
-export type { McpVerifyReason }
+
 
 export type McpVerifyResult = {
   ok: boolean
@@ -184,4 +184,4 @@ async function probeMcpCommand(configured: McpServerEntry, stale: boolean, timeo
   }
 }
 
-export type { McpClientKey }
+

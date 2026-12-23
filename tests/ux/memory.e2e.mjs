@@ -302,6 +302,7 @@ const prepared = prepareFixtureEnvironment();
 const debugPort = Number(process.env.NOMI_MEMORY_DEBUG_PORT || 9333);
 const childEnv = {
   ...prepared.env,
+  NOMI_E2E: "1",
   NOMI_DESKTOP_REMOTE_DEBUGGING_PORT: String(debugPort),
 };
 delete childEnv.ELECTRON_RUN_AS_NODE;

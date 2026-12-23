@@ -81,7 +81,7 @@ export function onboardingVerbs(): VerbDeclaration[] {
       does: "Set picker visibility.",
       useWhen: "The user asks to tidy up the model list, or to bring a hidden model back.",
       notWhen: "Hiding is not deleting and frees nothing: to remove a model or a whole connection use remove_model_provider. To add new models use submit_model_declaration.",
-      params: "vendorKey and modelKeys come from nomi_read target=models. visible=false hides them.",
+      params: "Use management.vendorKey and management.modelKey from nomi_read target=models. visible=false hides them.",
     },
     schema: MODEL_SETUP_ACTION_FIELDS.show_models,
     examples: [
@@ -163,7 +163,7 @@ export function onboardingVerbs(): VerbDeclaration[] {
       does: "Propose deletion in Nomi.",
       useWhen: "The user wants to delete specific models or an entire connection.",
       notWhen: "To tidy the picker, hide models with show_provider_models.",
-      params: 'Copy vendor to vendorKey and fingerprint to ifUnchanged from nomi_read target=models. target="models" requires nonempty modelKeys and keeps the connection and key. target="connection" deletes the entire connection, all models and any saved key. Nothing is deleted if Nomi is closed or the user cancels or declines.',
+      params: 'Use management.vendorKey and management.modelKey from nomi_read target=models. Copy fingerprint to ifUnchanged. target="models" requires nonempty modelKeys and keeps the connection and key. target="connection" deletes the entire connection, all models and any saved key. Nothing is deleted if Nomi is closed or the user cancels or declines.',
     },
     schema: flattenDiscriminatedUnion(modelRemoveInputSchema, { name: "remove_model_provider", mergeEnumFields: ["target"], discriminatorDescription: "Scope." }),
     examples: [

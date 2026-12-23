@@ -3,21 +3,7 @@
 // 所有读提示词的界面（创作面板、设置里的编辑框）一起重渲，拿到的都是同一份有效值。
 import React from 'react'
 
-import {
-  getSystemPromptOverrides,
-  getSystemPromptSnapshot,
-  loadSystemPromptOverrides,
-  subscribeSystemPromptOverrides,
-  type SystemPromptOverrideMap,
-  type SystemPromptSnapshot,
-} from './systemPromptOverrides'
-
-export function useSystemPromptOverrides(): SystemPromptOverrideMap {
-  React.useEffect(() => {
-    void loadSystemPromptOverrides()
-  }, [])
-  return React.useSyncExternalStore(subscribeSystemPromptOverrides, getSystemPromptOverrides, getSystemPromptOverrides)
-}
+import { getSystemPromptSnapshot, loadSystemPromptOverrides, subscribeSystemPromptOverrides, type SystemPromptSnapshot } from './systemPromptOverrides'
 
 /**
  * 整份快照（内置覆盖 + 自定义清单）。设置页要同时读两边，订阅两个 hook 会拿到

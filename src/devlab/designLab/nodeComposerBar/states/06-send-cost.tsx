@@ -42,6 +42,13 @@ const CREDITS_CONVERTED = {
   asOf: '2026-12-15',
 } as const
 
+// 时长「自动」（D-1220-duration-auto）：按这个型号最长 30 秒给上限「≤」（Seedance 2.5 · 720P 带声音每秒 0.216 美元 × 30 秒）。
+const AUTO_DURATION_UPPER = {
+  kind: 'upper-bound', bound: { by: 'auto-duration', seconds: 30 },
+  unit: 'usd', usd: 6.48, credits: 64.8, creditsConversionAsOf: '2026-11-23', vendorName: 'APIMart', source: 'lab', origin: 'snapshot', asOf: '2026-12-14',
+} as const
+const AUTO_SOURCE = 'D-1220-duration-auto（协调拍板：自动时长按最长 N 秒给上限「≤」，悬停写明）'
+
 export const COMPOSER_SEND_COST_STATES: readonly LabState[] = [
   {
     id: 'sc-a-pill',
@@ -98,5 +105,18 @@ export const COMPOSER_SEND_COST_STATES: readonly LabState[] = [
     name: '点数 + 美元换算口径（英文最窄）：326.4 credits 与 $16.32 换算及 2× 翻倍提示不折行',
     source: SOURCE, mirrors: MIRRORS, coverage: 'shell', scheme: 'light',
     render: stage({ ...SEEDANCE, locale: 'en', params: LONGEST, size: { width: 240, height: 135 }, quote: CREDITS_CONVERTED }),
+  },
+  // 悬停由 design-lab-node-composer-bar 走查在截图前停到发送键上（id 以 -hover 结尾的格）。
+  {
+    id: 'sc-m-auto-duration-hover',
+    name: '时长「自动」：键上「≤64.8」，悬停说按自动时长的最长 30 秒估、实际按模型选的时长结算',
+    source: AUTO_SOURCE, mirrors: MIRRORS, coverage: 'shell', scheme: 'light', capture: 'viewport',
+    render: stage({ ...SEEDANCE, params: { duration: -1 }, quote: AUTO_DURATION_UPPER }),
+  },
+  {
+    id: 'sc-m2-auto-duration-en-hover',
+    name: '同上，英文',
+    source: AUTO_SOURCE, mirrors: MIRRORS, coverage: 'shell', scheme: 'light', capture: 'viewport',
+    render: stage({ ...SEEDANCE, locale: 'en', params: { duration: -1 }, quote: AUTO_DURATION_UPPER }),
   },
 ]

@@ -1,0 +1,290 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-21-modal-keyboard-priority",
+  "problem_type": "遮住工作区的预览层排在后台编辑器和节点的按键处理之后",
+  "context": {
+    "kind": "not-context-related"
+  },
+  "symptom": "Nightly 50694832702 的 A8d 按右键仍显示第 2 版。分镜行 6 双击 @ 胶囊后按 Escape，全屏预览仍挡住插入线。",
+  "direct_cause": "选中节点的 React Flow NodeWrapper 先收到 portal 冒泡的方向键并 preventDefault。素材预览没有移走焦点，ProseMirror 对 Escape (27) 同样 preventDefault。#2141 的 document 冒泡派发器因此跳过两次按键。单纯按挂载顺序取栈顶还会让晚挂的宫格遮住灯箱。",
+  "class_root": "用到达 document 冒泡阶段时的取消标记和挂载先后推断输入归属，忽略了模态的实际优先级与焦点所在的控件。",
+  "affected_population": [
+    "从选中画布节点打开媒体预览的创作者",
+    "在分镜提示词编辑器中打开素材预览的创作者"
+  ],
+  "scope_paths": [
+    "src/design/modalInputLayer.ts",
+    "src/workbench/generationCanvas/nodes/NodeMediaPreviewDialog.tsx",
+    "src/workbench/assets/AssetPreviewDialog.tsx"
+  ],
+  "entry_points": [
+    "NodeVersionCardsHost → NodeMediaPreviewDialog 的关闭钮和视频控件",
+    "AssetInlineReference → StoryboardPlanEditor → AssetPreviewDialog"
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://react.dev/reference/react-dom/createPortal",
+      "checked_at": "2026-12-21",
+      "purpose": "React portal 的事件按组件树冒泡到父节点。"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://dom.spec.whatwg.org/#dom-eventtarget-addeventlistener",
+      "checked_at": "2026-12-21",
+      "purpose": "捕获和冒泡的时序及移除监听时 capture 的匹配。"
+    },
+    {
+      "kind": "source-code",
+      "url": "https://github.com/xyflow/xyflow/blob/main/packages/react/src/components/NodeWrapper/index.tsx",
+      "checked_at": "2026-12-21",
+      "purpose": "选中可拖节点时方向键取消默认行为，入口先检查 isInputDOMNode。"
+    },
+    {
+      "kind": "source-code",
+      "url": "https://github.com/xyflow/xyflow/blob/main/packages/system/src/utils/dom.ts",
+      "checked_at": "2026-12-21",
+      "purpose": "核对已装 @xyflow/system 1.0.2 的 nokey 作用域。"
+    },
+    {
+      "kind": "source-code",
+      "url": "https://github.com/ProseMirror/prosemirror-view/blob/master/src/capturekeys.ts",
+      "checked_at": "2026-12-21",
+      "purpose": "核对已装 prosemirror-view 1.41.8 的 captureKeyDown 对 27 返回 true。"
+    }
+  ],
+  "invariants": [
+    "先处理最上面的有效模态。没有对应回调也不穿透到宫格。",
+    "一次按键最多执行一次关闭或翻页。视频方向键、IME、输入和下拉控件按键不交给灯箱。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/design/modalInputLayer.ts",
+    "tests": [
+      "src/design/modalInputLayer.test.ts",
+      "src/workbench/generationCanvas/nodes/NodeMediaPreviewDialog.test.tsx",
+      "src/workbench/assets/AssetPreviewDialog.test.tsx"
+    ]
+  },
+  "detected_by": "walkthrough",
+  "recurrence_check_on": "2026-12-28",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "src/ui/app-shell/shell/ShellAgentHost.tsx",
+      "symbol": "modalInputLayerCovers"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/ApimartConnectPage.tsx",
+      "symbol": "modalInputLayerCovers"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generation/GenerationWorkspace.tsx",
+      "symbol": "useRegionCoveredByModalInputLayer"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/director/panels/Popover.tsx",
+      "symbol": "useModalInputLayerCovers"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/director/panels/Popover.tsx",
+      "symbol": "modalInputLayerCovers"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/shortcutSurface.ts",
+      "symbol": "modalInputLayerCovers"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/shortcutSurface.ts",
+      "symbol": "onModalInputLayerOpened"
+    },
+    {
+      "kind": "write",
+      "path": "src/design/modalInputLayer.ts",
+      "symbol": "openModalInputLayer"
+    },
+    {
+      "kind": "write",
+      "path": "src/design/modalInputLayer.ts",
+      "symbol": "openModalEscapeHandler"
+    },
+    {
+      "kind": "write",
+      "path": "src/design/overlays.tsx",
+      "symbol": "useModalInputLayer"
+    },
+    {
+      "kind": "write",
+      "path": "src/ui/browser/dialog/NomiBrowserDialogView.tsx",
+      "symbol": "useModalInputLayer"
+    },
+    {
+      "kind": "write",
+      "path": "src/ui/onboarding/workflowPage/ComfyuiWorkflowSettingsPage.tsx",
+      "symbol": "useModalInputLayer"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/assets/AssetPreviewDialog.tsx",
+      "symbol": "useModalInputLayer"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/components/ScreenshotCropOverlay.tsx",
+      "symbol": "useModalInputLayer"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/components/useCanvasFrameActions.ts",
+      "symbol": "useModalEscapeHandler"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/NodeMediaPreviewDialog.tsx",
+      "symbol": "useModalInputLayer"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/NodeShotCutPanel.tsx",
+      "symbol": "useModalInputLayer"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/NodeVideoClipPanel.tsx",
+      "symbol": "useModalEscapeHandler"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/PanoramaViewer.tsx",
+      "symbol": "useModalEscapeHandler"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/parameterPanelPlacement.ts",
+      "symbol": "useModalEscapeHandler"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/versionCards/NodeVersionCardsHost.tsx",
+      "symbol": "useModalEscapeHandler"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/whiteboard/useWhiteboardSelectionActions.ts",
+      "symbol": "useModalEscapeHandler"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/reactFlow/useGenerationCanvasReactFlowMenus.ts",
+      "symbol": "useModalEscapeHandler"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/onboarding/JourneyTourController.tsx",
+      "symbol": "useModalInputLayer"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/promptLibrary/PromptPreviewOverlay.tsx",
+      "symbol": "useModalInputLayer"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/timeline/TimelineShortcutsDialog.tsx",
+      "symbol": "useModalInputLayer"
+    }
+  ],
+  "door_reduction": {
+    "before": 26,
+    "after": 26,
+    "why_not": "各层分别持有打开状态，两个 hook 分别登记模态和非模态。工作区、焦点和手势各自读取覆盖范围，键盘优先级只在共享派发器决定。"
+  },
+  "generality_proof": "所有手写模态和非模态都经同一登记表。模态在宿主冒泡前处理，未登记回调的确认框继续隔离下层。前后两种挂载顺序和真实依赖的事件路径均有测试。",
+  "shared_boundaries": [
+    {
+      "path": "src/design/modalInputLayer.ts",
+      "symbol": "handleModalLayerKeydown",
+      "responsibility": "按输入层优先级选择唯一键盘接收者并保护原生控件。"
+    },
+    {
+      "path": "src/design/modalInputLayer.ts",
+      "symbol": "openModalInputLayer",
+      "responsibility": "所有阻断工作区的模态通过同一入口登记。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/generationCanvas/nodes/NodeMediaPreviewDialog.tsx",
+      "entry_point": "NodeMediaPreviewDialog",
+      "disposition": "enforced",
+      "evidence": "通过 useModalInputLayer 登记翻页，portal 对 React Flow 声明 nokey，保留视频原生方向键。"
+    },
+    {
+      "path": "src/workbench/assets/AssetPreviewDialog.tsx",
+      "entry_point": "AssetPreviewDialog",
+      "disposition": "enforced",
+      "evidence": "全屏预览的关闭钮接焦点，Escape 经同一模态派发器。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/versionCards/NodeVersionCardsHost.tsx",
+      "entry_point": "NodeVersionCardsHost",
+      "disposition": "enforced",
+      "evidence": "宫格通过 useModalEscapeHandler 登记，晚于模态挂载也排在模态之下。"
+    }
+  ],
+  "recurrence_of": "2026-10-31-modal-input-priority",
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "任一持有焦点的编辑器或 portal 的 React 祖先都可能先取消按键，组件布局 effect 顺序也会变化。",
+    "same_class_scan": [
+      "door-map 扫描 useModalInputLayer 和 useModalEscapeHandler 及覆盖读口，核对了 DesignModal 无回调栈顶和三个画布区域模态。",
+      "核对 NodeWrapper.onKeyDown、ProseMirror input.ts 与 capturekeys.ts、Mantine useModal 的 window 捕获关窗。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "src/design/modalInputLayer.ts",
+    "invariant": "栈的优先级与派发阶段由同一处决定，后台组件不能先消费前台预览的关闭或翻页。",
+    "failure_mode": "失活、未登记对应动作、组合输入和控件自有按键均不触发预览操作。同一关闭事件不能重派给下一层。",
+    "exception_policy": "none",
+    "strategy": "登记时保证模态在非模态之上，唯一 document 监听在有模态时捕获，非模态保留冒泡。全屏预览接焦点，画布预览用 React Flow 原生键盘隔离。",
+    "artifacts": [
+      "src/design/modalInputLayer.ts",
+      "src/workbench/generationCanvas/nodes/NodeMediaPreviewDialog.tsx",
+      "src/workbench/assets/AssetPreviewDialog.tsx"
+    ]
+  },
+  "regression_tests": [
+    "src/design/modalInputLayer.test.ts",
+    "src/workbench/generationCanvas/nodes/NodeMediaPreviewDialog.test.tsx",
+    "src/workbench/assets/AssetPreviewDialog.test.tsx"
+  ],
+  "class_regression_tests": [
+    "src/design/modalInputLayer.test.ts",
+    "src/workbench/generationCanvas/nodes/NodeMediaPreviewDialog.test.tsx",
+    "src/workbench/assets/AssetPreviewDialog.test.tsx"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "src/design/modalInputLayer.ts"
+    ],
+    "rationale": "删去按登记时间混排的单纯后进先出和模态一律等冒泡的实现。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "React Flow 与 ProseMirror 各自按约定处理键盘，跨宿主的前台优先级由 Nomi 的登记表决定。使用已安装的 React Flow 13.1.0 与现有 DOM 能力，无需更换依赖。",
+    "exit_criteria": []
+  },
+  "migration": "仅改变当次渲染的焦点和键盘路由，不变更项目或历史版本数据。",
+  "residual_risks": [
+    "本地用 jsdom 驱动真实依赖。Electron 的焦点切换与原始两条 Nightly 流程由协调会话复验。"
+  ]
+}

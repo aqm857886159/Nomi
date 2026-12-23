@@ -43,7 +43,7 @@ import { readWorkspaceProject, resolveWorkspaceProjectDir } from "../workspace/w
 
 type PlanningDeps = GenerationPlanningHandlerDependencies<LiveGenerationCallCatalog>;
 type SubmissionProviders = Parameters<typeof createProductionGenerationSubmission>[0]["providers"];
-export type GenerationSubmission = ReturnType<typeof createProductionGenerationSubmission>;
+type GenerationSubmission = ReturnType<typeof createProductionGenerationSubmission>;
 
 /** 生成装配工厂发出去的规划（记号和名单见 `generationPlanningIssue.ts`）。 */
 export type IssuedGenerationPlanning = GenerationPlanningHandler & IssuedByGenerationDomain;

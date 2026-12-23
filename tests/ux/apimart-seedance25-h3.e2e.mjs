@@ -1,3 +1,4 @@
+import { runQuotedTask } from './_runQuotedTask.mjs'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 // APIMart Seedance 2.5 / MiniMax-H3 真实异步链路验收（R13）。
 // 覆盖：Seedance 2.5 文生视频、MiniMax-H3 768P 文生视频、H3 Context-IR 提示词增强，
@@ -62,11 +63,8 @@ async function pollTask(win, initial, taskKind, modelKey, prompt) {
 }
 
 async function runTask(win, { kind, modelKey, prompt, extras }) {
-  const grant = await win.evaluate(() => window.nomiDesktop.tasks.grantSpend({ nodeIds: [] }));
-  assert(Boolean(grant?.grantId), `${modelKey} 取得付费确认令牌`);
-  const initial = await win.evaluate(async (payload) => window.nomiDesktop.tasks.run(payload), {
-    vendor: "apimart",
-    request: { kind, prompt, extras: { ...extras, modelKey, grantId: grant.grantId } },
+  const initial = await runQuotedTask({ app, win }, "apimart", {
+    kind, prompt, extras: { ...extras, modelKey },
   });
   assert(Boolean(initial?.id), `${modelKey} createTask 接受（${initial?.status}）`);
   console.log(`    taskId=${initial.id}`);

@@ -241,6 +241,8 @@ await walkDesignLabScreen({
   screen: 'creation-ai-rewrite',
   title: '写作区 AI 编辑 ',
   role: 'walk-creation-ai-rewrite',
+  // liveJourney dynamically imports /src/workbench/workbenchStore.ts via Vite dev server.
+  bundle: false,
   cellWidth: 760,
   columns: 2,
   assertState: expectRewriteState,

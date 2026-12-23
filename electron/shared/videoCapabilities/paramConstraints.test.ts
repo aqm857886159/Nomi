@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ArchetypeMode, ModelParameterControl } from "./types";
 import { MINIMAX_H3_ARCHETYPE } from "./minimaxH3";
 import {
+  autoTierCeiling,
   clampToRange,
   isParamValueAllowed,
   modeDurationRange,
@@ -75,5 +76,24 @@ describe("paramConstraints · 合法性判定是唯一 owner", () => {
     expect(isParamValueAllowed({ key: "audio", label: "音频", type: "boolean", options: [] }, true)).toBe(true);
     expect(isParamValueAllowed({ key: "audio", label: "音频", type: "boolean", options: [] }, "yes")).toBe(false);
     expect(isParamValueAllowed({ key: "note", label: "备注", type: "text", options: [] }, "任意")).toBe(true);
+  });
+});
+
+// D-1220-duration-auto：时长控件的「自动」档（autoValue -1）是控件里的一档——判合法、按最长秒数给估价上限。
+describe("paramConstraints · 「自动」档", () => {
+  const duration: ModelParameterControl = { key: "duration", label: "时长(秒)", type: "number", options: [], min: 4, max: 30, defaultValue: 5, autoValue: -1 };
+  const { autoValue: _auto, ...plain } = duration;
+  it("accepts the declared auto value outside min–max, and nothing else outside it", () => {
+    expect(isParamValueAllowed(duration, -1)).toBe(true);
+    expect(isParamValueAllowed(duration, -2)).toBe(false);
+    expect(isParamValueAllowed(duration, 31)).toBe(false);
+    // 反例：没声明「自动」档的控件，-1 仍是越界。
+    expect(isParamValueAllowed(plain, -1)).toBe(false);
+  });
+  it("prices the auto tier at the longest declared seconds; no auto tier means no ceiling", () => {
+    expect(autoTierCeiling([{ params: [duration] }, { params: [{ ...duration, max: 15 }] }], "duration", -1)).toBe(30);
+    expect(autoTierCeiling([{ params: [duration] }], "duration", "-1")).toBe(30);
+    expect(autoTierCeiling([{ params: [duration] }], "duration", 5)).toBeUndefined();
+    expect(autoTierCeiling([{ params: [plain] }], "duration", -1)).toBeUndefined();
   });
 });

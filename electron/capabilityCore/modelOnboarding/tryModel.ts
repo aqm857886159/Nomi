@@ -1,22 +1,17 @@
 import { matchNomiErrorCode } from "../../shared/nomiErrorCodes";
 import { desktopT } from "../../desktopStrings";
-/** Model trials claim the shared durable Run submission before minting any spend authorization. */
+/** Model trials claim the shared durable Run submission before deciding its single approval. */
 import { readCatalog } from "../../catalog/catalogStore";
 import { catalogModelAvailability } from "../../catalog/catalogModelAvailability";
 import { selectTaskMapping, type ProfileKind } from "../../catalog/types";
 import type { ModelAvailability } from "../../shared/modelAvailability";
 import type { ProjectAgentApprovalPolicy } from "../../shared/agentCapabilities/capabilityApprovalPolicy";
 import { spendDecisionByPolicy } from "../../shared/agentCapabilities/directGenerationBrakes";
-import { quoteSpendLine } from "../../spendQuote";
-import { sumPricesByUnit } from "../../shared/contracts/vendorPriceTotals";
 import path from "node:path";
 import { getSettingsRoot } from "../../settings/settingsRoot";
-import { createSubmissionIntent, type SubmissionIntentReceipt } from "../../productionRun/submissionIntent";
+import { createSubmissionIntent, SubmissionDeclinedError, type SubmissionIntentReceipt } from "../../productionRun/submissionIntent";
 import { ProductionRunLockBusyError } from "../../productionRun/productionRunLock";
-import { UNCERTAIN_PRIOR_TRIAL_SPEND_INTENT } from "../../shared/contracts/modelTrialSpend";
 import { RendererUnavailableError } from "../rendererBridge";
-import { confirmSpendAndMintGrant } from "../../spendConfirmGrant";
-import { mintSpendGrant, isSpendAuthorizationError, SpendNotAuthorizedError } from "../../spendGrant";
 import { sanitizedAdapterJson, redactAdapterSecrets } from "../../providerAdapter/redaction";
 import type { FetchTaskResultFn, RunTaskFn } from "../core";
 import { pollTaskToTerminal } from "../pollTaskToTerminal";
@@ -229,7 +224,10 @@ export async function tryModel(
     };
   }
   const params = (args.params && typeof args.params === "object" && !Array.isArray(args.params))
-    ? (args.params as Record<string, unknown>) : {};
+    ? { ...(args.params as Record<string, unknown>) } : {};
+  // Only the main process can set transport identity or select a staged certification revision.
+  for (const key of ["grantId", "nodeId", "idempotencyKey", "projectId", "executionBinding", "certifyOutput",
+    "comfyCertificationRevisionId", "integrationSessionId", "modelKey", "modelAlias"]) delete params[key];
   // 试跑不在任何项目里。结果只能写成项目文件的模式（配音 / 音乐 / 音效、文件流视频、脚本存文件、本机进程）在开单、
   // 问人之前就说清楚：发出去钱就花了、结果没处放（2026-11-07）。判据与 runtime.runTask 发请求前那道同一处
   // （tasks/projectFileResult）；走脚本的模型用 runTask 同一个解析函数拿到这次会跑的脚本。
@@ -262,28 +260,8 @@ export async function tryModel(
   }
   if (!claimed.owned) return observeIntent(deps, intent, claimed.receipt);
   const owned = claimed;
-  const policyAnswers = !(owned.explicitNew && owned.receipt.newAttemptRequiresUserConfirmation)
-    && owned.receipt.request?.spendDecidedBy === "policy:full_auto";
-  const nodeId = `${owned.receipt.intentId}:${owned.receipt.attemptId}`;
-  // 报价和真发是同一份请求（价目主人按它算），只差令牌号——令牌号不进请求体。
-  const trialRequest = { kind: taskKind, prompt: text(args.prompt) || NEUTRAL_PROMPT, extras: { ...params, modelKey, modelAlias: modelKey, nodeId } };
-  const quoted = quoteSpendLine({ vendorKey, modelKey, request: trialRequest });
-  // A new-order request always shows the existing human confirmation, including in full-auto.
-  // Both this permission and the Agent receipt derive from the same persisted claim.
-  const authorize = async (): Promise<string> => {
-    if (!owned.receipt.request?.priorOutcomeUnknown) {
-      return mintSpendGrant({ nodeIds: [nodeId], maxAttemptsPerNode: 1, ttlMs: 30 * 60 * 1000,
-        ...(policyAnswers ? { quote: { lines: [quoted], totals: sumPricesByUnit([quoted]) } } : {}) });
-    }
-    // 上一笔结果不确定：同一张确认卡，但要明说可能多扣一次。问人的结果和预算都由这一条唯一的链铸出，不再经过第二张卡。
-    const grant = await confirmSpendAndMintGrant({ nodeId, intent: UNCERTAIN_PRIOR_TRIAL_SPEND_INTENT, vendor: vendorKey, modelKey,
-      lines: [{ vendorKey, modelKey, request: trialRequest }], maxAttemptsPerNode: 1 });
-    if (!grant) throw new SpendNotAuthorizedError("The new order was not confirmed; nothing was submitted");
-    return grant;
-  };
-  const submitted = await raceBudget(intent.submit(owned, async () => {
-    const grantId = await authorize();
-    const result = await deps.runTask({ vendor: vendorKey, request: { ...trialRequest, extras: { ...trialRequest.extras, grantId } } });
+  const submitted = await raceBudget(intent.submit(owned, async (payload, admission, options) => {
+    const result = await deps.runTask(payload, admission, options);
     return JSON.parse(redactAdapterSecrets(JSON.stringify(result), Number.MAX_SAFE_INTEGER)) as typeof result;
   }).then(() => intent.current(owned.job.jobId)), Math.max(0, budgetMs - (Date.now() - startedAt)));
   if (submitted.kind === "budget") {
@@ -292,8 +270,7 @@ export async function tryModel(
   }
   if (submitted.kind === "failed") {
     const current = intent.current(owned.job.jobId);
-    const cause = (submitted.error as { cause?: unknown })?.cause;
-    if (isSpendAuthorizationError(cause) || cause instanceof RendererUnavailableError) {
+    if (submitted.error instanceof SubmissionDeclinedError || submitted.error instanceof RendererUnavailableError) {
       return withSubmission({ ok: false, code: "needs_input", message: "The user has not confirmed this submission in Nomi.",
         nextAction: "Open Nomi and confirm the generation card before requesting this trial again. The provider's own console can confirm nothing arrived." }, current);
     }
@@ -308,7 +285,7 @@ export async function tryModel(
 }
 
 function withSubmission<T extends OnboardingResult | OnboardingFailure>(result: T, receipt: SubmissionIntentReceipt): T {
-  return { ...result, submission: { protocol: "try-model-intent-lock", intentId: receipt.intentId, attemptId: receipt.attemptId, phase: receipt.phase,
+  return { ...result, submission: { protocol: "try-model-intent-lock", intentId: receipt.intentId, operationId: receipt.operationId, attemptId: receipt.attemptId, phase: receipt.phase,
     accepted: receipt.accepted, allowedActions: receipt.allowedActions, newAttemptRequiresUserConfirmation: receipt.newAttemptRequiresUserConfirmation,
     ...(receipt.recordDamage ? { recordDamage: receipt.recordDamage } : {}) },
     ...(receipt.taskId ? { taskId: receipt.taskId } : {}) };

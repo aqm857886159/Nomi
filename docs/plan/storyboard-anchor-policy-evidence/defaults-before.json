@@ -311,6 +311,22 @@
       "modeId": "first"
     }
   },
+  "seedance-2-6-apimart/kie": {
+    "image": {},
+    "video": {
+      "modelKey": "seedance-2-6",
+      "modelVendor": "kie",
+      "modeId": "first"
+    }
+  },
+  "seedance-2-6-apimart/apimart": {
+    "image": {},
+    "video": {
+      "modelKey": "seedance-2-6",
+      "modelVendor": "apimart",
+      "modeId": "first"
+    }
+  },
   "seedance-2.5-runway/kie": {
     "image": {},
     "video": {
@@ -683,6 +699,22 @@
     "image": {},
     "video": {
       "modelKey": "kling-v4-flash",
+      "modelVendor": "apimart",
+      "modeId": "i2v"
+    }
+  },
+  "kling-v4.5-preview/kie": {
+    "image": {},
+    "video": {
+      "modelKey": "kling-v4.5-preview",
+      "modelVendor": "kie",
+      "modeId": "i2v"
+    }
+  },
+  "kling-v4.5-preview/apimart": {
+    "image": {},
+    "video": {
+      "modelKey": "kling-v4.5-preview",
       "modelVendor": "apimart",
       "modeId": "i2v"
     }
@@ -1604,6 +1636,14 @@
     "video": {}
   },
   "lyria-3.5/apimart": {
+    "image": {},
+    "video": {}
+  },
+  "seed-audio-1.5/kie": {
+    "image": {},
+    "video": {}
+  },
+  "seed-audio-1.5/apimart": {
     "image": {},
     "video": {}
   },

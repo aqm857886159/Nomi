@@ -66,7 +66,7 @@ export function markTopUpOpened(vendorKey: string): void {
 }
 
 /** 主动失效并刷新某供应商的余额缓存（如任务完成后或用户从充值页切回）。 */
-export function refreshVendorBalance(vendorKey: string): void {
+function refreshVendorBalance(vendorKey: string): void {
   cache.delete(vendorKey)
   emit()
   void fetchBalance(vendorKey, true)

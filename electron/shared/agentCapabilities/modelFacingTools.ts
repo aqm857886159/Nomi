@@ -30,6 +30,7 @@
 // 的 `profile-schema-drift` 规则按能力逐个比对两个 profile 的 `alias → 模型可见 JSON Schema` 指纹，
 // 手改任何一边当场红（R17 的阳性对照在 `check-model-schema.node-test.mjs`）。
 import type { CapabilityContract } from "./capabilityContract";
+import { MCP_READ_TOOL_NAME } from "./mcpTransportNames";
 import { unwrapWholeArguments } from "./modelArgumentTolerance";
 import { stableStringify, toPublishedJsonSchema, toRuntimeJsonSchema, toStandardModelSchema, type JsonSchemaObject } from "./modelVisibleJsonSchema";
 import {
@@ -210,21 +211,24 @@ function aliasBoundProperty(values: readonly string[], field: string): JsonSchem
 }
 
 export type McpEffectAnnotations =
-  | Readonly<{ readOnlyHint: true; destructiveHint?: never }>
-  | Readonly<{ destructiveHint: true; readOnlyHint?: never }>
-  | Readonly<{ readOnlyHint: false; destructiveHint: false; openWorldHint: false }>;
+  | (typeof READ_ONLY_ANNOTATIONS & { readonly destructiveHint?: never })
+  | (typeof DESTRUCTIVE_ANNOTATIONS & { readonly readOnlyHint?: never })
+  | typeof LOCAL_EDIT_ANNOTATIONS;
 
+// MCP ignores idempotentHint on reads. No current write guarantees that repeating
+// every supported operation (including append, confirmation and spend) is harmless.
+export const READ_ONLY_ANNOTATIONS = Object.freeze({ readOnlyHint: true, idempotentHint: true } as const);
 export const LOCAL_EDIT_ANNOTATIONS = Object.freeze({
-  readOnlyHint: false, destructiveHint: false, openWorldHint: false,
+  readOnlyHint: false, destructiveHint: false, openWorldHint: false, idempotentHint: false,
 } as const);
-export const DESTRUCTIVE_ANNOTATIONS = Object.freeze({ destructiveHint: true } as const);
+export const DESTRUCTIVE_ANNOTATIONS = Object.freeze({ destructiveHint: true, idempotentHint: false } as const);
 
 export interface McpProfileTool {
   readonly contractId: string;
-  /** 对外工具名。契约自己声明的那一个（`aliases.mcp`），不在这里发明。 */
+  /** 对外工具名。独立工具用契约别名，归并读取用统一入口。 */
   readonly name: string;
   readonly description: string;
-  /** `tools/list` 上真正广播出去的那份 JSON Schema（含租约字段）。 */
+  /** 契约的 JSON Schema（含租约字段）。归并读取时由 nomi_read 统一提供租约字段。 */
   readonly inputSchema: JsonSchemaObject;
   /** Derived execution view, retaining the original transport constraints. */
   readonly runtimeInputSchema: JsonSchemaObject;
@@ -241,7 +245,10 @@ export interface McpProfileTool {
  * 省略 destructiveHint 会让宿主按破坏性写入处理。先判付费和不可逆契约，
  * 再区分只读和本地可逆写入。提示只供宿主分流，租约、委托签名和付费确认仍独立校验。
  */
-export function mcpAnnotationsFor(contract: AnyCapabilityContract): McpProfileTool["annotations"] {
+export function mcpAnnotationsFor(
+  contract: AnyCapabilityContract,
+  verbs: readonly Pick<VerbDeclaration, "effect">[] = [],
+): McpEffectAnnotations {
   if (
     contract.effect === "paid"
     || contract.effect === "destructive"
@@ -250,7 +257,7 @@ export function mcpAnnotationsFor(contract: AnyCapabilityContract): McpProfileTo
   ) {
     return DESTRUCTIVE_ANNOTATIONS;
   }
-  if (contract.effect === "read") return Object.freeze({ readOnlyHint: true as const });
+  if (contract.effect === "read" && verbs.every(verb => !verbMutates(verb.effect))) return READ_ONLY_ANNOTATIONS;
   return LOCAL_EDIT_ANNOTATIONS;
 }
 
@@ -273,7 +280,7 @@ export function mcpToolDescription(contract: AnyCapabilityContract, specs: reado
   // 契约（`mcpHandwrittenTransport`）对外的 operation 词表是适配器自己的，印内部别名会指到不存在的值，
   // 所以只列「它能做什么」的句子，不带选择器。
   const lines = contract.id === "timeline.read"
-    ? ["Read timeline and revision, startFrame + endFrame for a range, or frame alone for one composite PNG."]
+    ? ["Read timeline and revision, startFrame + endFrame for a range, or frame alone for a JPEG preview."]
     : specs.length === 1
     ? [specs[0]!.describe.does]
     : specs.map((spec) => {
@@ -303,7 +310,7 @@ export function projectMcpTool(
   contract: AnyCapabilityContract,
   specs: readonly ModelFacingToolSpec[],
 ): McpProfileTool {
-  const name = contract.aliases.mcp;
+  const name = contract.id === "timeline.read" ? MCP_READ_TOOL_NAME : contract.aliases.mcp;
   if (!name) throw new Error(`Capability ${contract.id} has no mcp alias to publish under`);
   if (specs.length === 0) throw new Error(`No model-facing descriptor for ${contract.id}`);
 
@@ -314,8 +321,7 @@ export function projectMcpTool(
 
   // 一契约多动词、且动词自己没有判别字段（`aliasBoundInput` 或必填根级枚举）时，对外工具用 `verb` 字段选动词。
   // 值就是动词名——不另起一套词表；内部面按名字选，外部面按同一个名字选。
-  // Legacy nomi_timeline_read takes either no fields or a range. Only the
-  // disjoint, strict preview shape has a frame, so no new required verb.
+  // target=timeline selects preview by frame, range by startFrame + endFrame, otherwise a snapshot.
   const needsVerbDiscriminator = contract.id !== "timeline.read" && specs.length > 1
     && specs.some((spec) => Object.keys(aliasBoundInputOf(spec)).length === 0 && Object.keys(rootEnumSelectors(spec)).length === 0);
   for (const spec of specs) {
@@ -369,7 +375,7 @@ export function projectMcpTool(
   ];
 
   const runtimeInputSchema: JsonSchemaObject = { type: "object", properties, required, additionalProperties: false };
-  const annotations = mcpAnnotationsFor(contract);
+  const annotations = mcpAnnotationsFor(contract, specs);
   return Object.freeze({
     contractId: contract.id,
     name,
@@ -529,9 +535,19 @@ export function mcpProjectionDrift(
   specs: readonly ModelFacingToolSpec[],
   broadcast: JsonSchemaObject,
 ): string | undefined {
-  const expected = projectMcpTool(contract, specs).inputSchema;
-  if (stableStringify(expected) === stableStringify(broadcast)) return undefined;
-  return `${contract.aliases.mcp ?? contract.id} 广播的 inputSchema 与共享描述符重算的结果不同`;
+  const { name, inputSchema: expected } = projectMcpTool(contract, specs);
+  if (name === MCP_READ_TOOL_NAME) {
+    // nomi_read owns the shared lease envelope and the other targets. Compare every
+    // timeline field against the actual broadcast, including its bounds and description.
+    const fields = propertiesOf(broadcast);
+    const targets = fields.target?.enum;
+    if (Array.isArray(targets) && targets.includes("timeline")
+      && stableStringify(requiredOf(broadcast)) === stableStringify(["target"])
+      && Object.entries(propertiesOf(expected)).every(([key, schema]) =>
+        MCP_LEASE_FIELD_NAMES.includes(key) ? fields[key]?.type === schema.type
+          : stableStringify(fields[key]) === stableStringify(schema))) return undefined;
+  } else if (stableStringify(expected) === stableStringify(broadcast)) return undefined;
+  return `${name} 广播的 inputSchema 与共享描述符重算的结果不同`;
 }
 
 /**
@@ -617,9 +633,10 @@ export function prepareMcpArguments(
   };
 }
 
-/** Invalid/missing operations retain the conservative base contract until schema validation rejects them. */
+/** Invalid/missing domains retain the conservative base contract until schema validation rejects them. */
 export function modelToolCapabilityId(spec: ModelFacingToolSpec, args: unknown): string {
-  const operation = args && typeof args === "object" && !Array.isArray(args)
-    ? (args as Record<string, unknown>).operation : undefined;
-  return typeof operation === "string" ? spec.operationCapabilityIds?.[operation] ?? spec.contractId : spec.contractId;
+  const domain = args && typeof args === "object" && !Array.isArray(args)
+    ? (args as Record<string, unknown>).domain : undefined;
+  return domain === "generation" || domain === "export"
+    ? spec.domainCapabilityIds?.[domain] ?? spec.contractId : spec.contractId;
 }

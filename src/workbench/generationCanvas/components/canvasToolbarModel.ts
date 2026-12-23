@@ -22,7 +22,7 @@ import type { GenerationNodeKind } from '../model/generationCanvasTypes'
 export type CanvasAddIntentId = GenerationNodeKind | 'import-file'
 
 /** 常驻 = 左缘直接看得见；更多 = 收进左缘底部那颗 ＋ 的二级菜单（§1.5.3 收纳是最后一招）。 */
-export type CanvasAddPlacement = 'resident' | 'more'
+type CanvasAddPlacement = 'resident' | 'more'
 
 export type CanvasAddIntent = Readonly<{
   id: CanvasAddIntentId
@@ -31,7 +31,7 @@ export type CanvasAddIntent = Readonly<{
   placement: CanvasAddPlacement
 }>
 
-export type CanvasAddSectionId = 'generate' | 'import' | 'space'
+type CanvasAddSectionId = 'generate' | 'import' | 'space'
 
 export type CanvasAddSection = Readonly<{
   id: CanvasAddSectionId

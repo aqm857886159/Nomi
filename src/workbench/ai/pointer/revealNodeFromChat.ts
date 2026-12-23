@@ -21,7 +21,7 @@ type Rect = Readonly<{ left: number; top: number; width: number; height: number 
 const CANVAS_STAGE_SELECTOR = '.generation-canvas-v2__stage'
 
 /** 画布上至少要剩这么大一块空地，才算「对话没挡住目标」（一张默认节点 + 它下面的生成框的最小样子）。 */
-export const POINTER_REVEAL_MIN_FREE = { width: 280, height: 220 } as const
+const POINTER_REVEAL_MIN_FREE = { width: 280, height: 220 } as const
 
 /**
  * 浮着的对话窗是不是把画布挡得没地方摆目标了（纯函数）。

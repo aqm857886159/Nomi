@@ -7,6 +7,7 @@
 // 无需明文）；若设了 APIMART_API_KEY 则覆盖写入。apimart 未配 key → SKIP（不失败）。
 // 用法：pnpm run build && node tests/ux/seedance-apimart.e2e.mjs
 //   可选 NOMI_SPEND_OK=1 APIMART_API_KEY=xxx（覆盖）/ SEEDANCE_FF=<首帧URL> / SEEDANCE_LF=<尾帧URL>。720p + 无音频省额度。
+import { runQuotedTask } from './_runQuotedTask.mjs'
 import { launchNomiApp } from "./_launchApp.mjs";
 import { paidProviderKey } from "./_paidProviderKey.mjs";
 
@@ -30,7 +31,7 @@ function assert(cond, label) {
 
 // 隔离 profile：临时项目都建在这次运行自己的临时根里。收尾用 close() 连临时根一起删（测试自己的 fs.rm），
 // 不走产品的「删除项目」——那条现在会把文件夹放进运行者电脑的系统回收站（⑭），走查不许往用户回收站塞测试垃圾。
-const { win, close } = await launchNomiApp({ name: "seedance-apimart" });
+const { app, win, close } = await launchNomiApp({ name: "seedance-apimart" });
 
 try {
 
@@ -70,40 +71,28 @@ try {
     assert(true, "apimart 已配 key（用已存的，自解密）");
   }
 
-  // 2.5) 付费守卫令牌（2026-06-21 spend gate）：真生成前铸一颗（模拟真人点确认卡），随 extras.grantId 下传。
-  //      用**生产同款** grantSpend IPC（不在 enforcement 层加任何 e2e 旁路 → 不削弱「真人确认才铸」安全性）。
-  //      nodeIds:[] → 通用占位 key；本 e2e 不传 nodeId → 主进程 enforcement 也落到 GENERIC_NODE_KEY，匹配。
-  const { grantId } = await win.evaluate(() => window.nomiDesktop.tasks.grantSpend({ nodeIds: [] }));
-  assert(grantId, "铸付费令牌成功（grantSpend IPC，模拟真人确认）");
-
   // 3) 经 app runtime 发起一次 apimart Seedance 首尾帧生成（真实 createTask + 内置 mapping）。
   //    image_with_roles 走 archetypeInput → referenceInputParams spread → request.params（与 image_urls 互斥）。
-  const initial = await win.evaluate(async (a) => {
-    return await window.nomiDesktop.tasks.run({
-      vendor: "apimart",
-      request: {
-        kind: "image_to_video",
-        prompt: a.prompt,
-        extras: {
-          modelKey: "doubao-seedance-2.0",
-          grantId: a.grantId, // 付费守卫令牌
-          size: "16:9",
-          resolution: "720p",
-          duration: 5, // number（真实渲染流程节点标量参数存的就是 number 5，见 taskParams.ts:39；string 会被 apimart 拒）
-          generate_audio: false,
-          // 变体选择随节点 meta 走（extras.archetype），出站 model 由主进程 wireModelIdentity 解出（2026-10-16 起
-          // archetypeInput 不带 model）。标准版 = doubao-seedance-2.0。
-          archetype: { variantId: "standard" },
-          archetypeInput: {
-            image_with_roles: [
-              { url: a.first, role: "first_frame" },
-              { url: a.last, role: "last_frame" },
-            ],
-          },
-        },
+  const initial = await runQuotedTask({ app, win }, "apimart", {
+    kind: "image_to_video",
+    prompt: "smooth cinematic transition from the first scene to the last",
+    extras: {
+      modelKey: "doubao-seedance-2.0",
+      size: "16:9",
+      resolution: "720p",
+      duration: 5, // number（真实渲染流程节点标量参数存的就是 number 5，见 taskParams.ts:39；string 会被 apimart 拒）
+      generate_audio: false,
+      // 变体选择随节点 meta 走（extras.archetype），出站 model 由主进程 wireModelIdentity 解出（2026-10-16 起
+      // archetypeInput 不带 model）。标准版 = doubao-seedance-2.0。
+      archetype: { variantId: "standard" },
+      archetypeInput: {
+        image_with_roles: [
+          { url: FIRST, role: "first_frame" },
+          { url: LAST, role: "last_frame" },
+        ],
       },
-    });
-  }, { prompt: "smooth cinematic transition from the first scene to the last", first: FIRST, last: LAST, grantId });
+    },
+  });
   assert(initial?.id, "app runtime 返回 taskId（apimart createTask 接受 image_with_roles，未 400）");
   console.log(`    taskId=${initial.id} status=${initial.status}`);
 

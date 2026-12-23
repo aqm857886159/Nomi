@@ -208,6 +208,7 @@ describe('production write authority', () => {
   const writes = [
     ['nomi_run_start', 'production.start', { playbook: 'brand.promo', brief: { goal: 'Draft' } }, 'createDraft'],
     ['nomi_run_control', 'production.control', { action: 'pause', runId }, 'command'],
+    ['nomi_run_cancel', 'production.control', { runId }, 'command'],
     ['nomi_run_gate', 'production.decide-gate', { action: 'decide', runId, gateId: 'gate-sample-1', decision: 'approved' }, 'command'],
     ['nomi_run_gate', 'production.storyboard.materialize', { action: 'materialize', ...artifact }, 'materializeStoryboard'],
     ['nomi_artifact_review', 'production.artifact.revise', { action: 'revise', ...artifact, kind: 'storyboard', instruction: 'Shorten' }, 'requestArtifactRevision'],
@@ -277,11 +278,11 @@ it('keeps the newest 32 canvas deletion receipts and consumes a restored receipt
     { projectId, leaseHandle, confirmation: true, ...args }, { projectSession, makeGateway: () => gateway } as never)
   const receipts: string[] = []
   for (const id of ids) {
-    const result = await invoke({ operation: 'delete_canvas_nodes', nodeIds: [id] }) as { undoToken: string }
-    receipts.push(result.undoToken)
+    const result = await invoke({ operation: 'delete_canvas_nodes', nodeIds: [id] }) as { changeId: string }
+    receipts.push(result.changeId)
   }
   expect(doc.nodes).toEqual([])
-  const undo = (index: number) => invoke({ operation: 'undo_canvas_delete', undoToken: receipts[index] })
+  const undo = (index: number) => invoke({ operation: 'undo_canvas_delete', changeId: receipts[index] })
   await expect(undo(0)).rejects.toMatchObject({ code: 'capability_input_invalid' })
   await expect(undo(1)).resolves.toMatchObject({ restoredNodeIds: [ids[1]] })
   await expect(undo(1)).rejects.toMatchObject({ code: 'capability_input_invalid' })

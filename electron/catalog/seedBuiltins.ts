@@ -211,12 +211,9 @@ const APIMART_CURATED_MAPPINGS: CuratedMapping[] = [
   ...APIMART_VIDEO_MODELS.flatMap((m) =>
     m.mappings.map((mp) => ({ ...mp, modelKey: m.modelKey, query: APIMART_VIDEO_QUERY, statusMapping: APIMART_VIDEO_STATUS })),
   ),
-  // 音频同步族：无 query / 无 statusMapping（响应即结果，runtime 第四路收口）。
+  // 音频：方式号、query、statusMapping 都在 mapping 上，同步族没有后两项。
   ...APIMART_AUDIO_MODELS.flatMap((m) =>
-    m.mappings.map((mp) => ({
-      id: mp.id, taskKind: mp.taskKind, modelKey: m.modelKey, name: mp.name, create: mp.create,
-      query: mp.query, statusMapping: mp.statusMapping,
-    })),
+    m.mappings.map((mp) => ({ ...mp, modelKey: m.modelKey })),
   ),
 ];
 

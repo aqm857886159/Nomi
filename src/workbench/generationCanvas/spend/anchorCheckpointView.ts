@@ -31,7 +31,7 @@ export type AnchorCheckpointCardModel = {
   reusedCount: number
 }
 
-export type AnchorCardEntry = {
+type AnchorCardEntry = {
   /** 重拍这张要用（decide rejected + reworkShot(shotId)）。 */
   shotId: string
   /** 人话名称（如「阿澈」）——从 candidate.prompt 取前缀，去掉「定妆照/参考」这类尾巴。 */

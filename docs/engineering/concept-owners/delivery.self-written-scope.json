@@ -1,0 +1,32 @@
+{
+  "name": "自写登记与通用区路径作用域判定",
+  "subject": "delivery.self-written-scope",
+  "lifecycle": "delivery",
+  "authority_kind": "decision",
+  "trust_domain": "tooling",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "scripts/self-written-lib.mjs",
+    "symbol": "selfWrittenScope"
+  },
+  "write_api": [
+    {
+      "path": "scripts/self-written-lib.mjs",
+      "symbol": "selfWrittenScope"
+    },
+    {
+      "path": "scripts/merge-preflight.mjs",
+      "symbol": "selfWrittenCapacityCheckVerdict"
+    }
+  ],
+  "parity_test": "scripts/check-self-written.node-test.mjs",
+  "forbidden_derivations": [],
+  "allowed_consumers": [
+    "scripts/check-self-written.mjs",
+    "scripts/merge-preflight.mjs",
+    "scripts/prior-art-lib.mjs"
+  ],
+  "since": "2026-12-20",
+  "notes": "合同 docs/fixes/2026-12-20-h8-reference-first.root-cause.json：由 selfWrittenScope 统一决定登记归属（registered）、通用区覆盖（generic）及领域目录排除（inDomain，通用区优先于领域目录）。check:self-written 的源码容量检查与 prior-art-lib.mjs 的 PR 作用域判定共用这一份匹配逻辑。"
+}

@@ -7,7 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import zlib from "node:zlib";
 import type { AddressInfo } from "node:net";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const projectRoot = fs.mkdtempSync(path.join(process.env.TEMP || os.tmpdir(), "nomi-multi-output-hop-"));
 const requests: string[] = [];
@@ -113,6 +113,13 @@ beforeAll(async () => {
 afterAll(() => {
   server?.close();
   fs.rmSync(projectRoot, { recursive: true, force: true });
+});
+
+beforeEach(() => {
+  requests.length = 0;
+  flakyDown = true;
+  taskCache.clear();
+  fs.rmSync(path.join(projectRoot, "assets"), { recursive: true, force: true });
 });
 
 describe("一笔四张、查询 + 结果两跳：四张都落、每张只下一次", () => {

@@ -54,6 +54,10 @@
     {
       "path": "src/workbench/generationCanvas/components/batchPlanPreview.ts",
       "symbol": "reportOpenRunSkips"
+    },
+    {
+      "path": "src/workbench/generationCanvas/components/batchPlacement.ts",
+      "symbol": "notifyBatchResult"
     }
   ],
   "forbidden_derivations": [],

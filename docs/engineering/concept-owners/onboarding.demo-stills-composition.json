@@ -1,0 +1,26 @@
+{
+  "name": "引导示例成图的提示词与参考图拼装：镜头只声明出场角色，外观与参考图由锚展开",
+  "subject": "onboarding.demo-stills-composition",
+  "lifecycle": "projection",
+  "authority_kind": "decision",
+  "trust_domain": "tooling",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "scripts/onboarding/generate-demo-stills.mjs",
+    "symbol": "composeJob"
+  },
+  "write_api": [
+    {
+      "path": "scripts/onboarding/generate-demo-stills.mjs",
+      "symbol": "composeJob"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "scripts/onboarding/generate-demo-stills.node-test.mjs",
+  "allowed_consumers": [
+    "scripts/onboarding/generate-demo-stills.node-test.mjs"
+  ],
+  "since": "2026-12-21",
+  "notes": "合同 docs/fixes/2026-12-21-onboarding-sample-robot-inconsistent.root-cause.json：ANCHORS 是示例角色外观唯一真源；镜头不能手写外观，参考图只来自出场锚；设定图用 refsOverride 显式声明。"
+}

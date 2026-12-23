@@ -97,7 +97,7 @@ export const useProductionRunStore = create<ProductionRunStore>()((set, get) => 
  * 让新项目的制作面在第一帧显示别人的进度。它的 `reset()` 会推进 `loadRequestEpoch`，
  * 在途回执落地时认得出自己已经过期。
  */
-export const productionRunStoreLifetime = declareStoreLifetime({
+declareStoreLifetime({
   store: 'useProductionRunStore',
   fields: {
     projectId: 'project', run: 'project', cursor: 'project', loading: 'project',

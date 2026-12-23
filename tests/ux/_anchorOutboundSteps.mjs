@@ -131,13 +131,10 @@ const generateAnchorLabel = (locale, name) => uiTextWith(locale, 'storyboardEdit
 async function openAnchorCard({ win, locale }) {
   const text = LABELS[locale]
   const projectCard = win.locator('[data-project-card]', { hasText: PROJECT_NAME }).first()
-  // 换语言会重载页面：有时回到项目库，有时仍在项目里（上次的工作区），两种都认。
+  // 换语言会整页重载：地址里带着 projectId 就一定回到这个项目。恢复期间项目库会闪一下（视图起点就是项目库），
+  // 那张卡「可见」不代表停在项目库，去双击它会点在马上卸载的元素上（2026-12-22 夜跑红）。以地址为准，不按先看见谁猜。
   const createTab = win.getByRole('button', { name: text.creation, exact: true })
-  const where = await Promise.any([
-    projectCard.waitFor({ state: 'visible', timeout: stationTimeout() }).then(() => 'library'),
-    createTab.waitFor({ state: 'visible', timeout: stationTimeout() }).then(() => 'project'),
-  ]).catch(() => { throw new Error('页面既不是项目库（有走查项目卡）也不是项目内（有「创作」页签）') })
-  if (where === 'library') await projectCard.dblclick()
+  if (!win.url().includes('projectId=')) await projectCard.dblclick()
   await clickOrFail(createTab, '切到创作页')
   await openStoryboardEditor(win, DESIGN_ID, '打开分镜方案')
   await expectVisible(win.locator('[data-storyboard-editor="true"]'), '分镜编辑器没有渲染')

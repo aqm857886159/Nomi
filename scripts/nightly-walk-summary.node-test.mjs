@@ -278,6 +278,33 @@ test('untrusted run/batch observations never clear a known red or advance eviden
   assert.equal(wrongBatch.passed.length, 0)
 })
 
+test('mixed-attempt rerun accepts verified carried-over batch pairs and blocks mismatches or future attempts', () => {
+  const rows = [row('a.walk.mjs', 0), row('b.walk.mjs', 0)]
+  const validRerun = evidence(rows, { ...receipt(), attempt: '4' })
+  // Batch 0 carried over from attempt 1, batch 1 carried over from attempt 2, remaining on attempt 4.
+  validRerun.manifests[0].attempt = '1'
+  validRerun.sentinels[0].attempt = '1'
+  validRerun.manifests[1].attempt = '2'
+  validRerun.sentinels[1].attempt = '2'
+  const passed = summarize(rows, validRerun)
+  assert.equal(passed.integrity.complete, true, passed.integrity.issues.join('\n'))
+  assert.equal(passed.passed.length, 2)
+
+  for (const mutate of [
+    (o) => { o.manifests[0].attempt = '4'; o.sentinels[0].attempt = '1' },
+    (o) => { o.manifests[0].attempt = '5'; o.sentinels[0].attempt = '5' },
+    (o) => { o.manifests[0].attempt = '0'; o.sentinels[0].attempt = '0' },
+    (o) => { o.manifests[0].attempt = '01'; o.sentinels[0].attempt = '01' },
+    (o) => { o.manifests[0].attempt = ' 1'; o.sentinels[0].attempt = ' 1' },
+    (o) => { o.manifests[0].attempt = '1.0'; o.sentinels[0].attempt = '1.0' },
+    (o) => { o.manifests[0].attempt = 'old'; o.sentinels[0].attempt = 'old' },
+  ]) {
+    const options = evidence(rows, { ...receipt(), attempt: '4' })
+    mutate(options)
+    assert.equal(summarize(rows, options).integrity.complete, false)
+  }
+})
+
 test('read-state rejects corrupted decoded schemas and returns JSON for an unreadable file', (t) => {
   const root = makeTempDir('nomi-nightly-read-state-'); t.after(() => fs.rmSync(root, { recursive: true, force: true }))
   const missing = spawnSync(process.execPath, ['scripts/nightly-walk-summary.mjs', '--read-state', path.join(root, 'absent.md')], { encoding: 'utf8' })
@@ -603,4 +630,12 @@ test('tests/ux 里除了常量的主人，没有任何地方把 125 当退出码
     .filter((f) => !f.startsWith('node_modules'))
     .filter((f) => /(?:exit\(\s*125\s*\)|exitCode\s*=\s*125|status\s*[!=]==?\s*125|code\s*[!=]==?\s*125)/.test(fs.readFileSync(path.join(dir, f), 'utf8')))
   assert.deepEqual(offenders, [], '跳过码只从 tests/ux/_walkSkipCode.mjs 取')
+})
+
+test('paid rehearsal reds are listed by name (real 12-22 run 51033131598); a night without them has no section', () => {
+  const rows = [{ walk: 'tests/ux/a.walk.mjs', batch: 0, status: 0, seconds: 1 }]
+  const rehearsalReds = ['agent-long-chat-real.paid.mjs 演练不过，不在「今天不过」名单里：round 4: no successful write_script']
+  const red = summarizeRows(rows, () => null, { ...evidence(rows), rehearsalReds })
+  assert.match(red.markdown, /### 付费走查演练红（1）\n- agent-long-chat-real\.paid\.mjs 演练不过/)
+  assert.doesNotMatch(summarize(rows).markdown, /付费走查演练红/)
 })

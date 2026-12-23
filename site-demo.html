@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="zh">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" /><meta name="robots" content="noindex" />
+    <link rel="stylesheet" href="/tailwind.generated.css" />
+    <title>Nomi demo</title>
+    <style>html, body, #site-demo-root { margin: 0; height: 100%; overflow: hidden; }
+/* 应用自己把 overscroll 关了（桌面窗口不回弹）；嵌在官网里要让滚轮穿出去滚外层页面，否则访客卡在首屏。 */
+html, body { overscroll-behavior: auto !important; }</style>
+  </head>
+  <body>
+    <div id="site-demo-root"></div>
+    <script type="module" src="/src/siteDemo/siteDemo.tsx"></script>
+  </body>
+</html>

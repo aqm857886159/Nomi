@@ -30,7 +30,10 @@ export const modeCell = (composer, locale) => composer.locator(`[data-node-compo
 /** 方式格上显示的方式名；方式格不在（模型只有一种方式 / 图片节点）时 null。 */
 export async function readModeCell(composer, locale) {
   const cell = modeCell(composer, locale)
-  return (await cell.count()) ? ((await cell.textContent()) ?? '').trim() : null
+  if (!(await cell.count())) return null
+  const label = (await cell.getAttribute('aria-description'))?.trim()
+  if (label) return label
+  return ((await cell.textContent()) ?? '').trim()
 }
 
 const ANY_DROPDOWN = '[data-nomi-select-dropdown]'

@@ -9,7 +9,7 @@
  */
 import { isVideoDepthProgressPhase } from '../videoDepth/videoDepthProgressPhase'
 
-export const VIDEO_TRIM_PROGRESS_PREFIX = 'video-trim-'
+const VIDEO_TRIM_PROGRESS_PREFIX = 'video-trim-'
 
 export function videoTrimProgressPhase(phase: 'running'): string {
   return `${VIDEO_TRIM_PROGRESS_PREFIX}${phase}`

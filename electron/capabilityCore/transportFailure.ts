@@ -115,7 +115,7 @@ export function zodFieldDetail(error: unknown): string | undefined {
 }
 
 /** Extract structured ToolInputIssue[] from ZodError or an input-invalid error carrying issues. */
-export function issuesFromTransportError(error: unknown, args?: unknown): readonly ToolInputIssue[] | undefined {
+function issuesFromTransportError(error: unknown, args?: unknown): readonly ToolInputIssue[] | undefined {
   const zodIssues = zodIssuesOfError(error);
   if (zodIssues && zodIssues.length > 0) return issuesFromZod(zodIssues, args);
   if (error && typeof error === "object" && Array.isArray((error as { issues?: unknown }).issues)) {

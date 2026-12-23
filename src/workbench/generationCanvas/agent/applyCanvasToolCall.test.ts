@@ -232,7 +232,9 @@ describe('applyCanvasToolCall canonical nomi_canvas_plan patch_shots', () => {
 
   it('fails closed when there is no storyboard plan', async () => {
     useWorkbenchStore.getState().hydrateStoryboardDesigns({})
-    await expect(patch({ select: { kind: 'all' }, patch: { prompt: 'x' } })).rejects.toMatchObject({ code: 'capability_target_stale' })
+    await expect(patch({ select: { kind: 'all' }, patch: { prompt: 'x' } })).rejects.toMatchObject({
+      code: 'capability_target_stale', message: expect.stringContaining('Generate a storyboard plan'),
+    })
   })
 
   it('a patch that leaves the plan unsavable is refused as capability_input_invalid naming the field; the state does not change', async () => {
@@ -576,7 +578,7 @@ describe('applyCanvasToolCall create_camera_move 执行', () => {
       nodes: [{ clientId: 'v8', kind: 'video', title: '镜头', prompt: 'p' }],
     })) as { clientIdToNodeId: Record<string, string> }
     void created
-    await expect(applyCanvasToolCall('create_camera_move', { shotClientId: 'v8' })).rejects.toThrow()
+    await expect(applyCanvasToolCall('create_camera_move', { shotClientId: 'v8' })).rejects.toThrow(/create_camera_move requires .*move or .*customMove/)
   })
 
   it('move 与 customMove 同时存在 → customMove 优先，不执行残留 enum', async () => {

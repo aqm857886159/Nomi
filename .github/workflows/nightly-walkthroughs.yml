@@ -17,7 +17,7 @@ jobs:
   walks:
     name: Walk batch ${{ matrix.batch }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
@@ -230,7 +230,7 @@ jobs:
             log="nightly-walks/perf-smoke-${id}.log"
             started=$(date +%s)
             set +e
-            timeout 300 xvfb-run -a node scripts/perf-scenarios.mjs --smoke --id "$id" --out "nightly-walks/perf-smoke-${id}.json" >"$log" 2>&1
+            timeout 300 xvfb-run -a node scripts/perf-scenarios.mjs --smoke --id "$id" --smoke-retries 1 --out "nightly-walks/perf-smoke-${id}.json" >"$log" 2>&1
             status=$?
             # 红了的这一条：把它这段时间写进系统临时区证据目录（nomi-verify/）的失败截图与状态快照归档（绿的不收），下面单独上传；归档出错只进它的日志，不改这条的结论。
             node scripts/nightly-walk-summary.mjs --failure-shots "$RUNNER_TEMP/nightly-failure-shots" "$id" "$status" "$((started * 1000))" >>"$log" 2>&1

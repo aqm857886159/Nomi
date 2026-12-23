@@ -1,160 +1,31 @@
-import { ErrorDetailsDisclosure } from '../../workbench/observability/ErrorDetailsDisclosure'
-import { FeedbackButton } from '../community/FeedbackButton'
-// 「为什么更新」弹窗（U1：版头聚焦 + 分组卡片流，540px）：点胶囊 / 横幅 / 设置→关于才开，从不主动弹。
-// 只显示当前界面语言那一段发版说明（主进程已摘好）；底栏走 DecisionBar（取消在左、主动作在右）。
-// Windows：点「下载更新」= 同意更新，下好后下次退出 Nomi 时自动装；有任务在跑时只说明、不给「重启」。
-// Mac（未签名不能就地装）：去官网下载，弹窗停在三步引导。
+// Installation and retry stay with the updater. Only the content and its preview are shared.
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  IconAlertTriangle,
-  IconBolt,
-  IconDownload,
-  IconExternalLink,
-  IconLayoutDashboard,
-  IconPackage,
-  IconPlug,
-  IconRefresh,
-  IconRobot,
-  IconScissors,
-  IconShieldCheck,
-  IconVideo,
-} from '@tabler/icons-react'
-import {
-  DecisionBar,
-  DesignModal,
-  DesignProgress,
-  ICON_TIERS,
-  NomiLogoMark,
-  useOverlayEscape,
-  WorkbenchButton,
-} from '../../design'
-import {
-  dialogDigest,
-  isHotfixVersion,
-  type LocaleDigest,
-  type UpdaterErrorReason,
-  type UpdaterErrorStage,
-} from '../../../electron/shared/updateReminder'
-import { cn } from '../../utils/cn'
+import { IconAlertTriangle, IconExternalLink, IconShieldCheck } from '@tabler/icons-react'
+import { DecisionBar, DesignModal, DesignProgress, ICON_TIERS, WorkbenchButton } from '../../design'
+import { ErrorDetailsDisclosure } from '../../workbench/observability/ErrorDetailsDisclosure'
+import { FeedbackButton } from '../community/FeedbackButton'
+import { showcaseForRelease, type UpdaterErrorStage, type UpdaterErrorReason } from '../../../electron/shared/updateReminder'
+import { showcaseCover, type ShowcaseContent } from '../../../electron/shared/releaseShowcase'
+import { FullNotesLink, ReleaseShowcaseView } from './ReleaseShowcaseView'
+import { ReleaseHero } from './ReleaseShowcaseMedia'
 import { getDesktopBridge } from '../../desktop/bridge'
 import { useUpdateStore } from './updateStore'
 import { useRunningTaskCount } from './useRunningTaskCount'
 import { deriveDialogView } from './updateDialogView'
 import { formatInstallerSize } from './formatInstallerSize'
-import { useUpdateLocale } from './useUpdateLocale'
+import { useReleaseAsset, useUpdateLocale } from './useUpdateLocale'
 import { useUpdater } from './useUpdater'
 
 export type UpdateDialogView = 'available' | 'downloading' | 'ready' | 'failed' | 'mac-steps'
 
-function formatVersionTag(version: string): string {
-  const trimmed = version.trim()
-  return trimmed.startsWith('v') ? trimmed : `v${trimmed}`
-}
-
-function formatVersionSpan(currentVersion: string | null | undefined, nextVersion: string): string {
-  const from = currentVersion?.trim()
-  const to = nextVersion.trim()
-  if (from && from !== to) return `${formatVersionTag(from)} → ${formatVersionTag(to)}`
-  return formatVersionTag(to)
-}
-
-/** 分组标题 → 既有 Tabler 词典语义图标（非交互展示图标，不碰撞动作词典）。 */
-function groupIconFor(heading: string | null) {
-  const text = (heading ?? '').toLowerCase()
-  if (/模型|接入|花费|约价|密钥|网络|地址|model|provider|cost|price|network|connect/.test(text)) return IconPlug
-  if (/画布|样片|生成|视频|图片|图层|节点|canvas|sample|composer|video|image|layer|node/.test(text)) return IconVideo
-  if (/agent|助手|确认|审片|spend|confirm|review/.test(text)) return IconRobot
-  if (/界面|顶栏|窄窗|窗口|布局|外观|top bar|topbar|window|layout|\bui\b|shell/.test(text)) return IconLayoutDashboard
-  if (/创作|分镜|预览|导出|剪辑|时间轴|writing|storyboard|preview|export|timeline|edit/.test(text)) return IconScissors
-  return IconBolt
-}
-
-export function FullNotesLink({ href }: { href: string }): JSX.Element {
+function TrustMetaStrip(): JSX.Element {
   const { t } = useTranslation()
   return (
-    <a
-      href={href}
-      target="_blank"
-      rel="noreferrer"
-      className="inline-flex items-center gap-1 text-caption text-nomi-ink-60 no-underline hover:text-nomi-ink"
-    >
-      {t('updateReminder.dialog.fullNotes')}
-      <IconExternalLink size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} aria-hidden="true" />
-    </a>
-  )
-}
-
-function DigestGroups({ digest }: { digest: LocaleDigest }): JSX.Element | null {
-  const { t } = useTranslation()
-  if (!digest.groups.length) return null
-  return (
-    <div className="flex flex-col gap-2.5" data-update-digest="true">
-      {digest.groups.map((group, index) => {
-        const GroupIcon = groupIconFor(group.heading)
-        return (
-          <section
-            key={`${group.heading ?? 'untitled'}-${index}`}
-            className="rounded-nomi-sm border border-nomi-line-soft bg-nomi-ink-05 px-3 py-2.5"
-          >
-            {group.heading ? (
-              <h3 className="m-0 flex items-center gap-1.5 text-caption font-semibold text-nomi-ink">
-                <GroupIcon
-                  size={ICON_TIERS.corner.size}
-                  stroke={ICON_TIERS.corner.stroke}
-                  className="shrink-0 text-nomi-accent"
-                  aria-hidden="true"
-                />
-                <span className="min-w-0 break-words">{group.heading}</span>
-              </h3>
-            ) : null}
-            {group.items.length ? (
-              <ul className={cn('m-0 flex list-none flex-col gap-1 p-0', group.heading && 'mt-1.5')}>
-                {group.items.map((item) => (
-                  <li key={item} className="flex items-start gap-2 text-body-sm leading-snug text-nomi-ink-80">
-                    <span className="mt-[0.5em] size-1 shrink-0 rounded-full bg-nomi-ink-40" aria-hidden="true" />
-                    <span className="min-w-0 break-words">{item}</span>
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-          </section>
-        )
-      })}
-      {digest.hiddenGroups > 0 ? (
-        <p className="m-0 text-caption text-nomi-ink-40">
-          {t('updateReminder.dialog.moreGroups', { count: digest.hiddenGroups })}
-        </p>
-      ) : null}
-    </div>
-  )
-}
-
-function TrustMetaStrip({ sizeLabel }: { sizeLabel?: string | null }): JSX.Element {
-  const { t } = useTranslation()
-  return (
-    <div className="mt-3.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-nomi-line-soft pt-3 text-caption text-nomi-ink-60">
-      <span className="inline-flex min-w-0 flex-1 items-center gap-1.5">
-        <IconShieldCheck
-          size={ICON_TIERS.corner.size}
-          stroke={ICON_TIERS.corner.stroke}
-          className="shrink-0 text-nomi-ink-40"
-          aria-hidden="true"
-        />
-        <span className="min-w-0 break-words">{t('updateReminder.dialog.localData')}</span>
-      </span>
-      {sizeLabel ? (
-        <span className="inline-flex shrink-0 items-center gap-1.5 text-nomi-ink-40 tabular-nums">
-          <IconPackage
-            size={ICON_TIERS.corner.size}
-            stroke={ICON_TIERS.corner.stroke}
-            className="shrink-0"
-            aria-hidden="true"
-          />
-          <span>{t('updateReminder.dialog.size', { size: sizeLabel })}</span>
-        </span>
-      ) : null}
-    </div>
+    <p className="m-0 flex items-center gap-1.5 text-caption text-nomi-ink-60">
+      <IconShieldCheck {...ICON_TIERS.corner} className="shrink-0" aria-hidden="true" />
+      {t('updateReminder.dialog.localData')}
+    </p>
   )
 }
 
@@ -168,10 +39,11 @@ function failureKey(stage: UpdaterErrorStage | null | undefined, reason: Updater
 
 export type UpdateDialogCardProps = {
   view: UpdateDialogView
-  version: string
+  showcase: ShowcaseContent
+  /** Design Lab can preview a release before its tagged assets exist. */
+  localMedia?: boolean
   /** 当前运行版本：传入且与目标版本不同时，在版头胶囊展示 `v{from} → v{to}`。 */
   currentVersion?: string | null
-  digest: LocaleDigest
   releaseUrl: string | null
   /** 来自更新信息里安装包的文件大小；拿不到就不写这一行。 */
   sizeLabel?: string | null
@@ -189,16 +61,15 @@ export type UpdateDialogCardProps = {
   onOpenDownload?: () => void
   onInstall?: () => void
   onRetry?: () => void
-  /** 生产里给 Esc 关闭原语定位用；夹具不需要。 */
-  dialogRef?: React.Ref<HTMLElement>
+  opened?: boolean
 }
 
 /** 弹窗身体（`role=dialog` 的那块 section）。纯展示：设计实验室用夹具直接渲染它，生产由 UpdateDialog 接状态。 */
 export function UpdateDialogCard({
   view,
-  version,
+  showcase,
+  localMedia,
   currentVersion,
-  digest,
   releaseUrl,
   sizeLabel,
   canAutoInstall,
@@ -213,12 +84,14 @@ export function UpdateDialogCard({
   onOpenDownload,
   onInstall,
   onRetry,
-  dialogRef,
+  opened = true,
 }: UpdateDialogCardProps): JSX.Element {
   const { t } = useTranslation()
   const noop = (): void => undefined
   const blocked = runningTasks > 0 || installBlocked
-  const shown = version
+  const locale = useUpdateLocale()
+  const shown = showcase.version
+  const resolve = useReleaseAsset(shown, localMedia)
   const title = view === 'ready'
     ? t('updateReminder.dialog.readyTitle', { version: shown })
     : view === 'downloading'
@@ -228,13 +101,47 @@ export function UpdateDialogCard({
         : view === 'mac-steps'
           ? t('updateReminder.dialog.macTitle', { version: shown })
           : t('updateReminder.dialog.availableTitle', { version: shown })
-  const subtitle = view === 'failed' || view === 'downloading' ? null : digest.title
-  const hasDigestContent = Boolean(digest.title || digest.groups.length > 0)
-  // U1 版头聚焦：大版本有摘要时用暖灰版头（Nomi 标 + 版本跳跃胶囊 + 标题 + 核心一句）；
-  // 失败 / 下载中 / Mac 三步 / 热修小版 / 无摘要走紧凑版头，不臃肿。
-  const isHeroHeader = view === 'available' && hasDigestContent && !isHotfixVersion(shown)
-  const versionSpan = formatVersionSpan(currentVersion, shown)
-  const HeaderIcon = view === 'failed' ? IconAlertTriangle : view === 'ready' ? IconRefresh : IconDownload
+  const link = releaseUrl ? <FullNotesLink href={releaseUrl} /> : undefined
+  if (view === 'available' || view === 'downloading') {
+    const download = t(canAutoInstall ? 'updateReminder.dialog.download' : 'updateReminder.dialog.goDownload')
+    return (
+      <ReleaseShowcaseView
+        opened={opened}
+        title={title}
+        showcase={showcase}
+        localMedia={localMedia}
+        currentVersion={currentVersion}
+        onClose={onClose ?? noop}
+        actions={view === 'available' ? (
+          <div className="space-y-2.5">
+            <TrustMetaStrip />
+            <DecisionBar
+              leading={link}
+              size="md"
+              primaryClassName="h-9 px-5 font-semibold"
+              cancelLabel={t('updateReminder.dialog.later')}
+              onCancel={onClose}
+              primaryLabel={sizeLabel ? t('updateReminder.dialog.withSize', { action: download, size: sizeLabel }) : download}
+              onPrimary={(canAutoInstall ? onDownload : onOpenDownload) ?? noop}
+            />
+          </div>
+        ) : (
+          <div className="space-y-2" data-update-progress={percent}>
+            <DesignProgress value={percent} size="sm" />
+            <p role="status" className="m-0 text-caption tabular-nums text-nomi-ink-60">
+              {t('updateReminder.dialog.progress', { percent })}
+            </p>
+            <TrustMetaStrip />
+            <DecisionBar leading={link} size="md" primaryLabel={t('updateReminder.dialog.continue')} onPrimary={onClose ?? noop} />
+          </div>
+        )}
+      />
+    )
+  }
+
+  const hasTeaser = view === 'ready' && !!showcase.hero.media && !!showcaseCover(showcase.hero.media)
+  const subtitle = view === 'failed' || hasTeaser ? null : showcase.hero[locale].headline
+  const guarded = blocked && (view === 'ready' || (view === 'failed' && errorStage === 'install'))
   const macSteps = [
     t('updateReminder.dialog.macSteps.open'),
     t('updateReminder.dialog.macSteps.replace'),
@@ -243,97 +150,32 @@ export function UpdateDialogCard({
 
   return (
     <DesignModal
-      opened
+      opened={opened}
       onClose={onClose ?? noop}
       centered
       size={540}
       innerScroll
       withinPortal={false}
       closeOnClickOutside={false}
-      closeOnEscape={false}
-      trapFocus={false}
-      returnFocus={false}
       closeButtonProps={{ 'aria-label': t('common.close') }}
-      // 对话框的名字 = 标题一句（外壳放进 Modal.Title）；标志、版本胶囊和副标走标题栏插槽，摆在名字旁边、不进名字。
       title={title}
-      classNames={{
-        header: cn('border-b border-nomi-line-soft', isHeroHeader && 'bg-nomi-ink-05 items-start'),
-        title: 'block m-0 text-title font-semibold text-nomi-ink',
-      }}
-      header={(name, rowAlignment) => (
-        isHeroHeader ? (
-          <span className="flex min-w-0 flex-1 flex-col gap-2">
-            <span className="flex flex-wrap items-center gap-2">
-              <NomiLogoMark size={22} />
-              <span
-                data-update-version-span
-                className="inline-flex h-5 items-center rounded-pill bg-nomi-accent-soft px-2 text-micro font-medium text-nomi-accent tabular-nums"
-              >
-                {versionSpan}
-              </span>
-            </span>
-            <span className="min-w-0">
-              {name}
-              {subtitle ? <span className="mt-1 block text-body-sm font-normal leading-snug text-nomi-ink-60">{subtitle}</span> : null}
-            </span>
-          </span>
-        ) : (
-          <span className="block min-w-0 flex-1 leading-none">
-            <span className={cn('flex gap-3', subtitle || view === 'available' ? 'items-start' : rowAlignment)}>
-              <span
-                className={view === 'failed'
-                  ? 'grid size-9 shrink-0 place-items-center rounded-full bg-nomi-danger-soft text-workbench-danger'
-                  : 'grid size-9 shrink-0 place-items-center rounded-full bg-nomi-accent-soft text-nomi-accent'}
-                aria-hidden="true"
-              >
-                <HeaderIcon size={ICON_TIERS.bar.size} stroke={ICON_TIERS.bar.stroke} />
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="flex flex-wrap items-center gap-2">
-                  <span className="min-w-0 flex-1">{name}</span>
-                  {view === 'available' ? (
-                    <span
-                      data-update-version-span
-                      className="inline-flex h-5 shrink-0 items-center rounded-pill bg-nomi-accent-soft px-2 text-micro font-medium text-nomi-accent tabular-nums"
-                    >
-                      {versionSpan}
-                    </span>
-                  ) : null}
-                </span>
-                {subtitle ? <span className="mt-1 block text-body-sm font-normal leading-snug text-nomi-ink-60">{subtitle}</span> : null}
-              </span>
-            </span>
-          </span>
-        )
+      classNames={{ header: 'border-b border-nomi-line-soft', title: 'block m-0 text-title font-semibold text-nomi-ink' }}
+      header={(name) => (
+        <span className="min-w-0 flex-1">
+          {name}
+          {subtitle && <span className="mt-1 block text-body-sm font-normal leading-snug text-nomi-ink-60">{subtitle}</span>}
+        </span>
       )}
       actions={
-        <footer>
-          {view === 'available' ? (
-            <DecisionBar
-              leading={releaseUrl ? <FullNotesLink href={releaseUrl} /> : undefined}
-              cancelLabel={t('common.later')}
-              onCancel={onClose}
-              primaryLabel={canAutoInstall ? t('updateReminder.dialog.download') : t('updateReminder.dialog.goDownload')}
-              onPrimary={(canAutoInstall ? onDownload : onOpenDownload) ?? noop}
-            />
-          ) : view === 'downloading' ? (
-            <DecisionBar primaryLabel={t('runtime.design.gotIt')} onPrimary={onClose ?? noop} />
+        <footer data-board="release.footer">
+          {guarded ? (
+            <DecisionBar leading={link} primaryLabel={t('runtime.design.gotIt')} onPrimary={onClose ?? noop} />
           ) : view === 'ready' ? (
-            blocked ? (
-              <DecisionBar primaryLabel={t('runtime.design.gotIt')} onPrimary={onClose ?? noop} />
-            ) : (
-              <DecisionBar
-                leading={releaseUrl ? <FullNotesLink href={releaseUrl} /> : undefined}
-                cancelLabel={t('common.later')}
-                onCancel={onClose}
-                primaryLabel={t('updateReminder.dialog.restart')}
-                onPrimary={onInstall ?? noop}
-              />
-            )
+            <DecisionBar leading={link} size="md" primaryClassName="h-9 px-5 font-semibold"
+              cancelLabel={t('common.later')} onCancel={onClose}
+              primaryLabel={t('updateReminder.dialog.restart', { version: shown })} onPrimary={onInstall ?? noop} />
           ) : view === 'failed' ? (
-            installBlocked
-              ? <DecisionBar primaryLabel={t('runtime.design.gotIt')} onPrimary={onClose ?? noop} />
-              : <DecisionBar cancelLabel={t('common.later')} onCancel={onClose} primaryLabel={t('common.retry')} onPrimary={onRetry ?? noop} />
+            <DecisionBar cancelLabel={t('common.later')} onCancel={onClose} primaryLabel={t('common.retry')} onPrimary={onRetry ?? noop} />
           ) : (
             <DecisionBar
               leading={(
@@ -354,35 +196,12 @@ export function UpdateDialogCard({
         </footer>
       }
     >
-      <div
-        className="flex min-h-0 flex-1 flex-col pt-4"
-        ref={(element) => {
-          const dialog = element?.closest<HTMLElement>('[role="dialog"]') ?? null
-          if (typeof dialogRef === 'function') dialogRef(dialog)
-          else if (dialogRef) dialogRef.current = dialog
-        }}
-      >
-        {view === 'available' ? (
-          <>
-            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-              <DigestGroups digest={digest} />
-            </div>
-            <div className="shrink-0">
-              <TrustMetaStrip sizeLabel={sizeLabel} />
-            </div>
-          </>
-        ) : null}
-
-        {view === 'downloading' ? (
-          <div data-update-progress={percent}>
-            <DesignProgress value={percent} size="sm" />
-            <p className="m-0 mt-2.5 text-caption text-nomi-ink-60 tabular-nums">
-              {t('updateReminder.dialog.progress', { percent })}
-            </p>
-          </div>
-        ) : null}
-
-        {(view === 'ready' && blocked) || (view === 'failed' && installBlocked) ? (
+      <div className="space-y-3 pt-4">
+        {hasTeaser && (
+          <ReleaseHero compact hero={showcase.hero} resolve={resolve}
+            versionLabel={t('updateReminder.showcase.version', { version: shown })} />
+        )}
+        {guarded ? (
           <div
             className="flex items-start gap-2.5 rounded-nomi-sm border border-nomi-warning-edge bg-nomi-warning-soft px-3 py-2.5 text-body-sm text-nomi-warning-ink"
             data-update-running={runningTasks || 'unknown'}
@@ -406,7 +225,7 @@ export function UpdateDialogCard({
           </>
         ) : null}
 
-        {view === 'failed' && !installBlocked ? (
+        {view === 'failed' && !guarded ? (
           <div className="rounded-nomi-sm border border-nomi-danger-edge bg-nomi-danger-soft p-3 text-body-sm text-nomi-danger-ink">
             <p className="m-0 flex items-start gap-2">
               <IconAlertTriangle
@@ -443,29 +262,27 @@ export function UpdateDialogCard({
   )
 }
 
-/** 挂在应用根：自己决定显示什么，没被请求时什么都不渲染。 */
+/** 详情可用时保持宿主挂载，只有用户请求才打开。 */
 export function UpdateDialog(): JSX.Element | null {
   const updater = useUpdater()
   const macStepsShown = useUpdateStore((state) => state.macStepsShown)
-  const locale = useUpdateLocale()
   const runningTasks = useRunningTaskCount()
   // 把「画布这边还有几个排队 / 生成中的任务」报给主进程；能不能立刻重启安装由主进程判（这里只负责提示）。
   const reportBusy = getDesktopBridge()?.update?.reportBusy
   React.useEffect(() => { void reportBusy?.(runningTasks)?.catch(() => undefined) }, [reportBusy, runningTasks])
-  const dialogRef = React.useRef<HTMLElement | null>(null)
-  const view = deriveDialogView({ dialogOpen: updater.dialogOpen, phase: updater.phase, errorStage: updater.errorStage, canAutoInstall: updater.canAutoInstall, macStepsShown })
-  const visible = view !== null
-  // Esc = 右上角「关闭」（更新提示是可推迟的，不是不可逆动作），让位规则走共用原语。
-  useOverlayEscape(dialogRef, visible, updater.closeDialog)
-  if (!view || !updater.latestVersion) return null
+  const view = deriveDialogView({ phase: updater.phase, errorStage: updater.errorStage, canAutoInstall: updater.canAutoInstall, macStepsShown })
+  const version = updater.latestVersion
+  const showcase = React.useMemo(() => version
+    ? showcaseForRelease(version, updater.notes) : null, [updater.notes, version])
+  if (!view || !showcase) return null
 
   return (
     <UpdateDialogCard
-      dialogRef={dialogRef}
+      opened={updater.dialogOpen}
       view={view}
-      version={updater.latestVersion}
+      key={showcase.version}
+      showcase={showcase}
       currentVersion={updater.appInfo?.version ?? null}
-      digest={dialogDigest(updater.notes, locale)}
       releaseUrl={updater.releaseUrl}
       sizeLabel={formatInstallerSize(updater.sizeBytes)}
       canAutoInstall={updater.canAutoInstall}

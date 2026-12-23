@@ -27,7 +27,7 @@ function record(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
 }
 
-export function looksLikeImageUrlControl(control: ModelParameterControl): boolean {
+function looksLikeImageUrlControl(control: ModelParameterControl): boolean {
   if (control.mediaKind === 'image' || control.mediaKind === 'video' || control.mediaKind === 'audio') return true
   if (control.type === 'image-url') return true
   if (control.type !== 'text') return false

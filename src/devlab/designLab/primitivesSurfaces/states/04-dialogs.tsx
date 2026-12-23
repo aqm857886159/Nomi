@@ -11,6 +11,7 @@ import type { LabState } from '../../labScreen'
 
 import { HandbookPanel } from '../../../../workbench/onboarding/HandbookPanel'
 import { TimelineShortcutsDialog } from '../../../../workbench/timeline/TimelineShortcutsDialog'
+import { showcaseFromVersionNotes } from '../../../../../electron/shared/releaseShowcase'
 import { UpdateDialogCard } from '../../../../ui/app-shell/UpdateDialog'
 import { SelectionPromptSaveController } from '../../../../workbench/generationCanvas/components/SelectionPromptSaveController'
 import type { GenerationCanvasNode } from '../../../../workbench/generationCanvas/model/generationCanvasTypes'
@@ -168,7 +169,10 @@ function DialogStage({ kind }: { kind: string }): JSX.Element {
   if (kind === 'handbook') return <HandbookPanel opened onClose={noop} />
   if (kind === 'shortcuts') return <TimelineShortcutsDialog onClose={noop} />
   if (kind === 'selection') return <SelectionSaveStage />
-  if (kind === 'update') return <UpdateDialogCard view="available" version="0.25.0" digest={{ title: t('updateReminder.dialog.localData'), groups: Array.from({ length: 4 }, (_, i) => ({ heading: `${i + 1}`, items: Array.from({ length: 3 }, () => t('updateReminder.dialog.localData')) })), hiddenGroups: 0 }} releaseUrl={null} canAutoInstall onClose={noop} />
+  if (kind === 'update') {
+    const digest = { title: t('updateReminder.dialog.localData'), groups: Array.from({ length: 4 }, (_, i) => ({ heading: `${i + 1}`, items: Array.from({ length: 3 }, () => t('updateReminder.dialog.localData')) })), hiddenGroups: 0 }
+    return <UpdateDialogCard view="available" showcase={showcaseFromVersionNotes({ version: '0.25.0', zh: digest, en: digest, platforms: null })} releaseUrl={null} canAutoInstall onClose={noop} />
+  }
   if (kind === 'settings') return <SettingsDialog initialTab="general" onClose={noop} />
   if (kind === 'extraction') return <BrowserPromptExtractionSettingsModal settings={normalizeBrowserPromptExtractionTemplateSettings({})} projectAvailable onSave={noop} onClose={noop} />
   return <SkillDetail entry={{
@@ -278,7 +282,7 @@ export const DIALOG_STATES: readonly LabState[] = [
     id: 'ps-30-model-dialog',
     name: 'model · 最小窗口普查',
     source: 'docs/plan/2026-11-09-min-window-dialog-clip.md · 协调续派',
-    mirrors: ['src/ui/onboarding/ModelSettingsDetailDialog.tsx:100'], coverage: 'shell', capture: 'viewport',
+    mirrors: ['src/ui/onboarding/ModelSettingsDetailDialog.tsx:50'], coverage: 'shell', capture: 'viewport',
     render: () => <LocalizedDialog kind="model" />,
   },
   {

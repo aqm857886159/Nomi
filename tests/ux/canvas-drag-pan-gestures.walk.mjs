@@ -867,6 +867,27 @@ try {
   // 小窗舞台宽仅 ~814px，若图片卡靠右，视频卡摆到它右侧时会被 Math.min 夹回压住右侧握把；先左移留出右侧空位。
   if (imageBeforeLayout.x + imageBeforeLayout.width + 80 + videoStart.width > stageForLayout.x + stageForLayout.width - 24) {
     const roomDx = Math.round(stageForLayout.x + 100 - imageBeforeLayout.x)
+    // 若左移会把仍在左侧的视频卡推出左边界（压进左侧工具栏），先趁它还在视野内把它挪到舞台右半侧。
+    if (videoStart.x + roomDx < stageForLayout.x + 24) {
+      const preParkStart = await findNodeHitPoint(getWin(), { nodeSelector: OWN.video })
+      assert(Boolean(preParkStart), '左移腾空前视频卡上找得到可拖动的一点', JSON.stringify(preParkStart))
+      const preParkOffset = { x: preParkStart.x - videoStart.x, y: preParkStart.y - videoStart.y }
+      const preParkLeft = stageForLayout.x + stageForLayout.width - videoStart.width - 24
+      await getWin().mouse.move(preParkStart.x, preParkStart.y)
+      await getWin().mouse.down()
+      await getWin().mouse.move(
+        preParkLeft + preParkOffset.x,
+        Math.max(stageForLayout.y + 24, imageBeforeLayout.y) + preParkOffset.y,
+        { steps: 12 },
+      )
+      await getWin().mouse.up()
+      await getWin().waitForTimeout(250)
+      const collapsePrePark = await findBlankPoint()
+      await getWin().mouse.click(collapsePrePark.x, collapsePrePark.y)
+      await getWin().waitForTimeout(200)
+      imageBeforeLayout = await imageNode.boundingBox()
+      videoStart = await videoNode.boundingBox()
+    }
     const roomFrom = await findCanvasBlankPoint(getWin(), { inset: 48 })
     if (roomFrom && Math.abs(roomDx) > 8) {
       await getWin().mouse.move(roomFrom.x, roomFrom.y)
@@ -882,13 +903,16 @@ try {
       videoStart = await videoNode.boundingBox()
     }
   }
-  const videoTarget = {
-    x: Math.min(imageBeforeLayout.x + imageBeforeLayout.width + 80 + videoStart.width / 2, stageForLayout.x + stageForLayout.width - videoStart.width / 2 - 24),
-    y: imageBeforeLayout.y + 12,
-  }
-  await getWin().mouse.move(videoStart.x + videoStart.width / 2, videoStart.y + 12)
+  const videoDragStart = await findNodeHitPoint(getWin(), { nodeSelector: OWN.video })
+  assert(Boolean(videoDragStart), '摆位前视频卡上找得到可拖动的一点', JSON.stringify(videoDragStart))
+  const grabOffset = { x: videoDragStart.x - videoStart.x, y: videoDragStart.y - videoStart.y }
+  const targetLeft = Math.min(
+    imageBeforeLayout.x + imageBeforeLayout.width + 80,
+    stageForLayout.x + stageForLayout.width - videoStart.width - 24,
+  )
+  await getWin().mouse.move(videoDragStart.x, videoDragStart.y)
   await getWin().mouse.down()
-  await getWin().mouse.move(videoTarget.x, videoTarget.y, { steps: 14 })
+  await getWin().mouse.move(targetLeft + grabOffset.x, imageBeforeLayout.y + grabOffset.y, { steps: 14 })
   await getWin().mouse.up()
   await getWin().waitForTimeout(400)
   const collapseAfterDrag = await findBlankPoint()
@@ -1148,8 +1172,13 @@ try {
 
   // 用户 2026-08-09 的场景：选中 A（面板展开）后去拖 B —— A 的面板不能杵在原地。
   // 按下 B 会把选中切给 B，所以判据是「拖动期间画布上一个可见浮层都没有」。
-  const otherBox = await imageNode.boundingBox()
-  const otherDragPoint = { x: otherBox.x + otherBox.width / 2, y: otherBox.y + 12 }
+  const otherDragPoint = await findNodeHitPoint(getWin(), { nodeSelector: OWN.image })
+  assert(Boolean(otherDragPoint), '图片卡上找得到可以起手拖动的一点', JSON.stringify(otherDragPoint))
+  const crossStage = await getWin().locator('.generation-canvas-v2__stage').boundingBox()
+  const crossDragTarget = {
+    x: otherDragPoint.x + (otherDragPoint.x < crossStage.x + crossStage.width / 2 ? 80 : -80),
+    y: otherDragPoint.y + (otherDragPoint.y < crossStage.y + crossStage.height / 2 ? 58 : -58),
+  }
   const otherDragProbe = await getWin().evaluate(({ x, y }) => {
     const hit = document.elementFromPoint(x, y)
     const node = hit?.closest('.react-flow__node')
@@ -1162,7 +1191,7 @@ try {
   }, otherDragPoint)
   await getWin().mouse.move(otherDragPoint.x, otherDragPoint.y)
   await getWin().mouse.down()
-  await getWin().mouse.move(otherBox.x + otherBox.width / 2 - 80, otherBox.y + 70, { steps: 12 })
+  await getWin().mouse.move(crossDragTarget.x, crossDragTarget.y, { steps: 12 })
   const crossDrag = await getWin().evaluate(() => ({
     dragging: document.querySelector('.generation-canvas-v2__stage').getAttribute('data-dragging'),
     overlays: Array.from(
@@ -1314,12 +1343,15 @@ try {
   )
 
   // ── 平移的其它入口没被改坏：空格 + 左键仍平移 ─────────────────────────
-  const onNode = await videoNode.boundingBox()
+  // 步骤 ② 向上平移叠加步骤 ⑩ 中键上拖会把 videoNode 顶边推入顶部标题栏；
+  // 改从步骤 ② 保持在可见舞台内的 imageNode 经 findNodeHitPoint 取真实命中点，并向左下拖避免进顶栏。
+  const spacePanStart = await findNodeHitPoint(getWin(), { nodeSelector: OWN.image })
+  assert(Boolean(spacePanStart), '空格+左键平移前，节点上找得到真正点得到的一点', JSON.stringify(spacePanStart))
   const spacePanBefore = await readTransform()
   await getWin().keyboard.down('Space')
-  await getWin().mouse.move(onNode.x + onNode.width / 2, onNode.y + onNode.height / 2)
+  await getWin().mouse.move(spacePanStart.x, spacePanStart.y)
   await getWin().mouse.down()
-  await getWin().mouse.move(onNode.x + onNode.width / 2 - 60, onNode.y + onNode.height / 2 - 40, { steps: 10 })
+  await getWin().mouse.move(spacePanStart.x - 60, spacePanStart.y + 40, { steps: 10 })
   await getWin().mouse.up()
   await getWin().keyboard.up('Space')
   await getWin().waitForTimeout(250)

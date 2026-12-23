@@ -66,7 +66,7 @@ export const useResidentActivityStore = create<ResidentActivityStore>((set) => (
  * C1 寿命声明：常驻 Agent 的活动指示（点、文案、坞状态、待办/未读数）全是**当前项目**
  * 那条 lane 的事实。切项目不清，新项目的坞上会挂着上一个项目的「3 条未读」。
  */
-export const residentActivityStoreLifetime = declareStoreLifetime({
+declareStoreLifetime({
   store: 'useResidentActivityStore',
   fields: {
     dotClassName: 'project', label: 'project', dockStatus: 'project', dockFaceStatus: 'project',

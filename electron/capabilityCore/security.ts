@@ -32,7 +32,7 @@ const MCP_CLIENT_KEY_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/
  *
  * `mcpProtocol.ts` 里那条按自报名字猜宿主的 substring 只产出展示级 actorId，真身份仍来自配置里的签名 proof。
  */
-export { BUILTIN_MCP_CLIENTS, isBuiltinMcpClient, type BuiltinMcpClient } from '../shared/mcpClientRegistry'
+export { BUILTIN_MCP_CLIENTS, isBuiltinMcpClient } from '../shared/mcpClientRegistry';
 
 /** 任意 Nomi 签名过的 MCP 客户端身份（内置 + 用户自定义）。语义 = 过 isValidMcpClientKey 校验的 key 字符串。 */
 export type AuthenticatedMcpClient = string

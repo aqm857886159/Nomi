@@ -6,7 +6,7 @@
 // Node runtime，不依赖用户装 node；它不注册第二个 NSApplication，而是连接已开的 Nomi RPC，必要时
 // 先启动唯一的 Nomi GUI。这样 GUI 已开时 Claude/Codex/Cursor 不会在 AppKit 注册阶段直接 SIGABRT。
 // 内置客户端名单与各家配置路径的唯一 owner 是 electron/shared/mcpClientRegistry.ts，其余助手走 UI 的
-// 「其他客户端 · 复制通用配置」（不带客户端身份的条目）。
+// 「其他客户端 · 复制通用配置」（独立签名的 generic 条目）。
 // 安全口径（各客户端一致）：**只写各自固定文件**（非任意路径写）；写前自动备份；**合并而非覆盖**
 // （保留用户已有的其它 MCP server）；原子写（tmp→rename）；**读路径零写盘**——`readMcpInfo` /
 // `clientInfo` 只读不写，所有写盘只从 `installMcp` / `uninstallMcp` / `repairStaleMcpConfigs` 三个显式
@@ -42,7 +42,6 @@ import {
   MCP_CLIENT_ENV,
   MCP_CLIENT_PROOF_ENV,
   isValidMcpClientKey,
-  readToken,
   signMcpClient,
   CODEX_WRITES_PROOF_ENV,
   signCodexWrites,
@@ -51,27 +50,22 @@ import {
   type AuthenticatedMcpClient,
 } from './security'
 import { builtinMcpClientConfigPath, isMcpClientAppInstalled } from './mcpDetectedClients'
-import {
-  listCustomMcpProfiles,
-  registerCustomMcpProfile,
-  removeCustomMcpProfile,
-  type McpClientProfile,
-} from './mcpCustomProfiles'
+import { listCustomMcpProfiles, registerCustomMcpProfile, removeCustomMcpProfile } from './mcpCustomProfiles';
 import { readAutomationPolicySettings } from '../settings/automationPolicySettings'
 import { SETTINGS_ROOT_ENV, getSettingsRoot } from '../settings/settingsRoot'
 import { PROJECT_ROOT_ENV, projectsRootFromEnvironment } from '../runtimePaths'
 import { MCP_CLIENT_REGISTRY, isBuiltinMcpClient, type BuiltinMcpClient } from '../shared/mcpClientRegistry'
-import type { McpConfigState } from '../shared/mcpConnectionContract'
+import { GENERIC_MCP_CLIENT, type McpConfigState, type McpOnboarding, type McpOnboardingClient } from '../shared/mcpConnectionContract'
 
 // 写盘门与读写工具住在 hostConfigWrite；这里转出，老的导入点（协议登记、迁移）不用改。
-export { HostConfigWriteRefused, atomicWrite, isolatedInstanceMarker, readJsonConfig, readText }
-export type { McpWriteRefusal }
-export const SERVER_NAME = 'nomi'
+export { isolatedInstanceMarker };
+
+const SERVER_NAME = 'nomi'
 export const MCP_CONFIG_VERSION_ENV = 'NOMI_MCP_CONFIG_VERSION'
 export const MCP_CONFIG_KIND_ENV = 'NOMI_MCP_CONFIG_KIND'
 export const MCP_CONFIG_VERSION = '4'
 
-export type McpLauncherKind = 'packaged' | 'development'
+type McpLauncherKind = 'packaged' | 'development'
 export type { McpConfigState }
 
 export type McpClientKey = AuthenticatedMcpClient
@@ -93,7 +87,7 @@ function builtinClientSpec(key: BuiltinMcpClient): ClientSpec | null {
 
 // 自定义 MCP 客户端 profile 持久化住在 mcpCustomProfiles.ts；此处转出保持既有导入点不变。
 export { listCustomMcpProfiles, registerCustomMcpProfile, removeCustomMcpProfile }
-export type { McpClientProfile }
+
 
 /** 内置 + 自定义的合并 spec。内置优先；查不到返回 null。 */
 function resolveClientSpec(key: string): ClientSpec | null {
@@ -212,7 +206,7 @@ function launcherEntry(): LauncherEntry {
  * nomi MCP server 条目：用包内 Node helper 跑 stdio 桥；桥只在需要时启动 GUI 主进程。
  * 三个客户端拿到同一个启动器，但各自有独立签名 proof，GUI RPC 仍负责最终鉴权和付费硬闸。
  */
-export function mcpServerEntry(client?: McpClientKey, runtime?: McpLauncherRuntimeOverride): McpServerEntry {
+export function mcpServerEntry(client?: McpClientKey, runtime?: McpLauncherRuntimeOverride): McpServerEntry & { env: Record<string, string> } {
   const launcher = runtime
     ? {
         command: runtime.launcherCommand,
@@ -243,6 +237,42 @@ export function mcpServerEntry(client?: McpClientKey, runtime?: McpLauncherRunti
     command: launcher.command,
     args: launcher.args,
     env,
+  }
+}
+
+// POSIX shell：每个动态参数独立成词，单引号处先结束引用，再插入字面量单引号。
+function shellWord(value: string): string {
+  return "'" + value.replace(/'/g, "'\\''") + "'"
+}
+
+type Launcher = ReturnType<typeof mcpServerEntry>
+
+/** 每个身份只签发一次，内置客户端的配置片段和手动命令复用同一个启动条目。 */
+export function buildMcpOnboarding(runtime?: McpLauncherRuntimeOverride) {
+  const servers = {
+    claude: mcpServerEntry('claude', runtime),
+    codex: mcpServerEntry('codex', runtime),
+    cursor: mcpServerEntry('cursor', runtime),
+    vscode: mcpServerEntry('vscode', runtime),
+  } satisfies Record<McpOnboardingClient, Launcher>
+  return { servers, onboarding: formatMcpOnboarding(servers) }
+}
+
+function formatMcpOnboarding(servers: Record<McpOnboardingClient, Launcher>): McpOnboarding | undefined {
+  const { claude, codex, cursor, vscode } = servers
+  if (Object.values(servers).some(entry => !entry.env[MCP_CLIENT_PROOF_ENV])
+    || !codex.env[CODEX_WRITES_PROOF_ENV]) return undefined
+
+  const command = (entry: Launcher) => [entry.command, ...entry.args].map(shellWord).join(' ')
+  const variables = (entry: Launcher) => Object.entries(entry.env).map(([key, value]) => shellWord(key + '=' + value))
+  // Claude 的 --env 是可变长选项，必须在 server 名字前用 --transport 截止。Codex 每项重复 --env。
+  const cursorConfig = Buffer.from(JSON.stringify(cursor), 'utf8').toString('base64')
+  const vscodeConfig = JSON.stringify({ name: SERVER_NAME, type: 'stdio', ...vscode })
+  return {
+    claude: `claude mcp add --scope user --env ${variables(claude).join(' ')} --transport stdio ${SERVER_NAME} -- ${command(claude)}`,
+    codex: `codex mcp add ${SERVER_NAME} --env ${variables(codex).join(' --env ')} -- ${command(codex)}`,
+    cursor: `cursor://anysphere.cursor-deeplink/mcp/install?name=${SERVER_NAME}&config=${encodeURIComponent(cursorConfig)}`,
+    vscode: `vscode:mcp/install?${encodeURIComponent(vscodeConfig)}`,
   }
 }
 
@@ -288,7 +318,7 @@ const CODEX_HEADER_RE = /^\s*\[\s*mcp_servers\s*\.\s*(?:nomi|"nomi"|'nomi')\s*\]
 const CODEX_TABLE_HEADER_RE = /^\s*(?:\[[^\]]+\]|\[\[[^\]]+\]\])\s*(?:#.*)?$/
 const CODEX_FAMILY_HEADER_RE = /^\s*\[\s*mcp_servers\s*\.\s*(?:nomi|"nomi"|'nomi')\s*(?:\.\s*[^\]]+)?\]\s*(?:#.*)?$/
 
-export const tomlEscape = tomlEscapeValue
+const tomlEscape = tomlEscapeValue
 
 /**
  * Codex 的三个默认值对 Nomi 全都不成立，不显式写就是三种「看着接上了其实用不了」（官方文档核实：
@@ -300,8 +330,8 @@ export const tomlEscape = tomlEscapeValue
  *    = 用户看到的「发消息之后没反应」。
  * ③ auto 让 Codex 按明确的效果注解分流。可逆编辑的委托仍须独立验签，付费仍走确认门。
  */
-export const CODEX_STARTUP_TIMEOUT_SEC = 60
-export const CODEX_TOOL_TIMEOUT_SEC = 600
+const CODEX_STARTUP_TIMEOUT_SEC = 60
+const CODEX_TOOL_TIMEOUT_SEC = 600
 
 function codexBlock(server: McpServerEntry): string {
   const args = server.args.map((arg) => `"${tomlEscape(arg)}"`).join(', ')
@@ -327,7 +357,7 @@ function codexInstalled(target: string): boolean {
  * Codex 也接受 `[mcp_servers.nomi.env]`。如果只删父表、留下 env 子表，再写
  * `env = { ... }`，整个 config.toml 会因重复 env 键而无法解析。
  */
-export function removeCodexBlock(text: string): string {
+function removeCodexBlock(text: string): string {
   const out: string[] = []
   let skipping = false
   for (const line of text.split('\n')) {
@@ -358,7 +388,7 @@ function codexUninstall(target: string): void {
 
 // ── 对外 API ───────────────────────────────────────────────────────────
 
-export type McpClientInfo = {
+type McpClientInfo = {
   installed: boolean
   /** 宿主应用本机有安装痕迹（注册表 installMarkers）；与 Nomi 是否写入独立。未安装的不进一键列表。 */
   appInstalled: boolean
@@ -373,6 +403,7 @@ export type McpClientInfo = {
 export type McpInfo = {
   tokenReady: boolean
   rpcRunning: boolean
+  onboarding?: McpOnboarding
   server: McpServerEntry
   trustedHosts: string[]
   /** 每个可一键接入的客户端的状态 + 可复制片段（卡片据此显示 + 默认选已接入的）。 */
@@ -380,11 +411,10 @@ export type McpInfo = {
 }
 
 /** 只读：读回该客户端配置里的现状。**不写盘**——修复只从 repairStaleMcpConfigs / installMcp 显式到达。 */
-function clientInfo(client: McpClientKey): McpClientInfo {
+function clientInfo(client: McpClientKey, server = mcpServerEntry(client)): McpClientInfo {
   const spec = resolveClientSpec(client)
   if (!spec) throw new Error(`Unknown MCP client: ${client}`)
   const target = spec.configPath()
-  const server = mcpServerEntry(client)
   const launcherKind = server.env?.[MCP_CONFIG_KIND_ENV] === 'development' ? 'development' : 'packaged'
   const configured = configuredMcpEntry(client)
   // 所有权先于形状：混合 / 未证明的条目一律 custom（不认、不改），Nomi 生成的直连条目是 migrated-http。
@@ -399,11 +429,13 @@ function clientInfo(client: McpClientKey): McpClientInfo {
 
 /** 读接入状态 + 各客户端配置片段。rpcPort 由调用方（appIntegration）传入。只读。 */
 export function readMcpInfo(rpcPort: number | null): McpInfo {
-  const server = mcpServerEntry()
+  const server = mcpServerEntry(GENERIC_MCP_CLIENT)
+  const { servers, onboarding } = buildMcpOnboarding()
+  const launchers: Partial<Record<BuiltinMcpClient, Launcher>> = servers
   const trustedHosts = readAutomationPolicySettings().trustedHosts
   const clients: Record<McpClientKey, McpClientInfo> = {}
   for (const key of BUILTIN_MCP_CLIENTS) {
-    if (builtinClientSpec(key)) clients[key] = clientInfo(key)
+    if (builtinClientSpec(key)) clients[key] = clientInfo(key, launchers[key])
   }
   // 自定义 profile 与内置客户端同权：同样经 clientInfo 拿 installed / snippet（签名条目）。
   for (const profile of listCustomMcpProfiles()) {
@@ -412,7 +444,8 @@ export function readMcpInfo(rpcPort: number | null): McpInfo {
     }
   }
   return {
-    tokenReady: readToken() !== null,
+    tokenReady: Boolean(server.env[MCP_CLIENT_PROOF_ENV]),
+    onboarding,
     rpcRunning: typeof rpcPort === 'number' && rpcPort > 0,
     server,
     trustedHosts,
@@ -673,7 +706,7 @@ export function uninstallMcp(client?: string): McpUninstallResult {
   return { ok: true, client: key }
 }
 
-export function hasCurrentMcpIdentity(client: McpClientKey, entry: McpServerEntry, expected: McpServerEntry): boolean {
+function hasCurrentMcpIdentity(client: McpClientKey, entry: McpServerEntry, expected: McpServerEntry): boolean {
   return verifyMcpClient(entry.env?.[MCP_CLIENT_ENV], entry.env?.[MCP_CLIENT_PROOF_ENV]) === client
     && entry.env?.[MCP_CONFIG_VERSION_ENV] === MCP_CONFIG_VERSION
     && (client !== 'codex' || (!!expected.env?.[CODEX_WRITES_PROOF_ENV] && entry.env?.[CODEX_WRITES_PROOF_ENV] === expected.env[CODEX_WRITES_PROOF_ENV]))

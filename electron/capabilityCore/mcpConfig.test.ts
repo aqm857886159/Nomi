@@ -33,6 +33,9 @@ import {
   removeCustomMcpProfile,
   uninstallMcp,
 } from './mcpConfig'
+import { genericMcpSnippet } from '../../src/ui/onboarding/mcpGenericSnippet'
+import { createMcpConnectionContext } from './mcpConnectionContext'
+import { createMcpProtocol } from './mcpProtocol'
 import { recordDetectedMcpClient } from './mcpDetectedClients'
 import { BUILTIN_MCP_CLIENTS } from '../shared/mcpClientRegistry'
 import {
@@ -172,10 +175,64 @@ describe('capabilityCore/mcpConfig', () => {
     expect(after.mcpServers['cocos-creator']).toEqual({ command: 'x' })
   })
 
+  it('authenticates the copied generic launcher through initialize and tools/list, rejecting swapped or missing proofs', async () => {
+    const info = readMcpInfo(0)
+    const copied = JSON.parse(genericMcpSnippet(info.server)!).mcpServers.nomi
+    const { NOMI_MCP_CLIENT: client, NOMI_MCP_CLIENT_PROOF: proof } = copied.env
+    const handshake = async (client: string, proof?: string) => {
+      const frames: unknown[] = []
+      const protocol = createMcpProtocol({
+        send: frame => frames.push(frame),
+        invoke: async () => ({}),
+        isAppOpen: () => false,
+        getAuthenticatedClient: () => createMcpConnectionContext({ client, proof }).authenticatedClient,
+      })
+      try {
+        protocol.handleIncoming({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {
+          protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'claude', version: '1' },
+        } })
+        await vi.waitFor(() => expect(frames).toHaveLength(1))
+        protocol.handleIncoming({ jsonrpc: '2.0', method: 'notifications/initialized' })
+        protocol.handleIncoming({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} })
+        await vi.waitFor(() => expect(frames).toHaveLength(2))
+        return frames
+      } finally { protocol.dispose() }
+    }
+    const frames = await handshake(client, proof)
+    expect(frames[0]).not.toHaveProperty('error')
+    expect(frames).toMatchObject([
+      { id: 1, result: { serverInfo: { name: expect.any(String) } } },
+      { id: 2, result: { tools: expect.arrayContaining([expect.objectContaining({ name: expect.any(String) })]) } },
+    ])
+    expect(client).toBe('generic')
+    expect(info.trustedHosts).not.toContain(client)
+    expect(copied).toEqual(info.server)
+    expect(copied.env).not.toHaveProperty('NOMI_MCP_CODEX_WRITES_PROOF')
+    for (const key of [...BUILTIN_MCP_CLIENTS, 'vscode']) expect(verifyMcpClient(key, proof)).toBeNull()
+    for (const invalid of [undefined, signMcpClient('claude')!]) {
+      const rejected = { error: { code: -32001, data: { code: 'mcp_connection_unauthenticated' } } }
+      expect(await handshake(client, invalid)).toMatchObject([rejected, rejected])
+    }
+  })
+
+  it('offers no manual onboarding credentials before the token is ready', () => {
+    vi.stubEnv(CAPABILITY_DIR_ENV, path.join(homeDir, 'empty-capability-dir'))
+    const info = readMcpInfo(null)
+    expect(info.tokenReady).toBe(false)
+    expect(info.onboarding).toBeUndefined()
+    expect(genericMcpSnippet(info.server)).toBeNull()
+  })
+
   it('readMcpInfo 反映 installed 状态 + 给出可复制片段', () => {
     expect(readMcpInfo(0).clients.claude.installed).toBe(false)
     installMcp()
     const info = readMcpInfo(17371)
+    expect(info.onboarding).toMatchObject({
+      claude: expect.stringContaining('claude mcp add'),
+      codex: expect.stringContaining('codex mcp add'),
+      cursor: expect.stringContaining('cursor://'),
+      vscode: expect.stringContaining('vscode:mcp/install?'),
+    })
     expect(info.clients.claude.installed).toBe(true)
     expect(info.rpcRunning).toBe(true)
     expect(info.clients.claude.snippet).toContain('"nomi"')
@@ -216,7 +273,7 @@ describe('capabilityCore/mcpConfig', () => {
         '[[notifications]]',
         'kind = "desktop"',
         '',
-        '[projects."/Users/example"]',
+        '[projects."/opt/example"]',
         'trust_level = "trusted"',
         '',
       ].join('\n'),
@@ -228,13 +285,13 @@ describe('capabilityCore/mcpConfig', () => {
     expect(text).not.toContain('[mcp_servers.nomi.env]')
     expect(text.match(/^env\s*=/gm)).toHaveLength(1)
     expect(text).toContain('[[notifications]]\nkind = "desktop"')
-    expect(text).toContain('[projects."/Users/example"]')
+    expect(text).toContain('[projects."/opt/example"]')
 
     uninstallMcp('codex')
     text = fs.readFileSync(codexPath, 'utf8')
     expect(text).not.toContain('[mcp_servers.nomi')
     expect(text).toContain('[[notifications]]\nkind = "desktop"')
-    expect(text).toContain('[projects."/Users/example"]')
+    expect(text).toContain('[projects."/opt/example"]')
   })
 
   // Codex 的三个默认值对 Nomi 都不成立，漏写任何一个 = 一种「看着接上了其实用不了」：
@@ -400,7 +457,7 @@ describe('capabilityCore/mcpConfig', () => {
       '[mcp_servers.nomi.env]',
       'NOMI_MCP_STDIO = "1"',
       '',
-      '[projects."/Users/example"]',
+      '[projects."/opt/example"]',
       'trust_level = "trusted"',
       '',
     ].join('\n'))
@@ -410,7 +467,7 @@ describe('capabilityCore/mcpConfig', () => {
     expect(readMcpInfo(0).clients.codex.configState).toBe('current')
     const after = fs.readFileSync(target, 'utf8')
     expect(after).not.toContain('[mcp_servers.nomi.env]')
-    expect(after).toContain('[projects."/Users/example"]\ntrust_level = "trusted"')
+    expect(after).toContain('[projects."/opt/example"]\ntrust_level = "trusted"')
     expect(after).toContain('NOMI_MCP_CONFIG_VERSION = "4"')
   })
 

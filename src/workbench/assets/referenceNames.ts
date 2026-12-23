@@ -9,7 +9,7 @@ import React from 'react'
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
 import { canvasNodeToAssetRefs, type AssetKind, type AssetRef } from './assetTypes'
 
-export type ReferenceSource = 'canvas' | 'library' | 'upload'
+type ReferenceSource = 'canvas' | 'library' | 'upload'
 
 export type ReferenceInfo = {
   url: string

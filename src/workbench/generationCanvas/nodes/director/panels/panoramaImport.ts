@@ -11,8 +11,8 @@ import { MEDIA_IMPORT_SURFACES } from '../../../../../../electron/shared/contrac
 // 上限不再写在这里：由 mediaImportPolicy 的 'panorama' 面声明（含领域理由：整张图要一次性
 // 上传成 WebGL 纹理，受 GPU 单纹理内存约束）。本文件只转出，避免调用点改 import 路径。
 export const PANORAMA_IMPORT_MAX_BYTES = MEDIA_IMPORT_SURFACES.panorama.hardCapBytes ?? Number.POSITIVE_INFINITY
-export const PANORAMA_STANDARD_RATIO = 2
-export const PANORAMA_RATIO_TOLERANCE = 0.03
+const PANORAMA_STANDARD_RATIO = 2
+const PANORAMA_RATIO_TOLERANCE = 0.03
 
 export type ImageDimensions = {
   width: number

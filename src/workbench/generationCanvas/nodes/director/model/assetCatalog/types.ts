@@ -3,12 +3,12 @@
  * [OUTPUT]: typed catalog records and planner projection
  * [POS]: director/model assetCatalog, additive inventory for the later runtime cutover PR
  */
-export type AssetKind = 'action' | 'pose' | 'prop' | 'setPiece'
-export type LicenseKind = 'CC0-1.0' | 'MIT' | 'pending-review'
-export type AssetSizeClass = 'tiny' | 'small' | 'medium' | 'large'
+type AssetKind = 'action' | 'pose' | 'prop' | 'setPiece'
+type LicenseKind = 'CC0-1.0' | 'MIT' | 'pending-review'
+type AssetSizeClass = 'tiny' | 'small' | 'medium' | 'large'
 
-export type AssetDimensions = { widthM: number; depthM: number; heightM: number }
-export type AssetOrigin = 'ground-center' | 'ground-min-corner' | 'ground-min-z' | 'rig-root'
+type AssetDimensions = { widthM: number; depthM: number; heightM: number }
+type AssetOrigin = 'ground-center' | 'ground-min-corner' | 'ground-min-z' | 'rig-root'
 
 export type AssetRecord = {
   id: string

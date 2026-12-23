@@ -43,7 +43,7 @@ export const useAgentUsageStore = create<AgentUsageState>((set) => ({
  * 写着的意图归位，同时把这个选择第一次变成**看得见**的——这正是加这个轴的目的。
  * 真要改成按项目算，改的是产品定义，不是这一行。
  */
-export const agentUsageStoreLifetime = declareStoreLifetime({
+declareStoreLifetime({
   store: 'useAgentUsageStore',
   fields: { promptTokens: 'process', completionTokens: 'process', totalTokens: 'process', turns: 'process' },
 })

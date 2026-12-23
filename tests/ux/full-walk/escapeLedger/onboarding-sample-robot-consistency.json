@@ -1,0 +1,28 @@
+{
+  "id": "onboarding-sample-robot-consistency",
+  "since": "2026-12-21",
+  "source": "用户 2026-12-21 看官网可点击演示时指出：示例片里的机器人每张都不一致，建议重新出图、修改分镜。",
+  "category": "claims-and-outcomes",
+  "problem": "引导示例项目用来演「身份锁」卖点，但 8 个镜头里的小机器人各长各的；根因是旧生成脚本只在 2 个镜头里写了机器人外观。",
+  "existingInvariants": [],
+  "ironLaws": [],
+  "useCases": [],
+  "fullWalkJourneys": [],
+  "status": "fixed",
+  "manualReview": "reviewed",
+  "rootCauseContract": "docs/fixes/2026-12-21-onboarding-sample-robot-inconsistent.root-cause.json",
+  "classCheck": {
+    "kind": "matrix",
+    "file": "scripts/onboarding/generate-demo-stills.node-test.mjs"
+  },
+  "evidence": [
+    "docs/evidence/2026-12-21-onboarding-robot-consistency/generation-receipt.json",
+    "scripts/onboarding/generate-demo-stills.node-test.mjs"
+  ],
+  "completionCommits": [],
+  "notes": "独立评审两轮：首轮 6 保留 2 重出，复核 4 张全部保留；shot-1 水平翻转对齐断手一侧。花费从收据算。",
+  "context": {
+    "kind": "not-context-related"
+  },
+  "fixedInPr": 2170
+}

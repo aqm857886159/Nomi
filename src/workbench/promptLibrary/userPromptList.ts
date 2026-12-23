@@ -29,7 +29,7 @@ const userPromptListStore = createStore<{ items: LibraryPrompt[] | null }>(() =>
  * 寿命声明（C1）：用户级、跨项目的整表，跟随进程，**不随项目切换清空**——换项目不该让「我的库」消失再重读；
  * 真相源在主进程存储，这里是内存快照。
  */
-export const userPromptListLifetime = declareStoreLifetime({
+declareStoreLifetime({
   store: 'userPromptListStore',
   fields: { items: 'process' },
 })

@@ -80,7 +80,20 @@ if [ "$STATUS" != "ok" ]; then
   exit 0
 fi
 
-[ -n "$CALLS" ] || exit 0   # 没有 git 调用 → 放行（引号里的词组不算）
+[ -n "$CALLS" ] || exit 0   # 没有 git / pkill / killall 调用 → 放行（引号里的词组不算）
+
+# 按名字杀进程：会把别的线的门岗、走查、dev Electron 一起杀掉（2026-12-20 有线用 `pkill -f` 停自己的门岗）。
+# 这条规矩原来只写在文字里，没有任何东西拦过。拒绝，改成按准确 PID 杀自己起的进程。
+if printf '%s\n' "$CALLS" | cut -f1 | grep -qE '^(pkill|killall)$'; then
+  cat >&2 <<'MSG'
+⛔ 杀进程闸门：`pkill` / `killall` 按名字或命令行匹配，会把别的线的门岗、走查、dev Electron 一起杀掉。
+
+  正确做法：只杀自己起的进程，按准确 PID：
+    kill <pid>            # PID 来自你自己后台任务的输出（run_in_background 会给），或 lsof -ti :<端口>
+  找不到 PID 就先 ps 看清再杀，不要用名字兜底。
+MSG
+  exit 2
+fi
 
 # 会产生提交的子命令。`stash` / `commit-tree` 之外的低层管道命令不在此列。
 is_commit_producing() {

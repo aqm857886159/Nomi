@@ -38,12 +38,12 @@ import { isMcpHttpLiveAt } from './mcpHttpEndpoint'
 import { MCP_CLIENT_REGISTRY, isBuiltinMcpClient, type BuiltinMcpClient } from '../shared/mcpClientRegistry'
 
 /** 迁移前那份原文的备份后缀：只存第一次（排他创建），installMcp 的 .nomi-backup 永远不碰它。 */
-export const PRE_MIGRATION_BACKUP_SUFFIX = '.nomi-backup-premigrate'
+const PRE_MIGRATION_BACKUP_SUFFIX = '.nomi-backup-premigrate'
 const PRE_MIGRATION_BACKUP = { suffix: PRE_MIGRATION_BACKUP_SUFFIX, overwrite: false } as const
 
 /** WorkBuddy 保持 stdio，Codex 的授权设置也依赖启动器配置。 */
 const STAYS_STDIO: ReadonlySet<BuiltinMcpClient> = new Set(['workbuddy', 'codex'])
-export type McpMigrationFailure =
+type McpMigrationFailure =
   | 'not-migratable'
   | 'client-not-installed'
   | 'isolated-instance'
@@ -59,10 +59,6 @@ export type McpMigrationFailure =
 export type McpMigrationResult =
   | { client: string; ok: true; kind: 'http' | 'forwarder'; backupPath: string | null }
   | { client: string; ok: false; reason: McpMigrationFailure }
-
-export type McpRestoreResult =
-  | { client: string; ok: true }
-  | { client: string; ok: false; reason: 'no-backup' | 'write-failed' | 'isolated-instance' | 'host-changed' }
 
 function migratable(client: string): client is BuiltinMcpClient {
   return isBuiltinMcpClient(client) && !STAYS_STDIO.has(client) && builtinMcpClientConfigPath(client) !== null
@@ -155,23 +151,4 @@ function migrateOne(client: string, port: number | null): McpMigrationResult {
 export function migrateMcpHostsToHttp(clients: readonly string[]): McpMigrationResult[] {
   const port = stableMcpPort()
   return clients.map((client) => migrateOne(client, port))
-}
-
-/** 恢复迁移前的配置：逐字节写回那份原文，同样走写盘门（锁 + 同一套提交）。主进程能力；这一版界面上没有入口。 */
-export function restorePreMigrationMcpConfig(client: string): McpRestoreResult {
-  if (!isBuiltinMcpClient(client)) return { client, ok: false, reason: 'no-backup' }
-  const target = builtinMcpClientConfigPath(client)
-  const backup = target ? `${target}${PRE_MIGRATION_BACKUP_SUFFIX}` : null
-  if (!target || !backup || !fs.existsSync(backup)) return { client, ok: false, reason: 'no-backup' }
-  try {
-    atomicWrite(target, (original) => {
-      const restored = fs.readFileSync(backup)
-      return original && original.equals(restored) ? null : restored
-    })
-    return { client, ok: true }
-  } catch (error) {
-    if (error instanceof HostConfigWriteRefused) return { client, ok: false, reason: 'isolated-instance' }
-    if (error instanceof HostConfigChangedError) return { client, ok: false, reason: 'host-changed' }
-    return { client, ok: false, reason: 'write-failed' }
-  }
 }

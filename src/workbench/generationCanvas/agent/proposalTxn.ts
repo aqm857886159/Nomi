@@ -33,7 +33,7 @@ export type ProposalStep = {
 }
 
 /** S6-5 整笔撤销的补偿计划:随事务逐步捕获,执行时倒序应用;对已消失目标全部容忍 no-op。 */
-export type CompensationOp =
+type CompensationOp =
   | { kind: 'delete-nodes'; nodeIds: string[] }
   | { kind: 'disconnect-edges'; pairs: { source: string; target: string }[] }
   | { kind: 'restore-prompt'; nodeId: string; prompt: string; promptOverridden?: boolean }
@@ -42,7 +42,7 @@ export type CompensationOp =
   | { kind: 'restore-node-fields'; nodeId: string; meta: Record<string, unknown>; prompt: string }
 
 /** 编辑哨点:commit 时记下 AI 落地的节点状态,整笔撤销前对比——用户改过的要列明再丢。 */
-export type ProposalWatchNode = { nodeId: string; title: string; prompt: string }
+type ProposalWatchNode = { nodeId: string; title: string; prompt: string }
 
 export type ProposalOutcome =
   | {
@@ -64,7 +64,7 @@ export type ProposalBatchAdmission = Readonly<{
   beforeApply?: () => void
 }>
 
-export function mintProposalId(): string {
+function mintProposalId(): string {
   return `prop_${crypto.randomUUID().slice(0, 10)}`
 }
 

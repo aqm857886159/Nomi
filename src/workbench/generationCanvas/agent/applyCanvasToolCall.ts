@@ -15,6 +15,7 @@ import {
   readGenerationCanvasSnapshot,
   type CreateGenerationNodeToolInput,
 } from './generationCanvasTools'
+import { plannedNodeIdentity } from '../../../../electron/shared/agentCapabilities/canvasWrite'
 import { listAvailableModelsForAgent } from './availableModels'
 import { getVendorPreference } from '../../api/vendorPreferenceApi'
 import { buildModelEntryIndex, buildPlannedNodeMeta } from './plannedNodeMeta'
@@ -281,7 +282,7 @@ export async function applyCanvasToolCall(
     const targetDesign = store.storyboardDesignsByDocumentId[targetDocumentId]?.find((item) => item.id === (storyboardId ?? store.activeStoryboardId))
       ?? store.storyboardDesignsByDocumentId[targetDocumentId]?.[0]
     if (!targetDesign?.plan) {
-      throw Object.assign(new Error('当前原稿还没有分镜方案，先生成一份分镜方案再修改。'), {
+      throw Object.assign(new Error('Generate a storyboard plan for this document before editing shots.'), {
         code: 'capability_target_stale',
       })
     }
@@ -299,7 +300,7 @@ export async function applyCanvasToolCall(
     ))
     if (!updatedDesign) {
       throwIfPlanNotWritable(preview.nextPlan)
-      throw Object.assign(new Error('目标分镜方案已不存在，未应用修改。'), { code: 'capability_target_stale' })
+      throw Object.assign(new Error('The target storyboard plan no longer exists. No edits were applied.'), { code: 'capability_target_stale' })
     }
     return {
       status: 'applied',
@@ -363,17 +364,14 @@ export async function applyCanvasToolCall(
   }
 
   if (operation === 'create_canvas_nodes') {
-    const requested = Array.isArray(record.nodes) ? record.nodes : []
-    // Finish all asynchronous reads before checking stamps. Lookup and creation
-    // must share one synchronous segment so concurrent retries see each other.
-    // 任一节点带 modelKey 才加载可用模型清单（校验+补全 agent 选的模型/参数，否则零 IPC）。
-    const needsModels = requested.some(
-      (raw) => raw && typeof raw === 'object' && typeof (raw as Record<string, unknown>).modelKey === 'string',
-    )
-    // 裸 modelKey（没带 vendor）落哪家：与模型框回显同一把尺，要用户排的供应商顺序（buildModelEntryIndex 注释）。
-    const entryByKey = needsModels
-      ? buildModelEntryIndex(await listAvailableModelsForAgent(), (await getVendorPreference()).orderedVendorKeys)
-      : buildModelEntryIndex([])
+    const nodes = Array.isArray(record.nodes) ? record.nodes : []
+    // Resolve every public model name before the first mutation. Internal storyboard
+    // materialization already carries catalog keys and uses the same metadata builder.
+    const needsModels = nodes.some(node => typeof node?.model === 'string' || typeof node?.modelKey === 'string')
+    const models = needsModels ? await listAvailableModelsForAgent() : []
+    const requested = nodes.map(node => typeof node?.model === 'string'
+      ? { ...node, ...plannedNodeIdentity(models, node.model) } : node)
+    const entryByKey = buildModelEntryIndex(models, needsModels ? (await getVendorPreference()).orderedVendorKeys : [])
     if (assertTargetCurrent) await assertTargetCurrent()
     assertWritable()
     // 幂等（判据的唯一 owner 在这条写边界，不在调用方）：带物化章的节点，章已经在画布上就**不再建
@@ -526,6 +524,7 @@ export async function applyCanvasToolCall(
             ? node.title.trim()
             : i18n.t('runtime.nodeRegistry.agent-artifact.indexedTitle', { index: index + 1 }),
           position,
+          ...(total > 1 ? { exactPosition: true } : {}),
           meta: { artifact: { fileType: artifact.fileType, url: artifact.url } },
         }
       }
@@ -541,6 +540,7 @@ export async function applyCanvasToolCall(
             : `${getGenerationNodeDefaultTitle(kind)} ${index + 1}`,
         prompt: typeof node.prompt === 'string' ? node.prompt : '',
         position,
+        ...(total > 1 ? { exactPosition: true } : {}),
         ...(meta ? { meta } : {}),
       }
     })
@@ -588,10 +588,10 @@ export async function applyCanvasToolCall(
     // 当指令追加进目标「关键帧图片节点」prompt（composition 文字通道，模型自己解；精度略低但不硬塞错词）。
     if (rawChars.length === 0 && customBlocking) {
       if (!targetNodeId) {
-        throw new Error('customBlocking 需要 shotClientId 指向该镜头的关键帧图片节点才能注入构图指令')
+        throw new Error('customBlocking requires shotClientId to identify the shot’s keyframe image node.')
       }
       const outcome = appendDirectiveToNodePrompt(targetNodeId, '构图', customBlocking, 'stagingPromptApplied', inCtx)
-      if (!outcome.found) throw new Error('node_not_found:customBlocking 的目标节点不存在')
+      if (!outcome.found) throw new Error('node_not_found:customBlocking target node does not exist')
       return {
         stagingNodeId: null,
         targetNodeId,
@@ -625,13 +625,13 @@ export async function applyCanvasToolCall(
 
     // move 与 customMove 都没有 → 明确报错让 LLM 二选一（不静默兜 push_in 硬塞一个运镜）。
     if (!parsed.move && !parsed.customMove) {
-      throw new Error('create_camera_move 需要 move（词表内精确运镜）或 customMove（词表外自由描述）二选一')
+      throw new Error('create_camera_move requires either a supported move or a free-text customMove.')
     }
     // 词表外逃生口：只有 customMove → 不渲运镜小片，把运镜意图当电影术语指令追加进
     // 目标「视频节点」prompt（i2v 文字通道，模型自己解；精度略低但不硬塞错的 enum）。
     if (!parsed.move && parsed.customMove) {
       if (!targetNodeId) {
-        throw new Error('customMove 需要 shotClientId 指向该镜头的视频节点才能注入运镜指令')
+        throw new Error('customMove requires shotClientId to identify the shot’s video node.')
       }
       const outcome = appendDirectiveToNodePrompt(
         targetNodeId,
@@ -640,7 +640,7 @@ export async function applyCanvasToolCall(
         'cameraMovePromptApplied',
         inCtx,
       )
-      if (!outcome.found) throw new Error('node_not_found:customMove 的目标节点不存在')
+      if (!outcome.found) throw new Error('node_not_found:customMove target node does not exist')
       return {
         cameraMoveNodeId: null,
         targetNodeId,
@@ -724,7 +724,7 @@ export async function applyCanvasToolCall(
     })
     if (result.scopeError) throw new Error(result.scopeError)
     if (!result.ok && result.total === 0) {
-      throw new Error('没有可排片的镜头:画布上还没有生成好的视频或可占位的关键帧')
+      throw new Error('No shots to arrange. Provide a generated video or a placeholder keyframe.')
     }
     return {
       arranged: result.sent.length,

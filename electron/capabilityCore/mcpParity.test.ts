@@ -2,12 +2,11 @@ import { describe, expect, it, vi } from 'vitest'
 import { LANE_MODEL_TOOL_CATALOG, LANE_DEFERRED_TOOL_CATALOG } from '../agentLane/laneToolCatalog'
 import { toPublishedJsonSchema } from '../shared/agentCapabilities/modelVisibleJsonSchema'
 import { transportSchemaFromZod } from './mcpTransportSchemaFromZod'
-import { MCP_TOOL_RESOLVER } from './mcpToolCatalog'
+import { MCP_TOOL_RESOLVER, presentTimelineRead } from './mcpToolCatalog'
 import { createMcpProtocol } from './mcpProtocol'
 import { productionRunToolDescriptors } from '../shared/agentCapabilities/productionRunDescriptors'
 import { createTimelineLaneTools } from '../agentLane/laneTimelineTools'
 import { createLaneTools } from '../agentLane/laneTools.mjs'
-import { MCP_CAPABILITY_RESOLVER } from './mcpCapabilityProjection'
 import { PREVIEW_MAX_BASE64, timelineEditPlanModelSchema } from '../shared/agentCapabilities/timelineRead'
 import { McpConnectionAuthenticationError } from './mcpConnectionContext'
 
@@ -33,7 +32,10 @@ describe('B6 external MCP parity', () => {
     const brief = external('nomi_run_start').brief as { properties: Record<string, unknown> }
     const { playbook: _playbook, playbookVersion: _version, ...semanticBrief } = fields('start_production_run')
     expect(brief.properties).toMatchObject(semanticBrief)
-    expect(external('nomi_run_control')).toMatchObject(fields('control_production_run'))
+    const { action, ...control } = fields('control_production_run')
+    expect(external('nomi_run_control')).toMatchObject({ ...control, action: { enum: ['pause', 'resume', 'set_trust'] } })
+    expect(external('nomi_run_cancel').runId).toEqual(control.runId)
+    expect(action).toMatchObject({ enum: expect.arrayContaining(['cancel']) })
     expect(external('nomi_run_gate')).toMatchObject(fields('decide_production_gate'))
     expect(external('nomi_run_gate')).toMatchObject(fields('materialize_production_storyboard'))
     expect(external('nomi_artifact_review')).toMatchObject(fields('revise_production_artifact'))
@@ -57,26 +59,30 @@ describe('B6 external MCP parity', () => {
 })
 
 describe('timeline composite read', () => {
-  const tool = MCP_CAPABILITY_RESOLVER.resolve('nomi_timeline_read')!
+  const tool = MCP_TOOL_RESOLVER.resolve('nomi_read')!
+  const build = (args: Record<string, unknown>) => tool.build({ target: 'timeline', ...args })
   const lease = { leaseHandle: 'test-lease' }
   const metadata = { operation: 'preview_timeline', projectId: 'p', frame: 0, revision: 'abc',
     aspectRatio: '16:9', width: 768, height: 432 }
   const image = { type: 'image', mimeType: 'image/jpeg', data: '/9j/2Q==' }
 
-  it('preserves legacy whole and range calls and selects preview only with frame', () => {
-    expect(tool.runtimeInputSchema.required).toEqual(['leaseHandle'])
-    expect(tool.build(lease)).toEqual({ ...lease, operation: 'read_timeline' })
+  it('supports whole and range calls and selects preview only with frame', () => {
+    expect(tool.runtimeInputSchema.required).toEqual(['target'])
+    expect(tool.inputSchema.properties).toMatchObject({ startFrame: { minimum: 0 }, endFrame: { minimum: 1 }, frame: { minimum: 0 } })
+    expect(() => build({})).toThrow()
+    expect(() => build({ ...lease, startFrame: 0 })).toThrow()
+    expect(build(lease)).toEqual({ ...lease, operation: 'read_timeline' })
     const range = { ...lease, startFrame: 0, endFrame: 2 }
-    expect(tool.build(range)).toEqual({ ...range, operation: 'inspect_timeline_range' })
-    expect(tool.build({ ...lease, frame: 0 })).toEqual({ ...lease, operation: 'preview_timeline', frame: 0 })
-    expect(() => tool.build({ ...range, frame: 1 })).toThrow()
-    expect(() => tool.build({ ...lease, frame: -1 })).toThrow()
-    expect(() => tool.build({ ...lease, frame: [1, 2] })).toThrow()
+    expect(build(range)).toEqual({ ...range, operation: 'inspect_timeline_range' })
+    expect(build({ ...lease, frame: 0 })).toEqual({ ...lease, operation: 'preview_timeline', frame: 0 })
+    expect(() => build({ ...range, frame: 1 })).toThrow()
+    expect(() => build({ ...lease, frame: -1 })).toThrow()
+    expect(() => build({ ...lease, frame: [1, 2] })).toThrow()
   })
 
   it.each(['supported', 'unknown'] as const)('delivers the same native image and metadata in both profiles (%s)', async support => {
     const result = { ...metadata, image }
-    const external = tool.presentResult(result)
+    const external = presentTimelineRead(result)
     const read = vi.fn(async () => result)
     const preview = createLaneTools(createTimelineLaneTools({ read, imageInput: () => support }))
       .find(t => t.name === 'preview_timeline')!
@@ -98,8 +104,8 @@ describe('timeline composite read', () => {
     await expect(preview.execute('read', { frame: 0 }, new AbortController().signal)).rejects.toThrow(/cannot receive images/)
     expect(read).not.toHaveBeenCalled()
     for (const data of ['fake', '/9j/' + 'A'.repeat(PREVIEW_MAX_BASE64)]) {
-      expect(() => tool.presentResult({ ...metadata, image: { ...image, data } })).toThrow('capability_output_invalid')
+      expect(() => presentTimelineRead({ ...metadata, image: { ...image, data } })).toThrow('capability_output_invalid')
     }
-    expect(() => tool.presentResult({ ...metadata, image, extra: image.data })).toThrow()
+    expect(() => presentTimelineRead({ ...metadata, image, extra: image.data })).toThrow()
   })
 })

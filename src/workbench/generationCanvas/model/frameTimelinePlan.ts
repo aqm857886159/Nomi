@@ -19,7 +19,7 @@ export type FrameTimelineMember = {
   rect: { x: number; y: number; width: number; height: number }
 }
 
-export type FrameTimelineUnit = {
+type FrameTimelineUnit = {
   nodeId: string
   /** 采纳桥要一个排序键；这里给的是阅读序的名次（0,1,2…），不是镜号。 */
   shotIndex: number
@@ -31,7 +31,7 @@ export type FrameTimelinePlan = {
   skipped: Array<{ nodeId: string; reason: FrameTimelineSkipReason }>
 }
 
-export type FrameTimelineSkipReason = 'not_moving_image' | 'no_result'
+type FrameTimelineSkipReason = 'not_moving_image' | 'no_result'
 
 export type FrameTimelineDisabledKind = FrameTimelineSkipReason | 'empty' | 'mixed'
 

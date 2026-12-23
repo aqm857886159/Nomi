@@ -67,6 +67,8 @@ describe('批量条合计 = 发送键那一套格式函数印的字，单位记�
       await i18n.changeLanguage(locale)
       const expected = priceTotalsText(sumPricesByUnit(items), locale, getSendCostUnit(), i18n.getFixedT(locale))
       expect(expected.parts.length, '这一组有两种单位（APIMart 一桶、Kie 一桶）').toBe(2)
+      // 字面钉住前缀（期望值都由同一个函数算，比不出「≥≈」这种叠字）：有一项价未知 → 第一段只带「≥」，其余段各带一个「≈」。
+      expect(expected.parts.map((part) => part.text.match(/[≥≈≤]/g)?.join(''))).toEqual(['≥', '≈'])
 
       const amount = renderBar().querySelector('[data-batch-plan-cost-amount]')
       expect(amount, '条上有合计那一格').not.toBeNull()

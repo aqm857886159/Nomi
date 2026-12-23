@@ -1,4 +1,5 @@
 import type { ExportJobEvent, ExportJobSnapshot, ExportJobVerification } from '../../electron/export/exportJobManager'
+import type { DesktopMp4ExportResult } from '../../electron/shared/contracts/exportTypes'
 import type { UpdateEvent, UpdateReminderMemory, UpdateSnapshot } from '../../electron/shared/updateReminder'
 import type { WorkspaceFileListResult } from '../../electron/workspace/workspaceFileIndex'
 import type { WorkspaceSyncInspection } from '../../electron/shared/workspaceSyncContracts'
@@ -67,11 +68,7 @@ export type DesktopProxyProbe = {
   tried: DesktopProxyProbeAttempt[]
 }
 
-export type DesktopMp4ExportResult = {
-  absolutePath: string
-  relativePath: string
-  size: number
-}
+export type { DesktopMp4ExportResult }
 
 export type DesktopExportJobStartPayload = {
   projectId: string
@@ -279,7 +276,6 @@ export type DesktopBridge = DesktopMediaBridge &
     canvasWithdraw?: (payload: { projectId: string; runRecordIds: string[]; by: 'removed' | 'user_closed' | 'stopped' }) => Promise<void>
     runComfyCandidateTest?: (payload: ComfyCandidateTestPayload) => Promise<ComfyCandidateTestResult>
     cancelComfyCandidateTest?: (payload: { revisionId: string; modelKey: string; taskKind: string }) => Promise<{ ok: boolean }>
-    grantSpend: (payload: { nodeIds: string[]; maxAttemptsPerNode?: number }) => Promise<{ grantId: string }>
     runTextStream: (payload: unknown) => Promise<{ streamId: string }>
     cancelTextStream: (streamId: string) => Promise<unknown>
     prewarmTextModel?: () => Promise<{ ok: boolean }>

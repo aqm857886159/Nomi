@@ -24,7 +24,7 @@ import {
 
 import type { TablerIconName } from '../project/projectCategories'
 
-export const categoryIcons: Record<TablerIconName, TablerIconComponent> = {
+const categoryIcons: Record<TablerIconName, TablerIconComponent> = {
   IconLayoutRows,
   IconUser,
   IconPhoto,

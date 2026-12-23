@@ -237,7 +237,7 @@ describe('MCP conversation journey (A7 · 真 service 全链路)', () => {
     expect(text(illegalPause)).toContain('✗')
     expect(text(illegalPause)).toContain('无法暂停')
 
-    const cancelled = await call(9, 'nomi_run_control', { leaseHandle: 'lease-1', projectId: 'project-1', runId, action: 'cancel' })
+    const cancelled = await call(9, 'nomi_run_cancel', { leaseHandle: 'lease-1', projectId: 'project-1', runId })
     expect(text(cancelled)).toContain('✓ 已取消')
     expect(text(cancelled)).toContain('已完成的产物保留在项目里')
     expect(outcome(cancelled).kind).toBe('run_control')

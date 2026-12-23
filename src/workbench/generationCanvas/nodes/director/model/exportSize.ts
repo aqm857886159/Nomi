@@ -9,7 +9,7 @@ import { exportAspectRatio } from './cameraLens'
 import type { DirectorExportRatio, DirectorExportResolution } from './directorTypes'
 
 export const DIRECTOR_EXPORT_FPS = 30
-export const DIRECTOR_EXPORT_MAX_FRAMES = 1800
+const DIRECTOR_EXPORT_MAX_FRAMES = 1800
 
 const SHORT_SIDE: Record<DirectorExportResolution, number> = { '1080': 1080, '1440': 1440, '4k': 2160 }
 

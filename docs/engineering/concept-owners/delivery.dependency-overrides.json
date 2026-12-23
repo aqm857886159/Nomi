@@ -1,0 +1,26 @@
+{
+  "name": "依赖覆盖清单（单版本模块解析）",
+  "subject": "delivery.dependency-overrides",
+  "lifecycle": "delivery",
+  "authority_kind": "decision",
+  "trust_domain": "tooling",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "package.json",
+    "symbol": "overrides"
+  },
+  "write_api": [
+    {
+      "path": "package.json",
+      "symbol": "overrides"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "electron/director/mobileBridgeSecurity.test.ts",
+  "allowed_consumers": [
+    "electron/director/mobileBridgeServer.ts"
+  ],
+  "since": "2026-12-21",
+  "notes": "合同 docs/fixes/2026-12-21-mobile-certificate-schema.root-cause.json：依赖树中带实例级注册表的多版本包（如 @peculiar/asn1-schema）统一在 package.json pnpm.overrides 锁至单一兼容版本，避免序列化器与类注册分裂导致手机配对证书生成失败。"
+}

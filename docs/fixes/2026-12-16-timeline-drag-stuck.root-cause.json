@@ -1,0 +1,138 @@
+{
+  "schema_version": 3,
+  "context": {
+    "kind": "not-context-related"
+  },
+  "id": "2026-12-16-timeline-drag-stuck",
+  "problem_type": "预览页时间轴拖动的结果由零散的界面细节决定，没有一个唯一主人管「拖完应该长什么样」",
+  "symptom": "用户 12-16：「时间轴甚至都不能拖动」。真实项目拷贝上：越过邻居被回滚、拖末段时比例被改、拖完播放头跳到松手处、边播边拖刻度停播、紧排轨道换不了序、接缝圆钮盖住里侧裁剪把手。",
+  "direct_cause": "片段按时间顺序渲染，越过邻居时 React 挪动被指针捕获的节点导致 capture 丢失；自动适配缩放在拖动中重算；片段 click 冒泡到轨道定位播放头；play() 的 AbortError 被当失败停播；占位落点由 nearestLegalStart 滑到最近空位，紧排轨道没有空位可滑；接缝圆钮居中叠在片段上。",
+  "class_root": "拖动落位没有唯一的规则主人：UI 手势里各自拿零散细节（DOM 顺序、适配 effect、冒泡、最近空位）凑结果，走查夹具只有一段图片、量不到「紧排轨道换序」「邻居可越过」这类真实形状。",
+  "affected_population": [
+    "所有在预览页时间轴拖片段、拖刻度、裁剪的创作者，尤其是紧排的真实视频轨",
+    "已存档的时间轴不受影响（存档字段不变）"
+  ],
+  "scope_paths": [
+    "src/workbench/timeline/TimelineClip.tsx",
+    "src/workbench/timeline/kernel/timelineInsertInOrder.ts",
+    "src/workbench/workbenchStore.ts"
+  ],
+  "entry_points": [
+    "预览页时间轴拖片段 / 拖刻度 / 点接缝圆钮 / 裁剪把手",
+    "tests/ux/timeline-drag-real-shape.walk.mjs（真窗口真鼠标走查）"
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://support.apple.com/en-nz/guide/final-cut-pro/ver4e2eff6/mac",
+      "checked_at": "2026-12-16",
+      "purpose": "Final Cut Pro 插入编辑：插入点之后的片段整体后推；确认「压到别的片段 = 插入、后推」"
+    }
+  ],
+  "invariants": [
+    "拖动落位只有一条规则（insertInOrder）：空位原样放下，压到别的片段或越过片尾 = 插入并紧排，只补 / 推被拖片段自己的长度。",
+    "一次拖动 = 一步撤销，撤销后完全复原；拖动中每次都从手势起点的时间轴重算。",
+    "拖动不改播放头、不在拖动中改缩放比例、不让轨道行高随拖动变化；play() 被自己打断（AbortError）不当失败。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/workbench/timeline/kernel/timelineInsertInOrder.ts",
+    "tests": [
+      "src/workbench/timeline/kernel/timelineKernel.insertInOrder.test.ts",
+      "src/workbench/timeline/timelineGesture.test.ts"
+    ]
+  },
+  "detected_by": "user",
+  "recurrence_check_on": "2027-01-16",
+  "doors": [
+    {
+      "kind": "write",
+      "path": "src/workbench/timeline/kernel/timelineInsertInOrder.ts",
+      "symbol": "insertInOrder"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/workbenchStore.ts",
+      "symbol": "dragTimelineClipTo"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/timeline/TimelineClip.tsx",
+      "symbol": "TimelineClip"
+    }
+  ],
+  "door_reduction": {
+    "before": 4,
+    "after": 3,
+    "why_not": "原先 TimelineClip 拖动直接调 moveTimelineClip（nearestLegalStart 滑到最近空位）是第二个写门，已删；剩下 insertInOrder（规则）与 dragTimelineClipTo（把结果落进 store）各管一件事，UI 只读。"
+  },
+  "generality_proof": "规则只读轨上片段的起止帧与被拖片段的中心，不读素材类型、项目或片段数量；4 段、15 段或有空位的轨走同一个函数，单测覆盖紧排与带空位两种形状。",
+  "shared_boundaries": [
+    {
+      "path": "src/workbench/timeline/kernel/timelineInsertInOrder.ts",
+      "symbol": "insertInOrder",
+      "responsibility": "预览页拖动落位的唯一规则主人，只组合内核公开的 move / remove(ripple) / ripple"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/generationCanvas/nodes/clipNodeDragModel.ts",
+      "entry_point": "画布剪辑节点拖动",
+      "disposition": "excluded",
+      "evidence": "画布节点手势是另一个界面与另一个主人，本次协调明令不动；仍用 nearestLegalStart。"
+    },
+    {
+      "path": "src/workbench/timeline/agent/timelinePlanSummary.ts",
+      "entry_point": "Agent 的 move",
+      "disposition": "excluded",
+      "evidence": "Agent 接线协调另记待办；move 压到别的片段照旧报 move_overlap，内核操作表一行没改。"
+    }
+  ],
+  "recurrence": {
+    "classification": "one_off",
+    "reason": "拖动手势第一次系统性复现与修复，之前的零星修复没有同一类的合同。",
+    "same_class_scan": [
+      "git grep nearestLegalStart src 核到剩余调用方：画布剪辑节点拖动、微调按钮、文字片段、新片段落轨，均不是预览页拖动落位。"
+    ]
+  },
+  "regression_tests": [
+    "src/workbench/timeline/kernel/timelineKernel.insertInOrder.test.ts",
+    "src/workbench/timeline/timelineGesture.test.ts",
+    "src/workbench/project/projectPersistenceService.test.ts"
+  ],
+  "class_regression_tests": [
+    "src/workbench/timeline/kernel/timelineKernel.insertInOrder.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "src/workbench/workbenchStore.ts",
+      "src/workbench/timeline/TimelineClip.tsx"
+    ],
+    "rationale": "删掉 moveTimelineClip（生产无调用方）与预览页拖动里「占位就滑入最近空位」的路径及旧注释。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "不引入依赖；dnd-kit sortable 面向等宽列表，不适合有空位、按时间定位的轨道。",
+    "exit_criteria": []
+  },
+  "migration": "不迁数据：存档字段不变；已有转场记录原样保留。",
+  "residual_risks": [
+    "Agent 的 move 仍不支持压到别的片段（报 move_overlap），按序插入未进 Agent 契约，协调另记待办。",
+    "真窗口只在 4 段首尾相接的夹具上走查；用户真实项目拷贝（15 段 / 6 段带转场）修后复测由独立验收线做，未验证。"
+  ],
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "src/workbench/timeline/kernel/timelineInsertInOrder.ts",
+    "invariant": "预览页拖动落位只经 dragTimelineClipTo → insertInOrder，UI 里不再有占位落点滑到最近空位的路径，也没有 moveTimelineClip；「上次按什么适配」只在 store 里存一份。",
+    "failure_mode": "紧排轨道拖到别的片段后留空洞、别处空位被改、撤销不能复原时单测红；真窗口走查里把手命中、行高、顺序、capture、切面板适配任一不对时走查红。",
+    "exception_policy": "none",
+    "strategy": "删掉 UI 自己算落点的路径，规则收进一个函数并用公开内核操作组合；适配键与 scale 同放 store；走查夹具换成真实形状。",
+    "artifacts": [
+      "src/workbench/timeline/kernel/timelineInsertInOrder.ts",
+      "src/workbench/workbenchStore.ts",
+      "tests/ux/timeline-drag-real-shape.walk.mjs"
+    ]
+  }
+}

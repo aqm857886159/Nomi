@@ -1,4 +1,4 @@
-export type SkillDeleteResult = { ok: boolean; error?: string }
+type SkillDeleteResult = { ok: boolean; error?: string }
 
 export type SkillDeleteWithUndoInput = {
   directoryName: string

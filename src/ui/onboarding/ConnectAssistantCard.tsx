@@ -6,8 +6,7 @@
  * 用户不读配置、不找路径、不学命令。名单与检测由 electron/shared/mcpClientRegistry.ts 唯一 owner 派生，
  * 没装的不出现（此前五家永远全渲染，没装 pi 也能「一键接入」——假项）。
  * 单卡 + 一行分段切目标，同一个「一键接入 / 状态 / 可信发起方开关 / 撤销」随之变；
- * 其余助手（Cline / Windsurf / pi-mcp-adapter…）走卡尾「其他客户端 · 复制通用配置」——**不带客户端身份**的
- * 条目（此前复制的是当前选中客户端的已签名片段，粘进 Cline 等于让 Cline 冒充默认可信的 Claude Code）。
+ * 其余助手（Cline / Windsurf / pi-mcp-adapter…）走卡尾「其他客户端 · 复制通用配置」，只用独立的 generic 签名。
  *
  * 「连上后允许做什么」（可信发起方）不再是设置页里的独立一栏：它就是每个客户端卡里的第二个开关。
  * 主操作 = 写各客户端配置的 nomi 条目（合并 + 备份，mcpConfig）；读状态零写盘。
@@ -18,6 +17,7 @@ import {
   IconCopy, IconCheck, IconExternalLink,
   IconAlertTriangle,
 } from '@tabler/icons-react'
+import { MCP_ONBOARDING_CLIENTS, type McpOnboardingClient } from '../../../electron/shared/mcpConnectionContract'
 import { cn } from '../../utils/cn'
 import { getDesktopBridge } from '../../desktop/bridge'
 import { FoldableModelCard } from './FoldableModelCard'
@@ -42,6 +42,7 @@ import { mergeRetryResults, retryTargets } from './mcpMigrationFailureKeys'
 
 const GUIDE_URL = 'https://github.com/aqm857886159/Nomi/blob/main/docs/guide/capability-core-cli-mcp.md'
 type ClientKey = AssistantClientKey
+type CopyTarget = 'client' | 'generic' | McpOnboardingClient
 // 名字与顺序的 owner 在 assistantActivationState（模型页那张「用 AI 帮我接入」卡念的是同一份）。
 const CLIENT_LABEL = ASSISTANT_CLIENT_LABEL
 const CLIENT_ORDER = ASSISTANT_CLIENT_ORDER
@@ -131,7 +132,7 @@ export function ConnectAssistantCard({
   const genericSectionRef = React.useRef<HTMLDivElement>(null)
   const pickedDefault = React.useRef(false)
   const [busy, setBusy] = React.useState(false)
-  const [copied, setCopied] = React.useState<'client' | 'generic' | null>(null)
+  const [copied, setCopied] = React.useState<CopyTarget | null>(null)
   const [error, setError] = React.useState('')
   const [verify, setVerify] = React.useState<VerifyState | null>(null)
   const [checkNonce, setCheckNonce] = React.useState(0)
@@ -237,7 +238,7 @@ export function ConnectAssistantCard({
   const staleShape = client ? STALE_CONFIG_I18N[client.configState] ?? null : null
   const developmentConnection = client?.configState === 'development'
 
-  const flash = (what: 'client' | 'generic') => {
+  const flash = (what: CopyTarget) => {
     setCopied(what)
     window.setTimeout(() => setCopied((current) => (current === what ? null : current)), 1600)
   }
@@ -313,12 +314,16 @@ export function ConnectAssistantCard({
     }
   }
 
-  const handleCopyClient = () => {
-    void navigator.clipboard.writeText(client.snippet).then(() => flash('client'))
+  const generic = genericMcpSnippet(info.server)
+  const manual = info.onboarding
+  const copy = (what: CopyTarget, value: string) => {
+    setError('')
+    void navigator.clipboard.writeText(value).then(() => flash(what), (reason: unknown) => {
+      setError(t('onboardingProviders.assistedOnboarding.copyFailed', { message: String(reason) }))
+    })
   }
-
   const handleCopyGeneric = () => {
-    void navigator.clipboard.writeText(genericMcpSnippet(info.server)).then(() => flash('generic'))
+    if (generic) copy('generic', generic)
   }
 
   // 状态以**实连结果**为准（已知过时的配置形状不必实连，读回来就是 broken）；助手有没有真的来过看主进程记的使用情况。
@@ -425,7 +430,7 @@ export function ConnectAssistantCard({
       onRevoke={() => setConfirmingRevoke(true)}
       onRevokeConfirm={handleRevokeConfirm}
       onRevokeCancel={() => setConfirmingRevoke(false)}
-      onCopy={handleCopyClient}
+      onCopy={() => copy('client', client.snippet)}
     />
   )
 
@@ -451,6 +456,7 @@ export function ConnectAssistantCard({
           size="xs"
           variant="default"
           data-assistant-generic-copy
+          disabled={!generic}
           onClick={handleCopyGeneric}
           className="flex-1"
           leftSection={copied === 'generic'
@@ -470,6 +476,29 @@ export function ConnectAssistantCard({
           {t('onboardingProviders.assistant.guide')}
         </DesignButton>
       </div>
+      {manual ? (
+        <details className="mt-2 text-caption text-nomi-ink-60">
+          <summary className="cursor-pointer hover:text-nomi-accent">{t('onboardingProviders.assistant.manual.title')}</summary>
+          <p className="mt-1 leading-4">{t('onboardingProviders.assistant.manual.hint')}</p>
+          <div className="mt-1 grid grid-cols-2 gap-1">
+            {MCP_ONBOARDING_CLIENTS.map(key => (
+              <DesignButton
+                key={key}
+                type="button"
+                size="xs"
+                variant="subtle"
+                data-assistant-manual-copy={key}
+                onClick={() => copy(key, manual[key])}
+              >
+                {copied === key ? t('onboardingProviders.assistant.copied') : t(
+                  key === 'claude' || key === 'codex' ? 'onboardingProviders.assistant.manual.command' : 'onboardingProviders.assistant.manual.link',
+                  { client: key === 'vscode' ? 'VS Code' : CLIENT_LABEL[key] },
+                )}
+              </DesignButton>
+            ))}
+          </div>
+        </details>
+      ) : null}
     </div>
   )
 

@@ -46,10 +46,6 @@ export async function callTool(name: string, args: Record<string, unknown>): Pro
   }
 }
 
-export async function rawDispatch(method: string, params: Record<string, unknown>): Promise<Reply> {
-  try { return await dispatch(method, params, { origin: { host: "codex" }, runTask } as never) as Reply; }
-  catch (error) { return { threw: String((error as Error)?.message || error), code: (error as { code?: string }).code }; }
-}
 
 // 这个文件会跟着主进程一起编译进 dist-electron（只排除 *.test.ts），所以不 import vitest：
 // 资料目录自己换、自己还原，测试在 afterEach 里调 `restoreSettingsDir()`。

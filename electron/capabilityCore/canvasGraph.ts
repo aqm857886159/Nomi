@@ -34,7 +34,7 @@ export type CanvasSnapshot = {
   selectedNodeIds?: string[]
 }
 
-export type CanvasNode = {
+type CanvasNode = {
   id: string
   kind: string
   title: string
@@ -49,7 +49,7 @@ export type CanvasNode = {
   [key: string]: unknown
 }
 
-export type CanvasEdge = {
+type CanvasEdge = {
   id: string
   source: string
   target: string
@@ -76,7 +76,7 @@ export type ConnectionSpec = {
   mode?: string
 }
 
-export const VALID_EDGE_MODES = new Set([
+const VALID_EDGE_MODES = new Set([
   'reference',
   'first_frame',
   'last_frame',

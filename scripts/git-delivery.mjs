@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { execFileSync, spawn, spawnSync } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
 import {
@@ -11,27 +11,20 @@ import {
   summarizeBoardDebt,
 } from './check-board-parity.mjs'
 import { writeFileAtomicSync } from './lib/atomicFile.mjs'
-import { gitNameStatus } from './lib/gitPaths.mjs'
+import { DeliveryError, gitOutput, gitStatus } from './lib/deliveryGit.mjs'
+import { mainPushChecks } from './ci/mainBatchBase.mjs'
+import { collectEvidence, firstParentRange, validateReceipt } from './lib/batchMergedEvidence.mjs'
 import { killProcessTree, processTreeSpawnOptions } from './lib/processTree.mjs'
 import { retryTransient } from './lib/transientRetry.mjs'
-import { classifyValidationPolicy, CORE_SMOKE_ADVISORY_CHECK_NAMES, CORE_SMOKE_BLOCKING_CHECK_NAMES } from './validation-policy.mjs'
+
+export { DeliveryError } from './lib/deliveryGit.mjs'
+export { evaluateRequiredChecks, mergedCheckRequirement, REQUIRED_MERGED_CHECKS } from './lib/batchMergedEvidence.mjs'
 
 export const DEFAULT_FETCH_TIMEOUT_MS = 45_000
 export const DEFAULT_CI_EVIDENCE_TIMEOUT_MS = 30 * 60_000
 export const DEFAULT_CI_POLL_INTERVAL_MS = 10_000
-export const REQUIRED_MERGED_CHECKS = Object.freeze(['Quality Gate', 'Mac Package'])
-const ACCEPTED_CHECK_CONCLUSIONS = new Set(['success', 'skipped', 'neutral'])
 const MAX_TRANSPORT_OUTPUT_CHARS = 256 * 1024
 const SHA_PATTERN = /^[0-9a-f]{40}$/i
-
-export class DeliveryError extends Error {
-  constructor(code, message, details = {}) {
-    super(message)
-    this.name = 'DeliveryError'
-    this.code = code
-    this.details = details
-  }
-}
 
 function boundedAppend(current, chunk) {
   const combined = `${current}${chunk}`
@@ -119,41 +112,6 @@ export function runBoundedCommand(
       }
     })
   })
-}
-
-function gitOutput(cwd, args) {
-  try {
-    return execFileSync('git', args, {
-      cwd,
-      encoding: 'utf8',
-      env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
-      stdio: ['ignore', 'pipe', 'pipe'],
-    }).trim()
-  } catch (error) {
-    const stderr = String(error?.stderr || '').trim()
-    throw new DeliveryError(
-      'git_state_failed',
-      `Cannot inspect Git state with: git ${args.join(' ')}${stderr ? `\n${stderr}` : ''}`,
-      { cwd, args },
-    )
-  }
-}
-
-function gitStatus(cwd, args) {
-  const result = spawnSync('git', args, {
-    cwd,
-    encoding: 'utf8',
-    env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
-    stdio: ['ignore', 'pipe', 'pipe'],
-  })
-  if (result.error) {
-    throw new DeliveryError('git_state_failed', result.error.message, { cwd, args })
-  }
-  return {
-    exitCode: result.status ?? 1,
-    stdout: String(result.stdout || '').trim(),
-    stderr: String(result.stderr || '').trim(),
-  }
 }
 
 export async function fetchRemoteBase({
@@ -302,92 +260,6 @@ export function parseGitHubRepository(remoteUrl) {
   return match[1]
 }
 
-function checkValue(check, snakeName, camelName) {
-  return check?.[snakeName] ?? check?.[camelName] ?? null
-}
-
-function checkOrder(check) {
-  return Date.parse(
-    checkValue(check, 'started_at', 'startedAt') ||
-      checkValue(check, 'completed_at', 'completedAt') ||
-      '1970-01-01T00:00:00.000Z',
-  )
-}
-
-function receiptCheck(check) {
-  return {
-    id: check.id ?? null,
-    name: check.name,
-    status: check.status,
-    conclusion: check.conclusion ?? null,
-    startedAt: checkValue(check, 'started_at', 'startedAt'),
-    completedAt: checkValue(check, 'completed_at', 'completedAt'),
-    detailsUrl: checkValue(check, 'details_url', 'detailsUrl'),
-    htmlUrl: checkValue(check, 'html_url', 'htmlUrl'),
-    app: check.app?.slug ?? check.app ?? null,
-  }
-}
-
-/**
- * 这个 merge SHA 要哪些 check（2026-09-22，核心冒烟第三道防线）。
- * 与 CI 同一个分类器、同一个 diff（相对第一父提交，也就是 main push 的 before..after）：
- * 只要不是纯文档，**阻断档**的核心冒烟（当前只有 empty）就必须是 success——skipped / neutral /
- * 缺席一律拒绝，否则「上一个合入没验过 main」会被一张写着「跳过」的收据掩盖过去。
- * 非阻断档（当前是 used）**记进收据但不判**：它的结论照抄下来供人看，红了不拦收据。
- * 名单的唯一 owner 在 validation-policy.mjs，CI 与这里从同一处派生。
- */
-export function mergedCheckRequirement({ cwd, commitSha }) {
-  const parents = gitOutput(cwd, ['rev-list', '--parents', '-n', '1', commitSha]).split(/\s+/).slice(1)
-  const entries = parents.length > 0 ? gitNameStatus(['diff', '--name-status', parents[0], commitSha], { cwd }) : []
-  const policy = classifyValidationPolicy(entries, { eventName: 'push' })
-  return policy.coreSmoke
-    ? {
-        names: [...REQUIRED_MERGED_CHECKS, ...CORE_SMOKE_BLOCKING_CHECK_NAMES],
-        successOnly: [...CORE_SMOKE_BLOCKING_CHECK_NAMES],
-        advisory: [...CORE_SMOKE_ADVISORY_CHECK_NAMES],
-        coreSmoke: { required: true, reason: policy.reason },
-      }
-    : { names: [...REQUIRED_MERGED_CHECKS], successOnly: [], advisory: [], coreSmoke: { required: false, reason: policy.reason } }
-}
-
-/** 同名 check 取最新一条（必需档与非阻断档共用同一条取法）。 */
-function latestCheck(checkRuns, name) {
-  return checkRuns.filter((check) => check?.name === name).sort((left, right) => checkOrder(right) - checkOrder(left))[0]
-}
-
-export function evaluateRequiredChecks(checkRuns, requiredNames = REQUIRED_MERGED_CHECKS, { successOnly = [], advisory = [] } = {}) {
-  const checks = []
-  const missing = []
-  const pending = []
-  const failed = []
-  for (const name of requiredNames) {
-    const check = latestCheck(checkRuns, name)
-    if (!check) {
-      missing.push(name)
-      continue
-    }
-    const projected = receiptCheck(check)
-    checks.push(projected)
-    if (check.status !== 'completed') pending.push(projected)
-    else if (successOnly.includes(name) && check.conclusion !== 'success') {
-      failed.push({ ...projected, rejection: `${name} 必须是 success（实际 ${check.conclusion}）：核心冒烟没真跑过的 merge 不发收据` })
-    } else if (!ACCEPTED_CHECK_CONCLUSIONS.has(check.conclusion)) failed.push(projected)
-  }
-  // 非阻断档：只把结论抄进收据，不进 state 的任何一支。缺席就写 missing，不算红。
-  const advisoryChecks = advisory.map((name) => {
-    const check = latestCheck(checkRuns, name)
-    return check ? { ...receiptCheck(check), advisory: true } : { name, conclusion: 'missing', advisory: true }
-  })
-  return {
-    state: failed.length > 0 ? 'failed' : missing.length > 0 || pending.length > 0 ? 'pending' : 'passed',
-    checks,
-    missing,
-    pending,
-    failed,
-    advisoryChecks,
-  }
-}
-
 export async function listCommitCheckRuns({
   repository,
   commitSha,
@@ -395,68 +267,17 @@ export async function listCommitCheckRuns({
   runCommand = runBoundedCommand,
   retryOptions,
 } = {}) {
-  // verify-merged 取合并后检查结果：网络瞬断重试，4xx / 权限 / 形状不对立刻失败。
-  const response = await retryTransient(() => runCommand(
-    'gh',
-    [
-      'api',
-      '--method',
-      'GET',
-      '-H',
-      'Accept: application/vnd.github+json',
-      '-H',
-      'X-GitHub-Api-Version: 2022-11-28',
-      `/repos/${repository}/commits/${commitSha}/check-runs?per_page=100`,
-    ],
-    { timeoutMs, env: { ...process.env, GH_PROMPT_DISABLED: '1' } },
-  ), { retryTimeouts: true, timeoutMs, ...retryOptions })
-  let payload
-  try {
-    payload = JSON.parse(response.stdout)
-  } catch (error) {
-    throw new DeliveryError('invalid_check_response', `Cannot parse GitHub check-runs response: ${error.message}`)
-  }
-  if (!Array.isArray(payload?.check_runs)) {
-    throw new DeliveryError('invalid_check_response', 'GitHub check-runs response did not contain check_runs')
-  }
-  return payload.check_runs
-}
-
-export async function waitForRequiredChecks({
-  repository,
-  commitSha,
-  timeoutMs = DEFAULT_CI_EVIDENCE_TIMEOUT_MS,
-  requestTimeoutMs = DEFAULT_FETCH_TIMEOUT_MS,
-  pollIntervalMs = DEFAULT_CI_POLL_INTERVAL_MS,
-  requiredNames = REQUIRED_MERGED_CHECKS,
-  successOnly = [],
-  advisory = [],
-  listCheckRuns = listCommitCheckRuns,
-  nowMs = () => Date.now(),
-  sleep = (durationMs) => new Promise((resolve) => setTimeout(resolve, durationMs)),
-} = {}) {
-  if (!Number.isFinite(timeoutMs) || timeoutMs <= 0 || !Number.isFinite(pollIntervalMs) || pollIntervalMs <= 0) {
-    throw new DeliveryError('invalid_ci_timeout', 'CI evidence timeout and poll interval must be positive')
-  }
-  const deadline = nowMs() + timeoutMs
-  while (true) {
-    const checkRuns = await listCheckRuns({ repository, commitSha, timeoutMs: requestTimeoutMs })
-    const evaluation = evaluateRequiredChecks(checkRuns, requiredNames, { successOnly, advisory })
-    if (evaluation.state === 'passed') return evaluation
-    if (evaluation.state === 'failed') {
-      const reasons = evaluation.failed.map((check) => check.rejection ?? `${check.name}=${check.conclusion}`).join('; ')
-      throw new DeliveryError('required_checks_failed', `Required checks failed for ${commitSha}: ${reasons}`, evaluation)
-    }
-    const remainingMs = deadline - nowMs()
-    if (remainingMs <= 0) {
-      throw new DeliveryError(
-        'required_checks_timeout',
-        `Required checks did not complete for ${commitSha} within ${timeoutMs}ms`,
-        evaluation,
-      )
-    }
-    await sleep(Math.min(pollIntervalMs, remainingMs))
-  }
+  return mainPushChecks(commitSha, async (route) => {
+    const response = await retryTransient(() => runCommand(
+      'gh',
+      ['api', '--method', 'GET', '-H', 'Accept: application/vnd.github+json', `/repos/${repository}/${route}`],
+      { timeoutMs, env: { ...process.env, GH_PROMPT_DISABLED: '1' } },
+    ), { retryTimeouts: true, timeoutMs, ...retryOptions })
+    return JSON.parse(response.stdout)
+  }).catch((error) => {
+    if (error instanceof DeliveryError) throw error
+    throw new DeliveryError('invalid_check_response', `Invalid GitHub check-runs response: ${error.message}`)
+  })
 }
 
 function receiptPathFor(state, commitSha = state.expectedSha || state.headCommit) {
@@ -464,12 +285,9 @@ function receiptPathFor(state, commitSha = state.expectedSha || state.headCommit
 }
 
 function readReceipt(receiptPath) {
-  if (!fs.existsSync(receiptPath)) return null
+  if (!fs.existsSync(receiptPath)) return undefined
   try {
-    const receipt = JSON.parse(fs.readFileSync(receiptPath, 'utf8'))
-    return receipt?.schemaVersion === 3 && receipt?.kind === 'exact-sha-ci-evidence' && Array.isArray(receipt.checks)
-      ? receipt
-      : null
+    return JSON.parse(fs.readFileSync(receiptPath, 'utf8'))
   } catch (error) {
     throw new DeliveryError('invalid_receipt', `Cannot read validation receipt ${receiptPath}: ${error.message}`, {
       receiptPath,
@@ -540,54 +358,28 @@ export async function verifyMergedDelivery({
   listCheckRuns = listCommitCheckRuns,
   sleep,
 } = {}) {
-  await fetchRemote({ cwd, remote, base, timeoutMs })
-  const state = assertMergedState(inspectDeliveryState({ cwd, remote, base }), { expectedSha, cwd })
+  const refresh = async () => {
+    await fetchRemote({ cwd, remote, base, timeoutMs })
+    const state = assertMergedState(inspectDeliveryState({ cwd, remote, base }), { expectedSha, cwd })
+    firstParentRange(cwd, expectedSha, state.remoteCommit)
+    return state
+  }
+  let state = await refresh()
   const receiptPath = receiptPathFor(state, expectedSha)
-  const requirement = mergedCheckRequirement({ cwd, commitSha: expectedSha })
+  const resolvedRepository = repository || parseGitHubRepository(gitOutput(cwd, ['remote', 'get-url', remote]))
   const existing = readReceipt(receiptPath)
-  if (
-    existing &&
-    existing.commitSha === expectedSha &&
-    existing.tip === state.remoteCommit &&
-    existing.relation === state.verificationRelation &&
-    existing.treeSha === gitOutput(cwd, ['rev-parse', `${expectedSha}^{tree}`]) &&
-    evaluateRequiredChecks(existing.checks, requirement.names, { successOnly: requirement.successOnly }).state === 'passed'
-  ) {
+  if (existing !== undefined) {
+    validateReceipt(existing, { cwd, state, repository: resolvedRepository })
     return { state, receiptPath, receipt: existing, reused: true }
   }
 
   const evidenceLock = acquireEvidenceLock(receiptPath, now().toISOString())
   try {
-    const resolvedRepository = repository || parseGitHubRepository(gitOutput(cwd, ['remote', 'get-url', remote]))
-    const evidence = await waitForRequiredChecks({
-      repository: resolvedRepository,
-      commitSha: expectedSha,
-      timeoutMs: ciTimeoutMs,
-      requestTimeoutMs: timeoutMs,
-      pollIntervalMs,
-      requiredNames: requirement.names,
-      successOnly: requirement.successOnly,
-      advisory: requirement.advisory,
-      listCheckRuns,
-      ...(sleep ? { sleep } : {}),
+    const receipt = await collectEvidence({
+      cwd, state, repository: resolvedRepository, ciTimeoutMs, pollIntervalMs, now, sleep,
+      refresh: async () => (state = await refresh()),
+      checksAt: (commitSha) => listCheckRuns({ repository: resolvedRepository, commitSha, timeoutMs }),
     })
-    const receipt = {
-      schemaVersion: 3,
-      kind: 'exact-sha-ci-evidence',
-      commitSha: expectedSha,
-      treeSha: gitOutput(cwd, ['rev-parse', `${expectedSha}^{tree}`]),
-      remoteRef: state.remoteRef,
-      tip: state.remoteCommit,
-      relation: state.verificationRelation,
-      repository: resolvedRepository,
-      observedAt: now().toISOString(),
-      requiredChecks: requirement.names,
-      coreSmoke: requirement.coreSmoke.required
-        // advisory 抄结论不判红：红了也发收据，但收据上看得见它红过（2026-09-22 用户拍板，升阻断条件见方案）。
-        ? { required: true, checks: requirement.successOnly, advisory: evidence.advisoryChecks ?? [] }
-        : { required: false, reason: requirement.coreSmoke.reason },
-      checks: evidence.checks,
-    }
     writeReceipt(receiptPath, receipt)
     return { state, receiptPath, receipt, reused: false }
   } finally {

@@ -6,7 +6,7 @@
 > context/: 精修「选中才出」的属性卡（ContextCard，显隐由 store.selection derive）与按需面板的 Esc 归属件，见 context/CLAUDE.md
 > CreationModeContext.ts: 角色放置 / 画框两个创建模式的注入接缝；hook 只在 DirectorEditor 调一次（视口要指针路由与 ghost ref、顶栏「＋添加」要发起），避免两份互不知情的模式状态
 > EditorSplit.tsx: 两栏可拖分栏（横/纵），比例持久到 localStorage（nomi:director:split:*），指针捕获 + 方向键/Home/End
-> Popover.tsx: 锚定浮层原语（上 / 下 / 右三向）：BodyPortal + 按触发器矩形 fixed 定位（分栏各自是层叠上下文，挂在触发器里会被兄弟面板盖住）、z 走 NOMI_OVERLAY_Z_INDEX.popover、外点（触发器 / 面板都算内）关闭、捕获期 Esc、data-nomi-escape-layer 让编辑器 Esc 让路 + PopoverItem
+> Popover.tsx: 上 / 下 / 右锚定浮层与 PopoverItem。FloatingPortal + fixed 脱离分栏裁切，层级走 NOMI_OVERLAY_Z_INDEX.popover。FloatingTree + useDismiss 逐层处理外点和 Esc，data-nomi-escape-layer 让编辑器让路，页格隐藏时停用。
 > usePanoramaImport.tsx: 720 全景导入流程：类型 / 80MB 校验 → 读尺寸（非 2:1 软警告）→ object URL 先预览 → 资产桥落盘换托管 url → 无桌面运行时退回 data URL 并提示临时（反馈就地，hook 自带 status 条）
 > panoramaImport.ts: 720 全景导入校验常量（80MB 上限、2:1 ±3% 标准比例判定；切换门从 V1 入籍）
 > imageFile.ts: 读图片尺寸 / 文件转 data URL（全景导入与资产库上传共用）

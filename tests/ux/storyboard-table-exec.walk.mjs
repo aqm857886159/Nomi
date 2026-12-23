@@ -194,12 +194,14 @@ try {
   await expectVisible(win.getByRole('button', { name: '新图重跑' }), '缺「新图重跑」按钮')
   await snap('01-table-all-states.png')
 
-  // ── 2. footer：进度 + 排除原因 + 批量计数（F2 同一份 derive）──
-  const footerText = await win.locator('[data-storyboard-progress="true"]').textContent()
-  if (!/已生成 3\/8 镜/.test(footerText || '')) failures.push(`footer 进度应为 已生成 3/8 镜，实为「${footerText}」`)
-  if (/在等参考卡/.test(footerText || '')) failures.push(`footer 不应再有「在等参考卡」：「${footerText}」`)
-  if (!/1 缺参考/.test(footerText || '')) failures.push(`footer 缺「1 缺参考」：「${footerText}」`)
-  if (!/1 已定稿/.test(footerText || '')) failures.push(`footer 缺「1 已定稿」：「${footerText}」`)
+  // ── 2. 完成数含已定稿，失败可重试。左侧只显示不进批量的原因。──
+  const footer = win.locator('[data-storyboard-plan-footer="true"]')
+  const counts = footer.locator('[data-batch-counts]')
+  const exclusions = footer.locator('[data-storyboard-progress="true"]')
+  await expectVisible(counts, '批量结果应在生成剩余旁可见')
+  await expectText(counts, '已完成 3 · 失败 1', '已完成应包含镜 7 的定稿')
+  await expectVisible(exclusions, '缺参考与已定稿应有排除说明')
+  await expectText(exclusions, '1 缺参考，1 已定稿（不进批量）', '排除说明只列不进批量的原因')
   await expectText(win.locator('[data-storyboard-batch="true"]'), /生成剩余/, '批量按钮文案不是「生成剩余」')
   await expect(win.locator('[data-storyboard-batch="true"]'), '有 4 镜可跑（ready×3+failed）时批量钮应可点').toBeEnabled()
 
@@ -237,8 +239,8 @@ try {
   await snap('05-hover-actbar.png')
   await clickOrFail(rowMenu6.getByRole('button', { name: /定稿/ }), '点行菜单定稿镜 6')
   await expect(frame(6)).toHaveAttribute('data-storyboard-frame', 'locked', { timeout: stationTimeout() })
-  const footerAfterLock = await win.locator('[data-storyboard-progress="true"]').textContent()
-  if (!/2 已定稿/.test(footerAfterLock || '')) failures.push(`定稿镜 6 后 footer 应显 2 已定稿，实为「${footerAfterLock}」`)
+  await expectText(exclusions, '1 缺参考，2 已定稿（不进批量）', '定稿镜 6 后应有两镜已定稿')
+  await expectText(counts, '已完成 3 · 失败 1', '定稿不应重复统计已完成的镜头')
   await snap('06-locked-shot6.png')
   await clickOrFail(rowVisible(6).locator('[data-storyboard-row-menu-trigger="6"]'), '再次打开镜 6 行菜单解锁')
   await clickOrFail(rowMenu6.getByRole('button', { name: /定稿/ }), '解锁镜 6 复原')
@@ -263,8 +265,8 @@ try {
   if (shot4Post.image || (Array.isArray(shot4Post.image_urls) && shot4Post.image_urls.length > 0) || (Array.isArray(shot4Post.extra_body?.image) && shot4Post.extra_body.image.length > 0)) {
     failures.push(`镜 4 无可见参考（仅遗留 anchorIds），出站请求体不应带参考图：${JSON.stringify(shot4Post)}`)
   }
-  const footerAfterRun = await win.locator('[data-storyboard-progress="true"]').textContent()
-  if (!/已生成 4\/8 镜/.test(footerAfterRun || '')) failures.push(`镜 4 真跑后 footer 应为 4/8，实为「${footerAfterRun}」`)
+  await expectText(counts, '已完成 4 · 失败 1', '镜 4 生成后应有四镜完成')
+  await expectText(exclusions, '1 缺参考，1 已定稿（不进批量）', '镜 4 生成不改变其他镜头的排除原因')
   await snap('09-row-generated.png')
 
   // ── 8. 真缺必填槽（镜 3 edit 无输入图）：按钮置灰 + 快捷键试触不得出站 ──

@@ -10,10 +10,10 @@ import type { LookAtBodyPart, LookAtClip, Vec3 } from './directorTypes'
 import { FRAME_EPSILON } from './timeGrid'
 import { lookAtAngles, signedDeg } from './vec3'
 
-export const LOOK_AT_PITCH_LIMIT = 60
+const LOOK_AT_PITCH_LIMIT = 60
 // 超过限幅角后再 40° 内平滑衰减到 0（不要硬切）
-export const LOOK_AT_FALLOFF_DEG = 40
-export const LOOK_AT_SHARES = { neck: 0.15, spine: 0.3, head: 0.55 } as const
+const LOOK_AT_FALLOFF_DEG = 40
+const LOOK_AT_SHARES = { neck: 0.15, spine: 0.3, head: 0.55 } as const
 
 const clamp01 = (value: number): number => Math.max(0, Math.min(1, value))
 const smoothstep = (edge0: number, edge1: number, value: number): number => {

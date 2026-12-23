@@ -57,14 +57,15 @@ export function AiAssistedOnboardingCard({
 
   const clientKey = host === 'other' ? null : ASSISTED_ONBOARDING_CLIENT_KEYS[host]
   const hostLabel = clientKey ? ASSISTANT_CLIENT_LABEL[clientKey] : t('onboardingProviders.assistedOnboarding.otherHost')
-  const mcpSnippet = host === 'other' && info ? genericMcpSnippet(info.server) : null
+  const server = host === 'other' && info?.tokenReady ? info.server : null
+  const mcpSnippet = server && genericMcpSnippet(server)
   const prompt = t('onboardingProviders.assistedOnboarding.promptBody')
   const headings = {
     prompt: t('onboardingProviders.assistedOnboarding.sections.prompt'),
     skill: t('onboardingProviders.assistedOnboarding.sections.skill'),
     mcp: t('onboardingProviders.assistedOnboarding.sections.mcp'),
   }
-  const clipboardText = buildAssistedOnboardingClipboard({ host, prompt, headings, mcpSnippet })
+  const clipboardText = buildAssistedOnboardingClipboard({ host, prompt, headings, server })
 
   // 切宿主 = 换了要复制的东西，「已复制 ✓」立刻失效（否则那颗勾在说谎）。
   React.useEffect(() => {
@@ -155,6 +156,9 @@ export function AiAssistedOnboardingCard({
             </div>
           ) : null}
 
+          {mcpSnippet ? (
+            <div className="text-caption leading-relaxed text-nomi-ink-60">{t('onboardingProviders.assistedOnboarding.mcpNote')}</div>
+          ) : null}
           <button
             type="button"
             data-assisted-onboarding-copy={copied ? 'copied' : 'idle'}
@@ -242,9 +246,6 @@ export function AiAssistedOnboardingCard({
               {mcpSnippet ? (
                 <div className="border-t border-nomi-line-soft pt-2">
                   <div className="text-micro font-semibold text-nomi-ink-60">{headings.mcp}</div>
-                  <div className="mt-0.5 text-micro leading-snug text-nomi-ink-40">
-                    {t('onboardingProviders.assistedOnboarding.mcpNote')}
-                  </div>
                   <pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-words font-mono text-micro leading-relaxed text-nomi-ink-80">{mcpSnippet}</pre>
                 </div>
               ) : null}

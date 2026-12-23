@@ -99,7 +99,7 @@ function candidate(modelId = "img-model", parameters: Record<string, unknown> = 
 }
 
 /** 画布上的一个节点（渲染层替身的那一份）：一镜要发什么只住在这里——卡上摘要读它、交的时候也读它。 */
-export type FakeNode = {
+type FakeNode = {
   nodeId: string;
   runId: string;
   shotId: string;
@@ -372,7 +372,7 @@ export function spendWorld(options: SpendWorldOptions = {}) {
   }));
   const runFacts = residentRunFacts(owner);
   /** 模型那一侧真正用的传输（和常驻工厂同一份依赖：读写 Run 的三件来自 `residentRunFacts`，代答交给同一台画布交接）。 */
-  const transport = (mode?: ProjectAgentApprovalPolicy["mode"]) => createPiGenerationTransportAdapter(
+  const transport = (mode?: ProjectAgentApprovalPolicy["mode"], readRun = runFacts.readRun) => createPiGenerationTransportAdapter(
     { projectId: PROJECT_ID, immutableProjectUuid: "uuid-1", projectGeneration: 1 },
     {
       planning: handler,
@@ -380,6 +380,7 @@ export function spendWorld(options: SpendWorldOptions = {}) {
       leaseFor: () => lease,
       ...(mode ? { approvalPolicy: () => ({ mode }) } : {}),
       ...runFacts,
+      readRun,
       draftLanding: canvasLanding.draftLandingOutcome,
       handOverToCanvas: handOver,
     },
@@ -503,4 +504,4 @@ export function resetSpendFixture() {
   clock = NOW_BASE;
 }
 export function advanceClock(milliseconds: number) { clock += milliseconds; }
-export { PROJECT_ID, OPERATION_ID, CANDIDATE_ID, VENDOR, registry, lease, now, candidate };
+export { PROJECT_ID, OPERATION_ID, VENDOR, registry, lease, now, candidate };

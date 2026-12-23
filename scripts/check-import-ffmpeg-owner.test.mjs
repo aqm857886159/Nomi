@@ -25,12 +25,11 @@ export const FFMPEG_PROCESS_OWNER = 'electron/export/mediaProbe.ts'
 
 /**
  * 冻结基线：2026-10-27 还在直接起 ffmpeg / ffprobe 的旧门（导入转码已迁走、不在这里）。只减不增，0.25 分批迁到 runBoundedProcess。
- * 前 8 个是方向检查点名的；后 3 个是这份扫描在同一天的真实源码树上找出来、当时清单漏掉的存量。
+ * 除方向检查点名的旧门外，还包括当天扫描真实源码树时清单漏掉的存量。
  */
 export const DIRECT_FFMPEG_LAUNCH_BASELINE = Object.freeze([
   'electron/export/ffmpegRunner.ts',
   'electron/localSpeech/localSpeechTranscribe.ts',
-  'electron/review/technicalCheck.ts',
   'electron/video/detectShotCuts.ts',
   'electron/video/extractAudioTrack.ts',
   'electron/video/extractVideoFrame.ts',

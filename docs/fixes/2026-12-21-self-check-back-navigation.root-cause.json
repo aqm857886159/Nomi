@@ -1,0 +1,241 @@
+{
+  "schema_version": 3,
+  "context": {
+    "kind": "runtime-stale",
+    "evidence": "自检完成后面板仍持有 ready_to_certify 的旧版本，且确认和退役没有通知列表订阅者移除已处理请求。"
+  },
+  "id": "2026-12-21-self-check-back-navigation",
+  "problem_type": "持久接入请求占用设置页后缺少可恢复的返回路径",
+  "symptom": "外部 PR #2177 反馈本地 ComfyUI 自检失败后无法回到工作流修改设置，重新进入模型首页仍显示同一张自检单。",
+  "direct_cause": "自检单独渲染且仅成功时确认请求。失败投影未替换旧会话，开始按钮仍可提交旧版本。队列删除后没有通知订阅者，抽屉也没有保存工作流来源。",
+  "class_root": "抽屉分支可以绕过带返回动作的页面宿主。原 manualCertificationBoundary.test.ts 只检查导入交接，未要求在加载失败和自检失败时也能结束本次交接并返回设置。",
+  "affected_population": [
+    "修改已有 ComfyUI 工作流的创作者，包括多实例同名工作流",
+    "从新导入、模板、预设或外部请求进入自检的用户",
+    "读取交接队列的设置抽屉、AI 接入区域和全局通知"
+  ],
+  "scope_paths": [
+    "src/ui/onboarding/ModelSettingsPageSurface.tsx",
+    "src/ui/onboarding/IntegrationSelfCheckPanel.tsx",
+    "src/ui/onboarding/modelSettingsNavigation.ts",
+    "src/ui/onboarding/OnboardingDrawer.tsx",
+    "src/ui/onboarding/ComfyuiLocalCard.tsx",
+    "src/ui/onboarding/workflowPage/ComfyuiWorkflowSettingsPage.tsx",
+    "electron/integrationCertification/handoffQueue.ts",
+    "src/i18n/locales/modelSetup.ts",
+    "src/ui/onboarding/useOnboardingDrawerCatalog.ts",
+    "src/workbench/capability/useIntegrationSelfCheckNotice.ts"
+  ],
+  "entry_points": [
+    "工作流编辑保存、导入、模板与预设经 integrationSessionPrepareComfy 进入 verification",
+    "模型首页加载持久交接单，包括没有内存来源的外部请求",
+    "页头和页脚返回，及主进程按请求确认或按会话退役"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "持久交接单、会话阶段、抽屉路由与工作流身份由 Nomi 自有 IPC 和页面定义，第三方文档无法决定这些语义。",
+  "invariants": [
+    "创作者在就绪时可启动自检。失败后能看到原因，不能再次提交旧版本，能从页头或页脚一次返回修改设置。读取失败也可返回。",
+    "返回仅确认当前请求，已被移除也可离开。确认异常时留在原页显示错误并可重试，不触发导入或认证。",
+    "优先返回来源实例和已有工作流，无来源时按模型和地址定位，无可用目标则返回首页。",
+    "队列每次持久变更通知订阅者一次，空操作不通知。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/ui/onboarding/ModelSettingsPageSurface.tsx",
+    "tests": [
+      "src/ui/onboarding/IntegrationSelfCheckPanel.test.tsx",
+      "src/ui/onboarding/onboardingDrawerExitContract.test.ts"
+    ]
+  },
+  "detected_by": "user",
+  "recurrence_check_on": "2026-12-28",
+  "doors": [
+    {
+      "kind": "write",
+      "path": "src/ui/onboarding/IntegrationSelfCheckPanel.tsx",
+      "symbol": "integrationHandoffAck"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/AiAssistedOnboardingSection.tsx",
+      "symbol": "integrationHandoffList"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/useOnboardingDrawerCatalog.ts",
+      "symbol": "integrationHandoffList"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/capability/useIntegrationSelfCheckNotice.ts",
+      "symbol": "integrationHandoffList"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/CustomCallEditor.tsx",
+      "symbol": "ModelSettingsPageSurface"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/IntegrationSelfCheckPanel.tsx",
+      "symbol": "ModelSettingsPageSurface"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/KnownVendorKeyConnectPage.tsx",
+      "symbol": "ModelSettingsPageSurface"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/OnboardingWizard.tsx",
+      "symbol": "ModelSettingsPageSurface"
+    }
+  ],
+  "door_reduction": {
+    "before": 8,
+    "after": 8,
+    "why_not": "面板负责确认本次请求。抽屉选取待处理页，AI 接入区识别外部发起方，全局提示通知尚未打开设置的用户，三者各自重读持久队列。自定义脚本、平台密钥、接入向导和自检各有不同内容和退出语义，共用同一页壳提供返回入口，不能合并业务页面。"
+  },
+  "generality_proof": "同一页壳和同一返回处理覆盖两处按钮。抽屉以请求 ID 清理交接，以来源、模型和规范化地址恢复路由。主进程在持久化后统一广播，使三个读者都能重读。动态枚举抽屉返回分支，逐组件核对退出回调和页壳。",
+  "shared_boundaries": [
+    {
+      "path": "src/ui/onboarding/ModelSettingsPageSurface.tsx",
+      "symbol": "ModelSettingsPageSurface",
+      "responsibility": "统一设置页头、返回按钮和忙碌状态。"
+    },
+    {
+      "path": "src/ui/onboarding/IntegrationSelfCheckPanel.tsx",
+      "symbol": "IntegrationSelfCheckPanel",
+      "responsibility": "两个出口共用确认逻辑，允许无会话退出，按最新阶段控制开始。"
+    },
+    {
+      "path": "src/ui/onboarding/modelSettingsNavigation.ts",
+      "symbol": "resolveSelfCheckBackNavigation",
+      "responsibility": "统一计算连接与工作流目标或回到首页。"
+    },
+    {
+      "path": "electron/integrationCertification/handoffQueue.ts",
+      "symbol": "notifyHandoffSubscribers",
+      "responsibility": "仅在队列内容持久变更后广播。"
+    },
+    {
+      "path": "src/ui/onboarding/useOnboardingDrawerCatalog.ts",
+      "symbol": "useIntegrationHandoffs",
+      "responsibility": "统一抽屉的队列读取、订阅和轮询。确认后的新读取使先前的请求失效，防止旧列表覆盖退出结果。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/ui/onboarding/workflowPage/ComfyuiWorkflowSettingsPage.tsx",
+      "entry_point": "ComfyuiWorkflowSettingsPage",
+      "disposition": "enforced",
+      "evidence": "保存时传出选中模型，抽屉保留连接来源并在返回时重开工作流。"
+    },
+    {
+      "path": "src/ui/onboarding/ComfyuiWorkflowImportPanel.tsx",
+      "entry_point": "ComfyuiWorkflowImportPanel",
+      "disposition": "enforced",
+      "evidence": "新导入不带模型，沿实例卡回调保留连接。"
+    },
+    {
+      "path": "src/ui/onboarding/ComfyuiTemplateLibrary.tsx",
+      "entry_point": "ComfyuiTemplateLibrary",
+      "disposition": "enforced",
+      "evidence": "模板准备完成后调用同一实例回调，无需已有模型。"
+    },
+    {
+      "path": "src/ui/onboarding/ComfyuiPresetSection.tsx",
+      "entry_point": "ComfyuiPresetSection",
+      "disposition": "enforced",
+      "evidence": "预设也从实例卡进入同一自检页面。"
+    },
+    {
+      "path": "src/ui/onboarding/OnboardingDrawer.tsx",
+      "entry_point": "OnboardingDrawer",
+      "disposition": "enforced",
+      "evidence": "重启后无内存来源的请求按会话地址和模型定位，未知来源回首页。"
+    },
+    {
+      "path": "electron/integrationCertification/handoffQueue.ts",
+      "entry_point": "retireIntegrationHandoffs",
+      "disposition": "enforced",
+      "evidence": "旧案中凭据经另一客户端写入后需退役交接单，按会话和目标删除也经统一广播。"
+    },
+    {
+      "path": "src/ui/onboarding/useOnboardingDrawerCatalog.ts",
+      "entry_point": "useOnboardingCatalogActions",
+      "disposition": "not-affected",
+      "evidence": "为保持抽屉体积低于上限移出已有的目录写入回调。删除、启停和类型修改不读写交接单，返回也不调用这些操作。"
+    },
+    {
+      "path": "src/workbench/capability/useIntegrationSelfCheckNotice.ts",
+      "entry_point": "useIntegrationSelfCheckNotice",
+      "disposition": "enforced",
+      "evidence": "收到确认/退役广播后，队列中已消失的 verification 请求同步经 notify(status) 移除对应背景通知，避免残留僵尸提示。"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "每个持久请求都能在失败后被一秒轮询重新选中，其他页面也能绕过返回入口。",
+    "same_class_scan": [
+      "door-map.mjs 分别核对 integrationHandoffAck、integrationHandoffList、ModelSettingsPageSurface，追踪 preload 订阅和三个列表消费者。",
+      "检索 integrationSessionPrepareComfy 与 onVerificationRequested，核对编辑、导入、模板与预设四个生产入口。",
+      "逐个检查 OnboardingDrawer 的直接返回、对话框、连接工作区和恢复分支，包括二次导出的页面。",
+      "用 React 渲染器重放自检失败和读取异常，让确认前的轮询晚于清空队列的订阅刷新返回，断言旧请求不会重现。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "src/ui/onboarding/ModelSettingsPageSurface.tsx",
+    "invariant": "自检与其他设置子页共享必传返回动作的页壳，自检两个出口均等待同一次确认流程。",
+    "failure_mode": "加载失败不锁返回，失败阶段不再允许开始；确认抛错时保留页面并提示重试。",
+    "exception_policy": "none",
+    "strategy": "删除独立自检容器，复用页壳和连接导航。队列增删通过同一广播函数更新所有订阅者。2026-12-28 复查六份回归测试和逃逸记录，预期无缺失退出的非首页分支、无同请求重入报告，任一复发即重开。",
+    "artifacts": [
+      "src/ui/onboarding/ModelSettingsPageSurface.tsx",
+      "src/ui/onboarding/IntegrationSelfCheckPanel.tsx",
+      "src/ui/onboarding/modelSettingsNavigation.ts",
+      "src/ui/onboarding/OnboardingDrawer.tsx",
+      "src/ui/onboarding/ComfyuiLocalCard.tsx",
+      "src/ui/onboarding/workflowPage/ComfyuiWorkflowSettingsPage.tsx",
+      "electron/integrationCertification/handoffQueue.ts",
+      "src/ui/onboarding/useOnboardingDrawerCatalog.ts",
+      "src/workbench/capability/useIntegrationSelfCheckNotice.ts"
+    ]
+  },
+  "regression_tests": [
+    "src/ui/onboarding/IntegrationSelfCheckPanel.test.tsx",
+    "src/ui/onboarding/onboardingDrawerExitContract.test.ts",
+    "src/ui/onboarding/modelSettingsNavigation.test.ts",
+    "src/ui/onboarding/manualCertificationBoundary.test.ts",
+    "electron/integrationCertification/handoffQueue.test.ts",
+    "src/workbench/capability/useIntegrationSelfCheckNotice.test.tsx"
+  ],
+  "class_regression_tests": [
+    "src/ui/onboarding/IntegrationSelfCheckPanel.test.tsx",
+    "src/ui/onboarding/onboardingDrawerExitContract.test.ts",
+    "src/ui/onboarding/modelSettingsNavigation.test.ts",
+    "src/ui/onboarding/manualCertificationBoundary.test.ts",
+    "electron/integrationCertification/handoffQueue.test.ts",
+    "src/workbench/capability/useIntegrationSelfCheckNotice.test.tsx"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "src/ui/onboarding/IntegrationSelfCheckPanel.tsx"
+    ],
+    "rationale": "独立自检 section 和只根据会话存在决定是否开始的旧路径一起删除。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "复用仓库现有页壳、React 状态、TypeScript 语法树与 IPC，不改变任何外部依赖契约。",
+    "exit_criteria": []
+  },
+  "migration": "持久队列格式不变。旧交接单缺少来源时使用会话模型和地址，无法定位则回首页。连接路由新增字段可选，旧调用无需迁移。",
+  "residual_risks": [
+    "真实 Electron 宿主上的本地 ComfyUI 失败、跨窗口通知、双语布局和工作流重新打开仍需协调方走查。",
+    "多个实例模型和地址完全相同且没有来源时，仅能按目录顺序选择首个匹配项。"
+  ]
+}

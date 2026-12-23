@@ -9,6 +9,7 @@ import { NodeEffectRecommendations } from './NodeEffectRecommendations'
 import { NodePromptToolIconButton } from './NodePromptToolCluster'
 import { usePromptLibrary } from '../../promptLibrary/usePromptLibrary'
 import { useUserPrompts } from '../../promptLibrary/useUserPrompts'
+import { promptRow } from '../../assets/promptSlashRows'
 import { promptDisplayTitle } from '../../promptLibrary/promptDisplay'
 import { filterPrompts, type LibraryPrompt } from '../../api/promptLibraryApi'
 import { isBuiltinPromptSourceId } from '../../../../electron/shared/contracts/promptLibrary'
@@ -18,7 +19,7 @@ const STARTER_EFFECTS = ['effect-character-three-view', 'effect-scene-three-view
 
 export function useNodeEffectChips({ enabled, empty, kind, onSelect }: {
   enabled: boolean; empty: boolean; kind: string; onSelect: (item: LibraryPrompt) => void
-}): { recommendations: JSX.Element; more: JSX.Element } {
+}): { compatible: LibraryPrompt[]; recommendations: JSX.Element; more: JSX.Element } {
   const { t, i18n } = useTranslation()
   const library = usePromptLibrary(enabled)
   const user = useUserPrompts(enabled)
@@ -33,14 +34,10 @@ export function useNodeEffectChips({ enabled, empty, kind, onSelect }: {
     t('libraries.layout.segment.builtin'),
     t('libraries.layout.segment.public'),
   ]
-  const rows = filterPrompts(compatible, 'all', query).map(item => ({
-    id: item.id, name: promptDisplayTitle(item), desc: item.prompt,
-    section: item.origin === 'user' ? categories[1] : isBuiltinPromptSourceId(item.sourceId) ? categories[2] : categories[3],
+  const rows = open ? filterPrompts(compatible, 'all', query).map(item => ({
+    ...promptRow(item, item.origin === 'user' ? categories[1] : isBuiltinPromptSourceId(item.sourceId) ? categories[2] : categories[3]),
     group: libraryGroup(item, i18n.language),
-    ...(item.mediaType === 'image' && item.mediaUrl ? { cover: item.mediaUrl } : {}),
-    preview: item.mediaUrl ? { url: item.mediaUrl, type: item.mediaType } : undefined,
-    illustration: item.curation?.preview?.provenance === 'illustration',
-  }))
+  })) : []
   const loading = library.loading || user.loading
   const failed = Boolean(library.error || user.error)
   // 还焦点归 AnchoredPopover（Esc / 选一项还给触发钮，因点外面关闭不还），这里不自己塞回去。
@@ -88,5 +85,5 @@ export function useNodeEffectChips({ enabled, empty, kind, onSelect }: {
       </div>
     </AnchoredPopover> : null}
   </>
-  return { recommendations, more }
+  return { compatible, recommendations, more }
 }

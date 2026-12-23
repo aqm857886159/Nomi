@@ -18,7 +18,7 @@ export type McpClientProfile = {
   sourceName?: string
 }
 // 状态/诊断词表的唯一 owner 是中立契约层 electron/shared/mcpConnectionContract.ts（主进程与渲染层同源）。
-import type { McpClientUsage, McpConfigState, McpVerifyReason } from '../../electron/shared/mcpConnectionContract'
+import type { McpClientUsage, McpConfigState, McpOnboarding, McpVerifyReason } from '../../electron/shared/mcpConnectionContract'
 export type { McpClientUsage, McpConfigState, McpVerifyReason }
 
 export type McpClientInfo = {
@@ -60,6 +60,7 @@ export type McpMigrationResult =
 export type McpInfo = {
   tokenReady: boolean
   rpcRunning: boolean
+  onboarding?: McpOnboarding
   server: { command: string; args: string[]; env?: Record<string, string> }
   trustedHosts: string[]
   clients: Record<McpClientKey, McpClientInfo>

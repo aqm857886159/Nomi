@@ -49,7 +49,9 @@ type ComfyuiLocalCardProps = {
   onChanged: () => void
   /** Navigate to the trusted verification handoff after a canonical workflow
    * integration session is prepared. */
-  onVerificationRequested?: () => void
+  onVerificationRequested?: (modelKey?: string) => void
+  initialWorkflowModelKey?: string
+  initialWorkflowRequestId?: number
   onOpenDetails?: () => void
   detailMode?: boolean
 }
@@ -69,7 +71,10 @@ function hasWorkflowGraph(meta: unknown, mappings: ComfyuiLocalCardProps['mappin
   return Boolean(prompt && typeof prompt === 'object' && !Array.isArray(prompt))
 }
 
-export function ComfyuiLocalCard({ vendorKey, instanceName, enabled, baseUrl, models, mappings, onChanged, onVerificationRequested, onOpenDetails, detailMode = false }: ComfyuiLocalCardProps): JSX.Element | null {
+export function ComfyuiLocalCard({
+  vendorKey, instanceName, enabled, baseUrl, models, mappings, onChanged, onVerificationRequested,
+  initialWorkflowModelKey, initialWorkflowRequestId, onOpenDetails, detailMode = false,
+}: ComfyuiLocalCardProps): JSX.Element | null {
   const { t } = useTranslation()
   // 多实例：所有写操作都打到**这一台**（缺省第一台，存量调用零改动）。
   const key = vendorKey || COMFYUI_VENDOR_KEY
@@ -85,7 +90,10 @@ export function ComfyuiLocalCard({ vendorKey, instanceName, enabled, baseUrl, mo
   })
   const [editing, setEditing] = React.useState(false)
   // 打开「工作流设置」整页（'' = 只开页不预选某条）。整页是配置动作的唯一入口（2026-08-12 拍板）。
-  const [workflowPageKey, setWorkflowPageKey] = React.useState<string | null>(null)
+  const [workflowPageKey, setWorkflowPageKey] = React.useState<string | null>(initialWorkflowModelKey ?? null)
+  React.useEffect(() => {
+    if (initialWorkflowModelKey) setWorkflowPageKey(initialWorkflowModelKey)
+  }, [initialWorkflowModelKey, initialWorkflowRequestId])
   const [activeWorkflowActionKey, setActiveWorkflowActionKey] = React.useState<string | null>(null)
   const [addrDraft, setAddrDraft] = React.useState(baseUrl || 'http://127.0.0.1:8188')
   const shownAddr = baseUrl || 'http://127.0.0.1:8188'

@@ -45,10 +45,10 @@ export function makeShotVerifyDeps(projectIdInput?: string): ShotVerifyDeps {
   return {
     extractFrame: async (videoUrl: string): Promise<string> => {
       const extract = getDesktopBridge()?.video?.extractFrame
-      if (!extract) throw new Error('当前环境不支持抽帧(需桌面端)')
+      if (!extract) throw new Error('Frame extraction requires the desktop app.')
       const result = await extract({ videoUrl, which: 'first', projectId })
       const url = result?.url
-      if (!url) throw new Error('抽帧未返回 URL')
+      if (!url) throw new Error('Frame extraction returned no URL.')
       return url
     },
     judge: async (prompt: string, frameImageUrl: string): Promise<string> => {

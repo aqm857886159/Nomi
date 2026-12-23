@@ -169,13 +169,8 @@ describe("canvas.read MCP capability projection", () => {
   });
 
   it("registers only the explicitly project-session-authorized canvas.read adapter", () => {
-    // 9，不是 10：nomi_canvas_plan 于 2026-09-05 退役（与 nomi_canvas_edit 在 tools/list 里字节级相同）。
-    // 11 = 9 + 接模型两口（model.onboarding.setup / .remove，2026-09-18 #754：手写的
-    // nomi_integration / nomi_integration_manage 同 commit 删掉，换成从动词声明派生的这两个）。
-    // 12 = 11 + 试跑（model.onboarding.try，2026-09-21）：它花钱，所以是自己一个契约而不是
-    // setup 的第五个 action——付费边界的判据全挂在契约的 effect 上。
-    // 13 = 12 + transcript.read（Slice 2B，2026-12-13：nomi_transcript_read）。
-    expect(MCP_CAPABILITY_RESOLVER.list()).toHaveLength(13);
+    // timeline.read is a target of nomi_read, not a separately registered adapter.
+    expect(MCP_CAPABILITY_RESOLVER.list()).toHaveLength(12);
     const [tool] = MCP_CAPABILITY_RESOLVER.list();
     expect(tool).toMatchObject({
       name: CANVAS_READ_CAPABILITY.aliases.mcp,
@@ -361,13 +356,21 @@ describe("canvas.read MCP wire requires a verified project session lease", () =>
     expect(requirements).not.toMatch(/nomi_timeline_edit|target=models|lease-a/);
     const readOnly = createMcpCapabilityResolver([CANVAS_READ_MCP_ADAPTER]);
     expect(readOnly.list()[0]!.presentResult(canonical).content).toHaveLength(1);
-    const timeline = MCP_CAPABILITY_RESOLVER.resolve("nomi_timeline_read")!.presentResult({
-      operation: "inspect_timeline_range", revision: "abc", startFrame: 0, endFrame: 1, tracks: [], textClips: [],
+    const range = { startFrame: 0, endFrame: 1 };
+    const snapshot = { operation: "inspect_timeline_range", revision: "abc", ...range, tracks: [], textClips: [] };
+    harness.invoke.mockResolvedValueOnce(snapshot);
+    const timeline = await harness.call(3, "tools/call", {
+      name: "nomi_read", arguments: { target: "timeline", leaseHandle: "lease-a", ...range },
     });
-    expect(timeline.content).toHaveLength(1);
-    expect(JSON.parse(timeline.content[0].text)).toEqual(timeline.structuredContent);
+    expect(harness.invoke).toHaveBeenCalledWith("timeline.read", {
+      leaseHandle: "lease-a", operation: "inspect_timeline_range", ...range,
+    }, expect.objectContaining({ call: expect.objectContaining({ tool: "nomi_read" }) }));
+    const projected = timeline.result as typeof payload;
+    expect(projected.content).toHaveLength(1);
+    expect(JSON.parse(projected.content[0]!.text)).toEqual(snapshot);
+    expect(projected.structuredContent).toEqual(snapshot);
     expect(MCP_CAPABILITY_RESOLVER.resolve("nomi_timeline_edit")!.description).toContain("preview requires plan");
-    expect(MCP_CAPABILITY_RESOLVER.resolve("nomi_timeline_read")!.description).toContain("frame alone");
+    expect(MCP_TOOL_RESOLVER.resolve("nomi_read")!.description).toContain("frame alone");
     const exportDescription = MCP_CAPABILITY_RESOLVER.resolve("nomi_export_job")!.description;
     expect(exportDescription).toMatch(/status.*verify/);
     expect(exportDescription).not.toMatch(/generation/i);

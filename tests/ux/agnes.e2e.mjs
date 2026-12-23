@@ -10,6 +10,7 @@
 // 真实请求可能计费：AGNES_E2E=1 或 AGNES_API_KEY 明确启用；不充值、不重提失败任务。
 // 用法：pnpm run build && NOMI_SPEND_OK=1 AGNES_API_KEY=sk-xxx node tests/ux/agnes.e2e.mjs
 //   可选 ONLY=t2i,edit,t2v,i2v 只跑指定用例。视频用 480p/3s 最省时。
+import { runQuotedTask } from './_runQuotedTask.mjs'
 import { launchNomiApp } from "./_launchApp.mjs";
 import { paidProviderKey } from "./_paidProviderKey.mjs";
 import fs from "node:fs";
@@ -101,10 +102,9 @@ try {
       c.extras.projectId = projectId;
       const nodeId = `agnes-e2e-${c.id}`;
       // 用户已授权真实测试；一次性令牌绑定 nodeId，不自动重新提交失败的生成任务。
-      const { grantId } = await win.evaluate((nid) => window.nomiDesktop.tasks.grantSpend({ nodeIds: [nid], maxAttemptsPerNode: 1 }), nodeId);
-      const initial = await win.evaluate(async (a) => {
-        return await window.nomiDesktop.tasks.run({ vendor: "agnes", request: { kind: a.kind, prompt: a.prompt, extras: { ...a.extras, nodeId: a.nodeId, grantId: a.grantId } } });
-      }, { ...c, nodeId, grantId });
+      const initial = await runQuotedTask({ app, win }, "agnes", {
+        kind: c.kind, prompt: c.prompt, extras: { ...c.extras, nodeId },
+      });
       if (!initial?.id) throw new Error(`无 taskId（createTask 被拒）：${JSON.stringify(initial)?.slice(0, 300)}`);
       console.log(`  ✓ createTask 接受，taskId=${initial.id} status=${initial.status}`);
 

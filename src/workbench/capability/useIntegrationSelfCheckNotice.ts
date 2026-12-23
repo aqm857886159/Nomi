@@ -36,6 +36,12 @@ export function useIntegrationSelfCheckNotice(): void {
       for (const requestId of [...announced]) {
         if (pending.some((entry) => entry.requestId === requestId)) continue
         announced.delete(requestId)
+        notify({
+          identity: `integration-confirm:${requestId}`,
+          reason: 'pending-confirmation',
+          level: 'status',
+          message: '',
+        })
       }
       for (const entry of pending) {
         if (announced.has(entry.requestId)) continue

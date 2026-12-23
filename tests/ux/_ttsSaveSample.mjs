@@ -1,3 +1,4 @@
+import { runQuotedTask } from './_runQuotedTask.mjs'
 import fs from 'node:fs'
 import { clickOrFail } from './_assert.mjs'
 import { probeLandedMedia } from './_agentVideoPaid.mjs'
@@ -7,15 +8,13 @@ export const DUBBING_MODEL = { vendorKey: 'apimart', modelKey: 'nomi-audio' }
 const NODE_ID = 'tts-save-expected-kind-sample'
 
 export async function runDubbingSample(walk) {
-  const { win } = await walk.start({ first: true })
+  const { app, win } = await walk.start({ first: true })
   const { projectId, projectRoot } = await walk.newProject()
-  const { grantId } = await win.evaluate((id) => window.nomiDesktop.tasks.grantSpend({ nodeIds: [id], maxAttemptsPerNode: 1 }), NODE_ID)
   const request = {
     kind: 'text_to_audio', prompt: '海风轻拂。',
-    extras: { modelKey: DUBBING_MODEL.modelKey, modeId: 'speech', projectId, nodeId: NODE_ID, grantId, maxRetries: 0 },
+    extras: { modelKey: DUBBING_MODEL.modelKey, modeId: 'speech', projectId, nodeId: NODE_ID, maxRetries: 0 },
   }
-  // Playwright runs the callback in the renderer, so the whole IPC payload must cross that boundary.
-  const pending = win.evaluate((payload) => window.nomiDesktop.tasks.run(payload), { vendor: DUBBING_MODEL.vendorKey, request })
+  const pending = runQuotedTask({ app, win }, DUBBING_MODEL.vendorKey, request)
   const [result] = await Promise.all([
     pending,
     clickOrFail(win.locator('[data-spend-confirm-action="confirm"]'), 'Approve one dubbing line', { timeout: stationTimeout({ operations: 2 }) }),

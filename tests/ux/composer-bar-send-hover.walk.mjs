@@ -57,10 +57,8 @@ const credits = usd => String(Math.round(usd * 10 * 100) / 100)
 
 /** 在页面里把提示每个字的屏上矩形取出来，按行切开；同时量整块和窗口的关系。 */
 const readTip = tip => tip.evaluate(el => {
-  const copy = el.cloneNode(true)
-  for (const hidden of copy.querySelectorAll('[role="tooltip"]')) hidden.remove()
-  const visibleText = (copy.textContent ?? '').replace(/\s+/g, ' ').trim()
-  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, { acceptNode: n => n.parentElement?.closest('[role="tooltip"]') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT })
+  const visibleText = (el.textContent ?? '').replace(/\s+/g, ' ').trim()
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
   const chars = []
   for (let n = walker.nextNode(); n; n = walker.nextNode()) {
     for (let i = 0; i < n.data.length; i++) {
@@ -188,7 +186,8 @@ try {
       await setParam('duration', 5)
       await setParam('resolution', '720p')
       const pill = composer.locator('[data-send-cost="credits"]')
-      await expect(pill, 'price shown on the send key').toHaveText(credits(FIVE_SECONDS_USD), { timeout: stationTimeout() })
+      // 键上的估价带「≈」（用户 12-20 拍板）；悬停那一句里的数不带，仍用 credits()。
+      await expect(pill, 'price shown on the send key').toHaveText(`≈${credits(FIVE_SECONDS_USD)}`, { timeout: stationTimeout() })
       await win.mouse.move(20, 20, { steps: 4 })
       await win.waitForTimeout(500)
 

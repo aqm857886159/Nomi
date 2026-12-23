@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
 import test from 'node:test'
+import { fileURLToPath } from 'node:url'
 import { renderCalculatorPage } from './calculator-page.mjs'
 import { loadReleaseEntries, parseReleaseNote, renderChangelogPage } from './changelog-page.mjs'
 import { shared } from './content.mjs'
@@ -16,7 +19,21 @@ import {
 } from './prices.mjs'
 import { renderPricingPage } from './pricing-page.mjs'
 
-const runtimeFacts = Object.freeze({ ...shared, version: '0.25.0' })
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
+const pkgVersion = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8')).version
+const officialReleaseVersions = fs.readdirSync(path.join(repoRoot, 'docs/release-notes'))
+  .filter((name) => /^v\d+\.\d+\.\d+\.md$/.test(name))
+  .map((name) => name.replace(/\.md$/, ''))
+  .sort((a, b) => {
+    const pa = a.slice(1).split('.').map(Number)
+    const pb = b.slice(1).split('.').map(Number)
+    for (let i = 0; i < 3; i += 1) {
+      if (pa[i] !== pb[i]) return pb[i] - pa[i]
+    }
+    return 0
+  })
+const latestVersion = officialReleaseVersions[0]
+const runtimeFacts = Object.freeze({ ...shared, version: pkgVersion })
 const rateOf = (id) => {
   const row = ALL_PRICING_ROWS.find((item) => item.id === id)
   assert.ok(row, `pricing row ${id} exists in prices.mjs`)
@@ -108,8 +125,9 @@ test('counterexample: removing a model from prices.mjs removes it from the calcu
 
 test('changelog loads official releases only, computes counts dynamically, and separates zh/en properly', () => {
   const entries = loadReleaseEntries()
-  assert.equal(entries.length, 37)
-  assert.equal(entries[0].version, 'v0.25.0')
+  assert.ok(officialReleaseVersions.length >= 37)
+  assert.equal(entries.length, officialReleaseVersions.length)
+  assert.equal(entries[0].version, latestVersion)
   assert.equal(entries[0].latest, true)
   assert.ok(entries.every((e) => !e.version.includes('rule-health')))
   assert.ok(entries.every((e) => /^v\d+\.\d+\.\d+$/.test(e.version)))
@@ -120,8 +138,8 @@ test('changelog loads official releases only, computes counts dynamically, and s
   assert.ok(!zhHtml.includes(`共 ${entries.length} 个版本`), 'zh changelog omits redundant total count line')
   assert.ok(zhHtml.includes('最新'))
   assert.ok(zhHtml.includes(`更早 ${entries.length - 8} 个版本`))
-  assert.ok(zhHtml.includes('/blob/main/docs/release-notes/v0.25.0.md'))
-  assert.ok(zhHtml.includes('/releases/tag/v0.25.0'))
+  assert.ok(zhHtml.includes(`/blob/main/docs/release-notes/${latestVersion}.md`))
+  assert.ok(zhHtml.includes(`/releases/tag/${latestVersion}`))
   assert.ok(!zhHtml.includes('按主题看'), 'topic filter is dropped per coordinator decision')
   const zhFooter = /<footer class="footer"[\s\S]*?<\/footer>/.exec(zhHtml)?.[0] ?? ''
   assert.ok(zhFooter.includes('href="/changelog"'), 'zh footer links to /changelog')

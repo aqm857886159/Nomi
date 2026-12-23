@@ -50,7 +50,7 @@ export function registerMcpResourceAndPromptHandlers(
     const uri = request.params.uri
     const invoke = (method: string, params: Record<string, unknown>) =>
       host.invoke(method, withRequestSignal(params, ctx.mcpReq.signal))
-    const fixed = readStaticResource(uri)
+    const fixed = readStaticResource(uri, host.getLocale?.() ?? 'zh-CN')
     if (fixed) return fixed
     const artifact = uri.startsWith(PRODUCTION_ARTIFACT_URI_PREFIX)
     if (!artifact && !uri.startsWith(SKILL_URI_PREFIX)) throw resourceError('未知资源', 'Unknown resource')

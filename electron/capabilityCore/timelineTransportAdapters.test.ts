@@ -65,7 +65,7 @@ async function setup() {
     revision: "cafebabe",
     applied: true,
     replayed: false,
-    undoToken: "timeline-undo:v1:receipt-a",
+    changeId: "timeline:v1:receipt-a",
   }));
   const executor = createMainCapabilityExecutorRegistry({
     resolveCanvasReadPort: async () => ({ read: async () => ({}) }),
@@ -189,7 +189,7 @@ describe("timeline capability Pi transports", () => {
       appliedOperationCount: 1,
       diagnostics: [],
       diff: { changed: true, totalEntryCount: 1, truncated: false, entries: [{ path: "$.tracks[0]", change: "changed" }] },
-      undoToken: "timeline-undo:v1:receipt-a",
+      changeId: "timeline:v1:receipt-a",
     });
     await expect(test.writeAdapter.execute(prepared!, approval, signal)).resolves.toMatchObject({
       ok: true,

@@ -25,8 +25,13 @@ export const TIMELINE_PANEL_MAX = 300
 
 /** 标尺行：`TimelinePanel.tsx` 的 `.workbench-timeline__ruler` = `h-[22px] mb-1.5`。 */
 const TIMELINE_RULER_ROW = 22 + 6
-/** 一条主轨行：`TimelineTrack.tsx` 的 primary 档 = `min-h-[52px] mb-1.5`。 */
-const TIMELINE_PRIMARY_TRACK_ROW = 52 + 6
+/** 带接缝的片段区高度。渲染与面板预算共用，叠在同一边界的转场各占一行。 */
+export function timelineTrackHeightWithLanes(variant: 'primary' | 'secondary', laneRows: number): number {
+  return (variant === 'primary' ? 42 : 26) + laneRows * 20
+}
+
+/** 主轨至少 52px。两段起固定留一行接缝，默认按两条主轨都带接缝预留，另加 mb-1.5。 */
+const TIMELINE_PRIMARY_TRACK_ROW = Math.max(52, timelineTrackHeightWithLanes('primary', 1)) + 6
 /**
  * 展开态默认要看得见几条主轨。
  *
@@ -51,10 +56,7 @@ const TIMELINE_TRACK_SCROLLBAR_RESERVE = 10
  */
 export function deriveTimelinePanelDefaultHeight(primaryTrackCount = TIMELINE_DEFAULT_PRIMARY_TRACKS): number {
   const tracks = Math.max(0, Math.floor(primaryTrackCount))
-  return TIMELINE_HOST_TOP_PADDING
-    + TIMELINE_PANEL_BORDER_TOP
-    + TIMELINE_PANEL_PADDING_Y
-    + TIMELINE_TOOLBAR_ROW
+  return TIMELINE_PANEL_MIN
     + TIMELINE_RULER_ROW
     + tracks * TIMELINE_PRIMARY_TRACK_ROW
     + TIMELINE_TRACK_SCROLLBAR_RESERVE

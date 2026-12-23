@@ -18,7 +18,7 @@ import {
 import { BROWSER_PROMPT_EXTRACTION_MODE_LABEL_KEYS, type BrowserPromptExtractionMode } from '../prompt/browserPromptExtraction'
 import type { NomiBrowserAsset } from '../assets/browserAssetData'
 import { addUserPrompt } from '../../../workbench/api/promptLibraryApi'
-import { browserAssetFromDesktopAsset } from '../popover/browserAssetPopoverUtils'
+import { requireImportedBrowserAsset } from '../popover/browserAssetPopoverUtils'
 import { runBrowserPromptExtractionToLibrary } from '../prompt/browserPromptExtractionRunner'
 import type { FloatingWindowBoundsRect } from '../window/useResizableFloatingWindow'
 import {
@@ -549,9 +549,7 @@ export function useBrowserDialogActions({
         title: input.title,
         mediaType: input.mediaType,
       })
-      const mapped = browserAssetFromDesktopAsset(asset, fallbackTitle)
-      if (!mapped) throw new Error('导入的素材无法识别为图片或视频')
-      return mapped
+      return requireImportedBrowserAsset(asset, fallbackTitle)
     },
     [activeTabIdRef, browserBridge, t, tabsRef],
   )

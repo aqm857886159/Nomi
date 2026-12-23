@@ -5,6 +5,12 @@
 //
 // 损坏的启动器可自愈；仍然有效的另一份 Nomi / profile 只显示归属，由用户主动切换。
 
+// external 是 RPC 拒绝的未认证来源。手动接入使用单独签名的 generic，不借用已选助手。
+export const GENERIC_MCP_CLIENT = 'generic'
+export const MCP_ONBOARDING_CLIENTS = ['claude', 'codex', 'cursor', 'vscode'] as const
+export type McpOnboardingClient = typeof MCP_ONBOARDING_CLIENTS[number]
+export type McpOnboarding = Record<McpOnboardingClient, string>
+
 /** 客户端配置里那条 nomi 条目相对当前 Nomi 的兼容性判定（mcpConfig.classifyMcpEntry 的唯一产出）。 */
 export const MCP_CONFIG_STATES = [
   'absent',

@@ -220,6 +220,8 @@ export interface OpenLaneOptions {
      */
     approved(call: RuntimeToolCall, record: (type: string, data: Record<string, string | number>) => Promise<void>, host?: LaneToolPreflightHost): Promise<void>
     settled(call: RuntimeToolCall): void
+    /** `prepare` 过的这一次调用是不是什么都撤不回（主进程账本说的，不看模型参数）。是 → 闸不出确认卡。缺席 = 照旧问。 */
+    nothingToRevoke?(toolCallId: string): boolean
   }
   /**
    * 这条 lane 看得见的技能索引（name + description + SKILL.md 绝对路径）。
@@ -295,7 +297,7 @@ export type OpenDesktopLaneWorkspace = (options: Omit<OpenLaneOptions, 'model'> 
   /** 项目级的待决出价读口（见 `LaneWorkspaceProjection.spend`）。给函数不给快照，理由同 `attachments`。 */
   spend?: () => PendingSpendRead
   approval: LaneApprovalOptions
-  toolLifecycle: NonNullable<OpenLaneOptions['toolLifecycle']>
+  toolLifecycle: Required<NonNullable<OpenLaneOptions['toolLifecycle']>>
 }) => Promise<LaneWorkspaceHandle>
 
 export type RunLaneSingleShot = (options: {

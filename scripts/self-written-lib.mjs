@@ -1,6 +1,6 @@
 // 「自写登记表」门岗的判据本体（P0「只写我们独有的」，2026-10-01）。
 //
-// 守的不变量：**Nomi 自己写的只有领域本身；领域目录之外新增一个模块，就是在自写一项通用能力——
+// 守的不变量：**Nomi 自己写的只有领域本身；领域豁免之外新增一个模块，就是在自写一项通用能力——
 // 必须进登记表，理由只认领域约束；没有登记的，门岗报。**
 //
 // 为什么需要它（R5 在，轮子还是照造）：
@@ -12,7 +12,7 @@
 //
 // 为什么这个门岗本身是自写的（登记在 `docs/engineering/self-written.json` 里，id = self-written-gate）：
 // 现成的架构门岗（eslint-plugin-boundaries、dependency-cruiser）管的是「谁能 import 谁」，
-// 没有一个回答「diff 里新增的模块有没有被一张领域目录或登记表认领」。
+// 没有一个回答「diff 里新增的模块有没有被领域规则或自写条目认领」。
 //
 // 判据住在 lib 里，是为了能被 node-test 喂假仓库（R17：先证明它会咬人）。
 
@@ -21,9 +21,10 @@ export const SELF_WRITTEN_FILE = 'docs/engineering/self-written.json'
 
 export const SELF_WRITTEN_STATUSES = Object.freeze(['justified', 'to-replace', 'under-review'])
 
+const GLOB_MARKER = /[*[]/
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/
 /** 门岗只看 src/ 与 electron/ 下的代码文件。 */
-const CODE_FILE = /^(?:src|electron)\/.+\.(?:ts|tsx|mts|cts|js|mjs|cjs)$/
+const CODE_FILE = /^(?:src|electron)\/.+\.(?:[jt]sx?|[cm][jt]s)$/
 
 const SOURCE_URL = /https?:\/\/\S+/
 const SOURCE_FILE_LINE = /[\w@./+-]+\.[A-Za-z0-9]+:\d+/
@@ -33,12 +34,16 @@ export function isGatedCodeFile(path) {
   return CODE_FILE.test(String(path).replaceAll('\\', '/'))
 }
 
-const TEST_PATH = /\.(?:test|spec|e2e)\.[cm]?[jt]sx?$/
-const TEST_DIR = /(?:^|\/)(?:__tests__|__fixtures__|testSupport)\//
+const TEST_PATH = /\.(?:test|node-test|spec|e2e)\.[cm]?[jt]sx?$/
+const TEST_DIR = /(?:^|\/)(?:tests?|__tests__|fixtures|__fixtures__|testSupport)\//
 const TEST_NAME = /(?:^|\/)test[A-Z][^/]*\.[cm]?[jt]sx?$|TestUtils?\.[cm]?[jt]sx?$/
 
-function isTestFilePath(file) {
+export function isTestFilePath(file) {
   return TEST_PATH.test(file) || TEST_DIR.test(file) || TEST_NAME.test(file)
+}
+
+export function isProductionCode(file) {
+  return isGatedCodeFile(file) && !isTestFilePath(file) && !/\.d\.[cm]?ts$/.test(file)
 }
 
 /** 去掉注释与字符串外壳后的正文（只用来判「有没有运行时语句」，不求语法精确）。 */
@@ -69,7 +74,7 @@ function topLevelStatements(body) {
 
 /**
  * 豁免——每一条都有判据，不是「看着像」：
- *   test        测试与夹具：文件名含 .test. / .spec. / .e2e.，或在 __tests__ / __fixtures__ / testSupport 下。
+ *   test        测试与夹具：文件名和目录由 isTestFilePath 统一判定。
  *               测试不是产品能力，是对能力的证明。
  *   declaration `.d.ts`：只有类型声明，没有运行时。
  *   wiring      去掉注释后，**每一条顶层语句**都是 import / export … from / export * ：纯接线（re-export、桶文件），
@@ -91,14 +96,13 @@ export function exemptionOf(path, content) {
   return null
 }
 
-/** 路径模式：以 `/` 结尾 = 目录前缀；含 `*` = glob（`**` 跨目录、`*` 不跨）；否则 = 精确文件或目录名。 */
+/** 路径模式：以 `/` 结尾 = 目录前缀；含 `*` = glob（`**` 跨目录、`*` 不跨）；否则只匹配文件本身。 */
 export function pathMatches(pattern, path) {
   const p = String(pattern).replaceAll('\\', '/')
   const file = String(path).replaceAll('\\', '/')
-  const globbed = p.includes('*') || p.includes('[')
-  if (!globbed) {
+  if (!GLOB_MARKER.test(p)) {
     if (p.endsWith('/')) return file.startsWith(p)
-    return file === p || file.startsWith(`${p}/`)
+    return file === p
   }
   // glob：`**` 跨目录、`*` 不跨目录、`[A-Z]` 字符类；以 / 结尾 = 该目录整棵子树
   const body = p.replace(/[.+^${}()|\\]/g, '\\$&').replace(/\*\*/g, '\u0000').replace(/\*/g, '[^/]*').replace(/\u0000/g, '.*')
@@ -106,13 +110,34 @@ export function pathMatches(pattern, path) {
   return new RegExp(`^${body}${tail}$`).test(file)
 }
 
+/** 登记与通用区独立匹配。先查别人看二者并集；容量只计登记过的非领域代码，通用区优先于领域目录。 */
+export function selfWrittenScope(registry) {
+  const covered = (registry?.entries ?? []).flatMap((entry) => entry.paths ?? [])
+  const registered = (file) => covered.some((pattern) => pathMatches(pattern, file))
+  const generic = (file) => (registry?.genericZones ?? []).some((zone) => pathMatches(zone.path, file))
+  const inDomain = (file) => !generic(file) && (registry?.domainRoots ?? []).some((root) =>
+    pathMatches(root.path, file) && !(root.exclude ?? []).some((pattern) => pathMatches(pattern, file)))
+  return { registered, generic, inDomain }
+}
+
 function hasSource(text) {
   const value = String(text ?? '')
   return SOURCE_URL.test(value) || SOURCE_FILE_LINE.test(value) || SOURCE_REPO_PATH.test(value)
 }
 
+// 目录前缀和跨目录 glob 只供 genericZones、exclude、entries 等使用。
+// 领域模式必须锚定在固定目录内的具体文件名，不能用目录名凑够词干长度。
+function isDomainPath(path, isDirectory) {
+  const p = path.replaceAll('\\', '/')
+  if (p.endsWith('/') || p.includes('**') || p.includes('?')) return false
+  const wildcard = p.search(GLOB_MARKER)
+  if (wildcard < 0) return !isDirectory(p)
+  const stem = p.slice(p.lastIndexOf('/') + 1, wildcard)
+  return stem.length >= 3
+}
+
 /** 登记表自己的形状校验。返回错误数组（不分档：登记表写坏了永远红）。 */
-export function validateRegistry(registry, { exists = () => true, today } = {}) {
+export function validateRegistry(registry, { exists = () => true, isDirectory = () => false } = {}) {
   const errors = []
   const stale = []
   if (!registry || typeof registry !== 'object') return { errors: [`${SELF_WRITTEN_FILE} 不是一个对象`], stale }
@@ -127,7 +152,11 @@ export function validateRegistry(registry, { exists = () => true, today } = {}) 
     if (typeof root.reason !== 'string' || root.reason.trim().length < 8) {
       errors.push(`${label}: reason 必须写清它为什么是领域（Nomi 独有的东西），而不是一个词`)
     }
-    if (!exists(root.path)) stale.push(`${label}: 路径不存在（陈旧登记）`)
+    if (!isDomainPath(root.path, isDirectory)) {
+      errors.push(`${label}: 不能豁免整个目录。请写精确文件，或在固定目录下用至少 3 个具体字符开头的文件名词干（如 shotSpend*）`)
+    } else if (!exists(root.path, 'domainRoots')) {
+      stale.push(`${label}: 文件不存在或词干未匹配代码文件（陈旧登记）`)
+    }
   }
   for (const zone of registry.genericZones ?? []) {
     if (typeof zone?.path !== 'string' || !zone.path.trim()) errors.push('genericZones 条目缺 path')
@@ -247,7 +276,7 @@ export function evaluateToReplaceAccretion({ registry, baseRegistry = null, modi
   const errors = []
   for (const item of modifiedFiles ?? []) {
     const file = String(item?.path ?? '').replaceAll('\\', '/')
-    if (!isGatedCodeFile(file) || isTestFilePath(file) || /\.d\.ts$/.test(file)) continue
+    if (!isProductionCode(file)) continue
     const additions = Number(item?.additions)
     const deletions = Number(item?.deletions)
     if (!Number.isFinite(additions) || !Number.isFinite(deletions)) continue
@@ -282,8 +311,8 @@ export function evaluateToReplaceAccretion({ registry, baseRegistry = null, modi
  * - 陈旧登记（路径不存在）：同上分档；
  * - `modifiedFiles` = 已有文件改动统计 [{ path, additions, deletions }]，对 `to-replace` 净增默认阻断（除非同 PR 更新 `plan` 或 `revisitWhen`）。
  */
-export function evaluateSelfWritten({ registry, added, today, exists = () => true, baseRegistry = null, changedFiles = null, modifiedFiles = [] }) {
-  const shape = validateRegistry(registry, { exists, today })
+export function evaluateSelfWritten({ registry, added, today, exists, isDirectory, baseRegistry = null, changedFiles = null, modifiedFiles = [] }) {
+  const shape = validateRegistry(registry, { exists, isDirectory })
   const errors = [
     ...shape.errors,
     ...evaluateReviewDeadlines({ registry, baseRegistry, changedFiles, today }),
@@ -295,26 +324,22 @@ export function evaluateSelfWritten({ registry, added, today, exists = () => tru
   const bucket = enforcing ? errors : warnings
   for (const message of shape.stale) bucket.push(message)
 
-  const roots = registry?.domainRoots ?? []
-  const generic = (registry?.genericZones ?? []).map((zone) => zone.path)
-  const inDomain = (path) => !generic.some((zone) => pathMatches(zone, path))
-    && roots.some((root) => pathMatches(root.path, path) && !(root.exclude ?? []).some((pattern) => pathMatches(pattern, path)))
-  const covered = (registry?.entries ?? []).flatMap((entry) => entry.paths ?? [])
+  const { inDomain, registered } = selfWrittenScope(registry)
   const violations = []
   for (const { path, content } of added ?? []) {
     if (!isGatedCodeFile(path)) continue
     if (exemptionOf(path, content)) continue
     if (inDomain(path)) continue
-    if (covered.some((pattern) => pathMatches(pattern, path))) continue
+    if (registered(path)) continue
     violations.push(path)
   }
   if (violations.length > 0) {
-    bucket.push(`${violations.length} 个新增文件落在领域目录之外、也没有被自写登记表认领（P0：只写我们独有的）：\n`
+    bucket.push(`${violations.length} 个新增文件落在领域豁免之外、也没有被自写登记表认领（P0：只写我们独有的）：\n`
       + violations.map((file) => `      · ${file}`).join('\n')
       + '\n      → 先找现成的框架 / 库 / 标准接入（「先查别人」的结论默认是接入）；'
       + '\n      → 确实只能自写：在 docs/engineering/self-written.json 加一条 entry'
       + '（capability / paths / alternativesChecked 带出处 / whyNotIntegrated 只认领域约束 / revisitWhen），PR 正文引用查证；'
-      + '\n      → 其实是领域代码：这是领域目录清单的缺口，加进 domainRoots 并说明为什么它是 Nomi 独有的（改它同样要 PR 正文引用查证）。')
+      + '\n      → 确属 Nomi 独有：在 domainRoots 登记精确文件或具体文件名词干，说明领域理由并在 PR 正文引用查证，禁止整目录豁免。')
   }
   return { errors, warnings, advisories, violations, enforcing }
 }
@@ -323,7 +348,7 @@ const stable = (value) => JSON.stringify(value, (_key, item) => (item && typeof 
   ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => a.localeCompare(b))) : item))
 
 /**
- * diff 里有没有「新增通用能力」：entries 新增 / 修改（按 id 比内容），或 domainRoots 变了（扩大领域目录是同一种口子）。
+ * diff 里有没有「新增通用能力」：entries 新增 / 修改（按 id 比内容），或 domainRoots 变了（扩大领域豁免是同一种口子）。
  * 只删不改（清掉一项自写）不算——那是在减。
  */
 export function registryChanges(base, head) {
@@ -349,11 +374,11 @@ export function dueForReview(registry, today) {
   return rows
 }
 
-/** 路径模式的静态前缀（检查「这条登记指向的东西还在不在」用）：glob 取到第一个 `*` 之前的目录。 */
+/** 路径模式的静态前缀（检查「这条登记指向的东西还在不在」用）：glob 取到第一个通配符之前的目录。 */
 export function staticPrefixOf(pattern) {
   const value = String(pattern).replaceAll('\\', '/')
-  const star = value.indexOf('*')
-  if (star === -1) return value.replace(/\/$/, '')
-  const prefix = value.slice(0, star)
+  const wildcard = value.search(GLOB_MARKER)
+  if (wildcard === -1) return value.replace(/\/$/, '')
+  const prefix = value.slice(0, wildcard)
   return prefix.endsWith('/') ? prefix.replace(/\/$/, '') : prefix.slice(0, Math.max(0, prefix.lastIndexOf('/')))
 }

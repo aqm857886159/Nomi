@@ -1,0 +1,58 @@
+{
+  "description": "v0.25.1 zero-cost real-window interaction checkup receipt before release candidate promotion (baseline cfc9c834a6)",
+  "issue": "https://github.com/aqm857886159/Nomi/issues/1775",
+  "baseline": "cfc9c834a69c060bdb0d4ca6da6c042a3be1a838",
+  "layers": [
+    { "name": "full-walk-playbooks", "status": "verified" },
+    { "name": "ux-audit-sweep-strict", "status": "verified" },
+    { "name": "frame-reference-mode-continuity", "status": "verified" },
+    { "name": "canvas-zoom-media-continuity", "status": "verified" },
+    { "name": "i18n-sweep", "status": "verified" },
+    { "name": "feel-nightly", "status": "verified" },
+    { "name": "real-media-checklist-structure", "status": "verified" }
+  ],
+  "findings": [
+    {
+      "id": "ESCAPE-LIGHTBOX",
+      "title": "Media preview Escape closes parent version grid",
+      "severity": "P1",
+      "disposition": "fixed:2141"
+    },
+    {
+      "id": "CANVAS-PAN-THRASH",
+      "title": "Hover layout thrashing during canvas pan",
+      "severity": "P1",
+      "disposition": "fixed:2152"
+    },
+    {
+      "id": "PB11-DUPLICATE-SUBMISSION",
+      "title": "full-walk pb11 flagged duplicate-submission",
+      "severity": "P3",
+      "disposition": "notABug: canvasResendDecision and generationRunController properly raise confirmGenerationResend({ resultUnknown: true }); actions.mjs clickNodeGenerate auto-clicks confirm"
+    },
+    {
+      "id": "PB06-TRANSIENT-SPINNER",
+      "title": "full-walk pb06 transient spinner label while switching provider under load",
+      "severity": "P3",
+      "disposition": "notABug: UI showed submitting state while persisted status still held prior error under load=34; run #2 completed 9/9 with zero stale spinner at settle"
+    },
+    {
+      "id": "EN-FIXTURE-CJK",
+      "title": "6 cjk-in-english-ui hits in full-walk pb02",
+      "severity": "P3",
+      "disposition": "notABug: all 6 hits are Chinese fixture display names created by the walkthrough script rather than product UI copy"
+    },
+    {
+      "id": "SWEEP-ERGONOMIC-DENSITY",
+      "title": "Pre-existing ergonomic findings at 1100x720 and 700x720 (0 runtime/404 errors)",
+      "severity": "P2",
+      "disposition": "deferred: ergonomic sweep density findings and min-width FAILED-creation-agent-dock 15s timeout are tracked for post-0.25.1 polish"
+    },
+    {
+      "id": "FULL-WALK-HARNESS-DEBT",
+      "title": "full-walk pb02/pb03/pb07/pb13 timeouts and proveProbe harness assertion debt",
+      "severity": "P2",
+      "disposition": "deferred: drag-disconnect/submenu/confirm timeouts and pb07-failure-kinds expectAbsent provenBy contract belong to walkthrough harness cleanup"
+    }
+  ]
+}

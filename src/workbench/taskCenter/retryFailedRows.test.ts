@@ -95,7 +95,7 @@ describe('retryFailedGenerationRows', () => {
     expect(calls.spend[0].count).toBe(3)
     // 出高清那一笔按样片那一行算（不看节点现在选着谁）。
     expect(calls.spend[0].metas[2]).toMatchObject({ modelKey: 'doubao-seedance-2.5-sample', draft_task_id: 'draft-1', resolution: '1080p' })
-    expect(calls.plan).toEqual([{ nodeIds: ['plain-a', 'plain-b'], options: { initiator: 'user', skipSpendConfirmation: true } }])
+    expect(calls.plan).toEqual([{ nodeIds: ['plain-a', 'plain-b'], options: { placement: { isVisible: expect.any(Function), viewResults: expect.any(Function) }, initiator: 'user', skipSpendConfirmation: true } }])
     expect(calls.node).toEqual([{ nodeId: 'sample-v', options: { initiator: 'user', sampleFinal: hd } }])
   })
 
@@ -115,7 +115,7 @@ describe('retryFailedGenerationRows', () => {
       row('r3', 'plain-b', { kind: 'retry_generation', nodeId: 'plain-b' }),
     ])
     expect(calls.spend).toEqual([])
-    expect(calls.plan).toEqual([{ nodeIds: ['plain-a', 'plain-b'], options: { initiator: 'user' } }])
+    expect(calls.plan).toEqual([{ nodeIds: ['plain-a', 'plain-b'], options: { placement: { isVisible: expect.any(Function), viewResults: expect.any(Function) }, initiator: 'user' } }])
     expect(calls.node).toEqual([])
   })
 

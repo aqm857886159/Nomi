@@ -151,7 +151,7 @@ test('tuple is converted when generating a tool; fixed homogeneous arrays retain
   assert.equal(good.properties.window.maxItems, 2)
 })
 
-test('the complete production schema census accepts all 59 Agent and MCP entries', async () => {
+test('the complete production schema census accepts all Agent and MCP entries', async () => {
   const catalog = [...LANE_MODEL_TOOL_CATALOG, ...LANE_DEFERRED_TOOL_CATALOG, ...LANE_NATIVE_TOOL_CATALOG]
   const factories = await loadPiCodingToolFactories()
   const coding = Object.values(factories).map((factory) => factory('/nomi-schema-probe'))
@@ -165,7 +165,10 @@ test('the complete production schema census accepts all 59 Agent and MCP entries
     { name: `internal/${request.name}`, schema: request.parameters },
     ...MCP_TOOL_RESOLVER.list().map((tool) => ({ name: `mcp/${tool.name}`, schema: tool.inputSchema })),
   ]
-  assert.equal(published.length, 59)
+  assert.equal(published.length, 60)
+  for (const name of ['mcp/nomi_operation_cancel', 'mcp/nomi_run_cancel']) {
+    assert.ok(published.some((tool) => tool.name === name), name)
+  }
   assert.equal(new Set(published.map((tool) => tool.name)).size, published.length)
   for (const tool of published) {
     assert.deepEqual(vendor(tool.schema), [], tool.name)
@@ -299,7 +302,12 @@ test('显式单面别名不误报，未声明的缺失和广播漂移仍被拦�
   const registry = await import(pathToFileURL(path.join(repoRoot, 'electron/shared/agentCapabilities/modelFacingToolRegistry.ts')).href)
   const tool = registry.mcpProfileTools().find(candidate => candidate.contractId === 'timeline.read')
   const internal = registry.modelFacingToolSpecs('internal').filter(spec => spec.contractId === 'timeline.read')
-  // 20 动词：时间轴读只有 `read_timeline`（范围读由声明翻译成 inspect_timeline_range，预演不上模型面）。
+  const { TIMELINE_READ_CAPABILITY } = await import('../electron/shared/agentCapabilities/timelineRead.ts')
+  const published = MCP_TOOL_RESOLVER.resolve('nomi_read').inputSchema
+  assert.equal(facing.mcpProjectionDrift(TIMELINE_READ_CAPABILITY, tool.specs, published), undefined)
+  const changed = structuredClone(published)
+  changed.properties.frame.minimum = -1
+  assert.match(facing.mcpProjectionDrift(TIMELINE_READ_CAPABILITY, tool.specs, changed), /共享描述符重算的结果不同/)
   assert.ok(internal.some(spec => spec.name === 'read_timeline' && (spec.profiles ?? ['internal', 'mcp']).includes('internal')))
   assert.deepEqual(facing.declaredProfileDrift(internal, tool), [])
   const missing = { ...tool, specs: tool.specs.slice(1) }

@@ -47,6 +47,13 @@ const ARCHETYPE_HOW_TO =
 /** @type {import('dependency-cruiser').IConfiguration} */
 export default {
   forbidden: [
+    {
+      name: 'batch-plan-must-use-result-placement',
+      severity: 'error',
+      comment: 'Batch settlement goes through notifyBatchResult with a required BatchPlacement.',
+      from: { path: '^src/workbench/generationCanvas/components/batchPlanPreview\\.ts$' },
+      to: { path: '^src/ui/notificationPolicy\\.ts$' },
+    },
     // R-B1 渲染层不得直捅主进程。
     // 存量 131 条（62 type-only + 51 value）先由 baseline 冻结、只减不增。
     // 中立契约层 electron/shared/（renderer+main 都可合法 import；实现型主进程模块仍禁止直捅）。

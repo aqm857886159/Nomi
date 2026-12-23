@@ -14,7 +14,7 @@ import { launchNomiApp, repoRoot } from './_launchApp.mjs'
 import { buildWalkCatalog } from './_world.mjs'
 import {
   ASSISTANT_MESSAGE, COMPOSER, COMPOSER_INPUT, COMPOSER_MODEL,
-  COMPOSER_SEND, COMPOSER_SKILL, ERROR_BAR, MODEL_POPOVER, SKILL_POPOVER, SKILL_SEARCH,
+  COMPOSER_SEND, COMPOSER_SKILL, ERROR_BAR, MODEL_POPOVER, agentSlashMenu,
 } from './agent-runtime-walk-support.mjs'
 import {
   REAL_USER_LONG_VIDEO_MANIFEST,
@@ -29,7 +29,7 @@ const FIXTURE_VENDOR = 'real-user-loopback-vision'
 const FIXTURE_MODEL = 'real-user-loopback-model'
 // v4 的模型弹层按**显示名**列行（没有 per-row 挂点），和下面 catalog 里的 labelZh 是同一个串。
 const FIXTURE_MODEL_LABEL = '本地长视频视觉 fixture'
-const FIXTURE_SKILL = 'workbench.storyboard.planner'
+const FIXTURE_SKILL = 'workbench-storyboard-planner'
 const NOW = '2026-09-04T00:00:00.000Z'
 
 function json(res, status, value) {
@@ -176,14 +176,12 @@ function buildUiDriver({ appRef, winRef, profile, samplePath, loopback }) {
       const panel = await openAgent(win)
       // 2026-09-06 拍板①③：工作方式三档已删；技能与提示词并进 composer 的 `/` 命令菜单。
       await panel.locator(COMPOSER_SKILL).click()
-      const skillMenu = panel.locator(SKILL_POPOVER)
-      await skillMenu.waitFor({ state: 'visible', timeout: 10_000 })
-      await skillMenu.locator(SKILL_SEARCH).fill('')
+      const skillMenu = await agentSlashMenu(panel, FIXTURE_SKILL)
       const item = skillMenu.locator(`[data-v4-command="skill:${FIXTURE_SKILL}"]`).first()
       if (!(await item.isVisible().catch(() => false))) {
         return {
           status: 'blocked', evidenceState: 'blocked-live',
-          detail: 'skill_not_exposed_in_current_agent_menu: workbench.storyboard.planner is filtered from the visible Skill list; refusing hidden/internal injection',
+          detail: 'skill_not_exposed_in_current_agent_menu: workbench-storyboard-planner is filtered from the visible Skill list; refusing hidden/internal injection',
           evidence: { requestedSkill: FIXTURE_SKILL },
         }
       }

@@ -1,0 +1,28 @@
+{
+  "success": true,
+  "data": {
+    "model_name": "seed-audio-1.5",
+    "billing_type": "per_minute",
+    "billing_tier_paid_prices": {
+      "text": 0.15,
+      "reference": 0.15,
+      "reference-video": 0.9,
+      "separate": 0.05,
+      "dubbing": 0.6
+    },
+    "billing_tiers": {
+      "text": 0.15,
+      "reference": 0.15,
+      "reference-video": 0.9,
+      "separate": 0.05,
+      "dubbing": 0.6
+    },
+    "price_per_minute": 0.1875,
+    "default_spec": "text",
+    "discount_percent": 20,
+    "membership": {
+      "category": "audio",
+      "group_ratio": 0.8
+    }
+  }
+}

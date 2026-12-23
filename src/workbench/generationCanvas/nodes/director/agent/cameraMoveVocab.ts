@@ -7,17 +7,13 @@
  *        （视频节点上的手动「运镜」控件 2026-09-12 已删，c1b1c9e02）。
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
-import { SHOT_FRAMING, type StagingShot } from './stagingVocab'
+import { type StagingShot } from './stagingVocab'
 import { CAMERA_MOVES, type CameraMove } from '../../../../../../electron/shared/director/vocab'
 
 export { CAMERA_MOVES }
 
-export { SHOT_FRAMING }
 export type { StagingShot }
 
-
-// 变焦族（FOV 随段进度渐变）
-export const ZOOM_MOVES = new Set<CameraMove>(['zoom_in', 'zoom_out', 'dolly_zoom'])
 
 // 运镜速度 → 时长（秒），落在 Seedance 3-8s 甜区内
 export type CameraSpeed = 'slow' | 'medium' | 'fast'

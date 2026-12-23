@@ -1,6 +1,7 @@
 import { semanticCanvasNodeSnapshotFromGraph } from '../../../../electron/shared/canvas/canvasNodeScopeSnapshot'
 import { withAssetLocalizationFeedback } from './assetLocalizationFeedback'
 import { getDesktopBridge } from '../../../desktop/bridge'
+import i18n from '../../../i18n'
 import {
   type TaskKind,
   type TaskRequestDto,
@@ -238,7 +239,7 @@ function buildSampleFinalRequest(
   const modelKey = selectedModelKey(node)
   const archetype = resolveTaskArchetype(parameterContractRequestMeta(node.meta || {}))
   const final = archetype?.sampleOf?.final
-  if (!vendor || !modelKey || !archetype || !final) throw new Error('这条样片的模型认不出来了，出不了高清。')
+  if (!vendor || !modelKey || !archetype || !final) throw new Error(i18n.t('generationCommon.runner.sampleModelUnknown'))
   const selection = { archetype, modeId: final.id }
   const stored = { draft_task_id: sampleFinal.draftTaskId, resolution: sampleFinal.resolution }
   const params = fixDropdownsBeforeSend(selection, effectiveModeParams({ ...selection, stored }).params)
@@ -269,14 +270,14 @@ export function buildCatalogTaskRequest(
   // 出高清方式只从「出高清」那一下进来（带样片号、过第二次确认）；节点上万一留着这个方式，普通发送一律不发。
   if ((node.meta?.archetype as { modeId?: unknown } | undefined)?.modeId === SAMPLE_FINAL_MODE_ID) throw new Error('sample_final_needs_draft')
   const vendor = selectedVendor(node)
-  if (!vendor) throw new Error('请先在模型管理里选择一个可用模型')
+  if (!vendor) throw new Error(i18n.t('generationCommon.runner.vendorRequired'))
   const modelKey = selectedModelKey(node)
-  if (!modelKey) throw new Error('请先选择模型')
+  if (!modelKey) throw new Error(i18n.t('generationCommon.runner.modelRequired'))
   const rawPrompt = asTrimmedString(node.prompt)
   // 需不需要提示词按模型派生（promptRequirement 单源）：处理类 ComfyUI 工作流（去背景/超分/补帧）
   // 本就没有提示词槽，此前这里无条件抛一句英文 'prompt is required' 把整类工作流堵死。
   const references = options.references || {}
-  if (!rawPrompt && promptRequiredForNode(node, vendor, references)) throw new Error('请先写点提示词再生成。')
+  if (!rawPrompt && promptRequiredForNode(node, vendor, references)) throw new Error(i18n.t('generationCommon.runner.promptRequired'))
 
   const kind = resolveTaskKind(node, references)
   const rawMeta = parameterContractRequestMeta(node.meta || {})

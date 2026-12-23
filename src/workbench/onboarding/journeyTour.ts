@@ -21,7 +21,7 @@ export type TourBeatId =
   | 'captions'
   | 'export'
 
-export type TourBeatKind = 'cinematic' | 'spotlight'
+type TourBeatKind = 'cinematic' | 'spotlight'
 
 export type TourBeat = {
   id: TourBeatId

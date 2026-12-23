@@ -3,6 +3,7 @@ import type { ExportJobStatus } from '../../../electron/shared/contracts/exportT
 import { isExportJobTerminalStatus } from '../../../electron/shared/contracts/exportTypes'
 import type { ExportJobTaskCenterProjection } from './taskCenterProjection'
 import type { TranslationKey } from '../../i18n/translationKey'
+import { exportCheckReceipt } from '../export/exportCopy'
 
 type Labels = {
   title: string
@@ -45,6 +46,7 @@ export function buildExportJobTaskRows(
   return jobs.map((job) => {
     const terminal = isExportJobTerminalStatus(job.status)
     const queued = job.status === 'queued'
+    const receipt = job.status === 'succeeded' && job.result?.selfCheck ? exportCheckReceipt(job.result.selfCheck) : undefined
     return {
       id: `export-job:${job.id}`,
       kind: 'export_job',
@@ -62,7 +64,8 @@ export function buildExportJobTaskRows(
       ...(!terminal && !queued
         ? { percent: Math.max(0, Math.min(100, job.progress.ratio * 100)) }
         : {}),
-      phaseText: labels.statuses[job.status],
+      phaseText: receipt?.summary ?? labels.statuses[job.status],
+      ...(receipt?.warningCount ? { checkWarning: true } : {}),
       cancel: terminal ? 'none' : queued ? 'free' : 'interrupt',
       target: { kind: 'export_job' as const, jobId: job.id },
       action: !terminal

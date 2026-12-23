@@ -7,6 +7,7 @@ import {
 } from '@modelcontextprotocol/server'
 
 import { McpConnectionAuthenticationError } from './mcpConnectionContext'
+import { MCP_VERIFY_PROBE_NAME } from './mcpHttpEndpoint'
 import { ignoreExpectedError } from '../shared/expectedError'
 const ignoreMcpError = (error: unknown) => ignoreExpectedError('mcp-protocol-best-effort', error)
 import { NOMI_LIVE_DRAFT_UI_URI, buildNomiRunFromProjection } from './mcpAppWidget'
@@ -17,6 +18,7 @@ import { buildToolOutcome, buildToolErrorOutcome, buildProgressStartMessage, typ
 import { validateToolArguments, validateToolEnvelope } from './mcpInputValidationDetails'
 export { validateToolArguments } from './mcpInputValidationDetails'
 import { assembleToolResultContent } from './mcpResultPayload'
+import { validateToolOutput } from './mcpCanonicalToolResult'
 import { publicRunData } from './mcpOperationResult'
 import { createProgressReporter } from './mcpProgress'
 import { createPlanTrustStore } from './mcpPlanTrust'
@@ -79,6 +81,8 @@ export interface McpHost {
    * 只传自报名字（rawName），登记逻辑在 recordDetectedMcpClient（mcpDetectedClients.ts），HMAC 安全模型不受影响。
    */
   onClientDetected?(name: string): void
+  /** stdio 在 initialized 后上报。HTTP 已经由传输的 onsessioninitialized 记账，显式传 null。 */
+  onClientConnected?: ((client: AuthenticatedMcpClient, reportedName: string | undefined) => void) | null
 }
 
 const HOST_NAME_GUESS_ORDER: readonly string[] = [...BUILTIN_MCP_CLIENTS].sort((a, b) => b.length - a.length)
@@ -90,9 +94,14 @@ function widgetUriFor(toolName: string, args: Record<string, unknown>): string |
   if (toolName === 'nomi_read' && typeof args.target === 'string' && READ_RUN_DATA_TARGETS.includes(args.target)) return NOMI_LIVE_DRAFT_UI_URI
   return undefined
 }
+/** 协议入口拒绝请求时保留原 id，HTTP 层没有请求 id 时按原约定返回 null。 */
+export function jsonRpcErrorResponse<Id extends string | number | null>(id: Id, code: number, message: string, data?: unknown) {
+  return { jsonrpc: '2.0' as const, id, error: { code, message, ...(data === undefined ? {} : { data }) } }
+}
+
 /** 未验证客户端的那一个回答（-32001 + 稳定码），每种传输的拒绝都用它，宿主看到的永远是同一帧。 */
 export function mcpUnauthenticatedResponse(id: string | number, error = new McpConnectionAuthenticationError()): JSONRPCMessage {
-  return { jsonrpc: '2.0', id, error: { code: -32001, message: new McpConnectionAuthenticationError().message, data: { code: error.code } } }
+  return jsonRpcErrorResponse(id, -32001, new McpConnectionAuthenticationError().message, { code: error.code })
 }
 
 /**
@@ -126,7 +135,7 @@ export function guardMcpTransport(inner: Transport, host: Pick<McpHost, 'getAuth
       throw new McpConnectionAuthenticationError()
     } catch (error) {
       if (error instanceof McpConnectionAuthenticationError) return mcpUnauthenticatedResponse(message.id, error)
-      return { jsonrpc: '2.0', id: message.id, error: { code: ProtocolErrorCode.InternalError, message: 'Could not verify the MCP connection. Reconnect Nomi in your assistant before continuing.', data: { nextAction: 'reconnect' } } }
+      return jsonRpcErrorResponse(message.id, ProtocolErrorCode.InternalError, 'Could not verify the MCP connection. Reconnect Nomi in your assistant before continuing.', { nextAction: 'reconnect' })
     }
   }
   const guarded: Transport = {
@@ -147,7 +156,7 @@ export function guardMcpTransport(inner: Transport, host: Pick<McpHost, 'getAuth
         if (invalid) {
           const name = prepared.params?.name
           const { text, outcome } = buildToolErrorOutcome(typeof name === 'string' ? name : 'tools/call', invalid, host.getLocale?.())
-          return reject({ jsonrpc: '2.0', id: prepared.id, error: { code: ProtocolErrorCode.InvalidParams, message: text, data: outcome } })
+          return reject(jsonRpcErrorResponse(prepared.id, ProtocolErrorCode.InvalidParams, text, outcome))
         }
         guarded.onmessage?.(prepared, extra)
       }
@@ -192,7 +201,14 @@ export function createNomiMcpServer(host: Required<McpHost>) {
     return HOST_NAME_GUESS_ORDER.find((candidate) => name.includes(candidate)) ?? 'external'
   }
   server.oninitialized = () => {
-    const rawName = String(server.getClientVersion()?.name || '').trim()
+    const info = server.getClientVersion()
+    if (!info) return
+    server.oninitialized = undefined
+    const rawName = info.name.trim()
+    if (host.onClientConnected && rawName !== MCP_VERIFY_PROBE_NAME) {
+      const client = host.getAuthenticatedClient?.()
+      if (client) host.onClientConnected(client, rawName || undefined)
+    }
     if (clientHost() === 'external' && rawName) host.onClientDetected?.(rawName)
   }
   const unsubscribeCatalogChanges = subscribeMcpToolCatalogChanges(() => {
@@ -245,6 +261,7 @@ export function createNomiMcpServer(host: Required<McpHost>) {
     if (uiUri) {
       const widgetResult = outcome?.kind === 'generation' ? outcome : publicRunData(result)
       structured.nomiRun = buildNomiRunFromProjection({
+        locale: locale(),
         projectId: typeof args.projectId === 'string' ? args.projectId : undefined,
         runId: typeof args.runId === 'string' ? args.runId : undefined,
         result: widgetResult,
@@ -269,9 +286,16 @@ export function createNomiMcpServer(host: Required<McpHost>) {
 
   async function callTool(params: { name: string; arguments?: unknown; _meta?: unknown }, ctx: ServerContext): Promise<CallToolResult> {
     const tool = MCP_TOOL_RESOLVER.resolve(params.name)
-    if (!tool) throw new ProtocolError(ProtocolErrorCode.InvalidParams, `未知工具: ${toolField(params.name) || '?'}`, {
-      nextAction: locale() === 'en' ? 'Check tools/list for a supported name.' : '请先用 tools/list 查询可用工具。',
-    })
+    if (!tool) {
+      const en = locale() === 'en'
+      if (params.name === 'nomi_timeline_read') {
+        const hint = en ? 'Use `nomi_read` with target="timeline"' : '改用 `nomi_read`，target=timeline'
+        throw new ProtocolError(ProtocolErrorCode.InvalidParams, `${params.name}: ${hint}`, { nextAction: hint })
+      }
+      throw new ProtocolError(ProtocolErrorCode.InvalidParams, `未知工具: ${toolField(params.name) || '?'}`, {
+        nextAction: en ? 'Check tools/list for a supported name.' : '请先用 tools/list 查询可用工具。',
+      })
+    }
     const rawArgs = params.arguments
     const invalid = validateToolArguments(tool.name, tool.runtimeInputSchema, rawArgs === undefined ? {} : rawArgs)
     if (invalid) return toolErrorResult(tool.name, invalid, locale())
@@ -288,8 +312,9 @@ export function createNomiMcpServer(host: Required<McpHost>) {
     })
     requestIdBySignal.set(ctx.mcpReq.signal, ctx.mcpReq.id)
     try {
-      const result = await dispatchMcpToolCall(dispatchDeps, tool, args, ctx.mcpReq.signal, progress)
-      return server.projectCallToolResult(publicToolReply(result), undefined)
+      const result = publicToolReply(await dispatchMcpToolCall(dispatchDeps, tool, args, ctx.mcpReq.signal, progress))
+      if (tool.outputSchema) await validateToolOutput(result, tool.outputSchema)
+      return server.projectCallToolResult(result, tool.outputSchema)
     } catch (error) {
       return toolErrorResult(tool.name, error, locale())
     } finally {

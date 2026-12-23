@@ -16,15 +16,15 @@ import { resultUrl } from '../runner/referenceUrl'
 import { archetypeForNode, edgeModeForReferenceRole, referenceDemandForRole } from '../agent/referenceEdgeCapability'
 import { EDGE_MODE_SLOTS } from '../../../../electron/shared/canvas/edgeAdmission'
 
-export type ReferenceRole = NonNullable<GenerationReference['role']>
-export type ReferenceInputKind = 'image' | 'video' | 'audio'
+type ReferenceRole = NonNullable<GenerationReference['role']>
+type ReferenceInputKind = 'image' | 'video' | 'audio'
 /** 一条摆在节点上的参考（没有钉住身份的那一种：只有地址、媒体种类、用途）。 */
 export type NodeReferenceInput = Readonly<{ url: string; kind: ReferenceInputKind; role: ReferenceRole }>
 /** 宿主候选里的一条参考换成的地址形状（用途可缺：缺了按通用参考）。 */
 export type CandidateReferenceInput = Readonly<{ url: string; kind: ReferenceInputKind; role?: ReferenceRole }>
 
 /** 槽位 → 用途。首 / 尾帧照名，音频槽是 audio，编号的角色槽是 character，其余是通用参考。 */
-export function referenceRoleOfSlot(kind: string, numbered: boolean): ReferenceRole {
+function referenceRoleOfSlot(kind: string, numbered: boolean): ReferenceRole {
   return kind === 'first_frame' || kind === 'last_frame' ? kind
     : kind === 'audio_ref' ? 'audio' : numbered ? 'character' : 'reference'
 }

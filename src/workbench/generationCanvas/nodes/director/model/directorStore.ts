@@ -11,7 +11,7 @@
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import { createDirectorHistoryStore, type DirectorStore } from './directorHistory'
-export { HISTORY_LIMIT, type DirectorStore } from './directorHistory'
+export { type DirectorStore } from './directorHistory'
 import { freeze, produce } from 'immer'
 import type { StoreApi } from 'zustand/vanilla'
 import { cloneDirectorProject, createDefaultProject, normalizeDirectorProject, remapSceneIds } from './directorProject'
@@ -57,7 +57,7 @@ export type DirectorSelection = {
   boneClipId: string | null
 }
 
-export type TimelineEditContext = {
+type TimelineEditContext = {
   currentTime: number
   autoKey: boolean
   totalDuration: number
@@ -162,7 +162,7 @@ export type DirectorStoreState = {
   toggleTimelineTrackFold: (entityId: string) => void
 } & DirectorEntityActions & DirectorClipActions & DirectorTimelineActions & DirectorCameraActions & DirectorCharacterActions & DirectorAssetActions & DirectorOutputActions & DirectorAiSceneActions
 
-export function emptySelection(): DirectorSelection {
+function emptySelection(): DirectorSelection {
   return {
     objectId: null,
     cameraId: null,

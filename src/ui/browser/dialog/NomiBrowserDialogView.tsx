@@ -82,6 +82,7 @@ type NomiBrowserDialogViewProps = {
   materialSitesRef: React.RefObject<HTMLDivElement | null>
   navigateActiveTab: () => void
   onClose: () => void
+  onEscape?: () => void
   openBookmarkContextMenu?: (bookmark: BrowserBookmark, event: React.MouseEvent<HTMLButtonElement>) => void
   openBrowserScreenshotPromptModePicker: (event: React.MouseEvent<HTMLButtonElement>) => void
   openTabContextMenu?: (tab: BrowserTab, event: React.MouseEvent<HTMLDivElement>) => void
@@ -148,6 +149,7 @@ export function NomiBrowserDialogView({
   materialSitesRef,
   navigateActiveTab,
   onClose,
+  onEscape,
   openBookmarkContextMenu,
   openBrowserScreenshotPromptModePicker,
   openTabContextMenu,
@@ -173,7 +175,7 @@ export function NomiBrowserDialogView({
   webContainerRef,
   webContentBounds,
 }: NomiBrowserDialogViewProps): JSX.Element {
-  useModalInputLayer(true)
+  useModalInputLayer(true, null, { onEscape: onEscape ?? onClose, priority: 520 })
   const openProjectId = useOpenProjectId()
   const { t } = useTranslation()
   const browserAssetPopoverBounds = React.useMemo(() => {

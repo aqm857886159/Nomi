@@ -16,13 +16,6 @@ import { nextStoryboardSubjectIds, renumberStoryboardShots } from '../../../../e
  */
 export const NO_SCENE_VALUE = '__none__'
 
-export const ANCHOR_KIND_LABELS: Record<PlanAnchorKind, string> = {
-  character: '角色',
-  scene: '场景',
-  prop: '道具',
-  style: '风格',
-}
-
 export const ANCHOR_KINDS: readonly PlanAnchorKind[] = ['character', 'scene', 'prop', 'style']
 
 /** 时长预设（秒）。落画布时由 S4 钳到所选模型上限——这里只给常用档，不提前解析每模型时长表。 */
@@ -42,7 +35,7 @@ const DEFAULT_VIDEO_DURATION_SEC = 5
 //     绝不留一个为别的模型记下的供应商）。
 
 /** 模型身份两半：要么都不写，要么一起写（值可以是 undefined = 回「默认模型」）。 */
-export type PairedModelIdentity =
+type PairedModelIdentity =
   | { modelKey?: never; modelVendor?: never }
   | { modelKey: string | undefined; modelVendor: string | undefined }
 
@@ -84,7 +77,7 @@ export function defaultCarrierForKind(kind: PlanAnchorKind): PlanAnchorCarrier {
 }
 
 /** style 默认每镜常驻；其余被点名才用。 */
-export function defaultScopeForKind(kind: PlanAnchorKind): 'all' | 'selective' {
+function defaultScopeForKind(kind: PlanAnchorKind): 'all' | 'selective' {
   return kind === 'style' ? 'all' : 'selective'
 }
 

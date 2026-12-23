@@ -1,11 +1,12 @@
 {
   "board": "PromptAssistInline",
   "approvedOn": "2026-12-20",
-  "stage": "explored",
+  "stage": "built",
   "approval": {
-    "status": "待拍板",
-    "approver": "用户（提示词框是主路径，协调线 PR #2081 评论 2026-12-20：拍板图出好后交用户看，用户点头再动码）",
-    "quote": "「提示词框是主路径，『/ 浮层』和『帮写叠在原文上』这两张拍板图出好后交用户看，用户点头再动码。」（Mac 协调，PR #2081）。拍板前 stage=explored，元素全部 missing。",
+    "status": "已拍板",
+    "approver": "用户",
+    "quote": "按推荐定",
+    "source": "#2108（2026-12-20 五项拍板）",
     "canvas": "设计画布「Nomi 提示词框 · / 浮层与帮写叠在原文上」（私有，仓库主人可开）；源码原样存 source/，preview/ 是本机 Chromium 对 source/ 的静帧渲染（Inter + PingFang SC）"
   },
   "artboards": [
@@ -74,8 +75,8 @@
       "id": "assist.trigger",
       "label": "B 簇 Nomi 钮原位换成新帮写：同一位置同一图标，悬停名「Nomi 帮写」；开着时变 ✕（再点 = 取消 / 关）",
       "anchor": "[data-board=\"assist.trigger\"]",
-      "status": "missing",
-      "owner": "S2 帮写同核（#2081 设计卡 §6；用户拍板后由协调排期立项）",
+      "status": "implemented",
+      "owner": "#2108",
       "component": {
         "file": "src/workbench/generationCanvas/nodes/NodePromptOptimizer.tsx",
         "action": "replace"
@@ -90,8 +91,8 @@
       "id": "assist.bar",
       "label": "结果条：Nomi 标 + 一句话输入（留空直接帮写）+ 发送 / ↻；不放预设芯片",
       "anchor": "[data-board=\"assist.bar\"]",
-      "status": "missing",
-      "owner": "S2 帮写同核（#2081 设计卡 §6；用户拍板后由协调排期立项）",
+      "status": "implemented",
+      "owner": "#2108",
       "component": {
         "file": "src/workbench/creation/aiRewrite/AiRewriteBar.tsx",
         "action": "modify"
@@ -107,8 +108,8 @@
       "id": "assist.pending",
       "label": "运行中：原文淡蓝底，条里「正在改…」",
       "anchor": "[data-board=\"assist.pending\"]",
-      "status": "missing",
-      "owner": "S2 帮写同核（#2081 设计卡 §6；用户拍板后由协调排期立项）",
+      "status": "implemented",
+      "owner": "#2108",
       "component": {
         "file": "src/workbench/creation/aiRewrite/rewriteSession.ts",
         "action": "modify"
@@ -121,8 +122,8 @@
       "id": "assist.diff",
       "label": "结果叠在原文上：删线（危险淡底）+ 新增（成功淡底下划线），@ 胶囊原样保留",
       "anchor": "[data-board=\"assist.diff\"]",
-      "status": "missing",
-      "owner": "S2 帮写同核（#2081 设计卡 §6；用户拍板后由协调排期立项）",
+      "status": "implemented",
+      "owner": "#2108",
       "component": {
         "file": "src/workbench/creation/aiRewrite/rewriteSession.ts",
         "action": "modify"
@@ -136,8 +137,8 @@
       "id": "assist.accept-discard",
       "label": "✓ ✕ 跟在改动段尾，长提示词时吸在可视区右下；Enter 接受 / Esc 放弃",
       "anchor": "[data-board=\"assist.accept-discard\"]",
-      "status": "missing",
-      "owner": "S2 帮写同核（#2081 设计卡 §6；用户拍板后由协调排期立项）",
+      "status": "implemented",
+      "owner": "#2108",
       "component": {
         "file": "src/workbench/creation/aiRewrite/rewriteSession.ts",
         "action": "modify"
@@ -151,8 +152,8 @@
       "id": "assist.failed",
       "label": "失败：一句人话原因 + ↻，原文不动",
       "anchor": "[data-board=\"assist.failed\"]",
-      "status": "missing",
-      "owner": "S2 帮写同核（#2081 设计卡 §6；用户拍板后由协调排期立项）",
+      "status": "implemented",
+      "owner": "#2108",
       "component": {
         "file": "src/workbench/creation/aiRewrite/AiRewriteBar.tsx",
         "action": "modify"
@@ -165,8 +166,8 @@
       "id": "assist.stale",
       "label": "过期：等结果时原文被改 → 不给 ✓，只给 ↻，写「原文改过了，这次结果没有写入」",
       "anchor": "[data-board=\"assist.stale\"]",
-      "status": "missing",
-      "owner": "S2 帮写同核（#2081 设计卡 §6；用户拍板后由协调排期立项）",
+      "status": "implemented",
+      "owner": "#2108",
       "component": {
         "file": "src/workbench/creation/aiRewrite/AiRewriteBar.tsx",
         "action": "modify"
@@ -179,8 +180,8 @@
       "id": "assist.no-text-model",
       "label": "没配文本模型：条里一句原因 + 一步「连接模型」",
       "anchor": "[data-board=\"assist.no-text-model\"]",
-      "status": "missing",
-      "owner": "S2 帮写同核（#2081 设计卡 §6；用户拍板后由协调排期立项）",
+      "status": "implemented",
+      "owner": "#2108",
       "component": {
         "file": "src/workbench/creation/aiRewrite/AiRewriteBar.tsx",
         "action": "modify"
@@ -194,8 +195,8 @@
       "id": "assist.unchanged",
       "label": "结果与原文一样：「模型返回的内容和原文一样」，不给 ✓",
       "anchor": "[data-board=\"assist.unchanged\"]",
-      "status": "missing",
-      "owner": "S2 帮写同核（#2081 设计卡 §6；用户拍板后由协调排期立项）",
+      "status": "implemented",
+      "owner": "#2108",
       "component": {
         "file": "src/workbench/creation/aiRewrite/AiRewriteBar.tsx",
         "action": "modify"
@@ -208,8 +209,8 @@
       "id": "assist.empty-prompt-idea",
       "label": "空框：结果条要一句想法再发（沿用旧优化「留空也能」）",
       "anchor": "[data-board=\"assist.empty-prompt-idea\"]",
-      "status": "missing",
-      "owner": "S2 帮写同核（#2081 设计卡 §6；用户拍板后由协调排期立项）",
+      "status": "implemented",
+      "owner": "#2108",
       "component": {
         "file": "src/workbench/creation/aiRewrite/AiRewriteBar.tsx",
         "action": "modify"
@@ -249,7 +250,7 @@
       "ifRemoved": "结果不满意只能关掉重开"
     },
     {
-      "function": "旧弹层词级高亮比较（promptDiff.ts）",
+      "function": "旧弹层词级高亮比较",
       "before": "弹层里自写 LCS 高亮",
       "after": "assist.diff",
       "placement": "direct",
@@ -279,6 +280,14 @@
       "place": "画布节点生成框 B 簇",
       "files": [
         "src/workbench/generationCanvas/nodes/NodeGenerationComposer.tsx"
+      ],
+      "board": "PromptAssistInline",
+      "element": "assist.trigger"
+    },
+    {
+      "place": "画布 / 菜单与本板工具栏共用帮写图标（菜单入口见 PromptSlashMenu 的 slash.canvas.tool-assist）",
+      "files": [
+        "src/workbench/generationCanvas/nodes/nodePromptRewrite.tsx"
       ],
       "board": "PromptAssistInline",
       "element": "assist.trigger"

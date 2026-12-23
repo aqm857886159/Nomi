@@ -3,8 +3,8 @@
 //
 // 为什么管：中转价格一直在变，Nomi 又不经手钱，散落在页面各处的数字一旦写出来就是过期的错话。
 // 所以价格只能由 scripts/marketing/prices.mjs 的 renderPriceTable 出（首页「01 / 价格」那张对照表），
-// 那张表带核对日期和「金额为预估」，金额只来自 PRICE_ROWS。本门岗：
-//   · 价格块（[data-price-table]）：核对日期等于 PRICE_CHECKED、带那句说明、块里每个金额都在 PRICE_AMOUNTS 里；
+// 那张表的金额列名带「预估」、表下写一次出处与核对日期，金额只来自 PRICE_ROWS。本门岗：
+//   · 价格块（[data-price-table]）：核对日期等于 PRICE_CHECKED、列名带「预估」、块里每个金额都在 PRICE_AMOUNTS 里；
 //   · 价格块以外：照旧一个报价写法都不许有。
 //
 // 判据只拦「真的在报价」的写法，不拦只是**谈到价格这个词**的句子：
@@ -27,13 +27,12 @@ import {
   buildMetasoPageAllowedAmounts,
   getMetasoPricing,
   METASO_TABLE_PRICE_NOTES,
-  MODEL_HERO_PRICE_NOTES,
   MODEL_PAGE_ALLOWED_AMOUNTS,
-  MODEL_SCORES_PRICE_NOTES,
+  MODEL_PRICE_ESTIMATE_PATTERN,
   MODEL_TABLE_PRICE_NOTES,
   PRICE_AMOUNTS,
   PRICE_CHECKED,
-  PRICE_NOTES,
+  PRICE_ESTIMATE_LABELS,
 } from './marketing/prices.mjs'
 
 export const PRICE_RULES = [
@@ -56,14 +55,14 @@ export function findPriceMentions(text) {
 }
 
 const PROMPT_PAYLOAD = /<pre\b[^>]*\bclass="[^"]*\bprompt-text\b[^"]*"[^>]*>[\s\S]*?<\/pre>/gi
-// 价格块是 prices.mjs 的固定结构：外层 div[data-price-table] > div.price-scroll（里面只有 table）+ p.price-note。
+// 价格块是 prices.mjs 的固定结构：外层 div[data-price-table] > div.price-scroll（里面只有 table）+ 一条 note()（出处与日期）。
 // 计算器块同样由 prices.mjs 产出：section[data-price-calculator]（不含嵌套 section，且包含 data-calc-total 与 data-calc-lines）。
 // 结构一改这条就匹配不上，块里的金额会被当成块外报价拦下（宁红不漏）。
 const PRICE_BLOCK = /<div\b[^>]*\bdata-price-table\b[^>]*>(?:(?!<div\b)[\s\S])*?<div\b[\s\S]*?<\/div>[\s\S]*?<\/div>/gi
 const CALCULATOR_BLOCK = /<section\b[^>]*\bdata-price-calculator\b[^>]*>(?:(?!<section\b)[\s\S])*?\bdata-calc-total\b(?:(?!<section\b)[\s\S])*?\bdata-calc-lines\b(?:(?!<section\b)[\s\S])*?<\/section>/gi
-const MODEL_HERO_PRICE_BLOCK = /<section\b[^>]*\bdata-model-hero-price\b[^>]*>(?:(?!<section\b)[\s\S])*?\bdata-hero-price-stat\b(?:(?!<section\b)[\s\S])*?\bmp-hero-note\b(?:(?!<section\b)[\s\S])*?<\/section>/gi
-const MODEL_SCORES_PRICE_BLOCK = /<section\b[^>]*\bdata-model-scores-price\b[^>]*>(?:(?!<section\b)[\s\S])*?\bdata-scores-price-note\b(?:(?!<section\b)[\s\S])*?<\/section>/gi
-const MODEL_TABLE_PRICE_BLOCK = /<article\b[^>]*\bdata-model-price-table\b[^>]*>(?:(?!<article\b)[\s\S])*?\bdata-price-grid\b(?:(?!<article\b)[\s\S])*?\bmp-price-note\b(?:(?!<article\b)[\s\S])*?<\/article>/gi
+const MODEL_HERO_PRICE_BLOCK = /<section\b[^>]*\bdata-model-hero-price\b[^>]*>(?:(?!<section\b)[\s\S])*?\bdata-hero-price-stat\b(?:(?!<section\b)[\s\S])*?<\/section>/gi
+const MODEL_SCORES_PRICE_BLOCK = /<section\b[^>]*\bdata-model-scores-price\b[^>]*>(?:(?!<section\b)[\s\S])*?<\/section>/gi
+const MODEL_TABLE_PRICE_BLOCK = /<article\b[^>]*\bdata-model-price-table\b[^>]*>(?:(?!<article\b)[\s\S])*?\bdata-price-grid\b(?:(?!<article\b)[\s\S])*?class="note"(?:(?!<article\b)[\s\S])*?<\/article>/gi
 const METASO_VENDOR_PRICE_BLOCK = /<details\b[^>]*\bdata-vendor-price-table="metaso"[^>]*>(?:(?!<details\b)[\s\S])*?<\/details>/gi
 const METASO_AMOUNT = /(\d+(?:\.\d+)?)\s?(?:点|credits?(?![A-Za-z]))/gi
 const AMOUNT = /[$¥￥€£]\s?\d+(?:\.\d+)?/g
@@ -100,13 +99,14 @@ function checkAmountDecimals(rawAmount, label, problems, { allowIntegerAxisTicks
   return true
 }
 
+// 模型页：每个价格块都要把「预估」标在价格旁；核对日期整页只写一次（价格表那条 note），所以这里只查 data-checked 与「预估」。
 function checkModelBlocks(html, regex, label, requiredNotes, problems, { allowIntegerAxisTicks = false } = {}) {
   for (const [block] of html.matchAll(regex)) {
     const checked = block.match(/\bdata-checked="([^"]*)"/)?.[1]
     if (checked !== PRICE_CHECKED) problems.push(`${label}核对日期是 ${checked ?? '（没写）'}，应为 ${PRICE_CHECKED}`)
     const text = visibleText(block)
-    if (!Object.values(requiredNotes).some((note) => text.includes(note))) {
-      problems.push(`${label}缺「核对日期 + 预估」声明`)
+    if (requiredNotes === MODEL_PRICE_ESTIMATE_PATTERN ? !requiredNotes.test(text) : !Object.values(requiredNotes).some((note) => text.includes(note))) {
+      problems.push(`${label}缺「预估」标注${requiredNotes === MODEL_PRICE_ESTIMATE_PATTERN ? '' : '（或核对日期）'}`)
     }
     for (const [amount] of text.matchAll(AMOUNT)) {
       checkAmountDecimals(amount, label, problems, { allowIntegerAxisTicks })
@@ -124,7 +124,10 @@ export function priceBlockProblems(html) {
     const checked = block.match(/\bdata-checked="([^"]*)"/)?.[1]
     if (checked !== PRICE_CHECKED) problems.push(`核对日期是 ${checked ?? '（没写）'}，应为 ${PRICE_CHECKED}`)
     const text = visibleText(block)
-    if (!Object.values(PRICE_NOTES).some((note) => text.includes(note))) problems.push('缺「核对日期 + 金额为预估」那句说明')
+    // 2026-12-20：不再逐块要整句说明（页面上重复小字的来源之一）。只要求两样：「预估」标在金额列名上、本页写出一次核对日期。
+    if (!Object.values(PRICE_ESTIMATE_LABELS).some((label) => text.includes(label))) problems.push('金额列名上缺「预估」标注')
+    // 核对日期按页写一次：本页任何一处（表下 note、「核对出处」折叠）写出即可。
+    if (!visibleText(html).includes(PRICE_CHECKED)) problems.push(`价格块所在页面没有写出核对日期 ${PRICE_CHECKED}`)
     for (const [amount] of text.matchAll(AMOUNT)) {
       checkAmountDecimals(amount, '', problems)
       if (!PRICE_AMOUNTS.includes(amount.replace(/\s/g, ''))) problems.push(`金额 ${amount} 不在 prices.mjs 的 PRICE_ROWS 里`)
@@ -140,8 +143,8 @@ export function priceBlockProblems(html) {
       if (!CALCULATOR_ALLOWED_AMOUNTS.includes(amount.replace(/\s/g, ''))) problems.push(`计算器金额 ${amount} 不在 prices.mjs 单价或默认预设现算集合里`)
     }
   }
-  checkModelBlocks(html, MODEL_HERO_PRICE_BLOCK, '模型首屏价格块', MODEL_HERO_PRICE_NOTES, problems)
-  checkModelBlocks(html, MODEL_SCORES_PRICE_BLOCK, '模型分数散点/对比价格块', MODEL_SCORES_PRICE_NOTES, problems, { allowIntegerAxisTicks: true })
+  checkModelBlocks(html, MODEL_HERO_PRICE_BLOCK, '模型首屏价格块', MODEL_PRICE_ESTIMATE_PATTERN, problems)
+  checkModelBlocks(html, MODEL_SCORES_PRICE_BLOCK, '模型分数散点/对比价格块', MODEL_PRICE_ESTIMATE_PATTERN, problems, { allowIntegerAxisTicks: true })
   checkModelBlocks(html.replace(METASO_VENDOR_PRICE_BLOCK, ''), MODEL_TABLE_PRICE_BLOCK, '模型价格表块', MODEL_TABLE_PRICE_NOTES, problems)
   for (const [block] of html.matchAll(METASO_VENDOR_PRICE_BLOCK)) {
     const checked = block.match(/\bdata-checked="([^"]*)"/)?.[1]

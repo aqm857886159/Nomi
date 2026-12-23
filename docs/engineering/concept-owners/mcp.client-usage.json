@@ -24,5 +24,5 @@
     "electron/capabilityCore/mcpUsageIpc.ts"
   ],
   "since": "2026-10-16",
-  "notes": "「AI 助手连接」卡的连接状态读它。只存主进程内存，Nomi 重启清零；身份只认口令验过的 key，助手自报名只作展示。记账只在三条传输汇合后的主进程边界（rpcServer 记工具调用，HTTP 服务端经 mcpHttpDesktop 记握手）。"
+  "notes": "「AI 助手连接」卡的连接状态读它。只存主进程内存，Nomi 重启清零。身份只认口令验过的 key，助手自报名只作展示。rpcServer 记录工具调用和两条 stdio 入口的握手，HTTP 服务端经 mcpHttpDesktop 记录握手。连接测试不记账。"
 }

@@ -43,7 +43,7 @@ export function canStartRound(state: LoopBudgetState): boolean {
 /** 推进一轮(纯:返回新 state,不改原)。预算耗尽时调用 = 编程错误,抛错(调用方必须先 canStartRound)。 */
 export function startRound(state: LoopBudgetState): LoopBudgetState {
   if (!canStartRound(state)) {
-    throw new Error('闭环轮次预算已耗尽，不能再开新一轮(必须先 canStartRound 守门)')
+    throw new Error('Storyboard round budget exhausted. Check canStartRound before starting another round.')
   }
   return { maxRounds: state.maxRounds, roundsUsed: state.roundsUsed + 1 }
 }

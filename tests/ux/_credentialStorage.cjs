@@ -26,7 +26,11 @@ function diagnostic(reason, secrets = []) {
 function initialize() {
   if (mode !== 'synthetic') return
   try {
-    if (process.platform === 'linux') safeStorage.setUsePlainTextEncryption(true)
+    if (process.platform === 'linux') {
+      const { require: tsxRequire } = module.require('tsx/cjs/api')
+      const { enableE2ePlainTextEncryption } = tsxRequire('../../electron/shared/productionRunE2eFixtureGate.ts', __filename)
+      enableE2ePlainTextEncryption(app, safeStorage, process.env)
+    }
     if (!safeStorage.isEncryptionAvailable()) throw new Error('safeStorage unavailable')
   } catch (error) {
     diagnostic(error?.message || 'safeStorage initialization failed')

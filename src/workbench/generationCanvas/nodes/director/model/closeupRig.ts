@@ -21,7 +21,7 @@ export const ANCHOR_HEIGHTS: Record<Exclude<CloseupAnchor, 'custom'>, number> = 
   foot: 0.1,
 }
 
-export const AZIMUTH_DEGREES: Record<Exclude<CloseupAzimuth, 'custom'>, number> = {
+const AZIMUTH_DEGREES: Record<Exclude<CloseupAzimuth, 'custom'>, number> = {
   front: 0,
   front_left: -45,
   front_right: 45,
@@ -31,7 +31,7 @@ export const AZIMUTH_DEGREES: Record<Exclude<CloseupAzimuth, 'custom'>, number> 
 }
 
 // 这三种预设绕目标转圈，参考朝向取片段起点时目标的 yaw（否则目标转身会把环绕打乱）
-export const TURNTABLE_PRESETS: ReadonlySet<CloseupMotionPreset> = new Set(['orbit', 'half_arc', 'spiral'])
+const TURNTABLE_PRESETS: ReadonlySet<CloseupMotionPreset> = new Set(['orbit', 'half_arc', 'spiral'])
 
 export const DEFAULT_CUSTOM_ANCHOR: Vec3 = { x: 0, y: 1.5, z: 0 }
 export const CLOSEUP_MIN_DISTANCE = 0.3
@@ -92,7 +92,7 @@ export function motionOffsets(preset: CloseupMotionPreset, progress: number): Mo
   }
 }
 
-export function anchorWorldPosition(clip: CloseupClip, targetPosition: Vec3): Vec3 {
+function anchorWorldPosition(clip: CloseupClip, targetPosition: Vec3): Vec3 {
   if (clip.anchor === 'custom') {
     const custom = clip.customAnchor ?? DEFAULT_CUSTOM_ANCHOR
     return { x: targetPosition.x + custom.x, y: targetPosition.y + custom.y, z: targetPosition.z + custom.z }
@@ -100,7 +100,7 @@ export function anchorWorldPosition(clip: CloseupClip, targetPosition: Vec3): Ve
   return { x: targetPosition.x, y: targetPosition.y + ANCHOR_HEIGHTS[clip.anchor], z: targetPosition.z }
 }
 
-export function azimuthDegrees(clip: CloseupClip): number {
+function azimuthDegrees(clip: CloseupClip): number {
   return clip.azimuth === 'custom' ? clip.customAzimuthDeg ?? 0 : AZIMUTH_DEGREES[clip.azimuth]
 }
 

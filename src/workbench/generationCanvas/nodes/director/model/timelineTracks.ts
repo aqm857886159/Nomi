@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 ./directorTypes（DirectorScene / TimelineEntity / 各片段类型 / isDirectorCamera）、./timeGrid 的 FRAME_EPSILON / entityClips
- * [OUTPUT]: 对外提供 TrackFamily / ClipTone / TrackEntityKind / TimelineTrack / TimelineSubTrack / TimelineClipView / TimelineMarkerView / ClipLabeler、
+ * [OUTPUT]: 对外提供 TrackFamily / ClipTone / TrackEntityKind / DirectorTimelineTrack / TimelineSubTrack / TimelineClipView / TimelineMarkerView / ClipLabeler、
  *           timelineEntityKind、orderedTimelineEntities、entitiesOutsideTimeline、buildTimelineTracks、familyMarkerTimes、
  *           sceneSplitPoints、stepToNeighbor、findClipView
  * [POS]: director/model 的轨道视图求导（清单 §5.2）：「谁在时间轴上、什么顺序、每轨几条副轨、副轨上有哪些片段/关键帧」
@@ -13,12 +13,12 @@ import { entityClips, FRAME_EPSILON } from './timeGrid'
 
 export type TrackFamily = 'trajectory' | 'action' | 'bone' | 'lookat' | 'closeup'
 export type ClipTone = 'trajectory' | 'action' | 'pose' | 'lookat' | 'closeup'
-export type TrackEntityKind = 'character' | 'object' | 'camera'
+type TrackEntityKind = 'character' | 'object' | 'camera'
 
 export type TimelineClipView = { id: string; family: TrackFamily; tone: ClipTone; startTime: number; endTime: number; label: string }
 export type TimelineMarkerView = { id: string; time: number; clipId?: string }
 export type TimelineSubTrack = { family: TrackFamily; bypassable: boolean; enabled: boolean; clips: TimelineClipView[]; markers: TimelineMarkerView[] }
-export type TimelineTrack = {
+export type DirectorTimelineTrack = {
   entityId: string
   entity: TimelineEntity
   kind: TrackEntityKind
@@ -37,7 +37,7 @@ export type ClipLabeler = {
 
 type TrackScene = Pick<DirectorScene, 'objects' | 'cameras' | 'timelineTrackOrder' | 'timelineTrackPins' | 'timelineTrackFolds'>
 
-export function timelineEntityKind(entity: TimelineEntity): TrackEntityKind {
+function timelineEntityKind(entity: TimelineEntity): TrackEntityKind {
   if (isDirectorCamera(entity)) return 'camera'
   return entity.type === 'character' ? 'character' : 'object'
 }
@@ -89,7 +89,7 @@ function trajectorySubTrack(entity: TimelineEntity, labeler: ClipLabeler): Timel
   }
 }
 
-export function buildTimelineTracks(scene: TrackScene, labeler: ClipLabeler): TimelineTrack[] {
+export function buildTimelineTracks(scene: TrackScene, labeler: ClipLabeler): DirectorTimelineTrack[] {
   const pins = new Set(scene.timelineTrackPins)
   const folds = new Set(scene.timelineTrackFolds)
   return orderedTimelineEntities(scene).map((entity) => {
@@ -194,7 +194,7 @@ export function stepToNeighbor(times: number[], current: number, direction: 'pre
   return before.length ? before[before.length - 1] : null
 }
 
-export function findClipView(tracks: TimelineTrack[], clipId: string): { track: TimelineTrack; sub: TimelineSubTrack; clip: TimelineClipView } | null {
+export function findClipView(tracks: DirectorTimelineTrack[], clipId: string): { track: DirectorTimelineTrack; sub: TimelineSubTrack; clip: TimelineClipView } | null {
   for (const track of tracks) {
     for (const sub of track.subTracks) {
       const clip = sub.clips.find((item) => item.id === clipId)

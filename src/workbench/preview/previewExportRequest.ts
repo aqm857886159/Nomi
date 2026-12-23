@@ -12,7 +12,7 @@ import React from 'react'
  * - 上行：预览的导出阶段/进度/取消收尾态 → 顶栏（`publishPreviewExportState` / `usePreviewExportState`）。
  */
 export const PREVIEW_EXPORT_EVENT = 'nomi-preview-export'
-export const PREVIEW_EXPORT_CANCEL_EVENT = 'nomi-preview-export-cancel'
+const PREVIEW_EXPORT_CANCEL_EVENT = 'nomi-preview-export-cancel'
 
 export function canExportPreviewTimeline(timeline: Pick<TimelineState, 'tracks' | 'textClips'>): boolean {
   return computeTimelineDuration(timeline) > 0

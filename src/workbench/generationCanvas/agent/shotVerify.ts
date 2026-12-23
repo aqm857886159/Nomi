@@ -178,7 +178,7 @@ export function parseShotVerifyVerdict(text: string): { scores: Record<ShotVerif
       /* 试下一种 */
     }
   }
-  if (!parsed || typeof parsed !== 'object') throw new Error(`校验输出非 JSON：${candidate.slice(0, 140)}`)
+  if (!parsed || typeof parsed !== 'object') throw new Error(`Expected a JSON object for the shot verdict: ${candidate.slice(0, 140)}`)
   const obj = parsed as Record<string, unknown>
   const rawScores = obj.scores && typeof obj.scores === 'object' ? (obj.scores as Record<string, unknown>) : {}
   const scores = {} as Record<ShotVerifyDimensionKey, number>

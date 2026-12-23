@@ -1,0 +1,26 @@
+{
+  "name": "节点视频和封面的卡内布局",
+  "subject": "canvas.node-video-layout",
+  "lifecycle": "projection",
+  "authority_kind": "projection",
+  "trust_domain": "renderer",
+  "fact_kind": "projection",
+  "migration_status": "converged",
+  "owner": {
+    "path": "src/workbench/generationCanvas/nodes/NodeVideoPlaybackGuard.tsx",
+    "symbol": "NodeVideoPlaybackGuard"
+  },
+  "write_api": [
+    {
+      "path": "src/workbench/generationCanvas/nodes/NodeVideoPlaybackGuard.tsx",
+      "symbol": "NodeVideoPlaybackGuard"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "src/workbench/generationCanvas/nodes/NodeVideoPlaybackGuard.test.tsx",
+  "allowed_consumers": [
+    "src/workbench/generationCanvas/nodes/NodeStageSurface.tsx"
+  ],
+  "since": "2026-12-22",
+  "notes": "画布和列表大详情通过 NodeStageSurface 复用同一播放器容器。独立封面只决定是否显示垫图，视频和封面始终按相同尺寸等比居中。播放权仍归 canvas.video-playback。"
+}

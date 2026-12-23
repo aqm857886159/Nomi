@@ -1,0 +1,30 @@
+{
+  "id": "USER-20261221-self-check-back-navigation",
+  "since": "2026-12-21",
+  "source": "外部贡献者 PR #2177 反馈：本地 ComfyUI 工作流自检失败后，用户被困在自检屏无法返回修改设置。",
+  "category": "claims-and-outcomes",
+  "problem": "IntegrationSelfCheckPanel 绕开 ModelSettingsPageSurface 独立渲染、仅成功时确认持久交接单，失败后无返回出口、空会话仍锁返回、队列删改不广播导致僵尸提示残留。",
+  "existingInvariants": [],
+  "ironLaws": ["12"],
+  "useCases": [],
+  "fullWalkJourneys": [],
+  "status": "fixed",
+  "manualReview": "reviewed",
+  "rootCauseContract": "docs/fixes/2026-12-21-self-check-back-navigation.root-cause.json",
+  "classCheck": {
+    "kind": "matrix",
+    "file": "src/ui/onboarding/onboardingDrawerExitContract.test.ts"
+  },
+  "evidence": [
+    "src/ui/onboarding/IntegrationSelfCheckPanel.test.tsx",
+    "src/ui/onboarding/onboardingDrawerExitContract.test.ts",
+    "src/workbench/capability/useIntegrationSelfCheckNotice.test.tsx"
+  ],
+  "completionCommits": ["2ddb794f0"],
+  "notes": "实机 Electron 中英文点击按钮与 Escape 均已验证通过且背景提示同步消失；独立盲审 REV-SELFCHECK-02 PASS。",
+  "context": {
+    "kind": "runtime-stale",
+    "evidence": "自检完成后面板仍持有旧 ready_to_certify 版本，且队列删除未广播给消费者。"
+  },
+  "fixedInPr": 2179
+}

@@ -1,11 +1,10 @@
-// 批量跑完的失败汇总：「重试失败的 N 个」只数能直接重跑的那几张。结果不明（可能已扣钱）的不在里面——
-// 它们各自的节点上有「再发一次」那张卡；一张能直接重跑的都没有时，动作是去任务中心看。正文仍数全部失败。
+// The live retry action reads current failure provenance and opens a fresh spend card.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import i18n from '../../../i18n'
-import { runPlanWithToasts } from './batchPlanPreview'
-import { planCanvasGenerationScope } from '../runner/generationScopeFacts'
+import { batchPlacement } from './batchPlacement'
+import { canRetryNode, runGroupGenerate } from './groupGenerate'
+import { consentCanvasShots } from '../../api/taskApi'
+import { confirmGenerationSpend } from '../spend/spendConfirm'
 import { runGenerationNodesByPlan } from '../runner/generationRunWaves'
-import { withProjectAction, type ProjectExecutionContext } from '../../project/projectCanvasReadSurface'
 import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from '../../project/projectSessionTestHarness'
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { FIVE_FAILURE_CASES, PAID_RERUN_EXPECTED, fiveFailureRaws } from '../../observability/testSupport/fiveFailures'
@@ -39,7 +38,6 @@ const UNKNOWN = 'NOMI_ERR::submission-unknown::The provider did not confirm this
 const node = (id: string): GenerationCanvasNode => ({ id, kind: 'image', title: id, position: { x: 0, y: 0 } }) as GenerationCanvasNode
 
 let projectSession: ProjectSessionTestHarness
-const openProject = (): ProjectExecutionContext => withProjectAction((project) => project)!
 beforeEach(async () => {
   vi.clearAllMocks()
   mocks.nodes = [node('a'), node('b')]
@@ -48,40 +46,42 @@ beforeEach(async () => {
 })
 afterEach(() => { projectSession.dispose() })
 
-async function finishWith(failures: Array<{ nodeId: string; message: string }>) {
-  vi.mocked(runGenerationNodesByPlan).mockResolvedValueOnce({
-    totalCount: failures.length, skipped: [], successes: [],
-    failures: failures.map(({ nodeId, message }) => ({ nodeId, error: new Error(message) })),
-  })
-  await runPlanWithToasts(planCanvasGenerationScope('group', failures.map(f => f.nodeId), { nodes: mocks.nodes, edges: mocks.edges }), { project: openProject() })
-  return mocks.toastPush.mock.calls.at(-1)![0] as { message: string; actionLabel: string; onAction: () => unknown }
+async function retryFailures(expected: string[]) {
+  const placement = batchPlacement({ kind: 'frame', groupId: 'group' })
+  const ids = mocks.nodes.map(n => n.id)
+  expect(mocks.nodes.filter(canRetryNode).map(n => n.id)).toEqual(expected)
+  vi.mocked(runGenerationNodesByPlan).mockResolvedValueOnce({ totalCount: expected.length, skipped: [], successes: [], failures: [] })
+  expect(runGroupGenerate(ids, placement, 'retry-failed')).toBe(expected.length ? 'started' : 'empty')
+  if (!expected.length) {
+    expect(confirmGenerationSpend).not.toHaveBeenCalled()
+    expect(consentCanvasShots).not.toHaveBeenCalled()
+    return
+  }
+  await vi.waitFor(() => expect(runGenerationNodesByPlan).toHaveBeenCalledOnce())
+  expect(confirmGenerationSpend).toHaveBeenCalledOnce()
+  expect(vi.mocked(consentCanvasShots).mock.calls[0][0].shots.map(shot => shot.nodeId)).toEqual(expected)
+  const [plan, options] = vi.mocked(runGenerationNodesByPlan).mock.calls[0]
+  expect(plan.intent).toBe('retry-failed')
+  expect([...options.canvasRunRecordIds!.keys()]).toEqual(expected)
+  expect(plan.waves.flat()).toEqual(expected)
 }
 
-it('U1：一张结果不明 + 一张普通失败 → 正文数 2，「重试」只数 1，点了只重跑普通那张', async () => {
-  const toast = await finishWith([{ nodeId: 'a', message: UNKNOWN }, { nodeId: 'b', message: '500 Internal Server Error' }])
-  expect(toast.message).toBe(i18n.t('generationCommon.batchPlan.failed', { count: 2, tail: '' }))
-  expect(toast.actionLabel).toBe(i18n.t('generationCommon.batchPlan.retryFailed', { count: 1 }))
-  vi.mocked(runGenerationNodesByPlan).mockResolvedValueOnce({ totalCount: 1, skipped: [], successes: [], failures: [] })
-  await toast.onAction()
-  await vi.waitFor(() => expect(runGenerationNodesByPlan).toHaveBeenCalledTimes(2))
-  expect(vi.mocked(runGenerationNodesByPlan).mock.calls[1][0].waves.flat()).toEqual(['b'])
+it('never retries unknown or already recovered results', async () => {
+  mocks.nodes = [
+    { ...node('a'), status: 'error', error: UNKNOWN },
+    { ...node('b'), status: 'error', error: '500 Internal Server Error' },
+    { ...node('c'), status: 'success' },
+  ]
+  await retryFailures(['b'])
 })
 
-it('U1：全是结果不明 → 没有「重试」，动作是去任务中心', async () => {
-  const toast = await finishWith([{ nodeId: 'a', message: UNKNOWN }, { nodeId: 'b', message: UNKNOWN }])
-  expect(toast.message).toBe(i18n.t('generationCommon.batchPlan.failed', { count: 2, tail: '' }))
-  expect(toast.actionLabel).toBe(i18n.t('taskCenter.title'))
+it('all results unknown means no paid rerun or confirmation', async () => {
+  mocks.nodes = mocks.nodes.map(n => ({ ...n, status: 'error', error: UNKNOWN }))
+  await retryFailures([])
 })
 
-it('失败动作只读一张表 §四：五种失败一起失败 → 「重试失败的 N 个」的 N、能不能点、点了重跑哪几张，与今天的判法相等', async () => {
+it('the shared five-failure matrix determines both the count and the paid submissions', async () => {
   const raws = await fiveFailureRaws()
-  mocks.nodes = FIVE_FAILURE_CASES.map(node)
-  const expected = FIVE_FAILURE_CASES.filter((kind) => PAID_RERUN_EXPECTED[kind])
-  const toast = await finishWith(FIVE_FAILURE_CASES.map((kind) => ({ nodeId: kind, message: raws[kind] })))
-  expect(toast.message).toBe(i18n.t('generationCommon.batchPlan.failed', { count: FIVE_FAILURE_CASES.length, tail: '' }))
-  expect(toast.actionLabel).toBe(i18n.t('generationCommon.batchPlan.retryFailed', { count: expected.length }))
-  vi.mocked(runGenerationNodesByPlan).mockResolvedValueOnce({ totalCount: expected.length, skipped: [], successes: [], failures: [] })
-  await toast.onAction()
-  await vi.waitFor(() => expect(runGenerationNodesByPlan).toHaveBeenCalledTimes(2))
-  expect([...vi.mocked(runGenerationNodesByPlan).mock.calls[1][0].waves.flat()].sort()).toEqual([...expected].sort())
+  mocks.nodes = FIVE_FAILURE_CASES.map(kind => ({ ...node(kind), status: 'error', error: raws[kind] }))
+  await retryFailures(FIVE_FAILURE_CASES.filter(kind => PAID_RERUN_EXPECTED[kind]))
 })

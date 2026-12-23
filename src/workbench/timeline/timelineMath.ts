@@ -18,7 +18,7 @@ import { nearestLegalStart } from './timelinePlacement'
 
 const DEFAULT_TIMELINE_SCALE = 1
 const DEFAULT_TIMELINE_FPS = 30
-export const TIMELINE_FIT_MARGIN = 0.08
+const TIMELINE_FIT_MARGIN = 0.08
 
 /**
  * 帧率 derive：接受持久化/导入携带的 fps，非正/非有限值回退默认 30。

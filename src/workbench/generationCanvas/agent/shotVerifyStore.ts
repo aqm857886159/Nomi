@@ -30,15 +30,7 @@ export function isShotVerifyEnabled(): boolean {
   }
 }
 
-export function setShotVerifyEnabled(enabled: boolean): void {
-  try {
-    globalThis.localStorage?.setItem(ENABLED_KEY, enabled ? '1' : '0')
-  } catch {
-    /* 无 localStorage(非浏览器环境)→ 忽略 */
-  }
-}
-
-export type ShotVerifyStatus = 'idle' | 'verifying' | 'ready'
+type ShotVerifyStatus = 'idle' | 'verifying' | 'ready'
 
 type ShotVerifyRequest = Readonly<{
   projectId: string | null
@@ -366,7 +358,7 @@ export function buildContentFixMessage(deviations: readonly ReconcileDeviation[]
  * 与一个自增的 `requestId`，就是为了让迟到的回执认不出旧项目。
  * 释放走它**自己的** `clear()`（它要递增 requestId，不是简单置空）。
  */
-export const shotVerifyStoreLifetime = declareStoreLifetime({
+declareStoreLifetime({
   store: 'useShotVerifyStore',
   fields: {
     status: 'project', deviations: 'project', unverified: 'project', budget: 'project',

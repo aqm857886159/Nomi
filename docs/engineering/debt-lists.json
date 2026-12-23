@@ -2,6 +2,16 @@
   "$comment": "已知问题清单与登记表的总账（2026-12-20，用户：发现的问题当下处理，不冻结存量）。kind：debt=已知问题清单（是债，只许减、清零后同一提交删清单文件和读它的门岗代码）；registry=合法名单（不是债）；capacity=容量上限（字节、行数，只许往下调）。判据在 scripts/check-rule-aliases.mjs：文件名带 baseline / allowlist / known-red / debt / freeze 的 .json 没登记 → 红；kind:debt 的项数比 merge-base 多 → 红；merge-base 上登记过、文件还在、条目却被删掉 → 红。",
   "entries": [
     {
+      "file": "scripts/marketing/note-baseline.json",
+      "gate": "check:site（check-site-notes）",
+      "kind": "capacity"
+    },
+    {
+      "file": "scripts/keydown-listener-baseline.json",
+      "gate": "src/workbench/modalInputLayerCensus.test.ts",
+      "kind": "capacity"
+    },
+    {
       "file": "docs/audit/2026-09-09-ux-experience-merge-baseline.json",
       "gate": "无读者（历史记录）",
       "kind": "debt"
@@ -167,6 +177,11 @@
       "kind": "registry"
     },
     {
+      "file": "scripts/mcp-jsonrpc-literal-cap.json",
+      "gate": "check:framework-boundary",
+      "kind": "capacity"
+    },
+    {
       "file": "scripts/mcp-payload-baseline.json",
       "gate": "tests/ux/mcp-l1-handshake.e2e.mjs",
       "kind": "debt"
@@ -197,14 +212,14 @@
       "kind": "debt"
     },
     {
-      "file": "scripts/motion-token-baseline.json",
-      "gate": "check:tokens",
-      "kind": "debt"
-    },
-    {
       "file": "scripts/no-default-overwrite-baseline.json",
       "gate": "check:no-default-overwrite",
       "kind": "debt"
+    },
+    {
+      "file": "scripts/overlay-loc-baseline.json",
+      "gate": "check:tokens",
+      "kind": "capacity"
     },
     {
       "file": "scripts/overlay-z-baseline.json",
@@ -235,6 +250,11 @@
       "file": "scripts/root-cause-contract-v1-baseline.json",
       "gate": "check:root-cause-contracts",
       "kind": "debt"
+    },
+    {
+      "file": "scripts/self-written-loc-baseline.json",
+      "gate": "check:self-written",
+      "kind": "capacity"
     },
     {
       "file": "scripts/semantic-soft-tint-baseline.json",

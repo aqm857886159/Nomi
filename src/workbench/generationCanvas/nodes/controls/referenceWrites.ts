@@ -265,7 +265,7 @@ export function setSlotUrl(ctx: ReferenceWriteContext, slot: ImageUrlSlot, url: 
 }
 
 /** 首尾帧对调：连线来的跟着边走，上传来的跟着 url 走；一次撤销回到对调前。 */
-export function swapFrameSlots(ctx: ReferenceWriteContext, first: ImageUrlSlot, last: ImageUrlSlot, assetValuesByKey: Record<string, unknown>, edgeSourceOf: (slot: ImageUrlSlot) => string | undefined): void {
+function swapFrameSlots(ctx: ReferenceWriteContext, first: ImageUrlSlot, last: ImageUrlSlot, assetValuesByKey: Record<string, unknown>, edgeSourceOf: (slot: ImageUrlSlot) => string | undefined): void {
   type Source = { edgeSource: string } | { url: string } | null
   const describe = (slot: ImageUrlSlot): Source => {
     const edgeSource = edgeSourceOf(slot)

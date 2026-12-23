@@ -57,9 +57,12 @@ test('构建路径只读已提交数据，不调 git 标签、不读 NOMI_SITE_R
   const dates = readCommittedReleaseDates(path.join(root, 'marketing/data/release-dates.json'))
   assert.equal(dates.get('v0.25.0'), '2026-12-11')
   assert.ok(dates.size >= 69)
+  const officialReleaseCount = fs.readdirSync(path.join(root, 'docs/release-notes'))
+    .filter((name) => /^v\d+\.\d+\.\d+\.md$/.test(name)).length
+  assert.ok(officialReleaseCount >= 37)
   const entries = loadReleaseEntries()
-  assert.equal(entries.length, 37)
-  assert.ok(entries.every((entry) => /^\d{4}-\d{2}-\d{2}$/.test(entry.date)), '37 个正式版本的更新日志都必须从已提交数据拿到日期')
+  assert.equal(entries.length, officialReleaseCount)
+  assert.ok(entries.every((entry) => /^\d{4}-\d{2}-\d{2}$/.test(entry.date)), `${officialReleaseCount} 个正式版本的更新日志都必须从已提交数据或发版清单拿到日期`)
 
   const tmp = makeTempDir('released-version-read-')
   t.after(() => cleanupTestTemp(tmp))

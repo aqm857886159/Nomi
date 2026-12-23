@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { BoundedCache, createSingleFlightCache } from './boundedCache'
+import { BoundedCache } from './boundedCache'
 
 describe('BoundedCache ordering', () => {
   it.each([
@@ -60,37 +60,5 @@ describe('BoundedCache ordering', () => {
     now = 160
     expect(cache.get('second')).toBeUndefined()
     expect(cache.size).toBe(1)
-  })
-})
-
-describe('createSingleFlightCache', () => {
-  it('shares a pending load and retries a rejected load', async () => {
-    const failure = new Error('load failed')
-    const load = vi.fn<() => Promise<string>>().mockRejectedValueOnce(failure).mockResolvedValue('ok')
-    const cache = createSingleFlightCache<string, string>({ maxEntries: 2, ttlMs: 1000 })
-    const first = cache.getOrLoad('x', load)
-    expect(cache.getOrLoad('x', load)).toBe(first)
-    await expect(first).rejects.toBe(failure)
-    await expect(cache.getOrLoad('x', load)).resolves.toBe('ok')
-    await expect(cache.getOrLoad('x', load)).resolves.toBe('ok')
-    expect(load).toHaveBeenCalledTimes(2)
-  })
-
-  it('does not remove a newer load when an expired flight later fails', async () => {
-    let now = 0
-    let finishOld!: (value: null) => void
-    const cache = createSingleFlightCache<string, string | null>({
-      maxEntries: 2, ttlMs: 10, clock: () => now, cacheResult: value => value !== null,
-    })
-    const old = cache.getOrLoad('x', () => new Promise(resolve => { finishOld = resolve }))
-    await Promise.resolve()
-    now = 10
-    const load = vi.fn(async () => 'fresh')
-    const fresh = cache.getOrLoad('x', load)
-    finishOld(null)
-    await expect(old).resolves.toBeNull()
-    await expect(fresh).resolves.toBe('fresh')
-    expect(cache.getOrLoad('x', load)).toBe(fresh)
-    expect(load).toHaveBeenCalledTimes(1)
   })
 })

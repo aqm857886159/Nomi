@@ -1,10 +1,10 @@
 import crypto from 'node:crypto'
-import { addProjectNodes, connectProjectNodes, deleteProjectNodes, setProjectNodePrompt } from './core'
+import { addProjectNodes, connectProjectNodes, deleteProjectNodes, listAvailableModels, setProjectNodePrompt } from './core'
 import {
   CANVAS_WRITE_HEADLESS_OPERATIONS,
   CANVAS_WRITE_LIVE_RENDERER_OPERATIONS,
   CANVAS_WRITE_OPERATIONS,
-  canvasWriteSemanticInputSchema,
+  canvasWriteSemanticInputSchema, plannedNodeIdentity,
   type CanvasWriteOperation,
 } from '../shared/agentCapabilities/canvasWrite'
 import { canvasDeleteSemanticInputSchema } from '../shared/agentCapabilities/canvasDelete'
@@ -78,6 +78,8 @@ export async function dispatchCanvasWrite(
         capability: 'canvas.write' as never,
       })
     }
+    const models = input.nodes.some(node => node.model)
+      ? listAvailableModels().map(({ vendor, modelKey }) => ({ vendor, modelId: modelKey })) : []
     const created = await addProjectNodes(
       ctx.planConfirmed ? withPreApprovedPlan(base) : base,
       input.nodes.map((node) => ({
@@ -85,8 +87,7 @@ export async function dispatchCanvasWrite(
         title: node.title,
         prompt: node.prompt,
         ...(node.position ? { x: node.position.x, y: node.position.y } : {}),
-        ...(node.vendor || node.modelVendor ? { vendor: node.vendor || node.modelVendor } : {}),
-        ...(node.modelKey ? { modelKey: node.modelKey } : {}),
+        ...(node.model && plannedNodeIdentity(models, node.model)),
       })),
       lease.projectId,
     )
@@ -177,10 +178,10 @@ export async function dispatchCanvasDelete(
 ): Promise<unknown> {
   const gateway = ctx.makeGateway(lease.projectId)
   if (params.operation === 'undo_canvas_delete') {
-    const undoToken = typeof params.undoToken === 'string' ? params.undoToken.trim() : ''
-    const entry = canvasDeleteUndoJournal.get(undoToken)
+    const changeId = typeof params.changeId === 'string' ? params.changeId.trim() : ''
+    const entry = canvasDeleteUndoJournal.get(changeId)
     if (!entry || !sameProjectAgentBinding(entry.binding, lease)) {
-      throw new RpcError('Canvas undo token is invalid or expired', 409, {
+      throw new RpcError('Canvas changeId is invalid or expired', 409, {
         code: 'capability_input_invalid',
         nextAction: 'Use the latest deletion receipt or refresh the Canvas and retry',
         capability: 'canvas.delete',
@@ -209,7 +210,7 @@ export async function dispatchCanvasDelete(
       current,
       { restoredEdgeIds: restoredEdges.map((edge) => edge.id) },
     )
-    canvasDeleteUndoJournal.delete(undoToken)
+    canvasDeleteUndoJournal.delete(changeId)
     return {
       applied: true,
       proposalId: proposalId(),
@@ -234,15 +235,15 @@ export async function dispatchCanvasDelete(
   const before = await gateway.readDoc()
   const deleted = await deleteProjectNodes(gateway, input.nodeIds)
   if (!deleted.deleted.length) throw new CanvasGraphError('node_not_found', 'One or more canvas nodes were not found')
-  const undoToken = `undo-${crypto.randomUUID()}`
-  canvasDeleteUndoJournal.set(undoToken, { binding: lease, snapshot: before, deletedNodeIds: deleted.deleted })
+  const changeId = makeChangeId('canvas', crypto.randomUUID())
+  canvasDeleteUndoJournal.set(changeId, { binding: lease, snapshot: before, deletedNodeIds: deleted.deleted })
   return {
     applied: true,
     proposalId: proposalId(),
     operation: input.operation,
     deletedNodeIds: deleted.deleted,
-    undoToken,
-    recoveryActions: ['Call nomi_canvas_maintenance with this undoToken before making another canvas edit.'],
+    changeId,
+    recoveryActions: ['Call nomi_canvas_maintenance with this changeId before making another canvas edit.'],
     reconciliation: canvasRecovery(),
   }
 }

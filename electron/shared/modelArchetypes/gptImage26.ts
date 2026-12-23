@@ -1,5 +1,6 @@
 import type { ModelParameterControl } from "../videoCapabilities/types";
 import type { ModelArchetype } from "./types";
+import { enumOptions } from "./enumLabels";
 
 // GPT Image 2.6（APIMart 官方页 docs.apimart.ai/en/api-reference/images/gpt-image-2.6/generation.md，2026-12-10 核）。
 // 只有 APIMart 提供：Flare（快，官方推荐默认）/ Sunburst（细节与多轮编辑一致性）两个并列产品，参数逐字相同。
@@ -33,7 +34,7 @@ const MODERATIONS: ModelParameterControl["options"] = [
 const PARAMS: ModelParameterControl[] = [
   { key: "size", label: "比例", type: "select", options: opt(SIZES), defaultValue: "auto" },
   { key: "resolution", label: "清晰度", type: "select", options: opt(["1K", "2K", "4K"]), defaultValue: "1K" },
-  { key: "quality", label: "质量", type: "select", options: opt(["low", "medium", "high", "xhigh", "max"]), defaultValue: "medium" },
+  { key: "quality", label: "质量", type: "select", options: enumOptions(["low", "medium", "high", "xhigh", "max"]), defaultValue: "medium" },
   { key: "background", label: "背景", type: "select", options: BACKGROUNDS, defaultValue: "auto" },
   { key: "complexity", label: "规划复杂度", type: "select", options: COMPLEXITIES, defaultValue: "high" },
   { key: "n", label: "出图张数", type: "select", options: [1, 2, 3, 4].map((value) => ({ value, label: String(value) })), defaultValue: 1 },

@@ -15,7 +15,7 @@ import { HIPS_BASE_NAME, indexBonesByBaseName, snapshotBones, type PoseSnapshot 
 import { logRendererError, logRendererWarn } from '../../../../../../desktop/rendererLog'
 
 /** 动作数据来源：就是默认人偶本身 */
-export const ACTION_CLIP_SOURCE_URL = MANNEQUIN_MODEL_URL
+const ACTION_CLIP_SOURCE_URL = MANNEQUIN_MODEL_URL
 
 /** 每个动作一副源骨架（同一 glb 场景的克隆，只求值不渲染）+ 一个 mixer + 常驻播放的 action：采样不用在动作之间切换（切换会让 mixer 复原 / 重绑全部轨道） */
 type ActionSource = {

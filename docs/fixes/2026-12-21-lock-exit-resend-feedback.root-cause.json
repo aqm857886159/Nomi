@@ -1,0 +1,188 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-21-lock-exit-resend-feedback",
+  "problem_type": "单发准备阶段覆盖了原运行的显示",
+  "symptom": "Nightly 50694832702 两条慢任务走查在列表等确认卡耗时 134.7 和 182.6 ms，超过 100 ms。",
+  "direct_cause": "生成键在重发裁决前写入排队，得到 ask 后又撤回。每次都更新节点、持久化版本和运行事件，列表详情、生成框和左轨都订阅这份图。",
+  "class_root": "确认意图和已可直接执行的意图共用预占显示。F12 只比取消后的记录，漏掉确认前先写再撤的副作用。",
+  "affected_population": [
+    "从画布、列表、分镜或任务中心重新发送未收尾任务的创作者"
+  ],
+  "scope_paths": [
+    "src/workbench/generationCanvas/runner/generationRunController.ts"
+  ],
+  "entry_points": [
+    "画布和列表生成键经 startGenerationFromComposer 发起单发",
+    "分镜及失败卡经 confirmAndRunNode 发起重发"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "触发条件、运行记录、许可与显示投影都由仓库内部单镜协议定义，未改变外部接口或库行为。",
+  "invariants": [
+    "主进程的在途判断与本地记录相符时，打开重发卡与取消不改变原节点及其持久化版本，未确认零新提交。",
+    "首次直接生成在等待主进程期间显示排队，确认的重发走同一执行器与主进程准入。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/workbench/generationCanvas/runner/generationRunController.ts",
+    "tests": [
+      "src/workbench/generationCanvas/runner/canvasSingleSubmitCharacterization.test.ts"
+    ]
+  },
+  "detected_by": "ci",
+  "context": {
+    "kind": "not-context-related"
+  },
+  "recurrence_check_on": "2026-12-28",
+  "doors": [
+    {
+      "kind": "write",
+      "path": "src/workbench/creation/storyboard/exec/storyboardRowActions.ts",
+      "symbol": "confirmAndRunNode"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/creation/storyboard/shotRow/StoryboardFrameActions.tsx",
+      "symbol": "confirmAndRunNode"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generation/list/GenerationListCard.tsx",
+      "symbol": "confirmAndRunNode"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/composerRun.ts",
+      "symbol": "confirmAndRunNode"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/NodeErrorReport.tsx",
+      "symbol": "confirmAndRunNode"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/NodeGenerationComposer.tsx",
+      "symbol": "startGenerationFromComposer"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/sampleRow/NodeSampleRow.tsx",
+      "symbol": "confirmAndRunNode"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/sampleRow/NodeSampleRow.tsx",
+      "symbol": "startGenerationFromComposer"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/TextNodeComposer.tsx",
+      "symbol": "startGenerationFromComposer"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/textProcessRun.ts",
+      "symbol": "startGenerationFromComposer"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/generationRunController.ts",
+      "symbol": "queuedRunProgress"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/generationRunController.ts",
+      "symbol": "confirmAndRunNode"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/runOwnOutcomes.ts",
+      "symbol": "queuedRunProgress"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/production/useProductionStatus.ts",
+      "symbol": "confirmAndRunNode"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/taskCenter/retryFailedRows.ts",
+      "symbol": "confirmAndRunNode"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/taskCenter/TaskCenterPanel.tsx",
+      "symbol": "confirmAndRunNode"
+    }
+  ],
+  "door_reduction": {
+    "before": 16,
+    "after": 16,
+    "why_not": "生成框、分镜、任务中心和单镜执行器各有独立交互与运行职责，共用单发控制器的显示规则。"
+  },
+  "generality_proof": "所有入口的点击均进入单发控制器。只在普通直发的空闲或成功显示上预占，待取回与失败显示由原运行持有，主进程的不同步判定仍可校正记录。",
+  "shared_boundaries": [
+    {
+      "path": "src/workbench/generationCanvas/runner/generationRunController.ts",
+      "symbol": "confirmAndRunNode",
+      "responsibility": "区分允许即时占位的直发与须保留原显示的重发准备，执行交由 runGenerationNode。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/generationCanvas/nodes/composerRun.ts",
+      "entry_point": "startGenerationFromComposer",
+      "disposition": "enforced",
+      "evidence": "画布与列表生成框均调用 confirmAndRunNode，入口测试覆盖可取回节点点击箭头和取消。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/NodeErrorReport.tsx",
+      "entry_point": "confirmAndRunNode",
+      "disposition": "enforced",
+      "evidence": "失败卡的再次发送携带 resend 进入同一控制器，确认前不会覆盖节点。"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "每个存在旧任务的原地生成入口都可能先排队再撤回。",
+    "same_class_scan": [
+      "door-map 对 confirmAndRunNode、startGenerationFromComposer、queuedRunProgress 扫描 src 和 electron。",
+      "核对 GenerationListDetail、NodeGenerationComposer、NodeErrorReport 和 storyboardRowActions 的调用与订阅。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "src/workbench/generationCanvas/runner/generationRunController.ts",
+    "invariant": "在途与明确重发意图不占用准备阶段的排队显示。",
+    "failure_mode": "取消保留原状态，确认后才由实际运行占位，主进程拒绝仍不派发。",
+    "exception_policy": "none",
+    "strategy": "在共享控制器限制预占的适用范围。用订阅回放覆盖两种入口，保留直发占位与取回后拒单的正例。",
+    "artifacts": [
+      "src/workbench/generationCanvas/runner/generationRunController.ts"
+    ]
+  },
+  "regression_tests": [
+    "src/workbench/generationCanvas/runner/canvasSingleSubmitCharacterization.test.ts"
+  ],
+  "class_regression_tests": [
+    "src/workbench/generationCanvas/runner/canvasSingleSubmitCharacterization.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "src/workbench/generationCanvas/runner/generationRunController.ts"
+    ],
+    "rationale": "移除未决定重发就写入排队的路径。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "单镜任务显示和重发许可属于 Nomi 自身的协议。",
+    "exit_criteria": []
+  },
+  "migration": "仅改变本次点击的准备阶段，无存量记录和模型配置迁移。",
+  "residual_risks": [
+    "沙箱不允许监听本机端口。真 Electron 和 CI 负载下的反馈耗时、关窗原因及完整矩阵耗时需另验。"
+  ]
+}

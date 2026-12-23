@@ -50,7 +50,7 @@ function cardSourceUrl(card: unknown): string | undefined {
  * 去改一个本来就对的字段，改一万次都不会好（2026-09-21 K4 的死循环就是这么来的）。
  * 这条路上已经没有顺序了，所以这里只剩下真正的卡内容分类。
  */
-export function rejectionsFromError(error: unknown, card: unknown): OnboardingRejection[] {
+function rejectionsFromError(error: unknown, card: unknown): OnboardingRejection[] {
   const message = error instanceof Error ? error.message : String(error);
   const operation = /\b([A-Za-z0-9_.-]+)\.(text_to_image|image_edit|text_to_video|image_to_video|text_to_audio|image_to_audio|transcribe|text_to_3d|image_to_3d|chat|prompt_refine|image_to_prompt)\.(create|query|result)\b/.exec(message);
   // 校验器自己写出来的字段路径：`models.<模型>.<字段>: …`（参数键、参考槽）与顶层 `assetIngestion`。

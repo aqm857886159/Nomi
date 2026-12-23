@@ -31,10 +31,12 @@ import { AUTO_PAN_SAFE_MARGIN_PX } from '../tests/ux/canvas-perf/gestureGeometry
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
-// 只看画布性能 benchmark 这一族：它们是唯一「用合成指针手势跑真实画布、再拿结果当判据」的地方。
-const SCAN_TARGETS = ['tests/ux/canvas-performance-benchmark.e2e.mjs', 'tests/ux/canvas-perf']
+// 仅 benchmark 专用的自动平移与框选计数规则仍限定在 canvas-perf 这一族；
+// 节点命中归属（coordinate-only-node-click / coordinate-only-node-drag-start）同步覆盖核心冒烟走查。
+const BENCHMARK_SCAN_TARGETS = ['tests/ux/canvas-performance-benchmark.e2e.mjs', 'tests/ux/canvas-perf']
+const HIT_OWNER_SCAN_TARGETS = [...BENCHMARK_SCAN_TARGETS, 'tests/ux/canvas-drag-pan-gestures.walk.mjs']
 
-function collectFiles() {
+function collectFiles(targets = BENCHMARK_SCAN_TARGETS) {
   const files = []
   const walk = (full) => {
     if (!fs.existsSync(full)) return
@@ -44,8 +46,8 @@ function collectFiles() {
     }
     for (const entry of fs.readdirSync(full, { withFileTypes: true })) walk(path.join(full, entry.name))
   }
-  for (const target of SCAN_TARGETS) walk(path.join(repoRoot, target))
-  return files.sort()
+  for (const target of targets) walk(path.join(repoRoot, target))
+  return [...new Set(files)].sort()
 }
 
 // 注释里必然会出现被禁的写法（这个文件自己就是例子），所以先把注释抹成等长空白：
@@ -141,12 +143,60 @@ export function findCoordinateOnlyClicks(source) {
     .map(match => ({ line: lineNumberAt(source, match.index), hit: match[0], source: match[0].trim() }))
 }
 
+// 拖拽起手点若直接用外接盒 width/height 算术偏移传给 mouse.move(...) + mouse.down()，
+// 在小窗或视口上移时会按进顶部标题栏/浮层导致 Δx=0（2026-12-22 Core Flow Smoke 两次必现）。
+// 仅拦起手点（mouse.down() 之前），不误伤拖拽终点（mouse.down() 之后的相对移动），
+// 也不误伤先做 elementFromPoint + assert 校验的把手命中点（如 handlePoint）。
+export function findCoordinateOnlyDragStarts(source) {
+  const hits = []
+  const seenOffsets = new Set()
+  const addHit = (index, hitText) => {
+    if (seenOffsets.has(index)) return
+    seenOffsets.add(index)
+    hits.push({ line: lineNumberAt(source, index), hit: hitText, source: hitText.trim() })
+  }
+
+  // 1) 直接在 mouse.move(<含 .width/.height 的表达式>) 紧跟 mouse.down( 之前算偏移
+  for (const match of source.matchAll(/\bmouse\.move\s*\(([^)]*)\)\s*;?\s*(?:await\s+)?[A-Za-z0-9_$.()[\]]*\.?mouse\.down\s*\(/g)) {
+    if (/\.(?:width|height)\b/.test(match[1])) addHit(match.index, match[0])
+  }
+
+  // 2) 先把 { x: box.x + box.width ..., y: ... } 赋给局部对象，未经 elementFromPoint + assert 校验就 mouse.move(pt.x, pt.y) + mouse.down(
+  // 按最近的同名声明取定义，避免不同分支复用 start 等变量名时串台误报。
+  const declsByName = new Map()
+  for (const decl of source.matchAll(/\b(?:const|let|var)\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*=\s*([^\n;]+)/g)) {
+    const list = declsByName.get(decl[1]) ?? []
+    list.push({ index: decl.index, expr: decl[2] })
+    declsByName.set(decl[1], list)
+  }
+  for (const use of source.matchAll(/\bmouse\.move\s*\(\s*([A-Za-z_$][A-Za-z0-9_$]*)\.x\s*,\s*\1\.y\s*\)\s*;?\s*(?:await\s+)?[A-Za-z0-9_$.()[\]]*\.?mouse\.down\s*\(/g)) {
+    const decls = declsByName.get(use[1])
+    if (!decls) continue
+    const lastDecl = decls.filter(d => d.index < use.index).at(-1)
+    if (!lastDecl || !lastDecl.expr.trimStart().startsWith('{') || !/\.(?:width|height)\b/.test(lastDecl.expr)) continue
+    const between = source.slice(lastDecl.index, use.index)
+    const verified = /\belementFromPoint\s*\(/.test(between) && /\bassert\s*\(/.test(between)
+    if (!verified) addHit(use.index, use[0])
+  }
+
+  return hits.sort((a, b) => a.line - b.line)
+}
+
 const RULES = [
   {
     id: 'coordinate-only-node-click',
     label: '节点点击只按外接盒偏移计算，未核对实际命中目标',
     why: '浮层或卡片按钮可能接住点击并执行别的操作。复用 _canvasHit.mjs 的 findNodeHitPoint，再传入命中点。',
+    targets: HIT_OWNER_SCAN_TARGETS,
     find: source => findCoordinateOnlyClicks(source),
+  },
+  {
+    id: 'coordinate-only-node-drag-start',
+    label: '拖拽起手点只按外接盒 width/height 偏移计算，未核对实际命中目标',
+    why: '节点滑入顶部标题栏或被浮层挡住时，mouse.down 会点空。复用 _canvasHit.mjs 的 findNodeHitPoint（或先 elementFromPoint + assert）。',
+    // 仅覆盖节点拖拽走查：canvas-perf/dragScenarios.mjs 里有固定 chrome 缩放滑杆拖拽（非画布节点）。
+    targets: ['tests/ux/canvas-drag-pan-gestures.walk.mjs'],
+    find: source => findCoordinateOnlyDragStarts(source),
   },
   {
     id: 'edge-hugging-drag-endpoint',
@@ -154,6 +204,7 @@ const RULES = [
     why:
       'React Flow 会在指针进入 pane 边缘 40px 带内时按帧自动平移视口，手势扫过的区域随帧率变化，\n'
       + '    量出来的东西不可复现。改成 clampIntoAutoPanSafeArea(point, stage)（tests/ux/canvas-perf/gestureGeometry.mjs）。',
+    targets: BENCHMARK_SCAN_TARGETS,
     find: (source, lines) => findEdgeHuggingDragPoints(source, lines),
   },
   {
@@ -162,17 +213,18 @@ const RULES = [
     why:
       '扫过多少节点由窗口尺寸决定，本机和 CI 并不一样，写死的常数在另一台机器上就是掷硬币。\n'
       + '    改成和 expectedFullySelected(boxes, sweptRect) derive 出来的期望值比。',
+    targets: BENCHMARK_SCAN_TARGETS,
     find: (_source, lines) => findLiteralMarqueeSelection(lines),
   },
 ]
 
 function main() {
   const violations = []
-  for (const file of collectFiles()) {
-    const relative = path.relative(repoRoot, file)
-    const source = blankComments(fs.readFileSync(file, 'utf8'))
-    const lines = source.split('\n')
-    for (const rule of RULES) {
+  for (const rule of RULES) {
+    for (const file of collectFiles(rule.targets)) {
+      const relative = path.relative(repoRoot, file)
+      const source = blankComments(fs.readFileSync(file, 'utf8'))
+      const lines = source.split('\n')
       for (const hit of rule.find(source, lines)) violations.push({ rule, relative, ...hit })
     }
   }

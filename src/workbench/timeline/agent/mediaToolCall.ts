@@ -9,7 +9,7 @@ import { MODEL_TOOL_READ_TIMEOUT_MS_VALUE } from '../../../../electron/shared/ag
 
 export const WAVEFORM_READ_TIMEOUT_MS = Math.min(26_000, MODEL_TOOL_READ_TIMEOUT_MS_VALUE - 4_000)
 
-export type MediaToolCallName =
+type MediaToolCallName =
   | 'get_media'
   | 'inspect_media'
   | 'search_media'

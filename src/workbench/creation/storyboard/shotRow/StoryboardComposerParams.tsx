@@ -6,7 +6,6 @@ import { findModelOptionByIdentifier } from '../../../../config/modelOptionResol
 import { useModelOptionsState } from '../../../../config/useModelOptions'
 import { useVendorPreferenceOrder } from '../../../common/useVendorPreference'
 import InlineParameterBar, { type ComposerFooterSlots } from '../../../generationCanvas/nodes/InlineParameterBar'
-import { resolveUnavailableModelChip } from '../../../generationCanvas/nodes/retiredModelChip'
 import { modelOptionIdentity } from '../../../common/useDedupedModelSelect'
 import { resolveStoryboardImageDefault, resolveStoryboardVideoDefault } from '../../../generationCanvas/agent/availableModels'
 import { buildModeMenu } from '../../../generationCanvas/nodes/controls/modeMenuModel'
@@ -93,13 +92,6 @@ export default function StoryboardComposerParams({
   const { t } = useTranslation()
   const orderedVendorKeys = useVendorPreferenceOrder()
   const option = findModelOptionByIdentifier(modelOptions, target.modelKey, target.modelVendor, orderedVendorKeys)
-  const unavailableModel = resolveUnavailableModelChip({
-    selectedOption: option,
-    vendorKey: target.modelVendor,
-    modelKey: target.modelKey,
-    explicitLabel: target.modelKey,
-    candidateCount: modelOptions.length,
-  })
   const meta = React.useMemo(
     () => ({ ...storyboardComposerMeta(target, composerEntryIndex(option)), ...(metaOverrides ?? {}) }),
     [target, option, metaOverrides],
@@ -136,6 +128,7 @@ export default function StoryboardComposerParams({
     meta,
     formatSeconds: (value) => t('generationCommon.composerBarV1.seconds', { value }),
     autoLabel: t('generationCommon.parameters.auto'),
+    autoDurationLabel: t('generationCommon.composerBarV1.autoSeconds'),
   })
 
   const route = (control: Pick<ModelParameterControl, 'key' | 'type' | 'options'>, value: string): void => {
@@ -185,7 +178,7 @@ export default function StoryboardComposerParams({
         {...(headlineParts.length ? { summaryParts: headlineParts } : {})}
         wrap={compact}
         leadingModelOption={leadingModelOption}
-        unavailableModel={unavailableModel}
+        savedModel={{ vendorKey: target.modelVendor, modelKey: target.modelKey }}
         {...(modeOptions.length ? {
           modeMenu: {
             value: modeId,

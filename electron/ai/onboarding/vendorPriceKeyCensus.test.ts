@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { applyBuiltinSeeds } from '../../catalog/seedBuiltins'
 import { normalizeApimartCanonicalModelId } from '../../catalog/apimartModelIds'
 import { classifyPriceKey } from './vendorPriceRequest'
+import { parsePriceSnapshot } from '../../catalog/priceSnapshotShape'
+import priceSnapshotJson from '../../catalog/priceSnapshot.json'
 
 // 两种变换都用同一张线上型号别名表。
 const wireModel = (m: { modelKey?: string; create?: { request_transform?: string } }) => {
@@ -9,6 +11,8 @@ const wireModel = (m: { modelKey?: string; create?: { request_transform?: string
   return transform === 'apimart-canonical-model-id' || transform === 'apimart-omni-flash-ext-contract'
     ? String((normalizeApimartCanonicalModelId({ model: m.modelKey }) as { model: string }).model) : String(m.modelKey)
 }
+// 和约价运行时同一份入仓快照：价目行上的 unquotableFlags（如 Seedance 2.6 的 web_search）也算归类过。
+const snapshot = parsePriceSnapshot(priceSnapshotJson).vendors.apimart ?? null
 
 // 普查内置目录的文生图、文生视频和图生视频映射，所有请求体模板键都必须被约价登记过。
 // 用模板键（create.body 的键）而不是按默认参数渲染：渲染会丢掉没填的可选键，覆盖不全（渲染出的键是模板键的子集）。
@@ -30,8 +34,13 @@ describe('every priced image and video template key is classified for price quot
       expect(classifyPriceKey('any', key), key).toBe('query')
     }
   })
-  it('ignores only the three verified mode options across the image-to-video templates', () => {
-    const ignored = new Set(['wan3.0-video/generation_type', 'wan3.0-video-prime/generation_type', 'magi-2/omni_reference_task_type'])
+  it('ignores only the four verified mode options across the image-to-video templates', () => {
+    const ignored = new Set([
+      'wan3.0-video/generation_type',
+      'wan3.0-video-prime/generation_type',
+      'magi-2/omni_reference_task_type',
+      'seedance-2-6/omni_reference_task_type',
+    ])
     const seen = new Set<string>()
     for (const m of rows.filter(m => m.taskKind === 'image_to_video')) {
       const model = wireModel(m)
@@ -47,7 +56,7 @@ describe('every priced image and video template key is classified for price quot
   })
   it('leaves no unclassified key', () => {
     const unclassified = rows.flatMap(m => Object.keys((m.create!.body ?? {}) as object)
-      .filter(key => classifyPriceKey(wireModel(m), key) === 'unclassified').map(key => `${m.modelKey} (${m.taskKind}) 的键 ${key}`))
+      .filter(key => classifyPriceKey(wireModel(m), key, snapshot) === 'unclassified').map(key => `${m.modelKey} (${m.taskKind}) 的键 ${key}`))
     // 会改价就进 PRICE_QUERY_KEYS 并让查询读出来；核过计费说明不改价进 PRICE_IGNORED_KEYS(_BY_WIRE_MODEL)；说不清进 PRICE_UNQUOTABLE_KEYS。
     expect(unclassified).toEqual([])
   })

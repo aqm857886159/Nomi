@@ -1,5 +1,6 @@
 import type { ModelParameterControl } from "../videoCapabilities/types";
 import type { ModelArchetype } from "./types";
+import { enumOptions } from "./enumLabels";
 
 // Seedream（字节）图像档案（2026-06-30 照 docs.kie.ai/market/seedream/* 真实文档对账）。
 // 两模式同代 4.5：文生图 seedream/4.5-text-to-image（无参考槽）/ 改图 seedream/4.5-edit（输入图数组 ≤14）。
@@ -12,7 +13,7 @@ const opt = (values: string[]): ModelParameterControl["options"] => values.map((
 
 const T2I_PARAMS: ModelParameterControl[] = [
   { key: "aspect_ratio", label: "比例", type: "select", options: opt(["1:1", "4:3", "3:4", "16:9", "9:16", "2:3", "3:2", "21:9"]), defaultValue: "1:1" },
-  { key: "quality", label: "质量", type: "select", options: opt(["basic", "high"]), defaultValue: "basic" },
+  { key: "quality", label: "质量", type: "select", options: enumOptions(["basic", "high"]), defaultValue: "basic" },
 ];
 
 // 4.5-edit 标量与文生图同形（aspect_ratio + quality），直接复用 T2I_PARAMS。

@@ -18,6 +18,10 @@ import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
 import { withLinuxNoSandbox } from './_launchApp.mjs'
 import { assertFreshBuild } from '../../scripts/package-build-stamp.mjs'
+import { require as tsxRequire } from 'tsx/cjs/api'
+
+const { desktopT } = tsxRequire('../../electron/desktopStrings.ts', import.meta.url)
+const zhWidget = (key) => desktopT(key, {}, 'zh-CN')
 
 const require = createRequire(import.meta.url)
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
@@ -135,12 +139,12 @@ try {
     }, { html: widgetHtml, data: run })
     await page.waitForTimeout(700)
     const frame = page.frames().find((candidate) => candidate !== page.mainFrame())
-    const evidence = frame ? await frame.evaluate(() => ({
+    const evidence = frame ? await frame.evaluate((openLabel) => ({
       previewCount: document.querySelectorAll('.shot').length,
       message: document.querySelector('#msg')?.textContent || '',
-      actionCount: [...document.querySelectorAll('button')].filter((button) => button.textContent?.trim() === '在 Nomi 打开').length,
+      actionCount: [...document.querySelectorAll('button')].filter((button) => button.textContent?.trim() === openLabel).length,
       status: document.querySelector('#badge')?.textContent || '',
-    })) : null
+    }), zhWidget('mcpWidget.openInNomi')) : null
     await page.screenshot({ path: path.join(shotsDir, name) })
     console.log(`  · shot ${name}`)
     await page.close()
@@ -191,7 +195,7 @@ try {
     firstSelected: document.querySelector('.cand.sel .cand-t')?.textContent || '',
   }))
   ok(gateEvidence.candCount === 3, 'gate 卡渲染三个方向候选（真 server widget）')
-  ok(gateEvidence.badge === '等你确认', '门等待时徽章显「等你确认」')
+  ok(gateEvidence.badge === zhWidget('mcpWidget.waiting'), '门等待时徽章显待确认文案')
   ok(gateEvidence.firstSelected === '纪实暖调', '默认选中第一个候选')
   await gateCtx.frame.click('.cand[data-key="kinetic"]')
   const afterPick = await gateCtx.frame.evaluate(() => document.querySelector('.cand.sel .cand-t')?.textContent || '')
@@ -208,7 +212,7 @@ try {
     gateHidden: document.querySelector('#gate')?.hidden === true,
     msg: document.querySelector('#msg')?.textContent || '',
   }))
-  ok(afterDecide.gateHidden && afterDecide.msg.includes('已提交决定'), '决议成功后门收起并提示等待状态刷新')
+  ok(afterDecide.gateHidden && afterDecide.msg === zhWidget('mcpWidget.submitted'), '决议成功后门收起并提示等待状态刷新')
   await gateCtx.shoot('host-gate-decided-light.png')
   await gateCtx.page.close()
   const sampleRun = {
@@ -218,13 +222,13 @@ try {
   }
   const sampleCtx = await renderGateCard('light', sampleRun, 'host-gate-sample-light.png')
   const sampleEvidence = await sampleCtx.frame.evaluate(() => document.querySelector('#decideBtn')?.textContent || '')
-  ok(sampleEvidence === '满意，继续批量', '样片门卡内按钮文案正确（图在卡内、批准即续批）')
+  ok(sampleEvidence === zhWidget('mcpWidget.batch'), '样片门卡内按钮文案正确（图在卡内、批准即续批）')
   await sampleCtx.page.close()
 
   const rendered = await render('light', 'host-render-light.png')
   await render('dark', 'host-render-dark.png')
   ok(rendered?.previewCount === 1, 'canonical nomiRun 只渲染一个最新预览')
-  ok(rendered?.message === run.message && rendered?.status === '可查看', '状态与一句话说明真实可核对')
+  ok(rendered?.message === run.message && rendered?.status === zhWidget('mcpWidget.status.available'), '状态与一句话说明真实可核对')
   ok(rendered?.actionCount === 1, '只有一个精确的「在 Nomi 打开」动作')
 
   // ChatGPT 桥：数据经 window.openai.toolOutput（非标准 postMessage）。注入 window.openai 于 widget 脚本前，

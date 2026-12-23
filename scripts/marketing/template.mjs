@@ -3,7 +3,9 @@ import { formatExpiry, fillTemplate, versionedAsset } from './community-qr.mjs'
 import { contentByLocale, homeShot } from './content.mjs'
 import { renderDownloadBand } from './library/common.mjs'
 import { buildMetadata } from './metadata.mjs'
-import { PRICE_CHECKED, demoPriceOptions, renderPriceTable } from './prices.mjs'
+import { note } from './note.mjs'
+import { renderPriceTable } from './prices.mjs'
+import { LIVE_DEMO_ENTRY } from '../check-site-live-demos.mjs'
 import { escapeAttr, escapeText, externalAttrs, localizedPath, otherLocale, renderDocument, renderDownloadOptions } from './shell.mjs'
 import { pageCss } from './styles.mjs'
 
@@ -33,9 +35,20 @@ function renderHero(content, shared) {
       <a class="button primary" data-download-nomi href="#download-options">${escapeText(hero.download)}</a>
       <a class="button quiet" data-github-hero href="${escapeAttr(shared.repositoryUrl)}" ${externalAttrs}>${escapeText(hero.github)}</a>
     </div>
-    <p class="mac-download-note">${escapeText(hero.macNotice)} <a href="#download-options" data-open-dialog="download-dialog">${escapeText(hero.macInstallHelp)}</a></p>
+    ${note(`${escapeText(hero.macNotice)} <a href="#download-options" data-open-dialog="download-dialog">${escapeText(hero.macInstallHelp)}</a>`)}
   </div>
 </section>`
+}
+
+/**
+ * 官网活演示（src/siteDemo：真实的 Nomi 生成页 + 应用自带示例项目，按脚本自动演示、访客一碰就接手）。
+ * 由 build:site 现打包到 /assets/demo/（嵌入件，不算页面；产物不进仓库）。页面无条件挂上这两个属性——
+ * 不按「文件在不在」分叉：产物缺了由 build:site 最后一步 check-live-demos 大声报红，不会悄悄少一块。
+ * 框里原本的图就是海报：手机、省流量、没脚本时看到的就是它；宽屏滚到这里才挂 iframe 盖住它。
+ */
+function liveDemoAttrs(demo, locale, title, extra = {}) {
+  const query = new URLSearchParams({ demo, lang: locale === 'en' ? 'en' : 'zh', scheme: 'dark', ...extra })
+  return ` data-live-demo="${escapeAttr(`${LIVE_DEMO_ENTRY}?${query}`)}" data-live-demo-title="${escapeAttr(title)}"`
 }
 
 /**
@@ -52,12 +65,11 @@ function renderFilm(content, shared, locale, poster, fileExists) {
   const play = hasFilm
     ? `<a class="film-play" data-film-play href="${escapeAttr(film)}" aria-label="${escapeAttr(content.hero.play)}"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5l11 7-11 7z" /></svg><span class="film-play-text">${escapeText(content.hero.play)}</span></a>`
     : ''
-  const bar = hasFilm
-    ? `<div class="film-bar" data-film-bar><span class="film-bar-meta">${escapeText(content.hero.filmMetaBadge)}</span><a class="film-direct" href="${escapeAttr(film)}">${escapeText(content.hero.filmDirect)}</a></div>`
-    : ''
+  // 宽屏上演示挂好后正中的播放键会让开，所以把它的文案交给演示：演示顶栏里那颗按钮就是看整片的入口。
+  const liveDemo = liveDemoAttrs('canvas-tour', locale, content.hero.liveDemoTitle, hasFilm ? { filmLabel: content.hero.play } : {})
   return `<section class="film-slot" id="film" aria-label="${escapeAttr(content.hero.filmLabel)}">
   <div class="wrap">
-    <div class="film-frame" data-film-frame>${shotImg(poster, content.hero.posterAlt, { eager: true })}${loop}${play}</div>${bar}
+    <div class="film-frame" data-film-frame data-board="home.film-live-demo"${liveDemo}>${shotImg(poster, content.hero.posterAlt, { eager: true })}${loop}${play}</div>
   </div>
 </section>`
 }
@@ -80,14 +92,13 @@ function videoGraph(content, shared, locale, poster, pageUrl) {
 function renderPrice(content, locale) {
   const price = content.price
   return `<section class="block" id="price" aria-labelledby="price-title">
-  <div class="wrap split">
-    <div class="stack">
+  <div class="wrap pair">
+    <div class="pair-copy stack">
       <p class="section-label">${escapeText(price.label)}</p>
       <h2 id="price-title">${lines(price.titleLines)}</h2>
       <p class="body">${escapeText(price.body)}</p>
-      <figure class="shot">${shotImg(homeShot('price', locale), price.shotAlt)}</figure>
     </div>
-    <div>${renderPriceTable(locale)}<a class="more-link" href="${escapeAttr(localizedPath(locale, '/pricing'))}">${escapeText(price.more)} →</a></div>
+    <div class="pair-visual">${renderPriceTable(locale)}<a class="more-link" href="${escapeAttr(localizedPath(locale, '/pricing'))}">${escapeText(price.more)} →</a></div>
   </div>
 </section>`
 }
@@ -114,57 +125,6 @@ function renderYours(content, shared, locale) {
 </section>`
 }
 
-function renderCanvasDemo(content, locale) {
-  const demo = content.flow.demo
-  const capsuleNote = demo.capsuleNote.replace('{date}', PRICE_CHECKED)
-  const models = demoPriceOptions(locale)
-  const initial = models.find((model) => model.id === demo.nodes[0].defaultModel) ?? models[0]
-  const nodes = demo.nodes.map((node, index) => `<button class="demo-node${index === 0 ? ' active' : ''}" type="button" data-demo-node data-node-id="${escapeAttr(node.id)}" data-default-model="${escapeAttr(node.defaultModel)}" data-duration="${node.durationSeconds}" data-mode="${escapeAttr(node.mode)}" data-prompt="${escapeAttr(node.prompt)}" aria-pressed="${index === 0 ? 'true' : 'false'}">
-        <span class="demo-node-head"><span class="demo-node-tag">${escapeText(node.tag)}</span><span class="demo-node-title">${escapeText(node.title)}</span></span>
-        <img src="${escapeAttr(node.shot)}" alt="${escapeAttr(node.alt)}" width="480" height="270" loading="lazy" decoding="async" draggable="false" />
-        <span class="demo-node-foot">${escapeText(node.mode)}</span>
-      </button>`).join('\n      ')
-  const options = models.map((model) => `<option value="${escapeAttr(model.id)}"${model.id === initial.id ? ' selected' : ''}>${escapeText(model.label)}</option>`).join('')
-  return `<div class="demo-canvas" data-demo-canvas>
-    <div class="demo-topbar">
-      <div>
-        <p class="demo-eyebrow">${escapeText(demo.eyebrow)}</p>
-        <p class="demo-title">${escapeText(demo.title)}</p>
-      </div>
-      <button class="button quiet small demo-reset" type="button" data-demo-reset>${escapeText(demo.reset)}</button>
-    </div>
-    <div class="demo-stage" data-demo-stage>
-      ${nodes}
-    </div>
-    <div class="demo-composer">
-      <div class="demo-prompt-wrap">
-        <span class="demo-prompt-label">${escapeText(demo.promptLabel)}</span>
-        <p class="demo-prompt" data-demo-prompt>${escapeText(demo.nodes[0].prompt)}</p>
-      </div>
-      <div class="demo-bar">
-        <label class="demo-field">
-          <span class="visually-hidden">${escapeText(demo.modelLabel)}</span>
-          <select class="demo-select" data-demo-model aria-label="${escapeAttr(demo.modelLabel)}">${options}</select>
-        </label>
-        <span class="demo-chip" data-demo-mode>${escapeText(demo.nodes[0].mode)}</span>
-        <span class="demo-capsule" data-demo-capsule title="${escapeAttr(capsuleNote)}">${escapeText(demo.capsuleFallback)}</span>
-        <button class="button primary small demo-generate" type="button" data-demo-generate>${escapeText(demo.generateLabel)} ↑</button>
-      </div>
-      <p class="demo-capsule-note">${escapeText(capsuleNote)}</p>
-      <div class="demo-open-nomi" data-demo-open-nomi hidden>
-        <div>
-          <strong>${escapeText(demo.openTitle)}</strong>
-          <p>${escapeText(demo.openBody)}</p>
-        </div>
-        <div class="demo-open-actions">
-          <a class="button primary small" data-download-nomi href="#download-options">${escapeText(demo.openCta)}</a>
-          <a class="button quiet small" href="${escapeAttr(localizedPath(locale, '/quickstart'))}">${escapeText(demo.openGuide)}</a>
-        </div>
-      </div>
-    </div>
-  </div>`
-}
-
 function renderFlow(content, locale) {
   const flow = content.flow
   return `<section class="block" id="features" aria-labelledby="features-title">
@@ -174,8 +134,7 @@ function renderFlow(content, locale) {
       <h2 id="features-title">${lines(flow.titleLines)}</h2>
       <p class="body">${escapeText(flow.body)}</p>
     </div>
-    ${renderCanvasDemo(content, locale)}
-    <figure class="flow-shot">${shotImg(homeShot('canvas', locale), flow.shotAlt)}</figure>
+    <figure class="flow-shot live-slot" data-board="home.flow-live-demo"${liveDemoAttrs('list-view', locale, flow.liveDemoTitle)}>${shotImg(homeShot('canvas', locale), flow.shotAlt)}</figure>
     <a class="more-link" href="${escapeAttr(localizedPath(locale, '/features'))}">${escapeText(flow.more)} →</a>
   </div>
 </section>`
@@ -189,7 +148,7 @@ function renderQrRow(c, shared, locale) {
   const date = formatExpiry(expires, locale)
   const img = (source, alt) => `<img src="${escapeAttr(versionedAsset(source))}" alt="${escapeAttr(alt)}" width="176" height="176" loading="lazy" decoding="async" />`
   const groupCard = expired ? '' : `
-        <figure class="qr-card" id="community-qr" data-group-qr data-expires="${escapeAttr(expires)}">${img(src, c.groupAlt)}<figcaption><strong>${escapeText(c.groupTitle)}</strong><span>${escapeText(c.groupScan)}</span><span>${escapeText(fillTemplate(c.groupValid, { date }))}</span></figcaption></figure>`
+        <figure class="qr-card" id="community-qr" data-group-qr data-expires="${escapeAttr(expires)}">${img(src, c.groupAlt)}<figcaption><strong>${escapeText(c.groupTitle)}</strong><span>${escapeText(fillTemplate(c.groupValid, { date }))}</span></figcaption></figure>`
   return `<div class="qr-row" data-community-qr data-expired="${expired}">${groupCard}
         <figure class="qr-card" data-author-qr>${img(shared.authorQr, c.authorAlt)}<figcaption class="qr-live"><strong>${escapeText(c.authorTitle)}</strong><span>${escapeText(shared.wechatId)}</span><span>${escapeText(c.authorAdd)}</span></figcaption><figcaption class="qr-lapsed"><strong>${escapeText(c.expiredTitle)}</strong><span>${escapeText(fillTemplate(c.expiredSub, { wechatId: shared.wechatId }))}</span></figcaption></figure>
       </div>`
@@ -199,13 +158,13 @@ function renderCommunity(content, shared, locale) {
   const c = content.community
   return `<section class="block" id="community" aria-labelledby="community-title">
   <div class="wrap">
-    <div class="community-grid">
-      <div class="stack">
+    <div class="pair">
+      <div class="pair-copy stack">
         <p class="section-label">${escapeText(c.label)}</p>
         <h2 id="community-title">${escapeText(c.title)}</h2>
         <p class="body">${escapeText(c.description)}</p>
       </div>
-      ${renderQrRow(c, shared, locale)}
+      <div class="pair-visual">${renderQrRow(c, shared, locale)}</div>
     </div>
     <div class="link-row">
       <a class="button quiet" href="${escapeAttr(shared.repositoryUrl)}" ${externalAttrs}>GitHub</a>
@@ -228,9 +187,9 @@ function renderQuickstartMain(content, shared, version) {
   const q = content.quickstart
   const steps = q.steps.map((step) => {
     const aside = step.id === 'install'
-      ? `<div><p class="latest"><span data-latest-version>v${escapeText(version)}</span></p><div class="download-options">${renderDownloadOptions(content)}</div><p class="tip">${escapeText(q.installTip)}</p></div>`
+      ? `<div><p class="latest"><span data-latest-version>v${escapeText(version)}</span></p><div class="download-options">${renderDownloadOptions(content)}</div>${note(escapeText(q.installTip))}</div>`
       : `<div class="shot"><img src="${escapeAttr(step.image)}" alt="${escapeAttr(step.imageAlt)}" width="1920" height="1080" loading="lazy" decoding="async" /></div>`
-    return `<li class="step" id="step-${escapeAttr(step.id)}">
+    return `<li class="pair step" id="step-${escapeAttr(step.id)}">
       <div>
         <p class="step-label">${escapeText(step.label)}</p>
         <h2>${escapeText(step.title)}</h2>

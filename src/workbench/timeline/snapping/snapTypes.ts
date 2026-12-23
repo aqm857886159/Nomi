@@ -2,7 +2,7 @@
 // 借鉴 OpenCut 的 SnapPoint source 架构（github.com/OpenCut-app/OpenCut, tag pre-rewrite）。
 // 时间一律用整数帧（与 TimelineState.fps 对齐），像素只在交互层换算。
 
-export type SnapPointType = 'origin' | 'playhead' | 'clipStart' | 'clipEnd'
+type SnapPointType = 'origin' | 'playhead' | 'clipStart' | 'clipEnd'
 
 /** 一个吸附目标点（帧坐标 + 来源类型 + 给用户看的标签）。 */
 export type SnapPoint = {

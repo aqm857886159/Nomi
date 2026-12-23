@@ -17,7 +17,7 @@ export function readModePreference(
 }
 
 /** 不认档案、原样读出存着的那条（旧工程「当时那个方式」只拿它判哪几张图旧界面看得见，见 referenceList）。 */
-export function readStoredArchetypeMode(meta: Record<string, unknown> | undefined): { archetypeId: string; modeId: string; chosenBy: 'human' | 'unknown' } | null {
+function readStoredArchetypeMode(meta: Record<string, unknown> | undefined): { archetypeId: string; modeId: string; chosenBy: 'human' | 'unknown' } | null {
   const value = meta?.archetype
   if (!value || typeof value !== 'object') return null
   const record = value as Record<string, unknown>

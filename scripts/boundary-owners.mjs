@@ -136,6 +136,11 @@ export function readLedger(repoRoot) {
   if (halfAnchored.length) {
     throw new Error(`边界主人台账 ${LEDGER_PATH} 的 reanchored 条目要写全新锚 anchor: { path, symbol }：${halfAnchored.map((row) => boundaryIdentity(row || {})).join("、")}`);
   }
+  const badMoves = (ledger.moved ?? []).filter((row) => !isText(row?.from) || !Array.isArray(row?.to) || row.to.length === 0 || !row.to.every(isText)
+    || !isText(row?.reason) || (row.symbols !== undefined && (!Array.isArray(row.symbols) || row.symbols.length === 0 || !row.symbols.every(isText))));
+  if (!Array.isArray(ledger.moved ?? []) || badMoves.length) {
+    throw new Error(`边界主人台账 ${LEDGER_PATH} 的 moved 必须是数组，每条要写 from（旧文件）、to（新文件数组，非空）、reason，symbols 可省（写了就只搬这些符号）：${badMoves.map((row) => String(row?.from)).join("、")}`);
+  }
   const unexplained = (ledger.retirements ?? []).filter((row) => !isText(row?.reason));
   if (unexplained.length) {
     throw new Error(`边界主人台账 ${LEDGER_PATH} 的 retirements 条目要写理由 reason（那条不变量为什么不再适用）：${unexplained.map((row) => boundaryIdentity(row || {})).join("、")}`);
@@ -144,7 +149,8 @@ export function readLedger(repoRoot) {
 }
 
 /**
- * 改锚解析：「合同声明的边界挪走了」只记在台账 reanchored 一处（合同是立约当天的快照，不改），这里是它唯一的读法，
+ * 改锚解析：「合同声明的边界挪走了」记在台账 reanchored（符号级，按合同逐条）；旧文件仍在、只是代码纯搬进新文件的情形记在同一台账的 moved，
+ * 由下面的 moveResolver 一并读（edit-time-index / eng-metrics 只走 moveResolver，它内部复用本解析）。reanchored 这一处（合同是立约当天的快照，不改），这里是它唯一的读法，
  * 两道门共用——check:boundary-owners 的 evaluate 拿它接着核新锚还在不在，check:concept-owners 的 evaluateContracts
  * 拿它核新锚是不是某个概念的写接口。
  *   resolve(合同里声明的一条边界 { contract, path, symbol })：按 合同::路径::symbol 整串认（和台账条目同一个身份）；
@@ -166,6 +172,68 @@ export function reanchorResolver(ledger) {
       };
     },
   };
+}
+
+/**
+ * 搬家跟随（唯一读法，edit-time-index / eng-metrics 共用）：合同是立约当天的快照不改，「这段代码后来搬去了哪」只记在台账，读的时候再解析
+ * （同 git 的 rename detection：记一处、读时解析）。两处来源：
+ *  · reanchored：合同声明的某条边界登记了新锚 → 那条边界所在的合同也覆盖新锚的文件；
+ *  · moved：文件级 / 符号级的纯搬家（旧文件里的代码挪进 to 里的新文件，旧文件可以仍在）。写了 symbols 的行，只跟随合同里
+ *    点名这些符号的 doors / shared_boundaries；没写 symbols 的行，跟随合同对旧文件的任何引用（scope_paths、doors、shared_boundaries）。
+ *   follow({ contract, path, symbol? })：contract 写成 docs/fixes/<名>.root-cause.json；返回应当一并覆盖的新文件（不含 path 自己）。没有登记就是空数组。
+ */
+export function moveResolver(ledger) {
+  const reanchor = reanchorResolver(ledger);
+  const moved = ledger?.moved || [];
+  return {
+    rows: moved,
+    follow(ref) {
+      const out = new Set();
+      if (ref.symbol !== undefined) {
+        const row = reanchor.rows.get(boundaryIdentity(ref));
+        if (row) out.add(row.anchor.path);
+      }
+      for (const row of moved) {
+        if (row.from !== ref.path) continue;
+        if (row.symbols && !(ref.symbol !== undefined && splitSymbol(ref.symbol).some((part) => row.symbols.includes(part)))) continue;
+        for (const to of row.to) out.add(to);
+      }
+      out.delete(ref.path);
+      return [...out];
+    },
+    /** follow 的反向：哪些旧文件的代码搬进了 file（冷路径只读合同原文时，靠它决定要不要读旧合同）。 */
+    sources(file) {
+      return [...new Set([
+        ...[...reanchor.rows.values()].filter((row) => row.anchor.path === file).map((row) => row.path),
+        ...moved.filter((row) => row.to.includes(file)).map((row) => row.from),
+      ])];
+    },
+  };
+}
+
+/** moved 条目的陈旧检查（并入 check:boundary-owners）：新文件必须存在、写了的符号必须在其中某个新文件里、旧文件必须还有合同引用着，否则这行已无意义。 */
+export function movedErrors(repoRoot, ledger) {
+  const errors = [];
+  const referenced = new Set();
+  const dir = path.join(repoRoot, "docs", "fixes");
+  for (const file of fs.existsSync(dir) ? fs.readdirSync(dir).filter((name) => name.endsWith(".root-cause.json")) : []) {
+    let data;
+    try { data = JSON.parse(fs.readFileSync(path.join(dir, file), "utf8")); } catch { continue; }
+    for (const scope of Array.isArray(data?.scope_paths) ? data.scope_paths : []) referenced.add(`${scope}::`);
+    for (const row of [...(Array.isArray(data?.doors) ? data.doors : []), ...(Array.isArray(data?.shared_boundaries) ? data.shared_boundaries : [])]) {
+      for (const part of row?.symbol ? splitSymbol(row.symbol) : [""]) referenced.add(`${row?.path}::${part}`);
+    }
+  }
+  for (const row of ledger?.moved || []) {
+    const missing = row.to.filter((to) => !fs.existsSync(path.join(repoRoot, to)));
+    if (missing.length) { errors.push(`台账 moved 指向不存在的新文件，请改正或删掉：${row.from} → ${missing.join("、")}`); continue; }
+    const text = row.to.map((to) => readBoundaryText(repoRoot, to) ?? "").join("\n");
+    const absent = (row.symbols || []).filter((symbol) => resolveSymbol(symbol, text).verdict !== VERDICT.OK);
+    if (absent.length) errors.push(`台账 moved 写了符号，但新文件里找不到：${row.from} :: ${absent.join(" / ")}`);
+    const used = [...referenced].some((key) => (row.symbols ? row.symbols.some((symbol) => key === `${row.from}::${symbol}`) : key.startsWith(`${row.from}::`)));
+    if (!used) errors.push(`台账 moved 的旧文件已经没有合同引用（行已无意义），请删掉：${row.from}${row.symbols ? ` :: ${row.symbols.join(" / ")}` : ""}`);
+  }
+  return errors;
 }
 
 /**
@@ -328,5 +396,6 @@ export function evaluate({ results, ledger }) {
     if (!live.has(identity)) errors.push(`台账 ${bucket} 指向一条合同里已经没有的边界，请删掉：${identity}`);
   }
 
+  if (repoRoot) errors.push(...movedErrors(repoRoot, ledger));
   return { ok: errors.length === 0, errors, stats };
 }

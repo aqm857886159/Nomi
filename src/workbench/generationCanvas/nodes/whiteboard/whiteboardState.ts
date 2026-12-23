@@ -17,7 +17,7 @@ export function createDefaultWhiteboardState(ratio: AspectRatioKey = '16:9'): Wh
   }
 }
 
-export function isAspectRatioKey(value: unknown): value is AspectRatioKey {
+function isAspectRatioKey(value: unknown): value is AspectRatioKey {
   return typeof value === 'string' && ASPECT_RATIOS.some((ratio) => ratio.label === value)
 }
 
@@ -177,10 +177,3 @@ function validDimensions(value: WhiteboardState['canvasDimensions']): value is N
   return Boolean(value && Number.isFinite(value.width) && Number.isFinite(value.height) && value.width > 0 && value.height > 0)
 }
 
-/** Read only source URLs for garbage collection, without cloning a potentially large drawing. */
-export function readWhiteboardAssetUrls(value: unknown): string[] {
-  if (!value || typeof value !== 'object') return []
-  const assets = (value as Record<string, unknown>).canvasAssets
-  if (!Array.isArray(assets)) return []
-  return assets.flatMap(asset => asset && typeof asset === 'object' && typeof asset.url === 'string' ? [asset.url] : [])
-}

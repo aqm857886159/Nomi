@@ -21,6 +21,7 @@ import {
   catalogControlInitialValue,
   controlInitialValue,
   controlValueToString,
+  isAutoTierValue,
   isParameterControl,
   optionLabel,
   optionValue,
@@ -273,7 +274,7 @@ function ThreeRowCap({ children, measureKey }: { children: React.ReactNode; meas
 function ParameterSlider({ label, value, min, max, step, onCommit, unset = false }: {
   label: string
   value: number
-  /** 这一刻没有一个确定的值（分镜批量 / 多选里所选镜取值不一致）：读数印「—」，滑杆停在下限。 */
+  /** 这一刻没有一个确定的秒数（分镜批量 / 多选里所选镜取值不一致，或选了「自动」档）：读数印「—」，滑杆停在下限。 */
   unset?: boolean
   min: number
   max: number
@@ -295,7 +296,8 @@ function ParameterSlider({ label, value, min, max, step, onCommit, unset = false
         onChange={setDraft}
         onChangeEnd={(next) => {
           setDraft(null)
-          if (next !== value) onCommit(next)
+          // 没有确定值（「自动」档 / 批量取值不一致）时，拖到哪就是哪——哪怕正好停在下限。
+          if (unset || next !== value) onCommit(next)
         }}
         styles={{
           track: { '--slider-track-bg': 'var(--nomi-ink-10)' },
@@ -355,19 +357,24 @@ export function ParameterControlBody({
     && hasUsableSliderStep(control.min, control.max, control.step)
   ) {
     const rawValue = controlInitialValue(control, meta)
+    const auto = isAutoTierValue(control, rawValue)
     const current = Number(rawValue)
-    const value = rawValue !== '' && Number.isFinite(current) ? current : control.min
-    return (
+    const value = rawValue !== '' && !auto && Number.isFinite(current) ? current : control.min
+    const slider = (
       <ParameterSlider
         label={label}
         value={value}
         min={control.min}
         max={control.max}
         step={control.step || 1}
-        unset={rawValue === ''}
+        unset={rawValue === '' || auto}
         onCommit={(v) => onParameterControlChange(control, String(v))}
       />
     )
+    if (control.autoValue === undefined) return slider
+    // 文档列了「交给模型自选」的型号（D-1220-duration-auto）：同一个控件里多一档「自动」，点亮就发 autoValue（时长 -1）；
+    // 拖滑杆就回到定秒数。不另造控件。
+    return <ParameterAutoTier control={control} auto={auto} onAuto={() => onParameterControlChange(control, String(control.autoValue))}>{slider}</ParameterAutoTier>
   }
   // 自由数值/文本（无候选项、无范围）：面板内输入行。
   return (
@@ -376,6 +383,31 @@ export function ParameterControlBody({
       value={controlInitialValue(control, meta)}
       onCommit={(v) => onParameterControlChange(control, v)}
     />
+  )
+}
+
+/** 「自动」档 + 滑杆一行：左边一个可按下的「自动」，右边原来的滑杆；按下的状态由当前值算（不另存）。 */
+function ParameterAutoTier({ control, auto, onAuto, children }: {
+  control: ModelParameterControl
+  auto: boolean
+  onAuto: () => void
+  children: React.ReactNode
+}): JSX.Element {
+  const { t } = useTranslation()
+  const AUTO = '__auto__'
+  return (
+    <div className="flex min-w-0 items-center gap-2" data-parameter-auto-tier={control.key} data-auto-selected={auto ? 'true' : 'false'}>
+      <NomiSegmented
+        ariaLabel={translateModelDisplayText(control.label)}
+        value={auto ? AUTO : ''}
+        options={[{ value: AUTO, label: t('generationCommon.parameters.auto') }]}
+        density="compact"
+        fit="content"
+        selectionRole="toggle"
+        onChange={onAuto}
+      />
+      <div className="min-w-0 flex-1">{children}</div>
+    </div>
   )
 }
 

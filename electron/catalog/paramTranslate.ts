@@ -11,6 +11,11 @@
 // 不变量（paramConsistency.test.ts）靠 consumedCanonicalKeys + bodyReferencedParamKeys 机器校验
 // 「档案每个 canonical 参数都被 codec 覆盖或显式 drop」，把从前全人肉的对齐变成 CI 看门狗。
 import { desktopT } from "../desktopStrings";
+import {
+  SEED_AUDIO_DUBBING_LANGUAGES,
+  SEED_AUDIO_ENHANCEMENTS,
+  SEED_AUDIO_OUTPUT_FORMATS,
+} from "../shared/audioCapabilities/seedAudio15WireFacts";
 import { isJsonRecord, type JsonRecord } from "../jsonUtils";
 import { tagNomiError } from "../shared/nomiErrorCodes";
 
@@ -249,9 +254,75 @@ function layerDecompositionOptions(values: Array<string | undefined>): JsonRecor
   return { max_images: maxImages, ...(recognize === undefined ? {} : { text_recognition: recognize }) };
 }
 
+function seedAudioInteger(raw: string | undefined, min: number, max: number, fallback: number): number {
+  if (raw === undefined || raw.trim() === "") return fallback;
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value < min || value > max) throw new Error(desktopT("seedAudio.badNumber", { min, max }));
+  return value;
+}
+
+function seedAudioConfig(values: Array<string | undefined>): JsonRecord {
+  return {
+    speech_rate: seedAudioInteger(values[0], -50, 100, 0),
+    loudness_rate: seedAudioInteger(values[1], -50, 100, 0),
+    pitch_rate: seedAudioInteger(values[2], -12, 12, 0),
+  };
+}
+
+const SEED_AUDIO_GENERATE_INCLUDE = ["video_url", "subtitles.srt", "subtitles.jsonl"] as const;
+const SEED_AUDIO_DUBBING_INCLUDE = [...SEED_AUDIO_GENERATE_INCLUDE, "subtitles_source.srt", "subtitles_source.jsonl"] as const;
+
+function seedAudioInclude(values: Array<string | undefined>): readonly string[] | undefined {
+  const tokens = values.length > SEED_AUDIO_GENERATE_INCLUDE.length ? SEED_AUDIO_DUBBING_INCLUDE : SEED_AUDIO_GENERATE_INCLUDE;
+  const include = tokens.filter((_, index) => values[index] === "true");
+  return include.length ? include : undefined;
+}
+
+function seedAudioPresetVoice(values: Array<string | undefined>): string | undefined {
+  const voice = (values[0] ?? "").trim();
+  if (!voice) return undefined;
+  if (voice.startsWith("speaker://") || voice.startsWith("file://voice-")) return voice;
+  throw new Error(desktopT("seedAudio.presetVoice"));
+}
+
+function seedAudioOutputFormat(values: Array<string | undefined>): string {
+  const format = (values[0] ?? "").trim() || "mp3";
+  if (!SEED_AUDIO_OUTPUT_FORMATS.includes(format as typeof SEED_AUDIO_OUTPUT_FORMATS[number])) throw new Error(desktopT("seedAudio.badFormat"));
+  return format;
+}
+
+function seedAudioGlossary(raw: string | undefined): JsonRecord[] | undefined {
+  const lines = (raw ?? "").split("\n").map((line) => line.trim()).filter(Boolean);
+  if (!lines.length) return undefined;
+  if (lines.length > 20) throw new Error(desktopT("seedAudio.glossaryLimit"));
+  return lines.map((line) => {
+    const splitAt = line.indexOf("=");
+    const source = splitAt < 0 ? "" : line.slice(0, splitAt).trim();
+    const target = splitAt < 0 ? "" : line.slice(splitAt + 1).trim();
+    if (!source || !target) throw new Error(desktopT("seedAudio.glossaryRow"));
+    return { source, target };
+  });
+}
+
+function seedAudioDubbingConfig(values: Array<string | undefined>): JsonRecord {
+  const language = (values[0] ?? "").trim() || "zh";
+  if (!SEED_AUDIO_DUBBING_LANGUAGES.includes(language as typeof SEED_AUDIO_DUBBING_LANGUAGES[number])) throw new Error(desktopT("seedAudio.badLanguage"));
+  const enhancement = (values[1] ?? "").trim() || "off";
+  if (!SEED_AUDIO_ENHANCEMENTS.includes(enhancement as typeof SEED_AUDIO_ENHANCEMENTS[number])) throw new Error(desktopT("seedAudio.badEnhancement"));
+  const glossaries = seedAudioGlossary(values[2]);
+  const subtitle = (values[3] ?? "").trim();
+  if (glossaries && subtitle) throw new Error(desktopT("seedAudio.glossaryBoth"));
+  return {
+    target_language: language,
+    dialogue_enhancement: enhancement,
+    ...(glossaries ? { glossaries } : {}),
+    ...(subtitle ? { custom_subtitle: subtitle } : {}),
+  };
+}
+
 /** 命名转换注册表。新增一种转换在此登记，op 用其 id 引用。值转换可返回 string / number / boolean，或一个对象
  *  （number 用于严格类型的 wire 字段,如 AGNES Go 后端的 int width/height/num_frames；对象给成组的选项，如图层分离选项）。 */
-export const PARAM_TRANSFORMS: Record<string, (values: Array<string | undefined>, taskKind?: string) => string | number | boolean | JsonRecord | undefined> = {
+export const PARAM_TRANSFORMS: Record<string, (values: Array<string | undefined>, taskKind?: string) => string | number | boolean | JsonRecord | readonly string[] | undefined> = {
   ratioResToOpenAiSize,
   ratioResToFalImageSize,
   toLowerCase,
@@ -267,6 +338,11 @@ export const PARAM_TRANSFORMS: Record<string, (values: Array<string | undefined>
   toOptionalBoolean,
   anyTrue,
   layerDecompositionOptions,
+  seedAudioConfig,
+  seedAudioInclude,
+  seedAudioPresetVoice,
+  seedAudioOutputFormat,
+  seedAudioDubbingConfig,
 };
 
 // ── 应用翻译：渲染 body 前把 canonical 参数翻译成 wire 字段注入 params ───────────────

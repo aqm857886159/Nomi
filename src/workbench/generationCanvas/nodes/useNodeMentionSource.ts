@@ -184,7 +184,7 @@ export function createMentionSearch(deps: Readonly<{ node: GenerationCanvasNode;
 
 /** 素材库清单 → @ 候选的形状（只要图 / 视频 / 音频、要有地址）。按清单身份记一次，同一份清单不重算。 */
 const mentionLibraryByAssets = new WeakMap<readonly AssetRef[], MentionLibraryAsset[]>()
-export function toMentionLibraryAssets(assets: readonly AssetRef[]): MentionLibraryAsset[] {
+function toMentionLibraryAssets(assets: readonly AssetRef[]): MentionLibraryAsset[] {
   const cached = mentionLibraryByAssets.get(assets)
   if (cached) return cached
   const next = assets.flatMap((asset): MentionLibraryAsset[] => {

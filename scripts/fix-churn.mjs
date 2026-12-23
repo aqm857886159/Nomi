@@ -1,13 +1,12 @@
 #!/usr/bin/env node
-// 方向检查（RW）的唯一计数器：数「同一文件 / 同一概念目录」近 14 天的 fix 与「revert 一个 fix」提交。
+// 方向检查（RW）的唯一计数器：按文件、目录和登记单位数 fix 与「revert 一个 fix」提交。
 // 谁都会走到这里：Claude 编辑提醒（edit-time-reminder）、git commit-msg（check-direction-trailer）、
-// 派工前（node scripts/fix-churn.mjs <路径>）、CI 警告（--range）。别处不许再写第二份数法（P1）。
+// 派工前（node scripts/fix-churn.mjs <路径>）、历史回放（--range）。别处不许再写第二份数法（P1）。
 //
 // 命中（hot）：
-//   · 文件：近 14 天已有 ≥2 个 fix（这一刀是第 3 个），或出现过 ≥1 次 revert fix；
-//   · 目录：同上，但只认「概念大小」的目录——近 14 天 fix 提交碰过的不同源码文件 ≤ DIR_MAX_FILES。
-//     忙碌的大目录（几十个文件、每天都有无关 fix）不当整体算，否则每个 fix 都命中、规则变噪音（2026-10-04 回测：
-//     origin/main 最近 15 个合并里，不设上限时 38 个 fix 提交几乎全命中）。
+//   · 文件 / 目录：近 14 天已有 ≥2 个 fix（这一刀是第 3 个），或出现过 ≥1 次 revert fix。
+//     一个提交改多个文件只投一票，文件再多也不撤销升级。同一目录的提示合并显示。
+//   · 文件慢烧：近 60 天已有 ≥9 个 fix（按 2 / 14 的频率向上取整）。不把整个目录的旧账算给单个文件。
 // 例外：词典文件（登记表 DICTIONARY_FILES：渲染层 src/i18n/locales/*.ts、主进程 electron/desktopStrings.ts）什么功能都要改它，
 //   按「文件」数一碰就响（2026-10-05 generationCommon.ts 近 14 天 30 个 fix；2026-10-24 desktopStrings.ts 第 10 个），真正重复的那类反而被淹掉。
 //   词典文件改按「文件#功能键」各数各的（locale 取顶层键，主进程词典取点号键第一段；中英两段同名键算同一个；一个提交改到几个键各计一次；
@@ -18,7 +17,7 @@
 //   · 自写登记条目（self-written.json 的一条 entry，paths 下的文件合起来）：status 为 under-review / to-replace，
 //     或 justified 但落在 genericZones 的通用能力——窗口 30 天，第 2 个 fix 就命中，提示「复盘先按模板 §5 写这一整块归谁」；
 //   · 概念（docs/engineering/concept-owners/ 的一个 concept，owner + write_api 的文件合起来，≥2 个文件才单列）——14 天 / 第 3 个，
-//     同样有「概念大小」上限（fix 碰过的不同源码文件 ≤ CONCEPT_MAX_FILES）。
+//     有「概念大小」上限（fix 碰过的不同源码文件 ≤ CONCEPT_MAX_FILES）。
 //   原因：MCP 的修补一个月 14 次、散在 6 个文件，按文件 / 目录都凑不够 3 个。
 // 第四种单位「交接处」（docs/engineering/seams.json）：14 天内第 2 次修（已有 ≥1 个 fix）。它只在写任务书时数（check-dispatch-brief 调 seamFixCommits），
 //   不进 loadUnits，所以提交时的方向检查（trailer）不认它；数法（fix 判法、14 天窗口）和上面的单位同一套。
@@ -38,8 +37,12 @@ import { isSeamProduction, loadUnits, SELF_WRITTEN_WINDOW_DAYS, unitMatches } fr
 export const FIX_WINDOW_DAYS = 14
 /** 近 14 天已有的 fix 数达到它，这一刀就是第 3 个。 */
 export const PRIOR_FIX_THRESHOLD = 2
-/** 目录算「同一概念」的上限：fix 提交碰过的不同源码文件数。 */
-export const DIR_MAX_FILES = 6
+const DAY_MS = 86400000
+const SLOW_WINDOW_DAYS = 60
+const SLOW_PRIOR_FIXES = Math.ceil(PRIOR_FIX_THRESHOLD * SLOW_WINDOW_DAYS / FIX_WINDOW_DAYS)
+export const REVIEW_DAYS = 30
+// Git -G 使用 POSIX 正则。仅权限变化、空行变动不算修订。
+export const REVIEW_EDIT = '-G[^[:space:]]'
 export const TRAILER_KEY = 'Direction-Check'
 export const FIX_SUBJECT = /^(fix|hotfix)(\(|:|!)/i
 export const REVERT_OF_FIX = /^revert\b.*?["']?(fix|hotfix)(\(|:|!)/i
@@ -50,17 +53,16 @@ const SEP2 = String.fromCharCode(2)
 
 const norm = (p) => String(p || '').split('\\').join('/')
 
-/** 要不要管这个文件：src/、electron/ 下的非测试、非生成的源码。 */
+/** 文件与登记单位共用源码范围。 */
 export function isWatchedSource(rel) {
   const r = norm(rel)
-  return (r.startsWith('src/') || r.startsWith('electron/')) && SOURCE_FILE.test(r) && !NOT_SOURCE.test(r)
+  return /^(src|electron|scripts)\//.test(r) && SOURCE_FILE.test(r) && !NOT_SOURCE.test(r)
 }
 
 /** 单位里的文件要不要管：src/、electron/、scripts/ 下的非测试、非生成源码（自写登记里有 scripts 下的机制）。 */
 export function isUnitSource(rel) {
-  const r = norm(rel)
   // 词典按「文件#功能键」另数，不进单位（否则每个 fix 都命中）
-  return /^(src|electron|scripts)\//.test(r) && SOURCE_FILE.test(r) && !NOT_SOURCE.test(r) && !isDictionaryFile(r)
+  return isWatchedSource(rel) && !isDictionaryFile(rel)
 }
 
 export const isFixSubject = (s) => FIX_SUBJECT.test(String(s || '').trim())
@@ -161,18 +163,35 @@ export function stagedNamespaces(root, files, git = defaultGit) {
   return map
 }
 
-/** 在更老的提交里（14 天窗口内）数「文件#功能键」各自被 fix / revert-fix 碰过几次。返回 Map(ns → {fixes, reverts})。 */
+// 普通文件和词典功能键共用两个窗口。复盘满月时，只有慢烧可能完全由复盘前的旧记录触发。
+const fileCounts = () => ({ fixes: 0, reverts: 0, slowFixes: 0, recentFixes: 0 })
+function countFix(counts, age) {
+  counts.slowFixes++
+  if (age < REVIEW_DAYS * DAY_MS) counts.recentFixes++
+  if (age <= FIX_WINDOW_DAYS * DAY_MS) counts.fixes++
+}
+
+function fileReasons(counts, label, suffix = '') {
+  const reasons = []
+  const reason = (days, n) => `${label}近 ${days} 天已有 ${n} 个 fix，这一刀是第 ${n + 1} 个${suffix}`
+  if (counts.fixes >= PRIOR_FIX_THRESHOLD) reasons.push(reason(FIX_WINDOW_DAYS, counts.fixes))
+  if (counts.reverts) reasons.push(`${label}近 ${FIX_WINDOW_DAYS} 天出现过 ${counts.reverts} 次 revert fix`)
+  if (counts.slowFixes >= SLOW_PRIOR_FIXES) reasons.push(reason(SLOW_WINDOW_DAYS, counts.slowFixes))
+  return reasons
+}
+
+/** 在更老的提交里按「文件#功能键」计数。 */
 export function tallyNamespaces(history, afterIndex, nowMs, file, ctx) {
-  const cutoff = nowMs - FIX_WINDOW_DAYS * 86400000
   const counts = new Map()
   for (let i = afterIndex + 1; i < history.length; i++) {
     const c = history[i]
-    if (c.ms < cutoff || !c.files.includes(file)) continue
+    const age = nowMs - c.ms
+    if (age > SLOW_WINDOW_DAYS * DAY_MS || !c.files.includes(file)) continue
     const fix = isFixSubject(c.subject)
-    if (!fix && !isRevertOfFix(c.subject)) continue
+    if (!fix && (age > FIX_WINDOW_DAYS * DAY_MS || !isRevertOfFix(c.subject))) continue
     for (const ns of ctx.nsOf(c, file)) {
-      const e = counts.get(ns) || { fixes: 0, reverts: 0 }
-      if (fix) e.fixes++; else e.reverts++
+      const e = counts.get(ns) || fileCounts()
+      if (fix) countFix(e, age); else e.reverts++
       counts.set(ns, e)
     }
   }
@@ -185,12 +204,15 @@ function evaluateDictionary(history, afterIndex, nowMs, file, ctx, touched) {
   const base = path.posix.basename(file)
   const names = touched ? [...touched] : [...counts.keys()]
   const reasons = []
+  let active = false
   for (const ns of names) {
-    const e = counts.get(ns) || { fixes: 0, reverts: 0 }
-    if (e.fixes >= PRIOR_FIX_THRESHOLD) reasons.push(`${base}#${ns} 近 ${FIX_WINDOW_DAYS} 天已有 ${e.fixes} 个 fix，这一刀是第 ${e.fixes + 1} 个（词典按功能键计数）`)
-    if (e.reverts >= 1) reasons.push(`${base}#${ns} 近 ${FIX_WINDOW_DAYS} 天出现过 ${e.reverts} 次 revert fix`)
+    const e = counts.get(ns)
+    if (!e) continue
+    const hits = fileReasons(e, `${base}#${ns} `, '（词典按功能键计数）')
+    if (hits.length && (e.recentFixes || e.reverts)) active = true
+    reasons.push(...hits)
   }
-  return { path: file, dir: path.posix.dirname(file), file: { fixes: 0, reverts: 0, fixFiles: 0 }, dirCounts: { fixes: 0, reverts: 0, fixFiles: 0 }, namespaces: Object.fromEntries(counts), hot: reasons.length > 0, reasons }
+  return { path: file, dir: path.posix.dirname(file), file: { fixes: 0, reverts: 0, fixFiles: 0 }, dirCounts: { fixes: 0, reverts: 0, fixFiles: 0 }, namespaces: Object.fromEntries(counts), hot: reasons.length > 0, active, reasons }
 }
 
 function defaultGit(root, args) {
@@ -198,10 +220,11 @@ function defaultGit(root, args) {
 }
 
 /** 读一遍日志（新→旧）：[{ sha, ms, subject, files }]。pathspecs 为空 = 全仓。git 失败 = []（fail-open）。 */
-export function loadHistory(root, { ref = 'HEAD', since, days = FIX_WINDOW_DAYS, pathspecs = [], git = defaultGit } = {}) {
+export function loadHistory(root, { ref = 'HEAD', since, days = SLOW_WINDOW_DAYS, pathspecs = [], git = defaultGit } = {}) {
   let out = ''
   try {
-    const args = ['-c', 'core.quotePath=false', 'log', '--no-merges', `--since=${since || `${days} days ago`}`, '--no-renames', '--name-only', `--format=${SEP1}%H${SEP2}%cI${SEP2}%s`, ref]
+    // 按路径查询也保留合并前各分支的修补，否则同一文件在编辑索引与 commit-msg 中可能差一票。
+    const args = ['-c', 'core.quotePath=false', 'log', '--full-history', '--no-merges', `--since=${since || `${days} days ago`}`, '--no-renames', '--name-only', `--format=${SEP1}%H${SEP2}%cI${SEP2}%s`, ref]
     if (pathspecs.length) args.push('--', ...pathspecs)
     out = git(root, args)
   } catch { return [] }
@@ -212,23 +235,27 @@ export function loadHistory(root, { ref = 'HEAD', since, days = FIX_WINDOW_DAYS,
   })
 }
 
-/** 在 history[afterIndex+1..]（比这一刀老）里、14 天窗口内，数触及 scope 的 fix / revert-fix，并收集 fix 碰过的源码文件。 */
+/** 在 history[afterIndex+1..]（比这一刀老）里数 fix / revert-fix。目录和 revert 只看短窗。 */
 export function tally(history, afterIndex, nowMs, scope) {
   const isDir = !/\.[a-z0-9]+$/i.test(scope)
   const prefix = scope.replace(/\/?$/, '/')
   // 目录票不收词典文件：只改词典的提交不给所在目录记票（词典按「文件#功能键」另数）
   const touches = (f) => (isDir ? f.startsWith(prefix) && !isDictionaryFile(f) : f === scope)
-  const cutoff = nowMs - FIX_WINDOW_DAYS * 86400000
-  let fixes = 0
-  let reverts = 0
+  const windowMs = (isDir ? FIX_WINDOW_DAYS : SLOW_WINDOW_DAYS) * DAY_MS
+  const counts = isDir ? { fixes: 0, reverts: 0 } : fileCounts()
   const fixFiles = new Set()
   for (let i = afterIndex + 1; i < history.length; i++) {
     const c = history[i]
-    if (c.ms < cutoff || !c.files.some(touches)) continue
-    if (isFixSubject(c.subject)) { fixes++; for (const f of c.files) if (touches(f) && isWatchedSource(f)) fixFiles.add(f) }
-    else if (isRevertOfFix(c.subject)) reverts++
+    const age = nowMs - c.ms
+    if (age > windowMs || !c.files.some(touches)) continue
+    if (isFixSubject(c.subject)) {
+      if (isDir) counts.fixes++
+      else countFix(counts, age)
+      if (age > FIX_WINDOW_DAYS * DAY_MS) continue
+      for (const f of c.files) if (touches(f) && isWatchedSource(f)) fixFiles.add(f)
+    } else if (age <= FIX_WINDOW_DAYS * DAY_MS && isRevertOfFix(c.subject)) counts.reverts++
   }
-  return { fixes, reverts, fixFiles: fixFiles.size }
+  return { ...counts, fixFiles: fixFiles.size }
 }
 
 /** 判一个文件：文件 + 所在目录各一票，返回命中原因。 */
@@ -242,13 +269,13 @@ export function evaluate(history, afterIndex, nowMs, rel, nsCtx) {
   const dir = path.posix.dirname(file)
   const f = tally(history, afterIndex, nowMs, file)
   const d = dir && dir !== '.' ? tally(history, afterIndex, nowMs, dir) : { fixes: 0, reverts: 0, fixFiles: 0 }
-  const dirNarrow = d.fixFiles <= DIR_MAX_FILES
-  const reasons = []
-  if (f.fixes >= PRIOR_FIX_THRESHOLD) reasons.push(`文件近 ${FIX_WINDOW_DAYS} 天已有 ${f.fixes} 个 fix，这一刀是第 ${f.fixes + 1} 个`)
-  if (f.reverts >= 1) reasons.push(`文件近 ${FIX_WINDOW_DAYS} 天出现过 ${f.reverts} 次 revert fix`)
-  if (dirNarrow && d.fixes >= PRIOR_FIX_THRESHOLD) reasons.push(`目录 ${dir}/ 近 ${FIX_WINDOW_DAYS} 天已有 ${d.fixes} 个 fix（只涉及 ${d.fixFiles} 个文件，算同一概念），这一刀是第 ${d.fixes + 1} 个`)
-  if (dirNarrow && d.reverts >= 1) reasons.push(`目录 ${dir}/ 近 ${FIX_WINDOW_DAYS} 天出现过 ${d.reverts} 次 revert fix`)
-  return { path: file, dir, file: f, dirCounts: d, hot: reasons.length > 0, reasons }
+  const reasons = fileReasons(f, '文件')
+  const repeatDir = d.fixes >= PRIOR_FIX_THRESHOLD
+  if (repeatDir) reasons.push(`目录 ${dir}/ 近 ${FIX_WINDOW_DAYS} 天已有 ${d.fixes} 个 fix（涉及 ${d.fixFiles} 个源码文件），这一刀是第 ${d.fixes + 1} 个`)
+  if (d.reverts >= 1) reasons.push(`目录 ${dir}/ 近 ${FIX_WINDOW_DAYS} 天出现过 ${d.reverts} 次 revert fix`)
+  const hot = reasons.length > 0
+  const active = hot && (repeatDir || d.reverts > 0 || f.recentFixes > 0 || f.reverts > 0)
+  return { path: file, dir, file: f, dirCounts: d, hot, active, reasons }
 }
 
 /** 一个提交里属于这个单位的文件（词典不算；交接处只认生产文件）。 */
@@ -256,13 +283,13 @@ const unitFilesOf = (unit, c) => c.files.filter((f) => !isDictionaryFile(f) && u
 
 /** 交接处在窗口内的 fix 提交（新→旧，{ sha, subject, ms }）：数法同 tallyUnit（同一套 fix 判法、同一个窗口取法）。写任务书时用，不进提交时的方向检查。 */
 export function seamFixCommits(history, nowMs, unit) {
-  const cutoff = nowMs - unit.windowDays * 86400000
+  const cutoff = nowMs - unit.windowDays * DAY_MS
   return history.filter((c) => c.ms >= cutoff && isFixSubject(c.subject) && unitFilesOf(unit, c).length > 0).map(({ sha, subject, ms }) => ({ sha, subject, ms }))
 }
 
 /** 单位（登记条目 / 概念）在 history[afterIndex+1..] 里、自己的窗口内被 fix / revert-fix 碰了几次。 */
 export function tallyUnit(history, afterIndex, nowMs, unit) {
-  const cutoff = nowMs - unit.windowDays * 86400000
+  const cutoff = nowMs - unit.windowDays * DAY_MS
   let fixes = 0
   let reverts = 0
   const fixFiles = new Set()
@@ -293,7 +320,7 @@ export function evaluateUnits(history, afterIndex, nowMs, files, units) {
         : `含 ${unit.patterns.length} 个文件，近 ${unit.windowDays} 天已有 ${t.fixes} 个 fix，这一刀是第 ${t.fixes + 1} 个`)
     }
     if (t.reverts >= 1) reasons.push(`近 ${unit.windowDays} 天出现过 ${t.reverts} 次 revert fix`)
-    if (reasons.length) hits.push({ path: unit.label, unit: { kind: unit.kind, id: unit.id }, reasons, hot: true })
+    if (reasons.length) hits.push({ path: unit.label, unit: { kind: unit.kind, id: unit.id }, reasons, hot: true, active: true })
   }
   return hits
 }
@@ -312,10 +339,10 @@ export function churnFor(root, rel, opts = {}) {
   const units = opts.units ?? loadUnits(root)
   if (!units.some((u) => unitMatches(u, file))) return hit
   const unitHits = evaluateUnits(loadHistory(root, { ...opts, days: SELF_WRITTEN_WINDOW_DAYS }), -1, Date.now(), [file], units)
-  return unitHits.length ? { ...hit, hot: true, reasons: [...hit.reasons, ...unitHits.flatMap((h) => h.reasons)] } : hit
+  return unitHits.length ? { ...hit, hot: true, active: true, reasons: [...hit.reasons, ...unitHits.flatMap((h) => h.reasons)] } : hit
 }
 
-/** 批量：只看 src/ electron/ 的源码（测试、生成物、文档不算）；只读一遍日志。 */
+/** 批量：只看 src/ electron/ scripts/ 的源码（测试、生成物、文档不算）。 */
 export function findHotspots(root, paths, opts = {}) {
   const all = [...new Set(paths.map(norm))]
   const files = all.filter(isWatchedSource)
@@ -333,7 +360,7 @@ export function findHotspots(root, paths, opts = {}) {
 
 export const directionMessage = (hits) => [
   '【方向检查 · RW】这一刀碰的地方已经被反复修，别沿原方向打小补丁（用户看得到的坏结果照样修进产品根因，禁改测试绕过）：',
-  ...hits.flatMap((h) => h.reasons.map((r) => `  · ${h.path}：${r}`)),
+  ...new Set(hits.flatMap((h) => h.reasons.map((r) => r.startsWith('目录 ') ? `  · ${r}` : `  · ${h.path}：${r}`))),
   ...(hits.some((h) => h.unit?.kind === 'self-written')
     ? ['自写通用能力连修第 2 次：复盘 §5 / §6 第一个选项是「接入现成方案」（写清哪个库或标准、给出处）；只要成熟方案存在，推荐项默认是接入，除非有领域约束。复盘文档里要写出该登记条目的 id。']
     : []),
@@ -352,13 +379,23 @@ export function parseDirectionTrailer(message) {
   return value
 }
 
+/** 以引用复盘的提交为准，取当时文档的最后修订时间。新检出工作树的 mtime 不代表复查。 */
+export function reviewTime(root, rel, ref = 'HEAD', git = defaultGit) {
+  const seconds = git(root, ['--literal-pathspecs', 'log', '-1', '--format=%ct', '--follow', REVIEW_EDIT, ref, '--', norm(rel)]).trim()
+  return seconds ? Number(seconds) * 1000 : null
+}
+
+export function needsReopen(hits, reviewedAt, now = Date.now()) {
+  return reviewedAt !== null && now - reviewedAt >= REVIEW_DAYS * DAY_MS && hits.some(h => h.active)
+}
+
 // ── CLI ──────────────────────────────────────────────────────────────────────────────────
 export function rangeReport(root, range, git = defaultGit, units = loadUnits(root)) {
   const inRange = new Set(git(root, ['log', '--no-merges', '--format=%H', range]).split('\n').filter(Boolean))
   if (!inRange.size) return []
   const head = range.includes('..') ? range.split('..')[1] || 'HEAD' : 'HEAD'
   const oldest = Math.min(...[...inRange].map((sha) => Date.parse(git(root, ['log', '-1', '--format=%cI', sha]).trim())))
-  const history = loadHistory(root, { ref: head, since: new Date(oldest - SELF_WRITTEN_WINDOW_DAYS * 86400000).toISOString(), git })
+  const history = loadHistory(root, { ref: head, since: new Date(oldest - SLOW_WINDOW_DAYS * DAY_MS).toISOString(), git })
   const rows = []
   const nsCtx = makeNsCtx(root, git)
   history.forEach((c, idx) => {
@@ -371,7 +408,12 @@ export function rangeReport(root, range, git = defaultGit, units = loadUnits(roo
     // 按 HEAD 判会把「复盘后来并进别的文档、旧路径删了」的老提交判成无效——惩罚照规矩合并文档的人；
     // 指向一份从来没存在过的路径，在提交自己的版本里也找不到，照样无效。
     let docOk = false
-    if (trailer) { try { git(root, ['cat-file', '-e', `${c.sha}:${trailer}`]); docOk = true } catch { docOk = false } }
+    if (trailer) {
+      try {
+        git(root, ['cat-file', '-e', `${c.sha}:${trailer}`])
+        docOk = !needsReopen(hits, reviewTime(root, trailer, c.sha, git), c.ms)
+      } catch { docOk = false }
+    }
     rows.push({ sha: c.sha.slice(0, 9), subject: c.subject, hits, trailer, docOk })
   })
   return rows
@@ -392,7 +434,7 @@ function main(argv) {
       for (const r of bad) console.log(`  · ${r.sha} ${r.subject}\n      ${r.hits.flatMap((h) => h.reasons.map((x) => `${h.path}：${x}`)).slice(0, 2).join('；')}`)
       console.log('请先做类根因复盘（docs/engineering/direction-check-template.md），再在提交信息加 trailer。')
     }
-    process.exit(flags.has('--warn') || !bad.length ? 0 : 1)
+    return flags.has('--warn') || !bad.length ? 0 : 1
   }
   let paths = argv.filter((a) => !a.startsWith('--'))
   let touched
@@ -400,12 +442,13 @@ function main(argv) {
     paths = gitPaths(['diff', '--cached', '--name-only', '--no-renames'], { cwd: root })
     touched = stagedNamespaces(root, paths)
   }
-  // 传了目录就展开成该目录下 14 天内被 fix 碰过的源码文件，再判
+  // 传了目录就展开成最长窗口内碰过的源码文件，再判
   const expanded = paths.flatMap((p) => (/\.[a-z0-9]+$/i.test(p) ? [p] : [...new Set(loadHistory(root, { pathspecs: [p] }).flatMap((c) => c.files))].filter(isWatchedSource)))
   const hits = findHotspots(root, expanded, { touched })
   if (json) console.log(JSON.stringify(hits, null, 2))
   else console.log(hits.length ? directionMessage(hits) : '方向检查：未命中热点。')
-  process.exit(hits.length && !flags.has('--warn') ? 1 : 0)
+  return hits.length && !flags.has('--warn') ? 1 : 0
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main(process.argv.slice(2))
+// 大目录的 JSON 可能超过管道缓冲区，等 stdout 排空再退出。
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) process.exitCode = main(process.argv.slice(2))

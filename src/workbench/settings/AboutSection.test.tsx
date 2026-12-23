@@ -55,6 +55,7 @@ vi.mock('./SettingsPrimitives', () => ({
     React.createElement('button', { type: 'button', onClick, ...dataAttrs }, title),
 }))
 
+import { closeWhatsNew, useUpdateStore } from '../../ui/app-shell/updateStore'
 import { AboutSection } from './AboutSection'
 
 type AnyProps = Record<string, unknown> & { children?: React.ReactNode }
@@ -99,6 +100,17 @@ describe('AboutSection inline FeedbackShareContent integration', () => {
 
   afterEach(() => {
     renderer.close()
+  })
+
+  it('closes About and reopens the installed version without a new update check', async () => {
+    const onClose = vi.fn()
+    renderer.render(<AboutSection onClose={onClose} />)
+    await settle()
+    const entry = findLatest((h) => h.type === 'button' && collectText((h.props as AnyProps).children) === 'updateReminder.showcase.title')
+    ;(entry.props as { onClick: () => void }).onClick()
+    expect(onClose).toHaveBeenCalledOnce()
+    expect(useUpdateStore.getState().replayVersion).toBe('0.24.1')
+    closeWhatsNew()
   })
 
   it('keeps home -> feedback -> home -> share -> home -> about transitions intact and re-enters at home', async () => {

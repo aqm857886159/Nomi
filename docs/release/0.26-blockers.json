@@ -1,0 +1,24 @@
+{
+  "description": "Every entry blocks 0.26 until its PR is merged into the RC history. Replace each pending id and status with a numeric pr when opened.",
+  "blockers": [
+    { "pr": 2070, "title": "Task Center gate IDs and main-process receipts" },
+    { "pr": 2073, "title": "Retry retrieval before releasing the late-result hold" },
+    { "pr": 2078, "title": "Restore onboarding demo video and fix collage playback races" },
+    { "pr": 2084, "title": "Dated price estimates and image-to-video price coverage" },
+    { "pr": 2086, "title": "Localize canvas errors and check hardcoded renderer errors" },
+    { "pr": 2087, "title": "Fix Nightly text rehearsal and long-document cursor placement" },
+    { "pr": 2088, "title": "Prevent write_script overwrites when selection is unavailable" },
+    { "pr": 2109, "title": "Verify document readback and retain long-chat turn evidence" },
+    { "pr": 2114, "title": "Confirm removal of provider connections and models" },
+    { "pr": 2119, "title": "Show bulk results inline and classify reveal state" },
+    { "pr": 2126, "title": "Disable packaged plaintext encryption and remove unquoted spend grants" },
+    { "pr": 2130, "title": "Gate promotion on Nightly and blocker PRs" },
+    { "pr": 2131, "title": "Use shot addresses for gate decisions" },
+    { "pr": 2148, "title": "Require the full interaction checkup receipt before promotion" },
+    { "id": "A-mcp-sdk", "status": "pending", "title": "Replace hand-written MCP transport with the official SDK; conformance in CI" },
+    { "id": "A-agent-tools", "status": "pending", "title": "Converge agent tool design on mature references" },
+    { "id": "H8-reference-first", "status": "pending", "title": "Gate fixes in generic self-written zones on open-source precedent" },
+    { "id": "B-electron45", "status": "pending", "title": "Upgrade Electron 43 to 45 before 43 reaches end of support" },
+    { "id": "U-overlay-adopt", "status": "pending", "title": "Replace hand-written modal and Escape layering with a mature overlay library" }
+  ]
+}

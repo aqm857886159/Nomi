@@ -43,7 +43,7 @@ export type QuickActionGroup = 'featured' | 'more' | 'refine'
 export type QuickActionGrid = Readonly<{ rows: number; cols: number }>
 
 /** 这一项要目录里有什么样的模型才点得了（按能力说，不按供应商说——P4）。 */
-export type QuickActionRequirement = 'image-edit' | 'upscale' | 'layer-split'
+type QuickActionRequirement = 'image-edit' | 'upscale' | 'layer-split'
 
 type QuickActionIcon = (props: { size?: number; stroke?: number }) => JSX.Element
 

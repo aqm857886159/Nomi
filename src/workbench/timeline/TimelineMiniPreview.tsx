@@ -1,3 +1,4 @@
+import { filmFrame } from '../../../electron/shared/filmFrameColors'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconChevronDown, IconChevronUp } from '@tabler/icons-react'
@@ -117,7 +118,7 @@ function TimelineMiniPreviewLive({ onCollapse }: { onCollapse: () => void }): JS
           <IconChevronDown size={13} stroke={1.8} aria-hidden="true" />
         </button>
       </div>
-      <div className={cn('relative aspect-video w-full bg-[var(--nomi-paper)] overflow-hidden')}>
+      <div className="relative aspect-video w-full overflow-hidden" style={{ backgroundColor: filmFrame.background }}>
         {imageClip && !imageTransition ? (
           <NomiImage className="absolute inset-0 z-[1] h-full w-full object-contain" src={imageClip.url || imageClip.thumbnailUrl || ''} alt="" />
         ) : null}
@@ -163,7 +164,7 @@ function TimelineMiniPreviewLive({ onCollapse }: { onCollapse: () => void }): JS
         ) : null}
         {!videoClip && !imageClip && !videoTransition && !imageTransition ? (
           <div className={cn('absolute inset-0 grid place-items-center')}>
-            <span className="text-micro font-medium text-[var(--nomi-ink-40)]">{t('timelinePreview.gapHint')}</span>
+            <span className="text-micro font-medium" style={{ color: filmFrame.gapHint }}>{t('timelinePreview.gapHint')}</span>
           </div>
         ) : null}
       </div>

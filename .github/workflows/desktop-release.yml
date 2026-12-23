@@ -85,6 +85,11 @@ jobs:
         run: |
           git checkout --detach "$RC_SHA"
           node scripts/release-contract.mjs validate-version --root . --version "${RELEASE_TAG#v}"
+      - name: Require versioned blockers, checkup receipt, and complete Nightly evidence for the RC
+        env:
+          RC_SHA: ${{ steps.manifest.outputs.sha }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node scripts/check-release-nightly-gate.mjs
       - name: Prepare and checksum public assets
         run: node scripts/release-contract.mjs prepare-assets --input artifacts --output publish --version "${RELEASE_TAG#v}"
       - name: Apply rollout policy to both updater manifests

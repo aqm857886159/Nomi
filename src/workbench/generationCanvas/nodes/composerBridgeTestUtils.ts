@@ -9,7 +9,7 @@ export type BridgeAnswers = Record<string, (...args: unknown[]) => unknown>
  * 给了 pending 就记还没落定的事：排着的 window.setTimeout（约价的防抖读价、旧数暂留到期）和还没回来的桥调用——
  * 要「挂上后什么都落定了再开始数」的测试按它等，不按毫秒猜（见 composerMountBudget.test 的 settleIdle）。
  */
-export type PendingWork = { timers: Set<unknown>; calls: number }
+type PendingWork = { timers: Set<unknown>; calls: number }
 export type BridgeProbe = { io?: string[]; listeners?: string[]; pending?: PendingWork }
 
 const MOUNT_READS: BridgeAnswers = {

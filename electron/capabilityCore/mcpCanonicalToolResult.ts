@@ -1,4 +1,6 @@
+import type { CallToolResult } from "@modelcontextprotocol/server";
 import type { ZodType } from "zod";
+import { validateMcpSchema } from "./mcpInputValidationDetails";
 
 const CAPABILITY_OUTPUT_INVALID = "capability_output_invalid";
 
@@ -16,6 +18,15 @@ export type CanonicalMcpToolResult<Output = unknown> = {
   content: [{ type: "text"; text: string }, ...Array<{ type: "image"; mimeType: string; data: string }>];
   structuredContent: Output;
 };
+
+/** The low-level SDK Server projects wire formats only. Validate the actual
+ * public success payload after presentation, keeping SDK diagnostics private. */
+export async function validateToolOutput(result: CallToolResult, schema: Record<string, unknown>): Promise<void> {
+  if (result.isError === true) return;
+  if (result.structuredContent === undefined) throw new CapabilityOutputInvalidError();
+  const verdict = await validateMcpSchema(schema, result.structuredContent);
+  if (verdict.issues) throw new CapabilityOutputInvalidError();
+}
 
 /** Parse once before constructing either wire representation, so they cannot diverge or accept raw legacy data. */
 export function buildCanonicalMcpToolResult<Output, Metadata = Output>(

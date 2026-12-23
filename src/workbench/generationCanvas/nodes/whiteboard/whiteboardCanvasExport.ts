@@ -62,7 +62,7 @@ export async function exportViewportFileWithoutEditorOverlays(app: LeaferApp, fi
   }
 }
 
-export function hideEditorOverlays(editor: LeaferEditorOverlay | undefined): LeaferEditorOverlayState {
+function hideEditorOverlays(editor: LeaferEditorOverlay | undefined): LeaferEditorOverlayState {
   if (!editor) {
     return {}
   }
@@ -76,7 +76,7 @@ export function hideEditorOverlays(editor: LeaferEditorOverlay | undefined): Lea
   return state
 }
 
-export function restoreEditorOverlays(editor: LeaferEditorOverlay | undefined, state: LeaferEditorOverlayState): void {
+function restoreEditorOverlays(editor: LeaferEditorOverlay | undefined, state: LeaferEditorOverlayState): void {
   if (!editor) {
     return
   }
@@ -101,6 +101,6 @@ export function getViewportScreenshotPixelRatio(width = 1280, height = 720, dpr 
   return budgetedPixelRatio(width, height, WHITEBOARD_EXPORT_PIXEL_BUDGET, dpr)
 }
 
-export function ensurePngFilename(filename: string): string {
+function ensurePngFilename(filename: string): string {
   return /\.png$/i.test(filename) ? filename : `${filename}.png`
 }

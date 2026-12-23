@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // Coordinator only. Requires a profile already upgraded by this build; encrypted credentials stay inside openPaidWalk.
+import { runQuotedTask } from './_runQuotedTask.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import { require as tsxRequire } from 'tsx/cjs/api'
@@ -17,7 +18,7 @@ const paid = await openPaidWalk('catalog-latest-real.paid.mjs', 'catalog-latest-
 const { walk } = paid
 let failure
 try {
-  const { win } = await walk.start({ first: true })
+  const { app, win } = await walk.start({ first: true })
   const opened = await walk.newProject()
   // Synchronous audio (TTS) stores its bytes in the project, so every request names the project like the canvas does.
   const projectId = opened?.projectId ?? walk.report.projectId
@@ -33,9 +34,7 @@ try {
     const nodeId = `catalog-sample-${sample.modelKey}`
     const request = { kind: sample.kind, prompt: 'A soft bell.',
       extras: { modelKey: sample.modelKey, ...sample.params, maxRetries: 0, nodeId, projectId } }
-    const { grantId } = await win.evaluate((id) => window.nomiDesktop.tasks.grantSpend({ nodeIds: [id], maxAttemptsPerNode: 1 }), nodeId)
-    request.extras.grantId = grantId
-    const pending = win.evaluate((input) => window.nomiDesktop.tasks.run({ vendor: 'apimart', request: input }), request)
+    const pending = runQuotedTask({ app, win }, 'apimart', request)
     // Preserve an early rejection while waiting for the ordinary generation confirmation.
     pending.catch(() => {})
     await clickOrFail(win.locator('[data-spend-confirm-action="confirm"]'), `Approve ${sample.family} once`)

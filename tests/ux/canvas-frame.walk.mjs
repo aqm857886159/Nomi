@@ -299,7 +299,7 @@ try {
     await mockOption.waitFor({ timeout: 8000 })
     await mockOption.click()
     await expect(bulkModel).toHaveAttribute('title', '框走查视频')
-    await expect(bulkModel.locator('span.truncate')).toHaveText('框走查视频')
+    await expect(bulkModel.locator('[data-nomi-select-text]')).toHaveText('框走查视频')
   }
   await fitView(win)
   await snap(win, 'before-frame')

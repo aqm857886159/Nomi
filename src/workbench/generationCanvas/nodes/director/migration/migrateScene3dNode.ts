@@ -9,8 +9,8 @@
 import { DIRECTOR_NODE_KIND, DIRECTOR_PROJECT_META_KEY } from '../model/directorNodeMeta'
 import { migrateScene3DState, type MigrationReport } from './migrateScene3d'
 
-export const LEGACY_SCENE3D_NODE_KIND = 'scene3d'
-export const LEGACY_SCENE3D_META_KEY = 'scene3dState'
+const LEGACY_SCENE3D_NODE_KIND = 'scene3d'
+const LEGACY_SCENE3D_META_KEY = 'scene3dState'
 
 type NodeLike = { kind?: unknown; title?: unknown; meta?: unknown }
 

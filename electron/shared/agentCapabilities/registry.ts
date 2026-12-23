@@ -1,3 +1,4 @@
+import { OPERATION_CANCEL_CAPABILITY, RUN_CANCEL_CAPABILITY } from "./cancellation";
 import { AGENT_ASK_CAPABILITY } from "./askUser";
 import { ASSET_READ_CAPABILITY } from "./assetRead";
 import { CANVAS_DELETE_CAPABILITY } from "./canvasDelete";
@@ -70,6 +71,8 @@ const REGISTERED_CONTRACTS = [
   MODEL_ONBOARDING_SETUP_CAPABILITY,
   MODEL_ONBOARDING_TRY_CAPABILITY,
   MODEL_ONBOARDING_REMOVE_CAPABILITY,
+  OPERATION_CANCEL_CAPABILITY,
+  RUN_CANCEL_CAPABILITY,
 ] as const satisfies readonly CapabilityContract<unknown, unknown>[];
 
 /** 全部契约。`director.write`（3D-BOX `stage_shot` 的仅内部契约）2026-10-16 起常驻（开关随切换删除）。 */

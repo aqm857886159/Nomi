@@ -164,3 +164,26 @@ describe('提交闸：读不懂命令时 fail-closed', () => {
     allowed('echo "未闭合')
   })
 })
+
+describe('杀进程闸：pkill / killall 拒绝，按准确 PID 的 kill 和只是文本里出现不误伤（2026-12-20 `pkill -f` 事故；原来只写在文字里，没人拦）', () => {
+  const deniedKill = (command) => {
+    const { status, stderr } = verdict(command)
+    assert.equal(status, 2, `应当拒绝但没拒绝：${command}\n${stderr}`)
+    assert.match(stderr, /杀进程闸门/)
+    assert.match(stderr, /准确 PID/)
+  }
+  test('拒绝', () => {
+    deniedKill('pkill -f vitest')
+    deniedKill('killall node')
+    deniedKill('cd /x && pkill -f check-concept-owners; echo done')
+    deniedKill('sudo killall -9 Electron')
+    deniedKill('echo hi\npkill -f walk')
+  })
+  test('放行', () => {
+    allowed('kill 12345')
+    allowed('grep pkill scripts/claude-hooks/*.sh')
+    allowed('echo pkill -f vitest')
+    allowed('echo "killall node"')
+    allowed('git commit -m "禁用 pkill"')
+  })
+})

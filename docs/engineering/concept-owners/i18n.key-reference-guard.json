@@ -1,0 +1,23 @@
+{
+  "name": "渲染层翻译键引用检查",
+  "subject": "i18n.key-reference-guard",
+  "lifecycle": "delivery",
+  "authority_kind": "gateway",
+  "trust_domain": "tooling",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "scripts/check-i18n-key-refs.ts",
+    "symbol": "scanFile"
+  },
+  "write_api": [
+    {
+      "path": "scripts/check-i18n-key-refs.ts",
+      "symbol": "scanFile"
+    }
+  ],
+  "forbidden_derivations": [],
+  "allowed_consumers": [],
+  "since": "2026-12-20",
+  "notes": "check:i18n 逐文件提取翻译键引用，核对静态键能否解析到词典叶子，并按 DYNAMIC_KEY_PREFIXES 校验模板键的静态前缀。"
+}

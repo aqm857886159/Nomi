@@ -28,7 +28,7 @@ import {
   type DirectorAssetKind,
 } from './directorTypes'
 
-export const DEFAULT_SKY_COLOR = '#1a1a1a'
+const DEFAULT_SKY_COLOR = '#1a1a1a'
 
 export const DEFAULT_SCENE_CONFIG: DirectorSceneConfig = {
   scale: 1,
@@ -45,7 +45,7 @@ export const DEFAULT_SCENE_CONFIG: DirectorSceneConfig = {
   modelDisplayMode: 'solid',
 }
 
-export const DEFAULT_PANORAMA_CONFIG: DirectorPanoramaConfig = { url: '', radius: 500, rotationY: 0 }
+const DEFAULT_PANORAMA_CONFIG: DirectorPanoramaConfig = { url: '', radius: 500, rotationY: 0 }
 
 export function createDefaultScene(name: string, id: string = createSceneId()): DirectorScene {
   return {

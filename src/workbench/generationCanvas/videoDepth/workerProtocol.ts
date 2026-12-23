@@ -17,7 +17,7 @@ export const VIDEO_DEPTH_BATCH_FRAMES = 32;
  * worker 侧的失败分类。**每一类都必须能对用户说出下一步**，所以它是枚举不是字符串——
  * 「没有 WebGPU」和「模型文件坏了」的下一步完全不同，压成一句「处理失败」等于没说。
  */
-export type VideoDepthWorkerErrorCode =
+type VideoDepthWorkerErrorCode =
   /** 这台机器/这个 Electron 构建没有可用的 WebGPU 适配器。fail-closed：不静默退 wasm。 */
   | "webgpu-unavailable"
   /** 权重文件取不到或读不动（协议、路径、损坏）。 */

@@ -18,6 +18,10 @@
     {
       "path": "electron/shared/agentCapabilities/timelineRead.ts",
       "symbol": "timelineEditPlanSchema"
+    },
+    {
+      "path": "electron/shared/agentCapabilities/timelineWrite.ts",
+      "symbol": "undoTimelineEditInputBaseSchema"
     }
   ],
   "forbidden_derivations": [],

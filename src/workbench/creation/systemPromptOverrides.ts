@@ -124,10 +124,6 @@ export function newCustomPromptId(): string {
   return `${CUSTOM_PROMPT_ID_PREFIX}${globalThis.crypto.randomUUID()}`
 }
 
-export function systemPromptOverridesLoaded(): boolean {
-  return loaded
-}
-
 export function subscribeSystemPromptOverrides(listener: () => void): () => void {
   listeners.add(listener)
   return () => {

@@ -1,32 +1,8 @@
 import { isRetiredShotTableNode, normalizeShotTableMeta } from '../../electron/shared/canvas/shotTable'
-import { normalizeWorkbenchDocument, type WorkbenchDocument } from './workbenchTypes'
-import { createDefaultTimeline, normalizeTimeline } from './timeline/timelineMath'
-import type { TimelineState } from './timeline/timelineTypes'
+import { normalizeWorkbenchDocument } from './workbenchTypes'
 import type { GenerationCanvasSnapshot } from './generationCanvas/model/generationCanvasTypes'
 
-export type SerializedWorkbenchState = {
-  /** P2 多文档：原稿集合。旧单文档字段 workbenchDocument 不再产出（读侧兼容见 projectNormalize）。 */
-  workbenchDocuments: WorkbenchDocument[]
-  activeDocumentId: string
-  timeline: TimelineState
-  generationCanvas: GenerationCanvasSnapshot
-}
-
 export { normalizeWorkbenchDocument }
-
-export function serializeWorkbenchState(input: {
-  workbenchDocument?: unknown
-  timeline?: unknown
-  generationCanvas?: unknown
-}): SerializedWorkbenchState {
-  const doc = normalizeWorkbenchDocument(input.workbenchDocument)
-  return {
-    workbenchDocuments: [doc],
-    activeDocumentId: doc.id,
-    timeline: input.timeline ? normalizeTimeline(input.timeline) : createDefaultTimeline(),
-    generationCanvas: normalizeGenerationCanvasSnapshot(input.generationCanvas),
-  }
-}
 
 function isGenerationCanvasSnapshot(input: unknown): input is GenerationCanvasSnapshot {
   if (!input || typeof input !== 'object') return false

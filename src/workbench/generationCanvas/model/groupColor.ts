@@ -13,7 +13,7 @@ export const GROUP_COLOR_IDS = ['neutral', 'ocean', 'teal', 'amber', 'coral', 'v
 
 export type GroupColorId = (typeof GROUP_COLOR_IDS)[number]
 
-export const DEFAULT_GROUP_COLOR: GroupColorId = 'neutral'
+const DEFAULT_GROUP_COLOR: GroupColorId = 'neutral'
 
 /** 读盘归一化：只认合法的非灰 token 名；空、灰、未知值（含旧版十六进制）都回到 undefined = 灰。 */
 export function normalizeGroupColorToken(value: unknown): Exclude<GroupColorId, 'neutral'> | undefined {

@@ -12,7 +12,8 @@ const SIZE: ModelParameterControl = {
 
 const BASE_PARAMS: ModelParameterControl[] = [
   { key: "resolution", label: "清晰度", type: "select", options: opt(["480p", "720p", "1080p", "4k"]), defaultValue: "720p" },
-  { key: "duration", label: "时长(秒)", type: "number", options: [], min: 4, max: 30, defaultValue: 5 },
+  // -1 = 模型自选时长（文档：按 30 秒预扣，出完按实际时长结算）→ 控件里的「自动」档。
+  { key: "duration", label: "时长(秒)", type: "number", options: [], min: 4, max: 30, defaultValue: 5, autoValue: -1 },
   { key: "generate_audio", label: "生成音频", type: "boolean", options: [], defaultValue: true },
   { key: "return_last_frame", label: "返回尾帧", type: "boolean", options: [], defaultValue: false },
   { key: "seed", label: "种子", type: "number", options: [], placeholder: "随机" },

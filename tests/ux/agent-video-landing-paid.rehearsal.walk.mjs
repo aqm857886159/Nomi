@@ -82,14 +82,18 @@ try {
   const { win } = await walk.start({ first: true })
   await runAgentVideoLanding({
     paid, win, realMedia: false,
-    duringObservation: async () => {
+    duringObservation: async ({ confirmedAt }) => {
       const { fixture } = walk
       // 供应商收到了这一笔，而且只收到一笔；片子压在门口，观察窗（OBSERVATION_WINDOW_MS）过了 Nomi 还在查、没有再交一次。
       await expect.poll(() => fixture.videos.length, { message: '确认之后供应商真的收到了视频生成请求', timeout: stationTimeout({ operations: 4 }) }).toBe(1)
-      const pollsFirst = await expect.poll(() => fixture.videoTaskPolls()[0] ?? 0, { timeout: stationTimeout({ operations: 4 }) }).toBeGreaterThan(0).then(() => fixture.videoTaskPolls()[0])
+      await expect.poll(
+        () => Date.now() - confirmedAt > OBSERVATION_WINDOW_MS && (fixture.videoTaskPolls()[0] ?? 0) > 0,
+        { message: `等满观察窗（${OBSERVATION_WINDOW_MS}ms）且至少完成一次查询`, timeout: stationTimeout({ operations: 4 }) },
+      ).toBe(true)
+      const pollsAfterWindow = fixture.videoTaskPolls()[0] ?? 0
       await expect.poll(() => fixture.videoTaskPolls()[0] ?? 0, {
         message: `观察窗（${OBSERVATION_WINDOW_MS}ms）过了之后 Nomi 还在查询这笔任务`, timeout: stationTimeout({ operations: 4 }),
-      }).toBeGreaterThan(pollsFirst + 2)
+      }).toBeGreaterThan(pollsAfterWindow)
       expect(fixture.videos, '只查不交：同一笔钱没有被再提交一次').toHaveLength(1)
       fixture.releaseVideos()
     },

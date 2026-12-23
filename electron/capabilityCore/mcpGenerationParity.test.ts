@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { generationCandidateSchema, generationPlanInputSchema } from '../shared/agentCapabilities/generationPlanSchemas'
+import { generationCreateMcpSchema } from './mcpGenerationToolCatalog'
 import { MCP_TOOL_RESOLVER } from './mcpToolCatalog'
 import { validateToolArguments } from './mcpProtocol'
 import { toPublishedJsonSchema } from '../shared/agentCapabilities/modelVisibleJsonSchema'
@@ -17,13 +18,14 @@ describe('MCP generation draft schema parity', () => {
       references: [{ assetId: 'asset-1', contentHash: 'hash-1', version: 1, kind: 'image', role: 'reference' }],
     }
     expect(generationPlanInputSchema.safeParse({ operation: 'create', shots: [shot] }).success).toBe(true)
-    const args = { leaseHandle: 'lease', projectId: 'project', shots: [shot] }
+    const { modelId: model, ...fields } = shot
+    const args = { leaseHandle: 'lease', projectId: 'project', shots: [{ ...fields, model }] }
     expect(validateToolArguments(tool.name, tool.runtimeInputSchema, args)).toBeNull()
     expect(tool.build(args)).toMatchObject({ shots: [shot] })
   })
 
   it('derives every create and patch property from the canonical lane generation owner', () => {
-    const create = toPublishedJsonSchema(generationPlanInputSchema.options[1].omit({ operation: true, newPlan: true }))
+    const create = toPublishedJsonSchema(generationCreateMcpSchema)
     const properties = tool.inputSchema.properties as Record<string, unknown>
     expect(properties).toMatchObject(create.properties as Record<string, unknown>)
     expect(properties.patch).toMatchObject({ type: 'object', additionalProperties: false })

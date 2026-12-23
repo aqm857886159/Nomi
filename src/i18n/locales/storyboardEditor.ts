@@ -58,7 +58,6 @@ export const zhStoryboardEditor = {
     refChangedBadge: '参考已变',
   },
   footer: {
-    progress: '已生成 {{done}}/{{total}} 镜',
     reasonMissing_one: '{{count}} 缺参考',
     reasonMissing_other: '{{count}} 缺参考',
     reasonGenerating: '{{count}} 生成中',
@@ -216,7 +215,7 @@ export const zhStoryboardEditor = {
   addShot: '添加镜头',
   issuesSummary_one: '{{count}} 处待处理：{{issue}}',
   issuesSummary_other: '{{count}} 处待处理：{{issue}}',
-  backToCreation: '返回原稿',
+  backToCreation: '返回文稿',
   second: '{{count}} 秒',
   defaultModel: '默认模型',
   defaultModelNow: '跟随设置里的默认 · 现在是 {{name}}',
@@ -392,7 +391,6 @@ export const enStoryboardEditor = {
     refChangedBadge: 'Refs changed',
   },
   footer: {
-    progress: '{{done}}/{{total}} shots generated',
     reasonMissing_one: '1 missing required ref',
     reasonMissing_other: '{{count}} missing required refs',
     reasonGenerating: '{{count}} generating',
@@ -548,7 +546,7 @@ export const enStoryboardEditor = {
   addShot: 'Add shot',
   issuesSummary_one: '1 issue: {{issue}}',
   issuesSummary_other: '{{count}} issues: {{issue}}',
-  backToCreation: 'To Draft',
+  backToCreation: 'To Docs',
   second: '{{count}} sec',
   defaultModel: 'Default model',
   defaultModelNow: 'Follows your default · now {{name}}',

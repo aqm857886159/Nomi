@@ -94,6 +94,3 @@ export function cloneClipboardPayload(payload: GenerationCanvasClipboard): Clipb
   }
 }
 
-export function __resetCanvasClipboardForTests(): void {
-  clipboard = null
-}

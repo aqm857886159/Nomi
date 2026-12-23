@@ -410,7 +410,7 @@ function rowSurface(row: Row, shot: PlanShot): { controls: DynamicModelControl[]
 }
 function rowHeadlineSeconds(row: Row, shot: PlanShot): string | undefined {
   const { controls, meta } = rowSurface(row, shot);
-  return composerHeadlineParts({ isImageLike: false, isVideoLike: true, controls, meta, formatSeconds: (value) => `${value}s`, autoLabel: "auto" })
+  return composerHeadlineParts({ isImageLike: false, isVideoLike: true, controls, meta, formatSeconds: (value) => `${value}s`, autoLabel: "auto", autoDurationLabel: "auto duration" })
     .find((part) => part.key === "duration")?.text;
 }
 

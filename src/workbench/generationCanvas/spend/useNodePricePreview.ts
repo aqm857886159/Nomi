@@ -2,11 +2,12 @@ import React from 'react'
 import type { VendorPricePreview, VendorPriceRequest } from '../../../../electron/shared/contracts/vendorPricePreview'
 import { getDesktopBridge } from '../../../desktop/bridge'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
+import { getGenerationNodeExecutionKind, isGenerationNodeKind } from '../model/generationNodeKinds'
 import type { ComposerGraph } from '../nodes/composerGraphSnapshot'
 import { buildCatalogTaskRequest } from '../runner/catalogTaskActions'
 import { resolveGenerationReferences } from '../runner/generationReferenceResolver'
 import { layerSplitComposerState } from '../nodes/layerSplitComposerState'
-import type { SampleFacts } from '../model/sampleFacts'
+import { sampleByTaskId, type SampleFacts, type SampleFinalRequest } from '../model/sampleFacts'
 import type { PricedItem } from '../../../../electron/shared/contracts/vendorPriceTotals'
 import type { GenerationCanvasState } from '../store/canvasStoreTypes'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
@@ -28,8 +29,11 @@ const LAYER_SPLIT_PRICE_PLACEHOLDER = 'nomi-local://asset/layer-split-price-plac
  * 键上的数不因参考被拿掉而消失（板 2026-11-26-layer-split · layers.no-image-hint「价照印」）。
  */
 export function priceRequest(node: GenerationCanvasNode, graph: ComposerGraph): VendorPriceRequest | null {
-  // 目录行能带用户填价的媒体节点都问价目主人（音频只有用户填了价才有数；官方价目只覆盖图片 / 视频，主人自己判）。
-  if (!['image', 'video', 'audio'].includes(node.kind)) return null
+  // 目录行能带用户填价的媒体节点都问价目主人，由它判断自填价和官方价目是否适用。
+  // 按节点登记表的出图 / 出视频 / 出音频种类认，不按 kind 字面：角色卡、场景卡、首帧卡也是出图节点（旧写法只认 image / video，
+  // 它们的发送键、确认卡上永远是「价未知」）。
+  const execution = isGenerationNodeKind(node.kind) ? getGenerationNodeExecutionKind(node.kind) : undefined
+  if (execution !== 'image' && execution !== 'video' && execution !== 'audio') return null
   try {
     const prompted = node.prompt?.trim() ? node : { ...node, prompt: '…' }
     const draft = layerSplitComposerState(node, graph)?.inputCount === 0
@@ -67,6 +71,50 @@ export async function readPricePreviewOnce(input: VendorPriceRequest | null): Pr
   const read = getDesktopBridge()?.onboarding?.vendorPricePreview
   if (!input || !read) return null
   return read(input).catch(() => null)
+}
+
+/** 一批问价请求一起读回来，排成合计函数要的那一份（`sumPricesByUnit` 的入参）。批量条、确认卡同一个读法；只串一层 then，回来的那一拍和改前一样。 */
+function readPricedItems(requests: readonly (VendorPriceRequest | null)[], onItems: (items: PricedItem[]) => void): void {
+  void Promise.all(requests.map((request) => readPricePreviewOnce(request))).then((prices) => {
+    onItems(requests.map((request, index) => ({ vendorKey: request?.vendorKey ?? '', price: prices[index] ?? null })))
+  })
+}
+
+/**
+ * 付费确认卡上的一项要问的价：这一笔属于卡上哪一行（逐项勾选按行过滤；一行可以有几笔，比如分镜的首帧 + 镜头），
+ * 问的就是发送那一刻的那一份请求。`request: null` = 这一笔不约价（计入估不出，不当 0）。
+ */
+export type PriceCandidate = Readonly<{ rowId: string; request: VendorPriceRequest | null }>
+
+/**
+ * 一个要发出去的节点的问价单——确认卡唯一的造法（画布批量、列表「生成全部」、单节点、任务中心重试、分镜批量都从这里造）：
+ * 普通生成问的是发送键那一份（`priceRequest`）；出高清问的是出高清钮那一份（`sampleFinalPriceRequest`，按样片号）。
+ * `graph` 是这个节点读参考的那张图（还没落到画布上的草稿传草稿图）。
+ */
+export function priceCandidateOf(
+  node: GenerationCanvasNode,
+  graph: ComposerGraph,
+  options: { rowId?: string; sampleFinal?: SampleFinalRequest } = {},
+): PriceCandidate {
+  const rowId = options.rowId ?? node.id
+  if (!options.sampleFinal) return { rowId, request: priceRequest(node, graph) }
+  const sample = sampleByTaskId(node, options.sampleFinal.draftTaskId)
+  return { rowId, request: sample ? sampleFinalPriceRequest(sample, options.sampleFinal.resolution) : null }
+}
+
+/**
+ * 确认卡上一组问价单读回来的价：卡开着时要发的东西不变，开卡读一次；还没全部回来 = undefined（不印半截合计）。
+ * 勾选变了不重问——调用方按行过滤这一份再求和，所以勾掉一项合计当场变。
+ */
+export function usePriceCandidates(candidates: readonly PriceCandidate[]): readonly PricedItem[] | undefined {
+  const key = JSON.stringify(candidates.map((candidate) => candidate.request))
+  const [result, setResult] = React.useState<{ key: string; items: readonly PricedItem[] }>()
+  React.useEffect(() => {
+    let active = true
+    readPricedItems(JSON.parse(key) as (VendorPriceRequest | null)[], (items) => { if (active) setResult({ key, items }) })
+    return () => { active = false }
+  }, [key])
+  return result?.key === key ? result.items : undefined
 }
 
 export type NodePricePreview = {
@@ -161,10 +209,7 @@ export function useNodesPricePreview(nodeIds: readonly string[]): readonly Price
     let active = true
     // 用 globalThis 的计时器：卡的钩子也在没有 window 的测试渲染器里跑（useAgentPanelSpendCard.test.ts）。
     const hold = globalThis.setTimeout(() => setExpiredFor(key), PRICE_HOLD_MS)
-    const requests = JSON.parse(key) as (VendorPriceRequest | null)[]
-    void Promise.all(requests.map((request) => readPricePreviewOnce(request))).then((prices) => {
-      if (active) setResult({ key, items: requests.map((request, index) => ({ vendorKey: request?.vendorKey ?? '', price: prices[index] ?? null })) })
-    })
+    readPricedItems(JSON.parse(key) as (VendorPriceRequest | null)[], (items) => { if (active) setResult({ key, items }) })
     return () => { active = false; globalThis.clearTimeout(hold) }
   }, [key])
   return items

@@ -105,19 +105,3 @@ export function NodeEmptyState({ icon, title, description, action: requestedActi
   )
 }
 
-export function NodeEmptyAction({ children, onClick }: { children: string; onClick: () => void }): JSX.Element {
-  return (
-    <button
-      type="button"
-      className="inline-flex items-center gap-1.5 rounded-nomi-sm bg-nomi-ink px-3 py-1.5 text-caption font-medium text-nomi-paper transition-colors hover:bg-nomi-accent"
-      onClick={(event) => {
-        event.stopPropagation()
-        onClick()
-      }}
-      onPointerDown={(event) => event.stopPropagation()}
-      aria-label={children}
-    >
-      {children}
-    </button>
-  )
-}

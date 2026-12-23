@@ -53,7 +53,7 @@ export function buildListModelsOutcome(ctx: Ctx, value: Record<string, unknown>)
       Array.isArray(m.variantIds) && m.variantIds.length
         ? ` · ${L(ctx, "变体", "variants")}:${(m.variantIds as string[]).join("/")}`
         : "";
-    const head = `${str(m.vendor)} · ${str(m.modelId)}（${str(m.label)}, ${str(m.kind)}）${variants}`;
+    const head = `${str(m.model)}（${str(m.label)}, ${str(m.kind)}）${variants}`;
     const tail =
       m.usable === true
         ? `✓ ${L(ctx, label.zh, label.en)}${refTag ? " · " + refTag : ""}`
@@ -66,8 +66,8 @@ export function buildListModelsOutcome(ctx: Ctx, value: Record<string, unknown>)
   const text = [
     L(
       ctx,
-      `可用模型 ${usable.length} 个（usable=true，选型只挑这些）。要参数/取值/参考槽，用 nomi_read{target:"model", modelId} 查那一个：`,
-      `${usable.length} usable model(s) (usable=true — pick from these). For parameters, values and reference slots call nomi_read{target:"model", modelId}:`,
+      `可用模型 ${usable.length} 个（usable=true，选型只挑这些）。要参数/取值/参考槽，用 nomi_read{target:"model", model} 查那一个：`,
+      `${usable.length} usable model(s) (usable=true — pick from these). For parameters, values and reference slots call nomi_read{target:"model", model}:`,
     ),
     ...(usable.length ? [L(ctx, "按用途比较画幅、时长、速度和画质，以各模式可选值为准。", "Compare speed, quality, aspect ratio and duration using each mode’s actual options.")] : []),
     ...(usable.length
@@ -114,7 +114,8 @@ function controlChoices(value: unknown): string {
     const row = rec(option);
     return [row.value ?? option, row.outputResolution, row.priceLabel].filter(part => part != null).join(" ");
   }) : [];
-  const range = field.min != null && field.max != null ? `${field.min}–${field.max}` : "";
+  const auto = typeof field.autoValue === "number" ? ` / ${field.autoValue} = auto` : "";
+  const range = field.min != null && field.max != null ? `${field.min}–${field.max}${auto}` : "";
   const options = choices.join(" / ") || range || str(field.type);
   return `${field.key} · ${options}${field.defaultValue != null ? " (" + field.defaultValue + " ★)" : ""}`;
 }
@@ -123,7 +124,7 @@ export function buildModelDetailOutcome(ctx: Ctx, value: Record<string, unknown>
   const modes = Array.isArray(value.modes) ? value.modes.map(rec) : [];
   const variants = Array.isArray(value.variants) ? value.variants.map(rec) : [];
   const lines = [
-    [value.label || value.modelId, value.vendor, value.statusReason].filter(Boolean).join(" · "),
+    [value.label, value.model, value.statusReason].filter(Boolean).join(" · "),
     L(ctx, "★ 默认值。变体差异见下方，按所选模式检查参数限制。", "★ default. Check mode constraints and variant changes below."),
   ];
   for (const mode of modes) {

@@ -1,11 +1,5 @@
-/**
- * 撤销 toast — 用于跨分类拖拽创建独立副本场景（spec §6.6 / 决策 3）。
- *
- * 触发：跨分类拖拽完成、跨分类 Cmd+V 粘贴。
- * 行为：5 秒内可点击「撤销」按钮 = 撤销（删除刚创建的副本节点）；
- *      5 秒后自动消失，副本永久保留。
- *
- */
+/** Shared Undo UI. The caller owns the operation and its commit deadline. */
+import { createElement, useEffect, useState } from 'react'
 import { useToastStore } from '../ui/toast'
 import i18n from '../i18n'
 
@@ -13,6 +7,8 @@ export type UndoToastOptions = {
   message: string
   onUndo: () => void
   durationMs?: number
+  /** Absolute deadline for operations whose timer continues while the toast is hovered. */
+  countdownUntil?: number
   /**
    * 这次撤销现在还成立吗？返回 false = 这笔编辑已经被别的途径撤掉了，
    * 此时点「撤销」会撤到**别人头上**，所以整个动作作废（连 toast 一起收掉）。
@@ -34,10 +30,22 @@ export type UndoToastOptions = {
 const DEFAULT_DURATION_MS = 5000
 let undoOperationSequence = 0
 
+function UndoCountdown({ message, until }: { message: string; until: number }) {
+  const [now, setNow] = useState(Date.now)
+  const seconds = Math.max(0, Math.ceil((until - now) / 1000))
+  useEffect(() => {
+    if (!seconds) return
+    const tick = setTimeout(() => setNow(Date.now()), until - (seconds - 1) * 1000 - Date.now())
+    return () => clearTimeout(tick)
+  }, [until, seconds])
+  return `${message} (${seconds}s)`
+}
+
 export function showUndoToast({
   message,
   onUndo,
   durationMs = DEFAULT_DURATION_MS,
+  countdownUntil,
   isUndoable,
   watchUndoable,
 }: UndoToastOptions): void {
@@ -53,7 +61,7 @@ export function showUndoToast({
   const id = useToastStore.getState().push({
     id: `undo:${++undoOperationSequence}`,
     reason: 'undo-operation',
-    message,
+    message: countdownUntil === undefined ? message : createElement(UndoCountdown, { message, until: countdownUntil }),
     type: 'success',
     ttl: durationMs,
     actionLabel: i18n.t('common.undo'),

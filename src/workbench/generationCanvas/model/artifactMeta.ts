@@ -28,15 +28,6 @@ export type AgentArtifactMeta = {
   agentRunId?: string
 }
 
-export const ARTIFACT_FILE_EXTENSION: Record<ArtifactFileType, string> = {
-  svg: 'svg',
-  html: 'html',
-  markdown: 'md',
-  table: 'html',
-  text: 'txt',
-  glb: 'glb',
-}
-
 export function isArtifactFileType(value: unknown): value is ArtifactFileType {
   return typeof value === 'string' && (ARTIFACT_FILE_TYPES as readonly string[]).includes(value)
 }

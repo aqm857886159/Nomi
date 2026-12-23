@@ -10,22 +10,6 @@ import type { ProductionRunPrimaryAction, ProductionRunView } from './production
 import type { ProductionArtifact } from '../../../electron/shared/contracts/productionRunTypes'
 import { MCP_CLIENT_REGISTRY, isBuiltinMcpClient } from '../../../electron/shared/mcpClientRegistry'
 
-// 制作任务卡（任务中心里的「看片台 + 兜底」· plan 2026-08-11-nomi-side-viewer-and-fallback N1/N4）。
-//
-// 归位：取代原先挂在画布助手面板里的 ProductionStatusPanel（P1 同 commit 删旧）。理由——
-// ① 一功能一个家（§1.5.2）：run 本来就在任务中心列着，操作却在助手面板 = 一半住这一半住那；
-// ② 任务中心顶栏常驻、任何视图都能开，助手面板只在生成区有；
-// ③ 助手面板不再挤两套操作（用户实测「两个地方能操作、容易误点」的根因）。
-//
-// 范围：Nomi 侧只做 CLI 做不到的事——看像素 + 兜底。外部驱动（decisionHome='origin'）时，
-// 门的主决策在发起端，这里只「指路 + 次级兜底键」，不复刻一套候选/批准 UI。
-export type ProductionRunCardCopy = {
-  /** 「Codex 那边等你决定」——指路条主句（已按门类取好措辞）。 */
-  routeMessage: string
-  /** 兜底键文案（「也可以在这里决定」）。 */
-  routeFallback: string
-}
-
 type Props = {
   projectId: string
   view: ProductionRunView

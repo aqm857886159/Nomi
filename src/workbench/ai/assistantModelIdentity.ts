@@ -50,7 +50,7 @@ export function filterUsableAssistantTextModels<T extends AssistantCatalogModelL
 }
 
 /** 「这一行能当助手主控吗」——纯角色判据，与主进程 textBrainResolver.fitsAssistantTextRole 同口径。 */
-export function fitsAssistantTextRole(model: Pick<AssistantCatalogModelLike, 'kind' | 'meta'>): boolean {
+function fitsAssistantTextRole(model: Pick<AssistantCatalogModelLike, 'kind' | 'meta'>): boolean {
   return model.kind === 'text' && !isPromptRefineOnly(model.meta) && modelSupportsToolCalls(model.meta)
 }
 

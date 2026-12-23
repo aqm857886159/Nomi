@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { V4Intervention } from '../../../workbench/ai/v4/AgentPanelV4Cards'
 import { useV4Labels } from '../../../workbench/ai/v4/agentPanelV4Labels'
 import type { InterventionData, PlanRow } from '../../../workbench/ai/v4/agentPanelV4Types'
-import { StoryboardPlanEditorFooter } from '../../../workbench/creation/storyboard/StoryboardPlanEditor'
+import { StoryboardPlanEditorFooter } from '../../../workbench/creation/storyboard/StoryboardPlanEditorFooter'
 import StoryboardSelectionToolbar from '../../../workbench/creation/storyboard/StoryboardSelectionToolbar'
 import StoryboardFilmAspect from '../../../workbench/creation/storyboard/StoryboardFilmAspect'
 import type { PlanShot, StoryboardPlan } from '../../../workbench/generationCanvas/agent/storyboardPlan'
@@ -173,21 +173,23 @@ export type FooterPhase = 'idle' | 'anchors' | 'shots' | 'stopped' | 'done'
 
 /**
  * 表格页脚的主按钮区（与 `StoryboardPlanEditor` 页脚同一排版：左进度、右主动作）。
- * 页脚本体住在要读 store 的编辑器壳里，这里只复刻它的**这一行**。
+ * 复用真实页脚，样例提供各阶段的镜头数量。
  */
 export function BatchFooter({ phase, width }: { phase: FooterPhase; width: number }): JSX.Element {
   const { t } = useTranslation()
   const progress = {
-    idle: t('storyboardEditor.footer.progress', { done: 2, total: 6 }),
+    idle: '',
     anchors: t('storyboardEditor.batch.progressAnchors', { done: 1, total: 2 }),
     shots: t('storyboardEditor.batch.progressShots', { done: 2, total: 4 }),
     stopped: t('storyboardEditor.batch.stoppedByAnchor'),
-    done: t('storyboardEditor.footer.progress', { done: 6, total: 6 }),
+    done: '',
   }[phase]
   return (
     <ReuseStage width={width}>
       <StoryboardPlanEditorFooter
         progress={progress}
+        done={phase === 'done' ? 6 : phase === 'shots' ? 4 : 2}
+        failed={0}
         issueLabel={phase === 'stopped' ? progress : undefined}
         onBack={NOOP}
         onGenerate={NOOP}

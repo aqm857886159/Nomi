@@ -12,7 +12,7 @@ import type { PoseVec3 } from '../../model/posePresets'
 
 export const MANNEQUIN_REST_ROTATION_KEY = 'directorRestRotation'
 
-export function normalizeMannequinBoneName(boneName: string): string {
+function normalizeMannequinBoneName(boneName: string): string {
   return boneName.replace(/^mixamorig:/, 'mixamorig')
 }
 
