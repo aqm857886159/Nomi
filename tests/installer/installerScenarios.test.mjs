@@ -181,7 +181,7 @@ function workflowProblems(text) {
   for (const step of runner) {
     if (!/(^|\s)--counterexamples(\s|$)/.test(step.run)) problems.push('the runner step does not pass --counterexamples')
     if (/(^|\s)--only(\s|=|$)/.test(step.run)) problems.push('the runner step passes --only (every scenario must run)')
-    for (const flag of ['--old', '--old-sums', '--old-version', '--new', '--manifest', '--unpacked', '--work', '--report']) {
+    for (const flag of ['--old', '--old-sums', '--old-version', '--latest', '--latest-sums', '--latest-version', '--new', '--manifest', '--unpacked', '--work', '--report']) {
       if (!new RegExp(`(^|\\s)${flag}\\s`).test(step.run)) problems.push(`the runner step is missing ${flag}`)
     }
   }

@@ -1,4 +1,4 @@
-# Windows 安装器真装、真升级、真卸载：设计卡 docs/plan/2026-10-29-installer-keep-user-files.md ★9 的场景 A1–A16 与登记的全部反例。
+# Windows 安装器真装、真升级、真卸载：设计卡 docs/plan/2026-10-29-installer-keep-user-files.md ★9 的场景 A1–A17 与登记的全部反例。
 #
 # 为什么要有它：0.24.0 的卸载程序是 electron-builder 默认的 `RMDir /r $INSTDIR`。一位用户把项目位置设在安装目录下，
 # 一升级 5 个项目全没了，回收站里也没有。修法（build/installer.nsh + 构建时生成的安装器清单）只能在真 Windows 上验：
@@ -112,8 +112,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $latestTag = gh release view --repo $env:GITHUB_REPOSITORY --json tagName --jq '.tagName'
-          if ($LASTEXITCODE -ne 0 -or -not $latestTag) { throw "failed to resolve latest GitHub release tag" }
+          $latestTag = $null
+          foreach ($attempt in 1..5) {
+            $candidate = gh release view --repo $env:GITHUB_REPOSITORY --json tagName --jq '.tagName'
+            if ($LASTEXITCODE -eq 0 -and $candidate) {
+              $latestTag = $candidate.Trim()
+              break
+            }
+            Write-Host "latest release lookup attempt $attempt failed, retrying"
+            Start-Sleep -Seconds (15 * $attempt)
+          }
+          if (-not $latestTag) { throw "failed to resolve latest GitHub release tag" }
           $latestVersion = $latestTag.TrimStart('v')
           "LATEST_VERSION=$latestVersion" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           $dir = Join-Path $env:RUNNER_TEMP 'nomi-latest'

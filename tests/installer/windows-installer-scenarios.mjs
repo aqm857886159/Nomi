@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Windows 安装器真装真升真卸：设计卡 ★9 的场景 A1–A16 与注册的全部变异包
+// Windows 安装器真装真升真卸：设计卡 ★9 的场景 A1–A17 与注册的全部变异包
 // （docs/plan/2026-10-29-installer-keep-user-files.md）。只在 Windows 上跑，由 .github/workflows/win-installer.yml 调用；
 // 场景登记在 tests/installer/scenarios.mjs，普查在 tests/installer/installerScenarios.test.mjs。
 //
@@ -902,6 +902,11 @@ export const SCENARIO_RUNNERS = Object.freeze({
     t.expectTopLevel(dir, INCIDENT_TOP_LEVEL)
     t.expectAppInstalled(dir)
     t.expectRegistration('HKCU', dir)
+    // Verify the upgraded build launches and stays alive cleanly, then close only its processes before silent uninstall.
+    await t.startApp(dir, dir)
+    powershell(`Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith(${psq(dir)}, [System.StringComparison]::OrdinalIgnoreCase) } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }`)
+    for (let i = 0; i < 40 && processesUnder(dir).length > 0; i += 1) await sleep(250)
+    t.expectNoAppProcesses(dir)
     const removal = await t.uninstall(dir)
     t.expectExit(removal, 0)
     t.expectNoDialogs(removal)
@@ -1031,7 +1036,7 @@ async function main() {
   const selected = args.only ? SCENARIOS.filter((scenario) => scenario.id === args.only) : SCENARIOS
   if (selected.length === 0) throw new Error(`no scenario matches --only ${args.only}`)
   const needsLatest = selected.some((scenario) => scenario.id === 'latest-release-to-new-update')
-  if (needsLatest) {
+  if (needsLatest || args.latest || args['latest-sums'] || args['latest-version']) {
     for (const key of ['latest', 'latest-sums', 'latest-version']) {
       if (!args[key]) {
         console.error(`windows-installer-scenarios: missing --${key} required by latest-release-to-new-update`)
