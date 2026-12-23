@@ -4,7 +4,7 @@
 // 2026-11-15 拆开（板 SpendAskSplit）：这一批镜头在对话里一行一个（小缩略图 + 镜号 + 标题，有话要说才有第二行）；
 // 输入框上方一条确认 = 一行共同参数 + 「取消」「生成 N 段」。条上没有可改的东西：想改就点那一行，
 // 画布滑过去、节点闪一下、生成框打开，在节点里改，条上 / 那一行跟着变。点「生成」= 这几镜各走画布单节点提交（和节点 ↑ 同一条路），
-// 宿主的出价按「已交给画布」关；同一组下面多一行「✓ 已发出 N 段」（一次生成只有一组）。
+// 宿主的出价按「已交给画布」关；同一组跟到回合末尾，下面一行跟随画布显示进度和结果。
 //
 // 设计卡 ★1 的两个真实任务在这里跑通（C「节点上先点 ↑、卡上生成剩下 2 段」在 agent-spend-generate-remaining）：
 //   A 纸船三镜头：文生视频 3 段，参数默认，「全部生成（3）」；
@@ -176,11 +176,12 @@ try {
   walk.report.taskACanvasRuns = canvasRunsA
   expect(new Set(canvasRunsA.map((run) => run.runId)).size, `${A.engine}：每一镜一个画布单镜 Run`).toBe(3)
   expect(canvasRunsA.every((run) => run.jobs.length === 1), `${A.engine}：每个画布单镜 Run 正好一笔作业`).toBe(true)
-  // 确认条收走了：对话里还是同一组（一次生成只有一组），组下面多一行「✓ 已发出 3 段」。
-  const receiptRow = win.locator(`${CANVAS_PANEL} ${RECEIPT_POINTERS}[data-operation-id="${taskA.operationId}"]`)
+  // 确认条收走了：只留同一组，三段都还没出结果。
+  const receiptSelector = `${CANVAS_PANEL} ${RECEIPT_POINTERS}[data-operation-id="${taskA.operationId}"]`
+  const receiptRow = win.locator(receiptSelector)
   await expect(receiptRow, `${A.receipt}：这一次生成在对话里只有一组`).toHaveCount(1, { timeout: stationTimeout() })
   await expect(receiptRow, `${A.receipt}：确认条收走后那一组不再是「出价开着」`).not.toHaveAttribute('data-offer-open', 'true')
-  await expect(receiptRow).toContainText(say(LOCALE, 'agentPanelV4.spendCard.receiptSentVideo', { count: 3 }))
+  await expect(receiptRow).toContainText(say(LOCALE, 'agentPanelV4.spendCard.receiptGeneratingVideo', { count: 3, completed: 0 }))
   await walk.snap('task-a-sent-three-receipt')
   // 供应商出片：三个节点出结果，各亮一下；对话流那一行变成「已生成 3 段」。
   walk.report.highlightsBeforeRelease = await seenHighlights(win)
@@ -292,6 +293,9 @@ try {
   const cardAfterRestart = win.locator(SPEND_CARD)
   await expectAbsent(cardAfterRestart, { provenBy: xProof, message: '冷启动不复活已收回的卡' })
   expect((await readProject(win, projectId)).payload.generationCanvas.nodes.map((node) => node.id).sort(), '冷启动后节点一个不少').toEqual(nodesBeforeRestart)
+  await expect(win.locator(receiptSelector), '冷启动后第一轮仍按三个画布结果显示已生成').toContainText(
+    say(LOCALE, 'agentPanelV4.spendCard.receiptGeneratedVideo', { count: 3 }), { timeout: stationTimeout() },
+  )
   // 同一个 operationId 再 generate：卡回来（不用重新起草），读的是节点此刻的样子（改过的提示词还在节点上）。
   const REOPEN = 'spend-reopen'
   const reopen = walk.fixture.expectText({ label: 'the model re-quotes the same withdrawn draft', match: (body) => flattenRequestText(body).includes('S_SPEND_REOPEN'),

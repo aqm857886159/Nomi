@@ -123,8 +123,15 @@ async function remainingRound(walk, win, { projectId, projectRoot }, locale) {
   const actors = [...new Set(gestures.flatMap((entry) => entry.receipts.map((receipt) => receipt.humanActor)))]
   expect(actors, `${tag}：节点 ↑ 和卡上「生成」铸的收据，humanActor 逐字相同`).toHaveLength(1)
   expect(actors[0], `${tag}：humanActor 是这个窗口里的手势`).toMatch(/^web_contents:\d+:\d+:/)
-  const receiptRow = win.locator(`${CANVAS_PANEL} ${RECEIPT_POINTERS}`).last()
-  await expect(receiptRow, `${tag}：对话流那一行指着这一次生成的三段（画布接走的也算）`).toContainText(say(locale, 'agentPanelV4.spendCard.receiptSentVideo', { count: 3 }), { timeout: stationTimeout() })
+  const receiptRow = win.locator(`${CANVAS_PANEL} ${RECEIPT_POINTERS}[data-operation-id="${round.operationId}"]`)
+  // 第一轮放开出片后，第二轮画布接走的那一段可能先完成。按本轮三镜的实时结果核对。
+  await expect.poll(async () => {
+    const shots = await shotNodes(win, projectId, round.operationId)
+    const completed = shots.filter(shot => shot.node?.status === 'success').length
+    const key = completed === 3 ? 'agentPanelV4.spendCard.receiptGeneratedVideo' : 'agentPanelV4.spendCard.receiptGeneratingVideo'
+    const lines = await receiptRow.locator('[data-v4-block="generation-receipt-line"]').allTextContents()
+    return shots.length === 3 && lines.length === 1 && lines[0] === say(locale, key, { count: 3, completed })
+  }, { message: `${tag}：回执进度与三段画布节点一致（画布接走的也算）`, timeout: stationTimeout() }).toBe(true)
   walk.fixture.releaseVideos()
   // 读画布 store（不读 DOM）：第二轮画布上已经有六个节点，React Flow 不渲染视口外的节点，DOM 里找不到它们。
   await expect.poll(async () => (await shotNodes(win, projectId, round.operationId)).map((shot) => `${shot.title}=${shot.node?.status ?? 'missing'}`), {
