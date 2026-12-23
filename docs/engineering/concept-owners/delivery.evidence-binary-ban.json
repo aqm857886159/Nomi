@@ -1,0 +1,28 @@
+{
+  "name": "证据目录新增文本边界：禁二进制入库与验收后免重验附件后缀",
+  "subject": "delivery.evidence-binary-ban",
+  "lifecycle": "delivery",
+  "authority_kind": "gateway",
+  "trust_domain": "tooling",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "scripts/check-no-evidence-binaries.mjs",
+    "symbol": "checkEvidence"
+  },
+  "write_api": [
+    {
+      "path": "scripts/check-no-evidence-binaries.mjs",
+      "symbol": "checkEvidence"
+    },
+    {
+      "path": "scripts/lib/prEvidenceInputs.mjs",
+      "symbol": "EVIDENCE_EXTENSIONS"
+    }
+  ],
+  "parity_test": "scripts/check-no-evidence-binaries.node-test.mjs",
+  "forbidden_derivations": [],
+  "allowed_consumers": [],
+  "since": "2026-12-20",
+  "notes": "合同 docs/fixes/2026-12-20-evidence-binary-ban.root-cause.json：checkEvidence 在 pre-commit、pre-push 与 CI Contracts 共用单一入口拦截 docs/evidence/ 新增二进制（含改名、复制及 MERGE_HEAD 新增/改写），EVIDENCE_EXTENSIONS 限定验收后免重验附件仅为文本数据（json|md|txt|csv|log）。"
+}
