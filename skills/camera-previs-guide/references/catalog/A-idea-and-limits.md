@@ -37,7 +37,7 @@ One entry per question: the number, a short answer, the evidence, a status and, 
   Status: PROVEN.
 
 - **A6. How long does a first result take, and what does it cost?**
-  A 7 s 480p draft from a pill clip costs about 1,000 credits (1,020 to 1,170 observed); a final costs about 5.5 times a draft. Current prices are at tein.ai/pricing. Building the 3D for the 30 s film took about 1 hour 20 minutes (34 minutes to the first full render) and a draft took about 3 minutes (measured on the author's runs, not included). For a stranger starting from the repo, the time is not measured.
+  Actual generation pricing depends on the model and provider selected in Nomi. Building the 3D for the 30 s film took about 1 hour 20 minutes (34 minutes to the first full render) and a draft took about 3 minutes (measured on the author's runs, not included). For a stranger starting from the repo, the time is not measured.
   Evidence: `docs/costs.md`; `docs/engine.md`, section 5 (a clean checkout rendered CAM06-Orbit in 11 s).
   Status: PARTLY. UNPROVEN: the time for a newcomer.
   Test: time a clean checkout from clone to first Seedance draft on a machine that has never run it.

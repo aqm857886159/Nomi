@@ -52,8 +52,8 @@
     "sound": ""
   },
   "qc_contract": {
-    "checklist": "references/visual-review.md",
-    "negative_layers": "references/NEGATIVE-CASE-BOOK.md"
+    "checklist": "visual-review.md",
+    "negative_layers": "NEGATIVE-CASE-BOOK.md"
   }
 }
 ~~~

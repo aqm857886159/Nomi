@@ -113,15 +113,11 @@ Two things this example teaches:
 
 ## Step 1. Set up
 
-You need the repo, Node 22.12 or newer, ffmpeg, Python 3 with Pillow and numpy, and network access once (Remotion downloads a headless Chrome on the first render). The mannequin files ship in `engine/cinematic/public/kit/`: they are needed even though a stand-in render never shows the body, because the body drives the framing and the checks.
+You need the upstream repo, Node 22.12 or newer, ffmpeg, Python 3 with Pillow and numpy, and network access once (Remotion downloads a headless Chrome on the first render). The mannequin files ship in `engine/cinematic/public/kit/`: they are needed even though a stand-in render never shows the body, because the body drives the framing and the checks.
 
-```bash
-cd engine/cinematic && npm install
-```
+> (Upstream local-install command omitted in this knowledge-only pack; engine code is excluded.)
 
-`npm install` prints audit warnings. They are expected: the engine only renders locally.
-
-All commands below run in `engine/cinematic`. Template ids look like `CAM06-Orbit` or `MY01-SlowPushViolin`: two to six capital letters, two digits, a dash and a name.
+All template steps below describe the upstream `engine/cinematic` workflow. Template ids look like `CAM06-Orbit` or `MY01-SlowPushViolin`: two to six capital letters, two digits, a dash and a name.
 
 ## Step 2. Choose the stand-ins
 

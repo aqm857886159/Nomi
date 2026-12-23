@@ -7,7 +7,7 @@ metadata:
     version: "1.4.0"
     label: "Open Film 技能合集"
     author: "62656456 & Open Film Skills contributors"
-    selectable-in-workbench: false
+    selectable-in-workbench: true
     tools: []
     required-providers: [text, image, video]
     library:
@@ -36,6 +36,11 @@ metadata:
           - "https://github.com/62656456/ai-film-skills/blob/5fda5740853969c3dcb690b5b386dd1acc4c5f02/SKILL_CATALOG.md"
           - "https://github.com/62656456/ai-film-skills/blob/5fda5740853969c3dcb690b5b386dd1acc4c5f02/COMMERCIAL_USE.md"
           - "https://github.com/62656456/ai-film-skills/blob/5fda5740853969c3dcb690b5b386dd1acc4c5f02/LICENSE"
+      preview:
+        path: assets/cover.jpg
+        type: image
+        provenance: upstream-output
+        sourceUrl: "https://github.com/freestylefly/awesome-gpt-image-2/blob/1622bb6547f7044acfcc7391af548e72d1b47029/data/images/case395.jpg"
 ---
 # Open Film Skills — 22 项影视技能合集
 

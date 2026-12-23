@@ -16,12 +16,12 @@ For a local correction, retain the established direction and verify the changed 
 
 ## Load only what changes the decision
 
-- New identity, major layout work, or a visual problem: [creative-direction.md](references/creative-direction.md).
-- Research before a new direction, technology choice, or substantial implementation: [research-to-design.md](references/research-to-design.md).
-- Forms, navigation, filtering, editing, selection, dialogs, or asynchronous workflows: [interaction-design.md](references/interaction-design.md).
-- Glass, refractive material, animated backgrounds, scroll narratives, Canvas, or 3D: [material-and-motion.md](references/material-and-motion.md).
-- Implementation or behavioral review: relevant sections of [web-quality-checklist.md](references/web-quality-checklist.md).
-- Direction comparison and final review: applicable gates in [design-rubric.md](references/design-rubric.md).
+- New identity, major layout work, or a visual problem: [creative-direction.md](creative-direction.md).
+- Research before a new direction, technology choice, or substantial implementation: [research-to-design.md](research-to-design.md).
+- Forms, navigation, filtering, editing, selection, dialogs, or asynchronous workflows: [interaction-design.md](interaction-design.md).
+- Glass, refractive material, animated backgrounds, scroll narratives, Canvas, or 3D: [material-and-motion.md](material-and-motion.md).
+- Implementation or behavioral review: relevant sections of [web-quality-checklist.md](web-quality-checklist.md).
+- Direction comparison and final review: applicable gates in [design-rubric.md](design-rubric.md).
 
 These references are the skill's own runtime knowledge; no personal knowledge base or sibling skill is required. Use Figma only when the user supplies or requests it, or the project identifies it as the relevant design source. Tool availability alone is not a reason to introduce Figma, a framework, generated imagery, or hosting. Follow required tool-specific instructions when using those capabilities.
 
@@ -37,7 +37,7 @@ Distinguish task surfaces: marketing needs a credible reading and decision seque
 
 ## Research before choosing and building
 
-Before a new direction or substantive implementation, examine relevant excellent finished interfaces **and** actual open-source implementations. Observe the rendered behavior, then read the license and code that explains the effect or interaction. A repository list, README, screenshot, or dependency name alone does not satisfy this research. Use [research-to-design.md](references/research-to-design.md) to connect observed effect → mechanism → product-specific choice → cost/fallback → verification. Existing evidence may be reused when it covers the present decision and its version remains applicable; research only the gap.
+Before a new direction or substantive implementation, examine relevant excellent finished interfaces **and** actual open-source implementations. Observe the rendered behavior, then read the license and code that explains the effect or interaction. A repository list, README, screenshot, or dependency name alone does not satisfy this research. Use [research-to-design.md](research-to-design.md) to connect observed effect → mechanism → product-specific choice → cost/fallback → verification. Existing evidence may be reused when it covers the present decision and its version remains applicable; research only the gap.
 
 For a local correction, inspecting the affected product and its relevant implementation may be sufficient. Research should resolve uncertainty that changes the result, not force a full website survey for a label fix. If a requested reference cannot be inspected, identify the missing evidence, find a relevant alternative when possible, and do not claim the unavailable source was studied.
 
@@ -67,7 +67,7 @@ For the few actions that determine the product's value, specify trigger → imme
 
 Use the interaction reference for applicable async races, duplicate submissions, validation, focus, and recovery. Do not add every conceivable state to every control. A working button must carry out its promised action; a toast or style change alone does not prove it. If data or APIs are simulated, state that boundary and do not claim persistence or backend integration.
 
-When relevant, check both first-use discovery and return use: can a person infer the action from the visible interface, and can a returning user resume without repeating an introduction or reconstructing context? Keep high-value actions recognizable and close to their objects. Expressive motion may enhance them, but must not make users chase targets or lose the identity of the item they are operating on. See the task and target-stability guidance in [interaction-design.md](references/interaction-design.md).
+When relevant, check both first-use discovery and return use: can a person infer the action from the visible interface, and can a returning user resume without repeating an introduction or reconstructing context? Keep high-value actions recognizable and close to their objects. Expressive motion may enhance them, but must not make users chase targets or lose the identity of the item they are operating on. See the task and target-stability guidance in [interaction-design.md](interaction-design.md).
 
 ## Implement the agreed behavior
 
@@ -83,7 +83,7 @@ Implement a coherent slice, check it, then finish the remaining authorized scope
 
 Inspect the rendered interface when a browser is available. Match tests to the change: required widths, representative content, the primary action, and the most consequential applicable failure or recovery. Use the web checklist's bounded verification procedure. Source inspection and builds supplement observed behavior.
 
-For a task-bearing interface, perform the relevant end-to-end task using visible affordances before reducing it to isolated control assertions. Note where the user would need unprovided explanation, repeated navigation, remembered values, or recovery work. Use [design-rubric.md](references/design-rubric.md) to judge task flow and visual quality together. A task walkthrough by an agent is not a human usability study; do not claim first-time discoverability from a test that already knows hidden selectors or implementation details.
+For a task-bearing interface, perform the relevant end-to-end task using visible affordances before reducing it to isolated control assertions. Note where the user would need unprovided explanation, repeated navigation, remembered values, or recovery work. Use [design-rubric.md](design-rubric.md) to judge task flow and visual quality together. A task walkthrough by an agent is not a human usability study; do not claim first-time discoverability from a test that already knows hidden selectors or implementation details.
 
 Compare the rendered result with the actual design contract and the specific qualities learned from the references. Locate concrete defects such as competing focal points, awkward Chinese line breaks, illegible secondary text, misleading selection, incorrect image crops, hidden controls, or stale results. Fix them and repeat affected checks. Functional tests do not establish visual distinction; effects being present do not establish good composition. If the user rejects the aesthetic result, withdraw the acceptance claim, diagnose the gap, and revise the direction from evidence before another implementation pass.
 

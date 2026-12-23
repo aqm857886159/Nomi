@@ -1,6 +1,6 @@
 # Seedance 2.5 notes
 
-What the project learned about the model and the services it was sent through. Sources: Tein's docs (tein.ai/docs, read 7 Nov 2026), the video provider's own documentation pages as read on 7 Nov 2026, the receipts and result logs of the original tests (measured on the author's runs, not included), and the checks in [qa-prompt-and-video.md](qa-prompt-and-video.md). Rates and limits change. Where two sources disagree the page says so.
+What the project learned about the model and reference-video workflows. Sources: upstream model notes (read 7 Nov 2026), the video provider's own documentation pages as read on 7 Nov 2026, the receipts and result logs of the original tests (measured on the author's runs, not included), and the checks in [qa-prompt-and-video.md](qa-prompt-and-video.md). Rates and limits change; always follow the selected model's parameters and pricing in Nomi.
 
 Nothing in this repo sends anything. A send costs credits and needs a yes for that exact request.
 

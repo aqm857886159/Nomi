@@ -7,7 +7,7 @@ metadata:
     version: "1.0.0"
     label: "短剧合规与钩子"
     author: "0xsline"
-    selectable-in-workbench: false
+    selectable-in-workbench: true
     tools: []
     required-providers: [text]
     library:
@@ -34,6 +34,11 @@ metadata:
           - "https://github.com/0xsline/short-drama/blob/8979a428c31a865421d661bdb606e24314b683a0/SKILL.md"
           - "https://github.com/0xsline/short-drama/blob/8979a428c31a865421d661bdb606e24314b683a0/references/compliance-checklist.md"
           - "https://github.com/0xsline/short-drama/blob/8979a428c31a865421d661bdb606e24314b683a0/LICENSE"
+      preview:
+        path: assets/cover.jpg
+        type: image
+        provenance: upstream-output
+        sourceUrl: "https://github.com/freestylefly/awesome-gpt-image-2/blob/1622bb6547f7044acfcc7391af548e72d1b47029/data/images/case320.jpg"
 ---
 # 微短剧剧本创作 Skill
 
@@ -504,7 +509,7 @@ CLOSE-UP - {key detail}
 - 文化背景：Western/International
 - 参考平台：ReelShort / DramaBox
 
-继续当前创作流程，所有后续输出将使用英文格式。
+继续当前创作流程，后续按出海模式与宿主语言规则执行。
 ```
 
 ---

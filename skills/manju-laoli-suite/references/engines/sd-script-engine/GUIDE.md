@@ -78,7 +78,7 @@
 全不命中（外部剧本已自带表演层）→ 免走，直接进 P2/P3（交接卡首行声明「免润色」）
 ```
 
-- **规程唯一权威**：[external-script-polish.md](references/external-script-polish.md)；
+- **规程唯一权威**：[external-script-polish.md](external-script-polish.md)；
 - **润色边界（硬约束）**：**只补表演层（神态/动作相位/视线/语气位）+ 调度层（站位/进出场/过渡）**；⛔ **不得改台词、不得改事件、不得改人物**——那是越权重写；
 - **发现硬伤**（人物降智 / 因果断裂 / 时间线矛盾）**只报告不修改**，出《润色发现清单》交用户裁定；
 - **润色产出必须回签**——补出来的表演层是创作决定，用户逐条确认后才进 P3；
@@ -114,21 +114,21 @@ B. 完整执行：自动完成IP、全局开发、分集与剧本；每批剧本
 
 ```text
 前置锁 〇·1 素材来源   → 总控 §〇·1（③④ 先经 sd-recon-engine 出《对标情报卡》并经用户确认）
-→ 外来剧本检测（-0.5）   → 仅在「成型剧本」输入时触发 → references/external-script-polish.md（润色层 + 回签）
+→ 外来剧本检测（-0.5）   → 仅在「成型剧本」输入时触发 → external-script-polish.md（润色层 + 回签）
 → 模式选择                 → 本文件第 0 步
-→ ①来源登记               → references/source-registration.md
-→ ②IP 与角色开发         → references/story-bible-and-ip.md（IP 部分）
-→ ③全剧开发圣经           → references/story-bible-and-ip.md（圣经部分）
-→ ④分集规划【分集选择门】  → references/episode-planning.md
-→ ⑤正式剧本【按批生产】    → references/six-stage-pipeline.md 第⑤阶段（★ 第 8 道工序「台词改写」前必过**台词拟人化过站** → references/dialogue-naturalization.md）
-→ ⑥五席圆桌审核【用户决策门】→ references/roundtable-review.md
+→ ①来源登记               → source-registration.md
+→ ②IP 与角色开发         → story-bible-and-ip.md（IP 部分）
+→ ③全剧开发圣经           → story-bible-and-ip.md（圣经部分）
+→ ④分集规划【分集选择门】  → episode-planning.md
+→ ⑤正式剧本【按批生产】    → six-stage-pipeline.md 第⑤阶段（★ 第 8 道工序「台词改写」前必过**台词拟人化过站** → dialogue-naturalization.md）
+→ ⑥五席圆桌审核【用户决策门】→ roundtable-review.md
 → 用户决定：接受 → 下一批或完成剧本包；修改 → 一次精修/重写 → 回到⑥
 
 ※ 素材来源③④：《对标情报卡》进入 ①来源登记 时保留来源与分级（T1/T1.5/T2），
    T2 讨论不得当设定依据、卡中「推断」不得升格为「事实」。
 ```
 
-每阶段：进入条件 → 生成全部文件 → 按阶段校验清单逐项自检 → 锁定或 `AWAITING_CONFIRMATION`。各阶段进入条件、产出物与门禁的完整定义见 [six-stage-pipeline.md](references/six-stage-pipeline.md)。
+每阶段：进入条件 → 生成全部文件 → 按阶段校验清单逐项自检 → 锁定或 `AWAITING_CONFIRMATION`。各阶段进入条件、产出物与门禁的完整定义见 [six-stage-pipeline.md](six-stage-pipeline.md)。
 
 ### 项目状态
 
@@ -142,7 +142,7 @@ B. 完整执行：自动完成IP、全局开发、分集与剧本；每批剧本
 
 ### 分集选择门
 
-阶段④开始前，用户未明确集数方式时提供：`1. 智能推荐集数（推荐）` / `2. 用户自定义集数`（如「2，60集」）。用户只回复 2 没有数字时，提示「请告诉我想制作的总集数，例如：60集」，不得提前排集。内部只记录 `SMART_RECOMMENDED` 或 `USER_DEFINED`。详见 [episode-planning.md](references/episode-planning.md)。
+阶段④开始前，用户未明确集数方式时提供：`1. 智能推荐集数（推荐）` / `2. 用户自定义集数`（如「2，60集」）。用户只回复 2 没有数字时，提示「请告诉我想制作的总集数，例如：60集」，不得提前排集。内部只记录 `SMART_RECOMMENDED` 或 `USER_DEFINED`。详见 [episode-planning.md](episode-planning.md)。
 
 ### 圆桌审核与用户决策门
 
@@ -158,11 +158,11 @@ B. 完整执行：自动完成IP、全局开发、分集与剧本；每批剧本
 - 回复：2
 ```
 
-`B/NOT_READY` 选择 1 时必须明确记录 `USER_ACCEPTED_QUALITY_RISK`，等级保持原值。没有用户选择时不得自动修改、写下一批或宣布项目通过。详见 [roundtable-review.md](references/roundtable-review.md)。
+`B/NOT_READY` 选择 1 时必须明确记录 `USER_ACCEPTED_QUALITY_RISK`，等级保持原值。没有用户选择时不得自动修改、写下一批或宣布项目通过。详见 [roundtable-review.md](roundtable-review.md)。
 
 ### 精修与复审
 
-只有用户选择 `REFINE_OR_REWRITE` 记录后才能进入精修/重写。精修团队必须先读原小说、IP、故事、分集和当前剧本，最后读评审意见；根据根因选择 `LOCAL_POLISH`、`EPISODE_REWRITE` 或 `BATCH_REWRITE`。一次授权只生成一个正式新版本，目标 S、最低争取 A，但不保证等级、不追分魔改。修改后提交新一轮盲审；复审结束再次等待用户选择。详见 [six-stage-pipeline.md](references/six-stage-pipeline.md) 第⑦节。
+只有用户选择 `REFINE_OR_REWRITE` 记录后才能进入精修/重写。精修团队必须先读原小说、IP、故事、分集和当前剧本，最后读评审意见；根据根因选择 `LOCAL_POLISH`、`EPISODE_REWRITE` 或 `BATCH_REWRITE`。一次授权只生成一个正式新版本，目标 S、最低争取 A，但不保证等级、不追分魔改。修改后提交新一轮盲审；复审结束再次等待用户选择。详见 [six-stage-pipeline.md](six-stage-pipeline.md) 第⑦节。
 
 ### 长剧批次合同
 
@@ -180,13 +180,13 @@ B. 完整执行：自动完成IP、全局开发、分集与剧本；每批剧本
 
 | 文件 | 内容 |
 |---|---|
-| [references/six-stage-pipeline.md](references/six-stage-pipeline.md) | 六阶段总流程、两种制作模式、各阶段门禁、第⑤阶段主笔/策略/场次因果/剧本模板/**台词行格式规范（防「人物：」误判与 VO/OS 通道）**/台词规则、授权后精修与重写、**反捧杀原则 + 创作笔记 + 五视角审稿（§十）** |
-| [references/source-registration.md](references/source-registration.md) | 阶段①来源登记 + 全篇角色证据扫描（源头人物挖掘）+ 原作主导改编与删减审计（源本裁剪） |
-| [references/external-script-polish.md](references/external-script-polish.md) | **外来剧本润色层：触发条件五条检测 + 润色边界三禁（不改台词/事件/人物）+ 六件产出物 + 回签流程 + 落点命名** —— 外部标准剧本 → 适配本包分镜的剧本 |
-| [references/story-bible-and-ip.md](references/story-bible-and-ip.md) | 阶段② IP 与角色开发（工作表/喜爱路径/记忆点/视觉包装/类型适配/IP质量门）+ 阶段③全剧开发圣经（三遍通读/系列架构/改编蓝图/容量诊断） |
-| [references/episode-planning.md](references/episode-planning.md) | 阶段④分集规划（观众理解与留存/分集边界与长线/策划师岗位与九轮工作流/编剧室模板/短剧结构）+ **平台节奏矩阵与节奏档位四档 + 呼吸镜头合法条件 + 平台节奏红线 + R1-R6 速查（§七 · 五）** |
-| [references/roundtable-review.md](references/roundtable-review.md) | 阶段⑥五席圆桌审核制 + 叙事连续性与反碎片化 + 单集开场与相邻集过桥契约 + 全上下文深读契约 + **防捧杀硬规则与「会诊一致度过高」警报（§1.11）+ 台词七维诊断框架（§1.12）** |
-| [references/dialogue-naturalization.md](references/dialogue-naturalization.md) | **台词拟人化引擎（★ 新增 · 台词语感唯一权威 · 生成侧）：称呼系统（四要素 + 变体矩阵 + 一致性铁律 + `ADDRESS_LEDGER`）+ 书面→口语**分题材**对照表（现代禁用虚词 / 古装违和现代词）+ 「撒碎屑」四法（打断·掉尾·重复·语气词）+ 机械化认症表 10 条 + 同口吻识别法 + **台词拟人化过站（阶段⑤ 第 8 道工序前的硬产出）** + 机检口径（C28a~c）** —— 治「台词机械化 / 不够拟人 / 缺称呼」 |
+| [six-stage-pipeline.md](six-stage-pipeline.md) | 六阶段总流程、两种制作模式、各阶段门禁、第⑤阶段主笔/策略/场次因果/剧本模板/**台词行格式规范（防「人物：」误判与 VO/OS 通道）**/台词规则、授权后精修与重写、**反捧杀原则 + 创作笔记 + 五视角审稿（§十）** |
+| [source-registration.md](source-registration.md) | 阶段①来源登记 + 全篇角色证据扫描（源头人物挖掘）+ 原作主导改编与删减审计（源本裁剪） |
+| [external-script-polish.md](external-script-polish.md) | **外来剧本润色层：触发条件五条检测 + 润色边界三禁（不改台词/事件/人物）+ 六件产出物 + 回签流程 + 落点命名** —— 外部标准剧本 → 适配本包分镜的剧本 |
+| [story-bible-and-ip.md](story-bible-and-ip.md) | 阶段② IP 与角色开发（工作表/喜爱路径/记忆点/视觉包装/类型适配/IP质量门）+ 阶段③全剧开发圣经（三遍通读/系列架构/改编蓝图/容量诊断） |
+| [episode-planning.md](episode-planning.md) | 阶段④分集规划（观众理解与留存/分集边界与长线/策划师岗位与九轮工作流/编剧室模板/短剧结构）+ **平台节奏矩阵与节奏档位四档 + 呼吸镜头合法条件 + 平台节奏红线 + R1-R6 速查（§七 · 五）** |
+| [roundtable-review.md](roundtable-review.md) | 阶段⑥五席圆桌审核制 + 叙事连续性与反碎片化 + 单集开场与相邻集过桥契约 + 全上下文深读契约 + **防捧杀硬规则与「会诊一致度过高」警报（§1.11）+ 台词七维诊断框架（§1.12）** |
+| [dialogue-naturalization.md](dialogue-naturalization.md) | **台词拟人化引擎（★ 新增 · 台词语感唯一权威 · 生成侧）：称呼系统（四要素 + 变体矩阵 + 一致性铁律 + `ADDRESS_LEDGER`）+ 书面→口语**分题材**对照表（现代禁用虚词 / 古装违和现代词）+ 「撒碎屑」四法（打断·掉尾·重复·语气词）+ 机械化认症表 10 条 + 同口吻识别法 + **台词拟人化过站（阶段⑤ 第 8 道工序前的硬产出）** + 机检口径（C28a~c）** —— 治「台词机械化 / 不够拟人 / 缺称呼」 |
 
 每次只完整读取当前阶段所需的规则库文件，不一次全部加载。
 
@@ -212,5 +212,5 @@ B. 完整执行：自动完成IP、全局开发、分集与剧本；每批剧本
 
 
 ## V9.0.0 增量挂件（融合 short-drama-factory v5.1）
-- `references/shootability-and-pacing-v51.md`：视听可拍性四门禁（`E37~E40`）、第 1 集五步极速进场、女频 A/B 双轨、L1~L4 圈层阶梯与「优化 ≠ 改编」路径消歧。
+- `shootability-and-pacing-v51.md`：视听可拍性四门禁（`E37~E40`）、第 1 集五步极速进场、女频 A/B 双轨、L1~L4 圈层阶梯与「优化 ≠ 改编」路径消歧。
 - （原仓校验脚本已剥离）：长剧连写每 5~10 集生成抗上下文压缩滚动状态包。

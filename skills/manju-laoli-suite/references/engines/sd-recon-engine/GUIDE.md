@@ -15,9 +15,9 @@
 
 | 做 | 内容 |
 |---|---|
-| ① 信源清单 | 告诉执行者**去哪找**（见 [source-ladder.md](references/source-ladder.md)） |
-| ② 情报卡模板 | 告诉执行者**按什么格式交**（见 [intel-card.md](references/intel-card.md)） |
-| ③ 证据纪律 | 告诉执行者**怎么才不出错**（见 [recon-evidence.md](references/recon-evidence.md)） |
+| ① 信源清单 | 告诉执行者**去哪找**（见 [source-ladder.md](source-ladder.md)） |
+| ② 情报卡模板 | 告诉执行者**按什么格式交**（见 [intel-card.md](intel-card.md)） |
+| ③ 证据纪律 | 告诉执行者**怎么才不出错**（见 [recon-evidence.md](recon-evidence.md)） |
 
 **明确不做**（这些属于"全流水线模式"，本轮不建，禁止临时发明）：
 
@@ -66,7 +66,7 @@
 
 ### 第 2 步 · 定信源
 
-按 [source-ladder.md](references/source-ladder.md) 选源。**默认检索预算**：
+按 [source-ladder.md](source-ladder.md) 选源。**默认检索预算**：
 
 ```
 国内源 ≥ 3 个（至少 1 个 T1 或 T1.5）
@@ -86,11 +86,11 @@
 
 ### 第 4 步 · 落卡
 
-按 [intel-card.md](references/intel-card.md) 的十一字段模板产出《对标情报卡》。**找不到的字段写「未找到」，不许留空、不许用推测填写。**
+按 [intel-card.md](intel-card.md) 的十一字段模板产出《对标情报卡》。**找不到的字段写「未找到」，不许留空、不许用推测填写。**
 
 ## 五、信源分级（三级 · 判定口径）
 
-完整清单见 [source-ladder.md](references/source-ladder.md)，判定口径如下：
+完整清单见 [source-ladder.md](source-ladder.md)，判定口径如下：
 
 | 分级 | 定义 | 短剧领域对应 | 采信方式 |
 |---|---|---|---|
@@ -102,7 +102,7 @@
 
 ## 六、对标情报卡（核心交付物）
 
-十三项字段模板与填写口径见 [intel-card.md](references/intel-card.md)。字段骨架：
+十三项字段模板与填写口径见 [intel-card.md](intel-card.md)。字段骨架：
 
 ```
 ① 剧名          剧名 / 原文名 / 别名（含"是否为改编"标注）
@@ -124,7 +124,7 @@
 
 ## 七、证据纪律（六条铁律 · 违反即返工）
 
-详见 [recon-evidence.md](references/recon-evidence.md)。
+详见 [recon-evidence.md](recon-evidence.md)。
 
 1. **不编造**：没查到的写「未找到」；**禁止**用"行业常识"把榜单数字、排名、演员、集数补全。
 2. **时点必标**：任何榜单 / 热度 / 排名**必须带日期**；**过期榜单不得当成当前热度**。
@@ -139,9 +139,9 @@
 
 | 文件 | 内容 |
 |---|---|
-| [references/source-ladder.md](references/source-ladder.md) | 短剧信源分级清单：国内源（平台官方 / 数据指数站 / 行业周榜 / 媒体解读）+ 外网源（独立指数 / 周榜 / App 商店数据）+ 各平台的找法与限制 |
-| [references/intel-card.md](references/intel-card.md) | 《对标情报卡》十三项字段逐条定义 + 填写口径 + 正反示例 + 可迁移点/不可迁移点的提取方法 |
-| [references/recon-evidence.md](references/recon-evidence.md) | 采风证据纪律：六条铁律逐条展开 + 分级判定口径 + 常见编造形态 + 交付自检清单 |
+| [source-ladder.md](source-ladder.md) | 短剧信源分级清单：国内源（平台官方 / 数据指数站 / 行业周榜 / 媒体解读）+ 外网源（独立指数 / 周榜 / App 商店数据）+ 各平台的找法与限制 |
+| [intel-card.md](intel-card.md) | 《对标情报卡》十三项字段逐条定义 + 填写口径 + 正反示例 + 可迁移点/不可迁移点的提取方法 |
+| [recon-evidence.md](recon-evidence.md) | 采风证据纪律：六条铁律逐条展开 + 分级判定口径 + 常见编造形态 + 交付自检清单 |
 
 **按需读取**：信源清单与证据纪律几乎每案都要读；情报卡模板仅当要交付成卡时读。
 

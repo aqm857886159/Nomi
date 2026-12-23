@@ -142,9 +142,7 @@ Evidence: `docs/seedance-notes.md`, section 5 (filters); `templates/ACT07-FightC
 Status: PROVEN.
 
 **Q96. Request cost.**
-72.9 credits per (input + output) second with video and 122.2 per output second without, at 480p; 675.4 and 406.1 at 1080p; 1085.3 and 673 at 4K (rates of the earlier hosted API, read from its bills). For current prices see tein.ai/pricing.
-Evidence: `docs/costs.md` rates, checked against logged bills (1,020.6, 4,228.2, 3,543.8, 19,586.6, 20,262, 32,559) in `templates/*/sent.json`.
-Status: PROVEN.
+Pricing depends on the video model and provider selected in Nomi; obsolete third-party hosted credit rates from the upstream repo have been removed.
 
 **Q97. Result delivery; matching a file to a request.**
 On Tein the submit answers 202 with an id; poll `GET /v1/jobs/{id}` until `succeeded`, or set `callback_url` (per Tein's docs). Match a file to its request by content, not by file name: compare its size with the size reported for the id, then a hash of the local file with a fresh download.
@@ -152,11 +150,8 @@ Evidence: `docs/tein-endpoint.md`; `docs/seedance-notes.md`, section 5 (matching
 Status: PARTLY. UNPROVEN: that the fingerprint algorithm of the earlier API was md5.
 Test: hash the local file and a fresh download and compare.
 
-**Q98. Through Tein's endpoint.**
-The request shape, the field names and the finalize step are in `docs/tein-endpoint.md`, as documented at tein.ai/docs. The authors did not test each documented refusal.
-Evidence: `docs/tein-endpoint.md`.
-Status: PARTLY. UNPROVEN: the refusals and limits that Tein documents but the authors did not hit.
-Test: send one 4 s draft and one oversize request and compare with the docs.
+**Q98. Hosted endpoint notes.**
+Upstream hosted-API endpoint docs (`docs/tein-endpoint.md`) were excluded from this knowledge-only pack; follow Nomi's built-in provider integration instead.
 
 **Q99. Seed.**
 There is no seed parameter and the sent records say "seed: not supported". Rewriting a loved prompt with its exact words gave a different take.

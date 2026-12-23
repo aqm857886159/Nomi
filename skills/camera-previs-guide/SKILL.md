@@ -7,7 +7,7 @@ metadata:
     version: "1.0.0"
     label: "运镜与预演指南"
     author: "Sirio Berati"
-    selectable-in-workbench: false
+    selectable-in-workbench: true
     tools: []
     required-providers: [text, image, video]
     library:
@@ -38,6 +38,11 @@ metadata:
           - "https://github.com/sirioberati/ai-filmmaking-camera-control-seedance-2-5/blob/602aa2348b0ae67589ce533fff571adced724811/docs/qa-prompt-and-video.md"
           - "https://github.com/sirioberati/ai-filmmaking-camera-control-seedance-2-5/blob/602aa2348b0ae67589ce533fff571adced724811/answers/E-template-catalog.md"
           - "https://github.com/sirioberati/ai-filmmaking-camera-control-seedance-2-5/blob/602aa2348b0ae67589ce533fff571adced724811/LICENSE"
+      preview:
+        path: assets/cover.jpg
+        type: image
+        provenance: upstream-output
+        sourceUrl: "https://github.com/sirioberati/ai-filmmaking-camera-control-seedance-2-5/blob/602aa2348b0ae67589ce533fff571adced724811/gallery/media/ACT01-BulletTimeOrbit/looks/clay-motion-sheet.jpg"
 ---
 # Cinematic previs
 

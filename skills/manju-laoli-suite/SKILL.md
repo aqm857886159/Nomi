@@ -7,7 +7,7 @@ metadata:
     version: "9.0.0"
     label: "漫剧老李 V9 套件"
     author: "lixiaoxiao9888-create & Short-Drama Director Suite contributors"
-    selectable-in-workbench: false
+    selectable-in-workbench: true
     tools: []
     required-providers: [text, image, video]
     library:
@@ -35,6 +35,11 @@ metadata:
         evidence:
           - "https://github.com/lixiaoxiao9888-create/manju-laoli-skill/blob/cbc8e437bf3404b8dad4c0694977e1b954f08127/short-drama-director/SKILL.md"
           - "https://github.com/lixiaoxiao9888-create/manju-laoli-skill/blob/cbc8e437bf3404b8dad4c0694977e1b954f08127/LICENSE"
+      preview:
+        path: assets/cover.jpg
+        type: image
+        provenance: upstream-output
+        sourceUrl: "https://github.com/freestylefly/awesome-gpt-image-2/blob/1622bb6547f7044acfcc7391af548e72d1b47029/data/images/case550.jpg"
 ---
 # 漫剧老李 V9.0.0 工业化短剧/漫剧套件（Knowledge-Only Umbrella）
 

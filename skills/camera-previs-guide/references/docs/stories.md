@@ -111,7 +111,7 @@ These are the lines in the sent prompt (`prompts/video-v3.txt`).
 2. Cut its last 12 s with the sound track removed.
 3. Send an extend: duration 30, aspect `adaptive`, with the tail as `@video1`, the face photo and the voice clip. No pill clip is needed.
 4. The first frame of the extension equals the last frame of the tail.
-5. Each of the six extension drafts cost 3,645 credits (21,870 in all), which is 50 billable seconds at 72.9. The 12 s tail counts as at least two thirds of the 30 s output, so the bill is 20 s in plus 30 s out ([costs.md](costs.md)).
+5. Extension runs bill input tail seconds plus output seconds on providers that meter input video duration (exact rates depend on the model and provider selected in Nomi).
 
 **The script (six lines).**
 

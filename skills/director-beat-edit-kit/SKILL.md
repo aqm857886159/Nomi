@@ -7,7 +7,7 @@ metadata:
     version: "2.1.0"
     label: "导演节拍与剪辑包"
     author: "wangzhang-wu (wuwangzhang1216)"
-    selectable-in-workbench: false
+    selectable-in-workbench: true
     tools: []
     required-providers: [text, image, video]
     library:
@@ -36,6 +36,11 @@ metadata:
           - "https://github.com/wuwangzhang1216/DirectorSKILL/blob/c65ae0d14457053efb1e354c7e7f7e120d97fad1/SKILL.md"
           - "https://github.com/wuwangzhang1216/DirectorSKILL/blob/c65ae0d14457053efb1e354c7e7f7e120d97fad1/assets/beat-sheet-template.md"
           - "https://github.com/wuwangzhang1216/DirectorSKILL/blob/c65ae0d14457053efb1e354c7e7f7e120d97fad1/LICENSE"
+      preview:
+        path: assets/cover.jpg
+        type: image
+        provenance: upstream-output
+        sourceUrl: "https://github.com/freestylefly/awesome-gpt-image-2/blob/1622bb6547f7044acfcc7391af548e72d1b47029/data/images/case422.jpg"
 ---
 # Cinematic Director Skill
 
@@ -142,7 +147,7 @@ This block is a checklist for you. Never print it back to the user.
 
 Defaults when unspecified:
 
-- **Output language** — match the user's. **Generation prompt language** — English by default. If the user writes in Chinese and names no tool, assume a Chinese-UI tool: write the prompts in Chinese, keep camera and lighting terms in their standard Chinese trade forms (`推镜`, `侧逆光`, `景深`), and state the assumption in one line. Give both languages only when the user names an English-first tool or asks for a mirror.
+- **Output & generation prompt language** — follow the host application's language rule and the user's stated target tool. Keep camera and lighting terms in standard trade forms for that language, and give both languages only when the user explicitly requests a mirror.
 - **Aspect** — 16:9 for narrative, 9:16 if the user says social/短视频/Reels/抖音.
 - **Clip length** — 3–5s for character performance, 3–4s for fine hand work, 8–12s for environmental or product motion with no legible face. Longer only when the model holds narrative stably and the shot earns it. Duration strategy and its mechanism are owned by `references/ai-video-tool-adapters.md`.
 - **Camera** — locked or one slow push-in when continuity is fragile. Complex moves only when the story needs them and the tool controls them.

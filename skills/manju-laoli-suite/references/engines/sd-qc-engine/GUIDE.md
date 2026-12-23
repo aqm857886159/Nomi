@@ -1,5 +1,5 @@
 # sd-qc-engine · 成片质检与连续性管理专精引擎
-> ★ **V9.0.0 双阶段共享声明**：本引擎下 `references/sound-design-template.md` 与 `references/editing-transition-gate.md` 已升格为「**P3/P4 前置执行 + P5 质检复核**」双阶段共享权威，不再仅作事后质检。
+> ★ **V9.0.0 双阶段共享声明**：本引擎下 `sound-design-template.md` 与 `editing-transition-gate.md` 已升格为「**P3/P4 前置执行 + P5 质检复核**」双阶段共享权威，不再仅作事后质检。
 
 
 ## 一、角色定位
@@ -42,13 +42,13 @@
 
 | 请求内容 | 工作流 | 规则库 |
 |---|---|---|
-| 跨镜/跨集一致性、站位/道具/服装核对 | 连续性台账 | `references/continuity-ledger.md` |
-| 剪辑节奏、切点、转场、Seedance 15 秒分段 | 剪辑转场分段门 | `references/editing-transition-gate.md` |
-| 对白/音效/BGM/环境声设计、台词时长复核 | 声音设计 | `references/sound-design-template.md` |
-| 配 BGM、找音乐、AI 音乐提示词、版权检查 | 后期音乐声音 | `references/post-music-sound-design.md` |
-| 出稿前机检、FAIL 清零、门禁口径查询 | 出稿机检 | `references/machine-check-manual.md` |
-| 规则定级与冲突裁决口径 | 验证治理 | `references/rule-taxonomy-and-verdict.md` |
-| 各阶段交付验收标准与校验方式 | 阶段治理 | `references/stage-acceptance-table.md` |
+| 跨镜/跨集一致性、站位/道具/服装核对 | 连续性台账 | `continuity-ledger.md` |
+| 剪辑节奏、切点、转场、Seedance 15 秒分段 | 剪辑转场分段门 | `editing-transition-gate.md` |
+| 对白/音效/BGM/环境声设计、台词时长复核 | 声音设计 | `sound-design-template.md` |
+| 配 BGM、找音乐、AI 音乐提示词、版权检查 | 后期音乐声音 | `post-music-sound-design.md` |
+| 出稿前机检、FAIL 清零、门禁口径查询 | 出稿机检 | `machine-check-manual.md` |
+| 规则定级与冲突裁决口径 | 验证治理 | `rule-taxonomy-and-verdict.md` |
+| 各阶段交付验收标准与校验方式 | 阶段治理 | `stage-acceptance-table.md` |
 
 **看片/拉片**：先过 P0~P2 语义门禁（口径读总控 `short-drama-director/references/quality-gate-review.md`），再跑出稿机检兜底——顺序见 `machine-check-manual.md` §四。
 
@@ -83,13 +83,13 @@
 
 | 文件 | 内容 |
 |---|---|
-| `references/continuity-ledger.md` | 连续性台账模板：人物账（站位/朝向/服装/道具持拿）、场景账、时间轴账；与总控法则 20/C17 衔接 |
-| `references/editing-transition-gate.md` | 剪辑转场设计模板 + Seedance 15 秒分段门 + `validate_seedance_segment_map.py` 用法 |
-| `references/sound-design-template.md` | 声音设计模板：音效/人声/环境音/BGM 层级与写法；与总控 Seedance 原生音效标记体系衔接 |
-| `references/post-music-sound-design.md` | **后期音乐与声音设计：BGM Cue Sheet 标准格式 + 音乐搜索词生成规则（中英+素材库标签）+ AI 音乐生成提示词结构（Suno/Udio/ElevenLabs）+ 剪辑混音建议 + 静默点设计 + 版权与商用检查 + 声音体检清单。承接 `sound-design-template.md` 的 MUSIC 层 cue 落地执行** |
-| `references/machine-check-manual.md` | 出稿机检使用手册：C1~C26 门禁说明、`validate_prompt.py` 命令行用法、P0~P2 与机检先后关系、`check_package.py` 包自检 |
-| `references/rule-taxonomy-and-verdict.md` | **规则三分类与统一裁决**：硬约束/条件约束/创作建议的定义与判定三问、冲突裁决四级优先链、PASS/WARN/FAIL 三态跨阶段统一定义 |
-| `references/stage-acceptance-table.md` | **阶段交付验收表**：6 阶段 × 交付物 × **校验方式三分类**（机器可判 / AI 语义 / 人工看图看片）——防「声称完成」与「把语义判断题塞进正则」 |
+| `continuity-ledger.md` | 连续性台账模板：人物账（站位/朝向/服装/道具持拿）、场景账、时间轴账；与总控法则 20/C17 衔接 |
+| `editing-transition-gate.md` | 剪辑转场设计模板 + Seedance 15 秒分段门 + `validate_seedance_segment_map.py` 用法 |
+| `sound-design-template.md` | 声音设计模板：音效/人声/环境音/BGM 层级与写法；与总控 Seedance 原生音效标记体系衔接 |
+| `post-music-sound-design.md` | **后期音乐与声音设计：BGM Cue Sheet 标准格式 + 音乐搜索词生成规则（中英+素材库标签）+ AI 音乐生成提示词结构（Suno/Udio/ElevenLabs）+ 剪辑混音建议 + 静默点设计 + 版权与商用检查 + 声音体检清单。承接 `sound-design-template.md` 的 MUSIC 层 cue 落地执行** |
+| `machine-check-manual.md` | 出稿机检使用手册：C1~C26 门禁说明、`validate_prompt.py` 命令行用法、P0~P2 与机检先后关系、`check_package.py` 包自检 |
+| `rule-taxonomy-and-verdict.md` | **规则三分类与统一裁决**：硬约束/条件约束/创作建议的定义与判定三问、冲突裁决四级优先链、PASS/WARN/FAIL 三态跨阶段统一定义 |
+| `stage-acceptance-table.md` | **阶段交付验收表**：6 阶段 × 交付物 × **校验方式三分类**（机器可判 / AI 语义 / 人工看图看片）——防「声称完成」与「把语义判断题塞进正则」 |
 
 ## 六、共享契约声明
 

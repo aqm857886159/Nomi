@@ -8,19 +8,19 @@ Read the user's material, current scope, locked facts and relevant preceding sta
 
 | Work | Required guidance |
 |---|---|
-| 写剧本、创作完整故事、substantial 改剧本 | `references/screenplay-writing-core.md`; after the readable draft, `references/screenplay-state-engine.md` for causality and inheritance |
-| 局部对白、one-scene repair | Relevant sections of `references/screenplay-writing-core.md` plus the affected source and adjoining state; load the state engine only if the repair changes knowledge, causality, a setup or payoff |
+| 写剧本、创作完整故事、substantial 改剧本 | `screenplay-writing-core.md`; after the readable draft, `screenplay-state-engine.md` for causality and inheritance |
+| 局部对白、one-scene repair | Relevant sections of `screenplay-writing-core.md` plus the affected source and adjoining state; load the state engine only if the repair changes knowledge, causality, a setup or payoff |
 | 剧本诊断 | Writing core and the state-engine sections relevant to the suspected break; locate the earliest failure before polishing symptoms |
-| Full screenplay or substantial quality calibration | Add `references/screenplay-exemplar-benchmarks.md`; examples are mechanisms, never plot or dialogue to copy |
-| 导演方案、导演分析、分镜前分析、创意镜头/转场思路 | `references/director-thinking-spine.md`; read `references/verified-director-logic.md` when the decision needs its detailed framework or source-sensitive premise |
-| AI可执行剧本、AI漫剧剧本 | Only after readable story and state verification, `references/screenplay-ai-execution-compiler.md`; preserve the readable master |
-| Full project, multi-scene continuity, or requested workbench | `references/director-workbench-protocol.md`; restore only the supplied project and relevant units |
-| Explicit 完整分镜 request | Resolve only missing director decisions and pass the selected plan to the available storyboard stage; when this Skill must deliver independently, use `references/production-storyboard-compiler.md` as its self-contained fallback |
-| Explicit independent audit or substantial script cold read | `references/screenplay-cold-read-protocol.md`; an isolated reader is independent only when explicitly available and allowed |
-| Large-scope coverage or suspected generic/shallow completion | `references/anti-laziness-contract.md` |
-| Current facts, disputed theory, named sources or platform capabilities | `references/research-update-protocol.md`; verify only the claims needed now |
+| Full screenplay or substantial quality calibration | Add `screenplay-exemplar-benchmarks.md`; examples are mechanisms, never plot or dialogue to copy |
+| 导演方案、导演分析、分镜前分析、创意镜头/转场思路 | `director-thinking-spine.md`; read `verified-director-logic.md` when the decision needs its detailed framework or source-sensitive premise |
+| AI可执行剧本、AI漫剧剧本 | Only after readable story and state verification, `screenplay-ai-execution-compiler.md`; preserve the readable master |
+| Full project, multi-scene continuity, or requested workbench | `director-workbench-protocol.md`; restore only the supplied project and relevant units |
+| Explicit 完整分镜 request | Resolve only missing director decisions and pass the selected plan to the available storyboard stage; when this Skill must deliver independently, use `production-storyboard-compiler.md` as its self-contained fallback |
+| Explicit independent audit or substantial script cold read | `screenplay-cold-read-protocol.md`; an isolated reader is independent only when explicitly available and allowed |
+| Large-scope coverage or suspected generic/shallow completion | `anti-laziness-contract.md` |
+| Current facts, disputed theory, named sources or platform capabilities | `research-update-protocol.md`; verify only the claims needed now |
 
-`references/local-knowledge-map.md` indexes bundled topics; `references/github-project-watchlist.md` is optional research context, not a routine dependency. All runtime references are inside this package. No private knowledge directory or sibling Skill is required.
+`local-knowledge-map.md` indexes bundled topics; `github-project-watchlist.md` is optional research context, not a routine dependency. All runtime references are inside this package. No private knowledge directory or sibling Skill is required.
 
 ## Write a story that can be understood
 
@@ -40,7 +40,7 @@ Include the place's operation in the design: relevant routes, activity, light an
 
 Compare alternatives only at consequential open decisions. A continuous take, expressive cut, static frame or forceful camera move may win for its observable effect. Preserve the selected viewing order, staging, environment and sound in the handoff; compilation must not flatten them into mood words or invent a new event.
 
-Creative-shot ideas are optional design candidates for the user. Describe the specific story moment, intended audience effect and visible image/action/sound transition; use the creative-ideas guidance in `references/director-thinking-spine.md`. Keep unselected ideas separate from the selected plan. An idea request or selection does not authorize image/video generation, platform setup or credential lookup.
+Creative-shot ideas are optional design candidates for the user. Describe the specific story moment, intended audience effect and visible image/action/sound transition; use the creative-ideas guidance in `director-thinking-spine.md`. Keep unselected ideas separate from the selected plan. An idea request or selection does not authorize image/video generation, platform setup or credential lookup.
 
 ## Hand off without restarting the work
 

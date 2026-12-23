@@ -19,35 +19,20 @@
 
 ---
 
-## 二、 Canvas / 云端 API 批量调度模版 (Python)
+## 二、 Canvas / 云端任务参数契约（声明式字段）
 
-```python
-import json
-import requests
+> 原仓此处为带占位密钥的 Python 请求示例；入仓版已剥离全部鉴权头与外部 HTTP 调用，仅保留载荷字段规范供分镜装配与参数校验参考（实际模型调用与密钥管理由 Nomi 宿主统一负责）。
 
-def inject_shot_payload(shot_data, api_endpoint="https://api.example.com/v1/video/generate", api_key="YOUR_API_KEY"):
-    """
-    将单组分镜提示词与资产参考图组装为闭源平台标准请求载荷
-    """
-    headers = {
-        "Authorization": f"Bearer {api_key}",
-        "Content-Type": "application/json"
-    }
-    
-    payload = {
-        "model": shot_data.get("model", "seedance-2.0"),
-        "prompt": shot_data["positive_prompt"],
-        "negative_prompt": shot_data.get("negative_prompt", "blurry, low quality, distorted anatomy, text artifacts"),
-        "duration": shot_data.get("duration", 15),
-        "aspect_ratio": shot_data.get("aspect_ratio") or shot_data.get("user_aspect", "9:16"),  # 画幅以用户指定为准，见 aspect-ratio-adaptation.md
-        "ref_images": shot_data.get("ref_images", []),
-        "camera_motion": shot_data.get("camera_motion", "dynamic_follow"),
-        "motion_intensity": shot_data.get("motion_intensity", "high")
-    }
-    
-    response = requests.post(api_endpoint, headers=headers, json=payload)
-    return response.json()
-```
+| 字段 | 含义 | 默认/示例 |
+| --- | --- | --- |
+| `model` | 目标视频模型标识 | 以 Nomi 中所选模型为准（示例：`seedance-2.0`） |
+| `prompt` | 正向分镜提示词（主体 + 环境 + 运镜解耦） | 来自 `positive_prompt` |
+| `negative_prompt` | 负向约束词 | `blurry, low quality, distorted anatomy, text artifacts` |
+| `duration` | 目标时长（秒） | 以所选模型契约为准（示例：`15`） |
+| `aspect_ratio` | 画幅比例 | 以用户指定为准（详见 `aspect-ratio-adaptation.md`） |
+| `ref_images` | 绑定的角色/场景参考图清单 | `[]` |
+| `camera_motion` | 主运镜方式 | `dynamic_follow` |
+| `motion_intensity` | 运动强度 | `high` |
 
 ---
 

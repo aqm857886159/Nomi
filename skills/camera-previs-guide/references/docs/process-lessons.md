@@ -15,7 +15,7 @@ Most of the mistakes in this pipeline were process mistakes, not engine mistakes
 - When the request is for "the exact video", prove the match first, byte for byte. Do not infer it.
 - Send in batches of 4.
 
-**Check.** Write the request out and read it before anything is sent. A fresh generation is a new take, a queued job cannot be cancelled, and the price comes from [tein.ai/pricing](https://tein.ai/pricing) ([costs.md](costs.md)).
+**Check.** Write the request out and read it before anything is sent. A fresh generation is a new take, a queued job cannot be cancelled, and cost confirmation is handled by Nomi's selected provider before spend.
 
 ## 2. Match files to request ids by hash or size, never by name
 

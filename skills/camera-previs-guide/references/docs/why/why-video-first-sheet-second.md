@@ -33,7 +33,7 @@ With 12 frames over an 8 s orbit Seedance cut between angles instead of travelli
 
 - Look and people held up. On 11 shots the drawn sheet came close to video input, face included. On the standoff, orbit and drone dive some sheet results were preferred to the video ones.
 - It beat the video on the chase drone (CAM15): a real white sailplane over pine hills, where the video made it bird-like (`release-media/CAM15-ChaseDrone/`).
-- It is cheaper. A video bills input seconds plus output seconds at 72.9 credits a second. Images bill output seconds at 122.2 credits a second. A 7 s draft is 1,021 credits from video and 855 from a sheet, 16 s is 2,333 and 1,955, and 30 s is 4,228 and 3,544 (about 16 percent less). A 1080p final of the Handoff cost 19,587 either way. For prices see tein.ai/pricing.
+- It is cheaper: image-sheet input avoids billing reference-video input seconds on providers that meter input video duration (exact rates vary by model and provider in Nomi).
 
 ## The sheet must go with the face photo
 

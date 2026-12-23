@@ -8,27 +8,27 @@ Preserve the current story and approved identity while making the selected scien
 |---|---|
 | A bounded question, known parameter or one visible defect | Read the relevant topic below; answer that question with the needed evidence or one causal correction. Do not create a world bible, research report or full checklist. |
 | A local prompt/image correction within an approved design | Read the current target, affected source passage and locks. Reuse valid evidence, change only the named variables and check their consequences. Load only the relevant topic; research a newly introduced mechanism or unsupported claim, not the whole world again. |
-| A new bounded scene, asset or visual proposal | Read [source-to-visual derivation](references/script-to-visual-derivation.md), identify the open decisions, then load only the affected professional topics. Use the research engine for design-changing gaps; do not inflate one scene into every system or output card. |
-| A complete world, visual bible, system/family or substantial redesign | Read [full design workflow](references/full-design-workflow.md), source derivation and [research engine](references/inspiration-engine.md), then the applicable topics below. Retain the complete method and evidence gates; do not substitute a shallow summary. |
-| Generate from an already decided design, or inspect an existing image | Preserve the design; read [aesthetic audit](references/aesthetic-audit.md) and the relevant image/continuity topic. Generation requires the user's request and actual available tools. A new design still follows its design route before generation. |
+| A new bounded scene, asset or visual proposal | Read [source-to-visual derivation](script-to-visual-derivation.md), identify the open decisions, then load only the affected professional topics. Use the research engine for design-changing gaps; do not inflate one scene into every system or output card. |
+| A complete world, visual bible, system/family or substantial redesign | Read [full design workflow](full-design-workflow.md), source derivation and [research engine](inspiration-engine.md), then the applicable topics below. Retain the complete method and evidence gates; do not substitute a shallow summary. |
+| Generate from an already decided design, or inspect an existing image | Preserve the design; read [aesthetic audit](aesthetic-audit.md) and the relevant image/continuity topic. Generation requires the user's request and actual available tools. A new design still follows its design route before generation. |
 
 A diagnosis alone does not request rewriting or generation. Current “continue” inherits the active medium and stage. Same-context references already read and unchanged can be reused; task changes load the gap. Do not reopen accepted choices merely to populate a template.
 
 ## Professional topics: load only the applicable contract
 
-- Source authority, dramatic function, facts versus open gaps and single-frame capacity: [script-to-visual-derivation.md](references/script-to-visual-derivation.md).
-- New design-changing inference, evidence search, speculative amplitude and no-copy mechanism transfer: [inspiration-engine.md](references/inspiration-engine.md). Reuse current approved evidence within its scope; actual new gaps still require opened sources before final design claims.
-- Affected gravity, medium, energy, heat, load, motion or failure: [physics-and-engineering.md](references/physics-and-engineering.md).
-- Location, inhabited world or multi-shot geography: [scene-world-design.md](references/scene-world-design.md); add [scene-routes.md](references/scene-routes.md) only for matching environmental constraints. A neutral isolated asset needs no invented geography.
-- New or changed style, light, color and exposure: [style-color-system.md](references/style-color-system.md). Photographed live-action/hybrid routes also use [live-action-cinematography.md](references/live-action-cinematography.md); illustration and UI do not inherit practical-set requirements.
-- Reference alignment, composition or visible image diagnosis: [cinematic-image-direction.md](references/cinematic-image-direction.md).
-- People, materials, tools, vehicles, habitats or equipment: relevant parts of [production-design.md](references/production-design.md).
-- Nonhuman organism, ecology or biological environment: [organism-and-ecology.md](references/organism-and-ecology.md). Giant organisms add [mecha-and-megafauna.md](references/mecha-and-megafauna.md); giant machines use the latter without inventing biology.
-- Combat-mecha identity, body rhythm, silhouette or repair: [combat-mecha-form-direction.md](references/combat-mecha-form-direction.md) after the mecha route. Form and two or three cooperating identity anchors precede engineering detail; preserve the current stage's single-author or family contract.
-- Visible cockpit, indicator, alarm, control, FUI/HMI or interaction: [future-interface-systems.md](references/future-interface-systems.md). Only applicable task, body/system relation and feedback enter the design.
-- Weapon, defense or rescue/hazard equipment defined by effect/protection/logistics: [future-weapon-systems.md](references/future-weapon-systems.md). Ordinary civilian equipment uses production design; no automatic military subsystem.
-- Related frames, approved-frame derivation, bible continuity or CONTACT-SHEET: [visual-continuity.md](references/visual-continuity.md).
-- Actual direct images and image diagnosis: [aesthetic-audit.md](references/aesthetic-audit.md). Examples or validation sets: [prompt-examples.md](references/prompt-examples.md), only when requested.
+- Source authority, dramatic function, facts versus open gaps and single-frame capacity: [script-to-visual-derivation.md](script-to-visual-derivation.md).
+- New design-changing inference, evidence search, speculative amplitude and no-copy mechanism transfer: [inspiration-engine.md](inspiration-engine.md). Reuse current approved evidence within its scope; actual new gaps still require opened sources before final design claims.
+- Affected gravity, medium, energy, heat, load, motion or failure: [physics-and-engineering.md](physics-and-engineering.md).
+- Location, inhabited world or multi-shot geography: [scene-world-design.md](scene-world-design.md); add [scene-routes.md](scene-routes.md) only for matching environmental constraints. A neutral isolated asset needs no invented geography.
+- New or changed style, light, color and exposure: [style-color-system.md](style-color-system.md). Photographed live-action/hybrid routes also use [live-action-cinematography.md](live-action-cinematography.md); illustration and UI do not inherit practical-set requirements.
+- Reference alignment, composition or visible image diagnosis: [cinematic-image-direction.md](cinematic-image-direction.md).
+- People, materials, tools, vehicles, habitats or equipment: relevant parts of [production-design.md](production-design.md).
+- Nonhuman organism, ecology or biological environment: [organism-and-ecology.md](organism-and-ecology.md). Giant organisms add [mecha-and-megafauna.md](mecha-and-megafauna.md); giant machines use the latter without inventing biology.
+- Combat-mecha identity, body rhythm, silhouette or repair: [combat-mecha-form-direction.md](combat-mecha-form-direction.md) after the mecha route. Form and two or three cooperating identity anchors precede engineering detail; preserve the current stage's single-author or family contract.
+- Visible cockpit, indicator, alarm, control, FUI/HMI or interaction: [future-interface-systems.md](future-interface-systems.md). Only applicable task, body/system relation and feedback enter the design.
+- Weapon, defense or rescue/hazard equipment defined by effect/protection/logistics: [future-weapon-systems.md](future-weapon-systems.md). Ordinary civilian equipment uses production design; no automatic military subsystem.
+- Related frames, approved-frame derivation, bible continuity or CONTACT-SHEET: [visual-continuity.md](visual-continuity.md).
+- Actual direct images and image diagnosis: [aesthetic-audit.md](aesthetic-audit.md). Examples or validation sets: [prompt-examples.md](prompt-examples.md), only when requested.
 
 All professional references stay inside this package. Names and examples are aids, not a hidden scene menu or instruction to read every topic.
 

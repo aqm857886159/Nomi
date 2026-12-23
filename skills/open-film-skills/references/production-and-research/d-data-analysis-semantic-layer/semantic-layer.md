@@ -10,8 +10,8 @@
 - 当前状态：包含有效结论、一条D-07待复查结论和一条D-09证据不足观察
 - 使用原则：这里保存的是经用户批准的最终结论，不保存原始榜单、抓取过程或未经验证的扩展判断。每次使用前检查证据等级、有效期和复查日期；时间敏感问题仍应重新抓取最新来源。
 - 结构化记录：`references/records-v1.0.0.json`
-- 来源清单：`references/source-inventory.md`
-- 证据登记：`references/evidence.md`
+- 来源清单：`source-inventory.md`
+- 证据登记：`evidence.md`
 
 ## D-01 当前市场总览
 

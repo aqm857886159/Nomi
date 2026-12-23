@@ -4,7 +4,7 @@
 
 ## 已写入知识的读取入口
 
-执行D市场分析、剧本市场评估或查询既有市场结论时，先读取 [semantic-layer.md](references/semantic-layer.md)，再按其中的有效期、证据等级和来源边界使用。结构化记录位于 [records-v1.0.0.json](references/records-v1.0.0.json)，来源覆盖位于 [source-inventory.md](references/source-inventory.md)，逐条证据状态位于 [evidence.md](references/evidence.md)。保存结论不能替代时效性核验；到达复查日期后必须重新抓取或标记待复查。
+执行D市场分析、剧本市场评估或查询既有市场结论时，先读取 [semantic-layer.md](semantic-layer.md)，再按其中的有效期、证据等级和来源边界使用。结构化记录位于 [records-v1.0.0.json](references/records-v1.0.0.json)，来源覆盖位于 [source-inventory.md](source-inventory.md)，逐条证据状态位于 [evidence.md](evidence.md)。保存结论不能替代时效性核验；到达复查日期后必须重新抓取或标记待复查。
 
 只读与写入分开：用户明确查询既有记录时，只读取相关条目及其有效期/证据，不执行下方写入步骤；“分析市场”不自动调用写入流程。任何新增、替代或历史迁移仍须满足本轮明确批准的写入闸门。
 
@@ -12,10 +12,10 @@
 
 1. 确认本轮对话中用户已经看到报告与候选内容，并明确批准写入。
 2. 若用户只说“分析”“调用D”“生成候选”或没有明确批准，立即停止；不要创建、修改、覆盖或删除语义层。
-3. 读取 [semantic-contract.md](references/semantic-contract.md) 检查字段与分区。
-4. 读取 [versioning-and-expiry.md](references/versioning-and-expiry.md) 执行版本、过期与冲突策略。
+3. 读取 [semantic-contract.md](semantic-contract.md) 检查字段与分区。
+4. 读取 [versioning-and-expiry.md](versioning-and-expiry.md) 执行版本、过期与冲突策略。
 5. 对候选 JSON/JSONL 运行 （原仓脚本已剥离，仅保留规则知识）；修复全部 error。
-6. 按 `references/semantic-write-contract.md` 使用宿主的直接文件或语义数据写入能力更新本次明确提供的目标；写入前保留旧版本并运行本地校验脚本。若本轮没有可写目标或直接写入能力，生成完整待写入包，不声称已经更新。
+6. 按 `semantic-write-contract.md` 使用宿主的直接文件或语义数据写入能力更新本次明确提供的目标；写入前保留旧版本并运行本地校验脚本。若本轮没有可写目标或直接写入能力，生成完整待写入包，不声称已经更新。
 7. 写入后输出新增、替代、保留争议和未写入条目清单，并提供版本与复查日期。
 
 ## 不可逾越的规则

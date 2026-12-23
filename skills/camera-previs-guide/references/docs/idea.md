@@ -4,7 +4,7 @@ This page says what the pipeline is for, why it works, who should use it, how it
 
 ## Words used here
 
-- **Seedance 2.5** is a video model. **Tein** (tein.ai) hosts it. This repo is by the author of Tein's open-source work, and every video request in it goes through Tein's Seedance 2.5 ([tein-endpoint.md](tein-endpoint.md)).
+- **Seedance 2.5** is a video model. In the upstream repo, the author used a hosted Seedance 2.5 API (hosted endpoint docs excluded in this Nomi pack; in Nomi, use the selected video model).
 - **Previs** is a rough 3D version of a shot, made before the real one. In this repo the previs is a grey clip, the **reference video**, and the method is called the pill pipeline.
 - **Pill** is the nickname for the striped stand-in for a person or a product. In the code there are three: the *capsule* (the first version, one wide dome; 75 shipped pill clips use it), the *pin* (the current one, slim head and shoulders; 62 clips use it) and the *product pill* (24 cm tall). See [engine.md](engine.md) and [why/why-capsules.md](why/why-capsules.md).
 - **Draft** and **4K** are defined once, in [tein-endpoint.md](tein-endpoint.md#what-a-draft-is) and [seedance-notes.md](seedance-notes.md#4k).
@@ -88,11 +88,11 @@ Caveat: the specs behind this come from third-party guides. UNPROVEN as "Seedanc
 2. Pick one move, for example the orbit (CAM06), and take its pill clip from `templates/CAM06-Orbit/pill.mp4`.
 3. Send it to a video model as the reference video, with a photo of your own person as the reference image ([tein-endpoint.md](tein-endpoint.md)).
 4. Paste the card's prompt. Keep the sentences that say what the pills are and the sentences that say to rebuild the set. Change the rest.
-5. Render your own clip: `cd engine/cinematic && npm install && tools/render-pill.sh CAM06-Orbit` (here `tools/` is `engine/cinematic/tools/`, not the repo-level `tools/`). Keep at least 3 GB free; the scripts do not check.
+5. Rendering your own pill clip requires the upstream `engine/cinematic` code (excluded from this knowledge-only pack); keep at least 3 GB free when rendering locally.
 
 Steps 1 to 4 are the "How to use a move" section of `gallery/GALLERY-README.md`. They work without rendering because the gallery ships finished pill clips.
 
 ## How long it takes and what it costs
 
 - Building the 3D for the 30 s film took about 1 hour 20 minutes, with 34 minutes to the first full render, and the Seedance draft took about 3 minutes (measured on the author's run, not included).
-- A 7 s draft from a pill clip cost about 1,020 credits at 480p on the earlier hosted API used in the original tests. The rates, the per-length table and a link to Tein's prices are in [costs.md](costs.md). Read the current price at tein.ai/pricing before you send.
+- Generation pricing follows the model and provider selected in Nomi (obsolete upstream hosted credit rates and billing links have been removed).
