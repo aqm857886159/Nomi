@@ -1,5 +1,5 @@
 {
- "recordedFrom": "320d65547945ea26c387779b2e5cdeebebad0677",
+ "recordedFrom": "8c51cc4fb568e1b68048e5c039501ac619a230ba",
  "excludedHeaders": {
   "host": "本机假上游的随机端口",
   "x-stainless-os": "SDK 报的操作系统（Mac / Linux CI 不同）",
