@@ -270,6 +270,8 @@ export function checkSameSurfacePriorArt({ board, manifest, date }) {
  */
 export const PEER_REGISTRY_REQUIRED_FROM = '2026-11-22'
 export const PEER_REGISTRY_FILE = 'docs/design/peers.json'
+export const PRIOR_ART_LAYERS = Object.freeze(['mechanism', 'domain', 'interaction-ui'])
+export const CROSS_DOMAIN_ALLOWED_LAYERS = new Set(['mechanism', 'interaction-ui'])
 
 export function loadPeerRegistry(root = REPO_ROOT) {
   return JSON.parse(fs.readFileSync(path.join(root, PEER_REGISTRY_FILE), 'utf8'))
@@ -321,10 +323,21 @@ export function checkPeerRegistry({ board, manifest, date, registry }) {
   }
   const banned = (registry.notPeers ?? []).flatMap((group) => (group?.members ?? []).map((member) => ({ product: member.product, group: group.product, names: namesOf(member) })))
   items.forEach((item, index) => {
+    if (index > 0 && item?.layer !== undefined && !PRIOR_ART_LAYERS.includes(item.layer)) {
+      errors.push(tag(`priorArt[${index}].layer 非法（${item.layer}）：只认 ${PRIOR_ART_LAYERS.join(' / ')}`))
+    }
     if (hasUserApproval(item)) return
     const text = lower([item?.product, item?.url, item?.takeaway].filter(Boolean).join(' '))
     const hit = banned.find((entry) => entry.names.some((name) => text.includes(name)))
-    if (hit) errors.push(tag(`priorArt[${index}] 用了 ${hit.product}，登记表里它「不算同类」（${hit.group}）：换成登记表里同类的做法；确实要借它，这一项带 userApproved: { quote: 用户原话, date }`))
+    if (hit) {
+      if (index > 0 && CROSS_DOMAIN_ALLOWED_LAYERS.has(item?.layer)) {
+        if (!isNonEmptyString(item?.whatNotCopied)) {
+          errors.push(tag(`priorArt[${index}] 跨界引用 ${hit.product}（layer=${item.layer}）缺 whatNotCopied：写清砍掉了它哪块开发者填 Key / 配 JSON 包袱，守住创作者定位`))
+        }
+        return
+      }
+      errors.push(tag(`priorArt[${index}] 用了 ${hit.product}，登记表里它「不算同类」（${hit.group}）：换成登记表里同类的做法；确实要借它，这一项带 userApproved: { quote: 用户原话, date }`))
+    }
   })
   return errors
 }

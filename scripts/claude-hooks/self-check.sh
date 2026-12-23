@@ -136,17 +136,16 @@ if hit_block prior-art "$PRIOR_ART_RX"; then
   echo "【先查别人 · R5】结论默认是接入（P0），凭记忆判断 = 没查｜碰三方库的 API → Context7 查官方文档(R5.1)｜碰已登记核心依赖区（${PRIOR_ART_SCOPES}；真源 docs/engineering/framework-boundaries.json）写包装前必先查三项：(a) 已装 vs 最新上游 npm 版本与 changelog；(b) 官方文档 + 2–3 个同类世界一流产品；(c) 升级或框架原生 API 能否先删掉既有自写代码｜碰框架/SDK/运行时或它没用过的层 → 四列表「它提供/我们用了/我们另写了/我们拆散了」＋参考实现逐层对照（一致·有意不同[理由须是领域约束]·没想到）(R5.4)｜外部也读写的格式/协议先找规范、写偏差与理由（建议档）"
   echo ""
 fi
-# 调研时刻（R5 扩到交互 / 坑 / 指标，2026-10-19）：每个生命周期时刻一行，命中才出；都提醒「查 ≥3 个先例、记对决定的影响」。
-# 词表刻意收窄（泛词如「设计 / 格式 / 坑」不进），免得每轮都响；落点是设计卡 ★0，不是事后补文档。
-PRIOR_TAIL="查 ≥3 个先例，每条记「出处·它怎么做·对哪个决定的影响(改了/确认了)」，写进设计卡 ★0"
+# 调研时刻（R5 扩到交互/坑/指标）：命中才出；落点是设计卡 ★0。
+PRIOR_TAIL="A/B分流→A走L1机制跨界/L2同类/L3交互组件Icon→L4落点，查 ≥3 个先例记「出处·做法·改了/确认了」入 ★0"
 if hit_block research-direction '产品方向|做不做|值不值得做|要不要做|立项|竞品|对标'; then
-  echo "【调研 · 产品方向】别人怎么解决这件事、用户现在怎么凑合？${PRIOR_TAIL}"
+  echo "【调研 · 产品方向】别人怎么解决、用户怎么凑合？${PRIOR_TAIL}"
 fi
 if hit_block research-interaction '交互|操作方式|手势|信息架构|快捷键设计'; then
-  echo "【调研 · 交互】同类产品的做法与别人踩的坑先看再画，探索图旁放调研摘要｜${PRIOR_TAIL}"
+  echo "【调研 · 交互】L2同类与L3交互组件Icon语义及踩坑先看再画，摘要放图旁｜${PRIOR_TAIL}"
 fi
 if hit_block research-tech '选型|技术方案|架构方案|方案对比|换.{0,4}(库|框架)'; then
-  echo "【调研 · 技术选型】近邻开源的真实代码 + 官方文档(Context7)，坏先例也写｜${PRIOR_TAIL}"
+  echo "【调研 · 技术选型】L1机制跨界开源源码(核LICENSE/file:line)+官方文档(Context7)，坏先例也写｜${PRIOR_TAIL}"
 fi
 if hit_block research-format '文件格式|导出格式|协议规范|OTIO|FCPXML|EDL'; then
   echo "【调研 · 外部格式】先找规范，写我们的偏差与理由｜${PRIOR_TAIL}"
