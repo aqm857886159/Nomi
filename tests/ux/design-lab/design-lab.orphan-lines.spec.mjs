@@ -6,9 +6,31 @@
 // 实验室没有白名单：应用里没有官网表格窄栏那种换行规则救不了的结构，排不好就改文案或容器（「全部放行」这条路不存在）。
 // 为什么与视觉基线分开跑：本机「与 merge-base 比」那一道只认像素错误，混进非像素断言会让它整道失效（localRelative.mjs）。
 import fs from 'node:fs'
-import { expect, test } from '@playwright/test'
+import { expect, test as base } from '@playwright/test'
 import { isListedOnly, probeOrphanLines, UNBALANCED_TEXT_SELECTOR } from '../../../scripts/lib/orphanLineProbe.mjs'
 import { LAB_SCREEN_IDS, pendingApprovalScreens, readLabStates } from './labStates.mjs'
+
+// 只共享这一趟静态包的 HTTP 缓存。每格新页面隔离 JS、sessionStorage、视口和初始化脚本。
+// Playwright 1.60 的 setStorageState 也会清 HTTP 缓存，故在新页导航前只清实验室源的存储。
+const test = base.extend({
+  labContext: [async ({ browser }, use, worker) => {
+    const { baseURL, viewport, colorScheme, deviceScaleFactor } = worker.project.use
+    const context = await browser.newContext({ baseURL, viewport, colorScheme, deviceScaleFactor })
+    try { await use(context) } finally { await context.close() }
+  }, { scope: 'worker' }],
+  page: async ({ labContext, baseURL }, use) => {
+    const page = await labContext.newPage()
+    try {
+      const session = await labContext.newCDPSession(page)
+      await session.send('Storage.clearDataForOrigin', { origin: baseURL, storageTypes: 'all' })
+      await session.detach()
+      await labContext.clearCookies()
+      await use(page)
+    } finally {
+      await Promise.all(labContext.pages().map((open) => open.close()))
+    }
+  },
+})
 
 // 与视觉基线同一套 GPU 后端：导演台等 WebGL 格用软件着色会卡住页面、等不到就绪（design-lab.visual.spec.mjs 同款）。
 if (process.platform === 'darwin') test.use({ launchOptions: { args: ['--use-angle=metal'] } })
@@ -16,8 +38,7 @@ const minimum = JSON.parse(fs.readFileSync(new URL('../../../electron/shared/mai
 const DIRECTOR_SCREENS = new Set(['director-3dbox', 'director-refine'])
 const requestedScreen = process.env.NOMI_DESIGN_LAB_SCREEN
 const censusOut = process.env.NOMI_ORPHAN_CENSUS_OUT
-// 基线待拍板的屏没人逐格验过，个别格连就绪旗都升不起来（例：host-config 的「点了以后再说」）：
-// 那种格记为「没量到」而不是红——红留给已拍板的屏，那里升不起旗就是真坏。
+// 只有待拍板屏的就绪超时沿用「没量到」；脚本和浏览器错误仍然抛出。
 const pending = pendingApprovalScreens()
 // 普查「修前」用：把整页 text-wrap-style 压回普通换行（只动换行方式，不碰 white-space 的 nowrap/截断），复现没有换行规则时的样子（门岗正常跑不设它）。
 const neutralize = process.env.NOMI_ORPHAN_NEUTRALIZE === '1'
@@ -28,23 +49,31 @@ for (const screen of LAB_SCREEN_IDS) {
     for (const state of readLabStates(screen)) {
       test(`状态 ${state.id} · ${state.name}`, async ({ page }) => {
         const defaultSize = DIRECTOR_SCREENS.has(screen) ? { width: 1280, height: 933 } : page.viewportSize()
-        await page.setViewportSize(defaultSize)
+        if (DIRECTOR_SCREENS.has(screen)) await page.setViewportSize(defaultSize)
         const found = []
+        await page.addInitScript(() => localStorage.setItem('nomi:locale:v1', 'zh-CN'))
+        await page.goto(`/design-lab.html?screen=${screen}&frame=1&state=${state.id}&orphan=1`)
+        if (neutralize) await page.addStyleTag({ content: '*, *::before, *::after { text-wrap-style: auto !important; }' })
         for (const locale of ['zh-CN', 'en']) {
-          await page.addInitScript((value) => localStorage.setItem('nomi:locale:v1', value), locale)
-          await page.goto(`/design-lab.html?screen=${screen}&frame=1&state=${state.id}`)
-          const ready = await expect.poll(() => page.evaluate(() => window.__designLabReady === true)).toBe(true).then(() => true, (error) => {
-            if (!pending[screen]) throw error
+          if (locale === 'en') await page.evaluate((value) => window.__designLabSetLocale(value), locale)
+          // 直接逐帧等原就绪旗，让较慢的 3D 场景也有时间完成交互。
+          const ready = await page.waitForFunction(() => window.__designLabReady === true, undefined, { timeout: 12000 }).then(() => true, (error) => {
+            if (!pending[screen] || error.name !== 'TimeoutError') throw error
             return false
           })
           test.skip(!ready, `${screen} 屏基线待拍板，这一格就绪旗没升起来：没量到`)
-          if (neutralize) await page.addStyleTag({ content: '*, *::before, *::after { text-wrap-style: auto !important; }' })
           for (const [size, label] of [[defaultSize, 'default'], [{ width: minimum.minWidth, height: minimum.minHeight }, 'min']]) {
-            await page.setViewportSize(size)
-            await page.waitForTimeout(60)
+            // 两轮都在默认宽挂载，就绪旗已等布局落定。只有切到最窄时才需要再等一次。
+            if (label === 'min') {
+              await page.setViewportSize(size)
+              await page.evaluate(async () => {
+                await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+                await document.fonts.ready
+              })
+            }
             for (const hit of await page.evaluate(probeOrphanLines, UNBALANCED_TEXT_SELECTOR)) found.push({ screen, state: state.id, locale, size: label, ...hit })
           }
-          await page.setViewportSize(defaultSize)
+          if (locale === 'zh-CN') await page.setViewportSize(defaultSize)
         }
         const violations = found.filter((hit) => !isListedOnly(hit))
         if (censusOut) fs.appendFileSync(censusOut, violations.map((hit) => JSON.stringify(hit)).join('\n') + (violations.length ? '\n' : ''))
