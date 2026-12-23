@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   TIMELINE_READ_CAPABILITY,
+  answersPreview,
   timelineOperationSchema,
   timelineEditPlanModelSchema,
   timelineEditPlanSchema,
@@ -18,7 +19,10 @@ describe("timeline.read capability contract", () => {
     expect(TIMELINE_READ_CAPABILITY.effectClass).toBe("reversible_local");
     expect(TIMELINE_READ_CAPABILITY.aliases.pi).toBe("read_timeline");
     expect(TIMELINE_READ_CAPABILITY.additionalAliases.pi).toEqual(["preview_timeline"]);
-    expect(timelineReadInputForAlias("preview_timeline", { frame: 0 })).toEqual({ operation: "preview_timeline", frame: 0 });
+    expect(timelineReadInputForAlias("preview_timeline", {})).toEqual({ operation: "preview_timeline" });
+    expect(timelineReadInputForAlias("preview_timeline", { startFrame: 0, endFrame: 9 })).toEqual({ operation: "preview_timeline", startFrame: 0, endFrame: 9 });
+    expect(() => timelineReadInputForAlias("preview_timeline", { startFrame: 0 })).toThrow("give both startFrame and endFrame, or neither");
+    expect(() => timelineReadInputForAlias("preview_timeline", { frame: 0 })).toThrow();
     expect(TIMELINE_READ_CAPABILITY.additionalAliases.method).toEqual([
       "propose_edit_plan",
     ]);
@@ -27,6 +31,13 @@ describe("timeline.read capability contract", () => {
       timelineReadInputForAlias("inspect_timeline_range", { startFrame: 12, endFrame: 24 }),
     ).toEqual({ operation: "inspect_timeline_range", startFrame: 12, endFrame: 24 });
     expect(timelineReadPiInputSchemaForAlias("read_timeline")?.safeParse({ extra: true }).success).toBe(false);
+  });
+
+  it("看成片：收到片尾的算答对，换了一截的不算", () => {
+    const answers = (asked: { startFrame?: number; endFrame?: number }, startFrame: number, endFrame: number) =>
+      answersPreview({ operation: "preview_timeline", ...asked }, { startFrame, endFrame });
+    expect([answers({}, 0, 90), answers({ startFrame: 60, endFrame: 900 }, 60, 90), answers({ startFrame: 900, endFrame: 930 }, 60, 90)]).toEqual([true, true, true]);
+    expect([answers({}, 30, 90), answers({ startFrame: 30, endFrame: 60 }, 0, 60), answers({ startFrame: 30, endFrame: 60 }, 30, 90)]).toEqual([false, false, false]);
   });
 
   it("validates a bounded plan preview without accepting unknown operation fields", () => {

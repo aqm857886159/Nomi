@@ -8,7 +8,7 @@ import i18n from '../../i18n'
 import type { TimelineState } from '../timeline/timelineTypes'
 import type { PreviewAspectRatio } from '../workbenchTypes'
 import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
-import type { ExportQuality } from './exportTypes'
+import type { ExportableManifest, ExportQuality } from './exportTypes'
 import { buildRenderManifestRequest } from './renderManifest'
 import { renderTextOverlays } from './textOverlayPng'
 import { saveTimelineMedia, TimelineMediaError, type LocalTimeline } from './timelineMedia'
@@ -42,7 +42,7 @@ export type ExportProgressStatus = 'preparing' | 'converting' | 'done'
 export function createTimelineExportManifest(options: Pick<
   ExportTimelineToMp4Options,
   'aspectRatio' | 'projectId' | 'resolution' | 'quality'
-> & { timeline: LocalTimeline }): { projectId: string; timeline: LocalTimeline; manifest: ReturnType<typeof buildRenderManifestRequest> } {
+> & { timeline: LocalTimeline }): { projectId: string; timeline: LocalTimeline; manifest: ExportableManifest } {
   const { timeline } = options
   const projectId = String(options.projectId || '').trim()
   if (!projectId) throw new Error(i18n.t('runtime.export.missingProjectId'))

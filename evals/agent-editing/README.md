@@ -10,7 +10,7 @@ node evals/agent-editing/run.mjs --dry-run
 node evals/agent-editing/run.mjs --dry-run --stage smoke --single-cap-usd .38 --stage-cap-usd .50
 ```
 
-Each trial gets a new project and copies of both registered videos and the repository narration. T02 trims the first eight seconds to three. T11 shortens the last shot before exporting so an unchanged project cannot pass. Its check counts decoded frames and inspects dimensions, duration, frame rate and audio presence. It cannot infer picture quality or audible content. Only N01 and N02 inspect the response, using targeted question and missing-file patterns.
+Each trial gets a new project and copies of both registered videos and the repository narration. T02 trims the first eight seconds to three. T11 shortens the last shot before exporting so an unchanged project cannot pass. Its check counts decoded frames and inspects dimensions, duration, frame rate and audio presence. It cannot infer picture quality or audible content. Only N01 and N02 inspect what the response answers, using targeted question and missing-file patterns. Every task fails if the response says the film was looked at while no `preview_timeline` call returned a picture.
 
 ## Reading the evidence
 

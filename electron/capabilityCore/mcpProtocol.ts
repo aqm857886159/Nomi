@@ -250,7 +250,7 @@ export function createNomiMcpServer(host: Required<McpHost>) {
       }
       return canonical
     }
-    if (toolName === 'nomi_read' && args.target === 'timeline') return presentTimelineRead(result)
+    if (toolName === 'nomi_read' && (args.target === 'timeline' || args.target === 'timeline_picture')) return presentTimelineRead(result)
     if (toolName === 'nomi_read' && args.target === 'canvas') {
       return presentCanvasRead(result)
     }

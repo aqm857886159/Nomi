@@ -8,9 +8,8 @@ import { cli, parseAcceptance } from '../perf/video-experience-bench.mjs'
 import { ffmpegRun, nowMs } from '../perf/video-experience/capabilities.mjs'
 import { productionCommand, videoManifest } from '../perf/video-experience/exportM1.mjs'
 import { fixture, writePng } from '../perf/video-experience/fixtures.mjs'
-import { sequentialRgb } from '../perf/video-experience/frameM2.mjs'
 import { decodeImageBufferToRgb, inspectStreams, measureCounterexampleAFrame, measureCounterexampleBFrame,
-  measureRgbMae, verifyPositiveAvMp4 } from '../perf/video-experience/independentOracle.mjs'
+  measureRgbMae, sequentialRgb, verifyPositiveAvMp4 } from '../perf/video-experience/independentOracle.mjs'
 
 const workbench = name => load('../../src/workbench/' + name + '.ts', import.meta.url)
 const { buildTextOverlayGraph } = load('../../electron/export/ffmpegTextOverlayGraph.ts', import.meta.url)

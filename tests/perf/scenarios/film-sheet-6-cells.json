@@ -1,0 +1,22 @@
+{
+  "id": "film-sheet-6-cells",
+  "feature": "Agent 看成片：量完每段素材，用导出那份滤镜图画 6 格并拼成一张联系表",
+  "script": "tests/perf/node-json-bench.mjs",
+  "args": [
+    "--instrument",
+    "tests/ux/timeline-frame-readback.e2e.mjs",
+    "--"
+  ],
+  "scale": "12.5 秒 1080p24 的时间轴：真录屏 3 段、真 AI 镜头 2 段、一处溶解、一处空隙；每轮换新拷贝，量素材的记忆用不上；同时逐格对真导出文件比像素",
+  "metrics": [
+    "response"
+  ],
+  "budget": 3000,
+  "p95Budget": 5000,
+  "budgetStatus": "proposed",
+  "budgetBasis": "Agent 一次读工具最多等 30 秒，量素材自己限 8 秒。短片第一次看要在几秒内回来，创作者看得到它在看，不会以为卡住。",
+  "measurement": {
+    "state": "pending",
+    "reason": "机器空下来再量五轮回填基线"
+  }
+}

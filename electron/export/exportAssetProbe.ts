@@ -21,12 +21,12 @@ import { logError } from "../logging/logger";
 import { ExportCancelledError, ExportFailedError } from "../shared/contracts/exportTypes";
 import type { NomiRenderAsset, NomiRenderManifestV1 } from "./exportManifest";
 import { resolveFfmpegPath } from "./ffmpegRunner";
-import { decodeMediaFile, MediaDecodeError, MediaProbeError, probeMediaMetadata } from "./mediaProbe";
+import { decodeMediaFile, MediaDecodeError, MediaProbeError, probeMediaMetadata, type MediaProbeMetadata } from "./mediaProbe";
 
 const PROBES_AT_ONCE = Math.min(8, os.cpus().length || 1);
 /** 一句话里最多点名几个：再多就把「为什么、怎么办」挤到看不见了。 */
 const MAX_NAMED = 5;
-const NO_PICTURE = new MediaProbeError("unsupported_media", "video asset has no picture stream");
+export const NO_PICTURE = new MediaProbeError("unsupported_media", "video asset has no picture stream");
 
 /** 给创作者看的素材名：第一次用到它的那一段在几分几秒，加文件名；按时间先后。 */
 export function namedExportAssets({ timeline, assets }: Pick<NomiRenderManifestV1, "timeline" | "assets">, broken: ReadonlyMap<string, unknown>): string {
@@ -46,15 +46,30 @@ export function namedExportAssets({ timeline, assets }: Pick<NomiRenderManifestV
   return names.length > MAX_NAMED ? desktopT("export.moreClips", { clips, count: names.length }) : clips;
 }
 
-async function checkAsset(asset: NomiRenderAsset, signal: AbortSignal | undefined): Promise<NomiRenderAsset> {
-  if (asset.kind === "image") {
-    // 15 秒没读完只说明机器或磁盘慢，不说明图坏了：放行。真读不动的，渲染有自己的没进度时限。
-    await decodeMediaFile(asset.absolutePath, "video", { lenient: true, lowPriority: true, timeoutMs: 15_000, signal })
-      .catch((error) => { if (!(error instanceof MediaDecodeError && error.timedOut)) throw error; });
-    return asset;
-  }
+/** 组件自己起不来：没看过，不是素材坏。 */
+export const probeUnavailable = (error: unknown): boolean =>
+  (error instanceof MediaProbeError && error.code === "probe_unavailable") || (error instanceof MediaDecodeError && error.stopped === "spawn_failed");
+
+/** 图片真试读一帧。15 秒没读完只说明机器或磁盘慢，不说明图坏了：放行。真读不动的，渲染有自己的没进度时限。 */
+async function tryPicture(asset: NomiRenderAsset, signal: AbortSignal | undefined): Promise<void> {
+  await decodeMediaFile(asset.absolutePath, "video", { lenient: true, lowPriority: true, timeoutMs: 15_000, signal })
+    .catch((error) => { if (!(error instanceof MediaDecodeError && error.stopped === "timeout")) throw error; });
+}
+
+/** 读一段素材，读不出就抛。导出和看成片都只从这里读。 */
+export async function probeExportAsset(asset: NomiRenderAsset, signal: AbortSignal | undefined): Promise<MediaProbeMetadata> {
+  if (asset.kind === "image") await tryPicture(asset, signal);
   const probe = await probeMediaMetadata(asset.absolutePath, { signal });
   if (asset.kind === "video" && probe.kind === "audio") throw NO_PICTURE;
+  return probe;
+}
+
+async function checkAsset(asset: NomiRenderAsset, signal: AbortSignal | undefined): Promise<NomiRenderAsset> {
+  if (asset.kind === "image") {
+    await tryPicture(asset, signal);
+    return asset;
+  }
+  const probe = await probeExportAsset(asset, signal);
   return {
     ...asset,
     hasAudio: probe.hasAudio,
@@ -84,7 +99,7 @@ export async function probeExportAssets(
   })));
   if (signal?.aborted) throw new ExportCancelledError();
   if (broken.size > 0) {
-    const unavailable = [...broken.values()].find((error) => error instanceof MediaProbeError && error.code === "probe_unavailable");
+    const unavailable = [...broken.values()].find(probeUnavailable);
     // 界面只给人话；ffprobe 这一侧的错误类与码进日志（原话只给开发态终端，见 logging/redact.ts）。
     for (const [assetId, error] of broken) {
       logError("export", "asset_probe_failed", error, { assetId, probeCode: error instanceof MediaProbeError ? error.code : "unknown" });

@@ -320,8 +320,8 @@ describe("bounded media decode", () => {
 
   it("tells running out of time apart from a file that cannot be decoded", async () => {
     const decode = (runProcess: () => Promise<never>) => decodeMediaBytes(Buffer.from("x"), "video", { ffmpegPath: "ffmpeg", runProcess });
-    await expect(decode(() => Promise.reject(new BoundedProcessError("timeout")))).rejects.toMatchObject({ timedOut: true });
-    await expect(decode(() => Promise.reject(new BoundedProcessError("spawn_failed")))).rejects.toMatchObject({ timedOut: false });
+    await expect(decode(() => Promise.reject(new BoundedProcessError("timeout")))).rejects.toMatchObject({ stopped: "timeout" });
+    await expect(decode(() => Promise.reject(new BoundedProcessError("spawn_failed")))).rejects.toMatchObject({ stopped: "spawn_failed" });
   });
 
   it("rejects a media payload that probes successfully but cannot decode a representative frame", async () => {

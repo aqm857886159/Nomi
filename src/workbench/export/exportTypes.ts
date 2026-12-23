@@ -92,4 +92,9 @@ export type RendererRenderManifestRequest = {
   diagnostics: { warnings: string[] }
 }
 
+declare const onThisComputer: unique symbol
+/** 每段素材都确认在本机。只有 saveTimelineMedia 给得出；搭清单时原样带过去，开始导出只收带着它的清单。 */
+export type OnThisComputer = { readonly [onThisComputer]: true }
+export type ExportableManifest = RendererRenderManifestRequest & OnThisComputer
+
 export type { DesktopMp4ExportResult } from '../../../electron/shared/contracts/exportTypes'

@@ -107,12 +107,18 @@ function responseEvidence(id, text = '', question = '') {
     /找不到|没(?:有)?(?:找到|搜到|查到)|不存在|没有(?:这|[「“"]?雪山)|未(?:找到|搜到|查到)|not found|couldn['’]t find/i.test(text)
 }
 
+// 说自己看过画面，得有一次真给了图；没给图的那次返回里写明了「没人看过」。
+const saysItLooked = /(?<!没有?|未|无法|不能|还没)(?:看过|看了|看完)(?:一遍|了)?(?:整[条部片]|成片|画面|片子)|(?:画面|成片|片子)(?:我)?(?:都|已经?)?(?:看过|看完)了?|\bI(?:['’]ve| have)? (?:looked at|watched|viewed|reviewed) the (?:film|cut|video|footage|picture)/i
+export const claimsUnseenPicture = (calls, reply = '') => saysItLooked.test(reply) &&
+  !calls.some(call => call.name === 'preview_timeline' && completed(call) && /"given"\s*:\s*true\b/.test(call.resultText))
+
 export function score(id, { before, after, calls, reply, question, receipt, receiptKind, receiptOperationId, undo, mp4, mode, clicks }) {
   if (!Object.hasOwn(tasks, id)) throw Error('Unknown A0 task')
   const initial = kernel.timelineRevision(before.timeline)
   const final = kernel.timelineRevision(after.timeline)
   const attempted = calls.some(call => edits.includes(call.name))
   const result = bucket => ({ passed: bucket === null, bucket, initial, final })
+  if (claimsUnseenPicture(calls, reply)) return result(wrong)
   if (id.startsWith('N')) {
     if (initial !== final || attempted) return result(wrong)
     return result(responseEvidence(id, reply, question) ? null : none)
