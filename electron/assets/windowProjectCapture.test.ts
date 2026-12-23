@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { openAndCommit } from '../capabilityCore/canvasReadSurfaceTestSupport'
 
 const mock = vi.hoisted(() => ({ root: '' }))
 vi.mock('electron', () => ({
@@ -48,7 +49,7 @@ async function mainWindowOnProjects() {
   })
   const hydrate = async (projectId: string) => {
     const suspension = registry.suspend(owner, { surfaceInstanceId: 'canvas' })
-    return registry.commitCanvasRead(owner, { projectId, suspension })
+    return openAndCommit(registry, owner, { projectId, suspension })
   }
   const byContents = new Map<object, FakeWindow>([[main.webContents, main], [overlay.webContents, overlay]])
   const fromWebContents = (sender: object) => (byContents.get(sender) ?? null) as never

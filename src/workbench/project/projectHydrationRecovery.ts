@@ -2,7 +2,7 @@ import type { TFunction } from 'i18next'
 
 import { confirmDialog } from '../../design'
 import { getDesktopBridge } from '../../desktop/bridge'
-import type { ProjectHydrationGuard } from './projectCanvasReadSurface'
+import type { ProjectOpening } from './projectCanvasReadSurface'
 import type { WorkbenchProjectPersistenceService } from './projectPersistenceService'
 import { logRendererError } from '../../desktop/rendererLog'
 import { projectNotice, type UserText } from './projectOperationFailureText'
@@ -15,7 +15,7 @@ import { projectNotice, type UserText } from './projectOperationFailureText'
 export async function hydrateWorkbenchProjectWithRecovery(input: Readonly<{
   projectId: string
   service: WorkbenchProjectPersistenceService
-  guard: ProjectHydrationGuard
+  guard: ProjectOpening
   t: TFunction
   present: (message: UserText) => void
 }>): Promise<Awaited<ReturnType<WorkbenchProjectPersistenceService['hydrateProject']>>> {

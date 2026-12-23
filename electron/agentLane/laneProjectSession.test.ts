@@ -12,6 +12,7 @@ import type { LaneWorkspaceHandle, LaneWorkspaceProjection } from '../shared/age
 import { LANE_IPC_CHANNELS } from '../shared/agentLane/laneContracts'
 import { openLaneHistory } from './laneHistory.mjs'
 import { registerAgentLaneIpc } from './laneIpc'
+import { openAndCommit } from '../capabilityCore/canvasReadSurfaceTestSupport'
 
 const ipc = vi.hoisted(() => ({ handlers: new Map<string, (...args: unknown[]) => unknown>() }))
 vi.mock('electron', () => ({ ipcMain: {
@@ -27,7 +28,7 @@ it('failed real workspace replacement retires the bound session and finishes cle
     frameRoutingId: 3, origin: 'file://', isLive: () => true })
   const identity = { projectId: 'project-a', immutableProjectUuid: 'uuid-a', projectGeneration: 1, canonicalRootPath: root, canonicalRootDigest: 'root-a' }
   const registry = createCanvasReadSurfaceRegistry({ ownerAuthority, resolveProjectIdentity: async () => identity })
-  const wire = await registry.commitCanvasRead(owner, { projectId: identity.projectId,
+  const wire = await openAndCommit(registry, owner, { projectId: identity.projectId,
     suspension: registry.suspend(owner, { surfaceInstanceId: 'fixture' }) })
   const original = registry.openProjectSession(owner, wire.binding)
   let opens = 0
@@ -82,7 +83,7 @@ it('reopens a real workspace with fresh verified authority after manifest IO rec
       frameRoutingId: 3, origin: 'file://', isLive: () => true })
     const registry = createCanvasReadSurfaceRegistry({ ownerAuthority,
       resolveProjectIdentity: async () => ensureWorkspaceProjectIdentity(root) })
-    const wire = await registry.commitCanvasRead(owner, { projectId: identity.projectId,
+    const wire = await openAndCommit(registry, owner, { projectId: identity.projectId,
       suspension: registry.suspend(owner, { surfaceInstanceId: 'fixture' }) })
     const session = registry.openProjectSession(owner, wire.binding)
     const options = { projectDir: root, fetch: globalThis.fetch, systemPrompt: 'Fixture.', tools: [],

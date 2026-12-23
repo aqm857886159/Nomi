@@ -10,6 +10,7 @@ import {
   createInternalCanvasReadVerifiedInvocationFactory,
   createRendererCanvasReadVerifiedInvocationFactory,
 } from "./verifiedCapabilityInvocation";
+import { openAndCommit } from "./canvasReadSurfaceTestSupport";
 
 const BASE_IDENTITY = {
   projectId: "project-a",
@@ -41,7 +42,7 @@ function surfaceHarness() {
     owner,
     async commit() {
       const suspension = registry.suspend(owner, { surfaceInstanceId: "surface-1" });
-      const binding = await registry.commitCanvasRead(owner, {
+      const binding = await openAndCommit(registry, owner, {
         projectId: BASE_IDENTITY.projectId,
         suspension,
       });

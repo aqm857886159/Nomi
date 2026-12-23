@@ -73,6 +73,19 @@ describe("capability apply slot in preload", () => {
     expect(replies()).toEqual([{ id: 2, ok: false, unavailable: true }]);
   });
 
+  it("marks 'that project is not open here' as a fact of its own, not something to read out of the message", async () => {
+    runtimeBridge.capability.onApply((op) => {
+      throw Object.assign(new Error(`refused ${op}`), op === "canvas.apply" ? { code: "project_binding_mismatch" } : {});
+    });
+    ipcRenderer.emit("nomi:capability:apply", {}, { id: 4, op: "canvas.apply", payload: {} });
+    ipcRenderer.emit("nomi:capability:apply", {}, { id: 5, op: "timeline.read", payload: {} });
+    await settle();
+    expect(replies()).toEqual([
+      { id: 4, ok: false, error: "refused canvas.apply", projectNotOpen: true },
+      { id: 5, ok: false, error: "refused timeline.read" },
+    ]);
+  });
+
   it("lets the newest handler take over, and an old unregister does not take the new one down", async () => {
     const offOld = runtimeBridge.capability.onApply(() => "old");
     runtimeBridge.capability.onApply(() => "new");

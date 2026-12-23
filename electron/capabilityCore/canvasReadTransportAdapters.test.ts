@@ -11,6 +11,7 @@ import { createCanvasReadSurfaceRegistry, createSurfaceOwnerAuthority } from "./
 import { createCapturedCanvasReadSnapshotRegistry } from "./canvasReadCapturedSnapshotRegistry";
 import { createCanvasReadPortResolver } from "./canvasReadPortResolver";
 import { createInternalCanvasReadVerifiedInvocationFactory } from "./verifiedCapabilityInvocation";
+import { openAndCommit } from "./canvasReadSurfaceTestSupport";
 
 const IDENTITY = {
   projectId: "project-a",
@@ -74,7 +75,7 @@ async function piHarness() {
     randomId: () => `id-${++id}`,
   });
   const suspension = registry.suspend(owner, { surfaceInstanceId: "surface-1" });
-  const binding = await registry.commitCanvasRead(owner, { projectId: IDENTITY.projectId, suspension });
+  const binding = await openAndCommit(registry, owner, { projectId: IDENTITY.projectId, suspension });
   const session = registry.openProjectSession(owner, binding.binding);
   const executor = createMainCapabilityExecutorRegistry({
     resolveCanvasReadPort: async () => ({ read: async () => structuredClone(SOURCE) }),
@@ -101,7 +102,7 @@ describe("canvas.read transport adapters", () => {
       randomId: () => `surface-${++id}`,
     });
     const suspension = registry.suspend(owner, { surfaceInstanceId: "surface-a" });
-    const binding = await registry.commitCanvasRead(owner, { projectId: IDENTITY.projectId, suspension });
+    const binding = await openAndCommit(registry, owner, { projectId: IDENTITY.projectId, suspension });
     const capturedSnapshots = createCapturedCanvasReadSnapshotRegistry({
       ownerAuthority,
       randomId: () => `captured-${++id}`,

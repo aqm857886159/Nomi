@@ -20,7 +20,7 @@ import { createMcpConnectionContext } from './mcpConnectionContext'
 import { createProductionProjectSessionRuntime } from './projectSessionRuntime'
 import { createMcpProtocol, type McpTransport } from './mcpProtocol'
 import { dispatch } from './dispatcher'
-import { createDiskGateway } from './gateway'
+import { createProjectGateway } from './gateway'
 import { MCP_CAPABILITY_RESOLVER } from './mcpCapabilityProjection'
 import { readProjectDocument } from './documentSurface'
 
@@ -203,7 +203,7 @@ describe('MCP semantic operation production-path matrix', () => {
     const fixture = await makeFixture()
     const baseContext = {
       runTask: vi.fn(),
-      makeGateway: (projectId: string) => createDiskGateway(projectId),
+      makeGateway: (projectId: string) => createProjectGateway(projectId),
       productionRuns: {},
       origin: { host: 'codex' as const },
       projectSession: { authority: fixture.runtime.authority, connection: fixture.connection },
@@ -317,7 +317,7 @@ describe('MCP semantic operation production-path matrix', () => {
     const fixture = await makeFixture([{ id: 'legacy-edge', source: 'node-b', target: 'node-a', mode: 'reference', order: 0 }])
     const client = makeClient({
       runTask: vi.fn(),
-      makeGateway: (projectId: string) => createDiskGateway(projectId),
+      makeGateway: (projectId: string) => createProjectGateway(projectId),
       productionRuns: {},
       origin: { host: 'codex' as const },
       projectSession: { authority: fixture.runtime.authority, connection: fixture.connection },
@@ -337,7 +337,7 @@ describe('MCP semantic operation production-path matrix', () => {
     const fixture = await makeFixture()
     const baseContext = {
       runTask: vi.fn(),
-      makeGateway: (projectId: string) => createDiskGateway(projectId),
+      makeGateway: (projectId: string) => createProjectGateway(projectId),
       productionRuns: {},
       origin: { host: 'codex' as const },
       projectSession: { authority: fixture.runtime.authority, connection: fixture.connection },
@@ -403,7 +403,7 @@ describe('MCP semantic operation production-path matrix', () => {
     const fixture = await makeFixture()
     const context = {
       runTask: vi.fn(),
-      makeGateway: (projectId: string) => createDiskGateway(projectId),
+      makeGateway: (projectId: string) => createProjectGateway(projectId),
       productionRuns: {},
       origin: { host: 'codex' as const },
       projectSession: { authority: fixture.runtime.authority, connection: fixture.connection },

@@ -24,6 +24,7 @@ export function createProjectSessionTestHarness(): ProjectSessionTestHarness {
     createSurfaceInstanceId: () => 'test-window',
     getSurfaceBridge: () => ({
       suspend: async () => ({ suspension: {} }),
+      readProjectForOpening: async ({ projectId }: { projectId: string }) => ({ record: { id: projectId } }),
       release: async () => ({ released: true }),
       commitCanvasRead: async ({ projectId }: { projectId: string }) => ({ binding: { binding: testProjectBinding(projectId) } }),
     } as unknown as CanvasReadSurfaceBridge),

@@ -11,7 +11,7 @@ import { WORKSPACE_MANIFEST_BUSY_ERROR_NAME } from '../shared/contracts/workspac
 
 beforeEach(() => vi.clearAllMocks())
 function handler(saveProject: () => unknown) {
-  registerProjectsIpc({ registerSyncIpc: vi.fn(), listProjects: vi.fn(), createProject: vi.fn(), readProject: vi.fn(), saveProject, deleteProject: vi.fn(), diagnoseProject: vi.fn(), recoverProject: vi.fn() })
+  registerProjectsIpc({ registerSyncIpc: vi.fn(), listProjects: vi.fn(), createProject: vi.fn(), readProject: vi.fn(), readProjectAsync: vi.fn(), saveProject, deleteProject: vi.fn(), diagnoseProject: vi.fn(), recoverProject: vi.fn() })
   return mocks.handle.mock.calls.find(([channel]) => channel === 'nomi:projects:save-async')![1]
 }
 const MATRIX = [

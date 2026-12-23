@@ -1,7 +1,7 @@
 // 方向检查 docs/plan/2026-10-07-canvas-landing-direction-check.md §3 预测 ③（特征测试清单第 4 条）：
 // 同一个**没在前台**的项目文件有两个读改写的写手，分在两个进程：
 // - 渲染进程：后台运行的结局投递（runProjectDelivery.deliverRunOutcome：读盘 → 叠结局 → 整份存回）；
-// - 主进程：headless / 混合网关的外部 MCP 写（gateway.createDiskGateway().apply：读盘 → 三方合并 → 整份存回）。
+// - 主进程：headless / 混合网关的外部 MCP 写（createProjectGateway().apply：锁内读现值 → 三方合并 → 存回）。
 // 两边各自只在**本进程内**串行，进程之间没有共享锁，也没有 revision 校验。
 //
 // 钉现状：网关先写、投递后写（投递读的是网关写之前那份）→ 外部改动被投递整份盖掉（`it.fails` = 期望两边都在，今天红）。
@@ -37,9 +37,9 @@ vi.mock('../../library/localProjectStore', () => ({
 
 // 主进程这一侧（真实网关代码，只把仓库接到同一份内存盘上）。
 vi.mock('../../../../electron/projects/repository', () => ({
-  readProject: () => structuredClone(disk.record),
-  saveProject: async (_projectId: string, record: { id: string; payload: Record<string, unknown> }) => {
-    disk.record = structuredClone(record)
+  readProjectAsync: async () => structuredClone(disk.record),
+  updateProject: async (_projectId: string, change: (current: unknown) => typeof disk.record) => {
+    disk.record = structuredClone(change(structuredClone(disk.record))) ?? disk.record
     return disk.record
   },
 }))
@@ -55,7 +55,7 @@ vi.mock('../../../desktop/bridge', () => ({
   } }),
 }))
 
-import { createDiskGateway } from '../../../../electron/capabilityCore/gateway'
+import { createProjectGateway } from '../../../../electron/capabilityCore/gateway'
 import { deliverRunOutcome, type RunProjectTarget } from './runProjectDelivery'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 
@@ -75,7 +75,7 @@ function seedDisk(): void {
 const diskNode = (id: string) => (disk.record!.payload.generationCanvas as { nodes: GenerationCanvasNode[] }).nodes.find((node) => node.id === id)
 
 async function externalPromptEdit(): Promise<void> {
-  const gateway = createDiskGateway(TARGET.projectId)
+  const gateway = createProjectGateway(TARGET.projectId)
   const base = await gateway.readDoc()
   const next = { ...base, nodes: base.nodes.map((node) => (node.id === 'b' ? { ...node, prompt: 'external prompt' } : node)) }
   await gateway.apply(next as never, base)

@@ -6,6 +6,7 @@
  */
 import { ipcRenderer } from "electron";
 import { invokeSync, taskEventSubscription } from "./ipcCall";
+import { capabilityApplyFailure } from "../shared/capabilityApplyReply";
 import type { ProductionRunListChange } from "../shared/contracts/productionRunTypes";
 import type { ComfyuiCancelResult } from "../shared/contracts/comfyuiCancelResult";
 import { LANE_IPC_CHANNELS, type LaneWorkspaceProjection } from '../shared/agentLane/laneContracts';
@@ -38,11 +39,7 @@ function bindCapabilityApplyListener(): void {
         const result = await handler(String(message?.op || ""), message?.payload);
         ipcRenderer.send("nomi:capability:apply-reply", { id, ok: true, result });
       } catch (error) {
-        ipcRenderer.send("nomi:capability:apply-reply", {
-          id,
-          ok: false,
-          error: error instanceof Error ? error.message : String(error),
-        });
+        ipcRenderer.send("nomi:capability:apply-reply", { id, ok: false, ...capabilityApplyFailure(error) });
       }
     })();
   });

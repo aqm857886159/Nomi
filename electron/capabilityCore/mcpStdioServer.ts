@@ -14,7 +14,7 @@ import { createNomiMcpServer, MCP_REQUEST_SIGNAL, type McpInvokeOptions } from '
 import { MCP_CANCELLED_IN_FLIGHT_EVENT, MCP_TRANSPORT_ERROR_EVENT } from './mcpStdioDiagnostics'
 import { pinnedMcpLocale } from './mcpInstanceBoot'
 import { getDesktopLocale, setDesktopLocale } from '../i18n'
-import { createDiskGateway } from './gateway'
+import { createProjectGateway } from './gateway'
 import { readLiveInstance, type InstanceAdvertisement } from './lockfile'
 import { runTask, fetchTaskResult } from '../runtime'
 import { applySystemProxy } from '../systemProxy'
@@ -152,13 +152,12 @@ export function createMcpStdioDirectInvoker(
       executor: canvasReadExecutionRuntime.executor,
     }).tryExecute(routedMethod, routedParams, { signal: routedOptions?.signal })
     if (canvasRead.handled) return canvasRead.result
-    const makeGateway = createDiskGateway
     // 交付②④：GUI 没开的进程内路——本进程就是 Electron（NOMI_MCP_STDIO 模式），有 nativeImage → dispatchAndEnrich
     // 里就地富化生成结果（缩略图/签名链）。收口在包装器（0a），此路与 GUI-开着的 RPC 路一样忘不了富化。
     const execute = () => dispatchFn(routedMethod, routedParams, {
       runTask,
       fetchTaskResult,
-      makeGateway,
+      makeGateway: (projectId) => createProjectGateway(projectId, routedOptions?.signal),
       productionRuns,
       origin: { host: routedProjectSession.connection.authenticatedClient },
       ...authorities,

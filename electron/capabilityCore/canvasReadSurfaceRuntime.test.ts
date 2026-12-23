@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
 import { createCanvasReadSurfaceRuntime } from './canvasReadSurfaceRuntime'
+import { openAndCommit } from './canvasReadSurfaceTestSupport'
 
 describe('Canvas read Surface runtime projection', () => {
   it('replays the current full committed identity to a late subscriber and never exposes an id-only authority', async () => {
@@ -19,7 +20,7 @@ describe('Canvas read Surface runtime projection', () => {
       origin: 'file://', isLive: () => true,
     })
     const suspension = runtime.registry.suspend(owner, { surfaceInstanceId: 'surface-1' })
-    await runtime.registry.commitCanvasRead(owner, { projectId: 'project-a', suspension })
+    await openAndCommit(runtime.registry, owner, { projectId: 'project-a', suspension })
     const late = vi.fn()
 
     const unsubscribe = runtime.subscribeCommittedProject(late)

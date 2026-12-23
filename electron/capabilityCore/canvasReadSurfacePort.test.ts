@@ -38,6 +38,7 @@ import {
   type SurfaceOwnerDescriptor,
 } from "./canvasReadSurfaceRegistry";
 import { createCanvasReadSurfacePortRuntime } from "./canvasReadSurfacePort";
+import { openAndCommit } from "./canvasReadSurfaceTestSupport";
 
 function setup() {
   const send = vi.fn();
@@ -85,7 +86,7 @@ function setup() {
     },
     async capture() {
       const suspension = registry.suspend(owner, { surfaceInstanceId: "surface-1" });
-      const binding = await registry.commitCanvasRead(owner, { projectId: "project-a", suspension });
+      const binding = await openAndCommit(registry, owner, { projectId: "project-a", suspension });
       return {
         binding,
         captured: registry.captureCanvasReadPort(owner, binding),

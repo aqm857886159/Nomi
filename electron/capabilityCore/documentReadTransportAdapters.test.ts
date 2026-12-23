@@ -4,6 +4,7 @@ import { DOCUMENT_READ_ALIASES } from "../shared/agentCapabilities/documentRead"
 import { createMainCapabilityExecutorRegistry } from "./capabilityExecutorRegistry";
 import { createCanvasReadSurfaceRegistry, createSurfaceOwnerAuthority } from "./canvasReadSurfaceRegistry";
 import { createPiDocumentReadTransportAdapter } from "./documentReadTransportAdapters";
+import { openAndCommit } from "./canvasReadSurfaceTestSupport";
 
 async function setup() {
   const ownerAuthority = createSurfaceOwnerAuthority();
@@ -23,7 +24,7 @@ async function setup() {
     randomId: () => `id-${++sequence}`,
   });
   const suspension = registry.suspend(owner, { surfaceInstanceId: "surface-a" });
-  const binding = await registry.commitCanvasRead(owner, { projectId: "project-a", suspension });
+  const binding = await openAndCommit(registry, owner, { projectId: "project-a", suspension });
   const session = registry.openProjectSession(owner, binding.binding);
   const read = vi.fn(async ({ scope }: { scope: "full" | "selection" }) => ({
     text: scope === "full" ? "full draft" : "selected text",

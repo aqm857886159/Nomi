@@ -40,6 +40,7 @@ import {
   type ProjectExecutionContext,
 } from '../project/projectCanvasReadSurface'
 import { getDocumentSessionPort } from '../project/documentSessionPort'
+import { savesEditsToProject } from '../project/workbenchProjectSession'
 import { bindDocumentWrite } from '../../../electron/shared/agentCapabilities/documentWrite'
 import {
   SurfacePortWireError,
@@ -369,6 +370,7 @@ export async function handleCapabilityApply(op: string, payload: unknown): Promi
     case 'canvas.read-doc':
       return useGenerationCanvasStore.getState().readDocumentSnapshot()
     case 'canvas.apply': {
+      if (!savesEditsToProject(projectId)) throw capabilityProjectBindingError(projectId, activeId)
       // 外部写入只改它自己改了的东西：画布写边界的统一提交口按它读到的那份（base）三方合并到此刻的画布，事实层以此刻的为准。
       if (!isCanvasDocument(data.snapshot) || !isCanvasDocument(data.base)) throw new SurfacePortWireError('capability_input_invalid')
       const restoredEdgeIds = Array.isArray(data.restoredEdgeIds) ? data.restoredEdgeIds.filter((id): id is string => typeof id === 'string') : undefined

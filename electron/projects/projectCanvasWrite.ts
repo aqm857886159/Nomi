@@ -1,22 +1,19 @@
-import pLimit from "p-limit"
-import { readProjectAsync, saveProject, type ProjectRecord } from './repository'
+import { updateProject, type ProjectRecord } from './repository'
 import { sameProjectAgentBinding, type ProjectBinding } from '../shared/projectBinding'
 
-type CanvasRecord = {
-  nodes?: Array<Record<string, unknown>>
-  [key: string]: unknown
-}
+type JsonObject = Record<string, unknown>
 
-const limits = new Map<string, ReturnType<typeof pLimit>>()
+const asObject = (value: unknown): JsonObject | null =>
+  value && typeof value === 'object' && !Array.isArray(value) ? value as JsonObject : null
 
-export async function serializeProjectCanvasWrite<T>(projectId: string, operation: () => Promise<T>): Promise<T> {
-  const limit = limits.get(projectId) ?? pLimit(1)
-  limits.set(projectId, limit)
-  try {
-    return await limit(operation)
-  } finally {
-    if (limits.get(projectId) === limit && limit.activeCount === 0 && limit.pendingCount === 0) limits.delete(projectId)
-  }
+/**
+ * 改盘上项目画布的唯一主人：拿锁内现值的画布，返回要换成的画布；返回 null = 不用改。
+ * 盘上合出来的画布不再是界面拍下的那一份，所以连它的范围戳一起去掉。
+ */
+export function withCanvasOnDisk(record: ProjectRecord, change: (canvas: JsonObject | null) => JsonObject | null): ProjectRecord | null {
+  const { generationCanvasScopeStamp: _staleStamp, ...payload } = asObject(record.payload) ?? {}
+  const canvas = change(asObject(payload.generationCanvas))
+  return canvas ? { ...record, payload: { ...payload, generationCanvas: canvas } } : null
 }
 
 function projectBindingOf(record: ProjectRecord): ProjectBinding {
@@ -28,31 +25,24 @@ function projectBindingOf(record: ProjectRecord): ProjectBinding {
   }
 }
 
+/** 没打开的项目里一个节点的结果落盘（生成结局等）。节点已经不在、项目不在 = 没写。 */
 export async function applyCanvasNodePatch(input: {
   projectId: string
   nodeId: string
   patch: Record<string, unknown>
   expectedBinding?: ProjectBinding
 }): Promise<{ applied: boolean }> {
-  return serializeProjectCanvasWrite(input.projectId, async () => {
-    const record = await readProjectAsync(input.projectId)
-    if (!record) return { applied: false }
-    if (input.expectedBinding && !sameProjectAgentBinding(input.expectedBinding, projectBindingOf(record))) {
+  let applied = false
+  await updateProject(input.projectId, (current) => {
+    if (input.expectedBinding && !sameProjectAgentBinding(input.expectedBinding, projectBindingOf(current))) {
       throw new Error('project_binding_stale')
     }
-    const payload = record.payload && typeof record.payload === 'object'
-      ? { ...(record.payload as Record<string, unknown>) }
-      : {}
-    const rawCanvas = payload.generationCanvas && typeof payload.generationCanvas === 'object'
-      ? payload.generationCanvas as CanvasRecord
-      : null
-    const nodes = Array.isArray(rawCanvas?.nodes) ? rawCanvas.nodes : []
-    const index = nodes.findIndex((node) => node && node.id === input.nodeId)
-    if (index < 0 || !rawCanvas) return { applied: false }
-    const nextNodes = nodes.map((node, candidateIndex) => candidateIndex === index ? { ...node, ...input.patch } : node)
-    payload.generationCanvas = { ...rawCanvas, nodes: nextNodes }
-    delete payload.generationCanvasScopeStamp
-    await saveProject(input.projectId, { ...record, payload })
-    return { applied: true }
+    return withCanvasOnDisk(current, (canvas) => {
+      const nodes = Array.isArray(canvas?.nodes) ? canvas.nodes as Array<JsonObject | null> : []
+      if (!nodes.some((node) => node?.id === input.nodeId)) return null
+      applied = true
+      return { ...canvas, nodes: nodes.map((node) => (node?.id === input.nodeId ? { ...node, ...input.patch } : node)) }
+    })
   })
+  return { applied }
 }

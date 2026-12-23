@@ -1,4 +1,5 @@
 import i18n from '../../i18n'
+import { PROJECT_NOT_OPEN_IN_WINDOW_CODE } from '../../../electron/shared/capabilityApplyReply'
 
 /**
  * MCP 能力路由的**项目身份**边界（单一定义处）。
@@ -15,10 +16,11 @@ import i18n from '../../i18n'
  *   （素材库、导出作业登记）。项目开不开着都能答，所以直接用 lease 的 projectId，
  *   与 GUI 当前打开哪个项目**完全无关**。
  *
- * · **实时面**（`timeline.read` / `timeline.write`）——真相在**打开的那个项目**的渲染层 store 里
- *   （未落盘的编辑、撤销栈、revision）。对别的项目执行只能改到一份陈旧的盘上副本，同时把人正在
+ * · **实时面**（`timeline.*` / `canvas.read-doc` / `canvas.apply`）——真相在**打开的那个项目**的渲染层
+ *   store 里（未落盘的编辑、撤销栈、revision）。对别的项目执行只能改到一份陈旧的盘上副本，同时把人正在
  *   编辑的那份甩开——比报错更糟。所以一律拒（**没打开任何项目也算不匹配**），但错误必须
  *   **点名两个项目 + 给下一步**，不是没有下一步的 `project_scope_required`。
+ *   画布这两个被拒之后由主进程接着办：它据此改走盘，或等打开 / 离开结束再判（electron/capabilityCore/projectOutsideAccess）。
  *
  * `document.write` / `layout.*` 不在这两个名单里：它们不读「当前项目」，读的是 activeDocumentId /
  * editingPanelLayout，跟本次根因不同族，继续走 capabilityApplyHandler 里那道通用的「目标≠活动 → 拒」。
@@ -31,6 +33,8 @@ export const MCP_PROJECT_ADDRESSABLE_CAPABILITY_OPS: ReadonlySet<string> = new S
 export const MCP_REALTIME_SURFACE_CAPABILITY_OPS: ReadonlySet<string> = new Set([
   'timeline.read',
   'timeline.write',
+  'canvas.read-doc',
+  'canvas.apply',
 ])
 
 /** 点名 lease 绑的项目、现在打开的项目和下一步——不是裸 `project_scope_required`。 */
@@ -39,7 +43,7 @@ export function capabilityProjectBindingError(leaseProjectId: string, openProjec
     leaseProject: leaseProjectId,
     openProject: openProjectId || i18n.t('runtime.capability.noProjectOpen'),
   })) as Error & { code?: string }
-  error.code = 'project_binding_mismatch'
+  error.code = PROJECT_NOT_OPEN_IN_WINDOW_CODE
   return error
 }
 

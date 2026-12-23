@@ -262,6 +262,13 @@ export type CapturedCanvasReadSnapshotHandleWire = Readonly<{
 
 export type CanvasReadSurfaceBridge = Readonly<{
   suspend(input: Readonly<{ surfaceInstanceId: string }>): Promise<Readonly<{ suspension: SurfaceSuspensionWire }>>;
+  /** 打开项目唯一的读盘口；`record` 是盘上原样的项目记录，没有这个项目时是 null。 */
+  readProjectForOpening(
+    input: Readonly<{
+      projectId: string;
+      suspension: SurfaceSuspensionWire;
+    }>,
+  ): Promise<Readonly<{ record: unknown }>>;
   commitCanvasRead(
     input: Readonly<{
       projectId: string;

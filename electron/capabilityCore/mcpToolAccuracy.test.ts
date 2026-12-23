@@ -35,7 +35,7 @@ import { createMcpConnectionContext } from './mcpConnectionContext'
 import { createProductionProjectSessionRuntime } from './projectSessionRuntime'
 import { createMcpProtocol, type McpTransport } from './mcpProtocol'
 import { dispatch } from './dispatcher'
-import { createDiskGateway } from './gateway'
+import { createProjectGateway } from './gateway'
 import { MCP_TOOL_RESOLVER } from './mcpToolCatalog'
 import { validateToolArguments } from './mcpProtocol'
 
@@ -246,7 +246,7 @@ async function measure(): Promise<Measurement & { controlFirstCallHits: number }
   const fixture = await makeFixture()
   const client = makeClient({
     runTask: vi.fn(),
-    makeGateway: (projectId: string) => createDiskGateway(projectId),
+    makeGateway: (projectId: string) => createProjectGateway(projectId),
     productionRuns: {},
     origin: { host: 'codex' as const },
     projectSession: { authority: fixture.runtime.authority, connection: fixture.connection },
@@ -319,7 +319,7 @@ describe('R30 · MCP profile 的一次写对率与回合成功率', () => {
     const fixture = await makeFixture()
     const client = makeClient({
       runTask: vi.fn(),
-      makeGateway: (projectId: string) => createDiskGateway(projectId),
+      makeGateway: (projectId: string) => createProjectGateway(projectId),
       productionRuns: {},
       origin: { host: 'codex' as const },
       projectSession: { authority: fixture.runtime.authority, connection: fixture.connection },

@@ -45,8 +45,7 @@ let mockedDocumentsRoot = "";
 let mockedUserDataRoot = "";
 let server: RpcServerHandle | null = null;
 let token = "";
-let openProjectId = "";
-// 模拟渲染层在线 + 付费确认应答（测 hybrid 网关：窗口活着但项目没在前台）。
+// 模拟渲染层在线 + 付费确认应答（窗口活着，但登记里没有打开的项目）。
 let rendererUp = false;
 let spendReply: { confirmed?: boolean } = { confirmed: true };
 let planReply: { confirmed?: boolean } = { confirmed: true };
@@ -71,8 +70,8 @@ vi.mock("./rendererBridge", () => ({
     if (op === "asset.read") return { assets: [] };
     // 确认卡等的是人，必须走 requestRendererDecision——走到这里就是把墙钟期限放回了审批路径。
     if (op === "spend.confirm" || op === "plan.confirm") throw new Error(`确认卡不得走带超时的桥: ${op}`);
-    // hybrid 网关读写应走盘,绝不该把 canvas.* 转给渲染层——命中即测试失败。
-    throw new Error(`hybrid 不应调用渲染层 op: ${op}`);
+    // 项目没打开时读写应走盘,绝不该把 canvas.* 转给渲染层——命中即测试失败。
+    throw new Error(`没打开的项目不应调用渲染层 op: ${op}`);
   },
   // 2026-09-11：等真人作答的那条没有 timeoutMs 参数，活性靠「渲染层还在不在」。
   requestRendererDecision: async (op: string) => {
@@ -161,7 +160,6 @@ async function leasedCanvasWriteFixture(projectId: string, randomSecret: string,
       lastRunTaskReq = req.request as { extras?: Record<string, unknown> };
       return { id: "t", status: "succeeded", assets: [] };
     },
-    isProjectOpen: (id) => Boolean(openProjectId) && id === openProjectId,
     projectSessionAuthority: {
       verifyLease: vi.fn(async () => ({
         projectId,
@@ -183,7 +181,6 @@ beforeEach(async () => {
   mockedDocumentsRoot = makeTempDir("nomi-rpc-documents-");
   mockedUserDataRoot = makeTempDir("nomi-rpc-user-data-");
   vi.stubEnv("NOMI_PROJECTS_DIR", undefined);
-  openProjectId = "";
   rendererUp = false;
   spendReply = { confirmed: true };
   planReply = { confirmed: true };
@@ -196,7 +193,6 @@ beforeEach(async () => {
       lastRunTaskReq = req.request as { extras?: Record<string, unknown> };
       return { id: "t", status: "succeeded", assets: [{ type: "image", url: "nomi-local://x" }] };
     },
-    isProjectOpen: (id) => Boolean(openProjectId) && id === openProjectId,
   });
 });
 
@@ -253,7 +249,6 @@ describe("capabilityCore/rpcServer", () => {
       randomSecret: () => "DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD",
     });
     rendererUp = true;
-    openProjectId = binding.projectId;
     const verifyLease = vi.fn(async (_handle: string, { scope }: { scope: string }) => {
       if (scope === "export:read" || scope === "timeline:write") throw Object.assign(new Error("scope is insufficient"), {code: "project_scope_changed"})
       return {
@@ -265,7 +260,6 @@ describe("capabilityCore/rpcServer", () => {
     });
     server = await startRpcServer({
       runTask: async () => ({ id: "t", status: "succeeded", assets: [] }),
-      isProjectOpen: (id) => id === binding.projectId,
       projectSessionAuthority: {
         verifyLease,
       } as never,
@@ -713,12 +707,9 @@ describe("capabilityCore/rpcServer", () => {
     expect(rendererOps).toEqual([]);
   });
 
-  it("A 模式无渲染层（测试环境）：改打开中的项目 → 降级磁盘网关，照常落盘（不再硬 409）", async () => {
-    // 新路由：app 开着 + 项目打开 → 本应走渲染层网关实时应用；测试环境无渲染层可达，
-    // 降级到磁盘网关直写盘（isRendererAvailable=false）。证明不再有「打开即拒绝」的死路。
-    const created = await rpc("project.create", { name: "打开中的项目" });
+  it("没有窗口打开这个项目 → 直接落盘", async () => {
+    const created = await rpc("project.create", { name: "没打开的项目" });
     const projectId = (created.body.result as { id: string }).id;
-    openProjectId = projectId;
     const fixture = await leasedCanvasWriteFixture(projectId, "EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE");
     const added = await rpc(
       "canvas.write",
@@ -742,13 +733,12 @@ describe("capabilityCore/rpcServer", () => {
     expect(generationCanvas?.nodes).toHaveLength(1);
   });
 
-  it("retired generate route → 不因 hybrid 窗口状态绕过语义生成入口", async () => {
+  it("retired generate route → 不因窗口活着绕过语义生成入口", async () => {
     // `generate` 已从 dispatcher retirement；窗口状态和网关选择不能把它复活成旧付费路径。
     rendererUp = true;
     spendReply = { confirmed: true };
     const created = await rpc("project.create", { name: "后台项目" });
     const projectId = (created.body.result as { id: string }).id;
-    // 不设 openProjectId → 目标项目不在前台，命中 hybrid 条件。
     const gen = await rpc("generate", { projectId, intent: "image", prompt: "robot", vendor: "v", modelKey: "m" });
     expect(gen.status).toBe(404);
     expect(gen.body).toMatchObject({ ok: false, error: "未知方法: generate" });
@@ -776,7 +766,6 @@ describe("capabilityCore/rpcServer", () => {
   it("安全：塞 spendConfirmed 也不顺手预批方案门(confirmPlan 仍要真人)", async () => {
     // 防「一个 flag 顺走一串权限」：这个自报位已被删，方案门必须照旧问真人。
     rendererUp = true;
-    openProjectId = "";
     const created = await rpc("project.create", { name: "预批范围" });
     const projectId = (created.body.result as { id: string }).id;
     const fixture = await leasedCanvasWriteFixture(projectId, "FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF");
@@ -797,7 +786,7 @@ describe("capabilityCore/rpcServer", () => {
       fixture.connection,
     );
     expect(added.body.ok).toBe(true);
-    // hybrid 网关的 confirmPlan 仍走渲染层问真人。
+    // 项目没打开，confirmPlan 仍走渲染层问真人。
     expect(rendererOps).toContain("plan.confirm");
   });
 

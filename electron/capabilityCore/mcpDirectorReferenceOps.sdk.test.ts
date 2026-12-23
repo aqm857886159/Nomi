@@ -57,7 +57,6 @@ beforeEach(async () => {
   rendererCalls = []
   rpc = await startRpcServer({
     runTask: async () => { throw new Error('这条用例不花钱') },
-    isProjectOpen: (id) => id === PROJECT_ID,
     projectSessionAuthority: {
       verifyLease: vi.fn(async () => ({
         projectId: PROJECT_ID,

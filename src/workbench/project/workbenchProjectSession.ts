@@ -110,6 +110,15 @@ export function clearActiveWorkbenchProjectSaveTarget(projectId?: string): void 
 }
 
 /**
+ * 此刻往这个项目的画布 / 文稿里写，写进去有没有人存。刚打开还没接手完、正在离开的那一小段都没有：
+ * 那时写进 store 的东西不会到盘上，外部的写必须被如实拒掉（主进程等登记变了再决定走哪条路）。
+ */
+export function savesEditsToProject(projectId: string): boolean {
+  const target = activeWorkbenchProjectSaveTarget
+  return target?.projectId === projectId && target.canPersist()
+}
+
+/**
  * Wait for the single active project save owner to be installed.  Hydration
  * publishes the project before React's persistence effect binds its target;
  * canonical MCP writes may therefore reach the renderer in that short window.
@@ -117,8 +126,7 @@ export function clearActiveWorkbenchProjectSaveTarget(projectId?: string): void 
  * creating a second writer or relying on a runner sleep.
  */
 export function waitForActiveWorkbenchProjectSaveTarget(projectId: string): boolean | Promise<boolean> {
-  const current = activeWorkbenchProjectSaveTarget
-  if (current?.projectId === projectId && current.canPersist()) return true
+  if (savesEditsToProject(projectId)) return true
   return new Promise((resolve) => {
     let settled = false
     const finish = (ready: boolean): void => {

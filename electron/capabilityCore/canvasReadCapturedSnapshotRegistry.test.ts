@@ -7,6 +7,7 @@ import {
   type SurfacePortBinding,
 } from './canvasReadSurfaceRegistry'
 import { createCapturedCanvasReadSnapshotRegistry } from './canvasReadCapturedSnapshotRegistry'
+import { openAndCommit } from './canvasReadSurfaceTestSupport'
 
 const IDENTITY = Object.freeze({
   projectId: 'project-a',
@@ -60,7 +61,7 @@ async function setup(options: Readonly<{
     randomId: () => `surface-${++id}`,
   })
   const suspension = surface.suspend(owner, { surfaceInstanceId: 'surface-a' })
-  const binding = await surface.commitCanvasRead(owner, { projectId: IDENTITY.projectId, suspension })
+  const binding = await openAndCommit(surface, owner, { projectId: IDENTITY.projectId, suspension })
   const selection = surface.getCommittedProjectSelection()!
   const snapshots = createCapturedCanvasReadSnapshotRegistry({
     ownerAuthority,
@@ -226,7 +227,7 @@ describe('main-sealed captured canvas snapshot registry', () => {
       randomId: () => 'second-surface',
     })
     const suspension = secondSurface.suspend(secondOwner, { surfaceInstanceId: 'surface-b' })
-    const binding: SurfacePortBinding = await secondSurface.commitCanvasRead(secondOwner, {
+    const binding: SurfacePortBinding = await openAndCommit(secondSurface, secondOwner, {
       projectId: 'project-b',
       suspension,
     })

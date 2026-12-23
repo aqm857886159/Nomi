@@ -46,8 +46,8 @@ const readIntegrationSession = (sessions: IntegrationSessionService, sessionId: 
   (typeof sessionId === 'string' && sessionId.trim() ? sessions.get(sessionId, owner) : sessions.list(owner))
 
 /**
- * makeGateway：按 projectId 解析该用哪个网关——A 模式（app 开着且该项目正打开）→ 渲染层网关（实时）；
- * 否则 → 磁盘网关（直写盘）。rpcServer 据 isProjectOpen + 渲染层可达性提供；headless host 恒磁盘网关。
+ * makeGateway：这个项目的网关（gateway.createProjectGateway）。走窗口还是走盘由它在每次读写那一刻判，
+ * 调用方只负责把请求的取消信号绑进去。
  */
 export type DispatchContext = {
   signal?: AbortSignal

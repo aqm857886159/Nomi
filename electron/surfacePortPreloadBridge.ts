@@ -265,6 +265,11 @@ export function createCanvasReadSurfacePreloadBridge(
         ),
       );
     },
+    async readProjectForOpening(input) {
+      return unwrapSurfacePortIpcResponse<{ record: unknown }>(
+        await invoke("nomi:surface:readProjectForOpening", input),
+      );
+    },
     async commitCanvasRead(input) {
       return freezeBindingReply(
         unwrapSurfacePortIpcResponse<{ binding: SurfacePortBindingWire }>(

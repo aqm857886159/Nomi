@@ -15,6 +15,7 @@ import { LANE_RECEIPT_AUTHORITY_NOTE } from '../shared/agentLane/laneReceiptAuth
 import { openLane } from './laneHost.mjs'
 import { bindLaneProjectSession } from './laneProjectSession'
 import { createHttpFixture } from '../../tests/agent-runtime/httpFixture.mjs'
+import { openAndCommit } from '../capabilityCore/canvasReadSurfaceTestSupport'
 
 // Replace only the GUI's global registry with an actual temporary Surface registry.
 // Verified invocation factories, capability executor, lane, approvals and G5 service stay real.
@@ -56,7 +57,7 @@ async function fixture(
   const registry = createCanvasReadSurfaceRegistry({ ownerAuthority, resolveProjectIdentity: async () => ({ ...binding,
     canonicalRootPath: root, canonicalRootDigest: 'fixture-root-digest' }) })
   const suspended = registry.suspend(owner, { surfaceInstanceId: 'fixture-surface' })
-  const committed = await registry.commitCanvasRead(owner, { projectId: binding.projectId, suspension: suspended })
+  const committed = await openAndCommit(registry, owner, { projectId: binding.projectId, suspension: suspended })
   const session = registry.openProjectSession(owner, committed.binding)
   desktopRuntime.registry = registry
   const order: string[] = []

@@ -9,7 +9,7 @@ vi.mock('../../desktop/rendererLog', () => ({ logRendererWarn: vi.fn(), logRende
 import { getDesktopBridge } from '../../desktop/bridge'
 import type { DesktopBridge } from '../../desktop/bridge'
 import { quarantineOfRecord } from './projectNormalize'
-import { readLocalProjectAsync, renameLocalProject, saveProjectRecord, takeQuarantineNotice } from './projectRepository'
+import { openLocalProject, readLocalProjectAsync, renameLocalProject, saveProjectRecord, takeQuarantineNotice } from './projectRepository'
 import { createDefaultWorkbenchProjectPayload } from './projectRecordSchema'
 import { quarantineWriteResult } from '../../../electron/projects/projectQuarantine'
 
@@ -114,6 +114,32 @@ describe('saving with one unsavable item', () => {
     expect(takeQuarantineNotice(projectId)).toEqual([])
     await saveProjectRecord(projectId, bad('v2'))
     expect(takeQuarantineNotice(projectId).map(n => n.origin)).toEqual(['save'])
+  })
+})
+
+describe('opening reads the disk only through the registered opening', () => {
+  it('normalizes and quarantines what that read returned', async () => {
+    fs.writeFileSync(file(), JSON.stringify(record(withDesigns([design('good', 'G', 'G'), design('bad', 'B', 'OLD-BAD', { status: 'x' })]))))
+    installBridge()
+    const readProject = vi.fn(async () => ({ record: readDisk() }))
+    const opened = await openLocalProject(projectId, { readProject })
+    expect(readProject).toHaveBeenCalledExactlyOnceWith(projectId)
+    expect(opened?.payload.storyboardDesignsByDocumentId?.[documentId]?.map(item => item.id)).toEqual(['good'])
+    expect(qbodies().some(b => b.includes('OLD-BAD'))).toBe(true)
+  })
+
+  it('an opening that was never registered with main cannot reach the file by another way', async () => {
+    fs.writeFileSync(file(), JSON.stringify(record(base)))
+    installBridge()
+    await expect(openLocalProject(projectId, { readProject: async () => null })).rejects.toMatchObject({ code: 'surface_port_unavailable' })
+    const { projects } = vi.mocked(getDesktopBridge)()!
+    expect(projects.read).not.toHaveBeenCalled()
+    expect(projects.readAsync).not.toHaveBeenCalled()
+  })
+
+  it('a project that is not there opens as nothing', async () => {
+    installBridge()
+    await expect(openLocalProject(projectId, { readProject: async () => ({ record: null }) })).resolves.toBeNull()
   })
 })
 

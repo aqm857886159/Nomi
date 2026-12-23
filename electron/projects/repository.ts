@@ -35,12 +35,14 @@ import {
   deleteWorkspaceProject,
   diagnoseWorkspaceProject,
   drainWorkspacePersistenceWrites,
+  enqueueProjectWrite,
   listWorkspaceProjects,
   readWorkspaceProject,
   readWorkspaceProjectAsync,
   recoverWorkspaceProject,
   resolveWorkspaceProjectDir,
   saveWorkspaceProject,
+  updateWorkspaceProject,
 } from "../workspace/workspaceRepository";
 
 export type ProjectRecord = {
@@ -286,12 +288,38 @@ export async function saveProject(projectId: string, input: unknown): Promise<Pr
   }
 
   if (input && typeof input === "object" && "expectedBinding" in input) throw new Error("project_binding_stale");
-  const projectDir = legacyProjectDirById(id);
-  if (!projectDir) throw new Error("Cannot save unknown workspace project");
-  const record = normalizeProjectRecord({ ...(input as JsonRecord), id });
+  return enqueueProjectWrite(id, getWorkspaceRepositoryDeps(), async () => {
+    const projectDir = legacyProjectDirById(id);
+    if (!projectDir) throw new Error("Cannot save unknown workspace project");
+    return writeUnregisteredProject(projectDir, { ...(input as JsonRecord), id });
+  });
+}
+
+async function writeUnregisteredProject(projectDir: string, input: JsonRecord): Promise<ProjectRecord> {
+  const record = normalizeProjectRecord(input);
   ensureProjectFolders(projectDir);
   await writeJsonFileAtomicAsync(path.join(projectDir, PROJECT_FILE), record);
   return record;
+}
+
+/**
+ * 在盘上现值的基础上改项目（锁内读、锁内写）。`change` 必须同步：拿到现值，返回要写的记录；返回 null = 不用改。
+ * 从调用到排进写盘队列之间没有 await。项目不在返回 null。
+ */
+export async function updateProject(
+  projectId: string,
+  change: (current: ProjectRecord) => ProjectRecord | null,
+): Promise<ProjectRecord | null> {
+  const id = String(projectId || "").trim();
+  const deps = getWorkspaceRepositoryDeps();
+  if (findRecentWorkspace(deps.settingsRoot, id)) return updateWorkspaceProject(id, change, deps);
+  return enqueueProjectWrite(id, deps, async () => {
+    const projectDir = legacyProjectDirById(id);
+    if (!projectDir) return null;
+    const current = normalizeProjectRecord((await readJsonFileAsync(path.join(projectDir, PROJECT_FILE), { retrySharingViolation: true })) as ProjectRecord);
+    const next = change(current);
+    return next === null ? current : writeUnregisteredProject(projectDir, { ...next, id });
+  });
 }
 
 /**

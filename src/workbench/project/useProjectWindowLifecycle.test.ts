@@ -28,6 +28,40 @@ beforeEach(() => { vi.clearAllMocks(); deps.confirm.mockResolvedValue(true); vi.
 afterEach(() => { for (const cleanup of deps.cleanups.splice(0)) cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals() })
 const reloadKey = () => window.dispatchEvent(Object.assign(new Event('keydown', { cancelable: true }), { key: 'F5' }))
 
+const fakeEpoch = () => ({
+  signal: new AbortController().signal, assertCurrent: vi.fn(), waitUntilSuspended: vi.fn(), readProject: vi.fn(),
+  commitCanvasRead: vi.fn(), release: vi.fn(), releaseUnlessCommitted: vi.fn(),
+})
+
+describe('switching straight from one open project to another', () => {
+  it('finishes saving the outgoing project before main hears it has left the window', async () => {
+    const order: string[] = []
+    deps.save.mockImplementationOnce(async () => { order.push('saved') })
+    const unbind = vi.fn(async () => { order.push('unbound') })
+    const beginHydration = vi.fn(() => { order.push('left'); return fakeEpoch() })
+    await suspendProjectSession({ beginHydration }, () => true, unbind)
+    expect(order).toEqual(['saved', 'unbound', 'left'])
+  })
+
+  it('still opens the next project when the outgoing save fails (the save itself reports it)', async () => {
+    const beginHydration = vi.fn(fakeEpoch)
+    await suspendProjectSession({ beginHydration }, () => true, async () => { throw new Error('disk full') })
+    expect(beginHydration).toHaveBeenCalledOnce()
+  })
+
+  it('does not take the window back from a newer opening that began while it was saving', async () => {
+    const beginHydration = vi.fn(fakeEpoch)
+    await expect(suspendProjectSession({ beginHydration }, () => false, async () => {})).rejects.toThrow()
+    expect(beginHydration).not.toHaveBeenCalled()
+  })
+
+  it('takes the window at once when nothing is open', () => {
+    const beginHydration = vi.fn(fakeEpoch)
+    void suspendProjectSession({ beginHydration }, () => true, null)
+    expect(beginHydration).toHaveBeenCalledOnce()
+  })
+})
+
 describe('pending conversation deletes at project and window boundaries', () => {
   function stageDelete() {
     const deleteLane = vi.fn(async (_name: string) => ({ ok: true as const }))
@@ -47,10 +81,7 @@ describe('pending conversation deletes at project and window boundaries', () => 
 
   it('flushes before direct project hydration can revoke the old lane', async () => {
     const remove = stageDelete()
-    const beginHydration = vi.fn(() => ({
-      signal: new AbortController().signal, assertCurrent: vi.fn(), waitUntilSuspended: vi.fn(),
-      commitCanvasRead: vi.fn(), release: vi.fn(),
-    }))
+    const beginHydration = vi.fn(fakeEpoch)
     const leaving = suspendProjectSession({ beginHydration }, () => true)
     expect(remove).toHaveBeenCalledExactlyOnceWith('old')
     expect(beginHydration).not.toHaveBeenCalled()

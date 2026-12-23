@@ -10,7 +10,7 @@ import path from 'node:path'
 import { app, session } from 'electron'
 
 import { dispatch } from './dispatcher'
-import { createDiskGateway } from './gateway'
+import { createProjectGateway } from './gateway'
 import { ensureBuiltinModelSeeds } from '../catalog/catalogStore'
 import { logWarn } from '../logging/logger'
 import { runTask, fetchTaskResult } from '../runtime'
@@ -100,12 +100,12 @@ async function run(): Promise<number> {
   // The one-shot host has only a local bearer. It cannot invent an MCP
   // principal/session or accept a bare projectId for project-session routes.
   assertLocalBearerProjectSessionRoute(method)
-  // headless 永远是工程文件的唯一写者（app 关着时 CLI 才 spawn 它），无运行中渲染层 → 恒磁盘网关。
+  // 这个进程没有窗口：登记永远是空的，网关每次都走盘。
   try {
     const result = await dispatch(method, params, {
       runTask,
       fetchTaskResult,
-      makeGateway: createDiskGateway,
+      makeGateway: (projectId) => createProjectGateway(projectId),
       productionRuns,
       origin: { host: 'external' },
     })

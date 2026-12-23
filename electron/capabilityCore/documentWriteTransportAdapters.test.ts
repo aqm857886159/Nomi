@@ -5,6 +5,7 @@ import { createMainCapabilityExecutorRegistry } from "./capabilityExecutorRegist
 import { createCanvasReadSurfaceRegistry, createSurfaceOwnerAuthority } from "./canvasReadSurfaceRegistry";
 import { createPiDocumentWriteTransportAdapter } from "./documentWriteTransportAdapters";
 import { MODEL_TOOL_WRITE_TIMEOUT_MS_VALUE } from "../shared/agentCapabilities/verbDeclaration";
+import { openAndCommit } from "./canvasReadSurfaceTestSupport";
 
 async function setup(write = vi.fn(async (_input: unknown) => ({ applied: true, revision: 2, contentHash: "fnv1a-next" }))) {
   const ownerAuthority = createSurfaceOwnerAuthority();
@@ -24,7 +25,7 @@ async function setup(write = vi.fn(async (_input: unknown) => ({ applied: true, 
     randomId: () => `id-${++sequence}`,
   });
   const suspension = registry.suspend(owner, { surfaceInstanceId: "surface-a" });
-  const binding = await registry.commitCanvasRead(owner, { projectId: "project-a", suspension });
+  const binding = await openAndCommit(registry, owner, { projectId: "project-a", suspension });
   const session = registry.openProjectSession(owner, binding.binding);
   const executor = createMainCapabilityExecutorRegistry({
     resolveCanvasReadPort: async () => ({ read: async () => ({}) }),

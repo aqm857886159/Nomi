@@ -23,6 +23,7 @@ import { createCanvasReadSurfaceRegistry, createSurfaceOwnerAuthority, type Canv
 import { createMainCapabilityExecutorRegistry } from "./capabilityExecutorRegistry";
 import { createProjectAgentProposalReceiptService } from "./projectAgentProposalReceiptStore";
 import { resolveVerifiedCapabilityExecutionTarget } from "./verifiedCapabilityInvocation";
+import { openAndCommit } from "./canvasReadSurfaceTestSupport";
 
 // Give the desktop lane a real registry scoped to this test's project.
 const desktop = vi.hoisted(() => ({ registry: undefined as CanvasReadSurfaceRegistry | undefined }));
@@ -85,7 +86,7 @@ async function writeSelection(captured: ReturnType<typeof captureResidentSendCon
     resolveProjectIdentity: async () => ({ ...binding, canonicalRootPath: projectRoot, canonicalRootDigest: "root" }),
   });
   const suspension = registry.suspend(owner, { surfaceInstanceId: "surface" });
-  const committed = await registry.commitCanvasRead(owner, { projectId: binding.projectId, suspension });
+  const committed = await openAndCommit(registry, owner, { projectId: binding.projectId, suspension });
   const session = registry.openProjectSession(owner, committed.binding);
   desktop.registry = registry;
 

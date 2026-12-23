@@ -143,6 +143,22 @@ export type CanvasReadSurfaceRegistry = Readonly<{
   captureProjectSessionPort(session: ProjectSurfaceSession): CapturedCanvasReadPort;
   revokeProjectSession(session: ProjectSurfaceSession): void;
   suspend(owner: SurfaceOwnerEvidence, input: Readonly<{ surfaceInstanceId: string }>): SurfaceSuspension;
+  /**
+   * 「为了打开而读盘」的唯一入口：先登记这次交接打开的是哪个项目，再读盘——没登记就读不到盘。
+   * 读到 null 或读盘失败 = 这次没打开成，登记随之作废；读成的登记留到 commit、交还或被下一次打开顶掉。
+   */
+  readForOpening<T>(
+    owner: SurfaceOwnerEvidence,
+    input: Readonly<{ projectId: string; suspension: SurfaceSuspension }>,
+    read: () => Promise<T | null>,
+  ): Promise<T | null>;
+  /** 外部写盘前问的那一句：这个项目此刻开着、正在打开，还是没在窗口里。 */
+  projectPresence(projectId: string): ProjectPresence;
+  /** 此刻的登记版本；登记每变一次就加一。配合 waitForLifecycleChange 用，漏不掉中间那次变化。 */
+  lifecycleVersion(): number;
+  /** 等到登记版本不再是 `since`；`signal` 中止就提前返回（由调用方决定中止意味着什么）。 */
+  waitForLifecycleChange(since: number, signal: AbortSignal): Promise<void>;
+  /** 提交的必须正是 readForOpening 登记过的那个项目。 */
   commitCanvasRead(
     owner: SurfaceOwnerEvidence,
     input: Readonly<{ projectId: string; suspension: SurfaceSuspension }>,
@@ -159,6 +175,8 @@ export type CanvasReadSurfaceRegistry = Readonly<{
   getCommittedProjectSelection(): CommittedSurfaceProjectSelection | null;
 }>;
 
+export type ProjectPresence = "open" | "opening" | "closed";
+
 type LifecycleState = {
   epoch: number;
   owner: SurfaceOwnerEvidence;
@@ -166,6 +184,8 @@ type LifecycleState = {
   surfaceInstanceId: string;
   suspension: SurfaceSuspension;
   status: "suspended" | "committing" | "committed";
+  /** 这次交接正在打开的项目；readForOpening 每读一次登记一份，读不成就清掉自己那份。 */
+  opening: Readonly<{ projectId: string }> | null;
   binding: SurfacePortBinding | null;
   selection: CommittedSurfaceProjectSelection | null;
 };
@@ -276,12 +296,23 @@ export function createCanvasReadSurfaceRegistry(
   let epoch = 0;
   let portRevision = 0;
 
+  let lifecycleVersion = 0;
+  const lifecycleWaiters = new Set<() => void>();
+
   const publishSelection = (selection: CommittedSurfaceProjectSelection | null): void => {
     input.onCommittedProjectChanged?.(selection);
   };
 
+  const announceLifecycleChange = (): void => {
+    lifecycleVersion += 1;
+    const waiting = [...lifecycleWaiters];
+    lifecycleWaiters.clear();
+    for (const wake of waiting) wake();
+  };
+
   const clearCurrent = (): void => {
     current = null;
+    announceLifecycleChange();
     const previous = activeSession;
     activeSession = null;
     previous?.controller.abort();
@@ -422,11 +453,63 @@ export function createCanvasReadSurfaceRegistry(
         surfaceInstanceId,
         suspension,
         status: "suspended",
+        opening: null,
         binding: null,
         selection: null,
       };
+      announceLifecycleChange();
       publishSelection(null);
       return suspension;
+    },
+
+    async readForOpening(owner, request, read) {
+      // 登记与 read() 的第一步在同一拍里：外部写要么已经排在这次读的前面，要么看得见「正在打开」。
+      const state = requireCurrentOwner(owner);
+      ensureSuspension(state, request.suspension);
+      if (state.status !== "suspended") throw new SurfacePortError("surface_port_stale");
+      const opening = Object.freeze({ projectId: requiredString(request.projectId) });
+      state.opening = opening;
+      announceLifecycleChange();
+      const abandon = (): void => {
+        if (current !== state || state.opening !== opening) return;
+        state.opening = null;
+        announceLifecycleChange();
+      };
+      let opened: Awaited<ReturnType<typeof read>>;
+      try {
+        opened = await read();
+      } catch (error) {
+        abandon();
+        throw error;
+      }
+      if (current !== state) throw new SurfacePortError("surface_port_stale");
+      if (opened === null) abandon();
+      return opened;
+    },
+
+    projectPresence(projectId) {
+      if (!current) return "closed";
+      if (!current.ownerDescriptor.isLive()) {
+        clearCurrent();
+        return "closed";
+      }
+      if (current.status === "committed") return current.selection?.projectId === projectId ? "open" : "closed";
+      return current.opening?.projectId === projectId ? "opening" : "closed";
+    },
+
+    lifecycleVersion: () => lifecycleVersion,
+
+    waitForLifecycleChange(since, signal) {
+      if (lifecycleVersion !== since || signal.aborted) return Promise.resolve();
+      return new Promise((resolve) => {
+        const wake = (): void => {
+          lifecycleWaiters.delete(wake);
+          signal.removeEventListener("abort", wake);
+          resolve();
+        };
+        lifecycleWaiters.add(wake);
+        signal.addEventListener("abort", wake, { once: true });
+      });
     },
 
     async commitCanvasRead(owner, request) {
@@ -434,6 +517,7 @@ export function createCanvasReadSurfaceRegistry(
       const suspension = ensureSuspension(state, request.suspension);
       if (state.status !== "suspended") throw new SurfacePortError("surface_port_stale");
       const projectId = requiredString(request.projectId);
+      if (projectId !== state.opening?.projectId) throw new SurfacePortError("surface_port_stale");
       const expectedEpoch = state.epoch;
       state.status = "committing";
       let resolved: WorkspaceProjectIdentity;
@@ -485,6 +569,7 @@ export function createCanvasReadSurfaceRegistry(
       state.binding = binding;
       state.selection = selection;
       state.status = "committed";
+      announceLifecycleChange();
       if (activeSession && (!sameOwner(activeSession.descriptor, state.ownerDescriptor)
         || !sameVerifiedTarget(selection, activeSession.identity))) registry.revokeProjectSession(activeSession.handle);
       publishSelection(state.selection);

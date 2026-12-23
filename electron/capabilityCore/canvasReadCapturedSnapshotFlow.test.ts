@@ -113,6 +113,12 @@ function invoke(channel: string, event: IpcMainInvokeEvent, payload: unknown) {
   return Promise.resolve().then(() => handler(event, payload));
 }
 
+/** The renderer's own order: read the project for opening, then commit it. */
+async function openProject(event: IpcMainInvokeEvent, payload: unknown) {
+  await invoke("nomi:surface:readProjectForOpening", event, payload);
+  return invoke("nomi:surface:commitCanvasRead", event, payload);
+}
+
 const cleanups: Array<() => Promise<unknown>> = [];
 
 function connectDesktopBridge(renderer: ReturnType<typeof source>): void {
@@ -203,6 +209,7 @@ describe("production captured canvas read through real main interception", () =>
       registry: surfaceRegistry,
       ownerAuthority,
       capturedSnapshots,
+      readProjectForOpening: async (projectId) => ({ id: projectId }),
     });
     const readDisk = vi.fn();
     const executor = createMainCapabilityExecutorRegistry({
@@ -223,7 +230,7 @@ describe("production captured canvas read through real main interception", () =>
     const suspendedA = (await invoke("nomi:surface:suspend", renderer.event, {
       surfaceInstanceId: "surface-a",
     })) as { ok: true; value: { suspension: unknown } };
-    const committedA = (await invoke("nomi:surface:commitCanvasRead", renderer.event, {
+    const committedA = (await openProject(renderer.event, {
       projectId: "project-a",
       suspension: structuredClone(suspendedA.value.suspension),
     })) as {
@@ -321,7 +328,7 @@ describe("production captured canvas read through real main interception", () =>
     const suspendedB = (await invoke("nomi:surface:suspend", renderer.event, {
       surfaceInstanceId: "surface-b",
     })) as { ok: true; value: { suspension: unknown } };
-    await invoke("nomi:surface:commitCanvasRead", renderer.event, {
+    await openProject(renderer.event, {
       projectId: "project-b",
       suspension: structuredClone(suspendedB.value.suspension),
     });
@@ -388,6 +395,7 @@ describe("production captured canvas read through real main interception", () =>
       registry: surfaceRegistry,
       ownerAuthority,
       capturedSnapshots,
+      readProjectForOpening: async (projectId) => ({ id: projectId }),
     });
     const readDisk = vi.fn();
     const executor = createMainCapabilityExecutorRegistry({
@@ -408,7 +416,7 @@ describe("production captured canvas read through real main interception", () =>
     const suspendedA = (await invoke("nomi:surface:suspend", renderer.event, {
       surfaceInstanceId: "surface-a",
     })) as { ok: true; value: { suspension: unknown } };
-    const committedA = (await invoke("nomi:surface:commitCanvasRead", renderer.event, {
+    const committedA = (await openProject(renderer.event, {
       projectId: "project-a",
       suspension: structuredClone(suspendedA.value.suspension),
     })) as {
@@ -424,7 +432,7 @@ describe("production captured canvas read through real main interception", () =>
     const suspendedB = (await invoke("nomi:surface:suspend", renderer.event, {
       surfaceInstanceId: "surface-b",
     })) as { ok: true; value: { suspension: unknown } };
-    await invoke("nomi:surface:commitCanvasRead", renderer.event, {
+    await openProject(renderer.event, {
       projectId: "project-b",
       suspension: structuredClone(suspendedB.value.suspension),
     });
