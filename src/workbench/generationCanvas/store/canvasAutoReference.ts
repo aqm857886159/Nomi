@@ -168,7 +168,7 @@ export function createCanvasAutoReferenceCountSelector(
 ) {
   let previous: {
     nodes: Node[]
-    edges: Edge[]
+    cachedEdges: Edge[]
     target: Node
     incoming: readonly Edge[]
     count: number
@@ -180,19 +180,19 @@ export function createCanvasAutoReferenceCountSelector(
       return 0
     }
     if (previous) {
-      if (previous.nodes === state.nodes && previous.edges === state.edges) return previous.count
-      const incoming = previous.edges === state.edges ? previous.incoming : incomingEdgesFor(state.edges, targetId)
+      if (previous.nodes === state.nodes && previous.cachedEdges === state.edges) return previous.count
+      const incoming = previous.cachedEdges === state.edges ? previous.incoming : incomingEdgesFor(state.edges, targetId)
       if (sameTargetFields(previous.target, target) && sameEdgeRefs(previous.incoming, incoming) && sameRelevantNodes(previous.nodes, state.nodes)) {
-        previous = { ...previous, nodes: state.nodes, edges: state.edges, target, incoming }
+        previous = { ...previous, nodes: state.nodes, cachedEdges: state.edges, target, incoming }
         return previous.count
       }
       const count = planner(state.nodes, state.edges, targetId, busy)?.links.length ?? 0
-      previous = { nodes: state.nodes, edges: state.edges, target, incoming, count }
+      previous = { nodes: state.nodes, cachedEdges: state.edges, target, incoming, count }
       return count
     }
     const incoming = incomingEdgesFor(state.edges, targetId)
     const count = planner(state.nodes, state.edges, targetId, busy)?.links.length ?? 0
-    previous = { nodes: state.nodes, edges: state.edges, target, incoming, count }
+    previous = { nodes: state.nodes, cachedEdges: state.edges, target, incoming, count }
     return count
   }
 }

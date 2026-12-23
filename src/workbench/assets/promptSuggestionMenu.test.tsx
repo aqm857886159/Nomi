@@ -483,7 +483,7 @@ describe('canvas @ references', () => {
     await open()
     expect(menu()?.textContent).toContain('推荐')
     expect(menu()?.textContent).not.toContain('连上')
-    expect(board('mention.actions')?.textContent).toContain('上传参考')
+    expect(board('mention.actions')?.textContent).toContain(i18n.t('assetLibrary.mentionUpload'))
     expect(highlighted()).toBe('src1')
     await press('ArrowDown')
     expect(highlighted()).toBe('src0')
