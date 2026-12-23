@@ -55,7 +55,7 @@
       "electron/capabilityCore/mcpSemanticGenerationConfirmation.test.ts"
     ]
   },
-  "detected_by": "user",
+  "detected_by": "review",
   "context": {
     "kind": "not-context-related",
     "evidence": "The timeout stems directly from awaiting human confirmation inside the MCP tool call rather than stale or drifting model context; reproducing it requires only invoking nomi_operation_gate phase=request without answering elicitation."
