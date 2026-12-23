@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { LanePart } from '../../../../electron/shared/agentLane/laneContracts'
+import type { LanePart, LaneToolMeta, ToolCall, ToolCallStatus } from '../../../../electron/shared/agentLane/laneContracts'
 import { LANE_APPROVAL_NOTE_TYPE } from '../../../../electron/shared/agentLane/laneContracts'
 import { LANE_RECEIPT_AUTHORITY_NOTE } from '../../../../electron/shared/agentLane/laneReceiptAuthority'
 import { undoableLaneToolCallId } from './laneReceiptUndo'
@@ -17,11 +17,33 @@ const record: ProjectAgentCommittedProposalRecord = {
 }
 const note = { receiptProposalId: record.proposalId, approvalId: record.hostApprovalId,
   actionHash: record.hostActionHash, toolCallId: 'call-1' }
+function toolPart(input: {
+  toolCallId: string
+  toolName: string
+  status: ToolCallStatus
+  args?: unknown
+  text?: string
+  meta?: LaneToolMeta
+  sequence: number
+  entrySeq: number
+}): LanePart {
+  const toolCall: ToolCall = {
+    toolCallId: input.toolCallId,
+    title: input.toolName,
+    name: input.toolName,
+    kind: 'other',
+    status: input.status,
+    rawInput: input.args ?? {},
+    ...(input.text ? { content: [{ type: 'content', content: { type: 'text', text: input.text } }] } : {}),
+    ...(input.meta ? { _meta: { nomi: input.meta } } : {}),
+  }
+  return { kind: 'tool', toolCall, sequence: input.sequence, entrySeq: input.entrySeq, contentIndex: 0 }
+}
+
 function parts(data: unknown = note): LanePart[] {
   return [
     { kind: 'host-note', noteType: LANE_RECEIPT_AUTHORITY_NOTE, data, sequence: 0, entrySeq: 1, contentIndex: 0 },
-    { kind: 'tool-call', toolCallId: 'call-1', toolName: 'nomi_canvas_write', args: {}, running: false, sequence: 1, entrySeq: 2, contentIndex: 0 },
-    { kind: 'tool-result', toolCallId: 'call-1', toolName: 'nomi_canvas_write', text: 'Created', isError: false, sequence: 2, entrySeq: 3, contentIndex: 0 },
+    toolPart({ toolCallId: 'call-1', toolName: 'nomi_canvas_write', status: 'completed', text: 'Created', sequence: 1, entrySeq: 2 }),
   ]
 }
 beforeEach(() => { clearCommittedProposal() })
@@ -43,13 +65,15 @@ describe('G5 receipt display correlation', () => {
     expect(undoableLaneToolCallId([parts({ ...note, approvalId: 'wrong' })[0]!, ...parts()], record)).toBeUndefined()
   })
   it('requires a settled successful result and refuses a denied call even if its result is malformed', () => {
-    expect(undoableLaneToolCallId(parts().slice(0, 2), record)).toBeUndefined()
+    const pending = parts()
+    pending[1] = toolPart({ toolCallId: 'call-1', toolName: 'nomi_canvas_write', status: 'pending', sequence: 1, entrySeq: 2 })
+    expect(undoableLaneToolCallId(pending, record)).toBeUndefined()
     const failed = parts()
-    failed[2] = { ...failed[2], isError: true } as LanePart
+    failed[1] = toolPart({ toolCallId: 'call-1', toolName: 'nomi_canvas_write', status: 'failed', text: 'err', sequence: 1, entrySeq: 2 })
     expect(undoableLaneToolCallId(failed, record)).toBeUndefined()
     const denied: LanePart = { kind: 'host-note', noteType: LANE_APPROVAL_NOTE_TYPE,
       data: { toolCallId: 'call-1', toolName: 'nomi_canvas_write', decision: 'denied' },
-      sequence: 3, entrySeq: 4, contentIndex: 0 }
+      sequence: 2, entrySeq: 3, contentIndex: 0 }
     expect(undoableLaneToolCallId([...parts(), denied], record)).toBeUndefined()
   })
   it('restores the original committed owner after cold clear; undone and wrong bindings cannot restore Undo', () => {

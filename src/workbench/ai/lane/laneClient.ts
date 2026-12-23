@@ -183,7 +183,9 @@ export function createLaneClient(bridge: LaneBridge | undefined = resolveLaneBri
     if (!stamp || (lastStamp?.runId === stamp.runId && stamp.seq <= lastStamp.seq)) return
     const address = conversation()
     if (!address || !stamp.settledToolCallIds.every(id =>
-      projection.active.parts.some(part => part.kind === 'tool-result' && part.toolCallId === id))) return
+      projection.active.parts.some(part =>
+        part.kind === 'tool' && part.toolCall.toolCallId === id
+        && (part.toolCall.status === 'completed' || part.toolCall.status === 'failed')))) return
     lastStamp = stamp
     const frame = requestAnimationFrame(() => {
       frames.delete(frame)
