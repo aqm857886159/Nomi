@@ -7,6 +7,7 @@ import {
   discoverLocalAgents,
   locateLocalAgent,
   probeLocalAgent,
+  resolveSpawnCommand,
 } from './localAgentDiscovery'
 
 const tempDirs: string[] = []
@@ -55,24 +56,33 @@ describe('localAgentDiscovery (cross-OS zero-spawn locator)', () => {
     expect(byId.qwen).toMatchObject({ path: null, source: 'missing' })
   })
 
-  it('skips WindowsApps stubs and prefers .cmd shims when PATHEXT includes .CMD', () => {
+  it('skips WindowsApps stubs and prefers .exe over .cmd shims when both exist', () => {
     const windowsApps = 'C:\\Users\\demo\\AppData\\Local\\Microsoft\\WindowsApps'
     const shimDir = 'C:\\Users\\demo\\scoop\\shims'
     const present = new Set([
       `${windowsApps}\\codex.exe`,
-      `${shimDir}\\codex.EXE`,
       `${shimDir}\\codex.CMD`,
+      `${shimDir}\\codex.EXE`,
     ])
     const codex = LOCAL_AGENT_DESCRIPTORS.find((d) => d.id === 'codex')!
 
     const resolved = locateLocalAgent(codex, {
       platform: 'win32',
-      env: { PATH: `${windowsApps};${shimDir}`, PATHEXT: '.EXE;.CMD;.BAT' },
+      env: { PATH: `${windowsApps};${shimDir}`, PATHEXT: '.CMD;.EXE;.BAT' },
       homedir: 'C:\\Users\\demo',
       exists: (file) => present.has(file),
     })
-    expect(resolved).toMatchObject({ source: 'path', path: `${shimDir}\\codex.CMD` })
+    expect(resolved).toMatchObject({ source: 'path', path: `${shimDir}\\codex.EXE` })
     expect(resolved.path!.toLowerCase()).not.toContain('windowsapps')
+  })
+
+  it('wraps Windows .cmd/.bat shims via cmd.exe /d /s /c without shell:true (CVE-2024-27980)', () => {
+    const cmdWrapped = resolveSpawnCommand('C:\\tools\\codex.cmd', ['--acp'], 'win32', { COMSPEC: 'C:\\Windows\\System32\\cmd.exe' })
+    expect(cmdWrapped).toEqual({ command: 'C:\\Windows\\System32\\cmd.exe', args: ['/d', '/s', '/c', 'C:\\tools\\codex.cmd', '--acp'] })
+    const batWrapped = resolveSpawnCommand('C:\\tools\\gemini.BAT', ['--acp'], 'win32', {})
+    expect(batWrapped).toEqual({ command: 'cmd.exe', args: ['/d', '/s', '/c', 'C:\\tools\\gemini.BAT', '--acp'] })
+    expect(resolveSpawnCommand('C:\\tools\\codex.exe', ['--acp'], 'win32', {})).toEqual({ command: 'C:\\tools\\codex.exe', args: ['--acp'] })
+    expect(resolveSpawnCommand('/usr/local/bin/codex.cmd', ['--acp'], 'darwin', {})).toEqual({ command: '/usr/local/bin/codex.cmd', args: ['--acp'] })
   })
 
   it('fails loudly when explicit env override is set but missing (never silently falls back to PATH)', () => {

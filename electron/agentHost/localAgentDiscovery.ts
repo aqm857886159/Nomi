@@ -38,7 +38,14 @@ function searchDirs(platform: NodeJS.Platform, env: Readonly<Record<string, stri
 function candidateNames(bin: string, platform: NodeJS.Platform, env: Readonly<Record<string, string | undefined>>): string[] {
   if (platform !== 'win32' || path.win32.extname(bin)) return [bin]
   const raw = (env.PATHEXT || '.COM;.EXE;.BAT;.CMD').split(';').map((ext) => ext.trim()).filter(Boolean)
-  return [...raw.sort((a, b) => Number(b.toLowerCase() === '.cmd') - Number(a.toLowerCase() === '.cmd')).map((ext) => `${bin}${ext}`), bin]
+  return [...raw.sort((a, b) => Number(b.toLowerCase() === '.exe') - Number(a.toLowerCase() === '.exe')).map((ext) => `${bin}${ext}`), bin]
+}
+
+/** Wraps Windows .cmd/.bat shims via cmd.exe /d /s /c without shell:true (avoids Node CVE-2024-27980 EINVAL). */
+export function resolveSpawnCommand(command: string, args: readonly string[], platform: NodeJS.Platform = process.platform, env: Readonly<Record<string, string | undefined>> = process.env): { command: string; args: string[] } {
+  return platform === 'win32' && /\.(?:cmd|bat)$/i.test(command)
+    ? { command: env.COMSPEC || env.ComSpec || 'cmd.exe', args: ['/d', '/s', '/c', command, ...args] }
+    : { command, args: [...args] }
 }
 
 export function locateLocalAgent(descriptor: LocalAgentDescriptor, opts: DiscoverOptions = {}): LocalAgentLocation {
@@ -67,7 +74,7 @@ export async function probeLocalAgent(binaryPath: string, opts: { now?: number; 
   const stat = fs.statSync(binaryPath), fingerprint = `${binaryPath}:${stat.mtimeMs}:${stat.size}`, now = opts.now ?? Date.now()
   const cached = probeCache.get(fingerprint)
   if (cached && now - cached.checkedAt < PROBE_TTL_MS) return cached
-  const runner = opts.runner ?? ((f, a, t) => new Promise<string>((res, rej) => execFile(f, a, { timeout: t, windowsHide: true }, (e, out) => e ? rej(e) : res(String(out)))))
+  const runner = opts.runner ?? ((f, a, t) => { const s = resolveSpawnCommand(f, a); return new Promise<string>((res, rej) => execFile(s.command, s.args, { timeout: t, windowsHide: true }, (e, out) => e ? rej(e) : res(String(out)))) })
   const probe = await runner(binaryPath, ['--version'], PROBE_TTL_MS).then(
     (out): LocalAgentProbe => ({ ok: true, version: out.trim().split('\n')[0] || null, fingerprint, checkedAt: now }),
     (err): LocalAgentProbe => ({ ok: false, version: null, error: err instanceof Error ? err.message : String(err), fingerprint, checkedAt: now }),

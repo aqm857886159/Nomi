@@ -65,6 +65,8 @@ const conn = agent({ name: 'mock-acp-agent' })
       options: [{ optionId: 'allow', name: 'Allow once', kind: 'allow_once' }, { optionId: 'reject', name: 'Reject', kind: 'reject_once' }],
     })
     record({ event: 'permission', outcome: perm.outcome })
+    // Emit >64 KB on stderr to prove the host drains stderr without pipe deadlock.
+    await new Promise((resolve, reject) => process.stderr.write('x'.repeat(128 * 1024) + '\\n', (err) => err ? reject(err) : resolve()))
     // Simulate a long-running tool call exceeding the host's idleTimeoutMs (50ms).
     await new Promise((resolve) => setTimeout(resolve, 160))
     await client.notify(methods.client.session.update, {
