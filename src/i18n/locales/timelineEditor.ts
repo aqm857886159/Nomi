@@ -28,7 +28,7 @@ export const zhTimelineEditor = {
     split: '分割{{clip}}', splitNone: '先把播放头移到一段中间',
     remove: '删除{{clip}}', removeWithCaptions_one: '删除{{clip}} 和 {{count}} 条字幕', removeWithCaptions_other: '删除{{clip}} 和 {{count}} 条字幕', removeCaption: '删除这条字幕',
     selectFirst: '先点一段',
-    regenerate: '重新生成{{clip}}', failed: '{{clip}}没生成出来', keepsPrevious: '{{reason}}，先用着上一版',
+    regenerate: '重新生成{{clip}}', failed: '{{clip}} 没生成出来', keepsPrevious: '{{reason}}，先用着上一版',
     zoom: '缩放', fit: '看全片', more: '更多',
     arrange_one: '按顺序排好 {{count}} 个镜头', arrange_other: '按顺序排好 {{count}} 个镜头', arrangeShots: '按顺序排好镜头', allArranged: '生成好的镜头都已经在时间轴上了',
   },
