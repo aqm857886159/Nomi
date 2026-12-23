@@ -14,7 +14,6 @@ const sites = [
   ['src/workbench/timeline/textOverlayCanvas.ts', 'pill stroke text'],
   ['src/workbench/export/timelineFrameCanvas.ts', 'background'],
   ['electron/export/ffmpegFiltergraph.ts', 'background background'],
-  ['electron/export/renderFilm.ts', 'background'],
 ] as const
 
 function checkPaint(source: string, fields: string) {
@@ -22,7 +21,7 @@ function checkPaint(source: string, fields: string) {
   expect(source.match(/filmFrame\.\w+/g)).toEqual(fields.split(' ').map(field => 'filmFrame.' + field))
 }
 
-describe('Film frame palette across preview, WebM, MP4 and single-image export', () => {
+describe('Film frame palette across preview, film export and single-image export', () => {
   it('pins the exported palette independent of the editor theme', () => {
     expect(filmFrame).toEqual({
       background: 'black', gapHint: 'white',

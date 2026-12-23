@@ -26,7 +26,6 @@
     "src/workbench/timeline/textOverlayCanvas.ts",
     "src/workbench/export/timelineFrameCanvas.ts",
     "electron/export/ffmpegFiltergraph.ts",
-    "electron/export/renderFilm.ts",
     "src/workbench/timeline/TimelineMiniPreview.tsx"
   ],
   "since": "2026-12-23",
