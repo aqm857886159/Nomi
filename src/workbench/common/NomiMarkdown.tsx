@@ -5,6 +5,7 @@ import { Streamdown, type Components, type PluginConfig } from 'streamdown'
 import { createCodePlugin } from '@streamdown/code'
 import { cjk } from '@streamdown/cjk'
 import { codeFenceTypeface } from './codeFenceTypeface'
+import type { V4AssistantStatus } from '../ai/v4/agentPanelV4Types'
 
 /**
  * Insert a missing space in line-leading ATX headings like `#开场分镜` or `###镜头一`
@@ -188,7 +189,7 @@ export const NomiMarkdown = memo(function NomiMarkdown({
   compact?: boolean
   profile?: MarkdownProfile
   /** 只有还没写完的字（正在写 / 被中途停下）才补收尾符号；写完的原样排版，一个字符都不添。 */
-  status?: 'streaming' | 'interrupted' | 'complete'
+  status?: V4AssistantStatus
   copyLabel?: string
   imageLabel?: string
 }): JSX.Element {

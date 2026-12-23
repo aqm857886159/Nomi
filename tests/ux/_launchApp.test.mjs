@@ -718,13 +718,12 @@ describe('withLinuxNoSandbox', () => {
       expect(withLinuxNoSandbox(['.', '--use-angle=metal', '--enable-unsafe-swiftshader'], platform)).toEqual(expect.arrayContaining(['--use-angle=metal', '--enable-unsafe-swiftshader']))
     }
     const launch = vi.spyOn(playwrightElectron, 'launch')
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-retired-gl-'))
+    const root = makeTempDir('nomi-retired-gl-')
     try {
       await expect(launchNomiApp({ tempRoot: root, executablePath: '/fixture/Nomi', waitForWindow: false, args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] })).rejects.toThrow(reason)
       expect(launch).not.toHaveBeenCalled()
     } finally {
       launch.mockRestore()
-      fs.rmSync(root, { recursive: true, force: true })
     }
   })
 })
