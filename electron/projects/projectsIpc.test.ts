@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const mocks = vi.hoisted(() => ({ handle: vi.fn(), guard: vi.fn(), log: vi.fn() }))
 vi.mock('electron', () => ({ ipcMain: { handle: mocks.handle } }))
 vi.mock('../ipcSenderGuard', () => ({ assertTrustedSender: mocks.guard }))
-vi.mock('../assets/scratchCleanup', () => ({ sweepAbandonedUploadStaging: vi.fn() }))
 vi.mock('./repository', () => ({ projectDirById: vi.fn() }))
 vi.mock('./projectCanvasWrite', () => ({ applyCanvasNodePatch: vi.fn() }))
 vi.mock('../logging/logger', () => ({ logError: mocks.log }))
