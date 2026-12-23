@@ -5,7 +5,13 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildWorld, type World } from "../../tests/world";
 
-const mock = vi.hoisted(() => ({ root: "", spawns: [] as string[][], fail: false, handlers: new Map<string, (...args: unknown[]) => unknown>() }));
+const mock = vi.hoisted(() => ({ root: "", spawns: [] as string[][], fail: false, handlers: new Map<string, (...args: unknown[]) => unknown>(), onSwept: (_: Record<string, string>) => {} }));
+vi.mock("../logging/logger", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../logging/logger")>()),
+  logInfo: (_scope: string, event: string, fields: Record<string, string>) => {
+    if (event === "legacy-cache-swept") mock.onSwept(fields);
+  },
+}));
 vi.mock("node:child_process", async (importOriginal) => ({
   ...(await importOriginal<typeof import("node:child_process")>()),
   spawn: (_bin: string, args: string[]) => {
@@ -135,6 +141,8 @@ describe("旧版随机名缓存", () => {
 
     // eslint-disable-next-line no-restricted-syntax -- 模拟重开进程：要拿 resetModules 之后的新模块
     const { registerProjectsIpc } = await import("../projects/projectsIpc");
+    const swept = new Promise<Record<string, string>>((resolve) => { mock.onSwept = resolve; });
+    vi.useFakeTimers({ toFake: ["setTimeout"] });
     registerProjectsIpc({
       registerSyncIpc: () => undefined, listProjects: async () => [], createProject: () => null,
       readProject: (id: string) => ({ id }), saveProject: () => null, deleteProject: async () => null,
@@ -143,7 +151,10 @@ describe("旧版随机名缓存", () => {
     expect(mock.handlers.get("nomi:projects:read-async")?.({}, payload.projectId)).toMatchObject({ id: payload.projectId });
     // 打开不等清扫。
     expect(legacy.every((file) => fs.existsSync(file))).toBe(true);
-    await vi.waitFor(() => expect(legacy.filter((file) => fs.existsSync(file))).toEqual([]), { timeout: 8000, interval: 100 });
+    await vi.advanceTimersByTimeAsync(3_000);
+    vi.useRealTimers();
+    expect((await swept).removed).toBe("20");
+    expect(legacy.filter((file) => fs.existsSync(file))).toEqual([]);
     for (const file of kept) expect(fs.readFileSync(file, "utf8")).toBeTruthy();
     expect(readUrl(inUse.url)).toBe("made from first cut");
     expect(readUrl(payload.videoUrl)).toBe("first cut");
