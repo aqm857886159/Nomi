@@ -190,27 +190,29 @@ function carriesSomething(value: unknown): boolean {
   return value !== null && value !== undefined && value !== '' && !(isRecord(value) && value.type === 'text' && !value.text)
 }
 
-/** 原来有的东西里，归一之后第一处不在了的位置；都在 = null。归一补上的默认值不算少。 */
-function firstLost(original: unknown, kept: unknown, path: string): string | null {
+/**
+ * 原来有的东西里，归一之后第一处不在了的位置（相对路径，就在这里 = 空串）；都在 = null。归一补上的默认值不算少。
+ * 路径只在真少了东西时才往回拼：每次打开和保存都整篇比一遍，正常的那遍不为它造字符串。
+ */
+function firstLost(original: unknown, kept: unknown): string | null {
   if (!carriesSomething(original) || Object.is(original, kept)) return null
   if (Array.isArray(original)) {
     const before = original.filter(carriesSomething)
     const after = Array.isArray(kept) ? kept.filter(carriesSomething) : []
-    if (before.length !== after.length) return path
-    for (const [index, item] of before.entries()) {
-      const lost = firstLost(item, after[index], `${path}[${index}]`)
-      if (lost) return lost
+    if (before.length !== after.length) return ''
+    for (let index = 0; index < before.length; index += 1) {
+      const lost = firstLost(before[index], after[index])
+      if (lost !== null) return `[${index}]${lost}`
     }
     return null
   }
-  if (isRecord(original)) {
-    for (const [key, value] of Object.entries(original)) {
-      const lost = firstLost(value, isRecord(kept) ? kept[key] : undefined, `${path}.${key}`)
-      if (lost) return lost
-    }
-    return null
+  if (!isRecord(original)) return ''
+  const keptRecord = isRecord(kept) ? kept : {}
+  for (const key of Object.keys(original)) {
+    const lost = firstLost(original[key], keptRecord[key])
+    if (lost !== null) return `.${key}${lost}`
   }
-  return path
+  return null
 }
 
 /**
@@ -221,8 +223,8 @@ export function unreadDocumentContent(contentJson: unknown): { extent: 'whole' |
   const blocks = storedBlocks(contentJson)
   if (!blocks) return { extent: 'whole', path: 'contentJson' }
   const read = blocks.flatMap(normalizeBlockNodes)
-  const path = firstLost(blocks, read, 'contentJson.content')
-  return path ? { extent: read.length ? 'part' : 'whole', path } : null
+  const lost = firstLost(blocks, read)
+  return lost === null ? null : { extent: read.length ? 'part' : 'whole', path: `contentJson.content${lost}` }
 }
 
 /**
