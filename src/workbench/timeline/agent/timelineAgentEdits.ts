@@ -9,34 +9,48 @@ import { parseChangeId } from '../../../../electron/shared/agentCapabilities/cha
 import { useWorkbenchStore } from '../../workbenchStore'
 import { changesOf, type TimelineAgentUndoMetadata } from '../../history/historyMiddleware'
 import { timelineContentOf, timelineRevision } from '../kernel/timelineKernel'
+import { looksSame } from '../kernel/timelineShown'
 import type { TimelineState } from '../timelineTypes'
 import type { ResolvedOperation } from './resolveTimelinePlan'
+import { timelineChanges, type TimelineChange } from './timelineChanges'
 
 export type TimelineAgentEdit = Readonly<{
-  before: TimelineState
   operations: readonly ResolvedOperation[]
-  /** 第一处改动在第几帧。 */
-  frame: number
+  /** 每个操作前后的样子：第一个是改之前，最后一个是落下的，比操作多一个。 */
+  states: readonly TimelineState[]
 }>
+/** 一次调用。intoNext = 这次什么都没变，同一轮里紧接着的那次做成了，两次合成一条说。 */
+type Attempt = TimelineAgentEdit & Readonly<{ turnId: string; intoNext?: boolean }>
 
-const edits = new Map<string, TimelineAgentEdit>()
+const edits = new Map<string, Attempt>()
 
-export function rememberTimelineAgentEdit(receiptProposalId: string, before: TimelineState, operations: readonly ResolvedOperation[], frame: number): void {
-  edits.set(receiptProposalId, { before, operations, frame })
+/** 首尾相接的几次合成一次。 */
+export const joinEdits = (parts: readonly TimelineAgentEdit[]): TimelineAgentEdit => ({
+  operations: parts.flatMap(({ operations }) => operations),
+  states: parts.flatMap(({ states }, index) => index < parts.length - 1 ? states.slice(0, -1) : states),
+})
+export const landedOf = ({ states }: TimelineAgentEdit): TimelineState => states[states.length - 1]
+export const changedNothing = (edit: TimelineAgentEdit): boolean => looksSame(edit.states[0], landedOf(edit))
+
+export function rememberTimelineAgentEdit(receiptProposalId: string, attempt: Omit<Attempt, 'intoNext'>): void {
+  const [lastId, last] = [...edits].at(-1) ?? []
+  const joins = lastId && last && last.turnId === attempt.turnId && changedNothing(last) && !changedNothing(attempt) && looksSame(landedOf(last), attempt.states[0])
+  if (joins) edits.set(lastId, { ...last, intoNext: true })
+  edits.set(receiptProposalId, joins ? { ...attempt, ...joinEdits([last, attempt]) } : attempt)
 }
 
-export function timelineAgentEditOf(receiptProposalId: string): TimelineAgentEdit | undefined {
+export function timelineAgentEditOf(receiptProposalId: string): Attempt | undefined {
   return edits.get(receiptProposalId)
 }
 
-/** 栈顶那一步是 Agent 写的、之后时间轴没再动过 → 它还撤得回；否则 undefined。operations 是这一步里每次调用的操作。 */
-export function liveTimelineAgentStep(): { metadata: TimelineAgentUndoMetadata; before: TimelineState; operations: readonly ResolvedOperation[] } | undefined {
+/** 栈顶那一步是 Agent 写的、之后时间轴没再动过 → 它还撤得回，changes 是这一步的改动名单；否则 undefined。 */
+export function liveTimelineAgentStep(): { metadata: TimelineAgentUndoMetadata; changes: readonly TimelineChange[] } | undefined {
   const state = useWorkbenchStore.getState()
   const head = state.timelineHistory.entries.pastStates.at(-1)
   if (!head?.metadata || !head.value || timelineRevision(state.timeline) !== head.metadata.afterRevision) return undefined
   const operations = changesOf(head.metadata)
     .flatMap(changeId => edits.get(parseChangeId(changeId)!.id)?.operations ?? [])
-  return { metadata: head.metadata, before: head.value, operations }
+  return { metadata: head.metadata, changes: timelineChanges(head.value, state.timeline, operations) }
 }
 
 /** 订阅版。只盯时间轴内容和栈顶，播放头走动不重算。 */

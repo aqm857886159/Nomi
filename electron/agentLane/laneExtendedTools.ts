@@ -116,6 +116,8 @@ function nextActionFor(
       // 闸跑在执行**之前**，所以能走到这一行就说明编辑已经落到时间轴上了。回执讲的是那件事。
       // The canonical changeId is already in the serialized timeline result;
       // keep the provider-facing tail single-source instead of repeating it.
+      // 没有编号 = 什么都没变，也就没有可撤的（重放同一份计划的带着原来的编号）。
+      if (typeof record.changeId !== 'string') return { kind: 'none', userSees: 'Nothing on the timeline changed, so there is nothing to undo. The notes say what was not possible.' }
       return { kind: 'none', userSees: 'The timeline edit is applied and marked on the timeline. It is reversible: one undo takes back everything you changed on the timeline this turn.' }
     case 'arrange_canvas':
     case 'make_artifact':

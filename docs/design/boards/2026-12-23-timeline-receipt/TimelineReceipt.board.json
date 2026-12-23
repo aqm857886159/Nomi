@@ -43,7 +43,8 @@
     { "id": "receipt.done", "region": "Agent 面板 · 对话流", "label": "完成 · 查看 · 撤销；改动清单直接展开；「查看」切到预览、播放头到第一处、焦点交给时间轴", "change": "changed", "states": ["zh-en", "dark", "long-text"], "component": "src/workbench/ai/v4/AgentPanelV4Receipt.tsx", "status": "implemented", "owner": "I-timeline-no-ask", "anchor": "未定" },
     { "id": "receipt.edited-since", "region": "Agent 面板 · 对话流", "label": "创作者之后又改过：行照旧；点「撤销」不退，行下面显示「按 ⌘Z」那一句并把焦点交给时间轴", "change": "added", "states": ["zh-en", "dark", "long-text"], "component": "src/workbench/ai/v4/AgentPanelV4Receipt.tsx", "status": "implemented", "owner": "I-timeline-no-ask", "anchor": "未定" },
     { "id": "receipt.undone", "region": "Agent 面板 · 对话流", "label": "已撤销：行留在原处，灰字，没有可点的东西；跟着撤销和重做变", "change": "added", "states": ["zh-en", "dark"], "component": "src/workbench/ai/v4/AgentPanelV4Receipt.tsx", "status": "implemented", "owner": "I-timeline-no-ask", "anchor": "未定" },
-    { "id": "receipt.failed", "region": "Agent 面板 · 对话流", "label": "失败：沿用现有失败行，没有撤销", "change": "unchanged", "states": ["error", "zh-en", "dark"], "component": "src/workbench/ai/v4/AgentPanelV4Receipt.tsx", "status": "implemented", "owner": "I-timeline-no-ask", "anchor": "未定" }
+    { "id": "receipt.failed", "region": "Agent 面板 · 对话流", "label": "失败：沿用现有失败行，没有撤销", "change": "unchanged", "states": ["error", "zh-en", "dark"], "component": "src/workbench/ai/v4/AgentPanelV4Receipt.tsx", "status": "implemented", "owner": "I-timeline-no-ask", "anchor": "未定" },
+    { "id": "receipt.unchanged", "region": "Agent 面板 · 对话流", "label": "没有变化：写「时间轴没有变化」，没做到的跟着说为什么；没有查看、没有撤销，播放头不动", "change": "added", "states": ["zh-en", "dark"], "component": "src/workbench/ai/v4/AgentPanelV4Receipt.tsx", "status": "implemented", "owner": "I-timeline-place", "anchor": "未定" }
   ],
   "functionCensus": [
     { "function": "撤回 Agent 这一轮时间轴改动", "before": "提示条上的撤销 / 回执撤销", "after": "receipt.done", "placement": "direct", "ifRemoved": "创作者只能靠记得按 ⌘Z" }

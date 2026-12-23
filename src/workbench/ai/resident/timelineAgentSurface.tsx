@@ -16,10 +16,7 @@ import { useLiveTimelineAgentStep } from '../../timeline/agent/timelineAgentEdit
 export function useTimelineAgentEditHighlight(surface: string, label: string): JSX.Element | null {
   const step = useLiveTimelineAgentStep()
   const scale = useWorkbenchStore((state) => state.timeline.scale)
-  const bands = React.useMemo(
-    () => step ? timelineEditBands(step.before, useWorkbenchStore.getState().timeline, step.operations) : [],
-    [step],
-  )
+  const bands = React.useMemo(() => timelineEditBands(step?.changes ?? []), [step])
   const [host, setHost] = React.useState<HTMLElement | null>(null)
   const wanted = surface === 'preview' && bands.length > 0
   React.useEffect(() => {

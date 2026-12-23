@@ -1,8 +1,10 @@
 import { makeChangeId, parseChangeId } from '../../../../electron/shared/agentCapabilities/changeId'
-import { liveTimelineAgentStep, timelineAgentEditOf } from '../../timeline/agent/timelineAgentEdits'
+import { changedNothing, joinEdits, landedOf, liveTimelineAgentStep, timelineAgentEditOf, type TimelineAgentEdit } from '../../timeline/agent/timelineAgentEdits'
+import { timelineChanges } from '../../timeline/agent/timelineChanges'
 import { focusPreviewTimeline } from '../../timeline/timelineShortcuts'
 import { landingFrame } from '../../timeline/agent/timelinePlanPreview'
-import { timelinePlanLines } from '../../timeline/agent/timelinePlanSummary'
+import { timelinePlanLines, type PlanTranslate } from '../../timeline/agent/timelinePlanSummary'
+import { missesOf } from '../../timeline/agent/timelineReceipt'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { laneClient } from '../lane/laneClient'
 import type { ToolReceipt } from '../v4/agentPanelV4Types'
@@ -22,16 +24,25 @@ function timelineReceiptStep(receiptId: string) {
   const step = useWorkbenchStore.getState().timelineHistory.stepOf(makeChangeId('timeline', receiptId))
   if (!step) return undefined
   const ids = step.changeIds.map(changeId => parseChangeId(changeId)!.id)
-  return { state: step.state, leads: ids.at(-1) === receiptId, edits: ids.flatMap(id => timelineAgentEditOf(id) ?? []) }
+  return { state: step.state, leads: ids.at(-1) === receiptId, edit: joinEdits(ids.flatMap(id => timelineAgentEditOf(id) ?? [])) }
+}
+
+const changesIn = (edit: TimelineAgentEdit) => timelineChanges(edit.states[0], landedOf(edit), edit.operations)
+
+/** 那一行和展开后的几句。整段连起来说：前一次没落到、后一次补上了的，不再说没落到。 */
+function receiptText(edit: TimelineAgentEdit, t: PlanTranslate): Pick<ToolReceipt, 'summary' | 'output'> {
+  const lines = timelinePlanLines(changesIn(edit), missesOf(edit.operations, edit.states), landedOf(edit).fps, t).map(redactResidentSensitiveText)
+  return { summary: lines.join(' · '), output: lines.map(line => `- ${line}`).join('\n') }
 }
 
 /** 「查看」：切到预览、播放头到第一处改动、键盘焦点交给时间轴。 */
 export function showTimelineReceiptChange(receiptProposalId: string): void {
   const step = timelineReceiptStep(receiptProposalId)
-  if (!step?.edits.length) return
+  if (!step?.edit.states.length) return
   const workbench = useWorkbenchStore.getState()
+  const frame = landingFrame(changesIn(step.edit), workbench.timeline)
   workbench.setWorkspaceMode('preview')
-  workbench.setTimelinePlayhead(landingFrame(Math.min(...step.edits.map(edit => edit.frame)), workbench.timeline))
+  if (frame !== undefined) workbench.setTimelinePlayhead(frame)
   focusPreviewTimeline()
 }
 
@@ -50,24 +61,25 @@ export function undoTimelineReceipt(receiptProposalId: string): boolean {
 /**
  * 聊天里那一行时间轴回执：列的就是旁边「撤销」会退掉的全部改动（撤销历史里的那一步），能不能在这儿撤、
  * 能跳过去看、撤掉了没有也从同一步现算。同一步里更早的调用不再单独列改动。
+ * 什么都没变的那次没有这一步：只说没有变化和为什么，没有「撤销」和「查看」。
  * 本次会话之外的旧回执没有这些事实，照旧。
  */
 export function timelineReceiptFacts(
   receiptIds: ReadonlyMap<string, string>,
   liveReceiptId: string | undefined,
-  t: (key: string, values?: Record<string, unknown>) => string,
+  t: PlanTranslate,
 ): (toolCallId: string) => Partial<ToolReceipt> | undefined {
   return (toolCallId) => {
     const receiptId = receiptIds.get(toolCallId)
-    const step = receiptId && timelineAgentEditOf(receiptId) ? timelineReceiptStep(receiptId) : undefined
+    const edit = receiptId && timelineAgentEditOf(receiptId)
+    if (!receiptId || !edit) return undefined
+    if (changedNothing(edit)) return edit.intoNext ? { summary: undefined } : receiptText(edit, t)
+    const step = timelineReceiptStep(receiptId)
     if (!step) return undefined
     if (!step.leads) return { summary: undefined }
-    const { state, edits: [first] } = step
-    // 整步连起来算：前一次没落到、后一次补上了的，不再说没落到。
-    const lines = first ? timelinePlanLines(step.edits.flatMap(edit => edit.operations), first.before, t).map(redactResidentSensitiveText) : []
+    const { state } = step
     return {
-      summary: lines.join(' · '),
-      output: lines.map(line => `- ${line}`).join('\n'),
+      ...receiptText(step.edit, t),
       ...(state === 'undone'
         ? { undone: true, expanded: true, trailing: t('agentPanelV4.receiptUndone') }
         : {

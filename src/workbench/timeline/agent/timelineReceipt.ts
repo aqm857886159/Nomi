@@ -1,23 +1,13 @@
-import equal from 'fast-deep-equal'
 import { TIMELINE_RECEIPT_LIMIT, type TimelineReceipt } from '../../../../electron/shared/agentCapabilities/timelineWrite'
 import { requireClip } from '../kernel/timelineClips'
-import { itemsOf, shotsOf } from '../kernel/timelineFollow'
+import { itemsOf, shotsOf, type Item } from '../kernel/timelineFollow'
 import { clipVisibleFrames, lastEndOf, type Span } from '../kernel/timelineGeometry'
 import type { TimelineEditResult, TimelineOperation } from '../kernel/timelineKernel'
 import type { TimelineClip, TimelineState } from '../timelineTypes'
+import { isClip, timelineChanges, type TimelineChange } from './timelineChanges'
 
-// 回执只讲事实：拿改之前和改之后的时间轴对一遍，不看模型说了什么。这样回执里的起止帧和重新读到的一定一样。
-
-/** 这个操作点名了哪几段。转场落在后一段的开头。 */
-function namedBy(operation: TimelineOperation): (string | undefined)[] {
-  if (operation.kind === 'place') return 'sequence' in operation ? operation.sequence.map(({ clip }) => clip.id) : operation.clips.map(({ clip }) => clip.id)
-  if (operation.kind === 'transition') return [operation.toClipId]
-  return [
-    ...('clipId' in operation ? [operation.clipId] : []),
-    ...('clipIds' in operation ? operation.clipIds ?? [] : []),
-    ...('id' in operation ? [operation.id] : []),
-  ]
-}
+// 给模型的回执。改了什么从 timelineChanges.ts 那份名单来，不看模型说了什么：回执里的起止帧和重新读到的一定一样。
+// 这里只多算一件名单上没有的：要的和落的差在哪。
 
 /** 放完镜头给模型自己核对：哪几镜该上还没上，哪一镜的同一段画面放了两遍。一镜切成两半不算放重。 */
 function shotFacts(after: TimelineState, shotIds: readonly string[]): string[] {
@@ -32,39 +22,33 @@ function shotFacts(after: TimelineState, shotIds: readonly string[]): string[] {
   ]
 }
 
-/** 没了的那几样，和是不是点名要删的；没点名的是跟着镜头一起走的。高亮、聊天那一行、给模型的回执都读这一份。 */
-export function removedItems(before: TimelineState, after: TimelineState, operations: readonly TimelineOperation[]) {
-  const left = new Set(itemsOf(after).map((item) => item.id))
-  const named = new Set(operations.flatMap((operation) => operation.kind === 'remove' || (operation.kind === 'text' && operation.action === 'remove') ? namedBy(operation) : []))
-  return itemsOf(before).filter((item) => !left.has(item.id)).map((item) => ({ item, named: named.has(item.id) }))
-}
-
-/** 改之前和改之后对一遍：点名改了的、顺带挪了的、跟着走的字幕、跟着删的字幕。给模型的回执和给人看的那句都从这里来。 */
-export function timelineChanges(before: TimelineState, after: TimelineState, operations: readonly TimelineOperation[]) {
-  const named = new Map(operations.flatMap((operation) => namedBy(operation).flatMap((id) => id ? [[id, operation.kind] as const] : [])))
-  const was = new Map(itemsOf(before).map((item) => [item.id, item]))
-  const now = new Map(itemsOf(after).map((item) => [item.id, item]))
-  const changed: NonNullable<TimelineReceipt['changed']> = []
+/** 名单分成给模型的四列：点名改了的、顺带挪了的、跟着走的字幕、跟着删的字幕。 */
+function receiptLists(changes: readonly TimelineChange[]) {
+  type Changed = NonNullable<TimelineReceipt['changed']>[number]
+  const changed = new Map<string, Changed>()
   const pushed: NonNullable<TimelineReceipt['pushed']> = []
   const captionsMoved: typeof pushed = []
   const captionsRemoved: NonNullable<TimelineReceipt['captionsRemoved']> = []
-  // 转场记在后一段名下。
-  const cutInto = ({ transitions = [] }: TimelineState, clipId: string) => transitions.filter((item) => item.toClipId === clipId)
-  const untouched = (clipId: string) => equal(was.get(clipId), now.get(clipId)) && equal(cutInto(before, clipId), cutInto(after, clipId))
-  for (const item of now.values()) {
-    const old = was.get(item.id)
-    const { id: clipId, sourceNodeId, startFrame, endFrame } = item
-    // 没点名却是新来的：切开以后的后半段，或跟着镜头放上来的字幕。
-    const op = named.get(clipId) ?? (old ? undefined : 'type' in item ? 'split' : 'place')
-    if (op && untouched(clipId)) continue
-    if (op) changed.push({ op, clipId, ...(sourceNodeId ? { sourceId: sourceNodeId } : {}), startFrame, endFrame })
-    else if (old && old.startFrame !== startFrame) ('type' in item ? pushed : captionsMoved).push({ clipId, startFrame, wasStartFrame: old.startFrame })
+  const row = (op: Changed['op'], { id: clipId, sourceNodeId, startFrame, endFrame }: Item): Changed =>
+    ({ op, clipId, ...(sourceNodeId ? { sourceId: sourceNodeId } : {}), startFrame, endFrame })
+  const first = (entry: Changed) => { if (!changed.has(entry.clipId)) changed.set(entry.clipId, entry) }
+  for (const change of changes) {
+    const { kind, asked } = change
+    if (kind === 'added') first(row(asked?.op ?? (isClip(change.now) ? 'split' : 'place'), change.now))
+    // 一段名下写最后点到它的那种操作：切开、加转场排在单独改它的后面。
+    else if (kind === 'cut') change.pieces.forEach((piece) => first(row('split', piece)))
+    else if (kind === 'seam') { if (asked) first(row('transition', change.to)) }
+    else if (kind === 'removed') {
+      if (asked?.gone || isClip(change.was)) changed.set(change.was.id, { op: asked?.op ?? 'remove', clipId: change.was.id })
+      else captionsRemoved.push({ clipId: change.was.id, text: change.was.text })
+    } else {
+      const { was, now } = change
+      if (was.id !== now.id) changed.set(was.id, { op: 'remove', clipId: was.id })
+      if (was.id !== now.id || change.part !== undefined || (asked && (kind === 'edited' || asked.moved))) changed.set(now.id, row(asked?.op ?? 'split', now))
+      else if (was.startFrame !== now.startFrame) (isClip(now) ? pushed : captionsMoved).push({ clipId: now.id, startFrame: now.startFrame, wasStartFrame: was.startFrame })
+    }
   }
-  for (const { item, named: asked } of removedItems(before, after, operations)) {
-    if (asked || 'type' in item) changed.push({ op: asked ? named.get(item.id) ?? 'remove' : 'remove', clipId: item.id })
-    else captionsRemoved.push({ clipId: item.id, text: item.text })
-  }
-  return { changed, pushed, captionsMoved, captionsRemoved }
+  return { changed: [...changed.values()], pushed, captionsMoved, captionsRemoved }
 }
 
 type Placed = Span & { id: string }
@@ -84,12 +68,12 @@ function placeAsked(operation: TimelineOperation, before: TimelineState): Placed
 
 type Why = 'taken' | 'freed' | 'closes_up' | 'shortest' | 'source_end' | 'film_start' | 'neighbour'
 /** 没照要求落下的一处：要的、落的、为什么。只在这里算；给模型的英文在下面，给人看的那句在 timelinePlanSummary.ts。 */
-export type Miss = { id: string; /** 第几个操作要的。 */ step: number; why: Why; holders: readonly Placed[]; canRipple?: boolean }
-  & ({ kind: 'place'; asked: Span; landed: Span } | { kind: 'length'; asked: number; got: number })
+export type Miss = { /** 现在的样子。 */ item: Item; why: Why; holders: readonly Item[]; canRipple?: boolean }
+  & ({ kind: 'place'; asked: Span } | { kind: 'length'; edge: 'left' | 'right'; asked: number; got: number })
 
 /** 想放的地方现在是谁占着。 */
 function whoIsThere(after: TimelineState, { id, startFrame, endFrame }: Placed): Pick<Miss, 'why' | 'holders'> {
-  const lane = after.textClips.some((clip) => clip.id === id) ? after.textClips
+  const lane: readonly Item[] = after.textClips.some((clip) => clip.id === id) ? after.textClips
     : after.tracks.find((track) => track.type === 'audio')?.clips.find((clip) => clip.id === id) ? after.tracks.flatMap((track) => track.type === 'audio' ? track.clips : []) : shotsOf(after).all
   const others = lane.filter((other) => other.id !== id)
   const holders = others.filter((other) => other.startFrame < endFrame && other.endFrame > startFrame)
@@ -106,7 +90,7 @@ function trimStoppedBy(after: TimelineState, { clipId, edge, deltaFrame }: Extra
 }
 
 /** 这一刀真的让这一段变长（正）或变短（负）了几帧。 */
-export function trimGot(before: TimelineState, done: TimelineState, { clipId }: { clipId: string }): number {
+function trimGot(before: TimelineState, done: TimelineState, { clipId }: { clipId: string }): number {
   return clipVisibleFrames(requireClip(done, clipId).clip) - clipVisibleFrames(requireClip(before, clipId).clip)
 }
 
@@ -114,7 +98,7 @@ export function trimGot(before: TimelineState, done: TimelineState, { clipId }: 
  * 要的和落的比一次，每种操作都从这里查：当步没落到、整批做完仍不在那里，才算一处；后面的步骤改到了就不算。
  * 记下的是最后一次写了帧数的那步：值是空的 = 正好落在要的地方。
  */
-export function askedAndLanded(operations: readonly TimelineOperation[], states: readonly TimelineState[]): Map<string, Miss | undefined> {
+function askedAndLanded(operations: readonly TimelineOperation[], states: readonly TimelineState[]): Map<string, Miss | undefined> {
   const after = states[states.length - 1]
   const said = new Map<string, Miss | undefined>()
   operations.forEach((operation, index) => {
@@ -124,17 +108,22 @@ export function askedAndLanded(operations: readonly TimelineOperation[], states:
     const landed = missing(after)
     if (asked) said.delete(asked.id)
     if (asked && !landed) said.set(asked.id, undefined)
-    else if (asked && landed && missing(done)) said.set(asked.id, { kind: 'place', id: asked.id, step: index, asked, landed, ...whoIsThere(after, asked) })
+    else if (asked && landed && missing(done)) said.set(asked.id, { kind: 'place', item: landed, asked, ...whoIsThere(after, asked) })
     if (operation.kind !== 'trim') return
     const wanted = operation.edge === 'left' ? -operation.deltaFrame : operation.deltaFrame
     const got = trimGot(before, done, operation)
-    const met = got === wanted || !itemsOf(after).some(({ id }) => id === operation.clipId)
-    said.set(`${operation.clipId} length`, met ? undefined : { kind: 'length', id: operation.clipId, step: index, asked: wanted, got, ...trimStoppedBy(done, operation) })
+    const item = itemsOf(after).find(({ id }) => id === operation.clipId)
+    said.set(`${operation.clipId} length`, got === wanted || !item ? undefined : { kind: 'length', item, edge: operation.edge, asked: wanted, got, ...trimStoppedBy(done, operation) })
   })
   return said
 }
 
+/** 没照要求落下的那几处。 */
+export const missesOf = (operations: readonly TimelineOperation[], states: readonly TimelineState[]): Miss[] =>
+  [...askedAndLanded(operations, states).values()].flatMap((miss) => miss ? [miss] : [])
+
 function missNote(miss: Miss): string {
+  const { id, startFrame, endFrame } = miss.item
   const them = miss.holders.map(({ id, startFrame, endFrame }) => `${id} (${startFrame}-${endFrame})`).join(', ')
   const many = miss.holders.length > 1
   const why = {
@@ -147,8 +136,8 @@ function missNote(miss: Miss): string {
     neighbour: `${them} was in the way`,
   }[miss.why] + (miss.canRipple ? '. Write ripple:true to make the later shots follow' : '')
   return miss.kind === 'place'
-    ? `${miss.id} is at ${miss.landed.startFrame}-${miss.landed.endFrame}, not ${miss.asked.startFrame}-${miss.asked.endFrame}: ${why}`
-    : `${miss.id} got ${Math.abs(miss.got)} of the ${Math.abs(miss.asked)} frames ${miss.asked > 0 ? 'longer' : 'shorter'}: ${why}`
+    ? `${id} is at ${startFrame}-${endFrame}, not ${miss.asked.startFrame}-${miss.asked.endFrame}: ${why}`
+    : `${id} got ${Math.abs(miss.got)} of the ${Math.abs(miss.asked)} frames ${miss.asked > 0 ? 'longer' : 'shorter'}: ${why}`
 }
 
 /** 声音比最后一个画面长出多少帧，成片就多出多少帧黑屏。没有画面时不算。 */
@@ -159,7 +148,7 @@ function soundPastPicture({ tracks }: TimelineState): { frames: number; clipId?:
 }
 
 /** 照做了、但有话要说的。整批做完再写，说的都是最后的样子：半路上被压短、后来又删掉的字幕不提。 */
-export function timelineNotes(before: TimelineState, operations: readonly TimelineOperation[], { steps, yielded }: Pick<TimelineEditResult, 'steps' | 'yielded'>): string[] {
+export function timelineNotes(before: TimelineState, operations: readonly TimelineOperation[], { steps, yielded }: Pick<TimelineEditResult, 'steps' | 'yielded'>, changes = timelineChanges(before, steps[steps.length - 1] ?? before, operations)): string[] {
   const states = [before, ...steps]
   const after = states[steps.length]
   const now = new Map(itemsOf(after).map((item) => [item.id, item]))
@@ -168,9 +157,7 @@ export function timelineNotes(before: TimelineState, operations: readonly Timeli
     const item = now.get(id)
     return item && !landed.has(id) ? [`${id} ${how} to ${item.startFrame}-${item.endFrame}`] : []
   })
-  const joined = ({ transitions = [] }: TimelineState, toClipId: string) => transitions.some((item) => item.toClipId === toClipId)
-  const cut = operations.flatMap((operation, index) => operation.kind === 'transition' ? [] : (states[index].transitions ?? []).filter(({ fromClipId, toClipId }) =>
-    now.has(fromClipId) && now.has(toClipId) && !joined(states[index + 1], toClipId) && !joined(after, toClipId)))
+  const cut = changes.flatMap((change) => change.kind === 'seam' && !change.asked && change.was && !change.now ? [change.was] : [])
   const rest = operations.flatMap((operation) => {
     const item = operation.kind === 'replace' && 'clip' in operation ? now.get(operation.clipId) : undefined
     return item && 'offsetEndFrame' in item && item.offsetEndFrame > 0 ? [`${item.id} ${item.offsetEndFrame} frames`] : []
@@ -194,13 +181,14 @@ export function timelineReceipt(
   /** 画布上该进成片的镜头。 */
   shotIds: readonly string[],
 ): TimelineReceipt {
-  const lists = timelineChanges(before, after, operations)
+  const changes = timelineChanges(before, after, operations)
+  const lists = receiptLists(changes)
   const { changed, pushed, captionsMoved, captionsRemoved } = lists
   const unlisted = Object.values(lists).reduce((sum, list) => sum + Math.max(0, list.length - TIMELINE_RECEIPT_LIMIT), 0)
   const notes = [
-    ...timelineNotes(before, operations, result),
+    ...timelineNotes(before, operations, result, changes),
     ...(operations.some(({ kind }) => kind === 'place') ? shotFacts(after, shotIds) : []),
-    ...(equal(before, after) ? ['Nothing on the timeline changed'] : []),
+    ...(changes.length === 0 ? ['Nothing on the timeline changed'] : []),
     ...(unlisted > 0 ? [`${unlisted} more clips are not listed here; read_timeline shows all of them`] : []),
   ]
   const column = <K extends string, T>(key: K, list: T[]) => list.length > 0 ? { [key]: list.slice(0, TIMELINE_RECEIPT_LIMIT) } as { [P in K]: T[] } : {}

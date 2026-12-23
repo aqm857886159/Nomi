@@ -1,7 +1,7 @@
 import React, { type JSX } from 'react'
 import { cn } from '../../../utils/cn'
 import { frameToPixel } from '../kernel/timelineGeometry'
-import type { TimelinePlanPreviewBand } from './timelinePlanPreview'
+import type { TimelineMark } from './timelineChanges'
 
 /**
  * Read-only visual projection of a proposed plan. It never mutates the
@@ -16,7 +16,7 @@ export function TimelinePlanPreviewLayer({
   scale,
   label,
 }: {
-  bands: readonly TimelinePlanPreviewBand[]
+  bands: readonly TimelineMark[]
   scale: number
   label: string
 }): JSX.Element | null {

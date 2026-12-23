@@ -93,7 +93,7 @@ describe('canonical Timeline capability target', () => {
     expect(depth()).toBe(1)
     // 高亮和播放头按「这一轮动手之前」算：两次改动都标得出来，不只最后一次。
     const step = liveTimelineAgentStep()!
-    const bands = timelineEditBands(step.before, useWorkbenchStore.getState().timeline, step.operations)
+    const bands = timelineEditBands(step.changes)
     expect(new Set(bands.map((band) => band.clipId))).toEqual(new Set(['clip-a', 'clip-b']))
     expect(useWorkbenchStore.getState().timelinePlayheadFrame).toBe(bands[0]!.startFrame)
     expect(await undoById(first.changeId)).toMatchObject({ ok: true, undone: true, revision: before })
@@ -114,7 +114,7 @@ describe('canonical Timeline capability target', () => {
     ['只剩一段', [{ kind: 'remove', clipIds: ['a', 'b'], ripple: true }], 0],
     ['删中间一段：停在改动处', [{ kind: 'remove', clipIds: ['b'], ripple: true }], 240],
     ['把最后一段往前挪', [{ kind: 'move', clipId: 'c', startFrame: 240 }], 240],
-    ['按要求留空：停在空隙', [{ kind: 'remove', clipIds: ['b'] }], 240],
+    ['按要求留空：那一帧什么都看不见，退到前面最近看得见的一帧', [{ kind: 'remove', clipIds: ['b'] }], 239],
   ])('改完播放头落在看得到改动的地方，%s', async (_name, operations, frame) => {
     useWorkbenchStore.setState({ timeline: fixture([], [shot('a', 0, 240), shot('b', 240, 360), shot('c', 360, 480)]) })
     const baseRevision = content()

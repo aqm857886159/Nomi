@@ -22,6 +22,7 @@ import {
   validateTimeline,
   type TimelineEditResult,
 } from '../kernel/timelineKernel'
+import { computeTimelineDuration } from '../timelineMath'
 import type { TimelineClip, TimelineState, TimelineTextClip } from '../timelineTypes'
 import { byStart, type Span } from '../kernel/timelineGeometry'
 import { resolveClipFraming } from '../clipFraming'
@@ -30,7 +31,7 @@ import { resolveOverlayTransform } from '../textLayout'
 import { DEFAULT_TEXT_FONT_ID, normalizeTextFontId } from '../textFonts'
 import { resolveClipAudio } from '../clipAudio'
 import { liveTimelineAgentStep, rememberTimelineAgentEdit } from './timelineAgentEdits'
-import { landingFrame, timelineEditBands } from './timelinePlanPreview'
+import { landingFrame } from './timelinePlanPreview'
 import { changesOf, type TimelineAgentUndoMetadata } from '../../history/historyMiddleware'
 import { runProposalUndoByChangeId } from '../../generationCanvas/agent/proposalUndo'
 import { planStoryboardTimeline } from '../../generationCanvas/agent/storyboardTimelinePlan'
@@ -124,11 +125,7 @@ function contentsOf({ tracks, textClips }: TimelineState, shown: (item: Span) =>
 function projectTimeline(timeline: TimelineState): JsonRecord {
   const normalized = normalizeKernelTimeline(timeline)
   const validation = validateTimeline(normalized)
-  const durationFrames = Math.max(
-    0,
-    ...normalized.tracks.flatMap((track) => track.clips.map((clip) => clip.endFrame)),
-    ...normalized.textClips.map((clip) => clip.endFrame),
-  )
+  const durationFrames = computeTimelineDuration(normalized)
   return {
     revision: timelineRevision(normalized),
     fps: normalized.fps,
@@ -314,11 +311,23 @@ async function applyPlan(request: TimelineWriteTargetExecution & { input: Extrac
   const base = ports.readTimeline()
   const result = applyTimelineOperations(base, resolved.ok ? resolved.operations : [], { expectedRevision: input.baseRevision })
   if (!resolved.ok || !result.ok) return refused(refusalsOf(input.operations, resolved, result), result.revision)
-  const next = withFilmShape(base, result.timeline)
+  // 什么都没变：内核交回的还是原来那一个。不记撤销、不动播放头，只把要的和没做到的说清楚。
+  const unchanged = result.timeline === base
+  const next = unchanged ? base : withFilmShape(base, result.timeline)
   const revision = timelineRevision(next)
 
   const { nodes, edges } = useGenerationCanvasStore.getState()
-  const receipt = timelineReceipt(base, next, resolved.operations, result, planStoryboardTimeline(nodes, edges).units.map((unit) => unit.nodeId))
+  const { operations } = resolved
+  const receipt = timelineReceipt(base, next, operations, result, planStoryboardTimeline(nodes, edges).units.map((unit) => unit.nodeId))
+  const remember = () => { if (request.turnId) rememberTimelineAgentEdit(request.receiptProposalId, { turnId: request.turnId, operations, states: [base, ...result.steps.slice(0, -1), next] }) }
+  const done = {
+    operation: input.operation, planId: input.planId, summary: input.summary, ok: true as const,
+    baseRevision: input.baseRevision, revision, appliedOperationCount: result.appliedOperationCount, ...receipt,
+  }
+  if (unchanged) {
+    remember()
+    return { ...done, applied: false }
+  }
   const changeId = makeChangeId('timeline', request.receiptProposalId)
   const metadata: TimelineAgentUndoMetadata = {
     projectId,
@@ -344,28 +353,14 @@ async function applyPlan(request: TimelineWriteTargetExecution & { input: Extrac
     const restored = ports.restoreTimeline(base)
     throw new Error(restored ? 'Timeline edit verification failed; changes were recovered' : 'Timeline edit verification failed; recovery is required')
   }
-  const placed = resolved.operations.flatMap((operation) => operation.kind === 'place' ? operation.sequence : [])
+  const placed = operations.flatMap((operation) => operation.kind === 'place' ? operation.sequence : [])
   for (const { clip } of placed) trackTimelineAdopted(capabilityOfAdoptedNode(nodes.find(({ id }) => id === clip.sourceNodeId), clip.type), 'agent')
-  if (request.turnId) {
-    // 应用内 Agent 直接改：这一次记给它的回执；播放头带到这一轮第一处改动（和高亮同一个「改之前」）。
-    const { operations } = resolved
-    rememberTimelineAgentEdit(request.receiptProposalId, base, operations, landingFrame(timelineEditBands(base, landed, operations)[0]?.startFrame ?? 0, landed))
-    const step = liveTimelineAgentStep()
-    useWorkbenchStore.getState().setTimelinePlayhead(landingFrame(timelineEditBands(step?.before ?? base, landed, step?.operations ?? operations)[0]?.startFrame ?? 0, landed))
-  }
-  return {
-    operation: input.operation,
-    planId: input.planId,
-    summary: input.summary,
-    ok: true,
-    applied: true,
-    replayed: false,
-    baseRevision: input.baseRevision,
-    revision,
-    appliedOperationCount: result.appliedOperationCount,
-    changeId,
-    ...receipt,
-  }
+  remember()
+  // 应用内 Agent 直接改：播放头带到这一轮第一处改动，和高亮读同一份名单。
+  const step = request.turnId ? liveTimelineAgentStep() : undefined
+  const frame = step && landingFrame(step.changes, landed)
+  if (frame !== undefined) useWorkbenchStore.getState().setTimelinePlayhead(frame)
+  return { ...done, applied: true, replayed: false, changeId }
 }
 
 function undoPlan(request: TimelineWriteTargetExecution & { input: Extract<TimelineWriteInput, { operation: 'undo_timeline_edit' }> }): TimelineWriteResult {

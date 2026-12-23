@@ -52,7 +52,7 @@ const captionBatch = Array.from({ length: 120 }, (_, n) => ({ kind: 'text', acti
 function timed(before, operations, landed) {
   const started = performance.now()
   const result = applyTimelineOperations(before, operations)
-  const receipt = result.ok ? timelineReceipt(before, result.timeline, operations, result.diagnostics, []) : undefined
+  const receipt = result.ok ? timelineReceipt(before, result.timeline, operations, result, []) : undefined
   const elapsed = performance.now() - started
   if (!receipt || !landed(result.timeline)) throw new Error(`batch did not land: ${JSON.stringify(result.diagnostics[0])}`)
   return Number(elapsed.toFixed(2))

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createTimelineHistory } from '../../history/historyMiddleware'
 import { useWorkbenchStore } from '../../workbenchStore'
-import { timelineChanges, timelineNotes } from '../agent/timelineReceipt'
+import { timelineNotes, timelineReceipt } from '../agent/timelineReceipt'
 import { commitTimelineEdit } from '../timelineCommit'
 import type { TimelineClip, TimelineState, TimelineTransition } from '../timelineTypes'
 import { editTimeline, type TimelineOperation } from './timelineKernel'
@@ -254,8 +254,9 @@ describe('跟着镜头走：其余', () => {
 
   it('回执说清一起删了几段、一起挪了几段', () => {
     const base = film({ ...ABC, image: 'pa 10-90', audio: 'va 0-60 | vb 100-160 | vc 200-260' })
-    const { changed, pushed, captionsMoved, captionsRemoved } = timelineChanges(base, editTimeline(base, cut(['a'])).timeline, cut(['a']))
-    const ids = (list: readonly { clipId: string }[]) => list.map(({ clipId }) => clipId).sort().join(' ')
+    const result = editTimeline(base, cut(['a']))
+    const { changed, pushed, captionsMoved, captionsRemoved } = timelineReceipt(base, result.timeline, cut(['a']), result, [])
+    const ids = (list: readonly { clipId: string }[] = []) => list.map(({ clipId }) => clipId).sort().join(' ')
     expect([changed, pushed, captionsMoved, captionsRemoved].map(ids)).toEqual(['a pa va', 'b c vb vc', 'tb tc', 'ta'])
   })
 
