@@ -16,6 +16,7 @@
 | 停在项目库页，外部加一段，回「已应用」，剧本里没有 | `capabilityApplyHandler.ts:304-306`：没打开项目时闸放行，写进没有归属的空白稿 | 谁管没答案，默认当成「归窗口」 |
 | 正在打开项目时，外部加的镜头回「已应用」，打几个字之后镜头没了 | 窗口已经读走旧的那份，外部这时直接写盘，窗口下一次整份保存盖掉 | 谁管没答案，默认当成「归盘」 |
 | `9d4b587432` 画布范围戳漏抄字段 | 主进程直写和窗口投影各抄一份字段清单 | 盘上另有一套写法 |
+| 文稿正文不是这一版认识的样子，打开是一篇空文稿，打几个字原文就没了 | `documentContent.ts` 的归一遇到不认识的就返回空，不说也不留 | 同一块里的另一类：读进来时少了什么，没有人回答 |
 | `436a89453d` 文稿直写只动该动的部分（合入前撤回） | 当时只给文稿补了写法，没收「谁管」 | 同一类，修到一半 |
 
 ### 2. 为什么这一类会一直出现
@@ -70,6 +71,8 @@
 
 ## 特征测试清单
 
+- `src/workbench/workbenchTypes.schemaRoundTrip.test.ts`：从编辑器登记的 schema 取清单，每一种内容归一后不变；换成不认识的名字一定报出来。
+- `src/workbench/project/projectRepository.itemQuarantine.test.ts`（script 一节）：真目录里打开、保存、再打开、再保存，原样只留一份；留不成就不覆盖。
 - `src/workbench/capability/externalWriteWhileOpening.test.ts`：真登记、真写盘队列、真网关、真窗口打开与保存，只有进程间通道是替身。
 - `electron/capabilityCore/projectOutsideAccess.test.ts`：等待、断开、期限、「看一眼」和「排队」同一拍。
 - `electron/capabilityCore/canvasReadSurfaceRegistry.test.ts`（opening a project 一节）：每一种结束都清掉登记。

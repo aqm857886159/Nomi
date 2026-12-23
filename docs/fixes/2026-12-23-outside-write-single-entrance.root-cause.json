@@ -26,7 +26,11 @@
     "electron/shared/document/documentContent.ts",
     "src/workbench/capability/capabilityProjectBinding.ts",
     "src/workbench/capability/capabilityApplyHandler.ts",
-    "electron/productionRun/productionRunService.ts"
+    "electron/productionRun/productionRunService.ts",
+    "electron/capabilityCore/canvasReadSurfaceIpc.ts",
+    "electron/projects/projectsIpc.ts",
+    "electron/projects/repository.ts",
+    "src/workbench/generationCanvas/runner/textActions.ts"
   ],
   "entry_points": [
     "启动器连着的窗口（回环接口）",

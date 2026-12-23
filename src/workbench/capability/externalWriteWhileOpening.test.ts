@@ -421,6 +421,23 @@ describe('an outside write into the script', () => {
     expect(blocksIn(documentsOnDisk(id)[0].contentJson)).toEqual([...FORMATTED, paragraph('新的一段')])
   })
 
+  it('a script kept as plain text gets the new part after its own words; one that cannot be read is left exactly as it is', async () => {
+    const plain = await projectWithScripts('纯文字', { workbenchDocuments: [{ ...script('doc-1', []), contentJson: '第一场\n林岚回头' }], activeDocumentId: 'doc-1' })
+    await writeScript(plain, '新的一段')
+    expect(blocksIn(documentsOnDisk(plain)[0].contentJson)).toEqual([paragraph('第一场'), paragraph('林岚回头'), paragraph('新的一段')])
+
+    const added = { type: 'addedLater', attrs: { src: 'a.png' } }
+    const mixed = await projectWithScripts('夹着不认识的块', { workbenchDocuments: [script('doc-1', [paragraph('第一场'), added])], activeDocumentId: 'doc-1' })
+    await writeScript(mixed, '新的一段')
+    expect(blocksIn(documentsOnDisk(mixed)[0].contentJson)).toEqual([paragraph('第一场'), added, paragraph('新的一段')])
+
+    const later = await projectWithScripts('以后的写法', { workbenchDocuments: [{ ...script('doc-1', []), contentJson: { schema: 'later/2', blocks: ['林岚回头'] } }], activeDocumentId: 'doc-1' })
+    const before = readProject(later)
+    await expect(writeScript(later, '新的一段')).rejects.toMatchObject({ code: 'surface_port_unavailable' })
+    await expect(writeScript(later, '整篇换掉', 'doc-1', 'replace')).rejects.toMatchObject({ code: 'surface_port_unavailable' })
+    expect(readProject(later)).toEqual(before)
+  })
+
   it('a named script that is not there is refused instead of landing in another one', async () => {
     const id = await oneScript('点错了篇')
     const before = readProject(id)

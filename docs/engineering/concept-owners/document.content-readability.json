@@ -1,0 +1,30 @@
+{
+  "name": "一篇文稿的正文读进来时少没少",
+  "subject": "document.content-readability",
+  "lifecycle": "project-data",
+  "authority_kind": "decision",
+  "trust_domain": "shared",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/shared/document/documentContent.ts",
+    "symbol": "unreadDocumentContent"
+  },
+  "write_api": [
+    {
+      "path": "electron/shared/document/documentContent.ts",
+      "symbol": "unreadDocumentContent"
+    },
+    {
+      "path": "electron/shared/document/documentContent.ts",
+      "symbol": "normalizeWorkbenchContentJson"
+    }
+  ],
+  "forbidden_derivations": [],
+  "allowed_consumers": [
+    "src/workbench/project/projectNormalize.ts"
+  ],
+  "parity_test": "src/workbench/workbenchTypes.schemaRoundTrip.test.ts",
+  "since": "2026-12-23",
+  "notes": "归一和「少没少」是同一份读法的两个出口：一个交出内容，一个交出差别。判据是逐处比，不另列清单；要多认一种块，只改归一。"
+}

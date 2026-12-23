@@ -50,7 +50,10 @@ function normalizeInlineNodes(value: unknown): Array<Record<string, unknown>> {
     const text = normalizeTextNode(value)
     return text ? [text] : []
   }
-  if (value.type === 'hardBreak') return [{ type: 'hardBreak' }]
+  if (value.type === 'hardBreak') {
+    const marks = normalizeMarks(value.marks)
+    return [{ type: 'hardBreak', ...(marks ? { marks } : {}) }]
+  }
   if (!Array.isArray(value.content)) return []
   return value.content.flatMap(normalizeInlineNodes)
 }
@@ -114,14 +117,15 @@ function normalizeTableCell(value: unknown, type: 'tableCell' | 'tableHeader'): 
 function normalizeTableRows(value: unknown): Array<Record<string, unknown>> {
   if (!isRecord(value) || !Array.isArray(value.content)) return []
   return value.content.flatMap((child): Array<Record<string, unknown>> => {
-    if (!isRecord(child) || child.type !== 'tableRow' || !Array.isArray(child.content)) return []
-    const cells = child.content.flatMap((cell) => {
+    if (!isRecord(child) || child.type !== 'tableRow') return []
+    // 一行里没有格子也是一行：竖着合并单元格之后，被合掉的那一行就是空的。
+    const cells = (Array.isArray(child.content) ? child.content : []).flatMap((cell) => {
       if (!isRecord(cell)) return []
       if (cell.type === 'tableCell') return normalizeTableCell(cell, 'tableCell')
       if (cell.type === 'tableHeader') return normalizeTableCell(cell, 'tableHeader')
       return []
     })
-    return cells.length ? [{ type: 'tableRow', content: cells }] : []
+    return [{ type: 'tableRow', content: cells }]
   })
 }
 
@@ -160,12 +164,65 @@ function normalizeBlockContent(value: unknown): Array<Record<string, unknown>> {
   return value.content.flatMap(normalizeBlockNodes)
 }
 
-export function normalizeWorkbenchContentJson(value: unknown): unknown {
-  if (!isRecord(value) || value.type !== 'doc') return { type: 'doc', content: [] }
-  return {
-    type: 'doc',
-    content: normalizeBlockContent(value),
+/**
+ * 存着的正文原样的那些块；null = 不是正文的形状，读不懂。
+ * 整段纯文字读得懂：按换行分段。缺失、空串、空对象 = 还没写过，没有块。
+ */
+function storedBlocks(contentJson: unknown): readonly unknown[] | null {
+  if (contentJson === undefined || contentJson === null || contentJson === '') return []
+  if (typeof contentJson === 'string') {
+    return contentJson.split(/\r?\n/).map((line) => ({ type: 'paragraph', content: line ? [{ type: 'text', text: line }] : [] }))
   }
+  if (!isRecord(contentJson)) return null
+  if (!Object.keys(contentJson).length) return []
+  if (contentJson.type !== 'doc') return null
+  const { content } = contentJson
+  if (content === undefined || content === null) return []
+  return Array.isArray(content) ? content : null
+}
+
+export function normalizeWorkbenchContentJson(value: unknown): { type: 'doc'; content: Array<Record<string, unknown>> } {
+  return { type: 'doc', content: (storedBlocks(value) ?? []).flatMap(normalizeBlockNodes) }
+}
+
+/** 空值和空文字不算「有东西」。 */
+function carriesSomething(value: unknown): boolean {
+  return value !== null && value !== undefined && value !== '' && !(isRecord(value) && value.type === 'text' && !value.text)
+}
+
+/** 原来有的东西里，归一之后第一处不在了的位置；都在 = null。归一补上的默认值不算少。 */
+function firstLost(original: unknown, kept: unknown, path: string): string | null {
+  if (!carriesSomething(original) || Object.is(original, kept)) return null
+  if (Array.isArray(original)) {
+    const before = original.filter(carriesSomething)
+    const after = Array.isArray(kept) ? kept.filter(carriesSomething) : []
+    if (before.length !== after.length) return path
+    for (const [index, item] of before.entries()) {
+      const lost = firstLost(item, after[index], `${path}[${index}]`)
+      if (lost) return lost
+    }
+    return null
+  }
+  if (isRecord(original)) {
+    for (const [key, value] of Object.entries(original)) {
+      const lost = firstLost(value, isRecord(kept) ? kept[key] : undefined, `${path}.${key}`)
+      if (lost) return lost
+    }
+    return null
+  }
+  return path
+}
+
+/**
+ * 读盘时没能原样读进来的那些：`whole` = 整份读不懂（或读完一块不剩），`part` = 大部分读得懂、夹着不认识的。null = 一点没少。
+ * 判据是拿原来的和归一后的逐处比，不是另列一份「不认识的有哪些」：归一以后漏了什么，这里自己会发现。
+ */
+export function unreadDocumentContent(contentJson: unknown): { extent: 'whole' | 'part'; path: string } | null {
+  const blocks = storedBlocks(contentJson)
+  if (!blocks) return { extent: 'whole', path: 'contentJson' }
+  const read = blocks.flatMap(normalizeBlockNodes)
+  const path = firstLost(blocks, read, 'contentJson.content')
+  return path ? { extent: read.length ? 'part' : 'whole', path } : null
 }
 
 /**
@@ -185,7 +242,7 @@ export function documentPlainText(contentJson: unknown): string {
       }
     }
   }
-  visit((normalizeWorkbenchContentJson(contentJson) as { content?: unknown }).content)
+  visit(normalizeWorkbenchContentJson(contentJson).content)
   return text.trim()
 }
 
@@ -210,22 +267,13 @@ export function storedDocuments(payload: Readonly<{ workbenchDocuments?: unknown
   return payload.workbenchDocument ? [payload.workbenchDocument] : []
 }
 
-/** 一篇正文的块。还没写过 = 没有块；不是正文的形状 = 读不懂，这里不动它：只有窗口打开时能先把原样留一份。 */
-function blocksOf(contentJson: unknown): unknown[] {
-  if (contentJson === undefined || contentJson === null || contentJson === '') return []
-  if (isRecord(contentJson)) {
-    if (!Object.keys(contentJson).length) return []
-    if (contentJson.type === 'doc' && contentJson.content === undefined) return []
-    if (contentJson.type === 'doc' && Array.isArray(contentJson.content)) return contentJson.content
-  }
-  throw new SurfacePortWireError('surface_port_unavailable')
-}
-
 /** 往一篇正文里写。原来的块原样留着（同一批对象，不归一、不重排），新的块由 Markdown 转来。 */
 export function writeDocumentContent(contentJson: unknown, { operation, content }: DocumentWriteMutation): { type: 'doc'; content: unknown[] } {
   const added = markdownToTiptapContent(content)
   if (!added.length) throw new SurfacePortWireError('capability_input_invalid')
-  const kept = blocksOf(contentJson)
+  const kept = storedBlocks(contentJson)
+  // 读不懂的正文这里不动它：只有窗口打开时能先把原样留一份。
+  if (!kept) throw new SurfacePortWireError('surface_port_unavailable')
   return {
     ...(isRecord(contentJson) ? contentJson : {}),
     type: 'doc',

@@ -45,6 +45,16 @@ describe('quarantine notice sentence', () => {
     expect(projectQuarantineNoticeText(t, [item('status', true)])).toContain(`分镜《${TITLE}》格式不对`)
   })
 
+  it.each([
+    ['zh-CN', 'document', '雨夜', '文稿《雨夜》的正文'], ['zh-CN', 'documentPart', '雨夜', '文稿《雨夜》里的一部分内容'], ['zh-CN', 'document', '', '文稿《未命名》的正文'],
+    ['en', 'document', 'Rain', 'the text of script “Rain”'], ['en', 'documentPart', 'Rain', 'part of script “Rain”'], ['en', 'documentPart', undefined, 'part of script “Untitled”'],
+  ] as const)('%s: a %s says which script it is', async (lng, container, title, where) => {
+    const text = projectQuarantineNoticeText(await translator(lng), [{ origin: 'open', item: { container, field: 'contentJson.content[3].type', title, keptPreviousVersion: false } }])
+    expect(text).toContain(where)
+    expect(text).not.toMatch(/contentJson|\[3\]/)
+    expect(text).toContain(lng === 'en' ? 'kept as a separate copy' : '另存了一份')
+  })
+
   it('opening: says it was left out when the project opened and will not be in the project from now on', async () => {
     const t = await translator('zh-CN')
     const text = projectQuarantineNoticeText(t, [item('status', false, 'open')])

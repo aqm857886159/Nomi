@@ -70,6 +70,50 @@ describe('item-wise save and read', () => {
     expect(out.payload.pendingAssetDeletions).toEqual([{ relativePath: 'assets/a.png' }])
   })
 
+  // 文稿：哪怕读不懂，也绝不悄悄变空再存掉。
+  const script = (contentJson: unknown, over: Record<string, unknown> = {}) => ({ id: 'doc-1', version: 1, title: SECRET, contentJson, updatedAt: 5, ...over })
+  const withScripts = (...workbenchDocuments: unknown[]) => ({ ...createDefaultWorkbenchProjectPayload(), workbenchDocuments, activeDocumentId: 'doc-1' })
+  const paragraph = (text: string) => ({ type: 'paragraph', content: [{ type: 'text', text }] })
+  const LATER = { schema: 'later/2', blocks: [{ text: '少年站在雨里' }] }
+
+  it('a script nobody can read: its title and the other scripts stay, the whole entry is kept as it was', () => {
+    const readable = script({ type: 'doc', content: [paragraph('第二场')] }, { id: 'doc-2', title: '另一篇' })
+    const out = normalizePayloadWithQuarantine(withScripts(script(LATER), readable))
+    expect(out.payload.workbenchDocuments).toEqual([script({ type: 'doc', content: [] }), readable])
+    expect(out.payload.activeDocumentId).toBe('doc-1')
+    expect(out.quarantined).toEqual([expect.objectContaining({ container: 'document', title: SECRET, keptPreviousVersion: false, raw: script(LATER) })])
+    const logged = JSON.stringify(logs.warn.mock.calls)
+    expect(logged).toContain('project-item-quarantined')
+    expect(logged).not.toContain(SECRET)
+    expect(logged).not.toContain('少年站在雨里')
+  })
+
+  it('mostly readable with something from a later version in between: the readable part shows, the untouched whole is kept', () => {
+    const content = { type: 'doc', content: [paragraph('第一场'), { type: 'addedLater', attrs: { src: 'a.png' } }, { type: 'addedLater', content: [{ type: 'text', text: '带字的' }] }] }
+    const out = normalizePayloadWithQuarantine(withScripts(script(content)))
+    expect(out.payload.workbenchDocuments?.[0].contentJson).toEqual({ type: 'doc', content: [paragraph('第一场'), paragraph('带字的')] })
+    expect(out.quarantined).toEqual([expect.objectContaining({ container: 'documentPart', title: SECRET, raw: script(content) })])
+  })
+
+  it('plain text and an empty script are readable: nothing to report', () => {
+    const out = normalizePayloadWithQuarantine(withScripts(script('第一场\n林岚回头'), script({ type: 'doc', content: [] }, { id: 'doc-2' }), script(undefined, { id: 'doc-3' }), null))
+    expect(out.payload.workbenchDocuments?.[0].contentJson).toEqual({ type: 'doc', content: [paragraph('第一场'), paragraph('林岚回头')] })
+    expect(out.quarantined).toEqual([])
+  })
+
+  it('an old project with one single script is judged the same way', () => {
+    const { workbenchDocuments: _many, ...old } = createDefaultWorkbenchProjectPayload()
+    expect(normalizePayloadWithQuarantine({ ...old, workbenchDocument: script(LATER) }).quarantined.map(item => item.container)).toEqual(['document'])
+    expect(normalizePayloadWithQuarantine({ ...old, workbenchDocument: 'not a script' }).quarantined.map(item => item.raw)).toEqual(['not a script'])
+  })
+
+  it('saving: an unreadable script in memory keeps the readable one already on disk', () => {
+    const onDisk = script({ type: 'doc', content: [paragraph('盘上的')] })
+    const out = normalizePayloadWithQuarantine(withScripts(script(LATER)), { previous: withScripts(onDisk) })
+    expect(out.payload.workbenchDocuments).toEqual([onDisk])
+    expect(out.quarantined[0].keptPreviousVersion).toBe(true)
+  })
+
   it('only a broken skeleton rejects the whole payload', () => {
     expect(() => normalizePayload({ ...createDefaultWorkbenchProjectPayload(), generationCanvas: { nodes: 'nope' } })).toThrow()
     expect(() => normalizePayload('not an object')).toThrow()
