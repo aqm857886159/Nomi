@@ -288,7 +288,8 @@ export async function saveProject(projectId: string, input: unknown): Promise<Pr
   if (input && typeof input === "object" && "expectedBinding" in input) throw new Error("project_binding_stale");
   const projectDir = legacyProjectDirById(id);
   if (!projectDir) throw new Error("Cannot save unknown workspace project");
-  const record = normalizeProjectRecord({ ...(input as JsonRecord), id });
+  const { keepOriginal: _keepOriginal, ...content } = input as JsonRecord;
+  const record = normalizeProjectRecord({ ...content, id });
   ensureProjectFolders(projectDir);
   await writeJsonFileAtomicAsync(path.join(projectDir, PROJECT_FILE), record);
   return record;

@@ -1,0 +1,82 @@
+// Copy to electron/projects/zzTimelineGen.test.ts in a v0.25.0 / v0.25.1 export; run with V_OUT, V_RELEASE and V_SOURCE_REPO.
+// Then swap the local path the release recorded for the placeholder (the command is in the README).
+// Only Electron directories are mocked. The release's own clip builder, editor store, serializer and repository write the project.
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { execFileSync } from 'node:child_process'
+import { expect, it, vi } from 'vitest'
+const dirs = vi.hoisted(() => ({ root: '' }))
+vi.mock('electron', () => ({ app: { isPackaged: false, getPath: (name: string) => path.join(dirs.root, name), getAppPath: () => process.cwd(), getName: () => 'Nomi', getVersion: () => String(process.env.V_RELEASE).slice(1), on: () => undefined } }))
+import { createProject, saveProject } from './repository'
+import { useWorkbenchStore } from '../../src/workbench/workbenchStore'
+import { buildClipFromAssetRef } from '../../src/workbench/timeline/buildClipFromAssetRef'
+import type { TimelineTrackType } from '../../src/workbench/timeline/timelineTypes'
+import { readCurrentWorkbenchProjectPayload } from '../../src/workbench/project/workbenchProjectSession'
+import { normalizePayload } from '../../src/workbench/project/projectNormalize'
+
+const MEDIA: Record<TimelineTrackType, string> = { video: 'fixture-video.mp4', image: 'test-upload.png', audio: 'real-narration.mp3' }
+const store = () => useWorkbenchStore.getState()
+
+it('saves an edited timeline with the release\'s own store and repository', async () => {
+  const [out, release] = [process.env.V_OUT, process.env.V_RELEASE]
+  expect(out && release, 'V_OUT and V_RELEASE are required').toBeTruthy()
+  dirs.root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-old-timeline-')))
+  vi.stubEnv('NOMI_SETTINGS_DIR', path.join(dirs.root, 'settings'))
+  // The release's repository writes the project straight into the output folder: this script never writes a project file itself.
+  const library = path.join(out!, 'library')
+  vi.stubEnv('NOMI_PROJECTS_DIR', library)
+  try {
+    const project = createProject({ name: `${release} timeline`, payload: normalizePayload(readCurrentWorkbenchProjectPayload()) })
+    const registry = JSON.parse(fs.readFileSync(path.join(dirs.root, 'settings/recent-workspaces.json'), 'utf8'))
+    const folder = registry.find((entry: { id: string }) => entry.id === project.id).rootPath
+    const media = path.join(folder, 'assets', 'generated')
+    fs.mkdirSync(media, { recursive: true })
+    for (const name of Object.values(MEDIA)) fs.copyFileSync(path.join(process.cwd(), 'tests/ux/fixtures', name), path.join(media, name))
+
+    /** Drop a library asset on its track the way the release does it; returns the clip id the release gave it. */
+    const drop = (id: string, kind: TimelineTrackType, startFrame: number, durationSeconds: number | null = null): string => {
+      const asset = { id, kind, name: id, renderUrl: `nomi-local://asset/${project.id}/assets/generated/${MEDIA[kind]}`, source: 'project', origin: {} }
+      const clip = buildClipFromAssetRef(asset as never, { fps: store().timeline.fps, startFrame, durationSeconds })
+      store().addTimelineClipAtFrame(clip!, kind, startFrame)
+      return clip!.id
+    }
+    const shots = ['shot-1', 'shot-2', 'shot-3'].map((id, index) => drop(id, 'video', index * 60, 2))
+    // The release has one image track, so the three stills sit side by side on it.
+    const underVideo = drop('under-video', 'image', 0)
+    store().resizeTimelineClip(underVideo, 'right', -55)
+    const backdrop = drop('backdrop', 'image', 40)
+    store().resizeTimelineClip(backdrop, 'right', 20)
+    const ownShot = drop('own-shot', 'image', 180)
+    const music = drop('music', 'audio', 0, 9)
+    // One audio track too: dropped at frame 60 under the music, the release slides it to the nearest free place.
+    const voice = drop('voice', 'audio', 60, 3)
+    store().setTimelineClipAudio(music, { gainDb: -12, fadeOutFrames: 15 }, { commit: true })
+    store().setTimelineClipFraming(shots[1], { fit: 'cover' }, { commit: true })
+    store().setTimelineTransition({ fromClipId: shots[0], toClipId: shots[1], type: 'dissolve', durationFrames: 6 })
+    const lines = ['第一句字幕', '第二句字幕', '第三句字幕'].map((text, index) => {
+      const id = store().addTimelineTextClip('caption', index * 60)
+      store().updateTimelineTextClip(id, text)
+      return id
+    })
+    store().updateTimelineTextClipTransform(lines[1], { position: { x: 0.5, y: 0.2 }, scale: 1.2 }, { commit: true })
+
+    const payload = normalizePayload(readCurrentWorkbenchProjectPayload())
+    await saveProject(project.id, { ...project, payload })
+    const spans = payload.timeline.tracks.flatMap((track) => track.clips.map((clip) => `${track.type} ${clip.startFrame}-${clip.endFrame}`))
+    expect(spans).toHaveLength(8)
+    expect(payload.timeline.textClips).toHaveLength(3)
+    expect(payload.timeline.transitions).toHaveLength(1)
+
+    for (const name of fs.readdirSync(path.join(folder, '.nomi'))) {
+      if (name.endsWith('.lock') || name === 'workspace-sync-baseline.json') fs.rmSync(path.join(folder, '.nomi', name), { recursive: true })
+    }
+    fs.renameSync(folder, path.join(out!, 'project'))
+    fs.rmSync(library, { recursive: true })
+    fs.writeFileSync(path.join(out!, 'manifest.json'), JSON.stringify({
+      release, sourceCommit: execFileSync('git', ['rev-parse', `${release}^{commit}`], { cwd: process.env.V_SOURCE_REPO, encoding: 'utf8' }).trim(),
+      generator: 'generators/zzTimelineGen.ts.txt', projectId: project.id, folder: 'project',
+      clips: { shots, underVideo, backdrop, ownShot, music, voice, lines }, spans,
+    }, null, 2) + '\n')
+  } finally { fs.rmSync(dirs.root, { recursive: true, force: true }) }
+})

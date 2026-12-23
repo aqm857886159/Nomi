@@ -72,6 +72,8 @@ const withTextClip = (timeline: TimelineState, id: string, patch: Partial<Timeli
 const shiftClip = <T extends { startFrame: number; endFrame: number }>(clip: T, delta: number): T =>
   delta === 0 ? clip : { ...clip, startFrame: clip.startFrame + delta, endFrame: clip.endFrame + delta }
 const allClipIds = (timeline: TimelineState) => new Set([...timeline.tracks.flatMap((track) => track.clips), ...timeline.textClips].map((clip) => clip.id))
+/** 取新编号时要避开的：时间轴上有的，加上文件里有、这一版看不到的。 */
+const takenIds = (timeline: TimelineState) => new Set([...allClipIds(timeline), ...(timeline.unseen ?? [])])
 function freeId(taken: ReadonlySet<string>, base: string): string {
   if (!taken.has(base)) return base
   let copy = 2
@@ -243,7 +245,7 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
     const at = requireClip(timeline, clipId)
     const { track, clip } = at
     if (atFrame <= clip.startFrame || atFrame >= clip.endFrame) refuse('split_out_of_range', 'operation.atFrame', 'Split frame must be inside the visible clip range')
-    const taken = allClipIds(timeline)
+    const taken = takenIds(timeline)
     const requested = rightClipId?.trim()
     if (requested && taken.has(requested)) refuse('split_id_conflict', 'operation.rightClipId', 'Requested split clip id already exists')
     const rightId = requested || freeId(taken, `${clip.id}-split`)
@@ -374,7 +376,7 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
 
   duplicate(timeline, { clipId }) {
     const { track, clip } = requireClip(timeline, clipId)
-    const copy = { ...clip, id: freeId(allClipIds(timeline), `${clip.id}-copy`) }
+    const copy = { ...clip, id: freeId(takenIds(timeline), `${clip.id}-copy`) }
     const start = nearestLegalStart(track.clips, clip.endFrame - clip.startFrame, clip.endFrame)
     return withTrackClips(timeline, track.id, [...track.clips, withClipStartFrame(copy, start)])
   },

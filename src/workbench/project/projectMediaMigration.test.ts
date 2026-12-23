@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { backfillCanvasMediaDimensions, findCanvasResultMediaDimensions } from './projectMediaMigration'
+import { assertWorkbenchProjectMediaUrlsPersistable, backfillCanvasMediaDimensions, findCanvasResultMediaDimensions, upgradeWorkbenchProjectMediaUrls } from './projectMediaMigration'
 import type { WorkbenchProjectRecordV1 } from './projectRecordSchema'
 
 const result = {
@@ -18,5 +18,14 @@ describe('canvas media dimension migration', () => {
     } as unknown as WorkbenchProjectRecordV1
     const upgraded = await backfillCanvasMediaDimensions(record, { assets: { list: async () => ({ items: [{ id: 'asset-r1', data: { width: 1600, height: 900 } }], cursor: null }) } } as never)
     expect(upgraded.payload.generationCanvas.nodes[0].meta).toMatchObject({ imageWidth: 1600, imageHeight: 900, imageAspectRatio: 16 / 9 })
+  })
+})
+
+describe('a timeline written by another version', () => {
+  const withTracks = (tracks: unknown) => ({ id: 'p', name: 'p', version: 1, createdAt: 1, updatedAt: 1, payload: { generationCanvas: { nodes: [], edges: [] }, timeline: { tracks } } }) as unknown as WorkbenchProjectRecordV1
+  it.each([['tracks is not a list', { videoTrack: [] }], ['a track is empty or its clips are not a list', [null, { id: 'a' }, { id: 'b', clips: 'gone' }, { id: 'c', clips: [null, 'x'] }]]])('%s: opening and saving do not throw', async (_name, tracks) => {
+    const record = withTracks(tracks)
+    expect(await upgradeWorkbenchProjectMediaUrls(record)).toBe(record)
+    expect(() => assertWorkbenchProjectMediaUrlsPersistable(record)).not.toThrow()
   })
 })

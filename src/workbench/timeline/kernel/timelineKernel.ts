@@ -52,10 +52,13 @@ export function normalizeKernelTimeline<T extends TimelineState>(timeline: T): T
   }
 }
 
+/** unseen 是文件里认不出的内容：创作者和 Agent 都看不到，不进版本号，也不进改动清单。 */
+const seenEntries = (value: object) => Object.entries(value).filter(([key]) => key !== 'unseen')
+
 function sortedObject(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(sortedObject)
   if (value && typeof value === 'object') {
-    return Object.fromEntries(Object.entries(value as Record<string, unknown>).sort(([left], [right]) => left.localeCompare(right)).map(([key, entry]) => [key, sortedObject(entry)]))
+    return Object.fromEntries(seenEntries(value).sort(([left], [right]) => left.localeCompare(right)).map(([key, entry]) => [key, sortedObject(entry)]))
   }
   return value
 }
@@ -68,7 +71,7 @@ function diffWalk(before: unknown, after: unknown, path: string, entries: Timeli
     return
   }
   if (before && after && typeof before === 'object' && typeof after === 'object') {
-    const keys = [...new Set([...Object.keys(before as object), ...Object.keys(after as object)])].sort((left, right) => left.localeCompare(right))
+    const keys = [...new Set([...seenEntries(before), ...seenEntries(after)].map(([key]) => key))].sort((left, right) => left.localeCompare(right))
     for (const key of keys) diffWalk((before as Record<string, unknown>)[key], (after as Record<string, unknown>)[key], `${path}.${key}`, entries)
     return
   }

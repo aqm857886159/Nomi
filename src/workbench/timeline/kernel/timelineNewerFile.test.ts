@@ -1,0 +1,142 @@
+import { describe, expect, it } from 'vitest'
+import { buildRenderManifestRequest } from '../../export/renderManifest'
+import { editTimeline, withTimelineProfile, type TimelineOperation } from './timelineKernel'
+import type { TimelineClip } from '../timelineTypes'
+import { newerTimeline } from './timelineNewerFile.fixture'
+import { createDefaultTimeline, loadTimeline, saveTimeline } from './timelineSavedForm'
+
+type SavedItem = Record<string, unknown> & { id?: string }
+type SavedFile = Record<string, unknown> & { tracks: Array<Record<string, unknown> & { clips: SavedItem[] }>; textClips: SavedItem[] }
+
+const newerFile = () => newerTimeline() as unknown as SavedFile
+const itemsOf = (file: SavedFile) => [...file.tracks.flatMap((track) => track.clips), ...file.textClips]
+const idsIn = (file: unknown): string[] => JSON.stringify(file).match(/"id":"[^"]+"/g) ?? []
+
+const ownClip = (): TimelineClip => ({ id: 'own', type: 'video', sourceNodeId: 'node-own', label: 'own', startFrame: 0, endFrame: 60, frameCount: 60, offsetStartFrame: 0, offsetEndFrame: 0 })
+
+/** 打开这份文件，照样改一刀，存回去。改不成就是测试红：「全部拦下」过不了。 */
+function editAndSave(file: unknown, operations: TimelineOperation[]) {
+  const { timeline, unread } = loadTimeline(file)
+  const edited = editTimeline(timeline, operations)
+  expect(edited.diagnostics.filter((entry) => entry.severity === 'error')).toEqual([])
+  expect(edited.timeline).not.toBe(timeline)
+  return { timeline, edited: edited.timeline, saved: saveTimeline(edited.timeline, unread) as unknown as SavedFile }
+}
+
+describe('用这一版打开新一点的 Nomi 存的项目', () => {
+  it('没改过：存回去逐字节相同', () => {
+    const { timeline, unread } = loadTimeline(newerTimeline())
+    expect(JSON.stringify(saveTimeline(timeline, unread))).toBe(JSON.stringify(newerTimeline()))
+  })
+
+  it('挪一镜再存：只有挪动的几段换了时间，其余逐字节还在、位置不变，版本号还是 2', () => {
+    const { timeline, edited, saved } = editAndSave(newerTimeline(), [{ kind: 'move', clipId: 'shot-4', startFrame: 300 }])
+    const spans = (from: typeof timeline) => new Map([...from.tracks.flatMap((track) => track.clips), ...from.textClips]
+      .map((clip) => [clip.id, { startFrame: clip.startFrame, endFrame: clip.endFrame }]))
+    const [before, after] = [spans(timeline), spans(edited)]
+    const moved = [...after.keys()].filter((id) => before.get(id)!.startFrame !== after.get(id)!.startFrame)
+    expect(moved).toContain('shot-4')
+
+    const expected = newerFile()
+    itemsOf(expected).forEach((item) => { if (moved.includes(item.id ?? '')) Object.assign(item, after.get(item.id!)) })
+    expect(JSON.stringify(saved)).toBe(JSON.stringify(expected))
+    expect(saved.version).toBe(2)
+  })
+
+  it('切一刀、删一段也存得下：切出来的后半段带着认不出的字段，删掉的那行没了，看不到的内容还在原位', () => {
+    const { edited, saved } = editAndSave(newerTimeline(), [{ kind: 'split', clipId: 'shot-2', atFrame: 90 }, { kind: 'remove', clipId: 'shot-4' }])
+    const right = edited.tracks[1].clips.find((clip) => clip.startFrame === 90)!
+    const expected = newerFile()
+    const [main] = expected.tracks
+    const shot2 = main.clips[1]
+    main.clips = [
+      main.clips[0],
+      { ...shot2, endFrame: 90, offsetEndFrame: 30 },
+      main.clips[2],
+      main.clips[3],
+      { ...shot2, id: right.id, startFrame: 90, offsetStartFrame: 30 },
+    ]
+    const dissolve = (expected.transitions as SavedItem[])[0]
+    expected.transitions = [dissolve, (expected.transitions as SavedItem[])[1]]
+    expect(JSON.stringify(saved)).toBe(JSON.stringify(expected))
+  })
+
+  it('打开、改、存，再打开、再存：结果不再变', () => {
+    const file = newerFile()
+    file.textClips.push({ id: 'line-1', text: '重号的一句', style: 'caption', startFrame: 120, endFrame: 150 })
+    const { saved } = editAndSave(file, [{ kind: 'move', clipId: 'shot-1', startFrame: 200 }, { kind: 'split', clipId: 'shot-3', atFrame: 170 }])
+    const again = loadTimeline(saved)
+    expect(JSON.stringify(saveTimeline(again.timeline, again.unread))).toBe(JSON.stringify(saved))
+  })
+
+  it('认得的字段、不认得的值也留着；创作者在这一版改了它，才换成他选的', () => {
+    const { timeline, unread } = loadTimeline({ ...newerTimeline(), aspect: '21:9' })
+    const save = (now: typeof timeline) => saveTimeline(now, unread) as unknown as SavedFile
+    expect([timeline.aspect, timeline.resolution, timeline.textClips[1].style]).toEqual(['16:9', '1080p', 'caption'])
+    const kept = save(timeline)
+    expect([kept.aspect, kept.resolution, kept.textClips[2].style]).toEqual(['21:9', '2160p', 'karaoke'])
+    const chosen = save(withTimelineProfile(timeline, { aspect: '9:16', resolution: '720p' }))
+    expect([chosen.aspect, chosen.resolution]).toEqual(['9:16', '720p'])
+    const title = editTimeline(timeline, [{ kind: 'text', action: 'style', clipId: 'line-2', style: 'title' }]).timeline
+    expect(save(title).textClips[2]).toMatchObject({ style: 'title', outline: { width: 2 } })
+  })
+
+  it('认不出的内容连成的那一串：换位置、挪镜头都不变，内容变了才变；版本号不同不算', () => {
+    const told = (file: unknown) => loadTimeline(file).unread?.unrecognized ?? ''
+    const base = told(newerTimeline())
+    const shuffled = newerFile()
+    shuffled.tracks.reverse()
+    shuffled.textClips.reverse()
+    expect(base).not.toBe('')
+    expect(told(shuffled)).toBe(base)
+    expect(told(editAndSave(newerTimeline(), [{ kind: 'move', clipId: 'shot-4', startFrame: 300 }]).saved)).toBe(base)
+    const changed = newerFile()
+    changed.tracks[2].muted = false
+    expect(told(changed)).not.toBe(base)
+    expect(told({ ...saveTimeline(createDefaultTimeline(), null), version: 9 })).toBe('')
+  })
+
+  it.each([
+    ['tracks', { videoTrack: [] }, [{ kind: 'place', clips: [{ clip: ownClip(), startFrame: 0 }] }]],
+    ['textClips', '一句字幕', [{ kind: 'text', action: 'add', id: 'line-9', text: '新的', style: 'caption', startFrame: 0, endFrame: 30 }]],
+  ] as Array<[string, unknown, TimelineOperation[]]>)('%s 不是列表：没往里放东西就照原样写回，放了就写这一版的', (field, raw, operations) => {
+    const file = { ...saveTimeline(createDefaultTimeline(), null), [field]: raw }
+    const { timeline, unread } = loadTimeline(file)
+    expect(unread).toMatchObject({ unrecognized: '', malformed: [{ field, raw }] })
+    expect(JSON.stringify(saveTimeline(timeline, unread))).toBe(JSON.stringify(file))
+    const saved = editAndSave(file, operations).saved
+    expect(loadTimeline(saved).unread).toBeNull()
+    expect(itemsOf(saved)).toHaveLength(1)
+  })
+
+  it('某条轨的 clips、转场不是列表，整条时间轴不是对象：都记成读不进来，不当成新版内容', () => {
+    const badTrack = newerFile()
+    Object.assign(badTrack.tracks[1], { clips: 'gone' })
+    expect(loadTimeline(badTrack).unread?.malformed).toEqual([{ field: 'tracks[1].clips', raw: 'gone' }])
+    const moved = editAndSave(badTrack, [{ kind: 'move', clipId: 'shot-4', startFrame: 300 }]).saved
+    expect(moved.tracks[1]).toEqual(badTrack.tracks[1])
+    expect(loadTimeline({ ...newerTimeline(), transitions: { a: 1 } }).unread?.malformed).toEqual([{ field: 'transitions', raw: { a: 1 } }])
+    expect(loadTimeline('broken').unread).toMatchObject({ unrecognized: '', malformed: [{ field: '', raw: 'broken' }] })
+  })
+
+  it('切开、复制、重号改名取的编号，避开这一版看不到的轨上占着的', () => {
+    const file = newerFile()
+    file.textClips.push({ id: 'line-1', text: '重号的一句', style: 'caption', startFrame: 120, endFrame: 150 })
+    const { saved } = editAndSave(file, [{ kind: 'split', clipId: 'shot-1', atFrame: 30 }, { kind: 'duplicate', clipId: 'shot-1' }])
+    const ids = idsIn(saved)
+    expect(ids).toHaveLength(idsIn(file).length + 2)
+    expect(ids.filter((id, at) => ids.indexOf(id) !== at)).toEqual([])
+  })
+})
+
+describe('导出清单', () => {
+  it('不因为看不到的内容、也不因为文件里轨的次序而变：图片仍在视频下面', () => {
+    const { timeline } = loadTimeline(newerTimeline())
+    const { tracks } = buildRenderManifestRequest({ projectId: 'p', timeline, aspectRatio: '16:9', resolution: '1080p', quality: 'standard', preset: 'publish' }).timeline
+    expect(tracks.map((track) => [track.id, track.clips.map((clip) => clip.id)])).toEqual([
+      ['imageTrack', ['backdrop']],
+      ['videoTrack', ['shot-1', 'shot-2', 'shot-3', 'shot-4']],
+      ['audioTrack', ['voice']],
+    ])
+  })
+})

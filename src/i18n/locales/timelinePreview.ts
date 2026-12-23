@@ -52,6 +52,7 @@ export const zhTimelinePreview = {
   },
   showExportedFile: '打开文件夹',
   timeSummary: '{{current}}s / {{total}}s',
+  newerContent: '这个项目里有新版 Nomi 加的内容，这里看不到、也不起作用，你挪镜头时它们不会跟着动。都原样留着，用新版打开还在。',
   timelineRegion: '预览时间轴',
   timelineActionPrefix: '预览时间轴-',
   previewInspector: {
@@ -142,6 +143,7 @@ export const enTimelinePreview = {
   },
   showExportedFile: 'Show file',
   timeSummary: '{{current}}s / {{total}}s',
+  newerContent: "This project has things added in a newer version of Nomi. They aren't shown or applied here, and won't move when you rearrange shots. They're kept, and will be there when you open it in that version.",
   timelineRegion: 'Preview timeline',
   timelineActionPrefix: 'Preview timeline - ',
   previewInspector: {

@@ -44,5 +44,5 @@
   "allowed_consumers": [],
   "parity_test": "src/workbench/timeline/timelineManualAgentParity.test.tsx",
   "since": "2026-12-23",
-  "notes": "规则只在 kernel/ 一个目录：界面、Agent、画布剪辑节点、采纳和对账都递操作进来。镜头挪了、裁了、删了以后字幕、图片、声音怎么跟，只在 timelineFollow.ts 的 followShots 一处算，归属现算不存盘。工作台里的 timeline 是内核盖过戳的类型，展开或自拼的对象写回去编译不过；目录外的类型断言由 eslint 的 timeline-kernel-stamp 拦。撤销记在 commitTimelineEdit 一处。设计卡 docs/plan/2026-12-22-timeline-single-kernel.md。"
+  "notes": "规则只在 kernel/ 一个目录：界面、Agent、画布剪辑节点、采纳和对账都递操作进来。镜头挪了、裁了、删了以后字幕、图片、声音怎么跟，只在 timelineFollow.ts 的 followShots 一处算，归属现算不存盘。工作台里的 timeline 是内核盖过戳的类型，展开或自拼的对象写回去编译不过；目录外的类型断言由 eslint 的 timeline-kernel-stamp 拦。撤销记在 commitTimelineEdit 一处。存盘拿文件原样当底、只写改过的字段，别的版本加的内容不用登记就留在原位；要不要另留原文件也由读的这一步判。设计卡 docs/plan/2026-12-22-timeline-single-kernel.md、docs/plan/2026-12-23-timeline-keep-unknown.md。"
 }

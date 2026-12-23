@@ -30,6 +30,8 @@ export function timelineProject(id, timeline, fixtures) {
   fs.mkdirSync(path.join(root, 'assets', 'generated'), { recursive: true })
   for (const name of fixtures) fs.copyFileSync(path.join(repoRoot, 'tests/ux/fixtures', name), path.join(root, 'assets', 'generated', name))
   return {
+    /** 项目自己的 .nomi 目录：要看项目文件的字节、旁边多了哪些文件时用。 */
+    nomiDir: path.join(root, '.nomi'),
     savedTimeline() {
       const saved = JSON.parse(fs.readFileSync(path.join(root, '.nomi', 'project.json'), 'utf8'))
       return saved.payload?.timeline ?? saved.timeline

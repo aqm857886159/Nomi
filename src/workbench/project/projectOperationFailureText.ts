@@ -78,6 +78,7 @@ function quarantineWhere(t: TFunction, item: QuarantineNoticeInput['item']): str
     return typeof name === 'string' && name.trim() ? t('studio.quarantineWhereCategory', { name: name.trim() }) : t('studio.quarantineWhereCategoryUnnamed')
   }
   if (item.container === 'editingPanelLayout') return t('studio.quarantineWhereLayout')
+  if (item.container === 'timeline') return t('studio.quarantineWhereTimeline')
   return t('studio.quarantineWhereOther')
 }
 

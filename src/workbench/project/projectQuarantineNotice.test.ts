@@ -52,6 +52,12 @@ describe('quarantine notice sentence', () => {
     expect(text).toContain('另存了一份')
   })
 
+  it.each([['zh-CN', '时间轴格式不对，打开时没能放进项目'], ['en', 'the timeline']] as const)('%s: a timeline that could not be read is named in the creator\'s words', async (lng, expected) => {
+    const text = projectQuarantineNoticeText(await translator(lng), [{ origin: 'open', item: { container: 'timeline', field: 'tracks', keptPreviousVersion: false } }])
+    expect(text).toContain(expected)
+    expect(text).not.toContain('tracks')
+  })
+
   it.each([2, 25])('%i items merge into one sentence with the count, not one sentence each', async (count) => {
     const t = await translator('zh-CN')
     const items = Array.from({ length: count }, (_, i) => item(`plan.shots[${i}].durationSec`, i % 2 === 0))

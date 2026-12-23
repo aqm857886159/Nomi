@@ -51,6 +51,8 @@ export type TimelineClip = {
   // 取景（适应/填充 + 缩放 + 平移）。缺省 = DEFAULT_CLIP_FRAMING（contain/1/0/0）。
   // 这是 P0-5「所见即所得」的关键：取景从预览局部 state 提升为时间轴数据，导出据此复现构图。
   framing?: ClipFraming
+  /** 文件里的原样，只在带着这一版认不出的字段时有。跟着切开、复制走，只给存盘用。 */
+  unseen?: Record<string, unknown>
 }
 
 export type TimelineTrack = {
@@ -96,6 +98,8 @@ export type TimelineState = {
   textClips: TimelineTextClip[]
   /** Optional for old projects; production export requires explicit non-cut entries. */
   transitions?: TimelineTransition[]
+  /** 项目文件里这一版看不到的内容占着的编号：新编号要避开它们。挂在时间轴上才跟着撤销、预览和深拷贝走；不存盘、不进版本号。 */
+  unseen?: readonly string[]
 }
 
 /**

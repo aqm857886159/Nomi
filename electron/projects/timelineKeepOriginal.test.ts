@@ -1,0 +1,172 @@
+import fs from 'node:fs'
+import path from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { makeTempDir } from '../../scripts/_test-temp.mjs'
+import { buildWorld, seedOldUserData } from '../../tests/world'
+import { listOldUserData } from '../../tests/world/oldUserData.mjs'
+import { createProject, readProject, readProjectAsync, saveProject } from './repository'
+import { openWorkspaceFolder } from '../workspace/workspaceIpc'
+import { createWorkbenchProjectPersistenceService } from '../../src/workbench/project/projectPersistenceService'
+import { persistActiveWorkbenchProjectNow } from '../../src/workbench/project/workbenchProjectSession'
+import type { TimelineClip } from '../../src/workbench/timeline/timelineTypes'
+import { newerTimeline } from '../../src/workbench/timeline/kernel/timelineNewerFile.fixture'
+import { useWorkbenchStore } from '../../src/workbench/workbenchStore'
+const dirs = vi.hoisted(() => ({ root: '' }))
+vi.mock('electron', () => ({ app: { isPackaged: false, getPath: (name: string) => path.join(dirs.root, name), getAppPath: () => process.cwd(), getName: () => 'Nomi', getVersion: () => '0.25.1', on: () => undefined } }))
+
+/** 真磁盘、真主进程存盘函数、真打开和自动保存那条路；只替掉窗口桥。 */
+type Timeline = ReturnType<typeof newerTimeline>
+type Saved = { id: string; payload: Record<string, unknown> & { timeline: Timeline } }
+let folder = ''
+const projectFile = () => path.join(folder, '.nomi', 'project.json')
+const onDisk = () => fs.readFileSync(projectFile(), 'utf8')
+const parsed = () => JSON.parse(onDisk()) as Saved
+const originals = () => fs.readdirSync(path.join(folder, '.nomi')).filter((name) => name.includes('original')).sort()
+const original = (name: string) => fs.readFileSync(path.join(folder, '.nomi', name), 'utf8')
+const store = () => useWorkbenchStore.getState()
+const releases: Array<() => Promise<void>> = []
+const restores: Array<() => void> = []
+
+/** 老版本真存出来的项目拷一份。 */
+function placeProject(name: string): void {
+  dirs.root = makeTempDir('nomi-keep-original-')
+  fs.mkdirSync(path.join(dirs.root, 'old-user', 'userData'), { recursive: true }) // 单份项目不带设置目录
+  restores.push(seedOldUserData(`projects/${name}`, { rootDir: dirs.root }).activate())
+  folder = path.join(dirs.root, 'old-user', 'project')
+}
+const openFolder = () => openWorkspaceFolder({ rootPath: folder, initialize: false }, { createProject, selectedRootPaths: new Set([folder]), confirmInitialize: () => true, homedir: dirs.root })
+/** 新一点的 Nomi 在这个项目里存了一次：主进程的存盘函数不看时间轴里是什么，原样落盘。 */
+async function newerNomiSaves(change: (timeline: Timeline) => Timeline): Promise<string> {
+  await openFolder()
+  const record = parsed()
+  await saveProject(record.id, { ...record, payload: { ...record.payload, timeline: change(record.payload.timeline) } })
+  return onDisk()
+}
+
+async function open(): Promise<{ errors: unknown[] }> {
+  const errors: unknown[] = []
+  for (const release of releases.splice(0)) await release()
+  await openFolder()
+  const service = createWorkbenchProjectPersistenceService({ setActiveProject: () => {}, isActiveProject: () => true })
+  const project = await service.hydrateProject(parsed().id, { signal: new AbortController().signal, assertCurrent: () => {} })
+  releases.push(service.bindProjectPersistence({ project: project!, isHydrating: () => false, canPersist: () => true, onSaved: () => {}, onSaveError: (error) => errors.push(error) }))
+  return { errors }
+}
+/** 改完一刀，照自动保存那条路立刻存一次。 */
+async function editAndSave(edit: () => void): Promise<void> {
+  const before = store().persistRevision
+  edit()
+  expect(store().persistRevision, '这一刀没改成').toBeGreaterThan(before)
+  await persistActiveWorkbenchProjectNow()
+}
+const nudge = (id: string, frames = 30) => () => store().nudgeTimelineClip(id, frames)
+
+beforeEach(() => {
+  const storage = new Map<string, string>()
+  const save = async (id: string, record: unknown) => ({ ok: true, value: await saveProject(id, structuredClone(record)) })
+  vi.stubGlobal('window', { nomiDesktop: { projects: { read: readProject, readAsync: readProjectAsync, save } },
+    localStorage: { getItem: (key: string) => storage.get(key) ?? null, setItem: (key: string, value: string) => storage.set(key, value) },
+    setTimeout, clearTimeout, dispatchEvent: () => true, addEventListener: () => {}, removeEventListener: () => {} })
+})
+afterEach(async () => {
+  vi.restoreAllMocks()
+  for (const release of releases.splice(0)) await release()
+  vi.unstubAllGlobals()
+  for (const restore of restores.splice(0)) restore()
+})
+
+describe('新一点的 Nomi 存过的项目，用这一版改一刀', () => {
+  it('第一次覆盖之前另留一份原文件，和存盘前逐字节相同；再存、重开再存都不多出来，新版又改过才再留一份', async () => {
+    placeProject('v0.24.1-storyboard')
+    const before = await newerNomiSaves(newerTimeline)
+    await open()
+    expect(originals()).toEqual([])
+    await editAndSave(nudge('shot-4'))
+    const [first] = originals()
+    expect(originals()).toEqual([expect.stringMatching(/^project\.original-timeline-[0-9a-f]{12}\.json$/)])
+    expect(original(first)).toBe(before)
+    expect(onDisk()).not.toMatch(/keepOriginal|unseen/)
+    expect(parsed().payload.timeline.tracks[2]).toEqual(newerTimeline().tracks[2])
+    expect(parsed().payload.timeline).toMatchObject({ version: 2, resolution: '2160p' })
+
+    // 删掉带着新字段的那一段：认不出的内容少了，但盘上原来那份已经留过，不再多一份。
+    await editAndSave(nudge('shot-4'))
+    await editAndSave(() => store().removeTimelineClips(['shot-2']))
+    expect(originals()).toEqual([first])
+    expect(original(first)).toBe(before)
+
+    // 回到新版里又改了那条轨，再用这一版打开：内容不同了，另留一份，旧的那份不动。
+    const changed = await newerNomiSaves((timeline) => ({ ...timeline, tracks: timeline.tracks.map((track) => track.id === 'trk_9f2c' ? { ...track, muted: false } : track) }) as Timeline)
+    await open()
+    await editAndSave(nudge('shot-4'))
+    expect(originals()).toHaveLength(2)
+    expect(originals().map(original).sort()).toEqual([before, changed].sort())
+    await open()
+    await editAndSave(nudge('shot-4'))
+    expect(originals()).toHaveLength(2)
+  })
+
+  it('原文件留不成，这次就不存：项目文件一个字节不动，照报没能保存；能写了，下一次存照样先留', async () => {
+    placeProject('v0.24.1-storyboard')
+    const before = await newerNomiSaves(newerTimeline)
+    const { errors } = await open()
+    const rename = fs.rename.bind(fs)
+    const full = vi.spyOn(fs, 'rename').mockImplementation(((from: fs.PathLike, to: fs.PathLike, done: fs.NoParamCallback) => (
+      String(to).includes('project.original-') ? process.nextTick(() => done(Object.assign(new Error('no space left'), { code: 'ENOSPC' }))) : rename(from, to, done)
+    )) as typeof fs.rename)
+    await expect(editAndSave(nudge('shot-4'))).rejects.toThrow('no space left')
+    expect(errors).toHaveLength(1)
+    expect(onDisk()).toBe(before)
+    expect(originals()).toEqual([])
+    full.mockRestore()
+    await editAndSave(nudge('shot-4'))
+    expect(originals().map(original)).toEqual([before])
+    expect(onDisk()).not.toBe(before)
+  })
+
+  it('还没登记的项目夹：这个标志只被摘掉，不写进项目文件', async () => {
+    const world = buildWorld({ projects: [{ name: 'legacy' }] })
+    const [{ id }] = world.projects as Array<{ id: string }>
+    // 换了一个设置目录：登记表是空的，只能按项目夹里的编号找回来，走老格式那条存法。
+    vi.stubEnv('NOMI_PROJECTS_DIR', world.projectsDir)
+    vi.stubEnv('NOMI_SETTINGS_DIR', makeTempDir('nomi-other-settings-'))
+    restores.push(() => vi.unstubAllEnvs())
+    await saveProject(id, { id, name: 'legacy', payload: { a: 1 }, keepOriginal: { reason: 'timeline', content: 'x' } })
+    const written = fs.readdirSync(world.projectsDir).map((name) => path.join(world.projectsDir, name, 'project.json')).filter((file) => fs.existsSync(file)).map((file) => fs.readFileSync(file, 'utf8'))
+    expect(written.map((text) => JSON.parse(text).payload)).toEqual([{ a: 1 }])
+    expect(written[0]).not.toContain('keepOriginal')
+  })
+})
+
+const releasesOnDisk = listOldUserData().map((entry) => path.basename(entry.id)).filter((name) => /^v0\.2[45]\.\d-(storyboard|timeline)$/.test(name)).sort()
+const span = ({ startFrame, endFrame }: { startFrame: number; endFrame: number }) => ({ startFrame, endFrame })
+
+describe('老版本真存出来的项目照旧', () => {
+  it('三份都在', () => expect(releasesOnDisk).toEqual(['v0.24.1-storyboard', 'v0.25.0-timeline', 'v0.25.1-timeline']))
+
+  it.each(releasesOnDisk)('%s：读、改一刀、存成功，没改到的逐字节相同；存十次也不留原文件、不说有新版内容', async (name) => {
+    placeProject(name)
+    const before = parsed().payload
+    await open()
+    expect(store().unreadTimelineContent).toBeNull()
+    const spans = () => new Map([...store().timeline.tracks.flatMap((track): Array<Pick<TimelineClip, 'id' | 'startFrame' | 'endFrame'>> => track.clips), ...store().timeline.textClips].map((clip) => [clip.id, span(clip)]))
+    const opened = spans()
+    const lastShot = store().timeline.tracks.find((track) => track.id === 'videoTrack')!.clips.at(-1)
+    await editAndSave(lastShot ? nudge(lastShot.id) : () => store().addTimelineTextClip('caption', 0))
+
+    // 期望的样子：原来那份，只把挪动的几段换成新时间；老版本没有的字段照这一版补在后面。
+    const now = spans()
+    const expected = structuredClone(before.timeline) as unknown as Record<string, unknown> & { tracks: Array<{ clips: TimelineClip[] }>; textClips: TimelineClip[] }
+    for (const clip of [...expected.tracks.flatMap((track) => track.clips), ...expected.textClips]) Object.assign(clip, now.get(clip.id))
+    const saved = parsed().payload as unknown as { timeline: typeof expected }
+    if (!lastShot) expected.textClips = saved.timeline.textClips
+    else expect([...now].filter(([id, at]) => at.startFrame !== opened.get(id)!.startFrame).map(([id]) => id)).toContain(lastShot.id)
+    for (const [key, value] of Object.entries(expected)) expect(JSON.stringify(saved.timeline[key]), key).toBe(JSON.stringify(value))
+    for (const key of ['workbenchDocuments', 'activeDocumentId', 'categories', 'editingPanelLayout', 'storyboardDesignsByDocumentId'].filter((key) => key in before)) {
+      expect(JSON.stringify((saved as unknown as Record<string, unknown>)[key]), key).toBe(JSON.stringify(before[key]))
+    }
+
+    for (let turn = 0; turn < 9; turn += 1) await editAndSave(() => store().addTimelineTextClip('caption', 9000 + turn))
+    expect(originals()).toEqual([])
+  })
+})

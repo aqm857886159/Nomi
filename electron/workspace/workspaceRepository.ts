@@ -3,7 +3,7 @@ import fs from "node:fs";
 import crypto from "node:crypto";
 import path from "node:path";
 import pLimit from "p-limit";
-import { readJsonFile } from "../jsonFile";
+import { readJsonFile, writeJsonBytesAtomicAsync } from "../jsonFile";
 import { migrateLegacyProjectFolder, migrateLegacyProjectFolderAsync } from "./legacyProjectMigration";
 import {
   initializeWorkspace,
@@ -35,7 +35,7 @@ import {
   type WorkspaceProjectSource,
   type WorkspaceProjectRecordV2,
 } from "./workspaceTypes";
-import { workspaceProjectBackupFile, workspaceProjectFile } from "./workspacePaths";
+import { workspaceProjectBackupFile, workspaceProjectFile, workspaceProjectOriginalFile } from "./workspacePaths";
 import { drainWorkspaceSyncBaselines, writeWorkspaceSyncBaseline, writeWorkspaceSyncBaselineAsync } from "./workspaceSyncBaseline";
 import { WorkspaceManifestLockBusyError, releaseWorkspaceManifestLock, tryAcquireWorkspaceManifestLock } from "./workspaceManifestLock";
 import { logWarn } from "../logging/logger";
@@ -462,6 +462,19 @@ export async function drainWorkspacePersistenceWrites(): Promise<void> {
 export const WORKSPACE_BACKUP_ROTATE_INTERVAL_MS = 5 * 60_000;
 export const WORKSPACE_BACKUP_ROTATE_REVISIONS = 20;
 
+/**
+ * 渲染层读出「盘上这份里有这一版认不出的内容」时随记录带来 keepOriginal：第一次覆盖之前把盘上的原字节另存一份。
+ * 名字由原因和那部分内容决定，已经留过就不再写。写不成就抛，这次不覆盖项目文件。
+ */
+async function keepOriginalProjectFile(rootPath: string, record: unknown): Promise<void> {
+  const { keepOriginal } = asRecordInput(record) as { keepOriginal?: { reason: string; content: string } };
+  if (!keepOriginal) return;
+  const contentHash = crypto.createHash("sha256").update(keepOriginal.content).digest("hex").slice(0, 12);
+  const target = workspaceProjectOriginalFile(rootPath, keepOriginal.reason, contentHash);
+  if (await fs.promises.access(target).then(() => true, () => false)) return;
+  await writeJsonBytesAtomicAsync(target, await fs.promises.readFile(workspaceProjectFile(rootPath)));
+}
+
 export async function saveWorkspaceProject(
   projectId: string,
   record: unknown,
@@ -473,6 +486,7 @@ export async function saveWorkspaceProject(
     if (!entry || entry.missing) {
       throw new Error(`Workspace project not found: ${projectId}`);
     }
+    await keepOriginalProjectFile(entry.rootPath, record);
     const { written, contentHash } = await withWorkspaceManifestStagedMutation(entry.rootPath, (context) => {
       const existing = context.current;
       if (!existing || existing.id !== projectId) {
