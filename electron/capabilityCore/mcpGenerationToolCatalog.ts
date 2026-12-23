@@ -95,7 +95,7 @@ export const MCP_GENERATION_TOOL_CATALOG = [
     // T7 · request reuses the signed policy decision or asks once. decide accepts signed proof.
     name: "nomi_operation_gate",
     title: "确认生成费用",
-    description: "request: place draft nodes on canvas, open the single Nomi spend confirmation card (or hand off under direct policy), and return immediately with operationId. Do not wait for approval inside this call. Once submitted: no decide or resubmit.",
+    description: "request: place draft nodes, open the spend confirmation card (or direct policy handoff), and return immediately with operationId. Once submitted: no decide or resubmit.",
     inputSchema: {
       type: "object",
       properties: {
