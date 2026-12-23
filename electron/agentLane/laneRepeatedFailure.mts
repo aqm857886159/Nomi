@@ -34,6 +34,8 @@
 export const LANE_IDENTICAL_FAILURE_BLOCK = 2;
 export const LANE_PROGRESSIVE_FAILURE_BLOCK = 5;
 
+import type { TimelineFailureRecord } from "../shared/agentLane/timelineFailureRecord.js";
+
 /** 一次失败的诊断事实（`LaneToolPublicFailure` 的子集，不 import 它以免把 zod 那条链拖进来）。 */
 export type LaneFailureIdentity = Readonly<{
   code?: string;
@@ -41,6 +43,8 @@ export type LaneFailureIdentity = Readonly<{
   allowed?: readonly string[];
   /** 起草期被拒的闭合原因：只拿码去报遥测（认墙仍按码 + 字段路径，不按它）。 */
   problem?: { readonly code: string };
+  /** 我们自己失败记录多记的两格（闭合词表）；认墙不看它。 */
+  record?: TimelineFailureRecord;
 }>;
 
 export type LaneRepeatedFailureTracker = Readonly<{

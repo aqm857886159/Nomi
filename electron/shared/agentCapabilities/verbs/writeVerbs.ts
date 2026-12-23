@@ -409,8 +409,7 @@ export function writeVerbs(): VerbDeclaration[] {
   };
 
   const editTimeline: VerbDeclaration = {
-    name: "edit_timeline", profiles: ["internal"], profileReason: "mcpHandwrittenTransport", contractId: "timeline.write", effect: "reversible_local", nextAction: "user_sees_review_card", internalGroup: "timeline",
-    // 别名定死分支：审批按它认出「这是一份编辑计划」（要复审），撤销不是（见 timeline.write 的 operationPlanReview）。
+    name: "edit_timeline", profiles: ["internal"], profileReason: "mcpHandwrittenTransport", contractId: "timeline.write", effect: "reversible_local", nextAction: "none", internalGroup: "timeline",
     aliasBoundInput: { operation: TIMELINE_WRITE_ALIASES.applyPlan },
     describe: {
       does: "Apply one edit at the read revision.",

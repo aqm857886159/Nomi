@@ -20,7 +20,8 @@ import { LaneCommandFailure, projectLaneCommandFailure, type ProjectedLaneFailur
 import { buildStaticAgentSystemPrompt } from '../../generationCanvas/agent/canvasSystemPrompt'
 import { getCreationAiMode } from '../../creation/creationAiModes'
 import { runProposalUndo, getCommittedProposal } from '../../generationCanvas/agent/proposalUndo'
-import { undoableLaneToolCallId } from '../lane/laneReceiptUndo'
+import { laneReceiptProposalIds, undoableLaneToolCallId } from '../lane/laneReceiptUndo'
+import { liveTimelineAgentStep, timelineAgentEditOf } from '../../timeline/agent/timelineAgentEdits'
 import type { PermissionTier } from './agentPanelV4Types'
 import { answerToolResult, type V4QuestionReply } from './agentPanelV4Question'
 import { approvalPolicyForTier } from './agentPanelV4Logic'
@@ -90,6 +91,8 @@ export type AgentPanelV4Actions = Readonly<{
   activateThread: (threadId: string) => void
   removeThread: (threadId: string) => void
   undoTool: (toolCallId: string) => void
+  /** 去剪辑面看这一次时间轴改动。 */
+  showTool: (toolCallId: string) => void
   selectedLibraryPrompt: LibraryPrompt | null
   setSelectedLibraryPrompt: (prompt: LibraryPrompt | null) => void
   permission: PermissionTier
@@ -399,10 +402,24 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
       const current = laneClient.context()
       if (!owner || current?.subscriptionId !== owner.subscriptionId
         || laneClient.projection().lane !== data.snapshot.active.lane) return
+      const receiptId = laneReceiptProposalIds(laneClient.projection().parts).get(toolCallId)
+      const step = liveTimelineAgentStep()
+      if (receiptId && step?.metadata.receiptProposalId === receiptId) {
+        useWorkbenchStore.getState().undoTimeline()
+        return
+      }
       const record = getCommittedProposal()
       if (record && undoableLaneToolCallId(laneClient.projection().parts, record) === toolCallId) {
         run(() => runProposalUndo(record))
       }
+    },
+    showTool: (toolCallId) => {
+      const receiptId = laneReceiptProposalIds(laneClient.projection().parts).get(toolCallId)
+      const edit = receiptId ? timelineAgentEditOf(receiptId) : undefined
+      if (!edit) return
+      const workbench = useWorkbenchStore.getState()
+      workbench.setWorkspaceMode('preview')
+      workbench.setTimelinePlayhead(edit.frame)
     },
     selectedLibraryPrompt, setSelectedLibraryPrompt,
     permission: approvalPolicy.mode,

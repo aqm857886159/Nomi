@@ -58,8 +58,8 @@ describe("格 ★1/★2 · 放行矩阵：可撤销 / 花钱 / 不可逆 × 两�
   });
   it("模型面硬闸不变：花钱 / 不可逆在两档都不能复用安全批准", () => {
     for (const policy of [REQUEST, DIRECT]) {
-      expect(policyModule.capabilityMayReuseSafeApproval(policy, paid, true)).toBe(false);
-      expect(policyModule.capabilityMayReuseSafeApproval(policy, irreversible, true)).toBe(false);
+      expect(policyModule.capabilityMayReuseSafeApproval(paid, true)).toBe(false);
+      expect(policyModule.capabilityMayReuseSafeApproval(irreversible, true)).toBe(false);
     }
   });
 });

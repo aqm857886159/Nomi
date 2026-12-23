@@ -4,7 +4,7 @@ import React from 'react'
 import { useTranslation } from 'react-i18next'
 import type { LanePendingApproval, LaneThinking, LaneWorkspaceProjection } from '../../../../electron/shared/agentLane/laneContracts'
 import { getCommittedProposal, subscribeCommittedProposal } from '../../generationCanvas/agent/proposalUndo'
-import { undoableLaneToolCallId } from '../lane/laneReceiptUndo'
+import { laneReceiptProposalIds, undoableLaneToolCallId } from '../lane/laneReceiptUndo'
 import { laneClient } from '../lane/laneClient'
 import { providerFailureText } from '../lane/laneCommandFailure'
 import { useLogUnclassifiedProviderFailures } from './useLogUnclassifiedProviderFailures'
@@ -25,7 +25,8 @@ import { skillForKey, skillLabelForKey } from '../../skillLibrary/skillDisplay'
 import { onSkillLibraryChanged } from '../../skillLibrary/skillLibraryChanged'
 import { decodeModelIdentity, encodeModelIdentity, filterUsableAssistantTextModels, labelForModel, reconcileAssistantModelPref } from '../assistantModelIdentity'
 import { getAssistantModelPref, setAssistantModelPref } from '../assistantModelPref'
-import { useTimelinePlanRows } from '../resident/timelineAgentSurface'
+import { useLiveTimelineAgentStep } from '../../timeline/agent/timelineAgentEdits'
+import { timelineReceiptFacts } from '../resident/timelineReceipt'
 import { useVendorPreferenceOrder } from '../../common/useVendorPreference'
 import {
   getGenerationModelDefaults,
@@ -110,7 +111,6 @@ export type AgentPanelV4Data = Readonly<{
   context: ContextUsage
   /** 当前待决里排第一条的那个（介入槽渲染的就是它）。 */
   primaryPending: LanePendingApproval | undefined
-  pendingRecords: readonly { call: LanePendingApproval }[]
   /** 有回合活着就是 running；composer 换成「停止」、占位文案改「将排队发送」。 */
   running: boolean
   models: readonly ModelCatalogModelDto[]
@@ -141,10 +141,10 @@ export function useAgentPanelV4Data(): AgentPanelV4Data {
   const connectionFailure = React.useSyncExternalStore(laneClient.subscribeConnection, laneClient.connectionFailure, laneClient.connectionFailure)
   const committedProposal = React.useSyncExternalStore(subscribeCommittedProposal, getCommittedProposal, getCommittedProposal)
   const undoableToolCallId = undoableLaneToolCallId(snapshot.active.parts, committedProposal)
+  const timelineStep = useLiveTimelineAgentStep()
   const activeThreadId = snapshot.lanes.find((lane) => lane.laneName === snapshot.active.lane)?.sessionId ?? null
   const spend = useAgentPanelSpendCard(snapshot.spend)
   const primaryPending = snapshot.active.pending
-  const pendingRecords = React.useMemo(() => primaryPending ? [{ call: primaryPending }] : [], [primaryPending])
   const catalogState = useCatalogStoreState()
   const { models, vendors, generationModels } = React.useMemo<{
     models: readonly ModelCatalogModelDto[]
@@ -257,7 +257,6 @@ export function useAgentPanelV4Data(): AgentPanelV4Data {
     void laneClient.setModel(nextModel).catch(() => undefined)
   }, [snapshot.workspaceId, selectedVendorKey, selectedModelKey])
 
-  const timeline = useWorkbenchStore((state) => state.timeline)
   const view = React.useMemo(() => laneViewModel(snapshot.active, {
     toolLabel: toolDisplayCache.label,
     toolSummary: toolDisplayCache.summary,
@@ -282,7 +281,8 @@ export function useAgentPanelV4Data(): AgentPanelV4Data {
       const found = skillForKey(skills, key)
       return found ? { cover: found.cover, preview: found.preview } : undefined
     },
-  }, undoableToolCallId), [snapshot.active, skills, skillLabel, t, toolDisplayCache, undoableToolCallId])
+  }, undoableToolCallId, timelineReceiptFacts(laneReceiptProposalIds(snapshot.active.parts), timelineStep?.metadata.receiptProposalId, t)),
+  [snapshot.active, skills, skillLabel, t, toolDisplayCache, undoableToolCallId, timelineStep])
   useLogUnclassifiedProviderFailures(view.items)
   const flow = React.useMemo(() => {
     const items = [...view.items]
@@ -295,7 +295,6 @@ export function useAgentPanelV4Data(): AgentPanelV4Data {
     previousFlowRef.current = shared
     return shared
   }, [view.items, view.retry, view.running, primaryPending, t])
-  const planRows = useTimelinePlanRows(primaryPending?.toolName, primaryPending?.args, timeline, t)
   const [planState, setPlanState] = React.useState<{ forCallId: string | null; unchecked: ReadonlySet<string>; collapsed: boolean }>(
     { forCallId: null, unchecked: new Set(), collapsed: false },
   )
@@ -322,7 +321,6 @@ export function useAgentPanelV4Data(): AgentPanelV4Data {
   }, [planCallId, planState])
   const slot = primaryPending ? projectV4Intervention({
     ...laneInterventionSource(primaryPending),
-    ...(planRows.length ? { planLines: planRows } : {}),
     uncheckedPlanRows: plan.unchecked,
   }, labels.interventionCopy, t) : undefined
   const queue = view.queues.map((entry) => ({
@@ -349,7 +347,6 @@ export function useAgentPanelV4Data(): AgentPanelV4Data {
     queue,
     context,
     primaryPending,
-    pendingRecords,
     running: view.running,
     models,
     generationModels,

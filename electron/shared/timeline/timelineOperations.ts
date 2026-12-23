@@ -127,7 +127,7 @@ const transitionOperations = [
 ] as const;
 
 /** 模型能用的操作，一行一个；同一个操作有几种填法就列几份。只有我们自己代码用的操作写在内核里，模型看不见。 */
-const TIMELINE_OPERATIONS = {
+export const TIMELINE_OPERATIONS = {
   move: [moveOperationSchema],
   remove: [removeOperation.extend({ clipId: targetClip, clipIds: removeOperation.shape.clipIds.optional() }), removeOperation],
   split: [splitOperationSchema],

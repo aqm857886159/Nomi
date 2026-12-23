@@ -173,6 +173,7 @@ function timelineWriteRequest(value: unknown): TimelineWriteSurfaceRequestWire |
   if (typeof request.receiptProposalId !== "string" || !request.receiptProposalId.trim()) return null;
   if (typeof request.approvalId !== "string" || !request.approvalId.trim()) return null;
   if (typeof request.actionHash !== "string" || !request.actionHash.trim()) return null;
+  if (request.turnId !== undefined && (typeof request.turnId !== "string" || !request.turnId.trim())) return null;
   return request as unknown as TimelineWriteSurfaceRequestWire;
 }
 

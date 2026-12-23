@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { timelinePlanOperations, timelinePlanPreviewBands } from './timelinePlanPreview'
+import { previewTimelinePlan, timelineEditBands, timelinePlanOperations } from './timelinePlanPreview'
 import { timelinePlanLines } from './timelinePlanSummary'
 import type { TimelineState } from '../timelineTypes'
 
@@ -29,7 +29,14 @@ const timeline = (): TimelineState => ({
   transitions: [],
 })
 
-describe('timeline plan preview', () => {
+// 色带是「改完之后」画的：拿改动前和内核真应用出来的结果对比。
+const bandsAfter = (operations: ReturnType<typeof timelinePlanOperations>) => {
+  const before = timeline()
+  const preview = previewTimelinePlan(before, operations)
+  return preview ? timelineEditBands(before, preview) : []
+}
+
+describe('timeline edit highlight', () => {
   it('rejects operation shapes the kernel cannot execute instead of drawing something', () => {
     expect(timelinePlanOperations(undefined)).toEqual([])
     expect(timelinePlanOperations([{ kind: 'teleport' }])).toEqual([])
@@ -42,29 +49,37 @@ describe('timeline plan preview', () => {
       const layout = { kind: 'text', action: 'layout', clipId: 'caption-2', ...patch }
       const ops = timelinePlanOperations([frame, { kind: 'future' }, { kind: 'text', action: 'layout' }, layout])
       expect(ops).toEqual([frame, layout])
-      expect(timelinePlanPreviewBands(timeline(), ops)).toEqual([
+      expect(bandsAfter(ops)).toEqual([
         { kind: 'changed', clipId: 'clip-b', startFrame: 60, endFrame: 120 },
         { kind: 'changed', clipId: 'caption-2', startFrame: 60, endFrame: 90 },
       ])
     }
-    expect(timelinePlanPreviewBands(timeline(), [{ kind: 'text', action: 'remove', clipId: 'caption-2' }]))
+    expect(bandsAfter([{ kind: 'text', action: 'remove', clipId: 'caption-2' }]))
       .toEqual([{ kind: 'removed', clipId: 'caption-2', startFrame: 60, endFrame: 90 }])
   })
 
-  it('marks only the frames a trim actually removes, not the whole clip', () => {
-    const bands = timelinePlanPreviewBands(timeline(), timelinePlanOperations([{ kind: 'trim', clipId: 'clip-b', edge: 'right', deltaFrame: -15 }]))
-    expect(bands).toEqual([{ kind: 'removed', clipId: 'clip-b', startFrame: 105, endFrame: 120 }])
+  it('marks a trimmed clip at its new length and a removed clip as a one-frame mark at the cut', () => {
+    expect(bandsAfter(timelinePlanOperations([{ kind: 'trim', clipId: 'clip-b', edge: 'right', deltaFrame: -15 }])))
+      .toEqual([{ kind: 'changed', clipId: 'clip-b', startFrame: 60, endFrame: 105 }])
+    expect(bandsAfter(timelinePlanOperations([{ kind: 'remove', clipIds: ['clip-a'] }]))[0])
+      .toEqual({ kind: 'removed', clipId: 'clip-a', startFrame: 0, endFrame: 1 })
+  })
+
+  it('marks clips that only moved when nothing else changed', () => {
+    expect(bandsAfter(timelinePlanOperations([{ kind: 'move', clipId: 'clip-b', startFrame: 300 }])).map((band) => band.clipId))
+      .toContain('clip-b')
+    expect(timelineEditBands(timeline(), timeline())).toEqual([])
   })
 
   it('places a new transition on the incoming clip head for its own duration', () => {
-    const bands = timelinePlanPreviewBands(timeline(), timelinePlanOperations([
+    const bands = bandsAfter(timelinePlanOperations([
       { kind: 'transition', action: 'set', fromClipId: 'clip-a', toClipId: 'clip-b', type: 'dissolve', durationFrames: 12 },
     ]))
     expect(bands).toEqual([{ kind: 'added', clipId: 'clip-b', startFrame: 60, endFrame: 72 }])
   })
 
   it('reports settings-only edits as a change over the clip rather than as geometry', () => {
-    const bands = timelinePlanPreviewBands(timeline(), timelinePlanOperations([
+    const bands = bandsAfter(timelinePlanOperations([
       { kind: 'clip-audio', clipId: 'clip-b', audio: { gainDb: -6, fadeOutFrames: 15 } },
       { kind: 'text', action: 'edit', clipId: 'caption-2', text: 'X' },
     ]))
@@ -74,8 +89,8 @@ describe('timeline plan preview', () => {
     ])
   })
 
-  it('previews nothing when the plan would be rejected by the kernel', () => {
-    expect(timelinePlanPreviewBands(timeline(), timelinePlanOperations([
+  it('marks nothing when the plan would be rejected by the kernel', () => {
+    expect(bandsAfter(timelinePlanOperations([
       { kind: 'transition', action: 'set', fromClipId: 'clip-a', toClipId: 'missing', type: 'dissolve', durationFrames: 6 },
     ]))).toEqual([])
   })

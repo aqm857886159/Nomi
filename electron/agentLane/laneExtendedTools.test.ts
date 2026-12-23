@@ -118,20 +118,12 @@ describe('工具回执从真实审批结论派生', () => {
     operations: [{ kind: 'split', clipId: 'clip-1', atFrame: 30 }],
   }
 
-  it('自动放行的那一档：回执说「已经应用」，绝不提一张不存在的卡', async () => {
-    const outcome = await runVerb('edit_timeline', { changeId: 'undo-1' }, 'auto-granted', editArgs)
+  it.each(['auto-granted', 'granted-once'] as const)('时间轴改动的回执只说「已经应用、撤得回」，一个字不提确认（%s）', async (decision) => {
+    const outcome = await runVerb('edit_timeline', { changeId: 'undo-1' }, decision, editArgs)
     expect(outcome.nextAction?.kind).toBe('none')
-    expect(outcome.nextAction?.userSees).toMatch(/applied directly/)
-    // 「没有卡在等你」可以说；「一张卡在问你」不许说——后者正是 2026-09-12 那句话。
-    expect(outcome.nextAction?.userSees).toMatch(/no card is waiting/)
-    expect(outcome.nextAction?.userSees).not.toMatch(/card asks|review card/)
-  })
-
-  it('用户答过卡的那一档：回执说「他批了、已经应用」，同样不说「有卡在等你」', async () => {
-    const outcome = await runVerb('edit_timeline', { changeId: 'undo-1' }, 'granted-once', editArgs)
-    expect(outcome.nextAction?.kind).toBe('none')
-    expect(outcome.nextAction?.userSees).toMatch(/approved the review card/)
-    expect(outcome.nextAction?.userSees).toMatch(/now applied/)
+    expect(outcome.nextAction?.userSees).toMatch(/is applied/)
+    expect(outcome.nextAction?.userSees).toMatch(/undo/)
+    expect(outcome.nextAction?.userSees).not.toMatch(/card|approv|confirm/i)
   })
 
   // 真实测试 ④：撤销一笔 3D-BOX 画布改动，回执却说「时间线回去了」。同一个动词撤两种面，回执跟 changeId 前缀走。
@@ -140,7 +132,7 @@ describe('工具回执从真实审批结论派生', () => {
     expect(canvas.nextAction?.userSees).toMatch(/^The canvas is back/)
     expect(canvas.nextAction?.userSees).not.toMatch(/timeline/)
     const timeline = await runVerb('undo', { operation: 'undo_timeline_edit', ok: true, undone: true, revision: 'r-1', changeId: 'timeline:v1:receipt-2' }, 'auto-granted', { changeId: 'timeline:v1:receipt-2', expectedRevision: 'r-2' })
-    expect(timeline.nextAction?.userSees).toBe('The timeline is back to before that change.')
+    expect(timeline.nextAction?.userSees).toBe('The timeline is back to before your changes of that turn.')
   })
 
   it('不可逆动词的 kind 也从结论取：没出过卡就不说出过', async () => {

@@ -47,11 +47,15 @@ export function V4ToolReceipt({
   statusLabel,
   undoLabel,
   onUndo,
+  viewLabel,
+  onView,
 }: {
   receipt: ToolReceipt
   statusLabel: string
   undoLabel?: string
   onUndo?: () => void
+  viewLabel?: string
+  onView?: () => void
 }): JSX.Element {
   const expandable = Boolean(receipt.output)
   // 答完的反问不红：协议上它是一次 `output-denied`（lane 只有准 / 不准），但用户没有拒绝
@@ -72,6 +76,20 @@ export function V4ToolReceipt({
       <span className={cn('flex shrink-0 items-center gap-1 text-micro', tone)}>
         {receipt.answered ? <IconCheck size={12} aria-hidden="true" /> : <ToolStatusIcon status={receipt.status} />}
         {receipt.trailing ?? statusLabel}
+        {receipt.jumpable && viewLabel ? (
+          <button
+            type="button"
+            className="text-nomi-accent"
+            data-v4-receipt-view="true"
+            onClick={(event) => {
+              event.preventDefault()
+              event.stopPropagation()
+              onView?.()
+            }}
+          >
+            {viewLabel}
+          </button>
+        ) : null}
         {receipt.undoable && undoLabel ? (
           // `<details>` 的 summary 里点这个钮会连带把展开体折起来——那是浏览器默认行为，
           // 不是 bug，但用户按的是「撤销」不是「收起」。stopPropagation 把两件事分开。
@@ -169,11 +187,15 @@ export function V4ToolGroup({
   statusLabel,
   undoLabel,
   onUndo,
+  viewLabel,
+  onView,
 }: {
   group: Extract<V4FlowItem, { kind: 'tool-group' }>
   statusLabel: string
   undoLabel?: string
   onUndo?: (toolCallId: string) => void
+  viewLabel?: string
+  onView?: (toolCallId: string) => void
 }): JSX.Element {
   const { t } = useTranslation()
   const tone = STATUS_TONE[group.status] ?? 'text-nomi-accent'
@@ -206,7 +228,8 @@ export function V4ToolGroup({
       <div className="ml-1.5 mt-1 flex flex-col gap-0.5 border-l border-nomi-line pl-2.5">
         {group.receipts.map((receipt, index) => (
           <V4ToolReceipt key={`${receipt.label}-${index}`} receipt={receipt} statusLabel={statusLabel}
-            undoLabel={undoLabel} onUndo={() => { if (receipt.toolCallId) onUndo?.(receipt.toolCallId) }} />
+            undoLabel={undoLabel} onUndo={() => { if (receipt.toolCallId) onUndo?.(receipt.toolCallId) }}
+            viewLabel={viewLabel} onView={() => { if (receipt.toolCallId) onView?.(receipt.toolCallId) }} />
         ))}
       </div>
     </details>

@@ -15,7 +15,22 @@ export type TimelineAgentUndoMetadata = Readonly<{
   receiptProposalId: string
   approvalId: string
   actionHash: string
+  /** 应用内 Agent 的回合编号。同一轮的几次改动合成一步撤销。 */
+  turnId?: string
+  /** 合进这一步的更早几次改动的撤销编号（模型手里可能还拿着它们）。 */
+  mergedChangeIds?: readonly string[]
 }>
+
+export function ownsChangeId(metadata: TimelineAgentUndoMetadata, changeId: string): boolean {
+  return metadata.changeId === changeId || (metadata.mergedChangeIds?.includes(changeId) ?? false)
+}
+
+/** 栈顶就是同一轮 Agent 刚写下的那一步、中间没别人改过时，给出合并后的记录；否则 undefined（照常另起一步）。 */
+export function mergeAgentTurn(head: TimelineAgentUndoMetadata | undefined, next: TimelineAgentUndoMetadata): TimelineAgentUndoMetadata | undefined {
+  if (!head || !next.turnId || head.turnId !== next.turnId || head.projectId !== next.projectId) return
+  if (head.afterRevision !== next.beforeRevision) return
+  return { ...next, beforeRevision: head.beforeRevision, mergedChangeIds: [...(head.mergedChangeIds ?? []), head.changeId] }
+}
 
 type Frame<T> = { value?: T; metadata?: TimelineAgentUndoMetadata }
 export type HistoryDirection = 'undo' | 'redo'
@@ -51,6 +66,14 @@ function createSessionHistory<T>(limit: number) {
       const { metadata } = options
       sync(before, metadata)
       sessionFrameStore.setState({ value: after, metadata: undefined }, true)
+    },
+    /** 不新增一步：把栈顶那一步的记录换掉，现值换成 after。撤销仍回到那一步之前。 */
+    amend(after: T, metadata: TimelineAgentUndoMetadata) {
+      const top = journal.getState().pastStates.at(-1)
+      if (!top) return
+      activate()
+      journal.setState(state => ({ pastStates: [...state.pastStates.slice(0, -1), { ...top, metadata }], futureStates: [] }))
+      sync(after)
     },
     travel(current: T, direction: HistoryDirection, discardRedo = false): T | undefined {
       const history = journal.getState()

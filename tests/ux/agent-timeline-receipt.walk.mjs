@@ -1,35 +1,28 @@
 #!/usr/bin/env node
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
-// 真实用户任务（R13）：**「让 Nomi 把这段素材劈成两半」——它说的和我看到的是不是同一件事？**
+// 真实用户任务（R13）：**让 Agent 改时间轴——话说完就改好，改了什么看得见，一下撤得回。**
 //
-// 2026-09-12 用户实录：模型回「已生成剪辑预览，请在确认卡中批准后写入时间线」，
-// 而介入槽里一张卡都没有。用户先以为在加载，再以为 Nomi 坏了（T-ED-02 的那张截图）。
-//
-// 挖到底不是「卡没渲染」，是**回执照着一张静态表说话**：`laneExtendedTools.ts` 的 `nextActionFor`
-// 对 `edit_timeline` 无条件回 `user_sees_review_card`。而审批闸跑在 `before_tool`——
-// 回执写出来的那一刻，卡要么早被用户答完（`step`/`safe-auto`）、要么这一档压根没出过（`project`）。
-// 两种情况下「现在有一张卡在问你」都是假的，而模型只能照着它说话。
-//
-// 这条走查钉的就是「回执与卡一致」这一句，全程像真人一样点：
-//   ① 用户在剪辑面里说「把这段劈成两半」→ 介入槽里出现**一张**卡（真人看得见的那一张）
-//   ② 用户点「确认」→ 改动真的落到时间轴上（磁盘为准，不是界面为准）
-//   ③ 模型收到的那一行 `User sees: …` 说的是**已经应用**，且不许再说「一张复审卡在问用户」
-//   ④ 答完之后槽里不再有卡——回执说的「没有卡在等你」是真的
+// 2026-09-12 用户实录：模型说「请在确认卡中批准」而槽里一张卡都没有。2026-12-22 起时间轴改动
+// 不再先问，这条走查钉住：① 不出确认卡、改动直接落盘；② 时间轴上高亮、播放头到第一处改动；③ 聊天回执说清
+// 改了哪里，在画布页 / 文稿页也能「查看」跳过去、「撤销」退回；④ 导出照旧先问（量确认卡的那把尺子是好的）。
 //
 // 零额度：文本模型是本机 loopback fixture，无生成、无解码、隔离 profile。
 // Run: pnpm run build && node tests/ux/agent-timeline-receipt.walk.mjs
+// 换语言 / 主题：WALK_LOCALE=en WALK_THEME=dark node tests/ux/agent-timeline-receipt.walk.mjs
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { launchNomiApp, repoRoot } from './_launchApp.mjs'
-import { clickOrFail, expect, expectAbsent, proveProbe, screenshotSettled, DEFAULT_TIMEOUT_MS } from './_assert.mjs'
+import { clickOrFail, expect, screenshotSettled, DEFAULT_TIMEOUT_MS } from './_assert.mjs'
 import { createAgentRuntimeFixture, FIXTURE_TEXT_MODEL_LABEL, flattenRequestText } from './agent-runtime-fixture.mjs'
 import {
-  APPROVAL_CARD, COMPOSER_INPUT, COMPOSER_SEND, INTERVENTION_CONFIRM, PREVIEW_PANEL,
-  chooseAssistantModel, hasToolResult, recorded,
+  APPROVAL_CARD, COMPOSER_INPUT, COMPOSER_SEND, PREVIEW_PANEL,
+  chooseAssistantModel, closeSpendCard, hasToolResult, recorded,
 } from './agent-runtime-walk-support.mjs'
 
-const shotsDir = path.join(repoRoot, 'tests/ux/shots/agent-timeline-receipt')
+const locale = process.env.WALK_LOCALE === 'en' ? 'en' : 'zh-CN'
+const theme = process.env.WALK_THEME === 'dark' ? 'dark' : 'light'
+const shotsDir = path.join(repoRoot, 'tests/ux/shots/agent-timeline-receipt', `${locale}-${theme}`)
 fs.rmSync(shotsDir, { recursive: true, force: true })
 fs.mkdirSync(shotsDir, { recursive: true })
 
@@ -112,21 +105,23 @@ const PROMPT = '把这条长镜头从中间劈成两半'
 const READ_ID = 'receipt-read-1'
 const EDIT_ID = 'receipt-edit-1'
 const DONE = 'WALK_SPLIT_DONE：已经按你说的劈开了。'
+const EXPORT_PROMPT = '导出成 1080p'
+const EXPORT_ID = 'receipt-export-1'
 
 let failure
 try {
-  await win.evaluate(() => {
-    localStorage.setItem('nomi:locale:v1', 'zh-CN')
-    localStorage.setItem('nomi-color-scheme', 'light')
+  await win.evaluate(({ locale, theme }) => {
+    localStorage.setItem('nomi:locale:v1', locale)
+    localStorage.setItem('nomi-color-scheme', theme)
     for (const key of ['nomi:splash:v1', 'nomi:journey-tour:v1', 'nomi:canvas-gesture-hint:v1']) localStorage.setItem(key, 'seen')
-  })
+  }, { locale, theme })
   await win.reload({ waitUntil: 'domcontentloaded' })
   await resize(1440, 920)
 
   const projectCard = win.locator('[data-project-card="true"]').filter({ hasText: projectName }).first()
   await expect(projectCard, '固化的验收项目卡未出现').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
   await projectCard.hover()
-  await clickOrFail(projectCard.getByRole('button', { name: /继续创作/ }).first(), `打开${projectName}`)
+  await clickOrFail(projectCard.getByRole('button', { name: /继续创作|Continue/ }).first(), `打开${projectName}`)
   await expect.poll(() => app.windows().some((candidate) => /[?&]projectId=/.test(candidate.url())),
     { message: '项目窗口未打开', timeout: DEFAULT_TIMEOUT_MS }).toBe(true)
   win = app.windows().find((candidate) => /[?&]projectId=/.test(candidate.url())) ?? win
@@ -182,37 +177,57 @@ try {
     },
   })
 
-  // ① 真人看得见的那一张卡：`safe-auto` 是默认档，时间轴编辑带 requiresPlanReview，所以它必须出现。
-  //    这同时是 ③ 的阳性对照——一个长不出卡的现场里，「回执没说有卡在等你」毫无意义。
+  // ① 不问：改动直接落盘，槽里一张确认卡都没有（下面导出那一步证明这把尺子量得出卡）。
   const approval = agent.locator(APPROVAL_CARD).first()
-  const approvalProof = await proveProbe(approval, '时间轴编辑的介入槽必须可见')
-  await expect(approval, '可撤销的本地改动不该被判成不可逆').not.toHaveAttribute('data-kind', 'approval-irreversible')
-  expect(await agent.locator(APPROVAL_CARD).count(), '同一时刻只该有一张卡在问用户').toBe(1)
-  // 卡还没答，改动就不许落盘。
-  expect((await persistedVideoClips()).length, '待批准的计划绝不许先落盘').toBe(1)
-  await screenshotSettled(win, { path: path.join(shotsDir, '01-one-card-waiting.png') })
-
-  // ② 用户点确认 → 改动真的落到磁盘上。
-  await clickOrFail(approval.locator(INTERVENTION_CONFIRM), '确认这次时间轴改动', { noWaitAfter: true })
   const settledWire = await recorded(settled.received, '应用结果回到模型')
   await expect.poll(async () => (await persistedVideoClips()).length,
-    { message: '确认之后这一刀必须真的落盘', timeout: DEFAULT_TIMEOUT_MS }).toBe(2)
-  await screenshotSettled(win, { path: path.join(shotsDir, '02-split-applied.png') })
-
-  // ③ 回执与卡一致（T-ED-02 的整条不变量）。
+    { message: '话说完这一刀就该落盘', timeout: DEFAULT_TIMEOUT_MS }).toBe(2)
   const receipt = toolResultText(settledWire.body, EDIT_ID)
-  expect(receipt, '批准后的 edit_timeline 必须真的应用，而不是报错被模型的措辞盖过去').toContain('"applied":true')
-  expect(receipt, '回执要说清「用户批了、已经应用」——这才是他此刻看到的').toContain('User sees:')
-  expect(receipt, '用户确实答过那张复审卡，回执要照实说').toMatch(/approved the review card/)
-  expect(receipt, '改动已经落下去了，回执必须说「已经应用」').toMatch(/now applied/)
-  // 2026-09-12 那句原话：回执告诉模型「一张复审卡正在问用户要不要应用」，而卡早已答完。
-  expect(receipt, '回执不许再说「有一张复审卡正在问用户」——那正是用户撞到的那句假话')
-    .not.toMatch(/review card asks the user/)
-
-  // ④ 答完之后槽里不再有卡：回执里那句「没有卡在等你」是真的。
+  expect(receipt).toContain('"applied":true')
+  expect(receipt).toContain('The timeline edit is applied')
   await expect(win.locator(PREVIEW_PANEL)).toContainText('WALK_SPLIT_DONE')
-  await expectAbsent(approval, { provenBy: approvalProof, message: '已答完的审批卡不该还留在槽里' })
-  await screenshotSettled(win, { path: path.join(shotsDir, '03-no-card-left.png') })
+  await expect(approval, '时间轴改动不许先问').toHaveCount(0)
+
+  // ② 看得见：高亮在剪辑面的时间轴上，回执行里有「查看」和「撤销」。
+  const highlight = win.locator('.workbench-preview [data-timeline-plan-preview]')
+  await expect(highlight.locator('[data-plan-preview-band]').first(), '改动段要高亮').toBeVisible()
+  const view = agent.locator('[data-v4-receipt-view]').first()
+  await expect(view, '聊天回执要能跳过去看').toBeVisible()
+  await screenshotSettled(win, { path: path.join(shotsDir, '01-preview-applied.png') })
+
+  // ③ 画布页和文稿页：回执照样在，能跳回剪辑面看；撤销一下回到原样。
+  for (const [mode, name] of [['generation', '02-canvas'], ['creation', '03-creation']]) {
+    await clickOrFail(win.locator(`nav.nomi-stepper [data-mode="${mode}"]`).first(), `切到 ${mode}`)
+    const here = win.locator('[data-v4-receipt-view]:visible').first()
+    await expect(here, `${mode} 页的回执要能跳过去看`).toBeVisible()
+    await screenshotSettled(win, { path: path.join(shotsDir, `${name}-receipt.png`) })
+    await clickOrFail(here, '查看')
+    await expect(highlight.locator('[data-plan-preview-band]').first(), '跳回剪辑面，高亮还在').toBeVisible()
+  }
+  const undo = win.locator('[data-v4-block="tool"]:visible').filter({ has: win.locator('[data-v4-receipt-view]') })
+    .getByRole('button', { name: locale === 'en' ? /Undo/ : /撤销/ }).first()
+  await clickOrFail(undo, '回执里的撤销')
+  await expect.poll(async () => (await persistedVideoClips()).length, { message: '一下撤回', timeout: DEFAULT_TIMEOUT_MS }).toBe(1)
+  await expect(highlight, '撤掉以后不该再标着').toHaveCount(0)
+  await screenshotSettled(win, { path: path.join(shotsDir, '04-undone.png') })
+
+  // ④ 导出照旧先问。
+  fixture.expectText({
+    label: 'the agent asks to export',
+    match: (body) => flattenRequestText(body).includes(EXPORT_PROMPT) && !hasToolResult(body, EXPORT_ID),
+    reply: { type: 'tool', id: EXPORT_ID, name: 'export_video', args: { expectedRevision: revisionFromToolResult(settledWire.body, READ_ID), resolution: '1080p' } },
+  })
+  fixture.expectText({
+    label: 'the refused export returns to the model',
+    match: (body) => hasToolResult(body, EXPORT_ID),
+    reply: { type: 'text', text: 'WALK_EXPORT_REFUSED' },
+  })
+  await input.fill(EXPORT_PROMPT)
+  await clickOrFail(agent.locator(COMPOSER_SEND), '发送导出指令')
+  await expect(approval, '导出必须先出确认卡').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
+  await screenshotSettled(win, { path: path.join(shotsDir, '05-export-still-asks.png') })
+  await closeSpendCard(approval, '不导出')
+  await expect(win.locator(PREVIEW_PANEL)).toContainText('WALK_EXPORT_REFUSED')
 
   console.log(`agent timeline receipt walkthrough passed; screenshots: ${shotsDir}`)
 } catch (error) {

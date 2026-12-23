@@ -16,7 +16,7 @@ const WRITE: LaneApprovalSubject = {
   toolName: "nomi_canvas_write", capabilityId: "canvas.write",
   effect: "reversible_write", effectClass: "reversible_local", requiresPlanReview: false, destructiveHint: false,
 };
-const PLAN: LaneApprovalSubject = { ...WRITE, toolName: "nomi_timeline_write", capabilityId: "timeline.write", requiresPlanReview: true };
+const PLAN: LaneApprovalSubject = { ...WRITE, toolName: "patch_shots", requiresPlanReview: true };
 const PAID: LaneApprovalSubject = {
   toolName: "nomi_start_generation", capabilityId: "generation.gate",
   effect: "paid", effectClass: "spend", requiresPlanReview: false, destructiveHint: false,
@@ -49,19 +49,11 @@ describe("档位", () => {
     expect(preflight(READ).state).toBe("auto-granted");
   });
 
-  it("direct 档连需要先读一遍计划的能力也放行", () => {
-    expect(preflight(PLAN, { policy: DIRECT }).state).toBe("auto-granted");
-  });
-
-  it("request 下 requiresPlanReview 的能力首次必弹，答过之后才复用", () => {
-    expect(preflight(PLAN).state).toBe("awaiting-user");
-    expect(preflight(PLAN, { sessionGrants: new Set(["timeline.write"]) }).state).toBe("auto-granted");
-  });
 });
 
 describe("硬清单：档位管不着的那一族", () => {
   it("逐次计划审阅不会被 direct 档或同能力的 session grant 跳过", () => {
-    const storyboard = { ...PLAN, capabilityId: "canvas.write", planReviewAllowsReuse: false };
+    const storyboard = PLAN;
     for (const policy of [REQUEST, DIRECT]) {
       expect(preflight(storyboard, { policy, sessionGrants: new Set(["canvas.write"]) }))
         .toEqual({ state: "awaiting-user", grantable: false });
@@ -132,7 +124,7 @@ describe("没有人可问的时候（MCP stdio / 走查 / 后台批）", () => {
 
 describe("「本会话允许这类」的门槛", () => {
   it("只有本地可撤销的改动有这个按钮（`step` 档已删，不再有「谁都没有」的一档）", () => {
-    expect(laneApprovalGrantable(PLAN)).toBe(true);
+    expect(laneApprovalGrantable(PLAN)).toBe(false);
     expect(laneApprovalGrantable(WRITE)).toBe(true);
   });
 });
