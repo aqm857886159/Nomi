@@ -65,8 +65,10 @@ async function passGate(step: Step): Promise<void> {
 }
 
 function createWindow() {
+  // 关掉的窗口不再算数：一条测试没收拾好，不连累下一条。
+  let live = true
   const { registry, ownerAuthority } = canvasReadSurfaceRuntime
-  const owner = ownerAuthority.capture({ contents: {}, frame: {}, webContentsId: 1, processId: 1, frameRoutingId: 1, origin: 'file://', isLive: () => true })
+  const owner = ownerAuthority.capture({ contents: {}, frame: {}, webContentsId: 1, processId: 1, frameRoutingId: 1, origin: 'file://', isLive: () => live })
   // 和 canvasReadSurfaceIpc 一样：线上走的是一份拷贝，凭它换回登记表自己签发的那一个。
   const signed = <T extends { suspension: SurfaceSuspensionWire }>(input: T) => ({ ...input, suspension: registry.resolveSuspensionWire(owner, input.suspension) })
   const projectSurface = createProjectCanvasReadSurfaceCoordinator({
@@ -127,7 +129,7 @@ function createWindow() {
       setWorkbenchDocument({ ...current, contentJson: { type: 'doc', content: [...blocksIn(current.contentJson), paragraph(text)] }, updatedAt: Date.now() })
     },
     autosave: persistActiveWorkbenchProjectNow,
-    dispose: unregister,
+    dispose(): void { live = false; unregister() },
   }
 }
 
@@ -188,6 +190,8 @@ beforeEach(() => {
   vi.stubEnv('NOMI_PROJECTS_DIR', path.join(main.root, 'projects'))
   vi.stubGlobal('window', {
     nomiDesktop: { projects: {
+      readAsync: async (id: string) => structuredClone(readProject(id)),
+      listAsync: async () => [],
       save: async (id: string, record: unknown) => {
         const saved = structuredClone(record)
         await passGate('save')

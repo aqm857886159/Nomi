@@ -26,6 +26,7 @@ vi.mock('../../../electron/capabilityCore/canvasReadSurfaceRuntime', () => ({
 vi.mock('../../../electron/capabilityCore/rendererBridge', async () => {
   const { handleCapabilityApply } = await import('./capabilityApplyHandler')
   return {
+    isRendererAvailable: () => true,
     requestRenderer: (op: string, payload: unknown) => handleCapabilityApply(op, payload),
     requestRendererDecision: async () => ({ confirmed: true }),
   }

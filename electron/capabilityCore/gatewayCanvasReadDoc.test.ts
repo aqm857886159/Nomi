@@ -1,5 +1,5 @@
 import fs from 'node:fs'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createProjectGateway } from './gateway'
 
@@ -38,6 +38,8 @@ const RAW_DOCUMENT = {
 }
 
 describe('ProjectGateway raw canvas document port', () => {
+  beforeEach(() => vi.clearAllMocks())
+
   it('does not relabel an external canvas edit as a delayed renderer save', async () => {
     io.presence = 'closed'
     const onDisk = { payload: { generationCanvas: structuredClone(RAW_DOCUMENT), generationCanvasScopeStamp: { epoch: 'renderer', seq: 4 } } }
