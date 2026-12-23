@@ -99,6 +99,6 @@ Use this guide when writing or refining prompts for **Kling AI** video, image, a
 | `references/video-scene-patterns.md` | Product, ad, social, and cinematic video patterns |
 | `references/image-prompt-construction.md` | Image prompt construction rules |
 | `references/image-scene-patterns.md` | Portrait, poster, cover, and product still patterns |
-| `references/audio-prompting-and-modes.md` | Audio 1.0 speech/SFX/ambience/music prompting |
+| `references/audio-prompting-and-modes.md` | Audio 1.0 speech, SFX, and music |
 | `references/prompt-examples.md` | Worked official prompt examples |
 | `references/zh/*.md` | Native Chinese counterparts from `klingai-tech/claude-plugin-cn` |

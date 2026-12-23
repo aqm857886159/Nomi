@@ -250,6 +250,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .skill-preview { margin: 24px 0 0; }
 .skill-preview img { width: 100%; height: auto; border-radius: var(--radius); border: 1px solid var(--line); box-shadow: 0 20px 48px rgba(0, 0, 0, 0.45), 0 0 60px rgba(125, 180, 255, 0.07); }
 .skill-preview.compact-preview { max-width: 680px; }
+.skill-preview .attribution { margin: 8px 0 0; background: none; border: 0; border-radius: 0; padding: 0; font-size: 13px; line-height: 1.6; color: var(--ink-3); }
 .skill-body { padding-block: 32px; }
 .skill-layout { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 48px; justify-content: start; }
 .skill-layout.no-toc { grid-template-columns: minmax(0, 760px); }
@@ -569,7 +570,7 @@ body.mp-lock { overflow: hidden; }
     <div class="use-grid" aria-label="How to use it">
       <div class="use-box"><h2>In Nomi</h2><p>The agent uses it when a task calls for it. You can also open it under Skills on the left and ask the agent to follow it.</p></div>
       <div class="use-box"><h2>In other assistants</h2><p>It is a standard SKILL.md package. Put the whole folder into the skills directory of an assistant that supports skills, such as Claude Code or Codex.</p></div>
-    </div><figure class="skill-preview"><img src="/assets/library/pixverse-official-guide-1280.webp" alt="PixVerse official prompt guide" width="1280" height="720" decoding="async" /><p class="note">Example output from the upstream repository, not a Nomi test result.</p></figure>
+    </div><figure class="skill-preview"><img src="/assets/library/pixverse-official-guide-1280.webp" alt="PixVerse official prompt guide" width="1280" height="720" decoding="async" /><figcaption class="attribution">Example output from the upstream repository, not a Nomi test result.</figcaption></figure>
   </div>
 </section>
 <section class="block skill-body">

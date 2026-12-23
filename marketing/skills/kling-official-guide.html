@@ -250,6 +250,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .skill-preview { margin: 24px 0 0; }
 .skill-preview img { width: 100%; height: auto; border-radius: var(--radius); border: 1px solid var(--line); box-shadow: 0 20px 48px rgba(0, 0, 0, 0.45), 0 0 60px rgba(125, 180, 255, 0.07); }
 .skill-preview.compact-preview { max-width: 680px; }
+.skill-preview .attribution { margin: 8px 0 0; background: none; border: 0; border-radius: 0; padding: 0; font-size: 13px; line-height: 1.6; color: var(--ink-3); }
 .skill-body { padding-block: 32px; }
 .skill-layout { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 48px; justify-content: start; }
 .skill-layout.no-toc { grid-template-columns: minmax(0, 760px); }
@@ -569,7 +570,7 @@ body.mp-lock { overflow: hidden; }
     <div class="use-grid" aria-label="怎么用">
       <div class="use-box"><h2>在 Nomi 里</h2><p>Agent 需要时会自己用；也可以在 Nomi 左侧「技能」里点开它，让 Agent 按这份方法来。</p></div>
       <div class="use-box"><h2>在其他助手里</h2><p>这是标准的 SKILL.md 技能包。把整个文件夹放进支持技能的助手（如 Claude Code、Codex）的技能目录即可。</p></div>
-    </div><figure class="skill-preview"><img src="/assets/library/kling-official-guide-1280.webp" alt="可灵官方提示词指南" width="1280" height="720" decoding="async" /><p class="note">原仓库给出的效果图，不是 Nomi 的实测结果。</p></figure>
+    </div><figure class="skill-preview"><img src="/assets/library/kling-official-guide-1280.webp" alt="可灵官方提示词指南" width="1280" height="720" decoding="async" /><figcaption class="attribution">原仓库给出的效果图，不是 Nomi 的实测结果。</figcaption></figure>
   </div>
 </section>
 <section class="block skill-body">
@@ -652,7 +653,7 @@ body.mp-lock { overflow: hidden; }
 </tr>
 <tr>
 <td><code>references/audio-prompting-and-modes.md</code></td>
-<td>Audio 1.0 speech/SFX/ambience/music prompting</td>
+<td>Audio 1.0 speech, SFX, and music</td>
 </tr>
 <tr>
 <td><code>references/prompt-examples.md</code></td>

@@ -79,7 +79,7 @@ Insert bracketed camera commands directly in the prompt text:
 
 | File | Scope |
 |---|---|
-| `references/minimax-video-guide.md` | Hailuo model table, 15 `[Command]` camera directives, duration/resolution notes |
+| `references/minimax-video-guide.md` | Hailuo models and 15 camera commands |
 | `references/minimax-image-guide.md` | `MiniMax-H3-Image` sizing, aspect ratios, multi-ref editing rules |
 | `references/asset-prompt-guide.md` | Image/video/audio prompt principles & preset shortcuts |
 | `references/minimax-music-guide.md` | Style descriptors, song structure tags, example lyrics |
