@@ -60,6 +60,11 @@ import { ResidentThreadMenu } from './resident/ResidentThreadMenu'
 import { openApimartConnect, openModelSettingsHome } from '../../ui/onboarding/apimartConnectRoute'
 import { useHasTextModel } from '../library/useHasTextModel'
 import { NoTextModelRecoveryCard } from './NoTextModelRecoveryCard'
+import { useAcpHostSession } from './acp/useAcpHostSession'
+import { AgentPanelV4HostSwitcher } from './v4/AgentPanelV4HostSwitcher'
+import { AgentPanelV4PermissionCard } from './v4/AgentPanelV4PermissionCard'
+import { AGENT_HEADER_COMPACT_WIDTH } from '../../ui/app-shell/shell/agentPanelHeaderSlot'
+import { DesignBadge } from '../../design'
 
 /**
  * 面板尺寸只有真实 DOM 知道。v4 的积木按面板高度 derive composer 上限，所以必须量。
@@ -113,6 +118,8 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
   const timeline = useWorkbenchStore((state) => state.timeline)
 
   const data = useAgentPanelV4Data()
+  const acpHost = useAcpHostSession()
+  const isExternalHost = acpHost.activeHostId !== 'nomi'
   const { hasTextModel } = useHasTextModel()
   const actions = useAgentPanelV4Actions(surface, data)
   const connectionFailure = data.connectionFailure && !data.connectionFailure.ok
@@ -221,8 +228,17 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
   // 两条同时在的时候先印沙箱那条——它解释的是**另一条为什么不作数**（开着全自动仍逐条问），
   // 顺序反过来读起来就是自相矛盾。
   const sandboxInactive = data.snapshot.active.sandboxInactive
-  const composerBanner = sandboxInactive || autoModeBanner ? (
+  const acpCapabilityNote = isExternalHost ? (
+    <div
+      className="rounded-nomi-sm bg-nomi-ink-05 px-2.5 py-1 text-micro text-nomi-ink-60"
+      data-acp-honest-note="true"
+    >
+      {t('agentPanelV4.acpHost.honestNote')}
+    </div>
+  ) : null
+  const composerBanner = sandboxInactive || autoModeBanner || acpCapabilityNote ? (
     <>
+      {acpCapabilityNote}
       {sandboxInactive ? <V4SandboxNotice text={v4SandboxNoticeText(sandboxInactive, t)} /> : null}
       {autoModeBanner}
     </>
@@ -434,8 +450,13 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
   const submit = React.useCallback((choice: 'primary' | 'secondary' = 'primary') => {
     const text = draft.trim()
     if (!text) return
+    if (isExternalHost) {
+      setDraft('')
+      void acpHost.sendPrompt(text)
+      return
+    }
     void actions.send(text, { choice })
-  }, [actions, draft])
+  }, [acpHost, actions, draft, isExternalHost, setDraft])
 
   /**
    * 输入框的焦点只在这里落（residentComposerFocus）：外壳的 Mod+J / 顶栏入口 / 形态切换、下面的起手句都只发请求。
@@ -587,6 +608,27 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
         persona={useProjectedOverride
           ? { status: projectedStatus, face: projectedFace ?? 'idle', pendingCount: projectedPending }
           : { status: dockStatus, face: dockFaceStatus, pendingCount: dockPendingCount }}
+        hostSwitcher={acpHost.available ? (
+          <AgentPanelV4HostSwitcher
+            activeHostId={acpHost.activeHostId}
+            agents={acpHost.agents}
+            hostState={acpHost.hostState}
+            personaFace={useProjectedOverride ? (projectedFace ?? 'idle') : dockFaceStatus}
+            showLivePersona={!collapsed}
+            compact={size.width < AGENT_HEADER_COMPACT_WIDTH}
+            copiedAgentId={acpHost.copiedAgentId}
+            onSelectHost={(hostId) => { void acpHost.selectHost(hostId) }}
+            onCopyInstallCommand={acpHost.copyInstallCommand}
+            onReconnect={() => { void acpHost.reconnect() }}
+          />
+        ) : undefined}
+        permissionCard={acpHost.pendingPermission ? (
+          <AgentPanelV4PermissionCard
+            prompt={acpHost.pendingPermission}
+            hostName={acpHost.activeHostName}
+            onRespond={(requestId, optionId) => { void acpHost.respondPermission(requestId, optionId) }}
+          />
+        ) : undefined}
         onHistory={() => setThreadsOpen((value) => !value)}
         onCollapse={() => setCollapsed(true)}
         flowHandlers={{
@@ -629,7 +671,12 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
           mentionSearch: mentions.mentionSearch,
           onMentionSelect: mentions.onMentionSelect,
           onSubmit: submit,
-          onStop: actions.stop,
+          onStop: isExternalHost ? () => { void acpHost.cancelTurn() } : actions.stop,
+          externalHostBadge: isExternalHost ? (
+            <DesignBadge tone="neutral" size="sm" className="min-w-0 max-w-[140px] shrink truncate" data-acp-composer-badge={acpHost.activeHostId}>
+              {acpHost.activeHostName}
+            </DesignBadge>
+          ) : undefined,
           onAddFile: () => attachmentApi.inputRef.current?.click(),
           onAddReference: pickReferenceOnCanvas,
           modelLabel: hasTextModel === false && !data.selectedModel

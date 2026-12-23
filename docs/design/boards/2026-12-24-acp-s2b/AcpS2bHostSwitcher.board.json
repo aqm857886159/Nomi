@@ -1,0 +1,146 @@
+{
+  "board": "AcpS2bHostSwitcher",
+  "approvedOn": "2026-12-24",
+  "stage": "explored",
+  "approval": {
+    "status": "待拍板",
+    "approver": "协调会话（ACP S2b 样张草案）",
+    "quote": "S2b 实现分支先出高保真 HTML 样张与本清单（stage=explored），等 #2246 / #2256 / S2a 合入后与 Claude Design 终稿对齐拍板。"
+  },
+  "artboards": [
+    "S2b-switcher-open",
+    "S2b-permission-card",
+    "S2b-narrow-collision"
+  ],
+  "designIntent": "在右侧面板头部放身份切换器 [BrandIcon] [Nomi ▾]，保持 300px/340px 窄 composer 不溢出；内置 Nomi 保留 AgentModelM1 模型选择器，切到外部 ACP CLI 时自动注入 nomi-acp MCP 并隐藏 APIMart 模型选择器、展示轻量化内联 V4PermissionCard（撞车时 Nomi V4SpendBar 永远占顶槽）。",
+  "priorArt": [
+    {
+      "kind": "same-surface",
+      "product": "TapNow",
+      "absent": "TapNow 公开文档（docs.tapnow.ai）未提供切换本机外部 ACP CLI 宿主的入口或本机命令授权卡，只内置单 Agent。层：same-surface（未抄：无本地 ACP 宿主能力）。"
+    },
+    {
+      "url": "https://github.com/agentclientprotocol/typescript-sdk",
+      "takeaway": "官方 @agentclientprotocol/sdk@2.16.0 定义了 McpServerStdio、session/request_permission 四态选项与 SessionNotification 契约（layer: mechanism）。",
+      "decisionImpact": "确认了：协议层与权限选项枚举全部直接消费官方 SDK；whatNotCopied=不自写 JSON-RPC，也不使用实验性 v2 入口。"
+    },
+    {
+      "url": "https://github.com/sst/opencode",
+      "takeaway": "OpenCode 与 T3 Code（pingdotgg/t3code）将「谁回答」放在会话级头部/线程级，与单轮模型参数分离（layer: mechanism）。",
+      "decisionImpact": "确认了：身份切换器放面板头部而非 composer 底栏；whatNotCopied=不把多供应商终端路由状态机搬进渲染层。"
+    },
+    {
+      "url": "https://github.com/iOfficeAI/AionUi",
+      "takeaway": "AionUi 在 Electron 面板中渲染 ACP 授权卡并提供断线手动重连按钮（layer: interaction-ui）。",
+      "decisionImpact": "确认了：断线后提供手动重连钮，授权卡视觉明显轻于付费卡；whatNotCopied=不复制其多栏对话布局，复用 Nomi 现有 V4SlotShell 与 WorkbenchMenu。"
+    }
+  ],
+  "boundarySheet": [
+    {
+      "where": "面板头部身份按钮",
+      "max": "「GitHub Copilot」+ 状态徽章在 300px 窄面板",
+      "source": "electron/agentHost/localAgentDiscovery.ts LOCAL_AGENT_DESCRIPTORS",
+      "layout": "身份名 min-w-0 truncate，图标与下拉箭头 shrink-0，状态徽章窄屏只留圆点",
+      "board": "AcpS2bHostSwitcher",
+      "element": "acp.header.host-switcher"
+    },
+    {
+      "where": "未安装 CLI 安装命令",
+      "max": "npm install -g @agentclientprotocol/codex-acp",
+      "source": "electron/shared/agentHost/acpHostContracts.ts",
+      "layout": "单行 truncate + 右侧固定复制按钮，点复制不触发切换宿主",
+      "board": "AcpS2bHostSwitcher",
+      "element": "acp.header.host-switcher"
+    }
+  ],
+  "elements": [
+    {
+      "id": "acp.header.host-switcher",
+      "label": "面板头身份切换器 [BrandIcon] [Nomi ▾]（WorkbenchMenu）：内置 Nomi + 已装 CLI（绿点/✓）+ 未装 CLI（置灰 + 可复制安装命令）",
+      "anchor": "[data-board=\"acp.header.host-switcher\"]",
+      "status": "implemented",
+      "owner": "feat/acp-s2b-agent-switcher-ui",
+      "component": {
+        "file": "src/workbench/ai/v4/AgentPanelV4HostSwitcher.tsx",
+        "action": "create"
+      },
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow",
+        "long-text"
+      ]
+    },
+    {
+      "id": "acp.slot.permission-card",
+      "label": "内联 ACP 授权卡（V4SlotShell，border-nomi-line + IconTerminal2 + 本机操作 neutral 徽章 + allow_once/allow_always/reject_once，不拦截回车，与付费卡碰撞时让位）",
+      "anchor": "[data-board=\"acp.slot.permission-card\"]",
+      "status": "implemented",
+      "owner": "feat/acp-s2b-agent-switcher-ui",
+      "component": {
+        "file": "src/workbench/ai/v4/AgentPanelV4PermissionCard.tsx",
+        "action": "create"
+      },
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow"
+      ]
+    }
+  ],
+  "functionCensus": [
+    {
+      "function": "在内置 Nomi 与本机 ACP CLI 之间切换谁来回答",
+      "before": "面板固定只跑内置 pi lane，外部 CLI 只能手动配 MCP",
+      "after": "acp.header.host-switcher",
+      "placement": "direct",
+      "ifRemoved": "用户无法在面板里直接选本机 Codex / Gemini 等 CLI 会话"
+    },
+    {
+      "function": "回应外部 ACP Agent 自身的权限请求",
+      "before": "无入口（仅 pi lane 有 Nomi 自有审批卡）",
+      "after": "acp.slot.permission-card",
+      "placement": "direct",
+      "ifRemoved": "外部 CLI 请求执行命令时无法在面板里批准或拒绝"
+    }
+  ],
+  "components": [
+    "src/workbench/ai/v4/AgentPanelV4HostSwitcher.tsx",
+    "src/workbench/ai/v4/AgentPanelV4PermissionCard.tsx",
+    "src/workbench/ai/v4/AgentPanelV4Panel.tsx"
+  ],
+  "appearsIn": [
+    {
+      "place": "右侧常驻 Agent 面板",
+      "files": [
+        "src/workbench/ai/ProjectAgentResidentShell.tsx",
+        "src/workbench/ai/v4/AgentPanelV4Panel.tsx"
+      ],
+      "board": "AcpS2bHostSwitcher",
+      "element": "acp.header.host-switcher"
+    },
+    {
+      "place": "设计实验室 v4 屏（同一个生产组件，同一张图覆盖）",
+      "files": [
+        "src/devlab/designLab/spendCard/spendCardLabKit.tsx",
+        "src/devlab/designLab/v4/b2cFormFixtures.tsx",
+        "src/devlab/designLab/v4/states/01-vocabulary.tsx",
+        "src/devlab/designLab/v4/states/03-flow.tsx"
+      ],
+      "board": "AcpS2bHostSwitcher",
+      "element": "acp.header.host-switcher"
+    }
+  ],
+  "priorDecisions": [
+    {
+      "what": "方案 B：内置 pi 不动，外部 Agent 走 ACP 入口，花钱一律走 Nomi 付费卡",
+      "source": "docs/plan/2026-10-02-acp-agent-host.md §1",
+      "stillValid": "算数：付费卡永远优先于外部权限卡，外部宿主只通过 nomi-acp MCP 操作画布"
+    },
+    {
+      "what": "P0-U1 提案将顶栏从 48px 调到 52px（stage=explored）",
+      "source": "docs/design/boards/2026-12-20-p0-u1-status-line/P0U1AgentTopbar.board.json",
+      "stillValid": "兼容：身份切换器垂直居中，随顶栏高度自适应"
+    }
+  ]
+}

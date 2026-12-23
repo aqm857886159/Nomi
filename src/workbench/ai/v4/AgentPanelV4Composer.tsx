@@ -127,6 +127,8 @@ export type AgentPanelV4ComposerProps = {
   onAddReference?: () => void
   /** 模型钮上显示的文字。没选模型时由调用方给「去选模型」一类的实话，不写死型号。 */
   modelLabel?: string
+  /** 外部 ACP 宿主激活时替换模型选择器（隐藏 APIMart 模型按钮）。 */
+  externalHostBadge?: React.ReactNode
   /** 当前对话模型的单色品牌标（16px，来自 modelFamilyIcons.ts 单一真源）。 */
   modelIcon?: NomiIdentityIconSource
   /** 当前对话的推理档位与模型支持列表（由 pi `getSupportedThinkingLevels` 单源导出）；只读，钮上带「· 档」用。 */
@@ -174,6 +176,7 @@ export function AgentPanelV4Composer({
   onAddFile,
   onAddReference,
   modelLabel,
+  externalHostBadge,
   modelIcon,
   thinking,
   openPopover = null,
@@ -323,7 +326,9 @@ export function AgentPanelV4Composer({
           <IconPlus size={16} />
         </button>
 
-        <V4ModelTrigger modelLabel={modelLabel} modelIcon={modelIcon} thinking={thinking} open={openPopover === 'model'} onToggle={() => onTogglePopover?.('model')} />
+        {externalHostBadge ?? (
+          <V4ModelTrigger modelLabel={modelLabel} modelIcon={modelIcon} thinking={thinking} open={openPopover === 'model'} onToggle={() => onTogglePopover?.('model')} />
+        )}
         {/* 面板窄到只剩图标时悬停出字：和顶栏「导出 MP4」只留图标时同一个设计系统提示（不用原生 title）。 */}
         <TooltipProvider delayDuration={250} disableHoverableContent>
           <Tooltip>

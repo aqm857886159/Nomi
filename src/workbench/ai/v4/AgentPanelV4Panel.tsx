@@ -145,6 +145,10 @@ export type AgentPanelV4PanelProps = {
    * 面板头活形象与实时状态（与顶栏入口共用 useV4DockStatus / useResidentActivityStore 同一份真相）。
    * 不传（独立单测、静态画板）默认空闲。
    */
+  /** 面板头身份切换器（内置 Nomi / 本机 ACP CLI）。不传时保持原有静态头。 */
+  hostSwitcher?: React.ReactNode
+  /** 外部 ACP 请求的内联授权卡。与 Nomi 付费卡（`slot.kind === 'spend'`）碰撞时自动让位。 */
+  permissionCard?: React.ReactNode
   persona?: Readonly<{
     status: V4DockStatus
     face: V4DockStatus
@@ -267,6 +271,8 @@ export function AgentPanelV4Panel({
   historyIdentity,
   historyCursor,
   onCollapse,
+  hostSwitcher,
+  permissionCard,
   persona,
   conversationKey,
 }: AgentPanelV4PanelProps): JSX.Element {
@@ -483,19 +489,21 @@ export function AgentPanelV4Panel({
           data-board="agent.header.crisp-single-tier"
           {...dockedHeaderDragProps}
         >
-          <span className="inline-flex shrink-0 items-center gap-2" data-v4-header-identity="">
-            {showLivePersona ? (
-              <span className="relative block size-[38px] shrink-0" aria-hidden="true">
-                <NomiAgentFace
-                  pose={personaFace}
-                  size={38}
-                  className="[&_[data-nomi-agent-body]]:shadow-none"
-                  ringProps={{ 'data-v4-header-progress': true }}
-                />
-              </span>
-            ) : null}
-            <NomiWordmark fontSize={14} className="shrink-0 text-nomi-ink" />
-          </span>
+          {hostSwitcher ?? (
+            <span className="inline-flex shrink-0 items-center gap-2" data-v4-header-identity="">
+              {showLivePersona ? (
+                <span className="relative block size-[38px] shrink-0" aria-hidden="true">
+                  <NomiAgentFace
+                    pose={personaFace}
+                    size={38}
+                    className="[&_[data-nomi-agent-body]]:shadow-none"
+                    ringProps={{ 'data-v4-header-progress': true }}
+                  />
+                </span>
+              ) : null}
+              <NomiWordmark fontSize={14} className="shrink-0 text-nomi-ink" />
+            </span>
+          )}
           {personaStatus === 'needs-confirm' && personaPending > 0 ? (
             <span
               className="inline-flex h-[22px] shrink-0 items-center whitespace-nowrap rounded-pill bg-nomi-warning-soft px-2 text-caption font-medium tabular-nums leading-none text-nomi-warning-ink ring-1 ring-inset ring-nomi-warning-edge"
@@ -589,6 +597,11 @@ export function AgentPanelV4Panel({
         {slot ? (
           <div className="shrink-0 px-2.5 pb-2">
             <V4Intervention data={slot} spendConfirmRef={spendConfirmButton} labels={labels.intervention} {...(slotBody ? { body: slotBody } : {})} {...(slotWaiting === undefined ? {} : { waiting: slotWaiting })} {...slotHandlers} />
+          </div>
+        ) : null}
+        {permissionCard && slot?.kind !== 'spend' ? (
+          <div className="shrink-0 px-2.5 pb-2" data-acp-permission-slot="true">
+            {permissionCard}
           </div>
         ) : null}
         {queue?.length ? (

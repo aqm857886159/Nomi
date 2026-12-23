@@ -78,6 +78,7 @@ import { classifyProcessLaunch } from "./productionRun/desktopLaunchIntent";
 import { canvasReadSurfaceRuntime } from "./capabilityCore/canvasReadSurfaceRuntime";
 import { registerDesktopCanvasReadRuntime, type CanvasReadExecutionRuntime } from "./capabilityCore/canvasReadMainRuntime";
 import { registerAgentLaneIpc, type LaneIpcRegistration } from "./agentLane/laneIpc";
+import { registerAcpHostIpc, type AcpHostIpcRegistration } from "./agentHost/acpHostIpc";
 import { createDesktopLaneDependencies } from "./agentLane/laneDesktopRuntime";
 import { bootResidentSurfaceLifecycle, residentGenerationFactory, residentGenerationUnavailableMessage } from "./capabilityCore/residentSurfaceLifecycle";
 import { createDesktopProposalReceiptResolver } from "./capabilityCore/projectAgentReceiptResolver";
@@ -170,6 +171,7 @@ async function loadCapabilityCoreModule(): Promise<typeof import("./capabilityCo
 }
 
 let desktopLaneIpc: LaneIpcRegistration | undefined;
+let desktopAcpHostIpc: AcpHostIpcRegistration | undefined;
 async function startDesktopCapabilityCore(): Promise<void> {
   if (!desktopCanvasReadExecutionRuntime) throw new Error("Canvas read execution runtime is unavailable");
   // TypeScript 的 CommonJS 动态 import 仍在一个微任务里同步加载整棵依赖树。首窗先交还事件循环。
@@ -382,6 +384,7 @@ function registerIpc(): void {
   desktopLaneIpc = registerAgentLaneIpc(createDesktopLaneDependencies(
     canvasReadExecutionRuntime, residentGenerationFactory,
   ));
+  desktopAcpHostIpc = registerAcpHostIpc();
   registerI18nIpc();
   // 会话式模型接入的可信渲染层交接（凭据保存/确认/handoff 队列）。0b6441c6 移植时这两行被误删，而
   // preload 与 OnboardingWizard/IntegrationSelfCheckPanel 仍调这些通道（No handler registered）；
@@ -660,7 +663,10 @@ if (!isUnexpectedHelperMain) {
   installMainQuitOwner(app, {
     disposeBackgroundLifecycle,
     stopDesktopCapabilityCore,
-    disposeDesktopLaneIpc: () => desktopLaneIpc?.dispose() ?? Promise.resolve(),
+    disposeDesktopLaneIpc: () => Promise.all([
+      desktopLaneIpc?.dispose() ?? Promise.resolve(),
+      desktopAcpHostIpc?.dispose() ?? Promise.resolve(),
+    ]).then(() => undefined),
     abortAllActiveExports: () => (require("./export/exportJobs") as typeof import("./export/exportJobs")).abortAllActiveExports(),
     systemSession: { platform: process.platform, powerMonitor: () => powerMonitor }, // Windows 关机/注销不发 will-quit
   });
