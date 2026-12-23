@@ -89,7 +89,7 @@ function wire(input: Pick<GenerationProviderRequestInputV1, "parameters"> | Gene
   const vendor = typeof parameters.vendor === "string" ? parameters.vendor.trim() : "";
   const request = parameters.request;
   if (!vendor || !request || typeof request !== "object" || typeof request.kind !== "string") {
-    throw Object.assign(new Error("Canvas transport contract is missing its frozen request"), { code: "canvas_contract_missing", reason: "contract_missing" });
+    throw new Error("Canvas transport contract is missing its frozen request");
   }
   return { vendor, request };
 }
@@ -113,7 +113,14 @@ export function createCanvasTransportProvider(vendorKey: string, transport: Canv
     providerId,
     capabilities: { submitIdempotency: false, query: true, reconcile: false, cancel: false, materialize: true },
     ...(transport.networkTransport ? { networkTransport: transport.networkTransport } : {}),
-    buildRequest: (input) => structuredClone(wire(input)),
+    // 「没发过」只挂在组请求这一处：同一个 wire() 查询也走，那一侧单子可能早就发出去了。
+    buildRequest: (input) => {
+      try {
+        return structuredClone(wire(input));
+      } catch (error) {
+        throw Object.assign(error as Error, { code: "canvas_contract_missing", reason: "contract_missing" });
+      }
+    },
     submit,
     query: async (providerTaskId, context) => {
       const settled = canvasResult(context?.rawReceipt);

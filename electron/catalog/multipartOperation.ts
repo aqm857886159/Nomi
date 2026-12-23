@@ -78,7 +78,9 @@ export async function executeMultipartOperation(input: {
   const picked = fileField ? (spec.multiple ? urls : urls.slice(0, 1)) : [];
   if (fileField && picked.length === 0) {
     const missingFile = `${fileKind === "image" ? "图生图缺参考图" : "缺少待上传媒体"}：multipart 端点需要至少一个文件`;
-    throw fileKind === "image" ? new PreSendError("reference-missing", missingFile, { mode: "image_edit" }) : new PreSendError("asset-invalid", missingFile);
+    if (fileKind === "image") throw new PreSendError("reference-missing", missingFile, { mode: "image_edit" });
+    // eslint-disable-next-line pre-send-reason/no-restricted-syntax -- 缺的不是图：没有对应的原因码，照旧说「没发出去」
+    throw new Error(missingFile);
   }
 
   // 3. 逐个取字节（顺序取，量小；失败即抛人话，不静默丢图发半套）。

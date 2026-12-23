@@ -146,3 +146,9 @@ describe("缺参考图：没改时一笔不发，补上图点重试发出 1 笔"
     expect(vendorReceived.mock.calls.filter((call) => (call as unknown as [unknown, RequestInit?])[1]?.method === "POST")).toHaveLength(1);
   });
 });
+
+it("脚本抛出和缺图守卫一字不差的那句：真跑脚本，卡上是脚本出错", async () => {
+  vi.stubGlobal("fetch", vi.fn());
+  open({ model: { customCall: { script: "throw new Error('图生图缺少参考图：这次请求里没有任何图片可以发给模型。')" } } });
+  expect(await sendFromCanvas()).toBe("custom-script-failed");
+});

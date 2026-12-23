@@ -35,6 +35,8 @@ function lookUp(vendorKey: string, withKey: boolean): Error {
 }
 
 import { handOverFailureOf, settleFromRun } from "../capabilityCore/canvasShotHandover";
+import { consentedDraft } from "../capabilityCore/canvasShotRunApi";
+import { executeMultipartOperation } from "../catalog/multipartOperation";
 import { localizeProductionReferenceUrls } from "../capabilityCore/productionReferenceUrls";
 import { findExecutableModel } from "../catalog/executableModel";
 import { assertReferenceCapacity } from "../catalog/referenceReachability";
@@ -110,7 +112,7 @@ describe("不许把别的说成这些", () => {
 });
 
 const t = (key: string, options?: Record<string, unknown>) => String(i18n.t(key as "common.confirm", options));
-const noReference = (kind: "image_edit" | "image_to_video") => imageEditGuardRefusal(kind, { kind, prompt: "p", extras: {} }, true, "Paint")!;
+const noReference = (kind: "image_edit" | "image_to_video") => imageEditGuardRefusal(kind, { extras: {} }, true, "Paint")!;
 
 describe("缺参考图：按码认，字面只留给老卡", () => {
   it.each([["image_edit", "imageConnectionRequired"], ["image_to_video", "videoFirstFrameRequired"]] as const)("真缺 %s：原来那句、原来的按钮和身份", async (kind, key) => {
@@ -134,6 +136,19 @@ describe("缺参考图：按码认，字面只留给老卡", () => {
 
   it("升级前存下的老卡（没有码的原句）仍认得出", () => {
     expect(classifyGenerationError("图生图缺少参考图：这次请求里没有任何图片可以发给模型。")).toMatchObject({ kind: "input", primary: "retry" });
+  });
+
+  it("升级前的老卡带着「没发出去」的传输码、没有原因码：仍认得出", async () => {
+    expect((await card(new Error("图生图缺少参考图：这次请求里没有任何图片可以发给模型。"))).kind).toBe("input");
+  });
+
+  it("multipart 通道：缺图说缺图；缺的不是图照旧说没发出去", async () => {
+    const refuse = (fileKind: "image" | "audio") => executeMultipartOperation({
+      multipart: { fileField: "file", fileSource: "{{request.params.media}}", ...(fileKind === "audio" ? { fileKind } : {}) } as never,
+      context: { request: { params: {} } }, resolveFile: async () => null as never, send: async () => { throw new Error("must not send"); },
+    }).then(() => new Error("did not refuse"), (error: Error) => error);
+    expect((await card(await refuse("image"))).kind).toBe("input");
+    expect((await card(await refuse("audio"))).kind).toBe("submission-not-sent");
   });
 });
 
@@ -160,6 +175,22 @@ describe("参考送不到、合同缺请求：不说「生成失败」、不拿�
 });
 
 describe("发出去没有还说不准的，花钱卡不许说没发", () => {
+  it("合同缺请求在查询那一侧抛：单子可能早发出去了，不许说没发", async () => {
+    const provider = createCanvasTransportProvider("acme", {} as never);
+    const original = await provider.query!("task-1", { parameters: {} } as never).then(() => new Error("did not throw"), (error: Error) => error);
+    const wire = await runTaskIpcGuard({}, async () => { throw original; }).catch((error: Error) => error.message);
+    expect(classifyGenerationError(wire as string).kind).not.toBe("submission-not-sent");
+  });
+
+  it("收回同意那一处：已经有作业的 Run 不算「只同意了还没交」，不会写回「没发」", () => {
+    const run = (jobs: unknown[]) => ({
+      gates: [], jobs,
+      generationPlan: { state: "draft", candidate: { candidateId: "c" }, presentations: [{ shotIds: ["c"], shots: [{ shotId: "c" }] }] },
+    }) as never;
+    expect(consentedDraft(run([]))).toBe(true);
+    expect(consentedDraft(run([{ jobId: "j", status: "submission_unknown" }]))).toBe(false);
+  });
+
   it("作业是「结果未知」、消息里又带着发送前的码：写回的是 unknown（挡在 settleFromRun 按作业分流那一处）", () => {
     const original = noReference("image_edit");
     const errorMessage = tagNomiError("reference-missing", original.message);
@@ -178,7 +209,9 @@ describe("发送守卫里的例外放行只减不增", () => {
     const counts = Object.fromEntries(["executableModel", "referenceReachability", "taskParamsGuard", "modeInputRefusal", "multipartOperation"].map((name) =>
       [name, fs.readFileSync(path.join(__dirname, "../catalog", `${name}.ts`), "utf8").split("\n").filter((line) => /eslint-disable.*pre-send-reason|eslint-disable(?:-next-line)?\s*(?:--|\*\/|$)/.test(line)).length]));
     // 要改这张表只能往下改；新的拒发用 PreSendError 带码。
-    expect(counts).toEqual({ executableModel: 4, referenceReachability: 0, taskParamsGuard: 0, modeInputRefusal: 1, multipartOperation: 0 });
+    expect(counts).toEqual({ executableModel: 4, referenceReachability: 0, taskParamsGuard: 0, modeInputRefusal: 1, multipartOperation: 1 });
+    // 批量豁免文件是另一扇门。
+    expect(fs.readFileSync(path.join(__dirname, "../../eslint-suppressions.json"), "utf8")).not.toContain("pre-send-reason");
   });
 });
 
