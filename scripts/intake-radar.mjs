@@ -27,8 +27,10 @@
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { INTAKE_PREFIXES, resolveCredentials, listAllKeys, getObjectBuffer } from './lib/intake-radar/cloudflare.mjs'
-import { resolveCacheDir, readState, writeState, rawFileExists, writeRawFile, listRawRecords, readLocalSnapshot, writeReport } from './lib/intake-radar/store.mjs'
-import { buildFeedbackItems, buildIntakeReport } from './lib/intake-radar/aggregate.mjs'
+import { resolveCacheDir, readState, writeState, rawFileExists, writeRawFile, listRawRecords, readLocalSnapshot, writeReport, readTrajectoryFacts, writeTrajectoryFacts, pruneTrajectoryFacts } from './lib/intake-radar/store.mjs'
+import { buildFeedbackItems, buildIntakeReport, trajectoryRecordEvents } from './lib/intake-radar/aggregate.mjs'
+import { patchVersionOf } from './lib/intake-radar/settlements.mjs'
+import { trajectoryFacts } from './lib/intake-radar/trajectorySample.mjs'
 import { readInbox, reconcileInbox, triageInbox, untriagedItems, writeInbox } from './lib/intake-radar/inbox.mjs'
 import { renderMarkdown, renderTerminalSummary } from './lib/intake-radar/render.mjs'
 
@@ -59,6 +61,7 @@ export async function run({
   }
   const state = readState(cacheDir)
   const trajectoryRecords = []
+  const trajectoryEvents = []
   const corruptTrajectories = []
 
   let credentials
@@ -76,15 +79,23 @@ export async function run({
       for (const key of keys) {
         if (!state.seenKeys[key]) newKeysByPrefix[prefix].push(key)
         if (prefix === 'trajectories/') {
-          // Read the live retention window. Dialogue never enters the permanent radar cache.
+          // 只下没下过的。对话不落永久缓存：存的是归一后的分诊事实；只有显式取样要原文，现下现看。
+          const facts = sampleLimit ? null : readTrajectoryFacts(cacheDir, key)
+          if (facts) { trajectoryEvents.push(...facts); continue }
           const buffer = await getObjectBuffer({ ...credentials, key, fetchImpl })
-          try { trajectoryRecords.push({ key, record: JSON.parse(buffer.toString('utf8')) }) }
-          catch { corruptTrajectories.push({ key, error: 'JSON 无法解析' }) }
+          let record
+          try { record = JSON.parse(buffer.toString('utf8')) }
+          catch { corruptTrajectories.push({ key, error: 'JSON 无法解析' }); continue }
+          const fresh = trajectoryFacts(trajectoryRecordEvents([{ key, record }]), patchVersionOf)
+          writeTrajectoryFacts(cacheDir, key, fresh)
+          if (sampleLimit) trajectoryRecords.push({ key, record })
+          else trajectoryEvents.push(...fresh)
         } else if (!rawFileExists(cacheDir, key)) {
           const buffer = await getObjectBuffer({ accountId: credentials.accountId, token: credentials.token, key, fetchImpl })
           writeRawFile(cacheDir, key, buffer)
         }
       }
+      if (prefix === 'trajectories/') pruneTrajectoryFacts(cacheDir, keys)
     }
   } catch (err) {
     errorLog(`今天没查成：${err instanceof Error ? err.message : String(err)}`)
@@ -113,7 +124,7 @@ export async function run({
   writeInbox(cacheDir, inbox)
 
   const { samples, ...report } = buildIntakeReport({
-    trajectoryRecords, sampleLimit,
+    trajectoryRecords, trajectoryEvents, sampleLimit,
     feedbackRecords: feedback.records,
     eventRecords: events.records,
     newFeedbackKeys: newKeysByPrefix['feedback/'],
