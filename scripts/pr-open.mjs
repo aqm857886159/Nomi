@@ -29,7 +29,9 @@ function open(argv) {
   // 首次创建没有 PR 时间。按现行规则校验编辑和创建，禁止 gh pr view 或继承旧正文。
   const env = { ...process.env, NOMI_PR_BODY: body, PR_JUDGEMENT_CREATED_AT: new Date().toISOString() }
   const checks = ['push', 'merge'].map(stage => {
-    const result = spawnSync(process.execPath, [path.join(import.meta.dirname, 'check-pr-judgement.mjs'), `--stage=${stage}`], { env, stdio: 'inherit' })
+    const result = spawnSync(process.execPath, [path.join(import.meta.dirname, 'check-pr-judgement.mjs'), `--stage=${stage}`,
+      // 创建时还没有 PR 号，账本的 fixedInPr 填不出来；edit 时编号已有，照旧按合并档。
+      ...(operation === 'create' && stage === 'merge' ? ['--pr-number-pending'] : [])], { env, stdio: 'inherit' })
     if (result.error) throw result.error
     return result.status
   })

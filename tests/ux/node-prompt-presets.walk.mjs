@@ -1,3 +1,4 @@
+import { agentSlashMenu } from './agent-runtime-walk-support.mjs'
 // Real Electron journey: only UI actions create projects, nodes and prompt presets.
 import fs from 'node:fs'
 import path from 'node:path'
@@ -159,11 +160,12 @@ try {
       await page.keyboard.press('Escape')
       await ensureAgentPanelOpen(page, '打开 Agent 面板')
       await page.locator('[data-v4-control="skill"]').first().click()
-      const agentPicker = page.locator('[data-v4-popover="skill"]').first()
-      await agentPicker.locator('[data-v4-control="skill-search"]').fill('跨镜一致性')
-      await expect(agentPicker.locator('[data-v4-command="skill:director-consistency"]')).toBeVisible()
-      await agentPicker.locator('[data-v4-command="skill:director-consistency"]').hover()
-      await expect(page.locator('[data-skill-hover="skill:director-consistency"]').first()).toBeVisible()
+      const agentPicker = await agentSlashMenu(page, '跨镜一致性')
+      const skill = agentPicker.locator('[data-v4-command="skill:director-consistency"]')
+      await expect(skill).toBeVisible()
+      await skill.hover()
+      await expect(skill).toHaveAttribute('aria-selected', 'true')
+      await expect(skill.locator('[data-skill-media="image"]')).toBeVisible()
       await page.screenshot({ path: path.join(output, 'after-agent-skill-shared-picker.png') })
       await agentPicker.locator('[data-v4-command="skill:director-consistency"]').click()
       await expect(page.locator('[data-v4-chip="skill"]').first()).toContainText('跨镜一致性')

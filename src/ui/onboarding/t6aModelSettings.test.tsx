@@ -12,6 +12,7 @@ import { projectOnboardingConnections } from './onboardingDrawerConnections'
 import type { OnboardingVendorMeta } from './useOnboardingDrawerCatalog'
 import { projectModelSettingsCatalog } from './modelSettingsCatalogProjection'
 import { ModelUsagePage } from './ModelSettingsWorkspacePages'
+import { MoreBuiltinPlatformsPage } from './ModelSettingsSecondaryPages'
 import { ModelSettingsHome } from './ModelSettingsHome'
 
 import board from '../../../tests/fixtures/boards/model-surfaces-settings-home.json'
@@ -23,13 +24,16 @@ const noop = () => {}
 const meta = (name: string, saved: boolean, enabled: boolean, builtinPreset = true): OnboardingVendorMeta =>
   ({ name, enabled, hasApiKey: saved, credentialMaterialSaved: saved, builtinPreset, authType: 'bearer', baseUrl: '', customCallOnly: false })
 
-function project(vendorMeta: Map<string, OnboardingVendorMeta>) {
-  return projectOnboardingConnections({ vendorMeta, models: projectModelSettingsCatalog(old.models).models,
-    dreaminaStatus: null, localNames: { dreamina: 'Dreamina', codex: 'Codex', antigravity: 'Antigravity' }, openPage: noop })
+function project(vendorMeta: Map<string, OnboardingVendorMeta>, local = false) {
+  const models = projectModelSettingsCatalog(old.models).models
+  if (local) models.push({ vendorKey: 'local-text', modelKey: 'qwen', labelZh: 'Qwen', kind: 'text', enabled: true })
+  return projectOnboardingConnections({ vendorMeta, models,
+    dreaminaStatus: local ? { installed: true, loggedIn: true, totalCredit: null, vipLevel: '', notMaestroVip: false } : null,
+    localNames: { dreamina: 'Dreamina', codex: 'Codex', antigravity: 'Antigravity' }, openPage: noop })
 }
-function homeView(p: ReturnType<typeof project>) {
-  return <MantineProvider env="test"><ModelSettingsHome accounts={p.accounts} previous={p.previous}
-    connections={p.homeConnections} loaded bridgeMissing={false} loadError={null} readOnly={null} taskCount={0} adapterRuns={[]}
+function homeView(p: ReturnType<typeof project>, onOpenModel = noop) {
+  return <MantineProvider env="test"><ModelSettingsHome groups={p.groups}
+    onOpenModel={onOpenModel} connections={p.homeConnections} loaded bridgeMissing={false} loadError={null} readOnly={null} taskCount={0} adapterRuns={[]}
     onAddress={noop} onUsage={noop} onWays={noop} onChanged={noop} onReload={noop} /></MantineProvider>
 }
 
@@ -38,9 +42,7 @@ const home = (p: ReturnType<typeof project>) => renderToStaticMarkup(homeView(p)
 describe('ModelSurfaces connection ownership', () => {
   it('only offers APIMart for fresh credentials, including machines with disabled local CLI presets', () => {
     const p = project(new Map(['apimart', 'kie', 'codex-local', 'antigravity-cli', 'higgsfield'].map(k => [k, meta(k, false, false)])))
-    expect(p.accounts).toEqual([])
-    // A catalog model without its corresponding vendor cannot manufacture a previous connection.
-    expect(p.previous).toEqual([])
+    expect(p.groups).toEqual({ apimart: [], local: [], custom: [], legacyBuiltin: [] })
     expect(home(p)).toContain('data-model-home-available="apimart"')
     expect(home(p)).not.toContain('data-model-account=')
   })
@@ -52,8 +54,10 @@ describe('ModelSurfaces connection ownership', () => {
     vendors.set('kie', meta('KIE', true, false))
     vendors.set('apimart', meta('APIMart', true, true))
     const p = project(vendors)
-    expect(p.previous.map(c => c.vendorKey).sort()).toEqual(['antigravity-cli', 'codex-local', 'kie', 'local-39017'])
-    expect(p.accounts.map(c => c.vendorKey)).toEqual(['apimart'])
+    expect(p.groups.local.map(c => c.vendorKey).sort()).toEqual(['antigravity-cli', 'codex-local'])
+    expect(p.groups.custom.map(c => c.vendorKey)).toEqual(['local-39017'])
+    expect(p.groups.legacyBuiltin.map(c => c.vendorKey)).toEqual(['kie'])
+    expect(p.groups.apimart.map(c => c.vendorKey)).toEqual(['apimart'])
     expect(home(p)).toContain('data-model-account="apimart"')
     const usage = renderToStaticMarkup(<MantineProvider><ModelUsagePage vendor="apimart" name="APIMart" onBack={noop} /></MantineProvider>)
     expect(usage).toContain('data-model-settings-page="usage"')
@@ -63,6 +67,97 @@ describe('ModelSurfaces connection ownership', () => {
     expect(home(p)).toContain('type="search"')
     expect(JSON.stringify(old.apiKeysByVendor)).toBe(before)
   })
+  it.each(['zh-CN', 'en'])('keeps local runtimes and creator connections visible without legacy warnings (%s)', async lang => {
+    await i18n.changeLanguage(lang)
+    const p = project(new Map([
+      ['comfyui-local', meta('ComfyUI', false, true)],
+      ['local-text', meta('Ollama', false, true)],
+      ['codex-local', meta('Codex', false, true)],
+      ['antigravity-cli', meta('Antigravity', false, true)],
+      ['relay', meta('New relay', true, true, false)],
+      ['keyless', { ...meta('Keyless relay', false, true, false), authType: 'none' }],
+      ['kie--candidate-1234', meta('AI relay', true, true, false)],
+    ]), true)
+    const doc = new DOMParser().parseFromString(home(p), 'text/html')
+    for (const [group, keys] of [
+      ['local', ['comfyui-local', 'codex-local', 'antigravity-cli', 'local-text', 'dreamina-member']],
+      ['custom', ['relay', 'keyless', 'kie--candidate-1234']],
+    ] as const) {
+      const section = doc.querySelector(`[data-settings-section="${group}"]`)
+      expect(section?.querySelector('h3')?.textContent).toBe(i18n.t(`settings.modelsHome.${group}`))
+      for (const key of keys) expect(section?.querySelector(`[data-model-home-connection="${key}"]`)).toBeTruthy()
+    }
+    expect(doc.querySelector('[data-maintenance-tone]')).toBeNull()
+    expect(doc.body.textContent).not.toContain(i18n.t('settings.modelsHome.maintenance'))
+    expect(doc.body.textContent).not.toContain(i18n.t('settings.modelsHome.legacy'))
+    expect(doc.querySelector('[data-legacy-notice]')).toBeNull()
+  })
+
+  it.each(['zh-CN', 'en'])('shows the same limited maintenance on both pages (%s)', async lang => {
+    await i18n.changeLanguage(lang)
+    const p = project(new Map([
+      ['kie', meta('KIE', true, true)], ['fal', meta('Fal', true, false)],
+      ['relay', meta('Relay', true, true, false)],
+    ]))
+    const parse = (html: string) => new DOMParser().parseFromString(html, 'text/html')
+    const main = parse(home(p))
+    const more = parse(renderToStaticMarkup(<MantineProvider env="test">
+      <MoreBuiltinPlatformsPage platforms={p.moreBuiltinPlatforms} onBack={noop} />
+    </MantineProvider>))
+    expect(main.querySelector('header p')?.textContent).toContain(i18n.t('settings.modelsHome.legacyCount', { count: 2 }))
+    expect(main.body.textContent).toContain(i18n.t('settings.modelsHome.legacy'))
+    for (const [key, label, tone] of [['kie', 'kie', 'neutral'], ['fal', 'maintenance', 'warning']] as const) {
+      for (const row of [main.querySelector(`[data-model-home-connection="${key}"]`), more.querySelector(`[data-builtin-platform="${key}"]`)]) {
+        expect(row?.querySelector(`[data-maintenance-tone="${tone}"]`)?.textContent).toBe(i18n.t(`settings.modelsHome.${label}`))
+      }
+    }
+    expect(more.querySelector('[data-builtin-platform="kie"]')?.textContent).toContain(i18n.t('settings.modelsHome.connected'))
+    expect(more.body.textContent).not.toMatch(/保持兼容维护|remain maintained/)
+  })
+
+  it('finds translated model labels, expands all matches and opens the selected model identity', async () => {
+    const before = i18n.language
+    const container = document.createElement('div')
+    const root = createRoot(container)
+    const open = vi.fn()
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+    vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
+    try {
+      await i18n.changeLanguage('en')
+      const p = project(new Map([['relay', meta('Relay', true, true, false)]]))
+      const connection = p.homeConnections.find(c => c.vendorKey === 'relay')!
+      connection.models = Array.from({ length: 15 }, (_, i) => ({
+        kind: 'image', vendorKey: 'relay', modelKey: 'item-' + i, labelZh: 'Codex 生图', enabled: true,
+      }))
+      await act(async () => root.render(homeView(p, open)))
+      const input = container.querySelector('input[type="search"]')!
+      const search = (value: string) => act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value)
+        input.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+      const buttons = () => Array.from(container.querySelectorAll('button'))
+      const matches = () => buttons().filter(b => b.textContent?.includes(i18n.t('onboardingProviders.codexImage.name')))
+      await search('IMAGE GENERATION')
+      expect(matches()).toHaveLength(12)
+      expect(container.querySelector('[data-model-home-connection="relay"]')).toBeTruthy()
+      const expand = buttons().find(b => b.textContent === 'Show 3 more')
+      expect(expand).toBeTruthy()
+      await act(async () => expand!.click())
+      expect(matches()).toHaveLength(15)
+      await act(async () => matches()[14].click())
+      expect(open).toHaveBeenCalledWith(connection.models[14])
+      await search('生图')
+      expect(matches()).toHaveLength(12)
+      await search('item-14')
+      expect(matches()).toHaveLength(1)
+    } finally {
+      await act(async () => root.unmount())
+      vi.unstubAllGlobals()
+      await i18n.changeLanguage(before)
+    }
+  })
+
   it('renders the connected English home with the approved entry and account details', async () => {
     const previousLanguage = i18n.language
     const container = document.createElement('div')
@@ -80,7 +175,7 @@ describe('ModelSurfaces connection ownership', () => {
       await i18n.changeLanguage('en')
       const projection = project(new Map([['apimart', meta('APIMart', true, true)]]))
       const kinds = ['image', 'video', 'audio', 'text'] as const
-      projection.accounts[0].models = kinds.flatMap((kind, i) => Array.from({ length: [24, 28, 9, 24][i] }, (_, j) => ({
+      projection.groups.apimart[0].models = kinds.flatMap((kind, i) => Array.from({ length: [24, 28, 9, 24][i] }, (_, j) => ({
         kind, vendorKey: 'apimart', modelKey: kind + j, labelZh: kind, enabled: true, availability: { usable: true as const },
       })))
       await act(async () => root.render(homeView(projection)))
