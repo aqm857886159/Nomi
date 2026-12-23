@@ -438,6 +438,7 @@ export function createSubmissionOutbox(deps: SubmissionOutboxDependencies) {
           response = await dispatch();
         } catch (error) {
           if (durableId || !(error instanceof SubmissionNotDispatchedError) || error.reason !== "connect_failed" || deps.safeRetryLimit === 0) throw error;
+          assertOwned(); // 锁在第一次连接时丢了、别人接走了：不再自己补发。
           response = await dispatch();
         }
         if (durableId) response = { ...response, providerTaskId: durableId };
