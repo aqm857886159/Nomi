@@ -568,7 +568,7 @@ export default function TimelinePanel({ density = 'compact', regionLabel, action
         })()}
         {feedback ? <p role="status" data-timeline-action-feedback className="py-1 text-caption text-workbench-danger">{feedback}</p> : null}
         {contextMenu ? <TimelineContextMenu target={contextMenu.target} x={contextMenu.x} y={contextMenu.y} onClose={() => setContextMenu(null)} onRegenerate={handleRegenerate} onChangeTransition={handleChangeTransition} onArrange={handleAiArrange} onFeedback={presentFeedback} /> : null}
-        {shortcutsOpen ? <TimelineShortcutsDialog onClose={() => setShortcutsOpen(false)} /> : null}
+        <TimelineShortcutsDialog opened={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
       </div>
     </section>
   )

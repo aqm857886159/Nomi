@@ -1,3 +1,5 @@
+import { useCallback, useState, useSyncExternalStore } from 'react'
+
 // Shared by Tailwind at build time and renderer APIs that require numeric durations.
 export const NOMI_DURATION_MS = {
   instant: 0,
@@ -76,6 +78,15 @@ export function reducedMotionQuery(): MediaQueryList | undefined {
 
 export function shouldReduceMotion(): boolean {
   return reducedMotionQuery()?.matches ?? false
+}
+
+export function usePrefersReducedMotion(): boolean {
+  const [query] = useState(reducedMotionQuery)
+  const subscribe = useCallback((onChange: () => void) => {
+    query?.addEventListener?.('change', onChange)
+    return () => query?.removeEventListener?.('change', onChange)
+  }, [query])
+  return useSyncExternalStore(subscribe, () => query?.matches ?? false, () => false)
 }
 
 // Match the specificity of :enabled:active when the OS requests a static press.
