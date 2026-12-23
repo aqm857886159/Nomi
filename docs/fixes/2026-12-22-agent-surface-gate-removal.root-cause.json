@@ -1,0 +1,147 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-22-agent-surface-gate-removal",
+  "problem_type": "Execution guard keyed on where the user is standing instead of what the action does",
+  "symptom": "Asking the Agent to export or to stop a job fails on every page with surface_authority_denied, and deleting from the canvas fails unless the user is on the generation page.",
+  "direct_cause": "A preflight block required the composer page kind to equal the capability targetKind; export and job contracts have target kinds no page ever reports, and the block ran before the confirmation card.",
+  "class_root": "A pre-execution check duplicated the approval decision with a second, page-based rule that drifted from the set of contracts as new destructive verbs were added.",
+  "context": {
+    "kind": "not-context-related",
+    "evidence": "A preflight authority rule compared the composer page with the contract target; no context was stale or missing."
+  },
+  "affected_population": [
+    "Creators using the in-app Agent for export, job cancellation or canvas deletion from any workspace page"
+  ],
+  "scope_paths": [
+    "electron/agentLane/laneHostDrive.mts",
+    "electron/shared/agentCapabilities/modelFacingTools.ts",
+    "electron/productionRun/productionGenerationOperationStore.ts",
+    "electron/agentLane/laneExtendedTools.ts",
+    "electron/capabilityCore/appIntegrationCanvasShot.ts",
+    "src/workbench/generationCanvas/runner/generationQueueStore.ts"
+  ],
+  "entry_points": [
+    "export_video, cancel_job and delete_from_canvas called by the resident Agent from the creation, generation or preview page"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "Which in-app action needs a confirmation card is an internal authority contract; no third-party API or format decides it.",
+  "invariants": [
+    "Whether a call runs or asks is decided only by the approval decision from the contract effect, never by the page the turn was sent from.",
+    "A dual-domain job verb resolves exactly one contract from its domain argument for approval, preflight and receipt.",
+    "Stopping a handed-over generation withdraws every unsent shot and never reports cancelled while any shot has reached the provider.",
+    "A consent withdrawn by the main process is removed from the renderer queue at the same moment, so no surface keeps showing it as queued."
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/shared/agentCapabilities/capabilityApprovalPolicy.ts",
+    "tests": [
+      "tests/agent-runtime/lane-surface-authority.test.mts"
+    ]
+  },
+  "detected_by": "walkthrough",
+  "recurrence_check_on": "2027-01-22",
+  "doors": [
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneHostDrive.mts",
+      "symbol": "preflightTool"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentCapabilities/modelFacingTools.ts",
+      "symbol": "modelToolCapabilityId"
+    }
+  ],
+  "door_reduction": {
+    "before": 3,
+    "after": 2,
+    "why_not": "Preflight still has to run tool access and argument preparation, and the resolver is the single place approval and receipts read the contract from."
+  },
+  "generality_proof": "A class test walks every registered non-read contract through the real host preflight and approval from each page kind and from no page; any new page-based block turns it red.",
+  "shared_boundaries": [
+    {
+      "path": "electron/agentLane/laneHostDrive.mts",
+      "symbol": "preflightTool",
+      "responsibility": "Run access, preparation and approval without reading the composer page."
+    },
+    {
+      "path": "electron/shared/agentCapabilities/modelFacingTools.ts",
+      "symbol": "modelToolCapabilityId",
+      "responsibility": "Resolve the one contract a call is judged by."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "tests/agent-runtime/lane-surface-authority.test.mts",
+      "entry_point": "every non-read contract from every page",
+      "disposition": "enforced",
+      "evidence": "Fails when the removed page block is restored and when preflight blocks everything."
+    },
+    {
+      "path": "tests/ux/resident-composer-receipt-fix.e2e.mjs",
+      "entry_point": "locked bash probe on the creation page",
+      "disposition": "not-affected",
+      "evidence": "Native coding tools keep their own unlock check, which does not read the page."
+    },
+    {
+      "path": "electron/capabilityCore/agentStopGeneration.e2e.test.ts",
+      "entry_point": "cancel_job on a plan already handed to the canvas",
+      "disposition": "enforced",
+      "evidence": "Fails when cancel only marks the plan cancelled, and when queued consents are not withdrawn."
+    }
+  ],
+  "recurrence_of": "2026-09-09-lane-surface-authority",
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Every newly registered destructive renderer contract would have hit the same page comparison.",
+    "same_class_scan": [
+      "git grep surface_authority_denied and admissionSurface across electron, src and tests.",
+      "Read the remaining preflight blocks; listed in the direction check."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "route-deletion",
+    "enforcement_path": "electron/agentLane/laneHostDrive.mts",
+    "invariant": "There is no page-based refusal path left, and its error code no longer exists in the closed code vocabulary.",
+    "failure_mode": "A refusal code for the removed path cannot be typed: it is absent from CapabilityProjectedCode and the trajectory code list.",
+    "exception_policy": "none",
+    "strategy": "Delete the second rule so the approval decision is the only one.",
+    "artifacts": [
+      "electron/agentLane/laneHostDrive.mts",
+      "electron/shared/agentCapabilities/capabilityErrorProjection.ts"
+    ]
+  },
+  "regression_tests": [
+    "tests/agent-runtime/lane-surface-authority.test.mts",
+    "tests/agent-runtime/lane-replay-admission.test.mts",
+    "electron/capabilityCore/agentStopGeneration.e2e.test.ts",
+    "src/workbench/generationCanvas/runner/generationQueueStore.withdrawn.test.ts"
+  ],
+  "class_regression_tests": [
+    "tests/agent-runtime/lane-surface-authority.test.mts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/agentLane/laneHostDrive.mts",
+      "electron/agentLane/laneToolInputBoundary.mts",
+      "electron/agentLane/laneTrace.mts",
+      "electron/shared/agentCapabilities/capabilityErrorProjection.ts",
+      "src/workbench/ai/lane/laneViewModel.ts",
+      "src/workbench/ai/lane/laneToolFailureText.ts",
+      "src/i18n/locales/agentPanelV4.ts"
+    ],
+    "rationale": "The page block, its error code, its copy and its parsers are deleted."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "No third-party dependency controls this check; the existing pi before_tool hook is unchanged.",
+    "exit_criteria": []
+  },
+  "migration": "No storage migration. Old transcripts keep their refusal rows and render them with the generic failure sentence.",
+  "residual_risks": [
+    "Real models and real paid generation cancellation were not exercised.",
+    "Windows was not exercised."
+  ]
+}

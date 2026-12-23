@@ -7,9 +7,36 @@ import { expect } from '@playwright/test'
 import { readProject } from './agent-runtime-walk-support.mjs'
 import { switchWorkspace, switchGenerationView, collapseAgentPanel } from './_shell.mjs'
 import { openStoryboardEditor } from './_creationResourceTree.mjs'
-import { waitForVisualQuiescence } from './_assert.mjs'
+import { expectAbsent, proveProbe, waitForVisualQuiescence } from './_assert.mjs'
 import { prepareLockExitStoryboard } from './_generationLockExitSteps.mjs'
 import { uiText } from './full-walk/invariants.mjs'
+
+export const generationFailedToast = page => page.locator('[data-notification-reason="generation-failed"]')
+
+async function openLockExitList(input) {
+  const { page, projectId } = input
+  const design = await prepareLockExitStoryboard(input)
+  await openStoryboardEditor(page, design.id)
+  await page.locator('[data-place-storyboard]').click()
+  await expect.poll(async () => (await readProject(page, projectId)).payload.generationCanvas.nodes.filter(n => n.meta?.storyboardDesignId === design.id).length).toBe(5)
+  await switchWorkspace(page, 'generation'); await switchGenerationView(page, 'list'); await collapseAgentPanel(page)
+  await expect(page.locator('[data-list-card]')).toHaveCount(3)
+}
+
+// Run separately so the positive control cannot change either journey's request counts or timing.
+export async function offscreenBatchFailure(input) {
+  const { page, projectId, proxy } = input
+  await openLockExitList(input)
+  const shots = (await readProject(page, projectId)).payload.generationCanvas.nodes.filter(node => node.meta?.shotId)
+  // Selection placement looks for canvas nodes. In list view the failed batch needs a toast.
+  proxy.setLimit(0)
+  assert.equal(await page.evaluate(ids => window.__nomiRunGroupGenerate(ids), shots.map(node => node.id)), 'started')
+  const report = {}
+  await confirmLockExitSpend(page, report)
+  report.proof = await proveProbe(generationFailedToast(page), '画布节点不在视野内时，批量生成失败会弹出通知')
+  assert.ok(proxy.records.some(record => record.rejected))
+  return report
+}
 
 /** The list header's own entry, plus readable small-card/queue receipts. No blocked retry-policy assertion. */
 export async function listEntryLockExitJourney(input) {
@@ -26,12 +53,7 @@ export async function listEntryLockExitJourney(input) {
     await page.screenshot({ path: file }); report.screenshots.push(file)
   }
   try {
-    const design = await prepareLockExitStoryboard(input)
-    await openStoryboardEditor(page, design.id)
-    await page.locator('[data-place-storyboard]').click()
-    await expect.poll(async () => (await nodes()).filter(n => n.meta?.storyboardDesignId === design.id).length).toBe(5)
-    await switchWorkspace(page, 'generation'); await switchGenerationView(page, 'list'); await collapseAgentPanel(page)
-    await expect(page.locator('[data-list-card]')).toHaveCount(3)
+    await openLockExitList(input)
     await page.locator('[data-section-generate]').first().click()
     await expect(dialog).toBeVisible()
     assert.equal(await dialog.locator('input[type="checkbox"]:checked').count(), 3)
@@ -49,7 +71,7 @@ export async function listEntryLockExitJourney(input) {
     report.checks.classifiedSmallCard = true
 
     const header = page.locator('[data-section-header]').first()
-    const failedToast = page.locator('[data-notification-reason="generation-failed"]')
+    const failedToast = generationFailedToast(page)
     const started = Date.now()
     await expect(header).toContainText(locale === 'en' ? 'Done 2 · 1 failed' : '已完成 2 · 失败 1', { timeout: 1000 })
     await expect(failedToast).toHaveCount(0, { timeout: 250 })
@@ -57,7 +79,7 @@ export async function listEntryLockExitJourney(input) {
     await expect(dialog).toBeVisible({ timeout: 2000 })
     report.checks.secondClickMs = Date.now() - started
     assert.ok(report.checks.secondClickMs < 3000)
-    await expect(failedToast).toHaveCount(0)
+    await expectAbsent(failedToast, { provenBy: input.failureProof, message: '列表已显示失败数，再次打开确认卡不应重复通知' })
     await expect(dialog.locator('input[type="checkbox"]:checked')).toHaveCount(1)
     await page.evaluate(() => window.__nomiSetBatchConcurrency(1))
     for (const checkbox of await dialog.locator('input[type="checkbox"]').all()) if (!(await checkbox.isDisabled())) await checkbox.check()

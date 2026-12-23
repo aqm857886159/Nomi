@@ -17,6 +17,16 @@
       "reason": "settings 层已删除未使用的转导出。设置读写仍调用共享契约中的归一化函数，丢弃旧的 mode、allowedProviders 和 allowedModels 字段。"
     },
     {
+      "contract": "docs/fixes/2026-10-22-playwright-main-evaluate-promise-collected.root-cause.json",
+      "path": "patches/playwright-core@1.60.0.patch",
+      "symbol": "_retainUntilDelivered",
+      "anchor": {
+        "path": "patches/playwright-core@1.66.0.patch",
+        "symbol": "_retainUntilDelivered"
+      },
+      "reason": "2026-12-20 #2142 将 playwright/@playwright/test 升到 1.66.0 后，将 playwright-core 一并升到 1.66.0 并把保活与协议报错补丁移植到 patches/playwright-core@1.66.0.patch（删除 1.60.0 旧补丁以消除双份 playwright-core），同一不变量原样保留。"
+    },
+    {
       "contract": "docs/fixes/2026-11-24-preview-ux3.root-cause.json",
       "path": "src/workbench/preview/previewAspectRatios.ts",
       "symbol": "matchFirstVisualAspect",

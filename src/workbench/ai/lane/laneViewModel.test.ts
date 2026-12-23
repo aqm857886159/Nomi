@@ -745,7 +745,7 @@ describe('laneViewModel · 工具卡与失败行不摆原始内容', () => {
     expect(facts).toEqual([{ transient: true, fault }])
   })
 
-  it('projects sanitized fallback for native tool errors without failure envelope and attaches feedback failure on surface_authority_denied', () => {
+  it('projects sanitized fallback for native tool errors without failure envelope and shows an old transcript page-gate refusal as a plain failed row', () => {
     next = 0
     const syntheticHomePath = `${'/User'}${'s'}/dev/private/file.ts`
     const nativeCall = part({
@@ -787,16 +787,9 @@ describe('laneViewModel · 工具卡与失败行不摆原始内容', () => {
     })
     const deniedView = laneViewModel(projection([deniedCall, deniedResult]), labels)
     const deniedToolRow = deniedView.items.find(item => item.kind === 'tool')
-    expect(deniedToolRow).toMatchObject({
-      kind: 'tool',
-      receipt: {
-        status: 'output-error',
-        failure: {
-          code: 'surface_authority_denied',
-          recoveryAction: 'feedback',
-          targetSurface: 'preview',
-        },
-      },
-    })
+    expect(deniedToolRow).toMatchObject({ kind: 'tool', receipt: { status: 'output-error' } })
+    // 这个码已经删了；老转录信封里还带着它，面板说通用的那句本地话，不把码印给创作者。
+    expect(laneToolFailureSummary((key) => key, { code: 'surface_authority_denied', recoveryAction: 'feedback' }))
+      .toBe('agentToolFailure.unknown')
   })
 })
