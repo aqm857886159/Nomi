@@ -1,12 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { timelinePlanOperations, timelinePlanPreviewBands } from './timelinePlanPreview'
+import { editTimeline } from '../kernel/timelineKernel'
+import { timelineEditBands } from './timelinePlanPreview'
 import { timelinePlanLines } from './timelinePlanSummary'
 import { zhTimelineEditor } from '../../../i18n/locales/timelineEditor'
 import type { ResolvedOperation } from './resolveTimelinePlan'
 import type { TimelineState } from '../timelineTypes'
-
-/** 这里的计划不写来源，不用先去查画布。 */
-const plan = (value: unknown) => timelinePlanOperations(value) as ResolvedOperation[]
 
 const clip = (id: string, label: string, startFrame: number, endFrame: number): TimelineState['tracks'][number]['clips'][number] => ({
   id,
@@ -34,55 +32,59 @@ const timeline = (): TimelineState => ({
   transitions: [],
 })
 
-describe('timeline plan preview', () => {
-  it('rejects operation shapes the kernel cannot execute instead of drawing something', () => {
-    expect(timelinePlanOperations(undefined)).toEqual([])
-    expect(timelinePlanOperations([{ kind: 'teleport' }])).toEqual([])
-    expect(timelinePlanOperations([{ kind: 'remove', clipId: 'clip-a' }])).toHaveLength(1)
-  })
+// 色带是「改完之后」画的：拿改动前和内核真应用出来的结果对比。
+const bandsAfter = (operations: readonly ResolvedOperation[]) => {
+  const { ok, timeline: after } = editTimeline(timeline(), operations)
+  return ok ? timelineEditBands(timeline(), after) : []
+}
 
-  it('keeps recognized entries and highlights framing, layout, font and text removal', () => {
-    const frame = { kind: 'clip-framing', clipId: 'clip-b', framing: { fit: 'cover' } }
-    for (const patch of [{ position: { x: 0.3, y: 0.7 } }, { scale: 2 }, { fontFamily: 'songti' }]) {
-      const layout = { kind: 'text', action: 'edit', clipId: 'caption-2', ...patch }
-      const ops = plan([frame, { kind: 'future' }, { kind: 'text', action: 'edit' }, layout])
-      expect(ops).toEqual([frame, layout])
-      expect(timelinePlanPreviewBands(timeline(), ops)).toEqual([
+describe('timeline edit highlight', () => {
+  it('highlights framing, layout, font and text removal', () => {
+    for (const patch of [{ position: { x: 0.3, y: 0.7 } }, { scale: 2 }, { fontFamily: 'songti' as const }]) {
+      expect(bandsAfter([{ kind: 'clip-framing', clipId: 'clip-b', framing: { fit: 'cover' } }, { kind: 'text', action: 'edit', clipId: 'caption-2', ...patch }])).toEqual([
         { kind: 'changed', clipId: 'clip-b', startFrame: 60, endFrame: 120 },
         { kind: 'changed', clipId: 'caption-2', startFrame: 60, endFrame: 90 },
       ])
     }
-    expect(timelinePlanPreviewBands(timeline(), [{ kind: 'text', action: 'remove', clipId: 'caption-2' }]))
-      .toEqual([{ kind: 'removed', clipId: 'caption-2', startFrame: 60, endFrame: 90 }])
+    expect(bandsAfter([{ kind: 'text', action: 'remove', clipId: 'caption-2' }]))
+      .toEqual([{ kind: 'removed', clipId: 'caption-2', startFrame: 60, endFrame: 61 }])
   })
 
-  it('marks only the frames a trim actually removes, not the whole clip', () => {
-    const bands = timelinePlanPreviewBands(timeline(), plan([{ kind: 'trim', clipId: 'clip-b', edge: 'right', deltaFrame: -15 }]))
-    expect(bands).toEqual([{ kind: 'removed', clipId: 'clip-b', startFrame: 105, endFrame: 120 }])
+  it('marks a trimmed clip at its new length and a removed clip as a one-frame mark at the cut', () => {
+    expect(bandsAfter([{ kind: 'trim', clipId: 'clip-b', edge: 'right', deltaFrame: -15 }]))
+      .toEqual([{ kind: 'changed', clipId: 'clip-b', startFrame: 60, endFrame: 105 }])
+    expect(bandsAfter([{ kind: 'remove', clipIds: ['clip-a'] }])[0])
+      .toEqual({ kind: 'removed', clipId: 'clip-a', startFrame: 0, endFrame: 1 })
+  })
+
+  it('marks clips that only moved when nothing else changed', () => {
+    expect(bandsAfter([{ kind: 'move', clipId: 'clip-b', startFrame: 300 }]).map((band) => band.clipId))
+      .toContain('clip-b')
+    expect(timelineEditBands(timeline(), timeline())).toEqual([])
   })
 
   it('places a new transition on the incoming clip head for its own duration', () => {
-    const bands = timelinePlanPreviewBands(timeline(), plan([
+    const bands = bandsAfter([
       { kind: 'transition', action: 'set', fromClipId: 'clip-a', toClipId: 'clip-b', type: 'dissolve', durationFrames: 12 },
-    ]))
+    ])
     expect(bands).toEqual([{ kind: 'added', clipId: 'clip-b', startFrame: 60, endFrame: 72 }])
   })
 
   it('reports settings-only edits as a change over the clip rather than as geometry', () => {
-    const bands = timelinePlanPreviewBands(timeline(), plan([
+    const bands = bandsAfter([
       { kind: 'clip-audio', clipId: 'clip-b', audio: { gainDb: -6, fadeOutFrames: 15 } },
       { kind: 'text', action: 'edit', clipId: 'caption-2', text: 'X' },
-    ]))
+    ])
     expect(bands).toEqual([
       { kind: 'changed', clipId: 'clip-b', startFrame: 60, endFrame: 120 },
       { kind: 'changed', clipId: 'caption-2', startFrame: 60, endFrame: 90 },
     ])
   })
 
-  it('previews nothing when the plan would be rejected by the kernel', () => {
-    expect(timelinePlanPreviewBands(timeline(), plan([
+  it('marks nothing when the plan would be rejected by the kernel', () => {
+    expect(bandsAfter([
       { kind: 'transition', action: 'set', fromClipId: 'clip-a', toClipId: 'missing', type: 'dissolve', durationFrames: 6 },
-    ]))).toEqual([])
+    ])).toEqual([])
   })
 })
 
@@ -98,32 +100,31 @@ describe('timeline plan summary', () => {
       { kind: 'clip-framing', clipId: 'clip-b', framing: { fit: 'cover', offsetX: -0.2 } },
       { kind: 'text', action: 'remove', clipId: 'caption-2' },
     ], timeline(), t)
-    expect(lines[0].text).toContain('0:03.00')
-    expect(lines[0].text).toContain('120%')
-    expect(lines[1].text).toContain('Intro')
-    expect(lines[1].text).toContain('fonts.yuanti')
-    expect(lines[2].text).toContain('-20%')
-    expect(lines[3].text).toContain('textRemove')
+    expect(lines[0]).toContain('0:03.00')
+    expect(lines[0]).toContain('120%')
+    expect(lines[1]).toContain('Intro')
+    expect(lines[1]).toContain('fonts.yuanti')
+    expect(lines[2]).toContain('-20%')
+    expect(lines[3]).toContain('textRemove')
   })
 
   it('names the clip the user sees and states durations in seconds', () => {
-    const lines = timelinePlanLines(plan([
+    const lines = timelinePlanLines([
       { kind: 'trim', clipId: 'clip-b', edge: 'right', deltaFrame: -15 },
       { kind: 'transition', action: 'set', fromClipId: 'clip-a', toClipId: 'clip-b', type: 'dissolve', durationFrames: 12 },
       { kind: 'text', action: 'edit', clipId: 'caption-2', text: 'X' },
       { kind: 'clip-audio', clipId: 'clip-b', audio: { gainDb: -6, fadeOutFrames: 15 } },
-    ]), timeline(), t)
-    expect(lines[0]?.text).toContain('trimShortenEnd')
-    expect(lines[0]?.text).toContain('"clip":"推门"')
-    expect(lines[0]?.text).toContain('"seconds":"0.50"')
-    expect(lines[1]?.text).toContain('transitionSet')
-    expect(lines[2]?.text).toContain('textWords')
-    expect(lines[3]?.text).toContain('audioGain')
-    expect(lines[3]?.text).toContain('audioFadeOut')
-    expect(lines.every((line) => line.technical.startsWith('{'))).toBe(true)
+    ], timeline(), t)
+    expect(lines[0]).toContain('trimShortenEnd')
+    expect(lines[0]).toContain('"clip":"推门"')
+    expect(lines[0]).toContain('"seconds":"0.50"')
+    expect(lines[1]).toContain('transitionSet')
+    expect(lines[2]).toContain('textWords')
+    expect(lines[3]).toContain('audioGain')
+    expect(lines[3]).toContain('audioFadeOut')
   })
 
-  it.each<[string, unknown[], string[]]>([
+  it.each<[string, ResolvedOperation[], string[]]>([
     ['左边往后移是变短', [{ kind: 'trim', clipId: 'clip-b', edge: 'left', deltaFrame: 15 }], ['「推门」开头收紧 0.50 秒', '1 条字幕跟着挪']],
     ['想拉长、素材到头了：说要多少、给了多少、为什么', [{ kind: 'trim', clipId: 'clip-b', edge: 'right', deltaFrame: 30 }], ['「推门」要拉长 1.00 秒，只拉了 0.00 秒：素材到头了']],
     ['想挪的地方有人占着：说停在哪、谁占着', [{ kind: 'move', clipId: 'clip-b', startFrame: 45 }], ['「推门」停在 0:02.00 到 0:04.00，要的是 0:01.50 到 0:03.50：「开场」在那里']],
@@ -133,6 +134,6 @@ describe('timeline plan summary', () => {
   ])('%s', (_name, operations, said) => {
     const words = { ...zhTimelineEditor.agentPlan } as Record<string, string>
     const zh = (key: string, values: Record<string, unknown> = {}) => (words[key.split('.').at(-1)!] ?? key).replace(/\{\{(\w+)\}\}/g, (_match, name: string) => String(values[name]))
-    expect(timelinePlanLines(plan(operations), timeline(), zh).map((line) => line.text)).toEqual(said)
+    expect(timelinePlanLines(operations, timeline(), zh)).toEqual(said)
   })
 })

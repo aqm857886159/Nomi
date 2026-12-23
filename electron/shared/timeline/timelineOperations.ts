@@ -82,7 +82,7 @@ const COMMON_REFUSALS = {
 } as const satisfies OperationRow["refusals"];
 
 /** 模型能用的操作，一行一个（应用内外不一样的写法分两行）：归哪个工具、怎么填、做不成时说什么。只有我们自己代码用的操作写在内核里，模型看不见。 */
-const TIMELINE_OPERATIONS = {
+export const TIMELINE_OPERATIONS = {
   place: {
     tool: "edit_timeline",
     forms: [form("place", {

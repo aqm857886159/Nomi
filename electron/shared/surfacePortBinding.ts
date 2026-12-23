@@ -212,6 +212,7 @@ export type TimelineWriteSurfaceRequestWire = Readonly<{
   receiptProposalId: string;
   approvalId: string;
   actionHash: string;
+  turnId?: string;
 }>;
 
 export type TimelineWriteSurfaceReplyWire = Readonly<{

@@ -5,13 +5,13 @@ import { launchNomiApp, repoRoot } from '../../tests/ux/_launchApp.mjs'
 import { buildWorld } from '../../tests/ux/_world.mjs'
 import { createAgentRuntimeFixture, FIXTURE_APIMART_API_KEY, FIXTURE_TEXT_MODEL, FIXTURE_TEXT_MODEL_LABEL,
   FIXTURE_VENDOR } from '../../tests/ux/agent-runtime-fixture.mjs'
-import { APPROVAL_CARD, COMPOSER, COMPOSER_PERMISSION, INTERVENTION_CONFIRM, INTERVENTION_ESCALATE,
+import { APPROVAL_CARD, COMPOSER, COMPOSER_PERMISSION, INTERVENTION_CONFIRM,
   PREVIEW_PANEL, chooseAssistantModel, expandResidentPanel, permissionTier, sendPreview } from '../../tests/ux/agent-runtime-walk-support.mjs'
 import { readAlignedCalls } from '../../tests/ux/askback-trajectory.mjs'
 import { lastAssistantText } from '../../tests/ux/agent-param-eval-collect.mjs'
 import { uiText } from '../../tests/ux/full-walk/invariants.mjs'
 import { stationTimeout } from '../../tests/ux/_station-budget.mjs'
-import { allowReuse, kernel, tasks } from './fixture.mjs'
+import { kernel, tasks } from './fixture.mjs'
 import { applied, generationIds, probe, regeneratedShotUrl } from './score.mjs'
 import { loopback } from './rehearsal.mjs'
 import { chatRelay } from './chat.mjs'
@@ -77,10 +77,8 @@ async function observe({ win, panel, project, id, mode, relay, fixture }) {
       const localExport = id === 'T11' && pending.name === 'export_video' && kind?.startsWith('approval-')
       const simulated = id === 'T06' && kind === 'spend' && pending.name === 'generate'
       if (!plan && !localExport && !simulated) throw Error('Unhandled intervention ' + kind + '/' + pending.name)
-      const sessionVisible = await card.locator(INTERVENTION_ESCALATE).isVisible()
       await card.locator(INTERVENTION_CONFIRM).click()
-      cards.push({ id: pending.toolCallId, kind, action: simulated ? 'fixture-generation' : 'allow-once', sessionVisible,
-        deviation: plan && allowReuse && !sessionVisible })
+      cards.push({ id: pending.toolCallId, kind, action: simulated ? 'fixture-generation' : 'allow-once' })
       return false
     }
     return !active && (started || Boolean(lastAssistantText(root)))

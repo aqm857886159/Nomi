@@ -7,23 +7,6 @@ import { editTimeline } from '../kernel/timelineKernel'
 import { askedAndLanded, timelineChanges, type Miss } from './timelineReceipt'
 import { timelineSeconds, timelineTimecodePrecise } from '../timelineTimecode'
 
-/**
- * Turns one edit-plan operation into a line a person can check before approving.
- *
- * Two rules from the design contract drive this file. §2.8: users read seconds
- * and clip names; frames and ids are engineering units that belong in the
- * tooltip and the Agent contract. §2.6: the intervention slot shows the plan
- * "summary line by line" — an approval card that prints raw operation JSON asks
- * the user to approve something they cannot read, which is the same as no
- * review at all.
- */
-export type TimelinePlanLine = {
-  /** Localized, human-readable sentence. */
-  text: string
-  /** Engineering detail for the tooltip: exact frames and ids. */
-  technical: string
-}
-
 export type PlanTranslate = (key: string, values?: Record<string, unknown>) => string
 
 const seconds = timelineSeconds
@@ -180,25 +163,22 @@ function sentence(operation: ResolvedOperation, timeline: TimelineState, preview
   }
 }
 
-export function timelinePlanLines(
-  operations: readonly ResolvedOperation[],
-  timeline: TimelineState,
-  t: PlanTranslate,
-): TimelinePlanLine[] {
-  const { ok, timeline: preview, steps } = editTimeline(timeline, operations)
+/** 聊天回执里那几句：一个操作一句，说给人看，不出帧数和编号。 */
+export function timelinePlanLines(operations: readonly ResolvedOperation[], timeline: TimelineState, t: PlanTranslate): string[] {
+  const { ok, timeline: after, steps } = editTimeline(timeline, operations)
   const clip = (clipId: string): string => {
     const label = timelineClipLabel(timeline, clipId)
-    return label === clipId ? timelineClipLabel(preview, clipId) : label
+    return label === clipId ? timelineClipLabel(after, clipId) : label
   }
   const misses = ok ? [...askedAndLanded(operations, [timeline, ...steps]).values()] : []
-  const along = alongSentence(operations, timeline, preview, t)
+  const along = alongSentence(operations, timeline, after, t)
   return [
     ...operations.map((operation, index) => {
       const missed = misses.flatMap((miss) => miss?.step === index ? [missSentence(miss, clip, timeline.fps, t)] : [])
       // 挪和裁只说这一件事，没照做时一句话说完；别的操作还说了别的，接在后面。
-      const own = missed.length > 0 && (operation.kind === 'move' || operation.kind === 'trim') ? [] : [sentence(operation, timeline, preview, clip, t)]
-      return { text: [...own, ...missed].join(' · '), technical: JSON.stringify(operation) }
+      const own = missed.length > 0 && (operation.kind === 'move' || operation.kind === 'trim') ? [] : [sentence(operation, timeline, after, clip, t)]
+      return [...own, ...missed].join(' · ')
     }),
-    ...(along ? [{ text: along, technical: '' }] : []),
+    ...(along ? [along] : []),
   ]
 }

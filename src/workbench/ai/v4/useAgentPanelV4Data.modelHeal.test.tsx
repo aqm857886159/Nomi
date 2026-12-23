@@ -106,6 +106,10 @@ vi.mock('../lane/laneClient', () => ({
   },
 }))
 
+vi.mock('../../timeline/agent/timelineAgentEdits', () => ({
+  useLiveTimelineAgentStep: () => undefined, liveTimelineAgentStep: () => undefined, timelineAgentEditOf: () => undefined,
+}))
+
 vi.mock('../../workbenchStore', () => ({
   useWorkbenchStore: Object.assign(
     (selector: (state: typeof hoisted.storeState) => unknown) => selector(hoisted.storeState),

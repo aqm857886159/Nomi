@@ -16,6 +16,7 @@
 import { VERB_DECLARATIONS } from "../agentCapabilities/verbDeclarations";
 import { verbMaySubmitGeneration, type VerbEffect, type VerbNextAction } from "../agentCapabilities/verbDeclaration";
 import { safeLaneFailure, type LaneToolFailureShape } from "./laneToolContract";
+import { timelineFailureRecordOf } from "./timelineFailureRecord";
 import type { ToolInputIssue } from "./toolInputIssues";
 import { DRAFT_REFUSAL_NEXT_ACTION_EN, GENERATION_INPUT_INVALID_CODE, admissionNextActionEn, isAdmissionRejectionCode } from "../agentCapabilities/admissionRejectionHints";
 import { generationProblemNextActionEn, type GenerationProblem } from "../generationProblem";
@@ -74,6 +75,8 @@ export function laneFailureFromDecision(input: {
   problem?: GenerationProblem | undefined;
   /** 领域层结构化诊断（例如时间轴 move_overlap / stale_revision / clip_not_found）。 */
   diagnostics?: readonly CapabilityDiagnosticEntry[] | undefined;
+  /** 这次调用的入参：只用来认出时间轴失败的是哪种操作（固定词），不进任何文字。 */
+  args?: unknown;
 }): LaneToolFailureShape {
   // 「提交结果可能未知」只有在真的可能有一笔到过供应商时才说（铁律 4）。账本说一笔都没有：兜底码按事实读成「没开始」，
   // 回给模型和面板的都是「没发出去、没花钱」。缺席（读不到账本）照旧按可能到过说。
@@ -116,7 +119,9 @@ export function laneFailureFromDecision(input: {
   });
   // The shared projection already selected the field facts and first legal-value list.
   const { issues, allowed } = projection;
+  const record = timelineFailureRecordOf(input.toolName, input.args, { code: input.code, diagnostics: input.diagnostics });
   return safeLaneFailure({
+    ...(record ? { record } : {}),
     code,
     message: input.advice?.message ?? projection.message,
     nextAction: input.advice?.nextAction

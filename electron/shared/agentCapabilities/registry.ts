@@ -130,19 +130,9 @@ export function capabilityContractById(contractId: string): AnyCapabilityContrac
 }
 
 /** Review facts belong to the capability and operation, independently of a model-facing tool name. */
-export function capabilityPlanReviewOf(contract: AnyCapabilityContract | undefined, args?: unknown): Readonly<{
-  requiresPlanReview: boolean;
-  planReviewAllowsReuse: boolean;
-}> {
+export function capabilityPlanReviewOf(contract: AnyCapabilityContract | undefined, args?: unknown): Readonly<{ requiresPlanReview: boolean }> {
   const operation = args && typeof args === "object" && !Array.isArray(args) ? (args as Record<string, unknown>).operation : undefined;
-  const review = typeof operation === "string" ? contract?.operationPlanReview?.[operation] : undefined;
-  // 契约既声明整体复审、又给了按 operation 的表时，认得出的 operation 只听表（表外的不复审，例如撤销）；
-  // 认不出 operation 才退回整体那一条（fail-closed）。只给表、不声明整体的契约（canvas.write）行为不变。
-  const operationKnown = typeof operation === "string" && contract?.operationPlanReview !== undefined
-    && (contract.aliases.method === operation || (contract.additionalAliases?.method ?? []).includes(operation)
-      || (contract.operationEffectClasses !== undefined && operation in contract.operationEffectClasses));
-  const requiresPlanReview = review !== undefined || (contract?.requiresPlanReview === true && !operationKnown);
-  return { requiresPlanReview, planReviewAllowsReuse: review?.allowReuse ?? true };
+  return { requiresPlanReview: typeof operation === "string" && (contract?.operationPlanReview?.includes(operation) ?? false) };
 }
 
 /** The single place that reads a contract's effect class, honouring its per-operation map. */

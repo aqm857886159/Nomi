@@ -84,6 +84,7 @@ export type ProjectCanvasReadSurfaceCoordinator = Readonly<{
       receiptProposalId: string
       approvalId: string
       actionHash: string
+      turnId?: string
       projectId: string
     } & ProjectSurfaceExecutionGuard) => unknown,
   ): () => void

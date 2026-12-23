@@ -155,7 +155,6 @@ vi.mock('./v4/useAgentPanelV4Data', () => ({
     thinking: undefined,
     activeThreadId: 'main',
     primaryPending: undefined,
-    pendingRecords: [],
     slot: undefined,
     spend: { pending: false, slot: undefined, body: undefined, primary: vi.fn(), discard: vi.fn() },
     plan: { unchecked: new Set(), kept: [], collapsed: false, toggleRow: vi.fn(), toggleCollapsed: vi.fn() },
@@ -180,7 +179,7 @@ vi.mock('./v4/AgentPanelV4Panel', () => ({
 }))
 
 vi.mock('./resident/TimelineAgentReceiptEffect', () => ({ TimelineAgentReceiptEffect: () => null }))
-vi.mock('./resident/timelineAgentSurface', () => ({ useTimelinePlanPreview: () => null }))
+vi.mock('./resident/timelineAgentSurface', () => ({ useTimelineAgentEditHighlight: () => null, useResidentTimelineReferences: () => [] }))
 vi.mock('./resident/useAgentReferenceMentions', () => ({
   useAgentReferenceMentions: () => ({
     editorRef: { current: null },

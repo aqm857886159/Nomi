@@ -36,7 +36,7 @@ type Prepared =
   | { kind: 'skill'; value: PreparedSkillWrite }
   | { kind: 'direct'; value: { call: RuntimeToolCall } }
 
-type Pending = { call: RuntimeToolCall; prepared: Prepared; approved?: CanvasWriteApprovalAuthority | true; generationContext?: GenerationInvocationContext
+type Pending = { call: RuntimeToolCall; prepared: Prepared; approved?: (CanvasWriteApprovalAuthority & { turnId?: string }) | true; generationContext?: GenerationInvocationContext
   /** 预检时这条消息带上来的可用模型清单：`draft_shots` 的完整名字在它里面查表，执行期用同一份，不重新取。 */
   models: readonly AgentModelEntry[]
   /** 预检时用户给每一种任务设的默认（同名多家时名字主人只多看它，U1）；执行期用同一份，不重新取。 */
@@ -251,7 +251,8 @@ export function createLaneExtendedDesktopPorts(input: LaneExtendedDesktopPortsIn
       await record(LANE_RECEIPT_AUTHORITY_NOTE, { ...approval, toolCallId: call.toolCallId })
       // Abort/settlement may have run while persistence was in flight.
       if (disposed || pending.get(call.toolCallId) !== entry) rejectPreparation('capability_cancelled')
-      entry.approved = approval
+      // 轮次编号只跟着时间轴写入走，不进审批日志。
+      entry.approved = entry.prepared.kind === 'timeline' && host?.turnId ? { ...approval, turnId: host.turnId } : approval
     },
     settled(call) { pending.delete(call.toolCallId) },
     nothingToRevoke(toolCallId) {

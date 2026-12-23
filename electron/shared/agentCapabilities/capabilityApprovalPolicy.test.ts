@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   PROJECT_AGENT_APPROVAL_MODES,
   capabilityIsHardGated,
+  capabilityApprovalDecision,
   capabilityMayReuseSafeApproval,
   spendDecidedByPolicy,
   type CapabilityApprovalSubject,
@@ -33,26 +34,20 @@ function subject(overrides: Partial<CapabilityApprovalSubject> = {}): Capability
 
 describe("硬清单独立于档位", () => {
   it("花钱在每一档都是硬闸——「全自动」也不例外", () => {
-    for (const mode of PROJECT_AGENT_APPROVAL_MODES) {
-      expect(capabilityIsHardGated(subject())).toBe(true);
-      expect(capabilityMayReuseSafeApproval({ mode }, subject(), true)).toBe(false);
-    }
+    expect(capabilityIsHardGated(subject())).toBe(true);
+    expect(capabilityMayReuseSafeApproval(subject(), true)).toBe(false);
   });
 
   it("不可逆 / 外部 destructiveHint / 解不出效果类：同上", () => {
-    for (const mode of PROJECT_AGENT_APPROVAL_MODES) {
-      const policy = { mode } as const;
-      expect(capabilityMayReuseSafeApproval(policy, subject({ effect: "destructive", effectClass: "irreversible" }), true)).toBe(false);
-      expect(capabilityMayReuseSafeApproval(policy, subject({ effect: "reversible_write", effectClass: "reversible_local", destructiveHint: true }), true)).toBe(false);
-      expect(capabilityMayReuseSafeApproval(policy, subject({ effect: undefined, effectClass: undefined }), true)).toBe(false);
-    }
+    expect(capabilityMayReuseSafeApproval(subject({ effect: "destructive", effectClass: "irreversible" }), true)).toBe(false);
+    expect(capabilityMayReuseSafeApproval(subject({ effect: "reversible_write", effectClass: "reversible_local", destructiveHint: true }), true)).toBe(false);
+    expect(capabilityMayReuseSafeApproval(subject({ effect: undefined, effectClass: undefined }), true)).toBe(false);
   });
 
   // 阳性对照：这把尺子量得出「放行」，否则上面每一条都会因为它恒为 false 而无意义。
   it("可撤销的本地改动在两档下都免问（`step` 档已删，不再有「连本地写入也每次问」的一档）", () => {
     const reversible = subject({ effect: "reversible_write", effectClass: "reversible_local" });
-    expect(capabilityMayReuseSafeApproval({ mode: "request" }, reversible, true)).toBe(true);
-    expect(capabilityMayReuseSafeApproval({ mode: "direct" }, reversible, true)).toBe(true);
+    for (const mode of PROJECT_AGENT_APPROVAL_MODES) expect(capabilityApprovalDecision({ mode }, reversible)).toBe("run");
   });
 
   /**
@@ -64,8 +59,8 @@ describe("硬清单独立于档位", () => {
    */
   it("等待中的付费卡不因切档而被放行（判据与档位正交）", () => {
     const paid = subject();
-    const answers = PROJECT_AGENT_APPROVAL_MODES.map((mode) => capabilityMayReuseSafeApproval({ mode }, paid, true));
-    expect(new Set(answers)).toEqual(new Set([false]));
+    // 这道判据的签名里没有档位，所以切档没有通路碰它。
+    expect(capabilityMayReuseSafeApproval(paid, true)).toBe(false);
     expect(capabilityIsHardGated(paid)).toBe(true);
   });
 });
@@ -88,7 +83,7 @@ describe("宿主面：哪一档的付费由策略代答", () => {
   it("模型面不受影响：同一档下，付费能力仍然是任何档位都不自动批的硬闸", () => {
     expect(spendDecidedByPolicy({ mode: "direct" })).toBe(true);
     expect(capabilityIsHardGated(subject())).toBe(true);
-    expect(capabilityMayReuseSafeApproval({ mode: "direct" }, subject(), true)).toBe(false);
+    expect(capabilityMayReuseSafeApproval(subject(), true)).toBe(false);
   });
 });
 
@@ -104,23 +99,21 @@ describe("hostMustConfirm 只抬不降，且不伪造档位", () => {
     subject({ effect: "reversible_write", effectClass: "reversible_local", ...overrides });
 
   it("抬：本来在两档下都免问的可撤销改动，被它拦成逐次确认", () => {
-    for (const mode of ["request", "direct"] as const) {
-      expect(capabilityMayReuseSafeApproval({ mode }, reversible(), false)).toBe(true);
-      expect(capabilityMayReuseSafeApproval({ mode }, reversible({ hostMustConfirm: true }), false)).toBe(false);
-    }
+    expect(capabilityMayReuseSafeApproval(reversible(), false)).toBe(true);
+    expect(capabilityMayReuseSafeApproval(reversible({ hostMustConfirm: true }), false)).toBe(false);
   });
 
   it("不降：`false`/缺席什么都不做——一个说自己无害的调用不会因此少问一次", () => {
-    expect(capabilityMayReuseSafeApproval({ mode: "request" }, reversible({ requiresPlanReview: true, hostMustConfirm: false }), false)).toBe(false);
-    expect(capabilityMayReuseSafeApproval({ mode: "request" }, subject({ hostMustConfirm: false }), true)).toBe(false);
+    expect(capabilityMayReuseSafeApproval(reversible({ requiresPlanReview: true, hostMustConfirm: false }), false)).toBe(false);
+    expect(capabilityMayReuseSafeApproval(subject({ hostMustConfirm: false }), true)).toBe(false);
     // 付费仍是硬闸：宿主说「不必确认」这种话根本没有表达方式。
-    expect(capabilityMayReuseSafeApproval({ mode: "direct" }, subject({ hostMustConfirm: false }), true)).toBe(false);
+    expect(capabilityMayReuseSafeApproval(subject({ hostMustConfirm: false }), true)).toBe(false);
   });
 
   it("用户自己答过的「这类以后别问」仍然算数——它夺走的是「不问就放行」，不是那个按钮", () => {
     const escaped = reversible({ hostMustConfirm: true });
-    expect(capabilityMayReuseSafeApproval({ mode: "request" }, escaped, false)).toBe(false);
-    expect(capabilityMayReuseSafeApproval({ mode: "request" }, escaped, true)).toBe(true);
+    expect(capabilityMayReuseSafeApproval(escaped, false)).toBe(false);
+    expect(capabilityMayReuseSafeApproval(escaped, true)).toBe(true);
   });
 
   it("它不是硬闸的一员：硬闸连「以后别问」的按钮都不给，逃逸命令要留着那个按钮", () => {

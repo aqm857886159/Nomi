@@ -128,6 +128,7 @@ export function createLaneToolInputBoundary(options: Readonly<{
       attempt: consecutive,
       breakerTripped: wall !== null,
       ...(failure?.problem?.code ? { reason: failure.problem.code } : {}),
+      ...(failure?.record ? { record: failure.record } : {}),
     });
     return !wasBlocked && wall ? { consecutive, stop: wall.reason } : { consecutive };
   }

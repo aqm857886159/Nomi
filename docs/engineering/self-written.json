@@ -339,6 +339,18 @@
       "reason": "Nomi 领域工具的审批门控与操作等待派发（从 mcpProtocol.ts 拆出控体积，非通用协议实现）"
     },
     {
+      "path": "electron/shared/agentLane/timelineFailureRecord.ts",
+      "reason": "Agent 改时间轴失败时记下是哪种操作：词表只来自本项目的时间轴操作表（docs/plan/2026-12-23-agent-timeline-no-ask.md「先查别人」）"
+    },
+    {
+      "path": "src/workbench/ai/resident/timelineReceipt.ts",
+      "reason": "聊天回执里写时间轴改了哪几处、还能不能撤：镜头时间轴的领域事实（同一设计卡）"
+    },
+    {
+      "path": "src/workbench/timeline/agent/timelineAgentEdits.ts",
+      "reason": "哪一步时间轴改动是 Agent 写的、还撤不撤得回：时间轴撤销语义的领域胶合（同一设计卡）"
+    },
+    {
       "path": "electron/shared/agentCapabilities/admissionRejectionHints.ts",
       "reason": "能力契约与动词：画布 / 文稿 / 时间轴 / 生成的领域读写、审批语义"
     },
@@ -4919,11 +4931,11 @@
     },
     {
       "path": "src/workbench/timeline/agent/timelinePlanPreview.ts",
-      "reason": "以审批所用的试执行结果投影 Agent 计划影响的片段区间"
+      "reason": "比较改动前后的时间轴，算出 Agent 刚改过的片段区间，供时间轴上高亮"
     },
     {
       "path": "src/workbench/timeline/agent/timelinePlanSummary.ts",
-      "reason": "将 Agent 编辑提案转成按片段名和秒数逐项核对的审批摘要"
+      "reason": "把 Agent 做过的编辑转成聊天回执里按片段名和秒数说的一行，没照要求落下的说停在哪、为什么"
     },
     {
       "path": "src/workbench/timeline/agent/timelineReceipt.ts",

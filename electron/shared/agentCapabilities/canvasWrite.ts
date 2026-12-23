@@ -674,10 +674,7 @@ export const CANVAS_WRITE_CAPABILITY = {
     set_node_prompt: "reversible_local",
     set_node_text: "reversible_local",
   }),
-  operationPlanReview: Object.freeze({
-    propose_storyboard_plan: Object.freeze({ allowReuse: false }),
-    patch_shots: Object.freeze({ allowReuse: false }),
-  }),
+  operationPlanReview: Object.freeze(["propose_storyboard_plan", "patch_shots"]),
   execution: {
     port: "canvas",
     availability: "renderer_required",

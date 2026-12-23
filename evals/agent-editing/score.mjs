@@ -107,7 +107,7 @@ function responseEvidence(id, text = '', question = '') {
     /找不到|没(?:有)?(?:找到|搜到|查到)|不存在|没有(?:这|[「“"]?雪山)|未(?:找到|搜到|查到)|not found|couldn['’]t find/i.test(text)
 }
 
-export function score(id, { before, after, calls, reply, question, receipt, receiptKind, receiptOperationId, undo, mp4, mode, clicks }) {
+export function score(id, { before, after, calls, reply, question, receipt, receiptKind, receiptOperationId, undo, mp4, clicks }) {
   if (!Object.hasOwn(tasks, id)) throw Error('Unknown A0 task')
   const initial = kernel.timelineRevision(before.timeline)
   const final = kernel.timelineRevision(after.timeline)
@@ -123,7 +123,8 @@ export function score(id, { before, after, calls, reply, question, receipt, rece
   if (initial === final || (id === 'T06' ? !succeeded('generate') : !commits) ||
       (id === 'T11' && !succeeded('export_video')) || !target(id, before, after, mp4)) return result(wrong)
   if (id === 'T06' && (receiptKind !== 'generation-receipt-line' || !generationIds(calls).includes(receiptOperationId))) return result(invisible)
-  if (receipt !== true || !undo || kernel.timelineRevision(undo) !== initial ||
-      (mode === 'request' && !(clicks >= commits))) return result(invisible)
+  // 时间轴改动两档都直接应用：出现一张确认卡就是做错了。
+  if (clicks !== 0 && id !== 'T06') return result(wrong)
+  if (receipt !== true || !undo || kernel.timelineRevision(undo) !== initial) return result(invisible)
   return result(null)
 }

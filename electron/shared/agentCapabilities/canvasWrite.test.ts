@@ -50,10 +50,7 @@ describe("canvas.write canonical contract", () => {
         set_node_prompt: "reversible_local",
         set_node_text: "reversible_local",
       },
-      operationPlanReview: {
-        propose_storyboard_plan: { allowReuse: false },
-        patch_shots: { allowReuse: false },
-      },
+      operationPlanReview: ["propose_storyboard_plan", "patch_shots"],
       execution: { port: "canvas", availability: "renderer_required" },
       exposure: "mcp_safe",
       requiredScope: "canvas:write",

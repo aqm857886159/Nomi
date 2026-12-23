@@ -29,7 +29,9 @@ import { isFramableClip } from '../framingTarget'
 import { resolveOverlayTransform } from '../textLayout'
 import { DEFAULT_TEXT_FONT_ID, normalizeTextFontId } from '../textFonts'
 import { resolveClipAudio } from '../clipAudio'
-import type { TimelineAgentUndoMetadata } from '../../history/historyMiddleware'
+import { liveTimelineAgentStep, rememberTimelineAgentEdit } from './timelineAgentEdits'
+import { timelineEditBands } from './timelinePlanPreview'
+import { ownsChangeId, type TimelineAgentUndoMetadata } from '../../history/historyMiddleware'
 import { runProposalUndoByChangeId } from '../../generationCanvas/agent/proposalUndo'
 import { planStoryboardTimeline } from '../../generationCanvas/agent/storyboardTimelinePlan'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
@@ -55,6 +57,8 @@ export type TimelineWriteTargetExecution = Readonly<{
   receiptProposalId: string
   approvalId: string
   actionHash: string
+  /** 应用内 Agent 的回合编号；同一轮里的改动合成一步撤销。外部客户端没有。 */
+  turnId?: string
   signal: AbortSignal
   assertCurrent(): void
 }>
@@ -332,6 +336,7 @@ async function applyPlan(request: TimelineWriteTargetExecution & { input: Extrac
     receiptProposalId: request.receiptProposalId,
     approvalId: request.approvalId,
     actionHash: request.actionHash,
+    ...(request.turnId ? { turnId: request.turnId } : {}),
   }
   try {
     ports.commitTimeline(next, base, metadata)
@@ -346,6 +351,11 @@ async function applyPlan(request: TimelineWriteTargetExecution & { input: Extrac
   }
   const placed = resolved.operations.flatMap((operation) => operation.kind === 'place' ? operation.sequence : [])
   for (const { clip } of placed) trackTimelineAdopted(capabilityOfAdoptedNode(nodes.find(({ id }) => id === clip.sourceNodeId), clip.type), 'agent')
+  if (request.turnId) {
+    // 应用内 Agent 直接改：这一次记给它的回执；播放头带到这一轮第一处改动（和高亮同一个「改之前」）。
+    rememberTimelineAgentEdit(request.receiptProposalId, base, resolved.operations, timelineEditBands(base, landed)[0]?.startFrame ?? 0)
+    useWorkbenchStore.getState().setTimelinePlayhead(timelineEditBands(liveTimelineAgentStep()?.before ?? base, landed)[0]?.startFrame ?? 0)
+  }
   return {
     operation: input.operation,
     planId: input.planId,
@@ -387,9 +397,12 @@ function undoPlan(request: TimelineWriteTargetExecution & { input: Extract<Timel
   }
   const projectId = writeProjectId(request)
   if (!projectId) return failure(input.operation, 'project_scope_required', currentRevision, { undone: false })
-  const metadata = state.timelineHistory.entries.pastStates.at(-1)?.metadata
-  if (!metadata || metadata.projectId !== projectId || metadata.changeId !== requestedChangeId) {
-    return failure(input.operation, 'undo_token_invalid', currentRevision, { undone: false })
+  const stack = state.timelineHistory.entries.pastStates
+  const metadata = stack.at(-1)?.metadata
+  if (!metadata || metadata.projectId !== projectId || !ownsChangeId(metadata, requestedChangeId)) {
+    // 这一步还在历史里、只是上面压着别的改动（多半是创作者手改过）：编号是对的，是版本过期，不能让模型换编号重试。
+    const buried = stack.some(entry => entry.metadata?.projectId === projectId && ownsChangeId(entry.metadata, requestedChangeId))
+    return failure(input.operation, buried ? 'undo_stale_revision' : 'undo_token_invalid', currentRevision, { undone: false })
   }
   if (
     input.expectedRevision !== currentRevision ||

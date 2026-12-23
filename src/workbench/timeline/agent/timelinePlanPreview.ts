@@ -1,37 +1,19 @@
-import { timelineOperationSchema } from '../../../../electron/shared/agentCapabilities/timelineRead'
-import type { ModelTimelineOperation } from '../../../../electron/shared/timeline/timelineOperations'
-import { applyTimelineOperations } from '../kernel/timelineKernel'
+import type { Span } from '../kernel/timelineGeometry'
 import type { TimelineState } from '../timelineTypes'
-import type { ResolvedOperation } from './resolveTimelinePlan'
 
 /**
- * The plan preview is derived from the kernel, never from the raw tool
- * arguments. Reading `startFrame` off an operation JSON only works for the two
- * operations that happen to carry one; `trim`, `transition`, `text edit` and
- * `audio` carry no geometry at all, so a JSON-derived overlay silently draws
- * boxes at frame 0 and tells the user something that is not true. Running the
- * same `validateOnly` transaction the Agent chain runs gives the real resulting
- * timeline, and the bands below are the honest difference between the two.
+ * What an Agent edit changed, drawn on the timeline as it is *now*. The bands come
+ * from comparing the real before/after timelines, never from the tool arguments:
+ * `trim`, `transition`, `text edit` and `audio` carry no geometry at all, so a
+ * JSON-derived overlay silently draws boxes at frame 0.
  */
 export type TimelinePlanPreviewBand = {
-  /** `removed` = this span goes away, `added` = content lands here, `changed` = same span, different settings. */
+  /** `removed` = something was cut out at this point, `added` = new content, `changed` = same clip, different length / position / settings. */
   kind: 'removed' | 'added' | 'changed'
   clipId: string
   startFrame: number
   endFrame: number
 }
-
-// The review surface may receive a partial tool call. Parse entries independently.
-// Proposal and write still validate the complete batch atomically.
-export function timelinePlanOperations(value: unknown): ModelTimelineOperation[] {
-  if (!Array.isArray(value)) return []
-  return value.flatMap(entry => {
-    const parsed = timelineOperationSchema.safeParse(entry)
-    return parsed.success ? [parsed.data] : []
-  })
-}
-
-type Span = { startFrame: number; endFrame: number }
 
 function clipSpans(timeline: TimelineState): Map<string, Span> {
   const spans = new Map<string, Span>()
@@ -68,45 +50,33 @@ function transitionBands(before: TimelineState, after: TimelineState): TimelineP
     })
 }
 
-function geometryBands(before: TimelineState, after: TimelineState): TimelinePlanPreviewBand[] {
+/**
+ * Ripple shifts every follower, so "moved" alone is not marked — only when nothing
+ * else changed (a pure move). A removed clip leaves a one-frame mark where it was cut.
+ */
+function clipBands(before: TimelineState, after: TimelineState): TimelinePlanPreviewBand[] {
   const beforeSpans = clipSpans(before)
   const afterSpans = clipSpans(after)
   const beforeSettings = clipSettings(before)
   const afterSettings = clipSettings(after)
   const bands: TimelinePlanPreviewBand[] = []
+  const moved: TimelinePlanPreviewBand[] = []
   for (const [clipId, span] of beforeSpans) {
     const next = afterSpans.get(clipId)
-    if (!next) {
-      bands.push({ kind: 'removed', clipId, ...span })
-      continue
-    }
-    if (next.startFrame === span.startFrame && next.endFrame === span.endFrame) {
-      if (beforeSettings.get(clipId) !== afterSettings.get(clipId)) bands.push({ kind: 'changed', clipId, ...span })
-      continue
-    }
-    // Report only the parts that actually disappear or appear, so a trim shows
-    // the frames being cut rather than repainting the whole clip.
-    if (span.startFrame < next.startFrame) bands.push({ kind: 'removed', clipId, startFrame: span.startFrame, endFrame: Math.min(span.endFrame, next.startFrame) })
-    if (next.endFrame < span.endFrame) bands.push({ kind: 'removed', clipId, startFrame: Math.max(span.startFrame, next.endFrame), endFrame: span.endFrame })
-    if (next.startFrame < span.startFrame) bands.push({ kind: 'added', clipId, startFrame: next.startFrame, endFrame: Math.min(next.endFrame, span.startFrame) })
-    if (span.endFrame < next.endFrame) bands.push({ kind: 'added', clipId, startFrame: Math.max(next.startFrame, span.endFrame), endFrame: next.endFrame })
+    if (!next) bands.push({ kind: 'removed', clipId, startFrame: span.startFrame, endFrame: span.startFrame + 1 })
+    else if (next.endFrame - next.startFrame !== span.endFrame - span.startFrame || beforeSettings.get(clipId) !== afterSettings.get(clipId)) {
+      bands.push({ kind: 'changed', clipId, ...next })
+    } else if (next.startFrame !== span.startFrame) moved.push({ kind: 'changed', clipId, ...next })
   }
   for (const [clipId, span] of afterSpans) {
     if (!beforeSpans.has(clipId)) bands.push({ kind: 'added', clipId, ...span })
   }
-  return bands
+  return bands.length ? bands : moved
 }
 
-/** Read-only: runs the plan as a `validateOnly` transaction and never commits it. */
-export function previewTimelinePlan(timeline: TimelineState, operations: readonly ResolvedOperation[]): TimelineState | undefined {
-  if (!operations.length) return undefined
-  const result = applyTimelineOperations(timeline, operations, { validateOnly: true })
-  return result.ok ? result.previewTimeline : undefined
-}
-
-export function timelinePlanPreviewBands(timeline: TimelineState, operations: readonly ResolvedOperation[]): TimelinePlanPreviewBand[] {
-  const preview = previewTimelinePlan(timeline, operations)
-  if (!preview) return []
-  const bands = [...geometryBands(timeline, preview), ...transitionBands(timeline, preview)]
-  return bands.filter((band) => band.endFrame > band.startFrame)
+/** Sorted by position: the first band is where the playhead should land. */
+export function timelineEditBands(before: TimelineState, after: TimelineState): TimelinePlanPreviewBand[] {
+  return [...clipBands(before, after), ...transitionBands(before, after)]
+    .filter((band) => band.endFrame > band.startFrame)
+    .sort((a, b) => a.startFrame - b.startFrame)
 }
