@@ -10,13 +10,19 @@ import type { V4FlowItem } from '../v4/agentPanelV4Types'
 /** 落地 store 此刻持有的那几份 Run（渲染层不伸手进主进程的类型：形状跟着 store 走）。 */
 export type LandingRuns = ReturnType<typeof useProductionCanvasLandingStore.getState>['runs']
 
-export type ReceiptShot = Readonly<{ nodeId: string | undefined; detached: boolean }>
+export type ReceiptShot = Readonly<{
+  nodeId: string | undefined
+  detached: boolean
+  shotNumber?: number
+  title?: string
+}>
 
 /**
  * 那一次出价交出去的几镜（按计划顺序）。「交出去的」只问宿主给回执的那一份结局（`generationPresentationOutcome`：
  * 在生成的——交到了 / 结果未知 / 还在交 / 制作流程批过且没在受理前失败——加上节点上自己拿走的），和 Agent 读到的回执同一个口径，
  * 本地不另列一份状态；没发出去、去掉了、没决定的不挂。出价还开着、找不到那个 Run、一镜都没交出去 → 空。
- * 已删节点（`detachShotNodes` 标 `canvasDetached` 并删掉 `nodeId`）照样保留在列表和分母里，避免把「1 成 1 删」误报成全成打勾。
+ * 已删节点（`detachShotNodes` 标 `canvasDetached` 并删掉 `nodeId`）照样保留在列表和分母里，避免把「1 成 1 删」误报成全成打勾；
+ * 同时带上计划里的镜号与标题，供删除行继续显示原镜头名。
  * 只读落地投影缓存里的 Run（和节点上的「等你确认 / 排队中」同一份）。
  */
 export function receiptShots(runs: LandingRuns, operationId: string): readonly ReceiptShot[] {
@@ -25,12 +31,21 @@ export function receiptShots(runs: LandingRuns, operationId: string): readonly R
   if (!plan || presentationIsOpen(plan)) return []
   const outcome = generationPresentationOutcome(run)
   const wentOut = new Set([...(outcome?.generating ?? []), ...(outcome?.takenByCanvas ?? [])])
-  return offerShots(run).flatMap((shot) => {
+  const planShots = plan.shots ?? []
+  return offerShots(run).flatMap<ReceiptShot>((shot) => {
     if (!wentOut.has(shot.shotId)) return []
     const nodeId = productionNodeIdForShot(run, shot.shotId)
     const detached = shotDetached(plan, shot.shotId)
     if (!nodeId && !detached) return []
-    return [{ nodeId, detached }]
+    if (!detached) return [{ nodeId, detached: false }]
+    const planIndex = planShots.findIndex((candidate) => candidate.shotId === shot.shotId)
+    const title = planIndex >= 0 ? planShots[planIndex]?.title?.trim() : undefined
+    return [{
+      nodeId,
+      detached: true,
+      ...(planIndex >= 0 ? { shotNumber: planIndex + 1 } : {}),
+      ...(title ? { title } : {}),
+    }]
   })
 }
 

@@ -51,7 +51,9 @@ const SIDE_SLOT_HEIGHT = 96
 
 /** 读屏念的名字。失败时宿主给的结局（例如「没有发出去」）也要念：它是「这一镜有没有发出去、钱有没有花」的事实，不只念节点自己的原因。 */
 function ariaLabel(t: Translate, model: PointerModel, outcome?: string): string {
-  if (model.face.kind === 'removed') return t('nodePointer.ariaDeleted', { name: model.name })
+  if (model.face.kind === 'removed') {
+    return model.shotText || model.title ? t('nodePointer.ariaDeleted', { name: model.name }) : t('nodePointer.deleted')
+  }
   if (model.face.kind === 'unavailable') return t('nodePointer.ariaUnavailable', { name: model.name })
   if (outcome && model.status) return t('nodePointer.ariaOutcome', { name: model.name, status: model.status, outcome })
   const status = outcome ?? model.status
@@ -123,7 +125,9 @@ function PointerLabel({
           {titleNode}
         </>
       )}
-      {!model.shotText && !model.title ? <span className="min-w-0 truncate text-nomi-ink-60">{model.name}</span> : null}
+      {!model.shotText && !model.title ? (
+        <span className={cn('min-w-0 truncate', model.face.kind === 'removed' ? 'text-nomi-ink-40' : 'text-nomi-ink-60')}>{model.name}</span>
+      ) : null}
     </span>
   )
 }
@@ -431,16 +435,21 @@ export function NodePointer({
   if (density === 'row') {
     const receipt = rowDetail === 'receipt'
     const failure = receipt && model.face.kind === 'failed'
+    const hasLabel = Boolean(model.shotText || model.title)
+    const receiptNotGenerated =
+      receipt && (model.face.kind === 'empty' || (model.face.kind === 'production' && model.face.state.phase !== 'queued'))
     const second =
       model.face.kind === 'removed'
-        ? t('nodePointer.deleted')
+        ? (hasLabel ? t('nodePointer.deleted') : null)
         : model.face.kind === 'failed'
           ? (failedOutcome ?? model.status)
           : gone
             ? null
             : rowDetail === 'status'
               ? (rowStatusLine(model, suppressAwaitingConfirmation) ?? subject.note ?? null)
-              : (rowProgressLine(model) ?? model.summary(receipt ? 'receipt' : 'row')[0] ?? model.status)
+              : receiptNotGenerated
+                ? t('agentPanelV4.spendCard.receiptNotGenerated')
+                : (rowProgressLine(model) ?? model.summary(receipt ? 'receipt' : 'row')[0] ?? model.status)
     return (
       <button
         {...common}

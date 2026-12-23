@@ -141,7 +141,7 @@ describe('GenerationReceiptPointers · the shots of one generation live in the c
     }
   })
 
-  it.each(['zh-CN', 'en'] as const)('keeps detached shot (nodeId deleted by detachShotNodes) in total count as incomplete without checkmark (%s)', async locale => {
+  it.each(['zh-CN', 'en'] as const)('keeps detached shot (nodeId deleted by detachShotNodes) in total count as incomplete with original title (%s)', async locale => {
     await i18n.changeLanguage(locale)
     const done: GenerationCanvasNode = { ...video('n0'), status: 'success' }
     const at = '2026-12-19T00:00:00Z'
@@ -152,7 +152,7 @@ describe('GenerationReceiptPointers · the shots of one generation live in the c
         candidate: { candidateId: 'cand-1' },
         shots: [
           { shotId: 'n0', nodeId: 'n0' },
-          { shotId: 'n1', canvasDetached: true },
+          { shotId: 'n1', canvasDetached: true, title: locale === 'en' ? 'Rain falls again' : '雨又落下' },
         ],
         presentations: [{
           shotIds: ['n0', 'n1'], fromGate: 0, openedAt: at, closed: { at, by: 'handed_to_canvas' },
@@ -175,7 +175,75 @@ describe('GenerationReceiptPointers · the shots of one generation live in the c
       const expected = i18n.t('agentPanelV4.spendCard.receiptGeneratedCountVideo', { completed: 1 })
       expect((Array.isArray(line.props.children) ? line.props.children : [line.props.children]).filter(Boolean)).toEqual([expected])
       expect(hosts.some(host => host.props['data-node-pointer-face'] === 'removed')).toBe(true)
+      const shotPill = hosts.find(host => host.props['data-shot-snapshot'] === 'true')
+      expect(shotPill?.props.children).toBe(i18n.t('generationList.shot', { index: '02' }))
+      expect(hosts.some(host => host.props['data-node-pointer-title'] === '' && host.props.children === (locale === 'en' ? 'Rain falls again' : '雨又落下'))).toBe(true)
+      expect(hosts.some(host => host.props['data-node-pointer-detail'] === '' && host.props.children === i18n.t('nodePointer.deleted'))).toBe(true)
+      expect(hosts.some(host => host.props.children === i18n.t('nodePointer.untitled'))).toBe(false)
       expect(hosts.some(host => String(host.props.className).includes('animate-spin'))).toBe(false)
+    } finally {
+      renderer.close()
+    }
+  })
+
+  it.each(['zh-CN', 'en'] as const)('shows only 已删除 / Deleted when a detached single-shot plan has no title (%s)', async locale => {
+    await i18n.changeLanguage(locale)
+    const at = '2026-12-19T00:00:00Z'
+    const singleDetachedRun = {
+      runId: 'single', gates: [], jobs: [],
+      generationPlan: {
+        operationId: 'op-1',
+        candidate: { candidateId: 'cand-1' },
+        canvasDetached: true,
+        presentations: [{
+          shotIds: ['cand-1'], fromGate: 0, openedAt: at, closed: { at, by: 'handed_to_canvas' },
+          handOvers: [{ shotId: 'cand-1', by: 'gesture', at, canvasRunId: 'c1', settled: { at, outcome: 'accepted' } }],
+        }],
+      },
+    }
+    useProductionCanvasLandingStore.getState().setRuns('project-receipt', { single: singleDetachedRun } as never)
+    useGenerationCanvasStore.setState({ nodes: [] })
+    const { renderer, hosts } = mount(<GenerationReceiptPointers operationId="op-1" />, null)
+    try {
+      const removedRow = hosts.find(host => host.props['data-node-pointer-face'] === 'removed')!
+      expect(removedRow.props['aria-label']).toBe(i18n.t('nodePointer.deleted'))
+      expect(hosts.some(host => host.props.children === i18n.t('nodePointer.untitled'))).toBe(false)
+      expect(hosts.some(host => host.props['data-node-pointer-detail'] === '')).toBe(false)
+      expect(hosts.filter(host => host.props.children === i18n.t('nodePointer.deleted'))).toHaveLength(1)
+    } finally {
+      renderer.close()
+    }
+  })
+
+  it.each(['zh-CN', 'en'] as const)('drops auto shot title on detached multi-shot row, keeping shot pill and 已删除 (%s)', async locale => {
+    await i18n.changeLanguage(locale)
+    const at = '2026-12-19T00:00:00Z'
+    const autoTitle = i18n.t('generationCommon.agentRuntime.shotTitle', { index: 2 })
+    const autoDetachedRun = {
+      runId: 'batch', gates: [], jobs: [],
+      generationPlan: {
+        operationId: 'op-1',
+        candidate: { candidateId: 'cand-1' },
+        shots: [
+          { shotId: 'n0', nodeId: 'n0' },
+          { shotId: 'n1', canvasDetached: true, title: autoTitle },
+        ],
+        presentations: [{
+          shotIds: ['n0', 'n1'], fromGate: 0, openedAt: at, closed: { at, by: 'handed_to_canvas' },
+          handOvers: [
+            { shotId: 'n0', by: 'gesture', at, canvasRunId: 'n0', settled: { at, outcome: 'accepted' } },
+            { shotId: 'n1', by: 'gesture', at, canvasRunId: 'n1', settled: { at, outcome: 'accepted' } },
+          ],
+        }],
+      },
+    }
+    useProductionCanvasLandingStore.getState().setRuns('project-receipt', { batch: autoDetachedRun } as never)
+    useGenerationCanvasStore.setState({ nodes: [{ ...video('n0'), status: 'success' }] })
+    const { renderer, hosts } = mount(<GenerationReceiptPointers operationId="op-1" />, null)
+    try {
+      expect(hosts.find(host => host.props['data-shot-snapshot'] === 'true')?.props.children).toBe(i18n.t('generationList.shot', { index: '02' }))
+      expect(hosts.some(host => host.props['data-node-pointer-title'] === '' && host.props.children === autoTitle)).toBe(false)
+      expect(hosts.some(host => host.props['data-node-pointer-detail'] === '' && host.props.children === i18n.t('nodePointer.deleted'))).toBe(true)
     } finally {
       renderer.close()
     }

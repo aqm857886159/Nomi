@@ -214,7 +214,7 @@ function claimOf(shot: SpendLabShot) {
 }
 
 /** 落地投影缓存里的那份 Run：出价（开着 / 已关）、去掉了哪几镜、交到哪一步——节点上的小标、收据下那几镜从它派生。 */
-function labRun(scenario: SpendLabScenario) {
+function labRun(scenario: SpendLabScenario, locale: Locale) {
   const first = scenario.shots[0]
   const kind = first ? shotKind(first) : 'video'
   const model = first ? shotModel(first) : DRAFTED
@@ -226,6 +226,7 @@ function labRun(scenario: SpendLabScenario) {
       shots: scenario.shots.map((shot) => ({
         shotId: shotIdOf(shot),
         ...(shot.deleted ? { canvasDetached: true } : { nodeId: spendLabNodeId(shot.shot) }),
+        title: shot.title ? L(locale, shot.title[0], shot.title[1]) : L(locale, titleOf(shot.shot)[0], titleOf(shot.shot)[1]),
         candidate: { ...candidate, candidateId: shotIdOf(shot) },
         updatedAt: AT,
         ...claimOf(shot),
@@ -370,7 +371,7 @@ export function SpendCardStage({ scenario, locale: pinned = 'zh-CN', scene = {},
     useWorkbenchStore.setState({ activeCategoryId: 'shots', storyboardDesignsByDocumentId: { [DOCUMENT_ID]: [design(locale)] } })
     useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [], edges: [], groups: [] }, PROJECT_ID)
     useGenerationCanvasStore.setState({ nodes: scenario.shots.filter((shot) => !shot.deleted).map((shot) => labNode(shot, locale)), edges: [], groups: [] })
-    useProductionCanvasLandingStore.getState().setRuns(PROJECT_ID, { [RUN_ID]: labRun(scenario) } as never)
+    useProductionCanvasLandingStore.getState().setRuns(PROJECT_ID, { [RUN_ID]: labRun(scenario, locale) } as never)
     useNodeExternalHighlightStore.setState({ hoverNodeId: null, claims: [], flashNodeIds: [] })
     // 「已定位」只能由真点击立起来（走查点一下格子）：实验室不预置，免得拍出一张没人点过的「已定位」。
     useNodePointerStore.setState({ locatedNodeId: null, returnTo: null })

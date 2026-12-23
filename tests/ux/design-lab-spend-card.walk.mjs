@@ -373,6 +373,24 @@ async function expectSpendCardState(page, state, record) {
     if (phase === 'incomplete' && (group.line?.hasSpinner || group.line?.hasIcon || /warning|danger/.test(group.line?.className ?? ''))) {
       record(`${state.id} ${A[phase]}: 零失败未全成应中性无图标无转圈，实际 ${JSON.stringify(group.line)}`)
     }
+    const baseId = state.id.replace(/-en-dark$/, '')
+    if (baseId === 'spend-done-deleted') {
+      const expectedTitle = locale === 'en' ? 'Rain falls again' : '雨又落下'
+      const expectedDeleted = uiText(locale, 'nodePointer.deleted')
+      const expectedShot = tr(locale, 'generationList.shot', { index: '02' })
+      if (group.rows[1]?.title !== expectedTitle || group.rows[1]?.detail !== expectedDeleted || !group.rows[1]?.aria.includes(expectedShot)) {
+        record(`${state.id} ${A[phase]}: 已删行应保留原镜号与标题并标「${expectedDeleted}」，实际 ${JSON.stringify(group.rows[1])}`)
+      }
+      if (group.rows[1]?.aria.includes(uiText(locale, 'nodePointer.untitled'))) {
+        record(`${state.id} ${A[phase]}: 已删行不应回退到未命名，实际 ${JSON.stringify(group.rows[1])}`)
+      }
+    }
+    if (baseId === 'spend-done-idle') {
+      const expectedIdle = uiText(locale, 'agentPanelV4.spendCard.receiptNotGenerated')
+      if (group.rows[1]?.detail !== expectedIdle) {
+        record(`${state.id} ${A[phase]}: 未生成行第二行应是「${expectedIdle}」，实际 ${JSON.stringify(group.rows[1])}`)
+      }
+    }
     if (MONEY.test(group.line?.text ?? '')) record(`${state.id} ${A.receipt}: 那一句印了钱`)
     if (group.rows.some((row) => row.toggle)) record(`${state.id} ${A.receipt}: 发完后行尾不再挂小钮`)
     // 点了照样定位：Enter 定位 → 那一行标上「已定位」。

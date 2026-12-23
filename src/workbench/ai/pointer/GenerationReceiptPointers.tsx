@@ -18,7 +18,8 @@ import { IconAlertTriangle, IconCheck, StatusSpinner } from '../v4/AgentPanelV4I
 import type { SpendCardPointer } from '../v4/agentPanelSpendCard'
 import { spendOfferSubject, useSpendOfferRows, type SpendOfferRows } from '../v4/spendCardOfferRows'
 import { NodePointerGroup, type NodePointerRowAccessory } from './NodePointerGroup'
-import type { NodePointerSubject } from './nodePointerModel'
+import { formatStoryboardShotLabel, isAutoStoryboardShotTitle } from '../../generation/list/storyboardLabels'
+import type { NodePointerSubject, Translate } from './nodePointerModel'
 import { receiptLine, receiptShots, type ReceiptLine, type ReceiptShot } from './generationReceiptFacts'
 
 const RECEIPT_COPY = {
@@ -81,6 +82,15 @@ function exclusionAccessory(pointer: SpendCardPointer | undefined, offer: SpendO
 
 const EMPTY_SHOTS: readonly ReceiptShot[] = []
 
+function receiptSubject(shot: ReceiptShot, t: Translate): NodePointerSubject {
+  const nodeId = shot.nodeId ?? ''
+  if (!shot.detached) return { nodeId }
+  const shotText = shot.shotNumber ? formatStoryboardShotLabel(t, { number: shot.shotNumber, scoped: false, designTitle: '' }) : undefined
+  const title = shot.title && (!shot.shotNumber || !isAutoStoryboardShotTitle(shot.title, shot.shotNumber)) ? shot.title : undefined
+  const fallbackLabel = shotText || title ? { ...(shotText ? { shot: shotText } : {}), ...(title ? { title } : {}) } : undefined
+  return { nodeId, removed: true, ...(fallbackLabel ? { fallbackLabel } : {}) }
+}
+
 export function GenerationReceiptPointers({ operationId }: { operationId: string }): JSX.Element | null {
   const { t } = useTranslation()
   const offer = useSpendOfferRows(operationId)
@@ -98,8 +108,8 @@ export function GenerationReceiptPointers({ operationId }: { operationId: string
     return { kind: node.kind, status: 'queued' }
   }))))
   const subjects = React.useMemo<NodePointerSubject[]>(
-    () => (offer ? offer.pointers.map(spendOfferSubject) : shots.map(shot => (shot.detached ? { nodeId: shot.nodeId ?? '', removed: true } : { nodeId: shot.nodeId ?? '' }))),
-    [offer, shots],
+    () => (offer ? offer.pointers.map(spendOfferSubject) : shots.map(shot => receiptSubject(shot, t))),
+    [offer, shots, t],
   )
   if (subjects.length === 0) return null
   const Icon = line ? RECEIPT_STYLE[line.phase].icon : null

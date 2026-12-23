@@ -142,6 +142,28 @@ describe('NodePointer · deleted only on an explicit fact (board D4)', () => {
     for (const token of tight) expect(card, 'only the chat row tightens the pill').not.toContain(token)
   })
 
+  it('host says removed without fallbackLabel: shows only 已删除 / Deleted (never 未命名, no duplicate detail or aria)', () => {
+    const row = renderToStaticMarkup(<NodePointer subject={{ nodeId: 'missing', removed: true }} density="row" />)
+    expect(row).toContain('data-node-pointer-face="removed"')
+    expect(row).toContain(`aria-label="${i18n.t('nodePointer.deleted')}"`)
+    expect(row).not.toContain(i18n.t('nodePointer.untitled'))
+    expect(row).not.toContain('data-node-pointer-detail=""')
+    expect(row).toContain(i18n.t('nodePointer.deleted'))
+  })
+
+  it('receipt row shows 还没生成 / Not generated yet for empty idle nodes, keeping model & spec for completed rows', () => {
+    seed([
+      { ...video('idle-shot'), status: 'idle' },
+      { ...video('done-shot'), status: 'success', result: { id: 'r1', type: 'image', url: 'data:image/png;base64,AA==', createdAt: 1 } },
+    ])
+    const idleRow = renderToStaticMarkup(<NodePointer subject={{ nodeId: 'idle-shot' }} density="row" rowDetail="receipt" />)
+    expect(idleRow).toContain(i18n.t('agentPanelV4.spendCard.receiptNotGenerated'))
+    expect(idleRow).not.toContain('Seedance 2 · 4s')
+    const doneRow = renderToStaticMarkup(<NodePointer subject={{ nodeId: 'done-shot' }} density="row" rowDetail="receipt" />)
+    expect(doneRow).not.toContain(i18n.t('agentPanelV4.spendCard.receiptNotGenerated'))
+    expect(doneRow).toContain('Seedance 2 · 4s')
+  })
+
   it('node merely missing, or the canvas not loaded yet: a neutral placeholder that never says deleted', () => {
     const missing = renderToStaticMarkup(<NodePointer subject={gone} />)
     expect(missing).toContain('data-node-pointer-face="unavailable"')
