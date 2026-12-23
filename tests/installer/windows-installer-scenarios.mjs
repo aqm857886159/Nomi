@@ -904,7 +904,7 @@ export const SCENARIO_RUNNERS = Object.freeze({
     t.expectRegistration('HKCU', dir)
     // Verify the upgraded build launches and stays alive cleanly, then close only its processes before silent uninstall.
     await t.startApp(dir, dir)
-    powershell(`Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith(${psq(dir)}, [System.StringComparison]::OrdinalIgnoreCase) } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }`)
+    powershell(`Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith(${psq(dir)}, [System.StringComparison]::OrdinalIgnoreCase) } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }`)
     for (let i = 0; i < 40 && processesUnder(dir).length > 0; i += 1) await sleep(250)
     t.expectNoAppProcesses(dir)
     const removal = await t.uninstall(dir)
