@@ -186,7 +186,7 @@ function familyFor(toolName: string, args: unknown): V4ActionFamily {
   return resolved ? actionFamilyForCapability(resolved, args) : 'write'
 }
 
-function receiptForToolCall(
+function receiptFor(
   part: Extract<LanePart, { kind: 'tool' }>,
   labels: LaneViewModelLabels,
   waiting: boolean,
@@ -395,12 +395,12 @@ export function laneViewModel(projection: LaneProjection, labels: LaneViewModelL
       if (status === 'pending' || status === 'in_progress') {
         const waitingOnOffer = projection.awaitingDecisionToolCallIds?.includes(toolCall.toolCallId) === true
         const waitingOnApproval = projection.pending?.effectClass === 'spend' && projection.pending.toolCallId === toolCall.toolCallId
-        push({ kind: 'tool', receipt: receiptForToolCall(part, labels, waitingOnOffer || waitingOnApproval) })
+        push({ kind: 'tool', receipt: receiptFor(part, labels, waitingOnOffer || waitingOnApproval) })
         continue
       }
       const isError = status === 'failed'
       const denial = denials.get(toolCall.toolCallId)
-      const baseReceipt = receiptForToolCall(part, labels, false)
+      const baseReceipt = receiptFor(part, labels, false)
       const { summary: _summary, ...withoutSummary } = baseReceipt
       const text = laneToolTextOf(toolCall)
       let failureEnvelope = isError ? meta?.failure : undefined
