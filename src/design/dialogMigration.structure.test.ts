@@ -33,8 +33,8 @@ describe('阶段②：弹窗高度与决定栏只有一个 owner', () => {
         expect(actions?.getText(ast)).toContain(decision)
         expect(modals[0].children.map(child => child.getText(ast)).join('')).not.toContain(decision)
       } else if (file.includes('settings/SettingsDialog')) {
-        expect(source).toContain('closeOnEscape={false}')
-        expect(source).toContain('getSettingsEscapeOwnership(dialog, event.target)')
+        expect(source).toContain('{...escape}')
+        expect(source).toContain('useSettingsEscape(dialogRef,')
         expect(source).toContain("[data-model-settings-page]:not([data-model-settings-page=\"home\"])")
       }
     })

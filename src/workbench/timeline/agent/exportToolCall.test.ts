@@ -9,17 +9,13 @@ import { buildExportJobTaskRows, exportJobTaskLabels } from '../../taskCenter/ex
 import { TaskRow } from '../../taskCenter/TaskCenterRow'
 import { describe, expect, it, vi } from 'vitest'
 import type { ExportJobSnapshot, ExportJobVerification } from '../../../../electron/export/exportJobManager'
-import { createDefaultTimeline } from '../timelineMath'
+import { createDefaultTimeline, loadTimeline } from '../kernel/timelineSavedForm'
 import { timelineRevision } from '../kernel/timelineKernel'
 import { applyExportToolCall, type ExportToolRuntime } from './exportToolCall'
 
-function timeline() {
-  const state = createDefaultTimeline()
-  state.tracks = state.tracks.map((track) => track.type === 'video'
-    ? { ...track, clips: [{ id: 'clip-1', type: 'video', sourceNodeId: 'node-1', label: 'Clip', startFrame: 0, endFrame: 60, frameCount: 60, offsetStartFrame: 0, offsetEndFrame: 0 }] }
-    : track)
-  return state
-}
+const timeline = () => loadTimeline({
+  tracks: [{ id: 'videoTrack', type: 'video', clips: [{ id: 'clip-1', type: 'video', sourceNodeId: 'node-1', label: 'Clip', startFrame: 0, endFrame: 60, frameCount: 60, offsetStartFrame: 0, offsetEndFrame: 0 }] }],
+}).timeline
 
 function job(overrides: Partial<ExportJobSnapshot> = {}): ExportJobSnapshot {
   return {

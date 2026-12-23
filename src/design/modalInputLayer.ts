@@ -5,8 +5,8 @@
  * 再冒泡到 window。确认框的按钮拿着焦点时按 Delete，画布照样收到、照样删。原生 `inert` 和 `<dialog>.showModal()` 都拦不住
  * window 级监听（Electron 43 实测，docs/plan/2026-10-31-modal-input-priority.md 先查别人第 2 条），只能在监听的共享边界上判断。
  *
- * 开关只来自宿主：持有 opened 状态的组件调 useModalInputLayer 登记，关闭或卸载时撤销。不查 DOM，不看 class、role、z-index，
- * 所以这一层随宿主生灭，不会残留。谁在读：workbench/shortcutSurface.ts 的 workspaceInputSurfaceIsActive，那是唯一一条「层级优先」规则。
+ * 开关只来自宿主：持有 opened 状态的组件调 useModalInputLayer 登记，关闭或卸载时撤销。不查 DOM class/role，
+ * 同组层按宿主显式传入的 priority（对齐视觉 zIndex）升序排列、再按打开顺序，所以栈顶与视觉叠放顺序恒一致。
  *
  * covers：这一层盖住哪一块。null = 整窗。灯箱只盖画布那一格，旁边的时间轴和 Agent 面板还露着、还能用，所以传那一格的元素。
  *
@@ -23,28 +23,26 @@ type ModalInputLayer = {
   readonly handlers: ModalInputLayerHandlers | undefined
   /** false = 非模态 Esc 登记（不拦工作区快捷键、不写 inert、不打断手势），只参与栈顶 Escape 派发。 */
   readonly blocksInput: boolean
+  /** 视觉层级（如 zIndex）：保证栈顶顺序与 DOM 叠放顺序一致，避免双模态 Escape 死锁。 */
+  readonly priority: number
   /** 关掉它的那个事件；还在派发时这层继续算数。 */
   closedDuring: Event | null
 }
 export type ModalInputLayerHandlers = {
-  /** 这一层此刻能不能接键（例如画布格灯箱：切到预览页时宿主不在前台，让路，不吞别的页的 Esc）。不传 = 始终能接。 */
   canHandle?: (event?: KeyboardEvent) => boolean
-  /** 按 Escape 时调用：只在自己是栈顶层且可接键时由本模块统一派发，并 preventDefault + stopPropagation。 */
   onEscape?: (event: KeyboardEvent) => void
-  /** ← / → 翻页。视频保留原生快进、快退。 */
+  onEscapeCapture?: (event: KeyboardEvent) => void
+  onEscapeBubble?: (event: KeyboardEvent) => void
   onArrow?: (delta: -1 | 1, event: KeyboardEvent) => void
+  priority?: number
 }
-export type ModalInputLayerHandle = {
-  /** 这一层是不是最上面那层（灯箱自己的非 Esc 逻辑或兼容读口：上面还叠着确认框时让路）。 */
-  isTop: () => boolean
-  /** 幂等：重复关不会多摘一层。 */
-  close: () => void
-}
+export type ModalInputLayerRegistration = ModalInputLayerHandlers & { priority: number }
+export type ModalInputLayerHandle = { isTop: () => boolean; close: () => void }
 
 let layers: ModalInputLayer[] = []
 const openedListeners = new Set<(covers: Element | null) => void>()
 const changeListeners = new Set<() => void>()
-let installed: { target: Document; capture: boolean } | null = null
+let listenersInstalled = false
 
 function notifyLayersChanged(): void { for (const listener of [...changeListeners]) listener() }
 function subscribeLayersChanged(listener: () => void): () => void { changeListeners.add(listener); return () => { changeListeners.delete(listener) } }
@@ -69,30 +67,50 @@ function topLayer(event?: KeyboardEvent): ModalInputLayer | undefined {
   }
 }
 
-function handleModalLayerKeydown(event: KeyboardEvent): void {
-  const { key, target } = event
-  if (key !== 'Escape' && key !== 'ArrowLeft' && key !== 'ArrowRight') return
+function activeKeydownTop(event: KeyboardEvent): ModalInputLayer | undefined {
+  if (event.key !== 'Escape' && event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
   if (event.isComposing || event.keyCode === 229 || event.defaultPrevented) return
   const top = topLayer(event)
-  if (!top?.handlers || top.closedDuring) return
-  if (top.blocksInput && target instanceof Element && target.closest(KEYBOARD_CONTROL_SELECTOR)) return
-  if (key !== 'Escape' && target instanceof HTMLMediaElement) return
-  const { onEscape, onArrow } = top.handlers
-  if (key === 'Escape' ? !onEscape : !onArrow) return
-  event.preventDefault()
-  event.stopPropagation()
-  if (key === 'Escape') onEscape?.(event)
-  else onArrow?.(key === 'ArrowLeft' ? -1 : 1, event)
+  return top?.handlers && !top.closedDuring ? top : undefined
 }
 
-// 模态先于焦点宿主和 React portal 的祖先接键。只剩非模态时仍等控件冒泡后再处理。
+function dispatchStandardKey(top: ModalInputLayer, event: KeyboardEvent): void {
+  const { key, target } = event
+  if (top.blocksInput && target instanceof Element && target.closest(KEYBOARD_CONTROL_SELECTOR)) return
+  if (key !== 'Escape' && target instanceof HTMLMediaElement) return
+  const handlers = top.handlers
+  if (!handlers || (key === 'Escape' ? !handlers.onEscape : !handlers.onArrow)) return
+  event.preventDefault()
+  event.stopPropagation()
+  if (key === 'Escape') handlers.onEscape?.(event)
+  else handlers.onArrow?.(key === 'ArrowLeft' ? -1 : 1, event)
+}
+
+function handleModalLayerKeydown(event: KeyboardEvent, capture: boolean): void {
+  if (capture && !layers.some((layer) => !layer.closedDuring && (layer.handlers?.onEscapeCapture || (layer.blocksInput && !layer.handlers?.onEscapeBubble)))) return
+  const top = activeKeydownTop(event)
+  if (!top) return
+  if (capture) {
+    if (event.key === 'Escape' && top.handlers?.onEscapeCapture) top.handlers.onEscapeCapture(event)
+    // 冒泡型设置页与非模态层物理上只在冒泡期派发，绝不在捕获期抢键。
+    if (!top.blocksInput || top.handlers?.onEscapeBubble) return
+    dispatchStandardKey(top, event)
+    return
+  }
+  if (event.key === 'Escape' && top.handlers?.onEscapeBubble) return top.handlers.onEscapeBubble(event)
+  if (!top.blocksInput) dispatchStandardKey(top, event)
+}
+const handleCaptureKeydown = (event: KeyboardEvent): void => handleModalLayerKeydown(event, true)
+const handleBubbleKeydown = (event: KeyboardEvent): void => handleModalLayerKeydown(event, false)
+
+// 有层才挂一对捕获/冒泡监听：快照恒在原生 document 捕获期，冒泡回调恒在冒泡期。
 function syncKeydownListener(): void {
   if (typeof document === 'undefined') return
-  const top = layers.filter((layer) => !layer.closedDuring).at(-1)
-  if (installed?.target === document && installed.capture === top?.blocksInput) return
-  installed?.target.removeEventListener('keydown', handleModalLayerKeydown, installed.capture)
-  installed = top ? { target: document, capture: top.blocksInput } : null
-  if (installed) document.addEventListener('keydown', handleModalLayerKeydown, installed.capture)
+  const needed = layers.some((layer) => !layer.closedDuring)
+  if (needed === listenersInstalled) return
+  listenersInstalled = needed
+  if (needed) { document.addEventListener('keydown', handleCaptureKeydown, true); document.addEventListener('keydown', handleBubbleKeydown, false) }
+  else { document.removeEventListener('keydown', handleCaptureKeydown, true); document.removeEventListener('keydown', handleBubbleKeydown, false) }
 }
 
 function liveLayers(): readonly ModalInputLayer[] {
@@ -107,9 +125,9 @@ function pushLayer(
   handlers: ModalInputLayerHandlers | undefined,
   blocksInput: boolean,
 ): ModalInputLayerHandle {
-  const layer: ModalInputLayer = { covers, handlers, blocksInput, closedDuring: null }
-  // 稳定排序保留各自的打开顺序。父组件的 layout effect 晚于子组件也不能把宫格压到灯箱上。
-  layers = [...liveLayers(), layer].sort((a, b) => Number(a.blocksInput) - Number(b.blocksInput))
+  const layer: ModalInputLayer = { covers, handlers, blocksInput, priority: handlers?.priority ?? 0, closedDuring: null }
+  // 稳定排序：非模态 < 模态，同组按视觉优先级升序、再按打开顺序（杜绝 zIndex 与栈顶倒挂死锁）。
+  layers = [...liveLayers(), layer].sort((a, b) => Number(a.blocksInput) - Number(b.blocksInput) || a.priority - b.priority)
   syncKeydownListener()
   if (blocksInput) {
     for (const listener of [...openedListeners]) listener(covers)
@@ -131,10 +149,7 @@ function pushLayer(
 
 const layerCovers = (layer: ModalInputLayer, target: Element | null): boolean => !layer.covers || Boolean(target && layer.covers.contains(target))
 
-export function openModalInputLayer(
-  covers: Element | null = null,
-  handlers?: ModalInputLayerHandlers,
-): ModalInputLayerHandle {
+export function openModalInputLayer(covers: Element | null = null, handlers?: ModalInputLayerHandlers): ModalInputLayerHandle {
   return pushLayer(covers, handlers, true)
 }
 
@@ -176,33 +191,27 @@ export function onModalInputLayerOpened(listener: (covers: Element | null) => vo
   return () => { openedListeners.delete(listener) }
 }
 
-/**
- * 宿主登记：opened 为真时这一层在栈里。返回的函数引用稳定，回答「我是不是最上面那层」。
- * 用 layout effect：提交的同一拍生效，弹层画出来之后的第一个按键就不会漏下去。
- *
- * handlers（可选）：登记本层的 onEscape / onArrow / canHandle，由本模块唯一的 document keydown 监听
- * 统一派给栈顶层。引用保存在 ref 里，调用方传内联闭包也不会导致 effect 重跑、监听抖动或重抢焦点。
- *
- * 点名盖住一格的层还管还焦点：那一格的宿主按 useRegionCoveredByModalInputLayer 写 inert，格里原来有焦点的元素（打开它的那个按钮）
- * 随之失焦。层一关就还回去——只在焦点掉到了 body 时还，不抢用户已经挪走的焦点；放进微任务，等宿主重渲摘掉 inert 之后，
- * 不然焦点打在还 inert 的原处又落回 body。三个灯箱都走这里，不各写一份。整窗层自带焦点陷阱和归还，这里不管。
- */
-export function useModalInputLayer(
-  opened: boolean,
-  covers: Element | null = null,
-  handlers?: ModalInputLayerHandlers,
-): () => boolean {
+// 内联回调始终读最新值，重渲染不重新入栈、不重抢焦点。
+function useLayerHandlers(handlers?: ModalInputLayerHandlers): ModalInputLayerHandlers {
+  const ref = React.useRef(handlers)
+  ref.current = handlers
+  return React.useMemo(() => ({
+    get canHandle() { return ref.current?.canHandle },
+    get onEscape() { return ref.current?.onEscape },
+    get onEscapeCapture() { return ref.current?.onEscapeCapture },
+    get onEscapeBubble() { return ref.current?.onEscapeBubble },
+    get onArrow() { return ref.current?.onArrow },
+    get priority() { return ref.current?.priority },
+  }), [])
+}
+
+/** layout effect 保证第一拍就登记；priority 必填以对齐视觉 zIndex，杜绝栈顶与叠放顺序倒挂。 */
+export function useModalInputLayer(opened: boolean, covers: Element | null, handlers: ModalInputLayerRegistration): () => boolean {
   const handleRef = React.useRef<ModalInputLayerHandle | null>(null)
-  const handlersRef = React.useRef<ModalInputLayerHandlers | undefined>(handlers)
-  handlersRef.current = handlers
+  const dispatchedHandlers = useLayerHandlers(handlers)
   React.useLayoutEffect(() => {
     if (!opened) return undefined
     const returnFocusTo = covers && document.activeElement instanceof HTMLElement ? document.activeElement : null
-    const dispatchedHandlers: ModalInputLayerHandlers = {
-      get canHandle() { return handlersRef.current?.canHandle },
-      get onEscape() { return handlersRef.current?.onEscape },
-      get onArrow() { return handlersRef.current?.onArrow },
-    }
     const handle = openModalInputLayer(covers, dispatchedHandlers)
     handleRef.current = handle
     return () => {
@@ -215,24 +224,14 @@ export function useModalInputLayer(
         })
       }
     }
-  }, [opened, covers])
+  }, [opened, covers, dispatchedHandlers])
   return React.useCallback(() => handleRef.current?.isTop() ?? false, [])
 }
 
-/**
- * 非模态宿主登记 Escape / 方向键处理（引用存在 ref 里，内联回调不会重跑 effect）。
- * 不阻断工作区快捷键、不写 inert、不打断手势；只在自己位于栈顶时由本模块唯一监听派发。
- */
+/** 非模态仅参与栈顶按键派发，不拦工作区快捷键、不写 inert、不打断手势。 */
 export function useModalEscapeHandler(active: boolean, handlers: ModalInputLayerHandlers): void {
-  const handlersRef = React.useRef<ModalInputLayerHandlers>(handlers)
-  handlersRef.current = handlers
+  const dispatchedHandlers = useLayerHandlers(handlers)
   React.useLayoutEffect(() => {
-    if (!active) return undefined
-    const handle = openModalEscapeHandler({
-      get canHandle() { return handlersRef.current.canHandle },
-      get onEscape() { return handlersRef.current.onEscape },
-      get onArrow() { return handlersRef.current.onArrow },
-    })
-    return () => { handle.close() }
-  }, [active])
+    if (active) return openModalEscapeHandler(dispatchedHandlers).close
+  }, [active, dispatchedHandlers])
 }

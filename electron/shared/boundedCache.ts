@@ -96,27 +96,3 @@ export class BoundedCache<K extends NonNullable<unknown>, V> {
     for (const [, value] of this.entries()) yield value
   }
 }
-
-export function createSingleFlightCache<K extends NonNullable<unknown>, V>(
-  { cacheResult, ...options }: CacheOptions<K> & { cacheResult?: (value: V) => boolean },
-) {
-  const cache = new BoundedCache<K, Promise<V>>(options)
-  return {
-    getOrLoad(key: K, load: () => Promise<V>): Promise<V> {
-      const pending = cache.get(key)
-      if (pending) return pending
-      const forget = () => {
-        if (cache.peek(key) === flight) cache.delete(key)
-      }
-      const flight = Promise.resolve().then(load).then(value => {
-        if (cacheResult && !cacheResult(value)) forget()
-        return value
-      }).catch(error => {
-        forget()
-        throw error
-      })
-      cache.set(key, flight)
-      return flight
-    },
-  }
-}

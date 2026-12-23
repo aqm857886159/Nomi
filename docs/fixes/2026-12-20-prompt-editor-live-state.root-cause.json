@@ -1,0 +1,156 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-20-prompt-editor-live-state",
+  "problem_type": "Live prompt controls lose editor state across input transitions",
+  "symptom": "A lock loses caret and undo, an open @ misses new assets and rewrite shortcuts consume IME keys.",
+  "direct_cause": "Locking removed the canvas source. Search tracked only the query and deferred arrays. Rewrite checked only the keyboard event.",
+  "class_root": "The integration tests held permissions and search sources constant and only simulated event-level composition. They missed changes while the same editor is in use.",
+  "context": {
+    "kind": "not-context-related"
+  },
+  "affected_population": [
+    "Canvas and Agent prompt authors and creators reviewing inline rewrites"
+  ],
+  "scope_paths": [
+    "src/workbench/generationCanvas/nodes/NodeGenerationComposer.tsx",
+    "src/workbench/assets/PromptEditor.tsx",
+    "src/workbench/assets/PromptSuggestionPanel.tsx",
+    "src/workbench/creation/aiRewrite/rewriteSession.ts"
+  ],
+  "entry_points": [
+    "Canvas lock toggle",
+    "Open @ suggestions",
+    "Rewrite result Enter and Escape"
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://tiptap.dev/docs/editor/api/editor#seteditable",
+      "checked_at": "2026-12-20",
+      "purpose": "Change editability without creating an editor or emitting an update."
+    }
+  ],
+  "invariants": [
+    "Lock and unlock preserve the same editor, caret and undo step.",
+    "The latest search owns the open list even when the query is unchanged. Empty matches and upload coexist.",
+    "During composition neither shortcut changes the review. After composition both work."
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/workbench/assets/PromptEditor.tsx",
+    "tests": [
+      "src/workbench/assets/promptSuggestionMenu.test.tsx",
+      "src/workbench/creation/aiRewrite/aiRewrite.test.ts"
+    ]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-19",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "src/workbench/assets/PromptEditor.tsx",
+      "symbol": "PromptSuggestionPanel"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/assets/PromptEditor.tsx",
+      "symbol": "createPromptSuggestionMenu"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/assets/PromptSuggestionPanel.tsx",
+      "symbol": "setMentions"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/creation/aiRewrite/rewriteSession.ts",
+      "symbol": "createRewritePlugin"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/NodeGenerationComposer.tsx",
+      "symbol": "canvasSlashMenu"
+    }
+  ],
+  "door_reduction": {
+    "before": 5,
+    "after": 5,
+    "why_not": "Canvas supplies the host, PromptEditor installs the matcher and renders its panel, the panel publishes live mention results, and the rewrite plugin handles document keys."
+  },
+  "generality_proof": "Every canvas lock uses the same host. Canvas, storyboard and Agent share the panel. Both document and canvas rewrites install the same keyboard handler.",
+  "shared_boundaries": [
+    {
+      "path": "src/workbench/assets/PromptEditor.tsx",
+      "symbol": "PromptEditor",
+      "responsibility": "Keep the editor mounted through locks and pass the current search source to the shared panel."
+    },
+    {
+      "path": "src/workbench/creation/aiRewrite/rewriteSession.ts",
+      "symbol": "rewriteSessionKey",
+      "responsibility": "The plugin keyed here owns rewrite state. Its keyboard handler leaves the session untouched during composition."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/generationCanvas/nodes/NodeGenerationComposer.tsx",
+      "entry_point": "GenericNodeGenerationComposer",
+      "disposition": "enforced",
+      "evidence": "Image and video nodes share the canvas menu and editable prop."
+    },
+    {
+      "path": "src/workbench/ai/v4/AgentPanelV4Composer.tsx",
+      "entry_point": "AgentPanelV4Composer",
+      "disposition": "enforced",
+      "evidence": "Forwards mentionSearch and upload controls to PromptEditor."
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Each lock, library load or IME session can reproduce these transitions.",
+    "same_class_scan": [
+      "mentionSearch in useNodeMentionSource returns cached arrays or a promise. useAgentReferenceMentions replaces its callback as assets change.",
+      "AiRewriteExtension in useNomiRichTextEditor and PromptEditor installs createRewritePlugin."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "src/workbench/assets/PromptEditor.tsx",
+    "invariant": "Live permissions, sources and composition belong to the mounted editor and its active controls.",
+    "failure_mode": "Locking cannot remove the canvas host, superseded searches cannot publish and composing keys cannot resolve a rewrite.",
+    "exception_policy": "none",
+    "strategy": "Use setEditable for locks and bind the shared panel and rewrite handler to their current source and view. Reopen on any failure of the transition tests at review.",
+    "artifacts": [
+      "src/workbench/generationCanvas/nodes/NodeGenerationComposer.tsx",
+      "src/workbench/assets/PromptEditor.tsx",
+      "src/workbench/assets/PromptSuggestionPanel.tsx",
+      "src/workbench/creation/aiRewrite/rewriteSession.ts"
+    ]
+  },
+  "regression_tests": [
+    "src/workbench/assets/promptSuggestionMenu.test.tsx",
+    "src/workbench/creation/aiRewrite/aiRewrite.test.ts"
+  ],
+  "class_regression_tests": [
+    "src/workbench/assets/promptSuggestionMenu.test.tsx",
+    "src/workbench/creation/aiRewrite/aiRewrite.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "src/workbench/generationCanvas/nodes/NodeGenerationComposer.tsx",
+      "src/workbench/assets/PromptSuggestionPanel.tsx"
+    ],
+    "rationale": "Removed the lock-dependent host and query-only search path."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "Nomi chooses the editor dependencies, search lifecycle and key ownership. Installed TipTap 3.23.5 supports in-place locking.",
+    "exit_criteria": []
+  },
+  "migration": "Only mounted controls change. Stored prompt strings and references retain their format.",
+  "residual_risks": [
+    "The keyboard fixture exercises view composition without a native OS input method."
+  ]
+}

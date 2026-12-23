@@ -21,7 +21,6 @@ import {
   listMigratableMcpHosts,
   migrateMcpHostsToHttp,
   readMcpMigrationState,
-  restorePreMigrationMcpConfig,
 } from './mcpHostMigration'
 import { HostConfigBusyError } from './hostConfigWrite'
 import { builtinMcpClientConfigPath } from './mcpDetectedClients'
@@ -323,14 +322,14 @@ describe('再试一次只动失败的宿主', () => {
   })
 })
 
-describe('迁移前备份与恢复', () => {
+describe('迁移前备份', () => {
   it('备份是迁移前逐字节原文；之后再写（重装、再迁移）不覆盖它', () => {
     seedAll()
     const original = bytes(cfg('claude'))!
     expect(migrateMcpHostsToHttp(['claude'])[0].ok).toBe(true)
     expect(bytes(`${cfg('claude')}${PREMIGRATE}`)).toEqual(original)
-    // 用户恢复回旧连接、又加了别的服务器、重新连接（.nomi-backup 被换掉），然后第二次同意迁移
-    expect(restorePreMigrationMcpConfig('claude').ok).toBe(true)
+    // 用户拿备份盖回旧连接、又加了别的服务器、重新连接（.nomi-backup 被换掉），然后第二次同意迁移
+    fs.copyFileSync(`${cfg('claude')}${PREMIGRATE}`, cfg('claude'))
     const later = JSON.parse(fs.readFileSync(cfg('claude'), 'utf8'))
     later.mcpServers.later = { command: 'later' }
     fs.writeFileSync(cfg('claude'), JSON.stringify(later, null, 2))
@@ -338,33 +337,6 @@ describe('迁移前备份与恢复', () => {
     expect(fs.readFileSync(cfg('claude'), 'utf8')).toContain('"later"')
     expect(migrateMcpHostsToHttp(['claude'])[0].ok).toBe(true)
     expect(bytes(`${cfg('claude')}${PREMIGRATE}`)).toEqual(original)
-  })
-
-  it('恢复后与迁移前逐字节一致（两个宿主）', () => {
-    seedAll()
-    const originals = new Map<string, Buffer | null>([['claude', bytes(cfg('claude'))], ['cursor', bytes(cfg('cursor'))]])
-    migrateMcpHostsToHttp(['claude', 'cursor'])
-    expect(bytes(cfg('claude'))).not.toEqual(originals.get('claude'))
-    for (const c of ['claude', 'cursor'] as const) {
-      expect(restorePreMigrationMcpConfig(c)).toMatchObject({ ok: true })
-      expect(bytes(cfg(c)), c).toEqual(originals.get(c))
-    }
-  })
-
-  it('恢复也是原子写：换名失败时迁移后的文件原样保留，如实报错', () => {
-    seedAll()
-    migrateMcpHostsToHttp(['claude'])
-    const migrated = bytes(cfg('claude'))
-    vi.spyOn(fs, 'renameSync').mockImplementation(() => { throw EIO() })
-    expect(restorePreMigrationMcpConfig('claude')).toMatchObject({ ok: false, reason: 'write-failed' })
-    expect(bytes(cfg('claude'))).toEqual(migrated)
-  })
-
-  it('没有迁移前备份：报 no-backup，文件不动', () => {
-    seedAll()
-    const before = bytes(cfg('claude'))
-    expect(restorePreMigrationMcpConfig('claude')).toMatchObject({ ok: false, reason: 'no-backup' })
-    expect(bytes(cfg('claude'))).toEqual(before)
   })
 })
 
@@ -628,25 +600,6 @@ describe('复审阻断 2：迁移 / 恢复在宿主热写时的结果', () => {
     vi.restoreAllMocks()
     expect(migrateMcpHostsToHttp(['cursor'])[0]).toMatchObject({ ok: true, kind: 'forwarder', backupPath: `${cfg('cursor')}${PREMIGRATE}` })
     expect(bytes(`${cfg('cursor')}${PREMIGRATE}`)).toEqual(original)
-  })
-
-  it('恢复时宿主在比对之后、换名之前原地写：放弃恢复，宿主写的内容原样保留', () => {
-    seedAll()
-    migrateMcpHostsToHttp(['claude'])
-    const migrated = fs.readFileSync(cfg('claude'), 'utf8')
-    const hostWrote = JSON.stringify({ ...JSON.parse(migrated), hostTouched: true }, null, 2)
-    const realRename = fs.renameSync
-    vi.spyOn(fs, 'renameSync').mockImplementation(((from: fs.PathLike, to: fs.PathLike) => {
-      if (String(to) === cfg('claude') && String(from).includes('.nomi-tmp') && fs.readFileSync(cfg('claude'), 'utf8') === migrated) {
-        const fd = fs.openSync(cfg('claude'), 'r+')
-        fs.ftruncateSync(fd, 0)
-        fs.writeSync(fd, hostWrote, 0, 'utf8')
-        fs.closeSync(fd)
-      }
-      return realRename(from, to)
-    }) as typeof fs.renameSync)
-    expect(restorePreMigrationMcpConfig('claude')).toMatchObject({ ok: false, reason: 'host-changed' })
-    expect(fs.readFileSync(cfg('claude'), 'utf8')).toBe(hostWrote)
   })
 })
 

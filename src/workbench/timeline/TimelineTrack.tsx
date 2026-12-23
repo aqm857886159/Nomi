@@ -8,13 +8,13 @@ import { adoptGenerationNode } from '../adoption/adoptGenerationNode'
 import { reportAdoptionOutcome } from '../adoption/adoptionReceipt'
 import { tryAddAssetFromDragData } from './addAssetToTimeline'
 import { ASSET_LIBRARY_DRAG_MIME } from '../assets/assetLibraryDrag'
-import { clientXToFrame, frameToPixel } from './timelineEdit'
+import { clientXToFrame, frameToPixel } from './kernel/timelineGeometry'
 import { findAppendFrame } from './timelineMath'
 import { buildTimelineDropPreview, type TimelineDropPreview } from './timelineDropFeedback'
 import { decodeTimelineGenerationNodeDragPayload, TIMELINE_GENERATION_NODE_DRAG_MIME } from './timelineDragPayload'
 import TimelineClip from './TimelineClip'
 import { timelineTrackHeightWithLanes } from './timelinePanelBounds'
-import type { TimelineTrack as TimelineTrackData } from './timelineTypes'
+import { savedTrackType, type TimelineTrack as TimelineTrackData } from './timelineTypes'
 import { notify } from '../../ui/notificationPolicy'
 import TimelineTransitionMarker from './TimelineTransitionMarker'
 import TimelineSeamHandle from './TimelineSeamHandle'
@@ -31,17 +31,18 @@ type TimelineTrackProps = {
 
 function TimelineTrack({ track, transitionFeedback = [], variant = 'primary' }: TimelineTrackProps): JSX.Element {
   const { t } = useTranslation()
+  const trackType = savedTrackType(track)
   // 轨道标签列宽度固定（--workbench-timeline-label-width=132px，标尺/播放头都按它对齐），用短的 rail*Label，
   // 别用描述名 *Label（英文 'Image track' 会被这列截成 'Image t…'）。句子里的轨道名仍用 *Label（见下 wrongType）。
   const displayTrackLabel =
-    track.type === 'image'
+    trackType === 'image'
       ? t('timelineEditor.track.railImageLabel')
-      : track.type === 'video'
+      : trackType === 'video'
         ? t('timelineEditor.track.railVideoLabel')
         : t('timelineEditor.track.railAudioLabel')
   const secondary = variant === 'secondary'
   const setTimelineTrackMuted = useWorkbenchStore((state) => state.setTimelineTrackMuted)
-  const trackMuted = track.type !== 'image' && track.clips.length > 0 && track.clips.every((clip) => clip.audio?.muted === true)
+  const trackMuted = trackType !== 'image' && track.clips.length > 0 && track.clips.every((clip) => clip.audio?.muted === true)
   // DOM 顺序按稳定 id、不跟时间顺序走：片段位置本来就是 absolute，而被拖片段正被指针捕获——
   // 时间顺序一变 React 就会挪它的 DOM 节点，浏览器随即丢捕获、手势被当成打断回滚。
   const clipsInDomOrder = React.useMemo(
@@ -56,7 +57,7 @@ function TimelineTrack({ track, transitionFeedback = [], variant = 'primary' }: 
   })
   // 接缝圆钮与转场块同住片段上方这一行。能加转场的轨（图片 / 视频、≥2 段）固定留这一行，
   // 不看当前有没有紧挨的两段——拖动中邻接关系实时在变，行高跟着变整轨（连同下面的轨）就会跳。
-  const canTransition = track.type !== 'audio' && track.clips.length >= 2
+  const canTransition = trackType !== 'audio' && track.clips.length >= 2
   const transitionLaneRows = Math.max(canTransition ? 1 : 0, ...transitionRowsAtBoundary.values())
   const gestureActive = useTimelineGestureActive()
   // 只订阅渲染真正用到的 scale/fps，**不订阅整条 timeline**：播放推进每帧换 timeline 引用，
@@ -136,7 +137,7 @@ function TimelineTrack({ track, transitionFeedback = [], variant = 'primary' }: 
       const result = tryAddAssetFromDragData(event.dataTransfer.getData(ASSET_LIBRARY_DRAG_MIME), {
         fps,
         startFrame: resolveFrame(event.clientX),
-        targetTrackType: track.type,
+        targetTrackType: trackType,
         onFailure: (error) => presentFeedback(error instanceof Error ? error.message : t('timelineEditor.adoption.failedRecovered')),
       })
       if (!result) return false
@@ -154,7 +155,7 @@ function TimelineTrack({ track, transitionFeedback = [], variant = 'primary' }: 
       }
       return true
     },
-    [track.type, resolveFrame, fps, presentFeedback, t],
+    [trackType, resolveFrame, fps, presentFeedback, t],
   )
 
   const handleDrop = React.useCallback(
@@ -202,14 +203,14 @@ function TimelineTrack({ track, transitionFeedback = [], variant = 'primary' }: 
         'items-center border-b-0',
       )}
       data-testid="timeline-track"
-      data-track-type={track.type}
+      data-track-type={trackType}
       data-track-id={track.id}
     >
       <div
         className={cn(
           'workbench-timeline-track__label',
           'sticky left-0 z-[3] flex items-center gap-[5px]',
-            secondary || (track.type === 'image' && track.clips.length === 0) ? 'min-h-[30px]' : 'min-h-[52px]',
+            secondary || (trackType === 'image' && track.clips.length === 0) ? 'min-h-[30px]' : 'min-h-[52px]',
           'min-w-0 pr-3 border-r-0 bg-transparent',
           secondary
             ? 'text-[var(--workbench-muted)] text-micro font-medium'
@@ -220,9 +221,9 @@ function TimelineTrack({ track, transitionFeedback = [], variant = 'primary' }: 
           className={cn(
             'workbench-timeline-track__type-dot',
             'flex-none w-2 h-2 rounded-full shadow-none',
-            track.type === 'image' && 'bg-[var(--workbench-accent)]',
-            track.type === 'video' && 'bg-[var(--workbench-video)]',
-            track.type === 'audio' && 'bg-[var(--workbench-audio)]',
+            trackType === 'image' && 'bg-[var(--workbench-accent)]',
+            trackType === 'video' && 'bg-[var(--workbench-video)]',
+            trackType === 'audio' && 'bg-[var(--workbench-audio)]',
           )}
           aria-hidden="true"
         />
@@ -236,9 +237,9 @@ function TimelineTrack({ track, transitionFeedback = [], variant = 'primary' }: 
         </span>
         {/* 轨道名优先：静音钮与计数都 flex-none 并靠右排（原来两颗都写 ml-auto，
             第二个 ml-auto 才生效、第一个白占一段 auto 空白，名字被挤到只剩 ~29px）。 */}
-        {/* 空轨上没有任何 clip.audio 可写，setTimelineTrackMuted 会原样返回 state ——
+        {/* 空轨上没有任何 clip.audio 可写，点了什么都不会变 ——
             那就是「可点但无效」。明着禁用并说明为什么（设计系统 C1）。 */}
-        {track.type !== 'image' ? (
+        {trackType !== 'image' ? (
           <button
             type="button"
             className="flex-none inline-grid h-5 w-5 place-items-center rounded-[var(--nomi-radius-sm)] text-[var(--workbench-muted)] hover:bg-[var(--workbench-hover)] disabled:cursor-not-allowed disabled:opacity-40"
