@@ -4,6 +4,8 @@
 // 一句按钮文案（§1.5 硬规则 2：一功能一个家）。
 import React from 'react'
 import { useTranslation } from 'react-i18next'
+import { useWorkbenchStore } from '../workbenchStore'
+import type { AssetLibraryUsageContext } from './assetLibraryUsage'
 import type { AssetKind } from './assetTypes'
 import { ASSET_KIND_FILTER_VALUES, FILTER_OPTIONS, type FilterValue } from './assetLibraryPanelFilters'
 import {
@@ -27,13 +29,19 @@ export type AssetLibraryFilters = {
   focusReferenceOnly: () => void
 }
 
-export function useAssetLibraryFilters(): AssetLibraryFilters {
+export function useAssetLibraryFilters(usageContext: AssetLibraryUsageContext): AssetLibraryFilters {
   const { t } = useTranslation()
   const [visibleKinds, setVisibleKinds] = React.useState<Set<AssetKind>>(() => new Set(ASSET_KIND_FILTER_VALUES))
   // 默认全选：加一条筛选轴不能让老用户一打开就发现素材少了。
   const [visibleProvenances, setVisibleProvenances] = React.useState<Set<AssetProvenance>>(
     () => new Set(ASSET_PROVENANCE_VALUES),
   )
+
+  // 「添加配乐」带人来预览页左栏时点名只看声音；之后照常能改筛选。画布那边的素材库不听这个。
+  const onlyKinds = useWorkbenchStore((state) => (usageContext === 'timeline' ? state.previewAssetKinds : null))
+  React.useLayoutEffect(() => {
+    if (onlyKinds) setVisibleKinds(new Set(onlyKinds))
+  }, [onlyKinds])
 
   const selectedKindValues = React.useMemo(
     () => ASSET_KIND_FILTER_VALUES.filter((kind) => visibleKinds.has(kind)),

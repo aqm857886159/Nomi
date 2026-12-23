@@ -6,6 +6,7 @@ import { forgetFailedFilmstrips } from '../../media/useFilmstrip'
 import { selectCanvasNodeById } from '../generationCanvas/store/canvasNodeGenerationIndex'
 import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
+import { declareStoreLifetime } from '../project/storeLifetime'
 import { useWorkbenchStore } from '../workbenchStore'
 import { resolveTimelineClipPlaybackUrl } from './timelinePlaybackUrl'
 import type { TimelineClip } from './timelineTypes'
@@ -17,6 +18,7 @@ export const clipFile = (clip: TimelineClip | null | undefined, node: Generation
 
 /** 时间轴用到的素材里，文件已经不在了的那几个地址。 */
 const useMissing = create<{ urls: ReadonlySet<string> }>(() => ({ urls: new Set() }))
+declareStoreLifetime({ store: 'useMissing', fields: { urls: 'project' }, releaseProject: () => useMissing.setState({ urls: new Set() }) })
 
 export const useMissingFiles = (): ReadonlySet<string> => useMissing((state) => state.urls)
 

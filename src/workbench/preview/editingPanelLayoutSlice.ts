@@ -1,5 +1,6 @@
 import { createLayoutHistory } from '../history/historyMiddleware'
 import type { StateCreator } from 'zustand'
+import type { AssetKind } from '../assets/assetTypes'
 import {
   clampEditingPanelLayout,
   cloneEditingPanelLayout,
@@ -48,8 +49,10 @@ export type EditingPanelLayoutSlice = {
    */
   agentRecallNonce: number
   previewSourceTab: PreviewSourceTab
+  /** 点名只看哪几种素材（「添加配乐」只列声音）；每次点名都是一份新的，素材栏据此重新筛一次。 */
+  previewAssetKinds: readonly AssetKind[] | null
   /** 切 tab；顺带保证左栏是展开的——收起状态下切 tab 等于什么都没发生。 */
-  openPreviewSourceTab: (tab: PreviewSourceTab) => void
+  openPreviewSourceTab: (tab: PreviewSourceTab, kinds?: readonly AssetKind[]) => void
   /**
    * 两侧栏放不下时留哪一栏（resolveEditingStageFrame 的 keep）。默认左栏：2026-11-04 用户拍板「先收属性」——
    * 剪辑页的主活是把镜头拖进成片，属性要选中片段才有内容。会话态、不落盘：它只记「用户刚打开的是哪边」。
@@ -227,6 +230,7 @@ export const createEditingPanelLayoutSlice: StateCreator<
   )),
   editingPanelHistory: createLayoutHistory(),
   previewSourceTab: 'shots',
+  previewAssetKinds: null,
   editingPanelKeep: DEFAULT_KEEP,
 
   keepEditingPanel: (panel) => set((state) => (state.editingPanelKeep === panel ? state : { editingPanelKeep: panel })),
@@ -249,17 +253,18 @@ export const createEditingPanelLayoutSlice: StateCreator<
   })),
 
   // 左栏可能是因为放不下被让成了收起条（意图仍是开着）：切 tab 同时让它成为留下的那栏，才真的看得到。
-  openPreviewSourceTab: (tab) => set((state) => {
+  openPreviewSourceTab: (tab, kinds) => set((state) => {
+    const previewAssetKinds = kinds ?? null
     const asked = { source: true }
     const current = displayEditingPanelLayout(state)
     if (!current.visibility.source) {
       return {
-        previewSourceTab: tab,
+        previewSourceTab: tab, previewAssetKinds,
         ...replaceLayout(state, 'openPreviewSourceTab', { ...current, preset: 'custom', visibility: { ...current.visibility, source: true } }, asked),
       }
     }
     const editingPanelKeep = keepAfterLayoutChange(current.visibility, current.visibility, state.editingPanelKeep, asked)
-    return state.previewSourceTab === tab && editingPanelKeep === state.editingPanelKeep ? state : { previewSourceTab: tab, editingPanelKeep }
+    return state.previewSourceTab === tab && previewAssetKinds === state.previewAssetKinds && editingPanelKeep === state.editingPanelKeep ? state : { previewSourceTab: tab, previewAssetKinds, editingPanelKeep }
   }),
 
   setEditingPanelLayout: (patch, recordUndo = true) => set((state) => {

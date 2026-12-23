@@ -1,7 +1,7 @@
 import type { TimelineClipName } from '../generation/list/storyboardLabels'
 
-/** 名字条里字的估宽（11px）：宁可多估一点，也不让半个镜号被切掉。中日韩一个字 11，空格 3.2，其余 7。 */
-export const textWidth = (text: string) => [...text].reduce((sum, char) => sum + (char.codePointAt(0)! > 0x2e80 ? 11 : /\s/.test(char) ? 3.2 : 7), 0)
+/** 名字条里字的估宽（11px）：宁可多估一点，也不让半个镜号被切掉。中日韩一个字和 W、M 这些宽字母 11，空格 3.2，其余 7。 */
+export const textWidth = (text: string) => [...text].reduce((sum, char) => sum + (char.codePointAt(0)! > 0x2e80 || /[MWmw@%]/.test(char) ? 11 : /\s/.test(char) ? 3.2 : 7), 0)
 /** 时长和名字之间的空：间隔 4，再往里让 4。时长的数字比名字窄一点。 */
 const DURATION_GAP = 8
 const durationWidth = (duration: string) => DURATION_GAP + duration.length * 6.2

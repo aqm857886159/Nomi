@@ -74,6 +74,9 @@ describe('字幕条写什么字', () => {
     expect(shortText('嘘', 20)).toEqual({ text: '嘘', centered: true })
     expect(shortText('Anyone here?', 15)).toEqual({ text: 'A', centered: true })
     expect(shortText('有人吗', 9)).toEqual({ text: '', centered: true })
+    // 真窗口里 10 宽的那条写着「W」，切掉了一条边。
+    expect(shortText('Who is there', 10)).toEqual({ text: '', centered: true })
+    expect(shortText('Who is there', 13)).toEqual({ text: 'W', centered: true })
   })
 
   it('从不写出比框还宽的字', () => {

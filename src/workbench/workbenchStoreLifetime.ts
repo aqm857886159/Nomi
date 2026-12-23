@@ -91,6 +91,7 @@ export const workbenchStoreLifetime = declareStoreLifetime({
     editingPanelHistory: 'project',
     // 「两侧栏放不下时留哪边」：上一个项目里点开的是哪边，与新项目无关。
     editingPanelKeep: 'project',
+    previewAssetKinds: 'project',
   },
   releaseProject: () => {
     const timeline = createDefaultTimeline()
@@ -133,6 +134,7 @@ export const workbenchStoreLifetime = declareStoreLifetime({
       editingPanelLayout: cloneEditingPanelLayout(EDITING_PANEL_DEFAULTS),
       editingPanelHistory: createLayoutHistory(),
       editingPanelKeep: 'source',
+      previewAssetKinds: null,
     })
   },
 })

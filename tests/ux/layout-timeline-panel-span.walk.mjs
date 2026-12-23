@@ -28,10 +28,10 @@ const EXPECTED_SHELL_GUTTER = 8
 
 /**
  * 生产侧真相源是 `timelinePanelBounds.TIMELINE_PANEL_DEFAULT`（由「内边距 + 工具条行 +
- * 标尺行 + 一行画面」派生）。这里写死同一个数当**独立**对账：走查从 UI 读 aria-valuenow，
+ * 标尺行 + 一行图片 + 一行画面」派生）。这里写死同一个数当**独立**对账：走查从 UI 读 aria-valuenow，
  * 两边都错成同一个值的概率远低于抄同一个常量。
  */
-const EXPECTED_DEFAULT_HEIGHT = 175
+const EXPECTED_DEFAULT_HEIGHT = 221
 /** 主窗最小宽（electron/main.ts）之上的一个常规窗口，两态都够宽。 */
 const WINDOW = { width: 1440, height: 920 }
 
@@ -335,8 +335,7 @@ try {
   console.log('[几何证据] 两个都开', JSON.stringify({ section: both.section, canvas: both.canvas, assistant: both.assistant, timeline: both.timelineHost }))
   await screenshotSettled(win, { path: path.join(shotsDir, '03-both-open.png') })
 
-  // ③b 默认高度：刚展开、一次都没拖过，标尺加一行带接缝的画面整行看得见。
-  // 图片和视频两行都有时，第二行要认得出是哪一镜（名字和一半以上的画面露着），剩下的往下滚看得到。
+  // ③b 默认高度：刚展开、一次都没拖过，标尺、图片、画面整行都看得见。转场压在接缝上，不单占一行。
   const resizeHandle = win.locator('.workbench-generation__timeline [role="separator"][aria-orientation="horizontal"]').first()
   await expect(resizeHandle, '时间轴拖把手没渲染').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
   await expect(resizeHandle, `③b 默认展开高度应当是派生值 ${EXPECTED_DEFAULT_HEIGHT}`).toHaveAttribute(
@@ -344,15 +343,15 @@ try {
     String(EXPECTED_DEFAULT_HEIGHT),
     { timeout: DEFAULT_TIMEOUT_MS },
   )
-  for (const [id, height, mustShow] of [['imageTrack', 44 + 20, 44 + 20], ['videoTrack', 84 + 20, 20 + 20 + 22]]) {
+  for (const [id, height] of [['imageTrack', 44], ['videoTrack', 84]]) {
     const row = both.trackRows[id]
     expect(row, `③b ${id} 没渲染`).not.toBeNull()
-    expect(row.h, `③b ${id} 两段相邻片段应保留一行接缝`).toBe(height)
+    expect(row.h, `③b ${id} 的行高`).toBe(height)
     expect(row.top, `③b ${id} 顶部不应被裁剪`).toBeGreaterThanOrEqual(both.tracksViewport.top)
     expect(
       Math.min(row.bottom, both.tracksViewport.bottom) - row.top,
-      `③b ${id} 露出来的不够认出是哪一镜（row=${row.top}..${row.bottom} viewport.bottom=${both.tracksViewport.bottom}）`,
-    ).toBeGreaterThanOrEqual(mustShow)
+      `③b ${id} 没露全（row=${row.top}..${row.bottom} viewport.bottom=${both.tracksViewport.bottom}）`,
+    ).toBeGreaterThanOrEqual(height)
   }
   expect(both.tracksViewport.scrollTop, '③b 默认态不该已经滚动过（一展开就看不到第一行）').toBe(0)
   console.log('[高度证据] 默认展开高度与两行画面', JSON.stringify({ height: both.timelineHost.h, tracksViewport: both.tracksViewport, trackRows: both.trackRows }))

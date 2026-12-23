@@ -53,11 +53,11 @@ export function timelineHeightForRows({ tracks, textClips }: Pick<TimelineState,
 }
 
 /**
- * 生成页展开时的默认高度 = 刚好装下标尺和一行画面，派生而不是拍一个数。
- * 空轨不占行之后默认只剩这一行；多了图片轨、配乐轨就在轨道区里上下滚。
+ * 生成页展开时的默认高度 = 标尺、一行画面，再加一行图片或配乐，派生而不是拍一个数。
+ * 图片排在画面上面：只留一行画面的高，有图片的片子一打开，画面就只露半截。更多的行在轨道区里上下滚。
  */
 export const TIMELINE_PANEL_DEFAULT = TIMELINE_PANEL_MIN + TIMELINE_RULER_HEIGHT + TIMELINE_ROWS_TOP
-  + TIMELINE_ROW_HEIGHT.video + TIMELINE_TRACK_SCROLLBAR_RESERVE
+  + TIMELINE_ROW_HEIGHT.image + TIMELINE_ROW_GAP + TIMELINE_ROW_HEIGHT.video + TIMELINE_TRACK_SCROLLBAR_RESERVE
 
 export function clampTimelinePanelHeight(value: number): number {
   if (!Number.isFinite(value)) return TIMELINE_PANEL_DEFAULT

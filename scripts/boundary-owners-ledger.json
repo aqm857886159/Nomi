@@ -1261,6 +1261,12 @@
   ],
   "retirements": [
     {
+      "contract": "docs/fixes/2026-09-10-dc24-quiet-defaults.root-cause.json",
+      "path": "src/workbench/timeline/TimelineSecondaryAddRow.tsx",
+      "symbol": "TimelineSecondaryAddRow",
+      "reason": "2026-12-23 时间轴照剪映改版：「加配乐、加字幕」那一整行删掉（用户与协调拍板 D-1223-timeline-look-peers），重复的拖放说明没有地方再写。配乐从工具条「更多 → 添加配乐」或预览页左栏「素材」加，拎着配乐过来时那一行才亮出来；字幕从预览画面下面的「添加文字」加。timelineLanes.test.tsx 守着平时没有空行。"
+    },
+    {
       "contract": "docs/fixes/2026-09-05-resident-thread-history-lossy-renarration.root-cause.json",
       "path": "electron/shared/contracts/agentChatContracts.ts",
       "symbol": "ProjectAgentExecutionRequest",

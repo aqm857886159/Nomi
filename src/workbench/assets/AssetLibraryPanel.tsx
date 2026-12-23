@@ -118,7 +118,7 @@ export function AssetLibraryContent({
   const filterMenuRef = React.useRef<HTMLDivElement | null>(null)
   const [previewAsset, setPreviewAsset] = React.useState<AssetRef | null>(null)
   const [sourceFilter, setSourceFilter] = React.useState<AssetLibrarySourceFilter>('all')
-  const filters = useAssetLibraryFilters()
+  const filters = useAssetLibraryFilters(usageContext)
   const [filterOpen, setFilterOpen] = React.useState(false)
   const [query, setQuery] = React.useState('')
   const [selectedIds, setSelectedIds] = React.useState<Set<string>>(() => new Set())

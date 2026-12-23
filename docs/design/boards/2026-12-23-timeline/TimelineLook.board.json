@@ -9,8 +9,8 @@
     "date": "2026-12-23",
     "approver": "用户",
     "quote": "「设计没有问题。但是我没有看你的那个浅色的那个。反正只要你注意就好」；同日「剪辑这边的设计没啥问题；大部分都是你自己去确定好就行」",
-    "canvas": "Claude Design 画布 P7Q5cnHDQAXBJek5EfdZUN，版本 1797964689-7d6d：Main、MainLight、Long、Gestures、Seam、States、StatesLight、Empty、Narrow",
-    "source": "决定台账 D-1223-timeline-look-approved、D-1223-timeline-boards-final、D-1223-timeline-look-answers"
+    "canvas": "Claude Design 画布 P7Q5cnHDQAXBJek5EfdZUN，版本 1797964689-7d6d：Main、MainLight、Long、Gestures、Seam、States、StatesLight、Empty、Narrow。工具条、行底、行距、面板高、空着的行以同日对照 12 家产品后的 NextLong、NextLight 为准，取代 Main、Long 里这几处",
+    "source": "决定台账 D-1223-timeline-look-approved、D-1223-timeline-boards-final、D-1223-timeline-look-answers、D-1223-timeline-look-peers"
   },
   "designIntent": "低头看一眼就答得出：这是哪一镜、多长、哪里有声音、配乐从哪开始。每一笔都说实话——片段多宽就是多长，画面是它那一刻的画面，波形是它真的声音；没有的东西不占位置。",
   "priorArt": [
@@ -162,8 +162,7 @@
         "src/workbench/timeline/TimelineTrack.tsx",
         "src/workbench/timeline/TimelineTextTrack.tsx",
         "src/workbench/timeline/TimelineClip.tsx",
-        "src/workbench/timeline/TimelineClipLayers.tsx",
-        "src/workbench/timeline/TimelineSecondaryAddRow.tsx"
+        "src/workbench/timeline/TimelineClipLayers.tsx"
       ],
       "board": "TimelineLook",
       "element": "rows.list"
@@ -274,7 +273,7 @@
     },
     {
       "censusId": "TL-8",
-      "function": "复制一份、按顺序排好镜头、快捷键表",
+      "function": "创建副本、按顺序排好镜头、快捷键表",
       "before": "工具条上写着字的三颗按钮",
       "after": "toolbar.more",
       "placement": "direct",
@@ -320,9 +319,9 @@
       "stillValid": "算数：轨道头没有锁"
     },
     {
-      "what": "「加配乐、加字幕」那一行留着，不收进菜单",
+      "what": "「加配乐、加字幕」那一行常驻",
       "source": "派工 I-timeline-look 第 1 条（协调 2026-12-23）",
-      "stillValid": "算数：它是加配乐唯一的点击入口"
+      "stillValid": "撤回（协调 2026-12-23）：没有内容的行不出现。配乐从左栏「素材」点一下就接上，生成页走「更多 → 添加配乐」；字幕从画面下面的「添加文字」加"
     },
     {
       "what": "接缝圆钮和转场块单占一行",
@@ -354,7 +353,7 @@
     {
       "id": "rows.list",
       "region": "时间轴 · 轨道区",
-      "label": "有内容的轨一条一行，图片 44、画面 84、配乐 44、字幕 24，行距 6；没拖过高度的人，面板高到每一行都露得出来，最多占半屏",
+      "label": "有内容的轨一条一行，图片 44、画面 84、配乐 44、字幕 24。每行一条很淡的底，从最左（连行头）铺到最右，行间 2，看着是一整块。没拖过高度就贴着内容，拖过照拖的来，最多占半屏",
       "change": "changed",
       "states": [
         "zh-en",
@@ -366,7 +365,7 @@
       "owner": "I-timeline-look（本 PR）",
       "anchor": "未定",
       "assertions": [
-        "走查 timeline-look：每行都露全、不用上下滚，面板高在 300 到半屏之间",
+        "走查 timeline-look：每行都露全、不用上下滚，最后一行下面不空着一截；几行的底同一个颜色、行间 2、铺满",
         "实验室 timeline-01-six-tracks：6 条轨都画出来"
       ]
     },
@@ -390,7 +389,7 @@
     {
       "id": "rows.empty-hidden",
       "region": "时间轴 · 空着的轨",
-      "label": "没有内容的轨不占行；拎着素材进来，只亮出能收它的那一行，写着会放到几秒，拎出去就收回",
+      "label": "没有内容的轨不占行，也没有「加一条」那样的空行；拎着素材进来，只亮出能收它的那一行并滚到看得见，写着会放到几秒，拎出去就收回",
       "change": "changed",
       "states": [
         "empty",
@@ -403,13 +402,14 @@
       "owner": "I-timeline-look（本 PR）",
       "anchor": "未定",
       "assertions": [
-        "走查 timeline-look：空项目里一行都没有；拎着第一镜只亮画面那一行，写「放到 0:00.00」；拎出去那一行没了"
+        "走查 timeline-look：空项目里一行都没有；拎着第一镜只亮画面那一行，写「放到 0:00.00」；拎出去那一行没了",
+        "单测 timelineLanes：拎着配乐进来，配乐行亮出来并滚到看得见"
       ]
     },
     {
       "id": "track.head",
       "region": "时间轴 · 每行左边",
-      "label": "宽 64：类型图标，画面和配乐行多一个静音按钮；没有名字、数量和彩点",
+      "label": "宽 72，和整行同一条底：类型图标，画面和配乐行多一个静音按钮；没有名字、数量和彩点",
       "change": "changed",
       "states": [
         "selected",
@@ -422,7 +422,7 @@
       "owner": "I-timeline-look（本 PR）",
       "anchor": "未定",
       "assertions": [
-        "走查 timeline-look：轨道头宽 64，里面没有字",
+        "走查 timeline-look：轨道头宽 72，里面没有字",
         "点静音，这一行的波形变灰，再点回来"
       ]
     },
@@ -619,7 +619,7 @@
     {
       "id": "toolbar.row",
       "region": "时间轴 · 工具条",
-      "label": "一行 40 高，只有图标：撤销 重做 · 分割 删除 · 重新生成这一镜 …… 吸附 · 缩放 看全片 · 更多。没有组名、外框、百分比；点不了的灰着，停上去说为什么；提示里写的键当时按得动",
+      "label": "一行 40 高，左边改片、右边看片：撤销 重做｜分割 删除｜重新生成这一镜 …… 吸附｜缩放 看全片｜更多。｜是一根在白底上看得出来的细线（ink-30）。没有组名、外框、百分比；点不了的灰着，停上去说为什么；提示里写的键当时按得动",
       "change": "changed",
       "states": [
         "zh-en",
@@ -698,7 +698,7 @@
     {
       "id": "toolbar.more",
       "region": "时间轴 · 工具条最右",
-      "label": "「更多」里三样：复制一份、按顺序排好 N 个镜头、快捷键",
+      "label": "「更多」里四样：创建副本、添加配乐、按顺序排好 N 个镜头、快捷键。「添加配乐」带到预览页左栏「素材」、先只列声音，点一首就接到配乐行",
       "change": "changed",
       "states": [
         "zh-en",
@@ -711,7 +711,7 @@
       "owner": "I-timeline-look（第二次交付）",
       "anchor": "未定",
       "assertions": [
-        "走查 timeline-states：打开就是这三样，能点到"
+        "走查 timeline-states：打开就是这四样；生成页点「添加配乐」，到了预览页左栏「素材」、只列着声音，点一首配乐行就多一段"
       ]
     },
     {
@@ -735,7 +735,7 @@
     {
       "id": "rows.order",
       "region": "时间轴 · 轨道区",
-      "label": "从上到下：字幕、图片、画面、配乐、加一条",
+      "label": "从上到下：字幕、图片、画面、配乐",
       "change": "changed",
       "states": [
         "zh-en",

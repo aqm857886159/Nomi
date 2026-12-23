@@ -177,9 +177,9 @@ export function TimelineToolbar({ run, viewportWidth, onRegenerate, onArrange, o
   const mac = platformModifier(navigator.platform) === '⌘'
 
   return (
-    <div className="workbench-timeline__controls-row flex h-10 min-w-0 items-center gap-0.5 border-b border-nomi-line-soft px-2 [container-type:inline-size]">
+    <div className="workbench-timeline__controls-row flex h-10 min-w-0 items-center gap-0.5 border-b border-nomi-line-soft pl-1 pr-2 [container-type:inline-size]">
       <div
-        className="workbench-timeline__controls flex h-full min-w-0 flex-1 items-center gap-0.5 overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        className="workbench-timeline__controls flex h-full min-w-0 flex-1 items-center gap-0.5 overflow-x-auto overflow-y-hidden px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         role="toolbar"
         aria-label={t('timelineEditor.toolbarLabel')}
         data-timeline-toolbar-row="true"

@@ -55,7 +55,7 @@ const readPanel = (panel) => panel.evaluate((root) => {
       return [clip.dataset.clipId, { ...box(clip), state: clip.dataset.clipState ?? '', chip: chip?.textContent ?? '', bar: progress ? box(progress).width / box(progress.parentElement).width : null, head: head.innerText, headColor: getComputedStyle(head).backgroundColor, warned: Boolean(head.querySelector('.tabler-icon-alert-triangle')), pictured: Boolean(clip.querySelector('[data-clip-layer="picture"] [style*="background-image"]')?.offsetWidth) }]
     })),
     captions: [...root.querySelectorAll('[data-text-clip-id]')].map((line) => ({ id: line.dataset.textClipId, ...box(line), text: line.innerText.trim(), full: line.getAttribute('aria-label') })),
-    gaps: [...root.querySelectorAll('[data-shot-gap]')].map((gap) => ({ shots: gap.dataset.shotGap, ...box(gap), text: gap.innerText, button: gap.querySelector('button')?.innerText ?? '', spill: gap.scrollWidth - gap.clientWidth })),
+    gaps: [...root.querySelectorAll('[data-shot-gap]')].map((gap) => ({ shots: gap.dataset.shotGap, ...box(gap), text: gap.innerText, button: (gap.matches('button') ? gap : gap.querySelector('button'))?.innerText ?? '', spill: gap.scrollWidth - gap.clientWidth })),
   }
 })
 const items = ({ tools }) => tools.map((tool) => tool.item).join(' ')
@@ -86,13 +86,14 @@ try {
   ok('没选中：删除是灰的')
 
   console.log('\n【三种样子】')
-  await until('缺的那一镜：空档里写着哪一镜还没有，框正好占满那段空', now, ({ gaps, clips }) => {
+  await until('缺的那一镜：空档里写着是哪一镜、能点「生成」，框正好占满那段空', now, ({ gaps, clips }) => {
     const [gap] = gaps
     if (gaps.length !== 1 || gap.shots !== '03') return [JSON.stringify(gaps)]
     const from = clips[shotClipId(2)]
     const to = clips[shotClipId(4)]
     return [
-      gap.text.includes(uiTextWith(LOCALE, 'timelineEditor.gap.missing', { count: 1, numbers: '03' })) ? '' : gap.text, !gap.button.startsWith(uiText(LOCALE, 'timelineEditor.gap.generateShort')) ? `钮写的是「${gap.button}」` : '', gap.spill > 1 ? '字溢出来了' : '',
+      // 窄了先丢「还没有」：英文这里只写得下「Shot 03」和「Generate」，整个框就是一颗钮。
+      gap.text.includes('03') ? '' : gap.text, gap.button.includes(uiText(LOCALE, 'timelineEditor.gap.generateShort')) ? '' : `钮写的是「${gap.button}」`, gap.spill > 1 ? '字溢出来了' : '',
       Math.abs(gap.left - from.left - from.width - 1) <= 1 && Math.abs(gap.left + gap.width + 1 - to.left) <= 1 ? '' : `框 ${gap.left}–${gap.left + gap.width}，空 ${from.left + from.width}–${to.left}`,
     ].filter(Boolean)
   })
@@ -136,7 +137,7 @@ try {
   expect(await menu.getByRole('menuitem').allInnerTexts().then((texts) => texts.map((text) => text.split('\n')[0]))).toEqual([
     uiText(LOCALE, 'timelineEditor.context.duplicate'), uiText(LOCALE, 'timelineEditor.toolbar.addMusic'), uiText(LOCALE, 'timelineEditor.toolbar.arrangeShots'), uiText(LOCALE, 'timelineEditor.shortcuts.title'),
   ])
-  ok('四样：复制一份、添加配乐、按顺序排好镜头、快捷键')
+  ok('四样：创建副本、添加配乐、按顺序排好镜头、快捷键')
   await snapTo(win, '22-more')
   await win.keyboard.press('Escape')
 
@@ -178,8 +179,14 @@ try {
   await clickOrFail(lower.locator('[data-toolbar-item="more"]'), '生成页点「更多」')
   await clickOrFail(win.getByRole('menuitem', { name: uiText(LOCALE, 'timelineEditor.toolbar.addMusic') }), '更多 → 添加配乐')
   await expect(win.locator('.workbench-preview-source [role="tab"]').nth(1), '添加配乐：带到预览页左栏「素材」').toHaveAttribute('aria-selected', 'true')
-  ok('生成页也加得了配乐：更多 → 添加配乐，带到预览页左栏「素材」')
+  const songs = win.locator('.workbench-preview-source [role="button"][aria-label]')
+  await until('生成页也加得了配乐：更多 → 添加配乐，带到预览页左栏「素材」，先只列声音', () => songs.evaluateAll((cells) => cells.map((cell) => cell.getAttribute('aria-label'))), (names) => (names.length ? names.filter((name) => !name.endsWith('.mp3')) : ['一样都没列']))
   await snapTo(win, '26-add-music')
+  const music = panel.locator('[data-track-type="audio"] [data-testid="timeline-clip"]')
+  const before = await music.count()
+  await clickOrFail(songs.first(), '点一首')
+  await expect(music, '点一首，配乐行就多一段').toHaveCount(before + 1)
+  ok('点一首，配乐行就多一段')
   await switchWorkspace(win, 'generation', '回生成页')
   await clickOrFail(lower.locator('[data-timeline-collapse]'), '点一下收起')
   await expectVisible(win.locator('[data-timeline-strip]').first(), '收起后剩一颗能再打开的小条')

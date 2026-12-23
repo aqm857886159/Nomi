@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { useWorkbenchStore } from '../workbenchStore'
 import { TooltipProvider } from '../../design/tooltip'
 import { cn } from '../../utils/cn'
+import type { AssetKind } from '../assets/assetTypes'
 import { clipSource } from './clipSource'
 import { computeTimelineDuration } from './timelineMath'
 import TimelineTrack from './TimelineTrack'
@@ -130,11 +131,12 @@ export default function TimelinePanel({ density = 'compact', regionLabel, showTe
   }, [presentFeedback, t])
 
   /** 配乐和别的素材都从预览页左栏「素材」里点进来；在生成页点，就先过去。 */
-  const openAssets = React.useCallback(() => {
+  const openAssets = React.useCallback((kinds?: readonly AssetKind[]) => {
     const { openPreviewSourceTab, setWorkspaceMode } = useWorkbenchStore.getState()
-    openPreviewSourceTab('assets')
+    openPreviewSourceTab('assets', kinds)
     setWorkspaceMode('preview')
   }, [])
+  const openMusic = React.useCallback(() => openAssets(['audio']), [openAssets])
 
   const durationFrame = computeTimelineDuration(timeline)
   const transitionFeedbackByTrack = React.useMemo(
@@ -326,7 +328,7 @@ export default function TimelinePanel({ density = 'compact', regionLabel, showTe
         viewportWidth={contentViewportWidth}
         onRegenerate={handleRegenerate}
         onArrange={handleArrange}
-        onAddMusic={openAssets}
+        onAddMusic={openMusic}
         onOpenShortcuts={() => setShortcutsOpen(true)}
         onCollapse={onCollapse}
       />

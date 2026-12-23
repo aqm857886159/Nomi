@@ -35,7 +35,7 @@ export const zhTimelineEditor = {
   empty: { title: '还没有生成好的镜头', dragOwn: '自己的视频、图片、音乐也可以直接拖进来', dragFromLeft: '也可以从左边拖进来' },
   snapToggle: '吸附',
   context: {
-    split: '在播放头处分割', duplicate: '复制一份', delete: '删除', rippleDelete: '涟漪删除', deleteLeft: '删除播放头左侧', deleteRight: '删除播放头右侧', mute: '静音', unmute: '取消静音', editText: '改文字', alignToShot: '对齐到所在镜头', changeTransition: '换转场…', applyTransitionAll: '套用到所有接缝', removeTransition: '删除转场', addFromAssets: '从素材库添加…', alignToShotMissing: '这条字幕下面没有画面，先把它拖到某一镜上', applyTransitionAllNone: '没有别的接缝放得下这个转场',
+    split: '在播放头处分割', duplicate: '创建副本', delete: '删除', rippleDelete: '涟漪删除', deleteLeft: '删除播放头左侧', deleteRight: '删除播放头右侧', mute: '静音', unmute: '取消静音', editText: '改文字', alignToShot: '对齐到所在镜头', changeTransition: '换转场…', applyTransitionAll: '套用到所有接缝', removeTransition: '删除转场', addFromAssets: '从素材库添加…', alignToShotMissing: '这条字幕下面没有画面，先把它拖到某一镜上', applyTransitionAllNone: '没有别的接缝放得下这个转场',
   },
   shortcuts: { title: '快捷键', toggleSnap: '切换吸附', toggleAssistant: '收起 / 展开 Nomi', zoom: '缩小 / 放大 / 看全片', splitKey: 'S', duplicateKey: '⌘D', deleteKey: '⌫', rippleKey: '⇧⌫', leftKey: 'Q', rightKey: 'W', undoKey: '⌘Z', redoKey: '⇧⌘Z', snapKey: 'N', assistantKey: '⌘\\', zoomKey: '− / ＋ / 0' },
   ruler: '时间刻度',

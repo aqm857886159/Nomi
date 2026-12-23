@@ -43,7 +43,7 @@ const readPanel = (panel) => panel.evaluate((root) => {
     clips: [...root.querySelectorAll('[data-testid="timeline-clip"]')].map((clip) => {
       const layer = (name) => { const element = clip.querySelector(`[data-clip-layer="${name}"]`); return element && { height: element.getBoundingClientRect().height, muted: element.dataset.muted, wave: element.dataset.wave } }
       const head = clip.querySelector('[data-clip-layer="head"]')
-      const words = [...head.querySelectorAll(':scope > span > span')].map((span) => span.textContent)
+      const words = [...head.querySelectorAll(':scope > .sticky')].map((part) => part.textContent).filter(Boolean)
       const name = head.querySelector(':scope > span > span')
       return {
         id: clip.dataset.clipId, type: clip.dataset.clipType, ...box(clip), mode: head.dataset.clipNameMode, words,
@@ -109,14 +109,15 @@ function brokenClips({ view, clips, captions, seams }) {
       if (clip.spill > 1) say('名字条里的字溢出来了')
       const text = clip.words.join(' ')
       const number = /^shot-(\d\d)$/.exec(clip.id)?.[1]
-      if (!number && clip.mode === 'number') say('没有镜号却写了数字')
+      // 不是分镜里的段没有镜号，最窄时露名字头一个字（可以带省略号），不写数字、不切半个字。
+      if (!number && clip.mode === 'number' && (!/^\D…?$/u.test(text) || clip.cut)) say('没有镜号，该只露名字头一个字')
       if (clip.mode === 'none' && text) say('该不写字')
-      if (clip.mode === 'number' && text !== number) say('该只写两位数字')
+      if (number && clip.mode === 'number' && text !== number) say('该只写两位数字')
       if (number && ['full', 'name', 'shot'].includes(clip.mode) && !text.includes(shotWord(Number(number)))) say('镜号不完整')
       if (clip.mode === 'full' && !text.includes(seconds(own.length))) say(`没写时长 ${seconds(own.length)}`)
       if (['name', 'number', 'none'].includes(clip.mode) && /\d:\d\d\.\d\d/.test(text)) say('这么窄不该写时长')
       if (seen >= 151 && clip.mode !== 'full') say('够宽却没写全')
-      if (seen < 16 && text) say('比 17 窄还写字')
+      if (number && seen < 16 && text) say('比 17 窄还写字')
       if (number && seen >= 18 && !text) say('写得下镜号却没写')
     })
   }
