@@ -266,7 +266,8 @@ export function patchAgentStoryboardDesign(data: Record<string, unknown>): ({ st
     const otherChangedSet = new Set<string>()
     const otherChangedValues: Record<string, unknown> = {}
     const overwrittenSet = new Set<string>()
-    const checkedLiveSubjects = new Set<string>()
+    const targetFieldsByShot = new Map<string, Set<string>>()
+    const parsedEntries: Array<{ index: number; shotId: string; patch: Record<string, unknown>; references?: Record<string, Array<{ url: string }>> }> = []
     for (const [index, rawEntry] of data.patches.entries()) {
       const entry = rawEntry && typeof rawEntry === 'object' && !Array.isArray(rawEntry) ? rawEntry as Record<string, unknown> : null
       const shotId = typeof entry?.shotId === 'string' && entry.shotId.trim() ? entry.shotId.trim() : ''
@@ -274,19 +275,44 @@ export function patchAgentStoryboardDesign(data: Record<string, unknown>): ({ st
       const patch = entry?.patch && typeof entry.patch === 'object' && !Array.isArray(entry.patch) ? entry.patch as Record<string, unknown> : null
       if (!patch) throw new Error('Invalid generation patch')
       const references = entry?.references as Record<string, Array<{ url: string }>> | undefined
+      parsedEntries.push({ index, shotId, patch, references })
+      const liveSubject = findSubject(design.plan, shotId)
+      if (liveSubject) {
+        const fields = targetFieldsByShot.get(shotId) ?? new Set<string>()
+        for (const field of storyboardPatchTargetFields(patch, liveSubject as unknown as Readonly<Record<string, unknown>>, Boolean(references))) {
+          fields.add(field)
+        }
+        targetFieldsByShot.set(shotId, fields)
+      }
+    }
+    const checkedLiveSubjects = new Set<string>()
+    for (const { index, shotId, patch, references } of parsedEntries) {
       const liveSubject = findSubject(design.plan, shotId)
       if (liveSubject && !checkedLiveSubjects.has(shotId)) {
         checkedLiveSubjects.add(shotId)
-        const admission = checkSeenForEntry(liveSubject, shotId, patch, Boolean(references))
-        if (!admission.ok) {
-          failures.push({ index, kind: 'stale-field', shotId: admission.stale.shotId, changedFields: admission.stale.changedFields, current: admission.stale.current, message: admission.stale.message })
+        const liveRecord = liveSubject as unknown as Readonly<Record<string, unknown>>
+        const key = storyboardSubjectSeenKey(sessionId, projectId, documentId, designId, shotId)
+        const baseline = storyboardSeenBaselines.getBaseline(key)
+        const currentDigests = storyboardSubjectFieldDigests(liveRecord)
+        const unionTargetFields = Array.from(targetFieldsByShot.get(shotId) ?? [])
+        const verdict = judgeSeenWriteAdmission({ baseline, currentDigests, targetFields: unionTargetFields })
+        if (!verdict.ok) {
+          storyboardSeenBaselines.recordSeen(key, { digests: currentDigests, truncated: false })
+          failures.push({
+            index,
+            kind: 'stale-field',
+            shotId,
+            changedFields: [...verdict.changedFields],
+            current: structuredClone(liveSubject),
+            message: formatTargetChangedNotice(verdict.changedFields),
+          })
           continue
         }
-        for (const field of admission.otherChangedFields) {
+        for (const field of verdict.otherChangedFields) {
           otherChangedSet.add(field)
-          otherChangedValues[field] = admission.otherChangedValues[field]
+          otherChangedValues[field] = liveRecord[field]
         }
-        for (const field of admission.overwrittenFields) overwrittenSet.add(field)
+        for (const field of verdict.overwrittenFields) overwrittenSet.add(field)
       }
       const step = applyOneStoryboardPatch(workingPlan, shotId, patch, references)
       if (!step.ok) {
@@ -301,13 +327,15 @@ export function patchAgentStoryboardDesign(data: Record<string, unknown>): ({ st
       shotIds.push(shotId)
     }
     if (failures.length > 0) return { status: 'batch-failed', failures }
-    if (!store.setStoryboardPlan(workingPlan, documentId, designId, true)) {
+    const saved = store.setStoryboardPlan(workingPlan, documentId, designId, true)
+    if (!saved) {
       const rejected = explainRejection(workingPlan)
       if (rejected) return rejected
       throw new Error('storyboard_design_save_rejected')
     }
+    const savedPlan = saved.plan as StoryboardPlan
     for (const id of new Set(shotIds)) {
-      const savedSubject = findSubject(workingPlan, id)
+      const savedSubject = findSubject(savedPlan, id)
       if (savedSubject) {
         storyboardSeenBaselines.recordWrite(
           storyboardSubjectSeenKey(sessionId, projectId, documentId, designId, id),
@@ -332,12 +360,13 @@ export function patchAgentStoryboardDesign(data: Record<string, unknown>): ({ st
   }
   const step = applyOneStoryboardPatch(design.plan, shotId, patch, references)
   if (!step.ok) return step.reply
-  if (!store.setStoryboardPlan(step.next, documentId, designId, true)) {
+  const saved = store.setStoryboardPlan(step.next, documentId, designId, true)
+  if (!saved) {
     const rejected = explainRejection(step.next)
     if (rejected) return rejected
     throw new Error('storyboard_design_save_rejected')
   }
-  const savedSubject = findSubject(step.next, shotId)
+  const savedSubject = findSubject(saved.plan as StoryboardPlan, shotId)
   if (savedSubject) {
     storyboardSeenBaselines.recordWrite(
       storyboardSubjectSeenKey(sessionId, projectId, documentId, designId, shotId),
@@ -368,14 +397,16 @@ export function extendAgentStoryboardDesign(data: Record<string, unknown>): { st
   const design = findDocumentDesign(documentId, designId)
   if (!design) throw new Error('storyboard_design_missing')
   const { plan, added } = appendStoryboardSubjects(design.plan, subjects, { assignIds: true })
-  if (!store.setStoryboardPlan(plan, documentId, designId, true)) {
+  const saved = store.setStoryboardPlan(plan, documentId, designId, true)
+  if (!saved) {
     const rejected = explainRejection(plan)
     if (rejected) return rejected
     throw new Error('storyboard_design_save_rejected')
   }
+  const savedPlan = saved.plan as StoryboardPlan
   const sessionId = seenSessionOf(data)
   for (const item of added) {
-    const savedSubject = findSubject(plan, item.id)
+    const savedSubject = findSubject(savedPlan, item.id)
     if (savedSubject) {
       storyboardSeenBaselines.recordWrite(
         storyboardSubjectSeenKey(sessionId, data.projectId as string, documentId, designId, item.id),

@@ -418,4 +418,75 @@ describe('创作者刚改好的一镜，Agent 不会按旧印象盖回去（先�
     expect((reply as { notice?: string }).notice).toContain('提示词')
     expect(designs()[0]!.plan.shots[0]!.prompt).toBe('外部 MCP 改写')
   })
+
+  it('P1-2 回归：setStoryboardPlan 归一化返回 saved.plan 后，基线取 saved.plan，下一轮改同一格不自拦', () => {
+    upsert('op-reconcile', {
+      title: 'Reconcile',
+      anchors: [],
+      shots: [{ index: 1, shotId: 'shot-1', shotKind: 'video', durationSec: 4, anchorIds: [], prompt: '起始' }],
+    })
+    const originalSetter = useWorkbenchStore.getState().setStoryboardPlan
+    useWorkbenchStore.setState({
+      setStoryboardPlan: (nextPlan, docId, designId, skipHistory, initiator) => {
+        const reconciled = structuredClone(nextPlan) as StoryboardPlan
+        // 模拟 reconcilePlanShotDurations 在保存时改写了 durationSec（例如 10 → 6）
+        reconciled.shots[0]!.durationSec = 6
+        return originalSetter(reconciled, docId, designId, skipHistory, initiator)
+      },
+    })
+    try {
+      expect(patchAgentStoryboardDesign({
+        projectId: 'p',
+        documentId: 'doc',
+        designId: 'op-reconcile',
+        shotId: 'shot-1',
+        patch: { prompt: '一改', parameters: { duration: 10 } },
+      })).toEqual({ status: 'saved', shotId: 'shot-1' })
+      expect(designs()[0]!.plan.shots[0]!.durationSec).toBe(6)
+
+      // 下一轮改同一格 durationSec：若基线错记了归一化前的 10，这里会被误判成 stale-field 自拦
+      expect(patchAgentStoryboardDesign({
+        projectId: 'p',
+        documentId: 'doc',
+        designId: 'op-reconcile',
+        shotId: 'shot-1',
+        patch: { parameters: { duration: 8 } },
+      })).toEqual({ status: 'saved', shotId: 'shot-1' })
+    } finally {
+      useWorkbenchStore.setState({ setStoryboardPlan: originalSetter })
+    }
+  })
+
+  it('P1-3 回归：批量 patch 含重复 shotId 且第二条改到被手改的字段时，整批拒写、零部分落盘', () => {
+    upsert('op-dup-batch', {
+      title: 'DupBatch',
+      anchors: [],
+      shots: [{ index: 1, shotId: 'shot-1', shotKind: 'video', durationSec: 4, anchorIds: [], prompt: '原提示词' }],
+    })
+    const hand = structuredClone(designs()[0]!.plan) as StoryboardPlan
+    hand.shots[0]!.durationSec = 9
+    useWorkbenchStore.getState().setStoryboardPlan(hand, 'doc', 'op-dup-batch')
+
+    const reply = patchAgentStoryboardDesign({
+      projectId: 'p',
+      documentId: 'doc',
+      designId: 'op-dup-batch',
+      patches: [
+        { shotId: 'shot-1', patch: { prompt: '不该落盘的提示词' } },
+        { shotId: 'shot-1', patch: { parameters: { duration: 5 } } },
+      ],
+    })
+    expect(reply).toMatchObject({
+      status: 'batch-failed',
+      failures: [
+        expect.objectContaining({
+          kind: 'stale-field',
+          shotId: 'shot-1',
+          changedFields: ['durationSec'],
+        }),
+      ],
+    })
+    expect(designs()[0]!.plan.shots[0]!.prompt).toBe('原提示词')
+    expect(designs()[0]!.plan.shots[0]!.durationSec).toBe(9)
+  })
 })

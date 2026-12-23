@@ -332,3 +332,40 @@ for (const lang of LANGS) {
     }
   })
 }
+
+describe('P1-1 regression: single-shot create shares lease.sessionId with patch', () => {
+  it('single-shot create → creator hand-edits prompt → next patch under same lease.sessionId refuses stale write and preserves hand edit', async () => {
+    const operations = createInMemoryGenerationOperationStore()
+    const handler = createGenerationPlanningHandler(withFixedCatalog({ registry, operations, requestRenderer: renderer, now: () => '2026-10-05T00:00:00.000Z' }))
+    const target: StoryboardRequestTarget = {
+      projectId: 'project-1', sourceDocumentId: 'doc', sourceDocumentRevision: 1,
+      sourceDocumentContentHash: 'hash', targetKind: 'storyboard', requestId: 'single-1', plans: [],
+    }
+    const created = await handler({
+      capability: 'create',
+      lease,
+      origin: { host: 'mcp', sourceDocument: { documentId: 'doc', revision: 1, contentHash: 'hash' } },
+      storyboardTarget: target,
+      params: {
+        prompt: '清晨海边',
+        taskKind: 'text_to_image',
+        providerId: 'apimart',
+        modelId: 'gpt-image-2',
+        mode: 'text-to-image',
+      },
+    }) as { operation: { operationId: string } }
+    const designId = created.operation.operationId
+    const shotId = planOf(designId).shots[0]!.shotId!
+    const hand = structuredClone(planOf(designId))
+    hand.shots[0]!.prompt = '创作者手写：黄昏暴雨'
+    useWorkbenchStore.getState().setStoryboardPlan(hand, 'doc', designId)
+
+    await expect(handler({
+      capability: 'plan',
+      lease,
+      storyboardTarget: { ...target, requestId: 'single-2', plans: [{ id: designId, title: planOf(designId).title }] },
+      params: { operationId: designId, shotId, patch: { prompt: '清晨海边再亮一点' } },
+    })).rejects.toThrow(/创作者手写：黄昏暴雨/)
+    expect(planOf(designId).shots[0]!.prompt).toBe('创作者手写：黄昏暴雨')
+  })
+})

@@ -49,11 +49,16 @@ function nodeBodyText(node: LiveTextNode): string {
   return paragraphs.map((p) => (p.content ?? []).map((c) => c.text ?? "").join("")).join("\n");
 }
 
-async function createHarness(initialNodes: LiveTextNode[], selectedNodeIds: string[] = []) {
+async function createHarness(
+  initialNodes: LiveTextNode[],
+  selectedNodeIds: string[] = [],
+  options?: { dropReadAfterCount?: number },
+) {
   const projectRoot = mkdtempSync(path.join(tmpdir(), "nomi-seen-lane-"));
   mkdirSync(path.join(projectRoot, ".nomi"), { recursive: true });
   const nodes = new Map(initialNodes.map((node) => [node.id, structuredClone(node)]));
   let selected = [...selectedNodeIds];
+  let readCalls = 0;
 
   const binding = {
     projectId: "proj-seen",
@@ -168,7 +173,15 @@ async function createHarness(initialNodes: LiveTextNode[], selectedNodeIds: stri
   };
 
   const executor = createMainCapabilityExecutorRegistry({
-    resolveCanvasReadPort: async () => ({ read: async () => projectCanvasRead(readSnapshot()) }),
+    resolveCanvasReadPort: async () => ({
+      read: async () => {
+        readCalls += 1;
+        if (options?.dropReadAfterCount !== undefined && readCalls > options.dropReadAfterCount) {
+          throw new Error("simulated post-write read miss");
+        }
+        return projectCanvasRead(readSnapshot());
+      },
+    }),
     resolveCanvasWritePort: async () => canvasWritePort,
   });
   const surface = {
@@ -411,6 +424,60 @@ describe("画布 write_node_text 已见基线保护（端到端 lane 路径）",
         },
       });
       expect(h.bodyOf("win-1")).toBe("审批期间用户抢先改了");
+    } finally {
+      h.cleanup();
+    }
+  });
+
+  it("P1-4a 回归：append 写后 liveAfter 读取失败时，不拿 append 片段顶替完整正文基线", async () => {
+    // 第 1 次读 = look_at_canvas，第 2 次读 = prepare live check；第 3 次（写后读回）模拟失败
+    const h = await createHarness(
+      [makeTextNode("app-1", "第一段正文", "追加节点")],
+      [],
+      { dropReadAfterCount: 2 },
+    );
+    try {
+      await h.lookAtCanvas();
+      const first = await h.writeNodeText("app-w1", { nodeId: "app-1", text: "第二段追加", mode: "append" });
+      expect(first.ok).toBe(true);
+      expect(h.bodyOf("app-1")).toBe("第一段正文\n第二段追加");
+
+      // 若误把 "第二段追加" 记成全文，这里拿 live="第一段正文\n第二段追加" 与旧基线比对会出错；
+      // 模拟一次外部把正文改成只有 "第二段追加"：若基线被错误覆盖为 "第二段追加"，这次 replace 会误放行！
+      h.handEdit("app-1", "第二段追加");
+      const second = await h.writeNodeText("app-w2", { nodeId: "app-1", text: "不该误放行", mode: "replace" });
+      // 在 dropReadAfterCount=2 下 prepare 的 live check 返回 null，但 execute 时仍携带原基线（"第一段正文"），
+      // canvasWriteTarget 必须用原基线拒写并保住 "第二段追加"！
+      expect(second).toMatchObject({
+        ok: false,
+        failure: { code: "capability_target_stale" },
+      });
+      expect(h.bodyOf("app-1")).toBe("第二段追加");
+    } finally {
+      h.cleanup();
+    }
+  });
+
+  it("P1-4b + P2 回归：超过 4000 字节点在 append 后仍保持 truncated=true，且拒写文案不谎称 Full current text", async () => {
+    const over4000 = `HEAD_${"长".repeat(4200)}_TAIL_4200`;
+    const h = await createHarness([makeTextNode("big-1", over4000, "超长节点")], []);
+    try {
+      await h.lookAtCanvas();
+      const appended = await h.writeNodeText("big-a1", { nodeId: "big-1", text: "尾部补充", mode: "append" });
+      expect(appended.ok).toBe(true);
+      expect(h.bodyOf("big-1")).toBe(`${over4000}\n尾部补充`);
+
+      let refused: unknown;
+      try {
+        await h.writeNodeText("big-r1", { nodeId: "big-1", text: "盲目覆盖", mode: "replace" });
+      } catch (error) {
+        refused = error;
+      }
+      expect(refused).toBeInstanceOf(LaneDomainFailure);
+      const message = (refused as LaneDomainFailure).message;
+      expect(message).toContain("exceeds the read limit");
+      expect(message).not.toContain("Full current text");
+      expect(h.bodyOf("big-1")).toBe(`${over4000}\n尾部补充`);
     } finally {
       h.cleanup();
     }

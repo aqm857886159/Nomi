@@ -196,10 +196,14 @@ export function createDesktopLaneTools(input: {
       truncated: live.truncated,
     })
     const message = reason === 'truncated_not_seen_in_full'
-      ? `This text node (${nodeId}) was previously shown truncated, not in full, so nothing was changed. Full current text:\n${live.text}`
+      ? (live.truncated
+          ? `This text node (${nodeId}) exceeds the read limit (showing first ${live.text.length} chars, truncated), so nothing was changed. Truncated current text:\n${live.text}`
+          : `This text node (${nodeId}) was previously shown truncated, not in full, so nothing was changed. Full current text:\n${live.text}`)
       : `The creator edited this text node (${nodeId}) since you last saw it, so nothing was changed. Current text:\n${live.text}`
     const nextAction = reason === 'truncated_not_seen_in_full'
-      ? 'Revise your replacement against the full current text above so nothing is lost, then call write_node_text again.'
+      ? (live.truncated
+          ? 'Do not blindly replace a node longer than the read limit; use mode="append" or ask the creator to trim or edit it directly.'
+          : 'Revise your replacement against the full current text above so nothing is lost, then call write_node_text again.')
       : 'Adapt your edit to keep the creator\'s changes, then call write_node_text again.'
     throw new LaneDomainFailure({ code: 'capability_target_stale', message, nextAction })
   }
@@ -252,8 +256,17 @@ export function createDesktopLaneTools(input: {
         }
         if (decision.ok && writeInput.operation === 'set_node_text') {
           const liveAfter = await readLiveTextNode(writeInput.nodeId, `seen-after-${randomUUID()}`, context.signal)
-          const postText = liveAfter ? liveAfter.text : writeInput.text
-          seenBaselines.recordWrite(canvasTextSeenKey(writeInput.nodeId), canvasTextFieldDigests(postText))
+          const key = canvasTextSeenKey(writeInput.nodeId)
+          if (liveAfter) {
+            if (liveAfter.truncated) {
+              // 超过 4000 字上限的节点连读回都是截断的：绝不标记成全文已见。
+              seenBaselines.recordSeen(key, { digests: canvasTextFieldDigests(liveAfter.text), truncated: true })
+            } else {
+              seenBaselines.recordWrite(key, canvasTextFieldDigests(liveAfter.text))
+            }
+          } else if ((writeInput.mode ?? 'replace') === 'replace') {
+            seenBaselines.recordWrite(key, canvasTextFieldDigests(writeInput.text))
+          }
         }
         return resultOf(decision, 'canvas write') as CanvasWriteResult
       },

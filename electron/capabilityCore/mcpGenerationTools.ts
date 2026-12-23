@@ -252,6 +252,7 @@ async function createSingleShotDraftOperation(
     operation.operationId,
     [{ shotId: normalizedSingle.candidateId, candidate: normalizedSingle, storyboard: params.storyboard as GenerationOperationDraftShot["storyboard"] }],
     input.storyboardTarget,
+    lease.sessionId,
   );
   return buildCreatedDraftReceipt({
     operation,

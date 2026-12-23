@@ -95,11 +95,19 @@ export function judgeSeenWriteAdmission(input: SeenWriteAdmissionInput): SeenWri
     });
   }
 
-  if (baseline.truncated === true && mode === "replace") {
+  if (baseline.truncated === true) {
+    if (mode === "replace") {
+      return Object.freeze({
+        ok: false as const,
+        reason: "truncated_not_seen_in_full" as const,
+        changedFields: Object.freeze(uniqueTargets),
+      });
+    }
+    // 截断基线与全文正文不是同一份投影，哈希不可直接对比；append 不丢尾部，直接放行。
     return Object.freeze({
-      ok: false as const,
-      reason: "truncated_not_seen_in_full" as const,
-      changedFields: Object.freeze(uniqueTargets),
+      ok: true as const,
+      otherChangedFields: Object.freeze([]),
+      overwrittenFields: Object.freeze([]),
     });
   }
 
