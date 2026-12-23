@@ -187,6 +187,15 @@
 - **归谁**：时间轴怎么变归内核，对模型说什么归回执，各一处。换不了现成方案的原因没变：`timeline-ts` 没有「跟着镜头走的字幕」，也没有要的和落的比对。2027-01-19 复查时一起看。
 - **为什么不算再加特例**：散在各条规矩里的手写句子删了，换成一处比对，没有按题目或模型加分支。
 
+### 14. 填错一格时，说明给的是别的操作的可填值（2026-12-23 补，登记 `lane-tool-input-boundary`）
+
+| 现象 | 原因 | 收法 |
+|---|---|---|
+| Agent 删字幕写成 `text` 加 `remove`，收到「只能填 set」。`set` 是转场的，照着改还是错 | 一格参数有好几种填法时，说明从排在最前面的那一种里抄可填值，不看模型写的是哪一种 | 顺着模型写的内容往下找：前面的固定词对得上的几种才算，几种都有这一格就并在一起；一种都对不上，列出全部 |
+
+- **哪步本该拦住**：测试。原来 25 种错写都是 `draft_shots` 的，它的参数没有「几种填法选一种」，这个形状没测过。现在 `laneToolInputBoundary.test.ts` 有四条走 `edit_timeline` 的用例，换回旧做法四条都红。
+- **为什么不算再加特例**：没有按工具名或操作名加分支；原来另有一段专门找固定词的代码，由同一次查找代替，删掉了，这个文件少 5 行。
+
 ## 特征测试清单
 
 - 新增：`src/workbench/timeline/timelineManualAgentParity.test.tsx`（动手前 20 条里 17 红 3 绿，现在 24 条全绿）、`kernel/timelineSavedForm.test.ts`（存盘读写、老项目、绕不过内核）、`kernel/timelineReading.test.ts`、`clipSource.test.ts`、`agent/timelineHostOnlyOperations.test.ts`、`src/workbench/preview/inspector/PreviewInspector.sliders.test.tsx`。

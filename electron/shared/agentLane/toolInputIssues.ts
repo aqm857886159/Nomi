@@ -38,6 +38,8 @@ type JsonSchemaNode = Readonly<{
   anyOf?: readonly JsonSchemaNode[];
   oneOf?: readonly JsonSchemaNode[];
   allOf?: readonly JsonSchemaNode[];
+  enum?: readonly unknown[];
+  const?: unknown;
 }>;
 
 // ── 近似键 ────────────────────────────────────────────────────────────────
@@ -128,34 +130,47 @@ function schemaBranches(node: JsonSchemaNode): JsonSchemaNode[] {
   return [node, ...(node.anyOf ?? []), ...(node.oneOf ?? []), ...(node.allOf ?? [])];
 }
 
-/** 沿实例路径走模型可见的 JSON Schema，拿到那一层的对象 schema。 */
-function schemaNodeAt(schema: unknown, segments: readonly (string | number)[]): JsonSchemaNode | undefined {
+const fixedValues = ({ enum: values, const: only }: JsonSchemaNode): readonly unknown[] => values ?? (only === undefined ? [] : [only]);
+
+/** 几种填法里模型写的是哪一种：排在 `segment` 前面的固定词要对得上。一种都对不上，就都算。 */
+function writtenBranches(node: JsonSchemaNode, value: unknown, segment?: string): JsonSchemaNode[] {
+  const branches = schemaBranches(node).filter((branch) => segment === undefined || fieldOf(branch, segment));
+  const written = branches.filter((branch) => {
+    const keys = Object.keys(branch.properties ?? {});
+    return keys.slice(0, segment !== undefined && keys.includes(segment) ? keys.indexOf(segment) : undefined).every((key) => {
+      const fixed = fixedValues(branch.properties![key]!);
+      const got = valueAt(value, [key]);
+      return got === undefined || fixed.length === 0 || fixed.includes(got);
+    });
+  });
+  return written.some((branch) => branch !== node) ? written : branches;
+}
+
+function fieldOf(branch: JsonSchemaNode, segment: string): JsonSchemaNode | undefined {
+  if (branch.properties && Object.prototype.hasOwnProperty.call(branch.properties, segment)) return branch.properties[segment];
+  if (/^\d+$/.test(segment) && branch.items && typeof branch.items === "object" && !Array.isArray(branch.items)) return branch.items as JsonSchemaNode;
+  return branch.additionalProperties && typeof branch.additionalProperties === "object" ? branch.additionalProperties as JsonSchemaNode : undefined;
+}
+
+/** 沿实例路径走模型可见的 JSON Schema，拿到那一层的 schema。同一格在几种填法里都有，就并在一起。 */
+function schemaNodeAt(schema: unknown, segments: readonly (string | number)[], args: unknown): JsonSchemaNode | undefined {
   let node = schema as JsonSchemaNode | undefined;
-  for (const raw of segments) {
+  for (const [depth, raw] of segments.entries()) {
     if (!node) return undefined;
-    const segment = String(raw);
-    let next: JsonSchemaNode | undefined;
-    for (const branch of schemaBranches(node)) {
-      if (branch.properties && Object.prototype.hasOwnProperty.call(branch.properties, segment)) { next = branch.properties[segment]; break; }
-      if (/^\d+$/.test(segment) && branch.items && typeof branch.items === "object" && !Array.isArray(branch.items)) { next = branch.items as JsonSchemaNode; break; }
-      if (branch.additionalProperties && typeof branch.additionalProperties === "object") { next = branch.additionalProperties as JsonSchemaNode; break; }
-    }
-    node = next;
+    const found: JsonSchemaNode[] = writtenBranches(node, valueAt(args, segments.slice(0, depth)), String(raw)).map((branch) => fieldOf(branch, String(raw))!);
+    node = found.length > 1 ? { anyOf: found.flatMap(schemaBranches) } : found[0];
   }
   return node;
 }
 
 /** 那一层能填的字段名（声明顺序）。 */
-function fieldsAt(schema: unknown, segments: readonly (string | number)[]): string[] {
-  const node = schemaNodeAt(schema, segments);
-  if (!node) return [];
-  const names = new Set<string>();
-  for (const branch of schemaBranches(node)) for (const key of Object.keys(branch.properties ?? {})) names.add(key);
-  return [...names];
+function fieldsAt(schema: unknown, segments: readonly (string | number)[], args: unknown): string[] {
+  const node = schemaNodeAt(schema, segments, args);
+  return node ? [...new Set(writtenBranches(node, valueAt(args, segments)).flatMap((branch) => Object.keys(branch.properties ?? {})))] : [];
 }
 
-function unknownFieldIssue(objectPath: readonly (string | number)[], key: string, schema: unknown): ToolInputIssue {
-  const allowed = schema === undefined ? [] : fieldsAt(schema, objectPath);
+function unknownFieldIssue(objectPath: readonly (string | number)[], key: string, schema: unknown, args: unknown): ToolInputIssue {
+  const allowed = schema === undefined ? [] : fieldsAt(schema, objectPath, args);
   const nearest = allowed.length > 0 ? closestKey(key, allowed) : undefined;
   return {
     path: joinPath([...objectPath, key]), kind: "unknown_field",
@@ -233,7 +248,7 @@ export function issuesFromZod(zodIssues: readonly ZodLikeIssue[], args: unknown,
         out.push({ path, kind: "not_allowed", allowed: [String(issue.expected)], ...(received ? { received } : {}) });
         break;
       case "unrecognized_keys":
-        for (const key of issue.keys ?? []) out.push(unknownFieldIssue(issue.path, key, schema));
+        for (const key of issue.keys ?? []) out.push(unknownFieldIssue(issue.path, key, schema, args));
         break;
       case "too_small":
         if (issue.type === "array") out.push({ path, kind: "too_few", ...(typeof issue.minimum === "number" ? { min: issue.minimum } : {}) });
@@ -270,31 +285,10 @@ export type PiSchemaLikeError = Readonly<{
   message: string;
 }>;
 
-function schemaAllowedValuesAt(schema: unknown, segments: readonly string[], message: string): string[] {
-  const node = schemaNodeAt(schema, segments) as Record<string, unknown> | undefined;
-  if (node) {
-    const choices = schemaBranches(node).flatMap((branch) => {
-      const rule = branch as Record<string, unknown>;
-      if (Array.isArray(rule.enum)) return rule.enum.map(String);
-      return rule.const === undefined ? [] : [String(rule.const)];
-    });
-    if (choices.length > 0) return [...new Set(choices)];
-  }
-  if (segments.length > 0) {
-    const parent = schemaNodeAt(schema, segments.slice(0, -1)) as Record<string, unknown> | undefined;
-    const tagKey = segments[segments.length - 1]!;
-    if (parent) {
-      const tagged: string[] = [];
-      for (const branch of [...(Array.isArray(parent.anyOf) ? parent.anyOf : []), ...(Array.isArray(parent.oneOf) ? parent.oneOf : [])]) {
-        const props = branch && typeof branch === "object" ? (branch as Record<string, unknown>).properties : undefined;
-        const prop = props && typeof props === "object" ? (props as Record<string, unknown>)[tagKey] : undefined;
-        if (prop && typeof prop === "object" && Object.prototype.hasOwnProperty.call(prop, "const")) {
-          tagged.push(String((prop as Record<string, unknown>).const));
-        }
-      }
-      if (tagged.length > 0) return tagged;
-    }
-  }
+function schemaAllowedValuesAt(schema: unknown, segments: readonly string[], args: unknown, message: string): string[] {
+  const node = schemaNodeAt(schema, segments, args);
+  const choices = node ? schemaBranches(node).flatMap(fixedValues).map(String) : [];
+  if (choices.length > 0) return [...new Set(choices)];
   const match = /^expected one of (\[[\s\S]*\])$/.exec(message);
   if (match) {
     try {
@@ -309,8 +303,8 @@ function schemaAllowedValuesAt(schema: unknown, segments: readonly string[], mes
   return [];
 }
 
-function schemaNumberAt(schema: unknown, segments: readonly string[], keyword: string): number | undefined {
-  const node = schemaNodeAt(schema, segments) as Record<string, unknown> | undefined;
+function schemaNumberAt(schema: unknown, segments: readonly string[], args: unknown, keyword: string): number | undefined {
+  const node = schemaNodeAt(schema, segments, args) as Record<string, unknown> | undefined;
   if (node) {
     for (const branch of schemaBranches(node as JsonSchemaNode)) {
       const candidate = (branch as Record<string, unknown>)[keyword];
@@ -330,7 +324,7 @@ export function issuesFromPiSchema(errors: readonly PiSchemaLikeError[], args: u
       const parentSegments = segments.slice(0, index);
       const parentValue = valueAt(args, parentSegments);
       if (parentValue === undefined || Array.isArray(parentValue)) continue;
-      const parentNode = schemaNodeAt(schema, parentSegments);
+      const parentNode = schemaNodeAt(schema, parentSegments, args);
       const expectsArray = parentNode
         ? schemaBranches(parentNode).some((branch) => branch.type === "array" || (Array.isArray(branch.type) && branch.type.includes("array")))
         : false;
@@ -365,14 +359,15 @@ export function issuesFromPiSchema(errors: readonly PiSchemaLikeError[], args: u
       case "additionalProperties":
       case "unevaluatedProperties":
         if (segments.length > 0) {
-          out.push(unknownFieldIssue(segments.slice(0, -1), segments[segments.length - 1]!, schema));
+          out.push(unknownFieldIssue(segments.slice(0, -1), segments[segments.length - 1]!, schema, args));
         } else {
           out.push({ path, kind: "invalid" });
         }
         break;
       case "enum":
       case "const": {
-        const allowed = schemaAllowedValuesAt(schema, segments, error.message);
+        const allowed = schemaAllowedValuesAt(schema, segments, args, error.message);
+        if (typeof value === "string" && allowed.includes(value)) break; // 值本身没错，错的是前面选了哪一种，那一格自己会报
         const nearest = typeof value === "string" && allowed.length > 0 ? closestKey(value, allowed) : undefined;
         out.push({ path, kind: "not_allowed", allowed, ...(nearest ? { nearest } : {}), ...(received ? { received } : {}) });
         break;
@@ -380,7 +375,7 @@ export function issuesFromPiSchema(errors: readonly PiSchemaLikeError[], args: u
       case "anyOf":
       case "oneOf": {
         if (error.message.startsWith("expected one of ")) {
-          const allowed = schemaAllowedValuesAt(schema, segments, error.message);
+          const allowed = schemaAllowedValuesAt(schema, segments, args, error.message);
           const nearest = typeof value === "string" && allowed.length > 0 ? closestKey(value, allowed) : undefined;
           out.push({ path, kind: "not_allowed", allowed, ...(nearest ? { nearest } : {}), ...(received ? { received } : {}) });
         } else {
@@ -394,29 +389,29 @@ export function issuesFromPiSchema(errors: readonly PiSchemaLikeError[], args: u
         break;
       }
       case "minItems": {
-        const min = schemaNumberAt(schema, segments, "minItems") ?? (/expected at least (\d+)/.exec(error.message) ? Number(RegExp.$1) : undefined);
+        const min = schemaNumberAt(schema, segments, args, "minItems") ?? (/expected at least (\d+)/.exec(error.message) ? Number(RegExp.$1) : undefined);
         out.push({ path, kind: "too_few", ...(min !== undefined ? { min } : {}) });
         break;
       }
       case "maxItems": {
-        const max = schemaNumberAt(schema, segments, "maxItems") ?? (/expected at most (\d+)/.exec(error.message) ? Number(RegExp.$1) : undefined);
+        const max = schemaNumberAt(schema, segments, args, "maxItems") ?? (/expected at most (\d+)/.exec(error.message) ? Number(RegExp.$1) : undefined);
         out.push({ path, kind: "too_many", ...(max !== undefined ? { max } : {}) });
         break;
       }
       case "minimum":
       case "exclusiveMinimum": {
-        const min = schemaNumberAt(schema, segments, error.keyword) ?? (/expected >=? (-?\d+(?:\.\d+)?)/.exec(error.message) ? Number(RegExp.$1) : undefined);
+        const min = schemaNumberAt(schema, segments, args, error.keyword) ?? (/expected >=? (-?\d+(?:\.\d+)?)/.exec(error.message) ? Number(RegExp.$1) : undefined);
         out.push({ path, kind: "out_of_range", ...(min !== undefined ? { min } : {}), ...(received ? { received } : {}) });
         break;
       }
       case "maximum":
       case "exclusiveMaximum": {
-        const max = schemaNumberAt(schema, segments, error.keyword) ?? (/expected <=? (-?\d+(?:\.\d+)?)/.exec(error.message) ? Number(RegExp.$1) : undefined);
+        const max = schemaNumberAt(schema, segments, args, error.keyword) ?? (/expected <=? (-?\d+(?:\.\d+)?)/.exec(error.message) ? Number(RegExp.$1) : undefined);
         out.push({ path, kind: "out_of_range", ...(max !== undefined ? { max } : {}), ...(received ? { received } : {}) });
         break;
       }
       case "minLength": {
-        const limit = schemaNumberAt(schema, segments, "minLength") ?? (/expected at least (\d+)/.exec(error.message) ? Number(RegExp.$1) : undefined);
+        const limit = schemaNumberAt(schema, segments, args, "minLength") ?? (/expected at least (\d+)/.exec(error.message) ? Number(RegExp.$1) : undefined);
         out.push(limit === 1 ? { path, kind: "missing", expected: "string" } : { path, kind: "invalid" });
         break;
       }
@@ -560,12 +555,12 @@ export function issuesFromJsonSchema(
       if (required) out.push({ path: joinPath([...segments, required[1]!]), kind: "missing" });
       else if (rule === "must NOT have additional properties") {
         const value = valueAt(args, segments);
-        const keys = fieldsAt(schema, segments);
+        const keys = fieldsAt(schema, segments, args);
         const unknown = value && typeof value === "object" ? Object.keys(value).filter(key => !keys.includes(key)) : [];
-        for (const key of unknown.slice(0, 3)) out.push(unknownFieldIssue(segments, key, schema));
+        for (const key of unknown.slice(0, 3)) out.push(unknownFieldIssue(segments, key, schema, args));
         if (!unknown.length) out.push({ path, kind: "unknown_field", allowed: keys });
       } else if (rule === "must be equal to one of the allowed values" || rule === "must be equal to constant") {
-        const allowed = schemaAllowedValuesAt(schema, segments, "");
+        const allowed = schemaAllowedValuesAt(schema, segments, args, "");
         const value = valueAt(args, segments);
         const nearest = typeof value === "string" ? closestKey(value, allowed) : undefined;
         out.push({ path, kind: "not_allowed", allowed, ...(nearest ? { nearest } : {}) });
