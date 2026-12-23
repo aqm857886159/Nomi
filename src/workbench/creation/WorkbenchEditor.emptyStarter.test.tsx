@@ -8,7 +8,7 @@ import { MantineProvider } from '@mantine/core'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import i18n from '../../i18n'
 import TimelinePreview from '../preview/TimelinePreview'
-import { createDefaultTimeline } from '../timeline/timelineMath'
+import { createDefaultTimeline } from '../timeline/kernel/timelineSavedForm'
 import { useWorkbenchStore } from '../workbenchStore'
 import WorkbenchEditor from './WorkbenchEditor'
 

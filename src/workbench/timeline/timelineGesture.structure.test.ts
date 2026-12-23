@@ -24,7 +24,7 @@ const nodesRoot = path.join(process.cwd(), 'src/workbench/generationCanvas/nodes
 const previewRoot = path.join(process.cwd(), 'src/workbench/preview')
 const scanned = [
   ...walk(timelineRoot),
-  ...['OverlaySelectionBox.tsx', 'TimelinePreview.tsx'].map((name) => path.join(previewRoot, name)),
+  ...['OverlaySelectionBox.tsx', 'TimelinePreview.tsx', 'inspector/PreviewInspector.tsx'].map((name) => path.join(previewRoot, name)),
   ...fs.readdirSync(nodesRoot).filter((name) => /^ClipNode.*\.tsx$/.test(name)).map((name) => path.join(nodesRoot, name)),
 ].map((file) => ({ file: rel(file), source: read(file) }))
 
@@ -58,19 +58,19 @@ describe('timeline gestures go through one pointer session', () => {
     expect(source).toContain('NODE_SCROLL_REGION_CLASS_NAME')
   })
 
-  it('the preview overlay and framing drags use the same session', () => {
-    for (const name of ['OverlaySelectionBox.tsx', 'TimelinePreview.tsx']) {
-      const source = scanned.find(({ file }) => file.endsWith(`preview/${name}`))!.source
-      expect(source, name).toContain('usePointerSession')
-      expect(source, name).toContain('onCancel')
-    }
-  })
+  // 打断就回到拖之前、松手才记一步撤销，都写在 useTimelineEditSession 里；拖着改内容的地方只许用它。
+  it.each(['timeline/TimelineClip.tsx', 'timeline/TimelineTextTrack.tsx', 'preview/OverlaySelectionBox.tsx', 'preview/TimelinePreview.tsx', 'preview/inspector/PreviewInspector.tsx'])(
+    '%s drags timeline content through the shared edit session', (name) => {
+      const source = scanned.find(({ file }) => file.endsWith(name))!.source
+      expect(source).toMatch(/= useTimelineEditSession\(\)/)
+      expect(source).toMatch(/startEditSession\(\{/)
+    })
 
-  it('the global timeline clips and text clips revert on interruption', () => {
-    for (const name of ['TimelineClip.tsx', 'TimelineTextTrack.tsx']) {
-      const source = scanned.find(({ file }) => file.endsWith(`timeline/${name}`))!.source
-      expect(source, name).toContain('usePointerSession')
-      expect(source, name).toContain('revertCapturedTimelineEdit')
-    }
+  it('no component captures, commits or reverts a timeline gesture by hand', () => {
+    const offenders = scanned
+      .filter(({ file }) => !['src/workbench/timeline/timelineGesture.ts', 'src/workbench/timeline/timelineClipWritesSlice.ts'].includes(file))
+      .filter(({ source }) => /captureTimelineUndo|commitTimelineGesture|cancelTimelineGesture|finishGesture/.test(source))
+      .map(({ file }) => file)
+    expect(offenders).toEqual([])
   })
 })

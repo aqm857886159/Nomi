@@ -9,6 +9,7 @@ import { hostedAssetUrl } from '../api/assetUploadApi'
 import { storyboardLabelSource, timelineClipDisplayName } from '../generation/list/storyboardLabels'
 import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
 import { describeMissingMedia, missingMediaReason, saveRemoteMedia, type MissingMediaReason } from '../generationCanvas/runner/resultAssetLocalization'
+import { clipSourceNode } from '../timeline/clipSource'
 import { formatTimelineDropTimecode } from '../timeline/timelineDropFeedback'
 import { resolveTimelinePlaybackUrls } from '../timeline/timelinePlaybackUrl'
 import type { TimelineClip, TimelineState } from '../timeline/timelineTypes'
@@ -44,7 +45,7 @@ export async function saveTimelineMedia({ projectId, timeline, generationNodes, 
   // 不看 useSavedLinks 那份影子：文件可能刚被删掉，每条都问主进程。
   const current = resolveTimelinePlaybackUrls(timeline, generationNodes, new Map())
   const clips = current.tracks.flatMap((track) => track.clips)
-  const nodeOf = (clip: TimelineClip) => generationNodes.find((node) => node.id === clip.sourceNodeId)
+  const nodeOf = (clip: TimelineClip) => clipSourceNode(clip, generationNodes)
   const byUrl = new Map(clips.map((clip) => [clip.url ?? '', clip]))
   const saved = new Map<string, string>()
   const missing = new Map<string, MissingMediaReason>()

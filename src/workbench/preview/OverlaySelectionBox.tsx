@@ -1,6 +1,6 @@
 import React, { type JSX } from 'react'
 import { cn } from '../../utils/cn'
-import { usePointerSession } from '../timeline/timelineGesture'
+import { useTimelineEditSession } from '../timeline/timelineGesture'
 import {
   clampCenter,
   clampScale,
@@ -19,8 +19,8 @@ type OverlaySelectionBoxProps = {
   /** 舞台像素尺寸（归一化↔像素换算）*/
   stageWidth: number
   stageHeight: number
-  /** 拖动/缩放回调；commit=false 为拖动中（不落盘），true 为松手。*/
-  onTransform: (patch: TransformPatch, commit: boolean) => void
+  /** 拖动/缩放中的新位置或倍数；记撤销、落盘、被打断弹回都由手势会话负责。*/
+  onTransform: (patch: TransformPatch) => void
   /** 吸附引导线变化（归一化坐标，null=无）。*/
   onSnapGuides: (guides: { x: number | null; y: number | null }) => void
   children: React.ReactNode
@@ -53,7 +53,7 @@ export default function OverlaySelectionBox({
   onDoubleClick,
   children,
 }: OverlaySelectionBoxProps): JSX.Element {
-  const startSession = usePointerSession()
+  const startEditSession = useTimelineEditSession()
 
   const beginBodyDrag = React.useCallback((event: React.PointerEvent<HTMLElement>) => {
     if ((event.target as HTMLElement).closest('[data-handle]')) return
@@ -62,23 +62,18 @@ export default function OverlaySelectionBox({
     const startX = event.clientX
     const startY = event.clientY
     const startCenterPx = { x: centerNorm.x * stageWidth, y: centerNorm.y * stageHeight }
-    const startCenter = { x: centerNorm.x, y: centerNorm.y }
 
-    const apply = (clientX: number, clientY: number, commit: boolean) => {
-      const px = { x: startCenterPx.x + (clientX - startX), y: startCenterPx.y + (clientY - startY) }
-      const snapped = snapCenterToGuides(clampCenter(pixelToCenter(px, stageWidth, stageHeight)))
-      onSnapGuides({ x: snapped.guideX, y: snapped.guideY })
-      onTransform({ position: snapped.center }, commit)
-    }
-    startSession({
+    startEditSession({
       event,
-      onMove: (move) => apply(move.clientX, move.clientY, false),
-      onCommit: (up) => apply(up.clientX, up.clientY, true),
-      // 被打断：位置回到拖之前（并落盘一次，把拖动中的临时值盖掉）。
-      onCancel: () => onTransform({ position: startCenter }, true),
+      onMove: (move) => {
+        const px = { x: startCenterPx.x + (move.clientX - startX), y: startCenterPx.y + (move.clientY - startY) }
+        const snapped = snapCenterToGuides(clampCenter(pixelToCenter(px, stageWidth, stageHeight)))
+        onSnapGuides({ x: snapped.guideX, y: snapped.guideY })
+        onTransform({ position: snapped.center })
+      },
       onEnd: () => onSnapGuides({ x: null, y: null }),
     })
-  }, [centerNorm.x, centerNorm.y, onSnapGuides, onTransform, startSession, stageHeight, stageWidth])
+  }, [centerNorm.x, centerNorm.y, onSnapGuides, onTransform, startEditSession, stageHeight, stageWidth])
 
   const beginHandleScale = React.useCallback((event: React.PointerEvent<HTMLElement>) => {
     event.preventDefault()
@@ -87,17 +82,14 @@ export default function OverlaySelectionBox({
     const startDist = Math.hypot(event.clientX - centerPx.x, event.clientY - centerPx.y) || 1
     const startScale = scale
 
-    const apply = (clientX: number, clientY: number, commit: boolean) => {
-      const dist = Math.hypot(clientX - centerPx.x, clientY - centerPx.y)
-      onTransform({ scale: clampScale(startScale * (dist / startDist)) }, commit)
-    }
-    startSession({
+    startEditSession({
       event,
-      onMove: (move) => apply(move.clientX, move.clientY, false),
-      onCommit: (up) => apply(up.clientX, up.clientY, true),
-      onCancel: () => onTransform({ scale: startScale }, true),
+      onMove: (move) => {
+        const dist = Math.hypot(move.clientX - centerPx.x, move.clientY - centerPx.y)
+        onTransform({ scale: clampScale(startScale * (dist / startDist)) })
+      },
     })
-  }, [centerNorm.x, centerNorm.y, onTransform, scale, startSession, stageHeight, stageWidth])
+  }, [centerNorm.x, centerNorm.y, onTransform, scale, startEditSession, stageHeight, stageWidth])
 
   return (
     <div

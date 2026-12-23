@@ -16,8 +16,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { notifications, notificationsStore } from '@mantine/notifications'
 
 import i18n from '../../i18n'
-import { createDefaultTimeline } from '../timeline/timelineMath'
-import type { TimelineClip, TimelineState } from '../timeline/timelineTypes'
+import { withTimelineView } from '../timeline/kernel/timelineKernel'
+import { createDefaultTimeline, loadTimeline, type KernelTimeline } from '../timeline/kernel/timelineSavedForm'
+import type { TimelineClip } from '../timeline/timelineTypes'
 import { useWorkbenchStore } from '../workbenchStore'
 import { adoptGenerationNode } from './adoptGenerationNode'
 import { reportAdoptionOutcome } from './adoptionReceipt'
@@ -68,11 +69,11 @@ function imageNode(id: string, artifactId: string): never {
 /** 直连 store 的 ports：撤销栈行为要真，缺陷 2 测的就是它。 */
 const storePorts = {
   readTimeline: () => useWorkbenchStore.getState().timeline,
-  commitTimeline: (next: TimelineState) => {
+  commitTimeline: (next: KernelTimeline) => {
     useWorkbenchStore.getState().captureTimelineUndo()
     useWorkbenchStore.setState({ timeline: next })
   },
-  restoreTimeline: (old: TimelineState) => {
+  restoreTimeline: (old: KernelTimeline) => {
     useWorkbenchStore.setState({ timeline: old })
     return true
   },
@@ -130,7 +131,7 @@ describe('P5 E1 采纳回执', () => {
     reportAdoptionOutcome(outcome)
     const initialChecks = landedCheck.mock.calls.length
     for (let frame = 1; frame <= 100; frame++) {
-      useWorkbenchStore.setState((state) => ({ timeline: { ...state.timeline, scale: 8.88, playheadFrame: frame } }))
+      useWorkbenchStore.setState((state) => ({ timeline: withTimelineView(state.timeline, { scale: 8.88, playheadFrame: frame }) }))
     }
     expect(landedCheck.mock.calls).toHaveLength(initialChecks)
     expect(proposalIsLanded(outcome.proposal, useWorkbenchStore.getState().timeline)).toBe(true)
@@ -166,12 +167,7 @@ describe('P5 E1 采纳回执', () => {
   it('采纳已被别的途径撤掉后，残留回执的撤销不再弹掉无关编辑', async () => {
     // 一笔与采纳无关的在先编辑：它是这次要保护的东西。
     const earlier = createDefaultTimeline()
-    const unrelated: TimelineState = {
-      ...earlier,
-      tracks: earlier.tracks.map((track) => track.type === 'video'
-        ? { ...track, clips: [clip('unrelated-edit', 0)] }
-        : track),
-    }
+    const unrelated = loadTimeline({ tracks: [{ id: 'videoTrack', type: 'video', clips: [clip('unrelated-edit', 0)] }] }).timeline
     useWorkbenchStore.setState({ timeline: unrelated, timelineHistory: createTimelineHistory() })
     useWorkbenchStore.getState().timelineHistory.record(earlier, unrelated)
 
@@ -194,7 +190,7 @@ describe('P5 E1 采纳回执', () => {
     // 轴必须停在「无关编辑」上——被撤掉就说明它弹了别人的栈。
     expect(useWorkbenchStore.getState().timeline).toEqual(unrelated)
     expect(
-      useWorkbenchStore.getState().timeline.tracks.find((track) => track.type === 'video')?.clips.map((item) => item.id),
+      useWorkbenchStore.getState().timeline.tracks.find((track) => track.id === 'videoTrack')?.clips.map((item) => item.id),
     ).toEqual(['unrelated-edit'])
     // 而且这张失效的回执应该被收掉，不留哑巴按钮。
     expect(notifications.hide).toHaveBeenCalled()
@@ -205,12 +201,7 @@ describe('P5 E1 采纳回执', () => {
   // 而是**无论怎么点，都绝不伤及那笔无关编辑**——宁可不作为，也不动别人的成果。
   it('两张回执叠着时，怎么点都不会弹掉无关编辑', async () => {
     const earlier = createDefaultTimeline()
-    const unrelated: TimelineState = {
-      ...earlier,
-      tracks: earlier.tracks.map((track) => track.type === 'video'
-        ? { ...track, clips: [clip('unrelated-edit', 0)] }
-        : track),
-    }
+    const unrelated = loadTimeline({ tracks: [{ id: 'videoTrack', type: 'video', clips: [clip('unrelated-edit', 0)] }] }).timeline
     useWorkbenchStore.setState({ timeline: unrelated, timelineHistory: createTimelineHistory() })
     useWorkbenchStore.getState().timelineHistory.record(earlier, unrelated)
 
@@ -232,7 +223,7 @@ describe('P5 E1 采纳回执', () => {
 
     // 那笔无关编辑必须原封不动——这是本条的核心保证。
     const videoClips = useWorkbenchStore.getState().timeline.tracks
-      .find((track) => track.type === 'video')?.clips.map((item) => item.id)
+      .find((track) => track.id === 'videoTrack')?.clips.map((item) => item.id)
     expect(videoClips).toEqual(['unrelated-edit'])
     // 撤销栈没被越撤越深：栈底那笔「无关编辑之前」的状态仍在，
     // 用户自己的 Cmd⁠Z 还能一步步退回去（回执撤销不该替他消费历史）。

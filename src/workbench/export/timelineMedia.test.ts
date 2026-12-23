@@ -12,7 +12,7 @@ const clip = (id: string, url: string, partial: Partial<TimelineClip> = {}): Tim
 })
 const timelineOf = (...clips: TimelineClip[]): TimelineState => ({
   version: 1, fps: 24, scale: 1, playheadFrame: 0, textClips: [],
-  tracks: (['image', 'video', 'audio'] as const).map((type) => ({ id: `${type}Track`, type, label: type, clips: clips.filter((one) => one.type === type) })),
+  tracks: (['image', 'video', 'audio'] as const).map((type) => ({ id: `${type}Track`, type: type === 'audio' ? 'audio' as const : 'visual' as const, label: type, clips: clips.filter((one) => one.type === type) })),
 })
 const node = (id: string, url: string, partial: Partial<GenerationCanvasNode> = {}): GenerationCanvasNode => ({
   id: `n-${id}`, kind: 'video', title: id, position: { x: 0, y: 0 }, status: 'success',
@@ -40,10 +40,13 @@ describe('导出前把素材存到本机', () => {
     vi.stubGlobal('fetch', vi.fn(async (url: string) => ({ ok: !gone.has(url) })))
   })
 
-  it('网页片段存到本机再交出去；剪开的两段、两处用同一条地址只下一遍', async () => {
+  it('网页片段存到本机再交出去：只换地址，起止不动（配乐更长也一样）；剪开的两段、两处用同一条地址只下一遍', async () => {
     const progress: number[] = []
     const web = 'https://cdn.test/a.mp4'
-    const saved = await save(timelineOf(clip('a', web), clip('a2', web, { sourceNodeId: 'n-a', startFrame: 24, endFrame: 48 }), clip('song', 'https://cdn.test/b.mp3', { type: 'audio' })), [], { onProgress: (ratio) => progress.push(ratio) })
+    const timeline = timelineOf(clip('a', web), clip('a2', web, { sourceNodeId: 'n-a', startFrame: 24, endFrame: 48 }), clip('song', 'https://cdn.test/b.mp3', { type: 'audio', endFrame: 480, frameCount: 480 }))
+    const saved = await save(timeline, [], { onProgress: (ratio) => progress.push(ratio) })
+    const withoutUrls = ({ tracks, ...rest }: TimelineState) => ({ ...rest, tracks: tracks.map((track) => ({ ...track, clips: track.clips.map((one) => ({ ...one, url: '' })) })) })
+    expect(withoutUrls(saved)).toEqual(withoutUrls(timeline))
     expect(urls(saved)).toEqual([localOf('a.mp4'), localOf('a.mp4'), localOf('b.mp3')])
     expect(importRemoteUrl.mock.calls.map(([request]) => [request.url, request.expectedKind])).toEqual([[web, 'video'], ['https://cdn.test/b.mp3', 'audio']])
     expect(progress).toEqual([0.5, 1])

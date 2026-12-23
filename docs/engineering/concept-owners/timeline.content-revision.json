@@ -18,10 +18,6 @@
     {
       "path": "src/workbench/timeline/kernel/timelineKernel.ts",
       "symbol": "timelineContentOf"
-    },
-    {
-      "path": "src/workbench/timeline/kernel/timelineKernel.ts",
-      "symbol": "applyText"
     }
   ],
   "forbidden_derivations": [],

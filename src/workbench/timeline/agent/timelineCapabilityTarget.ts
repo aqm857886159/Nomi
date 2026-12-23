@@ -18,7 +18,7 @@ import {
   timelineRevision,
   validateTimeline,
 } from '../kernel/timelineKernel'
-import type { TimelineState, TimelineTextClip, TimelineTrack } from '../timelineTypes'
+import { savedTrackType, type TimelineState, type TimelineTextClip, type TimelineTrack } from '../timelineTypes'
 import { resolveClipFraming } from '../clipFraming'
 import { isFramableClip } from '../framingTarget'
 import { resolveOverlayTransform } from '../textLayout'
@@ -116,7 +116,7 @@ function projectTimeline(timeline: TimelineState): JsonRecord {
     ...(validation.ok ? {} : { diagnostics: validation.diagnostics }),
     tracks: normalized.tracks.map((track) => ({
       id: track.id,
-      type: track.type,
+      type: savedTrackType(track),
       label: track.label,
       clips: track.clips.map((clip) => compactClip(clip, track.id)),
     })),
@@ -200,7 +200,7 @@ export function executeTimelineReadTarget(input: Exclude<TimelineReadInput, { op
       endFrame: input.endFrame,
       tracks: timeline.tracks.map((track) => ({
         id: track.id,
-        type: track.type,
+        type: savedTrackType(track),
         clips: track.clips
           .filter((clip) => intersects(clip.startFrame, clip.endFrame, input.startFrame, input.endFrame))
           .map((clip) => compactClip(clip, track.id)),

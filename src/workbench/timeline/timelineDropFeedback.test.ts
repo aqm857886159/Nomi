@@ -21,7 +21,7 @@ function makeClip(overrides: Partial<TimelineClip> = {}): TimelineClip {
 function makeTrack(overrides: Partial<TimelineTrack> = {}): TimelineTrack {
   return {
     id: 'imageTrack',
-    type: 'image',
+    type: 'visual',
     label: '图片轨',
     clips: [],
     ...overrides,
@@ -66,7 +66,7 @@ describe('timeline drop feedback', () => {
 
   it('marks wrong-track drops invalid with a clear reason', () => {
     const preview = buildTimelineDropPreview({
-      track: makeTrack({ type: 'video', label: '视频轨' }),
+      track: makeTrack({ id: 'videoTrack', label: '视频轨' }),
       clip: makeClip({ type: 'image' }),
       startFrame: 0,
       scale: 1,

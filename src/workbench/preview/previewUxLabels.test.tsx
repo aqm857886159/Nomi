@@ -56,7 +56,7 @@ const SAMPLE_TIMELINE: TimelineState = {
   tracks: [
     {
       id: 'videoTrack',
-      type: 'video',
+      type: 'visual',
       label: 'video',
       clips: [
         {

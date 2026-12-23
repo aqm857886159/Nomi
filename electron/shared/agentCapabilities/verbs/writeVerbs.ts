@@ -421,7 +421,7 @@ export function writeVerbs(): VerbDeclaration[] {
       does: "Apply one edit at the read revision.",
       useWhen: "Cut, reframe, mix audio, edit text or add transitions.",
       notWhen: "Not without a fresh read_timeline — a stale revision is rejected and resending it cannot succeed. Not for shot content (draft_shots). To revert use undo.",
-      params: "Use baseRevision, summary and 1-128 operations: move, remove (media), split, trim, source-window, ripple, transition, clip-audio, clip-framing (patch visual clips), text. Text add uses id, text, style and range. edit/style/time/layout/remove use clipId. Only add/layout take position, scale or fontFamily. Supply at least one for layout.",
+      params: "Use baseRevision, summary and 1-128 operations: move, remove (media), split, trim, source-window, ripple, transition, clip-audio, clip-framing (patch visual clips), text. Captions, stills and audio follow their shot. Text add uses id, text, style and range. edit/style/time/layout/remove use clipId. Only add/layout take position, scale or fontFamily. Supply at least one for layout.",
     },
     promptGuidelines: [
       "Use integer frames at the timeline fps for all positions and durations.",

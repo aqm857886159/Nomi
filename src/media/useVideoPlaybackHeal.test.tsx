@@ -8,7 +8,7 @@ import type { AssetImportFailure } from '../../electron/shared/contracts/assetIm
 import { saveTimelineMedia } from '../workbench/export/timelineMedia'
 import { resetRemoteMediaSavesForTests, saveRemoteMedia } from '../workbench/generationCanvas/runner/resultAssetLocalization'
 import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from '../workbench/project/projectSessionTestHarness'
-import { createDefaultTimeline } from '../workbench/timeline/timelineMath'
+import { createDefaultTimeline } from '../workbench/timeline/kernel/timelineSavedForm'
 import { useVideoPlaybackHeal, type VideoPlaybackHeal } from './useVideoPlaybackHeal'
 
 ;(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true
@@ -103,7 +103,7 @@ describe('网页视频播不了：能修好就当场播，修不好说真原因'
     expect(heal.failureSettled).toBe(true)
 
     const base = createDefaultTimeline()
-    const timeline = { ...base, tracks: base.tracks.map((track) => track.type !== 'video' ? track : { ...track, clips: [{ id: 'c', type: 'video' as const, sourceNodeId: 'n', label: '雨夜', url: web, startFrame: 0, endFrame: 30, frameCount: 30, offsetStartFrame: 0, offsetEndFrame: 0 }] }) }
+    const timeline = { ...base, tracks: base.tracks.map((track) => track.id !== 'videoTrack' ? track : { ...track, clips: [{ id: 'c', type: 'video' as const, sourceNodeId: 'n', label: '雨夜', url: web, startFrame: 0, endFrame: 30, frameCount: 30, offsetStartFrame: 0, offsetEndFrame: 0 }] }) }
     const exported = await saveTimelineMedia({ projectId: 'p1', timeline, generationNodes: [] }).catch((error: Error) => error.message)
     const named = i18n.t('runtime.export.media.of', { names: i18n.t('runtime.export.media.name', { name: '雨夜' }) })
     expect(exported).toContain(i18n.t(`runtime.export.media.${reason}`, { of: named, kind: i18n.t('runtime.modelCatalog.kind.video'), limit: PROVIDER_MEDIA_BYTE_CAP / 1024 / 1024 }))

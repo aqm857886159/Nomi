@@ -24,7 +24,8 @@ import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 // builds one locally instead of depending on a module kept alive only for this test.
 const useCanvasTurnStore = create<AgentTurnState>((set, get) => createAgentTurnState(set, get))
 import { useWorkbenchStore } from '../../workbenchStore'
-import { createDefaultTimeline } from '../../timeline/timelineMath'
+import { withTimelineView } from '../../timeline/kernel/timelineKernel'
+import { createDefaultTimeline } from '../../timeline/kernel/timelineSavedForm'
 import { resetAdoptionRegistry } from '../../adoption/adoptionProposalRegistry'
 import { clearHistory, getHistoryFlags } from '../events/canvasPatchHistory'
 import { setCanvasEventSinkForTests, type CanvasShadowEvent } from '../events/canvasEventEmitter'
@@ -338,7 +339,7 @@ describe('final asynchronous Agent mutation boundary', () => {
       useCanvasTurnStore.getState().abandon()
       useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [node('B')], edges: [], groups: [] })
     }
-    const before = { ...createDefaultTimeline(), playheadFrame: 48 }
+    const before = withTimelineView(createDefaultTimeline(), { playheadFrame: 48 })
     useWorkbenchStore.setState({ timeline: before, timelineHistory: createTimelineHistory() })
     release()
     await expect(pending).rejects.toMatchObject({ name: 'AbortError' })

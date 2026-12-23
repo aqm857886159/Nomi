@@ -1,3 +1,3 @@
 export type {   SnapResult } from './snapTypes'
-export { buildSnapPoints,  } from './snapPoints'
-export { resolveSnap, pixelThresholdToFrames,  } from './resolveSnap'
+export { buildSnapPoints, snapLabel } from './snapPoints'
+export { heldSnap, resolveSnap, pixelThresholdToFrames } from './resolveSnap'

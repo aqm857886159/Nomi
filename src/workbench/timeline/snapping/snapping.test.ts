@@ -1,7 +1,8 @@
-import { describe, it, expect } from 'vitest'
+import { afterEach, describe, it, expect, vi } from 'vitest'
 import type { TimelineClip, TimelineState } from '../timelineTypes'
-import { buildSnapPoints } from './snapPoints'
-import { resolveSnap, pixelThresholdToFrames, SNAP_THRESHOLD_PX } from './resolveSnap'
+import i18n from '../../../i18n'
+import { buildSnapPoints, snapLabel } from './snapPoints'
+import { heldSnap, resolveSnap, pixelThresholdToFrames, SNAP_THRESHOLD_PX } from './resolveSnap'
 
 function clip(id: string, start: number, end: number, type: TimelineClip['type'] = 'image'): TimelineClip {
   return {
@@ -15,22 +16,22 @@ function timeline(playheadFrame: number, imageClips: TimelineClip[], videoClips:
   return {
     version: 1, fps: 30, scale: 1, playheadFrame,
     tracks: [
-      { id: 'imageTrack', type: 'image', label: '图片轨', clips: imageClips },
-      { id: 'videoTrack', type: 'video', label: '媒体轨', clips: videoClips },
+      { id: 'imageTrack', type: 'visual', label: '图片轨', clips: imageClips },
+      { id: 'videoTrack', type: 'visual', label: '媒体轨', clips: videoClips },
     ],
     textClips: [],
   }
 }
 
 describe('buildSnapPoints', () => {
-  it('总是包含起点(0)，默认包含 playhead', () => {
-    const points = buildSnapPoints(timeline(45, []))
+  it('总是包含起点(0)，给了播放头就包含播放头', () => {
+    const points = buildSnapPoints(timeline(45, []), { playheadFrame: 45 })
     expect(points.find((p) => p.type === 'origin')?.frame).toBe(0)
     expect(points.find((p) => p.type === 'playhead')?.frame).toBe(45)
   })
 
-  it('includePlayhead:false 时不收集 playhead（拖 playhead 自身用）', () => {
-    const points = buildSnapPoints(timeline(45, []), { includePlayhead: false })
+  it('不给播放头就不收集：拖播放头自己时用，也不会误用时间轴里存着的旧位置', () => {
+    const points = buildSnapPoints(timeline(45, []))
     expect(points.some((p) => p.type === 'playhead')).toBe(false)
   })
 
@@ -53,6 +54,29 @@ describe('buildSnapPoints', () => {
   })
 })
 
+describe('吸附线的字', () => {
+  afterEach(() => { vi.restoreAllMocks() })
+
+  it('收集吸附点不取字：400 段的片子，鼠标每动一下都要收一遍', () => {
+    const translate = vi.spyOn(i18n, 't')
+    const long = timeline(0, Array.from({ length: 400 }, (_, index) => clip(`c${index}`, index * 10, index * 10 + 10)))
+    expect(buildSnapPoints(long, { playheadFrame: 5 })).toHaveLength(802)
+    expect(translate).not.toHaveBeenCalled()
+  })
+
+  it('吸上了才取：起点、播放头、哪一段的头或尾', () => {
+    const t = i18n.t.bind(i18n)
+    const points = buildSnapPoints(timeline(0, [clip('开场', 20, 90), { ...clip('x', 100, 130), label: '' }]), { playheadFrame: 45 })
+    const unnamed = t('timelineEditor.snap.clip')
+    expect(points.map(snapLabel)).toEqual([
+      t('timelineEditor.snap.start'), t('timelineEditor.snap.playhead'),
+      t('timelineEditor.snap.clipStart', { clip: '开场' }), t('timelineEditor.snap.clipEnd', { clip: '开场' }),
+      t('timelineEditor.snap.clipStart', { clip: unnamed }), t('timelineEditor.snap.clipEnd', { clip: unnamed }),
+    ])
+    expect(snapLabel(points[2])).toContain('开场')
+  })
+})
+
 describe('pixelThresholdToFrames', () => {
   it('按 scale(像素/帧) 换算，至少 1 帧', () => {
     expect(pixelThresholdToFrames(1)).toBe(SNAP_THRESHOLD_PX)       // 1px/帧 → 8 帧
@@ -62,7 +86,7 @@ describe('pixelThresholdToFrames', () => {
 })
 
 describe('resolveSnap', () => {
-  const points = buildSnapPoints(timeline(100, [clip('a', 0, 90)]))
+  const points = buildSnapPoints(timeline(100, [clip('a', 0, 90)]), { playheadFrame: 100 })
 
   it('阈值内吸附到最近点，返回带符号 deltaFrame', () => {
     const r = resolveSnap(93, points, 8) // 最近的是 clip a 的尾 90
@@ -79,5 +103,25 @@ describe('resolveSnap', () => {
     // 目标 95：到 90(尾) 距离 5，到 100(playhead) 距离 5 —— 取先命中且更近者
     const r = resolveSnap(96, points, 8)
     expect(r?.frame).toBe(100) // 距离 4 < 到 90 的距离 6
+  })
+})
+
+describe('heldSnap', () => {
+  const pressed = timeline(0, [clip('a', 0, 90), clip('b', 90, 180)])
+  const options = { excludeClipIds: new Set(['a']) }
+  const snap = resolveSnap(92, buildSnapPoints(pressed, options), 8)
+
+  it('片段的头或尾真停在那一帧才算吸住：换了位、被挡住就不亮线', () => {
+    expect(heldSnap(snap, [90, 180], pressed, options)?.frame).toBe(90)
+    expect(heldSnap(snap, [0, 90], pressed, options)?.frame).toBe(90)
+    expect(heldSnap(snap, [120, 210], pressed, options)).toBeNull()
+    expect(heldSnap(null, [90], pressed, options)).toBeNull()
+  })
+
+  it('写的是改完以后那一帧上是谁：没换位是后一段的头，换了位是它的尾，它走了就不亮', () => {
+    const nameAt = (after: TimelineState) => heldSnap(snap, [90, 180], after, options)?.point
+    expect(nameAt(pressed)).toMatchObject({ type: 'clipStart', clipName: 'b' })
+    expect(nameAt(timeline(0, [clip('b', 0, 90), clip('a', 90, 180)]))).toMatchObject({ type: 'clipEnd', clipName: 'b' })
+    expect(nameAt(timeline(0, [clip('a', 90, 180), clip('b', 180, 270)]))).toBeUndefined()
   })
 })

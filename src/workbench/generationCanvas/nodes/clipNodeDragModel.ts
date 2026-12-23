@@ -1,16 +1,24 @@
-import { clipVisibleFrames, resizeClipEdge, resolveLegalStartFrame } from '../../timeline/timelineEdit'
-import { buildSnapPoints, pixelThresholdToFrames, resolveSnap, type SnapResult } from '../../timeline/snapping'
+import { clipVisibleFrames } from '../../timeline/kernel/timelineGeometry'
+import { editTimeline } from '../../timeline/kernel/timelineKernel'
+import { buildSnapPoints, heldSnap, pixelThresholdToFrames, resolveSnap, type SnapResult } from '../../timeline/snapping'
 import type { TimelineClip, TimelineState } from '../../timeline/timelineTypes'
 
-export type ClipNodeDragTarget = {
-  startFrame: number
+type ClipNodeEditTarget = {
+  /** 松手后整条轴的样子：别的片段让位也算在内，预览直接画它。 */
+  timeline: TimelineState
   snap: SnapResult | null
 }
 
-export type ClipNodeResizeTarget = {
+export type ClipNodeDragTarget = ClipNodeEditTarget & {
+  /** 吸附后想放的位置：松手就拿它提交。 */
+  desiredStartFrame: number
+  /** 实际会落在哪一帧。 */
+  startFrame: number
+}
+
+export type ClipNodeResizeTarget = ClipNodeEditTarget & {
   clip: TimelineClip
   deltaFrame: number
-  snap: SnapResult | null
   limited: boolean
 }
 
@@ -36,7 +44,10 @@ export function clipNodeClientDeltaToFrames(clientDelta: number, pxPerFrame: num
   return Math.round(clientDelta / screenPxPerFrame)
 }
 
-/** Resolve the exact position rendered during drag so preview and committed placement cannot diverge. */
+const findClip = (timeline: TimelineState, clipId: string) => timeline.tracks.flatMap((track) => track.clips).find((clip) => clip.id === clipId)
+const snapTargets = (timeline: TimelineState, clipId: string) => ({ excludeClipIds: new Set([clipId]), playheadFrame: timeline.playheadFrame })
+
+/** 拖动预览：吸附后问内核「移到这里会怎样」，与松手提交是同一次计算。 */
 export function resolveClipNodeDragTarget({
   timeline,
   clipId,
@@ -44,16 +55,16 @@ export function resolveClipNodeDragTarget({
   pxPerFrame,
   snapping,
 }: ResolveClipNodeDragTargetInput): ClipNodeDragTarget | null {
-  const track = timeline.tracks.find((candidate) => candidate.clips.some((clip) => clip.id === clipId))
-  const clip = track?.clips.find((candidate) => candidate.id === clipId)
-  if (!track || !clip) return null
+  const clip = findClip(timeline, clipId)
+  if (!clip) return null
 
   const visibleFrames = Math.max(1, clipVisibleFrames(clip))
   let desiredStart = Math.max(0, Math.round(desiredStartFrame))
   let snap: SnapResult | null = null
+  const targets = snapTargets(timeline, clipId)
 
   if (snapping) {
-    const points = buildSnapPoints(timeline, { excludeClipIds: new Set([clipId]) })
+    const points = buildSnapPoints(timeline, targets)
     const threshold = pixelThresholdToFrames(pxPerFrame)
     const snapStart = resolveSnap(desiredStart, points, threshold)
     const snapEnd = resolveSnap(desiredStart + visibleFrames, points, threshold)
@@ -66,11 +77,9 @@ export function resolveClipNodeDragTarget({
     }
   }
 
-  const startFrame = resolveLegalStartFrame(track, clipId, desiredStart) ?? clip.startFrame
-  const legalSnap = snap && (startFrame === snap.frame || startFrame + visibleFrames === snap.frame)
-    ? snap
-    : null
-  return { startFrame, snap: legalSnap }
+  const moved = editTimeline(timeline, [{ kind: 'move', clipId, startFrame: desiredStart }]).timeline
+  const startFrame = findClip(moved, clipId)?.startFrame ?? clip.startFrame
+  return { timeline: moved, desiredStartFrame: desiredStart, startFrame, snap: heldSnap(snap, [startFrame, startFrame + visibleFrames], moved, targets) }
 }
 
 /** Resolve a trim preview from the gesture origin; callers can commit the returned total delta once on pointer-up. */
@@ -82,27 +91,27 @@ export function resolveClipNodeResizeTarget({
   pxPerFrame,
   snapping,
 }: ResolveClipNodeResizeTargetInput): ClipNodeResizeTarget | null {
-  const original = timeline.tracks.flatMap((track) => track.clips).find((clip) => clip.id === clipId)
+  const original = findClip(timeline, clipId)
   if (!original) return null
 
   const originEdge = edge === 'left' ? original.startFrame : original.endFrame
   let deltaFrame = Math.round(desiredDeltaFrame)
   let snap: SnapResult | null = null
+  const targets = snapTargets(timeline, clipId)
   if (snapping) {
-    const points = buildSnapPoints(timeline, { excludeClipIds: new Set([clipId]) })
-    snap = resolveSnap(originEdge + deltaFrame, points, pixelThresholdToFrames(pxPerFrame))
+    snap = resolveSnap(originEdge + deltaFrame, buildSnapPoints(timeline, targets), pixelThresholdToFrames(pxPerFrame))
     if (snap) deltaFrame = snap.frame - originEdge
   }
 
-  const resized = resizeClipEdge(timeline, clipId, edge, deltaFrame)
-  const clip = resized.tracks.flatMap((track) => track.clips).find((candidate) => candidate.id === clipId)
-  if (!clip) return null
+  const resized = editTimeline(timeline, [{ kind: 'trim', clipId, edge, deltaFrame }]).timeline
+  const clip = findClip(resized, clipId) ?? original
   const resolvedEdge = edge === 'left' ? clip.startFrame : clip.endFrame
   const resolvedDelta = resolvedEdge - originEdge
   return {
+    timeline: resized,
     clip,
     deltaFrame: resolvedDelta,
-    snap: snap?.frame === resolvedEdge ? snap : null,
+    snap: heldSnap(snap, [resolvedEdge], resized, targets),
     limited: resolvedDelta !== deltaFrame,
   }
 }

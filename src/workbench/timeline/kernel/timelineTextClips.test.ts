@@ -1,0 +1,84 @@
+import { describe, expect, it } from 'vitest'
+import { computeTimelineDuration, resolveActiveTextClipsAtFrame } from '../timelineMath'
+import { editTimeline, type TimelineOperation } from './timelineKernel'
+import { createDefaultTimeline, type KernelTimeline } from './timelineSavedForm'
+
+type Text = Extract<TimelineOperation, { kind: 'text' }>
+const edit = (timeline: KernelTimeline, operation: Text) => editTimeline(timeline, [operation])
+const add = (timeline: KernelTimeline, id: string, style: 'caption' | 'title', startFrame: number, duration = 90): KernelTimeline =>
+  edit(timeline, { kind: 'text', action: 'add', id, text: id, style, startFrame, endFrame: startFrame + duration }).timeline
+const time = (timeline: KernelTimeline, clipId: string, startFrame: number, endFrame: number) =>
+  edit(timeline, { kind: 'text', action: 'time', clipId, startFrame, endFrame })
+const spans = (timeline: KernelTimeline) => timeline.textClips.map((clip) => [clip.id, clip.startFrame, clip.endFrame])
+
+describe('timeline 文字 clip 编辑', () => {
+  it('新字幕放进去，原来那份不变', () => {
+    const base = createDefaultTimeline()
+    const next = add(base, 'a', 'title', 30)
+    expect(next.textClips).toMatchObject([{ id: 'a', style: 'title', startFrame: 30, endFrame: 120 }])
+    expect(base.textClips).toHaveLength(0) // 不可变
+  })
+
+  it('改文字只改点名的那一条，无变化返回同引用', () => {
+    const base = [0, 1, 2, 3, 4].reduce<KernelTimeline>((timeline, i) => add(timeline, `t${i}`, 'caption', i * 100), createDefaultTimeline())
+    const next = edit(base, { kind: 'text', action: 'edit', clipId: 't0', text: '只改第一条' }).timeline
+    expect(next.textClips.map((clip) => clip.text)).toEqual(['只改第一条', 't1', 't2', 't3', 't4'])
+    expect(edit(next, { kind: 'text', action: 'edit', clipId: 't0', text: '只改第一条' }).timeline).toBe(next)
+  })
+
+  it('整条挪走：保持时长，落到被占的位置就滑到最近的空位', () => {
+    const base = add(add(createDefaultTimeline(), 'a', 'caption', 0), 'b', 'caption', 90)
+    expect(spans(time(base, 'b', 200, 290).timeline)).toEqual([['a', 0, 90], ['b', 200, 290]])
+    expect(spans(time(base, 'b', 1, 91).timeline)).toEqual([['a', 0, 90], ['b', 90, 180]])
+    expect(time(base, 'b', -50, 40).ok).toBe(false)
+  })
+
+  it('只动一头 = 改长短：碰到相邻字幕停住，不改另一头，至少留 1 帧', () => {
+    const base = add(add(createDefaultTimeline(), 'a', 'caption', 0), 'b', 'caption', 120)
+    expect(spans(time(base, 'a', 0, 45).timeline)).toEqual([['a', 0, 45], ['b', 120, 210]])
+    expect(spans(time(base, 'a', 30, 90).timeline)).toEqual([['a', 30, 90], ['b', 120, 210]])
+    expect(spans(time(base, 'a', 0, 999).timeline)).toEqual([['a', 0, 120], ['b', 120, 210]])
+    expect(spans(time(base, 'b', 10, 210).timeline)).toEqual([['a', 0, 90], ['b', 90, 210]])
+    expect(time(base, 'a', 90, 90).ok).toBe(false)
+  })
+
+  it('两头一起改长短（对齐到所在镜头）：留在原处，两头各自碰到相邻字幕停住', () => {
+    const base = add(add(add(createDefaultTimeline(), 'a', 'caption', 0, 10), 'b', 'caption', 20, 50), 'c', 'caption', 110, 60)
+    expect(spans(time(base, 'b', 0, 150).timeline)).toEqual([['a', 0, 10], ['b', 10, 110], ['c', 110, 170]])
+    expect(spans(time(base, 'b', 15, 100).timeline)).toEqual([['a', 0, 10], ['b', 15, 100], ['c', 110, 170]])
+    // 新位置和原来不挨着就还是整条挪走，长短照给的。
+    expect(spans(time(base, 'b', 120, 200).timeline)).toEqual([['a', 0, 10], ['c', 110, 170], ['b', 170, 250]])
+  })
+
+  it('新字幕落在别的字幕上：接在它后面', () => {
+    const base = add(add(createDefaultTimeline(), 'a', 'caption', 0), 'b', 'caption', 1)
+    expect(spans(base)).toEqual([['a', 0, 90], ['b', 90, 180]])
+  })
+
+  it('删除；没有这一条就什么都不动', () => {
+    const base = add(createDefaultTimeline(), 'a', 'title', 0)
+    expect(edit(base, { kind: 'text', action: 'remove', clipId: 'a' }).timeline.textClips).toHaveLength(0)
+    expect(edit(base, { kind: 'text', action: 'remove', clipId: 'nope' }).timeline).toBe(base)
+  })
+
+  it('换位置、缩放、字体；空补丁不动', () => {
+    const base = add(createDefaultTimeline(), 'a', 'caption', 0)
+    const moved = edit(base, { kind: 'text', action: 'layout', clipId: 'a', position: { x: 0.2, y: 0.3 }, scale: 2, fontFamily: 'songti' }).timeline
+    expect(moved.textClips[0]).toMatchObject({ position: { x: 0.2, y: 0.3 }, scale: 2, fontFamily: 'songti' })
+    expect(edit(moved, { kind: 'text', action: 'layout', clipId: 'a', fontFamily: 'songti' }).timeline).toBe(moved) // 同值无变化返回同引用
+    expect(edit(base, { kind: 'text', action: 'layout', clipId: 'a' }).timeline).toBe(base)
+  })
+})
+
+describe('读字幕', () => {
+  it('resolveActiveTextClipsAtFrame 按区间筛', () => {
+    const base = add(add(createDefaultTimeline(), 'a', 'caption', 0), 'b', 'title', 100)
+    expect(resolveActiveTextClipsAtFrame(base, 10).map((clip) => clip.style)).toEqual(['caption'])
+    expect(resolveActiveTextClipsAtFrame(base, 95)).toHaveLength(0)
+    expect(resolveActiveTextClipsAtFrame(base, 150).map((clip) => clip.style)).toEqual(['title'])
+  })
+
+  it('computeTimelineDuration 末尾文字 clip 撑出时长', () => {
+    expect(computeTimelineDuration(add(createDefaultTimeline(), 'a', 'title', 200))).toBe(290)
+  })
+})

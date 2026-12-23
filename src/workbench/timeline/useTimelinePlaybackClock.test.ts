@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { advanceTimelinePlayback } from './useTimelinePlaybackClock'
 import { createPreviewVideoMediaClockBridge, resolvePreviewMediaClockStatus } from '../preview/previewMediaSync'
 import { buildClipPlaybackSyncKey } from '../player/timelinePlayback'
-import { createDefaultTimeline } from './timelineMath'
+import { createDefaultTimeline } from './kernel/timelineSavedForm'
 import { resolveTimelineTransitionsAtFrame } from './timelineTransition'
 import type { TimelineClip } from './timelineTypes'
 
@@ -55,7 +55,7 @@ describe('timeline playback clock', () => {
     timeline.fps = 30
     const from = { ...SAMPLE_VIDEO_CLIP, id: 'from', startFrame: 0, endFrame: 45 }
     const to = { ...SAMPLE_VIDEO_CLIP, startFrame: 45, offsetStartFrame: 0 }
-    timeline.tracks.find(track => track.type === 'video')!.clips = [from, to]
+    timeline.tracks.find(track => track.id === 'videoTrack')!.clips = [from, to]
     timeline.transitions = [{ type: 'fade', fromClipId: from.id, toClipId: to.id, durationFrames: 15 }]
     const [{ toClip, startFrame, endFrame }] = resolveTimelineTransitionsAtFrame(timeline, 45)
     const video = { currentTime: 0, readyState: 1, seeking: false, paused: false, ended: false } as HTMLVideoElement

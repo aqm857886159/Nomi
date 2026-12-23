@@ -3,7 +3,7 @@ import { deleteStoryboardRows, restoreStoryboardDeletion } from './storyboardDel
 import type { StoryboardPlan } from '../../generationCanvas/agent/storyboardPlan'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
 import { useWorkbenchStore } from '../../workbenchStore'
-import { normalizeTimeline } from '../../timeline/timelineMath'
+import { loadTimeline, saveTimeline } from '../../timeline/kernel/timelineSavedForm'
 import type { TimelineClip } from '../../timeline/timelineTypes'
 
 const canvas = () => useGenerationCanvasStore.getState()
@@ -14,7 +14,7 @@ const clip = (id: string, sourceNodeId: string, start: number, end: number): Tim
 })
 const clipIds = () => workbench().timeline.tracks.flatMap(track => track.clips.map(c => c.id)).sort()
 /** What the project file holds: serialize, then load it back the way reopening does. */
-const reopened = () => normalizeTimeline(JSON.parse(JSON.stringify(workbench().timeline)))
+const reopened = () => loadTimeline(JSON.parse(JSON.stringify(saveTimeline(workbench().timeline, null)))).timeline
 
 beforeEach(() => {
   canvas().restoreSnapshot({
@@ -22,7 +22,7 @@ beforeEach(() => {
     edges: [], groups: [],
   })
   // n1 backs two clips (one with a transition into the n2 clip); n2 backs two clips.
-  workbench().restoreTimeline({
+  workbench().setTimeline({
     version: 1, fps: 30, scale: 1, playheadFrame: 0, textClips: [],
     tracks: [{ id: 'videoTrack', type: 'video', label: 'v', clips: [clip('c1', 'n1', 0, 30), clip('c2', 'n2', 30, 60), clip('c3', 'n1', 60, 90), clip('c4', 'n2', 90, 120)] }],
     transitions: [{ fromClipId: 'c1', toClipId: 'c2', type: 'dissolve', durationFrames: 6 }],
@@ -87,12 +87,7 @@ describe('slot taken after the deletion', () => {
   it('a clip whose slot was taken after the deletion slides to the nearest free slot instead of overlapping or vanishing', () => {
     const before = plan()
     const { plan: after, undo } = deleteStoryboardRows(before, [before.shots[0]], ['n1'], canvas())
-    useWorkbenchStore.setState({
-      timeline: {
-        ...workbench().timeline,
-        tracks: workbench().timeline.tracks.map(track => track.id === 'videoTrack' ? { ...track, clips: [...track.clips, clip('late', 'n2', 0, 20)] } : track),
-      },
-    })
+    workbench().addTimelineClipAtFrame(clip('late', 'n2', 0, 20), 0)
     restoreStoryboardDeletion(after, undo, canvas())
     expect(clipIds()).toEqual(['c1', 'c2', 'c3', 'c4', 'late'])
     const spans = workbench().timeline.tracks.find(track => track.id === 'videoTrack')!.clips.map(c => [c.startFrame, c.endFrame]).sort((a, b) => a[0] - b[0])

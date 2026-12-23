@@ -1,6 +1,6 @@
 import { createTimelineHistory } from '../history/historyMiddleware'
 import { describe, expect, it, beforeEach } from 'vitest'
-import { createDefaultTimeline } from '../timeline/timelineMath'
+import { createDefaultTimeline, loadTimeline, type KernelTimeline } from '../timeline/kernel/timelineSavedForm'
 import type { TimelineClip, TimelineState } from '../timeline/timelineTypes'
 import { applyAdoption, buildAdoptedTimeline } from './adoptionApply'
 import { adoptGenerationNode } from './adoptGenerationNode'
@@ -10,7 +10,7 @@ import { timelineRevisionOf } from './adoptionProposalKey'
 import { createWorkbenchAdoptionPorts } from './adoptionStorePorts'
 import { useWorkbenchStore } from '../workbenchStore'
 import type { AdoptionPlacement, AdoptionProposalKey } from './adoptionTypes'
-import { timelineRevision } from '../timeline/kernel/timelineKernel'
+import { timelineRevision, withTimelineView } from '../timeline/kernel/timelineKernel'
 
 function clip(id: string, startFrame: number, frameCount = 24): TimelineClip {
   return {
@@ -28,8 +28,11 @@ function clip(id: string, startFrame: number, frameCount = 24): TimelineClip {
 }
 
 function placement(id: string, startFrame: number): AdoptionPlacement {
-  return { clip: clip(id, startFrame), trackType: 'video', startFrame }
+  return { clip: clip(id, startFrame), startFrame }
 }
+
+const withVideo = (...clips: TimelineClip[]): KernelTimeline => loadTimeline({ tracks: [{ id: 'videoTrack', type: 'video', clips }] }).timeline
+const videoClips = (timeline: TimelineState) => timeline.tracks.find((track) => track.id === 'videoTrack')?.clips
 
 function key(overrides: Partial<AdoptionProposalKey> = {}): AdoptionProposalKey {
   return {
@@ -67,13 +70,13 @@ describe('P5 E1 adoption bridge', () => {
     const base = createDefaultTimeline()
     const next = buildAdoptedTimeline(base, [placement('a', 0), placement('b', 24)])
 
-    expect(base.tracks.find((track) => track.type === 'video')?.clips).toHaveLength(0)
-    expect(next.tracks.find((track) => track.type === 'video')?.clips.map((item) => item.id)).toEqual(['a', 'b'])
+    expect(videoClips(base)).toHaveLength(0)
+    expect(videoClips(next)?.map((item) => item.id)).toEqual(['a', 'b'])
   })
 
   it('applies a whole batch with one commit, so one undo restores the old state', () => {
     const base = createDefaultTimeline()
-    let live = base
+    let live: KernelTimeline = base
     let commits = 0
     const result = applyAdoption({
       readTimeline: () => live,
@@ -83,7 +86,7 @@ describe('P5 E1 adoption bridge', () => {
 
     expect(result.ok).toBe(true)
     expect(commits).toBe(1)
-    expect(live.tracks.find((track) => track.type === 'video')?.clips).toHaveLength(2)
+    expect(videoClips(live)).toHaveLength(2)
   })
 
   it('compensates a failed apply, and reports needs_recovery when compensation fails', () => {
@@ -108,7 +111,7 @@ describe('P5 E1 adoption bridge', () => {
   it('returns the original proposal for an exact retry, stale for an external revision, and attention for a new asset version', () => {
     const original = registerAdoptionProposal(key(), 'applied', { clipIds: ['clip-a'], placedCount: 1 })
     const base = createDefaultTimeline()
-    const landed = { ...base, tracks: base.tracks.map((track) => track.type === 'video' ? { ...track, clips: [clip('clip-a', 0)] } : track) }
+    const landed = withVideo(clip('clip-a', 0))
     expect(lookupAdoptionProposal(key(), landed)).toEqual({ kind: 'replay', proposal: original })
     expect(lookupAdoptionProposal(key(), base)).toEqual({ kind: 'fresh' })
     expect(lookupAdoptionProposal(key({ baseRevision: 'base-2' }), landed)).toMatchObject({ kind: 'stale', proposal: original })
@@ -116,40 +119,35 @@ describe('P5 E1 adoption bridge', () => {
   })
 
   it('uses the same full-content revision as Agent timeline plans', () => {
-    const base = createDefaultTimeline()
-    const withClip = {
-      ...base,
-      tracks: base.tracks.map((track) => track.type === 'video' ? { ...track, clips: [clip('a', 0)] } : track),
-    }
-    const changedSourceWindow = {
-      ...withClip,
-      tracks: withClip.tracks.map((track) => track.type === 'video'
-        ? { ...track, clips: track.clips.map((item) => ({ ...item, offsetStartFrame: 1 })) }
-        : track),
-    }
+    const withClip = withVideo(clip('a', 0))
+    const changedSourceWindow = withVideo({ ...clip('a', 0), offsetStartFrame: 1 })
     expect(timelineRevisionOf(withClip)).toBe(timelineRevision(withClip))
     expect(timelineRevisionOf(changedSourceWindow)).not.toBe(timelineRevisionOf(withClip))
   })
 
   it('rejects a same-track overlap as one failed transaction', () => {
-    const base = createDefaultTimeline()
-    const withExisting: TimelineState = {
-      ...base,
-      tracks: base.tracks.map((track) => track.type === 'video' ? { ...track, clips: [clip('existing', 0)] } : track),
-    }
-    expect(() => buildAdoptedTimeline(withExisting, [placement('new', 12)])).toThrow(/重叠/)
+    expect(() => buildAdoptedTimeline(withVideo(clip('existing', 0)), [placement('new', 12)])).toThrow(/重叠/)
+  })
+
+  it('说的是真正被拒的那一个：片段说片段，字幕说字幕，不怪到不相干的片段上', () => {
+    const caption = { id: 't1', text: '第一句', style: 'caption' as const, startFrame: 0, endFrame: 24 }
+    const base = buildAdoptedTimeline(createDefaultTimeline(), [], { textClips: [caption] })
+    expect(() => buildAdoptedTimeline(base, [], { textClips: [caption] })).toThrow('Text clip id already exists: t1')
+    expect(() => buildAdoptedTimeline(base, [placement('a', 0)], { textClips: [caption] })).toThrow('Text clip id already exists: t1')
+    expect(() => buildAdoptedTimeline(base, [placement('a', 0), placement('a', 24)])).toThrow('采纳会产生重复 clip id：a')
+    expect(() => buildAdoptedTimeline(base, [placement('a', 0), { ...placement('b', 24), startFrame: -1 }])).toThrow('Frame must be a non-negative safe integer')
   })
 
   it('replays a landed single artifact at the identical append slot', async () => {
-    let live = createDefaultTimeline()
+    let live: KernelTimeline = createDefaultTimeline()
     const node = {
       id: 'node-single', kind: 'image', title: '单产物', status: 'success',
       position: { x: 0, y: 0 }, result: { id: 'artifact-single', type: 'image', url: 'data:image/svg+xml,ok', createdAt: 1 },
     } as never
     const ports = {
       readTimeline: () => live,
-      commitTimeline: (next: TimelineState) => { live = next },
-      restoreTimeline: (old: TimelineState) => { live = old; return true },
+      commitTimeline: (next: KernelTimeline) => { live = next },
+      restoreTimeline: (old: KernelTimeline) => { live = old; return true },
     }
     const first = await adoptGenerationNode(node, { placement: { kind: 'append' }, ports })
     const replay = await adoptGenerationNode(node, { placement: { kind: 'append' }, ports })
@@ -161,15 +159,15 @@ describe('P5 E1 adoption bridge', () => {
   // 全等键仍在登记处里是 applied；若只看键就当重放，用户会看到「已在时间轴上」而轴上什么都没有。
   it('adopts again after the first adoption was undone instead of replaying a vanished clip', async () => {
     const before = createDefaultTimeline()
-    let live = before
+    let live: KernelTimeline = before
     const node = {
       id: 'node-single', kind: 'image', title: '单产物', status: 'success',
       position: { x: 0, y: 0 }, result: { id: 'artifact-single', type: 'image', url: 'data:image/svg+xml,ok', createdAt: 1 },
     } as never
     const ports = {
       readTimeline: () => live,
-      commitTimeline: (next: TimelineState) => { live = next },
-      restoreTimeline: (old: TimelineState) => { live = old; return true },
+      commitTimeline: (next: KernelTimeline) => { live = next },
+      restoreTimeline: (old: KernelTimeline) => { live = old; return true },
     }
     for (const placement of [{ kind: 'frame', startFrame: 75 }, { kind: 'append' }] as const) {
       live = before
@@ -187,24 +185,21 @@ describe('P5 E1 adoption bridge', () => {
   // 误判成前一次意图的 stale 重放，用户撞上「时间轴已变化，请重新加入」的死胡同——
   // 重点一次仍然 stale（baseRevision 又变了），他没有任何出路。
   it('adopts a legitimate second copy after an external edit instead of dead-ending on stale', async () => {
-    let live = createDefaultTimeline()
+    let live: KernelTimeline = createDefaultTimeline()
     const node = {
       id: 'node-single', kind: 'image', title: '单产物', status: 'success',
       position: { x: 0, y: 0 }, result: { id: 'artifact-single', type: 'image', url: 'data:image/svg+xml,ok', createdAt: 1 },
     } as never
     const ports = {
       readTimeline: () => live,
-      commitTimeline: (next: TimelineState) => { live = next },
-      restoreTimeline: (old: TimelineState) => { live = old; return true },
+      commitTimeline: (next: KernelTimeline) => { live = next },
+      restoreTimeline: (old: KernelTimeline) => { live = old; return true },
     }
     const first = await adoptGenerationNode(node, { placement: { kind: 'append' }, ports })
     expect(first.status).toBe('applied')
 
     // 外部编辑：往视频轨末尾放一段别的东西（轴的 revision 因此改变）。
-    live = {
-      ...live,
-      tracks: live.tracks.map((track) => track.type === 'video' ? { ...track, clips: [clip('external', 600)] } : track),
-    }
+    live = buildAdoptedTimeline(live, [placement('external', 600)])
     const second = await adoptGenerationNode(node, { placement: { kind: 'append' }, ports })
     expect(second.status).toBe('applied')
     expect(second).toMatchObject({ replayed: false })
@@ -215,8 +210,8 @@ describe('P5 E1 adoption bridge', () => {
   // 看起来就是撤销键坏了；同时被清掉的 redo 历史再也回不来。
   it('restores the undo and redo stacks when a failed apply is compensated', () => {
     const base = createDefaultTimeline()
-    const earlier: TimelineState = { ...base, fps: 25 }
-    const redoEntry: TimelineState = { ...base, fps: 30 }
+    const earlier = withTimelineView(base, { scale: 2 })
+    const redoEntry = withTimelineView(base, { scale: 3 })
     useWorkbenchStore.setState({
       timeline: base,
       timelineHistory: createTimelineHistory(),
@@ -229,8 +224,8 @@ describe('P5 E1 adoption bridge', () => {
     const failing = {
       ...workbenchAdoptionPorts,
       readTimeline: () => useWorkbenchStore.getState().timeline,
-      commitTimeline: (_next: TimelineState, old: TimelineState) => {
-        workbenchAdoptionPorts.commitTimeline({ ...old }, old)
+      commitTimeline: (_next: KernelTimeline, old: KernelTimeline) => {
+        workbenchAdoptionPorts.commitTimeline(withTimelineView(old, { scale: 4 }), old)
       },
     }
     const result = applyAdoption(failing, [placement('ghost', 0)])
@@ -242,15 +237,15 @@ describe('P5 E1 adoption bridge', () => {
   })
 
   it('adopts a storyboard batch in supplied shot order as one proposal', async () => {
-    let live = createDefaultTimeline()
+    let live: KernelTimeline = createDefaultTimeline()
     const nodes = [0, 1].map((index) => ({
       id: `batch-node-${index}`, kind: 'image', title: `镜头 ${index + 1}`, status: 'success', shotIndex: index + 1,
       position: { x: 0, y: 0 }, result: { id: `batch-artifact-${index}`, type: 'image', url: `data:image/svg+xml,${index}`, createdAt: index + 1 },
     })) as never
     const ports = {
       readTimeline: () => live,
-      commitTimeline: (next: TimelineState) => { live = next },
-      restoreTimeline: (old: TimelineState) => { live = old; return true },
+      commitTimeline: (next: KernelTimeline) => { live = next },
+      restoreTimeline: (old: KernelTimeline) => { live = old; return true },
     }
     const units = [
       { nodeId: 'batch-node-0', shotIndex: 1, role: 'still' as const },
@@ -278,11 +273,11 @@ describe('P5 E1 adoption bridge', () => {
       },
     }
     try {
-      let live = createDefaultTimeline()
+      let live: KernelTimeline = createDefaultTimeline()
       const ports = {
         readTimeline: () => live,
-        commitTimeline: (next: TimelineState) => { live = next },
-        restoreTimeline: (old: TimelineState) => { live = old; return true },
+        commitTimeline: (next: KernelTimeline) => { live = next },
+        restoreTimeline: (old: KernelTimeline) => { live = old; return true },
       }
       const editNode = {
         id: 'telemetry-edit-node',

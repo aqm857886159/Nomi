@@ -36,7 +36,7 @@ import type { ProjectExecutionContext } from '../project/projectCanvasReadSurfac
 import { clearHistory, getHistoryFlags } from '../generationCanvas/events/canvasPatchHistory'
 import { __resetPendingAssetDeletionsForTests, listPersistedAssetDeletions, releaseLoadedProjectAssetDeletions } from './pendingAssetDeletions'
 import { useWorkbenchStore } from '../workbenchStore'
-import { createDefaultTimeline } from '../timeline/timelineMath'
+import { createDefaultTimeline } from '../timeline/kernel/timelineSavedForm'
 
 /** 发起删除时签发的已加载项目（测试替身）。 */
 function loaded(projectId: string): ProjectExecutionContext {

@@ -75,7 +75,7 @@ describe('buildRenderManifestRequest', () => {
     const clip = makeClip({ frameCount: 100, offsetStartFrame: 12, offsetEndFrame: 20 })
     const request = buildRenderManifestRequest({
       projectId: 'project-1',
-      timeline: makeTimeline([{ id: 'videoTrack', type: 'video', label: 'Video', clips: [clip] }]),
+      timeline: makeTimeline([{ id: 'videoTrack', type: 'visual', label: 'Video', clips: [clip] }]),
       aspectRatio: '16:9',
       resolution: '1080p',
       quality: 'high',
@@ -107,7 +107,7 @@ describe('buildRenderManifestRequest', () => {
     const clip = makeClip({ frameCount: 30, offsetStartFrame: 0, offsetEndFrame: 0 })
     const request = buildRenderManifestRequest({
       projectId: 'project-1',
-      timeline: makeTimeline([{ id: 'videoTrack', type: 'video', label: 'Video', clips: [clip] }]),
+      timeline: makeTimeline([{ id: 'videoTrack', type: 'visual', label: 'Video', clips: [clip] }]),
       aspectRatio: '16:9',
       resolution: '1080p',
       quality: 'high',
@@ -123,7 +123,7 @@ describe('buildRenderManifestRequest', () => {
   it('exposes diagnostics for thin timeline model limitations without fake tracks', () => {
     const request = buildRenderManifestRequest({
       projectId: 'project-1',
-      timeline: makeTimeline([{ id: 'imageTrack', type: 'image', label: 'Images', clips: [makeClip({ type: 'image' })] }]),
+      timeline: makeTimeline([{ id: 'imageTrack', type: 'visual', label: 'Images', clips: [makeClip({ type: 'image' })] }]),
       aspectRatio: '1:1',
       resolution: '1080p',
       quality: 'standard',
@@ -146,7 +146,7 @@ describe('buildRenderManifestRequest', () => {
     const plainClip = makeClip({ id: 'clip-plain', sourceNodeId: 'asset-plain', startFrame: 40, endFrame: 70 })
     const request = buildRenderManifestRequest({
       projectId: 'project-1',
-      timeline: makeTimeline([{ id: 'videoTrack', type: 'video', label: 'Video', clips: [framedClip, plainClip] }]),
+      timeline: makeTimeline([{ id: 'videoTrack', type: 'visual', label: 'Video', clips: [framedClip, plainClip] }]),
       aspectRatio: '16:9',
       resolution: '1080p',
       quality: 'standard',
@@ -174,7 +174,7 @@ describe('buildRenderManifestRequest', () => {
     })
     const request = buildRenderManifestRequest({
       projectId: 'project-1',
-      timeline: makeTimeline([{ id: 'videoTrack', type: 'video', label: 'Video', clips: [processed, legacy, explicitDefaults] }]),
+      timeline: makeTimeline([{ id: 'videoTrack', type: 'visual', label: 'Video', clips: [processed, legacy, explicitDefaults] }]),
       aspectRatio: '16:9',
       resolution: '1080p',
       quality: 'standard',
@@ -210,7 +210,7 @@ describe('buildRenderManifestRequest', () => {
     })
     const request = buildRenderManifestRequest({
       projectId: 'project-1',
-      timeline: makeTimeline([{ id: 'videoTrack', type: 'video', label: 'Video', clips: [firstResult, secondResult] }]),
+      timeline: makeTimeline([{ id: 'videoTrack', type: 'visual', label: 'Video', clips: [firstResult, secondResult] }]),
       aspectRatio: '16:9',
       resolution: '1080p',
       quality: 'standard',
@@ -237,7 +237,7 @@ describe('buildRenderManifestRequest', () => {
     const tail = makeClip({ id: 'clip-img-tail', sourceNodeId: 'node-img', type: 'image', url: 'file:///project/media/still.png', startFrame: 30, endFrame: 60 })
     const request = buildRenderManifestRequest({
       projectId: 'project-1',
-      timeline: makeTimeline([{ id: 'imageTrack', type: 'image', label: 'Images', clips: [head, tail] }]),
+      timeline: makeTimeline([{ id: 'imageTrack', type: 'visual', label: 'Images', clips: [head, tail] }]),
       aspectRatio: '16:9',
       resolution: '1080p',
       quality: 'standard',
@@ -256,7 +256,7 @@ describe('buildRenderManifestRequest', () => {
 
     const request = buildRenderManifestRequest({
       projectId: 'project-1',
-      timeline: makeTimeline([{ id: 'videoTrack', type: 'video', label: 'Video', clips: [silentClip, probedClip] }]),
+      timeline: makeTimeline([{ id: 'videoTrack', type: 'visual', label: 'Video', clips: [silentClip, probedClip] }]),
       aspectRatio: '4:5',
       resolution: '720p',
       quality: 'standard',
@@ -279,7 +279,7 @@ describe('buildRenderManifestRequest', () => {
     const request = buildRenderManifestRequest({
       projectId: 'project-1',
       timeline: {
-        ...makeTimeline([{ id: 'videoTrack', type: 'video', label: 'Video', clips: [first, second] }]),
+        ...makeTimeline([{ id: 'videoTrack', type: 'visual', label: 'Video', clips: [first, second] }]),
         transitions: [{ fromClipId: 'clip-a', toClipId: 'clip-b', type: 'dissolve', durationFrames: 6 }],
       },
       aspectRatio: '16:9',

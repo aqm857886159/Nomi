@@ -1,10 +1,11 @@
 import React, { type JSX } from 'react'
-import { revertCapturedTimelineEdit, usePointerSession } from './timelineGesture'
+import { useTimelineEditSession } from './timelineGesture'
 import { useTranslation } from 'react-i18next'
 import { IconLetterCase } from '@tabler/icons-react'
 import { useWorkbenchStore } from '../workbenchStore'
 import { cn } from '../../utils/cn'
-import { clientXToFrame, frameToPixel, pixelToFrame } from './timelineEdit'
+import { clientXToFrame, frameToPixel, pixelToFrame } from './kernel/timelineGeometry'
+import type { TimelineTextClip } from './timelineTypes'
 
 /**
  * 文字轨：字幕/标题卡的时间轴行。只在预览标签出现（生成画布底部那条不传 showTextTrack）。
@@ -16,76 +17,35 @@ export default function TimelineTextTrack(): JSX.Element {
   const scale = useWorkbenchStore((state) => state.timeline.scale)
   const selectedTextClipId = useWorkbenchStore((state) => state.selectedTextClipId)
   const selectTimelineTextClip = useWorkbenchStore((state) => state.selectTimelineTextClip)
-  const moveTimelineTextClip = useWorkbenchStore((state) => state.moveTimelineTextClip)
-  const resizeTimelineTextClip = useWorkbenchStore((state) => state.resizeTimelineTextClip)
+  const retimeTimelineTextClip = useWorkbenchStore((state) => state.retimeTimelineTextClip)
   const setTimelinePlayhead = useWorkbenchStore((state) => state.setTimelinePlayhead)
   const clipsRef = React.useRef<HTMLDivElement | null>(null)
 
-  const startSession = usePointerSession()
+  const startEditSession = useTimelineEditSession()
 
-  const beginDrag = React.useCallback(
-    (event: React.PointerEvent<HTMLElement>, clipId: string, startFrame: number) => {
+  // 拖中间 = 整条挪走；拖左 / 右边缘 = 改长短，钉住对侧。
+  const beginEdit = React.useCallback(
+    (event: React.PointerEvent<HTMLElement>, { id, startFrame, endFrame }: TimelineTextClip, part: 'body' | 'left' | 'right') => {
       event.preventDefault()
       event.stopPropagation()
-      selectTimelineTextClip(clipId)
-      const rect = clipsRef.current?.getBoundingClientRect()
-      const grabFrame = rect ? pixelToFrame(event.clientX - rect.left, scale) : startFrame
-      const grabOffset = grabFrame - startFrame
-      let captured: symbol | undefined
-
-      const apply = (clientX: number, commit: boolean) => {
-        const bounds = clipsRef.current?.getBoundingClientRect()
-        if (!bounds) return
-        const frame = Math.max(0, pixelToFrame(clientX - bounds.left, scale) - grabOffset)
-        moveTimelineTextClip(clipId, frame, { commit })
+      selectTimelineTextClip(id)
+      const frameAt = (clientX: number) => {
+        const rect = clipsRef.current?.getBoundingClientRect()
+        return rect ? pixelToFrame(clientX - rect.left, scale) : startFrame
       }
-
-      startSession({
+      const grabOffset = frameAt(event.clientX) - startFrame
+      startEditSession({
         event,
         onMove: (move) => {
-          // 真正拖动才压撤销栈（纯点击 select 不污染栈）
-          if (!captured) {
-            captured = useWorkbenchStore.getState().captureTimelineUndo()
-          }
-          apply(move.clientX, false)
+          const frame = frameAt(move.clientX)
+          if (part === 'left') return retimeTimelineTextClip(id, Math.min(frame, endFrame - 1), endFrame)
+          if (part === 'right') return retimeTimelineTextClip(id, startFrame, Math.max(frame, startFrame + 1))
+          const start = Math.max(0, frame - grabOffset)
+          retimeTimelineTextClip(id, start, start + endFrame - startFrame)
         },
-        onCommit: (up) => apply(up.clientX, true),
-        onCancel: () => revertCapturedTimelineEdit(captured),
-        onEnd: () => useWorkbenchStore.getState().timelineHistory.finishGesture(captured),
       })
     },
-    [moveTimelineTextClip, scale, selectTimelineTextClip, startSession],
-  )
-
-  // 拖左/右边缘改时长：钉住对侧、移动本侧（resizeTextClip 已保证 ≥1 帧）。拖动 commit:false，松手 commit:true。
-  const beginResize = React.useCallback(
-    (event: React.PointerEvent<HTMLElement>, clipId: string, edge: 'left' | 'right') => {
-      event.preventDefault()
-      event.stopPropagation()
-      selectTimelineTextClip(clipId)
-      let captured: symbol | undefined
-
-      const apply = (clientX: number, commit: boolean) => {
-        const bounds = clipsRef.current?.getBoundingClientRect()
-        if (!bounds) return
-        const frame = Math.max(0, pixelToFrame(clientX - bounds.left, scale))
-        resizeTimelineTextClip(clipId, edge, frame, { commit })
-      }
-
-      startSession({
-        event,
-        onMove: (move) => {
-          if (!captured) {
-            captured = useWorkbenchStore.getState().captureTimelineUndo()
-          }
-          apply(move.clientX, false)
-        },
-        onCommit: (up) => apply(up.clientX, true),
-        onCancel: () => revertCapturedTimelineEdit(captured),
-        onEnd: () => useWorkbenchStore.getState().timelineHistory.finishGesture(captured),
-      })
-    },
-    [resizeTimelineTextClip, scale, selectTimelineTextClip, startSession],
+    [retimeTimelineTextClip, scale, selectTimelineTextClip, startEditSession],
   )
 
   return (
@@ -169,7 +129,7 @@ export default function TimelineTextTrack(): JSX.Element {
               title={
                 clip.style === 'title' ? t('timelineEditor.textTrack.titleCard') : t('timelineEditor.textTrack.caption')
               }
-              onPointerDown={(event) => beginDrag(event, clip.id, clip.startFrame)}
+              onPointerDown={(event) => beginEdit(event, clip, 'body')}
               onClick={() => setTimelinePlayhead(clip.startFrame)}
             >
               <IconLetterCase size={12} className="flex-none opacity-70" />
@@ -180,14 +140,14 @@ export default function TimelineTextTrack(): JSX.Element {
                 role="separator"
                 aria-label={t('timelineEditor.textTrack.resizeLeft')}
                 className="absolute inset-y-0 left-0 w-1.5 z-[2] cursor-ew-resize hover:bg-[var(--workbench-text)]"
-                onPointerDown={(event) => beginResize(event, clip.id, 'left')}
+                onPointerDown={(event) => beginEdit(event, clip, 'left')}
                 onClick={(event) => event.stopPropagation()}
               />
               <span
                 role="separator"
                 aria-label={t('timelineEditor.textTrack.resizeRight')}
                 className="absolute inset-y-0 right-0 w-1.5 z-[2] cursor-ew-resize hover:bg-[var(--workbench-text)]"
-                onPointerDown={(event) => beginResize(event, clip.id, 'right')}
+                onPointerDown={(event) => beginEdit(event, clip, 'right')}
                 onClick={(event) => event.stopPropagation()}
               />
             </button>

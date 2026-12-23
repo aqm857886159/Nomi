@@ -3,9 +3,8 @@ import { beforeEach, describe, expect, it } from 'vitest'
 
 import { TIMELINE_DIFF_ENTRY_LIMIT, timelineReadResultSchema } from '../../../../electron/shared/agentCapabilities/timelineRead'
 import { timelineWriteResultSchema } from '../../../../electron/shared/agentCapabilities/timelineWrite'
-import type { TimelineState } from '../timelineTypes'
-import { createDefaultTimeline } from '../timelineMath'
-import { timelineRevision } from '../kernel/timelineKernel'
+import { editTimeline, timelineRevision } from '../kernel/timelineKernel'
+import { loadTimeline } from '../kernel/timelineSavedForm'
 import { useWorkbenchStore } from '../../workbenchStore'
 import {
   executeTimelineReadTarget,
@@ -29,31 +28,23 @@ function applyEditWrite(result: TimelineWriteResult): ApplyEditPlanWrite & { cha
   return result as ApplyEditPlanWrite & { changeId: string }
 }
 
-function fixture(): TimelineState {
-  const base = createDefaultTimeline()
-  return {
-    ...base,
-    tracks: base.tracks.map((track) =>
-      track.type === 'video'
-        ? {
-            ...track,
-            clips: [
-              {
-                id: 'clip-a', type: 'video', sourceNodeId: 'node-a', label: 'A', startFrame: 0,
-                endFrame: 24, frameCount: 24, offsetStartFrame: 0, offsetEndFrame: 0,
-                url: 'nomi://project/project-a/assets/private.mp4',
-              },
-              {
-                id: 'clip-b', type: 'video', sourceNodeId: 'node-b', label: 'B', startFrame: 30,
-                endFrame: 54, frameCount: 24, offsetStartFrame: 0, offsetEndFrame: 0,
-                url: '/private/fixtures/project-b.mp4',
-              },
-            ],
-          }
-        : track,
-    ),
-  }
-}
+const fixture = (textClips: unknown[] = [], clips: unknown[] = [
+  {
+    id: 'clip-a', type: 'video', sourceNodeId: 'node-a', label: 'A', startFrame: 0,
+    endFrame: 24, frameCount: 24, offsetStartFrame: 0, offsetEndFrame: 0,
+    url: 'nomi://project/project-a/assets/private.mp4',
+  },
+  {
+    id: 'clip-b', type: 'video', sourceNodeId: 'node-b', label: 'B', startFrame: 30,
+    endFrame: 54, frameCount: 24, offsetStartFrame: 0, offsetEndFrame: 0,
+    url: '/private/fixtures/project-b.mp4',
+  },
+]) => loadTimeline({ tracks: [{ id: 'videoTrack', type: 'video', clips }], textClips }).timeline
+
+/** 内容变了、但撤销栈顶还是 Agent 那一步：节点被删、换了新产物时就是这样。 */
+const changeWithoutUndoEntry = (startFrame: number) => useWorkbenchStore.setState((state) => ({
+  timeline: editTimeline(state.timeline, [{ kind: 'move', clipId: 'clip-b', startFrame }]).timeline,
+}))
 
 const approval = {
   // 写入的项目身份只认请求显式带来的项目（lease 或动作起点签发），不读 GUI 当前项目。
@@ -83,7 +74,7 @@ describe('canonical Timeline capability target', () => {
   it.each(['add', 'time'] as const)('lands overlapping text %s exactly as previewed', (action) => {
     const existing = { id: 'fixed', text: 'Stay', style: 'caption' as const, startFrame: 0, endFrame: 20 }
     const moving = { ...existing, id: 'new', startFrame: 40, endFrame: 50 }
-    const base = { ...fixture(), textClips: action === 'add' ? [existing] : [existing, moving] }
+    const base = fixture(action === 'add' ? [existing] : [existing, moving])
     useWorkbenchStore.setState({ timeline: base })
     const baseRevision = timelineRevision(base)
     const range = { startFrame: 10, endFrame: 20 }
@@ -111,7 +102,7 @@ describe('canonical Timeline capability target', () => {
   ])('supports %s through replay, plan conflict, and stale undo guards', (_kind, operationFactory, targetId) => {
     const base = useWorkbenchStore.getState().timeline
     const prepared = _kind === 'transition'
-      ? { ...base, tracks: base.tracks.map((track) => track.type === 'video' ? { ...track, clips: track.clips.map((clip) => clip.id === 'clip-b' ? { ...clip, startFrame: 24 } : clip) } : track) }
+      ? editTimeline(base, [{ kind: 'move', clipId: 'clip-b', startFrame: 24 }]).timeline
       : base
     useWorkbenchStore.setState({ timeline: prepared, timelineHistory: createTimelineHistory() })
     const baseRevision = timelineRevision(prepared)
@@ -122,13 +113,12 @@ describe('canonical Timeline capability target', () => {
     expect(first.changeId).toBe(`timeline:v1:${approval.receiptProposalId}`)
     expect(executeTimelineWriteTarget({ input: plan, target: { kind: 'timeline', clipIds: [targetId] }, preconditions: { timeline: { revision: baseRevision } }, ...approval })).toMatchObject({ ok: true, replayed: true })
     expect(executeTimelineWriteTarget({ input: { ...plan, operations: [{ kind: 'remove' as const, clipId: 'clip-a' }] }, target: { kind: 'timeline', clipIds: ['clip-a'] }, preconditions: { timeline: { revision: baseRevision } }, ...approval })).toMatchObject({ ok: false, code: 'plan_id_conflict' })
-    useWorkbenchStore.getState().dragTimelineClipTo(useWorkbenchStore.getState().timeline, 'clip-b', 72)
+    changeWithoutUndoEntry(72)
     expect(executeTimelineWriteTarget({ input: { operation: 'undo_timeline_edit', changeId: first.changeId, expectedRevision: first.revision }, target: { kind: 'timeline', clipIds: [targetId] }, preconditions: { timeline: { revision: first.revision } }, ...approval })).toMatchObject({ ok: false, code: 'undo_stale_revision' })
   })
 
   it('projects effective layout and framing in full, range and proposed reads without pinning defaults', () => {
-    const base = fixture()
-    base.textClips = [{ id: 'c', style: 'caption', text: 'Caption', startFrame: 0, endFrame: 20, fontFamily: 'old CSS stack' }]
+    const base = fixture([{ id: 'c', style: 'caption', text: 'Caption', startFrame: 0, endFrame: 20, fontFamily: 'old CSS stack' }])
     useWorkbenchStore.setState({ timeline: base })
     const full = executeTimelineReadTarget({ operation: 'read_timeline' })
     const range = executeTimelineReadTarget({ operation: 'inspect_timeline_range', startFrame: 0, endFrame: 20 })
@@ -161,6 +151,24 @@ describe('canonical Timeline capability target', () => {
       },
     })
     expect(useWorkbenchStore.getState().timeline.textClips[0]).not.toHaveProperty('position')
+  })
+
+  it('names the picture track image and the video track video, in a shape the model-facing schema accepts', () => {
+    const named = [['imageTrack', 'image'], ['videoTrack', 'video'], ['audioTrack', 'audio']]
+    const base = useWorkbenchStore.getState().timeline
+    const reads = [
+      executeTimelineReadTarget({ operation: 'read_timeline' }),
+      executeTimelineReadTarget({ operation: 'inspect_timeline_range', startFrame: 0, endFrame: 20 }),
+      executeTimelineReadTarget({
+        operation: 'propose_edit_plan', planId: 'names', summary: 'Trim', baseRevision: timelineRevision(base),
+        operations: [{ kind: 'remove', clipId: 'clip-b' }],
+      }).preview,
+    ]
+    for (const read of reads) {
+      const { tracks } = read as { tracks: Array<{ id: string; type: string }> }
+      expect(tracks.map((track) => [track.id, track.type])).toEqual(named)
+    }
+    for (const read of reads.slice(0, 2)) expect(timelineReadResultSchema.safeParse(read).success).toBe(true)
   })
 
   it('projects reads without paths or state mutation', () => {
@@ -269,27 +277,18 @@ describe('canonical Timeline capability target', () => {
 
   it('bounds a large committed diff before main receipt validation', () => {
     const clipCount = Math.floor(TIMELINE_DIFF_ENTRY_LIMIT / 2) + 8
-    const base = fixture()
-    const largeTimeline: TimelineState = {
-      ...base,
-      tracks: base.tracks.map((track) => track.type === 'video'
-        ? {
-            ...track,
-            clips: Array.from({ length: clipCount }, (_, index) => ({
-              id: `clip-${index}`,
-              type: 'video' as const,
-              sourceNodeId: `node-${index}`,
-              label: `Clip ${index}`,
-              startFrame: index * 2,
-              endFrame: index * 2 + 1,
-              frameCount: 1,
-              offsetStartFrame: 0,
-              offsetEndFrame: 0,
-              url: `/private/clip-${index}.mp4`,
-            })),
-          }
-        : track),
-    }
+    const largeTimeline = fixture([], Array.from({ length: clipCount }, (_, index) => ({
+      id: `clip-${index}`,
+      type: 'video',
+      sourceNodeId: `node-${index}`,
+      label: `Clip ${index}`,
+      startFrame: index * 2,
+      endFrame: index * 2 + 1,
+      frameCount: 1,
+      offsetStartFrame: 0,
+      offsetEndFrame: 0,
+      url: `/private/clip-${index}.mp4`,
+    })))
     useWorkbenchStore.setState({ timeline: largeTimeline, timelineHistory: createTimelineHistory() })
     const baseRevision = timelineRevision(largeTimeline)
     const applied = applyEditWrite(executeTimelineWriteTarget({
@@ -340,7 +339,7 @@ describe('canonical Timeline capability target', () => {
     })
     expect(conflict).toMatchObject({ ok: false, code: 'plan_id_conflict' })
 
-    useWorkbenchStore.getState().moveTimelineTextClip('missing', 12)
+    useWorkbenchStore.getState().retimeTimelineTextClip('missing', 12, 24)
     useWorkbenchStore.getState().captureTimelineUndo()
     const stack = useWorkbenchStore.getState().timelineHistory.entries.pastStates
     const undo = executeTimelineWriteTarget({
@@ -427,7 +426,10 @@ describe('canonical Timeline capability target', () => {
     expect(useWorkbenchStore.getState().timelineHistory.entries.futureStates).toEqual(appliedRedo)
   })
 
-  it('rejects stale Agent undo after a user edit without changing either Undo stack', () => {
+  it.each([
+    ['the content moved on underneath it', () => changeWithoutUndoEntry(84), 'undo_stale_revision'],
+    ['the creator made a later edit', () => useWorkbenchStore.getState().dragTimelineClipTo('clip-b', 84), 'undo_token_invalid'],
+  ])('refuses Agent undo once %s, without changing either Undo stack', (_name, change, code) => {
     const baseRevision = timelineRevision(useWorkbenchStore.getState().timeline)
     const plan = {
       operation: 'apply_edit_plan' as const,
@@ -442,7 +444,7 @@ describe('canonical Timeline capability target', () => {
       preconditions: { timeline: { revision: baseRevision } },
       ...approval,
     }))
-    useWorkbenchStore.getState().dragTimelineClipTo(useWorkbenchStore.getState().timeline, 'clip-b', 84)
+    change()
     const afterUserEdit = useWorkbenchStore.getState()
     const afterUserEditHistory = afterUserEdit.timelineHistory.entries
     expect(timelineRevision(afterUserEdit.timeline)).not.toBe(applied.revision)
@@ -460,7 +462,7 @@ describe('canonical Timeline capability target', () => {
       actionHash: 'b'.repeat(64),
       ...executionGuard,
     })
-    expect(result).toMatchObject({ ok: false, undone: false, code: 'undo_stale_revision' })
+    expect(result).toMatchObject({ ok: false, undone: false, code })
     expect(useWorkbenchStore.getState().timeline).toBe(afterUserEdit.timeline)
     expect(useWorkbenchStore.getState().timelineHistory.entries.pastStates).toBe(afterUserEditHistory.pastStates)
     expect(useWorkbenchStore.getState().timelineHistory.entries.futureStates).toBe(afterUserEditHistory.futureStates)

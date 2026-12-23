@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { MODEL_TOOL_READ_TIMEOUT_MS_VALUE } from '../../../../electron/shared/agentCapabilities/verbDeclaration'
 import type { DesktopAssetDto } from '../../../desktop/bridge'
-import { createDefaultTimeline } from '../timelineMath'
+import { loadTimeline } from '../kernel/timelineSavedForm'
 import { applyMediaToolCall, WAVEFORM_READ_TIMEOUT_MS, type MediaToolRuntime } from './mediaToolCall'
 
 const videoAsset: DesktopAssetDto = {
@@ -37,17 +37,16 @@ const audioAsset: DesktopAssetDto = {
 }
 
 function runtime(): MediaToolRuntime {
-  const timeline = createDefaultTimeline()
-  timeline.tracks = timeline.tracks.map((track) => track.type === 'video'
-    ? {
-        ...track,
-        clips: [{
-          id: 'clip-video', type: 'video', sourceNodeId: 'asset:assets/imported/interview.mp4', label: 'Interview',
-          startFrame: 30, endFrame: 90, frameCount: 120, offsetStartFrame: 20, offsetEndFrame: 40,
-          url: 'nomi-local://project-1/assets/imported/interview.mp4',
-        }],
-      }
-    : track)
+  const { timeline } = loadTimeline({
+    tracks: [{
+      id: 'videoTrack', type: 'video',
+      clips: [{
+        id: 'clip-video', type: 'video', sourceNodeId: 'asset:assets/imported/interview.mp4', label: 'Interview',
+        startFrame: 30, endFrame: 90, frameCount: 120, offsetStartFrame: 20, offsetEndFrame: 40,
+        url: 'nomi-local://project-1/assets/imported/interview.mp4',
+      }],
+    }],
+  })
   return {
     listProjectAssets: vi.fn(async () => [videoAsset, audioAsset]),
     inspectAsset: vi.fn(async (asset) => asset.id === videoAsset.id

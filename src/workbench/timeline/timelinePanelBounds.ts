@@ -35,7 +35,7 @@ const TIMELINE_PRIMARY_TRACK_ROW = Math.max(52, timelineTrackHeightWithLanes('pr
 /**
  * 展开态默认要看得见几条主轨。
  *
- * 2 = 图片轨 + 视频轨，也就是 `TIMELINE_TRACK_DEFINITIONS`（timelineTypes.ts:93）里
+ * 2 = 图片轨 + 视频轨，也就是 `TIMELINE_TRACK_DEFINITIONS`（timelineTypes.ts）里
  * 非 audio 的那两条——2026-09-13 用户原话：「核心是拖动后面可以预览，主要有两个轨道
  * 一个图片一个视频可以预览就行」。配乐/字幕是副轨，空时本来就收成窄条，不占默认高度。
  */

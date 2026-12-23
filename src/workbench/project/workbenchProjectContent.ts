@@ -1,6 +1,8 @@
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { useWorkbenchStore } from '../workbenchStore'
 import { getCanvasEventLastSeq } from '../generationCanvas/events/canvasEventEmitter'
+import { saveTimeline } from '../timeline/kernel/timelineSavedForm'
+import { liveTimeline } from '../timeline/timelineCommit'
 import type { WorkbenchProjectPayload } from './projectRecordSchema'
 
 /** 写盘那份项目内容里，除「待删清单」以外的全部（待删清单记的是要删的文件，不是在用的东西）。 */
@@ -16,11 +18,7 @@ export function readCurrentWorkbenchProjectContent(): WorkbenchProjectContent {
   return {
     workbenchDocuments: workbench.workbenchDocuments,
     activeDocumentId: workbench.activeDocumentId,
-    timeline: {
-      ...workbench.timeline,
-      playheadFrame: workbench.timelinePlayheadFrame,
-      scale: workbench.persistedTimelineScale,
-    },
+    timeline: { ...saveTimeline(liveTimeline(workbench), workbench.unreadTimelineContent), scale: workbench.persistedTimelineScale },
     // S5-b-0:持久化走 document 视图(选区是会话态不进项目文件)
     generationCanvas: generation.readDocumentSnapshot(),
     categories: workbench.categories,
@@ -46,7 +44,7 @@ const UI_STATE = { none: '界面 / 选择 / 进度状态，只存 id、计数或
 
 export const PROJECT_SESSION_FIELD_ROLES: Readonly<Record<string, Readonly<Record<string, ProjectSessionFieldRole>>>> = {
   'useWorkbenchStore': {
-    workbenchDocuments: 'content', activeDocumentId: 'content', categories: 'content', timeline: 'content',
+    workbenchDocuments: 'content', activeDocumentId: 'content', categories: 'content', timeline: 'content', unreadTimelineContent: 'content',
     storyboardDesignsByDocumentId: 'content', editingPanelLayout: 'content',
     projectAgentDraft: 'pending', projectAgentDraftDisplayText: 'pending', projectAgentDraftIntent: 'pending',
     projectAgentAttachments: 'pending', projectAgentReferences: 'pending', selectedLibraryPrompt: 'pending', creationActiveSkill: 'pending',

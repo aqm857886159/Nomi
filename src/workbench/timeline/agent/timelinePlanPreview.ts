@@ -1,5 +1,6 @@
 import { timelineOperationSchema } from '../../../../electron/shared/agentCapabilities/timelineRead'
-import { applyTimelineOperations, type TimelineOperation } from '../kernel/timelineKernel'
+import type { ModelTimelineOperation } from '../../../../electron/shared/timeline/timelineOperations'
+import { applyTimelineOperations } from '../kernel/timelineKernel'
 import type { TimelineState } from '../timelineTypes'
 
 /**
@@ -21,7 +22,7 @@ export type TimelinePlanPreviewBand = {
 
 // The review surface may receive a partial tool call. Parse entries independently.
 // Proposal and write still validate the complete batch atomically.
-export function timelinePlanOperations(value: unknown): TimelineOperation[] {
+export function timelinePlanOperations(value: unknown): ModelTimelineOperation[] {
   if (!Array.isArray(value)) return []
   return value.flatMap(entry => {
     const parsed = timelineOperationSchema.safeParse(entry)
@@ -96,13 +97,13 @@ function geometryBands(before: TimelineState, after: TimelineState): TimelinePla
 }
 
 /** Read-only: runs the plan as a `validateOnly` transaction and never commits it. */
-export function previewTimelinePlan(timeline: TimelineState, operations: readonly TimelineOperation[]): TimelineState | undefined {
+export function previewTimelinePlan(timeline: TimelineState, operations: readonly ModelTimelineOperation[]): TimelineState | undefined {
   if (!operations.length) return undefined
   const result = applyTimelineOperations(timeline, operations, { validateOnly: true })
   return result.ok ? result.previewTimeline : undefined
 }
 
-export function timelinePlanPreviewBands(timeline: TimelineState, operations: readonly TimelineOperation[]): TimelinePlanPreviewBand[] {
+export function timelinePlanPreviewBands(timeline: TimelineState, operations: readonly ModelTimelineOperation[]): TimelinePlanPreviewBand[] {
   const preview = previewTimelinePlan(timeline, operations)
   if (!preview) return []
   const bands = [...geometryBands(timeline, preview), ...transitionBands(timeline, preview)]

@@ -315,6 +315,7 @@ export default defineConfig(async ({ command, mode }: ConfigEnv): Promise<UserCo
         '@tiptap/pm/model',
         '@xmldom/xmldom',
         'clsx',
+        'fast-deep-equal',
         'framer-motion',
         'i18next',
         'react-i18next',

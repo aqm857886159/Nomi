@@ -29,7 +29,7 @@ const film = makeTimeline({
   image: [picture],
 })
 /** 剪辑节点只有一条轨，拿视频那段量。 */
-const cut = makeTimeline({ video: film.tracks.find((track) => track.type === 'video')!.clips })
+const cut = makeTimeline({ video: film.tracks.find((track) => track.id === 'videoTrack')!.clips })
 const nothing = () => undefined
 
 let project: ProjectSessionTestHarness

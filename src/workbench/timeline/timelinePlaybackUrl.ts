@@ -1,11 +1,12 @@
 import React from 'react'
 import { create } from 'zustand'
-import type { GenerationCanvasNode, GenerationNodeResult } from '../generationCanvas/model/generationCanvasTypes'
+import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
 import { clipNodeTimeline, readClipNodeMeta } from '../generationCanvas/nodes/clipNodeModel'
 import { resultUrl } from '../generationCanvas/runner/referenceUrl'
 import { selectStableCanvasNodes } from '../generationCanvas/store/canvasNodeProjection'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { declareStoreLifetime } from '../project/storeLifetime'
+import { clipSourceNode, clipTake } from './clipSource'
 import type { TimelineClip, TimelineState } from './timelineTypes'
 
 type SavedLinks = ReadonlyMap<string, string>
@@ -18,32 +19,12 @@ export function projectTimelines(main: TimelineState, nodes: readonly Generation
   return [main, ...nodes.map((node) => clipNodeTimeline(readClipNodeMeta(node.meta)))]
 }
 
-function readString(value: unknown): string {
-  return typeof value === 'string' ? value.trim() : ''
-}
-
-function resultUrlCandidates(result: GenerationNodeResult | null | undefined): string[] {
-  return [readString(result?.url), readString(result?.providerUrl), readString(result?.thumbnailUrl)].filter(Boolean)
-}
-
-function findSourceNode(nodes: readonly GenerationCanvasNode[], clip: TimelineClip): GenerationCanvasNode | null {
-  if (!clip.sourceNodeId) return null
-  return nodes.find((node) => node.id === clip.sourceNodeId) || null
-}
-
+/** 片段用的那一版搬了家就跟过去；说不出是哪一版，只有没地址的片段才用节点当前产物。 */
 function sourceUrl(clip: TimelineClip, nodes: readonly GenerationCanvasNode[]): string {
-  const clipUrl = readString(clip.url)
-  const sourceNode = findSourceNode(nodes, clip)
-  if (!sourceNode) return clipUrl
-
-  const matchingHistory = (sourceNode.history || []).find((result) => resultUrlCandidates(result).includes(clipUrl))
-  const historicalUrl = resultUrl(matchingHistory)
-  if (historicalUrl) return historicalUrl
-
-  const currentUrl = resultUrl(sourceNode.result)
-  if (currentUrl && (!clipUrl || resultUrlCandidates(sourceNode.result).includes(clipUrl))) return currentUrl
-
-  return clipUrl
+  const clipUrl = clip.url?.trim() ?? ''
+  const node = clipSourceNode(clip, nodes)
+  if (!node) return clipUrl
+  return resultUrl(clipUrl ? clipTake(clip, node) : node.result) || clipUrl
 }
 
 /** 这一段放什么地址，只从这里出。 */

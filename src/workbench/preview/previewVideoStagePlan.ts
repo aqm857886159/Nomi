@@ -1,6 +1,6 @@
 import { isContinuousClipSplit } from '../player/timelinePlayback'
 import { collectRenderableTransitionEdges, type ResolvedTimelineTransition } from '../timeline/timelineTransition'
-import type { TimelineClip, TimelineState } from '../timeline/timelineTypes'
+import { savedTrackType, type TimelineClip, type TimelineState } from '../timeline/timelineTypes'
 
 type SegmentClip = {
   segKey: `seg:${string}`
@@ -34,7 +34,7 @@ export function videoStageOverlay(blend: Pick<ResolvedTimelineTransition, 'incom
 
 // 只在时间轴或素材解析结果变化时分段。转场边沿用时间轴的时长、邻接与冲突判定。
 export function createPreviewVideoStagePlanner(timeline: TimelineState) {
-  const clips = timeline.tracks.find(track => track.type === 'video')?.clips ?? []
+  const clips = timeline.tracks.find(track => savedTrackType(track) === 'video')?.clips ?? []
   const edges = new Map(collectRenderableTransitionEdges(timeline).map(({ from, to }) => [from.clip.id, to.clip.id]))
   const entries: SegmentClip[] = []
   const segmentEnds = new Map<string, number>()

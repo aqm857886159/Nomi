@@ -1,5 +1,5 @@
 {
-  "name": "预览页时间轴拖动落位（空位原样放下，压到别的片段或越过片尾 = 按序插入并紧排）",
+  "name": "时间轴上把一段挪到某处时它落在哪（空位原样放下；压到别的片段或到了片尾 = 被拖那段的边到了邻居中点就换次序，停在前后两段之间离落点最近的地方，总空位不变）",
   "subject": "timeline.drop-placement",
   "lifecycle": "project-data",
   "authority_kind": "decision",
@@ -7,17 +7,17 @@
   "fact_kind": "rule",
   "migration_status": "converged",
   "owner": {
-    "path": "src/workbench/timeline/kernel/timelineInsertInOrder.ts",
+    "path": "src/workbench/timeline/kernel/timelineOperationRules.ts",
     "symbol": "insertInOrder"
   },
   "write_api": [
     {
-      "path": "src/workbench/timeline/kernel/timelineInsertInOrder.ts",
+      "path": "src/workbench/timeline/kernel/timelineOperationRules.ts",
       "symbol": "insertInOrder"
     }
   ],
   "forbidden_derivations": [],
   "allowed_consumers": [],
   "since": "2026-12-16",
-  "notes": "合同 docs/fixes/2026-12-16-timeline-drag-stuck.root-cause.json：拖动落位只有这一条规则，只组合内核公开的 move / remove(ripple) / ripple；界面手势与 workbenchStore.dragTimelineClipTo 只读它的结果，不再自己找最近空位。"
+  "notes": "合同 docs/fixes/2026-12-16-timeline-drag-stuck.root-cause.json：拖动落位只有这一条规则，写在内核的 move 操作里。预览页拖动、方向键微移、画布剪辑节点、Agent 的移动都递 move 进来，只读结果；顺带挪动了哪几段在结果的 shiftedClips 里。老项目里同一条轨上本来就叠着的几段算一块，不插进它们中间。"
 }

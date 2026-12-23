@@ -1,4 +1,4 @@
-import { normalizeComposition } from '../timeline/composition'
+import { loadTimeline, saveTimeline } from '../timeline/kernel/timelineSavedForm'
 import { isEmptyStoryboardPlan } from '../generationCanvas/agent/storyboardPlan'
 import { planDefaultAspect } from '../generationCanvas/agent/storyboardShotScope'
 import { normalizeWorkbenchDocument } from '../workbenchPersistence'
@@ -296,10 +296,11 @@ function buildPayload(payload: ItemizedPayload, input: unknown): WorkbenchProjec
     .sort((a, b) => b.updatedAt - a.updatedAt)
     .map(design => planDefaultAspect(design.plan))
     .find(isPreviewAspectRatio)
+  const { timeline, unread } = loadTimeline(payload.timeline, { previewAspect: payload.previewAspect, storyboardAspect })
   return {
     workbenchDocuments: normalizedDocuments,
     activeDocumentId,
-    timeline: normalizeComposition(payload.timeline, { previewAspect: payload.previewAspect, storyboardAspect }),
+    timeline: saveTimeline(timeline, unread),
     generationCanvas: payload.generationCanvas,
     ...(payload.generationCanvasScopeStamp ? { generationCanvasScopeStamp: payload.generationCanvasScopeStamp } : {}),
     categories: normalizeCategories(payload.categories),

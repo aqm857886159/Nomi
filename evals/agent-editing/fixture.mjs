@@ -6,7 +6,8 @@ import { requireRealMediaAssets } from '../../tests/ux/fixtures/realMedia.mjs'
 const require = createRequire(import.meta.url)
 const { require: load } = require('tsx/cjs/api')
 export const kernel = load('../../src/workbench/timeline/kernel/timelineKernel.ts', import.meta.url)
-const { normalizeTimeline } = load('../../src/workbench/timeline/timelineMath.ts', import.meta.url)
+// payload.timeline 一直是存盘那份；要用内核算，先 loadTimeline，算完 saveTimeline。
+export const { loadTimeline, saveTimeline } = load('../../src/workbench/timeline/kernel/timelineSavedForm.ts', import.meta.url)
 const { APIMART_TEXT_MODELS } = load('../../electron/catalog/apimartTexts.ts', import.meta.url)
 const { UPSTREAM_TEXT_MODEL_FACTS } = load('../../electron/shared/modelFacts.generated.ts', import.meta.url)
 const { modelSupportsToolCalls } = load('../../electron/shared/textModelCapabilities.ts', import.meta.url)
@@ -99,11 +100,11 @@ export function seed(projectsDir, id) {
       id: 'clip-' + 'abc'[i], type: 'video', sourceNodeId: nodes[i].id, label: nodes[i].title, url: nodes[i].result.url,
       startFrame, endFrame, frameCount, offsetStartFrame, offsetEndFrame: frameCount - offsetStartFrame - endFrame + startFrame,
     }))
-  const timeline = normalizeTimeline({ version: 1, fps: 30, aspect: '16:9', aspectAuthority: 'explicit',
+  const timeline = saveTimeline(loadTimeline({ version: 1, fps: 30, aspect: '16:9', aspectAuthority: 'explicit',
     tracks: [{ type: 'video', clips }], textClips: [
       { id: 'title', style: 'title', text: '归途', startFrame: 0, endFrame: 30 },
       { id: 'caption', style: 'caption', text: '旧字幕', startFrame: 45, endFrame: 90 },
-    ] })
+    ] }).timeline, null)
   const script = '30 秒竖版。开场 8 秒、近景 4 秒、回望 5 秒、备选 13 秒，依次紧接。保留标题和原字幕，9–11 秒加字幕「灯亮了」。最后三秒配 real-narration.mp3，最后半秒淡出。'
   const workbenchDocument = { version: 1, title: '归途', updatedAt: 1,
     contentJson: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: script }] }] } }

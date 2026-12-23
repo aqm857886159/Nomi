@@ -1,6 +1,5 @@
-import { frameToPixel, resolveLegalInsertStart, withClipStartFrame } from './timelineEdit'
-import type { TimelineClip, TimelineTrack } from './timelineTypes'
-import { getTrackTypeForClipType } from './timelineTypes'
+import { frameToPixel, nearestLegalStart, withClipStartFrame } from './kernel/timelineGeometry'
+import { trackAccepts, type TimelineClip, type TimelineTrack } from './timelineTypes'
 import i18n from '../../i18n'
 
 export type TimelineDropPreview = {
@@ -37,14 +36,10 @@ export function buildTimelineDropPreview(params: {
   fps: number
 }): TimelineDropPreview {
   const desiredStart = Math.max(0, Math.floor(Number(params.startFrame) || 0))
-  // v0.7.1: audio clip 落到 video 轨；getTrackTypeForClipType 做映射
-  const typeMatches = params.track.type === getTrackTypeForClipType(params.clip.type)
-  // 同型落轨永不拒收：期望位被占则滑入最近合法空位（与移动同一碰撞模型），预览即真实落点
-  const placed = withClipStartFrame(
-    params.clip,
-    typeMatches ? resolveLegalInsertStart(params.track, params.clip, desiredStart) : desiredStart,
-  )
-  const canPlace = typeMatches
+  const canPlace = trackAccepts(params.track, params.clip.type)
+  // 收得下就永不拒收：期望位被占则滑到最近的空位，与内核 place 操作算的是同一帧
+  const length = params.clip.endFrame - params.clip.startFrame
+  const placed = withClipStartFrame(params.clip, canPlace ? nearestLegalStart(params.track.clips, length, desiredStart) : desiredStart)
   const reason = canPlace ? undefined : i18n.t('timelineEditor.track.wrongType', { track: trackTypeLabel(placed.type) })
 
   return {

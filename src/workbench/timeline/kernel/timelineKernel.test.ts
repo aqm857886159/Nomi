@@ -1,13 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import type { TimelineClip, TimelineState } from '../timelineTypes'
 import {
-  applyTimelineOperation,
   applyTimelineOperations,
   diffTimelines,
   normalizeKernelTimeline,
   timelineRevision,
   validateTimeline,
+  type TimelineOperation,
 } from './timelineKernel'
+
+const applyTimelineOperation = (state: TimelineState, operation: TimelineOperation) => applyTimelineOperations(state, [operation])
 
 function clip(id: string, startFrame: number, endFrame: number, type: 'video' | 'audio' | 'image' = 'video', frameCount = endFrame - startFrame): TimelineClip {
   return {
@@ -30,8 +32,8 @@ function timeline(clips: TimelineClip[] = [], audio: TimelineClip[] = []): Timel
     scale: 1,
     playheadFrame: 0,
     tracks: [
-      { id: 'video', type: 'video', label: 'Video', clips },
-      { id: 'audio', type: 'audio', label: 'Audio', clips: audio },
+      { id: 'videoTrack', type: 'visual', label: 'Video', clips },
+      { id: 'audioTrack', type: 'audio', label: 'Audio', clips: audio },
     ],
     textClips: [{ id: 'caption', text: 'hello', style: 'caption', startFrame: 0, endFrame: 20 }],
   }
@@ -86,21 +88,68 @@ describe('timeline kernel validation and normalization', () => {
 describe('timeline kernel operations', () => {
   it('moves within a track and across a compatible track', () => {
     const state = timeline([clip('a', 0, 30), clip('b', 40, 70)])
-    const moved = applyTimelineOperation(state, { kind: 'move', clipId: 'a', startFrame: 80 })
+    const moved = applyTimelineOperation(state, { kind: 'move', clipId: 'b', startFrame: 80 })
     expect(moved.ok).toBe(true)
-    expect(moved.timeline.tracks[0].clips.map((entry) => [entry.id, entry.startFrame])).toEqual([['b', 40], ['a', 80]])
+    expect(moved.timeline.tracks[0].clips.map((entry) => [entry.id, entry.startFrame])).toEqual([['a', 0], ['b', 80]])
+    expect(moved.shiftedClips).toEqual([])
+    expect(moved.diagnostics).toEqual([])
     const audioState = timeline([clip('a', 0, 30)], [clip('music', 0, 100, 'audio', 100)])
     const cross = applyTimelineOperation(audioState, { kind: 'move', clipId: 'music', startFrame: 120 })
     expect(cross.ok).toBe(true)
     expect(cross.timeline.tracks[1].clips[0].startFrame).toBe(120)
   })
 
-  it('rejects an overlapping move and leaves the source unchanged', () => {
+  it('inserts an overlapping move in order and names every clip that made room', () => {
     const state = timeline([clip('a', 0, 30), clip('b', 40, 70)])
     const result = applyTimelineOperation(state, { kind: 'move', clipId: 'a', startFrame: 50 })
+    expect(result.ok).toBe(true)
+    expect(result.timeline.tracks[0].clips.map((entry) => [entry.id, entry.startFrame])).toEqual([['b', 10], ['a', 40]])
+    expect(result.shiftedClips).toEqual([{ clipId: 'b', label: 'b', trackId: 'videoTrack', fromFrame: 40, toFrame: 10 }])
+    expect(result.diagnostics).toMatchObject([{ code: 'move_inserted', severity: 'warning', operationIndex: 0 }, { code: 'followers_moved', severity: 'warning', operationIndex: 0 }])
+    expect(validateTimeline(result.timeline).ok).toBe(true)
+  })
+
+  // 默认三条轨各收一种素材，也没有任何操作能新建轨：存盘格式装不下的样子，写入时就造不出来。
+  it.each([
+    ['move onto a track that takes something else', { kind: 'move', clipId: 'pic', startFrame: 0, targetTrackId: 'videoTrack' }, 'track_type_mismatch'],
+    ['place onto a track that takes something else', { kind: 'place', clips: [{ clip: clip('new', 0, 30, 'image'), startFrame: 200, trackId: 'videoTrack' }] }, 'track_type_mismatch'],
+    ['move onto a track that does not exist', { kind: 'move', clipId: 'a', startFrame: 0, targetTrackId: 'videoTrack-2' }, 'track_not_found'],
+    ['place onto a track that does not exist', { kind: 'place', clips: [{ clip: clip('new', 0, 30), startFrame: 200, trackId: 'videoTrack-2' }] }, 'track_not_found'],
+    ['swap in another kind of source', { kind: 'set-source', clipId: 'a', clip: clip('a', 0, 30, 'image') }, 'clip_track_type_mismatch'],
+  ] as Array<[string, TimelineOperation, string]>)('refuses with a reason: %s', (_name, operation, code) => {
+    const state = timeline([clip('a', 0, 30)])
+    state.tracks.push({ id: 'imageTrack', type: 'visual', label: 'Images', clips: [clip('pic', 0, 30, 'image')] })
+    const result = applyTimelineOperation(state, operation)
     expect(result.ok).toBe(false)
     expect(result.timeline).toBe(state)
-    expect(result.diagnostics[0].code).toBe('move_overlap')
+    expect(result.diagnostics[0].code).toBe(code)
+    expect(result.diagnostics[0].message).not.toBe('')
+  })
+
+  // 老项目里本来就有的重叠：不拦别的改动，也不许再添新的。
+  it('keeps editing an old timeline that already overlaps, and refuses only what an edit adds', () => {
+    const state = timeline([clip('a', 0, 100), clip('b', 60, 160), clip('c', 200, 230)])
+    const edited = applyTimelineOperation(state, { kind: 'clip-audio', clipId: 'c', audio: { gainDb: -6 } })
+    expect(edited.ok).toBe(true)
+    expect(edited.timeline.tracks[0].clips.map((entry) => [entry.id, entry.startFrame, entry.endFrame])).toEqual([['a', 0, 100], ['b', 60, 160], ['c', 200, 230]])
+    const added = applyTimelineOperation(state, { kind: 'source-window', clipId: 'c', sourceStartFrame: 0, sourceEndFrame: 31 })
+    expect(added.ok).toBe(false)
+    expect(added.timeline).toBe(state)
+  })
+
+  it('splits a clip that already overlaps another in an old project', () => {
+    const state = timeline([clip('a', 0, 100), clip('b', 60, 160)])
+    const result = applyTimelineOperation(state, { kind: 'split', clipId: 'a', atFrame: 30 })
+    expect(result.ok).toBe(true)
+    expect(result.timeline.tracks[0].clips.map((entry) => [entry.id, entry.startFrame, entry.endFrame])).toEqual([['a', 0, 30], ['a-split', 30, 100], ['b', 60, 160]])
+  })
+
+  it('keeps every untouched part by reference, so nothing else re-renders', () => {
+    const state = { ...timeline([clip('a', 0, 30), clip('b', 30, 60)], [clip('m', 0, 90, 'audio')]), transitions: [{ fromClipId: 'a', toClipId: 'b', type: 'dissolve' as const }] }
+    const result = applyTimelineOperation(state, { kind: 'clip-audio', clipId: 'm', audio: { gainDb: -6 } })
+    expect(result.timeline.tracks[0]).toBe(state.tracks[0])
+    expect(result.timeline.textClips).toBe(state.textClips)
+    expect(result.timeline.transitions).toBe(state.transitions)
   })
 
   it('splits media while preserving the source window', () => {
@@ -138,7 +187,7 @@ describe('timeline kernel operations', () => {
     const base = timeline([clip('video', 0, 90)])
     const state: TimelineState = {
       ...base,
-      tracks: [...base.tracks, { id: 'image', type: 'image', label: 'Image', clips: [clip('image', 100, 130, 'image')] }],
+      tracks: [...base.tracks, { id: 'imageTrack', type: 'visual', label: 'Image', clips: [clip('image', 100, 130, 'image')] }],
     }
     const edited = applyTimelineOperation(state, {
       kind: 'clip-audio',
@@ -158,17 +207,9 @@ describe('timeline kernel operations', () => {
     expect(rejected.diagnostics[0].code).toBe('clip_audio_unsupported')
   })
 
-  it('rejects ripple removal that spans multiple tracks', () => {
-    const state = timeline([clip('video-a', 0, 30)], [clip('audio-a', 0, 30, 'audio', 30)])
-    const result = applyTimelineOperation(state, { kind: 'remove', clipIds: ['video-a', 'audio-a'], ripple: true })
-    expect(result.ok).toBe(false)
-    expect(result.timeline).toBe(state)
-    expect(result.diagnostics[0].code).toBe('ripple_requires_single_track')
-  })
-
-  it('ripples a suffix across tracks and optionally text', () => {
+  it('ripples a suffix across tracks; the caption before it stays', () => {
     const state = timeline([clip('a', 0, 30), clip('b', 50, 70)], [clip('music', 60, 90, 'audio', 90)])
-    const result = applyTimelineOperation(state, { kind: 'ripple', fromFrame: 40, deltaFrame: -10, includeText: true })
+    const result = applyTimelineOperation(state, { kind: 'ripple', fromFrame: 40, deltaFrame: -10 })
     expect(result.ok).toBe(true)
     expect(result.timeline.tracks[0].clips[1].startFrame).toBe(40)
     expect(result.timeline.tracks[1].clips[0].startFrame).toBe(50)
@@ -200,7 +241,7 @@ describe('timeline kernel operations', () => {
 
   it('patches visual framing, preserving previous fields and the original timeline', () => {
     const state = timeline([clip('a', 0, 30)])
-    state.tracks.push({ id: 'images', type: 'image', label: 'Images', clips: [clip('i', 0, 30, 'image')] })
+    state.tracks.push({ id: 'imageTrack', type: 'visual', label: 'Images', clips: [clip('i', 0, 30, 'image')] })
     const result = applyTimelineOperations(state, [
       { kind: 'clip-framing', clipId: 'a', framing: { fit: 'cover', scale: 4, offsetX: -0.3 } },
       { kind: 'clip-framing', clipId: 'a', framing: { offsetY: 0.2 } },
@@ -270,7 +311,7 @@ describe('timeline kernel transactions and diffs', () => {
   it('rolls back all prior operations when a later operation fails', () => {
     const state = timeline([clip('a', 0, 30), clip('b', 40, 70)])
     const result = applyTimelineOperations(state, [
-      { kind: 'move', clipId: 'a', startFrame: 80 },
+      { kind: 'move', clipId: 'b', startFrame: 80 },
       { kind: 'move', clipId: 'missing', startFrame: 10 },
     ])
     expect(result.ok).toBe(false)

@@ -3,7 +3,7 @@ import { isTimelineShortcutEditingTarget } from '../timeline/timelineShortcuts'
 import { createStore } from 'zustand/vanilla'
 import { temporal } from 'zundo'
 import type { EditingPanelLayout } from '../preview/panelLayout'
-import type { TimelineState } from '../timeline/timelineTypes'
+import type { KernelTimeline } from '../timeline/kernel/timelineSavedForm'
 
 export type TimelineAgentUndoMetadata = Readonly<{
   projectId: string
@@ -76,13 +76,18 @@ function createSessionHistory<T>(limit: number) {
 }
 
 export function createTimelineHistory() {
-  const history = createSessionHistory<TimelineState>(30)
-  let gesture: { token: symbol; base: TimelineState; restore: () => void; head: object } | undefined
+  const history = createSessionHistory<KernelTimeline>(30)
+  let gesture: { token: symbol; base: KernelTimeline; restore: () => void; head: object } | undefined
+  const isLive = () => gesture?.head === history.entries.pastStates.at(-1)
   const releaseFrames = history.release
   return Object.assign(history, {
     release() { gesture = undefined; releaseFrames() },
-    capture(base: TimelineState) {
-      if (gesture?.base === base && gesture.head === history.entries.pastStates.at(-1)) return gesture.token
+    /** 正在拖：按下之前的时间轴，每次移动都从它重算。null = 拖到一半别处改过时间轴，这次手势作废。undefined = 没在拖（或在拖的不是这一次）。 */
+    gestureBase(token = gesture?.token) { return gesture && gesture.token === token ? (isLive() ? gesture.base : null) : undefined },
+    /** 拖动当中画布换了产物或删了节点：按下之前的那一份也跟着改，接着拖不会把它盖回去。 */
+    rebaseGesture(change: (base: KernelTimeline) => KernelTimeline) { if (gesture && isLive()) gesture.base = change(gesture.base) },
+    capture(base: KernelTimeline) {
+      if (gesture?.base === base && isLive()) return gesture.token
       const restore = history.checkpoint(base)
       history.record(base, base)
       const token = Symbol('timeline gesture')
@@ -93,7 +98,7 @@ export function createTimelineHistory() {
       if (gesture?.token === token) gesture = undefined
     },
     cancelGesture(token = gesture?.token) {
-      if (!gesture || token !== gesture.token || gesture.head !== history.entries.pastStates.at(-1)) return
+      if (!gesture || token !== gesture.token || !isLive()) return
       const { base, restore } = gesture
       gesture = undefined
       restore()

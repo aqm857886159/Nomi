@@ -14,7 +14,7 @@ const timeline: TimelineState = {
   playheadFrame: 0,
   tracks: [{
     id: 'clip-node-track',
-    type: 'video',
+    type: 'visual',
     label: '剪辑轴',
     clips: [
       { id: 'clip-image', type: 'image', sourceNodeId: 'image', label: '图片', startFrame: 0, endFrame: 30, frameCount: 30, offsetStartFrame: 0, offsetEndFrame: 0 },

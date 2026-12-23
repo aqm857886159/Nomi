@@ -24,6 +24,9 @@ export const CANVAS_PERF_SCALES = Object.freeze({
   S: { imageCount: 24, videoCount: 24, edgeCount: 96, clipCount: 12 },
   CLIPS200: { imageCount: 48, videoCount: 48, edgeCount: 192, clipCount: 200 },
   M: { imageCount: 48, videoCount: 48, edgeCount: 192, clipCount: 24 },
+  // 节点与 M 一样多，只加时间轴段数：看拖一段的开销随段数怎么涨。
+  CLIPS48: { imageCount: 48, videoCount: 48, edgeCount: 192, clipCount: 48 },
+  CLIPS400: { imageCount: 48, videoCount: 48, edgeCount: 192, clipCount: 400 },
   L: { imageCount: 96, videoCount: 96, edgeCount: 384, clipCount: 48 },
   XL: { imageCount: 160, videoCount: 160, edgeCount: 640, clipCount: 80 },
   // 2026-09-12 规模调查（docs/research/2026-09-12-canvas-perf-at-scale/）：

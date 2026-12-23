@@ -6,7 +6,8 @@ const deps = vi.hoisted(() => ({
   saves: [] as unknown[],
   revision: 0,
   workbenchState: {
-    workbenchDocuments: [], activeDocumentId: null as string | null, timeline: null, categories: [],
+    workbenchDocuments: [], activeDocumentId: null as string | null, categories: [],
+    timeline: { version: 1, fps: 30, scale: 1, playheadFrame: 0, tracks: [], textClips: [] }, timelinePlayheadFrame: 0, unreadTimelineContent: null,
     storyboardDesignsByDocumentId: {}, persistRevision: 0,
   },
   generationState: {

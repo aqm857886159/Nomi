@@ -336,27 +336,20 @@ export default function ClipNode({ node: rawNode, selected, readOnly = false }: 
     selectClip(closestClip.id, boundedFrame)
   }, [durationFrames, selectClip, timelineClips])
 
-  const handleMoveClip = React.useCallback((clipId: string, startFrame: number) => {
-    const current = timelineClips.find((clip) => clip.id === clipId)
-    if (!current) return
-    const next = moveClipNode(meta, clipId, startFrame)
-    const moved = clipNodeTimelineFromMeta(next).tracks[0]?.clips.find((clip) => clip.id === clipId)
-    if (!moved || moved.startFrame === current.startFrame) return
+  const applyClipEdit = React.useCallback((clipId: string, next: typeof meta) => {
+    if (next === meta) return
     captureHistory()
     persist({ ...next, selectedClipId: clipId.replace(/^clip-/, '') }, { history: false })
     setPlaying(false)
-  }, [captureHistory, meta, persist, timelineClips])
+  }, [captureHistory, meta, persist])
+
+  const handleMoveClip = React.useCallback((clipId: string, startFrame: number) => {
+    applyClipEdit(clipId, moveClipNode(meta, clipId, startFrame))
+  }, [applyClipEdit, meta])
 
   const handleResizeClip = React.useCallback((clipId: string, edge: 'left' | 'right', deltaFrame: number) => {
-    const current = timelineClips.find((clip) => clip.id === clipId)
-    if (!current || deltaFrame === 0) return
-    const next = resizeClipNode(meta, clipId, edge, deltaFrame)
-    const resized = clipNodeTimelineFromMeta(next).tracks[0]?.clips.find((clip) => clip.id === clipId)
-    if (!resized || (resized.startFrame === current.startFrame && resized.endFrame === current.endFrame)) return
-    captureHistory()
-    persist({ ...next, selectedClipId: clipId.replace(/^clip-/, '') }, { history: false })
-    setPlaying(false)
-  }, [captureHistory, meta, persist, timelineClips])
+    applyClipEdit(clipId, resizeClipNode(meta, clipId, edge, deltaFrame))
+  }, [applyClipEdit, meta])
 
   const handleSplitClip = React.useCallback((clipId: string, frame: number) => {
     const existingIds = new Set(meta.clips.map((clip) => clip.id))
