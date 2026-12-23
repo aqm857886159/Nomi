@@ -129,6 +129,8 @@ try {
   release()
   await switchWorkspace(win, 'generation')
   const videoNode = win.locator('.react-flow__node[data-id="healthcheck-node"]')
+  // 节点代码第一次用时才加载，先垫一张简版卡。等完整的卡画出来再移上去：指针要是先停在那儿，换卡那一下收不到「进来」。
+  await videoNode.locator('[data-node-video-poster="true"], [data-node-preview-video="true"]').first().waitFor({ state: 'attached', timeout: stationTimeout({ operations: 2 }) })
   await videoNode.hover()
 
   // ① 补存把节点 result.url 从 http:// 换成 nomi-local://（后台异步，给它时间跑）。
