@@ -2,9 +2,9 @@ import { z } from "zod";
 import { framingPatchSchema, hasTextLayout, textLayoutPatchSchema } from "../agentCapabilities/timelineVisuals";
 
 const canonicalIdSchema = z.string().trim().min(1);
-const nonNegativeFrameSchema = z.number().int().safe().nonnegative();
-const positiveFrameSchema = z.number().int().safe().positive();
-const integerFrameSchema = z.number().int().safe();
+const nonNegativeFrameSchema = z.number().int().nonnegative();
+const positiveFrameSchema = z.number().int().positive();
+const integerFrameSchema = z.number().int();
 
 const targetClip = canonicalIdSchema.describe("Target");
 const startFrame = nonNegativeFrameSchema.describe("First frame");

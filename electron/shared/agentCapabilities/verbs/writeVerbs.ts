@@ -414,9 +414,9 @@ export function writeVerbs(): VerbDeclaration[] {
     aliasBoundInput: { operation: TIMELINE_WRITE_ALIASES.applyPlan },
     describe: {
       does: "Apply one edit at the read revision.",
-      useWhen: "Cut, reframe, mix audio, edit text or add transitions.",
+      useWhen: "Put shots on the timeline, cut, reframe, mix audio, edit text or add transitions.",
       notWhen: "Not without a fresh read_timeline — a stale revision is rejected and resending it cannot succeed. Not for shot content (draft_shots). To revert use undo.",
-      params: "Use baseRevision, summary and 1-128 operations: move, remove (media), split, trim, source-window, ripple, transition, clip-audio, clip-framing (patch visual clips), text. Captions, stills and audio follow their shot. Text add uses id, text, style and range. edit/style/time/layout/remove use clipId. Only add/layout take position, scale or fontFamily. Supply at least one for layout.",
+      params: "Use baseRevision, summary and 1-128 operations. place adds shots or assets in play order: pictures at the end, sound at frame 0, or where beforeClipId or startFrame says. move takes one of those two. Later clips shift by themselves; captions, stills and audio follow their shot. Text add uses id, text, style and range. edit/style/time/layout/remove use clipId. Only add/layout take position, scale or fontFamily. Supply at least one for layout.",
     },
     promptGuidelines: [
       "Use integer frames at the timeline fps for all positions and durations.",
@@ -428,7 +428,7 @@ export function writeVerbs(): VerbDeclaration[] {
     // 见 `verbProjections.ts`。
     schema: editTimelineModelSchema,
     outputSchema: timelineWriteResultSchema.options[0],
-    examples: [{ when: "Move the opening clip to the start:", arguments: { baseRevision: "revision-1", summary: "Move the opening clip", operations: [{ kind: "move", clipId: "clip-1", startFrame: 0 }] } }],
+    examples: [{ when: "Put the first 3 seconds of a shot at the end:", arguments: { baseRevision: "revision-1", summary: "Add the ending", operations: [{ kind: "place", items: [{ sourceId: "node-4", sourceEndFrame: 90 }] }] } }],
     prepareArguments: modelArgumentTolerance({ arrayFields: ["operations"] }),
   };
 

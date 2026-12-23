@@ -12,6 +12,7 @@ import { SurfacePortWireError } from '../../../../electron/shared/surfacePortBin
 import { requireCapabilityProjectId } from '../../capability/capabilityProjectBinding'
 import { createWorkbenchAdoptionPorts, readWorkbenchTimeline, readWorkbenchTimelineSnapshot } from '../../adoption/adoptionStorePorts'
 import { useWorkbenchStore } from '../../workbenchStore'
+import { withFilmShape } from '../timelineCommit'
 import {
   applyTimelineOperations,
   normalizeKernelTimeline,
@@ -240,6 +241,12 @@ function failure(
   return { operation, ok: false, revision, code, ...extra } as TimelineWriteResult
 }
 
+/** 「Operation 2 (trim clip-b): 」。拒绝时先说清是哪一步。 */
+function operationName(operations: TimelineEditPlanInput['operations'], index: number | undefined): string {
+  const operation = index === undefined ? undefined : operations[index]
+  return operation ? `Operation ${Number(index) + 1} (${[operation.kind, 'clipId' in operation ? operation.clipId : ''].filter(Boolean).join(' ')}): ` : ''
+}
+
 async function applyPlan(request: TimelineWriteTargetExecution & { input: Extract<TimelineWriteInput, { operation: 'apply_edit_plan' }> }): Promise<TimelineWriteResult> {
   const { input } = request
   const ports = createWorkbenchAdoptionPorts()
@@ -282,8 +289,10 @@ async function applyPlan(request: TimelineWriteTargetExecution & { input: Extrac
     }
   }
 
-  const refused = (diagnostics: TimelineDiagnostic[], revision: string) =>
-    failure(input.operation, diagnostics[0]?.code ?? 'timeline_plan_invalid', revision, { planId: input.planId, diagnostics })
+  const refused = (diagnostics: TimelineDiagnostic[], revision: string) => failure(input.operation, diagnostics[0]?.code ?? 'timeline_plan_invalid', revision, {
+    planId: input.planId,
+    diagnostics: diagnostics.filter(({ severity }) => severity === 'error').map((entry) => ({ ...entry, message: `${operationName(input.operations, entry.operationIndex)}${entry.message.replace(/[.]?$/, '.')}` })),
+  })
   const resolved = await resolveTimelinePlan(input.operations, { projectId, fps: ports.readTimeline().fps, signal: request.signal })
   // 查来源要等文件打开；这期间项目可能换了、时间轴可能被手改了，都以现在的为准再核一次。
   assertExecutionCurrent(request)
@@ -293,16 +302,18 @@ async function applyPlan(request: TimelineWriteTargetExecution & { input: Extrac
   })
   if (!result.ok) return refused(result.diagnostics, result.revision)
   if (!resolved.ok) return refused(resolved.diagnostics, result.revision)
+  const next = withFilmShape(base, result.timeline)
+  const revision = timelineRevision(next)
 
   const { nodes, edges } = useGenerationCanvasStore.getState()
-  const receipt = timelineReceipt(base, result.timeline, resolved.operations, result.diagnostics, planStoryboardTimeline(nodes, edges).units.map((unit) => unit.nodeId))
+  const receipt = timelineReceipt(base, next, resolved.operations, result.diagnostics, planStoryboardTimeline(nodes, edges).units.map((unit) => unit.nodeId))
   const changeId = makeChangeId('timeline', request.receiptProposalId)
   const metadata: TimelineAgentUndoMetadata = {
     projectId,
     planId: input.planId,
     planSignature: signature,
     beforeRevision: input.baseRevision,
-    afterRevision: result.revision,
+    afterRevision: revision,
     changeId,
     receipt,
     receiptProposalId: request.receiptProposalId,
@@ -310,13 +321,13 @@ async function applyPlan(request: TimelineWriteTargetExecution & { input: Extrac
     actionHash: request.actionHash,
   }
   try {
-    ports.commitTimeline(result.timeline, base, metadata)
+    ports.commitTimeline(next, base, metadata)
   } catch (error) {
     try { ports.restoreTimeline(base) } catch { /* preserve the original error */ }
     throw error
   }
   const landed = ports.readTimeline()
-  if (timelineRevision(landed) !== result.revision) {
+  if (timelineRevision(landed) !== revision) {
     const restored = ports.restoreTimeline(base)
     throw new Error(restored ? 'Timeline edit verification failed; changes were recovered' : 'Timeline edit verification failed; recovery is required')
   }
@@ -328,7 +339,7 @@ async function applyPlan(request: TimelineWriteTargetExecution & { input: Extrac
     applied: true,
     replayed: false,
     baseRevision: input.baseRevision,
-    revision: result.revision,
+    revision,
     appliedOperationCount: result.appliedOperationCount,
     changeId,
     ...receipt,

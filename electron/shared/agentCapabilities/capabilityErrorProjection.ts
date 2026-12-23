@@ -626,11 +626,13 @@ export function formatCapabilityDiagnosticsSummary(
   return diagnostics
     .slice(0, 6)
     .map((diag) => {
-      const path = toolField(diag.path) || "(root)";
-      const msg = sanitizeCapabilityErrorText(diag.message, 200);
-      return msg ? `${path} (${toolField(diag.code) || "invalid"}): ${msg}` : "";
+      // 带操作序号的，句子里自己已经说清是第几个操作；没有的才用路径说在哪。
+      const where = diag.operationIndex === undefined ? `${toolField(diag.path) || "(root)"} (${toolField(diag.code) || "invalid"}): ` : "";
+      const msg = sanitizeCapabilityErrorText(diag.message);
+      return msg ? `${where}${msg}` : "";
     })
-    .join("; ");
+    .filter(Boolean)
+    .join(" ");
 }
 
 function issuesFromDiagnostics(
@@ -651,9 +653,10 @@ export function projectForModel(input: CapabilityErrorProjectionInput): Capabili
   const rawDetail = sanitizeCapabilityErrorText(input.rawDetail);
   const detailParts = [diagText, rawMessage !== diagText ? rawMessage : "", rawDetail].filter(Boolean);
   const detailSuffix = detailParts.length > 0 ? ` ${detailParts[0]}` : "";
-  const baseMessage = spec
-    ? spec.modelMessage(input.toolName || "tool")
+  const baseMessage = diagText ? "Nothing was changed."
+    : spec ? spec.modelMessage(input.toolName || "tool")
     : `${input.toolName || "tool"} could not complete the requested action (${code}).`;
+  const nextAction = !spec && diagText ? "Fix every operation named above, then send the whole batch again. The revision you used is still current." : undefined;
   const message = `${baseMessage}${detailSuffix}`;
   const issues = input.issues && input.issues.length > 0
     ? input.issues
@@ -663,7 +666,7 @@ export function projectForModel(input: CapabilityErrorProjectionInput): Capabili
   const recoveryAction: CapabilityRecoveryAction = spec?.recoveryAction ?? "feedback";
   return {
     code,
-    ...toolFailureAdvice(code, { message }, "lane", input.toolName),
+    ...toolFailureAdvice(code, { message, nextAction }, "lane", input.toolName),
     ...(issues ? { issues } : {}),
     ...(allowed ? { allowed } : {}),
     ...(input.problem ? { problem: input.problem } : {}),

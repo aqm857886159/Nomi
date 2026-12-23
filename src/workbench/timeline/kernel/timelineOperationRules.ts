@@ -145,7 +145,7 @@ function placeInOrder(timeline: TimelineState, { sequence, beforeClipId, startFr
   const fits = lengthOf(true) > 0 ? nearestLegalStart(sounds, lengthOf(true), soundAt) : soundAt
   if (fits !== soundAt) {
     const holders = sounds.filter((clip) => clip.endFrame > soundAt && clip.startFrame < soundAt + lengthOf(true)).map((clip) => `${clip.id} (${clip.startFrame}-${clip.endFrame})`)
-    notes.occupied = { code: 'place_occupied', severity: 'error', path: 'operation.startFrame', message: `Sound cannot start at frame ${soundAt}: ${holders.join(', ')} is there and there is one sound track. Next: write startFrame ${fits}, or trim or remove that sound in the same batch` }
+    notes.occupied = { code: 'place_occupied', severity: 'error', path: 'operation.startFrame', message: `Sound from frame ${soundAt} would cover ${holders.join(', ')}, and there is one sound track. Next: write startFrame ${fits}, or trim or remove that sound in the same batch` }
   }
   const captioned = new Set(timeline.textClips.map((clip) => clip.sourceNodeId))
   const taken = allClipIds(timeline)

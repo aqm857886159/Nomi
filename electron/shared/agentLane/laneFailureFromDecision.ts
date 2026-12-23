@@ -118,7 +118,7 @@ export function laneFailureFromDecision(input: {
     message: input.advice?.message ?? projection.message,
     nextAction: input.advice?.nextAction
       ?? draftNextAction
-      ?? (input.code && code !== 'capability_execution_failed' && hasCapabilityErrorProjection(code)
+      ?? (input.diagnostics?.length || (input.code && code !== 'capability_execution_failed' && hasCapabilityErrorProjection(code))
         ? projection.nextAction
         : (input.nextAction.trim() || projection.nextAction)),
     ...(input.reason ? { reason: input.reason as LaneToolFailureShape["reason"] } : {}),

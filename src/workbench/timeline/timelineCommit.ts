@@ -20,6 +20,10 @@ export const liveTimeline = (state: Pick<TimelineHost, 'timeline' | 'timelinePla
 export const sameTimelineContent = (left: TimelineState, right: TimelineState): boolean =>
   equal(left.tracks, right.tracks) && equal(left.textClips, right.textClips) && equal(left.transitions, right.transitions)
 
+/** 内核改完、换上之前的最后一步：第一次放上画面时，成片画幅跟第一段走。换上的、算版本号的都是这一份。 */
+export const withFilmShape = <T extends TimelineState>(previous: T, next: T): T =>
+  withTimelineProfile(next, resolveCompositionAspect({ kind: 'visual-commit', previous, next }))
+
 /**
  * 工作台时间轴改内容的唯一写法：递操作给内核，成了就换上并记一步撤销。被拒绝或没变化返回 null。
  *  - whileDragging：拖动中的写入。从按下之前的时间轴重算，不逐次记撤销、不逐次落盘；没在拖时与普通写入一样。
@@ -34,8 +38,7 @@ export function commitTimelineEdit(
   if (base === null) return null
   const edited = editTimeline(base ?? state.timeline, operations)
   if (!edited.ok) return null
-  const profile = resolveCompositionAspect({ kind: 'visual-commit', previous: state.timeline, next: edited.timeline })
-  const next = withTimelineView(withTimelineProfile(edited.timeline, profile), state.timeline)
+  const next = withTimelineView(withFilmShape(state.timeline, edited.timeline), state.timeline)
   if (sameTimelineContent(state.timeline, next)) return null
   if (base) return { timeline: keepShownClips(state.timeline, next), persistRevision: state.persistRevision }
   const persistRevision = state.persistRevision + 1

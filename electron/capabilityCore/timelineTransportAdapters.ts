@@ -18,7 +18,7 @@ import {
   type VerifiedCapabilityInvocation,
 } from "./verifiedCapabilityInvocation";
 
-// C4：共同底座从 owner 派生，只保留时间轴自己独有的四个码。
+// C4：共同底座从 owner 派生，只保留时间轴自己独有的码。
 // 这一份以前少了 `project_identity_unavailable`。
 const PUBLIC_FAILURE_CODES = new Set([
   ...CAPABILITY_TRANSPORT_PUBLIC_ERROR_CODES,
@@ -28,7 +28,13 @@ const PUBLIC_FAILURE_CODES = new Set([
   "undo_stale_revision",
   "undo_conflict",
   "timeline_plan_invalid",
-  "move_overlap",
+  "clips_overlap",
+  "clip_id_duplicate",
+  "place_occupied",
+  "position_needs_picture",
+  "source_not_found",
+  "source_not_ready",
+  "source_unreadable",
   "stale_revision",
   "clip_not_found",
   "text_clip_not_found",

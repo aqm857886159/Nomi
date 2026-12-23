@@ -173,8 +173,11 @@ export function followShots(before: TimelineState, { after, time = (frame) => fr
 
   // 先后按收进镜头之前的位置算：几句都收到同一头时，才不会打乱。
   const captions = ride(after.textClips).sort((left, right) => byStart(left.now, right.now) || byStart(left.was, right.was)).map((rider) => rider.shot ? { ...rider, now: fitCaption(rider.now, rider.shot) } : rider)
+  // 跟着镜头新放上来的字幕，原来一帧没占：和谁压着都是这次新撞上的。
+  const fresh = captions.filter((rider) => !was.has(rider.now.id))
+  fresh.forEach((rider) => { rider.was = { ...rider.was, endFrame: rider.was.startFrame } })
   let textClips = after.textClips
-  if (!same(textClips, captions)) {
+  if (fresh.length > 0 || !same(textClips, captions)) {
     const landed = shotsOf({ ...after, tracks })
     // 空当里的字幕没有镜头可退，最多往前补到前一镜末尾。
     const gapOf = ({ startFrame, endFrame }: Span) => ({ startFrame: lastEndOf(landed.all.filter((shot) => shot.endFrame <= startFrame)), endFrame })

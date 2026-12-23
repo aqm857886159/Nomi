@@ -53,7 +53,11 @@ async function sourceOf(sourceId: string, { fps, projectId, signal }: Host): Pro
   const canvas = canvasSource(sourceId)
   const saved = clipSource({ sourceNodeId: sourceId })
   const assetId = saved?.kind === 'asset' ? saved.assetId : sourceId
-  const asset = canvas ? undefined : (await projectMediaAssets(projectId, signal)).find((item) => item.id === assetId || item.relativePath === assetId)
+  const assets = canvas ? [] : await projectMediaAssets(projectId, signal).catch(() => {
+    signal.throwIfAborted()
+    throw new Unusable('source_unreadable', `${sourceId} is not a shot on the canvas, and the asset library could not be read just now. Next: send the same edit once more`)
+  })
+  const asset = assets.find((item) => item.id === assetId || item.relativePath === assetId)
   if (!canvas && !asset) throw new Unusable('source_not_found', `No shot or asset is called ${sourceId}. Next: copy a shot id or resultIds entry from look_at_canvas, or an asset id from look_at_media`)
   const clip = canvas ? clipOfNode(sourceId, canvas.node, canvas.resultId, fps)
     : asset && buildClipFromAssetRef({ ...asset, id: asset.relativePath || asset.id, source: 'project', origin: { source: 'project', projectId, relativePath: asset.relativePath } }, { fps, startFrame: 0 })
@@ -95,6 +99,7 @@ export async function resolveTimelinePlan(operations: readonly ModelTimelineOper
     }))))
     return { ...landing, sequence: sequence.flatMap((item) => item ?? []) }
   }))
-  if (diagnostics.length > 0) return { ok: false, diagnostics: diagnostics.sort((left, right) => (left.operationIndex ?? 0) - (right.operationIndex ?? 0)) }
+  // 谁先查完不影响点名的先后。
+  if (diagnostics.length > 0) return { ok: false, diagnostics: diagnostics.sort((left, right) => left.path.localeCompare(right.path, 'en', { numeric: true })) }
   return { ok: true, operations: resolved }
 }
