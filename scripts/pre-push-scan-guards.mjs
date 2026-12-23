@@ -99,6 +99,7 @@ export const SCAN_GUARDS = Object.freeze([
   { file: 'electron/catalog/vendorAuthSpecReadPaths.test.ts', roots: ELECTRON }, // 5 秒
   { file: 'electron/nativeDialogParent.invariant.test.ts', roots: ELECTRON }, // 4 秒
   { file: 'electron/productionRun/landFirstOneAdmission.test.ts', roots: ELECTRON }, // 6 秒
+  { file: 'electron/productionRun/productionRunLockRenewal.test.ts', roots: ELECTRON }, // 手工拿 Run 锁的文件进清单、手写续租不许新增（<1 秒）
   { file: 'electron/settings/sideBySideInstallSeed.test.ts', roots: ELECTRON }, // 3 秒
   { file: 'electron/shared/agentCapabilities/directGenerationBrakes.boundaries.test.ts', roots: ELECTRON }, // 代答付费只剩一个入口：遍历 electron 找直接调 spendDecidedByPolicy 的生产文件（3 秒）
   { file: 'electron/shared/agentCapabilities/modelHandle.structure.test.ts', roots: ['electron', 'src'] }, // 模型完整名字只在 modelHandle.ts 拼和切、写下的名字只在那里认、发送方式只在 modeForInputs 挑：遍历 electron + src 的生产代码（2 秒）

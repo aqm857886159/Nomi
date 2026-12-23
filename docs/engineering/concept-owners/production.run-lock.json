@@ -18,6 +18,10 @@
     {
       "path": "electron/productionRun/productionRunLock.ts",
       "symbol": "reclaimCorruptRecord"
+    },
+    {
+      "path": "electron/productionRun/productionRunLock.ts",
+      "symbol": "withLock"
     }
   ],
   "forbidden_derivations": [],
@@ -36,5 +40,5 @@
     "electron/providerAdapter/store.ts"
   ],
   "since": "2026-10-31",
-  "notes": "合同 docs/fixes/2026-10-31-run-retrieval-recovery.root-cause.json。Run 锁、生命周期锁、仓库短互斥锁和账本类文件锁都经 createProductionRunLock。过期记录按到期时间回收；坏记录没有到期时间，只有 reclaimCorruptRecord 按文件多久没动过回收，超过一个租期才算没有活人。已知限制：回收共用 quarantine，rename 不核对象，多进程同一瞬间撞同一把死锁时能挪走别人刚写的新租约；这条竞态改前就有，这次扩到了坏记录。"
+  "notes": "2026-12-23 起续租收在 withLock（持锁跨 await 只走它，合同 docs/fixes/2026-12-23-lease-without-renewal.root-cause.json）。合同 docs/fixes/2026-10-31-run-retrieval-recovery.root-cause.json。Run 锁、生命周期锁、仓库短互斥锁和账本类文件锁都经 createProductionRunLock。过期记录按到期时间回收；坏记录没有到期时间，只有 reclaimCorruptRecord 按文件多久没动过回收，超过一个租期才算没有活人。已知限制：回收共用 quarantine，rename 不核对象，多进程同一瞬间撞同一把死锁时能挪走别人刚写的新租约；这条竞态改前就有，这次扩到了坏记录。"
 }
