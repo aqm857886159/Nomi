@@ -44,8 +44,8 @@ describe('ProjectGateway raw canvas document port', () => {
     io.presence = 'closed'
     const onDisk = { payload: { generationCanvas: structuredClone(RAW_DOCUMENT), generationCanvasScopeStamp: { epoch: 'renderer', seq: 4 } } }
     io.readProjectAsync.mockResolvedValue(onDisk)
-    let saved: any
-    io.updateProject.mockImplementation(async (_id: string, change: (current: typeof onDisk) => { payload: unknown }) => (saved = change(structuredClone(onDisk)).payload))
+    let saved = onDisk.payload
+    io.updateProject.mockImplementation(async (_id: string, change: (current: typeof onDisk) => typeof onDisk) => (saved = change(structuredClone(onDisk)).payload))
     const gateway = createProjectGateway('project-a')
     const base = await gateway.readDoc()
     await gateway.apply({ ...base, nodes: base.nodes.map(node => ({ ...node, prompt: 'external edit' })) }, base)

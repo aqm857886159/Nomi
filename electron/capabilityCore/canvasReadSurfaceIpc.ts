@@ -248,7 +248,12 @@ export function registerCanvasReadSurfaceIpc(
   // 打开项目唯一的读盘口：登记「正在打开哪个项目」和读盘是同一步，界面拿不到一份没登记过的盘上内容。
   ipcMain.handle(SURFACE_READ_PROJECT_FOR_OPENING_CHANNEL, async (event, request: unknown) => {
     try {
-      const owner = captureOwner(event);
+      try {
+        assertTrustedSender(event);
+      } catch {
+        throw new SurfacePortError("surface_owner_mismatch");
+      }
+      const owner = captureOwnerFromTrustedSender(event);
       const suspension = input.registry.resolveSuspensionWire(owner, field(request, "suspension"));
       const requestedProjectId = projectId(request);
       const record = await input.registry.readForOpening(
