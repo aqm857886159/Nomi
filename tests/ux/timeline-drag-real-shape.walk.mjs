@@ -264,7 +264,7 @@ const points = {
     })
     const after = await visualOrder(kit)
     // 拖动过程中的比例：只看按住期间（松手后按新总时长重新适配是对的，不算）。
-    const widths = [ppf0 * CLIP_FRAMES, ...samples]
+    const widths = [ppf0 * CLIP_FRAMES - 1, ...samples] // 段右边留 1 像素的缝
     const scaleStable = Math.max(...widths) - Math.min(...widths) < 0.5
     await kit.shot('after')
     record('3.2c', '末段向左越过两段进片头空位：顺序变化、全程比例不变、不丢 pointer capture',

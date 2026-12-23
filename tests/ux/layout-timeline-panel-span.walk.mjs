@@ -28,7 +28,7 @@ const EXPECTED_SHELL_GUTTER = 8
 
 /**
  * 生产侧真相源是 `timelinePanelBounds.TIMELINE_PANEL_DEFAULT`（由「内边距 + 工具条行 +
- * 标尺行 + 两条主轨行」派生）。这里写死同一个数当**独立**对账：走查从 UI 读 aria-valuenow，
+ * 标尺行 + 一行画面 +「加配乐」那一行」派生）。这里写死同一个数当**独立**对账：走查从 UI 读 aria-valuenow，
  * 两边都错成同一个值的概率远低于抄同一个常量。
  */
 const EXPECTED_DEFAULT_HEIGHT = 269
@@ -335,7 +335,8 @@ try {
   console.log('[几何证据] 两个都开', JSON.stringify({ section: both.section, canvas: both.canvas, assistant: both.assistant, timeline: both.timelineHost }))
   await screenshotSettled(win, { path: path.join(shotsDir, '03-both-open.png') })
 
-  // ③b 默认高度：刚展开、一次都没拖过，就该刚好看得见两条主轨。
+  // ③b 默认高度：刚展开、一次都没拖过，标尺加一行带接缝的画面整行看得见。
+  // 图片和视频两行都有时，第二行要认得出是哪一镜（名字和一半以上的画面露着），剩下的往下滚看得到。
   const resizeHandle = win.locator('.workbench-generation__timeline [role="separator"][aria-orientation="horizontal"]').first()
   await expect(resizeHandle, '时间轴拖把手没渲染').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
   await expect(resizeHandle, `③b 默认展开高度应当是派生值 ${EXPECTED_DEFAULT_HEIGHT}`).toHaveAttribute(
@@ -343,18 +344,18 @@ try {
     String(EXPECTED_DEFAULT_HEIGHT),
     { timeout: DEFAULT_TIMEOUT_MS },
   )
-  for (const id of ['imageTrack', 'videoTrack']) {
+  for (const [id, height, mustShow] of [['imageTrack', 44 + 20, 44 + 20], ['videoTrack', 84 + 20, 20 + 20 + 22]]) {
     const row = both.trackRows[id]
     expect(row, `③b ${id} 没渲染`).not.toBeNull()
-    expect(row.h, `③b ${id} 两段相邻片段应保留一行接缝`).toBe(42 + 20)
+    expect(row.h, `③b ${id} 两段相邻片段应保留一行接缝`).toBe(height)
     expect(row.top, `③b ${id} 顶部不应被裁剪`).toBeGreaterThanOrEqual(both.tracksViewport.top)
     expect(
-      row.bottom <= both.tracksViewport.bottom,
-      `③b ${id} 被轨道视口裁掉了——默认高度装不下两条主轨（row.bottom=${row.bottom} viewport.bottom=${both.tracksViewport.bottom}）`,
-    ).toBe(true)
+      Math.min(row.bottom, both.tracksViewport.bottom) - row.top,
+      `③b ${id} 露出来的不够认出是哪一镜（row=${row.top}..${row.bottom} viewport.bottom=${both.tracksViewport.bottom}）`,
+    ).toBeGreaterThanOrEqual(mustShow)
   }
-  expect(both.tracksViewport.scrollTop, '③b 默认态不该已经滚动过（说明内容装不下）').toBe(0)
-  console.log('[高度证据] 默认展开高度与两条主轨', JSON.stringify({ height: both.timelineHost.h, tracksViewport: both.tracksViewport, trackRows: both.trackRows }))
+  expect(both.tracksViewport.scrollTop, '③b 默认态不该已经滚动过（一展开就看不到第一行）').toBe(0)
+  console.log('[高度证据] 默认展开高度与两行画面', JSON.stringify({ height: both.timelineHost.h, tracksViewport: both.tracksViewport, trackRows: both.trackRows }))
 
   // ④ **面板开 + 时间轴收起**：面板内那颗钉住的收起钮点得着，时间轴整块让路，底部胶囊回来。
   //

@@ -476,8 +476,11 @@ try {
 
   // ══ 第 10 步：轨道空白处右键「从素材库添加…」要真的把左栏切到素材页 ═══════════════════
   // 空着的行不出现，所以在画面那一行的片尾后面右键。
-  const lastClip = await timelinePanel.locator('[data-testid="timeline-clip"]').last().boundingBox()
-  await win.mouse.click(lastClip.x + lastClip.width + 40, lastClip.y + lastClip.height / 2, { button: 'right' })
+  // 片段在页面里按编号排，不按先后，所以比谁最靠右，不取「最后一个」。
+  const filmEnd = await timelinePanel.locator('[data-testid="timeline-clip"]').evaluateAll((clips) => clips
+    .map((clip) => clip.getBoundingClientRect())
+    .reduce((last, box) => (box.right > last.right ? box : last)))
+  await win.mouse.click(filmEnd.right + 40, filmEnd.top + filmEnd.height / 2, { button: 'right' })
   const trackMenu = win.locator('[role="menu"]').last()
   await expectVisible(trackMenu, '轨道空白处右键菜单没打开')
   await clickOrFail(trackMenu.getByRole('menuitem', { name: /从素材库添加/ }), '从素材库添加…')

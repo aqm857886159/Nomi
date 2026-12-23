@@ -119,6 +119,7 @@
 | 走查 | 旧断言 | 新断言 |
 |---|---|---|
 | `node-timeline-toolbar`、`timeline-drag-real-shape`、`timeline-follow-shot`、`timeline-text-track` | 每帧像素 = 宽 ÷ 帧数 | （宽 + 1）÷ 帧数，每段少画 1 像素当缝 |
+| `layout-timeline-panel-span`（生成页那条，默认高度 269 不变） | 图片行、视频行都是 62 高，两行整行露出 | 图片行 64、视频行 104（画面和波形各占一层）；图片行整行露出，视频行露出名字和大半画面，波形往下滚看得到 |
 | `video-ops` | 标尺 `0:05`，播放条 `4.9s / 12.0s` | `0:05.00`，`0:04.90 / 0:12.00` |
 | `timeline-visual-feedback` | 片段底下 3 条彩线、2 个裁剪图标 | 选中裁过的片段，属性栏写对用了哪一截；没裁过的不写 |
 | `arrange-draft-cta` | 轨道名后面的数字是 3 | 数得出 3 段 |
