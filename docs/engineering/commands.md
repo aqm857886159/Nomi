@@ -14,7 +14,8 @@
 | `pnpm run test:core-smoke -- --fixture <empty\|used\|profile-copy>` | 核心流程冒烟（空节点 composer / 「2 版」托盘 / 编组框删除+⌘Z / 平移手势）：非纯文档 PR 与 main push 必跑，CI 两遍（空项目 / 用过的项目）；`profile-copy` 只在本机、深拷贝真实资料跑完即删。清单唯一 owner `tests/ux/core-smoke/scenarios.mjs` |
 | `pnpm run test:system:focused` | 普通 PR 的 changed/sibling/related tests；仍须配合 contracts |
 | `pnpm run test:system:full` | 测试基础设施或手动发布边界的显式全量本地验证 |
-| `node scripts/merge-preflight.mjs <PR 号>` | 协调会话合并前扫描：四类判定、设计卡格、独立验收、逃逸合同、规则与门岗改动范围（正文 `## 碰到的规则与门岗` 逐个点名，账本条目不许消失）；只打印结论 |
+| `pnpm run merge:pr -- <PR 号>` | 协调会话唯一合并命令：先 `git fetch origin main`、核对本地扫描代码闭包与 `origin/main` 一致、调用 `merge-preflight.mjs` 扫合并树与检查（含 `selfWrittenCapacityCheckVerdict`）、复核 `headRefOid` 未移动且 `mergeStateStatus === 'CLEAN'` 后才执行 `gh pr merge --merge --match-head-commit <SHA>`（支持 `--dry-run`） |
+| `node scripts/merge-preflight.mjs <PR 号>` | 协调会话只读合并前扫描（`merge:pr` 内部调用）：四类判定、设计卡格、独立验收、逃逸合同、合并树自写源码容量、规则与门岗改动范围（正文 `## 碰到的规则与门岗` 逐个点名，账本条目不许消失）；只打印结论，不合并 |
 | `node scripts/line-capacity.mjs [--need N]` | 协调开写码线前看本机余量：磁盘扣掉留底、可用内存够不够，给出还能开几条；不设固定条数，只读线不受限 |
 | `pnpm run delivery:preflight` | 任务开始前有界刷新远端基线并验证独立干净分支 |
 | `node scripts/pre-push-contracts.mjs` | 推送前自动跑（pre-push 钩子，无需手动）：按 origin/main...HEAD 的改动选出本机 Contracts 门岗（filesize / self-written / boundary-owners / test-waits / mjs-parse / ipc-sender-binding / 改动文件 lint / prior-art / pr-judgement），并行跑、一次列出全部失败项，典型 < 60 秒；PR 正文取 `gh pr view`，还没有 PR 就读仓库根 `.tmp-pr-body.md`。入口不接受任何缩小门岗集合的参数（只有 `--list`，其余报错）；单独重跑某道请直接 `pnpm run check:xxx` |
@@ -47,7 +48,8 @@
 
 | 命令 | 用途 |
 |---|---|
-| `node scripts/merge-preflight.mjs <PR 号>`（`pnpm run merge:preflight -- <PR 号>`）| 协调会话合并前扫描：四类判定、设计卡格、独立验收、逃逸合同、规则与门岗改动范围（正文 `## 碰到的规则与门岗` 逐个点名，账本条目不许消失）；只打印结论 |
+| `pnpm run merge:pr -- <PR 号>` | 协调会话唯一合并命令：fetch 最新 `origin/main` → 核对本机扫描脚本闭包未过期 → 调 `merge-preflight.mjs` → 复核检查全绿且 `headRefOid` 未动 → `gh pr merge --merge --match-head-commit <SHA>`（禁裸 `gh pr merge`） |
+| `node scripts/merge-preflight.mjs <PR 号>`（`pnpm run merge:preflight -- <PR 号>`）| 协调会话只读合并前扫描（`merge:pr` 内部调用）：四类判定、设计卡格、独立验收、逃逸合同、合并树自写源码容量、规则与门岗改动范围（正文 `## 碰到的规则与门岗` 逐个点名，账本条目不许消失）；只打印结论 |
 | `pnpm run eng:metrics` | 工程三个数一行（逃逸率 · 30 天复发 · 门岗误报 · 到期合同）；SessionStart 也会打印；不作为任何通过条件 |
 | `node scripts/gen-rules-view.mjs` | 由 `docs/engineering/rules.json` 重新生成可读视图 `rules.md` |
 | `node scripts/generate-process-tiering-replay.mjs` | 重新生成流程分档的历史回放夹具 `scripts/fixtures/process-tiering-replay.json`（需要完整 git 历史；夹具只存输入，护栏的期望由 `scripts/process-tier.node-test.mjs` 现算；改了写理由） |

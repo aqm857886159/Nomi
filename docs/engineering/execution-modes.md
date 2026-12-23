@@ -27,7 +27,7 @@
 3. **对抗评审**（另一条 Codex 线，模板 `adversarial-review.md`）：对照任务书、测试有没有被削弱、含义有没有被改、门岗有没有被放宽、批量改动抽样、并行版、CI 同款门岗、正文与 diff 是否一致。
 4. **独立验收**（花钱 / 长跑 / 可打断 / 新界面四类必须；与实现线不同的线，可用 Codex 或 Haiku 子 agent，模板 `independent-acceptance.md`）：用户视角真跑、变异必红、还原核 SHA。
 5. **协调会话审**：含义变化（共享模块的语义改动 100% 亲自看）、界面截图亲眼 Read、规矩解释。
-6. **推送 → CI → 合并前扫描**（`scripts/merge-preflight.mjs`）→ 合并 → 合并 SHA 上的收据；收据红立刻停。落后 main 的代码 PR 合并前先同步 main。
+6. **推送 → CI → `pnpm run merge:pr -- <PR>`**（自动 fetch、校验、扫描、合并）→ 合并 SHA 收据；红即停。落后 main 的代码 PR 先同步。
 
 ## 3. 模式 2 的机械部分（协调会话本机）
 
