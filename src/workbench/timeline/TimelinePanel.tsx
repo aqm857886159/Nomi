@@ -24,6 +24,7 @@ import { TimelineContextMenu, type TimelineContextTarget } from './TimelineConte
 import { TimelineShortcutsDialog } from './TimelineShortcutsDialog'
 import { TimelineToolbar } from './TimelineToolbar'
 import { openTimelineTransitionPicker } from './openTransitionPicker'
+import { useWatchTimelineFiles } from './timelineFiles'
 
 const WHEEL_ZOOM_FACTOR = 1.24
 
@@ -85,6 +86,7 @@ function TimelinePlayheadOverlay({
 
 export default function TimelinePanel({ density = 'compact', regionLabel, showTextTrack = false, onCollapse }: TimelinePanelProps): JSX.Element {
   const { t } = useTranslation()
+  useWatchTimelineFiles()
   const timeline = useWorkbenchStore((state) => state.timeline)
   const selectedClipIds = useWorkbenchStore((state) => state.selectedTimelineClipIds)
   const selectedTextClipId = useWorkbenchStore((state) => state.selectedTextClipId)

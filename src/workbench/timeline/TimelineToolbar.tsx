@@ -22,13 +22,13 @@ import { platformModifier } from '../../design/platformShortcut'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../design/tooltip'
 import { getGenerationNodeExecutionKind } from '../generationCanvas/model/generationNodeKinds'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
-import { useGenerationFeedback } from '../observability/useGenerationFeedback'
 import { useWorkbenchStore } from '../workbenchStore'
 import { countArrangeableShots } from './arrangeableShots'
 import { minTimelineScale, TIMELINE_MAX_SCALE } from './kernel/timelineGeometry'
 import { computeTimelineDuration } from './timelineMath'
 import type { TimelineShortcutAction } from './timelineShortcuts'
 import type { TimelineClip } from './timelineTypes'
+import { useClipState, useFirstWrongClip } from './useClipState'
 import { useClipSourceNode, useSpokenClipName, useTimelineClipName } from './useTimelineClipName'
 
 /** 28 见方一颗，灰掉的颜色写死成 ink-30：整块再乘一次透明度就看不清是什么了。 */
@@ -77,36 +77,36 @@ function Tool({ item, label, shortcut, reason, pressed, icon, small, onClick }: 
 
 const Divider = () => <span className="mx-2 h-4 w-px flex-none bg-nomi-line" aria-hidden="true" />
 
-/** 选中的那一镜能重新生成；没生成出来的，就在这里说原因，旁边是「重新生成」。导入的素材两样都没有。 */
+/** 选中的那一镜能重新生成；没生成出来、文件不在了的，就在这里说原因，旁边是「重新生成」。导入的素材没有「重新生成」。 */
 function ShotSlot({ clip, selected, onRegenerate }: { clip: TimelineClip; selected: boolean; onRegenerate: (clipId: string) => void }): JSX.Element | null {
   const { t } = useTranslation()
   const node = useClipSourceNode(clip)
   const name = useSpokenClipName()(useTimelineClipName(clip), true)
-  const feedback = useGenerationFeedback(node)
-  const failed = feedback?.phase === 'failed'
-  if (!node || !getGenerationNodeExecutionKind(node.kind) || !(failed || selected)) return null
-  const regenerate = (
+  const state = useClipState(clip)
+  const { wrong } = state
+  const generated = node && getGenerationNodeExecutionKind(node.kind)
+  if (!wrong && !(generated && selected)) return null
+  const regenerate = generated ? (
     <WorkbenchButton
-      size={failed ? 'xs' : 'sm'}
+      size={wrong ? 'xs' : 'sm'}
       iconTier="corner"
-      className={cn('flex-none gap-1 rounded-full text-caption text-nomi-ink-80', failed ? 'px-2.5' : 'border-0 bg-transparent px-2 disabled:text-nomi-ink-30 disabled:opacity-100')}
-      disabled={feedback?.active}
+      className={cn('flex-none gap-1 rounded-full text-caption text-nomi-ink-80', wrong ? 'px-2.5' : 'border-0 bg-transparent px-2 disabled:text-nomi-ink-30 disabled:opacity-100')}
+      disabled={state.kind === 'generating'}
       data-toolbar-item="regenerate"
       onClick={() => onRegenerate(clip.id)}
     >
       <IconRefresh aria-hidden="true" />
       <span className="max-w-48 truncate">{t('timelineEditor.toolbar.regenerate', { clip: name })}</span>
     </WorkbenchButton>
-  )
-  if (!failed) return <><Divider />{regenerate}</>
-  const reason = clip.url ? t('timelineEditor.toolbar.keepsPrevious', { reason: feedback.message }) : feedback.message
+  ) : null
+  if (!wrong) return <><Divider />{regenerate}</>
   return (
     <>
       <Divider />
-      <div role="status" className="flex min-w-24 items-center gap-2 whitespace-nowrap text-caption" data-toolbar-item="failed">
+      <div role="status" className="flex min-w-24 items-center gap-2 whitespace-nowrap text-caption" data-toolbar-item={state.kind}>
         <IconAlertTriangle {...ICON_TIERS.tool} className="flex-none text-nomi-danger-ink" aria-hidden="true" />
-        <span className="max-w-48 flex-none truncate font-semibold text-nomi-ink">{t('timelineEditor.toolbar.failed', { clip: name })}</span>
-        <span className="min-w-0 truncate text-nomi-ink-60" title={reason}>{reason}</span>
+        <span className="max-w-48 flex-none truncate font-semibold text-nomi-ink">{state.title}</span>
+        <span className="min-w-0 truncate text-nomi-ink-60" title={state.detail}>{state.detail}</span>
         {regenerate}
       </div>
     </>
@@ -166,13 +166,9 @@ export function TimelineToolbar({ run, viewportWidth, onRegenerate, onArrange, o
       ? t('timelineEditor.context.delete')
       : t('timelineEditor.toolbar.remove', { clip: selectedIds.length > 1 ? t('timelineEditor.toolbar.clips', { count: selectedIds.length }) : named(primaryName) })
 
-  // 没选中时，最早没生成出来的那一镜自己站出来说话。
-  const failedId = useGenerationCanvasStore((state) => {
-    const failed = new Set(state.nodes.filter((node) => node.status === 'error').map((node) => node.id))
-    if (failed.size === 0) return ''
-    return clips.filter((clip) => failed.has(clip.sourceNodeId)).reduce<TimelineClip | undefined>((first, clip) => (first && first.startFrame <= clip.startFrame ? first : clip), undefined)?.id ?? ''
-  })
-  const slotClip = primary ?? clips.find((clip) => clip.id === failedId)
+  // 没选中时，最早没生成出来、或者文件不在了的那一段自己站出来说话。
+  const firstWrong = useFirstWrongClip(clips)
+  const slotClip = primary ?? firstWrong
 
   const duration = computeTimelineDuration(timeline)
   const lowest = Math.log2(minTimelineScale(duration, viewportWidth, timeline.fps))

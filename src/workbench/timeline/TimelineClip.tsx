@@ -3,8 +3,6 @@ import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '../../utils/cn'
 import type { TimelineClipName } from '../generation/list/storyboardLabels'
-import type { GenerationFeedback } from '../observability/generationFeedback'
-import { useGenerationFeedback } from '../observability/useGenerationFeedback'
 import { useWorkbenchStore } from '../workbenchStore'
 import { clipVisibleFrames, frameToPixel, pixelToFrame } from './kernel/timelineGeometry'
 import { buildSnapPoints, heldSnap, resolveSnap, pixelThresholdToFrames, snapLabel, type SnapResult } from './snapping'
@@ -12,11 +10,12 @@ import type { TimelineClip as TimelineClipData } from './timelineTypes'
 import { ClipHint, TimelineClipHead, TimelineClipPicture, TimelineClipWave, type ClipHintTarget } from './TimelineClipLayers'
 import { TimelineGenerationFeedback } from './TimelineGenerationFeedback'
 import { useClipSound, type ClipSound } from './useClipSound'
+import { useClipState, type ClipState } from './useClipState'
 import { CLIP_HANDLES_MIN_WIDTH, fullClipName } from './timelineClipFace'
 import { TIMELINE_CLIP_LAYERS, TIMELINE_ROW_HEIGHT, TIMELINE_SEAM_ROW } from './timelinePanelBounds'
 import { useTimelineEditSession } from './timelineGesture'
 import { timelineTimecodePrecise } from './timelineTimecode'
-import { useClipSourceNode, useSpokenClipName, useTimelineClipName } from './useTimelineClipName'
+import { useTimelineClipName } from './useTimelineClipName'
 
 type ClipHandleProps = {
   edge: 'left' | 'right'
@@ -81,15 +80,13 @@ type ClipBodyProps = Required<TimelineClipProps> & {
   name: TimelineClipName
   duration: string
   sound: ClipSound
-  /** 画布上那个节点正在生成或没生成出来。 */
-  feedback: GenerationFeedback | null
-  failure: string
+  state: ClipState
   startLabel: string
   endLabel: string
 }
 
 /** 跟着比例走的都在这里：缩放时每一段只重画这一层。 */
-function ClipBody({ clip, transitionLaneRows, fps, name, duration, sound, feedback, failure, startLabel, endLabel, ...hint }: ClipBodyProps & ClipHintTarget): JSX.Element {
+function ClipBody({ clip, transitionLaneRows, fps, name, duration, sound, state, startLabel, endLabel, ...hint }: ClipBodyProps & ClipHintTarget): JSX.Element {
   const scale = useWorkbenchStore((state) => state.timeline.scale)
   // 仅订阅"本 clip 是否选中"（布尔），避免选区变化时所有 clip 重渲染
   const isSelected = useWorkbenchStore((state) => state.selectedTimelineClipIds.includes(clip.id))
@@ -252,7 +249,7 @@ function ClipBody({ clip, transitionLaneRows, fps, name, duration, sound, feedba
       data-source-end-frame={clip.frameCount - clip.offsetEndFrame}
       data-selected={isSelected ? 'true' : 'false'}
       data-dragging={isDragging ? 'true' : 'false'}
-      data-clip-state={failure ? 'failed' : feedback?.active ? 'generating' : undefined}
+      data-clip-state={state.kind === 'ready' ? undefined : state.kind}
       style={{
         left,
         top: transitionLaneRows * TIMELINE_SEAM_ROW,
@@ -315,10 +312,10 @@ function ClipBody({ clip, transitionLaneRows, fps, name, duration, sound, feedba
         className={cn('absolute inset-0 overflow-clip rounded-nomi-sm', clip.type === 'audio' ? 'bg-workbench-audio-wave-bg' : 'bg-workbench-video-wave-bg')}
         style={width < 15 ? { borderRadius: Math.max(1.5, width / 3) } : undefined}
       >
-        {layers.picture ? <TimelineClipPicture {...layer} {...picture} /> : null}
-        {layers.picture && feedback?.active ? <TimelineGenerationFeedback feedback={feedback} left={left} width={width} {...picture} /> : null}
+        {layers.picture ? <TimelineClipPicture key={state.kind === 'lost' ? 'lost' : 'here'} {...layer} {...picture} /> : null}
+        {layers.picture && state.kind === 'generating' ? <TimelineGenerationFeedback text={state.detail} percent={state.percent} left={left} width={width} {...picture} /> : null}
         {waveHeight > 0 ? <TimelineClipWave {...layer} height={waveHeight} sound={sound} /> : null}
-        <TimelineClipHead {...layer} height={layers.head} name={name} duration={duration} selected={isSelected} failure={failure} />
+        <TimelineClipHead {...layer} height={layers.head} name={name} duration={duration} selected={isSelected} state={state} />
         <TimelineClipHandle edge="left" label={startLabel} {...handle} />
         <TimelineClipHandle edge="right" label={endLabel} {...handle} />
       </div>
@@ -358,19 +355,17 @@ function TimelineClip({ clip, transitionLaneRows = 0 }: TimelineClipProps): JSX.
   const name = useTimelineClipName(clip)
   const duration = timelineTimecodePrecise(clipVisibleFrames(clip), fps)
   const sound = useClipSound(clip, fps)
-  const spoken = useSpokenClipName()
-  const feedback = useGenerationFeedback(useClipSourceNode(clip))
-  const failure = feedback?.phase === 'failed' ? t('timelineEditor.toolbar.failed', { clip: spoken(name, true) }) : ''
-  // 停上去：哪一镜、多长；全名；波形没读出来时说一声。
+  const state = useClipState(clip)
+  // 停上去：哪一镜、多长；全名；这一段怎么了；波形没读出来时说一声。
   const hint = [
     `${name.shot ? fullClipName({ ...name, title: '' }) : name.title}\u3000${duration}`,
     name.shot && name.title,
-    failure && `${failure}\u3000${feedback?.message ?? ''}`,
-    sound.wave === 'unreadable' && !clip.audio?.muted && t('generationCommon.audio.waveformUnreadable'),
+    state.kind !== 'ready' && state.kind !== 'generating' && [state.title, state.detail].filter(Boolean).join('\u3000'),
+    state.kind !== 'lost' && sound.wave === 'unreadable' && !clip.audio?.muted && t('generationCommon.audio.waveformUnreadable'),
   ].filter(Boolean).join('\n')
   return (
     <ClipHint hint={hint}>
-      <ClipBody clip={clip} transitionLaneRows={transitionLaneRows} fps={fps} name={name} duration={duration} sound={sound} feedback={feedback} failure={failure} startLabel={t('timelineEditor.clip.resizeStart')} endLabel={t('timelineEditor.clip.resizeEnd')} />
+      <ClipBody clip={clip} transitionLaneRows={transitionLaneRows} fps={fps} name={name} duration={duration} sound={sound} state={state} startLabel={t('timelineEditor.clip.resizeStart')} endLabel={t('timelineEditor.clip.resizeEnd')} />
     </ClipHint>
   )
 }

@@ -22,6 +22,9 @@ export function computeTimelineDuration(timeline: Pick<TimelineState, 'tracks' |
   return Math.max(trackMax, textMax)
 }
 
+/** 画面和字幕一段都没有，只剩配乐也算：预览里不是片子中间断了，是还没有东西可看。 */
+export const isTimelineBlank = (timeline: TimelineState): boolean => !timelineHasVisualClips(timeline) && !timeline.textClips?.length
+
 /**
  * 时间轴是否已有「画面」片段（图 / 视频轨，不含配乐 / 字幕）。
  * 空态「一键拼成初稿」提示行的门控真相源：只要画面轨还空着就算「初稿未拼」，

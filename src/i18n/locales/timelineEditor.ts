@@ -59,7 +59,7 @@ export const zhTimelineEditor = {
   clip: {
     resizeStart: '调整片段起点',
     resizeEnd: '调整片段终点',
-    generating: '生成中 {{percent}}%',
+    generating: '生成中 {{percent}}%', absent: '{{clip}} 还没有', lost: '{{clip}} 的素材找不到', lostHelp: '文件被移走或删掉了，放回原处就会恢复',
   },
   gap: {
     missing_one: '镜\u00a0{{numbers}} 还没有',
@@ -225,7 +225,7 @@ export const enTimelineEditor = {
   clip: {
     resizeStart: 'Adjust clip start',
     resizeEnd: 'Adjust clip end',
-    generating: 'Generating {{percent}}%',
+    generating: 'Generating {{percent}}%', absent: '{{clip}} not ready', lost: '{{clip}} file not found', lostHelp: 'It was moved or deleted. Put it back and it returns.',
   },
   gap: {
     missing_one: 'Shot\u00a0{{numbers}} not ready',

@@ -62,6 +62,11 @@ function request(key: string, videoUrl: string, projectId: string): void {
   pump()
 }
 
+/** 文件放回来了：之前没抽出来的那几条不算数，下次用到时重抽。 */
+export function forgetFailedFilmstrips(videoUrls: readonly string[]): void {
+  for (const [key, entry] of cache) if (entry.status === 'failed' && videoUrls.some((url) => key.endsWith(`::${url}`))) cache.delete(key)
+}
+
 type FilmstripRequest = {
   videoUrl: string
   projectId: string

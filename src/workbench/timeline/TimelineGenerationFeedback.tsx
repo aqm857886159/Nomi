@@ -1,7 +1,5 @@
 import type { JSX } from 'react'
-import { useTranslation } from 'react-i18next'
 import { NomiLoadingMark } from '../../design'
-import type { GenerationFeedback } from '../observability/generationFeedback'
 import { textWidth } from './timelineClipFace'
 import { useHiddenLeft, useHiddenRight } from './timelineViewport'
 
@@ -13,19 +11,17 @@ const CHIP_PADDING = 12
  * 这一镜正在生成：画面中间一小条写到哪了，压着画面底边一条进度。片段的长短位置一点不动。
  * 服务商没报百分比就不编一个数，只转圈加那句现成的话。窄了先去掉「生成中」只留数字，再窄只剩转圈。
  */
-export function TimelineGenerationFeedback({ feedback, left, width, top, height }: {
-  feedback: GenerationFeedback
+export function TimelineGenerationFeedback({ text, percent, left, width, top, height }: {
+  text: string
+  percent: number | undefined
   /** 这一段在轨道里的左边和宽；画面那一层从哪起、多高。 */
   left: number
   width: number
   top: number
   height: number
 }): JSX.Element {
-  const { t } = useTranslation()
   const hiddenLeft = useHiddenLeft(left, width)
   const hiddenRight = useHiddenRight(left, width)
-  const { percent } = feedback
-  const text = percent === undefined ? feedback.message : t('timelineEditor.clip.generating', { percent: Math.round(percent) })
   const room = width - hiddenLeft - hiddenRight - 4
   const written = (percent === undefined ? [text] : [text, `${Math.round(percent)}%`])
     .find((label) => textWidth(label) + CHIP_PADDING + (percent === undefined ? MARK_WIDTH + 4 : 0) <= room)
