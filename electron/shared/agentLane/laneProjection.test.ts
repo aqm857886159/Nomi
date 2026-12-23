@@ -301,6 +301,45 @@ describe('ACP ToolCall unified row contract (S4)', () => {
       resultEntryId: 'r2', resultEntrySeq: 3, failure: { code: 'tool_execution_failed' },
     })
   })
+
+  it('marks an orphan toolResult without a preceding toolCall as resultOnly in _meta.nomi', () => {
+    const projection = projectLaneSnapshot({
+      lane: 'main',
+      tipId: 'orphan-r1',
+      operation: null,
+      queues: [],
+      faulted: false,
+      configuration: { model: { provider: 'fixture', modelId: 'fixture' }, thinkingLevel: 'off', activeToolNames: [] },
+      stats: { messageCount: 1, usage },
+      transcript: [
+        { id: 'orphan-r1', parentId: null, seq: 1, timestamp: 1, type: 'message', message: {
+          role: 'toolResult', toolCallId: 'c-orphan', toolName: 'read_script', isError: false, timestamp: 1,
+          content: [{ type: 'text', text: 'scene 1' }],
+          details: { nextAction: { kind: 'none', userSees: 'read script', operationId: 'op-99' } },
+        } } as unknown as LaneSnapshot['transcript'][number],
+      ],
+    }, { pricing: 'unpriced', supportedThinkingLevels: ['off'] })
+
+    expect(projection.parts).toHaveLength(1)
+    const part = projection.parts[0]
+    expect(part?.kind).toBe('tool')
+    if (part?.kind !== 'tool') throw new Error('expected tool part')
+    expect(part.toolCall).toMatchObject({
+      toolCallId: 'c-orphan',
+      title: 'read_script',
+      name: 'read_script',
+      status: 'completed',
+      content: [{ type: 'content', content: { type: 'text', text: 'scene 1' } }],
+      _meta: {
+        nomi: {
+          resultOnly: true,
+          resultEntryId: 'orphan-r1',
+          resultEntrySeq: 1,
+          nextAction: { kind: 'none', userSees: 'read script', operationId: 'op-99' },
+        },
+      },
+    })
+  })
 })
 
 describe('trimLaneProjectionForIpc', () => {
