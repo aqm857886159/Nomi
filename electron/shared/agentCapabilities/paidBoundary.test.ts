@@ -4,7 +4,9 @@
 // 长得一模一样。
 import { describe, expect, it } from "vitest";
 
-import { CAPABILITY_CONTRACTS } from "./registry";
+import { CAPABILITY_CONTRACTS, capabilityContractById } from "./registry";
+import { MODEL_FACING_TOOL_SPECS } from "./modelFacingToolRegistry";
+import { mcpAnnotationsFor } from "./modelFacingTools";
 import { LANE_MODEL_TOOL_CATALOG } from "../../agentLane/laneToolCatalog";
 import {
   PAID_CAPABILITY_CONTRACTS,
@@ -17,6 +19,12 @@ import {
 } from "./paidBoundary";
 
 describe("付费边界（方案 §3.1 第二行）", () => {
+  it.each(["generate", "try_model", "export_video", "write_script"])("never advertises %s as safe to repeat", name => {
+    const verb = MODEL_FACING_TOOL_SPECS.find(spec => spec.name === name)!;
+    const contract = capabilityContractById(verb.contractId)!;
+    expect(mcpAnnotationsFor(contract, [verb]).idempotentHint).toBe(false);
+  });
+
   it("唯一判据是契约上的 effect:\"paid\"", () => {
     // 2026-09-21 起是两条：Run 的付费门，和接模型的试跑（一次真实生成 = 真花钱）。
     expect(PAID_CAPABILITY_CONTRACTS.map((contract) => contract.id)).toEqual(["generation.gate", "model.onboarding.try"]);
@@ -73,7 +81,7 @@ describe("付费边界（方案 §3.1 第二行）", () => {
 
     // ③ 只读注解不算数——抬高摩擦才算，降低不算。
     expect(() => assertPaidBoundaryExternalSurface([
-      { ...complete[0]!, annotations: { readOnlyHint: true as const } },
+      { ...complete[0]!, annotations: { readOnlyHint: true as const, idempotentHint: true as const } },
       complete[1]!,
     ])).toThrow(/without destructiveHint/);
   });

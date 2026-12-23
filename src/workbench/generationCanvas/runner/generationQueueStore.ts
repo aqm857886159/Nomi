@@ -19,7 +19,7 @@ import { withdrawCanvasShots } from '../../api/taskApi'
 import { notify, revealNotificationTarget } from '../../../ui/notificationPolicy'
 import i18n from '../../../i18n'
 
-export type QueueEntryState = 'queued' | 'running' | 'success' | 'error' | 'cancelled'
+type QueueEntryState = 'queued' | 'running' | 'success' | 'error' | 'cancelled'
 
 export type GenerationQueueEntry = {
   /** 复合主键：同一节点可跨批次出现（重试/变体），单靠 nodeId 会撞。 */
@@ -72,7 +72,7 @@ const SETTLED_KEEP = 60
 
 const SETTLED_STATES: readonly QueueEntryState[] = ['success', 'error', 'cancelled']
 
-export function isSettledState(state: QueueEntryState): boolean {
+function isSettledState(state: QueueEntryState): boolean {
   return SETTLED_STATES.includes(state)
 }
 
@@ -265,6 +265,18 @@ export const useGenerationQueueStore = create<GenerationQueueState>()((set, get)
   },
 }))
 
+/** 主进程替那一次出价收回了排队的同意（Agent 停了生成）：这几行当场记成取消，不等 worker 轮到它。 */
+export function settleWithdrawnShots(notice: { projectId: string; runRecordIds: readonly string[] }): void {
+  const withdrawn = new Set(notice.runRecordIds)
+  const { entries, batches, markSettled } = useGenerationQueueStore.getState()
+  for (const entry of entries) {
+    const batch = batches[entry.batchId]
+    const runRecordId = batch?.canvasRunRecordIds?.[entry.nodeId]
+    if (entry.state !== 'queued' || batch?.projectId !== notice.projectId || !runRecordId) continue
+    if (withdrawn.has(runRecordId)) markSettled(entry.batchId, entry.nodeId, 'cancelled', { countsTowardBrake: false })
+  }
+}
+
 /** 该条目是否已被用户取消（worker 取任务前查一次，命中即零 vendor 调用）。 */
 export function isEntryCancelled(batchId: string | undefined, nodeId: string): boolean {
   if (!batchId) return false
@@ -316,7 +328,7 @@ export function selectIsNodeQueued(state: GenerationQueueState, nodeId: string):
  * 清空队列等于把它们从界面上抹掉，任务却还在花钱。身份轴已经解决了串扰，
  * 寿命轴在这里的正确答案就是「活到进程结束」。
  */
-export const generationQueueStoreLifetime = declareStoreLifetime({
+declareStoreLifetime({
   store: 'useGenerationQueueStore',
   fields: { entries: 'process', batches: 'process' },
 })

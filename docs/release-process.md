@@ -26,13 +26,13 @@ pnpm run test:journeys
 
 推送任务分支并创建 PR。禁止直接推送 `main`。
 
-PR 合入后运行 `pnpm run delivery:verify-merged -- --expected-sha <SHA>`：它按该 SHA 拉取 checks，即使 `origin/main` 已前进也会记录当前 `tip` 与 `relation=ancestor`；文档门岗补齐则由 `Docs Gate Autosync` 另开 PR 回写，禁止直推受保护主线。
+PR 合入后运行 `pnpm run delivery:verify-merged -- --expected-sha <SHA>`：收据保留合入 SHA、观察时的 `tip` 和 `relation`，v4 的 `verifiedOnSha` 标明实际通过检查的 main 提交；文档门岗补齐则由 `Docs Gate Autosync` 另开 PR 回写，禁止直推受保护主线。
 
 ### 合后立即验 main（核心冒烟第三道防线，2026-09-22）
 
 - 每合入一个 PR，**立刻**跑 `pnpm run delivery:verify-merged -- --expected-sha <merge SHA>`。
-- 只要这个 merge 不是纯文档（与 CI 同一个分类器，按相对第一父提交的 diff 判），收据就要求该 SHA 上 `Core Flow Smoke (empty)` 与 `Core Flow Smoke (used)` 两份 check 是 **success**。skipped、neutral、缺席都拒绝，并在报错里写明是哪一份、实际是什么结论。纯文档 merge 的收据会写 `coreSmoke: { required: false, reason: "docs_only" }`。
-- **上一个合入没有收据，就不合下一个。** 连着合两个 PR 时，第一个的收据没拿到，第二个就不许点合并。原因：两个各自绿的 PR 合在一起可能弄红 main，冒烟只有在真实 merge SHA 上跑过才算证明。
+- 等收据的合入名额按编排手册 §19.3 计算。仅 main push 运行被取消时，才可沿第一父链由首个全绿后继批验。每个合入所需的所有检查与分片都必须成功。非纯文档要求 `Core Flow Smoke (empty)` 成功，`used` 只记录。
+- 遇到失败立即停止合并。按输出命令在上次全绿到实际失败提交之间做第一父链二分。基线未知时人工检查近期合入。
 - 冒烟红了**不自动回滚**。先看 `core-smoke-evidence-<fixture>` 里的截图和 `outputs/core-smoke/<fixture>/summary.json`，由人决定修还是 revert。
 
 ## 2. 生成可安装的开发预览版
@@ -66,6 +66,10 @@ macOS 上密钥的钥匙串条目名随 app 名走，所以密钥要在 Preview 
 预览包只用于确认单个 PR 或临时集成分支，不是正式发布源。
 
 ## 3. 选择正式版内容
+
+新版按[版本亮点与发版宣发制作手册（全流程）](release/release-showcase-playbook.md)执行 **全量提交普查 → 唯一真源清单与多渠道文案 → 封面与配图 → 双轨视频 → 装机验收与分发**。晋级时沿用原有发布比例与校验和步骤，将清单写入两个平台的更新元数据。
+
+切版起草说明前必跑 `node scripts/prepare-release-showcase.mjs --audit-highlights <上一版 tag> HEAD`（自 `0.25.2` 起 `check:release-notes` 自动硬拦漏写新增内置供应商），并同步备齐 `2.35:1` / `1:1` 封面、双语循环视频与微信/X 发布文案。
 
 选择单位是完整 PR，不是某几个文件。
 
@@ -149,6 +153,8 @@ RC 工作流会：
 RC 发现问题时，在原功能分支或 release 分支修复并重新运行 RC。不要修改已经生成的安装包。
 
 ## 5. 晋级正式版
+
+晋级前提交 `docs/release/<主版本>.<次版本>-blockers.json` 与 `docs/release/<主版本>.<次版本>-checkup.json`（如 `0.26-blockers.json`、`0.26-checkup.json`），[体检门岗](../scripts/check-release-nightly-gate.mjs)按 `blockerSchema` 与 `checkupSchema` 核验基线、各层结果、发现项处置及修复 PR 是否已合入候选提交。
 
 晋级前先做「规则体检」，产出一页记录（放 `docs/release-notes/` 同版本目录或 PR 正文）：开头贴 `node scripts/check-rule-aliases.mjs --health --since <上一版 tag>` 的输出（过了复查日的条数、本版增删了哪几条，脚本算，不手数）；这一批逃逸账本（`tests/ux/full-walk/escapeLedger.json`）里的问题，哪些被规则 / 门岗拦住了；哪些没拦住（补上，写清补的是删掉 / 结构 / 门岗 / 文字哪一档）；哪些门岗只会误报（改或删）；这一版改过的规则，各自管住几次、误伤几次、还留不留。对「先查旧决定、比较三条路、逐项查功能去处」这条，每次发版看四件事：第一次推荐有没有被改、谁先提出来的、有没有删错、有没有查了白查；两版之后还是多半由用户先提，就换别的办法，不再加字。
 

@@ -40,15 +40,10 @@ export function ScreenshotCropOverlay({ capture, project, basePosition, category
   const selection: SelectionRect | null = drag ? normalizeSelectionRect(drag.start, drag.end) : null
   const canvasViewport =
     typeof document === 'undefined' ? null : document.querySelector<HTMLElement>('.workbench-generation__canvas')
-  const isTopLayer = useModalInputLayer(Boolean(canvasViewport), canvasViewport)
-
-  React.useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && canvasLayerMayHandleInput(isTopLayer)) { event.stopPropagation(); onClose() }
-    }
-    window.addEventListener('keydown', onKey, true)
-    return () => window.removeEventListener('keydown', onKey, true)
-  }, [isTopLayer, onClose])
+  useModalInputLayer(Boolean(canvasViewport), canvasViewport, {
+    canHandle: () => canvasLayerMayHandleInput(() => true),
+    onEscape: onClose,
+  })
 
   const pointFromEvent = (event: React.PointerEvent): { x: number; y: number } => {
     const rect = frameRef.current?.getBoundingClientRect()

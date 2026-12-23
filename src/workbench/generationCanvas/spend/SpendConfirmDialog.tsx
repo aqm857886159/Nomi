@@ -3,13 +3,17 @@ import { useTranslation } from 'react-i18next'
 import { cn } from '../../../utils/cn'
 import { IconCoin, IconFileText, IconRobot, IconMovie, IconPhoto, IconUser } from '@tabler/icons-react'
 import { DecisionBar, DesignModal, type DesignModalProps, NOMI_OVERLAY_Z_INDEX, WorkbenchButton } from '../../../design'
-import { useSpendConfirmStore, type SpendConfirmState } from './spendConfirm'
+import { planRowTicked, useSpendConfirmStore, type SpendConfirmState } from './spendConfirm'
 import { ProductionContractSummary } from './ProductionContractSummary'
 import { SendCostAmount } from './SendCostAmount'
 import { MultiShotContractSummary } from './MultiShotContractSummary'
 import { AnchorCheckpointCard } from './AnchorCheckpointCard'
 import type { MultiShotContractProjection } from './productionContractView'
 import { PlanRows } from '../../shared/PlanRows'
+import type { PlanRow } from '../../shared/PlanRows'
+import { sumPricesByUnit } from '../../../../electron/shared/contracts/vendorPriceTotals'
+import { PriceTotalsEstimate } from './PriceTotalsEstimate'
+import { usePriceCandidates, type PriceCandidate } from './useNodePricePreview'
 
 // 付费生成确认对话框（单一收口，挂一次于工作区根）。极简：标题 + 一句人话 + 取消/确认。
 // 三种来源共用这一个对话框（不另造并行卡，P1）：
@@ -69,7 +73,10 @@ export function SpendConfirmDialog() {
         : pending.kind === 'anchorCheckpoint'
           ? IconUser
           : isAgent ? IconRobot : IconCoin
+  // 带勾选清单的卡一项都没勾：没有可生成的，「生成」键灰掉、回车也不放行（两条路都过这里）。
+  const nothingTicked = Boolean(pending.planRows?.length) && !pending.planRows!.some(planRowTicked)
   const primaryAction = (): void => {
+    if (nothingTicked && !incompletePolicy) return
     if (incompletePolicy) {
       const openPolicySettings = pending.onOpenPolicySettings
       resolvePending(false)
@@ -162,6 +169,7 @@ export function SpendConfirmDialog() {
       />
     )
   }
+  const cancelLabel = t('generationCommon.spend.cancel')
   if (isMultiShot && pending.contract?.shotList) {
     const parts = multiShotCardParts({
       view: pending.contract,
@@ -178,7 +186,8 @@ export function SpendConfirmDialog() {
         resolvePending(false)
         cb?.()
       },
-      onIgnore: () => resolvePending(false),
+      cancelLabel,
+      onCancel: close,
       onConfirm: () => resolvePending(true),
       t,
     })
@@ -261,8 +270,9 @@ export function SpendConfirmDialog() {
       ) : null}
     </>,
     <DecisionBar
-      cancelLabel={pending.cancelLabel || (isAgent ? t('generationCommon.spend.ignore') : t('generationCommon.spend.cancel'))}
-      onCancel={() => resolvePending(false)}
+      leading={pending.price ? <SpendConfirmEstimate price={pending.price} planRows={pending.planRows} /> : undefined}
+      cancelLabel={pending.cancelLabel || cancelLabel}
+      onCancel={close}
       cancelProps={{ 'data-spend-confirm-action': 'cancel' }}
       primaryLabel={incompletePolicy
         ? t('generationCommon.production.gate.openProductionPolicy')
@@ -278,10 +288,30 @@ export function SpendConfirmDialog() {
           )
           : (pending.confirmLabel || t('generationCommon.spend.confirm'))}
       onPrimary={primaryAction}
+      primaryDisabled={nothingTicked && !incompletePolicy}
       primaryProps={{ 'data-spend-confirm-action': incompletePolicy ? 'open-policy' : 'confirm' }}
       primaryHint="Enter"
     />,
   )
+}
+
+/**
+ * 卡上那一格预估：对这一批全部候选只问一次价（含默认没勾的行），按卡上此刻勾着的行过滤再合计——
+ * 勾掉 / 勾上一项不重问，合计当场变。勾着却没有任何问价单的行计一项「价未知」（不丢、不当 0）。
+ * 怎么印、估不出怎么说归共用费用块（和批量条同一个）。
+ */
+function SpendConfirmEstimate({ price, planRows }: { price: readonly PriceCandidate[]; planRows: readonly PlanRow[] | undefined }): JSX.Element | null {
+  const items = usePriceCandidates(price)
+  const totals = React.useMemo(() => {
+    if (!items) return null
+    if (!planRows?.length) return sumPricesByUnit(items)
+    const ticked = planRows.filter(planRowTicked)
+    const tickedIds = new Set(ticked.map((row) => row.id))
+    const priced = new Set(price.map((candidate) => candidate.rowId))
+    const unpriced = ticked.filter((row) => !row.id || !priced.has(row.id)).map(() => ({ vendorKey: '', price: null }))
+    return sumPricesByUnit([...items.filter((_, index) => tickedIds.has(price[index]?.rowId)), ...unpriced])
+  }, [items, planRows, price])
+  return <PriceTotalsEstimate totals={totals} board="cost.batch-card" />
 }
 
 /** 人话金额（整数不带小数，非整保留两位）。多镜卡的费用块专用（不引 Intl 货币前缀，避免和「¥」重复）。 */
@@ -300,7 +330,8 @@ function multiShotCardParts(props: {
   confirmLabel?: string
   onBackToEdit: () => void
   onTrialFirst: () => void
-  onIgnore: () => void
+  cancelLabel: string
+  onCancel: () => void
   onConfirm: () => void
   t: (key: string, opts?: Record<string, unknown>) => string
 }): { content: JSX.Element; footer: JSX.Element } {
@@ -357,7 +388,7 @@ function multiShotCardParts(props: {
         </div>
       ) : null}
 
-      {/* 按钮区：左「返回修改」「先试拍第 1 镜」文字链 | 右「忽略」次按钮 +「确认生成 N 镜」主按钮。 */}
+      {/* 按钮区：左「返回修改」「先试拍第 1 镜」文字链 | 右「取消」次按钮 +「确认生成 N 镜」主按钮。 */}
       <div className={cn('flex items-center justify-between gap-2')}>
         <div className={cn('flex items-center gap-3 min-w-0')}>
           <button
@@ -381,9 +412,9 @@ function multiShotCardParts(props: {
           <WorkbenchButton
             className={cn('h-8 px-4 cursor-pointer')}
             data-production-action="ignore"
-            onClick={props.onIgnore}
+            onClick={props.onCancel}
           >
-            {t('generationCommon.production.batch.ignore')}
+            {props.cancelLabel}
           </WorkbenchButton>
           <WorkbenchButton
             className={cn('h-8 px-4 cursor-pointer bg-nomi-ink text-nomi-paper border-nomi-ink hover:bg-nomi-accent hover:text-nomi-paper')}

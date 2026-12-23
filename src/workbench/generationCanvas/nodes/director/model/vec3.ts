@@ -12,7 +12,7 @@ import type { Vec3 } from './directorTypes'
 export const DEG_TO_RAD = Math.PI / 180
 export const RAD_TO_DEG = 180 / Math.PI
 
-export function vec3(x = 0, y = 0, z = 0): Vec3 {
+function vec3(x = 0, y = 0, z = 0): Vec3 {
   return { x, y, z }
 }
 
@@ -24,11 +24,11 @@ export function sub(a: Vec3, b: Vec3): Vec3 {
   return { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z }
 }
 
-export function scale(a: Vec3, s: number): Vec3 {
+function scale(a: Vec3, s: number): Vec3 {
   return { x: a.x * s, y: a.y * s, z: a.z * s }
 }
 
-export function length(a: Vec3): number {
+function length(a: Vec3): number {
   return Math.hypot(a.x, a.y, a.z)
 }
 
@@ -51,7 +51,7 @@ export function signedDeg(deg: number): number {
   return wrapped > 180 ? wrapped - 360 : wrapped
 }
 
-export function clampPitch(deg: number, limit: number = 89): number {
+function clampPitch(deg: number, limit: number = 89): number {
   return Math.max(-limit, Math.min(limit, deg))
 }
 
@@ -118,9 +118,4 @@ export function applyTransform(local: Vec3, transform: Transform): Vec3 {
   const scaled = { x: local.x * transform.scale.x, y: local.y * transform.scale.y, z: local.z * transform.scale.z }
   const rotated = applyMat3(eulerXYZToMatrix(transform.rotation), scaled)
   return add(rotated, transform.position)
-}
-
-export function round(v: Vec3, digits: number = 4): Vec3 {
-  const f = 10 ** digits
-  return { x: Math.round(v.x * f) / f, y: Math.round(v.y * f) / f, z: Math.round(v.z * f) / f }
 }

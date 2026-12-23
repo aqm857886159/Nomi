@@ -6,7 +6,7 @@
 import type { ShotCutCoverage } from '../../../../electron/shared/canvas/shotTable'
 
 /** 引擎回来的单镜结构（镜像 electron/video/deconstructVideo.ts 的 DeconstructShot，桥的投影形状）。 */
-export type DeconstructionShot = {
+type DeconstructionShot = {
   index: number
   startSeconds: number
   endSeconds: number
@@ -30,7 +30,7 @@ export type DeconstructionShot = {
 }
 
 /** 引擎整批结果（镜像 DeconstructVideoResult）。 */
-export type DeconstructionResult = {
+type DeconstructionResult = {
   shots: DeconstructionShot[]
   durationSeconds: number
   hasAudio: boolean
@@ -48,7 +48,7 @@ export type DeconstructionResult = {
 }
 
 /** 存进 GenerationCanvasNode.meta 的键：拆解结果随节点走（图片/运镜提示词随节点走，方案 §3.1）。 */
-export const NODE_DECONSTRUCTION_META_KEY = 'videoDeconstruction'
+const NODE_DECONSTRUCTION_META_KEY = 'videoDeconstruction'
 
 /**
  * 老节点 meta 里可能没有 `cutCoverage`（2026-09-22 之前落盘的）。缺失 = **不知道这张表完不完整**，

@@ -1,0 +1,185 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-22-export-frame-placement",
+  "problem_type": "导出成片里，某一帧显示哪张画面、哪条字幕由小数秒比较决定，和时间轴上的整数帧对不上",
+  "symptom": "导出的片子在切点、转场结束处和片尾会闪一帧白，相接的两条字幕会同屏一帧或晚一帧换；预览里没有，导出也不报错。",
+  "direct_cause": "画面链和字幕链都把整数帧换成 6 位小数的秒，再用 overlay 的 `enable` 按秒开关。秒写不准 1/30，新片段晚一帧才亮；`enable` 又是两路输入共用的一个开关，FFmpeg 6.1.1 `avfilter.c` 的 `consume_update` 对每一路的每一帧都重算一次，合成时读到的可能是后到那一路的结果；片段流尾巴比时间轴短时，overlay 提前露出白底。",
+  "class_root": "缺少「一段画面占时间轴哪几帧」的唯一写法：硬切、转场、字幕各写一套换算，每套都能把整数帧变成秒再比较，端点开闭也各写各的。",
+  "affected_population": [
+    "所有从时间轴导出 MP4 的用户，三个平台都一样；有两段以上画面或相接字幕的片子都可能遇到。"
+  ],
+  "scope_paths": [
+    "electron/export/ffmpegFiltergraph.ts",
+    "electron/export/ffmpegGraphPrimitives.ts",
+    "electron/export/ffmpegTextOverlayGraph.ts"
+  ],
+  "entry_points": [
+    "exportJobs.startExportJob → compileFfmpegFiltergraph（用户点导出）",
+    "exportJobs.executeProductionRunExport → compileFfmpegFiltergraph（制作流程自动出片）",
+    "exportJobs.tryBuildFiltergraphExport → compileFfmpegFiltergraph（导出前预检）"
+  ],
+  "external_sources": [
+    {
+      "kind": "source-code",
+      "url": "https://github.com/FFmpeg/FFmpeg/blob/n6.1.1/libavfilter/framesync.c",
+      "checked_at": "2026-12-22",
+      "purpose": "第二路第一帧之前、结束之后主画面直通，所以片段流只要恰好占自己那几帧，就不需要任何开关"
+    },
+    {
+      "kind": "source-code",
+      "url": "https://github.com/FFmpeg/FFmpeg/blob/n6.1.1/libavfilter/avfilter.c",
+      "checked_at": "2026-12-22",
+      "purpose": "`enable` 对每一路输入的每一帧都重算，两路共用一个结果，按秒或按帧号写都会被另一路改掉"
+    },
+    {
+      "kind": "source-code",
+      "url": "https://github.com/mltframework/mlt/blob/v7.30.0/src/framework/mlt_playlist.c",
+      "checked_at": "2026-12-22",
+      "purpose": "成熟剪辑引擎每一段存整数的 frame_in / frame_out / frame_count，空隙是显式的一段"
+    }
+  ],
+  "invariants": [
+    "时间轴第 f 帧显示的画面，等于按整数帧号算出的那一张素材帧：不晚于该时刻的最近一张；片段占左闭右开的 [startFrame, endFrame)",
+    "素材比片段短一点时保持最后一帧，只补到该片段的结束帧；时间轴上真的留空的地方照样露底",
+    "第 f 帧上的字幕，等于预览 `resolveActiveTextClipsAtFrame` 在第 f 帧给出的那几条",
+    "滤镜图里没有 `enable=`，也没有用秒算出来的 `setpts`：片段和字幕的位置只由 `placeOnTimeline` 写"
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/export/ffmpegGraphPrimitives.ts",
+    "tests": [
+      "electron/export/ffmpegFiltergraph.integration.test.ts",
+      "electron/export/ffmpegFiltergraph.test.ts"
+    ]
+  },
+  "detected_by": "review",
+  "context": {
+    "kind": "not-context-related",
+    "evidence": "毛病在 ffmpegFiltergraph.ts 拼出来的滤镜串里，用固定清单直接编译就能复现，和 Agent 的上下文无关。"
+  },
+  "recurrence_check_on": "2027-01-19",
+  "doors": [
+    {
+      "kind": "write",
+      "path": "electron/export/exportJobs.ts",
+      "symbol": "compileFfmpegFiltergraph"
+    },
+    {
+      "kind": "write",
+      "path": "electron/export/ffmpegFiltergraph.ts",
+      "symbol": "placeOnTimeline"
+    },
+    {
+      "kind": "write",
+      "path": "electron/export/ffmpegFiltergraph.ts",
+      "symbol": "buildVisualGraph"
+    },
+    {
+      "kind": "write",
+      "path": "electron/export/ffmpegFiltergraph.ts",
+      "symbol": "buildTextOverlayGraph"
+    },
+    {
+      "kind": "write",
+      "path": "electron/export/ffmpegTextOverlayGraph.ts",
+      "symbol": "placeOnTimeline"
+    }
+  ],
+  "door_reduction": {
+    "before": 6,
+    "after": 5,
+    "why_not": "原来有六处各自用秒决定显示哪一帧（没有转场的片段一处、转场组四处、字幕一处），现在这个决定只剩 placeOnTimeline 一处。表里剩下的五扇是调用它的地方：硬切和转场在 ffmpegFiltergraph.ts，字幕在 ffmpegTextOverlayGraph.ts，再加编译入口。它们只传整数帧区间，不能自己决定端点。"
+  },
+  "generality_proof": "placeOnTimeline 只收整数帧区间，不收秒，所以调用处写不出「按秒显示」。逐帧测试把素材帧号画进像素，扫 5 种时间轴帧率（24、25、29.97、30、60）和 5 种素材帧率（24、30、60、120、240），覆盖硬切、溶解、空隙、片尾、首尾图片、素材中段起截、素材不够长、只有一帧的字幕、隔一帧的字幕、标题与字幕同屏；同一条测试断言整张图里没有 `enable=` 和 `/TB`。",
+  "shared_boundaries": [
+    {
+      "path": "electron/export/ffmpegGraphPrimitives.ts",
+      "symbol": "placeOnTimeline",
+      "responsibility": "唯一决定一段画面占时间轴哪几帧：先统一到时间轴帧率，裁成恰好 N 张，再按整数帧落位。硬切、转场、字幕都走它。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/export/ffmpegFiltergraph.ts",
+      "entry_point": "buildVisualGraph（单个片段）",
+      "disposition": "enforced",
+      "evidence": "改走 placeOnTimeline，enable 删除；旧实现在现在这版逐帧测试上 54 例片段全红，改后全绿。"
+    },
+    {
+      "path": "electron/export/ffmpegFiltergraph.ts",
+      "entry_point": "buildVisualGraph（转场两侧）",
+      "disposition": "enforced",
+      "evidence": "两侧同样走 placeOnTimeline 后再交给 blend；旧写法在转场里重帧、少末帧，改后逐帧相符。"
+    },
+    {
+      "path": "electron/export/ffmpegTextOverlayGraph.ts",
+      "entry_point": "buildTextOverlayGraph",
+      "disposition": "enforced",
+      "evidence": "旧写法 30fps 扫 20 个接点有 2 个同屏、4 个晚换；改后三种帧率 20/20 相符，且改前改后只有字幕起止处的帧不同。"
+    },
+    {
+      "path": "electron/export/ffmpegFiltergraph.ts",
+      "entry_point": "buildAudioGraph",
+      "disposition": "not-affected",
+      "evidence": "声音按采样定位，不选帧。切点处画面和声音的差，改前第 41、44 帧是 33.0 毫秒，改后是 -0.4 毫秒。"
+    },
+    {
+      "path": "src/workbench/timeline/timelineMath.ts",
+      "entry_point": "resolveActiveTextClipsAtFrame",
+      "disposition": "not-affected",
+      "evidence": "预览本来就按整数帧左闭右开判断，它是字幕这边的期望值来源，本次没有改。"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "同一种「整数帧换成秒再比较」在硬切、转场、字幕三条链里各写了一遍，每处都错在不同的帧上，而且导出从不报错。以后加水印、贴纸也会遇到同一个诱惑。",
+    "same_class_scan": [
+      "在 electron/export 的产品代码里搜 `enable=`：改前 4 处，改后 0 处",
+      "在 electron/export 的产品代码里搜 `/TB`：改前 4 处，改后 0 处",
+      "`formatSeconds` 剩下的用处是声音、底板和静帧输入的时长、转场混合的进度，都不决定显示哪一帧"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "enforcement_path": "electron/export/ffmpegGraphPrimitives.ts",
+    "invariant": "一段画面或字幕占时间轴哪几帧，只由 placeOnTimeline 按整数帧写出。",
+    "failure_mode": "区间不合法时编译直接抛 FfmpegFiltergraphError，不产出错位的成片；绕开它手写按秒开关，逐帧测试和图里不许有 enable 的断言都会红。",
+    "exception_policy": "none",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "strategy": "把「显示哪一帧」从三条链收进一个只收整数帧的函数，删掉 overlay 的时间开关，让片段流自己只占那几帧。",
+    "artifacts": [
+      "electron/export/ffmpegGraphPrimitives.ts",
+      "electron/export/ffmpegFiltergraph.ts",
+      "electron/export/ffmpegTextOverlayGraph.ts",
+      "electron/export/ffmpegFiltergraph.integration.test.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/export/ffmpegFiltergraph.integration.test.ts",
+    "electron/export/ffmpegFiltergraph.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/export/ffmpegFiltergraph.integration.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/export/ffmpegFiltergraph.ts",
+      "electron/export/ffmpegTextOverlayGraph.ts"
+    ],
+    "rationale": "两个文件里按秒开关画面和字幕的写法、字幕前后各 0.2 秒的余量，都在同一个 PR 里删掉，没有开关也没有并行写法。同时取代 docs/fixes/2026-09-21-export-text-overlay-cost.root-cause.json 里「字幕 enable 端点行为与修复前一致」和「静帧输入不许声明 -framerate」两条，那份合同已同步改。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "用的是 FFmpeg 公开滤镜的正常语义：fps、tpad、trim 和 framesync 的直通。随包版本 Windows 和 macOS 是 6.1.1，Linux 是 7.0.2，不需要升级。",
+    "exit_criteria": []
+  },
+  "migration": "不需要迁移：改的是每次导出现场拼的参数，不写进项目文件。已经导出的 MP4 不会变，重新导出一次就是对的。",
+  "residual_risks": [
+    "Windows 没验：随包同为 6.1.1，但现有 Windows 检查不跑这条集成测试。",
+    "素材和时间轴帧率不同时，画面会换成相邻的一张素材帧（原来取最近一张，现在取不晚于该时刻的一张，和预览一致）；24 帧素材放 30 帧时间轴约 26% 的帧受影响，差 1/24 秒。",
+    "硬切多段不同素材时峰值内存涨约 20%（1080p 八段 1608 到 1922 MB），处理器时间不变。",
+    "29.97 目前到不了用户：清单只收整数帧率。测试在编译层覆盖了它。"
+  ]
+}

@@ -1,6 +1,10 @@
 {
   "board": "SettingsRedesign",
   "stage": "built",
+  "artboardFiles": [
+    "source/build.mjs",
+    "source/board.html"
+  ],
   "approvedOn": "2026-11-29",
   "approval": {
     "date": "2026-11-29",

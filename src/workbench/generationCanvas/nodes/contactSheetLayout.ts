@@ -11,7 +11,7 @@
  * 裁掉画面边缘就失去意义了——宁可留白，不许裁。
  */
 
-export type ContactSheetCell = {
+type ContactSheetCell = {
   /** 第几张（0-based），用来取图和标号。 */
   index: number
   /** 格子在成品图里的位置与大小（含内边距后的可绘制区）。 */

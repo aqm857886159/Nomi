@@ -4,8 +4,9 @@ import type { GenerationOperation, GenerationOperationDraftShot, GenerationOpera
 import type { ExecutionContractV1 } from "../capabilityCore/executionContract";
 import { generationShotEnvelopeOf } from "../shared/generationShotEnvelope";
 import type { ProductionRunService } from "./productionRunService";
+import { resolveGenerationPatchTarget } from "./productionGenerationPlanEdits";
 import { spendAuthorizationGates } from "../shared/productionSpendAuthority";
-import { draftCardHidden, generationPresentationOutcome, handOverMayHaveReachedProvider } from "../shared/productionGenerationPresentation";
+import { draftCardHidden, generationPresentationOutcome, handOverMayHaveReachedProvider, planShotIds, presentationIsOpen, shotEverSent } from "../shared/productionGenerationPresentation";
 
 // Canvas and submission intents can create flat Runs directly. Production operations always use the batch driver.
 type DraftShots = readonly [GenerationOperationDraftShot, ...GenerationOperationDraftShot[]];
@@ -65,6 +66,13 @@ function operationFromRun(run: ReturnType<ProductionRunService["readFull"]>): Ge
 export type ProductionGenerationOperationStoreHooks = {
   onPlanChanged?: (projectId: string, operationId: string) => void;
 };
+
+/** `cancel_job` 回给 Agent 的那一句：哪些能说停了、哪些不能。 */
+function stopNote(sentCount: number): string {
+  return sentCount === 0
+    ? "Nothing had been sent to the provider. No shot will be submitted and nothing was charged."
+    : "Shots in alreadySent were already submitted to the provider: they cannot be recalled, they finish (or have finished) and are billed. Never tell the user these were stopped. Shots in notSent were never submitted, will not be, and cost nothing.";
+}
 
 /** Durable adapter: the semantic MCP handler talks to ProductionRun, never to a second draft store. */
 export function createProductionGenerationOperationStore(
@@ -138,25 +146,15 @@ export function createProductionGenerationOperationStore(
       const current = read(projectId, operationId);
       const targetRun = owner.readFull(projectId, operationId);
       assertTarget(targetRun, target);
-      // 改一镜：幂等键跟着**那一镜**的候选 revision 走（reducer 只给那一镜 +1，顶层候选不动——
-      // 沿用顶层 revision 会让第二次改同一镜撞上第一次的键、被当成重放吃掉）。
-      const targetShot = shotId ? current.shots?.find((shot) => shot.shotId === shotId) : undefined;
-      if (shotId && !targetShot) throw new Error(`Generation shot not found: ${shotId}`);
-      // 改顶层：键必须带 planVersion。
-      //
-      // 为什么（花钱轴上的静默故障）：`generation.present`（用户在卡上改勾选）会把**顶层候选**
-      // 重写成「第一个被勾上的那一镜」（`productionGenerationPlanEdits.ts:233`），于是顶层候选的
-      // revision 会随勾选**往回跳**。只拿 revision 当键，「改一版 → 改勾选 → 再改一版」就会撞上
-      // 之前用过的键，被命令存储当成重放吃掉——用户按了、界面没反应、报价卡还印着旧参数。
-      // planVersion 每次 present 必 +1，所以带上它之后，一个纯粹的勾选动作再也改不动任何键的身份。
-      // 逐镜那条不受影响（present 不动各镜自己的 revision），保持原样即可。
+      // 改勾选会切换顶层候选。幂等键跟着目标镜自己的 revision 走，旧平铺 Run 保留 planVersion。
+      const { shot } = resolveGenerationPatchTarget(current, shotId);
       const result = await owner.command(projectId, operationId, {
-        commandId: targetShot
-          ? `generation.patch:${operationId}:${shotId}:${targetShot.candidate.revision}`
+        commandId: shot
+          ? `generation.patch:${operationId}:${shot.shotId}:${shot.candidate.revision}`
           : `generation.patch:${operationId}:v${targetRun.planVersion}:${current.candidate.revision}`,
         expectedRevision: targetRun.revision,
         type: "generation.patch",
-        payload: { patch, ...(shotId ? { shotId } : {}), ...(shotId && envelope ? { envelope } : {}) },
+        payload: { patch, ...(shot ? { shotId: shot.shotId } : {}), ...(shot && envelope ? { envelope } : {}) },
         issuedAt: now,
       });
       const operation = operationFromRun(result.run);
@@ -266,7 +264,21 @@ export function createProductionGenerationOperationStore(
       notifyPlanChanged(operation.projectId, operation.operationId);
       return operation;
     },
+    // 停 = 没花的钱不再花，花出去的如实说。交给过画布的计划分两步：先和付费卡「取消」走同一条收回链（出价一关，
+    // 还没交出去的同意当场收回）；一镜都没发出去过才把计划记成 cancelled，否则逐镜报撤不回 / 没发。
     async cancel(projectId, operationId, now) {
+      const handedOver = () => Boolean(owner.readFull(projectId, operationId).generationPlan?.presentations?.some((presentation) => presentation.handOvers?.length));
+      const hadHandOvers = handedOver();
+      let stop: GenerationOperation["stop"];
+      if (hadHandOvers) {
+        const open = owner.readFull(projectId, operationId);
+        if (presentationIsOpen(open.generationPlan!)) await this.withdraw(projectId, operationId, now, "stopped");
+        const run = owner.readFull(projectId, operationId);
+        const shots = planShotIds(run.generationPlan!).map((shotId, index) => ({ shotId, number: index + 1 }));
+        const sent = shots.filter((shot) => shotEverSent(run, shot.shotId));
+        stop = { alreadySent: sent, notSent: shots.filter((shot) => !sent.includes(shot)), note: stopNote(sent.length) };
+        if (sent.length > 0) return { ...read(projectId, operationId), stop };
+      }
       const current = read(projectId, operationId);
       const result = await owner.command(projectId, operationId, {
         commandId: `generation.cancel:${operationId}:v${current.planVersion}:${current.state}`,
@@ -277,7 +289,7 @@ export function createProductionGenerationOperationStore(
       });
       const operation = operationFromRun(result.run);
       if (!operation) throw new Error("Production Run lost its generation plan");
-      return operation;
+      return stop ? { ...operation, stop } : operation;
     },
     async trialNarrow(projectId, operationId, now) {
       const current = read(projectId, operationId);

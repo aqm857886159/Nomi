@@ -59,7 +59,7 @@ export function resolveRunningCancelKind(node: GenerationCanvasNode | undefined)
   return taskCancelRoute(node) ? 'interrupt' : 'none'
 }
 
-export function clampPercent(value: number | undefined): number {
+function clampPercent(value: number | undefined): number {
   if (typeof value !== 'number' || !Number.isFinite(value)) return 0
   return Math.max(0, Math.min(100, value))
 }
@@ -69,7 +69,7 @@ export function elapsedFor(startedAt: number | undefined, endedAt: number | unde
   return Math.max(0, (endedAt ?? now) - startedAt)
 }
 
-export function outcomeFor(state: GenerationQueueEntry['state']): TaskCenterOutcome | undefined {
+function outcomeFor(state: GenerationQueueEntry['state']): TaskCenterOutcome | undefined {
   if (state === 'success' || state === 'error' || state === 'cancelled') return state
   return undefined
 }
@@ -220,7 +220,7 @@ function thumbnailForResult(result: GenerationNodeResult | undefined): string | 
   return undefined
 }
 
-export function settledCreditsOf(run: GenerationNodeRunRecord | undefined, result: GenerationNodeResult | undefined): number | undefined {
+function settledCreditsOf(run: GenerationNodeRunRecord | undefined, result: GenerationNodeResult | undefined): number | undefined {
   if (typeof run?.settledCredits === 'number' && Number.isFinite(run.settledCredits)) return run.settledCredits
   if (typeof result?.settledCredits === 'number' && Number.isFinite(result.settledCredits)) return result.settledCredits
   if (

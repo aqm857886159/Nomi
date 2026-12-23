@@ -76,11 +76,13 @@ export function ListCardMedia({
   height,
   kind,
   fit = 'cover',
+  reserveRetry,
   width,
 }: {
   node: GenerationCanvasNode | undefined
   height: number | string
   kind: string
+  reserveRetry?: boolean
   fit?: 'cover' | 'contain'
   width?: number
 }): JSX.Element {
@@ -149,7 +151,7 @@ export function ListCardMedia({
         </span>
       ) : null}
       {placeholder === 'failed' ? (
-        <span className="absolute inset-0 z-[1] flex flex-col items-center justify-center gap-1.5 px-4 text-center text-nomi-danger" data-list-media-failed>
+        <span className={cn('absolute inset-0 z-[1] flex flex-col items-center justify-center gap-1.5 px-4 text-center text-nomi-danger', preview && 'bg-nomi-paper/90', reserveRetry && 'pb-8')} data-list-media-failed>
           <IconAlertTriangle size={ICON_TIERS.empty.size} stroke={ICON_TIERS.empty.stroke} aria-hidden />
           {node?.error ? <span className="line-clamp-2 text-caption">{generationFailureActions(node.error, node.runs?.[0]).reason}</span> : null}
         </span>
@@ -275,7 +277,7 @@ export function ListCreateMenuButton({
   )
 }
 
-export function ListCreateBar({
+function ListCreateBar({
   onCreatedNode,
 }: {
   onCreatedNode?: (created: { id: string; kind: GenerationNodeKind }) => void

@@ -40,7 +40,7 @@ export type SelectOption = string | {
   priceLabel?: string
 }
 
-export type DurationOption = string | {
+type DurationOption = string | {
   value: string | number
   label: string
   priceLabel?: string
@@ -62,11 +62,6 @@ export type DynamicParameterControl = ModelParameterControl & {
 }
 
 export type DynamicModelControl = DynamicParameterControl | DynamicCatalogControl
-
-export type FrameSlotLabels = {
-  firstFrame: string
-  lastFrame: string
-}
 
 /**
  * 这个模型是不是「用户导入的 ComfyUI 工作流」。
@@ -281,10 +276,6 @@ export function assetUrl(asset: WorkbenchAssetDto): string {
   return typeof data.thumbnailUrl === 'string' ? data.thumbnailUrl.trim() : ''
 }
 
-export function optionKey(option: SelectOption): string {
-  return typeof option === 'string' ? option || 'auto' : String(option.value)
-}
-
 export function optionValue(option: SelectOption): string {
   return typeof option === 'string' ? option : String(option.value)
 }
@@ -305,6 +296,11 @@ export function controlInitialValue(control: ModelParameterControl, meta: Record
   if (typeof control.defaultValue !== 'undefined') return controlValueToString(control.defaultValue)
   const firstOption = control.options[0]
   return firstOption ? controlValueToString(firstOption.value) : ''
+}
+
+/** 控件声明了「自动」档（时长 -1 = 交给模型自选），当前值正是它：面板点亮「自动」、摘要说「自动」，哪儿都不印 -1。 */
+export function isAutoTierValue(control: ModelParameterControl, value: string): boolean {
+  return control.autoValue !== undefined && value === controlValueToString(control.autoValue)
 }
 
 export function catalogControlInitialValue(control: DynamicCatalogControl, meta: Record<string, unknown>): string {

@@ -1,10 +1,11 @@
+/// <reference types="vite/client" />
 // 设计实验室 · 屏「应用内更新提醒」的取景台与夹具（D-update 样张，2026-10-08）。
 //
 // 真组件 vs 夹具：
 //   · 项目库整页是现役 `ProjectLibraryPage`（顶部就是外壳的 40px 合一顶栏 ShellTopBar，平台由 labPlatform.ts 钉成 win32），
 //     项目列表从假桥 `projects.listAsync()` 喂几条带封面的项目。
 //   · 项目内顶栏是现役 `ShellTopBar`（40px 合一顶栏：项目名 / 阶段步骤器 / 右簇）。
-//   · 胶囊 / 横幅 / 更新后卡片 / 弹窗身体是**生产组件**（src/ui/app-shell/UpdatePill、HotfixBanner、UpdatedCard、
+//   · 胶囊 / 横幅 / 版本亮点 / 弹窗身体是**生产组件**（src/ui/app-shell/UpdatePill、HotfixBanner、WhatsNewDialog、
 //     UpdateDialog 的 View 件），这里只喂夹具数据。它们在生产里的位置由外壳线（I-shell）摆；
 //     实验室为了让它们**落在真页面的真排版里**，在真组件渲染完后往它的 DOM 里挂一个 `display:contents`
 //     的插槽、再 portal 进去：顶栏右簇的最前面 / 项目库标题行下面。
@@ -20,11 +21,13 @@ import notes0230 from '../../../../docs/release-notes/v0.23.0.md?raw'
 import notes0231 from '../../../../docs/release-notes/v0.23.1.md?raw'
 import notes0250 from '../../../../docs/release-notes/v0.25.0.md?raw'
 import { digestReleaseNotesHtml } from '../../../../electron/shared/releaseNotesDigest'
-import { UPDATER_INITIAL_STATE, buildReleaseNotesUrl, dialogDigest, deriveUpdatedCard, type UpdateLocale, type UpdaterErrorReason, type UpdaterErrorStage, type VersionNotes } from '../../../../electron/shared/updateReminder'
+import { UPDATER_INITIAL_STATE, buildReleaseNotesUrl, compareVersions, showcaseForRelease, type UpdaterErrorReason, type UpdaterErrorStage, type VersionNotes } from '../../../../electron/shared/updateReminder'
 import { UpdatePillView, type UpdatePillPhase } from '../../../ui/app-shell/UpdatePill'
 import { UpdateDialogCard, type UpdateDialogView } from '../../../ui/app-shell/UpdateDialog'
 import { HotfixBannerView } from '../../../ui/app-shell/HotfixBanner'
-import { UpdatedCardView } from '../../../ui/app-shell/UpdatedCard'
+import { WhatsNewDialog } from '../../../ui/app-shell/WhatsNewDialog'
+import { ShowcasePreview, type ShowcasePreviewView } from './ShowcasePreview'
+import { releaseShowcaseSchema } from '../../../../electron/shared/releaseShowcase'
 
 /** 主窗口默认尺寸（electron/main.ts createWindow：1440×960）。 */
 export const UPDATE_REMINDER_WINDOW = { width: 1440, height: 960 } as const
@@ -39,9 +42,6 @@ const NOTES: Record<'0.23.0' | '0.23.1' | '0.25.0', VersionNotes> = {
 const RELEASE_URL = buildReleaseNotesUrl
 /** 0.23.0 Windows 安装包大小：发版说明「安装包变小」表里的 272.4 MB（生产取 latest.yml 的 files[].size）。 */
 const WIN_INSTALLER_SIZE_0230 = '272 MB'
-
-const updateLocale = (locale: LabLocale): UpdateLocale => (locale === 'zh-CN' ? 'zh' : 'en')
-const digestFor = (version: keyof typeof NOTES, locale: LabLocale) => dialogDigest([NOTES[version]], updateLocale(locale))
 
 function useLabLocale(locale: LabLocale): boolean {
   const [ready, setReady] = React.useState(i18n.language === locale)
@@ -164,7 +164,7 @@ function InjectedSlot({ root, placement, children }: { root: React.RefObject<HTM
 /** 外壳顶栏右簇的最前面（项目库与项目内是同一条 ShellTopBar）。 */
 const TOPBAR_RIGHT: SlotPlacement = { selector: '[data-shell-topbar] [role="toolbar"]', where: 'prepend' }
 
-/** 项目库通知位的场景：真 HotfixBanner / UpdatedCard 由真项目库页自己渲染，这里只决定主进程「快照」里有什么。 */
+/** 项目库通知位的场景：真 HotfixBanner / WhatsNewDialog 由真项目库页自己渲染，这里只决定主进程「快照」里有什么。 */
 export type NoticeScenario = Readonly<{
   /** 平台过滤：Mac-only 的 0.23.1 说明在 win32 上不出。默认 win32（实验室窗口平台）。 */
   platform?: string
@@ -179,7 +179,7 @@ const noop = (): void => undefined
 export function LibraryStage({ locale = 'zh-CN', badge, scenario, clipHeight }: {
   locale?: LabLocale
   badge?: BadgeSpec
-  /** 项目库通知位的场景（热修横幅 / 更新后卡片）。 */
+  /** 项目库通知位的场景（热修横幅 / 版本亮点）。 */
   scenario?: NoticeScenario
   /** 只看窗口栏那一截（胶囊状态）时裁掉下面。 */
   clipHeight?: number
@@ -207,6 +207,7 @@ export function LibraryStage({ locale = 'zh-CN', badge, scenario, clipHeight }: 
             journeyTourSeen
             hasTextModel
           />
+          <WhatsNewDialog chooseProject={noop} />
           {badge?.compact ? (
             <InjectedSlot root={root} placement={TOPBAR_RIGHT}>
               <UpdatePillView host="appbar" phase={badge.phase} version={badge.version} percent={badge.percent} compact={badge.compact} failedStage={badge.failedStage} />
@@ -269,15 +270,14 @@ export function DialogStage({ locale = 'zh-CN', view, version, currentVersion, c
   const localeReady = useLabLocale(locale)
   const resolvedCurrent = currentVersion ?? (version === '0.25.0' ? '0.24.1' : version === '0.23.0' ? '0.22.5' : '0.23.0')
   return (
-    // 底色 = 现役 UpdaterDialog 遮罩（bg-nomi-ink/20）压在页面底色上的样子；取景含 540px 弹窗外沿留白。
-    <div data-design-lab-stage="update-dialog" className="relative h-[min(800px,100vh)] w-[min(620px,100vw)] bg-nomi-bg [transform:translateZ(0)]">
+    // 底色 = 现役 UpdaterDialog 遮罩（bg-nomi-ink/20）压在页面底色上的样子；这里保留 700px 最小窗口检查自适应。
+    <div data-design-lab-stage="update-dialog" className="relative h-[min(800px,100vh)] w-[min(700px,100vw)] bg-nomi-bg [transform:translateZ(0)]">
       <div className="bg-nomi-ink/20 p-6">
         {localeReady ? (
           <UpdateDialogCard
             view={view}
-            version={version}
+            showcase={showcaseForRelease(version, [NOTES[version]])}
             currentVersion={resolvedCurrent}
-            digest={digestFor(version, locale)}
             releaseUrl={RELEASE_URL(version)}
             sizeLabel={canAutoInstall && version !== '0.23.1' ? WIN_INSTALLER_SIZE_0230 : null}
             canAutoInstall={canAutoInstall}
@@ -290,6 +290,20 @@ export function DialogStage({ locale = 'zh-CN', view, version, currentVersion, c
           />
         ) : null}
       </div>
+    </div>
+  )
+}
+
+// Only Design Lab imports the version archive. The production bundle ships its own release.
+const manifests = import.meta.glob('../../../../docs/release-notes/v*.showcase.json', { eager: true, import: 'default' })
+const preview = Object.values(manifests).map((raw) => releaseShowcaseSchema.parse(raw))
+  .sort((a, b) => compareVersions(b.version, a.version))[0]
+
+export function ShowcaseStage({ locale, view }: { locale: LabLocale; view: ShowcasePreviewView }): JSX.Element {
+  const ready = useLabLocale(locale)
+  return (
+    <div className="relative h-[min(1080px,100vh)] w-[min(1120px,100vw)] bg-nomi-bg [transform:translateZ(0)]">
+      {ready && <ShowcasePreview showcase={preview} view={view} onClose={noop} />}
     </div>
   )
 }

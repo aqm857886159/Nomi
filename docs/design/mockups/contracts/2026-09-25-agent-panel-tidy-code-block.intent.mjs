@@ -13,6 +13,7 @@ export default {
   mockup: 'docs/design/mockups/2026-09-25-agent-panel-tidy/index.html',
   mechanizes: {
     sections: ['D3-A 去掉语言标题行、复制钮 24px 在右上角', 'D5-A 字体按内容判断'],
+    authoritySha256: '29d71660ac47b1d4be0e7f035396c6bd90fad23e810efc7d8cd8275ab8c84b42',
     migratedAt: '2026-09-25',
   },
   surface: 'Agent 回复代码块',

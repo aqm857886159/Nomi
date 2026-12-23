@@ -25,6 +25,7 @@ export type ApimartAudioModel = {
   kind: "audio";
   mappings: {
     id: string;
+    modeId?: string;
     taskKind: ProfileKind;
     name: string;
     create: HttpOperation;
@@ -265,3 +266,117 @@ export const APIMART_AUDIO_MODELS: ApimartAudioModel[] = [
     ],
   },
 ];
+
+const SEED_AUDIO_QUERY: HttpOperation = {
+  method: "GET",
+  path: "/v1/tasks/{{providerMeta.task_id}}",
+  query: { language: "{{uiLanguage}}" },
+  headers: { Authorization: "Bearer {{user_api_key}}" },
+  response_mapping: {
+    task_id: "data.id",
+    status: "data.status",
+    progress: "data.progress",
+    credits_cost: "data.credits_cost",
+    cost_usd: "data.cost",
+    actual_time: "data.actual_time",
+    estimated_time: "data.estimated_time",
+    audio_url: "data.result.audios.0.url",
+    video_url: "data.result.dubbed_video.url",
+    error_message: "data.error.message",
+  },
+};
+
+function seedAudioCreate(body: Record<string, unknown>, paramMap: HttpOperation["paramMap"]): HttpOperation {
+  return {
+    method: "POST",
+    path: "/v1/audios/generations",
+    headers: CREATE_HEADERS,
+    body,
+    paramMap,
+    response_mapping: { task_id: "data.0.task_id", status: "data.0.status" },
+    provider_meta_mapping: { task_id: "data.0.task_id" },
+  };
+}
+
+function seedAudio15Model(): ApimartAudioModel {
+  return {
+    modelKey: "seed-audio-1.5",
+    labelZh: "Seed Audio 1.5",
+    archetypeId: "seed-audio-1.5",
+    kind: "audio",
+    mappings: [
+      {
+        id: "seed-apimart-seed-audio-1-5-generate",
+        modeId: "generate",
+        taskKind: "text_to_audio",
+        name: "Seed Audio 1.5 · 音频生成",
+        create: seedAudioCreate({
+          model: "{{model.modelKey}}",
+          task_type: "generate",
+          prompt: "{{request.prompt}}",
+          audio_urls: ["{{request.params.audio_urls}}", "{{request.params.preset_voice_wire}}"],
+          image_urls: "{{request.params.image_urls}}",
+          video_urls: "{{request.params.video_urls}}",
+          output_format: "{{request.params.output_format}}",
+          audio_config: "{{request.params.audio_config}}",
+          include: "{{request.params.include}}",
+          watermark: "{{request.params.watermark}}",
+        }, {
+          rules: [
+            { wire: "output_format", fromMany: ["output_format"], transform: "seedAudioOutputFormat" },
+            { wire: "audio_config", fromMany: ["speech_rate", "loudness_rate", "pitch_rate"], transform: "seedAudioConfig" },
+            { wire: "include", fromMany: ["include_video", "include_srt", "include_jsonl"], transform: "seedAudioInclude" },
+            { wire: "preset_voice_wire", fromMany: ["preset_voice"], transform: "seedAudioPresetVoice" },
+          ],
+        }),
+        query: SEED_AUDIO_QUERY,
+        statusMapping: APIMART_MUSIC_STATUS,
+      },
+      {
+        id: "seed-apimart-seed-audio-1-5-separate",
+        modeId: "separate",
+        taskKind: "text_to_audio",
+        name: "Seed Audio 1.5 · 音轨分离",
+        create: seedAudioCreate({
+          model: "{{model.modelKey}}",
+          task_type: "separate",
+          prompt: "{{request.prompt}}",
+          audio_urls: "{{request.params.audio_urls}}",
+          output_format: "{{request.params.output_format}}",
+          watermark: "{{request.params.watermark}}",
+        }, {
+          rules: [
+            { wire: "output_format", fromMany: ["output_format"], transform: "seedAudioOutputFormat" },
+          ],
+        }),
+        query: SEED_AUDIO_QUERY,
+        statusMapping: APIMART_MUSIC_STATUS,
+      },
+      {
+        id: "seed-apimart-seed-audio-1-5-dubbing",
+        modeId: "dubbing",
+        taskKind: "text_to_audio",
+        name: "Seed Audio 1.5 · 视频配音",
+        create: seedAudioCreate({
+          model: "{{model.modelKey}}",
+          task_type: "dubbing",
+          video_urls: "{{request.params.video_urls}}",
+          output_format: "{{request.params.output_format}}",
+          dubbing_config: "{{request.params.dubbing_config}}",
+          include: "{{request.params.include}}",
+          watermark: "{{request.params.watermark}}",
+        }, {
+          rules: [
+            { wire: "output_format", fromMany: ["output_format"], transform: "seedAudioOutputFormat" },
+            { wire: "dubbing_config", fromMany: ["target_language", "dialogue_enhancement", "glossary", "custom_subtitle"], transform: "seedAudioDubbingConfig" },
+            { wire: "include", fromMany: ["include_video", "include_srt", "include_jsonl", "include_source_srt", "include_source_jsonl"], transform: "seedAudioInclude" },
+          ],
+        }),
+        query: SEED_AUDIO_QUERY,
+        statusMapping: APIMART_MUSIC_STATUS,
+      },
+    ],
+  };
+}
+
+APIMART_AUDIO_MODELS.push(seedAudio15Model());

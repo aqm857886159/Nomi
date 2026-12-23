@@ -174,7 +174,7 @@ export function readVerbs(): VerbDeclaration[] {
   };
   // `models` 组由原生装配层绑定执行（`laneModelRead.mts`），按组延迟披露。
   // 真实返回（`laneModelRead.mts`）：薄名单 `{models: 行[]}`，或单模型 `{model: 详情 | null, …拒收出路}`。
-  // 行 = `modelSpecRow(entry, "lane")`：身份头是完整名字 `model`，不是条目的 modelId + vendor 两半。
+  // 行 = `modelSpecRow(entry)`：身份头是完整名字 `model`，不是条目的 modelId + vendor 两半。
   // 条目里本来就有的事实（label / kind / modes …）取条目 schema 的同一份，不另抄。来源核对（verbFieldProvenance）按这份认。
   const entry = (agentModelEntrySchema as unknown as z.AnyZodObject).shape;
   const laneModelRow = z.object({
@@ -211,7 +211,9 @@ export function readVerbs(): VerbDeclaration[] {
   };
   // 任务读经 `laneVerbTransport` 走生成域→导出域两跳（`laneExtendedDesktopPorts.executeRead`），与 draft_shots / generate 同组延迟披露。
   const checkJob: VerbDeclaration = {
-    name: "check_job", profiles: ["internal"], profileReason: "mcpHandwrittenTransport", contractId: "generation.run.read", alsoCovers: ["export.read"], effect: "read", nextAction: "none", internalGroup: "generation",
+    name: "check_job", profiles: ["internal"], profileReason: "mcpHandwrittenTransport", contractId: "generation.run.read", alsoCovers: ["export.read"],
+    domainCapabilityIds: { generation: "generation.run.read", export: "export.read" },
+    effect: "read", nextAction: "none", internalGroup: "generation",
     effectGroups: ["job-status-cancel"],
     describe: {
       does: "Read one generation or export job: its stage, progress, result reference and what it has cost so far.",

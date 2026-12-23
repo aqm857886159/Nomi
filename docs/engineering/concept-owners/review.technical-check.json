@@ -1,0 +1,24 @@
+{
+  "name": "视频解码、黑屏和静音检测",
+  "subject": "review.technical-check",
+  "lifecycle": "execution",
+  "authority_kind": "gateway",
+  "trust_domain": "main",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/review/technicalCheck.ts",
+    "symbol": "runTechnicalCheck"
+  },
+  "write_api": [
+    {
+      "path": "electron/review/technicalCheck.ts",
+      "symbol": "runTechnicalCheck"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "electron/export/exportSelfCheck.test.ts",
+  "allowed_consumers": [],
+  "since": "2026-12-20",
+  "notes": "A4 自检只传媒体事实，输出身份和文件可用性归导出作业管理器。"
+}

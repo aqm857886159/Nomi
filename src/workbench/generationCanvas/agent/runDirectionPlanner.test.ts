@@ -62,7 +62,7 @@ describe('parseDirectionCandidates', () => {
 
   it('不足两个可用候选 → 抛错（不静默编造）', () => {
     expect(() => parseDirectionCandidates('{"candidates":[{"key":"only","title":"甲","oneLiner":"一"}]}')).toThrow(
-      '方向候选少于两个可用项',
+      'at least two usable direction candidates',
     )
   })
 
@@ -71,10 +71,10 @@ describe('parseDirectionCandidates', () => {
       parseDirectionCandidates(
         '{"candidates":[{"key":"a","title":"","oneLiner":"一"},{"key":"b","title":"乙","oneLiner":""}]}',
       ),
-    ).toThrow('方向候选')
+    ).toThrow('at least two usable direction candidates')
   })
 
   it('非 JSON 输出 → 抛错', () => {
-    expect(() => parseDirectionCandidates('抱歉我无法完成')).toThrow('非法 JSON')
+    expect(() => parseDirectionCandidates('抱歉我无法完成')).toThrow('Invalid direction candidates JSON')
   })
 })

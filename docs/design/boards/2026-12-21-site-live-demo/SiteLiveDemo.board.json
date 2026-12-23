@@ -1,0 +1,205 @@
+{
+  "$comment": "官网首页活演示（宣传片位 canvas-tour、03 段 list-view）拍板清单。拍板对象是用生产组件搭的真样片（不是画布稿）：方案页在 approval.canvas，source/SiteLiveDemo.html 是两处版位的示意，不是画布原图。",
+  "board": "SiteLiveDemo",
+  "approvedOn": "2026-12-21",
+  "stage": "built",
+  "approval": {
+    "status": "已拍板",
+    "date": "2026-12-21",
+    "quote": "用户经协调线转述：「可以，按推荐做」——两条样片（canvas-tour、list-view）通过；A 演示上线时现打包、缺件大声报红；B 删掉 03 段手搭假画布换成真演示；C 首页循环视频先留着",
+    "canvas": "https://claude.ai/artifact/8dCa26Sizp9vLzYdkG8Qzh（方案对比页，用户据此选了「真实可点的页面」）；样片截图是生产组件真渲染，zh/en × 深/浅，存协调目录 feature-films-live-sample/shots/",
+    "source": "docs/design/boards/2026-12-21-site-live-demo/source/SiteLiveDemo.html"
+  },
+  "designIntent": "官网从「放视频」改成「放真软件」：访客在首页直接摸到真实的 Nomi 生成页，先看一段按脚本走的自动演示，一碰就交给他；03 段用同一套件放列表视图演示，替掉手搭的假画布。",
+  "priorArt": [
+    {
+      "kind": "same-surface",
+      "product": "LibTV",
+      "screenshotSha256": "456e19772b44c5f4e6479548302db8af1d8315abeb463f8e0487eb74c5cac252",
+      "seenOn": "2026-12-21",
+      "differences": [
+        {
+          "what": "LibTV 官网入口就是工作台本身（未登录也进得来），但新建画布要登录，展示区是一面视频墙（首页 25 个 video）",
+          "why": "Nomi 是桌面应用，官网不能就是应用；所以嵌一块真组件 + 示例项目、免账号就能点，代替视频墙"
+        },
+        {
+          "what": "LibTV 首屏先弹促销弹窗",
+          "why": "Nomi 首屏不弹东西：演示等整页加载完、框进入视口才挂，先给海报"
+        }
+      ]
+    },
+    {
+      "url": "https://linear.app",
+      "takeaway": "Linear 首页的产品界面是活的 DOM（约 1,600 个节点），不是视频，滚到就能看到真实界面在动。",
+      "decisionImpact": "确认了用真组件代替录屏视频的方向。"
+    },
+    {
+      "url": "https://www.w3.org/WAI/WCAG22/Understanding/pause-stop-hide.html",
+      "takeaway": "WCAG 2.2.2：自动播放超过 5 秒的动态内容必须能暂停、停止或隐藏。",
+      "decisionImpact": "改了顶栏：演示自己的顶栏排在最前，Tab 第二下就到「暂停演示」；减弱动效时不自动播。"
+    },
+    {
+      "url": "https://flora.ai",
+      "takeaway": "Flora（节点画布）首页的画布段是活的 DOM，另配一段 5.4 秒的静音循环。",
+      "decisionImpact": "确认了画布类产品在官网放可交互画布；循环底片留作手机与省流量的退路（决定 C）。"
+    }
+  ],
+  "boundarySheet": [
+    {
+      "where": "演示顶栏：切换按钮 + 说明 + 字幕 + 暂停 / 看整片按钮",
+      "max": "英文最长说明「Example project “Fixing a Little Robot” · the real Nomi canvas — click anything」+ 最长字幕 + 两颗按钮，宽 760px",
+      "source": "src/i18n/locales/siteDemo.ts；scripts/marketing/content.mjs hero.play",
+      "layout": "说明与字幕都单行截断（truncate），按钮不缩；760px 以下整块不挂",
+      "board": "SiteLiveDemo",
+      "element": "site-demo.bar"
+    }
+  ],
+  "components": [
+    "src/siteDemo/kit/player.tsx",
+    "src/siteDemo/kit/DemoStage.tsx"
+  ],
+  "appearsIn": [
+    {
+      "place": "官网演示入口（打包成 /assets/demo/site-demo.html，被首页两处 iframe 嵌入）",
+      "files": [
+        "src/siteDemo/siteDemo.tsx"
+      ],
+      "board": "SiteLiveDemo",
+      "element": "site-demo.bar"
+    }
+  ],
+  "appearsInExcluded": [
+    {
+      "file": "src/siteDemo/demos/canvasTour.ts",
+      "reason": "演示脚本只取舞台的定位 / 核对小函数（byLabel、canvasNode、selectedIs），不渲染组件"
+    },
+    {
+      "file": "src/siteDemo/demos/listView.ts",
+      "reason": "演示脚本只取舞台的定位小函数（byLabel、nodeIdOf），不渲染组件"
+    }
+  ],
+  "priorDecisions": [
+    {
+      "what": "宣传片位：海报一直在、循环底片、90 秒整片就地播放（D-1207-site-style-a）",
+      "source": "scripts/marketing/template.mjs renderFilm；scripts/marketing/client.mjs",
+      "stillValid": "海报、手机与省流量的循环底片、整片都保留（决定 C）；宽屏上演示盖住海报后，整片入口挪到演示顶栏。"
+    },
+    {
+      "what": "03 段手搭的可交互假画布（三个镜头、模型选择、约价胶囊、引导在 Nomi 中打开）",
+      "source": "scripts/marketing/template.mjs renderCanvasDemo（本 PR 删除）",
+      "stillValid": "不再算数：同一件事的旧版，用户 2026-12-21 拍板 B 换成真演示、同一次删旧；约价胶囊排进候选清单「发送前看花费」。"
+    },
+    {
+      "what": "说明小字只留不看会出错的，note-baseline 只减不增",
+      "source": "check-site-notes（#2153 前后）",
+      "stillValid": "继续有效：假画布的 2 条小字随它删掉，基线从 4 降到 2。"
+    }
+  ],
+  "elements": [
+    {
+      "id": "home.film-live-demo",
+      "label": "宣传片位活演示：海报上挂真实 Nomi 画布（canvas-tour，6 拍约 19 秒），访客一碰就接手",
+      "anchor": "[data-board=\"home.film-live-demo\"]",
+      "component": "scripts/marketing/template.mjs (renderFilm) + scripts/marketing/client.mjs",
+      "status": "implemented",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow",
+        "loading"
+      ],
+      "assertions": [
+        "宽屏挂 iframe.live-demo 并在 ready 后盖住海报，播放键与循环底片让开；760px 以下不挂，海报 + 播放键照旧（marketing-home.visual）"
+      ]
+    },
+    {
+      "id": "home.flow-live-demo",
+      "label": "03 段活演示：截图上挂列表视图演示（list-view，5 拍约 16 秒），替掉手搭假画布",
+      "anchor": "[data-board=\"home.flow-live-demo\"]",
+      "component": "scripts/marketing/template.mjs (renderFlow)",
+      "status": "implemented",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow",
+        "loading"
+      ],
+      "assertions": [
+        "滚到才挂，ready 后字幕在走；页面里不再有 data-demo-canvas / .demo-*（marketing-home.static / visual）"
+      ]
+    },
+    {
+      "id": "site-demo.bar",
+      "label": "演示顶栏：应用自己的画布 ↔ 列表切换、说明、当前一拍字幕、暂停 / 继续 / 重播、看 90 秒整片",
+      "anchor": "[data-board=\"site-demo.bar\"]",
+      "component": "src/siteDemo/kit/player.tsx (DemoPlayer)",
+      "status": "implemented",
+      "states": [
+        "zh-en",
+        "dark",
+        "long-text"
+      ],
+      "assertions": [
+        "Tab 第二下落在「暂停演示」且不交出控制权；滚出视口暂停、回来续播；访客自己按的暂停不替他续"
+      ]
+    },
+    {
+      "id": "site-demo.desktop-only",
+      "label": "要桌面端的按钮（生成、翻译、抠图、导出、导入文件、打开方案）弹应用自己的说明框 +「下载 Nomi」",
+      "anchor": "未定",
+      "component": "src/siteDemo/kit/player.tsx (desktopOnlyAction + confirmDialog)",
+      "status": "implemented",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "assertions": [
+        "三种说法（要模型 / 要本机 / 去别的页面），文案过 check:i18n（不谈钱）；「下载 Nomi」走官网自己的下载按钮"
+      ]
+    }
+  ],
+  "functionCensus": [
+    {
+      "function": "点开一个镜头看提示词与模型",
+      "before": "03 段假画布：三个静态节点，点了下方显示提示词",
+      "after": "home.film-live-demo",
+      "placement": "direct",
+      "ifRemoved": "访客看不到一镜里到底写了什么、用了哪个模型"
+    },
+    {
+      "function": "每镜单独换模型",
+      "before": "03 段假画布的下拉框",
+      "after": "home.film-live-demo",
+      "placement": "direct",
+      "ifRemoved": "访客不知道 Nomi 能一镜一模型"
+    },
+    {
+      "function": "画布与列表两种看法",
+      "before": "无",
+      "after": "home.flow-live-demo",
+      "placement": "direct",
+      "ifRemoved": "镜头多时访客不知道有按顺序过镜头的列表"
+    },
+    {
+      "function": "引导去下载 Nomi",
+      "before": "03 段假画布点「生成」后的「在 Nomi 中打开」卡",
+      "after": "site-demo.desktop-only",
+      "placement": "direct",
+      "ifRemoved": "访客在演示里点生成没反应，不知道下一步去哪"
+    },
+    {
+      "function": "宽屏上看 90 秒整片",
+      "before": "宣传片位正中的播放键",
+      "after": "site-demo.bar",
+      "placement": "direct",
+      "ifRemoved": "宽屏访客找不到整片"
+    },
+    {
+      "function": "按模型算的约价胶囊",
+      "before": "03 段假画布的约价胶囊",
+      "after": "site-demo.desktop-only",
+      "placement": "dropped",
+      "ifRemoved": "访客在官网看不到一镜大概多少钱；价格表仍在 01 段，候选清单「发送前看花费」补回演示版"
+    }
+  ]
+}
