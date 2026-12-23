@@ -42,35 +42,19 @@ describe('确认被拒绝是一个终态，且与「还没确认」可区分', (
 })
 
 describe('拒绝后的工具结果不再要求确认', () => {
-  const baseDeps = (denial: 'declined' | 'timeout') => {
+  it('生成门（ACP S1）：不再在工具调用内等待确认或返回拒绝，立即出卡并返回 operationId', async () => {
     const reply = vi.fn()
-    return {
+    const invoke = vi.fn(async () => ({ operationId: 'op-1', shots: ['s1'], nextAction: 'await_user' }))
+    await handleSemanticGenerationGate('call-1', 'nomi_operation_gate', { phase: 'request' }, { operationId: 'op-1' }, {
+      invoke,
+      buildResult: vi.fn((_tool, _args, result) => result as Record<string, unknown>),
       reply,
-      deps: {
-        invoke: vi.fn(async () => challenge),
-        requestConfirmation: vi.fn(async () => ({ challengeId: 'challenge-1', confirmed: false, surface: 'nomi' as const, nextAction: 'wait_for_reconciliation' as const, denial })),
-        buildResult: vi.fn(),
-        reply,
-        locale: () => 'zh-CN' as const,
-      },
-    }
-  }
-
-  it('生成门：declined → nomiOutcome.denied 且 reason=declined，下一步是「停下等用户」，不再有 human_approval_required / confirm', async () => {
-    const { deps, reply } = baseDeps('declined')
-    await handleSemanticGenerationGate('call-1', 'nomi_operation_gate', { phase: 'request' }, { operationId: 'op-1' }, deps)
+      locale: () => 'zh-CN' as const,
+    })
+    expect(invoke).toHaveBeenCalledWith('nomi_present_generation_plan', { operationId: 'op-1' }, undefined)
     const result = reply.mock.calls[0]![1] as { content: Array<{ text: string }>; structuredContent: { nomiOutcome: Record<string, unknown> } }
-    expect(result.structuredContent.nomiOutcome).toMatchObject({ denied: true, applied: false, reason: 'declined', nextAction: 'stop' })
-    expect(result.structuredContent.nomiOutcome.errorCode).not.toBe('human_approval_required')
-    expect(result.content[0]!.text).not.toMatch(/请在当前客户端确认/)
-    expect(result.content[0]!.text).toMatch(/拒绝/)
-  })
-
-  it('生成门：超时 → reason=timeout，下一步是「先问用户」', async () => {
-    const { deps, reply } = baseDeps('timeout')
-    await handleSemanticGenerationGate('call-2', 'nomi_operation_gate', { phase: 'request' }, { operationId: 'op-1' }, deps)
-    const result = reply.mock.calls[0]![1] as { structuredContent: { nomiOutcome: Record<string, unknown> } }
-    expect(result.structuredContent.nomiOutcome).toMatchObject({ denied: true, reason: 'timeout', nextAction: 'ask_user' })
+    expect(result.structuredContent.nomiOutcome).toMatchObject({ operationId: 'op-1', nextAction: 'await_user' })
+    expect(result.content[0]!.text).toContain('op-1')
   })
 
   it('同类入口：降到「不再逐镜问」被拒绝，同样是明确终态', async () => {

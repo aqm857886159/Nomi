@@ -154,7 +154,10 @@ export function operationOutcome(tool: string, args: Row, result: Row, locale: R
   const en = locale === 'en'
   const preview = tool === 'nomi_operation_preview'
   const draft = tool === 'nomi_operation_plan'
-  const status = preview ? (en ? 'Preview' : '预览') : view.status || (draft ? (en ? 'Draft' : '草稿') : (en ? 'Status unknown' : '状态未知'))
+  const awaitingUser = data.nextAction === 'await_user'
+  const status = preview ? (en ? 'Preview' : '预览')
+    : awaitingUser ? (en ? 'Awaiting confirmation' : '等待确认')
+    : view.status || (draft ? (en ? 'Draft' : '草稿') : (en ? 'Status unknown' : '状态未知'))
   const next = view.status === 'succeeded' ? 'view_output'
     : ['failed', 'cancelled', 'needs_attention'].includes(view.status) ? 'review_in_nomi'
     : str(rec(data.started).nextAction ?? data.nextAction) || (draft ? 'preview' : preview ? 'request_gate' : args.phase === 'decide' ? 'execute' : 'observe')

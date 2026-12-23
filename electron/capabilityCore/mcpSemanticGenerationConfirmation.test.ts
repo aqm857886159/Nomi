@@ -169,6 +169,18 @@ async function semanticGateJourney(options: { direct?: boolean; trusted?: boolea
     now: () => "2026-08-23T00:00:00.000Z",
   });
   const runTask = vi.fn(async () => ({ status: "succeeded" }));
+  const handOverToCanvas = { handOver: vi.fn(async () => undefined) };
+  const markPolicyDecisionFailed = vi.fn(async ({ params }: { params: Record<string, unknown> }) => {
+    const id = String(params.operationId ?? createdOperationId);
+    const current = owner.readFull(projectIdentity.projectId, id);
+    await owner.command(projectIdentity.projectId, id, {
+      commandId: `generation.policy_decision_failed:${id}:${current.revision}`,
+      expectedRevision: current.revision,
+      type: "generation.policy_decision_failed",
+      payload: {},
+      issuedAt: "2026-08-23T00:00:00.000Z",
+    });
+  });
   const context = {
     runTask,
     makeGateway: vi.fn(() => { throw new Error("semantic confirmation must not create a gateway"); }),
@@ -193,6 +205,13 @@ async function semanticGateJourney(options: { direct?: boolean; trusted?: boolea
     generationPlanning: issueGenerationPlanningForTest(planning),
     requestGenerationGate: generationAuthority.requestGenerationGate,
     authorizeGeneration: generationAuthority.authorizeGeneration,
+    handOverToCanvas,
+    markPolicyDecisionFailed,
+    draftLanding: async (projectId: string, id: string) => ({
+      state: "placed" as const,
+      nodes: [{ shotId: "candidate-1", nodeId: `node-${id}` }],
+      shotCount: 1,
+    }),
     projectSession: {
       authority: createProjectSessionAuthority({
         leaseAuthority: leases,
@@ -258,81 +277,63 @@ async function semanticGateJourney(options: { direct?: boolean; trusted?: boolea
   expect(operationId).toMatch(/^op-/);
   await call(3, "tools/call", { name: "nomi_operation_preview", arguments: { leaseHandle: lease, operationId } });
   const gate = await call(4, "tools/call", { name: "nomi_operation_gate", arguments: { phase: "request", leaseHandle: lease, operationId } });
-  return { gate, elicited, receipts, operationId, repository, start, provider, runTask, transport, projectRevision: () => projectRevision };
+  return { gate, elicited, receipts, operationId, repository, start, provider, runTask, transport, handOverToCanvas, markPolicyDecisionFailed, projectRevision: () => projectRevision };
 }
 
-describe("semantic MCP one-confirmation journey", () => {
-  it.each(["client", "nomi"] as const)("uses the signed policy receipt without opening %s", async (surface) => {
-    const { gate, start, elicited, transport, repository, operationId } = await semanticGateJourney({ surface, direct: true });
-    expect(start).toHaveBeenCalledTimes(1);
-    expect(repository.read(projectIdentity.projectId, operationId)?.gates.at(-1)).toMatchObject({ status: "approved", receiptId: expect.any(String) });
+describe("semantic MCP one-confirmation journey (ACP S1 non-blocking)", () => {
+  it.each(["client", "nomi"] as const)("hands off via direct-generation policy without opening %s elicitation or blocking", async (surface) => {
+    const { gate, elicited, transport, handOverToCanvas, operationId } = await semanticGateJourney({ surface, direct: true });
+    expect(handOverToCanvas.handOver).toHaveBeenCalledTimes(1);
+    expect(handOverToCanvas.handOver).toHaveBeenCalledWith({
+      projectId: projectIdentity.projectId,
+      runId: operationId,
+      shotIds: ["candidate-1"],
+      by: "policy",
+    });
     expect(elicited).not.toHaveBeenCalled();
     expect(transport.confirmGenerationInNomi).not.toHaveBeenCalled();
     expect(transport.verifyClientGenerationConfirmation).not.toHaveBeenCalled();
-    expect(gate.result).toMatchObject({ structuredContent: {
-      nomiOutcome: { status: "succeeded", outputUrl: "https://example.org/shot.jpg", confirmation: { surface: "policy" } },
-      nomiRun: { kind: "generation", status: "succeeded" },
-    } });
+    expect(gate.result).toMatchObject({
+      structuredContent: {
+        nomiOutcome: {
+          operationId,
+          nextAction: "observe",
+          spendDecision: { decidedBy: "policy:full_auto" },
+          canvasLanding: { state: "placed", shotCount: 1 },
+        },
+      },
+    });
     expect(JSON.stringify(gate.result)).not.toMatch(/handoff|receiptToken|challengeToken/);
   });
 
   it.each([{ direct: false }, { direct: true, trusted: false }, ...(["paused", "out-of-plan", "retry-limit", "read-error"] as const).map(brake => ({ direct: true, brake }))])
-    ("asks once when delegation is unavailable %j", async (options) => {
-      const { elicited, start, transport } = await semanticGateJourney(options);
-      expect(elicited).toHaveBeenCalledTimes(1);
+    ("returns immediately to the single spend card without elicitation when delegation is unavailable %j", async (options) => {
+      const { gate, elicited, transport, handOverToCanvas, operationId, repository } = await semanticGateJourney(options);
+      expect(elicited).not.toHaveBeenCalled();
       expect(transport.confirmGenerationInNomi).not.toHaveBeenCalled();
-      expect(start).toHaveBeenCalledTimes(1);
+      expect(handOverToCanvas.handOver).not.toHaveBeenCalled();
+      expect(gate.result).toMatchObject({
+        structuredContent: {
+          nomiOutcome: { operationId, nextAction: "await_user", canvasLanding: { state: "placed", shotCount: 1 } },
+        },
+      });
+      const persisted = repository.read(projectIdentity.projectId, operationId);
+      const latestPresentation = persisted?.generationPlan?.presentations?.at(-1);
+      expect(latestPresentation).toBeDefined();
+      expect(latestPresentation?.closed).toBeUndefined();
+      expect(latestPresentation?.shotIds).toEqual(["candidate-1"]);
     });
 
-  it("confirms in the current MCP client once, records a receipt, and starts the same operation", async () => {
+  it("opens the spend card immediately with zero provider spend and ignores subsequent project revision bumps", async () => {
     const { gate, operationId, repository, start, provider, runTask, transport } = await semanticGateJourney();
     expect(gate.result).toBeTruthy();
     expect((gate.result as { isError?: boolean }).isError).not.toBe(true);
-    // 批准住在「批这一份的那道门」上：start 读到的是那道门已批（operationFromRun 的 authorization 投影）。
-    expect(start).toHaveBeenCalledWith(expect.objectContaining({ operationId, authorization: expect.objectContaining({ status: "approved" }) }), expect.anything(), expect.anything());
-    const persisted = repository.read(projectIdentity.projectId, operationId);
-    expect(persisted?.generationPlan).toMatchObject({ state: "sealed" });
-    expect(persisted?.gates.at(-1)).toMatchObject({ status: "approved", receiptId: expect.stringMatching(/^receipt-/) });
-    expect(persisted?.gates.find((item) => Boolean(item.authorizationDigest))?.status).toBe("approved");
-    expect(persisted?.budget).toMatchObject({ authorized: 0, reserved: 0, actual: 0, unsettled: 0 });
-    expect(provider.submit).not.toHaveBeenCalled();
-    expect(runTask).not.toHaveBeenCalled();
-    expect(transport.verifyClientGenerationConfirmation).toHaveBeenCalledTimes(1);
-  });
-
-  // CI C9（#1042 合并提交、#1002 首跑）时红时绿的那一下：封信封之后、决门之前，项目被保存了一次
-  // （Nomi 自己落画布 / 别的镜出片 / 用户挪了一下节点）。卡上批的东西一个字没变——合同哈希、线上报文哈希、
-  // 幂等键都封在信封里——所以这次确认必须照样算数（付费卡① 第 14 条：付费门的收据比的是信封封好时的版本）。
-  // 两个确认面都走同一扇决门（generationDispatcher → authorizeGeneration），两个都钉住。
-  for (const surface of ["client", "nomi"] as const) {
-    it(`keeps a ${surface}-surface approval valid when the project is saved while the card is open`, async () => {
-      const { gate, operationId, repository, start, provider, projectRevision } = await semanticGateJourney({
-        surface,
-        whileCardOpen: ({ bumpProjectRevision }) => bumpProjectRevision(),
-      });
-      const result = gate.result as { isError?: boolean; structuredContent?: { nomiOutcome?: { errorCode?: string; message?: string } } };
-      expect(result.structuredContent?.nomiOutcome?.errorCode).toBeUndefined();
-      expect(result.isError).not.toBe(true);
-      expect(projectRevision()).toBe(2);
-      const persisted = repository.read(projectIdentity.projectId, operationId);
-      const spendGate = persisted?.gates.find((item) => Boolean(item.authorizationDigest));
-      // 批准记的是信封封好时的版本（1），不是确认那一刻的版本（2）：发出去的东西由信封钉死。
-      expect(spendGate).toMatchObject({ status: "approved", receiptId: expect.stringMatching(/^receipt-/) });
-      expect(spendGate?.authorizationEnvelope?.projectRevision).toBe(1);
-      expect(start).toHaveBeenCalledWith(expect.objectContaining({ operationId, authorization: expect.objectContaining({ status: "approved" }) }), expect.anything(), expect.anything());
-      expect(provider.submit).not.toHaveBeenCalled();
-    });
-  }
-
-  // 反面：放松的只是「项目此刻的版本」这一项，不是整张收据。卡开着时这个 Run 被取消了——收据批的那道门
-  // 已经不在等批准——决门照样拒，且一步都碰不到供应商。
-  it("still refuses an approval once the gate it was minted for stopped waiting", async () => {
-    const { gate, start, provider } = await semanticGateJourney({
-      whileCardOpen: ({ cancelOperation }) => cancelOperation(),
-    });
-    const result = gate.result as { isError?: boolean; structuredContent?: { nomiOutcome?: { errorCode?: string } } };
-    expect(result.isError).toBe(true);
     expect(start).not.toHaveBeenCalled();
     expect(provider.submit).not.toHaveBeenCalled();
+    expect(runTask).not.toHaveBeenCalled();
+    expect(transport.verifyClientGenerationConfirmation).not.toHaveBeenCalled();
+    const persisted = repository.read(projectIdentity.projectId, operationId);
+    expect(persisted?.generationPlan).toMatchObject({ state: "draft" });
+    expect(persisted?.budget).toMatchObject({ authorized: 0, reserved: 0, actual: 0, unsettled: 0 });
   });
 });

@@ -1,0 +1,327 @@
+// ACP Slice S1: non-blocking MCP generation unified onto D2 Step 3 (PendingSpendConfirm + canvasHandOver).
+// Covers:
+//   1. usesPendingSpendCard origin predicate boundaries
+//   2. MCP vs pi lane parity (identical node/edge landing payload shape, PendingSpendConfirm shape, and decideShotClaim)
+//   3. Non-blocking immediate return with operationId (never hangs awaiting user click)
+//   4. Delayed confirm (95s+ fake timers) settles cleanly with zero timeout
+//   5. Cancel (×) leaves draft untouched with zero spend
+//   6. Itemized uncheck only hands over checked shots
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { createPendingSpendActions } from "./appIntegrationSpendConfirm";
+import { createMcpProtocol, type McpTransport } from "./mcpProtocol";
+import { createProductionGenerationOperationStore } from "../productionRun/productionGenerationOperationStore";
+import { createProductionRunRepository } from "../productionRun/productionRunRepository";
+import { projectPendingSpendConfirm } from "../productionRun/productionPendingSpend";
+import { buildMaterializeShotsPayload } from "../productionRun/multiShotCanvasLanding";
+import { decideShotClaim } from "../shared/decideShotClaim";
+import { usesPendingSpendCard } from "../shared/productionGenerationPresentation";
+import type { PlanCandidate } from "./executionContract";
+
+const roots: string[] = [];
+const NOW = "2026-12-24T00:00:00.000Z";
+
+function tempRoot() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-acp-s1-"));
+  roots.push(dir);
+  return dir;
+}
+
+function shotCandidate(id: string, prompt: string): PlanCandidate {
+  return {
+    candidateId: id,
+    revision: 1,
+    moduleId: "generation.single-shot",
+    providerId: "fixture-provider",
+    modelId: "fixture-model",
+    mode: "text-to-image",
+    prompt,
+    parameters: { aspectRatio: "16:9" },
+    references: [],
+  };
+}
+
+function createHarness(root: string, nowFn: () => string = () => NOW) {
+  const repository = createProductionRunRepository({
+    projectDirResolver: (projectId) => (projectId === "project-1" ? root : null),
+    now: nowFn,
+  });
+  const owner = {
+    createGenerationDraft: repository.createGenerationDraft,
+    readFull: (projectId: string, runId: string) => {
+      const run = repository.read(projectId, runId);
+      if (!run) throw new Error(`Run not found: ${runId}`);
+      return run;
+    },
+    command: (projectId: string, runId: string, command: Parameters<typeof repository.execute>[2]) =>
+      repository.execute(projectId, runId, command),
+  };
+  const operations = createProductionGenerationOperationStore(owner as never);
+  const handOver = vi.fn(async (input: { projectId: string; runId: string; shotIds: readonly string[]; by: "gesture" | "policy" }) => {
+    const current = owner.readFull(input.projectId, input.runId);
+    await owner.command(input.projectId, input.runId, {
+      commandId: `generation.handover:${input.runId}:${current.revision}`,
+      expectedRevision: current.revision,
+      type: "generation.handover",
+      payload: { shotIds: [...input.shotIds], by: input.by },
+      issuedAt: nowFn(),
+    });
+  });
+  const actions = createPendingSpendActions({
+    isProjectOpen: (projectId) => projectId === "project-1",
+    runs: {
+      read: (projectId, runId) => repository.read(projectId, runId),
+      list: (projectId) => repository.list(projectId),
+    },
+    operations: {
+      withdraw: operations.withdraw,
+      removeShot: operations.removeShot!,
+      restoreShot: operations.restoreShot!,
+    },
+    handOver,
+    now: nowFn,
+  });
+  return { repository, owner, operations, handOver, actions };
+}
+
+async function seedTwoShotDraft(
+  harness: ReturnType<typeof createHarness>,
+  operationId: string,
+  originHost: string,
+) {
+  const shots = [
+    { shotId: "shot-1", role: "anchor" as const, title: "Hero", candidate: shotCandidate("cand-1", "A red lantern") },
+    { shotId: "shot-2", role: "shot" as const, title: "Close-up", candidate: shotCandidate("cand-2", "Rain on stone") },
+  ];
+  await harness.operations.create({
+    operationId,
+    projectId: "project-1",
+    origin: { host: originHost },
+    candidate: shots[0]!.candidate,
+    shots,
+    now: NOW,
+  });
+  const run = harness.owner.readFull("project-1", operationId);
+  await harness.owner.command("project-1", operationId, {
+    commandId: `bind:${operationId}`,
+    expectedRevision: run.revision,
+    type: "plan.bind-shot-nodes",
+    payload: {
+      bindings: [
+        { shotId: "shot-1", nodeId: "node-1" },
+        { shotId: "shot-2", nodeId: "node-2" },
+      ],
+    },
+    issuedAt: NOW,
+  });
+  await harness.operations.present("project-1", operationId, NOW, undefined, undefined, { mode: "request" });
+  return harness.owner.readFull("project-1", operationId);
+}
+
+afterEach(() => {
+  vi.useRealTimers();
+  for (const dir of roots.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
+});
+
+describe("ACP S1: non-blocking MCP generation unified onto PendingSpendConfirm", () => {
+  it("usesPendingSpendCard accepts agent/MCP/ACP origins and rejects canvas and invalid hosts", () => {
+    for (const host of ["nomi", "nomi-acp", "codex", "claude", "claude-desktop", "cursor", "workbuddy", "semantic-mcp", "external"]) {
+      expect(usesPendingSpendCard(host), host).toBe(true);
+    }
+    for (const host of ["canvas", "", " ", "CANVAS", "bad/host", undefined, null]) {
+      expect(usesPendingSpendCard(host), String(host)).toBe(false);
+    }
+  });
+
+  it("parity: MCP (codex) and pi lane (nomi) produce matching node/edge landing payload, spend card shape, and shot claim", async () => {
+    const root = tempRoot();
+    const harness = createHarness(root);
+    const piRun = await seedTwoShotDraft(harness, "op-parity", "nomi");
+    const rootMcp = tempRoot();
+    const mcpHarness = createHarness(rootMcp);
+    const mcpRun = await seedTwoShotDraft(mcpHarness, "op-parity", "codex");
+
+    const piLanding = buildMaterializeShotsPayload(piRun, { projectRoot: root });
+    const mcpLanding = buildMaterializeShotsPayload(mcpRun, { projectRoot: rootMcp });
+    expect(mcpLanding).toEqual(piLanding);
+
+    const piCard = projectPendingSpendConfirm(piRun)!;
+    const mcpCard = projectPendingSpendConfirm(mcpRun)!;
+    expect(piCard).toBeDefined();
+    expect(mcpCard).toEqual(piCard);
+
+    expect(decideShotClaim(mcpRun, "shot-1", "canvas")).toEqual(decideShotClaim(piRun, "shot-1", "canvas"));
+    expect(decideShotClaim(mcpRun, "shot-2", "canvas")).toEqual(decideShotClaim(piRun, "shot-2", "canvas"));
+  });
+
+  it("returns immediately with operationId over MCP without waiting for user confirmation", async () => {
+    const queue: Array<Record<string, unknown>> = [];
+    const waiters: Array<(msg: Record<string, unknown>) => void> = [];
+    const transport: McpTransport = {
+      send: (msg) => {
+        const frame = msg as Record<string, unknown>;
+        const waiter = waiters.shift();
+        if (waiter) waiter(frame);
+        else queue.push(frame);
+      },
+      invoke: vi.fn(async (method: string) => {
+        expect(method).toBe("nomi_present_generation_plan");
+        return {
+          operationId: "op-fast",
+          projectId: "project-1",
+          shots: ["shot-1", "shot-2"],
+          canvasLanding: {
+            state: "placed",
+            nodes: [
+              { shotId: "shot-1", nodeId: "node-1" },
+              { shotId: "shot-2", nodeId: "node-2" },
+            ],
+            edges: [{ anchorNodeId: "node-1", shotNodeId: "node-2" }],
+            shotCount: 2,
+          },
+          nextAction: "await_user",
+        };
+      }),
+      isAppOpen: () => true,
+      getAuthenticatedClient: () => "codex",
+      getLocale: () => "en",
+    };
+    const protocol = createMcpProtocol(transport);
+    const next = () => queue.length ? Promise.resolve(queue.shift()!) : new Promise<Record<string, unknown>>((resolve) => waiters.push(resolve));
+    const call = async (id: number, method: string, params?: Record<string, unknown>) => {
+      protocol.handleIncoming({ jsonrpc: "2.0", id, method, params });
+      return next();
+    };
+    try {
+      await call(1, "initialize", { protocolVersion: "2025-11-25", capabilities: { elicitation: {} }, clientInfo: { name: "Codex", version: "1" } });
+      const response = await call(2, "tools/call", {
+        name: "nomi_operation_gate",
+        arguments: { phase: "request", leaseHandle: "lease-1", operationId: "op-fast" },
+      });
+      expect(response.result).toMatchObject({
+        structuredContent: {
+          nomiOutcome: {
+            operationId: "op-fast",
+            projectId: "project-1",
+            nextAction: "await_user",
+            canvasLanding: { state: "placed", shotCount: 2, edges: [{ anchorNodeId: "node-1", shotNodeId: "node-2" }] },
+          },
+        },
+        content: [{ type: "text", text: expect.stringContaining("op-fast") }],
+      });
+      expect(queue.some((frame) => frame.method === "elicitation/create")).toBe(false);
+    } finally {
+      protocol.dispose();
+    }
+  });
+
+  it("allows delayed confirm after 95 seconds without timing out or expiring the pending spend card", async () => {
+    vi.useFakeTimers();
+    const baseMs = Date.parse(NOW);
+    vi.setSystemTime(baseMs);
+    const root = tempRoot();
+    const harness = createHarness(root, () => new Date(Date.now()).toISOString());
+    const run = await seedTwoShotDraft(harness, "op-delayed", "codex");
+    const card = projectPendingSpendConfirm(run)!;
+    expect(card).toBeDefined();
+
+    await vi.advanceTimersByTimeAsync(95_000);
+    const result = await harness.actions.handOverShots({
+      projectId: "project-1",
+      operationId: "op-delayed",
+      quoteId: card.quoteId,
+      presentationId: card.presentationId,
+      presentationEpoch: card.presentationEpoch,
+      planVersion: card.planVersion,
+      handOverRevision: card.handOverRevision,
+      shotIds: ["shot-1", "shot-2"],
+    });
+    expect(result).toEqual({ ok: true, code: "handed_over" });
+    expect(harness.handOver).toHaveBeenCalledWith({
+      projectId: "project-1",
+      runId: "op-delayed",
+      shotIds: ["shot-1", "shot-2"],
+      by: "gesture",
+    });
+  });
+
+  it("cancel (×) closes the card, leaves draft nodes untouched, and triggers zero spend", async () => {
+    const root = tempRoot();
+    const harness = createHarness(root);
+    const run = await seedTwoShotDraft(harness, "op-cancel", "codex");
+    const card = projectPendingSpendConfirm(run)!;
+
+    const cancelled = await harness.actions.discardPendingSpend({
+      projectId: "project-1",
+      operationId: "op-cancel",
+      quoteId: card.quoteId,
+      presentationId: card.presentationId,
+      presentationEpoch: card.presentationEpoch,
+      planVersion: card.planVersion,
+    });
+    expect(cancelled).toMatchObject({ ok: true, code: "discarded" });
+    expect(harness.handOver).not.toHaveBeenCalled();
+
+    const after = harness.owner.readFull("project-1", "op-cancel");
+    expect(after.generationPlan?.state).toBe("draft");
+    expect(after.generationPlan?.shots?.map((s) => s.nodeId)).toEqual(["node-1", "node-2"]);
+    expect(after.generationPlan?.presentations?.at(-1)?.closed?.by).toBe("user_closed");
+    expect(projectPendingSpendConfirm(after)).toBeUndefined();
+  });
+
+  it("itemized uncheck only hands over the remaining checked shot", async () => {
+    const root = tempRoot();
+    const harness = createHarness(root);
+    const run = await seedTwoShotDraft(harness, "op-uncheck", "codex");
+    const card = projectPendingSpendConfirm(run)!;
+
+    const removed = await harness.actions.removeShot({
+      projectId: "project-1",
+      operationId: "op-uncheck",
+      quoteId: card.quoteId,
+      presentationId: card.presentationId,
+      presentationEpoch: card.presentationEpoch,
+      planVersion: card.planVersion,
+      shotId: "shot-2",
+    });
+    expect(removed).toEqual({ ok: true, code: "shot_removed" });
+
+    const afterRemove = projectPendingSpendConfirm(harness.owner.readFull("project-1", "op-uncheck"))!;
+    expect(afterRemove.shots.find((s) => s.shotId === "shot-2")?.offer).toBe("removed");
+
+    const blocked = await harness.actions.handOverShots({
+      projectId: "project-1",
+      operationId: "op-uncheck",
+      quoteId: afterRemove.quoteId,
+      presentationId: afterRemove.presentationId,
+      presentationEpoch: afterRemove.presentationEpoch,
+      planVersion: afterRemove.planVersion,
+      handOverRevision: afterRemove.handOverRevision,
+      shotIds: ["shot-1", "shot-2"],
+    });
+    expect(blocked.ok).toBe(false);
+    expect(harness.handOver).not.toHaveBeenCalled();
+
+    const allowed = await harness.actions.handOverShots({
+      projectId: "project-1",
+      operationId: "op-uncheck",
+      quoteId: afterRemove.quoteId,
+      presentationId: afterRemove.presentationId,
+      presentationEpoch: afterRemove.presentationEpoch,
+      planVersion: afterRemove.planVersion,
+      handOverRevision: afterRemove.handOverRevision,
+      shotIds: ["shot-1"],
+    });
+    expect(allowed).toEqual({ ok: true, code: "handed_over" });
+    expect(harness.handOver).toHaveBeenCalledTimes(1);
+    expect(harness.handOver).toHaveBeenCalledWith({
+      projectId: "project-1",
+      runId: "op-uncheck",
+      shotIds: ["shot-1"],
+      by: "gesture",
+    });
+  });
+});

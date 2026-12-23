@@ -43,6 +43,7 @@ vi.mock('./canvasReadSurfaceRuntime', () => ({
 import { createApprovalReceiptAuthority, type ApprovalReceiptAuthority, type HumanApprovalChallengeInput } from './approvalReceipt'
 import { spendDecisionByPolicy } from '../shared/agentCapabilities/directGenerationBrakes'
 import { handleSemanticGenerationGate } from './mcpSemanticGenerationFlow'
+import { generationDenialOutcome } from './mcpGateConfirmation'
 import { handleTrustDowngrade } from './mcpTrustDowngrade'
 import { assembleToolResultContent } from './mcpResultPayload'
 import { buildToolErrorOutcome } from './mcpToolErrorResults'
@@ -54,7 +55,7 @@ import { callMcpLoopbackRpc, createLoopbackGenerationConfirmation } from './mcpL
 import { createMcpConnectionContext } from './mcpConnectionContext'
 import { signMcpClient, ensureToken } from './security'
 import { issueTrustGrantChallenge } from './productionTrustGrantChallenge'
-import { approveGateByPolicy, decideRunOwnedGenerationGate, mainProcessGateApproval } from './runOwnedGenerationGateAuthority'
+import { decideRunOwnedGenerationGate, mainProcessGateApproval } from './runOwnedGenerationGateAuthority'
 import { startRpcServer } from './rpcServer'
 import { createGateApprovalOwner } from '../productionRun/productionRunApprovalReceipt'
 import type { ProductionRun, RunCommand } from '../productionRun/productionRunTypes'
@@ -246,10 +247,20 @@ async function externalReceipt(result: unknown, trust = false): Promise<string[]
           requestGenerationConfirmation: async () => confirmation, reply: (_id, sent) => { reply = sent },
           buildToolResultPayload: build, locale: () => locale,
         })
+      } else if (confirmation.denial) {
+        const denied = generationDenialOutcome(confirmation.denial, locale)
+        reply = { content: [{ type: 'text', text: denied.text }], isError: true, structuredContent: denied.structuredContent }
+      } else if (!confirmation.confirmed || (!confirmation.receiptId && !confirmation.receiptToken)) {
+        reply = {
+          content: [{ type: 'text', text: locale === 'en'
+            ? 'Not started: confirm this generation in the current client or in the single Nomi fallback card.'
+            : '未开始：请在当前客户端确认这次生成，或在唯一的 Nomi 兜底卡中确认。' }],
+          isError: true,
+        }
       } else {
-        await handleSemanticGenerationGate(1, 'nomi_operation_gate', { phase: 'request' }, { operationId: 'op-1' }, {
-          invoke: async (method) => method === 'nomi_request_generation_gate' ? challenge : { operationId: 'op-1', state: method === 'nomi_start_generation' ? 'running' : 'authorized' },
-          requestConfirmation: async () => confirmation, buildResult: build, reply: (_id, sent) => { reply = sent }, locale: () => locale,
+        reply = build('nomi_operation_gate', { phase: 'request' }, {
+          challenge, confirmation, approved: { operationId: 'op-1', state: 'authorized' },
+          started: { operationId: 'op-1', state: 'running' },
         })
       }
     } catch (error) { reply = { content: [{ text: buildToolErrorOutcome('nomi_operation_gate', error, locale).text }] } }
@@ -1057,26 +1068,29 @@ describe('不变行：返工确认、面板卡、画布', () => {
 
 
 describe('对拍 D1/D2/D4/D9：基线与本提交逐字同回执', () => {
-  it('propagates an authority-issued policy decision without a second surface or a public token', async () => {
-    const challenge = gateChallenge()
-    const signed = approveGateByPolicy(authority, challenge.token, { policyMode: 'project', policySurface: 'mcp:codex' })
-    const projection = projectionOf(challenge)
-    const requestConfirmation = vi.fn()
+  it('propagates a direct-policy handoff immediately via nomi_present_generation_plan without blocking or leaking tokens', async () => {
     const reply = vi.fn()
-    const invoke = vi.fn(async (method: string, args: Record<string, unknown>) => {
-      if (method === 'nomi_request_generation_gate') return {
-        ...projection, handoff: { ...projection.handoff, receiptId: signed.receipt.receiptId, receiptToken: signed.token, decidedBy: signed.receipt.decidedBy },
+    const invoke = vi.fn(async (method: string) => {
+      expect(method).toBe('nomi_present_generation_plan')
+      return {
+        operationId: 'op-1',
+        projectId: 'project-1',
+        shots: ['shot-1'],
+        canvasLanding: { state: 'placed', nodes: [{ shotId: 'shot-1', nodeId: 'node-1' }], shotCount: 1 },
+        spendDecision: { decidedBy: 'policy:full_auto' },
+        started: { handedToCanvas: ['shot-1'] },
       }
-      expect(authority.verifyReceipt(String(args.receiptToken)).decidedBy).toBe('policy:full_auto')
-      return { operationId: 'op-1', state: 'running' }
     })
     await handleSemanticGenerationGate(1, 'nomi_operation_gate', { phase: 'request' }, { operationId: 'op-1' }, {
-      invoke, requestConfirmation, reply, buildResult: (_tool, _args, result) => result as Record<string, unknown>, locale: () => 'en',
+      invoke, reply, buildResult: (_tool, _args, result) => result as Record<string, unknown>, locale: () => 'en',
     })
-    expect(requestConfirmation).not.toHaveBeenCalled()
     expect(renderer.asks).toHaveLength(0)
-    expect(invoke.mock.calls.map(([method]) => method)).toEqual(['nomi_request_generation_gate', 'nomi_decide_generation_gate', 'nomi_start_generation'])
-    expect(reply.mock.calls[0]?.[1]).toMatchObject({ confirmation: { surface: 'policy', confirmed: true } })
+    expect(invoke.mock.calls.map(([method]) => method)).toEqual(['nomi_present_generation_plan'])
+    expect(reply.mock.calls[0]?.[1]).toMatchObject({
+      structuredContent: {
+        nomiOutcome: { operationId: 'op-1', nextAction: 'observe', spendDecision: { decidedBy: 'policy:full_auto' } },
+      },
+    })
     expect(JSON.stringify(reply.mock.calls)).not.toMatch(/handoff|receiptToken|challengeToken/)
   })
 

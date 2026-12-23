@@ -193,7 +193,6 @@ export async function dispatchMcpToolCall(
       built,
       {
         ...observe,
-        requestConfirmation: (challenge, signal) => requestGenerationConfirmation(challenge, signal),
         buildResult: buildToolResultPayload,
         reply,
         locale,

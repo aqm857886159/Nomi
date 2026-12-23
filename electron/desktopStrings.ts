@@ -337,6 +337,9 @@ export const desktopTranslations = {
     "mcpWidget.gateHint.stage": "这一步确认在 Nomi 或对话里完成。",
     "mcpWidget.resource.name": "Nomi 活生成面板",
     "mcpWidget.resource.description": "在支持 MCP Apps 的宿主里内嵌显示 Nomi 生成或制作 Run 的状态与安全预览。",
+    "mcp.generation.cardOpened": "已在画布放好 {{count}} 个节点并打开付费确认卡（operationId：{{operationId}}），等用户在卡上确认。",
+    "mcp.generation.cardOpenedPendingLanding": "已打开付费确认卡（operationId：{{operationId}}，共 {{count}} 个待确认节点）；画布暂未完成放置（{{reason}}），等用户在卡上确认。",
+    "mcp.generation.cardOpenedDirect": "已在画布放好 {{count}} 个节点并按当前直接生成档位交给画布处理（operationId：{{operationId}}）。",
   },
   en: {
     "skillPackage.pathOutsideDirectory": "Path is outside the skill directory: {{path}}",
@@ -655,6 +658,9 @@ export const desktopTranslations = {
     "mcpWidget.gateHint.stage": "Confirm this step in Nomi or in the chat.",
     "mcpWidget.resource.name": "Nomi Live Draft",
     "mcpWidget.resource.description": "Show the status and safe previews of Nomi generation tasks and production runs in hosts that support MCP Apps.",
+    "mcp.generation.cardOpened": "Placed {{count}} node(s) on the canvas and opened the spend confirmation card (operationId: {{operationId}}). Waiting for user confirmation on the card.",
+    "mcp.generation.cardOpenedPendingLanding": "Opened the spend confirmation card (operationId: {{operationId}}, {{count}} pending node(s)); canvas placement is not finished yet ({{reason}}). Waiting for user confirmation on the card.",
+    "mcp.generation.cardOpenedDirect": "Placed {{count}} node(s) on the canvas and handed them off under direct-generation policy (operationId: {{operationId}}).",
   },
 } as const;
 
