@@ -161,6 +161,21 @@ it('离开项目：上一个项目存好的地址不带进下一个', async () =
   expect(sources()).toEqual(['rain.m4a', 'rain.mp4', 'rain.png'].map(web))
 })
 
+const sourceShot = {
+  id: 'gone', kind: 'video', title: '镜头', position: { x: 0, y: 0 },
+  result: { id: 'r', type: 'video', url: local('rain.mp4'), providerUrl: web('rain.mp4'), createdAt: 1 },
+} as unknown as GenerationCanvasNode
+it.each([['来源节点已删', []], ['来源节点还在', [sourceShot]]])('预览放的和导出拿的是同一个地址（%s）', async (_name, nodes) => {
+  vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true })))
+  canvasOf(nodes)
+  mountStage(<Stage />)
+  await act(() => project.open('p1'))
+  await settle()
+  const exported = await saveTimelineMedia({ projectId: 'p1', timeline: useWorkbenchStore.getState().timeline, generationNodes: nodes })
+  expect(exported.tracks.flatMap((track) => track.clips.map((clip) => clip.url)).sort()).toEqual(sources())
+  expect(sources()).toEqual(['rain.m4a', 'rain.mp4', 'rain.png'].map(local))
+})
+
 it('导出不看这份影子：存好以后文件被删掉，导出照样问主进程要新的一份', async () => {
   await act(() => project.open('p1'))
   await settle()

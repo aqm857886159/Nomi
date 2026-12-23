@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
+import { loadTimeline } from '../timeline/kernel/timelineSavedForm'
 import type { TimelineClip, TimelineState } from '../timeline/timelineTypes'
 
 const { resetRemoteMediaSavesForTests } = await import('../generationCanvas/runner/resultAssetLocalization')
@@ -86,7 +87,7 @@ describe('导出前把素材存到本机', () => {
     const web = 'https://cdn.test/a.mp4'
     dead = { [web]: 'link-expired' }
     const old = node('雨夜', web)
-    useWorkbenchStore.setState({ timeline: timelineOf(clip('雨夜', web)) })
+    useWorkbenchStore.setState({ timeline: loadTimeline({ tracks: [{ id: 'videoTrack', type: 'video', clips: [clip('雨夜', web)] }] }).timeline })
     await expect(save(useWorkbenchStore.getState().timeline, [old])).rejects.toThrow(i18n.t('runtime.export.media.replaceOnCanvas'))
     const fresh = { id: 'r-new', type: 'video' as const, url: localOf('new.mp4'), createdAt: 2 }
     useWorkbenchStore.getState().reconcileTimelineForUpdatedNodes('n-雨夜', fresh)

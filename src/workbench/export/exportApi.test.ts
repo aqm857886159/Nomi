@@ -636,7 +636,7 @@ describe('exportTimelineToMp4', () => {
   // 2026-12-23 实测的坏结果：片段还是网页链接时，成片没声音、比时间轴长 1.25 秒，却报「已导出」。
   describe('片段还挂在网页链接上', () => {
     const web = 'https://cdn.test/a.mp4'
-    const timeline: TimelineState = { ...makeTimeline(), tracks: [{ id: 'videoTrack', type: 'video', label: '视频轨', clips: [{
+    const timeline: TimelineState = { ...makeTimeline(), tracks: [{ id: 'videoTrack', type: 'visual', label: '视频轨', clips: [{
       id: 'c1', type: 'video', sourceNodeId: 'n1', label: '雨夜', startFrame: 0, endFrame: 30, frameCount: 30, offsetStartFrame: 0, offsetEndFrame: 0, url: web,
     }] }] }
     const desktop = (importRemoteUrl: () => Promise<unknown>) => {

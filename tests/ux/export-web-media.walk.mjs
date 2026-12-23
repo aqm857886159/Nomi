@@ -277,6 +277,8 @@ try {
       await win().waitForFunction((el) => el.src.startsWith('nomi-local:') && el.readyState >= 2, player, { timeout: stationTimeout({ operations: 2 }) })
     }
     check(true, '撤销、关掉重开、链接过期：预览里视频和配乐放的都是存过的那份')
+    await win().locator('.workbench-timeline-clip__filmstrip').first().waitFor({ state: 'visible', timeout: stationTimeout({ operations: 4 }) })
+    check(true, '撤销、关掉重开、链接过期：时间轴上的胶片条也抽得出来')
     await shot('reopened')
     await exportFilm()
     check(films().length === 2 && taken.length === 0, '撤销、关掉重开、链接过期再导：一遍都不取', taken)

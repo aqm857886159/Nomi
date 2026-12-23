@@ -5,7 +5,7 @@ import { createTimelineExportManifest } from '../export/exportApi'
 import type { LocalTimeline } from '../export/timelineMedia'
 import { normalizePayload } from '../project/projectNormalize'
 import { readCurrentWorkbenchProjectPayload, restoreWorkbenchProjectPayload } from '../project/workbenchProjectSession'
-import type { TimelineClip } from '../timeline/timelineTypes'
+import type { TimelineClip, TimelineState } from '../timeline/timelineTypes'
 import { useWorkbenchStore } from '../workbenchStore'
 import { workbenchStoreLifetime } from '../workbenchStoreLifetime'
 import { resolveCompositionAspect, selectCompositionAspectRatio, selectCompositionResolution, selectCompositionQuality } from '../timeline/composition'
@@ -32,7 +32,7 @@ describe('first visual clip sets the project preview and export aspect', () => {
     commit({ ...clip('image', 1), url: 'opening.png' })
     expect(store().timeline.tracks[0].clips.map(item => item.id)).toEqual(['image'])
     const { manifest } = createTimelineExportManifest({
-      projectId: 'w1-e', timeline: store().timeline as LocalTimeline, aspectRatio: selectCompositionAspectRatio(store()),
+      projectId: 'w1-e', timeline: store().timeline as TimelineState as LocalTimeline, aspectRatio: selectCompositionAspectRatio(store()),
       resolution: selectCompositionResolution(store()), quality: selectCompositionQuality(store()),
     })
     expect(manifest.profile).toMatchObject({ width: 1920, height: 1080 })
