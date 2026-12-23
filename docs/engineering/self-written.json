@@ -9449,6 +9449,7 @@
       "status": "under-review",
       "reviewBy": "2027-01-19",
       "paths": [
+        "electron/shared/filmFrameColors.ts",
         "electron/export/ffmpegCommandBuilder.ts",
         "electron/export/ffmpegFiltergraph.ts",
         "electron/export/ffmpegGraphPrimitives.ts",
