@@ -1,7 +1,7 @@
 ; Nomi NSIS 定制：只删构建清单，用户文件原地不动。
 ; 0.24.0 默认卸载器会整目录删除；customInit 在模板运行登记文件前将不可信卸载器替换成本版。
 ; 替换失败立即中止，没有旧删除者 fallback，也没有用户文件搬移/恢复协议。
-; 文档化钩子仅 customHeader/customInit/customRemoveFiles/customInstall；26.15.3 模板指纹由普查守住。
+; 文档化钩子仅 customHeader/customInit/customRemoveFiles/customInstall；26.18.0 模板指纹由普查守住。
 ; 设计卡 docs/plan/2026-10-29-installer-keep-user-files.md；方向裁定 docs/engineering/direction-checks/2026-10-30-installer-keep-user-files.md。
 
 !ifdef ONE_CLICK

@@ -1,0 +1,235 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-23-film-frame-colors",
+  "problem_type": "预览和编码器各自决定片内颜色",
+  "symptom": "切换深色界面会改变预览留边及字幕，导出仍为白边、浅底深字。",
+  "direct_cause": "DOM 取编辑器 paper 和 ink，Canvas 及两条 FFmpeg 路径各写颜色，WebM 还允许单独覆盖底色。",
+  "class_root": "合成前缺少不依赖界面主题的影片配色定义，渲染器可独立解释同一画面。",
+  "affected_population": [
+    "使用时间轴或剪辑节点预览以及导出有留边、空档、转场或字幕的项目的创作者"
+  ],
+  "scope_paths": [
+    "electron/shared/filmFrameColors.ts",
+    "src/workbench/preview/TimelinePreview.tsx",
+    "src/workbench/preview/PreviewVideoStage.tsx",
+    "src/workbench/preview/TimelineTransitionLayer.tsx",
+    "src/workbench/generationCanvas/nodes/ClipNodePreview.tsx",
+    "src/workbench/timeline/textOverlayCanvas.ts",
+    "src/workbench/export/timelineWebmExport.ts",
+    "electron/export/ffmpegFiltergraph.ts",
+    "electron/export/ffmpegCommandBuilder.ts",
+    "src/workbench/timeline/TimelineMiniPreview.tsx"
+  ],
+  "entry_points": [
+    "TimelinePreview → PreviewVideoStage / TimelineTransitionLayer",
+    "ClipNodePreview",
+    "drawTimelineFrame → drawTextBox",
+    "compileFfmpegFiltergraph → buildWebmToMp4Args"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "颜色由项目成片约定决定，依据 #1924 评论 7956383236 和现有 textOverlayCanvas 的导出值。无外部 API 行为变更。",
+  "invariants": [
+    "同一帧在浅色和深色预览、MP4 和 WebM 中的留边、空档及淡黑中点为黑色，字幕底、字和描边颜色与原导出相同。",
+    "空项目保留主题，间隙提示在黑底上可读且不烧进视频。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/shared/filmFrameColors.ts",
+    "tests": [
+      "electron/shared/filmFrameColors.test.ts",
+      "electron/export/ffmpegFiltergraph.integration.test.ts",
+      "src/workbench/export/timelineWebmExport.test.ts"
+    ]
+  },
+  "detected_by": "review",
+  "context": {
+    "kind": "not-context-related",
+    "evidence": "固定时间轴切换界面主题即可复现，无 Agent 输入。"
+  },
+  "recurrence_check_on": "2027-01-19",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/ClipNode.tsx",
+      "symbol": "ClipNodePreview"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/preview/PreviewWorkspace.tsx",
+      "symbol": "TimelinePreview"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/preview/TimelinePreview.tsx",
+      "symbol": "TimelineTransitionLayer"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/preview/TimelinePreview.tsx",
+      "symbol": "PreviewVideoStage"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/timeline/TimelineMiniPreview.tsx",
+      "symbol": "TimelineTransitionLayer"
+    },
+    {
+      "kind": "write",
+      "path": "electron/export/exportJobs.ts",
+      "symbol": "compileFfmpegFiltergraph"
+    },
+    {
+      "kind": "write",
+      "path": "electron/export/ffmpegRunner.ts",
+      "symbol": "buildWebmToMp4Args"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/export/textOverlayPng.ts",
+      "symbol": "drawTextBox"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/export/timelineWebmExport.ts",
+      "symbol": "drawTimelineFrame"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/export/timelineWebmExport.ts",
+      "symbol": "drawTextBox"
+    }
+  ],
+  "door_reduction": {
+    "before": 10,
+    "after": 10,
+    "why_not": "预览、画布节点、暂停取帧、WebM 录制和桌面编码需要各自的渲染入口，删除的是各入口的配色决定权。"
+  },
+  "generality_proof": "共享模块只含常量，主进程和渲染进程直接读取同一组值。工程文件不存副本，读取旧工程也走同一路径。",
+  "shared_boundaries": [
+    {
+      "path": "electron/shared/filmFrameColors.ts",
+      "symbol": "filmFrame",
+      "responsibility": "同一帧在浅色和深色预览、MP4 和 WebM 中的留边、空档及淡黑中点为黑色，字幕底、字和描边颜色与原导出相同。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/preview/TimelinePreview.tsx",
+      "entry_point": "TimelinePreview",
+      "disposition": "enforced",
+      "evidence": "舞台和字幕样式取 filmFrame，空项目例外"
+    },
+    {
+      "path": "src/workbench/preview/PreviewVideoStage.tsx",
+      "entry_point": "PreviewVideoStage",
+      "disposition": "enforced",
+      "evidence": "视频停帧底用 filmFrame"
+    },
+    {
+      "path": "src/workbench/preview/TimelineTransitionLayer.tsx",
+      "entry_point": "TimelineTransitionLayer",
+      "disposition": "enforced",
+      "evidence": "交叠片、转场层和黑幕共享底色"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/ClipNodePreview.tsx",
+      "entry_point": "ClipNodePreview",
+      "disposition": "enforced",
+      "evidence": "独立播放器的留边和空档共用视口底色"
+    },
+    {
+      "path": "src/workbench/timeline/textOverlayCanvas.ts",
+      "entry_point": "drawTextBox",
+      "disposition": "enforced",
+      "evidence": "字幕三色同预览"
+    },
+    {
+      "path": "src/workbench/export/timelineWebmExport.ts",
+      "entry_point": "drawTimelineFrame",
+      "disposition": "enforced",
+      "evidence": "取帧和录制无底色参数"
+    },
+    {
+      "path": "electron/export/ffmpegFiltergraph.ts",
+      "entry_point": "compileFfmpegFiltergraph",
+      "disposition": "enforced",
+      "evidence": "主底板和转场单片底板共用颜色"
+    },
+    {
+      "path": "electron/export/ffmpegCommandBuilder.ts",
+      "entry_point": "buildWebmToMp4Args",
+      "disposition": "enforced",
+      "evidence": "单图 pad 也从共享模块取色"
+    },
+    {
+      "path": "src/workbench/timeline/TimelineMiniPreview.tsx",
+      "entry_point": "TimelineMiniPreview",
+      "disposition": "enforced",
+      "evidence": "生成页小窗留边和空档提示用同一色板"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "每次渲染都可能受主题或输出路径影响，多个播放器和编码路径各自决定颜色。",
+    "same_class_scan": [
+      "rg nomi-paper|bg-black|bg-nomi-ink 定位主舞台、转场和独立节点播放器。",
+      "rg color=white|color=black|fillStyle|DEFAULT_EXPORT_BACKGROUND 核对两个 FFmpeg 底板、单图 pad、字幕画布和 WebM。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/shared/filmFrameColors.ts",
+    "invariant": "同一帧在浅色和深色预览、MP4 和 WebM 中的留边、空档及淡黑中点为黑色，字幕底、字和描边颜色与原导出相同。",
+    "failure_mode": "影片配色无主题参数，WebM 输入类型无法再指定独立背景；所有调用方直接读同一只读对象。",
+    "exception_policy": "none",
+    "strategy": "删除 WebM 覆盖接口、重复舞台底色和节点占位底板，将各绘制点绑定到共享常量。",
+    "artifacts": [
+      "electron/shared/filmFrameColors.ts",
+      "src/workbench/preview/TimelinePreview.tsx",
+      "src/workbench/preview/PreviewVideoStage.tsx",
+      "src/workbench/preview/TimelineTransitionLayer.tsx",
+      "src/workbench/generationCanvas/nodes/ClipNodePreview.tsx",
+      "src/workbench/timeline/textOverlayCanvas.ts",
+      "src/workbench/export/timelineWebmExport.ts",
+      "electron/export/ffmpegFiltergraph.ts",
+      "electron/export/ffmpegCommandBuilder.ts",
+      "src/workbench/timeline/TimelineMiniPreview.tsx"
+    ]
+  },
+  "regression_tests": [
+    "electron/shared/filmFrameColors.test.ts",
+    "electron/export/ffmpegFiltergraph.integration.test.ts",
+    "src/workbench/export/timelineWebmExport.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/shared/filmFrameColors.test.ts",
+    "electron/export/ffmpegFiltergraph.integration.test.ts",
+    "src/workbench/export/timelineWebmExport.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "src/workbench/preview/TimelinePreview.tsx",
+      "src/workbench/preview/PreviewVideoStage.tsx",
+      "src/workbench/preview/TimelineTransitionLayer.tsx",
+      "src/workbench/generationCanvas/nodes/ClipNodePreview.tsx",
+      "src/workbench/timeline/textOverlayCanvas.ts",
+      "src/workbench/export/timelineWebmExport.ts",
+      "electron/export/ffmpegFiltergraph.ts",
+      "electron/export/ffmpegCommandBuilder.ts",
+      "src/workbench/timeline/TimelineMiniPreview.tsx"
+    ],
+    "rationale": "删除分散的主题色、白底和字幕常量，保留媒体合成和编辑交互。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "现有 CSS、Canvas 及 FFmpeg 均支持所用颜色，差异来自本仓传值。",
+    "exit_criteria": []
+  },
+  "migration": "老项目重新导出时，留边会从白变黑。工程数据和既有视频不改写。",
+  "residual_risks": [
+    "字体栅格化、编码色度采样和压缩可能影响边缘像素，合同只统一调色值。"
+  ]
+}

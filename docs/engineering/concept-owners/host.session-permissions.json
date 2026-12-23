@@ -1,0 +1,28 @@
+{
+  "name": "按会话角色决定 Electron 权限请求与检查结果",
+  "subject": "host.session-permissions",
+  "lifecycle": "host",
+  "authority_kind": "decision",
+  "trust_domain": "main",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/security/permissionPolicy.ts",
+    "symbol": "installSessionPermissionPolicy"
+  },
+  "write_api": [
+    {
+      "path": "electron/security/permissionPolicy.ts",
+      "symbol": "installSessionPermissionPolicy"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "electron/security/permissionPolicy.test.ts",
+  "allowed_consumers": [
+    "electron/main.ts",
+    "electron/comfyuiGraphConvert.ts",
+    "electron/browser/core/browserViewSession.ts"
+  ],
+  "since": "2026-12-20",
+  "notes": "权限请求与同步检查共用同一决策。浏览器配置拒绝请求，默认会话与 ComfyUI 转换会话在观察期内记录并放行。"
+}

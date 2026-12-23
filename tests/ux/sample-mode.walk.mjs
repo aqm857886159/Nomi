@@ -467,7 +467,7 @@ for (const run of RUNS) {
       if (geo.composerTop !== undefined) assert(geo.rowBottom <= geo.composerTop + 0.5, `board:SampleMode/sample.below-row：行底 ${geo.rowBottom} 压进生成框顶 ${geo.composerTop}`)
       assert(Math.abs(geo.lineHeight - 28 * geo.zoom) <= 1, `board:SampleMode/sample.below-row：行高 ${geo.lineHeight}（缩放 ${geo.zoom}）不是 28`)
       await onCanvas(win, chip, 'hover expiry chip', { hover: true })
-      await expect(win.locator('[data-sample-expiry-hover] [role="tooltip"]').first(), 'board:SampleMode/sample.expiry-tooltip（读屏那一份；可见那份同字）').toHaveText(uiTextWith(locale, 'generationCommon.sample.tooltip.days', { count: 2 }))
+      await expect(win.locator('[data-sample-expiry-hover][role="tooltip"]').first(), 'board:SampleMode/sample.expiry-tooltip').toHaveText(uiTextWith(locale, 'generationCommon.sample.tooltip.days', { count: 2 }))
       const tipShown = await proveProbe(win.locator('[data-sample-expiry-hover]'), '悬停时有效期提示在')
       await screenshotSettled(win, { path: shot('03-sample-ready') })
       // 指针真的移开（多步移动，像真鼠标）：一步跳走会停在 Radix 的「移向提示框」缓冲区里，提示一直开着、盖进后面的截图。
