@@ -21,6 +21,7 @@ import { decideShotClaim } from "../shared/decideShotClaim";
 import { usesPendingSpendCard } from "../shared/productionGenerationPresentation";
 import { unknownSubmissionShotLabels } from "../shared/productionShotPhase";
 import { handleReadOperation } from "./generationGateProjections";
+import { isOperationTerminal, operationOutcome } from "./mcpOperationResult";
 import type { GenerationPlanningCallDependencies } from "./mcpGenerationTools";
 import type { ProjectLeaseV2 } from "./projectLease";
 import type { PlanCandidate } from "./executionContract";
@@ -412,5 +413,179 @@ describe("ACP S1: non-blocking MCP generation unified onto PendingSpendConfirm",
     expect(unknownSubmissionShotLabels(unknownRun)).toEqual(["shot-1"]);
     expect(handleReadOperation(deps({ unknownShotsOf: () => ["shot-1"] }), settledAccepted, lease, baseOp.operationId))
       .toMatchObject({ unknownShots: ["shot-1"], nextAction: "ask_user_to_check_provider_do_not_generate" });
+  });
+
+  it("reports unsubmittedShots across all presentations without claiming full success", () => {
+    const lease = { projectId: "project-1" } as ProjectLeaseV2;
+    const makeShot = (shotId: string, opts: { included?: boolean; role?: "anchor" | "shot" } = {}) => ({
+      shotId,
+      candidate: shotCandidate(shotId, shotId),
+      ...opts,
+    });
+    const baseOp = {
+      operationId: "op-partial-handover",
+      projectId: "project-1",
+      candidate: shotCandidate("shot-1", "test"),
+      state: "draft" as const,
+      shots: [makeShot("shot-1"), makeShot("shot-2"), makeShot("shot-3")],
+      updatedAt: NOW,
+    };
+    const deps = (statuses: Record<string, string | undefined> = {}) => ({
+      canvasRunStatusOf: (_op: unknown, _lease: unknown, runId: string) => statuses[runId],
+    }) as GenerationPlanningCallDependencies;
+    const accepted = (shotId: string, canvasRunId: string) => ({
+      shotId, by: "gesture" as const, at: NOW, canvasRunId, settled: { at: NOW, outcome: "accepted" as const },
+    });
+
+    // (a) 3-shot draft: shot-1 completed, shot-2/shot-3 unchecked & card closed
+    const partial = handleReadOperation(
+      deps({ "c-1": "completed" }),
+      {
+        ...baseOp,
+        presentations: [{
+          shotIds: ["shot-1", "shot-2", "shot-3"], openedAt: NOW, fromGate: 0,
+          closed: { at: NOW, by: "handed_to_canvas" },
+          handOvers: [accepted("shot-1", "c-1")],
+        }],
+      },
+      lease,
+      baseOp.operationId,
+    ) as Record<string, unknown>;
+    expect(partial).toMatchObject({
+      executionState: "partial",
+      nextAction: "present",
+      unsubmittedShots: ["shot-2", "shot-3"],
+      notice: "Succeeded: shot-1. Not submitted (still in draft): shot-2, shot-3.",
+    });
+    expect(isOperationTerminal(partial)).toBe(true);
+
+    // (e) operationOutcome preserves unsubmittedShots, notice, and nextAction without redacting or clobbering
+    const projected = operationOutcome("nomi_read", { target: "operation", operationId: baseOp.operationId }, partial, "en");
+    expect(projected.outcome).toMatchObject({
+      status: "partial",
+      nextActions: ["present"],
+      unsubmittedShots: ["shot-2", "shot-3"],
+      message: "Succeeded: shot-1. Not submitted (still in draft): shot-2, shot-3.",
+    });
+    expect(projected.text).toContain("partial");
+    expect(projected.text).toContain("Succeeded: shot-1. Not submitted (still in draft): shot-2, shot-3.");
+    expect(projected.text).toContain("Next · present");
+    expect(isOperationTerminal(projected.outcome)).toBe(true);
+
+    // (b) Round 1 hands over shot-1, round 2 hands over shot-2, shot-3 still unsubmitted
+    const multiRound = handleReadOperation(
+      deps({ "c-1": "completed", "c-2": "completed" }),
+      {
+        ...baseOp,
+        presentations: [
+          { shotIds: ["shot-1", "shot-2", "shot-3"], openedAt: NOW, fromGate: 0, closed: { at: NOW, by: "handed_to_canvas" }, handOvers: [accepted("shot-1", "c-1")] },
+          { shotIds: ["shot-2", "shot-3"], openedAt: NOW, fromGate: 0, closed: { at: NOW, by: "handed_to_canvas" }, handOvers: [accepted("shot-2", "c-2")] },
+        ],
+      },
+      lease,
+      baseOp.operationId,
+    ) as Record<string, unknown>;
+    expect(multiRound).toMatchObject({
+      executionState: "partial",
+      nextAction: "present",
+      unsubmittedShots: ["shot-3"],
+      notice: "Succeeded: shot-1, shot-2. Not submitted (still in draft): shot-3.",
+    });
+
+    // Open round 2 still returns awaiting_user / await_user
+    expect(handleReadOperation(
+      deps({ "c-1": "completed" }),
+      {
+        ...baseOp,
+        presentations: [
+          { shotIds: ["shot-1", "shot-2", "shot-3"], openedAt: NOW, fromGate: 0, closed: { at: NOW, by: "handed_to_canvas" }, handOvers: [accepted("shot-1", "c-1")] },
+          { shotIds: ["shot-2", "shot-3"], openedAt: NOW, fromGate: 0 },
+        ],
+      },
+      lease,
+      baseOp.operationId,
+    )).toMatchObject({ executionState: "awaiting_user", nextAction: "await_user" });
+
+    // Round 2 closed with 0 handOvers still preserves round 1 accepted shot-1
+    expect(handleReadOperation(
+      deps({ "c-1": "completed" }),
+      {
+        ...baseOp,
+        presentations: [
+          { shotIds: ["shot-1", "shot-2", "shot-3"], openedAt: NOW, fromGate: 0, closed: { at: NOW, by: "handed_to_canvas" }, handOvers: [accepted("shot-1", "c-1")] },
+          { shotIds: ["shot-2", "shot-3"], openedAt: NOW, fromGate: 0, closed: { at: NOW, by: "user_closed" } },
+        ],
+      },
+      lease,
+      baseOp.operationId,
+    )).toMatchObject({ executionState: "partial", nextAction: "present", unsubmittedShots: ["shot-2", "shot-3"] });
+
+    // (c) All 3 shots accepted & completed across rounds -> succeeded / view_output, no unsubmittedShots
+    const allDone = handleReadOperation(
+      deps({ "c-1": "completed", "c-2": "completed", "c-3": "completed" }),
+      {
+        ...baseOp,
+        presentations: [
+          { shotIds: ["shot-1", "shot-2", "shot-3"], openedAt: NOW, fromGate: 0, closed: { at: NOW, by: "handed_to_canvas" }, handOvers: [accepted("shot-1", "c-1")] },
+          { shotIds: ["shot-2", "shot-3"], openedAt: NOW, fromGate: 0, closed: { at: NOW, by: "handed_to_canvas" }, handOvers: [accepted("shot-2", "c-2"), accepted("shot-3", "c-3")] },
+        ],
+      },
+      lease,
+      baseOp.operationId,
+    ) as Record<string, unknown>;
+    expect(allDone).toMatchObject({ executionState: "succeeded", nextAction: "view_output" });
+    expect(allDone).not.toHaveProperty("unsubmittedShots");
+    expect(allDone).not.toHaveProperty("notice");
+
+    // (d) Excluded shot (included: false) and anchor shots follow included semantics
+    const withExcludedAndAnchor = handleReadOperation(
+      deps({ "c-1": "completed", "c-3": "completed" }),
+      {
+        ...baseOp,
+        shots: [
+          makeShot("anchor-1", { role: "anchor", included: true }),
+          makeShot("anchor-off", { role: "anchor", included: false }),
+          makeShot("shot-1"),
+          makeShot("shot-2", { included: false }),
+          makeShot("shot-3"),
+        ],
+        presentations: [{
+          shotIds: ["anchor-1", "shot-1", "shot-3"], openedAt: NOW, fromGate: 0,
+          closed: { at: NOW, by: "handed_to_canvas" },
+          handOvers: [accepted("shot-1", "c-1"), accepted("shot-3", "c-3")],
+        }],
+      },
+      lease,
+      baseOp.operationId,
+    ) as Record<string, unknown>;
+    expect(withExcludedAndAnchor).toMatchObject({
+      executionState: "partial",
+      nextAction: "present",
+      unsubmittedShots: ["anchor-1"],
+    });
+
+    // !allSucceeded + unsubmittedShots surfaces both needs_attention and unsubmittedShots/notice
+    const failedPlusUnsubmitted = handleReadOperation(
+      deps({ "c-1": "failed" }),
+      {
+        ...baseOp,
+        presentations: [{
+          shotIds: ["shot-1", "shot-2", "shot-3"], openedAt: NOW, fromGate: 0,
+          closed: { at: NOW, by: "handed_to_canvas" },
+          handOvers: [
+            accepted("shot-1", "c-1"),
+            { shotId: "shot-2", by: "gesture", at: NOW, settled: { at: NOW, outcome: "not_sent" } },
+          ],
+        }],
+      },
+      lease,
+      baseOp.operationId,
+    ) as Record<string, unknown>;
+    expect(failedPlusUnsubmitted).toMatchObject({
+      executionState: "needs_attention",
+      nextAction: "review_in_nomi",
+      unsubmittedShots: ["shot-2", "shot-3"],
+      notice: "Not submitted (still in draft): shot-2, shot-3.",
+    });
   });
 });
