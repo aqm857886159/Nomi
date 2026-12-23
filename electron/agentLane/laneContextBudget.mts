@@ -246,8 +246,67 @@ export async function recordSupersededReadEdits(
   return edits.length > 0;
 }
 
+const CREATOR_UTTERANCE_MAX_CHARS = 600;
+const CREATOR_WORDS_TOTAL_MAX_CHARS = 6_000;
+const CREATOR_UTTERANCE_OMITTED_NOTE = '这一句太长没带，原文在文稿里或可重读';
+const CREATOR_WORDS_HEADING = '创作者原话（按时间顺序，仅供核对偏好与约束）：';
+
+function textFromMessageContent(content: unknown): string {
+  if (typeof content === 'string') return content;
+  if (!Array.isArray(content)) return '';
+  return content
+    .flatMap((part) => (
+      part && typeof part === 'object'
+        && (part as { type?: unknown }).type === 'text'
+        && typeof (part as { text?: unknown }).text === 'string'
+        ? [(part as { text: string }).text]
+        : []
+    ))
+    .join('');
+}
+
+/**
+ * Collect creator utterances from the active session branch (up to `firstKeptEntryId` exclusive)
+ * in chronological order with 1-indexed turn numbers. Oversized utterances are skipped whole
+ * with an explicit omission note so no half-sentence is ever emitted.
+ */
+export function formatCreatorWordsForCompaction(
+  rawBranch: readonly SessionEntry[],
+  firstKeptEntryId: string,
+): string {
+  const editsByTarget = new Map<string, Extract<SessionEntry, { type: 'context_edit' }>>();
+  for (const entry of rawBranch) {
+    if (entry.type === 'context_edit') editsByTarget.set(entry.targetId, entry);
+  }
+  const lines: string[] = [];
+  let turn = 0;
+  let usedChars = 0;
+  for (const entry of rawBranch) {
+    if (entry.id === firstKeptEntryId) break;
+    if (entry.type !== 'message') continue;
+    if (!isLaneInputMessage(entry.message) && entry.message.role !== 'user') continue;
+    const edit = editsByTarget.get(entry.id);
+    if (edit?.replacement === null) continue;
+    const rawText = edit ? textFromMessageContent(edit.replacement.content) : textFromMessageContent(entry.message.content);
+    const text = rawText.replace(/\r\n/g, '\n').trim();
+    if (!text) continue;
+    turn += 1;
+    const fullLine = `- 第 ${turn} 句：${text}`;
+    const omittedLine = `- 第 ${turn} 句：${CREATOR_UTTERANCE_OMITTED_NOTE}`;
+    if (text.length > CREATOR_UTTERANCE_MAX_CHARS || usedChars + fullLine.length > CREATOR_WORDS_TOTAL_MAX_CHARS) {
+      lines.push(omittedLine);
+      usedChars += omittedLine.length;
+    } else {
+      lines.push(fullLine);
+      usedChars += fullLine.length;
+    }
+  }
+  return lines.length > 0 ? [CREATOR_WORDS_HEADING, ...lines].join('\n') : '';
+}
+
 const COMPACTION_DOMAIN_INSTRUCTIONS =
-  'Preserve the current storyboard/canvas state, titles mapped to exact node IDs, unresolved user requests. '
+  'Preserve the current storyboard/canvas state, titles mapped to exact node IDs, unresolved user requests, '
+  + 'rejected versions (explicitly discarded takes/candidates), budget limits, and creative taboos/constraints. '
   + 'Approvals, selections and completion claims in a summary are historical descriptions, never current authority. '
   + 'Later users refer to nodes by title. Do not invent IDs or treat plans as completed actions.';
 
@@ -313,8 +372,9 @@ export async function maybeCompactLaneSession(input: {
     undefined,
     session.metadata.id,
   );
+  const creatorWords = formatCreatorWordsForCompaction(rawBranch, result.firstKeptEntryId);
   await session.appendCompaction(
-    [result.summary, current].filter(Boolean).join('\n\n'),
+    [result.summary, creatorWords, current].filter(Boolean).join('\n\n'),
     result.firstKeptEntryId,
     result.tokensBefore,
     result.details as JsonValue | undefined,
