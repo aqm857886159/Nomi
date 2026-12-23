@@ -43,7 +43,7 @@ vi.mock('./canvasReadSurfaceRuntime', () => ({
 import { createApprovalReceiptAuthority, type ApprovalReceiptAuthority, type HumanApprovalChallengeInput } from './approvalReceipt'
 import { spendDecisionByPolicy } from '../shared/agentCapabilities/directGenerationBrakes'
 import { handleSemanticGenerationGate } from './mcpSemanticGenerationFlow'
-import { generationDenialOutcome } from './mcpGateConfirmation'
+import { generationDenialOutcome, type GenerationGateConfirmation } from './mcpGateConfirmation'
 import { handleTrustDowngrade } from './mcpTrustDowngrade'
 import { assembleToolResultContent } from './mcpResultPayload'
 import { buildToolErrorOutcome } from './mcpToolErrorResults'
@@ -239,7 +239,7 @@ async function externalReceipt(result: unknown, trust = false): Promise<string[]
     let reply: unknown
     const build = (name: string, args: Record<string, unknown>, value: unknown) => assembleToolResultContent(name, args, value, locale)
     const value = result as Record<string, unknown>
-    const confirmation = { challengeId: 'wire-challenge', surface: 'client', nextAction: 'in_client', ...value } as never
+    const confirmation = { challengeId: 'wire-challenge', surface: 'client', nextAction: 'in_client', confirmed: false, ...value } as GenerationGateConfirmation
     try {
       if (trust) {
         await handleTrustDowngrade({ id: 1, toolName: 'nomi_run_control', args: { action: 'set_trust', trustLevel: 'budget_only' }, built: { projectId: 'project-1', runId: 'run-1' }, routedMethod: 'production.control' }, {

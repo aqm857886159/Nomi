@@ -17,6 +17,7 @@ import { createRunOwnedGenerationGateAuthority } from "./runOwnedGenerationGateA
 import type { GenerationProvider } from "./generationRuntimeAdapter";
 import { createProductionGenerationOperationStore } from "../productionRun/productionGenerationOperationStore";
 import { createProductionRunRepository } from "../productionRun/productionRunRepository";
+import { projectPendingSpendConfirm } from "../productionRun/productionPendingSpend";
 import { prepareProductionGenerationAuthorization } from "../productionRun/prepareProductionGenerationAuthorization";
 import { withFixedCatalog } from "./generationFixedCatalog.testkit";
 
@@ -99,7 +100,7 @@ type ConfirmationSurface = "client" | "nomi";
  * `whileCardOpen` runs after the challenge was sealed and the receipt minted, before the decide step —
  * the window in which a real confirmation card sits on screen.
  */
-async function semanticGateJourney(options: { direct?: boolean; trusted?: boolean; brake?: "paused" | "out-of-plan" | "retry-limit" | "read-error"; surface?: ConfirmationSurface; whileCardOpen?: (state: { bumpProjectRevision: () => void; cancelOperation: () => Promise<unknown> }) => unknown } = {}) {
+async function semanticGateJourney(options: { direct?: boolean; trusted?: boolean; brake?: "paused" | "out-of-plan" | "retry-limit" | "read-error" | "canvas-run-read-error"; surface?: ConfirmationSurface; whileCardOpen?: (state: { bumpProjectRevision: () => void; cancelOperation: () => Promise<unknown> }) => unknown } = {}) {
   const surface = options.surface ?? "client";
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-semantic-confirmation-"));
   roots.push(root);
@@ -188,9 +189,31 @@ async function semanticGateJourney(options: { direct?: boolean; trusted?: boolea
       projectId, runId, status: "completed", budget: { currency: "CNY", actual: 0 },
       artifacts: [{ kind: "image", preview: { url: "https://example.org/shot.jpg" } }],
     }), readEvents: vi.fn(), readArtifactProjection: vi.fn(), readFull: (projectId: string, id: string) => {
+      if (options.brake === "canvas-run-read-error" && id === "canvas-run-err") {
+        throw new Error("simulated canvas run read EIO");
+      }
       const run = owner.readFull(projectId, id);
       if (!options.brake) return run;
       if (options.brake === "read-error") throw new Error("simulated run read EIO");
+      if (options.brake === "canvas-run-read-error") {
+        const presentations = run.generationPlan?.presentations ?? [];
+        const latest = presentations.at(-1);
+        return latest && run.generationPlan
+          ? {
+              ...run,
+              generationPlan: {
+                ...run.generationPlan,
+                presentations: [
+                  ...presentations.slice(0, -1),
+                  {
+                    ...latest,
+                    handOvers: [{ shotId: "candidate-1", by: "policy" as const, at: "2026-08-23T00:00:00.000Z", canvasRunId: "canvas-run-err" }],
+                  },
+                ],
+              },
+            }
+          : run;
+      }
       if (options.brake === "paused") return { ...run, status: "paused" };
       const shots = [{ shotId: "first" }, { shotId: "added", included: options.brake === "out-of-plan" }];
       const jobs = [1, 2, 3].slice(0, options.brake === "retry-limit" ? 3 : 1).map(attempt => ({
@@ -322,7 +345,25 @@ describe("semantic MCP one-confirmation journey (ACP S1 non-blocking)", () => {
       expect(latestPresentation).toBeDefined();
       expect(latestPresentation?.closed).toBeUndefined();
       expect(latestPresentation?.shotIds).toEqual(["candidate-1"]);
+      expect(projectPendingSpendConfirm(persisted!)).toBeDefined();
     });
+
+  it("fails closed to the spend card when reading a handed-over canvasRunId fails during direct policy evaluation", async () => {
+    const { gate, handOverToCanvas, markPolicyDecisionFailed, operationId, repository } = await semanticGateJourney({
+      direct: true,
+      brake: "canvas-run-read-error",
+    });
+    expect(handOverToCanvas.handOver).not.toHaveBeenCalled();
+    expect(markPolicyDecisionFailed).toHaveBeenCalledTimes(1);
+    expect(gate.result).toMatchObject({
+      structuredContent: {
+        nomiOutcome: { operationId, nextAction: "await_user", canvasLanding: { state: "placed", shotCount: 1 } },
+      },
+    });
+    const persisted = repository.read(projectIdentity.projectId, operationId)!;
+    expect(persisted.generationPlan?.presentations?.at(-1)?.policyDecisionState).toBe("failed");
+    expect(projectPendingSpendConfirm(persisted)).toBeDefined();
+  });
 
   it("opens the spend card immediately with zero provider spend and ignores subsequent project revision bumps", async () => {
     const { gate, operationId, repository, start, provider, runTask, transport } = await semanticGateJourney();

@@ -15,7 +15,7 @@ import { approveGateByPolicy } from './runOwnedGenerationGateAuthority'
 import type { ProjectLeaseV2 } from './projectLease'
 import { isTrustedGenerationHost, leaseFailureCode } from './dispatcherProjectSession'
 import { spendDecisionByPolicy, withHandedOverAttempts } from '../shared/agentCapabilities/directGenerationBrakes'
-import { undecidedShotIds } from '../shared/productionGenerationPresentation'
+import { currentPresentation, undecidedShotIds } from '../shared/productionGenerationPresentation'
 import type { DraftCanvasLanding } from '../shared/agentLane/draftCanvasLanding'
 import { logWarn } from '../logging/logger'
 import type { DispatchContext } from './dispatcher'
@@ -381,7 +381,9 @@ async function dispatchSemanticStub(
       params: leased.params,
       lease: leased.lease,
       origin: ctx.origin,
-      ...(route.capability === 'present' && ctx.approvalPolicy ? { approvalPolicy: ctx.approvalPolicy() } : {}),
+      ...(route.capability === 'present' && isTrustedGenerationHost(ctx) && ctx.handOverToCanvas && ctx.approvalPolicy
+        ? { approvalPolicy: ctx.approvalPolicy() }
+        : {}),
     })
     if (route.capability === 'present' && leased.lease) {
       return finalizePresentedPlan(result, ctx, leased.lease, leased.params)
@@ -457,14 +459,6 @@ async function finalizePresentedPlan(
     ...(canvasLanding ? { canvasLanding } : {}),
     nextAction: 'await_user',
   }
-  // Direct-generation policy uses the exact same owner (spendDecisionByPolicy + canvasHandOver) as the in-app lane,
-  // but never waits for 120s settlement inside an MCP tool call. Untrusted hosts and read errors fail closed to the card.
-  if (!operationId || !isTrustedGenerationHost(ctx) || !ctx.handOverToCanvas) return baseResult
-  let readFailed = false
-  const readRunSafely = (id: string) => {
-    try { return ctx.productionRuns.readFull(lease.projectId, id) }
-    catch { readFailed = true; return undefined }
-  }
   const markFailed = async () => {
     if (!ctx.markPolicyDecisionFailed) return
     try {
@@ -473,6 +467,22 @@ async function finalizePresentedPlan(
       logWarn('production-run', 'direct-generation-brake-marker-failed', { operationId }, error)
     }
   }
+  let readFailed = false
+  const readRunSafely = (id: string) => {
+    try { return ctx.productionRuns.readFull(lease.projectId, id) }
+    catch { readFailed = true; return undefined }
+  }
+  // Direct-generation policy uses the exact same owner (spendDecisionByPolicy + canvasHandOver) as the in-app lane,
+  // but never waits for 120s settlement inside an MCP tool call. Untrusted hosts and read errors fail closed to the card.
+  if (!operationId) return baseResult
+  if (!isTrustedGenerationHost(ctx) || !ctx.handOverToCanvas) {
+    const existing = readRunSafely(operationId)
+    const presentation = currentPresentation(existing?.generationPlan)
+    if (readFailed || (presentation?.policySnapshot?.mode === 'direct' && presentation.policyDecisionState === 'pending')) {
+      await markFailed()
+    }
+    return baseResult
+  }
   const run = readRunSafely(operationId)
   if (readFailed) {
     await markFailed()
@@ -480,6 +490,10 @@ async function finalizePresentedPlan(
   }
   if (!run) return baseResult
   const enrichedRun = withHandedOverAttempts(run, readRunSafely)
+  if (readFailed) {
+    await markFailed()
+    return baseResult
+  }
   const decision = spendDecisionByPolicy(ctx.approvalPolicy?.(), () => enrichedRun)
   if (!decision.decided) {
     if (decision.brake) await markFailed()
