@@ -1,6 +1,7 @@
 import React from 'react'
 import { create } from 'zustand'
 import type { GenerationCanvasNode, GenerationNodeResult } from '../generationCanvas/model/generationCanvasTypes'
+import { clipNodeTimeline, readClipNodeMeta } from '../generationCanvas/nodes/clipNodeModel'
 import { resultUrl } from '../generationCanvas/runner/referenceUrl'
 import { selectStableCanvasNodes } from '../generationCanvas/store/canvasNodeProjection'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
@@ -11,6 +12,11 @@ type SavedLinks = ReadonlyMap<string, string>
 /** 网页链接 → 存好的本机那份。只是主进程答案的影子：存好一条记一笔，离开项目清空，不落盘。导出不看它：文件可能刚被删掉。 */
 export const useSavedLinks = create<{ local: SavedLinks }>(() => ({ local: new Map() }))
 declareStoreLifetime({ store: 'useSavedLinks', fields: { local: 'project' }, releaseProject: () => useSavedLinks.setState({ local: new Map() }) })
+
+/** 项目里有哪几条时间轴，只在这里数：主时间轴，加每个剪辑节点自己那条。 */
+export function projectTimelines(main: TimelineState, nodes: readonly GenerationCanvasNode[]): TimelineState[] {
+  return [main, ...nodes.map((node) => clipNodeTimeline(readClipNodeMeta(node.meta)))]
+}
 
 function readString(value: unknown): string {
   return typeof value === 'string' ? value.trim() : ''

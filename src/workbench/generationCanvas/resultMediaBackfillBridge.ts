@@ -23,9 +23,8 @@ import { useGenerationCanvasStore } from './store/generationCanvasStore'
 import type { GenerationCanvasNode, GenerationNodeResult } from './model/generationCanvasTypes'
 import { isProjectExecutionContextCurrent, subscribeProjectOpened, type ProjectExecutionContext } from '../project/projectCanvasReadSurface'
 import { isRemoteHttpUrl, saveRemoteMedia, subscribeRemoteMediaSaved, type SavedRemoteMedia } from './runner/resultAssetLocalization'
-import { resolveTimelineClipPlaybackUrl, useSavedLinks } from '../timeline/timelinePlaybackUrl'
+import { projectTimelines, resolveTimelineClipPlaybackUrl, useSavedLinks } from '../timeline/timelinePlaybackUrl'
 import { useWorkbenchStore } from '../workbenchStore'
-import { clipNodeTimeline, readClipNodeMeta } from './nodes/clipNodeModel'
 import { computeMediaMetaPatch, readMediaDimensions } from './nodes/nodeSizing'
 import { lastCanvasView, visibleCanvasRect, type CanvasRect } from './store/canvasVisibleArea'
 import { deferredNodeMediaQuietForMs } from './nodes/deferredNodeMediaQueue'
@@ -372,7 +371,7 @@ export function initResultMediaBackfillBridge(deps: PreviewBackfillDeps | null =
     sweep()
     // 时间轴上的片段也挂着链接，来源节点可能早删了：趁打开时一起存，等到导出多半已经过期。
     const { nodes } = useGenerationCanvasStore.getState()
-    const timelines = [useWorkbenchStore.getState().timeline, ...nodes.map((node) => clipNodeTimeline(readClipNodeMeta(node.meta)))]
+    const timelines = projectTimelines(useWorkbenchStore.getState().timeline, nodes)
     for (const clip of timelines.flatMap(({ tracks }) => tracks).flatMap(({ clips }) => clips)) {
       const url = resolveTimelineClipPlaybackUrl(clip, nodes, useSavedLinks.getState().local)
       if (isRemoteHttpUrl(url)) relocalize(url, clip.type, null)
