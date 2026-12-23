@@ -3,7 +3,7 @@
 import { clickOrFail, expect, proveProbe, expectAbsent } from './_assert.mjs'
 import { flattenRequestText } from './agent-runtime-fixture.mjs'
 import { ASSISTANT_MESSAGE, COMPOSER, COMPOSER_INPUT, COMPOSER_SKILL, CREATION_PANEL,
-  QUEUE_ROW, SKILL_POPOVER, recorded, sendCreation, waitForV4TurnIdle, expectComposerText } from './agent-runtime-walk-support.mjs'
+  QUEUE_ROW, agentSlashMenu, recorded, sendCreation, waitForV4TurnIdle, expectComposerText } from './agent-runtime-walk-support.mjs'
 import { readLaneTranscripts } from './agent-lane-observer.mjs'
 
 export async function checkOriginalInputJourney(walk, win, { projectId, projectRoot }) {
@@ -33,8 +33,7 @@ export async function checkOriginalInputJourney(walk, win, { projectId, projectR
   }
   const chooseSkill = async (command) => {
     await clickOrFail(composer.locator(COMPOSER_SKILL), '选择本条消息的技能')
-    const menu = panel.locator(SKILL_POPOVER)
-    await menu.locator('[data-v4-control="skill-search"]').fill(command?.slice('skill:'.length) ?? 'workbench')
+    const menu = await agentSlashMenu(panel, command?.slice('skill:'.length) ?? 'workbench')
     const option = command ? menu.locator(`[data-v4-command="${command}"]`)
       : menu.locator(`[data-v4-command^="skill:"]:not([data-v4-command="${originalSkill}"])`).first()
     const selected = await option.getAttribute('data-v4-command')
