@@ -11,7 +11,7 @@ import os from 'node:os'
 import path from 'node:path'
 import readline from 'node:readline'
 import { fileURLToPath } from 'node:url'
-import { launchNomiApp } from './_launchApp.mjs'
+import { launchNomiApp, syntheticCredentialBackendArgs } from './_launchApp.mjs'
 // Expected names come from source; the real packaged server reads its own asar.
 const { MCP_TOOL_NAMES } = tsxRequire('../../electron/capabilityCore/mcpProtocol.ts', import.meta.url)
 const { MCP_HTTP_DEFAULT_PORT, resolveMcpHttpPort } = tsxRequire('../../electron/capabilityCore/mcpHttpEndpoint.ts', import.meta.url)
@@ -327,7 +327,7 @@ try {
     let upgradeGui = null
     let upgradeLauncher = null
     try {
-      upgradeGui = spawn(executablePath, [`--user-data-dir=${upgradeUserData}`, ...(process.platform === 'darwin' ? ['--use-mock-keychain'] : [])], {
+      upgradeGui = spawn(executablePath, [`--user-data-dir=${upgradeUserData}`, ...syntheticCredentialBackendArgs()], {
         cwd: upgradeHome,
         env: upgradeEnv,
         stdio: 'ignore',
