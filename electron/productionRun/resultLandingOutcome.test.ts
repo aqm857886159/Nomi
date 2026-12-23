@@ -67,7 +67,7 @@ describe("A6 与真实生产者：落地门下面的各种失败都挂得上正�
     ["A6 写盘失败（无码 EACCES）", async () => diskWriteFailed(), "retrieval-download"],
     ["字节解码失败", async () => decodeFailed(), "output-unreadable"],
     ["结果下载 403", download403, "retrieval-download"],
-    ["类型不符", async () => kindMismatch(), "retrieval-download"],
+    ["产物类型与任务不符", async () => kindMismatch(), "retrieval-download"],
   ] as const)("%s → 第一个码 %s，结局 result_landing_failed；被别的代码当 cause 再包几层就不算（X12）", async (_label, failure, expected) => {
     const landed = await throughLandingGate(await failure());
     expect(matchNomiErrorCode(landed.message)).toBe(expected);

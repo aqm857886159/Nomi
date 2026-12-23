@@ -1,5 +1,6 @@
 // 各传输共用 SDK Server，协议与通知合并由 SDK 负责（docs/plan/2026-10-05-mcp-official-sdk.md）。
 // 低层处理器保留动态目录、按语言生成的标题、校验前参数容忍和 tools/call 唯一付费审批入口。
+import { desktopT } from '../desktopStrings'
 import {
   InMemoryTransport, ProtocolError, ProtocolErrorCode, Server,
   type CallToolResult, type JSONRPCMessage, type JSONRPCRequest, type Result,
@@ -287,13 +288,12 @@ export function createNomiMcpServer(host: Required<McpHost>) {
   async function callTool(params: { name: string; arguments?: unknown; _meta?: unknown }, ctx: ServerContext): Promise<CallToolResult> {
     const tool = MCP_TOOL_RESOLVER.resolve(params.name)
     if (!tool) {
-      const en = locale() === 'en'
       if (params.name === 'nomi_timeline_read') {
-        const hint = en ? 'Use `nomi_read` with target="timeline"' : '改用 `nomi_read`，target=timeline'
+        const hint = desktopT('mcp.timelineReadHint', {}, locale())
         throw new ProtocolError(ProtocolErrorCode.InvalidParams, `${params.name}: ${hint}`, { nextAction: hint })
       }
       throw new ProtocolError(ProtocolErrorCode.InvalidParams, `未知工具: ${toolField(params.name) || '?'}`, {
-        nextAction: en ? 'Check tools/list for a supported name.' : '请先用 tools/list 查询可用工具。',
+        nextAction: desktopT('mcp.checkTools', {}, locale()),
       })
     }
     const rawArgs = params.arguments

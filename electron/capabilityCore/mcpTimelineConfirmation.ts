@@ -1,3 +1,4 @@
+import { desktopT } from '../desktopStrings'
 import { localConfirmationRefusal, type ElicitationClient } from './mcpElicitation'
 import type { ResultLocale } from './mcpToolResults'
 
@@ -16,9 +17,7 @@ import type { ResultLocale } from './mcpToolResults'
 // production. The lesson repeats: "the client supports it" and "our side can reach it" are two separate
 // facts and both have to be checked.)
 //
-// Copy is authored here rather than through desktopT for the capabilityCore reason (cf.
-// mcpCredentialElicitation.ts): electron/i18n.ts value-imports `electron`, which the bare-Node MCP
-// launcher's import closure forbids.
+// Import desktopStrings directly so the bare Node launcher never loads Electron.
 
 type TimelineConfirmationDependencies = {
   elicitBooleanConfirm: ElicitationClient['booleanConfirm']
@@ -34,29 +33,13 @@ function timelineWriteOperation(built: Record<string, unknown>): 'apply' | 'undo
 }
 
 const COPY = {
-  ask: (operation: 'apply' | 'undo', locale: ResultLocale) => locale === 'en'
-    ? {
-      message: operation === 'apply' ? 'Apply the previewed timeline change to this project?' : 'Undo the last timeline change?',
-      title: operation === 'apply' ? 'Confirm timeline change' : 'Confirm undo',
-      description: 'This costs no quota. Declining or timing out leaves the timeline unchanged.',
-    }
-    : operation === 'apply'
-    ? {
-      message: '把这次时间轴改动应用到当前项目？改完可以撤销，不花额度。',
-      title: '确认改时间轴',
-      description: '批准后应用刚才预览的改动。拒绝或超时会保留原时间轴。',
-    }
-    : {
-      message: '撤销上一次时间轴改动？',
-      title: '确认撤销时间轴改动',
-      description: '批准后撤销上次改动。拒绝或超时会保留原时间轴。',
-    },
-  unsupported: (locale: ResultLocale) => locale === 'en'
-    ? 'Not applied: your AI client cannot ask you to confirm, and Nomi will not change the timeline without a human approval. Open Nomi and apply the previewed edit there, or use a client that supports MCP elicitation.'
-    : '未生效：你的 AI 客户端没法向你征求确认，Nomi 不会在没有真人批准的情况下改时间轴。请回 Nomi 里应用刚才预览的改动，或换一个支持 MCP elicitation 的客户端。',
-  denied: (locale: ResultLocale) => locale === 'en'
-    ? 'Not applied: the timeline change was not approved.'
-    : '未生效：这次时间轴修改没有获得批准。',
+  ask: (operation: 'apply' | 'undo', locale: ResultLocale) => ({
+    message: desktopT(`timeline.${operation}.message`, {}, locale),
+    title: desktopT(`timeline.${operation}.title`, {}, locale),
+    description: desktopT(`timeline.${operation}.description`, {}, locale),
+  }),
+  unsupported: (locale: ResultLocale) => desktopT('timeline.unsupported', {}, locale),
+  denied: (locale: ResultLocale) => desktopT('timeline.denied', {}, locale),
 }
 
 /**
