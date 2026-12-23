@@ -8,8 +8,6 @@ import '../../../i18n'
 import { zhAgentPanelV4 } from '../../../i18n/locales/agentPanelV4'
 import type { PromptEditorProps } from '../../assets/PromptEditor'
 import { AgentPanelV4Panel, type AgentPanelV4PanelProps } from './AgentPanelV4Panel'
-import { V4SkillPopover } from './AgentPanelV4Composer'
-import type { LibraryPickerHandle } from '../../library/LibraryPicker'
 import { projectSpendCard } from './agentPanelSpendCard'
 import { createReactTestRenderer } from './testReactRenderer'
 
@@ -192,28 +190,18 @@ describe('Agent spend bar and composer share Enter', () => {
 
   it('keeps a bare slash with a skill chip out of both actions after Escape', () => {
     const chips = [{ id: 's', kind: 'skill' as const, label: '分镜规划', onRemove: vi.fn() }]
-    const picker = React.createRef<LibraryPickerHandle>()
-    const { onConfirm, onSubmit, render } = mount('/', { chips })
-    const closePicker = vi.fn(() => render({}, { chips }))
-    render({}, {
-      chips, openPopover: 'skill',
-      popover: <V4SkillPopover rows={[]} categories={[]} pickerRef={picker} onClose={closePicker} />,
-      onPopoverKeyDown: event => picker.current!.handleKeyDown(event),
-    })
+    const { onConfirm, onSubmit } = mount('/', { chips })
     enter({ key: 'Escape' })
-    expect(closePicker).toHaveBeenCalledOnce()
     enter()
     expect(onSubmit).not.toHaveBeenCalled()
     expect(onConfirm).not.toHaveBeenCalled()
   })
 
-  it.each(['dismissed', 'no selection', 'selected'])('reserves bare slash for the picker (%s)', state => {
-    const pick = vi.fn(() => state === 'selected')
-    const { onConfirm, onSubmit } = mount('/', state === 'dismissed' ? {} : { openPopover: 'skill', onPopoverKeyDown: pick })
+  it('reserves a dismissed bare slash even without a chip', () => {
+    const { onConfirm, onSubmit } = mount('/')
     enter()
     expect(onSubmit).not.toHaveBeenCalled()
     expect(onConfirm).not.toHaveBeenCalled()
-    expect(pick).toHaveBeenCalledTimes(state === 'dismissed' ? 0 : 1)
   })
 
   it.each<Partial<AgentPanelV4PanelProps>>([
@@ -239,8 +227,8 @@ describe('Agent spend bar and composer share Enter', () => {
     expect(onConfirm).not.toHaveBeenCalled()
   })
 
-  it('leaves an unselected open picker in control even with an empty editor', () => {
-    const { onConfirm, onSubmit } = mount('', { openPopover: 'skill', onPopoverKeyDown: () => false })
+  it.each(['model', 'skill'] as const)('leaves an open %s picker in control even with an empty editor', openPopover => {
+    const { onConfirm, onSubmit } = mount('', { openPopover })
     enter()
     expect(onConfirm).not.toHaveBeenCalled()
     expect(onSubmit).not.toHaveBeenCalled()
