@@ -6,13 +6,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createReactTestRenderer } from '../../ai/v4/testReactRenderer'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import {
-  CanvasChromeOcclusionProvider,
+  CanvasChromeOcclusionScope,
   clipPathForHoles,
-  createCanvasChromeOcclusionController,
   createFrameCoalescer,
   occludedHoles,
   reportComposerRect,
   useCanvasChromeOcclusion,
+  useCanvasChromeOcclusionController,
   useComposerOcclusionReport,
 } from './useCanvasChromeOcclusion'
 
@@ -193,8 +193,9 @@ describe('useCanvasChromeOcclusion · 框架生命周期与零手势重排守卫
       selectedNodeIds: ['n1'],
     })
 
-    const controller = createCanvasChromeOcclusionController()
+    let controller!: CanvasChromeOcclusionController
     function Harness() {
+      controller = useCanvasChromeOcclusionController()!
       const ref = React.useRef<HTMLElement | null>(dockEl)
       useCanvasChromeOcclusion(ref)
       return null
@@ -203,10 +204,7 @@ describe('useCanvasChromeOcclusion · 框架生命周期与零手势重排守卫
     const renderer = createReactTestRenderer()
     try {
       renderer.render(
-        React.createElement(
-          CanvasChromeOcclusionProvider,
-          { controller, children: React.createElement(Harness) },
-        ),
+        React.createElement(CanvasChromeOcclusionScope, null, React.createElement(Harness)),
       )
       renderer.flushPassiveEffects()
       flushRaf()
