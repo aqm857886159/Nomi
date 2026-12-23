@@ -293,7 +293,7 @@ try {
         { kind: 'clip-framing', clipId: 'clip-b', framing },
         { kind: 'text', action: 'add', id: 'title-new', text: '归来', style: 'title', startFrame: 165, endFrame: 195, position },
         { kind: 'text', action: 'edit', clipId: 'title-new', scale: 1.5, fontFamily: 'kaiti' },
-        { kind: 'text', action: 'remove', clipId: 'caption-2' },
+        { kind: 'remove', clipIds: ['caption-2'] },
       ],
     },
     doneText: 'WALK_VISUAL_DONE',
@@ -304,7 +304,7 @@ try {
     planLine('framing', { clip: '推门近景', changes: copy('timelinePreview.cover') }),
     planLine('textAdd', { text: '归来', time: '0:06.00', style: copy('timelineEditor.agentPlan.textStyle_title') }),
     planLine('textEdit', { clip: '归来', changes: [planLine('scale', { scale: '150%' }), copy('timelinePreview.textStyle.fonts.kaiti')].join(' · ') }),
-    planLine('textRemove', { clip: '旧字幕' }),
+    planLine('remove', { clips: planLine('named', { clip: '旧字幕' }) }),
   ]) {
     await expect(agent, '聊天回执要逐条列出改了哪里').toContainText(part)
   }

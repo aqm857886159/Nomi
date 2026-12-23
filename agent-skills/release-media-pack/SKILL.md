@@ -13,6 +13,8 @@ metadata:
       - draft_shots
       - arrange_canvas
       - generate
+      - read_timeline
+      - edit_timeline
     required-providers:
       - text
       - image
