@@ -10,6 +10,7 @@ import { readTimelineSurface } from './timelineFilm'
 
 const filmSheet = vi.fn<(request: FilmSheetRequest) => Promise<FilmSheetReply>>()
 const cancelFilmSheet = vi.fn(async () => undefined)
+const written: string[] = []
 
 const draw = async ({ cells }: FilmSheetRequest): Promise<FilmSheetReply> => ({
   findings: [{ clipId: 'v', startFrame: 0, endFrame: 90, verdict: 'usable' }],
@@ -32,8 +33,9 @@ describe('看成片：渲染层备料', () => {
   beforeEach(() => {
     filmSheet.mockReset().mockImplementation(draw)
     cancelFilmSheet.mockClear()
+    written.length = 0
     vi.stubGlobal('nomiDesktop', { exports: { filmSheet, cancelFilmSheet } })
-    const context = new Proxy({}, { get: (_target, key) => key === 'measureText' ? (text: string) => ({ width: text.length * 10 }) : () => undefined, set: () => true })
+    const context = new Proxy({}, { get: (_target, key) => key === 'measureText' ? (text: string) => ({ width: text.length * 10 }) : (text: string) => { if (key === 'fillText') written.push(text) }, set: () => true })
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context as never)
     vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((done) => done(new Blob(['png'], { type: 'image/png' })))
     useGenerationCanvasStore.setState({ nodes: [{
@@ -51,6 +53,17 @@ describe('看成片：渲染层备料', () => {
     expect(filmSheetRequestSchema.safeParse(request).success).toBe(true)
     expect(request.cells.length).toBeGreaterThanOrEqual(6)
     expect(request.cells).toEqual(expect.arrayContaining([{ frame: 59, clipId: 'a' }, { frame: 89, clipId: 'v' }]))
+  })
+
+  it('创作者问的是第几秒：每格帧号后面、每行结果里都写着几分几秒，不让模型自己换算', async () => {
+    useWorkbenchStore.setState({ timeline: film([['b', 0, 288], ['c', 312, 1800]], [], 24) })
+    filmSheet.mockImplementationOnce(async (request) => ({ ...await draw(request), findings: [{ startFrame: 288, endFrame: 312, verdict: 'broken', why: 'no picture for 1.0s' }] }))
+    const { findings } = await read({ startFrame: 276, endFrame: 324 }) as { findings: unknown }
+    expect(findings).toEqual([{ startFrame: 288, endFrame: 312, time: '0:12.0-0:13.0', verdict: 'broken', why: 'no picture for 1.0s' }])
+    expect(written).toEqual(expect.arrayContaining(['frame 287 · 0:12.0', 'frame 299 · 0:12.5']))
+    expect(written).toHaveLength(asked().cells.length)
+    await read({ startFrame: 1700, endFrame: 1800 })
+    expect(written.at(-1)).toBe('frame 1799 · 1:15.0')
   })
 
   it('还没量完的那句话原样交给 Agent；量完了就没有这一项', async () => {

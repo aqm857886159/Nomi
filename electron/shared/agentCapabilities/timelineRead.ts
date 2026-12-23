@@ -84,7 +84,8 @@ const previewFacts = {
   endFrame: nonNegativeFrameSchema,
   /** 这一截里量过几条字幕的位置；出画的在 `findings` 里。 */
   captionsChecked: nonNegativeFrameSchema,
-  findings: z.array(filmFindingSchema),
+  /** `time` 是同一截的几分几秒：创作者问的、听的都是第几秒，不让模型自己换算。 */
+  findings: z.array(filmFindingSchema.extend({ time: z.string().min(1) }).strict()),
   findingsOmitted: nonNegativeFrameSchema,
   unfinished: z.string().min(1).optional(),
 };

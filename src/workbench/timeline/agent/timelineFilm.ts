@@ -10,6 +10,7 @@ import { SurfacePortWireError } from '../../../../electron/shared/surfacePortBin
 import { blobToDataUrl } from '../../../lib/removeBackground'
 import { buildRenderManifestRequest } from '../../export/renderManifest'
 import { drawTextOverlay } from '../../export/textOverlayPng'
+import { frameTimecode } from '../../generationCanvas/nodes/frameTimecode'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { selectCompositionAspectRatio, selectCompositionResolution } from '../composition'
@@ -42,12 +43,12 @@ function canvasOf(width: number, height: number) {
   return { canvas, context }
 }
 
-function drawLabels(frame: { width: number; height: number }, cells: readonly FilmCell[]): HTMLCanvasElement {
-  const { at, cellHeight, width, height } = filmSheetLayout(frame, cells.length)
+function drawLabels(profile: { width: number; height: number; fps: number }, cells: readonly FilmCell[]): HTMLCanvasElement {
+  const { at, cellHeight, width, height } = filmSheetLayout(profile, cells.length)
   const { canvas, context } = canvasOf(width, height)
   context.font = '16px sans-serif'
   context.textBaseline = 'middle'
-  cells.forEach((cell, index) => context.fillText(`frame ${cell.frame}`, at(index).left + 2, at(index).top + cellHeight + FILM_LABEL_HEIGHT / 2))
+  cells.forEach((cell, index) => context.fillText(`frame ${cell.frame} · ${frameTimecode(cell.frame / profile.fps)}`, at(index).left + 2, at(index).top + cellHeight + FILM_LABEL_HEIGHT / 2))
   return canvas
 }
 
@@ -67,10 +68,14 @@ export async function readTimelineSurface({ input, projectId, signal }: {
   const endFrame = Math.min(to, durationFrames)
   const startFrame = from < endFrame ? from : Math.max(0, endFrame - (to - from))
   const range = { startFrame, endFrame }
-  const answer = ({ findings, ...seen }: FilmSheetReply, captionsChecked: number) => previewResultSchema.parse({
-    operation: input.operation, projectId, revision, aspectRatio, fps: timeline.fps, ...range,
-    captionsChecked, ...boundFindings(findings), ...seen,
-  })
+  const answer = ({ findings: all, ...seen }: FilmSheetReply, captionsChecked: number) => {
+    const { findings, findingsOmitted } = boundFindings(all)
+    const at = (frame: number) => frameTimecode(frame / timeline.fps)
+    return previewResultSchema.parse({
+      operation: input.operation, projectId, revision, aspectRatio, fps: timeline.fps, ...range, captionsChecked,
+      findings: findings.map((row) => ({ ...row, time: `${at(row.startFrame)}-${at(row.endFrame)}` })), findingsOmitted, ...seen,
+    })
+  }
   if (!durationFrames) return answer({ findings: [], picture: noPicture('The timeline is empty: put clips on it first.') }, 0)
   const desktop = getDesktopBridge()?.exports
   if (!desktop) throw new SurfacePortWireError('surface_port_unavailable')
