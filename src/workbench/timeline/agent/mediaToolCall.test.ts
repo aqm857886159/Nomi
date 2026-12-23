@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import { MODEL_TOOL_READ_TIMEOUT_MS_VALUE } from '../../../../electron/shared/agentCapabilities/verbDeclaration'
 import type { DesktopAssetDto } from '../../../desktop/bridge'
+import { useWorkbenchStore } from '../../workbenchStore'
 import { loadTimeline } from '../kernel/timelineSavedForm'
+import { useSavedLinks } from '../timelinePlaybackUrl'
 import { applyMediaToolCall, WAVEFORM_READ_TIMEOUT_MS, type MediaToolRuntime } from './mediaToolCall'
 
 const videoAsset: DesktopAssetDto = {
@@ -99,6 +101,24 @@ describe('project-scoped media Agent tools', () => {
       usages: [{ clipId: 'clip-video', trackId: 'videoTrack', sourceWindow: { startFrame: 20, endFrame: 80 } }],
       semanticInspection: 'not_performed',
     })
+  })
+
+  it('片段上写的还是网页链接，放的是存下来的这份：答得出用在哪（真运行时，不注入）', async () => {
+    const webUrl = 'https://cdn.test/interview.mp4'
+    const { timeline } = loadTimeline({ tracks: [{ id: 'videoTrack', type: 'video', clips: [{
+      id: 'clip-web', type: 'video', sourceNodeId: 'gone', label: 'Interview', startFrame: 0, endFrame: 60, frameCount: 60,
+      offsetStartFrame: 0, offsetEndFrame: 0, url: webUrl,
+    }] }] })
+    useWorkbenchStore.getState().setTimeline(timeline)
+    useSavedLinks.setState({ local: new Map([[webUrl, { url: String(videoAsset.data.url) }]]) })
+    vi.stubGlobal('window', { nomiDesktop: { assets: { list: async () => ({ items: [videoAsset], cursor: null }) } } })
+    try {
+      expect(await applyMediaToolCall('inspect_source_range', { assetId: videoAsset.id, projectId: 'project-1', startFrame: 0, endFrame: 30 }))
+        .toMatchObject({ totalUsageCount: 1, usages: [{ clipId: 'clip-web' }] })
+    } finally {
+      useSavedLinks.setState({ local: new Map() })
+      vi.unstubAllGlobals()
+    }
   })
 
   it('returns bounded real waveform values through the decoder runtime', async () => {

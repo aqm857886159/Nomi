@@ -178,7 +178,7 @@ describe('saveRemoteMedia — 正在下的并进同一次，存成了哪个文�
     await saveRemoteMedia(request)
     await saveRemoteMedia(request)
     expect(listener).toHaveBeenCalledTimes(2)
-    expect(listener).toHaveBeenLastCalledWith({ projectId: 'proj-1', sourceUrl: request.url, asset: saved.asset })
+    expect(listener).toHaveBeenLastCalledWith({ projectId: 'proj-1', sourceUrl: request.url, kind: request.expectedKind, asset: saved.asset })
     unsubscribe()
     await saveRemoteMedia(request)
     expect(listener).toHaveBeenCalledTimes(2)

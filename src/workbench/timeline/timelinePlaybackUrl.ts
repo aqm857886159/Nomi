@@ -1,5 +1,6 @@
 import React from 'react'
 import { create } from 'zustand'
+import type { CanvasPreviewFields } from '../../../electron/shared/canvas/canvasMediaPreview'
 import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
 import { clipNodeTimeline, readClipNodeMeta } from '../generationCanvas/nodes/clipNodeModel'
 import { resultUrl } from '../generationCanvas/runner/referenceUrl'
@@ -9,8 +10,9 @@ import { declareStoreLifetime } from '../project/storeLifetime'
 import { clipSourceNode, clipTake } from './clipSource'
 import type { TimelineClip, TimelineState } from './timelineTypes'
 
-type SavedLinks = ReadonlyMap<string, string>
-/** 网页链接 → 存好的本机那份。只是主进程答案的影子：存好一条记一笔，离开项目清空，不落盘。导出不看它：文件可能刚被删掉。 */
+type SavedMedia = CanvasPreviewFields & { url: string }
+export type SavedLinks = ReadonlyMap<string, SavedMedia>
+/** 网页链接 → 存好的本机那份（地址、小图、时长）。只是主进程答案的影子：存好一条记一笔，离开项目清空，不落盘。导出不看它：文件可能刚被删掉。 */
 export const useSavedLinks = create<{ local: SavedLinks }>(() => ({ local: new Map() }))
 declareStoreLifetime({ store: 'useSavedLinks', fields: { local: 'project' }, releaseProject: () => useSavedLinks.setState({ local: new Map() }) })
 
@@ -20,17 +22,19 @@ export function projectTimelines(main: TimelineState, nodes: readonly Generation
 }
 
 /** 片段用的那一版搬了家就跟过去；说不出是哪一版，只有没地址的片段才用节点当前产物。 */
-function sourceUrl(clip: TimelineClip, nodes: readonly GenerationCanvasNode[]): string {
+function sourceMedia(clip: TimelineClip, nodes: readonly GenerationCanvasNode[]): SavedMedia {
   const clipUrl = clip.url?.trim() ?? ''
   const node = clipSourceNode(clip, nodes)
-  if (!node) return clipUrl
-  return resultUrl(clipUrl ? clipTake(clip, node) : node.result) || clipUrl
+  const take = node && (clipUrl ? clipTake(clip, node) : node.result)
+  const url = resultUrl(take)
+  return url ? { url, thumbnailUrl: take?.thumbnailUrl } : { url: clipUrl, thumbnailUrl: clip.thumbnailUrl }
 }
 
-/** 这一段放什么地址，只从这里出。 */
-export function resolveTimelineClipPlaybackUrl(clip: TimelineClip, nodes: readonly GenerationCanvasNode[], saved: SavedLinks): string {
-  const url = sourceUrl(clip, nodes)
-  return saved.get(url) ?? url
+/** 这一段放哪份文件，只从这里出。小图跟着文件一起换：旧小图多半是网页封面，和旧地址一起过期。没搬家就是原来那段。 */
+export function playableClip(clip: TimelineClip, nodes: readonly GenerationCanvasNode[], saved: SavedLinks): TimelineClip {
+  const source = sourceMedia(clip, nodes)
+  const { url, thumbnailUrl } = saved.get(source.url) ?? source
+  return !url || url === clip.url ? clip : { ...clip, url, thumbnailUrl }
 }
 
 export function resolveTimelinePlaybackUrls(timeline: TimelineState, nodes: readonly GenerationCanvasNode[], saved: SavedLinks): TimelineState {
@@ -38,11 +42,9 @@ export function resolveTimelinePlaybackUrls(timeline: TimelineState, nodes: read
   const tracks = timeline.tracks.map((track) => {
     let trackChanged = false
     const clips = track.clips.map((clip) => {
-      const nextUrl = resolveTimelineClipPlaybackUrl(clip, nodes, saved)
-      if (!nextUrl || nextUrl === clip.url) return clip
-      trackChanged = true
-      changed = true
-      return { ...clip, url: nextUrl }
+      const next = playableClip(clip, nodes, saved)
+      if (next !== clip) trackChanged = changed = true
+      return next
     })
     return trackChanged ? { ...track, clips } : track
   })

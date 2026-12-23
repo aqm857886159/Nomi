@@ -110,7 +110,9 @@ export async function executeExportWriteTarget(request: Readonly<{
     if (!committed) throw new SurfacePortWireError('capability_receipt_unresolved')
     return result
   } catch (error) {
-    if (!effectStarted) await receipts.abort(request.receiptProposalId).catch(() => undefined)
+    // 点了停、任务也没留下（applyExportToolCall 只在这时抛 AbortError）：等于没开始，收据作废，再叫一次就能导。
+    const nothingLeft = !effectStarted || (error instanceof DOMException && error.name === 'AbortError')
+    if (nothingLeft) await receipts.abort(request.receiptProposalId).catch(() => undefined)
     throw error
   }
 }

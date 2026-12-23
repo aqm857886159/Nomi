@@ -144,7 +144,7 @@ describe('工具回执从真实审批结论派生', () => {
 
   it('导出被拒：回执不许说正在导出，也不给任务号', async () => {
     const args = { expectedRevision: 'r-1' }
-    for (const code of ['cannot_export', 'media_unavailable', 'stale_revision']) {
+    for (const code of ['cannot_export', 'media_unavailable', 'media_saving', 'stale_revision']) {
       const refused = await runVerb('export_video', { operation: 'export_timeline', accepted: false, code, currentRevision: 'r-1' }, 'granted-once', args)
       expect(refused.nextAction).toMatchObject({ kind: 'none', userSees: expect.stringMatching(/^The export did not start/) })
     }

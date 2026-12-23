@@ -204,6 +204,11 @@ export async function applyExportToolCall(
       if (isExportCancelledError(error)) return { ...refused, code: 'media_saving', message: i18n.t('runtime.export.media.stillSaving') }
       throw error
     }
+    if (signal?.aborted) {
+      // 任务刚开就点了停：任务一起停掉，不留半个文件。
+      await runtime.cancelJob(started.jobId)
+      signal.throwIfAborted()
+    }
     return {
       operation: toolName,
       accepted: true,

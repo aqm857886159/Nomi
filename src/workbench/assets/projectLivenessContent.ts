@@ -13,7 +13,8 @@ import type { GenerationCanvasNode } from '../generationCanvas/model/generationC
 import { useWorkbenchStore } from '../workbenchStore'
 import { PROJECT_SESSION_FIELD_ROLES, readCurrentWorkbenchProjectContent, type ProjectSessionFieldRole } from '../project/workbenchProjectContent'
 import type { WorkbenchProjectPayload } from '../project/projectRecordSchema'
-import { projectTimelines, resolveTimelinePlaybackUrls, useSavedLinks } from '../timeline/timelinePlaybackUrl'
+import { loadTimeline } from '../timeline/kernel/timelineSavedForm'
+import { projectTimelines, resolveTimelinePlaybackUrls, useSavedLinks, type SavedLinks } from '../timeline/timelinePlaybackUrl'
 
 /**
  * 不在渲染层 store 里、刻意不算「活引用」的三份持久数据（2026-11-17 协调裁定）。普查测试钉住它们装引用的形状：
@@ -44,21 +45,25 @@ function recoveredAgentDrafts(): unknown {
   return useWorkbenchStore.getState().projectAgentRecoveredDrafts
 }
 
-/** 此刻已加载项目的完整内容；画布没载入、载入的不是这个项目、装配出错 → null（判定当「有人用」）。 */
-export function readLoadedProjectLivenessContent(projectId: string, moment: ProjectSessionMoment): ProjectLivenessContent | null {
+/**
+ * 此刻已加载项目的完整内容；画布没载入、载入的不是这个项目、装配出错 → null（判定当「有人用」）。
+ * saved：窗口已经认回来的之外，再加这几条「网页链接 → 存下来的那份」（刚打开的几秒窗口还没认完）。
+ */
+export function readLoadedProjectLivenessContent(projectId: string, moment: ProjectSessionMoment, saved?: SavedLinks): ProjectLivenessContent | null {
   const canvas = useGenerationCanvasStore.getState()
   if (!canvas.isReady || !projectId || canvas.projectId !== projectId) return null
   try {
     const { generationCanvas, ...content } = readCurrentWorkbenchProjectContent()
     const { nodes, ...canvasRest } = generationCanvas
     const workbench = useWorkbenchStore.getState()
+    const links: SavedLinks = new Map([...useSavedLinks.getState().local, ...saved ?? []])
     const pending = (role: ProjectSessionFieldRole) => role === 'pending' || (moment === 'alive' && role === 'session-undo')
     return {
       nodes,
       rest: {
         content: { ...content, generationCanvas: canvasRest },
         // 片段上写的可能还是网页链接，正在放的却是存下来的那份：放着的就算有人用。
-        playing: projectTimelines(workbench.timeline, nodes).map((one) => resolveTimelinePlaybackUrls(one, nodes, useSavedLinks.getState().local)),
+        playing: projectTimelines(workbench.timeline, nodes).map((one) => resolveTimelinePlaybackUrls(one, nodes, links)),
         workbenchSession: pickRoles('useWorkbenchStore', workbench, pending),
         canvasSession: pickRoles('useGenerationCanvasStore', canvas, pending),
         recoveredAgentDrafts: recoveredAgentDrafts(),
@@ -70,9 +75,10 @@ export function readLoadedProjectLivenessContent(projectId: string, moment: Proj
   }
 }
 
-/** 关闭的项目：读盘得到的整份内容（去掉待删清单本身）+ 窗口里挂着的这个项目的未发草稿。 */
-export function closedProjectLivenessContent(payload: WorkbenchProjectPayload): ProjectLivenessContent {
+/** 关闭的项目：读盘得到的整份内容（去掉待删清单本身）+ 窗口里挂着的这个项目的未发草稿。写着网页链接的片段，用的是它存下来的那份。 */
+export function closedProjectLivenessContent(payload: WorkbenchProjectPayload, saved: SavedLinks): ProjectLivenessContent {
   const { generationCanvas, pendingAssetDeletions: _toDelete, ...content } = payload
   const { nodes, ...canvasRest } = generationCanvas
-  return { nodes, rest: { content: { ...content, generationCanvas: canvasRest }, recoveredAgentDrafts: recoveredAgentDrafts() } }
+  const playing = projectTimelines(loadTimeline(content.timeline).timeline, nodes).map((one) => resolveTimelinePlaybackUrls(one, nodes, saved))
+  return { nodes, rest: { content: { ...content, generationCanvas: canvasRest }, playing, recoveredAgentDrafts: recoveredAgentDrafts() } }
 }
