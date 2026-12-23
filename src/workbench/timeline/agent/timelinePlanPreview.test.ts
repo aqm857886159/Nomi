@@ -127,6 +127,9 @@ describe('timeline edit highlight', () => {
   })
 })
 
+const words = { ...zhTimelineEditor.agentPlan } as Record<string, string>
+const zh = (key: string, values: Record<string, unknown> = {}) => (words[key.split('.').at(-1)!] ?? key).replace(/\{\{(\w+)\}\}/g, (_match, name: string) => String(values[name]))
+
 describe('timeline plan summary', () => {
   // The card must never show raw operation JSON, so the assertion here is that
   // every line resolves a key and carries the user-facing unit, not frames.
@@ -169,10 +172,20 @@ describe('timeline plan summary', () => {
     ['想挪的地方有人占着：说停在哪、谁占着', [{ kind: 'move', clipId: 'clip-b', startFrame: 45 }], ['「推门」停在 0:02.00 到 0:04.00，要的是 0:01.50 到 0:03.50：「开场」在那里']],
     ['裁短并合拢：说清后面跟着动了几段', [{ kind: 'trim', clipId: 'clip-a', edge: 'right', deltaFrame: -30, ripple: true }], ['「开场」结尾收紧 1.00 秒，后面往前合拢', '顺带挪了 1 段 · 1 条字幕跟着挪']],
     ['一条字幕一次改几样，只成一句', [{ kind: 'text', action: 'edit', clipId: 'caption-2', text: '回来了', style: 'title', endFrame: 120 }], ['字幕「旧字幕」：改成「回来了」 · 标题体 · 0:02.00 到 0:04.00']],
-    ['删镜头带走字幕：字幕写的什么也说出来', [{ kind: 'remove', clipId: 'clip-b', ripple: true }], ['删掉「推门」，后面往前合拢', '跟着删了 1 条字幕：「旧字幕」']],
+    ['删镜头带走字幕：字幕写的什么也说出来', [{ kind: 'remove', clipId: 'clip-b', ripple: true }], ['删掉「推门」，后面往前合拢', '跟着删掉「旧字幕」']],
   ])('%s', (_name, operations, said) => {
-    const words = { ...zhTimelineEditor.agentPlan } as Record<string, string>
-    const zh = (key: string, values: Record<string, unknown> = {}) => (words[key.split('.').at(-1)!] ?? key).replace(/\{\{(\w+)\}\}/g, (_match, name: string) => String(values[name]))
     expect(timelinePlanLines(operations, timeline(), zh)).toEqual(said)
+  })
+
+  it('跟着镜头删掉的图、配音、字幕：高亮标了哪几处，那一行就写哪几样；先改过字幕再删也写', () => {
+    const before = timeline()
+    before.tracks[0].clips = [{ ...clip('pic', '门牌图', 70, 110), type: 'image' }]
+    before.tracks[2].clips = [{ ...clip('voice', '推门配音', 60, 110), type: 'audio' }]
+    const operations: ResolvedOperation[] = [{ kind: 'text', action: 'edit', clipId: 'caption-2', text: '新字幕' }, { kind: 'remove', clipId: 'clip-b', ripple: true }]
+    const marked = bandsAfter(operations, before).filter((band) => band.kind === 'removed').map((band) => band.clipId)
+    expect(marked.sort()).toEqual(['caption-2', 'clip-b', 'pic', 'voice'])
+    const along = timelinePlanLines(operations, before, zh).at(-1)!
+    for (const name of [zh('removedAlong', { clips: '' }), '「门牌图」', '「推门配音」', '「旧字幕」']) expect(along).toContain(name)
+    expect(along).not.toContain('「推门」')
   })
 })

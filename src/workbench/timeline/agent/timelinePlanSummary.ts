@@ -4,7 +4,7 @@ import type { TimelineState } from '../timelineTypes'
 import type { Span } from '../kernel/timelineGeometry'
 import type { ResolvedOperation } from './resolveTimelinePlan'
 import { editTimeline } from '../kernel/timelineKernel'
-import { askedAndLanded, timelineChanges, trimGot, type Miss } from './timelineReceipt'
+import { askedAndLanded, removedItems, timelineChanges, trimGot, type Miss } from './timelineReceipt'
 import { timelineSeconds, timelineTimecodePrecise } from '../timelineTimecode'
 
 export type PlanTranslate = (key: string, values?: Record<string, unknown>) => string
@@ -80,15 +80,19 @@ function textSentence(
   }
 }
 
-/** 没点名、却跟着动了的：挪了几段、几条字幕，删了哪几句。 */
-function alongSentence(operations: readonly ResolvedOperation[], timeline: TimelineState, preview: TimelineState, t: PlanTranslate): string {
+/** 没点名、却跟着动了的：一行写删了哪几样，一行写挪了几段、几条字幕。 */
+function alongLines(operations: readonly ResolvedOperation[], timeline: TimelineState, preview: TimelineState, clip: (id: string) => string, t: PlanTranslate): string[] {
   const key = (suffix: string): string => `timelineEditor.agentPlan.${suffix}`
-  const { pushed, captionsMoved, captionsRemoved } = timelineChanges(timeline, preview, operations)
-  return [
+  const { pushed, captionsMoved } = timelineChanges(timeline, preview, operations)
+  const removed = removedItems(timeline, preview, operations).filter(({ named }) => !named)
+  const moved = [
     ...(pushed.length > 0 ? [t(key('pushed'), { count: pushed.length })] : []),
     ...(captionsMoved.length > 0 ? [t(key('captionsMoved'), { count: captionsMoved.length })] : []),
-    ...(captionsRemoved.length > 0 ? [t(key('captionsRemoved'), { count: captionsRemoved.length, texts: captionsRemoved.map(({ text }) => t(key('named'), { clip: text })).join('') })] : []),
   ].join(' · ')
+  return [
+    ...(removed.length > 0 ? [t(key('removedAlong'), { clips: removed.map(({ item }) => t(key('named'), { clip: clip(item.id) })).join('') })] : []),
+    ...(moved ? [moved] : []),
+  ]
 }
 
 /** 没照要求落下的一处：停在哪、谁占着。 */
@@ -172,7 +176,6 @@ export function timelinePlanLines(operations: readonly ResolvedOperation[], time
   }
   const states = [timeline, ...steps]
   const misses = ok ? [...askedAndLanded(operations, states).values()] : []
-  const along = alongSentence(operations, timeline, after, t)
   return [
     ...operations.flatMap((operation, index) => {
       if (operation.kind === 'move' && operations.slice(index + 1).some((later) => later.kind === 'move' && later.clipId === operation.clipId)) return []
@@ -184,6 +187,6 @@ export function timelinePlanLines(operations: readonly ResolvedOperation[], time
       const done = got !== undefined && operation.kind === 'trim' ? { ...operation, deltaFrame: operation.edge === 'left' ? -got : got } : operation
       return [[sentence(done, timeline, after, clip, t), ...missed].join(' · ')]
     }),
-    ...(along ? [along] : []),
+    ...alongLines(operations, timeline, after, clip, t),
   ]
 }

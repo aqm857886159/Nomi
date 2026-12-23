@@ -1,6 +1,8 @@
 import type { Span } from '../kernel/timelineGeometry'
+import { computeTimelineDuration } from '../timelineMath'
 import type { TimelineState } from '../timelineTypes'
 import type { ResolvedOperation } from './resolveTimelinePlan'
+import { removedItems } from './timelineReceipt'
 
 /**
  * What an Agent edit changed, drawn on the timeline as it is *now*. The bands come
@@ -80,11 +82,12 @@ function clipBands(before: TimelineState, after: TimelineState, operations: read
   const moved = new Map<string, Span>()
   for (const [clipId, span] of beforeSpans) {
     const next = afterSpans.get(clipId)
-    if (!next) bands.push({ kind: 'removed', clipId, startFrame: span.startFrame, endFrame: span.startFrame + 1 })
-    else if (next.endFrame - next.startFrame !== span.endFrame - span.startFrame || beforeSettings.get(clipId) !== afterSettings.get(clipId)) {
+    if (!next) continue
+    if (next.endFrame - next.startFrame !== span.endFrame - span.startFrame || beforeSettings.get(clipId) !== afterSettings.get(clipId)) {
       bands.push({ kind: 'changed', clipId, ...next })
     } else if (next.startFrame !== span.startFrame) moved.set(clipId, span)
   }
+  for (const { item } of removedItems(before, after, operations)) bands.push({ kind: 'removed', clipId: item.id, startFrame: item.startFrame, endFrame: item.startFrame + 1 })
   for (const clipId of askedMoves(moved, operations)) {
     const next = moved.has(clipId) ? afterSpans.get(clipId) : undefined
     if (next) bands.push({ kind: 'changed', clipId, ...next })
@@ -93,6 +96,11 @@ function clipBands(before: TimelineState, after: TimelineState, operations: read
     if (!beforeSpans.has(clipId)) bands.push({ kind: 'added', clipId, ...span })
   }
   return bands
+}
+
+/** 带创作者去看某一帧时实际停哪：那里已经没有片子了就停在剩下片子的最后一帧（删光停在 0）。片长以内的空隙照停。 */
+export function landingFrame(changedAt: number, timeline: TimelineState): number {
+  return Math.max(0, Math.min(changedAt, computeTimelineDuration(timeline) - 1))
 }
 
 /** Sorted by position: the first band is where the playhead should land. */

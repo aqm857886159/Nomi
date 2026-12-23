@@ -32,6 +32,13 @@ function shotFacts(after: TimelineState, shotIds: readonly string[]): string[] {
   ]
 }
 
+/** 没了的那几样，和是不是点名要删的；没点名的是跟着镜头一起走的。高亮、聊天那一行、给模型的回执都读这一份。 */
+export function removedItems(before: TimelineState, after: TimelineState, operations: readonly TimelineOperation[]) {
+  const left = new Set(itemsOf(after).map((item) => item.id))
+  const named = new Set(operations.flatMap((operation) => operation.kind === 'remove' || (operation.kind === 'text' && operation.action === 'remove') ? namedBy(operation) : []))
+  return itemsOf(before).filter((item) => !left.has(item.id)).map((item) => ({ item, named: named.has(item.id) }))
+}
+
 /** 改之前和改之后对一遍：点名改了的、顺带挪了的、跟着走的字幕、跟着删的字幕。给模型的回执和给人看的那句都从这里来。 */
 export function timelineChanges(before: TimelineState, after: TimelineState, operations: readonly TimelineOperation[]) {
   const named = new Map(operations.flatMap((operation) => namedBy(operation).flatMap((id) => id ? [[id, operation.kind] as const] : [])))
@@ -53,10 +60,8 @@ export function timelineChanges(before: TimelineState, after: TimelineState, ope
     if (op) changed.push({ op, clipId, ...(sourceNodeId ? { sourceId: sourceNodeId } : {}), startFrame, endFrame })
     else if (old && old.startFrame !== startFrame) ('type' in item ? pushed : captionsMoved).push({ clipId, startFrame, wasStartFrame: old.startFrame })
   }
-  for (const item of was.values()) {
-    if (now.has(item.id)) continue
-    const op = named.get(item.id)
-    if (op || 'type' in item) changed.push({ op: op ?? 'remove', clipId: item.id })
+  for (const { item, named: asked } of removedItems(before, after, operations)) {
+    if (asked || 'type' in item) changed.push({ op: asked ? named.get(item.id) ?? 'remove' : 'remove', clipId: item.id })
     else captionsRemoved.push({ clipId: item.id, text: item.text })
   }
   return { changed, pushed, captionsMoved, captionsRemoved }
