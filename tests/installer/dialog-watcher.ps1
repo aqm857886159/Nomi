@@ -1,4 +1,4 @@
-# 安装器场景用的对话框记录器（只在 Windows 安装作业里跑，由 tests/installer/windows-installer-scenarios.mjs 启动）。
+﻿# 安装器场景用的对话框记录器（只在 Windows 安装作业里跑，由 tests/installer/windows-installer-scenarios.mjs 启动）。
 #
 # 为什么要它：静默安装（/S）下，build/installer.nsh 的中止框故意不带 /SD，用户也看得见原因；
 # 测试要证明「框真的弹了、写的是哪个条目」，同时不能让它挂住安装程序。
@@ -71,6 +71,11 @@ while (-not (Test-Path -LiteralPath $StopFile)) {
   foreach ($hwnd in [NomiDialogs]::Dialogs()) {
     $key = $hwnd.ToInt64()
     if ($handled.ContainsKey($key)) { continue }
+    $title = [NomiDialogs]::Text($hwnd)
+    $text = [NomiDialogs]::Text([NomiDialogs]::GetDlgItem($hwnd, 0xFFFF))
+    # NSIS CRC verification progress window uses class #32770 even under /S on slower runners
+    # (e.g. "verifying installer: 92%" with empty MessageBox text control 0xFFFF); do not log or close it.
+    if ($text -eq '' -and $title -match '^verifying installer:\s*\d+%$') { continue }
     $handled[$key] = $true
     $processId = [NomiDialogs]::ProcessOf($hwnd)
     $processName = ''
@@ -78,8 +83,8 @@ while (-not (Test-Path -LiteralPath $StopFile)) {
     $record = [pscustomobject]@{
       processId = $processId
       process = $processName
-      title = [NomiDialogs]::Text($hwnd)
-      text = [NomiDialogs]::Text([NomiDialogs]::GetDlgItem($hwnd, 0xFFFF))
+      title = $title
+      text = $text
       at = (Get-Date).ToString('o')
     }
     [System.IO.File]::AppendAllText($OutFile, (($record | ConvertTo-Json -Compress) + "`n"), $utf8)
