@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Api, Model } from '@earendil-works/pi-ai';
-import { createAssistantMessageEventStream } from '@earendil-works/pi-ai';
+import { createAssistantMessageEventStream, normalizeContext } from '@earendil-works/pi-ai';
 import { capCompactionStreamFn } from './laneContextBudget.mjs';
 import { createNomiProvider, type NomiModelConfig } from './laneModelProvider.mjs';
 
@@ -70,8 +70,8 @@ describe('capCompactionStreamFn', () => {
     for (const [modelCap, callerCap, expected] of cases) {
       const seen: { maxTokens?: number; payload?: unknown } = {};
       const wrapped = capCompactionStreamFn(capturingStream(seen));
-      const stream = wrapped({ ...MODEL_BASE, maxTokens: modelCap }, { messages: [] }, callerCap ? { maxTokens: callerCap } : undefined);
-      await stream.result();
+      const stream = wrapped({ ...MODEL_BASE, maxTokens: modelCap }, normalizeContext({ messages: [] }), callerCap ? { maxTokens: callerCap } : undefined);
+      await (await stream).result();
       expect(seen.maxTokens).toBe(expected);
       expect((seen.payload as Record<string, unknown>).max_tokens).toBe(expected);
     }
@@ -93,8 +93,8 @@ describe('capCompactionStreamFn', () => {
       const probe = wireBody(row.kind, row.declared);
       const created = await createNomiProvider(probe.config, probe.fakeFetch);
       const capped = capCompactionStreamFn((m, ctx, opts) => created.provider.streamSimple(m, ctx, { ...opts, apiKey: 'test-key' }));
-      const stream = capped(created.model, { messages: [{ role: 'user', content: 'hi', timestamp: Date.now() }] });
-      await stream.result();
+      const stream = capped(created.model, normalizeContext({ messages: [{ role: 'user', content: 'hi', timestamp: Date.now() }] }));
+      await (await stream).result();
       const body = probe.read()!;
       const target = row.nested ? (body[row.nested] as Record<string, unknown>) : body;
       const actual = row.kind === 'openai-compatible'
