@@ -168,6 +168,8 @@ test('retry marker · stays through the whole second wait and clears at the firs
     NEVER_REPLIES,
     { type: 'deferred', beforeReply: async () => {
       seen.push(label()); // 第二次请求已经到了服务商、还一个字没回
+      // 正在重试时，上一次的超时只读作「已自动重试」——不许同时摆一张「这一步停下了，点重试」。
+      assert.deepEqual(lane.projection().parts.filter((part) => part.kind === 'error').map((part) => part.recovered), [true]);
       return { type: 'text', text: 'Recovered.', beforeFinish: async () => {
         await new Promise((resolve) => setTimeout(resolve, 50));
         seen.push(label()); // 字已经到了、回答还没完

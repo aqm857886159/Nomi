@@ -129,13 +129,13 @@ export interface LaneModelFacts {
 
 /**
  * 哪些出错的助手消息「已自动重试」：同一回合里（用户下一条输入之前）、它后面又接上了一次助手尝试——成功的、
- * 又失败的、或正在流式的都算（宿主自动重试时会把那条错误从上下文里删掉、却留在转录里）。所以一回合里只有最后那次
+ * 又失败的、正在流式的、或宿主正在重试（`operation.retry`，请求发出去了还没开口）的都算（宿主自动重试时会把那条错误从上下文里删掉、却留在转录里）。所以一回合里只有最后那次
  * 失败是「这一轮没跑完」，前面的都是被重试掉的那几次；重试中和收场后说法一致。
  * `aborted` 不算接上（用户自己按了停止）。
  */
-function recoveredErrorEntryIds(entries: readonly LaneSnapshot['transcript'][number][], streaming: boolean): ReadonlySet<string> {
+function recoveredErrorEntryIds(entries: readonly LaneSnapshot['transcript'][number][], attemptUnderway: boolean): ReadonlySet<string> {
   const recovered = new Set<string>();
-  let laterAttempt = streaming;
+  let laterAttempt = attemptUnderway;
   for (let index = entries.length - 1; index >= 0; index--) {
     const entry = entries[index]!;
     if (entry.type !== 'message') continue;
@@ -288,7 +288,7 @@ export function projectLaneSnapshot(
   const running = snapshot.operation?.runningTools ?? [];
   const runningToolCallIds = new Set(running.map((tool) => tool.toolCallId));
   const entries = history ?? snapshot.transcript;
-  const recoveredErrors = recoveredErrorEntryIds(entries, Boolean(snapshot.operation?.streamingMessage));
+  const recoveredErrors = recoveredErrorEntryIds(entries, Boolean(snapshot.operation?.streamingMessage || snapshot.operation?.retry));
   for (const entry of entries ?? snapshot.transcript) {
     if (entry.type === 'custom') {
       if (entry.customType === LANE_LEGACY_NOTE) {
