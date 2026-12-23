@@ -11,6 +11,7 @@ import {
 import { getDesktopBridge } from '../../desktop/bridge'
 import { readCatalogModelByIdentity } from '../../config/modelCatalogCache'
 import { confirmDialog, DesignButton } from '../../design'
+import { shouldReduceMotion } from '../../design/motion'
 import type { ChipModel } from './ModelChipGroups'
 import { ModelSettingsPageHeader } from './ModelSettingsWorkspacePages'
 import { CapabilityModeEditor } from './CapabilityModeEditor'
@@ -87,7 +88,7 @@ export function ModelCapabilityEditor({
         // 字段本身就是控件时是它，否则是字段里第一个 Tab 得到的控件——不手写标签列表。
         const focusTarget = field ? tabbable(field, { includeContainer: true })[0] : undefined
         focusTarget?.focus({ preventScroll: false })
-        field?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+        field?.scrollIntoView({ block: 'center', behavior: shouldReduceMotion() ? 'auto' : 'smooth' })
       })
     })
   }, [])

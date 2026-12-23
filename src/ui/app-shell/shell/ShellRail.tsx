@@ -298,7 +298,7 @@ export function ShellRail({ projectId }: { projectId: string | null }): JSX.Elem
         // 层级合同（overlayLayers.ts）：抽屉是浮在内容上的面板（floatingPanel 4000），不是对话框——主题给 Drawer 的默认层级是
         // dialog（9100），会把素材全屏预览（applicationModal 9000）和抽屉里点出的菜单压在下面（#1136 复核实测）。
         zIndex={NOMI_OVERLAY_Z_INDEX.floatingPanel}
-        transitionProps={{ transition: 'slide-right', duration: NOMI_DURATION_MS.normal, exitDuration: exitDurationMs(NOMI_DURATION_MS.normal) }}
+        transitionProps={{ transition: 'slide-right', duration: NOMI_DURATION_MS.normal, exitDuration: exitDurationMs(NOMI_DURATION_MS.normal), timingFunction: 'var(--nomi-ease-out)' }}
         classNames={{
           inner: 'pointer-events-none',
           content: 'pointer-events-auto relative flex flex-col overflow-hidden rounded-nomi-lg bg-nomi-paper shadow-nomi-lg ring-1 ring-nomi-line-soft',
