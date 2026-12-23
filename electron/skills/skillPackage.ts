@@ -16,6 +16,7 @@ import { broadcastSkillLibraryChanged } from "./skillLibraryBroadcast";
 import fs from "node:fs";
 import path from "node:path";
 
+import { desktopT } from "../desktopStrings";
 import { getUserSkillsRoot } from "../runtimePaths";
 import { readSkillCuration } from "../shared/skillCuration";
 import { parseSkillFrontmatter, readSkillFrontmatterIdentity } from "./skillFrontmatter";
@@ -197,25 +198,44 @@ export function resolveImportDirName(desired: string, existingDirs: ReadonlySet<
 
 // --- FS 层（显式目录参数；不碰 electron app，便于单测） ---
 
+/** 调用方只解析一次可信根（用户的 skills 根可以是链接），读写都用返回的真实路径。 */
+function assertContainedRealPath(rootReal: string, target: string): string {
+  // 新文件可能缺多级父目录。lstat 能识别悬空链接，让 realpath 拒绝它，不能当作新文件。
+  let existing = target;
+  const missing: string[] = [];
+  while (existing !== rootReal && !fs.lstatSync(existing, { throwIfNoEntry: false })) {
+    missing.unshift(path.basename(existing));
+    existing = path.dirname(existing);
+  }
+  const resolved = path.join(fs.realpathSync(existing), ...missing);
+  const relative = path.relative(rootReal, resolved);
+  if (!relative || relative === ".." || relative.startsWith(".." + path.sep) || path.isAbsolute(relative)) {
+    throw new Error(desktopT("skillPackage.pathOutsideDirectory", { path: target }));
+  }
+  return resolved;
+}
+
 /**
  * 读一个 skill 目录的可分享文本文件，**含子目录**（references/ assets/ …）。
  * 递归是为了让导出↔导入闭环：只读顶层的话，带 references 的技能导出一圈就被削平了。
  */
 export function readSkillDirFiles(absDir: string): Record<string, string> {
+  if (fs.lstatSync(absDir).isSymbolicLink()) throw new Error(desktopT("skillPackage.directorySymlink"));
+  const rootReal = fs.realpathSync(absDir);
   const out: Record<string, string> = {};
   const walk = (dir: string, prefix: string): void => {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
       if (entry.isDirectory()) {
         if (rel.split("/").length >= SKILL_PATH_MAX_DEPTH) continue;
-        walk(path.join(dir, entry.name), rel);
+        walk(assertContainedRealPath(rootReal, path.join(dir, entry.name)), rel);
         continue;
       }
       if (!entry.isFile() || !isSafeSkillFilePath(rel)) continue;
-      out[rel] = fs.readFileSync(path.join(dir, entry.name), "utf8");
+      out[rel] = fs.readFileSync(assertContainedRealPath(rootReal, path.join(dir, entry.name)), "utf8");
     }
   };
-  walk(absDir, "");
+  walk(rootReal, "");
   return out;
 }
 
@@ -229,32 +249,31 @@ export function readSkillDirFiles(absDir: string): Record<string, string> {
  */
 export function readSkillPackageFiles(record: Readonly<{ filePath: string; packageDir: string }>): Record<string, string> {
   if (path.basename(record.filePath) === "SKILL.md") return readSkillDirFiles(record.packageDir);
-  return { "SKILL.md": fs.readFileSync(record.filePath, "utf8") };
+  if (fs.lstatSync(record.filePath).isSymbolicLink()) throw new Error(desktopT("skillPackage.singleFileSymlink"));
+  const file = assertContainedRealPath(fs.realpathSync(record.packageDir), record.filePath);
+  return { "SKILL.md": fs.readFileSync(file, "utf8") };
 }
 
 /** 把一个已校验的包写进用户 skills 根，按冲突避让取目录名。返回最终落地目录名 + 绝对路径。 */
 export function writeSkillImport(userRoot: string, pkg: SkillPackage): { dirName: string; dir: string } {
   fs.mkdirSync(userRoot, { recursive: true });
+  const rootReal = fs.realpathSync(userRoot);
   // 已占用的句柄：`<dir>/SKILL.md` 的目录名，**加上**根目录下 `<stem>.md` 单文件技能的 stem（pi 两种都认；
   // 只数目录会让导入的 `foo/` 与已有的 `foo.md` 撞成同一个句柄，目录层再拿诊断去遮蔽其中一个）。
   const existing = new Set(
-    fs.existsSync(userRoot)
-      ? fs.readdirSync(userRoot, { withFileTypes: true }).flatMap((e) =>
-        e.isDirectory() ? [e.name] : e.isFile() && /\.md$/i.test(e.name) ? [e.name.replace(/\.md$/i, "")] : [])
-      : [],
+    fs.readdirSync(rootReal, { withFileTypes: true }).flatMap((e) =>
+      e.isDirectory() ? [e.name] : e.isFile() && /\.md$/i.test(e.name) ? [e.name.replace(/\.md$/i, "")] : []),
   );
   const dirName = resolveImportDirName(pkg.dirName, existing);
-  const dir = path.join(userRoot, dirName);
-  fs.mkdirSync(dir, { recursive: true });
+  const dir = assertContainedRealPath(rootReal, path.join(rootReal, dirName));
+  fs.mkdirSync(dir); // 只写新建的包，不能复用链接指向的另一个已有技能。
   for (const [name, content] of Object.entries(pkg.files)) {
     if (!isSafeSkillFilePath(name)) continue; // 双保险
-    const target = path.join(dir, ...name.split("/"));
-    // 三保险：解析后必须仍落在本 skill 目录内（防任何绕过 isSafeSkillFilePath 的构造）
-    if (!path.resolve(target).startsWith(path.resolve(dir) + path.sep)) continue;
+    const target = assertContainedRealPath(dir, path.join(dir, name));
     fs.mkdirSync(path.dirname(target), { recursive: true });
     fs.writeFileSync(target, content, "utf8");
   }
-  return { dirName, dir };
+  return { dirName, dir: path.join(userRoot, dirName) };
 }
 
 // --- runtimePaths 薄包装（生产用；FS 副作用，真机/IPC 走这里，不进单测） ---
@@ -297,7 +316,9 @@ export function deleteUserSkill(directoryName: string): DeleteSkillResult {
     return { ok: false, error: "只能删除用户目录下的技能" };
   }
   const looseFile = `${target}.md`;
-  if (fs.existsSync(path.join(target, "SKILL.md"))) {
+  if (fs.lstatSync(target, { throwIfNoEntry: false })?.isSymbolicLink()) {
+    fs.unlinkSync(target);
+  } else if (fs.existsSync(path.join(target, "SKILL.md"))) {
     fs.rmSync(target, { recursive: true, force: true });
   } else if (fs.existsSync(looseFile) && fs.lstatSync(looseFile).isFile()) {
     fs.rmSync(looseFile, { force: true });
