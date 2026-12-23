@@ -99,8 +99,22 @@
       "contract": "docs/fixes/2026-09-06-mcp-locale-and-tool-titles.root-cause.json",
       "path": "electron/capabilityCore/mcpNodeLauncher.ts",
       "symbol": "resolveLauncherLocale / refreshLauncherLocale",
-      "anchor": { "path": "electron/capabilityCore/mcpInstanceBoot.ts", "symbol": "resolveLauncherLocale / createLauncherLocale" },
-      "reason": "裸 Node 启动器的语言解析与活实例语言刷新（含缓存与固定语言优先）随实例启动模块收口到 mcpInstanceBoot.ts，由 mcpNodeLauncher.ts 直接调用。"
+      "anchor": { "path": "electron/capabilityCore/mcpInstanceBoot.ts", "symbol": "resolveLauncherLocale" },
+      "reason": "Slice A (PR #1924): mcpNodeLauncher.ts 收口为 mcpHttpForwarder.ts 薄壳，删除旧 RPC 专属的 createLauncherLocale；语言解析仍由 mcpInstanceBoot.ts#resolveLauncherLocale 承担。"
+    },
+    {
+      "contract": "docs/fixes/2026-09-28-mcp-passive-request-cold-launch.root-cause.json",
+      "path": "electron/capabilityCore/mcpNodeLauncher.ts",
+      "symbol": "invokeIfOpen",
+      "anchor": { "path": "electron/capabilityCore/mcpHttpForwarder.ts", "symbol": "offlineDiscovery" },
+      "reason": "Slice A (PR #1924): mcpNodeLauncher.ts 收口为 mcpHttpForwarder.ts 薄壳；被动请求不冷启的不变量由 mcpHttpForwarder.ts#offlineDiscovery（answerPassiveRequest / isPassiveRequest）承担。"
+    },
+    {
+      "contract": "docs/fixes/2026-12-13-mcp-launcher-relaunch-race.root-cause.json",
+      "path": "electron/capabilityCore/mcpInstanceBoot.ts",
+      "symbol": "runWithLiveInstance",
+      "anchor": { "path": "electron/capabilityCore/mcpInstanceBoot.ts", "symbol": "ensureLiveInstance" },
+      "reason": "Slice A (PR #1924): 删除旧 RPC 启动器专属的 runWithLiveInstance，实例判活、退出等待与重拉统一由 mcpInstanceBoot.ts#ensureLiveInstance 与 mcpHttpBridge.ts 承担。"
     },
     {
       "contract": "docs/fixes/2026-10-04-mcp-launcher-relaunch.root-cause.json",

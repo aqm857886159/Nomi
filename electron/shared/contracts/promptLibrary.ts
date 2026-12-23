@@ -10,6 +10,12 @@ export type ParsedPrompt = {
   /** 封面媒体 URL;视频源可能缺(token 失效)→ 空串,UI 显占位。 */
   mediaUrl: string;
   mediaType: PromptMediaType;
+  /** Optional upstream creator attribution (e.g. "@handle"). */
+  sourceLabel?: string;
+  /** Optional original upstream case/post URL (falls back to repo sourceUrl). */
+  sourceUrl?: string;
+  /** Optional stable upstream case identifier (for takedown blocklist & stable ids). */
+  upstreamId?: string;
 };
 
 /**

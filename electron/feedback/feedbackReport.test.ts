@@ -364,3 +364,12 @@ describe('一键反馈组包', () => {
     })
   })
 })
+
+describe('超时的反馈码', () => {
+  it('投影给的 trace.model-timeout:* 原样进报告，不被清成 null', async () => {
+    const problem = { class: 'network', code: 'trace.model-timeout:first-token' } as const
+    const report = await buildFeedbackReport({ ...request, errorCode: problem.code, problem }, deps())
+    expect(report.context.errorCode).toBe(problem.code)
+    expect(report.context.problem).toEqual(problem)
+  })
+})

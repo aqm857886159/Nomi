@@ -26,6 +26,7 @@ import { AgentPanelV4Composer, type AgentPanelV4ComposerProps } from './AgentPan
 import { V4ContextRing } from './AgentPanelV4Context'
 import { V4Intervention, V4Queue } from './AgentPanelV4Cards'
 import { V4AssistantMessage, V4Thinking, V4UserBubble } from './AgentPanelV4Message'
+import { assistantFaultProblem } from '../lane/laneCommandFailure'
 import { V4ErrorBar, V4Process, V4ReceiptNotice, V4ToolFailureRow, V4ToolGroup, V4ToolReceipt } from './AgentPanelV4Receipt'
 import { flowItemNotices } from './useDirectorPatchNotices'
 import { useStore } from 'zustand'
@@ -218,6 +219,7 @@ function V4FlowRowImpl({
         raw={item.raw}
         localizedReason={item.fault || item.failure ? item.reason : undefined}
         failure={item.failure}
+        identity={assistantFaultProblem(item.fault)}
         action={item.action}
         onAction={handlers?.onErrorAction ? () => handlers.onErrorAction?.(at) : undefined}
         onFeedback={handlers?.onFeedback ? (problem, summary) => handlers.onFeedback?.(at, summary, problem, item.turnId) : undefined}
@@ -231,6 +233,7 @@ function V4FlowRowImpl({
       transient={item.transient}
       localizedReason={item.fault || item.failure ? item.reason : undefined}
       failure={item.failure}
+      identity={assistantFaultProblem(item.fault)}
       action={item.action}
       onAction={handlers?.onErrorAction ? () => handlers.onErrorAction?.(at) : undefined}
       onFeedback={handlers?.onFeedback ? (problem, summary) => handlers.onFeedback?.(at, summary, problem, item.turnId) : undefined}

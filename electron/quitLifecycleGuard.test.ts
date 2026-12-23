@@ -37,7 +37,7 @@ it("ESLint allows only the two documented exemptions to exit directly", async ()
     const [result] = await eslint.lintText(`${electronApp}app.exit(0); autoUpdater.quitAndInstall();`, { filePath });
     expect(result?.messages.some((message) => message.message.includes("quitTeardown"))).toBe(false);
   }
-  for (const filePath of ["electron/main.ts", "electron/mainProcessLifecycle.ts", "electron/capabilityCore/mcpStdioServer.ts", "electron/update/autoUpdater.ts"]) {
+  for (const filePath of ["electron/main.ts", "electron/mainProcessLifecycle.ts", "electron/update/autoUpdater.ts"]) {
     const [result] = await eslint.lintText(`${electronApp}app.exit(0);`, { filePath });
     expect(result?.messages.some((message) => message.ruleId === "no-restricted-syntax")).toBe(true);
   }

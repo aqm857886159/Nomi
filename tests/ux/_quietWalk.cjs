@@ -47,9 +47,16 @@ function keepOffscreen(win) {
 }
 
 function patchWindow(win) {
-  if (ALLOW_FOREGROUND || !win || win.__nomiQuietWalkPatched) return win
+  if (!win || win.__nomiQuietWalkPatched) return win
   Object.defineProperty(win, '__nomiQuietWalkPatched', { configurable: true, value: true })
   const native = (key) => (typeof win[key] === 'function' ? win[key].bind(win) : () => undefined)
+  // 走查不许真全屏，放行了前台的也一样：全屏会占走用户整块屏幕，安静窗口在 macOS 上还退不出来（2026-12-23 占了约 9 分钟）。
+  // Electron 进系统全屏第一步就看这个开关；页面的 requestFullscreen 不受影响，照常进退，只在窗口里铺满。
+  // 要等窗口建完再关：「窗口已建」事件在构造半路就发，发完 Electron 才按建窗选项把这个开关写回打开（InitWithArgs → InitFromOptions）。
+  const setFullScreenable = native('setFullScreenable')
+  setImmediate(() => { if (!win.isDestroyed()) setFullScreenable(false) })
+  patchMethod(win, 'setFullScreenable', (...args) => { record('window.setFullScreenable', args); return undefined })
+  if (ALLOW_FOREGROUND) return win
   const showInactive = native('showInactive')
   const setOpacity = native('setOpacity')
   const setIgnoreMouseEvents = native('setIgnoreMouseEvents')

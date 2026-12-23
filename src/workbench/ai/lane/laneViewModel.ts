@@ -488,3 +488,10 @@ export function laneViewModel(projection: LaneProjection, labels: LaneViewModelL
     },
   }
 }
+
+/**
+ * 流末尾要不要放那一行等待（「正在想 / 正在重试」+ 秒表）。秒表是那一行自带的：中间少放一帧，行就卸掉重挂、从 0 数。
+ */
+export function showsLaneWaitingRow(last: { kind: string } | undefined, view: { running: boolean; retry?: string }, awaitingUser: boolean): boolean {
+  return Boolean(view.retry) || (view.running && !awaitingUser && (!last || last.kind === 'user' || last.kind === 'error'))
+}
