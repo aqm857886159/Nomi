@@ -59,11 +59,12 @@ describe('看成片：渲染层备料', () => {
     useWorkbenchStore.setState({ timeline: film([['b', 0, 288], ['c', 312, 1800]], [], 24) })
     filmSheet.mockImplementationOnce(async (request) => ({ ...await draw(request), findings: [{ startFrame: 288, endFrame: 312, verdict: 'broken', why: 'no picture for 1.0s' }] }))
     const { findings } = await read({ startFrame: 276, endFrame: 324 }) as { findings: unknown }
-    expect(findings).toEqual([{ startFrame: 288, endFrame: 312, time: '0:12.0-0:13.0', verdict: 'broken', why: 'no picture for 1.0s' }])
-    expect(written).toEqual(expect.arrayContaining(['frame 287 · 0:12.0', 'frame 299 · 0:12.5']))
+    expect(findings).toEqual([{ startFrame: 288, endFrame: 312, time: '0:12.00-0:13.00', verdict: 'broken', why: 'no picture for 1.0s' }])
+    // 空隙前的最后一帧还有画面：四舍五入成 0:12.0 就和「0:12 起没画面」打架。
+    expect(written).toEqual(expect.arrayContaining(['frame 287 · 0:11.96', 'frame 299 · 0:12.46', 'frame 311 · 0:12.96']))
     expect(written).toHaveLength(asked().cells.length)
     await read({ startFrame: 1700, endFrame: 1800 })
-    expect(written.at(-1)).toBe('frame 1799 · 1:15.0')
+    expect(written.at(-1)).toBe('frame 1799 · 1:14.96')
   })
 
   it('还没量完的那句话原样交给 Agent；量完了就没有这一项', async () => {

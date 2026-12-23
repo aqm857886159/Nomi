@@ -68,7 +68,7 @@ describe('timeline composite read', () => {
   const lease = { leaseHandle: 'test-lease' }
   const range = { startFrame: 30, endFrame: 90 }
   const facts = { operation: 'preview_timeline', projectId: 'p', revision: 'abc', aspectRatio: '16:9', fps: 30, ...range,
-    captionsChecked: 2, findings: [{ clipId: 'shot', startFrame: 30, endFrame: 60, time: '0:01.0-0:02.0', verdict: 'usable' }, { startFrame: 60, endFrame: 90, time: '0:02.0-0:03.0', verdict: 'broken', why: 'no picture for 1.0s' }], findingsOmitted: 0, unfinished: 'Clips not fully measured yet: 1.' }
+    captionsChecked: 2, findings: [{ clipId: 'shot', startFrame: 30, endFrame: 60, time: '0:01.00-0:02.00', verdict: 'usable' }, { startFrame: 60, endFrame: 90, time: '0:02.00-0:03.00', verdict: 'broken', why: 'no picture for 1.0s' }], findingsOmitted: 0, unfinished: 'Clips not fully measured yet: 1.' }
   const shown = { given: true, width: 768, height: 432, cells: [{ frame: 59, clipId: 'shot' }, { frame: 89 }] }
   const image = { type: 'image', mimeType: 'image/jpeg', data: '/9j/2Q==' }
   const film = { ...facts, picture: { ...shown, image } }

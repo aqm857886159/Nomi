@@ -8,8 +8,10 @@ export function roundFrameSeconds(seconds: number): number {
   return Math.round(Math.max(0, Number.isFinite(seconds) ? seconds : 0) * 10) / 10
 }
 
-export function frameTimecode(seconds: number): string {
-  const tenths = Math.round(roundFrameSeconds(seconds) * 10)
-  const whole = Math.floor(tenths / 10)
-  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}.${tenths % 10}`
+/** `decimals`：要分得清前后两帧时给 2（一段最后一帧四舍五入到 0.1 秒，会和下一段的开头写成同一个时间）。 */
+export function frameTimecode(seconds: number, decimals: 1 | 2 = 1): string {
+  const unit = 10 ** decimals
+  const ticks = Math.round(Math.max(0, Number.isFinite(seconds) ? seconds : 0) * unit)
+  const whole = Math.floor(ticks / unit)
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}.${String(ticks % unit).padStart(decimals, '0')}`
 }

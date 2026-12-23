@@ -48,7 +48,7 @@ function drawLabels(profile: { width: number; height: number; fps: number }, cel
   const { canvas, context } = canvasOf(width, height)
   context.font = '16px sans-serif'
   context.textBaseline = 'middle'
-  cells.forEach((cell, index) => context.fillText(`frame ${cell.frame} · ${frameTimecode(cell.frame / profile.fps)}`, at(index).left + 2, at(index).top + cellHeight + FILM_LABEL_HEIGHT / 2))
+  cells.forEach((cell, index) => context.fillText(`frame ${cell.frame} · ${frameTimecode(cell.frame / profile.fps, 2)}`, at(index).left + 2, at(index).top + cellHeight + FILM_LABEL_HEIGHT / 2))
   return canvas
 }
 
@@ -70,7 +70,7 @@ export async function readTimelineSurface({ input, projectId, signal }: {
   const range = { startFrame, endFrame }
   const answer = ({ findings: all, ...seen }: FilmSheetReply, captionsChecked: number) => {
     const { findings, findingsOmitted } = boundFindings(all)
-    const at = (frame: number) => frameTimecode(frame / timeline.fps)
+    const at = (frame: number) => frameTimecode(frame / timeline.fps, 2)
     return previewResultSchema.parse({
       operation: input.operation, projectId, revision, aspectRatio, fps: timeline.fps, ...range, captionsChecked,
       findings: findings.map((row) => ({ ...row, time: `${at(row.startFrame)}-${at(row.endFrame)}` })), findingsOmitted, ...seen,

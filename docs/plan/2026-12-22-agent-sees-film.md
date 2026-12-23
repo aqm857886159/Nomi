@@ -8,7 +8,7 @@
 
 ## ★0 先查别人
 
-- **Diffusion Studio editor**（开源剪辑器，带给 Agent 用的命令；这件事做得最好的一家，因为它把「拿画面」和「查硬错」分成两条，两条都直接读合成结果，不另画一遍）：[capture.md](https://github.com/diffusionstudio/editor/blob/eea968f0145a4ce7661fd0325c5bd883e2a1c03b/docs/reference/tools/capture.md)、[check.md](https://github.com/diffusionstudio/editor/blob/eea968f0145a4ce7661fd0325c5bd883e2a1c03b/docs/reference/tools/check.md) · 一张联系表最多 12 格、每格标时间；`check` 报黑场、素材读不出、永远不露面、时长为零 · **改了**：格数上限定 12、每格下面写帧号；**确认了**：硬错由程序量，不靠模型看图猜
+- **Diffusion Studio editor**（开源剪辑器，带给 Agent 用的命令；这件事做得最好的一家，因为它把「拿画面」和「查硬错」分成两条，两条都直接读合成结果，不另画一遍）：[capture.md](https://github.com/diffusionstudio/editor/blob/eea968f0145a4ce7661fd0325c5bd883e2a1c03b/docs/reference/tools/capture.md)、[check.md](https://github.com/diffusionstudio/editor/blob/eea968f0145a4ce7661fd0325c5bd883e2a1c03b/docs/reference/tools/check.md) · 一张联系表最多 12 格、每格标时间；`check` 报黑场、素材读不出、永远不露面、时长为零 · **改了**：格数上限定 12、每格下面写帧号和几分几秒；**确认了**：硬错由程序量，不靠模型看图猜
 - **FFmpeg `tile`**：[ffmpeg-filters · tile](https://ffmpeg.org/ffmpeg-filters.html#tile-1) · 现成的拼图滤镜，仓内 `electron/video/detectShotCuts.ts:207` 已在用 · **确认了**：不自写拼图
 - **FFmpeg `blackdetect` / `silencedetect`**：[vf_blackdetect.c](https://github.com/FFmpeg/FFmpeg/blob/n6.1.1/libavfilter/vf_blackdetect.c) · 给出起止时间，不只给整片占比；一直黑到结尾的，它把结束时间记成最后一张的开始时间，少算一张 · **改了**：行里写得出「第几帧到第几帧」，黑到最后一张的算到这一截结束；仓内 `electron/review/technicalCheck.ts` 只有整片占比，不够用
 - **FFmpeg `freezedetect`**（坏先例）：[ffmpeg-filters · freezedetect](https://ffmpeg.org/ffmpeg-filters.html#freezedetect) · 在登记过的真录屏上，12 段里误报 11 段 · **改了**：定格不判坏，这一刀也不报
@@ -45,7 +45,7 @@
 
 ### ★1b 连带界面
 
-- Agent 对话里那一行回执：「查看时间线画面」改成「看成片画面」，中英同步。
+- Agent 对话里那一行回执：「查看时间线画面」改成「看成片画面」，后半句「抽几帧检查，不改片子」/「A few frames」，短到最窄的对话栏也放得下。这一行默认收起，平时只露 Agent 的回答；联系表不进对话，左边预览就能看同一秒。
 - 预览、时间轴、导出弹窗、导出成品：没有变化。
 
 ### ★1c 老用户
@@ -155,7 +155,7 @@
 - [ ] 真付费：不适用
 - [ ] 键盘全程：不适用，不加界面
 
-拍板图清单：不适用，不改界面。在片段上标出坏段，等工具这一侧定了另出图。
+拍板图清单：对话里那一行的中英真截图（收起、点开）2026-12-24 由协调看过定下，没有别的界面改动。在片段上标出坏段，等工具这一侧定了另出图。
 
 ## 工具长什么样
 
@@ -169,8 +169,8 @@
 { "operation": "preview_timeline", "projectId": "…", "revision": "…", "aspectRatio": "16:9", "fps": 30,
   "startFrame": 0, "endFrame": 810, "captionsChecked": 8,
   "findings": [
-    { "clipId": "clip-b", "startFrame": 120, "endFrame": 240, "verdict": "usable" },
-    { "clipId": "clip-b", "startFrame": 240, "endFrame": 270, "verdict": "broken", "why": "black picture for 1.0s" }
+    { "clipId": "clip-b", "startFrame": 120, "endFrame": 240, "time": "0:04.00-0:08.00", "verdict": "usable" },
+    { "clipId": "clip-b", "startFrame": 240, "endFrame": 270, "time": "0:08.00-0:09.00", "verdict": "broken", "why": "black picture for 1.0s" }
   ],
   "findingsOmitted": 0,
   "picture": { "given": true, "width": 1536, "height": 616, "cells": [{ "frame": 119, "clipId": "clip-a" }] } }
@@ -193,7 +193,8 @@
 
 | 定的是 | 理由 |
 |---|---|
-| 图上只写帧号，片段编号在 `cells` 里 | 编号太长，竖屏一格只有 246 像素，写不下；帧号在一张图里不会重 |
+| 图上写帧号和几分几秒（`frame 299 · 0:12.46`），逐段结果每行带 `time` | 工具统一用帧；创作者问的、听的都是第几秒，不让模型自己换算。用现成的 `frameTimecode`，写到 0.01 秒：格子总取每段最后一帧，只到 0.1 秒的话，空隙前那一帧会写成和空隙开头同一个时间 |
+| 片段编号不写在图上，在 `cells` 里 | 编号太长，竖屏一格只有 246 像素，写不下；帧号在一张图里不会重 |
 | 画面段和声音段都有行，一段可以多行；字幕只列坏的，另给 `captionsChecked` | 只坏结尾 1 秒的要拆成两行；60 条字幕全列要几千 token |
 | 留边算能用，加一句占了多少 | 横竖混着放很常见；报成坏，Agent 会自己去裁，可能把人头裁掉 |
 | 不报压没压到平台按钮区 | 默认字幕位置本来就在里面，会条条都报；平台官方没给统一的像素数 |
@@ -263,8 +264,12 @@
 | 用到网页链接的那一格给黑帧，或给缺了那一层的画面，或转场里还缺着前一段却照给 | 红 |
 | 拿没存本机的时间轴搭清单去开始导出 | 编译红 |
 | 坏图片、没有画面的视频不报 | 红 |
+| 格子上或逐段结果里没写几分几秒，或写错 | 红 |
+| 清单里的素材没有地址，导出却点名一个内部占位名 | 红 |
 
-还要在真 App 里看：播放时跑一次，预览不掉帧；真模型剪完一条，会不会自己来看、会不会把坏处说出来。
+还要在真 App 里看：播放时跑一次，预览不掉帧。
+
+**没验证**：真模型会不会自己来看、说得对不对。等评测额度充值后放进剪辑评测里量：问「第 12 秒是不是空了」「剪完了吗」这类题，记它看没看、说的那几秒和逐段结果对不对得上。
 
 回滚：整个 PR 一起退。不动存档，退回去没有东西要迁。
 

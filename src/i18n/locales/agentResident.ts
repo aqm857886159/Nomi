@@ -231,7 +231,7 @@ export const enAgentResident = {
   toolCanvasDelete: 'Delete shot cards',
   toolTimelineRead: 'Check timeline',
   toolTimelinePreview: 'Look at the film',
-  toolTimelinePreviewSummary: 'Checks a few frames',
+  toolTimelinePreviewSummary: 'A few frames',
   toolTimelineWrite: 'Adjust timeline',
   toolUndo: 'Undo change',
   toolAssetRead: 'Find assets',
