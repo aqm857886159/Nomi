@@ -695,7 +695,21 @@ describe('R16 同类产品登记表：先例按 Nomi 的定位选，不按好不
         { kind: 'same-surface', product: 'Chatbox', screenshotSha256: 'a'.repeat(64), seenOn: '2026-12-24', differences: [{ what: '布局', why: '简化' }], layer: 'interaction-ui', whatNotCopied: '不搬 Key 表单' },
       ],
     }
-    assert.match(peerCheck(manifest).join('\n'), /不在同类产品登记表/)
+    const errors = peerCheck(manifest).join('\n')
+    assert.match(errors, /不在同类产品登记表/)
+    assert.match(errors, /不能标 layer/)
+  })
+  it('R16 分层放行反例：非法 layer 字符串 → 红；layer=domain 命中 notPeers 即使带 whatNotCopied → 红', () => {
+    const manifest = {
+      priorArt: [
+        { kind: 'same-surface', product: 'LibTV', absent: '查了公开更新日志' },
+        { url: 'https://example.com/1', takeaway: '测试', decisionImpact: '确认了', layer: 'invalid-layer' },
+        { url: 'https://github.com/CherryHQ/cherry-studio/blob/main/src/app.ts', takeaway: '同类对比', decisionImpact: '参考', layer: 'domain', whatNotCopied: '不搬 Key 表单' },
+      ],
+    }
+    const errors = peerCheck(manifest).join('\n')
+    assert.match(errors, /priorArt\[1\]\.layer 非法/)
+    assert.match(errors, /priorArt\[2\] 用了 Cherry Studio/)
   })
 })
 

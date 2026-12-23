@@ -169,7 +169,7 @@ if hit_block completion '做完|修好|验收|走查|交付|给你看|可以合�
 fi
 # 修 bug（P2 全文在 docs/engineering/principles-detail.md）
 if hit_block root-cause 'bug|回归|根因|修复|崩|卡死|报错'; then
-  echo "【修根因 · P2】三层照 CLAUDE.md P2 交；动代码前走 .agents/skills/root-cause-remediation，先答四问：①身份 这段代码是不是在入口之后，靠解析、按类型或名字分支、列清单、自己再算一遍，去找回本该带着的信息？②状态 到点以后事情归谁跟、谁负责结束？「不知道」和没核过、过期的知道，有没有被当成失败、没发生或还对？③目的 目标那句是谁、在改之前写的？什么都不做、全部拦下时，目标测试红不红？④挡 代价落在谁身上？「不做」是不是目的的一部分？不是的话在弥补哪一条？同一处近 14 天第 3 个 fix → 先方向检查(RW)。全文 docs/engineering/rules.md#p2"
+  echo "【修根因 · P2】三层照 CLAUDE.md P2 交；动代码前走 .agents/skills/root-cause-remediation，先答四问：①身份 这段代码是不是在入口之后，靠解析、按类型或名字分支、列清单、自己再算一遍，去找回本该带着的信息？②状态 到点以后事情归谁跟、谁负责结束？「不知道」和没核过、过期的知道，有没有被当成失败、没发生或还对？③目的 目标那句是谁、在改之前写的？什么都不做、全部拦下时，目标测试红不红？④挡 代价落在谁身上？「不做」是不是目的的一部分？不是的话在弥补哪一条？同一处近 14 天第 3 个 fix → 先方向检查(RW)。全文 docs/engineering/principles-detail.md（P2）"
   echo ""
 fi
 # 方向检查（RW）：用户消息出现「第 N 轮 / 再修 / 又坏了 / 还是不对」这类反复修的信号

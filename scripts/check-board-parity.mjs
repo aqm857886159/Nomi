@@ -323,8 +323,12 @@ export function checkPeerRegistry({ board, manifest, date, registry }) {
   }
   const banned = (registry.notPeers ?? []).flatMap((group) => (group?.members ?? []).map((member) => ({ product: member.product, group: group.product, names: namesOf(member) })))
   items.forEach((item, index) => {
-    if (index > 0 && item?.layer !== undefined && !PRIOR_ART_LAYERS.includes(item.layer)) {
-      errors.push(tag(`priorArt[${index}].layer 非法（${item.layer}）：只认 ${PRIOR_ART_LAYERS.join(' / ')}`))
+    if (item?.layer !== undefined) {
+      if (!PRIOR_ART_LAYERS.includes(item.layer)) {
+        errors.push(tag(`priorArt[${index}].layer 非法（${item.layer}）：只认 ${PRIOR_ART_LAYERS.join(' / ')}`))
+      } else if (index === 0) {
+        errors.push(tag('priorArt[0]（same-surface）不能标 layer，锁定登记表 peers'))
+      }
     }
     if (hasUserApproval(item)) return
     const text = lower([item?.product, item?.url, item?.takeaway].filter(Boolean).join(' '))
