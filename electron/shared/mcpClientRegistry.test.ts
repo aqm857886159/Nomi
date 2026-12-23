@@ -48,6 +48,11 @@ describe('MCP client registry is the only owner of the builtin client list', () 
       expect(spec.label.trim(), key).not.toBe('')
       expect(spec.spec, key).toMatch(/^https:\/\//)
       const platforms = Object.keys(spec.configPath) as Array<keyof typeof spec.configPath>
+      if (key === 'nomi-acp') {
+        expect(platforms, key).toEqual([])
+        expect(Object.keys(spec.installMarkers), key).toEqual([])
+        continue
+      }
       expect(platforms.length, key).toBeGreaterThan(0)
       for (const platform of platforms) {
         expect(spec.configPath[platform]?.segments.length, `${key}/${platform} config path`).toBeGreaterThan(0)
@@ -127,7 +132,7 @@ describe('host config location follows the host’s own variable', () => {
     expect(MCP_CLIENT_HOST_ENV_VARS).toEqual(['CLAUDE_CONFIG_DIR', 'CODEX_HOME'])
     // Claude Desktop / Cursor / WorkBuddy 的官方文档只给固定位置（规范链接在注册表头注释）——加变量要先有出处。
     const fixedOnly = BUILTIN_MCP_CLIENTS.filter((client) => mcpClientLocations().every((entry) => entry.client !== client || !entry.location.hostEnv))
-    expect(fixedOnly).toEqual(['claude-desktop', 'cursor', 'workbuddy'])
+    expect(fixedOnly).toEqual(['claude-desktop', 'cursor', 'workbuddy', 'nomi-acp'])
   })
 
   it('isolation root moves both root kinds (home / appData) on every platform; host variables still win; empty counts as unset', () => {
