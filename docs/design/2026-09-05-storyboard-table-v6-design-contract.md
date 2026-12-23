@@ -122,7 +122,7 @@ v6 的核心动作是**把这两件事的视觉预算分开**：批量观察继�
 - 横版和 1:1 的整片：参考条排在预览框**下面**。竖版的整片（方案 A，用户 10-06 选定）：参考条排在预览框**右边**，竖排、可以多列，「+」在最后。
 - 内容列默认撑满行高（底栏和「生成」逐行在同一位置）。竖版的整片不撑满，提示词和底栏贴在一起，空白留在框外。用户接受「生成」的纵向位置跟着内容走。
 - 宽 / 窄两档：行宽 < 740 走窄档。窄档里视觉列整只按 176/240 缩，参考缩略图从 36 缩到 28。
-- 设计卡与成对样张：`docs/plan/2026-10-06-storyboard-reuse-canvas-composer.md`；实测数据：`docs/evidence/2026-10-06-storyboard-reuse/final/measures.json`。
+- 设计卡与成对样张：`docs/plan/2026-10-06-storyboard-reuse-canvas-composer.md`；[实测数据（清理前归档）](https://github.com/aqm857886159/Nomi/blob/9b5f715cd952d6177ae90e793e37afce1691ed4e/docs/evidence/2026-10-06-storyboard-reuse/final/measures.json)。
 
 ### 2.4 画面格比例规则
 

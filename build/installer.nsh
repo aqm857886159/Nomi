@@ -58,6 +58,20 @@
   RMDir "$INSTDIR\${_P}"
 !macroend
 
+!macro nomiUnCheckLegacyVersion _V
+  ${If} $nomiUnVersion == "${_V}"
+    StrCpy $nomiUnLegacy 1
+  ${EndIf}
+!macroend
+
+; 只有替旧版执行升级时才认领退役文件。移动和回滚必须遍历同一份清单。
+!macro nomiUnUpgradeFiles _Action
+  !insertmacro NOMI_INSTALLER_FILES ${_Action}
+  ${If} $nomiUnLegacy == 1
+    !insertmacro NOMI_INSTALLER_LEGACY_FILES ${_Action}
+  ${EndIf}
+!macroend
+
 ; 替换模板 uninstaller.nsh:160-188 的默认删除。升级（--updated）时保住模板的原子语义：
 ; 清单里的文件逐个挪进 $PLUGINSDIR\old-install（卸载程序退出时连同 $PLUGINSDIR 一起清掉），
 ; 任一个挪不动就把挪过的全部挪回、用模板同一句 Abort 失败；普通卸载逐个 Delete。
@@ -65,8 +79,11 @@
 !macro customRemoveFiles
   ${If} ${isUpdated}
     StrCpy $nomiUnBusy ""
+    StrCpy $nomiUnLegacy 0
+    ReadRegStr $nomiUnVersion SHELL_CONTEXT "${UNINSTALL_REGISTRY_KEY}" DisplayVersion
+    !insertmacro NOMI_INSTALLER_LEGACY_VERSIONS nomiUnCheckLegacyVersion
     !insertmacro NOMI_INSTALLER_DIRS nomiUnCreateOldInstallDir
-    !insertmacro NOMI_INSTALLER_FILES nomiUnMoveOwnedFile
+    !insertmacro nomiUnUpgradeFiles nomiUnMoveOwnedFile
     !ifdef UNINSTALLER_ICON
       !insertmacro nomiUnMoveOwnedFile "uninstallerIcon.ico"
     !endif
@@ -76,7 +93,7 @@
     ClearErrors
     ${If} $nomiUnBusy != ""
       DetailPrint "File is busy, aborting: $nomiUnBusy"
-      !insertmacro NOMI_INSTALLER_FILES nomiUnRestoreOwnedFile
+      !insertmacro nomiUnUpgradeFiles nomiUnRestoreOwnedFile
       !ifdef UNINSTALLER_ICON
         !insertmacro nomiUnRestoreOwnedFile "uninstallerIcon.ico"
       !endif
@@ -149,11 +166,15 @@
 !macro customHeader
   !ifdef BUILD_UNINSTALLER
     Var nomiUnBusy
+    Var nomiUnVersion
+    Var nomiUnLegacy
 
     Function un.nomiMoveOwnedFile
       Exch $0
       ${If} $nomiUnBusy == ""
       ${AndIf} ${FileExists} "$INSTDIR\$0"
+      ; Rename 也能挪走整棵目录。即使与退役 DLL 同名，用户目录也必须留在原处。
+      ${AndIfNot} ${FileExists} "$INSTDIR\$0\*.*"
         ClearErrors
         Rename "$INSTDIR\$0" "$PLUGINSDIR\old-install\$0"
         ${If} ${Errors}

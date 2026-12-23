@@ -18,7 +18,7 @@ import { batchPlan, batchShots } from '../storyboardBatchFixtures'
  *
  * 三件事各占一组：B2「生成剩余」确认框（复用 Agent 付费卡的计划行）、B5b 行首勾选框 = 选中 + 结果可移除、
  * B7 批量 / 多选参数 = 所选镜公共可选集（复用画布底栏同一个 `InlineParameterBar`）。
- * 「现在」的对照图是改之前在 main 上截的，存在 `docs/evidence/2026-10-06-storyboard-batch-select/now/`，这里只留「改后」。
+ * 「现在」的对照图是改之前在 main 上截的，见 `9b5f715cd` 的证据归档 `2026-10-06-storyboard-batch-select/now/`，这里只留「改后」。
  */
 
 const DOC = 'docs/plan/2026-10-06-storyboard-batch-select.md'

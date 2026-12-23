@@ -612,11 +612,11 @@ test('artboardChanged · __hasArtboard 只参与锚点校验，不进入合同�
   assertArtboardChange('Info', base, head, false)
 })
 
-test('S1·验收后只附 docs/evidence 下的图片 / 数据 / 文本 → 绿；附可执行类型（.mjs / .js / .html / .sh）→ 红', (t) => {
+test('S1·验收后只附 docs/evidence 下的文本数据 → 绿；附图片或可执行类型 → 红', (t) => {
   const r = ancestryRepo(t)
-  for (const file of ['docs/evidence/shot.png', 'docs/evidence/r.json', 'docs/evidence/r.md', 'docs/evidence/n.txt', 'docs/evidence/d.csv', 'docs/evidence/run.log']) r.addEvidence(file, 'x\n')
+  for (const file of ['docs/evidence/r.json', 'docs/evidence/r.md', 'docs/evidence/n.txt', 'docs/evidence/d.csv', 'docs/evidence/run.log']) r.addEvidence(file, 'x\n')
   assert.equal(r.check().ok, true, JSON.stringify(r.check()))
-  for (const file of ['docs/evidence/runtime.mjs', 'docs/evidence/a.js', 'docs/evidence/p.html', 'docs/evidence/s.sh']) {
+  for (const file of ['docs/evidence/shot.png', 'docs/evidence/shot.jpg', 'docs/evidence/shot.jpeg', 'docs/evidence/shot.webp', 'docs/evidence/shot.gif', 'docs/evidence/runtime.mjs', 'docs/evidence/a.js', 'docs/evidence/p.html', 'docs/evidence/s.sh']) {
     const repo = ancestryRepo(t)
     repo.addEvidence(file, 'export const v = 2\n')
     const result = repo.check()
