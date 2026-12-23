@@ -53,6 +53,11 @@ export const models = [
   apimart(chat.find(m => m.modelKey === 'claude-sonnet-5-5'), chat.find(m => m.modelKey === 'claude-opus-5-5')),
 ]
 
+// Only for the cache sample (run.mjs --cache-sample): one Claude and one Gemini behind the same relay. The three slots stay.
+const gemini = chat.find(m => m.modelKey === 'gemini-3.8-flash')
+if (!gemini) throw Error('A0 chat catalog changed, recheck the cache sample')
+export const cacheSample = [models[2], { provider: 'apimart', modelKey: gemini.modelKey, label: gemini.labelZh }]
+
 export function selectModels(stage, fallback) {
   const selected = stage === 'smoke' ? models.slice(0, 1) : models
   if (fallback === undefined) return selected

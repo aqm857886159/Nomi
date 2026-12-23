@@ -23,6 +23,13 @@ A call with `validateOnly: true` is a trial run, not an edit attempt. Confirmati
 - Desktop trials record `receiptKind` as `timeline-applied` for the edit-plan toast or `generation-receipt-line` for T06. T06 requires a visible `generated` line and a visible `node-b` result row in the same group. Its `receiptOperationId` must match a completed `generate` call. The new source must reach the clip, the timeline must render and undo must restore the initial revision. The kernel rehearsal labels simulated receipts `simulated`.
 - Each task's `finishReasons` lists the final `finish_reason` of each metered SSE or JSON response in order, including tool continuations. A missing reason gives `null` and no responses give `[]`. Both primary model IDs require thinking. Check for `length` when tool arguments are incomplete. The output reservation and request limit stay capped at 4,096 tokens.
 
+## Waiting time and cache
+
+- Before a trial's isolated folder is removed, the run copies its phase times from the app's own trace into the evidence file and `report.json`: queue, waiting for the model's first token, model writing, tool execution and waiting for the confirm click, each summed over the trial, in milliseconds, numbers only. A missing number empties that phase alone and the trial still counts. The fixture run has no app, so every phase reads as missing there.
+- `summary.md` gives the median and the slowest trial per model and phase. The confirm click is made by the script, so it is not how long a creator would take.
+- The cache table is per model and keeps each trial's first request apart from its later ones. An earlier trial of the same model can already have warmed the vendor's cache for a first request.
+- `--cache-sample` runs T02 once on Claude Sonnet 5.5 and once on Gemini 3.8 Flash under the smoke caps. It does not change the three model slots and cannot stand in for a smoke report.
+
 ## First-try accuracy
 
 `--tasks gate --repeat 3` runs twelve tasks (T01, T02, T03, T03b, T04, T05, T07, T08, T09, T10, T12, T19) three times per model slot, 36 runs each. A run counts as right when every `edit_timeline` call was accepted and the final cut is right. Doing nothing never counts, and neither does a refused edit that was fixed later. The product's own repeated-failure breaker replays the calls to tell whether the app would have stopped the turn. A slot passes with at least 33 of 36 right and no stopped run. T02b and T04b are listed separately and do not change the 36.

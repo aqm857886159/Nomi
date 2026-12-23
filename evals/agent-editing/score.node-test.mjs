@@ -390,8 +390,8 @@ test('Cache hits are settled at the cache price, and the reservation never count
   const dear = { date: rates.date, [models[0].provider + '/' + models[0].modelKey]: { input: 1, output: 1, cacheRead: 2 } }
   assert.throws(() => quote(dear, models[0], body()), /current/)
   const row = { id: gate[0], provider: 'apimart', modelKey: 'm', mode, passed: true, spent: 5, usage: [{ prompt: 100, completion: 1, cached: 97 }] }
-  assert.match(markdown([row]), /输入命中缓存 97%\n/)
-  assert.match(markdown([{ ...row, badCacheCounts: 2 }]), /2 次命中数不可信/)
+  assert.match(markdown([row]), /\| apimart\/m \| 97%（1 次请求） \| 97%（1 次请求） \| 没有用量记录 \| 0 \|/)
+  assert.match(markdown([{ ...row, badCacheCounts: 2 }]), /\| 没有用量记录 \| 2 \|/)
 })
 
 test('Offline examples land in the bucket the runner expects', () => {

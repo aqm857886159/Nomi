@@ -223,7 +223,6 @@ try {
     const started = Date.now()
     let projectDir
     try {
-      if (task.fixtureUnavailable) throw Object.assign(new Error(task.fixtureUnavailable), { setup: true })
       let seeded
       ;({ projectDir, seeded } = await openFreshProject(task))
       await answerTelemetryConsentIfShown()
@@ -297,6 +296,8 @@ try {
   }
   report.summary = summarize(results.filter((item) => !unscorable.includes(item.id)), unscorable, BANK.tasks)
   fs.writeFileSync(path.join(outputDir, 'summary.json'), JSON.stringify(report.summary, null, 2))
+  report.excluded = BANK.untestable.filter((item) => item.id)
+  for (const item of report.excluded) console.log(`剔除不计 ${item.id}：${item.why}`)
   console.log(`\n${DRY_RUN ? '（干跑：仅本机假模型，下面的数是假模型探针的底数，不是产品结论）\n' : ''}${formatSummary(report.summary)}`)
   await win.screenshot({ path: path.join(outputDir, 'last-screen.png') }).catch(() => {})
 } catch (error) {

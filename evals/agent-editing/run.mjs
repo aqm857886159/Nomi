@@ -2,24 +2,27 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { parseArgs } from 'node:util'
-import { allowReuse, gate, models, seed, selectModels, tasks, workMode } from './fixture.mjs'
+import { allowReuse, cacheSample, gate, models, seed, selectModels, tasks, workMode } from './fixture.mjs'
 import { cutOff, firstTry, score } from './score.mjs'
 import { markdown, summarize, exitCode } from './summary.mjs'
 import { expectedBucket, rehearse } from './rehearsal.mjs'
 import { budget } from './budget.mjs'
+import { retire } from './timing.mjs'
 
 const str = { type: 'string' }
 const { values } = parseArgs({ options: {
   'dry-run': { type: 'boolean' }, ui: { type: 'boolean' }, 'approval-mode': str, stage: str,
   'single-cap-usd': str, 'stage-cap-usd': str, rates: str, 'smoke-report': str, fallback: str,
-  tasks: str, repeat: str, slot: str,
+  tasks: str, repeat: str, slot: str, 'cache-sample': { type: 'boolean' },
 } })
 const dry = Boolean(values['dry-run'])
 // The paid path with a stand-in vendor: same script, no spending. no-key needs no account, real-key uses the saved one.
 const rehearsal = !dry && ['no-key', 'real-key'].includes(process.env.NOMI_PAID_REHEARSAL) && process.env.NOMI_PAID_REHEARSAL
 const stage = values.stage ?? (dry ? 'full' : 'smoke')
 const ledger = budget(stage, values['single-cap-usd'], values['stage-cap-usd'])
-const smoke = ['T02', 'T07', 'N01']
+// A side run for one question: does each vendor serve the repeated input from its cache? Same caps as a smoke run.
+const sample = Boolean(values['cache-sample'])
+const smoke = sample ? ['T02'] : ['T02', 'T07', 'N01']
 const modes = values['approval-mode'] ? [values['approval-mode']] : stage === 'smoke' ? ['request'] : ['request', 'direct']
 if (modes.some(mode => !['request', 'direct'].includes(mode))) throw Error('Expected request or direct')
 if (stage === 'smoke' && (values.tasks || values.repeat || values.slot)) throw Error('Smoke always runs its own three tasks once')
@@ -27,10 +30,11 @@ const ids = stage === 'smoke' ? smoke : values.tasks === 'gate' ? gate : values.
 const repeat = Number(values.repeat ?? 1)
 if (!ids.every(id => Object.hasOwn(tasks, id)) || !Number.isInteger(repeat) || repeat < 1 || repeat > 5) throw Error('Expected known task ids and 1 to 5 repeats')
 if (values.slot && !models[values.slot - 1]) throw Error('Expected slot 1, 2 or 3')
+if (sample && (stage !== 'smoke' || values.fallback || modes[0] !== 'request')) throw Error('The cache sample is one request-mode T02 per sample model')
 const root = path.resolve(import.meta.dirname, '../..')
 const sha = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim()
 const read = file => JSON.parse(fs.readFileSync(path.resolve(file), 'utf8'))
-const everySlot = selectModels(stage, values.fallback)
+const everySlot = sample ? cacheSample : selectModels(stage, values.fallback)
 const selected = values.slot ? [everySlot[values.slot - 1]] : everySlot
 let rates, guard
 if (!dry) {
@@ -60,11 +64,11 @@ const out = path.join(root, 'artifacts/agent-editing')
 fs.mkdirSync(out, { recursive: true })
 const dir = fs.mkdtempSync(path.join(out, source + '-' + stage + '-'))
 const file = path.join(dir, 'report.json')
-const report = { sha, source, stage, workMode, models, allowReuse, ledger, rows: [], complete: false,
+const report = { sha, source, stage, workMode, models: sample ? cacheSample : models, allowReuse, ledger, rows: [], complete: false,
   approvalFinding: 'Confirmation cards are recorded, never scored. The runner only clicks allow-once.',
   rateDate: rates?.date }
 const persist = () => fs.writeFileSync(file, JSON.stringify(report, null, 2))
-console.log(source, stage, 'candidates', models.map(m => m.provider + '/' + m.modelKey).join(', '))
+console.log(source, stage, 'candidates', report.models.map(m => m.provider + '/' + m.modelKey).join(', '))
 try {
   for (const model of dry ? [null] : selected) for (const mode of modes) {
     for (const id of ids) for (let round = 1; round <= repeat; round++) {
@@ -75,6 +79,7 @@ try {
       const project = seed(path.join(tempRoot, 'projects'), 'a0-' + id, id)
       const save = evidence => fs.writeFileSync(path.join(dir,
         [trial.provider, trial.modelKey, mode, id, repeat > 1 && round].filter(Boolean).join('-') + '.json'), JSON.stringify(evidence, null, 2))
+      let kept
       try {
         const evidence = desktop
           ? await desktop({ tempRoot, project, mode, id, model, rates, ledger, trial, persist })
@@ -83,10 +88,10 @@ try {
         Object.assign(trial, result, firstTry(evidence.calls, result.passed), { clicks: desktop ? evidence.clicks : 0, cards: evidence.cards,
           simulatedClicks: desktop ? undefined : evidence.clicks, receipt: evidence.receipt,
           receiptKind: evidence.receiptKind, receiptOperationId: evidence.receiptOperationId })
-        save(evidence)
+        kept = evidence
         console.log(mode, id, result.bucket ?? 'PASS', result.why ?? '', trial.spent + ' micro-USD')
         if (!desktop && result.bucket !== expectedBucket(id)) throw Error('Unexpected fixture outcome for ' + id)
-        if (stage === 'smoke' && id === 'T02' && !result.passed) throw Error('Trim control failed, stop before next trial')
+        if (stage === 'smoke' && !sample && id === 'T02' && !result.passed) throw Error('Trim control failed, stop before next trial')
       } catch (error) {
         // A run that never reached a verdict is not a wrong answer. One slow or expensive run lets the rest go on;
         // everything else, including the stage cap and a dropped connection, stops the evaluation.
@@ -94,11 +99,11 @@ try {
         if (stage === 'smoke' || !['Agent turn timed out', 'single_cap_exceeded'].includes(error.message)) throw error
         const { readAlignedCalls } = await import('../../tests/ux/askback-trajectory.mjs')
         const calls = readAlignedCalls(project.lastKnownRootPath)
-        save({ before: project.payload, calls, error: error.message })
+        kept = { before: project.payload, calls, error: error.message }
         console.log(mode, id, trial.bucket, error.message, trial.spent + ' micro-USD')
       } finally {
-        persist()
-        fs.rmSync(tempRoot, { recursive: true, force: true, maxRetries: 3 })
+        try { retire({ tempRoot, projectRoot: project.lastKnownRootPath, trial, evidence: kept, save }) }
+        finally { persist() }
       }
     }
   }
