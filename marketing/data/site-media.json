@@ -13,6 +13,14 @@
     }
   },
   {
+    "source": "skills/camera-previs-guide/assets/cover.jpg",
+    "sourceHash": "b3b397ccd0d9395d",
+    "files": {
+      "640": "/assets/library/camera-previs-guide-640.webp",
+      "1280": "/assets/library/camera-previs-guide-1280.webp"
+    }
+  },
+  {
     "source": "skills/creation-edit/assets/cover.png",
     "sourceHash": "cd14ab8b0f17aa2b",
     "files": {
@@ -113,6 +121,14 @@
     "fileHashes": {
       "640": "73e30a41c02ace92",
       "1280": "080221a4dd59ea0d"
+    }
+  },
+  {
+    "source": "skills/director-beat-edit-kit/assets/cover.jpg",
+    "sourceHash": "f44d2217bc54bfde",
+    "files": {
+      "640": "/assets/library/director-beat-edit-kit-640.webp",
+      "1280": "/assets/library/director-beat-edit-kit-1280.webp"
     }
   },
   {
@@ -611,6 +627,22 @@
     }
   },
   {
+    "source": "skills/manju-laoli-suite/assets/cover.jpg",
+    "sourceHash": "d484befb5dd1d285",
+    "files": {
+      "640": "/assets/library/manju-laoli-suite-640.webp",
+      "1280": "/assets/library/manju-laoli-suite-1280.webp"
+    }
+  },
+  {
+    "source": "skills/open-film-skills/assets/cover.jpg",
+    "sourceHash": "831524a6c8fa772c",
+    "files": {
+      "640": "/assets/library/open-film-skills-640.webp",
+      "1280": "/assets/library/open-film-skills-1280.webp"
+    }
+  },
+  {
     "source": "skills/seedance-2-prompt-guide/assets/cover.png",
     "sourceHash": "26e44f7a27d46d92",
     "files": {
@@ -621,6 +653,14 @@
     "fileHashes": {
       "640": "2fc496281f2e4f47",
       "1280": "3d7cdbcdb4fcb99d"
+    }
+  },
+  {
+    "source": "skills/short-drama-compliance-hooks/assets/cover.jpg",
+    "sourceHash": "67629ad80c5ea67c",
+    "files": {
+      "640": "/assets/library/short-drama-compliance-hooks-640.webp",
+      "1280": "/assets/library/short-drama-compliance-hooks-1280.webp"
     }
   },
   {

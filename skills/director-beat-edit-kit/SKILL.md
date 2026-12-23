@@ -86,7 +86,7 @@ Load *parts* of files, not whole files. The four largest references — `failure
 | "Score this / gate this batch / how do I report a failure" | J | `assets/qc-checklist.md` |
 | "Direct this" / "everything I need" / full production pass | A–J | run the pipeline in order, loading per step |
 | "In the style of \<director\>" | any | `references/director_styles/NN_<slug>.md` (exactly one) |
-| "Which lens should I use?" / "how do X and Y differ?" | any | `references/director_styles/example_comparisons.md` — the picker table and the difference matrix |
+| "Which lens should I use?" / "how do X and Y differ?" | any | `references/director_styles/example_comparisons.md` (picker table & difference matrix) |
 | Names a specific model or platform | any | `references/ai-video-tool-adapters.md` or `references/image-model-adapters.md` — read the control-surface matrix and that one family block, then stop |
 | Horror / comedy / commercial / vertical / any genre framing | any | `references/genre-playbooks.md` — read `How to use a playbook` and the one genre named, then stop |
 | Product, packshot, cosmetics, food, macro | any | `references/product-and-macro.md` |
@@ -352,11 +352,11 @@ If no prompt, keyframe, or clip was supplied, do not invent the user's shot to f
 
 | Mode | Name | Use when | Template |
 |---|---|---|---|
-| A | Director Analysis | Interpretation, subtext, direction rules | inline (below) |
+| A | Director Analysis | Interpretation, subtext & rules | inline (below) |
 | B | Beat Sheet | Structure before shots | `assets/beat-sheet-template.md` |
 | C | Director's Book | Rules that govern the whole piece | `assets/director-book-template.md` |
-| D | Shot Plan | Shot list, storyboard plan, shooting table | `assets/shot-plan-template.md` |
-| E | Keyframe Prompt Pack | Stills, first/last frames, panels, character sheets | `assets/keyframe-prompt-template.md` |
+| D | Shot Plan | Shot list, storyboard & shoot plan | `assets/shot-plan-template.md` |
+| E | Keyframe Prompt Pack | Stills, frames, panels & sheets | `assets/keyframe-prompt-template.md` |
 | F | Video Motion Prompt Pack | Assets exist, motion prompts needed | `assets/video-prompt-template.md` |
 | G | Continuity Bible | Recurring characters, locations, multi-scene work | `references/continuity-bible.md` |
 | H | Sound & Dialogue Plan | Sound design, music, dialogue, VO | `assets/sound-plan-template.md` |
