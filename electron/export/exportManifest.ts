@@ -320,14 +320,3 @@ export function assertValidManifest(value: unknown): asserts value is NomiRender
     assertValidDiagnostics(value.diagnostics);
   }
 }
-
-export function serializeManifest(manifest: NomiRenderManifestV1): string {
-  assertValidManifest(manifest);
-  return JSON.stringify(manifest, null, 2);
-}
-
-export function parseManifestJson(json: string): NomiRenderManifestV1 {
-  const value: unknown = JSON.parse(json);
-  assertValidManifest(value);
-  return value;
-}
