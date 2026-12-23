@@ -1,6 +1,9 @@
 export const zhApimartVerification = {
   maskedKey: "sk-••••••••••••••••{{suffix}}",
   topup: "去充值",
+  manageKey: "去管理 Key",
+  keyQuotaBody: "这把 Key 的剩余额度为 0。请在 APIMart 控制台调高这把 Key 的额度，回到 Nomi 后会自动重新检查。",
+  savedBalanceUnavailable: "Key 已保存，余额暂时无法读取。稍后可在设置中查看。",
   topupBody: "Key 已存好，就差充值：出图和上传素材都要余额大于 0。充好后回到 Nomi 会自动再查一次。",
   delayed: "到账可能有延迟；超过 1 小时没到，联系 APIMart 客服。",
   afterPaste: '粘贴后自动检查，不用再点。四项都过了就关掉这一页、回到你的草稿。',
@@ -36,6 +39,9 @@ export const zhApimartVerification = {
 export const enApimartVerification: typeof zhApimartVerification = {
   maskedKey: "sk-••••••••••••••••{{suffix}}",
   topup: "Top up",
+  manageKey: "Manage Key",
+  keyQuotaBody: "This key’s remaining limit is 0. Raise its limit in the APIMart dashboard. Nomi will check again when you return.",
+  savedBalanceUnavailable: "Key saved, balance temporarily unavailable. Check Settings again later.",
   topupBody: "Key saved. Images and asset uploads need a balance above zero. Top up, then return to Nomi for an automatic check.",
   delayed: "Balances can take time to update. If yours is still missing after an hour, contact APIMart support.",
   afterPaste: 'Checks start on paste — nothing else to click. When all four pass, this page closes and you’re back at your draft.',
@@ -56,7 +62,7 @@ export const enApimartVerification: typeof zhApimartVerification = {
   invalidBody: "APIMart says it’s invalid or disabled. Copy it again from the API Keys page and paste it here.",
   offlineTitle: "Can't reach APIMart",
   offlineBody: "This computer is offline, or the network blocks api.apimart.ai. The key is saved. We’ll check again when you’re online.",
-  recheck: "Check again",
+  recheck: "Re-check",
   network: "Network settings",
   opened: 'Opened APIMart in your browser at {{time}}. Sign up, top up and create your key there.',
   reopen: 'Open again',

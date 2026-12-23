@@ -215,15 +215,18 @@ export async function readModelSettingsAccount(key: string, refresh = false): Pr
     if (!reader) return null;
     const last = entry?.revision === target.revision ? entry.last : undefined;
     const reading = reader.snapshot().then(([account, keyResult]) => {
-      const accountCredits = account.status === "received" ? parseReportedBalance(account.body, "account")?.remainCredits : null;
+      const funds = account.status === "received" ? parseReportedBalance(account.body, "account") : null;
+      // Replace both values together. A fresh amount can legitimately have no credit count.
+      const previousFunds = !funds && last && (last.accountCredits !== null || last.reportedBalance !== null) ? last : null;
       const quota = keyResult?.status === "received" ? parseReportedBalance(keyResult.body, "key") : null;
       const quotaReady = quota?.unlimited || quota?.remainCredits != null;
       return {
         keySuffix: reader.keySuffix,
-        accountCredits: accountCredits ?? last?.accountCredits ?? null,
+        accountCredits: funds ? funds.remainCredits : previousFunds?.accountCredits ?? null,
+        reportedBalance: funds ? funds.reportedBalance : previousFunds?.reportedBalance ?? null,
         keyCredits: quotaReady ? quota.remainCredits : last?.keyCredits ?? null,
         unlimited: quotaReady ? quota.unlimited : last?.unlimited ?? false,
-        accountStaleSince: accountCredits == null && last?.accountCredits != null ? last.accountStaleSince ?? last.observedAt : null,
+        accountStaleSince: previousFunds ? previousFunds.accountStaleSince ?? previousFunds.observedAt : null,
         quotaStaleSince: !quotaReady && last && (last.unlimited || last.keyCredits !== null) ? last.quotaStaleSince ?? last.observedAt : null,
         observedAt: Date.now(),
       };
