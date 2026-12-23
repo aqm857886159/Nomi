@@ -144,9 +144,12 @@ async function lookAtLongFilm() {
       for (let element = button; element; element = element.parentElement) opacity *= Number(getComputedStyle(element).opacity)
       const swatch = document.body.appendChild(document.createElement('i'))
       swatch.style.color = 'var(--nomi-ink-30)'
-      const want = getComputedStyle(swatch).color
+      // 同一个颜色浏览器有几种写法，画成像素再比。
+      const paper = document.createElement('canvas').getContext('2d')
+      const pixel = (element) => { paper.fillStyle = getComputedStyle(element).color; paper.fillRect(0, 0, 1, 1); return [...paper.getImageData(0, 0, 1, 1).data].join() }
+      const [color, want] = [pixel(button), pixel(swatch)]
       swatch.remove()
-      return { opacity, color: getComputedStyle(button).color, want, disabled: button.disabled }
+      return { opacity, color, want, disabled: button.disabled }
     }), ({ opacity, color, want, disabled }) => (disabled && opacity === 1 && color === want ? [] : [`透明度 ${opacity}，颜色 ${color}，该是 ${want}`]))
     await expect(win.locator('.workbench-preview')).toContainText('0:00.00 / 3:00.00')
     await until('属性栏（整片）名字都在一行里，时间只有 0:00.00 一种写法', () => readInspector(win), brokenInspector)
