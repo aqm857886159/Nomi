@@ -95,7 +95,7 @@ describe('lane repeated-failure tracker', () => {
 
   // ── 2026-09-21 撞满转提问 ──────────────────────────────────────────────
 
-  it('三振/撞限之后点名 ask_user，并把上次拒收给的合法值当成选项交出去', () => {
+  it('撞限之后点名 ask_user，并把上次拒收给的合法值当成选项交出去', () => {
     const tracker = createLaneRepeatedFailureTracker();
     for (let index = 0; index < LANE_IDENTICAL_FAILURE_BLOCK; index += 1) {
       tracker.note('draft_shots', true, ['9:16', '16:9', '1:1'], { same: true });
