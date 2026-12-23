@@ -32,6 +32,7 @@ import { execFileSync } from 'node:child_process'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 import ffmpegPath from 'ffmpeg-static'
+import { expect } from './_assert.mjs'
 
 import { assertPaidRunAllowed } from './_paidRun.mjs'
 import { ENV_KEY_VAR } from './_paidEnvKey.mjs'
@@ -196,8 +197,9 @@ try {
     const popover = win.locator(`${CANVAS_PANEL} ${MODEL_POPOVER}`)
     const value = `${encodeURIComponent(vendorKey)}/${encodeURIComponent(modelKey)}`
     const option = popover.locator(`[role="option"][data-v4-model-option="${value}"]`)
-    await option.waitFor({ timeout: stationTimeout({ operations: 2 }) }).catch(() => {})
-    if (await option.count() !== 1) throw Object.assign(new Error(`模型列表里找不到 ${MODEL}，整场停下`), { fatal: true })
+    await expect(option).toHaveCount(1, { timeout: stationTimeout({ operations: 2 }) }).catch(() => {
+      throw Object.assign(new Error(`模型列表里找不到 ${MODEL}，整场停下`), { fatal: true })
+    })
     await option.click({ timeout: stationTimeout({ operations: 2 }) })
     await win.waitForTimeout(800)
   }
