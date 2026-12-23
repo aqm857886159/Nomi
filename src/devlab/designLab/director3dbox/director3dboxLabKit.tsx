@@ -196,7 +196,12 @@ async function runStep(step: LabStep): Promise<void> {
   if ('clickWith' in step) return clickWithModifier(step.clickWith.selector, step.clickWith.modifier)
   if ('pointer' in step) return pointerWhenPresent(step.pointer.selector, step.pointer.text)
   if ('clickText' in step) return clickTextWhenPresent(step.clickText.selector, step.clickText.text)
-  if ('clickLabel' in step) return clickTextWhenPresent(step.clickLabel.selector, i18n.t(step.clickLabel.key))
+  if ('clickLabel' in step) {
+    // TranslationKey 现在拦不住写错的键，所以当场问词典：不问，就会拿键名去找按钮，等到超时。
+    const key = String(step.clickLabel.key)
+    if (!i18n.exists(key)) throw new Error(`director3dbox lab: 词典里没有 ${key}`)
+    return clickTextWhenPresent(step.clickLabel.selector, i18n.t(key))
+  }
   window.dispatchEvent(new KeyboardEvent('keydown', { key: step.press, bubbles: true, cancelable: true }))
   await nextFrame()
 }

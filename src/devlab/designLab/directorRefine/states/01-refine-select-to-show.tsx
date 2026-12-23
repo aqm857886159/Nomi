@@ -41,7 +41,7 @@ const GUARD_POSE: readonly LabStep[] = [...PICK_GUARD, { clickLabel: { selector:
 const GUARD_SKELETON: readonly LabStep[] = [...PICK_GUARD, { clickLabel: { selector: CARD_TAB, key: 'director.character.tabSkeleton' } }]
 const CAMERA_POV: readonly LabStep[] = [...PICK_CAMERA, { clickLabel: { selector: 'button', key: 'director.camera.enterPov' } }]
 const SCENE_MENU_ONLY: readonly LabStep[] = [OPEN_SCENE_MENU]
-const SCENE_SETTINGS: readonly LabStep[] = [OPEN_SCENE_MENU, { clickLabel: { selector: '[data-nomi-escape-layer="director-popover"] button', key: 'director.view.sceneSettings' } }]
+const SCENE_SETTINGS: readonly LabStep[] = [OPEN_SCENE_MENU, { clickLabel: { selector: '[data-nomi-escape-layer="director-popover"] button', key: 'director.topbar.sceneSettings' } }]
 const ADD_MENU_ONLY: readonly LabStep[] = [OPEN_ADD_MENU]
 const VIEW_MENU_ONLY: readonly LabStep[] = [{ click: '[data-testid="director-view-menu"]' }]
 const OUTPUTS_MENU_ONLY: readonly LabStep[] = [{ click: '[data-testid="director-outputs"]' }]
