@@ -26,7 +26,7 @@ type MentionCandidateGroup = 'current' | 'canvas' | 'library'
 export type { MentionMediaKind }
 
 type MentionReference = PromptReference
-type ResolvedMentionReference = MentionReference & { label?: string }
+type ResolvedMentionReference = MentionReference & { label?: string; sourceNodeId?: string }
 
 export type MentionCandidate = {
   /** React key / 去重键。 */
@@ -39,7 +39,7 @@ export type MentionCandidate = {
   group: MentionCandidateGroup
   /** 'current' 专有：它在有序参考数组里的 0-based 下标（= chip 上显示的「图片N」减一）。 */
   referenceIndex?: number
-  /** 'canvas' 专有：来源节点 id；选中后要给它建一条真边。 */
+  /** 画布来源身份，含已连边的当前参考。 */
   sourceNodeId?: string
   /** 'library' 专有：这份素材住在哪（别的项目的要先复制进本项目才能用，见 planMentionInsert）。 */
   origin?: AssetOrigin
@@ -104,7 +104,7 @@ export function currentReferenceMedia(
       const sourceNodeId = fill.origin.type === 'edge' ? fill.origin.sourceNodeId : ''
       const sourceNode = sourceNodeId ? nodesById.get(sourceNodeId) : undefined
       const label = (sourceNode?.title || '').trim() || fill.url.split('/').pop() || undefined
-      out.push({ url: fill.url, kind, index: counts[kind], ...(label ? { label } : {}) })
+      out.push({ url: fill.url, kind, index: counts[kind], ...(label ? { label } : {}), ...(sourceNodeId ? { sourceNodeId } : {}) })
     }
   }
   return out
@@ -116,6 +116,7 @@ export function buildMentionCandidates(params: {
   edges: readonly GenerationCanvasEdge[]
   libraryAssets: readonly { id: string; name: string; url: string; kind?: MentionMediaKind; thumbnailUrl?: string; origin?: AssetOrigin }[]
   query: string
+  limit?: number
   currentLabel: (index: number, kind: MentionMediaKind) => string
 }): MentionCandidate[] {
   const { target, nodes, edges, libraryAssets, query, currentLabel } = params
@@ -123,7 +124,7 @@ export function buildMentionCandidates(params: {
   const seen = new Set(current.map((reference) => reference.url))
   const out: MentionCandidate[] = []
 
-  current.forEach(({ url, kind, index, label: sourceLabel }) => {
+  current.forEach(({ url, kind, index, label: sourceLabel, sourceNodeId }) => {
     const indexedLabel = currentLabel(index, kind)
     const label = sourceLabel || indexedLabel
     if (matches(label, query) || matches(indexedLabel, query)) out.push({
@@ -132,6 +133,7 @@ export function buildMentionCandidates(params: {
       label,
       group: 'current',
       referenceIndex: index - 1,
+      ...(sourceNodeId ? { sourceNodeId } : {}),
       ...(kind === 'image' ? {} : { kind }),
     })
   })
@@ -158,7 +160,7 @@ export function buildMentionCandidates(params: {
     out.push({ key: `library:${asset.id}`, url: asset.url, label, group: 'library', ...(kind === 'image' ? {} : { kind }), ...(asset.thumbnailUrl ? { thumbnailUrl: asset.thumbnailUrl } : {}), ...(asset.origin ? { origin: asset.origin } : {}) })
   }
 
-  return out.slice(0, MENTION_CANDIDATE_LIMIT)
+  return out.slice(0, params.limit ?? MENTION_CANDIDATE_LIMIT)
 }
 
 /**
