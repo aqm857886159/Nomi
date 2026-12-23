@@ -327,6 +327,10 @@
       "reason": "项目会话租约与可信宿主判定的领域派发（从 dispatcher.ts 拆出控体积，属于 Nomi 项目领域本身）"
     },
     {
+      "path": "electron/capabilityCore/projectOutsideAccess.ts",
+      "reason": "外部读写一个项目内容的唯一入口：按「窗口开着 / 没开 / 正在打开」决定交给窗口还是写盘（项目此刻归谁是 Nomi 的领域规则；先查别人见 docs/engineering/direction-checks/2026-12-23-outside-write-single-entrance.md）"
+    },
+    {
       "path": "electron/capabilityCore/mcpCreativeGate.ts",
       "reason": "制作任务创意审批门（Anchor / Checkpoint Gate）的 Nomi 领域确认路由（从 mcpProtocol.ts 拆出控体积）"
     },
@@ -2005,6 +2009,10 @@
     {
       "path": "electron/projects/projectCanvasWrite.ts",
       "reason": "项目库：目录、最近项目与项目身份"
+    },
+    {
+      "path": "electron/projects/projectOpenRead.ts",
+      "reason": "项目库：打开项目时的那一次读盘"
     },
     {
       "path": "electron/projects/projectOpenTimeline.ts",
@@ -4716,6 +4724,10 @@
     {
       "path": "src/workbench/capability/productionHandOverShotsOp.ts",
       "reason": "能力落地到画布 / 分镜的渲染层写入点"
+    },
+    {
+      "path": "src/workbench/capability/projectSavedForReceipt.ts",
+      "reason": "能力落地到画布 / 分镜的渲染层写入点：外部写进窗口的内容存到盘上才许回「已应用」"
     },
     {
       "path": "src/workbench/capability/promptExtractionSpendCard.ts",

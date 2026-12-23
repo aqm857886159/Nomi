@@ -1,5 +1,6 @@
 import { selectCompositionAspectRatio, selectCompositionQuality, selectCompositionResolution } from '../timeline/composition'
 import { deleteAssetResult } from '../assets/deleteAssetResult'
+import { settleCapabilityApply } from '../../../electron/shared/capabilityApplyReply'
 import { sameProjectAgentBinding } from '../../../electron/shared/projectBinding'
 import type { SpendQuoteLine } from '../../../electron/shared/contracts/spendQuote'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
@@ -702,6 +703,6 @@ export function registerCapabilityApplyHandler(): void {
   unregister = null
   const onApply = getDesktopBridge()?.capability?.onApply
   if (typeof onApply === 'function') {
-    unregister = onApply(handleCapabilityApply)
+    unregister = onApply((op, payload) => settleCapabilityApply(() => handleCapabilityApply(op, payload)))
   }
 }

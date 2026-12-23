@@ -1,38 +1,42 @@
 // 外部（MCP）往一个项目里写，创作者恰好在这时打开、切走或离开它：两边写的都要在。
-// 主进程那一半（登记表、写盘队列、网关）和窗口那一半（打开 / 保存 / 写画布）都用真代码，盘是真目录；
-// 替身只有 IPC 本身（structuredClone 一来一回），好让测试把某一次往返停在半路。
+// 主进程那一半（登记表、写盘队列、网关、桥）、preload 和窗口那一半（打开 / 保存 / 写画布）都用真代码，盘是真目录；
+// 替身只有 Electron 的两段管道：IPC（来回各拷一份）和 contextBridge（错误只剩一句话），好让测试把某一次往返停在半路。
 import fs from 'node:fs'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeTempDir } from '../../../scripts/_test-temp.mjs'
 
 const main = vi.hoisted(() => ({ root: '', askCreator: async (): Promise<boolean> => true }))
-vi.mock('electron', () => ({
-  app: { isPackaged: false, getPath: (name: string) => path.join(main.root, name), getAppPath: () => process.cwd(), getName: () => 'Nomi', getVersion: () => '0.25.1', on: () => {} },
-  ipcMain: { on: () => {}, handle: () => {} },
-}))
-vi.mock('../../../electron/capabilityCore/rendererBridge', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../../electron/capabilityCore/rendererBridge')>()
-  const { capabilityApplyFailure } = await import('../../../electron/shared/capabilityApplyReply')
-  const { handleCapabilityApply } = await import('./capabilityApplyHandler')
+const pipe = vi.hoisted(() => ({ window: null as unknown }))
+vi.mock('electron', async () => {
+  const { EventEmitter } = await import('node:events')
+  const frame = { routingId: 1, url: 'file:///nomi/index.html' }
+  const ipcMain = Object.assign(new EventEmitter(), { handle: () => {} })
+  const later = (run: () => void) => { setImmediate(run) }
+  const webContents = Object.assign(new EventEmitter(), {
+    id: 1, mainFrame: frame, isDestroyed: () => false, getURL: () => frame.url,
+    send: (channel: string, message: unknown) => { const copy = structuredClone(message); later(() => ipcRenderer.emit(channel, {}, copy)) },
+  })
+  const ipcRenderer = Object.assign(new EventEmitter(), {
+    invoke: async () => undefined,
+    send: (channel: string, message: unknown) => { const copy = structuredClone(message); later(() => ipcMain.emit(channel, { sender: webContents, senderFrame: frame }, copy)) },
+  })
+  pipe.window = Object.assign(new EventEmitter(), { id: 1, webContents, isDestroyed: () => false })
   return {
-    ...actual,
-    isRendererAvailable: () => true,
-    requestRenderer: async (op: string, payload: unknown) => {
-      try {
-        return structuredClone(await handleCapabilityApply(op, structuredClone(payload)))
-      } catch (error) {
-        const reply = capabilityApplyFailure(error)
-        throw reply.projectNotOpen ? new actual.ProjectNotOpenInWindowError(String(reply.error)) : new Error(reply.error)
-      }
-    },
-    requestRendererDecision: async () => ({ confirmed: await main.askCreator() }),
+    app: { isPackaged: false, getPath: (name: string) => path.join(main.root, name), getAppPath: () => process.cwd(), getName: () => 'Nomi', getVersion: () => '0.25.1', on: () => {} },
+    ipcMain, ipcRenderer, BrowserWindow: { fromWebContents: () => pipe.window, getAllWindows: () => [pipe.window] },
   }
 })
+/** contextBridge 的规矩：普通数据拷一份过去，Error 只剩 message，自己加的字段都没了（Electron 文档 context-bridge「Error」）。 */
+const acrossContextBridge = <T>(value: T): T => (value instanceof Error ? new Error(value.message) as T : structuredClone(value))
 
+import type { BrowserWindow, WebContents } from 'electron'
+import { setMainWindow } from '../../../electron/appWindowRegistry'
 import { addProjectNodes, createNamedProject } from '../../../electron/capabilityCore/core'
 import { canvasReadSurfaceRuntime } from '../../../electron/capabilityCore/canvasReadSurfaceRuntime'
 import { createProjectGateway } from '../../../electron/capabilityCore/gateway'
+import { setRendererTarget } from '../../../electron/capabilityCore/rendererBridge'
+import { runtimeBridge } from '../../../electron/preload/runtimeBridge'
 import { readProject, saveProject } from '../../../electron/projects/repository'
 import { readProjectForOpening } from '../../../electron/projects/projectOpenRead'
 import { handleDocumentEditConfirmation } from '../../../electron/capabilityCore/mcpDocumentConfirmation'
@@ -45,8 +49,9 @@ import { createProjectCanvasReadSurfaceCoordinator, registerProjectCanvasReadSur
 import { createWorkbenchProjectPersistenceService } from '../project/projectPersistenceService'
 import { suspendProjectSession } from '../project/useProjectWindowLifecycle'
 import { persistActiveWorkbenchProjectNow } from '../project/workbenchProjectSession'
+import { registerCapabilityApplyHandler } from './capabilityApplyHandler'
 
-type Step = 'openReply' | 'save'
+type Step = 'openReply' | 'commitReply' | 'save'
 const gates = new Map<Step, { reached: () => void; released: Promise<void> }>()
 /** 把下一次这种往返停在半路：主进程那边已经做完，窗口还没收到。 */
 function holdNext(step: Step): { reached: Promise<void>; release: () => void } {
@@ -80,7 +85,11 @@ function createWindow() {
         await passGate('openReply')
         return { record }
       },
-      commitCanvasRead: async (input: { projectId: string; suspension: SurfaceSuspensionWire }) => structuredClone({ binding: await registry.commitCanvasRead(owner, signed(input)) }),
+      commitCanvasRead: async (input: { projectId: string; suspension: SurfaceSuspensionWire }) => {
+        const committed = structuredClone({ binding: await registry.commitCanvasRead(owner, signed(input)) })
+        await passGate('commitReply')
+        return committed
+      },
       release: async (input: { authority: unknown }) => { registry.release(owner, { authority: registry.resolveReleaseWire(owner, structuredClone(input.authority)) }); return { released: true } },
     } as unknown as CanvasReadSurfaceBridge),
   })
@@ -100,12 +109,12 @@ function createWindow() {
         const project = await service.hydrateProject(projectId, opening)
         if (!project) return false
         activeId = project.id
+        await opening.commitCanvasRead(project.id)
         const bound = service.bindProjectPersistence({
           project, isHydrating: () => hydrating, canPersist: () => activeId === project.id, onSaved: () => {}, onSaveError: (error) => { throw error },
         })
         let unbound: Promise<void> | undefined
         unbind = () => (unbound ??= bound())
-        await opening.commitCanvasRead(project.id)
         return true
       } finally {
         hydrating = false
@@ -189,7 +198,11 @@ beforeEach(() => {
   vi.stubEnv('NOMI_SETTINGS_DIR', path.join(main.root, 'settings'))
   vi.stubEnv('NOMI_PROJECTS_DIR', path.join(main.root, 'projects'))
   vi.stubGlobal('window', {
-    nomiDesktop: { projects: {
+    nomiDesktop: { capability: { onApply: (handler: Parameters<typeof runtimeBridge.capability.onApply>[0]) => runtimeBridge.capability.onApply(async (op, payload) => {
+      // 创作者在确认卡上点什么、点之前做了什么，由测试说；卡本身有自己的测试。
+      if (op === 'plan.confirm') return { ok: true, result: { confirmed: await main.askCreator() } }
+      try { return acrossContextBridge(await handler(op, acrossContextBridge(payload))) } catch (error) { throw acrossContextBridge(error) }
+    }) }, projects: {
       readAsync: async (id: string) => structuredClone(readProject(id)),
       listAsync: async () => [],
       save: async (id: string, record: unknown) => {
@@ -201,12 +214,17 @@ beforeEach(() => {
     localStorage: { getItem: () => null, setItem: () => {} },
     dispatchEvent: () => true, addEventListener: () => {}, removeEventListener: () => {},
   })
+  setMainWindow(pipe.window as BrowserWindow)
+  setRendererTarget((pipe.window as { webContents: WebContents }).webContents)
+  registerCapabilityApplyHandler()
   nomi = createWindow()
 })
 afterEach(async () => {
   gates.clear()
   await nomi.backToLibrary().catch(() => {})
   nomi.dispose()
+  setRendererTarget(null)
+  setMainWindow(null)
   vi.unstubAllGlobals()
   vi.unstubAllEnvs()
 })
@@ -230,6 +248,28 @@ describe('an outside write that meets the creator opening the same project', () 
     nomi.type(MINE, '创作者刚改的字')
     await nomi.autosave()
     expect(titlesOnDisk(id)).toEqual(['创作者的镜头', '外部的镜头'])
+    expect(nodesOnDisk(id)[0].prompt).toBe('创作者刚改的字')
+  })
+
+  it.each([
+    ['a shot', (id: string) => addFromOutside(id, '外部的'), (id: string) => titlesOnDisk(id).join()],
+    ['a paragraph', (id: string) => writeScript(id, '外部的'), (id: string) => textOf(blocksIn(documentsOnDisk(id)[0].contentJson))],
+  ])('the main process already counts it as open but the window has not taken over yet: %s waits, lands and stays', async (_what, write, onDisk) => {
+    const id = await oneScript('刚登记')
+    const commitReply = holdNext('commitReply')
+    const opening = nomi.open(id)
+    await commitReply.reached
+    expect(presence(id)).toBe('open')
+    let answered = false
+    const outside = write(id).then(() => { answered = true })
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(answered).toBe(false)
+    commitReply.release()
+    await opening
+    await outside
+    nomi.type(MINE, '创作者刚改的字')
+    await nomi.autosave()
+    expect(onDisk(id)).toContain('外部的')
     expect(nodesOnDisk(id)[0].prompt).toBe('创作者刚改的字')
   })
 

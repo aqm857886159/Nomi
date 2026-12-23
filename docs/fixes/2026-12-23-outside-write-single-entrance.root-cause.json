@@ -149,9 +149,9 @@
     "source_mechanism": "route-deletion",
     "enforcement_path": "electron/capabilityCore/projectOutsideAccess.ts",
     "invariant": "外部写入没有第二条路可走；窗口的闸默认拒，不登记就不放行。",
-    "failure_mode": "没有打开项目时，document.write 若再被放行，capabilityApplyHandler.projectBinding.test.ts 的逐个操作表会红；写盘若再抢在打开之前，externalWriteWhileOpening.test.ts 会红。",
+    "failure_mode": "没有打开项目时，document.write 若再被放行，capabilityApplyHandler.projectBinding.test.ts 的逐个操作表会红；写盘若再抢在打开之前，externalWriteWhileOpening.test.ts 会红；窗口说「还没接手」若再靠错误上的码过桥，同一份测试也会红。",
     "exception_policy": "none",
-    "strategy": "删掉三种网关和旧入口自己的挑法，归谁只问登记表；打开项目的读盘和登记合成一步，忘了登记就读不到盘；盘上的改法只收锁内拿到的现值。",
+    "strategy": "删掉三种网关和旧入口自己的挑法，归谁只问登记表；打开项目的读盘和登记合成一步，忘了登记就读不到盘；盘上的改法只收锁内拿到的现值；窗口办没办成是一份普通数据，过桥不丢。",
     "artifacts": [
       "electron/capabilityCore/projectOutsideAccess.ts",
       "electron/capabilityCore/canvasReadSurfaceRegistry.ts",

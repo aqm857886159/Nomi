@@ -220,14 +220,14 @@ function ensureIpcListeners(): void {
       })
       return
     }
-    entry.finishObservation?.(payload?.result)
+    entry.finishObservation?.(payload.ok ? payload.result : undefined)
     entry.settle()
-    if (payload?.ok) entry.resolve(payload.result)
+    if (payload.ok) entry.resolve(payload.result)
     // preload 收到时处理器槽是空的（摘掉与重挂之间）：这一步没执行，按「界面没有就绪」报。
-    else if (payload?.unavailable === true) entry.reject(new RendererUnavailableError('Nomi 界面这时没有挂好处理器，这一步没有执行'))
+    else if ('unavailable' in payload) entry.reject(new RendererUnavailableError('Nomi 界面这时没有挂好处理器，这一步没有执行'))
     else {
-      const message = String(payload?.error || '渲染层处理失败')
-      entry.reject(payload?.projectNotOpen === true ? new ProjectNotOpenInWindowError(message) : new RendererApplyError(message))
+      const message = payload.error || '渲染层处理失败'
+      entry.reject(payload.projectNotOpen ? new ProjectNotOpenInWindowError(message) : new RendererApplyError(message))
     }
   })
 }

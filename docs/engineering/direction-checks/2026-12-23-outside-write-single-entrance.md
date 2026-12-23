@@ -17,6 +17,7 @@
 | 正在打开项目时，外部加的镜头回「已应用」，打几个字之后镜头没了 | 窗口已经读走旧的那份，外部这时直接写盘，窗口下一次整份保存盖掉 | 谁管没答案，默认当成「归盘」 |
 | `9d4b587432` 画布范围戳漏抄字段 | 主进程直写和窗口投影各抄一份字段清单 | 盘上另有一套写法 |
 | 文稿正文不是这一版认识的样子，打开是一篇空文稿，打几个字原文就没了 | `documentContent.ts` 的归一遇到不认识的就返回空，不说也不留 | 同一块里的另一类：读进来时少了什么，没有人回答 |
+| 主进程刚算它打开、窗口还没接手完时，外部那次写被拒绝（做这条时真窗走查查出，已改） | 窗口用错误上的码说「不在我这儿」，码在 preload 那座桥上丢了，主进程当成最终失败，不再问第二次 | 谁管有答案，但答案过桥时丢了 |
 | `436a89453d` 文稿直写只动该动的部分（合入前撤回） | 当时只给文稿补了写法，没收「谁管」 | 同一类，修到一半 |
 
 ### 2. 为什么这一类会一直出现
@@ -73,7 +74,7 @@
 
 - `src/workbench/workbenchTypes.schemaRoundTrip.test.ts`：从编辑器登记的 schema 取清单，每一种内容归一后不变；换成不认识的名字一定报出来。
 - `src/workbench/project/projectRepository.itemQuarantine.test.ts`（script 一节）：真目录里打开、保存、再打开、再保存，原样只留一份；留不成就不覆盖。
-- `src/workbench/capability/externalWriteWhileOpening.test.ts`：真登记、真写盘队列、真网关、真窗口打开与保存，只有进程间通道是替身。
+- `src/workbench/capability/externalWriteWhileOpening.test.ts`：真登记、真写盘队列、真网关、真 preload、真窗口打开与保存；替身只有 Electron 的两段管道，照真的规矩丢字段（错误过桥只剩一句话）。
 - `electron/capabilityCore/projectOutsideAccess.test.ts`：等待、断开、期限、「看一眼」和「排队」同一拍。
 - `electron/capabilityCore/canvasReadSurfaceRegistry.test.ts`（opening a project 一节）：每一种结束都清掉登记。
 - `electron/projects/projectCanvasWrite.test.ts`：锁内现值、抛错不写、没变化不写。
