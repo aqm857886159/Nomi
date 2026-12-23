@@ -31,7 +31,7 @@ import { DEFAULT_TEXT_FONT_ID, normalizeTextFontId } from '../textFonts'
 import { resolveClipAudio } from '../clipAudio'
 import { liveTimelineAgentStep, rememberTimelineAgentEdit } from './timelineAgentEdits'
 import { timelineEditBands } from './timelinePlanPreview'
-import { ownsChangeId, type TimelineAgentUndoMetadata } from '../../history/historyMiddleware'
+import { changesOf, type TimelineAgentUndoMetadata } from '../../history/historyMiddleware'
 import { runProposalUndoByChangeId } from '../../generationCanvas/agent/proposalUndo'
 import { planStoryboardTimeline } from '../../generationCanvas/agent/storyboardTimelinePlan'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
@@ -348,8 +348,10 @@ async function applyPlan(request: TimelineWriteTargetExecution & { input: Extrac
   for (const { clip } of placed) trackTimelineAdopted(capabilityOfAdoptedNode(nodes.find(({ id }) => id === clip.sourceNodeId), clip.type), 'agent')
   if (request.turnId) {
     // 应用内 Agent 直接改：这一次记给它的回执；播放头带到这一轮第一处改动（和高亮同一个「改之前」）。
-    rememberTimelineAgentEdit(request.receiptProposalId, base, resolved.operations, timelineEditBands(base, landed)[0]?.startFrame ?? 0)
-    useWorkbenchStore.getState().setTimelinePlayhead(timelineEditBands(liveTimelineAgentStep()?.before ?? base, landed)[0]?.startFrame ?? 0)
+    const { operations } = resolved
+    rememberTimelineAgentEdit(request.receiptProposalId, base, operations, timelineEditBands(base, landed, operations)[0]?.startFrame ?? 0)
+    const step = liveTimelineAgentStep()
+    useWorkbenchStore.getState().setTimelinePlayhead(timelineEditBands(step?.before ?? base, landed, step?.operations ?? operations)[0]?.startFrame ?? 0)
   }
   return {
     operation: input.operation,
@@ -394,9 +396,9 @@ function undoPlan(request: TimelineWriteTargetExecution & { input: Extract<Timel
   if (!projectId) return failure(input.operation, 'project_scope_required', currentRevision, { undone: false })
   const stack = state.timelineHistory.entries.pastStates
   const metadata = stack.at(-1)?.metadata
-  if (!metadata || metadata.projectId !== projectId || !ownsChangeId(metadata, requestedChangeId)) {
+  if (!metadata || metadata.projectId !== projectId || !changesOf(metadata).includes(requestedChangeId)) {
     // 这一步还在历史里、只是上面压着别的改动（多半是创作者手改过）：编号是对的，是版本过期，不能让模型换编号重试。
-    const buried = stack.some(entry => entry.metadata?.projectId === projectId && ownsChangeId(entry.metadata, requestedChangeId))
+    const buried = stack.some(entry => entry.metadata?.projectId === projectId && changesOf(entry.metadata).includes(requestedChangeId))
     return failure(input.operation, buried ? 'undo_stale_revision' : 'undo_token_invalid', currentRevision, { undone: false })
   }
   if (

@@ -23,7 +23,8 @@ import { buildStaticAgentSystemPrompt } from '../../generationCanvas/agent/canva
 import { getCreationAiMode } from '../../creation/creationAiModes'
 import { runProposalUndo, getCommittedProposal } from '../../generationCanvas/agent/proposalUndo'
 import { laneReceiptProposalIds, undoableLaneToolCallId } from '../lane/laneReceiptUndo'
-import { liveTimelineAgentStep, timelineAgentEditOf } from '../../timeline/agent/timelineAgentEdits'
+import { timelineAgentEditOf } from '../../timeline/agent/timelineAgentEdits'
+import { showTimelineReceiptChange, undoTimelineReceipt } from '../resident/timelineReceipt'
 import type { PermissionTier } from './agentPanelV4Types'
 import { answerToolResult, type V4QuestionReply } from './agentPanelV4Question'
 import { approvalPolicyForTier } from './agentPanelV4Logic'
@@ -404,9 +405,8 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
         || laneClient.projection().lane !== data.snapshot.active.lane) return
       const receiptId = laneReceiptProposalIds(laneClient.projection().parts).get(toolCallId)
       // 只有本次会话里记过改动的时间轴回执才走时间轴撤销；别的回执照旧走补偿事务。
-      const step = receiptId && timelineAgentEditOf(receiptId) ? liveTimelineAgentStep() : undefined
-      if (receiptId && step?.metadata.receiptProposalId === receiptId) {
-        useWorkbenchStore.getState().undoTimeline()
+      if (receiptId && timelineAgentEditOf(receiptId)) {
+        undoTimelineReceipt(receiptId)
         return
       }
       const record = getCommittedProposal()
@@ -416,11 +416,7 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
     },
     showTool: (toolCallId) => {
       const receiptId = laneReceiptProposalIds(laneClient.projection().parts).get(toolCallId)
-      const edit = receiptId ? timelineAgentEditOf(receiptId) : undefined
-      if (!edit) return
-      const workbench = useWorkbenchStore.getState()
-      workbench.setWorkspaceMode('preview')
-      workbench.setTimelinePlayhead(edit.frame)
+      if (receiptId) showTimelineReceiptChange(receiptId)
     },
     selectedLibraryPrompt, setSelectedLibraryPrompt,
     permission: approvalPolicy.mode,

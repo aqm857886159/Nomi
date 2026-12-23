@@ -5,8 +5,9 @@
  */
 import React from 'react'
 import { useShallow } from 'zustand/react/shallow'
+import { parseChangeId } from '../../../../electron/shared/agentCapabilities/changeId'
 import { useWorkbenchStore } from '../../workbenchStore'
-import type { TimelineAgentUndoMetadata } from '../../history/historyMiddleware'
+import { changesOf, type TimelineAgentUndoMetadata } from '../../history/historyMiddleware'
 import { timelineContentOf, timelineRevision } from '../kernel/timelineKernel'
 import type { TimelineState } from '../timelineTypes'
 import type { ResolvedOperation } from './resolveTimelinePlan'
@@ -28,12 +29,14 @@ export function timelineAgentEditOf(receiptProposalId: string): TimelineAgentEdi
   return edits.get(receiptProposalId)
 }
 
-/** 栈顶那一步是 Agent 写的、之后时间轴没再动过 → 它还撤得回；否则 undefined。 */
-export function liveTimelineAgentStep(): { metadata: TimelineAgentUndoMetadata; before: TimelineState } | undefined {
+/** 栈顶那一步是 Agent 写的、之后时间轴没再动过 → 它还撤得回；否则 undefined。operations 是这一步里每次调用的操作。 */
+export function liveTimelineAgentStep(): { metadata: TimelineAgentUndoMetadata; before: TimelineState; operations: readonly ResolvedOperation[] } | undefined {
   const state = useWorkbenchStore.getState()
   const head = state.timelineHistory.entries.pastStates.at(-1)
   if (!head?.metadata || !head.value || timelineRevision(state.timeline) !== head.metadata.afterRevision) return undefined
-  return { metadata: head.metadata, before: head.value }
+  const operations = changesOf(head.metadata)
+    .flatMap(changeId => edits.get(parseChangeId(changeId)!.id)?.operations ?? [])
+  return { metadata: head.metadata, before: head.value, operations }
 }
 
 /** 订阅版。只盯时间轴内容和栈顶，播放头走动不重算。 */

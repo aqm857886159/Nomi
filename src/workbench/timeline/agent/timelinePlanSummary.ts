@@ -4,7 +4,7 @@ import type { TimelineState } from '../timelineTypes'
 import type { Span } from '../kernel/timelineGeometry'
 import type { ResolvedOperation } from './resolveTimelinePlan'
 import { editTimeline } from '../kernel/timelineKernel'
-import { askedAndLanded, timelineChanges, type Miss } from './timelineReceipt'
+import { askedAndLanded, timelineChanges, trimGot, type Miss } from './timelineReceipt'
 import { timelineSeconds, timelineTimecodePrecise } from '../timelineTimecode'
 
 export type PlanTranslate = (key: string, values?: Record<string, unknown>) => string
@@ -163,21 +163,26 @@ function sentence(operation: ResolvedOperation, timeline: TimelineState, preview
   }
 }
 
-/** 聊天回执里那几句：一个操作一句，说给人看，不出帧数和编号。 */
+/** 聊天回执里那几句：一个操作一句，说给人看，不出帧数和编号。同一段挪了几次只说最后那次；裁剪说真的裁了多少，没裁动又被后面补上的不说。 */
 export function timelinePlanLines(operations: readonly ResolvedOperation[], timeline: TimelineState, t: PlanTranslate): string[] {
   const { ok, timeline: after, steps } = editTimeline(timeline, operations)
   const clip = (clipId: string): string => {
     const label = timelineClipLabel(timeline, clipId)
     return label === clipId ? timelineClipLabel(after, clipId) : label
   }
-  const misses = ok ? [...askedAndLanded(operations, [timeline, ...steps]).values()] : []
+  const states = [timeline, ...steps]
+  const misses = ok ? [...askedAndLanded(operations, states).values()] : []
   const along = alongSentence(operations, timeline, after, t)
   return [
-    ...operations.map((operation, index) => {
+    ...operations.flatMap((operation, index) => {
+      if (operation.kind === 'move' && operations.slice(index + 1).some((later) => later.kind === 'move' && later.clipId === operation.clipId)) return []
       const missed = misses.flatMap((miss) => miss?.step === index ? [missSentence(miss, clip, timeline.fps, t)] : [])
       // 挪和裁只说这一件事，没照做时一句话说完；别的操作还说了别的，接在后面。
-      const own = missed.length > 0 && (operation.kind === 'move' || operation.kind === 'trim') ? [] : [sentence(operation, timeline, after, clip, t)]
-      return [...own, ...missed].join(' · ')
+      if (missed.length > 0 && (operation.kind === 'move' || operation.kind === 'trim')) return missed
+      const got = ok && operation.kind === 'trim' ? trimGot(states[index], states[index + 1], operation) : undefined
+      if (got === 0) return []
+      const done = got !== undefined && operation.kind === 'trim' ? { ...operation, deltaFrame: operation.edge === 'left' ? -got : got } : operation
+      return [[sentence(done, timeline, after, clip, t), ...missed].join(' · ')]
     }),
     ...(along ? [along] : []),
   ]

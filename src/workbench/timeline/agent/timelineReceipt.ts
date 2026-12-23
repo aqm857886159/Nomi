@@ -100,6 +100,11 @@ function trimStoppedBy(after: TimelineState, { clipId, edge, deltaFrame }: Extra
   return { why: holders.length > 0 ? 'neighbour' : 'film_start', holders, canRipple: shotsOf(after).all.includes(clip) }
 }
 
+/** 这一刀真的让这一段变长（正）或变短（负）了几帧。 */
+export function trimGot(before: TimelineState, done: TimelineState, { clipId }: { clipId: string }): number {
+  return clipVisibleFrames(requireClip(done, clipId).clip) - clipVisibleFrames(requireClip(before, clipId).clip)
+}
+
 /**
  * 要的和落的比一次，每种操作都从这里查：当步没落到、整批做完仍不在那里，才算一处；后面的步骤改到了就不算。
  * 记下的是最后一次写了帧数的那步：值是空的 = 正好落在要的地方。
@@ -117,7 +122,7 @@ export function askedAndLanded(operations: readonly TimelineOperation[], states:
     else if (asked && landed && missing(done)) said.set(asked.id, { kind: 'place', id: asked.id, step: index, asked, landed, ...whoIsThere(after, asked) })
     if (operation.kind !== 'trim') return
     const wanted = operation.edge === 'left' ? -operation.deltaFrame : operation.deltaFrame
-    const got = clipVisibleFrames(requireClip(done, operation.clipId).clip) - clipVisibleFrames(requireClip(before, operation.clipId).clip)
+    const got = trimGot(before, done, operation)
     const met = got === wanted || !itemsOf(after).some(({ id }) => id === operation.clipId)
     said.set(`${operation.clipId} length`, met ? undefined : { kind: 'length', id: operation.clipId, step: index, asked: wanted, got, ...trimStoppedBy(done, operation) })
   })
