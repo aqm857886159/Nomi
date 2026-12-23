@@ -338,11 +338,11 @@ try {
       })
       check(Object.values(room).every((side) => side === true || side >= 0), '小预览里整句放得下', room)
       const tries = () => taken.filter((url) => url === '/video.mp4').length
-      await says('画布节点', '[data-node-id="n-video"]')
+      await says('切回画布，视频节点', '[data-node-id="n-video"]')
       check(tries() === 1, '切来切去只在打开时取过一次', taken)
       await win().locator('[data-node-id="n-video"]').first().click()
       if (!expired) await until('连不上的，人点了一下节点才再试一次', () => tries() === 2)
-      await says('点过以后，画布节点', '[data-node-id="n-video"]')
+      await says('点过以后，视频节点', '[data-node-id="n-video"]')
       await shot('canvas-and-mini-preview')
       check(tries() === (expired ? 1 : 2), expired ? '链接已失效的，点了也不白取' : '连不上的，点一下只多试一次', taken)
       if (expired) return
