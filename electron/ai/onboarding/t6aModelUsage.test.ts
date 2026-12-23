@@ -98,10 +98,11 @@ describe('APIMart account snapshot', () => {
     try {
       vi.mocked(secrets.decryptApiKeyRecord).mockReturnValue('sample-key-1234')
       let online = true
+      let funds: Record<string, number> = { remain_credits: 0 }
       const reads = vi.mocked(transport.fetchVendorWithBaseFallback).mockImplementation(async (url, init) => {
         expect(init?.method).toBe('GET')
         expect(init?.redirect).toBe('error')
-        if (String(url).endsWith('/user/balance')) return online ? Response.json({ data: { remain_credits: 0 } }) : new Response(null, { status: 503 })
+        if (String(url).endsWith('/user/balance')) return online ? Response.json({ data: funds }) : new Response(null, { status: 503 })
         return Response.json({ unlimited_quota: true })
       })
       const [first, same] = await Promise.all([readModelSettingsAccount('apimart', true), readModelSettingsAccount('apimart')])
@@ -110,11 +111,19 @@ describe('APIMart account snapshot', () => {
       expect(same).toEqual(first)
       online = false
       expect(await readModelSettingsAccount('apimart', true)).toMatchObject({ accountCredits: 0, accountStaleSince: first?.observedAt, unlimited: true })
+      online = true
+      funds = { remain_balance: 0.75 }
+      const amount = await readModelSettingsAccount('apimart', true)
+      expect(amount).toMatchObject({ accountCredits: null, reportedBalance: 0.75, accountStaleSince: null })
+      online = false
+      expect(await readModelSettingsAccount('apimart', true)).toMatchObject({
+        accountCredits: null, reportedBalance: 0.75, accountStaleSince: amount?.observedAt,
+      })
       buildWorld({ rootDir: world.rootDir, projects: [], encryptedApiKeys: { apimart: { ...key, apiKey: 'fixture-two' } } })
-      expect(await readModelSettingsAccount('apimart')).toMatchObject({ accountCredits: null, accountStaleSince: null })
+      expect(await readModelSettingsAccount('apimart')).toMatchObject({ accountCredits: null, reportedBalance: null, accountStaleSince: null })
       buildWorld({ rootDir: world.rootDir, projects: [], catalog: { vendors: [{ ...vendor, baseUrlHint: 'https://relay.invalid' }] } })
       expect(await readModelSettingsAccount('apimart', true)).toBeNull()
-      expect(reads).toHaveBeenCalledTimes(6)
+      expect(reads).toHaveBeenCalledTimes(10)
     } finally { restore(); world.cleanup() }
   })
 })
