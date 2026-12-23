@@ -323,7 +323,7 @@ function applyPlan(request: TimelineWriteTargetExecution & { input: Extract<Time
   if (request.turnId) {
     // 应用内 Agent 直接改：这一次记给它的回执；播放头带到这一轮第一处改动（和高亮同一个「改之前」）。
     const operations = timelinePlanOperations(input.operations)
-    rememberTimelineAgentEdit(request.receiptProposalId, base, operations, landingFrame(timelineEditBands(base, landed, operations)[0]?.startFrame ?? 0, landed))
+    rememberTimelineAgentEdit(request.receiptProposalId, base, landed, operations, landingFrame(timelineEditBands(base, landed, operations)[0]?.startFrame ?? 0, landed))
     const step = liveTimelineAgentStep()
     useWorkbenchStore.getState().setTimelinePlayhead(landingFrame(timelineEditBands(step?.before ?? base, landed, step?.operations ?? operations)[0]?.startFrame ?? 0, landed))
   }

@@ -63,7 +63,7 @@ export function timelineReceiptFacts(
     if (!step) return undefined
     if (!step.leads) return { summary: undefined }
     const { state } = step
-    const lines = step.edits.flatMap(edit => timelinePlanLines(edit.operations, edit.before, t))
+    const lines = step.edits.flatMap(edit => timelinePlanLines(edit.operations, edit.before, edit.after, t))
       .map(line => redactResidentSensitiveText(line.text))
     return {
       summary: lines.join(' · '),

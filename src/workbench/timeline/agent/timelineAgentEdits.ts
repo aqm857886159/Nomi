@@ -15,6 +15,7 @@ import { timelinePlanOperations } from './timelinePlanPreview'
 
 export type TimelineAgentEdit = Readonly<{
   before: TimelineState
+  after: TimelineState
   operations: readonly ModelTimelineOperation[]
   /** 第一处改动在第几帧。 */
   frame: number
@@ -22,8 +23,8 @@ export type TimelineAgentEdit = Readonly<{
 
 const edits = new Map<string, TimelineAgentEdit>()
 
-export function rememberTimelineAgentEdit(receiptProposalId: string, before: TimelineState, operations: unknown, frame: number): void {
-  edits.set(receiptProposalId, { before, operations: timelinePlanOperations(operations), frame })
+export function rememberTimelineAgentEdit(receiptProposalId: string, before: TimelineState, after: TimelineState, operations: unknown, frame: number): void {
+  edits.set(receiptProposalId, { before, after, operations: timelinePlanOperations(operations), frame })
 }
 
 export function timelineAgentEditOf(receiptProposalId: string): TimelineAgentEdit | undefined {

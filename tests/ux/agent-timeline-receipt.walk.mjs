@@ -377,19 +377,22 @@ try {
     await expect(win.locator(PREVIEW_PANEL)).toContainText(`WALK_${tag}_DONE`)
   }
   await clickOrFail(win.locator('nav.nomi-stepper [data-mode="preview"]').first(), '回到预览')
+  const ALONG = locale === 'en' ? 'Old line' : '旧字幕'
   await agentTurn('CUT', '切成四段', [[SPLIT_CLIP, 60, 'seg-b'], ['seg-b', 120, 'seg-c'], ['seg-c', 180, 'seg-d']]
-    .map(([clipId, atFrame, rightClipId]) => ({ kind: 'split', clipId, atFrame, rightClipId })))
+    .map(([clipId, atFrame, rightClipId]) => ({ kind: 'split', clipId, atFrame, rightClipId }))
+    .concat({ kind: 'text', action: 'add', id: 'cap-old', style: 'caption', text: ALONG, startFrame: 125, endFrame: 155 }))
   await agentTurn('MIX', '删掉第三段，把最后一段挪到第二个，再加一条字幕', [
     { kind: 'remove', clipIds: ['seg-c'], ripple: true },
     { kind: 'move', clipId: 'seg-d', startFrame: 60 },
     { kind: 'text', action: 'add', id: 'cap-mix', style: 'caption', text: locale === 'en' ? 'Look back' : '回望', startFrame: 130, endFrame: 160 },
   ])
   const marks = highlight.locator('[data-plan-preview-band]')
-  await expect(marks, '删、挪、加各标一处，被挤着挪的不标').toHaveCount(3)
+  await expect(marks, '删、挪、加各标一处（跟着删掉的字幕也标），被挤着挪的不标').toHaveCount(4)
   expect(await marks.evaluateAll((nodes) => nodes.map((node) => `${node.dataset.planPreviewBand}:${node.dataset.planPreviewClipId}`)))
-    .toEqual(['changed:seg-d', 'removed:seg-c', 'added:cap-mix'])
+    .toEqual(['changed:seg-d', 'removed:seg-c', 'removed:cap-old', 'added:cap-mix'])
   await expect.poll(async () => win.locator('.workbench-preview .workbench-timeline__playhead').first().evaluate((node) => node.style.transform),
     { message: '播放头落在最靠前的那一处', timeout: DEFAULT_TIMEOUT_MS }).toBe(await marks.first().evaluate((node) => node.style.transform))
+  await expect(agent.locator('details[data-v4-block="tool"] li').filter({ hasText: ALONG }).last(), '跟着删掉的字幕，那一行写出名字').toBeVisible()
   await screenshotSettled(win, { path: path.join(shotsDir, '07-mixed-turn-highlight.png') })
 
   console.log(`agent timeline receipt walkthrough passed; screenshots: ${shotsDir}`)

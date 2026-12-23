@@ -149,7 +149,7 @@ describe('timeline plan summary', () => {
       { kind: 'text', action: 'layout', clipId: 'intro', fontFamily: 'yuanti' },
       { kind: 'clip-framing', clipId: 'clip-b', framing: { fit: 'cover', offsetX: -0.2 } },
       { kind: 'text', action: 'remove', clipId: 'caption-2' },
-    ], timeline(), t)
+    ], timeline(), timeline(), t)
     expect(lines[0].text).toContain('0:03.00')
     expect(lines[0].text).toContain('120%')
     expect(lines[1].text).toContain('Intro')
@@ -164,7 +164,7 @@ describe('timeline plan summary', () => {
       { kind: 'transition', action: 'set', fromClipId: 'clip-a', toClipId: 'clip-b', type: 'dissolve', durationFrames: 12 },
       { kind: 'text', action: 'edit', clipId: 'caption-2', text: 'X' },
       { kind: 'clip-audio', clipId: 'clip-b', audio: { gainDb: -6, fadeOutFrames: 15 } },
-    ]), timeline(), t)
+    ]), timeline(), timeline(), t)
     expect(lines[0]?.text).toContain('trimShortenEnd')
     expect(lines[0]?.text).toContain('"clip":"推门"')
     expect(lines[0]?.text).toContain('"seconds":"0.50"')

@@ -1,4 +1,4 @@
-import { previewTimelinePlan } from './timelinePlanPreview'
+import { previewTimelinePlan, timelineEditBands } from './timelinePlanPreview'
 import type { ModelTimelineOperation } from '../../../../electron/shared/timeline/timelineOperations'
 import type { zhTimelinePreview } from '../../../i18n/locales/timelinePreview'
 import type { TimelineState } from '../timelineTypes'
@@ -136,12 +136,29 @@ function sentence(operation: ModelTimelineOperation, timeline: TimelineState, pr
   }
 }
 
+function removedIds(operation: ModelTimelineOperation): readonly string[] {
+  if (operation.kind === 'remove') return operation.clipIds ?? ('clipId' in operation ? [operation.clipId as string] : [])
+  return operation.kind === 'text' && operation.action === 'remove' ? [operation.clipId] : []
+}
+
+/**
+ * One line per operation, plus one naming what was removed without being asked for by id (captions,
+ * overlays, narration that go with a removed shot). Those are the highlight's own `removed` marks.
+ */
 export function timelinePlanLines(
   operations: readonly ModelTimelineOperation[],
-  timeline: TimelineState,
+  before: TimelineState,
+  after: TimelineState,
   t: PlanTranslate,
 ): TimelinePlanLine[] {
   const landsElsewhere = operations.some(op => op.kind === 'move' || (op.kind === 'text' && (op.action === 'add' || op.action === 'time')))
-  const preview = landsElsewhere ? previewTimelinePlan(timeline, operations) ?? timeline : timeline
-  return operations.map((operation) => ({ text: sentence(operation, timeline, preview, t), technical: JSON.stringify(operation) }))
+  const preview = landsElsewhere ? previewTimelinePlan(before, operations) ?? before : before
+  const lines = operations.map((operation) => ({ text: sentence(operation, before, preview, t), technical: JSON.stringify(operation) }))
+  const named = new Set(operations.flatMap(removedIds))
+  const along = timelineEditBands(before, after, operations).filter(band => band.kind === 'removed' && !named.has(band.clipId)).map(band => band.clipId)
+  if (!along.length) return lines
+  return [...lines, {
+    text: t('timelineEditor.agentPlan.removedAlong', { clips: along.map(id => timelineClipLabel(before, id)).join('、') }),
+    technical: JSON.stringify(along),
+  }]
 }
