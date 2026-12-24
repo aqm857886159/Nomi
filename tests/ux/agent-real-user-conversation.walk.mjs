@@ -89,14 +89,6 @@ function toolResultText(body, toolCallId) {
   return typeof message?.content === 'string' ? message.content : JSON.stringify(message?.content ?? '')
 }
 
-/** 计划的 compare-and-swap 守卫要用真实读取结果的 revision，不能猜。 */
-function revisionFromToolResult(body, toolCallId) {
-  const text = toolResultText(body, toolCallId)
-  const match = /"revision"\s*:\s*"([^"]+)"/.exec(text)
-  if (!match) throw new Error(`read_timeline 的结果里没有 revision：${text.slice(0, 400)}`)
-  return match[1]
-}
-
 const walk = await createRuntimeWalk('agent-real-user-conversation')
 const seen = []
 const note = (line) => { seen.push(line); console.log(`· ${line}`) }
@@ -612,11 +604,9 @@ try {
   const planWire = await recorded(planCall.received, 'timeline plan request')
   expect(toolNames(planWire.body)).toEqual(expect.arrayContaining(['edit_timeline', 'undo']))
   planCall.release({
-    // `planId` 不再由模型给：它是宿主按 toolCallId 派生的幂等键（`verbProjections.ts` 的 `editTimelinePlanId`）。
+    // 模型只写操作：编号、摘要、版本都由宿主补（`withTimelineHost`）。
     type: 'tool', id: TIMELINE_PLAN_CALL, name: 'edit_timeline',
     args: {
-      baseRevision: revisionFromToolResult(planWire.body, TIMELINE_READ_CALL),
-      summary: '片头加一条字幕',
       operations: [{
         kind: 'text', action: 'add', id: CAPTION_ID, text: CAPTION_TEXT,
         style: 'caption', startFrame: 0, endFrame: 60,

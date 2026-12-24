@@ -1,16 +1,11 @@
 // 从模型那扇门进：写一条 edit_timeline，看时间轴真的变成什么样、模型读到什么回执。只有列素材库和打开媒体文件这两步是替身。
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { createCanvasReadSurfaceRegistry, createSurfaceOwnerAuthority } from '../capabilityCore/canvasReadSurfaceRegistry'
-import { createMainCapabilityExecutorRegistry } from '../capabilityCore/capabilityExecutorRegistry'
-import { createPiTimelineWriteTransportAdapter } from '../capabilityCore/timelineTransportAdapters'
-import type { GenerationCanvasNode } from '../../src/workbench/generationCanvas/model/generationCanvasTypes'
 import { useGenerationCanvasStore } from '../../src/workbench/generationCanvas/store/generationCanvasStore'
 import { createTimelineHistory } from '../../src/workbench/history/historyMiddleware'
-import { executeTimelineWriteTarget, type TimelineWriteTargetExecution } from '../../src/workbench/timeline/agent/timelineCapabilityTarget'
 import { timelineRevision } from '../../src/workbench/timeline/kernel/timelineKernel'
 import { loadTimeline } from '../../src/workbench/timeline/kernel/timelineSavedForm'
 import { useWorkbenchStore } from '../../src/workbench/workbenchStore'
-import { createLaneExtendedDesktopPorts, type LaneExtendedDesktopPortsInput } from './laneExtendedDesktopPorts'
+import { clips, openTimelineLane, seedTimeline, shot, texts, timeline } from '../../tests/setup/timelineLane'
 
 const LENGTHS: Record<string, number> = { a: 15, b: 5, c: 15, d: 15, e: 15, f: 15, short: 3, s: 12 }
 const secondsOf = (url: string) => LENGTHS[/\/([a-z]+)\.\w+$/.exec(url)?.[1] ?? ''] ?? null
@@ -23,41 +18,7 @@ const SOUND = { id: 'asset-9', name: '雨声.mp3', kind: 'audio', projectId: 'pr
 vi.mock('../../src/workbench/timeline/agent/mediaToolCall', async (original) => ({ ...await original<object>(), projectMediaAssets: async () => [SOUND] }))
 vi.mock('../../src/media/audioDurationProbe', () => ({ readAudioDurationSeconds: async (url: string) => secondsOf(url) }))
 
-const shot = (letter: string, type: 'video' | 'audio' | 'image' = 'video', extra: Partial<GenerationCanvasNode> = {}): GenerationCanvasNode => ({
-  id: `node-${letter}`, title: letter, kind: type, categoryId: type === 'audio' ? 'audio' : 'shots', status: 'success', position: { x: 0, y: 0 },
-  result: { id: `node-${letter}-r1`, type, url: `nomi-local://asset/project-a/${letter}.${type === 'audio' ? 'mp3' : 'mp4'}`, createdAt: 1 }, ...extra,
-})
-const video = (letter: string, startFrame: number, endFrame: number, frameCount: number, offsetStartFrame = 0) => ({
-  id: `clip-${letter}`, type: 'video', sourceNodeId: `node-${letter}`, label: letter, url: `nomi-local://asset/project-a/${letter}.mp4`,
-  startFrame, endFrame, frameCount, offsetStartFrame, offsetEndFrame: frameCount - offsetStartFrame - (endFrame - startFrame),
-})
-
-const timeline = () => useWorkbenchStore.getState().timeline
-const clips = () => timeline().tracks.flatMap((track) => track.clips).map(({ id, startFrame, endFrame }) => `${id} ${startFrame}-${endFrame}`)
-const texts = () => timeline().textClips.map(({ text, startFrame, endFrame }) => `${text} ${startFrame}-${endFrame}`)
-
-let calls = 0
-async function callTool(operations: unknown[]) {
-  const owners = createSurfaceOwnerAuthority()
-  const owner = owners.capture({ contents: {}, frame: {}, webContentsId: 1, processId: 2, frameRoutingId: 3, origin: 'file://', isLive: () => true })
-  let sequence = 0
-  const registry = createCanvasReadSurfaceRegistry({ ownerAuthority: owners, randomId: () => `id-${++sequence}`, resolveProjectIdentity: async () => ({
-    projectId: 'project-a', immutableProjectUuid: '00000000-0000-4000-8000-000000000001', projectGeneration: 1, canonicalRootPath: '/p', canonicalRootDigest: 'root' }) })
-  const suspension = registry.suspend(owner, { surfaceInstanceId: 'surface' })
-  const { binding } = await registry.commitCanvasRead(owner, { projectId: 'project-a', suspension })
-  const executor = createMainCapabilityExecutorRegistry({
-    resolveCanvasReadPort: async () => ({ read: async () => ({}) }),
-    resolveTimelineWritePort: async () => ({ write: async (request) => executeTimelineWriteTarget({ ...request, projectId: 'project-a', assertCurrent: () => undefined } as unknown as TimelineWriteTargetExecution) }),
-  } as Parameters<typeof createMainCapabilityExecutorRegistry>[0])
-  const timelineWrite = createPiTimelineWriteTransportAdapter({ registry, session: registry.openProjectSession(owner, binding), requestId: 'request', executor })
-  const lane = createLaneExtendedDesktopPorts({ binding, timelineWrite, generation: () => undefined, receipts: { read: () => null } } as unknown as LaneExtendedDesktopPortsInput)
-  const signal = new AbortController().signal
-  const call = { toolName: 'edit_timeline', toolCallId: `call-${++calls}`, args: { baseRevision: timelineRevision(timeline()), summary: '剪一下', operations } }
-  const tool = lane.tools.find(({ name }) => name === call.toolName)!
-  await lane.toolLifecycle.prepare(call, signal)
-  await lane.toolLifecycle.approved(call, async () => undefined)
-  return tool.execute(call.args, { toolCallId: call.toolCallId, signal })
-}
+const callTool = async (operations: unknown[]) => (await openTimelineLane()).call('edit_timeline', { operations })
 
 const edit = async (operations: unknown[]) => {
   const outcome = await callTool(operations)
@@ -65,14 +26,7 @@ const edit = async (operations: unknown[]) => {
   return JSON.parse(outcome.text) as Record<string, unknown>
 }
 
-beforeEach(() => {
-  useWorkbenchStore.setState({
-    timeline: loadTimeline({ version: 1, fps: 30, tracks: [{ type: 'video', clips: [video('a', 0, 240, 450), video('b', 240, 360, 150), video('c', 360, 480, 450, 300)] }],
-      textClips: [{ id: 'title', style: 'title', text: '归途', startFrame: 0, endFrame: 30 }, { id: 'caption', style: 'caption', text: '旧字幕', startFrame: 250, endFrame: 290 }] }).timeline,
-    timelineHistory: createTimelineHistory(),
-  })
-  useGenerationCanvasStore.setState({ nodes: [shot('a'), shot('b'), shot('c'), shot('d'), shot('short'), shot('s', 'audio')], edges: [] })
-})
+beforeEach(seedTimeline)
 
 /** 被拒时模型读到的那句话；顺带确认时间轴一处没动。 */
 async function refusal(operations: unknown[]): Promise<string> {
@@ -138,7 +92,7 @@ describe('place', () => {
     useWorkbenchStore.setState({ timelineHistory: createTimelineHistory() })
     const said = await refusal([{ kind: 'place', startFrame: 60, items: [{ sourceId: 'node-s', sourceEndFrame: 60 }] }])
     expect(said).toContain('opening (0-90)')
-    expect(said).toContain('write startFrame 90')
+    expect(said).toContain('put it at frame 90')
   })
 
   it('有一个来源找不到、一个还没生成：整批不动，两个按写的先后一次点名', async () => {
@@ -236,7 +190,7 @@ describe('replace', () => {
 
   it('90 帧的素材放不满 120 帧：拒绝，说清差 30 帧和怎么改；照着改就成', async () => {
     const before = timeline()
-    expect(await refusal([{ kind: 'replace', clipId: 'clip-b', sourceId: 'node-short' }])).toMatch(/90 frames .* 30 short\. .*trim clip-b on the right by deltaFrame -30/)
+    expect(await refusal([{ kind: 'replace', clipId: 'clip-b', sourceId: 'node-short' }])).toMatch(/90 frames .* 30 short\. .*first shorten clip-b to 90 frames/)
     expect(timeline()).toBe(before)
     await edit([{ kind: 'trim', clipId: 'clip-b', edge: 'right', deltaFrame: -30 }, { kind: 'replace', clipId: 'clip-b', sourceId: 'node-short' }])
     expect(only('clip-b')).toMatchObject({ sourceNodeId: 'node-short', startFrame: 240, endFrame: 330 })
@@ -246,8 +200,8 @@ describe('replace', () => {
     expect(await refusal([{ kind: 'replace', clipId: 'clip-b', sourceId: 'node-d', sourceStartFrame: 400 }])).toContain('write sourceStartFrame 330 or lower')
   })
 
-  it('声音换画面：拒绝，指到放上去那个操作', async () => {
-    expect(await refusal([{ kind: 'replace', clipId: 'clip-b', sourceId: 'node-s' }])).toContain('use place to add it')
+  it('声音换画面：拒绝，说清两条出路', async () => {
+    expect(await refusal([{ kind: 'replace', clipId: 'clip-b', sourceId: 'node-s' }])).toContain('use a source of the same kind, or remove clip-b and add this one')
   })
 
   it('来源和起点都没写：拒绝', async () => {

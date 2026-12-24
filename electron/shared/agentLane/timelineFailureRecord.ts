@@ -6,7 +6,7 @@ import type { CapabilityDiagnosticEntry } from "../agentCapabilities/capabilityE
 
 /** 操作表之外的原因：计划、撤销和通道的。操作做不成的原因从操作表来，加一种这里不用跟。 */
 const OUTSIDE_THE_TABLE = [
-  "stale_revision", "capability_target_stale", "plan_id_conflict", "project_scope_required", "surface_port_unavailable",
+  "stale_revision", "timeline_edited_since_seen", "capability_target_stale", "plan_id_conflict", "project_scope_required", "surface_port_unavailable",
   "timeline_plan_invalid", "undo_conflict", "undo_stale_revision", "undo_token_invalid", "undo_verification_failed",
 ] as const;
 const TIMELINE_FAILURE_CAUSES: readonly string[] = [...TIMELINE_REFUSAL_CODES, ...OUTSIDE_THE_TABLE];

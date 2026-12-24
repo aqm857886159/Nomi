@@ -68,7 +68,7 @@ const { VERB_DECLARATIONS } = await load('electron/shared/agentCapabilities/verb
 const { CAPABILITY_CONTRACTS } = await load('electron/shared/agentCapabilities/registry.ts')
 const { toPublishedJsonSchema } = await load('electron/shared/agentCapabilities/modelVisibleJsonSchema.ts')
 const { toSemanticInput, toModelFacingToolSpec } = await load('electron/shared/agentCapabilities/modelFacingTools.ts')
-const { verbToTransportCall, exportJobTransportCall } = await load('electron/agentLane/laneVerbTransport.ts')
+const { verbToTransportCall, withTimelineHost, exportJobTransportCall } = await load('electron/agentLane/laneVerbTransport.ts')
 const { modelHandleOf } = await load('electron/shared/agentCapabilities/modelHandle.ts')
 const { generationPlanInputSchema, generationStatusInputSchema } = await load('electron/shared/agentCapabilities/generationPlanSchemas.ts')
 const { GENERATION_METHODS } = await load('electron/shared/agentCapabilities/generation.ts')
@@ -295,11 +295,15 @@ function checkCall(verb, spec, contract, label, args) {
   }
   let translated
   if (transported) {
-    translated = transported.call.args
+    // 时间轴那条还差版本和最近一次改动，由开着的那条对话补；这里补的是同一个函数、两个占位的值。
+    const call = transported.lane === 'timeline'
+      ? withTimelineHost(transported.call, { revision: 'gate-revision', lastChange: () => 'timeline:v1:gate-change' })
+      : transported.call
+    translated = call.args
     try {
-      hostBridge(transported.lane, transported.call.toolName, transported.call.args)
+      hostBridge(transported.lane, call.toolName, call.args)
     } catch (error) {
-      problems.push(`${label} → ${transported.lane}/${transported.call.toolName} 被宿主拒收：${error.message}\n        载荷 ${JSON.stringify(translated)}`)
+      problems.push(`${label} → ${transported.lane}/${call.toolName} 被宿主拒收：${error.message}\n        载荷 ${JSON.stringify(translated)}`)
     }
     if (verb.name === 'check_job' || verb.name === 'cancel_job') {
       const other = exportJobTransportCall({ toolCallId: 'gate-1', toolName: verb.name, args })

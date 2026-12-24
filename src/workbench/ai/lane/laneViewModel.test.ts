@@ -77,6 +77,18 @@ describe('laneViewModel', () => {
     expect(JSON.stringify(laneViewModel(projection(parts), labels).items)).not.toContain('undoable')
   })
 
+  it('没点名的撤销：结果回来之前不猜，回来之后说清撤的是哪一面', () => {
+    const translate = (key: string) => key
+    const display: LaneViewModelLabels = { ...labels, toolSummary: (name, args) => readableToolSummary(translate, name, args) }
+    const call = part({ kind: 'tool-call', toolCallId: 'u1', toolName: 'undo', args: {}, running: true })
+    const row = (parts: LanePart[]) => { const item = laneViewModel(projection(parts), display).items[0]; return item.kind === 'tool' ? item.receipt.summary : null }
+    expect(row([call])).toBeUndefined()
+    for (const [undone, summary] of [['canvas', 'agentResident.toolUndoCanvasSummary'], ['timeline', 'agentResident.toolUndoTimelineSummary']] as const) {
+      expect(row([call, part({ kind: 'tool-result', toolCallId: 'u1', toolName: 'undo', text: 'ok', isError: false,
+        nextAction: { kind: 'none', userSees: 'Back.', undone } })])).toBe(summary)
+    }
+  })
+
   it('keeps the actual canvas effect visible and replaces it on failure or refusal', () => {
     const translate = (key: string) => key
     const display: LaneViewModelLabels = {

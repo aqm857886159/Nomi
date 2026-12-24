@@ -22,12 +22,13 @@ import type { PreparedExportWrite } from '../capabilityCore/phase4SurfaceTranspo
 import type { PreparedSkillWrite } from '../capabilityCore/skillWriteTransportAdapters'
 import type { RuntimeToolCall } from '../shared/agentCapabilities/transportContracts'
 import type { ProjectAgentProposalReceiptView } from '../shared/projectAgentProposalReceipt'
+import { createLaneEditMemory } from './laneEditMemory'
 import { createLaneApprovalGate } from './laneApprovalGate'
 import { holdsTurnGeneration } from './turnGenerationHold'
 
 const binding = { projectId: 'project-1', immutableProjectUuid: '00000000-0000-4000-8000-000000000001', projectGeneration: 1 }
 const signal = new AbortController().signal
-const plan = { baseRevision: 'revision-1', summary: 'Move clip', operations: [{ kind: 'move', clipId: 'clip-1', startFrame: 0 }] }
+const plan = { operations: [{ kind: 'move', clipId: 'clip-1', startFrame: 0 }] }
 const call = (toolName: string, args: unknown = plan): RuntimeToolCall => ({ toolName, args, toolCallId: 'call-1' })
 
 /** 「这一次出价关了没有」的替身：测试手动把卡关掉（生产里是 Run 账本写下的那一笔，见 `laneDesktopSpend.watchSpendCardClose`）。 */
@@ -48,8 +49,8 @@ function setup() {
   let receipt: ProjectAgentProposalReceiptView | null = null
   const prepared = (value: RuntimeToolCall) => ({ call: value, invocation: { actionHash: 'action-hash' } })
   const input: LaneExtendedDesktopPortsInput = {
-    binding,
-    timelineRead: { tryExecute: vi.fn(async () => ({ ok: true as const, result: { operation: 'propose_edit_plan' } })), dispose: vi.fn() },
+    binding, memory: createLaneEditMemory(),
+    timelineRead: { tryExecute: vi.fn(async () => ({ ok: true as const, result: { operation: 'read_timeline', revision: 'revision-1' } })), dispose: vi.fn() },
     timelineWrite: { prepare: vi.fn(async value => prepared(value) as unknown as PreparedTimelineWrite),
       execute: vi.fn(async () => { order.push('execute'); return { ok: true as const, result: { applied: true } } }), dispose: vi.fn() },
     canvasWrite: { prepare: vi.fn(async value => prepared(value) as unknown as PreparedCanvasWrite),
@@ -270,7 +271,7 @@ describe('deferred desktop domain authority', () => {
   it('rejects changed parameters under an approved tool call identity', async () => {
     const f = setup(), value = call('edit_timeline')
     await f.prepareAndApprove(value)
-    expect(await f.execute({ ...value, args: { ...plan, baseRevision: 'other' } })).toMatchObject({ ok: false })
+    expect(await f.execute({ ...value, args: { operations: [{ ...plan.operations[0], startFrame: 9 }] } })).toMatchObject({ ok: false })
     expect(f.input.timelineWrite.execute).not.toHaveBeenCalled()
   })
   it.each(['export_video', 'delete_from_canvas'])('requires the correlated committed G5 receipt for %s', async name => {

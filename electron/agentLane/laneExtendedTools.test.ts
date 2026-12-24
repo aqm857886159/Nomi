@@ -114,7 +114,6 @@ describe('工具回执从真实审批结论派生', () => {
   }
 
   const editArgs = {
-    baseRevision: 'revision-1', summary: '劈成两半',
     operations: [{ kind: 'split', clipId: 'clip-1', atFrame: 30 }],
   }
 
@@ -134,12 +133,14 @@ describe('工具回执从真实审批结论派生', () => {
     expect(await receipt([], [shot(1)])).toMatch(/^The job was cancelled/)
   })
 
-  // 真实测试 ④：撤销一笔 3D-BOX 画布改动，回执却说「时间线回去了」。同一个动词撤两种面，回执跟 changeId 前缀走。
+  // 真实测试 ④：撤销一笔 3D-BOX 画布改动，回执却说「时间线回去了」。同一个动词撤两种面，回执跟结果里的编号走（模型多半没点名）。
   it('撤销的回执说的是被撤的那一面', async () => {
-    const canvas = await runVerb('undo', { operation: 'undo_timeline_edit', ok: true, undone: true, revision: 'r-1', changeId: 'canvas:v1:receipt-1' }, 'auto-granted', { changeId: 'canvas:v1:receipt-1' })
+    const canvas = await runVerb('undo', { operation: 'undo_timeline_edit', ok: true, undone: true, revision: 'r-1', changeId: 'canvas:v1:receipt-1' }, 'auto-granted')
+    expect(canvas.nextAction?.undone).toBe('canvas')
     expect(canvas.nextAction?.userSees).toMatch(/^The canvas is back/)
     expect(canvas.nextAction?.userSees).not.toMatch(/timeline/)
-    const timeline = await runVerb('undo', { operation: 'undo_timeline_edit', ok: true, undone: true, revision: 'r-1', changeId: 'timeline:v1:receipt-2' }, 'auto-granted', { changeId: 'timeline:v1:receipt-2', expectedRevision: 'r-2' })
+    const timeline = await runVerb('undo', { operation: 'undo_timeline_edit', ok: true, undone: true, revision: 'r-1', changeId: 'timeline:v1:receipt-2' }, 'auto-granted')
+    expect(timeline.nextAction?.undone).toBe('timeline')
     expect(timeline.nextAction?.userSees).toBe('The timeline is back to before your changes of that turn.')
   })
 
@@ -315,7 +316,7 @@ describe('工具结果末行里的引用名 = 模型下一步真能填的字段�
 
   it('edit_timeline 的正文已带 canonical changeId，尾行不重复同一句柄', async () => {
     const next = await nextActionOf('edit_timeline', { changeId: 'timeline:v1:undo-1' }, {
-      baseRevision: 'revision-1', summary: '劈成两半', operations: [{ kind: 'split', clipId: 'clip-1', atFrame: 30 }],
+      operations: [{ kind: 'split', clipId: 'clip-1', atFrame: 30 }],
     })
     expect(renderLaneToolNextAction(next)).not.toContain('changeId=timeline:v1:undo-1')
   })
@@ -478,6 +479,6 @@ describe('the reminder about paid submissions', () => {
   })
 
   it('stays word for word for generate, whose outcome can be unknown', async () => {
-    expect(await nextStepOf('generate')).toBe('Read the current project state and review the current identifiers, revision and approval before requesting a new action. Do not repeat an unknown paid submission.')
+    expect(await nextStepOf('generate')).toBe('Read the current project state and review the current identifiers and approval before requesting a new action. Do not repeat an unknown paid submission.')
   })
 })

@@ -566,7 +566,7 @@ it.each([
   const boundary = createLaneToolInputBoundary({ failures: createLaneRepeatedFailureTracker(), turn: { isOver: () => false, end: () => {} }, specs: [] })
   const [tool] = boundary.wrap([{ name: 'edit_timeline', parameters: toModelVisibleSchema(editTimelineModelSchema, { toolName: 'edit_timeline' }) }] as never)
   let text = ''
-  try { (tool as unknown as { prepareArguments(args: unknown): unknown }).prepareArguments({ baseRevision: 'r', summary: 's', operations: [operation] }) } catch (error) { text = String(error) }
+  try { (tool as unknown as { prepareArguments(args: unknown): unknown }).prepareArguments({ operations: [operation] }) } catch (error) { text = String(error) }
   const lines = text.split('\n').filter((line) => line.includes('operations.0.'))
   expect(lines).toHaveLength(1)
   expect(lines[0]).toContain(`operations.0.${field}:`)

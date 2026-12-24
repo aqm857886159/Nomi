@@ -78,8 +78,12 @@ describe('resident tool display projection', () => {
     expect(readableToolName(translate, 'undo', { changeId: 'canvas:v1:receipt-1' })).toBe('agentResident.toolUndo')
     expect(readableToolSummary(translate, 'undo', { changeId: 'canvas:v1:receipt-1' })).toBe('agentResident.toolUndoCanvasSummary')
     expect(readableToolPreview(translate, 'undo', { changeId: 'canvas:v1:receipt-1' })).toBe('agentResident.toolUndoCanvasSummary')
-    expect(readableToolSummary(translate, 'undo', { changeId: 'timeline:v1:receipt-2', expectedRevision: 'r-2' })).toBe('agentResident.toolUndoTimelineSummary')
-    expect(readableToolName(translate, 'edit_timeline', { baseRevision: 'r-1', summary: 's', operations: [] })).toBe('agentResident.toolTimelineWrite')
+    expect(readableToolSummary(translate, 'undo', { changeId: 'timeline:v1:receipt-2' })).toBe('agentResident.toolUndoTimelineSummary')
+    // 没点名：撤的是哪一面等结果说；还不知道就不说，不猜成时间线。
+    expect(readableToolSummary(translate, 'undo', {})).toBe('')
+    expect(readableToolPreview(translate, 'undo', {})).toBe('agentResident.toolUndo')
+    expect(readableToolSummary(translate, 'undo', { undone: 'canvas' })).toBe('agentResident.toolUndoCanvasSummary')
+    expect(readableToolName(translate, 'edit_timeline', { operations: [] })).toBe('agentResident.toolTimelineWrite')
   })
 
   it('keeps the first layer compact while retaining generation intent', () => {

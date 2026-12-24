@@ -20,7 +20,7 @@ import {
   laneToolModelDescription, renderLaneToolFailure, laneToolFailureToRpc,
 } from '../../electron/shared/agentLane/laneToolContract.js';
 import { modelArgumentTolerance } from '../../electron/shared/agentCapabilities/modelArgumentTolerance.js';
-import { VERB_EFFECTS } from '../../electron/shared/agentCapabilities/verbDeclaration.js';
+import { VERB_EFFECTS, verbConsequence } from '../../electron/shared/agentCapabilities/verbDeclaration.js';
 import { laneToolBillable, type ExecutionPolicy } from '../../electron/shared/agentLane/laneToolContract.js';
 
 /** 产物按 JSON Schema 的形状读——`any` 会让门岗的字段名写错时静默通过。 */
@@ -100,6 +100,16 @@ test('三条描述通道各就各位，且 Guidelines 跨工具去重', () => {
   // 阳性对照：把去重摘掉会怎样——同一条纪律来自 5 个工具，不去重就是 5 行。
   const naive = LANE_MODEL_TOOL_CATALOG.flatMap((spec) => spec.promptGuidelines ?? []);
   assert.ok(naive.filter((line) => line.includes(shared)).length > 1, '这一族本来就该有重复，否则去重什么也没证明');
+});
+
+test('改完就落、能撤、不花钱的工具：后果只说一次，点到每一个', () => {
+  const tools = [...LANE_MODEL_TOOL_CATALOG, ...LANE_DEFERRED_TOOL_CATALOG];
+  const consequence = verbConsequence('reversible_local', 'none');
+  const said = renderLanePromptSections(tools).split('\n').filter((line) => line.includes(consequence));
+  assert.equal(said.length, 1);
+  const named = said[0].slice('- '.length, said[0].indexOf(':')).split(', ');
+  assert.deepEqual(named, tools.filter((tool) => tool.effect === 'reversible_local' && tool.nextAction === 'none').map((tool) => tool.name));
+  assert.ok(named.includes('edit_timeline'));
 });
 
 // ── 扁平化（G-01 / G-05）────────────────────────────────────────────────────
@@ -305,10 +315,9 @@ test('常驻和延迟工具按最严格的后果决定执行与重放', async ()
 
   const built = createLaneTools(domainTools());
   const named = (name: string) => built.find(tool => tool.name === name)!;
-  for (const name of ['ask_user', 'edit_timeline', 'start_model_setup']) checkPolicy(named(name), gate);
+  for (const name of ['ask_user', 'start_model_setup']) checkPolicy(named(name), gate);
   for (const name of ['generate', 'delete_from_canvas', 'export_video', 'cancel_job']) checkPolicy(named(name), external);
-  checkPolicy(named('write_script'), write);
-  checkPolicy(named('draft_shots'), write);
+  for (const name of ['write_script', 'draft_shots', 'edit_timeline']) checkPolicy(named(name), write);
   checkPolicy(named('read_script'), read);
   for (const tool of built) {
     const expected = tool.effect === 'irreversible' || tool.nextAction === 'user_sees_spend_card' ? external

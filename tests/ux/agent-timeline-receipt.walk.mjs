@@ -73,7 +73,7 @@ function toolResultText(body, toolCallId) {
   return typeof message?.content === 'string' ? message.content : JSON.stringify(message?.content ?? '')
 }
 
-/** 计划的 compare-and-swap 要的是宿主刚报的那个 revision，不是猜一个。 */
+/** 导出要的是刚读到的那个 revision，不是猜一个。 */
 function revisionFromToolResult(body, toolCallId) {
   const text = toolResultText(body, toolCallId)
   const match = /"revision"\s*:\s*"([^"]+)"/.exec(text)
@@ -182,14 +182,11 @@ try {
   await input.fill(AWAY_PROMPT)
   await clickOrFail(agent.locator(COMPOSER_SEND), `发送剪辑指令：${AWAY_PROMPT}`)
   await recorded(awayRead.received, 'away read')
-  const awayWire = await recorded(awayEdit.received, 'away edit')
+  await recorded(awayEdit.received, 'away edit')
   await clickOrFail(agent.locator(COLLAPSE_BUTTON).first(), '收起聊天')
   awayEdit.release({
     type: 'tool', id: AWAY_EDIT_ID, name: 'edit_timeline',
-    args: {
-      baseRevision: revisionFromToolResult(awayWire.body, AWAY_READ_ID),
-      summary: '切一刀', operations: [{ kind: 'split', clipId: SPLIT_CLIP, atFrame: 120 }],
-    },
+    args: { operations: [{ kind: 'split', clipId: SPLIT_CLIP, atFrame: 120 }] },
   })
   await recorded(awaySettled.received, 'away result')
   const toast = win.locator('.mantine-Notifications-root').filter({ hasText: TOAST_TEXT }).first()
@@ -204,14 +201,14 @@ try {
   await expect(undoneRows.first()).toBeVisible()
   await clip.click()
 
-  // 模型这一轮：先读时间轴，再按刚读到的 revision 发一次 `edit_timeline` 分割。
+  // 模型这一轮：先读时间轴，再发一次 `edit_timeline` 分割。
   const readCall = fixture.expectText({
     label: 'the agent reads the live timeline first',
     match: (body) => flattenRequestText(body).includes(PROMPT) && !hasToolResult(body, READ_ID),
     reply: { type: 'tool', id: READ_ID, name: 'read_timeline', args: {} },
   })
   const editCall = fixture.expectText({
-    label: 'the agent asks to split the clip, guarded by that revision',
+    label: 'the agent asks to split the clip',
     match: (body) => hasToolResult(body, READ_ID) && !hasToolResult(body, EDIT_ID),
     reply: { type: 'hold' },
   })
@@ -228,14 +225,10 @@ try {
   // 模型面是 20 个动词：改时间轴叫 `edit_timeline`（`apply_edit_plan` 是传输层方法名，模型看不到）。
   expect((readWire.body.tools ?? []).map((tool) => tool.function.name), '剪辑面必须把时间轴读写这一对投影给模型')
     .toEqual(expect.arrayContaining(['read_timeline', 'edit_timeline', 'undo']))
-  const editWire = await recorded(editCall.received, 'edit_timeline request')
+  await recorded(editCall.received, 'edit_timeline request')
   editCall.release({
     type: 'tool', id: EDIT_ID, name: 'edit_timeline',
-    args: {
-      baseRevision: revisionFromToolResult(editWire.body, READ_ID),
-      summary: '把长镜头从中间劈成两半',
-      operations: [{ kind: 'split', clipId: SPLIT_CLIP, atFrame: 120 }],
-    },
+    args: { operations: [{ kind: 'split', clipId: SPLIT_CLIP, atFrame: 120 }] },
   })
 
   // ① 不问：没人点过任何东西，结果就回到了模型、磁盘也改了（弹了卡会停在这里等）。
@@ -325,11 +318,9 @@ try {
   await input.fill(MANY_PROMPT)
   await clickOrFail(agent.locator(COMPOSER_SEND), `发送剪辑指令：${MANY_PROMPT}`)
   await recorded(manyRead.received, 'many read')
-  for (const [index, held, previous] of [[0, manyFirst, MANY_READ], [1, manySecond, MANY_EDITS[0]]]) {
-    const wire = await recorded(held.received, `many edit ${index + 1}`)
-    held.release({ type: 'tool', id: MANY_EDITS[index], name: 'edit_timeline', args: {
-      baseRevision: revisionFromToolResult(wire.body, previous), summary: `加第 ${index + 1} 批字幕`, operations: captions(index * 6 + 1),
-    } })
+  for (const [index, held] of [manyFirst, manySecond].entries()) {
+    await recorded(held.received, `many edit ${index + 1}`)
+    held.release({ type: 'tool', id: MANY_EDITS[index], name: 'edit_timeline', args: { operations: captions(index * 6 + 1) } })
   }
   await recorded(manyDone.received, 'many done')
   await expect(win.locator(PREVIEW_PANEL)).toContainText('WALK_MANY_DONE')
@@ -373,8 +364,8 @@ try {
     await input.fill(prompt)
     await clickOrFail(agent.locator(COMPOSER_SEND), `发送剪辑指令：${prompt}`)
     await recorded(read.received, `${tag} read`)
-    const wire = await recorded(edit.received, `${tag} edit`)
-    edit.release({ type: 'tool', id: editId, name: 'edit_timeline', args: { baseRevision: revisionFromToolResult(wire.body, readId), summary: prompt, operations } })
+    await recorded(edit.received, `${tag} edit`)
+    edit.release({ type: 'tool', id: editId, name: 'edit_timeline', args: { operations } })
     await recorded(done.received, `${tag} done`)
     await expect(win.locator(PREVIEW_PANEL)).toContainText(`WALK_${tag}_DONE`)
   }

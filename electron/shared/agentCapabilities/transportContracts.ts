@@ -33,6 +33,8 @@ export type RuntimeToolDecision =
     issues?: readonly ToolInputIssue[]
     /** 生成起草期被拒的闭合原因（`generationProblem.ts`）：lane 把它挂进失败信封，面板按它说原因，遥测记它。 */
     problem?: GenerationProblem
+    /** 被拒时那一面现在的样子（时间轴被创作者改过时带），原样交给模型看，省得它再读一次。 */
+    now?: string
     /** Domain-level structured diagnostics (e.g. timeline move_overlap / stale_revision / clip_not_found). */
     diagnostics?: readonly CapabilityDiagnosticEntry[] }
 

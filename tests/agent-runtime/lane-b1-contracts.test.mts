@@ -87,20 +87,18 @@ test('C27/C43 · auto-granted canvas write reports direct undoable application w
   assert.match(JSON.stringify(messages), /不向用户展示内部 id/);
 });
 
-// 两档（2026-10-12）之后，档位改变提示词投影的地方是「逐次计划审阅」那一族（edit_timeline）：
-// 请求批准下每次执行先问，直接生成下直接做。投影必须跟着用户此刻的档位走，不能停在打开 lane 那一刻。
+// 改时间轴两档都直接做；会变的是工作姿态：只问不改时，提示词里就得说这个动作不许。
+// 投影必须跟着用户此刻选的走，不能停在打开 lane 那一刻。
 test('C27 · prompt approval projection follows current policy changes', async t => {
-  let mode: 'request' | 'direct' = 'request';
-  const f = await createLaneFixture(t, [closing, closing], { hasUserInterface: true, policy: () => ({ mode }) });
+  let workMode: 'agent' | 'ask' = 'agent';
+  const f = await createLaneFixture(t, [closing, closing], { hasUserInterface: true, policy: () => ({ mode: 'request' }), workMode: () => workMode });
   const lane = await f.openLane({ ...f.options, tools: createExtendedLaneTools({ execute: async () => ({ ok: true, text: 'fixture' }) }) });
   await lane.execute({ kind: 'prompt', text: '看一下' });
-  mode = 'direct';
+  workMode = 'ask';
   await lane.execute({ kind: 'prompt', text: '再看一下' });
-  const system = (i: number) => JSON.stringify((f.http.requests[i].body.messages as Array<{ role: string }>).filter(m => m.role === 'system'));
-  const timelineLine = (i: number) => system(i).split('\n').find(line => line.includes('edit_timeline')) ?? '';
-  assert.match(timelineLine(0), /会向用户确认/);
-  assert.match(timelineLine(1), /直接生效并可撤销/);
-  assert.notEqual(system(0), system(1));
+  const said = (i: number) => (f.http.requests[i].body.messages as Array<{ role: string; content: unknown }>).filter(m => m.role === 'system')
+    .flatMap(m => String(m.content).split('\n')).filter(line => line.startsWith('- edit_timeline: 此动作') || line.startsWith('- edit_timeline: 当前策略'));
+  assert.deepEqual([said(0), said(1)], [['- edit_timeline: 此动作直接生效并可撤销'], ['- edit_timeline: 当前策略禁止此动作']]);
 });
 
 test('C42 · steer immediately releases approval and precedes the next assistant request', async t => {

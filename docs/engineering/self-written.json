@@ -7230,6 +7230,7 @@
         "electron/agentLane/laneDesktopTools.ts",
         "electron/agentLane/laneExtendedTools.ts",
         "electron/agentLane/laneExtendedDesktopPorts.ts",
+        "electron/agentLane/laneEditMemory.ts",
         "electron/agentLane/laneNativeAssembly.mts",
         "electron/agentLane/laneNativeDesktop.mts"
       ],

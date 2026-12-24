@@ -75,6 +75,8 @@ export function laneFailureFromDecision(input: {
   problem?: GenerationProblem | undefined;
   /** 领域层结构化诊断（例如时间轴 move_overlap / stale_revision / clip_not_found）。 */
   diagnostics?: readonly CapabilityDiagnosticEntry[] | undefined;
+  /** 那一面现在的样子（`RuntimeToolDecision.now`）。 */
+  now?: string | undefined;
   /** 这次调用的入参：只用来认出时间轴失败的是哪种操作（固定词），不进任何文字。 */
   args?: unknown;
 }): LaneToolFailureShape {
@@ -122,6 +124,7 @@ export function laneFailureFromDecision(input: {
   const record = timelineFailureRecordOf(input.toolName, input.args, { code: input.code, diagnostics: input.diagnostics });
   return safeLaneFailure({
     ...(record ? { record } : {}),
+    ...(input.now ? { now: input.now } : {}),
     code,
     message: input.advice?.message ?? projection.message,
     nextAction: input.advice?.nextAction

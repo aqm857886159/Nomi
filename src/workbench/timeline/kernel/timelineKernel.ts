@@ -160,7 +160,7 @@ export function applyTimelineOperations<T extends TimelineState>(
   const currentRevision = readable ? timelineRevision(timeline) : 'invalid'
   const stale = readable && expectedRevision !== undefined && expectedRevision !== currentRevision
   const result: TimelineEditResult<T> = stale
-    ? { ...editTimeline(timeline, []), ok: false, diagnostics: [{ code: 'stale_revision', severity: 'error', path: 'options.expectedRevision', message: 'Timeline revision no longer matches the edit plan' }] }
+    ? { ...editTimeline(timeline, []), ok: false, diagnostics: [{ code: 'stale_revision', severity: 'error', path: 'timeline', message: 'The timeline has changed since the version this edit was written for' }] }
     : editTimeline(timeline, operations)
   return {
     ...result,

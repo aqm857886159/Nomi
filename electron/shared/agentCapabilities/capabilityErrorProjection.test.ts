@@ -17,6 +17,7 @@ describe("capabilityErrorProjection (single owner for model semantics & MCP proj
       "timeline_plan_invalid",
       "move_overlap",
       "stale_revision",
+      "timeline_edited_since_seen",
       "clip_not_found",
       "text_clip_not_found",
       "media_not_found",

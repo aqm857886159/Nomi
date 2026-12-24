@@ -384,7 +384,8 @@ function undoPlan(request: TimelineWriteTargetExecution & { input: Extract<Timel
       const code = error && typeof error === 'object' && typeof (error as { code?: unknown }).code === 'string'
         ? (error as { code: string }).code
         : 'undo_conflict'
-      return failure(input.operation, code, currentRevision, { undone: false, changeId: canvasChangeId })
+      // 画布那边说「没有这一条」，和时间轴的「编号对不上」是一回事，只留一个说法。
+      return failure(input.operation, code === 'undo_change_not_found' ? 'undo_token_invalid' : code, currentRevision, { undone: false, changeId: canvasChangeId })
     }
   }
   const projectId = writeProjectId(request)

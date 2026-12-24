@@ -25,6 +25,7 @@ export type CapabilityProjectedCode =
   | "timeline_plan_invalid"
   | "move_overlap"
   | "stale_revision"
+  | "timeline_edited_since_seen"
   | "clip_not_found"
   | "text_clip_not_found"
   | "media_not_found"
@@ -272,8 +273,8 @@ const PROJECTION_SPECS = {
       zhSteps: ['重新读取当前状态拿到最新 revision 后再重试'],
       enSteps: ['Re-read current state to get the latest revision and retry'],
     },
-    modelMessage: (toolName) => `${toolName} failed because baseRevision or expectedRevision is stale (stale_revision).`,
-    nextAction: "Call read_timeline (or the matching read tool) to read the latest revision, then retry with that exact revision.",
+    modelMessage: (toolName) => `${toolName} changed nothing: what you last read is no longer how it is (stale_revision).`,
+    nextAction: "Call read_timeline (or the matching read tool) to see it as it is now, then send what still fits. Where a tool takes a revision, copy it from that read.",
     recoveryAction: "refresh-state",
   },
   clip_not_found: {
@@ -300,6 +301,19 @@ const PROJECTION_SPECS = {
     recoveryAction: "refresh-state",
     defaultSurface: "preview",
   },
+  // 只有应用内的对话会收到：外部客户端自己带版本号，照旧是 stale_revision。
+  timeline_edited_since_seen: {
+    external: {
+      zhLine: '你刚改过时间轴，这一步没有执行；它会照现在的样子再来一次。',
+      enLine: 'You just edited the timeline, so nothing was changed; it will try again on what is there now.',
+      zhSteps: ['照现在的时间轴再改一次'],
+      enSteps: ['Make the edit again on the timeline as it is now'],
+    },
+    modelMessage: () => "The user edited the timeline after you last saw it. Nothing was changed. This is how it is now:",
+    nextAction: "No new read is needed. If the call still makes sense on this timeline, send it again unchanged; otherwise adjust it first. Keep what the user did.",
+    recoveryAction: "retry-turn",
+    defaultSurface: "preview",
+  },
   media_not_found: {
     external: {
       zhLine: '素材库里没有这个编号。',
@@ -319,7 +333,7 @@ const PROJECTION_SPECS = {
       enSteps: ['Call nomi_read (target="timeline") to see the current state and do not retry the undo. Tell the user: press Cmd+Z / Ctrl+Z on the timeline, first to take back their later edit, then again for the Agent turn'],
     },
     modelMessage: (toolName) => `${toolName} could not undo because the timeline changed after that edit (undo_stale_revision).`,
-    nextAction: "Do not call undo again. The changeId is right, but the timeline was edited afterwards and undo will not overwrite that. Tell the user: pressing Cmd+Z / Ctrl+Z on the timeline takes back their later edit first, and pressing it again takes back the Agent turn.",
+    nextAction: "Do not call undo again. The timeline was edited after that change, and undo will not overwrite that. Tell the user: pressing Cmd+Z / Ctrl+Z on the timeline takes back their later edit first, and pressing it again takes back the Agent turn.",
     recoveryAction: "refresh-state",
     defaultSurface: "preview",
   },
@@ -330,8 +344,8 @@ const PROJECTION_SPECS = {
       zhSteps: ['只用本项目这次写入返回的 changeId；对不上就别重试，告诉用户可按 ⌘Z / Ctrl+Z'],
       enSteps: ['Use only the changeId this project returned; if it does not match, stop and tell the user Cmd+Z / Ctrl+Z still works'],
     },
-    modelMessage: (toolName) => `${toolName} could not undo because the changeId is invalid for this project (undo_token_invalid).`,
-    nextAction: "Only the exact changeId returned by a write in this project works; never invent one. If you already sent that one, it is already undone or no longer on the undo history: do not retry, tell the user.",
+    modelMessage: (toolName) => `${toolName} took nothing back: that change is already undone, or newer changes are on top of it (undo_token_invalid).`,
+    nextAction: "Do not try the same change again; tell the user it can no longer be undone here. Pressing Cmd+Z / Ctrl+Z steps back through later edits first.",
     recoveryAction: "refresh-state",
   },
   undo_conflict: {
@@ -619,6 +633,9 @@ export function capabilityProjectionSpecFor(
   return hasCapabilityErrorProjection(code) ? PROJECTION_SPECS[code] : undefined;
 }
 
+/** 说的是某一格填错了。点名到第几个操作的、说整条时间轴的，句子自己已经说全，不再说「哪个字段不对」。 */
+export const namesAField = ({ operationIndex, path }: Pick<CapabilityDiagnosticEntry, "operationIndex" | "path">) => operationIndex === undefined && path !== "timeline";
+
 export function formatCapabilityDiagnosticsSummary(
   diagnostics: readonly CapabilityDiagnosticEntry[] | undefined,
 ): string {
@@ -626,8 +643,7 @@ export function formatCapabilityDiagnosticsSummary(
   return diagnostics
     .slice(0, 6)
     .map((diag) => {
-      // 带操作序号的，句子里自己已经说清是第几个操作；没有的才用路径说在哪。
-      const where = diag.operationIndex === undefined ? `${toolField(diag.path) || "(root)"} (${toolField(diag.code) || "invalid"}): ` : "";
+      const where = namesAField(diag) ? `${toolField(diag.path) || "(root)"} (${toolField(diag.code) || "invalid"}): ` : "";
       const msg = sanitizeCapabilityErrorText(diag.message);
       return msg ? `${where}${msg}` : "";
     })
@@ -638,8 +654,7 @@ export function formatCapabilityDiagnosticsSummary(
 function issuesFromDiagnostics(
   diagnostics: readonly CapabilityDiagnosticEntry[] | undefined,
 ): LaneToolPublicIssue[] | undefined {
-  // 点名到第几个操作的，句子里已经说全了，不再列一行「哪个字段不对」。
-  const unnamed = diagnostics?.filter((diag) => diag.operationIndex === undefined) ?? [];
+  const unnamed = diagnostics?.filter(namesAField) ?? [];
   if (unnamed.length === 0) return undefined;
   return unnamed.slice(0, 8).map((diag) => ({
     path: toolField(diag.path) || "(root)",
@@ -659,7 +674,7 @@ export function projectForModel(input: CapabilityErrorProjectionInput): Capabili
     : spec ? spec.modelMessage(input.toolName || "tool")
     : `${input.toolName || "tool"} could not complete the requested action (${code}).`;
   // 点名到第几个操作的拒绝，句子里已经带着自己那句下一步，这里不再给第二句。
-  const nextAction = input.diagnostics?.some(({ operationIndex }) => operationIndex !== undefined) ? "Fix every operation named above, then send the whole batch again. The revision you used is still current." : undefined;
+  const nextAction = input.diagnostics?.some(({ operationIndex }) => operationIndex !== undefined) ? "Fix everything named above, then send the whole call again." : undefined;
   const message = `${baseMessage}${detailSuffix}`;
   const issues = input.issues && input.issues.length > 0
     ? input.issues

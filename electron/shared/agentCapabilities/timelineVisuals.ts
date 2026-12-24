@@ -28,7 +28,10 @@ export const textLayoutSchema = z.object({
   fontFamily: z.enum(TEXT_FONT_IDS).describe('Typeface'),
 }).strict()
 
-export const textLayoutPatchSchema = textLayoutSchema.partial()
+/** 只写要改的：位置也可以只写一个方向，另一个留原来的。 */
+export const textLayoutPatchSchema = textLayoutSchema.partial().extend({
+  position: textLayoutSchema.shape.position.partial().refine(({ x, y }) => (x ?? y) !== undefined, { message: 'write x, y or both' }).optional(),
+})
 export type TextLayoutPatch = z.infer<typeof textLayoutPatchSchema>
 
 export function hasTextLayout(patch: TextLayoutPatch): boolean {

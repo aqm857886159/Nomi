@@ -408,6 +408,7 @@ export function laneViewModel(
     // 没有摘要、没有展开体）。理由住在用户自己填它的那张介入槽里；再把它印到行尾、又塞进
     // 展开体，同一句话就在面板上出现三次——设计实验室 P6 探针把这一格接上真投影时当场红了。
     const { summary: _summary, ...withoutSummary } = existing.receipt
+    const undone = part.nextAction?.undone
     let failureEnvelope = part.isError ? part.failure : undefined
     let failure = part.isError ? labels.toolFailure(part.text, part.failure) : undefined
     if (part.isError && !part.failure && !failure) {
@@ -438,6 +439,7 @@ export function laneViewModel(
           : { ...withoutSummary, status: 'output-denied' }
         : { ...(part.isError ? withoutSummary : existing.receipt), status: settledStatus(part.isError, false),
           ...(failure ? { summary: redactResidentSensitiveText(failure) } : {}),
+          ...(undone ? { summary: labels.toolSummary(slot.toolName, { undone }) } : {}),
           ...(failureEnvelope ? { failure: failureEnvelope } : {}),
           ...(!part.isError && part.toolCallId === undoableToolCallId
             && capabilitySupportsUndo(resolveModelToolCapabilityId(slot.toolName, slot.args) ?? slot.toolName, slot.args) ? { undoable: true } : {}),

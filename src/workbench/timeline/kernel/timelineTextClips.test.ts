@@ -34,6 +34,16 @@ describe('timeline 文字 clip 编辑', () => {
     expect(time(base, 'b', -50, 40).ok).toBe(false)
   })
 
+  it('move 写第几帧：整条挪走，和写两头一样；没有先后，写排在谁前面就拒绝', () => {
+    const base = add(add(createDefaultTimeline(), 'a', 'caption', 0), 'b', 'title', 120)
+    const move = (landing: { startFrame: number } | { beforeClipId: string }) => editTimeline(base, [{ kind: 'move', clipId: 'b', ...landing }])
+    expect(spans(move({ startFrame: 200 }).timeline)).toEqual([['a', 0, 90], ['b', 200, 290]])
+    expect(spans(move({ startFrame: 40 }).timeline)).toEqual([['a', 0, 90], ['b', 90, 180]])
+    expect(move({ startFrame: 120 }).timeline).toBe(base)
+    expect(move({ beforeClipId: 'a' }).diagnostics).toMatchObject([{ code: 'position_needs_picture', message: 'b is a title, and only pictures have an order. Next: write startFrame 0 instead of beforeClipId' }])
+    expect(editTimeline(base, [{ kind: 'move', clipId: 'z', startFrame: 0 }]).diagnostics[0].message).toContain('Clip not found: z. The timeline has a, b')
+  })
+
   it('只动一头 = 改长短：碰到相邻字幕停住，不改另一头，至少留 1 帧', () => {
     const base = add(add(createDefaultTimeline(), 'a', 'caption', 0), 'b', 'caption', 120)
     expect(spans(time(base, 'a', 0, 45).timeline)).toEqual([['a', 0, 45], ['b', 120, 210]])
@@ -60,6 +70,15 @@ describe('timeline 文字 clip 编辑', () => {
     const base = add(createDefaultTimeline(), 'a', 'title', 0)
     expect(edit(base, { kind: 'text', action: 'remove', clipId: 'a' }).timeline.textClips).toHaveLength(0)
     expect(edit(base, { kind: 'text', action: 'remove', clipId: 'nope' }).timeline).toBe(base)
+  })
+
+  it('位置只写一个方向：另一个留原来的，没调过的留这种字幕本来的地方', () => {
+    const base = add(add(createDefaultTimeline(), 'a', 'caption', 0), 'b', 'title', 120)
+    const put = (timeline: KernelTimeline, clipId: string, position: { x?: number; y?: number }) => edit(timeline, { kind: 'text', action: 'edit', clipId, position })
+    expect(put(base, 'a', { y: 0.2 }).timeline.textClips[0].position).toEqual({ x: 0.5, y: 0.2 })
+    expect(put(base, 'b', { x: 0.1 }).timeline.textClips[1].position).toEqual({ x: 0.1, y: 0.5 })
+    expect(put(put(base, 'a', { x: 0.2, y: 0.3 }).timeline, 'a', { y: 0.9 }).timeline.textClips[0].position).toEqual({ x: 0.2, y: 0.9 })
+    expect(put(base, 'a', { y: 3 }).diagnostics[0].message).toMatch(/Next: write x and y from 0 to 1, and scale or fontFamily within their limits$/)
   })
 
   it('换位置、缩放、字体；空补丁不动', () => {

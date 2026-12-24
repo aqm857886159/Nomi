@@ -19,8 +19,9 @@
 // 它是模型见过无数次的形状，改写它没有收益只有风险。
 import type { LaneToolSpec } from "../shared/agentLane/laneToolContract";
 import { renderLaneToolExamples } from '../shared/agentLane/laneToolContract';
+import { sharesItsConsequence, verbConsequence } from '../shared/agentCapabilities/verbDeclaration';
 type PromptTool = Pick<LaneToolSpec, 'name' | 'promptSnippet' | 'promptGuidelines'>
-  & Partial<Pick<LaneToolSpec, 'description' | 'examples'>>;
+  & Partial<Pick<LaneToolSpec, 'description' | 'examples' | 'effect' | 'nextAction'>>;
 
 /**
  * 渲染两段。**顺序即合同**：菜单按目录顺序，纪律按首次出现顺序去重——
@@ -45,6 +46,8 @@ export function renderLanePromptSections(tools: readonly PromptTool[]): string {
       guidelines.push(normalized);
     }
   }
+  const alike = tools.filter(sharesItsConsequence).map((tool) => tool.name);
+  if (alike.length > 0) guidelines.push(`${alike.join(', ')}: ${verbConsequence('reversible_local', 'none')}`);
 
   return [
     "Available tools:",

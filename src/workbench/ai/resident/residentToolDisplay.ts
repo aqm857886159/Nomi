@@ -2,7 +2,7 @@ import type { TranslationKey } from '../../../i18n/translationKey'
 import { MODEL_FACING_TOOL_SPECS, resolveModelToolCapabilityId } from '../../../../electron/shared/agentCapabilities/modelFacingToolRegistry'
 import { GENERATION_METHOD_NAMES } from '../../../../electron/shared/agentCapabilities/generation'
 import { TIMELINE_WRITE_ALIASES } from '../../../../electron/shared/agentCapabilities/timelineWrite'
-import { parseChangeId } from '../../../../electron/shared/agentCapabilities/changeId'
+import { parseChangeId, type ChangeKind } from '../../../../electron/shared/agentCapabilities/changeId'
 import type { ResidentApprovalDetail, ResidentProposalData } from './residentProposalDisplay'
 import {
   asRecord,
@@ -74,14 +74,17 @@ function canonicalCapabilityId(name: string, args?: unknown): string {
 
 /**
  * 撤销：和「调整时间线」同一份契约（timeline.write 的 undo 分支），但不是一回事——它撤回的可能是画布上的一笔
- * （3D-BOX 计划补丁、画布排版），面板上不能叫「调整时间线」。返回撤回的是哪一面；不是撤销返回 null。
+ * （3D-BOX 计划补丁、画布排版），面板上不能叫「调整时间线」。返回撤回的是哪一面（没点名、结果又还没回来时
+ * 说不准，就是 unknown）；不是撤销返回 null。
  */
-function undoSurfaceOf(name: string, args?: unknown): 'canvas' | 'timeline' | null {
+function undoSurfaceOf(name: string, args?: unknown): ChangeKind | 'unknown' | null {
   if (!toolIdentity(name, args).split(' ').includes(TIMELINE_WRITE_ALIASES.undo)) return null
   const record = args && typeof args === 'object' && !Array.isArray(args) ? args as Record<string, unknown> : {}
-  const changeId = typeof record.changeId === 'string' ? record.changeId : ''
-  return parseChangeId(changeId)?.kind === 'canvas' ? 'canvas' : 'timeline'
+  if (record.undone === 'canvas' || record.undone === 'timeline') return record.undone
+  return (typeof record.changeId === 'string' && parseChangeId(record.changeId)?.kind) || 'unknown'
 }
+
+const UNDO_SUMMARY = { canvas: 'agentResident.toolUndoCanvasSummary', timeline: 'agentResident.toolUndoTimelineSummary' } as const
 
 function isStoryboardPlanWrite(name: string, args?: unknown): boolean {
   return /(?:^|\s)(?:propose_storyboard_plan|patch_shots)(?:$|\s)/.test(toolIdentity(name, args))
@@ -270,7 +273,7 @@ export function readableToolSummary(t: Translate, name: string, rawArgs?: unknow
   }
   if (isCanvasWriteToolName(name, args)) return [t('agentResident.toolCanvasWriteSummary'), shotCards ? t('agentResident.toolShotConfig', { details: shotCards }) : '', relations, t('agentResident.toolNoGeneration'), details].filter(Boolean).join(' · ')
   const undoSurface = undoSurfaceOf(name, args)
-  if (undoSurface) return t(undoSurface === 'canvas' ? 'agentResident.toolUndoCanvasSummary' : 'agentResident.toolUndoTimelineSummary')
+  if (undoSurface) return undoSurface === 'unknown' ? '' : t(UNDO_SUMMARY[undoSurface])
   if (normalized.includes('timeline.write') || normalized.includes('timeline_edit')) return details ? `${t('agentResident.toolTimelineWriteSummary')} · ${details}` : t('agentResident.toolTimelineWriteSummary')
   if (isGenerationToolName(name)) return details ? `${t('agentResident.toolGenerationSummary')} · ${details}` : t('agentResident.toolGenerationSummary')
   return details || t('agentResident.toolPendingSummary')
@@ -303,7 +306,7 @@ export function readableToolPreview(t: Translate, name: string, rawArgs?: unknow
     return [nodes ? t('agentResident.toolShotCount', { count: nodes }) : '', edges ? t('agentResident.toolRelationCount', { count: edges }) : '', t('agentResident.toolNoGenerationShort')].filter(Boolean).join(' · ') || t('agentResident.toolCanvasWriteSummary')
   }
   const undoSurface = undoSurfaceOf(name, args)
-  if (undoSurface) return t(undoSurface === 'canvas' ? 'agentResident.toolUndoCanvasSummary' : 'agentResident.toolUndoTimelineSummary')
+  if (undoSurface) return t(undoSurface === 'unknown' ? 'agentResident.toolUndo' : UNDO_SUMMARY[undoSurface])
   if (normalized.includes('timeline.write') || normalized.includes('timeline_edit')) return t('agentResident.toolTimelineWriteSummary')
   if (isGenerationToolName(name)) return t('agentResident.toolGenerationSummary')
   if (normalized.includes('layout_write') || normalized.includes('layout.write')) return t('agentResident.toolLayoutWriteSummary')

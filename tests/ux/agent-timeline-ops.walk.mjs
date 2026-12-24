@@ -92,7 +92,7 @@ function toolResultText(body, toolCallId) {
   return typeof message?.content === 'string' ? message.content : JSON.stringify(message?.content ?? '')
 }
 
-/** The plan's compare-and-swap guard needs the revision the Host just reported, not a guess. */
+/** The revision a read_timeline result reports: same revision, same timeline. */
 function revisionFromToolResult(body, toolCallId) {
   const text = toolResultText(body, toolCallId)
   const match = /"revision"\s*:\s*"([^"]+)"/.exec(text)
@@ -133,7 +133,7 @@ async function proposePlan({ prompt, readToolId, planToolId, plan, doneText, rea
     reply: { type: 'tool', id: readToolId, name: 'read_timeline', args: {} },
   })
   const planCall = fixture.expectText({
-    label: `${planToolId}: the Agent proposes a revision-guarded plan`,
+    label: `${planToolId}: the Agent proposes a plan`,
     match: (body) => hasToolResult(body, readToolId) && !hasToolResult(body, planToolId),
     reply: { type: 'hold' },
   })
@@ -156,10 +156,10 @@ async function proposePlan({ prompt, readToolId, planToolId, plan, doneText, rea
   // `propose_edit_plan` / `apply_edit_plan` / `undo_timeline_edit` 是**传输层**的方法词表，模型看不到它们。
   expect((readWire.body.tools ?? []).map((tool) => tool.function.name), 'The preview surface must advertise the timeline write chain')
     .toEqual(expect.arrayContaining(['read_timeline', 'edit_timeline', 'undo']))
-  const planWire = await recorded(planCall.received, `${planToolId} plan request`)
+  await recorded(planCall.received, `${planToolId} plan request`)
   planCall.release({
     type: 'tool', id: planToolId, name: 'edit_timeline',
-    args: { summary: plan.summary, operations: plan.operations, baseRevision: revisionFromToolResult(planWire.body, readToolId) },
+    args: { operations: plan.operations },
   })
   return settled
 }
@@ -212,7 +212,7 @@ try {
     prompt: '把这段结尾收紧一点',
     readToolId: 'walk-read-1',
     planToolId: 'walk-trim-1',
-    plan: { summary: '把「推门近景」的结尾收紧 1 秒', operations: [{ kind: 'trim', clipId: 'clip-b', edge: 'right', deltaFrame: -30 }] },
+    plan: { operations: [{ kind: 'trim', clipId: 'clip-b', edge: 'right', deltaFrame: -30 }] },
     doneText: 'WALK_TRIM_DONE：已按计划把结尾收紧。',
   })
   const trimWire = await recorded(trimmed.received, '已应用的剪辑结果回到模型')
@@ -282,7 +282,7 @@ try {
   ]
   for (const [index, edit] of shotEdits.entries()) {
     const planToolId = `walk-shot-${edit.name}`
-    const landed = await proposePlan({ prompt: edit.prompt, readToolId: `walk-read-${edit.name}`, planToolId, plan: { summary: edit.prompt, operations: [edit.operation] }, doneText: `WALK_SHOT_${edit.name}` })
+    const landed = await proposePlan({ prompt: edit.prompt, readToolId: `walk-read-${edit.name}`, planToolId, plan: { operations: [edit.operation] }, doneText: `WALK_SHOT_${edit.name}` })
     const wire = await recorded(landed.received, `${edit.name} 的结果回到模型`)
     for (const part of ['"applied":true', ...edit.receipt]) expect(toolResultText(wire.body, planToolId), `${edit.name}：回执要写明落在哪、动了谁`).toContain(part)
     await expect.poll(pictures, { message: `${edit.name}：盘上的画面要落在该在的位置`, timeout: DEFAULT_TIMEOUT_MS }).toEqual(edit.pictures)
@@ -300,7 +300,7 @@ try {
   // 说了等于没说：时间轴没变，就不标、不动播放头、不多一步撤销，那一行也不说改过。
   const playhead = () => win.locator('.workbench-preview .workbench-timeline__playhead').first().evaluate((node) => node.style.transform)
   const parked = await playhead()
-  const same = await proposePlan({ prompt: '把开场远景放到最前面', readToolId: 'walk-read-same', planToolId: 'walk-shot-same', plan: { summary: '放到最前面', operations: [{ kind: 'move', clipId: 'clip-a', startFrame: 0 }] }, doneText: 'WALK_SHOT_same' })
+  const same = await proposePlan({ prompt: '把开场远景放到最前面', readToolId: 'walk-read-same', planToolId: 'walk-shot-same', plan: { operations: [{ kind: 'move', clipId: 'clip-a', startFrame: 0 }] }, doneText: 'WALK_SHOT_same' })
   const sameWire = await recorded(same.received, '没有变化的结果回到模型')
   for (const part of ['"applied":false', 'Nothing on the timeline changed']) expect(toolResultText(sameWire.body, 'walk-shot-same'), '没有变化也要让 Agent 知道').toContain(part)
   await expect(agent).toContainText('WALK_SHOT_same')
@@ -319,7 +319,6 @@ try {
     prompt: '把推门近景放大并填满画面，补一个楷体标题「归来」，删除旧字幕',
     readToolId: 'walk-visual-before', planToolId: 'walk-visual', readbackId: 'walk-visual-after',
     plan: {
-      summary: '镜头构图与标题',
       operations: [
         { kind: 'clip-framing', clipId: 'clip-b', framing },
         { kind: 'text', action: 'add', id: 'title-new', text: '归来', style: 'title', startFrame: 165, endFrame: 195, position },
@@ -372,7 +371,6 @@ try {
     readToolId: 'walk-read-2',
     planToolId: 'walk-ops-2',
     plan: {
-      summary: '加叠化 · 改字幕 · 降音量并淡出',
       operations: [
         { kind: 'transition', action: 'set', fromClipId: 'clip-b', toClipId: 'clip-c', type: 'dissolve', durationFrames: 15 },
         { kind: 'text', action: 'edit', clipId: 'caption-2', text: '他终于推开了门' },

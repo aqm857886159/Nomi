@@ -71,15 +71,8 @@ const RAW: Readonly<Record<string, Readonly<Record<string, readonly VerbFieldPro
     sourceAssetId: ["from-read:look_at_media.assetId"],
     maxMatches: ["model-authored"],
   },
-  edit_timeline: {
-    baseRevision: ["from-read:read_timeline.revision"],
-    summary: ["model-authored"],
-    operations: ["model-authored", "from-read:read_timeline.pictures"],
-  },
-  undo: {
-    changeId: ["from-read:edit_timeline.changeId"],
-    expectedRevision: ["from-read:read_timeline.revision"],
-  },
+  edit_timeline: { operations: ["model-authored", "from-read:read_timeline.pictures"] },
+  undo: { changeId: ["from-read:make_artifact.changeId"] },
   generate: {
     operationId: ["from-read:draft_shots.operationId"],
     shotIds: ["from-read:look_at_canvas.id"],

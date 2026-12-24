@@ -202,13 +202,10 @@ export const startModelSetupModelSchema = modelSetupOpenInputSchema.extend({
 
 const undoHostSchema = undoTimelineEditInputBaseSchema.extend({ operation: z.literal("undo_timeline_edit") });
 
-/**
- * `operation` 与 `reason` 是宿主字段；内部模型面只收统一的 `changeId`。
- */
-export const undoModelSchema = undoHostSchema.omit({ operation: true, reason: true }).extend({
-  changeId: undoHostSchema.shape.changeId.describe("The changeId returned by the reversible write you are reverting."),
-  expectedRevision: undoHostSchema.shape.expectedRevision.describe("Current timeline revision from read_timeline."),
-}).strict();
+/** 模型只在要撤更早一次画布改动时写 `changeId`；不写就是最近一次，由那条对话补（`laneEditMemory`）。 */
+export const undoModelSchema = undoHostSchema.pick({ changeId: true }).extend({
+  changeId: undoHostSchema.shape.changeId.describe("The changeId a canvas write returned. Omit for your last change.").optional(),
+});
 
 export const UNDO_HOST_FILL: HostFill<typeof undoHostSchema, typeof undoModelSchema> = {
   operation: TIMELINE_WRITE_ALIASES.undo,
@@ -216,19 +213,14 @@ export const UNDO_HOST_FILL: HostFill<typeof undoHostSchema, typeof undoModelSch
 
 // ── edit_timeline · timeline.write ───────────────────────────────────────────
 
-// The host supplies planId. Nested operations are rows of the same table the MCP plan uses.
-export const editTimelineModelSchema = inAppTimelineEditPlanModelSchema.omit({ planId: true }).extend({
-  baseRevision: inAppTimelineEditPlanModelSchema.shape.baseRevision
-    .describe("Current revision from read_timeline."),
-});
+// 模型只写要做的操作；计划编号、摘要、版本都由宿主补。Nested operations are rows of the same table the MCP plan uses.
+export const editTimelineModelSchema = inAppTimelineEditPlanModelSchema.pick({ operations: true });
 
-/** 幂等键的算法只有这一处；`editTimelineHostFill` 与传输层都从它来。 */
-export const editTimelinePlanId = (toolCallId: string): string => `plan-${toolCallId}`;
-
+/** 版本以外、只凭这一次调用就补得上的那几样；版本要问那条对话，见 `laneVerbTransport.withTimelineHost`。 */
 export function editTimelineHostFill(
-  toolCallId: string,
-): HostFill<(typeof timelineWriteSemanticInputSchema.options)[0], typeof editTimelineModelSchema> {
-  return { planId: editTimelinePlanId(toolCallId), operation: TIMELINE_WRITE_ALIASES.applyPlan };
+  { toolCallId, toolName }: { toolCallId: string; toolName: string },
+): Omit<HostFill<(typeof timelineWriteSemanticInputSchema.options)[0], typeof editTimelineModelSchema>, "baseRevision"> {
+  return { planId: `plan-${toolCallId}`, summary: toolName, operation: TIMELINE_WRITE_ALIASES.applyPlan };
 }
 
 // ── generate · generation.plan（present 分支）────────────────────────────────

@@ -13,8 +13,9 @@
 // ── 四条装配期不变量（R28：编译器拦不住的，装配期当场抛，App 起不来） ──
 //
 //   A1 一效果一工具：`effect` 恰好一个四值枚举，且与契约一致；内部 profile 见 `spend` 即抛。
-//   A2 描述五槽：does / useWhen / notWhen / params 必填；`notWhen` 至少点名一个**别的**动词；
-//      描述里出现的 `x_y` 形名字必须解析得到（动词名或本工具 schema 的枚举值）。
+//   A2 描述五槽：参数没有嵌套分支的只必填 does（字段说明已经把怎么填说完了），有分支的 does / useWhen /
+//      notWhen / params 都必填；写了的 `notWhen` 至少点名一个**别的**动词；描述里出现的 `x_y` 形名字必须解析
+//      得到（动词名或本工具 schema 的枚举值）。
 //   A3 语言统一：模型读的说明性文字全英文（示例**值**豁免——它们演示「提示词跟用户同语言」）。
 //   A4 不与付费边界矛盾：后果句由 `effect × nextAction` 表派生，手写文本里不得再出现
 //      "cannot … paid generation" 一族（那正是 M2/M3 矛盾的来源）。
@@ -71,7 +72,8 @@ export type VerbProfileReason = "paidBoundary" | "headlessHost" | "mcpHandwritte
 export type VerbEffectGroup = "canvas-node-creation" | "finished-piece" | "media-record" | "job-status-cancel";
 
 /**
- * 描述不是一段散文，是四个必填槽 + 一个派生槽（Anthropic define-tools 的四要素 + 「不返回什么」）。
+ * 描述不是一段散文，是四个槽 + 一个派生槽（Anthropic define-tools 的四要素 + 「不返回什么」）。
+ * 参数没有嵌套分支的工具（`paramsAreFlat`）只必填 `does`：字段说明就在参数上，再写一遍是同一句话花两次钱。
  * 第五槽 `consequence` **不手写**：由 `effect × nextAction` 查表，手写就会出现
  * "This host cannot preview or start paid generation" 这种与付费边界矛盾的句子。
  */
@@ -79,11 +81,11 @@ export interface VerbDescription {
   /** 一句：改/读什么。同时是系统提示词 `Available tools` 菜单里的那一行。 */
   readonly does: string;
   /** 用户说什么时用。 */
-  readonly useWhen: string;
+  readonly useWhen?: string;
   /** 什么时候不要用 + 该用哪个（点名动词）。 */
-  readonly notWhen: string;
+  readonly notWhen?: string;
   /** 参数从哪来（"ids come from nomi_canvas_read"）。 */
-  readonly params: string;
+  readonly params?: string;
 }
 
 /** 一个 schema-valid 的调用示例。`when` 是说明性文字（英文），`arguments` 的值可以是中文。 */
@@ -170,11 +172,16 @@ export function verbConsequence(effect: VerbEffect, nextAction: VerbNextAction):
   return sentence;
 }
 
+/** 改完就落、能撤、不花钱的工具后果都是同一句：不跟着每个工具说，系统提示里点着名说一次（`lanePromptSections.ts`）。 */
+export function sharesItsConsequence({ effect, nextAction }: Partial<Pick<VerbDeclaration, "effect" | "nextAction">>): boolean {
+  return effect === "reversible_local" && nextAction === "none";
+}
+
 /** 描述五槽 → 模型读到的那一段（Anthropic 的五步顺序：做什么 → 何时用 → 何时不用 → 参数 → 后果）。 */
 export function renderVerbDescription(declaration: Pick<VerbDeclaration, "describe" | "effect" | "nextAction">): string {
   const { does, useWhen, notWhen, params } = declaration.describe;
-  return [does, useWhen, notWhen, params, verbConsequence(declaration.effect, declaration.nextAction)]
-    .map((part) => part.trim())
+  return [does, useWhen, notWhen, params, sharesItsConsequence(declaration) ? undefined : verbConsequence(declaration.effect, declaration.nextAction)]
+    .flatMap((part) => part ? [part.trim()] : [])
     .join(" ");
 }
 
@@ -264,7 +271,14 @@ function enumValuesOf(schema: JsonSchemaObject, out: Set<string>): void {
   }
 }
 
-function fieldDescriptionsOf(schema: JsonSchemaObject, pointer: string, out: Array<{ pointer: string; text: string }>): void {
+/** 参数里有没有「选一种写法」的分支。没有的，每个字段自己说得完，不用再写一段怎么填。 */
+export function paramsAreFlat(schema: unknown): boolean {
+  if (!schema || typeof schema !== "object") return true;
+  return !["anyOf", "oneOf", "allOf"].some((key) => key in schema) && Object.values(schema).every(paramsAreFlat);
+}
+
+/** 发布 schema 里每一句字段说明，连同它在哪。 */
+export function fieldDescriptionsOf(schema: JsonSchemaObject, pointer: string, out: Array<{ pointer: string; text: string }>): void {
   if (typeof schema.description === "string" && pointer) out.push({ pointer, text: schema.description });
   const properties = schema.properties;
   if (properties && typeof properties === "object" && !Array.isArray(properties)) {
@@ -399,17 +413,19 @@ function assertOneEffect(
   }
 }
 
-/** A2 · 描述五槽齐全；`notWhen` 点名别的动词；名字都解析得到。 */
+/** A2 · 该写的槽都写了；`notWhen` 点名别的动词；名字都解析得到。 */
 function assertFiveSlots(
   declaration: VerbDeclaration,
   names: ReadonlySet<string>,
   schema: JsonSchemaObject,
   alsoResolvable: ReadonlySet<string> = new Set(),
 ): void {
-  const { does, useWhen, notWhen, params } = declaration.describe;
-  for (const [slot, text] of Object.entries({ does, useWhen, notWhen, params })) {
-    if (typeof text !== "string" || text.trim().length === 0) {
-      throw new Error(`Verb ${declaration.name} leaves describe.${slot} empty; all four slots are required (does / useWhen / notWhen / params).`);
+  const { does, notWhen } = declaration.describe;
+  const onlyDoes = paramsAreFlat(schema);
+  for (const slot of ["does", "useWhen", "notWhen", "params"] as const) {
+    if (onlyDoes && slot !== "does" && !(slot in declaration.describe)) continue;
+    if (!declaration.describe[slot]?.trim()) {
+      throw new Error(`Verb ${declaration.name} leaves describe.${slot} empty; ${onlyDoes ? "leave the slot out instead" : "its parameters branch, so all four slots are required (does / useWhen / notWhen / params)"}.`);
     }
   }
   if (/\n/.test(does) || does.length > DOES_MAX_CHARS || does.includes("{")) {
@@ -418,11 +434,11 @@ function assertFiveSlots(
   const enums = new Set<string>();
   enumValuesOf(schema, enums);
   const resolvable = (token: string) => names.has(token) || enums.has(token) || alsoResolvable.has(token);
-  const siblings = [...notWhen.matchAll(NAME_TOKEN)].map((m) => m[0]).filter((token) => names.has(token) && token !== declaration.name);
-  if (siblings.length === 0) {
+  const siblings = [...(notWhen ?? "").matchAll(NAME_TOKEN)].map((m) => m[0]).filter((token) => names.has(token) && token !== declaration.name);
+  if (notWhen !== undefined && siblings.length === 0) {
     throw new Error(`Verb ${declaration.name}: describe.notWhen must name at least one other declared verb ("use X instead").`);
   }
-  for (const [slot, text] of Object.entries({ does, useWhen, notWhen, params })) {
+  for (const [slot, text] of Object.entries(declaration.describe)) {
     for (const match of text.matchAll(NAME_TOKEN)) {
       const token = match[0];
       if (!resolvable(token)) {
@@ -442,10 +458,7 @@ export function proseWithoutQuotedExamples(text: string): string {
 /** A3 · 模型读的说明性文字全英文。示例的 `arguments` 值与引号里的示例值豁免。 */
 function assertEnglish(declaration: VerbDeclaration, schema: JsonSchemaObject): void {
   const prose: Array<[string, string]> = [
-    ["describe.does", declaration.describe.does],
-    ["describe.useWhen", declaration.describe.useWhen],
-    ["describe.notWhen", declaration.describe.notWhen],
-    ["describe.params", declaration.describe.params],
+    ...Object.entries(declaration.describe).map(([slot, text]): [string, string] => [`describe.${slot}`, text]),
     ...(declaration.promptGuidelines ?? []).map((line, index): [string, string] => [`promptGuidelines[${index}]`, line]),
     ...declaration.examples.map((example, index): [string, string] => [`examples[${index}].when`, example.when]),
   ];

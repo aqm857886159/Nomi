@@ -129,7 +129,7 @@ function nextActionFor(
     case 'undo': {
       // 同一个动词撤两种面上的改动，回执跟着 changeId 的前缀走（真实测试 ④：撤销画布改动却回「时间线回去了」）。
       const kind = typeof record.changeId === 'string' ? parseChangeId(record.changeId)?.kind : undefined
-      return { kind: 'none', userSees: kind === 'canvas'
+      return { kind: 'none', ...(kind ? { undone: kind } : {}), userSees: kind === 'canvas'
         ? 'The canvas is back to before that change (for a 3D-BOX plan edit: back to its previous revision, and any hand adjustments that edit replaced are restored).'
         : 'The timeline is back to before your changes of that turn.' }
     }
@@ -240,9 +240,10 @@ export function createExtendedLaneTools(port: LaneExtendedPort): LaneToolDescrip
         issues: decision.issues,
         problem: decision.problem,
         diagnostics: decision.diagnostics,
+        now: decision.now,
         args,
         fallbackCode: 'capability_execution_failed',
-        nextAction: 'Read the current project state and review the current identifiers, revision and approval before requesting a new action.'
+        nextAction: 'Read the current project state and review the current identifiers and approval before requesting a new action.'
           + (toolMaySubmitGeneration(spec.name) ? ' Do not repeat an unknown paid submission.' : ''),
       }))
       const summary = spec.name === 'draft_shots' ? summarizeDraftedShotsForModel(decision.result) : undefined

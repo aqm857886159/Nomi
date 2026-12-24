@@ -9,6 +9,7 @@ const integerFrameSchema = z.number().int();
 const targetClip = canonicalIdSchema.describe("Target");
 const startFrame = nonNegativeFrameSchema.describe("First frame");
 const deltaFrame = integerFrameSchema.describe("Frames to move, minus = earlier");
+const ripple = z.boolean().optional().describe("Later shots follow");
 const editAction = <T extends string>(action: T) => z.enum([action]).describe("Mode");
 
 /** 放在哪一处的两种说法：排在哪一段前面，或从第几帧起。不能都写。 */
@@ -58,7 +59,7 @@ type OperationRow = {
 };
 
 const sourceRefusals = {
-  source_not_found: "copy a shot id or resultIds entry from look_at_canvas, or an asset id from look_at_media",
+  source_not_found: "read the canvas and copy the id of a shot or of one of its versions, or copy an asset id from the project media",
   source_not_ready: (finished?: string) => finished ? `write ${finished} to use its last finished version` : "generate it first, or leave it out and send the rest",
   source_unreadable: "use another version or source, or leave it out and send the rest",
   source_list_unreadable: "send the same edit once more",
@@ -67,14 +68,12 @@ const windowRefusals = {
   source_window_out_of_range: (total: number) => `keep sourceStartFrame below ${total} and sourceEndFrame at most ${total}`,
   source_window_invalid: "write a sourceEndFrame after sourceStartFrame",
 } as const;
-const orderRefusals = {
-  position_needs_picture: (frame: number) => `write startFrame ${frame} instead of beforeClipId`,
-} as const;
+const orderRefusals = { before_needs_picture: "name a picture as beforeClipId" } as const;
 
 /** 哪种操作都可能碰上的。 */
 const COMMON_REFUSALS = {
   clip_not_found: "use one of the clip ids listed here",
-  clips_overlap: "move, shorten or remove one of the two in the same batch",
+  clips_overlap: "move, shorten or remove one of the two",
   operation_frame_invalid: "write a whole frame number, 0 or higher",
   operation_delta_invalid: "write a whole number of frames",
   track_not_found: "read the timeline again and use what it lists",
@@ -96,8 +95,8 @@ export const TIMELINE_OPERATIONS = {
     }).refine(oneLanding, { message: "write beforeClipId or startFrame, not both" })],
     refusals: {
       ...sourceRefusals, ...windowRefusals, ...orderRefusals,
-      place_occupied: (free: number) => `write startFrame ${free}, or trim or remove that sound in the same batch`,
-      clip_id_duplicate: "leave clipId out, or write one that is not on the timeline yet",
+      place_occupied: (free: number) => `put it at frame ${free}, or shorten or remove that sound first`,
+      clip_id_duplicate: "give the new clip an id that is not on the timeline yet, or none",
       end_frame_invalid: "use a source with at least one frame",
     },
   },
@@ -108,15 +107,21 @@ export const TIMELINE_OPERATIONS = {
     refusals: {
       ...sourceRefusals,
       replace_same_picture: "write the sourceId of another picture or video",
-      replace_kind_mismatch: (clipId: string) => `use place to add it, and remove ${clipId} if it should go`,
-      replace_too_short: (clipId: string, spare: number) => spare >= 0 ? `write sourceStartFrame ${spare} or lower` : `pick a longer source, or first trim ${clipId} on the right by deltaFrame ${spare} in the same batch`,
+      replace_kind_mismatch: (clipId: string) => `use a source of the same kind, or remove ${clipId} and add this one`,
+      /** length = 这一段多长；total = 新素材多长；from = 要从素材的第几帧放起。 */
+      replace_too_short: (clipId: string, { length, total, from }: { length: number; total: number; from: number }) => total >= length ? `write sourceStartFrame ${total - length} or lower`
+        : `pick a longer source, or first shorten ${clipId} to ${from < total ? `${total - from} frames` : `${total} frames and write sourceStartFrame 0`}`,
     },
   },
   move: {
     tool: "edit_timeline",
-    forms: [form("move", { clipId: targetClip, ...landing })
+    forms: [form("move", { clipId: targetClip, ...landing, beforeClipId: landing.beforeClipId.describe('Insert before, or "end"') })
       .refine((value) => oneLanding(value) && (value.beforeClipId ?? value.startFrame) !== undefined, { message: "write exactly one of beforeClipId and startFrame" })],
-    refusals: { ...orderRefusals, move_position_required: "write beforeClipId or startFrame" },
+    refusals: {
+      ...orderRefusals,
+      position_needs_picture: (frame: number) => `write startFrame ${frame} instead of beforeClipId`,
+      move_position_required: "write beforeClipId or startFrame",
+    },
   },
   remove: {
     tool: "edit_timeline",
@@ -128,12 +133,15 @@ export const TIMELINE_OPERATIONS = {
     forms: [form("split", { clipId: targetClip, atFrame: nonNegativeFrameSchema.describe("Cut point"), rightClipId: canonicalIdSchema.optional().describe("New segment") })],
     refusals: {
       split_out_of_range: (first: number, last: number) => first > last ? "it is one frame long, so leave it whole" : `write atFrame from ${first} to ${last}`,
-      split_id_conflict: "leave rightClipId out, or write one that is not on the timeline yet",
+      split_id_conflict: "give the new half an id that is not on the timeline yet, or none",
     },
   },
   trim: {
     tool: "edit_timeline",
-    forms: [form("trim", { clipId: targetClip, edge: z.enum(["left", "right"]).describe("Trim side"), deltaFrame, ripple: z.boolean().optional().describe("Later shots follow") })],
+    forms: [
+      form("trim", { clipId: targetClip, edge: z.enum(["left", "right"]).describe("Trim side"), deltaFrame, ripple }),
+      form("trim", { clipId: targetClip, durationFrames: positiveFrameSchema.describe("New length, cut or given back at the end"), ripple }),
+    ],
     refusals: { trim_ripple_needs_shot: "leave ripple out" },
   },
   "source-window": {
@@ -141,7 +149,7 @@ export const TIMELINE_OPERATIONS = {
     forms: [form("source-window", { clipId: targetClip, sourceStartFrame: nonNegativeFrameSchema.describe("Source in"), sourceEndFrame: nonNegativeFrameSchema.describe("Source out") })],
     refusals: {
       ...windowRefusals,
-      source_window_unsupported: "use trim to change how long a still picture stays",
+      source_window_unsupported: "change how long that picture stays instead",
       source_window_overlap: (room: number) => `keep the window at most ${room} frames long, or move the next clip first`,
     },
   },
@@ -168,7 +176,7 @@ export const TIMELINE_OPERATIONS = {
       transition_type_required: "write type",
       transition_duration_invalid: "write durationFrames as a whole number from 1 up",
       transition_missing_endpoint: "use clip ids that are on the timeline",
-      transition_non_visual: "use two pictures; fade sound with clip-audio",
+      transition_non_visual: "use two pictures; sound fades in and out on its own clip",
       transition_different_track: "use two videos or two stills in a row",
       transition_wrong_order: "write the earlier clip as fromClipId",
       transition_not_adjacent: "use two clips with nothing between them",
@@ -186,9 +194,9 @@ export const TIMELINE_OPERATIONS = {
     ],
     refusals: {
       text_clip_not_found: "use one of the text ids listed here",
-      text_id_conflict: "write an id that is not on the timeline yet",
+      text_id_conflict: "give the new text an id that is not on the timeline yet",
       text_time_invalid: "write an endFrame after startFrame",
-      text_layout_invalid: "write a valid position, scale or fontFamily",
+      text_layout_invalid: "write x and y from 0 to 1, and scale or fontFamily within their limits",
     },
   },
   "text-by-part": { tool: null, forms: [textEdit("style", "time", "layout"), form("text", { clipId: targetClip, action: editAction("remove") })], refusals: {} },
