@@ -128,6 +128,8 @@ describe('复制、剪切、粘贴', () => {
 
 describe('系统剪贴板里的记号和画布是同一种，谁后复制归谁', () => {
   let detach = () => {}
+  const press = (element: Element) => element.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }))
+  let panel: HTMLElement
   const clipboard = () => {
     const values = new Map<string, string>()
     return { getData: (type: string) => values.get(type) ?? '', setData: (type: string, value: string) => { values.set(type, value) } }
@@ -139,13 +141,22 @@ describe('系统剪贴板里的记号和画布是同一种，谁后复制归谁'
     return event.defaultPrevented
   }
   beforeEach(() => {
-    vi.spyOn(surfaces, 'shortcutSurfaceMayHandle').mockReturnValue(true)
-    vi.spyOn(surfaces, 'pressedInEditingArea').mockReturnValue(true)
-    detach = registerTimelineClipboard(() => document.body)
+    surfaces.installShortcutSurfaceTracker()
+    panel = document.body.appendChild(document.createElement('section'))
+    panel.dataset.workspaceInputActive = 'true'
+    panel.dataset.shortcutSurface = 'timeline'
+    detach = registerTimelineClipboard(() => panel)
+    press(panel)
     useWorkbenchStore.setState({ selectedTimelineClipIds: ['a'] })
     at(120)
   })
-  afterEach(() => { detach(); setClipboard(null); vi.restoreAllMocks() })
+  afterEach(() => {
+    detach()
+    panel.remove()
+    surfaces.resetShortcutSurfaceForTest()
+    setClipboard(null)
+    vi.restoreAllMocks()
+  })
 
   it('时间轴复制后 ⌘V 贴上；画布不认这个记号', () => {
     setClipboard({ nodes: [], edges: [] })
@@ -166,12 +177,18 @@ describe('系统剪贴板里的记号和画布是同一种，谁后复制归谁'
     expect(store().timeline).toBe(before)
   })
 
-  it('最近一次按下不在时间轴：复制、剪切、粘贴都不认领', () => {
-    vi.mocked(surfaces.pressedInEditingArea).mockReturnValue(false)
+  it('点过别处仍能复制选中片段，但剪切和粘贴都不动片子', () => {
+    press(document.body)
     const before = store().timeline
-    expect([fire('copy', clipboard()), fire('cut', clipboard()), fire('paste', clipboard())]).toEqual([false, false, false])
-    expect(store().timelineClipboard).toBeNull()
+    const data = clipboard()
+    expect(fire('copy', data)).toBe(true)
+    expect(store().timelineClipboard).not.toBeNull()
+    expect(fire('cut', clipboard())).toBe(false)
+    expect(fire('paste', data)).toBe(false)
     expect(store().timeline).toBe(before)
+    press(panel)
+    expect(fire('paste', data)).toBe(true)
+    expect(spans()['a-copy']).toEqual([120, 180])
   })
 
   it('框选着文字：复制剪切让给文字', () => {

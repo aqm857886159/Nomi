@@ -1,10 +1,13 @@
-import { describe, expect, it } from 'vitest'
-import { historyShortcut } from '../shortcutSurface'
-import { cutFrame, executeTimelinePanelShortcutAction, resolveTimelineShortcut, TIMELINE_SHORTCUT_ROWS, timelineKeyLabel } from './timelineShortcuts'
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createTimelineHistory } from '../history/historyMiddleware'
+import { historyShortcut, installShortcutSurfaceTracker, resetShortcutSurfaceForTest } from '../shortcutSurface'
+import { cutFrame, dispatchTimelineShortcut, executeTimelinePanelShortcutAction, resolveTimelineShortcut, TIMELINE_SHORTCUT_ROWS, timelineKeyLabel } from './timelineShortcuts'
 import { useWorkbenchStore } from '../workbenchStore'
 import { createDefaultTimeline } from './kernel/timelineSavedForm'
 
 const base = {
+  inEditingArea: true,
   hasSelection: true,
   hasPrimaryClip: true,
   splitMode: false,
@@ -48,6 +51,85 @@ describe('timeline shortcuts', () => {
     expect(resolveTimelineShortcut({ key: 's' }, empty)).toBeNull()
     expect(resolveTimelineShortcut({ key: 'd', metaKey: true }, empty)).toBeNull()
     expect(resolveTimelineShortcut({ key: 'Delete' }, empty)).toBeNull()
+  })
+})
+
+describe('timeline shortcut ownership', () => {
+  const press = (id: string) => document.getElementById(id)!.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }))
+  const keydown = (input: KeyboardEventInit) => new KeyboardEvent('keydown', { ...input, cancelable: true })
+  let surface: Element
+
+  beforeEach(() => {
+    installShortcutSurfaceTracker()
+    document.body.innerHTML = `
+      <header id="topbar"></header>
+      <div data-workspace-input-active="true">
+        <section data-shortcut-surface="timeline"><div id="clip"></div></section>
+        <div id="preview" data-releases-outside-focus></div>
+      </div>`
+    surface = document.querySelector('section')!
+  })
+  afterEach(() => {
+    document.body.replaceChildren()
+    resetShortcutSurfaceForTest()
+  })
+
+  it.each([
+    { key: 'd', metaKey: true, spans: [[30, 90], [90, 150]] },
+    { key: 'd', ctrlKey: true, spans: [[30, 90], [90, 150]] },
+    { key: 'b', metaKey: true, spans: [[30, 60], [60, 90]] },
+    { key: 'b', ctrlKey: true, spans: [[30, 60], [60, 90]] },
+    { key: '<', shiftKey: true, spans: [[29, 89]] },
+    { key: '>', shiftKey: true, spans: [[31, 91]] },
+  ])('edits only after pressing the clip or preview (%j)', ({ spans, ...input }) => {
+    const timeline = createDefaultTimeline()
+    timeline.tracks.find(track => track.id === 'videoTrack')!.clips = [{
+      id: 'clip', label: 'clip', type: 'video', sourceNodeId: 'node',
+      startFrame: 30, endFrame: 90, frameCount: 60, offsetStartFrame: 0, offsetEndFrame: 0,
+    }]
+    const controls = { fit: vi.fn(), zoom: vi.fn(), toggleSnap: vi.fn(), showsCaptions: true }
+    const run = (event: KeyboardEvent) => dispatchTimelineShortcut(event, base, action => executeTimelinePanelShortcutAction(action, controls), surface)
+    for (const target of ['clip', 'preview']) {
+      useWorkbenchStore.setState({ timeline, timelineHistory: createTimelineHistory(), selectedTimelineClipIds: ['clip'], timelinePlayheadFrame: 60 })
+      press('clip')
+      press('topbar')
+      const outside = keydown(input)
+      expect(run(outside)).toBe(false)
+      expect(outside.defaultPrevented).toBe(false)
+      expect(useWorkbenchStore.getState().timeline).toBe(timeline)
+      press(target)
+      const inside = keydown(input)
+      expect(run(inside)).toBe(true)
+      expect(inside.defaultPrevented).toBe(true)
+      expect(useWorkbenchStore.getState().timeline.tracks.flatMap(track => track.clips.map(clip => [clip.startFrame, clip.endFrame]))).toEqual(spans)
+    }
+  })
+
+  it.each([' ', 'ArrowRight', 'ArrowDown', 'Home', '=', '0'])('allows %j before any press and after the topbar', key => {
+    const action = vi.fn()
+    expect(dispatchTimelineShortcut(keydown({ key }), base, action, surface)).toBe(true)
+    press('topbar')
+    expect(dispatchTimelineShortcut(keydown({ key }), base, action, surface)).toBe(true)
+    expect(action).toHaveBeenCalledTimes(2)
+  })
+
+  it.each(['a', 'b', 'n', 's', 'q', 'w', 'Backspace', 'Delete'])('preserves the editing-area requirement for %s', key => {
+    const action = vi.fn()
+    press('topbar')
+    expect(dispatchTimelineShortcut(keydown({ key }), base, action, surface)).toBe(false)
+    press('clip')
+    expect(dispatchTimelineShortcut(keydown({ key }), base, action, surface)).toBe(true)
+    expect(action).toHaveBeenCalledOnce()
+  })
+
+  it.each([{ metaKey: true }, { ctrlKey: true }])('leaves select-all to the canvas until the timeline is pressed (%j)', mod => {
+    const select = (hasPlayer: boolean) => dispatchTimelineShortcut(keydown({ key: 'a', ...mod }), { ...base, hasPlayer }, vi.fn(), surface)
+    expect(select(false)).toBe(false)
+    press('clip')
+    expect(select(false)).toBe(true)
+    press('topbar')
+    expect(select(false)).toBe(false)
+    expect(select(true)).toBe(true)
   })
 })
 
@@ -105,7 +187,7 @@ describe('delete keys', () => {
     useWorkbenchStore.setState({ timeline, selectedTimelineClipIds: ['t1'] })
     for (const key of ['Delete', 'Backspace']) {
       useWorkbenchStore.setState({ timeline, selectedTimelineClipIds: ['t1'] })
-      const action = resolveTimelineShortcut({ key }, { hasSelection: true, hasPrimaryClip: false, splitMode: false, hasPlayer: true })
+      const action = resolveTimelineShortcut({ key }, { ...base, hasPrimaryClip: false })
       executeTimelinePanelShortcutAction(action!, { fit: () => {}, zoom: () => {}, toggleSnap: () => {}, showsCaptions: true })
       expect(useWorkbenchStore.getState().timeline.textClips).toEqual([])
     }
