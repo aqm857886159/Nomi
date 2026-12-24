@@ -611,7 +611,7 @@ export const desktopTranslations = {
     "catalog.modelMissing": "Model does not exist: {{vendor}}/{{model}}",
     "catalog.connectionScopeLocked": "This connection's sign-in method can't be changed here. You can change the address directly; to change the sign-in method, remove the connection and add it again.",
     "network.unreachable": "Can't reach this address: {{reason}} Next: check the address, your network and proxy settings, then retry.",
-    "network.credentialRedirect": "The provider address redirected, so the request was stopped to protect your key. Next: change the endpoint address to the final address it redirects to (common causes: http became https, a trailing slash, a regional domain), then retry.",
+    "network.credentialRedirect": "Stopped to protect your key: the provider address redirected. Next: change the endpoint address to the final address it redirects to (common causes: http became https, a trailing slash, a regional domain), then retry.",
     "network.credentialRedirectTo": "The provider address redirected (to {{target}}), so the request was stopped to protect your key. Next: change the endpoint address to that address, then retry.",
     "customCall.previewFileTooLarge": "The test run received a file too large to preview as a data URL. Save it directly and verify it in a real task.",
     "customCall.emptyScript": "The script is empty. Write some code or ask AI to generate it first.",

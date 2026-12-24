@@ -57,6 +57,13 @@ describe('失败文案目录里不谈钱', () => {
     }
   })
 
+  it('en：发出去之前就拦下的标题，「没发出去」放最前（窄行里先看到的就是它）', () => {
+    const titles = catalog('en')
+    for (const key of ['referenceNotInUse', 'aspectRatioUnsupported', 'outboundBlockedCredentialOrigin'] as const) {
+      expect(titles[key].reason, key).toMatch(/^(Not sent|Never sent):/)
+    }
+  })
+
   it('失败标题（reason）不附任何「未计费」角标', () => {
     for (const kind of GENERATION_REASONS) {
       const { reason } = narrateGenerationError(kind)

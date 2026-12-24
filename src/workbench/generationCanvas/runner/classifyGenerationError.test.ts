@@ -38,7 +38,7 @@ describe('classifyGenerationError — 已知分类', () => {
     await i18n.changeLanguage('en')
     try {
       const r = classifyGenerationError('图生图缺少参考图：这次请求里没有任何图片可以发给模型。')
-      expect(r.reason).toBe('Image-to-image requires a reference image. Connect an image node, add a reference, or switch back to text-to-image')
+      expect(r.reason).toBe('Image-to-image needs a reference image. Connect an image node, or switch to text-to-image')
       expect(r.reason).not.toMatch(/图生图|参考图/)
     } finally {
       await i18n.changeLanguage('zh-CN')
@@ -381,7 +381,7 @@ describe('classifyGenerationError — 已知分类', () => {
       try {
         const report = classifyGenerationError(refusal())
         expect(report.kind).toBe('aspect-ratio-unsupported')
-        expect(report.reason).toMatch(/aspect ratio.*outside/i)
+        expect(report.reason).toMatch(/does not support that aspect ratio/i)
         expect(report.hint).toMatch(/Pick another ratio/)
         expect(report.hint).toMatch(/provider was never called/)
         expect(`${report.reason}${report.hint}`).not.toMatch(/[㐀-鿿]/)

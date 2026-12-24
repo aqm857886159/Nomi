@@ -2567,11 +2567,11 @@ export const enGenerationCommon = {
         hint: 'Compress or trim the asset, or allow third-party public temporary hosting in Settings.',
       },
       referenceNotInUse: {
-        reason: 'This generation was not sent: the request carried references that are not in use',
+        reason: 'Not sent: some references in the request are not in use',
         hint: 'Before sending, Nomi found images in this request that the reference row marks as Unused, or that the current mode cannot take, so it stopped the request before sending. Not a single byte left your machine and the provider was never called. Just generate again: Nomi will rebuild the request from the references currently in use. If this keeps happening, please send us the technical details below — it means some entry point is not following the shared reference rule.',
       },
       aspectRatioUnsupported: {
-        reason: 'This generation was not sent: the aspect ratio you picked is outside the image sizes this connection supports',
+        reason: 'Not sent: this connection does not support that aspect ratio',
         hint: 'This connection sends the image size as an OpenAI-compatible size field, which keeps the long edge within 3 times the short edge (at most 3:1 wide or 1:3 tall). The ratio you picked is outside that, even if the model itself supports it. Rather than silently generating a different shape, Nomi stopped before sending - the generation request was never sent and the provider was never called. Pick another ratio below (for example 16:9, 1:1 or 9:16) and retry; if you really need this ratio, use a model or connection that offers it directly. The technical details below show which ratio was selected.',
       },
       referenceUnfetchable: {
@@ -2583,11 +2583,11 @@ export const enGenerationCommon = {
         hint: 'This reference asset failed the local check before sending: the file could not be read, its type could not be identified, or its content is not a real image or video (for example, a web page saved as .png). Nothing was sent. Retrying the same file will not change the result — replace the reference on the canvas or re-import the original file, then retry. The technical details below name the file.',
       },
       outboundBlockedCredentialOrigin: {
-        reason: 'This generation was never sent: the key was about to go somewhere you did not confirm',
+        reason: 'Never sent: the key was about to go to an address you did not confirm',
         hint: 'Not a single byte left your machine, the provider was never called. When you saved this key, Nomi bound it to the endpoint you confirmed at that moment, and this request was headed somewhere else - a key only ever goes where you have seen it go. If you really did change this provider\'s endpoint, open Model Access, find this connection and save the key again (that save is the new confirmation). If you did not change anything, look closer first: the technical details below name the bound address and the one this request tried.',
       },
       credentialRedirect: {
-        reason: 'The provider address redirected, so the request was stopped to protect your key',
+        reason: 'Stopped to protect your key: the provider address redirected',
         hint: 'The endpoint you configured sent the request on to another address, and Nomi will not follow it with your key. Open Model Access, find this connection and change its address to the final address it redirects to, then try again (common causes: http became https, a trailing slash was added or dropped, or the provider moved to a regional domain).',
       },
       server: {
@@ -3200,7 +3200,7 @@ export const enGenerationCommon = {
     imageReferenceRequired:
       'Image-to-image requires a reference image (drag, connect, or click +), or switch back to text-to-image',
     imageConnectionRequired:
-      'Image-to-image requires a reference image. Connect an image node, add a reference, or switch back to text-to-image',
+      'Image-to-image needs a reference image. Connect an image node, or switch to text-to-image',
     model3dReferenceRequired:
       'Image-to-3D requires a reference image. Connect an image node or add one to the reference slot, or switch back to text-to-3D',
     unsupportedKind: 'The “{{kind}}” type cannot be generated directly yet',
