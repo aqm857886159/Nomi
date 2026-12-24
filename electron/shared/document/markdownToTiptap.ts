@@ -1,13 +1,17 @@
+// 编辑器会替块补上的默认属性（列表从 1 起、单元格不合并不对齐……）这里直接写全：关着项目时没有编辑器经手，
+// 同一段 Markdown 存下来也要和开着写逐字段相同。齐不齐由 workbenchTypes.schemaRoundTrip.test.ts 拿真 schema 核。
 type TiptapTextNode = {
   type: 'text'
   text: string
   marks?: Array<{ type: string }>
 }
 
+type TiptapInlineNode = TiptapTextNode | { type: 'hardBreak' }
+
 type TiptapNode = {
   type: string
   attrs?: Record<string, unknown>
-  content?: Array<TiptapNode | TiptapTextNode>
+  content?: Array<TiptapNode | TiptapInlineNode>
 }
 
 function textNode(text: string, marks?: Array<{ type: string }>): TiptapTextNode | null {
@@ -45,8 +49,11 @@ function parseInlineMarkdown(input: string): TiptapTextNode[] {
   return nodes
 }
 
-function paragraph(text: string): TiptapNode {
-  return { type: 'paragraph', content: parseInlineMarkdown(text) }
+/** 一行一行写的对白还是一行一行：段内的换行留成换行，不并成一行。 */
+function paragraph(lines: string): TiptapNode {
+  const content = parseInlineMarkdown(lines).flatMap((node): TiptapInlineNode[] => node.text.split('\n')
+    .flatMap((text, index): TiptapInlineNode[] => [...(index ? [{ type: 'hardBreak' as const }] : []), ...(text ? [{ ...node, text }] : [])]))
+  return { type: 'paragraph', content }
 }
 
 function listItem(text: string): TiptapNode {
@@ -58,7 +65,7 @@ function taskItem(text: string, checked: boolean): TiptapNode {
 }
 
 function flushParagraph(buffer: string[], nodes: TiptapNode[]) {
-  const text = buffer.join(' ').trim()
+  const text = buffer.join('\n').trim()
   if (text) nodes.push(paragraph(text))
   buffer.length = 0
 }
@@ -89,6 +96,7 @@ function parseTableRow(line: string, isHeader: boolean): TiptapNode {
     type: 'tableRow',
     content: cells.map((cell) => ({
       type: isHeader ? 'tableHeader' : 'tableCell',
+      attrs: { colspan: 1, rowspan: 1, colwidth: null, align: null },
       content: [{ type: 'paragraph', content: parseInlineMarkdown(cell) }],
     })),
   }
@@ -138,7 +146,8 @@ export function markdownToTiptapContent(markdown: string): TiptapNode[] {
       }
       nodes.push({
         type: 'codeBlock',
-        content: codeLines.length ? [{ type: 'text', text: codeLines.join('\n') }] : undefined,
+        attrs: { language: null },
+        content: codeLines.length ? [{ type: 'text', text: codeLines.join('\n') }] : [],
       })
       index += 1
       continue
@@ -168,7 +177,7 @@ export function markdownToTiptapContent(markdown: string): TiptapNode[] {
         quoteLines.push(nextQuote[1])
         index += 1
       }
-      nodes.push({ type: 'blockquote', content: [paragraph(quoteLines.join(' ').trim())] })
+      nodes.push({ type: 'blockquote', content: [paragraph(quoteLines.join('\n').trim())] })
       continue
     }
 
@@ -217,7 +226,7 @@ export function markdownToTiptapContent(markdown: string): TiptapNode[] {
         items.push(listItem(itemMatch[1].trim()))
         index += 1
       }
-      nodes.push({ type: 'orderedList', content: items })
+      nodes.push({ type: 'orderedList', attrs: { start: 1, type: null }, content: items })
       continue
     }
 

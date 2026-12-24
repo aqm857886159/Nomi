@@ -31,7 +31,18 @@ describe('markdownToTiptapContent', () => {
     ])
   })
 
+  it('一行一行写的对白还是一行一行，跨行的加粗两行都粗；空一行才是下一段', () => {
+    expect(markdownToTiptapContent('林晚：**你来了\n快坐。**\n陈默：嗯。\n\n> 雨声\n> 渐大')).toEqual([
+      { type: 'paragraph', content: [
+        { type: 'text', text: '林晚：' }, { type: 'text', text: '你来了', marks: [{ type: 'bold' }] }, { type: 'hardBreak' },
+        { type: 'text', text: '快坐。', marks: [{ type: 'bold' }] }, { type: 'hardBreak' }, { type: 'text', text: '陈默：嗯。' },
+      ] },
+      { type: 'blockquote', content: [{ type: 'paragraph', content: [{ type: 'text', text: '雨声' }, { type: 'hardBreak' }, { type: 'text', text: '渐大' }] }] },
+    ])
+  })
+
   it('解析 GFM 表格（表头 + 分隔 + 数据行）', () => {
+    const attrs = { colspan: 1, rowspan: 1, colwidth: null, align: null }
     const nodes = markdownToTiptapContent('| 镜头 | 类型 |\n| --- | --- |\n| 01 | 视频 |')
     expect(nodes).toEqual([
       {
@@ -40,15 +51,15 @@ describe('markdownToTiptapContent', () => {
           {
             type: 'tableRow',
             content: [
-              { type: 'tableHeader', content: [{ type: 'paragraph', content: [{ type: 'text', text: '镜头' }] }] },
-              { type: 'tableHeader', content: [{ type: 'paragraph', content: [{ type: 'text', text: '类型' }] }] },
+              { type: 'tableHeader', attrs, content: [{ type: 'paragraph', content: [{ type: 'text', text: '镜头' }] }] },
+              { type: 'tableHeader', attrs, content: [{ type: 'paragraph', content: [{ type: 'text', text: '类型' }] }] },
             ],
           },
           {
             type: 'tableRow',
             content: [
-              { type: 'tableCell', content: [{ type: 'paragraph', content: [{ type: 'text', text: '01' }] }] },
-              { type: 'tableCell', content: [{ type: 'paragraph', content: [{ type: 'text', text: '视频' }] }] },
+              { type: 'tableCell', attrs, content: [{ type: 'paragraph', content: [{ type: 'text', text: '01' }] }] },
+              { type: 'tableCell', attrs, content: [{ type: 'paragraph', content: [{ type: 'text', text: '视频' }] }] },
             ],
           },
         ],

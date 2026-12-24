@@ -4,10 +4,7 @@
 // （Authorization: Bearer <token>，常数时间校验）。所有传输（CLI / MCP）都打它，路由到能力核。
 // 用 node:http，**不引新依赖**（P1 极简）。
 //
-// A/B 模式路由（所见即所得 + 不静默损坏）：app 开着且改的正是**正在打开的项目** → 走渲染层网关
-// （A 模式：实时应用进 store，画布即时刷新、需要确认时弹卡）；否则 → 磁盘网关（B 模式：直写盘）。
-// 注入 isProjectOpen()（main-owned Surface committed identity 的只读投影）。headless host 里
-// isProjectOpen 恒 false → 全走磁盘网关；B4 会删除这里尚未 verified 的 legacy 选路。
+// 读写项目内容走窗口还是走盘，不在这里选：网关在动手那一刻自己问登记（gateway / projectOutsideAccess）。
 import http from 'node:http'
 import crypto from 'node:crypto'
 import type { AddressInfo } from 'node:net'
@@ -15,8 +12,8 @@ import type { AddressInfo } from 'node:net'
 import type { FetchTaskResultFn, RunTaskFn } from './core'
 import { RpcError, throwIfRequestAborted } from './rpcError'
 import { isCanvasWriteLiveRendererOperation } from '../shared/agentCapabilities/canvasWrite'
-import { createDiskGateway, createHybridGateway, createRendererGateway, type ProjectGateway } from './gateway'
-import { isRendererAvailable, requestRenderer, requestRendererDecision } from './rendererBridge'
+import { createProjectGateway } from './gateway'
+import { requestRenderer, requestRendererDecision } from './rendererBridge'
 import { resolveMcpOrigin, verifyToken } from './security'
 import { MCP_CALL_ID_HEADER, MCP_CALL_TOOL_HEADER } from './mcpLoopbackRpcRequest'
 import { MCP_VERIFY_PROBE_NAME } from './mcpHttpEndpoint'
@@ -57,8 +54,6 @@ export type RpcServerOptions = {
   runTask: RunTaskFn
   /** 异步任务轮询入口（runtime.fetchTaskResult）。图/视频异步生成等终态用。 */
   fetchTaskResult?: FetchTaskResultFn
-  /** 该 projectId 是否正在某个 app 窗口里打开（命中则拒绝直写图变更）。headless: ()=>false。 */
-  isProjectOpen?: (projectId: string) => boolean
   productionRuns?: ReturnType<typeof getProductionRunService>
   /** One project-session authority; each request adds its freshly verified transport connection. */
   projectSessionAuthority?: ProjectSessionAuthority
@@ -151,15 +146,6 @@ export type RpcServerHandle = {
 /** 启动 RPC server，监听 127.0.0.1 随机端口。返回端口与关闭句柄。 */
 export function startRpcServer(options: RpcServerOptions): Promise<RpcServerHandle> {
   const productionRuns = options.productionRuns ?? getProductionRunService()
-  const isProjectOpen = options.isProjectOpen || (() => false)
-  // 三态路由（治「外部 MCP 生成到非当前项目 → 静默黑洞」，用户拍板 A）：
-  // - 项目正在前台打开 + 渲染层可达 → 渲染层网关（A：读写实时刷画布 + 弹卡）。
-  // - 窗口活着但项目没在前台 → 混合网关（读写走盘不动非活动 store + 付费确认弹全局卡，不打断）。
-  // - 无窗口（headless host）→ 磁盘网关（认 env 逃生口）。
-  const makeGateway = (projectId: string): ProjectGateway => {
-    if (!projectId || !isRendererAvailable()) return createDiskGateway(projectId)
-    return isProjectOpen(projectId) ? createRendererGateway(projectId) : createHybridGateway(projectId)
-  }
   // 交付④：同一预览 server 兼解 canvas-asset token（生成结果缩略图给非 Electron 宿主）。
   const previewService = withAssetPreview(productionRuns, (projectId) => resolveWorkspaceProjectDir(projectId, getWorkspaceRepositoryDeps()))
   const internalCanvasRead = options.canvasReadExecutionRuntime
@@ -343,9 +329,7 @@ export function startRpcServer(options: RpcServerOptions): Promise<RpcServerHand
               ? 'timeline.read'
               : method === 'timeline.write'
                 ? 'timeline.write'
-                : method === 'document.write'
-                  ? 'document.write'
-                  : method === 'layout.read' ? 'layout.read'
+                : method === 'layout.read' ? 'layout.read'
                   : method === 'layout.write' ? 'layout.write'
                   : method === 'asset.read' ? 'asset.read' : 'export.read'
           const rendererPayload = isLiveRendererCanvasWrite
@@ -371,10 +355,7 @@ export function startRpcServer(options: RpcServerOptions): Promise<RpcServerHand
                   ? { receiptProposalId: `mcp-edit:${crypto.randomUUID()}`, approvalId: `mcp-host:${crypto.randomUUID()}`, actionHash: crypto.randomUUID() }
                   : {}),
               }
-          const execute = () => {
-            throwIfRequestAborted(requestController.signal)
-            return requestRenderer(rendererOp, rendererPayload, 30_000)
-          }
+          throwIfRequestAborted(requestController.signal)
           const result = method === 'document.write'
             ? await (async () => {
                 const service = await options.proposalReceiptFor?.({
@@ -393,10 +374,11 @@ export function startRpcServer(options: RpcServerOptions): Promise<RpcServerHand
                 return executeMcpDocumentWriteWithReceipt({
                   service,
                   operation,
-                  execute,
+                  // 剧本在项目没打开时也写得进去：走不走窗口由网关在写的那一刻判，和画布同一个口子。
+                  execute: () => createProjectGateway(lease.projectId, requestController.signal).writeDocument(params),
                 })
               })()
-            : await execute()
+            : await requestRenderer(rendererOp, rendererPayload, 30_000)
           send(200, { ok: true, result })
           return
         }
@@ -416,7 +398,7 @@ export function startRpcServer(options: RpcServerOptions): Promise<RpcServerHand
           requestRendererDecision: options.requestRendererDecision ?? requestRendererDecision,
           runTask: options.runTask,
           fetchTaskResult: options.fetchTaskResult,
-          makeGateway,
+          makeGateway: (projectId) => createProjectGateway(projectId, requestController.signal),
           productionRuns,
           origin: { host: origin },
           generationContext: options.generationContext,
