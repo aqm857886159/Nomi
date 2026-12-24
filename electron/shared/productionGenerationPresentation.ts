@@ -503,8 +503,7 @@ export function projectHandedOverBatchProgress(input: Readonly<{
   const titleFor = (shotId: string): string | undefined => {
     const shot = plan.shots?.length ? plan.shots.find((candidate) => candidate.shotId === shotId) : undefined;
     const raw = shot?.title;
-    const trimmed = typeof raw === "string" ? raw.trim() : "";
-    return trimmed || undefined;
+    return typeof raw === "string" && raw ? raw : undefined;
   };
 
   for (const entry of handOvers) {

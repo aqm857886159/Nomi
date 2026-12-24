@@ -7,7 +7,8 @@
  * 都依赖它），因此仍从 productionRunService.ts 再导出，调用方 import 路径不变。
  */
 import { buildProductionDeepLink } from './productionDeepLink'
-import { safeExternalText, safeProductionContract, safeShotId } from './productionRunProjectionSanitizer'
+import { creatorSummary, safeProductionContract, safeShotId } from './productionRunProjectionSanitizer'
+import { sanitizeCapabilityErrorText } from '../shared/agentCapabilities/capabilityErrorProjection'
 import { trustLevelOf } from './productionRunTypes'
 import { runStopReason } from '../shared/productionRunStop'
 import { shotLandingFacts, shotStopFacts } from './shotLandingAdmission'
@@ -130,24 +131,24 @@ export function safeRunProjection(
     // B3：run 级信任档位（老 run 无字段 → 默认 key_confirm）。合同/状态转述据此显示打扰程度。
     trustLevel: trustLevelOf(run.policy),
     stages: run.stages.map((stage) => ({
-      stageId: stage.stageId, title: safeExternalText(stage.title),
+      stageId: stage.stageId, title: creatorSummary(stage.title),
       status: activeBatch && stage.stageId === 'generate'
         ? (activeBatch.state === 'completed' ? 'completed' : activeBatch.state === 'needs_attention' ? 'needs_attention' : 'running')
         : stage.status,
       order: stage.order,
       ...(stage.startedAt ? { startedAt: stage.startedAt } : {}),
       ...(stage.completedAt ? { completedAt: stage.completedAt } : {}),
-      // W1.5：审片摘要透出（仅 qa 阶段有，文本经 sanitizer）。
-      ...(stage.qaSummary ? { qaSummary: safeExternalText(stage.qaSummary) } : {}),
+      // W1.5：审片状态摘要透出（仅 qa 阶段有，系统消息脱敏）。
+      ...(stage.qaSummary ? { qaSummary: sanitizeCapabilityErrorText(stage.qaSummary, 500) } : {}),
       ...(stage.qaReport ? { qaReport: stage.qaReport } : {}),
     })),
     gates: run.gates.map((gate) => ({
-      gateId: gate.gateId, scope: gate.scope, status: gate.status, title: safeExternalText(gate.title), summary: safeExternalText(gate.summary),
+      gateId: gate.gateId, scope: gate.scope, status: gate.status, title: creatorSummary(gate.title), summary: creatorSummary(gate.summary),
       jobIds: [...gate.jobIds],
       createdAt: gate.createdAt, expiresAt: gate.expiresAt, ...(gate.decidedAt ? { decidedAt: gate.decidedAt } : {}),
       ...(gate.contract ? { contract: safeProductionContract(gate.contract) } : {}),
-      // B1：方向候选透出（文本经 sanitizer）；决议后回填的 choiceKey 供转述/审计。
-      ...(gate.directionCandidates ? { directionCandidates: gate.directionCandidates.map((candidate) => ({ key: candidate.key, title: safeExternalText(candidate.title), oneLiner: safeExternalText(candidate.oneLiner) })) } : {}),
+      // B1：方向候选透出（作者文本限长）；决议后回填的 choiceKey 供转述/审计。
+      ...(gate.directionCandidates ? { directionCandidates: gate.directionCandidates.map((candidate) => ({ key: candidate.key, title: creatorSummary(candidate.title), oneLiner: creatorSummary(candidate.oneLiner) })) } : {}),
       ...(gate.decidedChoiceKey ? { decidedChoiceKey: gate.decidedChoiceKey } : {}),
     })),
     jobs: run.jobs.map((job) => {
@@ -160,9 +161,9 @@ export function safeRunProjection(
         ...(shotId ? { metadata: { shotId } } : {}),
         ...(job.parentJobId ? { parentJobId: job.parentJobId } : {}),
         ...(job.retryCount !== undefined ? { retryCount: job.retryCount } : {}),
-        ...(job.retryReason ? { retryReason: safeExternalText(job.retryReason) } : {}),
+        ...(job.retryReason ? { retryReason: sanitizeCapabilityErrorText(job.retryReason, 500) } : {}),
         ...(job.progressPercent !== undefined ? { progressPercent: job.progressPercent } : {}),
-        ...(job.providerStatus ? { providerStatus: safeExternalText(job.providerStatus) } : {}),
+        ...(job.providerStatus ? { providerStatus: sanitizeCapabilityErrorText(job.providerStatus, 500) } : {}),
         ...(job.lastPollAt ? { lastPollAt: job.lastPollAt } : {}),
         ...(job.lastVendorStateChangeAt ? { lastVendorStateChangeAt: job.lastVendorStateChangeAt } : {}),
         ...(job.errorCode ? { errorCode: job.errorCode } : {}),
@@ -223,7 +224,7 @@ export function eventProjection(event: RunEvent): ProductionEventProjection {
     runRevision: event.runRevision,
     commandId: event.commandId,
     type: event.type,
-    message: safeExternalText(event.message),
+    message: sanitizeCapabilityErrorText(event.message, 500),
     emittedAt: event.emittedAt,
     ...(event.stageId ? { stageId: event.stageId } : {}),
     ...(event.jobId ? { jobId: event.jobId } : {}),
@@ -236,7 +237,7 @@ export function eventProjection(event: RunEvent): ProductionEventProjection {
 }
 
 const safeLandingRef = (ref: { shotId: string; index: number; title?: string }): LandingRefProjection =>
-  ({ shotId: safeShotId(ref.shotId) ?? '', index: ref.index, ...(ref.title ? { title: safeExternalText(ref.title) } : {}) })
+  ({ shotId: safeShotId(ref.shotId) ?? '', index: ref.index, ...(ref.title ? { title: creatorSummary(ref.title) } : {}) })
 
 function landingProjection(run: ProductionRun): { sent: LandingRefProjection[]; notPlaced: LandingRefProjection[]; removed: LandingRefProjection[] } {
   const facts = shotLandingFacts(run)

@@ -1,4 +1,9 @@
-import { describe, expect, it, vi } from 'vitest'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { createProductionRunRepository } from '../productionRun/productionRunRepository'
+import { createProductionRunService } from '../productionRun/productionRunService'
+import { describe, expect, it, vi, onTestFinished } from 'vitest'
 
 import { createMcpProtocol, MCP_TOOL_NAMES, type McpTransport } from './mcpProtocol'
 
@@ -101,11 +106,12 @@ describe('external MCP production artifact reads', () => {
     expect(result.contents[0].text).toContain('hash-script-v2')
   })
 
-  it('sanitizes legacy secrets and local paths in resource payloads', async () => {
+  it('preserves author keys and blocks legacy envelope secrets and local paths in resource payloads', async () => {
     const { protocol, frames, invoke } = harness()
     invoke.mockResolvedValueOnce({
       artifactId: 'artifact-script-v2', projectId: 'project-1', runId: 'run-1', kind: 'script', version: 2,
-      content: { title: 'safe', scenes: [], sourcePath: '/Users/aoqimin/private/script.json', providerUrl: 'https://provider.example/run' } as never,
+      content: { title: 'safe', scenes: [], key: 'author-key', token: 'night', providerUrl: 'https://example.com/ref.png?key=abc123def456' } as never,
+      sourcePath: '/home/fixture/private/script.json', providerUrl: 'https://provider.example/run?signature=private',
       apiKey: 'do-not-leak', authorization: 'Bearer secret',
     } as never)
     protocol.handleIncoming({
@@ -115,10 +121,91 @@ describe('external MCP production artifact reads', () => {
     await new Promise((resolve) => setTimeout(resolve, 0))
 
     const result = nextFrame(frames, 5).result as { contents: Array<{ text: string }> }
-    expect(result.contents[0].text).toContain('"sourcePath": "[redacted]"')
+    expect(JSON.parse(result.contents[0].text).content).toEqual({
+      title: 'safe', scenes: [], key: 'author-key', token: 'night', providerUrl: 'https://example.com/ref.png?key=abc123def456',
+    })
+    expect(result.contents[0].text).not.toContain('/home/fixture/private')
     expect(result.contents[0].text).not.toContain('do-not-leak')
     expect(result.contents[0].text).not.toContain('provider.example')
-    expect(result.contents[0].text).not.toContain('/Users/aoqimin')
+  })
+
+  it.each([
+    ['zh-CN', '开场镜头，联系手机 13812345678，邮箱 creator@example.com，参考图 https://example.com/ref.png?key=abc123def456，气氛关键词 token: 夜景，慢推。'],
+    ['en', 'Opening shot, phone 13812345678, email creator@example.com, reference https://example.com/ref.png?key=abc123def456, mood token: night, slow push.'],
+  ] as const)('reads and revises the persisted author body via both MCP reads (%s)', async (locale, manuscript)  => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-artifact-author-'))
+    onTestFinished(() => fs.rmSync(root, { recursive: true, force: true }))
+    const repository = createProductionRunRepository({ projectDirResolver: () => root })
+    const ids = { projectId: 'project-1', runId: 'run-1' }
+    const run = repository.create({ ...ids, playbook: { name: 'brand.promo', version: '1.0.0' }, origin: { host: 'codex' }, brief: { goal: 'Product promo', durationSeconds: 60 } })
+    const artifactId = 'artifact-script-v1'
+    const projectRelativePath = '.nomi/runs/run-1/script-v1.json'
+    fs.mkdirSync(path.dirname(path.join(root, projectRelativePath)), { recursive: true })
+    fs.writeFileSync(path.join(root, projectRelativePath), JSON.stringify({ content: manuscript }))
+    repository.execute(ids.projectId, ids.runId, {
+      commandId: 'script-proposed', expectedRevision: run.revision, type: 'plan.proposed',
+      payload: { artifacts: [{ artifactId, stageId: 'script', kind: 'script', status: 'candidate', version: 1,
+        contentHash: 'hash-v1', projectRelativePath, createdAt: run.createdAt }] }, issuedAt: run.createdAt,
+    })
+    const service = createProductionRunService({
+      repository, projectRootResolver: () => root,
+      requestRenderer: async (method, payload) => {
+        expect(method).toBe('production.revise-script')
+        expect(payload).toMatchObject({ sourceContent: manuscript })
+        return { text: (payload as { instruction: string }).instruction }
+      },
+    })
+    const frames: Frame[] = []
+    const protocol = createMcpProtocol({
+      getLocale: () => locale, isAppOpen: () => true, send: frame => frames.push(frame as Frame),
+      invoke: async (method, params) => {
+        if (method === 'production.artifact.read') return service.readArtifactContent(ids.projectId, ids.runId, String(params.artifactId))
+        if (method === 'production.artifact.revise') return service.requestArtifactRevision({
+          ...ids, artifactId: String(params.artifactId), expectedVersion: Number(params.expectedVersion),
+          instruction: String(params.instruction), kind: 'script',
+        })
+        throw new Error('Unexpected method')
+      },
+    })
+    onTestFinished(() => protocol.dispose())
+    const read = { ...ids, artifactId }
+    protocol.handleIncoming({ jsonrpc: '2.0', id: 20, method: 'tools/call', params: {
+      name: 'nomi_read', arguments: { target: 'artifact_content', ...read },
+    } })
+    protocol.handleIncoming({ jsonrpc: '2.0', id: 21, method: 'resources/read', params: {
+      uri: 'nomi://project/project-1/run/run-1/artifact/artifact-script-v1',
+    } })
+    await vi.waitFor(() => { expect(frames).toHaveLength(2) })
+    const body = (nextFrame(frames, 20).result as { structuredContent: { nomiOutcome: { content: string } } }).structuredContent.nomiOutcome.content
+    const resource = (nextFrame(frames, 21).result as { contents: Array<{ text: string }> }).contents[0]
+    expect(body).toBe(manuscript)
+    expect(JSON.parse(resource.text).content).toBe(manuscript)
+    const edited = body.replace(/开场镜头|Opening shot/, 'Final shot')
+    protocol.handleIncoming({ jsonrpc: '2.0', id: 22, method: 'tools/call', params: {
+      name: 'nomi_artifact_review', arguments: { ...read, leaseHandle: 'lease-1', action: 'revise',
+        kind: 'script', expectedVersion: 1, instruction: edited },
+    } })
+    await vi.waitFor(() => { expect(frames).toHaveLength(3) })
+    expect(nextFrame(frames, 22).result).toMatchObject({ structuredContent: { nomiOutcome: { content: edited, version: 2 } } })
+    expect(service.readArtifactContent(ids.projectId, ids.runId, 'artifact-script-v2').content).toBe(edited)
+  })
+
+  it('returns the original storyboard plan object and its author keys through both read surfaces', async () => {
+    const { protocol, frames, invoke } = harness()
+    const plan = { title: '雨夜', shots: [{ key: 'shot-1', token: '夜景', prompt: '参考图 https://example.com/ref.png?key=abc123def456，慢推。' }] }
+    const snapshot = { projectId: 'project-1', runId: 'run-1', artifactId: 'artifact-storyboard-v1',
+      kind: 'storyboard', status: 'adopted', version: 1, contentHash: 'a'.repeat(64), plan }
+    invoke.mockResolvedValueOnce(snapshot as never).mockResolvedValueOnce(snapshot as never)
+    protocol.handleIncoming({ jsonrpc: '2.0', id: 30, method: 'tools/call', params: {
+      name: 'nomi_read', arguments: { target: 'artifact_content', projectId: snapshot.projectId, runId: snapshot.runId, artifactId: snapshot.artifactId },
+    } })
+    protocol.handleIncoming({ jsonrpc: '2.0', id: 31, method: 'resources/read', params: {
+      uri: 'nomi://project/project-1/run/run-1/artifact/artifact-storyboard-v1',
+    } })
+    await vi.waitFor(() => { expect(frames).toHaveLength(2) })
+    expect(nextFrame(frames, 30).result).toMatchObject({ structuredContent: { nomiOutcome: { content: plan, contentHash: snapshot.contentHash } } })
+    const resource = (nextFrame(frames, 31).result as { contents: Array<{ text: string }> }).contents[0]
+    expect(JSON.parse(resource.text)).toMatchObject({ plan, contentHash: snapshot.contentHash })
   })
 
   it('does not trust a forged openInNomi value from a legacy projection', async () => {
