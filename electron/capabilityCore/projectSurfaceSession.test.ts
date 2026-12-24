@@ -12,6 +12,7 @@ import { revalidateVerifiedCapabilityInvocation, resolveVerifiedCapabilityExecut
 import { registerMainCanvasReadExecutionRuntime } from './canvasReadExecutionRuntime'
 import { createCapturedCanvasReadSnapshotRegistry } from './canvasReadCapturedSnapshotRegistry'
 import { createMainCapabilityExecutorRegistry } from './capabilityExecutorRegistry'
+import { openAndCommit } from './canvasReadSurfaceTestSupport'
 
 function transportCannotBecomeSession(captured: CapturedCanvasReadPort) {
   // @ts-expect-error A frame capability cannot inhabit a long-lived session field.
@@ -28,7 +29,7 @@ async function fixture(send?: (channel: string, payload: Record<string, unknown>
     projectId, immutableProjectUuid: `uuid-${projectId}`, projectGeneration: 1, canonicalRootPath: `/projects/${projectId}`, canonicalRootDigest: `root-${projectId}`,
   }))
   const registry = createCanvasReadSurfaceRegistry({ ownerAuthority: authority, resolveProjectIdentity })
-  const commit = async (projectId = 'a') => registry.commitCanvasRead(owner, {
+  const commit = async (projectId = 'a') => openAndCommit(registry, owner, {
     projectId, suspension: registry.suspend(owner, { surfaceInstanceId: 'surface' }),
   })
   const binding = (await commit()).binding
@@ -310,7 +311,7 @@ describe.each(cases)('$name project session authority', ({ factory, args }) => {
     f.registry.invalidateOwner(f.owner)
     const other = f.authority.capture({ ...f.descriptor, contents: {}, frame: {}, webContentsId: 8 })
     const suspension = f.registry.suspend(other, { surfaceInstanceId: 'other' })
-    await f.registry.commitCanvasRead(other, { projectId: 'a', suspension })
+    await openAndCommit(f.registry, other, { projectId: 'a', suspension })
     const replacement = f.registry.openProjectSession(other, f.binding)
     expect(replacement).not.toBe(session)
     await expect(revalidateVerifiedCapabilityInvocation(invocation)).rejects.toMatchObject({ code: 'project_binding_stale' })

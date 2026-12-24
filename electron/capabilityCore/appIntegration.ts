@@ -496,7 +496,6 @@ export async function startCapabilityCore(
     const server = await startRpcServer({
       runTask,
       fetchTaskResult,
-      isProjectOpen,
       productionRuns: getProductionRunService(),
       ...defaults,
       requestGenerationGate: authorities.requestGenerationGate ?? runOwnedGenerationAuthority.requestGenerationGate,
