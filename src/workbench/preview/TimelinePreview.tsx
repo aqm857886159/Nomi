@@ -236,8 +236,13 @@ export default function TimelinePreview({
 
   React.useEffect(() => {
     const onEditText = (event: Event) => {
-      const clip = useWorkbenchStore.getState().timeline.textClips.find((item) => item.id === (event as CustomEvent<string>).detail)
-      if (clip) beginEditText(clip.id, clip.text)
+      const store = useWorkbenchStore.getState()
+      const clip = store.timeline.textClips.find((item) => item.id === (event as CustomEvent<string>).detail)
+      if (!clip) return
+      // 右键点名时播放头可能在别处：先带过去，画面里才有这条字幕可打字。
+      store.setTimelinePlaying(false)
+      if (!resolveActiveTextClipsAtFrame(store.timeline, store.timelinePlayheadFrame).includes(clip)) store.setTimelinePlayhead(clip.startFrame)
+      beginEditText(clip.id, clip.text)
     }
     window.addEventListener(PREVIEW_TEXT_EDIT_EVENT, onEditText)
     return () => window.removeEventListener(PREVIEW_TEXT_EDIT_EVENT, onEditText)
