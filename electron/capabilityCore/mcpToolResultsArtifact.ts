@@ -1,5 +1,5 @@
 import { desktopT } from "../desktopStrings";
-import { isSecretFieldName, redactKernel } from '../shared/redaction/redactKernel';
+import { projectArtifactData, safeArtifactPreviewUrl } from './mcpOperationResult';
 import type { ResultLocale, ToolOutcome } from "./mcpToolResults";
 type Ctx = { locale: ResultLocale };
 
@@ -11,39 +11,9 @@ function rec(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
 }
 
-/** Artifact bodies are already sanitized by the production projection, but this final MCP boundary
- * still drops credential/path-shaped fields if a legacy run contains one. Never expose a local path,
- * provider URL, token, or API key merely because an old snapshot carried it. */
-function safeArtifactValue(value: unknown, key = ""): unknown {
-  if (Array.isArray(value)) return value.map((item) => safeArtifactValue(item));
-  if (value && typeof value === "object") {
-    const out: Record<string, unknown> = {};
-    for (const [childKey, childValue] of Object.entries(value as Record<string, unknown>)) {
-      if (isSecretFieldName(childKey) || /provider.?url|private.?url/i.test(childKey)) continue;
-      out[childKey] = safeArtifactValue(childValue, childKey);
-    }
-    return out;
-  }
-  if (typeof value !== "string") return value;
-  if (/path|file/i.test(key) && (/^(?:\/|[A-Za-z]:[\\/])/.test(value) || value.includes("\\"))) return "[redacted]";
-  if (/^https?:\/\//i.test(value) && /provider|vendor|source/i.test(key)) return "[redacted]";
-  return redactKernel(value, { urls: 'local', mask: '[redacted]' });
-}
-
-/** Final redaction seam shared by tool results and the versioned artifact resource reader. */
-export function sanitizeArtifactResource(value: unknown): unknown {
-  return safeArtifactValue(value);
-}
-
-export function safeNomiDeepLink(value: string): string {
-  if (
-    /^nomi:\/\/project\/[A-Za-z0-9._-]{1,160}(?:\/run\/[A-Za-z0-9._-]{1,160}(?:\?artifact=[A-Za-z0-9._-]{1,160})?|\/node\/[A-Za-z0-9._-]{1,160})?$/.test(
-      value,
-    )
-  )
-    return value;
-  return "";
-}
+// The artifact envelope shares the receipt projection; its author body is opaque to it.
+export { projectArtifactData as sanitizeArtifactResource } from "./mcpOperationResult";
+export { safeNomiDeepLink } from "./mcpOperationResult";
 
 export function artifactVersionValue(value: Record<string, unknown>): number | null {
   return Number.isInteger(value.version) && Number(value.version) > 0 ? Number(value.version) : null;
@@ -58,15 +28,22 @@ export function buildArtifactBodyOutcome(
   runId: string,
   projectId: string,
 ): ToolOutcome {
+  value = rec(projectArtifactData(value));
   const artifactId = str(value.artifactId) || str(args.artifactId);
   const kind = str(value.kind) || str(args.kind) || "artifact";
   const status = str(value.status) || "unknown";
   const version = artifactVersionValue(value);
   const contentHash = str(value.contentHash);
-  const content = value.content === undefined ? undefined : safeArtifactValue(value.content);
+  const content = value.content ?? value.plan ?? (
+    value.brief !== undefined && value.candidates !== undefined
+      ? { brief: value.brief, candidates: value.candidates }
+      : value.brief !== undefined
+        ? value.brief
+        : value.candidates
+  );
   const bodyText = content === undefined ? null : JSON.stringify(content, null, 2);
   const preview = rec(value.preview);
-  const previewUrl = str(preview.url);
+  const previewUrl = safeArtifactPreviewUrl(preview.url);
   // 面收敛：修订/审阅并入 nomi_artifact_review（action=revise / approve|request_changes|reject）；读全文=nomi_read target=artifact_content。
   const isRevision = toolName === "nomi_artifact_review" && str(args.action) === "revise";
   const isReview =

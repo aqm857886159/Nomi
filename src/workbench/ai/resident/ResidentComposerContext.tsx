@@ -3,7 +3,7 @@ import type { DocumentAnchorRef, TargetRef } from '../../../../electron/shared/c
 import { useWorkbenchStore } from '../../workbenchStore'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
 import { timelineRevision } from '../../timeline/kernel/timelineKernel'
-import { getDocumentSessionPort } from '../../project/documentSessionPort'
+import { documentStateOnPage } from '../../project/documentSessionPort'
 import { agentReferenceContext } from './agentReferenceContext'
 import { mergeResidentContextHandles, residentSelectionInput, resolveResidentSelection, type AgentContextSnapshot } from './residentContextSnapshot'
 import i18n from '../../../i18n'
@@ -33,9 +33,8 @@ export function captureResidentSendContext(surface: ResidentSurface, prompt:stri
   const canvas = useGenerationCanvasStore.getState()
   const activeDocumentId = workbench.activeDocumentId
   const document = workbench.workbenchDocuments.find((item) => item.id === activeDocumentId)
-  // 文稿状态由项目会话层 owner 给，不看页面身份：画布/预览面上一样能读、能整篇追加。
-  // 隐藏的编辑器也可能返回选区。只有下方的文稿 target 能为本回合指定文稿写入位置。
-  const documentState = getDocumentSessionPort().readState()
+  // 文稿状态由项目会话层 owner 给：哪一页上都能读、能加在文末；有没有光标和选区也由它按这一页回答。
+  const documentState = documentStateOnPage(surface)
   const selection = resolveResidentSelection(residentSelectionInput(surface, {
     document: document
       ? {

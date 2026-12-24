@@ -1,12 +1,9 @@
-import { createRequire } from 'node:module'
 import { chromium } from 'playwright'
 import { expect, it } from 'vitest'
+import { bundleProduct, openProductPage } from '../../../design/productPage.testkit'
 
 it('adds a 3D node through More while the selected node composer clips the dock, and closes when canvas hides', async () => {
-  const require = createRequire(import.meta.url)
-  const { build } = createRequire(require.resolve('vite/package.json'))('esbuild')
-  const bundle = await build({
-    stdin: { resolveDir: process.cwd(), loader: 'tsx', contents: `
+  const script = await bundleProduct(`
       import React from 'react'
       import { createRoot } from 'react-dom/client'
       import CanvasToolbar from './src/workbench/generationCanvas/components/CanvasToolbar'
@@ -37,22 +34,14 @@ it('adds a 3D node through More while the selected node composer clips the dock,
         </GenerationPageLayerProvider>
       }
       createRoot(document.getElementById('root')).render(<Canvas />)
-    ` },
-    bundle: true, write: false, platform: 'browser', jsx: 'automatic',
-    define: { 'process.env.NODE_ENV': '"production"', 'import.meta.env': '{}', 'import.meta.url': '"http://localhost/"' },
-    loader: { '.css': 'empty', '.glb': 'dataurl', '.hdr': 'dataurl', '.svg': 'dataurl' },
-  })
+    `, { nodeEnv: 'production' })
   const browser = await chromium.launch()
   try {
     const page = await browser.newPage()
-    await page.route('http://localhost/', route => route.fulfill({ contentType: 'text/html', body: `
-      <style>
+    await openProductPage(page, { scripts: [script], styles: [`
         .generation-canvas-v2-toolbar { position:absolute; display:flex; top:350px; left:100px; }
         .generation-canvas-v2-node__composer { position:absolute; top:300px; left:80px; width:30px; height:80px; }
-      </style><div id="root"></div>
-    ` }))
-    await page.goto('http://localhost/')
-    await page.addScriptTag({ content: bundle.outputFiles[0].text })
+    `] })
     const dock = page.locator('.generation-canvas-v2-toolbar')
     const trigger = dock.locator('[data-canvas-add-more="true"]')
     const menu = page.locator('.generation-canvas-v2-toolbar__more-menu')

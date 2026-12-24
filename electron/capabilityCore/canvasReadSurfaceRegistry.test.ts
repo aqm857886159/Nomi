@@ -8,6 +8,7 @@ import {
   createSurfaceOwnerAuthority,
   type SurfaceOwnerDescriptor,
 } from "./canvasReadSurfaceRegistry";
+import { openAndCommit } from "./canvasReadSurfaceTestSupport";
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -102,7 +103,7 @@ describe("CanvasReadSurfaceRegistry authority lifecycle", () => {
     expect(test.registry.getCommittedProjectSelection()).toBeNull();
     expect(test.onCommittedProjectChanged).toHaveBeenLastCalledWith(null);
 
-    const binding = await test.registry.commitCanvasRead(test.owner, {
+    const binding = await openAndCommit(test.registry, test.owner, {
       projectId: "project-a",
       suspension,
     });
@@ -140,7 +141,7 @@ describe("CanvasReadSurfaceRegistry authority lifecycle", () => {
     const gate = deferred<ReturnType<typeof identity>>();
     test.resolveProjectIdentity.mockImplementationOnce(() => gate.promise);
     const suspension = test.registry.suspend(test.owner, { surfaceInstanceId: "surface-1" });
-    const committing = test.registry.commitCanvasRead(test.owner, { projectId: "project-a", suspension });
+    const committing = openAndCommit(test.registry, test.owner, { projectId: "project-a", suspension });
 
     expect(test.registry.getCommittedProjectSelection()).toBeNull();
     expect(() => test.registry.captureCanvasReadPort(test.owner, {})).toThrow(
@@ -157,7 +158,7 @@ describe("CanvasReadSurfaceRegistry authority lifecycle", () => {
   it("rotates on A to B and same-id reload, so old bindings and late replies stay stale", async () => {
     const test = harness();
     const firstSuspension = test.registry.suspend(test.owner, { surfaceInstanceId: "surface-1" });
-    const first = await test.registry.commitCanvasRead(test.owner, {
+    const first = await openAndCommit(test.registry, test.owner, {
       projectId: "project-a",
       suspension: firstSuspension,
     });
@@ -172,7 +173,7 @@ describe("CanvasReadSurfaceRegistry authority lifecycle", () => {
     );
 
     test.setIdentity(identity("project-b", 1));
-    const second = await test.registry.commitCanvasRead(test.owner, {
+    const second = await openAndCommit(test.registry, test.owner, {
       projectId: "project-b",
       suspension: secondSuspension,
     });
@@ -180,7 +181,7 @@ describe("CanvasReadSurfaceRegistry authority lifecycle", () => {
 
     const reload = test.registry.suspend(test.owner, { surfaceInstanceId: "surface-1" });
     test.setIdentity(identity("project-b", 1));
-    const third = await test.registry.commitCanvasRead(test.owner, {
+    const third = await openAndCommit(test.registry, test.owner, {
       projectId: "project-b",
       suspension: reload,
     });
@@ -191,7 +192,7 @@ describe("CanvasReadSurfaceRegistry authority lifecycle", () => {
   it("revalidates UUID, generation and canonical root before accepting a reply", async () => {
     const test = harness();
     const suspension = test.registry.suspend(test.owner, { surfaceInstanceId: "surface-1" });
-    const binding = await test.registry.commitCanvasRead(test.owner, {
+    const binding = await openAndCommit(test.registry, test.owner, {
       projectId: "project-a",
       suspension,
     });
@@ -210,7 +211,7 @@ describe("CanvasReadSurfaceRegistry authority lifecycle", () => {
   it("resolves an exact captured dispatch target and accepts only its byte-equal IPC binding echo", async () => {
     const test = harness();
     const suspension = test.registry.suspend(test.owner, { surfaceInstanceId: "surface-1" });
-    const binding = await test.registry.commitCanvasRead(test.owner, {
+    const binding = await openAndCommit(test.registry, test.owner, {
       projectId: "project-a",
       suspension,
     });
@@ -236,7 +237,7 @@ describe("CanvasReadSurfaceRegistry authority lifecycle", () => {
   it("selects a committed renderer port only for the exact verified project identity", async () => {
     const test = harness();
     const suspension = test.registry.suspend(test.owner, { surfaceInstanceId: "surface-1" });
-    const binding = await test.registry.commitCanvasRead(test.owner, {
+    const binding = await openAndCommit(test.registry, test.owner, {
       projectId: "project-a",
       suspension,
     });
@@ -267,7 +268,7 @@ describe("CanvasReadSurfaceRegistry authority lifecycle", () => {
   it("rejects structural owner and binding copies plus mismatched window, process, frame and origin", async () => {
     const test = harness();
     const suspension = test.registry.suspend(test.owner, { surfaceInstanceId: "surface-1" });
-    const binding = await test.registry.commitCanvasRead(test.owner, {
+    const binding = await openAndCommit(test.registry, test.owner, {
       projectId: "project-a",
       suspension,
     });
@@ -296,7 +297,7 @@ describe("CanvasReadSurfaceRegistry authority lifecycle", () => {
   it("rejects a live second owner and clears the exact owner on navigation, process loss or destruction", async () => {
     const test = harness();
     const suspension = test.registry.suspend(test.owner, { surfaceInstanceId: "surface-1" });
-    const binding = await test.registry.commitCanvasRead(test.owner, {
+    const binding = await openAndCommit(test.registry, test.owner, {
       projectId: "project-a",
       suspension,
     });
@@ -316,7 +317,7 @@ describe("CanvasReadSurfaceRegistry authority lifecycle", () => {
   it("requires the current lifecycle token for release so a stale release cannot clear a newer project", async () => {
     const test = harness();
     const firstSuspension = test.registry.suspend(test.owner, { surfaceInstanceId: "surface-1" });
-    const first = await test.registry.commitCanvasRead(test.owner, {
+    const first = await openAndCommit(test.registry, test.owner, {
       projectId: "project-a",
       suspension: firstSuspension,
     });
@@ -326,7 +327,7 @@ describe("CanvasReadSurfaceRegistry authority lifecycle", () => {
       expectSurfaceError("surface_port_stale"),
     );
     test.setIdentity(identity("project-b", 1));
-    const second = await test.registry.commitCanvasRead(test.owner, {
+    const second = await openAndCommit(test.registry, test.owner, {
       projectId: "project-b",
       suspension: secondSuspension,
     });
@@ -342,7 +343,7 @@ describe("CanvasReadSurfaceRegistry authority lifecycle", () => {
     const gate = deferred<ReturnType<typeof identity>>();
     test.resolveProjectIdentity.mockImplementationOnce(() => gate.promise);
     const oldSuspension = test.registry.suspend(test.owner, { surfaceInstanceId: "surface-1" });
-    const oldCommit = test.registry.commitCanvasRead(test.owner, {
+    const oldCommit = openAndCommit(test.registry, test.owner, {
       projectId: "project-a",
       suspension: oldSuspension,
     });
@@ -350,7 +351,7 @@ describe("CanvasReadSurfaceRegistry authority lifecycle", () => {
     gate.resolve(identity());
 
     await expect(oldCommit).rejects.toEqual(expectSurfaceError("surface_port_stale"));
-    const current = await test.registry.commitCanvasRead(test.owner, {
+    const current = await openAndCommit(test.registry, test.owner, {
       projectId: "project-a",
       suspension: currentSuspension,
     });
@@ -374,14 +375,103 @@ describe("CanvasReadSurfaceRegistry authority lifecycle", () => {
       immutableProjectUuid: "",
     });
 
-    await expect(test.registry.commitCanvasRead(test.owner, { projectId: "project-a", suspension })).rejects.toEqual(
+    await expect(openAndCommit(test.registry, test.owner, { projectId: "project-a", suspension })).rejects.toEqual(
       expectSurfaceError("project_identity_unavailable"),
     );
     expect(() => test.registry.captureCanvasReadPort(test.owner, {})).toThrow(
       expectSurfaceError("surface_port_suspended"),
     );
     await expect(
-      test.registry.commitCanvasRead(test.owner, { projectId: "project-a", suspension }),
+      openAndCommit(test.registry, test.owner, { projectId: "project-a", suspension }),
     ).resolves.toMatchObject({ portRevision: suspension.portRevision });
+  });
+
+  describe("opening a project", () => {
+    const suspend = (test: ReturnType<typeof harness>) =>
+      test.registry.suspend(test.owner, { surfaceInstanceId: "surface-1" });
+
+    it("shows the project as opening before its file is read, and open once committed", async () => {
+      const test = harness();
+      const suspension = suspend(test);
+      expect(test.registry.projectPresence("project-a")).toBe("closed");
+      const seenByTheRead: string[] = [];
+      await test.registry.readForOpening(test.owner, { projectId: "project-a", suspension }, async () => {
+        seenByTheRead.push(test.registry.projectPresence("project-a"), test.registry.projectPresence("project-b"));
+        return {};
+      });
+      expect(seenByTheRead).toEqual(["opening", "closed"]);
+      const committing = test.registry.commitCanvasRead(test.owner, { projectId: "project-a", suspension });
+      expect(test.registry.projectPresence("project-a")).toBe("opening");
+      await committing;
+      expect(test.registry.projectPresence("project-a")).toBe("open");
+      expect(test.registry.projectPresence("project-b")).toBe("closed");
+    });
+
+    it("refuses to commit a project whose file was not read for opening", async () => {
+      const test = harness();
+      const suspension = suspend(test);
+      const commit = () => test.registry.commitCanvasRead(test.owner, { projectId: "project-a", suspension });
+      await expect(commit()).rejects.toEqual(expectSurfaceError("surface_port_stale"));
+      await test.registry.readForOpening(test.owner, { projectId: "project-b", suspension }, async () => ({}));
+      await expect(commit()).rejects.toEqual(expectSurfaceError("surface_port_stale"));
+      await test.registry.readForOpening(test.owner, { projectId: "project-a", suspension }, async () => ({}));
+      await expect(commit()).resolves.toMatchObject({ binding: { projectId: "project-a" } });
+    });
+
+    // Every way an opening can end. One that keeps saying "opening" makes each later outside write wait out its whole deadline.
+    it.each<[string, (test: ReturnType<typeof harness>, suspension: ReturnType<typeof suspend>) => unknown]>([
+      ["the file could not be read", (test, suspension) => test.registry.readForOpening(
+        test.owner, { projectId: "project-a", suspension }, async () => { throw new Error("damaged"); }).catch(() => undefined)],
+      ["there is no such project", (test, suspension) => test.registry.readForOpening(
+        test.owner, { projectId: "project-a", suspension }, async () => null)],
+      ["the window gave up and handed the suspension back", (test, suspension) => test.registry.release(test.owner, { authority: suspension })],
+      ["another opening replaced it", (test) => suspend(test)],
+      ["the window reloaded, crashed or closed", (test) => test.registry.invalidateOwner(test.owner)],
+      ["another project was opened", async (test) => {
+        test.setIdentity(identity("project-b", 1));
+        await openAndCommit(test.registry, test.owner, { projectId: "project-b", suspension: suspend(test) });
+      }],
+    ])("is over when %s, and whoever waited is told", async (_ending, end) => {
+      const test = harness();
+      const suspension = suspend(test);
+      await test.registry.readForOpening(test.owner, { projectId: "project-a", suspension }, async () => ({}));
+      expect(test.registry.projectPresence("project-a")).toBe("opening");
+      const told = test.registry.waitForLifecycleChange(test.registry.lifecycleVersion(), new AbortController().signal);
+      await end(test, suspension);
+      await told;
+      expect(test.registry.projectPresence("project-a")).toBe("closed");
+    });
+
+    it("is over when the window died without a word", async () => {
+      const live = { value: true };
+      const ownerAuthority = createSurfaceOwnerAuthority();
+      const owner = ownerAuthority.capture(descriptor({ isLive: () => live.value }));
+      const registry = createCanvasReadSurfaceRegistry({ ownerAuthority, resolveProjectIdentity: async () => identity() });
+      const suspension = registry.suspend(owner, { surfaceInstanceId: "surface-1" });
+      await registry.readForOpening(owner, { projectId: "project-a", suspension }, async () => ({}));
+      live.value = false;
+      expect(registry.projectPresence("project-a")).toBe("closed");
+    });
+
+    it("does not let a read that was replaced end the opening that replaced it", async () => {
+      const test = harness();
+      const slow = deferred<object | null>();
+      const replaced = test.registry.readForOpening(test.owner, { projectId: "project-a", suspension: suspend(test) }, () => slow.promise);
+      await test.registry.readForOpening(test.owner, { projectId: "project-a", suspension: suspend(test) }, async () => ({}));
+      slow.resolve(null);
+      await expect(replaced).rejects.toEqual(expectSurfaceError("surface_port_stale"));
+      expect(test.registry.projectPresence("project-a")).toBe("opening");
+    });
+
+    it("never misses a change that happened before the wait began, and lets a waiter leave", async () => {
+      const test = harness();
+      const since = test.registry.lifecycleVersion();
+      suspend(test);
+      await test.registry.waitForLifecycleChange(since, new AbortController().signal);
+      const leaving = new AbortController();
+      const waiting = test.registry.waitForLifecycleChange(test.registry.lifecycleVersion(), leaving.signal);
+      leaving.abort();
+      await waiting;
+    });
   });
 });

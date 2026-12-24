@@ -1,10 +1,10 @@
 import { readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
-import { OTHER_LANES, VITEST_LANE, ruleClaims } from "./scripts/lib/testLanes.mjs";
+import { OTHER_LANES, VITEST_LANE, assertTestsClaimed, findOrphanTests, isTestStyleFile, ruleClaims } from "./scripts/lib/testLanes.mjs";
 import { ownerFreezePlugin } from "./tests/world/ownerFreezePlugin";
 
-export { OTHER_LANES, VITEST_LANE, ruleClaims };
+export { OTHER_LANES, VITEST_LANE, findOrphanTests, ruleClaims };
 
 /**
  * 真素材腿的文件名约定 —— 这份清单只有这一个 owner。
@@ -19,7 +19,6 @@ export const BUILD_ARTIFACTS = ["**/node_modules/**", "**/dist/**", "**/dist-ele
 /** 一条车道的认领规则：recursive 目录树下 / 恰好某目录下，文件名以 suffix 结尾（定义正本见 scripts/lib/testLanes.mjs）。 */
 export type LaneRule = { root?: string; dir?: string; suffix: string };
 
-const TEST_STYLE = /\.(test|spec)\.[cm]?[jt]sx?$/;
 // scratchpad：仓库根的临时目录（.gitignore 的 /scratchpad/），评测线会在里面现建夹具；它不是仓库文件，
 // 推送前钩子并行跑评测和这道自检时不能把半途的夹具当成没人跑的测试（2026-12-13 #1887 推送被拦）。
 const SKIP_DIRS = new Set(["node_modules", "dist", "dist-electron", "release", "out", "coverage", "scratchpad"]);
@@ -32,26 +31,15 @@ export function listTestStyleFiles(repoRoot: string): string[] {
       if (entry.isDirectory()) {
         if (entry.name.startsWith(".") || SKIP_DIRS.has(entry.name)) continue;
         walk(rel ? `${rel}/${entry.name}` : entry.name);
-      } else if (TEST_STYLE.test(entry.name)) out.push(rel ? `${rel}/${entry.name}` : entry.name);
+      } else if (isTestStyleFile(entry.name)) out.push(rel ? `${rel}/${entry.name}` : entry.name);
     }
   };
   walk("");
   return out;
 }
 
-/** 没有任何车道认领的测试样式文件 = 静静躺着不跑的测试。 */
-export function findOrphanTests(files: string[]): string[] {
-  return files.filter((f) => !VITEST_LANE.some((r) => ruleClaims(r, f)) && !OTHER_LANES.some((r) => ruleClaims(r, f)));
-}
-
-// 配置期自检：有孤儿就让 vitest 起不来。写了测试却没人跑，比没写更糟（看起来有覆盖）。
-const orphans = findOrphanTests(listTestStyleFiles(fileURLToPath(new URL(".", import.meta.url))));
-if (orphans.length > 0) {
-  throw new Error(
-    `以下测试文件没有任何车道认领，会静静躺着不跑：\n  ${orphans.join("\n  ")}\n` +
-      "改 scripts/lib/testLanes.mjs：放进 VITEST_LANE，或在 OTHER_LANES 登记 runner。",
-  );
-}
+// 配置期自检：有孤儿就让 vitest 起不来。
+assertTestsClaimed(listTestStyleFiles(fileURLToPath(new URL(".", import.meta.url))));
 
 export default defineConfig({
   // 测试世界：冻结主人模块的命名空间（spyOn / defineProperty 做不出来），见 tests/world/ownerFreezePlugin.ts。

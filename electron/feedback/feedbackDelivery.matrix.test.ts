@@ -89,7 +89,7 @@ describe('反馈送达矩阵', () => {
       import('../telemetry/intakeQueue'),
       import('./feedbackReport'),
     ])
-    queue.setIntakeTooLargeHandler('feedback', reportModule.shrinkFeedbackReport)
+    queue.setIntakeTooLargeHandler(reportModule.shrinkFeedbackReport)
     resetQueue = queue.resetIntakeQueueTimers
     return { send, client, queue }
   }
@@ -108,18 +108,24 @@ describe('反馈送达矩阵', () => {
         // 界面最多等这么久；「永不回答」那一行靠它证明不会卡住。
         await expect(send.sendFeedbackReport(report(), { waitMs: 5 })).resolves.toEqual(expectedResult(answer.fate, queueWritable))
 
+        const readPending = () => {
+          try {
+            const raw = JSON.parse(fs.readFileSync(path.join(root, 'intake-queue-feedback.json'), 'utf8')) as { pending?: unknown[] }
+            return Array.isArray(raw.pending) ? raw.pending : []
+          } catch { return [] }
+        }
         if (!queueWritable) return
         if (answer.fate !== 'kept-for-retry') {
-          await vi.waitFor(() => expect(queue.readIntakeQueue('feedback')).toEqual([]))
+          await vi.waitFor(() => expect(readPending()).toEqual([]))
           return
         }
         // 留下的货：在盘上，而且接收端一恢复就送得到，送到了就离开队列。
-        expect(queue.readIntakeQueue('feedback')).toHaveLength(1)
+        expect(readPending()).toHaveLength(1)
         if (answer.name === '永不回答') return
         await vi.waitFor(() => expect(post).toHaveBeenCalledTimes(1))
         post.mockResolvedValue({ id: 'NF-1101-0001' })
-        await queue.flushIntakeQueue('feedback')
-        expect(queue.readIntakeQueue('feedback')).toEqual([])
+        await queue.flushIntakeQueue()
+        expect(readPending()).toEqual([])
       })
     }
   }

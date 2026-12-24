@@ -345,14 +345,54 @@ describe('leased operation results', () => {
     expect(NOMI_LIVE_DRAFT_WIDGET_HTML).not.toMatch(/<(script|link).*?(src|href)=/i)
   })
 
-  it.each(['nomi_operation_gate', 'nomi_operation_execute', 'nomi_read'])('%s observes the same operation without submitting twice', async name => {
+  it('nomi_operation_gate returns immediately after opening the spend card without starting generation', async () => {
+    const frames: RpcMessage[] = []
+    const invoke = vi.fn(async (method: string): Promise<unknown> => {
+      expect(method).toBe('nomi_present_generation_plan')
+      return {
+        projectId: 'p',
+        operationId: 'op',
+        shots: ['s1'],
+        canvasLanding: { state: 'placed', nodes: [{ shotId: 's1', nodeId: 'node-1' }], shotCount: 1 },
+        nextAction: 'await_user',
+      }
+    })
+    let markResponse!: () => void
+    const responseArrived = new Promise<void>(resolve => { markResponse = resolve })
+    const protocol = createMcpProtocol({
+      send: msg => {
+        const frame = msg as RpcMessage
+        frames.push(frame)
+        if (frame.id === 2) markResponse()
+      },
+      invoke,
+      isAppOpen: () => true,
+      getLocale: () => 'en',
+    })
+    try {
+      protocol.handleIncoming({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-11-25', capabilities: {} } })
+      await vi.waitFor(() => expect(frames).toHaveLength(1))
+      protocol.handleIncoming({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: {
+        name: 'nomi_operation_gate', arguments: { leaseHandle: 'lease', operationId: 'op', phase: 'request' },
+      } })
+      await responseArrived
+      const response = frames.find(frame => frame.id === 2)?.result
+      expect(response).toMatchObject({
+        _meta: { ui: { resourceUri: NOMI_LIVE_DRAFT_UI_URI } },
+        structuredContent: { nomiOutcome: { operationId: 'op', nextAction: 'await_user', canvasLanding: { state: 'placed' } } },
+        content: [{ type: 'text', text: expect.stringContaining('operationId: op') }],
+      })
+      expect(JSON.stringify(response)).not.toMatch(/handoff|_nomiThumbnail|receiptToken|private/)
+      expect(invoke.mock.calls.map(([method]) => method)).toEqual(['nomi_present_generation_plan'])
+    } finally { protocol.dispose() }
+  })
+
+  it.each(['nomi_operation_execute', 'nomi_read'])('%s observes the same operation without submitting twice', async name => {
     const frames: RpcMessage[] = []
     const invoke = vi.fn(async (method: string, params: Record<string, unknown>): Promise<unknown> => {
-      if (method === 'nomi_request_generation_gate') return { challengeId: 'c', handoff: { receiptId: 'r', receiptToken: 'private', decidedBy: 'policy:full_auto' } }
-      if (method === 'nomi_decide_generation_gate') return { leaseHandle: 'upgraded' }
       if (method === 'nomi_start_generation') return { projectId: 'p', operationId: 'op', state: 'submitted' }
       expect(method).toBe('nomi_operation_read')
-      expect(params.leaseHandle).toBe(name === 'nomi_operation_gate' ? 'upgraded' : 'lease')
+      expect(params.leaseHandle).toBe('lease')
       expect(params).not.toHaveProperty('receiptToken')
       if (name === 'nomi_read' && invoke.mock.calls.length === 1) return { projectId: 'p', operationId: 'op', executionState: 'submitted' }
       expect(params).toMatchObject({ projectId: 'p', operationId: 'op' })
@@ -373,7 +413,7 @@ describe('leased operation results', () => {
     try {
       protocol.handleIncoming({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-11-25', capabilities: {} } })
       await vi.waitFor(() => expect(frames).toHaveLength(1))
-      const extra = name === 'nomi_read' ? { target: 'operation' } : name === 'nomi_operation_gate' ? { phase: 'request' } : {}
+      const extra = name === 'nomi_read' ? { target: 'operation' } : {}
       protocol.handleIncoming({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: {
         name, _meta: { progressToken: 42 }, arguments: { leaseHandle: 'lease', operationId: 'op', waitMs: 500, ...extra },
       } })

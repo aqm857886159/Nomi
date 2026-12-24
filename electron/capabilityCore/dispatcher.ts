@@ -8,8 +8,7 @@ import {
   type RunTaskFn,
 } from './core'
 import { dispatchAssetImport } from './assetImportRoute'
-import { readProjectDocument, writeProjectDocument } from './documentSurface'
-import { bindDocumentWrite } from '../shared/agentCapabilities/documentWrite'
+import { documentWriteTarget, readProjectDocument } from './documentSurface'
 import { listSkillSummariesForMcp, readSkillContentForMcp, readSkillRecords, type SkillMcpAccess } from '../skills/skillStore'
 import type { ProductionRunService } from '../productionRun/productionRunService'
 import type { ProjectGateway } from './gateway'
@@ -46,8 +45,8 @@ const readIntegrationSession = (sessions: IntegrationSessionService, sessionId: 
   (typeof sessionId === 'string' && sessionId.trim() ? sessions.get(sessionId, owner) : sessions.list(owner))
 
 /**
- * makeGateway：按 projectId 解析该用哪个网关——A 模式（app 开着且该项目正打开）→ 渲染层网关（实时）；
- * 否则 → 磁盘网关（直写盘）。rpcServer 据 isProjectOpen + 渲染层可达性提供；headless host 恒磁盘网关。
+ * makeGateway：这个项目的网关（gateway.createProjectGateway）。走窗口还是走盘由它在每次读写那一刻判，
+ * 调用方只负责把请求的取消信号绑进去。
  */
 export type DispatchContext = {
   signal?: AbortSignal
@@ -74,7 +73,7 @@ export type DispatchContext = {
   generationContext?: (params: Record<string, unknown>) => unknown | Promise<unknown>
   /** Shared semantic planning/editing seam. MCP and GUI must provide the same handler; no provider call here.
    *  只认生成装配工厂发的那一个（类型带记号；用到的那一刻再核名单）。 */
-  generationPlanning?: ((input: { capability: string; params: Record<string, unknown>; lease?: ProjectLeaseV2; origin?: { host: CapabilityOriginHost; actorId?: string; sourceDocument?: { documentId: string; revision: number; contentHash: string } }; storyboardTarget?: GenerationInvocationContext['storyboardTarget']; modelNames?: GenerationInvocationContext['modelNames'] }) => unknown | Promise<unknown>) & IssuedByGenerationDomain
+  generationPlanning?: ((input: { capability: string; params: Record<string, unknown>; lease?: ProjectLeaseV2; origin?: { host: CapabilityOriginHost; actorId?: string; sourceDocument?: { documentId: string; revision: number; contentHash: string } }; storyboardTarget?: GenerationInvocationContext['storyboardTarget']; modelNames?: GenerationInvocationContext['modelNames']; approvalPolicy?: import('../shared/agentCapabilities/capabilityApprovalPolicy').ProjectAgentApprovalPolicy }) => unknown | Promise<unknown>) & IssuedByGenerationDomain
   /** Main-process approval-receipt authority. Gate routes verify receipts here; the Run owner consumes them. */
   approvalReceiptAuthority?: ApprovalReceiptAuthority
   /** Run-owned challenge projection. It must recompute model/cost/contract from main-process state. */
@@ -101,6 +100,12 @@ export type DispatchContext = {
   /** GUI-owned credential handoff effect. Called after the durable handoff is queued. */
   openCredentialsInNomi?: (input: { sessionId: string; vendorName: string }) => { opened: boolean } | void | Promise<{ opened: boolean } | void>
   approvalPolicy?: () => import('../shared/agentCapabilities/capabilityApprovalPolicy').ProjectAgentApprovalPolicy | undefined
+  /** Bounded canvas landing check after creating/presenting a draft so MCP can report honest node placement. */
+  draftLanding?: (projectId: string, operationId: string) => Promise<import('../shared/agentLane/draftCanvasLanding').DraftCanvasLanding | undefined>
+  /** Single-engine canvas hand-over shared with the in-app agent panel (D2 Step 3). */
+  handOverToCanvas?: Pick<import('./canvasHandOver').CanvasHandOver, 'handOver'>
+  /** Marks a direct-policy presentation as requiring manual review on brake or hand-over failure. */
+  markPolicyDecisionFailed?: (input: { params: Record<string, unknown>; lease: ProjectLeaseV2 }) => unknown | Promise<unknown>
 }
 
 function mcpSkillAccess(origin: DispatchContext['origin']): SkillMcpAccess {
@@ -182,15 +187,13 @@ export async function dispatch(method: string, params: Record<string, unknown>, 
     case 'document.read': {
       const lease = await leasedProject(effectiveCtx, params, 'document:read')
       throwIfRequestAborted(signal)
-      const scope = params.scope === 'selection' ? 'selection' : params.scope === 'full' ? 'full' : null
-      if (!scope) throw new RpcError('Document scope is required', 400, { code: 'capability_input_invalid', nextAction: 'Retry with scope full or selection', capability: 'document.read' as never })
-      return readProjectDocument(lease.projectId, typeof params.documentId === 'string' ? params.documentId : undefined, scope)
+      if (params.scope !== 'selection' && params.scope !== 'full') throw new RpcError('Document scope is required', 400, { code: 'capability_input_invalid', nextAction: 'Retry with scope full or selection', capability: 'document.read' as never })
+      return readProjectDocument(lease.projectId, typeof params.documentId === 'string' ? params.documentId : undefined)
     }
-    case 'document.write': {
+    case 'document.write-target': {
       const lease = await leasedProject(effectiveCtx, params, 'document:write')
       throwIfRequestAborted(signal)
-      const { input } = bindDocumentWrite({ operation: params.operation, content: params.content }, null)
-      return writeProjectDocument(lease.projectId, typeof params.documentId === 'string' ? params.documentId : undefined, input.operation, input.content)
+      return documentWriteTarget(lease.projectId)
     }
     case 'transcript.read': {
       const lease = await leasedProject(effectiveCtx, params, 'asset:read')

@@ -60,7 +60,7 @@ import { resetLegacyDiscoveryGuard } from "../workspace/legacyProjectMigration";
 import { openWorkspaceFolder, selectWorkspaceFolder } from "../workspace/workspaceIpc";
 import { findRecentWorkspace, listRecentWorkspaces } from "../workspace/workspaceRegistry";
 import { registerProjectsIpc } from "./projectsIpc";
-import { createProject, deleteProject, diagnoseProject, listProjects, projectDirById, readProject, recoverProject, saveProject } from "./repository";
+import { createProject, deleteProject, diagnoseProject, listProjects, projectDirById, readProject, readProjectAsync, recoverProject, saveProject } from "./repository";
 
 // 渲染层「新建项目」走的同一个同步 IPC 处理函数（main.ts 用同一组 repository 函数注册它）。
 const syncHandlers = new Map<string, (record: unknown) => unknown>();
@@ -69,6 +69,7 @@ registerProjectsIpc({
   listProjects,
   createProject,
   readProject,
+  readProjectAsync,
   saveProject,
   deleteProject,
   diagnoseProject,
