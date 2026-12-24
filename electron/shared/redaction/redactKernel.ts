@@ -89,15 +89,17 @@ export function redactKernel(input: string, options: Options = {}): string {
 
 // Match only the start of a value. JSON fields and assignments can have a
 // namespace (X-API-Key, NOMI_API_KEY), while a flag must name the whole option.
-const secretName = /(?:api[-_]?key|api[-_]?secret|client[-_]?secret|private[-_]?key|access[-_]?token|refresh[-_]?token|auth[-_]?token|token|secret|password|passwd|passphrase|pwd|authorization|lease(?:[-_]?handle)?|credentials?)/.source;
+const secretName = /(?:api[-_ ]?key|api[-_ ]?secret|client[-_ ]?secret|private[-_ ]?key|access[-_ ]?token|refresh[-_ ]?token|auth[-_ ]?token|token|secret|password|passwd|passphrase|pwd|authorization|lease(?:[-_ ]?handle)?|credentials?)/.source;
 const secretField = `(?<![a-z0-9])${secretName}`;
 const secretJsonKey = new RegExp(`${secretField}$`, 'i');
-const authScheme = /\b(?:Bearer|Basic)\s+([A-Za-z0-9._~+/=-]+)/iy;
+const authScheme = /\b(?:Bearer|Basic)[ \t]+/iy;
+const secretFlag = String.raw`(?<![\w-])--${secretName}[ \t]+(?![ \t:=])`;
+const assignmentBeforeFlag = new RegExp(String.raw`[^\s"']+(?=[ \t]+${secretFlag}[^\s-])`, 'iy');
 const credentialStart = [
-  /(?<header>\bauthorization[ \t]*:[ \t]*)/.source,
-  String.raw`(?<flag>(?<![\w-])--${secretName}[ \t]+(?![ \t:=]))`,
+  /(?<header>\bauthorization[ \t]*[:=][ \t]*)/.source,
+  `(?<flag>${secretFlag})`,
   String.raw`${secretField}["']?[ \t]*[:=][ \t]*`,
-  `(?<scheme>${authScheme.source})`,
+  `(?<scheme>${authScheme.source}[A-Za-z0-9._~+/=-]+)`,
   // Skip log tags like [WARN] before looking for a balanced container.
   /(?<json>\{(?=\s*["}])|\[(?=\s*[[\]{"tfn\d-]))/.source,
 ].join('|');
@@ -113,49 +115,79 @@ function valueEnd(text: string, start: number, quote?: string, boundary?: RegExp
   return end;
 }
 
-function startsOption(text: string, at = 0): boolean {
+function startsOption(text: string, at: number): boolean {
   return text[at] === '-' && /[-a-z]/i.test(text[at + 1] ?? '');
 }
 
-function consumeSecretValue(text: string, match: RegExpExecArray): [number, number] {
+function consumeSecretValue(text: string, match: RegExpExecArray, mask: string): [number, number] {
   const { header, flag } = match.groups!;
   const start = match.index + match[0].length;
   if (flag && startsOption(text, start)) return [start, start];
-
-  // A header owns the whole line, including scheme parameters and their quotes.
-  // Only a quote enclosing the header itself can terminate it early.
-  const delimiter = text[header ? match.index - 1 : start];
-  const quote = delimiter === '"' || delimiter === "'" ? delimiter : undefined;
-  if (header) return [start, valueEnd(text, start, quote)];
-  if (quote) return [start + 1, valueEnd(text, start + 1, quote)];
-
-  // A scheme in a bare value can own a second word on the same line, up to
-  // the next option (authorization=Bearer ... or --authorization Basic ...).
   authScheme.lastIndex = start;
-  const scheme = authScheme.exec(text);
-  if (scheme && !/[\r\n]/.test(scheme[0]) && !startsOption(scheme[1]!)) return [start, authScheme.lastIndex];
-  const boundary = flag ? /[\s"'，。；、！？（「『【）」』】]/ : /[\s"'&,;}，。；、！？（「『【）」』】]/;
-  return [start, valueEnd(text, start, undefined, boundary)];
+  const schemeEnd = authScheme.test(text) ? authScheme.lastIndex : start;
+
+  // A header owns the line (including quoted parameters) or its enclosing quote.
+  if (header) {
+    const delimiter = text[match.index - 1];
+    const quote = delimiter === '"' || delimiter === "'" ? delimiter : undefined;
+    // Preserve a separate, value-bearing credential option after a bare assignment.
+    assignmentBeforeFlag.lastIndex = start;
+    if (!quote && header.includes('=') && schemeEnd === start && assignmentBeforeFlag.test(text)) {
+      return [start, assignmentBeforeFlag.lastIndex];
+    }
+    return [start, valueEnd(text, start, quote)];
+  }
+
+  // Only CLI flags can be boolean. An assignment always owns a leading dash.
+  const value = flag && startsOption(text, schemeEnd) ? start : schemeEnd;
+  const quote = text[value];
+  if (quote === '"' || quote === "'") {
+    const end = valueEnd(text, value + 1, quote);
+    if (value === start) return [start + 1, end];
+    return [start, text[end] === quote ? end + 1 : end];
+  }
+  const boundary = flag ? /[\s"';&|)\]}，。；、！？（「『【）」』】]/ : /[\s"';&|,)\]}，。；、！？（「『【）」』】]/;
+  // A caller's mask may itself contain a delimiter, e.g. [hidden].
+  const cursor = text.startsWith(mask, value) ? value + mask.length : value;
+  return [start, valueEnd(text, cursor, undefined, boundary)];
 }
 
-// JSON.parse validates the bracket types. Count nesting here just to isolate
-// one candidate, ignoring brackets and escaped quotes inside JSON strings.
-function jsonEnd(text: string, start: number): number {
-  if (text[start] === '"') return valueEnd(text, start + 1, '"') + 1;
-  if (text[start] !== '[' && text[start] !== '{') {
-    // Number, boolean or null in a validated object.
-    let end = start;
-    while (end < text.length && !/[\s,}\]]/.test(text[end]!)) end++;
-    return end;
-  }
-  let depth = 1;
-  for (let i = start + 1; i < text.length; i++) {
+// Record complete containers as they close. A truncated or invalid parent
+// cannot hide a complete child. Validate each frame with its children replaced
+// by empty arrays so JSON.parse never rescans a child's contents.
+function jsonContainerEnds(text: string, start: number): Map<number, number> {
+  const ends = new Map<number, number>();
+  const stack: { start: number; cursor: number; parts: string[] }[] = [];
+  for (let i = start; i < text.length; i++) {
     const ch = text[i];
-    if (ch === '"') i = valueEnd(text, i + 1, '"');
-    else if (ch === '{' || ch === '[') depth++;
-    else if ((ch === '}' || ch === ']') && --depth === 0) return i + 1;
+    if (ch === '{' || ch === '[') {
+      stack.push({ start: i, cursor: i, parts: [] });
+    } else if (stack.length && ch === '"') {
+      const end = valueEnd(text, i + 1, '"');
+      // A broken quote can steal the opening quote of the next record's key.
+      // Skip only a complete JSON string followed by a legal separator.
+      if (text[end] === '"' && /[:,}\]]/.test(text[skipSpace(text, end + 1)] ?? '')) i = end;
+      else stack.length = 0;
+    } else if (ch === '\\') {
+      // Outside a string this invalidates the frame. Escaped quotes in damaged
+      // text must never start another scan of the same string suffix.
+      stack.length = 0;
+    } else if (stack.length && (ch === '}' || ch === ']')) {
+      const frame = stack.pop()!;
+      frame.parts.push(text.slice(frame.cursor, i + 1));
+      try { JSON.parse(frame.parts.join('')); } catch {
+        stack.length = 0; // No enclosing container can be valid.
+        continue;
+      }
+      ends.set(frame.start, i + 1);
+      const parent = stack.at(-1);
+      if (parent) {
+        parent.parts.push(text.slice(parent.cursor, frame.start), '[]');
+        parent.cursor = i + 1;
+      }
+    }
   }
-  return text.length;
+  return ends;
 }
 
 function skipSpace(text: string, at: number): number {
@@ -163,29 +195,33 @@ function skipSpace(text: string, at: number): number {
   return at;
 }
 
-function redactJson(raw: string, mask: string): string | undefined {
-  try { JSON.parse(raw); } catch { return undefined; }
-
-  // Walk the validated source, not a reviver's object tree. This handles deep
-  // arrays and duplicate keys, and preserves formatting and large numbers.
+// Walk validated source to preserve duplicate keys, whitespace and large numbers.
+function redactJson(raw: string, mask: string, depth: number, ends: Map<number, number>, offset: number): string {
   const parts: string[] = [];
   let copied = 0;
   let cursor = 0;
   while (true) {
     let start = raw.indexOf('"', cursor);
     if (start < 0) break;
-    cursor = jsonEnd(raw, start);
+    cursor = valueEnd(raw, start + 1, '"') + 1;
     const decoded: string = JSON.parse(raw.slice(start, cursor));
     const after = skipSpace(raw, cursor);
     let safe: string;
     if (raw[after] === ':') {
       if (!secretJsonKey.test(decoded)) continue;
       start = skipSpace(raw, after + 1);
-      cursor = jsonEnd(raw, start);
-      if (raw[start] === '"' && JSON.parse(raw.slice(start, cursor)) === mask) continue;
+      if (raw[start] === '"') {
+        cursor = valueEnd(raw, start + 1, '"') + 1;
+        if (JSON.parse(raw.slice(start, cursor)) === mask) continue;
+      } else if (raw[start] === '[' || raw[start] === '{') {
+        cursor = ends.get(offset + start)! - offset;
+      } else {
+        cursor = start;
+        while (cursor < raw.length && !/[\s,}\]]/.test(raw[cursor]!)) cursor++;
+      }
       safe = mask;
     } else {
-      safe = redactCredentials(decoded, mask);
+      safe = redactCredentials(decoded, mask, depth + 1);
       if (safe === decoded) continue;
     }
     parts.push(raw.slice(copied, start), JSON.stringify(safe));
@@ -194,18 +230,27 @@ function redactJson(raw: string, mask: string): string | undefined {
   return copied ? parts.join('') + raw.slice(copied) : raw;
 }
 
-function redactCredentials(text: string, mask: string): string {
+// Containers use the iterative stack above. Only decoding a JSON string adds
+// a level. Spans at each level are disjoint, so scanning costs O(d*n) for
+// d <= 24. Mask deeper payloads rather than returning unchecked diagnostics.
+const maxJsonStringDepth = 24;
+
+function redactCredentials(text: string, mask: string, depth = 0): string {
+  if (depth > maxJsonStringDepth) return mask;
   if (/^\s*"/.test(text)) {
-    const safe = redactJson(text, mask);
-    if (safe !== undefined) return safe;
+    let decoded: string | undefined;
+    try { decoded = JSON.parse(text); } catch { /* Mixed text, scan below. */ }
+    if (decoded !== undefined) {
+      const safe = redactCredentials(decoded, mask, depth + 1);
+      if (safe === decoded) return text;
+      return text.slice(0, text.indexOf('"')) + JSON.stringify(safe) + text.slice(text.lastIndexOf('"') + 1);
+    }
   }
 
-  // Each decoded string owns its cursor. Never retry a failed JSON parse at
-  // every nested opener, but still scan malformed fragments for plain secrets.
   const next = new RegExp(credentialStart, 'gi');
   const parts: string[] = [];
   let copied = 0;
-  let scannedTo = 0;
+  let ends: Map<number, number> | undefined;
   let match: RegExpExecArray | null;
   while ((match = next.exec(text))) {
     const { json, scheme } = match.groups!;
@@ -213,17 +258,15 @@ function redactCredentials(text: string, mask: string): string {
     let end = next.lastIndex;
     let replacement = mask;
     if (json) {
-      if (start < scannedTo) continue;
-      scannedTo = jsonEnd(text, start);
-      const raw = text.slice(start, scannedTo);
-      const safe = redactJson(raw, mask);
-      if (safe === undefined) continue;
-      next.lastIndex = scannedTo;
-      if (safe === raw) continue;
-      end = scannedTo;
-      replacement = safe;
+      ends ??= jsonContainerEnds(text, start);
+      const close = ends.get(start);
+      if (close === undefined) continue;
+      end = next.lastIndex = close;
+      const raw = text.slice(start, end);
+      replacement = redactJson(raw, mask, depth, ends, start);
+      if (replacement === raw) continue;
     } else if (!scheme) {
-      [start, end] = consumeSecretValue(text, match);
+      [start, end] = consumeSecretValue(text, match, mask);
       if (start === end) continue;
       next.lastIndex = end;
     }

@@ -46,7 +46,7 @@
   "invariants": [
     "gate.describe checks policy denial and spec.nextAction before capabilitySupportsUndo, uses desktopT with the active desktop locale for zh-CN/en parity, avoids the substring '可撤销' in non-undoable Chinese wording, and generation.plan, model.setup.open, and skill.write explicitly declare undoable: false.",
     "Native diagnostics pass through redactKernel before logging and model projection. Embedded Next: lines and exit status remain diagnostic data.",
-    "Authorization headers and space-separated CLI options lose their credentials in the shared kernel while non-secret flags, prose, JSON quoting and exit status survive.",
+    "Agent and log readers get usable stderr without credential values even across Pi chunks, shell separators and truncated JSON. Preserve prose, quoting, following commands and exit status byte for byte on both passes. Only CLI flags can be boolean.",
     "Input and execution stops replace retry instructions but retain unknown-submission reconciliation and payment safeguards. Generation refusal details and bounds remain visible.",
     "Admission details name the violation once. Only the transport-specific next step names the recovery tool. External media calls must pass the published and runtime schemas and build a media search.",
     "Only entities actually listed by the bounded snapshot projection may be elided from the focus line, in both provider input and compaction.",
@@ -486,7 +486,7 @@
     {
       "path": "electron/shared/redaction/redactKernel.ts",
       "symbol": "redactKernel",
-      "responsibility": "Mask the full header credential and CLI option value before any caller frames or truncates the diagnostic."
+      "responsibility": "Recognize the same secret names in JSON, assignments and CLI options. Consume values by context and discover complete JSON inside broken diagnostics before framing or truncation."
     }
   ],
   "same_class_entry_points": [
@@ -536,7 +536,7 @@
       "scripts/door-map.mjs mapDoors: contextSnapshot in laneModelContext.ts and undoable declarations (includeKeys, forced write) in generation.ts, modelSetup.ts and skillWrite.ts. Checked desktopT and getDesktopLocale in laneApprovalGate.ts and desktopStrings.ts. Compared the same symbols before and after the fix.",
       "git grep -n 'nomi_model_setup|allowedKeys|look_at_media|look_at_canvas|list_models' -- electron/shared/agentCapabilities/admissionRejectionHints.ts electron/shared/generationProblem.ts",
       "node scripts/door-map.mjs admitExplicitModeInputs verbConsequence renderVerbDescription takeLaneToolFailure takePendingToolFailure rememberToolFailure projectAgentContextSnapshot formatAgentContextSnapshot capabilitySupportsUndo DIRECT_GENERATION_AUTHORITY_EN MCP_MEDIA_SEARCH spendDecidedByPolicy generateModelSchema isBlockedAction. Checked draft creation and patch, provider input and compaction, lane settlement and replay.",
-      "node scripts/door-map.mjs redactKernel. Checked native stderr in laneHostRecovery.mts and diagnostic text in logging/redact.ts. The previous tests covered Bearer and assignments only."
+      "node scripts/door-map.mjs redactKernel. Checked native stderr in laneHostRecovery.mts and diagnostic text in logging/redact.ts. REV-AGENT-P0-INPUTS-04 reproduced inconsistent value boundaries and invalid outer JSON hiding complete inner records. The earlier fixtures missed adjacent commands, spaced names and interrupted records."
     ]
   },
   "prevention": {

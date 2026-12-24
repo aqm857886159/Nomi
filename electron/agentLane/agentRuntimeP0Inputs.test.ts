@@ -141,6 +141,14 @@ describe('Wave P1 · Agent Runtime P0 Deterministic Fixes (PR #2)', () => {
     });
 
     it.each([
+      ['API ', 'Key: demo987', 'API Key: <redacted>'],
+      ['{"API K', 'ey":"demo987"}', '{"API Key":"<redacted>"}'],
+      ['Authorization=Bearer -', 'demo987', 'Authorization=<redacted>'],
+      ['Authorization: Bearer ', '-demo987\nexit 1', 'Authorization: <redacted>\nexit 1'],
+      ['token=Basic ', '--demo987', 'token=<redacted>'],
+      ['run --token abc;PASS', 'WORD="demo987"', 'run --token <redacted>;PASSWORD="<redacted>"'],
+      ['run --token Bearer abc', ';exit 1', 'run --token <redacted>;exit 1'],
+      ['WARN {"x":1\n{"stderr":"--token \\', '"x demo987\\""}', 'WARN {"x":1\n{"stderr":"--token \\"<redacted>\\""}'],
       ['Authorization: Token token=', '"demo987"', 'Authorization: <redacted>'],
       ['WARN {"stderr":"Authorization: Token token=\\', '"demo987\\""}', 'WARN {"stderr":"Authorization: <redacted>"}'],
       ['WARN {"stderr":"run --api-key demo987\\', 'nexit code 1"}', 'WARN {"stderr":"run --api-key <redacted>\\nexit code 1"}'],
@@ -153,6 +161,33 @@ describe('Wave P1 · Agent Runtime P0 Deterministic Fixes (PR #2)', () => {
       ['Basic demo987\nAuthorization: Custom', 'Scheme xyz123', '<redacted>\nAuthorization: <redacted>'],
     ])('preserves stderr boundaries across chunks starting with %s', (first, last, expected) => {
       const settled = settleStderr(first, last);
+      expect(settled?.content?.[0]?.text).toBe(expected);
+      expect(settleStderr(expected)).toEqual(settled);
+    });
+
+    it.each([
+      ['{', ''],
+      ['{"x":1\n', ''],
+      ['[', ''],
+      ['[', ']'],
+    ])('redacts split stderr after 10,000 %s openers with %s closers', (opener, closer) => {
+      const open = opener.repeat(10_000);
+      const close = closer.repeat(10_000);
+      const settled = settleStderr(open, '{"credentials":{"value":"demo', '987"}}', close);
+      const expected = open + '{"credentials":"<redacted>"}' + close;
+      expect(settled?.content?.[0]?.text).toBe(expected);
+      expect(settleStderr(expected)).toEqual(settled);
+    });
+
+    it('preserves split stderr through 15 layers of stringified JSON', () => {
+      const wrap = (stderr: string) => {
+        for (let i = 0; i < 15; i++) stderr = JSON.stringify({ stderr });
+        return stderr;
+      };
+      const raw = wrap('API Key: demo987\nexit code 1');
+      const split = raw.indexOf('987');
+      const settled = settleStderr(raw.slice(0, split), raw.slice(split));
+      const expected = wrap('API Key: <redacted>\nexit code 1');
       expect(settled?.content?.[0]?.text).toBe(expected);
       expect(settleStderr(expected)).toEqual(settled);
     });

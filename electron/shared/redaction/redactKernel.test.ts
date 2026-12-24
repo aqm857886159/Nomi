@@ -59,6 +59,23 @@ describe('outbound redaction', () => {
     });
 
   it.each([
+    ['API Key: demo987', 'API Key: <redacted>'],
+    ['{"API Key":"demo987"}', '{"API Key":"<redacted>"}'],
+    ['Authorization=Bearer -demo987', 'Authorization=<redacted>'],
+    ['Authorization=Custom --token -demo987', 'Authorization=<redacted>'],
+    ['Authorization=Custom -demo987, extra="value"\nexit 1', 'Authorization=<redacted>\nexit 1'],
+    ["-H 'Authorization=Bearer -demo987' -v", "-H 'Authorization=<redacted>' -v"],
+    ['token=-demo987 password:--demo987', 'token=<redacted> password:<redacted>'],
+    ['token=Bearer -demo987 auth_token:Basic --demo987', 'token=<redacted> auth_token:<redacted>'],
+    ['token=Bearer "x demo987";exit 1', 'token=<redacted>;exit 1'],
+    ["--token Basic 'x demo987' -v", '--token <redacted> -v'],
+    ['run --token abc;PASSWORD="demo987"', 'run --token <redacted>;PASSWORD="<redacted>"'],
+    ['run --token Bearer abc;exit 1', 'run --token <redacted>;exit 1'],
+    ['run --token abc\\;def&&exit 1', 'run --token <redacted>&&exit 1'],
+    ['(token=abc);[--token def]|exit 1', '(token=<redacted>);[--token <redacted>]|exit 1'],
+    ['WARN {"x":1\n{"stderr":"--token \\"x demo987\\""}', 'WARN {"x":1\n{"stderr":"--token \\"<redacted>\\""}'],
+    ['WARN {"x":1\n{"stderr":"--token \\"x demo987\\""}}', 'WARN {"x":1\n{"stderr":"--token \\"<redacted>\\""}}'],
+    ['WARN {"bad":"oops {"stderr":"--token \\"x demo987\\""}', 'WARN {"bad":"oops {"stderr":"--token \\"<redacted>\\""}'],
     ['Authorization: Token token="demo987"', 'Authorization: <redacted>'],
     ['WARN {"stderr":"Authorization: Token token=\\"demo987\\""}', 'WARN {"stderr":"Authorization: <redacted>"}'],
     ['WARN {"stderr":"run --api-key demo987\\nexit code 1"}', 'WARN {"stderr":"run --api-key <redacted>\\nexit code 1"}'],
@@ -91,11 +108,27 @@ describe('outbound redaction', () => {
     expect(redactKernel(safe)).toBe(safe);
   });
 
-  it('masks nested credentials without depending on the JSON reviver stack depth', () => {
-    const open = '['.repeat(10_000);
-    const close = ']'.repeat(10_000);
-    expect(redactKernel(open + '{"credentials":{"value":"demo987"}}' + close))
-      .toBe(open + '{"credentials":"<redacted>"}' + close);
+  it.each([
+    ['{', ''],
+    ['{"x":1\n', ''],
+    ['[', ''],
+    ['[', ']'],
+  ])('finds valid JSON inside 10,000 %s openers with %s closers', (opener, closer) => {
+    const open = opener.repeat(10_000);
+    const close = closer.repeat(10_000);
+    const safe = redactKernel(open + '{"credentials":{"value":"demo987"}}' + close);
+    expect(safe).toBe(open + '{"credentials":"<redacted>"}' + close);
+    expect(redactKernel(safe)).toBe(safe);
+  });
+
+  it('keeps stderr intact through 15 layers of stringified JSON', () => {
+    const wrap = (stderr: string) => {
+      for (let i = 0; i < 15; i++) stderr = JSON.stringify({ stderr });
+      return stderr;
+    };
+    const safe = redactKernel(wrap('--token "x demo987"\nexit code 1'));
+    expect(safe).toBe(wrap('--token "<redacted>"\nexit code 1'));
+    expect(redactKernel(safe)).toBe(safe);
   });
 
   it('scans 127 KiB of unpaired escaped quotes linearly without leaking or failing', () => {
@@ -139,6 +172,7 @@ describe('outbound redaction', () => {
   });
 
   it.each([
+    'API Key', 'api secret', 'Client Secret', 'private key', 'access token', 'refresh token', 'auth token', 'Lease Handle',
     'api_key', 'APIKEY', 'api-secret', 'client-secret', 'private-key', 'access-token', 'refreshToken',
     'auth-token', 'token', 'secret', 'password', 'passwd', 'passphrase', 'pwd', 'authorization',
     'lease', 'lease-handle', 'lease_handle', 'credential', 'credentials',
