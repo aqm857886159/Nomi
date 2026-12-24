@@ -178,7 +178,7 @@
 
 都在真窗口里跑，窗口不抢前台，零模型额度。
 
-分两次跑：老走查和逐个真点在并主干之前跑；并完主干、重新构建以后，照图答题四套、新手引导、预览两扇窗、空时间轴、工具条、转场、只读项目、顶栏四套、窄窗又跑了一遍。并进来的主干没动时间轴和预览的代码。
+分两次跑：老走查和逐个真点在并主干之前跑；并完主干、重新构建以后，照图答题四套、新手引导、预览两扇窗、空时间轴、工具条、转场、只读项目、顶栏四套、窄窗又跑了一遍。并进来的主干没动 `src/workbench/timeline` 和 `src/workbench/preview`。
 
 - **照图答题**（`timeline-look`、`timeline-states`，中文、英文 × 明、暗，1440 × 900）：四套都过。48 镜三分钟在一屏里；第 3 段是镜 03、3.8 秒；配乐从 0 秒起，先响后停再响；第 6 镜没生成出来、为什么、先用着上一版，工具条自己说；第 3 镜还没有，空档里写着、能点「生成」；叠化占多宽就是多长。
 - **一屏里挤到最狠**：120 字的名字只截自己，时长留在看得见的那一头；窗口 1060、1024、700 宽，中英文，工具一颗不少、播放条的全屏整颗在条里，片子 21 分钟、时间多出两位字时也一样；生成页 48 镜带图片行，不拖不滚就看得见配乐；上一版拖过高度的项目原样 210。
@@ -188,7 +188,7 @@
 - **没做成要说出来**：放不进这条轨、生成不了，原因浮在时间轴底下，整条都在时间轴里，别的行一像素不动。
 - **改坏要红**：单测级 36 条、真窗口级 9 条，全部改坏变红、还原变绿，清单见「验收清单与反例」。另拿改前的构建来跑 `timeline-look`、`journey-tour-timeline`，都红。
 - **老走查**：量得到时间轴、播放条、顶栏和左栏的 32 条重跑全绿：`adoption-bridge`、`agent-selection-one-home`、`agent-timeline-ops`、`agent-timeline-receipt`、`arrange-draft-cta`、`asset-video-preview`、`audio-timeline`、`canvas-frame`、`canvas-open-fit`、`clip-drop-zoom`、`clip-gesture-ownership`、`clip-node-editing`、`director-layer-in-page`、`editing-panel-system`、`editing-real-user-pass`、`layout-timeline-panel-span`、`node-timeline-toolbar`、`nomi-entry-topbar`、`preview-control-scope`、`preview-narrow-panels`、`project-readonly-open`、`timeline-context-menu`、`timeline-drag-real-shape`、`timeline-follow-shot`、`timeline-playhead-notice`、`timeline-text-track`、`timeline-toolbar-row`、`timeline-transition-preview`、`timeline-visual-feedback`、`window-narrow-pages`、`window-narrow-shell`、`notification-local-feedback`。
-- **逐个真点**（常驻驱动，1280 × 800，12 镜，第 3 镜还没有、第 6 镜没成）：分割、删除、撤销、重做、裁边、加叠化和删叠化、吸附、缩放四样、看全片、「更多」四样、重新生成、空档的「生成」、全屏进出、拖高、收起再点开、素材库加素材、新手引导前五步，点完都从存盘或画面上读到了该有的变化。没连模型时点两处生成，都说清了缺什么。
+- **逐个真点**（常驻驱动，1280 × 800，12 镜，第 3 镜还没有、第 6 镜没成）：分割、删除、撤销、重做、裁边、加叠化和删叠化、吸附、缩放四样、看全片、「更多」四样、重新生成、空档的「生成」、全屏进出、把手拖矮、收起再点开、素材库加素材、新手引导前五步，点完都从存盘或画面上读到了该有的变化。没连模型时点两处生成，都说清了缺什么。双击把手回到贴着内容的高度，在 `timeline-states` 里量。
 
 没过、和这次无关的：`video-ops`、`clip-label-under-handle`、`design-fidelity`、`i18n-sweep`，改前改后停在同一处，原因见第一次交付那份卡的同名一节。
 
