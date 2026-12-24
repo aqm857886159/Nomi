@@ -286,7 +286,8 @@ describe('写作页：两篇文稿各是各的', () => {
     const written = await docNow()
     // 小标题、列表、表格后面编辑器会补一个空段：点最后一个 p 会落进那个空段，要点它写的字。
     if (where === '点回第一句') await page.locator(`${EDITOR} p`).first().click()
-    if (where === '在它写的最后一块里') await page.locator(EDITOR).getByText('Last.').click()
+    // 只在正文的段落和标题里找：待办的勾选框另带一行读屏文字，里面也有这几个字。
+    if (where === '在它写的最后一块里') await page.locator(`${EDITOR} :is(p, h2)`).filter({ hasText: 'Last.' }).click()
     await page.keyboard.type('?')
     const typedAfter = await docNow()
     const steps: unknown[] = []

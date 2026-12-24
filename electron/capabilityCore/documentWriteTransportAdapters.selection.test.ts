@@ -283,6 +283,23 @@ describe('where="cursor" needs a cursor the creator can see', () => {
     expect(editor.getText({ blockSeparator: "\n\n" })).toBe(`${original}\n\nnew`);
   });
 
+  it.each(entrances)("asked %s: the page fails to scroll to the new words, and the write still counts as written, once", async (entrance) => {
+    const scroll = vi.fn(() => { throw new Error("cannot scroll"); });
+    Object.assign(Element.prototype, { scrollIntoView: scroll });
+    const reported: unknown[] = [];
+    const report = (event: ErrorEvent) => { reported.push(event.error); };
+    window.addEventListener("error", report);
+    onTestFinished(() => { Reflect.deleteProperty(Element.prototype, "scrollIntoView"); window.removeEventListener("error", report); });
+    const { editor } = await openScript();
+    const write = await openEntrance(entrance);
+    expect(await write("end", "new")).toBe("applied");
+    // It did try, and failed out loud, after the answer had left.
+    await vi.waitFor(() => expect(scroll).toHaveBeenCalledOnce());
+    expect(reported).toEqual([new Error("cannot scroll")]);
+    expect(editor.getText({ blockSeparator: "\n\n" })).toBe(`${original}\n\nnew`);
+    expect(stored()).toEqual(script(`${original}\n\nnew`));
+  });
+
   it("a cursor belongs to the script it was placed in, not to the next one opened", async () => {
     const { editor, host } = await openScript();
     clickInto(editor, 3);
