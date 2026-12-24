@@ -8,8 +8,8 @@
   "ironLaws": [],
   "useCases": [],
   "fullWalkJourneys": [],
-  "status": "candidate",
-  "manualReview": "pending",
+  "status": "reviewed",
+  "manualReview": "reviewed",
   "rootCauseContract": "docs/fixes/2026-12-24-network-not-ready.root-cause.json",
   "classCheck": {
     "kind": "matrix",
@@ -18,7 +18,10 @@
   "evidence": [
     "electron/productionRun/networkNotReady.test.ts"
   ],
-  "completionCommits": [],
+  "completionCommits": [
+    "a5c00388a5e33942202f7c6267d6fa4e076c2b03",
+    "ad1df3fa4fb558adedbb229dd31af802951dc7d9"
+  ],
   "context": {
     "kind": "not-context-related"
   }
