@@ -463,69 +463,71 @@ function defineMcpWireContract(label: string, connector: McpWireConnector, signa
       })
     })
 
-    describe('付费审批在 tools/call 内的拦截时机', () => {
+    describe('付费审批在 tools/call 内的拦截时机（ACP S1 非阻塞出卡）', () => {
       const gateArgs = { leaseHandle: 'lease-1', operationId: 'operation-1', phase: 'request' }
       const gateHandlers = {
+        nomi_present_generation_plan: () => ({
+          projectId: 'project-1',
+          operationId: 'operation-1',
+          shots: ['shot-1'],
+          canvasLanding: { state: 'placed', nodes: [{ shotId: 'shot-1', nodeId: 'node-1' }], shotCount: 1 },
+          nextAction: 'await_user',
+        }),
         nomi_request_generation_gate: () => challenge,
         nomi_decide_generation_gate: () => ({ approved: true, leaseHandle: 'lease-2' }),
         nomi_start_generation: () => ({ started: true }),
       }
 
-      it('问人时还没有任何付费派发；accept + 主进程收据后才 decide → start', async () => {
+      it('立即调用 nomi_present_generation_plan 返回 operationId，不阻塞、不弹 elicitation、不直接 decide/start', async () => {
         const verify = vi.fn(async () => ({ confirmed: true, receiptId: 'receipt-1', receiptToken: 'receipt-token' }))
         const { host, calls } = fakeHost(gateHandlers, { getAuthenticatedClient: () => 'codex', verifyClientGenerationConfirmation: verify })
         const client = connect(host)
         await client.initialize({ elicitation: {} })
-        let callsWhenAsked: string[] = []
-        client.answer = () => {
-          callsWhenAsked = calls.map((call) => call.method)
-          return { action: 'accept', content: { confirm: true } }
-        }
-        const result = resultOf(await client.call('nomi_operation_gate', gateArgs))
+        const frame = await client.call('nomi_operation_gate', gateArgs)
+        const result = resultOf(frame)
         expect(result.isError).toBeFalsy()
-        expect(callsWhenAsked).toEqual(['nomi_request_generation_gate'])
-        expect(calls.map((call) => call.method)).toEqual(['nomi_request_generation_gate', 'nomi_decide_generation_gate', 'nomi_start_generation'])
-        expect(calls[2].params).toMatchObject({ receiptId: 'receipt-1', receiptToken: 'receipt-token', leaseHandle: 'lease-2' })
-        expect(verify).toHaveBeenCalledTimes(1)
-      })
-
-      it.each([
-        [{ action: 'accept', content: { confirm: false } }, 'unchecked', '未勾选确认'],
-        [{ action: 'accept', content: { confirm: 'true' } }, 'client_error', '客户端'],
-      ] as const)('未获授权 %j 时不验收据、不生成、不重问', async (answer, reason, text) => {
-        const verify = vi.fn(async () => ({ confirmed: true, receiptId: 'receipt-1' }))
-        const { host, calls } = fakeHost(gateHandlers, { getAuthenticatedClient: () => 'codex', verifyClientGenerationConfirmation: verify })
-        const client = connect(host)
-        await client.initialize({ elicitation: {} })
-        client.answer = () => answer
-        const frame = await client.call('nomi_operation_gate', gateArgs)
-        expect(outcomeOf(frame)).toMatchObject({ denied: true, reason, nextAction: 'stop' })
-        expect(resultOf(frame).content).toMatchObject([{ text: expect.stringContaining(text) }])
+        expect(calls.map((call) => call.method)).toEqual(['nomi_present_generation_plan'])
+        expect(client.serverRequests('elicitation/create')).toEqual([])
         expect(verify).not.toHaveBeenCalled()
-        expect(calls.map((call) => call.method)).toEqual(['nomi_request_generation_gate'])
+        expect(outcomeOf(frame)).toMatchObject({
+          operationId: 'operation-1',
+          projectId: 'project-1',
+          nextAction: 'await_user',
+          canvasLanding: { state: 'placed', shotCount: 1 },
+        })
       })
 
-      it('decline：只发了挑战，决不 decide / start', async () => {
-        const { host, calls } = fakeHost(gateHandlers, { getAuthenticatedClient: () => 'codex', verifyClientGenerationConfirmation: async () => ({ confirmed: true, receiptId: 'r' }) })
-        const client = connect(host)
-        await client.initialize({ elicitation: {} })
-        client.answer = () => ({ action: 'decline' })
-        const frame = await client.call('nomi_operation_gate', gateArgs)
-        expect(resultOf(frame).isError).toBe(true)
-        // C-4：用户明确拒绝是终态——不再回「请确认」（human_approval_required / confirm），Agent 该停下等新指令。
-        expect(outcomeOf(frame)).toMatchObject({ denied: true, reason: 'declined', nextAction: 'stop' })
-        expect(outcomeOf(frame)).not.toMatchObject({ errorCode: 'human_approval_required' })
-        expect(calls.map((call) => call.method)).toEqual(['nomi_request_generation_gate'])
-      })
-
-      it('客户端问不了、Nomi 也没开：不花钱，如实回「去 Nomi 确认」', async () => {
+      it('客户端无 elicitation、Nomi 未开时也立即返回待确认结果，不派发付费任务', async () => {
         const { host, calls } = fakeHost(gateHandlers, { getAuthenticatedClient: () => 'codex' })
         const client = connect(host)
         await client.initialize({})
         const frame = await client.call('nomi_operation_gate', gateArgs)
-        expect(resultOf(frame).isError).toBe(true)
-        expect(calls.map((call) => call.method)).toEqual(['nomi_request_generation_gate'])
+        expect(resultOf(frame).isError).toBeFalsy()
+        expect(calls.map((call) => call.method)).toEqual(['nomi_present_generation_plan'])
         expect(client.serverRequests('elicitation/create')).toEqual([])
+        expect(outcomeOf(frame)).toMatchObject({ operationId: 'operation-1', nextAction: 'await_user' })
+      })
+
+      it('直接生成策略由宿主代答时立即返回 observe，不泄露收据令牌', async () => {
+        const { host, calls } = fakeHost({
+          nomi_present_generation_plan: () => ({
+            projectId: 'project-1',
+            operationId: 'operation-1',
+            shots: ['shot-1'],
+            canvasLanding: { state: 'placed', nodes: [{ shotId: 'shot-1', nodeId: 'node-1' }], shotCount: 1 },
+            spendDecision: { decidedBy: 'policy:full_auto' },
+            started: { handedToCanvas: ['shot-1'] },
+            nextAction: 'observe',
+          }),
+        }, { getAuthenticatedClient: () => 'codex' })
+        const client = connect(host)
+        await client.initialize({ elicitation: {} })
+        const frame = await client.call('nomi_operation_gate', gateArgs)
+        expect(resultOf(frame).isError).toBeFalsy()
+        expect(calls.map((call) => call.method)).toEqual(['nomi_present_generation_plan'])
+        expect(client.serverRequests('elicitation/create')).toEqual([])
+        expect(outcomeOf(frame)).toMatchObject({ operationId: 'operation-1', nextAction: 'observe', spendDecision: { decidedBy: 'policy:full_auto' } })
+        expect(JSON.stringify(frame)).not.toMatch(/receiptToken|challengeToken/)
       })
     })
 

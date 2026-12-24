@@ -43,7 +43,7 @@ import type { CanvasReadExecutionRuntime } from './canvasReadExecutionRuntime'
 import {
   createRunOwnedGenerationGateAuthority,
 } from './runOwnedGenerationGateAuthority'
-import { installResidentGenerationAdapter } from './residentGenerationAdapterFactory'
+import { installResidentGenerationAdapter, residentRunFacts } from './residentGenerationAdapterFactory'
 import {
   hasGenerationOperationProviderReadiness,
   type GenerationOperationProviderShape,
@@ -504,6 +504,9 @@ export async function startCapabilityCore(
       projectRevisionResolver,
       // 同 mcpStdioServer：档位来自设置里持久化的那一份，宿主只负责递，不自己编。
       approvalPolicy: readAgentApprovalPolicy,
+      draftLanding: canvasLanding.draftLandingOutcome,
+      handOverToCanvas: canvasHandOver,
+      markPolicyDecisionFailed: residentRunFacts(generationService).markPolicyDecisionFailed,
       proposalReceiptFor: authorities.proposalReceiptFor,
       openCredentialsInNomi: authorities.openCredentialsInNomi ?? (async ({ sessionId }: { sessionId: string; vendorName: string }) => {
         if (mainWindowPhase() !== 'open') throw new Error('Nomi window unavailable')

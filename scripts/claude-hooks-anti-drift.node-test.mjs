@@ -39,14 +39,54 @@ function runCompletionHook(transcriptLines) {
   return result.stdout.trim() ? JSON.parse(result.stdout) : null
 }
 
-function runModelDocHook(filePath) {
+function runModelDocHook(filePath, extra = {}, env = {}) {
   const result = spawnSync('bash', [modelDocHook], {
-    input: JSON.stringify({ tool_input: { file_path: filePath } }),
+    input: JSON.stringify({ tool_input: { file_path: filePath }, ...extra }),
+    env: { ...process.env, ...env },
     encoding: 'utf8',
   })
   assert.equal(result.status, 0, result.stderr)
   return result.stdout.trim() ? JSON.parse(result.stdout) : null
 }
+
+test('model-doc-check.sh：按 session_id + 文件去重，不重复提示', () => {
+  const project = makeTempDir('nomi-model-doc-dedupe-')
+  const first = runModelDocHook('/repo/electron/shared/modelArchetypes/flux3.ts', { session_id: 's1' }, { CLAUDE_PROJECT_DIR: project })
+  assert.match(first?.hookSpecificOutput?.additionalContext ?? '', /R5\.1/)
+  const second = runModelDocHook('/repo/electron/shared/modelArchetypes/flux3.ts', { session_id: 's1' }, { CLAUDE_PROJECT_DIR: project })
+  assert.equal(second, null)
+  const otherFile = runModelDocHook('/repo/electron/shared/modelArchetypes/kling.ts', { session_id: 's1' }, { CLAUDE_PROJECT_DIR: project })
+  assert.match(otherFile?.hookSpecificOutput?.additionalContext ?? '', /R5\.1/)
+})
+
+test('stack-currency-check.sh：引用 R5.1 / R5.4 而非 R3，并按 session_id + 目标去重', () => {
+  const hook = path.join(repoRoot, 'scripts/claude-hooks/stack-currency-check.sh')
+  const project = makeTempDir('nomi-stack-dedupe-')
+  const call = (fp, sid = 's1') => {
+    const r = spawnSync('bash', [hook], {
+      input: JSON.stringify({ session_id: sid, tool_input: { file_path: fp } }),
+      env: { ...process.env, CLAUDE_PROJECT_DIR: project },
+      encoding: 'utf8',
+    })
+    assert.equal(r.status, 0, r.stderr)
+    return r.stdout.trim() ? JSON.parse(r.stdout) : null
+  }
+  const first = call('/repo/package.json')
+  const ctx = first?.hookSpecificOutput?.additionalContext ?? ''
+  assert.match(ctx, /R5\.1 \/ R5\.4/)
+  assert.doesNotMatch(ctx, /（R3）/)
+  assert.equal(call('/repo/package.json'), null)
+})
+
+test('daily-radar.sh：worker subagent（agent_id / agent_type / CLAUDE_SUBAGENT）静默跳过', () => {
+  const hook = path.join(repoRoot, 'scripts/claude-hooks/daily-radar.sh')
+  const r1 = spawnSync('bash', [hook], { input: JSON.stringify({ agent_id: 'a1' }), encoding: 'utf8' })
+  assert.equal(r1.status, 0)
+  assert.equal(r1.stdout, '')
+  const r2 = spawnSync('bash', [hook], { input: '{}', env: { ...process.env, CLAUDE_SUBAGENT: '1' }, encoding: 'utf8' })
+  assert.equal(r2.status, 0)
+  assert.equal(r2.stdout, '')
+})
 
 test('completion-check.sh：改了 .tsx 界面时，仅写「单测覆盖 / E2E 覆盖」不能豁免截图眼见；Read 截图后放行', () => {
   const editTsx = { role: 'assistant', content: [{ type: 'tool_use', name: 'Edit', input: { file_path: 'src/ui/Card.tsx' } }] }

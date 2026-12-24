@@ -62,6 +62,7 @@ jobs:
       fail_closed: ${{ steps.profile.outputs.fail_closed }}
       reason: ${{ steps.profile.outputs.reason }}
       changed_count: ${{ steps.profile.outputs.changed_count }}
+      orphan_shards: ${{ steps.orphan.outputs.shards }}
       hygiene_artifact: ${{ steps.hygiene.outputs.artifact-id }}
     steps:
       # An empty runner cannot import repository code yet. The workflow test
@@ -137,6 +138,9 @@ jobs:
           NOMI_BASE_SHA: ${{ steps.batch.outputs.base_sha || env.NOMI_BASE_SHA }}
           NOMI_VALIDATION_MODE: ${{ steps.batch.outputs.mode || inputs.validation_mode || '' }}
         run: node scripts/select-quality-gate-profile.mjs
+      - name: Count design lab orphan shards
+        id: orphan
+        run: node --input-type=module -e "import { orphanShards } from './tests/ux/design-lab/labBudget.mjs'; console.log('shards=' + JSON.stringify(orphanShards()))" >> "$GITHUB_OUTPUT"
       # 只传本次检出的审计输入。审计仍在所有上游结束后执行，分类失败也要能取到输入。
       - name: Share annotation audit inputs
         id: hygiene
@@ -676,8 +680,8 @@ jobs:
   # 红了把 test-results（每格 -actual/-expected/-diff）与本机身份 runner.json 打包上传，
   # 本地 `pnpm run design-lab:accept -- --run <运行号>` 取回；工作流本身不写仓库。
   #
-  # visual 与 orphan 拆成两个并行 macos-26 job，避免同机串行超时及 #2228 端口残留级联。
-  # 保留原 visual 检查名，合并收据同时要求两个 job 成功。
+  # 像素比对离不开这台固定的 Mac。短末行（orphan）量的是「根上的换行规则有没有被盖掉」，
+  # 换字体不改变结论，所以在 Linux 上按格分片跑，不占 Mac 名额；两边都阻断。
   design-lab-macos:
     name: Design Lab (macOS) visual
     needs: scope
@@ -716,12 +720,17 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
-  design-lab-orphan-macos:
-    name: Design Lab (macOS) orphan
+  design-lab-orphan:
+    name: Design Lab (Linux) orphan
     needs: scope
     if: (github.event_name != 'pull_request' || github.event.pull_request.draft != true) && needs.scope.outputs.visual == 'true'
-    runs-on: macos-26
+    runs-on: ubuntu-24.04
     timeout-minutes: 40
+    # 片数由 labBudget.mjs 的 orphanShards() 按登记的格数算：格子加多了自己多开一片，不用回来改数字。
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.scope.outputs.orphan_shards) }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -740,13 +749,16 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Install Chromium
         run: bash scripts/ci-install-chromium.sh
+      # 界面首选 Inter、中文走系统黑体；Linux 机器上两样都没有，不装就量成别的字宽。
+      - name: Install fonts
+        run: sudo apt-get install -y --no-install-recommends fonts-inter fonts-noto-cjk
       - name: Design lab orphan lines
         id: orphan
-        run: pnpm run check:design-lab --lane orphan
+        run: pnpm run check:design-lab --lane orphan --shard ${{ matrix.shard }}/${{ strategy.job-total }}
 
   quality:
     name: Quality Gate
-    needs: [scope, contracts, contracts-hooks, unit, core-smoke, desktop-linux, canvas-acceptance, canvas-performance, mac-package, design-lab-macos, design-lab-orphan-macos]
+    needs: [scope, contracts, contracts-hooks, unit, core-smoke, desktop-linux, canvas-acceptance, canvas-performance, mac-package, design-lab-macos, design-lab-orphan]
     if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.draft != true) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -811,5 +823,5 @@ jobs:
           fi
           if [ "${{ needs.scope.outputs.visual }}" = "true" ]; then
             test "${{ needs['design-lab-macos'].result }}" = "success"
-            test "${{ needs['design-lab-orphan-macos'].result }}" = "success"
+            test "${{ needs['design-lab-orphan'].result }}" = "success"
           fi

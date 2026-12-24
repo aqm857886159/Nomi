@@ -210,8 +210,16 @@ describe("全部去掉", () => {
     expect(run.offers()).toEqual([["s1", "removed"], ["s2", "undecided"]]);
   });
 
-  it("别的宿主（画布批量卡那一份同意 / 外部宿主）去掉了就是收回，照旧自己关", () => {
+  it("MCP 宿主（claude-code）与内置 Agent 同属付费卡：全部去掉时同样留着以便恢复", () => {
     const run = ledger({ host: "claude-code" });
+    run.remove("s1");
+    run.remove("s2");
+    expect(presentationIsOpen(run.read().generationPlan)).toBe(true);
+    expect(currentPresentation(run.read().generationPlan)?.closed).toBeUndefined();
+  });
+
+  it("非付费卡宿主（画布直点 canvas）去掉了就是收回，照旧自己关", () => {
+    const run = ledger({ host: "canvas" });
     run.remove("s1");
     run.remove("s2");
     expect(currentPresentation(run.read().generationPlan)?.closed?.by).toBe("resolved");

@@ -30,17 +30,15 @@
 set +e
 
 INPUT="$(cat)"
-
-# 原始命令只用于两种 fail-closed 判断（读不懂时不许放行），不用于归因。
-_raw_cmd="$(printf '%s' "$INPUT" | python3 -c '
-import sys,json
-try: print(json.load(sys.stdin).get("tool_input",{}).get("command",""))
-except: print("")
-' 2>/dev/null)"
+# 纯 bash 快速跳过：仅当不含 git / pkill / killall 且不含引号或转义拆分字符（'、\"、\\、\u）时才跳过，防止 com''mit / g''it 绕过。
+case "$INPUT" in
+  *git*|*pkill*|*killall*|*\\u*|*"'"*|*'\"'*|*'\\'*|*core.hooksPath*|*--no-verify*|*HUSKY*|*SKIP_SIMPLE_GIT_HOOKS*|*LEFTHOOK*) ;;
+  *) exit 0 ;;
+esac
 
 # 绕过写法的字面痕迹。只在「读不懂命令」时用它兜底拦人。
 _smells() {
-  printf '%s' "$_raw_cmd" | grep -qE 'core\.hooksPath|--no-verify|HUSKY=|SKIP_SIMPLE_GIT_HOOKS|LEFTHOOK=|commit-tree'
+  printf '%s' "${_raw_cmd:-$INPUT}" | grep -qE 'core\.hooksPath|--no-verify|HUSKY=|SKIP_SIMPLE_GIT_HOOKS|LEFTHOOK=|commit-tree'
 }
 
 block() {
@@ -70,9 +68,10 @@ fi
 # shellcheck source=/dev/null
 . "$ANALYSIS_LIB"
 
-PARSED="$(printf '%s' "$INPUT" | analyse_bash_command)"
+PARSED="$(printf '%s' "$INPUT" | analyse_bash_command --with-cmd)"
 STATUS="$(printf '%s\n' "$PARSED" | sed -n '1p')"
-CALLS="$(printf '%s\n' "$PARSED" | sed -n '3,$p')"
+_raw_cmd="$(printf '%s\n' "$PARSED" | sed -n '3p')"
+CALLS="$(printf '%s\n' "$PARSED" | sed -n '4,$p')"
 
 # 词法失败（引号不配对等）= 读不懂。同样 fail-closed。
 if [ "$STATUS" != "ok" ]; then

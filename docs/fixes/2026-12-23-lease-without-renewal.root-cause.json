@@ -1,0 +1,222 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-23-lease-without-renewal",
+  "problem_type": "跨 await 持有租约锁却没有人续租，事后校验把正常的慢请求判成丢锁",
+  "symptom": "同步出图 / 配音 / 脚本视频超过 30 秒，结果回来却落不到节点，卡上给重试，点了会再花一次钱（v0.25.1 起；v0.25.0 45 秒正常）",
+  "direct_cause": "提交全程拿 Run 锁，租期 30 秒无人续；387049fb7d 在收到结果后加了锁归属校验，超过租期一律抛丢锁，且跳过按结局落盘",
+  "class_root": "续租是调用方各自手写的可选动作，不是持锁执行本身的一部分",
+  "affected_population": [
+    "0.25.1 上走同步接口或自定义调用脚本、单次超过 30 秒的生成",
+    "这些版本里停在 submitting 的老任务"
+  ],
+  "scope_paths": [
+    "electron/productionRun/productionRunLock.ts",
+    "electron/productionRun/productionRunRuntimeEnvelope.ts",
+    "electron/productionRun/productionGenerationSubmission.ts",
+    "electron/productionRun/submissionIntent.ts",
+    "electron/productionRun/submissionOutbox.ts"
+  ],
+  "entry_points": [
+    "画布节点生成（单镜与整组）",
+    "信封生命周期锁",
+    "提交意图的结果记录"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "不变量是本仓库自有的磁盘租约锁格式与花钱账的落盘顺序；proper-lockfile 不接入的理由已登记在 self-written.json",
+  "invariants": [
+    "经 withLock 持锁执行期间租约一直被续",
+    "被别人接走或过期的旧租约仍然不能写账",
+    "请求发出后丢锁的结局只有取回成功或结果未知"
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/productionRun/productionRunLock.ts",
+    "tests": [
+      "electron/productionRun/productionRunLockRenewal.test.ts",
+      "electron/productionRun/productionGenerationSubmissionLock.test.ts"
+    ]
+  },
+  "detected_by": "user",
+  "recurrence_check_on": "2027-01-20",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionRunLock.ts",
+      "symbol": "createProductionRunLock"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/approvalReceiptRuntime.ts",
+      "symbol": "createProductionRunLock"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/hostConfigWrite.ts",
+      "symbol": "createProductionRunLock"
+    },
+    {
+      "kind": "write",
+      "path": "electron/integrationCertification/operationLedger.ts",
+      "symbol": "createProductionRunLock"
+    },
+    {
+      "kind": "write",
+      "path": "electron/integrationCertification/promotionJournal.ts",
+      "symbol": "createProductionRunLock"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/productionGenerationSubmission.ts",
+      "symbol": "createProductionRunLock"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/productionRunRepository.ts",
+      "symbol": "createProductionRunLock"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/productionRunRuntimeEnvelope.ts",
+      "symbol": "createProductionRunLock"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/submissionIntent.ts",
+      "symbol": "createProductionRunLock"
+    },
+    {
+      "kind": "write",
+      "path": "electron/providerAdapter/store.ts",
+      "symbol": "createProductionRunLock"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/submissionOutbox.ts",
+      "symbol": "assertOwned"
+    }
+  ],
+  "door_reduction": {
+    "before": 11,
+    "after": 11,
+    "why_not": "各门保护的是不同的文件（Run、账本、收据、宿主配置、适配器目录），都要各自建锁；本次收掉的是门里重复的手写心跳，不是门本身"
+  },
+  "generality_proof": "跨 await 的持有都改为经 withLock 执行，续租随持有发生；其余调用方是同步临界区，在一个事件循环拍内放锁，不可能超过租期",
+  "shared_boundaries": [
+    {
+      "path": "electron/productionRun/productionRunLock.ts",
+      "symbol": "createProductionRunLock",
+      "responsibility": "它给出的 withLock 在持锁执行期间续租，结束时放锁"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/productionRun/productionGenerationSubmission.ts",
+      "entry_point": "start",
+      "disposition": "enforced",
+      "evidence": "全程在 withLock 回调里"
+    },
+    {
+      "path": "electron/productionRun/productionRunRuntimeEnvelope.ts",
+      "entry_point": "withLifecycle",
+      "disposition": "enforced",
+      "evidence": "手写心跳已删，改走 withLock"
+    },
+    {
+      "path": "electron/productionRun/submissionIntent.ts",
+      "entry_point": "recordResult",
+      "disposition": "enforced",
+      "evidence": "原来手工持锁跨 await，改走 withLock"
+    },
+    {
+      "path": "electron/productionRun/submissionOutbox.ts",
+      "entry_point": "submitOnce",
+      "disposition": "enforced",
+      "evidence": "锁由提交方的 withLock 续；补发前再核一次归属"
+    },
+    {
+      "path": "electron/productionRun/productionRunRepository.ts",
+      "entry_point": "createProductionRunRepository",
+      "disposition": "not-affected",
+      "evidence": "同步临界区"
+    },
+    {
+      "path": "electron/integrationCertification/operationLedger.ts",
+      "entry_point": "createProductionRunLock",
+      "disposition": "not-affected",
+      "evidence": "同步临界区"
+    },
+    {
+      "path": "electron/integrationCertification/promotionJournal.ts",
+      "entry_point": "createProductionRunLock",
+      "disposition": "not-affected",
+      "evidence": "同步临界区"
+    },
+    {
+      "path": "electron/capabilityCore/approvalReceiptRuntime.ts",
+      "entry_point": "createProductionRunLock",
+      "disposition": "not-affected",
+      "evidence": "同步临界区"
+    },
+    {
+      "path": "electron/capabilityCore/hostConfigWrite.ts",
+      "entry_point": "createProductionRunLock",
+      "disposition": "not-affected",
+      "evidence": "同步写栅栏内自己续租，不跨 await"
+    },
+    {
+      "path": "electron/providerAdapter/store.ts",
+      "entry_point": "createProductionRunLock",
+      "disposition": "not-affected",
+      "evidence": "同步临界区"
+    }
+  ],
+  "recurrence_of": "2026-12-12-atomic-batch-ledgers-and-outbox-recovery",
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "任何单次超过租期的上游请求都会触发",
+    "same_class_scan": [
+      "git grep -nE \"\\.withLock\\(|createProductionRunLock\\(\" -- electron",
+      "node scripts/door-map.mjs createProductionRunLock"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/productionRun/productionRunLock.ts",
+    "invariant": "持锁执行与续租是同一个函数",
+    "failure_mode": "续不上或被接走时归属校验照旧失败，旧持有者写不进账",
+    "exception_policy": "none",
+    "strategy": "续租收进 withLock 这一个共用内核，删掉信封里手写的那份心跳；不加长租期",
+    "artifacts": [
+      "electron/productionRun/productionRunLock.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/productionRun/productionRunLockRenewal.test.ts",
+    "electron/productionRun/productionGenerationSubmissionLock.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/productionRun/productionRunLockRenewal.test.ts",
+    "electron/productionRun/productionGenerationSubmissionLock.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/productionRun/productionRunRuntimeEnvelope.ts"
+    ],
+    "rationale": "删掉 withLifecycle 手写心跳与 lost 标记"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "租约锁是自有实现，无第三方依赖决定这条不变量",
+    "exit_criteria": []
+  },
+  "migration": "磁盘格式不变；老任务停在 submitting 的由打开项目时的恢复路处理，有收据的取回，没收据的记结果未知",
+  "residual_risks": [
+    "acquire / release 仍是公开接口，新写的调用方仍可能手工持锁跨 await",
+    "合盖睡超过租期且另一进程接走时，这一次只能报结果未知"
+  ],
+  "context": {
+    "kind": "not-context-related"
+  }
+}
