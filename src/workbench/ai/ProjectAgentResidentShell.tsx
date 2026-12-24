@@ -62,7 +62,7 @@ import { useHasTextModel } from '../library/useHasTextModel'
 import { NoTextModelRecoveryCard } from './NoTextModelRecoveryCard'
 import { useAcpHostSession } from './acp/useAcpHostSession'
 import { useAcpPanelParity } from './acp/useAcpPanelParity'
-import { AcpHostHeaderSlot, AcpHostPermissionSlot, AcpHostStatusBanner } from './v4/AgentPanelV4HostSwitcher'
+import { AcpHostEmptyState, AcpHostHeaderSlot, AcpHostPermissionSlot, AcpHostStatusBanner } from './v4/AgentPanelV4HostSwitcher'
 
 /**
  * 面板尺寸只有真实 DOM 知道。v4 的积木按面板高度 derive composer 上限，所以必须量。
@@ -492,13 +492,10 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
     () => selectedChatModelIcon(data.selectedModel, data.modelLabel),
     [data.selectedModel, data.modelLabel],
   )
-  const externalBanner = isExternalHost && (acpHost.hostState === 'connecting' || acpHost.hostState === 'disconnected' || acpHost.hostState === 'error' || acpParity.errorText)
-    ? <AcpHostStatusBanner acpHost={acpHost} errorText={acpParity.errorText} />
-    : null
   const inlineAlert = referenceError || (!isExternalHost ? acpParity.errorText : '')
-  const panelErrorBanner = inlineAlert || externalBanner || panelFailure ? (
+  const panelErrorBanner = inlineAlert || acpParity.showBanner || panelFailure ? (
     <div className="flex flex-col gap-1.5">
-      {externalBanner}
+      {acpParity.showBanner ? <AcpHostStatusBanner acpHost={acpHost} errorText={acpParity.errorText} onRestoreDraft={(text) => { setDraft(text); requestResidentComposerFocus() }} /> : null}
       {inlineAlert ? (
         <div role="alert" data-acp-error={!isExternalHost && acpParity.errorText ? 'true' : undefined} className="rounded-nomi-sm border border-nomi-danger-edge bg-nomi-danger-soft px-3 py-1.5 text-caption text-nomi-danger-ink">
           {inlineAlert}
@@ -591,8 +588,8 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
           await data.loadOlder!()
           return laneClient.projection().history?.before
         } : undefined}
-        flowTail={hasTextModel === false && flow.length > 0 ? <>{shotVerifyFeedback}<NoTextModelRecoveryCard /></> : shotVerifyFeedback}
-        {...(hasTextModel === false ? { emptyOverride: <NoTextModelRecoveryCard /> } : {})}
+        flowTail={!isExternalHost && hasTextModel === false && flow.length > 0 ? <>{shotVerifyFeedback}<NoTextModelRecoveryCard /></> : shotVerifyFeedback}
+        {...(isExternalHost ? { emptyOverride: <AcpHostEmptyState /> } : hasTextModel === false ? { emptyOverride: <NoTextModelRecoveryCard /> } : {})}
         surface={surface}
         onStarter={startFromStarter}
         slot={activeSlot}
@@ -607,7 +604,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
           : { status: dockStatus, face: dockFaceStatus, pendingCount: dockPendingCount }}
         hostSwitcher={(nomiFace) => <AcpHostHeaderSlot acpHost={acpHost} nomiHeaderFace={nomiFace} />}
         permissionCard={<AcpHostPermissionSlot acpHost={acpHost} />}
-        onHistory={() => setThreadsOpen((value) => !value)}
+        onHistory={isExternalHost ? undefined : () => setThreadsOpen((value) => !value)}
         onCollapse={() => setCollapsed(true)}
         flowHandlers={{
           // 把写剪贴板的**结果**交回去：组件那颗 ✓ 只在真的写进去之后才打。
@@ -639,34 +636,31 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
         queueHandlers={queueHandlers}
         composer={{
           admitting,
-          mode: (isExternalHost ? acpHost.running : data.running) ? 'running' : (!isExternalHost && liveChips.length) ? 'reference' : 'idle',
+          mode: data.running ? 'running' : liveChips.length ? 'reference' : 'idle',
           permission: actions.permission,
-          chips: isExternalHost ? [] : liveChips.filter(chip => !mentions.hiddenAttachmentIds.has(chip.id)),
-          focusTag: isExternalHost ? undefined : focusTag,
+          chips: liveChips.filter(chip => !mentions.hiddenAttachmentIds.has(chip.id)),
+          focusTag,
           draft: draftOwner,
           onEditorReady: mentions.onReady,
-          mentionReferences: isExternalHost ? undefined : mentions.references,
-          mentionSearch: isExternalHost ? undefined : mentions.mentionSearch,
-          onMentionSelect: isExternalHost ? undefined : mentions.onMentionSelect,
+          mentionReferences: mentions.references,
+          mentionSearch: mentions.mentionSearch,
+          onMentionSelect: mentions.onMentionSelect,
           onSubmit: submit,
-          onStop: isExternalHost ? () => { void acpHost.cancelTurn() } : actions.stop,
-          externalHost: isExternalHost,
-          onAddFile: isExternalHost ? undefined : () => attachmentApi.inputRef.current?.click(),
-          onAddReference: isExternalHost ? undefined : pickReferenceOnCanvas,
+          onStop: actions.stop,
+          onAddFile: () => attachmentApi.inputRef.current?.click(),
+          onAddReference: pickReferenceOnCanvas,
           modelLabel: hasTextModel === false && !data.selectedModel
             ? t('onboardingProviders.entries.modelChipEmpty')
             : data.modelLabel,
           modelIcon: hasTextModel === false && !data.selectedModel ? undefined : activeModelIcon,
           thinking: data.thinking,
           skillSelected: Boolean(activeSkill || actions.selectedLibraryPrompt),
-          // 上面那张卡是在**问**用户（不是在求批准）时，composer 降一档（2026-09-21 拍板）。
-          // 降的是注意力不是能力：淡下去、占位改口，仍然能用——用户本来就可以不理那个问题、
-          // 先说别的。判据只有一个（槽的 kind），和卡自己画不画那一行自由输入同源。
           awaitingAnswer: activeSlot?.kind === 'question',
-          openPopover: isExternalHost ? null : popover,
-          onTogglePopover: isExternalHost ? undefined : slashMenu.togglePopover,
-          onPopoverKeyDown: isExternalHost ? undefined : slashMenu.handleComposerKeyDown,
+          openPopover: popover,
+          onTogglePopover: slashMenu.togglePopover,
+          onPopoverKeyDown: slashMenu.handleComposerKeyDown,
           ...(composerPopover ? { popover: composerPopover } : {}),
+          ...acpParity.composerOverrides,
         }}
       />
       <DesignModal
@@ -680,7 +674,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
       >
         {systemPromptOpen ? <SystemPromptSection /> : null}
       </DesignModal>
-      {threadsOpen ? (
+      {threadsOpen && !isExternalHost ? (
         <ResidentThreadMenu
           lanes={data.snapshot.lanes}
           activeLane={data.snapshot.active.lane}

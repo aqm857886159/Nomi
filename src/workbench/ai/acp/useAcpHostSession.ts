@@ -1,9 +1,11 @@
 import React from 'react'
 import type { AcpHostState } from '../../../../electron/agentHost/acpHost'
 import type { AskUserReply } from '../../../../electron/shared/agentCapabilities/askUser'
+import type { ToolCall } from '../../../../electron/shared/agentLane/laneContracts'
 import type {
   AcpDiscoveredAgent,
   AcpHostBridge,
+  AcpHostErrorCode,
   AcpHostEvent,
   AcpHostId,
   AcpPermissionPromptPayload,
@@ -20,10 +22,32 @@ export function resolveAcpHostBridge(
   return host?.nomiDesktop?.acpHost
 }
 
-const PRE_SWITCH_ERRORS = new Set(['not-installed', 'invalid-request'])
+const PRE_SWITCH_ERRORS = new Set<AcpHostErrorCode>(['not-installed', 'invalid-request'])
+const SESSION_KEY_PREFIX = 'nomi:acp-codex-session:v1:'
 
 function isTerminalState(state: AcpHostState): boolean {
   return state === 'disconnected' || state === 'error' || state === 'closed'
+}
+
+function readSavedSessionId(projectId?: string | null): string | undefined {
+  if (!projectId) return undefined
+  try {
+    const value = globalThis.localStorage?.getItem(`${SESSION_KEY_PREFIX}${projectId}`)
+    return value?.trim() || undefined
+  } catch {
+    return undefined
+  }
+}
+
+function writeSavedSessionId(projectId: string | null | undefined, sessionId: string | null): void {
+  if (!projectId) return
+  try {
+    const key = `${SESSION_KEY_PREFIX}${projectId}`
+    if (sessionId?.trim()) globalThis.localStorage?.setItem(key, sessionId.trim())
+    else globalThis.localStorage?.removeItem(key)
+  } catch {
+    /* ignore storage unavailability */
+  }
 }
 
 export type AcpHostSessionState = Readonly<{
@@ -32,20 +56,27 @@ export type AcpHostSessionState = Readonly<{
   activeHostName: string
   hostState: AcpHostState
   flow: readonly V4FlowItem[]
+  callsById: Readonly<Record<string, ToolCall>>
   running: boolean
+  codexRunning: boolean
+  codexNeedsApproval: boolean
   changeIdsByCallId: Readonly<Record<string, string>>
   agents: readonly AcpDiscoveredAgent[]
   pendingPermission: AcpPermissionPromptPayload | null
   pendingQuestion: AcpQuestionPromptPayload | null
   error: string | null
+  errorCode: AcpHostErrorCode | null
+  unfinishedPrompt: string | null
   selectHost: (hostId: AcpHostId) => Promise<void>
   reconnect: () => Promise<void>
+  signIn: () => Promise<void>
   sendPrompt: (text: string) => Promise<void>
   cancelTurn: () => Promise<void>
   respondPermission: (requestId: string, optionId: string | null) => Promise<void>
   respondQuestion: (requestId: string, reply: AskUserReply | null) => Promise<void>
   markToolUndone: (toolCallId: string) => void
   clearError: () => void
+  consumeUnfinishedPrompt: () => string | null
 }>
 
 export function useAcpHostSession(
@@ -62,17 +93,41 @@ export function useAcpHostSession(
   const [pendingPermission, setPendingPermission] = React.useState<AcpPermissionPromptPayload | null>(null)
   const [pendingQuestion, setPendingQuestion] = React.useState<AcpQuestionPromptPayload | null>(null)
   const [error, setError] = React.useState<string | null>(null)
+  const [errorCode, setErrorCode] = React.useState<AcpHostErrorCode | null>(null)
+  const [unfinishedPrompt, setUnfinishedPrompt] = React.useState<string | null>(null)
 
   const activeHostIdRef = React.useRef<AcpHostId>('nomi')
   const hostStateRef = React.useRef<AcpHostState>('ready')
-  const pendingHostIdRef = React.useRef<AcpHostId | null>(null)
+  const runningRef = React.useRef(false)
+  const sessionIdRef = React.useRef<string | null>(null)
+  const lastPromptRef = React.useRef<string | null>(null)
   const labelRef = React.useRef(thinkingLabel)
   const projectIdRef = React.useRef(projectId)
+  const prevProjectIdRef = React.useRef(projectId)
 
   activeHostIdRef.current = activeHostId
   hostStateRef.current = hostState
+  runningRef.current = running
   labelRef.current = thinkingLabel
   projectIdRef.current = projectId
+
+  React.useEffect(() => {
+    if (prevProjectIdRef.current === projectId) return
+    prevProjectIdRef.current = projectId
+    sessionIdRef.current = null
+    lastPromptRef.current = null
+    activeHostIdRef.current = 'nomi'
+    setActiveHostId('nomi')
+    setHostState('ready')
+    setStream(EMPTY_ACP_STREAM)
+    setRunning(false)
+    setPendingPermission(null)
+    setPendingQuestion(null)
+    setError(null)
+    setErrorCode(null)
+    setUnfinishedPrompt(null)
+    void bridge?.close?.()
+  }, [bridge, projectId])
 
   React.useEffect(() => {
     if (!bridge) return
@@ -92,18 +147,35 @@ export function useAcpHostSession(
         setPendingQuestion((cur) => (cur?.requestId === event.requestId ? null : cur))
         return
       }
-      const expected = pendingHostIdRef.current ?? activeHostIdRef.current
       const agentId = event.kind === 'permission-request' || event.kind === 'question-request'
         ? event.prompt.agentId
         : event.agentId
-      if (agentId !== expected) return
+      // Keep updating Codex state in the background even while viewing Nomi.
+      if (agentId !== 'codex') return
+
       if (event.kind === 'state') {
         setHostState(event.state)
-        setError(event.error ?? null)
+        if (event.sessionId) {
+          sessionIdRef.current = event.sessionId
+          writeSavedSessionId(projectIdRef.current, event.sessionId)
+        }
+        if (event.error) {
+          setError(event.error)
+          setErrorCode(event.errorCode ?? (event.sessionId ? 'stopped-mid-step' : 'start-failed'))
+        } else if (event.state === 'ready') {
+          setError(null)
+          setErrorCode(null)
+        } else if (isTerminalState(event.state)) {
+          setErrorCode(event.errorCode ?? (runningRef.current || sessionIdRef.current ? 'stopped-mid-step' : 'start-failed'))
+        }
         if (isTerminalState(event.state)) {
+          if (runningRef.current && lastPromptRef.current) {
+            setUnfinishedPrompt(lastPromptRef.current)
+          }
+          runningRef.current = false
           setRunning(false)
           setPendingQuestion(null)
-          setStream((cur) => reduceAcpStream(cur, event, labelRef.current))
+          setStream((cur) => reduceAcpStream(cur, { ...event, error: undefined }, labelRef.current))
         }
       } else if (event.kind === 'permission-request') {
         setPendingPermission(event.prompt)
@@ -120,85 +192,120 @@ export function useAcpHostSession(
     }
   }, [bridge])
 
-  const resetStream = (nextHostId: AcpHostId) => {
-    if (nextHostId !== activeHostIdRef.current) {
-      setStream(EMPTY_ACP_STREAM)
-      setRunning(false)
-    }
-  }
+  React.useEffect(() => () => {
+    void bridge?.close?.()
+  }, [bridge])
 
   const selectHost = React.useCallback(async (hostId: AcpHostId) => {
     if (!bridge) {
-      resetStream(hostId)
       activeHostIdRef.current = hostId
-      pendingHostIdRef.current = null
       setActiveHostId(hostId)
       return
     }
+    if (hostId === 'nomi') {
+      // Switching to Nomi changes view only; keep Codex running and its stream intact.
+      activeHostIdRef.current = 'nomi'
+      setActiveHostId('nomi')
+      void bridge.startOrSwitch('nomi', undefined, projectIdRef.current ?? undefined)
+      return
+    }
     const prevState = hostStateRef.current
+    const savedSessionId = sessionIdRef.current ?? readSavedSessionId(projectIdRef.current)
+    const shouldReplay = !sessionIdRef.current && Boolean(savedSessionId)
     setError(null)
-    setPendingPermission(null)
-    setPendingQuestion(null)
-    pendingHostIdRef.current = hostId
+    setErrorCode(null)
     setHostState('connecting')
 
-    const result = await bridge.startOrSwitch(hostId, undefined, projectIdRef.current ?? undefined)
-    if (pendingHostIdRef.current === hostId) {
-      pendingHostIdRef.current = null
-    }
+    const result = await bridge.startOrSwitch('codex', undefined, projectIdRef.current ?? undefined, savedSessionId)
 
     if (result.ok) {
-      resetStream(result.activeHostId)
+      if (result.activeHostId === 'codex') {
+        sessionIdRef.current = result.sessionId
+        writeSavedSessionId(projectIdRef.current, result.sessionId)
+        if (!shouldReplay && !result.resumed) {
+          setStream(EMPTY_ACP_STREAM)
+          setRunning(false)
+        }
+      }
       activeHostIdRef.current = result.activeHostId
       setActiveHostId(result.activeHostId)
       setHostState(result.state)
     } else {
-      setHostState(PRE_SWITCH_ERRORS.has(result.code) ? prevState : 'error')
       setError(result.message)
+      setErrorCode(result.code)
+      if (result.code === 'not-signed-in') {
+        activeHostIdRef.current = 'codex'
+        setActiveHostId('codex')
+        setHostState('ready')
+      } else {
+        setHostState(PRE_SWITCH_ERRORS.has(result.code) ? prevState : 'error')
+      }
     }
   }, [bridge])
 
   const reconnect = React.useCallback(async () => {
-    if (activeHostId !== 'nomi') {
-      await selectHost(activeHostId)
+    if (activeHostIdRef.current !== 'nomi') {
+      await selectHost(activeHostIdRef.current)
     }
-  }, [activeHostId, selectHost])
+  }, [selectHost])
+
+  const signIn = React.useCallback(async () => {
+    if (!bridge?.authenticate) return
+    setError(null)
+    setErrorCode(null)
+    setHostState('connecting')
+    const result = await bridge.authenticate(projectIdRef.current ?? undefined)
+    if (result.ok && result.activeHostId === 'codex') {
+      sessionIdRef.current = result.sessionId
+      writeSavedSessionId(projectIdRef.current, result.sessionId)
+      activeHostIdRef.current = 'codex'
+      setActiveHostId('codex')
+      setHostState(result.state)
+    } else if (!result.ok) {
+      setError(result.message)
+      setErrorCode(result.code)
+      setHostState(result.code === 'not-signed-in' ? 'ready' : 'error')
+    }
+  }, [bridge])
 
   const sendPrompt = React.useCallback(async (text: string) => {
-    if (!bridge || activeHostId === 'nomi') return
-    const origin = activeHostIdRef.current
+    if (!bridge || activeHostIdRef.current === 'nomi') return
     const push = (action: Parameters<typeof reduceAcpStream>[1]) => {
       setStream((cur) => reduceAcpStream(cur, action, labelRef.current))
     }
+    lastPromptRef.current = text
+    setUnfinishedPrompt(null)
     push({ kind: 'user', text })
+    runningRef.current = true
     setRunning(true)
     setError(null)
+    setErrorCode(null)
     try {
       const res = await bridge.prompt(text)
-      if (!res.ok && activeHostIdRef.current === origin) {
+      if (!res.ok) {
+        const code: AcpHostErrorCode = res.code ?? 'stopped-mid-step'
         setError(res.message)
-        push({ kind: 'error', reason: res.message })
+        setErrorCode(code)
+        setUnfinishedPrompt(text)
       }
     } catch (err) {
-      if (activeHostIdRef.current === origin) {
-        const reason = err instanceof Error ? err.message : String(err)
-        setError(reason)
-        push({ kind: 'error', reason })
-      }
+      const reason = err instanceof Error ? err.message : String(err)
+      setError(reason)
+      setErrorCode('stopped-mid-step')
+      setUnfinishedPrompt(text)
     } finally {
-      if (activeHostIdRef.current === origin) {
-        setRunning(false)
-        setPendingQuestion(null)
-        push({ kind: 'finalize' })
-      }
+      runningRef.current = false
+      setRunning(false)
+      setPendingQuestion(null)
+      push({ kind: 'finalize' })
     }
-  }, [bridge, activeHostId])
+  }, [bridge])
 
   const cancelTurn = React.useCallback(async () => {
-    if (bridge && activeHostId !== 'nomi') {
+    if (bridge && activeHostIdRef.current !== 'nomi') {
       await bridge.cancel()
     }
-  }, [bridge, activeHostId])
+  }, [bridge])
 
   const respondPermission = React.useCallback(async (requestId: string, optionId: string | null) => {
     if (!bridge) return
@@ -218,7 +325,16 @@ export function useAcpHostSession(
 
   const clearError = React.useCallback(() => {
     setError(null)
+    setErrorCode(null)
   }, [])
+
+  const consumeUnfinishedPrompt = React.useCallback(() => {
+    const prompt = unfinishedPrompt ?? lastPromptRef.current
+    setUnfinishedPrompt(null)
+    setError(null)
+    setErrorCode(null)
+    return prompt
+  }, [unfinishedPrompt])
 
   const activeHostName = activeHostId === 'nomi' ? 'Nomi' : 'Codex'
 
@@ -228,19 +344,26 @@ export function useAcpHostSession(
     activeHostName,
     hostState,
     flow: stream.items,
+    callsById: stream.callsById,
     running,
+    codexRunning: running,
+    codexNeedsApproval: Boolean(pendingPermission || pendingQuestion),
     changeIdsByCallId: stream.changeIdsByCallId,
     agents,
     pendingPermission,
     pendingQuestion,
     error,
+    errorCode,
+    unfinishedPrompt,
     selectHost,
     reconnect,
+    signIn,
     sendPrompt,
     cancelTurn,
     respondPermission,
     respondQuestion,
     markToolUndone,
     clearError,
+    consumeUnfinishedPrompt,
   }
 }

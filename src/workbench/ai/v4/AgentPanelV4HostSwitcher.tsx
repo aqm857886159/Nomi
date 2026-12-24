@@ -1,8 +1,9 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { AcpDiscoveredAgent, AcpHostId } from '../../../../electron/shared/agentHost/acpHostContracts'
+import type { AcpDiscoveredAgent, AcpHostErrorCode, AcpHostId } from '../../../../electron/shared/agentHost/acpHostContracts'
 import { getAssistantBrandIcon } from '../../../config/assistantIcons'
 import {
+  DesignEmptyState,
   NomiLogoMark,
   NomiWordmark,
   WORKBENCH_MENU_TRIGGER_OPEN_CLASS,
@@ -19,6 +20,8 @@ import { AgentPanelV4PermissionCard } from './AgentPanelV4PermissionCard'
 export type AgentPanelV4HostSwitcherProps = Readonly<{
   activeHostId: AcpHostId
   agents: readonly AcpDiscoveredAgent[]
+  codexRunning?: boolean
+  codexNeedsApproval?: boolean
   nomiHeaderFace?: React.ReactNode
   onSelectHost: (hostId: AcpHostId) => void
   onOpenSetup: () => void
@@ -59,12 +62,14 @@ function openExternalAssistantSetup(): void {
 
 /**
  * Header switcher for S2 (Nomi + Codex only).
- * Flat single-line rows: icon + name + checkmark. No subtitles, green dots, group headers,
- * terminal commands, connected badge, or header error pills.
+ * Flat single-line rows: icon + name + checkmark. Shows Codex background status
+ * (`正在做` / `等你确认`) when running or awaiting approval.
  */
 export function AgentPanelV4HostSwitcher({
   activeHostId,
   agents,
+  codexRunning = false,
+  codexNeedsApproval = false,
   nomiHeaderFace,
   onSelectHost,
   onOpenSetup,
@@ -81,6 +86,14 @@ export function AgentPanelV4HostSwitcher({
     />
   )
 
+  const codexLabel = !codexInstalled
+    ? t('agentPanelV4.acpHost.codexNotInstalled')
+    : codexNeedsApproval
+      ? t('agentPanelV4.acpHost.codexNeedsApproval')
+      : codexRunning
+        ? t('agentPanelV4.acpHost.codexWorking')
+        : 'Codex'
+
   const items: WorkbenchMenuNode[] = [
     {
       id: 'host-nomi',
@@ -92,12 +105,13 @@ export function AgentPanelV4HostSwitcher({
     },
     {
       id: 'host-codex',
-      label: codexInstalled ? 'Codex' : t('agentPanelV4.acpHost.codexNotInstalled'),
+      label: codexLabel,
       icon: makeBrandIconComponent('codex'),
       trailing: codexInstalled && activeHostId === 'codex' ? checkGlyph : undefined,
       dataAttributes: {
         'data-acp-host-option': 'codex',
         'data-acp-installed': codexInstalled ? 'true' : 'false',
+        ...(codexNeedsApproval ? { 'data-acp-status': 'needs-approval' } : codexRunning ? { 'data-acp-status': 'working' } : {}),
       },
       onSelect: () => {
         if (codexInstalled) {
@@ -138,7 +152,7 @@ export function AgentPanelV4HostSwitcher({
         items={items}
         align="start"
         ariaLabel={t('agentPanelV4.acpHost.switcherAria')}
-        className="w-[220px] max-w-[calc(100vw-24px)]"
+        className="w-[240px] max-w-[calc(100vw-24px)]"
       />
     </span>
   )
@@ -164,6 +178,8 @@ export function AcpHostHeaderSlot({
     <AgentPanelV4HostSwitcher
       activeHostId={acpHost.activeHostId}
       agents={acpHost.agents}
+      codexRunning={acpHost.codexRunning}
+      codexNeedsApproval={acpHost.codexNeedsApproval}
       nomiHeaderFace={nomiHeaderFace}
       onSelectHost={(hostId) => { void acpHost.selectHost(hostId) }}
       onOpenSetup={openExternalAssistantSetup}
@@ -176,23 +192,46 @@ export function AcpHostPermissionSlot({
 }: Readonly<{
   acpHost: AcpHostSessionState
 }>): JSX.Element | null {
-  if (!acpHost.pendingPermission) return null
+  if (acpHost.activeHostId === 'nomi' || !acpHost.pendingPermission) return null
+  const callId = acpHost.pendingPermission.request.toolCall.toolCallId
+  const priorCall = acpHost.callsById[callId]
   return (
     <AgentPanelV4PermissionCard
       prompt={acpHost.pendingPermission}
+      priorContent={priorCall?.content}
       hostName={acpHost.activeHostName}
       onRespond={(requestId, optionId) => { void acpHost.respondPermission(requestId, optionId) }}
     />
   )
 }
 
-/** Single-location connecting / disconnect banner rendered directly above the composer when an external host is active. */
+function errorCopyKey(code: AcpHostErrorCode | null, hasActiveSession: boolean): string {
+  if (code === 'not-signed-in') return 'agentPanelV4.acpHost.errorNotSignedIn'
+  if (code === 'stopped-mid-step') return 'agentPanelV4.acpHost.errorStoppedMidStep'
+  if (code === 'start-failed' || code === 'not-installed' || code === 'invalid-request') {
+    return 'agentPanelV4.acpHost.errorStartFailed'
+  }
+  return hasActiveSession ? 'agentPanelV4.acpHost.errorStoppedMidStep' : 'agentPanelV4.acpHost.errorStartFailed'
+}
+
+export function AcpHostEmptyState(): JSX.Element {
+  const { t } = useTranslation()
+  return (
+    <div className="my-auto" data-v4-block="empty" data-acp-empty="codex">
+      <DesignEmptyState density="inline" title={t('agentPanelV4.acpHost.emptyTitle')} />
+    </div>
+  )
+}
+
+/** Single-location connecting / error banner rendered directly above the composer when Codex is active. */
 export function AcpHostStatusBanner({
   acpHost,
   errorText,
+  onRestoreDraft,
 }: Readonly<{
   acpHost: AcpHostSessionState
   errorText: string
+  onRestoreDraft?: (text: string) => void
 }>): JSX.Element | null {
   const { t } = useTranslation()
   if (acpHost.activeHostId === 'nomi') return null
@@ -203,20 +242,42 @@ export function AcpHostStatusBanner({
       </div>
     )
   }
-  const failed = acpHost.hostState === 'disconnected' || acpHost.hostState === 'error' || Boolean(errorText)
+  const failed = acpHost.hostState === 'disconnected' || acpHost.hostState === 'error' || Boolean(errorText) || Boolean(acpHost.errorCode)
   if (!failed) return null
-  const message = errorText
-    ? t('agentPanelV4.acpHost.disconnectedError', { host: acpHost.activeHostName, reason: errorText })
-    : t('agentPanelV4.acpHost.disconnected', { host: acpHost.activeHostName })
+  const isNotSignedIn = acpHost.errorCode === 'not-signed-in'
+  const message = t(errorCopyKey(acpHost.errorCode, acpHost.flow.length > 0))
+  const rawDetail = errorText || acpHost.error || undefined
+
+  const handleAction = () => {
+    if (isNotSignedIn) {
+      void acpHost.signIn()
+      return
+    }
+    if (acpHost.unfinishedPrompt && onRestoreDraft) {
+      const draft = acpHost.consumeUnfinishedPrompt()
+      if (draft) {
+        onRestoreDraft(draft)
+        return
+      }
+    }
+    void acpHost.reconnect()
+  }
+
   return (
     <div
       role="alert"
       data-acp-error="true"
+      data-acp-error-code={acpHost.errorCode ?? undefined}
       className="flex items-center justify-between gap-2 rounded-nomi-sm border border-nomi-danger-edge bg-nomi-danger-soft px-3 py-1.5 text-caption text-nomi-danger-ink"
     >
-      <span className="min-w-0 flex-1 break-words">{message}</span>
-      <WorkbenchButton size="sm" variant="default" data-acp-action="retry" onClick={() => { void acpHost.reconnect() }}>
-        {t('agentPanelV4.acpHost.retry')}
+      <span className="min-w-0 flex-1 break-words" title={rawDetail}>{message}</span>
+      <WorkbenchButton
+        size="sm"
+        variant={isNotSignedIn ? 'primary' : 'default'}
+        data-acp-action={isNotSignedIn ? 'sign-in' : 'retry'}
+        onClick={handleAction}
+      >
+        {isNotSignedIn ? t('agentPanelV4.acpHost.signIn') : t('agentPanelV4.acpHost.retry')}
       </WorkbenchButton>
     </div>
   )

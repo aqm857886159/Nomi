@@ -198,8 +198,16 @@ export const runtimeBridge = {
   },
   acpHost: {
     discover: () => ipcRenderer.invoke(ACP_HOST_IPC_CHANNELS.discover),
-    startOrSwitch: (hostId: AcpHostId, cwd?: string, projectId?: string) =>
-      ipcRenderer.invoke(ACP_HOST_IPC_CHANNELS.startOrSwitch, { hostId, ...(cwd ? { cwd } : {}), ...(projectId ? { projectId } : {}) }),
+    startOrSwitch: (hostId: AcpHostId, cwd?: string, projectId?: string, resumeSessionId?: string) =>
+      ipcRenderer.invoke(ACP_HOST_IPC_CHANNELS.startOrSwitch, {
+        hostId,
+        ...(cwd ? { cwd } : {}),
+        ...(projectId ? { projectId } : {}),
+        ...(resumeSessionId ? { resumeSessionId } : {}),
+      }),
+    authenticate: (projectId?: string) =>
+      ipcRenderer.invoke(ACP_HOST_IPC_CHANNELS.authenticate, projectId ? { projectId } : undefined),
+    close: () => ipcRenderer.invoke(ACP_HOST_IPC_CHANNELS.close),
     prompt: (text: string) => ipcRenderer.invoke(ACP_HOST_IPC_CHANNELS.prompt, { text }),
     cancel: () => ipcRenderer.invoke(ACP_HOST_IPC_CHANNELS.cancel),
     respondPermission: (requestId: string, optionId: string | null) =>

@@ -180,6 +180,12 @@ export default function PromptEditor({ slashMenu, owner, placeholder, ariaLabel,
     editor.view.dispatch(editor.state.tr)
   }, [editor, placeholder])
 
+  React.useEffect(() => {
+    if (!editor || editor.isDestroyed) return
+    if (ariaLabel) editor.view.dom.setAttribute('aria-label', ariaLabel)
+    else editor.view.dom.removeAttribute('aria-label')
+  }, [editor, ariaLabel])
+
   // 锁切换时同步只读态(官方 setEditable;emitUpdate=false,只读切换不产出内容变更)。
   React.useEffect(() => {
     if (!editor || editor.isDestroyed) return

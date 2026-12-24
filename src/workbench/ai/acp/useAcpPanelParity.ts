@@ -6,6 +6,18 @@ import { questionOptions, type V4QuestionReply } from '../v4/agentPanelV4Questio
 import type { InterventionData, V4FlowItem } from '../v4/agentPanelV4Types'
 import type { AcpHostSessionState } from './useAcpHostSession'
 
+/** Pure predicate: whether the external-host connecting/error banner should occupy space. */
+export function acpHostNeedsBanner(acpHost: AcpHostSessionState, errorText: string): boolean {
+  if (acpHost.activeHostId === 'nomi') return false
+  return (
+    acpHost.hostState === 'connecting'
+    || acpHost.hostState === 'disconnected'
+    || acpHost.hostState === 'error'
+    || Boolean(errorText)
+    || Boolean(acpHost.errorCode)
+  )
+}
+
 /** Bridges ACP ask_user cards and inline canvas/timeline undo without bloating ProjectAgentResidentShell. */
 export function useAcpPanelParity(acpHost: AcpHostSessionState, nomiFlow: readonly V4FlowItem[]) {
   const isExternalHost = acpHost.activeHostId !== 'nomi'
@@ -15,6 +27,7 @@ export function useAcpPanelParity(acpHost: AcpHostSessionState, nomiFlow: readon
   React.useEffect(() => { setUndoError('') }, [acpHost.activeHostId])
 
   const questionSlot = React.useMemo<InterventionData | undefined>(() => {
+    if (!isExternalHost) return undefined
     const pending = acpHost.pendingQuestion
     if (!pending?.questions.length) return undefined
     const questions = pending.questions.map((q) => ({
@@ -23,7 +36,7 @@ export function useAcpPanelParity(acpHost: AcpHostSessionState, nomiFlow: readon
     }))
     const first = questions[0]!
     return { kind: 'question', title: first.question, ...(first.note ? { summary: first.note } : {}), ...(first.options.length ? { options: first.options } : {}), questions }
-  }, [acpHost.pendingQuestion])
+  }, [acpHost.pendingQuestion, isExternalHost])
 
   const questionHandlers = {
     onAnswer: (reply: V4QuestionReply) => {
@@ -58,5 +71,23 @@ export function useAcpPanelParity(acpHost: AcpHostSessionState, nomiFlow: readon
     } catch (err) { setUndoError(err instanceof Error ? err.message : String(err)) }
   }, [acpHost])
 
-  return { isExternalHost, questionSlot, questionHandlers, flow, onUndoTool, errorText: undoError || acpHost.error || '' }
+  const errorText = undoError || (isExternalHost ? (acpHost.error || '') : '')
+  const showBanner = acpHostNeedsBanner(acpHost, errorText)
+  const composerOverrides = isExternalHost ? {
+    externalHost: true as const,
+    mode: acpHost.running ? 'running' as const : 'idle' as const,
+    chips: [],
+    focusTag: undefined,
+    mentionReferences: undefined,
+    mentionSearch: undefined,
+    onMentionSelect: undefined,
+    onStop: () => { void acpHost.cancelTurn() },
+    onAddFile: undefined,
+    onAddReference: undefined,
+    openPopover: null,
+    onTogglePopover: undefined,
+    onPopoverKeyDown: undefined,
+  } : undefined
+
+  return { isExternalHost, questionSlot, questionHandlers, flow, onUndoTool, errorText, showBanner, composerOverrides }
 }

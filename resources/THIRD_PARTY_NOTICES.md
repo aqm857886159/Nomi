@@ -41,11 +41,3 @@ All three desktop builds may be redistributed under GPL v3. Section 13 of [GPL v
 ## ffprobe
 
 Nomi obtains ffprobe through `@ffprobe-installer/ffprobe@^2.1.2`. The platform-specific builds use `LGPL-2.1` or `GPL-3.0`. The [FFmpeg download page](https://ffmpeg.org/download.html) provides the upstream source.
-
-## `@agentclientprotocol/codex-acp`
-
-Nomi bundles the self-contained JavaScript build `dist/index.js` from `@agentclientprotocol/codex-acp@2.17.0` at `resources/acp/codex-acp/index.mjs` (Apache-2.0, license text at `resources/acp/codex-acp/LICENSE`). Nomi does **not** bundle `@openai/codex` or its native binary; creators supply their own installed Codex binary via `CODEX_PATH`.
-
-- Upstream: <https://github.com/agentclientprotocol/codex-acp>
-- Source tarball integrity: `sha512-7Xnm2t5fqT2pU3TIzHA1Mck4mZj6yBHO+N0I0JssANxXnmAYG18YSG09BwoY055tFdTAJ+3GHi1RcxO4c1lREA==`
-- Bundled file size: `2,450,069` bytes (all JS runtime dependencies bundled; only Node built-in imports remain).

@@ -16,7 +16,7 @@ export type AcpStreamState = Readonly<{
 export type AcpStreamAction =
   | AcpHostEvent
   | Readonly<{ kind: 'user'; text: string }>
-  | Readonly<{ kind: 'error'; reason: string }>
+  | Readonly<{ kind: 'error'; reason: string; raw?: string }>
   | Readonly<{ kind: 'finalize' }>
   | Readonly<{ kind: 'mark-undone'; toolCallId: string }>
 export const EMPTY_ACP_STREAM: AcpStreamState = { items: [], callsById: {}, changeIdsByCallId: {}, undoneCallIds: [], seq: 0 }
@@ -78,7 +78,13 @@ export function reduceAcpStream(state: AcpStreamState, action: AcpStreamAction, 
   }
   if (action.kind === 'finalize') return commit(finalizeItems(state.items))
   if (action.kind === 'user') return commit([...finalizeItems(state.items), { identity: `acp:u:${state.seq}`, kind: 'user', text: action.text }], state.callsById, state.seq + 1)
-  if (action.kind === 'error') return commit([...finalizeItems(state.items), { identity: `acp:err:${state.seq}`, kind: 'error', reason: redactResidentSensitiveText(action.reason) }], state.callsById, state.seq + 1)
+  if (action.kind === 'user-chunk') return last?.kind === 'user' && last.identity?.startsWith('acp:ur:')
+    ? commit([...state.items.slice(0, -1), { ...last, text: `${last.text}${action.text}` }])
+    : commit([...finalizeItems(state.items), { identity: `acp:ur:${state.seq}`, kind: 'user', text: action.text }], state.callsById, state.seq + 1)
+  if (action.kind === 'error') {
+    const raw = action.raw ? redactResidentSensitiveText(action.raw) : undefined
+    return commit([...finalizeItems(state.items), { identity: `acp:err:${state.seq}`, kind: 'error', reason: redactResidentSensitiveText(action.reason), ...(raw ? { raw } : {}) }], state.callsById, state.seq + 1)
+  }
   if (action.kind === 'thought-chunk') return last?.kind === 'thinking' && last.streaming
     ? commit([...state.items.slice(0, -1), { ...last, text: `${last.text ?? ''}${action.text}` }])
     : commit([...state.items, { identity: `acp:t:${state.seq}`, kind: 'thinking', label: thinkingLabel, meta: '', text: action.text, streaming: true }], state.callsById, state.seq + 1)

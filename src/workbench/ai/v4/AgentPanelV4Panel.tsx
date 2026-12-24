@@ -537,9 +537,11 @@ export function AgentPanelV4Panel({
             <V4HeaderShellActions slot={headerSlot} compact={width < AGENT_HEADER_COMPACT_WIDTH} onHistory={onHistory} historyLabel={t('agentPanelV4.history')} moreLabel={t('agentPanelV4.headerMore')} />
           ) : (
           <span className="flex shrink-0 items-center gap-0.5 text-nomi-ink-60">
-            <button type="button" className="grid size-7 shrink-0 place-items-center rounded-nomi-sm hover:bg-nomi-ink-05 hover:text-nomi-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink" aria-label={t('agentPanelV4.history')} onClick={onHistory} data-v4-control="history">
-              <IconHistory size={16} stroke={1.5} />
-            </button>
+            {onHistory ? (
+              <button type="button" className="grid size-7 shrink-0 place-items-center rounded-nomi-sm hover:bg-nomi-ink-05 hover:text-nomi-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink" aria-label={t('agentPanelV4.history')} onClick={onHistory} data-v4-control="history">
+                <IconHistory size={16} stroke={1.5} />
+              </button>
+            ) : null}
             <button type="button" className="grid size-7 shrink-0 place-items-center rounded-nomi-sm hover:bg-nomi-ink-05 hover:text-nomi-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink" aria-label={t('agentPanelV4.collapsePanel')} onClick={onCollapse} data-v4-control="collapse">
               <IconLayoutSidebarRightCollapse size={16} stroke={1.5} />
             </button>
@@ -652,8 +654,10 @@ function V4HeaderShellActions({ slot, compact, onHistory, historyLabel, moreLabe
   const iconButton = 'grid size-7 shrink-0 place-items-center rounded-nomi-sm text-nomi-ink-60 hover:bg-nomi-ink-05 hover:text-nomi-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink'
   if (compact) {
     const items: WorkbenchMenuNode[] = [
-      { id: 'history', label: historyLabel, icon: IconHistory, onSelect: () => onHistory?.() },
-      { kind: 'separator', id: 'sep' },
+      ...(onHistory ? [
+        { id: 'history', label: historyLabel, icon: IconHistory, onSelect: () => onHistory() },
+        { kind: 'separator' as const, id: 'sep' },
+      ] : []),
       ...(slot.menuItems ?? []).map((item) => ({ id: item.id, label: item.label, onSelect: item.onSelect, disabled: item.disabled, disabledReason: item.disabledReason })),
     ]
     return (
@@ -678,9 +682,11 @@ function V4HeaderShellActions({ slot, compact, onHistory, historyLabel, moreLabe
   }
   return (
     <span className="flex shrink-0 items-center gap-0.5">
-      <button type="button" className={iconButton} aria-label={historyLabel} title={historyLabel} onClick={onHistory} data-v4-control="history">
-        <IconHistory size={16} stroke={1.5} />
-      </button>
+      {onHistory ? (
+        <button type="button" className={iconButton} aria-label={historyLabel} title={historyLabel} onClick={onHistory} data-v4-control="history">
+          <IconHistory size={16} stroke={1.5} />
+        </button>
+      ) : null}
       {slot.actions}
     </span>
   )

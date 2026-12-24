@@ -9,12 +9,21 @@ export type AcpHostId = 'nomi' | SupportedAcpAgentId
 export const ACP_HOST_IPC_CHANNELS = {
   discover: 'nomi:acp-host:discover',
   startOrSwitch: 'nomi:acp-host:start-or-switch',
+  authenticate: 'nomi:acp-host:authenticate',
+  close: 'nomi:acp-host:close',
   prompt: 'nomi:acp-host:prompt',
   cancel: 'nomi:acp-host:cancel',
   respondPermission: 'nomi:acp-host:respond-permission',
   respondQuestion: 'nomi:acp-host:respond-question',
   event: 'nomi:acp-host:event',
 } as const
+
+export type AcpHostErrorCode =
+  | 'not-installed'
+  | 'start-failed'
+  | 'stopped-mid-step'
+  | 'not-signed-in'
+  | 'invalid-request'
 
 export type AcpDiscoveredAgent = Readonly<{
   id: SupportedAcpAgentId
@@ -39,16 +48,16 @@ export type AcpQuestionPromptPayload = Readonly<{
 
 export type AcpHostStartResult =
   | Readonly<{ ok: true; activeHostId: 'nomi'; state: 'ready'; sessionId: null }>
-  | Readonly<{ ok: true; activeHostId: SupportedAcpAgentId; state: AcpHostState; sessionId: string }>
-  | Readonly<{ ok: false; code: 'not-installed' | 'start-failed' | 'invalid-request'; message: string }>
+  | Readonly<{ ok: true; activeHostId: SupportedAcpAgentId; state: AcpHostState; sessionId: string; resumed?: boolean }>
+  | Readonly<{ ok: false; code: AcpHostErrorCode; message: string }>
 
 export type AcpHostActionResult =
   | Readonly<{ ok: true }>
-  | Readonly<{ ok: false; message: string }>
+  | Readonly<{ ok: false; code?: AcpHostErrorCode; message: string }>
 
 export type AcpHostEvent =
-  | Readonly<{ kind: 'state'; agentId: SupportedAcpAgentId; state: AcpHostState; sessionId: string | null; error?: string }>
-  | Readonly<{ kind: 'message-chunk' | 'thought-chunk'; agentId: SupportedAcpAgentId; text: string }>
+  | Readonly<{ kind: 'state'; agentId: SupportedAcpAgentId; state: AcpHostState; sessionId: string | null; error?: string; errorCode?: AcpHostErrorCode }>
+  | Readonly<{ kind: 'user-chunk' | 'message-chunk' | 'thought-chunk'; agentId: SupportedAcpAgentId; text: string }>
   | Readonly<{ kind: 'tool-call'; agentId: SupportedAcpAgentId; call: ToolCall }>
   | Readonly<{ kind: 'tool-call-update'; agentId: SupportedAcpAgentId; update: ToolCallUpdate }>
   | Readonly<{ kind: 'permission-request'; prompt: AcpPermissionPromptPayload }>
@@ -58,7 +67,9 @@ export type AcpHostEvent =
 
 export type AcpHostBridge = Readonly<{
   discover: () => Promise<readonly AcpDiscoveredAgent[]>
-  startOrSwitch: (hostId: AcpHostId, cwd?: string, projectId?: string) => Promise<AcpHostStartResult>
+  startOrSwitch: (hostId: AcpHostId, cwd?: string, projectId?: string, resumeSessionId?: string) => Promise<AcpHostStartResult>
+  authenticate?: (projectId?: string) => Promise<AcpHostStartResult>
+  close?: () => Promise<AcpHostActionResult>
   prompt: (text: string) => Promise<AcpHostActionResult>
   cancel: () => Promise<AcpHostActionResult>
   respondPermission: (requestId: string, optionId: string | null) => Promise<AcpHostActionResult>

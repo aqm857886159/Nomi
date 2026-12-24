@@ -6,7 +6,8 @@ import { MantineProvider } from '@mantine/core'
 import { I18nextProvider } from 'react-i18next'
 import i18n from '../../../i18n'
 import type { AcpDiscoveredAgent } from '../../../../electron/shared/agentHost/acpHostContracts'
-import { AgentPanelV4HostSwitcher } from './AgentPanelV4HostSwitcher'
+import type { AcpHostSessionState } from '../acp/useAcpHostSession'
+import { AcpHostStatusBanner, AgentPanelV4HostSwitcher } from './AgentPanelV4HostSwitcher'
 
 beforeAll(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -42,14 +43,48 @@ const CODEX_MISSING: readonly AcpDiscoveredAgent[] = [
   { id: 'codex', displayName: 'Codex', installed: false, path: null, source: 'missing' },
 ]
 
+function makeSessionState(overrides: Partial<AcpHostSessionState>): AcpHostSessionState {
+  return {
+    available: true,
+    activeHostId: 'codex',
+    activeHostName: 'Codex',
+    hostState: 'error',
+    flow: [],
+    callsById: {},
+    running: false,
+    codexRunning: false,
+    codexNeedsApproval: false,
+    changeIdsByCallId: {},
+    agents: CODEX_INSTALLED,
+    pendingPermission: null,
+    pendingQuestion: null,
+    error: null,
+    errorCode: null,
+    unfinishedPrompt: null,
+    selectHost: vi.fn().mockResolvedValue(undefined),
+    reconnect: vi.fn().mockResolvedValue(undefined),
+    signIn: vi.fn().mockResolvedValue(undefined),
+    sendPrompt: vi.fn().mockResolvedValue(undefined),
+    cancelTurn: vi.fn().mockResolvedValue(undefined),
+    respondPermission: vi.fn().mockResolvedValue(undefined),
+    respondQuestion: vi.fn().mockResolvedValue(undefined),
+    markToolUndone: vi.fn(),
+    clearError: vi.fn(),
+    consumeUnfinishedPrompt: vi.fn(() => null),
+    ...overrides,
+  }
+}
+
 describe('AgentPanelV4HostSwitcher', () => {
   let host: HTMLDivElement | null = null
   let root: ReturnType<typeof createRoot> | null = null
 
   const renderIntoDom = (ui: React.ReactElement) => {
-    host = document.createElement('div')
-    document.body.appendChild(host)
-    root = createRoot(host)
+    if (!host) {
+      host = document.createElement('div')
+      document.body.appendChild(host)
+      root = createRoot(host)
+    }
     act(() => {
       root!.render(
         <I18nextProvider i18n={i18n}>
@@ -59,7 +94,8 @@ describe('AgentPanelV4HostSwitcher', () => {
     })
   }
 
-  afterEach(() => {
+  afterEach(async () => {
+    await i18n.changeLanguage('zh-CN')
     if (root) {
       act(() => { root?.unmount() })
       root = null
@@ -81,7 +117,6 @@ describe('AgentPanelV4HostSwitcher', () => {
       />,
     )
 
-    // No "已连接" / "Connected" badge or red disconnected pill in header
     expect(host!.querySelector('[data-acp-host-state]')).toBeNull()
     expect(host!.querySelector('[data-acp-action="reconnect"]')).toBeNull()
 
@@ -101,7 +136,6 @@ describe('AgentPanelV4HostSwitcher', () => {
     expect(menuText).not.toContain('ACP')
     expect(menuText).not.toContain('nomi-acp')
     expect(menuText).not.toContain('npm install')
-    expect(menuText).not.toContain('完整画布')
 
     await act(async () => {
       ;(options[0] as HTMLElement).click()
@@ -109,6 +143,37 @@ describe('AgentPanelV4HostSwitcher', () => {
     })
     expect(onSelectHost).toHaveBeenCalledWith('nomi')
     expect(onOpenSetup).not.toHaveBeenCalled()
+  })
+
+  it('shows background Codex working and needs-approval labels in switcher menu', async () => {
+    renderIntoDom(
+      <AgentPanelV4HostSwitcher
+        activeHostId="nomi"
+        agents={CODEX_INSTALLED}
+        codexRunning
+        onSelectHost={vi.fn()}
+        onOpenSetup={vi.fn()}
+      />,
+    )
+    const trigger = host!.querySelector('[data-board="acp.header.host-switcher"]') as HTMLButtonElement
+    await act(async () => {
+      trigger.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
+      trigger.click()
+      await Promise.resolve()
+    })
+    expect(document.body.querySelector('[data-acp-host-option="codex"]')?.textContent).toBe(i18n.t('agentPanelV4.acpHost.codexWorking'))
+
+    renderIntoDom(
+      <AgentPanelV4HostSwitcher
+        activeHostId="nomi"
+        agents={CODEX_INSTALLED}
+        codexRunning
+        codexNeedsApproval
+        onSelectHost={vi.fn()}
+        onOpenSetup={vi.fn()}
+      />,
+    )
+    expect(document.body.querySelector('[data-acp-host-option="codex"]')?.textContent).toBe(i18n.t('agentPanelV4.acpHost.codexNeedsApproval'))
   })
 
   it('keeps quiet dropdown chevron when Codex is missing and navigates to setup on click without terminal commands', async () => {
@@ -126,7 +191,6 @@ describe('AgentPanelV4HostSwitcher', () => {
 
     const trigger = host!.querySelector('[data-board="acp.header.host-switcher"]') as HTMLButtonElement | null
     expect(trigger).toBeTruthy()
-    // Chevron icon remains present when 0 external CLIs are installed
     expect(trigger!.querySelector('svg')).toBeTruthy()
 
     await act(async () => {
@@ -147,5 +211,56 @@ describe('AgentPanelV4HostSwitcher', () => {
     })
     expect(onOpenSetup).toHaveBeenCalledTimes(1)
     expect(onSelectHost).not.toHaveBeenCalled()
+  })
+
+  it('shows 3 factual error states with raw hover title, Sign in action, and Retry draft restore', async () => {
+    const signIn = vi.fn().mockResolvedValue(undefined)
+    const onRestoreDraft = vi.fn()
+    const consumeUnfinishedPrompt = vi.fn(() => 'Draft shot 3')
+
+    renderIntoDom(
+      <AcpHostStatusBanner
+        acpHost={makeSessionState({ errorCode: 'start-failed', error: 'ENOENT spawn codex' })}
+        errorText="ENOENT spawn codex"
+      />,
+    )
+    const startSpan = host!.querySelector('[data-acp-error="true"] span')
+    expect(startSpan?.textContent).toBe(i18n.t('agentPanelV4.acpHost.errorStartFailed'))
+    expect(startSpan?.getAttribute('title')).toBe('ENOENT spawn codex')
+
+    renderIntoDom(
+      <AcpHostStatusBanner
+        acpHost={makeSessionState({
+          errorCode: 'stopped-mid-step',
+          error: 'SIGKILL exit code 137',
+          unfinishedPrompt: 'Draft shot 3',
+          consumeUnfinishedPrompt,
+        })}
+        errorText="SIGKILL exit code 137"
+        onRestoreDraft={onRestoreDraft}
+      />,
+    )
+    const stopSpan = host!.querySelector('[data-acp-error="true"] span')
+    expect(stopSpan?.textContent).toBe(i18n.t('agentPanelV4.acpHost.errorStoppedMidStep'))
+    expect(stopSpan?.getAttribute('title')).toBe('SIGKILL exit code 137')
+    await act(async () => {
+      ;(host!.querySelector('[data-acp-action="retry"]') as HTMLButtonElement).click()
+      await Promise.resolve()
+    })
+    expect(consumeUnfinishedPrompt).toHaveBeenCalledTimes(1)
+    expect(onRestoreDraft).toHaveBeenCalledWith('Draft shot 3')
+
+    renderIntoDom(
+      <AcpHostStatusBanner
+        acpHost={makeSessionState({ hostState: 'ready', errorCode: 'not-signed-in', error: 'Authentication required', signIn })}
+        errorText="Authentication required"
+      />,
+    )
+    expect(host!.querySelector('[data-acp-error="true"] span')?.textContent).toBe(i18n.t('agentPanelV4.acpHost.errorNotSignedIn'))
+    await act(async () => {
+      ;(host!.querySelector('[data-acp-action="sign-in"]') as HTMLButtonElement).click()
+      await Promise.resolve()
+    })
+    expect(signIn).toHaveBeenCalledTimes(1)
   })
 })

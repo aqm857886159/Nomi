@@ -292,8 +292,14 @@ export function AgentPanelV4Composer({
             }
           }
         }}
-        placeholder={awaitingAnswer ? t('agentPanelV4.placeholderAwaitingAnswer') : running ? t('agentPanelV4.placeholderRunning') : t('agentPanelV4.placeholder')}
-        ariaLabel={t('agentPanelV4.message')}
+        placeholder={awaitingAnswer
+          ? t('agentPanelV4.placeholderAwaitingAnswer')
+          : running
+            ? t('agentPanelV4.placeholderRunning')
+            : externalHost
+              ? t('agentPanelV4.acpHost.placeholder')
+              : t('agentPanelV4.placeholder')}
+        ariaLabel={externalHost ? t('agentPanelV4.acpHost.message') : t('agentPanelV4.message')}
         className="min-h-0 w-full flex-1 overflow-y-auto overscroll-contain bg-transparent px-3 pb-1.5 pt-2.5 [&_.ProseMirror]:min-h-[38px]"
       />
       </ReferenceNamesContext.Provider>

@@ -211,6 +211,12 @@
 | 5 | Claude Agent 的 SDK 在原生 Windows 上是否需要 Git Bash | 在干净 Windows 上用 API key 起 `claude-agent-acp`，跑一次只读工具调用 | S6 |
 | 6 | npm 源在国内网络下的可达性与速度 | 在国内网络环境实测下载 Codex Windows 平台包，记录耗时与失败率；对比镜像源 | S2 |
 
+## 9. 紧接跟进（PR #2285 之后立刻做）
+
+| 项 | 范围 | 依据 / 说明 |
+|---|---|---|
+| `@` 引用与图片透传到 `acpHost.prompt` | 在 PR #2285 中外部助手（Codex）输入框继续隐藏 `@` 与图片入口；紧接的 follow-up PR 把 `ContentBlock`（`resource` / `resource_link` / `image`）接入 `acpHost.prompt` IPC 与渲染层附件通道，并补齐端到端测试。 | `codex-acp@2.17.0` 的 `initialize` 响应已实测声明 `agentCapabilities.promptCapabilities: { embeddedContext: true, image: true }`（2026-12-24 探针验证）。 |
+
 ## 先查别人
 
 - ACP 规范（会话、工具调用、授权、鉴权、扩展点）：https://agentclientprotocol.com/protocol/session-setup 、https://agentclientprotocol.com/protocol/tool-calls 、https://agentclientprotocol.com/protocol/v1/authentication.md 、https://agentclientprotocol.com/protocol/extensibility

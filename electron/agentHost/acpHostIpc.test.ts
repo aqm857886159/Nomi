@@ -33,18 +33,20 @@ function makeSender() {
 }
 
 function makeFakeHost(opts: AcpHostOptions, sessionId: string, closeSpy = vi.fn().mockResolvedValue(undefined)) {
+  const initResponse = { protocolVersion: 1, agentCapabilities: { loadSession: true } }
   return {
-    connect: vi.fn().mockResolvedValue({ protocolVersion: 1 }),
+    connect: vi.fn().mockResolvedValue(initResponse),
     newSession: vi.fn().mockImplementation(async () => {
       await opts.resolveMcpServers()
       return { sessionId }
     }),
-    loadSession: vi.fn(),
+    loadSession: vi.fn().mockResolvedValue({}),
     resumeSession: vi.fn(),
+    authenticate: vi.fn().mockResolvedValue({}),
     prompt: vi.fn().mockResolvedValue({ stopReason: 'end_turn' }),
     cancel: vi.fn().mockResolvedValue(undefined),
     close: closeSpy,
-    get initializeResponse() { return null },
+    get initializeResponse() { return { protocolVersion: 1, agentCapabilities: { loadSession: true } } },
     get activeToolCount() { return 0 },
     get pendingPermissionCount() { return 0 },
   } as unknown as ReturnType<typeof import('./acpHost').createAcpAgentHost>
@@ -72,11 +74,11 @@ describe('toAcpMcpServers', () => {
 })
 
 describe('resolveCodexAcpLaunchSpec', () => {
-  it('resolves the bundled codex-acp runner with ELECTRON_RUN_AS_NODE, read-only mode, and CODEX_PATH', () => {
+  it('resolves @agentclientprotocol/codex-acp runner with ELECTRON_RUN_AS_NODE, read-only mode, and CODEX_PATH', () => {
     const repoRoot = path.resolve(__dirname, '..', '..')
     const spec = resolveCodexAcpLaunchSpec('/usr/local/bin/codex', repoRoot, '/bin/electron', { PATH: '/usr/bin' })
     expect(spec.command).toBe('/bin/electron')
-    expect(spec.args).toEqual([path.join(repoRoot, 'resources', 'acp', 'codex-acp', 'index.mjs')])
+    expect(spec.args).toEqual([path.join(repoRoot, 'node_modules', '@agentclientprotocol', 'codex-acp', 'dist', 'index.js')])
     expect(fs.existsSync(spec.args[0]!)).toBe(true)
     expect(spec.env).toEqual({
       PATH: '/usr/bin',
@@ -165,7 +167,7 @@ describe('registerAcpHostIpc', () => {
     })
 
     const reused = await ipcHandlers.get(ACP_HOST_IPC_CHANNELS.startOrSwitch)!(event, { hostId: 'codex', cwd: '/tmp/proj' })
-    expect(reused).toEqual({ ok: true, activeHostId: 'codex', state: 'ready', sessionId: 'sess-1' })
+    expect(reused).toEqual({ ok: true, activeHostId: 'codex', state: 'ready', sessionId: 'sess-1', resumed: true })
 
     const permPromise: Promise<RequestPermissionResponse> = opts!.onPermissionRequest({
       sessionId: 'sess-1',
@@ -186,8 +188,12 @@ describe('registerAcpHostIpc', () => {
     expect(validOption).toEqual({ ok: true })
     await expect(permPromise).resolves.toEqual({ outcome: { outcome: 'selected', optionId: 'opt-allow' } })
 
+    // Switching back to Nomi keeps Codex running; only close/dispose kills it.
     const backToNomi = await ipcHandlers.get(ACP_HOST_IPC_CHANNELS.startOrSwitch)!(event, { hostId: 'nomi' })
     expect(backToNomi).toEqual({ ok: true, activeHostId: 'nomi', state: 'ready', sessionId: null })
+    expect(closeSpy).not.toHaveBeenCalled()
+
+    await ipcHandlers.get(ACP_HOST_IPC_CHANNELS.close)!(event)
     expect(closeSpy).toHaveBeenCalledTimes(1)
 
     await reg.dispose()
@@ -236,22 +242,23 @@ describe('registerAcpHostIpc', () => {
     }
   })
 
-  it('drops stale events and cancels pending permission when switching back to Nomi while Codex is busy', async () => {
+  it('keeps Codex running, forwards events, and preserves pending permissions when switching view to Nomi', async () => {
     ipcHandlers.clear()
     let codexOpts: AcpHostOptions | null = null
+    const closeSpy = vi.fn().mockResolvedValue(undefined)
     const reg = registerAcpHostIpc({
       discover: () => [
         { id: 'codex', displayName: 'Codex', acpArgs: [], path: '/usr/local/bin/codex', source: 'path' },
       ],
       resolveAdapterLaunch: () => ({
         command: '/bin/electron',
-        args: ['/app/resources/acp/codex-acp/index.mjs'],
+        args: ['/app/node_modules/@agentclientprotocol/codex-acp/dist/index.js'],
         env: { ELECTRON_RUN_AS_NODE: '1' },
       }),
       resolveMcpServers: () => [],
       createHost: (opts) => {
         codexOpts = opts
-        return makeFakeHost(opts, 'sess-busy')
+        return makeFakeHost(opts, 'sess-busy', closeSpy)
       },
     })
 
@@ -267,12 +274,100 @@ describe('registerAcpHostIpc', () => {
     sender.send.mockClear()
     const switched = await ipcHandlers.get(ACP_HOST_IPC_CHANNELS.startOrSwitch)!(event, { hostId: 'nomi' })
     expect(switched).toEqual({ ok: true, activeHostId: 'nomi', state: 'ready', sessionId: null })
-    await expect(permPromise).resolves.toEqual({ outcome: { outcome: 'cancelled' } })
-    expect(sender.send).toHaveBeenCalledWith(ACP_HOST_IPC_CHANNELS.event, expect.objectContaining({ kind: 'permission-resolved' }))
+    expect(closeSpy).not.toHaveBeenCalled()
 
-    sender.send.mockClear()
-    codexOpts!.onMessageChunk?.({ content: { type: 'text', text: 'late chunk' } })
-    expect(sender.send).not.toHaveBeenCalled()
+    codexOpts!.onMessageChunk?.({ content: { type: 'text', text: 'still working' } })
+    expect(sender.send).toHaveBeenCalledWith(ACP_HOST_IPC_CHANNELS.event, {
+      kind: 'message-chunk', agentId: 'codex', text: 'still working',
+    })
+
+    const back = await ipcHandlers.get(ACP_HOST_IPC_CHANNELS.startOrSwitch)!(event, { hostId: 'codex', cwd: '/tmp/proj' })
+    expect(back).toEqual({ ok: true, activeHostId: 'codex', state: 'ready', sessionId: 'sess-busy', resumed: true })
+
+    await reg.dispose()
+    await expect(permPromise).resolves.toEqual({ outcome: { outcome: 'cancelled' } })
+    expect(closeSpy).toHaveBeenCalledTimes(1)
+  })
+
+  it('resumes a persisted session via session/load, replays user_message_chunk, falls back to newSession, and supports authenticate', async () => {
+    ipcHandlers.clear()
+    let codexOpts: AcpHostOptions | null = null
+    const loadSession = vi.fn().mockResolvedValueOnce({}).mockRejectedValueOnce(new Error('session not found'))
+    const newSession = vi.fn().mockResolvedValue({ sessionId: 'sess-fresh' })
+    const authenticate = vi.fn().mockResolvedValue({})
+
+    const reg = registerAcpHostIpc({
+      discover: () => [
+        { id: 'codex', displayName: 'Codex', acpArgs: [], path: '/usr/local/bin/codex', source: 'path' },
+      ],
+      resolveAdapterLaunch: () => ({
+        command: '/bin/electron',
+        args: ['/app/node_modules/@agentclientprotocol/codex-acp/dist/index.js'],
+        env: { ELECTRON_RUN_AS_NODE: '1' },
+      }),
+      resolveMcpServers: () => [],
+      createHost: (opts) => {
+        codexOpts = opts
+        return {
+          ...makeFakeHost(opts, 'sess-loaded'),
+          loadSession,
+          newSession,
+          authenticate,
+        } as unknown as ReturnType<typeof import('./acpHost').createAcpAgentHost>
+      },
+    })
+
+    const sender = makeSender()
+    const event = { sender }
+    const resumed = await ipcHandlers.get(ACP_HOST_IPC_CHANNELS.startOrSwitch)!(event, {
+      hostId: 'codex', cwd: '/tmp/proj-r1', resumeSessionId: 'sess-old',
+    })
+    expect(loadSession).toHaveBeenCalledWith('sess-old', '/tmp/proj-r1')
+    expect(resumed).toEqual({ ok: true, activeHostId: 'codex', state: 'ready', sessionId: 'sess-old', resumed: true })
+
+    codexOpts!.onUpdate?.({
+      sessionId: 'sess-old',
+      update: { sessionUpdate: 'user_message_chunk', content: { type: 'text', text: 'Previous prompt' } },
+    })
+    expect(sender.send).toHaveBeenCalledWith(ACP_HOST_IPC_CHANNELS.event, {
+      kind: 'user-chunk', agentId: 'codex', text: 'Previous prompt',
+    })
+
+    const fallback = await ipcHandlers.get(ACP_HOST_IPC_CHANNELS.startOrSwitch)!(event, {
+      hostId: 'codex', cwd: '/tmp/proj-r2', resumeSessionId: 'sess-missing',
+    })
+    expect(loadSession).toHaveBeenCalledWith('sess-missing', '/tmp/proj-r2')
+    expect(newSession).toHaveBeenCalledWith('/tmp/proj-r2')
+    expect(fallback).toEqual({ ok: true, activeHostId: 'codex', state: 'ready', sessionId: 'sess-fresh' })
+
+    const authRes = await ipcHandlers.get(ACP_HOST_IPC_CHANNELS.authenticate)!(event, { projectId: 'proj-auth' })
+    expect(authenticate).toHaveBeenCalledWith('chat-gpt')
+    expect(authRes).toEqual({ ok: true, activeHostId: 'codex', state: 'ready', sessionId: 'sess-fresh' })
+
+    await reg.dispose()
+  })
+
+  it('classifies authRequired (-32000) as not-signed-in', async () => {
+    ipcHandlers.clear()
+    const authError = Object.assign(new Error('Authentication required'), { code: -32000 })
+    const reg = registerAcpHostIpc({
+      discover: () => [
+        { id: 'codex', displayName: 'Codex', acpArgs: [], path: '/usr/local/bin/codex', source: 'path' },
+      ],
+      resolveAdapterLaunch: () => ({
+        command: '/bin/electron',
+        args: ['/app/node_modules/@agentclientprotocol/codex-acp/dist/index.js'],
+        env: { ELECTRON_RUN_AS_NODE: '1' },
+      }),
+      resolveMcpServers: () => [],
+      createHost: (opts) => ({
+        ...makeFakeHost(opts, 'sess-auth'),
+        newSession: vi.fn().mockRejectedValue(authError),
+      } as unknown as ReturnType<typeof import('./acpHost').createAcpAgentHost>),
+    })
+    const event = { sender: makeSender() }
+    const res = await ipcHandlers.get(ACP_HOST_IPC_CHANNELS.startOrSwitch)!(event, { hostId: 'codex', cwd: '/tmp/proj-a' })
+    expect(res).toEqual({ ok: false, code: 'not-signed-in', message: 'Authentication required' })
     await reg.dispose()
   })
 })

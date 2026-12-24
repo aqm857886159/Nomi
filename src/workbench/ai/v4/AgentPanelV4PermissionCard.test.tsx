@@ -150,4 +150,44 @@ describe('AgentPanelV4PermissionCard', () => {
 
     expect(host!.querySelector('[data-acp-permission-slot="true"]')).toBeTruthy()
   })
+
+  it('renders file-edit permission card with edit title, file paths, and scrollable diff from priorContent', () => {
+    const editPrompt: AcpPermissionPromptPayload = {
+      requestId: 'req-edit-1',
+      agentId: 'codex',
+      request: {
+        sessionId: 'sess-1',
+        toolCall: {
+          toolCallId: 'tc-edit',
+          title: 'Editing files',
+          kind: 'edit',
+          locations: [{ path: 'src/scene1.md' }],
+        },
+        options: [
+          { optionId: 'allow-1', name: 'Yes, proceed', kind: 'allow_once' },
+          { optionId: 'allow-session', name: 'Yes, always', kind: 'allow_always' },
+          { optionId: 'deny-1', name: 'No', kind: 'reject_once' },
+        ],
+      },
+    }
+    renderIntoDom(
+      <AgentPanelV4PermissionCard
+        prompt={editPrompt}
+        priorContent={[{ type: 'diff', path: 'src/scene1.md', oldText: 'old line', newText: 'new line' }]}
+        hostName="Codex"
+        onRespond={vi.fn()}
+      />,
+    )
+
+    expect(host!.querySelector('[data-acp-permission-kind="edit"]')).toBeTruthy()
+    expect(host!.querySelector('[data-v4-block="slot-title"]')?.textContent).toBe(
+      i18n.t('agentPanelV4.acpHost.permissionEditTitle', { host: 'Codex' }),
+    )
+    expect(host!.querySelector('[data-acp-permission-files="true"]')?.textContent).toContain('src/scene1.md')
+    const diffText = host!.querySelector('[data-acp-permission-diff="true"]')?.textContent ?? ''
+    expect(diffText).toContain('- old line')
+    expect(diffText).toContain('+ new line')
+    const buttonKinds = [...host!.querySelectorAll('[data-acp-permission-option]')].map((el) => el.getAttribute('data-acp-permission-option'))
+    expect(buttonKinds).toEqual(['reject_once', 'allow_once'])
+  })
 })

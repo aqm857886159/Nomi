@@ -126,4 +126,12 @@ describe('projectAcpStream', () => {
     expect(undone.items[0]).toMatchObject({ receipt: { toolCallId: 'c1', undoable: false } })
     expect(reduceAcpStream(undone, { kind: 'mark-undone', toolCallId: 'c1' })).toBe(undone)
   })
+
+  it('coalesces replayed user-chunk items and preserves raw error text', () => {
+    const s0 = reduceAcpStream(EMPTY_ACP_STREAM, { kind: 'user-chunk', agentId: 'codex', text: 'Hello ' })
+    const s1 = reduceAcpStream(s0, { kind: 'user-chunk', agentId: 'codex', text: 'Codex' })
+    expect(s1.items).toEqual([{ identity: 'acp:ur:0', kind: 'user', text: 'Hello Codex' }])
+    const s2 = reduceAcpStream(s1, { kind: 'error', reason: 'Stopped', raw: 'exit code 1' })
+    expect(s2.items[1]).toEqual({ identity: 'acp:err:1', kind: 'error', reason: 'Stopped', raw: 'exit code 1' })
+  })
 })

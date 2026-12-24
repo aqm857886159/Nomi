@@ -6,7 +6,8 @@ import { MantineProvider } from '@mantine/core'
 import { I18nextProvider } from 'react-i18next'
 import i18n from '../../../i18n'
 import type { AcpHostBridge, AcpHostEvent } from '../../../../electron/shared/agentHost/acpHostContracts'
-import { AcpHostHeaderSlot } from '../v4/AgentPanelV4HostSwitcher'
+import { DesignEmptyState } from '../../../design'
+import { AcpHostHeaderSlot, AcpHostStatusBanner } from '../v4/AgentPanelV4HostSwitcher'
 import { AgentPanelV4Panel } from '../v4/AgentPanelV4Panel'
 import { useAcpHostSession, type AcpHostSessionState } from './useAcpHostSession'
 
@@ -119,12 +120,7 @@ describe('ACP S2 Codex-only panel regressions', () => {
               context={{}}
               slotHandlers={{ onPlanToggle: () => undefined, onCollapsePlan: () => undefined }}
               hostSwitcher={(nomiFace) => <AcpHostHeaderSlot acpHost={latest} nomiHeaderFace={nomiFace} />}
-              errorBanner={latest.error ? (
-                <div role="alert" data-acp-error="true">
-                  {latest.error}
-                  <button type="button" data-acp-action="retry" onClick={() => { void latest.reconnect() }}>Retry</button>
-                </div>
-              ) : undefined}
+              errorBanner={<AcpHostStatusBanner acpHost={{ ...latest, activeHostId: 'codex' }} errorText={latest.error ?? ''} />}
             />
           </MantineProvider>
         </I18nextProvider>
@@ -137,7 +133,48 @@ describe('ACP S2 Codex-only panel regressions', () => {
 
     expect(host.querySelector('[data-acp-host-state]')).toBeNull()
     expect(host.querySelectorAll('[data-acp-error="true"]')).toHaveLength(1)
-    expect(host.querySelector('[data-acp-error="true"]')?.textContent).toContain('Codex process exited')
+    expect(host.querySelector('[data-acp-error="true"]')?.textContent).toContain(i18n.t('agentPanelV4.acpHost.errorStartFailed'))
+    expect(host.querySelector('[data-acp-error="true"] span')?.getAttribute('title')).toBe('Codex process exited')
+    expect(host.querySelector('[data-acp-error="true"]')?.textContent).not.toContain('进程')
+    expect(host.querySelector('[data-acp-error="true"]')?.textContent).not.toContain('退出码')
     expect(host.querySelector('[data-acp-action="retry"]')).toBeTruthy()
+  })
+
+  it('shows Codex empty state without Nomi starters, hides History button, and uses Codex composer copy', async () => {
+    let latest!: AcpHostSessionState
+    const { bridge } = makeBridge(async () => ({ ok: true, activeHostId: 'codex', state: 'ready', sessionId: 's-empty' }))
+
+    function Harness() {
+      latest = useAcpHostSession(bridge, 'Thinking…', 'proj-empty')
+      const external = latest.activeHostId !== 'nomi'
+      return (
+        <I18nextProvider i18n={i18n}>
+          <MantineProvider>
+            <AgentPanelV4Panel
+              flow={latest.flow}
+              context={{}}
+              emptyOverride={external ? <div data-acp-empty="codex"><DesignEmptyState density="inline" title={i18n.t('agentPanelV4.acpHost.emptyTitle')} /></div> : undefined}
+              onHistory={external ? undefined : () => undefined}
+              slotHandlers={{ onPlanToggle: () => undefined, onCollapsePlan: () => undefined }}
+              hostSwitcher={(nomiFace) => <AcpHostHeaderSlot acpHost={latest} nomiHeaderFace={nomiFace} />}
+              composer={{ externalHost: external }}
+            />
+          </MantineProvider>
+        </I18nextProvider>
+      )
+    }
+
+    host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host)
+    await act(async () => { root!.render(<Harness />); await Promise.resolve() })
+    await act(async () => { await latest.selectHost('codex') })
+
+    expect(host.querySelector('[data-acp-empty="codex"]')?.textContent).toBe(i18n.t('agentPanelV4.acpHost.emptyTitle'))
+    expect(host.querySelector('[data-v4-starter]')).toBeNull()
+    expect(host.querySelector('[data-v4-control="history"]')).toBeNull()
+    const input = host.querySelector('[data-v4-control="input"]')
+    expect(input?.getAttribute('aria-label')).toBe(i18n.t('agentPanelV4.acpHost.message'))
+    expect(host.querySelector('[data-prompt-box="true"]')?.getAttribute('data-placeholder')).toBe(
+      i18n.t('agentPanelV4.acpHost.placeholder'),
+    )
   })
 })

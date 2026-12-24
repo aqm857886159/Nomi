@@ -100,6 +100,7 @@ export function createAcpAgentHost(opts: AcpHostOptions) {
       setState('error'); throw lastError instanceof Error ? lastError : new Error(String(lastError))
     },
     get initializeResponse() { return initResponse }, get activeToolCount() { return activeTools.size }, get pendingPermissionCount() { return pendingPermissions },
+    async authenticate(methodId = 'chat-gpt') { return await requireConn().agent.request(methods.agent.authenticate, { methodId }) },
     async newSession(cwd = opts.cwd) { const res = await requireConn().agent.request(methods.agent.session.new, { cwd, mcpServers: await opts.resolveMcpServers() }); activeSessionId = res.sessionId; return res },
     async loadSession(sessionId: string, cwd = opts.cwd) { const res = await requireConn().agent.request(methods.agent.session.load, { sessionId, cwd, mcpServers: await opts.resolveMcpServers() }); activeSessionId = sessionId; return res },
     async resumeSession(sessionId: string, cwd = opts.cwd) { const res = await requireConn().agent.request(methods.agent.session.resume, { sessionId, cwd, mcpServers: await opts.resolveMcpServers() }); activeSessionId = sessionId; return res },

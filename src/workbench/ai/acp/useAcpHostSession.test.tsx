@@ -14,11 +14,12 @@ describe('useAcpHostSession', () => {
   let root: ReturnType<typeof createRoot> | null = null
 
   afterEach(() => {
+    localStorage.clear()
     if (root) { act(() => { root?.unmount() }); root = null }
     host?.remove(); host = null
   })
 
-  it('keeps active host ready on not-installed failure and surfaces error message', async () => {
+  it('keeps active host ready on not-installed failure and surfaces errorCode + message', async () => {
     let latest!: AcpHostSessionState
     const bridge: AcpHostBridge = {
       discover: vi.fn().mockResolvedValue([
@@ -45,12 +46,14 @@ describe('useAcpHostSession', () => {
     expect(latest.activeHostId).toBe('nomi')
     expect(latest.hostState).toBe('ready')
     expect(latest.error).toBe('Codex is not installed')
+    expect(latest.errorCode).toBe('not-installed')
   })
 
-  it('handles mid-conversation Nomi -> Codex -> Nomi switch and switching while Codex is busy', async () => {
+  it('keeps Codex running and stream intact across Nomi <-> Codex view switches and tracks background approval state', async () => {
     let latest!: AcpHostSessionState
     let listener: ((event: AcpHostEvent) => void) | null = null
     let resolvePrompt!: (value: { ok: true }) => void
+    const close = vi.fn().mockResolvedValue({ ok: true })
     const bridge: AcpHostBridge = {
       discover: vi.fn().mockResolvedValue([
         { id: 'codex', displayName: 'Codex', installed: true, path: '/usr/bin/codex', source: 'path' },
@@ -58,8 +61,9 @@ describe('useAcpHostSession', () => {
       startOrSwitch: vi.fn(async (hostId) => (
         hostId === 'nomi'
           ? { ok: true, activeHostId: 'nomi', state: 'ready', sessionId: null }
-          : { ok: true, activeHostId: 'codex', state: 'ready', sessionId: 'sess-c' }
+          : { ok: true, activeHostId: 'codex', state: 'ready', sessionId: 'sess-c', resumed: true }
       )),
+      close,
       prompt: vi.fn(() => new Promise<{ ok: true }>((resolve) => { resolvePrompt = resolve })),
       cancel: vi.fn().mockResolvedValue({ ok: true }),
       respondPermission: vi.fn().mockResolvedValue({ ok: true }),
@@ -85,19 +89,84 @@ describe('useAcpHostSession', () => {
     expect(latest.running).toBe(true)
     expect(latest.flow.length).toBe(2)
 
-    // Switch back to Nomi while Codex turn is still in flight
+    // Switch back to Nomi while Codex turn is still in flight — Codex keeps running and stream stays intact.
     await act(async () => { await latest.selectHost('nomi') })
     expect(latest.activeHostId).toBe('nomi')
-    expect(latest.running).toBe(false)
-    expect(latest.flow).toEqual([])
+    expect(latest.codexRunning).toBe(true)
+    expect(latest.codexNeedsApproval).toBe(false)
+    expect(latest.flow.length).toBe(2)
 
-    // Stale Codex chunks and resolution do not corrupt Nomi view
+    // Incoming permission request & reply chunk continue updating Codex state in the background.
+    act(() => {
+      listener?.({ kind: 'message-chunk', agentId: 'codex', text: ' still going' })
+      listener?.({
+        kind: 'permission-request',
+        prompt: {
+          requestId: 'req-bg',
+          agentId: 'codex',
+          request: { sessionId: 'sess-c', toolCall: { toolCallId: 'tc-1', title: 'Run' }, options: [] },
+        },
+      })
+    })
+    expect(latest.codexNeedsApproval).toBe(true)
+
+    await act(async () => { await latest.selectHost('codex') })
+    expect(latest.activeHostId).toBe('codex')
+    expect(latest.pendingPermission?.requestId).toBe('req-bg')
+    expect(latest.flow[1]).toMatchObject({ kind: 'assistant', text: 'Checking… still going' })
+
     await act(async () => {
-      listener?.({ kind: 'message-chunk', agentId: 'codex', text: 'stale reply' })
       resolvePrompt({ ok: true })
       await pendingTurn
     })
-    expect(latest.activeHostId).toBe('nomi')
-    expect(latest.flow).toEqual([])
+    expect(latest.running).toBe(false)
+    expect(latest.codexRunning).toBe(false)
+  })
+
+  it('persists only sessionId for session/load resume, uses activeHostIdRef in sendPrompt, and supports signIn + retry draft recovery', async () => {
+    localStorage.setItem('nomi:acp-codex-session:v1:proj-resume', 'sess-saved')
+    let latest!: AcpHostSessionState
+    const startOrSwitch = vi.fn().mockResolvedValueOnce({ ok: true, activeHostId: 'codex', state: 'ready', sessionId: 'sess-saved', resumed: true })
+    const authenticate = vi.fn().mockResolvedValue({ ok: true, activeHostId: 'codex', state: 'ready', sessionId: 'sess-authed' })
+    const prompt = vi.fn().mockResolvedValue({ ok: false, code: 'stopped-mid-step', message: 'broken pipe' })
+    const bridge: AcpHostBridge = {
+      discover: vi.fn().mockResolvedValue([{ id: 'codex', displayName: 'Codex', installed: true, path: '/usr/bin/codex', source: 'path' }]),
+      startOrSwitch,
+      authenticate,
+      prompt,
+      cancel: vi.fn().mockResolvedValue({ ok: true }),
+      respondPermission: vi.fn().mockResolvedValue({ ok: true }),
+      respondQuestion: vi.fn().mockResolvedValue({ ok: true }),
+      onEvent: () => () => undefined,
+    }
+
+    function Harness() {
+      latest = useAcpHostSession(bridge, 'Thinking…', 'proj-resume')
+      return null
+    }
+    host = document.createElement('div')
+    document.body.appendChild(host)
+    root = createRoot(host)
+    await act(async () => { root!.render(<Harness />); await Promise.resolve() })
+
+    // Keep reference to initial sendPrompt closure before switching to Codex.
+    const staleSendPrompt = latest.sendPrompt
+    await act(async () => { await latest.selectHost('codex') })
+    expect(startOrSwitch).toHaveBeenCalledWith('codex', undefined, 'proj-resume', 'sess-saved')
+    expect(localStorage.getItem('nomi:acp-codex-session:v1:proj-resume')).toBe('sess-saved')
+
+    // Calling staleSendPrompt still succeeds because it reads activeHostIdRef.current.
+    await act(async () => { await staleSendPrompt('Draft shot 2') })
+    expect(prompt).toHaveBeenCalledWith('Draft shot 2')
+    expect(latest.errorCode).toBe('stopped-mid-step')
+    expect(latest.unfinishedPrompt).toBe('Draft shot 2')
+    let restored: string | null = null
+    act(() => { restored = latest.consumeUnfinishedPrompt() })
+    expect(restored).toBe('Draft shot 2')
+    expect(latest.errorCode).toBeNull()
+
+    await act(async () => { await latest.signIn() })
+    expect(authenticate).toHaveBeenCalledWith('proj-resume')
+    expect(localStorage.getItem('nomi:acp-codex-session:v1:proj-resume')).toBe('sess-authed')
   })
 })
