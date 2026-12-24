@@ -17,7 +17,7 @@ import { ReactFlowProvider } from '@xyflow/react'
 import i18n from './src/i18n'
 import { NomiPreviewHost } from './src/design/previewHost'
 import TextDocumentNode from './src/workbench/generationCanvas/nodes/render/TextDocumentNode'
-import { NodeFailureReport } from './src/workbench/generationCanvas/nodes/NodeErrorReport'
+import { NodeEmptyStateContext } from './src/workbench/generationCanvas/nodes/render/NodeEmptyStateContext'
 import TextNodeComposer from './src/workbench/generationCanvas/nodes/TextNodeComposer'
 import { NodeFailureReport } from './src/workbench/generationCanvas/nodes/NodeErrorReport'
 import { applyPushedCatalogSnapshot } from './src/config/modelCatalogCache'
@@ -57,7 +57,7 @@ function Shown() {
     {node ? <div>
       <div data-node tabIndex={0} style={{ position: 'relative', width: 340, height: 320, ...box }}>
         <NodeFailureReport node={node} onFeedback={() => {}} summaryVisible={false} />
-        <TextDocumentNode node={node} />
+        <NodeEmptyStateContext.Provider value={{ engaged: Boolean(beside), readOnly: false }}><TextDocumentNode node={node} /></NodeEmptyStateContext.Provider>
       </div>
       {beside ? <div style={{ width: 340 }}><TextNodeComposer inFlow node={node} visualSize={{ width: 340, height: 320 }} readOnly={false} onFeedback={(message) => window.pageErrors.push(message)} /></div> : null}
     </div> : null}

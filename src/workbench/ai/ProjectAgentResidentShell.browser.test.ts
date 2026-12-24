@@ -174,7 +174,9 @@ describe('Agent 输入框：Agent 正往稿子里写', () => {
     await page.keyboard.type('shorter')
     expect(await draft()).toBe('make it shorter')
     expect(await call('window.writing()')).toBe(expected.join('\n'))
-    expect(added && added.y >= 0 && added.y + added.height <= 401).toBe(true)
+    // 稿子那一块从 0 到 400。
+    expect(added!.y).toBeGreaterThanOrEqual(0)
+    expect(added!.y + added!.height).toBeLessThanOrEqual(401)
   })
 })
 

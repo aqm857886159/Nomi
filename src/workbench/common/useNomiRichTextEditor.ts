@@ -1,6 +1,6 @@
 import React from 'react'
 import { useEditor, useEditorState, type Editor, type JSONContent, type UseEditorOptions } from '@tiptap/react'
-import { createNodeFromContent, Extension, type EditorOptions } from '@tiptap/core'
+import { createNodeFromContent, Extension, selectionToInsertionEnd, type EditorOptions } from '@tiptap/core'
 import { closeHistory } from '@tiptap/pm/history'
 import { Fragment, Slice, type Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { Selection, TextSelection, type EditorState } from '@tiptap/pm/state'
@@ -348,7 +348,8 @@ export function useNomiRichTextEditor(options: {
           const { anchor, head, from: caretFrom, to: caretTo } = tr.selection
           const { from, to } = range.from < range.to ? range : TextSelection.near(tr.doc.resolve(range.from))
           replaceWithBlocks(tr, from, to, new Slice(blocks, 0, 0))
-          const written = TextSelection.near(tr.doc.resolve(tr.mapping.map(to)), -1)
+          selectionToInsertionEnd(tr, tr.steps.length - 1, -1)
+          const written = tr.selection
           end = written.head
           // 写在光标上（或者光标那几个字被换掉了），光标跟到新字后面；写在别处，光标留在他自己的字后面，他接着打的不会断成两截。
           const [$anchor, $head] = [anchor, head].map((position) => tr.mapping.mapResult(position, -1))
