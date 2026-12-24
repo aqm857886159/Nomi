@@ -5,6 +5,7 @@ import { assertTrustedSender } from '../ipcSenderGuard'
 import { LANE_IPC_CHANNELS, type LaneWorkspaceHandle, type LaneWorkspaceProjection } from '../shared/agentLane/laneContracts'
 import { trimWorkspaceProjectionForIpc } from '../shared/agentLane/laneProjection'
 import { LaneCommandError, parseLaneCommand } from './laneCommandCodec'
+import { LaneAttachmentError } from './laneDesktopAttachments'
 import { laneErrorCodeOf } from '../shared/agentLane/laneErrorCodes'
 import { logError } from '../logging/logger'
 import type { LaneDesktopResult, LaneRestoredDesktopInput } from '../shared/agentLane/laneDesktopContracts'
@@ -226,7 +227,8 @@ export function registerAgentLaneIpc(dependencies: LaneIpcDependencies): LaneIpc
       // (`laneCommandFailureText`) 按码取本地化文案，永不把它印成界面文字。
       // 诊断串封顶：一条来自第三方栈/上游正文的失败可以是几十 KB，而它的用途只有日志与
       // 「技术详情」。Codex 对同一格的处置是 UI 2KB / 正文 1KB 上限（codex-rs/protocol/src/error.rs:34）。
-      return { ok: false as const, code: laneErrorCodeOf(error), diagnostic: laneDiagnostic(error) }
+      return { ok: false as const, code: laneErrorCodeOf(error), diagnostic: laneDiagnostic(error),
+        ...(error instanceof LaneAttachmentError ? { assetIds: error.assetIds } : {}) }
     }
   })
 

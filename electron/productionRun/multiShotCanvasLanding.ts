@@ -222,6 +222,7 @@ const CANDIDATE_LANDING_FIELDS: { readonly [K in keyof Required<PlanCandidate>]:
   },
   // D2 第③步：发出读节点，参考必须落到节点上（2026-10-22 落地默认值核查）。地址由宿主按项目素材库解析，身份不过线。
   references: referencesWire,
+  derivedVideoAspectKey: candidate => candidate.derivedVideoAspectKey ? { derivedVideoAspectKey: candidate.derivedVideoAspectKey } : {},
   sealedContractHash: { staysInHost: "封印合同哈希是付费授权的内部凭据" },
 };
 

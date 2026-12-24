@@ -26,6 +26,7 @@ import { undoableLaneToolCallId } from '../lane/laneReceiptUndo'
 import type { PermissionTier } from './agentPanelV4Types'
 import { answerToolResult, type V4QuestionReply } from './agentPanelV4Question'
 import { approvalPolicyForTier } from './agentPanelV4Logic'
+import { attachmentNames } from './agentPanelV4Intervention'
 import type { AgentPanelV4Data } from './useAgentPanelV4Data'
 import type { LibraryPrompt } from '../../api/promptLibraryApi'
 import type { StoryboardRequestTarget } from '../../../../electron/shared/agentCapabilities/generationInvocationContext'
@@ -35,8 +36,8 @@ export type AgentPanelV4ActionFailure = ProjectedLaneFailure
 
 type FailureTranslate = (key: string, options?: Record<string, unknown>) => string
 
-export function projectActionFailure(caught: unknown, t: FailureTranslate): AgentPanelV4ActionFailure {
-  return projectLaneCommandFailure(caught, t)
+export function projectActionFailure(caught: unknown, t: FailureTranslate, attachments: Parameters<typeof attachmentNames>[1] = []): AgentPanelV4ActionFailure {
+  return projectLaneCommandFailure(caught, t, caught instanceof LaneCommandFailure ? attachmentNames(caught.assetIds, attachments, t) : undefined)
 }
 
 /** 面板顶部错误条与对话流水错误行共用同一个反馈入口：项目身份在点击当下由唯一签发口 withProjectAction 给出。 */
@@ -189,7 +190,7 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
   const checked = React.useCallback(async (command: Promise<LaneCommandResult>) => {
     const draftRevision = useWorkbenchStore.getState().projectAgentDraftRevision
     const result = await command
-    if (!result.ok) throw new LaneCommandFailure(result.code, result.diagnostic)
+    if (!result.ok) throw new LaneCommandFailure(result.code, result.diagnostic, result.assetIds)
     if (result.restoredInput?.length && visibleAddress && owner) {
       const current = laneClient.conversation()
       restoreProjectAgentInputs(owner.binding.immutableProjectUuid, visibleAddress, result.restoredInput, current?.workspaceId === visibleAddress.workspaceId
@@ -322,7 +323,7 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
     } catch (caught) {
       if (pendingAdmission.current?.id === admissionId
         && !(caught instanceof LaneCommandFailure && caught.laneCode === 'agent_lane_input_cancelled')) {
-        setFailure(projectActionFailure(caught, t))
+        setFailure(projectActionFailure(caught, t, capturedAttachments))
       }
       return false
     }

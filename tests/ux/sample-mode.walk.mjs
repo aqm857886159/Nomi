@@ -133,7 +133,7 @@ async function expectNotTruncated(locator, label) {
 async function pickModel(win, locale, label, nodeId = '') {
   const menu = win.locator('[data-nomi-select-dropdown]:visible').first()
   const row = menu.getByRole('option').filter({ has: win.locator('[data-nomi-select-option-label]', { hasText: new RegExp(`^${label.replace(/[()（）.]/g, '\\$&')}$`) }) }).first()
-  const more = menu.getByRole('button', { name: uiText(locale, 'onboardingProviders.modelControls.more'), exact: true })
+  const more = menu.locator('[data-nomi-select-expand]')
   await openNodeModelMenu(win, `open model menu for ${label}`)
   if (!(await row.isVisible().catch(() => false)) && await more.isVisible().catch(() => false)) await clickOrFail(more, 'expand more models')
   const rowBox = await row.boundingBox()
@@ -367,7 +367,7 @@ for (const run of RUNS) {
     await station('menu', run, async () => {
       await openNodeModelMenu(win, 'open model menu')
       const menu = win.locator('[data-nomi-select-dropdown]:visible').first()
-      const more = menu.getByRole('button', { name: uiText(locale, 'onboardingProviders.modelControls.more'), exact: true })
+      const more = menu.locator('[data-nomi-select-expand]')
       const sampleLabel = SAMPLE_LABEL[locale]
       if (!(await menu.locator('[data-nomi-select-option-label]', { hasText: sampleLabel }).count()) && await more.isVisible().catch(() => false)) await clickOrFail(more, 'expand more models')
       const rows = await menu.getByRole('option').evaluateAll((options) => options.map((option) => ({

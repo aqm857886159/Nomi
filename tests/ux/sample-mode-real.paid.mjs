@@ -269,7 +269,7 @@ async function pickSampleModel(win) {
   const menu = win.locator('[data-nomi-select-dropdown]:visible').first()
   const label = new RegExp(`^${SAMPLE_LABEL.replace(/[()（）.]/g, '\\$&')}$`)
   const row = menu.getByRole('option').filter({ has: win.locator('[data-nomi-select-option-label]', { hasText: label }) }).first()
-  const more = menu.getByRole('button', { name: uiText(LOCALE, 'onboardingProviders.modelControls.more'), exact: true })
+  const more = menu.locator('[data-nomi-select-expand]')
   await openNodeModelMenu(win, '打开节点模型菜单')
   if (!(await row.isVisible().catch(() => false)) && await more.isVisible().catch(() => false)) await clickOrFail(more, '模型菜单「更多」')
   await clickOrFail(row, `模型菜单「${SAMPLE_LABEL}」`)

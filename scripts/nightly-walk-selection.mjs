@@ -12,7 +12,7 @@ export function selectNightlyWalks(files, { root = repoRoot } = {}) {
   const exclusions = loadNightlyExclusions(root)
   return [...files]
     .map((file) => file.replaceAll('\\', '/'))
-    .filter((file) => file.endsWith('.walk.mjs') && !file.endsWith('.paid.mjs'))
+    .filter((file) => /\.(walk|e2e)\.mjs$/.test(file))
     .filter((file) => !exclusions.has(file))
     .sort()
 }

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { constrainParameterControls, validateModeConstraints } from "../videoCapabilities/crossFieldConstraints";
 import { EVERY_VARIANT, resolveModelArchetype } from "./index";
 import { getArchetypeById } from "./builtInCatalog";
 
@@ -170,5 +171,42 @@ describe("FLUX.2 Pro（kie）", () => {
     expect(optionValues("flux-2-pro", "edit", "aspect_ratio")).toEqual([...base, "auto"]);
     // 21:9 在 FLUX.2 上**不存在**（Seedream 有，别串台）。
     expect(optionValues("flux-2-pro", "t2i", "aspect_ratio")).not.toContain("21:9");
+  });
+});
+
+describe("KIE image resolution choices", () => {
+  it.each(["gpt-image-2.5-flare", "gpt-image-2.5-sunburst"])("%s allows every documented size in both modes", (modelKey) => {
+    const arch = resolveModelArchetype(kie(modelKey), { variant: EVERY_VARIANT })!;
+    for (const mode of arch.modes) {
+      const ratios = mode.params.find((control) => control.key === "aspect_ratio")!.options;
+      for (const { value } of ratios) {
+        const expected = ["27:16", "16:27", "9:8", "8:9"].includes(String(value)) ? ["1K"] : ["1K", "2K", "4K"];
+        const controls = constrainParameterControls(mode.params, { aspect_ratio: value });
+        expect(controls.find((control) => control.key === "resolution")!.options.map((option) => option.value), String(value)).toEqual(expected);
+        for (const resolution of ["1K", "2K", "4K"]) {
+          expect(validateModeConstraints(mode, { aspect_ratio: value, resolution }, { image_ref: 1 }) === null).toBe(expected.includes(resolution));
+        }
+      }
+    }
+  });
+  it("scopes the GPT Image 2 resolution tiers to KIE", () => {
+    for (const vendor of [kie, apimart]) {
+      const arch = resolveModelArchetype(vendor("gpt-image-2"), { variant: EVERY_VARIANT })!;
+      for (const mode of arch.modes) {
+        for (const [ratio, tiers] of [
+          ["16:9", ["1K", "2K", "4K"]], ["4:5", ["1K", "4K"]], ["9:21", ["1K"]],
+        ] as const) {
+          const controls = constrainParameterControls(mode.params, { aspect_ratio: ratio });
+          expect(controls.find((control) => control.key === "resolution")!.options.map((option) => option.value))
+            .toEqual(vendor === kie ? tiers : ["1K", "2K", "4K"]);
+        }
+      }
+    }
+  });
+
+  it("resolves the APIMart Pro Ext alias to the preview model, including both specialized modes", () => {
+    const preview = resolveModelArchetype(apimart("gemini-3-pro-image-preview"), { variant: EVERY_VARIANT })!;
+    expect(preview.id).toBe("gemini-image-3-pro");
+    expect(resolveModelArchetype(apimart("nano-banana-pro-ext"), { variant: EVERY_VARIANT })).toEqual(preview);
   });
 });
