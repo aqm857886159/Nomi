@@ -347,6 +347,19 @@ describe('NodePointer · the read-out name carries what the host said (V-d2-poin
     expect(plain).not.toContain('host-outcome')
   })
 
+  it('receipt row: a failed redo keeps the frame the node still holds; with nothing kept it shows the failure icon', () => {
+    seed([
+      video('redone', { status: 'error', error: 'socket hang up', result: { id: 'r1', type: 'image', url: 'data:image/png;base64,AA==', createdAt: 1 } }),
+      video('never', { status: 'error', error: 'socket hang up' }),
+    ])
+    const redone = renderToStaticMarkup(<NodePointer subject={{ nodeId: 'redone' }} density="row" rowDetail="receipt" />)
+    expect(redone).toContain('data-node-pointer-face="failed"')
+    expect(redone).toContain('<img src="data:image/png;base64,AA=="')
+    const never = renderToStaticMarkup(<NodePointer subject={{ nodeId: 'never' }} density="row" rowDetail="receipt" />)
+    expect(never).not.toContain('<img')
+    expect(never).toContain('tabler-icon-alert-circle')
+  })
+
   it('an outcome only means something on a failed pointer; a finished one ignores it', () => {
     const markup = renderToStaticMarkup(<NodePointer subject={{ nodeId: 'n1', outcome: 'host-outcome' }} />)
     expect(markup).not.toContain('host-outcome')

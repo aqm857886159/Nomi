@@ -23,6 +23,7 @@ import {
 import { ICON_TIERS } from '../../../design/iconTiers'
 import { StatusSpinner } from '../v4/AgentPanelV4Icons'
 import { cn } from '../../../utils/cn'
+import { resolveLightweightNodePreview } from '../../generationCanvas/components/canvasNodeLevelOfDetail'
 import { useNodeExternalHighlightStore } from '../../generationCanvas/store/nodeExternalHighlightStore'
 import { getGenerationNodeIcon } from '../../generationCanvas/nodes/renderRegistry'
 import { GenerationWaitingSurface } from '../../generationCanvas/nodes/GenerationWaitingSurface'
@@ -436,6 +437,9 @@ export function NodePointer({
     const receipt = rowDetail === 'receipt'
     const failure = receipt && model.face.kind === 'failed'
     const hasLabel = Boolean(model.shotText || model.title)
+    // 这一次没成但节点上原来那段还在：画面照放，别让人以为片子丢了（原因照旧红字在右边）。
+    const kept = failure && model.node ? resolveLightweightNodePreview(model.node) : null
+    const keptSrc = kept?.kind === 'image' ? kept.src : null
     const second =
       model.face.kind === 'removed'
         ? (hasLabel ? t('nodePointer.deleted') : null)
@@ -466,10 +470,11 @@ export function NodePointer({
             'relative shrink-0 overflow-hidden rounded-nomi-sm ring-1 ring-inset ring-nomi-line',
             receipt ? 'grid h-[30px] w-[52px] place-items-center' : 'size-8',
             frameTone(model.face),
-            failure && 'bg-nomi-danger-soft text-nomi-danger-ink ring-nomi-danger-edge',
+            failure && !keptSrc && 'bg-nomi-danger-soft text-nomi-danger-ink ring-nomi-danger-edge',
           )}
         >
-          {failure ? <IconAlertCircle {...ICON_TIERS.corner} aria-hidden="true" />
+          {keptSrc ? <img src={keptSrc} alt="" draggable={false} className="absolute inset-0 size-full object-cover" />
+            : failure ? <IconAlertCircle {...ICON_TIERS.corner} aria-hidden="true" />
             : receipt && model.face.kind === 'generating' ? <StatusSpinner />
             : <PointerFaceArt model={model} size="thumb" located={false} />}
         </span>
