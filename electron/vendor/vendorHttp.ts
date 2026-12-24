@@ -17,6 +17,7 @@ import { vendorAuthSpec } from "../catalog/vendorAuthSpec";
 import { isRedirectRefusal, networkFailureDetails, redactNetworkMessage, safeNetworkUrl } from "../networkErrorDetails";
 import { deriveWireIdempotencyKey, requireBoundIdempotencyKey, type BoundIdempotencyKey, type WireIdempotencyKey } from "../shared/generationIdempotencyKey";
 export { requireBoundIdempotencyKey, type BoundIdempotencyKey } from "../shared/generationIdempotencyKey";
+import { containsHtmlMarkup } from "../shared/generationFailureDetect";
 import { tagNomiError } from "../shared/nomiErrorCodes";
 import { extractTaskId } from "../ai/requestPipeline";
 import { BoundedResponseError, readBoundedResponseBytes } from "./boundedResponse";
@@ -418,14 +419,16 @@ async function requestVendor(
   const logicalCode = looksLikeLogicalError(record, options.logicalSuccessCodes);
   if (!response.ok || logicalCode != null) {
     // 键优先级表住 jsonUtils.pickUpstreamMessage（全仓唯一，onboarding 拉模型/测连接同读一份）。
-    const rawUpstream = pickUpstreamMessage(record, redactRequestMessage);
+    const rawUpstream = typeof json === "string" && !containsHtmlMarkup(json)
+      ? redactRequestMessage(json.trim())
+      : pickUpstreamMessage(record, redactRequestMessage);
     const statusLabel = logicalCode != null ? `code ${logicalCode}` : `HTTP ${response.status}`;
     // "No message available" is Spring's default placeholder — surface the URL
     // and status so the failure is diagnosable instead of opaque.
     const detail = rawUpstream && rawUpstream !== "No message available" ? rawUpstream : `(no detail from provider)`;
     const upstreamCode = pickUpstreamCode(record);
     const { category, retryable } = categorizeVendorFailure(response.ok ? undefined : response.status, logicalCode ?? undefined,
-      { code: upstreamCode, type: pickUpstreamType(record) });
+      { code: upstreamCode, type: pickUpstreamType(record), message: rawUpstream });
     throw new VendorRequestError(`Provider request failed (${statusLabel}) at ${vendor.key} ${upperMethod} ${diagnosticUrl}: ${detail}`, {
       vendorKey: vendor.key,
       method: upperMethod,
