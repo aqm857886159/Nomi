@@ -227,12 +227,17 @@ type ModelOperationSchema = Rows[keyof Rows]["forms"][number];
 const operationsOf = (rows: readonly OperationRow[]) => z.union(rows.flatMap(({ forms }) => forms) as unknown as [ModelOperationSchema, ModelOperationSchema, ...ModelOperationSchema[]]);
 /** 给模型看的参数说明，从上面那张表按行序拼出来。 */
 export const timelineOperationSchema = operationsOf(Object.values(TIMELINE_OPERATIONS));
-/** 每种操作必填哪几项。对外的参数表把所有操作摊平成一张，看不出来，靠这一行说。 */
-export const timelineOperationRequirements = Object.values(TIMELINE_OPERATIONS).flatMap(({ forms }): readonly z.ZodTypeAny[] => forms).map((form) => {
+/** 每种操作必填哪几项。对外的参数表把所有操作摊平成一张，看不出来，靠这一行说。几种填法用 or 连，要的一样的操作写在一起。 */
+const requiredByKind = new Map<string, string>();
+for (const form of Object.values(TIMELINE_OPERATIONS).flatMap(({ forms }): readonly z.ZodTypeAny[] => forms)) {
   const { kind, action, ...fields } = ((form instanceof z.ZodEffects ? form.innerType() : form) as z.AnyZodObject).shape as Record<string, z.ZodTypeAny>;
-  const required = Object.keys(fields).filter((name) => !fields[name].isOptional());
-  return `${[kind, action].flatMap((field) => field instanceof z.ZodEnum ? field.options.join("/") : []).join(" ")} requires ${required.join(", ")}`;
-}).join(". ");
+  const name = [kind, action].flatMap((field) => field instanceof z.ZodEnum ? field.options.join("/") : []).join(" ");
+  const required = Object.keys(fields).filter((field) => !fields[field].isOptional()).join(", ");
+  requiredByKind.set(name, requiredByKind.has(name) ? `${requiredByKind.get(name)} or ${required}` : required);
+}
+const kindsByRequired = new Map<string, string[]>();
+for (const [name, required] of requiredByKind) kindsByRequired.set(required, [...kindsByRequired.get(required) ?? [], name]);
+export const timelineOperationRequirements = `Required: ${[...kindsByRequired].map(([required, names]) => `${names.join(", ")}: ${required}`).join("; ")}`;
 /** 应用内的模型看的是同一张表里归它那个工具的几行。 */
 export const inAppTimelineOperationSchema = operationsOf(Object.values(TIMELINE_OPERATIONS).filter(({ tool }) => tool !== null));
 export type ModelTimelineOperation = z.infer<ModelOperationSchema>;
