@@ -65,20 +65,20 @@ function itemOf(node: GenerationCanvasNode, busy: (node: GenerationCanvasNode) =
   }
 }
 
-/** 参考边（去掉文字提示边：它不吃上游的图，不排先后）。 */
-function referenceEdges(graph: ScopeGraph): ScopeEdgeFacts[] {
+/** 生成输入边：上游给的是一段字，还是一份参考。 */
+function inputEdges(graph: ScopeGraph): ScopeEdgeFacts[] {
   const byId = new Map(graph.nodes.map((node) => [node.id, node]))
-  return graph.edges.filter((edge) => {
+  return graph.edges.map((edge) => {
     const source = byId.get(edge.source)
     const target = byId.get(edge.target)
-    return !(source && target && isTextPromptEdge(source, target, edge.mode))
-  }).map((edge) => ({ source: edge.source, target: edge.target }))
+    return { source: edge.source, target: edge.target, gives: source && target && isTextPromptEdge(source, target, edge.mode) ? 'words' : 'reference' }
+  })
 }
 
 /** 整张图的事实（节点全量：上游参考卡哪怕不能生成，也要读它有没有图、定没定妆）。 */
 export function scopeFactsOf(graph: ScopeGraph, reading: ScopeBusyReading = {}): ScopeFacts {
   const busy = busyReader(reading)
-  return { items: graph.nodes.map((node) => itemOf(node, busy)), edges: referenceEdges(graph) }
+  return { items: graph.nodes.map((node) => itemOf(node, busy)), edges: inputEdges(graph) }
 }
 
 /** 画布入口的问法：意图 + 选的那几个 + 当前画布 → 规划。 */
@@ -103,7 +103,7 @@ export function canvasScopeUnselectableReasons(intent: GenerationScopeIntent, no
 
 /** 单发浮框的「还要先补哪几张参考」（浮框提示与 ↑ 共用主人的同一个判据）。 */
 export function collectUngeneratedReferenceAncestors(nodeId: string, graph: ScopeGraph): string[] {
-  return ungeneratedReferenceUpstream(nodeId, { items: graph.nodes.map((node) => ({ id: node.id, hasResult: hasUsableResult(node) }) as ScopeItemFacts), edges: referenceEdges(graph) })
+  return ungeneratedReferenceUpstream(nodeId, { items: graph.nodes.map((node) => ({ id: node.id, hasResult: hasUsableResult(node) }) as ScopeItemFacts), edges: inputEdges(graph) })
 }
 
 /** 分镜一行翻成事实：行状态已经由行 derive 读过两个节点（首帧 + 镜头），这里只照它翻，不再读节点。 */

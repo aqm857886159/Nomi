@@ -176,6 +176,24 @@ describe('生成队列外化', () => {
       expect({ failures: result.failures, successes: result.successes, skipped: result.skipped }).toEqual({ failures: [], successes: [], skipped: [{ nodeId: text, because: 'text-kept' }] })
     })
 
+    it('文字写失败：只有它算失败，等着用这段字的图一次都没发、再往后的也算没生成', async () => {
+      const store = useGenerationCanvasStore.getState()
+      const text = store.addNode({ kind: 'text', prompt: '写长一点' }).id
+      const [fed, after] = addImageNodes(2)
+      const words = { ...dependsOn(text, fed), mode: 'reference' } as GenerationCanvasEdge
+      const sent: string[] = []
+      const run = (edges: GenerationCanvasEdge[]) => runGenerationNodesByPlan(planFor([text, fed, after], { edges }), { target: projectTarget, executor: async (node) => {
+        sent.push(node.id)
+        if (node.id === text) throw new Error('offline')
+        return [fakeResult(node.id)] as const
+      } })
+      const result = await run([words, dependsOn(fed, after)])
+      expect(sent).toEqual([text])
+      expect(result.failures.map((entry) => entry.nodeId)).toEqual([text])
+      expect(result.skipped).toEqual([{ nodeId: fed, because: 'upstream' }, { nodeId: after, because: 'upstream' }])
+      expect([fed, after].map((id) => useGenerationCanvasStore.getState().nodes.find((node) => node.id === id)?.status ?? 'idle')).toEqual(['idle', 'idle'])
+    })
+
     it('点「全部取消」：剩下的一张不漏都算停了，每张只算一次', async () => {
       const ids = addImageNodes(6)
       const result = await runGenerationNodesByPlan(planOf([ids]), { target: projectTarget, concurrency: 3, executor: async (node) => {
