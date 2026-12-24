@@ -1045,7 +1045,7 @@ describe('paid walk · 服务商余额 / 额度错误判「未验证」，产品
     url: `https://api.apimart.ai${pathname}`, status, text: typeof body === 'string' ? body : JSON.stringify(body),
   })
 
-  it('GPT-6.1 Sol 真实链路与各家余额不足出网记录（HTTP 402 / 403 / 500 / 200 业务码信封 / 轮询失败）→ 判「未验证：服务商余额不足」，不判「不过」', async () => {
+  it('GPT-6.1 Sol 真实链路与各家余额不足出网记录（HTTP 402 / 403 / 500 / 429 / 200 业务码信封 / 轮询失败 / SSE）→ 判「未验证：服务商余额不足」，不判「不过」', async () => {
     const cases = [
       apimartResponse(402, { error: { message: 'Insufficient account balance for this request', code: 'insufficient_balance' } }),
       apimartResponse(403, { error: { message: '账户余额不足，请充值', type: 'apimart_error' } }),
@@ -1055,6 +1055,8 @@ describe('paid walk · 服务商余额 / 额度错误判「未验证」，产品
       { ...apimartResponse(200, { code: 200, data: { id: 'task-1', status: 'failed', error: { message: 'insufficient balance, please recharge' } } }, '/v1/tasks/task-1'), method: 'GET' },
       // OpenAI 的 insufficient_quota 是账单一族（官方错误码页：重试不会恢复），S4 起由 vendorFailure 的 BALANCE_IDENTIFIERS 一处归成余额不足
       apimartResponse(429, { error: { code: 'insufficient_quota', message: 'You exceeded your current quota, please check your plan and billing details.' } }),
+      apimartResponse(200, 'event: error\ndata: {"type":"error","error":{"code":"insufficient_quota","message":"You exceeded your current quota"}}\n\n'),
+      apimartResponse(200, 'event: error\ndata: {"type":"error","error":{"type":"insufficient_quota","message":"Request rejected"}}\n\n'),
     ]
     for (const row of cases) {
       const outcome = await runRealPaidScenario({
@@ -1064,7 +1066,7 @@ describe('paid walk · 服务商余额 / 额度错误判「未验证」，产品
         ],
         scriptError: gpt6ScriptFailure(),
       })
-      expect(outcome.verdictText).toBe('未验证：服务商余额不足')
+      expect(outcome.verdictText, row.text).toBe('未验证：服务商余额不足')
       expect(outcome.report.result).toBe('unverified')
       expect(outcome.report.paidVerdict).toMatchObject({
         status: 'unverified',
@@ -1077,16 +1079,14 @@ describe('paid walk · 服务商余额 / 额度错误判「未验证」，产品
     }
   })
 
-  it('上游限流出网记录（产品归 quota 类：200 信封业务码 429；SSE error 事件里的 insufficient_quota 今天仍归这里）→ 判「未验证：服务商额度不足」', async () => {
+  it('上游限流出网记录（200 信封业务码 429 / SSE rate_limit_exceeded）→ 判「未验证：服务商额度不足」', async () => {
     const cases = [
       apimartResponse(200, { code: 429, msg: '请求过于频繁，请降低调用频率' }),
-      // 已知缺口（S4 第 2 刀）：SSE error 事件只走文字判定 generationFailureDetect，它仍把 insufficient_quota 判成 quota，
-      // 和 vendorFailure 的 BALANCE_IDENTIFIERS 不一致——两处判定要收成一处，收完这一行改进上面的余额不足用例
-      apimartResponse(200, 'event: error\ndata: {"type":"error","error":{"code":"insufficient_quota","message":"You exceeded your current quota"}}\n\n'),
+      apimartResponse(200, 'event: error\ndata: {"type":"error","error":{"code":"rate_limit_exceeded","message":"Request rejected"}}\n\n'),
     ]
     for (const row of cases) {
       const outcome = await runRealPaidScenario({ entriesAfterLock: [row], scriptError: gpt6ScriptFailure() })
-      expect(outcome.verdictText).toBe('未验证：服务商额度不足')
+      expect(outcome.verdictText, row.text).toBe('未验证：服务商额度不足')
       expect(outcome.report.result).toBe('unverified')
       expect(outcome.report.paidVerdict).toMatchObject({
         status: 'unverified',

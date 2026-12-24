@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { zhGenerationCommon } from "../../src/i18n/locales/generationCommon";
 import { postWithUploadRetry } from "./localAssetFile";
 import { VendorRequestError } from "../vendor/vendorHttp";
 
@@ -81,9 +82,10 @@ describe("postWithUploadRetry — 资产上传瞬态有界重试", () => {
   });
 
   it("500 + 嵌套余额原话只上传一次", async () => {
-    const doFetch = vi.fn(async () => jsonResponse(500, { error: { message: "余额不足" } }));
+    const message = zhGenerationCommon.observability.error.balance.reason;
+    const doFetch = vi.fn(async () => jsonResponse(500, { error: { message } }));
     await expect(postWithUploadRetry(doFetch, NO_DELAY)).rejects.toMatchObject({
-      structured: { category: "balance", retryable: false, upstreamMsg: "余额不足" },
+      structured: { category: "balance", retryable: false, upstreamMsg: message },
     });
     expect(doFetch).toHaveBeenCalledTimes(1);
   });

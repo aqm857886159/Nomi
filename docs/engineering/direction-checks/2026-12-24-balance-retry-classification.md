@@ -13,6 +13,7 @@
 | 500 余额不足 | 单次调用先按状态重试，Agent 也认 500 | 重试时没有读完失败原因 |
 | 200 流内积分不足 | 11 月 28 日起流内错误也有诊断，跳过了旧文字规则 | 有诊断不能保证有业务码 |
 | 429 已带余额码 | 单次调用在生成诊断前已经发了三次 | 分类晚于重试 |
+| 付费走查把余额拒绝判成产品失败或限流 | 403 遮住充值要求，业务码信封漏传原话，流内错误绕过模型分类 | 同一响应在产品与走查丢失不同证据 |
 
 ### 2. 为什么会复发
 
@@ -49,6 +50,7 @@ L1 和 L2 对照本机源码。OpenAI 7.59.0 的 [client.ts](https://github.com/
 
 ## 特征测试清单
 
+- `tests/ux/_paidRun.test.mjs` 核对 403、业务码 1620 和流内余额拒绝均报余额不足，真实限流报额度不足，鉴权失败仍判不过。
 - `tests/agent-runtime/lane-resilience.test.mts`
 - `electron/agentLane/fcAgentScenarios.test.ts`
 - `electron/agentLane/laneModelCall.test.ts`

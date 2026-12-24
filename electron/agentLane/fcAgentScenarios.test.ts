@@ -365,9 +365,9 @@ describe('F-C · 场景 5 单次输出长度上限截断（stopReason === length
 
 describe('F-C · 场景 6、7、8 流内报错与通用协议级错误码收口（unknown = 0）', () => {
   it.each([
-    [500, '余额不足', 'openai-compatible'],
+    [500, zhGenerationCommon.observability.error.balance.reason, 'openai-compatible'],
     [500, 'Not enough credits', 'openai-responses'],
-    [500, 'Insufficient balance', 'anthropic'],
+    [500, enGenerationCommon.observability.error.balance.reason, 'anthropic'],
     [200, 'Internal Server Error: insufficient credits', 'openai-compatible'],
     [200, '配额已耗尽', 'openai-compatible'],
   ] as const)('HTTP %i 无码余额错误只发一次，面板和生成侧同归余额不足 · %s · %s', async (status, reason, protocol) => {

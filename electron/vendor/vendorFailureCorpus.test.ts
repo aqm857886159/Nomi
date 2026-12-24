@@ -6,6 +6,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { zhGenerationCommon } from "../../src/i18n/locales/generationCommon";
 import { VendorRequestError, categorizeVendorFailure, encodeVendorErrorMessage, requestJson } from "./vendorHttp";
 import type { VendorErrorCategory } from "../shared/vendorFailure";
 import { vendorErrorFromRuntimeFacts } from "../ai/runtimeVendorError";
@@ -48,6 +49,10 @@ const CORPUS: readonly Row[] = [
     status: 403, body: { error: { message: "token quota is not enough", type: "one_api_error", code: "pre_consume_token_quota_failed" } }, category: "balance", retryable: false },
   { id: "4", source: "真实样本 paid-recheck.json 第 1 条：403 team_model_access_denied（不是余额）",
     status: PAID_RECHECK[0]!.http_status, body: JSON.parse(PAID_RECHECK[0]!.error), category: "auth", retryable: false },
+  { id: "403-balance", source: "付费走查：403 只有通用类型，原话明确要求充值",
+    status: 403, body: { error: { message: "账户余额不足，请充值", type: "apimart_error" } }, category: "balance", retryable: false },
+  { id: "403-permission", source: "403 明确的权限错误码优先于余额字样",
+    status: 403, body: { error: { message: "Access denied: insufficient balance", type: "permission_error" } }, category: "auth", retryable: false },
   { id: "5", source: "APIMart 402 + code insufficient_user_quota",
     status: 402, body: { error: { message: "insufficient user quota", type: "new_api_error", code: "insufficient_user_quota" } }, category: "balance", retryable: false },
   { id: "6", source: "APIMart 文本接口 402 文档：type payment_required、无 code",
@@ -92,7 +97,7 @@ const CORPUS: readonly Row[] = [
   { id: "5xx-balance-code", source: "中转 500 + 余额码（结构先于状态码）",
     status: 500, body: { error: { message: "账户余额不足，请充值后重试", code: "insufficient_user_quota" } }, category: "balance", retryable: false },
   { id: "plain-balance", source: "500 纯文本余额不足",
-    status: 500, body: "余额不足", category: "balance", retryable: false },
+    status: 500, body: zhGenerationCommon.observability.error.balance.reason, category: "balance", retryable: false },
   { id: "wrapped-credit", source: "网关只给通用错误类型，具体原因在原话里",
     status: 502, body: { error: { type: "upstream_error", message: "Your credit balance is too low" } }, category: "balance", retryable: false },
   { id: "quota-exhausted", source: "额度耗尽",
@@ -201,7 +206,7 @@ describe("S4 语料表能分辨对错（替身各跑一遍，都必须有红行�
 
   it("「什么都不做」（只按状态码 = 改前）：一族网关的 403 余额码、OpenAI 429 额度用完、500 + 余额码都红", () => {
     expect(mismatches((row) => categorizeVendorFailure(row.status))).toEqual(
-      expect.arrayContaining(["1", "2", "3", "3b", "13a", "13a-spend", "14", "billing-hard-limit", "5xx-balance-code", "plain-balance", "quota-exhausted"]),
+      expect.arrayContaining(["1", "2", "3", "3b", "403-balance", "13a", "13a-spend", "14", "billing-hard-limit", "5xx-balance-code", "plain-balance", "quota-exhausted"]),
     );
   });
 

@@ -163,7 +163,8 @@ export function categorizeVendorFailure(
   if (matchesIdentifiers(fields, BALANCE_IDENTIFIERS)) return { category: "balance", retryable: false };
   if (matchesIdentifiers(fields, AUTH_IDENTIFIERS)) return { category: "auth", retryable: false };
   if (matchesIdentifiers(fields, QUOTA_IDENTIFIERS)) return { category: "quota", retryable: true };
-  if (httpStatus !== 401 && httpStatus !== 403 && fields.message && detectBalance(fields.message)) {
+  // 网关也用 403 拒绝余额不足的请求。明确的鉴权标识已在上面处理，裸 403 仍按权限错误归类。
+  if (httpStatus !== 401 && fields.message && detectBalance(fields.message)) {
     return { category: "balance", retryable: false };
   }
   if (matchesIdentifiers(fields, SERVER_IDENTIFIERS)) return { category: "server", retryable: true };

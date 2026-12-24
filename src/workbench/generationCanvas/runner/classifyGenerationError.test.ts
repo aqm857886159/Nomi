@@ -13,6 +13,8 @@ import type { GenerationReason } from '../../observability/narrate'
 import { actionsOfKind } from '../../../../electron/shared/observability/errorTaxonomy'
 
 describe('classifyGenerationError — 已知分类', () => {
+  const balanceReason = i18n.t('generationCommon.observability.error.balance.reason', { lng: 'zh-CN' })
+
   it.each(['Nomi 中转暂时不可用。请重试、换小一点的文件，或去设置里允许第三方公共临时托管。', 'Nomi relay is temporarily unavailable. Retry, use a smaller file, or allow third-party public temporary hosting in Settings.'])('keeps the upload summary separate from IPC and technical details: %s', (summary) => {
     const raw = `Error invoking remote method 'nomi:tasks:canvas-submit': Error: ${tagNomiError('asset-upload-failed', `${summary}\nHTTP 503: fixture details`)}`
     const report = classifyGenerationError(raw)
@@ -86,13 +88,13 @@ describe('classifyGenerationError — 已知分类', () => {
 
   it('余额不足（中文）与限流区分开', () => {
     const r = classifyGenerationError('Provider request failed (code 402) at kie: 余额不足，请充值')
-    expect(r.reason).toBe('余额不足')
+    expect(r.reason).toBe(balanceReason)
     expect(r.hint).toMatch(/充值/)
   })
 
   it('余额不足（英文 balance）', () => {
     const r = classifyGenerationError('insufficient balance to perform this request')
-    expect(r.reason).toBe('余额不足')
+    expect(r.reason).toBe(balanceReason)
   })
 
   it.each([
@@ -105,7 +107,7 @@ describe('classifyGenerationError — 已知分类', () => {
   })
 
   it.each([
-    { httpStatus: 500, category: 'server', upstreamMsg: '余额不足' },
+    { httpStatus: 500, category: 'server', upstreamMsg: balanceReason },
     { logicalCode: 'sse_error', category: 'unknown', upstreamMsg: 'Credits exhausted' },
   ])('旧项目已落盘的 $category 仍按原话给出余额原因', facts => {
     expect(classifyGenerationError(encodeStructuredErrorMessage(facts, 'Provider error')).kind).toBe('balance')

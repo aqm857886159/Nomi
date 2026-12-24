@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { z } from 'zod';
 
+import { zhGenerationCommon } from '../../src/i18n/locales/generationCommon.js';
 import { LANE_RETRY_POLICY } from '../../electron/agentLane/laneHost.mjs';
 import type { LaneToolDescriptor } from '../../electron/agentLane/laneRuntimePort.js';
 import { bindLaneTool } from '../../electron/agentLane/laneRuntimePort.js';
@@ -316,7 +317,7 @@ test('G-12 · a 5xx whose body carries a balance code is not retried three times
 });
 
 for (const failure of [
-  { type: 'error', status: 500, message: '余额不足' },
+  { type: 'error', status: 500, message: zhGenerationCommon.observability.error.balance.reason },
   { type: 'streamError', message: 'Internal Server Error: insufficient credits' },
 ] as const) {
   test(`G-12 · uncoded balance failure via ${failure.type} stops on the first request`, async (t) => {
