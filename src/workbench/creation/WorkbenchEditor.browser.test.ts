@@ -276,7 +276,7 @@ describe('写作页：两篇文稿各是各的', () => {
   it.each(Object.entries({
     普通: 'Last.', 小标题: '## Last.', 引用: '> Last.', 列表: '- one\n- Last.',
     待办: '- [ ] one\n- [x] Last.', 表格: '| one |\n| --- |\n| Last. |',
-  }).flatMap(([ending, tail]) => ([[ending, '点回第一句', 'first', tail], [ending, '接在后面', 'last', tail]] as const)))('Agent 写进来，结尾是%s，马上%s打：一次只退一样，重做全回来', async (_ending, _where, at, tail) => {
+  }).flatMap(([ending, tail]) => ['点回第一句', '在它写的最后一块里', '不点直接接着'].map((where) => [ending, where, tail])))('Agent 写进来，结尾是%s，马上%s打：一次只退一样，重做全回来', async (_ending, where, tail) => {
     await call('(() => { const at = Date.now(); Date.now = () => at })()')
     const opened = await docNow()
     await typeAtEnd('!')
@@ -284,8 +284,9 @@ describe('写作页：两篇文稿各是各的', () => {
     await call(`window.agentAppends('A', ${JSON.stringify(`From the Agent.\n\n${tail}`)})`)
     await page.locator(EDITOR).filter({ hasText: 'Last.' }).waitFor()
     const written = await docNow()
-    await page.locator(`${EDITOR} p`)[at]().click()
-    await press('End')
+    // 小标题、列表、表格后面编辑器会补一个空段：点最后一个 p 会落进那个空段，要点它写的字。
+    if (where === '点回第一句') await page.locator(`${EDITOR} p`).first().click()
+    if (where === '在它写的最后一块里') await page.locator(EDITOR).getByText('Last.').click()
     await page.keyboard.type('?')
     const typedAfter = await docNow()
     const steps: unknown[] = []
