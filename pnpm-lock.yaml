@@ -31,6 +31,9 @@ importers:
 
   .:
     dependencies:
+      '@agentclientprotocol/sdk':
+        specifier: 2.16.0
+        version: 2.16.0(@modelcontextprotocol/server@2.5.0)(zod@3.25.76)
       '@anthropic-ai/sandbox-runtime':
         specifier: 0.0.83
         version: 0.0.83
@@ -134,9 +137,6 @@ importers:
         specifier: 3.25.2
         version: 3.25.2(zod@3.25.76)
     devDependencies:
-      '@agentclientprotocol/sdk':
-        specifier: 2.16.0
-        version: 2.16.0(@modelcontextprotocol/server@2.5.0)(zod@3.25.76)
       '@axe-core/playwright':
         specifier: 4.14.1
         version: 4.14.1(playwright-core@1.66.0(patch_hash=c20238b57a2f65e3bffa48d21ccade604d4689be17d178355c8fe509c17963a2))

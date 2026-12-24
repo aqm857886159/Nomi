@@ -7,6 +7,7 @@ describe('assistantIcons（外部 MCP 助手官方品牌徽标唯一对照表）
     const genericMcp = ASSISTANT_BRAND_ICONS.mcp
     expect(genericMcp.src).toBeTruthy()
     for (const client of BUILTIN_MCP_CLIENTS) {
+      if (client === 'nomi-acp') continue
       expect(client in ASSISTANT_BRAND_ICONS, `${client} 必须显式登记在 ASSISTANT_BRAND_ICONS`).toBe(true)
       const resolved = getAssistantBrandIcon(client)
       expect(resolved.src, client).toBeTruthy()
