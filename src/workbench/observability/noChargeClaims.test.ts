@@ -4,7 +4,7 @@ import { narrateGenerationError } from './narrate'
 import { GENERATION_REASONS } from '../../../electron/shared/observability/errorTaxonomy'
 
 /**
- * 失败文案不谈钱：现在生成都走中转站，扣没扣钱 Nomi 不知道，界面只说事实（比如「请求还没发出去」）和下一步。
+ * 只有提交账本能证明整次请求都没发出时，网络设置未就绪的说明才可说「未扣费」。
  *
  * 2026-09-30：模型已下线那条错误卡写着「这次失败不计费」——证据只有一家供应商回的 `credits_cost: 0`。
  * 2026-10-02 用户拍板收紧到底：连「请求根本没出门」那几类（出站策略拦下、素材上传失败、素材本机检查不过）
@@ -27,23 +27,25 @@ function leaves(node: unknown, path: string[] = []): Leaf[] {
 
 const catalog = (language: 'zh-CN' | 'en') => resources[language].translation.generationCommon.observability.error
 
-describe('失败文案目录里不谈钱', () => {
+describe('失败文案里的扣费结论必须有证据', () => {
   it('探针活着：这条判据看得见各种「没扣费」的说法', () => {
     for (const text of ['这次没有扣费', '本次未计费', 'nothing was charged', 'Not charged', 'This failure is not billed']) {
       expect(NO_CHARGE_CLAIM.test(text), text).toBe(true)
     }
   })
 
-  it.each(['zh-CN', 'en'] as const)('%s：目录里没有任何一条字符串说「不扣费」（连请求没出门的那几类也不说）', (language) => {
-    const offenders = leaves(catalog(language)).filter((leaf) => NO_CHARGE_CLAIM.test(leaf.text)).map((leaf) => `${leaf.path}: ${leaf.text.slice(0, 80)}`)
-    expect(offenders).toEqual([])
+  it.each(['zh-CN', 'en'] as const)('%s：只在网络设置未就绪、确认没发出的说明里说「未扣费」', (language) => {
+    const claims = leaves(catalog(language)).filter((leaf) => NO_CHARGE_CLAIM.test(leaf.text))
+    expect(claims.map((leaf) => leaf.path)).toEqual(['networkNotReady.hint'])
   })
 
-  it.each(['zh-CN', 'en'] as const)('%s：目录里没有任何谈钱的说法（扣钱 / 扣费 / charged / charge again…）', (language) => {
+  it.each(['zh-CN', 'en'] as const)('%s：扣费提示仅限结果未明和网络设置未就绪', (language) => {
     const offenders = leaves(catalog(language)).filter((leaf) => MONEY_TALK.test(leaf.text)).map((leaf) => `${leaf.path}: ${leaf.text.slice(0, 80)}`)
-    // 用户11-02批准只在未结束请求上直说可能扣费；其它类别仍不谈钱。
-    const reason = catalog(language).submissionUnknown.reason
-    expect(offenders.sort()).toEqual(['submissionUnknown.reason', 'nodeInFlight.reason', 'shotClaimed.needsReconcile.reason'].map(key => `${key}: ${reason}`).sort())
+    const { submissionUnknown, networkNotReady } = catalog(language)
+    expect(offenders.sort()).toEqual([
+      ...['submissionUnknown.reason', 'nodeInFlight.reason', 'shotClaimed.needsReconcile.reason'].map(key => `${key}: ${submissionUnknown.reason}`),
+      `networkNotReady.hint: ${networkNotReady.hint}`,
+    ].sort())
   })
 
   it('探针活着：宽一档的判据看得见「再扣一次钱」「charges you again」', () => {

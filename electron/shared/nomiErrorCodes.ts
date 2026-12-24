@@ -45,6 +45,7 @@ export const NOMI_ERROR_ONLY_BEFORE_SUBMIT: Readonly<Record<NomiErrorCode, boole
   'custom-script-failed': true,
   'model-disabled': true,
   'request-header-invalid': true,
+  'network-not-ready': true,
   'connector-invalid': true,
   'reference-missing': true,
   'local-processing': false,
@@ -58,7 +59,7 @@ export const NOMI_ERROR_ONLY_BEFORE_SUBMIT: Readonly<Record<NomiErrorCode, boole
 /** 发送前守卫给出的原因：花钱卡按这张表认「为什么没发出去」，和节点卡读同一个码。 */
 export const PRE_SEND_REASON_CODES: ReadonlySet<string> = new Set<NomiErrorCode>([
   'api-key-missing', 'model-not-published', 'model-disabled', 'reference-limit-exceeded', 'reference-unsendable',
-  'reference-missing', 'custom-script-failed', 'request-header-invalid', 'connector-invalid', 'asset-invalid', 'asset-upload-failed', 'asset-too-large',
+  'reference-missing', 'custom-script-failed', 'request-header-invalid', 'network-not-ready', 'connector-invalid', 'asset-invalid', 'asset-upload-failed', 'asset-too-large',
 ])
 
 const MARKER_PREFIX = 'NOMI_ERR::'

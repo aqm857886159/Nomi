@@ -16,6 +16,7 @@ import { isPrivateHost } from "./networkHostPolicy";
 import { coarseAddressLabel, lastOutboundEnvironment } from "./networkOutboundPolicy";
 import { createSocksDispatcher, parseSocksProxyUrl } from "./socksDispatcher";
 import { ignoreExpectedError } from "./shared/expectedError";
+import { PreSendError } from "./shared/generationDefiniteSendRefusal";
 import { logWarn } from "./logging/logger";
 import { networkFailureDetails, redactNetworkMessage, safeNetworkUrl } from "./networkErrorDetails";
 // **只引类型**：proxySettings → runtimePaths → electron 有运行时依赖，引进来会让本模块
@@ -87,6 +88,13 @@ function isPrivateTarget(target: unknown): boolean {
   try { return isPrivateHost(new URL(target).hostname); } catch { return false; }
 }
 
+function requireActiveRoute(): CommittedRoute {
+  if (activeRoute) return activeRoute;
+  const error = new PreSendError("network-not-ready", applicationError?.message ?? "Application network settings are not ready");
+  if (applicationError) Object.defineProperty(error, "cause", { value: applicationError });
+  throw error;
+}
+
 // Stable only as a forwarder: resolve the real route at dispatch time, so a
 // config commit between fetch's microtasks cannot strand it on a closed agent.
 const appDispatcher = new class extends Dispatcher {
@@ -94,18 +102,21 @@ const appDispatcher = new class extends Dispatcher {
     // Check each dispatch, not just fetch's first URL: a private URL redirecting
     // to the public internet must not inherit an unconditional direct route.
     if (isPrivateTarget(options.origin)) return privateDispatcher.dispatch(options, handler);
-    if (!activeRoute) throw applicationError ?? new Error('Application network settings are not ready');
-    return activeRoute.dispatcher.dispatch(options, handler);
+    return requireActiveRoute().dispatcher.dispatch(options, handler);
   }
 }();
 
-/** Public targets await boot/latest preferences; explicit private targets do not. */
-export async function getAppDispatcher(signal?: AbortSignal, target?: string | URL): Promise<Dispatcher> {
+/** Fresh connections use the application route too. Only an independent dispatcher supplies its own route. */
+export async function getAppDispatcher(signal?: AbortSignal, target?: string | URL, supplied?: Dispatcher): Promise<Dispatcher> {
+  const dispatcher = supplied ?? appDispatcher;
+  if (dispatcher !== appDispatcher && !(dispatcher instanceof FreshConnectionDispatcher)) return dispatcher;
   signal?.throwIfAborted();
-  if (isPrivateTarget(target)) return appDispatcher;
-  await settleRoute(signal);
-  if (!activeRoute) throw applicationError ?? new Error('Application network settings are not ready');
-  return appDispatcher;
+  if (isPrivateTarget(target)) return dispatcher;
+  // Fresh connections already waited in createFreshConnectionDispatcher.
+  if (dispatcher === appDispatcher) await settleRoute(signal);
+  // Check before appFetch records a possible send. Dispatch still uses the latest committed route.
+  requireActiveRoute();
+  return dispatcher;
 }
 
 /** 等到「最新一次网络设置」应用完（期间又来新设置就再等）；不判断是否成功，那由取路由的人判。 */
@@ -379,7 +390,7 @@ function buildRouteDispatcher(resolution: ProxyResolution): Dispatcher {
 /**
  * 付费提交专用的 dispatcher 本体：**只属于这一次请求**，第一次派发时才按当前已提交的路由造出内层
  * （公网走代理 / 直连，私网永远直连），内层连接池不与任何别的请求共用；`close()` 时一起关掉。
- * 路由没就绪就在派发那一刻抛错（与应用级 dispatcher 同一条规矩）。
+ * appFetch 记账前已检查线路，派发时再取最新配置。
  */
 class FreshConnectionDispatcher extends Dispatcher {
   private inner: Dispatcher | undefined;
@@ -388,10 +399,7 @@ class FreshConnectionDispatcher extends Dispatcher {
   dispatch(options: Dispatcher.DispatchOptions, handler: Dispatcher.DispatchHandlers): boolean {
     if (!this.inner) {
       if (isPrivateTarget(this.target) || isPrivateTarget(options.origin)) this.inner = new Agent();
-      else {
-        if (!activeRoute) throw applicationError ?? new Error('Application network settings are not ready');
-        this.inner = buildRouteDispatcher(activeRoute.resolution);
-      }
+      else this.inner = buildRouteDispatcher(requireActiveRoute().resolution);
     }
     return this.inner.dispatch(options, handler);
   }

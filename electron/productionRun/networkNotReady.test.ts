@@ -1,0 +1,114 @@
+import { once } from "node:events";
+import fs from "node:fs";
+import { createServer } from "node:http";
+import type { Session } from "electron";
+import { afterEach, expect, it, vi } from "vitest";
+import i18n from "../../src/i18n";
+import { classifyGenerationError } from "../../src/workbench/observability/classifyError";
+import { CANVAS_TEST_PROJECT, setupCanvasShots } from "../capabilityCore/canvasShotTestUtils";
+import { parseVendorErrorFromMessage } from "../shared/generationFailureWire";
+import { applySystemProxy, resetProxyStateForTests } from "../systemProxy";
+import { runTaskIpcGuard } from "../tasks/taskIpcGuard";
+import { requestJson, requestMultipart } from "../vendor/vendorHttp";
+import { canvasRunIdFor } from "./canvasShotRunIndex";
+
+// The domain fixture replaces appFetch and skips the actual route selection.
+vi.unmock("../appFetch");
+
+const publicOrigin = "https://unconfigured.invalid";
+const vendor = (origin: string) => ({
+  key: "acme", name: "Acme", enabled: true, authType: "none", baseUrlHint: origin, createdAt: "", updatedAt: "",
+} as const);
+const post = (origin: string) => requestJson(vendor(origin), "", "POST", `${origin}/generate`, {}, {}, { prompt: "a red cube" });
+
+const originalLanguage = i18n.language;
+afterEach(async () => {
+  vi.unstubAllEnvs();
+  resetProxyStateForTests();
+  await i18n.changeLanguage(originalLanguage);
+});
+
+async function failedSubmission(send: () => Promise<unknown>) {
+  const { root, submit, repository } = setupCanvasShots({ transport: {
+    networkTransport: "app-fetch",
+    execute: async () => {
+      await send();
+      throw new Error("Expected a transport failure");
+    },
+    fetchResult: async () => { throw new Error("Unexpected poll"); },
+  } });
+  try {
+    const message = await runTaskIpcGuard({}, () => submit("node", "run")).then(
+      () => { throw new Error("Unexpected acceptance"); },
+      (error: Error) => error.message,
+    );
+    const runId = canvasRunIdFor("run");
+    const job = repository.read(CANVAS_TEST_PROJECT, runId)!.jobs[0];
+    const budget = repository.readBudgetLedger(CANVAS_TEST_PROJECT, runId);
+    await i18n.changeLanguage("zh-CN");
+    const zh = classifyGenerationError(message);
+    await i18n.changeLanguage("en");
+    const en = classifyGenerationError(message);
+    return { job, reservation: Object.values(budget.reservations)[0].status, message, zh, en };
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+}
+
+it.each(["not initialized", "first setup failed"])("public POST with network settings %s is free and retryable", async (state) => {
+  if (state === "first setup failed") {
+    await applySystemProxy({ setProxy: async () => { throw new Error("Proxy unavailable"); } } as unknown as Session,
+      { mode: "off", customUrl: "" });
+  }
+  const { job, reservation, message, zh, en } = await failedSubmission(() => state === "not initialized"
+    ? post(publicOrigin)
+    : requestMultipart(vendor(publicOrigin), "", publicOrigin, {}, {}, new FormData()));
+  expect({ zh: zh.reason, en: en.reason, status: job.status, reservation }).toMatchObject({
+    zh: expect.stringMatching(/网络设置.*未发出/), en: expect.stringMatching(/not sent.*network settings/i),
+    status: "needs_attention", reservation: "released",
+  });
+  expect(job.errorCode).toBe("provider_not_reached");
+  expect(parseVendorErrorFromMessage(message)).toMatchObject({ code: "submission_not_sent", reason: "never_reached_network" });
+  expect(zh.hint).toMatch(/未扣费|没有扣费/);
+  expect(en.hint).toMatch(/not charged|no charge/i);
+  for (const report of [zh, en]) {
+    expect(report).toMatchObject({ kind: "network-not-ready", vendorSide: false });
+    expect([report.primary, report.secondary]).toContain("retry");
+    expect(report.reason + report.hint).not.toMatch(/可能.*扣费|may have been charged/i);
+  }
+  expect(classifyGenerationError(job.errorMessage!).kind).toBe(en.kind);
+});
+
+it.each(["drop", "timeout", "later route failure"])("a POST read before %s still requires reconciliation", async (mode) => {
+  let received = 0;
+  const server = createServer((req, res) => {
+    req.resume();
+    req.on("end", () => {
+      received++;
+      if (mode === "drop") req.socket.destroy();
+      if (mode === "later route failure") res.end("{}");
+    });
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  try {
+    const address = server.address();
+    if (!address || typeof address === "string") throw new Error("Expected TCP fixture");
+    if (mode === "timeout") vi.stubEnv("NOMI_VENDOR_HTTP_TIMEOUT_MS", "1000");
+    const { job, reservation, zh, en } = await failedSubmission(async () => {
+      await post(`http://127.0.0.1:${address.port}`);
+      await post(publicOrigin);
+    });
+    expect(received).toBe(1);
+    expect(job.status).toBe("submission_unknown");
+    expect(reservation).toBe("unsettled");
+    expect(zh.reason).toMatch(/可能.*扣费/);
+    expect(en.reason).toMatch(/may have been charged/i);
+    for (const report of [zh, en]) {
+      expect(report).toMatchObject({ kind: "submission-unknown", secondary: "reconcile" });
+    }
+  } finally {
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});

@@ -1,0 +1,240 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-24-network-not-ready",
+  "problem_type": "Paid handoff recorded before the application route exists",
+  "symptom": "A creator sees a possible charge and a locked submission when no public route was ever configured.",
+  "direct_cause": "appFetch treated a fresh paid dispatcher as an explicit provider route. Its first readiness check ran inside native fetch after the handoff ledger opened a chargeable entry.",
+  "class_root": "The presence of a dispatcher did not establish whether it still depended on the application route.",
+  "affected_population": [
+    "Canvas and catalog submissions on cold start or after the first proxy configuration fails."
+  ],
+  "scope_paths": [
+    "electron/systemProxy.ts",
+    "electron/appFetch.ts",
+    "electron/shared/nomiErrorCodes.ts",
+    "electron/shared/observability/errorTaxonomyDomains.ts",
+    "electron/shared/observability/errorTaxonomy.ts",
+    "src/i18n/locales/generationCommon.ts"
+  ],
+  "entry_points": [
+    "JSON and multipart POST via requestVendor and appFetch",
+    "SubmissionNotDispatchedError through IPC and saved job messages"
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://nodejs.org/api/globals.html#custom-dispatcher",
+      "checked_at": "2026-12-24",
+      "purpose": "Confirm the native fetch dispatcher boundary."
+    }
+  ],
+  "invariants": [
+    "Application-routed requests must confirm readiness before handoff. Private destinations and explicitly routed providers retain their own paths.",
+    "Only an entirely unsent submission can report no charge. A previous possible handoff, a dropped response or timeout still requires reconciliation."
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/systemProxy.ts",
+    "tests": [
+      "electron/productionRun/networkNotReady.test.ts"
+    ]
+  },
+  "detected_by": "user",
+  "context": { "kind": "not-context-related", "evidence": "The app's route selection happens independently of agent context." },
+  "recurrence_check_on": "2027-01-07",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "electron/shared/nomiErrorCodes.ts",
+      "symbol": "NOMI_ERROR_ONLY_BEFORE_SUBMIT"
+    },
+    {
+      "kind": "read",
+      "path": "src/i18n/locales/generationCommon.ts",
+      "symbol": "networkNotReady"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/observability/errorTaxonomy.ts",
+      "symbol": "choosePresentation"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/observability/errorTaxonomyDomains.ts",
+      "symbol": "generation"
+    },
+    {
+      "kind": "write",
+      "path": "electron/systemProxy.ts",
+      "symbol": "requireActiveRoute"
+    },
+    {
+      "kind": "write",
+      "path": "electron/vendor/vendorHttp.ts",
+      "symbol": "createFreshConnectionDispatcher"
+    },
+    {
+      "kind": "read",
+      "path": "electron/appFetch.ts",
+      "symbol": "getAppDispatcher"
+    },
+    {
+      "kind": "read",
+      "path": "electron/comfyuiProgressSocket.ts",
+      "symbol": "getAppDispatcher"
+    },
+    {
+      "kind": "read",
+      "path": "electron/hardenedFetch.ts",
+      "symbol": "getAppDispatcher"
+    },
+    {
+      "kind": "read",
+      "path": "electron/proxyIpc.ts",
+      "symbol": "getAppDispatcher"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/productionGenerationSubmission.ts",
+      "symbol": "observeSubmissionHandoffs"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/submissionIntent.ts",
+      "symbol": "observeSubmissionHandoffs"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneTraceRecorder.mts",
+      "symbol": "decideProblem"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/generationFailureDetect.ts",
+      "symbol": "decideProblem"
+    },
+    {
+      "kind": "write",
+      "path": "electron/telemetry/taskSettlement.ts",
+      "symbol": "decideProblem"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/ai/v4/spendCardFailure.ts",
+      "symbol": "decideProblem"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/api/generationTelemetry.ts",
+      "symbol": "decideProblem"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/observability/classifyError.ts",
+      "symbol": "decideProblem"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/observability/generationFailureActions.ts",
+      "symbol": "decideProblem"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/production/ProductionCanvasLandingHost.tsx",
+      "symbol": "decideProblem"
+    }
+  ],
+  "door_reduction": {
+    "before": 18,
+    "after": 20,
+    "why_not": "Existing callers retain their routes, submission records and presentation surfaces. The route check and localized explanation now have named entries. The new code uses the same pre-send registry, generation table and presentation decision."
+  },
+  "generality_proof": "Both transports resolve the application route at the HTTP entry. The existing submission ledger alone permits a pre-send explanation to reach the shared error taxonomy.",
+  "shared_boundaries": [
+    {
+      "path": "electron/systemProxy.ts",
+      "symbol": "getAppDispatcher",
+      "responsibility": "Require a committed route for every public request using application settings."
+    },
+    {
+      "path": "electron/appFetch.ts",
+      "symbol": "appFetch",
+      "responsibility": "Complete route selection before the chargeable handoff."
+    },
+    {
+      "path": "electron/shared/observability/errorTaxonomy.ts",
+      "symbol": "decideProblem",
+      "responsibility": "Project the confirmed refusal in the creator's language."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/vendor/vendorHttp.ts",
+      "entry_point": "requestJson",
+      "disposition": "enforced",
+      "evidence": "POST uses requestVendor's fresh dispatcher before appFetch."
+    },
+    {
+      "path": "electron/vendor/vendorHttp.ts",
+      "entry_point": "requestMultipart",
+      "disposition": "enforced",
+      "evidence": "FormData POST shares requestVendor and the same route resolution."
+    },
+    {
+      "path": "electron/providerNetwork.ts",
+      "entry_point": "providerDispatcher",
+      "disposition": "not-affected",
+      "evidence": "An explicit per-connection proxy already owns its route."
+    }
+  ],
+  "recurrence_of": "2026-10-06-claim-release-unsent-attempt",
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Every new session without a committed route could produce the same false unknown charge.",
+    "same_class_scan": [
+      "Searched createFreshConnectionDispatcher, getAppDispatcher, handOffToNetwork and the three missing-route throws in systemProxy.",
+      "Traced observeSubmissionHandoffs through productionGenerationSubmission and submissionIntent, then the outbox and IPC to decideProblem.",
+      "The domain fixture in tests/setup/networkTransport.ts skips production route selection. The old appFetch tests covered the default dispatcher only."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/systemProxy.ts",
+    "invariant": "App-dependent routes must be ready before a potentially billable handoff.",
+    "failure_mode": "An unavailable route rejects before the ledger opens. A previous possible write still prevents a no-charge claim.",
+    "exception_policy": "none",
+    "strategy": "Resolve supplied and default dispatchers with one route owner before handoff. Carry the refusal through the existing submission proof and localize it once.",
+    "artifacts": [
+      "electron/systemProxy.ts",
+      "electron/appFetch.ts",
+      "electron/shared/observability/errorTaxonomy.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/appFetch.test.ts",
+    "electron/tasks/retrievalStagePhase.test.ts",
+    "src/workbench/generationCanvas/runner/classifyGenerationError.test.ts",
+    "electron/productionRun/networkNotReady.test.ts",
+    "src/workbench/observability/noChargeClaims.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/productionRun/networkNotReady.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/appFetch.ts"
+    ],
+    "rationale": "Remove the blanket supplied-dispatcher bypass at the HTTP entry."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "Application-specific dispatch evidence and route ownership are under Nomi's control. Native fetch and the existing dispatcher API are unchanged.",
+    "exit_criteria": []
+  },
+  "migration": "No storage change. Prior unknown receipts lack proof of zero handoffs and remain subject to reconciliation.",
+  "residual_risks": [
+    "Loopback transport tests exercise the real canvas submission and IPC error encoding. They do not reproduce a particular user's proxy or contact paid providers."
+  ]
+}
