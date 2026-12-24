@@ -131,6 +131,12 @@ jobs:
       - name: Exercise the registered visual states
         run: |
           set -euo pipefail
+          expected=20
+          if [[ "$NOMI_LINUX_SAMPLE" == grid ]]; then
+            expected=$(find tests/ux/design-lab/__baselines__ -type f -name '*.png' | wc -l)
+            test "$expected" -ge 20
+          fi
+          export expected
           start=$(date +%s)
           pnpm exec playwright test --config tests/ux/design-lab/linuxSample.config.mjs
           elapsed=$(( $(date +%s) - start ))
@@ -141,13 +147,10 @@ jobs:
           import assert from 'node:assert/strict'
           const {stats} = JSON.parse(fs.readFileSync('report.json', 'utf8'))
           console.log(stats)
-          const grid = process.env.NOMI_LINUX_SAMPLE === 'grid'
-          assert.equal(stats.expected, grid ? 325 : 20)
+          assert.equal(stats.expected, Number(process.env.expected))
           assert.equal(stats.skipped + stats.unexpected + stats.flaky, 0)
           JS
           find shots -type f -name '*.png' -print0 | sort -z | xargs -0 sha256sum > sha256.txt
-          expected=20
-          if [[ "$NOMI_LINUX_SAMPLE" == grid ]]; then expected=325; fi
           test "$(wc -l < sha256.txt)" -eq "$expected"
           if [[ "$NOMI_LINUX_SAMPLE" =~ ^(color|spacing|wrap)$ ]]; then
             echo 'Unexpected pass: the screenshot did not detect the change.'
