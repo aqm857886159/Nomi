@@ -23,6 +23,7 @@ import {
 import { assertUserOwnedLocation } from "../workspace/workspaceLocationPolicy";
 import { resolveWorkspaceRelativePath, workspaceNomiDir } from "../workspace/workspacePaths";
 import { WorkspaceManifestLockBusyError } from "../workspace/workspaceManifestLock";
+import { logCanvasChange } from "./canvasChangeLog";
 import { moveProjectFolderToTrash } from "./projectTrash";
 import {
   PROJECT_DELETE_INTENTS,
@@ -304,7 +305,7 @@ async function writeUnregisteredProject(projectDir: string, input: JsonRecord): 
 
 /**
  * 在盘上现值的基础上改项目（锁内读、锁内写）。`change` 必须同步：拿到现值，返回要写的记录；返回 null = 不用改。
- * 从调用到排进写盘队列之间没有 await。项目不在返回 null。
+ * 从调用到排进写盘队列之间没有 await。项目不在返回 null。画布上改了什么一并记进日志（canvasChangeLog）。
  */
 export async function updateProject(
   projectId: string,
@@ -312,14 +313,23 @@ export async function updateProject(
 ): Promise<ProjectRecord | null> {
   const id = String(projectId || "").trim();
   const deps = getWorkspaceRepositoryDeps();
-  if (findRecentWorkspace(deps.settingsRoot, id)) return updateWorkspaceProject(id, change, deps);
-  return enqueueProjectWrite(id, deps, async () => {
-    const projectDir = legacyProjectDirById(id);
-    if (!projectDir) return null;
-    const current = normalizeProjectRecord((await readJsonFileAsync(path.join(projectDir, PROJECT_FILE), { retrySharingViolation: true })) as ProjectRecord);
+  let before: ProjectRecord | undefined;
+  const tracked = (current: ProjectRecord): ProjectRecord | null => {
     const next = change(current);
-    return next === null ? current : writeUnregisteredProject(projectDir, { ...next, id });
-  });
+    if (next) before = current;
+    return next;
+  };
+  const written = await (findRecentWorkspace(deps.settingsRoot, id)
+    ? updateWorkspaceProject(id, tracked, deps)
+    : enqueueProjectWrite(id, deps, async () => {
+      const projectDir = legacyProjectDirById(id);
+      if (!projectDir) return null;
+      const current = normalizeProjectRecord((await readJsonFileAsync(path.join(projectDir, PROJECT_FILE), { retrySharingViolation: true })) as ProjectRecord);
+      const next = tracked(current);
+      return next === null ? current : writeUnregisteredProject(projectDir, { ...next, id });
+    }));
+  if (before && written) logCanvasChange(id, before, written);
+  return written;
 }
 
 /**

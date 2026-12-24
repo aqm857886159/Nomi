@@ -1,0 +1,244 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-24-canvas-log-as-is",
+  "problem_type": "恢复用的项目数据在写进日志时被改过，读回来又当原样用",
+  "symptom": "0.25.0 / 0.25.1：强退、死机或 ⌘R 之后重开项目，画布上的图全坏、提示词里的字变成占位字；再改一笔，坏的就存进项目文件。",
+  "direct_cause": "appendEvents 把画布事件和给人看的记录一起遮字、一起截断；打开项目时不管完不完整，凡是 canvas. 开头的都拿去重放。",
+  "class_root": "同一份日志装着两样东西：画布事件要一字不差，其余事件要遮。类型上没有分开，存盘和记日志也是两个各自能选的开关，于是写的一头会改数据，读的一头分不出读到的是不是原样。",
+  "affected_population": [
+    "0.25.0 和 0.25.1 的全部用户：强退、死机、断电，或停手后按 ⌘R 时，项目文件还没追上日志的那几笔",
+    "所有版本：正文超过 26 万字；小文件丢失；日志中间有读不懂的行；关着的项目被后台出图或外部 Agent 写过"
+  ],
+  "scope_paths": [
+    "electron/events/eventLogRepository.ts",
+    "electron/events/eventsIpc.ts",
+    "electron/events/types.ts",
+    "electron/preload/runtimeBridge.ts",
+    "electron/projects/canvasChangeLog.ts",
+    "electron/projects/repository.ts",
+    "electron/shared/canvas/canvasRecoveryEvent.ts",
+    "src/desktop/bridge.ts",
+    "src/workbench/assets/deleteAssetResult.ts",
+    "src/workbench/generationCanvas/adapters/useNodeImageUpload.ts",
+    "src/workbench/generationCanvas/components/ScreenshotCropOverlay.tsx",
+    "src/workbench/generationCanvas/events/canvasEventEmitter.ts",
+    "src/workbench/generationCanvas/events/canvasEventReducer.ts",
+    "src/workbench/generationCanvas/events/canvasWriteBoundary.ts",
+    "src/workbench/generationCanvas/model/graphOps.ts",
+    "src/workbench/generationCanvas/nodes/useNodeDragResize.ts",
+    "src/workbench/generationCanvas/resultMediaBackfillBridge.ts",
+    "src/workbench/generationCanvas/store/canvasDocumentCommit.ts",
+    "src/workbench/generationCanvas/store/canvasGraphActions.ts",
+    "src/workbench/generationCanvas/store/canvasGuards.ts",
+    "src/workbench/generationCanvas/store/canvasNodeActions.ts",
+    "src/workbench/generationCanvas/store/canvasRunActions.ts",
+    "src/workbench/generationCanvas/store/canvasStoreTypes.ts",
+    "src/workbench/generationCanvas/store/generationCanvasStore.ts",
+    "src/workbench/project/projectPersistenceService.ts",
+    "src/workbench/project/workbenchProjectSession.ts"
+  ],
+  "entry_points": [
+    "写：渲染层画布手势经 eventsIpc 进 appendEvents；主进程改盘经 updateProject 进 logCanvasChange",
+    "读：打开项目经 eventsIpc 的 recoveryTail 进 readRecoveryTail，再由 applyEventTail 重放"
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://www.sqlite.org/walformat.html",
+      "checked_at": "2026-12-24",
+      "purpose": "恢复日志的规矩：原样写、每条带校验，从头扫，碰到第一条对不上的就停，前面完整的照用"
+    }
+  ],
+  "invariants": [
+    "画布事件写进日志的内容和画布上的一字不差；遮字和截断只作用于给人看的记录",
+    "能交给重放的事件只有 readRecoveryTail 造得出来，它碰到第一条不完整的就停",
+    "算了该存盘的画布改动一定有画布事件，包括主进程直接改盘的"
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/events/eventLogRepository.ts",
+    "tests": [
+      "electron/events/recoveryTail.test.ts",
+      "electron/events/eventLogRepository.test.ts"
+    ]
+  },
+  "detected_by": "walkthrough",
+  "recurrence_check_on": "2027-01-14",
+  "doors": [
+    {
+      "kind": "write",
+      "path": "electron/events/agentChatTrace.ts",
+      "symbol": "appendEvents"
+    },
+    {
+      "kind": "write",
+      "path": "electron/events/eventsIpc.ts",
+      "symbol": "appendEvents"
+    },
+    {
+      "kind": "write",
+      "path": "electron/events/vendorCallTrace.ts",
+      "symbol": "appendEvents"
+    },
+    {
+      "kind": "write",
+      "path": "electron/projects/canvasChangeLog.ts",
+      "symbol": "appendEvents"
+    },
+    {
+      "kind": "write",
+      "path": "electron/protocol/localProtocol.ts",
+      "symbol": "appendEvents"
+    },
+    {
+      "kind": "write",
+      "path": "electron/review/reviewTrace.ts",
+      "symbol": "appendEvents"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/projectOutsideAccess.ts",
+      "symbol": "updateProject"
+    },
+    {
+      "kind": "write",
+      "path": "electron/projects/projectCanvasWrite.ts",
+      "symbol": "updateProject"
+    },
+    {
+      "kind": "read",
+      "path": "electron/events/eventsIpc.ts",
+      "symbol": "readRecoveryTail"
+    }
+  ],
+  "door_reduction": {
+    "before": 9,
+    "after": 9,
+    "why_not": "入口本来就各是各的事：四个只写给人看的记录，两个写画布，改盘的两个走同一个 updateProject，读回画布的只有一个。要合的是规矩而不是入口：遮不遮由 appendEvents 按事件类型定，调用方选不了。"
+  },
+  "generality_proof": "遮和截在 appendEvents 里按事件类型分，任何调用方写 canvas. 开头的事件都是原样。重放函数只收 CanvasRecoveryEvent，而它只有 readRecoveryTail 造得出来，给人看的读法读出来的拿去重放编译不过。只存盘、不记日志的选项从类型里拿掉；性质测试的驱动表按类型必须写全每个会存盘的画布动作。",
+  "shared_boundaries": [
+    {
+      "path": "electron/events/eventLogRepository.ts",
+      "symbol": "appendEvents",
+      "responsibility": "按事件类型决定原样写还是遮过再写；调用方不能选。"
+    },
+    {
+      "path": "electron/events/eventLogRepository.ts",
+      "symbol": "readRecoveryTail",
+      "responsibility": "从最后一份完整的整张画布往后接，碰到第一条不完整的就停；唯一造得出恢复事件的地方。"
+    },
+    {
+      "path": "electron/projects/repository.ts",
+      "symbol": "updateProject",
+      "responsibility": "主进程改盘上画布的唯一出口，写成功后把差别记进同一份日志。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/store/canvasGuards.ts",
+      "symbol": "CanvasMutationOptions",
+      "responsibility": "存盘的一定进日志；不记日志的写法只能是只在屏幕上。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/generationCanvas/store/canvasRunActions.ts",
+      "entry_point": "applyRunOutcome",
+      "disposition": "enforced",
+      "evidence": "进度带来的付费任务编号以前只存盘不记日志；现在存不存和记不记用同一个判断，性质测试逐个动作跑。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/store/canvasGraphActions.ts",
+      "entry_point": "createGroup",
+      "disposition": "enforced",
+      "evidence": "带成员建组以前没记成员换组；和 groupSelectedNodes 共用 groupCreatedEvents。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/resultMediaBackfillBridge.ts",
+      "entry_point": "writeBack",
+      "disposition": "enforced",
+      "evidence": "网页图换成本机地址以前明写不记日志，这个写法现在编译不过。"
+    },
+    {
+      "path": "src/workbench/assets/deleteAssetResult.ts",
+      "entry_point": "deleteAssetResultUnlocked",
+      "disposition": "enforced",
+      "evidence": "关着的项目删图以前整份写回、不记日志；改走 applyCanvasNodePatch，进 updateProject。"
+    },
+    {
+      "path": "electron/capabilityCore/projectOutsideAccess.ts",
+      "entry_point": "writeProjectFromOutside",
+      "disposition": "enforced",
+      "evidence": "外部 Agent 写关着的项目走 updateProject，测试覆盖加卡、删卡、改线、改组。"
+    },
+    {
+      "path": "electron/events/vendorCallTrace.ts",
+      "entry_point": "appendEvents",
+      "disposition": "not-affected",
+      "evidence": "只写 vendor. 开头的记录，照旧遮，没有人把它当画布读。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/store/canvasGraphActions.ts",
+      "entry_point": "saveSelectedAsWorkflowTemplate",
+      "disposition": "not-affected",
+      "evidence": "模板不在重放范围（节点、线、组）里，重放碰不到它，不会被盖回去。"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "遮字规则每加一条就多坏一种字；任何人新写一个只存盘不记日志的画布动作，强退后那一笔就会被盖回去。",
+    "same_class_scan": [
+      "CANVAS_ACTION_LAYERS 里 edit、fact、document 三层全部动作逐个用性质测试跑「存了盘就有事件」，改前抓到 setNodeResultStackOpen、createGroup、createFrame、setNodeProgress",
+      "door-map 数出 appendEvents、readRecoveryTail、updateProject 的全部调用方，逐个核过",
+      "搜全部 saveLocalProject 和 saveProject 调用方：除整份存盘外只有 deleteAssetResult 直接改盘上画布，已改"
+    ]
+  },
+  "prevention": {
+    "kind": "type-system",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "type-or-schema",
+    "enforcement_path": "electron/shared/canvas/canvasRecoveryEvent.ts",
+    "invariant": "重放只收从盘上原样读回来的恢复事件；会存盘的画布写法一定同时记日志。",
+    "failure_mode": "把给人看的事件拿去重放、或写一个只存盘不记日志的动作，编译不过；读回来不完整就停在那一条之前，并记一条警告。",
+    "exception_policy": "none",
+    "strategy": "恢复事件用品牌类型，和记录事件分开；遮不遮按类型定在 appendEvents 里，调用方没有选项；只存盘不记日志从 CanvasMutationOptions 里删掉。",
+    "artifacts": [
+      "electron/shared/canvas/canvasRecoveryEvent.ts",
+      "electron/events/eventLogRepository.ts",
+      "src/workbench/generationCanvas/store/canvasGuards.ts",
+      "electron/projects/canvasChangeLog.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/events/recoveryTail.test.ts",
+    "electron/events/eventLogRepository.test.ts",
+    "electron/projects/projectCanvasWrite.test.ts",
+    "src/workbench/generationCanvas/events/canvasEventReplay.property.test.ts",
+    "src/workbench/generationCanvas/events/canvasLogKeepsImages.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/events/recoveryTail.test.ts",
+    "src/workbench/generationCanvas/events/canvasEventReplay.property.test.ts",
+    "electron/projects/projectCanvasWrite.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "src/workbench/project/workbenchProjectSession.hydration.test.ts",
+      "src/workbench/project/workbenchProjectSession.ts",
+      "src/workbench/generationCanvas/resultMediaBackfillBridge.ts",
+      "src/workbench/assets/deleteAssetResult.ts"
+    ],
+    "rationale": "渲染层自己挑 canvas. 开头的事件重放、网页图换地址只存盘不记日志、关着的项目整份写回，三条旧路都删了。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "写和读回都是我们自己的代码，不由第三方依赖决定。",
+    "exit_criteria": []
+  },
+  "migration": "旧版本写的画布事件（v 不是 2）不再重放，日志本身留着不删；从新版本写下的第一份整张画布起往后接。已经坏进项目文件的，由同一张卡的第二刀修补。退回 0.25.1 打开新日志会怎样还没跑过。",
+  "residual_risks": [
+    "已经被旧版本改坏并存进项目文件的图和字，这一刀不修，在第二刀",
+    "Windows 关机时会怎样：未验证",
+    "日志不强制落盘，真断电可能丢最后几笔：未验证，现状如此"
+  ]
+}

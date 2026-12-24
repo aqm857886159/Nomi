@@ -96,6 +96,13 @@ function writeCanvasEdge(
   }
 }
 
+/** 建一个组要记的三件事：被抢走成员的旧组、每个成员的新归属、组本身。两个建组入口共用。 */
+const groupCreatedEvents = (group: NodeGroup, robbed: readonly NodeGroup[]) => [
+  ...robbed.map((from) => ({ type: 'canvas.group.updated', payload: { group: from } })),
+  ...group.nodeIds.map((nodeId) => ({ type: 'canvas.node.updated', payload: { nodeId, patch: { groupId: group.id } } })),
+  { type: 'canvas.group.created', payload: { group } },
+]
+
 export const createCanvasGraphActions: CanvasSliceCreator<CanvasGraphActions> = (set, get, store) => ({
   ...createFrameReferenceModeAction(set, get, store),
   // 框（Frame）自己的两个写口住在隔壁（R9 分层：本文件已顶到 800 行门岗）。
@@ -392,6 +399,7 @@ export const createCanvasGraphActions: CanvasSliceCreator<CanvasGraphActions> = 
       createdAt: now,
       updatedAt: now,
     }
+    const affectedGroupIds = get().groups.filter((g) => g.nodeIds.some((nodeId) => explicitNodeIds.includes(nodeId))).map((g) => g.id)
     pushUndoSnapshot(get())
     set((state) => {
       // 抢走旧组成员（同 groupSelectedNodes 语义）：一个节点只属一个组。
@@ -407,7 +415,7 @@ export const createCanvasGraphActions: CanvasSliceCreator<CanvasGraphActions> = 
       bumpPersistRevision(state)
       Object.assign(state, getHistoryFlags())
     })
-    emitCanvasGesture([{ type: 'canvas.group.created', payload: { group } }])
+    emitCanvasGesture(groupCreatedEvents(group, get().groups.filter((g) => affectedGroupIds.includes(g.id))))
     return group
   },
   groupSelectedNodes: (categoryId, name) => {
@@ -452,12 +460,7 @@ export const createCanvasGraphActions: CanvasSliceCreator<CanvasGraphActions> = 
       bumpPersistRevision(state)
       Object.assign(state, getHistoryFlags())
     })
-    const post = get()
-    emitCanvasGesture([
-      ...post.groups.filter((g) => affectedGroupIds.includes(g.id)).map((g) => ({ type: 'canvas.group.updated', payload: { group: g } })),
-      ...nodeIds.map((nodeId) => ({ type: 'canvas.node.updated', payload: { nodeId, patch: { groupId: group.id } } })),
-      { type: 'canvas.group.created', payload: { group } },
-    ])
+    emitCanvasGesture(groupCreatedEvents(group, get().groups.filter((g) => affectedGroupIds.includes(g.id))))
     return group
   },
   renameGroup: (groupId, name) => {

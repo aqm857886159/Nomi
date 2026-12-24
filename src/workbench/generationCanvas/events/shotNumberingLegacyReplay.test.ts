@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { replayCanvasEvents, type CanvasProjection } from './canvasEventReducer'
 import { setCanvasEventSinkForTests, type CanvasShadowEvent } from './canvasEventEmitter'
+import { throughDisk } from './canvasEventDiskTestUtils'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 
@@ -32,16 +33,16 @@ describe('shot numbering across persisted event boundaries', () => {
   it('restores and repeats a legacy persisted tail without drifting identities', () => {
     const store = useGenerationCanvasStore.getState()
     store.restoreSnapshot(initial())
-    store.applyEventTail(legacySwap)
+    store.applyEventTail(throughDisk(legacySwap))
     expect(numbers(useGenerationCanvasStore.getState())).toEqual([2, 1])
-    store.applyEventTail(legacySwap)
+    store.applyEventTail(throughDisk(legacySwap))
     expect(numbers(useGenerationCanvasStore.getState())).toEqual([2, 1])
   })
 
   it('undoes and redoes edits against a legacy persisted tail', () => {
     const store = useGenerationCanvasStore.getState()
     store.restoreSnapshot(initial())
-    store.applyEventTail(legacySwap)
+    store.applyEventTail(throughDisk(legacySwap))
     store.updateNodes([{ nodeId: 'a', patch: { shotIndex: 1 } }, { nodeId: 'b', patch: { shotIndex: 2 } }])
     store.undo()
     expect(numbers(useGenerationCanvasStore.getState())).toEqual([2, 1])
@@ -55,7 +56,7 @@ describe('shot numbering across persisted event boundaries', () => {
     expect(numbers(replayCanvasEvents(events))).toEqual([2, 1])
     const store = useGenerationCanvasStore.getState()
     store.restoreSnapshot({ nodes: [], edges: [], groups: [] })
-    store.applyEventTail(events)
+    store.applyEventTail(throughDisk(events))
     expect(numbers(useGenerationCanvasStore.getState())).toEqual([2, 1])
   })
 

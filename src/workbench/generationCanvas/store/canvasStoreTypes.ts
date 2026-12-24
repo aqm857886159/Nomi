@@ -22,6 +22,7 @@ import type { CanvasMutationOptions } from './canvasGuards'
 import type { HeldNodeOutcome } from './nodeRunOutcome'
 import type { MediaDimensions } from '../nodes/nodeSizing'
 import type { CanvasDocLike } from '../../../../electron/shared/canvas/externalCanvasWrite'
+import type { CanvasRecoveryEvent } from '../../../../electron/shared/canvas/canvasRecoveryEvent'
 import type { NodeProgressInput, NodeRunRecordInput, NodeRunRecordPatch } from './runRecordHelpers'
 
 export type ConnectionAnchorSide = 'left' | 'right'
@@ -177,7 +178,7 @@ export type CanvasDocumentActions = {
   /** 打开项目：硬重置（清选区 / 剪贴板 / 暂存，撤销基线从这里起）。 */
   restoreSnapshot: (snapshot: unknown, projectId?: string) => void
   /** S5-b-1 崩溃恢复:把快照之后落盘的事件尾巴重放回投影(reducer 幂等)。 */
-  applyEventTail: (events: readonly { type: string; payload: Record<string, unknown> }[]) => void
+  applyEventTail: (events: readonly CanvasRecoveryEvent[]) => void
   undo: () => void
   redo: () => void
   /**

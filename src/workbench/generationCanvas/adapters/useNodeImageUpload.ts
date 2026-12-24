@@ -1,5 +1,6 @@
 import React from 'react'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
+import type { GenerationNodeResult } from '../model/generationCanvasTypes'
 import { persistNodeMediaFile } from './persistNodeImage'
 import { isProjectExecutionContextCurrent, isProjectImportCancellation, type ProjectExecutionContext } from '../../project/projectCanvasReadSurface'
 import { logRendererError } from '../../../desktop/rendererLog'
@@ -7,9 +8,8 @@ import { logRendererError } from '../../../desktop/rendererLog'
 /**
  * 卡片 / 节点「上传一张图」的统一回调。
  *
- * 复用「拖拽导入」的成熟节奏：先用 base64 给即时预览（短命，~100ms 内被替换），
- * 紧接着把 File 落盘换成 nomi-local:// 并替换掉 base64 —— 于是【永久 base64 被消除】，
- * store 最终只留本地文件 URL。落盘失败才保留 base64 兜底（可持久化、不丢图）。
+ * 先用 base64 让人马上看到图（只在屏幕上，不存盘、不进日志），紧接着把 File 落盘换成 nomi-local://，
+ * 这一笔才存。撤销点立在第一笔，两笔算一步。存不成才把 base64 存下来（不丢图）。
  *
  * 单一真相源：Scene/Character/Prop 三张图片卡共用此 hook，不各写一份（P1）。
  */
@@ -24,30 +24,18 @@ export function useNodeImageUpload(nodeId: string, source: string): (dataUrl: st
         const current = useGenerationCanvasStore.getState().nodes.find((node) => node.id === nodeId)?.meta || {}
         return { ...current, ...patch }
       }
-      // 1) 即时预览（base64，短命）。
-      const transient = { id: `upload-${createdAt}`, type: 'image' as const, url: dataUrl, createdAt }
-      updateNode(nodeId, {
-        result: transient,
-        history: [transient],
-        status: 'success',
-        meta: mergeMeta({ source, uploadStatus: 'uploading', localOnly: true }),
+      const shown = (result: GenerationNodeResult, uploadStatus: string, localOnly: boolean) => ({
+        result, history: [result], status: 'success' as const, meta: mergeMeta({ source, uploadStatus, localOnly }),
       })
-      // 2) 落盘 → nomi-local，替换掉 base64。
-      void persistNodeMediaFile(file, nodeId, context).then((media) => {
-        if (!isProjectExecutionContextCurrent(context)) return
-        if (!media) {
-          updateNode(nodeId, { meta: mergeMeta({ uploadStatus: 'local-only', localOnly: true }) })
-          return
-        }
-        const hosted = { id: `asset-${createdAt}`, type: 'image' as const, ...media, createdAt }
-        updateNode(nodeId, {
-          result: hosted,
-          history: [hosted],
-          status: 'success',
-          meta: mergeMeta({ source, uploadStatus: 'uploaded', localOnly: false }),
-        })
-      }).catch((error) => {
+      const preview = { id: `upload-${createdAt}`, type: 'image' as const, url: dataUrl, createdAt }
+      updateNode(nodeId, shown(preview, 'uploading', true), { persist: false, emit: false })
+      void persistNodeMediaFile(file, nodeId, context).catch((error) => {
         if (isProjectExecutionContextCurrent(context) && !isProjectImportCancellation(error)) logRendererError('node-image-upload-failed', error)
+        return null
+      }).then((media) => {
+        if (!isProjectExecutionContextCurrent(context)) return
+        const hosted = media && { id: `asset-${createdAt}`, type: 'image' as const, ...media, createdAt }
+        updateNode(nodeId, hosted ? shown(hosted, 'uploaded', false) : shown(preview, 'local-only', true), { history: false })
       })
     },
     [nodeId, source, updateNode],
