@@ -9,6 +9,7 @@ import {
   acquireInstanceLock, buildLaunchOptions, DATA_FIXTURES, defaultEvidenceDir, parseDriverArgs, profileBanner,
   seedDataFixture, shotFileName, SIZE_PRESETS,
 } from './uiDriverOptions.mjs'
+import { OLD_USER_ROOT_PLACEHOLDER } from '../world/oldUserData.mjs'
 import { assertForegroundAllowed } from './_launchApp.mjs'
 import { cleanupTestTemp, makeTempDir } from '../../scripts/_test-temp.mjs'
 
@@ -114,8 +115,18 @@ describe('ui-driver defaults', () => {
     try {
       const settingsDir = seedDataFixture('v0.24.0-library', tempRoot)
       const registry = fs.readFileSync(path.join(settingsDir, 'recent-workspaces.json'), 'utf8')
-      expect(registry).not.toContain('__OLD_USER_ROOT__')
-      expect(registry).toContain(path.join(tempRoot, 'old-user'))
+      expect(registry).not.toContain(OLD_USER_ROOT_PLACEHOLDER)
+      // Decode JSON escapes first. Compare every relocated path to the original, including external projects.
+      const fixture = path.join(repoRoot, DATA_FIXTURES['v0.24.0-library'], 'userData', 'recent-workspaces.json')
+      const original = JSON.parse(fs.readFileSync(fixture, 'utf8'))
+      const relocated = JSON.parse(registry, (key, value) => {
+        if (key !== 'rootPath' && key !== 'nativeRootPath') return value
+        expect(path.isAbsolute(value)).toBe(true)
+        const relative = path.relative(path.join(tempRoot, 'old-user'), value)
+        return [OLD_USER_ROOT_PLACEHOLDER, ...relative.split(path.sep)].join('/')
+      })
+      expect(relocated.length).toBeGreaterThan(0)
+      expect(relocated).toEqual(original)
     } finally {
       cleanupTestTemp(tempRoot)
     }
