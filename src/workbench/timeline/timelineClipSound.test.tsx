@@ -55,14 +55,14 @@ describe('平线只给真静音', () => {
     expect(decode).not.toHaveBeenCalled()
   })
 
-  it('视频解不出来：有声音才留底，没有声轨就不占那一层', async () => {
+  it('视频解不出来：没有声轨就不占那一层；有声音、问不出来都留底，两种分开', async () => {
     hasSound.mockResolvedValue(true)
     expect(await drawn('video')).toBe('unreadable 没画线')
     expect(await drawn('video', 21 * 60)).toBe('unreadable 没画线')
     hasSound.mockResolvedValue(false)
     expect(await drawn('video')).toBe('none')
     hasSound.mockResolvedValue(null)
-    expect(await drawn('video')).toBe('none')
+    expect(await drawn('video')).toBe('unknown 没画线')
   })
 })
 

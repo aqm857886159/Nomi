@@ -234,7 +234,8 @@ function ClipBody({ clip, played, enterFrames, enterFrom, fps, name, duration, s
   const width = Math.max(1, frameToPixel(clipVisibleFrames(clip), scale) - 1)
   const layers = TIMELINE_CLIP_LAYERS[clip.type]
   const height = TIMELINE_ROW_HEIGHT[clip.type]
-  const waveHeight = sound.wave === 'none' ? 0 : layers.wave
+  // 文件丢了的视频问不出有没有声音，也不用问：画面补满，只说素材找不到。
+  const waveHeight = sound.wave === 'none' || (sound.wave === 'unknown' && state.kind === 'lost') ? 0 : layers.wave
   const showHandles = width >= CLIP_HANDLES_MIN_WIDTH
   // 窄得只剩几个像素的段，选中的框往两边让出来，不然找不到选中的是哪一段。
   const ring = isSelected && !showHandles ? Math.min(0, (width - 10) / 2) : null
@@ -371,7 +372,7 @@ function TimelineClip({ clip, enterFrames, enterFrom }: TimelineClipProps): JSX.
     `${name.shot ? fullClipName({ ...name, title: '' }) : name.title}\u3000${duration}`,
     name.shot && name.title,
     state.kind !== 'ready' && state.kind !== 'generating' && [state.title, state.detail].filter(Boolean).join('\u3000'),
-    state.kind !== 'lost' && sound.wave === 'unreadable' && !clip.audio?.muted && t('generationCommon.audio.waveformUnreadable'),
+    state.kind !== 'lost' && !clip.audio?.muted && (sound.wave === 'unreadable' ? t('generationCommon.audio.waveformUnreadable') : sound.wave === 'unknown' && t('generationCommon.audio.waveformUnknown')),
   ].filter(Boolean).join('\n')
   return (
     <ClipHint hint={hint}>
