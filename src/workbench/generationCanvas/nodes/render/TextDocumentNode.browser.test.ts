@@ -16,6 +16,8 @@ import { ReactFlowProvider } from '@xyflow/react'
 import i18n from './src/i18n'
 import { NomiPreviewHost } from './src/design/previewHost'
 import TextDocumentNode from './src/workbench/generationCanvas/nodes/render/TextDocumentNode'
+import TextNodeComposer from './src/workbench/generationCanvas/nodes/TextNodeComposer'
+import { applyPushedCatalogSnapshot } from './src/config/modelCatalogCache'
 import WorkbenchEditor from './src/workbench/creation/WorkbenchEditor'
 import { useWorkbenchStore } from './src/workbench/workbenchStore'
 import { useGenerationCanvasStore } from './src/workbench/generationCanvas/store/generationCanvasStore'
@@ -36,14 +38,27 @@ window.pass = (ms) => { now += ms }
 const canvas = useGenerationCanvasStore.getState
 const find = (id) => canvas().nodes.find((node) => node.id === id)
 const project = createProjectSessionTestHarness()
-let show
+let show, showBeside
 function Shown() {
-  const [shown, setShown] = React.useState(null)
+  const [shown, setShown] = React.useState(null), [beside, setBeside] = React.useState(null)
   show = setShown
+  showBeside = setBeside
   const node = useGenerationCanvasStore((state) => state.nodes.find((item) => item.id === shown))
+  const other = useGenerationCanvasStore((state) => state.nodes.find((item) => item.id === beside))
   if (shown === 'writing') return <div style={{ width: 700, height: 500 }}><WorkbenchEditor /></div>
-  return node ? <div data-node style={{ width: 340, height: 320 }}><TextDocumentNode node={node} /></div> : null
+  return <div style={{ display: 'flex', gap: 24 }}>
+    {node ? <div>
+      <div data-node style={{ width: 340, height: 320 }}><TextDocumentNode node={node} /></div>
+      {beside ? <div style={{ width: 340 }}><TextNodeComposer inFlow node={node} visualSize={{ width: 340, height: 320 }} readOnly={false} onFeedback={(message) => window.pageErrors.push(message)} /></div> : null}
+    </div> : null}
+    {other ? <div data-beside style={{ width: 340, height: 320 }}><TextDocumentNode node={other} /></div> : null}
+  </div>
 }
+applyPushedCatalogSnapshot({
+  revision: 1, vendors: [{ key: 'v', name: 'V', enabled: true, authType: 'bearer' }], mappings: [],
+  models: [{ modelKey: 'm', vendorKey: 'v', labelZh: 'm', kind: 'text', enabled: true, published: true, publishedModes: ['chat'], availability: { usable: true }, createdAt: 't', updatedAt: 't' }],
+  health: { ok: true, counts: { vendors: 1, enabledVendors: 1, models: 1, enabledModels: 1, mappings: 1, enabledMappings: 1, enabledApiKeys: 1 }, byKind: [{ kind: 'text', enabledModels: 1, executableModels: 1 }], issues: [] },
+})
 window.markdown = (text) => ({ type: 'doc', content: markdownToTiptapContent(text) })
 window.add = (contentJson) => {
   const node = canvas().addNode({ kind: 'text', title: '', prompt: '' })
@@ -51,6 +66,13 @@ window.add = (contentJson) => {
   return node.id
 }
 window.show = (id) => show(id)
+/** 旁边再放一张卡，这张卡下面带上它的加工框。 */
+window.showBeside = (id) => showBeside(id)
+/** 备好这张卡：写法、要求照给的来；下一次运行模型回 reply，不给就是没写成。 */
+window.prepare = (id, { meta, ...patch }, reply) => {
+  canvas().updateNode(id, { ...patch, meta: { modelVendor: 'v', modelKey: 'm', ...meta } })
+  nextReply = reply
+}
 window.openWriting = (contentJson) => {
   const store = useWorkbenchStore.getState()
   store.setWorkbenchDocument({ ...store.workbenchDocument, contentJson })
@@ -69,17 +91,43 @@ window.body = (id) => find(id).contentJson
 window.writeFromOutside = (id, contentJson) => canvas().writeNodeBody(id, contentJson)
 /** 一次续写（mode 给 rewrite 就是改写选中的字）：模型每隔 gap 毫秒回一段，走产品自己的续写流程。 */
 window.continueWriting = async (id, parts, gap, mode = 'append') => {
+  canvas().updateNode(id, { meta: { ...find(id).meta, textGenMode: mode } }, { persist: false })
+  const result = await modelWrites(id, parts, gap)
+  if (mode === 'rewrite') canvas().addNodeResult(id, result)
+  canvas().updateNode(id, { status: 'success' })
+}
+/** 模型写到最后一段先不交，等 release：创作者趁这会儿去干别的。 */
+let held = null, release = () => {}
+window.holdModel = () => { held = new Promise((done) => { release = done }) }
+window.releaseModel = () => { release(); held = null }
+async function modelWrites(id, parts, gap) {
   const target = await project.open('project-test')
-  canvas().updateNode(id, { meta: { ...find(id).meta, textGenMode: mode }, status: 'running', runs: [{ id: 'run-' + Math.random(), status: 'running', startedAt: Date.now() }] }, { persist: false })
+  canvas().updateNode(id, { status: 'running', runs: [{ id: 'run-' + Math.random(), status: 'running', startedAt: Date.now() }] }, { persist: false })
   const [result] = await generateText(find(id), {
     projectTarget: target, onTextDelta: () => {},
     runTextStream: async (_vendor, _request, _project, { onDelta }) => {
       for (const part of parts) { onDelta(part); window.pass(gap); await new Promise((done) => setTimeout(done, 20)) }
+      await held
       return { id: 'task', kind: 'chat', status: 'succeeded', assets: [], raw: { choices: [{ message: { content: parts.join('') } }] } }
     },
   })
-  if (mode === 'rewrite') canvas().addNodeResult(id, result)
-  canvas().updateNode(id, { status: 'success' })
+  return result
+}
+/** 创作者按了发送、预设或「试试」以后的那次运行（见 FAKE_RUN）：写法、要求都照节点上的来。 */
+let nextReply
+window.composerRun = async (node) => {
+  if (!nextReply) { canvas().updateNode(node.id, { status: 'running' }); await held; canvas().updateNode(node.id, { status: 'error' }); return }
+  const result = await modelWrites(node.id, [nextReply], 20)
+  canvas().addNodeResult(node.id, result)
+  canvas().updateNode(node.id, { status: 'success' })
+}
+window.statusOf = (id) => find(id).status
+/** 键盘此刻在哪。 */
+window.keyboardIn = () => {
+  const at = document.activeElement
+  if (at.closest('[data-beside] .ProseMirror')) return '旁边那张卡'
+  if (at.closest('[data-node] .ProseMirror')) return '正文'
+  return at.closest('[data-text-composer="instruction"]') ? '要求框' : '页面上'
 }
 /** 连在这个节点后面的那一个，真正发给模型的提示词。 */
 window.downstreamPrompt = (id) => {
@@ -96,6 +144,14 @@ createRoot(document.getElementById('root')).render(
   <NomiPreviewHost locale="zh-CN"><ReactFlowProvider><Shown /></ReactFlowProvider></NomiPreviewHost>,
 )
 `
+
+/** 发送之后的确认、排队、真模型换成 window.composerRun；按下的入口和写完以后的事都走产品代码。 */
+const FAKE_RUN = {
+  name: 'fake-run',
+  setup(build: { onLoad: (options: { filter: RegExp }, load: () => { contents: string; loader: string }) => void }) {
+    build.onLoad({ filter: /nodes\/composerRun\.ts$/ }, () => ({ contents: 'export const startGenerationFromComposer = (node) => window.composerRun(node)', loader: 'ts' }))
+  },
+}
 
 type Doc = { type: 'doc'; content: unknown[] }
 const FIRST = '林夏把旧船票攥在手里。'
@@ -130,6 +186,9 @@ const oldNodeBody = (name: string): Doc => {
 
 const EDITOR = '[data-node] .ProseMirror'
 const UNREAD = '[data-node] [data-text-body-unread]'
+const BESIDE = '[data-beside] .ProseMirror'
+const SEND = '[data-text-composer="send"]'
+const REQUEST = '[data-text-composer="instruction"]'
 const UNDO = 'ControlOrMeta+z'
 const REDO = 'ControlOrMeta+Shift+z'
 
@@ -196,7 +255,7 @@ const pressUntilStill = async (key: string): Promise<string[][]> => {
 }
 
 beforeAll(async () => {
-  script = await bundleProduct(HARNESS)
+  script = await bundleProduct(HARNESS, { plugins: [FAKE_RUN] })
   browser = await chromium.launch()
 }, 120_000)
 afterAll(async () => { await browser?.close() })
@@ -313,6 +372,109 @@ describe('改写选中的字', () => {
     await page.keyboard.type('好')
     expect(await seen()).toEqual(['她把旧船票折进口袋。好', SECOND])
     expect(await pressUntilStill(UNDO)).toEqual([['她把旧船票折进口袋。', SECOND], [FIRST, SECOND]])
+  })
+})
+
+describe('往正文里落字，键盘在哪还在哪', () => {
+  const OTHER = '雨还没停。'
+  const REWRITTEN = '她把旧船票折进口袋。'
+  /** 甲卡带着加工框，旁边是乙卡。 */
+  const openTwo = async (body: Doc = ORIGINAL): Promise<{ id: string; beside: string }> => {
+    const id = await open(body)
+    const beside = await run<string>('add', { type: 'doc', content: [paragraph(OTHER)] })
+    await run('showBeside', beside)
+    await page.locator(BESIDE).waitFor()
+    return { id, beside }
+  }
+  const keyboardIn = () => run<string>('keyboardIn')
+  const typeBeside = async (text: string): Promise<void> => {
+    await page.locator(`${BESIDE} p`).last().click() // 这句很短，点在中间就是点在它后面
+    await page.keyboard.type(text)
+  }
+  /** 按下以后模型写着，等创作者干完别的，再让它写完。 */
+  const press = async (id: string, button: string): Promise<void> => {
+    await run('holdModel')
+    await page.locator(button).click()
+    await expect.poll(() => run('statusOf', id)).toBe('running')
+  }
+  const letItFinish = async (id: string): Promise<void> => {
+    await run('releaseModel')
+    await expect.poll(() => run('statusOf', id)).not.toBe('running')
+    await page.evaluate(() => new Promise((done) => setTimeout(done, 100)))
+  }
+
+  it.each(['append', 'rewrite'])('%s 还在写，人已经去旁边那张卡打字：每个字都留在那张卡里', async (mode) => {
+    const { id, beside } = await openTwo()
+    await page.locator(`${EDITOR} p`).first().click()
+    await selectText(1, FIRST.length + 1)
+    await run('holdModel')
+    const writing = run('continueWriting', id, [REWRITTEN], 20, mode)
+    await typeBeside('船')
+    await run('releaseModel')
+    await writing
+    await page.locator(EDITOR).filter({ hasText: REWRITTEN }).waitFor()
+    await page.evaluate(() => new Promise((done) => setTimeout(done, 100)))
+    await page.keyboard.type('票')
+    expect(await savedWords(beside)).toBe(`${OTHER}船票`)
+    expect(await seen()).toEqual(mode === 'append' ? [FIRST, SECOND, REWRITTEN] : [REWRITTEN, SECOND])
+  })
+
+  it.each([
+    ['续写', { textGenMode: 'append' }, SEND, [FIRST, SECOND, `${REWRITTEN}好`]],
+    ['改写选中的字', { textGenMode: 'rewrite' }, SEND, [`${REWRITTEN}好`, SECOND]],
+    ['整篇重写', { textGenMode: 'replace' }, SEND, [`${REWRITTEN}好`]],
+    ['扩写', {}, '[data-text-process-presets] [data-preset="expand"]', [`${REWRITTEN}好`]],
+  ])('自己按了%s，哪儿都没点：写完直接接着打，字落在新写的后面', async (_kind, meta, button, expected) => {
+    const { id } = await openTwo()
+    await page.locator(`${EDITOR} p`).first().click()
+    await selectText(1, FIRST.length + 1)
+    await run('prepare', id, { meta: { ...meta, textGenSelection: FIRST } }, REWRITTEN)
+    await press(id, button)
+    await letItFinish(id)
+    expect(await keyboardIn()).toBe('正文')
+    await page.keyboard.type('好')
+    expect(await seen()).toEqual(expected)
+  })
+
+  it('空卡点「试试」：写完直接接着打', async () => {
+    const { id } = await openTwo({ type: 'doc', content: [] })
+    await run('prepare', id, { prompt: '雨夜码头' }, REWRITTEN)
+    await press(id, '[data-text-empty-try] [data-preset="expand"]')
+    await letItFinish(id)
+    expect(await keyboardIn()).toBe('正文')
+    await page.keyboard.type('好')
+    expect(await seen()).toEqual([`${REWRITTEN}好`])
+  })
+
+  it('按了续写又去忙别的：写完键盘不回来', async () => {
+    const { id, beside } = await openTwo()
+    await run('prepare', id, { meta: { textGenMode: 'append' } }, REWRITTEN)
+    // 去旁边那张卡打字。
+    await press(id, SEND)
+    await typeBeside('船')
+    await letItFinish(id)
+    expect(await keyboardIn()).toBe('旁边那张卡')
+    await page.keyboard.type('票')
+    expect(await savedWords(beside)).toBe(`${OTHER}船票`)
+    // 在要求框里写起了下一句。
+    await press(id, SEND)
+    await page.locator(REQUEST).click()
+    await page.keyboard.type('再短')
+    await letItFinish(id)
+    expect(await keyboardIn()).toBe('要求框')
+    await page.keyboard.type('一点')
+    expect(await page.locator(REQUEST).inputValue()).toBe('再短一点')
+    expect(await seen()).toEqual([FIRST, SECOND, REWRITTEN, REWRITTEN])
+  })
+
+  it('没写成：正文没动，键盘也不动', async () => {
+    const { id } = await openTwo()
+    await run('prepare', id, { meta: { textGenMode: 'append' } })
+    await press(id, SEND)
+    await letItFinish(id)
+    expect(await run('statusOf', id)).toBe('error')
+    expect(await keyboardIn()).toBe('页面上')
+    expect(await seen()).toEqual([FIRST, SECOND])
   })
 })
 

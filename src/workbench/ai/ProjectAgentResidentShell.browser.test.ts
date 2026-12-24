@@ -12,6 +12,9 @@ import { createRoot } from 'react-dom/client'
 import { flushSync } from 'react-dom'
 import { NomiPreviewHost } from './src/design/previewHost'
 import ProjectAgentResidentShell from './src/workbench/ai/ProjectAgentResidentShell'
+import WorkbenchEditor from './src/workbench/creation/WorkbenchEditor'
+import { getDocumentSessionPort } from './src/workbench/project/documentSessionPort'
+import { docToPlainText } from './electron/shared/canvas/textNodeBody'
 import { EMPTY_LANE_WORKSPACE, laneClient } from './src/workbench/ai/lane/laneClient'
 import { useWorkbenchStore } from './src/workbench/workbenchStore'
 import { workbenchStoreLifetime } from './src/workbench/workbenchStoreLifetime'
@@ -54,6 +57,18 @@ window.openProject = async (projectId) => {
   show(projectionOf('workspace-' + projectId, lanes, lanes[0]))
   render(<ProjectAgentResidentShell surface="creation" />)
 }
+/** 稿子和输入框并排开着，像写作页那样；稿子长到一屏放不下。 */
+window.openWritingBeside = (lines) => {
+  const store = useWorkbenchStore.getState()
+  store.setWorkbenchDocument({ ...store.workbenchDocument, contentJson: { type: 'doc', content: lines.map((text) => ({ type: 'paragraph', content: [{ type: 'text', text }] })) } })
+  render(<div style={{ position: 'relative' }}><ProjectAgentResidentShell surface="creation" /><div data-writing style={{ position: 'fixed', left: 420, top: 0, width: 380, height: 400, overflow: 'auto' }}><WorkbenchEditor /></div></div>)
+}
+/** Agent 写稿子，走产品的写口。 */
+window.agentWrites = (operation, content) => {
+  const { activeDocumentId } = useWorkbenchStore.getState(), port = getDocumentSessionPort(), { revision, contentHash } = port.readState()
+  port.applyDocumentWrite({ operation, content, target: { kind: 'document', documentId: activeDocumentId, anchor: { kind: 'whole-document' } }, preconditions: { document: { revision, contentHash } } })
+}
+window.writing = () => { const { workbenchDocuments, activeDocumentId } = useWorkbenchStore.getState(); return docToPlainText(workbenchDocuments.find((item) => item.id === activeDocumentId).contentJson) }
 window.openConversation = (laneName) => laneClient.selectLane(laneName)
 window.draft = () => useWorkbenchStore.getState().projectAgentDraft
 window.fillDraft = (text) => useWorkbenchStore.getState().setProjectAgentDraft(text)
@@ -139,6 +154,27 @@ describe('Agent 输入框：换对话', () => {
     await expect.poll(boxText).toBe('next')
     await page.keyboard.press(UNDO)
     expect([await draft(), await boxText()]).toEqual(['', ''])
+  })
+})
+
+describe('Agent 输入框：Agent 正往稿子里写', () => {
+  const LINES = Array.from({ length: 40 }, (_, index) => `Line ${index + 1}.`)
+  it.each([
+    ['在末尾加一段', 'append', [...LINES, 'From the Agent.']],
+    ['整篇重写', 'replace', ['From the Agent.']],
+  ])('%s的时候接着打字：每个字都留在输入框，稿子只多它写的，写的那段看得见', async (_kind, operation, expected) => {
+    await page.setViewportSize({ width: 820, height: 700 })
+    await call(`window.openWritingBeside(${JSON.stringify(LINES)})`)
+    await page.locator('[data-writing] .ProseMirror').waitFor()
+    await page.locator(BOX).click()
+    await page.keyboard.type('make it ')
+    await call(`window.agentWrites('${operation}', 'From the Agent.')`)
+    await page.evaluate(() => new Promise((done) => setTimeout(done, 100)))
+    const added = await page.locator('[data-writing] .ProseMirror p').last().boundingBox()
+    await page.keyboard.type('shorter')
+    expect(await draft()).toBe('make it shorter')
+    expect(await call('window.writing()')).toBe(expected.join('\n'))
+    expect(added && added.y >= 0 && added.y + added.height <= 401).toBe(true)
   })
 })
 

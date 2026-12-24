@@ -331,6 +331,18 @@ describe('写作页：两篇文稿各是各的', () => {
   })
 })
 
+describe('写作页：Agent 往末尾加一段，正打着的那句不断', () => {
+  it.each([['第一段', 0], ['最后一段', 1]] as const)('正在%s里打字', async (_where, index) => {
+    const lines = ['A one.', 'A two.']
+    await page.locator(`${EDITOR} p`).nth(index).click()
+    await page.keyboard.type(' He')
+    await call(`window.agentAppends('A', 'From the Agent.')`)
+    await page.keyboard.type('llo')
+    lines[index] += ' Hello'
+    expect((await bodies()).A).toBe([...lines, 'From the Agent.'].join('\n'))
+  })
+})
+
 describe('写作页：改写完以后，键盘还在正文里', () => {
   it('回车接受后不点正文，撤销一次回到原稿', async () => {
     await rewriteFirstLine()

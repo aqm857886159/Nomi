@@ -3,12 +3,13 @@ import i18n from '../../../i18n'
 import { notify } from '../../../ui/notificationPolicy'
 import { projectConnectedTextInputs } from '../runner/connectedTextPrompt'
 import { resolveGenerationReferences } from '../runner/generationReferenceResolver'
-import { docToPlainText } from '../runner/textGenerationDocument'
+import { docToPlainText, textRunMode } from '../runner/textGenerationDocument'
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { TEXT_PROCESS_PRESETS, TEXT_PROCESS_PRESET_IDS, type TextProcessPresetId } from '../runner/textProcessPresets'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { startGenerationFromComposer } from './composerRun'
 import { sameFlatRecords, useComposerGraph, useContentStable } from './composerGraphSnapshot'
+import { requestNodePromptFocus } from './nodePromptFocus'
 
 export type PresetBlockReason = 'needImage' | 'needText'
 
@@ -54,12 +55,28 @@ export function presetBlockHint(reason: PresetBlockReason): string {
 }
 
 /**
+ * 创作者自己按下的一次写：发送、预设、空文本节点的「试试」都从这里走。
+ * 往正文里落字从来不碰键盘，所以写完了由按下的地方把键盘放回正文，让他接着改。
+ * 键盘已经挪去别处，或者他在要求框里写起了下一句，就不放。`pressedIn` 是按下的那块界面，收起来了就是 null。
+ */
+export async function writeFromPress(nodeId: string, pressedIn: () => Element | null): Promise<void> {
+  const nodeNow = () => useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === nodeId)
+  const pressed = nodeNow()
+  if (!pressed) return
+  await startGenerationFromComposer(pressed, false)
+  const written = nodeNow()
+  if (written?.status !== 'success' || written.result?.id === pressed.result?.id || written.prompt !== pressed.prompt) return
+  const keyboard = document.activeElement, here = pressedIn()
+  if (here && (keyboard === document.body || here.contains(keyboard))) requestNodePromptFocus(nodeId, textRunMode(pressed) === 'rewrite' ? 'caret' : 'end')
+}
+
+/**
  * 点一个加工预设（扩写 / 看图写描述 / 翻译 / 拆成多条）之后发生的事——加工框与空文本节点的「试试」共用这一条。
  *
  * 做什么：先看有没有东西可加工（看图写描述要有图；其余要有正文 / 一句话 / 连进来的文字），没有就当场说清缺什么，
  * 不空转；有就把 `meta.textGenPreset` 写到节点上，再走和 ↑ 同一条生成路径。
  */
-export function runTextPreset(nodeId: string, id: TextProcessPresetId, present: (message: string) => void): void {
+export function runTextPreset(nodeId: string, id: TextProcessPresetId, pressedIn: () => Element | null, present: (message: string) => void): void {
   const state = useGenerationCanvasStore.getState()
   const node = state.nodes.find((candidate) => candidate.id === nodeId)
   if (!node) return
@@ -67,6 +84,5 @@ export function runTextPreset(nodeId: string, id: TextProcessPresetId, present: 
   const blocked = presetBlockReason(node, state, id)
   if (blocked) return say(i18n.t(blocked === 'needImage' ? 'generationCommon.textProcess.needImage' : 'generationCommon.textProcess.needText'))
   state.updateNode(nodeId, { meta: { ...(node.meta || {}), textGenPreset: id } })
-  const latest = useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === nodeId)
-  if (latest) void startGenerationFromComposer(latest, false).catch((error: unknown) => say(error instanceof Error ? error.message : String(error)))
+  void writeFromPress(nodeId, pressedIn).catch((error: unknown) => say(error instanceof Error ? error.message : String(error)))
 }

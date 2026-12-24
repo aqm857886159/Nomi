@@ -263,8 +263,11 @@ export function useNomiTiptapEditor<V>(options: NomiTiptapEditorOptions<V>, deps
 type NomiRichTextTools = {
   readFullText: () => string
   readSelectionText: () => string
-  /** Put markdown in place of a ProseMirror range (from === to: at that position). One undo step. */
-  applyAtRange: (content: string, range: { from: number; to: number }) => void
+  /**
+   * Put markdown in place of a ProseMirror range (from === to: at that position). One undo step.
+   * 只落字，不碰键盘：键盘在哪是创作者的事，要放回正文由他按下的那个入口放。返回新字的末尾，没写就是 null。
+   */
+  applyAtRange: (content: string, range: { from: number; to: number }) => number | null
 }
 
 /**
@@ -371,16 +374,24 @@ export function useNomiRichTextEditor(options: {
       readFullText: () => (isEditorReady(editor) ? editor.getText({ blockSeparator: '\n' }).trim() : ''),
       readSelectionText: () => (isEditorReady(editor) ? readSelectedText(editor) : ''),
       applyAtRange: (text, range) => {
-        if (!isEditorReady(editor)) return
+        if (!isEditorReady(editor)) return null
         const blocks = Fragment.from(createNodeFromContent(markdownToTiptapContent(text), editor.schema))
-        if (!blocks.childCount) return
-        editor.chain().focus().command(({ tr }) => {
+        if (!blocks.childCount) return null
+        let end: number | null = null
+        editor.commands.command(({ tr }) => {
+          const { anchor, head, from: caretFrom, to: caretTo } = tr.selection
           const { from, to } = range.from < range.to ? range : TextSelection.near(tr.doc.resolve(range.from))
           replaceWithBlocks(tr, from, to, new Slice(blocks, 0, 0))
-          tr.setSelection(TextSelection.near(tr.doc.resolve(tr.mapping.map(to)), -1))
+          const written = TextSelection.near(tr.doc.resolve(tr.mapping.map(to)), -1)
+          end = written.head
+          // 写在光标上（或者光标那几个字被换掉了），光标跟到新字后面；写在别处，光标留在他自己的字后面，他接着打的不会断成两截。
+          const [$anchor, $head] = [anchor, head].map((position) => tr.mapping.mapResult(position, -1))
+          const follow = (range.from === caretFrom && range.to === caretTo) || $anchor.deleted || $head.deleted
+          tr.setSelection(follow ? written : TextSelection.between(tr.doc.resolve($anchor.pos), tr.doc.resolve($head.pos)))
           tr.setMeta(WRITER, Symbol('applyAtRange'))
           return true
-        }).run()
+        })
+        return end
       },
     }
   }, [editor])

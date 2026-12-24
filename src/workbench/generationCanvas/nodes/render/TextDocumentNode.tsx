@@ -36,7 +36,7 @@ import { presetBlockHint, runTextPreset, useTextPresetBlocks } from '../textProc
 import { TEXT_PROCESS_PRESET_LABEL_KEY, countSplitItems, type TextProcessPresetId } from '../../runner/textProcessPresets'
 import { docToPlainText, textDocumentDigest } from '../../runner/textGenerationDocument'
 import { NomiLoadingMark, TooltipProvider } from '../../../../design'
-import { useNodePromptFocusRequest } from '../nodePromptFocus'
+import { useNodePromptFocusRequest, type NodePromptFocusAt } from '../nodePromptFocus'
 import { landSelectionRewrite } from '../../runner/textActions'
 import { resolveNodeVisualSize } from '../nodeSizing'
 
@@ -98,6 +98,7 @@ function TextDocumentNodeImpl({ node, onEditingChange }: Props): JSX.Element {
     onSelectionChange: handleSelectionChange,
   })
 
+  const bodyRef = React.useRef<HTMLElement>(null)
   // 编辑（聚焦）时才显示格式条。按钮的按下 / 禁用态由 useRichTextActions 自己订阅。
   const isFocused = useEditorValue(editor, (current) => Boolean(current?.isFocused))
   React.useEffect(() => {
@@ -122,9 +123,9 @@ function TextDocumentNodeImpl({ node, onEditingChange }: Props): JSX.Element {
   }, [resultId, pendingApplyId, node.id, node.result?.text, tools, editor])
 
   // 配方 / 节点提示词聚焦请求要把光标放进正文（nodes/nodePromptFocus）。
-  const focusEditor = React.useMemo(() => (editor ? () => {
+  const focusEditor = React.useMemo(() => (editor ? (at: NodePromptFocusAt) => {
     if (editor.isDestroyed) return false
-    editor.commands.focus('end')
+    editor.commands.focus(at === 'end' ? 'end' : null)
     return true
   } : null), [editor])
   useNodePromptFocusRequest(node.id, focusEditor)
@@ -189,6 +190,7 @@ function TextDocumentNodeImpl({ node, onEditingChange }: Props): JSX.Element {
             外层 article 的 select-none/touch-none；[&_.ProseMirror]:outline-none 去掉 contenteditable
             的系统 focus 描边（否则 macOS 强调色会画出黄/橙框）。 */}
         <section
+          ref={bodyRef}
           className={cn(
             NODE_SCROLL_REGION_CLASS_NAME,
             'relative flex-1 min-h-0 overflow-auto cursor-text select-text touch-auto',
@@ -234,7 +236,7 @@ function TextDocumentNodeImpl({ node, onEditingChange }: Props): JSX.Element {
                           onPointerDown={(event) => event.stopPropagation()}
                           onClick={(event) => {
                             event.stopPropagation()
-                            runTextPreset(node.id, id, (message) => toast(message, 'info', `text-process:${node.id}`))
+                            runTextPreset(node.id, id, () => bodyRef.current, (message) => toast(message, 'info', `text-process:${node.id}`))
                           }}
                         >
                           {t(TEXT_PROCESS_PRESET_LABEL_KEY[id])}

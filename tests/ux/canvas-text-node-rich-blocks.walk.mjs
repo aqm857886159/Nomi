@@ -141,6 +141,10 @@ async function walk(locale, scheme) {
     const full = [FIRST, SECOND, ...REPLY_WORDS]
     await expectSeen(full, '原文和写回来的都在')
     await shot('write-2-done')
+    await win.keyboard.type('好')
+    await expectSeen([...full, '好'], '写完哪儿都没点，直接接着打，字落在新写的后面')
+    await win.keyboard.press('ControlOrMeta+z')
+    await expectSeen(full, '撤销一次只退刚打的')
     await clickOrFail(editor.locator('p').first(), '点进第一句')
     await win.keyboard.press('ControlOrMeta+z')
     await expectSeen([FIRST, SECOND], '撤销一次回到续写之前')
