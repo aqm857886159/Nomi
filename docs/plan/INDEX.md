@@ -1051,3 +1051,4 @@
 - [2026-12-18-progress-by-source](2026-12-18-progress-by-source.md)
 - [2026-12-23-export-one-render-path](2026-12-23-export-one-render-path.md)
 - [2026-12-24-canvas-text-blocks](2026-12-24-canvas-text-blocks.md)
+- [2026-12-24-canvas-text-writing](2026-12-24-canvas-text-writing.md)
