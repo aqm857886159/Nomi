@@ -2,7 +2,7 @@ import * as React from 'react'
 import * as HoverCardPrimitive from '@radix-ui/react-hover-card'
 
 /**
- * 悬停卡：带画面或可滚动的预览（技能库、提示词预设、Agent 输入框里的技能 chip）。
+ * 悬停卡：带画面或可滚动的预览（技能库、提示词预设、Agent 输入框里的技能 chip、提示词里的 @ 引用小块）。
  * 纯文字的短说明不用它，用 `tooltip.tsx` 的墨色提示（分工见 docs/design/nomi-design-system.md）。
  *
  * 开合、放哪边、碰窗口边翻面、鼠标移进卡里不收（卡里能滚）都归 Radix HoverCard；

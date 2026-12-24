@@ -160,7 +160,12 @@ function RemoveButton({ label, onRemove }: { label: string; onRemove: () => void
 const THUMB_CELL = 'block size-full [container-type:inline-size]'
 
 // 形态自明的内层渲染,被 40px 参考块、48px picker 项、28px @ 候选和 16px 提示词小块共用(单一真相源,避免两份渲染逻辑)。
-export function AssetThumb({ asset, playSize = 22 }: { asset: AssetRef; playSize?: number }): JSX.Element {
+export function AssetThumb({ asset, playSize = 22, expiredTitle }: {
+  asset: AssetRef
+  playSize?: number
+  /** 图没了时悬停写什么。缺省只说出了什么事；怎么办由知道自己能做什么的那一处来写（AssetTile 有「×」才提「×」）。 */
+  expiredTitle?: string
+}): JSX.Element {
   const { t } = useTranslation()
   if (asset.kind === 'audio') {
     return (
@@ -197,7 +202,7 @@ export function AssetThumb({ asset, playSize = 22 }: { asset: AssetRef; playSize
         // 参考语境的失效占位说「怎么办」：泛化的「加载失败」会被当成无害缩略图问题忽略，
         // 而这张图随后就是发不出去（预览与发送同一份 URL 口径）。
         fallbackLabel={t('assetLibrary.expiredReference')}
-        fallbackTitle={t('assetLibrary.expiredReferenceDetail', { url: asset.renderUrl })}
+        fallbackTitle={expiredTitle ?? t('assetLibrary.expiredReferenceDetail')}
       />
     </span>
   )
@@ -231,7 +236,7 @@ export default function AssetTile({ asset, tag, sourceLabel, tipText, removeLabe
         onMouseLeave={hover.onMouseLeave}
       >
         <span className={cn('relative flex size-full items-center justify-center overflow-hidden rounded-nomi-sm bg-nomi-ink-05', clickable && 'group-hover/tile:ring-2 group-hover/tile:ring-nomi-ink-30 group-hover/tile:ring-offset-1')}>
-          <AssetThumb asset={asset} />
+          <AssetThumb asset={asset} expiredTitle={onRemove ? t('assetLibrary.expiredReferenceRemoveX') : undefined} />
           {tag ? <TagBadge tag={tag} /> : null}
         </span>
         {onRemove ? <RemoveButton label={removeLabel ?? t('assetLibrary.removeNamed', { name: asset.name })} onRemove={onRemove} /> : null}

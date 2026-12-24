@@ -12,7 +12,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { launchNomiApp } from './_launchApp.mjs'
 import { createAgentRuntimeFixture, FIXTURE_IMAGE_MODEL } from './agent-runtime-fixture.mjs'
-import { assertMockupContract, clickOrFail, expect, expectAbsent, expectCount, expectText, expectVisible, proveProbe, screenshotSettled } from './_assert.mjs'
+import { assertMockupContract, clickOrFail, expect, expectAbsent, expectCount, expectOverlayReachable, expectText, expectVisible, proveProbe, screenshotSettled } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import storyboardIntentContract from '../../docs/design/mockups/contracts/2026-09-01-storyboard-table-image-first.intent.mjs'
 import { openStoryboardEditor } from './_creationResourceTree.mjs'
@@ -363,7 +363,7 @@ try {
   const mentionChip = row6.locator('[data-storyboard-mention-chip="true"]')
   await expectVisible(mentionChip, '@ 胶囊没有落在提示词里')
   await mentionChip.hover()
-  await expectVisible(mentionChip.locator('[data-storyboard-mention-preview="true"]'), '@ 胶囊悬停预览没有出现')
+  await expectOverlayReachable(win.locator('[data-storyboard-mention-preview="true"]'), '@ 胶囊悬停预览')
   await snap('20-mention-hover-preview.png')
   await mentionChip.dblclick()
   await expectVisible(win.locator('[role="dialog"][aria-modal="true"]').last(), '@ 胶囊双击没有打开全屏预览')

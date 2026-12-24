@@ -2,6 +2,9 @@
 // 旧毛病：小图格把里面内容的基线当成自己的，图没了换成「图标 + 字」的占位，整枚就往下掉半行。
 import { expect, test } from 'vitest'
 import { chromium } from 'playwright'
+import i18n from '../../src/i18n'
+import MIN_WINDOW from '../../electron/shared/mainWindowSize.json'
+import { measureOverlayReach } from './_assert.mjs'
 import { useBrowserFixture } from './_browserFixture.mjs'
 import { freshTailwindCss } from './_freshTailwindCss.mjs'
 
@@ -46,6 +49,43 @@ test.each([['zh-CN', '图已失效'], ['en', 'Image unavailable']])('%s：图没
     // 同一张图没了，别的格子也一样；放得下字的大格子要把「图已失效」写出来，英文长也不裁。
     const cells = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('[data-cell]')].map((cell) => [cell.dataset.cell, window.placeholder(cell)])))
     const iconOnly = { text: '', brokenImages: 0, markInside: true, textInside: true }
-    expect(cells).toEqual({ 40: iconOnly, 'size-7': iconOnly, 'size-12': iconOnly, 72: { ...iconOnly, text: words }, 'w-40': { ...iconOnly, text: words } })
+    expect(cells).toEqual({ 40: iconOnly, '40x': iconOnly, 'size-7': iconOnly, 'size-12': iconOnly, 72: { ...iconOnly, text: words }, 'w-40': { ...iconOnly, text: words } })
+    // 悬停说的话：有「×」的那格才叫人点「×」，没有的不提；都不露内部地址。
+    const said = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('[data-cell]')].map((cell) => [cell.dataset.cell, {
+      title: cell.querySelector('[title]').title, x: cell.querySelectorAll('[data-asset-tile-remove]').length,
+    }])))
+    const lng = locale === 'en' ? 'en' : 'zh-CN', fact = { title: i18n.t('assetLibrary.expiredReferenceDetail', { lng }), x: 0 }
+    expect(said).toEqual({ 40: fact, '40x': { title: i18n.t('assetLibrary.expiredReferenceRemoveX', { lng }), x: 1 }, 'size-7': fact, 'size-12': fact, 72: fact, 'w-40': fact })
+    expect(fact.title).not.toContain('×')
+  } finally { await page.close() }
+})
+
+// 旧毛病：大图画在输入框里面，被输入框的底边裁掉。现在在窗口最外层，哪边放得下就放哪边。
+test.each(['zh-CN', 'en'])('%s：最小窗口的四个角，悬停大图都整张看得见；图没了只说这里做得到的，照着做真的删掉', async (locale) => {
+  const page = await fixture.browser.newPage({ viewport: { width: MIN_WINDOW.minWidth, height: MIN_WINDOW.minHeight } })
+  try {
+    await page.goto(`${fixture.url(ENTRY)}?locale=${locale}&corners`)
+    await page.addStyleTag({ content: css })
+    const chip = (host) => page.locator(`${host} [data-storyboard-mention-chip]`), card = page.locator('[data-storyboard-mention-preview]')
+    for (const at of ['left-1 top-1', 'right-1 top-1', 'left-1 bottom-1', 'right-1 bottom-1']) {
+      await chip(`[data-corner="${at}"]`).hover()
+      await card.locator('img').waitFor()
+      const reach = await measureOverlayReach(card), picture = await card.locator('img').boundingBox()
+      expect({ at, seen: reach.hits, inWindow: reach.inViewport, bigEnough: picture.height >= 200 }).toEqual({ at, seen: reach.samples, inWindow: true, bigEnough: true })
+      await page.mouse.move(MIN_WINDOW.minWidth / 2, 20)
+      await card.waitFor({ state: 'detached' })
+    }
+    const [label, cause, fix] = ['expiredReference', 'expiredReferenceCause', 'expiredReferenceBackspace'].map((key) => i18n.t(`assetLibrary.${key}`, { lng: locale }))
+    for (const [host, says] of [['input', [label, cause, fix]], ['sent', [label, cause]], ['readonly', [label, cause]]]) {
+      await chip(`[data-host="${host}"]`).hover()
+      await card.getByText(label).waitFor()
+      expect({ host, says: (await card.innerText()).split('\n').filter(Boolean) }).toEqual({ host, says })
+      await page.mouse.move(MIN_WINDOW.minWidth / 2, 20)
+      await card.waitFor({ state: 'detached' })
+    }
+    await chip('[data-host="input"]').click()
+    await page.keyboard.press('Backspace')
+    expect(await chip('[data-host="input"]').count()).toBe(0)
+    expect(await chip('[data-host="readonly"]').count()).toBe(1)
   } finally { await page.close() }
 })
