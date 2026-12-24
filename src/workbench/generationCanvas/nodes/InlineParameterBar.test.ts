@@ -289,7 +289,8 @@ describe('InlineParameterBar 清单空态（走查 §4）', () => {
       savedModel: { vendorKey: 'apimart', modelKey: 'seedance-2' },
       footer: { send: { ariaLabel: 'gen', onClick: vi.fn(), attrs: { 'data-test-send': 'true' } } },
     })
-    expect(html).toContain('seedance-2')
+    expect(html).toContain('原来的模型')
+    expect(html).not.toContain('seedance-2')
     expect(html).toContain('data-test-send="true"')
     expect(html).toContain('data-model-catalog-error="true"')
     expect(html).toContain('catalog-ipc-failed: models:list exploded')

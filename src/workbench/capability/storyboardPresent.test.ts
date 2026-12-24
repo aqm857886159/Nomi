@@ -84,14 +84,14 @@ it.each([
   ['merge', [0, 0, 0], 'duration_not_in_mode'],
   ['underflow', [2], 'duration_not_in_mode'],
   ['underflow', [0], 'duration_not_in_mode'],
-  ['model.missing', [5], 'unknown_model'],
+  ['model.unlisted', [5, 5], null],
   ['no.candidates', [5], 'no_default_model'],
   ['valid', [5], null],
   ['offline', [20], null],
 ] as const)('video plan through the real strategy gate and presentation receipt — %s', async (scenario, durations, code) => {
   editPlan(next => {
     next.shots = durations.map((durationSec, i) => ({ ...next.shots[0]!, shotId: `shot-${i + 1}`, index: i + 1, shotKind: 'video', durationSec,
-      ...(scenario === 'model.missing' ? { modelKey: 'absent' } : {}) }))
+      ...(scenario === 'model.unlisted' && i === 1 ? { modelKey: 'absent' } : {}) }))
   })
   const resolvePlan = vi.fn(async ({ shots }: { shots: PlanShotInput[] }) => {
     if (scenario === 'offline') throw new Error('offline')
@@ -115,6 +115,11 @@ it.each([
     } else {
       expect(calls.spend).toHaveBeenCalledOnce()
       expect(result).toMatchObject({ status: 'presented', decision: 'started', shotIds: scope })
+      // 整批里混一镜点了清单外的模型：闸不拦整批，其余照发；那一镜节点上记的仍是它点的那个，由发送那一步停下。
+      if (scenario === 'model.unlisted') {
+        expect(calls.confirm.mock.calls[0][0].waves.flat()).toEqual(shotNodes().map(node => node.id))
+        expect(shotNodes().map(node => node.meta?.modelKey)).toContain('absent')
+      }
     }
   } finally {
     bridge.mockReset()

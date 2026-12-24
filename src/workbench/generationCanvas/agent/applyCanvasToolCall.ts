@@ -234,14 +234,14 @@ export function parseCameraMoveSpec(record: Record<string, unknown>): {
  */
 async function resolvePlanModelNames(plan: StoryboardPlan, previous?: StoryboardPlan): Promise<StoryboardPlan> {
   type Ref = { modelKey?: string; modelVendor?: string; modeId?: string }
-  const handleOf = (ref: Ref) => `${ref.modelKey}@${ref.modelVendor ?? ''}`
+  const identityOf = (ref: Ref) => JSON.stringify([ref.modelKey ?? '', ref.modelVendor ?? ''])
   const refs = (value?: StoryboardPlan): Ref[] => [...(value?.anchors ?? []), ...(value?.shots ?? []), ...(value?.shots.map((shot) => shot.keyframe) ?? [])]
     .filter((ref): ref is NonNullable<typeof ref> => Boolean(ref?.modelKey))
-  const kept = new Set(refs(previous).map(handleOf))
-  if (refs(plan).every((ref) => kept.has(handleOf(ref)))) return plan
+  const kept = new Set(refs(previous).map(identityOf))
+  if (refs(plan).every((ref) => kept.has(identityOf(ref)))) return plan
   const models = await listAvailableModelsForAgent()
   const resolved = <T extends Ref>(ref: T, path: string): T => {
-    if (!ref.modelKey || kept.has(handleOf(ref))) return ref
+    if (!ref.modelKey || kept.has(identityOf(ref))) return ref
     // 只写了模型 id、没说哪家，id 本身一字不差：留着「没点名哪家」，发送时按用户的供应商顺序挑。
     if (!ref.modelVendor && models.some((model) => model.modelId === ref.modelKey)) return ref
     try {

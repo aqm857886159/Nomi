@@ -91,7 +91,8 @@ export function buildPlannedNodeMeta(
   const identity: Record<string, unknown> = {
     modelKey,
     modelAlias: entry?.modelAlias || modelKey,
-    modelLabel: entry?.label || modelKey,
+    // 清单里查不到就不写名字：不拿 id 冒充显示名（同一个模型原来存下的名字由覆盖方留着）。
+    modelLabel: entry?.label,
     modelVendor: persistedVendor,
     vendor: persistedVendor,
     archetype: undefined,

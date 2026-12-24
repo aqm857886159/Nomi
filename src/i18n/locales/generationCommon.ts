@@ -770,6 +770,7 @@ export const zhGenerationCommon = {
     mountSeparator: '、',
     mountOverflow: '{{names}}…等 {{count}} 个',
     generateBeforeTimeline: '该节点还没生成画面，先点「生成」再拖到时间轴',
+    modelUnavailable: '「{{model}}」当前不可用。请检查密钥、连接和模型状态，或改选别的模型。',
     providerDisconnected: '「{{vendor}}」的模型当前不可用。请检查密钥、连接和模型状态，或手动切换供应商。',
     // Agent 的草稿给这张卡指定了模型，但它此刻不在可用清单里。**不替他换一个**——
     // 换了以后「agent 说的」和「卡上的」就对不上了，而这正是 2026-09-10 那个 bug 的形状。
@@ -888,6 +889,7 @@ export const zhGenerationCommon = {
     autoFollowsDefaultStrongest: '按设置里的默认 · 这件事现在最强的',
     autoStrongest: '这件事现在最强的',
     searchModels: '搜模型',
+    originalModel: '原来的模型',
     // 摘要 pill 的文案覆盖（画布节点 summary 形态）：导入的 ComfyUI 工作流参数名是作者随手起的，
     // 串当前值成 `15 · 24` 没人认得出那是自己勾的东西（群反馈 2026-08-20 G2#433），改成报名字+条数。
     workflowParams: '工作流参数 · {{count}} 项',
@@ -2880,6 +2882,7 @@ export const enGenerationCommon = {
     mountSeparator: ', ',
     mountOverflow: '{{names}}… {{count}} total',
     generateBeforeTimeline: 'Generate this node before dragging it to the timeline',
+    modelUnavailable: '{{model}} is unavailable. Check the key, connection and model status, or choose another model.',
     providerDisconnected: 'The model from {{vendor}} is unavailable. Check the key, connection and model status, or choose another provider.',
     candidateModelUnavailable: 'The model the agent picked for this card ({{model}} · {{vendor}}) is unavailable right now. Its choice was kept rather than replaced — check that provider\'s key and model status, or pick another model yourself.',
     providerFailed: '{{vendor}}: {{reason}}. {{hint}}',
@@ -2995,6 +2998,7 @@ export const enGenerationCommon = {
     autoFollowsDefaultStrongest: 'Follows your default · Strongest for this task',
     autoStrongest: 'Strongest for this task',
     searchModels: 'Search models',
+    originalModel: 'Original model',
     workflowParams: 'Workflow params · {{count}}',
     configureModel: 'Configure a model',
     openModelCatalog: 'Open model setup',

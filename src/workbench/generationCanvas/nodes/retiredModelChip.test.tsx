@@ -16,7 +16,7 @@ describe('resolveUnavailableModelChip', () => {
 
   it('下架表的旧变体没有登记名称时仍保留下架身份', () => {
     const modelKey = 'doubao-seedance-2.0-fast'
-    expect(resolveUnavailableModelChip({ ...retiredSelection, modelKey })).toEqual({ label: modelKey, retired: true })
+    expect(resolveUnavailableModelChip({ ...retiredSelection, modelKey })).toEqual({ label: '原来的模型', retired: true })
   })
 
   it('有选中项、自动模型或没有模型键时沿用正常模型格', () => {
@@ -27,15 +27,16 @@ describe('resolveUnavailableModelChip', () => {
   })
 
   it('没登记下架的那一行也不装作没选过：记着供应商就显示记着的模型（不算下架）', () => {
-    expect(resolveUnavailableModelChip({ ...retiredSelection, modelKey: 'some-unknown-model' })).toEqual({ label: 'some-unknown-model', retired: false })
-    expect(resolveUnavailableModelChip({ ...retiredSelection, vendorKey: 'someone-else' })).toEqual({ label: retiredSelection.modelKey, retired: false })
+    expect(resolveUnavailableModelChip({ ...retiredSelection, modelKey: 'some-unknown-model' })).toEqual({ label: '原来的模型', retired: false })
+    expect(resolveUnavailableModelChip({ ...retiredSelection, vendorKey: 'someone-else' })).toEqual({ label: '原来的模型', retired: false })
     expect(resolveUnavailableModelChip({ ...retiredSelection, vendorKey: '', modelKey: 'some-unknown-model' })).toBeUndefined()
   })
 
-  it('目录认得（没接供应商的内置行）→ 显示目录名，候选空不空都一样；目录不认得且空候选才退回 id', () => {
+  it('目录认得（没接供应商的内置行）→ 显示目录名，候选空不空都一样；目录不认得就用存下的名字，再没有写「原来的模型」，不露 id', () => {
     const saved = { ...retiredSelection, modelKey: 'seedream-4-0' }
     expect(resolveUnavailableModelChip({ ...saved, candidateCount: 0, catalogLabel: 'Seedream 4.0' })).toEqual({ label: 'Seedream 4.0', retired: false })
     expect(resolveUnavailableModelChip({ ...saved, candidateCount: 3, catalogLabel: 'Seedream 4.0' })).toEqual({ label: 'Seedream 4.0', retired: false })
-    expect(resolveUnavailableModelChip({ ...saved, candidateCount: 0 })).toEqual({ label: 'seedream-4-0', retired: false })
+    expect(resolveUnavailableModelChip({ ...saved, candidateCount: 0 })).toEqual({ label: '原来的模型', retired: false })
+    expect(resolveUnavailableModelChip({ ...saved, candidateCount: 0, storedName: 'Seedream 4.0' })).toEqual({ label: 'Seedream 4.0', retired: false })
   })
 })

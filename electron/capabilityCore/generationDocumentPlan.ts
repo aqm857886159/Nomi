@@ -155,7 +155,7 @@ const blockerSchema: z.ZodType<ResolveBlocker> = z.discriminatedUnion('kind', [
   }).refine(({ code, params }) => {
     if (params.modelLabel !== undefined && !identifier.safeParse(params.modelLabel).success) return false;
     if (code === 'param.unknown' || code === 'param.clamped' || code === 'param.value') return identifier.safeParse(params.key).success;
-    if (code === 'model.missing' || code === 'mode.fallback') return identifier.safeParse(params.requested).success;
+    if (code === 'mode.fallback') return identifier.safeParse(params.requested).success;
     if (code === 'mode.missing') return identifier.safeParse(params.modelLabel).success;
     if (code === 'duration.underflow' || code === 'duration.overflow') {
       return seconds.safeParse(params.wanted).success && positiveSeconds.safeParse(code === 'duration.underflow' ? params.min : params.max).success;
@@ -192,8 +192,6 @@ function storyboardBlockerToProblemInput(blocker: ResolveBlocker): GenerationPro
       return { ...duration, value: params.wanted, max: Number(params.max) };
     case 'duration.unsupported':
       return duration;
-    case 'model.missing':
-      return { code: 'unknown_model', field: `${path}.modelKey`, model: String(params.requested) };
     case 'no.candidates':
       return { code: 'no_default_model', field: `${path}.modelKey`, media: 'video' };
     case 'mode.missing':

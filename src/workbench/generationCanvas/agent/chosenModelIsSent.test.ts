@@ -74,17 +74,18 @@ describe('Agent 编出来的模型名当场退回', () => {
   const externalHears = async (model: { modelKey: string; modelVendor?: string }) => {
     const error = await applyCanvasToolCall('propose_storyboard_plan', plan(model)).then(() => undefined, (caught: unknown) => caught)
     const failure = surfacePortFailure(error)
-    return { code: failure.code, ...surfacePortFailureAdvice(failure) }
+    const advice = surfacePortFailureAdvice(failure)
+    return { code: failure.code, text: `${advice.message} ${advice.nextAction}` }
   }
 
   it('分镜方案里写假名字 / 真名字配假供应商：拒绝并说清是哪个字段，方案不落库', async () => {
     const madeUp = await externalHears({ modelKey: 'zz-made-up' })
     expect(madeUp.code).toBe('capability_input_invalid')
-    expect(madeUp.nextAction).toContain('shots.0.modelKey')
-    expect(madeUp.nextAction).toContain('nomi_read (target=models)')
-    expect(madeUp.nextAction).not.toContain('zz-made-up')
+    expect(madeUp.text).toContain('shots.0.modelKey')
+    expect(madeUp.text).toContain('nomi_read (target=models)')
+    expect(madeUp.text).not.toContain('zz-made-up')
     const wrongVendor = await externalHears({ modelKey: 'zz-real-painter', modelVendor: 'nobody' })
-    expect(wrongVendor.nextAction).toContain('zz-real-painter@vendor-a')
+    expect(wrongVendor.text).toContain('zz-real-painter@vendor-a')
     expect(designs()).toEqual([])
   })
 
