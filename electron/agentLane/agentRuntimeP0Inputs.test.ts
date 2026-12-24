@@ -567,6 +567,68 @@ describe('Wave P1 · Agent Runtime P0 Deterministic Fixes (PR #2)', () => {
       expect(msg).toBeDefined();
       expect(msg).not.toContain('demo987');
     });
+
+    it.each([
+      '\u001b]0;--api-key demo987\u0007',
+      '\\u001b]0;--api-key demo987\\u0007',
+    ])('keeps OSC payload inspectable for credential detection (REV-12 P0-1): %s', raw => {
+      expect(hasCredentialBearingDiagnostic(raw)).toBe(true);
+      expectNativeDiagnostic(raw, genericFailure);
+    });
+
+    it('scrubs CSI-wrapped problem.nearest/allowed before sanitizeCapabilityErrorText and updates next (REV-12 P0-2/P2-1)', () => {
+      const warn = vi.spyOn(logger, 'logWarn').mockImplementation(() => undefined);
+      const nearestFailure = laneFailureFromDecision({
+        toolName: 'generate',
+        code: 'generation_execution_failed',
+        message: undefined,
+        submissionStarted: false,
+        problem: generationProblemFrom({ code: 'unknown_model', nearest: '\u001b[31m--api-key demo987\u001b[0m' }),
+        fallbackCode: 'tool_execution_failed',
+        nextAction: '',
+      });
+      const allowedFailure = laneFailureFromDecision({
+        toolName: 'generate',
+        code: 'generation_execution_failed',
+        message: undefined,
+        submissionStarted: false,
+        problem: generationProblemFrom({ code: 'ratio_not_in_mode', allowed: ['\u001b[31m--lease-handle=demo987\u001b[0m', '720P'] }),
+        fallbackCode: 'tool_execution_failed',
+        nextAction: '',
+      });
+      expect(JSON.stringify([nearestFailure, allowedFailure, warn.mock.calls])).not.toContain('demo987');
+      expect(nearestFailure.problem?.nearest).toBeUndefined();
+      expect(nearestFailure.problem?.next).toBe('pick_from_list_models');
+      expect(allowedFailure.problem?.allowed).toEqual(['720P']);
+    });
+
+    it('redacts credential-bearing error in replayInterruptedToolCalls outer catch logWarn (REV-12 P0-3)', async () => {
+      const warn = vi.spyOn(logger, 'logWarn').mockImplementation(() => undefined);
+      await replayInterruptedToolCalls({
+        laneName: 'test',
+        session: {
+          getTipId: () => 'tip-1',
+          appendMessage: async () => 'e-1',
+          getEntry: (id: string) => ({ id }),
+        } as unknown as Parameters<typeof replayInterruptedToolCalls>[0]['session'],
+        history: { append: () => undefined } as unknown as Parameters<typeof replayInterruptedToolCalls>[0]['history'],
+        interrupted: { ids: ['hook-err'], unpairedCalls: [{ type: 'toolCall', id: 'hook-err', name: 'look_at_media', arguments: {} }] },
+        executableTools: () => [{
+          name: 'look_at_media',
+          executionPolicy: { kind: 'pure_read', replay: 'safe' },
+          replay: 'safe',
+          execute: async () => ({ content: [], details: {} }),
+        } as unknown as ReturnType<Parameters<typeof replayInterruptedToolCalls>[0]['executableTools']>[number]],
+        runBeforeToolHook: async () => { throw new Error('--api-key demo987'); },
+        flushDeferredNotes: async () => undefined,
+        publish: () => undefined,
+        driveOperation: async () => undefined,
+        signal: new AbortController().signal,
+      });
+      expect(warn).toHaveBeenCalledOnce();
+      expect(JSON.stringify(warn.mock.calls)).not.toContain('demo987');
+      expect(String(warn.mock.calls[0]?.[3])).toContain('<redacted>');
+    });
   });
 
   describe('4. Breaker contradiction, generation_not_started details, out_of_range bounds & transport hints', () => {

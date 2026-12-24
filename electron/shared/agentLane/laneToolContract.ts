@@ -36,7 +36,7 @@ import type { ModelFacingToolExample as LaneToolExample, ModelFacingToolSpec as 
 import { VERB_EFFECTS, VERB_NEXT_ACTIONS, verbMaySubmitGeneration } from "../agentCapabilities/verbDeclaration";
 import { issuesFromToolError, publicToolInputIssues, renderToolInputIssue, safeToolIssue, zodIssuesOfError, type ToolInputIssue } from "./toolInputIssues";
 import { hasCredentialBearingDiagnostic, type LaneToolPublicFailure } from "./laneToolFailureEnvelope";
-import type { GenerationProblem } from "../generationProblem";
+import { generationProblemOf, type GenerationProblem } from "../generationProblem";
 import { capabilityProjectionSpecFor, isBlockedAction, safeGenerationProblem, sanitizeCapabilityErrorText, toolFailureAdvice, toolField, type CapabilityRecoveryAction, type CapabilityTargetSurface } from "../agentCapabilities/capabilityErrorProjection";
 
 export {
@@ -236,16 +236,20 @@ export function laneFailureOfThrown(
   return { code: reason, ...toolFailureAdvice(reason, {}, "lane", toolName) };
 }
 
-export function scrubGenerationProblem(problem: GenerationProblem | undefined): GenerationProblem | undefined {
-  if (!problem) return undefined;
-  const { nearest, allowed, ...rest } = problem;
+export function scrubGenerationProblem(value: unknown): GenerationProblem | undefined {
+  const raw = generationProblemOf(value);
+  if (!raw) return undefined;
+  const { nearest, allowed, next, ...rest } = raw;
   const safeNearest = nearest && !hasCredentialBearingDiagnostic(nearest) ? nearest : undefined;
   const safeAllowed = allowed?.filter(item => !hasCredentialBearingDiagnostic(item));
-  return {
+  const nextStep = raw.code === "unknown_model" && nearest && !safeNearest && next === "use_nearest_model"
+    ? "pick_from_list_models" : next;
+  return safeGenerationProblem({
     ...rest,
     ...(safeNearest !== undefined ? { nearest: safeNearest } : {}),
     ...(safeAllowed?.length ? { allowed: safeAllowed } : {}),
-  };
+    ...(nextStep !== undefined ? { next: nextStep } : {}),
+  });
 }
 
 /** Only known facts survive, including in the retry tracker and RPC payload. */
@@ -263,7 +267,7 @@ export function safeLaneFailure(input: LaneToolFailureShape): LaneToolFailureSha
     }) ? input.issues : normalized;
   const allowed = input.allowed?.filter(value => !hasCredentialBearingDiagnostic(value))
     .map(value => sanitizeCapabilityErrorText(value, 160)).filter(Boolean);
-  const problem = scrubGenerationProblem(safeGenerationProblem(input.problem));
+  const problem = scrubGenerationProblem(input.problem);
   const useInstead = toolField(input.useInstead);
   const safeInput: LaneToolFailureShape = {
     ...input,

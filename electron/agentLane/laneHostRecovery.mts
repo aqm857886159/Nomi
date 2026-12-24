@@ -295,6 +295,6 @@ export async function replayInterruptedToolCalls(input: {
       await driveOperation([], fromTipId);
     }
   } catch (error: unknown) {
-    logWarn('agent', 'lane-resume-failed', { lane: laneName }, error);
+    logWarn('agent', 'lane-resume-failed', { lane: laneName }, hasCredentialBearingDiagnostic(error instanceof Error ? error.message : String(error ?? '')) ? new Error('<redacted>') : error);
   }
 }

@@ -32,8 +32,10 @@ const BASIC_TOKEN_DIGIT = /\bBasic [A-Za-z0-9._~+/=-]*[0-9+/=_-]/i;
 const BASIC_TOKEN_MIXED = /\b[Bb][Aa][Ss][Ii][Cc] (?=[A-Za-z0-9._~+/=-]*[A-Z])(?=[A-Za-z0-9._~+/=-]*[a-z])[A-Za-z0-9._~+/=-]{8,}/;
 
 const collapseHorizontal = (text: string) => text.replace(/[ \t]+/g, ' ');
-// eslint-disable-next-line no-control-regex -- Strip ANSI escape sequences before credential detection.
-const ANSI_ESCAPE = /\u001b\[[0-?]*[ -/]*[@-~]|\u009b[0-?]*[ -/]*[@-~]|\u001b\][^\u0007\u001b]*(?:\u0007|\u001b\\)/g;
+// eslint-disable-next-line no-control-regex -- Strip CSI escapes; turn OSC framing into spaces so titles stay inspectable.
+const ANSI_CSI = /\u001b\[[0-?]*[ -/]*[@-~]|\u009b[0-?]*[ -/]*[@-~]/g;
+// eslint-disable-next-line no-control-regex -- Keep OSC payload text visible to credential matching.
+const ANSI_OSC_FRAME = /\u001b\]|\u0007|\u001b\\/g;
 
 function decodeDiagnosticViews(raw: string): string[] {
   // Only start at the first slash in a run, even when a truncated escape cannot match.
@@ -49,7 +51,7 @@ function decodeDiagnosticViews(raw: string): string[] {
         }
         return newline ? (match.length > 2 ? '\\\n' : '\n') : space ? ' ' : quote;
       },
-    ).replace(ANSI_ESCAPE, '');
+    ).replace(ANSI_CSI, '').replace(ANSI_OSC_FRAME, ' ');
     if (next === decoded) break;
     decoded = next;
   }

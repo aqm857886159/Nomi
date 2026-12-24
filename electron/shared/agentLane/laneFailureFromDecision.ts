@@ -24,7 +24,6 @@ import {
   hasCapabilityErrorProjection,
   isBareCodeMessage,
   projectForModel,
-  safeGenerationProblem,
   sanitizeCapabilityErrorText,
   type CapabilityDiagnosticEntry,
 } from "../agentCapabilities/capabilityErrorProjection";
@@ -105,7 +104,7 @@ export function laneFailureFromDecision(input: {
       ? input.advice.message
       : undefined;
     const detail = safeAdviceDetail ?? (rawDetail && !rawDetail.includes('<path>') ? rawDetail : '');
-    const problem = scrubGenerationProblem(safeGenerationProblem(input.problem));
+    const problem = scrubGenerationProblem(input.problem);
     const problemAction = generationProblemNextActionEn(problem, 'lane');
     const projection = projectForModel({
       code,
