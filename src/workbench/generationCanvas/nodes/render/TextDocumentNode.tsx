@@ -249,7 +249,8 @@ function TextDocumentNodeImpl({ node, onEditingChange }: Props): JSX.Element {
             </div>
           ) : null}
           {unread
-            ? <p data-text-body-unread className="m-0 whitespace-pre-wrap break-words p-3 text-body-sm leading-5 text-nomi-ink-80">{bodyText}</p>
+            // 能接住键盘（tabIndex）：点了正文、选了字，按键就归正文，退格不会落到画布上把整张卡删掉。
+            ? <p data-text-body-unread tabIndex={-1} className="m-0 box-border min-h-full whitespace-pre-wrap break-words p-3 text-body-sm leading-5 text-nomi-ink-80 outline-none">{bodyText}</p>
             : <EditorContent editor={editor} />}
         </section>
         {footer ? (

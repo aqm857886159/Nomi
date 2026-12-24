@@ -18,6 +18,7 @@ import { NomiPreviewHost } from './src/design/previewHost'
 import TextDocumentNode from './src/workbench/generationCanvas/nodes/render/TextDocumentNode'
 import TextNodeComposer from './src/workbench/generationCanvas/nodes/TextNodeComposer'
 import { applyPushedCatalogSnapshot } from './src/config/modelCatalogCache'
+import { createCanvasKeydownHandler } from './src/workbench/generationCanvas/components/useCanvasShortcuts'
 import WorkbenchEditor from './src/workbench/creation/WorkbenchEditor'
 import { useWorkbenchStore } from './src/workbench/workbenchStore'
 import { useGenerationCanvasStore } from './src/workbench/generationCanvas/store/generationCanvasStore'
@@ -46,9 +47,9 @@ function Shown() {
   const node = useGenerationCanvasStore((state) => state.nodes.find((item) => item.id === shown))
   const other = useGenerationCanvasStore((state) => state.nodes.find((item) => item.id === beside))
   if (shown === 'writing') return <div style={{ width: 700, height: 500 }}><WorkbenchEditor /></div>
-  return <div style={{ display: 'flex', gap: 24 }}>
+  return <div data-workspace-input-active="true" style={{ display: 'flex', gap: 24 }}>
     {node ? <div>
-      <div data-node style={{ width: 340, height: 320 }}><TextDocumentNode node={node} /></div>
+      <div data-node tabIndex={0} style={{ width: 340, height: 320 }}><TextDocumentNode node={node} /></div>
       {beside ? <div style={{ width: 340 }}><TextNodeComposer inFlow node={node} visualSize={{ width: 340, height: 320 }} readOnly={false} onFeedback={(message) => window.pageErrors.push(message)} /></div> : null}
     </div> : null}
     {other ? <div data-beside style={{ width: 340, height: 320 }}><TextDocumentNode node={other} /></div> : null}
@@ -64,6 +65,17 @@ window.add = (contentJson) => {
   const node = canvas().addNode({ kind: 'text', title: '', prompt: '' })
   canvas().updateNode(node.id, { contentJson, meta: { modelVendor: 'v', modelKey: 'm' } })
   return node.id
+}
+/** 画布自己的键盘：选着这张卡，按退格、删除键就删卡。画布上每张卡的外框都接得住键盘（data-node 的 tabIndex）。 */
+const nothing = () => {}
+window.select = (id) => {
+  canvas().selectNode(id)
+  window.addEventListener('keydown', createCanvasKeydownHandler({
+    stageRef: { current: document.querySelector('[data-workspace-input-active]') }, selectedNodeCount: 1, selectedGroupCount: 0, activeCategoryId: 'shots',
+    deleteSelectedNodes: canvas().deleteSelectedNodes, setActiveEdge: nothing, cancelConnection: nothing, groupSelectedNodes: nothing, ungroupSelectedNodes: nothing,
+    copySelectedNodes: nothing, cutSelectedNodes: nothing, pasteNodes: nothing, zoomByStep: nothing, undo: nothing, redo: nothing,
+    duplicateSelectedNodes: nothing, connectSelectedNodes: nothing, openAddNodeMenu: nothing, tidyCanvas: nothing,
+  }))
 }
 window.show = (id) => show(id)
 /** 旁边再放一张卡，这张卡下面带上它的加工框。 */
@@ -488,6 +500,28 @@ describe('正文里有这一版不认识的格式', () => {
     await page.keyboard.type('好')
     await page.keyboard.press(UNDO)
     expect(await run('body', id)).toEqual(FUTURE)
+  })
+
+  it('点了正文、选中几个字，按退格或删除键：这张卡还在', async () => {
+    const id = await open(FUTURE)
+    await run('select', id)
+    for (const key of ['Backspace', 'Delete']) {
+      await page.locator(UNREAD).click()
+      await page.keyboard.press(key)
+      expect(await dragOver(UNREAD)).toContain(SECOND)
+      await page.keyboard.press(key)
+    }
+    expect(await seen()).toEqual([FIRST, SECOND])
+    expect(await run('body', id)).toEqual(FUTURE)
+  })
+
+  it.each([['不认识的格式', FUTURE], ['认得的格式', ORIGINAL]])('%s：点了正文再点标题栏，按退格照样删掉这张卡', async (_kind, body) => {
+    const id = await open(body)
+    await run('select', id)
+    await page.locator('[data-node] section p').first().click()
+    await page.locator('[data-node] header').click()
+    await page.keyboard.press('Backspace')
+    await page.locator('[data-node]').waitFor({ state: 'detached' })
   })
 
   it('开着的时候换进认得的就能写，再换进不认识的又只给看，都不空白', async () => {
