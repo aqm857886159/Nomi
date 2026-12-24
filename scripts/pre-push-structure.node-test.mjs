@@ -523,7 +523,12 @@ test('慢测试不进相关单测：pre-push-contracts 与重 parity 矩阵被�
   assert.ok(selection.skipped.some((item) => item.file === 'scripts/pre-push-contracts.node-test.mjs' && /pre-push-structure/.test(item.reason)))
 
   const paritySelection = relatedTests(['electron/shared/modelArchetypes/index.ts'], { root: repoRoot })
-  for (const matrixFile of ['electron/parity/paramsKeysByMode.matrix.test.ts', 'electron/parity/officialWire.matrix.test.ts']) {
+  for (const matrixFile of [
+    'electron/parity/paramsKeysByMode.matrix.test.ts',
+    'electron/parity/officialWire.matrix.test.ts',
+    'electron/parity/paramValueType.parity.test.ts',
+    'electron/parity/draftNodeSendParity.test.ts',
+  ]) {
     assert.ok(!paritySelection.vitest.includes(matrixFile), `${matrixFile} 不应拖垮 test:related 预算`)
     assert.ok(paritySelection.skipped.some((item) => item.file === matrixFile && /test:parity-matrix/.test(item.reason)), `应注明 ${matrixFile} 在 CI 与 test:parity-matrix 跑`)
   }

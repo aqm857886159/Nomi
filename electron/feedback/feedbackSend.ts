@@ -14,7 +14,7 @@ export async function sendFeedbackReport(
   options: { waitMs?: number } = {},
 ): Promise<FeedbackSendResult> {
   const overBudget = report.manifest.excluded.some((item) => item.why === 'report-size-limit')
-  const submission = await submitIntake('feedback', report, { waitMs: options.waitMs ?? FEEDBACK_SEND_WAIT_MS })
+  const submission = await submitIntake(report, { waitMs: options.waitMs ?? FEEDBACK_SEND_WAIT_MS })
   switch (submission.status) {
     case 'delivered':
       return { ok: true, id: submission.result.id ?? null, queued: false, trimmed: overBudget || submission.shrunk }

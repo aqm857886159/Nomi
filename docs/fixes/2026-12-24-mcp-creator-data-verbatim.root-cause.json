@@ -1,0 +1,265 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-24-mcp-creator-data-verbatim",
+  "problem_type": "Project-authored data mutated by diagnostic redaction at the external MCP read boundary",
+  "symptom": "Reading an authored draft or artifact and writing it back changed legitimate phone numbers, email, URL query parameters, token words and adjacent prose; direction or gate copy disappeared and contract hashes became a redaction placeholder.",
+  "direct_cause": "projectData and safeArtifactValue recursively applied diagnostic secret and field-name heuristics to author content, while safeExternalText hid any summary containing a URL or path.",
+  "class_root": "The external read projection lost the content author and confused editable project data with system diagnostics and provider receipts.",
+  "affected_population": [
+    "Creators and explicitly connected external agents editing their own Nomi project drafts and artifacts",
+    "Users monitoring Run progress and selecting creative directions"
+  ],
+  "scope_paths": [
+    "electron/capabilityCore/mcpOperationResult.ts",
+    "electron/capabilityCore/mcpToolResultsArtifact.ts",
+    "electron/capabilityCore/mcpToolResultsRunRead.ts",
+    "electron/productionRun/productionRunProjectionSanitizer.ts",
+    "electron/productionRun/productionRunProjections.ts",
+    "electron/productionRun/productionRunArtifactHelpers.ts",
+    "electron/productionRun/artifactProjection.ts",
+    "electron/shared/productionGenerationPresentation.ts",
+    "electron/shared/agentCapabilities/capabilityErrorProjection.ts"
+  ],
+  "entry_points": [
+    "nomi_read target operation and nomi_operation_plan/preview/gate/execute",
+    "nomi_read target artifact_content and nomi_artifact_review",
+    "resources/read versioned artifact URI",
+    "nomi_read target run and run_events"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "Author ownership, typed operation envelopes, artifact storage and Run event semantics are application contracts; the MCP transport only carries their projected data.",
+  "invariants": [
+    "Author text and structured payload fields retain original values and object keys; bounded Run summaries mark truncation.",
+    "System diagnostics use sanitizeCapabilityErrorText; supplier-signed media URLs and private or local receipt paths cannot be returned as usable field values.",
+    "Opaque protocol hashes and IDs are preserved or omitted. They never become redaction placeholders."
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/capabilityCore/mcpOperationResult.ts",
+    "tests": [
+      "electron/capabilityCore/nomiMcpGenerationPlanning.test.ts",
+      "electron/capabilityCore/nomiMcpProductionArtifacts.test.ts",
+      "electron/capabilityCore/mcpSelfHealing.test.ts",
+      "electron/productionRun/productionRunService.test.ts"
+    ]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-24",
+  "doors": [
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpProtocol.ts",
+      "symbol": "publicRunData"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpToolResults.ts",
+      "symbol": "operationOutcome"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpProtocolResources.ts",
+      "symbol": "sanitizeArtifactResource"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpToolResultsArtifact.ts",
+      "symbol": "projectArtifactData"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/productionRunProjections.ts",
+      "symbol": "creatorSummary"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/productionRunProjectionSanitizer.ts",
+      "symbol": "creatorSummary"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionRunMeaningfulEvents.ts",
+      "symbol": "eventProjection"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpOperationResult.ts",
+      "symbol": "publicDirectionCandidates"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpToolResultsRunActions.ts",
+      "symbol": "publicDirectionCandidates"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpToolResultsRunRead.ts",
+      "symbol": "publicDirectionCandidates"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/productionRunProjections.ts",
+      "symbol": "safeRunProjection"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpOperationResult.ts",
+      "symbol": "projectData"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpOperationResult.ts",
+      "symbol": "sanitizeCapabilityErrorText"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpOperationResult.ts",
+      "symbol": "safeArtifactPreviewUrl"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpToolResultsRunRead.ts",
+      "symbol": "safeArtifactPreviewUrl"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpToolResultsRunRead.ts",
+      "symbol": "sanitizeCapabilityErrorText"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/artifactProjection.ts",
+      "symbol": "sanitizeCapabilityErrorText"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/productionRunArtifactHelpers.ts",
+      "symbol": "sanitizeCapabilityErrorText"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/productionGenerationPresentation.ts",
+      "symbol": "titleFor"
+    }
+  ],
+  "door_reduction": {
+    "before": 19,
+    "after": 19,
+    "why_not": "Operation, Run, events, decision and artifact read/review/resources are distinct protocol and service entry points. Each now delegates author slots to verbatim projection and diagnostic slots to the same diagnostic owner."
+  },
+  "generality_proof": "Author slot selection depends on the operation/run/artifact envelope, not the appearance of its content. It preserves arbitrary strings and object keys, including nested parameters and artifact bodies. Unknown receipt slots cannot gain author privileges from a nested lookalike object.",
+  "shared_boundaries": [
+    {
+      "path": "electron/capabilityCore/mcpOperationResult.ts",
+      "symbol": "operationOutcome",
+      "responsibility": "Project operation envelopes using declared author slots and restricted receipt slots."
+    },
+    {
+      "path": "electron/capabilityCore/mcpOperationResult.ts",
+      "symbol": "publicRunData",
+      "responsibility": "Project runs with explicit gate, stage and shot author slots."
+    },
+    {
+      "path": "electron/capabilityCore/mcpOperationResult.ts",
+      "symbol": "projectArtifactData",
+      "responsibility": "Shared artifact envelope for tool content, revision and resource reads."
+    },
+    {
+      "path": "electron/productionRun/productionRunProjectionSanitizer.ts",
+      "symbol": "creatorSummary",
+      "responsibility": "Preserve author text in bounded Run summary fields with an explicit truncation marker."
+    },
+    {
+      "path": "electron/shared/agentCapabilities/capabilityErrorProjection.ts",
+      "symbol": "sanitizeCapabilityErrorText",
+      "responsibility": "Single owner of diagnostic error, vendor status, retry and system event text."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/capabilityCore/mcpToolResults.ts",
+      "entry_point": "buildToolOutcome",
+      "disposition": "enforced",
+      "evidence": "Operation reads delegate to operationOutcome; artifact reads and revisions delegate to buildArtifactBodyOutcome using projectArtifactData."
+    },
+    {
+      "path": "electron/capabilityCore/mcpProtocolResources.ts",
+      "entry_point": "registerMcpResourceAndPromptHandlers",
+      "disposition": "enforced",
+      "evidence": "Versioned artifact resources call the same projectArtifactData export as the artifact tool outcome."
+    },
+    {
+      "path": "electron/productionRun/productionRunProjections.ts",
+      "entry_point": "safeRunProjection",
+      "disposition": "enforced",
+      "evidence": "Titles and summaries use creatorSummary; job status and retry messages use sanitizeCapabilityErrorText."
+    },
+    {
+      "path": "electron/productionRun/productionRunProjections.ts",
+      "entry_point": "eventProjection",
+      "disposition": "enforced",
+      "evidence": "Events are system messages and use sanitizeCapabilityErrorText; event IDs remain resumable."
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Any new editable project content with credential-like names or URL/PII-shaped prose previously suffered the same irreversible read-edit-write corruption.",
+    "same_class_scan": [
+      "rg safeExternalText electron src tests scripts",
+      "node scripts/door-map.mjs publicRunData / operationOutcome / projectArtifactData / sanitizeArtifactResource / creatorSummary / eventProjection / publicDirectionCandidates / safeRunProjection",
+      "rg readArtifactContent electron/productionRun electron/capabilityCore"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/capabilityCore/mcpOperationResult.ts",
+    "invariant": "The projection selects author-owned fields from typed envelope context before traversing diagnostic or receipt content. Author branches are returned directly without recursive secret-field filtering.",
+    "failure_mode": "Receipt-only fields with supplier credentials or private paths are omitted; invalid diagnostic values are sanitized by the diagnostic owner; author fields do not pass through the diagnostic sanitizer.",
+    "exception_policy": "none",
+    "strategy": "Delete safeArtifactValue and safeExternalText; reuse projectData for operation, Run and artifact resource envelopes, and creatorSummary for bounded author copy.",
+    "artifacts": [
+      "electron/capabilityCore/mcpOperationResult.ts",
+      "electron/capabilityCore/mcpToolResultsArtifact.ts",
+      "electron/productionRun/productionRunProjectionSanitizer.ts",
+      "electron/productionRun/productionRunProjections.ts",
+      "electron/productionRun/productionRunArtifactHelpers.ts",
+      "electron/productionRun/artifactProjection.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/capabilityCore/nomiMcpGenerationPlanning.test.ts",
+    "electron/capabilityCore/nomiMcpProductionArtifacts.test.ts",
+    "electron/capabilityCore/mcpSelfHealing.test.ts",
+    "electron/productionRun/productionRunService.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/capabilityCore/nomiMcpGenerationPlanning.test.ts",
+    "electron/capabilityCore/nomiMcpProductionArtifacts.test.ts",
+    "electron/capabilityCore/mcpSelfHealing.test.ts",
+    "electron/productionRun/productionRunService.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/capabilityCore/mcpToolResultsArtifact.ts",
+      "electron/productionRun/productionRunProjectionSanitizer.ts",
+      "electron/capabilityCore/mcpOperationResult.ts"
+    ],
+    "rationale": "Remove blanket recursive artifact scanning and summary hiding; replace blanket operation redaction with context-owned projection."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "This is ownership of Nomi domain data within existing protocol envelopes, independent of external library versions.",
+    "exit_criteria": []
+  },
+  "migration": "No persisted schema change. Existing authored drafts and artifacts are returned intact when read; earlier destructive writebacks cannot be reconstructed. Run events remain system messages and are sanitized.",
+  "residual_risks": [
+    "Provider execution and application UI are not exercised by the free deterministic protocol and persisted repository tests. External connected agents can intentionally read creator-authored personal information within the scope granted by the creator."
+  ],
+  "context": {
+    "kind": "multi-source-drift",
+    "evidence": "Author data and diagnostic messages were projected differently by the Run service, tool and resource boundaries."
+  }
+}

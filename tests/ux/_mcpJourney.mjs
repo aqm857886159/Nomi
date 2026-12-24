@@ -549,11 +549,11 @@ export function makeIsolatedDirs(prefix = 'nomi-mcp-journey-') {
   const tempRoot = makeTempDir(prefix)
   const dirs = {
     tempRoot,
-    settingsDir: tempRoot,
+    settingsDir: path.join(tempRoot, 'settings'),
     userDataDir: path.join(tempRoot, 'user-data'),
     projectsDir: path.join(tempRoot, 'projects'),
     capabilityDir: path.join(tempRoot, 'capability'),
   }
-  for (const dir of [dirs.userDataDir, dirs.projectsDir, dirs.capabilityDir]) fs.mkdirSync(dir, { recursive: true })
+  for (const dir of [dirs.settingsDir, dirs.userDataDir, dirs.projectsDir, dirs.capabilityDir]) fs.mkdirSync(dir, { recursive: true })
   return dirs
 }
