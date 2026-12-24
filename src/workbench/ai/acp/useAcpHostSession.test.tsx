@@ -19,13 +19,17 @@ describe('useAcpHostSession', () => {
     host?.remove(); host = null
   })
 
-  it('keeps active host ready on not-installed failure and surfaces errorCode + message', async () => {
+  it('switches to Codex with ready state on not-installed failure, surfaces errorCode + message, and auto-connects on focus once installed', async () => {
     let latest!: AcpHostSessionState
+    const discover = vi.fn()
+      .mockResolvedValueOnce([{ id: 'codex', displayName: 'Codex', installed: false, path: null, source: 'missing' }])
+      .mockResolvedValueOnce([{ id: 'codex', displayName: 'Codex', installed: true, path: '/usr/bin/codex', source: 'path' }])
+    const startOrSwitch = vi.fn()
+      .mockResolvedValueOnce({ ok: false, code: 'not-installed', message: 'Codex is not installed' })
+      .mockResolvedValueOnce({ ok: true, activeHostId: 'codex', state: 'ready', sessionId: 'sess-after-install' })
     const bridge: AcpHostBridge = {
-      discover: vi.fn().mockResolvedValue([
-        { id: 'codex', displayName: 'Codex', installed: false, path: null, source: 'missing' },
-      ]),
-      startOrSwitch: vi.fn().mockResolvedValueOnce({ ok: false, code: 'not-installed', message: 'Codex is not installed' }),
+      discover,
+      startOrSwitch,
       prompt: vi.fn().mockResolvedValue({ ok: true }),
       cancel: vi.fn().mockResolvedValue({ ok: true }),
       respondPermission: vi.fn().mockResolvedValue({ ok: true }),
@@ -34,7 +38,7 @@ describe('useAcpHostSession', () => {
     }
 
     function Harness() {
-      latest = useAcpHostSession(bridge)
+      latest = useAcpHostSession(bridge, 'Thinking…', 'proj-not-installed')
       return null
     }
     host = document.createElement('div')
@@ -43,10 +47,20 @@ describe('useAcpHostSession', () => {
     await act(async () => { root!.render(<Harness />); await Promise.resolve() })
 
     await act(async () => { await latest.selectHost('codex') })
-    expect(latest.activeHostId).toBe('nomi')
+    expect(latest.activeHostId).toBe('codex')
     expect(latest.hostState).toBe('ready')
     expect(latest.error).toBe('Codex is not installed')
     expect(latest.errorCode).toBe('not-installed')
+
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'))
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    expect(latest.agents[0]?.installed).toBe(true)
+    expect(startOrSwitch).toHaveBeenCalledTimes(2)
+    expect(latest.errorCode).toBeNull()
+    expect(latest.error).toBeNull()
   })
 
   it('keeps Codex running and stream intact across Nomi <-> Codex view switches and tracks background approval state', async () => {

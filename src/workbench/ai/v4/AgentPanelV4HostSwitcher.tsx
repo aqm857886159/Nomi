@@ -24,7 +24,6 @@ export type AgentPanelV4HostSwitcherProps = Readonly<{
   codexNeedsApproval?: boolean
   nomiHeaderFace?: React.ReactNode
   onSelectHost: (hostId: AcpHostId) => void
-  onOpenSetup: () => void
   onOpenMenu?: () => void
 }>
 
@@ -55,11 +54,7 @@ function makeBrandIconComponent(hostId: AcpHostId) {
   }
 }
 
-function openExternalAssistantSetup(): void {
-  if (typeof window !== 'undefined') {
-    window.dispatchEvent(new CustomEvent('nomi-open-settings', { detail: { tab: 'automation' } }))
-  }
-}
+const CODEX_INSTALL_DOCS_URL = 'https://developers.openai.com/codex/cli'
 
 /**
  * Header switcher for S2 (Nomi + Codex only).
@@ -73,7 +68,6 @@ export function AgentPanelV4HostSwitcher({
   codexNeedsApproval = false,
   nomiHeaderFace,
   onSelectHost,
-  onOpenSetup,
   onOpenMenu,
 }: AgentPanelV4HostSwitcherProps): JSX.Element {
   const { t } = useTranslation()
@@ -116,11 +110,7 @@ export function AgentPanelV4HostSwitcher({
         ...(codexNeedsApproval ? { 'data-acp-status': 'needs-approval' } : codexRunning ? { 'data-acp-status': 'working' } : {}),
       },
       onSelect: () => {
-        if (codexInstalled) {
-          onSelectHost('codex')
-        } else {
-          onOpenSetup()
-        }
+        onSelectHost('codex')
       },
     },
   ]
@@ -187,7 +177,6 @@ export function AcpHostHeaderSlot({
       codexNeedsApproval={acpHost.codexNeedsApproval}
       nomiHeaderFace={nomiHeaderFace}
       onSelectHost={(hostId) => { void acpHost.selectHost(hostId) }}
-      onOpenSetup={openExternalAssistantSetup}
       onOpenMenu={() => { void acpHost.refreshDiscovery?.() }}
     />
   )
@@ -213,8 +202,9 @@ export function AcpHostPermissionSlot({
 
 function errorCopyKey(code: AcpHostErrorCode | null, hasActiveSession: boolean): string {
   if (code === 'not-signed-in') return 'agentPanelV4.acpHost.errorNotSignedIn'
+  if (code === 'not-installed') return 'agentPanelV4.acpHost.errorNotInstalled'
   if (code === 'stopped-mid-step') return 'agentPanelV4.acpHost.errorStoppedMidStep'
-  if (code === 'start-failed' || code === 'not-installed' || code === 'invalid-request') {
+  if (code === 'start-failed' || code === 'invalid-request') {
     return 'agentPanelV4.acpHost.errorStartFailed'
   }
   return hasActiveSession ? 'agentPanelV4.acpHost.errorStoppedMidStep' : 'agentPanelV4.acpHost.errorStartFailed'
@@ -251,12 +241,17 @@ export function AcpHostStatusBanner({
   const failed = acpHost.hostState === 'disconnected' || acpHost.hostState === 'error' || Boolean(errorText) || Boolean(acpHost.errorCode)
   if (!failed) return null
   const isNotSignedIn = acpHost.errorCode === 'not-signed-in'
+  const isNotInstalled = acpHost.errorCode === 'not-installed'
   const message = t(errorCopyKey(acpHost.errorCode, acpHost.flow.length > 0))
   const rawDetail = errorText || acpHost.error || undefined
 
   const handleAction = () => {
     if (isNotSignedIn) {
       void acpHost.signIn()
+      return
+    }
+    if (isNotInstalled) {
+      if (typeof window !== 'undefined') window.open(CODEX_INSTALL_DOCS_URL, '_blank', 'noopener')
       return
     }
     if (acpHost.unfinishedPrompt && onRestoreDraft) {
@@ -280,11 +275,11 @@ export function AcpHostStatusBanner({
       <span className="min-w-0 flex-1 break-words" title={rawDetail}>{message}</span>
       <WorkbenchButton
         size="sm"
-        variant={isNotSignedIn ? 'primary' : 'default'}
-        data-acp-action={isNotSignedIn ? 'sign-in' : 'retry'}
+        variant={isNotSignedIn || isNotInstalled ? 'primary' : 'default'}
+        data-acp-action={isNotSignedIn ? 'sign-in' : isNotInstalled ? 'install' : 'retry'}
         onClick={handleAction}
       >
-        {isNotSignedIn ? t('agentPanelV4.acpHost.signIn') : t('agentPanelV4.acpHost.retry')}
+        {isNotSignedIn ? t('agentPanelV4.acpHost.signIn') : isNotInstalled ? t('agentPanelV4.acpHost.installCodex') : t('agentPanelV4.acpHost.retry')}
       </WorkbenchButton>
     </div>
   )

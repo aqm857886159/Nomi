@@ -22,7 +22,7 @@ export function resolveAcpHostBridge(
   return host?.nomiDesktop?.acpHost
 }
 
-const PRE_SWITCH_ERRORS = new Set<AcpHostErrorCode>(['not-installed', 'invalid-request'])
+const PRE_SWITCH_ERRORS = new Set<AcpHostErrorCode>(['invalid-request'])
 const SESSION_KEY_PREFIX = 'nomi:acp-codex-session:v1:'
 
 function isTerminalState(state: AcpHostState): boolean {
@@ -105,6 +105,7 @@ export function useAcpHostSession(
   const labelRef = React.useRef(thinkingLabel)
   const projectIdRef = React.useRef(projectId)
   const prevProjectIdRef = React.useRef(projectId)
+  const errorCodeRef = React.useRef<AcpHostErrorCode | null>(null)
   const mountedRef = React.useRef(true)
   const discoverInFlightRef = React.useRef<Promise<void> | null>(null)
 
@@ -113,6 +114,7 @@ export function useAcpHostSession(
   runningRef.current = running
   labelRef.current = thinkingLabel
   projectIdRef.current = projectId
+  errorCodeRef.current = errorCode
 
   React.useEffect(() => {
     if (prevProjectIdRef.current === projectId) return
@@ -132,13 +134,27 @@ export function useAcpHostSession(
     void bridge?.close?.()
   }, [bridge, projectId])
 
+  const selectHostRef = React.useRef<((hostId: AcpHostId) => Promise<void>) | null>(null)
+
   const refreshDiscovery = React.useCallback(async () => {
     if (!bridge) return
     if (discoverInFlightRef.current) return discoverInFlightRef.current
     const task = Promise.resolve()
       .then(() => bridge.discover())
       .then((list) => {
-        if (mountedRef.current) setAgents(list.filter((entry) => entry.id === 'codex'))
+        if (!mountedRef.current) return
+        const filtered = list.filter((entry) => entry.id === 'codex')
+        setAgents(filtered)
+        if (
+          filtered.some((entry) => entry.installed)
+          && activeHostIdRef.current === 'codex'
+          && errorCodeRef.current === 'not-installed'
+        ) {
+          setError(null)
+          setErrorCode(null)
+          errorCodeRef.current = null
+          void selectHostRef.current?.('codex')
+        }
       })
       .catch(() => undefined)
       .finally(() => {
@@ -259,7 +275,7 @@ export function useAcpHostSession(
     } else {
       setError(result.message)
       setErrorCode(result.code)
-      if (result.code === 'not-signed-in') {
+      if (result.code === 'not-signed-in' || result.code === 'not-installed') {
         activeHostIdRef.current = 'codex'
         setActiveHostId('codex')
         setHostState('ready')
@@ -279,6 +295,8 @@ export function useAcpHostSession(
       await selectHost(activeHostIdRef.current)
     }
   }, [selectHost])
+
+  selectHostRef.current = selectHost
 
   const signIn = React.useCallback(async () => {
     if (!bridge?.authenticate) return

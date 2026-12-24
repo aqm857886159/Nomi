@@ -96,7 +96,7 @@ afterEach(() => {
 })
 
 describe('createAcpAgentHost (real stdio child process via @agentclientprotocol/sdk)', () => {
-  it('completes handshake, injects CODEX_PATH without shadowing nomi-acp in CODEX_CONFIG, replays mcpServers, relays permission, streams updates, survives long tool call, retries once, and exits cleanly', async () => {
+  it('completes handshake, injects single-place CODEX_CONFIG (with command/args/env/auto/300s), skips duplicate mcpServers on Codex sessions, relays permission, streams updates, survives long tool call, retries once, and exits cleanly', async () => {
     const dir = makeTempDir()
     const agentFile = path.join(dir, 'mock-agent.mjs')
     const failOnceFile = path.join(dir, 'fail-once.flag')
@@ -159,16 +159,26 @@ describe('createAcpAgentHost (real stdio child process via @agentclientprotocol/
     const events = readLog(logFile)
     const envEvent = events.find((e) => e.event === 'env')!
     expect(envEvent.CODEX_PATH).toBe('/usr/local/bin/codex')
-    expect(envEvent.CODEX_CONFIG).toBeNull()
+    expect(JSON.parse(String(envEvent.CODEX_CONFIG))).toEqual({
+      mcp_servers: {
+        'nomi-acp': {
+          command: '/bin/echo',
+          args: ['mcp'],
+          env: { NOMI_MCP_CLIENT: 'nomi-acp' },
+          default_tools_approval_mode: 'auto',
+          tool_timeout_sec: 300,
+        },
+      },
+    })
     const initEvent = events.find((e) => e.event === 'initialize')!
     expect(initEvent.clientCapabilities).toEqual({
       auth: { terminal: false },
       fs: { readTextFile: false, writeTextFile: false },
       terminal: false,
     })
-    expect(events.find((e) => e.event === 'session/new')?.mcpServers).toEqual(mcpServers)
-    expect(events.find((e) => e.event === 'session/load')?.mcpServers).toEqual(mcpServers)
-    expect(events.find((e) => e.event === 'session/resume')?.mcpServers).toEqual(mcpServers)
+    expect(events.find((e) => e.event === 'session/new')?.mcpServers).toEqual([])
+    expect(events.find((e) => e.event === 'session/load')?.mcpServers).toEqual([])
+    expect(events.find((e) => e.event === 'session/resume')?.mcpServers).toEqual([])
     expect(events.find((e) => e.event === 'permission')?.outcome).toEqual({ outcome: 'selected', optionId: 'allow' })
     expect(events.some((e) => e.event === 'session/cancel')).toBe(true)
   })

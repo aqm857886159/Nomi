@@ -106,14 +106,12 @@ describe('AgentPanelV4HostSwitcher', () => {
 
   it('renders a flat two-row menu (Nomi + Codex) with no subtitles, green dot, group headers, or connected badge', async () => {
     const onSelectHost = vi.fn()
-    const onOpenSetup = vi.fn()
 
     renderIntoDom(
       <AgentPanelV4HostSwitcher
         activeHostId="codex"
         agents={CODEX_INSTALLED}
         onSelectHost={onSelectHost}
-        onOpenSetup={onOpenSetup}
       />,
     )
 
@@ -143,7 +141,6 @@ describe('AgentPanelV4HostSwitcher', () => {
       await Promise.resolve()
     })
     expect(onSelectHost).toHaveBeenCalledWith('nomi')
-    expect(onOpenSetup).not.toHaveBeenCalled()
   })
 
   it('shows background Codex working and needs-approval labels in switcher menu', async () => {
@@ -153,7 +150,6 @@ describe('AgentPanelV4HostSwitcher', () => {
         agents={CODEX_INSTALLED}
         codexRunning
         onSelectHost={vi.fn()}
-        onOpenSetup={vi.fn()}
       />,
     )
     const trigger = host!.querySelector('[data-board="acp.header.host-switcher"]') as HTMLButtonElement
@@ -171,22 +167,21 @@ describe('AgentPanelV4HostSwitcher', () => {
         codexRunning
         codexNeedsApproval
         onSelectHost={vi.fn()}
-        onOpenSetup={vi.fn()}
       />,
     )
     expect(document.body.querySelector('[data-acp-host-option="codex"]')?.textContent).toBe(i18n.t('agentPanelV4.acpHost.codexNeedsApproval'))
   })
 
-  it('keeps quiet dropdown chevron when Codex is missing and navigates to setup on click without terminal commands', async () => {
+  it('keeps quiet dropdown chevron when Codex is missing and selects codex without opening settings', async () => {
     const onSelectHost = vi.fn()
-    const onOpenSetup = vi.fn()
+    const settingsSpy = vi.fn()
+    window.addEventListener('nomi-open-settings', settingsSpy)
 
     renderIntoDom(
       <AgentPanelV4HostSwitcher
         activeHostId="nomi"
         agents={CODEX_MISSING}
         onSelectHost={onSelectHost}
-        onOpenSetup={onOpenSetup}
       />,
     )
 
@@ -210,8 +205,35 @@ describe('AgentPanelV4HostSwitcher', () => {
       codexRow!.click()
       await Promise.resolve()
     })
-    expect(onOpenSetup).toHaveBeenCalledTimes(1)
-    expect(onSelectHost).not.toHaveBeenCalled()
+    window.removeEventListener('nomi-open-settings', settingsSpy)
+    expect(onSelectHost).toHaveBeenCalledWith('codex')
+    expect(settingsSpy).not.toHaveBeenCalled()
+  })
+
+  it('renders not-installed banner in zh/en and opens official Codex install docs on click', async () => {
+    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null)
+    renderIntoDom(
+      <AcpHostStatusBanner
+        acpHost={makeSessionState({ hostState: 'ready', errorCode: 'not-installed', error: 'Codex is not installed' })}
+        errorText="Codex is not installed"
+      />,
+    )
+    expect(host!.querySelector('[data-acp-error="true"] span')?.textContent).toBe(i18n.t('agentPanelV4.acpHost.errorNotInstalled'))
+    const zhBtn = host!.querySelector('[data-acp-action="install"]') as HTMLButtonElement
+    expect(zhBtn?.textContent).toBe(i18n.t('agentPanelV4.acpHost.installCodex'))
+    await act(async () => { zhBtn.click(); await Promise.resolve() })
+    expect(openSpy).toHaveBeenCalledWith('https://developers.openai.com/codex/cli', '_blank', 'noopener')
+
+    await act(async () => { await i18n.changeLanguage('en') })
+    renderIntoDom(
+      <AcpHostStatusBanner
+        acpHost={makeSessionState({ hostState: 'ready', errorCode: 'not-installed', error: 'Codex is not installed' })}
+        errorText="Codex is not installed"
+      />,
+    )
+    expect(host!.querySelector('[data-acp-error="true"] span')?.textContent).toBe(i18n.t('agentPanelV4.acpHost.errorNotInstalled'))
+    expect(host!.querySelector('[data-acp-action="install"]')?.textContent).toBe(i18n.t('agentPanelV4.acpHost.installCodex'))
+    openSpy.mockRestore()
   })
 
   it('shows 3 factual error states with raw hover title, Sign in action, and Retry draft restore', async () => {
