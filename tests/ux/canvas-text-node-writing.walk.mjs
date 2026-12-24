@@ -34,10 +34,11 @@ const LONG = [FIRST, ...Array.from({ length: 12 }, (_, index) => `第${index + 1
 const STORY = ['她数了三遍，票根上的日期还是错的。', '江面的雾一层一层压过来，码头的灯只剩下一盏。', '她把票翻到背面，上面多出一行没见过的字。']
 const SHOTS = '她站在码头。\n\n| 镜号 | 景别 |\n| --- | --- |\n| 1 | 远景 |\n\n她把票翻到背面，上面多出一行没见过的字，江面的雾一层一层压过来，码头的灯只剩下一盏，远处有人喊她的名字，声音被风吹散了，她没有应，只把帽檐又压低了一点。'
 const paragraph = (text) => ({ type: 'paragraph', content: [{ type: 'text', text }] })
+const EXPAND = '[data-preset="expand"]'
 const BODY = '.generation-canvas-v2-node[data-kind="text"] .ProseMirror'
 
 const wordsOf = (node) => (node.type === 'text' ? node.text : (node.content ?? []).map(wordsOf).join(''))
-/** 一个项目一张文字卡，写着这几段；preset 有值就是整篇重写。 */
+/** 一个项目一张文字卡，写着这几段。 */
 function payloadWith(words, meta) {
   const { payload } = JSON.parse(fs.readFileSync(OLD, 'utf8'))
   const [node] = payload.generationCanvas.nodes
@@ -53,16 +54,15 @@ async function walk(locale, scheme) {
   const say = (key) => text(`generationCommon.textDocument.${key}`)
   const tempRoot = makeTempDir(`canvas-text-writing-${locale}-`)
   const append = { textGenMode: 'append' }
-  const expand = { textGenPreset: 'expand' }
   const world = buildWorld({
     rootDir: tempRoot,
     builtinSeeds: false,
     projects: [
       { id: 'beside', name: 'type while it writes', payload: payloadWith(LONG, append) },
       { id: 'away', name: 'leave while it writes', payload: payloadWith([FIRST, SECOND], append) },
-      { id: 'stop', name: 'stop halfway', payload: payloadWith([FIRST, SECOND], expand) },
-      { id: 'edit', name: 'edit the original', payload: payloadWith([FIRST, SECOND], expand) },
-      { id: 'drop', name: 'connection drops', payload: payloadWith([FIRST, SECOND], expand) },
+      { id: 'stop', name: 'stop halfway', payload: payloadWith([FIRST, SECOND], {}) },
+      { id: 'edit', name: 'edit the original', payload: payloadWith([FIRST, SECOND], {}) },
+      { id: 'drop', name: 'connection drops', payload: payloadWith([FIRST, SECOND], {}) },
     ],
   })
   const saved = (id) => {
@@ -106,10 +106,10 @@ async function walk(locale, scheme) {
     /** 正文里看得见的字，一段一个，空的不算。 */
     const seen = async () => (await body().locator('p').allInnerTexts()).map((words) => words.trim()).filter(Boolean)
     const expectSeen = (words, message) => expect.poll(seen, { message, timeout: stationTimeout({ operations: 2 }) }).toEqual(words)
-    /** 点进节点、发送，等到新的字真的出来。 */
-    const send = async () => {
+    /** 点进节点，点发送（或者点一个预设），等到新的字真的出来。 */
+    const send = async (button = '[data-text-composer="send"]') => {
       await clickOrFail(body().locator('p').last(), '点进文字节点')
-      await clickOrFail(at('[data-text-process-box] [data-text-composer="send"]'), '点发送')
+      await clickOrFail(at(`[data-text-process-box] ${button}`), `点 ${button}`)
       await expect(at('[data-text-writing]'), '新写的字出来了').toContainText(/\S/, { timeout: stationTimeout({ operations: 2 }) })
     }
     const running = () => at('[data-text-node-footer="running"]')
@@ -169,7 +169,7 @@ async function walk(locale, scheme) {
 
     // ③ 整篇扩写停在半路
     await open('stop')
-    await send()
+    await send(EXPAND)
     await expect(at('[data-text-writing] td').last(), '写到表格了').toContainText('远景', { timeout: stationTimeout({ operations: 2 }) })
     await shot('stop-1-writing')
     await expectSeen([FIRST, SECOND], '写的时候原文还是原文')
@@ -213,7 +213,7 @@ async function walk(locale, scheme) {
 
     // ④ 整篇扩写跑着，改了原文
     await open('edit')
-    await send()
+    await send(EXPAND)
     const editRunning = await proveProbe(running(), '底部「正在写」')
     await clickOrFail(body().locator('p').last(), '点进原文')
     await instance.win.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowRight' : 'End')
@@ -229,7 +229,7 @@ async function walk(locale, scheme) {
 
     // ⑤ 写到一半断线
     await open('drop')
-    await send()
+    await send(EXPAND)
     await fixture.close()
     connected = false
     const failed = at('.generation-canvas-v2-node[data-kind="text"][data-status="error"]')
