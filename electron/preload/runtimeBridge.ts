@@ -11,6 +11,7 @@ import type { ComfyuiCancelResult } from "../shared/contracts/comfyuiCancelResul
 import { LANE_IPC_CHANNELS, type LaneWorkspaceProjection } from '../shared/agentLane/laneContracts';
 import type { LaneDesktopCommand } from '../shared/agentLane/laneDesktopContracts';
 import { ACP_HOST_IPC_CHANNELS, type AcpHostEvent, type AcpHostId } from '../shared/agentHost/acpHostContracts';
+import type { AskUserReply } from '../shared/agentCapabilities/askUser';
 
 type CapabilityApplyHandler = (op: string, payload: unknown) => unknown | Promise<unknown>;
 
@@ -197,12 +198,14 @@ export const runtimeBridge = {
   },
   acpHost: {
     discover: () => ipcRenderer.invoke(ACP_HOST_IPC_CHANNELS.discover),
-    startOrSwitch: (hostId: AcpHostId, cwd?: string) =>
-      ipcRenderer.invoke(ACP_HOST_IPC_CHANNELS.startOrSwitch, { hostId, ...(cwd ? { cwd } : {}) }),
+    startOrSwitch: (hostId: AcpHostId, cwd?: string, projectId?: string) =>
+      ipcRenderer.invoke(ACP_HOST_IPC_CHANNELS.startOrSwitch, { hostId, ...(cwd ? { cwd } : {}), ...(projectId ? { projectId } : {}) }),
     prompt: (text: string) => ipcRenderer.invoke(ACP_HOST_IPC_CHANNELS.prompt, { text }),
     cancel: () => ipcRenderer.invoke(ACP_HOST_IPC_CHANNELS.cancel),
     respondPermission: (requestId: string, optionId: string | null) =>
       ipcRenderer.invoke(ACP_HOST_IPC_CHANNELS.respondPermission, { requestId, optionId }),
+    respondQuestion: (requestId: string, reply: AskUserReply | null) =>
+      ipcRenderer.invoke(ACP_HOST_IPC_CHANNELS.respondQuestion, { requestId, reply }),
     onEvent: (handler: (event: AcpHostEvent) => void) => {
       const listener = (_event: unknown, event: AcpHostEvent) => handler(event);
       ipcRenderer.on(ACP_HOST_IPC_CHANNELS.event, listener);

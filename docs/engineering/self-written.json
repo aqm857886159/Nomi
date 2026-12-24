@@ -9631,7 +9631,9 @@
         "electron/agentHost/acpSessionTransition.ts",
         "electron/agentHost/acpHostIpc.ts",
         "electron/shared/agentHost/acpHostContracts.ts",
-        "src/workbench/ai/acp/useAcpHostSession.ts"
+        "src/workbench/ai/acp/useAcpHostSession.ts",
+        "src/workbench/ai/acp/projectAcpStream.ts",
+        "src/workbench/ai/acp/useAcpPanelParity.ts"
       ],
       "alternativesChecked": [
         {
@@ -9653,6 +9655,31 @@
       ],
       "whyNotIntegrated": "ACP 规范把「Agent 是客户端子进程」的管理职责划给客户端，官方 TS SDK 只提供流上的协议连接，没有现成的 Electron 通用进程监管 + 零 spawn 跨系统 CLI 定位库；先以最薄一层落地（< 200 行）并设 30 天内复核。",
       "revisitWhen": "官方 @agentclientprotocol/sdk 或成熟 Electron 辅助库提供内置子进程监管、Windows 进程树回收与跨系统 CLI 发现时评估替换。"
+    },
+    {
+      "id": "acp-adapter-store",
+      "capability": "钉版本 ACP 适配器按需流式下载、SHA-512 完整性校验、防穿越原子解包与 ELECTRON_RUN_AS_NODE 启动解析",
+      "status": "under-review",
+      "reviewBy": "2027-01-21",
+      "paths": [
+        "electron/agentHost/acpAdapterStore.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "tar / pacote（需引入额外运行时依赖树）",
+          "source": "https://www.npmjs.com/package/pacote"
+        },
+        {
+          "name": "fflate（仓库已装，仅支持 zip 不支持 npm tar.gz）",
+          "source": "package.json:294"
+        },
+        {
+          "name": "node:zlib + 最小 POSIX ustar 流式解包器（零新增依赖）",
+          "source": "electron/agentHost/acpAdapterStore.ts"
+        }
+      ],
+      "whyNotIntegrated": "安装包体预算（delivery.package-contents）放不下适配器二进制，且创作者机器不能假定已装系统 Node/npm；用 Node 内置 zlib + 最小 POSIX ustar 校验解包实现零新依赖、防路径穿越与符号链接的原子安装。",
+      "revisitWhen": "官方 @agentclientprotocol/sdk 提供内置适配器安装校验器，或仓库因其他需求引入官方 tar 解包依赖时评估替换。"
     }
   ]
 }

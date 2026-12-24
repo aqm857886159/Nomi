@@ -61,6 +61,7 @@ import { openApimartConnect, openModelSettingsHome } from '../../ui/onboarding/a
 import { useHasTextModel } from '../library/useHasTextModel'
 import { NoTextModelRecoveryCard } from './NoTextModelRecoveryCard'
 import { useAcpHostSession } from './acp/useAcpHostSession'
+import { useAcpPanelParity } from './acp/useAcpPanelParity'
 import { AcpHostComposerBadge, AcpHostHeaderSlot, AcpHostPermissionSlot } from './v4/AgentPanelV4HostSwitcher'
 import { AGENT_HEADER_COMPACT_WIDTH } from '../../ui/app-shell/shell/agentPanelHeaderSlot'
 
@@ -116,7 +117,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
   const timeline = useWorkbenchStore((state) => state.timeline)
 
   const data = useAgentPanelV4Data()
-  const acpHost = useAcpHostSession()
+  const acpHost = useAcpHostSession(undefined, t('agentPanelV4.thinkingLabel'), openProjectId)
   const isExternalHost = acpHost.activeHostId !== 'nomi'
   const { hasTextModel } = useHasTextModel()
   const actions = useAgentPanelV4Actions(surface, data)
@@ -165,7 +166,10 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
   // 付费卡让位不会丢：它没有倒计时、永不因空闲超时（同行一致 + 09-01 定稿），
   // 答完档位它就回到原处，价格一个字都没变。
   // lane 的工具审批排最后，因为档位恰恰决定它以后还问不问。
-  const activeSlot = autoMode.slot ?? spend.slot ?? data.slot
+  const nomiFlow = useDirectorPatchNotices(data.flow, data.snapshot.active.parts)
+  const acpParity = useAcpPanelParity(acpHost, nomiFlow)
+  const flow = acpParity.flow
+  const activeSlot = autoMode.slot ?? spend.slot ?? acpParity.questionSlot ?? data.slot
   // 三条 announce 面各自都说得出「我这里有没有一条在等」。任何一条说有、而槽里最终什么都没画，
   // 在开发/测试里当场抛（`missingInterventionCard.ts`）；打包版里那条链已各自渲成会说话的卡。
   // 它拦的是**下一条**静默分支：新接一个 announce 面而忘了接渲染，CI 当场红。
@@ -204,7 +208,9 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
     ? { ...autoModeSlotHandlers, ...planSlotHandlers }
     : spend.slot
       ? { ...spendSlotHandlers, ...planSlotHandlers }
-      : {
+      : acpParity.questionSlot
+        ? { ...acpParity.questionHandlers, ...planSlotHandlers }
+        : {
         onConfirm: confirmLaneSlot,
         onReject: actions.reject,
         onEscalate: actions.stopAsking,
@@ -245,7 +251,6 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
   // 3D-BOX：导演台里选中了计划镜头 → 输入框上「正在改：镜头 N」（画布面才有导演台）
   const shotFocusTag = useShotFocusTag()
   // 3D-BOX：补丁覆盖了用户手调的那一笔，工具行下面确定性地说一句（不靠模型复述）
-  const flow = useDirectorPatchNotices(data.flow, data.snapshot.active.parts)
   const focusTag = surface === 'generation' && shotFocusTag ? <AgentPanelV4FocusTag {...shotFocusTag} /> : undefined
   // 系统提示词编辑器（2026-09-14 从设置 → AI 策略搬来）：权限弹层底部那一行打开，Mantine 弹窗承载。
   const [systemPromptOpen, setSystemPromptOpen] = React.useState(false)
@@ -489,11 +494,12 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
     () => selectedChatModelIcon(data.selectedModel, data.modelLabel),
     [data.selectedModel, data.modelLabel],
   )
-  const panelErrorBanner = referenceError || panelFailure ? (
+  const inlineAlert = referenceError || acpParity.errorText
+  const panelErrorBanner = inlineAlert || panelFailure ? (
     <div className="flex flex-col gap-1.5">
-      {referenceError ? (
-        <div role="alert" className="rounded-nomi-sm border border-nomi-danger-edge bg-nomi-danger-soft px-3 py-1.5 text-caption text-nomi-danger-ink">
-          {referenceError}
+      {inlineAlert ? (
+        <div role="alert" data-acp-error={acpParity.errorText ? 'true' : undefined} className="rounded-nomi-sm border border-nomi-danger-edge bg-nomi-danger-soft px-3 py-1.5 text-caption text-nomi-danger-ink">
+          {inlineAlert}
         </div>
       ) : null}
       {panelFailure ? (
@@ -618,7 +624,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
             if (item?.kind !== 'assistant' || !item.continuationEntryId) return
             void actions.send(t('agentPanelV4.continue'), { continueFromEntryId: item.continuationEntryId })
           },
-          onUndoTool: actions.undoTool,
+          onUndoTool: isExternalHost ? acpParity.onUndoTool : actions.undoTool,
           onErrorAction: recoverFromFailure,
           // 失败面之一（四处共用同一张卡）。那句人话**已经是** Agent 域自己 owner 的产物：
           // `laneFailureText()` 按码取的本地化文案，走投影落到了 `item.reason`。
@@ -631,7 +637,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
         queueHandlers={queueHandlers}
         composer={{
           admitting,
-          mode: data.running ? 'running' : liveChips.length ? 'reference' : 'idle',
+          mode: (isExternalHost ? acpHost.running : data.running) ? 'running' : liveChips.length ? 'reference' : 'idle',
           permission: actions.permission,
           chips: liveChips.filter(chip => !mentions.hiddenAttachmentIds.has(chip.id)),
           focusTag,

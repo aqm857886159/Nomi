@@ -32,6 +32,7 @@ describe('useAcpHostSession', () => {
       prompt: vi.fn().mockResolvedValue({ ok: true }),
       cancel: vi.fn().mockResolvedValue({ ok: true }),
       respondPermission: vi.fn().mockResolvedValue({ ok: true }),
+      respondQuestion: vi.fn().mockResolvedValue({ ok: true }),
       onEvent: (cb) => { listener = cb; return () => { listener = null } },
     }
 

@@ -482,3 +482,52 @@ describe('localized human approval', () => {
     } finally { protocol.dispose() }
   })
 })
+
+describe('nomi-acp ask_user gating', () => {
+  it('hides and rejects ask_user for non-nomi-acp callers (even if clientInfo spoofs nomi-acp) and when sessionOptions.askUser is absent', async () => {
+    const askUser = vi.fn(async () => 'should not be called')
+    for (const [authClient, withCallback] of [['codex', true], ['nomi-acp', false]] as const) {
+      const nomi = createNomiMcpServer(
+        createTestMcpHost({ invoke: async () => ({}), isAppOpen: () => true, getAuthenticatedClient: () => authClient }),
+        withCallback ? { askUser } : undefined,
+      )
+      const [clientSide, serverSide] = InMemoryTransport.createLinkedPair()
+      const client = new Client({ name: 'nomi-acp', version: '1' })
+      try {
+        await Promise.all([nomi.connect(serverSide), client.connect(clientSide)])
+        const { tools } = await client.listTools()
+        expect(tools.some((t) => t.name === 'ask_user')).toBe(false)
+        await expect(client.callTool({ name: 'ask_user', arguments: { questions: [{ question: 'Hi?' }] } })).rejects.toThrow(/未知工具: ask_user/)
+        expect(askUser).not.toHaveBeenCalled()
+      } finally {
+        await Promise.all([nomi.close(), client.close()])
+      }
+    }
+  })
+
+  it('exposes ask_user to HMAC-verified nomi-acp, validates args, and returns the user answer', async () => {
+    const askUser = vi.fn(async () => '16:9')
+    const nomi = createNomiMcpServer(
+      createTestMcpHost({ invoke: async () => ({}), isAppOpen: () => true, getAuthenticatedClient: () => 'nomi-acp' }),
+      { askUser },
+    )
+    const [clientSide, serverSide] = InMemoryTransport.createLinkedPair()
+    const client = new Client({ name: 'gemini-cli', version: '1' })
+    try {
+      await Promise.all([nomi.connect(serverSide), client.connect(clientSide)])
+      const { tools } = await client.listTools()
+      expect(tools.some((t) => t.name === 'ask_user')).toBe(true)
+
+      const invalid = await client.callTool({ name: 'ask_user', arguments: { questions: [] } })
+      expect(invalid).toMatchObject({ isError: true })
+      expect(askUser).not.toHaveBeenCalled()
+
+      const questions = [{ question: 'Which ratio?', options: [{ label: '16:9' }, { label: '9:16' }] }]
+      const reply = await client.callTool({ name: 'ask_user', arguments: { questions } })
+      expect(reply).toMatchObject({ content: [{ type: 'text', text: '16:9' }] })
+      expect(askUser).toHaveBeenCalledWith(questions, expect.any(AbortSignal))
+    } finally {
+      await Promise.all([nomi.close(), client.close()])
+    }
+  })
+})

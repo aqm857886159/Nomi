@@ -78,7 +78,8 @@ import { classifyProcessLaunch } from "./productionRun/desktopLaunchIntent";
 import { canvasReadSurfaceRuntime } from "./capabilityCore/canvasReadSurfaceRuntime";
 import { registerDesktopCanvasReadRuntime, type CanvasReadExecutionRuntime } from "./capabilityCore/canvasReadMainRuntime";
 import { registerAgentLaneIpc, type LaneIpcRegistration } from "./agentLane/laneIpc";
-import { registerAcpHostIpc, type AcpHostIpcRegistration } from "./agentHost/acpHostIpc";
+import { registerAcpHostIpc, resolveAcpProjectCwd, type AcpHostIpcRegistration } from "./agentHost/acpHostIpc";
+import { ensureAdapterInstalled, PINNED_ACP_ADAPTERS, resolveAdapterLaunchSpec, type AcpAdapterId } from "./agentHost/acpAdapterStore";
 import { createDesktopLaneDependencies } from "./agentLane/laneDesktopRuntime";
 import { bootResidentSurfaceLifecycle, residentGenerationFactory, residentGenerationUnavailableMessage } from "./capabilityCore/residentSurfaceLifecycle";
 import { createDesktopProposalReceiptResolver } from "./capabilityCore/projectAgentReceiptResolver";
@@ -193,7 +194,11 @@ async function startDesktopCapabilityCore(): Promise<void> {
     },
   );
   capabilityPortCache = core.getCapabilityPort();
-  await startDesktopMcpHttp({ rpcPort: () => capabilityPortCache, onActivity: touchBackgroundActivity }); // MCP 本机 HTTP 直连：领域调用经上面的回环 RPC 进来，必须在它之后起
+  await startDesktopMcpHttp({
+    rpcPort: () => capabilityPortCache,
+    onActivity: touchBackgroundActivity,
+    askUser: (questions, signal) => desktopAcpHostIpc ? desktopAcpHostIpc.askUser(questions, signal) : Promise.reject(new Error('No active ACP session')),
+  }); // MCP 本机 HTTP 直连：领域调用经上面的回环 RPC 进来，必须在它之后起
   await yieldToMain();
   await loadRuntimeModule();
 }
@@ -384,7 +389,15 @@ function registerIpc(): void {
   desktopLaneIpc = registerAgentLaneIpc(createDesktopLaneDependencies(
     canvasReadExecutionRuntime, residentGenerationFactory,
   ));
-  desktopAcpHostIpc = registerAcpHostIpc();
+  desktopAcpHostIpc = registerAcpHostIpc({
+    resolveDefaultCwd: (_event, projectId) => resolveAcpProjectCwd(app.getPath("userData"), projectId),
+    resolveAdapterLaunch: async (found, onProgress) => {
+      if (!(found.id in PINNED_ACP_ADAPTERS)) return null;
+      const adapterId = found.id as AcpAdapterId;
+      const installed = await ensureAdapterInstalled(PINNED_ACP_ADAPTERS[adapterId], { userDataDir: app.getPath("userData"), onProgress });
+      return resolveAdapterLaunchSpec({ adapterId, entryPath: installed.entryPath, codexPath: found.path });
+    },
+  });
   registerI18nIpc();
   // 会话式模型接入的可信渲染层交接（凭据保存/确认/handoff 队列）。0b6441c6 移植时这两行被误删，而
   // preload 与 OnboardingWizard/IntegrationSelfCheckPanel 仍调这些通道（No handler registered）；

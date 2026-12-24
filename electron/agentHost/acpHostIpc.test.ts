@@ -1,4 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import type { McpServer, RequestPermissionResponse } from '@agentclientprotocol/sdk'
 
 const ipcHandlers = new Map<string, (event: unknown, ...args: unknown[]) => unknown>()
@@ -19,7 +22,7 @@ vi.mock('../ipcSenderGuard', () => ({
 
 import { ACP_HOST_IPC_CHANNELS } from '../shared/agentHost/acpHostContracts'
 import { NOMI_ACP_MCP_SERVER_NAME, toAcpMcpServers } from './acpMcpServer'
-import { registerAcpHostIpc } from './acpHostIpc'
+import { registerAcpHostIpc, resolveAcpProjectCwd } from './acpHostIpc'
 import type { AcpHostOptions } from './acpHost'
 
 function makeSender() {
@@ -143,7 +146,7 @@ describe('registerAcpHostIpc', () => {
     expect(opts?.codexPath).toBe('/usr/local/bin/codex')
     expect(opts?.command).toBe('/bin/electron')
     expect(opts?.args).toEqual(['/pinned/codex-acp/index.js'])
-    expect(opts?.env).toEqual({ ELECTRON_RUN_AS_NODE: '1' })
+    expect(opts?.env).toEqual({ ELECTRON_RUN_AS_NODE: '1', INITIAL_AGENT_MODE: 'read-only' })
 
     const reused = await ipcHandlers.get(ACP_HOST_IPC_CHANNELS.startOrSwitch)!(event, { hostId: 'codex', cwd: '/tmp/proj' })
     expect(reused).toEqual({ ok: true, activeHostId: 'codex', state: 'ready', sessionId: 'sess-1' })
@@ -221,5 +224,49 @@ describe('registerAcpHostIpc', () => {
     })
 
     await reg.dispose()
+  })
+
+  it('#3 security regression: rejects root/homedir/process.cwd, uses dedicated per-project dir, streams adapter progress, and forces INITIAL_AGENT_MODE=read-only for Codex', async () => {
+    ipcHandlers.clear()
+    const tmpUserData = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-acp-cwd-test-'))
+    let capturedOpts: AcpHostOptions | null = null
+    try {
+      const reg = registerAcpHostIpc({
+        discover: () => [
+          { id: 'codex', displayName: 'Codex', acpArgs: [], requiresAdapter: '@agentclientprotocol/codex-acp', path: '/usr/local/bin/codex', source: 'path' },
+        ],
+        resolveDefaultCwd: (_event, projectId) => resolveAcpProjectCwd(tmpUserData, projectId),
+        resolveAdapterLaunch: (_found, onProgress) => {
+          onProgress?.({ phase: 'downloading', downloadedBytes: 10, totalBytes: 100 })
+          onProgress?.({ phase: 'ready', downloadedBytes: 100, totalBytes: 100 })
+          return { command: '/bin/electron', args: ['/pinned/codex-acp/index.js'], env: { ELECTRON_RUN_AS_NODE: '1' } }
+        },
+        resolveMcpServers: () => [],
+        createHost: (opts) => {
+          capturedOpts = opts
+          return makeFakeHost(opts, 'sess-codex-safe')
+        },
+      })
+
+      const sender = makeSender()
+      const event = { sender }
+      for (const badCwd of [undefined, path.parse(process.cwd()).root, os.homedir(), process.cwd()]) {
+        await ipcHandlers.get(ACP_HOST_IPC_CHANNELS.startOrSwitch)!(event, { hostId: 'codex', cwd: badCwd, projectId: 'proj-alpha' })
+        const opts = capturedOpts as AcpHostOptions | null
+        const expected = path.join(tmpUserData, 'acp-workspaces', 'proj-alpha')
+        expect(opts?.cwd).toBe(expected)
+        expect(opts?.cwd).not.toBe(os.homedir())
+        expect(opts?.cwd).not.toBe(process.cwd())
+        expect(path.parse(opts!.cwd).root).not.toBe(opts?.cwd)
+        expect(opts?.env?.INITIAL_AGENT_MODE).toBe('read-only')
+        expect(opts?.env?.ELECTRON_RUN_AS_NODE).toBe('1')
+      }
+
+      const progressEvents = sender.send.mock.calls.filter((call) => call[1]?.kind === 'adapter-progress')
+      expect(progressEvents.length).toBeGreaterThanOrEqual(1)
+      await reg.dispose()
+    } finally {
+      fs.rmSync(tmpUserData, { recursive: true, force: true })
+    }
   })
 })
