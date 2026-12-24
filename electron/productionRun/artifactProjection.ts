@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 import { renameSyncOnce } from '../jsonFile'
+import { sanitizeCapabilityErrorText } from '../shared/agentCapabilities/capabilityErrorProjection'
 import type { ProductionArtifact, ProductionRun } from './productionRunTypes'
 
 const DEFAULT_TTL_MS = 5 * 60_000
@@ -249,7 +250,7 @@ export function createArtifactProjection(args: {
     ...(args.artifact.source ? { source: args.artifact.source } : {}),
     ...(args.artifact.parentArtifactId ? { parentArtifactId: args.artifact.parentArtifactId } : {}),
     ...(args.artifact.retryCount !== undefined ? { retryCount: args.artifact.retryCount } : {}),
-    ...(args.artifact.retryReason ? { retryReason: args.artifact.retryReason } : {}),
+    ...(args.artifact.retryReason ? { retryReason: sanitizeCapabilityErrorText(args.artifact.retryReason, 500) } : {}),
     ...(args.artifact.contentHash ? { contentHash: args.artifact.contentHash } : {}),
     ...(args.artifact.sourceArtifactId ? { sourceArtifactId: args.artifact.sourceArtifactId } : {}),
     ...(args.artifact.sourceVersion !== undefined ? { sourceVersion: args.artifact.sourceVersion } : {}),

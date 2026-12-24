@@ -8,12 +8,13 @@
 import { runQuotedTask } from './_runQuotedTask.mjs'
 import { launchNomiApp } from "./_launchApp.mjs";
 import { paidProviderKey } from "./_paidProviderKey.mjs";
+import { WALK_SKIPPED_EXIT_CODE } from './_walkSkipCode.mjs'
 
 
 const KEY = paidProviderKey("KIE_API_KEY");
 if (!KEY) {
   console.log("SKIP seedance.e2e: 未设 KIE_API_KEY 或没设 NOMI_SPEND_OK=1（这条会花额度，按需手动跑）。");
-  process.exit(0);
+  process.exit(WALK_SKIPPED_EXIT_CODE);
 }
 const FIRST_FRAME = process.env.SEEDANCE_FIRST_FRAME || "https://picsum.photos/seed/nomi-e2e/1280/720";
 

@@ -139,4 +139,4 @@
 
 - 拍板过的东西照做，不重新设计；和样张冲突的点写进报告由协调会话定，不自己挑。
 - 用户可见改动报完成前：和样张逐项对账，真截图中英两轨亲眼看过（CLAUDE.md P3）。
-- 编排与分工见 `docs/engineering/execution-modes.md`。
+- 流水线见 `docs/engineering/execution-modes.md`。

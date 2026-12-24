@@ -5,8 +5,9 @@
 // 完整的单元（两种参数两种待遇那条分界线就住在这里），拆出来比塞在 handler 里更好读、可单测。
 import { admitPlanCandidate, type PlanCandidate } from "./executionContract";
 import type { DraftParameterAdjustment } from "./generationAuthoredDuration";
-import { admitExplicitModeInputs, normalizeAuthoredCandidate, stripParametersNotAccepted, videoCompileOptions } from "./mcpGenerationVideoResolve";
-import { admitShotIdentity, declaredModeForModel, resolvePatchedModel, type SemanticGenerationCandidateDeps } from "./semanticGenerationCandidate";
+import type { GenerationPlanningCoreDependencies } from "./generationPlanningDependencies";
+import { admitExplicitModeInputs, normalizeAuthoredCandidate, normalizeVideoCandidate, seedVideoCandidateAspect, stripParametersNotAccepted, videoCompileOptions } from "./mcpGenerationVideoResolve";
+import { admitShotIdentity, declaredModeForModel, pinAssetReference, resolvePatchedModel, type ResolveAssetReferenceIdentity, type SemanticGenerationCandidateDeps } from "./semanticGenerationCandidate";
 import { refuseArgument } from "./transportFailure";
 import type { ModuleRegistry } from "./moduleRegistry";
 import type { VideoModelCandidate } from "../shared/videoCapabilities/recommendation";
@@ -14,11 +15,25 @@ import { resolveModelArchetype } from "../shared/modelArchetypes";
 import { modeTransportFor } from "../shared/videoCapabilities/modeTransport";
 import { statedMode } from "../shared/modelArchetypes/modeForInputs";
 import type { ResolvedModelName } from "../shared/agentCapabilities/modelHandle";
+import { generationCandidateSchema } from "../shared/agentCapabilities/generationPlanSchemas";
 import { generationTaskReference } from "../shared/agentCapabilities/taskReference";
 import { mergeNamedParameters, parameterChanges } from "../shared/generationParameterPatch";
 import type { ReferenceDemand } from "../shared/canvas/edgeAdmission";
 import { resolveAnchorIds } from "../shared/visualAnchorKind";
 import { resolveGenerationPatchTarget } from "../productionRun/productionGenerationPlanEdits";
+
+/** patch 入口的参考素材身份补齐。与 create 那条同一个解析器，只是调用点不同。 */
+export function resolvePatchReferencesFor(
+  deps: Pick<GenerationPlanningCoreDependencies, "resolveAssetReferenceIdentity">,
+  projectId: string,
+  value: unknown,
+): PlanCandidate["references"] {
+  if (!Array.isArray(value)) refuseArgument("references must be an array of asset ids.");
+  const resolve = deps.resolveAssetReferenceIdentity;
+  return generationCandidateSchema.shape.references.parse(
+    value.map((item) => pinAssetReference(item, resolve ? (assetId: string) => resolve(projectId, assetId) : undefined)),
+  ) as PlanCandidate["references"];
+}
 
 /** 读盘归一只需要草稿的这几样（避免把 handler 的大类型拖进来）。 */
 type GenerationOperationLike = {
@@ -70,6 +85,7 @@ export type PlanPatchEnvelope = { readonly anchorIds: readonly string[] };
  *  · 换模型带来的**上个模型的残留** → 清掉并如实上报，不拒（它不是谁刚写错的）。
  */
 export function resolvePlanPatch(input: {
+  resolveAsset?: ResolveAssetReferenceIdentity;
   baseCandidate: PlanCandidate;
   userPatch: Partial<Omit<PlanCandidate, "candidateId" | "revision">>;
   registry: Pick<ModuleRegistry, "resolve"> & Partial<Pick<ModuleRegistry, "snapshot">>;
@@ -132,13 +148,23 @@ export function resolvePlanPatch(input: {
   // 点名的参数单独过语义翻译（比例 → 这个模式的真实键），与 create 两扇门同一个函数；原有参数只当「同一档」的参照。
   // 合并规则（点名的键覆盖、null 删键）与文稿方案改一镜是同一个函数（`mergeNamedParameters`）。
   const adjustments: DraftParameterAdjustment[] = [];
-  const normalizedIdentity = normalizeAuthoredCandidate({ ...stripped.candidate, parameters: {} }, registry, videoModelCandidates, undefined, { enforceExplicitModeInputs: false });
-  const mergedParameters = mergeNamedParameters(kept, userPatch.parameters, (written) =>
-    normalizeAuthoredCandidate({ ...stripped.candidate, parameters: written }, registry, videoModelCandidates, kept, {
-      enforceExplicitModeInputs: false,
+  const normalizedIdentity = normalizeVideoCandidate(stripped.candidate, videoModelCandidates);
+  const reseed = modelChanged || modeChanged || modeIdChanged || userPatch.references !== undefined || userPatch.variantId !== undefined;
+  const derivedKey = baseCandidate.derivedVideoAspectKey;
+  const retained = { ...kept };
+  if (derivedKey && reseed) delete retained[derivedKey];
+  let derivedVideoAspectKey = derivedKey && reseed ? null : derivedKey;
+  const merged = mergeNamedParameters(retained, userPatch.parameters, (written) => {
+    const translated = normalizeAuthoredCandidate({ ...stripped.candidate, parameters: written }, registry, videoModelCandidates, kept, {
+      partial: true, enforceExplicitModeInputs: false,
       noteAdjustment: (adj) => { adjustments.push(adj); },
-    }).parameters);
-  const normalizedCandidate = { ...normalizedIdentity, parameters: mergedParameters } as PlanCandidate;
+    }).parameters;
+    if (derivedKey && (derivedKey in translated || userPatch.parameters?.[derivedKey] === null)) derivedVideoAspectKey = null;
+    return translated;
+  });
+  const composed = { ...normalizedIdentity, parameters: merged, derivedVideoAspectKey };
+  const normalizedCandidate = reseed ? seedVideoCandidateAspect(composed, videoModelCandidates, input.resolveAsset) : composed;
+  const mergedParameters = normalizedCandidate.parameters;
   const clearedParameters = stripped.cleared;
   const changedParameters = parameterChanges(baseCandidate.parameters, mergedParameters);
   // 模型或模式变了：和建镜头时同一道账——这一对在目录里必须真有（第 9 条，矛盾的镜头造不出来）。
@@ -149,7 +175,7 @@ export function resolvePlanPatch(input: {
   }
   // 判的是**归一之后**的候选：变体别名（`fast-face` → `fast`）要先被认成正名，
   // 否则合法的别名会被自己的变体清单拒掉。
-  if (userPatch.parameters !== undefined) {
+  if (userPatch.parameters !== undefined || (reseed && normalizedCandidate.derivedVideoAspectKey)) {
     // 只做**准入**那一趟，不做提示词投影：plan 这条路拿不到 `referenceSourceUrls`，
     // 整份合同编译一遍会让任何一份 prompt 里带 `@[asset:…]` 的草稿改一次参数就被
     // 「投影不出 @image1」打回。判据与 preview/gate_request 是同一趟（`admitPlanCandidate`）。
@@ -164,7 +190,8 @@ export function resolvePlanPatch(input: {
       //
       // 调用方这一次写了参数时，落盘的是**翻译之后**的那份（语义比例已换成真实键）；只落 userPatch 原样，
       // 下一次读盘归一会把 `aspectRatio` 当残留清掉——用户说的比例就又悄悄没了。
-      ...(clearedParameters.length || userPatch.parameters !== undefined ? { parameters: mergedParameters } : {}),
+      ...(clearedParameters.length || changedParameters.length || userPatch.parameters !== undefined ? { parameters: mergedParameters } : {}),
+      ...(normalizedCandidate.derivedVideoAspectKey !== derivedKey ? { derivedVideoAspectKey: normalizedCandidate.derivedVideoAspectKey } : {}),
       ...(normalizedCandidate.variantId ? { variantId: normalizedCandidate.variantId } : { variantId: undefined }),
       ...(normalizedCandidate.modeId ? { modeId: normalizedCandidate.modeId } : { modeId: undefined }),
     },
@@ -242,6 +269,7 @@ export async function executeCanvasPlanPatchBatch<Op extends {
   registry: Pick<ModuleRegistry, "resolve"> & Partial<Pick<ModuleRegistry, "snapshot">>;
   videoModelCandidates?: readonly VideoModelCandidate[];
   defaultModelForTaskKind?: SemanticGenerationCandidateDeps["defaultModelForTaskKind"];
+  resolveAsset?: ResolveAssetReferenceIdentity;
   resolvePatchReferences: (projectId: string, value: unknown) => PlanCandidate["references"];
   applyPatch: (patch: Partial<Omit<PlanCandidate, "candidateId" | "revision">>, now: string, shotId?: string, envelope?: PlanPatchEnvelope) => Op | Promise<Op>;
 }): Promise<Record<string, unknown>> {
@@ -273,6 +301,7 @@ export async function executeCanvasPlanPatchBatch<Op extends {
       const resolved = resolvePlanPatch({
         baseCandidate,
         userPatch,
+        resolveAsset: input.resolveAsset,
         registry: input.registry,
         videoModelCandidates: input.videoModelCandidates,
         ...(input.defaultModelForTaskKind ? { defaultModelForTaskKind: input.defaultModelForTaskKind } : {}),

@@ -22,10 +22,14 @@
     {
       "path": "src/workbench/ai/resident/useAgentReferenceMentions.ts",
       "symbol": "useAgentReferenceMentions"
+    },
+    {
+      "path": "electron/agentLane/laneDesktopAttachments.ts",
+      "symbol": "requireLaneAttachments"
     }
   ],
   "forbidden_derivations": [],
   "allowed_consumers": [],
   "since": "2026-10-12",
-  "notes": "合同 docs/fixes/2026-10-12-agent-reference-input.root-cause.json：resolveProjectAgentAttachmentClaims 对每个输入做分页的规范身份与文件校验；buildAgentUserContent 为所有媒体保留可执行的原素材身份；useAgentReferenceMentions 让所有 Agent 媒体准入对着活的编辑器文档恢复。"
+  "notes": "合同 docs/fixes/2026-10-12-agent-reference-input.root-cause.json：resolveProjectAgentAttachmentClaims 对每个输入做分页的规范身份与文件校验；buildAgentUserContent 为所有媒体保留可执行的原素材身份；useAgentReferenceMentions 让所有 Agent 媒体准入对着活的编辑器文档恢复。 合同 docs/fixes/2026-12-24-agent-history-attachment-entry-check.root-cause.json：解析逐个给结果（解出来 / 不在项目里 / 没读到），不为其中一个抛；要不要因此停下只归 requireLaneAttachments，只对还没收下的那条消息生效。"
 }

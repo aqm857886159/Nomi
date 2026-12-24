@@ -87,7 +87,7 @@ describe("APIMart observe-only generation provider", () => {
     const provider = createApimartGenerationProvider({
       resolveConnection: () => ({ apiKey: "test-key" }),
       catalogReader: () => ({ ...base, mappings }),
-      fetchImpl: fetchImpl as unknown as typeof fetch,
+      fetchImpl,
     });
     const request = provider.buildRequest(input());
     await expect(provider.submit(structuredClone(request), "stable-key")).rejects.toThrow("off-origin");
@@ -144,7 +144,7 @@ describe("APIMart observe-only generation provider", () => {
       resolveConnection: () => ({ apiKey: "acme-key" }),
       catalogReader: () => acmeCatalog(),
       initialState: acmeCatalog(),
-      fetchImpl: fetchImpl as unknown as typeof fetch,
+      fetchImpl,
     });
     expect(provider.capabilities.query).toBe(true);
     await expect(provider.query?.("job-9")).resolves.toMatchObject({ status: "processing" });
@@ -219,6 +219,50 @@ describe("APIMart observe-only generation provider", () => {
       // 在渲染之前就说了人话。两条判据说的是同一件事，留更早、更好读的那条；
       // `assertReferencesReachBody` 仍在渲染之后守着，是纵深防御不是重复判据。
     }))).toThrow("发不出：参考图");
+  });
+
+  it("fails closed with 0 HTTP calls when a zero-param create.body { model, prompt } drops an attached reference, and allows pure text", async () => {
+    const base = catalogFixture();
+    const zeroParamBody = { model: "{{model.modelKey}}", prompt: "{{request.prompt}}" };
+    const fetchImpl = vi.fn<typeof fetch>(async () => new Response(JSON.stringify({ code: 200, data: [{ status: "submitted", task_id: "job-pure" }] }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    }));
+    const reference = { assetId: "asset-1", contentHash: "b".repeat(64), version: 1, kind: "image" as const };
+    const withZeroParamBody = (defaultParams?: Record<string, unknown>) => base.mappings.map((mapping) =>
+      mapping.modelKey === "gpt-image-2" && mapping.taskKind === "text_to_image"
+        ? { ...mapping, create: { ...mapping.create, body: zeroParamBody, ...(defaultParams ? { defaultParams } : {}) } }
+        : mapping);
+
+    // 1) Normal Engine B path with zero-param body + attached reference: blocked pre-send at normalizeParameters, 0 HTTP calls.
+    const provider = createApimartGenerationProvider({
+      resolveConnection: () => ({ apiKey: "test-key" }),
+      catalogReader: () => ({ ...base, mappings: withZeroParamBody() }),
+      fetchImpl,
+    });
+    expect(() => provider.buildRequest(input({
+      references: [reference],
+      referenceUrls: approvedUrls([[reference, "https://cdn.example/ref.png"]]),
+    }))).toThrow("catalog generation parameter is unsupported: image_urls");
+    expect(fetchImpl).not.toHaveBeenCalled();
+
+    // 2) Path reaching imageEditGuardError directly (via defaultParams) with zero-param body: blocked with honest refusal + undeclared hint, 0 HTTP calls.
+    const defaultParamProvider = createApimartGenerationProvider({
+      resolveConnection: () => ({ apiKey: "test-key" }),
+      catalogReader: () => ({ ...base, mappings: withZeroParamBody({ image_urls: ["https://cdn.example/orphan.png"] }) }),
+      fetchImpl,
+    });
+    expect(() => defaultParamProvider.buildRequest(input({
+      references: [reference],
+      referenceUrls: approvedUrls([[reference, "https://cdn.example/orphan.png"]]),
+    }))).toThrow(/发不出：参考图[\s\S]*没有声明图片参考位，请在调用里写明参数名。/);
+    expect(fetchImpl).not.toHaveBeenCalled();
+
+    // 3) Pure text control: zero-param body with NO references sends 1 HTTP call normally.
+    const pureRequest = provider.buildRequest(input({ prompt: "pure text" }));
+    await expect(provider.submit(structuredClone(pureRequest), "pure-key")).resolves.toMatchObject({ providerTaskId: "job-pure" });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(String(fetchImpl.mock.calls[0]?.[1]?.body))).toEqual({ model: "gpt-image-2", prompt: "pure text" });
   });
 
   it("maps a generic image contract to APIMart's flat image request", () => {

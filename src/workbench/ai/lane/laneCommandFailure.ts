@@ -42,6 +42,9 @@ export const LANE_ERROR_TEXT_KEY = {
   agent_lane_input_reference_invalid: 'agentLaneError.agent_lane_input_reference_invalid',
   agent_lane_input_cancelled: 'agentLaneError.agent_lane_input_cancelled',
   agent_lane_original_media_unavailable: 'agentLaneError.agent_lane_original_media_unavailable',
+  agent_lane_attachment_gone: 'agentLaneError.agent_lane_attachment_gone',
+  agent_lane_attachment_unread: 'agentLaneError.agent_lane_attachment_unread',
+  project_agent_attachment_invalid: 'agentLaneError.project_agent_attachment_invalid',
   project_binding_stale: 'agentLaneError.project_binding_stale',
   project_identity_unavailable: 'agentLaneError.project_identity_unavailable',
   project_agent_unavailable: 'agentLaneError.project_agent_unavailable',
@@ -76,7 +79,9 @@ export class LaneCommandFailure extends Error {
   readonly laneCode: LaneErrorCode
   /** 诊断串：日志与「技术详情」用。**不是界面文案。** */
   readonly diagnostic: string
-  constructor(laneCode: LaneErrorCode, diagnostic: string) {
+  /** 用不了的附件是哪几个素材（只有附件那两种失败才有）。 */
+  readonly assetIds: readonly string[]
+  constructor(laneCode: LaneErrorCode, diagnostic: string, assetIds: readonly string[] = []) {
     // 收在**构造处**，不是等到取文案时才收：这个构造器就长在 IPC 边界上
     // （`new LaneCommandFailure(result.code, result.diagnostic)`），实参是刚过完桥的原始格。
     // 早一步收，`this.diagnostic` 对所有下游就都是字符串了；晚一步收，连这里的模板拼接
@@ -86,6 +91,7 @@ export class LaneCommandFailure extends Error {
     this.name = 'LaneCommandFailure'
     this.laneCode = laneCode
     this.diagnostic = text
+    this.assetIds = assetIds
   }
 }
 
@@ -118,13 +124,15 @@ export type ProjectedLaneFailure = Readonly<{
 }>
 
 /** 把一次 lane 命令失败投影成结构化展示对象，保留真实本地化文案、技术详情与 lane.* 问题身份。 */
-export function projectLaneCommandFailure(error: unknown, t: Translate): ProjectedLaneFailure {
-  const localizedReason = laneFailureText(error, t)
+export function projectLaneCommandFailure(error: unknown, t: Translate, attachmentNames?: string): ProjectedLaneFailure {
   const laneCode: LaneErrorCode | null = error instanceof LaneCommandFailure && isLaneErrorCode(error.laneCode)
     ? error.laneCode
     : error instanceof Error && isLaneErrorCode(asText(error.message).trim())
       ? asText(error.message).trim() as LaneErrorCode
       : null
+  const localizedReason = attachmentNames && laneCode === 'agent_lane_attachment_gone' ? t('agentPanelV4.attachmentsGone', { names: attachmentNames })
+    : attachmentNames && laneCode === 'agent_lane_attachment_unread' ? t('agentPanelV4.attachmentsUnread', { names: attachmentNames })
+      : laneFailureText(error, t)
   if (laneCode) {
     const diagnostic = error instanceof LaneCommandFailure ? error.diagnostic.trim() : ''
     const raw = laneCode === 'agent_lane_execute_failed'
