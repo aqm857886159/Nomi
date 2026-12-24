@@ -79,8 +79,8 @@ type NomiTiptapEditorOptions<V> = {
  * 外面写进来的自己成一步，不和创作者前后刚打的字一起退。撤销历史把相隔半秒以内的并成一步（prosemirror-history
  * newGroupDelay）：先收掉前面那步，时间再记成半秒以前，后面打的字就另起一步。
  */
-function ownUndoStep(tr: Transaction): void {
-  closeHistory(tr)
+function ownUndoStep(tr: Transaction, startsNow = true): void {
+  if (startsNow) closeHistory(tr)
   tr.setTime(tr.time - 501)
 }
 
@@ -131,6 +131,8 @@ export function useNomiTiptapEditor<V>(options: NomiTiptapEditorOptions<V>, deps
   // owner 的内容认不出的那个实例。
   const unreadRef = React.useRef<Editor | null>(null)
   const [, refresh] = React.useReducer((count: number) => count + 1, 0)
+  // 撤销历史里最近一步是不是外面写进来的：紧接着又写进来的并进那一步（引导里逐字打出来的稿子，撤销一次全退）。
+  const writtenInRef = React.useRef(false)
 
   const editor = useEditor(
     {
@@ -145,6 +147,7 @@ export function useNomiTiptapEditor<V>(options: NomiTiptapEditorOptions<V>, deps
       ...(onSelectionUpdate === undefined ? {} : { onSelectionUpdate }),
       onBeforeCreate: ({ editor: created }) => {
         ownerRef.current = nextOwnerRef.current
+        writtenInRef.current = false
         const truth = ownerRef.current.getSnapshot()
         created.setOptions({ content: codecRef.current.toDoc(truth, created.schema) })
         sync.reset(codecRef.current.keyOf(truth))
@@ -165,6 +168,7 @@ export function useNomiTiptapEditor<V>(options: NomiTiptapEditorOptions<V>, deps
       },
       onUpdate: ({ editor: current, transaction, appendedTransactions }) => {
         if (!transaction.docChanged) return
+        writtenInRef.current = false
         const { fromDoc, keyOf } = codecRef.current
         const next = fromDoc(current.getJSON())
         if (sync.emit(keyOf(next))) {
@@ -199,7 +203,8 @@ export function useNomiTiptapEditor<V>(options: NomiTiptapEditorOptions<V>, deps
       // 选着的那段字换掉了就不再选着，光标落到它后面：接着打字不会把刚写好的抹掉。
       else if (!picked.eq(tr.selection.content())) tr.setSelection(Selection.near(tr.doc.resolve(tr.selection.to), -1))
       tr.setMeta('preventUpdate', true)
-      ownUndoStep(tr)
+      ownUndoStep(tr, !writtenInRef.current)
+      writtenInRef.current = true
       return true
     })
   }, [editor, valueKey, sync])

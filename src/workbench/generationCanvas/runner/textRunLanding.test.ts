@@ -3,6 +3,7 @@ import { runGenerationNode } from './generationRunController'
 import { generateText } from './textActions'
 import { withConnectedTextPrompts } from './connectedTextPrompt'
 import { requestTaskCancel } from './localTaskControl'
+import { pendingWriting } from './textGenerationDocument'
 import { useGenerationQueueStore } from './generationQueueStore'
 import { __resetGenerationCanvasHistoryForTests, useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { setCanvasEventSinkForTests, type CanvasShadowEvent } from '../events/canvasEventEmitter'
@@ -372,5 +373,27 @@ describe('字认准是哪个节点、哪个项目', () => {
     expect(lines(node(id))).toEqual([...ORIGINAL, '她数了三遍。'])
     store().redo()
     expect(lines(node(id))).toEqual([...ORIGINAL, '她数了三遍。'])
+  })
+
+  it('写的时候 Agent 也写了一句：撤销 Agent 那一步，模型写的字还在', async () => {
+    const id = textNode(ORIGINAL)
+    const run = await begin(id)
+    store().setNodeText(id, '他没抬头。', 'append')
+    run.say('她数了三遍。')
+    await run.finish()
+    expect(lines(node(id))).toEqual([...ORIGINAL, '他没抬头。', '她数了三遍。'])
+    store().undo()
+    expect(lines(node(id))).toContain('她数了三遍。')
+  })
+
+  it('没换上的那份不是落地：撤销 Agent 那一步，正文回到原文，不会这时候又被换掉', async () => {
+    const id = textNode(ORIGINAL, { textGenMode: 'replace' })
+    const run = await begin(id)
+    store().setNodeText(id, '他没抬头。', 'append')
+    run.say('整篇重写的一版。')
+    await run.finish()
+    store().undo()
+    expect(lines(node(id))).toEqual(ORIGINAL)
+    expect(pendingWriting(node(id))?.text).toBe('整篇重写的一版。')
   })
 })

@@ -150,6 +150,8 @@ function resultPatch(
     || node.history?.some((entry) => resultIdentity(entry) === incomingIdentity)
   ))
   if (alreadyLanded) {
+    // 撤销重放：结果还在，正文可能被那一步带回去了。
+    if (landedBody) return { contentJson: landedBody }
     if (options?.restoreLandedMediaMeta && mediaDimensions && node.result && resultIdentity(node.result) === incomingIdentity) {
       const restoredMeta = computeMediaMetaPatch({ resultType: result.type, meta: node.meta ?? {}, ...mediaDimensions, durationSeconds: result.durationSeconds })
       if (restoredMeta) return { meta: restoredMeta.meta }
