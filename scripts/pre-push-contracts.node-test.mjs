@@ -89,7 +89,8 @@ function commitChange(edit) {
 function isolatedFromCiBaseRefs(env) {
   const isolated = Object.fromEntries(Object.entries(env).filter(([key]) => !/_BASE_REF$/.test(key) && key !== 'NOMI_CHANGED_BASE'))
   // 浅检出的副本仍带浅边界。词表棘轮要求显式基准，只信 gitSetup 建的那次 origin/main 提交。
-  return { ...isolated, VOCAB_BASE_REF: baseSha }
+  // 夹具自己一把锁：单独跑这份测试时，不和本机真的推送检查互相等
+  return { ...isolated, VOCAB_BASE_REF: baseSha, NOMI_PRE_PUSH_LOCK_PATH: path.join(path.dirname(work), 'turn.lock') }
 }
 
 // 真钩子调用时 git 会把 <remote名> <url> 作为参数传进来；脚本只有收到这两个参数才读 stdin 的 ref 行

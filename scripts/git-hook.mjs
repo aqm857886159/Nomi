@@ -17,8 +17,8 @@ import { fileURLToPath } from 'node:url'
 const scriptDir = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(scriptDir, '..')
 
-/** 每一步的硬超时：pre-push 要比 pre-push-contracts.mjs 自己的整体超时（600 秒）略长，让它先自己收拾子进程；其余钩子 2 分钟。 */
-export const STEP_TIMEOUT_MS = Object.freeze({ 'pre-push': 660_000, default: 120_000 })
+/** 每一步的硬超时（0 = 不设）。pre-push 会先排队等别的工作树查完，等多久这里看不出来；它轮到以后自己有 600 秒的整体超时。其余钩子 2 分钟。 */
+export const STEP_TIMEOUT_MS = Object.freeze({ 'pre-push': 0, default: 120_000 })
 
 export function runHook(hookName, args, { root = repoRoot, table = path.join(scriptDir, 'git-hooks.json'), stepTimeoutMs = STEP_TIMEOUT_MS[hookName] ?? STEP_TIMEOUT_MS.default } = {}) {
   // fail-closed：分发器既然在，就必须有可跑的东西——表读不到 / 坏了 / 没这个钩子 / 某一步的候选全不在，都是非零 + 原因。

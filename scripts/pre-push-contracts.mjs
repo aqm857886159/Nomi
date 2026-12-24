@@ -28,6 +28,7 @@ import { reclaimNote, terminateAndReclaim } from './_test-temp.mjs'
 import { recordBlockEvent } from './lib/blockEvents.mjs'
 import { datedDebtWarnings } from './lib/datedDebts.mjs'
 import { gitPaths } from './lib/gitPaths.mjs'
+import { takeTurn } from './lib/prePushTurn.mjs'
 import { parsePushRefs, pushDecision } from './lib/pushRound.mjs'
 import { resolvePullRequestBody } from './lib/prBody.mjs'
 import { processTreeSpawnOptions } from './lib/processTree.mjs'
@@ -41,7 +42,7 @@ import { classifyValidationPolicy } from './validation-policy.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 /** 这一次被拦在哪一档、哪几道（main 一路填，命令行入口在阻断出口写一条本机记录，见 scripts/lib/blockEvents.mjs）。 */
-const blockContext = { stage: 'quick', gates: [] }
+const blockContext = { stage: 'quick', gates: [], waitedMs: 0 }
 
 /** 同时跑几个门岗：mjs-parse 自己就开 8 个子进程，再叠太多反而更慢。 */
 export const CONCURRENCY = Math.min(6, Math.max(3, os.availableParallelism() - 2))
@@ -506,6 +507,23 @@ export async function main(argv = process.argv.slice(2), { stdinText = null, hoo
     return 1
   }
 
+  // 一台电脑同时只查一份，轮到了才开始算下面的整体超时
+  const queuedAt = Date.now()
+  const done = await takeTurn()
+  blockContext.waitedMs = Date.now() - queuedAt
+  try {
+    if (hooked && git(['rev-parse', 'HEAD']).trim() !== headSha) {
+      console.error('[pre-push] BLOCKED：排队期间这个工作树换了提交，查到的不是要推的那份——再推一次')
+      blockContext.gates = ['pre-push:push-refs']
+      return 1
+    }
+    return await checkHead({ pkg, hooked, hookTimeoutMs })
+  } finally {
+    await done()
+  }
+}
+
+async function checkHead({ pkg, hooked, hookTimeoutMs }) {
   const files = changedFiles()
   if (files === null) console.error('[pre-push] 算不出 origin/main...HEAD 的改动（本地没有 origin/main？）——全部门岗都跑')
   const selected = new Set([...selectGates(files), ...BODY_GATES])
@@ -600,7 +618,7 @@ export async function main(argv = process.argv.slice(2), { stdinText = null, hoo
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   // 返回 1 = 被门岗拦下，留一条本机记录（2 是参数 / 清单写错，不算被拦）。CI 里不写；写不成只警告，退出码不变。
   main().then((code) => {
-    if (code === 1) recordBlockEvent({ stage: blockContext.stage, gates: blockContext.gates.length ? blockContext.gates : ['pre-push'], durationMs: process.uptime() * 1000, cwd: repoRoot })
+    if (code === 1) recordBlockEvent({ stage: blockContext.stage, gates: blockContext.gates.length ? blockContext.gates : ['pre-push'], durationMs: process.uptime() * 1000 - blockContext.waitedMs, cwd: repoRoot })
     process.exitCode = code
   })
 }

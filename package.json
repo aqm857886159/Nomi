@@ -258,7 +258,7 @@
     "design-lab:walk:node-quick-actions": "python3 scripts/with-gates-lock.py -- node ./tests/ux/design-lab-node-quick-actions.walk.mjs",
     "design-lab:walk:depth-action": "python3 scripts/with-gates-lock.py -- node ./tests/ux/design-lab-depth-action.walk.mjs",
     "check:skills-format": "node --test ./scripts/check-skills-format.node-test.mjs && node ./scripts/check-skills-format.mjs",
-    "check:gates-lock": "node --test scripts/with-gates-lock.node-test.mjs",
+    "check:gates-lock": "node --test scripts/with-gates-lock.node-test.mjs scripts/pre-push-turn.node-test.mjs",
     "check:reference-contract": "pnpm exec tsx scripts/check-reference-outbound-contract.ts",
     "sweep": "node scripts/sweep.mjs",
     "sweep:nightly": "node scripts/sweep.mjs --packaged release/mac-arm64/Nomi.app",

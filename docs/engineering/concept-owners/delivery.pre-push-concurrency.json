@@ -18,14 +18,19 @@
     {
       "path": "scripts/pre-push-contracts.mjs",
       "symbol": "runWithDeadline"
+    },
+    {
+      "path": "scripts/lib/prePushTurn.mjs",
+      "symbol": "takeTurn"
     }
   ],
   "forbidden_derivations": [],
   "allowed_consumers": [
     "scripts/pre-push-contracts.node-test.mjs",
-    "scripts/pre-push-structure.node-test.mjs"
+    "scripts/pre-push-structure.node-test.mjs",
+    "scripts/pre-push-turn.node-test.mjs"
   ],
   "parity_test": "scripts/pre-push-structure.node-test.mjs",
   "since": "2026-12-12",
-  "notes": "推送前多进程重门岗（test:related / test:node-scan-guards / test:scan-guards / typecheck）由 buildTaskQueue 统一标重并把 test:related 排首位，由 runWithDeadline / pool 按 MAX_HEAVY_CONCURRENCY=2 限流，同时允许轻量门岗填满 CONCURRENCY 剩余槽位并保留 fail-closed 超时语义。"
+  "notes": "推送前多进程重门岗（test:related / test:node-scan-guards / test:scan-guards / typecheck）由 buildTaskQueue 统一标重并把 test:related 排首位，由 runWithDeadline / pool 按 MAX_HEAVY_CONCURRENCY=2 限流，同时允许轻量门岗填满 CONCURRENCY 剩余槽位并保留 fail-closed 超时语义。同一台电脑上几份推送检查之间由 takeTurn 排队，一次只跑一份，锁复用 scripts/with-gates-lock.py。"
 }
