@@ -142,7 +142,7 @@ const workbenchBasePlugin = plugin(({ addBase, addUtilities }) => {
       '--nomi-group-rose-soft': 'oklch(0.955 0.03 330)',
       '--nomi-track-image': 'oklch(0.7 0.13 200)',
       '--nomi-track-video': 'oklch(0.65 0.13 150)',
-      '--nomi-snap': 'oklch(0.72 0.18 30)',
+      '--nomi-snap': 'oklch(0.67 0.18 30)',
       '--nomi-snap-tag': 'oklch(0.45 0.18 30)',
       // 品牌 mark 底色（深底+白笔画 §3.9）。浅色=深底；暗色提亮到能在暗背景上看出方块轮廓（用户拍板）。
       '--nomi-logo-ground': 'oklch(0.22 0.01 80)',
@@ -203,11 +203,9 @@ const workbenchBasePlugin = plugin(({ addBase, addUtilities }) => {
       '--workbench-topbar-height': '56px',
       '--workbench-timeline-height': '188px',
       // 预览时间轴：标尺28 + 3×52 + 间距/内距 ≈ 222px，贴合内容高度（上手清单聚光在预览区锚此 var）。
-      '--workbench-preview-timeline-height': '222px',
       '--workbench-preview-source-width': '268px',
-      // 132px（原 112）：112 减掉 pr-3 后只剩 100，被类型点 + 静音钮 + 计数 chip 占去七成，
-      // 「视频轨」被挤成「视…」。标尺/播放头/各行都读这一个 token，改这里就整体对齐。
-      '--workbench-timeline-label-width': '132px',
+      // 片段从这里开始画：轨道头 64 宽（两个图标），右边再让 8。标尺、播放头、各行都读这一个。
+      '--workbench-timeline-label-width': '72px',
       '--workbench-bg': 'var(--nomi-bg)',
       '--workbench-surface': 'var(--nomi-paper)',
       '--workbench-surface-solid': 'var(--nomi-paper)',
@@ -239,6 +237,16 @@ const workbenchBasePlugin = plugin(({ addBase, addUtilities }) => {
       // 文字轨（字幕/标题卡）：紫，与图片轨蓝(accent)、媒体轨青(video)区分。
       '--workbench-text': 'oklch(0.56 0.17 305)',
       '--workbench-text-soft': 'oklch(0.56 0.17 305 / 0.13)',
+      // 时间轴一段的三层：名字条（head）、波形底（wave-bg）、波形（wave）。都从轨道色兑纸面或墨色，
+      // 明暗跟着底色翻；只有波形两档要分开写：亮底往墨里兑，暗底往亮里兑。
+      '--workbench-lane': 'color-mix(in srgb, var(--nomi-ink) 2.4%, var(--nomi-paper))',
+      '--workbench-video-head': 'color-mix(in srgb, var(--workbench-video) 26%, var(--nomi-paper))',
+      '--workbench-video-wave-bg': 'color-mix(in srgb, var(--workbench-video) 11%, var(--nomi-paper))',
+      '--workbench-video-wave': 'color-mix(in srgb, var(--workbench-video) 70%, var(--nomi-ink))',
+      '--workbench-audio-head': 'color-mix(in srgb, var(--workbench-audio) 40%, var(--nomi-paper))',
+      '--workbench-audio-wave-bg': 'color-mix(in srgb, var(--workbench-audio) 20%, var(--nomi-paper))',
+      '--workbench-audio-wave': 'color-mix(in srgb, var(--workbench-audio) 80%, var(--nomi-ink))',
+      '--workbench-text-head': 'color-mix(in srgb, var(--workbench-text) 30%, var(--nomi-paper))',
       '--workbench-hover': 'rgba(60, 60, 67, 0.06)',
       '--workbench-pressed': 'rgba(60, 60, 67, 0.09)',
       '--workbench-overlay': 'rgba(255, 255, 255, 0.82)',
@@ -425,6 +433,8 @@ const workbenchBasePlugin = plugin(({ addBase, addUtilities }) => {
       '--workbench-video-soft': 'rgba(53, 208, 176, 0.16)',
       '--workbench-text': 'oklch(0.75 0.15 305)',
       '--workbench-text-soft': 'oklch(0.75 0.15 305 / 0.17)',
+      '--workbench-video-wave': 'color-mix(in srgb, var(--workbench-video) 78%, var(--nomi-paper))',
+      '--workbench-audio-wave': 'color-mix(in srgb, var(--workbench-audio) 80%, var(--nomi-media-ink))',
       '--workbench-hover': 'oklch(1 0 0 / 0.055)',
       '--workbench-pressed': 'oklch(1 0 0 / 0.085)',
       '--workbench-overlay': 'oklch(0.24 0.007 80 / 0.86)',
@@ -853,6 +863,14 @@ export default {
           'audio-soft': tokenColor('--workbench-audio-soft'),
           text: tokenColor('--workbench-text'),
           'text-soft': tokenColor('--workbench-text-soft'),
+          lane: tokenColor('--workbench-lane'),
+          'video-head': tokenColor('--workbench-video-head'),
+          'video-wave-bg': tokenColor('--workbench-video-wave-bg'),
+          'video-wave': tokenColor('--workbench-video-wave'),
+          'audio-head': tokenColor('--workbench-audio-head'),
+          'audio-wave-bg': tokenColor('--workbench-audio-wave-bg'),
+          'audio-wave': tokenColor('--workbench-audio-wave'),
+          'text-head': tokenColor('--workbench-text-head'),
           hover: tokenColor('--workbench-hover'),
           pressed: tokenColor('--workbench-pressed'),
           overlay: tokenColor('--workbench-overlay'),
