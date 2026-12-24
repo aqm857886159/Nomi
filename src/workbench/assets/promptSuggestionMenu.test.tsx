@@ -105,6 +105,29 @@ async function mount(canvas = false) {
   await act(async () => { editor.commands.setTextSelection(3); editor.view.focus() })
 }
 
+it.each([
+  { from: 4, to: 4 },
+  { from: 2, to: 5 },
+])('keeps the mounted PromptEditor draft and selection $from–$to while relabeling the composer', async ({ from, to }) => {
+  await mount()
+  await type('雨')
+  await act(async () => { editor.commands.setTextSelection({ from, to }) })
+  const input = editor.view.dom
+  expect(input.getAttribute('aria-label')).toBe(i18n.getFixedT('zh-CN')('agentPanelV4.message'))
+
+  for (const locale of ['en', 'zh-CN'] as const) {
+    await act(async () => { await i18n.changeLanguage(locale) })
+    expect(document.querySelector('.tiptap.ProseMirror[data-v4-control="input"]')).toBe(input)
+    expect(input.getAttribute('contenteditable')).toBe('true')
+    expect(input.getAttribute('aria-label')).toBe(i18n.getFixedT(locale)('agentPanelV4.message'))
+    expect(input.getAttribute('aria-multiline')).toBe('true')
+    expect(input.textContent).toBe('开头雨结尾')
+    expect(draft).toBe('开头雨结尾')
+    expect(editor.state.selection).toMatchObject({ from, to })
+    expect(document.getSelection()).toMatchObject({ anchorOffset: from - 1, focusOffset: to - 1 })
+  }
+})
+
 describe('PromptSlashMenu on live editors', () => {
   it('explains why a composer without a menu binding cannot insert a slash', async () => {
     await act(async () => {

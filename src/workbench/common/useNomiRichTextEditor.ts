@@ -13,6 +13,8 @@ import { createControlledEditorSync, type ControlledEditorSync } from './control
 import { AiRewriteExtension } from '../creation/aiRewrite/rewriteSession'
 import { RICH_TEXT_CONTENT_EXTENSIONS, replaceChanged, replaceWithBlocks, trimmedRange, type TextSpan } from './richTextContent'
 
+const EMPTY_EDITOR_PROPS: EditorOptions['editorProps'] = {}
+
 /**
  * The React adapter must keep one mounted TipTap instance as the owner of the
  * ProseMirror view. React 19 can render a parent again while a native DOM
@@ -139,7 +141,7 @@ function stateAfterReplacing(editor: Editor, before: JSONContent, truth: JSONCon
  *     TipTap 自己的做法是换成空文档接着让人写，一打字原来的内容就没了。
  */
 export function useNomiTiptapEditor<V>(options: NomiTiptapEditorOptions<V>, deps?: React.DependencyList): Editor | null {
-  const { owner, codec, extensions, editorProps, editable, onSelectionUpdate, keepSelectionOnExternalWrite = false } = options
+  const { owner, codec, extensions, editorProps = EMPTY_EDITOR_PROPS, editable, onSelectionUpdate, keepSelectionOnExternalWrite = false } = options
   // 渲染时就更新：TipTap 在渲染里（首次）或 effect 里（重建）造实例，用的必须是最近一次交进来的 owner 与编解码。
   const nextOwnerRef = React.useRef(owner)
   nextOwnerRef.current = owner
@@ -164,9 +166,8 @@ export function useNomiTiptapEditor<V>(options: NomiTiptapEditorOptions<V>, deps
       // 出生时认不认得由 TipTap 自己查，发 contentError；之后写进来的由 readDoc 查。
       enableContentCheck: true,
       onContentError: ({ editor: current }) => { if (!current.isInitialized) unreadRef.current = current },
-      // 没给的选项不转交：TipTap 用 `{ ...默认, ...选项 }` 合并，显式的 undefined 会盖掉默认值
-      // （editorProps 没了 → 建视图时读 editorProps.dispatchTransaction 抛错；editable 没了 → 只读）。
-      ...(editorProps === undefined ? {} : { editorProps }),
+      editorProps,
+      // 显式的 undefined 会盖掉 TipTap 的默认值。
       ...(editable === undefined ? {} : { editable }),
       ...(onSelectionUpdate === undefined ? {} : { onSelectionUpdate }),
       onBeforeCreate: ({ editor: created }) => {
@@ -204,6 +205,13 @@ export function useNomiTiptapEditor<V>(options: NomiTiptapEditorOptions<V>, deps
     } satisfies UseEditorOptions,
     [owner.id, ...(deps ?? [])],
   )
+
+  // 非空 deps 不变时 useEditor 会跳过选项更新。原地同步视图属性，让切换语言保留草稿和选区。
+  React.useEffect(() => {
+    if (isEditorReady(editor) && editor.options.editorProps !== editorProps) {
+      editor.setOptions({ editorProps })
+    }
+  }, [editor, editorProps])
 
   const valueKey = codec.keyOf(value)
   const keepSelectionRef = React.useRef(keepSelectionOnExternalWrite)
