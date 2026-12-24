@@ -1,0 +1,145 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-24-test-temp-owned-only",
+  "problem_type": "Test cleanup recursively deletes whatever path it was handed; ownership of the directory is inferred from another path and never checked",
+  "symptom": "On 2026-12-24 at 16:33 a walkthrough calling buildWalkCatalog(makeTempDir(...)) deleted most of the machine's system temp directory when the app closed, including files of running software and of other work lines.",
+  "direct_cause": "tests/world/index.ts used path.dirname(spec.settingsDir) as the world root, which for a makeTempDir settings directory is the system temp directory; tests/ux/_launchApp.mjs registered that root with registerTestTemp and removed it on close.",
+  "class_root": "The delete side of scripts/_test-temp.mjs accepted any path (registerTestTemp, cleanupTestTemp, exit hook) and World.cleanup had its own fs.rmSync, so no single place could refuse a directory that no test could own.",
+  "affected_population": [
+    "Every developer and agent line that runs walkthroughs, perf benches, evals or node tests which build a test world or register a temp root on their machine, including private uncommitted walk scripts that use buildWalkCatalog and launchNomiApp"
+  ],
+  "scope_paths": [
+    "scripts/_test-temp.mjs",
+    "tests/world/index.ts",
+    "tests/ux/_mcpJourney.mjs",
+    "tests/ux/integration-session-terminal.e2e.mjs"
+  ],
+  "entry_points": [
+    "buildWorld / buildWalkCatalog / seedOldUserData (world root), World.cleanup, launchNomiApp({ tempRoot | world }) via registerTempRoot / cleanupTempRoot, registerTestTemp, cleanupTestTemp and the exit hook"
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://nodejs.org/api/fs.html#fspromisesmkdtempdisposableprefix-options",
+      "checked_at": "2026-12-24",
+      "purpose": "mkdtempDisposable removes only the directory it created (added v24.4.0; not available on the engines floor >=22.19 nor on the local 24.13.1, and it cannot help callers that hand in their own root)"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://playwright.dev/docs/api/class-testinfo",
+      "checked_at": "2026-12-24",
+      "purpose": "testInfo.outputPath must stay inside outputDir and throws otherwise: refuse at the owner instead of trusting the caller"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://github.com/sindresorhus/del",
+      "checked_at": "2026-12-24",
+      "purpose": "del refuses to delete the current working directory and above by default; same rule shape, but an ESM dependency cannot be used by the zero-dependency helper that build tests copy as a single file"
+    }
+  ],
+  "invariants": [
+    "A test world root is either given explicitly as rootDir or newly allocated; it is never derived from another path",
+    "Registration and removal go through one judgment: the system temp directories, home, repository root, current directory, filesystem root and every ancestor of them are refused, compared by device and inode",
+    "World.cleanup, the launcher cleanup, cleanupTestTemp and the exit hook all remove through that owner"
+  ],
+  "invariant_owner_layer": {
+    "layer": "scripts/_test-temp.mjs",
+    "tests": [
+      "scripts/_test-temp-owned-only.node-test.mjs"
+    ]
+  },
+  "detected_by": "user",
+  "recurrence_check_on": "2027-01-24",
+  "doors": [
+    { "kind": "write", "path": "scripts/_test-temp.mjs", "symbol": "registerTestTemp" },
+    { "kind": "write", "path": "scripts/_test-temp.mjs", "symbol": "cleanupTestTemp" },
+    { "kind": "write", "path": "tests/world/index.ts", "symbol": "cleanupTestTemp" },
+    { "kind": "write", "path": "tests/ux/_launchApp.mjs", "symbol": "registerTestTemp" }
+  ],
+  "door_reduction": {
+    "before": 5,
+    "after": 4,
+    "why_not": "The separate fs.rmSync in World.cleanup is gone. registerTestTemp / cleanupTestTemp are the owner itself; tests/world and the launcher are the two callers that hand it a root and both end in the same judgment."
+  },
+  "generality_proof": "Every automatic test cleanup ends in removeTestTemp, which calls assertRemovableTestRoot on the exact resolved path it deletes, so private walk scripts that use the shared entry points are covered without changing them.",
+  "shared_boundaries": [
+    {
+      "path": "scripts/_test-temp.mjs",
+      "symbol": "assertRemovableTestRoot",
+      "responsibility": "Decide whether a directory may be recursively removed by test cleanup; return the resolved path that is then deleted."
+    },
+    {
+      "path": "tests/world/index.ts",
+      "symbol": "worldRoot",
+      "responsibility": "Give a world its root: explicit and checked, or newly allocated."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "tests/ux/_mcpJourney.mjs",
+      "entry_point": "makeIsolatedDirs",
+      "disposition": "enforced",
+      "evidence": "settingsDir was the temp root itself; it is now a subdirectory."
+    },
+    {
+      "path": "tests/ux/integration-session-terminal.e2e.mjs",
+      "entry_point": "stableIsolatedDirs",
+      "disposition": "enforced",
+      "evidence": "Same shape as makeIsolatedDirs; now a subdirectory."
+    },
+    {
+      "path": "tests/setup/tempWorkspace.ts",
+      "entry_point": "createTempWorkspace teardown",
+      "disposition": "not-affected",
+      "evidence": "Removes only the value its own mkdtempSync returned; no caller input."
+    }
+  ],
+  "recurrence_of": "2026-10-28-test-temp-owner-reclaim",
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Any script on any machine that passes a settings directory or a root could reach the recursive delete.",
+    "same_class_scan": [
+      "git grep -lE for registerTempRoot, cleanupTempRoot, registerTestTemp, cleanupTestTemp, buildWalkCatalog, buildWorld, seedOldUserData over tests scripts electron src evals: 186 files",
+      "grep for buildWalkCatalog callers: none uses the returned world or passes projects",
+      "grep for settingsDir equal to a temp root: _mcpJourney.mjs and integration-session-terminal.e2e.mjs"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "scripts/_test-temp.mjs",
+    "invariant": "No automatic test cleanup can recursively remove a system temp directory, home, the repository, the current directory or an ancestor of them.",
+    "failure_mode": "Registration or removal of such a path throws test_temp_root_refused and deletes nothing; a world root is never inferred.",
+    "exception_policy": "none",
+    "strategy": "Delete the derived-root expression and the second rm, route every removal through one owner with one judgment.",
+    "artifacts": [
+      "scripts/_test-temp.mjs",
+      "tests/world/index.ts"
+    ]
+  },
+  "regression_tests": [
+    "scripts/_test-temp-owned-only.node-test.mjs"
+  ],
+  "class_regression_tests": [
+    "scripts/_test-temp-owned-only.node-test.mjs"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "tests/world/index.ts"
+    ],
+    "rationale": "The path.dirname(settingsDir) root and World.cleanup's own fs.rmSync are deleted."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "Only Node built-ins control the invariant; no dependency added.",
+    "exit_criteria": []
+  },
+  "migration": "No migration. Callers that give only a settings directory keep their files where they asked; the world root is now a fresh temp directory. Dangerous roots that used to be deleted now throw.",
+  "residual_risks": [
+    "An explicitly passed rootDir or tempRoot that is some other ordinary directory is still removed on cleanup.",
+    "fs.rmSync written inside individual walk scripts does not go through this owner.",
+    "Verified on macOS only; the Windows path relies on stat dev/ino and was not run locally."
+  ]
+}
