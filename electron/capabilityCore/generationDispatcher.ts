@@ -409,11 +409,26 @@ async function dispatchSemanticStub(
       try { run = ctx.productionRuns.readProjection?.(leased.lease.projectId, operationId) }
       catch { return result }
       if (run && run.runId === operationId && run.projectId === leased.lease.projectId) {
-        const terminal = ['completed', 'needs_attention', 'cancelled'].includes(run.status)
+        const bp = run.batchProgress
+        const terminal = bp
+          ? ['completed', 'needs_attention', 'partial'].includes(bp.state)
+          : ['completed', 'needs_attention', 'cancelled'].includes(run.status)
         return {
           ...value, projectId: run.projectId, operationId, openInNomi: run.openInNomi,
-          ...(terminal ? { executionState: run.status === 'completed' ? 'succeeded' : run.status,
-            budget: run.budget, artifacts: run.artifacts, nextAction: run.status === 'completed' ? 'view_output' : 'review_in_nomi' } : {}),
+          ...(bp ? {
+            batchProgress: bp,
+            budget: run.budget,
+            artifacts: run.artifacts,
+            ...(bp.readyNodeIds.length > 0 ? { readyNodeIds: bp.readyNodeIds } : {}),
+            ...(bp.state === 'completed' || bp.state === 'running' || bp.state === 'needs_attention' || bp.state === 'partial'
+              ? { executionState: bp.executionState, nextAction: bp.nextAction }
+              : {}),
+          } : terminal ? {
+            executionState: run.status === 'completed' ? 'succeeded' : run.status,
+            budget: run.budget,
+            artifacts: run.artifacts,
+            nextAction: run.status === 'completed' ? 'view_output' : 'review_in_nomi',
+          } : {}),
         }
       }
     }

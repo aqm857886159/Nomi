@@ -4,6 +4,7 @@ import { sanitizeCapabilityErrorText } from '../shared/agentCapabilities/capabil
 import { isSecretFieldName, redactKernel } from '../shared/redaction/redactKernel'
 import { stripInternalEnrichFields } from './mcpResultEnrich'
 import { safeNomiDeepLink } from './mcpToolResultsArtifact'
+import { formatBatchProgressLines, readBatchProgress } from './mcpToolResultsRunHints'
 import type { ResultLocale, ToolOutcome } from './mcpToolResults'
 
 type Row = Record<string, unknown>
@@ -157,16 +158,20 @@ export function operationOutcome(tool: string, args: Row, result: Row, locale: R
   const status = preview ? desktopT('operation.preview', {}, locale)
     : awaitingUser ? desktopT('operation.awaitingConfirmation', {}, locale)
     : view.status || (draft ? desktopT('operation.draft', {}, locale) : desktopT('operation.unknownStatus', {}, locale))
-  const next = view.status === 'succeeded' ? 'view_output'
+  const batchProgress = readBatchProgress(data.batchProgress)
+  const activeBatch = batchProgress && batchProgress.state !== 'awaiting_user' && batchProgress.state !== 'not_started' ? batchProgress : undefined
+  const batchLines = activeBatch ? formatBatchProgressLines(activeBatch, locale) : undefined
+  const next = activeBatch?.nextAction || (view.status === 'succeeded' ? 'view_output'
     : ['failed', 'cancelled', 'needs_attention'].includes(view.status) ? 'review_in_nomi'
-    : str(rec(data.started).nextAction ?? data.nextAction) || (draft ? 'preview' : preview ? 'request_gate' : args.phase === 'decide' ? 'execute' : 'observe')
+    : str(rec(data.started).nextAction ?? data.nextAction) || (draft ? 'preview' : preview ? 'request_gate' : args.phase === 'decide' ? 'execute' : 'observe'))
   const outputUrl = view.media[0]?.url
   const recommendation = rec(data.recommendation)
   const suggestion = [str(recommendation.label), str(recommendation.modeLabel), ...(Array.isArray(recommendation.reasons) ? recommendation.reasons : [])].filter(Boolean).join(' · ')
   const text = [
-    [status, view.operationId].filter(Boolean).join(' · '), view.chips.join(' · '),
+    [batchLines ? batchLines.label : status, view.operationId].filter(Boolean).join(' · '),
+    batchLines ? batchLines.details.join(' · ') : view.chips.join(' · '),
     suggestion && desktopT('operation.recommended', {}, locale) + suggestion,
-    view.message, outputUrl, view.openInNomi, desktopT('operation.next', {}, locale) + next,
+    view.message, outputUrl, view.openInNomi, ...(batchLines ? batchLines.nextLines : []), desktopT('operation.next', {}, locale) + next,
   ].filter(Boolean).join('\n')
   return { text, outcome: { ...data, ...view, kind: 'generation', outputUrl, nextActions: [next] } }
 }
