@@ -57,6 +57,8 @@ const NOMI_TIPTAP_EDITOR_OPTIONS = {
  * 所以造不出一个拿着旧副本的编辑器：藏起期间 owner 变了，实例出生时读到的也是变了以后的。
  */
 export type NomiEditorOwner<V> = {
+  /** 这是谁的字（文稿号、节点号、镜头号、项目加对话）。换了就换一个编辑器实例：撤销只退得到这一份自己的字。 */
+  id: string
   /** owner 的值变了就通知（zustand store 的 `subscribe` 直接能用）。 */
   subscribe: (onStoreChange: () => void) => () => void
   /** owner 此刻的值。值没变时必须返回同一个引用（useSyncExternalStore 的要求）。 */
@@ -65,8 +67,8 @@ export type NomiEditorOwner<V> = {
   write: (next: V, previous: () => V) => void
 }
 
-/** owner 的读口（subscribe / getSnapshot）：宿主一层层往下交，到编辑器那一层再配上写口。 */
-export type NomiEditorSource<V> = Pick<NomiEditorOwner<V>, 'subscribe' | 'getSnapshot'>
+/** owner 的读口（谁的字、subscribe / getSnapshot）：宿主一层层往下交，到编辑器那一层再配上写口。 */
+export type NomiEditorSource<V> = Omit<NomiEditorOwner<V>, 'write'>
 
 /** 值与 TipTap 文档的互转。归编辑器种类（提示词框 / 文稿），不归 owner。 */
 export type NomiEditorCodec<V> = {
@@ -115,14 +117,19 @@ function docsAreEqual(editor: Editor, content: JSONContent): boolean {
  *     造文档之前（`beforeCreate`，@tiptap/core Editor 构造顺序）调 owner 的 getSnapshot()，把 content 设成它。
  *     读的是 owner 此刻的值，不是上一次渲染拿到的值（藏起期间 effect 断开、渲染可能被 memo 挡住，渲染值会旧）。
  *     这是初始文档，不是一次编辑：不进撤销历史、不发 update（不回写），也不会空一帧。受控同步账从这一版重开。
+ *   · 一个实例只属于一份字：owner 的 id 变了（换篇、换对话）就换一个实例，撤销历史跟着旧的那个走，退不到别人的字里；
+ *     旧实例拆掉之前来的字，仍写给它自己那一份。
  *   · 回写：只有改了文档、且值真的变了的编辑才写给 owner（账见 controlledEditorSync.ts）。
  *   · 外部写入：owner 的值真来自外部才写进编辑器（不发 update）；自己发出去的回声、和当前文档等价的写法都不写。
  */
 export function useNomiTiptapEditor<V>(options: NomiTiptapEditorOptions<V>, deps?: React.DependencyList): Editor {
   const { owner, codec, extensions, editorProps, editable, onSelectionUpdate, keepSelectionOnExternalWrite = false } = options
   // 渲染时就更新：TipTap 在渲染里（首次）或 effect 里（重建）造实例，用的必须是最近一次交进来的 owner 与编解码。
+  const nextOwnerRef = React.useRef(owner)
+  nextOwnerRef.current = owner
+  // 现在这个实例的 owner：同一份字才跟着更新；换成别的一份，要等新实例出生才换过去。
   const ownerRef = React.useRef(owner)
-  ownerRef.current = owner
+  if (ownerRef.current.id === owner.id) ownerRef.current = owner
   const codecRef = React.useRef(codec)
   codecRef.current = codec
   // 跟 owner：值变了就重渲染，下面的外部写入 effect 才会跑。
@@ -141,6 +148,7 @@ export function useNomiTiptapEditor<V>(options: NomiTiptapEditorOptions<V>, deps
       ...(editable === undefined ? {} : { editable }),
       ...(onSelectionUpdate === undefined ? {} : { onSelectionUpdate }),
       onBeforeCreate: ({ editor: created }) => {
+        ownerRef.current = nextOwnerRef.current
         const truth = ownerRef.current.getSnapshot()
         created.setOptions({ content: codecRef.current.toDoc(truth, created.schema) })
         sync.reset(codecRef.current.keyOf(truth))
@@ -153,7 +161,7 @@ export function useNomiTiptapEditor<V>(options: NomiTiptapEditorOptions<V>, deps
       },
       ...NOMI_TIPTAP_EDITOR_OPTIONS,
     } satisfies UseEditorOptions,
-    deps,
+    [owner.id, ...(deps ?? [])],
   )
 
   const valueKey = codec.keyOf(value)

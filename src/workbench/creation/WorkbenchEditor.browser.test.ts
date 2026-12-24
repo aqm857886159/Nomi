@@ -1,0 +1,240 @@
+import { chromium, type Browser, type Page } from 'playwright'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { bundleProduct, openProductPage } from '../../design/productPage.testkit'
+
+/**
+ * 写作页里两篇文稿来回切：创作者写的字只会留在他写的那一篇（2026-12-24，正式版 v0.25.1 上坐实）。
+ * 真 store + 真 WorkbenchEditor + 真键盘。判据只看 store 里两篇各自的正文（存盘存的就是它）和创作者下一次按键落在哪。
+ * 唯一的假东西是改写模型的回复：不联网，固定回一句。
+ */
+const HARNESS = `
+import React from 'react'
+import { createRoot } from 'react-dom/client'
+import { Notifications } from '@mantine/notifications'
+import { NomiPreviewHost } from './src/design/previewHost'
+import WorkbenchEditor from './src/workbench/creation/WorkbenchEditor'
+import { useWorkbenchStore } from './src/workbench/workbenchStore'
+import { getDocumentSessionPort } from './src/workbench/project/documentSessionPort'
+import { workbenchStoreLifetime } from './src/workbench/workbenchStoreLifetime'
+import { docToPlainText } from './electron/shared/canvas/textNodeBody'
+
+window.pageErrors = []
+window.addEventListener('error', (event) => window.pageErrors.push(String(event.message)))
+window.addEventListener('unhandledrejection', (event) => window.pageErrors.push(String(event.reason)))
+
+const store = useWorkbenchStore.getState
+const doc = (lines) => ({ type: 'doc', content: lines.map((text) => ({ type: 'paragraph', content: [{ type: 'text', text }] })) })
+const base = store().workbenchDocuments[0]
+useWorkbenchStore.setState({
+  workbenchDocuments: [
+    { ...base, id: 'A', title: 'A', contentJson: doc(['A one.', 'A two.']), updatedAt: 1 },
+    { ...base, id: 'B', title: 'B', contentJson: doc(['B one.', 'B two.']), updatedAt: 1 },
+  ],
+  activeDocumentId: 'A',
+})
+/** 从这个项目直接换到它的复制品：文稿号一样，字不一样。先清空旧项目，读完盘再装进新的（NomiStudioApp 的次序）。 */
+window.openCopiedProject = async () => {
+  workbenchStoreLifetime.releaseProject()
+  await new Promise((done) => setTimeout(done, 20))
+  useWorkbenchStore.setState({ workbenchDocuments: [{ ...base, id: 'A', title: 'A', contentJson: doc(['Copy one.', 'Copy two.']), updatedAt: 1 }], activeDocumentId: 'A' })
+}
+window.bodies = () => Object.fromEntries(store().workbenchDocuments.map((item) => [item.id, docToPlainText(item.contentJson)]))
+window.stamps = () => Object.fromEntries(store().workbenchDocuments.map((item) => [item.id, item.updatedAt]))
+window.open = (id) => store().setActiveDocumentId(id)
+window.remove = (id) => store().deleteWorkbenchDocument(id)
+window.addDocument = () => store().addWorkbenchDocument()
+/** 编辑器以外的一方（Agent、外部工具）把整篇换成这几行。 */
+window.writeFromOutside = (id, lines) => {
+  const current = store().workbenchDocuments.find((item) => item.id === id)
+  store().setWorkbenchDocument({ ...current, contentJson: doc(lines), updatedAt: current.updatedAt + 1 })
+}
+/** 助手和外部工具问「光标在哪」拿到的那一份：没点过的稿子答整篇。 */
+window.position = () => getDocumentSessionPort().readState().anchor.kind
+window.liveEditor = () => document.querySelector('.ProseMirror').editor
+createRoot(document.getElementById('root')).render(
+  <NomiPreviewHost locale="zh-CN"><div style={{ width: 800, height: 500 }}><WorkbenchEditor /></div><Notifications /></NomiPreviewHost>,
+)
+`
+
+/** 改写只有模型的回复是假的：选字、开条、出结果、接受 / 放弃都走产品代码。 */
+const FAKE_REWRITE_MODEL = {
+  name: 'fake-rewrite-model',
+  setup(build: { onLoad: (options: { filter: RegExp }, load: () => { contents: string; loader: string }) => void }) {
+    build.onLoad({ filter: /aiRewrite\/rewriteModel\.ts$/ }, () => ({
+      contents: `export async function runRewriteModel() { return { ok: true, text: 'Rewritten.' } }`, loader: 'ts',
+    }))
+  },
+}
+
+const EDITOR = '.workbench-editor .ProseMirror'
+const UNDO = 'ControlOrMeta+z'
+const A = 'A one.\nA two.'
+const B = 'B one.\nB two.'
+const NOTICE = '.mantine-Notification-root'
+
+let browser: Browser
+let script: string
+let page: Page
+
+const call = <T>(code: string): Promise<T> => page.evaluate(code) as Promise<T>
+const bodies = (): Promise<Record<string, string>> => call('window.bodies()')
+const open = async (id: string): Promise<void> => {
+  await call(`window.open(${JSON.stringify(id)})`)
+  await page.locator(EDITOR).filter({ hasText: `${id} two.` }).waitFor()
+}
+const press = async (key: string, times = 1): Promise<void> => { for (let index = 0; index < times; index += 1) await page.keyboard.press(key) }
+/** 点到最后一段末尾，像创作者那样接着写。 */
+const typeAtEnd = async (text: string): Promise<void> => {
+  await page.locator(`${EDITOR} p`).last().click()
+  await press('End')
+  await page.keyboard.type(text)
+}
+/** 选中第一句，开 AI 编辑，等结果出来；焦点此时在改写条的输入框里。 */
+const rewriteFirstLine = async (): Promise<void> => {
+  await page.locator(`${EDITOR} p`).first().click({ position: { x: 1, y: 8 } })
+  await press('Shift+ArrowRight', 'A one.'.length)
+  await page.locator('.workbench-selection-popover__tool--ai').click()
+  const input = page.locator('.workbench-ai-rewrite-bar input')
+  await input.fill('shorter')
+  await input.press('Enter')
+  await page.locator('[data-rewrite-status="result"]').waitFor()
+}
+
+beforeAll(async () => {
+  script = await bundleProduct(HARNESS, { plugins: [FAKE_REWRITE_MODEL] })
+  browser = await chromium.launch()
+}, 120_000)
+afterAll(async () => { await browser?.close() })
+beforeEach(async () => {
+  page = await browser.newPage({ viewport: { width: 900, height: 600 } })
+  page.setDefaultTimeout(5000)
+  await openProductPage(page, { scripts: [script] })
+  await page.locator(EDITOR).waitFor()
+}, 30_000)
+afterEach(async () => {
+  try { expect(await call('window.pageErrors')).toEqual([]) } finally { await page.close() }
+})
+
+describe('写作页：两篇文稿各是各的', () => {
+  it('甲乙互切，不管撤销多少次，两篇都还是自己的字', async () => {
+    await typeAtEnd('!')
+    await open('B')
+    expect(await call('window.liveEditor().can().undo()')).toBe(false)
+    await page.locator(EDITOR).click()
+    await press(UNDO, 6)
+    expect(await bodies()).toEqual({ A: `${A}!`, B })
+    await typeAtEnd('?')
+    await press(UNDO, 6)
+    expect(await bodies()).toEqual({ A: `${A}!`, B })
+    await open('A')
+    await page.locator(EDITOR).click()
+    await press(UNDO, 6)
+    expect(await bodies()).toEqual({ A: `${A}!`, B })
+  })
+
+  it('在甲篇打一个字，切去乙篇再切回来，一路撤销，甲篇不会变成乙篇', async () => {
+    await typeAtEnd('好')
+    await open('B')
+    await open('A')
+    await page.locator(EDITOR).click()
+    for (let step = 0; step < 4; step += 1) {
+      await press(UNDO)
+      expect(await bodies()).toEqual({ A: `${A}好`, B })
+    }
+  })
+
+  it('新建一篇以后撤销，新的那篇还是空的', async () => {
+    await call('window.addDocument()')
+    await expect.poll(() => page.locator(EDITOR).textContent()).toBe('')
+    await page.locator(EDITOR).click()
+    await press(UNDO, 3)
+    const { A: first, B: second, ...added } = await bodies()
+    expect({ first, second, added: Object.values(added) }).toEqual({ first: A, second: B, added: [''] })
+  })
+
+  it('同一篇里从别处写进来的一段，撤销照样退得掉', async () => {
+    await page.locator(EDITOR).click()
+    await call(`window.writeFromOutside('A', ['A one.', 'A two.', 'From the Agent.'])`)
+    await page.locator(EDITOR).filter({ hasText: 'From the Agent.' }).waitFor()
+    await press(UNDO)
+    expect(await bodies()).toEqual({ A, B })
+  })
+
+  it('切走前最后一个字留在原来那篇；换到一半旧编辑器又来的字也写给它自己', async () => {
+    await typeAtEnd('!')
+    await call(`window.open('B')`)
+    await page.locator(EDITOR).filter({ hasText: 'B two.' }).waitFor()
+    expect(await bodies()).toEqual({ A: `${A}!`, B })
+    await call(`(() => { const editor = window.liveEditor(); window.open('A'); editor.commands.insertContentAt(editor.state.doc.content.size - 1, '?') })()`)
+    await page.locator(EDITOR).filter({ hasText: 'A two.!' }).waitFor()
+    expect(await bodies()).toEqual({ A: `${A}!`, B: `${B}?` })
+  })
+
+  it('删掉正开着的那篇，它不会被写回来', async () => {
+    await typeAtEnd('!')
+    await call(`(() => { const editor = window.liveEditor(); window.remove('A'); editor.commands.insertContent('?') })()`)
+    await page.locator(EDITOR).filter({ hasText: 'B two.' }).waitFor()
+    expect(await bodies()).toEqual({ B })
+  })
+
+  it('输入法正组着字被切走：已经组出来的字留在原来那篇，新的那篇点一下就能接着写', async () => {
+    const cdp = await page.context().newCDPSession(page)
+    await typeAtEnd('')
+    await cdp.send('Input.imeSetComposition', { text: '你', selectionStart: 1, selectionEnd: 1 })
+    await open('B')
+    expect(await bodies()).toEqual({ A: `${A}你`, B })
+    await typeAtEnd('?')
+    expect(await bodies()).toEqual({ A: `${A}你`, B: `${B}?` })
+  })
+
+  it('光标只算在点过的那一篇：切过去还没点，助手问到的是整篇，不是上一篇的位置', async () => {
+    await typeAtEnd('!')
+    expect(await call('window.position()')).not.toBe('whole-document')
+    await open('B')
+    expect(await call('window.position()')).toBe('whole-document')
+    await page.locator(EDITOR).click()
+    expect(await call('window.position()')).not.toBe('whole-document')
+    await open('A')
+    expect(await call('window.position()')).toBe('whole-document')
+  })
+
+  it('换到复制出来的项目，文稿号一样，撤销也退不出上一个项目的字', async () => {
+    await typeAtEnd('!')
+    await call('window.openCopiedProject()')
+    await page.locator(EDITOR).filter({ hasText: 'Copy two.' }).click()
+    await press(UNDO, 4)
+    expect(await bodies()).toEqual({ A: 'Copy one.\nCopy two.' })
+  })
+
+  it('只是来回切，两篇都不算改过', async () => {
+    const before = await call('window.stamps()')
+    await open('B')
+    await open('A')
+    expect(await call('window.stamps()')).toEqual(before)
+  })
+})
+
+describe('写作页：改写完以后，键盘还在正文里', () => {
+  it('回车接受后不点正文，撤销一次回到原稿', async () => {
+    await rewriteFirstLine()
+    await press('Enter')
+    expect((await bodies()).A).toBe('Rewritten.\nA two.')
+    await press(UNDO)
+    expect((await bodies()).A).toBe(A)
+  })
+
+  it('Esc 放弃后直接打字，字进正文', async () => {
+    await rewriteFirstLine()
+    await press('Escape')
+    await page.keyboard.type('typed')
+    expect((await bodies()).A).toContain('typed')
+  })
+
+  it('结果还没接受就切篇：两篇都没被写，照旧告诉创作者这次没写入', async () => {
+    await rewriteFirstLine()
+    await open('B')
+    await page.locator(NOTICE).waitFor()
+    expect(await page.locator('.workbench-ai-rewrite-bar').count()).toBe(0)
+    expect(await bodies()).toEqual({ A, B })
+  })
+})

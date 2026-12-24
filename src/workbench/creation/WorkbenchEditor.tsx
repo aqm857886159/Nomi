@@ -16,7 +16,7 @@ import { useWorkbenchStore } from '../workbenchStore'
 import { normalizeWorkbenchContentJson } from '../../../electron/shared/document/documentContent'
 import type { WorkbenchDocument } from '../workbenchTypes'
 import { useTransientScrollingClass } from './useTransientScrollingClass'
-import { useNomiRichTextEditor, RICH_TEXT_FEATURE_EXTENSIONS, type NomiEditorOwner } from '../common/useNomiRichTextEditor'
+import { useNomiRichTextEditor, RICH_TEXT_FEATURE_EXTENSIONS, isEditorReady, type NomiEditorOwner } from '../common/useNomiRichTextEditor'
 import { useRichTextActions, type RichTextAction } from '../common/richTextActions'
 import { RichTextActionButton } from '../common/RichTextActionButton'
 import { SurfacePortWireError } from '../../../electron/shared/surfacePortBinding'
@@ -34,7 +34,6 @@ import { sameDocumentContent } from './sameDocumentContent'
 // 5 簇封顶（§1.5 硬规则），每个簇都是往已有语义里补成员，不新增平铺簇。
 // 窄时（2026-11-07 窄窗拍板 WindowNarrow / creation.toolbar-overflow）：格式簇放不下的按钮从右往左收进「⋯」，
 // 只按「量出来放不下」收，不按窗口宽写断点；撤销 / 重做不在可收的那一排里，永远钉在右端。
-const NOT_READ = Symbol('not-read')
 const EMPTY_DOCUMENT: JSONContent = { type: 'doc', content: [] }
 
 const TOOLBAR_LEFT_GROUPS: readonly (readonly string[])[] = [
@@ -111,9 +110,35 @@ function WorkbenchEditorToolbar({ editor, storyboardPlannerLauncher }: {
 
 type DocumentsState = Pick<ReturnType<typeof useWorkbenchStore.getState>, 'workbenchDocuments' | 'activeDocumentId'>
 
-/** 当前激活文档（多文档：编辑器内容跟随 activeDocumentId）。渲染和编辑器 owner 读的是同一个选择。 */
+/** 当前激活文档（多文档：编辑器跟随 activeDocumentId，换篇就换一个实例）。 */
 function activeDocumentOf(state: DocumentsState): WorkbenchDocument {
   return state.workbenchDocuments.find((d) => d.id === state.activeDocumentId) ?? state.workbenchDocuments[0]
+}
+
+const documentOf = (id: string): WorkbenchDocument | undefined =>
+  useWorkbenchStore.getState().workbenchDocuments.find((item) => item.id === id)
+
+/** 一篇文稿正文的 owner：按文稿号读、按文稿号写，不管此刻激活的是哪篇。这篇已经删掉就不写，删了的不会被写回来。 */
+function documentBodyOwner(id: string): NomiEditorOwner<JSONContent> {
+  // 按原始 contentJson 的引用记住规整结果，同一份正文每次读到同一个对象。
+  let last: { raw: unknown; content: JSONContent } | null = null
+  return {
+    id,
+    subscribe: useWorkbenchStore.subscribe,
+    getSnapshot: () => {
+      const raw = documentOf(id)?.contentJson
+      if (!last || last.raw !== raw) last = { raw, content: raw ? normalizeWorkbenchContentJson(raw) as JSONContent : EMPTY_DOCUMENT }
+      return last.content
+    },
+    write: (contentJson) => {
+      const current = documentOf(id)
+      // Tiptap can emit an initialization update even when its JSON is
+      // unchanged. Opening a draft must not mutate its source revision or mark
+      // every attached storyboard as needing synchronization.
+      if (!current || sameDocumentContent(normalizeWorkbenchContentJson(current.contentJson), contentJson)) return
+      useWorkbenchStore.getState().setWorkbenchDocument({ ...current, contentJson, updatedAt: Date.now() })
+    },
+  }
 }
 
 /**
@@ -142,29 +167,10 @@ function isScrollbarHit(host: HTMLDivElement, clientX: number, clientY: number):
 
 export default function WorkbenchEditor(): JSX.Element {
   const { t } = useTranslation()
-  const setWorkbenchDocument = useWorkbenchStore((state) => state.setWorkbenchDocument)
   const storyboardPlannerLauncher = useWorkbenchStore((state) => state.storyboardPlannerLauncher)
   const [selectionState, setSelectionState] = React.useState({ text: '', version: 0 })
   const scrollRef = useTransientScrollingClass<HTMLDivElement>('workbench-scrollbar-visible')
-  const workbenchDocument = useWorkbenchStore(activeDocumentOf)
-  const workbenchDocumentRef = React.useRef(workbenchDocument)
-
-  React.useEffect(() => {
-    workbenchDocumentRef.current = workbenchDocument
-  }, [workbenchDocument])
-
-  const handleChange = React.useCallback(
-    (contentJson: JSONContent) => {
-      const currentDocument = workbenchDocumentRef.current
-      const currentContent = normalizeWorkbenchContentJson(currentDocument.contentJson)
-      // Tiptap can emit an initialization update even when its JSON is
-      // unchanged. Opening a draft must not mutate its source revision or mark
-      // every attached storyboard as needing synchronization.
-      if (sameDocumentContent(currentContent, contentJson)) return
-      setWorkbenchDocument({ ...currentDocument, contentJson, updatedAt: Date.now() })
-    },
-    [setWorkbenchDocument],
-  )
+  const documentId = useWorkbenchStore((state) => activeDocumentOf(state).id)
 
   const handleSelectionChange = React.useCallback(
     (text: string) => {
@@ -180,24 +186,7 @@ export default function WorkbenchEditor(): JSX.Element {
     setSelectionState((current) => ({ text: '', version: current.version + 1 }))
   }, [])
 
-  // 编辑器的 owner：store 里此刻激活的那篇文稿正文（不是这次渲染拿到的副本）。
-  // getSnapshot 按原始 contentJson 的引用记住规整结果，同一份正文每次读到同一个对象。
-  const editorOwner = React.useMemo<NomiEditorOwner<JSONContent>>(() => {
-    let lastRaw: unknown = NOT_READ
-    let lastContent = EMPTY_DOCUMENT
-    return {
-      subscribe: useWorkbenchStore.subscribe,
-      getSnapshot: () => {
-        const raw = activeDocumentOf(useWorkbenchStore.getState())?.contentJson
-        if (raw !== lastRaw) {
-          lastRaw = raw
-          lastContent = normalizeWorkbenchContentJson(raw) as JSONContent
-        }
-        return lastContent
-      },
-      write: (next) => handleChange(next),
-    }
-  }, [handleChange])
+  const editorOwner = React.useMemo(() => documentBodyOwner(documentId), [documentId])
 
   const { editor, tools } = useNomiRichTextEditor({
     owner: editorOwner,
@@ -279,25 +268,26 @@ export default function WorkbenchEditor(): JSX.Element {
     [editor, focusEditorFromGutter],
   )
 
-  const rewrite = useAiRewrite(editor, workbenchDocument.id, { onDiscarded: () => toast(t('creationAi.rewrite.documentSwitched'), 'info') })
+  const rewrite = useAiRewrite(editor, documentId, { onDiscarded: () => toast(t('creationAi.rewrite.documentSwitched'), 'info') })
 
   // 编辑器挂载时用**增强版**覆盖项目会话层的文稿端口（多了光标/选区锚与选区读），卸载时退回基线。
   // 基线本身随项目在（documentSessionPort），这里不是「有没有文稿能力」的开关。
   React.useEffect(() => {
-    if (!editor) return
+    if (!isEditorReady(editor)) return
     const documentReader = (): DocumentTextReader => ({
       contentSize: editor.state.doc.content.size,
       textBetween: (from, to, blockSeparator) => editor.state.doc.textBetween(from, to, blockSeparator),
     })
-    // 写完立刻读 state 要拿到 store 里刚落的那一份（onUpdate 同步写 store，ref 要等下一次渲染）。
+    // 写完立刻读 state 要拿到 store 里刚落的那一份（onUpdate 同步写 store）。
     const liveDocument = () => {
-      const state = useWorkbenchStore.getState()
-      return state.workbenchDocuments.find((item) => item.id === workbenchDocumentRef.current.id) ?? workbenchDocumentRef.current
+      const current = documentOf(documentId)
+      if (!current) throw new SurfacePortWireError('surface_port_stale')
+      return current
     }
-    // 编辑器生来就带一个位置，那不是创作者的光标：在这一篇里得到过焦点才算，换了一篇重新算。
-    let cursorIn: string | null = null
+    // 编辑器生来就带一个位置，那不是创作者的光标：得到过焦点才算。换一篇就是换一个编辑器，自然重新算。
+    let cursorPlaced = false
     const trackCursor = ({ transaction }: { transaction: Transaction }) => {
-      if (transaction.getMeta('focus') || transaction.getMeta('preventUpdate')) cursorIn = editor.isFocused ? workbenchDocumentRef.current.id : null
+      if (transaction.getMeta('focus') || transaction.getMeta('preventUpdate')) cursorPlaced = editor.isFocused
     }
     editor.on('transaction', trackCursor)
     const enhanced: DocumentSessionPort = {
@@ -305,9 +295,9 @@ export default function WorkbenchEditor(): JSX.Element {
       readSelectionText: tools.readSelectionText,
       // revision / contentHash 与基线同源（store 里的文档），只有锚是编辑器独有的。
       readState: () => documentSessionState(liveDocument(),
-        cursorIn === workbenchDocumentRef.current.id ? captureDocumentAnchor(documentReader(), editor.state.selection) : undefined),
+        cursorPlaced ? captureDocumentAnchor(documentReader(), editor.state.selection) : undefined),
       applyDocumentWrite: (input) => {
-        if (input.target.kind !== 'document' || input.target.documentId !== workbenchDocumentRef.current.id) {
+        if (input.target.kind !== 'document' || input.target.documentId !== documentId) {
           throw new SurfacePortWireError('surface_port_stale')
         }
         assertDocumentWritePreconditions(input.preconditions.document, enhanced.readState())
@@ -325,7 +315,7 @@ export default function WorkbenchEditor(): JSX.Element {
     }
     const restore = overrideDocumentSessionPort(enhanced)
     return () => { editor.off('transaction', trackCursor); restore() }
-  }, [editor, tools])
+  }, [documentId, editor, tools])
 
   return (
     <section

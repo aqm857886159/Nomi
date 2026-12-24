@@ -1,0 +1,144 @@
+import { chromium, type Browser, type Page } from 'playwright'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { bundleProduct, openProductPage } from '../../design/productPage.testkit'
+
+/**
+ * Agent 输入框：没发出去的草稿一个项目一份，换对话照旧跟着；撤销只退这条对话里打的字，不冒出别的对话已经发出去的话。
+ * 真面板 + 真 store + 真 lane 客户端 + 真键盘，只替掉它对面的主进程（按命令回一份投影）。
+ */
+const HARNESS = `
+import React from 'react'
+import { createRoot } from 'react-dom/client'
+import { flushSync } from 'react-dom'
+import { NomiPreviewHost } from './src/design/previewHost'
+import ProjectAgentResidentShell from './src/workbench/ai/ProjectAgentResidentShell'
+import { EMPTY_LANE_WORKSPACE, laneClient } from './src/workbench/ai/lane/laneClient'
+import { useWorkbenchStore } from './src/workbench/workbenchStore'
+import { workbenchStoreLifetime } from './src/workbench/workbenchStoreLifetime'
+
+window.pageErrors = []
+window.addEventListener('error', (event) => window.pageErrors.push(String(event.message)))
+window.addEventListener('unhandledrejection', (event) => window.pageErrors.push(String(event.reason)))
+window.nomiDesktop = { modelCatalog: { listModels: async () => [], listVendors: async () => [] } }
+
+const lane = (laneName, sessionId) => ({ laneName, sessionId, createdAt: 1, updatedAt: 1 })
+let publish
+let projection
+const show = (next) => { projection = next; publish(next) }
+const projectionOf = (workspaceId, lanes, active) => ({
+  ...EMPTY_LANE_WORKSPACE, workspaceId, lanes, active: { ...EMPTY_LANE_WORKSPACE.active, lane: active.laneName, sessionId: active.sessionId },
+})
+window.sent = []
+laneClient.connect({
+  onProjection: (listener) => { publish = listener; return () => undefined },
+  send: async (command) => {
+    if (command.kind === 'workspace-open') return { ok: true, workspaceId: 'workspace-' + command.binding.projectId }
+    if (command.kind === 'lane-select') show(projectionOf(projection.workspaceId, projection.lanes, projection.lanes.find((item) => item.laneName === command.laneName)))
+    if (command.kind === 'prompt') {
+      window.sent.push(command.text)
+      const part = { sequence: 0, entrySeq: window.sent.length, contentIndex: 0, kind: 'user', text: command.text }
+      show({ ...projection, active: { ...projection.active, parts: [...projection.active.parts, part] } })
+    }
+    return { ok: true }
+  },
+})
+
+const root = createRoot(document.getElementById('root'))
+const render = (panel) => flushSync(() => root.render(<NomiPreviewHost locale="zh-CN"><div style={{ width: 390, height: 620 }}>{panel}</div></NomiPreviewHost>))
+/** 和 NomiStudioApp 换项目同一个次序：先收走面板，再清旧项目的状态，接上新项目的对话，最后放出面板。 */
+window.openProject = async (projectId) => {
+  render(null)
+  workbenchStoreLifetime.releaseProject()
+  await laneClient.open({ projectId, immutableProjectUuid: projectId })
+  const lanes = [lane('one', projectId + '-one'), lane('two', projectId + '-two')]
+  show(projectionOf('workspace-' + projectId, lanes, lanes[0]))
+  render(<ProjectAgentResidentShell surface="creation" />)
+}
+window.openConversation = (laneName) => laneClient.selectLane(laneName)
+window.draft = () => useWorkbenchStore.getState().projectAgentDraft
+window.fillDraft = (text) => useWorkbenchStore.getState().setProjectAgentDraft(text)
+window.box = () => document.querySelector('[data-prompt-box] .ProseMirror').editor
+`
+
+const BOX = '[data-prompt-box] .ProseMirror'
+const UNDO = 'ControlOrMeta+z'
+
+let browser: Browser
+let script: string
+let page: Page
+
+const call = <T>(code: string): Promise<T> => page.evaluate(code) as Promise<T>
+const draft = (): Promise<string> => call('window.draft()')
+const boxText = (): Promise<string | null> => page.locator(BOX).textContent()
+const type = async (text: string): Promise<void> => { await page.locator(BOX).click(); await page.keyboard.type(text) }
+const send = async (text: string): Promise<void> => {
+  await type(text)
+  await page.keyboard.press('Enter')
+  await expect.poll(draft).toBe('')
+}
+const openConversation = async (laneName: 'one' | 'two'): Promise<void> => {
+  await call(`window.openConversation('${laneName}')`)
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
+}
+/** 一直按撤销，记下每一步框里的字。 */
+const undoSteps = async (times: number): Promise<string[]> => {
+  await page.locator(BOX).click()
+  const steps: string[] = []
+  for (let index = 0; index < times; index += 1) { await page.keyboard.press(UNDO); steps.push(await draft()) }
+  return steps
+}
+
+beforeAll(async () => {
+  script = await bundleProduct(HARNESS)
+  browser = await chromium.launch()
+}, 120_000)
+afterAll(async () => { await browser?.close() })
+beforeEach(async () => {
+  page = await browser.newPage({ viewport: { width: 600, height: 700 } })
+  page.setDefaultTimeout(5000)
+  await openProductPage(page, { scripts: [script] })
+  await call(`window.openProject('p1')`)
+  await page.locator(BOX).waitFor()
+}, 30_000)
+afterEach(async () => {
+  try { expect(await call('window.pageErrors')).toEqual([]) } finally { await page.close() }
+})
+
+describe('Agent 输入框：换对话', () => {
+  it('没发的草稿跟着走；按几次撤销，都不冒出另一条对话已经发出去的话', async () => {
+    await send('said in one')
+    await type('not sent yet')
+    await openConversation('two')
+    expect(await boxText()).toBe('not sent yet')
+    expect(new Set(await undoSteps(5))).toEqual(new Set(['not sent yet']))
+    await type('!')
+    await openConversation('one')
+    expect(await boxText()).toBe('not sent yet!')
+    expect(new Set(await undoSteps(5))).toEqual(new Set(['not sent yet!']))
+  })
+
+  it('同一条对话里，打的字和从别处填进来的一句都退得掉；说完一句、对话往下走，框不重建', async () => {
+    await call(`window.firstBox = window.box()`)
+    await send('hello')
+    expect(await call('window.sent')).toEqual(['hello'])
+    await call(`window.fillDraft('a starter line')`)
+    await expect.poll(boxText).toBe('a starter line')
+    await page.waitForTimeout(600) // 隔开撤销步：半秒内挨着打的字和上一步并成一步
+    await page.locator(BOX).click()
+    await page.keyboard.press('End')
+    await page.keyboard.type(' more')
+    expect(await undoSteps(2)).toEqual(['a starter line', ''])
+    expect(await call('window.firstBox === window.box()')).toBe(true)
+  })
+})
+
+describe('Agent 输入框：换项目', () => {
+  it('上一个项目的草稿不带过来，撤销也退不出来', async () => {
+    await send('said in p1')
+    await type('p1 draft')
+    await call(`window.openProject('p2')`)
+    await page.locator(BOX).waitFor()
+    expect(await draft()).toBe('')
+    expect(new Set(await undoSteps(3))).toEqual(new Set(['']))
+  })
+})

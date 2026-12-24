@@ -283,15 +283,15 @@ describe('where="cursor" needs a cursor the creator can see', () => {
     expect(editor.getText({ blockSeparator: "\n\n" })).toBe(`${original}\n\nnew`);
   });
 
-  it("a cursor belongs to the script it was placed in, not to the next one shown in the same editor", async () => {
-    const { editor } = await openScript();
+  it("a cursor belongs to the script it was placed in, not to the next one opened", async () => {
+    const { editor, host } = await openScript();
     clickInto(editor, 3);
     const first = useWorkbenchStore.getState().workbenchDocuments[0];
     const second = { ...first, id: "second", contentJson: script("other1\n\nother2") };
     const show = (id: string) => act(async () => { useWorkbenchStore.setState({ workbenchDocuments: [first, second], activeDocumentId: id }); });
     expect(getDocumentSessionPort().readState().anchor.kind).toBe("cursor");
     await show(second.id);
-    expect(editor.getText({ blockSeparator: "\n\n" })).toBe("other1\n\nother2");
+    expect(host.querySelector<TiptapEditorHTMLElement>(".tiptap")!.editor!.getText({ blockSeparator: "\n\n" })).toBe("other1\n\nother2");
     expect(getDocumentSessionPort().readState().anchor.kind).toBe("whole-document");
     await show(first.id);
     expect(getDocumentSessionPort().readState().anchor.kind).toBe("whole-document");

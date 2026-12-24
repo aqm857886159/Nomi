@@ -1,0 +1,194 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-24-editor-belongs-to-one-text",
+  "problem_type": "编辑器换了一份字，撤销记录和写回还跟着上一份",
+  "symptom": "写作页切到乙篇，什么都没写，按一次撤销，乙篇整篇变成甲篇并存进项目，重开回不来；甲篇打一个字、切走再切回来，撤销一次变成乙篇。助手输入框换一条对话后按撤销，会冒出另一条对话里已经发出去的话。同批一处小的：选中改写按回车接受后，Cmd+Z 没有反应，要先点回正文。三样在正式版 v0.25.1 的真窗口里都有，不是最近的改动带来的。",
+  "direct_cause": "写作页交给编辑器的 owner 读写的是「此刻激活的那一篇」，编辑器实例不换，换篇被当成一次外部写入用 setContent 塞进来，进了撤销记录；撤销退到上一篇的字，再写回现在这一篇。助手输入框同理，撤销记录跨了对话。改写接受和放弃后，只有提示词框那一支还了焦点，文稿那一支漏了。",
+  "class_root": "一个编辑器实例和它的撤销记录属于哪一份字，没有写在任何地方。入口只收「怎么读、怎么写」，宿主换了一份，它看不出来，只能当成同一份被外面改了。",
+  "context": {
+    "kind": "not-context-related",
+    "evidence": "真键盘切篇、撤销就能复现，不经过任何模型或 Agent 上下文。"
+  },
+  "affected_population": [
+    "一个项目里有两篇以上文稿、来回切着写的创作者",
+    "在多条助手对话之间切换的创作者"
+  ],
+  "scope_paths": [
+    "src/workbench/common/useNomiRichTextEditor.ts",
+    "src/workbench/creation/WorkbenchEditor.tsx",
+    "src/workbench/creation/aiRewrite/AiRewriteBar.tsx",
+    "src/workbench/ai/ProjectAgentResidentShell.tsx",
+    "src/workbench/ai/v4/AgentPanelV4Composer.tsx",
+    "src/workbench/creation/storyboard/storyboardShotTableTypes.ts",
+    "src/workbench/creation/storyboard/StoryboardShotTable.tsx",
+    "src/workbench/creation/storyboard/shotRow/PromptSkeletonSegments.tsx",
+    "src/workbench/generationCanvas/nodes/NodeGenerationComposer.tsx",
+    "src/workbench/generationCanvas/nodes/render/TextDocumentNode.tsx"
+  ],
+  "entry_points": [
+    "写作页切篇、新建一篇、删掉正开着的那篇",
+    "助手面板换对话、换项目",
+    "写作页选中改写后接受或放弃"
+  ],
+  "external_sources": [
+    {
+      "kind": "source-code",
+      "url": "https://github.com/ueberdosis/tiptap/blob/main/packages/react/src/useEditor.ts",
+      "checked_at": "2026-12-24",
+      "purpose": "useEditor 的第二个参数变了就拆掉旧实例、造一个新的；撤销记录长在实例上，换实例就换了记录"
+    }
+  ],
+  "invariants": [
+    "一个编辑器实例从出生到拆掉只读写一份字；撤销退不到别人的字里。",
+    "换了一份以后，旧实例晚到的字写回它自己那一份；那一份已经删掉就不写，删了的不会冒回来。",
+    "同一份字里外面写进来的一段照样能撤。",
+    "只是来回切、什么都不写，不算改过。",
+    "接受或放弃改写以后，键盘还在正文里。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/workbench/common/useNomiRichTextEditor.ts",
+    "tests": [
+      "src/workbench/common/useNomiTiptapEditor.browser.test.ts",
+      "src/workbench/common/useNomiTiptapEditor.types.test.ts"
+    ]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-07",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "src/workbench/ai/ProjectAgentResidentShell.tsx",
+      "symbol": "NomiEditorOwner"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/ai/v4/AgentPanelV4Composer.tsx",
+      "symbol": "NomiEditorOwner"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/assets/PromptEditor.tsx",
+      "symbol": "NomiEditorOwner"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/common/useNomiRichTextEditor.ts",
+      "symbol": "NomiEditorOwner"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/creation/storyboard/storyboardShotTableTypes.ts",
+      "symbol": "NomiEditorOwner"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/creation/WorkbenchEditor.tsx",
+      "symbol": "NomiEditorOwner"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/NodeGenerationComposer.tsx",
+      "symbol": "NomiEditorOwner"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/render/TextDocumentNode.tsx",
+      "symbol": "NomiEditorOwner"
+    }
+  ],
+  "door_reduction": {
+    "before": 8,
+    "after": 8,
+    "why_not": "每扇门是一个真的有自己那份字的地方（一篇文稿、一个节点、一镜、助手草稿），或者把读口往下交的类型。它们都从同一个入口拿编辑器，「是谁的」在那个入口里做，没有一扇绕得开。"
+  },
+  "generality_proof": "owner 的 id 是必填的，漏填编译不过；id 变了由入口换实例，宿主不用记得做任何事。以后再多一个会换人的界面，它要么填对号就自动隔开，要么编译不过。",
+  "shared_boundaries": [
+    {
+      "path": "src/workbench/common/useNomiRichTextEditor.ts",
+      "symbol": "useNomiTiptapEditor",
+      "responsibility": "交进来的 owner 必须说清这是谁的字（id 必填：文稿号、节点号、镜头号、项目加对话）；id 一变就换实例；旧实例到拆掉为止只写它自己那一份。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/creation/WorkbenchEditor.tsx",
+      "entry_point": "写作页正文，会换人（换篇）",
+      "disposition": "enforced",
+      "evidence": "按文稿号读、按文稿号写，不再读「当前激活的」。"
+    },
+    {
+      "path": "src/workbench/ai/ProjectAgentResidentShell.tsx",
+      "entry_point": "助手输入框，会换人（换对话）",
+      "disposition": "enforced",
+      "evidence": "号是项目加对话；草稿一个项目一份是有意的，内容照旧跟着走，只有撤销从头记。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/NodeGenerationComposer.tsx",
+      "entry_point": "画布节点的提示词框",
+      "disposition": "not-affected",
+      "evidence": "每个节点各有实例，真窗口里走过没有这个毛病；填节点号，行为不变。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/render/TextDocumentNode.tsx",
+      "entry_point": "画布文字节点的正文",
+      "disposition": "not-affected",
+      "evidence": "每个节点各有实例；填节点号，行为不变。"
+    },
+    {
+      "path": "src/workbench/creation/storyboard/shotRow/PromptSkeletonSegments.tsx",
+      "entry_point": "分镜表一行的提示词",
+      "disposition": "not-affected",
+      "evidence": "行按镜头号挂，换镜头就换行；填镜头号，行为不变。"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "任何一个界面只要长期挂着编辑器、又会换着显示几份字，就会再出现。写作页和助手输入框就是两处。",
+    "same_class_scan": [
+      "逐个看了用这个入口的五个宿主：会换人的是写作页和助手输入框，其余三个跟着节点或镜头挂载。",
+      "换到复制出来的项目时文稿号相同：换项目先清空旧项目，会先换成一篇新号的空稿，实例已经换过，有用例守着。"
+    ]
+  },
+  "prevention": {
+    "kind": "type-system",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "type-or-schema",
+    "enforcement_path": "src/workbench/common/useNomiRichTextEditor.ts",
+    "invariant": "没有号的 owner 编译不过；号变了实例必换。",
+    "failure_mode": "换了号不换实例、旧实例写给新的那份、外部写入一律不许撤销，各有一条用例会红。",
+    "exception_policy": "none",
+    "strategy": "把「这是谁的字」做成 owner 的必填字段，由唯一入口放进 useEditor 的依赖；写作页那份「当前激活的」读写删掉，换成按文稿号。",
+    "artifacts": [
+      "src/workbench/common/useNomiRichTextEditor.ts",
+      "src/workbench/creation/WorkbenchEditor.tsx"
+    ]
+  },
+  "regression_tests": [
+    "src/workbench/common/useNomiTiptapEditor.browser.test.ts",
+    "src/workbench/common/useNomiTiptapEditor.types.test.ts",
+    "src/workbench/creation/WorkbenchEditor.browser.test.ts",
+    "src/workbench/ai/ProjectAgentResidentShell.browser.test.ts"
+  ],
+  "class_regression_tests": [
+    "src/workbench/common/useNomiTiptapEditor.browser.test.ts",
+    "src/workbench/common/useNomiTiptapEditor.types.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "src/workbench/creation/WorkbenchEditor.tsx"
+    ],
+    "rationale": "写作页「读写当前激活的那篇」的 owner、它的渲染副本和「光标在哪一篇」的另记变量都删了，换成一篇一个 owner。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "没有新增或升级依赖，用的是 TipTap 自带的「依赖变了就重建实例」。",
+    "exit_criteria": []
+  },
+  "migration": "存盘格式没变，老项目不用迁移。以前已经被换掉的那篇，这一版不会自己变回来：项目文件夹里 .nomi/project.backup.json 可能还有它，但这份备份每 5 分钟或每 20 次存盘就换新一次，换过就没有了。",
+  "residual_risks": [
+    "切走再切回来，之前的撤销记录清空：字都在，只是退不回切走之前的那几步。",
+    "助手面板的连接断开重连时对话会短暂换号，撤销记录会清空，草稿不丢。"
+  ]
+}

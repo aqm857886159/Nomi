@@ -78,6 +78,7 @@ function TextDocumentNodeImpl({ node, onEditingChange }: Props): JSX.Element {
 
   // 正文的 owner：画布 store 里这个节点此刻的 contentJson（不是这次渲染拿到的 node 副本）。
   const bodyOwner = React.useMemo<NomiEditorOwner<JSONContent>>(() => ({
+    id: node.id,
     subscribe: useGenerationCanvasStore.subscribe,
     getSnapshot: () => (useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === node.id)?.contentJson ?? EMPTY_DOC) as JSONContent,
     write: handleChange,

@@ -1,7 +1,9 @@
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
-// 文稿编辑器「格式标记」走查（真 Electron，零额度）。两件事，各是一个用户一眼看得见的东西：
+// 文稿编辑器「格式标记」和「撤销只退自己这一篇」走查（真 Electron，零额度）。三件事，各是一个用户一眼看得见的东西：
 //   A 链接不丢：工具条点「链接」→ 落盘的文稿里要有 link mark → 重开应用，文字还是链接。
 //   B 一次撤销：工具条点「加粗」→ 只按一次「撤销」，加粗就该没了（不多出一条看不见的撤销记录）。
+//   C 两篇来回切：在甲篇写一个字 → 切到乙篇 → 一路撤销，乙篇还是乙篇；切回甲篇再一路撤销，甲篇不会变成乙篇。
+//     看画面，也看盘上（正式版 v0.25.1 会把整篇换掉并存进项目）。
 // 同一条走查还把别的行内格式逐个点一遍，落盘后逐个核对，列出「保存后丢不丢」的表。
 // 红灯语义：落盘文稿缺 mark / 撤销一次后加粗还在，都是真 bug，不是走查脾气。
 // 用法：pnpm run build && node tests/ux/document-format-persist-undo.walk.mjs
@@ -38,7 +40,10 @@ function seed(projectsDir) {
     id: projectId, name: projectName, version: 2, createdAt: 1, updatedAt: 1, savedAt: 1, revision: 1,
     lastKnownRootPath: projectRoot,
     payload: {
-      workbenchDocuments: [{ id: 'doc-1', version: 1, title: '格式稿', contentJson, updatedAt: 1 }],
+      workbenchDocuments: [
+        { id: 'doc-1', version: 1, title: '格式稿', contentJson, updatedAt: 1 },
+        { id: 'doc-2', version: 1, title: '第二稿', contentJson: { type: 'doc', content: [paragraph('第二稿的第一句'), paragraph('第二稿的第二句')] }, updatedAt: 1 },
+      ],
       activeDocumentId: 'doc-1',
       timeline: null,
       generationCanvas: { nodes: [], edges: [], selectedNodeIds: [], groups: [] },
@@ -77,6 +82,13 @@ function persistedMarks(projectRoot, text) {
   return marks
 }
 
+/** 盘上每一篇的字。 */
+function persistedTexts(projectRoot) {
+  const text = (node) => node.text ?? (node.content ?? []).map(text).join('')
+  const { payload } = JSON.parse(fs.readFileSync(path.join(projectRoot, '.nomi', 'project.json'), 'utf8'))
+  return Object.fromEntries(payload.workbenchDocuments.map((doc) => [doc.id, doc.contentJson.content.map(text).join('|')]))
+}
+
 async function pollUntil(fn, timeoutMs = 15_000) {
   const deadline = Date.now() + timeoutMs
   for (;;) {
@@ -97,6 +109,22 @@ async function openCreation(win) {
   else await card.dblclick()
   await win.getByRole('button', { name: '创作', exact: true }).click()
   await expectVisible(win.locator('.workbench-editor'), '创作页编辑器未渲染')
+}
+
+const editorText = (win) => win.locator('.workbench-editor__content p').allInnerTexts().then((lines) => lines.join('|'))
+
+/** 从文稿菜单换到另一篇，等它的字出来。 */
+async function openDocument(win, title, line) {
+  await win.locator('[data-creation-document-switcher]').first().click()
+  await win.getByRole('menuitem', { name: title }).or(win.getByRole('menuitemradio', { name: title })).first().click()
+  await expectVisible(win.locator('.workbench-editor__content p', { hasText: line }).first(), `没切到「${title}」`)
+}
+
+/** 点进正文，一路按撤销，回画面上剩下的字。 */
+async function undoAll(win) {
+  await win.locator('.workbench-editor__content p').last().click()
+  for (let index = 0; index < 5; index += 1) await win.keyboard.press('ControlOrMeta+z')
+  return editorText(win)
 }
 
 /** 三击选中整段文字，从工具栏或「更多」菜单应用格式。 */
@@ -146,10 +174,27 @@ try {
     record(`A 落盘·${item.id}`, Boolean(marks), `落盘 marks=${JSON.stringify(persistedMarks(firstRoot, item.text))}`)
   }
 
+  // C：两篇来回切。先等上面的字都存完，再写、切、撤销。
+  const secondText = '第二稿的第一句|第二稿的第二句'
+  await win.locator('.workbench-editor__content p').last().click()
+  await win.keyboard.press('End')
+  await win.keyboard.type('好')
+  const written = await editorText(win)
+  await openDocument(win, '第二稿', '第二稿的第二句')
+  const second = await undoAll(win)
+  record('C 切到第二稿一路撤销·界面', second === secondText, second)
+  await screenshotSettled(win, { path: path.join(shotsDir, '03-switched-undone.png') })
+  await openDocument(win, '格式稿', '撤销行')
+  const back = await undoAll(win)
+  record('C 切回来一路撤销·界面', back === written, back)
+  // 回项目库会先把没存的存完，这时盘上就是最后的样子。
+  await leaveProjectIfOpen(win)
+  const saved = persistedTexts(firstRoot)
+  record('C 盘上两篇各是各的', saved['doc-1'] === written && saved['doc-2'] === secondText, JSON.stringify(saved))
+
   // 重开：把落盘的项目目录拷到新 profile，起一个全新的应用实例，看文字还是不是链接。
   fs.cpSync(firstProjects, path.join(copyRoot, 'projects'), { recursive: true })
   await close()
-  const secondRoot = path.join(copyRoot, 'projects', `doc-format-${projectId}`)
   ;({ app, win, close } = await launchNomiApp({ name: 'doc-format-reopen', tempRoot: copyRoot, settleMs: 1500 }))
   await openCreation(win)
   for (const item of INLINE) {
@@ -160,7 +205,6 @@ try {
     record(`A 重开·${item.id}`, count > 0, `重开后 <${tag}> ${count} 个`)
   }
   await screenshotSettled(win, { path: path.join(shotsDir, '02-reopened.png') })
-  void secondRoot
 } catch (error) {
   await win.screenshot({ path: path.join(shotsDir, 'failure.png') }).catch(() => {})
   console.error(error)

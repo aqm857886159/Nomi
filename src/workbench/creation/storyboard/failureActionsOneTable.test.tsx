@@ -29,7 +29,7 @@ const PLAN: StoryboardPlan = { title: 'fixture', anchors: [ANCHOR], shots: [SHOT
 let raws: Record<FiveFailureCase, string>
 beforeAll(async () => { raws = await fiveFailureRaws() })
 
-const owner = <V,>(value: V): NomiEditorOwner<V> => ({ subscribe: () => () => undefined, getSnapshot: () => value, write: () => undefined })
+const owner = <V,>(value: V): NomiEditorOwner<V> => ({ id: 'fixed', subscribe: () => () => undefined, getSnapshot: () => value, write: () => undefined })
 const failedNode = (raw: string, meta: Record<string, unknown>): GenerationCanvasNode =>
   ({ id: `node-${String(meta.anchorId ?? meta.shotId)}`, kind: 'image', title: '', position: { x: 0, y: 0 }, status: 'error', error: raw, meta: { storyboardDesignId: DESIGN, ...meta } }) as GenerationCanvasNode
 

@@ -150,7 +150,7 @@ export function AiRewriteBar({ editor, rewrite, hasTextModel }: {
       event.preventDefault()
       event.stopPropagation()
       controller.discard()
-      if (prompt && !editor.isDestroyed) editor.view.focus()
+      if (!editor.isDestroyed) editor.view.focus()
       return
     }
     if (event.key !== 'Enter' || event.shiftKey) return
@@ -160,7 +160,7 @@ export function AiRewriteBar({ editor, rewrite, hasTextModel }: {
     const unchanged = session.requirement !== null && draft.trim() === session.requirement.text.trim()
     if (session.status === 'result' && unchanged) {
       controller.accept()
-      if (prompt && !editor.isDestroyed) editor.view.focus()
+      if (!editor.isDestroyed) editor.view.focus()
     } else submitDraft()
   }
 

@@ -157,7 +157,7 @@ export type AgentPanelV4ComposerProps = {
 }
 
 /** 没交草稿 owner：空框、只读（只从类型上引用入口模块，几份测试只替换了入口那一个导出）。 */
-const EMPTY_DRAFT: NomiEditorOwner<string> = { subscribe: () => () => undefined, getSnapshot: () => '', write: () => undefined }
+const EMPTY_DRAFT: NomiEditorOwner<string> = { id: 'empty', subscribe: () => () => undefined, getSnapshot: () => '', write: () => undefined }
 
 export function AgentPanelV4Composer({
   panelHeight = 620,
