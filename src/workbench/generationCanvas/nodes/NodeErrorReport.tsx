@@ -273,9 +273,9 @@ export function NodeErrorReport({
       ...(written ? [{
         id: 'written',
         node: (
-          <button type="button" data-text-see-result aria-expanded={seeingResult} onClick={(event) => { event.stopPropagation(); setSeeingResult((open) => !open) }} className="shrink-0 whitespace-nowrap text-caption text-nomi-ink-60 hover:text-nomi-ink">
+          <WorkbenchButton variant="text" size="sm" data-text-see-result aria-expanded={seeingResult} onClick={(event) => { event.stopPropagation(); setSeeingResult((open) => !open) }} className="shrink-0 font-normal">
             {t('generationCommon.textDocument.seeResult')}
-          </button>
+          </WorkbenchButton>
         ),
         menuItem: { label: t('generationCommon.textDocument.seeResult'), onSelect: () => setSeeingResult(true) },
       }] : []),

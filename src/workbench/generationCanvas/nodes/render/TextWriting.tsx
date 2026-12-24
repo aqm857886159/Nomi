@@ -8,12 +8,16 @@ import { IconCopy } from '@tabler/icons-react'
 import { EditorContent, type Editor } from '@tiptap/react'
 import { useStickToBottom } from 'use-stick-to-bottom'
 import { markdownToTiptapContent } from '../../../../../electron/shared/document/markdownToTiptap'
+import { WorkbenchButton } from '../../../../design'
 import { AnchoredPopover } from '../../../../design/AnchoredPopover'
 import { cn } from '../../../../utils/cn'
 import { useNomiRichTextEditor } from '../../../common/useNomiRichTextEditor'
 import type { TextWriting } from '../../model/generationCanvasTypes'
 import { NODE_SCROLL_REGION_CLASS_NAME } from '../nodeScrollRegionClassName'
 import { TEXT_BODY_CLASS_NAME } from './textBodyClassName'
+
+/** 和底部那行「停止」同一个样子：贴字的小按钮，移上去才有底。 */
+const QUIET_BUTTON = 'h-6 gap-1 rounded-nomi-sm px-1.5 font-normal text-nomi-ink-80 hover:bg-nomi-ink-05'
 
 /** 和正文同一个编辑器、同一套排版，只是不能写。 */
 function useReadOnlyText(text: string): Editor | null {
@@ -99,15 +103,12 @@ export function WrittenResult({ text, anchorRef, onClose }: {
           <EditorContent editor={editor} />
         </div>
         <div className="flex justify-end">
-          <button
-            type="button"
-            data-text-written-copy
-            className="inline-flex h-6 items-center gap-1 whitespace-nowrap rounded-nomi-sm px-1.5 text-caption text-nomi-ink-80 hover:bg-nomi-ink-05"
-            onClick={() => { if (editor) void copyWithFormat(editor).then(setCopied) }}
-          >
-            <IconCopy size={14} stroke={1.6} aria-hidden="true" />
-            {copied ? t('generationCommon.error.copied') : t('generationCommon.textDocument.copy')}
-          </button>
+          {editor ? (
+            <WorkbenchButton variant="text" size="sm" iconTier="corner" data-text-written-copy className={QUIET_BUTTON} onClick={() => { void copyWithFormat(editor).then(setCopied) }}>
+              <IconCopy aria-hidden="true" />
+              {copied ? t('generationCommon.error.copied') : t('generationCommon.textDocument.copy')}
+            </WorkbenchButton>
+          ) : null}
         </div>
       </div>
     </AnchoredPopover>
@@ -122,16 +123,17 @@ export function KeptWriting({ writing }: { writing: TextWriting }): JSX.Element 
   return (
     <>
       <span>{t(`generationCommon.textDocument.${writing.done ? 'edited' : 'unfinished'}${typeof writing.into === 'object' ? 'Selection' : ''}`)}</span>
-      <button
+      <WorkbenchButton
         ref={buttonRef}
-        type="button"
+        variant="text"
+        size="sm"
         data-text-see-result
         aria-expanded={open}
-        className="inline-flex h-6 items-center whitespace-nowrap rounded-nomi-sm px-1.5 text-caption text-nomi-ink-80 hover:bg-nomi-ink-05"
+        className={QUIET_BUTTON}
         onClick={(event) => { event.stopPropagation(); setOpen((value) => !value) }}
       >
         {t('generationCommon.textDocument.seeResult')}
-      </button>
+      </WorkbenchButton>
       {open ? <WrittenResult text={writing.text} anchorRef={buttonRef} onClose={() => setOpen(false)} /> : null}
     </>
   )
