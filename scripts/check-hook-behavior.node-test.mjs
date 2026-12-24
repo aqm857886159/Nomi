@@ -159,7 +159,7 @@ test('共用理解层不再消费 git 全局选项 → 两个闸门同时报漏�
   )
   assert.ok(
     problems.some((p) => p.includes('secret-guard 漏判') && p.includes('git -c')),
-    'secret-guard 应同时报 `git -c k=v commit --no-verify` 被漏判',
+    'secret-guard 应同时报 `git -c x=y add --force` 被漏判',
   )
 })
 
