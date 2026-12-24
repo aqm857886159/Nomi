@@ -43,6 +43,11 @@ function request(key: string, videoUrl: string, projectId: string): void {
   queue.push(() => {
     running += 1
     extract({ videoUrl, projectId })
+      // 名额只管主进程那边的抽条：条一到手就让给下一条，量宽高不占着它。
+      .finally(() => {
+        running -= 1
+        pump()
+      })
       .then(async (result) => {
         const strip = new Image()
         strip.src = result.url
@@ -52,11 +57,7 @@ function request(key: string, videoUrl: string, projectId: string): void {
       .catch(() => {
         cache.set(key, { status: 'failed' })
       })
-      .finally(() => {
-        running -= 1
-        notify()
-        pump()
-      })
+      .finally(notify)
   })
   pump()
 }

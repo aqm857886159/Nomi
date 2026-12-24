@@ -289,7 +289,7 @@ describe('宿主断线不发 DELETE：等确认的调用按未确认收尾', () 
   }
   const cases = [
     { label: '删除节点', name: 'nomi_canvas_maintenance', args: { leaseHandle: 'lease-1', operation: 'delete_canvas_nodes', nodeIds: ['a'], reason: 'tidy' }, before: [], waitsForPerson: false },
-    { label: '文稿改写', name: 'nomi_document_edit', args: { leaseHandle: 'lease-1', content: '新的一段。', where: 'end' }, before: [], waitsForPerson: false },
+    { label: '文稿改写', name: 'nomi_document_edit', args: { leaseHandle: 'lease-1', content: '新的一段。', where: 'end' }, before: ['document.write-target'], waitsForPerson: false },
   ] as const
 
   it.each(cases)('$label：断线后推进过 5 分钟，领域派发 0 次、没有收据，调用以「未确认」结束', async ({ name, args, before, waitsForPerson }) => {

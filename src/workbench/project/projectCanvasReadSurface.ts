@@ -28,11 +28,17 @@ export type ProjectHydrationEpoch = Readonly<{
   signal: AbortSignal
   assertCurrent(): void
   waitUntilSuspended(): Promise<void>
+  /** 打开项目的读盘：主进程先登记「正在打开它」再读。没有桌面桥（浏览器预览）时是 null。 */
+  readProject(projectId: string): Promise<Readonly<{ record: unknown }> | null>
   commitCanvasRead(projectId: string): Promise<SurfacePortBindingWire | null>
   release(): Promise<void>
+  /** 打开这一趟收尾：没走到提交就交还登记，外部的写不必等一次已经结束的打开。已提交 / 已被顶掉时什么都不做。 */
+  releaseUnlessCommitted(): Promise<void>
 }>
 
 export type ProjectHydrationGuard = Pick<ProjectHydrationEpoch, 'signal' | 'assertCurrent'>
+/** 打开一个项目需要的全部凭据：盘上的内容只能经它读。 */
+export type ProjectOpening = Pick<ProjectHydrationEpoch, 'signal' | 'assertCurrent' | 'readProject'>
 export type ProjectSurfaceExecutionGuard = Readonly<{ signal: AbortSignal; assertCurrent(): void }>
 export type ProjectExecutionContext = ProjectSurfaceExecutionGuard & Readonly<{ binding: ProjectBinding }>
 
@@ -514,6 +520,14 @@ export function createProjectCanvasReadSurfaceCoordinator(
         waitUntilSuspended: async () => {
           await awaitWhileCurrent(state, state.suspensionPromise)
         },
+        readProject: async (value) => {
+          await awaitWhileCurrent(state, state.suspensionPromise)
+          if (!state.bridge || !state.suspension) return null
+          return awaitWhileCurrent(state, state.bridge.readProjectForOpening({
+            projectId: requiredProjectId(value),
+            suspension: state.suspension,
+          }))
+        },
         commitCanvasRead: async (value) => {
           await awaitWhileCurrent(state, state.suspensionPromise)
           if (!state.bridge || !state.suspension) return null
@@ -529,6 +543,12 @@ export function createProjectCanvasReadSurfaceCoordinator(
           return reply.binding
         },
         release: () => releaseState(state),
+        releaseUnlessCommitted: async () => {
+          if (current !== state || state.binding) return
+          await releaseState(state).catch((error: unknown) => {
+            if (!(error instanceof ProjectHydrationSupersededError)) throw error // 正好又打开了下一个：登记已归它
+          })
+        },
       })
       state.epoch = epoch
       return epoch

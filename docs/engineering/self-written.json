@@ -327,6 +327,10 @@
       "reason": "项目会话租约与可信宿主判定的领域派发（从 dispatcher.ts 拆出控体积，属于 Nomi 项目领域本身）"
     },
     {
+      "path": "electron/capabilityCore/projectOutsideAccess.ts",
+      "reason": "外部读写一个项目内容的唯一入口：按「窗口开着 / 没开 / 正在打开」决定交给窗口还是写盘（项目此刻归谁是 Nomi 的领域规则；先查别人见 docs/engineering/direction-checks/2026-12-23-outside-write-single-entrance.md）"
+    },
+    {
       "path": "electron/capabilityCore/mcpCreativeGate.ts",
       "reason": "制作任务创意审批门（Anchor / Checkpoint Gate）的 Nomi 领域确认路由（从 mcpProtocol.ts 拆出控体积）"
     },
@@ -2017,6 +2021,10 @@
     {
       "path": "electron/projects/projectCanvasWrite.ts",
       "reason": "项目库：目录、最近项目与项目身份"
+    },
+    {
+      "path": "electron/projects/projectOpenRead.ts",
+      "reason": "项目库：打开项目时的那一次读盘"
     },
     {
       "path": "electron/projects/projectOpenTimeline.ts",
@@ -4714,6 +4722,10 @@
       "reason": "能力落地到画布 / 分镜的渲染层写入点"
     },
     {
+      "path": "src/workbench/capability/projectSavedForReceipt.ts",
+      "reason": "能力落地到画布 / 分镜的渲染层写入点：外部写进窗口的内容存到盘上才许回「已应用」"
+    },
+    {
       "path": "src/workbench/capability/promptExtractionSpendCard.ts",
       "reason": "能力落地到画布 / 分镜的渲染层写入点"
     },
@@ -4794,7 +4806,11 @@
       "reason": "创作：文稿与分镜的编辑与编译"
     },
     {
-      "path": "src/workbench/creation/markdownToTiptap.ts",
+      "path": "electron/shared/document/documentContent.ts",
+      "reason": "创作：文稿与分镜的编辑与编译"
+    },
+    {
+      "path": "electron/shared/document/markdownToTiptap.ts",
       "reason": "创作：文稿与分镜的编辑与编译"
     },
     {
@@ -9662,6 +9678,27 @@
       ],
       "whyNotIntegrated": "领域约束：权限回调和调试开关均使用 Electron 原生接口。Nomi 决定哪些会话仅记录权限请求、哪些浏览器配置拒绝请求，以及哪些未打包的开发或端到端测试进程可启用调试端口。",
       "revisitWhen": "当 Nomi 结束会话权限观察期或取消开发及端到端测试的远程调试入口时，复核并删除不再需要的策略分支。"
+    },
+    {
+      "id": "browser-test-product-page",
+      "capability": "浏览器单测挂产品组件：把一段入口打包成脚本，开一张和产品窗口一样的安全环境页面放进去",
+      "status": "under-review",
+      "reviewBy": "2027-01-19",
+      "paths": [
+        "src/design/productPage.testkit.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "Vitest Browser Mode（测试本身跑进浏览器页面，用 projects 给它单开一组）",
+          "source": "https://vitest.dev/guide/browser/"
+        },
+        {
+          "name": "Playwright 组件测试（mount 夹具，要自己养一张展示页和一份 story，用 Playwright Test 跑）",
+          "source": "https://playwright.dev/docs/test-components"
+        }
+      ],
+      "whyNotIntegrated": "尚未下结论。这一份是把十二份单测各抄一遍的打包和开页收成一处，没有新增能力；打包用 esbuild，开页用 Playwright 的 route 和 goto。这十二份在 Node 这边控制页面：先装模拟时钟、独立上下文给 axe、带显卡启动参数、同一份脚本开多张页面，换成 Browser Mode 要逐份改写并给 CI 单开一组。",
+      "revisitWhen": "拿 agentFaceBlink 和 dialogName 两份各改写一遍（候选 vitest-browser-mode-product-tests），都能保留现有断言就全部换过去，删掉这个助手。"
     },
     {
       "id": "acp-host-process-supervision",

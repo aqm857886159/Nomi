@@ -7,6 +7,7 @@ import { createExtendedLaneTools } from "../agentLane/laneExtendedTools";
 import { settleSurfacePortHandler, unwrapSurfacePortIpcResponse } from "../shared/surfacePortBinding";
 import { createCanvasReadSurfaceRegistry, createSurfaceOwnerAuthority } from "./canvasReadSurfaceRegistry";
 import { createPiPhase4SurfaceTransportAdapter } from "./phase4SurfaceTransportAdapters";
+import { openAndCommit } from "./canvasReadSurfaceTestSupport";
 
 async function setup() {
   const ownerAuthority = createSurfaceOwnerAuthority();
@@ -32,7 +33,7 @@ async function setup() {
     randomId: () => `id-${++sequence}`,
   });
   const suspension = registry.suspend(owner, { surfaceInstanceId: "surface-a" });
-  const binding = await registry.commitCanvasRead(owner, { projectId: "project-a", suspension });
+  const binding = await openAndCommit(registry, owner, { projectId: "project-a", suspension });
   const session = registry.openProjectSession(owner, binding.binding);
   const execute = vi.fn(async (invocation: { capability: { id: string }; input: unknown }, options: unknown) => ({
     capabilityId: invocation.capability.id,
