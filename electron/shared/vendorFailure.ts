@@ -150,21 +150,24 @@ function exhaustionPattern(english: string, chinese: string): RegExp {
 
 const ACCOUNT_EXHAUSTED = exhaustionPattern("balance|credits?|funds", "余额|积分|点数|额度");
 const QUOTA_EXHAUSTED = exhaustionPattern("quota", "配额");
-const PAYMENT_REQUIRED = /\b(?:billing|arrears|recharge|top ?up|(?:purchase|add) (?:more )?credits?)\b|欠费|请充值/i;
-const RATE_OR_TIME_WINDOW = /\b(?:hourly|daily|weekly|monthly|per (?:second|minute|hour|day|week|month)|rpm|tpm|qps|rps|tps|rate limit)\b|每(?:秒|分钟|小时|日|天|周|月)/i;
-const MODEL_SCOPE = /\b(?:per model|for (?:this |the )?model|model(?:'s| specific)? quota)\b|单模型|模型.{0,4}配额/i;
+const PAYMENT_REQUIRED = /\b(?:billing (?:hard )?limit|billing error|billing required|payment required|arrears|recharge|top ?up|(?:purchase|add) (?:more )?credits?)\b|欠费|请充值/i;
+const RATE_OR_TIME_WINDOW = /\b(?:hourly|daily|weekly|monthly|per (?:second|minute|hour|day|week|month)|rpm|tpm|qps|rps|tps|rate limit)\b|\/\s*(?:sec(?:ond)?s?|min(?:ute)?s?|hr|hours?|days?|weeks?|months?|s|m|h|d)\b|每(?:秒|分钟|小时|日|天|周|月)/i;
+const MODEL_SCOPE = /\bmodel\b|单模型|模型/i;
 
 /** 先认明确的账户耗尽或付款要求，再区分账户配额与模型、时间窗口内的限额。 */
 export function detectBalance(message: string): boolean {
   // 带引号的回显有明确终点，保留引号外的拒绝原因。无引号时，提示词字段后的内容都可能来自用户。
-  const text = message
-    .replace(/(?:\bprompt|提示词)(?:\s*[:=：])?\s*(?:"[^"]*"|'[^']*'|“[^”]*”|「[^」]*」)/gi, " ")
-    .replace(/(?:\bprompt|提示词)\s*[:=：].*/is, "")
-    .replace(/[\s_-]+/g, " ");
+  const withoutPromptEcho = message
+    .replace(/(?:\bprompt|提示词)(?:\s*[:=：])?\s*(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|“[^”]*”|「[^」]*」)/gi, " ")
+    .replace(/(?:\bprompt|提示词)\s*[:=：].*/is, "");
+  const text = withoutPromptEcho.replace(/[\s_-]+/g, " ");
 
-  if (ACCOUNT_EXHAUSTED.test(text) || PAYMENT_REQUIRED.test(text)) return true;
+  if (
+    ACCOUNT_EXHAUSTED.test(text) || PAYMENT_REQUIRED.test(text) ||
+    /\binsufficient_quota\b/i.test(withoutPromptEcho) || /\bexceeded (?:your )?current quota\b/i.test(text)
+  ) return true;
   if (RATE_OR_TIME_WINDOW.test(text) || MODEL_SCOPE.test(text)) return false;
-  return QUOTA_EXHAUSTED.test(text) || /\b(?:quota exceeded|exceeded (?:your )?current quota)\b/i.test(text);
+  return QUOTA_EXHAUSTED.test(text) || /\bquota exceeded\b/i.test(text);
 }
 
 /**
