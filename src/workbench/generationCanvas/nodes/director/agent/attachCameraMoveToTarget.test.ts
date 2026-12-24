@@ -108,4 +108,17 @@ describe('computeAttachCameraMove — 3D-BOX 整段预演走同一个挂接核',
     expect(outcome.patch.prompt).toContain('3D-BOX 预演运镜：镜头1（0.0–3.0 秒）全景，固定；镜头2（3.0–6.0 秒）特写，推近')
     expect(outcome.toast?.message).toBeTruthy()
   })
+
+  it('replaces opening-frame character layout line cleanly without overhead-label text instructions', () => {
+    const first = computeAttachCameraMove(videoNode({ prompt: '两人对话' }), 'nomi://p1.mp4', { ...preview, characterLayout: '开头画面里，从左到右：Alice（左侧）、Bob（右侧）' })
+    if (first.kind !== 'patch') throw new Error('expected patch')
+    expect(first.patch.prompt).toContain('3D-BOX 人物位置：开头画面里，从左到右：Alice（左侧）、Bob（右侧）')
+    expect(first.patch.prompt).not.toContain('头顶文字')
+    expect(first.patch.prompt?.toLowerCase()).not.toContain('labels')
+    const second = computeAttachCameraMove(videoNode({ prompt: first.patch.prompt, meta: first.patch.meta }), 'nomi://p2.mp4', { ...preview, characterLayout: '开头画面里，从左到右：Bob（左侧）、Alice（右侧）' })
+    if (second.kind !== 'patch') throw new Error('expected patch')
+    expect(second.patch.prompt?.match(/3D-BOX 人物位置：/g)).toHaveLength(1)
+    expect(second.patch.prompt).toContain('Bob（左侧）')
+    expect(second.patch.prompt).not.toContain('Alice（左侧）')
+  })
 })

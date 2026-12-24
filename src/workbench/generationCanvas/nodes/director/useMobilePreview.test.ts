@@ -18,7 +18,7 @@ describe('mobile monitor capture lifetime', () => {
     const stop = startMobilePreview(store, { current: api }, feedback)
     await vi.advanceTimersByTimeAsync(2000)
     expect(captureFrame).toHaveBeenCalledTimes(1)
-    expect(captureFrame.mock.calls[0]?.[0]).toMatchObject({ width: 480, height: 270 })
+    expect(captureFrame.mock.calls[0]?.[0]).toMatchObject({ width: 480, height: 270, burnLabels: true })
     stop()
     resolve({ blob: new Blob(['png']), dataUrl: '', width: 480, height: 270 })
     await vi.advanceTimersByTimeAsync(2000)
