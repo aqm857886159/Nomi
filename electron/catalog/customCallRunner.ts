@@ -21,7 +21,8 @@ import { connectionWireModel, WIRE_MODEL_PARAM } from "../shared/modelArchetypes
 export type CustomCallTranscriptEntry = {
   method: string;
   url: string;
-  status: "ok" | "error";
+  /** pending = 已经发出、还没等到回话（脚本没 await 就返回、或发完卡死时停在这里）。 */
+  status: "ok" | "error" | "pending";
   durationMs: number;
   requestPreview?: string;
   responsePreview?: string;
@@ -291,26 +292,16 @@ export async function runCustomCallScript(input: {
   const record = async <T>(method: string, url: string, body: unknown, run: () => Promise<T>): Promise<T> => {
     if (controller.signal.aborted) throw controller.signal.reason instanceof Error ? controller.signal.reason : new Error("aborted");
     const started = Date.now();
+    // 发出那一刻就记：记录是空的才等于「真的没发」。回话到了或失败了在原地补全。
+    const entry: CustomCallTranscriptEntry = { method: method.toUpperCase(), url: redact(url), status: "pending", durationMs: 0, requestPreview: preview(body, redact) };
+    transcript.push(entry);
     try {
       const response = await run();
-      transcript.push({
-        method: method.toUpperCase(),
-        url: redact(url),
-        status: "ok",
-        durationMs: Date.now() - started,
-        requestPreview: preview(body, redact),
-        responsePreview: preview(response, redact),
-      });
+      Object.assign(entry, { status: "ok", durationMs: Date.now() - started, responsePreview: preview(response, redact) });
       return response;
     } catch (error) {
-      transcript.push({
-        method: method.toUpperCase(),
-        url: redact(url),
-        status: "error",
-        durationMs: Date.now() - started,
-        requestPreview: preview(body, redact),
-        errorMessage: redact(error instanceof Error ? error.message : String(error)).slice(0, PREVIEW_LIMIT),
-      });
+      const errorMessage = redact(error instanceof Error ? error.message : String(error)).slice(0, PREVIEW_LIMIT);
+      Object.assign(entry, { status: "error", durationMs: Date.now() - started, errorMessage });
       throw error;
     }
   };
@@ -390,7 +381,8 @@ export async function runCustomCallScript(input: {
     const message = error instanceof CustomCallSandboxError && error.kind === "syntax"
       ? `自定义调用脚本语法错误：${rawMessage}`
       : rawMessage;
-    const rawCauseError = error instanceof CustomCallSandboxError && error.causeError !== undefined
+    // 「停不下来」的种类要跟着错误走到收场处：它自己就是原因，不拆成里面那个中断异常。
+    const rawCauseError = error instanceof CustomCallSandboxError && error.kind !== "stalled" && error.causeError !== undefined
       ? error.causeError
       : error;
     const causeError = rawCauseError instanceof VendorRequestError
@@ -399,7 +391,7 @@ export async function runCustomCallScript(input: {
           url: redact(rawCauseError.structured.url),
           upstreamMsg: redact(rawCauseError.structured.upstreamMsg),
         }, rawCauseError.providerAnswer, { cause: rawCauseError.cause })
-      : rawCauseError instanceof Error
+      : rawCauseError instanceof Error && !(rawCauseError instanceof CustomCallSandboxError)
         ? Object.assign(new Error(redact(rawCauseError.message)), { name: rawCauseError.name })
         : rawCauseError;
     // 脚本自己抛的（不是服务商的回包、不是已经带原因的守卫、不是用户取消）才叫「脚本报错」；带话不带标记，

@@ -42,7 +42,7 @@ describe('失败卡「换个模型」', () => {
     await act(async () => root.render(<MantineProvider env="test">
       <NodeErrorReport nodeId="n1" message="Mundane malfunction" onRetry={vi.fn()} />
     </MantineProvider>))
-    const button = [...host.querySelectorAll('button')].find((candidate) => candidate.textContent?.includes('换个模型'))!
+    const button = [...host.querySelectorAll('button')].find((candidate) => candidate.textContent?.includes(i18n.t('generationCommon.observability.action.switchModel.main')))!
     await act(async () => { button.click(); await new Promise((resolve) => setTimeout(resolve, 200)) })
     expect(opened).toHaveBeenCalledTimes(1)
   })

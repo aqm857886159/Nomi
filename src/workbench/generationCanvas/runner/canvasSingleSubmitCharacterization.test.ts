@@ -190,6 +190,18 @@ describe('画布单节点 ↑ —— 用户看得见的样子', () => {
     expect(nodeOf(id)).toMatchObject({ status: 'success', result: { url: LOCAL_URL } })
   })
 
+  it('上一次回话到了、脚本却停不下来：再点 ↑ 先问，取消就一笔都不发', async () => {
+    const id = addImageNode()
+    calls.runTask.mockRejectedValueOnce(new Error('NOMI_ERR::custom-script-stalled:: 脚本里有停不下来的循环。请求如果已经发出，服务商可能照常计费。'))
+    await confirmAndRunNode(id, { initiator: 'user' })
+    expect(classifyGenerationError(nodeOf(id).error ?? '').kind).toBe('custom-script-stalled')
+
+    calls.confirm.mockResolvedValueOnce(false)
+    await expect(confirmAndRunNode(id, { initiator: 'user' })).resolves.toBe('declined')
+    expect(calls.confirm).toHaveBeenCalledOnce()
+    expect(calls.runTask).toHaveBeenCalledOnce()
+  })
+
   it('写出去之后连接断了：结果没法确认（指去核对），这个节点在核对前再点被拒（F3，2026-10-05 拍板）', async () => {
     const id = addImageNode()
     // 主进程：这一次的单镜 Run 记成 submission_unknown，同一次意图的重试照 Run 账本回同一个「结果未知」；

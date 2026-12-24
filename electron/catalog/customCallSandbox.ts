@@ -28,7 +28,7 @@ export type CustomCallSandboxInput = {
 };
 
 export class CustomCallSandboxError extends Error {
-  readonly kind: "syntax" | "runtime" | "timeout" | "cancelled";
+  readonly kind: "syntax" | "runtime" | "timeout" | "cancelled" | "stalled";
   readonly causeError?: unknown;
 
   constructor(
@@ -364,7 +364,7 @@ export async function runCustomCallSandbox(input: CustomCallSandboxInput): Promi
     const parsed = JSON.parse(resultWire) as { ok?: unknown; value?: unknown };
     return parsed.value;
   } catch (error) {
-    if (stalled) throw new CustomCallSandboxError("timeout", desktopT("customCall.stalled", { seconds: SANDBOX_MAX_BUSY_MS / 1000 }), error);
+    if (stalled) throw new CustomCallSandboxError("stalled", desktopT("customCall.stalled", { seconds: SANDBOX_MAX_BUSY_MS / 1000 }), error);
     if (error instanceof CustomCallSandboxError) throw error;
     throw classifyFailure(input, guestErrorMessage(error), error);
   } finally {

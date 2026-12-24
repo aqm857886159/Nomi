@@ -2,7 +2,7 @@ import { decryptApiKeyRecord, decryptCustomConfigWithLegacy } from "../catalog/s
 import { readCatalog } from "../catalog/catalogStore";
 import { saveCustomCallMedia } from "../catalog/customCallDispatch";
 import { runCustomCallScript } from "../catalog/customCallRunner";
-import { deterministicMediaLandingFailure, vendorForReceipt } from "../productionRun/paidSubmissionReceipt";
+import { definitiveAnsweredFailure, vendorForReceipt } from "../productionRun/paidSubmissionReceipt";
 import { localizeTaskAssets } from "../assets/localizeTaskAsset";
 import { trim } from "../jsonUtils";
 import type { PaidSubmissionReceipt } from "../productionRun/paidSubmissionReceipt";
@@ -21,17 +21,17 @@ export async function recoverAcceptedTask(receipt: PaidSubmissionReceipt, reques
     settleGenerationPoll(result);
     return result;
   } catch (error) {
-    const validationError = deterministicMediaLandingFailure(error);
-    if (!validationError) throw error;
-    // 同一份已落盘响应的字节校验/类型校验确定性失败：立刻返回终态 failed（带上 NOMI_ERR 码），
-    // 防止轮询器把校验异常当暂时性网络错无限重查。暂时性下载中断仍照常抛出以便重试取回。
+    const definitive = definitiveAnsweredFailure(error);
+    if (!definitive) throw error;
+    // 同一份已落盘的回话再取一次结果一样（坏图、脚本停不下来）：立刻返回终态 failed（带上 NOMI_ERR 码），
+    // 防止轮询器把它当暂时性网络错无限重查。暂时性下载中断仍照常抛出以便重试取回。
     const failed: TaskResult = {
       id: receipt.taskId,
       kind: request.kind,
       status: "failed",
       assets: [],
       raw: receipt.rawAcceptance,
-      error: validationError.message,
+      error: definitive.message,
     };
     settleGenerationPoll(failed);
     return failed;

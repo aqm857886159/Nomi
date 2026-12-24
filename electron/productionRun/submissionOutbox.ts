@@ -1,4 +1,4 @@
-import { deterministicMediaLandingFailure, withPaidReceiptWriter, type PaidSubmissionReceipt } from "./paidSubmissionReceipt";
+import { definitiveAnsweredFailure, withPaidReceiptWriter, type PaidSubmissionReceipt } from "./paidSubmissionReceipt";
 import { dedupeSubmission } from "../submissionLedger";
 import { answeredSubmissionFailure, providerExplicitlyRejected, type NotDispatchedReason } from "../outboundDispatchEvidence";
 import { observeGenerationSubmission } from "../tasks/generationSettlement";
@@ -450,13 +450,15 @@ export function createSubmissionOutbox(deps: SubmissionOutboxDependencies) {
         recordAcceptance(response.providerTaskId);
         return { ...response, run };
       } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
         const outcome = submissionFailureOutcome(error, false);
-        // 同步供应商先落盘受理收据（防崩溃/网络中断时重复下单）后，若本机解码/类型校验确定性失败，
-        // 同一份响应再轮询一万次仍是同一个错，不能因已有 durableId 吞错并返回 queued；
-        // 暂时性下载中断（非 GeneratedMediaValidationError）仍走下方 durableId 恢复路，保住零重扣。
-        const deterministicLanding = outcome === "result_landing_failed" && deterministicMediaLandingFailure(error) !== null;
-        if (!deterministicLanding) {
+        // 同步供应商先落盘受理收据（防崩溃/网络中断时重复下单）后，若同一份回话再取一次结果一样（坏图、脚本停不下来），
+        // 不能因已有 durableId 吞错并返回 queued；暂时性下载中断仍走下方 durableId 恢复路，保住零重扣。
+        // 有远端任务号的留着：按号去查不用重放脚本。
+        const definitive = outcome === "result_landing_failed" || (durableId && !durableHasRemoteTask) ? definitiveAnsweredFailure(error) : null;
+        // 坏图抛原错误（它带着阶段码），停不下来抛带码的那一个。
+        const surfaced = definitive && outcome !== "result_landing_failed" ? definitive : error;
+        const message = surfaced instanceof Error ? surfaced.message : String(surfaced);
+        if (!definitive) {
           if (durableId) {
             recordAcceptance(durableId);
             return { providerTaskId: durableId, run };
@@ -471,7 +473,8 @@ export function createSubmissionOutbox(deps: SubmissionOutboxDependencies) {
         // 按封闭的结局逐档落盘（`submissionFailureOutcome`）。确定的三档原样抛回原错误（渲染层读它自己的码）；
         // 只有拿不出证据的那一档才交人核对。历史：能证明没写出去的失败以前也被 catch-all 记成「可能已受理」，一次根本没发生过的
         // 提交把这一镜冻在人工对账里（2026-09-18）；供应商答了、本机落地失败也曾掉进同一个兜底（2026-10-28 pb07）。
-        switch (outcome) {
+        const settled = definitive ? "result_landing_failed" as const : outcome;
+        switch (settled) {
           case "not_dispatched":
             markNotDispatched(request, message);
             throw error;
@@ -480,13 +483,13 @@ export function createSubmissionOutbox(deps: SubmissionOutboxDependencies) {
             throw error;
           case "result_landing_failed":
             markResultLandingFailed(request, message, { clearSyntheticTaskId: Boolean(durableId && !durableHasRemoteTask) });
-            throw error;
+            throw surfaced;
           case "unknown":
             markSubmissionUnknown(request);
             throw new SubmissionReceiptUnknownError(error instanceof Error ? error.message : undefined);
           default: {
             // 编译期穷举：新加一档不在上面处理，typecheck 就红。运行期走不到；万一走到，按最不确定的「结果未知」落（不释放、不放行）。
-            const unhandled: never = outcome;
+            const unhandled: never = settled;
             markSubmissionUnknown(request);
             throw new SubmissionReceiptUnknownError(`${message} (unhandled submission outcome: ${String(unhandled)})`);
           }

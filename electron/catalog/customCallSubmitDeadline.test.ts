@@ -5,6 +5,7 @@ import { PAID_SUBMIT_OUTER_TIMEOUT_MS, VENDOR_SUBMIT_TIMEOUT_MS } from "../share
 import { SUBMIT_STEP_MAX_MS } from "../../src/workbench/generationCanvas/runner/generationPhaseDeadline";
 import { runCustomCallTask, type CustomCallDispatchInput } from "./customCallDispatch";
 import { registerCustomCallIpc } from "./customCallIpc";
+import { CustomCallScriptError, runCustomCallScript } from "./customCallRunner";
 import { runCustomCallSandbox } from "./customCallSandbox";
 import { makeApiKeyRecordFromPlain } from "./secrets";
 
@@ -101,10 +102,51 @@ describe("脚本连续算的上限", () => {
     expect((error as Error).message).toContain("停不下来的循环");
   }, 60_000);
 
+  it("等服务商的时间不算进连续计算：回话迟 60 秒后再算一小段照样成功", async () => {
+    const realNow = Date.now.bind(Date);
+    let waited = 0;
+    vi.spyOn(Date, "now").mockImplementation(() => realNow() + waited);
+    const result = await sandbox("await request({}); let n = 0; for (let i = 0; i < 2000000; i++) n += 1; return n",
+      async () => { waited += 60_000; return null; });
+    vi.mocked(Date.now).mockRestore();
+    expect(result).toBe(2_000_000);
+  }, 60_000);
+
   it("正当的重活不被误杀：3MB 图片转 base64", async () => {
     const script = "const b = await request({}); const a = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'; let out = '';"
       + "for (let i = 0; i < b.length; i += 3) { const n = (b[i] << 16) | (b[i+1] << 8) | b[i+2]; out += a[n >>> 18] + a[(n >>> 12) & 63] + a[(n >>> 6) & 63] + a[n & 63]; }"
       + "return out.length";
     expect(await sandbox(script, async () => new ArrayBuffer(3 * 1024 * 1024))).toBe(4 * 1024 * 1024);
+  }, 60_000);
+});
+
+// 试跑面板那行「脚本没有发出任何网络请求」只在记录真空时写：发出那一刻就记，回话到不到都在。
+describe("请求记录：发出那一刻就记", () => {
+  const run = (script: string) => runCustomCallScript({ vendor: vendor as never, model: { modelKey: "m", vendorKey: "relay", kind: "image" } as never,
+    apiKey: "", script, prompt: "p", params: {}, taskKind: "text_to_image" })
+    .then((result) => result.transcript, (error: CustomCallScriptError) => error.transcript);
+
+  it("忘写 await 就返回：记录里有这一笔，停在等回话", async () => {
+    stand.delayMs = 500;
+    stand.reply = { url: "https://cdn.example/a.png" };
+    const transcript = await run("const r = http.post('/generate', { prompt }); return r.data[0].url");
+    expect(transcript).toMatchObject([{ method: "POST", status: "pending" }]);
+  }, 60_000);
+
+  it("发完就死循环：记录里有这一笔", async () => {
+    stand.delayMs = 500;
+    stand.reply = { url: "https://cdn.example/a.png" };
+    let now = Date.now();
+    vi.spyOn(Date, "now").mockImplementation(() => (now += 100));
+    const transcript = await run("http.post('/generate', { prompt }); while (true) {}");
+    vi.mocked(Date.now).mockRestore();
+    expect(transcript).toMatchObject([{ method: "POST", status: "pending" }]);
+  }, 60_000);
+
+  it("回话到了在原地补全；一个请求都没发时记录是空的", async () => {
+    stand.delayMs = 0;
+    stand.reply = { url: "https://cdn.example/a.png" };
+    expect(await run("return await http.post('/generate', { prompt })")).toMatchObject([{ status: "ok", responsePreview: expect.any(String) }]);
+    expect(await run("throw new Error('x')")).toEqual([]);
   }, 60_000);
 });

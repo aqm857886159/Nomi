@@ -1,3 +1,4 @@
+import { MAY_STILL_BE_BILLED } from '../../../electron/shared/nomiErrorCodes'
 export const zhOnboardingProviders = {
   apimartConnect: {
     pageTitle: '连接 APIMart',
@@ -1336,7 +1337,7 @@ export const zhOnboardingProviders = {
     testStop: '停止试跑',
     testStopping: '正在停止…',
     testRunningHint: '正在执行脚本并等待上游返回；停止会中断当前 HTTP 请求。',
-    testCancelled: '试跑已停止，脚本草稿仍保留。请求如果已经发出，服务商可能照常计费。',
+    testCancelled: `试跑已停止，脚本草稿仍保留。${MAY_STILL_BE_BILLED['zh-CN']}`,
     testMissingResult: '试跑已结束，但没有返回可读取的结果。请重试；如果仍失败，可查看请求脚本和上游接口日志。',
     testOk_one: '试跑成功 · {{count}} 个产物 · {{seconds}} 秒',
     testOk_other: '试跑成功 · {{count}} 个产物 · {{seconds}} 秒',
@@ -2744,7 +2745,7 @@ export const enOnboardingProviders = {
     testStop: 'Stop Test',
     testStopping: 'Stopping…',
     testRunningHint: 'Running the script and waiting for the upstream response; stop interrupts the current HTTP request.',
-    testCancelled: 'Test run stopped. Your script draft is still here. If the request was already sent, the provider may still charge for it.',
+    testCancelled: `Test run stopped. Your script draft is still here. ${MAY_STILL_BE_BILLED.en}`,
     testMissingResult: 'The test ended without a readable result. Retry it; if it still fails, inspect the call script and upstream logs.',
     testOk_one: 'Test succeeded · 1 asset · {{seconds}}s',
     testOk_other: 'Test succeeded · {{count}} assets · {{seconds}}s',

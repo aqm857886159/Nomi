@@ -23,7 +23,7 @@ type CustomCallDraftBridge = {
 type CustomCallTranscriptEntry = {
   method: string
   url: string
-  status: 'ok' | 'error'
+  status: 'ok' | 'error' | 'pending'
   durationMs: number
   requestPreview?: string
   responsePreview?: string

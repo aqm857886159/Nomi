@@ -10,6 +10,7 @@ import crypto from 'node:crypto'
 import { desktopT } from '../i18n'
 import { adoptedGenerationShotNodeIds, buildQaRetryPlans, buildQaStageOutcome, buildQaStagePatch, type QaVerifyResponse } from './productionQaVerdict'
 import type { ProductionRunRepository } from './productionRunRepository'
+import { normalizeDirectionCandidates, planValue, scriptText } from './productionRunPlannerReply'
 import type { ProductionRun } from './productionRunTypes'
 import { loadPlaybookStageEvidence } from '../skills/skillExecutionEvidence'
 import { logError } from '../logging/logger'
@@ -49,36 +50,6 @@ export type DriverOpsDeps = {
   reconciliationInFlight: Set<string>
   /** B1：方向拟案单飞集（与 inFlight 分开——方向阶段与生成/分镜阶段互斥不重叠，独立锁更清晰）。 */
   directionsInFlight: Set<string>
-}
-
-function planValue(value: unknown): Record<string, unknown> {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Storyboard planner returned no plan')
-  const record = value as Record<string, unknown>
-  const plan = record.plan
-  if (!plan || typeof plan !== 'object' || Array.isArray(plan)) throw new Error('Storyboard planner returned no structured plan')
-  return plan as Record<string, unknown>
-}
-
-/** B1：把 renderer 拟的方向候选清洗成 2-3 个安全条目（key 唯一/安全、title+oneLiner 非空截断）；
- * 不足 2 个或全废 → 抛错，让 driver 保持现状 gate（title/summary 兜底），不硬塞空候选。 */
-export function normalizeDirectionCandidates(value: unknown): Array<{ key: string; title: string; oneLiner: string }> {
-  const list = Array.isArray(value) ? value : []
-  const seen = new Set<string>()
-  const out: Array<{ key: string; title: string; oneLiner: string }> = []
-  for (let index = 0; index < list.length && out.length < 3; index += 1) {
-    const item = list[index]
-    if (!item || typeof item !== 'object' || Array.isArray(item)) continue
-    const raw = item as Record<string, unknown>
-    const rawKey = typeof raw.key === 'string' ? raw.key.trim() : ''
-    const key = /^[A-Za-z0-9._-]{1,40}$/.test(rawKey) ? rawKey : `dir-${index + 1}`
-    const title = typeof raw.title === 'string' ? raw.title.trim() : ''
-    const oneLiner = typeof raw.oneLiner === 'string' ? raw.oneLiner.trim() : ''
-    if (!title || !oneLiner || seen.has(key)) continue
-    seen.add(key)
-    out.push({ key, title: title.slice(0, 80), oneLiner: oneLiner.slice(0, 200) })
-  }
-  if (out.length < 2) throw new Error('Direction planner returned fewer than two usable candidates')
-  return out
 }
 
 /**
@@ -249,18 +220,6 @@ export function createDriverOps(deps: DriverOpsDeps): DriverOps {
         if (latest) void driveGeneration(latest)
       }
     }
-  }
-
-  function scriptText(value: unknown): string {
-    if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Script planner returned no draft')
-    const record = value as Record<string, unknown>
-    const nested = record.script && typeof record.script === 'object' && !Array.isArray(record.script)
-      ? record.script as Record<string, unknown>
-      : undefined
-    const text = [record.text, record.content, nested?.text, nested?.content]
-      .find((candidate): candidate is string => typeof candidate === 'string' && candidate.trim().length > 0)
-    if (!text) throw new Error('Script planner returned no draft text')
-    return text
   }
 
   async function proposeScript(run: ProductionRun): Promise<void> {

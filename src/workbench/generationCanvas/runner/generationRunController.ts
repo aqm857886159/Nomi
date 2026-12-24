@@ -468,7 +468,10 @@ export async function confirmAndRunNode(nodeId: string, opts: SingleNodeRunOptio
     const graph = useGenerationCanvasStore.getState()
     const node = opts.deferredMaterialization?.draftNode ?? graph.nodes.find(n => n.id === nodeId)
     // 直发才需要抢先显示排队。取回和失败卡在裁决期间仍归原运行，确认后由 own.start 接手。
-    const direct = !opts.rerun && !opts.deferredMaterialization && !opts.sampleFinal && !opts.resend
+    // 上一次回话到了、脚本却停不下来：这一下再发会另扣一笔，和点「再发一次」同样先问。
+    const chargedStall = !opts.rerun && classifyGenerationError(node?.error ?? '').kind === 'custom-script-stalled'
+    const resend = opts.resend || chargedStall
+    const direct = !opts.rerun && !opts.deferredMaterialization && !opts.sampleFinal && !resend
     const available = (node?.status ?? 'idle') === 'idle' || node?.status === 'success'
     if (direct && available && node && !isGenerationNodeBusy(node) && canRunGenerationNode(node, graph)) {
       const runId = createRunId(nodeId)
@@ -486,13 +489,13 @@ export async function confirmAndRunNode(nodeId: string, opts: SingleNodeRunOptio
       return canvasResendDecide({
         projectId, nodeId, resend, initiator: opts.initiator ?? '',
         // 出高清没成时节点照成功画、原因只在记录上（failedSampleFinalOf），也要按它判「结果不明」。
-        resultUnknown: Boolean(failure && classifyGenerationError(failure).primary === 'release-regenerate'),
+        resultUnknown: chargedStall || Boolean(failure && classifyGenerationError(failure).primary === 'release-regenerate'),
         ...(productionRunId ? { production: { runId: productionRunId } } : {}),
       })
     }
     // 高清原单是否可附着由 submit 按样片号决定。先按节点问 openRuns 会给同一笔在途单误弹重发卡。
-    const checkNodeResend = !opts.sampleFinal && (opts.resend || (!opts.rerun && generationNodeLedger(node)))
-    const first: CanvasResendDecision = checkNodeResend ? await decideResend(Boolean(opts.resend)) : { action: 'send' }
+    const checkNodeResend = !opts.sampleFinal && (resend || (!opts.rerun && generationNodeLedger(node)))
+    const first: CanvasResendDecision = checkNodeResend ? await decideResend(Boolean(resend)) : { action: 'send' }
     if (first.action === 'refuse') throw Object.assign(new Error('node_generation_in_flight'), { code: 'node_generation_in_flight' })
     if (opts.prepareDependencies?.()) return 'nothing-to-run'
     let resendDecisionId: string | undefined

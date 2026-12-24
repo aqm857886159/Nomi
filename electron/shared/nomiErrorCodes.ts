@@ -43,6 +43,8 @@ export const NOMI_ERROR_ONLY_BEFORE_SUBMIT: Readonly<Record<NomiErrorCode, boole
   'reference-limit-exceeded': true,
   'reference-unsendable': true,
   'custom-script-failed': true,
+  // 回话已经到手、重放脚本停不下来：请求早发出去了。
+  'custom-script-stalled': false,
   'model-disabled': true,
   'request-header-invalid': true,
   'connector-invalid': true,
@@ -158,3 +160,9 @@ export function stripNomiErrorCode(message: string): string {
 export function isRetrievalStageCode(code: NomiErrorCode | null): code is Extract<NomiErrorCode, `retrieval-${string}`> {
   return code !== null && code.startsWith('retrieval-')
 }
+
+/** 停止试跑的提示（渲染层）和取回时脚本停不下来的卡（主进程）说的是同一句话。 */
+export const MAY_STILL_BE_BILLED = {
+  "zh-CN": "请求如果已经发出，服务商可能照常计费。",
+  en: "If the request was already sent, the provider may still charge for it.",
+} as const

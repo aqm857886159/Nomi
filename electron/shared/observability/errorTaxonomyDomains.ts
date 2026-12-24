@@ -19,7 +19,6 @@ function fixElsewhere(primary: GenerationErrorAction, actionContext = 'fixElsewh
   return { primary, secondary: 'retry', unchangedResend: 'stops-here', actionContext }
 }
 
-
 /**
  * 上游码**点名了某个参数**（OpenAI 兼容一族的错误码：哪个参数值不合法 / 不认识 / 缺了 / 不支持）。
  * 只有这些码才算「参数不被接受」的证据；`invalid_request_error` 这类 type 只说「请求有问题」，不算。
@@ -69,8 +68,7 @@ export const GENERATION = {
   'outbound-blocked-credential-origin': generation('account', 'outboundBlockedCredentialOrigin', ACCESS_FIRST, false),
   'credential-redirect': generation('account', 'credentialRedirect', ACCESS_FIRST, false),
   server: generation('vendor', 'server', RETRY_FIRST, true),
-  // 服务商的码点名了参数：原样重发必然再被拒 → 主动作不是「重试」（确定性失败给「换个模型」，见文件头那条默认）；
-  // 改好参数再点次动作「重试」。
+  // 服务商的码点名了参数：原样重发必然再被拒 → 主动作不是「重试」（确定性失败给「换个模型」，见文件头那条默认）；改好参数再点次动作「重试」。
   input: generation('user', 'input', SWITCH_FIRST, true, 'body'),
   // 服务商回了 4xx 却没点名参数：原因我们不知道，谁的问题也不知道（可能是参数，也可能是我们发错了请求）→ class unknown，
   // 不猜「参数不被接受」；主动作同样不是「重试」（原样重发多半还是被拒，红色重试等于暗示重试能好）。
@@ -90,6 +88,7 @@ export const GENERATION = {
   'reference-limit-exceeded': generation('user', 'referenceLimitExceeded', { primary: 'edit-references', secondary: null, unchangedResend: 'trimmed-request' }, false),
   'reference-unsendable': generation('user', 'referenceUnsendable', { primary: 'switch-model', secondary: 'edit-references', unchangedResend: 'stops-here' }, false),
   'custom-script-failed': generation('user', 'customScriptFailed', fixElsewhere('open-script'), false),
+  'custom-script-stalled': generation('user', 'customScriptFailed', fixElsewhere('open-script'), false),
   'model-disabled': generation('user', 'modelDisabled', fixElsewhere('open-model-access'), false),
   'request-header-invalid': generation('account', 'requestHeaderInvalid', fixElsewhere('open-model-access'), false),
   'connector-invalid': generation('user', 'connectorInvalid', fixElsewhere('open-model-access'), false),
@@ -312,6 +311,7 @@ const DOMAIN_PROBLEM_CLASSES = {
     'reference-limit-exceeded': GENERATION['reference-limit-exceeded'].class,
     'reference-unsendable': GENERATION['reference-unsendable'].class,
     'custom-script-failed': GENERATION['custom-script-failed'].class,
+    'custom-script-stalled': GENERATION['custom-script-stalled'].class,
     'model-disabled': GENERATION['model-disabled'].class,
     'request-header-invalid': GENERATION['request-header-invalid'].class,
     'connector-invalid': GENERATION['connector-invalid'].class,

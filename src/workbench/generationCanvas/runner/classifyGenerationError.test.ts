@@ -624,7 +624,7 @@ describe('动作表：每类主 / 次动作都写在表里，改一类不许带�
     'asset-upload-failed': true, 'asset-too-large': true, 'asset-invalid': true, 'reference-unfetchable': true, 'reference-not-in-use': true, 'aspect-ratio-unsupported': true,
     'outbound-blocked-credential-origin': true, 'credential-redirect': true, server: true, input: true, 'request-rejected': true,
     'output-truncated': true, 'output-unreadable': true, 'submission-unknown': true, 'submission-not-sent': true, 'output-retrieval-failed': true, 'retrieval-incomplete': true, 'local-processing': true, unknown: true,
-    'api-key-missing': true, 'model-not-published': true, 'reference-limit-exceeded': true, 'reference-unsendable': true, 'custom-script-failed': true,
+    'api-key-missing': true, 'model-not-published': true, 'reference-limit-exceeded': true, 'reference-unsendable': true, 'custom-script-failed': true, 'custom-script-stalled': true,
     'model-disabled': true, 'request-header-invalid': true, 'connector-invalid': true,
   }
 
