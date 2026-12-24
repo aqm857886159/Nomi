@@ -17,7 +17,7 @@ const STAR = [
 const docsChange = [{ path: 'docs/engineering/x.md', status: 'M' }]
 
 const acceptanceResult = (first) => checkIndependentAcceptance(
-  `实现线：I-x\n## 独立验收\n验收线：V-x\n报告：docs/evidence/r.md\n报告首行：${first}\n验收 HEAD：abcdef1`,
+  `实现线：I-x\n## 独立验收\n验收线：V-x\n报告：https://github.com/aqm857886159/Nomi/pull/7#issuecomment-7224317666\n报告首行：${first}\n验收 HEAD：abcdef1`,
   { strict: true, headSha: 'abcdef1' },
 )
 
@@ -61,34 +61,25 @@ test('验收首行 · 忽略行首标记，按通过后的分隔符判定并保�
   assert.equal(acceptanceResult('通过：仍有阻断 B1').ok, false)
 })
 
-test('独立验收报告路径紧跟中文标点也能读取，仍拒绝无效路径', () => {
+test('验收报告只认本仓库 PR 的评论：正文末尾的 Claude Code 链接、仓库文件、本机路径、别的仓库都不算（#2244 贴报告之前判了绿）', () => {
   const check = (reference) => {
     let read = null
-    const result = checkIndependentAcceptance(`实现线：线 A\n\n## 独立验收\n报告${reference}\n验收线：线 B\n报告首行：通过\n验收 HEAD：aaaaaaaa`, {
+    const result = checkIndependentAcceptance(`实现线：线 A\n\n## 独立验收\n报告${reference}\n验收线：线 B\n报告首行：通过\n验收 HEAD：aaaaaaaa\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)`, {
       strict: true,
       headSha: 'aaaaaaaa',
-      readReport: (path) => { read = path; return undefined },
+      readReport: (ref) => { read = ref; return undefined },
     })
-    return { result, read }
+    return { ok: result.ok, read }
+  }
+  const comment = 'https://github.com/aqm857886159/Nomi/pull/7#issuecomment-7224317666'
+  for (const reference of [`：${comment}`, `:${comment}`, `：（${comment}）`, `：「${comment}」`, `：[报告](${comment})`, `：${comment}，下一项`]) {
+    assert.deepEqual(check(reference), { ok: true, read: comment }, reference)
   }
   for (const reference of [
-    '：/Users/a/b/V-x.md',
-    ':/Users/a/b/V-x.md',
-    '：（/Users/a/b/V-x.md）',
-    '：「/Users/a/b/V-x.md」',
-  ]) {
-    const { result, read } = check(reference)
-    assert.equal(result.ok, true, reference)
-    assert.equal(read, '/Users/a/b/V-x.md', reference)
-  }
-  for (const reference of ['：foo/bar.md', '：/Users/a/b/V-x.txt']) {
-    const { result, read } = check(reference)
-    assert.equal(result.ok, false, reference)
-    assert.equal(read, null, reference)
-  }
-  assert.equal(check('：https://example.com/V-x.md').result.ok, true)
-  assert.equal(check(String.raw`：C:\reports\V-x.md`).read, String.raw`C:\reports\V-x.md`)
-  assert.equal(check('：/Users/a/b/V-x.md，下一项').read, '/Users/a/b/V-x.md')
+    '：待贴', '：docs/evidence/V-x.md', '：/Users/a/b/V-x.md', String.raw`：C:\reports\V-x.md`, '：https://example.com/V-x.md',
+    '：https://github.com/aqm857886159/Nomi/pull/7', '：https://github.com/aqm857886159/Nomi/issues/7#issuecomment-1',
+    '：https://github.com/other/Nomi/pull/7#issuecomment-1',
+  ]) assert.deepEqual(check(reference), { ok: false, read: null }, reference)
 })
 
 test('reviewed push admission is exact for every new contract and leaves all settlement/default branches strict', () => {

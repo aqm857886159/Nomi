@@ -534,7 +534,7 @@ const CARD_LINES = [
   '| 8 真实条件 | 条件 | Windows 英文界面最小窗口已跑 | 截图 |',
   '| ★9 验收与回滚 | 验收 | 另一条线跑核心冒烟，回滚 revert 本提交 | 命令 |',
 ]
-const ACCEPTANCE_LINES = ['## 独立验收', '报告：https://example.com/report 验收线：线 B', '实现线：线 A']
+const ACCEPTANCE_LINES = ['## 独立验收', '报告：https://github.com/aqm857886159/Nomi/pull/7#issuecomment-7224317666 验收线：线 B', '实现线：线 A']
 
 function git(cwd, ...args) {
   const run = spawnSync('git', args, { cwd, encoding: 'utf8' })

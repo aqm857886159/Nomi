@@ -22,7 +22,7 @@ import {
   renderReport,
   resolveJudgementStage,
 } from './pr-body-criteria.mjs'
-import { checkProtectedScope, extractSameRepoCommentBody, extractSection, main as preflightMain, readReportRef, repoSlugOfOrigin, sameRepoCommentEndpoint } from './merge-preflight.mjs'
+import { checkProtectedScope, extractSameRepoCommentBody, extractSection, main as preflightMain } from './merge-preflight.mjs'
 import { APPROVAL_ENV, selfWrittenLocApprovalSubject } from './lib/coordApprovals.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -41,7 +41,7 @@ const FULL_CARD = [
   '| ★9 验收与回滚 | 验收 | 另一条线跑 pnpm run test:core-smoke，回滚 revert 本提交 | 命令 |',
   '',
   '## 独立验收',
-  '报告：https://example.com/report 验收线：线 B',
+  '报告：https://github.com/aqm857886159/Nomi/pull/7#issuecomment-7224317666 验收线：线 B',
 ].join('\n')
 
 test('四类判定：按路径命中花钱 / 长跑 / 可打断 / 新界面，普通改动不命中', () => {
@@ -87,13 +87,13 @@ test('独立验收：要有报告链接和验收线编号，且不同于实现�
   const sameResult = checkIndependentAcceptance(same)
   assert.equal(sameResult.ok, false)
   assert.match(sameResult.lines.join('\n'), /相同/)
-  const noLink = FULL_CARD.replace('https://example.com/report', '见群里')
+  const noLink = FULL_CARD.replace('https://github.com/aqm857886159/Nomi/pull/7#issuecomment-7224317666', '见群里')
   assert.match(checkIndependentAcceptance(noLink).lines.join('\n'), /没有带报告链接/)
   assert.equal(checkIndependentAcceptance('## 设计卡\nx').ok, false)
 })
 
 test('独立验收的报告链接：推送时只提醒（报告要推送后才有），合并时照旧必须有；CI 里不认推送档', () => {
-  const pending = FULL_CARD.replace('https://example.com/report', '未验证：待协调会话指派验收线')
+  const pending = FULL_CARD.replace('https://github.com/aqm857886159/Nomi/pull/7#issuecomment-7224317666', '未验证：待协调会话指派验收线')
   const atPush = checkIndependentAcceptance(pending, { stage: 'push' })
   assert.equal(atPush.ok, true)
   assert.match(atPush.lines.join('\n'), /⚠ 独立验收还没有报告链接/)
@@ -519,16 +519,7 @@ test('取数只有本地 git 一个口：合并前扫描的远程调用只剩 gh
   assert.doesNotMatch(source, /'--name-status'|'-U0'/, '文件表 / 新增行只从 prChanges 一处取')
 })
 
-test('Q-report-link：同仓库 PR / issue 评论链接经 gh api 读验收报告正文并核对首行与 HEAD；外仓链接、非评论外链照旧判红（#1712 真评论形状）', (t) => {
-  assert.equal(repoSlugOfOrigin('https://github.com/aqm857886159/Nomi.git'), 'aqm857886159/Nomi')
-  assert.equal(repoSlugOfOrigin('git@github.com:aqm857886159/Nomi.git'), 'aqm857886159/Nomi')
-  assert.equal(repoSlugOfOrigin('/tmp/local-origin.git'), null)
-  assert.equal(sameRepoCommentEndpoint('https://github.com/o/r/pull/1712#issuecomment-7224317666', 'o/r'), 'repos/o/r/issues/comments/7224317666')
-  assert.equal(sameRepoCommentEndpoint('https://github.com/O/R/issues/1586#issuecomment-7224317666', 'o/r'), 'repos/O/R/issues/comments/7224317666')
-  assert.equal(sameRepoCommentEndpoint('https://github.com/other/repo/pull/1712#issuecomment-7224317666', 'o/r'), null)
-  assert.equal(sameRepoCommentEndpoint('https://github.com/o/r/pull/1712', 'o/r'), null)
-  assert.equal(readReportRef('https://github.com/other/repo/pull/1712#issuecomment-7224317666', () => 'x', () => 'y', { repoSlug: 'o/r', readComment: () => 'body' }), null)
-
+test('Q-report-link：本仓库 PR 评论链接经 gh api 读验收报告正文并核对首行与 HEAD；外仓链接、非评论外链照旧判红（#1712 真评论形状）', (t) => {
   const repo = spendRepo(t)
   const firstLine = `通过：PR0-recovery @ ${repo.headSha.slice(0, 9)}（8 项合同与撤底座必红反例全部实跑通过；真付费抽检按约定由协调合并前执行）`
   const pr1712CommentBody = [
@@ -560,20 +551,20 @@ test('Q-report-link：同仓库 PR / issue 评论链接经 gh api 读验收报�
   ].join('\n')
 
   // #1807：PR 正文如实摘录同仓验收评论，只变首行的结论。
-  const url = 'https://github.com/o/r/pull/7#issuecomment-7224317666'
+  const url = 'https://github.com/aqm857886159/Nomi/pull/7#issuecomment-7224317666'
   for (const [first, code] of [['通过（复验）：8 项通过', 0], ['有条件通过', 1]]) {
     const checked = runPreflight(repo, {
       createdAt: '2026-12-06T00:00:00Z',
       body: makeFourClassBody(url, first),
       comments: {
-        'repos/o/r/issues/comments/7224317666': {
+        'repos/aqm857886159/Nomi/issues/comments/7224317666': {
           body: pr1712CommentBody.replace(firstLine, first),
           html_url: url,
           author_association: 'COLLABORATOR',
         },
       },
     })
-    assert.deepEqual(checked.calls, [...ONLY_PR_VIEW, 'api repos/o/r/issues/comments/7224317666'])
+    assert.deepEqual(checked.calls, [...ONLY_PR_VIEW, 'api repos/aqm857886159/Nomi/issues/comments/7224317666'])
     assert.equal(checked.code, code, checked.out)
     if (code === 1) {
       assert.match(checked.out, /✖ 报告认不出结论.*有条件通过/)
@@ -581,38 +572,24 @@ test('Q-report-link：同仓库 PR / issue 评论链接经 gh api 读验收报�
     }
   }
 
-  // 正例 2：本仓 issue 评论链接同样支持
-  const issueOk = runPreflight(repo, {
-    createdAt: '2026-11-27T00:00:00Z',
-    body: makeFourClassBody('https://github.com/o/r/issues/1586#issuecomment-7224317666'),
-    comments: {
-      'repos/o/r/issues/comments/7224317666': {
-        body: pr1712CommentBody,
-        html_url: 'https://github.com/o/r/issues/1586#issuecomment-7224317666',
-        author_association: 'OWNER',
-      },
-    },
-  })
-  assert.equal(issueOk.code, 0, issueOk.out)
-
-  // 反例 1：外仓评论链接不发 gh api、直接按读不到判红
+  // 反例 1：外仓评论链接不算报告，不发 gh api
   const foreignFail = runPreflight(repo, {
     createdAt: '2026-11-27T00:00:00Z',
     body: makeFourClassBody('https://github.com/evil/other/pull/7#issuecomment-7224317666'),
     comments: { 'repos/evil/other/issues/comments/7224317666': pr1712CommentBody },
   })
   assert.equal(foreignFail.code, 1)
-  assert.match(foreignFail.out, /独立验收的报告读不到/)
+  assert.match(foreignFail.out, /独立验收没有带报告链接/)
   assert.deepEqual(foreignFail.calls, ONLY_PR_VIEW)
 
   // 反例 2：评论正文首行与 PR 正文声明不一致（或结论为不通过）→ 真实读回后拦截判红
   const mismatchFail = runPreflight(repo, {
     createdAt: '2026-11-27T00:00:00Z',
-    body: makeFourClassBody('https://github.com/o/r/pull/7#issuecomment-7224317666'),
+    body: makeFourClassBody('https://github.com/aqm857886159/Nomi/pull/7#issuecomment-7224317666'),
     comments: {
-      'repos/o/r/issues/comments/7224317666': {
+      'repos/aqm857886159/Nomi/issues/comments/7224317666': {
         body: pr1712CommentBody.replace(firstLine, '不通过：仍有阻断'),
-        html_url: 'https://github.com/o/r/pull/7#issuecomment-7224317666',
+        html_url: 'https://github.com/aqm857886159/Nomi/pull/7#issuecomment-7224317666',
         author_association: 'COLLABORATOR',
       },
     },
@@ -623,11 +600,11 @@ test('Q-report-link：同仓库 PR / issue 评论链接经 gh api 读验收报�
   // 反例 3：同仓库评论 ID 存在，但链接里的讨论串编号与 API 返回的 html_url 不符（或缺 html_url 无法核验）→ 按无效引用判红
   const wrongThreadFail = runPreflight(repo, {
     createdAt: '2026-11-27T00:00:00Z',
-    body: makeFourClassBody('https://github.com/o/r/pull/999#issuecomment-7224317666'),
+    body: makeFourClassBody('https://github.com/aqm857886159/Nomi/pull/999#issuecomment-7224317666'),
     comments: {
-      'repos/o/r/issues/comments/7224317666': {
+      'repos/aqm857886159/Nomi/issues/comments/7224317666': {
         body: pr1712CommentBody,
-        html_url: 'https://github.com/o/r/pull/7#issuecomment-7224317666',
+        html_url: 'https://github.com/aqm857886159/Nomi/pull/7#issuecomment-7224317666',
         author_association: 'COLLABORATOR',
       },
     },
@@ -637,9 +614,9 @@ test('Q-report-link：同仓库 PR / issue 评论链接经 gh api 读验收报�
 
   const missingHtmlUrlFail = runPreflight(repo, {
     createdAt: '2026-11-27T00:00:00Z',
-    body: makeFourClassBody('https://github.com/o/r/pull/7#issuecomment-7224317666'),
+    body: makeFourClassBody('https://github.com/aqm857886159/Nomi/pull/7#issuecomment-7224317666'),
     comments: {
-      'repos/o/r/issues/comments/7224317666': {
+      'repos/aqm857886159/Nomi/issues/comments/7224317666': {
         body: pr1712CommentBody,
         author_association: 'COLLABORATOR',
       },
@@ -649,14 +626,14 @@ test('Q-report-link：同仓库 PR / issue 评论链接经 gh api 读验收报�
   assert.match(missingHtmlUrlFail.out, /独立验收的报告读不到/)
 
   // 正反例 4（Q-report-link-author）：评论者身份 author_association 严格白名单（仅 OWNER / MEMBER / COLLABORATOR）
-  const commentHtmlUrl = 'https://github.com/o/r/pull/7#issuecomment-7224317666'
+  const commentHtmlUrl = 'https://github.com/aqm857886159/Nomi/pull/7#issuecomment-7224317666'
   for (const association of ['OWNER', 'MEMBER', 'COLLABORATOR']) {
     const payload = { body: pr1712CommentBody, html_url: commentHtmlUrl, author_association: association }
-    assert.equal(extractSameRepoCommentBody(payload, '/o/r/pull/7'), pr1712CommentBody, association)
+    assert.equal(extractSameRepoCommentBody(payload, '/aqm857886159/Nomi/pull/7'), pr1712CommentBody, association)
     const allowed = runPreflight(repo, {
       createdAt: '2026-11-27T00:00:00Z',
       body: makeFourClassBody(commentHtmlUrl),
-      comments: { 'repos/o/r/issues/comments/7224317666': payload },
+      comments: { 'repos/aqm857886159/Nomi/issues/comments/7224317666': payload },
     })
     assert.equal(allowed.code, 0, `${association}：${allowed.out}`)
   }
@@ -670,11 +647,11 @@ test('Q-report-link：同仓库 PR / issue 评论链接经 gh api 读验收报�
     ['小写 owner', { body: pr1712CommentBody, html_url: commentHtmlUrl, author_association: 'owner' }],
     ['缺省 author_association', { body: pr1712CommentBody, html_url: commentHtmlUrl }],
   ]) {
-    assert.equal(extractSameRepoCommentBody(payload, '/o/r/pull/7'), null, label)
+    assert.equal(extractSameRepoCommentBody(payload, '/aqm857886159/Nomi/pull/7'), null, label)
     const denied = runPreflight(repo, {
       createdAt: '2026-11-27T00:00:00Z',
       body: makeFourClassBody(commentHtmlUrl),
-      comments: { 'repos/o/r/issues/comments/7224317666': payload },
+      comments: { 'repos/aqm857886159/Nomi/issues/comments/7224317666': payload },
     })
     assert.equal(denied.code, 1, label)
     assert.match(denied.out, /✖/, label)
@@ -682,10 +659,10 @@ test('Q-report-link：同仓库 PR / issue 评论链接经 gh api 读验收报�
   }
 
   // 畸形输入一律 fail-closed 返回 null（不抛错）
-  assert.equal(extractSameRepoCommentBody({ body: pr1712CommentBody, html_url: 'not-a-valid-url', author_association: 'OWNER' }, '/o/r/pull/7'), null)
+  assert.equal(extractSameRepoCommentBody({ body: pr1712CommentBody, html_url: 'not-a-valid-url', author_association: 'OWNER' }, '/aqm857886159/Nomi/pull/7'), null)
   assert.equal(extractSameRepoCommentBody({ body: pr1712CommentBody, html_url: commentHtmlUrl, author_association: 'OWNER' }, ''), null)
-  assert.equal(extractSameRepoCommentBody({ body: null, html_url: commentHtmlUrl, author_association: 'OWNER' }, '/o/r/pull/7'), null)
-  assert.equal(extractSameRepoCommentBody(null, '/o/r/pull/7'), null)
+  assert.equal(extractSameRepoCommentBody({ body: null, html_url: commentHtmlUrl, author_association: 'OWNER' }, '/aqm857886159/Nomi/pull/7'), null)
+  assert.equal(extractSameRepoCommentBody(null, '/aqm857886159/Nomi/pull/7'), null)
 })
 
 // ── 花钱类合并前要有真付费证据（2026-10-16，#1203 写「未验证」被合进来）：端到端走一遍 main()，只看真付费那一行 ──

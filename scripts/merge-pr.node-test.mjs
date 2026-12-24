@@ -39,7 +39,7 @@ const FULL_CARD = [
   '| ★9 验收与回滚 | 验收 | 另一条线跑 pnpm run test:core-smoke，回滚 revert 本提交 | 命令 |',
   '',
   '## 独立验收',
-  '报告：https://example.com/report 验收线：线 B',
+  '报告：https://github.com/aqm857886159/Nomi/pull/7#issuecomment-7224317666 验收线：线 B',
 ].join('\n')
 
 const SELF_WRITTEN_REGISTRY = {

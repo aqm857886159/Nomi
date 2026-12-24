@@ -22,7 +22,7 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 const HEAD = 'abcdef1234567890abcdef1234567890abcdef12'
 
 // ── 1. 独立验收 ─────────────────────────────────────────────────────────────────────────────────────────
-const acceptanceBody = ({ line = 'V-x', link = 'D:/Nomi-coord-state/reports/V-x.md', first = '通过：核对完成', head = 'abcdef1' } = {}) => [
+const acceptanceBody = ({ line = 'V-x', link = 'https://github.com/aqm857886159/Nomi/pull/7#issuecomment-7224317666', first = '通过：核对完成', head = 'abcdef1' } = {}) => [
   '## 独立验收',
   `- 验收线：${line}`,
   link ? `- 报告：${link}` : '',
@@ -320,17 +320,6 @@ test('#1807 · check-pr-judgement 合并档核验收 HEAD，报告首行只有�
   const conditional = run(body(head.slice(0, 12), '有条件通过'))
   assert.equal(conditional.status, 1, conditional.stdout + conditional.stderr)
   assert.match(conditional.stdout, /✖ .*有条件通过/)
-})
-
-// ── 合并前扫描在本机读报告：本机路径读得到、读不到 / 外部链接 = null（判据按红处理），仓库内路径从 PR 头读 ──────────
-test('合并前扫描读报告：本机绝对路径、仓库内路径、外部链接、读不到各是什么', async () => {
-  const { readReportRef } = await import('./merge-preflight.mjs')
-  const repo = (file) => (file === 'docs/evidence/r.md' ? '通过\n' : null)
-  assert.equal(readReportRef('D:/Nomi-coord-state/reports/V-x.md', repo, () => '本机报告'), '本机报告')
-  assert.equal(readReportRef('D:/Nomi-coord-state/reports/V-x.md', repo, () => { throw new Error('ENOENT') }), null)
-  assert.equal(readReportRef('docs/evidence/r.md', repo), '通过\n')
-  assert.equal(readReportRef('docs/evidence/ghost.md', repo), null)
-  assert.equal(readReportRef('https://example.com/r', repo), null)
 })
 
 // ── 验收 HEAD 是 PR head 的祖先：之后只许干净合 main、docs/evidence 提交（协调审后改，严格相等会逼人绕门岗）──────────────

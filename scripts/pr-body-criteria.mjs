@@ -9,7 +9,7 @@ import { approvalCommand, boardApprovalSubject, checkSuppressionContracts, descr
 
 export { checkSuppressionContracts }
 import { pinScenarioPolicy } from './perf-scenarios-lib.mjs'
-import { localEvidenceInputs } from './lib/prEvidenceInputs.mjs'
+import { localEvidenceInputs, reportCommentTarget } from './lib/prEvidenceInputs.mjs'
 import defaultAllowlist from '../docs/engineering/generated-allowlist.json' with { type: 'json' }
 import { checkGeneratedWeight, deriveUiVerification, evaluatePrJudgement, evaluateProcessTier, evidenceJudgementEnforced, extractSection, inferRoutes, loadRoutingTable, PROCESS_TIERS, processTieringEnforced, REAL_SCENE_SECTION, realSceneVerdict } from './pr-judgement-lib.mjs'
 import { checkModelCapabilityMatrix } from './model-capability-matrix.mjs'
@@ -112,7 +112,6 @@ export function classifyAcceptanceVerdict(text) {
   return { verdict: 'unknown', blocked: false }
 }
 
-const ACCEPTANCE_LINK = /https?:\/\/\S+|docs\/\S+\.md|[A-Za-z]:[\\/][^\s|，,；;）)]*\.md|(?<![\w./\\-])\/[^\s|，,；;）)]*\.md/
 const squash = (text) => String(text).replace(/[\s*#`「」>-]/g, '')
 export const shaMatches = (a, b) => {
   const x = String(a || '').toLowerCase()
@@ -131,20 +130,21 @@ const reportVerifier = (text) => /验收线\s*[:：]\s*([^（(，,；;|\r\n]+)/.
  *   · 正文写「验收 HEAD：<提交号>」——必须等于 PR 当前 head（headSha）；head 变了就要重验；
  *   · 读得到报告本体（readReport(引用) → 文本；null = 读不到 → 红；undefined = 这个环境不读本机报告 → 只核正文并提示本机核）时，
  *     报告第一行要和正文贴的一致、结论过关、报告里的验收 HEAD 等于 PR head、报告里的验收线和正文一致且不等于实现线。
- * CI 读不到协调目录的报告，所以 CI 只能核正文贴的这些；合并前扫描在协调会话本机读报告本体（scripts/merge-preflight.mjs）。
+ * CI 只核正文贴的这些；合并前扫描读评论本体（scripts/merge-preflight.mjs）。
  * 推送档（报告推送后才有）这些新增项只提醒。
+ * pendingReport = pr:open --report 手里的报告全文：评论要等 PR 建好才贴得上，这一次不要链接，直接拿本体核。
  */
-export function checkIndependentAcceptance(body, { stage = 'merge', strict = false, headSha = null, readReport = undefined, headRelation = undefined } = {}) {
+export function checkIndependentAcceptance(body, { stage = 'merge', strict = false, headSha = null, readReport = undefined, headRelation = undefined, pendingReport = null } = {}) {
   const section = extractSection(body, '独立验收')
   if (section === null) return { ok: false, lines: [`✖ 四类改动缺 \`## 独立验收\` 一节（报告链接 + 验收线编号${strict ? ' + 报告首行 + 验收 HEAD' : ''}）${englishHeadingHint(body, '独立验收')}`] }
   const lines = []
   let ok = true
-  const report = ACCEPTANCE_LINK.exec(section)?.[0]?.trim() ?? null
+  const report = pendingReport === null ? reportCommentTarget(section)?.url ?? null : '（pr:open 正要贴的这份）'
   if (!report) {
     if (stage === 'push') lines.push('⚠ 独立验收还没有报告链接：推送时允许（报告要推送后才有），「PR Body」检查与合并前扫描会一直红到补上链接（正文补上后它自动重判）')
     else {
       ok = false
-      lines.push('✖ 独立验收没有带报告链接')
+      lines.push('✖ 独立验收没有带报告链接：只认本仓库 PR 评论的链接（…/pull/<号>#issuecomment-<号>）。开 PR 时用 `pr:open … --report <报告文件>`，它会贴评论并填好链接')
     }
   }
   const verifier = /验收线\s*(?:编号)?\s*[:：]\s*([^，,；;|\r\n]+)/.exec(section)
@@ -188,8 +188,8 @@ export function checkIndependentAcceptance(body, { stage = 'merge', strict = fal
     else if (!headSha) flag('拿不到 PR 当前 head，核不了验收的是不是这一版（不拿算不出来当通过）')
     else versionLine('验收 HEAD', claimedHead)
     if (report) {
-      const text = typeof readReport === 'function' ? readReport(report) : undefined
-      if (text === null) flag(`独立验收的报告读不到（${report}）：读不到不能当通过——报告放仓库里，或让合并前扫描在本机读得到`)
+      const text = pendingReport ?? (typeof readReport === 'function' ? readReport(report) : undefined)
+      if (text === null) flag(`独立验收的报告读不到（${report}）：读不到不能当通过`)
       else if (text === undefined) lines.push(`⚠ 报告 ${report} 在这个环境读不到：只核了正文贴的首行 / HEAD / 验收线，报告本体由合并前扫描在本机核`)
       else {
         const reportFirst = text.split(/\r?\n/, 1)[0]
@@ -496,10 +496,11 @@ export const renderReport = ({ pr, ...rest }) => mergeReport(pr, renderBodyLines
  *   contracts / ledger（transitions、ids、removed、settledContracts）见 checkEscapeContract / ledgerChanges；
  *   createdAt: PR 创建时间（拿不到 = 不宽限，fail-closed）；enforce: 假设规则已生效（回放用）；
  *   paidStrict: 合并前扫描传 true——花钱类的 spend-paid-sample 按严格口径判（pr-judgement-lib 的 paidSampleVerdict），CI / 推送前不传；
+ *   pendingReport: pr:open --report 正要贴成评论的报告全文（见 checkIndependentAcceptance）；
  *   uiVerification: 短档声明的界面核实结果（测试注入；不传就用 evidence 里的 base / head 拍板图清单现算，且只有声明短档的 PR 才会去取）。
  *   返回里的 processTier = 流程档位（严 ≡ 四类 classification.fourClass；其余分短 / 标准，见 pr-judgement-lib 的 evaluateProcessTier）。
  */
-export function evaluatePrBody({ body, files, allowlist = defaultAllowlist, baseAllowlist = undefined, headAllowlist = undefined, addedLines = '', addedByFile = null, removedByFile = null, contracts = [], ledger = {}, createdAt = null, enforce = false, stage = 'merge', scenarios = null, table = undefined, paidStrict = false, evidence = undefined, uiVerification = null }) {
+export function evaluatePrBody({ body, files, allowlist = defaultAllowlist, baseAllowlist = undefined, headAllowlist = undefined, addedLines = '', addedByFile = null, removedByFile = null, contracts = [], ledger = {}, createdAt = null, enforce = false, stage = 'merge', scenarios = null, table = undefined, paidStrict = false, evidence = undefined, uiVerification = null, pendingReport = null }) {
   const normalized = files.map((file) => ({ ...file, status: file.status === 'added' ? 'A' : file.status }))
   const withAdded = addedByFile ? normalized.map((file) => ({ ...file, added: addedByFile.get(file.path) ?? '' })) : normalized
   const classification = classifyChange(withAdded, addedLines, table)
@@ -542,7 +543,7 @@ export function evaluatePrBody({ body, files, allowlist = defaultAllowlist, base
     classification,
     processTier,
     design: checkDesignCard(body, { fourClass: classification.fourClass, short }),
-    acceptance: checkIndependentAcceptance(body, { stage, strict: strictEvidence, headSha: inputs.headSha ?? null, readReport: inputs.readReport, headRelation: inputs.headRelation }),
+    acceptance: checkIndependentAcceptance(body, { stage, strict: strictEvidence, headSha: inputs.headSha ?? null, readReport: inputs.readReport, headRelation: inputs.headRelation, pendingReport }),
     escape: checkEscapeContract(body, contracts, ledger.transitions ?? [], ledger.ids ?? [], ledger.settledContracts ?? [], { stage, reviewed: ledger.preparedContracts ?? [], createdAt, enforce }),
     promises: checkDeferredPromises(body, { stage, createdAt, enforce }),
     scope: judgement.scope,

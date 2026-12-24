@@ -61,7 +61,7 @@ const CARD = [
   '- [x] 新界面 / 改交互',
   '- [x] 新增功能 / 性能',
   '## 独立验收',
-  '- 验收线：V-x', '- 报告：D:/Nomi-coord-state/reports/V-x.md', '- 报告首行：通过：核对完成', '- 验收 HEAD：abcdef1', '实现线：I-x',
+  '- 验收线：V-x', '- 报告：https://github.com/aqm857886159/Nomi/pull/7#issuecomment-7224317666', '- 报告首行：通过：核对完成', '- 验收 HEAD：abcdef1', '实现线：I-x',
 ].join('\n')
 const NOT_APPLICABLE_PERF = '## 验收证据\n- perf-scenario：不适用：只改了一个按钮的事件绑定，不碰规模'
 const ELEMENT = (overrides = {}) => ({ id: 'a', label: '按钮', anchor: `[data-board="${overrides.id ?? 'a'}"]`, states: ['selected'], status: 'missing', owner: '#1', ...overrides })
@@ -170,7 +170,7 @@ test('B2·认领里夹着非法的 id（带引号 / 斜杠）→ 红', () => {
 })
 
 // ── B3 新增生产 tsx 不许用例外（含 src/design/components）；改令牌可以 ───────────────────────────────────────────
-const exceptionBody = (reason = '只调整了一个令牌的颜色值，不增删元素') => `${CARD.split('## 独立验收')[0]}\n## 独立验收\n- 验收线：V-x\n- 报告：D:/Nomi-coord-state/reports/V-x.md\n- 报告首行：通过：核对完成\n- 验收 HEAD：abcdef1\n实现线：I-x\n## 拍板图\n- 不适用：single-element-restyle：${reason}\n${NOT_APPLICABLE_PERF}`
+const exceptionBody = (reason = '只调整了一个令牌的颜色值，不增删元素') => `${CARD.split('## 独立验收')[0]}\n## 独立验收\n- 验收线：V-x\n- 报告：https://github.com/aqm857886159/Nomi/pull/7#issuecomment-7224317666\n- 报告首行：通过：核对完成\n- 验收 HEAD：abcdef1\n实现线：I-x\n## 拍板图\n- 不适用：single-element-restyle：${reason}\n${NOT_APPLICABLE_PERF}`
 
 test('B3·新增 src/design/components/NewPanel.tsx + 例外 → 红；新增 src/workbench 下同理 → 红', () => {
   for (const file of ['src/design/components/NewPanel.tsx', 'src/workbench/NewPanel.tsx', 'src/design/NewThing.tsx']) {
@@ -637,7 +637,7 @@ test('S1·符号链接（即使后缀是 .md）→ 红；改名把产品文件�
 })
 
 // ── S3 / S5 / S6 / S7 ──────────────────────────────────────────────────────────────────────────────────────
-const accBody = (first = '通过：核对完成', line = 'V-x') => `## 独立验收\n- 验收线：${line}\n- 报告：D:/Nomi-coord-state/reports/V-x.md\n- 报告首行：${first}\n- 验收 HEAD：abcdef1\n实现线：I-x`
+const accBody = (first = '通过：核对完成', line = 'V-x') => `## 独立验收\n- 验收线：${line}\n- 报告：https://github.com/aqm857886159/Nomi/pull/7#issuecomment-7224317666\n- 报告首行：${first}\n- 验收 HEAD：abcdef1\n实现线：I-x`
 const report = (first, line = 'V-x') => `${first}\n\n- 验收线：${line}\n- 验收 HEAD：\`${HEAD}\`\n`
 const strictAcc = (body, readReport) => checkIndependentAcceptance(body, { stage: 'merge', strict: true, headSha: HEAD, readReport })
 
@@ -670,13 +670,6 @@ test('S7·报告路径分类：docs/ui/r.md 是仓库内、D:\\\\… 反斜杠�
   assert.equal(isRepoRelativeRef('../x.md'), false)
   assert.equal(isRepoRelativeRef('docs\\..\\x.md'), false)
   assert.equal(isRepoRelativeRef('https://example.com/r'), false)
-})
-
-test('S7·合并前扫描读报告：docs/ui/r.md 走仓库读取器、D:\ 反斜杠路径走本机读取器（旧分类器把 .. 当通配、只认 / 分隔符）', async () => {
-  const { readReportRef } = await import('./merge-preflight.mjs')
-  const repo = (file) => (file === 'docs/ui/r.md' ? '通过\n' : null)
-  assert.equal(readReportRef('docs/ui/r.md', repo, () => '错读了本机'), '通过\n')
-  assert.equal(readReportRef('D:\\Nomi-coord-state\\reports\\V-x.md',() => '错读了仓库', () => '本机报告'), '本机报告')
 })
 
 // ── 默认全拦（2026-10-22 用户拍板方案 A）：场景白名单 = feature / scale / group + baseline 的 machine / date / commit，其余全算政策 ──────────

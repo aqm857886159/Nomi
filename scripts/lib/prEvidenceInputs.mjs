@@ -4,8 +4,8 @@
 //
 // 谁能读什么（CI 能核什么 / 本机核什么）：
 //   · 仓库内的文件（docs/…、tests/perf/results/…）：CI 与本机都从 PR head（git show <headSha>:路径，和 headSha 同源）读；
-//   · 协调目录里的验收报告（D:/Nomi-coord-state/reports/…，绝对路径）和外部链接：CI 读不到 → 返回 undefined（只核正文贴的首行 / HEAD / 验收线，
-//     提示「本机核」）；合并前扫描在协调会话本机跑，会读报告本体，读不到就红（那边自己的 readReport 对读不到返回 null）。
+//   · 验收报告只有一个去处：本仓库 PR 下的一条评论（reportCommentTarget）。这里不联网、不读（只核正文贴的首行 / HEAD / 验收线，提示「本机核」）；
+//     合并前扫描用 gh 读评论本体，读不到就红。
 //   · PR 当前 head：pull_request 事件的 pull_request.head.sha（CI 检出的 HEAD 是合并提交，不是 PR head）；没有事件就取本地 HEAD。
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -13,18 +13,28 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import packageJson from '../../package.json' with { type: 'json' }
 import { loadManifests } from '../check-board-parity.mjs'
 import { BOARD_ASSET_PATH, ciApprovals, collectArtboardBlobs, pushApprovals, SUPPRESSIONS_FILE } from './coordApprovals.mjs'
 
 const defaultRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 
 /**
- * 报告引用是仓库内相对路径（CI 与本机都能读）还是本机绝对路径 / 外部链接（CI 读不到）。
+ * 证据引用是仓库内相对路径（CI 与本机都能读）还是本机绝对路径 / 外部链接（CI 读不到）。
  * 合并前扫描（scripts/merge-preflight.mjs）与 CI 默认取法共用这一个分类，Windows 分隔符、父目录一并认（V-gates S7）。
  */
 export const isRepoRelativeRef = (ref) => {
   const text = String(ref)
   return !/^(?:https?:|[a-z]:[\\/]|[\\/])/i.test(text) && !text.split(/[\\/]/).includes('..')
+}
+
+const REPO_PATH = new URL(packageJson.repository.url).pathname.replace(/\.git$/, '')
+const REPORT_COMMENT = new RegExp(`https://github\\.com${REPO_PATH}/pull/([1-9]\\d*)#issuecomment-([1-9]\\d*)`, 'i')
+
+/** 一段文字里第一条「本仓库 PR 评论」链接；没有 = null。别的网址、仓库文件、本机路径都不是验收报告。 */
+export function reportCommentTarget(text) {
+  const [url, pr, comment] = REPORT_COMMENT.exec(String(text ?? '')) ?? []
+  return url ? { url, endpoint: `repos${REPO_PATH}/issues/comments/${comment}`, expectedPath: `${REPO_PATH}/pull/${pr}` } : null
 }
 
 /**
@@ -71,7 +81,6 @@ export function localEvidenceInputs({ root = process.env.PR_JUDGEMENT_REPO_ROOT 
     approvals: ciApprovals,
     headRelation: (accepted, head) => checkHeadAncestry({ git, accepted, head }),
     readRaw: (ref) => (isRepoRelativeRef(ref) ? showAtHead(ref) : null),
-    readReport: (ref) => (isRepoRelativeRef(ref) ? showAtHead(ref) : undefined),
   }
 }
 

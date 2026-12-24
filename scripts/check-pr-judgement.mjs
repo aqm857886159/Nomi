@@ -13,10 +13,12 @@
 //   node scripts/check-pr-judgement.mjs                 没写档位：CI 里按合并档；本机看 NOMI_PR_JUDGEMENT_STAGE（推送前钩子写 push）；本地无 PR 正文时跳过
 //   node scripts/check-pr-judgement.mjs --stage=merge --pr-number-pending
 //                                                       只给 pr:open create：PR 还没编号、账本填不了 fixedInPr，账本这一条按推送档判，其余照合并档
+//   … --report=<报告文件>                                只给 pr:open --report：评论要等 PR 建好才贴得上，先拿报告本体核
 //   node scripts/check-pr-judgement.mjs --gaps          体检：列出路由表里所有「工具还没建」的缺口
 //
 // 环境变量（给测试用）：PR_JUDGEMENT_BASE_REF 可信 base；PR_JUDGEMENT_REPO_ROOT 覆盖仓库根；PR_JUDGEMENT_CREATED_AT 覆盖 PR 创建时间；NOMI_PR_BODY 指定正文（见 prBody.mjs）。
 import { execFileSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
@@ -94,6 +96,7 @@ function main() {
   // 档位先定（写错的 --stage 当场报错，不等取到正文才发现）
   const stage = resolveJudgementStage(process.env, process.argv.slice(2))
   const numberPending = process.argv.includes('--pr-number-pending')
+  const reportFile = process.argv.find((arg) => arg.startsWith('--report='))?.slice('--report='.length)
   const parseAllowlist = (raw) => {
     if (raw === null) return null
     try { return JSON.parse(raw) } catch { return 'invalid-json' }
@@ -177,7 +180,7 @@ function main() {
   const headAllowlist = touchedAllowlist
     ? (files.find((file) => file.path === GENERATED_ALLOWLIST_FILE)?.status === 'D' ? 'deleted' : parseAllowlist(show('HEAD', GENERATED_ALLOWLIST_FILE)))
     : undefined
-  const result = evaluatePrBody({ body: pr.body, files, baseAllowlist, headAllowlist, addedByFile, removedByFile, contracts: contracts.filter((contract) => !awaitingNumber.includes(contract)), ledger, createdAt: prCreatedAt(), stage, scenarios, table: policyTable })
+  const result = evaluatePrBody({ body: pr.body, files, baseAllowlist, headAllowlist, addedByFile, removedByFile, contracts: contracts.filter((contract) => !awaitingNumber.includes(contract)), ledger, createdAt: prCreatedAt(), stage, scenarios, table: policyTable, pendingReport: reportFile ? readFileSync(reportFile, 'utf8') : null })
   const priorArtErrors = checkPriorArtAlongside({ base, files, body: pr.body, show })
   const categories = result.judgement.inferred.categories.map((category) => category.label)
   console.log(`PR 正文判据（${stage === 'merge' ? '合并档' : '推送档'}，正文取自 ${pr.source}）：路径推出的类别 = ${categories.length ? categories.join('、') : '（无）'}`)
