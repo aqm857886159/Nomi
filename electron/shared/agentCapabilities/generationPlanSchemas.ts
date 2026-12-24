@@ -76,12 +76,16 @@ const describeAuthorFields = <T extends z.ZodRawShape>(shape:T):T => Object.from
 })) as T;
 const originalBindings=planShotSchema.shape.referenceBindings.unwrap();
 const authorBindings=z.record(z.array(z.object(describeAuthorFields(originalBindings.element.element.shape))));
+// Only opt writable fields into the author schema. Editor state such as autoReferenced stays in the project.
+const authorKeyframe=planShotSchema.shape.keyframe.unwrap()
+  .pick({enabled:true,prompt:true,modelKey:true,modelVendor:true,modeId:true})
+  .extend({params:parameters.optional(),referenceBindings:authorBindings.optional()});
 const authorShape=planAnchorSchema.omit({id:true,name:true,description:true,modelKey:true,modelVendor:true,modeId:true,params:true,referenceBindings:true})
   .merge(planShotSchema.omit({shotId:true,index:true,autoReferenced:true,prompt:true,shotKind:true,modelKey:true,modelVendor:true,modeId:true,params:true,referenceBindings:true,keyframe:true,continuity:true,promptSegments:true})).partial().extend({
     referenceBindings:authorBindings.optional(),
     promptSegments:z.array(z.object(describeAuthorFields(planShotSchema.shape.promptSegments.unwrap().element.shape))).optional(),
     continuity:z.union([z.string(),z.number(),parameters]).optional(),
-    keyframe:z.object(describeAuthorFields({...planShotSchema.shape.keyframe.unwrap().shape,params:parameters.optional()})).strict().optional(),
+    keyframe:z.object(describeAuthorFields(authorKeyframe.shape)).strict().optional(),
   });
 export const storyboardAuthorFieldsSchema=z.lazy(()=>z.object(describeAuthorFields(authorShape.shape)).strict());
 export type StoryboardAuthorFields=z.infer<typeof storyboardAuthorFieldsSchema>;
@@ -93,7 +97,7 @@ export type StoryboardAuthorFields=z.infer<typeof storyboardAuthorFieldsSchema>;
  *      均由 `shots[].references` / `shots[].prompt` / `shots[].durationSec` 承载或归编辑器内部维护。
  * 宿主持久化与对外 MCP 仍收完整的 `storyboardAuthorFieldsSchema`。
  */
-const keyframeModelFace=planShotSchema.shape.keyframe.unwrap().omit({modelKey:true,modelVendor:true,params:true});
+const keyframeModelFace=authorKeyframe.pick({enabled:true,prompt:true,modeId:true});
 const modelFaceAuthorShape=authorShape.omit({
   referenceUrl:true,
   referenceKind:true,
