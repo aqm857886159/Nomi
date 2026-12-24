@@ -3,6 +3,7 @@
 // 平线只给真静音；读不出来（没有声轨、文件坏了、没有 AudioContext）是 null，界面不许画成平线或假的起伏。
 import pLimit from 'p-limit'
 import useSWRImmutable from 'swr/immutable'
+import { parseNomiLocalAssetUrl } from '../../../../media/nomiLocalAssetUrl'
 
 export const PEAK_FLOOR = 0.12
 
@@ -74,10 +75,12 @@ export async function decodeAudioPeaksFromUrl(url: string, barCount: number): Pr
   const ctx = getAudioContext()
   if (!ctx || typeof fetch !== 'function') return null
   try {
-    // 等对方应答不排队：一个连不上的链接只耽误它自己。
-    const response = await fetch(url)
-    if (!response.ok) return null
-    return await decodeOneAtATime(async () => extractAudioBufferPeaks(await ctx.decodeAudioData(await response.arrayBuffer()), barCount))
+    // 网页链接先等对方应答再排队：连不上的只耽误它自己。本机文件一要就有，取也排队：几十段一起要，会把画面挤到后面。
+    const answered = parseNomiLocalAssetUrl(url) ? null : await fetch(url)
+    return await decodeOneAtATime(async () => {
+      const response = answered ?? await fetch(url)
+      return response.ok ? extractAudioBufferPeaks(await ctx.decodeAudioData(await response.arrayBuffer()), barCount) : null
+    })
   } catch {
     return null
   }
