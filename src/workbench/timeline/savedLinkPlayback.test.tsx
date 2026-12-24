@@ -3,6 +3,7 @@
 // 视频、配乐、图片都从 timelinePlaybackUrl 拿到本机地址。导出不看这份影子，每条都问主进程。
 import React, { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { TooltipProvider } from '../../design'
 import { deleteAssetResult } from '../assets/deleteAssetResult'
 import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
 import ClipNodePreview from '../generationCanvas/nodes/ClipNodePreview'
@@ -72,7 +73,7 @@ describe('来源节点早删了、片段上只剩网页链接', () => {
     ['时间轴预览', () => <Stage />, ['rain.m4a', 'rain.mp4', 'rain.png']],
     ['右下角小预览', () => <TimelineMiniPreview active />, ['rain.mp4', 'rain.png']],
     ['剪辑节点预览', () => <ClipNodePreview timeline={cut} playheadFrame={0} playing={false} onPlayingChange={nothing} onPlayheadChange={nothing} onClose={nothing} />, ['rain.mp4']],
-    ['时间轴上的图片片段', () => <TimelineClip clip={picture} />, ['rain.png']],
+    ['时间轴上的图片片段', () => <TooltipProvider><TimelineClip clip={picture} /></TooltipProvider>, ['rain.png']],
   ])('%s：打开项目就存好，已经挂着的播放器换成本机那份', async (_name, show, names) => {
     mountStage(show())
     expect(sources()).toEqual(names.map(web))

@@ -4,7 +4,7 @@ import { selectCanvasNodeById } from '../store/canvasNodeGenerationIndex'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { canDragGenerationNodeToTimeline } from '../model/timelineDragAffordance'
 import { addGenerationNodeToTimelineEnd } from '../../timeline/addNodeToTimelineEnd'
-import { encodeTimelineGenerationNodeDragPayload, TIMELINE_GENERATION_NODE_DRAG_MIME } from '../../timeline/timelineDragPayload'
+import { startGenerationNodeDrag } from '../../timeline/timelineDragPayload'
 
 /**
  * 「加到时间轴」的唯一动作定义（点击贴尾 + 拖拽载荷）：浮条上的 `ToolbarTimelineButton` 与列表大详情顶栏的图标钮都从这里取，
@@ -34,8 +34,7 @@ export function useToolbarTimelineAction(nodeId: string, readOnly = false): {
       event.stopPropagation()
       const current = liveNode()
       if (!current) { event.preventDefault(); return }
-      event.dataTransfer.effectAllowed = 'copy'
-      event.dataTransfer.setData(TIMELINE_GENERATION_NODE_DRAG_MIME, encodeTimelineGenerationNodeDragPayload(current))
+      startGenerationNodeDrag(event.dataTransfer, current)
     },
   }
 }

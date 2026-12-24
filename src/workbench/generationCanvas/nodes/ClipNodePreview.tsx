@@ -9,7 +9,7 @@ import { resolveActiveClipsAtFrame } from '../../timeline/timelineMath'
 import { usePlayableTimeline } from '../../timeline/timelinePlaybackUrl'
 import type { TimelineState } from '../../timeline/timelineTypes'
 import { usePreviewVideoPlayheadSync } from '../../preview/usePreviewVideoPlayheadSync'
-import { formatClipNodeDuration } from './clipNodeVisual'
+import { timelineTimecodePrecise } from '../../timeline/timelineTimecode'
 
 type ClipNodePreviewProps = {
   timeline: TimelineState
@@ -121,8 +121,8 @@ export default function ClipNodePreview({
           className="shrink-0 bg-nomi-bg text-nomi-ink hover:bg-nomi-accent-soft hover:text-nomi-accent"
           onClick={() => setMuted((value) => !value)}
         />
-        <span className="w-[88px] shrink-0 text-center font-mono text-micro text-nomi-ink-60">
-          {formatClipNodeDuration(playheadFrame, fps)} / {formatClipNodeDuration(durationFrame, fps)}
+        <span className="w-[124px] shrink-0 text-center font-mono text-micro text-nomi-ink-60">
+          {timelineTimecodePrecise(playheadFrame, fps)} / {timelineTimecodePrecise(durationFrame, fps)}
         </span>
         <input
           type="range"

@@ -12,7 +12,7 @@ import { ConfirmDialogHost } from '../../../../src/design/confirmDialog'
 import { CodexLocalImageCard } from '../../../../src/ui/onboarding/CodexLocalImageCard'
 import { ProductionRunTaskCard } from '../../../../src/workbench/production/ProductionRunTaskCard'
 import { useProductionStatus } from '../../../../src/workbench/production/useProductionStatus'
-import TimelineTrack from '../../../../src/workbench/timeline/TimelineTrack'
+import TimelinePanel from '../../../../src/workbench/timeline/TimelinePanel'
 import { setActiveWorkbenchProjectSaveTarget } from '../../../../src/workbench/project/workbenchProjectSession'
 import { useWorkbenchStore } from '../../../../src/workbench/workbenchStore'
 import { createDefaultTimeline } from '../../../../src/workbench/timeline/kernel/timelineSavedForm'
@@ -82,7 +82,7 @@ function Stage() {
       {scenario === 'browser' ? <NomiBrowserDialog opened onClose={() => {}} /> : null}
       {scenario === 'codex' ? <CodexLocalImageCard enabled={enabled} onChanged={() => setEnabled(controls.enabled)} detailMode /> : null}
       {scenario === 'production' ? <Production /> : null}
-      {scenario === 'timeline' ? <TimelineTrack track={useWorkbenchStore.getState().timeline.tracks.find(track => track.type === 'audio')!} /> : null}
+      {scenario === 'timeline' ? <TimelinePanel regionLabel="时间轴" /> : null}
       {scenario === 'repeat' ? <><button className="rounded-nomi-sm border border-nomi-line px-3 py-2" onClick={repeat}>Repeat five</button><button className="ml-2 rounded-nomi-sm border border-nomi-line px-3 py-2" onClick={() => useToastStore.getState().push({ id: 'fixture-background-task', reason: 'storage-unavailable', message: '后台任务失败：请检查文件夹权限', type: 'error', ttl: false })}>Repeat once</button><output className="ml-2" data-action-result>{action}</output></> : null}
     </div><ConfirmDialogHost />
   </main>
