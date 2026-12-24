@@ -153,6 +153,7 @@
 ## D. 排查与平台故障
 
 - [探针判不了的不能当失败，同一个决定写在两处时第二处会把第一处撤销](inconclusive-probe-is-not-a-failure-and-a-second-shortcut-undoes-the-decision.md) — 给「发之前先试一下」类的决定加探测、缓存或回退时；一个二选一的判断散在好几个函数里都读同一个标志时；测试里的探针要出网时
+- [跨进程那座桥的替身，要丢掉真桥会丢的东西](a-bridge-stand-in-must-drop-what-the-real-bridge-drops.md) — 窗口 / preload / 主进程之间要传失败的种类时；测试里自己写替身代替 IPC 或 contextBridge 时
 - [附件只用假读取函数测过等于没测，「看过」不等于「有人管」](attachment-proved-with-fake-reader-and-seen-is-not-handled.md) — 给发出机器的包加附件时；清单或同意页写了「带上 X」时；写看一次就清零的「新增 N 条」时；摘要只留最后几行时；用户点过发送的东西要排队时
 - [安全封闭要同时设计人工出口，否则一处坏记录就是永久锁死](fail-closed-needs-a-human-exit.md) — 给花钱或不可逆动作加「读不出来就拒绝」、身份是固定路径、回执里写 `allowedActions` 时；设计前答设计卡 ★0 的出口这一问，验收真走出口动作
 - [程序自己的簿记不许冒充「用户留下的事实」](program-bookkeeping-must-not-pose-as-user-facts.md) — 一个判断「有时生效、有时不生效」、换条路径复现结果就变时读；先数它读的每个事实的全部写口，挡掉同步回声 / 挂载 / 默认值兜底
@@ -240,7 +241,7 @@
 - [实验夹具必须经过真实调用点的投影](lab-fixtures-must-mirror-real-callsites.md) — 模型目录、档位与 canonical 参数不可手写平行真相。
 - [真机走查里的失败先查自己这条分支的调用链，再怪环境](branch-failure-blame-your-own-call-chain-first.md) — #777 把自己造的 `generation_surface_unavailable` 写成凭据问题；错误码字面量先找产生点、环境归因必须带排除证据、修法加门岗不补名字
 
-- [协调会话运作手册](../engineering/agent-orchestration-playbook.md#19-协调会话运作手册用户只和一个会话说话2026-09-26-拍板) — 用户只和协调会话说话；总账与恢复例程、工人不建卡不直接问用户、合并加收据、归档、额度恢复后主动唤醒、发版前真实付费矩阵
+- [协调会话运作手册](../engineering/agent-orchestration-playbook.md#19-协调会话运作手册用户只和一个会话说话2026-09-26-拍板) — 用户只和协调会话说话；仓库真源落盘、子线只本地提交、合并上限 16 与收据、归档、等待必醒、外部协作线
 - [只记在长期记忆里的规则，其他 agent 一条都看不见](memory-only-rules-are-invisible-to-other-agents.md) — 想说“已记进长期记忆”时；工程 / 流程规则当天进仓库，记忆只留偏好、敏感、本机细节与指针
 - [起界面的测试会打扰用户，还可能连到真实应用](gui-and-mcp-tests-can-reach-the-users-real-app.md) — 派要起 Electron / MCP 外部宿主的测试前
 - [资料副本里的项目登记会指回用户的真实项目](profile-copy-registry-points-at-real-projects.md) — 用真实资料副本做候选版 / 升级 / 真付费验收前

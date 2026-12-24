@@ -167,3 +167,13 @@ pnpm exec vitest run electron/projects/projectLocation.oldUser.test.ts
 | `generation-defaults/main-by-scene` | 主线 #1761 起、2026-12-05 删「按场景细分」之前的版本（未发版；提交见 manifest.json） | 在那一版的仓库根跑 `generators/zzGenerationDefaultsGen.ts.txt` | `schemaVersion: 2`，图片 / 视频两行手选过，另带「按场景细分」里选的改图、图片出视频（`byTaskKind`，没有读者用它挑模型） |
 
 用法：`electron/settings/generationModelDefaults.oldUser.test.ts`（读设置的结果、读盘不回写、下次保存后的样子）；`src/workbench/settings/DefaultGenerationModelsSection.test.tsx`（`main-by-scene` 的文件经桥进渲染层，设置页只出两行、显示原值）。界面上看：`node tests/ux/ui.mjs up --vendor fake-apimart --data main-by-scene`，再 `goto model-settings` 点「AI 策略」。
+
+## 导出任务（`export-jobs/`）
+
+升级前留在项目里的导出记录，用旧版本自己的真实函数落盘，不是手写的形状。0.25.1 有一条「录屏导出」的路（渲染层录 WebM，再转成 MP4），新版删掉了；这份证明升级后老记录有明确的结局。
+
+| 目录 | 谁落的 | 怎么落的 | 里面有什么 |
+|---|---|---|---|
+| `export-jobs/v0.25.1-screen-recorded` | 0.25.1（提交见 manifest.json） | 在 0.25.1 的导出里把 `generators/zzExportJobsGen.ts.txt` 放成 `electron/export/zzExportJobsGen.test.ts` 跑（`V_OUT` 是落到哪、`V_COMMIT` 是那一版的提交）：一次录屏导出真的转完，一次在录到一半时停住 | `manifest.json`（当时的项目目录、项目号、两个任务号）、`jobs/<任务号>/`（两份任务记录；没做完那份还有录到一半的 `input.webm`）、`exports/` 下做完的那份 MP4 |
+
+用法：`electron/export/exportJobs.oldUser.test.ts` 把它拷进一个真项目，换掉项目目录、项目身份和成片的修改时间，再用新版打开：没做完的变成「失败，可以重新导出」，做完的照样在，之后还能再导一次。

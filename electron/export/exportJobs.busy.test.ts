@@ -16,11 +16,9 @@ vi.mock("./mediaProbe", async (importOriginal) => ({
   probeMediaMetadata: vi.fn(),
 }));
 
-vi.mock("./ffmpegRunner", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("./ffmpegRunner")>()),
-  renderFiltergraphToMp4: vi.fn(),
-  transcodeWebmFileToMp4: vi.fn(),
-  transcodeWebmToMp4: vi.fn(),
+vi.mock("./renderFilm", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./renderFilm")>()),
+  renderFilm: vi.fn(),
 }));
 
 vi.mock("electron", () => ({
@@ -69,8 +67,10 @@ async function identity(): Promise<ExportJobProjectIdentity> {
 async function load() {
   const jobs = await import("./exportJobs");
   const { probeMediaMetadata } = await import("./mediaProbe");
-  const { renderFiltergraphToMp4 } = await import("./ffmpegRunner");
-  return { jobs, probeMediaMetadata: vi.mocked(probeMediaMetadata), renderFiltergraphToMp4: vi.mocked(renderFiltergraphToMp4) };
+  const { renderFilm } = await import("./renderFilm");
+  // 不放行就一直在渲染。
+  vi.mocked(renderFilm).mockReturnValue(new Promise(() => undefined));
+  return { jobs, probeMediaMetadata: vi.mocked(probeMediaMetadata), renderFilm: vi.mocked(renderFilm) };
 }
 
 const silentVideo = { kind: "video" as const, hasAudio: false, durationSeconds: 2, streamCount: 1 };
@@ -104,28 +104,18 @@ describe("export busy matrix (one truth for close / idle exit / update install)"
     await jobs.cancelExportJob(await identity(), jobId);
   });
 
-  it("counts a created job that is still queued / planning / waiting for the renderer (webm recording)", async () => {
-    const { jobs, probeMediaMetadata } = await load();
-    probeMediaMetadata.mockResolvedValue(silentVideo);
-    const { jobId } = await jobs.startExportJob({ projectId: PROJECT_ID, manifest: manifest(), outputName: "out" });
-    expect(["queued", "planning", "preparing"]).toContain(jobs.getExportJobStatus(await identity(), jobId).status);
-    expect(jobs.activeExportCount()).toBe(1);
-    await jobs.cancelExportJob(await identity(), jobId);
-  });
-
   it("counts an export that is encoding", async () => {
-    const { jobs, probeMediaMetadata, renderFiltergraphToMp4 } = await load();
+    const { jobs, probeMediaMetadata, renderFilm } = await load();
     probeMediaMetadata.mockResolvedValue(silentVideo);
     const encode = deferred<{ absolutePath: string; relativePath: string; size: number }>();
-    renderFiltergraphToMp4.mockReturnValue(encode.promise);
+    renderFilm.mockReturnValue(encode.promise);
     const { jobId } = await jobs.startExportJob({ projectId: PROJECT_ID, manifest: manifest(), outputName: "out" });
-    const finishing = jobs.finishExportTempInput(await identity(), { jobId });
-    await vi.waitFor(() => expect(renderFiltergraphToMp4).toHaveBeenCalled());
+    expect(jobs.getExportJobStatus(await identity(), jobId).status).toBe("encoding");
     expect(jobs.activeExportCount()).toBe(1);
     fs.mkdirSync(path.join(tempRoot, "exports"), { recursive: true });
     fs.writeFileSync(path.join(tempRoot, "exports", "out.mp4"), "mp4");
     encode.resolve({ absolutePath: path.join(tempRoot, "exports", "out.mp4"), relativePath: "exports/out.mp4", size: 3 });
-    await finishing.catch(() => undefined);
+    await jobs.waitForExportJob(await identity(), jobId);
     // 终态：编码结束（成功或验收失败都是终态）就不算忙。
     expect(jobs.activeExportCount()).toBe(0);
   });
@@ -142,7 +132,7 @@ describe("export busy matrix (one truth for close / idle exit / update install)"
     const { jobs: before, probeMediaMetadata } = await load();
     probeMediaMetadata.mockResolvedValue(silentVideo);
     await before.startExportJob({ projectId: PROJECT_ID, manifest: manifest(), outputName: "out" });
-    // 新进程：内存里的任务表是空的，磁盘上留着一个停在 planning 的作业。
+    // 新进程：内存里的任务表是空的，磁盘上留着一个停在编码的作业。
     vi.resetModules();
     const { jobs: after } = await load();
     after.listExportJobs(await identity());

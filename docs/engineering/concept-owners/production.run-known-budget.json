@@ -3,22 +3,23 @@
   "subject": "production.run-known-budget",
   "lifecycle": "projection",
   "authority_kind": "projection",
-  "trust_domain": "main",
+  "trust_domain": "shared",
   "fact_kind": "projection",
   "migration_status": "converged",
   "owner": {
-    "path": "electron/productionRun/productionRunProjections.ts",
+    "path": "electron/shared/productionGenerationPresentation.ts",
     "symbol": "knownRunBudget"
   },
   "write_api": [
     {
-      "path": "electron/productionRun/productionRunProjections.ts",
+      "path": "electron/shared/productionGenerationPresentation.ts",
       "symbol": "knownRunBudget"
     }
   ],
   "forbidden_derivations": [],
   "parity_test": "electron/productionRun/productionRunProjections.test.ts",
   "allowed_consumers": [
+    "electron/shared/productionGenerationPresentation.ts",
     "electron/productionRun/productionRunProjections.ts",
     "electron/capabilityCore/mcpToolResults.ts",
     "electron/capabilityCore/mcpToolResultsRunRead.ts",

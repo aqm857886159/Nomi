@@ -3,10 +3,8 @@ import { buildCanvasWriteAdmissionForOperation } from '../../../electron/shared/
 import { SurfacePortWireError } from '../../../electron/shared/surfacePortBinding'
 import { captureCanvasWriteRawEvidence, executeCanvasWriteTarget } from '../generationCanvas/agent/canvasWriteTarget'
 import { readGenerationCanvasSnapshot } from '../generationCanvas/agent/generationCanvasTools'
-import {
-  persistActiveWorkbenchProjectNow,
-  waitForActiveWorkbenchProjectSaveTarget,
-} from '../project/workbenchProjectSession'
+import { waitForActiveWorkbenchProjectSaveTarget } from '../project/workbenchProjectSession'
+import { projectSavedForReceipt } from './projectSavedForReceipt'
 import { isProjectExecutionContextCurrent, type ProjectExecutionContext } from '../project/projectCanvasReadSurface'
 
 type CanonicalCanvasPlanPatchRequest = Readonly<{
@@ -94,15 +92,7 @@ export async function executeCanonicalCanvasPlanPatch(
   if (ownerReady !== true && !(await ownerReady)) {
     throw new SurfacePortWireError('capability_receipt_unresolved')
   }
-  let saved
-  try {
-    saved = await persistActiveWorkbenchProjectNow()
-  } catch {
-    throw new SurfacePortWireError('capability_receipt_unresolved')
-  }
-  if (!saved || saved.id !== request.projectId || !Number.isInteger(saved.revision)) {
-    throw new SurfacePortWireError('capability_receipt_unresolved')
-  }
+  await projectSavedForReceipt(request.projectId)
   assertLoaded()
   return result
 }
