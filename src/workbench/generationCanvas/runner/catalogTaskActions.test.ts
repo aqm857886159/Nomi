@@ -212,8 +212,12 @@ describe('buildCatalogTaskRequest — 档案驱动 input（extras.archetypeInput
       const refused = (node: GenerationCanvasNode, count: number) => {
         const message = i18n.t('generationCommon.runner.referenceLost', { count })
         expect(message).toContain(String(count))
-        expect(() => buildCatalogTaskRequest(node, { references: resolveGenerationReferences(node) })).toThrow(message)
-        expect(classifyGenerationError(message).reason).toBe(message)
+        const thrown = () => buildCatalogTaskRequest(node, { references: resolveGenerationReferences(node) })
+        expect(thrown).toThrow(message)
+        // 没联系服务商：卡上不许说「原始报文」、不给「换个模型」。
+        try { thrown() } catch (error) {
+          expect(classifyGenerationError((error as Error).message)).toMatchObject({ kind: 'local-processing', reason: message, secondary: null })
+        }
       }
       refused(seedanceVideoNode('omni', { referenceImageUrls: [lost('image-1'), 'nomi-local://asset/p/a.png', lost('image-2')] }), 2)
       refused(seedanceVideoNode('omni', { referenceImageUrls: ['nomi-local://asset/p/a.png'], referenceVideoUrls: [lost('video-1')] }), 1)
