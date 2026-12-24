@@ -695,11 +695,6 @@
       "count": 1
     }
   },
-  "scripts/gates-evidence-approvals.node-test.mjs": {
-    "no-useless-escape": {
-      "count": 1
-    }
-  },
   "scripts/generate-app-icon.cjs": {
     "@typescript-eslint/no-require-imports": {
       "count": 4
