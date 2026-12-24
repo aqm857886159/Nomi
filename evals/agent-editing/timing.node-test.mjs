@@ -6,11 +6,12 @@ import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
 import { observe } from './desktop.mjs'
-import { models } from './fixture.mjs'
+import { models, timelineTools } from './fixture.mjs'
 import { markdown, processFacts } from './summary.mjs'
 import { noTiming, readTiming, retire } from './timing.mjs'
 
 const { require: load } = createRequire(import.meta.url)('tsx/cjs/api')
+const [editTool] = timelineTools
 const { createLanePhaseTiming } = load('../../electron/agentLane/lanePhaseTiming.mts', import.meta.url)
 
 // The product's own recorder makes the turn, so a renamed field turns this red instead of reading as missing.
@@ -19,7 +20,7 @@ async function recordedTurn() {
   const wait = () => new Promise(resolve => setTimeout(resolve, 5))
   phase.startTurn('turn-1', now, now - 40)
   phase.request(); await wait(); phase.delta(); await wait(); phase.assistant(true)
-  phase.prepare('call-1', 'edit_timeline'); phase.approval('call-1', {}); phase.waiting('call-1'); await wait()
+  phase.prepare('call-1', editTool); phase.approval('call-1', {}); phase.waiting('call-1'); await wait()
   phase.decided('call-1'); phase.approved('call-1')
   await phase.execute('call-1', async () => { await wait(); return {} })
   phase.finalize('call-1', true); phase.persisted('call-1')
@@ -99,22 +100,22 @@ test('The run itself writes the times into each trial and its evidence before th
 
 test('Process facts name refusals by cause, and say when the picture was checked, without judging', () => {
   const call = (name, fields) => ({ name, args: {}, hasResult: true, isError: false, ...fields })
-  const refused = text => call('edit_timeline', { isError: true, resultText: text })
+  const refused = text => call(editTool, { isError: true, resultText: text })
   const facts = processFacts([
-    refused('edit_timeline could not move the clip (move_overlap). operation.startFrame (move_overlap)'),
-    refused('Validation failed for tool "edit_timeline":\n  - operations: required'),
+    refused(editTool + ' could not move the clip (move_overlap). operation.startFrame (move_overlap)'),
+    refused('Validation failed for tool "' + editTool + '":\n  - operations: required'),
     refused('generate failed (generation_provider_unavailable).'),
     call('look_at_media', { isError: true, resultText: 'look_at_media could not complete the requested action (capability_execution_failed).' }),
-    call('ask_user'), call('preview_timeline'), call('edit_timeline'), call('read_timeline'),
-  ])
-  assert.deepEqual(facts, { calls: 8, asked: 1, errors: { args: 1, state: 1, vendor: 1, unclear: 1 },
+    call('ask_user'), call('preview_timeline'), call(editTool), call('read_timeline'),
+  ], 'T01')
+  assert.deepEqual(facts, { calls: 8, asked: 1, wrongTools: 0, errors: { args: 1, state: 1, vendor: 1, unclear: 1 },
     unclear: ['look_at_media（capability_execution_failed）'], looked: false })
-  assert.equal(processFacts([call('edit_timeline'), call('preview_timeline')]).looked, true)
+  assert.equal(processFacts([call(editTool), call('preview_timeline')]).looked, true)
   assert.equal(processFacts([call('read_timeline')]).looked, null)
   const row = (round, right) => ({ id: 'T01', round, provider: 'apimart', modelKey: 'm', mode: 'request', right, passed: right, cards: [], process: facts })
   const text = markdown([row(1, true), row(2, false), row(3, true)])
   assert.match(text, /^# 改时间轴写得对不对\n\n\*\*说不清原因的工具报错（当我们的 bug 查）\*\*\n\n- apimart\/m T01：look_at_media/)
-  assert.match(text, /\| apimart\/m \| T01 \| 3 \| 24 \| 3 \| 0 \| 3 \| 3 \| 3 \| 3 \| 0\/3 \| 0 \|/)
+  assert.match(text, /\| apimart\/m \| T01 \| 3 \| 24 \| 3 \| 0 \| 0 \| 3 \| 3 \| 3 \| 3 \| 0\/3 \| 0 \|/)
   assert.match(text, /\| apimart\/m\/request \| 3 \| 2 \| 1\/12 \| 0\/12 \|/)
 })
 

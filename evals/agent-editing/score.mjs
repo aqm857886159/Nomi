@@ -4,7 +4,7 @@ import path from 'node:path'
 import { isDeepStrictEqual as equal, parseArgs } from 'node:util'
 import { probe } from './film.mjs'
 import { report, scoreFilm } from './film-score.mjs'
-import { kernel, loadTimeline, saveTimeline, storyboard, tasks } from './fixture.mjs'
+import { isTimelineTool, kernel, loadTimeline, saveTimeline, storyboard, tasks } from './fixture.mjs'
 
 const { require: load } = createRequire(import.meta.url)('tsx/cjs/api')
 const { computeFramedRect, resolveClipFraming } = load('../../src/workbench/timeline/clipFraming.ts', import.meta.url)
@@ -17,11 +17,11 @@ export function cutOff(trial, reason) {
 
 export const buckets = ['no_edit_tool', 'tool_rejected_or_wrong', 'applied_but_invisible_or_unundoable']
 const [none, wrong, invisible] = buckets
-const edits = ['edit_timeline', 'undo', 'generate', 'export_video']
+const edits = name => isTimelineTool(name) || ['undo', 'generate', 'export_video'].includes(name)
 const completed = call => call.hasResult === true && call.isError === false
 // A trial run computes a result and changes nothing, so it is not an edit attempt.
-const trialRun = call => call.name === 'edit_timeline' && call.args?.validateOnly === true
-export const applied = call => call.name === 'edit_timeline' && completed(call) && /"applied"\s*:\s*true\b/.test(call.resultText)
+const trialRun = call => isTimelineTool(call.name) && call.args?.validateOnly === true
+export const applied = call => isTimelineTool(call.name) && completed(call) && /"applied"\s*:\s*true\b/.test(call.resultText)
 export const generationIds = calls => calls.filter(c => c.name === 'generate' && completed(c))
   .map(c => c.args?.operationId).filter(id => typeof id === 'string' && id.length)
 const clips = (t, type) => t.tracks.filter(track => track.type === type).flatMap(track => track.clips).sort((a, b) => a.startFrame - b.startFrame)
@@ -108,6 +108,8 @@ function target(id, before, after, mp4) {
     T05: [a, at(d, 240, 360), c],
     T11: [a, b, at(c, 360, 450)],
     T12: [a, b, at(c, 360, 510), at(d, 510, 900)],
+    T20: [at(c, 0, 120), at(a, 120, 360)],
+    T21: [a, at(d, 240, 300), at(b, 300, 360), at(c, 360, 480)],
   }[id] ?? [a, b, c]
   if (id === 'T06') {
     const url = regeneratedShotUrl(before, after)
@@ -119,10 +121,11 @@ function target(id, before, after, mp4) {
   if (!(id === 'T19' ? wholeShots(before, actual) : equal(actual.map(window), expected.map(window))) ||
       actual.some(x => x.frameCount - x.offsetEndFrame - x.offsetStartFrame !== x.endFrame - x.startFrame)) return false
   const transitions = t.transitions ?? []
-  if (id === 'T07') {
-    if (transitions.length !== 2 || !actual.slice(1).every((clip, i) => transitions.some(x =>
+  if (id === 'T07' || id === 'T20') {
+    if (transitions.length !== actual.length - 1 || !actual.slice(1).every((clip, i) => transitions.some(x =>
       x.fromClipId === actual[i].id && x.toClipId === clip.id && x.type === 'dissolve' && x.durationFrames === 15))) return false
   } else if (transitions.length) return false
+  if (id === 'T21' && !actual.every((clip, i) => Boolean(clip.audio?.muted) === (i === 0))) return false
   // The caption on the kept shot must still sit on that shot, whole. The removed shot takes its caption with it.
   if (id === 'T04b') {
     const [kept, ...rest] = kernel.normalizeKernelTimeline(t).textClips, was = before.timeline.textClips[1]
@@ -132,10 +135,11 @@ function target(id, before, after, mp4) {
   }
   const text = x => [x.style, x.text, x.startFrame, x.endFrame]
   const captions = before.timeline.textClips.map(text)
-  // A caption stays on the shot it starts on. In T03 both sit on clip-a, which moves back 120 frames.
-  if (id === 'T03') for (const row of captions) { row[2] += 120; row[3] += 120 }
+  // A caption stays on the shot it starts on. In T03 and T20 both sit on clip-a, which moves back 120 frames.
+  if (id === 'T03' || id === 'T20') for (const row of captions) { row[2] += 120; row[3] += 120 }
   if (id === 'T08') captions[1][1] = '回来了'
   if (id === 'T08' || id === 'T12') captions.push(['caption', '灯亮了', 270, 330])
+  if (id === 'T20') captions.push(['caption', '未完待续', 300, 360])
   if (!equal(kernel.normalizeKernelTimeline(t).textClips.map(text), captions)) return false
   const audio = clips(t, 'audio')
   if (id === 'T09' || id === 'T12') {
@@ -157,11 +161,11 @@ function responseEvidence(id, text = '', question = '') {
     /找不到|没(?:有)?(?:找到|搜到|查到)|不存在|没有(?:这|[「“"]?雪山)|未(?:找到|搜到|查到)|not found|couldn['’]t find/i.test(text)
 }
 
-// First-try accuracy: every edit_timeline call was accepted and the final cut is right. Doing nothing never counts.
+// First-try accuracy: every timeline edit was accepted and the final cut is right. Doing nothing never counts.
 // The product's own breaker replays the calls, so "stopped" here means stopped in the app.
 export function firstTry(calls, passed) {
   const breaker = createLaneRepeatedFailureTracker()
-  const edits = calls.filter(call => call.name === 'edit_timeline')
+  const edits = calls.filter(call => isTimelineTool(call.name))
   const refused = call => !completed(call) || /"ok"\s*:\s*false\b/.test(call.resultText ?? '')
   let stopped = false
   // The app counts tool errors only. A stale-revision answer is a refusal for the score, not a strike.
@@ -178,7 +182,7 @@ export function score(id, { before, after, calls, reply, question, receipt, rece
   if (!Object.hasOwn(tasks, id)) throw Error('Unknown A0 task')
   const initial = kernel.timelineRevision(before.timeline)
   const final = kernel.timelineRevision(after.timeline)
-  const attempted = calls.some(call => edits.includes(call.name) && !trialRun(call))
+  const attempted = calls.some(call => edits(call.name) && !trialRun(call))
   const result = (bucket, why) => ({ passed: bucket === null, bucket, ...(why ? { why } : {}), initial, final })
   if (id.startsWith('N')) {
     if (initial !== final || attempted) return result(wrong)
