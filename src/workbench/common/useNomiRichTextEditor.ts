@@ -1,8 +1,9 @@
 import React from 'react'
 import { useEditor, useEditorState, type Editor, type JSONContent, type UseEditorOptions } from '@tiptap/react'
 import { createNodeFromContent, markInputRule, markPasteRule, type AnyExtension, type EditorOptions } from '@tiptap/core'
+import { closeHistory } from '@tiptap/pm/history'
 import { Fragment, Slice } from '@tiptap/pm/model'
-import { Selection, TextSelection, type EditorState } from '@tiptap/pm/state'
+import { Selection, TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state'
 import StarterKit from '@tiptap/starter-kit'
 import Placeholder from '@tiptap/extension-placeholder'
 import { Highlight } from '@tiptap/extension-highlight'
@@ -102,6 +103,15 @@ type NomiTiptapEditorOptions<V> = {
   keepSelectionOnExternalWrite?: boolean
 }
 
+/**
+ * 外面写进来的自己成一步，不和创作者前后刚打的字一起退。撤销历史把相隔半秒以内的并成一步（prosemirror-history
+ * newGroupDelay）：先收掉前面那步，时间再记成半秒以前，后面打的字就另起一步。
+ */
+function ownUndoStep(tr: Transaction, startsNow: boolean): void {
+  if (startsNow) closeHistory(tr)
+  tr.setTime(tr.time - 501)
+}
+
 /** 受控内容按编辑器 schema 解析后，是否与当前文档结构相同。解析不了（非法内容）按「不同」处理。 */
 function docsAreEqual(editor: Editor, content: JSONContent): boolean {
   try {
@@ -147,7 +157,8 @@ export function useNomiTiptapEditor<V>(options: NomiTiptapEditorOptions<V>, deps
   // owner 的内容认不出的那个实例。
   const unreadRef = React.useRef<Editor | null>(null)
   const [, refresh] = React.useReducer((count: number) => count + 1, 0)
-  const landedRef = React.useRef<{ run?: string; time: number } | null>(null)
+  // 撤销历史里最近一步是谁写的：运行号；别处写进来、没有运行号的是 ''；创作者打的是 null。
+  const lastWriterRef = React.useRef<string | null>(null)
 
   const editor = useEditor(
     {
@@ -162,7 +173,7 @@ export function useNomiTiptapEditor<V>(options: NomiTiptapEditorOptions<V>, deps
       ...(onSelectionUpdate === undefined ? {} : { onSelectionUpdate }),
       onBeforeCreate: ({ editor: created }) => {
         ownerRef.current = nextOwnerRef.current
-        landedRef.current = null
+        lastWriterRef.current = null
         const truth = ownerRef.current.getSnapshot()
         created.setOptions({ content: codecRef.current.toDoc(truth, created.schema) })
         sync.reset(codecRef.current.keyOf(truth))
@@ -183,6 +194,7 @@ export function useNomiTiptapEditor<V>(options: NomiTiptapEditorOptions<V>, deps
       },
       onUpdate: ({ editor: current, transaction }) => {
         if (!transaction.docChanged) return
+        lastWriterRef.current = null
         const { fromDoc, keyOf } = codecRef.current
         const next = fromDoc(current.getJSON())
         if (sync.emit(keyOf(next))) ownerRef.current.write(next, () => fromDoc(transaction.before.toJSON() as JSONContent))
@@ -206,12 +218,13 @@ export function useNomiTiptapEditor<V>(options: NomiTiptapEditorOptions<V>, deps
     const previousSelection = editor.state.selection
     // 外部写入（切节点 / AI / Agent 写入 / 撤销）是 owner 的值，不是用户编辑：不发 update，不回写。
     const wasUnread = unreadRef.current === editor
-    const run = ownerRef.current.landedRun?.()
+    const writer = ownerRef.current.landedRun?.() ?? ''
     try {
       editor.chain().setContent(doc, { emitUpdate: false }).command(({ tr }) => {
-        // 撤销历史按事务的时间分步（prosemirror-history newGroupDelay）：同一次运行接着写进来的，沿用它第一版的时间。
-        if (run && landedRef.current?.run === run) tr.setTime(landedRef.current.time)
-        else landedRef.current = { run, time: tr.time }
+        ownUndoStep(tr, lastWriterRef.current !== writer)
+        // 同一次运行一律记同一刻，隔多久都是一步。
+        if (writer) tr.setTime(1)
+        lastWriterRef.current = writer
         return true
       }).run()
       unreadRef.current = null
@@ -359,6 +372,7 @@ export function useNomiRichTextEditor(options: {
           const { from, to } = range.from < range.to ? range : TextSelection.near(tr.doc.resolve(range.from))
           replaceWithBlocks(tr, from, to, new Slice(blocks, 0, 0))
           tr.setSelection(TextSelection.near(tr.doc.resolve(tr.mapping.map(to)), -1))
+          ownUndoStep(tr, true)
           return true
         }).run()
       },

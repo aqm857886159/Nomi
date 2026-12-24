@@ -49,6 +49,11 @@ window.writeFromOutside = (id, lines) => {
   const current = store().workbenchDocuments.find((item) => item.id === id)
   store().setWorkbenchDocument({ ...current, contentJson: doc(lines), updatedAt: current.updatedAt + 1 })
 }
+/** Agent 往正开着的稿子末尾写一段，走产品的写口。 */
+window.agentAppends = (documentId, content) => {
+  const port = getDocumentSessionPort(), { revision, contentHash } = port.readState()
+  port.applyDocumentWrite({ operation: 'append', content, target: { kind: 'document', documentId, anchor: { kind: 'whole-document' } }, preconditions: { document: { revision, contentHash } } })
+}
 /** 助手和外部工具问「光标在哪」拿到的那一份：没点过的稿子答整篇。 */
 window.position = () => getDocumentSessionPort().readState().anchor.kind
 window.liveEditor = () => document.querySelector('.ProseMirror').editor
@@ -233,12 +238,25 @@ describe('写作页：两篇文稿各是各的', () => {
     expect({ first, second, added: Object.values(added) }).toEqual({ first: A, second: B, added: [''] })
   })
 
-  it('同一篇里从别处写进来的一段，撤销照样退得掉', async () => {
-    await page.locator(EDITOR).click()
-    await call(`window.writeFromOutside('A', ['A one.', 'A two.', 'From the Agent.'])`)
-    await page.locator(EDITOR).filter({ hasText: 'From the Agent.' }).waitFor()
-    await press(UNDO)
-    expect(await bodies()).toEqual({ A, B })
+  it.each([
+    ['稿子里逐字长出来', async () => {
+      for (const words of ['From', 'From the', 'From the Agent.']) {
+        await call(`window.writeFromOutside('A', ['A one.', 'A two.!', ${JSON.stringify(words)}])`)
+        await page.locator(`${EDITOR} p`).last().filter({ hasText: words }).waitFor()
+      }
+    }],
+    ['Agent 写进开着的编辑器', () => call<void>(`window.agentAppends('A', 'From the Agent.')`)],
+  ])('别处写进来的一段自己成一步，紧挨着前后打的字不跟着退：%s', async (_way, write) => {
+    // 钟停着：分步不靠隔了多久。
+    await call('(() => { const at = Date.now(); Date.now = () => at })()')
+    await typeAtEnd('!')
+    await write()
+    const written = (await bodies()).A
+    expect(written).toContain('From the Agent.')
+    await typeAtEnd('?')
+    const steps: string[] = []
+    for (let index = 0; index < 3; index += 1) { await press(UNDO); steps.push((await bodies()).A) }
+    expect(steps).toEqual([written, `${A}!`, A])
   })
 
   it('切走前最后一个字留在原来那篇；换到一半旧编辑器又来的字也写给它自己', async () => {
