@@ -24,7 +24,7 @@
       "symbol": "probeOrphanLines"
     },
     {
-      "path": "tests/ux/design-lab/design-lab.orphan-lines.spec.mjs",
+      "path": "scripts/lib/orphanLineProbe.mjs",
       "symbol": "probeWrapOverrides"
     },
     {
