@@ -7,7 +7,7 @@
 //   ② next   在创作页点「下一张」也带回画布，连点三次依次到三张卡；补好第二张再点不再去它；全补完提醒消失，再打开不再说。
 //   ③ refs   参考放满 16 张、其中两张坏：点生成一次请求都不发，卡上说参考素材有问题、请换一张；删掉一张再点，拦的是另一张；都换好以后下单 1 次，发出去 16 张真文件。
 //   ④ en     英文、最窄窗口：提醒整句看得全；点生成同样停下，说参考素材有问题。
-//   ⑤ edits  裁剪、旋转、翻转、切四格、总览图各显示自己那张；画板丢了，画好的成图和放进去的图都还在素材里。
+//   ⑤ edits  裁剪、旋转、翻转、切四格、总览图各显示自己那张；画板丢了，画好的成图和放进去的图都还在素材里，成图拖回画布就显示。
 // 本机假 APIMart、关外网、假密钥，一笔都不花。0.30.0 随修补一起删。
 //
 // 用法：pnpm run build && node tests/ux/canvas-log-repair.walk.mjs [--only open,refs] [--out <目录>]
@@ -278,10 +278,23 @@ const scenes = {
     for (const node of made) await expect.poll(() => loaded(page.card(node.id).locator('img')), { message: `「${node.title}」显示出来`, timeout: LONG }).toBe(true)
     await page.shot('画布')
     await openRailDrawer(page.win, 'assets')
-    const names = () => page.win.locator('[data-shell-drawer="assets"]').evaluate((drawer) => drawer.innerText + [...drawer.querySelectorAll('img')].map((img) => img.src).join(' '))
-    await expect.poll(names, { message: '画板的成图还在素材里', timeout: LONG }).toMatch(/nomi-whiteboard-/)
-    expect(await names(), '放进画板的图还在素材里').toMatch(/extra/)
+    // 名字在不算：图要真的画出来，拖回画布才用得上。
+    const images = page.win.locator('[data-shell-drawer="assets"] img')
+    for (const [name, what] of [['nomi-whiteboard-', '画板的成图'], ['extra', '放进画板的图']]) {
+      await expect.poll(() => loaded(images.and(page.win.locator(`[src*="${name}"]`))), { message: `${what}还在素材里`, timeout: LONG }).toBe(true)
+    }
+    await expect.poll(() => loaded(images), { message: '素材里没有一张加载失败', timeout: LONG }).toBe(true)
     await page.shot('素材')
+    const cards = page.win.locator('.react-flow__node [data-node-id]')
+    const before = await cards.evaluateAll((all) => all.map((card) => card.dataset.nodeId))
+    const pane = page.win.locator('.react-flow__pane').first()
+    const box = await pane.boundingBox()
+    await page.win.locator('[data-shell-drawer="assets"] [role="button"][aria-label^="nomi-whiteboard-"]').dragTo(pane, { targetPosition: { x: box.width * 0.8, y: box.height * 0.75 } })
+    const added = () => cards.evaluateAll((all, known) => all.map((card) => card.dataset.nodeId).filter((id) => !known.includes(id)), before)
+    await expect.poll(async () => (await added()).length, { message: '画板的成图拖回画布，多一张卡', timeout: LONG }).toBe(1)
+    const [id] = await added()
+    await expect.poll(() => loaded(page.card(id).locator('img')), { message: '拖回来的那张显示出来', timeout: LONG }).toBe(true)
+    await page.shot('拖回画布')
     await closeNomiApp(page.app)
   },
 }
