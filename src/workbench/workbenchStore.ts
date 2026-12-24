@@ -1,3 +1,4 @@
+import type { CategoryViewports } from '../../electron/shared/canvas/canvasViewports'
 import type { LibraryPrompt } from './api/promptLibraryApi'
 import { applyStoryboardPlanProjection } from './creation/storyboard/exec/applyStoryboardPlanProjection'
 import equal from 'fast-deep-equal'
@@ -48,7 +49,7 @@ export type WorkspaceMode = (typeof WORKSPACE_MODES)[number]
 
 export type PlayheadUpdateSource = 'seek' | 'playback'
 
-type GraphViewport = { zoom: number; offset: { x: number; y: number } }
+export type GraphViewport = CategoryViewports[string] & { automatic?: true }
 
 export type ProjectAgentReference = Readonly<{
   id: string

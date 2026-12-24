@@ -10,8 +10,7 @@ import { computeSitemapEntries } from '../../scripts/marketing/pages.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8')
-const version = JSON.parse(read('package.json')).version
-const runtimeFacts = Object.freeze({ ...shared, version })
+const version = loadSiteData().releasedVersion
 const canonicalCommunityUrl = shared.discussionUrl
 
 // 手册页 2026-09-28 退役（301 到 /quickstart，见 marketing/_redirects），这份合同只再看还在的核心上手页。
@@ -62,7 +61,7 @@ test('sitemap contains only canonical public routes and current update dates', (
 
 test('SEO Observatory public paths all resolve to real generated pages', () => {
   const config = JSON.parse(read('docs/seo/config.json'))
-  const { entries } = computeSitemapEntries({ siteData: loadSiteData(), runtimeFacts, previousDates: loadPageDates(), today: '2026-09-28' })
+  const { entries } = computeSitemapEntries({ siteData: loadSiteData(), runtimeFacts: shared, previousDates: loadPageDates(), today: '2026-09-28' })
   const realPaths = new Set(entries.map((entry) => entry.path))
   assert.ok(config.publicPaths.length > 0, 'config.json lists at least one page to audit')
   for (const publicPath of config.publicPaths) assert.ok(realPaths.has(publicPath), `docs/seo/config.json publicPaths ${publicPath} is a real generated page`)

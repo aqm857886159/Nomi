@@ -553,7 +553,7 @@ export async function main(argv = process.argv.slice(2), { stdinText = null, hoo
   if (selected.has(LINT_GATE.name)) {
     entries.push({ name: LINT_GATE.name, run: async () => ({ name: LINT_GATE.name, ...(await runNode([path.join(repoRoot, LINT_GATE.script)], {}, { name: LINT_GATE.name })) }) })
   }
-  // 正文类：正文一次取好（本机优先 gh pr view，没有 PR 就读 .tmp-pr-body.md 草稿），两道门岗用同一份
+  // 标题、正文、创建时间同一次从 gh 取，尚无 PR 时读本地草稿。推送档只提醒独立验收的报告链接。
   const bodyGates = BODY_GATES.filter((name) => selected.has(name))
   if (bodyGates.length) {
     const pr = resolvePullRequestBody({ cwd: repoRoot, argv: [...process.argv, '--pr'] })
@@ -563,20 +563,16 @@ export async function main(argv = process.argv.slice(2), { stdinText = null, hoo
       blockContext.gates = bodyGates
       return 1
     }
-    if (!pr.available) {
-      console.error(`[pre-push] 正文类门岗跳过正文，仍查机器产出重量：${pr.reason}；CI 侧仍会查完整正文`)
-      for (const name of bodyGates) {
-        const script = 'scripts/check-pr-judgement.mjs'
-        entries.push({ name, run: async () => ({ name, ...(await runNode([path.join(repoRoot, script)], { NOMI_PR_JUDGEMENT_STAGE: 'push' }, { name })) }) })
-      }
-    } else {
+    const args = [path.join(repoRoot, 'scripts/check-pr-judgement.mjs')]
+    const env = { NOMI_PR_JUDGEMENT_STAGE: 'push' }
+    if (pr.available) {
       console.error(`[pre-push] PR 正文取自 ${pr.source}`)
-      for (const name of bodyGates) {
-        const script = 'scripts/check-pr-judgement.mjs'
-        // 推送这一步：独立验收的报告链接还不可能有，pr-judgement 只提醒；合并档由 GitHub 上的「PR Body」检查判（.github/workflows/pr-body.yml），见 resolveJudgementStage。
-        entries.push({ name, run: async () => ({ name, ...(await runNode([path.join(repoRoot, script), '--pr'], { NOMI_PR_BODY: pr.body, NOMI_PR_JUDGEMENT_STAGE: 'push' }, { name })) }) })
-      }
-    }
+      args.push('--pr')
+      env.NOMI_PR_BODY = pr.body
+      if (pr.title) env.NOMI_PR_TITLE = pr.title
+      if (typeof pr.createdAt === 'string' && pr.createdAt.trim()) env.PR_JUDGEMENT_CREATED_AT = pr.createdAt
+    } else console.error(`[pre-push] 正文类门岗跳过正文，仍查机器产出重量：${pr.reason}；CI 侧仍会查完整正文`)
+    for (const name of bodyGates) entries.push({ name, run: async () => ({ name, ...(await runNode(args, env, { name })) }) })
   }
 
   const tasks = buildTaskQueue(entries)

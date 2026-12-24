@@ -169,6 +169,7 @@ describe('project window save receipts', () => {
     useProjectWindowLifecycle()
     deps.closeRequest?.({ requestId: 'close-1' })
     await vi.waitFor(() => expect(deps.save).toHaveBeenCalledOnce())
+    expect(deps.save).toHaveBeenCalledWith('close')
     expect(deps.closed).not.toHaveBeenCalled()
     finish()
     await vi.waitFor(() => expect(deps.closed).toHaveBeenCalledWith('close-1'))
