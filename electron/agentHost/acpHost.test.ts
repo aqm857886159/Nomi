@@ -96,7 +96,7 @@ afterEach(() => {
 })
 
 describe('createAcpAgentHost (real stdio child process via @agentclientprotocol/sdk)', () => {
-  it('completes handshake, injects CODEX_CONFIG/CODEX_PATH, replays mcpServers, relays permission, streams updates, survives long tool call, retries once, and exits cleanly', async () => {
+  it('completes handshake, injects CODEX_PATH without shadowing nomi-acp in CODEX_CONFIG, replays mcpServers, relays permission, streams updates, survives long tool call, retries once, and exits cleanly', async () => {
     const dir = makeTempDir()
     const agentFile = path.join(dir, 'mock-agent.mjs')
     const failOnceFile = path.join(dir, 'fail-once.flag')
@@ -159,9 +159,7 @@ describe('createAcpAgentHost (real stdio child process via @agentclientprotocol/
     const events = readLog(logFile)
     const envEvent = events.find((e) => e.event === 'env')!
     expect(envEvent.CODEX_PATH).toBe('/usr/local/bin/codex')
-    expect(JSON.parse(String(envEvent.CODEX_CONFIG))).toEqual({
-      mcp_servers: { 'nomi-acp': { default_tools_approval_mode: 'auto', tool_timeout_sec: 300 } },
-    })
+    expect(envEvent.CODEX_CONFIG).toBeNull()
     const initEvent = events.find((e) => e.event === 'initialize')!
     expect(initEvent.clientCapabilities).toEqual({
       auth: { terminal: false },

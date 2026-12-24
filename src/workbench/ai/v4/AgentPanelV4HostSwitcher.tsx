@@ -25,6 +25,7 @@ export type AgentPanelV4HostSwitcherProps = Readonly<{
   nomiHeaderFace?: React.ReactNode
   onSelectHost: (hostId: AcpHostId) => void
   onOpenSetup: () => void
+  onOpenMenu?: () => void
 }>
 
 function BrandGlyph({ hostId, size = 16 }: { hostId: AcpHostId; size?: number }): JSX.Element {
@@ -73,6 +74,7 @@ export function AgentPanelV4HostSwitcher({
   nomiHeaderFace,
   onSelectHost,
   onOpenSetup,
+  onOpenMenu,
 }: AgentPanelV4HostSwitcherProps): JSX.Element {
   const { t } = useTranslation()
   const codex = agents.find((agent) => agent.id === 'codex') ?? null
@@ -153,6 +155,9 @@ export function AgentPanelV4HostSwitcher({
         align="start"
         ariaLabel={t('agentPanelV4.acpHost.switcherAria')}
         className="w-[240px] max-w-[calc(100vw-24px)]"
+        onOpenChange={(open) => {
+          if (open) onOpenMenu?.()
+        }}
       />
     </span>
   )
@@ -183,6 +188,7 @@ export function AcpHostHeaderSlot({
       nomiHeaderFace={nomiHeaderFace}
       onSelectHost={(hostId) => { void acpHost.selectHost(hostId) }}
       onOpenSetup={openExternalAssistantSetup}
+      onOpenMenu={() => { void acpHost.refreshDiscovery?.() }}
     />
   )
 }
@@ -255,10 +261,11 @@ export function AcpHostStatusBanner({
     }
     if (acpHost.unfinishedPrompt && onRestoreDraft) {
       const draft = acpHost.consumeUnfinishedPrompt()
-      if (draft) {
-        onRestoreDraft(draft)
-        return
+      if (draft) onRestoreDraft(draft)
+      if (acpHost.hostState === 'disconnected' || acpHost.hostState === 'error') {
+        void acpHost.reconnect()
       }
+      return
     }
     void acpHost.reconnect()
   }

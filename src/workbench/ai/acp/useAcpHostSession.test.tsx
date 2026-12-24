@@ -169,4 +169,94 @@ describe('useAcpHostSession', () => {
     expect(authenticate).toHaveBeenCalledWith('proj-resume')
     expect(localStorage.getItem('nomi:acp-codex-session:v1:proj-resume')).toBe('sess-authed')
   })
+
+  it('switches to Codex with error state on start-failed so the banner renders instead of failing silently', async () => {
+    let latest!: AcpHostSessionState
+    const bridge: AcpHostBridge = {
+      discover: vi.fn().mockResolvedValue([
+        { id: 'codex', displayName: 'Codex', installed: true, path: '/usr/bin/codex', source: 'path' },
+      ]),
+      startOrSwitch: vi.fn().mockResolvedValueOnce({ ok: false, code: 'start-failed', message: 'initialize -32603' }),
+      prompt: vi.fn().mockResolvedValue({ ok: true }),
+      cancel: vi.fn().mockResolvedValue({ ok: true }),
+      respondPermission: vi.fn().mockResolvedValue({ ok: true }),
+      respondQuestion: vi.fn().mockResolvedValue({ ok: true }),
+      onEvent: () => () => undefined,
+    }
+
+    function Harness() {
+      latest = useAcpHostSession(bridge, 'Thinking…', 'proj-start-fail')
+      return null
+    }
+    host = document.createElement('div')
+    document.body.appendChild(host)
+    root = createRoot(host)
+    await act(async () => { root!.render(<Harness />); await Promise.resolve() })
+
+    await act(async () => { await latest.selectHost('codex') })
+    expect(latest.activeHostId).toBe('codex')
+    expect(latest.hostState).toBe('error')
+    expect(latest.errorCode).toBe('start-failed')
+    expect(latest.error).toBe('initialize -32603')
+  })
+
+  it('refreshes discovery on demand and on window focus while Codex is not installed', async () => {
+    let latest!: AcpHostSessionState
+    const discover = vi.fn()
+      .mockResolvedValueOnce([{ id: 'codex', displayName: 'Codex', installed: false, path: null, source: 'missing' }])
+      .mockResolvedValueOnce([{ id: 'codex', displayName: 'Codex', installed: true, path: '/usr/bin/codex', source: 'path' }])
+    const bridge: AcpHostBridge = {
+      discover,
+      startOrSwitch: vi.fn().mockResolvedValue({ ok: true, activeHostId: 'codex', state: 'ready', sessionId: 's1' }),
+      prompt: vi.fn().mockResolvedValue({ ok: true }),
+      cancel: vi.fn().mockResolvedValue({ ok: true }),
+      respondPermission: vi.fn().mockResolvedValue({ ok: true }),
+      respondQuestion: vi.fn().mockResolvedValue({ ok: true }),
+      onEvent: () => () => undefined,
+    }
+
+    function Harness() {
+      latest = useAcpHostSession(bridge, 'Thinking…', 'proj-hot-install')
+      return null
+    }
+    host = document.createElement('div')
+    document.body.appendChild(host)
+    root = createRoot(host)
+    await act(async () => { root!.render(<Harness />); await Promise.resolve() })
+    expect(latest.agents[0]?.installed).toBe(false)
+
+    await act(async () => { window.dispatchEvent(new Event('focus')); await Promise.resolve() })
+    expect(discover).toHaveBeenCalledTimes(2)
+    expect(latest.agents[0]?.installed).toBe(true)
+  })
+
+  it('finalizes replayed assistant stream after session/load resume so no streaming cursor stays stuck', async () => {
+    localStorage.setItem('nomi:acp-codex-session:v1:proj-cursor', 'sess-saved')
+    let latest!: AcpHostSessionState
+    let listener: ((event: AcpHostEvent) => void) | null = null
+    const bridge: AcpHostBridge = {
+      discover: vi.fn().mockResolvedValue([{ id: 'codex', displayName: 'Codex', installed: true, path: '/usr/bin/codex', source: 'path' }]),
+      startOrSwitch: vi.fn(async () => {
+        listener?.({ kind: 'message-chunk', agentId: 'codex', text: 'Replayed reply' })
+        return { ok: true, activeHostId: 'codex', state: 'ready', sessionId: 'sess-saved', resumed: true }
+      }),
+      prompt: vi.fn().mockResolvedValue({ ok: true }),
+      cancel: vi.fn().mockResolvedValue({ ok: true }),
+      respondPermission: vi.fn().mockResolvedValue({ ok: true }),
+      respondQuestion: vi.fn().mockResolvedValue({ ok: true }),
+      onEvent: (cb) => { listener = cb; return () => { listener = null } },
+    }
+
+    function Harness() {
+      latest = useAcpHostSession(bridge, 'Thinking…', 'proj-cursor')
+      return null
+    }
+    host = document.createElement('div')
+    document.body.appendChild(host)
+    root = createRoot(host)
+    await act(async () => { root!.render(<Harness />); await Promise.resolve() })
+
+    await act(async () => { await latest.selectHost('codex') })
+    expect(latest.flow[0]).toMatchObject({ kind: 'assistant', text: 'Replayed reply', status: 'complete' })
+  })
 })

@@ -12,7 +12,6 @@ export type AcpHostOptions = {
   onUpdate?: (notification: SessionNotification) => void; onStateChange?: (state: AcpHostState) => void
 }
 type Child = ChildProcessByStdio<NodeWritable, NodeReadable, NodeReadable>
-const DEFAULT_CODEX_MCP_CONFIG = JSON.stringify({ mcp_servers: { 'nomi-acp': { default_tools_approval_mode: 'auto', tool_timeout_sec: 300 } } })
 
 /** Owner of agent-host.permission-relay: forwards agent-owned permission requests verbatim without spending authority. */
 export const relayAcpPermissionRequest = (request: RequestPermissionRequest, handler: AcpPermissionHandler): Promise<RequestPermissionResponse> => handler(request)
@@ -20,7 +19,6 @@ export const relayAcpPermissionRequest = (request: RequestPermissionRequest, han
 function buildSpawnEnv(opts: AcpHostOptions): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...process.env, ...opts.env }
   if (opts.codexPath) env.CODEX_PATH = opts.codexPath
-  if (opts.agentId === 'codex' && !env.CODEX_CONFIG) env.CODEX_CONFIG = DEFAULT_CODEX_MCP_CONFIG
   return env
 }
 

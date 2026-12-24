@@ -68,6 +68,7 @@ export type AcpHostSessionState = Readonly<{
   errorCode: AcpHostErrorCode | null
   unfinishedPrompt: string | null
   selectHost: (hostId: AcpHostId) => Promise<void>
+  refreshDiscovery?: () => Promise<void>
   reconnect: () => Promise<void>
   signIn: () => Promise<void>
   sendPrompt: (text: string) => Promise<void>
@@ -104,6 +105,8 @@ export function useAcpHostSession(
   const labelRef = React.useRef(thinkingLabel)
   const projectIdRef = React.useRef(projectId)
   const prevProjectIdRef = React.useRef(projectId)
+  const mountedRef = React.useRef(true)
+  const discoverInFlightRef = React.useRef<Promise<void> | null>(null)
 
   activeHostIdRef.current = activeHostId
   hostStateRef.current = hostState
@@ -129,14 +132,35 @@ export function useAcpHostSession(
     void bridge?.close?.()
   }, [bridge, projectId])
 
-  React.useEffect(() => {
+  const refreshDiscovery = React.useCallback(async () => {
     if (!bridge) return
-    let active = true
-    void bridge.discover()
+    if (discoverInFlightRef.current) return discoverInFlightRef.current
+    const task = Promise.resolve()
+      .then(() => bridge.discover())
       .then((list) => {
-        if (active) setAgents(list.filter((entry) => entry.id === 'codex'))
+        if (mountedRef.current) setAgents(list.filter((entry) => entry.id === 'codex'))
       })
       .catch(() => undefined)
+      .finally(() => {
+        if (discoverInFlightRef.current === task) discoverInFlightRef.current = null
+      })
+    discoverInFlightRef.current = task
+    return task
+  }, [bridge])
+
+  const codexInstalled = agents.some((entry) => entry.id === 'codex' && entry.installed)
+
+  React.useEffect(() => {
+    if (!bridge || codexInstalled || typeof window === 'undefined') return
+    const onFocus = () => { void refreshDiscovery() }
+    window.addEventListener('focus', onFocus)
+    return () => window.removeEventListener('focus', onFocus)
+  }, [bridge, codexInstalled, refreshDiscovery])
+
+  React.useEffect(() => {
+    if (!bridge) return
+    mountedRef.current = true
+    void refreshDiscovery()
 
     const unsubscribe = bridge.onEvent((event: AcpHostEvent) => {
       if (event.kind === 'permission-resolved') {
@@ -187,10 +211,10 @@ export function useAcpHostSession(
     })
 
     return () => {
-      active = false
+      mountedRef.current = false
       unsubscribe()
     }
-  }, [bridge])
+  }, [bridge, refreshDiscovery])
 
   React.useEffect(() => () => {
     void bridge?.close?.()
@@ -225,6 +249,8 @@ export function useAcpHostSession(
         if (!shouldReplay && !result.resumed) {
           setStream(EMPTY_ACP_STREAM)
           setRunning(false)
+        } else if (!runningRef.current) {
+          setStream((cur) => reduceAcpStream(cur, { kind: 'finalize' }, labelRef.current))
         }
       }
       activeHostIdRef.current = result.activeHostId
@@ -237,8 +263,13 @@ export function useAcpHostSession(
         activeHostIdRef.current = 'codex'
         setActiveHostId('codex')
         setHostState('ready')
+      } else if (PRE_SWITCH_ERRORS.has(result.code)) {
+        setHostState(prevState)
       } else {
-        setHostState(PRE_SWITCH_ERRORS.has(result.code) ? prevState : 'error')
+        // Show the approved start-failed banner + Retry button on Codex instead of failing silently on Nomi.
+        activeHostIdRef.current = 'codex'
+        setActiveHostId('codex')
+        setHostState('error')
       }
     }
   }, [bridge])
@@ -356,6 +387,7 @@ export function useAcpHostSession(
     errorCode,
     unfinishedPrompt,
     selectHost,
+    refreshDiscovery,
     reconnect,
     signIn,
     sendPrompt,
