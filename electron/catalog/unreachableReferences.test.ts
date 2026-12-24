@@ -1,7 +1,9 @@
 // L3 第三闸：这条 wire 的 body 到底读不读得到本次携带的参考素材。
 // 判据 derive 自 body 引用的 {{request.params.X}}，不 hardcode 任何 vendor 键名。
 import { describe, expect, it } from "vitest";
-import { unreachableReferenceLabels } from "./taskParamsGuard";
+import { desktopT } from "../desktopStrings";
+import { imageEditGuardRefusal, unreachableReferenceLabels } from "./taskParamsGuard";
+import { PreSendError } from "../shared/generationDefiniteSendRefusal";
 import { NEWAPI_VIDEO_CREATE_OP } from "./newapiTransport";
 import { VOLCENGINE_VIDEO_MODELS } from "./volcengineVideos";
 
@@ -56,8 +58,40 @@ describe("unreachableReferenceLabels", () => {
     expect(unreachableReferenceLabels({ extras: { duration: 5 } }, NEWAPI_VIDEO_CREATE_OP.body)).toEqual([]);
   });
 
-  it("body 不引用任何参数（如纯静态 body）→ 不误伤", () => {
-    expect(unreachableReferenceLabels({ extras: { lastFrameUrl: LAST } }, { model: "x" })).toEqual([]);
+  it("body 不引用任何参数（如纯静态 body）→ 带了参考就拦住（零扣费拒发）", () => {
+    expect(unreachableReferenceLabels({ extras: { lastFrameUrl: LAST } }, { model: "x" })).toEqual(["尾帧"]);
+  });
+
+  it("零参数模板 { model, prompt }：带任意参考族都拒发（reference-unsendable + 缺位提示），不带参考正常放行", () => {
+    const zeroParamBody = { model: "{{model.modelKey}}", prompt: "{{request.prompt}}" };
+    const sizeOnlyBody = { model: "{{model.modelKey}}", prompt: "{{request.prompt}}", size: "{{request.params.size}}" };
+    const cases: Array<{ name: string; extras: Record<string, unknown>; label: string; familyHint: string }> = [
+      { name: "referenceImages", extras: { referenceImages: [ROLE] }, label: "参考图", familyHint: "图片" },
+      { name: "firstFrameUrl", extras: { firstFrameUrl: FIRST }, label: "首帧", familyHint: "图片" },
+      { name: "lastFrameUrl", extras: { lastFrameUrl: LAST }, label: "尾帧", familyHint: "图片" },
+      { name: "referenceVideoUrls", extras: { referenceVideoUrls: [VIDEO] }, label: desktopT("modeInput.slotKind.video_ref"), familyHint: "视频" },
+      { name: "referenceAudioUrls", extras: { referenceAudioUrls: ["https://cdn.example.com/voice.mp3"] }, label: desktopT("modeInput.slotKind.audio_ref"), familyHint: "音频" },
+    ];
+    for (const body of [zeroParamBody, sizeOnlyBody]) {
+      expect(unreachableReferenceLabels({ extras: { duration: 5 } }, body)).toEqual([]);
+      expect(imageEditGuardRefusal("text_to_video", { extras: { duration: 5 } }, true, "Custom", body)).toBeNull();
+      for (const item of cases) {
+        expect(unreachableReferenceLabels({ extras: item.extras }, body), `${item.name}`).toEqual([item.label]);
+        const refusal = imageEditGuardRefusal("image_to_video", { extras: item.extras }, true, "Custom", body);
+        expect(refusal, `${item.name}`).toBeInstanceOf(PreSendError);
+        expect((refusal as PreSendError).refusalCode).toBe("reference-unsendable");
+        expect(refusal?.message).toContain(item.label);
+        expect(refusal?.message).toContain(`没有声明${item.familyHint}参考位，请在调用里写明参数名。`);
+      }
+    }
+  });
+
+  it("无可检请求体（undefined / null：multipart、process、customCall 脚本）→ fail-open 放行", () => {
+    const extras = { firstFrameUrl: FIRST, lastFrameUrl: LAST, referenceImages: [ROLE], referenceVideoUrls: [VIDEO] };
+    expect(unreachableReferenceLabels({ extras }, undefined)).toEqual([]);
+    expect(unreachableReferenceLabels({ extras }, null)).toEqual([]);
+    expect(imageEditGuardRefusal("image_to_video", { extras }, true, "Multipart", undefined)).toBeNull();
+    expect(imageEditGuardRefusal("image_to_video", { extras }, true, "Process", null)).toBeNull();
   });
 
   it("只带首帧走通用模板 → 放行（刚修好的那条路必须不被自己拦住）", () => {
