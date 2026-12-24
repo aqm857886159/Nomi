@@ -2350,6 +2350,16 @@
       ],
       "reason": "ACP 外部 Agent 子进程宿主的连接生命周期状态（electron/agentHost/acpHost.ts，参照 AionUi 可靠性状态机）。只描述本机 stdio 适配器进程的连断，与内置 pi lane 回合状态及制作任务状态不同层。",
       "site": "electron/agentHost/acpHost.ts::type:AcpHostState/type-union"
+    },
+    {
+      "members": [
+        "downloading",
+        "extracting",
+        "ready",
+        "verifying"
+      ],
+      "reason": "ACP 钉版本 npm 适配器 tarball 的本机下载安装阶段（electron/agentHost/acpAdapterStore.ts：下载 → SHA-512 校验 → 安全解压 → 就绪），与画布镜头校验状态 ShotVerifyStatus 不同域，仅共用 verifying/ready 两个通用英文词。",
+      "site": "electron/agentHost/acpAdapterStore.ts::type:AdapterInstallPhase/type-union"
     }
   ],
   "debt": [

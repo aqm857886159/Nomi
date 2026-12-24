@@ -1,4 +1,4 @@
-import crypto from 'node:crypto'; import fs from 'node:fs'; import path from 'node:path'; import zlib from 'node:zlib'; import { renameWithRetry } from '../jsonFile'
+import crypto from 'node:crypto'; import fs from 'node:fs'; import path from 'node:path'; import zlib from 'node:zlib'; import { appFetch } from '../appFetch'; import { renameWithRetry } from '../jsonFile'
 
 export type AcpAdapterId = 'codex' | 'claude-agent'
 export type AdapterInstallPhase = 'downloading' | 'verifying' | 'extracting' | 'ready'
@@ -96,7 +96,7 @@ export async function ensureAdapterInstalled(spec: AcpAdapterSpec, opts: EnsureA
   const tmpRoot = path.join(baseDir, `.tmp-${process.pid}-${crypto.randomBytes(6).toString('hex')}`), tgzPath = path.join(tmpRoot, 'adapter.tgz'), stageDir = path.join(tmpRoot, 'stage')
   fs.mkdirSync(stageDir, { recursive: true })
   try {
-    const res = await (opts.fetchImpl ?? fetch)(url, { signal: opts.signal })
+    const res = await (opts.fetchImpl ?? appFetch)(url, { signal: opts.signal })
     if (!res.ok || !res.body) throw new Error(`Adapter download failed (${res.status}): ${url}`)
     const len = Number(res.headers.get('content-length')), totalBytes = Number.isFinite(len) && len > 0 ? len : null
     const hash = crypto.createHash('sha512'), reader = res.body.getReader(), fd = fs.openSync(tgzPath, 'w')

@@ -297,7 +297,7 @@ export function createNomiMcpServer(host: Required<McpHost>, sessionOptions?: No
     const d = askVerbs()[0]!.describe
     return {
       name: ASK_USER_VERB_NAME,
-      title: locale() === 'en' ? 'Ask user' : '询问用户',
+      title: desktopT('mcp.askUserTitle', {}, locale()),
       description: [d.does, d.useWhen, d.notWhen, d.params].filter(Boolean).join(' '),
       inputSchema: toStandardModelSchema(toRuntimeJsonSchema(AGENT_ASK_CAPABILITY.inputSchema)),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: false },
@@ -307,9 +307,8 @@ export function createNomiMcpServer(host: Required<McpHost>, sessionOptions?: No
   async function callTool(params: { name: string; arguments?: unknown; _meta?: unknown }, ctx: ServerContext): Promise<CallToolResult> {
     if (params.name === ASK_USER_VERB_NAME) {
       if (!canUseAskUser() || !sessionOptions?.askUser) {
-        const en = locale() === 'en'
         throw new ProtocolError(ProtocolErrorCode.InvalidParams, `未知工具: ${ASK_USER_VERB_NAME}`, {
-          nextAction: en ? 'Check tools/list for a supported name.' : '请先用 tools/list 查询可用工具。',
+          nextAction: desktopT('mcp.checkTools', {}, locale()),
         })
       }
       const parsed = askUserInputSchema.safeParse(params.arguments ?? {})

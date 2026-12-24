@@ -8,7 +8,7 @@ import { EMPTY_ACP_STREAM, reduceAcpStream, type AcpStreamState } from './projec
 
 export const resolveAcpHostBridge = (host: { nomiDesktop?: { acpHost?: AcpHostBridge } } | undefined = globalThis as { nomiDesktop?: { acpHost?: AcpHostBridge } }) => host?.nomiDesktop?.acpHost
 const PRE_SWITCH_ERRORS = new Set(['not-installed', 'adapter-not-installed', 'invalid-request'])
-const TERMINAL_STATES = new Set<AcpHostState>(['disconnected', 'error', 'closed'])
+const isTerminalAcpHostState = (state: AcpHostState): boolean => { switch (state) { case 'disconnected': case 'error': case 'closed': return true; case 'connecting': case 'ready': return false } }
 
 export type AcpHostSessionState = Readonly<{
   available: boolean; activeHostId: AcpHostId; activeHostName: string; hostState: AcpHostState
@@ -52,8 +52,8 @@ export function useAcpHostSession(bridgeOverride?: AcpHostBridge, thinkingLabel 
       if (event.kind === 'adapter-progress') { setAdapterProgress(event.progress.phase === 'ready' ? null : event.progress); return }
       if (event.kind === 'state') {
         setHostState(event.state); setError(event.error ?? null)
-        if (event.state === 'ready' || TERMINAL_STATES.has(event.state)) setAdapterProgress(null)
-        if (TERMINAL_STATES.has(event.state)) { setRunning(false); setPendingQuestion(null); setStream((cur) => reduceAcpStream(cur, event, labelRef.current)) }
+        if (event.state === 'ready' || isTerminalAcpHostState(event.state)) setAdapterProgress(null)
+        if (isTerminalAcpHostState(event.state)) { setRunning(false); setPendingQuestion(null); setStream((cur) => reduceAcpStream(cur, event, labelRef.current)) }
       } else if (event.kind === 'permission-request') setPendingPermission(event.prompt)
       else if (event.kind === 'question-request') setPendingQuestion(event.prompt)
       else setStream((cur) => reduceAcpStream(cur, event, labelRef.current))
