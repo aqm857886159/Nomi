@@ -4,7 +4,7 @@ import { expect, test } from 'vitest'
 import { chromium } from 'playwright'
 import i18n from '../../src/i18n'
 import MIN_WINDOW from '../../electron/shared/mainWindowSize.json'
-import { measureOverlayReach } from './_assert.mjs'
+import { expectAbsent, measureOverlayReach, proveProbe } from './_assert.mjs'
 import { useBrowserFixture } from './_browserFixture.mjs'
 import { freshTailwindCss } from './_freshTailwindCss.mjs'
 
@@ -12,7 +12,8 @@ const ENTRY = 'tests/ux/fixtures/asset-mention-chip-harness.html'
 const css = freshTailwindCss()
 const fixture = useBrowserFixture({ entries: [ENTRY], browserType: chromium, ready: '[data-row="audio"]' })
 
-test.each([['zh-CN', '图已失效'], ['en', 'Image unavailable']])('%s：图没了、视频、音频的小块，都和好图的小块在同一行', async (locale, words) => {
+test.each(['zh-CN', 'en'])('%s：图没了、视频、音频的小块，都和好图的小块在同一行', async (locale) => {
+  const words = i18n.t('assetLibrary.expiredReference', { lng: locale })
   const page = await fixture.browser.newPage({ viewport: { width: 700, height: 500 } })
   try {
     await page.goto(`${fixture.url(ENTRY)}?locale=${locale}`)
@@ -54,8 +55,8 @@ test.each([['zh-CN', '图已失效'], ['en', 'Image unavailable']])('%s：图没
     const said = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('[data-cell]')].map((cell) => [cell.dataset.cell, {
       title: cell.querySelector('[title]').title, x: cell.querySelectorAll('[data-asset-tile-remove]').length,
     }])))
-    const lng = locale === 'en' ? 'en' : 'zh-CN', fact = { title: i18n.t('assetLibrary.expiredReferenceDetail', { lng }), x: 0 }
-    expect(said).toEqual({ 40: fact, '40x': { title: i18n.t('assetLibrary.expiredReferenceRemoveX', { lng }), x: 1 }, 'size-7': fact, 'size-12': fact, 72: fact, 'w-40': fact })
+    const fact = { title: i18n.t('assetLibrary.expiredReferenceDetail', { lng: locale }), x: 0 }
+    expect(said).toEqual({ 40: fact, '40x': { title: i18n.t('assetLibrary.expiredReferenceRemoveX', { lng: locale }), x: 1 }, 'size-7': fact, 'size-12': fact, 72: fact, 'w-40': fact })
     expect(fact.title).not.toContain('×')
   } finally { await page.close() }
 })
@@ -83,9 +84,10 @@ test.each(['zh-CN', 'en'])('%s：最小窗口的四个角，悬停大图都整�
       await page.mouse.move(MIN_WINDOW.minWidth / 2, 20)
       await card.waitFor({ state: 'detached' })
     }
+    const proof = await proveProbe(chip('[data-host="input"]'), '输入框里先有这枚小块')
     await chip('[data-host="input"]').click()
     await page.keyboard.press('Backspace')
-    expect(await chip('[data-host="input"]').count()).toBe(0)
+    await expectAbsent(chip('[data-host="input"]'), { provenBy: proof, message: '按退格就删掉了' })
     expect(await chip('[data-host="readonly"]').count()).toBe(1)
   } finally { await page.close() }
 })
