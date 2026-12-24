@@ -12,7 +12,8 @@
   "ironLaws": [],
   "useCases": [],
   "fullWalkJourneys": [],
-  "status": "reviewed",
+  "status": "fixed",
+  "fixedInPr": 2314,
   "manualReview": "reviewed",
   "rootCauseContract": "docs/fixes/2026-12-25-site-release-downloads.root-cause.json",
   "classCheck": {
