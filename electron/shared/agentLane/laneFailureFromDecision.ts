@@ -43,7 +43,7 @@ function submissionFacetsOf(toolName: string): readonly [VerbEffect, VerbNextAct
 
 export { isBareCodeMessage } from "../agentCapabilities/capabilityErrorProjection";
 
-export type LaneFailureAdvice = { message: string; nextAction: string };
+export type LaneFailureAdvice = Pick<LaneToolFailureShape, 'message' | 'nextAction' | 'preserveNextActionOnStop'>;
 
 /**
  * 把一个传输层判决翻成模型看得懂的失败。
@@ -82,16 +82,16 @@ export function laneFailureFromDecision(input: {
     : input.code ?? input.fallbackCode;
   const taskAdvice: Record<string, LaneFailureAdvice> = {
     task_reference_required: { message: 'This task reference has no verified domain.', nextAction: 'Read the task result or canvas again and copy both domain and jobId from taskRef. Do not guess a task ID from a node ID.' },
-    generation_operation_not_found: { message: 'No generation task exists for this reference in the authorized project.', nextAction: 'Read the current task list or canvas and use its taskRef. Do not create another paid request to recover an unknown outcome.' },
-    production_run_not_found: { message: 'This run is not available in the authorized project.', nextAction: 'Read the project task list again. Do not switch domains or automatically submit a replacement.' },
+    generation_operation_not_found: { preserveNextActionOnStop: true, message: 'No generation task exists for this reference in the authorized project.', nextAction: 'Read the current task list or canvas and use its taskRef. Do not create another paid request to recover an unknown outcome.' },
+    production_run_not_found: { preserveNextActionOnStop: true, message: 'This run is not available in the authorized project.', nextAction: 'Read the project task list again. Do not switch domains or automatically submit a replacement.' },
     // 「提交结果可能未知」这句只有在**这个工具发得出提交**时才是真的。判据从动词声明派生
     // （`verbMaySubmitGeneration`），不按工具名手列——手列的那一版正是 2026-09-21 把这句话
     // 发给 `draft_shots` 23 次的原因（见该函数的注释）。
     generation_execution_failed: verbMaySubmitGeneration(...submissionFacetsOf(input.toolName))
-      ? { message: 'The generation action could not be completed; its submission outcome may be unknown.', nextAction: 'Query the same domain-qualified task and reconcile its existing submission. Do not request payment or submit again until its outcome is known.' }
+      ? { preserveNextActionOnStop: true, message: 'The generation action could not be completed; its submission outcome may be unknown.', nextAction: 'Query the same domain-qualified task and reconcile its existing submission. Do not request payment or submit again until its outcome is known.' }
       : { message: `${input.toolName} failed inside Nomi. It cannot submit or spend, so nothing was sent to a provider and nothing was spent.`, nextAction: 'Read the current state with the matching read tool, change what you send, and call this tool again. Do not look for a task to reconcile: this call never created one.' },
     generation_not_started: { message: 'The generation action stopped before anything was submitted; nothing was spent.', nextAction: 'Fix what this result names, then let the user approve again. Do not query for a task: none exists.' },
-    generation_provider_unavailable: { message: 'The configured generation provider cannot perform this action.', nextAction: 'Check provider configuration and query any existing task before requesting a new paid submission.' },
+    generation_provider_unavailable: { preserveNextActionOnStop: true, message: 'The configured generation provider cannot perform this action.', nextAction: 'Check provider configuration and query any existing task before requesting a new paid submission.' },
   };
   const safeAdvice = taskAdvice[code];
   if (code === 'generation_not_started' && safeAdvice) {

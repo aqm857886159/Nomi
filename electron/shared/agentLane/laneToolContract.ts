@@ -37,7 +37,7 @@ import { VERB_EFFECTS, VERB_NEXT_ACTIONS, verbMaySubmitGeneration } from "../age
 import { issuesFromToolError, publicToolInputIssues, renderToolInputIssue, safeToolIssue, zodIssuesOfError, type ToolInputIssue } from "./toolInputIssues";
 import type { LaneToolPublicFailure } from "./laneToolFailureEnvelope";
 import type { GenerationProblem } from "../generationProblem";
-import { capabilityProjectionSpecFor, safeGenerationProblem, sanitizeCapabilityErrorText, toolFailureAdvice, toolField, type CapabilityRecoveryAction, type CapabilityTargetSurface } from "../agentCapabilities/capabilityErrorProjection";
+import { capabilityProjectionSpecFor, isBlockedAction, safeGenerationProblem, sanitizeCapabilityErrorText, toolFailureAdvice, toolField, type CapabilityRecoveryAction, type CapabilityTargetSurface } from "../agentCapabilities/capabilityErrorProjection";
 
 export {
   MODEL_TOOL_READ_TIMEOUT_MS as LANE_READ_TOOL_TIMEOUT_MS,
@@ -105,6 +105,8 @@ export interface LaneToolFailureShape {
   readonly message: string;
   /** 下一步具体怎么做。「把 nodes 直接给数组本体，不要 JSON.stringify」这种。 */
   readonly nextAction: string;
+  /** Reconciliation must survive a retry stop. This stays out of the public receipt. */
+  readonly preserveNextActionOnStop?: true;
   /** 枚举/operation 的全部合法值。模型自纠时最有用的一样东西。 */
   readonly allowed?: readonly string[];
   /**
@@ -176,7 +178,7 @@ export { renderLaneToolNextAction } from "./laneToolNextAction";
  * （方案 §3.6），不再各写一份。形状对照 `capabilityCore/dispatcher.ts:557-565`——
  * 对外 MCP 今天已经是这个样子，反倒是我们自己的 Agent 拿到一个错误码（#547 §2.2⑤）。
  */
-export function renderLaneToolFailure(input: LaneToolFailureShape): string {
+export function renderLaneToolFailure(input: LaneToolFailureShape, stop?: string): string {
   const failure = safeLaneFailure(input);
   const lines = [failure.message];
   for (const issue of failure.issues ?? []) lines.push(renderToolInputIssue(issue));
@@ -189,7 +191,9 @@ export function renderLaneToolFailure(input: LaneToolFailureShape): string {
     const example = JSON.stringify(failure.example);
     if (example && example.length <= EXAMPLE_TEXT_LIMIT && sanitizeCapabilityErrorText(example, EXAMPLE_TEXT_LIMIT) === example) lines.push(`Example of a valid call: ${example}`);
   }
-  lines.push(`Next: ${failure.nextAction}`);
+  const mandatory = failure.preserveNextActionOnStop || isBlockedAction(failure.code);
+  const action = stop && !mandatory ? stop : [failure.nextAction, stop].filter(Boolean).join(" ");
+  lines.push(`Next: ${action}`);
   return lines.join("\n");
 }
 
@@ -248,6 +252,7 @@ export function safeLaneFailure(input: LaneToolFailureShape): LaneToolFailureSha
   const useInstead = toolField(input.useInstead);
   return {
     code, ...toolFailureAdvice(code, input),
+    ...(input.preserveNextActionOnStop ? { preserveNextActionOnStop: true } : {}),
     ...(issues?.length ? { issues } : {}),
     ...(allowed?.length ? { allowed } : {}),
     ...(useInstead ? { useInstead } : {}),

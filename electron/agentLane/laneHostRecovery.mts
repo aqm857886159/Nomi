@@ -3,6 +3,7 @@ import { laneFailureOfThrown, laneToolPublicFailure, renderLaneToolFailure } fro
 import type { AgentMessage, AgentTool } from '@earendil-works/pi-agent-core';
 import type { AssistantMessage, JsonValue } from '@earendil-works/pi-ai';
 import { logWarn } from '../logging/logger.js';
+import { redactKernel } from '../shared/redaction/redactKernel.js';
 import { isLaneInputMessage } from '../shared/agentLane/laneInputMessage.js';
 import type { LaneRunningToolSnapshot, LaneSnapshot } from '../shared/agentLane/laneSnapshotTypes.js';
 import type { createLaneApprovalGate } from './laneApprovalGate.js';
@@ -10,7 +11,7 @@ import type { openLaneHistoryPage } from './laneHistoryPage.mjs';
 import type { OpenLaneOptions } from './laneRuntimePort.js';
 import type { LaneSession } from './laneSession.mjs';
 import { recordSupersededReadEdits } from './laneContextBudget.mjs';
-import { takeLaneToolFailure, type checkedExecutableTools } from './laneTools.mjs';
+import { takeLaneToolFailure, takePendingToolFailure, type checkedExecutableTools } from './laneTools.mjs';
 import type { createLaneToolInputBoundary } from './laneToolInputBoundary.mjs';
 
 export interface LaneOrderObservation {
@@ -118,11 +119,6 @@ export function renderLaneAuthoritySection(
     .join('\n');
 }
 
-function withStopNextAction(body: string, stop: string): string {
-  const idx = body.lastIndexOf('\nNext: ');
-  return idx >= 0 ? `${body.slice(0, idx)}\nNext: ${stop}` : `${body}\n\n${stop}`;
-}
-
 export function settleLaneToolResult(input: {
   toolCall: { id: string; name: string };
   args: unknown;
@@ -141,11 +137,13 @@ export function settleLaneToolResult(input: {
   });
   gate?.forget(toolCall.id);
   const appliedDirectly = directlyApplied.delete(toolCall.id);
-  const body = result.content.map((part) => (part.type === 'text' ? (part.text ?? '') : '')).join('');
-  const recorded = isError ? takeLaneToolFailure(toolCall.id) : undefined;
+  const text = result.content.map((part) => (part.type === 'text' ? (part.text ?? '') : '')).join('');
+  const recorded = isError ? takePendingToolFailure(toolCall.id) : undefined;
   // Native pi tools can throw before a Nomi descriptor has created a failure receipt.
-  const native = isError && !recorded ? laneFailureOfThrown(toolCall.name, undefined) : undefined;
-  const failure = native ? laneToolPublicFailure(native) : recorded;
+  const native = isError && !recorded;
+  const body = native ? redactKernel(text) : text;
+  const decision = isError ? recorded ?? laneFailureOfThrown(toolCall.name, undefined) : undefined;
+  const failure = decision && laneToolPublicFailure(decision);
   const { consecutive, stop } = toolInput.settle(toolCall.name, isError, failure, args, toolCall.id);
   if (isError) {
     logWarn('agent', 'lane-tool-failed', {
@@ -154,30 +152,21 @@ export function settleLaneToolResult(input: {
       consecutive,
     });
   }
-  const details = failure
-    ? { failure }
-    : undefined;
+  if (decision && failure) {
+    const details = { failure };
+    if (recorded && !stop) return { details };
+    // Native stderr is data, even when it contains a line starting with "Next:".
+    const contentText = native && body.trim()
+      ? (stop ? `${body}\n\n${stop}` : body)
+      : renderLaneToolFailure(decision, stop);
+    return { details, content: [{ type: 'text' as const, text: contentText }] };
+  }
   if (appliedDirectly && !isError) {
     const undoNote = '\n[Applied directly; user can undo with Cmd+Z / Ctrl+Z.]';
     return {
       content: [{ type: 'text' as const, text: `${body}${undoNote}${stop ? `\n\n${stop}` : ''}` }],
-      ...(details ? { details } : {}),
     };
   }
-  if (native) {
-    const contentText = body.trim()
-      ? (stop ? withStopNextAction(body, stop) : body)
-      : renderLaneToolFailure(stop ? { ...native, nextAction: stop } : native);
-    return {
-      details: { failure },
-      content: [{ type: 'text' as const, text: contentText }],
-    };
-  }
-  if (!stop && !details) return undefined;
-  return {
-    ...(details ? { details } : {}),
-    ...(stop ? { content: [{ type: 'text' as const, text: withStopNextAction(body, stop) }] } : {}),
-  };
 }
 
 export async function omitFailedAssistantAttempt(

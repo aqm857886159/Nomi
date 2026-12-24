@@ -134,7 +134,7 @@ export function createLaneToolInputBoundary(options: Readonly<{
 
   function reject(toolName: string, failure: LaneToolFailureShape, args?: unknown, toolCallId?: string): string {
     const { stop } = settle(toolName, true, failure, args, toolCallId);
-    return renderLaneToolFailure(stop ? { ...failure, nextAction: stop } : failure);
+    return renderLaneToolFailure(failure, stop);
   }
 
   function turnOver(toolName: string, toolCallId?: string): never {

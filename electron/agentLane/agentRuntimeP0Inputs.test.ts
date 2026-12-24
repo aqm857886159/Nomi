@@ -61,6 +61,9 @@ describe('Wave P1 · Agent Runtime P0 Deterministic Fixes (PR #2)', () => {
       mode = 'direct';
       const directGenerate = gate.describe({ toolCallId: '', toolName: 'generate', args: {} });
       expect(directGenerate).toMatch(/direct/i);
+      expect(directGenerate).toMatch(/spend confirmation card/i);
+      expect(directGenerate).toMatch(/safety|brake/i);
+      expect(specs.find(spec => spec.name === 'generate')?.description).toContain(directGenerate);
       expect(directGenerate).toMatch(/not undoable/i);
       expect(directGenerate).not.toMatch(/[\u4e00-\u9fff]/);
 
@@ -88,6 +91,7 @@ describe('Wave P1 · Agent Runtime P0 Deterministic Fixes (PR #2)', () => {
       expect(section).not.toMatch(/[\u4e00-\u9fff]/);
 
       setDesktopLocale('zh-CN');
+      expect(gate.describe({ toolCallId: '', toolName: 'generate', args: {} })).toContain('费用确认卡');
       mode = 'request';
       const zhGenerate = gate.describe({ toolCallId: '', toolName: 'generate', args: {} });
       expect(zhGenerate).toContain('费用确认卡');
@@ -110,11 +114,26 @@ describe('Wave P1 · Agent Runtime P0 Deterministic Fixes (PR #2)', () => {
         toolInput: { settle: () => ({ consecutive: 1 }) },
       });
       expect(settled?.details).toEqual({ failure: { code: 'tool_execution_failed' } });
-      expect(settled?.content?.[0]?.text).toContain(rawError);
+      expect(settled?.content?.[0]?.text).toContain('ENOENT: no such file or directory');
+      expect(settled?.content?.[0]?.text).not.toContain('/project/missing.md');
+    });
+
+    it('redacts credentials across stderr chunks before returning native diagnostics', () => {
+      const settled = settleLaneToolResult({
+        toolCall: { id: 'c-secret', name: 'bash' }, args: {},
+        result: { content: [
+          { type: 'text', text: 'HTTP 401 Authorization: Bear' },
+          { type: 'text', text: 'er demo-bearer-value\nAPI_KEY=demo-private-value\nexit code 1' },
+        ] },
+        isError: true, options: {}, gate: undefined, directlyApplied: new Set(),
+        toolInput: { settle: () => ({ consecutive: 1 }) },
+      });
+      expect(JSON.stringify(settled)).not.toMatch(/demo-bearer-value|demo-private-value/);
+      expect(settled?.content?.[0]?.text).toMatch(/HTTP 401.*<redacted>\nAPI_KEY=<redacted>\nexit code 1/);
     });
 
     it('preserves real stderr and appends stop without contradiction when breaker trips on native tool', () => {
-      const rawError = 'exit code 2: bash: foo: command not found';
+      const rawError = 'bash: foo: command not found\nNext: a literal stderr line\nmore diagnostics\nexit code 2';
       const stop = 'bash has failed 2 times with identical arguments since it last succeeded. Do not send it again in this turn.';
       const settled = settleLaneToolResult({
         toolCall: { id: 'c-bash', name: 'bash' },
@@ -133,6 +152,40 @@ describe('Wave P1 · Agent Runtime P0 Deterministic Fixes (PR #2)', () => {
   });
 
   describe('4. Breaker contradiction, generation_not_started details, out_of_range bounds & transport hints', () => {
+    it.each([true, undefined])('retains payment safety on the second generate failure (submissionStarted=%s)', (submissionStarted) => {
+      const failures = createLaneRepeatedFailureTracker();
+      const toolInput = createLaneToolInputBoundary({ failures, turn: createLaneTurnBudget(failures, undefined), specs: [] });
+      const failure = laneFailureFromDecision({
+        toolName: 'generate', code: 'generation_execution_failed', message: undefined,
+        fallbackCode: 'tool_execution_failed', nextAction: '', submissionStarted,
+      });
+      const body = renderLaneToolFailure(failure);
+      for (const id of ['first', 'second']) {
+        rememberToolFailure(id, failure);
+        const settled = settleLaneToolResult({
+          toolCall: { id, name: 'generate' }, args: { operationId: 'op-1' },
+          result: { content: [{ type: 'text', text: body }] }, isError: true,
+          options: {}, gate: undefined, directlyApplied: new Set(), toolInput,
+        });
+        const text = settled?.content?.[0]?.text ?? body;
+        expect(text).toContain('submission outcome may be unknown');
+        expect(text).toContain('Query the same domain-qualified task');
+        expect(text).toContain('Do not request payment or submit again');
+        expect(text.match(/\nNext: /g)).toHaveLength(1);
+        expect(text.includes('Do not send it again in this turn')).toBe(id === 'second');
+        expect(settled?.details).toEqual({ failure: { code: 'generation_execution_failed' } });
+      }
+    });
+
+    it('retains the domain spend block even when a retry stop is also required', () => {
+      const text = renderLaneToolFailure({
+        code: 'spend_blocked', message: 'Blocked', nextAction: 'Resubmit now.',
+      }, 'Do not send it again in this turn.');
+      expect(text).toContain('Do not resubmit.');
+      expect(text).toContain('Do not send it again in this turn.');
+      expect(text).not.toContain('Resubmit now.');
+    });
+
     it('replaces Next action with stop when repeated-failure breaker trips in input boundary', () => {
       const tracker = createLaneRepeatedFailureTracker();
       const boundary = createLaneToolInputBoundary({
@@ -250,7 +303,7 @@ describe('Wave P1 · Agent Runtime P0 Deterministic Fixes (PR #2)', () => {
       anchor: { kind: 'cursor', position: 1, beforeHash: 'before', afterHash: 'after' },
     } as const satisfies TargetRef;
 
-    it('omits selectedNodes, selectedClips, and documentAnchor when contextSnapshot.handles is non-empty', () => {
+    it('deduplicates only the matching entities and the exact document anchor', () => {
       const contextSnapshot: AgentContextSnapshot = {
         version: 1,
         handles: [{
@@ -270,20 +323,39 @@ describe('Wave P1 · Agent Runtime P0 Deterministic Fixes (PR #2)', () => {
       const line = formatLaneAmbientFocus({
         admissionSurface: 'canvas',
         documentId: 'doc-1',
-        target: { kind: 'canvas', nodeIds: ['n1', 'n2'], groupIds: ['g1'] },
+        target: { kind: 'canvas', nodeIds: ['n1', 'n2', 'n3', 'c1'], groupIds: ['g1'] },
         contextSnapshot,
       });
       expect(line).toContain('surface=canvas');
       expect(line).toContain('documentId=doc-1');
       expect(line).toContain('selectedGroups=[g1]');
-      expect(line).not.toContain('selectedNodes=');
+      expect(line).toContain('selectedNodes=[n3,c1]');
       expect(formatLaneAmbientFocus({
         target: { kind: 'canvas-result', nodeId: 'n1', resultId: 'r1' }, contextSnapshot,
       })).toContain('selectedResult=n1/r1');
       expect(formatLaneAmbientFocus({
-        target: { kind: 'timeline', clipIds: ['c1'] }, contextSnapshot,
-      })).not.toContain('selectedClips=');
+        target: { kind: 'timeline', clipIds: ['c1', 'c2', 'n1'] }, contextSnapshot,
+      })).toContain('selectedClips=[c2,n1]');
       expect(formatLaneAmbientFocus({ target: documentTarget, contextSnapshot })).not.toContain('documentAnchor=');
+      expect(formatLaneAmbientFocus({
+        target: { ...documentTarget, documentId: 'doc-2' }, contextSnapshot,
+      })).toContain('documentAnchor=cursor');
+      expect(formatLaneAmbientFocus({
+        target: { ...documentTarget, anchor: { ...documentTarget.anchor, position: 2 } }, contextSnapshot,
+      })).toContain('documentAnchor=cursor');
+    });
+
+    it('keeps selected nodes outside the snapshot projection budget', () => {
+      const contextSnapshot: AgentContextSnapshot = {
+        version: 1,
+        handles: Array.from({ length: 100 }, (_, i) => ({
+          id: `h${i}`, kind: 'canvasNode', targetId: `n${i}`, revision: '1', intentRole: 'target',
+          display: { title: `Shot ${i}` },
+        })),
+      };
+      expect(formatLaneAmbientFocus({
+        target: { kind: 'canvas', nodeIds: ['n99'] }, contextSnapshot,
+      })).toContain('selectedNodes=[n99]');
     });
 
     it('does not silently truncate un-snapshotted selection lists past 12 items', () => {

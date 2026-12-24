@@ -6,7 +6,7 @@ import { MCP_READ_TOOL_NAME } from '../shared/agentCapabilities/mcpTransportName
 import { rec, type ResultLocale } from './mcpToolResultsFormat'
 import { confirmPublicError, parseVendorErrorFromMessage, stripVendorErrorMarker } from '../shared/generationFailureWire'
 import { encodeStructuredErrorMessage, VENDOR_ERROR_IPC_MARKER } from '../shared/vendorFailure'
-import { GENERATION_INPUT_INVALID_CODE } from '../shared/agentCapabilities/admissionRejectionHints'
+import { GENERATION_INPUT_INVALID_CODE, MCP_MEDIA_SEARCH } from '../shared/agentCapabilities/admissionRejectionHints'
 import { generationProblemNextActionEn, type GenerationProblem } from '../shared/generationProblem'
 import { toolErrorHint, toolUserActionHint } from '../shared/generationFailureCopy'
 import {
@@ -23,7 +23,7 @@ const OPEN_SESSION = 'mcp.openSession'
 function externalCopy(text: string): string {
   return text
     .replace(/\blist_models\b/g, MCP_READ_TOOL_NAME + ' (target="models")')
-    .replace(/\blook_at_media\b/g, MCP_READ_TOOL_NAME + ' (target="assets")')
+    .replace(/\blook_at_media\b/g, MCP_MEDIA_SEARCH)
     .replace(/\blook_at_canvas\b/g, MCP_READ_TOOL_NAME + ' (target="canvas")')
     .replace(/\bstart_model_setup\b/g, 'nomi_model_setup')
     .replace(/\bread_timeline\b/g, MCP_READ_TOOL_NAME + ' (target="timeline")')

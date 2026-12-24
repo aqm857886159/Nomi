@@ -13,6 +13,8 @@ import { ContractCompilationError } from "./executionContract";
 import { buildVideoModelCandidates } from "../shared/videoCapabilities";
 import { PROJECT_LEASE_ALGORITHM, PROJECT_LEASE_AUDIENCE, PROJECT_LEASE_VERSION, type ProjectLeaseV2 } from "./projectLease";
 import { verbToTransportCall } from "../agentLane/laneVerbTransport";
+import { laneFailureFromDecision } from "../shared/agentLane/laneFailureFromDecision";
+import { renderLaneToolFailure } from "../shared/agentLane/laneToolContract";
 import type { ProjectBinding } from "../shared/projectBinding";
 import { withFixedCatalog } from "./generationFixedCatalog.testkit";
 
@@ -221,10 +223,15 @@ describe("起草就判显式吃图方式的必填参考槽（铁律 ⑩：说的
       }],
     });
     expect(decision).toMatchObject({ ok: false, admission: "mode_input_missing" });
-    const text = JSON.stringify(decision);
-    expect(text).toContain("mode_input_missing");
+    if (!decision || decision.ok) throw new Error("Expected draft rejection");
+    const text = renderLaneToolFailure(laneFailureFromDecision({
+      toolName: "draft_shots", code: decision.code, message: decision.message,
+      admission: decision.admission, issues: decision.issues, problem: decision.problem,
+      fallbackCode: "capability_execution_failed", nextAction: "",
+    }));
     expect(text).toContain("first_frame");
-    expect(text).toContain("look_at_media");
+    expect(text.match(/look_at_media/g)).toHaveLength(1);
+    expect(text).toMatch(/Next: Call look_at_media.*shots\[\]\.references/);
     expect(create).not.toHaveBeenCalled();
   });
 

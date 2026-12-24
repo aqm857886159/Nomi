@@ -10,12 +10,13 @@
 // i18n.ts 引来再原样导出，对既有消费者的公开面不变（P1：函数只此一处定义，i18n 只是转口）。
 
 import { getDesktopLocale, type DesktopLocale } from "./desktopLocale";
+import { DIRECT_GENERATION_AUTHORITY_EN } from "./shared/agentCapabilities/capabilityApprovalPolicy";
 
 // 导出只为门岗读（scripts/check-test-copy-literals.mjs：测试不许手抄这里的文案）；运行时取词仍只走 desktopT。
 export const desktopTranslations = {
   "zh-CN": {
     "agent.authority.denied": "当前策略禁止此动作",
-    "agent.authority.directSpend": "直接模式下策略自动确认费用并立即开始生成（费用无法撤销）",
+    "agent.authority.directSpend": "直接模式下自动批准生成，触发安全限制时会先弹出费用确认卡。提交后费用无法撤销",
     "agent.authority.confirmSpend": "会先弹出费用确认卡等待用户确认，提交后费用无法撤销",
     "agent.authority.question": "会弹出提问卡并返回用户回答，不修改项目",
     "agent.authority.setup": "打开设置面板供用户操作，不修改项目",
@@ -696,7 +697,7 @@ export const desktopTranslations = {
   },
   en: {
     "agent.authority.denied": "Blocked by current policy",
-    "agent.authority.directSpend": "Direct mode auto-confirms spend and starts generation immediately (not undoable)",
+    "agent.authority.directSpend": DIRECT_GENERATION_AUTHORITY_EN,
     "agent.authority.confirmSpend": "Shows a spend confirmation card before charging (not undoable once submitted)",
     "agent.authority.question": "Shows a question card and returns the user's answer without modifying the project",
     "agent.authority.setup": "Opens a setup panel for the user without modifying the project",

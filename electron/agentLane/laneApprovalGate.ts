@@ -37,7 +37,7 @@ import type {
 } from "../shared/agentLane/laneContracts";
 import { aliasBoundInputOf, modelToolCapabilityId, toSemanticInput } from "../shared/agentCapabilities/modelFacingTools";
 import type { LaneToolSpec } from "../shared/agentLane/laneToolContract";
-import type { ProjectAgentApprovalPolicy, ProjectAgentWorkMode } from '../shared/agentCapabilities/capabilityApprovalPolicy';
+import { projectAgentApprovalPolicyOf, type ProjectAgentApprovalPolicy, type ProjectAgentWorkMode } from '../shared/agentCapabilities/capabilityApprovalPolicy';
 
 type LaneApprovalRequest = Readonly<{
   toolCallId: string;
@@ -247,7 +247,7 @@ export function createLaneApprovalGate(options: LaneApprovalGateOptions): LaneAp
     const decided = verdict.state === 'awaiting-user' && request.nothingToRevoke && !subject.hostMustConfirm
       ? { state: 'auto-granted' as const, grantable: false as const }
       : verdict;
-    return { resolved, subject, semanticArgs, decided };
+    return { resolved, subject, semanticArgs, decided, policy };
   }
 
   function settleWaiting(toolCallId: string, outcome: LaneApprovalOutcome): boolean {
@@ -318,11 +318,11 @@ export function createLaneApprovalGate(options: LaneApprovalGateOptions): LaneAp
     answerFor: (toolCallId) => answers.get(toolCallId),
     forget: (toolCallId) => { answers.delete(toolCallId); decisions.delete(toolCallId); },
     describe: (request) => {
-      const { subject, semanticArgs, decided } = decisionOf(request);
+      const { subject, semanticArgs, decided, policy } = decisionOf(request);
       const spec = specByTool.get(request.toolName);
       if (decided.state === 'denied-by-policy') return desktopT('agent.authority.denied');
       if (spec?.nextAction === 'user_sees_spend_card') {
-        return options.policy?.()?.mode === 'direct'
+        return projectAgentApprovalPolicyOf(policy).mode === 'direct'
           ? desktopT('agent.authority.directSpend')
           : desktopT('agent.authority.confirmSpend');
       }

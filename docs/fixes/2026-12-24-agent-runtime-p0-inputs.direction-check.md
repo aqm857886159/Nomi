@@ -16,7 +16,7 @@
 | `generation_not_started` 丢弃 `message` / `issues` / `problem` | `laneFailureFromDecision` 命中 `taskAdvice` 直接早退 | 结构化失败投影早退丢失事实 |
 | JSON Schema `out_of_range` 丢上下界 | `issuesFromJsonSchema` 不填 `min`/`max`，`renderToolInputIssue` 忽略 `expected` | 生产者与渲染器字段契约错位 |
 | `lane` / `mcp` 提示串台（`allowedKeys` / `nomi_model_setup` / `look_at_media` / `list_models`） | `admissionRejectionHints` 与 `generationProblem` 未接收传输通道参数 | 双通道共享文本缺通道参数 |
-| `formatLaneAmbientFocus` 与 `ContextSnapshot` 重复且静默 `.slice(0, 12)` | 未感知 `contextSnapshot.handles.length`，并写死 `.slice(0, 12)` | 同一选择态双写 + 静默截断 |
+| `formatLaneAmbientFocus` 与 `ContextSnapshot` 重复且静默 `.slice(0, 12)` | 用快照是否为空推断选区覆盖，未对照实际列出的实体 | 同一选择态双写 + 静默截断 |
 
 ### 2. 为什么这一类会一直出现
 
@@ -39,14 +39,15 @@
 
 ### 4. 靶子独立性检查
 
-- 本单前先编写红灯用例，确认 14/16 失败在根因上；仅修正两处原本锁定了旧缺陷行为的测试（`admissionRejectionHints.test.ts` 旧期望透传 `look_at_media`、`agentSameKernelPokaYoke.test.ts` 旧期望重复输出 `node-shot-2`）。
+- REV-AGENT-P0-INPUTS-01 复验前，11 条定向用例在原实现上失败。原验收误把导演节点当成选中的镜头，只验证了 MCP 提示没有内部动词，还漏掉凭据、原生多行诊断、付款安全指引及工具说明与审批提示的对照。
+- 复查日 2027-01-24。预期同类错例为零。以真实入参校验和媒体查询路由、第二次同参生成失败的结果、模型可见选区及工具说明为准。旧案仍要求参数熔断去掉重试建议，正常的文稿编辑保留可撤销说明。任一不符重开。
 - 已知约束：`laneApprovalGate.undo.test.ts` 以 `not.toContain('可撤销')` 校验不可撤销动作，因此中文文案统一用「无法撤销」避免子串误伤。
 
 ### 5. 这一整块归谁（P0）
 
 这一整块：Agent 运行时模型可见的权限、工具错误、失败提示与工作面焦点投影
 归谁：Nomi 能力契约注册表与共享投影函数（`electron/shared/agentCapabilities/registry.ts:184`、`electron/shared/agentLane/laneFailureFromDecision.ts:56`、`electron/shared/agentCapabilities/admissionRejectionHints.ts:94`、`electron/shared/generationProblem.ts:230`、`electron/agentLane/laneModelContext.ts:177`）
-我们哪里绕开了它：各下游点位未传入 `nextAction`/`locale`/`transport`/`contextSnapshot` 是否存在，或在结算/早退处直接覆写/丢弃原始错误正文。
+我们哪里绕开了它：各下游点位未传入 `nextAction`/`locale`/`transport`/`contextSnapshot` 列出的实体，或在结算/早退处直接覆写/丢弃原始错误正文。
 
 **成熟实现对照**：
 - **L1（标准/库）**：RFC 9457 Problem Details（`type`/`detail`/扩展成员分离，由 `electron/shared/generationProblem.ts` 借鉴）与 JSON Schema 校验错误结构化投影（`ajv` `keyword`/`params`）。
@@ -58,7 +59,7 @@
 | 选项 | 做什么 | 代价 | 选了以后同一类还会不会出现、从哪出现 | 风险 | 推荐 |
 |---|---|---|---|---|---|
 | 沿原方向修 | 在每个调用点加字符串过滤/替换 | 低但双轨扩散 | 会；新工具/新传输面继续漏 | 高 | 否 |
-| 换一种做法 | 在唯一共享边界按类型化源头（`nextAction`/`undoable`/`locale`/`transport`/`hasSnapshot`）一次性投影 | 需改动 12 个共享文件并等 Mac1「放镜头」PR 合并后合入 | 同一入口家族不会再出现；新增 `nextAction` 与传输面需走同一函数 | 低（已过 Vitest、`tsc`、`check:model-schema`、`check:mcp-payload`） | 是 |
+| 换一种做法 | 在唯一共享边界按类型化源头（`nextAction`/`undoable`/`locale`/`transport`/`listedHandles`）一次性投影 | 需改动 12 个共享文件并等 Mac1「放镜头」PR 合并后合入 | 同一入口家族不会再出现；新增 `nextAction` 与传输面需走同一函数 | 低（已过 Vitest、`tsc`、`check:model-schema`、`check:mcp-payload`） | 是 |
 | 删掉 | 删除 `renderLaneAuthoritySection` 或 `formatLaneAmbientFocus` | 丢失模型对当前工作面与权限的可见性 | 导致新的盲操作 | 高 | 否 |
 
 ### 7. 用户要权衡的核心

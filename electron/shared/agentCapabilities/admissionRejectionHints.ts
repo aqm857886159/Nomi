@@ -1,4 +1,5 @@
 import type { AdmissionRejectionCode } from "../observability/errorTaxonomy";
+import { ASSET_READ_CAPABILITY } from "./assetRead";
 
 // 「准入层的拒绝 → 模型下一步该怎么做」**按码的指引表，全仓唯一的一份**（2026-10-18）。
 //
@@ -20,6 +21,8 @@ export const ADMISSION_NOTHING_SENT: Line = {
 };
 
 export type AdmissionHintTransport = "lane" | "mcp";
+
+export const MCP_MEDIA_SEARCH = `${ASSET_READ_CAPABILITY.aliases.mcp} (leaseHandle, query="")`;
 
 const LANE_ADMISSION_RECOVER_EN: Readonly<Record<AdmissionRejectionCode, string>> = {
   unknown_parameter: "Use one of the allowed field names listed above (prefer the suggested match when present); if a draft field is named instead of parameters, put the value in that top-level draft field",
@@ -76,8 +79,8 @@ export const ADMISSION_REJECTION_HINTS: Readonly<Record<AdmissionRejectionCode, 
     en: "This mode requires reference media that is missing from references",
     recover: [
       {
-        zh: '先调用 nomi_read（target="assets" 或 target="canvas"）获取素材 assetId 并传进 references，或去掉 modeId 改用文字生成',
-        en: 'Call nomi_read (target="assets" or target="canvas") to get the asset ids and pass them in references, or omit modeId for text generation',
+        zh: `用当前项目的租约调用 ${MCP_MEDIA_SEARCH} 获取素材 assetId 并传进 references，或去掉 modeId 改用文字生成`,
+        en: `Call ${MCP_MEDIA_SEARCH} with the current project lease to find asset ids and pass them in references, or omit modeId for text generation`,
       },
       ADMISSION_NOTHING_SENT,
     ],

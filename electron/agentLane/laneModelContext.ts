@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from 'node:util'
+import { projectAgentContextSnapshot } from '../shared/agentContextSnapshot'
 import { MODEL_ANCHOR_GUIDANCE } from '../shared/agentCapabilities/availableModels'
 import type { AgentModelEntry } from '../shared/agentCapabilities/availableModels'
 import { modelCatalogReadSpec } from '../shared/agentCapabilities/modelFacingToolRegistry'
@@ -171,44 +173,50 @@ function clipAmbientField(value: unknown, maxChars = 64): string {
   return str.length > maxChars ? `${str.slice(0, maxChars - 1)}…` : str
 }
 
-/**
- * 首轮活跃工作面与选中目标增量摘要（`contextSnapshot.handles` 由紧邻它的唯一 owner `formatAgentContextSnapshot` 负责投影与截断，这里不重复输出）。
- */
+// Both provider input and compaction must subtract exactly the rows they show.
 export function formatLaneAmbientFocus(
   context: Pick<LaneComposerContext, 'target' | 'admissionSurface' | 'documentId' | 'contextSnapshot'>,
 ): string {
-  const target = context.target as Record<string, unknown> | undefined
-  const surface = context.admissionSurface ?? (typeof target?.kind === 'string' ? target.kind : undefined)
-  if (!surface && !context.documentId && !target) return ''
-
-  const hasSnapshot = Boolean(context.contextSnapshot?.handles.length)
+  const { target, documentId } = context
+  const surface = context.admissionSurface ?? target?.kind
+  const { text, listedHandles } = projectAgentContextSnapshot(context.contextSnapshot)
   const parts: string[] = []
   if (surface) parts.push(`surface=${clipAmbientField(surface, 32)}`)
-  if (context.documentId) parts.push(`documentId=${clipAmbientField(context.documentId, 64)}`)
-  if (target) {
-    const listIds = (raw: unknown) =>
-      Array.isArray(raw) ? raw.map((id) => clipAmbientField(id, 64)).filter(Boolean) : []
-    if (!hasSnapshot) {
-      const nodeIds = listIds(target.nodeIds)
-      if (nodeIds.length) parts.push(`selectedNodes=[${nodeIds.join(',')}]`)
-    }
-    const groupIds = listIds(target.groupIds)
-    if (groupIds.length) parts.push(`selectedGroups=[${groupIds.join(',')}]`)
-    if (!hasSnapshot) {
-      const clipIds = listIds(target.clipIds)
-      if (clipIds.length) parts.push(`selectedClips=[${clipIds.join(',')}]`)
-    }
-    const assetIds = listIds(target.assetIds)
-    if (assetIds.length) parts.push(`selectedAssets=[${assetIds.join(',')}]`)
-    if (typeof target.nodeId === 'string' && typeof target.resultId === 'string') {
-      parts.push(`selectedResult=${clipAmbientField(target.nodeId, 48)}/${clipAmbientField(target.resultId, 48)}`)
-    }
-    if (!hasSnapshot) {
-      const anchor = target.anchor as { kind?: unknown } | undefined
-      if (typeof anchor?.kind === 'string') parts.push(`documentAnchor=${clipAmbientField(anchor.kind, 32)}`)
-    }
+  if (documentId) parts.push(`documentId=${clipAmbientField(documentId, 64)}`)
+
+  function selected(label: string, ids: readonly string[] | undefined, covered?: ReadonlySet<string>) {
+    if (!Array.isArray(ids)) return
+    const missing = ids.filter(id => !covered?.has(id)).map(id => clipAmbientField(id)).filter(Boolean)
+    if (missing.length) parts.push(`${label}=[${missing.join(',')}]`)
   }
-  return parts.length ? `[Nomi active workspace focus] ${parts.join(' · ')}` : ''
+
+  if (target?.kind === 'canvas' || target?.kind === 'timeline') {
+    const covered = new Set<string>()
+    for (const { kind, targetId, locator } of listedHandles) {
+      if (target.kind === 'canvas') {
+        if (kind === 'canvasNode') covered.add(targetId)
+        if (locator?.type === 'canvasSelection') locator.nodeIds.forEach(id => covered.add(id))
+      } else {
+        if (kind === 'timelineClip') covered.add(targetId)
+        if (locator?.type === 'clipSelection') locator.clipIds.forEach(id => covered.add(id))
+      }
+    }
+    if (target.kind === 'canvas') {
+      selected('selectedNodes', target.nodeIds, covered)
+      selected('selectedGroups', target.groupIds)
+    } else selected('selectedClips', target.clipIds, covered)
+  } else if (target?.kind === 'asset') {
+    selected('selectedAssets', target.assetIds)
+  } else if (target?.kind === 'canvas-result') {
+    parts.push(`selectedResult=${clipAmbientField(target.nodeId, 48)}/${clipAmbientField(target.resultId, 48)}`)
+  } else if (target?.kind === 'document' && target.anchor && !listedHandles.some(handle =>
+    handle.kind === 'document' && handle.targetId === target.documentId &&
+    handle.locator?.type === 'documentAnchor' && isDeepStrictEqual(handle.locator.anchor, target.anchor)
+  )) {
+    parts.push(`documentAnchor=${clipAmbientField(target.anchor.kind, 32)}`)
+  }
+  const focus = parts.length ? `[Nomi active workspace focus] ${parts.join(' · ')}` : ''
+  return [focus, text].filter(Boolean).join('\n\n')
 }
 
 /** 当本轮输入省略 `availableModels` 时，从主进程目录源补齐只读视图（不写回转录）。 */
