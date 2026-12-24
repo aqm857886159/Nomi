@@ -1,0 +1,315 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-24-external-i2v-aspect-ratio",
+  "problem_type": "Video defaults diverge across authoring surfaces.",
+  "symptom": "A square first frame selects 1:1 on canvas but an external draft omits the ratio. Switching a landed shot to a model without a ratio control can also leave the previous ratio on the canvas.",
+  "direct_cause": "Draft admission loses dimensions at reference pinning. Model replacement cleared the declared ratio key but left the control's synchronized aspect_ratio, which the display reads first. The switch test wrote only the declared key.",
+  "class_root": "The authoring rule was scoped to a renderer gesture. Separate admission and canvas tests never compared the effective choice or distinguished an inferred value from the same explicit value.",
+  "affected_population": [
+    "Creators using external MCP or Agent drafts with project images and a selectable video aspect."
+  ],
+  "scope_paths": [
+    "electron/shared/aspectRatioValue.ts",
+    "src/workbench/generationCanvas/nodes/videoAspectSeed.ts",
+    "src/workbench/generationCanvas/nodes/aspectRatio.ts",
+    "src/workbench/generationCanvas/nodes/controls/parameterControlModel.ts",
+    "electron/capabilityCore/mcpGenerationVideoResolve.ts",
+    "electron/capabilityCore/generationDraftAdmission.ts",
+    "electron/capabilityCore/generationPlanPatch.ts",
+    "electron/capabilityCore/semanticGenerationCandidate.ts",
+    "electron/capabilityCore/mcpGenerationTools.ts",
+    "electron/assets/projectAssetStore.ts",
+    "electron/capabilityCore/executionContract.ts",
+    "electron/productionRun/multiShotCanvasLanding.ts",
+    "electron/shared/canvas/materializeShotCandidate.ts",
+    "src/workbench/generationCanvas/agent/candidateNodeMeta.ts",
+    "src/workbench/generationCanvas/agent/plannedNodeMeta.ts",
+    "src/workbench/capability/landedShotIntent.ts",
+    "electron/shared/videoCapabilities/recommendation.ts"
+  ],
+  "entry_points": [
+    "MCP create and plan",
+    "Agent draft_shots",
+    "Canvas model selection, connection and first-frame completion"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "The default and override policy is a Nomi authoring decision based on locally declared model options.",
+  "invariants": [
+    "The same first frame and model yield the same supported option at draft admission and canvas seeding.",
+    "Explicit ratios including auto win. A derived value stays replaceable when the first frame changes.",
+    "When a revision changes models, only the new model supplies the ratio and its explicit status. References and unrelated settings survive, including size when it means resolution."
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/shared/aspectRatioValue.ts",
+    "tests": [
+      "electron/capabilityCore/draftTimeParameterAdmission.test.ts"
+    ]
+  },
+  "detected_by": "review",
+  "context": {
+    "kind": "not-context-related",
+    "evidence": "Local model parameter selection does not depend on conversation history."
+  },
+  "recurrence_check_on": "2027-01-07",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "electron/assets/projectAssetStore.ts",
+      "symbol": "assetIdentityOf"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/generationDraftAdmission.ts",
+      "symbol": "resolveAssetReferenceIdentity"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/generationPlanPatch.ts",
+      "symbol": "derivedVideoAspectKey"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpGenerationMultiShot.ts",
+      "symbol": "resolveAssetReferenceIdentity"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpGenerationTools.ts",
+      "symbol": "resolveAssetReferenceIdentity"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpGenerationVideoResolve.ts",
+      "symbol": "aspectRatioParameter"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/semanticGenerationCandidate.ts",
+      "symbol": "resolveAssetReferenceIdentity"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/multiShotCanvasLanding.ts",
+      "symbol": "MaterializeShotCandidateWire"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/multiShotCanvasLanding.ts",
+      "symbol": "derivedVideoAspectKey"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/aspectRatioValue.ts",
+      "symbol": "preferredVideoAspect"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/videoCapabilities/recommendation.ts",
+      "symbol": "chooseParamValue"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/capability/landedShotIntent.ts",
+      "symbol": "derivedVideoAspectKey"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/agent/candidateNodeMeta.ts",
+      "symbol": "MaterializeShotCandidateWire"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/agent/plannedNodeMeta.ts",
+      "symbol": "derivedVideoAspectKey"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/aspectRatio.ts",
+      "symbol": "aspectRatioParameter"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/controls/parameterControlModel.ts",
+      "symbol": "aspectRatioParameter"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/generationDraftAdmission.ts",
+      "symbol": "normalizeAuthoredCandidate"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/generationPlanPatch.ts",
+      "symbol": "normalizeAuthoredCandidate"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/generationPlanPatch.ts",
+      "symbol": "seedVideoCandidateAspect"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpGenerationVideoResolve.ts",
+      "symbol": "deriveVideoAspectDefault"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpGenerationVideoResolve.ts",
+      "symbol": "seedVideoCandidateAspect"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/capability/multiShotCanvasLanding.ts",
+      "symbol": "applyAgentRevision"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/NodeParameterControls.tsx",
+      "symbol": "parameterControlChangePatch"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generation/list/generationListMediaFacts.ts",
+      "symbol": "nodeAspectRatioValue"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/aspectRatio.ts",
+      "symbol": "nodeAspectRatioValue"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/videoAspectSeed.ts",
+      "symbol": "nodeAspectRatioValue"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/buildNodeModelChangePatch.ts",
+      "symbol": "videoAspectSeedPatch"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/controls/parameterControlModel.ts",
+      "symbol": "deriveVideoAspectDefault"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/useNodeModelAutoSelect.ts",
+      "symbol": "videoAspectSeedPatch"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/videoAspectSeed.ts",
+      "symbol": "videoAspectDefaultPatch"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/videoAspectSeed.ts",
+      "symbol": "videoAspectSeedPatch"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/store/canvasConnectDerivations.ts",
+      "symbol": "videoAspectSeedPatch"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/executionContract.ts",
+      "symbol": "PlanCandidate"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/canvas/materializeShotCandidate.ts",
+      "symbol": "MaterializeShotCandidateWire"
+    }
+  ],
+  "door_reduction": {
+    "before": 18,
+    "after": 34,
+    "why_not": "Create and patch have different merge semantics. Canvas gestures and recommendation consume one selector and ratio reader. The asset, draft and landing adapters carry image facts and provenance between processes."
+  },
+  "generality_proof": "Both callers supply frame facts and declared choices to one selector. Neither provider names nor parameter spellings decide the default.",
+  "shared_boundaries": [
+    {
+      "path": "electron/shared/aspectRatioValue.ts",
+      "symbol": "deriveVideoAspectDefault",
+      "responsibility": "Choose a supported video ratio using the first frame and the orientation of the other inputs."
+    },
+    {
+      "path": "src/workbench/capability/landedShotIntent.ts",
+      "symbol": "applyAgentRevision",
+      "responsibility": "Identify outgoing ratio controls by their choices. Retire each declared key and its synchronized display alias independently unless the new model supplies that key."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/generationCanvas/nodes/videoAspectSeed.ts",
+      "entry_point": "videoAspectSeedPatch",
+      "disposition": "enforced",
+      "evidence": "Canvas connection and model changes use the shared choice and encode it into node metadata."
+    },
+    {
+      "path": "electron/capabilityCore/mcpGenerationVideoResolve.ts",
+      "entry_point": "normalizeAuthoredCandidate",
+      "disposition": "enforced",
+      "evidence": "MCP creation and Agent drafts apply the selected mode and pinned project image facts before parameter admission."
+    }
+  ],
+  "recurrence_of": "2026-10-22-video-ratio-default-owner",
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Every draft using the renderer-only default could disagree with the external authoring path.",
+    "same_class_scan": [
+      "Mapped normalizeAuthoredCandidate, videoAspectSeedPatch, option selection, asset lookup, preview and derivedVideoAspectKey readers via scripts/door-map.mjs. Included the draft and landing type declarations, which the call scanner excludes.",
+      "Searched firstFrameResultAspect, preferredVideoAspect, videoAspectDefaultPatch and resolveAssetReferenceIdentity through asset pinning, preview and landing."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/shared/aspectRatioValue.ts",
+    "invariant": "Both surfaces consume the same first-frame and option precedence.",
+    "failure_mode": "Without a matching control no unsupported parameter is synthesized. Explicit values still undergo normal admission.",
+    "exception_policy": "none",
+    "strategy": "Remove renderer-only fallback ordering and option matching. Keep asset identity and graph reads in the adapters and retain the origin of the default through draft revisions. Share the display alias between parameter writes and model replacement.",
+    "artifacts": [
+      "electron/shared/aspectRatioValue.ts",
+      "src/workbench/generationCanvas/nodes/controls/parameterControlModel.ts",
+      "src/workbench/generationCanvas/nodes/videoAspectSeed.ts",
+      "src/workbench/capability/landedShotIntent.ts",
+      "electron/capabilityCore/mcpGenerationVideoResolve.ts"
+    ]
+  },
+  "regression_tests": [
+    "src/workbench/capability/landedShotIntent.test.ts",
+    "electron/capabilityCore/draftTimeParameterAdmission.test.ts",
+    "electron/productionRun/multiShotCanvasLanding.test.ts",
+    "electron/assets/projectAssetStore.test.ts",
+    "src/workbench/generationCanvas/nodes/controls/parameterControlModel.test.ts",
+    "electron/shared/aspectRatioValue.census.test.ts"
+  ],
+  "class_regression_tests": [
+    "src/workbench/capability/landedShotIntent.test.ts",
+    "electron/capabilityCore/draftTimeParameterAdmission.test.ts",
+    "electron/productionRun/multiShotCanvasLanding.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "src/workbench/generationCanvas/nodes/videoAspectSeed.ts",
+      "src/workbench/generationCanvas/nodes/aspectRatio.ts",
+      "src/workbench/generationCanvas/nodes/controls/parameterControlModel.ts"
+    ],
+    "rationale": "The canvas no longer ranks defaults or compares vendor options independently."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "Local parameter policy and asset metadata do not depend on a third-party upgrade.",
+    "exit_criteria": []
+  },
+  "migration": "No rewrite. Existing authored values remain explicit. New derived keys are tracked as draft metadata outside the provider parameters.",
+  "residual_risks": [
+    "No paid vendor run. On the review date rerun draftTimeParameterAdmission, videoAspectSeed and landedShotIntent tests. Reopen on any parity mismatch, overwritten override or stale ratio after a model change."
+  ]
+}

@@ -41,7 +41,6 @@ describe('exportTimelineToMp4', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.unstubAllGlobals()
-    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true }))) // 本机素材都在
   })
 
   it('开任务、等结局、交成片：中间不录屏、不传文件，也不取消', async () => {

@@ -22,7 +22,7 @@ import { mergeChannelDuration, projectChannelFacts, type ChannelDuration } from 
 import { MODEL_ARCHETYPES } from "../../electron/shared/modelArchetypes/builtInCatalog.ts";
 import { dedupeModelOptions, modelCatalogLifecycle } from "../../src/config/modelIdentity.ts";
 import { toCatalogModelOptions } from "../../src/config/modelOptionMappers.ts";
-import { isReleasedForSite, readCommittedReleasedVersion } from "./released-version.mjs";
+import { isReleasedForSite, readSiteRelease } from "./released-version.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const OUT_JSON = path.join(root, "marketing/data/site-data.json");
@@ -33,14 +33,6 @@ const MEDIA_WIDTHS = [640, 1280] as const;
 const checkOnly = process.argv.includes("--check");
 /** 只打印会导出的技能名（不写文件），给测试 / 人工核对用。 */
 const listNamesOnly = process.argv.includes("--names");
-
-/**
- * 最新已发布版本：生成与 --check 一律只读已提交 site-data.json 的 releasedVersion，不读 git 标签或环境变量。
- * 版本刷新只经显式步骤 pnpm run site:refresh-releases。
- */
-export function releasedVersionForExport(siteDataFile = OUT_JSON): string {
-  return readCommittedReleasedVersion(siteDataFile);
-}
 
 type Localized = { "zh-CN": string; en: string };
 
@@ -321,14 +313,15 @@ async function main() {
     previousMedia = new Map(prior.map((entry) => [entry.source, entry]));
   }
   const media: MediaEntry[] = [];
-  const releasedVersion = releasedVersionForExport();
+  const release = readSiteRelease(JSON.parse(fs.readFileSync(OUT_JSON, "utf8")));
+  const { releasedVersion } = release;
   if (listNamesOnly) {
     console.log(JSON.stringify(await exportedSkillNames(releasedVersion)));
     return;
   }
   const data = {
     schemaVersion: 1,
-    ...(releasedVersion ? { releasedVersion } : {}),
+    ...release,
     models: exportModels(),
     library: await exportLibrary(media, releasedVersion),
     collections: exportCollections(),

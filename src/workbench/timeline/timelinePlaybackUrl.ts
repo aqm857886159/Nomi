@@ -9,6 +9,7 @@ import { useGenerationCanvasStore } from '../generationCanvas/store/generationCa
 import { declareStoreLifetime } from '../project/storeLifetime'
 import { clipSourceNode, clipTake } from './clipSource'
 import type { TimelineClip, TimelineState } from './timelineTypes'
+import { useClipSourceNode } from './useTimelineClipName'
 
 type SavedMedia = CanvasPreviewFields & { url: string }
 export type SavedLinks = ReadonlyMap<string, SavedMedia>
@@ -56,4 +57,11 @@ export function usePlayableTimeline(timeline: TimelineState): TimelineState {
   const nodes = useGenerationCanvasStore(selectStableCanvasNodes)
   const saved = useSavedLinks((state) => state.local)
   return React.useMemo(() => resolveTimelinePlaybackUrls(timeline, nodes, saved), [timeline, nodes, saved])
+}
+
+/** 时间轴上的一段：同一个答案，只跟着自己那个节点重画。 */
+export function usePlayableClip<Clip extends TimelineClip | undefined>(clip: Clip): Clip | TimelineClip {
+  const node = useClipSourceNode(clip)
+  const saved = useSavedLinks((state) => state.local)
+  return React.useMemo(() => clip && playableClip(clip, node ? [node] : [], saved), [clip, node, saved])
 }

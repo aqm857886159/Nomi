@@ -17,7 +17,7 @@ import { useAssetPool } from './useAssetPool'
 import { assetTimeValue, mergeAssetRefs, useAllProjectAssets } from './useAllProjectAssets'
 import { assetsForFolderScope, folderCountsForAssets, useAssetFolderInteractions, useAssetFolders } from './useAssetFolders'
 import { filterAssets, type AssetRef } from './assetTypes'
-import { ASSET_LIBRARY_DRAG_MIME, assetLibraryDragText, serializeAssetLibraryDrag } from './assetLibraryDrag'
+import { startAssetLibraryDrag } from './assetLibraryDrag'
 import { importAudioFilesToLibrary } from './importAudioToLibrary'
 import { importLocalMediaFilesToGenerationCanvas } from '../generationCanvas/adapters/assetImportAdapter'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
@@ -118,7 +118,7 @@ export function AssetLibraryContent({
   const filterMenuRef = React.useRef<HTMLDivElement | null>(null)
   const [previewAsset, setPreviewAsset] = React.useState<AssetRef | null>(null)
   const [sourceFilter, setSourceFilter] = React.useState<AssetLibrarySourceFilter>('all')
-  const filters = useAssetLibraryFilters()
+  const filters = useAssetLibraryFilters(usageContext)
   const [filterOpen, setFilterOpen] = React.useState(false)
   const [query, setQuery] = React.useState('')
   const [selectedIds, setSelectedIds] = React.useState<Set<string>>(() => new Set())
@@ -388,6 +388,7 @@ export function AssetLibraryContent({
           }
           return addAssetToTimelineEnd(local, project).then((added) => {
             if (added) markLibraryUsed('asset', asset.id)
+            else if (isProjectExecutionContextCurrent(project)) report(t('timelineEditor.adoption.failedRecovered'), 'warning')
           })
         })
       })
@@ -425,9 +426,7 @@ export function AssetLibraryContent({
     const payloads = selectedForDrag.map((candidate, index) =>
       assetToDragPayload(candidate, index === 0 ? dragAnchor : undefined),
     )
-    event.dataTransfer.setData(ASSET_LIBRARY_DRAG_MIME, serializeAssetLibraryDrag(payloads))
-    event.dataTransfer.effectAllowed = 'copy'
-    event.dataTransfer.setData('text/plain', assetLibraryDragText(payloads.length, asset.name))
+    startAssetLibraryDrag(event.dataTransfer, payloads, selectedForDrag[0])
   }, [present])
 
   // 落夹 / 删夹 handler 抽在 useAssetFolderInteractions（R9 防巨壳）。

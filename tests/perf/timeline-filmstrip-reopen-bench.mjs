@@ -33,7 +33,8 @@ for (const [i, name] of names.entries()) {
 }
 const clips = names.map((name, i) => ({ id: `c${i}`, sourceNodeId: `n${i}`, type: 'video', url: buildNomiLocalAssetUrl(id, `assets/imported/${name}`), label: name, startFrame: i * 60, endFrame: (i + 1) * 60, frameCount: 60, offsetStartFrame: 0, offsetEndFrame: 0 }))
 const payload = createDefaultWorkbenchProjectPayload()
-payload.timeline = { ...payload.timeline, tracks: payload.timeline.tracks.map((track) => (track.type === 'video' ? { ...track, clips } : track)) }
+// 屏外的段不画画面，缩到 48 段都在屏上（每段 15 像素宽）才能一段一段数齐。
+payload.timeline = { ...payload.timeline, scale: 0.25, tracks: payload.timeline.tracks.map((track) => (track.type === 'video' ? { ...track, clips } : track)) }
 const world = buildWorld({ projects: [{ id, name: '48 镜重开', payload }] })
 const media = path.join(world.projects[0].lastKnownRootPath, 'assets', 'imported')
 fs.mkdirSync(media, { recursive: true })
@@ -54,7 +55,8 @@ async function openOnce() {
     const painted = win.waitForFunction((count) => {
       if (document.querySelectorAll('[data-testid="timeline-clip"]').length !== count) return false
       const clipsAt = (window.__clipsAt ||= performance.now())
-      const strips = [...document.querySelectorAll('[data-testid="timeline-clip"] .workbench-timeline-clip__filmstrip')]
+      // 一段的画面是一格一格铺的，同一段各格用同一张胶片条，看第一格就够。
+      const strips = [...document.querySelectorAll('[data-testid="timeline-clip"] [data-clip-layer="picture"]')].flatMap((picture) => picture.querySelector('span') ?? [])
       const seen = (window.__strips ||= new Map())
       const done = strips.length === count && strips.every((element) => {
         const url = element.style.backgroundImage.slice(5, -2)
