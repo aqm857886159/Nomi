@@ -191,8 +191,8 @@ function validateBatch(cwd, state, receipt) {
       cancelled.length + failures.length !== intermediates.length) invalid('batch range')
   const anchor = evaluateRequiredChecks(baseChecks)
   if (anchor.state !== 'passed' || !isDeepStrictEqual(baseChecks, anchor.checks)) invalid('green baseline')
-  const fixedBySubject = commitSubject(cwd, end)
-  const fixedByPr = parsePrNumber(fixedBySubject)
+  const greenAtSubject = commitSubject(cwd, end)
+  const greenAtPr = parsePrNumber(greenAtSubject)
   const expectedCancelled = []
   const expectedFailures = []
   let cancelIdx = 0
@@ -217,10 +217,10 @@ function validateBatch(cwd, state, receipt) {
       if (!Array.isArray(entry.failedChecks)) invalid('missing failure checks')
       const verified = intermediateFailure([entry.check, ...entry.failedChecks])
       if (!verified || !isDeepStrictEqual(verified, { check: entry.check, failedChecks: entry.failedChecks }) ||
-          entry.fixedBySha !== end || entry.fixedBySubject !== fixedBySubject || entry.fixedByPr !== fixedByPr) {
+          entry.greenAtSha !== end || entry.greenAtSubject !== greenAtSubject || entry.greenAtPr !== greenAtPr) {
         invalid('invalid intermediate failure')
       }
-      expectedFailures.push({ sha, ...verified, fixedBySha: end, fixedBySubject, fixedByPr })
+      expectedFailures.push({ sha, ...verified, greenAtSha: end, greenAtSubject, greenAtPr })
     } else {
       invalid('missing intermediate evidence')
     }
@@ -353,8 +353,8 @@ export async function collectEvidence({
       const coveredShas = firstParentRange(cwd, base, sha).slice(1)
       const cancelled = []
       const intermediateFailures = []
-      const fixedBySubject = commitSubject(cwd, sha)
-      const fixedByPr = parsePrNumber(fixedBySubject)
+      const greenAtSubject = commitSubject(cwd, sha)
+      const greenAtPr = parsePrNumber(greenAtSubject)
       for (const commit of coveredShas.slice(0, -1)) {
         const commitChecks = observed.get(commit) ?? []
         const cancelEntry = cancellation(commitChecks)
@@ -364,7 +364,7 @@ export async function collectEvidence({
         }
         const failEntry = intermediateFailure(commitChecks)
         if (failEntry) {
-          intermediateFailures.push({ sha: commit, ...failEntry, fixedBySha: sha, fixedBySubject, fixedByPr })
+          intermediateFailures.push({ sha: commit, ...failEntry, greenAtSha: sha, greenAtSubject, greenAtPr })
           continue
         }
         throw new DeliveryError('incomplete_batch', `Missing cancelled or failed main run at ${commit}`)

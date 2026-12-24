@@ -877,16 +877,16 @@ test('H4b green-after-red: intermediate red with subsequent full-green issues re
   assert.equal(receipt.intermediateFailures[0].check.id, 51459809717)
   assert.equal(receipt.intermediateFailures[0].check.conclusion, 'failure')
   assert.deepEqual(receipt.intermediateFailures[0].failedChecks, [])
-  assert.equal(receipt.intermediateFailures[0].fixedBySha, m3)
-  assert.equal(receipt.intermediateFailures[0].fixedBySubject, 'Merge pull request #2270 from example/fix-lockfile')
-  assert.equal(receipt.intermediateFailures[0].fixedByPr, 2270)
+  assert.equal(receipt.intermediateFailures[0].greenAtSha, m3)
+  assert.equal(receipt.intermediateFailures[0].greenAtSubject, 'Merge pull request #2270 from example/fix-lockfile')
+  assert.equal(receipt.intermediateFailures[0].greenAtPr, 2270)
   // Reuse validates canonical receipt & checksum
   assert.equal((await verifyMergedDelivery(options)).reused, true)
   // Tampered intermediateFailures must be rejected even with a recomputed checksum
   for (const patch of [
     { intermediateFailures: [] },
-    { intermediateFailures: [{ ...receipt.intermediateFailures[0], fixedBySha: tip }] },
-    { intermediateFailures: [{ ...receipt.intermediateFailures[0], fixedByPr: 9999 }] },
+    { intermediateFailures: [{ ...receipt.intermediateFailures[0], greenAtSha: tip }] },
+    { intermediateFailures: [{ ...receipt.intermediateFailures[0], greenAtPr: 9999 }] },
     { intermediateFailures: [{ ...receipt.intermediateFailures[0], check: { ...receipt.intermediateFailures[0].check, conclusion: 'success' } }] },
     { intermediateFailures: [{ ...receipt.intermediateFailures[0], failedChecks: [checkRun('Core Flow Smoke (used)', 'failure')] }] },
   ]) {
@@ -1108,7 +1108,7 @@ test('H4b a cancelled M1 ignores a shared-suite Docs Gate Autosync failure, reco
   assert.equal(covered.intermediateFailures.length, 1)
   assert.equal(covered.intermediateFailures[0].sha, m1)
   assert.deepEqual(covered.intermediateFailures[0].failedChecks.map((c) => c.name), ['Unit (2)'])
-  assert.equal(covered.intermediateFailures[0].fixedBySha, m3)
+  assert.equal(covered.intermediateFailures[0].greenAtSha, m3)
   // Shared-suite Docs Gate Autosync failure alone stays a pure cancellation
   const f2 = batchFixture(t)
   f2.runs.set(f2.m1, await load('cancelled'))
