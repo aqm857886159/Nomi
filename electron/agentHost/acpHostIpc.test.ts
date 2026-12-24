@@ -202,7 +202,7 @@ describe('registerAcpHostIpc', () => {
     const staleOpts = optsByAgent.get('gemini')!
     staleOpts.onStateChange?.('disconnected')
     staleOpts.onStateChange?.('closed')
-    staleOpts.onMessageChunk?.({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'stale' } })
+    staleOpts.onMessageChunk?.({ content: { type: 'text', text: 'stale' } })
     const stalePerm = await staleOpts.onPermissionRequest({
       sessionId: 'sess-gemini',
       toolCall: { toolCallId: 'tc-stale', title: 'Stale action' },
