@@ -1,5 +1,6 @@
 import { SurfacePortWireError, unwrapSurfacePortIpcResponse, type CanvasReadSurfaceBridge, type SurfacePortHandlerResult } from '../../../electron/shared/surfacePortBinding'
 import { describe, expect, it, vi } from 'vitest'
+import { acrossContextBridge } from '../../../tests/setup/acrossContextBridge'
 
 import {
   ProjectHydrationSupersededError,
@@ -82,7 +83,7 @@ function harness() {
     content: string
     target: unknown
     preconditions: unknown
-    signal: AbortSignal
+    onCancel: () => () => void
   }) => unknown | Promise<unknown>
   let canvasWriteCaptureHandler:
     | ((request: {
@@ -100,7 +101,7 @@ function harness() {
         receiptProposalId: string
         approvalId: string
         actionHash: string
-        signal: AbortSignal
+        onCancel: () => () => void
       }) => unknown | Promise<unknown>)
     | undefined
   let timelineReadHandler:
@@ -121,7 +122,7 @@ function harness() {
         receiptProposalId: string
         approvalId: string
         actionHash: string
-        signal: AbortSignal
+        onCancel: () => () => void
       }) => unknown | Promise<unknown>)
     | undefined
   const bridge = {
@@ -568,15 +569,15 @@ describe('project canvas-read Surface hydration coordinator', () => {
       receiptProposalId: 'receipt-a',
       approvalId: 'approval-a',
       actionHash: 'action-a',
-      signal: new AbortController().signal,
+      onCancel: () => () => undefined,
     }
-    expect(test.executeCanvasWrite(executeRequest)).toEqual({ applied: true, proposalId: 'receipt-a' })
+    await expect(test.executeCanvasWrite(executeRequest)).resolves.toEqual({ applied: true, proposalId: 'receipt-a' })
 
     test.coordinator.beginHydration()
     expect(() => test.captureCanvasWrite(captureRequest)).toThrow(
       expect.objectContaining({ code: 'surface_port_suspended' }),
     )
-    expect(() => test.executeCanvasWrite(executeRequest)).toThrow(
+    await expect(test.executeCanvasWrite(executeRequest)).rejects.toThrow(
       expect.objectContaining({ code: 'surface_port_suspended' }),
     )
     unregister()
@@ -620,10 +621,10 @@ describe('project canvas-read Surface hydration coordinator', () => {
       receiptProposalId: 'receipt-a',
       approvalId: 'approval-a',
       actionHash: 'action-a',
-      signal: new AbortController().signal,
+      onCancel: () => () => undefined,
     }
     await expect(test.readTimeline(readRequest)).resolves.toEqual({ operation: 'read_timeline', revision: 'deadbeef' })
-    expect(test.writeTimeline(writeRequest)).toEqual({
+    await expect(test.writeTimeline(writeRequest)).resolves.toEqual({
       operation: 'undo_timeline_edit', ok: true, undone: true, revision: 'cafebabe',
     })
 
@@ -631,7 +632,7 @@ describe('project canvas-read Surface hydration coordinator', () => {
     await expect(test.readTimeline(readRequest)).rejects.toThrow(
       expect.objectContaining({ code: 'surface_port_suspended' }),
     )
-    expect(() => test.writeTimeline(writeRequest)).toThrow(
+    await expect(test.writeTimeline(writeRequest)).rejects.toThrow(
       expect.objectContaining({ code: 'surface_port_suspended' }),
     )
     expect(read).toHaveBeenCalledTimes(1)
@@ -659,32 +660,40 @@ it.each([
   registerSource(async () => { throw new SurfacePortWireError('capability_execution_failed', 'no-disk-space') })
   const callback = (test.bridge[subscribe].mock.calls[0] as unknown as [(request: unknown) => SurfacePortHandlerResult])[0]
   expect(await callback({
-    binding: activeBinding, signal: new AbortController().signal, onCancel: () => () => undefined,
+    binding: activeBinding, onCancel: () => () => undefined,
     operation: 'set_node_prompt', input: {}, target: {}, preconditions: {},
     documentId: 'doc', scope: 'full',
   })).toEqual({ ok: false, error: { code: 'capability_execution_failed', reason: 'no-disk-space' } })
 })
 
-it('creates a renderer-native signal from the asset read cancellation callback', async () => {
+it.each([
+  ['registerAssetReadSource', 'onAssetRead'],
+  ['registerTimelineReadSource', 'onTimelineRead'],
+  ['registerDocumentWriteSource', 'onDocumentWrite'],
+  ['registerCanvasWriteExecuteSource', 'onCanvasWriteExecute'],
+  ['registerTimelineWriteSource', 'onTimelineWrite'],
+  ['registerExportWriteSource', 'onExportWrite'],
+] as const)('%s：点取消，窗口这边收得到——信号是窗口自己造的，听完就退订', async (register, subscribe) => {
   const test = harness()
   const epoch = test.coordinator.beginHydration()
   const binding = await epoch.commitCanvasRead('project-a')
   let signal!: AbortSignal
-  test.coordinator.registerAssetReadSource((request) => {
+  const registerSource = test.coordinator[register] as (source: (request: { signal: AbortSignal }) => unknown) => () => void
+  registerSource((request) => {
     signal = request.signal
     return new Promise((_resolve, reject) => {
       signal.addEventListener('abort', () => reject(new SurfacePortWireError('capability_cancelled')), { once: true })
     })
   })
-  const handler = (test.bridge.onAssetRead.mock.calls[0] as unknown as
-    [Parameters<CanvasReadSurfaceBridge['onAssetRead']>[0]])[0]
+  const handler = (test.bridge[subscribe].mock.calls[0] as unknown as [(request: unknown) => SurfacePortHandlerResult])[0]
   let cancel!: () => void
   const unsubscribe = vi.fn()
-  const result = handler({
-    binding: binding!, input: { operation: 'get_media', assetId: 'asset-a' }, target: {}, preconditions: {},
-    onCancel: (abort) => { cancel = abort; return unsubscribe },
-  })
+  const result = handler(acrossContextBridge({
+    binding, input: {}, target: {}, preconditions: {},
+    onCancel: (abort: () => void) => { cancel = abort; return unsubscribe },
+  }))
   expect(signal).toBeInstanceOf(AbortSignal)
+  expect(() => signal.throwIfAborted()).not.toThrow()
   cancel()
   expect(signal.aborted).toBe(true)
   await expect(result).resolves.toEqual({ ok: false, error: { code: 'capability_cancelled' } })

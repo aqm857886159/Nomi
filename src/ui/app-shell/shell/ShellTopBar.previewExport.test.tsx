@@ -178,7 +178,7 @@ describe('top-bar MP4 export availability, resolution display, and in-place canc
     let settleCancelFromMain!: () => void
     exportTimelineToMp4Mock.mockImplementation((options: {
       signal?: AbortSignal
-      onProgress?: (p: { status: 'preparing' | 'recording' | 'converting' | 'done'; ratio: number }) => void
+      onProgress?: (p: { status: 'preparing' | 'converting' | 'done'; ratio: number }) => void
     }) => {
       exportRun += 1
       if (exportRun === 1) {
@@ -211,7 +211,6 @@ describe('top-bar MP4 export availability, resolution display, and in-place canc
           <>
             <ShellTopBar workspaceMode="preview" />
             <TimelinePreview
-              activeClips={[]}
               aspectRatio="16:9"
               fps={30}
               playheadFrame={0}
