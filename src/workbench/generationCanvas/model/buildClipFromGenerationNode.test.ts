@@ -160,4 +160,14 @@ describe('applyRegeneratedResultToClip 回填（位置不变 + trim 越界夹取
     const clip = videoClip()
     expect(applyRegeneratedResultToClip(clip, result({}), 30)).toBe(clip)
   })
+
+  it('图片段（拿图占位的那一镜）后来出了视频 → 留着原来那张图', () => {
+    const clip = videoClip({ type: 'image', url: 'nomi-local://still.jpg', thumbnailUrl: 'nomi-local://still.jpg' })
+    expect(applyRegeneratedResultToClip(clip, result({ type: 'video', url: 'nomi-local://new.mp4', durationSeconds: 8 }), 30)).toBe(clip)
+  })
+
+  it('视频段来了一张图 → 留着原来的视频，长短也不变', () => {
+    const clip = videoClip({ url: 'nomi-local://old.mp4' })
+    expect(applyRegeneratedResultToClip(clip, result({ type: 'image', url: 'nomi-local://new.jpg' }), 30)).toBe(clip)
+  })
 })

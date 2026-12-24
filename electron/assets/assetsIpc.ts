@@ -173,6 +173,13 @@ export function registerAssetsIpc(captureInteraction: ProjectInteractionCapture)
     const { readStorageCapacity } = await import("./storageCapacity");
     return readStorageCapacity(String((payload as { projectId?: unknown } | null)?.projectId || ""));
   });
+  // 时间轴一次问一整条：哪几个素材的文件确实不在了。和导出前是同一个判断。
+  ipcMain.handle("nomi:assets:missing-files", async (event, payload) => {
+    assertTrustedSender(event);
+    const urls = (payload as { urls?: unknown } | null)?.urls;
+    const { missingLocalAssets } = await import("./localAssetFile");
+    return missingLocalAssets(Array.isArray(urls) ? urls.filter((url): url is string => typeof url === "string") : []);
+  });
   ipcMain.handle("nomi:assets:copy-project-asset", async (event, payload) => {
     assertTrustedSender(event);
     const parsed = parseCopyProjectAssetPayload(payload);

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { emitProductionCanvasSignal, routeProductionCanvasSignal, subscribeProductionCanvasSignals, type ProductionCanvasSignal } from '../../production/productionCanvasSignals'
-import { throughDisk } from '../testSupport/canvasEventDisk'
+import { throughDisk } from './testSupport/canvasEventDisk'
 import { useGenerationCanvasStore } from './generationCanvasStore'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import * as rendererLog from '../../../desktop/rendererLog'

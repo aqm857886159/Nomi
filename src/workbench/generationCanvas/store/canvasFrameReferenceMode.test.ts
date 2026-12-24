@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { throughDisk } from '../testSupport/canvasEventDisk'
+import { throughDisk } from './testSupport/canvasEventDisk'
 import { useGenerationCanvasStore } from './generationCanvasStore'
 import { archetypeForNode } from '../agent/referenceEdgeCapability'
 import { buildModeMenu } from '../nodes/controls/modeMenuModel'

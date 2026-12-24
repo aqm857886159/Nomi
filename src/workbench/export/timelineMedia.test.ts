@@ -37,8 +37,8 @@ describe('导出前把素材存到本机', () => {
     importRemoteUrl = vi.fn(async ({ url }: { url: string }) => dead[url]
       ? { ok: false, failure: { code: 'capability_execution_failed', reason: dead[url] } }
       : { ok: true, asset: { id: 'a1', data: { url: localOf(url) } } })
-    vi.stubGlobal('window', { nomiDesktop: { assets: { importRemoteUrl } } })
-    vi.stubGlobal('fetch', vi.fn(async (url: string) => ({ ok: !gone.has(url) })))
+    const missingFiles = async ({ urls }: { urls: string[] }) => urls.filter((url) => gone.has(url))
+    vi.stubGlobal('window', { nomiDesktop: { assets: { importRemoteUrl, missingFiles } } })
   })
 
   it('网页片段存到本机再交出去：只换地址，起止不动（配乐更长也一样）；剪开的两段、两处用同一条地址只下一遍', async () => {
@@ -75,7 +75,7 @@ describe('导出前把素材存到本机', () => {
     const error = await save(timeline, nodes).catch((caught: unknown) => caught)
     expect(error).toBeInstanceOf(TimelineMediaError)
     expect((error as Error).message.split('\n')).toEqual([
-      '「0:12 处的片段」的图像文件在本机找不到了，这次没有开始。在时间轴换掉，再来一次。',
+      '「0:12.00 处的片段」的图像文件在本机找不到了，这次没有开始。在时间轴换掉，再来一次。',
       '「雨夜」、「车站」的视频链接已失效，这次没有开始。到画布重新生成或换掉，再来一次。',
       '「配乐」的音频链接现在连不上，这次没有开始。检查网络，再来一次。',
     ])

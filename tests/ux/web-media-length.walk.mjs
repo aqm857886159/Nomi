@@ -4,6 +4,8 @@
 //   song / song-deaf   配乐节点第一次打开就是 00:15，盘上也有；链接死了重开还是。deaf：播放器一声不响也一样。
 //   placed             配乐放进时间轴是 15 秒的声音段（「镜头」分类点图标、「声音」分类拖过去）；老项目没记长度的打开就补上；
 //                      老项目里已经放成图片的配乐：不替创作者改，导出点名，删掉就能导出。
+//   sound-*            视频有没有声音：本机、网页各一条有声音但波形画不出来的、各一条真没有声轨的，
+//                      再加一条网页那头 12 秒才答话的（问不出来就说不知道，不说成没有声音），中英各一份。
 //   clip-fill          视频连进、拖进剪辑节点，正在存时、存完后都是 15 秒；链接死了照样导出，片长和节点显示的一样。
 //   clip-dead          剪辑节点导出、链接死了没存过：点名、不出片；链接好了再点一次就有。
 //   pictures           正在存时就放上去的，存完有小图；链接死了重开，四处小图都在，来源节点删了也一样。
@@ -14,6 +16,8 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { clickOrFail, expect, expectText, expectVisibleText } from './_assert.mjs'
+import { ENDLESS_SECONDS } from './_longTimeline.mjs'
+import { soundVideos } from './_soundVideos.mjs'
 import { EXPORT_GATE_ID, writeAwaitingExportRun } from './_awaitingExportRun.mjs'
 import { findCanvasBlankPoint } from './_canvasHit.mjs'
 import { openRailDrawer, switchWorkspace } from './_shell.mjs'
@@ -147,6 +151,56 @@ try {
     checkFilm(film(films()[0]), '删掉放错的那段以后', LONG * 2)
   })
 
+  const SOUND = { 'local-long': 'unreadable', 'local-silent': 'none', 'web-long': 'unreadable', 'web-silent': 'none', 'web-slow': 'unknown' }
+  for (const locale of ['zh-CN', 'en']) {
+    await scene(`sound-${locale}`, {
+      locale, whileOpening: 'hold',
+      serve: () => { const { long, silent } = soundVideos(); return { '/long.mp4': { file: long }, '/silent.mp4': { file: silent }, '/slow.mp4': { file: long, slow: 12_000 } } },
+      prepare: (home) => { for (const file of Object.values(soundVideos())) fs.copyFileSync(file, path.join(home, 'assets', 'imported', path.basename(file))) },
+      clips: (origin) => [
+        ['local-long', 'video', '本机，有声音', local('long.mp4'), true],
+        ['local-silent', 'video', '本机，没有声轨', local('silent.mp4'), true],
+        ['web-long', 'video', '网页，有声音', `${origin}/long.mp4`, true],
+        ['web-silent', 'video', '网页，没有声轨', `${origin}/silent.mp4`, true],
+        ['web-slow', 'video', '网页，很慢', `${origin}/slow.mp4`, true],
+      ],
+      change: (payload) => {
+        for (const clip of clipsOn(payload, 'video')) {
+          delete clip.audio
+          if (!clip.id.endsWith('-silent')) Object.assign(clip, { frameCount: ENDLESS_SECONDS * FPS, offsetEndFrame: ENDLESS_SECONDS * FPS - clip.endFrame + clip.startFrame })
+        }
+      },
+    }, async ({ win, release, savedFiles, shot }) => {
+      const clip = (id) => win().locator(`[data-clip-id="c-${id}"]:visible`)
+      const waves = async () => Object.fromEntries(await Promise.all(Object.keys(SOUND).map(async (id) => [
+        id, (await clip(id).locator('[data-clip-layer="wave"]').evaluateAll((all) => all.map((el) => el.dataset.wave)))[0] ?? 'none'])))
+      await expect.poll(waves, { timeout: stationTimeout({ operations: 4 }), message: '五段各是什么' }).toEqual(SOUND)
+      // 「没有声音」和「还没问完」长得一样：再盯一会儿，问完了也还是这样才算。
+      const watchedFrom = Date.now()
+      await until('盯 6 秒', () => Date.now() - watchedFrom > 6_000)
+      check(JSON.stringify(await waves()) === JSON.stringify(SOUND), `${locale}：有声音的留着底，没有声轨的不占那一层，问不出来的是「不知道」`, await waves())
+      const [hears, unknown] = ['waveformUnreadable', 'waveformUnknown'].map((key) => uiText(locale, `generationCommon.audio.${key}`))
+      const says = async (id) => {
+        await win().mouse.move(5, 5)
+        await clip(id).hover()
+        const tip = win().getByRole('tooltip').first()
+        await tip.waitFor({ timeout: stationTimeout({ operations: 1 }) })
+        return (await tip.innerText()).replace(/\s+/g, ' ')
+      }
+      for (const id of ['local-long', 'web-long']) { const said = await says(id); check(said.includes(hears), `${locale}：${id} 说「${hears}」`, said) }
+      await shot('has-sound')
+      for (const id of ['local-silent', 'web-silent']) { const said = await says(id); check(!said.includes(unknown), `${locale}：${id} 不提波形`, said) }
+      const said = await says('web-slow')
+      check(said.includes(unknown) && !said.includes(hears), `${locale}：web-slow 只说「${unknown}」`, said)
+      await shot('unknown')
+      release()
+      await until('三条网页的都存好', () => savedFiles().length === 3)
+      await expect.poll(waves, { timeout: stationTimeout({ operations: 4 }), message: '存好以后' }).toEqual({ ...SOUND, 'web-slow': 'unreadable' })
+      check(true, `${locale}：存到本机以后，刚才不知道的那条问出来了，说声音照常播`)
+      await shot('saved')
+    })
+  }
+
   await scene('clip-fill', {
     into: 'generation', whileOpening: 'hold',
     clips: (origin) => [['video', 'video', '镜头一', `${origin}/video.mp4`, true]],
@@ -217,7 +271,7 @@ try {
     await picturesShow('链接死了重开：底部条两段都有小图', win(), '[data-timeline-strip] img', 2)
     await picturesShow('链接死了重开：剪辑节点轨道两段都有小图', win(), '[data-clip-node="true"] [data-testid="clip-node-clip"] img, [data-clip-node="true"] [data-clip-filmstrip]', 2)
     await win().locator('[data-timeline-strip]').click()
-    await picturesShow('链接死了重开：时间轴两段都有小图', win(), '.workbench-generation__timeline .workbench-timeline-clip__thumb', 2)
+    await picturesShow('链接死了重开：时间轴两段都有小图', win(), '.workbench-generation__timeline [data-clip-layer="picture"] > :first-child', 2)
     for (const [index, who] of ['来源还在', '来源已删'].entries()) {
       await node(win(), 'cut').locator('[data-testid="clip-node-clip"]').nth(index).click()
       await picturesShow(`链接死了重开：剪辑节点预览有画面（${who}）`, win(), '[data-testid="clip-node-preview"] video', 1)

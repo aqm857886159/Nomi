@@ -10,7 +10,7 @@ import { loadReleaseEntries, readCommittedReleaseDates } from '../marketing/chan
 import { shouldRunSiteDeployRebuild } from '../validation-policy.mjs'
 import { buildCloudflareBuildEnv, evaluateShallowMarketingStatus } from './check-shallow-site-build.mjs'
 import { refreshSiteReleases } from './refresh-releases.mjs'
-import { isReleasedForSite, latestStableVersion, readCommittedReleasedVersion } from './released-version.mjs'
+import { isReleasedForSite, latestStableVersion, readSiteRelease } from './released-version.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 
@@ -41,6 +41,7 @@ test('最新已发布版本按数值比较并忽略预发布标签', () => {
 test('构建路径只读已提交数据，不调 git 标签、不读 NOMI_SITE_RELEASED_VERSION，缺文件或坏版本直接抛错', (t) => {
   for (const rel of [
     'scripts/site/released-version.mjs',
+    'scripts/marketing/content.mjs',
     'scripts/site/export-site-data.mts',
     'scripts/marketing/changelog-page.mjs',
     'scripts/build-marketing-docs.mjs',
@@ -53,8 +54,9 @@ test('构建路径只读已提交数据，不调 git 标签、不读 NOMI_SITE_R
     assert.doesNotMatch(source, /\breadGitTagDates\b|\bresolveReleasedVersion\b/, `${rel} 不得保留读 git 标签的函数调用`)
   }
 
-  assert.equal(readCommittedReleasedVersion(path.join(root, 'marketing/data/site-data.json')), '0.25.0')
+  const release = readSiteRelease(JSON.parse(fs.readFileSync(path.join(root, 'marketing/data/site-data.json'), 'utf8')))
   const dates = readCommittedReleaseDates(path.join(root, 'marketing/data/release-dates.json'))
+  assert.ok(dates.has(`v${release.releasedVersion}`))
   assert.equal(dates.get('v0.25.0'), '2026-12-11')
   assert.ok(dates.size >= 69)
   const officialReleaseCount = fs.readdirSync(path.join(root, 'docs/release-notes'))
@@ -66,66 +68,82 @@ test('构建路径只读已提交数据，不调 git 标签、不读 NOMI_SITE_R
 
   const tmp = makeTempDir('released-version-read-')
   t.after(() => cleanupTestTemp(tmp))
-  assert.throws(() => readCommittedReleasedVersion(path.join(tmp, 'missing.json')), /releasedVersion|ENOENT/)
-  const badSiteData = path.join(tmp, 'bad-site-data.json')
-  fs.writeFileSync(badSiteData, JSON.stringify({ schemaVersion: 1 }))
-  assert.throws(() => readCommittedReleasedVersion(badSiteData), /releasedVersion/)
+  assert.throws(() => readSiteRelease({}), /releasedVersion/)
+  for (const releasedElectronVersion of [undefined, '^45.8.1', 'v45.8.1']) {
+    assert.throws(() => readSiteRelease({ ...release, releasedElectronVersion }), /releasedElectronVersion/)
+  }
   assert.throws(() => readCommittedReleaseDates(path.join(tmp, 'missing-dates.json')), /release-dates|ENOENT/)
 })
 
-test('显式刷新步骤 refreshSiteReleases：无标签或 git 失败时报错退出，有标签时写出版本号与全部日期', (t) => {
+test('下载页只随发版标签更新版本号、两种 Mac 安装包要求和首次打开步骤', (t) => {
+  const cwd = makeTempDir('site-release-')
+  t.after(() => cleanupTestTemp(cwd))
+  const git = (...args) => execFileSync('git', ['-c', 'user.name=Site Test', '-c', 'user.email=site@example.org', '-c', 'commit.gpgsign=false', ...args], { cwd })
+  const manifest = (version, electron) => fs.writeFileSync(path.join(cwd, 'package.json'), JSON.stringify({
+    type: 'module', version, devDependencies: { electron },
+  }))
+  const tag = (version, electron) => {
+    manifest(version, electron)
+    git('add', 'package.json')
+    git('commit', '-qm', version)
+    git('tag', 'v' + version)
+  }
+  git('init', '-q')
+  git('config', 'tag.gpgSign', 'false')
+  const dataFile = path.join(cwd, 'marketing/data/site-data.json')
+  fs.mkdirSync(path.dirname(dataFile), { recursive: true })
+  fs.writeFileSync(dataFile, JSON.stringify({ schemaVersion: 1, models: [] }))
+  // 独立工作目录 + 新进程，真实读取各自的 package.json、标签和已提交数据，避免模块缓存掩盖主干变更。
+  for (const file of ['marketing/content/prices', 'scripts/marketing', 'scripts/check-site-live-demos.mjs', 'scripts/site/released-version.mjs', 'src/i18n/locales/agentPanelV4.ts']) {
+    fs.cpSync(path.join(root, file), path.join(cwd, file), { recursive: true })
+  }
+  const render = () => execFileSync(process.execPath, ['--input-type=module', '-e', `
+    import { shared } from './scripts/marketing/content.mjs'
+    import { renderQuickstart } from './scripts/marketing/template.mjs'
+    for (const locale of ['zh-CN', 'en']) console.log(renderQuickstart(locale, shared))
+  `], { cwd, encoding: 'utf8' })
+
+  tag('0.25.1', '43.4.1')
+  git('tag', 'v0.26.0-rc.1')
+  refreshSiteReleases({ cwd })
+  const first = render()
+  assert.equal(first.match(/"softwareVersion":"0\.25\.1"/g)?.length, 2)
+  assert.equal(first.match(/macOS 12\+/g)?.length, 12) // 双语 ×（快速上手、弹窗、无 JS）× 两种芯片
+  assert.match(first, /macOS 12 在“系统偏好设置” → “安全性与隐私” → “通用”里/)
+  assert.match(first, /on macOS 12: System Preferences → Security &amp; Privacy → General/)
+  manifest('0.25.1', '45.8.1')
+  assert.ok(render() === first, '只升级主干 Electron 时，生成页面必须逐字不变')
+  refreshSiteReleases({ cwd })
+  assert.ok(render() === first, '刷新时必须读已发标签里的 Electron')
+
+  tag('0.26.0', '45.8.1')
+  manifest('0.27.0', '43.4.1')
+  refreshSiteReleases({ cwd })
+  const second = render()
+  assert.equal(second.match(/"softwareVersion":"0\.26\.0"/g)?.length, 2)
+  assert.equal(second.match(/macOS 13\+/g)?.length, 12)
+  assert.ok(!second.includes('macOS 12') && !second.includes('系统偏好设置') && !second.includes('System Preferences'))
+  assert.ok(second.includes('仍要打开') && second.includes('Open Anyway'))
+  const data = JSON.parse(fs.readFileSync(dataFile, 'utf8'))
+  assert.deepEqual(data, { schemaVersion: 1, releasedVersion: '0.26.0', releasedElectronVersion: '45.8.1', models: [] })
+  const dates = readCommittedReleaseDates(path.join(cwd, 'marketing/data/release-dates.json'))
+  assert.deepEqual([...dates.keys()], ['v0.26.0', 'v0.25.1'])
+
+  refreshSiteReleases({ cwd, releasedVersion: '0.25.1' })
+  assert.ok(render() === first, '显式选择旧版也要读取同一个标签的 Electron')
+  assert.throws(() => refreshSiteReleases({ cwd, releasedVersion: 'invalid' }), /releasedVersion/)
+  assert.throws(() => refreshSiteReleases({ cwd, releasedVersion: '0.99.0' }), /v0.99.0/)
+  git('tag', 'v0.26.1')
+  assert.throws(() => refreshSiteReleases({ cwd }), /版本/)
+  tag('0.27.0', undefined)
+  assert.throws(() => refreshSiteReleases({ cwd }), /Electron/)
+  assert.ok(render() === first, '坏标签不得覆盖原数据')
+})
+
+test('显式刷新步骤在没有正式版标签或 git 失败时退出', (t) => {
   const tmp = makeTempDir('refresh-releases-')
   t.after(() => cleanupTestTemp(tmp))
-  const siteDataFile = path.join(tmp, 'site-data.json')
-  const releaseDatesFile = path.join(tmp, 'release-dates.json')
-  fs.writeFileSync(siteDataFile, `${JSON.stringify({ schemaVersion: 1, releasedVersion: '0.23.0', models: [] }, null, 2)}\n`)
-
-  assert.throws(
-    () => refreshSiteReleases({ siteDataFile, releaseDatesFile, listTagLines: () => { throw new Error('no git') } }),
-    /git|标签/,
-  )
-  assert.throws(
-    () => refreshSiteReleases({ siteDataFile, releaseDatesFile, listTagLines: () => [] }),
-    /标签/,
-  )
-  assert.throws(
-    () => refreshSiteReleases({ siteDataFile, releaseDatesFile, listTagLines: () => ['v0.26.0-rc.1 2026-12-12'] }),
-    /标签/,
-  )
-  assert.throws(
-    () => refreshSiteReleases({ siteDataFile, releaseDatesFile, releasedVersion: 'invalid', listTagLines: () => ['v0.25.0 2026-12-11'] }),
-    /版本号|releasedVersion/,
-  )
-
-  const refreshed = refreshSiteReleases({
-    siteDataFile,
-    releaseDatesFile,
-    listTagLines: () => ['v0.23.1 2026-10-08', 'v0.25.0 2026-12-11', 'v0.24.0-rc.1 2026-10-20', 'v0.24.0 2026-10-29'],
-  })
-  assert.equal(refreshed.releasedVersion, '0.25.0')
-  assert.deepEqual(JSON.parse(fs.readFileSync(siteDataFile, 'utf8')), {
-    schemaVersion: 1,
-    releasedVersion: '0.25.0',
-    models: [],
-  })
-  assert.deepEqual(JSON.parse(fs.readFileSync(releaseDatesFile, 'utf8')), {
-    schemaVersion: 1,
-    dates: {
-      'v0.25.0': '2026-12-11',
-      'v0.24.0': '2026-10-29',
-      'v0.23.1': '2026-10-08',
-    },
-  })
-
-  const injected = refreshSiteReleases({
-    siteDataFile,
-    releaseDatesFile,
-    releasedVersion: '0.24.0',
-    listTagLines: () => ['v0.25.0 2026-12-11', 'v0.24.0 2026-10-29'],
-  })
-  assert.equal(injected.releasedVersion, '0.24.0')
-  assert.equal(JSON.parse(fs.readFileSync(siteDataFile, 'utf8')).releasedVersion, '0.24.0')
-
+  assert.throws(() => refreshSiteReleases({ cwd: path.join(tmp, 'missing') }), /git|标签/)
   // 真实无标签 git 克隆里跑 CLI 必须非零退出并报缺标签
   const emptyRepo = path.join(tmp, 'no-tags-repo')
   fs.mkdirSync(path.join(emptyRepo, 'marketing/data'), { recursive: true })

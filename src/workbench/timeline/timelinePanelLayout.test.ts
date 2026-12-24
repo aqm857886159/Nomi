@@ -2,10 +2,13 @@ import { describe, expect, it, beforeEach } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
 import { useWorkbenchStore } from '../workbenchStore'
-import { deriveTimelinePanelDefaultHeight, TIMELINE_PANEL_DEFAULT, TIMELINE_PANEL_MAX, TIMELINE_PANEL_MIN, clampTimelinePanelHeight } from './timelinePanelBounds'
+import { TIMELINE_PANEL_MAX, TIMELINE_PANEL_MIN, clampTimelinePanelHeight, generationTimelineHeight } from './timelinePanelBounds'
+import type { TimelineClip, TimelineTrack } from './timelineTypes'
 import { dockCollapsedByDefault, readDockCollapsed, writeDockCollapsed } from '../generation/dockCollapsePrefs'
 
-const source = fs.readFileSync(path.join(process.cwd(), 'src/workbench/timeline/TimelinePanel.tsx'), 'utf8')
+const read = (file: string) => fs.readFileSync(path.join(process.cwd(), 'src/workbench/timeline', file), 'utf8')
+const source = read('TimelinePanel.tsx')
+const toolbar = read('TimelineToolbar.tsx')
 
 /**
  * 原有不变量（本文件既有内容，2026-09-10 工具条改行时保留）：轨道视口必须能纵向滚动。
@@ -17,16 +20,20 @@ const source = fs.readFileSync(path.join(process.cwd(), 'src/workbench/timeline/
 describe('timeline panel overflow layout', () => {
   const tracksBlock = source.slice(
     source.indexOf("'workbench-timeline__tracks'"),
-    source.indexOf("'workbench-timeline__ruler'"),
+    source.indexOf('<TimelineRuler'),
   )
 
   it('keeps the track viewport vertically scrollable when derived rows exceed panel height', () => {
     expect(tracksBlock.length).toBeGreaterThan(0)
     expect(tracksBlock).toContain('overflow-y-auto')
     expect(tracksBlock).not.toContain('overflow-y-hidden')
-    expect(source).toContain('const showTextChip = showTextTrack')
-    expect(source).toContain('{showTextTrack ? <TimelineTextTrack /> : null}')
     expect(source).toContain('new ResizeObserver(update)')
+  })
+
+  it('字幕行排在画面和声音上面', () => {
+    const captions = source.indexOf('{showTextTrack ? <TimelineTextTrack /> : null}')
+    expect(captions).toBeGreaterThan(source.indexOf('<TimelineRuler'))
+    expect(captions).toBeLessThan(source.indexOf('timeline.tracks.filter('))
   })
 })
 
@@ -37,44 +44,30 @@ describe('timeline panel overflow layout', () => {
  * 走查断的是真实 rect 不相交，两条一起才盖住「浮层化回来」这一类。
  */
 describe('时间轴工具条 = 参与布局的头部行', () => {
-  const toolbarBlock = source.slice(
-    source.indexOf("'workbench-timeline__controls'"),
-    source.indexOf('workbench-timeline__tracks'),
-  )
-  /** 滚动区 = 三簇工具那一段（行尾固定槽之前）。 */
-  const scrollerBlock = source.slice(
-    source.indexOf("'workbench-timeline__controls'"),
-    source.indexOf("'workbench-timeline__controls-tail'"),
-  )
-  /** 钉住的行尾槽：帮助 + 收起，跟着面板走、不跟着滚。 */
-  const tailBlock = source.slice(
-    source.indexOf("'workbench-timeline__controls-tail'"),
-    source.indexOf('workbench-timeline__tracks'),
-  )
+  /** 横着滚的那一段；「更多」和「收起」在它后面，钉住不滚。 */
+  const [scrollerBlock, tailBlock] = toolbar.slice(toolbar.indexOf('workbench-timeline__controls-row')).split('workbench-timeline__controls-tail')
 
   it('面板为工具条留了一行（auto）再给轨道区剩余空间', () => {
     expect(source).toContain('grid-rows-[auto_minmax(0,1fr)]')
   })
 
   it('工具条容器不再是绝对定位浮层', () => {
-    expect(toolbarBlock.length).toBeGreaterThan(0)
-    expect(toolbarBlock).not.toMatch(/'absolute /)
-    expect(toolbarBlock).not.toContain('z-[8]')
-    expect(toolbarBlock).not.toContain('backdrop-blur')
+    expect(source.indexOf('<TimelineToolbar')).toBeLessThan(source.indexOf("'workbench-timeline__tracks'"))
+    expect(toolbar).not.toMatch(/['" ](absolute|fixed) /)
+    expect(toolbar).not.toContain('backdrop-blur')
   })
 
-  it('放不下时整行横向滚动，簇内不换行', () => {
-    expect(toolbarBlock).toContain('overflow-x-auto')
-    expect(toolbarBlock).not.toContain('flex-wrap')
+  it('放不下时整行横向滚动，不换行', () => {
+    expect(scrollerBlock).toContain('overflow-x-auto')
+    expect(toolbar).not.toContain('flex-wrap')
   })
 
-  it('三簇 legend 分组与图标原样保留（09-05 合同 §2.7）', () => {
-    for (const key of ['toolbar.thisSegment', 'toolbar.wholeFilm', 'toolbar.view']) {
-      expect(toolbarBlock).toContain(key)
-    }
-    for (const icon of ['IconScissors', 'IconCopy', 'IconTrash', 'IconWand', 'IconArrowBackUp', 'IconArrowForwardUp', 'IconMagnet', 'IconZoomOut', 'IconViewportWide', 'IconZoomIn']) {
-      expect(toolbarBlock).toContain(icon)
-    }
+  it('从左到右：撤销 重做、分割 删除、重新生成、吸附、缩放、更多、收起', () => {
+    const order = ['item="undo"', 'item="redo"', 'item="split"', 'item="delete"', '<ShotSlot', 'item="snap"', 'item="zoom-out"', '<DesignSlider', 'item="zoom-in"', 'item="fit"', 'data-toolbar-item="more"', 'data-timeline-collapse']
+    const row = scrollerBlock + tailBlock
+    const at = order.map((item) => row.indexOf(item))
+    expect(at.every((index) => index >= 0)).toBe(true)
+    expect(at).toEqual([...at].sort((left, right) => left - right))
   })
 
   /**
@@ -84,7 +77,6 @@ describe('时间轴工具条 = 参与布局的头部行', () => {
    * 是一颗无文字的 chevron，用户仍然报「收不回去」。
    */
   it('收起入口钉在行尾固定槽里，不在横向滚动区内', () => {
-    expect(tailBlock.length).toBeGreaterThan(0)
     expect(tailBlock).toContain('data-timeline-collapse="true"')
     expect(scrollerBlock).not.toContain('data-timeline-collapse')
     expect(tailBlock).toContain('flex-none')
@@ -99,52 +91,48 @@ describe('时间轴工具条 = 参与布局的头部行', () => {
 
   it('onCollapse 真的被用上了（不再是下划线弃用形参）', () => {
     expect(source).not.toContain('_onCollapse')
-    expect(source).toContain('onClick={onCollapse}')
+    expect(source).toContain('onCollapse={onCollapse}')
+    expect(tailBlock).toContain('onClick={onCollapse}')
   })
 })
 
 describe('面板高度下限 = 只剩头部行', () => {
-  it('下限比一条轨道更矮，且等于「宿主顶缝 + 顶边线 + 面板内边距 + 工具条行」', () => {
-    // 8(GenerationWorkspace pt-2) + 1(border-t) + 12(pt-3) + 16(pb-4) + 8 + (1+4+32+4+1) + 8
-    expect(TIMELINE_PANEL_MIN).toBe(95)
+  it('下限比一条轨道更矮，且等于「宿主顶缝 + 顶边线 + 工具条行 + 底下留的空」', () => {
+    // 8(GenerationWorkspace pt-2) + 1(border-t) + 40(工具条) + 8(pb-2)
+    expect(TIMELINE_PANEL_MIN).toBe(57)
     expect(TIMELINE_PANEL_MIN).toBeLessThan(140)
   })
 
   /**
-   * 2026-09-13 真机反馈「拉上来太大了，核心只要两个轨道一个图片一个视频可以预览就行」。
-   * 默认高度必须由内容派生：宿主顶缝 + 顶边线 + 面板内边距 + 工具条行 + 标尺行 + **两条主轨行** + 滚动条占位。
-   * 这里的数字是**独立重算**（不 import 那几个私有常量），拍板前的 188 会直接打红。
+   * 没拖过就贴着内容：每一行都看得见、下面不空。这里的数字独立重算，不 import 那几个常量。
+   * 工具条、标尺、横向滚动条和上下的空一直在，加一行内容只加这一行的高和 2 的行距。
    */
-  it('展开态默认高度刚好装下两条主轨（图片轨 + 视频轨）', () => {
-    const hostChrome = 8 + 1 // GenerationWorkspace pt-2 + TimelinePanel border-t
-    const padding = 12 + 16 // TimelinePanel compact: pt-3 + pb-4
-    const toolbarRow = 8 + (1 + 4 + 32 + 4 + 1) + 8
-    const rulerRow = 22 + 6 // .workbench-timeline__ruler: h-[22px] mb-1.5
-    const primaryTrackRow = 42 + 20 + 6 // 片段区 + 固定接缝行 + mb-1.5
-    expect(TIMELINE_PANEL_DEFAULT).toBe(hostChrome + padding + toolbarRow + rulerRow + 2 * primaryTrackRow + 10)
-    expect(TIMELINE_PANEL_DEFAULT).toBe(269)
-    // 两条主轨装不下的那个旧值不许再回来。
-    expect(TIMELINE_PANEL_DEFAULT).toBeGreaterThan(hostChrome + padding + toolbarRow + rulerRow + primaryTrackRow)
-    // 默认值必须落在可拖区间里，否则一展开就被 clamp 成另一个数。
-    expect(TIMELINE_PANEL_DEFAULT).toBeGreaterThanOrEqual(TIMELINE_PANEL_MIN)
-    expect(TIMELINE_PANEL_DEFAULT).toBeLessThanOrEqual(TIMELINE_PANEL_MAX)
-    expect(clampTimelinePanelHeight(TIMELINE_PANEL_DEFAULT)).toBe(TIMELINE_PANEL_DEFAULT)
+  const around = 8 + 1 + 40 + 24 + 4 + 6 + 8
+  const [imageRow, videoRow, audioRow] = [44, 84, 44]
+  const track = (id: string, type: 'visual' | 'audio', filled: boolean) => ({ id, type, label: '', clips: filled ? [{} as TimelineClip] : [] }) as TimelineTrack
+  const height = (image: boolean, video: boolean, audio: boolean, timelinePanelHeight: number | null = null) => generationTimelineHeight({
+    timelinePanelHeight,
+    timeline: { tracks: [track('imageTrack', 'visual', image), track('videoTrack', 'visual', video), track('audioTrack', 'audio', audio)] },
   })
 
-  it('derives one extra primary track from the same row geometry', () => {
-    const hostChrome = 8 + 1
-    const primaryTrackRow = 42 + 20 + 6
-    const padding = 12 + 16
-    const toolbarRow = 8 + (1 + 4 + 32 + 4 + 1) + 8
-    const rulerRow = 22 + 6
-    expect(deriveTimelinePanelDefaultHeight(3) - deriveTimelinePanelDefaultHeight(2)).toBe(primaryTrackRow)
-    expect(deriveTimelinePanelDefaultHeight(0)).toBe(hostChrome + padding + toolbarRow + rulerRow + 10)
+  it('没拖过：有几行就多高，空的轨不占；一段都没有按一行画面算，放进第一镜面板不跳', () => {
+    expect(height(false, true, false)).toBe(around + videoRow)
+    expect(height(true, true, false)).toBe(around + imageRow + 2 + videoRow)
+    expect(height(true, true, true)).toBe(around + imageRow + 2 + videoRow + 2 + audioRow)
+    expect([height(false, true, false), height(true, true, false), height(true, true, true)]).toEqual([175, 221, 267])
+    expect(height(false, false, false)).toBe(height(false, true, false))
   })
 
-  it('钳制仍然守住上下限与默认值', () => {
+  it('拖过就照拖的来，内容多了少了都不动；再高也不过上限', () => {
+    expect(height(true, true, true, 120)).toBe(120)
+    expect(height(false, false, false, 120)).toBe(120)
+    expect(height(true, true, true)).toBeLessThanOrEqual(TIMELINE_PANEL_MAX)
+  })
+
+  it('拖到的高度守住上下限；算不出来的数当没拖过', () => {
     expect(clampTimelinePanelHeight(1)).toBe(TIMELINE_PANEL_MIN)
     expect(clampTimelinePanelHeight(9999)).toBe(TIMELINE_PANEL_MAX)
-    expect(clampTimelinePanelHeight(Number.NaN)).toBe(TIMELINE_PANEL_DEFAULT)
+    expect(clampTimelinePanelHeight(Number.NaN)).toBeNull()
   })
 })
 

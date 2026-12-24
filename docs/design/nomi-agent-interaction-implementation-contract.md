@@ -21,7 +21,7 @@
 | 样张区域/行为 | 真实代码锚点 | 当前事实 | 精准实现动作 |
 |---|---|---|---|
 | 生成区上方画布、下方时间线 | `src/workbench/generation/GenerationWorkspace.tsx:80-83,107-183` | 已有 grid 行 `minmax(0,1fr) + --workbench-timeline-height`，底部挂 `TimelinePanel`；默认 `timelinePanelCollapsed=true` | 保留现有 `TimelinePanel`，把行高改为共享的可调状态；决定是否把默认收起改为样张的默认展开 |
-| 预览区上方播放器、下方时间线 | `src/workbench/preview/PreviewWorkspace.tsx:70-96` | 已有通栏时间线，使用独立 `--workbench-preview-timeline-height`，预览额外显示文字轨 | 改为同一套时间线布局接口；保留 `showTextTrack` 差异，不复制第二个时间线实现 |
+| 预览区上方播放器、下方时间线 | `src/workbench/preview/PreviewWorkspace.tsx:70-96` | 已有通栏时间线，高度由 `src/workbench/preview/panelLayout.ts` 定，预览额外显示文字轨 | 改为同一套时间线布局接口；保留 `showTextTrack` 差异，不复制第二个时间线实现 |
 | Agent Dock 340px 与时间线让位 | `src/workbench/generation/GenerationWorkspace.tsx:35-83`、`src/workbench/workbench-ai.css:37-61` | `assistantWidth` 默认 340，可拖到 300–600；浮动 Dock 已用 `bottom: var(--workbench-timeline-height)` 避开时间线 | Dock 宽度继续由 `assistantWidth` 驱动；底部偏移必须引用实时时间线高度，不能再写死 188/222/260 |
 | 三个顶层工作区的切换 | `src/workbench/WorkbenchShell.tsx:132-165,239-262` | `WorkspaceSlot` keep-alive，工作区可保留挂载；但生成助手和创作助手分别来自不同 store，预览没有同一个 Agent Dock | 增加一个高层 Agent Host/会话适配器；工作区只提供就近 surface adapter，不得各自创建第二个 Thread |
 | 统一 Thread/任务/授权/产物 | `src/workbench/workbenchStore.ts:83-195,250-352`、`src/workbench/generationCanvas/components/CanvasAssistantPanel.tsx:152-170`、`src/workbench/creation/CreationAiPanel.tsx:94-110` | 创作态在 `useWorkbenchStore`，生成态在 `useGenerationCanvasStore`；两边 draft/messages/折叠态不在同一模型 | 将 Agent 会话、Turn 快照、任务/队列引用放到统一会话模块；surface-specific draft 只能作为适配层，不得成为身份真相源 |

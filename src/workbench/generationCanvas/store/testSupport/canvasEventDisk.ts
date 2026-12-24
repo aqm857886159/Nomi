@@ -2,8 +2,8 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { appendEvents, readRecoveryTail, resetEventLogStateForTests, setEventLogProjectDirResolverForTests } from '../../../../electron/events/eventLogRepository'
-import type { CanvasRecoveryEvent } from '../../../../electron/shared/canvas/canvasRecoveryEvent'
+import { appendEvents, readRecoveryTail, resetEventLogStateForTests, setEventLogProjectDirResolverForTests } from '../../../../../electron/events/eventLogRepository'
+import type { CanvasRecoveryEvent } from '../../../../../electron/shared/canvas/canvasRecoveryEvent'
 
 type Written = Readonly<{ type: string; payload: Record<string, unknown>; txnId?: string }>
 

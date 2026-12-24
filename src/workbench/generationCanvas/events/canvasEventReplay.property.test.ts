@@ -1,11 +1,11 @@
 // 断开重开的安全网：任意改动之后，「存过一次盘 + 从日志接回后面的」必须和「正常存盘再打开」一样。
-// 走真的写入、真的读回（canvasEventDiskTestUtils），存盘位置故意比存下的内容旧几笔——⌘R 时就是这样。
+// 走真的写入、真的读回（store/testSupport/canvasEventDisk），存盘位置故意比存下的内容旧几笔——⌘R 时就是这样。
 // 每个会改项目文档的动作都在 DRIVE 里（类型逼着写全）：存了盘、没写日志的写法在这里现形。
 import fc from 'fast-check'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { useGenerationCanvasStore, __resetGenerationCanvasHistoryForTests } from '../store/generationCanvasStore'
 import { beginCanvasEventSession, setCanvasEventProjectIdProvider, setCanvasEventSinkForTests, type CanvasShadowEvent } from './canvasEventEmitter'
-import { openEventDisk } from '../testSupport/canvasEventDisk'
+import { openEventDisk } from '../store/testSupport/canvasEventDisk'
 import { applyCanvasEvent, replayCanvasEvents, type CanvasProjection } from './canvasEventReducer'
 import type { CanvasWriteAction } from './canvasWriteBoundary'
 import { archetypeForNode } from '../agent/referenceEdgeCapability'
