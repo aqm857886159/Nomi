@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { enTimelinePreview, zhTimelinePreview } from '../../../i18n/locales/timelinePreview'
 import { createDefaultTimeline } from '../../../workbench/timeline/kernel/timelineSavedForm'
 import type { TimelineState } from '../../../workbench/timeline/timelineTypes'
+import { TimelineMediaError } from '../../../workbench/export/timelineMedia'
 import {
   PREVIEW_EXPORT_IDLE,
   publishPreviewExportState,
@@ -276,6 +277,44 @@ describe('top-bar MP4 export availability, resolution display, and in-place canc
       await act(async () => {
         root.unmount()
       })
+      container.remove()
+    }
+  })
+
+  it('keeps the failure on screen while the timeline is the same, and drops it once the timeline changes or export is clicked again', async () => {
+    const title = { id: 'title', text: 'Title', style: 'title' as const, startFrame: 0, endFrame: 30 }
+    state.timeline = { ...state.timeline, textClips: [title] }
+    reportPreviewExportFailureMock.mockImplementation(({ present }: { present: () => void }) => present())
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+    const show = (timeline: TimelineState) => act(async () => {
+      state.timeline = timeline
+      root.render(<><ShellTopBar workspaceMode="preview" /><TimelinePreview aspectRatio="16:9" fps={30} playheadFrame={0} timeline={timeline} /></>)
+    })
+    const clickExport = () => act(async () => container.querySelector<HTMLButtonElement>('[data-shell-export]')!.click())
+    const said = () => container.querySelector('[data-preview-export-error]')?.textContent
+    const refusal = new TimelineMediaError('「雨夜」的视频链接已失效')
+
+    try {
+      await show(state.timeline)
+      exportTimelineToMp4Mock.mockRejectedValueOnce(refusal)
+      await clickExport()
+      expect(said()).toBe(refusal.message)
+      // 播放、横滚、几段在后台存到了本机：时间轴内容没变，创作者可能还没看见。
+      await show({ ...state.timeline, playheadFrame: 12, scale: 2, tracks: structuredClone(state.timeline.tracks) })
+      expect(said()).toBe(refusal.message)
+      await show({ ...state.timeline, textClips: [{ ...title, endFrame: 45 }] })
+      expect(said()).toBeUndefined()
+
+      exportTimelineToMp4Mock.mockRejectedValueOnce(refusal)
+      await clickExport()
+      expect(said()).toBe(refusal.message)
+      exportTimelineToMp4Mock.mockReturnValueOnce(new Promise(() => {}))
+      await clickExport()
+      expect(said()).toBeUndefined()
+    } finally {
+      await act(async () => root.unmount())
       container.remove()
     }
   })

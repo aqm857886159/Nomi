@@ -72,7 +72,7 @@ async function prepareFilm(rawManifest: unknown, projectId: string): Promise<Pre
   preparingExportAbortControllers.add(preparing);
   try {
     const raw = rawManifest as NomiRenderManifestV1 & {
-      assets: Record<string, { id: string; kind: NomiRenderManifestV1["assets"][string]["kind"]; url: string }>;
+      assets: Record<string, { id: string; kind: NomiRenderManifestV1["assets"][string]["kind"]; url: string; name?: string }>;
       textOverlays?: { startFrame: number; endFrame: number; pngBase64: string }[];
     };
     const overlays = raw.textOverlays ?? [];
@@ -87,10 +87,11 @@ async function prepareFilm(rawManifest: unknown, projectId: string): Promise<Pre
       timeline: raw.timeline,
       profile: profileWithAudio(raw.profile, false),
       // 信 URL 自带 projectId(C4):跨项目拖进来的素材也能导出。不在本机的只留文件名，下一步检查时会点名。
-      assets: Object.fromEntries(Object.entries(raw.assets).map(([id, { kind, url }], index) => {
+      assets: Object.fromEntries(Object.entries(raw.assets).map(([id, { kind, url, name }], index) => {
         const file = files[index];
         return [id, {
           id,
+          name,
           kind,
           absolutePath: file?.state === "present" ? file.absolutePath : path.resolve(path.sep, "nomi-not-on-this-computer", path.basename(url.replace(/[?#].*$/, ""))),
         }];

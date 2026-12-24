@@ -10,6 +10,7 @@ import { selectCompositionQuality, selectCompositionResolution } from '../timeli
 import { useWorkbenchStore } from '../workbenchStore'
 import type { TimelineState } from '../timeline/timelineTypes'
 import { computeTimelineDuration, isTimelineBlank, resolveActiveClipsAtFrame, resolveActiveTextClipsAtFrame } from '../timeline/timelineMath'
+import { sameTimelineContent } from '../timeline/timelineCommit'
 import { timelineTimecodePrecise } from '../timeline/timelineTimecode'
 import { resolveTextBox, resolveOverlayTransform } from '../timeline/textLayout'
 import { resolveClipFraming } from '../timeline/clipFraming'
@@ -76,7 +77,8 @@ export default function TimelinePreview({
   const [stageSize, setStageSize] = React.useState<{ width: number; height: number } | null>(null)
   // 导出阶段/进度的真相源在事件桥模块里（顶栏那颗按钮也读它），本组件不再私存一份（P1）。
   const { status: exportStatus, progress: exportProgress } = usePreviewExportState()
-  const [exportError, setExportError] = React.useState<{ projectId: string; message: string; sentence: boolean } | null>(null)
+  // 说的是哪份时间轴导不出来：再点导出、或内容改了就收掉。网好了不收，创作者可能还没看见。
+  const [exportError, setExportError] = React.useState<{ projectId: string; message: string; sentence: boolean; timeline: TimelineState } | null>(null)
   const [editingTextId, setEditingTextId] = React.useState('')
   const [editingDraft, setEditingDraft] = React.useState('')
   const [textMenuOpen, setTextMenuOpen] = React.useState(false)
@@ -277,7 +279,7 @@ export default function TimelinePreview({
       // 已经写好哪一段、为什么、去哪改的，原样给创作者看；归类会把它吃成「生成失败」。
       const sentence = exportFailureSentence(error)
       const message = sentence ?? (error instanceof Error ? error.message : t('timelinePreview.exportFailed'))
-      reportPreviewExportFailure({ projectId, message: sentence ?? describeSurfaceFailure(message).reason, actionLabel: t('taskCenter.title'), hostConnected: Boolean(playerRef.current?.isConnected), present: () => setExportError({ projectId, message, sentence: sentence !== null }) })
+      reportPreviewExportFailure({ projectId, message: sentence ?? describeSurfaceFailure(message).reason, actionLabel: t('taskCenter.title'), hostConnected: Boolean(playerRef.current?.isConnected), present: () => setExportError({ projectId, message, sentence: sentence !== null, timeline: useWorkbenchStore.getState().timeline }) })
     } finally {
       unregisterCancel()
       if (activeExportAbortRef.current === controller) {
@@ -343,7 +345,7 @@ export default function TimelinePreview({
       // （合同 §2.2 要求它贴时间轴上沿）。padding 只给舞台区，transport 才能真正压到列底边。
       'relative h-full w-full min-w-0 min-h-0 flex flex-col bg-[var(--nomi-ink-05)]',
     )} aria-label={t('timelinePreview.player')}>
-      {exportError && isProjectOpen(exportError.projectId) ? <div role="status" className="m-0 px-3 py-2 text-caption text-nomi-danger" data-preview-export-error>{exportError.sentence ? <p className="m-0 max-h-48 overflow-y-auto whitespace-pre-line [overflow-wrap:anywhere]">{exportError.message}</p> : <SurfaceFailure raw={exportError.message} title={() => t('timelinePreview.exportFailed')} />}</div> : null}
+      {exportError && isProjectOpen(exportError.projectId) && sameTimelineContent(exportError.timeline, timeline) ? <div role="status" className="m-0 px-3 py-2 text-caption text-nomi-danger" data-preview-export-error>{exportError.sentence ? <p className="m-0 max-h-48 overflow-y-auto whitespace-pre-line [overflow-wrap:anywhere]">{exportError.message}</p> : <SurfaceFailure raw={exportError.message} title={() => t('timelinePreview.exportFailed')} />}</div> : null}
       {/* 测量区：stage 居中于此（控制条之上的可用高度），控制条作为下方独立一行不再压住画面。 */}
       <div ref={playerRef} className="workbench-preview-player__stage-area min-h-0 min-w-0 flex-1 w-full grid place-items-center p-6">
       <div

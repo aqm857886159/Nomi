@@ -54,6 +54,7 @@ function rendererManifest(): Record<string, unknown> {
       "asset-1": {
         id: "asset-1",
         kind: "video",
+        name: "雨夜重逢",
         url: "nomi-local://asset/project-1/assets/private/interview.webm?token=secret",
         durationSeconds: 3,
         width: 1920,
@@ -109,6 +110,7 @@ describe("export audit manifest", () => {
     const serialized = JSON.stringify(audit);
     expect(serialized).not.toContain("nomi-local://");
     expect(serialized).not.toContain("token=secret");
+    expect(serialized).not.toContain("雨夜重逢");
     expect(serialized).not.toContain("c2VjcmV0LXBpeGVscw==");
     expect(serialized).not.toContain("absolutePath");
 

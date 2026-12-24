@@ -17,6 +17,12 @@ vi.mock('../../project/projectCanvasReadSurface', async (original) => ({
 
 let container: HTMLDivElement
 let root: ReturnType<typeof createRoot>
+let nodeId: string
+/** 画布怎么给剪辑节点，这里就怎么给：store 里的节点变了，卡跟着变。 */
+function Card() {
+  const node = useGenerationCanvasStore((state) => state.nodes.find((candidate) => candidate.id === nodeId)!)
+  return <MantineProvider><ClipNode node={node} selected /></MantineProvider>
+}
 beforeEach(async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
@@ -25,10 +31,9 @@ beforeEach(async () => {
   document.body.appendChild(container)
   root = createRoot(container)
   const { addNode, updateNode } = useGenerationCanvasStore.getState()
-  const { id } = addNode({ kind: 'clip', title: 'clip', prompt: '', position: { x: 0, y: 0 } })
-  updateNode(id, { meta: { clip: { nodeRole: 'clip', sourceNodeIds: ['a'], clips: [{ id: 'a', type: 'image', label: 'A', url: 'nomi-local://asset/project-1/a.png', durationSeconds: 2, trimStart: 0, trimEnd: 2 }] } } })
-  const node = useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === id)!
-  await act(async () => root.render(<MantineProvider><ClipNode node={node} selected /></MantineProvider>))
+  nodeId = addNode({ kind: 'clip', title: 'clip', prompt: '', position: { x: 0, y: 0 } }).id
+  updateNode(nodeId, { meta: { clip: { nodeRole: 'clip', sourceNodeIds: ['a'], clips: [{ id: 'a', type: 'image', label: 'A', url: 'nomi-local://asset/project-1/a.png', durationSeconds: 2, trimStart: 0, trimEnd: 2 }] } } })
+  await act(async () => root.render(<Card />))
 })
 afterEach(async () => {
   await act(async () => root.unmount())
@@ -38,17 +43,40 @@ afterEach(async () => {
 
 async function exportFailsWith(error: Error): Promise<string | undefined> {
   exportFilm.mockRejectedValueOnce(error)
+  await clickExport()
+  expect(exportFilm).toHaveBeenCalled()
+  return said()
+}
+const said = () => container.querySelector('[role="status"]')?.textContent ?? undefined
+async function clickExport(): Promise<void> {
   for (const step of ['clip-node-clip', 'clip-node-export']) {
     await act(async () => container.querySelector<HTMLElement>(`[data-testid="${step}"]`)!.click())
   }
   await act(async () => [...document.querySelectorAll<HTMLElement>('[data-testid="clip-node-export-menu"] button')].at(-1)!.click())
-  expect(exportFilm).toHaveBeenCalled()
-  return container.querySelector('[role="status"]')?.textContent ?? undefined
 }
 
 it('shows the sentence the main process wrote, without the IPC prefix', async () => {
   const sentence = '导出没有开始：0:00 处的「a.png」读不出来。'
   expect(await exportFailsWith(new Error(`Error invoking remote method 'nomi:exports:start-job': ExportFailedError: ${sentence}`))).toBe(sentence)
+})
+
+it('keeps the sentence while the clips stay the same, and drops it once they change or export is clicked again', async () => {
+  const { updateNode } = useGenerationCanvasStore.getState()
+  const trimTo = (trimEnd: number) => act(async () => {
+    const { meta } = useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === nodeId)!
+    const clip = meta!.clip as { clips: Array<Record<string, unknown>> }
+    updateNode(nodeId, { meta: { ...meta, clip: { ...clip, clips: clip.clips.map((one) => ({ ...one, trimEnd })) } } })
+  })
+  expect(await exportFailsWith(new Error('读不出来'))).toBe('读不出来')
+  await act(async () => updateNode(nodeId, { title: '改个标题' }))
+  expect(said()).toBe('读不出来')
+  await trimTo(1)
+  expect(said()).toBeUndefined()
+
+  expect(await exportFailsWith(new Error('又读不出来'))).toBe('又读不出来')
+  exportFilm.mockReturnValueOnce(new Promise(() => {}))
+  await clickExport()
+  expect(said()).toBeUndefined()
 })
 
 it('says nothing when the export was cancelled in the task center', async () => {

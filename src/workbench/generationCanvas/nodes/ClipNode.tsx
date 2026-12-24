@@ -50,7 +50,9 @@ import { buildClipNodeOutputPatch } from './clipNodeOutput'
 import { resolveClipNodeVisualMode } from './clipNodeVisual'
 import { buildClipNodeExportTasks, type ClipNodeExportScope } from './clipNodeExport'
 import { dispatchTimelineShortcut } from '../../timeline/timelineShortcuts'
+import { sameTimelineContent } from '../../timeline/timelineCommit'
 import { timelineTimecodePrecise } from '../../timeline/timelineTimecode'
+import type { TimelineState } from '../../timeline/timelineTypes'
 import { canvasWindowInput, SHORTCUT_SURFACE_ATTRIBUTE } from '../../shortcutSurface'
 import { useExplicitSeekPlayhead, useTimelinePlaybackClock } from '../../timeline/useTimelinePlaybackClock'
 import { readVideoDurationSeconds } from '../../../media/videoDurationProbe'
@@ -62,9 +64,10 @@ type ClipNodeExportAction = `${ClipNodeExportScope}-${ClipNodeExportDestination}
 export default function ClipNode({ node: rawNode, selected, readOnly = false }: Props): JSX.Element {
   const openProjectId = useOpenProjectId()
   const node = rawNode as GenerationCanvasNode
-  const [feedback, setFeedback] = React.useState<string | null>(null)
-  const reportFeedback = React.useCallback((message: string) => {
-    notify({ identity: `ClipNode:${node.id}`, reason: 'interaction', message, level: 'inline', present: setFeedback })
+  // failed：这句说的是哪份时间轴导不出来，和剪辑页一样，再点导出、或内容改了就收掉。
+  const [feedback, setFeedback] = React.useState<{ message: string; failed?: TimelineState } | null>(null)
+  const reportFeedback = React.useCallback((message: string, failed?: TimelineState) => {
+    notify({ identity: `ClipNode:${node.id}`, reason: 'interaction', message, level: 'inline', present: (text) => setFeedback({ message: text, failed }) })
   }, [node.id])
 
   const { t } = useTranslation()
@@ -384,6 +387,7 @@ export default function ClipNode({ node: rawNode, selected, readOnly = false }: 
     const { projectId } = project.binding
     const action: ClipNodeExportAction = `${scope}-${destination}`
     setExporting(action)
+    setFeedback(null)
     try {
       const completed: Array<{ task: (typeof tasks)[number]; relativePath: string }> = []
       for (const task of tasks) {
@@ -447,7 +451,7 @@ export default function ClipNode({ node: rawNode, selected, readOnly = false }: 
         : t('generationCommon.clipNode.exportToCanvasComplete', { count: completed.length }))
     } catch (error) {
       // 在任务中心取消的不是失败。
-      if (!isExportCancelledError(error)) reportFeedback(readIpcFailureMessage(error))
+      if (!isExportCancelledError(error)) reportFeedback(readIpcFailureMessage(error), clipNodeTimelineFromMeta(readClipNodeMeta(useGenerationCanvasStore.getState().nodes.find(({ id }) => id === node.id)?.meta)))
     } finally {
       setExporting(null)
     }
@@ -535,7 +539,7 @@ export default function ClipNode({ node: rawNode, selected, readOnly = false }: 
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
     >
-      {feedback ? <p role="status" className="m-0 px-2 py-1 text-caption text-nomi-ink-60">{feedback}</p> : null}
+      {feedback && (!feedback.failed || sameTimelineContent(feedback.failed, timeline)) ? <p role="status" className="m-0 px-2 py-1 text-caption text-nomi-ink-60">{feedback.message}</p> : null}
 
       {visualMode === 'editing' && activeClip && floatingLayerStyle ? createPortal(
         <div style={floatingLayerStyle} onPointerDown={(event) => event.stopPropagation()}>

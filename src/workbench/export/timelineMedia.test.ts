@@ -56,7 +56,7 @@ describe('导出前把素材存到本机', () => {
   it('本机素材一遍都不下，片段原样；片段记着网页链接、节点已经在本机的，也不下', async () => {
     const local = 'nomi-local://asset/p1/assets/a.mp4'
     const timeline = timelineOf(clip('a', local))
-    expect(await save(timeline)).toBe(timeline)
+    expect(await save(timeline)).toEqual(timeline)
     const web = 'https://cdn.test/a.mp4'
     const stale = node('a', local, { result: { id: 'r', type: 'video', url: local, providerUrl: web, createdAt: 1 } })
     expect(urls(await save(timelineOf(clip('a', web)), [stale]))).toEqual([local])
@@ -69,18 +69,25 @@ describe('导出前把素材存到本机', () => {
     const timeline = timelineOf(
       clip('雨夜', 'https://cdn.test/a.mp4'), clip('车站', 'https://cdn.test/b.mp4'), clip('好的', 'https://cdn.test/ok.mp4'),
       clip('配乐', 'https://cdn.test/s.mp3', { type: 'audio' }),
-      clip('', 'nomi-local://asset/p1/assets/gone.png', { type: 'image', startFrame: 288 }),
+      clip('', 'nomi-local://asset/p1/assets/gone.png', { type: 'image', startFrame: 302 }),
     )
     const nodes = [node('雨夜', 'https://cdn.test/a.mp4'), node('车站', 'https://cdn.test/b.mp4')]
     const error = await save(timeline, nodes).catch((caught: unknown) => caught)
     expect(error).toBeInstanceOf(TimelineMediaError)
     expect((error as Error).message.split('\n')).toEqual([
-      '「0:12.00 处的片段」的图像文件在本机找不到了，这次没有开始。在时间轴换掉，再来一次。',
+      '「0:12 处的片段」的图像文件在本机找不到了，这次没有开始。在时间轴换掉，再来一次。',
       '「雨夜」、「车站」的视频链接已失效，这次没有开始。到画布重新生成或换掉，再来一次。',
       '「配乐」的音频链接现在连不上，这次没有开始。检查网络，再来一次。',
     ])
     await i18n.changeLanguage('en')
     await expect(save(timeline, nodes)).rejects.toThrow("雨夜, 车站: the video link has expired, so this didn't start. Regenerate or replace on the canvas, then try again.")
+  })
+
+  it('交出去的片段带着时间轴上看到的名字：节点改过的标题、缩短的长名；没名字的留空', async () => {
+    const local = 'nomi-local://asset/p1/assets/a.mp4'
+    const timeline = timelineOf(clip('旧名字', local), clip('雨夜街角的长镜头一直慢慢推到窗前第12条', local, { sourceNodeId: '' }), clip('', local))
+    const saved = await save(timeline, [node('旧名字', local, { title: '雨夜' })])
+    expect(saved.tracks.flatMap((track) => track.clips.map((one) => one.label))).toEqual(['雨夜', '雨夜街角的长镜头一直…窗前第12条', ''])
   })
 
   it('照提示到画布重新生成：时间轴跟着换成新的，再来一次就走得通', async () => {

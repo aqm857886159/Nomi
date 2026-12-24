@@ -257,6 +257,19 @@ describe('buildRenderManifestRequest', () => {
     expect(clips[0].assetId).toBe(clips[1].assetId)
   })
 
+  it('names each asset after the first clip that uses it, and leaves an unnamed one unnamed', () => {
+    const other = 'file:///project/media/other.mp4'
+    const request = buildRenderManifestRequest({
+      projectId: 'project-1',
+      timeline: makeTimeline([{ id: 'videoTrack', type: 'visual', label: 'Video', clips: [
+        makeClip({ id: 'later', label: '镜 02', startFrame: 40, endFrame: 70 }), makeClip({ id: 'first', label: '镜 01' }),
+        makeClip({ id: 'unnamed', label: '', sourceNodeId: 'asset-2', url: other, startFrame: 70, endFrame: 100 }),
+      ] }]),
+      aspectRatio: '16:9', resolution: '1080p', quality: 'standard', preset: 'publish',
+    })
+    expect(Object.values(request.assets).map(({ url, name }) => [url, name])).toEqual([['file:///project/media/clip.mp4', '镜 01'], [other, undefined]])
+  })
+
   it('does not fake hasAudio but can carry it from future media probe clip metadata', () => {
     const silentClip = makeClip({ id: 'clip-silent', sourceNodeId: 'asset-silent' })
     const probedClip = makeClip({ id: 'clip-probed', sourceNodeId: 'asset-probed' }) as TimelineClip & { hasAudio: boolean }

@@ -48,6 +48,8 @@ export async function saveTimelineMedia({ projectId, timeline, generationNodes, 
   const current = resolveTimelinePlaybackUrls(timeline, generationNodes, new Map())
   const clips = current.tracks.flatMap((track) => track.clips)
   const nodeOf = (clip: TimelineClip) => clipSourceNode(clip, generationNodes)
+  const labels = storyboardLabelSource(designs)
+  const nameOf = (clip: TimelineClip) => fullClipName(timelineClipName(clip, nodeOf(clip), labels, (name, options) => String(i18n.t(name as never, options as never)))).replace(LONG_NAME, '$1…$2')
   const byUrl = new Map(clips.map((clip) => [clip.url ?? '', clip]))
   const saved = new Map<string, string>()
   const missing = new Map<string, MissingMediaReason>()
@@ -89,7 +91,6 @@ export async function saveTimelineMedia({ projectId, timeline, generationNodes, 
   if (signal?.aborted) throw new ExportCancelledError()
 
   if (missing.size > 0) {
-    const labels = storyboardLabelSource(designs)
     const groups = new Map<string, { reason: MissingMediaReason; clip: TimelineClip; onCanvas: boolean; names: Set<string> }>()
     for (const clip of clips) {
       const reason = missing.get(clip.url ?? '')
@@ -98,21 +99,20 @@ export async function saveTimelineMedia({ projectId, timeline, generationNodes, 
       const key = `${reason} ${clip.type} ${Boolean(node)}`
       const group = groups.get(key) ?? { reason, clip, onCanvas: Boolean(node), names: new Set<string>() }
       groups.set(key, group)
-      group.names.add(fullClipName(timelineClipName(clip, node, labels, (name, options) => String(i18n.t(name as never, options as never))))
-        || i18n.t('runtime.export.media.at', { time: timelineTimecodePrecise(clip.startFrame, timeline.fps) }))
+      group.names.add(nameOf(clip) || i18n.t('runtime.export.media.at', { time: timelineTimecodePrecise(clip.startFrame, timeline.fps, true) }))
     }
     throw new TimelineMediaError([...groups.values()].map(({ reason, clip, onCanvas, names }) => describeMissingMedia(reason, clip.type, {
-      names: [...names].map((name) => i18n.t('runtime.export.media.name', { name: name.replace(LONG_NAME, '$1…$2') })).join(i18n.t('runtime.export.media.separator')),
+      names: [...names].map((name) => i18n.t('runtime.export.media.name', { name })).join(i18n.t('runtime.export.media.separator')),
       onCanvas,
     })).join('\n'))
   }
 
-  if (saved.size === 0) return current as LocalTimeline
+  // 名字一起带走：主进程读不出哪一段时，点的名和这里、和时间轴上看到的是同一个。
   return {
     ...current,
     tracks: current.tracks.map((track) => ({
       ...track,
-      clips: track.clips.map((clip) => ({ ...clip, url: saved.get(clip.url ?? '') ?? clip.url })),
+      clips: track.clips.map((clip) => ({ ...clip, label: nameOf(clip), url: saved.get(clip.url ?? '') ?? clip.url })),
     })),
   } as LocalTimeline
 }

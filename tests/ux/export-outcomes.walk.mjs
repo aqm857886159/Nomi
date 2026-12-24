@@ -61,7 +61,7 @@ async function until(label, read, operations = 12) {
   }
 }
 
-/** 片段：[类型, 本机文件名, 几帧]，一段接一段。 */
+/** 片段：[类型, 本机文件名, 几帧]，一段接一段。名字不带后缀：点名要说时间轴上的名字，不是盘上的文件名。 */
 function timelineOf(clips, textClips) {
   let at = 0
   const placed = clips.map(([type, file, frames], index) => {
@@ -69,7 +69,7 @@ function timelineOf(clips, textClips) {
     at += frames
     const source = type === 'image' ? frames : LONG
     return {
-      id: `c${index}`, type, sourceNodeId: `n${index}`, label: `镜头${index + 1}`, url: `nomi-local://asset/${ID}/assets/imported/${file}`,
+      id: `c${index}`, type, sourceNodeId: `n${index}`, label: path.parse(file).name, url: `nomi-local://asset/${ID}/assets/imported/${file}`,
       startFrame, endFrame: at, frameCount: source, offsetStartFrame: 0, offsetEndFrame: source - frames,
     }
   })
@@ -166,10 +166,11 @@ function checkFilm(file, label, seconds) {
 const longFilm = Array.from({ length: LONG_CLIPS }, () => ['video', 'video.mp4', LONG])
 const LONG_SECONDS = LONG_CLIPS * LONG / FPS
 
-const says = {
-  'zh-CN': '导出没有开始：0:02 处的「定妆照.png」、0:04 处的「夜景.mp4」（只有声音，没有画面）读不出来，文件可能损坏、不完整，或格式不支持（图片请用 PNG、JPG 或 WebP）。在时间轴上换掉，或重新导入后再导出。',
-  en: "The export did not start: Nomi can't read \"定妆照.png\" at 0:02, \"夜景.mp4\" at 0:04 (sound only, no picture). The file may be damaged, incomplete, or in an unsupported format (for images, use PNG, JPG, or WebP). Replace it on the timeline, or import it again, then export.",
-}
+const at = (time, name, locale = 'zh-CN') => desktopT('export.clipAt', { time, name }, locale)
+const unreadable = (clips, locale = 'zh-CN') => desktopT('export.assetUnreadable', { clips, formats: desktopT('export.imageFormats', {}, locale) }, locale)
+const twoBroken = (locale) => unreadable([
+  at('0:02', '定妆照', locale), desktopT('export.clipWithoutPicture', { clip: at('0:04', '夜景', locale) }, locale),
+].join(desktopT('export.clipSeparator', {}, locale)), locale)
 
 const notAnImage = path.join(root, 'broken.png')
 fs.writeFileSync(notAnImage, fs.readFileSync(picture).subarray(0, 2_000))
@@ -189,7 +190,7 @@ try {
     }, async ({ imported, startExport, said, left, jobs, filmEnds, shot, win }) => {
       await startExport()
       const lines = await said()
-      check(lines.join() === says[locale], `${locale}：没开始就一次点名两段，说清为什么、怎么办`, lines)
+      check(lines.join() === twoBroken(locale), `${locale}：没开始就一次点名两段，说清为什么、怎么办`, lines)
       check(left().length === 0 && jobs().length === 0, `${locale}：没有成片，也没建任务`, { left: left(), jobs: jobs() })
       await shot('said')
       fs.copyFileSync(picture, path.join(imported, '定妆照.png'))
@@ -229,7 +230,7 @@ try {
     await exportCard()
     const line = node.getByRole('status').first()
     await line.waitFor({ timeout: stationTimeout({ operations: 4 }) })
-    check(await line.innerText() === '导出没有开始：0:00 处的「定妆照.png」读不出来，文件可能损坏、不完整，或格式不支持（图片请用 PNG、JPG 或 WebP）。在时间轴上换掉，或重新导入后再导出。', '剪辑卡上说的是同一句，没有技术前缀', await line.innerText())
+    check(await line.innerText() === unreadable(at('0:00', '定妆照')), '剪辑卡上说的是同一句，没有技术前缀', await line.innerText())
     check(left().length === 0, '剪辑卡：没有成片', left())
     await shot('said')
     fs.copyFileSync(picture, path.join(imported, '定妆照.png'))
@@ -285,7 +286,7 @@ try {
     fs.rmSync(path.join(imported, 'video.mp4'))
     const ended = await Promise.race([filmEnds(1), said()])
     if (Array.isArray(ended)) {
-      check(ended.join() === '渲染到一半停了：0:00 处的「video.mp4」的文件找不到了，视频没有导出。把文件放回原处，或在时间轴上换掉，再导出一次。', '渲染中素材被删：点名是哪一段', ended)
+      check(ended.join() === desktopT('export.assetGone', { clips: at('0:00', 'video') }, 'zh-CN'), '渲染中素材被删：点名是哪一段', ended)
       check(left().length === 0, '渲染中素材被删：不留半个文件', left())
     } else {
       checkFilm(ended, '渲染中素材被删，FFmpeg 已经开着文件：照样导出完整的', LONG_SECONDS)
@@ -349,7 +350,7 @@ try {
       return outcome
     }
     const refused = await askToExport('one', '把片子导出来')
-    check(refused.includes('0:15 处的「定妆照.png」读不出来') && refused.includes('The export did not start') && !refused.includes('The export is running'), '做不出来：Agent 拿到的是同一句原因，不是「正在导出」', refused)
+    check(refused.includes(unreadable(at('0:15', '定妆照'))) && refused.includes('The export did not start') && !refused.includes('The export is running'), '做不出来：Agent 拿到的是同一句原因，不是「正在导出」', refused)
     check(jobs().length === 0 && left().length === 0, '做不出来：没建任务，没有成片', { jobs: jobs(), left: left() })
     await shot('refused')
     fs.copyFileSync(picture, path.join(imported, '定妆照.png'))
