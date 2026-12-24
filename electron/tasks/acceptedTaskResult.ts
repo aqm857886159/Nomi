@@ -61,13 +61,13 @@ async function recoverAcceptedTaskInner(receipt: PaidSubmissionReceipt, request:
       `tts-${taskId}.${audio.extension}`,
       audio.contentType,
     );
-    if (!saved.data?.url) throw new Error(RETRIEVAL_UNAVAILABLE_MESSAGE);
+    if (!saved) throw new Error(RETRIEVAL_UNAVAILABLE_MESSAGE);
     return {
       id: taskId,
       kind: request.kind,
       status: "succeeded",
-      assets: [{ type: "audio", url: saved.data.url }],
-      raw: { audio_url: saved.data.url },
+      assets: [saved],
+      raw: { audio_url: saved.url },
     };
   }
   if (receipt.source === "profile" && mapping) {

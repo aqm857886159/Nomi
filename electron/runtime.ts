@@ -75,10 +75,8 @@ export {
   getExportJobStatus,
   listExportJobs,
   cancelExportJob,
-  writeExportTempInput,
-  finishExportTempInput,
+  waitForExportJob,
   subscribeExportJobEvents,
-  startTimelineMp4Export,
   showExportInFolder,
 } from "./export/exportJobs";
 export {

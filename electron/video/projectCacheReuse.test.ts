@@ -29,7 +29,10 @@ vi.mock("node:child_process", async (importOriginal) => ({
 }));
 vi.mock("../export/ffmpegRunner", () => ({ resolveFfmpegPath: () => "/isolated/ffmpeg" }));
 vi.mock("../export/ensureExecutable", () => ({ ensureExecutable: () => undefined }));
-vi.mock("../export/mediaProbe", () => ({ probeMediaMetadata: async () => ({ durationSeconds: 12, hasAudio: true, fps: 25 }) }));
+vi.mock("../export/mediaProbe", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../export/mediaProbe")>()),
+  probeMediaMetadata: async () => ({ durationSeconds: 12, hasAudio: true, fps: 25 }),
+}));
 vi.mock("electron", () => ({
   app: { getPath: () => "/isolated/nomi-app-data", getAppPath: () => process.cwd(), getName: () => "Nomi" },
   ipcMain: { handle: (channel: string, handler: (...args: unknown[]) => unknown) => void mock.handlers.set(channel, handler) },

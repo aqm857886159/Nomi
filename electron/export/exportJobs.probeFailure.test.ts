@@ -3,13 +3,14 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { desktopT } from "../desktopStrings";
 import { createProject } from "../projects/repository";
 import { ensureWorkspaceProjectIdentity } from "../workspace/workspaceProjectIdentity";
-import { ExportAssetProbeError } from "./exportAssetProbe";
+import { ExportCancelledError, ExportFailedError } from "../shared/contracts/exportTypes";
 import type { ExportJobProjectIdentity } from "./exportJobManager";
-import { abortAllActiveExports, cancelExportJob, executeProductionRunExport, getExportJobStatus, listExportJobs, startExportJob } from "./exportJobs";
-import { ExportCancelledError, renderFiltergraphToMp4 } from "./ffmpegRunner";
+import { abortAllActiveExports, executeProductionRunExport, getExportJobStatus, listExportJobs, startExportJob, waitForExportJob } from "./exportJobs";
 import { MediaProbeError, probeMediaMetadata, type MediaProbeMetadata } from "./mediaProbe";
+import { renderFilm, type RenderFilmOptions } from "./renderFilm";
 
 // 导出前的素材探测失败 = 导出失败（docs/fixes/2026-10-24-export-probe-failure-silent-audio.root-cause.json）。
 // 走真导出入口（startExportJob / executeProductionRunExport）、真项目目录、真资产 URL 解析；
@@ -17,23 +18,18 @@ import { MediaProbeError, probeMediaMetadata, type MediaProbeMetadata } from "./
 vi.mock("./mediaProbe", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./mediaProbe")>()),
   probeMediaMetadata: vi.fn(),
+  decodeMediaFile: vi.fn(async () => undefined),
 }));
 
-vi.mock("./ffmpegRunner", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("./ffmpegRunner")>();
-  return {
-    ...actual,
-    renderFiltergraphToMp4: vi.fn(async (options: { projectDir: string }) => {
-      const outputDir = path.join(options.projectDir, "exports");
-      fs.mkdirSync(outputDir, { recursive: true });
-      const absolutePath = path.join(outputDir, "rendered.mp4");
-      fs.writeFileSync(absolutePath, "mp4");
-      return { absolutePath, relativePath: "exports/rendered.mp4", size: 3 };
-    }),
-    transcodeWebmFileToMp4: vi.fn(),
-    transcodeWebmToMp4: vi.fn(),
-  };
-});
+vi.mock("./renderFilm", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./renderFilm")>()),
+  renderFilm: vi.fn(async ({ projectDir }: RenderFilmOptions) => {
+    const absolutePath = path.join(projectDir, "exports", "rendered.mp4");
+    fs.mkdirSync(path.dirname(absolutePath), { recursive: true });
+    fs.writeFileSync(absolutePath, "mp4");
+    return { absolutePath, relativePath: "exports/rendered.mp4", size: 3 };
+  }),
+}));
 
 vi.mock("electron", () => ({
   app: {
@@ -119,15 +115,7 @@ async function identity(): Promise<ExportJobProjectIdentity> {
 }
 
 function productionExport(runId: string, manifest: unknown) {
-  return executeProductionRunExport({
-    projectId: PROJECT_ID,
-    runId,
-    outputName: "out",
-    manifest,
-    captureWebm: async () => {
-      throw new Error("a local asset export must not fall back to WebM capture");
-    },
-  });
+  return executeProductionRunExport({ projectId: PROJECT_ID, runId, outputName: "out", manifest });
 }
 
 beforeEach(() => {
@@ -151,7 +139,7 @@ describe.each<Exclude<AssetKind, "image">>(["video", "audio"])("a %s asset whose
 
     await expect(startExportJob({ projectId: PROJECT_ID, manifest: manifestWith(kind, fileName), outputName: "out" }))
       .rejects.toThrow(fileName);
-    expect(renderFiltergraphToMp4).not.toHaveBeenCalled();
+    expect(renderFilm).not.toHaveBeenCalled();
     expect(listExportJobs(await identity())).toEqual([]);
   });
 
@@ -161,10 +149,10 @@ describe.each<Exclude<AssetKind, "image">>(["video", "audio"])("a %s asset whose
     const outcome = await productionExport(`run-${kind}`, manifestWith(kind, fileName))
       .then((result) => result, (error: unknown) => error);
     // 先看编码器：改前它会被叫到，拿到的 profile 是 audioCodec "none" / audioMode "mute"——一段无声的成片。
-    expect(renderFiltergraphToMp4).not.toHaveBeenCalled();
+    expect(renderFilm).not.toHaveBeenCalled();
     expect(outcome).toBeInstanceOf(Error);
     expect((outcome as Error).message).toContain(fileName);
-    expect(outcome).toMatchObject({ code: "asset_unreadable", fileName });
+    expect(outcome).toMatchObject({ name: "ExportFailedError", code: "asset_unreadable" });
   });
 });
 
@@ -178,9 +166,9 @@ describe("ffprobe unavailable at export time", () => {
       : productionExport("run-unavailable", manifest)
     ).then((result) => result, (error: unknown) => error);
 
-    expect(outcome).toBeInstanceOf(ExportAssetProbeError);
+    expect(outcome).toBeInstanceOf(ExportFailedError);
     expect(outcome).toMatchObject({ code: "probe_unavailable" });
-    expect(renderFiltergraphToMp4).not.toHaveBeenCalled();
+    expect(renderFilm).not.toHaveBeenCalled();
     expect(listExportJobs(await identity())).toEqual([]);
   });
 });
@@ -189,32 +177,30 @@ describe("successful probes export exactly as before", () => {
   it("keeps the sound of a video that has an audio track (job plan and encoder input)", async () => {
     vi.mocked(probeMediaMetadata).mockResolvedValue(probeResult(true));
 
-    const { jobId, backend } = await startExportJob({ projectId: PROJECT_ID, manifest: manifestWith("video", "voice.mp4"), outputName: "out" });
+    const { jobId } = await startExportJob({ projectId: PROJECT_ID, manifest: manifestWith("video", "voice.mp4"), outputName: "out" });
     const job = getExportJobStatus(await identity(), jobId);
-    expect(backend).toBe("filtergraph");
     expect(job.manifest.profile).toMatchObject({ audioCodec: "aac", audioMode: "mixdown", audioBitrateKbps: 192 });
-    await cancelExportJob(await identity(), jobId);
+    await waitForExportJob(await identity(), jobId);
 
     await productionExport("run-sound", manifestWith("video", "voice.mp4"));
-    const [options] = vi.mocked(renderFiltergraphToMp4).mock.calls[0]!;
-    expect(options.profile).toMatchObject({ audioCodec: "aac", audioMode: "mixdown" });
-    expect(options.filtergraph.audioOutputLabel).toBeDefined();
+    const { film } = vi.mocked(renderFilm).mock.lastCall![0];
+    expect(film.manifest.profile).toMatchObject({ audioCodec: "aac", audioMode: "mixdown" });
+    expect(film.plan.audioOutputLabel).toBeDefined();
   });
 
   it("keeps a video that truly has no audio silent, and still exports it", async () => {
     vi.mocked(probeMediaMetadata).mockResolvedValue(probeResult(false));
 
-    const { jobId, backend } = await startExportJob({ projectId: PROJECT_ID, manifest: manifestWith("video", "broll.mp4"), outputName: "out" });
+    const { jobId } = await startExportJob({ projectId: PROJECT_ID, manifest: manifestWith("video", "broll.mp4"), outputName: "out" });
     const job = getExportJobStatus(await identity(), jobId);
-    expect(backend).toBe("filtergraph");
     expect(job.manifest.profile).toMatchObject({ audioCodec: "none", audioMode: "mute" });
     expect(job.manifest.profile.audioBitrateKbps).toBeUndefined();
-    await cancelExportJob(await identity(), jobId);
+    await waitForExportJob(await identity(), jobId);
 
     await productionExport("run-silent", manifestWith("video", "broll.mp4"));
-    const [options] = vi.mocked(renderFiltergraphToMp4).mock.calls[0]!;
-    expect(options.profile).toMatchObject({ audioCodec: "none", audioMode: "mute" });
-    expect(options.filtergraph.audioOutputLabel).toBeUndefined();
+    const { film } = vi.mocked(renderFilm).mock.lastCall![0];
+    expect(film.manifest.profile).toMatchObject({ audioCodec: "none", audioMode: "mute" });
+    expect(film.plan.audioOutputLabel).toBeUndefined();
   });
 
   it("fails a mixed timeline on the one unreadable audio file even when the other clips are fine", async () => {
@@ -229,7 +215,7 @@ describe("successful probes export exactly as before", () => {
     ]);
 
     await expect(startExportJob({ projectId: PROJECT_ID, manifest, outputName: "out" }))
-      .rejects.toMatchObject({ code: "asset_unreadable", fileName: "bgm.m4a" });
+      .rejects.toMatchObject({ code: "asset_unreadable", message: desktopT("export.assetUnreadable", { clips: "0:00 处的「bgm.m4a」" }) });
     expect(listExportJobs(await identity())).toEqual([]);
   });
 });
@@ -248,37 +234,42 @@ describe("cancel while probing", () => {
     const outcome = await pending;
 
     expect(outcome).toBeInstanceOf(ExportCancelledError);
-    expect(outcome).not.toBeInstanceOf(ExportAssetProbeError);
-    expect(renderFiltergraphToMp4).not.toHaveBeenCalled();
+    expect(renderFilm).not.toHaveBeenCalled();
     expect(listExportJobs(await identity())).toEqual([]);
     expect(abortAllActiveExports()).toBe(0);
   });
 });
 
-describe("no probe process for exports that are rejected or fall back anyway", () => {
-  it("does not probe a manifest that falls back to WebM because an asset is not a local file (fallback unchanged)", async () => {
-    vi.mocked(probeMediaMetadata).mockRejectedValue(new MediaProbeError("probe_failed", "would fail"));
+describe("manifests that can never become a film", () => {
+  // 2026-12-23 实测：以前这里退去录屏，成片没声音、长 1.25 秒，却报导出成功。
+  it("refuses a manifest with an asset that is not on this computer, names every one, and starts nothing", async () => {
+    vi.mocked(probeMediaMetadata).mockImplementation(async (inputPath) => {
+      if (!fs.existsSync(inputPath)) throw new MediaProbeError("missing_file", "media file is missing");
+      return probeResult(true);
+    });
     const manifest = manifestWithAssets([
       { kind: "video", fileName: "local.mp4" },
-      { kind: "video", fileName: "remote.mp4", url: "https://example.invalid/remote.mp4" },
+      { kind: "video", fileName: "remote.mp4", url: "https://example.invalid/remote.mp4?sign=secret" },
+      { kind: "audio", fileName: "deleted.m4a", url: `nomi-local://asset/${PROJECT_ID}/assets/deleted.m4a` },
     ]);
 
-    const { jobId, backend } = await startExportJob({
+    await expect(startExportJob({
       projectId: PROJECT_ID,
-      manifest: { ...manifest, diagnostics: { warnings: ["Renderer request omits unsupported tracks while WebM capture migration is incomplete."] } },
+      manifest,
       outputName: "out",
+    })).rejects.toMatchObject({
+      code: "asset_unreadable",
+      message: desktopT("export.assetUnreadable", { clips: "0:00 处的「remote.mp4」、0:00 处的「deleted.m4a」" }),
     });
-
-    expect(backend).toBe("webm");
-    expect(probeMediaMetadata).not.toHaveBeenCalled();
-    await cancelExportJob(await identity(), jobId);
+    expect(renderFilm).not.toHaveBeenCalled();
+    expect(listExportJobs(await identity())).toEqual([]);
   });
 
   it("rejects an invalid manifest before spawning any probe", async () => {
     vi.mocked(probeMediaMetadata).mockRejectedValue(new MediaProbeError("probe_failed", "would fail"));
     const manifest = manifestWithAssets([{ kind: "audio", fileName: "tone.wav" }], { gainDb: 1, muted: false, fadeInFrames: 0, fadeOutFrames: 0 });
 
-    await expect(startExportJob({ projectId: PROJECT_ID, manifest, outputName: "out" })).rejects.toThrow(/gainDb/);
+    await expect(startExportJob({ projectId: PROJECT_ID, manifest, outputName: "out" })).rejects.toMatchObject({ code: "timeline_invalid", cause: expect.objectContaining({ message: expect.stringMatching(/gainDb/) }) });
     expect(probeMediaMetadata).not.toHaveBeenCalled();
   });
 });
