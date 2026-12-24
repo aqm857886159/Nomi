@@ -1,6 +1,6 @@
 // 真窗口走查：工具条那一行，和片子没拍完时的三种样子。12 镜的项目：第 3 镜还没有、第 6 镜没生成出来（先用着上一版）、
 // 第 7 镜生成到 46%、第 8 镜在生成但服务商没报进度。照着屏幕答：缺哪一镜、哪一镜没成、为什么、下一步点哪里。
-// 最后换一个 6 镜的项目，前四镜名字都很长：素材找不到、没生成出来、正在生成、没毛病，后两镜是平常带镜号的：素材找不到、没生成出来。
+// 最后换一个 6 镜的项目，前两镜平常带镜号：素材找不到、没生成出来；后四镜名字都很长：素材找不到、没生成出来、正在生成、没毛病。
 // 预览页、生成页，窄窗口里各选一遍：工具条谁也不压谁，镜号写得全。
 // 零模型额度：隔离临时资料，仓库里的测试素材，屏外窗口。「生成中」由走查把画布上那两镜的状态写成生成中，不真的发请求。
 // 用法：pnpm run build && node tests/ux/timeline-states.walk.mjs [--out <截图目录>]
@@ -255,15 +255,17 @@ try {
 
 const LONG_NAME = EN ? 'She stays on the platform long after the last night train leaves' : '雨夜车站里最后一班车开走以后她还站在原地'
 const NARROW = 'timeline-states-narrow'
-const NARROW_STATES = [[1, 'lost', 'lost regenerate'], [2, 'failed', 'failed regenerate'], [3, 'generating', 'regenerate'], [4, 'fine', 'regenerate'], [5, 'lost-shot', 'lost regenerate'], [6, 'failed-shot', 'failed regenerate']]
-/** 前四镜不在分镜表里，工具条只能写它们的长名字；后两镜有镜号。 */
+const NARROW_STATES = [[1, 'lost-shot', 'lost regenerate'], [2, 'failed-shot', 'failed regenerate'], [3, 'lost', 'lost regenerate'], [4, 'failed', 'failed regenerate'], [5, 'generating', 'regenerate'], [6, 'fine', 'regenerate']]
+/** 有镜号的是前两镜。 */
+const NUMBERED = 2
+/** 分镜表只留前两镜，它们有镜号（镜号按表里的位置编，所以留的得是最前面的）；后四镜不在表里，工具条只能写它们的长名字。 */
 const narrowProject = timelineProject(NARROW, (projectRoot) => {
   const content = longTimeline({ projectId: NARROW, projectRoot, locale: LOCALE, shotCount: 6 })
-  for (const number of [1, 5]) fs.rmSync(path.join(projectRoot, 'assets', 'generated', `${shotClipId(number)}.mp4`))
+  for (const number of [1, 3]) fs.rmSync(path.join(projectRoot, 'assets', 'generated', `${shotClipId(number)}.mp4`))
   return {
     ...content,
-    storyboardDesignsByDocumentId: Object.fromEntries(Object.entries(content.storyboardDesignsByDocumentId).map(([id, designs]) => [id, designs.map((design) => ({ ...design, plan: { ...design.plan, shots: design.plan.shots.slice(4) } }))])),
-    nodes: content.nodes.map((node, index) => ({ ...node, ...(index < 4 ? { title: LONG_NAME, meta: { videoWidth: 640, videoHeight: 360 } } : {}), ...(index === 1 || index === 5 ? { status: 'error', error: REFUSED } : {}) })),
+    storyboardDesignsByDocumentId: Object.fromEntries(Object.entries(content.storyboardDesignsByDocumentId).map(([id, designs]) => [id, designs.map((design) => ({ ...design, plan: { ...design.plan, shots: design.plan.shots.slice(0, NUMBERED) } }))])),
+    nodes: content.nodes.map((node, index) => ({ ...node, ...(index >= NUMBERED ? { title: LONG_NAME, meta: { videoWidth: 640, videoHeight: 360 } } : {}), ...(index === 1 || index === 3 ? { status: 'error', error: REFUSED } : {}) })),
   }
 }, [], { width: 1440, height: 900 })
 
@@ -278,10 +280,10 @@ async function pickEachState() {
       await page.mouse.move(5, 5)
       // 生成页右边多一颗带字的「收起」，窗口 780 以下的英文写不全镜号，停上去看全名。
       const roomy = where === 'preview' || width > 780 || !EN
-      await until(`${where} ${width}、${state}：每两样都不叠，图标没压扁，不用横着滚，「重新生成」「看全片」「＋」「更多」整颗露在外面${number > 4 && roomy ? '，镜号写得全' : ''}`, () => readPanel(strip), (now) => [
+      await until(`${where} ${width}、${state}：每两样都不叠，图标没压扁，不用横着滚，「重新生成」「看全片」「＋」「更多」整颗露在外面${number <= NUMBERED && roomy ? '，镜号写得全' : ''}`, () => readPanel(strip), (now) => [
         items(now) === ALWAYS(middle, where) ? '' : items(now), ...crowded(now), ...sliderWrong(now),
-        now.said.length === 0 || now.said[0].title.includes(number > 4 ? shot(number) : LONG_NAME) ? '' : `停上去的名字是「${now.said[0].title}」`,
-        number > 4 && roomy && now.said[0]?.cut > 1 ? `镜号只剩 ${now.said[0].room} 宽` : '',
+        now.said.length === 0 || now.said[0].title.includes(number <= NUMBERED ? shot(number) : LONG_NAME) ? '' : `停上去的名字是「${now.said[0].title}」`,
+        number <= NUMBERED && roomy && now.said[0]?.cut > 1 ? `镜号只剩 ${now.said[0].room} 宽` : '',
       ].filter(Boolean))
       await snapTo(page, `27-${where}-${width}-${state}`)
       const { bar, said } = await readPanel(strip)
@@ -295,7 +297,7 @@ async function pickEachState() {
   }
   try {
     console.log('\n【名字很长、镜号要全，窗口又窄】')
-    await startRunning(page, [['node-3', 46]])
+    await startRunning(page, [['node-5', 46]])
     for (const width of [1060, 700]) await pick(panel, width, 'preview')
     await resizeWindow(second, page, 1060)
     await switchWorkspace(page, 'generation', '去生成页')
