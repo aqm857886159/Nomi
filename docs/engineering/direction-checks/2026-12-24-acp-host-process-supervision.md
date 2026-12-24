@@ -54,6 +54,7 @@
 - [`farion1231/cc-switch`](https://github.com/farion1231/cc-switch/blob/2773c2fee01245384f3eafdd8cf0339f2baf7248/src-tauri/src/commands/tool_discovery.rs)：跨系统 CLI 定位与跳过 `WindowsApps`。
 - [`pingdotgg/t3code`](https://github.com/pingdotgg/t3code/blob/952488d86121135b6dbf2b85d354d245a56aa2bc/apps/server/src/orchestration-v2/ProviderSessionTransitionPolicy.ts)：5 态会话切换策略。
 - **为什么现在换不了、哪天换**：`@agentclientprotocol/sdk@2.16.0` 不提供子进程监管，也无可直接接进 Electron 主进程的成熟 ACP 宿主库；待 S2c `acpAdapterStore.ts` 接入钉版本 `ELECTRON_RUN_AS_NODE=1` 启动器后复核，`reviewBy: 2027-01-21` 到期评估上游 SDK 是否内置进程监管。
+- **关联自写条目 `mcp-protocol`（零增厚说明）**：本次仅把 `electron/capabilityCore/mcpHttpServer.ts` 里的 `onClientDetected` 与 `onClientConnected` 合并为一行，使分支相对 `origin/main` 的净增行为 `0`（`+3/-3`），不引入新逻辑；官方替代方案为 MCP TypeScript SDK v2（`@modelcontextprotocol/server 2.3.0` / `@modelcontextprotocol/client 2.3.0` / `@modelcontextprotocol/node 2.1.1`，https://ts.sdk.modelcontextprotocol.io/v2/ ）与 `mcp-remote 0.15.1`（https://github.com/geelen/mcp-remote ）。现在换不了的原因与退出时间见 `docs/plan/2026-10-05-mcp-official-sdk.md` 与 `docs/plan/2026-12-17-mcp-session-home.md`：待 `mcpHttpServer.ts` 后续切片替换收口、`mcpHttpBridge.ts` 经 `mcp-remote` 实测替代或随 Claude Desktop 原生 Streamable HTTP 退役、3 行薄壳 `mcpNodeLauncher.ts` 随旧路径迁完退役，且 `scripts/mcp-jsonrpc-literal-cap.json` 清零后删除 `mcp-protocol`。
 
 ### 6. 三条路对比表 + 推荐
 

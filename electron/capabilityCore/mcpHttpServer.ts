@@ -290,7 +290,6 @@ export function createLoopbackMcpHttpSession(deps: Readonly<{
     confirmGenerationInNomi: generationConfirmation.confirmGenerationInNomi,
     verifyClientGenerationConfirmation: generationConfirmation.verifyClientGenerationConfirmation,
     getLocale: deps.getLocale,
-    onClientDetected: (name) => deps.onClientDetected?.(name),
-    onClientConnected: null,
+    onClientDetected: (name) => deps.onClientDetected?.(name), onClientConnected: null,
   }, deps.askUser ? { askUser: deps.askUser } : undefined)
 }

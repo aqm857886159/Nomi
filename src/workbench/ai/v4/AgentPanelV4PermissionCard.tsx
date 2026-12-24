@@ -21,6 +21,14 @@ function optionLabel(option: PermissionOption, t: (key: string) => string): stri
   return option.name
 }
 
+function optionOrder(kind: PermissionOption['kind']): number {
+  if (kind === 'reject_always') return 0
+  if (kind === 'reject_once') return 1
+  if (kind === 'allow_always') return 2
+  if (kind === 'allow_once') return 3
+  return 2
+}
+
 /**
  * Inline ACP `session/request_permission` card.
  * Intentionally lighter than Nomi's `V4SpendBar` (`border-nomi-line`, neutral badge, `size="sm"`),
@@ -39,6 +47,7 @@ export function AgentPanelV4PermissionCard({
     : rawInput && typeof rawInput === 'object'
       ? JSON.stringify(rawInput)
       : null
+  const orderedOptions = [...prompt.request.options].sort((a, b) => optionOrder(a.kind) - optionOrder(b.kind))
 
   return (
     <V4SlotShell
@@ -51,14 +60,14 @@ export function AgentPanelV4PermissionCard({
         <span className="flex min-w-0 items-center gap-1.5">
           <IconTerminal2 size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} className="shrink-0 text-nomi-ink-60" aria-hidden="true" />
           <span className="min-w-0 flex-1 truncate">{titleText}</span>
-          <DesignBadge tone="neutral" size="xs" className="shrink-0">
+          <DesignBadge tone="neutral" size="xs" tt="none" className="shrink-0 normal-case">
             {t('agentPanelV4.acpHost.permissionBadge')}
           </DesignBadge>
         </span>
       )}
       footer={(
         <div className="flex flex-wrap items-center justify-end gap-1.5">
-          {prompt.request.options.map((option) => (
+          {orderedOptions.map((option) => (
             <WorkbenchButton
               key={option.optionId}
               size="sm"

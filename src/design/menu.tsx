@@ -59,8 +59,8 @@ type WorkbenchMenuItemBase = {
   label: string
   /** 可选：多数画布菜单有图标，时间轴/侧栏/原稿列表现役就是没有（清单 C9）。 */
   icon?: WorkbenchMenuIcon
-  /** 位于主文案右侧、勾选槽或快捷键左侧的次级附注值（价格、数量等），与键盘快捷键 `shortcut` 分离。 */
-  trailing?: string
+  /** 位于主文案右侧、勾选槽或快捷键左侧的次级附注值（价格、数量、状态点等），与键盘快捷键 `shortcut` 分离。 */
+  trailing?: React.ReactNode
   /** 右对齐的快捷键提示。文案由调用方给——平台适配各家写法不同（清单 C10）。 */
   shortcut?: string
   /** 项内第二行灰字说明（现役唯一消费者是框菜单的「解散」）。 */
@@ -315,12 +315,12 @@ function MenuItemBody({
             {item.label}
           </span>
           {item.description ? (
-            <span data-menu-description className="text-micro text-nomi-ink-40">{item.description}</span>
+            <span data-menu-description className="max-w-full truncate text-micro text-nomi-ink-40">{item.description}</span>
           ) : null}
         </span>
       </span>
       {item.trailing ? (
-        <span data-menu-trailing className="shrink-0 text-caption font-normal tabular-nums text-nomi-ink-40">
+        <span data-menu-trailing className="ml-2 shrink-0 text-caption font-normal tabular-nums text-nomi-ink-40">
           {item.trailing}
         </span>
       ) : null}

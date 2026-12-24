@@ -48,6 +48,41 @@ function makeBrandIconComponent(hostId: AcpHostId) {
   }
 }
 
+function adapterProgressText(progress: AdapterInstallProgress | null, t: (key: string) => string) {
+  const label = progress
+    ? t(progress.phase === 'verifying' ? 'agentPanelV4.acpHost.adapterVerifying' : progress.phase === 'extracting' ? 'agentPanelV4.acpHost.adapterExtracting' : 'agentPanelV4.acpHost.adapterDownloading')
+    : t('agentPanelV4.acpHost.connectingBadge')
+  const pct = progress?.totalBytes ? Math.min(100, Math.round((progress.downloadedBytes / progress.totalBytes) * 100)) : null
+  return { label, pct }
+}
+
+/** Slim full-width bar rendered right below the panel header so host names never crush to `C...`. */
+export function AcpHostProgressBar({ hostState, adapterProgress }: Readonly<{ hostState: AcpHostState; adapterProgress: AdapterInstallProgress | null }>): JSX.Element | null {
+  const { t } = useTranslation()
+  if (hostState !== 'connecting' && !adapterProgress) return null
+  const { label, pct } = adapterProgressText(adapterProgress, t)
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      data-acp-adapter-progress={adapterProgress?.phase ?? 'connecting'}
+      className="flex shrink-0 items-center gap-2 border-b border-nomi-line-soft px-3 py-1.5"
+    >
+      <NomiLoadingMark size={14} label={label} className="shrink-0" />
+      <span className="shrink-0 text-micro text-nomi-ink-60">{pct !== null ? `${label} ${pct}%` : label}</span>
+      {pct !== null ? (
+        <DesignProgress
+          value={pct}
+          size="xs"
+          color="var(--nomi-accent)"
+          className="min-w-0 flex-1"
+          classNames={{ root: 'bg-nomi-ink-10', section: 'bg-nomi-accent' }}
+        />
+      ) : null}
+    </div>
+  )
+}
+
 export function AgentPanelV4HostSwitcher({
   activeHostId, agents, hostState, adapterProgress = null, errorMessage = null,
   nomiHeaderFace, compact = false, onSelectHost, onCopyInstallCommand, onReconnect, copiedAgentId = null,
@@ -56,11 +91,12 @@ export function AgentPanelV4HostSwitcher({
   const activeAgent = activeHostId === 'nomi' ? null : agents.find((agent) => agent.id === activeHostId) ?? null
   const installed = agents.filter((agent) => agent.installed)
   const uninstalled = agents.filter((agent) => !agent.installed)
+  const checkGlyph = <IconCheck size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} className="text-nomi-ink" aria-hidden="true" />
   const items: WorkbenchMenuNode[] = [{
     kind: 'group', id: 'built-in', label: t('agentPanelV4.acpHost.builtInGroup'),
     items: [{
       id: 'host-nomi', label: 'Nomi', description: t('agentPanelV4.acpHost.nomiSummary'), icon: makeBrandIconComponent('nomi'),
-      trailing: activeHostId === 'nomi' ? '✓' : undefined,
+      trailing: activeHostId === 'nomi' ? checkGlyph : undefined,
       dataAttributes: { 'data-acp-host-option': 'nomi', 'data-acp-installed': 'true' },
       onSelect: () => onSelectHost('nomi'),
     }],
@@ -71,7 +107,13 @@ export function AgentPanelV4HostSwitcher({
       kind: 'group', id: 'installed', label: t('agentPanelV4.acpHost.installedGroup'),
       items: installed.map((agent) => ({
         id: `host-${agent.id}`, label: agent.displayName, description: t('agentPanelV4.acpHost.readyLocal'),
-        icon: makeBrandIconComponent(agent.id), trailing: activeHostId === agent.id ? '● ✓' : '●',
+        icon: makeBrandIconComponent(agent.id),
+        trailing: (
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-1.5 w-1.5 rounded-full bg-nomi-success" aria-hidden="true" />
+            {activeHostId === agent.id ? checkGlyph : null}
+          </span>
+        ),
         dataAttributes: { 'data-acp-host-option': agent.id, 'data-acp-installed': 'true' },
         onSelect: () => onSelectHost(agent.id),
       })),
@@ -90,10 +132,6 @@ export function AgentPanelV4HostSwitcher({
       })),
     })
   }
-  const progressLabel = adapterProgress
-    ? t(adapterProgress.phase === 'verifying' ? 'agentPanelV4.acpHost.adapterVerifying' : adapterProgress.phase === 'extracting' ? 'agentPanelV4.acpHost.adapterExtracting' : 'agentPanelV4.acpHost.adapterDownloading')
-    : t('agentPanelV4.acpHost.connectingBadge')
-  const progressPct = adapterProgress?.totalBytes ? Math.min(100, Math.round((adapterProgress.downloadedBytes / adapterProgress.totalBytes) * 100)) : null
   const trigger = (
     <WorkbenchButton
       variant="text" size="md" chevron
@@ -107,17 +145,11 @@ export function AgentPanelV4HostSwitcher({
   )
   return (
     <span className="inline-flex min-w-0 shrink items-center gap-1.5" data-v4-header-identity="">
-      <WorkbenchMenu trigger={trigger} items={items} align="start" ariaLabel={t('agentPanelV4.acpHost.switcherAria')} />
-      {hostState === 'connecting' || adapterProgress ? (
-        <span className="inline-flex shrink-0 items-center gap-1.5" data-acp-adapter-progress={adapterProgress?.phase ?? 'connecting'}>
-          <NomiLoadingMark size={14} label={progressLabel} />
-          {!compact ? <span className="truncate text-micro text-nomi-ink-60">{progressPct !== null ? `${progressLabel} ${progressPct}%` : progressLabel}</span> : null}
-          {!compact && progressPct !== null ? <DesignProgress value={progressPct} size="xs" className="w-12 shrink-0" /> : null}
-        </span>
-      ) : activeHostId !== 'nomi' ? (
+      <WorkbenchMenu trigger={trigger} items={items} align="start" ariaLabel={t('agentPanelV4.acpHost.switcherAria')} className="w-[min(360px,calc(100vw-24px))] max-w-[360px]" />
+      {hostState === 'connecting' || adapterProgress ? null : activeHostId !== 'nomi' ? (
         hostState === 'disconnected' || hostState === 'error' ? (
           <span className="inline-flex shrink-0 items-center gap-1" title={errorMessage ?? undefined}>
-            <DesignBadge tone="danger" size="xs" data-acp-host-state={hostState}>
+            <DesignBadge tone="danger" size="xs" tt="none" className="normal-case" data-acp-host-state={hostState}>
               <span className="inline-flex items-center gap-1">
                 <IconPlugConnectedX size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} aria-hidden="true" />
                 {!compact ? t('agentPanelV4.acpHost.disconnectedBadge') : null}
@@ -128,7 +160,7 @@ export function AgentPanelV4HostSwitcher({
             ) : null}
           </span>
         ) : (
-          <DesignBadge tone="success" size="xs" data-acp-host-state={hostState}>
+          <DesignBadge tone="success" size="xs" tt="none" className="normal-case" data-acp-host-state={hostState}>
             {!compact ? t('agentPanelV4.acpHost.connectedBadge') : '●'}
           </DesignBadge>
         )
@@ -141,7 +173,14 @@ export function AgentPanelV4HostSwitcher({
 export function AcpHostHeaderSlot({ acpHost, compact, nomiHeaderFace }: Readonly<{
   acpHost: AcpHostSessionState; compact: boolean; nomiHeaderFace?: React.ReactNode
 }>): JSX.Element | null {
-  if (!acpHost.available) return null
+  if (!acpHost.available) {
+    return (
+      <span className="inline-flex shrink-0 items-center gap-2" data-v4-header-identity="">
+        {nomiHeaderFace}
+        <NomiWordmark fontSize={14} className="shrink-0 text-nomi-ink" />
+      </span>
+    )
+  }
   return (
     <AgentPanelV4HostSwitcher
       activeHostId={acpHost.activeHostId} agents={acpHost.agents} hostState={acpHost.hostState}
@@ -167,7 +206,7 @@ export function AcpHostPermissionSlot({ acpHost }: Readonly<{ acpHost: AcpHostSe
 export function AcpHostComposerBadge({ acpHost }: Readonly<{ acpHost: AcpHostSessionState }>): JSX.Element | null {
   if (acpHost.activeHostId === 'nomi') return null
   return (
-    <DesignBadge tone="neutral" size="sm" className="min-w-0 max-w-[140px] shrink truncate" data-acp-composer-badge={acpHost.activeHostId}>
+    <DesignBadge tone="neutral" size="sm" tt="none" className="min-w-0 max-w-[140px] shrink truncate normal-case" data-acp-composer-badge={acpHost.activeHostId}>
       {acpHost.activeHostName}
     </DesignBadge>
   )

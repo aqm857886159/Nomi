@@ -6,7 +6,7 @@ import { MantineProvider } from '@mantine/core'
 import { I18nextProvider } from 'react-i18next'
 import i18n from '../../../i18n'
 import type { AcpHostBridge, AcpHostEvent } from '../../../../electron/shared/agentHost/acpHostContracts'
-import { AcpHostHeaderSlot } from '../v4/AgentPanelV4HostSwitcher'
+import { AcpHostHeaderSlot, AcpHostProgressBar } from '../v4/AgentPanelV4HostSwitcher'
 import { AgentPanelV4Panel } from '../v4/AgentPanelV4Panel'
 import { useAcpHostSession, type AcpHostSessionState } from './useAcpHostSession'
 
@@ -106,6 +106,7 @@ describe('ACP consolidation red-before-fix regressions (S2b+S2c+S2d+S2e)', () =>
         <I18nextProvider i18n={i18n}>
           <MantineProvider>
             <AcpHostHeaderSlot acpHost={latest} compact={false} />
+            <AcpHostProgressBar hostState={latest.hostState} adapterProgress={latest.adapterProgress} />
             {latest.error ? <div role="alert" data-acp-error="true">{latest.error}</div> : null}
           </MantineProvider>
         </I18nextProvider>

@@ -95,6 +95,11 @@ describe('AgentPanelV4PermissionCard', () => {
     expect(card).toBeTruthy()
     expect(card?.getAttribute('data-waiting')).toBe('false')
     expect(card?.className).toContain('border-nomi-line')
+    // Matches V4SpendBar order: Reject (left), Allow always (middle), Allow once (right)
+    const buttonKinds = [...host!.querySelectorAll('[data-acp-permission-option]')].map((el) => el.getAttribute('data-acp-permission-option'))
+    expect(buttonKinds).toEqual(['reject_once', 'allow_always', 'allow_once'])
+    // No dismiss × => title heading has no trailing pr-8 gap
+    expect(host!.querySelector('[data-v4-block="slot-title"]')?.className).not.toContain('pr-8')
 
     act(() => { (host!.querySelector('[data-acp-permission-option="allow_once"]') as HTMLButtonElement).click() })
     expect(onRespond).toHaveBeenLastCalledWith('req-42', 'allow-1')

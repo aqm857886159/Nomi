@@ -62,7 +62,7 @@ import { useHasTextModel } from '../library/useHasTextModel'
 import { NoTextModelRecoveryCard } from './NoTextModelRecoveryCard'
 import { useAcpHostSession } from './acp/useAcpHostSession'
 import { useAcpPanelParity } from './acp/useAcpPanelParity'
-import { AcpHostComposerBadge, AcpHostHeaderSlot, AcpHostPermissionSlot } from './v4/AgentPanelV4HostSwitcher'
+import { AcpHostComposerBadge, AcpHostHeaderSlot, AcpHostPermissionSlot, AcpHostProgressBar } from './v4/AgentPanelV4HostSwitcher'
 import { AGENT_HEADER_COMPACT_WIDTH } from '../../ui/app-shell/shell/agentPanelHeaderSlot'
 
 /**
@@ -118,7 +118,6 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
 
   const data = useAgentPanelV4Data()
   const acpHost = useAcpHostSession(undefined, t('agentPanelV4.thinkingLabel'), openProjectId)
-  const isExternalHost = acpHost.activeHostId !== 'nomi'
   const { hasTextModel } = useHasTextModel()
   const actions = useAgentPanelV4Actions(surface, data)
   const connectionFailure = data.connectionFailure && !data.connectionFailure.ok
@@ -168,7 +167,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
   // lane 的工具审批排最后，因为档位恰恰决定它以后还问不问。
   const nomiFlow = useDirectorPatchNotices(data.flow, data.snapshot.active.parts)
   const acpParity = useAcpPanelParity(acpHost, nomiFlow)
-  const flow = acpParity.flow
+  const { isExternalHost, flow } = acpParity
   const activeSlot = autoMode.slot ?? spend.slot ?? acpParity.questionSlot ?? data.slot
   // 三条 announce 面各自都说得出「我这里有没有一条在等」。任何一条说有、而槽里最终什么都没画，
   // 在开发/测试里当场抛（`missingInterventionCard.ts`）；打包版里那条链已各自渲成会说话的卡。
@@ -603,8 +602,9 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
         persona={useProjectedOverride
           ? { status: projectedStatus, face: projectedFace ?? 'idle', pendingCount: projectedPending }
           : { status: dockStatus, face: dockFaceStatus, pendingCount: dockPendingCount }}
-        hostSwitcher={acpHost.available ? (nomiFace) => <AcpHostHeaderSlot acpHost={acpHost} compact={size.width < AGENT_HEADER_COMPACT_WIDTH} nomiHeaderFace={nomiFace} /> : undefined}
-        permissionCard={acpHost.pendingPermission ? <AcpHostPermissionSlot acpHost={acpHost} /> : undefined}
+        hostSwitcher={(nomiFace) => <AcpHostHeaderSlot acpHost={acpHost} compact={size.width < AGENT_HEADER_COMPACT_WIDTH} nomiHeaderFace={nomiFace} />}
+        headerSubBar={<AcpHostProgressBar hostState={acpHost.hostState} adapterProgress={acpHost.adapterProgress} />}
+        permissionCard={<AcpHostPermissionSlot acpHost={acpHost} />}
         onHistory={() => setThreadsOpen((value) => !value)}
         onCollapse={() => setCollapsed(true)}
         flowHandlers={{

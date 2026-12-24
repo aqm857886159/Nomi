@@ -109,8 +109,10 @@ describe('AgentPanelV4HostSwitcher', () => {
     const uninstalledOption = document.body.querySelector('[data-acp-host-option="claude-agent"]') as HTMLElement | null
     expect(installedOption).toBeTruthy()
     expect(installedOption?.getAttribute('data-acp-installed')).toBe('true')
+    expect(installedOption?.querySelector('.bg-nomi-success')).toBeTruthy()
     expect(uninstalledOption).toBeTruthy()
     expect(uninstalledOption?.getAttribute('data-acp-installed')).toBe('false')
+    expect(document.body.querySelector('[role="menu"]')?.className).toContain('max-w-[360px]')
 
     await act(async () => {
       uninstalledOption!.click()
@@ -134,6 +136,7 @@ describe('AgentPanelV4HostSwitcher', () => {
     )
 
     expect(host!.querySelector('[data-acp-host-state="disconnected"]')).toBeTruthy()
+    expect(host!.querySelector('[data-acp-host-state="disconnected"]')?.className).toContain('normal-case')
     const reconnectBtn = host!.querySelector('[data-acp-action="reconnect"]') as HTMLButtonElement | null
     expect(reconnectBtn).toBeTruthy()
     act(() => { reconnectBtn!.click() })
