@@ -174,11 +174,12 @@ try {
   await snapTo(win, '44-picker')
   await picker.getByRole('button', { name: text('timelineEditor.transition.types.fade'), exact: true }).click()
   for (let step = 0; step < 3; step += 1) await picker.getByRole('button', { name: text('timelineEditor.transition.durationShorter') }).click()
-  await until('改成淡入淡出、调短三帧：选择器还开着，存下来的也变了', async () => [await picker.isVisible(), saved().find(({ fromClipId }) => fromClipId === shotClipId(5))], ([open, transition]) => (open && transition.type === 'fade' && transition.durationFrames === HALF_SECOND - 3 ? [] : [`${open} ${JSON.stringify(transition)}`]))
+  // 存盘比界面慢半拍：文件里还没有这一条时接着等，不当成出错。
+  await until('改成淡入淡出、调短三帧：选择器还开着，存下来的也变了', async () => [await picker.isVisible(), saved().find(({ fromClipId }) => fromClipId === shotClipId(5))], ([open, transition]) => (open && transition?.type === 'fade' && transition.durationFrames === HALF_SECOND - 3 ? [] : [`${open} ${JSON.stringify(transition)}`]))
   await until('斜线跟着变窄，停上去写淡入淡出 0:00.40', async () => [await now(), await perFrame()], ([seen, scale]) => {
     const { slope } = seen.clips[shotClipId(6)]
     const seam = seamOf(seen, 5)
-    return Math.abs(slope.width - 12 * scale) <= 1 && seam.says === `${text('timelineEditor.transition.types.fade')} 0:00.40` ? [] : [`${slope.width} ${seam.says}`]
+    return Math.abs(slope.width - 12 * scale) <= 1 && seam?.says === `${text('timelineEditor.transition.types.fade')} 0:00.40` ? [] : [`${slope.width} ${seam?.says}`]
   })
   const markerProof = await proveProbe(marker(5, 'fade'), '镜 05 和 06 之间的转场')
   await picker.getByRole('button', { name: text('timelineEditor.transition.remove') }).click()
