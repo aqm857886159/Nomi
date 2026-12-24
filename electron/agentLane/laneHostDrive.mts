@@ -131,9 +131,45 @@ export function createLaneHostDrive(deps: {
   const streamFn = createLaneStreamFn(models, options);
   const compactionStreamFn = createLaneStreamFn(models, options, { rewritePayload: false });
 
+  async function composeSystemHead(baseMessages: readonly AgentMessage[]) {
+    const runId = liveOperation?.id ?? 'idle';
+    const runMeta: LaneActiveRunMeta | undefined = liveOperation
+      ? { sourceTipId: liveOperation.fromTipId, promptEntryIds: liveOperation.promptEntryIds }
+      : undefined;
+    const nonSystem = baseMessages.filter((msg) => msg.role !== 'system');
+    const { quote, input, catalogInput } = laneInputIntent(session, runMeta, nonSystem);
+    const currentTools = executableTools();
+    const authority = renderLaneAuthoritySection(gate, currentTools, options);
+
+    const { prompt, closing } = await systemPromptForRun(runId);
+    const fullSystemPrompt = [
+      prompt,
+      catalogInput ? renderModelIndex(catalogInput.context) : '',
+      input?.context.systemPrompt,
+      input?.context.skillPrompt,
+      quote,
+      authority,
+      closing,
+    ].filter(Boolean).join('\n\n');
+
+    const head = createInitialSystemMessage(fullSystemPrompt, currentTools.map(toToolDeclaration));
+    return { input, nonSystem, currentTools, head };
+  }
+
   async function compactSession(signal?: AbortSignal, force = false): Promise<boolean> {
     const compacted = await maybeCompactLaneSession({
-      session, model, streamFn: compactionStreamFn, settings: compactionSettings, options, retry: retryPolicy, signal, force,
+      session,
+      model,
+      streamFn: compactionStreamFn,
+      settings: compactionSettings,
+      options,
+      retry: retryPolicy,
+      signal,
+      force,
+      systemTokens: async (estimateTokens) => {
+        const { head } = await composeSystemHead(session.buildSessionContext().messages);
+        return head ? estimateTokens(head) : 0;
+      },
     }).catch((error: unknown) => {
       if (signal?.aborted || liveOperation?.abortRequested || isClosed()) throw error;
       logWarn('agent', 'lane-compaction-failed', { lane: laneName, force }, error);
@@ -155,30 +191,10 @@ export function createLaneHostDrive(deps: {
     messages: AgentMessage[];
     tools: LaneExecutableTool[];
   }> => {
-    const runId = liveOperation?.id ?? 'idle';
-    const runMeta: LaneActiveRunMeta | undefined = liveOperation
-      ? { sourceTipId: liveOperation.fromTipId, promptEntryIds: liveOperation.promptEntryIds }
-      : undefined;
-    const nonSystem = baseMessages.filter((msg) => msg.role !== 'system');
-    const { quote, input, catalogInput } = laneInputIntent(session, runMeta, nonSystem);
+    const { input, nonSystem, currentTools, head } = await composeSystemHead(baseMessages);
     consumedContext = input?.context;
     if (input && options.input) options.input.activate(input.context);
 
-    const currentTools = executableTools();
-    const authority = renderLaneAuthoritySection(gate, currentTools, options);
-
-    const { prompt, closing } = await systemPromptForRun(runId);
-    const fullSystemPrompt = [
-      prompt,
-      catalogInput ? renderModelIndex(catalogInput.context) : '',
-      input?.context.systemPrompt,
-      input?.context.skillPrompt,
-      quote,
-      authority,
-      closing,
-    ].filter(Boolean).join('\n\n');
-
-    const head = createInitialSystemMessage(fullSystemPrompt, currentTools.map(toToolDeclaration));
     return {
       messages: head ? [head, ...nonSystem] : [...nonSystem],
       tools: currentTools,

@@ -44,7 +44,11 @@ interface PiCompactionResult {
 }
 
 interface PiCompactionModule {
-  estimateProjectedContextTokens(projection: SessionProjection, branchEntries: SessionEntry[]): { tokens: number };
+  estimateTokens(message: AgentMessage): number;
+  estimateProjectedContextTokens(
+    projection: SessionProjection,
+    branchEntries: SessionEntry[],
+  ): { tokens: number; usageTokens: number; trailingTokens: number; lastUsageIndex: number | null };
   shouldCompact(contextTokens: number, contextWindow: number, settings: LaneCompactionSettings): boolean;
   prepareCompaction(pathEntries: SessionEntry[], settings: LaneCompactionSettings): PiCompactionPreparation | undefined;
   compact(
@@ -223,7 +227,7 @@ export function laneCompactionSettings(window: number, budget = LANE_CONTEXT_TOK
   const settings: CompactionSettings = {
     enabled: true,
     reserveTokens: window - threshold,
-    keepRecentTokens: Math.min(KEEP_RECENT_TOKENS, Math.floor(threshold / 16)),
+    keepRecentTokens: Math.min(KEEP_RECENT_TOKENS, Math.floor(threshold / 8)),
   };
   return settings;
 }
@@ -420,17 +424,22 @@ export async function maybeCompactLaneSession(input: {
   retry: RetryPolicy;
   signal?: AbortSignal;
   force?: boolean;
+  systemTokens?: number | ((estimateTokens: (message: AgentMessage) => number) => number | Promise<number>);
 }): Promise<boolean> {
-  const { session, model, streamFn, settings, options, retry, signal, force = false } = input;
+  const { session, model, streamFn, settings, options, retry, signal, force = false, systemTokens } = input;
   if (!settings.enabled || model.contextWindow <= 0) return false;
-  const [{ compact, estimateProjectedContextTokens, prepareCompaction, shouldCompact }, { buildSessionProjection }] = await Promise.all([
+  const [{ compact, estimateProjectedContextTokens, estimateTokens, prepareCompaction, shouldCompact }, { buildSessionProjection }] = await Promise.all([
     loadPiCompactionModule(),
     loadPiSessionProjectionModule(),
   ]);
   const rawBranch = session.manager.getBranch();
   const normalized = normalizeLaneBranchForPi(rawBranch);
   const projection = buildSessionProjection(normalized.entries, normalized.leafId);
-  const projectedTokens = estimateProjectedContextTokens(projection, normalized.entries).tokens;
+  const estimate = estimateProjectedContextTokens(projection, normalized.entries);
+  const dynamicSystemTokens = estimate.lastUsageIndex === null
+    ? (typeof systemTokens === 'function' ? await systemTokens(estimateTokens) : (systemTokens ?? 0))
+    : 0;
+  const projectedTokens = estimate.tokens + dynamicSystemTokens;
   if (!force && !shouldCompact(projectedTokens, model.contextWindow, settings)) {
     return false;
   }
@@ -460,6 +469,7 @@ export async function maybeCompactLaneSession(input: {
   const result = await compact(
     {
       ...preparation,
+      tokensBefore: Math.max(preparation.tokensBefore, projectedTokens),
       messagesToSummarize,
       turnPrefixMessages,
     },
@@ -477,7 +487,7 @@ export async function maybeCompactLaneSession(input: {
   );
   const creatorWords = formatCreatorWordsForCompaction(rawBranch, result.firstKeptEntryId);
   await session.appendCompaction(
-    [result.summary, creatorWords, current].filter(Boolean).join('\n\n'),
+    [result.summary, creatorWords].filter(Boolean).join('\n\n'),
     result.firstKeptEntryId,
     result.tokensBefore,
     result.details as JsonValue | undefined,
