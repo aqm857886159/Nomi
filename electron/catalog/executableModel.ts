@@ -1,5 +1,6 @@
 // 可执行模型解析（vendor 启用 + 模型启用 + key 解密）——从 runtime.ts 下沉（R12 净减，
 // 依赖全在 catalog 域）；runtime re-export 保住 textTaskRunner/taskResultQuery 既有 import 面。
+import { catalogKeyForVendorAlias } from "../shared/catalog/vendorModelAliases";
 import { listModelCatalogModels, readCatalog } from "./catalogStore";
 import { apiKeyDecryptStatus, decryptApiKeyRecord, decryptCustomConfigWithLegacy } from "./secrets";
 import { billingKindForTaskKind, selectExecutableModel, type BillingModelKind, type ProfileKind } from "./types";
@@ -28,8 +29,9 @@ export function findExecutableModel(
   //  · 记录在、也启用着、只是 kind 与本次请求不符               → model-kind-mismatch，给「改成 X」。
   // 第三种带上两个 kind：错误文案要说得出「登记为什么、这里要什么」，渲染层不该去反猜。
   if (!model) {
+    const canonical = catalogKeyForVendorAlias(vendorKey, modelKey);
     const registered = state.models.find(
-      (item) => item.vendorKey === vendorKey && (item.modelKey === modelKey || item.modelAlias === modelKey),
+      (item) => item.vendorKey === vendorKey && (item.modelKey === modelKey || item.modelAlias === modelKey || item.modelKey === canonical),
     );
     // eslint-disable-next-line pre-send-reason/no-restricted-syntax -- 按这句字面认「已下线」
     if (!registered) throw new Error(`Model is retired: ${modelKey}`);
