@@ -39,7 +39,7 @@
   "parity_test": "scripts/site/released-version.node-test.mjs",
   "allowed_consumers": [
     "scripts/site/export-site-data.mts",
-    "scripts/marketing/content.mjs",
+    "scripts/marketing/contentShared.mjs",
     "scripts/marketing/changelog-page.mjs",
     ".github/workflows/site-data-sync.yml"
   ],
