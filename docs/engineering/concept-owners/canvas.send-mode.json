@@ -38,6 +38,14 @@
     {
       "path": "src/workbench/generationCanvas/nodes/controls/archetypeMeta.ts",
       "symbol": "collectModeInputs"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/controls/archetypeMeta.ts",
+      "symbol": "fixDropdownsBeforeSend"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/controls/archetypeMeta.ts",
+      "symbol": "ensureArchetypeNodeMeta"
     }
   ],
   "forbidden_derivations": [

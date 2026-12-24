@@ -10,7 +10,7 @@
 // 直接用内置模板。模板不另起一份：复用 catalog/newapiTransport 这张中转接入用了很久的单一真相源，
 // 图生图协议、i2v 通道、参数键名那些血泪细节都在里面（P1 不造并行版）。
 // 后半段不打折：仍然拿真实请求验过才启用，不假设它能用。
-import { newapiImageEditProfileForModel, newapiTransportFor, openAiVideoMode } from "../catalog/newapiTransport";
+import { newapiImageEditProfileForModel, newapiTransportFor, OPENAI_VIDEOS_V1_PARAMS, openAiVideoMode } from "../catalog/newapiTransport";
 import { referenceKeyDeclarationFor } from "../shared/modelArchetypes/referenceKeys";
 import { assertAdapterModeInvariants } from "./validator";
 import type { BillingModelKind, HttpOperation, Vendor } from "../catalog/types";
@@ -195,10 +195,9 @@ export function buildOpenAiCompatibleDraft(input: {
         (model.kind === "image" || model.kind === "audio" || (model.kind === "video" && input.mediaProtocols?.includes("video-generations-json-v1")))
           ? toDraftParameters(newapiTransportFor(model.kind).params)
           : [];
-      if (model.kind === "video" && input.mediaProtocols?.includes("openai-videos-v1")) parameters.push(
-        { key: "duration", label: "时长(秒)", type: "select", options: ["4", "8", "12"].map((value) => ({ value, label: value })), default: "4" },
-        { key: "size", label: "尺寸", type: "select", options: ["720x1280", "1280x720", "1024x1792", "1792x1024"].map((value) => ({ value, label: value })), default: "1280x720" },
-      );
+      if (model.kind === "video" && input.mediaProtocols?.includes("openai-videos-v1")) {
+        parameters.push(...toDraftParameters(OPENAI_VIDEOS_V1_PARAMS));
+      }
       const draftModel: AdapterModelDraft = {
         modelKey: model.modelKey,
         labelZh: model.labelZh,

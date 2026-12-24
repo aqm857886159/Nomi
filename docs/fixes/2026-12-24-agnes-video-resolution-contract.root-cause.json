@@ -63,7 +63,7 @@
       "src/workbench/generationCanvas/nodes/controls/archetypeMeta.test.ts"
     ]
   },
-  "detected_by": "user",
+  "detected_by": "review",
   "recurrence_check_on": "2027-01-07",
   "doors": [
     {
