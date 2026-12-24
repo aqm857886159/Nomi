@@ -192,37 +192,56 @@ function checkCommandDetection(root, problems) {
 }
 
 /**
- * secret-guard 的识别矩阵。它与 pre-push 共用同一个理解层，所以同一类漏判会同时出现在两处——
- * 2026-09-02 正是先在 pre-push 发现四种带全局选项的写法漏判，追同类入口时才发现
- * secret-guard 一模一样地漏了四种。这里把两边都钉住。
+ * secret-guard 与 commit-bypass-check 的识别矩阵。它们与 pre-push 共用同一个理解层，
+ * `commit --no-verify / -n` 已收敛到唯一拦截 owner `commit-bypass-check.sh`，`secret-guard.sh` 专拦 `add -f / --force`。
  */
 const SECRET_GUARD_MATRIX = [
+  { cmd: 'git add -f secret.db', expect: 'block', label: '基线 `add -f`' },
+  { cmd: 'git -c x=y add --force secret.db', expect: 'block', label: '`git -c` 后再 `add --force`' },
+  { cmd: 'echo "git add -f secret.db"', expect: 'allow', label: '引号内出现该词组' },
+  { cmd: 'git commit -m x', expect: 'allow', label: '正常提交' },
+  { cmd: 'git add -A', expect: 'allow', label: '正常 add' },
+]
+
+const COMMIT_BYPASS_MATRIX = [
   { cmd: 'git commit --no-verify -m x', expect: 'block', label: '基线 `commit --no-verify`' },
   { cmd: 'git commit -n -m x', expect: 'block', label: '基线 `commit -n`' },
   { cmd: 'git commit -nm x', expect: 'block', label: '短选项簇 `-nm` 含 n' },
   { cmd: 'git -c core.pager=cat commit --no-verify -m x', expect: 'block', label: '`git -c` 后再 --no-verify' },
   { cmd: 'git -C /tmp commit --no-verify -m x', expect: 'block', label: '`git -C` 后再 --no-verify' },
   { cmd: 'git --no-pager commit --no-verify -m x', expect: 'block', label: '`git --no-pager` 后再 --no-verify' },
-  { cmd: 'git add -f secret.db', expect: 'block', label: '基线 `add -f`' },
-  { cmd: 'git -c x=y add --force secret.db', expect: 'block', label: '`git -c` 后再 `add --force`' },
   { cmd: 'echo "git commit --no-verify"', expect: 'allow', label: '引号内出现该词组' },
   { cmd: 'git commit -m x', expect: 'allow', label: '正常提交' },
-  { cmd: 'git add -A', expect: 'allow', label: '正常 add' },
 ]
 
 function checkSecretGuard(root, problems) {
-  const hookPath = path.join(root, 'scripts/claude-hooks/secret-guard.sh')
-  if (!fs.existsSync(hookPath)) return
-  for (const { cmd, expect, label } of SECRET_GUARD_MATRIX) {
-    const blocked = runHookScript(hookPath, os.tmpdir(), cmd) !== 0
-    if (expect === 'block' && !blocked) {
-      problems.push(
-        `secret-guard 漏判：${label} —— 放行了会跳过 pre-commit 敏感数据扫描的命令。` +
-          `（微信记录 / db_key 正是靠那道扫描挡住不进公开仓库的。）`,
-      )
+  const guardPath = path.join(root, 'scripts/claude-hooks/secret-guard.sh')
+  if (fs.existsSync(guardPath)) {
+    for (const { cmd, expect, label } of SECRET_GUARD_MATRIX) {
+      const blocked = runHookScript(guardPath, os.tmpdir(), cmd) !== 0
+      if (expect === 'block' && !blocked) {
+        problems.push(
+          `secret-guard 漏判：${label} —— 放行了会强制加入受保护文件的命令。`,
+        )
+      }
+      if (expect === 'allow' && blocked) {
+        problems.push(`secret-guard 误伤：${label} —— 拦了本该放行的命令。`)
+      }
     }
-    if (expect === 'allow' && blocked) {
-      problems.push(`secret-guard 误伤：${label} —— 拦了本该放行的命令。`)
+  }
+  const bypassPath = path.join(root, 'scripts/claude-hooks/commit-bypass-check.sh')
+  if (fs.existsSync(bypassPath)) {
+    for (const { cmd, expect, label } of COMMIT_BYPASS_MATRIX) {
+      const blocked = runHookScript(bypassPath, os.tmpdir(), cmd) !== 0
+      if (expect === 'block' && !blocked) {
+        problems.push(
+          `commit-bypass-check 漏判：${label} —— 放行了会跳过 pre-commit 敏感数据扫描的命令。` +
+            `（微信记录 / db_key 正是靠那道扫描挡住不进公开仓库的。）`,
+        )
+      }
+      if (expect === 'allow' && blocked) {
+        problems.push(`commit-bypass-check 误伤：${label} —— 拦了本该放行的命令。`)
+      }
     }
   }
 }

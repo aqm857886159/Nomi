@@ -239,8 +239,9 @@ describe('方向检查块：只在反复修信号出现时注入，普通 bug �
 })
 
 describe('指针完整：注入里点名的文件都真实存在', () => {
-  test('所有关键词块里的 docs/ 与 .agents/ 路径都在仓库里', () => {
+  test('所有关键词块里的 docs/ 与 .agents/ 路径都在仓库里，且不含死链 principles-detail.md', () => {
     const out = [NEUTRAL, '设计 新页面 框架 做完 bug 合并 gates'].map((prompt) => inject(prompt)).join('\n')
+    assert.doesNotMatch(out, /principles-detail\.md/)
     const paths = [...new Set([...out.matchAll(/((?:docs|\.agents)\/[\w./-]+\.(?:md|json))/g)].map((m) => m[1]))]
     assert.ok(paths.length >= 4, `只找到 ${paths.length} 个路径`)
     for (const rel of paths) assert.ok(fs.existsSync(path.join(repo, rel)), `${rel} 不存在`)
@@ -249,13 +250,85 @@ describe('指针完整：注入里点名的文件都真实存在', () => {
   })
 })
 
-describe('读不到用户消息 → 退化为只有常驻段，不崩', () => {
-  test('空 stdin / 坏 JSON', () => {
-    for (const input of ['', '{not json']) {
-      const result = spawnSync('bash', [HOOK], { input: Buffer.from(input), env: { ...process.env, CLAUDE_PROJECT_DIR: emptyProject, CLAUDE_USER_PROMPT: '' }, encoding: 'utf8' })
-      assert.equal(result.status, 0)
-      assert.match(result.stdout, /【动手前 · 到这三刻必停/)
+describe('读不到用户消息 → 空/自动化静默跳过，坏 JSON 退化为只有常驻段不崩', () => {
+  test('空 stdin / 空白 prompt / 坏 JSON', () => {
+    const emptyRes = spawnSync('bash', [HOOK], { input: Buffer.from(''), env: { ...process.env, CLAUDE_PROJECT_DIR: emptyProject, CLAUDE_USER_PROMPT: '' }, encoding: 'utf8' })
+    assert.equal(emptyRes.status, 0)
+    assert.equal(emptyRes.stdout, '')
+    const wsRes = spawnSync('bash', [HOOK], { input: Buffer.from(JSON.stringify({ prompt: '   \n\t  ' })), env: { ...process.env, CLAUDE_PROJECT_DIR: emptyProject, CLAUDE_USER_PROMPT: '' }, encoding: 'utf8' })
+    assert.equal(wsRes.status, 0)
+    assert.equal(wsRes.stdout, '')
+    const badRes = spawnSync('bash', [HOOK], { input: Buffer.from('{not json'), env: { ...process.env, CLAUDE_PROJECT_DIR: emptyProject, CLAUDE_USER_PROMPT: '' }, encoding: 'utf8' })
+    assert.equal(badRes.status, 0)
+    assert.match(badRes.stdout, /【动手前 · 到这三刻必停/)
+  })
+
+  test('仅跳过明确固定外层信封格式的自动化消息；疑似人类消息宁多发不漏发', () => {
+    for (const prompt of [
+      '<task-notification>task completed</task-notification>',
+      '<SYSTEM_MESSAGE>priority=HIGH</SYSTEM_MESSAGE>',
+      '[Message] timestamp=2026-12-24T00:00:00Z sender=w1',
+      '[plan review due] PR #1',
+      'Quiet 5-min status check',
+    ]) {
+      const res = spawnSync('bash', [HOOK], {
+        input: Buffer.from(JSON.stringify({ hook_event_name: 'UserPromptSubmit', session_id: 'auto-s1', prompt })),
+        env: { ...process.env, CLAUDE_PROJECT_DIR: emptyProject, CLAUDE_USER_PROMPT: '' },
+        encoding: 'utf8',
+      })
+      assert.equal(res.status, 0, prompt)
+      assert.equal(res.stdout, '', prompt)
     }
+    for (const human of [
+      '[Message] 帮我看下这个 bug',
+      '[plan review] 帮忙看下这个方案',
+      '请检查 <task-notification> 解析',
+    ]) {
+      const res = spawnSync('bash', [HOOK], {
+        input: Buffer.from(JSON.stringify({ hook_event_name: 'UserPromptSubmit', prompt: human })),
+        env: { ...process.env, CLAUDE_PROJECT_DIR: emptyProject, CLAUDE_USER_PROMPT: '' },
+        encoding: 'utf8',
+      })
+      assert.equal(res.status, 0, human)
+      assert.match(res.stdout, /【动手前 · 到这三刻必停/, human)
+    }
+  })
+
+  test('session_id 去重：窗口内不重复注入同块与常驻段，NOMI_SELF_CHECK_NO_DEDUPE=1 可关闭', () => {
+    const project = makeTempDir('nomi-selfcheck-dedupe-')
+    const call = (prompt, extraEnv = {}) => spawnSync('bash', [HOOK], {
+      input: Buffer.from(JSON.stringify({ session_id: 's-dedupe-1', prompt })),
+      env: { ...process.env, CLAUDE_PROJECT_DIR: project, CLAUDE_USER_PROMPT: '', ...extraEnv },
+      encoding: 'utf8',
+    }).stdout
+    const first = call('有个 bug 要修')
+    assert.match(first, /【修根因 · P2】/)
+    assert.match(first, /【动手前 · 到这三刻必停/)
+    const second = call('又一个 bug 要修')
+    assert.equal(second, '')
+    const bypassed = call('再一个 bug 要修', { NOMI_SELF_CHECK_NO_DEDUPE: '1' })
+    assert.match(bypassed, /【修根因 · P2】/)
+    assert.match(bypassed, /【动手前 · 到这三刻必停/)
+    cleanupTestTemp(project)
+  })
+
+  test('prior-art 目录边界：src/ 与 @xyflow 命中，裸词 check src / description / resource 不误伤', () => {
+    const project = makeTempDir('nomi-selfcheck-boundary-')
+    fs.mkdirSync(path.join(project, 'docs', 'engineering'), { recursive: true })
+    fs.writeFileSync(path.join(project, 'docs', 'engineering', 'framework-boundaries.json'), JSON.stringify({
+      frameworks: [{ id: 'f', capabilities: [{ id: 'c', scope: ['src/', 'electron/agentLane/'] }] }],
+    }))
+    const call = (prompt) => spawnSync('bash', [HOOK], {
+      input: Buffer.from(JSON.stringify({ prompt })),
+      env: { ...process.env, CLAUDE_PROJECT_DIR: project, CLAUDE_USER_PROMPT: '' },
+      encoding: 'utf8',
+    }).stdout
+    assert.match(call('改 src/design/tokens.ts'), /【先查别人 · R5】/)
+    assert.match(call('查一下 @xyflow 文档'), /【先查别人 · R5】/)
+    for (const neg of ['check src', 'description', 'resource', 'src', 'electron', 'my-src/foo.ts']) {
+      assert.doesNotMatch(call(neg), /【先查别人 · R5】/, neg)
+    }
+    cleanupTestTemp(project)
   })
 })
 

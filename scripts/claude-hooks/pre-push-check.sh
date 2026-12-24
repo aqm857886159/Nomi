@@ -24,13 +24,11 @@
 set +e
 
 INPUT="$(cat)"
-
-# 原始命令只用来判「有没有绕口写法」，不用来归因：目标树一律取词法层解析出的 TARGETS。
-_raw_cmd="$(printf '%s' "$INPUT" | python3 -c '
-import sys,json
-try: print(json.load(sys.stdin).get("tool_input",{}).get("command",""))
-except: print("")
-' 2>/dev/null)"
+# 纯 bash 快速跳过不含 push（也不含 JSON unicode 转义）的命令，零 python3 启动。
+case "$INPUT" in
+  *push*|*\\u*) ;;
+  *) exit 0 ;;
+esac
 
 has_bypass() {
   printf '%s' "$_raw_cmd" | grep -qE 'core\.hooksPath|--no-verify'
@@ -62,10 +60,12 @@ fi
 # shellcheck source=/dev/null
 . "$ANALYSIS_LIB"
 
-PARSED="$(printf '%s' "$INPUT" | analyse_bash_command)"
+PARSED="$(printf '%s' "$INPUT" | analyse_bash_command --with-cmd)"
 STATUS="$(printf '%s\n' "$PARSED" | sed -n '1p')"
+_raw_cmd_json="$(printf '%s\n' "$PARSED" | sed -n '3p')"
 # 只取 push 那些行的目录列（第 2 列）。
-TARGETS="$(printf '%s\n' "$PARSED" | sed -n '3,$p' | awk -F'\t' '$1=="push"{print $2}' | sed '/^$/d')"
+TARGETS="$(printf '%s\n' "$PARSED" | sed -n '4,$p' | awk -F'\t' '$1=="push"{print $2}' | sed '/^$/d')"
+_raw_cmd="$_raw_cmd_json"
 
 # 词法分析失败（引号不配对等）= 读不懂。有绕口写法就拦，否则放行。
 if [ "$STATUS" != "ok" ]; then
