@@ -95,10 +95,11 @@ describe("a change made while the project is closed survives the tail the last c
   });
 
   it("a paid result landing on one node", async () => {
+    appendEvents(id, [{ id: "last", source: "user", type: "canvas.node.prompt-changed", payload: { nodeId: "n1", prompt: "last words" } }]);
     const result = { id: "paid", type: "image", url: "nomi-local://asset/p/paid.png" };
     await applyCanvasNodePatch({ projectId: id, nodeId: "n1", patch: { result, status: "success", error: undefined } });
     const node = reopened().nodes[0];
-    expect(node).toMatchObject({ result, status: "success" });
+    expect(node).toMatchObject({ result, status: "success", prompt: "last words" });
     expect(node).not.toHaveProperty("error");
   });
 

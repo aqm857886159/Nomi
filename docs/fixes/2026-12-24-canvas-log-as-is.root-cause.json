@@ -5,6 +5,10 @@
   "symptom": "0.25.0 / 0.25.1：强退、死机或 ⌘R 之后重开项目，画布上的图全坏、提示词里的字变成占位字；再改一笔，坏的就存进项目文件。",
   "direct_cause": "appendEvents 把画布事件和给人看的记录一起遮字、一起截断；打开项目时不管完不完整，凡是 canvas. 开头的都拿去重放。",
   "class_root": "同一份日志装着两样东西：画布事件要一字不差，其余事件要遮。类型上没有分开，存盘和记日志也是两个各自能选的开关，于是写的一头会改数据，读的一头分不出读到的是不是原样。",
+  "context": {
+    "kind": "not-context-related",
+    "evidence": "坏的是项目日志写和读回来的内容，和模型上下文无关；真 0.25.1 窗口里不碰 Agent，改名后强退就能复现。"
+  },
   "affected_population": [
     "0.25.0 和 0.25.1 的全部用户：强退、死机、断电，或停手后按 ⌘R 时，项目文件还没追上日志的那几笔",
     "所有版本：正文超过 26 万字；小文件丢失；日志中间有读不懂的行；关着的项目被后台出图或外部 Agent 写过"
@@ -108,12 +112,87 @@
       "kind": "read",
       "path": "electron/events/eventsIpc.ts",
       "symbol": "readRecoveryTail"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/agent/proposalTxn.ts",
+      "symbol": "emitCanvasGesture"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/agent/proposalUndo.ts",
+      "symbol": "emitCanvasGesture"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/components/useCanvasSelectionDrag.ts",
+      "symbol": "emitCanvasGesture"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/useNodeDragResize.ts",
+      "symbol": "emitCanvasGesture"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/reactFlow/canvasDragWriteback.ts",
+      "symbol": "emitCanvasGesture"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/store/canvasDocumentCommit.ts",
+      "symbol": "emitCanvasGesture"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/store/canvasFrameReferenceMode.ts",
+      "symbol": "emitCanvasGesture"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/store/canvasFrameStoreActions.ts",
+      "symbol": "emitCanvasGesture"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/store/canvasGraphActions.ts",
+      "symbol": "emitCanvasGesture"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/store/canvasGroupMoveActions.ts",
+      "symbol": "emitCanvasGesture"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/store/canvasNodeActions.ts",
+      "symbol": "emitCanvasGesture"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/store/canvasRunActions.ts",
+      "symbol": "emitCanvasGesture"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/store/canvasTidyActions.ts",
+      "symbol": "emitCanvasGesture"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/store/generationCanvasStore.ts",
+      "symbol": "emitCanvasGesture"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/project/workbenchProjectSession.ts",
+      "symbol": "applyEventTail"
     }
   ],
   "door_reduction": {
-    "before": 9,
-    "after": 9,
-    "why_not": "入口本来就各是各的事：四个只写给人看的记录，两个写画布，改盘的两个走同一个 updateProject，读回画布的只有一个。要合的是规矩而不是入口：遮不遮由 appendEvents 按事件类型定，调用方选不了。"
+    "before": 24,
+    "after": 24,
+    "why_not": "入口本来就各是各的事：每个画布动作自己知道改了哪几处；四个只写给人看的记录；改盘的两个走同一个 updateProject；重放只有一个。要合的是规矩而不是入口：遮不遮由 appendEvents 按事件类型定，会存盘就得记日志由类型定，调用方都选不了。"
   },
   "generality_proof": "遮和截在 appendEvents 里按事件类型分，任何调用方写 canvas. 开头的事件都是原样。重放函数只收 CanvasRecoveryEvent，而它只有 readRecoveryTail 造得出来，给人看的读法读出来的拿去重放编译不过。只存盘、不记日志的选项从类型里拿掉；性质测试的驱动表按类型必须写全每个会存盘的画布动作。",
   "shared_boundaries": [
@@ -136,6 +215,11 @@
       "path": "src/workbench/generationCanvas/store/canvasGuards.ts",
       "symbol": "CanvasMutationOptions",
       "responsibility": "存盘的一定进日志；不记日志的写法只能是只在屏幕上。"
+    },
+    {
+      "path": "electron/shared/canvas/canvasRecoveryEvent.ts",
+      "symbol": "CanvasRecoveryEvent",
+      "responsibility": "能交给重放的事件单独是一个类型，只有 readRecoveryTail 造得出来。"
     }
   ],
   "same_class_entry_points": [
