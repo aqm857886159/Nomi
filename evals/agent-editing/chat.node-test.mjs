@@ -5,8 +5,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { after, test } from 'node:test'
 import { openPaidWalk } from '../../tests/ux/_paidRun.mjs'
-import { budget } from './budget.mjs'
-import { chatRelay, vendorOrigin } from './chat.mjs'
+import { budget, normalizeUsage, quote } from './budget.mjs'
+import { chatRelay, classifyPaidRequest, vendorOrigin } from './chat.mjs'
 import { models } from './fixture.mjs'
 import { accountOf, prepare } from './paid.mjs'
 
@@ -21,7 +21,7 @@ async function vendor(answer) {
   const server = createServer(async (req, res) => {
     let body = ''
     for await (const chunk of req) body += chunk
-    seen.push({ method: req.method, url: req.url, key: req.headers.authorization, body })
+    seen.push({ method: req.method, url: req.url, key: req.headers.authorization, googKey: req.headers['x-goog-api-key'], body })
     answer(res)
   })
   servers.push(server)
@@ -154,6 +154,9 @@ test('No request reaches another host, whatever the address looks like', async (
     r.it.start()
     assert.equal((await r.send(other.origin + '/v1/chat/completions', { method })).status, 403)
   }
+  const rMoved = await relay(moved.origin)
+  rMoved.it.start()
+  assert.equal((await rMoved.send('/v1/chat/completions')).status, 403)
   assert.equal(other.seen.length, 0)
   assert.ok(moved.seen.length > 0, 'the vendor itself was reached')
 })
@@ -188,4 +191,283 @@ test('Every slot needs its own saved account, found without opening the key', ()
   assert.equal(accountOf(model, { ...catalog, apiKeysByVendor: { apimart: { enc: 'plain', value: 'x' } } }), null)
   assert.equal(accountOf(models[1], { ...catalog, vendors: catalog.vendors.slice(0, 1) }), null)
   assert.throws(() => prepare(models, true), /Paid runs start from/)
+})
+
+const geminiModel = models[3] // apimart/gemini-3.8-flash
+const geminiRates = {
+  date: new Date().toISOString().slice(0, 10),
+  [geminiModel.provider + '/' + geminiModel.modelKey]: { input: 2, output: 10, cacheRead: 0.5 },
+}
+const geminiPath = '/v1beta/models/' + geminiModel.modelKey + ':streamGenerateContent'
+const geminiBody = (extra = {}) => ({ contents: [{ role: 'user', parts: [{ text: '剪短' }] }], ...extra })
+const geminiSse = (...chunks) => chunks.map(chunk => 'data: ' + JSON.stringify(chunk) + '\n\n').join('')
+
+async function geminiRelay(target, ledger = budget('smoke')) {
+  const trial = { spent: 0, usage: [], finishReasons: [] }, saved = []
+  const it = await chatRelay({
+    upstream: await upstreamAt(target),
+    model: geminiModel,
+    rates: geminiRates,
+    ledger,
+    trial,
+    persist: () => saved.push(JSON.stringify({ ledger, trial })),
+  })
+  servers.push({ closeAllConnections() {}, close: () => it.close() })
+  const send = (reqPath, { method = 'POST', headers = {}, body = geminiBody() } = {}) => new Promise((resolve, reject) => {
+    const payload = method === 'GET' || method === 'DELETE' || method === 'PUT' ? undefined : JSON.stringify(body)
+    const req = request(it.origin, {
+      path: reqPath,
+      method,
+      headers: { 'x-goog-api-key': key, 'content-type': 'application/json', ...headers },
+    }, res => {
+      let text = ''
+      res.setEncoding('utf8').on('data', chunk => { text += chunk }).on('end', () => resolve({ status: res.statusCode, text }))
+    })
+    req.on('error', reject).end(payload)
+  })
+  return { it, trial, ledger, saved, send }
+}
+
+test('Gemini native /v1beta SSE and JSON-array responses forward x-goog-api-key and bill cached, thinking and toolUse tokens accurately', async () => {
+  const usage1 = {
+    promptTokenCount: 100,
+    cachedContentTokenCount: 40,
+    toolUsePromptTokenCount: 15,
+    candidatesTokenCount: 20,
+    thoughtsTokenCount: 10,
+    totalTokenCount: 145,
+  }
+  const usage2 = {
+    promptTokenCount: 100,
+    candidatesTokenCount: 50,
+    thoughtsTokenCount: 30,
+    totalTokenCount: 150, // LiteLLM inclusive case: 100 + 50 === 150 and 50 >= 30 -> output = 50 (no double count)
+  }
+  const replies = [
+    ['text/event-stream', geminiSse(
+      { candidates: [{ content: { role: 'model', parts: [{ text: 'thinking', thought: true }] } }] },
+      { candidates: [{ content: { role: 'model', parts: [{ text: 'done' }] }, finishReason: 'STOP' }], usageMetadata: usage1 },
+    )],
+    ['application/json', JSON.stringify([
+      { candidates: [{ content: { role: 'model', parts: [{ text: 'hi' }] }, finishReason: 'MAX_TOKENS' }], usageMetadata: usage2 },
+    ])],
+  ]
+  const real = await vendor(res => {
+    const [ct, body] = replies.shift()
+    res.writeHead(200, { 'content-type': ct }).end(body)
+  })
+  const r = await geminiRelay(real.origin)
+  assert.equal((await r.send(geminiPath + '?alt=sse')).status, 403, 'closed before the turn starts')
+  r.it.start()
+  assert.equal((await r.send(geminiPath + '?alt=sse', { body: geminiBody({ generationConfig: { maxOutputTokens: 65536 } }) })).status, 200)
+  assert.equal((await r.send(geminiPath)).status, 200)
+  assert.deepEqual(real.seen.map(x => [x.method, x.url, x.googKey, x.key]), [
+    ['POST', geminiPath + '?alt=sse', key, undefined],
+    ['POST', geminiPath, key, undefined],
+  ])
+  assert.equal(JSON.parse(real.seen[0].body).generationConfig.maxOutputTokens, 4096)
+  // Call 1: uncached (100 - 40 + 15 = 75) * 2 + cached 40 * 0.5 + output (20 + 10) * 10 = 150 + 20 + 300 = 470
+  // Call 2: uncached 100 * 2 + inclusive output 50 * 10 = 200 + 500 = 700
+  assert.equal(r.ledger.spent, 1170)
+  assert.equal(r.trial.spent, 1170)
+  assert.equal(r.ledger.calls, 2)
+  assert.deepEqual(r.trial.finishReasons, ['STOP', 'MAX_TOKENS'])
+  assert.deepEqual(r.trial.usage, [
+    { prompt: 115, completion: 30, cached: 40, reasoning: 10 },
+    { prompt: 100, completion: 50, cached: 0, reasoning: 30 },
+  ])
+  assert.deepEqual([...r.it.keys], [key])
+  r.it.stop()
+})
+
+test('Gemini native allowlist rejects wrong path, wrong model, non-POST, query leaks, wrong host and redirects without leaking x-goog-api-key', async () => {
+  const other = await vendor(good)
+  const real = await vendor(res => res.writeHead(200, { 'content-type': 'text/event-stream' }).end(geminiSse({
+    candidates: [{ finishReason: 'STOP' }],
+    usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 2, totalTokenCount: 12 },
+  })))
+  const badRoutes = [
+    ['POST', '/v1beta/models/' + geminiModel.modelKey + ':generateContent'],
+    ['POST', '/v1/models/' + geminiModel.modelKey + ':streamGenerateContent?alt=sse'],
+    ['POST', '/v1beta/models/other-model:streamGenerateContent?alt=sse'],
+    ['POST', '/v1beta/models/gemini-3X8-flash:streamGenerateContent?alt=sse'], // regex-dot guard
+    ['POST', geminiPath + '/extra'],
+    ['POST', '/v1beta/models/../models/' + geminiModel.modelKey + ':streamGenerateContent'],
+    ['POST', '/v1beta/models/' + geminiModel.modelKey + '%2Fother:streamGenerateContent'],
+    ['POST', geminiPath + '?alt=sse&key=' + key],
+    ['POST', geminiPath + '?alt=json'],
+    ['POST', geminiPath + '?alt=sse#frag'],
+    ['GET', geminiPath + '?alt=sse'],
+    ['PUT', geminiPath + '?alt=sse'],
+    ['DELETE', geminiPath + '?alt=sse'],
+  ]
+  for (const [method, badPath] of badRoutes) {
+    assert.equal(classifyPaidRequest(badPath, method, geminiModel), null, method + ' ' + badPath)
+    const r = await geminiRelay(real.origin)
+    r.it.start()
+    assert.equal((await r.send(badPath, { method })).status, 403, method + ' ' + badPath)
+    assert.throws(() => r.it.check(), method === 'GET' ? /Unexpected read/ : /Unpriced request/)
+  }
+  const { host: otherHost } = new URL(other.origin)
+  for (const [badPath, headers] of [['//' + otherHost + geminiPath], [other.origin + geminiPath], [geminiPath, { host: otherHost }]]) {
+    const r = await geminiRelay(real.origin)
+    r.it.start()
+    assert.equal((await r.send(badPath, { headers })).status, 403)
+  }
+  assert.equal(real.seen.length, 0)
+  assert.equal(other.seen.length, 0)
+
+  // Both 302 and 307 redirects must abort without forwarding x-goog-api-key to the target origin.
+  for (const status of [302, 307]) {
+    const moved = await vendor(res => res.writeHead(status, { location: other.origin + geminiPath + '?alt=sse' }).end())
+    const r = await geminiRelay(moved.origin)
+    r.it.start()
+    assert.equal((await r.send(geminiPath + '?alt=sse')).status, 403)
+    assert.throws(() => r.it.check())
+    assert.equal(moved.seen.length, 1)
+    assert.equal(other.seen.length, 0, 'redirect target must never receive request or x-goog-api-key on ' + status)
+  }
+})
+
+test('Gemini missing or malformed usageMetadata charges full reservation and stops, never billing zero', async () => {
+  const cases = [
+    geminiSse({ candidates: [{ finishReason: 'STOP' }] }), // missing usageMetadata
+    geminiSse(
+      { candidates: [{ finishReason: 'STOP' }], usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 2, totalTokenCount: 12 } },
+      { usageMetadata: null }, // trailing explicit null must override earlier chunk
+    ),
+    geminiSse({ candidates: [{ finishReason: 'STOP' }], usageMetadata: {} }),
+    geminiSse({ candidates: [{ finishReason: 'STOP' }], usageMetadata: { promptTokenCount: 10 } }), // missing candidatesTokenCount
+    geminiSse({ candidates: [{ finishReason: 'STOP' }], usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 2, thoughtsTokenCount: -1 } }),
+    geminiSse({ candidates: [{ finishReason: 'STOP' }], usageMetadata: { promptTokenCount: 100, candidatesTokenCount: 20, thoughtsTokenCount: 30, totalTokenCount: 120 } }), // under-reported total
+    geminiSse({ error: { code: 500, message: 'stream failed' } }),
+    'data: {"candidates":[{"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":10', // truncated JSON
+  ]
+  for (const badResponse of cases) {
+    const real = await vendor(res => res.writeHead(200, { 'content-type': 'text/event-stream' }).end(badResponse))
+    const r = await geminiRelay(real.origin)
+    const body = geminiBody()
+    const expectedUpper = quote(geminiRates, geminiModel, structuredClone(body), 'gemini').upper
+    r.it.start()
+    assert.equal((await r.send(geminiPath + '?alt=sse', { body })).status, 403)
+    assert.equal(r.ledger.spent, expectedUpper, 'reservation must remain charged')
+    assert.equal(r.trial.spent, expectedUpper)
+    assert.equal(r.trial.usage.length, 0)
+    assert.throws(() => r.it.check())
+    // Stopped: a follow-up request must not reach the vendor.
+    assert.equal((await r.send(geminiPath + '?alt=sse', { body })).status, 403)
+    assert.equal(real.seen.length, 1)
+  }
+})
+
+test('Gemini enforces text-only quoting, invalid cache counts, redaction, and shared single-owner budget caps', async t => {
+  assert.throws(() => normalizeUsage('gemini', { promptTokenCount: 0, candidatesTokenCount: 1 }), /Missing usage/)
+  const badCache = normalizeUsage('gemini', { promptTokenCount: 100, cachedContentTokenCount: 150, candidatesTokenCount: 5, totalTokenCount: 105 })
+  assert.deepEqual(badCache, { prompt: 100, completion: 5, cached: 0, reasoning: 0, badCache: true })
+  const nullCache = normalizeUsage('gemini', { promptTokenCount: 100, cachedContentTokenCount: null, candidatesTokenCount: 5, totalTokenCount: 105 })
+  assert.deepEqual(nullCache, { prompt: 100, completion: 5, cached: 0, reasoning: 0, badCache: true })
+
+  // Non-text media part and cross-protocol body mismatch are rejected before reserving.
+  const real = await vendor(res => res.writeHead(200, { 'content-type': 'text/event-stream' }).end(geminiSse({
+    candidates: [{ finishReason: 'STOP' }],
+    usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 2, cachedContentTokenCount: 20, totalTokenCount: 12 },
+  })))
+  const r = await geminiRelay(real.origin)
+  r.it.start()
+  assert.equal((await r.send(geminiPath + '?alt=sse', { body: geminiBody({ contents: [{ role: 'user', parts: [{ inlineData: { mimeType: 'image/png', data: 'abc' } }] }] }) })).status, 403)
+  assert.throws(() => r.it.check(), /Unquoted request/)
+  assert.equal(real.seen.length, 0)
+  assert.equal(r.ledger.spent, 0)
+
+  const rCross = await geminiRelay(real.origin)
+  rCross.it.start()
+  assert.equal((await rCross.send(geminiPath + '?alt=sse', { body: { model: geminiModel.modelKey, messages: [{ role: 'user', content: 'hi' }] } })).status, 403)
+  assert.throws(() => rCross.it.check(), /Unquoted request/)
+  assert.equal(real.seen.length, 0)
+
+  // Invalid cache hit bills at full input rate and increments badCacheCounts.
+  const rBadCache = await geminiRelay(real.origin)
+  rBadCache.it.start()
+  assert.equal((await rBadCache.send(geminiPath + '?alt=sse')).status, 200)
+  assert.equal(rBadCache.trial.badCacheCounts, 1)
+  assert.equal(rBadCache.ledger.spent, 10 * 2 + 2 * 10) // no cache discount
+
+  // Shared single-owner cap enforcement stops Gemini before sending.
+  const rCapped = await geminiRelay(real.origin, budget('smoke', '0.000100'))
+  rCapped.it.start()
+  assert.equal((await rCapped.send(geminiPath + '?alt=sse')).status, 403)
+  assert.throws(() => rCapped.it.check(), /^Error: single_cap_exceeded$/)
+  assert.equal(real.seen.length, 1)
+
+  // Redacts echoed x-goog-api-key in error messages and persisted snapshots.
+  const said = []
+  for (const name of ['log', 'warn', 'error']) t.mock.method(console, name, (...parts) => said.push(parts.join(' ')))
+  const leaky = await vendor(res => res.writeHead(401).end('bad key ' + key))
+  const rLeak = await geminiRelay(leaky.origin)
+  rLeak.it.start()
+  const { text } = await rLeak.send(geminiPath + '?alt=sse')
+  let err
+  try { rLeak.it.check() } catch (e) { err = e }
+  assert.match(err.message, /Chat HTTP 401 bad key \[REDACTED\]/)
+  assert.doesNotMatch([text, err.stack, ...rLeak.saved, ...said].join('\n'), new RegExp(key))
+})
+
+test('Gemini rejects cachedContent, validates/clamps thinkingConfig, and parses multi-line SSE data events', async () => {
+  const multiLineSse = [
+    ': keep-alive',
+    'event: message\ndata: {"candidates":[{"content":{"role":"model","parts":[{"text":"ok"}]}\ndata: ,"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":30,"candidatesTokenCount":5,"thoughtsTokenCount":3,"totalTokenCount":38}}',
+    'data: [DONE]',
+  ].join('\n\n')
+  const real = await vendor(res => res.writeHead(200, { 'content-type': 'text/event-stream' }).end(multiLineSse))
+
+  // (a) cachedContent handle must be rejected before reserving or forwarding.
+  const rCached = await geminiRelay(real.origin)
+  rCached.it.start()
+  assert.equal((await rCached.send(geminiPath + '?alt=sse', { body: geminiBody({ cachedContent: 'cachedContents/abc123' }) })).status, 403)
+  assert.throws(() => rCached.it.check(), /Unquoted request/)
+  assert.equal(real.seen.length, 0)
+  assert.equal(rCached.ledger.spent, 0)
+
+  // (b) thinkingConfig validation & clamping (keep -1, 0, and thinkingLevel strings).
+  for (const badThinking of [null, [], 'LOW']) {
+    assert.throws(() => quote(geminiRates, geminiModel, geminiBody({ generationConfig: { thinkingConfig: badThinking } }), 'gemini'), /Unquoted request/)
+  }
+  for (const badBudget of [-2, 1.5, '1024', null]) {
+    assert.throws(() => quote(geminiRates, geminiModel, geminiBody({ generationConfig: { thinkingConfig: { thinkingBudget: badBudget } } }), 'gemini'), /Invalid output limit/)
+  }
+
+  const rThink = await geminiRelay(real.origin)
+  rThink.it.start()
+  // Clamps thinkingBudget 16000 -> 4096 when maxOutputTokens is clamped to 4096.
+  assert.equal((await rThink.send(geminiPath + '?alt=sse', {
+    body: geminiBody({ generationConfig: { maxOutputTokens: 16000, thinkingConfig: { thinkingBudget: 16000, includeThoughts: true } } }),
+  })).status, 200)
+  // Clamps thinkingBudget 2048 -> 1024 when maxOutputTokens is 1024.
+  assert.equal((await rThink.send(geminiPath + '?alt=sse', {
+    body: geminiBody({ generationConfig: { maxOutputTokens: 1024, thinkingConfig: { thinkingBudget: 2048 } } }),
+  })).status, 200)
+  // Preserves dynamic thinkingBudget: -1 and thinkingLevel: 'LOW'.
+  assert.equal((await rThink.send(geminiPath + '?alt=sse', {
+    body: geminiBody({ generationConfig: { thinkingConfig: { thinkingBudget: -1 } } }),
+  })).status, 200)
+  assert.equal((await rThink.send(geminiPath + '?alt=sse', {
+    body: geminiBody({ generationConfig: { thinkingConfig: { thinkingLevel: 'LOW' } } }),
+  })).status, 200)
+  assert.equal((await rThink.send(geminiPath + '?alt=sse', {
+    body: geminiBody({ generationConfig: { thinkingConfig: { thinkingBudget: 0 } } }),
+  })).status, 200)
+
+  const forwarded = real.seen.map(entry => JSON.parse(entry.body).generationConfig)
+  assert.deepEqual(forwarded, [
+    { maxOutputTokens: 4096, thinkingConfig: { thinkingBudget: 4096, includeThoughts: true } },
+    { maxOutputTokens: 1024, thinkingConfig: { thinkingBudget: 1024 } },
+    { maxOutputTokens: 4096, thinkingConfig: { thinkingBudget: -1 } },
+    { maxOutputTokens: 4096, thinkingConfig: { thinkingLevel: 'LOW' } },
+    { maxOutputTokens: 4096, thinkingConfig: { thinkingBudget: 0 } },
+  ])
+  // (c) Multi-line SSE event billed accurately for all 5 calls: 30 * 2 + (5 + 3) * 10 = 140 each.
+  assert.equal(rThink.ledger.spent, 5 * 140)
+  assert.deepEqual(rThink.trial.finishReasons, ['STOP', 'STOP', 'STOP', 'STOP', 'STOP'])
+  assert.deepEqual(rThink.trial.usage[0], { prompt: 30, completion: 8, cached: 0, reasoning: 3 })
+  rThink.it.stop()
 })
