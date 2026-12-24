@@ -15,10 +15,11 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { APPROVAL_ENV, ciApprovals, evaluateSelfWrittenCapacityIncrease, localApprovals, parseLocBaseline } from './lib/coordApprovals.mjs'
 import { countTextLines, gitPaths, trackedFiles } from './lib/gitPaths.mjs'
 import {
-  SELF_WRITTEN_FILE, evaluateSelfWritten, isGatedCodeFile, isProductionCode, isTestFilePath, parseNumstatZ,
-  pathMatches, selfWrittenScope, staticPrefixOf,
+  SELF_WRITTEN_FILE, SELF_WRITTEN_LOC_FILE, evaluateSelfWritten, isGatedCodeFile, isProductionCode, isTestFilePath,
+  measureTreeSelfWrittenLoc, parseNumstatZ, pathMatches, selfWrittenScope, staticPrefixOf,
 } from './self-written-lib.mjs'
 
 const repoRoot = process.env.SELF_WRITTEN_REPO_ROOT
@@ -33,25 +34,30 @@ function resolveBase() {
   try { return git(['merge-base', 'HEAD', 'origin/main']) } catch { return null }
 }
 
-const LOC_FILE = 'scripts/self-written-loc-baseline.json'
-function readLimit(raw) {
-  const maxLoc = JSON.parse(raw)?.maxLoc
-  if (!Number.isSafeInteger(maxLoc) || maxLoc < 0) throw new Error('maxLoc 必须是非负整数')
-  return maxLoc
-}
-
-// capacity 由本门岗负责。首次引入时基线上确实没有该文件才免比较，读失败不能当成首次引入。
-function checkCapacity(registry, base, errors, sourceFiles) {
-  const maxLoc = readLimit(fs.readFileSync(path.join(repoRoot, LOC_FILE), 'utf8'))
+function checkCapacity(registry, base, baseRegistry, errors, advisories, sourceFiles) {
+  const headBaseline = parseLocBaseline(fs.readFileSync(path.join(repoRoot, SELF_WRITTEN_LOC_FILE), 'utf8'))
+  const maxLoc = headBaseline.maxLoc
   if (!base) throw new Error('拿不到可信 base，无法确认上限是否调大')
-  if (gitPaths(['ls-tree', '--name-only', base, '--', LOC_FILE], { cwd: repoRoot }).length) {
-    const previous = readLimit(git(['show', `${base}:${LOC_FILE}`]))
-    if (maxLoc > previous) errors.push(`${LOC_FILE} 的 maxLoc 从 ${previous} 调大到 ${maxLoc}，只许往下调`)
-  }
   const { registered, inDomain } = selfWrittenScope(registry)
   const files = sourceFiles
     .filter((file) => isProductionCode(file) && registered(file) && !inDomain(file))
   const loc = files.reduce((sum, file) => sum + countTextLines(fs.readFileSync(path.join(repoRoot, file), 'utf8')), 0)
+  if (gitPaths(['ls-tree', '--name-only', base, '--', SELF_WRITTEN_LOC_FILE], { cwd: repoRoot }).length) {
+    const baseBaseline = parseLocBaseline(git(['show', `${base}:${SELF_WRITTEN_LOC_FILE}`]))
+    let baseLoc = null
+    if (headBaseline.maxLoc > baseBaseline.maxLoc) {
+      if (!baseRegistry) throw new Error(`拿不到 ${base} 的 ${SELF_WRITTEN_FILE}，无法核验实际行数增量`)
+      baseLoc = measureTreeSelfWrittenLoc({ git, ref: base, registry: baseRegistry }).loc
+    }
+    const prRaw = process.env.SELF_WRITTEN_PR?.trim()
+    const pr = prRaw && /^\d+$/.test(prRaw) ? Number(prRaw) : null
+    const approvals = process.env.CI === 'true' && !process.env[APPROVAL_ENV]
+      ? ciApprovals
+      : localApprovals({ pr })
+    const increase = evaluateSelfWrittenCapacityIncrease({ baseBaseline, headBaseline, baseLoc, headLoc: loc, approvals })
+    if (!increase.ok) errors.push(...increase.lines)
+    else advisories.push(...increase.lines)
+  }
   const summary = `登记的非领域生产源码 ${files.length} 个文件 · ${loc} 行（上限 ${maxLoc}）`
   if (loc > maxLoc) errors.push(`${summary}，超出 ${loc - maxLoc} 行，请接入现成实现或删减自写代码`)
   return summary
@@ -119,9 +125,9 @@ const { errors, warnings, advisories, violations, enforcing } = evaluateSelfWrit
 })
 let capacity
 try {
-  capacity = checkCapacity(registry, base, errors, sourceFiles)
+  capacity = checkCapacity(registry, base, baseRegistry, errors, advisories, sourceFiles)
 } catch (error) {
-  errors.push(`${LOC_FILE} 容量检查失败：${error.message}`)
+  errors.push(`${SELF_WRITTEN_LOC_FILE} 容量检查失败：${error.message}`)
 }
 
 for (const message of warnings) console.warn(`⚠️ [警告期，${registry.enforceFrom} 起阻断] ${message}`)
