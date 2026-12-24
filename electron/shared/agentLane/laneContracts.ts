@@ -1,8 +1,11 @@
+import type { ToolCall, ToolCallContent, ToolCallStatus, ToolKind } from '@agentclientprotocol/sdk'
 import type { LaneAssistantFault } from './laneAssistantFault.js';
 import { GENERATED_THINKING_LEVELS, type ThinkingLevel } from '../modelFacts.generated.js';
 import type { StoryboardRequestTarget } from '../agentCapabilities/generationInvocationContext'
 import type { CanvasWriteApprovalAuthority } from '../agentCapabilities/transportContracts'
 import type { PendingSpendRead } from '../contracts/pendingSpendConfirm'
+
+export type { ToolCall, ToolCallContent, ToolCallStatus, ToolKind }
 // Agent lane · 中立契约层（阶段 1 影子期）
 //
 // 这一层是渲染进程与主进程**唯一**共同认识的东西。它刻意不认识 pi：pi 的类型只在
@@ -53,6 +56,61 @@ export type LaneUserAttachment = Readonly<{ assetId: string; version: number; di
  */
 export type LaneAttachmentResolver = (claims: readonly ProjectAgentAttachmentClaim[]) => readonly LaneUserAttachment[]
 
+/**
+ * Nomi-specific metadata attached under ACP `ToolCall._meta['nomi']`.
+ * Standard ACP fields (`toolCallId`, `title`, `name`, `kind`, `status`, `content`, `rawInput`, `rawOutput`)
+ * live on `ToolCall` directly; Nomi domain envelopes live strictly under `_meta`.
+ */
+export const LANE_TOOL_META_KEY = 'nomi' as const
+
+export interface LaneToolMeta {
+  /** Result envelope written alongside the model's `User sees:` tail (e.g. `operationId` for generation links). */
+  readonly nextAction?: LaneToolNextAction
+  /** Structured failure envelope for localized error copy & details. */
+  readonly failure?: LaneToolPublicFailure
+  /** Entry identity of the settled tool-result message in the pi transcript (when present). */
+  readonly resultEntryId?: string
+  readonly resultEntrySeq?: number
+  /** True when a settled tool-result arrived without its originating toolCall in the loaded page. */
+  readonly resultOnly?: true
+}
+
+export type LaneToolCallPart = LanePartIdentity & {
+  readonly kind: 'tool'
+  readonly toolCall: ToolCall
+}
+
+/** Read Nomi domain metadata from an ACP `ToolCall._meta` namespace. */
+export function laneToolMetaOf(toolCall: ToolCall): LaneToolMeta | undefined {
+  const meta = toolCall._meta?.[LANE_TOOL_META_KEY]
+  return meta && typeof meta === 'object' && !Array.isArray(meta) ? meta as LaneToolMeta : undefined
+}
+
+/** Return a copy of `toolCall` with `patch` merged into `_meta.nomi`, preserving other `_meta` keys. */
+export function withLaneToolMeta(toolCall: ToolCall, patch: LaneToolMeta): ToolCall {
+  if (Object.keys(patch).length === 0) return toolCall
+  const existingMeta = toolCall._meta && typeof toolCall._meta === 'object' && !Array.isArray(toolCall._meta)
+    ? toolCall._meta : {}
+  const existingNomi = laneToolMetaOf(toolCall) ?? {}
+  return {
+    ...toolCall,
+    _meta: {
+      ...existingMeta,
+      [LANE_TOOL_META_KEY]: { ...existingNomi, ...patch },
+    },
+  }
+}
+
+/** Extract joined text blocks from ACP `ToolCall.content`. */
+export function laneToolTextOf(toolCall: ToolCall): string {
+  if (!Array.isArray(toolCall.content) || toolCall.content.length === 0) return ''
+  return toolCall.content
+    .filter((block): block is Extract<ToolCallContent, { type: 'content' }> & { content: { type: 'text'; text: string } } =>
+      block.type === 'content' && block.content?.type === 'text' && typeof block.content.text === 'string')
+    .map((block) => block.content.text)
+    .join('')
+}
+
 export type LanePart =
   | (LanePartIdentity & {
       readonly kind: 'error'
@@ -83,41 +141,7 @@ export type LanePart =
     })
   | (LanePartIdentity & { readonly kind: 'assistant-text'; readonly text: string; readonly streaming: boolean; readonly interrupted?: true; readonly continuationEntryId?: string; readonly retryInputEntryId?: string })
   | (LanePartIdentity & { readonly kind: 'thinking'; readonly text: string; readonly streaming: boolean })
-  | (LanePartIdentity & {
-      readonly kind: 'tool-call'
-      readonly toolCallId: string
-      readonly toolName: string
-      readonly args: unknown
-      /** 工具已经开跑、结果还没落定（来自 `LaneSnapshot.operation.runningTools`）。 */
-      readonly running: boolean
-    })
-  | (LanePartIdentity & {
-      readonly kind: 'tool-result'
-      readonly toolCallId: string
-      readonly toolName: string
-      /**
-       * **模型看到的那段正文，逐字**（含宿主拼在末尾的 `User sees: …` 那一行）。投影这一层的职责
-       * 是「走一遍，不重排」，所以它不动正文——「面板该印哪一段」是渲染层的判断，落在
-       * `laneViewModel` 里（它按下面这个信封去尾）。
-       */
-      readonly text: string
-      readonly isError: boolean
-      /**
-       * 这次工具结果自己带的返回信封（`details.nextAction`，由 `laneTools.mts` 与那行尾巴**同时**写进结果）。
-       *
-       * 带它上来不是为了给用户印第二遍 `userSees`——那句话是**给模型转述用的**（英文、第三人称写用户），
-       * 它讲的事面板自己已经画出来了（撤销钮、确认卡）。带它上来是为了让渲染层能按**结构**把那行尾巴摘掉，
-       * 而不是去认 "User sees:" 这个前缀。缺席 = 这次结果没有信封（读动词、失败、旧转录），不是「没有下一步」。
-       */
-      readonly nextAction?: LaneToolNextAction
-      /**
-       * 失败时的**结构化信封**（`details.failure`，由 `laneHost` 的 `after_tool` 挂上）。
-       *
-       * 带它上来是为了让渲染层按 `code` 查 i18n 词条——面板要印的是本语言的一句人话，
-       * 不是模型收到的那段英文散文。缺席 = 这次不是失败，或旧转录里没有信封（退回原正文）。
-       */
-      readonly failure?: LaneToolPublicFailure
-    })
+  | LaneToolCallPart
   | (LanePartIdentity & {
       /**
        * 宿主领域记录，经 `appendCustomEntry` 骑在**同一条**转录上（方案 §7 岔路 2 = B）。

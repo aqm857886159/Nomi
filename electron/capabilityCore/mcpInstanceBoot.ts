@@ -4,6 +4,7 @@
 // 分诊：库匹配 + 活 + 心跳新鲜 → 连（happy path）；库不匹配/心跳陈旧/旧版 v1 → **快速失败**（≤10s，给人话，绝不
 // 静默串到别人的库）；进程死/没广告 → 冷启（唯一还走满 60s 的路）。这台机器上真有并发会话依赖 ~/.nomi 里的活
 // 广告，本模块的隔离与快速失败就是为了杜绝 2026-08-17 那次「我的项目连进走查库」。
+import { desktopT } from '../desktopStrings'
 import net from 'node:net'
 import { setTimeout as delay } from 'node:timers/promises'
 import { spawn, type ChildProcess } from 'node:child_process'
@@ -84,10 +85,6 @@ export function readLiveInstance(): InstanceAdvertisement | null {
   return verdict.kind === 'match' ? verdict.instance : null
 }
 
-function localized(zh: string, en: string): string {
-  return resolveLauncherLocale() === 'en' ? en : zh
-}
-
 const LEGACY_CODEX_WRITES_PROOF_ENV = 'NOMI_MCP_CODEX_WRITES_PROOF'
 
 /** Resolve the owning Nomi installation root (outermost `.app` on macOS, install dir on Windows/Linux). */
@@ -152,29 +149,22 @@ export function resolveDefaultAppCommand(
 }
 
 /** Keep diagnostics small and redact before truncating model-visible text. */
-function startupError(zh: string, en: string, diagnostic = ''): Error {
+function startupError(message: string, diagnostic = ''): Error {
   const detail = redactKernel(diagnostic, {
     secrets: [process.env[MCP_CLIENT_PROOF_ENV] ?? '', process.env[LEGACY_CODEX_WRITES_PROOF_ENV] ?? '', readToken() ?? ''],
   })
     .replace(/\p{Cc}+/gu, ' ').trim().slice(0, 400)
-  return new Error(localized(zh, en) + (detail ? ' ' + detail : ''))
+  return new Error(message + (detail ? ' ' + detail : ''))
 }
 
 function fastFailMessage(verdict: AdvertVerdict): string | null {
   switch (verdict.kind) {
     case 'mismatch':
-      return localized(
-        'Nomi 连到的不是你的项目库。请重启 Nomi，或关掉占用它的另一个会话后重试。',
-        'Nomi serves a different project library. Restart Nomi or close the other session and retry.',
-      )
+      return desktopT('launcher.mismatch', {}, resolveLauncherLocale())
     case 'stale':
-      if (resolveLauncherLocale() === 'en') return 'Nomi stopped responding. Restart Nomi and retry.'
-      return [
-        'Nomi 实例失联了（进程还在但已停止心跳，可能卡死或挂起）。',
-        '请重启 Nomi 后重试。',
-      ].join('\n')
+      return desktopT('launcher.stale', {}, resolveLauncherLocale())
     case 'legacy':
-      return localized('Nomi 实例信息是旧版格式，重启 Nomi 后重试。', 'Nomi is using an outdated instance record. Restart Nomi and retry.')
+      return desktopT('launcher.legacy', {}, resolveLauncherLocale())
     default:
       return null
   }
@@ -232,7 +222,7 @@ function bootedAlive(app: BootedApp | null): boolean {
 
 function spawnNomi(): BootedApp {
   const command = String(process.env[APP_COMMAND_ENV] || '').trim() || resolveDefaultAppCommand() || ''
-  if (!command) throw startupError('启动命令缺失，请在 Nomi 设置中重新连接客户端。', 'Nomi MCP launcher is missing its app command. Reconnect this client in Nomi settings.')
+  if (!command) throw startupError(desktopT('launcher.noCommand', {}, resolveLauncherLocale()))
   const env = { ...process.env }
   delete env.ELECTRON_RUN_AS_NODE
   for (const key of Object.keys(env)) {
@@ -257,11 +247,7 @@ function spawnNomi(): BootedApp {
     failedExitsSinceLive += 1
     if (failedExitsSinceLive >= MAX_FAILED_EXITS) {
       circuitOpenedAt = Date.now()
-      circuitError = startupError(
-        `Nomi 连续 ${MAX_FAILED_EXITS} 次启动失败。请手动打开 Nomi 后重试。`,
-        `Nomi failed to start after ${MAX_FAILED_EXITS} attempts. Open Nomi manually and retry.`,
-        `code=${code} signal=${signal} ${app.stderr}`,
-      )
+      circuitError = startupError(desktopT('launcher.failedAttempts', { count: MAX_FAILED_EXITS }, resolveLauncherLocale()), `code=${code} signal=${signal} ${app.stderr}`)
     }
   })
   booted = app
@@ -387,7 +373,7 @@ export async function ensureLiveInstance(
       } else if (readiness === false || readiness === 'pending') {
         // The RPC advert can precede HTTP readiness. Never spawn a competing process in this gap.
         readySince ||= Date.now()
-        if (Date.now() >= Math.min(deadline, readySince + FAST_FAIL_BUDGET_MS)) throw startupError('Nomi 的 HTTP 服务未就绪，请重启 Nomi 后重试。', 'The Nomi HTTP service is unavailable. Restart Nomi and retry.')
+        if (Date.now() >= Math.min(deadline, readySince + FAST_FAIL_BUDGET_MS)) throw startupError(desktopT('launcher.httpUnavailable', {}, resolveLauncherLocale()))
         await waitForAdvert()
         continue
       } else {
@@ -403,7 +389,7 @@ export async function ensureLiveInstance(
     readySince = 0
     const fastFail = fastFailMessage(verdict)
     if (fastFail) throw new Error(fastFail) // 库不匹配/陈旧/旧版：别串库、别盲等，立即人话失败（含冷启途中并发抢注）
-    if (booted?.failure) throw startupError('Nomi 启动失败，请重新连接客户端。', 'Nomi failed to launch. Reconnect this client.', booted.failure)
+    if (booted?.failure) throw startupError(desktopT('launcher.failed', {}, resolveLauncherLocale()), booted.failure)
     if (attempted && Date.now() >= deadline) break
     attempted = true
     const isBootedProcess = verdict.kind === 'match' && booted?.child.pid !== undefined && verdict.instance.pid === booted.child.pid
@@ -411,7 +397,7 @@ export async function ensureLiveInstance(
       // 见过它活、现在没广告（或仍在退出的就是它自己）：等它结束再重拉，但不无限等。
       exitingSince ||= Date.now()
       if (Date.now() - exitingSince > EXITING_WAIT_MS) {
-        throw startupError('Nomi 已停止服务但进程尚未退出。请结束 Nomi 后重试。', 'Nomi stopped serving but has not exited. Quit Nomi and retry.')
+        throw startupError(desktopT('launcher.stopped', {}, resolveLauncherLocale()))
       }
     } else {
       exitingSince = 0
@@ -420,9 +406,9 @@ export async function ensureLiveInstance(
     await waitForAdvert()
   }
   if (bootedAlive(booted)) {
-    throw startupError('Nomi 在 60 秒内未就绪，请稍后重试。', 'Nomi did not become ready within 60 seconds. Retry later.', booted?.stderr)
+    throw startupError(desktopT('launcher.notReady', {}, resolveLauncherLocale()), booted?.stderr)
   }
-  throw startupError('Nomi 在 60 秒内未能启动，请手动打开后重试。', 'Nomi failed to start within 60 seconds. Open Nomi manually and retry.', booted?.stderr)
+  throw startupError(desktopT('launcher.notStarted', {}, resolveLauncherLocale()), booted?.stderr)
 }
 
 export function stopTestInstance(): void {

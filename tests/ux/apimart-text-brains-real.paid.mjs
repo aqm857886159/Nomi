@@ -18,9 +18,9 @@ import { allowImageInputFor, apimartOriginOf, askEachBrain, brainSamples, readUs
 
 const { APIMART_TEXT_MODELS } = tsxRequire('../../electron/catalog/apimartTexts.ts', import.meta.url)
 
-/** 这次（2026-11-07 按官方文档对齐）去掉读图声明的 7 个：没有一手依据，带图真调用一次才决定加不加回去。 */
+/** 这次（2026-11-07 按官方文档对齐）去掉读图声明的候选（gemini-4-argon 2026-12-23 下架已移出）。 */
 const IMAGE_CANDIDATES_REMOVED_20261107 = Object.freeze([
-  'claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-fable-5.1', 'gemini-4-argon', 'gemini-3.8-flash', 'deepseek-v4.1-flash',
+  'claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-fable-5.1', 'gemini-3.8-flash', 'deepseek-v4.1-flash',
 ])
 
 const brains = APIMART_TEXT_MODELS.filter((model) => !model.meta?.promptRefineOnly).map((model) => model.modelKey)

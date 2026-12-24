@@ -283,6 +283,8 @@ export type GenerationHandOverFailure = {
   kind: "parameter_rejected" | "not_sent";
   /** 语义码（如 `provider_rejected`、`director_preview_blocked`、`node_generation_in_flight`），只给卡选文案用。 */
   code: string;
+  /** 发送前拒发句子里要插的值（数字、模型名、参考种类名）。 */
+  params?: Record<string, string>;
 };
 
 /**
@@ -344,6 +346,8 @@ export type GenerationPresentation = {
   policyDecisionDeadlineAt?: string;
   /** 这一次摆到卡上的那几镜（按计划顺序；单镜旧形态 = 顶层候选的 candidateId）。 */
   shotIds: string[];
+  /** Shot candidate revisions captured when this presentation opened (guards idempotent observe re-entry). */
+  shotRevisions?: Record<string, number>;
   openedAt: string;
   /**
    * 这一次出价开出来时，Run 上已经有几道付费门（`spendAuthorizationGates` 的个数）。在它之后建的门才算「在这一次出价里点的」

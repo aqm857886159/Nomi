@@ -43,7 +43,17 @@
       "id": "claude-fable-5-1",
       "declareReasoning": false
     },
-    "gemini-4-argon": {
+    "gemini-4-neon": {
+      "file": "google.json",
+      "api": "google-generative-ai",
+      "declareReasoning": false
+    },
+    "gemini-4-carbon": {
+      "file": "google.json",
+      "api": "google-generative-ai",
+      "declareReasoning": false
+    },
+    "gemini-4-hydrogen": {
       "file": "google.json",
       "api": "google-generative-ai",
       "declareReasoning": false

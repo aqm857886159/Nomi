@@ -184,7 +184,6 @@ const { app, win } = await launchNomiApp({
   name: 'project-switch-background-run',
   userDataDir, settingsDir, projectsDir,
   settleMs: 0,
-  args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'],
   initialLocalStorage: { '__nomiE2E': '1', 'nomi:splash:v1': 'seen', 'nomi:journey-tour:v1': 'seen', 'nomi:canvas-gesture-hint:v1': 'seen' },
   env: { NOMI_RENDERER_URL: `file://${path.join(repoRoot, 'dist/index.html')}` },
 })

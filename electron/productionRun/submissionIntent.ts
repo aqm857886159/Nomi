@@ -409,7 +409,7 @@ export function createSubmissionIntent(input: { root: string; scope: readonly st
           dispatch({ vendor, request }, admission, { idempotencyKey: bindIdempotencyKey(idempotencyKey) }));
         if (!observed.ok) {
           if (observed.notDispatched && !(observed.error instanceof SubmissionNotDispatchedError)) {
-            throw Object.assign(new SubmissionNotDispatchedError(String(observed.error), observed.notDispatched), { cause: observed.error });
+            throw new SubmissionNotDispatchedError(observed.error instanceof Error ? observed.error : new Error(String(observed.error)), observed.notDispatched);
           }
           throw observed.error;
         }
@@ -436,14 +436,14 @@ export function createSubmissionIntent(input: { root: string; scope: readonly st
   async function recordResult(attemptId: string, result: Result) {
     try {
       const { lock, lease } = acquireClaim();
-      try {
+      await lock.withLock(async () => {
         const envelope = envelopeFor(operationFor(attemptId), attemptId);
         const observed = envelope.read();
         if (!observed || observed.state === "materialized") return;
         const polled = await envelope.markPolled({ observed, status: result.status || "unknown", raw: result });
         settle(observed.runId, attemptId, result.status);
         if (polled.providerStatus === "succeeded" && result.assets?.length) await envelope.withMaterialization(polled.envelope, async (_current, complete) => complete());
-      } finally { lock.release(lease); }
+      }, lease);
     } catch (error) { logWarn("production-run", "submission-intent-record-result-failed", { intentId }, error); }
   }
 

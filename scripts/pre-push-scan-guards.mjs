@@ -99,6 +99,7 @@ export const SCAN_GUARDS = Object.freeze([
   { file: 'electron/catalog/vendorAuthSpecReadPaths.test.ts', roots: ELECTRON }, // 5 秒
   { file: 'electron/nativeDialogParent.invariant.test.ts', roots: ELECTRON }, // 4 秒
   { file: 'electron/productionRun/landFirstOneAdmission.test.ts', roots: ELECTRON }, // 6 秒
+  { file: 'electron/productionRun/productionRunLockRenewal.test.ts', roots: ELECTRON }, // 手工拿 Run 锁的文件进清单、手写续租不许新增（<1 秒）
   { file: 'electron/settings/sideBySideInstallSeed.test.ts', roots: ELECTRON }, // 3 秒
   { file: 'electron/shared/agentCapabilities/directGenerationBrakes.boundaries.test.ts', roots: ELECTRON }, // 代答付费只剩一个入口：遍历 electron 找直接调 spendDecidedByPolicy 的生产文件（3 秒）
   { file: 'electron/shared/agentCapabilities/modelHandle.structure.test.ts', roots: ['electron', 'src'] }, // 模型完整名字只在 modelHandle.ts 拼和切、写下的名字只在那里认、发送方式只在 modeForInputs 挑：遍历 electron + src 的生产代码（2 秒）
@@ -374,4 +375,12 @@ export function gateImplementation(scriptTexts, root, exists) {
     if (exists(ref)) refs.add(ref)
   }
   return implementationFiles([...refs], root)
+}
+
+/** 批量跑红了：失败输出只回放最后几行，会只剩最后一个红的；这里把所有红的守卫测试文件点名，并给出只重跑它们的命令（放在输出末尾，回放时一定看得到）。 */
+export function failedGuardSummary(output, ran) {
+  const lines = String(output).split('\n').filter((line) => line.includes('FAIL'))
+  const failed = ran.filter((file) => lines.some((line) => line.includes(file)))
+  if (failed.length === 0) return '[pre-push] 批量守卫红了，但输出里没认出是哪几个（看上面的 FAIL 行）'
+  return [`[pre-push] 红的守卫测试 ${failed.length} 个：`, ...failed.map((file) => `  ${file}`), `只重跑它们：node node_modules/vitest/vitest.mjs run ${failed.join(' ')}`].join('\n')
 }

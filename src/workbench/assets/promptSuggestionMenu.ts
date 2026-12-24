@@ -55,12 +55,12 @@ export function dismissSuggestion(editor: Editor): void {
   if (active) exitSuggestion(editor.view, keys[active.char])
 }
 
-export function insertSlash(editor: Editor): void {
+export function insertSuggestionTrigger(editor: Editor, char: Trigger): void {
   if (editor.isDestroyed || !editor.isEditable) return
   editor.view.focus()
-  if (activeSuggestion(editor.state)?.char === '/') return
+  if (activeSuggestion(editor.state)?.char === char) return
   const at = Math.min(editor.state.selection.to, editor.state.doc.content.size - 1)
-  const tr = editor.state.tr.insertText('/', at, at)
+  const tr = editor.state.tr.insertText(char, at, at)
   editor.view.dispatch(tr.setSelection(TextSelection.create(tr.doc, at + 1)).scrollIntoView())
 }
 

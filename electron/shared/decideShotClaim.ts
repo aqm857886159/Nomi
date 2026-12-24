@@ -3,7 +3,7 @@ import { currentShotAttempt, jobEndedBeforeAcceptance, latestJobForShot, shotInc
 import { isStoppedRunStatus } from "./productionRunStop";
 import { productionJobOpenAs } from "./productionJobOpenAs";
 import { spendAuthorizationGates } from "./productionSpendAuthority";
-import { currentPresentation, draftCardHidden, IN_APP_AGENT_ORIGIN_HOST, latestHandOver, offerShots } from "./productionGenerationPresentation";
+import { currentPresentation, draftCardHidden, latestHandOver, offerShots, usesPendingSpendCard } from "./productionGenerationPresentation";
 
 type ShotClaimRequester = "canvas" | "production";
 type ShotClaimHolder = "canvas" | "production" | "none";
@@ -51,8 +51,8 @@ function decision(holder: ShotClaimHolder, reason: ShotClaimReason, requester: S
 }
 
 /**
- * 面板付费卡那一次出价里这一镜归谁（D2 第③步：卡上点「生成」= 逐镜交给画布单节点提交，一台发动机）。
- * 只管 Agent 在面板里起的出价；外部宿主的出价照旧（它们的确认在它们自己那边）。`undefined` = 出价说明不了，往下照旧判。
+ * 付费卡那一次出价里这一镜归谁（D2 第③步：卡上点「生成」= 逐镜交给画布单节点提交，一台发动机）。
+ * 覆盖所有走付费卡的发起方（内置 Agent 与 MCP / ACP 宿主，`usesPendingSpendCard`）。`undefined` = 出价说明不了，往下照旧判。
  *
  *   · 正在交给画布：只有交接绑着的那一个画布 Run 认领得到；别的（用户在节点上又点了一次）排在后面——同一镜只发一次；
  *   · 出价开着、还没决定：画布可以直接拿走（节点上点生成就是用户对这一镜的决定）；
@@ -65,7 +65,7 @@ function inAppOfferDecision(
   requester: ShotClaimRequester,
   canvasRunId: string | undefined,
 ): ShotClaimDecision | undefined {
-  if (run.origin.host !== IN_APP_AGENT_ORIGIN_HOST) return undefined;
+  if (!usesPendingSpendCard(run.origin.host)) return undefined;
   const presentation = currentPresentation(run.generationPlan);
   if (!presentation) return undefined;
   const shot = offerShots(run).find((entry) => entry.shotId === shotId);
@@ -77,7 +77,9 @@ function inAppOfferDecision(
   }
   if (presentation.closed) return undefined;
   switch (shot.state) {
-    case "undecided": return decision("canvas", "offered", requester);
+    case "undecided":
+      // Pre-S1 or explicitly sealed production gates awaiting approval stay owned by production.
+      return run.generationPlan?.state === "sealed" ? undefined : decision("canvas", "offered", requester);
     case "removed": return decision("canvas", "shot_excluded", requester);
     case "sent": case "unknown": case "not_sent": return decision("canvas", "handed_over", requester);
     case "taken_by_canvas": case "approved": return undefined;
