@@ -199,7 +199,7 @@ const VISUAL_PATTERNS = [
   /^src\//,
   /^(?:tailwind\.config\.ts|postcss\.config\.js|design-lab\.html)$/,
   /^tests\/ux\/design-lab\//,
-  /^scripts\/(?:check-design-lab|design-lab-accept)\.mjs$/,
+  /^scripts\/(?:check-design-lab|design-lab-accept|lib\/orphanLineProbe)\.mjs$/,
 ]
 
 // 官网与模拟无标签浅克隆部署重建的触发范围：覆盖官网产物、教程站、生成器、技能、发版说明、导出用到的模型/提示词目录及部署配置。

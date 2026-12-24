@@ -5,7 +5,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildWorld, type World } from "../../tests/world";
 
-const mock = vi.hoisted(() => ({ root: "", spawns: [] as string[][], fail: false, handlers: new Map<string, (...args: unknown[]) => unknown>(), onSwept: (_: Record<string, string>) => {} }));
+const mock = vi.hoisted(() => ({ root: "", spawns: [] as string[][], fail: false, onSwept: (_: Record<string, string>) => {} }));
 vi.mock("../logging/logger", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../logging/logger")>()),
   logInfo: (_scope: string, event: string, fields: Record<string, string>) => {
@@ -29,12 +29,13 @@ vi.mock("node:child_process", async (importOriginal) => ({
 }));
 vi.mock("../export/ffmpegRunner", () => ({ resolveFfmpegPath: () => "/isolated/ffmpeg" }));
 vi.mock("../export/ensureExecutable", () => ({ ensureExecutable: () => undefined }));
-vi.mock("../export/mediaProbe", () => ({ probeMediaMetadata: async () => ({ durationSeconds: 12, hasAudio: true, fps: 25 }) }));
+vi.mock("../export/mediaProbe", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../export/mediaProbe")>()),
+  probeMediaMetadata: async () => ({ durationSeconds: 12, hasAudio: true, fps: 25 }),
+}));
 vi.mock("electron", () => ({
   app: { getPath: () => "/isolated/nomi-app-data", getAppPath: () => process.cwd(), getName: () => "Nomi" },
-  ipcMain: { handle: (channel: string, handler: (...args: unknown[]) => unknown) => void mock.handlers.set(channel, handler) },
 }));
-vi.mock("../ipcSenderGuard", () => ({ assertTrustedSender: () => undefined }));
 
 const payload = { videoUrl: "", projectId: "" };
 const source = () => path.join(mock.root, "assets", "clip.mp4");
@@ -140,15 +141,10 @@ describe("旧版随机名缓存", () => {
     const kept = [put(".nomi/cache/transcripts/abc.json"), put(".nomi/cache/filmstrip/note.txt"), put("assets/filmstrip-abcdef01.jpg")];
 
     // eslint-disable-next-line no-restricted-syntax -- 模拟重开进程：要拿 resetModules 之后的新模块
-    const { registerProjectsIpc } = await import("../projects/projectsIpc");
+    const { readProjectForOpening } = await import("../projects/projectOpenRead");
     const swept = new Promise<Record<string, string>>((resolve) => { mock.onSwept = resolve; });
     vi.useFakeTimers({ toFake: ["setTimeout"] });
-    registerProjectsIpc({
-      registerSyncIpc: () => undefined, listProjects: async () => [], createProject: () => null,
-      readProject: (id: string) => ({ id }), saveProject: () => null, deleteProject: async () => null,
-      diagnoseProject: () => null, recoverProject: () => null,
-    });
-    expect(mock.handlers.get("nomi:projects:read-async")?.({}, payload.projectId)).toMatchObject({ id: payload.projectId });
+    expect(await readProjectForOpening(payload.projectId)).toMatchObject({ id: payload.projectId });
     // 打开不等清扫。
     expect(legacy.every((file) => fs.existsSync(file))).toBe(true);
     await vi.advanceTimersByTimeAsync(3_000);

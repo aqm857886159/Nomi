@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { SurfacePortWireError } from '../../../electron/shared/surfacePortBinding'
+import { documentPlainText } from '../../../electron/shared/document/documentContent'
 import { useWorkbenchStore } from '../workbenchStore'
 import { createDefaultWorkbenchDocument, type WorkbenchDocument } from '../workbenchTypes'
 import { releaseWorkbenchProjectRuntimeState } from './releaseWorkbenchProjectSession'
@@ -11,7 +12,6 @@ import {
   getDocumentSessionPort,
   overrideDocumentSessionPort,
   readDocumentThroughSessionPort,
-  workbenchDocumentPlainText,
   writeDocumentThroughSessionPort,
   type DocumentSessionPort,
 } from './documentSessionPort'
@@ -51,7 +51,7 @@ describe('document session port — baseline (creation page never mounted)', () 
       target: { kind: 'document', documentId: document.id, anchor: { kind: 'whole-document' } },
       preconditions: { document: { revision: state.revision, contentHash: state.contentHash } },
     })
-    expect(workbenchDocumentPlainText(live(document.id))).toBe('第一句。\n加一句。')
+    expect(documentPlainText(live(document.id)!.contentJson)).toBe('第一句。\n加一句。')
     expect(appended).toEqual({ applied: true, revision: live(document.id).updatedAt, contentHash: documentSessionState(live(document.id)).contentHash })
     expect(appended.revision).toBeGreaterThanOrEqual(state.revision)
 
@@ -60,7 +60,7 @@ describe('document session port — baseline (creation page never mounted)', () 
       target: { kind: 'document', documentId: document.id, anchor: { kind: 'whole-document' } },
       preconditions: { document: { revision: appended.revision, contentHash: appended.contentHash } },
     })
-    expect(workbenchDocumentPlainText(live(document.id))).toBe('整篇换掉。')
+    expect(documentPlainText(live(document.id)!.contentJson)).toBe('整篇换掉。')
     expect(replaced.applied).toBe(true)
   })
 
@@ -83,7 +83,7 @@ describe('document session port — baseline (creation page never mounted)', () 
       target: { kind: 'document', documentId: document.id, anchor: { kind: 'cursor', position: 1, beforeHash: 'a', afterHash: 'b' } },
       preconditions: { document: { revision: state.revision, contentHash: state.contentHash } },
     }))).toBe('document_position_unavailable')
-    expect(workbenchDocumentPlainText(live(document.id))).toBe('第一句。')
+    expect(documentPlainText(live(document.id)!.contentJson)).toBe('第一句。')
   })
 
   it('④  an editor override is used while present and the port falls back to the baseline, never null, after it goes', () => {
@@ -134,7 +134,8 @@ describe('document session port — baseline (creation page never mounted)', () 
 // ⑦  其余 surface_port_stale 抛出点（真·binding 比对）一处不动——数字钉住，改了要么是有意、要么是误伤。
 describe('surface_port_stale sites outside the document owner stay as they are', () => {
   it.each([
-    ['electron/capabilityCore/canvasReadSurfaceRegistry.ts', 17],
+    // 17 → 20：打开项目的读盘也登记在交接里，读之前、读完、提交时各核一次「还是这一次打开」（2026-12-23）。
+    ['electron/capabilityCore/canvasReadSurfaceRegistry.ts', 20],
     ['electron/capabilityCore/canvasReadCapturedSnapshotRegistry.ts', 15],
     ['electron/capabilityCore/canvasReadSurfacePort.ts', 1],
     // C4（2026-09-18）：这里原本是 2 次——一次在放行清单的手抄字面量里，一次在真·比对处。

@@ -1295,6 +1295,26 @@
         "symbol": "generationTimelineHeight"
       },
       "reason": "生成页时间轴改成没拖过就贴着内容高，不再有一个固定的默认高度；由同一个文件里的这个函数按有内容的轨逐行相加，内边距、工具条、标尺和滚动条占位仍算在里面。"
+    },
+    {
+      "contract": "docs/fixes/2026-09-11-legacy-spend-door.root-cause.json",
+      "path": "electron/capabilityCore/gateway.ts",
+      "symbol": "createDiskGateway",
+      "anchor": {
+        "path": "electron/capabilityCore/gateway.ts",
+        "symbol": "createProjectGateway"
+      },
+      "reason": "2026-12-23 几种网关并成一个 createProjectGateway，走窗口还是走盘在动手那一刻才定。接口里仍然没有花钱确认这一项，收不进调用方自报的「已同意」，也读不到环境变量，那条不变量照旧。"
+    },
+    {
+      "contract": "docs/fixes/2026-10-08-canvas-explicit-delete-write-port.root-cause.json",
+      "path": "electron/projects/projectCanvasWrite.ts",
+      "symbol": "serializeProjectCanvasWrite",
+      "anchor": {
+        "path": "electron/workspace/workspaceRepository.ts",
+        "symbol": "updateWorkspaceProject"
+      },
+      "reason": "2026-12-23 画布自己的那把锁并进项目文件唯一的写盘队列：updateWorkspaceProject 在队列里读现值、同步算新值、写盘，仍按 projectId 排队。"
     }
   ],
   "retirements": [
@@ -1916,12 +1936,6 @@
       "path": "electron/productionRun/productionRunApprovalReceipt.ts",
       "symbol": "approvalReceiptForGate",
       "note": "approvalReceiptForGate 已不在；同文件有 GateApprovalReceipt / createGateApprovalOwner 疑为后继，未核实项目 revision 绑定是否仍在那条路径上。"
-    },
-    {
-      "contract": "docs/fixes/2026-09-06-mcp-lease-project-binding.root-cause.json",
-      "path": "src/workbench/capability/capabilityProjectBinding.ts",
-      "symbol": "MCP_PROJECT_ADDRESSABLE_CAPABILITY_OPS / MCP_REALTIME_SURFACE_CAPABILITY_OPS / resolveCapabilityProjectId",
-      "note": "resolveCapabilityProjectId 已不在；同文件有 requireCapabilityProjectId 疑为改名后继，未核实租约项目绑定语义是否等价。另两个常量仍在原位。"
     },
     {
       "contract": "docs/fixes/2026-09-06-vendor-preference-picker.root-cause.json",

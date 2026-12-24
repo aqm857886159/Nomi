@@ -594,6 +594,23 @@ test('登记（C）：相关单测与结构门岗在选择表 / 输入声明 / �
   for (const file of ['scripts/pre-push-contracts.mjs', 'scripts/pre-push-contracts.node-test.mjs', 'scripts/pre-push-gate-table.mjs', 'package.json']) {
     assert.ok(selectGates([file]).includes('test:pre-push-structure'), `改了 ${file} 应选中 test:pre-push-structure`)
   }
+  // 三分片互不重叠且并集等于全部 30 条业务用例（除共用的重门岗预算护栏外，不允许裸 test( 绕过分片）
+  const realEntrySource = read('scripts/pre-push-contracts.node-test.mjs')
+  const bareTests = [...realEntrySource.matchAll(/^test\((.*)$/gm)].map((match) => match[1])
+  assert.equal(bareTests.length, 1, `pre-push-contracts.node-test.mjs 只允许 1 条共用预算护栏用裸 test(，实际：${bareTests.join(' | ')}`)
+  assert.match(bareTests[0], /HEAVY_HOOK_RUN_BUDGET/, '唯一的裸 test( 必须是每片都跑的预算护栏')
+  const shardEntries = [...realEntrySource.matchAll(/^shardTest\(([^,]+),\s*'([^']+)'/gm)]
+  const byShard = { 1: [], 2: [], 3: [] }
+  const seenNames = new Set()
+  for (const [, rawShard, title] of shardEntries) {
+    assert.ok(['1', '2', '3'].includes(rawShard.trim()), `未知分片 ${rawShard}：${title}`)
+    assert.ok(!seenNames.has(title), `重复用例名：${title}`)
+    seenNames.add(title)
+    byShard[Number(rawShard)].push(title)
+  }
+  assert.equal(byShard[1].length + byShard[2].length + byShard[3].length, 30, '三片业务用例并集必须恰好覆盖全部 30 条（零遗漏零重复）')
+  assert.ok(byShard[1].length > 0 && byShard[2].length > 0 && byShard[3].length > 0, '每个分片都必须非空')
+  assert.match(realEntrySource, /HOOK_ENTRY_SHARD_BUDGETS = Object\.freeze\(\{ 1: 1, 2: 2, 3: 1 \}\)/)
   // 相关单测：源码改动选中、纯文档不选、算不出改动全选；入口里真的接了线
   assert.ok(selectGates(['src/ui/A.tsx']).includes(RELATED_TESTS_GATE.name))
   assert.ok(selectGates(['scripts/foo.mjs']).includes(RELATED_TESTS_GATE.name))

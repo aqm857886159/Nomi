@@ -129,7 +129,7 @@ function verification({ root, file, exists, concepts, history, route, table, pre
     const evidence = (table.rules[id]?.evidence ?? []).filter(e => e.when === 'pr').map(e => e.id)
     return [label + (evidence.length ? ' · ' + evidence.join('、') : '')]
   })
-  return [...tests, ...requirements, ...focused.related.map(target => 'vitest related --run ' + target)]
+  return [...tests, ...requirements, ...focused.elsewhere.map(({ script }) => 'pnpm run ' + script), ...focused.related.map(target => 'vitest related --run ' + target)]
 }
 
 function fit({ hotEntry, locations, neighbours, hints, history, tests }) {

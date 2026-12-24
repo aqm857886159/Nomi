@@ -13,6 +13,8 @@ import { META_FILE } from './lib/entryDirectory.mjs'
 
 const {
   buildReport,
+  classifyAttemptJobs,
+  classifyRunJobs,
   formatExpiringPins,
   buildContextReport,
   computeContextMetrics,
@@ -124,6 +126,7 @@ test('逃逸率：只数带 detected_by 的合同；没有样本时 formatLine �
   assert.match(line, /逃逸率 —（合同还没带 detected_by）/)
   assert.match(line, /30 天复发 声明 —（0\/0） \/ 旧合同估算 —（0\/0）/)
   assert.match(line, /门岗误报 —（今天没查成/)
+  assert.match(line, /Mac\/环境取消 —（今天没查成/)
   assert.match(line, /到期合同 声明 0 份（复发 0 份） \/ 旧合同估算 0 份（复发 0 份）/)
   assert.doesNotMatch(line, /0%/)
 })
@@ -259,7 +262,7 @@ test('门岗误报代理：失败 run 的同一 head SHA 后来又成功 = 重�
     { sha: 'b', conclusion: 'failure', createdAt: '2026-10-01T00:00:00Z' },
     { sha: 'c', conclusion: 'failure', createdAt: '2025-01-01T00:00:00Z' },
   ]
-  assert.deepEqual(computeFalsePositive(runs, '2026-10-02'), { rerunGreen: 1, failed: 2, coveredDays: 2 })
+  assert.deepEqual(computeFalsePositive(runs, '2026-10-02'), { rerunGreen: 1, failed: 2, infraCancelled: 0, coveredDays: 2 })
 })
 
 test('门岗误报：重跑沿用同一个运行号、结论被覆盖成成功——按 attempt > 1 认出来，不再算成 0', () => {
@@ -270,25 +273,127 @@ test('门岗误报：重跑沿用同一个运行号、结论被覆盖成成功�
     { sha: 'd', conclusion: 'success', createdAt: '2026-11-20T05:00:00Z', attempt: 1 },
     { sha: 'e', conclusion: 'cancelled', createdAt: '2026-11-13T05:00:00Z', attempt: 1 },
   ]
-  assert.deepEqual(computeFalsePositive(runs, '2026-11-21'), { rerunGreen: 1, failed: 3, coveredDays: 9 })
+  assert.deepEqual(computeFalsePositive(runs, '2026-11-21'), { rerunGreen: 1, failed: 3, infraCancelled: 0, coveredDays: 9 })
   const blind = computeFalsePositive(runs.map((run) => ({ sha: run.sha, conclusion: run.conclusion, createdAt: run.createdAt })), '2026-11-21')
   assert.equal(blind.rerunGreen, 0)
 })
 
-test('门岗误报那一段印出实际覆盖的天数；缺 attempt 的旧缓存当天作废重取', () => {
+test('门岗误报与 Mac/环境取消分列：(a) 真实门岗抖动 (b) 纯环境取消 (c) 混合失败 (d) API 失败回退', () => {
+  // classifyAttemptJobs 直接分类
+  assert.equal(classifyAttemptJobs([
+    { name: 'Mac Package', conclusion: 'cancelled' },
+    { name: 'Unit (1)', conclusion: 'success' },
+    { name: 'Quality Gate', conclusion: 'failure' },
+  ]), 'infra-cancelled')
+  assert.equal(classifyAttemptJobs([
+    { name: 'Mac Package', conclusion: 'cancelled' },
+    { name: 'Unit (1)', conclusion: 'failure' },
+    { name: 'Quality Gate', conclusion: 'failure' },
+  ]), 'real-failure')
+  assert.equal(classifyAttemptJobs([
+    { name: 'Contracts', conclusion: 'failure' },
+    { name: 'Quality Gate', conclusion: 'failure' },
+  ]), 'real-failure')
+
+  const repo = repoWith({})
+  const cacheFile = path.join(repo, '.claude', 'eng-metrics-cache.json')
+  const listJson = JSON.stringify([
+    // (a) 真实门岗抖动：run 101 attempt 1 里 Contracts 真失败
+    { databaseId: 101, headSha: 'sha-real', conclusion: 'success', createdAt: '2026-12-20T01:00:00Z', attempt: 2 },
+    // (b) 纯 Mac/环境取消（重跑变绿）：run 102 attempt 1 仅 Mac Package cancelled + Quality Gate 汇总 failure
+    { databaseId: 102, headSha: 'sha-mac', conclusion: 'success', createdAt: '2026-12-20T02:00:00Z', attempt: 2 },
+    // (b2) 纯 Mac/环境取消（同 SHA 另起成功）：run 103 失败后 run 104 成功
+    { databaseId: 103, headSha: 'sha-same', conclusion: 'failure', createdAt: '2026-12-20T03:00:00Z', attempt: 1 },
+    { databaseId: 104, headSha: 'sha-same', conclusion: 'success', createdAt: '2026-12-20T04:00:00Z', attempt: 1 },
+    // (c) 混合运行（同 attempt 内既有真实失败又有 Mac 取消）：算真实门岗抖动
+    { databaseId: 105, headSha: 'sha-mixed-same', conclusion: 'success', createdAt: '2026-12-20T05:00:00Z', attempt: 2 },
+    // (c2) 混合运行（跨 attempt：attempt 2 是 Mac 取消，attempt 1 是真实 Unit 失败）：算真实门岗抖动
+    { databaseId: 106, headSha: 'sha-mixed-multi', conclusion: 'success', createdAt: '2026-12-20T06:00:00Z', attempt: 3 },
+    // (d) API 失败回退：jobs API 抛错 -> 不阻断，保守归入真实门岗误报
+    { databaseId: 107, headSha: 'sha-api-err', conclusion: 'success', createdAt: '2026-12-20T07:00:00Z', attempt: 2 },
+    // 普通仍失败 run
+    { databaseId: 108, headSha: 'sha-still-red', conclusion: 'failure', createdAt: '2026-12-20T08:00:00Z', attempt: 1 },
+    // 普通一次过 run（不得被查 jobs API）
+    { databaseId: 109, headSha: 'sha-green', conclusion: 'success', createdAt: '2026-12-20T09:00:00Z', attempt: 1 },
+  ])
+  const jobsByRunId = {
+    101: [
+      { run_attempt: 1, name: 'Contracts', conclusion: 'failure' },
+      { run_attempt: 1, name: 'Quality Gate', conclusion: 'failure' },
+      { run_attempt: 2, name: 'Quality Gate', conclusion: 'success' },
+    ],
+    102: [
+      { run_attempt: 1, name: 'Mac Package', conclusion: 'cancelled' },
+      { run_attempt: 1, name: 'Unit (1)', conclusion: 'success' },
+      { run_attempt: 1, name: 'Quality Gate', conclusion: 'failure' },
+      { run_attempt: 2, name: 'Quality Gate', conclusion: 'success' },
+    ],
+    103: [
+      { run_attempt: 1, name: 'Mac Package', conclusion: 'cancelled' },
+      { run_attempt: 1, name: 'Quality Gate', conclusion: 'failure' },
+    ],
+    105: [
+      { run_attempt: 1, name: 'Mac Package', conclusion: 'cancelled' },
+      { run_attempt: 1, name: 'Unit (1)', conclusion: 'failure' },
+      { run_attempt: 1, name: 'Quality Gate', conclusion: 'failure' },
+    ],
+    106: [
+      { run_attempt: 1, name: 'Unit (2)', conclusion: 'timed_out' },
+      { run_attempt: 1, name: 'Quality Gate', conclusion: 'failure' },
+      { run_attempt: 2, name: 'Mac Package', conclusion: 'cancelled' },
+      { run_attempt: 2, name: 'Quality Gate', conclusion: 'failure' },
+    ],
+  }
+  // 分页截断时，没有看到真实失败就返回 undefined，不得误标为纯环境取消；看到真实失败则直接判 real-failure
+  assert.equal(classifyRunJobs(jobsByRunId[102], [1], 120), undefined)
+  assert.equal(classifyRunJobs(jobsByRunId[101], [1], 120), 'real-failure')
+  const apiCalls = []
+  const ghRun = (args) => {
+    if (args[0] === 'run') return listJson
+    const match = /runs\/(\d+)\/jobs\?filter=all&per_page=100/.exec(args[1] ?? '')
+    assert.ok(match, `unexpected gh api route: ${args.join(' ')}`)
+    const runId = match[1]
+    apiCalls.push(runId)
+    if (runId === '107') throw new Error('gh api unavailable')
+    const jobs = jobsByRunId[runId] ?? []
+    return JSON.stringify({ total_count: jobs.length, jobs })
+  }
+  const fetched = fetchRuns({ today: '2026-12-21', cacheFile, ghRun })
+  assert.equal(fetched.error, undefined)
+  assert.ok(!apiCalls.includes('108') && !apiCalls.includes('109'), '只查 rerun-green / same-sha-green 候选')
+  const fp = computeFalsePositive(fetched.runs, '2026-12-21')
+  // 真实抖动：101 + 105 + 106 + 107(API 失败保守归入，标 unclassified=1) = 4；真实失败分母：4 + 108(still-red) = 5；纯环境取消：102 + 103 = 2
+  assert.deepEqual(fp, { rerunGreen: 4, failed: 5, infraCancelled: 2, unclassified: 1, coveredDays: 2 })
   const line = formatLine({
     escape: { escaped: 0, total: 0 },
     recurrence: { declared: { recurred: 0, total: 0 }, estimated: { recurred: 0, total: 0 } },
-    falsePositive: { rerunGreen: 8, failed: 39, coveredDays: 9 },
+    falsePositive: fp,
+    due: { declared: { due: 0, recurredAfter: 0 }, estimated: { due: 0, recurredAfter: 0 } },
+  })
+  assert.match(line, /门岗误报 80%（4\/5，近 2 天，含 1 次未查明）/)
+  assert.match(line, /Mac\/环境取消 2 次（近 2 天）/)
+  cleanupTestTemp(repo)
+})
+
+test('门岗误报那一段印出实际覆盖的天数；缺字段的旧缓存当天作废重取', () => {
+  const line = formatLine({
+    escape: { escaped: 0, total: 0 },
+    recurrence: { declared: { recurred: 0, total: 0 }, estimated: { recurred: 0, total: 0 } },
+    falsePositive: { rerunGreen: 8, failed: 39, infraCancelled: 0, coveredDays: 9 },
     due: { declared: { due: 0, recurredAfter: 0 }, estimated: { due: 0, recurredAfter: 0 } },
   })
   assert.match(line, /门岗误报 21%（8\/39，近 9 天）/)
+  assert.match(line, /Mac\/环境取消 0 次（近 9 天）/)
   const repo = repoWith({})
   const cacheFile = path.join(repo, '.claude', 'eng-metrics-cache.json')
   fs.mkdirSync(path.dirname(cacheFile), { recursive: true })
-  fs.writeFileSync(cacheFile, JSON.stringify({ date: '2026-11-21', runs: [{ sha: 'old', conclusion: 'failure', createdAt: '2026-11-20T00:00:00Z' }] }))
+  fs.writeFileSync(cacheFile, JSON.stringify({
+    date: '2026-11-21',
+    shape: 'sha,conclusion,createdAt,attempt',
+    runs: [{ sha: 'old', conclusion: 'failure', createdAt: '2026-11-20T00:00:00Z', attempt: 1 }],
+  }))
   const ghRun = () => JSON.stringify([{ headSha: 'a', conclusion: 'success', createdAt: '2026-11-20T02:00:00Z', attempt: 2 }])
-  assert.deepEqual(fetchRuns({ today: '2026-11-21', cacheFile, ghRun }).runs, [{ sha: 'a', conclusion: 'success', createdAt: '2026-11-20T02:00:00Z', attempt: 2 }])
+  assert.deepEqual(fetchRuns({ today: '2026-11-21', cacheFile, ghRun }).runs, [{ id: null, sha: 'a', conclusion: 'success', createdAt: '2026-11-20T02:00:00Z', attempt: 2 }])
   cleanupTestTemp(repo)
 })
 
@@ -321,7 +426,7 @@ test('buildReport 把四项拼成一行且复发两数分报；parseCsv 认带�
   const line = buildReport({ repo, today: '2026-11-20', noCi: true })
   assert.match(
     line,
-    /^逃逸率 100%（1\/1） · 30 天复发 声明 0%（0\/1） \/ 旧合同估算 —（0\/0） · 门岗误报 —（本次没查 CI） · 到期合同 声明 1 份（复发 0 份） \/ 旧合同估算 0 份（复发 0 份）$/,
+    /^逃逸率 100%（1\/1） · 30 天复发 声明 0%（0\/1） \/ 旧合同估算 —（0\/0） · 门岗误报 —（本次没查 CI） · Mac\/环境取消 —（本次没查 CI） · 到期合同 声明 1 份（复发 0 份） \/ 旧合同估算 0 份（复发 0 份）$/,
   )
   assert.deepEqual(parseCsv('a,"b,c",d\n1,2,3\n'), [['a', 'b,c', 'd'], ['1', '2', '3']])
   cleanupTestTemp(repo)
@@ -348,7 +453,7 @@ test('命令行永远 exit 0，且只打印一行', () => {
   assert.equal(result.stdout.trim().split('\n').length, 1)
   assert.match(
     result.stdout,
-    /逃逸率 .* · 30 天复发 声明 .* \/ 旧合同估算 .* · 门岗误报 .* · 到期合同 声明 \d+ 份（复发 \d+ 份） \/ 旧合同估算 \d+ 份（复发 \d+ 份）/,
+    /逃逸率 .* · 30 天复发 声明 .* \/ 旧合同估算 .* · 门岗误报 .* · Mac\/环境取消 .* · 到期合同 声明 \d+ 份（复发 \d+ 份） \/ 旧合同估算 \d+ 份（复发 \d+ 份）/,
   )
 })
 

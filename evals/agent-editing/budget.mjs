@@ -33,35 +33,118 @@ export function reserve(ledger, trial, upper) {
   }
 }
 
+const isNonNegInt = n => Number.isSafeInteger(n) && n >= 0
+
 // Input tokens the vendor served from its cache, read the way the app's own client (pi-ai, parseChunkUsage) reads them.
 // A number that cannot be right counts as no hit, so the request is charged in full and the report says so.
 export function cacheHit(usage) {
   const tokens = usage?.prompt_tokens_details?.cached_tokens ?? usage?.prompt_cache_hit_tokens ?? usage?.cached_tokens ?? 0
-  const invalid = !Number.isSafeInteger(tokens) || tokens < 0 || tokens > usage?.prompt_tokens
+  const invalid = !isNonNegInt(tokens) || tokens > usage?.prompt_tokens
   return invalid ? { tokens: 0, invalid: true } : { tokens, invalid: false }
 }
 
-export function quote(rates, model, body) {
+// Normalize OpenAI usage or Gemini native usageMetadata into one canonical billing shape.
+// For Gemini native v1beta: promptTokenCount includes cachedContentTokenCount; toolUsePromptTokenCount is extra input;
+// candidatesTokenCount normally excludes thoughtsTokenCount (output rate), with LiteLLM's inclusive check when totalTokenCount is present.
+export function normalizeUsage(protocol, usage) {
+  if (!usage || typeof usage !== 'object' || Array.isArray(usage)) throw Error('Missing usage')
+  if (protocol === 'gemini') {
+    const prompt = usage.promptTokenCount
+    const candidates = usage.candidatesTokenCount
+    if (!Number.isSafeInteger(prompt) || prompt <= 0 || !isNonNegInt(candidates)) throw Error('Missing usage')
+    if (usage.thoughtsTokenCount !== undefined && !isNonNegInt(usage.thoughtsTokenCount)) throw Error('Invalid usage')
+    if (usage.toolUsePromptTokenCount !== undefined && !isNonNegInt(usage.toolUsePromptTokenCount)) throw Error('Invalid usage')
+    const thoughts = usage.thoughtsTokenCount ?? 0
+    const toolUse = usage.toolUsePromptTokenCount ?? 0
+    const input = prompt + toolUse
+    if (!Number.isSafeInteger(input) || input <= 0) throw Error('Invalid usage')
+    let completion = candidates + thoughts
+    if (usage.totalTokenCount !== undefined) {
+      const total = usage.totalTokenCount
+      if (!isNonNegInt(total)) throw Error('Invalid usage')
+      if (total === input + candidates + thoughts) completion = candidates + thoughts
+      else if (thoughts > 0 && candidates >= thoughts && total === input + candidates) completion = candidates
+      else throw Error('Invalid usage')
+    }
+    const cachedRaw = usage.cachedContentTokenCount === null ? -1 : usage.cachedContentTokenCount ?? 0
+    const hit = cacheHit({ prompt_tokens: prompt, cached_tokens: cachedRaw })
+    return { prompt: input, completion, cached: hit.tokens, reasoning: thoughts, badCache: hit.invalid }
+  }
+  const hit = cacheHit(usage)
+  return { prompt: usage.prompt_tokens, completion: usage.completion_tokens, cached: hit.tokens, badCache: hit.invalid }
+}
+
+const geminiPartKeys = new Set(['text', 'thought', 'thoughtSignature', 'functionCall', 'functionResponse'])
+const isAllowedGeminiContent = content =>
+  content && typeof content === 'object' && !Array.isArray(content) &&
+  Array.isArray(content.parts) && content.parts.every(part =>
+    part && typeof part === 'object' && !Array.isArray(part) &&
+    Object.keys(part).every(key => geminiPartKeys.has(key)) &&
+    (part.text === undefined || typeof part.text === 'string'))
+
+export function quote(rates, model, body, protocol = 'openai') {
   const price = rates[model.provider + '/' + model.modelKey]
   if (rates.date !== new Date().toISOString().slice(0, 10) ||
       ![price?.input, price?.output, price?.cacheRead ?? price?.input].every(n => Number.isFinite(n) && n > 0) || price.cacheRead > price.input) throw Error('Need current USD/MTok rates')
-  if (body.model !== model.modelKey || (body.stream !== undefined && typeof body.stream !== 'boolean') ||
-      (body.n ?? 1) !== 1 || !Array.isArray(body.messages) ||
-      body.messages.some(m => Array.isArray(m.content) && m.content.some(part => part.type !== 'text'))) throw Error('Unquoted request')
-  // Text only. Reserve one input token per UTF-8 wire byte plus chat framing.
-  const max = Math.min(body.max_tokens ?? body.max_completion_tokens ?? 4096, 4096)
-  if (!Number.isSafeInteger(max) || max <= 0) throw Error('Invalid output limit')
-  delete body.max_completion_tokens
-  body.max_tokens = max
-  if (body.stream) body.stream_options = { include_usage: true }
-  else delete body.stream_options
+  if (!body || typeof body !== 'object' || Array.isArray(body)) throw Error('Unquoted request')
+  let framingCount, max
+  if (protocol === 'gemini') {
+    const gen = body.generationConfig ?? {}
+    if ((body.model !== undefined && body.model !== model.modelKey) ||
+        body.cachedContent !== undefined ||
+        !gen || typeof gen !== 'object' || Array.isArray(gen) ||
+        (gen.candidateCount ?? 1) !== 1 ||
+        !Array.isArray(body.contents) || !body.contents.length ||
+        !body.contents.every(isAllowedGeminiContent) ||
+        (body.systemInstruction !== undefined && !isAllowedGeminiContent(body.systemInstruction))) {
+      throw Error('Unquoted request')
+    }
+    max = Math.min(gen.maxOutputTokens ?? 4096, 4096)
+    if (!Number.isSafeInteger(max) || max <= 0) throw Error('Invalid output limit')
+    const nextGen = { ...gen, maxOutputTokens: max }
+    if (gen.thinkingConfig !== undefined) {
+      if (!gen.thinkingConfig || typeof gen.thinkingConfig !== 'object' || Array.isArray(gen.thinkingConfig)) {
+        throw Error('Unquoted request')
+      }
+      const thinkingConfig = { ...gen.thinkingConfig }
+      if (thinkingConfig.thinkingBudget !== undefined) {
+        if (!Number.isSafeInteger(thinkingConfig.thinkingBudget) || thinkingConfig.thinkingBudget < -1) {
+          throw Error('Invalid output limit')
+        }
+        if (thinkingConfig.thinkingBudget > max) thinkingConfig.thinkingBudget = max
+      }
+      nextGen.thinkingConfig = thinkingConfig
+    }
+    body.generationConfig = nextGen
+    framingCount = body.contents.length + (body.systemInstruction ? 1 : 0)
+  } else if (protocol === 'openai') {
+    if (body.model !== model.modelKey || (body.stream !== undefined && typeof body.stream !== 'boolean') ||
+        (body.n ?? 1) !== 1 || !Array.isArray(body.messages) ||
+        body.messages.some(m => Array.isArray(m.content) && m.content.some(part => part.type !== 'text'))) throw Error('Unquoted request')
+    // Text only. Reserve one input token per UTF-8 wire byte plus chat framing.
+    max = Math.min(body.max_tokens ?? body.max_completion_tokens ?? 4096, 4096)
+    if (!Number.isSafeInteger(max) || max <= 0) throw Error('Invalid output limit')
+    delete body.max_completion_tokens
+    body.max_tokens = max
+    if (body.stream) body.stream_options = { include_usage: true }
+    else delete body.stream_options
+    framingCount = body.messages.length
+  } else {
+    throw Error('Unsupported protocol')
+  }
   const cost = (input, output, cached = 0) => {
     if (!Number.isSafeInteger(input) || input <= 0 || !Number.isSafeInteger(output) || output < 0) throw Error('Missing usage')
     return Math.ceil((input - cached) * price.input + cached * (price.cacheRead ?? price.input) + output * price.output)
   }
+  const normalize = usage => normalizeUsage(protocol, usage)
   return {
+    protocol,
     // The reservation never assumes a cache hit: it is what stops an overspend before the request leaves.
-    upper: cost(Buffer.byteLength(JSON.stringify(body)) + 32 * body.messages.length, max),
-    actual: usage => cost(usage?.prompt_tokens, usage?.completion_tokens, cacheHit(usage).tokens),
+    upper: cost(Buffer.byteLength(JSON.stringify(body)) + 32 * framingCount, max),
+    normalize,
+    actual: usage => {
+      const normalized = normalize(usage)
+      return cost(normalized.prompt, normalized.completion, normalized.cached)
+    },
   }
 }

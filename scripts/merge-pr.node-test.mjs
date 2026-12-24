@@ -578,3 +578,65 @@ test('被取代的取消轮边界：detailsUrl 缺失/不可解析、取消发�
   ]
   assert.equal(verifyChecksGreen(skewedClock).ok, true)
 })
+
+test('PR Body 单一主人：旧 FAILURE + 新 SUCCESS（含真实 #2261 形状）放行，倒退/在跑必拦，Quality Gate 仍严格 fail-closed', () => {
+  // (a) 真实 #2261 形状：改 PR 正文触发新 PR Body run（51413527859 SUCCESS），同 commit 遗留旧 run（51412945759 FAILURE）
+  const pr2261Like = [
+    ghCheck('PR Body', 'PR Body', 51412945759, 'FAILURE', { startedAt: '2026-12-23T21:10:00Z', completedAt: '2026-12-23T21:10:30Z' }),
+    ghCheck('PR Body', 'PR Body', 51413527859, 'SUCCESS', { startedAt: '2026-12-23T21:20:00Z', completedAt: '2026-12-23T21:20:30Z' }),
+    ghCheck('Quality Gate', 'Quality Gate', 51412945800, 'SUCCESS', { startedAt: '2026-12-23T21:10:00Z', completedAt: '2026-12-23T21:19:00Z' }),
+  ]
+  const okVerdict = verifyChecksGreen(pr2261Like)
+  assert.equal(okVerdict.ok, true, okVerdict.line)
+  assert.match(okVerdict.line, /全部 2 项检查均已完成且通过/)
+
+  // 仅包含 PR Body（被取代的旧 FAILURE + 最新 SUCCESS）也不得误报「没有有效条目」
+  const onlyPrBody = [
+    ghCheck('PR Body', 'PR Body', 51412945759, 'FAILURE', { startedAt: '2026-12-23T21:10:00Z', completedAt: '2026-12-23T21:10:30Z' }),
+    ghCheck('PR Body', 'PR Body', 51413527859, 'SUCCESS', { startedAt: '2026-12-23T21:20:00Z', completedAt: '2026-12-23T21:20:30Z' }),
+  ]
+  const onlyVerdict = verifyChecksGreen(onlyPrBody)
+  assert.equal(onlyVerdict.ok, true, onlyVerdict.line)
+  assert.match(onlyVerdict.line, /全部 1 项检查均已完成且通过/)
+
+  // (b) 旧 SUCCESS + 新 FAILURE（正文又改坏了）→ 必拦，并携带最新结论
+  const regressed = [
+    ghCheck('PR Body', 'PR Body', 51412945759, 'SUCCESS', { startedAt: '2026-12-23T21:10:00Z', completedAt: '2026-12-23T21:10:30Z' }),
+    ghCheck('PR Body', 'PR Body', 51413527859, 'FAILURE', { startedAt: '2026-12-23T21:20:00Z', completedAt: '2026-12-23T21:20:30Z' }),
+  ]
+  const regressedVerdict = verifyChecksGreen(regressed)
+  assert.equal(regressedVerdict.ok, false)
+  assert.deepEqual(regressedVerdict.failed, ['PR Body / PR Body (FAILURE)'])
+  assert.match(regressedVerdict.line, /PR Body \/ PR Body \(FAILURE\)/)
+
+  // 最新一次是 CANCELLED 同样按 prBodyCheckVerdict 判失败并带出精确结论
+  const cancelledLatest = [
+    ghCheck('PR Body', 'PR Body', 51412945759, 'SUCCESS', { startedAt: '2026-12-23T21:10:00Z', completedAt: '2026-12-23T21:10:30Z' }),
+    ghCheck('PR Body', 'PR Body', 51413527859, 'CANCELLED', { startedAt: '2026-12-23T21:20:00Z', completedAt: '2026-12-23T21:20:30Z' }),
+  ]
+  const cancelledVerdict = verifyChecksGreen(cancelledLatest)
+  assert.equal(cancelledVerdict.ok, false)
+  assert.deepEqual(cancelledVerdict.failed, ['PR Body / PR Body (CANCELLED)'])
+
+  // (c) 任一 PR Body run 仍在跑（IN_PROGRESS / QUEUED）→ 必拦并记入 pending
+  for (const status of ['IN_PROGRESS', 'QUEUED']) {
+    const running = [
+      ghCheck('PR Body', 'PR Body', 51412945759, 'SUCCESS', { startedAt: '2026-12-23T21:10:00Z', completedAt: '2026-12-23T21:10:30Z' }),
+      ghCheck('PR Body', 'PR Body', 51413527859, '', { status, startedAt: '0001-01-01T00:00:00Z', completedAt: '0001-01-01T00:00:00Z' }),
+    ]
+    const pendingVerdict = verifyChecksGreen(running)
+    assert.equal(pendingVerdict.ok, false, status)
+    assert.deepEqual(pendingVerdict.pending, ['PR Body / PR Body'], status)
+    assert.match(pendingVerdict.line, /仍在跑：PR Body \/ PR Body/)
+  }
+
+  // (d) Quality Gate 旧 FAILURE run + 新 SUCCESS run 仍严格 fail-closed
+  const qgOldFailure = [
+    ghCheck('PR Body', 'PR Body', 51413527859, 'SUCCESS', { startedAt: '2026-12-23T21:20:00Z', completedAt: '2026-12-23T21:20:30Z' }),
+    ghCheck('Quality Gate', 'Quality Gate', 51412945800, 'FAILURE', { startedAt: '2026-12-23T21:10:00Z', completedAt: '2026-12-23T21:15:00Z' }),
+    ghCheck('Quality Gate', 'Quality Gate', 51413527900, 'SUCCESS', { startedAt: '2026-12-23T21:20:00Z', completedAt: '2026-12-23T21:30:00Z' }),
+  ]
+  const qgVerdict = verifyChecksGreen(qgOldFailure)
+  assert.equal(qgVerdict.ok, false)
+  assert.deepEqual(qgVerdict.failed, ['Quality Gate / Quality Gate (FAILURE)'])
+})

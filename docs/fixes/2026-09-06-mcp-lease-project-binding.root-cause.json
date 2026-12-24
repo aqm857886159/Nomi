@@ -33,12 +33,12 @@
     "Realtime-surface faces (timeline.read, timeline.write) refuse whenever the lease project is not the open project — no project open counts as not matching — and the refusal names the lease project, the open project and the next action in the user's language.",
     "The renderer builds strict semantic capability inputs field by field from the transport payload; it never spreads the transport envelope into a strict semantic schema."
   ],
-  "generality_proof": "One boundary (capabilityProjectBinding.ts, consumed by handleCapabilityApply) classifies every lease-bound op into the addressable or realtime face and decides identity once. The adapters take the decided projectId explicitly through a single shared resolver, so a new MCP route inherits the rule by being listed in one of the two sets rather than by re-implementing an active-project lookup.",
+  "generality_proof": "One boundary (capabilityProjectBinding.ts, consumed by handleCapabilityApply) classifies every lease-bound op into the addressable or realtime face and decides identity once. The adapters take the decided projectId explicitly through a single shared resolver, so a new MCP route inherits the refusal without being listed anywhere; only an exception has to be written down with its reason.",
   "shared_boundaries": [
     {
       "path": "src/workbench/capability/capabilityProjectBinding.ts",
-      "symbol": "MCP_PROJECT_ADDRESSABLE_CAPABILITY_OPS / MCP_REALTIME_SURFACE_CAPABILITY_OPS / resolveCapabilityProjectId",
-      "responsibility": "Single definition of which capability faces can be addressed by project id, which are bound to the open project, and how an adapter resolves the project identity (explicit lease first, GUI fallback only for in-app callers)."
+      "symbol": "assertWindowServesProject / requireCapabilityProjectId",
+      "responsibility": "Single definition of the rule that the window only serves the project it has open, of the listed exceptions with their reasons, and of how an adapter resolves the project identity (always explicit)."
     },
     {
       "path": "src/workbench/capability/capabilityApplyHandler.ts",
@@ -90,14 +90,14 @@
     "same_class_scan": [
       "Searched every getDesktopActiveProjectId() and activeProjectId() caller in src/ and electron/: the MCP-facing family is exactly timelineCapabilityTarget.ts, mediaToolCall.ts and exportToolCall.ts; all other callers are GUI-only surfaces.",
       "Traced the transport: MCP_EDITING_METHODS routes (timeline.read/write, document.write, export.read, asset.read, layout.read/write) all reach the renderer through requestRenderer → handleCapabilityApply with lease.projectId in the payload — one entry, so the gate has one home.",
-      "Checked document.write and layout.read/write: they do not read the active project (they read activeDocumentId / editingPanelLayout), so they stay on the pre-existing generic guard rather than being pulled into this fix.",
+      "Superseded on 2026-12-23: this scan left document.write and layout.read/write on the generic guard because they read activeDocumentId / editingPanelLayout. That reason was wrong. Everything the window holds belongs to the open project, so with no project open the write landed in an unowned blank script and still reported success. The gate now refuses by default (2026-12-23-outside-write-single-entrance).",
       "Ran the fix through a real GUI + real MCP stdio journey, which exposed a second never-reachable defect in the same handler: asset.read spread the transport envelope into a strict semantic schema, so nomi_media_query returned capability_input_invalid on every call."
     ]
   },
   "prevention": {
     "kind": "centralized-boundary",
     "enforcement_path": "src/workbench/capability/capabilityProjectBinding.ts",
-    "invariant": "Lease-bound capability ops are classified once into a project-addressable face (identity = lease projectId) or a realtime face (identity must equal the open project, otherwise an actionable localized refusal); adapters resolve identity only through resolveCapabilityProjectId.",
+    "invariant": "Lease-bound capability ops are classified once into a project-addressable face (identity = lease projectId) or a realtime face (identity must equal the open project, otherwise an actionable localized refusal); adapters resolve identity only through requireCapabilityProjectId.",
     "failure_mode": "An adapter that goes back to reading GUI state fails capabilityApplyHandler.projectBinding.test.ts and the real-process journey, which assert both the forwarded projectId and the actionable refusal text.",
     "exception_policy": "none",
     "strategy": "Decide project identity once at the renderer entry where the verified lease arrives, split by whether the face can physically address a non-open project, and make every adapter take that decision explicitly instead of re-deriving it.",
@@ -124,10 +124,9 @@
   "legacy_paths": {
     "status": "removed",
     "removed_paths": [
-      "src/i18n/locales/runtime.ts",
       "src/workbench/capability/capabilityApplyHandler.ts"
     ],
-    "rationale": "The non-actionable `runtime.capability.projectChanged` string and the guard that read it are deleted in the same commit (no parallel message, no fallback); the GUI-only inference inside the three adapters is replaced by the shared explicit-first resolver."
+    "rationale": "The non-actionable `runtime.capability.projectChanged` string (src/i18n/locales/runtime.ts, removed on 2026-09-06) and the guard that read it are deleted in the same commit (no parallel message, no fallback); the GUI-only inference inside the three adapters is replaced by the shared explicit-first resolver."
   },
   "dependency_lifecycle": {
     "decision": "not-applicable",
