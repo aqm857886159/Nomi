@@ -35,10 +35,14 @@ function settingsWriters(): string[] {
 export const OWNER_MODULES: readonly string[] = Object.freeze([...EXPLICIT_OWNER_MODULES, ...settingsWriters()]);
 const OWNER_ABS = new Set(OWNER_MODULES.map((m) => path.join(REPO_ROOT, m)));
 
+/** Vite 的正斜杠、调用栈的 file URL 和本机路径必须认成同一个模块。 */
+export function modulePath(file: string): string {
+  return file.startsWith("file://") ? fileURLToPath(file) : path.normalize(file);
+}
+
 /** 工作树根下的相对路径（/ 分隔）；根外的返回 null。 */
 export function repoRelative(file: string): string | null {
-  const abs = file.startsWith("file://") ? fileURLToPath(file) : file;
-  const rel = path.relative(REPO_ROOT, abs);
+  const rel = path.relative(REPO_ROOT, modulePath(file));
   if (rel.startsWith("..") || path.isAbsolute(rel)) return null;
   return rel.split(path.sep).join("/");
 }
@@ -50,9 +54,9 @@ export function resolveSpecifier(specifier: string, importer: string | null): st
   let base: string;
   if (specifier.startsWith(".")) {
     if (!importer) return null;
-    base = path.resolve(path.dirname(importer.startsWith("file://") ? fileURLToPath(importer) : importer), specifier);
+    base = path.resolve(path.dirname(modulePath(importer)), specifier);
   } else if (path.isAbsolute(specifier)) {
-    base = specifier;
+    base = modulePath(specifier);
   } else {
     return null;
   }
@@ -84,7 +88,8 @@ export function reexportsOwner(file: string, code: string): boolean {
 const judged = new Map<string, boolean>();
 
 /** 这个文件是不是主人模块：在名单里，或源码转手导出名单里的主人。结果按路径缓存。 */
-export function isOwnerModule(file: string, code?: string): boolean {
+export function isOwnerModule(rawFile: string, code?: string): boolean {
+  const file = modulePath(rawFile);
   if (OWNER_ABS.has(file)) return true;
   if (/\.(test|spec)\.[cm]?[jt]sx?$/.test(file)) return false;
   const cached = judged.get(file);
