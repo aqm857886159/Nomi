@@ -371,23 +371,26 @@ export async function runGenerationNodesBatch(
   const concurrency = normalizeCanvasBatchConcurrency(options.concurrency)
   const successes: RunGenerationNodesBatchResult['successes'] = []
   const failures: RunGenerationNodesBatchResult['failures'] = []
-  const skipped: string[] = []
+  const skipped: RunGenerationNodesBatchResult['skipped'] = []
   let cursor = 0
 
   async function worker(): Promise<void> {
     while (cursor < queue.length) {
       // 闸一：批次被整体取消 → 跳出；被连续失败刹车暂停 → 在此挂起，等用户「继续」或「全部取消」。
       // 不传 batchId 时恒 'go'，退化回接队列前的行为。
-      if ((await waitForQueueGate(options.batchId)) === 'stop') break
+      if ((await waitForQueueGate(options.batchId)) === 'stop') {
+        while (cursor < queue.length) skipped.push({ nodeId: queue[cursor++]!, because: 'stopped' })
+        break
+      }
       const nextIndex = cursor
       cursor += 1
       const nodeId = queue[nextIndex]
       // 闸二：这一个被单独取消了 → 直接跳过。**零 vendor 调用零扣费**，这就是「取消不产生费用」的兑现处。
-      if (isEntryCancelled(options.batchId, nodeId)) continue
+      if (isEntryCancelled(options.batchId, nodeId)) { skipped.push({ nodeId, because: 'stopped' }); continue }
       try {
         const node = (await readRunGraph(options.target))?.nodes.find(value => value.id === nodeId)
         if (generationNodeLedger(node) && (await canvasOpenRuns({ projectId: options.target.projectId, nodeId })).length) {
-          skipped.push(nodeId)
+          skipped.push({ nodeId, because: 'already-running' })
           if (options.batchId) useGenerationQueueStore.getState().markSettled(options.batchId, nodeId, 'cancelled', { countsTowardBrake: false })
           const record = options.canvasRunRecordIds?.get(nodeId)
           if (record) withdrawCanvasShots({ projectId: options.target.projectId, runRecordIds: [record], by: 'stopped' })
@@ -411,8 +414,9 @@ export async function runGenerationNodesBatch(
         options.onNodeResult?.({ ok: true, nodeId, result })
       } catch (error: unknown) {
         const normalizedError = error instanceof Error ? error : new Error(String(error))
-        if (isOpenGenerationRefusal(normalizedError.message)) { skipped.push(nodeId); continue }
-        failures.push({ nodeId, error: normalizedError })
+        if (isOpenGenerationRefusal(normalizedError.message)) { skipped.push({ nodeId, because: 'already-running' }); continue }
+        if (isLocalTaskCancelledError(error)) skipped.push({ nodeId, because: 'stopped' })
+        else failures.push({ nodeId, error: normalizedError })
         options.onNodeResult?.({ ok: false, nodeId, error: normalizedError })
       }
     }

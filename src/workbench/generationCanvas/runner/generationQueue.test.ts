@@ -9,6 +9,8 @@ import { createTimelineHistory } from '../../history/historyMiddleware'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { runGenerationNodesBatch } from './generationRunController'
 import { runGenerationNodesByPlan } from './generationRunWaves'
+import { LocalTaskCancelledError } from './localTaskControl'
+import { canvasOpenRuns } from '../../api/taskApi'
 import { QUEUE_BRAKE_THRESHOLD, useGenerationQueueStore } from './generationQueueStore'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { loadTimeline } from '../../timeline/kernel/timelineSavedForm'
@@ -109,6 +111,68 @@ describe('生成队列外化', () => {
     expect(executed).toEqual([ids[0]])
     const cancelled = useGenerationQueueStore.getState().entries.filter((entry) => entry.state === 'cancelled')
     expect(cancelled).toHaveLength(5)
+  })
+
+  describe('没出结果、也不是失败的：各说各的，接在后面的一路等着', () => {
+    /** a → b → c 一条线，另有一张 d 谁也不等。 */
+    const chain = () => {
+      const [a, b, c, d] = addImageNodes(4)
+      return { a, b, c, d, plan: planFor([a, b, c, d], { edges: [dependsOn(a, b), dependsOn(b, c)] }) }
+    }
+    const statusOf = (id: string) => useGenerationCanvasStore.getState().nodes.find((node) => node.id === id)?.status ?? 'idle'
+
+    it('停掉 a：a 算停了，b、c 一次都没发、留在空闲，d 照出；没有一个记成失败', async () => {
+      const { a, b, c, d, plan } = chain()
+      const sent: string[] = []
+      const result = await runGenerationNodesByPlan(plan, { target: projectTarget, executor: async (node) => {
+        sent.push(node.id)
+        if (node.id === a) throw new LocalTaskCancelledError()
+        return [fakeResult(node.id)] as const
+      } })
+      expect(sent.sort()).toEqual([a, d].sort())
+      expect(result.failures).toEqual([])
+      expect(result.successes.map((entry) => entry.nodeId)).toEqual([d])
+      expect(result.skipped).toEqual([{ nodeId: a, because: 'stopped' }, { nodeId: b, because: 'upstream' }, { nodeId: c, because: 'upstream' }])
+      expect([a, b, c].map(statusOf)).toEqual(['idle', 'idle', 'idle'])
+    })
+
+    it('a 上一次还在跑：这次跳过，b、c 都等着（不是只管到 b）', async () => {
+      const { a, b, c, d, plan } = chain()
+      vi.mocked(canvasOpenRuns).mockImplementation(async (input) => input.nodeId === a
+        ? [{ nodeId: a, runId: 'canvas-a', runRecordId: 'open', startedAt: 1, reason: 'in_flight', hasTaskId: true }] : [])
+      const sent: string[] = []
+      const result = await runGenerationNodesByPlan(plan, { target: projectTarget, executor: async (node) => { sent.push(node.id); return [fakeResult(node.id)] as const } })
+      vi.mocked(canvasOpenRuns).mockImplementation(async () => [])
+      expect(sent).toEqual([d])
+      expect(result.skipped).toEqual([{ nodeId: a, because: 'already-running' }, { nodeId: b, because: 'upstream' }, { nodeId: c, because: 'upstream' }])
+    })
+
+    it('排队时去掉 a：接在 a 后面的不许没有 a 就发出去', async () => {
+      const [first, a] = addImageNodes(2)
+      const [b] = addImageNodes(1)
+      const plan = planFor([first, a, b], { edges: [dependsOn(a, b)] })
+      const sent: string[] = []
+      const result = await runGenerationNodesByPlan(plan, { target: projectTarget, concurrency: 1, executor: async (node) => {
+        sent.push(node.id)
+        const queue = useGenerationQueueStore.getState()
+        queue.cancelEntry(queue.entries[0]!.batchId, a)
+        return [fakeResult(node.id)] as const
+      } })
+      expect(sent).toEqual([first])
+      expect(result.skipped).toEqual([{ nodeId: a, because: 'stopped' }, { nodeId: b, because: 'upstream' }])
+    })
+
+    it('点「全部取消」：剩下的一张不漏都算停了，每张只算一次', async () => {
+      const ids = addImageNodes(6)
+      const result = await runGenerationNodesByPlan(planOf([ids]), { target: projectTarget, concurrency: 3, executor: async (node) => {
+        const queue = useGenerationQueueStore.getState()
+        queue.cancelBatchRemaining(queue.entries[0]!.batchId)
+        return [fakeResult(node.id)] as const
+      } })
+      expect([...result.successes, ...result.skipped].map((entry) => entry.nodeId).sort()).toEqual([...ids].sort())
+      expect(result.skipped.every((entry) => entry.because === 'stopped')).toBe(true)
+      expect(result.skipped.length).toBeGreaterThan(0)
+    })
   })
 
   it('不变量②：连续失败达阈值 → 队列暂停挂起，用户选「全部取消」才收工，剩下的一次都没提交', async () => {

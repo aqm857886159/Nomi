@@ -24,7 +24,7 @@ export async function runGenerationNodesByPlan(
 ): Promise<RunGenerationNodesBatchResult> {
   const successes: RunGenerationNodesBatchResult['successes'] = []
   const failures: RunGenerationNodesBatchResult['failures'] = []
-  const skipped: string[] = []
+  const skipped: RunGenerationNodesBatchResult['skipped'] = []
   // Register all waves and blocked nodes together so queued work remains visible in the task center.
   const batchId = useGenerationQueueStore
     .getState()
@@ -66,7 +66,11 @@ export async function runGenerationNodesByPlan(
       // 上游本批失败 → 下游显式失败(不裸跑、不死等),其余照常并行。
       const runnable: string[] = []
       for (const nodeId of wave) {
-        if ((internalDeps.get(nodeId) ?? []).some(dep => skipped.includes(dep))) { await waitNode(nodeId); continue }
+        if ((internalDeps.get(nodeId) ?? []).some(dep => skipped.some(entry => entry.nodeId === dep))) {
+          skipped.push({ nodeId, because: 'upstream' })
+          await waitNode(nodeId)
+          continue
+        }
         const failedDep = (internalDeps.get(nodeId) ?? []).find((dep) => failedIds.has(dep))
         if (failedDep) {
           failedIds.add(nodeId)
