@@ -1,0 +1,30 @@
+{
+  "id": "USER-20261225-site-release-downloads",
+  "since": "2026-12-25",
+  "source": "用户复核 #2192 与站点 404 配置",
+  "category": "claims-and-outcomes",
+  "problem": "v0.25.1 支持 macOS 12，但 240 个页面都写 13+ 且缺旧版放行路径。访问失效地址也没有 404 页面可回首页或技能库。",
+  "context": {
+    "kind": "multi-source-drift",
+    "evidence": "同一下载包的版本取自主干、技能取自已提交数据、系统要求取自开发依赖，三者可以独立变化。Wrangler 的错误页也没有构建产物。"
+  },
+  "existingInvariants": [],
+  "ironLaws": [],
+  "useCases": [],
+  "fullWalkJourneys": [],
+  "status": "reviewed",
+  "manualReview": "reviewed",
+  "rootCauseContract": "docs/fixes/2026-12-25-site-release-downloads.root-cause.json",
+  "classCheck": {
+    "kind": "matrix",
+    "file": "scripts/site/released-version.node-test.mjs"
+  },
+  "evidence": [
+    "scripts/site/released-version.node-test.mjs",
+    "scripts/marketing/serving-contract.test.mjs",
+    "tests/ux/marketing-home.static.mjs"
+  ],
+  "completionCommits": [
+    "4dce42515d3edd1b33eedeb25f41ff66132c4830"
+  ]
+}
