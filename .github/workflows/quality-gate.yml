@@ -223,7 +223,11 @@ jobs:
     if: (github.event_name != 'pull_request' || github.event.pull_request.draft != true)
     needs: scope
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     env:
       VOCAB_BASE_REF: ${{ needs.scope.outputs.contracts_base_sha || inputs.base_ref }}
       EVIDENCE_BASE_REF: ${{ needs.scope.outputs.contracts_base_sha || inputs.base_ref }}
@@ -249,6 +253,8 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Hook entrypoint contracts
+        env:
+          HOOK_ENTRY_SHARD: ${{ matrix.shard }}
         run: pnpm run test:system:contracts-hooks
 
   unit:
