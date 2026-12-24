@@ -42,7 +42,7 @@ export function composerEntryIndex(option: ModelOption | null): ReadonlyMap<stri
 
 /**
  * 画布节点 meta（与落画布同一个构造器）。模型索引由调用方从真实目录给：界面用 `composerEntryIndex(当前选中的目录项)`，
- * 跑之前的写回用 `listCatalogModelEntries()` 那一份（与镜头写回同一口）。
+ * 跑之前的写回用 `listAvailableModelsForAgent()` 那一份（与镜头写回同一口）。
  * 没选模型、或选的模型不在目录 → 空：不知道是哪个模型就不假装知道它有什么参数。
  */
 export function storyboardComposerMeta(target: ComposerTarget, entries: ReadonlyMap<string, AgentModelEntry>): Record<string, unknown> {

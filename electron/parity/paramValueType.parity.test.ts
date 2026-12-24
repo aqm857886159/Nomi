@@ -466,16 +466,17 @@ describe("旧目录配置（时长键叫 durationSeconds）的模型在分镜行
     meta: { durs: [{ key: 5, label: "5s" }, { key: 10, label: "10s" }] },
   } as ModelOption;
 
-  // 「改了不生效」复现得出，但根因不在值类型：没档案的视频模型整条落不进分镜方案的节点（Agent 名单层只收有档案的媒体模型），
-  // 不光时长，模型本身和其它参数都到不了节点。这是模型身份那一层的事，本刀不改，这一格钉住事实，修那一层时它会红。
-  it("没档案的模型：分镜行有旧目录的时长档，但行级 meta 和落画布的 meta 都是空的（模型整条没落下）", () => {
+  // 没有档案的模型：身份照记（选了哪家就是哪家），没有档案就不带任何参数。行上的时长档由分镜行写回那一步按原键写进节点。
+  it("没档案的模型：分镜行有旧目录的时长档；行级 meta 和落画布的 meta 记着选的那家，不带参数", () => {
     expect(resolveModelArchetype({ modelKey: "legacy-video-model", vendorKey: "legacy-vendor", meta: legacy.meta }, { variant: EVERY_VARIANT })).toBeNull();
     const controls = storyboardComposerControls(legacy, {}, "video");
     const control = controls.find((candidate) => candidate.key === "durationSeconds");
     expect(control).toBeDefined();
-    expect(composerEntryIndex(legacy).size).toBe(0);
-    expect(storyboardComposerMeta({ modelKey: "legacy-video-model", modelVendor: "legacy-vendor", params: { durationSeconds: 10 } }, composerEntryIndex(legacy))).toEqual({});
-    expect(buildPlannedNodeMeta({ modelKey: "legacy-video-model", modelVendor: "legacy-vendor", params: { duration: 5, durationSeconds: 10 } }, composerEntryIndex(legacy))).toBeUndefined();
+    const chosen = { modelKey: "legacy-video-model", modelVendor: "legacy-vendor", vendor: "legacy-vendor" };
+    expect(storyboardComposerMeta({ modelKey: "legacy-video-model", modelVendor: "legacy-vendor", params: { durationSeconds: 10 } }, composerEntryIndex(legacy))).toMatchObject(chosen);
+    const planned = buildPlannedNodeMeta({ modelKey: "legacy-video-model", modelVendor: "legacy-vendor", params: { duration: 5, durationSeconds: 10 } }, composerEntryIndex(legacy));
+    expect(planned).toMatchObject(chosen);
+    expect(planned).not.toHaveProperty("durationSeconds");
   });
 });
 

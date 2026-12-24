@@ -23,7 +23,7 @@ import { pickImplicitVendorMatch } from "../../../config/modelIdentity";
 import i18n from "../../../i18n";
 import { translateModelDisplayText } from "../../../i18n/modelDisplayText";
 
-import type { AgentModelEntry } from "../../../../electron/shared/agentCapabilities/availableModels";
+import { isAgentConfigurableModel, type AgentModelEntry } from "../../../../electron/shared/agentCapabilities/availableModels";
 export type { AgentModelEntry, AgentModelMode, AgentModelSlot } from "../../../../electron/shared/agentCapabilities/availableModels";
 
 /**
@@ -36,11 +36,6 @@ export type { AgentModelEntry, AgentModelMode, AgentModelSlot } from "../../../.
  * 实测 HTTP 400 阻断，见 docs/plan/2026-09-03-storyboard-entry-vendor-identity.md §1 Bug 3）。
  * image/video 两边真正的重复由 `(vendor, modelKey, kind)` 之外的同源条目负责，不靠丢 vendor 实现。
  */
-/** 「能不能让 Agent 或自动默认挑它」的唯一判据：有模式可配。没有档案的媒体模型照列（身份和标签要查得到），但不在此列。 */
-export function isAgentConfigurableModel(entry: AgentModelEntry): boolean {
-  return entry.modes.length > 0;
-}
-
 export function buildAgentModelEntries(options: readonly ModelOption[]): AgentModelEntry[] {
   const entries: AgentModelEntry[] = [];
   const seen = new Set<string>();
@@ -115,8 +110,8 @@ export function buildAgentModelEntries(options: readonly ModelOption[]): AgentMo
   return entries;
 }
 
-/** 拉取全部真实可用模型并 join 档案（渲染层，走 catalog IPC）。落节点的索引用这一份。 */
-export async function listCatalogModelEntries(): Promise<AgentModelEntry[]> {
+/** 拉取全部真实可用模型并 join 档案（渲染层，走 catalog IPC）。身份查找用整份；要让 Agent 挑的再过 `isAgentConfigurableModel`。 */
+export async function listAvailableModelsForAgent(): Promise<AgentModelEntry[]> {
   const [options, preference] = await Promise.all([
     Promise.all([
       preloadModelOptions("text", "chat"),
@@ -128,11 +123,6 @@ export async function listCatalogModelEntries(): Promise<AgentModelEntry[]> {
     getVendorPreference(),
   ]);
   return orderByVendorPreference(buildAgentModelEntries(options.flat()), preference.orderedVendorKeys, (row) => row.vendor);
-}
-
-/** Agent 可选清单：上面那一份里能配置的。 */
-export async function listAvailableModelsForAgent(): Promise<AgentModelEntry[]> {
-  return (await listCatalogModelEntries()).filter(isAgentConfigurableModel);
 }
 
 export function pickSavedDefaultModel(
@@ -195,7 +185,7 @@ async function preferredDefaultModel(
 export async function resolveStoryboardImageDefault(): Promise<{ modelKey?: string; modelVendor?: string; modeId?: string; refModeId?: string }> {
   let entries: AgentModelEntry[]
   try {
-    entries = await listCatalogModelEntries()
+    entries = await listAvailableModelsForAgent()
   } catch {
     return {}
   }
@@ -222,7 +212,7 @@ export async function resolveStoryboardImageDefault(): Promise<{ modelKey?: stri
 export async function resolveStoryboardVideoDefault(): Promise<{ modelKey?: string; modelVendor?: string; modeId?: string }> {
   let entries: AgentModelEntry[]
   try {
-    entries = await listCatalogModelEntries()
+    entries = await listAvailableModelsForAgent()
   } catch {
     return {}
   }

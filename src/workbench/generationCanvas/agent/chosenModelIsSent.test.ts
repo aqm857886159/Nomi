@@ -14,7 +14,7 @@ const chosen: ModelOption = { value: 'zz-house-painter', label: 'House Painter',
 const other: ModelOption = { ...chosen, vendor: 'vendor-b' }
 vi.mock('./availableModels', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./availableModels')>()
-  return { ...actual, listCatalogModelEntries: vi.fn(async () => actual.buildAgentModelEntries([
+  return { ...actual, listAvailableModelsForAgent: vi.fn(async () => actual.buildAgentModelEntries([
     { value: 'zz-real-painter', label: 'Real Painter', vendor: 'vendor-a', modelKey: 'zz-real-painter', kind: 'image', meta: { archetypeId: 'agnes-image' } },
     { value: 'zz-unprofiled', label: 'Unprofiled', vendor: 'vendor-a', modelKey: 'zz-unprofiled', kind: 'image' },
   ])) }

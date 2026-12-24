@@ -60,10 +60,10 @@ describe('分镜行：记着的模型已下架 → 原名 +「已下线」', () 
     expect(select.options.some((option) => option.disabled && option.trailing === 'generationCommon.parameters.retired')).toBe(false)
   })
 
-  it('反例：目录里没有、下架表也没登记 → 原样（「默认模型」那条路），不冒称已下线', () => {
+  it('记着供应商、目录里没有、下架表也没登记 → 显示存着的名字（不可点），不冒称已下线', () => {
     const { select } = renderShot('some-unknown-model')
     expect(select.triggerBadge).toBeUndefined()
-    expect(select.value).toBe('')
+    expect(select.options.find((option) => option.value === select.value)).toMatchObject({ label: 'some-unknown-model', disabled: true })
   })
 
   it.each([

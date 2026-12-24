@@ -16,7 +16,7 @@ import {
   type StoryboardShotRowArgsOptions,
 } from '../../../generationCanvas/agent/storyboardPlan'
 import {
-  listCatalogModelEntries,
+  listAvailableModelsForAgent,
   resolveStoryboardImageDefault,
   resolveStoryboardVideoDefault,
 } from '../../../generationCanvas/agent/availableModels'
@@ -146,7 +146,7 @@ export async function shotRowArgs(ctx: StoryboardRowDraftContext, shot: PlanShot
  * 只记了模型名的旧镜头落哪家 = 模型框回显的那家：同一个判定口 + 同一份用户供应商顺序。
  */
 export async function liveModelEntryIndex(): Promise<ReadonlyMap<string, AgentModelEntry>> {
-  return buildModelEntryIndex(await listCatalogModelEntries(), (await getVendorPreference()).orderedVendorKeys)
+  return buildModelEntryIndex(await listAvailableModelsForAgent(), (await getVendorPreference()).orderedVendorKeys)
 }
 
 /**

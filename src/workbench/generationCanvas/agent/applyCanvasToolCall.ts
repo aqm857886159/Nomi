@@ -16,7 +16,8 @@ import {
   type CreateGenerationNodeToolInput,
 } from './generationCanvasTools'
 import { plannedNodeIdentity } from '../../../../electron/shared/agentCapabilities/canvasWrite'
-import { isAgentConfigurableModel, listAvailableModelsForAgent, listCatalogModelEntries } from './availableModels'
+import { listAvailableModelsForAgent } from './availableModels'
+import { isAgentConfigurableModel } from '../../../../electron/shared/agentCapabilities/availableModels'
 import { getVendorPreference } from '../../api/vendorPreferenceApi'
 import { buildModelEntryIndex, buildPlannedNodeMeta } from './plannedNodeMeta'
 import { indexMaterializedNodes, materializationKey, readNodeInputStamp } from './materializationStamp'
@@ -237,7 +238,7 @@ async function assertNoInventedModels(next: StoryboardPlan, previous?: Storyboar
   const kept = new Set(identities(previous).map((ref) => ref.handle))
   const added = identities(next).filter((ref) => !kept.has(ref.handle))
   if (!added.length) return
-  const models = await listCatalogModelEntries()
+  const models = await listAvailableModelsForAgent()
   for (const ref of added) {
     const known = models.some((model) => (model.modelId === ref.key || model.modelAlias === ref.key) && (!ref.vendor || model.vendor === ref.vendor))
     // 目录里没有：这一步按同一个句柄解析器抛错（带最接近的可选名字）。
@@ -342,7 +343,7 @@ export async function applyCanvasToolCall(
     const parsedPlan = parseStoryboardPlan(authorPlan)
     await assertNoInventedModels(parsedPlan, sourceDesign?.plan)
     const plan = hasRealCharacterReferences(parsedPlan)
-      ? normalizeStoryboardAnchorDefaults(parsedPlan, await listAvailableModelsForAgent(), (await getVendorPreference()).orderedVendorKeys)
+      ? normalizeStoryboardAnchorDefaults(parsedPlan, (await listAvailableModelsForAgent()).filter(isAgentConfigurableModel), (await getVendorPreference()).orderedVendorKeys)
       : parsedPlan
     const store = useWorkbenchStore.getState()
     const currentDocument = store.workbenchDocuments.find(document => document.id === targetDocumentId)
@@ -385,7 +386,7 @@ export async function applyCanvasToolCall(
     // Resolve every public model name before the first mutation. Internal storyboard
     // materialization already carries catalog keys and uses the same metadata builder.
     const needsModels = nodes.some(node => typeof node?.model === 'string' || typeof node?.modelKey === 'string')
-    const models = needsModels ? await listCatalogModelEntries() : []
+    const models = needsModels ? await listAvailableModelsForAgent() : []
     const requested = nodes.map(node => typeof node?.model === 'string'
       ? { ...node, ...plannedNodeIdentity(models.filter(isAgentConfigurableModel), node.model) } : node)
     const entryByKey = buildModelEntryIndex(models, needsModels ? (await getVendorPreference()).orderedVendorKeys : [])
