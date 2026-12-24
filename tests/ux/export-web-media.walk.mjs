@@ -251,7 +251,7 @@ try {
 
     release()
     web(200)
-    // 点停的那一步现在也挂红条（所有工具都这样）；这里只管真开始导出的不多挂一条。
+    // 人点停的那一步本来就挂一条红条，不是导出特有的；这里只管真开始导出时不多挂一条。
     const barsBefore = await reasons.count()
     const started = await askAndHear('again', '还是导出来吧')
     check(started.includes('The export is running'), '停完马上再叫一次：Nomi 说正在导出', started)
