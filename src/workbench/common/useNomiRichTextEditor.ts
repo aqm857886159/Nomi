@@ -1,9 +1,9 @@
 import React from 'react'
 import { useEditor, useEditorState, type Editor, type JSONContent, type UseEditorOptions } from '@tiptap/react'
-import { createNodeFromContent, type EditorOptions } from '@tiptap/core'
+import { createNodeFromContent, Extension, type EditorOptions } from '@tiptap/core'
 import { closeHistory } from '@tiptap/pm/history'
 import { Fragment, Slice, type Node as ProseMirrorNode } from '@tiptap/pm/model'
-import { Selection, TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state'
+import { Selection, TextSelection, type EditorState } from '@tiptap/pm/state'
 import { Mapping } from '@tiptap/pm/transform'
 import Placeholder from '@tiptap/extension-placeholder'
 import { markdownToTiptapContent } from '../../../electron/shared/document/markdownToTiptap'
@@ -75,14 +75,25 @@ type NomiTiptapEditorOptions<V> = {
   keepSelectionOnExternalWrite?: boolean
 }
 
+/** 这一笔是谁写的。创作者打的字不标；标的是同一个，才算同一次写进来的。 */
+const WRITER = 'nomiWriter'
+
 /**
- * 外面写进来的自己成一步，不和创作者前后刚打的字一起退。撤销历史把相隔半秒以内的并成一步（prosemirror-history
- * newGroupDelay）：先收掉前面那步，时间再记成半秒以前，后面打的字就另起一步。
+ * 写的人换了，下一笔就另起一个撤销步：外面写进来的和创作者前后打的字，退的时候各退各的。
+ * 不靠时间分：撤销历史把相隔半秒以内的并成一步，写完时编辑器自动补的空段（表格、待办后面那行）又把时间记成了现在。
  */
-function ownUndoStep(tr: Transaction, startsNow = true): void {
-  if (startsNow) closeHistory(tr)
-  tr.setTime(tr.time - 501)
-}
+const UndoStepPerWriter = Extension.create<object, { last: unknown }>({
+  name: 'undoStepPerWriter',
+  addStorage: () => ({ last: undefined }),
+  dispatchTransaction({ transaction, next }) {
+    if (transaction.docChanged) {
+      const writer: unknown = transaction.getMeta(WRITER)
+      if (writer !== this.storage.last) closeHistory(transaction)
+      this.storage.last = writer
+    }
+    next(transaction)
+  },
+})
 
 /** owner 的内容按编辑器自己的 schema 读成文档；有这一版不认识的格式就是 null。 */
 function readDoc({ schema }: Editor, content: JSONContent): ProseMirrorNode | null {
@@ -131,12 +142,10 @@ export function useNomiTiptapEditor<V>(options: NomiTiptapEditorOptions<V>, deps
   // owner 的内容认不出的那个实例。
   const unreadRef = React.useRef<Editor | null>(null)
   const [, refresh] = React.useReducer((count: number) => count + 1, 0)
-  // 撤销历史里最近一步是不是外面写进来的：紧接着又写进来的并进那一步（引导里逐字打出来的稿子，撤销一次全退）。
-  const writtenInRef = React.useRef(false)
 
   const editor = useEditor(
     {
-      extensions,
+      extensions: [...extensions, UndoStepPerWriter],
       // 出生时认不认得由 TipTap 自己查，发 contentError；之后写进来的由 readDoc 查。
       enableContentCheck: true,
       onContentError: ({ editor: current }) => { if (!current.isInitialized) unreadRef.current = current },
@@ -147,7 +156,6 @@ export function useNomiTiptapEditor<V>(options: NomiTiptapEditorOptions<V>, deps
       ...(onSelectionUpdate === undefined ? {} : { onSelectionUpdate }),
       onBeforeCreate: ({ editor: created }) => {
         ownerRef.current = nextOwnerRef.current
-        writtenInRef.current = false
         const truth = ownerRef.current.getSnapshot()
         created.setOptions({ content: codecRef.current.toDoc(truth, created.schema) })
         sync.reset(codecRef.current.keyOf(truth))
@@ -168,7 +176,6 @@ export function useNomiTiptapEditor<V>(options: NomiTiptapEditorOptions<V>, deps
       },
       onUpdate: ({ editor: current, transaction, appendedTransactions }) => {
         if (!transaction.docChanged) return
-        writtenInRef.current = false
         const { fromDoc, keyOf } = codecRef.current
         const next = fromDoc(current.getJSON())
         if (sync.emit(keyOf(next))) {
@@ -203,8 +210,7 @@ export function useNomiTiptapEditor<V>(options: NomiTiptapEditorOptions<V>, deps
       // 选着的那段字换掉了就不再选着，光标落到它后面：接着打字不会把刚写好的抹掉。
       else if (!picked.eq(tr.selection.content())) tr.setSelection(Selection.near(tr.doc.resolve(tr.selection.to), -1))
       tr.setMeta('preventUpdate', true)
-      ownUndoStep(tr, !writtenInRef.current)
-      writtenInRef.current = true
+      tr.setMeta(WRITER, 'owner')
       return true
     })
   }, [editor, valueKey, sync])
@@ -225,8 +231,11 @@ export function useNomiTiptapEditor<V>(options: NomiTiptapEditorOptions<V>, deps
 type NomiRichTextTools = {
   readFullText: () => string
   readSelectionText: () => string
-  /** Put markdown in place of a ProseMirror range (from === to: at that position). One undo step. */
-  applyAtRange: (content: string, range: { from: number; to: number }) => void
+  /**
+   * Put markdown in place of a ProseMirror range (from === to: at that position). One undo step.
+   * 只落字，不碰键盘：键盘在哪是创作者的事，要放回正文由他按下的那个入口放。返回新字的末尾，没写就是 null。
+   */
+  applyAtRange: (content: string, range: { from: number; to: number }) => number | null
 }
 
 /**
@@ -331,16 +340,24 @@ export function useNomiRichTextEditor(options: {
       readFullText: () => (isEditorReady(editor) ? editor.getText({ blockSeparator: '\n' }).trim() : ''),
       readSelectionText: () => (isEditorReady(editor) ? readSelection(editor)?.text ?? '' : ''),
       applyAtRange: (text, range) => {
-        if (!isEditorReady(editor)) return
+        if (!isEditorReady(editor)) return null
         const blocks = Fragment.from(createNodeFromContent(markdownToTiptapContent(text), editor.schema))
-        if (!blocks.childCount) return
-        editor.chain().focus().command(({ tr }) => {
+        if (!blocks.childCount) return null
+        let end: number | null = null
+        editor.commands.command(({ tr }) => {
+          const { anchor, head, from: caretFrom, to: caretTo } = tr.selection
           const { from, to } = range.from < range.to ? range : TextSelection.near(tr.doc.resolve(range.from))
           replaceWithBlocks(tr, from, to, new Slice(blocks, 0, 0))
-          tr.setSelection(TextSelection.near(tr.doc.resolve(tr.mapping.map(to)), -1))
-          ownUndoStep(tr)
+          const written = TextSelection.near(tr.doc.resolve(tr.mapping.map(to)), -1)
+          end = written.head
+          // 写在光标上（或者光标那几个字被换掉了），光标跟到新字后面；写在别处，光标留在他自己的字后面，他接着打的不会断成两截。
+          const [$anchor, $head] = [anchor, head].map((position) => tr.mapping.mapResult(position, -1))
+          const follow = (range.from === caretFrom && range.to === caretTo) || $anchor.deleted || $head.deleted
+          tr.setSelection(follow ? written : TextSelection.between(tr.doc.resolve($anchor.pos), tr.doc.resolve($head.pos)))
+          tr.setMeta(WRITER, Symbol('applyAtRange'))
           return true
-        }).run()
+        })
+        return end
       },
     }
   }, [editor])

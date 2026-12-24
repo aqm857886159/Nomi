@@ -305,7 +305,12 @@ export default function WorkbenchEditor(): JSX.Element {
             : input.operation === 'replace' ? { from: 0, to: size }
               : (() => { throw new SurfacePortWireError('document_position_unavailable') })()
           : resolveDocumentWriteRange(documentReader(), input.target.anchor, input.operation)
-        tools.applyAtRange(input.content, range)
+        const end = tools.applyAtRange(input.content, range)
+        // 他没在这篇里写，就把刚写进来的滚到眼前；正写着，画面不动。
+        if (end !== null && !editor.view.hasFocus()) {
+          const { node } = editor.view.domAtPos(end)
+          ;(node instanceof Element ? node : node.parentElement)?.scrollIntoView({ block: 'nearest' })
+        }
         const next = enhanced.readState()
         return Object.freeze({ applied: true as const, revision: next.revision, contentHash: next.contentHash })
       },

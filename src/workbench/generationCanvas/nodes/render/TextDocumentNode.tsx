@@ -36,7 +36,7 @@ import { presetBlockHint, runTextPreset, useTextPresetBlocks } from '../textProc
 import { TEXT_PROCESS_PRESET_LABEL_KEY, countSplitItems, type TextProcessPresetId } from '../../runner/textProcessPresets'
 import { docToPlainText, pendingWriting } from '../../runner/textGenerationDocument'
 import { NomiLoadingMark, TooltipProvider } from '../../../../design'
-import { useNodePromptFocusRequest } from '../nodePromptFocus'
+import { useNodePromptFocusRequest, type NodePromptFocusAt } from '../nodePromptFocus'
 import type { TextSpan } from '../../../common/richTextContent'
 import { resolveNodeVisualSize } from '../nodeSizing'
 import { ArrivingText, KeptWriting } from './TextWriting'
@@ -104,9 +104,9 @@ function TextDocumentNodeImpl({ node, onEditingChange }: Props): JSX.Element {
   const actions = useRichTextActions(editor, NODE_FORMAT_ACTION_IDS)
 
   // 配方 / 节点提示词聚焦请求要把光标放进正文（nodes/nodePromptFocus）。
-  const focusEditor = React.useMemo(() => (editor ? () => {
+  const focusEditor = React.useMemo(() => (editor ? (at: NodePromptFocusAt) => {
     if (editor.isDestroyed) return false
-    editor.commands.focus('end')
+    editor.commands.focus(at === 'end' ? 'end' : null)
     return true
   } : null), [editor])
   useNodePromptFocusRequest(node.id, focusEditor)
@@ -209,7 +209,7 @@ function TextDocumentNodeImpl({ node, onEditingChange }: Props): JSX.Element {
                           onPointerDown={(event) => event.stopPropagation()}
                           onClick={(event) => {
                             event.stopPropagation()
-                            runTextPreset(node.id, id, (message) => toast(message, 'info', `text-process:${node.id}`))
+                            runTextPreset(node.id, id, () => scrollRegionRef.current, (message) => toast(message, 'info', `text-process:${node.id}`))
                           }}
                         >
                           {t(TEXT_PROCESS_PRESET_LABEL_KEY[id])}
@@ -222,7 +222,8 @@ function TextDocumentNodeImpl({ node, onEditingChange }: Props): JSX.Element {
             </div>
           ) : null}
           {unread
-            ? <p data-text-body-unread className="m-0 whitespace-pre-wrap break-words p-3 text-body-sm leading-5 text-nomi-ink-80">{bodyText}</p>
+            // 能接住键盘（tabIndex）：点了正文、选了字，按键就归正文，退格不会落到画布上把整张卡删掉。
+            ? <p data-text-body-unread tabIndex={-1} className="m-0 box-border min-h-full whitespace-pre-wrap break-words p-3 text-body-sm leading-5 text-nomi-ink-80 outline-none">{bodyText}</p>
             : <EditorContent editor={editor} />}
           {arriving ? <ArrivingText text={arriving.text} body={editor} bodyEmpty={showPlaceholder} scrollRegionRef={scrollRegionRef} /> : null}
         </section>
