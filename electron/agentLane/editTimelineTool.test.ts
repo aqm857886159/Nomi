@@ -1,6 +1,7 @@
 // 从模型那扇门进：写一条 edit_timeline，看时间轴真的变成什么样、模型读到什么回执。只有列素材库和打开媒体文件这两步是替身。
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createCanvasReadSurfaceRegistry, createSurfaceOwnerAuthority } from '../capabilityCore/canvasReadSurfaceRegistry'
+import { openAndCommit } from '../capabilityCore/canvasReadSurfaceTestSupport'
 import { createMainCapabilityExecutorRegistry } from '../capabilityCore/capabilityExecutorRegistry'
 import { createPiTimelineWriteTransportAdapter } from '../capabilityCore/timelineTransportAdapters'
 import type { GenerationCanvasNode } from '../../src/workbench/generationCanvas/model/generationCanvasTypes'
@@ -44,7 +45,7 @@ async function callTool(operations: unknown[]) {
   const registry = createCanvasReadSurfaceRegistry({ ownerAuthority: owners, randomId: () => `id-${++sequence}`, resolveProjectIdentity: async () => ({
     projectId: 'project-a', immutableProjectUuid: '00000000-0000-4000-8000-000000000001', projectGeneration: 1, canonicalRootPath: '/p', canonicalRootDigest: 'root' }) })
   const suspension = registry.suspend(owner, { surfaceInstanceId: 'surface' })
-  const { binding } = await registry.commitCanvasRead(owner, { projectId: 'project-a', suspension })
+  const { binding } = await openAndCommit(registry, owner, { projectId: 'project-a', suspension })
   const executor = createMainCapabilityExecutorRegistry({
     resolveCanvasReadPort: async () => ({ read: async () => ({}) }),
     resolveTimelineWritePort: async () => ({ write: async (request) => executeTimelineWriteTarget({ ...request, projectId: 'project-a', assertCurrent: () => undefined } as unknown as TimelineWriteTargetExecution) }),
