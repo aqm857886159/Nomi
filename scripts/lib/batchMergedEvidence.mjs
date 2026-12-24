@@ -6,6 +6,11 @@ import { DeliveryError, gitOutput, gitStatus } from './deliveryGit.mjs'
 import { classifyValidationPolicy, CORE_SMOKE_ADVISORY_CHECK_NAMES, CORE_SMOKE_BLOCKING_CHECK_NAMES, CORE_SMOKE_CHECK_NAMES } from '../validation-policy.mjs'
 
 export const REQUIRED_MERGED_CHECKS = Object.freeze(['Quality Gate', 'Mac Package'])
+const HOOK_ENTRY_LEGACY_CHECK = 'Contracts (hook entrypoints)'
+const HOOK_ENTRY_SHARD_COUNT = 3
+const HOOK_ENTRY_SHARD_CHECKS = Object.freeze(
+  Array.from({ length: HOOK_ENTRY_SHARD_COUNT }, (_, i) => `${HOOK_ENTRY_LEGACY_CHECK} (${i + 1})`),
+)
 
 function checkValue(check, snakeName, camelName) {
   return check?.[snakeName] ?? check?.[camelName] ?? null
@@ -86,10 +91,11 @@ function policyFor(cwd, base, head) {
 // Use the expanded matrix names emitted by Actions, including the one focused Unit shard.
 function requiredBy(policies) {
   const any = (key) => policies.some((policy) => policy[key])
-  const names = [...REQUIRED_MERGED_CHECKS, 'Validation Scope', 'Contracts', 'Contracts (hook entrypoints)']
+  const names = [...REQUIRED_MERGED_CHECKS, 'Validation Scope', 'Contracts']
   const shards = (job, count) => {
     for (let i = 1; i <= count; i++) names.push(`${job} (${i})`)
   }
+  shards(HOOK_ENTRY_LEGACY_CHECK, HOOK_ENTRY_SHARD_COUNT)
   shards('Unit', policies.some((p) => p.unit === 'full') ? 3 : 1)
   if (any('coreSmoke')) names.push(...CORE_SMOKE_BLOCKING_CHECK_NAMES)
   if (any('desktop') || any('journeys') || policies.some((p) => p.canvas === 'critical')) shards('E2E Walkthroughs (Linux)', 3)
@@ -263,6 +269,17 @@ export function validateReceipt(receipt, { cwd, state, repository }) {
       const smoke = bothBlocking ? CORE_SMOKE_CHECK_NAMES : CORE_SMOKE_BLOCKING_CHECK_NAMES
       requirement.names = [...REQUIRED_MERGED_CHECKS, ...(!preSmoke && requirement.coreSmoke.required ? smoke : [])]
       requirement.successOnly = ['Quality Gate', ...smoke]
+    } else if (Array.isArray(receipt.requiredChecks) &&
+      receipt.requiredChecks.includes(HOOK_ENTRY_LEGACY_CHECK) &&
+      HOOK_ENTRY_SHARD_CHECKS.every((name) => !receipt.requiredChecks.includes(name))) {
+      // Historical schema v4 receipts written before R4b recorded the unsharded job name.
+      const swap = (list) => list.flatMap((name) => (
+        name === HOOK_ENTRY_SHARD_CHECKS[0]
+          ? [HOOK_ENTRY_LEGACY_CHECK]
+          : HOOK_ENTRY_SHARD_CHECKS.includes(name) ? [] : [name]
+      ))
+      requirement.names = swap(requirement.names)
+      requirement.successOnly = swap(requirement.successOnly)
     }
     const advisory = receipt.coreSmoke?.advisory?.filter((check) => check.conclusion !== 'missing') ?? []
     const evaluation = evaluateRequiredChecks([...receipt.checks, ...advisory], requirement.names, requirement)
