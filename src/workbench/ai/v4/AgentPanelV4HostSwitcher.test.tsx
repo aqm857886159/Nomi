@@ -130,6 +130,7 @@ describe('AgentPanelV4HostSwitcher', () => {
 
     const options = [...document.body.querySelectorAll('[data-acp-host-option]')]
     expect(options.map((el) => el.getAttribute('data-acp-host-option'))).toEqual(['nomi', 'codex'])
+    expect(options[0].querySelector('[data-nomi-agent-face="mark"]')).toBeTruthy()
     expect(document.body.querySelector('.bg-nomi-success')).toBeNull()
     expect(document.body.querySelector('[role="group"]')).toBeNull()
     const menuText = document.body.querySelector('[role="menu"]')?.textContent ?? ''

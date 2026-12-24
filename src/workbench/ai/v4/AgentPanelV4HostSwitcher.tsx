@@ -4,7 +4,7 @@ import type { AcpDiscoveredAgent, AcpHostErrorCode, AcpHostId } from '../../../.
 import { getAssistantBrandIcon } from '../../../config/assistantIcons'
 import {
   DesignEmptyState,
-  NomiLogoMark,
+  NomiAgentFace,
   NomiWordmark,
   WORKBENCH_MENU_TRIGGER_OPEN_CLASS,
   WorkbenchButton,
@@ -29,7 +29,7 @@ export type AgentPanelV4HostSwitcherProps = Readonly<{
 
 function BrandGlyph({ hostId, size = 16 }: { hostId: AcpHostId; size?: number }): JSX.Element {
   if (hostId === 'nomi') {
-    return <NomiLogoMark size={size} className="shrink-0" />
+    return <NomiAgentFace variant="mark" size={size} className="shrink-0" />
   }
   const icon = getAssistantBrandIcon(hostId)
   return (
