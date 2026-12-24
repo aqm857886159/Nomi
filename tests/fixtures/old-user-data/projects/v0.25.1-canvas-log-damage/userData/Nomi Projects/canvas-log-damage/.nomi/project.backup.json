@@ -3,9 +3,9 @@
   "name": "未命名项目 12/24 18:50",
   "version": 2,
   "createdAt": 1798109417638,
-  "updatedAt": 1798109433869,
-  "savedAt": 1798109433869,
-  "revision": 5,
+  "updatedAt": 1798147209097,
+  "savedAt": 1798147209097,
+  "revision": 6,
   "immutableProjectUuid": "59cf1900-eebe-43b6-a1b6-06bc19b9ef4c",
   "projectGeneration": 1,
   "lastKnownRootPath": "__OLD_USER_ROOT__/userData/Nomi Projects/canvas-log-damage",
@@ -105,7 +105,8 @@
                   }
                 }
               },
-              "createdAt": 1798109421774
+              "createdAt": 1798109421774,
+              "versionNo": 1
             }
           ],
           "status": "success",
@@ -121,7 +122,6 @@
             "retryableImport": false,
             "serverAssetId": "asset-d5678f6120b8cbd6e869"
           },
-          "categoryId": "shots",
           "result": {
             "id": "asset-gen-v2-asset-my1fx9bx-333c-asset-d5678f6120b8cbd6e869",
             "type": "image",
@@ -156,8 +156,12 @@
                 }
               }
             },
-            "createdAt": 1798109421774
-          }
+            "createdAt": 1798109421774,
+            "versionNo": 1
+          },
+          "renderKind": "shot-frame",
+          "resultVersionMax": 1,
+          "categoryId": "shots"
         },
         {
           "id": "gen-v2-asset-my1fx9bz-6b16",
@@ -208,7 +212,8 @@
                   }
                 }
               },
-              "createdAt": 1798109421786
+              "createdAt": 1798109421786,
+              "versionNo": 1
             }
           ],
           "status": "success",
@@ -224,7 +229,6 @@
             "retryableImport": false,
             "serverAssetId": "asset-9abc519954cd927ff8da"
           },
-          "categoryId": "shots",
           "result": {
             "id": "asset-gen-v2-asset-my1fx9bz-6b16-asset-9abc519954cd927ff8da",
             "type": "image",
@@ -259,8 +263,12 @@
                 }
               }
             },
-            "createdAt": 1798109421786
-          }
+            "createdAt": 1798109421786,
+            "versionNo": 1
+          },
+          "renderKind": "shot-frame",
+          "resultVersionMax": 1,
+          "categoryId": "shots"
         },
         {
           "id": "gen-v2-asset-my1fx9c0-kxg0",
@@ -311,7 +319,8 @@
                   }
                 }
               },
-              "createdAt": 1798109421752
+              "createdAt": 1798109421752,
+              "versionNo": 1
             }
           ],
           "status": "success",
@@ -327,7 +336,6 @@
             "retryableImport": false,
             "serverAssetId": "asset-21e675bf2f2a652de714"
           },
-          "categoryId": "shots",
           "result": {
             "id": "asset-gen-v2-asset-my1fx9c0-kxg0-asset-21e675bf2f2a652de714",
             "type": "image",
@@ -362,8 +370,12 @@
                 }
               }
             },
-            "createdAt": 1798109421752
-          }
+            "createdAt": 1798109421752,
+            "versionNo": 1
+          },
+          "renderKind": "shot-frame",
+          "resultVersionMax": 1,
+          "categoryId": "shots"
         },
         {
           "id": "gen-v2-image-my1fxcqe-foxb",
@@ -377,13 +389,37 @@
             "width": 340,
             "height": 340
           },
-          "prompt": "海报底部写 联系电话 13800138000 邮箱 poster@example.com 官网 https://example.com/a?id=1",
+          "prompt": "海报底部写 联系电话 13800138000 邮箱 hello@example.com",
           "references": [],
           "history": [],
           "status": "idle",
-          "meta": {},
-          "categoryId": "shots",
-          "shotIndex": 1
+          "meta": {
+            "modelKey": "gpt-image-2.6-sunburst",
+            "modelAlias": "gpt-image-2.6-sunburst",
+            "modelVendor": "apimart",
+            "vendor": "apimart",
+            "modelLabel": "GPT Image 2.6 Sunburst",
+            "modelAuto": true,
+            "modelFromDefault": false,
+            "size": "auto",
+            "resolution": "1K",
+            "quality": "medium",
+            "background": "auto",
+            "complexity": "high",
+            "n": 1,
+            "output_format": "png",
+            "moderation": "low",
+            "nsfw_check": false,
+            "imageModel": "gpt-image-2.6-sunburst",
+            "imageModelVendor": "apimart",
+            "archetype": {
+              "id": "gpt-image-2.6-sunburst",
+              "modeId": "t2i"
+            }
+          },
+          "shotIndex": 1,
+          "renderKind": "shot-frame",
+          "categoryId": "shots"
         },
         {
           "id": "gen-v2-text-my1fxfyn-6txm",
@@ -402,7 +438,6 @@
           "history": [],
           "status": "idle",
           "meta": {},
-          "categoryId": "shots",
           "contentJson": {
             "type": "doc",
             "content": [
@@ -416,7 +451,9 @@
                 ]
               }
             ]
-          }
+          },
+          "renderKind": "shot-frame",
+          "categoryId": "shots"
         }
       ],
       "edges": [],
@@ -425,8 +462,8 @@
       "workflowTemplates": []
     },
     "generationCanvasScopeStamp": {
-      "epoch": "314c931f-1fed-4fce-802c-f19484ddd9a8",
-      "seq": 83
+      "epoch": "595f0e9c-aa7f-4802-972e-f0fa142cb985",
+      "seq": 2
     },
     "categories": [
       {
@@ -480,7 +517,7 @@
         "isHidden": false
       }
     ],
-    "generationCanvasLastSeq": 94,
+    "generationCanvasLastSeq": 97,
     "editingPanelLayout": {
       "sourceWidth": 300,
       "inspectorWidth": 240,

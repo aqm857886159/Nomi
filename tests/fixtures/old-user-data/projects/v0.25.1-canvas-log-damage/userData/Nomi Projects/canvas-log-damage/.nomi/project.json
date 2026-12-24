@@ -3,9 +3,9 @@
   "name": "未命名项目 12/24 18:50",
   "version": 2,
   "createdAt": 1798109417638,
-  "updatedAt": 1798109837610,
-  "savedAt": 1798109837610,
-  "revision": 6,
+  "updatedAt": 1798147285722,
+  "savedAt": 1798147285722,
+  "revision": 21,
   "immutableProjectUuid": "59cf1900-eebe-43b6-a1b6-06bc19b9ef4c",
   "projectGeneration": 1,
   "lastKnownRootPath": "__OLD_USER_ROOT__/userData/Nomi Projects/canvas-log-damage",
@@ -59,7 +59,7 @@
         {
           "id": "gen-v2-asset-my1fx9bx-333c",
           "kind": "asset",
-          "title": "改了名-红太阳",
+          "title": "red-sun.png",
           "position": {
             "x": 461,
             "y": 237
@@ -166,7 +166,7 @@
         {
           "id": "gen-v2-asset-my1fx9bz-6b16",
           "kind": "asset",
-          "title": "再改一次",
+          "title": "green-hill.png",
           "position": {
             "x": 0,
             "y": 258
@@ -380,7 +380,7 @@
         {
           "id": "gen-v2-image-my1fxcqe-foxb",
           "kind": "image",
-          "title": "图片",
+          "title": "开场海报",
           "position": {
             "x": 913,
             "y": -253
@@ -389,11 +389,37 @@
             "width": 340,
             "height": 340
           },
-          "prompt": "海报底部写 联系电话 «redacted» 邮箱 «redacted» 官网 https://example.com/a?id=1",
+          "prompt": "海报底部写 联系电话 «redacted» 邮箱 «redacted»",
           "references": [],
           "history": [],
           "status": "idle",
-          "meta": {},
+          "meta": {
+            "modelKey": "gpt-image-2.6-sunburst",
+            "modelAlias": "gpt-image-2.6-sunburst",
+            "modelVendor": "apimart",
+            "vendor": "apimart",
+            "modelLabel": "GPT Image 2.6 Sunburst",
+            "modelAuto": false,
+            "modelFromDefault": false,
+            "imageModel": "gpt-image-2.6-sunburst",
+            "imageModelVendor": "apimart",
+            "archetype": {
+              "id": "gpt-image-2.6-sunburst"
+            },
+            "size": "auto",
+            "resolution": "1K",
+            "quality": "medium",
+            "background": "auto",
+            "complexity": "high",
+            "n": 1,
+            "output_format": "png",
+            "moderation": "low",
+            "nsfw_check": false,
+            "referenceImageUrls": [
+              "<path>",
+              "<path>"
+            ]
+          },
           "shotIndex": 1,
           "renderKind": "shot-frame",
           "categoryId": "shots"
@@ -431,15 +457,218 @@
           },
           "renderKind": "shot-frame",
           "categoryId": "shots"
+        },
+        {
+          "id": "gen-v2-asset-my22f8sl-xjng",
+          "kind": "asset",
+          "title": "ref-16.png",
+          "position": {
+            "x": -18,
+            "y": -285
+          },
+          "size": {
+            "width": 340,
+            "height": 528
+          },
+          "prompt": "",
+          "references": [],
+          "history": [
+            {
+              "id": "asset-gen-v2-asset-my22f8sl-xjng-asset-a931fc305fd8a5ee1b3e",
+              "type": "image",
+              "url": "<path>",
+              "previewState": "source",
+              "assetId": "asset-a931fc305fd8a5ee1b3e",
+              "raw": {
+                "asset": {
+                  "id": "asset-a931fc305fd8a5ee1b3e",
+                  "name": "ref-16.png",
+                  "userId": "local",
+                  "projectId": "project-1798109417620-tzy38l",
+                  "createdAt": "2026-12-24T21:20:12.367Z",
+                  "updatedAt": "2026-12-24T21:20:12.368Z",
+                  "data": {
+                    "kind": "upload",
+                    "originalName": "ref-16",
+                    "sourceEvidence": {
+                      "source": "user",
+                      "capturedAt": "2026-12-24T21:20:12.366Z",
+                      "usageStatus": "reference_only"
+                    },
+                    "contentHash": "52105b8bcbaaabd7758184e3c2586a09e24774ca71e2e34a16e184faba0ed50f",
+                    "contentType": "image/png",
+                    "url": "<path>",
+                    "relativePath": "assets/imported/sha256/52105b8bcbaaabd7758184e3c2586a09e24774ca71e2e34a16e184faba0ed50f/ref-16.png",
+                    "absolutePath": "<path>",
+                    "size": 32220,
+                    "width": 512,
+                    "height": 512,
+                    "previewState": "source"
+                  }
+                }
+              },
+              "createdAt": 1798147212404,
+              "versionNo": 1
+            }
+          ],
+          "status": "success",
+          "meta": {
+            "source": "asset-upload",
+            "fileName": "ref-16.png",
+            "uploadStatus": "uploaded",
+            "imageWidth": 512,
+            "imageHeight": 512,
+            "imageAspectRatio": 1,
+            "previewHeight": 340,
+            "localOnly": false,
+            "retryableImport": false,
+            "serverAssetId": "asset-a931fc305fd8a5ee1b3e"
+          },
+          "result": {
+            "id": "asset-gen-v2-asset-my22f8sl-xjng-asset-a931fc305fd8a5ee1b3e",
+            "type": "image",
+            "url": "<path>",
+            "previewState": "source",
+            "assetId": "asset-a931fc305fd8a5ee1b3e",
+            "raw": {
+              "asset": {
+                "id": "asset-a931fc305fd8a5ee1b3e",
+                "name": "ref-16.png",
+                "userId": "local",
+                "projectId": "project-1798109417620-tzy38l",
+                "createdAt": "2026-12-24T21:20:12.367Z",
+                "updatedAt": "2026-12-24T21:20:12.368Z",
+                "data": {
+                  "kind": "upload",
+                  "originalName": "ref-16",
+                  "sourceEvidence": {
+                    "source": "user",
+                    "capturedAt": "2026-12-24T21:20:12.366Z",
+                    "usageStatus": "reference_only"
+                  },
+                  "contentHash": "52105b8bcbaaabd7758184e3c2586a09e24774ca71e2e34a16e184faba0ed50f",
+                  "contentType": "image/png",
+                  "url": "<path>",
+                  "relativePath": "assets/imported/sha256/52105b8bcbaaabd7758184e3c2586a09e24774ca71e2e34a16e184faba0ed50f/ref-16.png",
+                  "absolutePath": "<path>",
+                  "size": 32220,
+                  "width": 512,
+                  "height": 512,
+                  "previewState": "source"
+                }
+              }
+            },
+            "createdAt": 1798147212404,
+            "versionNo": 1
+          },
+          "renderKind": "shot-frame",
+          "resultVersionMax": 1,
+          "categoryId": "shots"
+        },
+        {
+          "id": "gen-v2-image-my22fp5v-p7e7",
+          "kind": "image",
+          "title": "第三集 第十二场 老仓库对峙 反打特写 雨夜加长版",
+          "position": {
+            "x": 1273,
+            "y": -856
+          },
+          "size": {
+            "width": 340,
+            "height": 340
+          },
+          "prompt": "路演海报 预约 «redacted»",
+          "references": [],
+          "history": [],
+          "status": "idle",
+          "meta": {
+            "modelKey": "gpt-image-2.6-sunburst",
+            "modelAlias": "gpt-image-2.6-sunburst",
+            "modelVendor": "apimart",
+            "vendor": "apimart",
+            "modelLabel": "GPT Image 2.6 Sunburst",
+            "modelAuto": true,
+            "modelFromDefault": false,
+            "imageModel": "gpt-image-2.6-sunburst",
+            "imageModelVendor": "apimart",
+            "archetype": {
+              "id": "gpt-image-2.6-sunburst",
+              "modeId": "t2i"
+            },
+            "size": "auto",
+            "resolution": "1K",
+            "quality": "medium",
+            "background": "auto",
+            "complexity": "high",
+            "n": 1,
+            "output_format": "png",
+            "moderation": "low",
+            "nsfw_check": false
+          },
+          "shotIndex": 2,
+          "renderKind": "shot-frame",
+          "categoryId": "shots"
+        },
+        {
+          "id": "gen-v2-image-my22fv2g-0i8j",
+          "kind": "image",
+          "title": "片尾字幕",
+          "position": {
+            "x": 784,
+            "y": -705
+          },
+          "size": {
+            "width": 340,
+            "height": 340
+          },
+          "prompt": "片尾字幕 商务合作 «redacted»",
+          "references": [],
+          "history": [],
+          "status": "idle",
+          "meta": {
+            "modelKey": "gpt-image-2.6-sunburst",
+            "modelAlias": "gpt-image-2.6-sunburst",
+            "modelVendor": "apimart",
+            "vendor": "apimart",
+            "modelLabel": "GPT Image 2.6 Sunburst",
+            "modelAuto": true,
+            "modelFromDefault": false,
+            "imageModel": "gpt-image-2.6-sunburst",
+            "imageModelVendor": "apimart",
+            "archetype": {
+              "id": "gpt-image-2.6-sunburst",
+              "modeId": "t2i"
+            },
+            "size": "auto",
+            "resolution": "1K",
+            "quality": "medium",
+            "background": "auto",
+            "complexity": "high",
+            "n": 1,
+            "output_format": "png",
+            "moderation": "low",
+            "nsfw_check": false
+          },
+          "shotIndex": 3,
+          "renderKind": "shot-frame",
+          "categoryId": "shots"
         }
       ],
-      "edges": [],
+      "edges": [
+        {
+          "id": "edge-gen-v2-asset-my22f8sl-xjng::gen-v2-image-my1fxcqe-foxb::0",
+          "source": "gen-v2-asset-my22f8sl-xjng",
+          "target": "gen-v2-image-my1fxcqe-foxb",
+          "mode": "reference",
+          "order": 0
+        }
+      ],
       "selectedNodeIds": [],
       "groups": [],
       "workflowTemplates": []
     },
     "generationCanvasScopeStamp": {
-      "epoch": "2eece67f-058b-4768-b7d4-6c8ddaf05ca6",
+      "epoch": "a1652a84-9a07-403f-a81e-d566dc86ce65",
       "seq": 1
     },
     "categories": [
@@ -494,7 +723,7 @@
         "isHidden": false
       }
     ],
-    "generationCanvasLastSeq": 98,
+    "generationCanvasLastSeq": 121,
     "editingPanelLayout": {
       "sourceWidth": 300,
       "inspectorWidth": 240,

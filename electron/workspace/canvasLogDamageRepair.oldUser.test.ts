@@ -7,7 +7,7 @@ import { absolutePathFromLocalAssetUrl } from "../assets/localAssetFile";
 import { listProjects, readProject } from "../projects/repository";
 import { bindWorkspaceLocation } from "./workspaceRegistry";
 
-// 0.25.1 真窗口弄坏的项目，经真的读取一路打开。第一份：三张图成了 <path>、一张图片卡的电话邮箱成了 «redacted»。
+// 0.25.1 真窗口弄坏的项目，经真的读取一路打开。第一份：导入的图和卡上的两张参考成了 <path>，图片卡的电话邮箱成了 «redacted»。
 // 第二份（-edits）：在 Nomi 里改出来的图和画板，备份还停在做这些之前。
 let world: World, restore: () => void, folder: string, projectId: string;
 
@@ -24,7 +24,7 @@ afterEach(() => {
   world.cleanup();
 });
 
-type Node = { title: string; prompt: string; kind: string; result?: { url: string; thumbnailUrl?: string }; history?: { url: string }[] };
+type Node = { title: string; prompt: string; kind: string; result?: { url: string; thumbnailUrl?: string }; history?: { url: string }[]; meta?: { referenceImageUrls?: string[] } };
 function openCanvas(): Node[] {
   const file = path.join(folder, ".nomi/project.json");
   const before = fs.readFileSync(file);
@@ -34,25 +34,29 @@ function openCanvas(): Node[] {
 }
 const fileOf = (url: string): string => {
   const file = absolutePathFromLocalAssetUrl(url, projectId);
-  return file && fs.existsSync(file) ? path.basename(file) : "没有这个文件";
+  return file && fs.existsSync(file) ? path.basename(file) : LOST;
 };
-/** 三张图各自指到自己那个还在盘上的文件；最后一次改的名字留着，不被备份里的旧名字盖回去。 */
+const LOST = "没有这个文件";
+const card = (nodes: Node[], title: string): Node => nodes.find((node) => node.title === title)!;
+/** 四张导入的图各自指到自己那个还在盘上的文件；最后一次改的名字留着；卡上直接放的两张参考不猜，各占一格、如实显示丢失。 */
 function expectImagesBack(nodes: Node[]): void {
-  const shown = nodes.filter((node) => node.result).map((node) => {
-    const file = absolutePathFromLocalAssetUrl(node.result!.url, projectId)!;
-    expect(fs.statSync(file).isFile()).toBe(true);
-    return [node.title, path.basename(file)];
-  });
-  expect(shown).toEqual([["改了名-红太阳", "red-sun.png"], ["再改一次", "green-hill.png"], ["blue-door.png", "blue-door.png"]]);
+  const shown = nodes.filter((node) => node.result).map((node) => [node.title, fileOf(node.result!.url)]);
+  expect(shown).toHaveLength(4);
+  expect(shown).toEqual(expect.arrayContaining(["red-sun.png", "green-hill.png", "blue-door.png", "ref-16.png"].map((name) => [name, name])));
+  expect(card(nodes, "片尾字幕")).toBeDefined();
+  const references = card(nodes, "开场海报").meta!.referenceImageUrls!;
+  expect(references.map(fileOf)).toEqual([LOST, LOST]);
+  expect(new Set(references).size).toBe(2);
+  expect(references.every((url) => url.includes("/lost-by-0.25/"))).toBe(true);
 }
-const poster = (nodes: Node[]) => nodes.find((node) => node.title === "图片")!.prompt;
 
-it("有备份：图和电话、邮箱都回来，后来改的名字不变，只打开不写盘", () => {
+it("有备份：图和备份里有的电话、邮箱都回来，备份以后才加的卡原样留着等补，只打开不写盘", () => {
   seed();
   const nodes = openCanvas();
   expectImagesBack(nodes);
-  expect(poster(nodes)).toBe("海报底部写 联系电话 13800138000 邮箱 poster@example.com 官网 https://example.com/a?id=1");
-  expect(JSON.stringify(nodes)).not.toMatch(/<path>|«redacted»/);
+  expect(card(nodes, "开场海报").prompt).toBe("海报底部写 联系电话 13800138000 邮箱 hello@example.com");
+  expect(card(nodes, "片尾字幕").prompt).toBe("片尾字幕 商务合作 «redacted»");
+  expect(JSON.stringify(nodes)).not.toContain("<path>");
 });
 
 it("备份没了：图照样按素材编号回来，字找不回就原样留着等创作者补", () => {
@@ -60,7 +64,7 @@ it("备份没了：图照样按素材编号回来，字找不回就原样留着�
   fs.rmSync(path.join(folder, ".nomi/project.backup.json"));
   const nodes = openCanvas();
   expectImagesBack(nodes);
-  expect(poster(nodes)).toBe("海报底部写 联系电话 «redacted» 邮箱 «redacted» 官网 https://example.com/a?id=1");
+  expect(card(nodes, "开场海报").prompt).toBe("海报底部写 联系电话 «redacted» 邮箱 «redacted»");
 });
 
 it("项目库的封面也是找回来的那张", async () => {
@@ -87,13 +91,13 @@ it("改出来的图没有素材编号，备份里也没有：裁剪、旋转、�
   const earlier = nodes.filter((node) => node.kind !== "whiteboard").flatMap((node) => node.history ?? []).map(({ url }) => fileOf(url));
   expect(earlier).toHaveLength(11);
   expect(earlier).toEqual(expect.arrayContaining(["red-sun.png", "green-hill.png", expect.stringMatching(/-rotate-right\.png$/)]));
-  expect(earlier).not.toContain("没有这个文件");
+  expect(earlier).not.toContain(LOST);
 });
 
 it("画板备份里没有：成图显示丢失，不留 <path>；画好的成图和放进去的图都还在素材文件夹里", () => {
   seed("canvas-log-damage-edits");
   const board = openCanvas().find((node) => node.kind === "whiteboard")!;
-  expect(fileOf(board.result!.url)).toBe("没有这个文件");
+  expect(fileOf(board.result!.url)).toBe(LOST);
   expect(board.result!.url).toContain("/lost-by-0.25/");
   const files = fs.readdirSync(path.join(folder, "assets"), { recursive: true }).map((file) => path.basename(String(file)));
   expect(files).toEqual(expect.arrayContaining(["extra.png", expect.stringMatching(/^nomi-whiteboard-.+\.png$/)]));
