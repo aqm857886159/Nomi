@@ -34,6 +34,8 @@ const projectsDir = path.join(root, 'projects')
 const capabilityDir = path.join(root, 'capability')
 for (const dir of [userDataDir, settingsDir, projectsDir, capabilityDir]) fs.mkdirSync(dir, { recursive: true })
 
+// 菜单上的 ⌘ 按运行的机器取（夜跑在 Linux 上显示 Ctrl）。
+const MOD = process.platform === 'darwin' ? '⌘' : 'Ctrl'
 const projectId = 'timeline-context-menu-walk'
 const projectRoot = path.join(projectsDir, projectId)
 fs.mkdirSync(path.join(projectRoot, '.nomi'), { recursive: true })

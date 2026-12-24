@@ -106,7 +106,7 @@ describe('delete keys', () => {
     for (const key of ['Delete', 'Backspace']) {
       useWorkbenchStore.setState({ timeline, selectedTimelineClipIds: ['t1'] })
       const action = resolveTimelineShortcut({ key }, { hasSelection: true, hasPrimaryClip: false, splitMode: false, hasPlayer: true })
-      executeTimelinePanelShortcutAction(action!, { fitScale: 1, zoom: () => {}, toggleSnap: () => {}, showsCaptions: true })
+      executeTimelinePanelShortcutAction(action!, { fit: () => {}, zoom: () => {}, toggleSnap: () => {}, showsCaptions: true })
       expect(useWorkbenchStore.getState().timeline.textClips).toEqual([])
     }
   })

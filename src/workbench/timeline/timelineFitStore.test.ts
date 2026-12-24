@@ -62,11 +62,11 @@ describe('timeline fit lives in the store next to scale', () => {
   it('after a manual zoom, edits, panel width and undo leave the scale alone until fit is pressed', () => {
     const store = () => useWorkbenchStore.getState()
     fit(900, COMPACT_WIDTH)
-    store().addTimelineTextClip('subtitle', 0)
+    store().addTimelineTextClip('caption', 0)
     store().setTimelineZoom(4)
     fit(1200, PREVIEW_WIDTH)
     expect(scale()).toBe(4)
-    store().addTimelineTextClip('subtitle', 900)
+    store().addTimelineTextClip('caption', 900)
     store().undoTimeline()
     expect(scale()).toBe(4)
     store().fitTimelineToViewport(1200, PREVIEW_WIDTH, true)
