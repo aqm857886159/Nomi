@@ -7,14 +7,15 @@ import { freshTailwindCss } from './_freshTailwindCss.mjs'
 
 const ENTRY = 'tests/ux/fixtures/asset-mention-chip-harness.html'
 const css = freshTailwindCss()
-const fixture = useBrowserFixture({ entries: [ENTRY], browserType: chromium, ready: '[data-row="gone"] [data-storyboard-mention-thumb] svg' })
+const fixture = useBrowserFixture({ entries: [ENTRY], browserType: chromium, ready: '[data-row="audio"]' })
 
 test('图没了、视频、音频的小块，都和好图的小块在同一行', async () => {
   const page = await fixture.browser.newPage({ viewport: { width: 700, height: 500 } })
   try {
     await page.goto(fixture.url(ENTRY))
     await page.addStyleTag({ content: css })
-    await page.locator('[data-row="gone"] [data-storyboard-mention-thumb] svg').waitFor()
+    // 等「图没了」真发生。只等它在页面上：旧样子里图标被字挤成 0 宽，等「看得见」会等到超时，说不出错在哪。
+    await page.locator('[data-row="gone"] [data-storyboard-mention-thumb] svg').waitFor({ state: 'attached' })
     const rows = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('[data-row]')].map((row) => {
       const chip = row.querySelector('[data-storyboard-mention-chip]')
       const thumb = chip.querySelector('[data-storyboard-mention-thumb]')
