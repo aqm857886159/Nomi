@@ -56,7 +56,7 @@ export function createElicitationClient(
             },
             required: ['confirm'],
           },
-        }, { ...options(signal), timeout: input.timeoutMs ?? HUMAN_DECISION_TIMEOUT_MS })
+        }, { ...options(signal), timeout: input.timeoutMs })
         // SDK validates content when present. An accept with no content cannot be a human answer.
         if (action === 'accept' && typeof content?.confirm !== 'boolean') {
           return { supported: true, confirmed: false, action: 'client_error' }
@@ -73,7 +73,7 @@ export function createElicitationClient(
     async requestUrl(input, signal) {
       if (!server.getClientCapabilities()?.elicitation?.url) return { supported: false }
       try {
-        const { action } = await server.elicitInput({ mode: 'url', ...input }, { ...options(signal), timeout: HUMAN_DECISION_TIMEOUT_MS })
+        const { action } = await server.elicitInput({ mode: 'url', ...input }, options(signal))
         return { supported: true, action }
       } catch (error) {
         return { supported: true, action: failedAction(error, signal) }

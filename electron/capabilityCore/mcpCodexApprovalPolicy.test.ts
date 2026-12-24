@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
 import { startSealedGenerationOperation } from './generationDocumentPlan'
-import { createElicitationClient, HUMAN_DECISION_TIMEOUT_MS } from './mcpElicitation'
 import { deriveCodexToolApprovals } from './mcpToolCatalog'
 
 describe('deriveCodexToolApprovals (fail-closed from catalog)', () => {
@@ -29,32 +28,5 @@ describe('deriveCodexToolApprovals (fail-closed from catalog)', () => {
       start,
     })).toThrow(/user has not approved this draft yet/i)
     expect(start).not.toHaveBeenCalled()
-  })
-})
-
-describe('createElicitationClient timeouts', () => {
-  it('defaults booleanConfirm and requestUrl to HUMAN_DECISION_TIMEOUT_MS while honoring explicit timeoutMs and AbortSignal', async () => {
-    const elicitInput = vi.fn().mockResolvedValue({ action: 'accept', content: { confirm: true } })
-    const client = createElicitationClient({
-      getClientCapabilities: () => ({ elicitation: { form: {}, url: {} } }),
-      elicitInput,
-      createElicitationCompletionNotifier: () => async () => undefined,
-    })
-    const controller = new AbortController()
-
-    await client.booleanConfirm({ message: 'Edit?', title: 'Confirm', description: 'Details' }, controller.signal)
-    expect(elicitInput).toHaveBeenLastCalledWith(expect.any(Object), expect.objectContaining({
-      timeout: HUMAN_DECISION_TIMEOUT_MS,
-      signal: controller.signal,
-    }))
-
-    await client.booleanConfirm({ message: 'Quick?', title: 'Confirm', description: 'Details', timeoutMs: 5_000 })
-    expect(elicitInput).toHaveBeenLastCalledWith(expect.any(Object), expect.objectContaining({ timeout: 5_000 }))
-
-    await client.requestUrl({ elicitationId: 'elicit-1', url: 'http://127.0.0.1:1/connect', message: 'Connect' }, controller.signal)
-    expect(elicitInput).toHaveBeenLastCalledWith(expect.any(Object), expect.objectContaining({
-      timeout: HUMAN_DECISION_TIMEOUT_MS,
-      signal: controller.signal,
-    }))
   })
 })

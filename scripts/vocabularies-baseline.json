@@ -2349,7 +2349,7 @@
         "ready"
       ],
       "reason": "ACP 外部 Agent 子进程宿主的连接生命周期状态（electron/agentHost/acpHost.ts，参照 AionUi 可靠性状态机）。只描述本机 stdio 适配器进程的连断，与内置 pi lane 回合状态及制作任务状态不同层。",
-      "site": "electron/agentHost/acpHost.ts::type:AcpHostState/type-union"
+      "site": "electron/shared/agentHost/acpHostContracts.ts::type:AcpHostState/type-union"
     }
   ],
   "debt": [
