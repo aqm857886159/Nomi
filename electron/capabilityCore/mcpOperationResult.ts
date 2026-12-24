@@ -20,7 +20,7 @@ export function operationState(result: unknown): string {
 }
 
 export function isOperationTerminal(result: unknown): boolean {
-  return ['succeeded', 'failed', 'needs_attention', 'cancelled'].includes(operationState(result))
+  return ['succeeded', 'failed', 'needs_attention', 'cancelled', 'partial'].includes(operationState(result))
     || rec(result).nextAction === 'ask_user_to_check_provider_do_not_generate'
 }
 
@@ -153,7 +153,10 @@ export function operationOutcome(tool: string, args: Row, result: Row, locale: R
   const view = generationView(data, rec(projectData(args)), locale)
   const preview = tool === 'nomi_operation_preview'
   const draft = tool === 'nomi_operation_plan'
-  const status = preview ? desktopT('operation.preview', {}, locale) : view.status || (draft ? desktopT('operation.draft', {}, locale) : desktopT('operation.unknownStatus', {}, locale))
+  const awaitingUser = data.nextAction === 'await_user'
+  const status = preview ? desktopT('operation.preview', {}, locale)
+    : awaitingUser ? desktopT('operation.awaitingConfirmation', {}, locale)
+    : view.status || (draft ? desktopT('operation.draft', {}, locale) : desktopT('operation.unknownStatus', {}, locale))
   const next = view.status === 'succeeded' ? 'view_output'
     : ['failed', 'cancelled', 'needs_attention'].includes(view.status) ? 'review_in_nomi'
     : str(rec(data.started).nextAction ?? data.nextAction) || (draft ? 'preview' : preview ? 'request_gate' : args.phase === 'decide' ? 'execute' : 'observe')
