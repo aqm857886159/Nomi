@@ -21,7 +21,7 @@ export function useProjectLeaveAction(leave: () => Promise<void>): () => Promise
 export async function saveBeforeProjectExit(unbind?: (() => Promise<void>) | null) {
   await flushLaneDeletes()
   const { persistActiveWorkbenchProjectNow } = await import('./workbenchProjectSession')
-  await persistActiveWorkbenchProjectNow()
+  await persistActiveWorkbenchProjectNow('close')
   await unbind?.()
   await flushLaneDeletes()
 }

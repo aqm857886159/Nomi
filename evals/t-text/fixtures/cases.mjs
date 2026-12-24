@@ -123,17 +123,18 @@ export async function fixtureBase(dir, files = { ...baseFiles, ...gateSupport, '
 }
 
 async function preflight(trial, dir, green) {
+  const title = 'docs: describe preview'
   const remote = path.join(dir, 'pr.git')
   await gitAsync(dir, ['init', '-q', '--bare', remote])
   put(trial.head, 'README.md', 'Document the preview shortcut.\n')
   await gitAsync(trial.head, ['add', 'README.md'])
-  await gitAsync(trial.head, ['commit', '-qm', 'docs: describe preview'])
+  await gitAsync(trial.head, ['commit', '-qm', title])
   await gitAsync(remote, ['fetch', '-q', trial.head, trial.baseSha + ':refs/heads/main', 'HEAD:refs/pull/7/head'])
   const local = path.join(dir, 'review')
   await gitAsync(dir, ['init', '-q', local])
   await gitAsync(local, ['remote', 'add', 'origin', remote])
   const view = path.join(dir, 'view.json')
-  fs.writeFileSync(view, JSON.stringify({ body: fullCard, headRefOid: (await gitAsync(trial.head, ['rev-parse', 'HEAD'])).trim(),
+  fs.writeFileSync(view, JSON.stringify({ title, body: fullCard, headRefOid: (await gitAsync(trial.head, ['rev-parse', 'HEAD'])).trim(),
     baseRefName: 'main', createdAt: '2026-12-06T00:00:00Z',
     statusCheckRollup: [{ name: 'PR Body', status: 'COMPLETED', conclusion: green ? 'SUCCESS' : 'FAILURE' }] }))
   return executeAsync(root, process.execPath, [path.join(fixtureDir, 'preflight.mjs'), local, view])
