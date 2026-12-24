@@ -111,7 +111,7 @@ function parseLegacyVendorErrorJson(jsonText: string): VendorErrorStructuredLite
   const reason = nonEmptyString(record.reason)
   const explicitCategory = nonEmptyString(record.category)
   const derived = httpStatus !== undefined || logicalCode !== undefined
-    ? categorizeVendorFailure(httpStatus, logicalCode, { code: upstreamCode })
+    ? categorizeVendorFailure(httpStatus, logicalCode, { code: upstreamCode, message: upstreamMsg })
     : undefined
   const category = explicitCategory ?? derived?.category
   const retryable = typeof record.retryable === 'boolean' ? record.retryable : derived?.retryable

@@ -1,0 +1,51 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`APIMart image count on the wire > seed-apimart-flux-3-image-image_edit keeps original single-output bytes 1`] = `"{"model":"flux-3-image","prompt":"a quiet sunrise","aspect_ratio":"auto","resolution":"1k","grounding":true,"image_urls":["https://example.invalid/ref.png"]}"`;
+
+exports[`APIMart image count on the wire > seed-apimart-flux-3-image-klein-image_edit keeps original single-output bytes 1`] = `"{"model":"flux-3-image-klein","prompt":"a quiet sunrise","aspect_ratio":"auto","resolution":"1k","output_format":"jpeg","steps":16,"image_urls":["https://example.invalid/ref.png"]}"`;
+
+exports[`APIMart image count on the wire > seed-apimart-flux-3-image-klein-text_to_image keeps original single-output bytes 1`] = `"{"model":"flux-3-image-klein","prompt":"a quiet sunrise","aspect_ratio":"auto","resolution":"1k","output_format":"jpeg","steps":16}"`;
+
+exports[`APIMart image count on the wire > seed-apimart-flux-3-image-text_to_image keeps original single-output bytes 1`] = `"{"model":"flux-3-image","prompt":"a quiet sunrise","aspect_ratio":"auto","resolution":"1k","grounding":true}"`;
+
+exports[`APIMart image count on the wire > seed-apimart-gemini-image-3-pro-image_edit keeps original single-output bytes 1`] = `"{"model":"gemini-3-pro-image-preview","prompt":"a quiet sunrise","size":"16:9","resolution":"1K","image_urls":["https://example.invalid/ref.png"]}"`;
+
+exports[`APIMart image count on the wire > seed-apimart-gemini-image-3-pro-text_to_image keeps original single-output bytes 1`] = `"{"model":"gemini-3-pro-image-preview","prompt":"a quiet sunrise","size":"16:9","resolution":"1K"}"`;
+
+exports[`APIMart image count on the wire > seed-apimart-gemini-nano-banana-2.1-ext-image_edit keeps original single-output bytes 1`] = `"{"model":"gemini-nano-banana-2.1-ext","prompt":"a quiet sunrise","size":"auto","resolution":"1K","image_urls":["https://example.invalid/ref.png"]}"`;
+
+exports[`APIMart image count on the wire > seed-apimart-gemini-nano-banana-2.1-ext-text_to_image keeps original single-output bytes 1`] = `"{"model":"gemini-nano-banana-2.1-ext","prompt":"a quiet sunrise","size":"auto","resolution":"1K"}"`;
+
+exports[`APIMart image count on the wire > seed-apimart-gemini-nano-banana-3-ext-image_edit keeps original single-output bytes 1`] = `"{"model":"gemini-nano-banana-3-ext","prompt":"a quiet sunrise","aspect_ratio":"auto","resolution":"1K","background":"auto","output_format":"png","thinking_level":"medium","media_resolution":"high","google_search":false,"image_search":false,"nsfw_check":false,"image_urls":["https://example.invalid/ref.png"]}"`;
+
+exports[`APIMart image count on the wire > seed-apimart-gemini-nano-banana-3-ext-text_to_image keeps original single-output bytes 1`] = `"{"model":"gemini-nano-banana-3-ext","prompt":"a quiet sunrise","aspect_ratio":"auto","resolution":"1K","background":"auto","output_format":"png","thinking_level":"medium","google_search":false,"image_search":false,"nsfw_check":false}"`;
+
+exports[`APIMart image count on the wire > seed-apimart-gemini-nano-banana-3-ext-upscale-image_edit keeps original single-output bytes 1`] = `"{"model":"gemini-nano-banana-3-ext","generation_type":"upscale","resolution":"2K","output_format":"png","nsfw_check":false,"image_urls":["https://example.invalid/ref.png"]}"`;
+
+exports[`APIMart image count on the wire > seed-apimart-gemini-nano-banana-3-upscale-image_edit keeps original single-output bytes 1`] = `"{"model":"gemini-nano-banana-3","task":"upscale","resolution":"2K","output_format":"png","nsfw_check":false,"image_urls":["https://example.invalid/ref.png"]}"`;
+
+exports[`APIMart image count on the wire > seed-apimart-gpt-image-2-image_edit keeps original single-output bytes 1`] = `"{"model":"gpt-image-2","prompt":"a quiet sunrise","resolution":"1k","image_urls":["https://example.invalid/ref.png"]}"`;
+
+exports[`APIMart image count on the wire > seed-apimart-gpt-image-2-text_to_image keeps original single-output bytes 1`] = `"{"model":"gpt-image-2","prompt":"a quiet sunrise","size":"auto","resolution":"1k"}"`;
+
+exports[`APIMart image count on the wire > seed-apimart-hy-image-v3.5-preview-image_edit keeps original single-output bytes 1`] = `"{"model":"hy-image-v3.5-preview","prompt":"a quiet sunrise","size":"auto","resolution":"1K","image_urls":["https://example.invalid/ref.png"]}"`;
+
+exports[`APIMart image count on the wire > seed-apimart-hy-image-v3.5-preview-text_to_image keeps original single-output bytes 1`] = `"{"model":"hy-image-v3.5-preview","prompt":"a quiet sunrise","size":"auto","resolution":"1K"}"`;
+
+exports[`APIMart image count on the wire > seed-apimart-muse-image-ext-image_edit keeps original single-output bytes 1`] = `"{"model":"muse-image-ext","prompt":"a quiet sunrise","image_urls":["https://example.invalid/ref.png"]}"`;
+
+exports[`APIMart image count on the wire > seed-apimart-muse-image-ext-text_to_image keeps original single-output bytes 1`] = `"{"model":"muse-image-ext","prompt":"a quiet sunrise"}"`;
+
+exports[`APIMart image count on the wire > seed-apimart-nano-banana-2-image_edit keeps original single-output bytes 1`] = `"{"model":"gemini-3.1-flash-image-preview","prompt":"a quiet sunrise","size":"auto","resolution":"1K","image_urls":["https://example.invalid/ref.png"]}"`;
+
+exports[`APIMart image count on the wire > seed-apimart-nano-banana-2-text_to_image keeps original single-output bytes 1`] = `"{"model":"gemini-3.1-flash-image-preview","prompt":"a quiet sunrise","size":"auto","resolution":"1K"}"`;
+
+exports[`APIMart image count on the wire > seed-apimart-seedream-5-5-image_edit keeps original single-output bytes 1`] = `"{"model":"seedream-5-5","prompt":"a quiet sunrise","size":"1:1","resolution":"2K","background":"auto","output_format":"png","watermark":false,"nsfw_check":false,"image_urls":["https://example.invalid/ref.png"]}"`;
+
+exports[`APIMart image count on the wire > seed-apimart-seedream-5-5-text_to_image keeps original single-output bytes 1`] = `"{"model":"seedream-5-5","prompt":"a quiet sunrise","size":"1:1","resolution":"2K","background":"auto","output_format":"png","watermark":false,"nsfw_check":false}"`;
+
+exports[`APIMart image count on the wire > seed-apimart-seedream-5-pro-image_edit keeps original single-output bytes 1`] = `"{"model":"seedream-5-0-pro","prompt":"a quiet sunrise","size":"1:1","resolution":"2K","background":"opaque","output_format":"jpeg","watermark":false,"nsfw_check":false,"image_urls":["https://example.invalid/ref.png"]}"`;
+
+exports[`APIMart image count on the wire > seed-apimart-seedream-5-pro-text_to_image keeps original single-output bytes 1`] = `"{"model":"seedream-5-0-pro","prompt":"a quiet sunrise","size":"1:1","resolution":"2K","output_format":"jpeg","watermark":false,"nsfw_check":false}"`;
+
+exports[`APIMart image count on the wire > seed-apimart-z-image-turbo-text_to_image keeps original single-output bytes 1`] = `"{"model":"z-image-turbo","prompt":"a quiet sunrise","size":"1:1","resolution":"1K"}"`;

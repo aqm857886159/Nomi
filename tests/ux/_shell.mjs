@@ -638,21 +638,19 @@ export async function openNodeModelMenu(win, label = 'open node model menu') {
   await expect(win.getByRole('listbox').or(win.getByRole('menu')).first(), `${label}：点了模型芯片，菜单没出来`).toBeVisible()
 }
 
-const MODEL_MENU_MORE_ROW = new RegExp(`^(${alternatives(['onboardingProviders.modelControls.more'])})$`)
-
 /**
- * 开着的模型菜单里点「更多」，露出默认收起的行（`src/config/modelBoxDefaults.ts` 的 DEFAULT_COLLAPSED，没整理过模型框的人都收着）。
- * 没有「更多」这一行（整理过模型框 / 没有收起的行）就什么也不点。返回点没点。
+ * 开着的模型菜单里点「展开更多模型」，露出默认收起的行（`src/config/modelBoxDefaults.ts` 的 DEFAULT_COLLAPSED，没整理过模型框的人都收着）。
+ * 没有「展开更多模型」这一行（整理过模型框 / 没有收起的行）就什么也不点。返回点没点。
  * 为什么要有：只看默认那一屏会把收起的现役模型当成「选不到 / 已下架」（2026-12-20 V-2084 误判 grok-imagine-1.5-video-apimart）。
- * 「隐藏模型」是另一回事：钉在菜单底部、去设置页的入口，不展开收起的行。
+ * 「管理显示与排序」是另一回事：钉在菜单底部、去设置页的入口，不展开收起的行。
  */
 export async function expandModelMenuMore(win, label = 'expand model menu more') {
-  const more = win.getByRole('listbox').filter({ visible: true }).getByRole('button', { name: MODEL_MENU_MORE_ROW })
-  // 菜单已由 openNodeModelMenu 等到可见，行与「更多」同一次渲染出来——此刻看不见就是真没有，不等。
+  const more = win.getByRole('listbox').filter({ visible: true }).locator('button[data-nomi-select-expand]')
+  // 菜单已由 openNodeModelMenu 等到可见，行与「展开更多模型」同一次渲染出来——此刻看不见就是真没有，不等。
   if (!(await more.first().isVisible())) return false
-  const proof = await proveProbe(more, `${label}：菜单末尾有「更多」`)
+  const proof = await proveProbe(more, `${label}：菜单末尾有「展开更多模型」`)
   await clickOrFail(more.first(), label)
-  await expectAbsent(more, { provenBy: proof, message: `${label}：点了「更多」，收起的行展开、这一行消失` })
+  await expectAbsent(more, { provenBy: proof, message: `${label}：点了「展开更多模型」，收起的行展开、这一行消失` })
   return true
 }
 

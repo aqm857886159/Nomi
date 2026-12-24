@@ -364,6 +364,35 @@ describe('F-C · 场景 5 单次输出长度上限截断（stopReason === length
 })
 
 describe('F-C · 场景 6、7、8 流内报错与通用协议级错误码收口（unknown = 0）', () => {
+  it.each([
+    [500, zhGenerationCommon.observability.error.balance.reason, 'openai-compatible'],
+    [500, 'Not enough credits', 'openai-responses'],
+    [500, enGenerationCommon.observability.error.balance.reason, 'anthropic'],
+    [200, 'Internal Server Error: insufficient credits', 'openai-compatible'],
+    [200, '积分已耗尽', 'openai-compatible'],
+  ] as const)('HTTP %i 无码余额错误只发一次，面板和生成侧同归余额不足 · %s · %s', async (status, reason, protocol) => {
+    const server = await startRawServer((_req, _body, res) => {
+      if (status === 200) {
+        res.writeHead(status, { 'content-type': 'text/event-stream' })
+        res.end(`data: ${JSON.stringify({ error: { message: reason } })}\n\n`)
+      } else {
+        res.writeHead(status, { 'content-type': 'text/plain', 'retry-after-ms': '10' })
+        res.end(reason)
+      }
+    })
+    const { message } = await callModelOnce({
+      model: modelConfigForProtocol(server.origin, protocol),
+      fetch: globalThis.fetch, content: '你好', maxRetries: 2,
+    })
+    expect(server.requests).toHaveLength(1)
+    const payload = laneVendorFailureText(message)!
+    expect(parseVendorErrorFromMessage(payload)).toMatchObject({ category: 'balance', retryable: false, upstreamMsg: reason })
+    expect(classifyGenerationError(payload).kind).toBe('balance')
+    const rendered = await renderBothLocales(payload)
+    expect(rendered.zh).toContain(zhGenerationCommon.observability.error.balance.reason)
+    expect(rendered.en).toContain(enGenerationCommon.observability.error.balance.reason)
+  })
+
   it('场景 6：HTTP 200 SSE 流内报错（Chat data.error / Responses response.failed & error & content_filter / Anthropic event: error）统一铸造脱敏结构化载荷且 unknown=0', async () => {
     const secretKey = 'sk-fc-live-secret-9988'
     const cases: ReadonlyArray<{
