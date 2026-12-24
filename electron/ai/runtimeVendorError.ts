@@ -27,8 +27,7 @@ function upstreamMessageFromBody(body: string): string {
     const parsed: unknown = JSON.parse(trimmed);
     if (typeof parsed === 'string' && parsed.trim()) return parsed.trim();
     if (isJsonRecord(parsed)) {
-      const message = pickUpstreamMessage(parsed).trim();
-      if (message) return message;
+      return pickUpstreamMessage(parsed).trim();
     }
   } catch {
     if (containsHtmlMarkup(trimmed)) return '';

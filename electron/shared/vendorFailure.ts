@@ -137,13 +137,17 @@ function matchesIdentifiers(
   return [fields.code, fields.type].some((identifier) => identifier !== undefined && table.has(identifier));
 }
 
-/** 只认明确的耗尽或充值要求。查余额超时、普通限流和仅提到 quota 都不能证明欠费。 */
+/** 只认明确的耗尽或充值要求。查余额超时、未扣费说明、提示词回显、普通限流和仅提到 quota 都不能证明欠费。 */
 export function detectBalance(message: string): boolean {
-  return /(?:余额|积分|额度|配额|点数)(?:已)?(?:不足|不够|为负|用[尽完光]|耗尽|耗完)|欠费|请充值/.test(message)
-    || /\b(?:insufficient|not enough|out of|no)[ _-]+(?:account[ _-]+|user[ _-]+|remaining[ _-]+)?(?:balance|credits?|funds|quota)\b/i.test(message)
-    || /\b(?:balance|credits?|quota)[ _-]+(?:(?:is|are|has been|have been)[ _-]+)?(?:too low|insufficient|not enough|exhausted|depleted|used up|ran out)\b/i.test(message)
-    || /\b(?:exceeded (?:your )?current quota|(?:exhausted|used up) (?:your |the )?(?:credits?|quota)|quota exceeded)\b/i.test(message)
-    || /\b(?:please (?:recharge|top[ -]?up)|top[ -]?up your (?:account|balance|credits?)|arrears)\b/i.test(message);
+  const withoutPromptEcho = message
+    .replace(/\bprompt\s*(?:[:=]\s*|\s+)("[^"]*"|'[^']*'|“[^”]*”)/gi, " ")
+    .replace(/提示词\s*[：:=]?\s*(“[^”]*”|「[^」]*」|"[^"]*"|'[^']*')/g, " ");
+  return /(?:余额|积分|额度|配额|点数)(?:已)?(?:不足|不够|为负|用[尽完光]|耗尽|耗完)|欠费|请充值/.test(withoutPromptEcho)
+    || /\b(?:insufficient|not enough|out of)[ _-]+(?:account[ _-]+|user[ _-]+|remaining[ _-]+)?(?:balance|credits?|funds|quota)\b/i.test(withoutPromptEcho)
+    || /\bno[ _-]+(?:account[ _-]+|user[ _-]+|remaining[ _-]+)?(?:balance|credits?|funds|quota)\b(?![ _-]+(?:card|were|was|is|are|charged|deducted|spent|billed|debited|data|info|information|details?|history|record|available|found|returned|loaded|fetched)\b)/i.test(withoutPromptEcho)
+    || /\b(?:balance|credits?|quota)[ _-]+(?:(?:is|are|has been|have been)[ _-]+)?(?:too low|insufficient|not enough|exhausted|depleted|used up|ran out)\b/i.test(withoutPromptEcho)
+    || /\b(?:exceeded (?:your )?current quota|(?:exhausted|used up) (?:your |the )?(?:credits?|quota)|quota exceeded)\b/i.test(withoutPromptEcho)
+    || /\b(?:please (?:recharge|top[ -]?up)|top[ -]?up your (?:account|balance|credits?)|arrears)\b/i.test(withoutPromptEcho);
 }
 
 /**
