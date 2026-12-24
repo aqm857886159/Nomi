@@ -126,6 +126,7 @@ test('A saved cut that only passes once loadTimeline has repaired it → FAIL', 
     'overlapping captions': t => { t.textClips[1].startFrame = t.textClips[0].endFrame - 10 },
     'duplicate clip id': t => { video(t)[1].id = video(t)[0].id },
     'content it cannot read': t => { t.textClips.push({ text: 'no id' }) },
+    'a field from a newer version': t => { video(t)[0].blendMode = 'multiply' },
   })) {
     const timeline = structuredClone(valid.after.timeline)
     damage(timeline)
