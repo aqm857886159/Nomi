@@ -107,13 +107,17 @@ describe('新一点的 Nomi 存过的项目，用这一版改一刀', () => {
     expect(originals()).toHaveLength(2)
   })
 
-  it('只挪了挪画布就关掉：只多写视角，时间轴一字不差，也不留原文件', async () => {
+  it('只挪了挪画布就关掉：只多写视角，时间轴一字不差，也不留原文件；再打开剪一刀，照样先留', async () => {
     placeProject('v0.24.1-storyboard')
     const before = JSON.parse(await newerNomiSaves(newerTimeline)) as Saved
     await saveProject(before.id, { viewportsOnly: true, payload: { categoryViewports: { shots: { zoom: 0.5, offset: { x: 12, y: 8 } } } } })
     expect(parsed().payload.categoryViewports).toMatchObject({ shots: { zoom: 0.5, offset: { x: 12, y: 8 } } })
     expect(JSON.stringify(parsed().payload.timeline)).toBe(JSON.stringify(before.payload.timeline))
     expect(originals()).toEqual([])
+    const viewed = onDisk()
+    await open()
+    await editAndSave(nudge('shot-4'))
+    expect(originals().map(original)).toEqual([viewed])
   })
 
   it('原文件留不成，这次就不存：项目文件一个字节不动，照报没能保存；能写了，下一次存照样先留', async () => {

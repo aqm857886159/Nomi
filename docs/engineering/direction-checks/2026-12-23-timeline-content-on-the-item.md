@@ -83,10 +83,19 @@
 
 没有要用户选的。协调定的两条：没见过的转场显示成硬切，只有创作者亲手换了类型才丢掉原来的；同一条接缝上永远只有一条转场。
 
+### 8. 并进放镜头以后再核一遍（2026-12-25）
+
+放镜头加了三种动作（放、插、换），规则拆成 `kernel/timelineOperationRules.ts`、`timelineOrder.ts`、`timelineClips.ts`，上面的旧函数名换了位置，结论没变：
+
+- 三种动作都进了操作 × 位置表；表里少一种操作，类型检查就红。
+- 新东西仍只从 `bringIn` 进来，新编号仍只从 `freeId` 发，没有第二套判断。
+- 表多抓到一处：视频换成图片换了轨，写回时按新轨的类型读旧原文，读不出来，旧音量又回到文件里。根因还是「拿会变的东西（轨）当身份」；改成照它原来的类型读。
+
 ## 特征测试清单
 
 - 新增 `src/workbench/timeline/timelineKeepEveryEdit.test.ts`：动手前先在旧实现上跑红。
 - `timelineManualAgentParity.test.tsx`、`kernel/timelineTextClips.test.ts`：真菜单点「复制」字幕，和原来逐字段相同，排在后面最近的空位。
+- `timelineKeepUnread.test.ts`：Agent 同一轮放、插、换三次，内容都在，一步 ⌘Z 退回。
 - `kernel/timelineNewerFile.test.ts`：换过再换回、点加号、只有一处认不出，各一条；切开以后转场的次序和内容逐字节核。
 - `src/workbench/adoption/adoptionBridge.test.ts`：50 镜带台词从分镜排好，编号零重复、一句不少；字幕撞号换一个，不退整批。
 - `timelineKeepUnread.test.ts`：Agent 加字幕撞号退回；删节点再撤销，这一镜照样回来。
