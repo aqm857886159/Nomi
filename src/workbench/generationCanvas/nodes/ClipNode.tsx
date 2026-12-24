@@ -45,7 +45,7 @@ import {
   splitClipNode,
 } from './clipNodeSequence'
 import { buildClipNodeOutputPatch } from './clipNodeOutput'
-import { useClipNodeFeedback } from './useClipNodeFeedback'
+import { useClipNodeFeedback } from './ClipNodeFeedback'
 import { resolveClipNodeVisualMode } from './clipNodeVisual'
 import { buildClipNodeExportTasks, type ClipNodeExportScope } from './clipNodeExport'
 import { dispatchTimelineShortcut } from '../../timeline/timelineShortcuts'
