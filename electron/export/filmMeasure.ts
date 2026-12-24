@@ -25,10 +25,13 @@ const NEXT_CHECK = 100;
 const empty = (tolerance: number) => `blackdetect=d=0:pic_th=0.9999:pix_th=${tolerance}`;
 const FLIP = "negate=components=y", LATER = `setpts=PTS+${NEXT_CHECK}/TB`;
 const EMPTY_CHECKS = ["scale=320:-2:flags=area", empty(0.08), FLIP, LATER, empty(0.08), "scale=96:-2:flags=area", LATER, empty(0.04), FLIP, LATER, empty(0.03)].join(",");
+/** 图片里透明的地方露出下面的画面，不算黑也不算白：先涂成彩色再查。不然透明底的黑标、白标会报成整张黑、整张白。 */
+const CLEAR_IS_COLORED = "format=rgba,negate=components=a,colorchannelmixer=ra=0.5:ga=-0.5,";
 /** 半毫秒：正好落在边界上的那一张，算在后面一截。 */
 const HAIR = 0.0005;
 
 type Span = { from: number; to: number };
+type Kind = "sound" | "video" | "image";
 /** 一块素材量出来的事实，单位是素材里的秒。 */
 type Chunk = Span & { black: Span[]; white: Span[]; turned: boolean; silence: number; stopsAt?: number };
 type Opened = { path: string; key: string; probe: MediaProbeMetadata };
@@ -61,13 +64,13 @@ async function openSource(asset: NomiRenderAsset, signal: AbortSignal, onNew: ()
   }
 }
 
-async function measureChunk(file: string, sound: boolean, { from, to }: Span, signal: AbortSignal): Promise<Chunk> {
-  const length = to - from;
+async function measureChunk(file: string, kind: Kind, { from, to }: Span, signal: AbortSignal): Promise<Chunk> {
+  const length = to - from, sound = kind === "sound";
   const part = `trim=start=${Math.max(0, from - HAIR).toFixed(6)}:end=${(to - HAIR).toFixed(6)}`;
   // 缩小时取平均，不跳着取点：噪点抹平了，4K 上的细线、小字也不会整个消失。
   const filter = sound
     ? `a${part},silencedetect=n=-50dB:d=0.1`
-    : `${part},setpts=PTS-${from.toFixed(6)}/TB,showinfo=checksum=0,${EMPTY_CHECKS}`;
+    : `${part},setpts=PTS-${from.toFixed(6)}/TB,${kind === "image" ? CLEAR_IS_COLORED : ""}showinfo=checksum=0,${EMPTY_CHECKS}`;
   const { code, stderr } = await runQuietly(["-loglevel", "level+info", "-protocol_whitelist", MEDIA_DECODER_PROTOCOL_WHITELIST, "-copyts", "-start_at_zero", "-threads", "2", "-noaccurate_seek", "-ss", Math.max(0, from - SOURCE_LEAD_SECONDS).toFixed(6), "-i", file,
     "-map", sound ? "0:a:0" : "0:v:0", sound ? "-af" : "-vf", filter, "-f", "null", "-"], signal);
   const spans = [...stderr.matchAll(/black_start:([\d.]+) black_end:([\d.]+)/g)].map((match) => ({ from: Number(match[1]), to: Number(match[2]) }));
@@ -103,12 +106,12 @@ export async function measureClips(input: { manifest: NomiRenderManifestV1; webL
   const slow: Array<() => Promise<void>> = [];
 
   /** 量过的直接用。停了、到点了、FFmpeg 起不来：没有结果，这一截写「没看过」。 */
-  const measured = async (source: Opened, sound: boolean, span: Span): Promise<Chunk | undefined> => {
-    const key = `${source.key}|${sound}|${span.from.toFixed(4)}|${span.to.toFixed(4)}`;
+  const measured = async (source: Opened, kind: Kind, span: Span): Promise<Chunk | undefined> => {
+    const key = `${source.key}|${kind}|${span.from.toFixed(4)}|${span.to.toFixed(4)}`;
     let chunk = remembered.get(key);
     if (!chunk && !signal.aborted) {
       try {
-        remembered.set(key, chunk = await measureChunk(source.path, sound, span, signal));
+        remembered.set(key, chunk = await measureChunk(source.path, kind, span, signal));
         onNew();
       } catch (error) {
         ignoreExpectedError("stopped, out of time or FFmpeg did not start: this stretch is reported as unchecked", error);
@@ -133,7 +136,7 @@ export async function measureClips(input: { manifest: NomiRenderManifestV1; webL
     const size = { width: probe.width, height: probe.height };
     // 图片只有一张，整段是同一个结论。FFmpeg 按每秒 25 张读图片，留给它的比一张短，就一张也读不进来。
     if (asset.kind === "image") return void slow.push(async () => {
-      const still = await measured(source, false, { from: 0, to: 0.05 });
+      const still = await measured(source, "image", { from: 0, to: 0.05 });
       const whole = (spans: Span[]) => spans.length ? [seen] : [];
       facts.set(clip.id, { ...size, ...(still ? { black: whole(still.black), white: whole(still.white) } : { unmeasured: [seen] }) });
     });
@@ -148,7 +151,7 @@ export async function measureClips(input: { manifest: NomiRenderManifestV1; webL
     const runs: Chunk[] = [], unmeasured: FrameRange[] = [];
     for (let from = second(seen.startFrame); from < second(seen.endFrame) - HAIR;) {
       const to = Math.min(second(seen.endFrame), (Math.floor(from / CHUNK_SECONDS + 0.0001) + 1) * CHUNK_SECONDS);
-      const chunk = await measured(source, sound, { from, to });
+      const chunk = await measured(source, sound ? "sound" : "video", { from, to });
       if (chunk) runs.push(chunk); else unmeasured.push({ startFrame: frameAt(from), endFrame: frameAt(to) });
       from = to;
     }

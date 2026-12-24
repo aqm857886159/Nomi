@@ -245,10 +245,11 @@ describe("坏在哪里", () => {
     return manifest;
   };
 
-  it("画面里有一点东西就不算空：2 秒和 3 秒的淡入淡出、压得很暗的夜景、一扇亮窗、月亮、星空、深灰底色、白底小字、4K 线框", async () => {
+  it("画面里有一点东西就不算空：2 秒和 3 秒的淡入淡出、压得很暗的夜景、一扇亮窗、月亮、星空、深灰底色、白底小字、4K 线框、透明底的黑标白标", async () => {
     // 线框的边都落在 12 的倍数上：4K 缩到 320 宽时跳着取点，会一条边都取不到。
     const frame4k = (name: string, paper: string, ink: string) => drawn(name, paper, `drawbox=x=960:y=600:w=1920:h=960:color=${ink}:t=2`, picture1, "3840x2160");
     const smallText = [0, 1, 2, 3].map((index) => `drawbox=x=${584 + index * 28}:y=350:w=20:h=2:color=black:t=fill,drawbox=x=${593 + index * 28}:y=342:w=2:h=24:color=black:t=fill`).join(",");
+    const logo = (ink: string) => drawn(`logo-${ink}.png`, ink, `format=rgba,colorchannelmixer=aa=0,drawbox=x=320:y=260:w=640:h=200:color=${ink}@1:t=fill:replace=1`, picture1);
     const sheet = await look({ manifest: inARow([
       ["fade-2s", realShot("canvas-follow-hand-1080p15.mp4", "fade-2s", "fade=in:st=0:d=2,fade=out:st=6:d=2", 8), 240],
       ["fade-3s", realShot("canvas-follow-hand-1080p15.mp4", "fade-3s", "fade=in:st=0:d=3,fade=out:st=5:d=3", 8), 240],
@@ -260,6 +261,8 @@ describe("坏在哪里", () => {
       ["small-text", drawn("small-text.mp4", "white", smallText, video), 30],
       ["frame-on-white", frame4k("frame-on-white.png", "white", "black"), 30],
       ["frame-on-black", frame4k("frame-on-black.png", "black", "white"), 30],
+      ["logo-black", logo("black"), 30],
+      ["logo-white", logo("white"), 30],
     ]) });
     expect(broken(sheet)).toEqual([]);
     expect(sheet.findings.filter((row) => row.verdict === "unchecked")).toEqual([]);
