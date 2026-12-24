@@ -21,7 +21,8 @@
     "electron/shared/agentLane/laneFailureFromDecision.ts",
     "electron/shared/agentLane/toolInputIssues.ts",
     "electron/shared/generationProblem.ts",
-    "electron/capabilityCore/mcpToolErrorResults.ts"
+    "electron/capabilityCore/mcpToolErrorResults.ts",
+    "electron/desktopStrings.ts"
   ],
   "entry_points": [
     "System prompt authority section (renderLaneAuthoritySection / gate.describe)",
@@ -32,7 +33,7 @@
   "external_sources": [],
   "internal_only_reason": "All invariants govern Nomi's internal capability contracts, lane approval/settlement/focus adapters, and lane/MCP dual-transport error projections. Spend-card safety for generate in request mode was verified directly against laneExtendedDesktopPorts.ts and directGenerationBrakes.ts.",
   "invariants": [
-    "gate.describe checks policy denial and spec.nextAction before capabilitySupportsUndo, uses getDesktopLocale() for zh-CN/en parity, avoids the substring '可撤销' in non-undoable Chinese wording, and generation.plan, model.setup.open, and skill.write explicitly declare undoable: false.",
+    "gate.describe checks policy denial and spec.nextAction before capabilitySupportsUndo, uses desktopT with the active desktop locale for zh-CN/en parity, avoids the substring '可撤销' in non-undoable Chinese wording, and generation.plan, model.setup.open, and skill.write explicitly declare undoable: false.",
     "settleLaneToolResult preserves non-empty native pi tool error content (ENOENT/stderr/exit code) while retaining structured details.failure.",
     "When repeated-failure stop triggers, stop replaces Next: rather than appending beside a contradictory retry directive; generation_not_started preserves sanitized message, issues, and problem; out_of_range emits min/max and falls back to expected; admission/problem hints render per transport ('lane' vs 'mcp').",
     "formatLaneAmbientFocus omits selectedNodes/selectedClips/documentAnchor whenever contextSnapshot.handles is non-empty and never silently truncates un-snapshotted selection ID lists at 12 items."
@@ -265,12 +266,22 @@
       "kind": "write",
       "path": "electron/shared/agentCapabilities/skillWrite.ts",
       "symbol": "undoable"
+    },
+    {
+      "kind": "read",
+      "path": "electron/desktopStrings.ts",
+      "symbol": "getDesktopLocale"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneApprovalGate.ts",
+      "symbol": "desktopT"
     }
   ],
   "door_reduction": {
-    "before": 39,
-    "after": 43,
-    "why_not": "Three capability declarations now explicitly deny undo in the shared registry, and the ambient focus formatter reads contextSnapshot to avoid duplicate selections. The existing UI, host, compaction and transport callers still consume these shared rules."
+    "before": 40,
+    "after": 45,
+    "why_not": "Three capability declarations now explicitly deny undo in the shared registry, the ambient focus formatter reads contextSnapshot to avoid duplicate selections, and the approval gate delegates locale selection to desktopT. The existing UI, host, compaction and transport callers still consume these shared rules."
   },
   "generality_proof": "Every tool settlement passes through settleLaneToolResult or createLaneToolInputBoundary.reject, every decision failure passes through laneFailureFromDecision, every authority line passes through gate.describe with explicit contract undoable flags, every admission/problem hint takes an explicit transport ('lane' | 'mcp'), and every ambient focus line passes through formatLaneAmbientFocus.",
   "shared_boundaries": [
@@ -349,7 +360,7 @@
     "reason": "Every en-locale turn, native coding tool error, tripped breaker, out_of_range JSON Schema rejection, cross-transport hint, and snapshotted canvas/timeline selection hits these shared boundaries deterministically.",
     "same_class_scan": [
       "node scripts/door-map.mjs settleLaneToolResult renderLaneAuthoritySection laneFailureFromDecision formatLaneAmbientFocus generationProblemNextActionEn issuesFromJsonSchema capabilitySupportsUndo createLaneApprovalGate createLaneToolInputBoundary GENERATION_PLAN_CAPABILITY MODEL_SETUP_OPEN_CAPABILITY SKILL_WRITE_CAPABILITY admissionNextActionEn ADMISSION_REJECTION_HINTS generationProblemModelText renderToolInputIssue buildToolErrorOutcome renderLaneToolFailure safeToolIssue GENERATION_PROBLEM_NEXT_ACTION_EN",
-      "scripts/door-map.mjs mapDoors: contextSnapshot in laneModelContext.ts and undoable declarations (includeKeys, forced write) in generation.ts, modelSetup.ts and skillWrite.ts. Compared the same symbols before and after the fix.",
+      "scripts/door-map.mjs mapDoors: contextSnapshot in laneModelContext.ts and undoable declarations (includeKeys, forced write) in generation.ts, modelSetup.ts and skillWrite.ts. Checked desktopT and getDesktopLocale in laneApprovalGate.ts and desktopStrings.ts. Compared the same symbols before and after the fix.",
       "git grep -n 'nomi_model_setup|allowedKeys|look_at_media|look_at_canvas|list_models' -- electron/shared/agentCapabilities/admissionRejectionHints.ts electron/shared/generationProblem.ts"
     ]
   },
@@ -374,7 +385,8 @@
       "electron/shared/agentLane/laneFailureFromDecision.ts",
       "electron/shared/agentLane/toolInputIssues.ts",
       "electron/shared/generationProblem.ts",
-      "electron/capabilityCore/mcpToolErrorResults.ts"
+      "electron/capabilityCore/mcpToolErrorResults.ts",
+      "electron/desktopStrings.ts"
     ]
   },
   "regression_tests": [

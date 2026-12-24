@@ -18,6 +18,10 @@
     {
       "path": "electron/shared/agentContextSnapshot.ts",
       "symbol": "formatAgentContextSnapshot"
+    },
+    {
+      "path": "electron/agentLane/laneModelContext.ts",
+      "symbol": "formatLaneAmbientFocus"
     }
   ],
   "forbidden_derivations": [],

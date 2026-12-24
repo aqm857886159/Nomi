@@ -14,7 +14,7 @@
 // ③ **等待期写进转录的记录不会被 abort 冲出去**（abort 不是一个边界，探针 §2.1）。
 //    所以 `cancelled` 的记录不在钩子里写——它进 `drainNotes()`，由宿主在 abort **之后**的
 //    idle 路径上补。写在钩子里的那条会悬在 `queues` 里，用户永远看不到。
-import { getDesktopLocale } from "../desktopLocale";
+import { desktopT } from "../desktopStrings";
 import { BoundedCache } from "../shared/boundedCache";
 import {
   preflightLaneApproval,
@@ -319,41 +319,20 @@ export function createLaneApprovalGate(options: LaneApprovalGateOptions): LaneAp
     forget: (toolCallId) => { answers.delete(toolCallId); decisions.delete(toolCallId); },
     describe: (request) => {
       const { subject, semanticArgs, decided } = decisionOf(request);
-      const isEn = getDesktopLocale() === 'en';
       const spec = specByTool.get(request.toolName);
-      if (decided.state === 'denied-by-policy') {
-        return isEn ? 'Blocked by current policy' : '当前策略禁止此动作';
-      }
+      if (decided.state === 'denied-by-policy') return desktopT('agent.authority.denied');
       if (spec?.nextAction === 'user_sees_spend_card') {
-        const isDirect = options.policy?.()?.mode === 'direct';
-        if (isDirect) {
-          return isEn
-            ? 'Direct mode auto-confirms spend and starts generation immediately (not undoable)'
-            : '直接模式下策略自动确认费用并立即开始生成（费用无法撤销）';
-        }
-        return isEn
-          ? 'Shows a spend confirmation card before charging (not undoable once submitted)'
-          : '会先弹出费用确认卡等待用户确认，提交后费用无法撤销';
+        return options.policy?.()?.mode === 'direct'
+          ? desktopT('agent.authority.directSpend')
+          : desktopT('agent.authority.confirmSpend');
       }
-      if (spec?.nextAction === 'user_sees_question_card') {
-        return isEn
-          ? 'Shows a question card and returns the user\'s answer without modifying the project'
-          : '会弹出提问卡并返回用户回答，不修改项目';
-      }
-      if (spec?.nextAction === 'user_sees_panel') {
-        return isEn
-          ? 'Opens a setup panel for the user without modifying the project'
-          : '打开设置面板供用户操作，不修改项目';
-      }
-      if (decided.state === 'awaiting-user') {
-        return isEn ? 'Asks the user for confirmation before running' : '此动作会向用户确认';
-      }
-      if (subject.effect === 'read') {
-        return isEn ? 'Read-only; does not modify the project' : '只读，不修改项目';
-      }
+      if (spec?.nextAction === 'user_sees_question_card') return desktopT('agent.authority.question');
+      if (spec?.nextAction === 'user_sees_panel') return desktopT('agent.authority.setup');
+      if (decided.state === 'awaiting-user') return desktopT('agent.authority.confirm');
+      if (subject.effect === 'read') return desktopT('agent.authority.read');
       return capabilitySupportsUndo(subject.capabilityId, semanticArgs)
-        ? (isEn ? 'Applies directly and can be undone' : '此动作直接生效并可撤销')
-        : (isEn ? 'Applies directly (not undoable)' : '此动作直接生效（无法撤销）');
+        ? desktopT('agent.authority.undoable')
+        : desktopT('agent.authority.irreversible');
     },
 
     drainNotes: () => undrained.splice(0, undrained.length),
