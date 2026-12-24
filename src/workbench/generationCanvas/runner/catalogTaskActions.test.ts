@@ -425,7 +425,16 @@ describe('runCatalogGenerationTask — 旧节点供应商只由用户切换', ()
 
   it('无 lineage 的 legacy vendor 不再按 archetype 静默请求 apimart', async () => {
     const { calls, options } = harness()
-    await expect(runCatalogGenerationTask(staleKieNode, { ...options, projectTarget: TEST_TARGET })).rejects.toThrow(/NOMI_ERR::model-config/)
+    await expect(runCatalogGenerationTask(staleKieNode, { ...options, projectTarget: TEST_TARGET })).rejects.toThrow(/NOMI_ERR::api-key-missing/)
+    expect(calls).toHaveLength(0)
+  })
+
+  it('钉住的那家没填密钥：说没密钥，不说笼统的模型没配好', async () => {
+    const { calls, options } = harness()
+    await expect(runCatalogGenerationTask(staleKieNode, { ...options, projectTarget: TEST_TARGET,
+      listCatalogVendors: async () => [vendorDto('apimart', true), { ...vendorDto('kie', true), authType: 'bearer' as const, hasApiKey: false }],
+      listCatalogModels: catalogOf([{ ...kieSeedream, availability: { usable: false, reason: 'credential_missing' } }]),
+    })).rejects.toThrow(/NOMI_ERR::api-key-missing/)
     expect(calls).toHaveLength(0)
   })
 
@@ -487,7 +496,7 @@ describe('runCatalogGenerationTask — 旧节点供应商只由用户切换', ()
     const { options } = harness()
     await expect(
       runCatalogGenerationTask(staleKieNode, { projectTarget: TEST_TARGET, ...options, listCatalogVendors: async () => [vendorDto('kie', false)], listCatalogModels: catalogOf([kieSeedream]) }),
-    ).rejects.toThrow(/NOMI_ERR::model-config/)
+    ).rejects.toThrow(/NOMI_ERR::api-key-missing/)
   })
 
   // 退役（seedBuiltins 的退役清单把这一行整条摘掉，如 Sora 2）不是「供应商断开」：渲染层不抢答，

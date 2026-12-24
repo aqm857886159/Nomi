@@ -188,7 +188,7 @@ export function createDesktopLaneInput(input: {
       const content = await buildAgentUserContent({
         prompt: [projectAgentPromptForSend(message.content, attachments), formatLaneAmbientFocus(message.context), formatAgentContextSnapshot(message.context.contextSnapshot), formatStoryboardRequestTarget(message.context.storyboardTarget), formatLaneModelDelta(message.context, previous)].filter(Boolean).join('\n\n'),
         attachments,
-        imageInput: modelImageInputSupport(model),
+        imageInput: modelImageInputSupport(model, selected.kind),
         // Compaction summary turns serialize as prose; keep PDFs out of live native marker registration.
         supportsPdfInput: !compacting && selected.kind !== 'openai-compatible' && readModelDeclaration(model.meta).inputModalities?.includes('pdf') === true,
         resolveBytes: (url) => readNomiLocalAsset(url)?.bytes ?? null,

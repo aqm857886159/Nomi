@@ -114,6 +114,8 @@ function relayUploadIngestion(relayOrigin, env) {
  */
 export const REHEARSAL_ENDPOINTS = Object.freeze({
   'apimart-text-list-real.paid.mjs': { endsAt: 'vendor-read', why: '文字模型列表对账：只发两条只读 GET（模型列表、余额），本来就不发创建请求' },
+  'agent-param-eval-real-model.walk.mjs': { endsAt: 'brain', why: '写参数评测：生成一律停在付费确认卡，只花大脑模型的文字费' },
+  'agent-editing-eval.paid.mjs': { endsAt: 'brain', why: '剪辑评测的 3 次小样：Agent 读时间轴、改时间轴、说话，只花文字模型的钱，不生成媒体' },
   'agent-gpt6-responses-real.paid.mjs': { endsAt: 'brain', why: 'GPT-6.1 Sol 走 Responses 的一轮 Agent 任务（3 次大脑请求、2 次工具调用）：只花文字模型的钱，不生成媒体' },
   'agent-long-chat-real.paid.mjs': { endsAt: 'brain', why: '长对话的 token / 时长数字：只花文字模型的钱，不生成媒体' },
   'agent-prompt-language.paid.mjs': { endsAt: 'brain', why: '三条用例都停在草稿（起草提示词语言 + search_library）：只花文字模型的钱，不生成媒体' },
@@ -351,6 +353,11 @@ export async function lockSpendToModels(win, seeded) {
   return disabled.length
 }
 
+// 上游只认本总闸发出去的那一个对象：评测转发层这类单独的模块拿它起代理，手写的网址字符串、照抄的对象都不算数。
+// 记下的是发出那一刻的终点和档位，拿到对象的人改字段也改不了。
+const issuedUpstreams = new WeakMap()
+export const issuedUpstream = (upstream) => issuedUpstreams.get(upstream) ?? null
+
 /**
  * 付费走查的起点：先过闸，再建隔离实例（createRuntimeWalk），再把**点名的真实模型**连同凭据装进去。
  * 返回的 `finish(error)` 在 App 关掉之后删凭据副本、写收据、比对原库指纹。
@@ -386,6 +393,8 @@ export async function openPaidWalk(script, name, models, deps = {}) {
     entry = process.argv[1], remindRehearsal = printRehearsalReminder, writeReceipt = writeRehearsalReceipt, packagedBuild = packagedBuildIdentity,
     // 不要 Key 那档的本机替身（供应商 + 托管上传中转，_paidNetwork.mjs#startRehearsalStandIn）。单测换掉。
     startStandIn = startRehearsalStandIn,
+    // 自带转发层的脚本要在 real-key 档也有个本机上游可接时打开：只起供应商替身，不答任何免费探测，收到什么都不转发。
+    standInWithRealKey = false,
     // 演练兜底：收窄之后替身 / 闸最后一条记录过了这么久脚本还没收尾，就关 App（判不过）。
     // 取一个模型回合的站预算（stationTimeout({ turns: 1 })）：两发之间脚本合法地要调画布、等确认框，60 秒不够（样片 B 调视口就被截过）。
     rehearsalGraceMs = stationTimeout({ turns: 1 }),
@@ -448,6 +457,10 @@ export async function openPaidWalk(script, name, models, deps = {}) {
       }
       if (hostedUploadOrigin) standIns.push(await startStandIn({ origin: hostedUploadOrigin, netLog, role: 'relay', uploadAnswers: rehearsalUploadAnswers(relayUploadIngestion(hostedUploadOrigin, env)) }))
     } catch (error) { await closeStandIns(); throw error }
+  } else if (rehearsal && standInWithRealKey) {
+    const keys = [...new Set(models.map((model) => model.vendorKey))]
+    if (keys.length > 1) throw new Error(`这一档演练只起一个供应商替身，这次授权了 ${keys.join('、')}——一次只跑一家（一分钱没花）`)
+    standIns.push(await startStandIn({ origin: judgedAllow[0], netLog, role: 'vendor' }))
   }
   const standIn = standIns.length ? { env: standInLaunchEnv(standIns), close: closeStandIns } : null
   // env-key 路：被测 App 的环境里把 key 这一项清成空串——key 只留在本进程的闭包里，子进程（含它的崩溃转储、诊断包）拿不到。
@@ -691,13 +704,15 @@ export async function openPaidWalk(script, name, models, deps = {}) {
     const vendorStandIn = from ? standIns.find((item) => sameOrigin(item.redirect.from, from)) : null
     const target = vendorStandIn ? vendorStandIn.origin : rehearsal ? null : from
     const others = standIns.filter((item) => item !== vendorStandIn)
-    return {
+    const upstream = {
       from, target,
       launchEnvVia: (proxyOrigin) => ({
         NOMI_TEST_NETWORK_REDIRECTS: JSON.stringify([{ from, to: proxyOrigin }, ...others.map((item) => item.redirect)]),
         NOMI_LAB_TRUSTED_PRIVATE_ORIGINS: [proxyOrigin, ...standIns.map((item) => item.origin)].join(','),
       }),
     }
+    issuedUpstreams.set(upstream, Object.freeze({ target, rehearsal: Boolean(rehearsal) }))
+    return upstream
   }
   return { walk, label, lockToAuthorizedModels, finish, readAllowedRequests, rehearsal, vendorUpstream }
 }

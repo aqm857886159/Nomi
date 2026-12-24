@@ -92,7 +92,8 @@ test('真仓库：每条登记的 sourceFile 都能在扫描结果里按原样�
   const repoRoot = path.resolve(import.meta.dirname, '..')
   const registry = JSON.parse(fs.readFileSync(path.join(repoRoot, REGISTRY_FILE), 'utf8'))
   const keys = new Set(collectSources(repoRoot).keys())
-  for (const pin of registry.pins) assert.ok(keys.has(pin.sourceFile), `${pin.sourceFile} 不在扫描结果里`)
+  // package.json 里的依赖锁定不是下载资产，不在扫描目录里；evaluate 直接读盘核它的版本。
+  for (const pin of registry.pins) assert.ok(keys.has(pin.sourceFile) || pin.sourceFile === 'package.json', `${pin.sourceFile} 不在扫描结果里`)
 })
 
 test('缺 lastReviewed / upstreamSeen（没留复查记录）→ 红', () => {
@@ -120,7 +121,7 @@ test('真登记表：日历走到过期后本门岗自己仍然红（与钩子�
   assert.equal(errors.filter((e) => /复查日期 .* 已过/.test(e)).length, registry.pins.length)
 })
 
-test('4 条真版本钉的 reviewBy 错开，不再落在同一天', () => {
+test('真版本钉的 reviewBy 错开，不再落在同一天', () => {
   const repoRoot = path.resolve(import.meta.dirname, '..')
   const registry = JSON.parse(fs.readFileSync(path.join(repoRoot, REGISTRY_FILE), 'utf8'))
   assert.equal(new Set(registry.pins.map((pin) => pin.reviewBy)).size, registry.pins.length)

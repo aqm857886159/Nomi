@@ -102,7 +102,6 @@ async function launch(label, projectsDir, root) {
     name: `shell-redesign-${label}-${tail}`,
     tempRoot: root,
     projectsDir,
-    args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'],
     timeout: 300000,
     settleMs: 1200,
     viewportSize: { width, height },

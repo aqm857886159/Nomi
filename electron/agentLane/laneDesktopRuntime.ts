@@ -185,7 +185,7 @@ export function createDesktopLaneDependencies(surface: DesktopCanvasReadRuntime,
       const spend = createDesktopLaneSpend(binding.projectId, () => workspace?.refreshSpend())
       let ports: ReturnType<typeof createDesktopLaneTools>
       try { ports = createDesktopLaneTools({ session, binding, surface, context: () => activeInput, receipts, generationFactory, spendCard: spend,
-        imageInput: () => selected ? modelImageInputSupport(selected.model) : 'unknown',
+        imageInput: () => selected ? modelImageInputSupport(selected.model, selected.kind) : 'unknown',
         modelDefaults: readLaneDeclaredDefaults,
         availableModels: readLaneAvailableModels,
         // 闸和生成端逐次读取同一份策略，恢复轮结束后立即回到用户当前的档位。

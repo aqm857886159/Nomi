@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import type { NomiSelectOption } from '../../../../design'
 import { useModelOptionsState, type ModelOptionsState } from '../../../../config/useModelOptions'
 import type { DeconstructionShotTableDocument } from '../../../../../electron/shared/canvas/shotTable'
+import { declaredImageInputSupport } from '../../../../../electron/shared/modelAvailability'
 import { CONNECT_VENDOR_OPTION_VALUE } from '../../../common/useDedupedModelSelect'
 
 export const identityOf = (option: { vendor?: string; modelKey?: string }): string => `${option.vendor ?? ''}::${option.modelKey ?? ''}`
@@ -42,7 +43,7 @@ export function useDeconstructLegChoice(leg: DeconstructLeg, table: Deconstructi
     const textOptions = textState.options ?? []
     const transcribeOptions = transcribeState.options ?? []
     const source = leg === 'vision'
-      ? textOptions.filter((option) => (option.meta as { supportsImageInput?: unknown } | null | undefined)?.supportsImageInput !== false)
+      ? textOptions.filter((option) => option.modelKey && declaredImageInputSupport({ modelKey: option.modelKey, modelAlias: option.modelAlias, meta: option.meta }) !== 'unsupported')
       : transcribeOptions
     const rows: NomiSelectOption[] = source
       .filter((option) => option.vendor && option.modelKey)

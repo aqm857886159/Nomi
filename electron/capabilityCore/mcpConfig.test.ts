@@ -758,7 +758,7 @@ describe('capabilityCore/mcpConfig', () => {
   })
 
   it('lists exactly the registry clients available on this platform, in registry order', () => {
-    const expected = BUILTIN_MCP_CLIENTS.filter((key) => key !== 'claude-desktop' || process.platform !== 'linux')
+    const expected = BUILTIN_MCP_CLIENTS.filter((key) => key !== 'nomi-acp' && (key !== 'claude-desktop' || process.platform !== 'linux'))
     expect(Object.keys(readMcpInfo(0).clients)).toEqual(expected)
     expect(Object.keys(readMcpInfo(0).clients)).not.toContain('pi')
   })

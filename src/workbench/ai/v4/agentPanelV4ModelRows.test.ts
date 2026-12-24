@@ -70,6 +70,14 @@ describe('对话那一行的选项', () => {
     expect(selectedChatModelIcon(undefined)).toBeUndefined()
   })
 
+  it('兼容协议的 Gemini 不标读图，原生 google-generative-ai 与非 Gemini 兼容行照常', () => {
+    const compatGemini = { ...model('my-relay', 'google/gemini-4-neon', 'Gemini 4 Neon'), meta: { supportsImageInput: true, textProtocol: 'openai-compatible' } } as ModelCatalogModelDto
+    const nativeGemini = { ...model('apimart', 'gemini-4-neon', 'Gemini 4 Neon'), meta: { supportsImageInput: true, textProtocol: 'google-generative-ai' } } as ModelCatalogModelDto
+    const compatNonGemini = { ...model('my-relay', 'claude-sonnet-5-5', 'Claude Sonnet 5.5'), meta: { supportsImageInput: true } } as ModelCatalogModelDto
+    const choices = chatModelChoices([compatGemini, nativeGemini, compatNonGemini], { apimart: 'APIMart', 'my-relay': 'Relay' }, ['apimart', 'my-relay'], encode, (cost) => `${cost} 积分`, '读图')
+    expect(choices.map((choice) => choice.description)).toEqual(['Relay', 'APIMart · 读图', 'Relay · 读图'])
+  })
+
   it('目录没写价就没有价——不印一个编出来的 ≈¥0.00', () => {
     const [plain] = chatModelChoices([model('apimart', 'm')], {}, [], encode, (cost) => `${cost} 积分`)
     expect(plain?.trailing).toBeUndefined()

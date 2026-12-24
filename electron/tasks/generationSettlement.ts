@@ -10,6 +10,8 @@ import { SAMPLE_FINAL_MODE_ID } from '../shared/videoCapabilities/sampleMode'
 import { LAYER_SPLIT_MODE_ID } from '../shared/modelArchetypes/modeForInputs'
 import { VendorRequestError, encodeStructuredErrorMessage } from '../shared/vendorFailure'
 import { failedSettlement, recordTaskSettlement } from '../telemetry/taskSettlement'
+import { explainedRefusalOf } from '../shared/generationDefiniteSendRefusal'
+import { tagNomiError } from '../shared/nomiErrorCodes'
 
 // Same lifetime and capacity as the provider task cache. Retrieval retries consume no additional settlement.
 type Observation = { task: SettledTask; startedAt: number }
@@ -29,6 +31,20 @@ function generationTask(request: TaskRequest | undefined): SettledTask | null {
   if (kind === 'video') return selection?.modeId === SAMPLE_FINAL_MODE_ID ? 'sample.upscale' : 'video.generate'
   if (kind === 'image') return selection?.modeId === LAYER_SPLIT_MODE_ID ? 'image.layers' : 'image.generate'
   return null
+}
+
+/** 提交门上拿到的方式就是目录任务种类（job.taskKind / 合同 mode）；只认出图出片那两族，认不出就不记。 */
+function taskOfMode(mode: unknown): SettledTask | null {
+  return typeof mode === 'string' && /(_to_video|_to_image|^image_edit)$/.test(mode) ? generationTask({ kind: mode as TaskRequest['kind'], prompt: '' }) : null
+}
+
+/** 组请求阶段就被拒（还没到提交门）：在落账那一步记一次，带上守卫给的原因码。只记码。 */
+export function recordPreSendRefusal(mode: unknown, error: unknown): void {
+  const task = taskOfMode(mode)
+  if (!task) return
+  const refusal = explainedRefusalOf(error)
+  const coded = refusal ? new Error(tagNomiError(refusal.refusalCode, refusal.refusalCode)) : error
+  recordTaskSettlement(task, 0, () => failedSettlement(coded))
 }
 
 function resultOf(result: TaskResult): SettlementOutcome {
@@ -55,7 +71,7 @@ function encodeSettlementError(error: unknown): unknown {
  */
 export async function observeGenerationSubmission<T>(
   run: () => Promise<T>,
-  options?: { taskIdOf?: (value: T) => string | undefined },
+  options?: { taskIdOf?: (value: T) => string | undefined; taskMode?: unknown },
 ): Promise<T> {
   if (submissionScope.getStore()) return run()
   const scope: SubmissionScope = { task: null, startedAt: Date.now(), result: null }
@@ -71,8 +87,10 @@ export async function observeGenerationSubmission<T>(
     }
     return value
   } catch (error) {
-    if (scope.task) {
-      recordTaskSettlement(scope.task, Date.now() - scope.startedAt, () => failedSettlement(encodeSettlementError(error)))
+    // 主进程直接派发不经 runTask、没人在里面登记任务种类：按提交门给的方式认，它的失败才进得了同一个事件。
+    const task = scope.task ?? taskOfMode(options?.taskMode)
+    if (task) {
+      recordTaskSettlement(task, Date.now() - scope.startedAt, () => failedSettlement(encodeSettlementError(error)))
     }
     throw error
   }
