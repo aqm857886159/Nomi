@@ -47,6 +47,11 @@ describe('outbound redaction', () => {
       .toBe('<redacted>，<redacted>。 <redacted>；<url>！');
   });
 
+  it('preserves proxy URLs followed immediately by opening Chinese brackets', () => {
+    const message = '网络请求失败：无法连接到该地址。（当前代理：http://127.0.0.1:7890（来源：应用内设置））';
+    expect(redactKernel(message, { urls: 'local' })).toBe(message);
+  });
+
   it('scrubs quoted secrets without corrupting serialized tool arguments', () => {
     const json = JSON.stringify({ password: 'quote "and space"', text: 'trim the intro' });
     expect(JSON.parse(redactKernel(json))).toEqual({ password: '<redacted>', text: 'trim the intro' });
