@@ -255,7 +255,7 @@
 | `updateNodes` 同一张卡给了两条改动 | 画布只留最后一条，日志记两条 | 按顺序逐条应用，两边一样 |
 | 上传图、截图裁剪先闪出来的那张 | 预览图（浏览器临时地址或整张 base64）进了存盘和日志 | 先闪的只在屏幕上；图存好了才记一笔，仍是一步撤销，界面不变。存不成照旧留着图 |
 | 在素材库里删关着的项目的图（`assets/deleteAssetResult.ts:117`） | 界面自己读整份、改完、写回整份，不记日志。有旧尾巴时，删掉的图重开又回来，指着已进回收站的文件 | 改走下一行那个口，一张卡一笔 |
-| 主进程直接改盘上的画布：后台出图落进关着的项目、外部 Agent 写关着的项目（`projects/repository.ts` `updateProject`，只此一个口） | 只写 `project.json` | 写成功以后，把改了的几处记进同一份日志，不动存盘位置：重开时在盘上内容上再放一遍，结果不变 |
+| 主进程直接改盘上的画布：后台出图落进关着的项目、外部 Agent 写关着的项目（`projects/repository.ts` `updateProject`，只此一个口） | 只写 `project.json` | 写成功以后，把改了的几处记进同一份日志，不动存盘位置：重开时在盘上内容上再放一遍，结果不变。只有登记过的项目记；没登记的老项目还没有日志，没有旧尾巴会来盖它 |
 | `applyExternalGraph` 带来的模板、`saveSelectedAsWorkflowTemplate` | 模板存盘，不进日志 | **不改，是例外**：模板不在重放的范围（节点、线、组）里，重放碰不到它，不会被盖回去 |
 | 其余 `edit`；`undo`、`redo`、`applyExternalGraph`、`restoreGraph`、`restoreNodeFields`；`dismissNodeError`、`trackNodeRun`、`addNodeResult`、`landNodeContent` | 存盘和记日志成对 | 不改，由性质测试守 |
 | `restoreSnapshot`、`applyEventTail`、`holdRunOutcome` | 两边都不写 | 不改 |
