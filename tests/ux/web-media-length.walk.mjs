@@ -4,6 +4,7 @@
 //   song / song-deaf   配乐节点第一次打开就是 00:15，盘上也有；链接死了重开还是。deaf：播放器一声不响也一样。
 //   placed             配乐放进时间轴是 15 秒的声音段（「镜头」分类点图标、「声音」分类拖过去）；老项目没记长度的打开就补上；
 //                      老项目里已经放成图片的配乐：不替创作者改，导出点名，删掉就能导出。
+//   music-early        配乐还在存就拖进时间轴、点进时间轴：落下来就是 15 秒，存完也没变。
 //   sound-*            视频有没有声音：本机、网页各一条有声音但波形画不出来的、各一条真没有声轨的，
 //                      再加一条网页那头 12 秒才答话的（问不出来就说不知道，不说成没有声音），中英各一份。
 //   clip-fill          视频连进、拖进剪辑节点，正在存时、存完后都是 15 秒；链接死了照样导出，片长和节点显示的一样。
@@ -149,6 +150,32 @@ try {
     await exportFilm()
     check(films().length === 1, '删掉它再导出：有成片', films())
     checkFilm(film(films()[0]), '删掉放错的那段以后', LONG * 2)
+  })
+
+  await scene('music-early', {
+    into: 'generation', whileOpening: 'hold',
+    clips: (origin) => [
+      ['video', 'video', '镜头一', local('video.mp4'), true],
+      ['old', 'audio', '片头曲', local('music.m4a'), true],
+      ['music', 'audio', '配乐', `${origin}/music.m4a`, true],
+    ],
+    // 时间轴上先只有片头曲那 4 秒：空着的声音轨不画出来，没有地方可拖。
+    change: (payload) => { for (const track of payload.timeline.tracks) track.clips = track.clips.filter((clip) => clip.id !== 'c-music') },
+  }, async ({ win, release, onDisk, shot }) => {
+    const saved = () => nodeOnDisk(onDisk(), 'music').result.url.startsWith('nomi-local://')
+    const placed = () => clipsOn(onDisk(), 'audio').filter((clip) => clip.id !== 'c-old').map((clip) => (clip.endFrame - clip.startFrame) / FPS)
+    await win().locator('[data-timeline-strip]').click()
+    const lane = win().locator('.workbench-generation__timeline [data-testid="timeline-track"][data-track-type="audio"]')
+    await (await timelineButton(win(), 'music')).dragTo(lane, { targetPosition: { x: 520, y: 20 } })
+    await until('拖进去的那段放上去', () => placed().length === 1)
+    await clickOrFail(await timelineButton(win(), 'music'), '还在存就点「加入时间轴」')
+    await until('点进去的那段放上去', () => placed().length === 2)
+    check(!saved(), '到这里还没存完')
+    check(placed().every((one) => near(one, LONG)), '还在存就放进时间轴：拖的、点的都是 15 秒', placed())
+    await shot('placed')
+    release()
+    await until('存完了', saved)
+    check(placed().every((one) => near(one, LONG)), '存完以后：还是 15 秒', placed())
   })
 
   const SOUND = { 'local-long': 'unreadable', 'local-silent': 'none', 'web-long': 'unreadable', 'web-silent': 'none', 'web-slow': 'unknown' }
