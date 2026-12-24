@@ -54,6 +54,11 @@ window.agentAppends = (documentId, content) => {
   const port = getDocumentSessionPort(), { revision, contentHash } = port.readState()
   port.applyDocumentWrite({ operation: 'append', content, target: { kind: 'document', documentId, anchor: { kind: 'whole-document' } }, preconditions: { document: { revision, contentHash } } })
 }
+/** Agent 写到创作者的光标那里，走产品的写口。 */
+window.agentInserts = (documentId, content) => {
+  const port = getDocumentSessionPort(), { revision, contentHash, anchor } = port.readState()
+  port.applyDocumentWrite({ operation: 'insert', content, target: { kind: 'document', documentId, anchor }, preconditions: { document: { revision, contentHash } } })
+}
 /** 助手和外部工具问「光标在哪」拿到的那一份：没点过的稿子答整篇。 */
 window.position = () => getDocumentSessionPort().readState().anchor.kind
 window.liveEditor = () => document.querySelector('.ProseMirror').editor
@@ -267,6 +272,17 @@ describe('写作页：两篇文稿各是各的', () => {
     const steps: unknown[] = []
     for (let index = 0; index < 3; index += 1) { await press(UNDO); steps.push(await docNow()) }
     expect(steps).toEqual([written, typedBefore, opened])
+  })
+
+  it.each([
+    ['段尾', undefined, 'From the Agent.', ['A one.', 'From the Agent.!', 'A two.']],
+    ['段首', { x: 1, y: 8 }, 'From the Agent.', ['From the Agent.!', 'A one.', 'A two.']],
+    ['段尾，写的是列表', undefined, '- From the\n- Agent.', ['A one.', 'From the', 'Agent.!', 'A two.']],
+  ])('Agent 写在他的光标处（%s）：光标跟到新写的后面，接着打', async (_where, position, content, expected) => {
+    await page.locator(`${EDITOR} p`).first().click({ position }) // 这句很短，点在中间就是点在它后面
+    await call(`window.agentInserts('A', ${JSON.stringify(content)})`)
+    await page.keyboard.type('!')
+    expect((await page.locator(`${EDITOR} p`).allTextContents()).filter(Boolean)).toEqual(expected)
   })
 
   it('切走前最后一个字留在原来那篇；换到一半旧编辑器又来的字也写给它自己', async () => {

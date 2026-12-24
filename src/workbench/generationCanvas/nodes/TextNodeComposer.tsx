@@ -7,7 +7,7 @@
  *
  * 它不是新能力的入口，是已有「文本节点生成」的新门面：
  *   · 点预设 = 把 `meta.textGenPreset` 写到节点上，再走和 ↑ 同一条生成路径（startGenerationFromComposer：
- *     备齐参考、确认口径、进度、取消、失败提示全是原来的）；写完键盘回到正文（writeFromPress）；
+ *     备齐参考、确认口径、进度、取消、失败提示全是原来的）；按下以后键盘就在正文里（writeFromPress）；
  *   · 续写 / 改写 / 重写三种原有写法收进最后那个下拉，功能一个不少；
  *   · 模型默认「跟随 Agent 的模型」（节点上没选文本模型 = 运行时用 Agent 的文本大脑，见 textActions），也可以手动换。
  */
@@ -149,7 +149,7 @@ export default function TextNodeComposer({ onFeedback, node, visualSize, readOnl
 
   const start = React.useCallback(async () => {
     try {
-      await writeFromPress(nodeId, () => anchorRef.current)
+      await writeFromPress(nodeId)
     } catch (error) {
       // 失败都有节点上的错误卡接着说（含「没有可用的文本模型 → 去设置」）；这里只兜没人接住的异常。
       onFeedback(error instanceof Error ? error.message : String(error))
@@ -158,7 +158,7 @@ export default function TextNodeComposer({ onFeedback, node, visualSize, readOnl
 
   const runPreset = React.useCallback((id: TextProcessPresetId) => {
     if (readOnly || running) return
-    runTextPreset(nodeId, id, () => anchorRef.current, onFeedback)
+    runTextPreset(nodeId, id, onFeedback)
   }, [readOnly, nodeId, onFeedback, running])
 
   const runInstruction = React.useCallback(() => {
