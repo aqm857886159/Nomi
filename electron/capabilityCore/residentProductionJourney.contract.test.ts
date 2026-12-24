@@ -191,7 +191,6 @@ async function createSurfaceAdapters() {
           operation: "export_timeline",
           accepted: true,
           jobId: "resident-export-5m",
-          backend: "filtergraph",
           timelineRevision: "timeline-revision-2",
           durationFrames: 9_000,
           profile: { aspectRatio: "16:9", resolution: "1080p", quality: "standard" },

@@ -23,7 +23,9 @@ import {
   resolveMcpClientHostRoot,
   MCP_CLIENT_ISOLATION_ROOT_ENV,
   resolveMcpClientPath,
+  type McpClientPath,
   type McpClientPathContext,
+  type McpClientPlatform,
 } from './mcpClientRegistry'
 
 const repoRoot = process.cwd()
@@ -47,16 +49,18 @@ describe('MCP client registry is the only owner of the builtin client list', () 
       expect(key, key).toMatch(/^[a-z0-9][a-z0-9-]{0,63}$/)
       expect(spec.label.trim(), key).not.toBe('')
       expect(spec.spec, key).toMatch(/^https:\/\//)
-      const platforms = Object.keys(spec.configPath) as Array<keyof typeof spec.configPath>
+      const configByPlatform: Partial<Record<McpClientPlatform, McpClientPath>> = spec.configPath
+      const markersByPlatform: Partial<Record<McpClientPlatform, readonly McpClientPath[]>> = spec.installMarkers
+      const platforms = Object.keys(configByPlatform) as McpClientPlatform[]
       if (key === 'nomi-acp') {
         expect(platforms, key).toEqual([])
-        expect(Object.keys(spec.installMarkers), key).toEqual([])
+        expect(Object.keys(markersByPlatform), key).toEqual([])
         continue
       }
       expect(platforms.length, key).toBeGreaterThan(0)
       for (const platform of platforms) {
-        expect(spec.configPath[platform]?.segments.length, `${key}/${platform} config path`).toBeGreaterThan(0)
-        expect(spec.installMarkers[platform]?.length, `${key}/${platform} install markers`).toBeGreaterThan(0)
+        expect(configByPlatform[platform]?.segments.length, `${key}/${platform} config path`).toBeGreaterThan(0)
+        expect(markersByPlatform[platform]?.length, `${key}/${platform} install markers`).toBeGreaterThan(0)
       }
     }
   })

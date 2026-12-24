@@ -49,7 +49,9 @@
 # 用法：ANALYSIS="$(printf '%s' "$INPUT" | analyse_bash_command)"
 # 注意：下面的 python 被单引号包住，代码里**不能出现单引号**。
 analyse_bash_command() {
-  python3 -c '
+  local with_cmd=0
+  [ "${1:-}" = "--with-cmd" ] && with_cmd=1
+  BA_WITH_CMD="$with_cmd" python3 -c '
 import sys, json, shlex, os, re
 
 GLOBAL_TAKES_ARG = ("-C", "-c", "--config-env", "--exec-path", "--namespace")
@@ -239,21 +241,32 @@ def analyse(command, cwd):
         i += 1
     return calls
 
+def one_line(s):
+    return s.replace("\r", " ").replace("\n", " ")
+
 try:
     d = json.load(sys.stdin)
     cwd = d.get("cwd", "") or ""
     command = d.get("tool_input", {}).get("command", "") or ""
 except Exception:
-    print("unparsable"); print(""); sys.exit(0)
+    print("unparsable"); print("")
+    if os.environ.get("BA_WITH_CMD") == "1":
+        print("")
+    sys.exit(0)
 
 try:
     calls = analyse(command, cwd)
 except Exception:
     # 引号不配对等词法失败：不猜，交给各闸门按自己的 fail 策略处理
-    print("unparsable"); print(cwd); sys.exit(0)
+    print("unparsable"); print(cwd)
+    if os.environ.get("BA_WITH_CMD") == "1":
+        print(one_line(command))
+    sys.exit(0)
 
 print("ok")
 print(cwd)
+if os.environ.get("BA_WITH_CMD") == "1":
+    print(one_line(command))
 for sub, where, flags, configs, envs in calls:
     sys.stdout.write(sub + "\t" + where + "\t" + flags + "\t" + configs + "\t" + envs + "\n")
 ' 2>/dev/null

@@ -158,8 +158,8 @@ export function ProductionRunTaskCard({
         <h3 data-production-status-title className={cn('text-caption font-semibold leading-snug text-nomi-ink')}>
           {t(view.titleKey, gateCopyParams)}
         </h3>
-        <p className={cn('text-micro leading-relaxed text-nomi-ink-60')}>
-          {t(view.descriptionKey, gateCopyParams)}
+        <p className={cn('whitespace-pre-line break-words text-micro leading-relaxed text-nomi-ink-60')}>
+          {view.detail ?? t(view.descriptionKey, gateCopyParams)}
         </p>
       </div>
 

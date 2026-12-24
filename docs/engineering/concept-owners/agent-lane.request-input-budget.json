@@ -18,6 +18,10 @@
     {
       "path": "electron/agentLane/laneContextBudget.mts",
       "symbol": "recordSupersededReadEdits"
+    },
+    {
+      "path": "electron/agentLane/laneContextBudget.mts",
+      "symbol": "maybeCompactLaneSession"
     }
   ],
   "forbidden_derivations": [],

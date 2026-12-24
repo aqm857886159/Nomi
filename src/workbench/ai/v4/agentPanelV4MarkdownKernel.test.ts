@@ -48,6 +48,7 @@ describe('B2e 审计 D1–D13：单一 Markdown 内核', () => {
         const output = md('这是**「重点」**的句子，做~~「删除」~~测试。');
         expect(output).toMatch(/<strong[^>]*>「重点」<\/strong>/);
         expect(output).toMatch(/<del[^>]*>「删除」<\/del>/);
+        expect(output.replace(/<[^>]*>/g, '')).toBe('这是「重点」的句子，做「删除」测试。');
     });
     it('D7 高亮走官方 code 插件，无自写关键词规则', () => {
         expect(readFileSync('src/workbench/common/NomiMarkdown.tsx', 'utf8')).toContain('@streamdown/code');

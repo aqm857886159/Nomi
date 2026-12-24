@@ -8,6 +8,7 @@ import { assertTrustedSender, assertTrustedUiSender } from "../ipcSenderGuard";
 import { getAutoSavePrefs, setAutoSavePrefs, type AutoSavePrefs } from "./downloadPrefs";
 import { readClipboardFilePaths } from "./clipboardFilePaths";
 import { copyProjectAsset, importRemoteAsset } from "./projectAssetStore";
+import { providerMediaSaveFailure } from "./providerMediaFetch";
 import type { AssetImportResult } from '../shared/contracts/assetImportResult';
 import type { LocalFileImportPayload } from './localFileImport';
 import type { AssetImportFailure } from '../shared/contracts/assetImportResult';
@@ -208,7 +209,7 @@ export function registerAssetsIpc(captureInteraction: ProjectInteractionCapture)
         return importRemoteAsset(payload, { assertCurrent, untrustedRendererIpc: true });
       });
       return { ok: true, asset };
-    } catch (error) { return importFailure(error); }
+    } catch (error) { return importFailure(error, providerMediaSaveFailure(error)); }
   });
   // 懒自愈也是导入转码那扇门：跟着发起窗口和应用退出走，同一个排空等它真停。
   ipcMain.handle("nomi:assets:ensure-playable", async (event, payload) => {

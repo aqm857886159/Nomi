@@ -15,7 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NOMI_LIVE_DRAFT_UI_URI } from './mcpAppWidget'
 import { mcpServerEntry } from './mcpConfig'
 import { forwarderEntry } from './mcpHostEntries'
-import { NOMI_UNREACHABLE_MESSAGE } from './mcpHttpBridge'
+import { NOMI_LEGACY_UNSIGNED_ENTRY_MESSAGE, NOMI_UNREACHABLE_MESSAGE } from './mcpHttpBridge'
 import { ForwarderTargetRefused, forwarderFetch, liveForwarderUrl, mcpHttpUrl, writeMcpHttpEndpoint } from './mcpHttpEndpoint'
 import { createMcpProtocol } from './mcpProtocol'
 import { ensureToken, signMcpClient } from './security'
@@ -458,5 +458,22 @@ describe('真转发口进程：宿主配置里的地址被改成本机别的端�
     await host.request('initialize', HOST_INIT)
     expect(stable.seen.length).toBeGreaterThan(0)
     expect(stable.seen[0]).toMatchObject({ method: 'POST', url: '/mcp', client: 'claude-desktop' })
+  }, 30_000)
+
+  it('未签名旧条目（如 v0.19.0）或伪造签名：不挂起、不拉起、不答发现，立即返回可操作中英报错', async () => {
+    const stable = await countingServer()
+    writeEndpoint(stable.port, process.pid)
+    const badEnvs: ReadonlyArray<Record<string, string>> = [
+      { NOMI_MCP_STDIO: '1', NOMI_MCP_HTTP_PORT: String(stable.port) },
+      { NOMI_MCP_CLIENT: 'claude', NOMI_MCP_CLIENT_PROOF: 'forged-proof', NOMI_MCP_HTTP_PORT: String(stable.port) },
+    ]
+    for (const badEnv of badEnvs) {
+      const host = startForwarder(badEnv, { entryOnly: true })
+      const init = await host.request('initialize', HOST_INIT)
+      expect(init).toMatchObject({ error: { code: -32001, message: NOMI_LEGACY_UNSIGNED_ENTRY_MESSAGE, data: { code: 'mcp_connection_unauthenticated' } } })
+      const call = await host.request('tools/call', { name: 'nomi_read', arguments: { target: 'models' } })
+      expect(call).toMatchObject({ error: { code: -32001, message: NOMI_LEGACY_UNSIGNED_ENTRY_MESSAGE, data: { code: 'mcp_connection_unauthenticated' } } })
+    }
+    expect(stable.seen).toEqual([])
   }, 30_000)
 })

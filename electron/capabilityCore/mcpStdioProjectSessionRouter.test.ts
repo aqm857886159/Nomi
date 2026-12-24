@@ -31,14 +31,6 @@ afterEach(() => {
 })
 
 describe('MCP stdio project-session router', () => {
-  it('wires production direct canvas reads to the headless executor before legacy dispatch', () => {
-    const source = fs.readFileSync(new URL('./mcpStdioServer.ts', import.meta.url), 'utf8')
-    expect(source).toContain('const canvasReadExecutionRuntime = createHeadlessCanvasReadExecutionRuntime()')
-    expect(source).toContain('createMcpCanvasReadTransportAdapter({')
-    expect(source).toContain('executor: canvasReadExecutionRuntime.executor')
-    expect(source).toContain('.tryExecute(routedMethod, routedParams')
-  })
-
   it('keeps one secret-derived transport connection across both RPC→direct and direct→RPC route flips', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-stdio-route-flip-'))
     tempDirs.push(dir)

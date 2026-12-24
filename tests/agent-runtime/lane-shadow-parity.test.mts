@@ -56,8 +56,13 @@ async function runNewPath(t: TestContext): Promise<{ beats: Beat[]; promptTokens
   const texts: string[] = [];
   for (const part of projection.parts) {
     if (part.kind === 'assistant-text') { beats.push(`text:${part.text}`); texts.push(part.text); continue; }
-    if (part.kind === 'tool-call') { beats.push(`call:${part.toolName}:${JSON.stringify(part.args)}`); continue; }
-    if (part.kind === 'tool-result') { beats.push(`result:${part.toolName}:${part.isError ? 'error' : 'ok'}`); }
+    if (part.kind === 'tool') {
+      const name = part.toolCall.name ?? part.toolCall.title;
+      beats.push(`call:${name}:${JSON.stringify(part.toolCall.rawInput)}`);
+      if (part.toolCall.status === 'completed' || part.toolCall.status === 'failed') {
+        beats.push(`result:${name}:${part.toolCall.status === 'failed' ? 'error' : 'ok'}`);
+      }
+    }
   }
   // 花费在新通路上是**三态**（`LaneMetric`），不是一个可选数字：这条影子对照只关心
   // 「两边都拿不到金额」这件事对不对得上，所以只在 `known` 时才给出数字。

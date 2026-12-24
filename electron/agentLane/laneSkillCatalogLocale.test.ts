@@ -50,8 +50,8 @@ describe("laneSkillCatalog locale projection and byte budget", () => {
     expect(enIndex.promptSection).not.toContain("治 AI 视频多镜头");
     // 入仓的第三方技能：两种界面语言各读到自己的简介（单一目录、一份正文，双语走 curation 的 title / summary）
     expect(enIndex.promptSection).toContain("<name>seedance-2-prompt-guide</name>");
-    expect(enIndex.promptSection).toContain("Write Seedance 2.0 video prompts - @ references");
-    expect(enIndex.promptSection).not.toContain("教你给即梦 Seedance 2.0 写提示词");
+    expect(enIndex.promptSection).toContain("Official Volcano Engine Seedance 2.0 prompt engineering and troubleshooting guide");
+    expect(enIndex.promptSection).not.toContain("火山引擎官方 Seedance 2.0 提示词重构与排障指南");
 
     // 同一会话中途切换界面语言到中文：fingerprint 包含 locale，下一次 refresh 立即重算为中文描述
     setDesktopLocale("zh-CN");
@@ -59,8 +59,8 @@ describe("laneSkillCatalog locale projection and byte budget", () => {
     expect(zhIndex).not.toBe(enIndex);
     expect(zhIndex.promptSection).toContain("做产品/品牌宣传片");
     expect(zhIndex.promptSection).toContain("治 AI 视频多镜头");
-    expect(zhIndex.promptSection).toContain("教你给即梦 Seedance 2.0 写提示词");
-    expect(zhIndex.promptSection).not.toContain("Write Seedance 2.0 video prompts - @ references");
+    expect(zhIndex.promptSection).toContain("火山引擎官方 Seedance 2.0 提示词重构与排障指南");
+    expect(zhIndex.promptSection).not.toContain("Official Volcano Engine Seedance 2.0 prompt engineering and troubleshooting guide");
   });
 
   it("falls back to frontmatter description when a user skill has no localized curation summary", () => {

@@ -113,7 +113,14 @@ export function createCanvasTransportProvider(vendorKey: string, transport: Canv
     providerId,
     capabilities: { submitIdempotency: false, query: true, reconcile: false, cancel: false, materialize: true },
     ...(transport.networkTransport ? { networkTransport: transport.networkTransport } : {}),
-    buildRequest: (input) => structuredClone(wire(input)),
+    // 「没发过」只挂在组请求这一处：同一个 wire() 查询也走，那一侧单子可能早就发出去了。
+    buildRequest: (input) => {
+      try {
+        return structuredClone(wire(input));
+      } catch (error) {
+        throw Object.assign(error as Error, { code: "canvas_contract_missing", reason: "contract_missing" });
+      }
+    },
     submit,
     query: async (providerTaskId, context) => {
       const settled = canvasResult(context?.rawReceipt);

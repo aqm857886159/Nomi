@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { renderTimelineFrame } from '../../export/timelineWebmExport'
+import { renderTimelineFrame } from '../../export/timelineFrameCanvas'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { loadTimeline } from '../kernel/timelineSavedForm'
 import { readTimelineSurface } from './timelineFrameRead'
 
-vi.mock('../../export/timelineWebmExport', () => ({ renderTimelineFrame: vi.fn() }))
+vi.mock('../../export/timelineFrameCanvas', () => ({ renderTimelineFrame: vi.fn() }))
 const render = vi.mocked(renderTimelineFrame)
 const rendered = { width: 768, height: 432, image: { type: 'image', mimeType: 'image/jpeg', data: '/9j/2Q==' } } as const
 const read = (projectId: string, frame = 1, signal = new AbortController().signal) =>

@@ -1,6 +1,6 @@
 // 失败原文里的各类「检测器」：看原文 / 供应商结构化字段，回答「是不是 X」。判定入口在 observability/errorTaxonomy.ts 的 decideProblem；
 // 这里只检测、不决定类别，也不产生任何词条文字。
-import { isRetrievalStageCode, matchNomiErrorCode, stripNomiErrorCode } from './nomiErrorCodes'
+import { isRetrievalStageCode, matchNomiErrorCode, nomiErrorParams, stripNomiErrorCode } from './nomiErrorCodes'
 import { withoutIpcInvokeWrapper } from './contracts/ipcInvokeFailure'
 import { type FailureLocale } from './generationFailureCopy'
 import { decideProblem, type GenerationReason } from './observability/errorTaxonomy'
@@ -584,6 +584,7 @@ export function readGenerationFailureEvidence(input: {
   return {
     transport: { code: structured?.code, reason: structured?.reason, category: structured?.category },
     raw, outboundCode, providerMessage,
+    refusalParams: nomiErrorParams(raw),
     transient: input.transient,
     hasUpstream: Boolean(upstream),
     publicCode: confirmPublicError(input.code, message).code,

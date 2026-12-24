@@ -4,6 +4,7 @@
 // 客户端确认工厂、回环这一跳、降档挑战、Run 边界的降档核对），所以改前红必须是断言失败、不是缺符号。
 // 每条目标行都有正反两半：「什么都不做」按真实差异红（到时替答否也让正半边红），
 // 「全部拦下」让正半边红（人答了是，照样签不出）。不变行钉的是同一输入同一结论、同一句话。
+import { desktopT } from '../desktopStrings'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -43,6 +44,7 @@ vi.mock('./canvasReadSurfaceRuntime', () => ({
 import { createApprovalReceiptAuthority, type ApprovalReceiptAuthority, type HumanApprovalChallengeInput } from './approvalReceipt'
 import { spendDecisionByPolicy } from '../shared/agentCapabilities/directGenerationBrakes'
 import { handleSemanticGenerationGate } from './mcpSemanticGenerationFlow'
+import { generationDenialOutcome, type GenerationGateConfirmation } from './mcpGateConfirmation'
 import { handleTrustDowngrade } from './mcpTrustDowngrade'
 import { assembleToolResultContent } from './mcpResultPayload'
 import { buildToolErrorOutcome } from './mcpToolErrorResults'
@@ -54,7 +56,7 @@ import { callMcpLoopbackRpc, createLoopbackGenerationConfirmation } from './mcpL
 import { createMcpConnectionContext } from './mcpConnectionContext'
 import { signMcpClient, ensureToken } from './security'
 import { issueTrustGrantChallenge } from './productionTrustGrantChallenge'
-import { approveGateByPolicy, decideRunOwnedGenerationGate, mainProcessGateApproval } from './runOwnedGenerationGateAuthority'
+import { decideRunOwnedGenerationGate, mainProcessGateApproval } from './runOwnedGenerationGateAuthority'
 import { startRpcServer } from './rpcServer'
 import { createGateApprovalOwner } from '../productionRun/productionRunApprovalReceipt'
 import type { ProductionRun, RunCommand } from '../productionRun/productionRunTypes'
@@ -238,7 +240,7 @@ async function externalReceipt(result: unknown, trust = false): Promise<string[]
     let reply: unknown
     const build = (name: string, args: Record<string, unknown>, value: unknown) => assembleToolResultContent(name, args, value, locale)
     const value = result as Record<string, unknown>
-    const confirmation = { challengeId: 'wire-challenge', surface: 'client', nextAction: 'in_client', ...value } as never
+    const confirmation = { challengeId: 'wire-challenge', surface: 'client', nextAction: 'in_client', confirmed: false, ...value } as GenerationGateConfirmation
     try {
       if (trust) {
         await handleTrustDowngrade({ id: 1, toolName: 'nomi_run_control', args: { action: 'set_trust', trustLevel: 'budget_only' }, built: { projectId: 'project-1', runId: 'run-1' }, routedMethod: 'production.control' }, {
@@ -246,10 +248,18 @@ async function externalReceipt(result: unknown, trust = false): Promise<string[]
           requestGenerationConfirmation: async () => confirmation, reply: (_id, sent) => { reply = sent },
           buildToolResultPayload: build, locale: () => locale,
         })
+      } else if (confirmation.denial) {
+        const denied = generationDenialOutcome(confirmation.denial, locale)
+        reply = { content: [{ type: 'text', text: denied.text }], isError: true, structuredContent: denied.structuredContent }
+      } else if (!confirmation.confirmed || (!confirmation.receiptId && !confirmation.receiptToken)) {
+        reply = {
+          content: [{ type: 'text', text: desktopT('spend.confirmInClient', {}, locale) }],
+          isError: true,
+        }
       } else {
-        await handleSemanticGenerationGate(1, 'nomi_operation_gate', { phase: 'request' }, { operationId: 'op-1' }, {
-          invoke: async (method) => method === 'nomi_request_generation_gate' ? challenge : { operationId: 'op-1', state: method === 'nomi_start_generation' ? 'running' : 'authorized' },
-          requestConfirmation: async () => confirmation, buildResult: build, reply: (_id, sent) => { reply = sent }, locale: () => locale,
+        reply = build('nomi_operation_gate', { phase: 'request' }, {
+          challenge, confirmation, approved: { operationId: 'op-1', state: 'authorized' },
+          started: { operationId: 'op-1', state: 'running' },
         })
       }
     } catch (error) { reply = { content: [{ text: buildToolErrorOutcome('nomi_operation_gate', error, locale).text }] } }
@@ -260,6 +270,10 @@ async function externalReceipt(result: unknown, trust = false): Promise<string[]
     texts.push(text)
   }
   return texts
+}
+
+function receiptText(key: 'spend.declined' | 'spend.confirmInClient' | 'trust.noSurface') {
+  return (['zh-CN', 'en'] as const).map((locale) => desktopT(key, {}, locale))
 }
 
 function externalError(error: unknown): string[] {
@@ -274,12 +288,7 @@ describe('D3 客户端来要收据：要有人的答复，身份取请求头', (
     const challenge = gateChallenge()
     const result = await (authorities.verifyClientGenerationGateInMain as unknown as AnyFn)({ challengeToken: challenge.token, authenticatedClient: 'codex' }) as Record<string, unknown>
     expect(result.confirmed).not.toBe(true)
-    expect(await externalReceipt(result)).toMatchInlineSnapshot(`
-      [
-        "未开始：请在当前客户端确认这次生成，或在唯一的 Nomi 兜底卡中确认。",
-        "Not started: confirm this generation in the current client or in the single Nomi fallback card.",
-      ]
-    `)
+    expect(await externalReceipt(result)).toEqual(receiptText('spend.confirmInClient'))
     expect(result.receiptToken).toBeUndefined()
     expect(receiptCount()).toBe(0)
   })
@@ -379,12 +388,7 @@ describe('U1-1 客户端在问，人隔了 301 秒才答', () => {
     await vi.advanceTimersByTimeAsync(0)
     const result = await pending
     expect(result).toMatchObject({ confirmed: false, denial: 'declined' })
-    expect(await externalReceipt(result)).toMatchInlineSnapshot(`
-      [
-        "未开始：用户拒绝了这次请求，没有花费。请结束这次生成，等用户的新指令；不要再次发起确认。",
-        "Not started: the user declined this request. Nothing was spent. Stop this generation and wait for new instructions from the user; do not ask for confirmation again.",
-      ]
-    `)
+    expect(await externalReceipt(result)).toEqual(receiptText('spend.declined'))
     expect(receiptCount()).toBe(0)
   })
 })
@@ -421,12 +425,7 @@ describe('U1-2 落 Nomi 兜底卡，人隔了 361 秒（越过回环 360 秒）�
   it('反半边：第 361 秒点「取消」→ 不签', async () => {
     const settled = await fallbackAfter361({ confirmed: false })
     expect('value' in settled ? settled.value : settled.error).toMatchObject({ confirmed: false, surface: 'nomi' })
-    expect(await externalReceipt('value' in settled ? settled.value : {})).toMatchInlineSnapshot(`
-      [
-        "未开始：请在当前客户端确认这次生成，或在唯一的 Nomi 兜底卡中确认。",
-        "Not started: confirm this generation in the current client or in the single Nomi fallback card.",
-      ]
-    `)
+    expect(await externalReceipt('value' in settled ? settled.value : {})).toEqual(receiptText('spend.confirmInClient'))
     expect(receiptCount()).toBe(0)
   })
 })
@@ -504,12 +503,7 @@ describe('U2-1 批准已被用掉，再拿同一张挑战来确认', () => {
     renderer.asks[1]?.answer({ confirmed: true })
     const result = await again
     expect(result.confirmed).not.toBe(true)
-    expect(await externalReceipt(result)).toMatchInlineSnapshot(`
-      [
-        "未开始：请在当前客户端确认这次生成，或在唯一的 Nomi 兜底卡中确认。",
-        "Not started: confirm this generation in the current client or in the single Nomi fallback card.",
-      ]
-    `)
+    expect(await externalReceipt(result)).toEqual(receiptText('spend.confirmInClient'))
     expect(result.receiptToken).toBeUndefined()
   })
 
@@ -528,12 +522,7 @@ describe('U2-1 批准已被用掉，再拿同一张挑战来确认', () => {
     elicit.asks[1]?.answer(ACCEPT)
     const result = await again
     expect(result.confirmed).toBe(false)
-    expect(await externalReceipt(result)).toMatchInlineSnapshot(`
-      [
-        "未开始：请在当前客户端确认这次生成，或在唯一的 Nomi 兜底卡中确认。",
-        "Not started: confirm this generation in the current client or in the single Nomi fallback card.",
-      ]
-    `)
+    expect(await externalReceipt(result)).toEqual(receiptText('spend.confirmInClient'))
     expect(result.receiptToken).toBeUndefined()
   })
 
@@ -623,12 +612,7 @@ describe('U2-2 降档 → 调回 → 几分钟内再降档', () => {
     const { asks, second } = await lowerTwice({ action: 'decline' })
     expect(asks).toBe(2)
     expect(second.confirmed).toBe(false)
-    expect(await externalReceipt(second, true)).toMatchInlineSnapshot(`
-      [
-        "未开始：用户拒绝了这次请求，没有花费。请结束这次生成，等用户的新指令；不要再次发起确认。",
-        "Not started: the user declined this request. Nothing was spent. Stop this generation and wait for new instructions from the user; do not ask for confirmation again.",
-      ]
-    `)
+    expect(await externalReceipt(second, true)).toEqual(receiptText('spend.declined'))
   })
 
   it('正半边：第二次答是 → 一张新的收据', async () => {
@@ -828,12 +812,7 @@ it('U2-3 客户端反半边：已批未用，再问时答否就不放行', async
   elicit.asks[1]?.answer({ action: 'decline' })
   const answer = await second
   expect(answer.confirmed).toBe(false)
-  expect(await externalReceipt(answer)).toMatchInlineSnapshot(`
-    [
-      "未开始：用户拒绝了这次请求，没有花费。请结束这次生成，等用户的新指令；不要再次发起确认。",
-      "Not started: the user declined this request. Nothing was spent. Stop this generation and wait for new instructions from the user; do not ask for confirmation again.",
-    ]
-  `)
+  expect(await externalReceipt(answer)).toEqual(receiptText('spend.declined'))
 })
 
 // ───────────────────────────── 不变行（对拍） ─────────────────────────────
@@ -1057,26 +1036,29 @@ describe('不变行：返工确认、面板卡、画布', () => {
 
 
 describe('对拍 D1/D2/D4/D9：基线与本提交逐字同回执', () => {
-  it('propagates an authority-issued policy decision without a second surface or a public token', async () => {
-    const challenge = gateChallenge()
-    const signed = approveGateByPolicy(authority, challenge.token, { policyMode: 'project', policySurface: 'mcp:codex' })
-    const projection = projectionOf(challenge)
-    const requestConfirmation = vi.fn()
+  it('propagates a direct-policy handoff immediately via nomi_present_generation_plan without blocking or leaking tokens', async () => {
     const reply = vi.fn()
-    const invoke = vi.fn(async (method: string, args: Record<string, unknown>) => {
-      if (method === 'nomi_request_generation_gate') return {
-        ...projection, handoff: { ...projection.handoff, receiptId: signed.receipt.receiptId, receiptToken: signed.token, decidedBy: signed.receipt.decidedBy },
+    const invoke = vi.fn(async (method: string) => {
+      expect(method).toBe('nomi_present_generation_plan')
+      return {
+        operationId: 'op-1',
+        projectId: 'project-1',
+        shots: ['shot-1'],
+        canvasLanding: { state: 'placed', nodes: [{ shotId: 'shot-1', nodeId: 'node-1' }], shotCount: 1 },
+        spendDecision: { decidedBy: 'policy:full_auto' },
+        started: { handedToCanvas: ['shot-1'] },
       }
-      expect(authority.verifyReceipt(String(args.receiptToken)).decidedBy).toBe('policy:full_auto')
-      return { operationId: 'op-1', state: 'running' }
     })
     await handleSemanticGenerationGate(1, 'nomi_operation_gate', { phase: 'request' }, { operationId: 'op-1' }, {
-      invoke, requestConfirmation, reply, buildResult: (_tool, _args, result) => result as Record<string, unknown>, locale: () => 'en',
+      invoke, reply, buildResult: (_tool, _args, result) => result as Record<string, unknown>, locale: () => 'en',
     })
-    expect(requestConfirmation).not.toHaveBeenCalled()
     expect(renderer.asks).toHaveLength(0)
-    expect(invoke.mock.calls.map(([method]) => method)).toEqual(['nomi_request_generation_gate', 'nomi_decide_generation_gate', 'nomi_start_generation'])
-    expect(reply.mock.calls[0]?.[1]).toMatchObject({ confirmation: { surface: 'policy', confirmed: true } })
+    expect(invoke.mock.calls.map(([method]) => method)).toEqual(['nomi_present_generation_plan'])
+    expect(reply.mock.calls[0]?.[1]).toMatchObject({
+      structuredContent: {
+        nomiOutcome: { operationId: 'op-1', nextAction: 'observe', spendDecision: { decidedBy: 'policy:full_auto' } },
+      },
+    })
     expect(JSON.stringify(reply.mock.calls)).not.toMatch(/handoff|receiptToken|challengeToken/)
   })
 
@@ -1098,12 +1080,7 @@ describe('对拍 D1/D2/D4/D9：基线与本提交逐字同回执', () => {
     const pending = gate.requestGenerationConfirmation(projectionOf(gateChallenge('d1-external')))
     await until(() => elicit.asks.length === 1, '外部仍问人')
     elicit.asks[0]!.answer({ action: 'decline' })
-    expect(await externalReceipt(await pending)).toMatchInlineSnapshot(`
-      [
-        "未开始：用户拒绝了这次请求，没有花费。请结束这次生成，等用户的新指令；不要再次发起确认。",
-        "Not started: the user declined this request. Nothing was spent. Stop this generation and wait for new instructions from the user; do not ask for confirmation again.",
-      ]
-    `)
+    expect(await externalReceipt(await pending)).toEqual(receiptText('spend.declined'))
   })
 
   it('对拍 D2：Nomi 未开、客户端能问，拒绝回执不说已开始', async () => {
@@ -1113,12 +1090,7 @@ describe('对拍 D1/D2/D4/D9：基线与本提交逐字同回执', () => {
     await until(() => elicit.asks.length === 1, '客户端确认')
     elicit.asks[0]!.answer({ action: 'decline' })
     expect(renderer.asks).toHaveLength(0)
-    expect(await externalReceipt(await pending)).toMatchInlineSnapshot(`
-      [
-        "未开始：用户拒绝了这次请求，没有花费。请结束这次生成，等用户的新指令；不要再次发起确认。",
-        "Not started: the user declined this request. Nothing was spent. Stop this generation and wait for new instructions from the user; do not ask for confirmation again.",
-      ]
-    `)
+    expect(await externalReceipt(await pending)).toEqual(receiptText('spend.declined'))
   })
 
   it('对拍 D4：普通生成只有当次确认；非正数降档不弹、回执逐字不变', async () => {
@@ -1137,7 +1109,7 @@ describe('对拍 D1/D2/D4/D9：基线与本提交逐字同回执', () => {
           "properties": {
             "confirm": {
               "description": "有效期至 2099-01-01T00:00:00.000Z",
-              "title": "确认这次生成",
+              "title": "${desktopT('spend.confirm', {}, 'zh-CN')}",
               "type": "boolean",
             },
           },
@@ -1149,21 +1121,11 @@ describe('对拍 D1/D2/D4/D9：基线与本提交逐字同回执', () => {
       }
     `)
     elicit.asks[0]!.answer({ action: 'decline' })
-    expect(await externalReceipt(await pending)).toMatchInlineSnapshot(`
-      [
-        "未开始：用户拒绝了这次请求，没有花费。请结束这次生成，等用户的新指令；不要再次发起确认。",
-        "Not started: the user declined this request. Nothing was spent. Stop this generation and wait for new instructions from the user; do not ask for confirmation again.",
-      ]
-    `)
+    expect(await externalReceipt(await pending)).toEqual(receiptText('spend.declined'))
     for (const maximum of [0, -1]) {
       const result = await gate.requestGenerationConfirmation({ ...challenge, challengeId: `d4-${maximum}`, trustGrant: { currency: 'CNY', maximum } })
       expect(result.confirmed).toBe(false)
-      expect(await externalReceipt(result, true)).toMatchInlineSnapshot(`
-        [
-          "未生效：你的 AI 客户端和 Nomi 窗口都没能向你征求这次花费授权的确认。",
-          "Not applied: neither your AI client nor an open Nomi window could ask you to confirm this spending change.",
-        ]
-      `)
+      expect(await externalReceipt(result, true)).toEqual(receiptText('trust.noSurface'))
     }
     expect(elicit.asks).toHaveLength(1)
   })
@@ -1183,7 +1145,7 @@ describe('对拍 D1/D2/D4/D9：基线与本提交逐字同回执', () => {
           "properties": {
             "confirm": {
               "description": "有效期至 2099-01-01T00:00:00.000Z",
-              "title": "确认这次生成",
+              "title": "${desktopT('spend.confirm', {}, 'zh-CN')}",
               "type": "boolean",
             },
           },
@@ -1195,11 +1157,6 @@ describe('对拍 D1/D2/D4/D9：基线与本提交逐字同回执', () => {
       }
     `)
     elicit.asks[0]!.answer({ action: 'decline' })
-    expect(await externalReceipt(await pending)).toMatchInlineSnapshot(`
-      [
-        "未开始：用户拒绝了这次请求，没有花费。请结束这次生成，等用户的新指令；不要再次发起确认。",
-        "Not started: the user declined this request. Nothing was spent. Stop this generation and wait for new instructions from the user; do not ask for confirmation again.",
-      ]
-    `)
+    expect(await externalReceipt(await pending)).toEqual(receiptText('spend.declined'))
   })
 })

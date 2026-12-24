@@ -430,8 +430,10 @@ describe('exact receipt undo admission', () => {
     fixture.projection.parts = [
       { kind: 'host-note', noteType: LANE_RECEIPT_AUTHORITY_NOTE, data: { receiptProposalId: 'receipt-1',
         approvalId: 'approval-1', actionHash: 'a'.repeat(64), toolCallId: 'call-1' }, sequence: 0, entrySeq: 1, contentIndex: 0 },
-      { kind: 'tool-call', toolCallId: 'call-1', toolName: 'nomi_canvas_write', args: {}, running: false, sequence: 1, entrySeq: 2, contentIndex: 0 },
-      { kind: 'tool-result', toolCallId: 'call-1', toolName: 'nomi_canvas_write', text: 'Created', isError: false, sequence: 2, entrySeq: 3, contentIndex: 0 },
+      { kind: 'tool', toolCall: {
+        toolCallId: 'call-1', title: 'nomi_canvas_write', name: 'nomi_canvas_write', kind: 'other',
+        status: 'completed', rawInput: {}, content: [{ type: 'content', content: { type: 'text', text: 'Created' } }],
+      }, sequence: 1, entrySeq: 2, contentIndex: 0 },
     ]
     return mountActions()
   }

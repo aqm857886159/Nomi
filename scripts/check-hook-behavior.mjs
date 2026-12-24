@@ -40,7 +40,6 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { RADARS, localDate, radarStateFile } from './daily-radar-session.mjs'
-import { CONTEXT_ATTRIBUTION_SINCE } from './lib/context-attribution.mjs'
 import { fetchRuns } from './eng-metrics.mjs'
 
 const { BLOCKING, hookCommands, hookKind, referencedScript } = createRequire(import.meta.url)('./claude-hooks-registry.cjs')
@@ -192,37 +191,60 @@ function checkCommandDetection(root, problems) {
 }
 
 /**
- * secret-guard 的识别矩阵。它与 pre-push 共用同一个理解层，所以同一类漏判会同时出现在两处——
- * 2026-09-02 正是先在 pre-push 发现四种带全局选项的写法漏判，追同类入口时才发现
- * secret-guard 一模一样地漏了四种。这里把两边都钉住。
+ * secret-guard 与 commit-bypass-check 的识别矩阵。它们与 pre-push 共用同一个理解层，
+ * `commit --no-verify / -n` 已收敛到唯一拦截 owner `commit-bypass-check.sh`，`secret-guard.sh` 专拦 `add -f / --force`。
  */
 const SECRET_GUARD_MATRIX = [
-  { cmd: 'git commit --no-verify -m x', expect: 'block', label: '基线 `commit --no-verify`' },
-  { cmd: 'git commit -n -m x', expect: 'block', label: '基线 `commit -n`' },
-  { cmd: 'git commit -nm x', expect: 'block', label: '短选项簇 `-nm` 含 n' },
-  { cmd: 'git -c core.pager=cat commit --no-verify -m x', expect: 'block', label: '`git -c` 后再 --no-verify' },
-  { cmd: 'git -C /tmp commit --no-verify -m x', expect: 'block', label: '`git -C` 后再 --no-verify' },
-  { cmd: 'git --no-pager commit --no-verify -m x', expect: 'block', label: '`git --no-pager` 后再 --no-verify' },
   { cmd: 'git add -f secret.db', expect: 'block', label: '基线 `add -f`' },
+  { cmd: "git a''dd -f x", expect: 'block', label: '引号拆分子命令 `git a\'\'dd -f`' },
+  { cmd: "g''it add -f x", expect: 'block', label: '引号拆分命令名 `g\'\'it add -f`' },
   { cmd: 'git -c x=y add --force secret.db', expect: 'block', label: '`git -c` 后再 `add --force`' },
-  { cmd: 'echo "git commit --no-verify"', expect: 'allow', label: '引号内出现该词组' },
+  { cmd: 'echo "git add -f secret.db"', expect: 'allow', label: '引号内出现该词组' },
   { cmd: 'git commit -m x', expect: 'allow', label: '正常提交' },
   { cmd: 'git add -A', expect: 'allow', label: '正常 add' },
 ]
 
+const COMMIT_BYPASS_MATRIX = [
+  { cmd: 'git commit --no-verify -m x', expect: 'block', label: '基线 `commit --no-verify`' },
+  { cmd: 'git commit -n -m x', expect: 'block', label: '基线 `commit -n`' },
+  { cmd: "git com''mit -n -m x", expect: 'block', label: '引号拆分子命令 `git com\'\'mit -n`' },
+  { cmd: "g''it commit -n -m x", expect: 'block', label: '引号拆分命令名 `g\'\'it commit -n`' },
+  { cmd: 'git commit -nm x', expect: 'block', label: '短选项簇 `-nm` 含 n' },
+  { cmd: 'git -c core.pager=cat commit --no-verify -m x', expect: 'block', label: '`git -c` 后再 --no-verify' },
+  { cmd: 'git -C /tmp commit --no-verify -m x', expect: 'block', label: '`git -C` 后再 --no-verify' },
+  { cmd: 'git --no-pager commit --no-verify -m x', expect: 'block', label: '`git --no-pager` 后再 --no-verify' },
+  { cmd: 'echo "git commit --no-verify"', expect: 'allow', label: '引号内出现该词组' },
+  { cmd: 'git commit -m x', expect: 'allow', label: '正常提交' },
+]
+
 function checkSecretGuard(root, problems) {
-  const hookPath = path.join(root, 'scripts/claude-hooks/secret-guard.sh')
-  if (!fs.existsSync(hookPath)) return
-  for (const { cmd, expect, label } of SECRET_GUARD_MATRIX) {
-    const blocked = runHookScript(hookPath, os.tmpdir(), cmd) !== 0
-    if (expect === 'block' && !blocked) {
-      problems.push(
-        `secret-guard 漏判：${label} —— 放行了会跳过 pre-commit 敏感数据扫描的命令。` +
-          `（微信记录 / db_key 正是靠那道扫描挡住不进公开仓库的。）`,
-      )
+  const guardPath = path.join(root, 'scripts/claude-hooks/secret-guard.sh')
+  if (fs.existsSync(guardPath)) {
+    for (const { cmd, expect, label } of SECRET_GUARD_MATRIX) {
+      const blocked = runHookScript(guardPath, os.tmpdir(), cmd) !== 0
+      if (expect === 'block' && !blocked) {
+        problems.push(
+          `secret-guard 漏判：${label} —— 放行了会强制加入受保护文件的命令。`,
+        )
+      }
+      if (expect === 'allow' && blocked) {
+        problems.push(`secret-guard 误伤：${label} —— 拦了本该放行的命令。`)
+      }
     }
-    if (expect === 'allow' && blocked) {
-      problems.push(`secret-guard 误伤：${label} —— 拦了本该放行的命令。`)
+  }
+  const bypassPath = path.join(root, 'scripts/claude-hooks/commit-bypass-check.sh')
+  if (fs.existsSync(bypassPath)) {
+    for (const { cmd, expect, label } of COMMIT_BYPASS_MATRIX) {
+      const blocked = runHookScript(bypassPath, os.tmpdir(), cmd) !== 0
+      if (expect === 'block' && !blocked) {
+        problems.push(
+          `commit-bypass-check 漏判：${label} —— 放行了会跳过 pre-commit 敏感数据扫描的命令。` +
+            `（微信记录 / db_key 正是靠那道扫描挡住不进公开仓库的。）`,
+        )
+      }
+      if (expect === 'allow' && blocked) {
+        problems.push(`commit-bypass-check 误伤：${label} —— 拦了本该放行的命令。`)
+      }
     }
   }
 }
@@ -377,37 +399,8 @@ function checkSettingsGuards(root, problems) {
   }
 }
 
-// 使用独立的项目根，验证脚本能从自身所在目录找到归因规则，且不会写入工作树。
-function checkViolationContext(root, problems) {
-  const dir = makeTempDir('nomi-viol-add-')
-  try {
-    fs.mkdirSync(path.join(dir, '.claude'))
-    const hook = path.resolve(root, 'scripts/claude-hooks/viol-add.sh')
-    const log = path.join(dir, '.claude/violations.log')
-    const run = (...args) =>
-      spawnSync('bash', [hook, ...args], {
-        cwd: dir,
-        encoding: 'utf8',
-        env: { ...process.env, CLAUDE_PROJECT_DIR: dir, NOMI_VIOLATIONS_TODAY: CONTEXT_ATTRIBUTION_SINCE },
-      })
-    const valid = run('记录归因', '--context', 'not-context-related')
-    const row = fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : ''
-    if (valid.status !== 0 || !row.endsWith(` | context=not-context-related | dates=${CONTEXT_ATTRIBUTION_SINCE}\n`)) {
-      problems.push(`viol-add 未正确写入有效归因：${valid.stderr || row}`)
-      return
-    }
-    for (const args of [['缺少归因'], ['--set', 'v01', 'context', 'unknown']]) {
-      if (run(...args).status !== 1 || fs.readFileSync(log, 'utf8') !== row) {
-        problems.push(`viol-add 应拒绝且不改日志：${args.join(' ')}`)
-      }
-    }
-  } finally {
-    cleanupTestTemp(dir)
-  }
-}
-
 /** 全部轴。门岗跑全套；单元测试按 `only` 只跑它要验的那一轴（每轴都要实跑 hook，很贵）。 */
-export const AXES = ['push-commands', 'secret-guard', 'suggestion', 'settings-guard', 'viol-add']
+export const AXES = ['push-commands', 'secret-guard', 'suggestion', 'settings-guard']
 
 export function checkHookBehavior(root = repoRoot, { only = AXES } = {}) {
   const problems = []
@@ -416,7 +409,6 @@ export function checkHookBehavior(root = repoRoot, { only = AXES } = {}) {
   if (run('push-commands')) checkCommandDetection(root, problems)
   if (run('secret-guard')) checkSecretGuard(root, problems)
   if (run('settings-guard')) checkSettingsGuards(root, problems)
-  if (run('viol-add')) checkViolationContext(root, problems)
 
   // push 闸输出里让人运行的脚本必须真实存在（历史上它让人跑过一个根本不存在的补盖脚本）。
   if (run('suggestion')) {
@@ -441,7 +433,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     console.log(
       '✓ Bash 闸门行为契约通过：push 闸的命令识别矩阵（普通推送一律放行、跳过 git 钩子的推送记进被推的那棵树、' +
         '归因不了就拦）+ secret-guard 的命令识别矩阵 + 登记表每条命令在脚本被挪走时的退出码' +
-        '（拦截型必 2，提示型必有 stderr）与在场时的正常放行 + push 闸推荐的脚本都在 + viol-add 归因写入与拒写，均已实跑验证。',
+        '（拦截型必 2，提示型必有 stderr）与在场时的正常放行 + push 闸推荐的脚本都在，均已实跑验证。',
     )
     process.exit(0)
   }

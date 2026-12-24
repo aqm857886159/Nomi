@@ -6,6 +6,7 @@
 // 是用户数据的真相源，写入口不能对非主窗口内容开放。
 import { ipcMain } from "electron";
 
+import { sweepLegacyProjectCacheFiles } from "../assets/projectCacheFile";
 import { sweepAbandonedUploadStaging } from "../assets/scratchCleanup";
 import { assertTrustedSender } from "../ipcSenderGuard";
 import { projectDirById } from "./repository";
@@ -42,6 +43,8 @@ function sweepProjectUploadStagingSoon(projectId: string, resolveRoot: (projectI
     try {
       const root = projectId ? resolveRoot(projectId) : null;
       if (root) void sweepAbandonedUploadStaging(root);
+      // 旧版随机名缓存：晚几秒再清，让画面先出来。
+      if (root) setTimeout(() => void sweepLegacyProjectCacheFiles(root), 3_000).unref();
     } catch {
       // 打开项目不因收尾失败；下次打开 / 导入再收。
     }

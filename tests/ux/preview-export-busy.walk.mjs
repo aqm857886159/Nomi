@@ -6,7 +6,7 @@ import { cleanupTestTemp, makeTempDir } from '../../scripts/_test-temp.mjs'
 // 钉死五件事，每件都带阳性对照：
 //   ① 空闲态：单胶囊可点，可见文字外显「导出 MP4 · 1080p」，同时 aria-label 保持「导出 MP4」，悬停仅一层应用提示带画幅与分辨率。
 //   ② 忙态翻面：点导出后同一颗胶囊原地翻面为可点击的「导出中 N% · 取消」（不新增第 2 颗按钮，不 disabled），aria-label 说清阶段、百分比与点击取消。
-//   ③ 真实取消：忙态期间点击该胶囊触发真实取消，不重发第二次导出请求，主进程杀掉编码子进程并清理 .partial.mp4（exports 目录 0 产出），不弹红报错。
+//   ③ 真实取消：忙态期间点击该胶囊触发真实取消，不重发第二次导出请求，主进程杀掉编码子进程并清掉没做完的那部（exports 目录 0 产出），不弹红报错。
 //   ④ 恢复与重导：取消完成后立即恢复空闲「导出 MP4 · 1080p」，再次点击完整导出成功产出 1 个非空 MP4。
 //   ⑤ 进度条渲染阶段文案，且带 role=progressbar 的 aria-valuenow。
 import fs from 'node:fs'
@@ -139,11 +139,14 @@ function listExportEntries() {
 }
 
 function countFinalMp4Exports() {
-  return listExportEntries().filter((name) => name.endsWith('.mp4') && !name.endsWith('.partial.mp4')).length
+  return listExportEntries().filter((name) => name.endsWith('.mp4')).length
 }
 
-function countPartialMp4Exports() {
-  return listExportEntries().filter((name) => name.includes('.partial')).length
+/** 没做完的那部待在任务自己的 work 目录里，任务一有结局整个目录就没了。 */
+function countUnfinishedFilms() {
+  const dir = path.join(projectRoot, '.nomi', 'jobs')
+  if (!fs.existsSync(dir)) return 0
+  return fs.readdirSync(dir).filter((job) => fs.existsSync(path.join(dir, job, 'work'))).length
 }
 
 let app = null
@@ -329,8 +332,8 @@ try {
     JSON.stringify(afterCancel),
   )
   check(
-    countFinalMp4Exports() === exportsBefore && countPartialMp4Exports() === 0,
-    '③真实中止子进程并清理半截文件：取消后 exports 目录 0 新增成片、0 残留 .partial.mp4',
+    countFinalMp4Exports() === exportsBefore && countUnfinishedFilms() === 0,
+    '③真实中止子进程并清理半截文件：取消后 exports 目录 0 新增成片、任务目录里 0 个没做完的',
     `entries=${JSON.stringify(listExportEntries())} settleMs=${cancelSettledMs}`,
   )
   check(
@@ -370,8 +373,8 @@ try {
   const busySamples = samples.filter((sample) => sample.busy === 'true')
 
   check(
-    exportRequests === 2 && cancelRequests === 1 && countFinalMp4Exports() === exportsBefore + 1 && countPartialMp4Exports() === 0,
-    '④取消后二次导出完整成功：产出一个非空 MP4 且无 .partial 残留',
+    exportRequests === 2 && cancelRequests === 1 && countFinalMp4Exports() === exportsBefore + 1 && countUnfinishedFilms() === 0,
+    '④取消后二次导出完整成功：产出一个非空 MP4，没有没做完的留下',
     `exports=${JSON.stringify(listExportEntries())}`,
   )
   const mp4Name = listExportEntries().find((name) => name.endsWith('.mp4'))
@@ -380,14 +383,14 @@ try {
 
   const stages = [...new Set(busySamples.map((s) => (s.label ?? '').match(/（(.+?) ·/)?.[1]).filter(Boolean))]
   check(
-    stages.length > 0 && stages.every((stage) => ['准备素材', '录制画面', '转码封装'].includes(stage)),
-    '⑤忙态说明带真实阶段名（准备素材 / 录制画面 / 转码封装）',
+    stages.length > 0 && stages.every((stage) => ['准备素材', '转码封装'].includes(stage)),
+    '⑤忙态说明带真实阶段名（准备素材 / 转码封装）',
     JSON.stringify(stages),
   )
   const withProgress = busySamples.filter((sample) => sample.progressNow !== null)
   check(
     withProgress.length > 0 && withProgress.every((sample) => Number.isFinite(Number(sample.progressNow)))
-      && withProgress.some((sample) => /准备素材|录制画面|转码封装/.test(sample.stageText ?? '')),
+      && withProgress.some((sample) => /准备素材|转码封装/.test(sample.stageText ?? '')),
     '⑤进度条带 role=progressbar 的 aria-valuenow 与阶段文案',
     JSON.stringify(withProgress[0] ?? null),
   )

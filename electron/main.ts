@@ -659,7 +659,7 @@ if (!isUnexpectedHelperMain) {
     if (mainWindowPhase() === "creating") return; // 维护重建：旧窗刚销毁、新窗还在建
     if (process.platform !== "darwin") app.quit();
   });
-  // 退出唯一 owner：导出 abort → ffmpegRunner kill 子进程（否则变孤儿）；Agent lane 关闭时落盘会话。
+  // 退出唯一 owner：导出 abort → 结束渲染子进程（否则变孤儿）；Agent lane 关闭时落盘会话。
   installMainQuitOwner(app, {
     disposeBackgroundLifecycle,
     stopDesktopCapabilityCore,

@@ -20,7 +20,7 @@ import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import { createDocumentLaneTools } from '../../electron/agentLane/laneDocumentTools.js';
 import { projectLaneSnapshot } from '../../electron/shared/agentLane/laneProjection.js';
 import type { OpenLaneOptions } from '../../electron/agentLane/laneRuntimePort.js';
-import type { LaneProjection } from '../../electron/shared/agentLane/laneContracts.js';
+import { laneToolMetaOf, laneToolTextOf, type LaneProjection } from '../../electron/shared/agentLane/laneContracts.js';
 import { createHttpFixture, type FixturePart, type FixtureReply } from './httpFixture.mjs';
 import { createDocumentPort, LANE_SYSTEM_PROMPT } from './laneFixture.mjs';
 import type { RecordedConversation, RecordedMessage, RecordedPart } from './replayShadowSources.mjs';
@@ -127,20 +127,33 @@ export function stepsOfRecorded(messages: readonly RecordedMessage[]): Comparabl
 }
 
 export function stepsOfProjection(projection: LaneProjection): ComparableStep[] {
-  return projection.parts.map((part): ComparableStep => {
+  const events: Array<{ seq: number; sub: number; step: ComparableStep }> = [];
+  for (const part of projection.parts) {
+    const seq = part.entrySeq;
     switch (part.kind) {
-      case 'error': return { kind: 'error', text: part.text };
-      case 'user': return { kind: 'user', text: part.text };
-      case 'assistant-text': return { kind: 'assistant-text', text: part.text };
-      case 'thinking': return { kind: 'thinking', text: part.text };
-      case 'tool-call':
-        return { kind: 'tool-call', toolCallId: part.toolCallId, toolName: part.toolName, args: canonicalArgs(part.args) };
-      case 'tool-result':
-        return { kind: 'tool-result', toolCallId: part.toolCallId, toolName: part.toolName,
-          text: part.text, isError: part.isError };
-      case 'host-note': return { kind: 'host-note', noteType: part.noteType };
+      case 'error': events.push({ seq, sub: part.contentIndex, step: { kind: 'error', text: part.text } }); break;
+      case 'user': events.push({ seq, sub: part.contentIndex, step: { kind: 'user', text: part.text } }); break;
+      case 'assistant-text': events.push({ seq, sub: part.contentIndex, step: { kind: 'assistant-text', text: part.text } }); break;
+      case 'thinking': events.push({ seq, sub: part.contentIndex, step: { kind: 'thinking', text: part.text } }); break;
+      case 'tool': {
+        const name = part.toolCall.name ?? part.toolCall.title;
+        events.push({ seq, sub: part.contentIndex, step: {
+          kind: 'tool-call', toolCallId: part.toolCall.toolCallId, toolName: name, args: canonicalArgs(part.toolCall.rawInput),
+        } });
+        if (part.toolCall.status === 'completed' || part.toolCall.status === 'failed') {
+          const meta = laneToolMetaOf(part.toolCall);
+          events.push({ seq: meta?.resultEntrySeq ?? seq, sub: part.contentIndex + 1000, step: {
+            kind: 'tool-result', toolCallId: part.toolCall.toolCallId, toolName: name,
+            text: laneToolTextOf(part.toolCall), isError: part.toolCall.status === 'failed',
+          } });
+        }
+        break;
+      }
+      case 'host-note': events.push({ seq, sub: part.contentIndex, step: { kind: 'host-note', noteType: part.noteType } }); break;
     }
-  });
+  }
+  events.sort((a, b) => a.seq - b.seq || a.sub - b.sub);
+  return events.map((entry) => entry.step);
 }
 
 const USAGE = { input: 10, output: 4, cacheRead: 0, cacheWrite: 0, totalTokens: 14,

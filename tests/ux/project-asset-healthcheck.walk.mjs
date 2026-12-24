@@ -1,12 +1,14 @@
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 // 群反馈回归（症状「生成的视频过段时间打开播不了」根治的存量抢救半边）：
-// 打开项目时后台体检，把此前漏落进节点的厂商临时 URL（会过期）就地下载成本地 nomi-local 资产。
+// 打开项目时后台补存，把此前漏落进节点的厂商临时 URL（会过期）就地下载成本地 nomi-local 资产。
 //
 // 本走查用一个临时 http server 冒充厂商 CDN：种一个 result.url = http://localhost:PORT/v.mp4 的
 // 视频节点（模拟主进程 projectId 时序为空时漏落的临时直链），打开项目，验证：
-//   ① 体检把节点 result.url 从 http:// 换成了 nomi-local://（真的下载落地，走完整 IPC 链路）
+//   ① 补存把节点 result.url 从 http:// 换成了 nomi-local://（真的下载落地，走完整 IPC 链路）
 //   ② 文件真的落到项目 assets 目录
 //   ③ 落地后 <video> 真的能播（videoWidth > 0）
+//   ④ 同一条地址主进程只取一遍（2026-12-23 实测旧代码取 3 遍：体检、补存桥、时间轴胶片条各一遍）。
+//      供给方扣着主进程的请求不放，等时间轴那一段画出来再放行——谁会各下各的，这时都已经来要过了。
 // 这同时证明结构闸（生成出口）用的同一条 importRemoteUrl IPC 真能把 http 下载成本地。
 // 零额度：不调任何模型，视频用本地 ffmpeg 造。
 // 用法：pnpm run build && node tests/ux/project-asset-healthcheck.walk.mjs
@@ -49,7 +51,14 @@ const encode = spawnSync(
 if (encode.status !== 0) throw new Error(`mp4 夹具编码失败: ${encode.stderr?.toString().slice(-400)}`)
 const mp4Bytes = fs.readFileSync(mp4Path)
 
-const server = http.createServer((req, res) => {
+const mainProcessRequests = []
+let release
+const released = new Promise((resolve) => { release = resolve })
+const server = http.createServer(async (req, res) => {
+  if (!String(req.headers['user-agent'] ?? '').includes('Electron')) {
+    mainProcessRequests.push(`${req.method} ${req.url}`)
+    await released
+  }
   res.writeHead(200, { 'Content-Type': 'video/mp4', 'Content-Length': String(mp4Bytes.length) })
   res.end(mp4Bytes)
 })
@@ -62,8 +71,19 @@ const nodes = [{
   // 模拟主进程 projectId 时序为空时漏落的临时直链（会过期）
   result: { id: 'healthcheck-result', type: 'video', url: cdnUrl, createdAt: 1 },
 }]
+const timeline = {
+  version: 1, fps: 12, scale: 4, playheadFrame: 0, textClips: [], transitions: [],
+  tracks: [
+    { id: 'imageTrack', type: 'image', label: 'Image', clips: [] },
+    { id: 'videoTrack', type: 'video', label: 'Video', clips: [{
+      id: 'healthcheck-clip', type: 'video', sourceNodeId: 'healthcheck-node', label: '厂商临时URL片段', url: cdnUrl,
+      startFrame: 0, endFrame: 12, frameCount: 12, offsetStartFrame: 0, offsetEndFrame: 0,
+    }] },
+    { id: 'audioTrack', type: 'audio', label: 'Audio', clips: [] },
+  ],
+}
 const payload = {
-  workbenchDocument: null, timeline: null,
+  workbenchDocument: null, timeline,
   generationCanvas: { nodes, edges: [], selectedNodeIds: [], groups: [], canvasZoom: 1, canvasPan: { x: 0, y: 0 } },
   storyboardPlan: null, storyboardPlanCommitted: false,
 }
@@ -71,7 +91,7 @@ const project = {
   id: projectId, name: '开项目体检回归', version: 2,
   createdAt: 1, updatedAt: 1, savedAt: 1, revision: 1,
   lastKnownRootPath: projectRoot,
-  workbenchDocument: null, timeline: null, generationCanvas: payload.generationCanvas, payload,
+  workbenchDocument: null, timeline, generationCanvas: payload.generationCanvas, payload,
 }
 fs.writeFileSync(path.join(projectRoot, 'project.json'), JSON.stringify(project, null, 2))
 fs.writeFileSync(path.join(projectRoot, '.nomi', 'project.json'), JSON.stringify(project, null, 2))
@@ -103,13 +123,19 @@ try {
   const projectCard = win.locator('[data-project-card="true"]', { hasText: '开项目体检回归' }).first()
   await projectCard.waitFor({ state: 'visible', timeout: stationTimeout({ operations: 2 }) })
   await projectCard.getByRole('button', { name: /继续创作/ }).first().click()
+  // 时间轴那一段画出来、而素材还没存好：此刻主进程被要过几遍，就会下几遍。
+  await switchWorkspace(win, 'preview')
+  await win.locator('[data-clip-id="healthcheck-clip"]').first().waitFor({ state: 'visible', timeout: stationTimeout({ operations: 2 }) })
+  release()
   await switchWorkspace(win, 'generation')
   const videoNode = win.locator('.react-flow__node[data-id="healthcheck-node"]')
+  // 节点代码第一次用时才加载，先垫一张简版卡。等完整的卡画出来再移上去：指针要是先停在那儿，换卡那一下收不到「进来」。
+  await videoNode.locator('[data-node-video-poster="true"], [data-node-preview-video="true"]').first().waitFor({ state: 'attached', timeout: stationTimeout({ operations: 2 }) })
   await videoNode.hover()
 
-  // ① 体检把节点 result.url 从 http:// 换成 nomi-local://（后台异步，给它时间跑）。
+  // ① 补存把节点 result.url 从 http:// 换成 nomi-local://（后台异步，给它时间跑）。
   // 节点 <video> 的 src 即 result.url（buildVideoPlaybackUrl 对 nomi-local/http 都恒等透传），
-  // 所以直接从 DOM 读 src：初始是 http（server 活着照样能播），体检落地后重挂载成 nomi-local。
+  // 所以直接从 DOM 读 src：初始是 http（server 活着照样能播），补存落地后重挂载成 nomi-local。
   const nodeVideo = videoNode.locator('[data-node-preview-video="true"]')
   await nodeVideo.waitFor({ state: 'attached', timeout: 20000 })
   await win.waitForFunction(() => {
@@ -118,7 +144,7 @@ try {
     return src.startsWith('nomi-local://')
   }, null, { timeout: 30000 })
   const nodeUrl = await nodeVideo.evaluate((v) => v.getAttribute('src') || v.currentSrc || '')
-  assert(nodeUrl.startsWith('nomi-local://'), `体检把 http 临时 URL 落地成本地（${nodeUrl.slice(0, 60)}）`)
+  assert(nodeUrl.startsWith('nomi-local://'), `补存把 http 临时 URL 落地成本地（${nodeUrl.slice(0, 60)}）`)
 
   // ② 文件真的落到项目 assets 目录
   const generatedDir = path.join(projectRoot, 'assets', 'generated')
@@ -133,10 +159,13 @@ try {
   }, null, { timeout: 30000 })
   const w = await nodeVideo.evaluate((v) => v.videoWidth)
   assert(w > 0, `落地后节点真的播出画面（${w}px 宽）`)
+
+  assert(mainProcessRequests.length === 1, `同一条地址主进程只取一遍（实际 ${mainProcessRequests.length} 遍）`)
   await screenshotSettled(win, { path: path.join(outDir, 'healthcheck-localized.png') })
 
   console.log(`\n✅ 开项目体检走查通过（${passed} 项断言）\n   截图：${outDir}`)
 } finally {
+  release()
   await app.close().catch(() => {})
   server.close()
 }
