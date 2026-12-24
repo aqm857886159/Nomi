@@ -18,11 +18,11 @@ import { openLegacyImportLane } from './laneLegacyImportLane.mjs';
 const manifestSchema = z.object({ version: z.literal(1), parserVersion: z.literal(1),
   transactionId: z.string().uuid(), phase: z.enum(['prepared', 'verified', 'completed']),
   locale: z.custom<DesktopLocale>(value => value === 'en' || value === 'zh-CN'), binding: z.unknown(),
-  sources: z.array(z.object({ id: z.string(), hash: z.string().regex(/^[a-f0-9]{64}$/).nullable() }).strict()),
+  sources: z.array(z.object({ id: z.string(), hash: z.string().regex(/^[a-f0-9]{64}$/).nullable() }).passthrough()),
   targets: z.array(z.object({ sourceId: z.string(), key: z.string(), laneName: z.string().regex(/^legacy-[a-f0-9]{32}$/),
-    sessionId: z.string().uuid(), parts: z.number().int().nonnegative(), sourceItems: z.number().int().nonnegative() }).strict()),
+    sessionId: z.string().uuid(), parts: z.number().int().nonnegative(), sourceItems: z.number().int().nonnegative() }).passthrough()),
   counts: legacyMigrationCountsSchema,
-}).strict();
+}).passthrough();
 type Manifest = z.infer<typeof manifestSchema>;
 
 const hash = (bytes: Buffer | string) => createHash('sha256').update(bytes).digest('hex');
@@ -82,12 +82,26 @@ function settledWithoutLock(access: ReturnType<typeof createLegacyFileAccess>, f
     const manifestBytes = access.read(file)?.bytes;
     if (manifestBytes) {
       const manifest = manifestSchema.parse(JSON.parse(manifestBytes.toString()));
-      const sameSources = manifest.sources.length === specs.length && manifest.sources.every((source, index) => source.id === specs[index]!.id);
-      return manifest.phase === 'completed' && same(manifest.binding, options.binding) && sameSources ? manifest.counts : undefined;
+      return manifest.phase === 'completed' && same(manifest.binding, options.binding) ? manifest.counts : undefined;
     }
     return specs.some(spec => access.read(spec.file)) ? undefined : NO_LEGACY_COUNTS;
   } catch { return undefined; }
 }
+
+function indexManifestSources(manifestSources: Manifest['sources'], specs: readonly SourcePath[]): Map<string, Manifest['sources'][number]> {
+  const knownIds = new Set<string>(specs.map(spec => spec.id));
+  const byId = new Map<string, Manifest['sources'][number]>();
+  for (const source of manifestSources) {
+    if (byId.has(source.id)) fail();
+    if (!knownIds.has(source.id) && source.hash !== null) fail();
+    byId.set(source.id, source);
+  }
+  if (specs.some(spec => !byId.has(spec.id))) fail();
+  return byId;
+}
+
+const targetFields = ({ sourceId, key, laneName, parts, sourceItems }: Manifest['targets'][number]) =>
+  ({ sourceId, key, laneName, parts, sourceItems });
 
 async function migrate(options: LegacyMigrationOptions): Promise<LegacyMigrationCounts> {
   const access = createLegacyFileAccess([options.projectDir, options.userDataDir]);
@@ -100,15 +114,15 @@ async function migrate(options: LegacyMigrationOptions): Promise<LegacyMigration
     let manifest: Manifest | undefined;
     if (manifestBytes) {
       manifest = manifestSchema.parse(JSON.parse(manifestBytes.toString()));
-      if (!same(manifest.binding, options.binding) || manifest.sources.length !== specs.length
-        || manifest.sources.some((source, index) => source.id !== specs[index]!.id)) fail();
+      if (!same(manifest.binding, options.binding)) fail();
       if (manifest.phase === 'completed') return manifest.counts;
     }
+    const manifestById = manifest ? indexManifestSources(manifest.sources, specs) : undefined;
     const transactionId = manifest?.transactionId ?? randomUUID();
     const directory = join(nomi, 'legacy-archive', transactionId);
-    const loaded = specs.map((spec, index) => {
+    const loaded = specs.map((spec) => {
       const live = access.read(spec.file)?.bytes;
-      const expected = manifest?.sources[index]?.hash;
+      const expected = manifestById?.get(spec.id)?.hash;
       const archived = manifest ? access.read(join(directory, spec.archive))?.bytes : undefined;
       if (manifest) {
         if (live !== undefined && hash(live) !== expected) fail();
@@ -129,8 +143,12 @@ async function migrate(options: LegacyMigrationOptions): Promise<LegacyMigration
     const targets = plan.conversations.map(conversation => targetShape(conversation,
       sources.find(source => source.id === conversation.sourceKind)!.hash!));
     if (manifest) {
-      if (!same(manifest.sources, sources) || !same(manifest.counts, counts)
-        || !same(manifest.targets.map(({ sessionId: _sessionId, ...target }) => target), targets)) fail();
+      const knownManifestSources = sources.map(source => {
+        const recorded = manifestById!.get(source.id)!;
+        return { id: recorded.id, hash: recorded.hash };
+      });
+      if (!same(knownManifestSources, sources) || !same(manifest.counts, counts)
+        || !same(manifest.targets.map(targetFields), targets)) fail();
     } else {
       if (!counts.sourceFiles) return counts;
       manifest = { version: 1, parserVersion: 1, transactionId, phase: 'prepared', locale: options.locale,

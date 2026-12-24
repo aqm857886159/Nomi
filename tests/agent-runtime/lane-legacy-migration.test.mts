@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { cp, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { migrateLaneLegacy } from '../../electron/agentLane/laneLegacyMigration.mjs';
 import { openLaneHistory } from '../../electron/agentLane/laneHistory.mjs';
@@ -176,4 +176,109 @@ test('opening a project with nothing (left) to migrate is a pure read: no lock f
   const pending = await fixture(t);
   fs.writeFileSync(join(pending.projectDir, '.nomi', 'lane-legacy-migration.lock'), JSON.stringify({ pid: process.pid }));
   await assert.rejects(() => migrateLaneLegacy(pending), /legacy-migration-busy/);
+});
+
+const V0251_FIXTURE = resolve('tests/fixtures/old-user-data/projects/v0.25.1-legacy-migration');
+const v0251Binding = { projectId: 'fixture-v0251-migration', immutableProjectUuid: '12345678-1234-4234-8234-123456789abc', projectGeneration: 1 };
+const v0251OtherBinding = { projectId: 'other-project', immutableProjectUuid: '87654321-1234-4234-8234-123456789abc', projectGeneration: 1 };
+
+async function copyV0251Stage(t: TestContext, stage: 'prepared' | 'verified' | 'completed') {
+  const root = await mkdtemp(join(tmpdir(), `nomi-v0251-${stage}-`));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const projectDir = join(root, 'project');
+  const userDataDir = join(root, 'userData');
+  await cp(join(V0251_FIXTURE, stage, 'project'), projectDir, { recursive: true });
+  fs.mkdirSync(userDataDir, { recursive: true });
+  return { projectDir, userDataDir, binding: v0251Binding, labels: () => labels, locale: 'en' as const };
+}
+
+test('real v0.25.1 5-source completed manifest returns immediately without re-migrating or writing', async t => {
+  const options = await copyV0251Stage(t, 'completed');
+  const nomi = join(options.projectDir, '.nomi');
+  const lock = join(nomi, 'lane-legacy-migration.lock');
+  fs.writeFileSync(lock, JSON.stringify({ pid: process.pid }));
+  const before = fs.readdirSync(nomi, { recursive: true }).map(String).sort();
+  const counts = await migrateLaneLegacy(options);
+  assert.deepEqual(counts, { projects: 1, sourceFiles: 1, conversations: 1, sourceItems: 2, parts: 2, archivedOnlyConversations: 0 });
+  assert.deepEqual(fs.readdirSync(nomi, { recursive: true }).map(String).sort(), before);
+  const manifest = JSON.parse(fs.readFileSync(join(nomi, 'lane-legacy-migration.json'), 'utf8'));
+  const lane = await openLaneHistory({ projectDir: options.projectDir, laneName: manifest.targets[0].laneName });
+  try {
+    assert.deepEqual(lane.projection().parts.filter(part => part.kind !== 'host-note').map(part => 'text' in part ? part.text : ''),
+      ['Hello from v0.25.1', 'Saved before upgrade']);
+  } finally { await lane.close(); }
+});
+
+test('real v0.25.1 5-source prepared and verified manifests resume by source id and skip absent dropped sources', async t => {
+  for (const stage of ['prepared', 'verified'] as const) await t.test(stage, async st => {
+    const options = await copyV0251Stage(st, stage);
+    const counts = await migrateLaneLegacy(options);
+    assert.deepEqual(counts, { projects: 1, sourceFiles: 1, conversations: 1, sourceItems: 2, parts: 2, archivedOnlyConversations: 0 });
+    const nomi = join(options.projectDir, '.nomi');
+    assert.equal(fs.existsSync(join(nomi, 'agent-session.json')), false);
+    const manifest = JSON.parse(fs.readFileSync(join(nomi, 'lane-legacy-migration.json'), 'utf8'));
+    assert.equal(manifest.phase, 'completed');
+    const lane = await openLaneHistory({ projectDir: options.projectDir, laneName: manifest.targets[0].laneName });
+    try {
+      assert.deepEqual(lane.projection().parts.filter(part => part.kind !== 'host-note').map(part => 'text' in part ? part.text : ''),
+        ['Hello from v0.25.1', 'Saved before upgrade']);
+    } finally { await lane.close(); }
+  });
+});
+
+test('extra legacy fields such as archiveStamp do not break completed or half-migrated manifest parsing', async t => {
+  for (const stage of ['completed', 'prepared'] as const) await t.test(stage, async st => {
+    const options = await copyV0251Stage(st, stage);
+    const file = join(options.projectDir, '.nomi', 'lane-legacy-migration.json');
+    const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+    raw.legacyExtraField = 'from-older-release';
+    raw.sources[1].archiveStamp = '2026_09_01T00_00_00_000Z';
+    fs.writeFileSync(file, JSON.stringify(raw, null, 2));
+    const counts = await migrateLaneLegacy(options);
+    assert.equal(counts.conversations, 1);
+    assert.equal(counts.parts, 2);
+  });
+});
+
+test('legacy v0.25.1 manifests still reject swapped project identity, tampered archive bytes, and invalid source lists', async t => {
+  for (const stage of ['completed', 'prepared', 'verified'] as const) await t.test(`swapped-binding-${stage}`, async st => {
+    const options = await copyV0251Stage(st, stage);
+    await assert.rejects(() => migrateLaneLegacy({ ...options, binding: v0251OtherBinding }), /legacy-migration-evidence-mismatch/);
+  });
+  for (const stage of ['prepared', 'verified'] as const) await t.test(`tampered-archive-${stage}`, async st => {
+    const options = await copyV0251Stage(st, stage);
+    const nomi = join(options.projectDir, '.nomi');
+    const manifest = JSON.parse(fs.readFileSync(join(nomi, 'lane-legacy-migration.json'), 'utf8'));
+    const archive = join(nomi, 'legacy-archive', manifest.transactionId, 'agent-chat-v2.json');
+    const source = join(options.projectDir, '.nomi', 'agent-session.json');
+    const originalSource = fs.readFileSync(source);
+    fs.chmodSync(archive, 0o600);
+    fs.writeFileSync(archive, '{"sessions":{"history":[{"role":"user","content":"tampered"}]}}');
+    await assert.rejects(() => migrateLaneLegacy(options), /legacy-migration-evidence-mismatch/);
+    assert.deepEqual(fs.readFileSync(source), originalSource);
+  });
+  await t.test('non-null-unknown-source-rejected', async st => {
+    const options = await copyV0251Stage(st, 'prepared');
+    const file = join(options.projectDir, '.nomi', 'lane-legacy-migration.json');
+    const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+    raw.sources[0].hash = 'a'.repeat(64);
+    fs.writeFileSync(file, JSON.stringify(raw, null, 2));
+    await assert.rejects(() => migrateLaneLegacy(options), /legacy-migration-evidence-mismatch/);
+  });
+  await t.test('duplicate-source-id-rejected', async st => {
+    const options = await copyV0251Stage(st, 'prepared');
+    const file = join(options.projectDir, '.nomi', 'lane-legacy-migration.json');
+    const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+    raw.sources.push({ id: 'agent-chat-v2', hash: null });
+    fs.writeFileSync(file, JSON.stringify(raw, null, 2));
+    await assert.rejects(() => migrateLaneLegacy(options), /legacy-migration-evidence-mismatch/);
+  });
+  await t.test('missing-known-source-rejected', async st => {
+    const options = await copyV0251Stage(st, 'prepared');
+    const file = join(options.projectDir, '.nomi', 'lane-legacy-migration.json');
+    const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+    raw.sources = raw.sources.filter((s: { id: string }) => s.id !== 'agent-chat-v2');
+    fs.writeFileSync(file, JSON.stringify(raw, null, 2));
+    await assert.rejects(() => migrateLaneLegacy(options), /legacy-migration-evidence-mismatch/);
+  });
 });
