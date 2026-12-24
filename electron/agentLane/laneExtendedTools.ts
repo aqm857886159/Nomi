@@ -183,7 +183,7 @@ function generateReceipt(result: unknown): LaneToolNextAction {
   // 有镜头发不出去时，「开始生成了」这句话不能单独说。
   const stopped = (result as { unavailableShots?: readonly unknown[] } | null)?.unavailableShots?.length
   const action = stopped
-    ? { ...receipt, userSees: `${stopped} of these shots did NOT start because their model is unavailable: unavailableShots in the result names each one, why, and what it can switch to. Tell the user. ${receipt.userSees}` }
+    ? { ...receipt, userSees: `${stopped} of these shots cannot be sent until their model is changed: unavailableShots in the result names each one, why, and what it can switch to. Tell the user. ${receipt.userSees}` }
     : receipt
   // 聊天里那一次生成下面挂哪几镜，渲染层只认这一次出价的身份（laneViewModel → GenerationReceiptPointers），只在这一处带：
   // 这一次出价有了「哪几镜交出去」的结论（逐镜结局，或已开跑）就带上。整份收回 / 不用生成的几支不带——同一份草稿下一次出价还是这个 id，

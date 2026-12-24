@@ -133,9 +133,9 @@ export function dispatchedAttempt(node: GenerationCanvasNode): GenerationNodeRun
 
 /**
  * 停下的原因：谁、怎么了。只在这里判；节点卡、分镜行和给 Agent 的回包读的都是这一句。
- * 名字只用创作者看得到的显示名；删掉的那家没有存下名字，就只说「原来的服务商」。
+ * 名字只用创作者看得到的显示名；那家删掉了就用节点上存下的模型名，没存过才只说「原来的服务商」。
  */
-function stoppedByModel(context: 'removedProvider' | undefined, subject = ''): Error {
+function stoppedByModel(context: 'removed' | 'removedProvider' | undefined, subject = ''): Error {
   const sentence = i18n.t('generationCommon.observability.error.modelDisabled.reason', { subject, context })
   return new Error(tagNomiError('model-disabled', sentence, { subject, ...(context && { context }) }))
 }
@@ -203,7 +203,10 @@ export async function resolveExecutableNodeFromCatalog(
     }
   }
   if (vendor) {
-    if (!pinnedVendor) throw stoppedByModel('removedProvider')
+    if (!pinnedVendor) {
+      const saved = storedModelName([node], vendor, modelKey)
+      throw stoppedByModel(saved ? 'removed' : 'removedProvider', saved)
+    }
     if (!pinnedVendor.enabled) throw stoppedByModel(undefined, pinnedVendor.name)
     // 这家要钥匙却没有：点重试也在这里停住，得照实说「没填密钥」，和主进程那道门同一个码。
     if (pinnedVendor.authType !== 'none' && !pinnedVendor.hasApiKey) {

@@ -445,7 +445,7 @@ describe('generate：等用户住在预检期，结局以成功形状交给 exec
     await approving
     const outcome = await f.execute(generateCall) as { details?: { unavailableShots?: unknown }; text?: string; nextAction?: { userSees: string } }
     expect(outcome.details?.unavailableShots).toEqual(unavailableShots)
-    expect(outcome.nextAction?.userSees).toMatch(/^1 of these shots did NOT start/)
+    expect(outcome.nextAction?.userSees).toMatch(/^1 of these shots cannot be sent/)
   })
 
   it('卡在回合借到等待之前就关了（用户手快）：结论在账本里，回合照样拿到逐镜结局，不会挂住', async () => {

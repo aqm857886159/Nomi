@@ -31,9 +31,10 @@ describe('unavailable catalog model feedback', () => {
     ['家停用了', [{ ...relay, enabled: false }], [film], 'modelDisabled', 'Alpha Relay', undefined],
     ['没连上', [{ ...relay, hasApiKey: false }], [film], 'apiKeyMissing', 'Alpha Relay', undefined],
     ['型号停用了', [relay], [{ ...film, enabled: false }], 'modelDisabled', '动影', undefined],
-    ['家删掉了', [], [film], 'modelDisabled', '', 'removedProvider'],
-  ])('停下的卡片说清是谁怎么了：%s', async (_, vendors, models, key, subject, context) => {
-    const node: GenerationCanvasNode = { id: 'test', title: 'Test', position: { x: 0, y: 0 }, kind: 'video', meta: { modelVendor: 'relay', modelKey: 'film' } }
+    ['家删掉了，节点没存过名字', [], [film], 'modelDisabled', '', 'removedProvider'],
+    ['家删掉了，节点存过名字', [], [film], 'modelDisabled', '动影', 'removed', '动影'],
+  ])('停下的卡片说清是谁怎么了：%s', async (_, vendors, models, key, subject, context, saved?) => {
+    const node: GenerationCanvasNode = { id: 'test', title: 'Test', position: { x: 0, y: 0 }, kind: 'video', meta: { modelVendor: 'relay', modelKey: 'film', ...(saved && { modelLabel: saved }) } }
     const card = async (locale: string) => {
       await i18n.changeLanguage(locale)
       const error = await resolveExecutableNodeFromCatalog(node, { listCatalogVendors: async () => vendors as never, listCatalogModels: async () => models as never }).catch(e => e)
