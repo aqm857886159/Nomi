@@ -8,7 +8,7 @@
   "ironLaws": [],
   "useCases": [],
   "fullWalkJourneys": [],
-  "status": "reviewed",
+  "status": "fixed",
   "manualReview": "reviewed",
   "rootCauseContract": "docs/fixes/2026-12-24-network-not-ready.root-cause.json",
   "classCheck": {
@@ -24,5 +24,6 @@
   ],
   "context": {
     "kind": "not-context-related"
-  }
+  },
+  "fixedInPr": 2302
 }
