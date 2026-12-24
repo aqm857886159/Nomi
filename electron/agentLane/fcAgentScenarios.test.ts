@@ -369,7 +369,7 @@ describe('F-C · 场景 6、7、8 流内报错与通用协议级错误码收口�
     [500, 'Not enough credits', 'openai-responses'],
     [500, enGenerationCommon.observability.error.balance.reason, 'anthropic'],
     [200, 'Internal Server Error: insufficient credits', 'openai-compatible'],
-    [200, '配额已耗尽', 'openai-compatible'],
+    [200, '积分已耗尽', 'openai-compatible'],
   ] as const)('HTTP %i 无码余额错误只发一次，面板和生成侧同归余额不足 · %s · %s', async (status, reason, protocol) => {
     const server = await startRawServer((_req, _body, res) => {
       if (status === 200) {
