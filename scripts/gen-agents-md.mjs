@@ -23,7 +23,7 @@ export const CLAUDE_MAX_UTF8_BYTES = JSON.parse(fs.readFileSync(path.join(repoRo
 // 封闭替换集：Codex 侧与 Claude 侧**仅有的**合法差异。
 // 加第三条前先问「这真是两侧的固有差异，还是我在拿它掩盖一次漂移」。
 const SUBSTITUTIONS = [
-  { from: /\.claude\//g, to: '.Codex/', why: 'Codex 侧的 hook / skills 住在 .Codex/，不是 .claude/' },
+  { from: /\.claude\/(?=(?:hooks|skills)\/)/g, to: '.Codex/', why: 'Codex 侧的 hook / skills 住在 .Codex/，不是 .claude/（共享日志如 .claude/violations.log 保持不变）' },
   // 只改**自引用**（文档提到自己名字的那处），不搞 CLAUDE.md→AGENTS.md 全局替换：
   // 全局替换会把「本文件由 CLAUDE.md 生成」这种**指向上游**的引用也改掉，镜像里就变成自己生成自己。
   { from: /也写进 CLAUDE\.md/g, to: '也写进 AGENTS.md', why: 'D6 的自引用：文档说「也写进<自己>」' },

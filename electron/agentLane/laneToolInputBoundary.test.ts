@@ -16,7 +16,7 @@ import { createHttpFixture, type FixtureReply } from '../../tests/agent-runtime/
 import { createModuleRegistry } from '../capabilityCore/moduleRegistry'
 import { DEFAULT_PROJECT_AGENT_APPROVAL_POLICY } from '../shared/agentCapabilities/capabilityApprovalPolicy'
 import { resetSpendFixture, spendWorld } from '../capabilityCore/agentPanelSpendConfirmTestUtils'
-import type { LaneHandle, LanePart } from '../shared/agentLane/laneContracts'
+import { laneToolMetaOf, laneToolTextOf, type LaneHandle } from '../shared/agentLane/laneContracts'
 import { LaneDomainFailure } from '../shared/agentLane/laneToolContract'
 import type { GenerationProblemCode } from '../shared/generationProblem'
 import { buildVideoModelCandidates } from '../shared/videoCapabilities'
@@ -60,9 +60,9 @@ const shot = (extra: Shot = {}, drop: readonly string[] = []): Shot => {
 }
 const params = (parameters: Shot): Shot => shot({ parameters })
 
-type ToolResult = Extract<LanePart, { kind: 'tool-result' }>
+type ToolResult = { readonly toolCallId: string; readonly toolName: string; readonly text: string; readonly isError: boolean; readonly failure?: Envelope }
 type Envelope = { code: string; issues?: Array<Record<string, unknown>>; allowed?: string[]; problem?: { code: string; field?: string } }
-const failureOf = (result: ToolResult): Envelope | undefined => (result as ToolResult & { failure?: Envelope }).failure
+const failureOf = (result: ToolResult): Envelope | undefined => result.failure
 
 /** 脚本里的一项：一个 draft_shots 调用的入参；或一次回复里的几个调用（`batch`）；或别的工具名（`named`）。 */
 class Batch { constructor(readonly calls: ReadonlyArray<readonly [string, unknown]>) {} }
@@ -130,7 +130,17 @@ async function runLane(turns: ReadonlyArray<readonly unknown[]>, options: {
     queuedAfterTurn.push(opened.projection().queues.map((queued) => queued.text))
   }
   const projection = opened.projection()
-  const results = projection.parts.filter((part): part is ToolResult => part.kind === 'tool-result')
+  const results: ToolResult[] = projection.parts.flatMap((part) => {
+    if (part.kind !== 'tool' || (part.toolCall.status !== 'completed' && part.toolCall.status !== 'failed')) return []
+    const failure = laneToolMetaOf(part.toolCall)?.failure as Envelope | undefined
+    return [{
+      toolCallId: part.toolCall.toolCallId,
+      toolName: part.toolCall.name ?? part.toolCall.title,
+      text: laneToolTextOf(part.toolCall),
+      isError: part.toolCall.status === 'failed',
+      ...(failure ? { failure } : {}),
+    }]
+  })
   return { results, events, drafted: results.filter((result) => !result.isError).length, requests: http.requests.length,
     perTurn, queuedAfterTurn, executed, projection, bodies: http.requests.map((request) => JSON.stringify(request.body)) }
 }
@@ -152,7 +162,7 @@ const SAMPLES: ReadonlyArray<readonly [string, unknown, Expect]> = [
   // 2026-10-05 起 `parameters.aspectRatio` 一律拒（比例只有一个家：镜头上的 aspectRatio）。这一拒在工具自己的准备步骤里，
   // 以前是一条没有码、熔断看不见的立即结果；现在走同一个出口。
   ['param-ratio-camel', { shots: [params({ duration: 4, aspectRatio: '16:9' })] },
-    { says: /set aspectRatio on the shot .*leave it out of parameters/, code: 'wrong_verb' }],
+    { says: /set aspectRatio on the shot .*leave it out of parameters/, code: 'tool_arguments_invalid', path: 'shots.0.parameters.aspectRatio' }],
   ['duration-out-of-range-0', { shots: [params({ duration: 0 })] }, { says: /- durationSec: expected number\./, code: 'generation_input_invalid', reason: 'parameter_not_allowed', path: 'durationSec' }],
   ['duration-string', { shots: [params({ duration: '4s' })] }, { says: /- durationSec: expected number\./, code: 'generation_input_invalid', reason: 'parameter_not_allowed', path: 'durationSec' }],
   ['duration-top-level', { shots: [shot({ duration: 4 })] },
@@ -309,7 +319,7 @@ describe('同一个工具连败熔断：同参 2 次即停、渐进换字段纠�
   it('工具自己准备步骤里的同参拒收同一条', async () => {
     const ratioInParameters = { shots: [params({ duration: 4, aspectRatio: '16:9' })] }
     const { results, requests } = await runLane([Array(4).fill(ratioInParameters)])
-    expect(codes(results)).toEqual(['wrong_verb', 'wrong_verb', 'tool_retry_stopped'])
+    expect(codes(results)).toEqual(['tool_arguments_invalid', 'tool_arguments_invalid', 'tool_retry_stopped'])
     expect(results[1]!.text).toMatch(STOP_IDENTICAL)
     expect(requests).toBe(3)
   }, 60_000)
@@ -362,7 +372,7 @@ describe('同一个工具连败熔断：同参 2 次即停、渐进换字段纠�
     const twoLeft = { shots: [shot({ duration: 4, parameters: { duration: 4, resolution: '4k', generate_audio: false } })] }
     const oneLeft = { shots: [params({ duration: 4, resolution: '4k', generate_audio: false })] }
     const { results, drafted, requests } = await runLane([[allThree, twoLeft, oneLeft, VALID]])
-    expect(codes(results)).toEqual(['wrong_verb', 'tool_arguments_invalid', 'generation_input_invalid', 'ok'])
+    expect(codes(results)).toEqual(['tool_arguments_invalid', 'tool_arguments_invalid', 'generation_input_invalid', 'ok'])
     expect(drafted).toBe(1)
     expect(requests).toBe(5)
     expect(results[0]!.text).not.toMatch(/durationSec|480p, 720p/)
@@ -395,10 +405,10 @@ describe('停点之后：这一轮真的结束了', () => {
     expect(drafted, '停点之前起草成功的那一条还在').toBe(1)
     expect(projection.running).toBe(false)
     expect(projection.pending, '没有一张卡悬着等人').toBeUndefined()
-    const calls = projection.parts.filter((part) => part.kind === 'tool-call')
-    expect(calls.filter((part) => part.kind === 'tool-call' && part.running)).toEqual([])
+    const calls = projection.parts.filter((part) => part.kind === 'tool')
+    expect(calls.filter((part) => part.kind === 'tool' && part.toolCall.status === 'in_progress')).toEqual([])
     expect(results.map((result) => result.toolCallId), '每一个调用都有结果，没有一条悬着').toEqual(
-      calls.map((part) => (part.kind === 'tool-call' ? part.toolCallId : '')))
+      calls.map((part) => (part.kind === 'tool' ? part.toolCall.toolCallId : '')))
   }, 60_000)
 
   it('停点那一刻用户排着的话不丢：这一轮收掉时还回队里（看得见、能撤回），下一句话连同它一起发给模型', async () => {

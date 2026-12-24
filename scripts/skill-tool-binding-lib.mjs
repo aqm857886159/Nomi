@@ -1,3 +1,6 @@
+import yaml from 'js-yaml'
+import { extractFrontmatter } from './skills-format-lib.mjs'
+
 // 技能↔工具绑定门岗的判据本体（R17：判据住在 lib 里，才喂得进假仓库验「它会不会红」）。
 //
 // ── 守的不变量 ──
@@ -26,8 +29,7 @@
 // 而 `draft_shots` 正是 `generation.plan` / `reversible_write`——**:203 字面上禁止了 :204**，
 // 模型服从了过期那条。
 //
-// 所以本门岗管的**不是工具名**（那归 `check:mcp-tool-references`，它已经在扫悬空名），
-// 而是**性质**：读还是写、要不要先问用户、花不花钱、可不可逆。这四类事实每一条都住在
+// 本文件判**性质**（正文动词与时间轴操作见 skill-tool-references.ts）：读还是写、要不要先问用户、花不花钱、可不可逆。这四类事实每一条都住在
 // `CapabilityContract` 上（`effect` / `effectClass` / `requiresPlanReview`），并且已经由
 // `verbConsequence(effect, nextAction)`（`verbDeclaration.ts:140`，全仓只此一份）派生成
 // 模型读到的后果句。技能正文里再写一遍，就是第二份**不会随注册表更新**的副本。
@@ -101,12 +103,12 @@ export function findEffectRestatements(source, declaredTools, effectByAlias) {
   return out
 }
 
-/** frontmatter 的 `metadata.nomi.tools` 列表（纯文本读取，与门岗其余部分同源）。 */
+/** 两种 YAML 列表写法都收，阶段里另行声明的工具也要对账。 */
 export function declaredToolsOf(source) {
-  // 列表项必须是「缩进 + `- ` + 名字」。不能写成 `\s*-\s*\S+`：那会把 frontmatter 的
-  // 收尾 `---` 当成一个名叫 `--` 的工具吃进来（`tools:` 恰好是最后一个块时就会发生）。
-  const block = /^[ \t]*tools:[ \t]*\n((?:[ \t]+- [^\s-][^\n]*\n)+)/m.exec(source)
-  return block ? [...block[1].matchAll(/^[ \t]+- ([^\s]+)/gm)].map((match) => match[1]) : []
+  const frontmatter = extractFrontmatter(source)
+  if (!frontmatter) return []
+  const nomi = yaml.load(frontmatter)?.metadata?.nomi
+  return [...new Set([...(nomi?.tools ?? []), ...(nomi?.stages ?? []).flatMap(stage => stage.tools ?? [])])]
 }
 
 // ── 第五类注册表事实：字段该填什么值 ─────────────────────────────────────────

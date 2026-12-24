@@ -6,6 +6,11 @@ import { DeliveryError, gitOutput, gitStatus } from './deliveryGit.mjs'
 import { classifyValidationPolicy, CORE_SMOKE_ADVISORY_CHECK_NAMES, CORE_SMOKE_BLOCKING_CHECK_NAMES, CORE_SMOKE_CHECK_NAMES } from '../validation-policy.mjs'
 
 export const REQUIRED_MERGED_CHECKS = Object.freeze(['Quality Gate', 'Mac Package'])
+const HOOK_ENTRY_LEGACY_CHECK = 'Contracts (hook entrypoints)'
+const HOOK_ENTRY_SHARD_COUNT = 3
+const HOOK_ENTRY_SHARD_CHECKS = Object.freeze(
+  Array.from({ length: HOOK_ENTRY_SHARD_COUNT }, (_, i) => `${HOOK_ENTRY_LEGACY_CHECK} (${i + 1})`),
+)
 
 function checkValue(check, snakeName, camelName) {
   return check?.[snakeName] ?? check?.[camelName] ?? null
@@ -61,6 +66,11 @@ export function evaluateRequiredChecks(checkRuns, requiredNames = REQUIRED_MERGE
 const shaPattern = /^[a-f0-9]{40}$/
 const treeOf = (cwd, sha) => gitOutput(cwd, ['rev-parse', `${sha}^{tree}`])
 const parentOf = (cwd, sha) => gitOutput(cwd, ['rev-list', '--parents', '-n', '1', sha]).split(' ')[1]
+const commitSubject = (cwd, sha) => gitOutput(cwd, ['log', '-1', '--format=%s', sha])
+function parsePrNumber(subject) {
+  const match = String(subject ?? '').match(/Merge pull request #(\d+)\b|\(#(\d+)\)\s*$/)
+  return match ? Number(match[1] ?? match[2]) : null
+}
 
 // Inclusive endpoints. --is-ancestor alone also admits a merged topic branch's second parent.
 export function firstParentRange(cwd, start, end) {
@@ -81,16 +91,18 @@ function policyFor(cwd, base, head) {
 // Use the expanded matrix names emitted by Actions, including the one focused Unit shard.
 function requiredBy(policies) {
   const any = (key) => policies.some((policy) => policy[key])
-  const names = [...REQUIRED_MERGED_CHECKS, 'Validation Scope', 'Contracts', 'Contracts (hook entrypoints)']
+  const names = [...REQUIRED_MERGED_CHECKS, 'Validation Scope', 'Contracts']
   const shards = (job, count) => {
     for (let i = 1; i <= count; i++) names.push(`${job} (${i})`)
   }
+  shards(HOOK_ENTRY_LEGACY_CHECK, HOOK_ENTRY_SHARD_COUNT)
   shards('Unit', policies.some((p) => p.unit === 'full') ? 3 : 1)
   if (any('coreSmoke')) names.push(...CORE_SMOKE_BLOCKING_CHECK_NAMES)
   if (any('desktop') || any('journeys') || policies.some((p) => p.canvas === 'critical')) shards('E2E Walkthroughs (Linux)', 3)
   if (policies.some((p) => p.canvas === 'full')) shards('Canvas Acceptance (Linux)', 2)
   if (any('performance')) shards('Canvas Performance (Linux)', 2)
-  if (any('visual')) names.push('Design Lab (macOS) visual')
+  // 短末行的片数随那个提交的格数变，这里只点必有的第 1 片；任何一片没过，Quality Gate 就不是 success。
+  if (any('visual')) names.push('Design Lab (macOS) visual', 'Design Lab (Linux) orphan (1)')
   return {
     names,
     successOnly: names.filter((name) => name !== 'Mac Package' || any('package')),
@@ -110,10 +122,35 @@ export function mergedCheckRequirement({ cwd, commitSha, coveredShas = [commitSh
 
 function cancellation(checks) {
   const gate = latestCheck(checks, 'Quality Gate')
-  if (gate?.status !== 'completed' || gate.conclusion !== 'cancelled') return null
-  if (checks.some((c) => !CORE_SMOKE_ADVISORY_CHECK_NAMES.includes(c.name) &&
-    c.status === 'completed' && !['success', 'skipped', 'cancelled'].includes(c.conclusion))) return null
-  return receiptCheck(gate)
+  if (gate?.status !== 'completed') return null
+  if (gate.conclusion === 'cancelled') {
+    if (checks.some((c) => !CORE_SMOKE_ADVISORY_CHECK_NAMES.includes(c.name) &&
+      c.status === 'completed' && !['success', 'skipped', 'cancelled'].includes(c.conclusion))) return null
+    return { check: receiptCheck(gate) }
+  }
+  if (gate.conclusion !== 'failure') return null
+  const nonAgg = checks.filter((c) => c.name !== 'Quality Gate')
+  if (nonAgg.some((c) => c.status !== 'completed' || !['success', 'skipped', 'cancelled'].includes(c.conclusion))) {
+    return null
+  }
+  const cancelledChecks = nonAgg.filter((c) => c.conclusion === 'cancelled').map(receiptCheck)
+  if (cancelledChecks.length === 0) return null
+  return { check: receiptCheck(gate), cancelledChecks }
+}
+
+function intermediateFailure(checks) {
+  if (cancellation(checks)) return null
+  const gate = latestCheck(checks, 'Quality Gate')
+  if (gate?.status !== 'completed') return null
+  const failedChecks = checks
+    .filter((c) => c.name !== 'Quality Gate' &&
+      !CORE_SMOKE_ADVISORY_CHECK_NAMES.includes(c.name) &&
+      c.status === 'completed' &&
+      !['success', 'skipped', 'cancelled'].includes(c.conclusion))
+    .map(receiptCheck)
+  const gateFailed = !['success', 'skipped', 'cancelled'].includes(gate.conclusion)
+  if (!gateFailed && failedChecks.length === 0) return null
+  return { check: receiptCheck(gate), failedChecks }
 }
 
 function smokeEvidence(requirement, evaluation) {
@@ -150,16 +187,58 @@ function invalid(reason) {
 }
 
 function validateBatch(cwd, state, receipt) {
-  const { lastGreenMainSha: base, verifiedOnSha: end, cancelled, baseChecks } = receipt
+  const { lastGreenMainSha: base, verifiedOnSha: end, cancelled, intermediateFailures, baseChecks } = receipt
+  const failures = intermediateFailures ?? []
+  if (!Array.isArray(cancelled) || (intermediateFailures !== undefined && !Array.isArray(intermediateFailures))) invalid('batch entries')
+  if (intermediateFailures !== undefined && intermediateFailures.length === 0) invalid('empty intermediateFailures')
   const coveredShas = firstParentRange(cwd, base, end).slice(1)
+  const intermediates = coveredShas.slice(0, -1)
   if (state.base !== 'main' || !coveredShas.includes(state.expectedSha) || end === state.expectedSha ||
-      !Array.isArray(cancelled) || cancelled.length !== coveredShas.length - 1) invalid('batch range')
+      cancelled.length + failures.length !== intermediates.length) invalid('batch range')
   const anchor = evaluateRequiredChecks(baseChecks)
   if (anchor.state !== 'passed' || !isDeepStrictEqual(baseChecks, anchor.checks)) invalid('green baseline')
-  for (const [i, entry] of cancelled.entries()) {
-    if (entry.sha !== coveredShas[i] || !isDeepStrictEqual(cancellation([entry.check]), entry.check)) invalid('missing cancellation')
+  const greenAtSubject = commitSubject(cwd, end)
+  const greenAtPr = parsePrNumber(greenAtSubject)
+  const expectedCancelled = []
+  const expectedFailures = []
+  let cancelIdx = 0
+  let failIdx = 0
+  for (const sha of intermediates) {
+    if (cancelled[cancelIdx]?.sha === sha) {
+      const entry = cancelled[cancelIdx++]
+      if (entry.cancelledChecks !== undefined) {
+        if (!Array.isArray(entry.cancelledChecks) || entry.cancelledChecks.length === 0) invalid('missing cancellation')
+        const verified = cancellation([entry.check, ...entry.cancelledChecks])
+        if (!verified?.cancelledChecks || !isDeepStrictEqual(verified, { check: entry.check, cancelledChecks: entry.cancelledChecks })) {
+          invalid('missing cancellation')
+        }
+        expectedCancelled.push({ sha, ...verified })
+      } else {
+        const verified = cancellation([entry.check])
+        if (!verified || verified.cancelledChecks || !isDeepStrictEqual(verified.check, entry.check)) invalid('missing cancellation')
+        expectedCancelled.push({ sha, check: verified.check })
+      }
+    } else if (failures[failIdx]?.sha === sha) {
+      const entry = failures[failIdx++]
+      if (!Array.isArray(entry.failedChecks)) invalid('missing failure checks')
+      const verified = intermediateFailure([entry.check, ...entry.failedChecks])
+      if (!verified || !isDeepStrictEqual(verified, { check: entry.check, failedChecks: entry.failedChecks }) ||
+          entry.greenAtSha !== end || entry.greenAtSubject !== greenAtSubject || entry.greenAtPr !== greenAtPr) {
+        invalid('invalid intermediate failure')
+      }
+      expectedFailures.push({ sha, ...verified, greenAtSha: end, greenAtSubject, greenAtPr })
+    } else {
+      invalid('missing intermediate evidence')
+    }
   }
-  return { ...bisectRange(base, end), coveredShas, baseChecks, cancelled }
+  if (cancelIdx !== cancelled.length || failIdx !== failures.length) invalid('batch range')
+  return {
+    ...bisectRange(base, end),
+    coveredShas,
+    baseChecks,
+    cancelled: expectedCancelled,
+    ...(expectedFailures.length > 0 ? { intermediateFailures: expectedFailures } : {}),
+  }
 }
 
 // Rebuild the canonical receipt from Git and the recorded checks. The checksum detects
@@ -190,6 +269,17 @@ export function validateReceipt(receipt, { cwd, state, repository }) {
       const smoke = bothBlocking ? CORE_SMOKE_CHECK_NAMES : CORE_SMOKE_BLOCKING_CHECK_NAMES
       requirement.names = [...REQUIRED_MERGED_CHECKS, ...(!preSmoke && requirement.coreSmoke.required ? smoke : [])]
       requirement.successOnly = ['Quality Gate', ...smoke]
+    } else if (Array.isArray(receipt.requiredChecks) &&
+      receipt.requiredChecks.includes(HOOK_ENTRY_LEGACY_CHECK) &&
+      HOOK_ENTRY_SHARD_CHECKS.every((name) => !receipt.requiredChecks.includes(name))) {
+      // Historical schema v4 receipts written before R4b recorded the unsharded job name.
+      const swap = (list) => list.flatMap((name) => (
+        name === HOOK_ENTRY_SHARD_CHECKS[0]
+          ? [HOOK_ENTRY_LEGACY_CHECK]
+          : HOOK_ENTRY_SHARD_CHECKS.includes(name) ? [] : [name]
+      ))
+      requirement.names = swap(requirement.names)
+      requirement.successOnly = swap(requirement.successOnly)
     }
     const advisory = receipt.coreSmoke?.advisory?.filter((check) => check.conclusion !== 'missing') ?? []
     const evaluation = evaluateRequiredChecks([...receipt.checks, ...advisory], requirement.names, requirement)
@@ -210,8 +300,8 @@ export function validateReceipt(receipt, { cwd, state, repository }) {
   }
 }
 
-// Walk only past proven cancellations. One shared deadline bounds the whole batch, including
-// following a tip that was superseded while this command was waiting for its own run.
+// Walk past proven cancellations, and past intermediate failures only when a later main run covers
+// the entire range with 100% green on all required checks. One shared deadline bounds the whole batch.
 export async function collectEvidence({
   cwd, state, repository, ciTimeoutMs, pollIntervalMs, now, checksAt, refresh,
   sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
@@ -244,12 +334,14 @@ export async function collectEvidence({
     observed.delete(sha)
   }
   let sha = expectedSha
+  let firstFailure = null
   while (true) {
     const checks = await lookup(sha)
     if (state.base === 'main' && cancellation(checks)) {
       if (sha === state.remoteCommit) {
         state = await refresh()
         if (sha === state.remoteCommit) {
+          if (firstFailure) await fail(firstFailure.sha, firstFailure.evaluation)
           await wait(sha, { cancelled: sha })
           continue
         }
@@ -259,7 +351,14 @@ export async function collectEvidence({
     }
 
     const gate = evaluateRequiredChecks(checks)
-    if (gate.state === 'failed') await fail(sha, gate)
+    if (gate.state === 'failed') {
+      firstFailure ??= { sha, evaluation: gate }
+      if (state.base === 'main' && sha !== state.remoteCommit && intermediateFailure(checks)) {
+        sha = firstParentRange(cwd, sha, state.remoteCommit)[1]
+        continue
+      }
+      await fail(firstFailure.sha, firstFailure.evaluation)
+    }
     if (!checks.length) {
       await wait(sha, gate)
       continue
@@ -269,16 +368,42 @@ export async function collectEvidence({
       const base = await findBase()
       if (!base) throw new DeliveryError('unknown_batch_base', 'Cannot prove batch coverage without a green first parent', bisectRange(null, sha))
       const coveredShas = firstParentRange(cwd, base, sha).slice(1)
-      const cancelled = coveredShas.slice(0, -1).map((commit) => {
-        const check = cancellation(observed.get(commit) ?? [])
-        if (!check) throw new DeliveryError('incomplete_batch', `Missing cancelled main run at ${commit}`)
-        return { sha: commit, check }
-      })
-      batch = { ...bisectRange(base, sha), coveredShas, baseChecks: evaluateRequiredChecks(observed.get(base)).checks, cancelled }
+      const cancelled = []
+      const intermediateFailures = []
+      const greenAtSubject = commitSubject(cwd, sha)
+      const greenAtPr = parsePrNumber(greenAtSubject)
+      for (const commit of coveredShas.slice(0, -1)) {
+        const commitChecks = observed.get(commit) ?? []
+        const cancelEntry = cancellation(commitChecks)
+        if (cancelEntry) {
+          cancelled.push({ sha: commit, ...cancelEntry })
+          continue
+        }
+        const failEntry = intermediateFailure(commitChecks)
+        if (failEntry) {
+          intermediateFailures.push({ sha: commit, ...failEntry, greenAtSha: sha, greenAtSubject, greenAtPr })
+          continue
+        }
+        throw new DeliveryError('incomplete_batch', `Missing cancelled or failed main run at ${commit}`)
+      }
+      batch = {
+        ...bisectRange(base, sha),
+        coveredShas,
+        baseChecks: evaluateRequiredChecks(observed.get(base)).checks,
+        cancelled,
+        ...(intermediateFailures.length > 0 ? { intermediateFailures } : {}),
+      }
     }
     const requirement = mergedCheckRequirement({ cwd, commitSha: expectedSha, coveredShas: batch?.coveredShas })
     const evaluation = evaluateRequiredChecks(checks, requirement.names, requirement)
-    if (evaluation.state === 'failed') await fail(sha, evaluation)
+    if (evaluation.state === 'failed') {
+      firstFailure ??= { sha, evaluation }
+      if (state.base === 'main' && sha !== state.remoteCommit && intermediateFailure(checks)) {
+        sha = firstParentRange(cwd, sha, state.remoteCommit)[1]
+        continue
+      }
+      await fail(firstFailure.sha, firstFailure.evaluation)
+    }
     if (evaluation.state === 'passed') {
       return makeReceipt({ cwd, state, repository, observedAt: now().toISOString(), verifiedOnSha: sha, requirement, evaluation, batch })
     }

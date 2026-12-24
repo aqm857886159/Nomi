@@ -15,7 +15,7 @@ import { canvasDeletePiInputSchema } from "../canvasDelete";
 import { CANVAS_NODE_PROMPT_GUIDELINES, plannedEdgeSchema } from "../canvasWrite";
 import { modelArgumentTolerance } from "../modelArgumentTolerance";
 import { isGeneratingNodeKind } from "../../canvas/nodeExecutionKinds";
-import { LaneDomainFailure, wrongVerbFailure } from "../../agentLane/laneToolContract";
+import { LaneDomainFailure, toolArgumentsRejected, wrongVerbFailure } from "../../agentLane/laneToolContract";
 import type { VerbDeclaration } from "../verbDeclaration";
 import { DOCUMENT_ID_TRANSPORT_FIELD, READ_GUIDELINES } from "./readVerbs";
 import { canvasWriteInputOf, documentWriteInputOf } from "./verbSemanticInput";
@@ -123,22 +123,27 @@ const prepareWriteScriptArguments = (() => {
 function rejectDuplicateShotFacts(args: unknown): Record<string, unknown> {
   const record = (args && typeof args === "object" && !Array.isArray(args) ? args : {}) as Record<string, unknown>;
   const shots = Array.isArray(record.shots) ? record.shots : [];
-  const refuse = (because: string): never => {
-    throw new LaneDomainFailure(wrongVerbFailure({ attempted: "draft_shots", useInstead: "draft_shots", because }));
-  };
-  for (const shot of shots) {
+  for (let i = 0; i < shots.length; i += 1) {
+    const shot = shots[i];
     if (!shot || typeof shot !== "object") continue;
     const { durationSec, parameters } = shot as { durationSec?: unknown; parameters?: { duration?: unknown; aspectRatio?: unknown } };
     // 比例只有一个家：模型面上的 `aspectRatio`。`parameters.aspectRatio` 正是 2026-10-05 那次被静默吞掉的写法，
     // 现在当场说清，而不是替它挪过去——挪过去就又成了「同一件事写两处、宿主替它挑一个」。
     if (parameters && typeof parameters === "object" && Object.prototype.hasOwnProperty.call(parameters, "aspectRatio")) {
-      refuse("A shot puts its frame ratio in parameters.aspectRatio. Ratio has one home: set aspectRatio on the shot "
-        + "(for example \"aspectRatio\": \"16:9\") and leave it out of parameters; the host maps it to this model's own key.");
+      throw new LaneDomainFailure(toolArgumentsRejected("draft_shots", [{
+        path: `shots.${i}.parameters.aspectRatio`,
+        kind: "invalid",
+        note: "Ratio has one home: set aspectRatio on the shot (for example \"aspectRatio\": \"16:9\") and leave it out of parameters; the host maps it to this model's own key.",
+      }]));
     }
     const nestedDuration = parameters && typeof parameters === "object" ? parameters.duration : undefined;
     if (typeof durationSec === "number" && typeof nestedDuration === "number" && durationSec !== nestedDuration) {
-      refuse(`A shot names two different lengths: durationSec=${durationSec} and parameters.duration=${nestedDuration}. `
-        + "Length has one home: set durationSec and leave duration out of parameters.");
+      throw new LaneDomainFailure(toolArgumentsRejected("draft_shots", [{
+        path: `shots.${i}.parameters.duration`,
+        kind: "invalid",
+        received: String(nestedDuration),
+        note: `Conflicts with durationSec=${durationSec}. Length has one home: set durationSec and leave duration out of parameters.`,
+      }]));
     }
   }
   return record;
@@ -416,7 +421,7 @@ export function writeVerbs(): VerbDeclaration[] {
       does: "Apply one edit at the read revision.",
       useWhen: "Cut, reframe, mix audio, edit text or add transitions.",
       notWhen: "Not without a fresh read_timeline — a stale revision is rejected and resending it cannot succeed. Not for shot content (draft_shots). To revert use undo.",
-      params: "Use baseRevision, summary and 1-128 operations: move, remove (media), split, trim, source-window, ripple, transition, clip-audio, clip-framing (patch visual clips), text. Text add uses id, text, style and range. edit/style/time/layout/remove use clipId. Only add/layout take position, scale or fontFamily. Supply at least one for layout.",
+      params: "Use baseRevision, summary and 1-128 operations: move, remove (media), split, trim, source-window, ripple, transition, clip-audio, clip-framing (patch visual clips), text. Captions, stills and audio follow their shot. Text add uses id, text, style and range. edit/style/time/layout/remove use clipId. Only add/layout take position, scale or fontFamily. Supply at least one for layout.",
     },
     promptGuidelines: [
       "Use integer frames at the timeline fps for all positions and durations.",

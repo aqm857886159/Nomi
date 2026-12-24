@@ -28,7 +28,6 @@ export const FFMPEG_PROCESS_OWNER = 'electron/export/mediaProbe.ts'
  * 除方向检查点名的旧门外，还包括当天扫描真实源码树时清单漏掉的存量。
  */
 export const DIRECT_FFMPEG_LAUNCH_BASELINE = Object.freeze([
-  'electron/export/ffmpegRunner.ts',
   'electron/localSpeech/localSpeechTranscribe.ts',
   'electron/video/detectShotCuts.ts',
   'electron/video/extractAudioTrack.ts',

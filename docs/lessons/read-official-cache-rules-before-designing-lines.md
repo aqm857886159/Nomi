@@ -16,6 +16,17 @@
 - 想动缓存时长、压缩窗口、线型工具，先用真实轨迹重放算账，别看一眼文档就改。这些取舍换了等待占比或价格就可能翻转。
 - 分清官方写了的和只是实测的。官方没写订阅额度里读、写、输出各算多少，API 单价不能换算成额度。
 - 量 token 必须按 API 消息 id 去重。同一条消息会记多行，不去重虚高一倍多。
-- 目前的结论和字段名在编排手册 §20 第 8 条。
 
-**出处**：[`agent-orchestration-playbook.md` §20](../engineering/agent-orchestration-playbook.md)；官方文档 [Claude Code 缓存](https://code.claude.com/docs/en/prompt-caching)、[子 agent](https://code.claude.com/docs/en/sub-agents)、[模型与压缩窗口](https://code.claude.com/docs/en/model-config)、[价格](https://platform.claude.com/docs/en/about-claude/pricing)。
+**目前的结论（2026-10-31 核对官方与两天真实轨迹，官方改了以官方为准；价格看官方价格页）**：
+
+| 官方规则 | 对派线的影响 |
+|---|---|
+| 子线缓存默认 5 分钟（订阅同）；主会话在套餐用量内为 1 小时。计时从上一个请求算起，命中重置 | 子线单次等待与前台命令压在 4 分钟以内，长任务放后台分段等（隔够 5 分钟整段重写，3.6% 步数花掉超三分之一开销） |
+| 子线可改 1 小时（`subagentPromptCacheTtl` / `experimental.cacheTtl`），但每次写入更贵 | 暂不改；重放真实轨迹比 5 分钟加 4 分钟轮询贵 7%。等待占比或价格变了重算 |
+| 每步都读全部上下文；原生 1M 窗口不封顶约 96.7 万才压缩 | 线型 frontmatter 写 `autoCompactWindow`（整数，如 `250000`）封顶（重放再省约 13%，未算压缩后重读）；实现线提交即止，构建/走查/看图交小上下文验证线 |
+| 子线起步带系统提示、工具、`CLAUDE.md`、`git status`，`tools` 白名单决定工具集 | 用只带必要工具的自定义线型；新建用户级 `agents` 目录须重启会话才认 |
+| 官方未写订阅额度里读/写/输出各算多少 | API 单价仅作参考；比额度用前后用量占比量 |
+
+**怎么量**：看子线转录里 assistant 消息的 `usage`（`cache_read_input_tokens`、`cache_creation.ephemeral_5m_input_tokens`、`ephemeral_1h_input_tokens`），压缩看 `compact_boundary` 的 `preTokens`；**按 API 消息 id 去重**。
+
+**出处**：[`agent-orchestration-playbook.md` §20](../engineering/agent-orchestration-playbook.md)（省 token 第 7 条）；官方文档 [Claude Code 缓存](https://code.claude.com/docs/en/prompt-caching)、[子 agent](https://code.claude.com/docs/en/sub-agents)、[模型与压缩窗口](https://code.claude.com/docs/en/model-config)、[价格](https://platform.claude.com/docs/en/about-claude/pricing)。

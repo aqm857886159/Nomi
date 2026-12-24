@@ -1,24 +1,41 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { DocumentAnchorRef } from "../../../electron/shared/capabilityTargeting";
 import { documentWriteInputOf } from "../../../electron/shared/agentCapabilities/verbs/verbSemanticInput";
+import { PROJECT_NOT_OPEN_IN_WINDOW_CODE } from "../../../electron/shared/capabilityApplyReply";
+import { documentPlainText } from "../../../electron/shared/document/documentContent";
 import { useWorkbenchStore } from "../workbenchStore";
 import { createDefaultWorkbenchDocument } from "../workbenchTypes";
 import {
   overrideDocumentSessionPort,
-  workbenchDocumentPlainText,
   type DocumentSessionPort,
 } from "../project/documentSessionPort";
+import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from "../project/projectSessionTestHarness";
+import { setActiveWorkbenchProjectSaveTarget } from "../project/workbenchProjectSession";
+import type { WorkbenchProjectRecordV1 } from "../project/projectRecordSchema";
 import { handleCapabilityApply } from "./capabilityApplyHandler";
+
+const PROJECT = "project-1";
+const persist = vi.fn(async (): Promise<WorkbenchProjectRecordV1 | null> => ({ id: PROJECT, revision: 8 }) as WorkbenchProjectRecordV1);
 
 const originalDocumentId = useWorkbenchStore.getState().activeDocumentId;
 const originalDocuments = useWorkbenchStore.getState().workbenchDocuments;
+const originalPage = useWorkbenchStore.getState().workspaceMode;
 let restoreOverride: (() => void) | null = null;
 
+let projectSession: ProjectSessionTestHarness;
+beforeEach(async () => {
+  persist.mockClear();
+  projectSession = createProjectSessionTestHarness();
+  await projectSession.open(PROJECT);
+  setActiveWorkbenchProjectSaveTarget({ projectId: PROJECT, canPersist: () => true, persist });
+});
 afterEach(() => {
+  setActiveWorkbenchProjectSaveTarget(null);
+  projectSession.dispose();
   restoreOverride?.();
   restoreOverride = null;
-  useWorkbenchStore.setState({ activeDocumentId: originalDocumentId, workbenchDocuments: originalDocuments });
+  useWorkbenchStore.setState({ activeDocumentId: originalDocumentId, workbenchDocuments: originalDocuments, workspaceMode: originalPage });
 });
 
 function fakePort(anchor: DocumentAnchorRef = { kind: "whole-document" }) {
@@ -42,12 +59,12 @@ describe("document.write renderer capability boundary", () => {
     const anchor = { kind: "range", from: 2, to: 7, selectedTextHash: "fnv1a-text" } as const;
     const port = fakePort(anchor);
     restoreOverride = overrideDocumentSessionPort(port);
-    useWorkbenchStore.setState({ activeDocumentId: "document-live" });
+    useWorkbenchStore.setState({ activeDocumentId: "document-live", workspaceMode: "creation" });
 
-    await expect(handleCapabilityApply("document.write", { ...selection, documentId: "other" }))
+    await expect(handleCapabilityApply("document.write", { projectId: PROJECT, ...selection, documentId: "other" }))
       .rejects.toMatchObject({ code: "capability_target_stale" });
     expect(port.applyDocumentWrite).not.toHaveBeenCalled();
-    await handleCapabilityApply("document.write", { ...selection, documentId: "document-live" });
+    await handleCapabilityApply("document.write", { projectId: PROJECT, ...selection, documentId: "document-live" });
     expect(port.applyDocumentWrite).toHaveBeenCalledWith({
       operation: "replace", content: "revised",
       target: { kind: "document", documentId: "document-live", anchor },
@@ -58,10 +75,10 @@ describe("document.write renderer capability boundary", () => {
   it("keeps the baseline intact for MCP selection edits but permits explicit whole replacement", async () => {
     const document = { ...createDefaultWorkbenchDocument(), id: "document-baseline", updatedAt: 1 };
     useWorkbenchStore.setState({ workbenchDocuments: [document], activeDocumentId: document.id });
-    await expect(handleCapabilityApply("document.write", selection)).rejects.toMatchObject({ code: "document_position_unavailable" });
+    await expect(handleCapabilityApply("document.write", { projectId: PROJECT, ...selection })).rejects.toMatchObject({ code: "document_position_unavailable" });
     expect(useWorkbenchStore.getState().workbenchDocuments).toEqual([document]);
-    await handleCapabilityApply("document.write", { operation: "replace", content: "whole" });
-    expect(workbenchDocumentPlainText(useWorkbenchStore.getState().workbenchDocuments[0])).toBe("whole");
+    await handleCapabilityApply("document.write", { projectId: PROJECT, operation: "replace", content: "whole" });
+    expect(documentPlainText(useWorkbenchStore.getState().workbenchDocuments[0]!.contentJson)).toBe("whole");
   });
 
   it("reads the live document state and applies the verified write through the session port", async () => {
@@ -70,7 +87,7 @@ describe("document.write renderer capability boundary", () => {
     useWorkbenchStore.setState({ activeDocumentId: "document-live" });
 
     const result = await handleCapabilityApply("document.write", {
-      projectId: "project-1",
+      projectId: PROJECT,
       operation: "append",
       content: "追加的 Unicode 内容😀",
     });
@@ -91,14 +108,53 @@ describe("document.write renderer capability boundary", () => {
     useWorkbenchStore.setState({ workbenchDocuments: [document], activeDocumentId: document.id });
 
     const result = await handleCapabilityApply("document.write", {
-      projectId: "project-1",
+      projectId: PROJECT,
       operation: "append",
       content: "第一句。",
     });
 
     const written = useWorkbenchStore.getState().workbenchDocuments.find((item) => item.id === document.id)!;
-    expect(workbenchDocumentPlainText(written)).toBe("第一句。");
+    expect(documentPlainText(written!.contentJson)).toBe("第一句。");
     expect(result).toMatchObject({ applied: true, revision: written.updatedAt });
+  });
+
+  it("says applied only after the project that got the text is saved", async () => {
+    const port = fakePort();
+    restoreOverride = overrideDocumentSessionPort(port);
+    useWorkbenchStore.setState({ activeDocumentId: "document-live" });
+    const order: string[] = [];
+    port.applyDocumentWrite.mockImplementation(() => { order.push("written"); return { applied: true as const, revision: 5, contentHash: "fnv1a-next" }; });
+    persist.mockImplementationOnce(async () => { order.push("saved"); return { id: PROJECT, revision: 8 } as WorkbenchProjectRecordV1; });
+    await handleCapabilityApply("document.write", { projectId: PROJECT, operation: "append", content: "一段" });
+    expect(order).toEqual(["written", "saved"]);
+  });
+
+  it.each<readonly [string, () => Promise<WorkbenchProjectRecordV1 | null>]>([
+    ["the save fails", async () => { throw new Error("disk full"); }],
+    ["nothing was saved", async () => null],
+    ["another project was saved", async () => ({ id: "project-2", revision: 8 }) as WorkbenchProjectRecordV1],
+  ])("never answers applied when %s", async (_label, outcome) => {
+    restoreOverride = overrideDocumentSessionPort(fakePort());
+    useWorkbenchStore.setState({ activeDocumentId: "document-live" });
+    persist.mockImplementationOnce(outcome);
+    await expect(handleCapabilityApply("document.write", { projectId: PROJECT, operation: "append", content: "一段" }))
+      .rejects.toMatchObject({ code: "capability_receipt_unresolved" });
+  });
+
+  // 停在项目库页、刚打开还没接上保存、开的是别的项目：写进内存没有人存，所以一个字都不许写。
+  it.each([
+    ["no project is open", null],
+    ["the project is not ready to save yet", { projectId: PROJECT, canPersist: () => false, persist }],
+    ["another project is open", { projectId: "project-2", canPersist: () => true, persist }],
+  ] as const)("writes nothing and says the project is not here when %s", async (_label, target) => {
+    const port = fakePort();
+    restoreOverride = overrideDocumentSessionPort(port);
+    useWorkbenchStore.setState({ activeDocumentId: "document-live" });
+    setActiveWorkbenchProjectSaveTarget(target);
+    await expect(handleCapabilityApply("document.write", { projectId: PROJECT, operation: "append", content: "一段" }))
+      .rejects.toMatchObject({ code: PROJECT_NOT_OPEN_IN_WINDOW_CODE });
+    expect(port.applyDocumentWrite).not.toHaveBeenCalled();
+    expect(persist).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -111,7 +167,7 @@ describe("document.write renderer capability boundary", () => {
     useWorkbenchStore.setState({ activeDocumentId: "activeDocumentId" in state ? state.activeDocumentId : "document-live" });
 
     await expect(handleCapabilityApply("document.write", {
-      projectId: "project-1",
+      projectId: PROJECT,
       operation: "operation" in state ? state.operation : "append",
       content: "content" in state ? state.content : "valid content",
     })).rejects.toThrow();

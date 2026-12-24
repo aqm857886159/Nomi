@@ -2,8 +2,7 @@ import { z } from 'zod'
 import type { CategoryViewports } from '../../../electron/shared/canvas/canvasViewports'
 import { canvasScopeStampSchema, type CanvasScopeStamp } from '../../../electron/shared/canvas/canvasNodeScopeSnapshot'
 
-import { createDefaultComposition } from '../timeline/composition'
-import type { TimelineState } from '../timeline/timelineTypes'
+import { createDefaultTimeline, saveTimeline, type SavedTimeline } from '../timeline/kernel/timelineSavedForm'
 import {
   createDefaultWorkbenchDocument,
   type WorkbenchDocument,
@@ -55,7 +54,7 @@ export const pendingAssetDeletionSchema = z.object({ source: z.literal('asset-li
  */
 export const workbenchProjectPayloadSkeletonSchema = z.object({
   // 健壮性根因（2026-06-22，真机 elicit走查 打不开）：workbenchDocument / timeline 的校验+默认
-  // 本就由下游容错 normalizer（normalizeWorkbenchDocument / normalizeComposition，吃 undefined/非法
+  // 本就由下游容错 normalizer（normalizeWorkbenchDocument / loadTimeline，吃 undefined/非法
   // 一律回工厂默认）全权负责。此处再用严格 z.object 当硬必填门是冗余且有害的——payload 只缺这两个
   // 可默认字段（画布内容完好）时会 safeParse 失败 → 整个项目硬抛「缺少必要字段」打不开。降为
   // z.unknown().optional()：缺失或 present-but-malformed 都交给 normalizer 降级，不再让项目锁死。
@@ -137,7 +136,7 @@ export type WorkbenchProjectPayload = {
   activeDocumentId?: string
   /** @deprecated 单文档（旧字段，读侧迁移用，写侧不再产出）。 */
   workbenchDocument?: WorkbenchDocument
-  timeline: TimelineState
+  timeline: SavedTimeline
   generationCanvas: GenerationCanvasSnapshot
   generationCanvasScopeStamp?: CanvasScopeStamp
   categories?: ProjectCategory[]
@@ -174,7 +173,7 @@ export function createDefaultWorkbenchProjectPayload(): WorkbenchProjectPayload 
   return {
     workbenchDocuments: [doc],
     activeDocumentId: doc.id,
-    timeline: createDefaultComposition(),
+    timeline: saveTimeline(createDefaultTimeline(), null),
     generationCanvas: createDefaultGenerationCanvasSnapshot(),
     categories: cloneBuiltinCategories(),
   }

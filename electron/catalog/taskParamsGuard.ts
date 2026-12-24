@@ -1,5 +1,7 @@
 // L3 诚实护栏：发出去之前判「连上的参考到底发不发得出去」，发不出就零扣费拒发并指路
 // （从 taskParams.ts 按职责拆出，2026-11-15，函数体逐字不变）。
+import { PreSendError } from "../shared/generationDefiniteSendRefusal";
+import { desktopT } from "../i18n";
 import { bodyReferencedParamKeys } from "./paramTranslate";
 import { bodyReferenceSupport, type ModelModeBody, type ReferenceFamily } from "./referenceReachability";
 import { comparableReferenceUrl, comparableReferenceValues } from "./outboundReferenceUrl";
@@ -26,13 +28,26 @@ export function unreachableReferenceLabels(request: TaskParamsInput, createBody:
   const carried = carriedReferences(request.extras || {}, selected);
   if (carried.length === 0) return [];
   const params = taskTemplateParams(request, selected);
+  // 无可检请求体（multipart / process / customCall 脚本等，create.body 为 undefined/null）→ 无证据，放行；
+  // 有可检请求体但未引用任何 {{request.params.*}} → 携带着的参考肯定进不了 body，必须拒发。
+  if (createBody === undefined || createBody === null) return [];
   const referencedKeys = bodyReferencedParamKeys(createBody);
-  if (referencedKeys.length === 0) return [];
   // params 里的参考已序列化（taskTemplateParams）：携带的原样地址按同一个序列化再比，带空格的参考不被误判发不出。
   const reachable = JSON.stringify(comparableReferenceValues(referencedKeys.map((key) => params[key])));
   const missing = new Set<string>();
   for (const ref of carried) if (!reachable.includes(comparableReferenceUrl(ref.url))) missing.add(ref.label);
   return [...missing];
+}
+
+/** 发送侧的中文类别名 → 参考区那份词条（modeInput.slotKind，跟界面语言走）。 */
+const SLOT_KIND_BY_LABEL = { 首帧: "first_frame", 尾帧: "last_frame", 角色参考图: "image_ref", 参考图: "image_ref", 参考视频: "video_ref", 参考音频: "audio_ref" } as const;
+
+function unsendable(message: string, labels: readonly string[]): PreSendError {
+  const names = labels.map((label) => {
+    const kind = SLOT_KIND_BY_LABEL[label as keyof typeof SLOT_KIND_BY_LABEL];
+    return kind ? desktopT(`modeInput.slotKind.${kind}`) : label;
+  });
+  return new PreSendError("reference-unsendable", message, { subject: names.join(" / ") });
 }
 
 /** 一个模式（taskKind）的 create body——供拒发建议判「哪个模式带得动我携带的参考」。 */
@@ -123,7 +138,12 @@ export const NO_MAPPING_FALLBACK_BODY = {
  * modeBodies（可选）：这个模型**所有模式**的 create body。给了则第三闸拒发时多附一句"可走的路"（交付4，
  * reachableModeSuggestion），点名哪个模式带得动携带的参考；不给则维持原拒发文案（语义/零扣费保证不变）。
  */
-export function imageEditGuardError(
+/** 只要那句话的调用方（尺子 / 预检）读这个投影；真派发抛 `imageEditGuardRefusal` 那个错误本身，原因才带得出去。 */
+export function imageEditGuardError(...args: Parameters<typeof imageEditGuardRefusal>): string | null {
+  return imageEditGuardRefusal(...args)?.message ?? null;
+}
+
+export function imageEditGuardRefusal(
   kind: string,
   request: TaskParamsInput,
   hasMapping: boolean,
@@ -132,7 +152,7 @@ export function imageEditGuardError(
   createBody?: unknown,
   modeBodies?: ModelModeBody[],
   selected?: ParameterReferenceSelection,
-): string | null {
+): Error | null {
   // image_to_prompt is a runtime-fixed multimodal text path: executeTextTask
   // inlines its referenceImages into the one model call itself, so it has no
   // profile/fallback body for this guard to audit.
@@ -156,25 +176,26 @@ export function imageEditGuardError(
   const fallbackBodyApplies = !hasMapping && kind !== "image_edit" && kind !== "image_to_video";
   const effectiveBody = typeof createBody !== "undefined" ? createBody
     : fallbackBodyApplies ? NO_MAPPING_FALLBACK_BODY : undefined;
-  if (typeof effectiveBody !== "undefined") {
+  if (effectiveBody !== undefined && effectiveBody !== null) {
     // 拒不拒只看渲染后的请求体里真有没有这条参考（派生载体、别名都算数）；声明表只决定怎么说下一步。
     const unreachable = unreachableReferenceLabels(request, effectiveBody, selected);
     if (unreachable.length > 0) {
       const base = `模型「${modelLabel}」在这个接入方式下发不出：${unreachable.join(" / ")}。连上的这些素材不会进入请求——为免白扣费这次不发。请断开它们，或换一个支持这些参考的渠道/模型。`;
       const suggestion = reachableModeSuggestion(request, effectiveBody, modeBodies, selected);
-      return [base, undeclaredReferenceHint(request, effectiveBody, selected), suggestion].filter(Boolean).join("\n");
+      return unsendable([base, undeclaredReferenceHint(request, effectiveBody, selected), suggestion].filter(Boolean).join("\n"), unreachable);
     }
   }
   if (kind !== "image_edit" && kind !== "image_to_video") return null;
   const what = kind === "image_edit" ? "图生图" : "图生视频";
   if (!hasImageEditReferences(request, selected)) {
-    return `${what}缺少参考图：这次请求里没有任何图片可以发给模型。请连接一张图片节点（或在参考槽添加图片）后再生成${kind === "image_edit" ? "，或切回「文生图」" : ""}。`;
+    const missingReference = `${what}缺少参考图：这次请求里没有任何图片可以发给模型。请连接一张图片节点（或在参考槽添加图片）后再生成${kind === "image_edit" ? "，或切回「文生图」" : ""}。`;
+    return new PreSendError("reference-missing", missingReference, { mode: kind });
   }
   if (!hasMapping) {
     // 别再让用户「删除后重新接入一次」——中转视频模型缺这条通道的根因在接入路径本身（它从来不建
     // image_to_video），重接一万次也一样；已由 catalogCommit 补齐 + v8 迁移给存量自愈。走到这里说明
     // 这个上游/模型确实没有该能力，如实说，别给假动作。
-    return `模型「${modelLabel}」没有「${kind === "image_edit" ? "图生图（改图）" : "图生视频"}」通道，参考图发不出去。请改用支持${what}的模型${kind === "image_edit" ? "，或断开参考图走纯文生图" : "，或断开参考图走纯文生视频"}。`;
+    return unsendable(`模型「${modelLabel}」没有「${kind === "image_edit" ? "图生图（改图）" : "图生视频"}」通道，参考图发不出去。请改用支持${what}的模型${kind === "image_edit" ? "，或断开参考图走纯文生图" : "，或断开参考图走纯文生视频"}。`, ["参考图"]);
   }
   return null;
 }

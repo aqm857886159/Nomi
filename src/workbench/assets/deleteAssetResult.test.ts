@@ -36,7 +36,7 @@ import type { ProjectExecutionContext } from '../project/projectCanvasReadSurfac
 import { clearHistory, getHistoryFlags } from '../generationCanvas/events/canvasPatchHistory'
 import { __resetPendingAssetDeletionsForTests, listPersistedAssetDeletions, releaseLoadedProjectAssetDeletions } from './pendingAssetDeletions'
 import { useWorkbenchStore } from '../workbenchStore'
-import { createDefaultTimeline } from '../timeline/timelineMath'
+import { createDefaultTimeline } from '../timeline/kernel/timelineSavedForm'
 
 /** 发起删除时签发的已加载项目（测试替身）。 */
 function loaded(projectId: string): ProjectExecutionContext {
@@ -151,6 +151,28 @@ describe('deleteAssetResult durability', () => {
     expect(outcome.keptInUseCount).toBe(1)
     await releaseLoadedProjectAssetDeletions()
     expect(mocks.deleteFiles).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['项目开着、窗口还没把链接认回来', loaded],
+    ['项目已经关了', stale],
+  ])('片段上写的还是网页链接，放的却是要删的这份：文件留着（%s）', async (_name, context) => {
+    const webUrl = 'https://cdn.test/song.mp3'
+    const timeline = {
+      version: 1 as const, fps: 30, scale: 1, playheadFrame: 0, textClips: [],
+      tracks: [{ id: 'audioTrack', type: 'audio' as const, label: '音频轨', clips: [{
+        id: 'clip-1', type: 'audio' as const, sourceNodeId: 'gone', label: '配乐', startFrame: 0, endFrame: 30, frameCount: 30,
+        offsetStartFrame: 0, offsetEndFrame: 0, url: webUrl,
+      }] }],
+    }
+    useWorkbenchStore.getState().setTimeline(timeline)
+    mocks.readLocalProjectAsync.mockResolvedValue({ id: 'project-1', name: 'film', payload: { timeline, generationCanvas: { nodes: [], edges: [], groups: [] } } })
+
+    const song = { ...fileAsset('assets/generated/song.mp3'), kind: 'audio' as const }
+    expect(await deleteAssetResult({ ...song, originalUrl: webUrl }, context('project-1'))).toMatchObject({ keptInUseCount: 1, deletedFileCount: 0 })
+    expect(mocks.deleteFiles).not.toHaveBeenCalled()
+    // 反过来：别的链接存下来的那份没人用，照删。
+    expect(await deleteAssetResult({ ...song, originalUrl: 'https://cdn.test/other.mp3' }, context('project-1'))).toMatchObject({ keptInUseCount: 0, deletedFileCount: 1 })
   })
 
   it('keeps a shared physical file while another result still references it', async () => {

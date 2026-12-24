@@ -94,7 +94,7 @@
     {"kind": "read", "path": "src/workbench/workbenchStore.ts", "symbol": "categoryViewports"},
     {"kind": "write", "path": "electron/projects/repository.ts", "symbol": "withSavedViewports"},
     {"kind": "write", "path": "electron/workspace/workspaceRepository.ts", "symbol": "withSavedViewports"},
-    {"kind": "write", "path": "src/workbench/NomiStudioApp.tsx", "symbol": "persistActiveWorkbenchProjectNow"},
+    {"kind": "write", "path": "src/workbench/NomiStudioApp.tsx", "symbol": "saveBeforeProjectExit"},
     {"kind": "read", "path": "src/workbench/project/projectOperationFailureText.ts", "symbol": "quarantineWhere"},
     {"kind": "write", "path": "src/workbench/project/projectRepository.ts", "symbol": "withSavedViewports"},
     {"kind": "write", "path": "src/workbench/project/useProjectWindowLifecycle.ts", "symbol": "persistActiveWorkbenchProjectNow"},
@@ -134,7 +134,7 @@
       "path": "src/workbench/NomiStudioApp.tsx",
       "entry_point": "leaveProject",
       "disposition": "enforced",
-      "evidence": "Library exit awaits the project save owner before releasing the store."
+      "evidence": "Library exit and direct switches await saveBeforeProjectExit before releasing the outgoing project."
     },
     {
       "path": "src/workbench/project/useProjectWindowLifecycle.ts",
@@ -168,7 +168,7 @@
     "invariant": "Views use the project projection and close queue without subscribing gestures to content revisions.",
     "failure_mode": "Invalid preferences are quarantined. Unusable or absent views reach the existing opening decision.",
     "exception_policy": "none",
-    "strategy": "Explicit camera commands carry their intent through delayed end events. All saves project manual views before parsing. Only failed view-only writes bypass the content failure latch. Shared project schema, hydration and owner queue carry category views. A narrow close write preserves the current on-disk content and recency. Overflow is decided once at the existing fit owner.",
+    "strategy": "Explicit camera commands carry their intent through delayed end events. All saves project manual views before parsing. Only failed view-only writes bypass the content failure latch. Shared project schema, hydration and owner queue carry category views. The close write joins the same per-project queue as outside edits and merges only changed categories into the current record under ownership, preserving content and recency. Overflow is decided once at the existing fit owner.",
     "artifacts": [
       "electron/shared/canvas/canvasViewports.ts",
       "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlow.tsx",

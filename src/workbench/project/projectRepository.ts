@@ -13,7 +13,7 @@ import { getDesktopBridge } from '../../desktop/bridge'
 import { buildTemplateCategories, getProjectTemplate } from '../library/projectTemplates'
 import { createDefaultWorkbenchDocument } from '../workbenchTypes'
 import { createEmptyStoryboardPlan } from '../generationCanvas/agent/storyboardPlan'
-import { createDefaultComposition } from '../timeline/composition'
+import { DEFAULT_TIMELINE_PROFILE } from '../timeline/timelineMath'
 import {
   PROJECT_BACKUP_INDEX_PREFIX,
   PROJECT_BACKUP_PREFIX,
@@ -30,6 +30,8 @@ import {
 } from './projectStorage'
 import { writeQuarantineSidecar, type QuarantineFile } from './projectQuarantineSidecar'
 import { logRendererWarn } from '../../desktop/rendererLog'
+import type { ProjectOpening } from './projectCanvasReadSurface'
+import { SurfacePortWireError } from '../../../electron/shared/surfacePortBinding'
 import { readBackupIndex, rememberProjectBackup } from './projectBackup'
 import {
   createProjectRecord,
@@ -176,7 +178,7 @@ export function createLocalProject(
         updatedAt: now,
       }
     : docDefaults
-  const starterPlan = isDraft ? createEmptyStoryboardPlan(createDefaultComposition().aspect) : null
+  const starterPlan = isDraft ? createEmptyStoryboardPlan(DEFAULT_TIMELINE_PROFILE.aspect) : null
   const record = createProjectRecord(summary, {
     // Keep the starter attached to the seeded document so the editor can open
     // with its two empty structural rows.
@@ -278,17 +280,28 @@ async function stashQuarantineBeforeWrite(projectId: string, fresh: readonly Qua
   if (announce.length) unannouncedByProject.set(projectId, [...(unannouncedByProject.get(projectId) ?? []), ...announce])
 }
 
+/** 读一份盘上的项目，不是为了打开它（删素材、后台投递那些读进来改一处再写回的路）。 */
 export async function readLocalProjectAsync(projectId: string): Promise<WorkbenchProjectRecordV1 | null> {
   const id = String(projectId || '').trim()
   if (!id) return null
   const desktop = getDesktopBridge()
-  let opened: WorkbenchProjectRecordV1 | null
-  if (desktop?.projects.readAsync) {
-    const raw = await desktop.projects.readAsync(id)
-    opened = raw ? holdQuarantined(id, normalizeRecord(normalizeSummary(raw) || (raw as WorkbenchProjectSummary), raw)) : null
-  } else {
-    opened = readLocalProject(id)
-  }
+  return receiveProjectRecord(id, desktop?.projects.readAsync ? { record: await desktop.projects.readAsync(id) } : null)
+}
+
+/** 打开项目：盘上的内容只经 `opening` 读，它读之前先在主进程登记「正在打开」。 */
+export async function openLocalProject(projectId: string, opening: Pick<ProjectOpening, 'readProject'>): Promise<WorkbenchProjectRecordV1 | null> {
+  const id = String(projectId || '').trim()
+  if (!id) return null
+  const read = await opening.readProject(id)
+  if (!read && getDesktopBridge()) throw new SurfacePortWireError('surface_port_unavailable')
+  return receiveProjectRecord(id, read)
+}
+
+/** `read` = 主进程读回的原样记录；null = 没有主进程（浏览器预览），读 localStorage。 */
+async function receiveProjectRecord(id: string, read: Readonly<{ record: unknown }> | null): Promise<WorkbenchProjectRecordV1 | null> {
+  const raw = read?.record
+  const opened = !read ? readLocalProject(id)
+    : raw ? holdQuarantined(id, normalizeRecord(normalizeSummary(raw) || (raw as WorkbenchProjectSummary), raw)) : null
   // 盘上已有不合格的一项：项目照常打开，那一项原样留进隔离区（不改盘上的项目文件）。现在就试着另存；没成也不挡打开，
   // 它留在「欠着」里，下一次覆盖项目文件之前（任何调用方）先补写，补不成就不覆盖（见 stashQuarantineBeforeWrite）。
   const held = opened ? quarantineOfRecord(opened) : []

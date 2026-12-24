@@ -11,6 +11,7 @@ import {
   readWorkspaceProjectAsync,
   resolveWorkspaceProjectDir,
   saveWorkspaceProject,
+  updateWorkspaceProject,
 } from "./workspaceRepository";
 import { releaseWorkspaceManifestLock, tryAcquireWorkspaceManifestLock } from "./workspaceManifestLock";
 import { workspaceProjectBackupFile, workspaceProjectFile } from "./workspacePaths";
@@ -83,6 +84,21 @@ describe("project save ownership", () => {
     expect(saved.payload).toMatchObject({ categoryViewports: external ? { shots, cast } : { cast } });
     const sync = await inspectWorkspaceSync(projectRoot, created.id, baseline());
     expect(sync.status).toBe(external ? "external-change" : "ready");
+  });
+
+  it("merges a queued viewport close into the preceding outside edit without another revision", async () => {
+    const { created, deps, bytes } = fixture();
+    const shots = { zoom: 1, offset: { x: 11, y: 22 } };
+    const cast = { zoom: 0.5, offset: { x: 33, y: 44 } };
+    const edit = updateWorkspaceProject(created.id, () => ({
+      name: "outside edit", payload: { version: 1, categoryViewports: { shots } },
+    }), deps);
+    const close = saveWorkspaceProject(created.id, { viewportsOnly: true, payload: { categoryViewports: { cast } } }, deps);
+    await drainWorkspacePersistenceWrites();
+    const [edited, saved] = await Promise.all([edit, close]);
+    expect(edited).toMatchObject({ name: "outside edit", revision: created.revision + 1 });
+    expect(saved).toEqual({ ...edited, payload: { version: 1, categoryViewports: { shots, cast } } });
+    expect(JSON.parse(bytes()[1])).toMatchObject(saved);
   });
 
   it("keeps alias requests in order, allows another root to proceed, and releases a failed queue tail", async () => {

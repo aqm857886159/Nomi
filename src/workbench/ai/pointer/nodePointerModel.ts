@@ -64,7 +64,7 @@ export type PointerModel = {
   title: string
   status: string | null
   hostStatus?: string
-  summary: (form: 'card' | 'row' | 'side') => readonly string[]
+  summary: (form: Parameters<typeof nodePointerSummary>[1]) => readonly string[]
   aspect: number
   portrait: boolean
 }
@@ -99,10 +99,12 @@ export function usePointerModel(subject: NodePointerSubject): PointerModel {
   const title = rawTitle.trim()
   const facts = nodePointerSummaryFacts(node, modelLabel(node))
   const aspectText = facts.aspect
+  const name = [shotText, title].filter(Boolean).join(' ')
+    || (face.kind === 'removed' ? t('nodePointer.deleted') : t('nodePointer.untitled'))
   return {
     node,
     face,
-    name: [shotText, title].filter(Boolean).join(' ') || t('nodePointer.untitled'),
+    name,
     shotText,
     title,
     status: faceStatusText(t, face),

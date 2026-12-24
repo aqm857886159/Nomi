@@ -20,7 +20,7 @@ for (const kind of ['openai-compatible', 'openai-responses', 'anthropic'] as con
       t.after(held.release)
       const fixture = await createLaneFixture(t, [{ type: 'text', text: 'ACTUAL_PARTIAL', beforeFinish: held.beforeFinish }])
       const { provider, model, credentials } = await createNomiProvider({ ...fixture.options.model, kind }, globalThis.fetch,
-        guarded ? { firstResponseMs: 30_000, firstTokenMs: 30_000, idleMs: 30_000 } : undefined)
+        guarded ? { firstTokenMs: 30_000, idleMs: 30_000 } : undefined)
       const models = createModels({ credentials })
       models.setProvider(provider)
       const controller = new AbortController()
@@ -66,7 +66,7 @@ test('Stop commits the actual partial once, never runs pending tools, and cold h
   assert.equal(partial.length, 1)
   assert.deepEqual(partial[0], { ...partial[0], text: 'ACTUAL_PARTIAL', streaming: false, interrupted: true })
   assert.equal(fixture.document.text(), before)
-  assert.equal(after.parts.filter(part => part.kind === 'tool-result').length, 0)
+  assert.equal(after.parts.filter(part => part.kind === 'tool' && (part.toolCall.status === 'completed' || part.toolCall.status === 'failed')).length, 0)
   held.release()
   await lane.close()
   const cold = await openLaneHistory({ projectDir: fixture.projectDir })
@@ -98,7 +98,7 @@ for (const cause of ['abort', 'timeout'] as const) {
     let timeout!: () => void
     const controller = new AbortController()
     const guarded = guardProviderStreams({ stream: () => upstream, streamSimple: () => upstream }, {
-      firstResponseMs: 30_000, firstTokenMs: 30_000, idleMs: 30_000,
+      firstTokenMs: 30_000, idleMs: 30_000,
       clock: { set: (callback) => { timeout = callback; return callback }, clear: () => undefined },
     })
     const stream = guarded.stream(model, normalizeContext({ messages: [] }), { signal: controller.signal })

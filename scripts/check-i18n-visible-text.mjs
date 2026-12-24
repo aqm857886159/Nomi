@@ -266,6 +266,33 @@ function isElectronVisibleScope(relative) {
   )
 }
 
+/**
+ * 主进程报错里「那句话」：内置 Error 在第 1 个参数（含先存进常量再抛），PreSendError 在第 2 个（第 1 个是原因码），
+ * invalidAsset 是跨文件工厂。2026-12-23 之前只认内置 Error 的直接写法，九句话换个壳就从基线里「消失」了。
+ */
+function errorMessageArgument(node) {
+  if (!node.expression || !ts.isIdentifier(node.expression)) return undefined
+  const name = node.expression.text
+  if (ts.isNewExpression(node)) {
+    const [first, second] = node.arguments ?? []
+    if (name === 'PreSendError') return second
+    if (!ELECTRON_ERROR_CTORS.has(name) || !first) return undefined
+    return ts.isIdentifier(first) ? findConstInitializer(first) : first
+  }
+  return ts.isCallExpression(node) && name === 'invalidAsset' ? node.arguments[0] : undefined
+}
+
+function findConstInitializer(identifier) {
+  for (let scope = identifier.parent; scope; scope = scope.parent) {
+    for (const statement of scope.statements ?? []) {
+      if (!ts.isVariableStatement(statement) || !(statement.declarationList.flags & ts.NodeFlags.Const)) continue
+      const found = statement.declarationList.declarations.find((d) => ts.isIdentifier(d.name) && d.name.text === identifier.text)
+      if (found) return found.initializer
+    }
+  }
+  return undefined
+}
+
 function isNonVisibleJsxContainer(node) {
   if (!ts.isJsxElement(node.parent)) return false
   const tagName = node.parent.openingElement.tagName.getText().toLowerCase()
@@ -311,6 +338,8 @@ function scanFile(fileName) {
   }
 
   function visit(node) {
+    const errorText = electronVisible ? errorMessageArgument(node) : undefined
+    if (errorText) collectExpressionLiterals(errorText, (text) => addElectron('throw-error', text))
     // 在构造处检查，直接 throw、Object.assign 包装以及 reject(new Error(...)) 共用这条规则。
     if (ts.isNewExpression(node) && ts.isIdentifier(node.expression) && node.arguments?.[0]) {
       const ctor = node.expression.text
@@ -318,8 +347,6 @@ function scanFile(fileName) {
         collectExpressionLiterals(ts.skipParentheses(node.arguments[0]), (text) => {
           if (hasHan(text) && !isProviderAssertion(text)) add('throw-error', text)
         })
-      } else if (electronVisible && ELECTRON_ERROR_CTORS.has(ctor)) {
-        collectExpressionLiterals(node.arguments[0], (text) => addElectron('throw-error', text))
       }
     }
     if (excluded) return ts.forEachChild(node, visit)

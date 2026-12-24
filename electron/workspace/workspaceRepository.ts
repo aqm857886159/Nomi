@@ -7,6 +7,7 @@ import pLimit from "p-limit";
 import { readJsonFile } from "../jsonFile";
 import { migrateLegacyProjectFolder, migrateLegacyProjectFolderAsync } from "./legacyProjectMigration";
 import {
+  hasWorkspaceManifest,
   initializeWorkspace,
   initializeWorkspaceAsync,
   isWorkspaceBoundaryError,
@@ -438,14 +439,19 @@ function trackWorkspaceWrite<T>(promise: Promise<T>): Promise<T> {
   return promise;
 }
 
-function serializeProjectWrite<T>(key: string, operation: () => Promise<T>): Promise<T> {
+/**
+ * 一个项目的写盘队列。排进去和登记「有写盘没完」都在调用这一拍里同步完成，中间没有 await：
+ * drainWorkspacePersistenceWrites 因此等得到每一笔已经排队的写（打开项目的读盘靠它）。
+ */
+export function enqueueProjectWrite<T>(projectId: string, deps: WorkspaceRepositoryDeps, operation: () => Promise<T>): Promise<T> {
+  const key = `${path.resolve(deps.settingsRoot)}\0${projectId}`;
   const limit = projectSaveLimits.get(key) ?? pLimit(1);
   projectSaveLimits.set(key, limit);
-  return limit(operation).finally(() => {
+  return trackWorkspaceWrite(limit(operation).finally(() => {
     if (projectSaveLimits.get(key) === limit && limit.activeCount === 0 && limit.pendingCount === 0) {
       projectSaveLimits.delete(key);
     }
-  });
+  }));
 }
 
 /**
@@ -468,30 +474,48 @@ export async function saveWorkspaceProject(
   record: unknown,
   deps: WorkspaceRepositoryDeps,
 ): Promise<WorkspaceProjectRecordV2> {
-  const saveKey = `${path.resolve(deps.settingsRoot)}\0${projectId}`;
-  return trackWorkspaceWrite(serializeProjectWrite(saveKey, async () => {
-    const entry = findRecentEntry(projectId, deps);
-    if (!entry || entry.missing) {
-      throw new Error(`Workspace project not found: ${projectId}`);
+  const saved = await updateWorkspaceProject(projectId, (existing) => {
+    const expectedBinding = record && typeof record === "object" ? (record as { expectedBinding?: ProjectBinding }).expectedBinding : undefined;
+    if (expectedBinding !== undefined) {
+      assertProjectAgentBinding(expectedBinding);
+      if (!sameProjectAgentBinding(expectedBinding, { projectId: existing.id,
+        immutableProjectUuid: existing.immutableProjectUuid ?? "", projectGeneration: existing.projectGeneration ?? 0 })) throw new Error("project_binding_stale");
     }
-    // 同补项目身份：锁前异步取原始字节，只在锁内仍为同一份内容时才允许基线跟随。
-    const before = isViewportSave(record) ? await fs.promises.readFile(workspaceProjectFile(entry.rootPath)) : null;
-    const { written, contentHash, beforeHash } = await withWorkspaceManifestStagedMutation(entry.rootPath, (context) => {
+    return record;
+  }, deps, isViewportSave(record) ? "viewports" : "content");
+  if (!saved) throw new Error(`Workspace project not found: ${projectId}`);
+  return saved;
+}
+
+/**
+ * 改盘上项目的唯一写法：排队、上锁，把锁内的现值交给 `change` 同步算出要写的记录，读和写之间插不进别人的保存。
+ * `change` 返回 null = 看过了、不用改（不写盘、不涨版本号，回现有记录）；抛错 = 一个字都不写。
+ * 项目不在（没登记、文件夹没了、清单不是它的）返回 null。
+ */
+export async function updateWorkspaceProject(
+  projectId: string,
+  change: (existing: WorkspaceProjectRecordV2) => unknown,
+  deps: WorkspaceRepositoryDeps,
+  kind: "content" | "viewports" = "content",
+): Promise<WorkspaceProjectRecordV2 | null> {
+  return enqueueProjectWrite(projectId, deps, async () => {
+    const entry = findRecentEntry(projectId, deps);
+    if (!entry || entry.missing) return null;
+    // 只有根目录 project.json 的老项目：还没人打开过就先迁移，锁内才有现值可改。
+    if (!hasWorkspaceManifest(entry.rootPath)) await readManifestOrMigrateLegacyAsync(entry.rootPath);
+    // 锁前的字节只用来核对同步基线。视角和内容都从锁内现值合并。
+    const before = kind === "viewports" ? await fs.promises.readFile(workspaceProjectFile(entry.rootPath)) : null;
+    const outcome = await withWorkspaceManifestStagedMutation(entry.rootPath, (context) => {
       const existing = context.current;
-      if (!existing || existing.id !== projectId) {
-        throw new Error(`Workspace project not found: ${projectId}`);
-      }
-      const expectedBinding = record && typeof record === "object" ? (record as { expectedBinding?: ProjectBinding }).expectedBinding : undefined;
-      if (expectedBinding !== undefined) {
-        assertProjectAgentBinding(expectedBinding);
-        if (!sameProjectAgentBinding(expectedBinding, { projectId: existing.id,
-          immutableProjectUuid: existing.immutableProjectUuid ?? "", projectGeneration: existing.projectGeneration ?? 0 })) throw new Error("project_binding_stale");
-      }
-      if (isViewportSave(record)) {
-        const beforeHash = before && JSON.stringify(JSON.parse(before.toString("utf8"))) === JSON.stringify(context.currentRaw)
+      if (!existing || existing.id !== projectId) return null;
+      const record = change(existing);
+      if (record === null) return { written: null, existing };
+      if (before) {
+        const beforeHash = JSON.stringify(JSON.parse(before.toString("utf8"))) === JSON.stringify(context.currentRaw)
           ? crypto.createHash("sha256").update(before).digest("hex") : null;
-        const written = context.replace(withSavedViewports(existing, record.payload));
-        return { written, contentHash: context.manifestContentHash(), beforeHash };
+        const { payload } = withSavedViewports(existing, inputPayload(record));
+        const written = context.replace({ payload });
+        return { written, existing, contentHash: context.manifestContentHash(), beforeHash };
       }
       const now = Date.now();
       const next = normalizeWorkspaceProjectRecord({
@@ -533,8 +557,11 @@ export async function saveWorkspaceProject(
         context.replaceBackup(backupCandidate);
       }
       const saved = context.replace(next);
-      return { written: saved, contentHash: context.manifestContentHash(), beforeHash: null };
-    }, {}, { localizeEmbeddedMedia: !isViewportSave(record) });
+      return { written: saved, existing, contentHash: context.manifestContentHash(), beforeHash: null };
+    }, {}, { localizeEmbeddedMedia: kind === "content" });
+    if (!outcome) return null;
+    if (!outcome.written) return normalizeWorkspaceProjectRecord({ ...outcome.existing, lastKnownRootPath: entry.rootPath });
+    const { written, contentHash, beforeHash } = outcome;
     const metadataChanged =
       entry.name !== written.name ||
       entry.missing ||
@@ -545,7 +572,7 @@ export async function saveWorkspaceProject(
     // 刚在锁里核过编号写下的这一份：就地换目录解析的凭据，保存不让下一次「找目录」重读整份项目文件。
     const savedStamp = manifestStamp(entry.rootPath);
     rememberResolvedProjectDir(resolvedProjectDirKey(projectId, deps), entry.rootPath, savedStamp);
-    if (isViewportSave(record)) {
+    if (kind === "viewports") {
       if (beforeHash && contentHash) followWorkspaceSyncBaselineAfterOwnWrite(deps.settingsRoot, written.id, {
         beforeHash, after: { revision: written.revision, contentHash },
       });
@@ -554,7 +581,7 @@ export async function saveWorkspaceProject(
     const resolvedHash = contentHash ?? crypto.createHash("sha256").update(await fs.promises.readFile(workspaceProjectFile(entry.rootPath))).digest("hex");
     await writeWorkspaceSyncBaselineAsync(deps.settingsRoot, written.id, { rootPath: entry.rootPath, revision: written.revision, contentHash: resolvedHash });
     return written;
-  }));
+  });
 }
 
 export function removeWorkspaceProjectReference(

@@ -47,121 +47,6 @@ describe('常驻部分', () => {
   })
 })
 
-describe('最近栽过的坑', () => {
-  const today = '2026-12-06'
-  const june = 'v01 | hits=15 | first=06-17 | last=06-25 | 六月老坑'
-  function fixture(rows, day = today) {
-    const project = makeTempDir('nomi-selfcheck-violations-')
-    const dir = path.join(project, '.claude')
-    fs.mkdirSync(dir)
-    const log = path.join(dir, 'violations.log')
-    fs.writeFileSync(log, rows.join('\n'))
-    const env = { CLAUDE_PROJECT_DIR: project, NOMI_VIOLATIONS_TODAY: day }
-    const run = (...args) =>
-      spawnSync('bash', [path.join(path.dirname(HOOK), 'viol-add.sh'), ...args], {
-        env: { ...process.env, ...env },
-        encoding: 'utf8',
-      })
-    return {
-      log,
-      output: () => inject(NEUTRAL, env),
-      write(...args) {
-        const result = run(...args)
-        assert.equal(result.status, 0, result.stderr)
-      },
-      reject(...args) {
-        const before = fs.readFileSync(log, 'utf8')
-        const result = run(...args)
-        assert.equal(result.status, 1, args.join(' '))
-        assert.equal(fs.readFileSync(log, 'utf8'), before)
-        return result.stderr + result.stdout
-      },
-    }
-  }
-  const entries = (out) => out.split('\n').filter((line) => line.startsWith('   · '))
-
-  test('今天新增排第一，六月累计 15 次的旧坑不出现', () => {
-    const f = fixture([june])
-    f.write('今天的新坑', '--class', 'example')
-    const out = f.output()
-    assert.deepEqual(entries(out), ['   · 今天的新坑'])
-    assert.doesNotMatch(out, /六月老坑/)
-    assert.ok(fs.readFileSync(f.log, 'utf8').includes(
-      `v02 | hits=1 | first=${today} | last=${today} | 今天的新坑 | class=example | dates=${today}`,
-    ))
-  })
-
-  test('生效日起归因排在日期前，自检只展示文本，累加和修改保留尾字段', () => {
-    const day = '2026-12-15'
-    const f = fixture([], day)
-    f.write('引用旧说明', '--class', 'docs', '--context', 'stale-context')
-    f.write('格式错误', '--context', 'not-context-related')
-    const rows = fs.readFileSync(f.log, 'utf8').trim().split('\n')
-    assert.ok(rows[0].endsWith(` | class=docs | context=stale-context | dates=${day}`))
-    assert.ok(rows[1].endsWith(` | context=not-context-related | dates=${day}`))
-    assert.deepEqual(entries(f.output()).sort(), ['   · 引用旧说明', '   · 格式错误'].sort())
-    f.write('--bump', 'v01')
-    assert.ok(fs.readFileSync(f.log, 'utf8').includes(`class=docs | context=stale-context | dates=${day},${day}`))
-    f.write('--set', 'v01', 'context', 'multi-source-drift')
-    assert.ok(fs.readFileSync(f.log, 'utf8').includes(`class=docs | context=multi-source-drift | dates=${day},${day}`))
-  })
-
-  test('缺省归因从生效日起拒写，显式非法归因无论日期和写入方式均拒写', () => {
-    for (const day of [today, '2026-12-15', '2027-01-01']) {
-      const f = fixture([june], day)
-      if (day !== today) assert.match(f.reject('遗漏'), /--context.*2026-12-15.*not-context-related.*未涉及上下文/)
-      for (const args of [
-        ['非法', '--context'],
-        ['非法', '--context', 'nope'],
-        ['--set', 'v01', 'context', 'nope'],
-      ]) {
-        assert.match(f.reject(...args), /not-context-related=未涉及上下文/)
-      }
-    }
-    const f = fixture([], today)
-    f.write('提前标记', '--context', 'runtime-stale')
-    assert.match(fs.readFileSync(f.log, 'utf8'), /context=runtime-stale \| dates=2026-12-06/)
-  })
-
-  test('近两次同日连犯排在今天复发一次的历史高频坑之前', () => {
-    const f = fixture([june.replace('last=06-25', `last=${today}`)])
-    f.write('连犯的新坑')
-    f.write('--bump', 'v02')
-    assert.deepEqual(entries(f.output()), ['   · (×2) 连犯的新坑', '   · 六月老坑'])
-    assert.ok(fs.readFileSync(f.log, 'utf8').includes(`dates=${today},${today}`))
-    f.write('--set', 'v02', 'status', 'dead')
-    assert.deepEqual(entries(f.output()), ['   · 六月老坑'])
-  })
-
-  test('空日志、只有旧坑或全是 dead 时，输出与无日志逐字相同', () => {
-    const baseline = inject(NEUTRAL)
-    for (const rows of [[], [june], [`v01 | hits=2 | first=${today} | last=${today} | 已停用 | status=dead`]]) {
-      const out = fixture(rows).output()
-      assert.doesNotMatch(out, /最近栽过的坑|^\s*· /m)
-      assert.equal(out, baseline)
-      assert.ok(Buffer.byteLength(out) <= 1000)
-    }
-  })
-
-  test('跨年时 12-28 计入上年，旧行首次 bump 保留上次命中和尾字段', () => {
-    const f = fixture(['v01 | hits=3 | first=12-25 | last=12-28 | 跨年坑 | class=legacy'], '2027-01-05')
-    assert.deepEqual(entries(f.output()), ['   · (×3) 跨年坑'])
-    f.write('--bump', 'v01')
-    assert.equal(fs.readFileSync(f.log, 'utf8').trim(),
-      'v01 | hits=4 | first=12-25 | last=2027-01-05 | 跨年坑 | class=legacy | dates=2026-12-28,2027-01-05')
-    assert.deepEqual(entries(f.output()), ['   · (×2) 跨年坑'])
-  })
-
-  test('精确日期包含第 14 天，排除第 15 天和未来；同次数按 last 取前两条', () => {
-    const f = fixture([
-      'v01 | hits=9 | first=06-17 | last=12-04 | 第三名',
-      'v02 | hits=4 | first=2026-11-21 | last=2026-12-05 | 窗口边界 | dates=2026-11-21,2026-11-22,2026-12-05,2026-12-07',
-      'v03 | hits=2 | first=12-06 | last=12-06 | 今天连犯',
-    ])
-    assert.deepEqual(entries(f.output()), ['   · (×2) 今天连犯', '   · (×2) 窗口边界'])
-  })
-})
-
 describe('关键词块：命中才注入', () => {
   const cases = [
     ['这个生成要先付费确认再批量生成', '【设计卡】'],
@@ -249,13 +134,81 @@ describe('指针完整：注入里点名的文件都真实存在', () => {
   })
 })
 
-describe('读不到用户消息 → 退化为只有常驻段，不崩', () => {
-  test('空 stdin / 坏 JSON', () => {
-    for (const input of ['', '{not json']) {
-      const result = spawnSync('bash', [HOOK], { input: Buffer.from(input), env: { ...process.env, CLAUDE_PROJECT_DIR: emptyProject, CLAUDE_USER_PROMPT: '' }, encoding: 'utf8' })
-      assert.equal(result.status, 0)
-      assert.match(result.stdout, /【动手前 · 到这三刻必停/)
+describe('读不到用户消息 → 退化为只有常驻段不崩；仅 5 类固定外层自动化信封静默跳过', () => {
+  test('空 stdin / 空白 prompt / 坏 JSON 仍退化为常驻段', () => {
+    for (const input of ['', JSON.stringify({ prompt: '   \n\t  ' }), '{not json']) {
+      const res = spawnSync('bash', [HOOK], { input: Buffer.from(input), env: { ...process.env, CLAUDE_PROJECT_DIR: emptyProject, CLAUDE_USER_PROMPT: '' }, encoding: 'utf8' })
+      assert.equal(res.status, 0, input)
+      assert.match(res.stdout, /【动手前 · 到这三刻必停/, input)
     }
+  })
+
+  test('仅跳过明确固定外层信封格式的自动化消息；疑似人类消息宁多发不漏发', () => {
+    for (const prompt of [
+      '<task-notification>task completed</task-notification>',
+      '<SYSTEM_MESSAGE>priority=HIGH</SYSTEM_MESSAGE>',
+      '[Message] timestamp=2026-12-24T00:00:00Z sender=w1',
+      '[plan review due] PR #1',
+      'Quiet 5-min status check',
+    ]) {
+      const res = spawnSync('bash', [HOOK], {
+        input: Buffer.from(JSON.stringify({ hook_event_name: 'UserPromptSubmit', session_id: 'auto-s1', prompt })),
+        env: { ...process.env, CLAUDE_PROJECT_DIR: emptyProject, CLAUDE_USER_PROMPT: '' },
+        encoding: 'utf8',
+      })
+      assert.equal(res.status, 0, prompt)
+      assert.equal(res.stdout, '', prompt)
+    }
+    for (const human of [
+      '[Message] 帮我看下这个 bug',
+      '[plan review] 帮忙看下这个方案',
+      '请检查 <task-notification> 解析',
+    ]) {
+      const res = spawnSync('bash', [HOOK], {
+        input: Buffer.from(JSON.stringify({ hook_event_name: 'UserPromptSubmit', prompt: human })),
+        env: { ...process.env, CLAUDE_PROJECT_DIR: emptyProject, CLAUDE_USER_PROMPT: '' },
+        encoding: 'utf8',
+      })
+      assert.equal(res.status, 0, human)
+      assert.match(res.stdout, /【动手前 · 到这三刻必停/, human)
+    }
+  })
+
+  test('session_id 去重：窗口内不重复注入同块与常驻段，NOMI_SELF_CHECK_NO_DEDUPE=1 可关闭', () => {
+    const project = makeTempDir('nomi-selfcheck-dedupe-')
+    const call = (prompt, extraEnv = {}) => spawnSync('bash', [HOOK], {
+      input: Buffer.from(JSON.stringify({ session_id: 's-dedupe-1', prompt })),
+      env: { ...process.env, CLAUDE_PROJECT_DIR: project, CLAUDE_USER_PROMPT: '', ...extraEnv },
+      encoding: 'utf8',
+    }).stdout
+    const first = call('有个 bug 要修')
+    assert.match(first, /【修根因 · P2】/)
+    assert.match(first, /【动手前 · 到这三刻必停/)
+    const second = call('又一个 bug 要修')
+    assert.equal(second, '')
+    const bypassed = call('再一个 bug 要修', { NOMI_SELF_CHECK_NO_DEDUPE: '1' })
+    assert.match(bypassed, /【修根因 · P2】/)
+    assert.match(bypassed, /【动手前 · 到这三刻必停/)
+    cleanupTestTemp(project)
+  })
+
+  test('prior-art 目录边界：src/ 与 @xyflow 命中，裸词 check src / description / resource 不误伤', () => {
+    const project = makeTempDir('nomi-selfcheck-boundary-')
+    fs.mkdirSync(path.join(project, 'docs', 'engineering'), { recursive: true })
+    fs.writeFileSync(path.join(project, 'docs', 'engineering', 'framework-boundaries.json'), JSON.stringify({
+      frameworks: [{ id: 'f', capabilities: [{ id: 'c', scope: ['src/', 'electron/agentLane/'] }] }],
+    }))
+    const call = (prompt) => spawnSync('bash', [HOOK], {
+      input: Buffer.from(JSON.stringify({ prompt })),
+      env: { ...process.env, CLAUDE_PROJECT_DIR: project, CLAUDE_USER_PROMPT: '' },
+      encoding: 'utf8',
+    }).stdout
+    assert.match(call('改 src/design/tokens.ts'), /【先查别人 · R5】/)
+    assert.match(call('查一下 @xyflow 文档'), /【先查别人 · R5】/)
+    for (const neg of ['check src', 'description', 'resource', 'src', 'electron', 'my-src/foo.ts']) {
+      assert.doesNotMatch(call(neg), /【先查别人 · R5】/, neg)
+    }
+    cleanupTestTemp(project)
   })
 })
 

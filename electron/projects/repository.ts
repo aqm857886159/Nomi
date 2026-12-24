@@ -2,10 +2,10 @@
 // docs/plan/2026-06-04-runtime-split-execution.md 第 6 步）。
 // 依赖底层 runtimePaths / jsonFile / workspace，不反向依赖 runtime（无循环）。
 // 删除了原 runtime 里的死代码 uniqueDir / toSummary（全仓零调用，规则 1）。
-import { isViewportSave, withSavedViewports } from "../shared/canvas/canvasViewports";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { isViewportSave, withSavedViewports } from "../shared/canvas/canvasViewports";
 import { ensureExportDirs } from "../export/exportPaths";
 import { readJsonFileAsync, writeJsonFileAtomicAsync } from "../jsonFile";
 import type { JsonRecord } from "../jsonUtils";
@@ -36,12 +36,14 @@ import {
   deleteWorkspaceProject,
   diagnoseWorkspaceProject,
   drainWorkspacePersistenceWrites,
+  enqueueProjectWrite,
   listWorkspaceProjects,
   readWorkspaceProject,
   readWorkspaceProjectAsync,
   recoverWorkspaceProject,
   resolveWorkspaceProjectDir,
   saveWorkspaceProject,
+  updateWorkspaceProject,
 } from "../workspace/workspaceRepository";
 
 export type ProjectRecord = {
@@ -287,14 +289,40 @@ export async function saveProject(projectId: string, input: unknown): Promise<Pr
   }
 
   if (input && typeof input === "object" && "expectedBinding" in input) throw new Error("project_binding_stale");
-  const projectDir = legacyProjectDirById(id);
-  if (!projectDir) throw new Error("Cannot save unknown workspace project");
-  const record = isViewportSave(input)
-    ? withSavedViewports(await readJsonFileAsync(path.join(projectDir, PROJECT_FILE)) as ProjectRecord, input.payload)
-    : normalizeProjectRecord({ ...(input as JsonRecord), id });
+  return enqueueProjectWrite(id, getWorkspaceRepositoryDeps(), async () => {
+    const projectDir = legacyProjectDirById(id);
+    if (!projectDir) throw new Error("Cannot save unknown workspace project");
+    const record = isViewportSave(input)
+      ? withSavedViewports(await readJsonFileAsync(path.join(projectDir, PROJECT_FILE), { retrySharingViolation: true }) as ProjectRecord, input.payload)
+      : normalizeProjectRecord({ ...(input as JsonRecord), id });
+    return writeUnregisteredProject(projectDir, record);
+  });
+}
+
+async function writeUnregisteredProject(projectDir: string, record: ProjectRecord): Promise<ProjectRecord> {
   ensureProjectFolders(projectDir);
   await writeJsonFileAtomicAsync(path.join(projectDir, PROJECT_FILE), record);
   return record;
+}
+
+/**
+ * 在盘上现值的基础上改项目（锁内读、锁内写）。`change` 必须同步：拿到现值，返回要写的记录；返回 null = 不用改。
+ * 从调用到排进写盘队列之间没有 await。项目不在返回 null。
+ */
+export async function updateProject(
+  projectId: string,
+  change: (current: ProjectRecord) => ProjectRecord | null,
+): Promise<ProjectRecord | null> {
+  const id = String(projectId || "").trim();
+  const deps = getWorkspaceRepositoryDeps();
+  if (findRecentWorkspace(deps.settingsRoot, id)) return updateWorkspaceProject(id, change, deps);
+  return enqueueProjectWrite(id, deps, async () => {
+    const projectDir = legacyProjectDirById(id);
+    if (!projectDir) return null;
+    const current = normalizeProjectRecord((await readJsonFileAsync(path.join(projectDir, PROJECT_FILE), { retrySharingViolation: true })) as ProjectRecord);
+    const next = change(current);
+    return next === null ? current : writeUnregisteredProject(projectDir, normalizeProjectRecord({ ...next, id }));
+  });
 }
 
 /**

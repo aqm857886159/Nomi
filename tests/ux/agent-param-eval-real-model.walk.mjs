@@ -14,6 +14,7 @@ import { cleanupTestTemp, makeTempDir } from '../../scripts/_test-temp.mjs'
 //   ② 真实页面输入 文稿敲进编辑器、素材从素材库文件选择器导入、指令打进 composer、模型从下拉里选；
 //   ③ 真实轨迹    工具调用 / 拒收原文读磁盘上的 lane transcript，草稿计划读 `.nomi/runs/*/run.json`（宿主准入后的真相）；
 //   ④ 钱          生成一律停在付费确认卡，跑器只点「取消」——整场只花大脑模型的文字费用，零生成额度。
+//                 文字费走付费总闸（_paidRun）加剪辑评测的转发层和账本：每发请求先预留，单题、整场超上限就整场停。
 //
 // ── 每题一个新项目 ──
 // 题与题互不干扰：每题开一个全新的空白项目，按 `fixture` 搭起始态（文稿 / 素材 / 固定草稿存储夹具）。
@@ -22,7 +23,8 @@ import { cleanupTestTemp, makeTempDir } from '../../scripts/_test-temp.mjs'
 //
 // ── 跑法（花钱：只有大脑模型的文字费，由协调跑）──
 //   pnpm run build
-//   NOMI_SPEND_OK=1 node tests/ux/agent-param-eval-real-model.walk.mjs --model "<在线大脑模型展示名>" --label base [--only P01,P02] [--limit 10]
+//   NOMI_SPEND_OK=1 node tests/ux/agent-param-eval-real-model.walk.mjs --model "<供应商>/<模型编号>" --single-cap-usd 0.38 --stage-cap-usd 10 --rates <当天价目.json> [--only P01,P02] [--limit 10]
+//   NOMI_PAID_REHEARSAL=no-key node tests/ux/agent-param-eval-real-model.walk.mjs --model apimart/deepseek-v4-pro --single-cap-usd 0.38 --stage-cap-usd 10   # 免费走一遍付费路
 //   node tests/ux/agent-param-eval-real-model.walk.mjs --dry-run      # 不连真实模型、不用真实凭据：验起 App / 所有起始态 / 假模型进入测试段 / 写轨迹文件
 // 产物：artifacts/agent-param-eval/<label>/（被忽略）：report.json、summary.json、trajectories/<题号>.jsonl、<题号>.outcome.json
 import { stationTimeout } from './_station-budget.mjs'
@@ -32,18 +34,22 @@ import { execFileSync } from 'node:child_process'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 import ffmpegPath from 'ffmpeg-static'
+import { expect } from './_assert.mjs'
 
-import { assertPaidRunAllowed } from './_paidRun.mjs'
-import { ENV_KEY_VAR } from './_paidEnvKey.mjs'
+import { openPaidWalk } from './_paidRun.mjs'
+import { ENV_KEY_VAR, assertNoSecretOnDisk } from './_paidEnvKey.mjs'
+import { startRehearsalStandIn } from './_paidNetwork.mjs'
+import { budget } from '../../evals/agent-editing/budget.mjs'
+import { chatRelay } from '../../evals/agent-editing/chat.mjs'
 import { closeNomiApp, launchNomiApp } from './_launchApp.mjs'
 import { readAlignedCalls } from './askback-trajectory.mjs'
-import { createAgentRuntimeFixture, FIXTURE_TEXT_MODEL_LABEL } from './agent-runtime-fixture.mjs'
+import { createAgentRuntimeFixture, FIXTURE_TEXT_MODEL, FIXTURE_VENDOR, measuredFixtureUsage, sendReply } from './agent-runtime-fixture.mjs'
 import { draftFixture, seedDraftFixture } from './agent-param-eval-fixtures.mjs'
 import { createCardDriver } from './agent-param-eval-cards.mjs'
 import { lastAssistantText, taskTrajectory, readCanvasSummary, readRunJsons } from './agent-param-eval-collect.mjs'
 import { formatSummary, judgeTask, planShotsFromRuns, summarize } from './agent-param-eval-judge.mjs'
 import {
-  CANVAS_PANEL, COMPOSER_INPUT, COMPOSER_MODEL, COMPOSER_SEND, DOCUMENT, MODEL_POPOVER, escapeForRegExp, expandResidentPanel,
+  CANVAS_PANEL, COMPOSER_INPUT, COMPOSER_MODEL, COMPOSER_SEND, DOCUMENT, MODEL_POPOVER, createRuntimeWalk, expandResidentPanel,
 } from './agent-runtime-walk-support.mjs'
 import { leaveProjectIfOpen, newProjectEntry, openRailDrawer, switchWorkspace } from './_shell.mjs'
 
@@ -54,14 +60,26 @@ const repoRoot = path.resolve(here, '../..')
 const { values } = parseArgs({ options: {
   model: { type: 'string' }, label: { type: 'string' }, 'output-dir': { type: 'string' },
   only: { type: 'string' }, limit: { type: 'string' }, 'dry-run': { type: 'boolean' },
+  'single-cap-usd': { type: 'string' }, 'stage-cap-usd': { type: 'string' }, rates: { type: 'string' },
 } })
 
 const BANK = JSON.parse(fs.readFileSync(path.join(here, 'agent-param-eval.cases.json'), 'utf8'))
 const DRY_RUN = values['dry-run'] === true
-const MODEL_LABEL = values.model
-if (!DRY_RUN && !MODEL_LABEL) {
-  throw new Error('必须用 --model "<在线大脑模型展示名>" 指定被测大脑模型（走查里的默认模型会下架，不留默认）。只想验仪器用 --dry-run。')
+// 大脑模型按「供应商 / 模型编号」点名：同名模型多家都有，按展示名取第一个会量错对象。
+const MODEL = values.model ?? (DRY_RUN ? `${FIXTURE_VENDOR}/${FIXTURE_TEXT_MODEL}` : '')
+const [, vendorKey, modelKey] = /^([^/]+)\/(.+)$/.exec(MODEL) ?? []
+if (!modelKey) {
+  throw new Error('必须用 --model "<供应商>/<模型编号>" 指定被测大脑模型（走查里的默认模型会下架，不留默认）。只想验仪器用 --dry-run。')
 }
+// 上限和价目缺一个就不起应用：账本缺参数时默认给满额，这里不许靠默认。演练用编的价目，走同一套记账。
+const REHEARSAL = !DRY_RUN && Boolean(process.env.NOMI_PAID_REHEARSAL)
+const required = DRY_RUN ? [] : ['single-cap-usd', 'stage-cap-usd', ...(REHEARSAL ? [] : ['rates'])]
+const absent = required.filter((name) => !values[name])
+if (absent.length) throw new Error(`缺 ${absent.map((name) => `--${name}`).join('、')}：没有花费上限和当天价目不起应用（一分钱没花）`)
+const ledger = DRY_RUN ? null : budget('full', values['single-cap-usd'], values['stage-cap-usd'])
+const rates = REHEARSAL ? { date: new Date().toISOString().slice(0, 10), [MODEL]: { input: 0.1, output: 0.1 } }
+  : values.rates && JSON.parse(fs.readFileSync(path.resolve(values.rates), 'utf8'))
+process.argv.splice(2) // 上面解析完了；走查夹具只认它自己的参数。
 const LABEL = values.label || (DRY_RUN ? 'dry-run' : 'run')
 const outputDir = path.resolve(repoRoot, values['output-dir'] || `artifacts/agent-param-eval/${LABEL}`)
 fs.mkdirSync(path.join(outputDir, 'trajectories'), { recursive: true })
@@ -94,31 +112,55 @@ function makeAssetFiles() {
 }
 
 const report = {
-  label: LABEL, dryRun: DRY_RUN, model: MODEL_LABEL ?? null, tasks: TASKS.length,
+  label: LABEL, dryRun: DRY_RUN, model: MODEL, tasks: TASKS.length,
   sourceSha: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repoRoot, encoding: 'utf8' }).trim(),
-  startedAt: new Date().toISOString(), cases: [],
+  startedAt: new Date().toISOString(), cases: [], ledger,
 }
+const persist = () => fs.writeFileSync(path.join(outputDir, 'report.json'), JSON.stringify(report, null, 2))
+/** 不花钱时顶替大脑的回话：看一眼画布再说一句。干跑和付费路演练共用。 */
+function probeReply(body) {
+  const lastUser = body.messages.findLastIndex((message) => message.role === 'user')
+  const sawCanvas = body.messages.slice(lastUser + 1).some((message) => message.role === 'tool')
+  return sawCanvas ? { type: 'text', text: 'Harness test stage reached.' }
+    : { type: 'tool', id: 'param-dry-canvas', name: 'look_at_canvas', args: {} }
+}
+/** 当前这一题的账；转发层只认这一个对象，每题开头清零。 */
+const trial = {}
 const results = []
 const unscorable = []
 
-let app, win, failure, guard, fakeModel
+let app, win, iso, failure, paid, relay, fakeModel
 try {
-  // This instrument copies the real catalog even if the shell also has an environment key.
-  if (!DRY_RUN) guard = assertPaidRunAllowed('agent-param-eval-real-model.walk.mjs', { ...process.env, [ENV_KEY_VAR]: '' })
-  const iso = prepareIsolation(isoDir, { requireCatalog: !DRY_RUN })
   if (DRY_RUN) {
+    iso = prepareIsolation(isoDir, { requireCatalog: false })
     fakeModel = await createAgentRuntimeFixture({ rootDir: repoRoot, settingsDir: iso.settingsDir })
-    fakeModel.respond({ label: 'parameter harness test-stage probe', match: () => true, reply: (body) => {
-      const lastUser = body.messages.findLastIndex((message) => message.role === 'user')
-      const sawCanvas = body.messages.slice(lastUser + 1).some((message) => message.role === 'tool')
-      return sawCanvas ? { type: 'text', text: 'Harness test stage reached.' }
-        : { type: 'tool', id: 'param-dry-canvas', name: 'look_at_canvas', args: {} }
-    } })
+    fakeModel.respond({ label: 'parameter harness test-stage probe', match: () => true, reply: probeReply })
+    ;({ app, win } = await launchNomiApp({ name: 'agent-param-eval', userDataDir: iso.chromiumDir,
+      projectsDir: iso.projectsDir, settingsDir: iso.settingsDir, capabilityDir: iso.capabilityDir, hostConfigDir: iso.hostConfigDir,
+      mainRequire: [path.join(repoRoot, 'scripts/walkthrough-network-guard.cjs')],
+      env: { NOMI_TEST_NETWORK_GUARD: '1', NOMI_WALK_ALLOW_ORIGINS: '' } }))
+  } else {
+    fs.mkdirSync(path.join(isoDir, 'user-data'), { recursive: true })
+    let launchEnv
+    paid = await openPaidWalk('agent-param-eval-real-model.walk.mjs', 'agent-param-eval', [{ vendorKey, modelKey }], {
+      // 这份脚本一直用本机保存的账号，壳里有 Key 也不改道。
+      env: { ...process.env, [ENV_KEY_VAR]: '' },
+      createWalk: (name, options) => { launchEnv = options.env; return createRuntimeWalk(name, { env: launchEnv, profileDir: isoDir }) },
+      startStandIn: (options) => startRehearsalStandIn({ ...options, answerChat: (body, response) => {
+        const reply = probeReply(body)
+        sendReply({ response, model: body.model, id: 'param-rehearsal', usage: () => measuredFixtureUsage(body, reply) }, reply)
+      } }),
+      recordAllowedBodies: true, judgesBodyInRehearsal: true, standInWithRealKey: true,
+    })
+    const upstream = paid.vendorUpstream()
+    relay = await chatRelay({ upstream, model: { provider: vendorKey, modelKey }, rates, ledger, trial, persist })
+    // 转发层是唯一出口，没有请求能绕过账本。
+    Object.assign(launchEnv, upstream.launchEnvVia(relay.origin), { NOMI_WALK_ALLOW_ORIGINS: '' })
+    const started = await paid.walk.start({ first: true })
+    ;({ app, win } = started)
+    iso = { projectsDir: started.projectsDir }
+    await paid.lockToAuthorizedModels(win)
   }
-  ;({ app, win } = await launchNomiApp({ name: 'agent-param-eval', userDataDir: iso.chromiumDir,
-    projectsDir: iso.projectsDir, settingsDir: iso.settingsDir, capabilityDir: iso.capabilityDir, hostConfigDir: iso.hostConfigDir,
-    ...(DRY_RUN ? { mainRequire: [path.join(repoRoot, 'scripts/walkthrough-network-guard.cjs')],
-      env: { NOMI_TEST_NETWORK_GUARD: '1', NOMI_WALK_ALLOW_ORIGINS: '' } } : {}) }))
   await dismissSplashIfPresent(win)
   const assetFiles = TASKS.some((task) => task.fixture === 'assets') ? makeAssetFiles() : []
 
@@ -192,11 +234,11 @@ try {
     await expandResidentPanel(win)
     await win.locator(`${CANVAS_PANEL} ${COMPOSER_MODEL}`).click({ timeout: stationTimeout({ operations: 2 }) })
     const popover = win.locator(`${CANVAS_PANEL} ${MODEL_POPOVER}`)
-    const target = DRY_RUN ? FIXTURE_TEXT_MODEL_LABEL : MODEL_LABEL
-    const search = popover.locator('[data-v4-model-search="true"] input').first()
-    if (await search.isVisible().catch(() => false)) await search.fill(target)
-    const option = popover.locator('[role="listbox"] [role="option"]')
-      .filter({ has: win.locator('[data-v4-model-option-label]').filter({ hasText: new RegExp(escapeForRegExp(target)) }) }).first()
+    const value = `${encodeURIComponent(vendorKey)}/${encodeURIComponent(modelKey)}`
+    const option = popover.locator(`[role="option"][data-v4-model-option="${value}"]`)
+    await expect(option).toHaveCount(1, { timeout: stationTimeout({ operations: 2 }) }).catch(() => {
+      throw Object.assign(new Error(`模型列表里找不到 ${MODEL}，整场停下`), { fatal: true })
+    })
     await option.click({ timeout: stationTimeout({ operations: 2 }) })
     await win.waitForTimeout(800)
   }
@@ -221,11 +263,12 @@ try {
   for (const task of TASKS) {
     const row = { id: task.id, lang: task.lang, family: task.family, fixture: task.fixture, say: task.say }
     const started = Date.now()
+    Object.assign(trial, { spent: 0, usage: [], finishReasons: [] })
     let projectDir
     try {
-      if (task.fixtureUnavailable) throw Object.assign(new Error(task.fixtureUnavailable), { setup: true })
       let seeded
       ;({ projectDir, seeded } = await openFreshProject(task))
+      if (paid) paid.walk.report.projectRoot = projectDir
       await answerTelemetryConsentIfShown()
       // ── 起始态 ──
       if (task.fixture === 'assets') {
@@ -246,8 +289,10 @@ try {
       }
       await pickModel()
       // ── 被测的那句话 ──
+      relay?.start()
       const turn = await say(task.say, task.id, task, projectDir)
-      if (DRY_RUN) {
+      relay?.stop()
+      if (DRY_RUN || REHEARSAL) {
         const probe = readAlignedCalls(projectDir).find((call) => call.name === 'look_at_canvas' && call.hasResult && !call.isError)
         row.testStageEntered = Boolean(probe)
         row.dryRunOk = !turn.timedOut && Boolean(probe)
@@ -267,13 +312,17 @@ try {
       writeOutcome(task, projectDir, { turns: [turn], finalText, shotsBefore, shotsAfter, judged, preludeCalls })
       console.log(`${task.id} ${judged.passed ? 'PASS' : 'FAIL'} calls=[${judged.calls.join(',')}] retries=${judged.retries}${judged.failed.length ? ` failed=${judged.failed.join(' | ')}` : ''}`)
     } catch (error) {
+      if (error.fatal) throw error
       row.error = error.message
       if (error.setup) { row.unscorable = true; unscorable.push(task.id) } else { row.instrumentError = true; unscorable.push(task.id) }
       console.log(`${task.id} UNSCORABLE ${error.message}`)
       if (projectDir) writeOutcome(task, projectDir, { error: error.message })
     }
+    if (paid) Object.assign(row, { spentMicroUsd: trial.spent, usage: trial.usage })
     report.cases.push(row)
-    fs.writeFileSync(path.join(outputDir, 'report.json'), JSON.stringify(report, null, 2))
+    persist()
+    // 超上限、缺用量、没标价的请求：转发层已经不再放行，这里整场停，免得后面的题记成模型答错。
+    relay?.check()
   }
 
   function writeOutcome(task, projectDir, extra) {
@@ -295,8 +344,11 @@ try {
     report.dryRunOk = report.cases.length === TASKS.length && report.cases.every((row) => row.dryRunOk) && report.mediaRequests === 0
     if (!report.dryRunOk) process.exitCode = 1
   }
+  if (REHEARSAL && !report.cases.every((row) => row.dryRunOk)) throw new Error('演练里有题没走到被测段')
   report.summary = summarize(results.filter((item) => !unscorable.includes(item.id)), unscorable, BANK.tasks)
   fs.writeFileSync(path.join(outputDir, 'summary.json'), JSON.stringify(report.summary, null, 2))
+  report.excluded = BANK.untestable.filter((item) => item.id)
+  for (const item of report.excluded) console.log(`剔除不计 ${item.id}：${item.why}`)
   console.log(`\n${DRY_RUN ? '（干跑：仅本机假模型，下面的数是假模型探针的底数，不是产品结论）\n' : ''}${formatSummary(report.summary)}`)
   await win.screenshot({ path: path.join(outputDir, 'last-screen.png') }).catch(() => {})
 } catch (error) {
@@ -306,15 +358,16 @@ try {
   if (win) await win.screenshot({ path: path.join(outputDir, 'failure.png') }).catch(() => {})
 } finally {
   try {
-    if (app) await closeNomiApp(app)
+    if (paid) await paid.finish(failure)
+    else if (app) await closeNomiApp(app)
   } finally {
     if (fakeModel) await fakeModel.close()
+    if (relay) {
+      await relay.close()
+      for (const dir of [outputDir, paid.walk.outputDir]) assertNoSecretOnDisk(dir, [...relay.keys])
+    }
     cleanupTestTemp(isoDir)
     cleanupTestTemp(mediaTmp)
-    if (guard) {
-      guard.assertRealProfileUntouched()
-      report.realProfileUntouched = true
-    }
     report.endedAt = new Date().toISOString()
     fs.writeFileSync(path.join(outputDir, 'report.json'), JSON.stringify(report, null, 2))
     console.log(`report → ${pathToFileURL(path.join(outputDir, 'report.json')).href}`)

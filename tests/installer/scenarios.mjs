@@ -20,6 +20,7 @@ export const REQUIRED_COVERAGE = Object.freeze({
   'loose-user-file': '安装目录顶层有一个散文件',
   'install-dir-full-of-user-files': '安装目录本身就是装满用户文件的目录',
   'old-to-new': '旧版 0.24.0 → 新版',
+  'latest-to-new': '最近发布版 → 新版（清单卸载器自清旧文件）',
   'new-to-newer': '新版 → 更新版（新卸载程序）',
   'plain-uninstall': '普通卸载',
   'locked-user-file': '用户文件被别的程序占着',
@@ -130,6 +131,11 @@ export const SCENARIOS = Object.freeze([
     id: 'old-to-new-locked-uninstaller', card: 'A16',
     covers: ['locked-uninstaller', 'old-to-new'],
     title: '独占登记卸载程序：静默下恰好一个双语框、退出 2、旧版字节与登记不变；释放后重试成功',
+  },
+  {
+    id: 'latest-release-to-new-update', card: 'A17',
+    covers: ['latest-to-new', 'user-data-three-places', 'plain-uninstall'],
+    title: '最近发布版 → 新版：靠旧版清单卸载器清掉已退出顶层的旧文件（不留旧图形库），三处用户数据原样保留，再卸载清空',
   },
 ])
 

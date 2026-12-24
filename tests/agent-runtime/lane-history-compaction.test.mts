@@ -90,9 +90,17 @@ test('R04 current operation original intent remains in requests when automatic c
   const lane = await f.openLane({ ...f.options, model: { ...f.options.model, contextWindow: 1000000 } });
   await lane.execute({ kind: 'prompt', text: 'Earlier unrelated job' });
   await lane.execute({ kind: 'prompt', text: 'ONLY_THREE_CHARACTERS_CURRENT_JOB' });
-  const request = JSON.stringify(f.http.requests.at(-1)!.body);
-  assert.match(request, /ONLY_THREE_CHARACTERS_CURRENT_JOB/);
-  assert.doesNotMatch(request, /Earlier unrelated job/);
+  const body = f.http.requests.at(-1)!.body as { messages: Array<{ role: string; content: unknown }> };
+  const systemText = body.messages.filter(m => m.role === 'system').map(m => JSON.stringify(m.content)).join('\n');
+  const nonSummaryMessages = body.messages
+    .filter(m => m.role !== 'system' && !JSON.stringify(m.content).includes('<summary>'))
+    .map(m => JSON.stringify(m.content))
+    .join('\n');
+  assert.match(JSON.stringify(body), /ONLY_THREE_CHARACTERS_CURRENT_JOB/);
+  // Current-operation intent quote and non-summary messages must exclude the earlier job;
+  // only the compaction summary's chronological creator-words section retains it verbatim.
+  assert.doesNotMatch(systemText, /Earlier unrelated job/);
+  assert.doesNotMatch(nonSummaryMessages, /Earlier unrelated job/);
 });
 
 test('R03 paged history remains current-branch-only and original IDs survive reopen', async (t) => {
@@ -187,6 +195,9 @@ test('S25 explicit Continue still addresses the original stopped entry after com
 test('independent R04 live lifecycle: short steer survives two lossy SDK compactions with long seed', async t => {
   const f = await createLaneFixture(t, [
     { type: 'message', parts: [{ type: 'text', text: 'material '.repeat(18000) }, { type: 'toolCall', id: 'read-one', name: 'read_script', arguments: { scope: 'full' } }], usage: { input: 81000, output: 100 } },
+    // Compaction #1 is a split turn once nomi.input is recognized as a turn start:
+    // pi calls generateSummaryWithUsage (seed) and generateTurnPrefixSummary (steer).
+    { type: 'text', text: 'summary deliberately omits task' },
     { type: 'text', text: 'summary deliberately omits task' },
     { type: 'message', parts: [{ type: 'text', text: 'material '.repeat(18000) }, { type: 'toolCall', id: 'read-two', name: 'read_script', arguments: { scope: 'full' } }], usage: { input: 81000, output: 100 } },
     { type: 'text', text: 'summary deliberately omits task' },

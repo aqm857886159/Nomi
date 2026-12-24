@@ -1,0 +1,37 @@
+{
+  "name": "文稿和提示词框内 AI 改写会话",
+  "subject": "prompt.rewrite-session",
+  "lifecycle": "session",
+  "authority_kind": "writer",
+  "trust_domain": "renderer",
+  "fact_kind": "state-machine",
+  "migration_status": "converged",
+  "owner": {
+    "path": "src/workbench/creation/aiRewrite/rewriteSession.ts",
+    "symbol": "rewriteSessionKey"
+  },
+  "write_api": [
+    {
+      "path": "src/workbench/creation/aiRewrite/rewriteSession.ts",
+      "symbol": "rewriteSessionKey"
+    },
+    {
+      "path": "src/workbench/creation/aiRewrite/rewriteController.ts",
+      "symbol": "createRewriteController"
+    },
+    {
+      "path": "src/workbench/creation/aiRewrite/aiRewriteBinding.ts",
+      "symbol": "useAiRewrite"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "src/workbench/creation/aiRewrite/aiRewrite.test.ts",
+  "allowed_consumers": [
+    "src/workbench/creation/aiRewrite/AiRewriteBar.tsx",
+    "src/workbench/assets/PromptEditor.tsx",
+    "src/workbench/generationCanvas/nodes/nodePromptRewrite.tsx",
+    "src/workbench/generationCanvas/nodes/NodePromptTranslator.tsx"
+  ],
+  "since": "2026-12-07",
+  "notes": "文稿改写、画布帮写和翻译共用 ProseMirror 插件、流式控制器和接受事务。预览不写入，提示词变更使结果失效，重试从新原文出发。"
+}

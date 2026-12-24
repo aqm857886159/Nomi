@@ -1,9 +1,9 @@
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
-import { createRequire } from 'node:module'
 import path from 'node:path'
 import { chromium, type Browser, type Page } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { bundleProduct, openProductPage } from './productPage.testkit'
 
 // 第⑤刀特征测试（Commit 1 先落盘，在未改生产代码与删掉 outsidePress.ts 之后都用同一套真浏览器契约核对）：
 // 1. 画布平移面（d3-zoom 在 mousedown 上 stopImmediatePropagation）与卡片冒泡拦截（pointerdown stopPropagation）外点都能收起；
@@ -22,38 +22,6 @@ function ensureTailwindCss(): string {
     }
   }
   return fs.readFileSync(CSS_FILE, 'utf8')
-}
-
-async function bundle(contents: string): Promise<string> {
-  const require = createRequire(import.meta.url)
-  const { build } = createRequire(require.resolve('vite/package.json'))('esbuild')
-  const result = await build({
-    stdin: { contents, resolveDir: ROOT, loader: 'tsx' },
-    bundle: true,
-    write: false,
-    platform: 'browser',
-    format: 'iife',
-    jsx: 'automatic',
-    loader: {
-      '.css': 'empty',
-      '.svg': 'dataurl',
-      '.png': 'dataurl',
-      '.jpg': 'dataurl',
-      '.webp': 'dataurl',
-      '.woff2': 'dataurl',
-      '.glb': 'dataurl',
-      '.hdr': 'dataurl',
-      '.wasm': 'dataurl',
-    },
-    logLevel: 'error',
-    define: {
-      'process.env.NODE_ENV': '"development"',
-      'import.meta.url': '"http://localhost/"',
-      'import.meta.env': '{"DEV":false,"PROD":true,"MODE":"test"}',
-      global: 'globalThis',
-    },
-  })
-  return result.outputFiles[0].text
 }
 
 const LISTENER_PROBE_PRELUDE = `
@@ -306,15 +274,12 @@ async function getDismissCount(): Promise<number> {
 
 beforeAll(async () => {
   const css = ensureTailwindCss()
-  const appScript = await bundle(HOST)
+  const appScript = await bundleProduct(HOST)
   browser = await chromium.launch({ headless: true })
   page = await browser.newPage({ viewport: { width: 1100, height: 780 } })
   const errors: string[] = []
   page.on('pageerror', (err) => errors.push(err.message))
-  await page.setContent('<!doctype html><html data-mantine-color-scheme="light"><head></head><body><main id="root"></main></body></html>')
-  await page.addStyleTag({ content: css })
-  await page.addScriptTag({ content: LISTENER_PROBE_PRELUDE })
-  await page.addScriptTag({ content: appScript })
+  await openProductPage(page, { colorScheme: 'light', styles: [css], scripts: [LISTENER_PROBE_PRELUDE, appScript] })
   await page.waitForSelector('[data-testid="canvas-pan-surface"]', { timeout: 15_000 })
   if (errors.length > 0) {
     throw new Error(`宿主初始化报错：${errors.join(' | ')}`)

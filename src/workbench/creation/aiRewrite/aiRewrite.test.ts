@@ -1,10 +1,14 @@
+import { AssetMention } from '../../assets/AssetMentionNode'
+import { promptToContent, contentToPrompt } from '../../assets/promptEditorContent'
+import { encodeMention } from '../../assets/promptMentions'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { getSchema } from '@tiptap/core'
 import StarterKit from '@tiptap/starter-kit'
 import { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { EditorState, TextSelection, type Transaction } from '@tiptap/pm/state'
-import { history, undo } from '@tiptap/pm/history'
+import { history, undo, redo } from '@tiptap/pm/history'
 import i18n from '../../../i18n'
+import { markdownToTiptapContent } from '../../../../electron/shared/document/markdownToTiptap'
 import { VendorRequestError, encodeVendorErrorMessage } from '../../../../electron/vendor/vendorHttp'
 import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from '../../project/projectSessionTestHarness'
 import { createRewriteController, type RewriteController, type RewriteHost } from './rewriteController'
@@ -22,6 +26,8 @@ const doc = (...paragraphs: string[]): ProseMirrorNode =>
     type: 'doc',
     content: paragraphs.map((text) => ({ type: 'paragraph', content: [{ type: 'text', text }] })),
   })
+
+const markdownDoc = (markdown: string): ProseMirrorNode => schema.nodeFromJSON({ type: 'doc', content: markdownToTiptapContent(markdown) })
 
 type TestHost = RewriteHost & {
   select(from: number, to: number): void
@@ -201,6 +207,23 @@ describe('选中文字 → AI 编辑：就地出结果', () => {
     expect(host.text()).toBe('第一句。\n第二句。')
     host.undo()
     expect(host.text()).toBe([P1, P2, P3].join('\n'))
+  })
+
+  it.each([
+    ['改成一句', '雪落船票', '# 第一场\n\n雪落船票攥在手里。'],
+    ['改成两句', '雪夜车站\n林夏把半张船票', '# 第一场雪夜车站\n\n林夏把半张船票攥在手里。'],
+  ])('从标题中间选到正文中间，%s：剩下的半句还是正文', async (_label, reply, expected) => {
+    host = createHost(markdownDoc('# 第一场雨夜码头\n\n林夏把旧船票攥在手里。'))
+    controller.dispose()
+    controller = createRewriteController(host)
+    host.select(4, 16)
+    expect(rangeText(host.state.doc, 4, 16)).toBe('雨夜码头\n林夏把旧船票')
+    controller.open()
+    controller.submit(REQUIREMENT)
+    ;(await fake.request(1)).reply(reply)
+    await host.until(() => getRewriteSession(host.state)?.status === 'result')
+    controller.accept()
+    expect(host.state.doc.toJSON()).toEqual(markdownDoc(expected).toJSON())
   })
 
   it('追加要求和 ↻ 用的是同一段原文（不是上一版结果）', async () => {
@@ -482,11 +505,20 @@ describe('就地显示：删掉的划线、新加的标出来、段尾两个小�
 
 describe('键盘：Enter 接受、Esc 放弃（焦点在文档里时由插件处理）', () => {
   const plugin = createRewritePlugin()
-  const press = (key: string, init: Partial<KeyboardEvent> = {}): boolean => {
+  const press = (key: string, init: Partial<KeyboardEvent> = {}, composing = false): boolean => {
     const handler = plugin.props.handleKeyDown!
-    const view = { get state() { return host.state }, dispatch: (transaction: Transaction) => host.dispatch(transaction) }
+    const view = { composing, get state() { return host.state }, dispatch: (transaction: Transaction) => host.dispatch(transaction) }
     return Boolean(handler.call(plugin, view as never, { key, isComposing: false, shiftKey: false, ctrlKey: false, metaKey: false, altKey: false, ...init } as KeyboardEvent))
   }
+
+  it.each(['Enter', 'Escape'])('视图还在组字时，即使键盘事件没标记也把 %s 留给输入法', async key => {
+    await runToResult()
+    expect(press(key, {}, true)).toBe(false)
+    expect(getRewriteSession(host.state)?.status).toBe('result')
+    expect(host.text()).toBe([P1, P2, P3].join('\n'))
+    expect(press(key)).toBe(true)
+    expect(getRewriteSession(host.state)).toBeNull()
+  })
 
   it('结果态 Enter = 接受', async () => {
     await runToResult()
@@ -702,5 +734,135 @@ describe('会话的唯一 owner 是编辑器插件状态', () => {
     openOnSecondParagraph()
     expect(rewriteSessionKey.getState(host.state)?.session).toBe(getRewriteSession(host.state))
     expect(rangeText(host.state.doc, P2_FROM, P2_TO)).toBe(P2)
+  })
+})
+
+describe('PromptAssistInline · canvas through the shared rewrite controller', () => {
+  const promptSchema = getSchema([StarterKit, AssetMention])
+  const refs = [{ url: 'local:cat', index: 1, kind: 'image' }, { url: 'local:sky', index: 2, kind: 'video' }] as const
+  const [cat, sky] = refs.map(ref => encodeMention(ref.url))
+  const original = `  雨夜${cat}，街角\n${sky}。`
+  const noIdea = { text: '', instruction: '', skill: null }
+  function openPrompt(text = original, intent: 'image' | 'video' | 'translate' = 'video') {
+    controller.dispose()
+    host = createHost(promptSchema.nodeFromJSON(promptToContent(text, refs)))
+    host.switchDocument('project::node')
+    controller = createRewriteController(host)
+    expect(controller.open(intent)).toBe(true)
+    expect(fake.requests).toHaveLength(0)
+  }
+  const prompt = () => contentToPrompt(host.state.doc.toJSON())
+
+  it('previews without writing, accepts both atoms once, undoes and redoes in one step', async () => {
+    openPrompt()
+    controller.submit(noIdea)
+    controller.submit(noIdea)
+    await settle()
+    expect(fake.requests).toHaveLength(1)
+    const request = fake.requests[0]!
+    expect(request.prompt).toContain('⟦1⟧')
+    expect(request.prompt).not.toContain('local')
+    request.reply('夜雨⟦1⟧，近景\n⟦2⟧。')
+    await settle()
+    expect(controller.session()?.status).toBe('result')
+    expect(prompt()).toBe(original)
+    const changed = `  夜雨${cat}，近景\n${sky}。`
+    controller.accept()
+    expect(prompt()).toBe(changed)
+    expect(host.state.doc.lastChild?.firstChild?.attrs).toMatchObject(refs[1])
+    host.undo()
+    expect(prompt()).toBe(original)
+    redo(host.state, tr => host.dispatch(tr))
+    expect(prompt()).toBe(changed)
+  })
+
+  it.each(['discard', 'cancel running', 'error', 'lost mention', 'extra mention', 'unchanged'])('preserves the entire draft on %s', async mode => {
+    openPrompt()
+    const before = host.state.doc.toJSON()
+    controller.submit(REQUIREMENT)
+    await settle()
+    const request = fake.requests[0]!
+    if (mode === 'cancel running') controller.discard()
+    if (mode === 'error') request.fail('offline')
+    else request.reply(mode === 'lost mention' ? 'missing ⟦1⟧' : mode === 'extra mention' ? '⟦1⟧⟦2⟧@[asset:alien]' :
+      mode === 'unchanged' ? '雨夜⟦1⟧，街角\n⟦2⟧。' : '夜色⟦1⟧⟦2⟧')
+    await settle()
+    if (mode === 'discard') {
+      expect(controller.session()?.status).toBe('result')
+      controller.discard()
+    }
+    if (mode === 'discard' || mode === 'cancel running') expect(controller.session()).toBeNull()
+    else expect(controller.session()?.status).toBe('failed')
+    if (mode === 'lost mention' || mode === 'extra mention') {
+      expect(controller.session()?.failure).toBe(i18n.t('generationCommon.optimizer.mismatch'))
+    }
+    controller.accept()
+    expect(host.state.doc.toJSON()).toEqual(before)
+  })
+
+  it('edits at the end invalidate a pending request and retry reads the new original', async () => {
+    openPrompt('fog')
+    controller.submit(REQUIREMENT)
+    await settle()
+    host.edit(4, 4, ' again')
+    expect(controller.session()?.status).toBe('stale')
+    fake.requests[0]!.reply('old')
+    await settle()
+    controller.accept()
+    expect(prompt()).toBe('fog again')
+    controller.retry()
+    await settle()
+    expect(fake.requests[1]!.prompt).toContain('fog again')
+    fake.requests[1]!.reply('fresh')
+    await settle()
+    controller.accept()
+    expect(prompt()).toBe('fresh')
+  })
+
+  it('requires an idea for blank drafts, then allows one reversible insertion', async () => {
+    openPrompt('')
+    controller.submit(noIdea)
+    await settle()
+    expect(fake.requests).toHaveLength(0)
+    controller.submit(REQUIREMENT)
+    await settle()
+    fake.requests[0]!.reply('new')
+    await settle()
+    expect(prompt()).toBe('')
+    controller.accept()
+    expect(prompt()).toBe('new')
+    host.undo()
+    expect(prompt()).toBe('')
+  })
+
+  it('keeps a translation retry scoped to the chosen text when the caret moves and surrounding text changes', async () => {
+    openPrompt('今夜雨中街景')
+    host.select(3, 5)
+    controller.open('translate')
+    controller.submit(noIdea)
+    await settle()
+    host.select(7, 7)
+    host.type('！')
+    fake.requests[0]!.reply('late')
+    await settle()
+    expect(prompt()).toBe('今夜雨中街景！')
+    expect(controller.session()?.original).toBe('雨中')
+    controller.retry()
+    await settle()
+    fake.requests[1]!.reply('rain')
+    await settle()
+    expect(prompt()).toBe('今夜rain街景！')
+  })
+
+  it('translation waits for an explicit command, then applies directly with undo', async () => {
+    openPrompt('雨夜', 'translate')
+    controller.submit(noIdea)
+    await settle()
+    fake.requests[0]!.reply('rainy night')
+    await settle()
+    expect(prompt()).toBe('rainy night')
+    expect(controller.session()).toBeNull()
+    host.undo()
+    expect(prompt()).toBe('雨夜')
   })
 })

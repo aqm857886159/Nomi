@@ -327,6 +327,10 @@
       "reason": "项目会话租约与可信宿主判定的领域派发（从 dispatcher.ts 拆出控体积，属于 Nomi 项目领域本身）"
     },
     {
+      "path": "electron/capabilityCore/projectOutsideAccess.ts",
+      "reason": "外部读写一个项目内容的唯一入口：按「窗口开着 / 没开 / 正在打开」决定交给窗口还是写盘（项目此刻归谁是 Nomi 的领域规则；先查别人见 docs/engineering/direction-checks/2026-12-23-outside-write-single-entrance.md）"
+    },
+    {
       "path": "electron/capabilityCore/mcpCreativeGate.ts",
       "reason": "制作任务创意审批门（Anchor / Checkpoint Gate）的 Nomi 领域确认路由（从 mcpProtocol.ts 拆出控体积）"
     },
@@ -681,6 +685,10 @@
     {
       "path": "electron/shared/videoCapabilities/wan*",
       "reason": "视频生成能力的领域词表与契约"
+    },
+    {
+      "path": "electron/shared/imageCapabilities/kieImageWireFacts.ts",
+      "reason": "KIE 图像档案和请求校验共用的画幅与分辨率约束"
     },
     {
       "path": "electron/shared/imageCapabilities/runwayImageWireFacts.ts",
@@ -1503,6 +1511,10 @@
       "reason": "多供应商模型目录、中转地址、单价换算与各家供应商适配：Nomi 的供应商面，没有第三方等价物"
     },
     {
+      "path": "electron/catalog/seedModelMeta.ts",
+      "reason": "多供应商模型目录、中转地址、单价换算与各家供应商适配：Nomi 的供应商面，没有第三方等价物"
+    },
+    {
       "path": "electron/catalog/seedModelIdentity.ts",
       "reason": "多供应商模型目录、中转地址、单价换算与各家供应商适配：Nomi 的供应商面，没有第三方等价物"
     },
@@ -2005,6 +2017,10 @@
     {
       "path": "electron/projects/projectCanvasWrite.ts",
       "reason": "项目库：目录、最近项目与项目身份"
+    },
+    {
+      "path": "electron/projects/projectOpenRead.ts",
+      "reason": "项目库：打开项目时的那一次读盘"
     },
     {
       "path": "electron/projects/projectOpenTimeline.ts",
@@ -2890,7 +2906,15 @@
       "reason": "画布节点：各类生成节点的界面与状态呈现"
     },
     {
+      "path": "src/workbench/generationCanvas/nodes/director/agent/describeCharacterPositions.ts",
+      "reason": "画布节点：各类生成节点的界面与状态呈现"
+    },
+    {
       "path": "src/workbench/generationCanvas/nodes/director/agent/director*",
+      "reason": "画布节点：各类生成节点的界面与状态呈现"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/director/agent/stagingCapturePersist.ts",
       "reason": "画布节点：各类生成节点的界面与状态呈现"
     },
     {
@@ -3654,15 +3678,7 @@
       "reason": "画布节点：各类生成节点的界面与状态呈现"
     },
     {
-      "path": "src/workbench/generationCanvas/nodes/promptDiff.ts",
-      "reason": "画布节点：各类生成节点的界面与状态呈现"
-    },
-    {
       "path": "src/workbench/generationCanvas/nodes/promptReferenceImages.ts",
-      "reason": "画布节点：各类生成节点的界面与状态呈现"
-    },
-    {
-      "path": "src/workbench/generationCanvas/nodes/promptTranslate*",
       "reason": "画布节点：各类生成节点的界面与状态呈现"
     },
     {
@@ -4083,10 +4099,6 @@
     },
     {
       "path": "src/workbench/generationCanvas/runner/nodeSubmitInFlight.ts",
-      "reason": "画布节点的生成执行：提交、轮询、失败归属"
-    },
-    {
-      "path": "src/workbench/generationCanvas/runner/projectAssetHealthCheck.ts",
       "reason": "画布节点的生成执行：提交、轮询、失败归属"
     },
     {
@@ -4718,6 +4730,10 @@
       "reason": "能力落地到画布 / 分镜的渲染层写入点"
     },
     {
+      "path": "src/workbench/capability/projectSavedForReceipt.ts",
+      "reason": "能力落地到画布 / 分镜的渲染层写入点：外部写进窗口的内容存到盘上才许回「已应用」"
+    },
+    {
       "path": "src/workbench/capability/promptExtractionSpendCard.ts",
       "reason": "能力落地到画布 / 分镜的渲染层写入点"
     },
@@ -4798,7 +4814,11 @@
       "reason": "创作：文稿与分镜的编辑与编译"
     },
     {
-      "path": "src/workbench/creation/markdownToTiptap.ts",
+      "path": "electron/shared/document/documentContent.ts",
+      "reason": "创作：文稿与分镜的编辑与编译"
+    },
+    {
+      "path": "electron/shared/document/markdownToTiptap.ts",
       "reason": "创作：文稿与分镜的编辑与编译"
     },
     {
@@ -4942,8 +4962,8 @@
       "reason": "按画布节点和指定产物版本构造采纳片段并对齐产物实长"
     },
     {
-      "path": "src/workbench/timeline/composition.ts",
-      "reason": "调和手动设置、分镜和首个采纳画面的画幅优先权，撤销不能覆盖分镜决定"
+      "path": "src/workbench/timeline/clipSource.ts",
+      "reason": "说清时间轴上这一段来自哪个镜头或素材、用的是哪一版，读的地方不再各自猜"
     },
     {
       "path": "src/workbench/timeline/timelineDragPayload.ts",
@@ -4954,8 +4974,8 @@
       "reason": "以来源节点的当前及历史产物核对片段，回放采纳的版本"
     },
     {
-      "path": "src/workbench/timeline/timelineTypes.ts",
-      "reason": "硬切必须显式记录，Agent 不得将缺失转场当成创作者的剪辑决定"
+      "path": "src/workbench/export/timelineMedia.ts",
+      "reason": "逐段核对时间轴片段和它的画布来源：能存的交给素材库存到本机，存不下来的按镜头名点名并说去画布还是时间轴改"
     },
     {
       "path": "src/workbench/preview/PreviewSourcePanel.tsx",
@@ -4980,6 +5000,10 @@
     {
       "path": "src/workbench/assets/PromptEditor.tsx",
       "reason": "素材库界面：项目素材的浏览、分组、拖入画布"
+    },
+    {
+      "path": "src/workbench/assets/PromptSuggestionPanel.tsx",
+      "reason": "画布和 Agent 的提示词候选展示与选择，按入口组合项目素材引用、技能、提示词和画布帮写工具，定位与长列表复用 Floating UI 和 TanStack Virtual"
     },
     {
       "path": "src/workbench/assets/ThumbCornerX.tsx",
@@ -5019,7 +5043,7 @@
     },
     {
       "path": "src/workbench/assets/prompt*",
-      "reason": "素材库界面：项目素材的浏览、分组、拖入画布"
+      "reason": "提示词编辑器的素材引用、候选选择、帮写与翻译，保留项目素材身份和引用顺序"
     },
     {
       "path": "src/workbench/assets/referenceNames.ts",
@@ -6406,6 +6430,10 @@
       "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
     },
     {
+      "path": "src/devlab/designLab/nodeComposerBar/referencePictures.ts",
+      "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
+    },
+    {
       "path": "src/devlab/designLab/nodeComposerBar/states/01-bar.tsx",
       "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
     },
@@ -6892,6 +6920,14 @@
     {
       "path": "src/config/offlineCatalogBridge.ts",
       "reason": "Nomi 模型目录（档案模型 seedance-2 / gpt-image-2 与供应商行）的离线只读夹具：从设计实验室 nodeComposerBarLabKit 原样搬出，供实验室与官网活演示共用；内容是 Nomi 自己的目录契约，不是通用能力"
+    },
+    {
+      "path": "electron/shared/catalog/vendorModelAliases.ts",
+      "reason": "Nomi 模型目录的供应商官方模型别名归并表（如 APIMart nano-banana-pro-ext → gemini-3-pro-image-preview），属 Nomi 模型目录领域本身"
+    },
+    {
+      "path": "electron/shared/modelArchetypes/imageOutputCount.ts",
+      "reason": "Nomi 图片模型档案共用的出图张数参数声明（默认 1，匹配各官方档案的 n 上限），属 Nomi 模型档案领域本身"
     }
   ],
   "genericZones": [
@@ -7107,11 +7143,15 @@
         {
           "name": "pi 的 RetryPolicy（只有三个数，没有分类器钩子，判据是英文正则）",
           "source": "node_modules/@earendil-works/pi-ai/dist/utils/retry.d.ts:8"
+        },
+        {
+          "name": "pi-ai@1.10.0 google-interactions timeoutMs 仅覆盖响应头等待，不覆盖响应头后的 SSE 空闲断流",
+          "source": "node_modules/@earendil-works/pi-ai/dist/api/google-interactions.js:70"
         }
       ],
-      "whyNotIntegrated": "领域约束：中转供应商的错误是中文、状态码混用（500 + 余额不足），而重试等于再花一次真钱；pi 的重试判据没有钩子，只能改输入文本，这是它留给宿主的唯一口子。看门狗部分是否能被 pi-ai 的 timeoutMs 透传替掉一半，尚未做 spike。",
-      "revisitWhen": "做完「pi-ai timeoutMs 透传能否替掉首字节 / 空闲看门狗」的半天 spike 后；或 pi 给重试加分类器钩子时",
-      "revisitBy": "2026-11-15"
+      "whyNotIntegrated": "领域约束：中转供应商的错误是中文、状态码混用（500 + 余额不足），而重试等于再花一次真钱；pi 的重试判据没有钩子，只能改输入文本，这是它留给宿主的唯一口子。2026-12-24 复核 pi-ai@1.10.0 源码（google-interactions.js:70）：timeoutMs 仅覆盖响应头等待，不覆盖响应头到达后的 SSE 流空闲停滞，故首字节/空闲看门狗仍不可删。",
+      "revisitWhen": "pi-ai 的 timeoutMs 覆盖流式体空闲停滞或 pi 给重试加分类器钩子时",
+      "revisitBy": "2027-02-28"
     },
     {
       "id": "model-call-boundary",
@@ -7337,7 +7377,6 @@
         "electron/agentLane/laneLegacyImportPlan.mts",
         "electron/agentLane/laneLegacyIntegrity.mts",
         "electron/agentLane/laneLegacyMigration.mts",
-        "electron/agentLane/laneLegacyPriorArchive.mts",
         "electron/agentLane/laneLegacySources.ts"
       ],
       "alternativesChecked": [
@@ -7404,9 +7443,9 @@
           "source": "node_modules/@earendil-works/pi-coding-agent/dist/core/sdk.js:121"
         }
       ],
-      "whyNotIntegrated": "pi 包是 ESM-only，Electron 主进程只能动态 import；宿主只做三件事（lane 生命周期、把 Nomi 的闸挂到 before_tool / after_tool、投影推送）。AgentSession / RPC 两条官方路都会多一台状态机或一个进程，与「进程内耐久」冲突——但「进程内 AgentSession 能否承载」尚未评估（见 pi 九层对照的开放问题）。 取档：pi 只在 createAgentSession 里有这条规则、没导出，laneThinkingStart.mts 照它写几行，夹档与可选档仍直接调 pi-ai（复盘 docs/engineering/direction-checks/2026-12-05-agent-thinking-level-start.md）。",
-      "revisitWhen": "评估完「进程内 AgentSession 能否承载 lane」之后；或 pi 的 CLI 开始使用 AgentHarness 时",
-      "revisitBy": "2026-11-30"
+      "whyNotIntegrated": "pi 包是 ESM-only，Electron 主进程只能动态 import；宿主只做三件事（lane 生命周期、把 Nomi 的闸挂到 before_tool / after_tool、投影推送）。2026-12-24 已在 spike/pi-agent-session-eval（11c1332cec、3a7d13dd28）用真 AgentSession + 假模型完成一轮评估（10/10 过，零花费）：净行数仅 -25 到 +145（打平偏增），且实测会静默丢失 Nomi v3 的 nomi.ui.trace 历史与 nomi.input 创作者原话、tool_call 钩子无 AbortSignal、compact() 忽略 maxTokens、英文重试表误重试「余额不足」2 次，结论 NO-GO，保持直接用 pi-agent-core Agent + SessionManager v3 原语。 取档：pi 只在 createAgentSession 里有这条规则、没导出，laneThinkingStart.mts 照它写几行，夹档与可选档仍直接调 pi-ai（复盘 docs/engineering/direction-checks/2026-12-05-agent-thinking-level-start.md）。",
+      "revisitWhen": "上游支持自定义消息角色、tool_call 带中止信号、compact() 认 maxTokens，三样都有了",
+      "revisitBy": "2027-02-28"
     },
     {
       "id": "lane-context-config",
@@ -7580,17 +7619,13 @@
     },
     {
       "id": "mcp-protocol",
-      "capability": "MCP 协议宿主、HTTP/stdio 传输与转发桥（7 路径：仍含 14 处生产 jsonrpc: '2.0' 字面量的协议/传输/桥接层及待退役旧 stdio 启动器与裸 Node 引导；mcpAppWidget.ts 的 3 处内嵌 widget postMessage 字面量不在本条目内，由 scripts/mcp-jsonrpc-literal-cap.json 一并封顶）",
+      "capability": "MCP 待替换 HTTP/桥接与待退役旧启动器薄壳（3 路径：含 3 处生产 jsonrpc: '2.0' 字面量；另有 mcpProtocol.ts 1 处与 mcpAppWidget.ts 3 处不在本条内，合计 7 处由 scripts/mcp-jsonrpc-literal-cap.json 统一封顶）",
       "status": "to-replace",
       "plan": "docs/plan/2026-10-05-mcp-official-sdk.md",
       "paths": [
-        "electron/capabilityCore/mcpProtocol.ts",
-        "electron/capabilityCore/mcpStdioServer.ts",
         "electron/capabilityCore/mcpNodeLauncher.ts",
-        "electron/capabilityCore/mcpInstanceBoot.ts",
         "electron/capabilityCore/mcpHttpServer.ts",
-        "electron/capabilityCore/mcpHttpBridge.ts",
-        "electron/capabilityCore/mcpHttpForwarder.ts"
+        "electron/capabilityCore/mcpHttpBridge.ts"
       ],
       "alternativesChecked": [
         {
@@ -7602,12 +7637,38 @@
           "source": "https://ts.sdk.modelcontextprotocol.io/v2/advanced/low-level-server.md"
         },
         {
-          "name": "mcp-remote 0.15.1（2026-10-14，MIT；stdio-only 宿主接远端 Streamable HTTP 的社区标准代理，支持 --header / --header-file）——可替代转发口 mcpHttpBridge / mcpHttpForwarder；评估见 docs/fixes/2026-10-18-mcp-bridge-direction-check.md",
+          "name": "mcp-remote 0.15.1（2026-10-14，MIT；stdio-only 宿主接远端 Streamable HTTP 的社区标准代理，支持 --header / --header-file）——可替代转发口 mcpHttpBridge；评估见 docs/fixes/2026-10-18-mcp-bridge-direction-check.md",
           "source": "https://github.com/geelen/mcp-remote"
         }
       ],
-      "whyNotIntegrated": "2026-12-20 从原 21 路径中拆出真正的协议/传输/桥接/旧 stdio 层（其余 14 个 Nomi 领域胶合文件已独立登记为 mcp-domain-glue，不再混标 to-replace）。本条 7 路径仍包含：（1）手写转发桥 mcpHttpBridge.ts（4 处 jsonrpc: '2.0'），在 SDK Transport 之上做协商版本透传、404 重握手与保活探活；（2）mcpHttpServer.ts（7 处）与 mcpProtocol.ts（3 处）虽已走官方 SDK v2，但仍保留少量 HTTP/鉴权/校验错误帧字面量，统一受 scripts/mcp-jsonrpc-literal-cap.json（合计 17 处，含 mcpAppWidget.ts 3 处）严格只减不增封顶；（3）旧 stdio 启动器 mcpStdioServer.ts / mcpNodeLauncher.ts 及其共用裸 Node 引导 mcpInstanceBoot.ts 与转发壳 mcpHttpForwarder.ts，待按 docs/plan/2026-12-17-mcp-session-home.md 迁完后退役。",
-      "revisitWhen": "2026-12-20 MCP 工具输出契约与注解齐平：mcpProtocol.ts 净增 2 行，按已发布的 outputSchema 校验成功的结构化输出（isError: true 跳过），并将同一份 schema 交给官方 SDK 的 projectCallToolResult，未新增协议层。2026-12-20 A-agent-tools PR-1 在 electron/capabilityCore/mcpProtocol.ts 净增 +7 行（+10/-3）仅用于移除 tools/list 中重复的 nomi_timeline_read 注册（25 → 24 个工具，实测上限 47472 → 47174 B，-298 B）后向旧调用方返回双语 -32602 迁移指引（nomi_timeline_read → nomi_read(target=\"timeline\")），未新增协议层；2026-12-20 接入 SDK 的 onsessionclosed 和 oninitialized，两条 stdio 启动器仅向活实例报告握手。改用 HTTP 转发时，验证非探针握手只记一次、关闭应用后仍可读取中英文静态资源，再随启动器删除 nomi_mcp_client_connected 路由和上报函数；mcpHttpBridge.ts 经 mcp-remote 实测替代或随 Claude Desktop 原生 Streamable HTTP 退役、旧 stdio 启动器（mcpStdioServer.ts / mcpNodeLauncher.ts / mcpInstanceBoot.ts）按 docs/plan/2026-12-17-mcp-session-home.md 退役，且 scripts/mcp-jsonrpc-literal-cap.json 清零后删除本条"
+      "whyNotIntegrated": "PR #2246 已删除 mcpStdioServer.ts（-379 行）并把 mcpNodeLauncher.ts 收口为指向 mcpHttpForwarder.ts 的 3 行薄壳；本 PR（Slice B）将 mcpProtocol.ts / mcpInstanceBoot.ts / mcpHttpForwarder.ts 迁出至 justified 条目 mcp-sdk-host-and-boot。本条保留仍待替换/退役的 3 个文件：（1）手写转发桥 mcpHttpBridge.ts（3 处 jsonrpc: '2.0' 字面量：行 142/160/162），在 SDK Transport 之上做协商版本透传、404 重握手、保活探活，以及旧未签名条目报错常量 NOMI_LEGACY_UNSIGNED_ENTRY_MESSAGE 与受信任离线态下的 ForwarderTargetRefused 预派发重拉判断；（2）mcpHttpServer.ts（0 处原始 jsonrpc: '2.0' 字面量，仅复用 mcpProtocol.ts 的 jsonRpcErrorResponse），待后续切片替换/收口；（3）兼容旧 v0.20+ / Codex 配置路径的 3 行薄壳 mcpNodeLauncher.ts，待按 docs/plan/2026-12-17-mcp-session-home.md 迁完后退役。全仓生产 jsonrpc: '2.0' 字面量实核共 7 处（mcpProtocol.ts:99 1 处 + mcpHttpBridge.ts:142,160,162 3 处 + mcpAppWidget.ts:376,377,484 3 处；mcpHttpServer.ts 为 0），统一受 scripts/mcp-jsonrpc-literal-cap.json 严格只减不增封顶。",
+      "revisitWhen": "mcpHttpBridge.ts 经 mcp-remote 实测替代或随 Claude Desktop 原生 Streamable HTTP 退役、mcpHttpServer.ts 完成后续切片替换收口、3 行薄壳 mcpNodeLauncher.ts 按 docs/plan/2026-12-17-mcp-session-home.md 退役，且 scripts/mcp-jsonrpc-literal-cap.json 清零后删除本条"
+    },
+    {
+      "id": "mcp-sdk-host-and-boot",
+      "capability": "MCP SDK 之上的 Nomi 宿主装配、库指纹冷启引导与唯一受控转发入口（3 路径；其中 mcpProtocol.ts:99 含 1 处共用 jsonRpcErrorResponse 字面量，受 scripts/mcp-jsonrpc-literal-cap.json 合计 7 处封顶）",
+      "status": "justified",
+      "paths": [
+        "electron/capabilityCore/mcpProtocol.ts",
+        "electron/capabilityCore/mcpInstanceBoot.ts",
+        "electron/capabilityCore/mcpHttpForwarder.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "官方 MCP TypeScript SDK v2（@modelcontextprotocol/server 2.3.0、@modelcontextprotocol/client 2.3.0：Server、StdioServerTransport、StreamableHTTPClientTransport）",
+          "source": "https://ts.sdk.modelcontextprotocol.io/v2/"
+        },
+        {
+          "name": "SDK 低层 Server 手动列工具（目录动态变化、标题按语言现算）",
+          "source": "https://ts.sdk.modelcontextprotocol.io/v2/advanced/low-level-server.md"
+        },
+        {
+          "name": "mcp-remote 0.15.1（stdio-only 宿主接远端 Streamable HTTP 的社区代理；无 Nomi 离线被动发现、HMAC 签名校验与库指纹就绪探测）",
+          "source": "https://github.com/geelen/mcp-remote"
+        }
+      ],
+      "whyNotIntegrated": "SDK 没有、只有 Nomi 需要：（1）mcpProtocol.ts（377 行，含 1 处 jsonrpc: '2.0' 字面量，位于共用 jsonRpcErrorResponse，mcpProtocol.ts:99）已将握手、路由与通知交给官方 SDK Server，仅在其外保留动态 zh/en 工具目录与标题（catalogServerOptions）、校验前参数容忍与信封校验（guardMcpTransport / tolerateToolArguments，须在 SDK 强制要求对象 arguments 前运行）、连接级认证门（-32001）、唯一付费确认入口（createGenerationGateConfirmation / dispatchMcpToolCall）与跨工具/资源/提示的在途计数（SessionServer._wrapHandler / inFlightCount）；（2）mcpInstanceBoot.ts（432 行；PR #2246 已删 createLauncherLocale / runWithLiveInstance）负责裸 Node 库指纹发现（instance.json / instance-<hash>.json）、跨库/心跳陈旧/旧版 v1 的 ≤10s 快速失败、单一安装根判定（nomiInstallRoot / isSameNomiInstall）、缺省启动命令解析（resolveDefaultAppCommand）与后台冷启单飞/退避/熔断（MAX_FAILED_EXITS=3、CIRCUIT_COOLDOWN_MS=30s），SDK 传输层默认服务端已可达且不处理桌面项目库隔离；（3）mcpHttpForwarder.ts（80 行，唯一受控转发入口）直接组合官方 StdioServerTransport 与 StreamableHTTPClientTransport，仅补齐客户端签名 proof 校验（verifyMcpClient；未签名/伪造立即回 -32001，不拉起、不挂起）、严格目标 URL 护栏（ForwarderTargetRefused + redirect: 'error'）、关闭头/体超时的 undici 回环 dispatcher、POST connection: close（防复用已死 keep-alive socket）与离线被动发现（answerPassiveRequest）。",
+      "revisitWhen": "官方 MCP SDK 原生提供校验前参数钩子、统一付费审批拦截或全部调用方迁至 ProtocolError 后可移除 jsonRpcErrorResponse；或各外部宿主不再需要 stdio 转发壳与库指纹冷启发现时复查删除对应模块"
     },
     {
       "id": "mcp-domain-glue",
@@ -7793,7 +7854,7 @@
     },
     {
       "id": "ipc-invoke-failure-text",
-      "capability": "Electron IPC 失败的唯一结构化契约读法：结构化通道返回 `IpcResult` / `StructuredIpcFailure`，异常拒绝通道优先解码结构化错误码（`IpcResult` / `StructuredIpcFailure` / `NomiErrorCode`）并经单一边界兜底拆解 Electron `Error invoking remote method '<通道>': <主进程错误 toString()>`；以及落盘出口认「代码里定义的类名」的形状",
+      "capability": "Electron IPC 失败的唯一结构化契约读法：结构化通道返回 `IpcResult`，异常拒绝通道优先解码结构化错误码（`IpcResult` / `NomiErrorCode`）并经单一边界兜底拆解 Electron `Error invoking remote method '<通道>': <主进程错误 toString()>`；以及落盘出口认「代码里定义的类名」的形状",
       "status": "justified",
       "revisitBy": "2027-02-28",
       "paths": [
@@ -8664,6 +8725,10 @@
       ],
       "alternativesChecked": [
         {
+          "name": "删除侧（2026-12-24：拒删系统临时目录 / 家目录 / 仓库 / 当前目录及它们的上级）：del 默认拒删当前目录及其上级，是同一形状的判断，但它是 ESM 依赖，本文件零依赖、被单文件拷进夹具；Node fs.mkdtempDisposable 只删自己建的，v24.4.0 起才有，且管不了调用方传进来的根",
+          "source": "https://github.com/sindresorhus/del"
+        },
+        {
           "name": "Node fs.mkdtemp + process.on('exit')（原做法）：'SIGKILL' cannot have a listener installed，被杀时退出钩子不跑——10-24 到 10-28 漏 10 份、约 8.6G",
           "source": "https://nodejs.org/api/process.html#signal-events"
         },
@@ -8880,12 +8945,13 @@
     },
     {
       "id": "apimart-onboarding-balance",
-      "capability": "接入页和画布发送侧按官方来源展示账户资金，接入页单列这把 Key 的额度并恢复创作者的草稿",
+      "capability": "接入页、模型设置和画布发送侧按官方来源展示账户资金，接入页单列这把 Key 的额度并恢复创作者的草稿",
       "status": "justified",
       "plan": "docs/plan/2026-11-24-t5-onboarding-s6.md",
       "paths": [
         "electron/ai/onboarding/vendorAccountBalance.ts",
         "electron/shared/contracts/vendorAccountBalance.ts",
+        "src/ui/onboarding/apimartBalance.ts",
         "src/ui/onboarding/useApimartVerification.ts"
       ],
       "alternativesChecked": [
@@ -8902,7 +8968,7 @@
           "source": "electron/vendor/vendorBaseFallback.ts"
         }
       ],
-      "whyNotIntegrated": "领域约束：两份官方结果在 Nomi 中控制不同动作。只有账户确认为零才停在充值卡；Key 额度用于单行提示。保存凭据、回到原节点草稿与发送侧余额快照共享同一账户来源。",
+      "whyNotIntegrated": "领域约束：两份官方结果在 Nomi 中控制不同动作。只有账户确认为零才停在充值卡；Key 额度为零时引导管理密钥并复查。接入页和模型设置共用余额展示，未标明单位的金额不能当作积分。保存凭据、回到原节点草稿与发送侧余额快照共享同一账户来源。",
       "revisitWhen": "供应商账户合同或 Nomi 接入流程取消这两个独立信号时，合并或删除对应投影。"
     },
     {
@@ -9054,15 +9120,24 @@
     },
     {
       "id": "timeline-edit-operations",
-      "capability": "剪切、移动、裁边、插入与区间计算",
+      "capability": "时间轴的轨道与片段、编辑操作（移动、裁边、切开、删除、放上轨、转场、字幕）、存盘读写",
       "status": "under-review",
       "reviewBy": "2027-01-19",
       "paths": [
+        "electron/shared/timeline/timelineOperations.ts",
+        "src/workbench/timeline/composition.ts",
+        "src/workbench/timeline/kernel/timelineFollow.ts",
+        "src/workbench/timeline/kernel/timelineGeometry.ts",
+        "src/workbench/timeline/kernel/timelineInspect.ts",
         "src/workbench/timeline/kernel/timelineKernel.ts",
-        "src/workbench/timeline/timelineEdit.ts",
+        "src/workbench/timeline/kernel/timelineOperationRules.ts",
+        "src/workbench/timeline/kernel/timelineReading.ts",
+        "src/workbench/timeline/kernel/timelineSavedForm.ts",
+        "src/workbench/timeline/timelineCommit.ts",
+        "src/workbench/timeline/timelineDetachedClips.ts",
         "src/workbench/timeline/timelineMath.ts",
-        "src/workbench/timeline/timelinePlacement.ts",
-        "src/workbench/timeline/timelineTimecode.ts"
+        "src/workbench/timeline/timelineTimecode.ts",
+        "src/workbench/timeline/timelineTypes.ts"
       ],
       "alternativesChecked": [
         {
@@ -9074,8 +9149,8 @@
           "source": "https://github.com/OpenCut-app/OpenCut"
         }
       ],
-      "whyNotIntegrated": "现有内核还为 Agent 试算修订号和差异。替换帧运算前须保证同一计划预览、审批和提交得到相同片段。",
-      "revisitWhen": "F0 对照十种操作，逐帧核对空隙、相邻片段、批次撤销和修订前置条件。"
+      "whyNotIntegrated": "轨道、片段和操作语义照 OpenTimelineIO；官方没有 JavaScript 版，npm 移植版 timeline-ts 0.19.1 的 trim 不守素材边界（200 帧素材能拉成 360 帧），轨道模型也和存盘格式不同。自写的只剩领域约束：Agent 试算与内容版本、花钱生成的片段不许被盖掉、淡入淡出、转场跟着接缝、老项目原样读回。",
+      "revisitWhen": "拿 timeline-ts 当尺子（候选 timeline-ts-edit-parity），同一组操作两边各跑一遍逐帧比对。"
     },
     {
       "id": "timeline-track-controls",
@@ -9207,8 +9282,7 @@
         "src/workbench/preview/inspector/TextClipFields.tsx",
         "src/workbench/timeline/textFonts.ts",
         "src/workbench/timeline/textLayout.ts",
-        "src/workbench/timeline/textOverlayCanvas.ts",
-        "src/workbench/timeline/timelineTextEdit.ts"
+        "src/workbench/timeline/textOverlayCanvas.ts"
       ],
       "alternativesChecked": [
         {
@@ -9390,13 +9464,12 @@
     },
     {
       "id": "export-render-manifest",
-      "capability": "渲染清单、审计、输出档位与后端规划",
+      "capability": "渲染清单、审计与输出档位",
       "status": "under-review",
       "reviewBy": "2027-01-19",
       "paths": [
         "electron/export/exportAuditManifest.ts",
         "electron/export/exportManifest.ts",
-        "electron/export/exportPlanner.ts",
         "electron/export/exportTypes.ts",
         "src/workbench/export/exportTypes.ts",
         "src/workbench/export/renderManifest.ts"
@@ -9420,14 +9493,13 @@
     },
     {
       "id": "export-input-probe",
-      "capability": "本地输入、临时文件、路径与媒体探测",
+      "capability": "本地输入、路径与媒体探测",
       "status": "under-review",
       "reviewBy": "2027-01-19",
       "paths": [
         "electron/export/ensureExecutable.ts",
         "electron/export/exportAssetProbe.ts",
         "electron/export/exportPaths.ts",
-        "electron/export/exportTempInput.ts",
         "electron/export/mediaProbe.ts"
       ],
       "alternativesChecked": [
@@ -9440,8 +9512,8 @@
           "source": "https://ffmpeg.org/ffmpeg.html"
         }
       ],
-      "whyNotIntegrated": "已使用 ffprobe，替换外围处理仍要保证输入属于该项目和任务，探测失败或取消时不能残留临时输入。",
-      "revisitWhen": "核对不可读素材、超限输入、取消清理及不同项目同名文件的隔离。"
+      "whyNotIntegrated": "已使用 ffprobe 和 FFmpeg 试读，自写的只剩「素材属于哪个项目」和「读不出来是哪一段」。",
+      "revisitWhen": "核对不可读素材、取消清理及不同项目同名文件的隔离。"
     },
     {
       "id": "export-encode-pipeline",
@@ -9450,12 +9522,12 @@
       "reviewBy": "2027-01-19",
       "paths": [
         "electron/shared/filmFrameColors.ts",
-        "electron/export/ffmpegCommandBuilder.ts",
+        "electron/export/renderFilm.ts",
         "electron/export/ffmpegFiltergraph.ts",
         "electron/export/ffmpegGraphPrimitives.ts",
         "electron/export/ffmpegProgress.ts",
         "electron/export/ffmpegRunner.ts",
-        "src/workbench/export/timelineWebmExport.ts"
+        "src/workbench/export/timelineFrameCanvas.ts"
       ],
       "alternativesChecked": [
         {
@@ -9475,7 +9547,7 @@
           "source": "https://github.com/Lightricks/LTX-Desktop/blob/main/docs/gen-space-and-video-editor.md"
         }
       ],
-      "whyNotIntegrated": "已有 FFmpeg 和 WebM 两条执行路径。A4 在途，须先以同一审批画面核对帧、音轨与进度再定保留范围。",
+      "whyNotIntegrated": "解码、合成、编码全归 FFmpeg，录屏那条已删（2026-12-23）。自写的只有把时间轴翻译成滤镜图；timelineFrameCanvas.ts 只剩 Agent 看单帧在用，「Agent 看成片」合入时删。",
       "revisitWhen": "F0 对照 A4 成片，核验首尾帧、重复素材、音画同步、进度及取消，再裁决引擎与适配边界。"
     },
     {
@@ -9536,6 +9608,7 @@
       "paths": [
         "src/siteDemo/kit/demoTrack.ts",
         "src/siteDemo/kit/player.tsx",
+        "src/siteDemo/kit/desktopOnly.ts",
         "src/siteDemo/kit/memoryStorage.ts",
         "src/siteDemo/siteDemo.tsx"
       ],
@@ -9581,6 +9654,58 @@
       ],
       "whyNotIntegrated": "领域约束：权限回调和调试开关均使用 Electron 原生接口。Nomi 决定哪些会话仅记录权限请求、哪些浏览器配置拒绝请求，以及哪些未打包的开发或端到端测试进程可启用调试端口。",
       "revisitWhen": "当 Nomi 结束会话权限观察期或取消开发及端到端测试的远程调试入口时，复核并删除不再需要的策略分支。"
+    },
+    {
+      "id": "browser-test-product-page",
+      "capability": "浏览器单测挂产品组件：把一段入口打包成脚本，开一张和产品窗口一样的安全环境页面放进去",
+      "status": "under-review",
+      "reviewBy": "2027-01-19",
+      "paths": [
+        "src/design/productPage.testkit.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "Vitest Browser Mode（测试本身跑进浏览器页面，用 projects 给它单开一组）",
+          "source": "https://vitest.dev/guide/browser/"
+        },
+        {
+          "name": "Playwright 组件测试（mount 夹具，要自己养一张展示页和一份 story，用 Playwright Test 跑）",
+          "source": "https://playwright.dev/docs/test-components"
+        }
+      ],
+      "whyNotIntegrated": "尚未下结论。这一份是把十二份单测各抄一遍的打包和开页收成一处，没有新增能力；打包用 esbuild，开页用 Playwright 的 route 和 goto。这十二份在 Node 这边控制页面：先装模拟时钟、独立上下文给 axe、带显卡启动参数、同一份脚本开多张页面，换成 Browser Mode 要逐份改写并给 CI 单开一组。",
+      "revisitWhen": "拿 agentFaceBlink 和 dialogName 两份各改写一遍（候选 vitest-browser-mode-product-tests），都能保留现有断言就全部换过去，删掉这个助手。"
+    },
+    {
+      "id": "acp-host-process-supervision",
+      "capability": "ACP 外部 Agent 子进程监管（连接重试、等待期禁超时、进程树回收）、跨平台零 spawn 本地 CLI 定位及 5 态会话切换策略",
+      "status": "under-review",
+      "reviewBy": "2027-01-21",
+      "paths": [
+        "electron/agentHost/acpHost.ts",
+        "electron/agentHost/localAgentDiscovery.ts",
+        "electron/agentHost/acpSessionTransition.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "@agentclientprotocol/sdk@2.16.0（只提供流上连接，不负责子进程生命周期）",
+          "source": "node_modules/@agentclientprotocol/sdk/dist/v1/stable/acp.d.ts"
+        },
+        {
+          "name": "zed-industries/zed（客户端自写子进程监管层）",
+          "source": "https://github.com/zed-industries/zed/blob/c50266eb764b94ceef92e23f4bf52567f3e15ab/crates/agent_servers/src/acp.rs"
+        },
+        {
+          "name": "farion1231/cc-switch（跨系统 CLI 发现、跳过 WindowsApps）",
+          "source": "https://github.com/farion1231/cc-switch/blob/2773c2fee01245384f3eafdd8cf0339f2baf7248/src-tauri/src/commands/tool_discovery.rs"
+        },
+        {
+          "name": "pingdotgg/t3code（5 态会话切换策略与 5s 探测缓存）",
+          "source": "https://github.com/pingdotgg/t3code/blob/952488d86121135b6dbf2b85d354d245a56aa2bc/apps/server/src/orchestration-v2/ProviderSessionTransitionPolicy.ts"
+        }
+      ],
+      "whyNotIntegrated": "ACP 规范把「Agent 是客户端子进程」的管理职责划给客户端，官方 TS SDK 只提供流上的协议连接，没有现成的 Electron 通用进程监管 + 零 spawn 跨系统 CLI 定位库；先以最薄一层落地（< 200 行）并设 30 天内复核。",
+      "revisitWhen": "官方 @agentclientprotocol/sdk 或成熟 Electron 辅助库提供内置子进程监管、Windows 进程树回收与跨系统 CLI 发现时评估替换。"
     }
   ]
 }

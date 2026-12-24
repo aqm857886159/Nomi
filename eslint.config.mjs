@@ -1,6 +1,6 @@
 import path from 'node:path'
 import { URL } from 'node:url'
-import { compareMotionBaseline, isMotionSource, scanMotionTokens } from './scripts/lib/motionTokenScan.mjs'
+import { isMotionSource, scanMotionTokens } from './scripts/lib/motionTokenScan.mjs'
 // ESLint flat config —— 宽松起步策略：
 //   真能抓 bug 的规则设 error（红牌，阻断 CI）；风格 / any / 未用变量等存量问题
 //   设 warn（黄牌，只提示不阻断）。目标是「挡住新增的脏东西」，存量债逐步还，
@@ -131,6 +131,18 @@ export const WINDOW_PRESENCE_EXEMPT_FILES = [
   'electron/browser/media/browserPromptScreenshotSelection.ts',
   'electron/browser/overlay/browserViewOverlay.ts',
 ]
+
+// 发送前守卫拒发要说得出原因：这几份文件里新写的拒发用 PreSendError（原因码 + 插值），裸 Error 到卡上只剩「没发出去」。
+// 保留裸 Error 的那几处（按字面另认的老话术）逐行写明。
+const PRE_SEND_GUARD_FILES = [
+  'electron/catalog/executableModel.ts',
+  'electron/catalog/referenceReachability.ts',
+  'electron/catalog/taskParamsGuard.ts',
+  'electron/catalog/modeInputRefusal.ts',
+  'electron/catalog/multipartOperation.ts',
+]
+const preSendReasonPlugin = { rules: { 'no-restricted-syntax': builtinRules.get('no-restricted-syntax') } }
+const PRE_SEND_REASON_MESSAGE = 'Refuse before sending with PreSendError(code, message, params) so the card can name the reason; a bare Error only shows "not sent".'
 
 const hotPathSyncFsPlugin = { rules: { 'no-restricted-syntax': builtinRules.get('no-restricted-syntax') } }
 const HOT_PATH_SYNC_FS_MESSAGE = '保存 / 项目 / 目录这些热路径上不再新增同步文件读写（主进程上一次慢盘 / 杀毒占用就冻住所有 IPC）：改 fs/promises（await），或登记进 eslint-suppressions.json 并写清为什么只能同步。方向检查 2026-11-13-main-thread-sync-wait。'
@@ -269,6 +281,13 @@ const nodeLockRemovedSelectors = [
   { selector: "Literal[value=/^(canvas[.]node[.](un)?locked|node_locked)$/]", message: NODE_LOCK_REMOVED_MESSAGE },
   { selector: "TemplateElement[value.raw=/^(canvas[.]node[.](un)?locked|node_locked)$/]", message: NODE_LOCK_REMOVED_MESSAGE },
 ]
+// 时间轴内容只有内核能改：内核函数的返回值带 KernelTimeline 这个戳，仓库里收时间轴的地方都要这个戳，自己拼的对象编译不过。
+// 类型断言是绕开它的唯一写法，所以内核目录以外不许把别的东西说成 KernelTimeline（测试也一样：用 loadTimeline 造）。
+const timelineStampPlugin = { rules: { 'no-restricted-syntax': builtinRules.get('no-restricted-syntax') } }
+const timelineStampSelectors = [
+  ':matches(TSAsExpression, TSTypeAssertion, TSTypePredicate) > .typeAnnotation Identifier[name="KernelTimeline"]',
+  'ImportSpecifier[imported.name="KernelTimeline"][local.name!="KernelTimeline"]',
+].map((selector) => ({ selector, message: '时间轴只能由 src/workbench/timeline/kernel/ 造出来或改：改内容走 editTimeline / commitTimelineEdit，读存盘走 loadTimeline，不要用类型断言说「这就是时间轴」。' }))
 // 生成底栏「窄了谁先让」只有一个量的人：InlineParameterBar（方向检查 docs/engineering/direction-checks/2026-11-17-bar-yield.md）。
 // 以前量的不是屏上画的、何时重量是手写清单；底栏里别的组件再自己量宽来挑样子，就又多一处会量错的地方。
 // 两目录内的尺寸读取默认禁止；与底栏无关的存量量法逐个列明用途，只豁免这些文件。
@@ -464,6 +483,8 @@ const browserFixturePlugin = { rules: {
 } }
 const RAW_VITE_SERVER_MESSAGE = '浏览器夹具测试不直接起 vite 开发服务：用 tests/ux/_browserFixture.mjs 的 useBrowserFixture({ entries })——依赖扫描只认入口页，准备阶段先把页面编完，用例里的 goto 只执行页面。'
 export const BROWSER_FIXTURE_TEST_FILES = ['tests/**/*.test.{js,mjs,cjs,ts,tsx,mts,cts}']
+// 挂产品代码的浏览器单测不开空白页（2026-12-23）：空白页不是安全环境，产品代码一加载就崩，三份单测 29 条一起红，红的不是产品。
+const BLANK_PAGE_MESSAGE = '挂产品代码的浏览器单测不用 page.setContent 开空白页（没有 crypto.randomUUID、localStorage）：用 src/design/productPage.testkit.ts 的 bundleProduct / openProductPage。'
 
 // ④ 界面不印金额（2026-10-27）：选择器、出口名单、允许 import 货币格式化函数的名单都住 scripts/ui-money-format.mjs
 // （名单只减不增，由 scripts/ui-money-format.test.mjs 按同一组选择器普查全 src 卡死）。同 ② 的做法独立注册内置规则：
@@ -774,8 +795,6 @@ const directQuitExemptionFiles = [
   'electron/update/installGate.ts',
 ]
 
-const motionBaseline = JSON.parse(fs.readFileSync(new URL('./scripts/motion-token-baseline.json', import.meta.url), 'utf8'))
-
 export default tseslint.config(
   {
     ignores: [
@@ -990,6 +1009,12 @@ export default tseslint.config(
     rules: { 'node-lock-removed/no-restricted-syntax': ['error', ...nodeLockRemovedSelectors] },
   },
   {
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['src/workbench/timeline/kernel/**'],
+    plugins: { 'timeline-kernel-stamp': timelineStampPlugin },
+    rules: { 'timeline-kernel-stamp/no-restricted-syntax': ['error', ...timelineStampSelectors] },
+  },
+  {
     // 走查 / 脚本 / 测试里不按版面类名找弹窗。
     files: ['tests/**/*.{mjs,cjs,js,ts,tsx}', 'scripts/**/*.{mjs,cjs,js}'],
     plugins: { 'walk-dialog-locator': walkDialogLocatorPlugin },
@@ -1192,13 +1217,18 @@ export default tseslint.config(
     },
   },
   {
-    // 浏览器夹具测试起开发服务只有一扇门（见上面 ③）；只有这一个块配置这两个规则 id。
+    // 浏览器夹具测试起开发服务只有一扇门（见上面 ③）；只有这一个块配置这两个规则 id（src 下的单测在下一个块，文件范围不重叠）。
     files: BROWSER_FIXTURE_TEST_FILES,
     plugins: { 'browser-fixture': browserFixturePlugin },
     rules: {
       'browser-fixture/no-restricted-imports': ['error', { paths: [{ name: 'vite', importNames: ['createServer'], message: RAW_VITE_SERVER_MESSAGE }] }],
       'browser-fixture/no-restricted-syntax': ['error', { selector: "ImportExpression[source.value='vite']", message: RAW_VITE_SERVER_MESSAGE }],
     },
+  },
+  {
+    files: ['src/**/*.test.{ts,tsx}'],
+    plugins: { 'browser-fixture': browserFixturePlugin },
+    rules: { 'browser-fixture/no-restricted-syntax': ['error', { selector: "CallExpression[callee.object.name=/page$/i][callee.property.name='setContent']", message: BLANK_PAGE_MESSAGE }] },
   },
   {
     // 界面不印金额（见上面 ④）：名单外的渲染层源码一处金额格式化都不许有。
@@ -1504,9 +1534,8 @@ export default tseslint.config(
               if (!isMotionSource(file)) return {}
               return {
                 Program(node) {
-                  const hits = scanMotionTokens(file, context.sourceCode.text)
-                  for (const message of compareMotionBaseline(file, hits, motionBaseline)) {
-                    context.report({ node, message })
+                  for (const { line, token } of scanMotionTokens(file, context.sourceCode.text)) {
+                    context.report({ node, loc: { line, column: 0 }, message: `${token} — use src/design/motion.ts` })
                   }
                 },
               }
@@ -1691,6 +1720,11 @@ export default tseslint.config(
     rules: {
       'silent-empty-catch-strict/no-restricted-syntax': ['error', ...SILENT_EMPTY_CATCH_STRICT_SELECTORS],
     },
+  },
+  {
+    files: PRE_SEND_GUARD_FILES,
+    plugins: { 'pre-send-reason': preSendReasonPlugin },
+    rules: { 'pre-send-reason/no-restricted-syntax': ['error', { selector: ':matches(ThrowStatement, ReturnStatement) > NewExpression[callee.name="Error"]', message: PRE_SEND_REASON_MESSAGE }] },
   },
   ...t8StructuralGuardBlocks,
   ...remoteTristateGuardBlocks,

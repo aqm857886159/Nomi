@@ -157,6 +157,23 @@ describe('dead-data-attr：data 属性锚点存活', () => {
   })
 })
 
+// 2026-12-23：几百份走查问同一批问题，答案按「哪份文本 + 问什么」共用一份。记混了就会漏报。
+describe('dead-data-attr：答案共用但不串', () => {
+  const code = `win.locator('[data-shared-anchor]')`
+  const dead = (srcText, walk = code) => findDeadDataAttributes(walk, srcText).map((hit) => hit.text)
+
+  it('同一个锚点换一份源码，各答各的', () => {
+    assert.deepEqual(dead('<div data-shared-anchor />'), [])
+    assert.deepEqual(dead('<div data-other />'), ['[data-shared-anchor]'])
+    assert.deepEqual(dead('<div data-shared-anchor />'), [])
+  })
+
+  it('一份走查自己造的标记，不让别的走查跟着算活', () => {
+    assert.deepEqual(dead('<div data-other />', `el.setAttribute('data-shared-anchor', '1'); ${code}`), [])
+    assert.deepEqual(dead('<div data-other />'), ['[data-shared-anchor]'])
+  })
+})
+
 describe('dead-data-attr：判活口径的三处精度（#1136 复核）', () => {
   const SRC_DYNAMIC = `
     <div data-v4-control="history" />

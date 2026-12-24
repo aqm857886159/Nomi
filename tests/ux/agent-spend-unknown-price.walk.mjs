@@ -10,6 +10,7 @@
 //      未知计数是 1；产物落回草稿那一刻建的那个节点，卡收起来；
 //   ③ 英文一样（EN 串长 1.5-2 倍，截断只有眼睛看得出）。
 // 只有远端供应商是 loopback 夹具（零额度）；SDK、IPC、ProductionRun、渲染层、落盘全是真的。
+import { desktopT } from './_desktopStrings.mjs'
 import { expect, expectAbsent, proveProbe } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { FIXTURE_APIMART_TOKEN_MODEL, FIXTURE_APIMART_VENDOR } from './agent-runtime-fixture.mjs'
@@ -38,7 +39,8 @@ async function assertNoPriceWords(card, locale) {
   await expect(card.locator(CARD_PRIMARY), `${locale}：算不出价时主按钮照样可点`).toBeEnabled()
   const text = (await card.innerText()).replace(/\s+/g, ' ')
   expect(text, `${locale}：卡上不许出现任何代表未知的 0（实际文本：${text}）`).not.toMatch(ZERO)
-  expect(text, `${locale}：卡上一句价格的话都没有`).not.toMatch(/价格未知|算不出|Price unknown|only learn the cost/i)
+  expect(text).not.toContain(desktopT('spend.unknownPrice', {}, 'zh-CN'))
+  expect(text, `${locale}：卡上一句价格的话都没有`).not.toMatch(/算不出|Price unknown|only learn the cost/i)
 }
 
 const walk = await createRuntimeWalk('spend-unknown-price', { generationProvider: 'apimart', trustFixtureOrigin: true })

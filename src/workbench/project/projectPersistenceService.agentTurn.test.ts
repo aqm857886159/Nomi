@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WorkbenchProjectRecordV1 } from './projectRecordSchema'
 
 const deps = vi.hoisted(() => ({ read: vi.fn(), save: vi.fn(), restore: vi.fn(), replay: vi.fn(), upgrade: vi.fn() }))
-vi.mock('../library/localProjectStore', () => ({ readLocalProjectAsync: deps.read, saveLocalProject: deps.save, renameLocalProject: vi.fn(async () => null) }))
+vi.mock('../library/localProjectStore', () => ({ openLocalProject: deps.read, saveLocalProject: deps.save, renameLocalProject: vi.fn(async () => null) }))
 vi.mock('./projectMediaMigration', () => ({ upgradeWorkbenchProjectMediaUrls: deps.upgrade, backfillCanvasMediaDimensions: async (value: unknown) => value, normalizeLegacyImageAssetKinds: (value: unknown) => value }))
 vi.mock('./projectCategoryMigration', () => ({ migrateProjectRecord: (record: unknown) => ({ record, diagnostic: { alreadyMigrated: true } }) }))
 vi.mock('./projectV51ToV60Migration', () => ({ migrateProjectV51ToV60: (record: unknown) => ({ record }) }))
@@ -10,7 +10,6 @@ vi.mock('./workbenchProjectSession', () => ({
   clearActiveWorkbenchProjectSaveTarget: vi.fn(), restoreWorkbenchProjectPayload: deps.restore,
   replayCanvasEventTailAndSealGenesis: deps.replay, subscribeWorkbenchProjectPersistence: vi.fn(),
 }))
-vi.mock('../generationCanvas/runner/projectAssetHealthCheck', () => ({ runProjectAssetHealthCheck: vi.fn().mockResolvedValue(undefined) }))
 import { createWorkbenchProjectPersistenceService } from './projectPersistenceService'
 import { createDefaultWorkbenchProjectPayload } from './projectRecordSchema'
 import { useShotVerifyStore } from '../generationCanvas/agent/shotVerifyStore'
@@ -48,7 +47,7 @@ describe('project hydration invalidates Agent ownership before asynchronous work
     deps.replay.mockImplementationOnce(() => new Promise<void>((resolve) => { releaseReplay = resolve }))
     const setActiveProject = vi.fn()
     const service = createWorkbenchProjectPersistenceService({ setActiveProject, isActiveProject: () => true })
-    const guard = { signal: new AbortController().signal, assertCurrent: vi.fn() }
+    const guard = { signal: new AbortController().signal, assertCurrent: vi.fn(), readProject: vi.fn() }
     const loading = service.hydrateProject('B', guard)
     expect(useShotVerifyStore.getState().isVerifyCurrent(oldVerify, 'A')).toBe(false)
     const duringVerify = useShotVerifyStore.getState().beginVerify('A')
@@ -80,6 +79,7 @@ describe('project hydration invalidates Agent ownership before asynchronous work
     })
     const guard = {
       signal: new AbortController().signal,
+      readProject: vi.fn(),
       assertCurrent: vi.fn(() => {
         if (!current) throw new Error('project_hydration_superseded')
       }),

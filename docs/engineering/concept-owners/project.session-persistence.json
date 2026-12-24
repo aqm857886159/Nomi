@@ -32,8 +32,8 @@
       "symbol": "openProjectEventLogWriter"
     },
     {
-      "path": "src/workbench/timeline/timelineEdit.ts",
-      "symbol": "moveClipToLegalFrame"
+      "path": "src/workbench/timeline/timelineCommit.ts",
+      "symbol": "sameTimelineContent"
     }
   ],
   "forbidden_derivations": [],

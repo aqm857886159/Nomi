@@ -9,7 +9,6 @@ import {
   CLIP_MIN_CLICK_PX,
   edgeScrollStep,
   playheadHitWidth,
-  resolveClipNodeDropFrame,
   resolveClipGestureAdmission,
   screenPxToDesignPx,
 } from './clipNodeGestureModel'
@@ -109,15 +108,5 @@ describe('clip node gesture model', () => {
     expect(edgeScrollStep({ ...base, clientX: 101 })).toBeLessThan(0)
     // 同样的屏幕速度，画布缩小后节点内要滚得更多。
     expect(edgeScrollStep({ ...base, canvasZoom: 0.5, clientX: 499 })).toBeCloseTo(edgeScrollStep({ ...base, clientX: 499 }) * 2)
-  })
-
-  it('drops onto the nearer edge of a clip and exactly at the frame in empty space', () => {
-    const clips = [{ startFrame: 0, endFrame: 100 }, { startFrame: 100, endFrame: 200 }]
-    expect(resolveClipNodeDropFrame(clips, 20)).toBe(0)
-    expect(resolveClipNodeDropFrame(clips, 80)).toBe(100)
-    expect(resolveClipNodeDropFrame(clips, 130)).toBe(100)
-    expect(resolveClipNodeDropFrame(clips, 190)).toBe(200)
-    expect(resolveClipNodeDropFrame(clips, 450)).toBe(450)
-    expect(resolveClipNodeDropFrame([], -5)).toBe(0)
   })
 })

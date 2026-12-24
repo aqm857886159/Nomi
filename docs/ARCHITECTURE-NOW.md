@@ -1,7 +1,7 @@
 # 现在真正跑的是什么
 
 > 状态：🚧 长期维护
-> 最后核对：2026-12-12 · 代码基线 `origin/main@9b5f715cd`
+> 最后核对：2026-12-24 · 代码基线 `origin/main@6d06386995`
 
 先从目标文件找到跨层入口，再沿下表的代码锚点核实。旧方案、历史合同和未合入的 PR 都不能证明今天的运行路径。查在途改动用 `gh pr list --state open --limit 50`。
 
@@ -34,7 +34,7 @@
 | 文本调用 | 文本任务经 executeTextTask，单次模型调用归 pi-ai 接口 callModelOnce。 | `electron/ai/textStreamIpc.ts#registerTextStreamIpc`、`electron/textTaskRunner.ts#executeTextTask`、`electron/agentLane/laneModelCall.mts#callModelOnce` | 流式事件通道不拥有模型实现。 |
 | O-loop 遥测 · 授权与生产 | 地区策略和设置决定授权。主进程接收结算回合，按授权版本和内容开关投影，渲染进程不能代发轨迹或任务终态。 | `electron/telemetry/regionPolicy.ts#telemetryRegionPolicy`、`electron/settings/telemetryIpc.ts#registerTelemetryIpc`、`electron/agentLane/laneDesktopRuntime.ts#createDesktopLaneDependencies`、`electron/telemetry/recordLaneTrajectory.ts#recordLaneTrajectory`、`electron/telemetry/trajectoryProjection.ts#projectTrajectorySubmission` | 手动反馈附件和独立轨迹是不同入口。 |
 | O-loop 遥测 · 送达与分诊 | Outbox 单发到 `/v1/trajectories`，Worker 按共用 Schema 校验、清洗。雷达读 `trajectories/`，分别汇总任务终态和轨迹。 | `electron/telemetry/telemetryOutbox.ts#drain`、`electron/shared/contracts/trajectorySubmission.ts#trajectoryEnvelopeSchema`、`infra/feedback-worker/src/worker.mjs#fetch`、`scripts/intake-radar.mjs#run`、`scripts/lib/intake-radar/aggregate.mjs#buildIntakeReport` | 轨迹不能混入批量 events。缺样本不能推断成功。 |
-| UI 设计系统 | 复用 src/design/ 的按钮等组件。业务引入 `@tabler/icons-react`，Vite 指向 `src/vendor/tablerIcons`。容器从 ICON_TIERS 对应档位设置尺寸、描边。 | `src/design/actions.tsx#WorkbenchIconButton`、`vite.config.ts`、`src/vendor/tablerIcons.ts#Icon360`、`src/design/iconTiers.ts#ICON_TIERS`、`src/design/iconTiers.ts#ICON_TIER_CLASSES` | 按钮内图标不单独传 size 和 stroke。 |
+| UI 设计系统 | 复用 src/design/ 的按钮等组件。业务引入 `@tabler/icons-react`，Vite alias 到精选白名单 `src/vendor/tablerIcons.ts`（控包体）。容器从 ICON_TIERS 对应档位设置尺寸、描边。 | `src/design/actions.tsx#WorkbenchIconButton`、`vite.config.ts`、`src/vendor/tablerIcons.ts#Icon360`、`src/design/iconTiers.ts#ICON_TIERS`、`src/design/iconTiers.ts#ICON_TIER_CLASSES` | 按钮内图标不单独传 size 和 stroke；业务代码不绕过 alias 新增未登记图标。 |
 | 生成画布与项目保存 | GenerationCanvas 承载 React Flow，页面浮层由 GenerationPageLayer 挂载。项目保存和节点补丁有各自入口。 | `src/workbench/generationCanvas/components/GenerationCanvas.tsx#GenerationCanvas`、`src/workbench/generation/pageLayer.tsx#GenerationPageLayer`、`electron/projects/projectsIpc.ts#registerProjectsIpc` | 生成页浮层不等于整窗遮罩。 |
 | 3D 导演台工作区 | DirectorEditor 统筹视口和镜头时间轴，编辑器持久化层写回画布节点。手机虚拟相机经单独 IPC。 | `src/workbench/generationCanvas/nodes/director/DirectorEditor.tsx#DirectorEditor`、`src/workbench/generationCanvas/nodes/director/DirectorViewShell.tsx#DirectorViewShell`、`src/workbench/generationCanvas/nodes/director/timeline/DirectorTimeline.tsx#DirectorTimeline`、`src/workbench/generationCanvas/nodes/director/directorEditorPersistence.ts#createDirectorEditorPersistence`、`electron/director/mobileBridgeIpc.ts#registerDirectorMobileIpc` | 旧 scene3d 只走迁移 `src/workbench/generationCanvas/nodes/director/migration/migrateScene3dNode.ts#migrateScene3DNode`，Agent 写入见 `src/workbench/generationCanvas/nodes/director/agent/applyDirectorWrite.ts#applyDirectorWrite`。 |
 | 模型档案 modelArchetypes | resolveModelArchetype 按模型、变体收窄档案，modeForInputs 匹配输入。参考槽来自模式声明，AssetReference 展示，buildArchetypeInputParams 组装请求。 | `electron/shared/modelArchetypes/entry.ts#resolveModelArchetype`、`electron/shared/modelArchetypes/modeForInputs.ts#modeForInputs`、`electron/shared/videoCapabilities/types.ts#ArchetypeMode`、`src/workbench/assets/AssetReference.tsx#AssetReference`、`src/workbench/generationCanvas/nodes/controls/archetypeMeta.ts#buildArchetypeInputParams` | 不能靠模型名在 UI 再猜一套参考槽。 |

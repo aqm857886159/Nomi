@@ -112,14 +112,6 @@
       "symbol": "rpcErrorFromPayload"
     },
     {
-      "path": "electron/capabilityCore/mcpOperationResult.ts",
-      "symbol": "publicRunData"
-    },
-    {
-      "path": "electron/capabilityCore/mcpOperationResult.ts",
-      "symbol": "publicDirectionCandidates"
-    },
-    {
       "path": "electron/shared/agentCapabilities/capabilityErrorProjection.ts",
       "symbol": "isBareCodeMessage"
     }

@@ -21,19 +21,18 @@ import {
   listMigratableMcpHosts,
   migrateMcpHostsToHttp,
   readMcpMigrationState,
-  restorePreMigrationMcpConfig,
 } from './mcpHostMigration'
 import { HostConfigBusyError } from './hostConfigWrite'
 import { builtinMcpClientConfigPath } from './mcpDetectedClients'
 import { buildMcpHttpHostEntry, MCP_HTTP_DEFAULT_PORT, mcpHttpUrl, writeMcpHttpEndpoint } from './mcpHttpEndpoint'
-import { CAPABILITY_DIR_ENV, CODEX_WRITES_PROOF_ENV, signCodexWrites, MCP_CLIENT_ENV, MCP_CLIENT_PROOF_ENV, ensureToken, signMcpClient, verifyMcpClient } from './security'
+import { CAPABILITY_DIR_ENV, MCP_CLIENT_ENV, MCP_CLIENT_PROOF_ENV, ensureToken, signMcpClient, verifyMcpClient } from './security'
 import { BUILTIN_MCP_CLIENTS, type BuiltinMcpClient } from '../shared/mcpClientRegistry'
 
 const PREMIGRATE = '.nomi-backup-premigrate'
 const EIO = () => Object.assign(new Error('io'), { code: 'EIO' })
 const roots: string[] = []
 /** 本平台真有配置路径的内置宿主（Linux 没有 Claude Desktop）。 */
-const HOSTS = BUILTIN_MCP_CLIENTS.filter((c) => c !== 'claude-desktop' || process.platform !== 'linux')
+const HOSTS = BUILTIN_MCP_CLIENTS.filter((c) => c !== 'nomi-acp' && (c !== 'claude-desktop' || process.platform !== 'linux'))
 
 function cfg(client: BuiltinMcpClient): string {
   // 路径解析跟着 beforeEach 里替换过的 HOME / APPDATA 走
@@ -154,19 +153,6 @@ describe('同意后：按宿主写不同形状，保留别的服务器', () => {
     expect(env.NOMI_MCP_APP_COMMAND).toBe(process.execPath)
     expect(env.NOMI_MCP_HTTP_URL).toBe(mcpHttpUrl(MCP_HTTP_DEFAULT_PORT))
     expect(verifyMcpClient(env[MCP_CLIENT_ENV], env[MCP_CLIENT_PROOF_ENV])).toBe(client)
-  })
-
-  it('repairs old signed Codex stdio entries missing the distinct writes proof, exactly once', () => {
-    seedAll()
-    const original = bytes(cfg('codex'))!.toString()
-    const legacy = original.replace(`, ${CODEX_WRITES_PROOF_ENV} = "${signCodexWrites()}"`, '')
-    expect(legacy).not.toContain(CODEX_WRITES_PROOF_ENV)
-    fs.writeFileSync(cfg('codex'), legacy)
-    expect(readMcpInfo(0).clients.codex.configState).toBe('auth-stale')
-    expect(repairStaleMcpConfigs().repaired).toMatchObject([{client: 'codex', from: 'auth-stale'}])
-    expect(bytes(cfg('codex'))!.toString()).toBe(original)
-    expect(bytes(cfg('codex') + '.nomi-backup')!.toString()).toBe(legacy)
-    expect(repairStaleMcpConfigs().changed).toBe(false)
   })
 
   it('upgrades signed Codex v3 writes profiles to auto once and backs up the previous table', () => {
@@ -323,14 +309,14 @@ describe('再试一次只动失败的宿主', () => {
   })
 })
 
-describe('迁移前备份与恢复', () => {
+describe('迁移前备份', () => {
   it('备份是迁移前逐字节原文；之后再写（重装、再迁移）不覆盖它', () => {
     seedAll()
     const original = bytes(cfg('claude'))!
     expect(migrateMcpHostsToHttp(['claude'])[0].ok).toBe(true)
     expect(bytes(`${cfg('claude')}${PREMIGRATE}`)).toEqual(original)
-    // 用户恢复回旧连接、又加了别的服务器、重新连接（.nomi-backup 被换掉），然后第二次同意迁移
-    expect(restorePreMigrationMcpConfig('claude').ok).toBe(true)
+    // 用户拿备份盖回旧连接、又加了别的服务器、重新连接（.nomi-backup 被换掉），然后第二次同意迁移
+    fs.copyFileSync(`${cfg('claude')}${PREMIGRATE}`, cfg('claude'))
     const later = JSON.parse(fs.readFileSync(cfg('claude'), 'utf8'))
     later.mcpServers.later = { command: 'later' }
     fs.writeFileSync(cfg('claude'), JSON.stringify(later, null, 2))
@@ -338,33 +324,6 @@ describe('迁移前备份与恢复', () => {
     expect(fs.readFileSync(cfg('claude'), 'utf8')).toContain('"later"')
     expect(migrateMcpHostsToHttp(['claude'])[0].ok).toBe(true)
     expect(bytes(`${cfg('claude')}${PREMIGRATE}`)).toEqual(original)
-  })
-
-  it('恢复后与迁移前逐字节一致（两个宿主）', () => {
-    seedAll()
-    const originals = new Map<string, Buffer | null>([['claude', bytes(cfg('claude'))], ['cursor', bytes(cfg('cursor'))]])
-    migrateMcpHostsToHttp(['claude', 'cursor'])
-    expect(bytes(cfg('claude'))).not.toEqual(originals.get('claude'))
-    for (const c of ['claude', 'cursor'] as const) {
-      expect(restorePreMigrationMcpConfig(c)).toMatchObject({ ok: true })
-      expect(bytes(cfg(c)), c).toEqual(originals.get(c))
-    }
-  })
-
-  it('恢复也是原子写：换名失败时迁移后的文件原样保留，如实报错', () => {
-    seedAll()
-    migrateMcpHostsToHttp(['claude'])
-    const migrated = bytes(cfg('claude'))
-    vi.spyOn(fs, 'renameSync').mockImplementation(() => { throw EIO() })
-    expect(restorePreMigrationMcpConfig('claude')).toMatchObject({ ok: false, reason: 'write-failed' })
-    expect(bytes(cfg('claude'))).toEqual(migrated)
-  })
-
-  it('没有迁移前备份：报 no-backup，文件不动', () => {
-    seedAll()
-    const before = bytes(cfg('claude'))
-    expect(restorePreMigrationMcpConfig('claude')).toMatchObject({ ok: false, reason: 'no-backup' })
-    expect(bytes(cfg('claude'))).toEqual(before)
   })
 })
 
@@ -629,25 +588,6 @@ describe('复审阻断 2：迁移 / 恢复在宿主热写时的结果', () => {
     expect(migrateMcpHostsToHttp(['cursor'])[0]).toMatchObject({ ok: true, kind: 'forwarder', backupPath: `${cfg('cursor')}${PREMIGRATE}` })
     expect(bytes(`${cfg('cursor')}${PREMIGRATE}`)).toEqual(original)
   })
-
-  it('恢复时宿主在比对之后、换名之前原地写：放弃恢复，宿主写的内容原样保留', () => {
-    seedAll()
-    migrateMcpHostsToHttp(['claude'])
-    const migrated = fs.readFileSync(cfg('claude'), 'utf8')
-    const hostWrote = JSON.stringify({ ...JSON.parse(migrated), hostTouched: true }, null, 2)
-    const realRename = fs.renameSync
-    vi.spyOn(fs, 'renameSync').mockImplementation(((from: fs.PathLike, to: fs.PathLike) => {
-      if (String(to) === cfg('claude') && String(from).includes('.nomi-tmp') && fs.readFileSync(cfg('claude'), 'utf8') === migrated) {
-        const fd = fs.openSync(cfg('claude'), 'r+')
-        fs.ftruncateSync(fd, 0)
-        fs.writeSync(fd, hostWrote, 0, 'utf8')
-        fs.closeSync(fd)
-      }
-      return realRename(from, to)
-    }) as typeof fs.renameSync)
-    expect(restorePreMigrationMcpConfig('claude')).toMatchObject({ ok: false, reason: 'host-changed' })
-    expect(fs.readFileSync(cfg('claude'), 'utf8')).toBe(hostWrote)
-  })
 })
 
 /**
@@ -698,7 +638,7 @@ describe('v0.25.0 老条目升级：启动修复的形状表（★1c）', () => 
   function v025Launcher(current: { command: string; args: string[]; env: Record<string, string> }) {
     const env: Record<string, string> = {}
     for (const [key, value] of Object.entries(current.env)) {
-      if (key === CODEX_WRITES_PROOF_ENV || key === CAPABILITY_DIR_ENV) continue
+      if (key === CAPABILITY_DIR_ENV) continue
       env[key] = key === 'NOMI_MCP_CONFIG_VERSION' ? '3' : value
     }
     return { command: current.command, args: current.args, env }
@@ -742,10 +682,10 @@ describe('v0.25.0 老条目升级：启动修复的形状表（★1c）', () => 
       seed: () => setJsonEntry('claude-desktop', v025Forwarder('claude-desktop', nomiOf('claude-desktop'))), after: isForwarderWithBoot('claude-desktop'),
     }] : []),
     {
-      label: 'Codex stdio v3（writes）→ v4 启动器（auto + 写权印记）', client: 'codex',
+      label: 'Codex stdio v3（writes）→ v4 启动器（auto）', client: 'codex',
       seed: () => fs.writeFileSync(cfg('codex'), fs.readFileSync(cfg('codex'), 'utf8').replace('NOMI_MCP_CONFIG_VERSION = "4"', 'NOMI_MCP_CONFIG_VERSION = "3"')
-        .replace('default_tools_approval_mode = "auto"', 'default_tools_approval_mode = "writes"').replace(`, ${CODEX_WRITES_PROOF_ENV} = "${signCodexWrites()}"`, '')),
-      after: (text) => { isLauncher(text); expect(text).toContain('default_tools_approval_mode = "auto"'); expect(text).toContain(CODEX_WRITES_PROOF_ENV) },
+        .replace('default_tools_approval_mode = "auto"', 'default_tools_approval_mode = "writes"')),
+      after: (text) => { isLauncher(text); expect(text).toContain('default_tools_approval_mode = "auto"') },
     },
     { label: 'Codex 已迁移直连（codexHttpBlock）→ 改写回 stdio 启动器', client: 'codex', seed: () => fs.writeFileSync(cfg('codex'), v025CodexHttp(fs.readFileSync(cfg('codex'), 'utf8'))), after: isLauncher },
   ]

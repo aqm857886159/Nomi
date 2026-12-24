@@ -40,7 +40,7 @@ import { clearHistory } from '../generationCanvas/events/canvasPatchHistory'
 import { readCurrentWorkbenchProjectContent } from '../project/workbenchProjectContent'
 import { deleteAssetResult } from './deleteAssetResult'
 import { __resetPendingAssetDeletionsForTests, listPersistedAssetDeletions, releaseLoadedProjectAssetDeletions, sweepPersistedAssetDeletions } from './pendingAssetDeletions'
-import { createDefaultTimeline } from '../timeline/timelineMath'
+import { createDefaultTimeline } from '../timeline/kernel/timelineSavedForm'
 import { appendShotBinding } from '../creation/storyboard/shotRow/shotReferenceSlots'
 import { referenceListPatch } from '../generationCanvas/nodes/controls/referenceList'
 

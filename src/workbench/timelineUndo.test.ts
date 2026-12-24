@@ -1,7 +1,8 @@
 import { createTimelineHistory } from './history/historyMiddleware'
 import { describe, expect, it, beforeEach } from 'vitest'
 import { useWorkbenchStore } from './workbenchStore'
-import { createDefaultTimeline } from './timeline/timelineMath'
+import { withTimelineView } from './timeline/kernel/timelineKernel'
+import { createDefaultTimeline } from './timeline/kernel/timelineSavedForm'
 import type { TimelineClip } from './timeline/timelineTypes'
 
 function imageClip(id: string, start: number, frames: number): TimelineClip {
@@ -14,7 +15,9 @@ function imageClip(id: string, start: number, frames: number): TimelineClip {
     startFrame: start,
     endFrame: start + frames,
     frameCount: frames,
-  } as TimelineClip
+    offsetStartFrame: 0,
+    offsetEndFrame: 0,
+  }
 }
 
 describe('时间轴撤销栈', () => {
@@ -25,7 +28,7 @@ describe('时间轴撤销栈', () => {
 
   it('离散编辑（分割）压栈，undo 还原', () => {
     const s = useWorkbenchStore.getState()
-    s.addTimelineClipAtFrame(imageClip('a', 0, 90), 'image', 0)
+    s.addTimelineClipAtFrame(imageClip('a', 0, 90), 0)
     const beforeSplit = useWorkbenchStore.getState().timeline
     const clipCountBefore = beforeSplit.tracks.flatMap((t) => t.clips).length
     useWorkbenchStore.getState().splitTimelineClip('a', 45)
@@ -37,7 +40,7 @@ describe('时间轴撤销栈', () => {
   })
 
   it('无变更的操作不压栈（避免空 undo）', () => {
-    useWorkbenchStore.getState().addTimelineClipAtFrame(imageClip('a', 0, 90), 'image', 0)
+    useWorkbenchStore.getState().addTimelineClipAtFrame(imageClip('a', 0, 90), 0)
     const stackLen = useWorkbenchStore.getState().timelineHistory.entries.pastStates.length
     // 在片段边缘分割 = no-op
     useWorkbenchStore.getState().splitTimelineClip('a', 0)
@@ -53,7 +56,7 @@ describe('时间轴撤销栈', () => {
   it('栈封顶 30', () => {
     for (let i = 0; i < 40; i += 1) {
       // 每次改个不同 timeline 引用以便去重不挡
-      useWorkbenchStore.setState({ timeline: { ...createDefaultTimeline(), playheadFrame: i } })
+      useWorkbenchStore.setState({ timeline: withTimelineView(createDefaultTimeline(), { playheadFrame: i }) })
       useWorkbenchStore.getState().captureTimelineUndo()
     }
     expect(useWorkbenchStore.getState().timelineHistory.entries.pastStates.length).toBeLessThanOrEqual(30)
@@ -67,7 +70,7 @@ describe('时间轴撤销栈', () => {
 
   it('redo：undo 后能重做回去', () => {
     const s = useWorkbenchStore.getState()
-    s.addTimelineClipAtFrame(imageClip('a', 0, 90), 'image', 0)
+    s.addTimelineClipAtFrame(imageClip('a', 0, 90), 0)
     s.splitTimelineClip('a', 45)
     const splitCount = useWorkbenchStore.getState().timeline.tracks.flatMap((t) => t.clips).length
     useWorkbenchStore.getState().undoTimeline()
@@ -82,7 +85,7 @@ describe('时间轴撤销栈', () => {
     const textClipId = s.addTimelineTextClip('caption', 0)
     s.updateTimelineTextClip(textClipId, '第一版文案')
     const beforeFont = useWorkbenchStore.getState().timeline
-    useWorkbenchStore.getState().updateTimelineTextClipFont(textClipId, 'font-b')
+    useWorkbenchStore.getState().updateTimelineTextClipFont(textClipId, 'songti')
     expect(useWorkbenchStore.getState().timelineHistory.entries.pastStates.length).toBeGreaterThan(0)
     // undo → 字体回到换字体前（修复前：font 改动不压栈，undo 会退到更早一次编辑）
     useWorkbenchStore.getState().undoTimeline()
@@ -91,12 +94,12 @@ describe('时间轴撤销栈', () => {
 
   it('新编辑清空 redo 栈（undo 后再做新编辑 → 不能 redo 回陈旧态）', () => {
     const s = useWorkbenchStore.getState()
-    s.addTimelineClipAtFrame(imageClip('a', 0, 90), 'image', 0)
+    s.addTimelineClipAtFrame(imageClip('a', 0, 90), 0)
     s.splitTimelineClip('a', 45)
     useWorkbenchStore.getState().undoTimeline()
     expect(useWorkbenchStore.getState().timelineHistory.entries.futureStates.length).toBe(1)
     // 撤销后做一个新编辑 → redo 栈必须清空
-    useWorkbenchStore.getState().addTimelineClipAtFrame(imageClip('b', 100, 60), 'image', 100)
+    useWorkbenchStore.getState().addTimelineClipAtFrame(imageClip('b', 100, 60), 100)
     expect(useWorkbenchStore.getState().timelineHistory.entries.futureStates.length).toBe(0)
     const before = useWorkbenchStore.getState().timeline
     useWorkbenchStore.getState().redoTimeline() // 空 redo → no-op
