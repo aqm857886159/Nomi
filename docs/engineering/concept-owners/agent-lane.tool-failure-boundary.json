@@ -82,6 +82,10 @@
     {
       "path": "electron/capabilityCore/transportFailure.ts",
       "symbol": "zodFieldDetail"
+    },
+    {
+      "path": "electron/shared/agentLane/toolInputIssues.ts",
+      "symbol": "closestKey"
     }
   ],
   "forbidden_derivations": [],
