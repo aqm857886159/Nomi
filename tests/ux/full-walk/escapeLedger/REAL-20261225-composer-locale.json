@@ -9,9 +9,14 @@
   "ironLaws": ["⑫"],
   "useCases": [],
   "fullWalkJourneys": [],
-  "status": "candidate",
-  "manualReview": "pending",
+  "status": "fixed",
+  "manualReview": "reviewed",
   "evidence": ["src/workbench/assets/promptSuggestionMenu.test.tsx reproduced the stale name for both a caret and a selected range."],
   "rootCauseContract": "docs/fixes/2026-12-25-mounted-editor-attributes.root-cause.json",
-  "completionCommits": []
+  "classCheck": {
+    "kind": "matrix",
+    "file": "src/workbench/assets/promptSuggestionMenu.test.tsx"
+  },
+  "fixedInPr": 2308,
+  "completionCommits": ["fe54ff9a90"]
 }
