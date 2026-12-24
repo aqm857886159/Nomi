@@ -16,6 +16,14 @@ describe('unavailable catalog model feedback', () => {
     expect(error).toBeInstanceOf(Error)
     expect(classifyGenerationError(error.message).kind).toBe('model-config')
   })
+  it.each([
+    ['供应商那一行还在', [{ key: 'vendor-zz-9', name: 'Alpha Relay', enabled: false }]],
+    ['供应商那一行删掉了', []],
+  ])('停下那句话里没有供应商编号和模型 id：%s', async (_, vendors) => {
+    const node: GenerationCanvasNode = { id: 'test', title: 'Test', position: { x: 0, y: 0 }, kind: 'image', meta: { modelVendor: 'vendor-zz-9', modelKey: 'model-zz-9' } }
+    const error = await resolveExecutableNodeFromCatalog(node, { listCatalogVendors: async () => vendors as never, listCatalogModels: async () => [] }).catch(e => e)
+    expect(decodeURIComponent(error.message)).not.toMatch(/vendor-zz-9|model-zz-9/)
+  })
   it('missing recorded model directs to settings too', async () => {
     const node: GenerationCanvasNode = { id: 'test', title: 'Test', position: { x: 0, y: 0 }, kind: 'image', meta: { modelVendor: 'disconnected' } }
     const error = await resolveExecutableNodeFromCatalog(node, { listCatalogVendors: async () => [] }).catch(e => e)
