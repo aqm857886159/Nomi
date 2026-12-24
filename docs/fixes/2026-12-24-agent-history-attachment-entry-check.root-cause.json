@@ -1,0 +1,195 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-24-agent-history-attachment-entry-check",
+  "problem_type": "admission-check-reused-on-accepted-history",
+  "symptom": "和 Agent 说话时 @ 过或挂过的图后来被删或挪走，之后每句话都发不出去，不带图的也一样，那段对话就此不能用。面板显示「没能认出这次失败的原因」。",
+  "direct_cause": "每次请求都会把对话里的每条消息重新拼一遍。laneDesktopInput.ts 的 providerContent 对每条消息调 resolveProjectAgentAttachmentClaims，有一个附件解不出来就整串抛；同一处的 projectAgentPromptForSend 遇到正文里 @ 的图不在附件里，会再抛一次。",
+  "class_root": "解析函数用抛错表达「附件没了」，等于替所有调用方决定了要停下。可停下只对还没收下的那条消息成立。两种消息走同一个入口，类型上也看不出差别，谁调用谁就得记得自己接住。",
+  "affected_population": [
+    "在 Agent 对话里 @ 过或挂过图、视频、音频、PDF，之后删掉、挪走或改名那个文件的人",
+    "素材目录一时读不到的人：外接盘没挂上、同步盘还没下完",
+    "多步任务、排队消息、重试、接着写和压缩：都会在消息收下之后再拼一遍历史"
+  ],
+  "scope_paths": [
+    "electron/assets/projectAssetStore.ts",
+    "electron/shared/workbenchInput.ts",
+    "electron/agentLane/laneDesktopInput.ts",
+    "electron/agentLane/laneDesktopAttachments.ts",
+    "electron/agentLane/laneRestoredInput.ts",
+    "electron/agentLane/laneRuntimePort.ts",
+    "electron/agentLane/laneHost.mts",
+    "electron/agentLane/laneContextBudget.mts",
+    "electron/agentLane/laneSingleShot.mts",
+    "electron/agentLane/laneIpc.ts",
+    "electron/ai/agentUserContent.ts",
+    "electron/shared/storyboard/promptMentions.ts",
+    "electron/shared/agentLane/laneDesktopContracts.ts",
+    "electron/shared/observability/errorTaxonomyDomains.ts",
+    "electron/telemetry/recordLaneTrajectory.ts",
+    "src/workbench/ai/lane/laneCommandFailure.ts",
+    "src/workbench/ai/v4/agentPanelV4Intervention.ts",
+    "src/workbench/ai/v4/useAgentPanelV4Actions.ts"
+  ],
+  "entry_points": [
+    "每次请求前重拼整段对话：laneHostDrive.mts 的 convertToLlm，再到 providerContent",
+    "压缩旧消息：laneContextBudget.mts，再到 providerContent（mode: compaction）",
+    "创作区一次性改写：laneSingleShot.mts，先 prepare 再 providerContent",
+    "收下一条新消息：laneHost.mts 的 inputMessage，再到 prepare"
+  ],
+  "external_sources": [
+    {
+      "kind": "source-code",
+      "url": "https://github.com/openai/codex/blob/c38deaad741577294d6fc4769532ec6c3d07dc79/codex-rs/protocol/src/models.rs#L2075-L2104",
+      "checked_at": "2026-12-24",
+      "purpose": "同类工具的做法：本机图片读不出来时，在原位置放一句说明给模型，整条消息照发。"
+    }
+  ],
+  "invariants": [
+    "已经收下的消息，不因为它的附件后来没了或读不到而让请求停下；缺几个、为什么缺，写给模型",
+    "还没收下的消息，附件缺一个就在请求之前停下：请求 0 次，草稿和其余附件原样，说出是哪一个",
+    "「不在项目里」只在素材目录读通了、里面没有它的时候说；目录或文件读不动说「没读到」",
+    "素材的内部地址不进发给模型的正文，没了的 @ 写成文件名"
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/agentLane/laneDesktopInput.ts",
+    "tests": [
+      "electron/agentLane/laneMissingAttachment.test.ts"
+    ]
+  },
+  "detected_by": "walkthrough",
+  "context": {
+    "kind": "not-context-related",
+    "evidence": "请求在拼消息这一步就抛了，没有发给模型；换模型、换提示词都一样。挪走一个文件再发一句「你好」就能复现。"
+  },
+  "recurrence_check_on": "2027-01-24",
+  "doors": [
+    { "kind": "read", "path": "electron/agentLane/laneDesktopAttachments.ts", "symbol": "resolveProjectAgentAttachmentClaims" },
+    { "kind": "read", "path": "electron/agentLane/laneDesktopInput.ts", "symbol": "resolveProjectAgentAttachmentClaims" },
+    { "kind": "read", "path": "electron/agentLane/laneDesktopRuntime.ts", "symbol": "resolveProjectAgentAttachmentClaims" },
+    { "kind": "read", "path": "electron/telemetry/recordLaneTrajectory.ts", "symbol": "resolveProjectAgentAttachmentClaims" }
+  ],
+  "door_reduction": {
+    "before": 4,
+    "after": 4,
+    "why_not": "四处读的是四件事：面板画附件、拼给模型、撤回后还给输入框、脱敏轨迹。减掉的是各自接错误的写法：三处 try/catch 删了，解析函数不再抛，「要不要停下」只剩 requireLaneAttachments 一处。"
+  },
+  "generality_proof": "解析函数的返回类型里带着「没了 / 没读到」，不先看这个字段就取不到文件信息，编译不过；它也不为单个附件抛错。所以历史、压缩、面板、撤回和轨迹这五处，都不会再因为某个附件而整串停下。会停下的只有 prepare 里那一处，而 prepare 只在收下消息之前跑一次。",
+  "shared_boundaries": [
+    {
+      "path": "electron/assets/projectAssetStore.ts",
+      "symbol": "resolveProjectAgentAttachmentClaims",
+      "responsibility": "逐个给结果：解出来、不在项目里、没读到。不替调用方决定要不要停。"
+    },
+    {
+      "path": "electron/agentLane/laneDesktopAttachments.ts",
+      "symbol": "requireLaneAttachments",
+      "responsibility": "这次要发的附件必须全在，缺了就报出是哪几个。"
+    },
+    {
+      "path": "electron/ai/agentUserContent.ts",
+      "symbol": "projectAcceptedPrompt",
+      "responsibility": "收下的消息里，没了的 @ 写成文件名，不为它停下。"
+    },
+    {
+      "path": "electron/shared/storyboard/promptMentions.ts",
+      "symbol": "mentionAsFileName",
+      "responsibility": "没有附件跟着发的 @ 写成什么，全仓只有这一处。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/agentLane/laneHostDrive.mts",
+      "entry_point": "convertToLlm",
+      "disposition": "enforced",
+      "evidence": "每次请求对每条历史消息调 providerContent。测试用真的 openLane 走到本机假服务，图没了照样发。"
+    },
+    {
+      "path": "electron/agentLane/laneContextBudget.mts",
+      "entry_point": "projectCompactionMessages",
+      "disposition": "enforced",
+      "evidence": "压缩时调同一个 providerContent（mode: compaction），测试有这一条。"
+    },
+    {
+      "path": "electron/agentLane/laneContextBudget.mts",
+      "entry_point": "formatCreatorWordsForCompaction",
+      "disposition": "enforced",
+      "evidence": "摘要里附的创作者原话取的是原始正文，@ 的内部地址会跟着进摘要。现在用同一个 mentionAsFileName 写成文件名。"
+    },
+    {
+      "path": "electron/agentLane/laneSingleShot.mts",
+      "entry_point": "runLaneSingleShot",
+      "disposition": "enforced",
+      "evidence": "只有一条消息，就是这次要发的：prepare 先严格查，图没了请求 0 次；之后的 providerContent 走宽松那条。"
+    },
+    {
+      "path": "electron/agentLane/laneDesktopRuntime.ts",
+      "entry_point": "restoreLaneDraftInputs",
+      "disposition": "enforced",
+      "evidence": "撤回排队消息时逐个还原。原来靠自己接错误，现在读结果里的字段。"
+    },
+    {
+      "path": "electron/telemetry/recordLaneTrajectory.ts",
+      "entry_point": "recordLaneTrajectory",
+      "disposition": "enforced",
+      "evidence": "原来逐个 try/catch，现在读结果里的字段，没了的附件仍写成空对象。"
+    }
+  ],
+  "recurrence_of": "2026-09-30-agent-user-message-attachment-shape",
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "同一个解析函数、同一种「一个坏附件让整段对话停下」。2026-09-30 那次只在面板那一侧逐个接住，合同把 providerContent 列成 not-affected，理由只写了「附件能到模型」，没问附件没了会怎样。",
+    "same_class_scan": [
+      "node scripts/door-map.mjs resolveProjectAgentAttachmentClaims：4 个文件，逐个看过",
+      "node scripts/door-map.mjs providerContent：3 个调用处，两处拼历史，一处一次性改写",
+      "node scripts/door-map.mjs projectAgentPromptForSend：修前只有 providerContent 用它，修后只有 prepare 用它"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "type-or-schema",
+    "enforcement_path": "electron/assets/projectAssetStore.ts",
+    "invariant": "解析附件不会为其中一个抛错，缺了是返回类型里的一种结果。",
+    "failure_mode": "调用方不看 missing 就取文件信息，类型检查不过；把停下的那道门搬回历史这一侧，laneMissingAttachment 的历史用例会红。",
+    "exception_policy": "none",
+    "strategy": "把「没了」从异常改成返回值，再把「要不要停」收到 prepare 一处。",
+    "artifacts": [
+      "electron/shared/workbenchInput.ts",
+      "electron/assets/projectAssetStore.ts",
+      "electron/agentLane/laneDesktopAttachments.ts",
+      "electron/agentLane/laneDesktopInput.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/agentLane/laneMissingAttachment.test.ts",
+    "electron/agentLane/laneRestoredInput.test.ts",
+    "electron/agentLane/laneIpc.test.ts",
+    "electron/assets/projectAssetStore.test.ts",
+    "electron/ai/agentUserContent.test.ts",
+    "src/workbench/ai/v4/useAgentPanelV4Actions.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/agentLane/laneMissingAttachment.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/assets/projectAssetStore.ts",
+      "electron/agentLane/laneDesktopAttachments.ts",
+      "electron/agentLane/laneRestoredInput.ts",
+      "electron/telemetry/recordLaneTrajectory.ts"
+    ],
+    "rationale": "删掉解析函数里的抛错和手写校验，以及三个调用方各自的 try/catch。形状校验本来就在 composerSchema。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "附件归哪个项目、还在不在，是本地素材目录说了算，没有第三方依赖管这件事。",
+    "exit_criteria": []
+  },
+  "migration": "不用迁移。以前卡住的对话，记录里的附件信息没有变，升级后再发一句就能继续；文件放回原处，模型又能看到它。",
+  "residual_risks": [
+    "只挂附件、正文没有 @ 的文件没了以后，模型只知道缺了几个，不知道叫什么：记录里只存了素材编号，没有存文件名。",
+    "两张图没了一张，剩下那张给模型的编号会变成第 1 张；正文里的 @ 跟着一起换，两边对得上。",
+    "升级前已经压缩过的对话，摘要里可能还留着旧的内部地址。它不影响对话继续，不回头改写存下来的记录。"
+  ]
+}

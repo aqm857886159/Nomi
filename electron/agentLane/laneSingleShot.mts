@@ -18,7 +18,7 @@ export async function runLaneSingleShot(options: {
   options.signal?.throwIfAborted();
   let captured = options.input?.capture();
   if (captured?.restoredIntent) throw new Error('agent_lane_invalid_command');
-  if (captured && options.input?.prepare) captured = await options.input.prepare(captured);
+  if (captured && options.input?.prepare) captured = await options.input.prepare(captured, options.prompt);
   if (captured) options.input?.activate(captured);
   const content = captured && options.input
     ? await options.input.providerContent({ role: 'nomi.input', content: options.prompt, context: captured, timestamp: Date.now() })

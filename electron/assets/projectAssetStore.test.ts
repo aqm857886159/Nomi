@@ -357,6 +357,22 @@ describe('existing project media attachment receipts', () => {
     const assets = path.join(projectRoot, 'assets', 'upload'); fs.mkdirSync(assets, { recursive: true })
     for (let index = 0; index < 502; index += 1) fs.writeFileSync(path.join(assets, `take-${index}.txt`), `original ${index}`)
     const last = listProjectAssets({ projectId: 'project-1', limit: 500, cursor: '500' }).items[0]
-    expect(resolveProjectAgentAttachmentClaims('project-1', [{ assetId: last.id, version: 1 }])[0].assetId).toBe(last.id)
+    expect(resolveProjectAgentAttachmentClaims('project-1', [{ assetId: last.id, version: 1 }])[0]).toMatchObject({ assetId: last.id, display: { fileName: last.name } })
+  })
+  it('一串里没了一个：其余照样解出来；放回原处又解得出，还是同一个素材', () => {
+    const upload = path.join(projectRoot, 'assets', 'upload'); fs.mkdirSync(upload, { recursive: true })
+    fs.writeFileSync(path.join(upload, 'kept.png'), 'kept'); fs.writeFileSync(path.join(upload, 'lost.png'), 'lost')
+    const claims = ['kept.png', 'lost.png'].map(name => ({ assetId: listProjectAssets({ projectId: 'project-1', limit: 500 }).items.find(item => item.name === name)!.id, version: 1 }))
+    fs.rmSync(path.join(upload, 'lost.png'))
+    expect(resolveProjectAgentAttachmentClaims('project-1', claims)).toMatchObject([{ display: { fileName: 'kept.png' } }, { assetId: claims[1].assetId, missing: 'gone' }])
+    fs.writeFileSync(path.join(upload, 'lost.png'), 'lost')
+    expect(resolveProjectAgentAttachmentClaims('project-1', claims)).toMatchObject([{ display: { fileName: 'kept.png' } }, { assetId: claims[1].assetId, display: { fileName: 'lost.png' } }])
+  })
+  it('素材目录读不动：是「没读到」，不是「没了」', () => {
+    fs.mkdirSync(path.join(projectRoot, 'assets'), { recursive: true })
+    const readdir = vi.spyOn(fs, 'readdirSync').mockImplementation(() => { throw Object.assign(new Error('EACCES'), { code: 'EACCES' }) })
+    try {
+      expect(resolveProjectAgentAttachmentClaims('project-1', [{ assetId: 'any', version: 1 }])).toEqual([{ assetId: 'any', version: 1, missing: 'unread' }])
+    } finally { readdir.mockRestore() }
   })
 })
