@@ -139,9 +139,10 @@ function matchesIdentifiers(
 
 /** 只认明确的耗尽或充值要求。查余额超时、未扣费说明、提示词回显、普通限流和仅提到 quota 都不能证明欠费。 */
 export function detectBalance(message: string): boolean {
+  // 带引号的回显有明确终点，保留引号外的拒绝原因。无引号时，提示词字段后的内容都可能来自用户。
   const withoutPromptEcho = message
-    .replace(/\bprompt\s*(?:[:=]\s*|\s+)("[^"]*"|'[^']*'|“[^”]*”)/gi, " ")
-    .replace(/提示词\s*[：:=]?\s*(“[^”]*”|「[^」]*」|"[^"]*"|'[^']*')/g, " ");
+    .replace(/(?:\bprompt|提示词)(?:\s*[:=：])?\s*(?:"[^"]*"|'[^']*'|“[^”]*”|「[^」]*」)/gi, " ")
+    .replace(/(?:\bprompt|提示词)\s*[:=：].*/is, "");
   return /(?:余额|积分|额度|配额|点数)(?:已)?(?:不足|不够|为负|用[尽完光]|耗尽|耗完)|欠费|请充值/.test(withoutPromptEcho)
     || /\b(?:insufficient|not enough|out of)[ _-]+(?:account[ _-]+|user[ _-]+|remaining[ _-]+)?(?:balance|credits?|funds|quota)\b/i.test(withoutPromptEcho)
     || /\bno[ _-]+(?:account[ _-]+|user[ _-]+|remaining[ _-]+)?(?:balance|credits?|funds|quota)\b(?![ _-]+(?:card|were|was|is|are|charged|deducted|spent|billed|debited|data|info|information|details?|history|record|available|found|returned|loaded|fetched)\b)/i.test(withoutPromptEcho)

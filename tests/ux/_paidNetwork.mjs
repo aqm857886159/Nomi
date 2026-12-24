@@ -23,6 +23,7 @@ const { decideProblem } = tsxRequire('../../electron/shared/observability/errorT
 const { readGenerationFailureEvidence } = tsxRequire('../../electron/shared/generationFailureDetect.ts', import.meta.url)
 const { formatTaskFailureMessage } = tsxRequire('../../electron/shared/generationFailureWire.ts', import.meta.url)
 const { categorizeVendorFailure, encodeStructuredErrorMessage } = tsxRequire('../../electron/shared/vendorFailure.ts', import.meta.url)
+const { extractSseErrorPayload } = tsxRequire('../../electron/ai/modelCallFetch.ts', import.meta.url)
 const { modelCallFailure } = tsxRequire('../../electron/ai/runtimeVendorError.ts', import.meta.url)
 const { describeAgentError } = tsxRequire('../../electron/ai/agentError.ts', import.meta.url)
 const { looksLikeLogicalError } = tsxRequire('../../electron/ai/requestPipeline.ts', import.meta.url)
@@ -368,22 +369,6 @@ function responseSummaryOf(entry) {
   }
 }
 
-function sseErrorBodyOf(rawText) {
-  for (const line of String(rawText ?? '').split(/\r?\n/)) {
-    const trimmed = line.trim()
-    if (!trimmed.startsWith('data:')) continue
-    const jsonPart = trimmed.slice(5).trim()
-    if (!jsonPart || jsonPart === '[DONE]') continue
-    try {
-      const parsed = JSON.parse(jsonPart)
-      if (!isJsonRecord(parsed)) continue
-      if (isJsonRecord(parsed.response) && isJsonRecord(parsed.response.error)) return jsonPart
-      if (parsed.type === 'error' || isJsonRecord(parsed.error) || typeof parsed.error === 'string') return jsonPart
-    } catch { /* ignore non-JSON frame */ }
-  }
-  return null
-}
-
 function projectVendorResponse(message) {
   const decision = decideProblem(readGenerationFailureEvidence({ message, locale: 'zh-CN' }))
   return { kind: decision.kind, vendorSide: decision.vendorSide, providerMessage: decision.providerMessage ?? null }
@@ -431,8 +416,9 @@ export function classifyAllowedVendorResponse(entry) {
       }
       return null
     }
-    const sseErrorBody = sseErrorBodyOf(rawText)
-    if (sseErrorBody) {
+    for (const frame of rawText.split(/\r?\n\r?\n/)) {
+      const sseErrorBody = extractSseErrorPayload(frame)
+      if (!sseErrorBody) continue
       const attempt = { kind: 'response', status, url, bodyBroken: false, sseErrorBody }
       return projectVendorResponse(describeAgentError(modelCallFailure({ vendorKey, attempt })))
     }

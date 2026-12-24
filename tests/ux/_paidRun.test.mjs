@@ -21,7 +21,7 @@ import { METASO_VENDOR_SEED } from '../../electron/catalog/metasoVendor.ts'
 import { APIMART_VENDOR_SEED } from '../../electron/catalog/apimartVendor.ts'
 import priceSnapshot from '../../electron/catalog/priceSnapshot.json'
 import { FAKE_RELAY_KEY } from './_relayVideoFixture.mjs'
-import { REHEARSAL_STATIONS } from './_paidNetwork.mjs'
+import { classifyAllowedVendorResponse, REHEARSAL_STATIONS } from './_paidNetwork.mjs'
 import { finalizeRuntimeWalk } from './agent-runtime-walk-support.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 
@@ -1045,6 +1045,25 @@ describe('paid walk · 服务商余额 / 额度错误判「未验证」，产品
     url: `https://api.apimart.ai${pathname}`, status, text: typeof body === 'string' ? body : JSON.stringify(body),
   })
 
+  const promptEcho = 'Invalid prompt: draw a sign saying insufficient balance'
+  it.each([
+    ['HTTP 403', apimartResponse(403, { error: { message: promptEcho } }), 'auth'],
+    ['业务码 1620', apimartResponse(200, { errorCode: 1620, errorMessage: promptEcho }), 'request-rejected'],
+  ])('%s 回显提示词时保留原拒绝类别', (_label, row, kind) => {
+    expect(classifyAllowedVendorResponse(row)).toMatchObject({ kind, vendorSide: true, providerMessage: promptEcho })
+  })
+
+  it.each([
+    ['insufficient_quota', 'balance'],
+    ['rate_limit_exceeded', 'quota'],
+  ])('SSE event: error 按顶层 %s 归类，同样的普通消息不算失败', (code, kind) => {
+    const data = JSON.stringify({ code, message: 'Request rejected' })
+    const normal = `event: message\ndata: ${data}\n\n`
+    expect(classifyAllowedVendorResponse(apimartResponse(200, normal))).toBeNull()
+    const stream = `${normal}event: error\ndata: ${data}\n\n`
+    expect(classifyAllowedVendorResponse(apimartResponse(200, stream))).toMatchObject({ kind, vendorSide: true, providerMessage: 'Request rejected' })
+  })
+
   it('GPT-6.1 Sol 真实链路与各家余额不足出网记录（HTTP 402 / 403 / 500 / 429 / 200 业务码信封 / 轮询失败 / SSE）→ 判「未验证：服务商余额不足」，不判「不过」', async () => {
     const cases = [
       apimartResponse(402, { error: { message: 'Insufficient account balance for this request', code: 'insufficient_balance' } }),
@@ -1057,6 +1076,7 @@ describe('paid walk · 服务商余额 / 额度错误判「未验证」，产品
       apimartResponse(429, { error: { code: 'insufficient_quota', message: 'You exceeded your current quota, please check your plan and billing details.' } }),
       apimartResponse(200, 'event: error\ndata: {"type":"error","error":{"code":"insufficient_quota","message":"You exceeded your current quota"}}\n\n'),
       apimartResponse(200, 'event: error\ndata: {"type":"error","error":{"type":"insufficient_quota","message":"Request rejected"}}\n\n'),
+      apimartResponse(200, 'data: {"response":{"error":{"code":"insufficient_quota","message":"Request rejected"}}}\n\n'),
     ]
     for (const row of cases) {
       const outcome = await runRealPaidScenario({
