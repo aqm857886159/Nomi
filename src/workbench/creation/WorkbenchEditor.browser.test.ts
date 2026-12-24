@@ -79,6 +79,7 @@ const FAKE_REWRITE_MODEL = {
 
 const EDITOR = '.workbench-editor .ProseMirror'
 const UNDO = 'ControlOrMeta+z'
+const REDO = 'ControlOrMeta+Shift+z'
 const A = 'A one.\nA two.'
 const B = 'B one.\nB two.'
 const NOTICE = '.mantine-Notification-root'
@@ -254,8 +255,6 @@ describe('写作页：两篇文稿各是各的', () => {
       }
     }],
     ['外部工具换掉整篇，以表格结尾', () => call<void>(`window.writeFromOutside('A', ['A one.', 'A two.!', ${JSON.stringify(TABLE)}])`)],
-    ['Agent 写进开着的编辑器', () => call<void>(`window.agentAppends('A', 'From the Agent.')`)],
-    ['Agent 写进开着的编辑器，以表格结尾', () => call<void>(`window.agentAppends('A', '| From the Agent. |\\n| --- |\\n| 1 |')`)],
   ])('别处写进来的一段自己成一步，紧挨着前后打的字不跟着退：%s', async (_way, write) => {
     // 钟停着：分步不靠隔了多久。
     await call('(() => { const at = Date.now(); Date.now = () => at })()')
@@ -272,6 +271,26 @@ describe('写作页：两篇文稿各是各的', () => {
     const steps: unknown[] = []
     for (let index = 0; index < 3; index += 1) { await press(UNDO); steps.push(await docNow()) }
     expect(steps).toEqual([written, typedBefore, opened])
+  })
+
+  it.each(Object.entries({
+    普通: 'Last.', 小标题: '## Last.', 引用: '> Last.', 列表: '- one\n- Last.',
+    待办: '- [ ] one\n- [x] Last.', 表格: '| one |\n| --- |\n| Last. |',
+  }).flatMap(([ending, tail]) => ([[ending, '点回第一句', 'first', tail], [ending, '接在后面', 'last', tail]] as const)))('Agent 写进来，结尾是%s，马上%s打：一次只退一样，重做全回来', async (_ending, _where, at, tail) => {
+    await call('(() => { const at = Date.now(); Date.now = () => at })()')
+    const opened = await docNow()
+    await typeAtEnd('!')
+    const typedBefore = await docNow()
+    await call(`window.agentAppends('A', ${JSON.stringify(`From the Agent.\n\n${tail}`)})`)
+    await page.locator(EDITOR).filter({ hasText: 'Last.' }).waitFor()
+    const written = await docNow()
+    await page.locator(`${EDITOR} p`)[at]().click()
+    await press('End')
+    await page.keyboard.type('?')
+    const typedAfter = await docNow()
+    const steps: unknown[] = []
+    for (const key of [UNDO, UNDO, UNDO, REDO, REDO, REDO]) { await press(key); steps.push(await docNow()) }
+    expect(steps).toEqual([written, typedBefore, opened, typedBefore, written, typedAfter])
   })
 
   it.each([
