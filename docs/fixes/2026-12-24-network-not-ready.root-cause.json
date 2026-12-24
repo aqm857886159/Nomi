@@ -31,7 +31,7 @@
   ],
   "invariants": [
     "Application-routed requests must confirm readiness before handoff. Private destinations and explicitly routed providers retain their own paths.",
-    "Only an entirely unsent submission can report no charge. A previous possible handoff, a dropped response or timeout still requires reconciliation."
+    "A submission refused before any handoff releases its reservation and stays retryable without reconciliation or a possible-charge warning. A previous possible handoff, a dropped response or a timeout after handoff still requires reconciliation."
   ],
   "invariant_owner_layer": {
     "layer": "electron/systemProxy.ts",
@@ -159,7 +159,7 @@
     {
       "path": "src/workbench/ai/v4/spendCardFailure.ts",
       "symbol": "handOverFailureText",
-      "responsibility": "Let the spend-card template supply the single period before the hint. NodeSampleRow joins with a space and needs the standalone period."
+      "responsibility": "The spend card and NodeSampleRow failure title each supply the period after the localized reason."
     },
     {
       "path": "electron/systemProxy.ts",
@@ -214,7 +214,7 @@
     "source_mechanism": "shared-core",
     "enforcement_path": "electron/systemProxy.ts",
     "invariant": "App-dependent routes must be ready before a potentially billable handoff.",
-    "failure_mode": "An unavailable route rejects before the ledger opens. A previous possible write still prevents a no-charge claim.",
+    "failure_mode": "An unavailable route rejects before handoff. The UI reports that the request was not sent and how to retry only when the ledger rules out any earlier handoff.",
     "exception_policy": "none",
     "strategy": "Resolve supplied and default dispatchers with one route owner before handoff. Carry the refusal through the existing submission proof and localize it once.",
     "artifacts": [
@@ -228,8 +228,7 @@
     "electron/appFetch.test.ts",
     "electron/tasks/retrievalStagePhase.test.ts",
     "src/workbench/generationCanvas/runner/classifyGenerationError.test.ts",
-    "electron/productionRun/networkNotReady.test.ts",
-    "src/workbench/observability/noChargeClaims.test.ts"
+    "electron/productionRun/networkNotReady.test.ts"
   ],
   "class_regression_tests": [
     "electron/productionRun/networkNotReady.test.ts"

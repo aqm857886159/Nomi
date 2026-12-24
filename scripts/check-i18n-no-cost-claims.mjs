@@ -167,15 +167,11 @@ export const COST_LABEL_EXACT = Object.freeze({
 
 /**
  * 结果不明时的扣费风险提示（用户 2026-11-03 拍板保留）：只说「可能」，不断言扣没扣。
- * 网络设置未就绪且整次确认未发出时，单独允许说明本次没有扣费。两类均锁定键和原句。
+ * 和 COST_LABEL_EXACT 一样只认精确原句：去掉「可能」、改成「不会」、带数字都红；别的键写同样的话照样红。
  * 键名单的正本在 outcomeText.mjs 的 CHARGE_RISK_DISCLOSURE_KEYS（走查监视器同一份），这里对上它。
  */
 const RESULT_UNKNOWN_REASON = Object.freeze({ 'zh-CN': '上一次没等到结果，可能已经扣费', en: 'The last request got no result and may have been charged.' })
 export const CHARGE_RISK_DISCLOSURE_EXACT = Object.freeze({
-  'generationCommon.observability.error.networkNotReady.hint': Object.freeze({
-    'zh-CN': '本次没有扣费。请检查网络设置后重试。',
-    en: 'You were not charged. Check your network settings and try again.',
-  }),
   'generationCommon.observability.error.submissionUnknown.reason': RESULT_UNKNOWN_REASON,
   'generationCommon.observability.error.nodeInFlight.reason': RESULT_UNKNOWN_REASON,
   'generationCommon.observability.error.shotClaimed.needsReconcile.reason': RESULT_UNKNOWN_REASON,

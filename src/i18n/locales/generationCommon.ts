@@ -503,8 +503,8 @@ export const zhGenerationCommon = {
         hint: '服务商已经把结果发回来了，但 Nomi 没能读取这个文件（可能没传完整、文件损坏、格式暂不支持，或返回的根本不是图片 / 视频）。结果已经生成，只是 Nomi 没读出来；重试会重新生成一次，可以试一次；反复出现请点「反馈问题」，把技术详情发给我们。',
       },
       networkNotReady: {
-        reason: '网络设置还没就绪，请求未发出',
-        hint: '本次没有扣费。请检查网络设置后重试。',
+        reason: '网络设置还没就绪，请求没有发出去',
+        hint: '检查网络设置后再试一次。',
       },
       submissionUnknown: {
         reason: '上一次没等到结果，可能已经扣费',
@@ -2632,8 +2632,8 @@ export const enGenerationCommon = {
         hint: 'The provider sent the result back, but Nomi could not read the file (it may be incomplete or damaged, in an unsupported format, or not an image / video at all). The result was generated, Nomi just could not read it; a retry generates a new one. You can try once; if it keeps happening, click “Report Issue” and send us the technical details.',
       },
       networkNotReady: {
-        reason: 'Not sent. Network settings aren’t ready.',
-        hint: 'You were not charged. Check your network settings and try again.',
+        reason: 'Not sent. Network settings aren’t ready',
+        hint: 'Check your network settings, then try again.',
       },
       submissionUnknown: {
         reason: 'The last request got no result and may have been charged.',

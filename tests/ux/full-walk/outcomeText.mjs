@@ -86,12 +86,11 @@ export const NOT_MONEY = Object.freeze({
   'knownVendors.replicate.promoText': '服务商账户前置条件与用量、计费由 Replicate 账户决定，不是 Nomi 对某一步花费的断言',
 })
 /**
- * 结果不明只说「可能」。网络设置未就绪且整次确认未发出时，说明本次没有扣费。
+ * 结果不明时的扣费风险提示：只说「可能」，不断言扣没扣。用户 2026-11-03 拍板保留，只限下面这几个键。
  * 精确原句锁在 check:i18n（scripts/check-i18n-no-cost-claims.mjs 的 CHARGE_RISK_DISCLOSURE_EXACT）：值一改就红；
  * 走查监视器按同一批键从词典取值豁免。
  */
 export const CHARGE_RISK_DISCLOSURE_KEYS = Object.freeze([
-  'generationCommon.observability.error.networkNotReady.hint',
   'generationCommon.observability.error.submissionUnknown.reason',
   'generationCommon.observability.error.nodeInFlight.reason',
   'generationCommon.observability.error.shotClaimed.needsReconcile.reason',

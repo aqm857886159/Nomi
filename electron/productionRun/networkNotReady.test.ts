@@ -5,7 +5,7 @@ import type { Session } from "electron";
 import { afterEach, expect, it, vi } from "vitest";
 import i18n from "../../src/i18n";
 import { handOverFailureText } from "../../src/workbench/ai/v4/spendCardFailure";
-import { classifyGenerationError } from "../../src/workbench/observability/classifyError";
+import { classifyGenerationError, describeSurfaceFailure } from "../../src/workbench/observability/classifyError";
 import { handOverFailureOf } from "../capabilityCore/canvasShotHandover";
 import { CANVAS_TEST_PROJECT, setupCanvasShots } from "../capabilityCore/canvasShotTestUtils";
 import { parseVendorErrorFromMessage } from "../shared/generationFailureWire";
@@ -57,7 +57,7 @@ async function failedSubmission(send: () => Promise<unknown>) {
   }
 }
 
-it.each(["not initialized", "first setup failed"])("public POST with network settings %s is free and retryable", async (state) => {
+it.each(["not initialized", "first setup failed"])("public POST with network settings %s stays unsent and retryable", async (state) => {
   if (state === "first setup failed") {
     await applySystemProxy({ setProxy: async () => { throw new Error("Proxy unavailable"); } } as unknown as Session,
       { mode: "off", customUrl: "" });
@@ -65,23 +65,27 @@ it.each(["not initialized", "first setup failed"])("public POST with network set
   const { job, reservation, message, zh, en } = await failedSubmission(() => state === "not initialized"
     ? post(publicOrigin)
     : requestMultipart(vendor(publicOrigin), "", publicOrigin, {}, {}, new FormData()));
-  expect({ zh: zh.reason, en: en.reason, status: job.status, reservation }).toMatchObject({
-    zh: expect.stringMatching(/网络设置.*未发出/), en: expect.stringMatching(/not sent.*network settings/i),
-    status: "needs_attention", reservation: "released",
-  });
+  expect(job.status).toBe("needs_attention");
+  expect(reservation).toBe("released");
   expect(job.errorCode).toBe("provider_not_reached");
   expect(parseVendorErrorFromMessage(message)).toMatchObject({ code: "submission_not_sent", reason: "never_reached_network" });
-  expect(zh.hint).toMatch(/未扣费|没有扣费/);
-  expect(en.hint).toMatch(/not charged|no charge/i);
-  const t = i18n.getFixedT("en") as unknown as Parameters<typeof handOverFailureText>[1];
-  const spendCard = handOverFailureText(handOverFailureOf(undefined, job), t);
-  expect(spendCard).not.toContain("..");
-  expect(en.reason).toMatch(/\.$/);
-  expect(spendCard).toBe(`${en.reason} ${en.hint}`);
-  for (const report of [zh, en]) {
-    expect(report).toMatchObject({ kind: "network-not-ready", vendorSide: false });
-    expect([report.primary, report.secondary]).toContain("retry");
-    expect(report.reason + report.hint).not.toMatch(/可能.*扣费|may have been charged/i);
+  expect(zh.reason).toMatch(/网络设置.*没有发出去/);
+  expect(zh.hint).toMatch(/检查网络设置.*再试/);
+  expect(en.reason).toMatch(/^Not sent\. Network settings/);
+  expect(en.hint).toMatch(/^Check your network settings.*try again/);
+  for (const [locale, report, separator] of [["zh-CN", zh, "。"], ["en", en, ". "]] as const) {
+    await i18n.changeLanguage(locale);
+    expect(report).toMatchObject({ kind: "network-not-ready", vendorSide: false, primary: "retry", secondary: null });
+    expect(report.reason + report.hint).not.toMatch(/扣费|charged/i);
+    expect(report.reason).not.toMatch(/[.。]$/);
+    const t = i18n.getFixedT(locale) as unknown as Parameters<typeof handOverFailureText>[1];
+    const spendCard = handOverFailureText(handOverFailureOf(undefined, job), t);
+    expect(spendCard).toBe(`${report.reason}${separator}${report.hint}`);
+    const { reason, hint } = describeSurfaceFailure(message);
+    expect({ reason, hint }).toEqual({ reason: report.reason, hint: report.hint });
+    const sampleTitle = t("generationCommon.sample.failed", { reason });
+    expect(sampleTitle).toContain(`${reason}${separator}`);
+    expect(sampleTitle).not.toMatch(/[.。]{2}/);
   }
   expect(classifyGenerationError(job.errorMessage!).kind).toBe(en.kind);
 });
