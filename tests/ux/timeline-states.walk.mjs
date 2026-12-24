@@ -9,7 +9,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { clickOrFail, expect, expectAbsent, expectVisible, proveProbe } from './_assert.mjs'
 import { longTimeline, shotClipId } from './_longTimeline.mjs'
-import { switchWorkspace } from './_shell.mjs'
+import { collapseGenerationTimeline, switchWorkspace } from './_shell.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { LOCALE, playerBarWrong, resizeWindow, snapTo, timelineProject } from './_timelineProject.mjs'
 import { uiText, uiTextWith } from './full-walk/invariants.mjs'
@@ -238,9 +238,11 @@ try {
 
   console.log('\n【生成页】')
   await switchWorkspace(win, 'generation', '去生成页')
-  // 生成页的时间轴默认收成一条，点开才看得到工具条。
-  await clickOrFail(win.locator('[data-timeline-strip]').first(), '点开时间轴')
+  // 前面排好过镜头，这里的时间轴已经替他打开；收成一条再点开，工具条还在。
   const lower = win.locator('.workbench-generation__timeline .workbench-timeline').first()
+  await expectVisible(lower, '排好过镜头，生成页的时间轴已经打开')
+  await collapseGenerationTimeline(win, '生成页')
+  await clickOrFail(win.locator('[data-timeline-strip]').first(), '点开时间轴')
   await expectVisible(lower, '生成页下面的时间轴')
   await until('同一条工具条，最右边多一颗「收起」', () => readPanel(lower), (seen) => (items(seen) === ALWAYS('regenerate', 'generation') ? [] : [items(seen)]))
   await win.mouse.move(5, 5)
