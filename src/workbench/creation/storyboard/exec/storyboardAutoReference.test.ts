@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { encodeMention, mentionUrlsInOrder } from '../../../assets/promptMentions'
 import type { PlanShot, StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
-import { autoReferencePlan, autoReferenceShot } from './storyboardAutoReference'
+import { autoReferenceFromCanvas, autoReferencePlan, autoReferenceShot } from './storyboardAutoReference'
 import { EVERY_VARIANT, resolveModelArchetype } from '../../../../../electron/shared/modelArchetypes'
 import { MODEL_ARCHETYPES } from '../../../../../electron/shared/modelArchetypes/builtInCatalog'
 
@@ -57,6 +57,25 @@ describe('autoReferenceShot', () => {
 })
 
 describe('autoReferencePlan', () => {
+  it('old ungenerated keyframe receives visible bindings using the image model, and generated keyframes stay untouched', () => {
+    const row = shot({ keyframe: { enabled: true, prompt: '林薇回头' }, modeId: 't2v' })
+    const plan: StoryboardPlan = { title: 'Scene', anchors: [{ id: LINWEI.anchorId, name: LINWEI.name, kind: 'character', carrier: 'visual', description: '', referenceUrl: LINWEI.url }], shots: [row] }
+    const defaults = { modelKey: 'gpt-image-2', modelVendor: 'apimart', modeId: 't2i' }
+    const next = autoReferenceFromCanvas(plan, 'design', [], [], defaults)
+    expect(next.shots[0].keyframe).toMatchObject({ modelKey: defaults.modelKey, modelVendor: defaults.modelVendor,
+      referenceBindings: { image_ref: [{ url: LINWEI.url, anchorId: LINWEI.anchorId }] } })
+    expect(next.shots[0].keyframe?.prompt).toContain(encodeMention(LINWEI.url))
+    const inheritedPlan = { ...plan, shots: [{ ...row, prompt: `林薇${encodeMention(LINWEI.url)}回头`, keyframe: { enabled: true } }] }
+    const inherited = autoReferenceFromCanvas(inheritedPlan, 'design', [], [], defaults)
+    expect(inherited.shots[0].keyframe?.referenceBindings).toEqual(next.shots[0].keyframe?.referenceBindings)
+    expect(inherited.shots[0].keyframe?.prompt).toBe(inheritedPlan.shots[0].prompt)
+    expect(next.shots[0].modeId).toBe('t2v')
+    expect(autoReferenceFromCanvas(next, 'design', [], [], defaults)).toBe(next)
+    expect(autoReferenceFromCanvas(plan, 'design', [{ id: 'frame', kind: 'image', position: { x: 0, y: 0 }, title: 'Frame',
+      meta: { storyboardDesignId: 'design', shotId: row.shotId, storyboardKeyframe: true },
+      result: { id: 'result', type: 'image', url: LINWEI.url, createdAt: 1 } }], [], defaults)).toBe(plan)
+  })
+
   it('整份方案：只动名字出现的镜；没变化返回同一个对象', () => {
     const plan: StoryboardPlan = {
       title: 't', anchors: [],

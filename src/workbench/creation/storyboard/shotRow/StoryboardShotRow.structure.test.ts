@@ -62,6 +62,15 @@ describe('分镜行：参数与参考复用画布那一套，不许再造第二�
     expect(row).toContain("placement: 'above'")
   })
 
+  it('keyframe has its own shared reference strip before the video prompt', () => {
+    const block = row.slice(row.indexOf('data-storyboard-keyframe-block'), row.indexOf("t('storyboardEditor.videoPrompt')"))
+    expect(block).toContain('<ShotReferenceStrip')
+    expect(block).toContain('bindings={keyframe.referenceBindings}')
+    expect(block).toContain('mode={keyframeResolved.mode}')
+    expect(block).toContain('<PromptEditor')
+    expect(row.match(/<ShotReferenceStrip\b/g)).toHaveLength(2)
+  })
+
   it('旧的参考列 / 让位表 / 宽窄参考列整套已删，不许复活', () => {
     for (const gone of [
       'ShotReferenceZone.tsx', 'ShotReferenceSlotPopover.tsx', 'shotReferenceStackGeometry.ts',
@@ -129,8 +138,9 @@ describe('分镜行：对齐（预览框全表同一只、「生成」每行同�
     expect(composerParams).toContain('useStoryboardDefaultModel(')
     expect(composerParams).toMatch(/description:\s*defaultIdentity\s*\?/)
     expect(composerParams).toContain('leadingModelOption={leadingModelOption}')
-    expect(composerParams).toContain('resolveStoryboardImageDefault()')
-    expect(composerParams).toContain('resolveStoryboardVideoDefault()')
+    const defaultModel = stripComments(read('src/workbench/creation/storyboard/shotRow/useStoryboardDefaultModel.ts'))
+    expect(defaultModel).toContain('resolveStoryboardImageDefault()')
+    expect(defaultModel).toContain('resolveStoryboardVideoDefault()')
     const bar = stripComments(read('src/workbench/generationCanvas/nodes/InlineParameterBar.tsx'))
     expect(bar).toContain("[{ value: '', ...leadingModelOption }, ...modelSelect.modelOptions]")
   })

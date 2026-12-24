@@ -1,3 +1,6 @@
+import { resolveStoryboardImageDefault } from '../../../generationCanvas/agent/availableModels'
+import { assertKeyframeReferenceBindings } from '../shotRow/shotReferenceSlots'
+import { keyframeNodeModel, resolveKeyframeModel } from '../shotRow/shotRowModel'
 import { canvasOpenRuns } from '../../../api/taskApi'
 import { withProjectAction } from '../../../project/projectCanvasReadSurface'
 import { groupGenerateRows } from '../../../generationCanvas/components/groupGenerate'
@@ -112,7 +115,7 @@ async function finishMaterializedShotRow(
     ?? (prepared.keyframeEnabled ? clientIdToNodeId[`${stableShotId(shot)}-keyframe`] ?? null : null)
   const created = canvasState().nodes.find((node) => node.id === shotNodeId)
   if (created && (!preserveExisting || !prepared.existing.shotNode)) await syncShotNodeWithRow(ctx, shot, created, 'shot', prepared.mode)
-  if (prepared.existing.keyframeNode && !preserveExisting) await syncShotNodeWithRow(ctx, shot, prepared.existing.keyframeNode, 'keyframe')
+  if (prepared.existing.keyframeNode && !preserveExisting && !hasUsableResult(prepared.existing.keyframeNode)) await syncShotNodeWithRow(ctx, shot, prepared.existing.keyframeNode, 'keyframe', resolveKeyframeModel(shot, keyframeNodeModel(prepared.existing.keyframeNode)).mode)
   return { shotNodeId, keyframeNodeId, ignoredAnchors: prepared.ignoredAnchors }
 }
 
@@ -235,7 +238,9 @@ export async function rerunShotRowWithFreshRefs(
     await regenerateShotRow(ctx, shot, exec.node, mode, { title: rerunLabel, confirmLabel: rerunLabel })
     return
   }
-  await syncShotNodeWithRow(ctx, shot, exec.keyframeNode, 'keyframe')
+  const keyframeMode = resolveKeyframeModel(shot, keyframeNodeModel(exec.keyframeNode)).mode
+  assertKeyframeReferenceBindings(keyframeMode, shot.keyframe?.referenceBindings)
+  await syncShotNodeWithRow(ctx, shot, exec.keyframeNode, 'keyframe', keyframeMode)
   await syncShotNodeWithRow(ctx, shot, exec.node, 'shot', mode)
   const { nodes, edges } = canvasState()
   await ctx.assertCurrent?.()
@@ -513,7 +518,7 @@ export async function runStoryboardBatch(
   }
   if (!landing?.placementOnly) ctx.plan = ctx.actionGuard
     ? await ctx.actionGuard.refreshReferences()
-    : autoReferenceFromCanvas(ctx.plan, ctx.designId, canvasState().nodes, useGenerationQueueStore.getState().entries)
+    : autoReferenceFromCanvas(ctx.plan, ctx.designId, canvasState().nodes, useGenerationQueueStore.getState().entries, ctx.plan.shots.some(shot => shot.keyframe?.enabled && !shot.keyframe.modelKey) ? await resolveStoryboardImageDefault() : undefined)
   const [imageModelOptions, videoModelOptions] = await Promise.all([preloadModelOptions('image', 'any-published'), preloadModelOptions('video', 'any-published')])
   const selectedIds = new Set(confirmed.rows.map(row => stableShotId(row.shot)))
   const currentRows = deriveStoryboardRowRuntimes({ plan: ctx.plan, designId: ctx.designId, nodes: canvasState().nodes, imageModelOptions, videoModelOptions })

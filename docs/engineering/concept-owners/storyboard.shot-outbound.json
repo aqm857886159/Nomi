@@ -22,6 +22,10 @@
     {
       "path": "src/workbench/generationCanvas/agent/storyboardAnchorPolicy.ts",
       "symbol": "ignoredShotAnchors"
+    },
+    {
+      "path": "src/workbench/generationCanvas/agent/storyboardPlan.ts",
+      "symbol": "buildShotRowNodes"
     }
   ],
   "forbidden_derivations": [
@@ -43,5 +47,5 @@
     "src/workbench/capability/capabilityApplyHandler.ts"
   ],
   "since": "2026-09-30",
-  "notes": "规则（09-30 用户拍板）：一镜发出去的 = 这一行写的提示词 + 这一行上看得见的参考图，别的什么都不加。行内生成 / 生成剩余 / Agent 确认框 / 放到画布 / production.materialize-storyboard / 方案投影都只从 compileShotOutbound 取；对等测试逐字节比六个入口。anchorIds 留在旧方案里不再产生任何作用。根因合同 docs/fixes/2026-09-30-storyboard-outbound-owner.root-cause.json。"
+  "notes": "规则（09-30 用户拍板）：一镜发出去的 = 这一行写的提示词 + 这一行上看得见的参考图，别的什么都不加。行内生成 / 生成剩余 / Agent 确认框 / 放到画布 / production.materialize-storyboard / 方案投影都只从 compileShotOutbound 取；对等测试逐字节比六个入口。anchorIds 留在旧方案里不再产生任何作用。根因合同 docs/fixes/2026-09-30-storyboard-outbound-owner.root-cause.json。 首帧作为同一镜头的图片部分，拥有自己的提示词与 referenceBindings；落画布、已落节点投影及报价共用同一编译和参考槽投影。合同 docs/fixes/2026-12-24-storyboard-keyframe-reference-owner.root-cause.json。"
 }

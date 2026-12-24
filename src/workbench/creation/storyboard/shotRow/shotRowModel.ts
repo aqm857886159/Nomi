@@ -1,3 +1,6 @@
+import { modeForInputs, type ModeInput } from '../../../../../electron/shared/modelArchetypes/modeForInputs'
+import { SLOT_ACCEPTS } from '../../../../../electron/shared/modelArchetypes/anchorPolicy'
+import type { ArchetypeReferenceSlotKind } from '../../../../../electron/shared/modelArchetypes/types'
 import type { GenerationCanvasNode } from '../../../generationCanvas/model/generationCanvasTypes'
 import { nodeShotField, overriddenShotFields } from '../../../generationCanvas/model/storyboardOverrides'
 import type { ModelOption } from '../../../../config/models'
@@ -34,9 +37,34 @@ export function resolveShotArchetypeMode(
   return { archetype, mode }
 }
 
+type KeyframeModelTarget = Pick<NonNullable<PlanShot['keyframe']>, 'modelKey' | 'modelVendor' | 'modeId'>
+
+/** Resolve the image prerequisite independently of the video's model. */
+export function resolveKeyframeModel(shot: PlanShot, defaults: KeyframeModelTarget = {}) {
+  const keyframe = shot.keyframe
+  const target = keyframe?.modelKey ? keyframe : defaults
+  const modeId = keyframe?.modeId ?? target.modeId
+  const archetype = resolveModelArchetype({ modelKey: target.modelKey ?? '', vendorKey: target.modelVendor }, { variant: { variantId: undefined, modelId: target.modelKey } })
+  const inputs: ModeInput[] = Object.keys(keyframe?.referenceBindings ?? {}).flatMap(key => {
+    const kind = key as ArchetypeReferenceSlotKind
+    const asset = SLOT_ACCEPTS[kind]?.[0]
+    return asset ? bindingsOf(keyframe?.referenceBindings, key).map(() => ({ slots: [kind], asset })) : []
+  })
+  const mode = archetype ? modeForInputs(archetype, inputs, modeId ? { modeId, chosenBy: 'unknown' } : null).mode : null
+  return { modelKey: target.modelKey, modelVendor: target.modelVendor, modeId: mode?.id ?? modeId, archetype, mode }
+}
+
+export function keyframeNodeModel(node: GenerationCanvasNode | null | undefined): KeyframeModelTarget {
+  return {
+    modelKey: typeof node?.meta?.modelKey === 'string' ? node.meta.modelKey : undefined,
+    modelVendor: typeof node?.meta?.modelVendor === 'string' ? node.meta.modelVendor : undefined,
+    modeId: (node?.meta?.archetype as { modeId?: string } | undefined)?.modeId,
+  }
+}
+
 /** 这一行参考列里摆着的绑定，是不是来自这张锚（binding.anchorId）。「引用」只有这一种读法：看得见的绑定。 */
 export function shotBindsAnchor(shot: PlanShot, anchorId: string): boolean {
-  return Object.values(shot.referenceBindings ?? {}).some((bindings) => Array.isArray(bindings) && bindings.some((binding) => binding?.anchorId === anchorId && Boolean(binding.url)))
+  return [...Object.values(shot.referenceBindings ?? {}), ...Object.values(shot.keyframe?.enabled ? shot.keyframe.referenceBindings ?? {} : {})].some((bindings) => Array.isArray(bindings) && bindings.some((binding) => binding?.anchorId === anchorId && Boolean(binding.url)))
 }
 
 /**

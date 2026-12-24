@@ -1,3 +1,4 @@
+import { resolveStoryboardImageDefault } from '../../../generationCanvas/agent/availableModels'
 import { withProjectAction } from '../../../project/projectCanvasReadSurface'
 import { isRunTargetLoaded, readRunProjectRecord } from '../../../generationCanvas/runner/runProjectDelivery'
 import { useWorkbenchStore } from '../../../workbenchStore'
@@ -17,7 +18,7 @@ function storyboardComparableContent(value: unknown): string {
 
 // Anchors may finish in either order. Their identities survive that ordering difference,
 // while the position of a manually selected input remains part of the approval.
-function spendReferences(shot: PlanShot) {
+function spendReferences(shot: Pick<PlanShot, 'referenceBindings' | 'autoReferenced'>) {
   return Object.fromEntries(Object.entries(shot.referenceBindings ?? {}).map(([slot, bindings]) => [
     slot,
     bindings.map((binding, index) => ({
@@ -38,6 +39,7 @@ export function createStoryboardActionGuard(input: {
 }) {
   let baseline = structuredClone(input.plan)
   let phaseBaseline = baseline
+  let keyframeDefaults: Awaited<ReturnType<typeof resolveStoryboardImageDefault>> | undefined
   const scope = new Set(input.shotIds)
   const approvalContent = (plan: StoryboardPlan, targets: ReadonlySet<string>) => {
     const { shots, ...global } = plan
@@ -49,12 +51,13 @@ export function createStoryboardActionGuard(input: {
     return plan
   }
   const spendContent = (plan: StoryboardPlan, targets: ReadonlySet<string>) => {
-    const normalized = autoReferenceFromCanvas(plan, input.designId, useGenerationCanvasStore.getState().nodes, useGenerationQueueStore.getState().entries)
+    const normalized = autoReferenceFromCanvas(plan, input.designId, useGenerationCanvasStore.getState().nodes, useGenerationQueueStore.getState().entries, keyframeDefaults)
     const { shots, anchors: _anchors, ...global } = normalized
     return storyboardComparableContent({ ...global, shots: shots.filter(shot => targets.has(stableShotId(shot)))
       .map(shot => {
-        const { prompt: _prompt, autoReferenced: _auto, ...spend } = shot
-        return { ...spend, referenceBindings: spendReferences(shot) }
+        const { prompt: _prompt, autoReferenced: _auto, keyframe, ...spend } = shot
+        const { prompt: _framePrompt, autoReferenced: _frameAuto, ...frameSpend } = keyframe ?? {}
+        return { ...spend, referenceBindings: spendReferences(shot), ...(keyframe ? { keyframe: { ...frameSpend, referenceBindings: spendReferences(keyframe) } } : {}) }
       }) })
   }
   return {
@@ -77,8 +80,9 @@ export function createStoryboardActionGuard(input: {
       if (storyboardComparableContent(row ?? null) !== storyboardComparableContent(shot ?? anchor)) throw new Error('storyboard_content_conflict')
     },
     async refreshReferences() {
+      if ((await currentPlan()).shots.some(shot => shot.keyframe?.enabled && !shot.keyframe.modelKey)) keyframeDefaults = await resolveStoryboardImageDefault()
       const current = await currentPlan()
-      const next = autoReferenceFromCanvas(current, input.designId, useGenerationCanvasStore.getState().nodes, useGenerationQueueStore.getState().entries)
+      const next = autoReferenceFromCanvas(current, input.designId, useGenerationCanvasStore.getState().nodes, useGenerationQueueStore.getState().entries, keyframeDefaults)
       if (next !== current) input.writePlan(next)
       // Re-read the canonical plan after the write; the editor effect can have committed first.
       // Compare the exact adopted phase snapshot, including edits made before the final read.

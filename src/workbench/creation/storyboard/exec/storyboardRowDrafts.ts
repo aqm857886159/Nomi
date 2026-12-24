@@ -1,3 +1,5 @@
+import { assertKeyframeReferenceBindings } from '../shotRow/shotReferenceSlots'
+import { keyframeNodeModel, resolveKeyframeModel } from '../shotRow/shotRowModel'
 import type { StoryboardRowRuntime } from './storyboardRowStatus'
 import { projectShotNode } from './storyboardProjection'
 import { findAnchorNode, findShotKeyframeNode, findShotNode } from './storyboardNodeBinding'
@@ -39,7 +41,7 @@ export function anchorNodeFor(ctx: StoryboardRowDraftContext, nodes: GenerationC
 }
 
 export async function resolveDefaults(): Promise<Pick<StoryboardShotRowArgsOptions,
-  'defaultImageModelKey' | 'defaultImageModeId' | 'defaultImageRefModeId' | 'defaultVideoModelKey' | 'defaultVideoModeId'>> {
+  'defaultImageModelKey' | 'defaultImageModelVendor' | 'defaultImageModeId' | 'defaultImageRefModeId' | 'defaultVideoModelKey' | 'defaultVideoModelVendor' | 'defaultVideoModeId'>> {
   // 与整方案落画布同一套默认模型解析（图片偏好 GPT Image 2、视频偏好 Seedance；解析失败=空，不阻断）。
   const [imageDefault, videoDefault] = await Promise.all([
     resolveStoryboardImageDefault(),
@@ -123,6 +125,7 @@ export async function shotRowArgs(ctx: StoryboardRowDraftContext, shot: PlanShot
   const existing = existingRowBindings(ctx, shot)
   const keyframeEnabled = shot.shotKind !== 'image' && shot.keyframe?.enabled === true
   const defaults = await resolveDefaults()
+  if (keyframeEnabled && !hasUsableResult(existing.keyframeNode)) assertKeyframeReferenceBindings(resolveKeyframeModel(shot, existing.keyframeNode ? keyframeNodeModel(existing.keyframeNode) : { modelKey: defaults.defaultImageModelKey, modelVendor: defaults.defaultImageModelVendor, modeId: defaults.defaultImageModeId }).mode, shot.keyframe?.referenceBindings)
   const args = storyboardShotToCreateNodesArgs(ctx.plan, shot, {
     ...defaults,
     creationDocumentId: ctx.documentId,
@@ -180,7 +183,7 @@ export async function shotRowPrice(
   try {
     const projected = await Promise.all(drafts.map(async (node) => {
       if (node.id === shotNode?.id) return { ...node, ...projectShotNode(ctx.plan, shot, node, 'shot', await entries(), prepared.mode) }
-      if (node.id === keyframeNode?.id) return { ...node, ...projectShotNode(ctx.plan, shot, node, 'keyframe', await entries()) }
+      if (node.id === keyframeNode?.id) return { ...node, ...projectShotNode(ctx.plan, shot, node, 'keyframe', await entries(), resolveKeyframeModel(shot, keyframeNodeModel(node)).mode) }
       return node
     }))
     const graph = draftGraphOf(prepared.args, projected)

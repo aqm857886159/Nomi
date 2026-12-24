@@ -26,7 +26,7 @@ import { findModelOptionByIdentifier } from '../../../../config/modelOptionResol
 import { useVendorPreferenceOrder } from '../../../common/useVendorPreference'
 import type { PromptSegmentRange, StoryboardProfile } from '../../../generationCanvas/agent/storyboardPlan'
 import type { ModelOption } from '../../../../config/models'
-import { resolveShotArchetypeMode } from './shotRowModel'
+import { resolveKeyframeModel, resolveShotArchetypeMode } from './shotRowModel'
 import { translateModelDisplayText } from '../../../../i18n/modelDisplayText'
 import { isPortraitBox, visualColumnWidth, type FrameMediaBox } from './shotFrameGeometry'
 import type { ShotRowExec } from '../exec/storyboardRowStatus'
@@ -40,6 +40,9 @@ import ShotReferenceStrip from './ShotReferenceStrip'
 import { modeDisplayLabel, referenceCapableSibling } from './shotReferenceCells'
 import { dropBindingsForUrls, removeReferenceWithMention } from './shotReferenceSlots'
 import { ReferenceNamesContext, clipReferenceName, dedupeChipNames } from '../../../assets/referenceNames'
+import PromptEditor from '../../../assets/PromptEditor'
+import type { useShotMentionSource } from './useShotMentionSource'
+import { hasUsableResult } from '../../../generationCanvas/runner/generationScopeFacts'
 import { droppedMentionUrls } from '../../../assets/promptMentions'
 import ShotComposerBar from './ShotComposerBar'
 import PromptSkeletonSegments from './PromptSkeletonSegments'
@@ -63,6 +66,10 @@ type Props = {
   shot: PlanShot
   /** 这一镜提示词的 owner 读口（store 里此刻的值）：提示词框出生时按它读。设计实验室交 `fixedEditorOwner(提示词)`。 */
   promptSource: NomiEditorSource<string>
+  keyframePromptSource?: NomiEditorSource<string>
+  keyframeDefaultModel?: Parameters<typeof resolveKeyframeModel>[1]
+  onUpdateKeyframe?: (patch: NonNullable<PlanShot['keyframe']>) => void
+  keyframeMentions?: ReturnType<typeof useShotMentionSource>
   anchors: PlanAnchor[]
   modelOptions?: ModelOption[]
   exec?: ShotRowExec | undefined
@@ -186,6 +193,21 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
   const actionsTriggerRef = React.useRef<HTMLButtonElement | null>(null)
   const [variantsOpen, setVariantsOpen] = React.useState(false)
   const editorRef = React.useRef<Editor | null>(null)
+  const keyframeEditorRef = React.useRef<Editor | null>(null)
+  const keyframe = shot.keyframe ?? {}
+  const keyframeResolved = resolveKeyframeModel(shot, props.keyframeDefaultModel)
+  const keyframeMention = props.keyframeMentions
+  const keyframeNames = React.useMemo(() => {
+    const entries = Object.values(keyframe.referenceBindings ?? {}).flat().filter(binding => binding?.url && binding.name?.trim())
+    const names = dedupeChipNames(entries.map(binding => clipReferenceName(binding.name!)))
+    return Object.fromEntries(entries.map((binding, index) => [binding.url, names[index]!]))
+  }, [keyframe.referenceBindings])
+  const updateKeyframe = props.onUpdateKeyframe ?? ((patch: NonNullable<PlanShot['keyframe']>) => onUpdate({ keyframe: { ...keyframe, ...patch } }))
+  const updateKeyframePrompt = (prompt: string) => {
+    const bindings = dropBindingsForUrls(keyframe.referenceBindings, droppedMentionUrls(keyframe.prompt ?? '', prompt))
+    updateKeyframe({ prompt, ...(bindings !== keyframe.referenceBindings ? { referenceBindings: bindings } : {}) })
+  }
+
   // 窗口化后这一行会随滚动卸载 / 重挂：编辑器的撤销历史按镜头 id 存在表里，重挂时接回（promptHistoryCarry）。
   const carryPromptHistory = usePromptHistoryCarry(stableShotId(shot))
   // 点参考缩略图 = 在提示词光标处插一枚指向它的 @（画布节点同一手势、同一条 editor 命令）。
@@ -400,14 +422,35 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
       {shot.shotKind !== 'image' && shot.keyframe?.enabled ? (
         <>
           <div className="text-micro text-nomi-ink-40">{t('storyboardEditor.keyframePrompt')}</div>
-          <textarea
-            value={shot.keyframe?.prompt || ''}
-            onChange={(event) => onUpdate({ keyframe: { ...(shot.keyframe || {}), enabled: true, prompt: event.target.value } })}
-            aria-label={t('storyboardEditor.keyframePromptAria', { index: shot.index })}
-            placeholder={t('storyboardEditor.keyframePromptPlaceholder')}
-            rows={2}
-            className="resize-none rounded-nomi-sm border border-nomi-line bg-nomi-paper px-2 py-2 text-body-sm leading-normal text-nomi-ink-80 focus:border-nomi-ink-40 focus:outline-none"
-          />
+          <div className="rounded-nomi-sm border border-nomi-line bg-nomi-paper" data-storyboard-keyframe-block>
+            <ShotReferenceStrip
+              mode={keyframeResolved.mode}
+              archetype={keyframeResolved.archetype}
+              bindings={keyframe.referenceBindings}
+              requireAll
+              onChangeBindings={referenceBindings => updateKeyframe({ referenceBindings, modelKey: keyframeResolved.modelKey, modelVendor: keyframeResolved.modelVendor })}
+              onRemove={(slotKey, index) => {
+                const next = removeReferenceWithMention(keyframe.prompt ?? '', keyframe.referenceBindings, slotKey, index)
+                if (next) updateKeyframe({ referenceBindings: next.bindings, prompt: next.prompt })
+              }}
+              onInsertMention={url => keyframeEditorRef.current?.chain().focus().insertAssetMention(url, (keyframeMention?.currentReferenceUrls.indexOf(url) ?? -1) + 1 || undefined).run()}
+              onSwitchMode={hasUsableResult(exec?.keyframeNode) || exec?.status === 'generating' ? undefined : modeId => updateKeyframe({ modeId, modelKey: keyframeResolved.modelKey, modelVendor: keyframeResolved.modelVendor })}
+              layout={{ placement: 'above' }}
+            />
+            <ReferenceNamesContext.Provider value={keyframeNames}>
+              <PromptEditor
+                owner={{ ...(props.keyframePromptSource ?? { subscribe: () => () => {}, getSnapshot: () => keyframe.prompt ?? '' }), write: updateKeyframePrompt }}
+                ariaLabel={t('storyboardEditor.keyframePromptAria', { index: shot.index })}
+                placeholder={t('storyboardEditor.keyframePromptPlaceholder')}
+                className="px-2 py-2 text-body-sm leading-normal [&_.ProseMirror]:min-h-[42px]"
+                mentionCandidates={keyframeMention?.currentReferenceUrls}
+                mentionSearch={keyframeMention?.mentionSearch}
+                onMentionSelect={keyframeMention?.onMentionSelect}
+                mentionUpload={keyframeMention?.mentionUpload}
+                onReady={editor => { keyframeEditorRef.current = editor }}
+              />
+            </ReferenceNamesContext.Provider>
+          </div>
           <div className="text-micro text-nomi-ink-40">{t('storyboardEditor.videoPrompt')}</div>
         </>
       ) : null}

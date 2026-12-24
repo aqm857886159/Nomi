@@ -1,4 +1,10 @@
-vi.mock('../../../../config/useModelOptions', () => ({ preloadModelOptions: async () => [{ value: 'MiniMax-H3', modelKey: 'MiniMax-H3', vendor: 'apimart', label: 'MiniMax-H3' }] }))
+vi.mock('../../../../config/useModelOptions', async importOriginal => ({ ...await importOriginal<typeof import('../../../../config/useModelOptions')>(), preloadModelOptions: async () => [{ value: 'MiniMax-H3', modelKey: 'MiniMax-H3', vendor: 'apimart', label: 'MiniMax-H3' }, { value: 'gpt-image-2', modelKey: 'gpt-image-2', vendor: 'apimart', label: 'GPT Image 2', kind: 'image' }] }))
+import { storyboardDraftPlanSchema } from '../../../../../electron/shared/storyboard/storyboardPlanSchema'
+import { resolveKeyframeModel } from '../shotRow/shotRowModel'
+import { priceRequest } from '../../../generationCanvas/spend/useNodePricePreview'
+import { priceFromSnapshot } from '../../../../../electron/ai/onboarding/vendorPricePreview'
+import { parsePriceSnapshot } from '../../../../../electron/catalog/priceSnapshotShape'
+import priceSnapshotJson from '../../../../../electron/catalog/priceSnapshot.json'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { EVERY_VARIANT, resolveModelArchetype } from '../../../../../electron/shared/modelArchetypes'
 import type { ArchetypeMode } from '../../../../../electron/shared/modelArchetypes/types'
@@ -11,6 +17,7 @@ import { useWorkbenchStore } from '../../../workbenchStore'
 import { useSpendConfirmStore } from '../../../generationCanvas/spend/spendConfirm'
 import { shotReferenceMetaPatch } from '../shotRow/shotReferenceSlots'
 import { projectPlanShotsOntoCreatedNodes, projectStoryboardDesign } from './storyboardProjection'
+import { lazyModelEntryIndex, shotRowArgs, shotRowDrafts, shotRowPrice } from './storyboardRowDrafts'
 import { generateShotRow, materializeShotRow, runStoryboardBatch } from './storyboardRowActions'
 import type { StoryboardRowRuntime } from './storyboardRowStatus'
 
@@ -19,12 +26,18 @@ import type { StoryboardRowRuntime } from './storyboardRowStatus'
 // 「入口」= 用户的哪个动作：行内生成 / 生成剩余（批量） / Agent 确认框（storyboard.present，与批量同一个函数） /
 // 放到画布 / production.materialize-storyboard / 方案编辑后的投影。它们汇到的函数在下面各调一次。
 
-vi.mock('../../../generationCanvas/agent/availableModels', () => ({
-  buildAgentModelEntries: () => [],
-  listAvailableModelsForAgent: async () => [],
+vi.mock('../../../generationCanvas/agent/availableModels', async importOriginal => {
+  const actual = await importOriginal<typeof import('../../../generationCanvas/agent/availableModels')>()
+  return {
+  ...actual,
+  listAvailableModelsForAgent: async () => actual.buildAgentModelEntries([
+    { value: 'MiniMax-H3', label: 'MiniMax-H3', vendor: 'apimart', kind: 'video' },
+    { value: 'gpt-image-2', label: 'GPT Image 2', vendor: 'apimart', kind: 'image' },
+  ]),
   resolveStoryboardImageDefault: async () => ({}),
   resolveStoryboardVideoDefault: async () => ({}),
-}))
+  }
+})
 vi.mock('../../../generationCanvas/runner/generationRunController', () => ({
   confirmAndRunNode: async (_nodeId: string, options: { deferredMaterialization?: { materialize: () => Promise<string> } }) => {
     await options.deferredMaterialization?.materialize()
@@ -98,6 +111,23 @@ beforeEach(() => {
 })
 
 describe('一镜发出去的只有行上的提示词和行上看得见的参考图（唯一出口 compileShotOutbound）', () => {
+  it('keyframe outbound carries its visible character reference, and an empty keyframe stays valid', () => {
+    const keyframe = { enabled: true, prompt: 'Character at dawn', referenceBindings: { image_ref: [{ url: ROW_REF, anchorId: 'hero' }] } }
+    expect(compileShotOutbound({ ...shot, keyframe }, 'keyframe')).toEqual({ prompt: keyframe.prompt, referenceBindings: keyframe.referenceBindings })
+    expect(compileShotOutbound({ ...shot, keyframe: { enabled: true, prompt: keyframe.prompt } }, 'keyframe')).toEqual({ prompt: keyframe.prompt, referenceBindings: {} })
+  })
+
+  it('keyframe bindings survive plan parsing and unsupported or excessive references refuse materialization', () => {
+    const target: PlanShot = { ...shot, keyframe: { enabled: true, prompt: 'Actor', modelKey: 'gpt-image-2', modelVendor: 'apimart',
+      referenceBindings: { image_ref: [{ url: ROW_REF, anchorId: 'hero' }] } } }
+    expect(storyboardDraftPlanSchema.parse({ ...plan, shots: [target] }).shots[0].keyframe).toEqual(target.keyframe)
+    const frameMode = resolveKeyframeModel(target).mode!
+    const max = frameMode.slots.find(candidate => candidate.kind === 'image_ref')!.max!
+    const excessive = Array.from({ length: max + 1 }, (_, index) => ({ url: `https://fixture.invalid/ref-${index}.png` }))
+    expect(() => storyboardPlanToCreateNodesArgs({ ...plan, shots: [{ ...target, keyframe: { ...target.keyframe, referenceBindings: { image_ref: excessive } } }] })).toThrow('reference-limit-exceeded')
+    expect(() => storyboardPlanToCreateNodesArgs({ ...plan, shots: [{ ...target, keyframe: { ...target.keyframe, referenceBindings: { video_ref: [{ url: ROW_REF }] } } }] })).toThrow('reference-unsendable')
+  })
+
   it('retains a disabled keyframe draft without compiling it as an active prompt', () => {
     const keyframe = { enabled: false, prompt: 'saved keyframe draft' }
     expect(compileShotOutbound({ ...shot, keyframe }, 'keyframe').prompt).toBe(DRAGON)
@@ -113,19 +143,19 @@ describe('一镜发出去的只有行上的提示词和行上看得见的参考�
     expect(compileShotOutbound({ ...shot, anchorIds: [] }, 'shot')).toEqual(outbound)
   })
 
-  const entrances: ReadonlyArray<readonly [string, () => Promise<void> | void]> = [
-    ['行内生成（generateShotRow）', async () => { await generateShotRow(ctx, shot, mode) }],
-    ['生成剩余 / 批量（runStoryboardBatch）', async () => { await runStoryboardBatch(ctx, [row]) }],
-    ['Agent 确认框（storyboard.present 走的也是 runStoryboardBatch，带落地事务）', async () => { await runStoryboardBatch(ctx, [row], { groupTitle: '巨龙' }) }],
-    ['放到画布（runStoryboardBatch 只摆位）', async () => { await runStoryboardBatch(ctx, [row], { groupTitle: '巨龙', placementOnly: true }) }],
-    ['production.materialize-storyboard（整方案落画布 + 按当前模式投影）', async () => {
-      const args = storyboardPlanToCreateNodesArgs(plan)
+  const entrances: ReadonlyArray<readonly [string, (context?: typeof ctx, target?: PlanShot, runtime?: StoryboardRowRuntime) => Promise<void> | void]> = [
+    ['行内生成（generateShotRow）', async (context = ctx, target = shot) => { await generateShotRow(context, target, mode) }],
+    ['生成剩余 / 批量（runStoryboardBatch）', async (context = ctx, _target = shot, runtime = row) => { await runStoryboardBatch(context, [runtime]) }],
+    ['Agent 确认框（storyboard.present 走的也是 runStoryboardBatch，带落地事务）', async (context = ctx, _target = shot, runtime = row) => { await runStoryboardBatch(context, [runtime], { groupTitle: '巨龙' }) }],
+    ['放到画布（runStoryboardBatch 只摆位）', async (context = ctx, _target = shot, runtime = row) => { await runStoryboardBatch(context, [runtime], { groupTitle: '巨龙', placementOnly: true }) }],
+    ['production.materialize-storyboard（整方案落画布 + 按当前模式投影）', async (context = ctx) => {
+      const args = storyboardPlanToCreateNodesArgs(context.plan)
       const applied = await applyCanvasToolCall('create_canvas_nodes', args) as { clientIdToNodeId?: Record<string, string> }
-      projectPlanShotsOntoCreatedNodes(plan, (clientId) => applied.clientIdToNodeId?.[clientId] ?? clientId, useGenerationCanvasStore.getState())
+      projectPlanShotsOntoCreatedNodes(context.plan, (clientId) => applied.clientIdToNodeId?.[clientId] ?? clientId, useGenerationCanvasStore.getState())
     }],
-    ['方案编辑后的投影（projectStoryboardDesign）', async () => {
-      await materializeShotRow(ctx, { ...shot, prompt: '旧的一句' }, mode)
-      projectStoryboardDesign({ id: 'design', plan }, useGenerationCanvasStore.getState())
+    ['方案编辑后的投影（projectStoryboardDesign）', async (context = ctx, target = shot) => {
+      await materializeShotRow(context, { ...target, prompt: '旧的一句', ...(target.keyframe ? { keyframe: { ...target.keyframe, prompt: 'Old frame', referenceBindings: undefined } } : {}) }, mode)
+      projectStoryboardDesign({ id: 'design', plan: context.plan }, useGenerationCanvasStore.getState())
     }],
   ]
 
@@ -153,6 +183,57 @@ describe('一镜发出去的只有行上的提示词和行上看得见的参考�
     }
     expect(new Set(seen).size).toBe(1)
     expect(seen[0]).toBe(JSON.stringify({ prompt: DRAGON, reference: expectedReference() }))
+  })
+
+  it.each([true, false])('keyframe with references=%s has identical outbound across all six entrances', async withReferences => {
+    const keyframe = { enabled: true, prompt: 'Actor enters', modelKey: 'gpt-image-2', modelVendor: 'apimart',
+      ...(withReferences ? { referenceBindings: { image_ref: [{ url: ROW_REF, anchorId: 'hero' }] } } : {}) }
+    const target: PlanShot = { ...shot, keyframe }
+    const framePlan = { ...plan, shots: [target] }
+    const context = { ...ctx, plan: framePlan }
+    useWorkbenchStore.getState().hydrateStoryboardDesigns({ doc: [{ id: 'design', documentId: 'doc', title: plan.title, plan: framePlan, committed: false, status: 'draft', sourceDocumentUpdatedAt: 1, createdAt: 1, updatedAt: 1 }] })
+    const seen: string[] = []
+    const assertFrameQuote = async () => {
+      const prepared = await shotRowArgs(context, target, mode)
+      const drafts = shotRowDrafts(target, prepared)
+      const candidates = await shotRowPrice(context, target, prepared, drafts, lazyModelEntryIndex())
+      const frame = drafts.find(candidate => candidate.kind === 'image')
+      expect(frame).toBeDefined()
+      const request = candidates[drafts.indexOf(frame!)].request
+      expect(request).not.toBeNull()
+      expect(JSON.stringify(request!.request.extras?.archetypeInput).includes(ROW_REF)).toBe(withReferences)
+    }
+    await assertFrameQuote()
+    for (const [name, run] of entrances) {
+      useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [], edges: [], groups: [], selectedNodeIds: [] })
+      await run(context, target, { ...row, shot: target })
+      const graph = useGenerationCanvasStore.getState()
+      if (name.startsWith('方案编辑')) await assertFrameQuote()
+      const frame = graph.nodes.find(candidate => candidate.meta?.storyboardKeyframe === true)
+      expect(frame, name).toBeDefined()
+      const reference = frame!.meta?.referenceImageUrls
+      expect(reference, name).toEqual(withReferences ? [ROW_REF] : [])
+      expect(frame!.prompt, name).toBe(keyframe.prompt)
+      const request = priceRequest(frame!, graph)
+      expect(request, name).not.toBeNull()
+      const ordinary = { ...frame!, meta: { ...frame!.meta, storyboardKeyframe: undefined } }
+      const outbound = (value: NonNullable<typeof request>) => ({
+        vendorKey: value.vendorKey, kind: value.request.kind,
+        input: value.request.extras?.archetypeInput,
+      })
+      expect(outbound(priceRequest(ordinary, graph)!)).toEqual(outbound(request!))
+      expect(JSON.stringify(outbound(request!)).includes(ROW_REF)).toBe(withReferences)
+      seen.push(JSON.stringify({ prompt: frame!.prompt, reference, request: outbound(request!) }))
+    }
+    expect(new Set(seen).size).toBe(1)
+  })
+
+  it('zero extra-image rate keeps the numeric quote unchanged for an image with visible references', () => {
+    const snapshot = parsePriceSnapshot(priceSnapshotJson).vendors.apimart!
+    const query = { vendorKey: 'apimart', modelId: 'flux-3-image', kind: 'image' as const, count: 1, resolution: '1k', referenceCount: 0 }
+    expect(snapshot.models[query.modelId]).toMatchObject({ inputImagePricing: { ratePerExtra: 0 } })
+    expect(priceFromSnapshot(query, snapshot)).toMatchObject({ usd: 0.048 })
+    expect(priceFromSnapshot({ ...query, referenceCount: 1 }, snapshot)).toMatchObject({ usd: 0.048 })
   })
 
   it('renderShotNodePrompt（节点覆写对账用）读的也是同一个出口', () => {

@@ -1,3 +1,6 @@
+import { remainingReferenceCapacity } from '../../../../../electron/shared/videoCapabilities/crossFieldConstraints'
+import { tagNomiError } from '../../../../../electron/shared/nomiErrorCodes'
+import i18n from '../../../../i18n'
 import type { AssetSlot } from '../../../assets/AssetReference'
 import type { AssetKind } from '../../../assets/assetTypes'
 import type { ArchetypeMode, ArchetypeReferenceSlot } from '../../../../../electron/shared/modelArchetypes/types'
@@ -186,6 +189,30 @@ export function reorderShotBinding(
   return next ? { referenceBindings: next } : null
 }
 
+/** Validate the visible keyframe references before any slot projection can discard them. */
+export function assertKeyframeReferenceBindings(mode: ArchetypeMode | null | undefined, bindings: ReferenceBindingMap | undefined): void {
+  let count = 0
+  for (const key of Object.keys(bindings ?? {})) {
+    const values = bindingsOf(bindings, key)
+    if (!values.length) continue
+    const slot = mode?.slots.find(candidate => candidate.kind === key)
+    if (!slot) {
+      const subject = values.map(binding => binding.name || binding.url).join(' / ')
+      throw new Error(tagNomiError('reference-unsendable', i18n.t('generationCommon.observability.error.referenceUnsendable.reason'), { subject }))
+    }
+    const max = slotAsArray(slot) ? slot.max : 1
+    if (max !== undefined && values.length > max) {
+      throw new Error(tagNomiError('reference-limit-exceeded', i18n.t('storyboardEditor.row.slotFull', { label: translateModelDisplayText(slot.label), max }), { max: String(max), count: String(values.length) }))
+    }
+    count += values.length
+  }
+  if (!mode) return
+  const max = remainingReferenceCapacity(mode, {})
+  if (count > max) {
+    throw new Error(tagNomiError('reference-limit-exceeded', i18n.t('generationCommon.parameters.referenceTotal', { max }), { max: String(max), count: String(count) }))
+  }
+}
+
 /**
  * 绑定 → 节点 meta 的投影（落画布/跑之前的唯一写入点）。存储键取自 `referenceSlotStorage`——
  * 与画布节点同一张表，于是 `buildArchetypeInputParams` 原封不动地按 `inputKey`/`asArray` 构造请求体。
@@ -195,7 +222,9 @@ export function shotReferenceMetaPatch(
   mode: ArchetypeMode | null | undefined,
   /** 只收 `compileShotOutbound(shot).referenceBindings`——「发出去哪些参考图」的唯一来源，不直接读 shot。 */
   bindings: ReferenceBindingMap | undefined,
+  requireAll = false,
 ): Record<string, unknown> {
+  if (requireAll) assertKeyframeReferenceBindings(mode, bindings)
   const patch: Record<string, unknown> = {}
   // 图片（首帧 / 尾帧 / 参考图）进节点那一份有序参考列表（referenceList），按槽的声明顺序排——画布上
   // placeUploadedImages 按同一顺序落回各槽；视频 / 音频 / 源视频仍写各自的键。

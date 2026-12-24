@@ -27,11 +27,12 @@ import { StoryboardRowDensityContext, useStoryboardRowsDensity } from './shotRow
 import { StoryboardPromptHistoryContext } from './shotRow/promptHistoryCarry'
 import StoryboardShotRowPlaceholder from './shotRow/StoryboardShotRowPlaceholder'
 import { planItemMounts, useStoryboardRowFocus } from './storyboardMountPlan'
-import { appendBinding } from './shotRow/shotReferenceSlots'
-import { resolveShotArchetypeMode } from './shotRow/shotRowModel'
+import { appendBinding, assertKeyframeReferenceBindings } from './shotRow/shotReferenceSlots'
+import { keyframeNodeModel, resolveKeyframeModel, resolveShotArchetypeMode } from './shotRow/shotRowModel'
 import { referenceSlotAccept } from '../../generationCanvas/nodes/controls/archetypeMeta'
 import { findModelOptionByIdentifier } from '../../../config/modelOptionResolvers'
 import { useVendorPreferenceOrder } from '../../common/useVendorPreference'
+import { useStoryboardDefaultModel } from './shotRow/useStoryboardDefaultModel'
 import StoryboardShotRow from './shotRow/StoryboardShotRow'
 import { densityBox, frameMediaBox, isPortraitBox, type FrameMediaBox } from './shotRow/shotFrameGeometry'
 import {
@@ -116,22 +117,33 @@ function ShotRowWithMention({
   const orderedVendorKeys = useVendorPreferenceOrder()
   const { shot, modelOptions, onUpdate } = rowProps
   const resolvedMode = resolveShotArchetypeMode(findModelOptionByIdentifier(modelOptions ?? [], shot.modelKey, shot.modelVendor, orderedVendorKeys), shot.modeId)?.mode ?? null
-  // @ 一个素材 = 往这一行的参考列里放一张。这一行当前模式没有能收它的槽（如文生图）就不假装：拒绝插入。
-  const onBindReference = React.useCallback((reference: { url: string; name: string; kind: 'image' | 'video' | 'audio'; anchorId?: string; sourceNodeId?: string }): boolean => {
-    if (!resolvedMode) return false
-    const slot = resolvedMode.slots.find((candidate) => candidate.kind === 'image_ref' && referenceSlotAccept(candidate.kind) === reference.kind)
-      ?? resolvedMode.slots.find((candidate) => referenceSlotAccept(candidate.kind) === reference.kind)
-    if (!slot) return false
-    const result = appendBinding(shot.referenceBindings, slot, {
-      url: reference.url, name: reference.name,
-      ...(reference.anchorId ? { anchorId: reference.anchorId } : {}),
-      ...(reference.sourceNodeId ? { sourceNodeId: reference.sourceNodeId } : {}),
-    }, reference.kind)
-    if (result.status === 'added') { onUpdate({ referenceBindings: result.next }); return true }
-    return result.status === 'duplicate'
-  }, [onUpdate, resolvedMode, shot.referenceBindings])
+  // Both prompt editors bind into their own visible reference record.
+  const bindReference = (target: Pick<PlanShot, 'referenceBindings'>, mode: typeof resolvedMode, update: (bindings: NonNullable<PlanShot['referenceBindings']>) => void, requireAll = false) =>
+    (reference: { url: string; name: string; kind: 'image' | 'video' | 'audio'; anchorId?: string; sourceNodeId?: string }): boolean => {
+      const slot = mode?.slots.find(candidate => candidate.kind === 'image_ref' && referenceSlotAccept(candidate.kind) === reference.kind)
+        ?? mode?.slots.find(candidate => referenceSlotAccept(candidate.kind) === reference.kind)
+      if (!slot) return false
+      const result = appendBinding(target.referenceBindings, slot, {
+        url: reference.url, name: reference.name,
+        ...(reference.anchorId ? { anchorId: reference.anchorId } : {}),
+        ...(reference.sourceNodeId ? { sourceNodeId: reference.sourceNodeId } : {}),
+      }, reference.kind)
+      if (result.status === 'added') {
+        if (requireAll) {
+          try { assertKeyframeReferenceBindings(mode, result.next) } catch { return false }
+        }
+        update(result.next); return true
+      }
+      return result.status === 'duplicate'
+    }
+  const onBindReference = bindReference(shot, resolvedMode, referenceBindings => onUpdate({ referenceBindings }))
+  const keyframe = shot.keyframe ?? {}
+  const keyframeResolved = resolveKeyframeModel(shot, rowProps.keyframeDefaultModel)
+  const keyframeMentionShot = { ...shot, ...keyframe, keyframe: undefined, referenceBindings: keyframe.referenceBindings, prompt: keyframe.prompt ?? '' }
+  const keyframeMentions = useShotMentionSource(keyframeMentionShot, rowProps.anchors, anchorCards,
+    bindReference(keyframe, keyframeResolved.mode, referenceBindings => rowProps.onUpdateKeyframe?.({ modelKey: keyframeResolved.modelKey, modelVendor: keyframeResolved.modelVendor, modeId: keyframeResolved.modeId, referenceBindings }), true), pool)
   const { mentionSearch, onMentionSelect, currentReferenceUrls, mentionUpload } = useShotMentionSource(
-    rowProps.shot,
+    { ...rowProps.shot, keyframe: undefined },
     rowProps.anchors,
     anchorCards,
     onBindReference,
@@ -144,12 +156,15 @@ function ShotRowWithMention({
       onMentionSelect={onMentionSelect}
       currentRefUrls={currentReferenceUrls}
       mentionUpload={mentionUpload}
+      keyframeMentions={keyframeMentions}
     />
   )
 }
 
 export default function StoryboardShotTable({ pendingActions, plan, planSource, projectId, rows, anchorCards, imageModelOptions, videoModelOptions, emptyPromptShots, durationWarnings, onChange, onStoryboardShotSelect, onGenerateRow, onRegenerateRow, onRecoverRow, onToggleFrozenRow, onOpenPreviewRow, onLocateInCanvasRow, onRerunFreshRefsRow, onDeleteSelected, filterAnchorId, variantsByShotId, adoptedVariantByShotId, outputTagByShotId, onAgentHandoff, onPlayGroup, reservedShotIds, onAdoptVariant: props_onAdoptVariant, onDeleteVariant: props_onDeleteVariant, appendRevealRef, scrollRef }: Props): JSX.Element {
   const { t } = useTranslation()
+  const orderedVendorKeys = useVendorPreferenceOrder()
+  const imageDefault = useStoryboardDefaultModel('image', imageModelOptions, orderedVendorKeys)
   const shotModelOptions = React.useMemo(() => [...imageModelOptions, ...videoModelOptions], [imageModelOptions, videoModelOptions])
   const [dragIndex, setDragIndex] = React.useState<number | null>(null)
   const [overIndex, setOverIndex] = React.useState<number | null>(null)
@@ -471,6 +486,13 @@ export default function StoryboardShotTable({ pendingActions, plan, planSource, 
         subscribe: planSource.subscribe,
         getSnapshot: () => planSource.getSnapshot()?.shots.find((candidate) => stableShotId(candidate) === shotKey)?.prompt ?? '',
       },
+      keyframePromptSource: {
+        subscribe: planSource.subscribe,
+        getSnapshot: () => planSource.getSnapshot()?.shots.find(candidate => stableShotId(candidate) === shotKey)?.keyframe?.prompt ?? '',
+      },
+      keyframeDefaultModel: runtime?.exec.keyframeNode?.meta?.modelKey ? keyframeNodeModel(runtime.exec.keyframeNode) : {
+        modelKey: imageDefault?.modelKey ?? imageDefault?.value, modelVendor: imageDefault?.vendor,
+      },
       actionBusy: pendingActions?.has(`shot:${shotKey}`),
       anchors: plan.anchors,
       modelOptions: shotModelOptions,
@@ -523,6 +545,12 @@ export default function StoryboardShotTable({ pendingActions, plan, planSource, 
       },
       onDragEnd: () => { setDragIndex(null); setOverIndex(null) },
       onUpdate: (patch: PlanShotPatch) => onChange(applyShotRowPatch(plan, pos, patch)),
+      onUpdateKeyframe: (patch: NonNullable<PlanShot['keyframe']>) => {
+        const current = planSource.getSnapshot() ?? plan
+        const position = current.shots.findIndex(candidate => stableShotId(candidate) === shotKey)
+        if (position < 0) return
+        onChange(applyShotRowPatch(current, position, { keyframe: { ...current.shots[position].keyframe, ...patch } }))
+      },
       onRemove: () => {
         const runtimeForRow = rows[pos]
         if (runtimeForRow?.exec.resultUrl) {

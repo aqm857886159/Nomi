@@ -74,6 +74,8 @@ export const planShotSchema = z.object({
     modelVendor: z.string().optional(),
     modeId: z.string().optional(),
     params: z.record(z.unknown()).optional(),
+    referenceBindings: referenceBindingsSchema.optional(),
+    autoReferenced: z.array(z.string()).optional(),
   }).optional(),
 })
 

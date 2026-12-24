@@ -1,3 +1,5 @@
+import { resolveKeyframeModel } from '../../creation/storyboard/shotRow/shotRowModel'
+import { shotReferenceMetaPatch } from '../../creation/storyboard/shotRow/shotReferenceSlots'
 import type { BuiltinCanvasCategoryId, GenerationCanvasEdgeMode } from '../model/generationCanvasTypes'
 import { DEFAULT_IMAGE_SECONDS } from '../model/buildClipFromGenerationNode'
 import i18n from '../../../i18n'
@@ -275,33 +277,29 @@ function buildShotRowNodes(
   // defaultVideoModelVendor，并且优先用镜头上残留的 modelVendor——两种都是「A 模型 × B 家」（2026-09-21 同类扫描）。
   const defaultModelVendor = isImageShot ? options.defaultImageModelVendor : options.defaultVideoModelVendor
   const modelVendor = shot.modelKey ? shot.modelVendor : defaultModelVendor
-  const imageDefaultVendor = options.defaultImageModelVendor
   // 用户为该镜选了具体模型 → 不套默认模型的 modeId（会张冠李戴）；留空让 buildPlannedNodeMeta
   // 按所选模型自己取默认模式。只有用默认模型时才用默认 modeId。
   const modeId = shot.modeId || (shot.modelKey ? undefined : defaultModeId)
   if (hasKeyframe && !options.existingKeyframeNodeId) {
-    const keyframeModelKey = shot.keyframe?.modelKey || options.defaultImageModelKey
-    const keyframeVendor = shot.keyframe?.modelKey ? shot.keyframe.modelVendor : imageDefaultVendor
-    const keyframeModeId = shot.keyframe?.modeId || (shot.keyframe?.modelKey ? undefined : options.defaultImageModeId)
+    const { modelKey: keyframeModelKey, modelVendor: keyframeVendor, modeId: keyframeModeId, mode: keyframeMode } = resolveKeyframeModel(shot, {
+      modelKey: options.defaultImageModelKey, modelVendor: options.defaultImageModelVendor, modeId: options.defaultImageModeId,
+    })
+    const outbound = compileShotOutbound(shot, 'keyframe')
     nodes.push({
       clientId: keyframeTargetId,
       kind: 'image',
       title: i18n.t('generationCommon.agentRuntime.shotKeyframeTitle', { index: shot.index }),
-      prompt: compileShotOutbound(shot, 'keyframe').prompt,
+      prompt: outbound.prompt,
       storyboardKeyframe: true,
       ...(keyframeModelKey ? { modelKey: keyframeModelKey } : {}),
       ...(keyframeVendor ? { modelVendor: keyframeVendor } : {}),
       ...(keyframeModeId ? { modeId: keyframeModeId } : {}),
       // 整片默认（画幅…）经唯一 resolver 合进首帧图——首帧与它喂的视频必须同画幅。
       params: resolveKeyframeParams(plan, shot),
-      metadata: storyboardShotMetadata(
-        plan,
-        shot,
-        options.materializationOperationId,
-        keyframeTargetId,
-        options.creationDocumentId,
-        options.storyboardDesignId,
-      ),
+      metadata: {
+        ...storyboardShotMetadata(plan, shot, options.materializationOperationId, keyframeTargetId, options.creationDocumentId, options.storyboardDesignId),
+        ...shotReferenceMetaPatch(keyframeMode, outbound.referenceBindings, true),
+      },
     })
   }
   nodes.push({

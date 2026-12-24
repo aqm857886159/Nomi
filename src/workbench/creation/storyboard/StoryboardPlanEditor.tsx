@@ -1,3 +1,4 @@
+import { resolveStoryboardImageDefault } from '../../generationCanvas/agent/availableModels'
 import { generationFailureActions } from '../../observability/generationFailureActions'
 import React, { type JSX } from 'react'
 import { deleteStoryboardRows, restoreStoryboardDeletion, useStoryboardDeletionFocus, type StoryboardDeletion } from './storyboardDeleteUndo'
@@ -169,14 +170,22 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
   // 在名字后面补一枚 @、参考框绑上这张图。只在「出图的那几张」变化时跑（含打开方案时补一次），
   // 用户打字时不跑——打着字突然冒出一枚芯片会抢光标；名字是之后才写进去的，用户自己 @ 一下即可。
   const readyAnchorSignature = anchorCards
-    .filter((card) => card.visual && card.resultUrl && !card.generating)
-    .map((card) => `${card.anchor.id}=${card.resultUrl}`)
+    .filter((card) => card.visual && (card.resultUrl || card.anchor.referenceUrl) && !card.generating)
+    .map((card) => `${card.anchor.id}=${card.resultUrl || card.anchor.referenceUrl}`)
     .join('|')
   React.useEffect(() => {
-    const current = currentTargetRef.current.plan
-    if (!current || !readyAnchorSignature) return
-    const next = autoReferenceFromCanvas(current, designId, useGenerationCanvasStore.getState().nodes, useGenerationQueueStore.getState().entries)
-    if (next !== current) setStoryboardPlan(next)
+    if (!readyAnchorSignature) return
+    let live = true
+    const apply = (defaults?: Awaited<ReturnType<typeof resolveStoryboardImageDefault>>) => {
+      const current = currentTargetRef.current.plan
+      if (!live || !current) return
+      const next = autoReferenceFromCanvas(current, designId, useGenerationCanvasStore.getState().nodes, useGenerationQueueStore.getState().entries, defaults)
+      if (next !== current) setStoryboardPlan(next)
+    }
+    if (currentTargetRef.current.plan?.shots.some(shot => shot.keyframe?.enabled && !shot.keyframe.modelKey)) {
+      void resolveStoryboardImageDefault().then(apply)
+    } else apply()
+    return () => { live = false }
     // 只认出图签名与方案身份；plan / rows 走 ref 与当帧值，避免每次编辑都重跑。
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [readyAnchorSignature, designId])
