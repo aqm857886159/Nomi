@@ -2,6 +2,7 @@ import { hasRealCharacterReferences, normalizeStoryboardAnchorDefaults, validate
 import { getUndoJournalGeneration } from '../events/canvasPatchHistory'
 import { captureCurrentProjectCanvasReadSurfaceBinding } from '../../project/projectCanvasReadSurface'
 import { SurfacePortWireError } from '../../../../electron/shared/surfacePortBinding'
+import { MODEL_NAME_CHECK_HINT } from '../../../../electron/shared/generationFailureCopy'
 import type {
   BuiltinCanvasCategoryId,
   GenerationCanvasEdgeMode,
@@ -228,24 +229,45 @@ export function parseCameraMoveSpec(record: Record<string, unknown>): {
 }
 
 /**
- * store 的写入口拒收一份存不下的方案时，Agent 要的是「哪个字段、要什么」（不是「目标已不存在」）。
- * 判官只有 store 写入口；这里只在它拒收后把同一份校验的字段路径随 `capability_input_invalid` 送给模型。
+ * Agent 新写进方案的模型名换成目录里的标准身份；认不出的整份退回（字段位置 + 可选的几个）。
+ * 原稿里已有的（用户选过、现在停用了）照旧留着。
  */
-/** Agent 新写进方案的模型身份必须是目录里有的；编出来的名字当场退回并给可选项。原稿里已有的（用户选过、现在停用了）照旧留着。 */
-async function assertNoInventedModels(next: StoryboardPlan, previous?: StoryboardPlan): Promise<void> {
-  const identities = (plan?: StoryboardPlan) => [...(plan?.anchors ?? []), ...(plan?.shots ?? []), ...(plan?.shots.map((shot) => shot.keyframe) ?? [])]
-    .flatMap((ref) => (ref?.modelKey ? [{ key: ref.modelKey, handle: ref.modelVendor ? `${ref.modelKey}@${ref.modelVendor}` : ref.modelKey, vendor: ref.modelVendor }] : []))
-  const kept = new Set(identities(previous).map((ref) => ref.handle))
-  const added = identities(next).filter((ref) => !kept.has(ref.handle))
-  if (!added.length) return
+async function resolvePlanModelNames(plan: StoryboardPlan, previous?: StoryboardPlan): Promise<StoryboardPlan> {
+  type Ref = { modelKey?: string; modelVendor?: string; modeId?: string }
+  const handleOf = (ref: Ref) => `${ref.modelKey}@${ref.modelVendor ?? ''}`
+  const refs = (value?: StoryboardPlan): Ref[] => [...(value?.anchors ?? []), ...(value?.shots ?? []), ...(value?.shots.map((shot) => shot.keyframe) ?? [])]
+    .filter((ref): ref is NonNullable<typeof ref> => Boolean(ref?.modelKey))
+  const kept = new Set(refs(previous).map(handleOf))
+  if (refs(plan).every((ref) => kept.has(handleOf(ref)))) return plan
   const models = await listAvailableModelsForAgent()
-  for (const ref of added) {
-    const known = models.some((model) => (model.modelId === ref.key || model.modelAlias === ref.key) && (!ref.vendor || model.vendor === ref.vendor))
-    // 目录里没有：这一步按同一个句柄解析器抛错（带最接近的可选名字）。
-    if (!known) plannedNodeIdentity(models.filter(isAgentConfigurableModel), ref.handle)
+  const resolved = <T extends Ref>(ref: T, path: string): T => {
+    if (!ref.modelKey || kept.has(handleOf(ref))) return ref
+    // 只写了模型 id、没说哪家，id 本身一字不差：留着「没点名哪家」，发送时按用户的供应商顺序挑。
+    if (!ref.modelVendor && models.some((model) => model.modelId === ref.modelKey)) return ref
+    try {
+      const identity = plannedNodeIdentity(models, ref.modelKey, ref.modelVendor)
+      return { ...ref, modelKey: identity.modelKey, modelVendor: identity.vendor, ...(identity.modeId && !ref.modeId ? { modeId: identity.modeId } : {}) }
+    } catch (error) {
+      const allowed = (error as { details?: { allowedValues?: readonly string[] } }).details?.allowedValues ?? []
+      // 只带字段位置和目录里的名字，不回放对方写来的字。
+      throw new SurfacePortWireError('capability_input_invalid', undefined, `${path}.modelKey: unknown model name. ${allowed.length
+        ? `Use one of: ${allowed.join(', ')}.` : `${MODEL_NAME_CHECK_HINT.en}.`}`)
+    }
+  }
+  return {
+    ...plan,
+    anchors: plan.anchors.map((anchor, index) => resolved(anchor, `anchors.${index}`)),
+    shots: plan.shots.map((shot, index) => {
+      const next = resolved(shot, `shots.${index}`)
+      return shot.keyframe ? { ...next, keyframe: resolved(shot.keyframe, `shots.${index}.keyframe`) } : next
+    }),
   }
 }
 
+/**
+ * store 的写入口拒收一份存不下的方案时，Agent 要的是「哪个字段、要什么」（不是「目标已不存在」）。
+ * 判官只有 store 写入口；这里只在它拒收后把同一份校验的字段路径随 `capability_input_invalid` 送给模型。
+ */
 function throwIfPlanNotWritable(plan: StoryboardPlan): void {
   const issues = storyboardPlanIssues(plan)
   if (issues.length) throw new SurfacePortWireError('capability_input_invalid', undefined, issues.map((issue) => `${issue.path} ${issue.problem}`).join('; '))
@@ -304,19 +326,19 @@ export async function applyCanvasToolCall(
     }
     // 同上：已按同一个 schema 校验过，`operation === 'patch_shots'` 由上面的分支条件保证。
     const preview = previewStoryboardPatchShots(targetDesign.plan, record as StoryboardPatchShotsInput)
-    await assertNoInventedModels(preview.nextPlan, targetDesign.plan)
+    const nextPlan = await resolvePlanModelNames(preview.nextPlan, targetDesign.plan)
     const targetStoryboardId = storyboardId
       ?? store.activeStoryboardId
       ?? store.storyboardDesignsByDocumentId[targetDocumentId]?.[0]?.id
     const updatedDesign = inCtx(() => store.setStoryboardPlan(
-      preview.nextPlan,
+      nextPlan,
       targetDocumentId,
       targetStoryboardId,
       true,
       false,
     ))
     if (!updatedDesign) {
-      throwIfPlanNotWritable(preview.nextPlan)
+      throwIfPlanNotWritable(nextPlan)
       throw Object.assign(new Error('The target storyboard plan no longer exists. No edits were applied.'), { code: 'capability_target_stale' })
     }
     return {
@@ -340,8 +362,7 @@ export async function applyCanvasToolCall(
     const canvasGeneration = getUndoJournalGeneration()
     // The command discriminator belongs to this boundary, not author content.
     const { operation: _operation, ...authorPlan } = record
-    const parsedPlan = parseStoryboardPlan(authorPlan)
-    await assertNoInventedModels(parsedPlan, sourceDesign?.plan)
+    const parsedPlan = await resolvePlanModelNames(parseStoryboardPlan(authorPlan), sourceDesign?.plan)
     const plan = hasRealCharacterReferences(parsedPlan)
       ? normalizeStoryboardAnchorDefaults(parsedPlan, (await listAvailableModelsForAgent()).filter(isAgentConfigurableModel), (await getVendorPreference()).orderedVendorKeys)
       : parsedPlan
@@ -388,7 +409,7 @@ export async function applyCanvasToolCall(
     const needsModels = nodes.some(node => typeof node?.model === 'string' || typeof node?.modelKey === 'string')
     const models = needsModels ? await listAvailableModelsForAgent() : []
     const requested = nodes.map(node => typeof node?.model === 'string'
-      ? { ...node, ...plannedNodeIdentity(models.filter(isAgentConfigurableModel), node.model) } : node)
+      ? { ...node, ...plannedNodeIdentity(models.filter(isAgentConfigurableModel), node.model), ...(node.modeId && { modeId: node.modeId }) } : node)
     const entryByKey = buildModelEntryIndex(models, needsModels ? (await getVendorPreference()).orderedVendorKeys : [])
     if (assertTargetCurrent) await assertTargetCurrent()
     assertWritable()

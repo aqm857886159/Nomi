@@ -7,6 +7,7 @@ import { applyCanvasToolCall } from './applyCanvasToolCall'
 import { storyboardPlanToCreateNodesArgs } from './storyboardPlan'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { projectShotNode } from '../../creation/storyboard/exec/storyboardProjection'
+import { surfacePortFailure, surfacePortFailureAdvice } from '../../../../electron/shared/surfacePortBinding'
 
 // 目标（创作者视角）：选了哪家的哪个模型，节点上记的就是它——发送、确认卡、估价都读节点。
 // 模型名故意不匹配任何档案。
@@ -68,12 +69,38 @@ describe('Agent 编出来的模型名当场退回', () => {
   })
   const plan = (model: { modelKey: string; modelVendor?: string }) => ({ title: 't', anchors: [], shots: [{ index: 1, durationSec: 3, anchorIds: [], prompt: 'A', ...model }] })
   const refused = { code: 'unknown_model_identity' }
+  const designs = () => useWorkbenchStore.getState().storyboardDesignsByDocumentId['doc-1'] ?? []
+  // 外部助手实际收到的那一段话：过端口的放行表与字段说明，不是渲染层抛的对象。
+  const externalHears = async (model: { modelKey: string; modelVendor?: string }) => {
+    const error = await applyCanvasToolCall('propose_storyboard_plan', plan(model)).then(() => undefined, (caught: unknown) => caught)
+    const failure = surfacePortFailure(error)
+    return { code: failure.code, ...surfacePortFailureAdvice(failure) }
+  }
 
-  it('分镜方案里写假名字 / 真名字配假供应商：拒绝，方案不落库', async () => {
-    for (const model of [{ modelKey: 'zz-made-up' }, { modelKey: 'zz-real-painter', modelVendor: 'nobody' }]) {
-      await expect(applyCanvasToolCall('propose_storyboard_plan', plan(model))).rejects.toMatchObject(refused)
-    }
-    expect(useWorkbenchStore.getState().storyboardDesignsByDocumentId['doc-1'] ?? []).toEqual([])
+  it('分镜方案里写假名字 / 真名字配假供应商：拒绝并说清是哪个字段，方案不落库', async () => {
+    const madeUp = await externalHears({ modelKey: 'zz-made-up' })
+    expect(madeUp.code).toBe('capability_input_invalid')
+    expect(madeUp.nextAction).toContain('shots.0.modelKey')
+    expect(madeUp.nextAction).toContain('nomi_read (target=models)')
+    expect(madeUp.nextAction).not.toContain('zz-made-up')
+    const wrongVendor = await externalHears({ modelKey: 'zz-real-painter', modelVendor: 'nobody' })
+    expect(wrongVendor.nextAction).toContain('zz-real-painter@vendor-a')
+    expect(designs()).toEqual([])
+  })
+
+  it.each([
+    [{ modelKey: 'ZZ-REAL-PAINTER', modelVendor: 'vendor-a' }],
+    [{ modelKey: 'zz_real_painter', modelVendor: 'vendor-a' }],
+    [{ modelKey: 'ZZ-Real-Painter' }],
+  ])('只差大小写 / 横线的名字：方案里落的是目录里的标准名 %j', async (model) => {
+    await expect(applyCanvasToolCall('propose_storyboard_plan', plan(model))).resolves.toMatchObject({ status: 'applied' })
+    expect(designs()[0]!.plan.shots[0]).toMatchObject({ modelKey: 'zz-real-painter', modelVendor: 'vendor-a' })
+  })
+
+  it('只写了一字不差的模型 id、没说哪家：不替人点名供应商', async () => {
+    await applyCanvasToolCall('propose_storyboard_plan', plan({ modelKey: 'zz-real-painter' }))
+    expect(designs()[0]!.plan.shots[0]!.modelKey).toBe('zz-real-painter')
+    expect(designs()[0]!.plan.shots[0]!.modelVendor).toBeUndefined()
   })
 
   it('建节点时写假名字：拒绝', async () => {
