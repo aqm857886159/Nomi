@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { test } from 'node:test'
 import { makeTempDir } from './_test-temp.mjs'
+import { LEDGER_PATH } from './boundary-owners.mjs'
 import { buildEditTimeContextCard, hookOutput } from './edit-time-context-card.mjs'
 import {
   buildEditTimeIndex, ensureEditTimeIndexCache, computeInputFingerprint, indexCachePath,
@@ -11,11 +12,22 @@ import {
 } from './edit-time-index.mjs'
 import { loadRegistries } from './build-capability-index.mjs'
 import { decideEditTimeReminder } from './edit-time-reminder.mjs'
+import { readTreeTexts } from './lib/walkthroughBaselineGuard.mjs'
 
-const root = path.resolve(import.meta.dirname, '..')
-const { audit, cases } = JSON.parse(fs.readFileSync(path.join(root, 'scripts/fixtures/edit-time-context-card-replay-37.json')))
+const repo = path.resolve(import.meta.dirname, '..')
+const { audit, cases } = JSON.parse(fs.readFileSync(path.join(repo, 'scripts/fixtures/edit-time-context-card-replay-37.json')))
 const first = cases[0]
 const payload = { tool_name: 'Edit', tool_input: { file_path: first.trigger_file } }
+
+// 卡片只列最近三条旧案。新旧出口共用回放基线的登记和源码，避免新合同挤掉预期旧案。
+const { dir: root, put: putBaseline } = fixture()
+const inputs = [
+  'package.json', 'docs/ARCHITECTURE-NOW.md', 'docs/fixes', LEDGER_PATH,
+  'docs/engineering/concept-owners', 'docs/engineering/test-routing.json',
+  'docs/engineering/framework-boundaries.json', 'docs/engineering/self-written.json',
+  'electron/agentLane', 'electron/shared/agentCapabilities', 'scripts/edit-time-reminder.mjs',
+]
+for (const file of readTreeTexts(repo, audit.baseline, inputs, /\.(?:json|md|[cm]?ts|mjs)$/)) putBaseline(file.path, file.text)
 const env = { root, exists: fs.existsSync, churn: () => null, registries: () => loadRegistries(root) }
 const pointers = [...first.expected_siblings, first.slug, ...first.expected_tests]
 const hits = message => pointers.filter(value => message.includes(value))
@@ -31,7 +43,7 @@ test('首次改键表必须给两个入口、旧案和类测试，倾倒全表�
 })
 
 test('冻结的旧出口在同一份登记上为 0/4，静默和全量倾倒都不能过关', async () => {
-  const old = execFileSync('git', ['show', audit.baseline + ':scripts/edit-time-reminder.mjs'], { cwd: root, encoding: 'utf8' })
+  const old = fs.readFileSync(path.join(root, 'scripts/edit-time-reminder.mjs'), 'utf8')
   const bound = old.replaceAll("from './", "from '" + new URL('./', import.meta.url).href)
   const entry = path.join(makeTempDir('edit-before'), 'reminder.mjs')
   fs.writeFileSync(entry, bound)
@@ -42,7 +54,7 @@ test('冻结的旧出口在同一份登记上为 0/4，静默和全量倾倒都�
   const valid = value => hits(value).length === 4 && Buffer.byteLength(hookOutput(value)) <= 2560
   assert.equal(valid(''), false)
   assert.equal(valid(pointers.join('\n').repeat(20)), false)
-  assert.equal(valid(decideEditTimeReminder(payload, { ...env, index: readEditTimeIndexCache(root) }).message), true)
+  assert.equal(valid(decideEditTimeReminder(payload, { ...env, index: ensureEditTimeIndexCache(root) }).message), true)
 })
 
 function fixture() {
