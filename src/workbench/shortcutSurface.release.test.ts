@@ -42,6 +42,16 @@ describe('picking a menu item does not count as leaving', () => {
   })
 })
 
+describe('a press still counts after the pressed element is removed', () => {
+  it.each(['clip', 'picture'])('%s removed (deleted / cut) keeps the keys on the timeline', (spot) => {
+    mount()
+    const surface = document.querySelector(`[${SHORTCUT_SURFACE_ATTRIBUTE}="timeline"]`)
+    press(spot)
+    byId(spot).remove()
+    expect(pressedInEditingArea(surface)).toBe(true)
+  })
+})
+
 describe('outside focus is released when the pointer moves to the timeline or the preview picture', () => {
   it.each(['clip', 'picture'].flatMap((spot) => ['outside', 'field', 'script'].map((id) => [id, spot])))('releases %s on pointerdown in %s', (id, spot) => {
     mount()

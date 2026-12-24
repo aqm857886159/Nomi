@@ -51,7 +51,9 @@ function releaseOutsideFocus(event: Event): void {
  * （Chromium 实测），按键时再问永远是「是」。
  */
 let tabbedTo: EventTarget | null = null
-let lastPressed: Element | null = null
+// 记的是按下那一刻一路往上的元素：按着的那一段随后被删掉、剪走，这一下照样算数（否则删完 / 剪完接着按键没反应）。
+let lastPressed: readonly Element[] = []
+let lastPressedInRelease = false
 const CONTROL_SELECTOR = 'button, a[href], summary, [role="button"], [role="menuitem"], [role="tab"], [role="slider"], [role="checkbox"], [role="switch"], [role="option"], [role="combobox"]'
 
 /** 空格归按钮自己，还是归播放：只有键盘走到的控件才留着空格。 */
@@ -61,7 +63,7 @@ export function keyboardHoldsControl(target: EventTarget | null): boolean {
 
 /** 最近一次按下是否落在这一面或预览画面里。还没按过 = 否。 */
 export function pressedInEditingArea(surface: Element | null): boolean {
-  return Boolean(lastPressed && (surface?.contains(lastPressed) || lastPressed.closest(`[${RELEASES_OUTSIDE_FOCUS_ATTRIBUTE}]`)))
+  return lastPressedInRelease || lastPressed.some((element) => surface?.contains(element))
 }
 
 function handleFocusIn(event: Event): void {
@@ -75,7 +77,12 @@ function handlePointerDown(event: Event): void {
   tabbedTo = null
   const pressed = typeof (event.target as Partial<Element> | null)?.closest === 'function' ? event.target as Element : null
   // 菜单是打开它的那一处的延伸：在里面点一项，不算离开时间轴（否则点完菜单，单个字母和删除键就没反应）。
-  if (!pressed?.closest('[role="menu"]')) lastPressed = pressed
+  if (!pressed?.closest('[role="menu"]')) {
+    lastPressedInRelease = Boolean(pressed?.closest(`[${RELEASES_OUTSIDE_FOCUS_ATTRIBUTE}]`))
+    const path: Element[] = []
+    for (let element = pressed; element; element = element.parentElement) path.push(element)
+    lastPressed = path
+  }
   recordPointer(event)
   releaseOutsideFocus(event)
 }
@@ -257,6 +264,7 @@ onModalInputLayerOpened((covers) => {
 export function resetShortcutSurfaceForTest(): void {
   lastPointerSurface = null
   tabbedTo = null
-  lastPressed = null
+  lastPressed = []
+  lastPressedInRelease = false
   historyBindings.clear()
 }
