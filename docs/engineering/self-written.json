@@ -7103,11 +7103,15 @@
         {
           "name": "pi 的 RetryPolicy（只有三个数，没有分类器钩子，判据是英文正则）",
           "source": "node_modules/@earendil-works/pi-ai/dist/utils/retry.d.ts:8"
+        },
+        {
+          "name": "pi-ai@1.10.0 google-interactions timeoutMs 仅覆盖响应头等待，不覆盖响应头后的 SSE 空闲断流",
+          "source": "node_modules/@earendil-works/pi-ai/dist/api/google-interactions.js:70"
         }
       ],
-      "whyNotIntegrated": "领域约束：中转供应商的错误是中文、状态码混用（500 + 余额不足），而重试等于再花一次真钱；pi 的重试判据没有钩子，只能改输入文本，这是它留给宿主的唯一口子。看门狗部分是否能被 pi-ai 的 timeoutMs 透传替掉一半，尚未做 spike。",
-      "revisitWhen": "做完「pi-ai timeoutMs 透传能否替掉首字节 / 空闲看门狗」的半天 spike 后；或 pi 给重试加分类器钩子时",
-      "revisitBy": "2026-11-15"
+      "whyNotIntegrated": "领域约束：中转供应商的错误是中文、状态码混用（500 + 余额不足），而重试等于再花一次真钱；pi 的重试判据没有钩子，只能改输入文本，这是它留给宿主的唯一口子。2026-12-24 复核 pi-ai@1.10.0 源码（google-interactions.js:70）：timeoutMs 仅覆盖响应头等待，不覆盖响应头到达后的 SSE 流空闲停滞，故首字节/空闲看门狗仍不可删。",
+      "revisitWhen": "pi-ai 的 timeoutMs 覆盖流式体空闲停滞或 pi 给重试加分类器钩子时",
+      "revisitBy": "2027-02-28"
     },
     {
       "id": "model-call-boundary",
@@ -7333,7 +7337,6 @@
         "electron/agentLane/laneLegacyImportPlan.mts",
         "electron/agentLane/laneLegacyIntegrity.mts",
         "electron/agentLane/laneLegacyMigration.mts",
-        "electron/agentLane/laneLegacyPriorArchive.mts",
         "electron/agentLane/laneLegacySources.ts"
       ],
       "alternativesChecked": [

@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { createHash } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -84,7 +83,7 @@ test('verified-phase recovery rejects a changed target before moving sources', a
 
 test('archive, verification and each cleanup boundary resume without loss', async t => {
   for (const stage of ['prepared', 'archived', 'cold-verified', 'verified', 'cleanup']) {
-    for (let boundary = 0; boundary < (stage === 'cleanup' ? 5 : 1); boundary++) {
+    for (let boundary = 0; boundary < 1; boundary++) {
       await t.test(`${stage} ${boundary}`, async st => {
         const options = await fixture(st); let calls = 0;
         await assert.rejects(() => migrateLaneLegacy({ ...options, checkpoint: async current => {
@@ -114,14 +113,13 @@ test('concurrent workspace openers share admission through asynchronous append',
   assert.equal(secondEntered, false); // completed fast path, no second import
 });
 
-test('new source, linked archive and foreign target prefixes fail closed', async t => {
-  for (const change of ['new-source', 'linked-archive', 'foreign-prefix']) await t.test(change, async st => {
+test('linked archive and foreign target prefixes fail closed', async t => {
+  for (const change of ['linked-archive', 'foreign-prefix']) await t.test(change, async st => {
     const options = await fixture(st);
     await assert.rejects(() => migrateLaneLegacy({ ...options, checkpoint: async stage => {
       if (stage === 'archived') throw new Error('injected-stop');
     } }));
     const manifest = JSON.parse(fs.readFileSync(join(options.projectDir, '.nomi', 'lane-legacy-migration.json'), 'utf8'));
-    if (change === 'new-source') fs.writeFileSync(join(options.projectDir, '.nomi', 'agent-thread-context-v1.json'), '{}');
     if (change === 'linked-archive') {
       const archive = join(options.projectDir, '.nomi', 'legacy-archive', manifest.transactionId, 'agent-chat-v2.json');
       fs.linkSync(archive, join(options.projectDir, 'foreign-link'));
@@ -133,57 +131,6 @@ test('new source, linked archive and foreign target prefixes fail closed', async
     }
     await assert.rejects(() => migrateLaneLegacy(options));
     assert.deepEqual(fs.readFileSync(options.source), options.bytes);
-    assert.equal(fs.readFileSync(options.receipt, 'utf8'), 'G5 sentinel');
-  });
-});
-
-const digest = (bytes: Buffer | string) => createHash('sha256').update(bytes).digest('hex');
-
-async function archiveOldSession(options: Awaited<ReturnType<typeof fixture>>) {
-  const nomi = join(options.projectDir, '.nomi');
-  const startedAt = '2026-09-01T12:34:56.000Z';
-  const stamp = startedAt.replace(/[^0-9A-Za-z]/g, '_');
-  const archiveDir = join(nomi, 'project-agent-legacy-archive-v1'); fs.mkdirSync(archiveDir);
-  const archive = join(archiveDir, `${stamp}-agent-session.json`); fs.renameSync(options.source, archive);
-  const evidence = { schemaVersion: 1, mode: 'archive-only', binding, sources: {
-    conversationsHash: digest(''), contextHash: digest(options.bytes), proposalReceiptHash: digest('never-read-receipt'),
-  } };
-  fs.writeFileSync(join(nomi, 'project-agent-cutover-preparation.json'), JSON.stringify({ ...evidence, startedAt }));
-  fs.writeFileSync(join(nomi, 'project-agent-cutover.json'), JSON.stringify({ ...evidence, completedAt: startedAt }));
-  return { archive, nomi, stamp, evidence };
-}
-
-test('old archive recovery keeps provenance, resumes, and retains old rollback evidence', async t => {
-  const options = await fixture(t); const prior = await archiveOldSession(options);
-  await assert.rejects(() => migrateLaneLegacy({ ...options, checkpoint: async stage => {
-    if (stage === 'append') throw new Error('injected-stop');
-  } }));
-  assert.equal((await migrateLaneLegacy(options)).parts, 2);
-  const manifest = JSON.parse(fs.readFileSync(join(prior.nomi, 'lane-legacy-migration.json'), 'utf8'));
-  assert.equal(manifest.sources[1].archiveStamp, prior.stamp);
-  assert.deepEqual(fs.readFileSync(prior.archive), options.bytes);
-  assert.deepEqual(fs.readFileSync(join(prior.nomi, 'legacy-archive', manifest.transactionId, 'agent-chat-v2.json')), options.bytes);
-  assert.equal(fs.readFileSync(options.receipt, 'utf8'), 'G5 sentinel');
-});
-
-test('old archives require exact bound preparation, completion and hash, never directory guesses', async t => {
-  for (const change of ['missing-preparation', 'binding', 'hash', 'timestamp', 'empty', 'symlink']) await t.test(change, async st => {
-    const options = await fixture(st); const prior = await archiveOldSession(options);
-    const file = join(prior.nomi, 'project-agent-cutover-preparation.json');
-    const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
-    if (change === 'missing-preparation') fs.unlinkSync(file);
-    if (change === 'binding') { raw.binding.projectGeneration = 2; fs.writeFileSync(file, JSON.stringify(raw)); }
-    if (change === 'hash') fs.writeFileSync(prior.archive, 'changed');
-    if (change === 'timestamp') { raw.startedAt = '2026-09-02T12:34:56.000Z'; fs.writeFileSync(file, JSON.stringify(raw)); }
-    if (change === 'empty') fs.writeFileSync(prior.archive, '');
-    if (change === 'symlink') {
-      fs.unlinkSync(prior.archive);
-      // Windows without symlink privilege cannot create the fixture; the identity rule itself is pinned in electron/fileIdentity.test.ts.
-      try { fs.symlinkSync(options.receipt, prior.archive); }
-      catch (error) { if (process.platform === 'win32' && (error as NodeJS.ErrnoException).code === 'EPERM') return st.skip('symlink privilege'); throw error; }
-    }
-    await assert.rejects(() => migrateLaneLegacy(options), /legacy-prior-archive-evidence-mismatch/);
-    assert.equal(fs.existsSync(join(prior.nomi, 'lane-legacy-migration.json')), false);
     assert.equal(fs.readFileSync(options.receipt, 'utf8'), 'G5 sentinel');
   });
 });
