@@ -108,6 +108,8 @@ const PRICE_MEDIA_INPUT_KEYS: ReadonlySet<string> = new Set([
   'video_url', 'video_urls', 'reference_video', 'reference_video_urls',
   'audio_url', 'audio_urls', 'reference_audio', 'reference_audio_url', 'reference_audio_urls',
 ])
+// The documented Agnes Videos wire aliases are scoped to the verified model.
+const AGNES_VIDEO_25_PRICE_KEYS: ReadonlySet<string> = new Set(['seconds', 'first_frame', 'last_frame', 'videos'])
 const hasMediaValue = (value: unknown): boolean => Array.isArray(value) ? value.length > 0 : value !== undefined && value !== null && value !== ''
 
 const CONTENT_IMAGE_TYPES = new Set(['image_url', 'input_image', 'image'])
@@ -116,7 +118,7 @@ const CONTENT_MEDIA_TYPES = new Set(['video_url', 'input_video', 'video', 'audio
 /** 约价怎么对待一个请求体的键。unclassified = 没人登记过，目录新加了键会落到这里。 */
 export type PriceKeyClass = 'query' | 'ignored' | 'unquotable' | 'unclassified'
 export function classifyPriceKey(wireModel: string, key: string, snapshot?: VendorPriceSnapshot | null): PriceKeyClass {
-  if (PRICE_QUERY_KEYS.has(key) || PRICE_MEDIA_INPUT_KEYS.has(key)) return 'query'
+  if (PRICE_QUERY_KEYS.has(key) || PRICE_MEDIA_INPUT_KEYS.has(key) || (wireModel === 'agnes-video-2.5' && AGNES_VIDEO_25_PRICE_KEYS.has(key))) return 'query'
   if (PRICE_IGNORED_KEYS.has(key)
       || PRICE_IGNORED_KEYS_BY_WIRE_MODEL[wireModel]?.has(key)
       || snapshot?.requestShape?.ignoredKeys?.includes(key)) return 'ignored'
@@ -368,8 +370,10 @@ export function priceQueryFromFinalRequest(final: FinalPriceRequest | SnapshotOn
   const images = body.images
   if (images !== undefined && !Array.isArray(images)) return { reason: 'not-listed' }
   // apimartVideos 的共用模板按模式择一发送帧、角色图或 image_urls。最终报文若有多组，按实发张数累加。
+  const agnesVideo25 = modelId === 'agnes-video-2.5'
+  const frames = agnesVideo25 ? [body.first_frame, body.last_frame] : [body.first_frame_image, body.last_frame_image]
   let frameCount = 0
-  for (const frame of [body.first_frame_image, body.last_frame_image]) {
+  for (const frame of frames) {
     if (frame == null || frame === '') continue
     if (typeof frame !== 'string') return { reason: 'not-listed' }
     frameCount += 1
@@ -414,8 +418,9 @@ export function priceQueryFromFinalRequest(final: FinalPriceRequest | SnapshotOn
   const channelFacts = archetype && rendered && body.duration == null ? projectChannelFacts(archetype, rendered.builtinVendor) : null
   const autoCeiling = archetype && body.duration != null ? autoTierCeiling(archetype.modes, 'duration', body.duration) : undefined
   const defaults = rendered && row?.billing === 'per-unit' ? row : undefined
-  const duration = autoCeiling ?? (body.duration === undefined ? channelFacts?.fixedOutput?.durationSeconds ?? defaults?.defaultDurationSec : body.duration)
-  const resolution = body.resolution === undefined
+  // Agnes Video uses the OpenAI Videos wire names (seconds and size). Its size is a tier, not a pixel pair.
+  const duration = autoCeiling ?? (agnesVideo25 ? body.seconds : body.duration === undefined ? channelFacts?.fixedOutput?.durationSeconds ?? defaults?.defaultDurationSec : body.duration)
+  const resolution = agnesVideo25 ? body.size : body.resolution === undefined
     ? (roughOnly ? body.mode : defaults?.defaultResolution)
     : body.resolution
   const durationSec = duration == null || duration === 'auto' ? undefined : Number(duration)
@@ -442,7 +447,7 @@ export function priceQueryFromFinalRequest(final: FinalPriceRequest | SnapshotOn
       resolution: typeof resolution === 'string' ? resolution : undefined,
       ...(assumedOptions || rendered?.roughOnlyTransform ? { assumedOptions: true } : {}),
       referenceCount, hasAudio: audio ?? undefined,
-      hasVideoInput: contentMedia || [...PRICE_MEDIA_INPUT_KEYS].some(key => hasMediaValue(body[key])),
+      hasVideoInput: contentMedia || (agnesVideo25 && hasMediaValue(body.videos)) || [...PRICE_MEDIA_INPUT_KEYS].some(key => hasMediaValue(body[key])),
       ...(Object.keys(flags).length > 0 ? { flags } : {}),
       ...(layerMax ? { layerSplit: { maxImages: layerMax } } : {}),
     },

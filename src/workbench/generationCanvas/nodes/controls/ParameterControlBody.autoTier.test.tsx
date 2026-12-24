@@ -7,7 +7,7 @@ import i18n from '../../../../i18n'
 import { composerBarSummary } from '../composerBarSummary'
 import { summaryFitCandidates } from '../composerHeadlineSummary'
 import { resolveRenderedControls } from '../nodeModelArchetype'
-import { ParameterControlBody } from './ParameterControlBody'
+import { ParameterControlBody, ParameterPanelGroup } from './ParameterControlBody'
 import { isParameterControl, type DynamicModelControl } from './parameterControlModel'
 
 /**
@@ -68,4 +68,36 @@ describe('时长控件里的「自动」档', () => {
       `${ratio} · 720p · ${duration}`, `720p · ${duration}`, duration,
     ])
   })
+})
+
+it('renders the old Agnes resolution correction and effective selection in the shared parameter panel', () => {
+  const modelKey = 'agnes-video-2.5'
+  const option = { value: modelKey, label: modelKey, modelKey, vendor: 'agnes' } as ModelOption
+  const meta = { modelKey, modelVendor: 'agnes', archetype: { id: modelKey, modeId: 'text' }, size: '960P' }
+  const control = resolveRenderedControls(option, meta, false, true, { plannedModeId: 'text' }).find((item) => item.key === 'size')!
+  const renderGroup = (size: string) => renderToStaticMarkup(
+    <MantineProvider env="test">
+      <ParameterPanelGroup control={control} meta={{ ...meta, size }} onCatalogControlChange={() => undefined} onParameterControlChange={() => undefined} />
+    </MantineProvider>,
+  )
+  const old = renderGroup('960P')
+  expect(old).toContain('data-parameter-notice="size"')
+  expect(old).toContain(i18n.t('generationCommon.parameters.dropdownFallback', { from: '960P', to: '720P' }))
+  expect(old).toMatch(/aria-checked="true"[^>]*title="720P"/)
+  expect(renderGroup('1080P')).not.toContain('data-parameter-notice="size"')
+})
+
+it('renders only the locked square ratio for Agnes 1K and all ratios for 1080P', () => {
+  const modelKey = 'agnes-video-2.5'
+  const option = { value: modelKey, label: modelKey, modelKey, vendor: 'agnes' } as ModelOption
+  const meta = { modelKey, modelVendor: 'agnes', archetype: { id: modelKey, modeId: 'text' }, aspect_ratio: '9:16' }
+  const ratioPanel = (size: string) => {
+    const values = { ...meta, size }
+    const control = resolveRenderedControls(option, values, false, true, { plannedModeId: 'text' }).find((item) => item.key === 'aspect_ratio')!
+    return render(control, values)
+  }
+  const square = ratioPanel('1K')
+  expect(square).toContain('title="1:1"')
+  expect(square).not.toContain('title="9:16"')
+  expect(ratioPanel('1080P')).toContain('title="9:16"')
 })

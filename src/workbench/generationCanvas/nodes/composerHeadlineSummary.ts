@@ -14,6 +14,7 @@ import {
   catalogControlInitialValue,
   controlInitialValue,
   controlValueToString,
+  dropdownFallbackChange,
   isAutoTierValue,
   isParameterControl,
   optionLabel,
@@ -89,7 +90,9 @@ export function composerHeadlineParts({ isImageLike, isVideoLike, controls, meta
       const raw = controlDisplayValue(control, meta, control.key === 'duration' ? autoDurationLabel : autoLabel)
       // 时长补单位只在**纯数字**时做：档案里 duration 的选项标签有的是「5」、有的已经写成
       // 「5s」/「5 秒」。无条件套单位会渲出「5ss」——一条只在某些模型上才现形的假文案。
-      const text = raw && control.key === 'duration' && /^\d+(\.\d+)?$/.test(raw) ? formatSeconds(raw) : raw
+      const value = raw && control.key === 'duration' && /^\d+(\.\d+)?$/.test(raw) ? formatSeconds(raw) : raw
+      const fallback = isParameterControl(control) ? dropdownFallbackChange(control, meta) : undefined
+      const text = fallback ? `${fallback.from} → ${value}` : value
       return { key: control.key, text, dropRank: HEADLINE_DROP_RANK[control.key] ?? 0 }
     })
     .filter((part) => part.text)

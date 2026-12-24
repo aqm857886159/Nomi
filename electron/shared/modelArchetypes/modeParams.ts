@@ -6,6 +6,7 @@
 //
 // 为什么只剥「档案管辖的键」而不是剥光所有未知键：请求的 extras 是混装袋（路由、参考、幂等键、archetypeInput…都在里面），
 // 整袋剥会剥坏；管辖范围 = 这个档案所有方式声明过的控件键 ∪ 所有方式的固定参数键（都按供应商、变体特化后）。
+import { constrainParameterControls } from '../videoCapabilities/crossFieldConstraints'
 import { modeTransportFor } from '../videoCapabilities/modeTransport'
 import type { ModelParameterControl } from '../videoCapabilities/types'
 import { findArchetypeMode } from '../videoCapabilities/sampleMode'
@@ -84,7 +85,7 @@ export function effectiveModeParams(input: ModeParamsSelection & { stored: Reado
     if (governed.has(key) && !declared.has(key)) dropped.push(key)
     else kept[key] = value
   }
-  for (const control of mode.params) {
+  for (const control of constrainParameterControls(mode.params, kept)) {
     if (kept[control.key] === undefined && control.defaultValue !== undefined) kept[control.key] = control.defaultValue
   }
   const fixed = mode.fixedParams

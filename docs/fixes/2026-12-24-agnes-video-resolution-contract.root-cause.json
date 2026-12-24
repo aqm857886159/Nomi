@@ -1,0 +1,283 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-24-agnes-video-resolution-contract",
+  "problem_type": "Duplicated vendor resolution declarations drift from the published generation and billing contract",
+  "symptom": "The creator sees an unsupported size, cannot select two official sizes, and cannot obtain the documented tier quote; OpenAI Videos draft labels are English in Chinese UI.",
+  "direct_cause": "Agnes Video 2.5 duplicates its size whitelist between the archetype and wire transform; the price snapshot lacks this model; the OpenAI Videos draft declares English labels.",
+  "class_root": "Independent copies of a vendor parameter domain and a missing price projection allow UI, request and quote to disagree.",
+  "affected_population": [
+    "Agnes Video 2.5 creators including saved canvas nodes with the retired size; local OpenAI Videos connections"
+  ],
+  "scope_paths": [
+    "electron/shared/videoCapabilities/agnesVideo25.ts",
+    "electron/catalog/agnesVideoContract.ts",
+    "src/workbench/generationCanvas/nodes/controls/archetypeMeta.ts",
+    "src/workbench/generationCanvas/nodes/controls/parameterControlModel.ts",
+    "electron/ai/onboarding/vendorPriceRequest.ts",
+    "electron/catalog/priceSnapshot.json",
+    "electron/providerAdapter/builtinOpenAiCompatibleDraft.ts",
+    "src/i18n/locales/generationCommon.ts",
+    "src/workbench/generationCanvas/agent/plannedNodeMeta.ts",
+    "electron/catalog/priceSnapshotShape.ts",
+    "electron/ai/onboarding/vendorPricePreview.ts",
+    "scripts/refresh-price-snapshot.mjs",
+    "src/workbench/generationCanvas/nodes/composerHeadlineSummary.ts",
+    "src/workbench/generationCanvas/nodes/controls/ParameterControlBody.tsx",
+    "electron/shared/modelArchetypes/modeParams.ts",
+    "electron/catalog/agnesVideos.ts"
+  ],
+  "entry_points": [
+    "Archetype mode controls for canvas and storyboard",
+    "Wire transform at request validation and rendering",
+    "Final request price preview",
+    "Built-in OpenAI Videos adapter draft"
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://agnes-ai.com/zh-Hans/docs/agnes-video-25",
+      "checked_at": "2026-12-24",
+      "purpose": "Video size enum, fixed 1024x1024 1K, 2K dimension multiplier and per-second USD tiers"
+    }
+  ],
+  "invariants": [
+    "Every mode and wire guard reads the same resolution controls; 1K constrains ratio to 1:1; existing dropdown normalization maps retired 960P to the default 720P.",
+    "Quote reads actual wire size and seconds, using the published rate table; unsupported explicit wire sizes fail validation.",
+    "The partial official snapshot activates quotes for exactly the verified model, preserving the previously unquoted Flash and other Agnes models."
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/shared/videoCapabilities/agnesVideo25.ts",
+    "tests": [
+      "electron/catalog/agnes.test.ts",
+      "electron/catalog/priceSnapshotCoverage.test.ts",
+      "electron/providerAdapter/builtinOpenAiCompatibleDraft.test.ts",
+      "src/workbench/generationCanvas/nodes/composerHeadlineSummary.test.ts",
+      "src/workbench/generationCanvas/nodes/controls/ParameterControlBody.autoTier.test.tsx",
+      "electron/ai/onboarding/vendorPriceRequest.test.ts"
+    ]
+  },
+  "detected_by": "user",
+  "recurrence_check_on": "2027-01-07",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "electron/catalog/agnesVideoContract.ts",
+      "symbol": "normalizeAgnesVideo25"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/videoCapabilities/registry.ts",
+      "symbol": "AGNES_VIDEO_25_ARCHETYPE"
+    },
+    {
+      "kind": "write",
+      "path": "electron/ai/onboarding/onboardingIpc.ts",
+      "symbol": "quoteFinalRequest"
+    },
+    {
+      "kind": "write",
+      "path": "electron/ai/onboarding/vendorPricePreview.ts",
+      "symbol": "priceQueryFromFinalRequest"
+    },
+    {
+      "kind": "write",
+      "path": "electron/ai/onboarding/vendorPriceRequest.ts",
+      "symbol": "priceQueryFromFinalRequest"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpGenerationVideoResolve.ts",
+      "symbol": "effectiveModeParams"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/agnesVideoContract.ts",
+      "symbol": "agnesVideo25ResolutionControls"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/agnesVideoContract.ts",
+      "symbol": "normalizeAgnesVideo25"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/agnesVideos.ts",
+      "symbol": "agnesVideo25ResolutionControls"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/taskParams.ts",
+      "symbol": "effectiveModeParams"
+    },
+    {
+      "kind": "write",
+      "path": "electron/parity/generationParityTestUtils.ts",
+      "symbol": "buildOpenAiCompatibleDraft"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/appSpendDecision.ts",
+      "symbol": "quoteFinalRequest"
+    },
+    {
+      "kind": "write",
+      "path": "electron/providerAdapter/serviceFallback.ts",
+      "symbol": "buildOpenAiCompatibleDraft"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/agentLane/draftCanvasLanding.ts",
+      "symbol": "effectiveModeParams"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/videoCapabilities/agnesVideo25.ts",
+      "symbol": "agnesVideo25ResolutionControls"
+    },
+    {
+      "kind": "write",
+      "path": "electron/spendQuote.ts",
+      "symbol": "quoteFinalRequest"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/creation/storyboard/shotRow/StoryboardComposerParams.tsx",
+      "symbol": "composerHeadlineParts"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/composerBarSummary.tsx",
+      "symbol": "composerHeadlineParts"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/composerHeadlineSummary.ts",
+      "symbol": "composerHeadlineParts"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/composerHeadlineSummary.ts",
+      "symbol": "dropdownFallbackChange"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/controls/ParameterControlBody.tsx",
+      "symbol": "dropdownFallbackChange"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/controls/parameterControlModel.ts",
+      "symbol": "dropdownFallbackChange"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
+      "symbol": "effectiveModeParams"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
+      "symbol": "fixDropdownsBeforeSend"
+    }
+  ],
+  "door_reduction": {
+    "before": 18,
+    "after": 24,
+    "why_not": "The registry, mapping default and request transform must remain distinct access points with a common declaration; canvas and storyboard share summary/panel reads and generation has distinct sample and ordinary request callers. The quote may be called by preview, spending authorization and production and by the final wire reader. The adapter draft has its own catalog connection entry. New references to the shared controls and dropdown correction replace independently declared behavior without hiding the callers."
+  },
+  "generality_proof": "The shared control declaration supplies both every Agnes 2.5 mode and the request guard, including conditional ratio constraints. The existing dropdown policy applies to saved selections and the price projection reads the final normalized request.",
+  "shared_boundaries": [
+    {
+      "path": "electron/shared/videoCapabilities/agnesVideo25.ts",
+      "symbol": "agnesVideo25ResolutionControls",
+      "responsibility": "Own the supported size and ratio domain for both variants."
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/controls/archetypeMeta.ts",
+      "symbol": "fixDropdownsBeforeSend",
+      "responsibility": "Normalize legacy dropdown values before building canvas requests."
+    },
+    {
+      "path": "electron/ai/onboarding/vendorPriceRequest.ts",
+      "symbol": "priceQueryFromFinalRequest",
+      "responsibility": "Read billing inputs from the wire request."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/catalog/agnesVideos.ts",
+      "entry_point": "video25CreateOp",
+      "disposition": "enforced",
+      "evidence": "Both text and media mappings invoke the shared registered transform."
+    },
+    {
+      "path": "electron/shared/videoCapabilities/agnesVideo.ts",
+      "entry_point": "AGNES_VIDEO_ARCHETYPE",
+      "disposition": "not-affected",
+      "evidence": "V2.0 has separate resolution controls and width/height translation."
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Two independent lists can drift each time the provider changes supported sizes; all modes and both request mappings use the affected domain.",
+    "same_class_scan": [
+      "rg agnes-video-2.5 in electron and src found shared registry, headless and canvas request paths.",
+      "door-map normalizeAgnesVideo25 and AGNES_VIDEO_25_ARCHETYPE found registry plus validation/normalization call sites.",
+      "Inspected V2.0 and Flash declarations, price snapshot shape and final request query."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/shared/videoCapabilities/agnesVideo25.ts",
+    "invariant": "One declaration determines all mode and wire resolution choices.",
+    "failure_mode": "Explicit unsupported wire sizes are rejected; persisted stale dropdown choices resolve to the current default and expose their correction in the composer.",
+    "exception_policy": "none",
+    "strategy": "Delete the independent request whitelist and read the same controls and conditional constraints as the archetype.",
+    "artifacts": [
+      "electron/shared/videoCapabilities/agnesVideo25.ts",
+      "electron/catalog/agnesVideoContract.ts",
+      "electron/catalog/agnesVideos.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/catalog/agnes.test.ts",
+    "electron/catalog/priceSnapshotCoverage.test.ts",
+    "electron/providerAdapter/builtinOpenAiCompatibleDraft.test.ts",
+    "src/workbench/generationCanvas/nodes/composerHeadlineSummary.test.ts",
+    "src/workbench/generationCanvas/nodes/controls/ParameterControlBody.autoTier.test.tsx",
+    "electron/ai/onboarding/vendorPriceRequest.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/catalog/agnes.test.ts",
+    "electron/catalog/priceSnapshotCoverage.test.ts",
+    "electron/providerAdapter/builtinOpenAiCompatibleDraft.test.ts",
+    "src/workbench/generationCanvas/nodes/composerHeadlineSummary.test.ts",
+    "src/workbench/generationCanvas/nodes/controls/ParameterControlBody.autoTier.test.tsx",
+    "electron/ai/onboarding/vendorPriceRequest.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/shared/videoCapabilities/agnesVideo25.ts",
+      "electron/catalog/agnesVideoContract.ts"
+    ],
+    "rationale": "Removed the retired size from both independently declared lists, replacing them with one control owner."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "These are application declarations of a vendor HTTP contract and existing UI controls; no dependency update controls the invariant.",
+    "exit_criteria": []
+  },
+  "migration": "Old canvas data is resolved through the existing dropdown normalization policy to the cheaper default 720P, and the composer displays the effective choice before sending.",
+  "residual_risks": [
+    "No paid vendor generation or actual settlement was attempted; official dimensions and prices are documentation-verified.",
+    "Reference video duration is not available from the final request, so the existing quote owner reports a rough output-based estimate."
+  ],
+  "context": {
+    "kind": "not-context-related",
+    "evidence": "The existing duplicated static model declarations and omitted price row cause the failure independently of conversation context."
+  }
+}

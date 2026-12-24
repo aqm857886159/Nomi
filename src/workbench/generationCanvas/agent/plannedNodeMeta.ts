@@ -160,7 +160,7 @@ export function buildPlannedNodeMeta(
     ratioControls,
   ).parameters;
   // 哪个控件是这个模式的比例控件按控件的选项判（与 placeAspectRatio 同一个判据），不按键名：
-  // Agnes Video 2.5 的 `size` 是清晰度（720P / 960P / 2K），比例在 `aspect_ratio`。
+  // Agnes Video 2.5 的 `size` 是清晰度（720P / 1080P / 1K / 2K），比例在 `aspect_ratio`。
   const ratioKey = aspectRatioControlKey(ratioControls);
   const resolved = resolveModelParams({
     controls: mode.params, intent: {}, previousParams: rawParams,

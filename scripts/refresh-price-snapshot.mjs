@@ -81,6 +81,7 @@ const body = Object.entries(file.vendors).map(([key, v]) => {
   const fields = [
     `"asOf": ${JSON.stringify(v.asOf)}`,
     `"unit": ${JSON.stringify(v.unit)}`,
+    ...(v.coverage ? [`"coverage": ${JSON.stringify(v.coverage)}`] : []),
     ...(v.creditsPerUsd ? [`"creditsPerUsd": ${JSON.stringify(v.creditsPerUsd)}`] : []),
     ...(v.usdPerCredit ? [`"usdPerCredit": ${JSON.stringify(v.usdPerCredit)}`] : []),
     ...(v.officialOrigins ? [`"officialOrigins": ${JSON.stringify(v.officialOrigins)}`] : []),

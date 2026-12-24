@@ -82,13 +82,13 @@ describe('videoAspectDefaultPatch（2026-07-17：视频首选 16:9 / 输入全�
     expect(videoAspectDefaultPatch([duration], '16:9')).toEqual({})
   })
 
-  it('Agnes Video 2.5 选 960P 清晰度：不写比例、不记明确选过', () => {
+  it('Agnes Video 2.5 选 1080P 清晰度：不写比例、不记明确选过', () => {
     const size = {
       key: 'size', label: '清晰度', type: 'select',
-      options: ['720P', '960P', '2K'].map((value) => ({ value, label: value })),
+      options: ['720P', '1080P', '1K', '2K'].map((value) => ({ value, label: value })),
     } as unknown as ModelParameterControl
-    const patch = parameterControlChangePatch(size, '960P')
-    expect(patch).toEqual({ size: '960P' })
+    const patch = parameterControlChangePatch(size, '1080P')
+    expect(patch).toEqual({ size: '1080P' })
   })
 
   it('Runway Gen-4 Turbo 像素档按约分匹配：竖图选 720:1280，横图选 1280:720', () => {
@@ -198,7 +198,7 @@ describe('参数去重：size 只有选项是比例时才和 aspect_ratio / rati
   const keysOf = (params: ModelParameterControl[]) => buildDynamicControls({ parameterControls: params, imageCatalogConfig: null, videoCatalogConfig: null, isImageLike: false, isVideoLike: true }).map((control) => control.key)
 
   it('清晰度叫 size（720P / 2K）、比例叫 aspect_ratio：两个都留下（Agnes 视频 2.5 的形状）', () => {
-    expect(keysOf([select('size', ['720P', '960P', '2K']), select('aspect_ratio', ['16:9', '9:16', '1:1'])])).toEqual(['size', 'aspect_ratio'])
+    expect(keysOf([select('size', ['720P', '1080P', '1K', '2K']), select('aspect_ratio', ['16:9', '9:16', '1:1'])])).toEqual(['size', 'aspect_ratio'])
   })
   it('倒过来声明、比例叫 ratio、尺寸档叫 1K / 2K：两个都留下（Agnes Image 2.1 的形状）', () => {
     expect(keysOf([select('ratio', ['1:1', '16:9']), select('size', ['1K', '2K'])])).toEqual(['ratio', 'size'])

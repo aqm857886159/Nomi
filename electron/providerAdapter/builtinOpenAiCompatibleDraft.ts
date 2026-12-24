@@ -196,8 +196,8 @@ export function buildOpenAiCompatibleDraft(input: {
           ? toDraftParameters(newapiTransportFor(model.kind).params)
           : [];
       if (model.kind === "video" && input.mediaProtocols?.includes("openai-videos-v1")) parameters.push(
-        { key: "duration", label: "Seconds", type: "select", options: ["4", "8", "12"].map((value) => ({ value, label: value })), default: "4" },
-        { key: "size", label: "Size", type: "select", options: ["720x1280", "1280x720", "1024x1792", "1792x1024"].map((value) => ({ value, label: value })), default: "1280x720" },
+        { key: "duration", label: "时长(秒)", type: "select", options: ["4", "8", "12"].map((value) => ({ value, label: value })), default: "4" },
+        { key: "size", label: "尺寸", type: "select", options: ["720x1280", "1280x720", "1024x1792", "1792x1024"].map((value) => ({ value, label: value })), default: "1280x720" },
       );
       const draftModel: AdapterModelDraft = {
         modelKey: model.modelKey,

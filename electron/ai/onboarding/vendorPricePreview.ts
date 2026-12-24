@@ -360,6 +360,7 @@ export function quoteFinalRequest(payload: VendorPriceRequest, catalog: CatalogS
   const requestKind = typeof payload?.request?.kind === "string" ? modelKindForTaskKind(payload.request.kind) : undefined;
   if (!snapshot || (requestKind !== "image" && requestKind !== "video" && requestKind !== "audio")) return null;
   if (requestKind === "audio" && (!model || snapshot.models[snapshotModelId(snapshot, model.modelKey)]?.category !== "audio")) return null;
+  if (snapshot.coverage === "listed-models" && (!model || !snapshot.models[snapshotModelId(snapshot, model.modelKey)])) return null;
   const final = selection ? renderSelectionForSnapshot(selection, snapshot) : null;
   // 仅有快照行、未种入目录的型号也可显示预扣参考。已选映射若不符合地址或变换约束，仍拒绝套用。
   if (!final && (selection || model?.customCall)) return unknown("not-listed", model?.modelKey);
@@ -384,5 +385,6 @@ export function quoteReferenceSpec(query: VendorPriceQuery, catalog: CatalogStat
   if (!query || typeof query.vendorKey !== "string" || typeof query.modelId !== "string") return null;
   const snapshot = officialSnapshot(query.vendorKey, catalog, file);
   const vendorName = vendorDisplayName(query.vendorKey, catalog);
-  return snapshot ? priceFromSnapshot(query, snapshot, vendorName) : null;
+  if (!snapshot || (snapshot.coverage === "listed-models" && !snapshot.models[snapshotModelId(snapshot, query.modelId)])) return null;
+  return priceFromSnapshot(query, snapshot, vendorName);
 }

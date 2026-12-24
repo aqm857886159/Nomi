@@ -1,4 +1,5 @@
 import { parameterReferenceModelIdentity } from '../../../../../electron/shared/contracts/parameterReferenceContract'
+import { normalizeConditionalParameters } from '../../../../../electron/shared/videoCapabilities/crossFieldConstraints'
 import { resolveModelParams } from '../../../../../electron/shared/videoCapabilities/resolveModelParams'
 // 内置「模型档案」与生成节点 UI 之间的桥（C2b）。
 //
@@ -839,5 +840,6 @@ export function buildArchetypeInputParams(
 export function fixDropdownsBeforeSend(selection: ModeParamsSelection, params: Record<string, unknown>): Record<string, unknown> {
   const declared = declaredModeParams(selection)
   if (!declared) return params
-  return resolveModelParams({ controls: declared.controls, intent: {}, previousParams: params, policy: { author: '人手', invalid: '只修下拉不管数值' } }).params
+  const resolved = resolveModelParams({ controls: declared.controls, intent: {}, previousParams: params, policy: { author: '人手', invalid: '只修下拉不管数值' } }).params
+  return normalizeConditionalParameters([...declared.controls], resolved)
 }

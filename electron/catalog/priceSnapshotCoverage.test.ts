@@ -148,6 +148,8 @@ describe("default media price coverage", () => {
       const { vendorKey, modelKey, kind } = model;
       if (kind !== "video" && kind !== "image") continue;
       if (vendorKey !== "apimart" && !vendors[vendorKey]) continue;
+      const snapshot = vendors[vendorKey]!;
+      if (snapshot.coverage === "listed-models" && !snapshot.models[snapshotModelId(snapshot, modelKey)]) continue;
       const id = vendorKey + "/" + modelKey;
       visited.add(id);
       const archetype = resolveModelArchetype(model, { variant: { variantId: undefined, modelId: modelKey } });
@@ -189,4 +191,44 @@ describe("default media price coverage", () => {
     expect(unknown).toEqual([]);
     expect(nonExact).toEqual([]);
   });
+});
+
+describe("Agnes Video 2.5 official per-second prices", () => {
+  it("keeps other Agnes models outside the newly verified quote coverage", () => {
+    expect(Object.keys(vendors.agnes!.models)).toEqual(["agnes-video-2.5"]);
+    for (const modelKey of ["agnes-video-2.5-flash", "agnes-video-v2.0"]) {
+      expect(quoteFinalRequest({ vendorKey: "agnes", request: { kind: "text_to_video", prompt: "Waves", extras: { modelKey } } }, catalog)).toBeNull();
+    }
+  });
+
+  it("quotes the saved 960P canvas node using the same 720P request as generation", () => {
+    const node = createGenerationNode({ id: "video", kind: "video", prompt: "Waves" });
+    node.meta = { modelVendor: "agnes", modelKey: "agnes-video-2.5", archetype: { id: "agnes-video-2.5", modeId: "text" }, size: "960P", duration: "8" };
+    const payload = priceRequest(node, { nodes: [node], edges: [] })!;
+    expect(renderFinalPriceRequest(payload, catalog)).toMatchObject({ body: { size: "720P", seconds: "8" } });
+    expect(quoteFinalRequest(payload, catalog)).toMatchObject({ kind: "estimate", unit: "usd", usd: 0.2 });
+    expect(node.meta.size).toBe("960P");
+  });
+
+  it("uses the documented reference billing and does not claim a complete video-input quote", () => {
+    const payload: VendorPriceRequest = { vendorKey: "agnes", request: {
+      kind: "image_to_video", prompt: "Waves", extras: { modelKey: "agnes-video-2.5", mode: "reference", size: "1080P", duration: 8,
+        archetypeInput: { mode: "reference", images: Array.from({ length: 6 }, (_, i) => `https://example.com/${i}.png`) } },
+    } };
+    expect(quoteFinalRequest(payload, catalog)).toMatchObject({ kind: "estimate", usd: 0.325 });
+    const videoReference: VendorPriceRequest = { ...payload, request: { ...payload.request,
+      extras: { ...payload.request.extras, archetypeInput: { mode: "reference", videos: ["https://example.com/reference.mp4"] } },
+    } };
+    expect(quoteFinalRequest(videoReference, catalog)).toMatchObject({ kind: "rough", basis: "input-media-assumed" });
+  });
+
+  it.each([["720P", 0.025], ["1080P", 0.040], ["1K", 0.040], ["2K", 0.055]] as const)(
+    "quotes the rendered %s tier at its published rate", (size, rate) => {
+      const request: VendorPriceRequest = { vendorKey: "agnes", request: {
+        kind: "text_to_video", prompt: "Waves", extras: { modelKey: "agnes-video-2.5", size, duration: 8, aspect_ratio: "1:1" },
+      } };
+      expect(renderFinalPriceRequest(request, catalog)).toMatchObject({ body: { seconds: "8", size } });
+      expect(quoteFinalRequest(request, catalog)).toMatchObject({ kind: "estimate", unit: "usd", usd: 8 * rate });
+    },
+  );
 });

@@ -331,3 +331,10 @@ describe('Kling 4.5 Preview and Seedance 2.6: every default request of every mod
       .toMatchObject({ kind: 'rough', basis: 'flag-assumed' })
   })
 })
+
+it('classifies Agnes Videos billing aliases only in the verified model contract', () => {
+  for (const key of ['seconds', 'first_frame', 'last_frame', 'videos']) {
+    expect(classifyPriceKey('agnes-video-2.5', key)).toBe('query')
+    expect(classifyPriceKey('unverified-video-model', key)).toBe('unclassified')
+  }
+})
