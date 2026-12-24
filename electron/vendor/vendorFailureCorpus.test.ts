@@ -104,18 +104,36 @@ const CORPUS: readonly Row[] = [
     status: 500, body: zhGenerationCommon.observability.error.balance.reason, category: "balance", retryable: false },
   { id: "wrapped-credit", source: "网关只给通用错误类型，具体原因在原话里",
     status: 502, body: { error: { type: "upstream_error", message: "Your credit balance is too low" } }, category: "balance", retryable: false },
-  { id: "quota-exhausted", source: "额度耗尽",
-    status: 500, body: { message: "Quota exhausted" }, category: "balance", retryable: false },
-  { id: "quota-exceeded", source: "单独的配额耗尽原话",
-    status: 503, body: "Quota exceeded", category: "balance", retryable: false },
-  { id: "account-quota", source: "账户配额耗尽",
-    status: 503, body: "Account quota exceeded", category: "balance", retryable: false },
-  { id: "quota-for-account", source: "账户范围写在配额耗尽之后",
-    status: 503, body: "Quota exceeded for your account", category: "balance", retryable: false },
+  { id: "insufficient-quota-code", source: "429 带明确余额码，原话只说配额超限",
+    status: 429, body: { error: { code: "insufficient_quota", message: "Quota exceeded" } }, category: "balance", retryable: false },
+  { id: "credits-exhausted", source: "积分耗尽",
+    status: 500, body: "Credits exhausted", category: "balance", retryable: false },
+  { id: "insufficient-funds", source: "资金不足",
+    status: 503, body: "Insufficient funds", category: "balance", retryable: false },
+  { id: "billing-spend-limit", source: "已达账单支出上限",
+    status: 503, body: "Billing spend limit reached", category: "balance", retryable: false },
+  { id: "billing-account-suspended", source: "计费账户已停用",
+    status: 503, body: "Billing account suspended", category: "balance", retryable: false },
   { id: "quota-purchase-credits", source: "配额耗尽后明确要求购买积分",
     status: 503, body: "Quota exceeded. Please purchase more credits.", category: "balance", retryable: false },
-  { id: "quota-not-rate-limit", source: "明确的账户配额耗尽优先于否定限流的说明",
+  { id: "quota-not-rate-limit", source: "原话保留了完整的 insufficient_quota 错误码",
     status: 503, body: "You exceeded your current quota: insufficient_quota. This is not a rate limit error.", category: "balance", retryable: false },
+  { id: "quota-exhausted", source: "仅说配额耗尽，保留服务器错误",
+    status: 500, body: { message: "Quota exhausted" }, category: "server", retryable: true },
+  { id: "quota-exhausted-zh", source: "中文配额耗尽也不能确定欠费",
+    status: 503, body: "配额已耗尽", category: "server", retryable: true },
+  { id: "quota-exceeded", source: "单独的配额超限原话",
+    status: 503, body: "Quota exceeded", category: "server", retryable: true },
+  { id: "quota-exceeded-429", source: "同样的 429 和原话，无余额码时保留限流",
+    status: 429, body: { error: { message: "Quota exceeded" } }, category: "quota", retryable: true },
+  { id: "account-quota", source: "账户配额超限也不能确定欠费",
+    status: 503, body: "Account quota exceeded", category: "server", retryable: true },
+  { id: "quota-for-account", source: "账户范围写在配额超限之后",
+    status: 503, body: "Quota exceeded for your account", category: "server", retryable: true },
+  { id: "current-quota", source: "当前配额超限，原话未附错误码",
+    status: 503, body: "You exceeded your current quota", category: "server", retryable: true },
+  { id: "insufficient-quota-prose", source: "空格分隔的普通文字不能当作错误码",
+    status: 429, body: "Insufficient quota", category: "quota", retryable: true },
   { id: "user-quota-per-minute", source: "用户配额按每分钟请求数限制",
     status: 429, body: "User quota exceeded: 60 requests per minute", category: "quota", retryable: true },
   { id: "quota-slash-minute", source: "斜线标明每分钟请求数限制",
@@ -145,7 +163,7 @@ const CORPUS: readonly Row[] = [
   { id: "prompt-echo-credit-card", source: "错误文案里的英文提示词回显不能误判成余额不足",
     status: 500, body: { error: { message: 'Internal Server Error: prompt "a poster saying NO CREDIT CARD REQUIRED"' } }, category: "server", retryable: true },
   { id: "prompt-echo-escaped-quotes", source: "提示词回显里的转义引号不能提前结束回显",
-    status: 503, body: 'Internal Server Error: prompt "show \\"quota exceeded\\" on screen"', category: "server", retryable: true },
+    status: 503, body: 'Internal Server Error: prompt "show \\"insufficient_quota\\" on screen"', category: "server", retryable: true },
   { id: "json-prompt-echo-no-message", source: "无结构化 error message 时不得扫描 JSON 里的 prompt 字段",
     status: 500, body: { prompt: "画一张写着余额不足的屏幕" }, category: "server", retryable: true },
   { id: "json-array-prompt-echo", source: "顶层 JSON 数组不得回退扫描原始 prompt 字符串",
@@ -242,14 +260,14 @@ describe("S4 语料表能分辨对错（替身各跑一遍，都必须有红行�
 
   it("「什么都不做」（只按状态码 = 改前）：一族网关的 403 余额码、OpenAI 429 额度用完、500 + 余额码都红", () => {
     expect(mismatches((row) => categorizeVendorFailure(row.status))).toEqual(
-      expect.arrayContaining(["1", "2", "3", "3b", "403-balance", "13a", "13a-spend", "14", "billing-hard-limit", "5xx-balance-code", "plain-balance", "quota-exhausted"]),
+      expect.arrayContaining(["1", "2", "3", "3b", "403-balance", "13a", "13a-spend", "14", "billing-hard-limit", "5xx-balance-code", "plain-balance", "credits-exhausted", "insufficient-quota-code"]),
     );
   });
 
   it("拒绝一切 5xx 会误伤瞬时错误", () => {
     expect(mismatches(row => row.status >= 500
       ? { category: "balance", retryable: false }
-      : categorizeVendorFailure(row.status, undefined, fieldsOf(row.body)))).toContain("5xx");
+      : categorizeVendorFailure(row.status, undefined, fieldsOf(row.body)))).toEqual(expect.arrayContaining(["5xx", "quota-exhausted", "account-quota"]));
   });
 
   it("「全拦」（4xx 一律当余额）：无权访问、限流、请求错、Key 无效都红", () => {

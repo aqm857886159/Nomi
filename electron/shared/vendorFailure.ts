@@ -137,37 +137,25 @@ function matchesIdentifiers(
   return [fields.code, fields.type].some((identifier) => identifier !== undefined && table.has(identifier));
 }
 
-// 余额和配额共用耗尽的说法，但只有配额需要看限流范围。单独处理 no，排除未扣费说明和查询失败。
-function exhaustionPattern(english: string, chinese: string): RegExp {
-  const noun = `(?:${english})`;
-  return new RegExp([
-    `(?:${chinese})(?:已)?(?:不足|不够|为负|用[尽完光]|耗[尽完])`,
-    String.raw`\b(?:insufficient|not enough|out of|exhausted|used up) (?:(?:your|the) )?(?:(?:account|user|remaining|current) )?${noun}\b`,
-    String.raw`\bno (?:(?:account|user|remaining) )?${noun}\b(?! (?:card|were|was|is|are|charged|deducted|spent|billed|debited|data|info|information|details?|history|record|available|found|returned|loaded|fetched)\b)`,
-    String.raw`\b${noun} (?:(?:is|are|has been|have been) )?(?:too low|insufficient|not enough|exhausted|depleted|used up|ran out)\b`,
-  ].join("|"), "i");
-}
+// “no credits charged” 等未扣费说明和查不到余额数据的提示不代表余额耗尽。
+const ACCOUNT_NOUN = "(?:balance|credits?|funds)";
+const ACCOUNT_EXHAUSTED = new RegExp([
+  "(?:余额|积分|点数|额度)(?:已)?(?:不足|不够|为负|用[尽完光]|耗[尽完])",
+  String.raw`\b(?:insufficient|not enough|out of|exhausted|used up) (?:(?:your|the) )?(?:(?:account|user|remaining|current) )?${ACCOUNT_NOUN}\b`,
+  String.raw`\bno (?:(?:account|user|remaining) )?${ACCOUNT_NOUN}\b(?! (?:card|were|was|is|are|charged|deducted|spent|billed|debited|data|info|information|details?|history|record|available|found|returned|loaded|fetched)\b)`,
+  String.raw`\b${ACCOUNT_NOUN} (?:(?:is|are|has been|have been) )?(?:too low|insufficient|not enough|exhausted|depleted|used up|ran out)\b`,
+].join("|"), "i");
+const PAYMENT_REQUIRED = /\b(?:billing (?:hard |spend |usage )?limit|billing error|billing required|billing account (?:suspended|disabled|inactive)|payment required|arrears|recharge|top ?up|(?:purchase|add) (?:more )?credits?)\b|欠费|请充值/i;
 
-const ACCOUNT_EXHAUSTED = exhaustionPattern("balance|credits?|funds", "余额|积分|点数|额度");
-const QUOTA_EXHAUSTED = exhaustionPattern("quota", "配额");
-const PAYMENT_REQUIRED = /\b(?:billing (?:hard )?limit|billing error|billing required|payment required|arrears|recharge|top ?up|(?:purchase|add) (?:more )?credits?)\b|欠费|请充值/i;
-const RATE_OR_TIME_WINDOW = /\b(?:hourly|daily|weekly|monthly|per (?:second|minute|hour|day|week|month)|rpm|tpm|qps|rps|tps|rate limit)\b|\/\s*(?:sec(?:ond)?s?|min(?:ute)?s?|hr|hours?|days?|weeks?|months?|s|m|h|d)\b|每(?:秒|分钟|小时|日|天|周|月)/i;
-const MODEL_SCOPE = /\bmodel\b|单模型|模型/i;
-
-/** 先认明确的账户耗尽或付款要求，再区分账户配额与模型、时间窗口内的限额。 */
+/** 方案 B：原话只认明确的余额耗尽、付款要求或完整的 insufficient_quota。单凭 quota 或配额不判欠费。 */
 export function detectBalance(message: string): boolean {
   // 带引号的回显有明确终点，保留引号外的拒绝原因。无引号时，提示词字段后的内容都可能来自用户。
   const withoutPromptEcho = message
     .replace(/(?:\bprompt|提示词)(?:\s*[:=：])?\s*(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|“[^”]*”|「[^」]*」)/gi, " ")
     .replace(/(?:\bprompt|提示词)\s*[:=：].*/is, "");
+  if (/\binsufficient_quota\b/i.test(withoutPromptEcho)) return true;
   const text = withoutPromptEcho.replace(/[\s_-]+/g, " ");
-
-  if (
-    ACCOUNT_EXHAUSTED.test(text) || PAYMENT_REQUIRED.test(text) ||
-    /\binsufficient_quota\b/i.test(withoutPromptEcho) || /\bexceeded (?:your )?current quota\b/i.test(text)
-  ) return true;
-  if (RATE_OR_TIME_WINDOW.test(text) || MODEL_SCOPE.test(text)) return false;
-  return QUOTA_EXHAUSTED.test(text) || /\bquota exceeded\b/i.test(text);
+  return ACCOUNT_EXHAUSTED.test(text) || PAYMENT_REQUIRED.test(text);
 }
 
 /**

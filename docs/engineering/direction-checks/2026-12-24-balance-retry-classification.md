@@ -15,7 +15,7 @@
 | 429 已带余额码 | 单次调用在生成诊断前已经发了三次 | 分类晚于重试 |
 | 付费走查把余额拒绝判成产品失败或限流 | 403 遮住充值要求，业务码信封漏传原话，流内错误绕过模型分类 | 同一响应在产品与走查丢失不同证据 |
 | 403 和 1620 把画面文字当成欠费，走查漏掉顶层错误码 | 只剥带引号的提示词，按行读 data 时丢掉了 event | 分类前没分清用户输入和服务商的错误证据 |
-| 503 模型每日配额超限被判欠费 | 在整句中搜索 quota exceeded，漏看配额的适用范围 | 语料表缺少账户与临时配额的对照，已存 503 的原话测试抓到了误判 |
+| 503 配额超限被判欠费 | 用模型、时间窗口等限定词猜测配额类型，连账户配额也可能只是限流 | 验收缺少同一句 `Quota exceeded` 有无余额码的对照 |
 
 ### 2. 为什么会复发
 
@@ -25,6 +25,7 @@
 
 - 沿用旧路，在 `lane-resilience.test.mts` 给积分不足加上服务器故障前缀，会看到第二次请求。
 - 只改 Agent 标记，`laneModelCall.test.ts` 的 429 仍发三次。只禁 5xx 重试，500、502、503 后的成功正文都拿不到。
+- 仅有 `Quota exceeded` 时，503 保留可重试的 server。429 带 `code: "insufficient_quota"` 时，三个入口都应归为 balance 并停止重试。
 
 ### 4. 靶子独立性检查
 
@@ -33,7 +34,7 @@
 ### 5. 这一整块归谁
 
 这一整块：模型、媒体和上传失败的重试与原因。
-归谁：`electron/shared/vendorFailure.ts:153` 的 categorizeVendorFailure 决定类别，pi-ai 1.10.0 执行退避。
+归谁：`electron/shared/vendorFailure.ts` 的 categorizeVendorFailure 决定类别，pi-ai 1.10.0 执行退避。
 我们哪里绕开了它：修前 `electron/agentLane/laneModelProvider.mts:139` 只在流终止时归类，`electron/agentLane/laneProviderGuard.mts:118` 与生成侧分开认余额。
 
 L1 和 L2 对照本机源码。OpenAI 7.59.0 的 [client.ts](https://github.com/openai/openai-node/blob/master/src/client.ts) 和 Anthropic 0.129.0 的 client.js:723 支持重试响应头，但 Google 适配在 pi-ai 的 google-shared.js:544 不保留响应头。四条协议都在 [pi 的请求重试](https://github.com/earendil-works/pi/blob/main/packages/ai/src/utils/provider-retry.ts) 判定前等待 onResponse。这里接入原有分类，沿用 pi 的中断与退避。L3 复用 errorTaxonomy.decideProblem 和已有余额词条。自写登记 lane-provider-watchdog 与 model-call-boundary 只需衔接业务语义，pi 提供共用分类钩子后可删适配。
@@ -48,7 +49,7 @@ L1 和 L2 对照本机源码。OpenAI 7.59.0 的 [client.ts](https://github.com/
 
 ### 7. 用户要权衡的核心
 
-有明确耗尽证据就停止。仅提到余额查询、限流或网关故障时保留重试机会。
+采用方案 B。结构化余额码和 HTTP 402 由 `categorizeVendorFailure` 处理。`detectBalance` 剥离提示词回显后，只认明确的余额或积分耗尽、付款或计费拒绝，以及归一化前的完整标识 `insufficient_quota`。单凭 quota 或配额原话（含账户配额）不判欠费，按原状态和错误码决定重试。
 
 ## 特征测试清单
 

@@ -99,11 +99,20 @@ describe('classifyGenerationError — 已知分类', () => {
 
   it.each([
     'You exceeded your current quota: insufficient_quota',
-    'HTTP 500: You have exhausted your quota',
     'Insufficient credits',
     '积分已用完',
+    'Credits exhausted',
+    '余额不足，请充值',
+    'insufficient balance',
   ])('旧项目的耗尽原话与结构化余额拒绝一致 · %s', message => {
     expect(classifyGenerationError(message).kind).toBe('balance')
+  })
+
+  it.each([
+    'HTTP 500: You have exhausted your quota',
+    'Daily quota exceeded for this model',
+  ])('仅凭配额原话不能判定余额不足 · %s', message => {
+    expect(classifyGenerationError(message).kind).not.toBe('balance')
   })
 
   it.each([
