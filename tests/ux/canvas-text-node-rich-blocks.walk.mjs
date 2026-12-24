@@ -6,7 +6,8 @@
 //      打开就看得见；打一个字、关掉重开，一个字不少；
 //   ② 新写的：手打两句 → 续写带回待办、高亮、表格 → 原文和新内容都在；撤销一次回到两句，重做一次全回来；
 //   ③ 表格最后一格按 Tab，多出一行接着写；
-//   ④ 这一版不认识的格式：节点和写作页都只给看、说同一句话；字能选中、能复制；关掉以后盘上原样。
+//   ④ 自己按了续写以后，还在出字、写完、点了停止、没写成、点重试、收起错误提示，再按退格、删除键：卡都在；
+//   ⑤ 这一版不认识的格式：节点和写作页都只给看、说同一句话；字能选中、能复制；关掉以后盘上原样。
 // 中文浅色、英文深色各走一遍。隔离资料、关网、模型是本机替身，一笔都不花。
 // Run: pnpm run build && node tests/ux/canvas-text-node-rich-blocks.walk.mjs
 import fs from 'node:fs'
@@ -30,6 +31,8 @@ const FIRST = '林夏把旧船票攥在手里。'
 const SECOND = '远处汽笛响了两声。'
 /** 正文里有这句的，模型写得慢：留出写到一半按键的工夫。 */
 const SLOW = '她在码头等了一夜。'
+/** 正文里有这句的，服务商一律报错。 */
+const FAILS = '她敲了三下门。'
 const REPLY = '她数了三遍。\n\n- [ ] 拍雨夜\n- [x] 拍天台\n\n她把==半张旧船票==塞回口袋。\n\n| 镜号 | 景别 |\n| --- | --- |\n| 1 | 远景 |'
 const REPLY_WORDS = ['她数了三遍。', '拍雨夜', '拍天台', '她把半张旧船票塞回口袋。', '镜号', '景别', '1', '远景']
 const paragraph = (text) => ({ type: 'paragraph', content: [{ type: 'text', text }] })
@@ -65,6 +68,8 @@ async function walk(locale, scheme) {
       { id: 'table', name: 'old table', payload: oldPayload('table') },
       { id: 'write', name: 'write here', payload: payloadWith({}) },
       { id: 'keys', name: 'keys while writing', payload: payloadWith({}) },
+      { id: 'stopped', name: 'keys after stop', payload: payloadWith({}) },
+      { id: 'failed', name: 'keys after failure', payload: payloadWith({}) },
       { id: 'unread', name: 'newer format', payload: payloadWith({ node: FUTURE_NODE, draft: UNREAD_DRAFT }) },
     ],
   })
@@ -75,6 +80,7 @@ async function walk(locale, scheme) {
   const savedNode = (id) => onDisk(id).generationCanvas.nodes[0].contentJson
   const fixture = await createAgentRuntimeFixture({ rootDir: repoRoot, settingsDir: world.settingsDir })
   fixture.respond({ label: '慢慢续写', match: (body) => JSON.stringify(body).includes(SLOW), reply: { type: 'stream', text: REPLY, chunkChars: 4, intervalMs: 500 } })
+  fixture.respond({ label: '没写成', match: (body) => JSON.stringify(body).includes(FAILS), reply: { type: 'http-error', status: 500, json: { error: { message: 'fixture says no', type: 'server_error' } } } })
   // 一小截一小截地回：续写途中节点要跟着长出来，和真模型一样。
   fixture.respond({ label: '续写', match: () => true, reply: { type: 'stream', text: REPLY, chunkChars: 8, intervalMs: 120 } })
   let instance
@@ -168,7 +174,7 @@ async function walk(locale, scheme) {
     expect(wordsOf(savedNode('write'))).toBe([...full, '2'].join(''))
     done('表格最后一格按 Tab 多一行，存得住')
 
-    // ③b 自己按了续写，还在出字就按退格、删除键，写完再按：都不删这张卡
+    // ④ 自己按了续写，还在出字就按退格、删除键，写完再按：都不删这张卡
     await open('keys')
     await addCanvasNode(win, 'text')
     await clickOrFail(editor, '点进新的文字节点')
@@ -188,7 +194,46 @@ async function walk(locale, scheme) {
     await shot('keys-2-after-writing')
     done('按了续写，退格只归正文：还在出字、写完以后都不删卡')
 
-    // ④ 不认识的格式：只给看，字拿得出来
+    // 接着：点了「停止」、没写成、点「重试」、收起错误提示：按过的那颗钮都会收走，键盘要是跟着掉到画布上，退格删的就是整张卡
+    const cards = win.locator('.react-flow__node')
+    const eraseKeepsTheCard = async (when) => {
+      await win.keyboard.press('Backspace')
+      await win.keyboard.press('Delete')
+      await expect(cards, `${when}，按退格、删除键：卡还在`).toHaveCount(1)
+    }
+    const typeAndContinue = async (id, words) => {
+      await open(id)
+      await addCanvasNode(win, 'text')
+      await clickOrFail(editor, '点进新的文字节点')
+      await win.keyboard.type(words)
+      await continueWriting()
+    }
+    await typeAndContinue('stopped', SLOW)
+    const stoppable = await proveProbe(running, '底部「正在写」')
+    await expect(editor, '字正在长出来').toContainText('她数了')
+    await clickOrFail(running.locator('button').first(), '点「停止」')
+    await expectAbsent(running, { provenBy: stoppable, message: '停下了' }, stationTimeout({ operations: 2 }))
+    await eraseKeepsTheCard('点了停止')
+    await win.keyboard.type('好')
+    await expect(editor, '停下以后哪儿都没点，打的字进正文').toContainText('好')
+    await shot('keys-3-after-stop')
+
+    await typeAndContinue('failed', FAILS)
+    const retry = cards.first().getByRole('button', { name: text('generationCommon.observability.action.retry.main') }).first()
+    await expect(retry, '没写成，出了「重试」').toBeVisible({ timeout: stationTimeout({ operations: 2 }) })
+    await eraseKeepsTheCard('没写成')
+    await clickOrFail(retry, '点「重试」')
+    await eraseKeepsTheCard('点了重试')
+    await expect(retry, '又没写成').toBeVisible({ timeout: stationTimeout({ operations: 2 }) })
+    await shot('keys-4-failed')
+    await clickOrFail(cards.first().getByRole('button', { name: text('generationCommon.error.dismiss') }).first(), '收起错误提示')
+    await win.keyboard.type('好')
+    await expect(editor, '收起以后哪儿都没点，打的字进正文').toHaveText(/^她敲了三下门。?好$/)
+    await eraseKeepsTheCard('收起错误提示')
+    await shot('keys-5-after-dismiss')
+    done('点停止、没写成、点重试、收起错误提示，退格都不删卡')
+
+    // ⑤ 不认识的格式：只给看，字拿得出来
     /** 从这块字的左上角拖到右下角，按复制，返回要进剪贴板的那段字。拦在进系统剪贴板之前，不动这台机器上正复制着的东西。 */
     const copyOut = async (block) => {
       const box = await block.boundingBox()
