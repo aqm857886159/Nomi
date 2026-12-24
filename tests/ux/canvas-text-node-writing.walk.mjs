@@ -170,7 +170,7 @@ async function walk(locale, scheme) {
     // ③ 整篇扩写停在半路
     await open('stop')
     await send(EXPAND)
-    await expect(at('[data-text-writing] td').last(), '写到表格了').toContainText('远景', { timeout: stationTimeout({ operations: 2 }) })
+    await expect(instance.win.locator('[data-text-writing] td').last(), '写到表格了').toContainText('远景', { timeout: stationTimeout({ operations: 2 }) })
     await shot('stop-1-writing')
     await expectSeen([FIRST, SECOND], '写的时候原文还是原文')
     await clickOrFail(running().getByText(text('generationCommon.textProcess.stop'), { exact: true }), '停止')
