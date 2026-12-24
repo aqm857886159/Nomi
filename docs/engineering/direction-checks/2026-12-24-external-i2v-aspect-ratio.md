@@ -13,6 +13,7 @@
 | 方形首帧在画布派生 `1:1`，外部草稿却省略比例 | 画布与外部 MCP/Agent 各自实现了一套比例挑选与回退顺序 | 双轨分叉 |
 | 外部推荐路径把 `size=720p` 误当成比例键 | 外部推荐层保留了独立的比例键回退 | 双轨分叉 |
 | Agent 换首帧把创作者显式选的 `auto` / `16:9` 改写为 `9:16` | `landedShotIntent.ts` 在 `changed.has('param:aspect_ratio')` 时无条件删除 `aspect_ratio_user_set` | 显式意图被派生值覆盖 |
+| 换到无比例控件的 Kling 图生后仍显示旧比例 | 改稿只清标记，合并新模型参数时保留了旧比例键。用例 8 只测同模型换图，漏了换模型时目标无对应键的情况 | 旧模型的参数越过模型边界 |
 
 ### 2. 为什么这一类会一直出现
 
@@ -49,4 +50,4 @@
 - 单一真相源：`electron/shared/aspectRatioValue.ts` 的 `deriveVideoAspectDefault()`。
 - 登记：`docs/engineering/concept-owners/canvas.video-aspect-default.json` 与 `docs/engineering/concept-owners/generation.parameter-admission.json`。
 - 合同：`docs/fixes/2026-12-24-external-i2v-aspect-ratio.root-cause.json`（`detected_by: "review"`）。
-- `applyAgentRevision` 仅在 `changed.has('model')` 时清除 `aspect_ratio_user_set`；同模型换图且 `derivedVideoAspectKey` 有值时保留用户显式比例与标记。
+- `applyAgentRevision` 同模型换图时保留用户显式比例与标记。换模型时按旧档案控件的选项识别比例，只清除新模型未覆盖的旧比例键，显式标记由新模型决定。用例 9 同时验证 Kling 图生不残留比例、MAGI-2 采用派生比例、Agnes 的 `size` 清晰度保留。

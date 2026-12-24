@@ -1,6 +1,6 @@
 // 起草意图落到节点之后怎么跟着 Agent 改稿走（D2 第③步）：节点是唯一 owner，Agent 改稿只写它真改了的那几样，
 // 用户在节点上改过、Agent 没碰的不动；起草钉住的参考落到节点上。走真 `materializeShots`（首次落地经 create_canvas_nodes
-// 写边界，改稿经 landedShotIntent），模型清单用真档案（KIE Seedance 2：t2v / i2v / firstlast / omni 四个方式）。
+// 写边界，改稿经 landedShotIntent），模型清单用真档案。
 //
 // 反例（这一类会从哪回来）：有人把「整份重绑」加回来（档案默认 ⊕ 候选盖节点，2026-10-22 落地默认值核查）→ 第 1、2 条红；
 // 落地线不带参考 / 渲染层不摆参考（2026-10-22 落地默认值核查）→ 第 5、6 条红。
@@ -18,6 +18,10 @@ vi.mock('../generationCanvas/agent/availableModels', async (importOriginal) => {
     ...actual,
     listAvailableModelsForAgent: vi.fn(async () => actual.buildAgentModelEntries([
       { value: 'bytedance/seedance-2', modelKey: 'bytedance/seedance-2', label: 'Seedance 2', vendor: 'kie', kind: 'video', meta: { archetypeId: 'seedance-2' } },
+      { value: 'kling-v3', label: 'Kling 3.0', vendor: 'apimart', kind: 'video', meta: { archetypeId: 'kling-3.0' } },
+      { value: 'magi-2', label: 'MAGI-2', vendor: 'apimart', kind: 'video', meta: { archetypeId: 'magi-2' } },
+      { value: 'doubao-seedance-2.0', label: 'Seedance 2.0', vendor: 'apimart', kind: 'video', meta: { archetypeId: 'seedance-2-apimart' } },
+      { value: 'agnes-video-2.5', label: 'Agnes Video 2.5', vendor: 'agnes', kind: 'video', meta: { archetypeId: 'agnes-video-2.5' } },
     ])),
   }
 })
@@ -26,6 +30,8 @@ import { materializeShots, type MaterializeShotInput } from './multiShotCanvasLa
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { resetClientIdRegistry } from '../generationCanvas/agent/applyCanvasToolCall'
 import { readReferenceList } from '../generationCanvas/nodes/controls/referenceList'
+import { ASPECT_EXPLICIT_META_KEY } from '../generationCanvas/nodes/aspectExplicit'
+import { nodeAspectRatioValue } from '../generationCanvas/nodes/aspectRatio'
 import { CANDIDATE_META_KEYS } from '../generationCanvas/agent/candidateNodeMeta'
 import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from '../project/projectSessionTestHarness'
 import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
@@ -59,8 +65,6 @@ function userSets(key: string, value: unknown): void {
   const node = landedNode()
   useGenerationCanvasStore.getState().updateNode(node.id, { meta: { ...metaOf(node), [key]: value } })
 }
-
-import { ASPECT_EXPLICIT_META_KEY } from '../generationCanvas/nodes/aspectExplicit'
 
 describe('Agent 改稿只写它真改了的那几样（节点是唯一 owner）', () => {
   let landingProject: ProjectSessionTestHarness
@@ -166,5 +170,59 @@ describe('Agent 改稿只写它真改了的那几样（节点是唯一 owner）'
       expect(after[ASPECT_EXPLICIT_META_KEY]).toBe(true)
       useGenerationCanvasStore.setState({ nodes: [], edges: [] })
     }
+  })
+
+  describe('9. Agent 换模型时只清理旧模型的比例', () => {
+    const i2v = { mode: 'image_to_video', modeId: 'i2v' }
+    const kling = { ...i2v, vendor: 'apimart', modelKey: 'kling-v3' }
+    const apimartSeedance = { ...i2v, vendor: 'apimart', modelKey: 'doubao-seedance-2.0' }
+
+    it.each([
+      { from: i2v, key: 'aspect_ratio' },
+      { from: apimartSeedance, key: 'size' },
+    ])('Seedance 2 → Kling 3.0 图生没有比例控件，移除 $key 和显式标记，保留用户参考和声音设置', async ({ from, key }) => {
+      await land([shot(1, from)])
+      userSets('referenceImageUrls', [REF_A])
+      userSets('generate_audio', false)
+      userSets(key, '16:9')
+      userSets(ASPECT_EXPLICIT_META_KEY, true)
+      await land([shot(2, kling)])
+      const meta = metaOf(landedNode())
+      expect(meta).toMatchObject({
+        modelKey: 'kling-v3', archetype: { modeId: 'i2v' }, referenceImageUrls: [REF_A], generate_audio: false,
+        [CANDIDATE_META_KEYS.candidateIntent]: expect.any(String),
+      })
+      expect(meta).not.toHaveProperty(ASPECT_EXPLICIT_META_KEY)
+      expect(meta).not.toHaveProperty(key)
+      expect(nodeAspectRatioValue(landedNode())).toBeNull()
+    })
+
+    it('Seedance 2 → MAGI-2 采用新模型派生的 9:16，清除旧比例的显式标记', async () => {
+      await land([shot(1, { ...i2v, parameters: { aspect_ratio: '16:9' } })])
+      expect(metaOf(landedNode())).toMatchObject({ aspect_ratio: '16:9', [ASPECT_EXPLICIT_META_KEY]: true })
+      await land([shot(2, {
+        ...i2v, vendor: 'apimart', modelKey: 'magi-2', parameters: { aspect_ratio: '9:16' }, derivedVideoAspectKey: 'aspect_ratio',
+      })])
+      const meta = metaOf(landedNode())
+      expect(meta).toMatchObject({ modelKey: 'magi-2', aspect_ratio: '9:16' })
+      expect(meta).not.toHaveProperty(ASPECT_EXPLICIT_META_KEY)
+      expect(nodeAspectRatioValue(landedNode())).toBe('9:16')
+    })
+
+    it('同名 size 从 Seedance 2 的比例换成 Agnes 的清晰度，再换到 Kling 仍保留清晰度', async () => {
+      await land([shot(1, { ...apimartSeedance, parameters: { size: '16:9' } })])
+      expect(metaOf(landedNode())).toMatchObject({ size: '16:9', [ASPECT_EXPLICIT_META_KEY]: true })
+      await land([shot(2, {
+        mode: 'image_to_video', modeId: 'keyframe', vendor: 'agnes', modelKey: 'agnes-video-2.5', parameters: { size: '960P' },
+      })])
+      const agnes = metaOf(landedNode())
+      expect(agnes).toMatchObject({ modelKey: 'agnes-video-2.5', size: '960P', aspect_ratio: '16:9' })
+      expect(agnes).not.toHaveProperty(ASPECT_EXPLICIT_META_KEY)
+      await land([shot(3, kling)])
+      const meta = metaOf(landedNode())
+      expect(meta).toMatchObject({ modelKey: 'kling-v3', size: '960P' })
+      expect(meta).not.toHaveProperty('aspect_ratio')
+      expect(nodeAspectRatioValue(landedNode())).toBeNull()
+    })
   })
 })

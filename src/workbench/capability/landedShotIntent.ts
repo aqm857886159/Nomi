@@ -13,6 +13,7 @@
 // 指纹只存比较用的摘要（参考存地址，删一张要知道删的是哪张），不存第二份参数：发出永远读节点本身。
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { buildPlannedNodeMeta } from '../generationCanvas/agent/plannedNodeMeta'
+import { archetypeForNode } from '../generationCanvas/agent/referenceEdgeCapability'
 import type { AgentModelEntry } from '../generationCanvas/agent/availableModels'
 import { CANDIDATE_META_KEYS, plannedInputFromCandidate, type LandedShotCandidate } from '../generationCanvas/agent/candidateNodeMeta'
 import { generationCanvasTools } from '../generationCanvas/agent/generationCanvasTools'
@@ -20,6 +21,7 @@ import { planReferenceProjection, type CandidateReferenceInput } from '../genera
 import { readReferenceList, removeFromReferenceList, withReferenceList } from '../generationCanvas/nodes/controls/referenceList'
 import { resultUrl } from '../generationCanvas/runner/referenceUrl'
 import { ASPECT_EXPLICIT_META_KEY } from '../generationCanvas/nodes/aspectExplicit'
+import { isAspectRatioControl } from '../generationCanvas/nodes/controls/parameterControlModel'
 import { stableHash } from '../adoption/adoptionProposalKey'
 import { resolveMentionReference } from '../generationCanvas/model/canvasReferenceConnection'
 import { isVisualAnchorNode } from '../generationCanvas/model/anchorBibleKeys'
@@ -185,14 +187,20 @@ export function applyAgentRevision(
   const input = plannedInputFromCandidate(intent.candidate)
   const full = input ? buildPlannedNodeMeta(input, entryByKey) : undefined
   const meta: Record<string, unknown> = { ...currentMeta }
-  const derivedKey = input?.derivedVideoAspectKey
-  const preserveExplicitAspect = Boolean(derivedKey && currentMeta[ASPECT_EXPLICIT_META_KEY] === true && !changed.has('model'))
   if (changed.has('model')) {
-    delete meta[ASPECT_EXPLICIT_META_KEY]
-  }
-  if (full && changed.has('model')) {
-    Object.assign(meta, full)
+    const replacement = full ?? {}
+    if (!(ASPECT_EXPLICIT_META_KEY in replacement)) delete meta[ASPECT_EXPLICIT_META_KEY]
+    // 切方式会保留隐藏参数，换模型时按旧档案各方式的控件选项认比例（size 也可能是清晰度）。
+    for (const mode of archetypeForNode(node)?.modes ?? []) {
+      for (const control of mode.params) {
+        if (!(control.key in meta) || control.key in replacement) continue
+        if (isAspectRatioControl({ ...control, binding: 'parameter' })) delete meta[control.key]
+      }
+    }
+    Object.assign(meta, replacement)
   } else if (full) {
+    const derivedKey = input?.derivedVideoAspectKey
+    const preserveExplicitAspect = derivedKey && currentMeta[ASPECT_EXPLICIT_META_KEY] === true
     const modeChanged = changed.has('modeId') || changed.has('variantId')
     if (modeChanged) meta.archetype = full.archetype
     for (const [key, value] of Object.entries(full)) {

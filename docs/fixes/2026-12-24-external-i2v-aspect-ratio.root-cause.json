@@ -2,8 +2,8 @@
   "schema_version": 3,
   "id": "2026-12-24-external-i2v-aspect-ratio",
   "problem_type": "Video defaults diverge across authoring surfaces.",
-  "symptom": "A square first frame selects 1:1 on canvas but an external draft omits the ratio and leaves the model default in effect.",
-  "direct_cause": "Draft admission projects authored ratios only. It loses image dimensions at reference pinning while the renderer owns first-frame option selection.",
+  "symptom": "A square first frame selects 1:1 on canvas but an external draft omits the ratio. Switching a landed shot to a model without a ratio control can also leave the previous ratio on the canvas.",
+  "direct_cause": "Draft admission loses dimensions at reference pinning. On revision, merging new defaults over node metadata clears the explicit flag but retains old ratio keys absent from the replacement.",
   "class_root": "The authoring rule was scoped to a renderer gesture. Separate admission and canvas tests never compared the effective choice or distinguished an inferred value from the same explicit value.",
   "affected_population": [
     "Creators using external MCP or Agent drafts with project images and a selectable video aspect."
@@ -36,7 +36,8 @@
   "internal_only_reason": "The default and override policy is a Nomi authoring decision based on locally declared model options.",
   "invariants": [
     "The same first frame and model yield the same supported option at draft admission and canvas seeding.",
-    "Explicit ratios including auto win. A derived value stays replaceable when the first frame changes."
+    "Explicit ratios including auto win. A derived value stays replaceable when the first frame changes.",
+    "When a revision changes models, only the new model supplies the ratio and its explicit status. References and unrelated settings survive, including size when it means resolution."
   ],
   "invariant_owner_layer": {
     "layer": "electron/shared/aspectRatioValue.ts",
@@ -158,6 +159,11 @@
     },
     {
       "kind": "write",
+      "path": "src/workbench/capability/multiShotCanvasLanding.ts",
+      "symbol": "applyAgentRevision"
+    },
+    {
+      "kind": "write",
       "path": "src/workbench/generationCanvas/nodes/buildNodeModelChangePatch.ts",
       "symbol": "videoAspectSeedPatch"
     },
@@ -199,7 +205,7 @@
   ],
   "door_reduction": {
     "before": 18,
-    "after": 29,
+    "after": 30,
     "why_not": "Create and patch have different merge semantics. Canvas gestures and recommendation consume one selector and ratio reader. The asset, draft and landing adapters carry image facts and provenance between processes."
   },
   "generality_proof": "Both callers supply frame facts and declared choices to one selector. Neither provider names nor parameter spellings decide the default.",
@@ -208,6 +214,11 @@
       "path": "electron/shared/aspectRatioValue.ts",
       "symbol": "deriveVideoAspectDefault",
       "responsibility": "Choose a supported video ratio using the first frame and the orientation of the other inputs."
+    },
+    {
+      "path": "src/workbench/capability/landedShotIntent.ts",
+      "symbol": "applyAgentRevision",
+      "responsibility": "Identify outgoing ratio controls by their declared choices before merging the new model into an existing node."
     }
   ],
   "same_class_entry_points": [
@@ -245,10 +256,12 @@
     "artifacts": [
       "electron/shared/aspectRatioValue.ts",
       "src/workbench/generationCanvas/nodes/videoAspectSeed.ts",
+      "src/workbench/capability/landedShotIntent.ts",
       "electron/capabilityCore/mcpGenerationVideoResolve.ts"
     ]
   },
   "regression_tests": [
+    "src/workbench/capability/landedShotIntent.test.ts",
     "electron/capabilityCore/draftTimeParameterAdmission.test.ts",
     "electron/productionRun/multiShotCanvasLanding.test.ts",
     "electron/assets/projectAssetStore.test.ts",
@@ -256,6 +269,7 @@
     "electron/shared/aspectRatioValue.census.test.ts"
   ],
   "class_regression_tests": [
+    "src/workbench/capability/landedShotIntent.test.ts",
     "electron/capabilityCore/draftTimeParameterAdmission.test.ts",
     "electron/productionRun/multiShotCanvasLanding.test.ts"
   ],
@@ -275,6 +289,6 @@
   },
   "migration": "No rewrite. Existing authored values remain explicit. New derived keys are tracked as draft metadata outside the provider parameters.",
   "residual_risks": [
-    "No paid vendor run. On the review date rerun draftTimeParameterAdmission and videoAspectSeed tests. Reopen on any parity mismatch or overwritten override."
+    "No paid vendor run. On the review date rerun draftTimeParameterAdmission, videoAspectSeed and landedShotIntent tests. Reopen on any parity mismatch, overwritten override or stale ratio after a model change."
   ]
 }
