@@ -352,7 +352,7 @@ export default function WorkbenchEditor(): JSX.Element {
         {editor ? <EditorContent editor={editor} /> : (
           <div data-document-unread>
             <div className="workbench-editor__content cursor-default select-text whitespace-pre-wrap break-words">
-              <p className="text-caption text-nomi-ink-60">{t('generationCommon.textDocument.unread')}</p>
+              <p className="select-none text-caption text-nomi-ink-60">{t('generationCommon.textDocument.unread')}</p>
               {docToPlainText(editorOwner.getSnapshot() as TiptapDocShape)}
             </div>
           </div>
