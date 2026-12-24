@@ -130,6 +130,16 @@ describe('Agent 输入框：换对话', () => {
     expect(await undoSteps(2)).toEqual(['a starter line', ''])
     expect(await call('window.firstBox === window.box()')).toBe(true)
   })
+
+  it('按回车发出去，手不离键盘马上打下一句：字一个不少，撤销一次只退刚打的，框是空的', async () => {
+    await type('hello')
+    await page.keyboard.press('Enter')
+    await page.keyboard.type('next')
+    await expect.poll(() => call('window.sent')).toEqual(['hello'])
+    await expect.poll(boxText).toBe('next')
+    await page.keyboard.press(UNDO)
+    expect([await draft(), await boxText()]).toEqual(['', ''])
+  })
 })
 
 describe('Agent 输入框：换项目', () => {
