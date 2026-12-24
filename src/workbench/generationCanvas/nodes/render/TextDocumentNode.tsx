@@ -98,7 +98,6 @@ function TextDocumentNodeImpl({ node, onEditingChange }: Props): JSX.Element {
     onSelectionChange: handleSelectionChange,
   })
 
-  const bodyRef = React.useRef<HTMLElement>(null)
   // 编辑（聚焦）时才显示格式条。按钮的按下 / 禁用态由 useRichTextActions 自己订阅。
   const isFocused = useEditorValue(editor, (current) => Boolean(current?.isFocused))
   React.useEffect(() => {
@@ -123,15 +122,24 @@ function TextDocumentNodeImpl({ node, onEditingChange }: Props): JSX.Element {
   }, [resultId, pendingApplyId, node.id, node.result?.text, tools, editor])
 
   // 配方 / 节点提示词聚焦请求要把光标放进正文（nodes/nodePromptFocus）。
-  const focusEditor = React.useMemo(() => (editor ? (at: NodePromptFocusAt) => {
-    if (editor.isDestroyed) return false
-    editor.commands.focus(at === 'end' ? 'end' : null)
-    return true
-  } : null), [editor])
-  useNodePromptFocusRequest(node.id, focusEditor)
-
-  // 没有编辑器 = 正文里有这一版不认识的格式（useNomiTiptapEditor）：只给看，不给写。
+  // 没有编辑器 = 正文里有这一版不认识的格式（useNomiTiptapEditor）：只给看，不给写；键盘给那段字。
   const unread = !editor
+  const unreadRef = React.useRef<HTMLParagraphElement>(null)
+  const takeKeyboard = React.useCallback((at: NodePromptFocusAt) => {
+    if (editor?.isDestroyed) return false
+    if (editor) editor.commands.focus(at === 'end' ? 'end' : null)
+    else unreadRef.current?.focus()
+    return true
+  }, [editor])
+  useNodePromptFocusRequest(node.id, takeKeyboard)
+
+  // 没写成时错误卡铺满正文（NodeErrorReport）。盖住的字看不见，就不许再改：键盘收到外面这一层，按键到这儿为止，不删字也不删卡。
+  const covered = node.status === 'error' && Boolean(node.error)
+  const bodyRef = React.useRef<HTMLElement>(null)
+  React.useEffect(() => {
+    if (covered && isFocused) bodyRef.current?.focus({ preventScroll: true })
+  }, [covered, isFocused])
+
   const showPlaceholder = !unread && isDocEmpty(node.contentJson)
   const presetBlocks = useTextPresetBlocks(node.id)
   const running = node.status === 'queued' || node.status === 'running'
@@ -191,9 +199,10 @@ function TextDocumentNodeImpl({ node, onEditingChange }: Props): JSX.Element {
             的系统 focus 描边（否则 macOS 强调色会画出黄/橙框）。 */}
         <section
           ref={bodyRef}
+          tabIndex={covered ? -1 : undefined}
           className={cn(
             NODE_SCROLL_REGION_CLASS_NAME,
-            'relative flex-1 min-h-0 overflow-auto cursor-text select-text touch-auto',
+            'relative flex-1 min-h-0 overflow-auto cursor-text select-text touch-auto outline-none',
             '[&_.ProseMirror]:outline-none [&_.ProseMirror:focus]:outline-none [&_.ProseMirror:focus-visible]:outline-none',
             // 节点里的字是紧凑的提示词 / 描述，不是创作页那种长文排版：13px / 20px、12px 内边距、不限列宽。
             '[&_.ProseMirror]:m-0 [&_.ProseMirror]:min-h-0 [&_.ProseMirror]:max-w-none',
@@ -236,7 +245,7 @@ function TextDocumentNodeImpl({ node, onEditingChange }: Props): JSX.Element {
                           onPointerDown={(event) => event.stopPropagation()}
                           onClick={(event) => {
                             event.stopPropagation()
-                            runTextPreset(node.id, id, () => bodyRef.current, (message) => toast(message, 'info', `text-process:${node.id}`))
+                            runTextPreset(node.id, id, (message) => toast(message, 'info', `text-process:${node.id}`))
                           }}
                         >
                           {t(TEXT_PROCESS_PRESET_LABEL_KEY[id])}
@@ -250,7 +259,7 @@ function TextDocumentNodeImpl({ node, onEditingChange }: Props): JSX.Element {
           ) : null}
           {unread
             // 能接住键盘（tabIndex）：点了正文、选了字，按键就归正文，退格不会落到画布上把整张卡删掉。
-            ? <p data-text-body-unread tabIndex={-1} className="m-0 box-border min-h-full whitespace-pre-wrap break-words p-3 text-body-sm leading-5 text-nomi-ink-80 outline-none">{bodyText}</p>
+            ? <p ref={unreadRef} data-text-body-unread tabIndex={-1} className="m-0 box-border min-h-full whitespace-pre-wrap break-words p-3 text-body-sm leading-5 text-nomi-ink-80 outline-none">{bodyText}</p>
             : <EditorContent editor={editor} />}
         </section>
         {footer ? (
@@ -269,6 +278,8 @@ function TextDocumentNodeImpl({ node, onEditingChange }: Props): JSX.Element {
                 {taskCancelRoute(node) ? <button
                   type="button"
                   className="inline-flex h-6 items-center rounded-nomi-sm px-1.5 text-caption text-nomi-ink-80 hover:bg-nomi-ink-05"
+                  // 停下以后这颗钮就没了：不接键盘，键盘留在正文里。
+                  onMouseDown={(event) => event.preventDefault()}
                   onClick={(event) => { event.stopPropagation(); requestTaskCancel(node, (message) => { if (message) toast(message, 'warning') }) }}
                 >
                   {t('generationCommon.textProcess.stop')}

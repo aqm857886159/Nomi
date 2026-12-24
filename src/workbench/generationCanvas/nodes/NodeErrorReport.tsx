@@ -3,6 +3,7 @@ import { confirmAndRunNode } from '../runner/generationRunController'
 import { dismissRecoverableNode, recoverNodeResult } from '../runner/recoverTaskActions'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { localStepRedoOf } from './localStepRedo'
+import { writeFromPress } from './textProcessRun'
 import { useProductionNodeRetry } from './useProductionNodeRetry'
 import { NodeRecoverableReport } from './NodeRecoverableReport'
 import React, { type JSX } from 'react'
@@ -419,7 +420,8 @@ export function NodeFailureReport({ node, onFeedback, summaryVisible = true }: {
     summaryVisible={summaryVisible} message={node.error} meta={node.meta} nodeId={node.id} run={node.runs?.[0]}
     onDismiss={() => useGenerationCanvasStore.getState().dismissNodeError(node.id)}
     onRetry={node.kind === 'asset' && node.meta?.source === 'clipboard-url' ? undefined
-      : productionRetry ?? localStepRedoOf(node, onFeedback) ?? (() => { void confirmAndRunNode(node.id, { initiator: 'user' }) })}
+      : productionRetry ?? localStepRedoOf(node, onFeedback)
+        ?? (() => { void (node.kind === 'text' ? writeFromPress(node.id) : confirmAndRunNode(node.id, { initiator: 'user' })) })}
   />
   if (node.status === 'recoverable') return <NodeRecoverableReport node={node}
     onRecover={() => { withProjectAction((project) => { void recoverNodeResult(node.id, project) }) }}

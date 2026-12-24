@@ -7,6 +7,7 @@ import { docToPlainText, textRunMode } from '../runner/textGenerationDocument'
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { TEXT_PROCESS_PRESETS, TEXT_PROCESS_PRESET_IDS, type TextProcessPresetId } from '../runner/textProcessPresets'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
+import { isCanvasTextEditingContext } from '../components/useCanvasShortcuts'
 import { startGenerationFromComposer } from './composerRun'
 import { sameFlatRecords, useComposerGraph, useContentStable } from './composerGraphSnapshot'
 import { requestNodePromptFocus } from './nodePromptFocus'
@@ -55,19 +56,27 @@ export function presetBlockHint(reason: PresetBlockReason): string {
 }
 
 /**
- * 创作者自己按下的一次写：发送、预设、空文本节点的「试试」都从这里走。
- * 往正文里落字从来不碰键盘，所以写完了由按下的地方把键盘放回正文，让他接着改。
- * 键盘已经挪去别处，或者他在要求框里写起了下一句，就不放。`pressedIn` 是按下的那块界面，收起来了就是 null。
+ * 创作者自己按下的一次写：发送、预设、空文本节点的「试试」、写失败后的重试，都从这里走。
+ *
+ * 按下的那颗钮马上变灰或收走，键盘会掉到页面上，这时按退格删的就是整张卡。所以按下那一刻就把键盘放进正文，
+ * 从写着到写完，按键都只归正文。他正在要求框里（⌘↵ 发出去的），键盘本来就有地方待，不动。
+ * 写成了、而他从按下到现在没碰过键盘鼠标：光标挪到新写的后面，让他接着改；碰过就哪儿都不挪。
  */
-export async function writeFromPress(nodeId: string, pressedIn: () => Element | null): Promise<void> {
+export async function writeFromPress(nodeId: string): Promise<void> {
   const nodeNow = () => useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === nodeId)
   const pressed = nodeNow()
   if (!pressed) return
-  await startGenerationFromComposer(pressed, false)
-  const written = nodeNow()
-  if (written?.status !== 'success' || written.result?.id === pressed.result?.id || written.prompt !== pressed.prompt) return
-  const keyboard = document.activeElement, here = pressedIn()
-  if (here && (keyboard === document.body || here.contains(keyboard))) requestNodePromptFocus(nodeId, textRunMode(pressed) === 'rewrite' ? 'caret' : 'end')
+  const at = textRunMode(pressed) === 'rewrite' ? 'caret' : 'end'
+  if (!isCanvasTextEditingContext(document.activeElement, document.activeElement)) requestNodePromptFocus(nodeId, at)
+  const touched = new AbortController()
+  for (const kind of ['keydown', 'pointerdown']) window.addEventListener(kind, () => touched.abort(), { capture: true, signal: touched.signal })
+  try {
+    await startGenerationFromComposer(pressed, false)
+    const written = nodeNow()
+    if (!touched.signal.aborted && written?.status === 'success' && written.result?.id !== pressed.result?.id) requestNodePromptFocus(nodeId, at)
+  } finally {
+    touched.abort()
+  }
 }
 
 /**
@@ -76,7 +85,7 @@ export async function writeFromPress(nodeId: string, pressedIn: () => Element | 
  * 做什么：先看有没有东西可加工（看图写描述要有图；其余要有正文 / 一句话 / 连进来的文字），没有就当场说清缺什么，
  * 不空转；有就把 `meta.textGenPreset` 写到节点上，再走和 ↑ 同一条生成路径。
  */
-export function runTextPreset(nodeId: string, id: TextProcessPresetId, pressedIn: () => Element | null, present: (message: string) => void): void {
+export function runTextPreset(nodeId: string, id: TextProcessPresetId, present: (message: string) => void): void {
   const state = useGenerationCanvasStore.getState()
   const node = state.nodes.find((candidate) => candidate.id === nodeId)
   if (!node) return
@@ -84,5 +93,5 @@ export function runTextPreset(nodeId: string, id: TextProcessPresetId, pressedIn
   const blocked = presetBlockReason(node, state, id)
   if (blocked) return say(i18n.t(blocked === 'needImage' ? 'generationCommon.textProcess.needImage' : 'generationCommon.textProcess.needText'))
   state.updateNode(nodeId, { meta: { ...(node.meta || {}), textGenPreset: id } })
-  void writeFromPress(nodeId, pressedIn).catch((error: unknown) => say(error instanceof Error ? error.message : String(error)))
+  void writeFromPress(nodeId).catch((error: unknown) => say(error instanceof Error ? error.message : String(error)))
 }
