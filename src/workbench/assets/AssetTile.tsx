@@ -61,6 +61,7 @@ function useHoverPreview(zoomSrc: string | undefined): {
 function HoverLayer({ zoomed, rect, zoomSrc, name, source, tip }: {
   zoomed: boolean | null; rect: DOMRect | null; zoomSrc: string | undefined; name: string; source?: string | undefined; tip?: string | undefined
 }): JSX.Element | null {
+  const { t } = useTranslation()
   if (zoomed === null || !rect) return null
   if (!zoomed) {
     // 小提示在缩略图上方，深底白字（和 Tooltip 同一档），不拦鼠标。
@@ -88,7 +89,7 @@ function HoverLayer({ zoomed, rect, zoomSrc, name, source, tip }: {
         maxWidth: HOVER_ZOOM_MAX + 12,
       }}
     >
-      <img src={zoomSrc} alt="" className="block rounded-nomi-sm object-contain" style={{ maxWidth: HOVER_ZOOM_MAX, maxHeight: HOVER_ZOOM_MAX }} />
+      <NomiImage eager src={zoomSrc} fallbackLabel={t('assetLibrary.expiredReference')} className="block rounded-nomi-sm object-contain" style={{ maxWidth: HOVER_ZOOM_MAX, maxHeight: HOVER_ZOOM_MAX }} />
       <span className="flex flex-col gap-0.5 px-0.5 text-caption leading-tight">
         <span className="truncate font-medium text-nomi-ink">{name}</span>
         {source ? <span className="truncate text-micro text-nomi-ink-60">{source}</span> : null}
@@ -155,8 +156,11 @@ function RemoveButton({ label, onRemove }: { label: string; onRemove: () => void
   )
 }
 
-// 形态自明的内层渲染,被 56px 参考块和 48px picker 项共用(单一真相源,避免两份渲染逻辑)。
-export function AssetThumb({ asset, playSize = 22, tiny = false }: { asset: AssetRef; playSize?: number; /** 十几像素的小格子：失效占位只画图标 */ tiny?: boolean }): JSX.Element {
+/** 图铺满的那一格。声明成容器，失效占位才知道自己有多宽（16 / 28 / 40 / 48px 放不下字，只画图标）——不用每个用它的地方各说一遍「我很小」。 */
+const THUMB_CELL = 'block size-full [container-type:inline-size]'
+
+// 形态自明的内层渲染,被 40px 参考块、48px picker 项、28px @ 候选和 16px 提示词小块共用(单一真相源,避免两份渲染逻辑)。
+export function AssetThumb({ asset, playSize = 22 }: { asset: AssetRef; playSize?: number }): JSX.Element {
   const { t } = useTranslation()
   if (asset.kind === 'audio') {
     return (
@@ -170,7 +174,7 @@ export function AssetThumb({ asset, playSize = 22, tiny = false }: { asset: Asse
   if (asset.kind === 'video') {
     return (
       <>
-        <AssetVideoCover asset={asset} />
+        <span className={THUMB_CELL}><AssetVideoCover asset={asset} /></span>
         <span className={cn('absolute inset-0 bg-[oklch(0.2_0.01_80/0.28)]')} aria-hidden />
         <span className={cn('absolute inset-0 flex items-center justify-center z-[1]')} aria-hidden>
           {/* 不加 drop-shadow：底下已有暗色遮罩托住对比度；CSS 滤镜在 Windows（ANGLE/D3D11）上每次启动首次绘制都要现编译着色器，
@@ -184,17 +188,18 @@ export function AssetThumb({ asset, playSize = 22, tiny = false }: { asset: Asse
     return <Icon3dCubeSphere size={playSize + 4} stroke={1.5} className="text-nomi-ink-40" aria-hidden="true" />
   }
   return (
-    <NomiImage
-      className={cn('w-full h-full object-cover')}
-      thumbnailSrc={asset.thumbUrl}
-      src={asset.renderUrl}
-      alt={asset.name}
-      // 参考语境的失效占位说「怎么办」：泛化的「加载失败」会被当成无害缩略图问题忽略，
-      // 而这张图随后就是发不出去（预览与发送同一份 URL 口径）。
-      fallbackLabel={t('assetLibrary.expiredReference')}
-      fallbackIconSize={tiny ? playSize + 2 : undefined}
-      fallbackTitle={t('assetLibrary.expiredReferenceDetail', { url: asset.renderUrl })}
-    />
+    <span className={THUMB_CELL}>
+      <NomiImage
+        className={cn('w-full h-full object-cover')}
+        thumbnailSrc={asset.thumbUrl}
+        src={asset.renderUrl}
+        alt={asset.name}
+        // 参考语境的失效占位说「怎么办」：泛化的「加载失败」会被当成无害缩略图问题忽略，
+        // 而这张图随后就是发不出去（预览与发送同一份 URL 口径）。
+        fallbackLabel={t('assetLibrary.expiredReference')}
+        fallbackTitle={t('assetLibrary.expiredReferenceDetail', { url: asset.renderUrl })}
+      />
+    </span>
   )
 }
 

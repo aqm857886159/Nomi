@@ -59,7 +59,7 @@ export default function AssetInlineReference({ url, index: suppliedIndex, kind: 
     >
       {/* contain-layout：小图格对外不交基线（CSS Containment 规定按格底合成），里面放图、失效占位还是音频波形，整枚都和文字同一行。 */}
       <span className={cn('relative w-4 h-4 overflow-hidden rounded-nomi-sm bg-nomi-ink-05 shrink-0 flex items-center justify-center contain-layout')} aria-hidden data-storyboard-mention-thumb="true">
-        <AssetThumb asset={asset} playSize={8} tiny />
+        <AssetThumb asset={asset} playSize={8} />
       </span>
       <span className={cn('text-caption font-medium leading-none text-nomi-ink whitespace-nowrap')}>{label}</span>
       {hoverPreview ? (
