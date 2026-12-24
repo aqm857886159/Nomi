@@ -1,43 +1,16 @@
 import React from 'react'
 import { useEditor, useEditorState, type Editor, type JSONContent, type UseEditorOptions } from '@tiptap/react'
-import { createNodeFromContent, markInputRule, markPasteRule, type AnyExtension, type EditorOptions } from '@tiptap/core'
+import { createNodeFromContent, type EditorOptions } from '@tiptap/core'
 import { closeHistory } from '@tiptap/pm/history'
 import { Fragment, Slice } from '@tiptap/pm/model'
 import { Selection, TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state'
-import StarterKit from '@tiptap/starter-kit'
 import Placeholder from '@tiptap/extension-placeholder'
-import { Highlight } from '@tiptap/extension-highlight'
-import { TaskItem, TaskList } from '@tiptap/extension-list'
-import { TableKit } from '@tiptap/extension-table'
 import { markdownToTiptapContent } from '../../../electron/shared/document/markdownToTiptap'
 import { sanitizePastedHtml } from './sanitizePastedHtml'
 import { PersistentSelectionExtension } from './persistentSelection'
 import { createControlledEditorSync, type ControlledEditorSync } from './controlledEditorSync'
-import { AiRewriteExtension, replaceWithBlocks } from '../creation/aiRewrite/rewriteSession'
-
-// ==高亮== 输入/粘贴规则：Tiptap 默认规则要求 `==` 前是行首或空白，中文「这是==重点==」
-// 无空格场景会失效；这里放宽为任意位置触发，对齐 ColaMD 的 `/==([^=]+)==/`。
-const HighlightWithZh = Highlight.extend({
-  addInputRules() {
-    return [markInputRule({ find: /==([^=]+)==$/, type: this.type })]
-  },
-  addPasteRules() {
-    return [markPasteRule({ find: /==([^=]+)==/g, type: this.type })]
-  },
-})
-
-/**
- * 正文认得哪些内容，只有这一份：文稿和画布文字节点都用它，没有「挂不挂」可选。
- * 少一种，TipTap 遇到它就把整篇换成空文档——画布节点曾经少挂三种，续写出表格后整篇变空（v0.25.1）。
- */
-export const RICH_TEXT_CONTENT_EXTENSIONS: AnyExtension[] = [
-  StarterKit,
-  HighlightWithZh,
-  TaskList,
-  // TipTap 画待办项时不带 data-type，勾选框会掉到字的上一行；这里补上，workbench.css 那几条才生效。
-  TaskItem.configure({ HTMLAttributes: { 'data-type': 'taskItem' } }),
-  TableKit,
-]
+import { AiRewriteExtension } from '../creation/aiRewrite/rewriteSession'
+import { RICH_TEXT_CONTENT_EXTENSIONS, replaceWithBlocks } from './richTextContent'
 
 /**
  * The React adapter must keep one mounted TipTap instance as the owner of the
