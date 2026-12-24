@@ -63,8 +63,8 @@
     },
     {
       "path": "electron/agentLane/laneHostDrive.mts",
-      "symbol": "composeSystemHead",
-      "responsibility": "Single builder for the live fullSystemPrompt + tool declarations shared by request construction and compaction fallback token estimation."
+      "symbol": "createLaneHostDrive",
+      "responsibility": "Single builder (internal composeSystemHead) for the live fullSystemPrompt + tool declarations shared by request construction and compaction fallback token estimation."
     }
   ],
   "same_class_entry_points": [

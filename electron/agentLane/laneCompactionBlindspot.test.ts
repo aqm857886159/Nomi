@@ -46,7 +46,7 @@ describe('Compaction nomi.input + system-prompt blindspot, cut-point, stale inde
     const docSpec = LANE_MODEL_TOOL_CATALOG.find((s) => s.name === 'read_script')!;
     const options: OpenLaneOptions = {
       projectDir,
-      tools: [docSpec],
+      tools: [{ ...docSpec, execute: async () => ({ ok: true as const, text: '' }) }],
       systemPrompt: 'sys',
       fetch: globalThis.fetch,
       model: { kind: 'openai-compatible', providerId: 'fixture', modelId: 'm1', baseURL: 'https://fixture.invalid', authType: 'none' },
@@ -198,7 +198,7 @@ describe('Compaction nomi.input + system-prompt blindspot, cut-point, stale inde
           label: 'Seedream 5.5',
           displayName: 'Seedream 5.5',
           defaultModeId: 't2i',
-          modes: [{ modeId: 't2i', params: [], slots: [] }],
+          modes: [{ modeId: 't2i', vendorTerm: 't2i', intent: 'text_to_image', hint: 't2i', params: [], slots: [] }],
         }],
       }));
       await session.appendMessage(fauxAssistantMessage('Reply 2 '.repeat(50)));
