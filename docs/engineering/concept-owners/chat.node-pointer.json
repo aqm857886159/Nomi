@@ -26,6 +26,14 @@
     {
       "path": "src/workbench/ai/pointer/revealNodeFromChat.ts",
       "symbol": "returnToChat"
+    },
+    {
+      "path": "src/workbench/ai/pointer/generationReceiptFacts.ts",
+      "symbol": "flowWithReceipts"
+    },
+    {
+      "path": "src/workbench/ai/pointer/generationReceiptFacts.ts",
+      "symbol": "receiptLine"
     }
   ],
   "forbidden_derivations": [],

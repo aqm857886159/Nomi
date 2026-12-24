@@ -21,6 +21,7 @@ const kinds = new Set<string>(timelineOperationSchema.options.flatMap<string>(br
 const values = new Set<string>([
   ...draftShotSchema.shape.taskKind.unwrap().options, ...plannedEdgeSchema.shape.mode.unwrap().options,
   'negative_prompt', 'no_generic_contract', 'ensemble_unseen', 'ghost_flashback', 'silence_breakdown',
+  'start_video', 'draft_enhance', 'draft_cache', 'generate_audio',
 ])
 
 const timelineFields = allKeyNames(faceByTool.get('edit_timeline'))

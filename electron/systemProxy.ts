@@ -9,6 +9,7 @@ import type { Session } from "electron";
 import {
   Dispatcher,
   Agent,
+  Pool,
   ProxyAgent,
 } from "undici";
 import { isPrivateHost } from "./networkHostPolicy";
@@ -214,6 +215,27 @@ export function normalizeExplicitProxyUrl(raw: string | null | undefined): strin
 }
 
 /**
+ * HTTP 代理「收下 CONNECT 却不回话」最多等这么久。
+ * 不设就落到 undici 缺省的 300 秒：Agent 的看门狗也是 300 秒「等第一个字」，连不上的代理会被当成模型在想。
+ * 30 秒：隧道只是代理向目标拨一次号，慢梯子也远够（`socks` 库建连缺省值也是 30 秒；我们的 SOCKS 路另传 10 秒，见 socksDispatcher.ts）。
+ */
+const PROXY_TUNNEL_TIMEOUT_MS = 30_000;
+let proxyTunnelTimeoutMs = PROXY_TUNNEL_TIMEOUT_MS;
+
+export function setProxyTunnelTimeoutForTests(ms: number): void {
+  proxyTunnelTimeoutMs = ms;
+}
+
+/** 唯一造 HTTP 代理 agent 的地方。`clientFactory` 造的池只用来发 CONNECT，业务请求走另一套，不受这道超时影响。 */
+function createHttpProxyAgent(uri: string): ProxyAgent {
+  const headersTimeout = proxyTunnelTimeoutMs;
+  return new ProxyAgent({
+    uri,
+    clientFactory: (origin, options) => new Pool(origin, { ...options, headersTimeout }),
+  });
+}
+
+/**
  * 单连接显式代理的 dispatcher。**与应用级 dispatcher 同一私网语义**：包一层
  * SelectiveProxyDispatcher，私网/回环 origin 每次 dispatch 都走直连、公网才走代理。
  * 否则裸 ProxyAgent 作为 suppliedDispatcher 传给 appFetch 会绕过 appDispatcher 的
@@ -223,7 +245,7 @@ export function createExplicitProxyDispatcher(raw: string): Dispatcher {
   const normalized = normalizeExplicitProxyUrl(raw);
   if (!normalized) throw new Error("Provider proxy URL is empty");
   const resolution = classifyProxyString(normalized, "custom");
-  if (resolution.kind === "http") return new SelectiveProxyDispatcher(new ProxyAgent(resolution.url), new Agent());
+  if (resolution.kind === "http") return new SelectiveProxyDispatcher(createHttpProxyAgent(resolution.url), new Agent());
   if (resolution.kind === "socks") {
     const socks = parseSocksProxyUrl(resolution.url);
     if (socks) return new SelectiveProxyDispatcher(createSocksDispatcher(socks), new Agent());
@@ -350,7 +372,7 @@ function buildRouteDispatcher(resolution: ProxyResolution): Dispatcher {
   const direct = new Agent();
   const socks = resolution.kind === 'socks' ? parseSocksProxyUrl(resolution.url) : null;
   return isActiveProxy(resolution)
-    ? new SelectiveProxyDispatcher(socks ? createSocksDispatcher(socks) : new ProxyAgent(resolution.url), direct)
+    ? new SelectiveProxyDispatcher(socks ? createSocksDispatcher(socks) : createHttpProxyAgent(resolution.url), direct)
     : direct;
 }
 
@@ -548,4 +570,5 @@ export function resetProxyStateForTests(): void {
   activeProxyLabel = null;
   unsupportedProxyDetail = null;
   applicationError = undefined;
+  proxyTunnelTimeoutMs = PROXY_TUNNEL_TIMEOUT_MS;
 }

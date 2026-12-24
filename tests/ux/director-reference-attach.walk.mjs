@@ -133,7 +133,6 @@ const { app, win } = await launchNomiApp({
   name: `director-reference-attach-${langDir}`,
   tempRoot, userDataDir, settingsDir, projectsDir, capabilityDir,
   settleMs: 0,
-  args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'],
   initialLocalStorage: { 'nomi:splash:v1': 'seen', 'nomi:journey-tour:v1': 'seen', 'nomi:canvas-gesture-hint:v1': 'seen', __nomiE2E: '1', 'nomi:locale:v1': lang },
   env: { NOMI_RENDERER_URL: `file://${path.join(repoRoot, 'dist/index.html')}`, NOMI_DISABLE_AUTO_UPDATE: '1', NOMI_TEST_NETWORK_GUARD: '1' },
 })

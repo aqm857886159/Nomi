@@ -56,8 +56,7 @@ describe('lane panel mechanics migrated from the retired V4 projection', () => {
 
   it.each(['nomi_document_read', 'unknown_tool'])('never advertises undo for unsupported %s even with a receipt id', (toolName) => {
     const model = laneViewModel(projection([
-      part({ kind: 'tool-call', toolCallId: 'one', toolName, args: {}, running: false }),
-      part({ kind: 'tool-result', toolCallId: 'one', toolName, text: 'Done', isError: false }),
+      part({ kind: 'tool', toolCall: { toolCallId: 'one', title: toolName, name: toolName, kind: 'other', status: 'completed', rawInput: {}, content: [{ type: 'content', content: { type: 'text', text: 'Done' } }] } }),
     ]), labels, 'one')
     expect(model.items[0]).toMatchObject({ kind: 'tool', receipt: { status: 'output-available' } })
     expect(JSON.stringify(model.items)).not.toContain('undoable')

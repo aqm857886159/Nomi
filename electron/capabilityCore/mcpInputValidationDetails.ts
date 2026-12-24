@@ -1,3 +1,4 @@
+import { desktopT } from '../desktopStrings'
 import { fromJsonSchema, specTypeSchemas } from '@modelcontextprotocol/server'
 import { issuesFromJsonSchema, issuesFromToolError, publicToolInputIssues, type ToolInputIssue } from '../shared/agentLane/toolInputIssues'
 import { toolField } from '../shared/agentCapabilities/capabilityErrorProjection'
@@ -9,16 +10,6 @@ export type McpInputValidationDetails = Readonly<{ fields: readonly string[]; is
 type ResultLocale = 'zh-CN' | 'en'
 
 const MAX_RENDERED_CHARS = 600
-const REASONS: Record<string, readonly [string, string]> = {
-  required: ['缺少必填字段', 'required field is missing'],
-  not_allowed: ['取值不合法', 'value is not allowed'],
-  unknown_field: ['未识别字段', 'unknown field'],
-  wrong_type: ['类型不符', 'wrong type'],
-  out_of_range: ['超出范围', 'outside the valid range'],
-  too_few: ['项目过少', 'too few items'],
-  too_many: ['项目过多', 'too many items'],
-  invalid: ['参数无效', 'invalid value'],
-}
 
 /** Wire names are stable. The actual facts are shared with pi. */
 function wireDetails(input: readonly ToolInputIssue[]): McpInputValidationDetails | null {
@@ -40,18 +31,39 @@ function extractSchemaValidationDetails(rawIssues: readonly { message: string }[
 
 export const normalizeInvalidInputDetails = (error: unknown): McpInputValidationDetails | null => wireDetails(issuesFromToolError(error))
 
-const localizedReason = (reason: string, locale: ResultLocale): string => (REASONS[reason] ?? REASONS.invalid)[locale === 'en' ? 1 : 0]
+function localizedReason(reason: string, locale: ResultLocale): string {
+  switch (reason) {
+    case 'required':
+      return desktopT('input.required', {}, locale)
+    case 'not_allowed':
+      return desktopT('input.invalidChoice', {}, locale)
+    case 'unknown_field':
+      return desktopT('input.unknownField', {}, locale)
+    case 'wrong_type':
+      return desktopT('input.wrongType', {}, locale)
+    case 'out_of_range':
+      return desktopT('input.outOfRange', {}, locale)
+    case 'too_few':
+      return desktopT('input.tooFew', {}, locale)
+    case 'too_many':
+      return desktopT('input.tooMany', {}, locale)
+    default:
+      return desktopT('input.invalid', {}, locale)
+  }
+}
 
 /** Render concise, bounded rejected-field lines for MCP error `text` in zh-CN or en. */
 export function formatInvalidInputLines(details: McpInputValidationDetails, locale: ResultLocale): string[] {
-  const en = locale === 'en'
-  const header = en ? 'Rejected fields:' : '被拒字段：'
+  const header = desktopT('input.header', {}, locale)
   const lines: string[] = [header]
   let totalChars = header.length
   for (const issue of details.issues) {
-    const reason = localizedReason(issue.reason, locale) + (issue.nearest ? en ? `; did you mean "${issue.nearest}"?` : `，是否要用「${issue.nearest}」？` : '')
-    const expectedSuffix = issue.expected ? (en ? ` (expected: ${issue.expected})` : issue.reason === 'not_allowed' ? `（可选：${issue.expected}）` : `（应为：${issue.expected}）`) : ''
-    const line = en ? `  - ${issue.field}: ${reason}${expectedSuffix}` : `  - ${issue.field}：${reason}${expectedSuffix}`
+    const reason = localizedReason(issue.reason, locale) + (issue.nearest
+      ? desktopT('input.nearest', { nearest: issue.nearest }, locale) : '')
+    const expectedSuffix = issue.expected
+      ? desktopT(issue.reason === 'not_allowed' ? 'input.expectedChoice' : 'input.expected', { expected: issue.expected }, locale)
+      : ''
+    const line = desktopT('input.line', { field: issue.field, reason, expectedSuffix }, locale)
     if (totalChars + line.length + 1 > MAX_RENDERED_CHARS) {
       const remaining = MAX_RENDERED_CHARS - totalChars - 2
       if (remaining > 12) lines.push(`${line.slice(0, remaining)}…`)

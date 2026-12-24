@@ -23,7 +23,9 @@ import {
   resolveMcpClientHostRoot,
   MCP_CLIENT_ISOLATION_ROOT_ENV,
   resolveMcpClientPath,
+  type McpClientPath,
   type McpClientPathContext,
+  type McpClientPlatform,
 } from './mcpClientRegistry'
 
 const repoRoot = process.cwd()
@@ -47,11 +49,18 @@ describe('MCP client registry is the only owner of the builtin client list', () 
       expect(key, key).toMatch(/^[a-z0-9][a-z0-9-]{0,63}$/)
       expect(spec.label.trim(), key).not.toBe('')
       expect(spec.spec, key).toMatch(/^https:\/\//)
-      const platforms = Object.keys(spec.configPath) as Array<keyof typeof spec.configPath>
+      const configByPlatform: Partial<Record<McpClientPlatform, McpClientPath>> = spec.configPath
+      const markersByPlatform: Partial<Record<McpClientPlatform, readonly McpClientPath[]>> = spec.installMarkers
+      const platforms = Object.keys(configByPlatform) as McpClientPlatform[]
+      if (key === 'nomi-acp') {
+        expect(platforms, key).toEqual([])
+        expect(Object.keys(markersByPlatform), key).toEqual([])
+        continue
+      }
       expect(platforms.length, key).toBeGreaterThan(0)
       for (const platform of platforms) {
-        expect(spec.configPath[platform]?.segments.length, `${key}/${platform} config path`).toBeGreaterThan(0)
-        expect(spec.installMarkers[platform]?.length, `${key}/${platform} install markers`).toBeGreaterThan(0)
+        expect(configByPlatform[platform]?.segments.length, `${key}/${platform} config path`).toBeGreaterThan(0)
+        expect(markersByPlatform[platform]?.length, `${key}/${platform} install markers`).toBeGreaterThan(0)
       }
     }
   })
@@ -127,7 +136,7 @@ describe('host config location follows the host’s own variable', () => {
     expect(MCP_CLIENT_HOST_ENV_VARS).toEqual(['CLAUDE_CONFIG_DIR', 'CODEX_HOME'])
     // Claude Desktop / Cursor / WorkBuddy 的官方文档只给固定位置（规范链接在注册表头注释）——加变量要先有出处。
     const fixedOnly = BUILTIN_MCP_CLIENTS.filter((client) => mcpClientLocations().every((entry) => entry.client !== client || !entry.location.hostEnv))
-    expect(fixedOnly).toEqual(['claude-desktop', 'cursor', 'workbuddy'])
+    expect(fixedOnly).toEqual(['claude-desktop', 'cursor', 'workbuddy', 'nomi-acp'])
   })
 
   it('isolation root moves both root kinds (home / appData) on every platform; host variables still win; empty counts as unset', () => {

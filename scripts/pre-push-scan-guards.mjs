@@ -376,3 +376,11 @@ export function gateImplementation(scriptTexts, root, exists) {
   }
   return implementationFiles([...refs], root)
 }
+
+/** 批量跑红了：失败输出只回放最后几行，会只剩最后一个红的；这里把所有红的守卫测试文件点名，并给出只重跑它们的命令（放在输出末尾，回放时一定看得到）。 */
+export function failedGuardSummary(output, ran) {
+  const lines = String(output).split('\n').filter((line) => line.includes('FAIL'))
+  const failed = ran.filter((file) => lines.some((line) => line.includes(file)))
+  if (failed.length === 0) return '[pre-push] 批量守卫红了，但输出里没认出是哪几个（看上面的 FAIL 行）'
+  return [`[pre-push] 红的守卫测试 ${failed.length} 个：`, ...failed.map((file) => `  ${file}`), `只重跑它们：node node_modules/vitest/vitest.mjs run ${failed.join(' ')}`].join('\n')
+}

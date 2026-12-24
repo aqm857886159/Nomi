@@ -6,11 +6,11 @@
 // structuredContent.nomiOutcome 给模型稳定字段（runId/params/nextActions/error），不再让它从文本里抠 ID。
 // 纯逻辑、不碰 electron —— 与 mcpProtocol 同边界，可裸 node 单测。
 
+import { desktopT } from "../desktopStrings";
 import { safeNomiDeepLink, buildArtifactBodyOutcome } from "./mcpToolResultsArtifact";
 import { operationOutcome } from "./mcpOperationResult";
 import { buildModelDetailOutcome, buildListModelsOutcome } from "./mcpToolResultsModelList";
 import {
-  L,
   rec,
   str,
   type ResultFormatContext,
@@ -58,7 +58,7 @@ export function buildToolOutcome(
     runId,
     projectId,
     openInNomi,
-    openLine: openInNomi ? `\n${L(ctx, "在 Nomi 打开", "Open in Nomi")} ${openInNomi}` : "",
+    openLine: openInNomi ? `\n${desktopT("mcp.open", {}, ctx.locale)} ${openInNomi}` : "",
   };
 
   const readTarget = toolName === "nomi_read" ? str(args.target) : "";
@@ -74,10 +74,10 @@ export function buildToolOutcome(
     const count = Array.isArray(value.affectedNodeIds) ? value.affectedNodeIds.length : undefined;
     const userSees =
       value.cancelled === true
-        ? L(ctx, "已取消，画布未变。", "Cancelled. The canvas is unchanged.")
+        ? desktopT("mcp.cancelled", {}, ctx.locale)
         : count === undefined
-          ? L(ctx, "画布修改已应用。", "Canvas edit applied.")
-          : L(ctx, "画布修改已应用，涉及 " + count + " 个节点。", "Canvas edit applied to " + count + " node(s).");
+          ? desktopT("mcp.applied", {}, ctx.locale)
+          : desktopT("mcp.appliedCount", { count }, ctx.locale);
     const outcome = { ...value, userSees };
     return { text: JSON.stringify(outcome), outcome };
   }

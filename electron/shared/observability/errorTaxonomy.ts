@@ -10,6 +10,7 @@ import {
   type GenerationErrorActions,
   type NomiWireCode,
   type ProviderQuotePlacement,
+  type UnchangedResend,
 } from './errorTaxonomyDomains'
 
 export {
@@ -53,7 +54,7 @@ export type NomiErrorCode = NomiWireCode
 
 export type NomiProblemClass = 'ours' | 'vendor' | 'account' | 'network' | 'content' | 'user' | 'unknown'
 
-export type GenerationErrorAction = 'retry' | 'switch-model' | 'switch-same-capability' | 'open-model-access' | 'fix-model-kind' | 'reconcile' | 'view-task' | 'open-recoverable' | 'release-regenerate'
+export type GenerationErrorAction = 'retry' | 'switch-model' | 'switch-same-capability' | 'open-model-access' | 'fix-model-kind' | 'reconcile' | 'view-task' | 'open-recoverable' | 'release-regenerate' | 'open-script' | 'edit-references'
 
 export type GenerationReason = keyof typeof GENERATION
 type GenerationIdentity<K extends GenerationReason = GenerationReason> = {
@@ -88,6 +89,9 @@ type GenerationPresentation = {
   kind: GenerationReason
   primary: GenerationErrorAction
   secondary: GenerationErrorAction | null
+  actionContext?: string
+  /** 见 errorTaxonomyDomains.UnchangedResend。 */
+  unchangedResend: UnchangedResend
   vendorSide: boolean
   /** The local capability core cannot accept a retrieval query yet. */
   capabilityCoreUnavailable?: true
@@ -164,6 +168,12 @@ function localRefusal(reason: FailureText, hint: FailureText, raw: string, actio
   return { kind: 'local-refusal', reason, hint, vendorSide: false, raw, ...actions }
 }
 
+/** 画布「交」之前的准入拒绝（只在还没发过的那一笔上抛）：原话是内部英文，界面说「没发出去」，原话进技术详情。 */
+const NOT_SENT_ADMISSION_CODES: ReadonlySet<string> = new Set([
+  'canvas_contract_missing', 'canvas_consent_invalid', 'canvas_consent_node_mismatch', 'canvas_handover_mismatch',
+  'canvas_handover_missing', 'generation_policy_not_direct', 'shot_not_landed',
+])
+
 function choosePresentation(facts: GenerationFailureEvidence): Draft {
   const { raw, transport, outboundCode, providerMessage } = facts
   const local = (kind: GenerationReason, params?: Record<string, FailureCopyParam>) => reportFor(kind, facts.displayRaw, undefined, params)
@@ -174,20 +184,19 @@ function choosePresentation(facts: GenerationFailureEvidence): Draft {
       capabilityCoreUnavailable: true,
     }
   }
-  const missingImageReference = facts.missingImageReference
-  if (missingImageReference) {
-    return {
-      kind: 'input',
-      reason: { key: missingImageReference === 'image_edit' ? 'generationCommon.composer.imageConnectionRequired' : 'generationCommon.composer.videoFirstFrameRequired' },
-      hint: { text: '' },
-      // 本机在发请求前的护栏：请求没出门，说不上是哪家供应商拒了什么。连好图再点「重试」就能走，所以主动作仍是重试。
-      vendorSide: false,
-      raw,
-      primary: 'retry',
-      secondary: 'switch-model',
-    }
-  }
   switch (outboundCode) {
+    // 守卫自己带着的那一个值（服务商名 / 上限 / 发不出的素材 / 脚本原话首行）只进插值，不从句子里抠。
+    case 'api-key-missing':
+    case 'model-not-published':
+    case 'reference-limit-exceeded':
+    case 'reference-unsendable':
+    case 'custom-script-failed':
+    case 'model-disabled':
+    case 'request-header-invalid':
+    case 'connector-invalid':
+      return local(outboundCode, facts.refusalParams)
+    case 'asset-invalid':
+      return local('asset-invalid')
     case 'model-config':
     case 'reference-not-in-use':
     case 'aspect-ratio-unsupported':
@@ -197,6 +206,22 @@ function choosePresentation(facts: GenerationFailureEvidence): Draft {
     case 'submission-unknown':
     case 'output-retrieval-failed':
       return local(outboundCode)
+  }
+  // 缺参考图按码认（词条和按钮沿用「参数」那一类）；按字面认只给升级前存下的老卡：没有我们的码、也没有服务商原话。
+  const missingImageReference = outboundCode === 'reference-missing' ? facts.refusalParams.mode
+    : outboundCode || providerMessage ? null : facts.missingImageReference
+  if (missingImageReference) {
+    return {
+      kind: 'input',
+      reason: { key: missingImageReference === 'image_to_video' ? 'generationCommon.composer.videoFirstFrameRequired' : 'generationCommon.composer.imageConnectionRequired' },
+      hint: { text: '' },
+      // 本机在发请求前的护栏：请求没出门，说不上是哪家供应商拒了什么。连好图再点「重试」就能走，所以主动作仍是重试。
+      vendorSide: false,
+      raw,
+      primary: 'retry',
+      secondary: 'switch-model',
+      unchangedResend: 'same-request',
+    }
   }
   if (facts.retrievalStage) {
     return reported('retrieval-incomplete')
@@ -223,7 +248,8 @@ function choosePresentation(facts: GenerationFailureEvidence): Draft {
       },
     }
   }
-  if (transport.code === 'submission_not_sent' && outboundCode !== 'asset-invalid' && outboundCode !== 'asset-upload-failed' && outboundCode !== 'asset-too-large') {
+  // 守卫给出的码在上面已经说完；素材两类下面还要按上下文超限再分一次，所以放它们过去。
+  if ((transport.code === 'submission_not_sent' && !outboundCode?.startsWith('asset-')) || NOT_SENT_ADMISSION_CODES.has(transport.code ?? '')) {
     return local(transport.reason === 'connect_failed' ? 'network' : 'submission-not-sent')
   }
   if (facts.noTextBrain) return local('model-config')
@@ -242,7 +268,6 @@ function choosePresentation(facts: GenerationFailureEvidence): Draft {
   if (facts.balance) {
     return reported('balance')
   }
-  if (outboundCode === 'asset-invalid') return local('asset-invalid')
   if (outboundCode !== 'asset-too-large' && facts.contextLengthExceeded) {
     return {
       ...reportFor('input', facts.fullDisplayRaw, providerMessage),
@@ -267,7 +292,7 @@ function choosePresentation(facts: GenerationFailureEvidence): Draft {
       { key: 'generationCommon.observability.error.nodeInFlight.reason' },
       { text: '' },
       raw,
-      { primary: 'release-regenerate', secondary: 'reconcile' },
+      { primary: 'release-regenerate', secondary: 'reconcile', unchangedResend: 'not-offered' },
     )
   }
   if (transport.code === 'canvas_consent_predates_upgrade') {
@@ -275,7 +300,7 @@ function choosePresentation(facts: GenerationFailureEvidence): Draft {
       { key: 'generationCommon.observability.error.consentPredatesUpgrade.reason' },
       { key: 'generationCommon.observability.error.consentPredatesUpgrade.hint' },
       raw,
-      { primary: 'retry', secondary: null },
+      { primary: 'retry', secondary: null, unchangedResend: 'same-request' },
     )
   }
   if (transport.code === 'director_preview_blocked') {
@@ -296,12 +321,13 @@ function choosePresentation(facts: GenerationFailureEvidence): Draft {
       {
         primary: claimReason === 'needs_reconcile' ? 'release-regenerate' : claim.action,
         secondary: claimReason === 'needs_reconcile' ? 'reconcile' : null,
+        unchangedResend: 'not-offered',
       },
     )
   }
   if (['generation_input_changed', 'storyboard_content_conflict'].includes(transport.code ?? '')
     || facts.storyboardChanged) {
-    return { ...local('local-refusal'), reason: { key: 'generationCommon.observability.error.storyboardContentChanged' }, primary: 'retry', secondary: null }
+    return { ...local('local-refusal'), reason: { key: 'generationCommon.observability.error.storyboardContentChanged' }, primary: 'retry', secondary: null, unchangedResend: 'same-request' }
   }
   const category = transport.category
   if (category && Object.prototype.hasOwnProperty.call(TRANSPORT_REASON, category)) {
@@ -377,7 +403,8 @@ export function decideProblem(facts: GenerationFailureEvidence): NomiProblemDeta
     draft = reportFor('network', draft.raw, draft.providerMessage)
   }
   // Preserve the decoded machine identity even when several codes share one UI card.
-  const identity = facts.outboundCode ? projectDomainProblem('nomi', facts.outboundCode)
+  // 缺参考图例外：它借「参数」那张卡，身份跟着卡走（Agent 出错条按 generation.* 给按钮）。
+  const identity = facts.outboundCode && facts.outboundCode !== 'reference-missing' ? projectDomainProblem('nomi', facts.outboundCode)
     : facts.publicCode ? projectDomainProblem('mcp', facts.publicCode)
     : generationIdentity(draft.kind)
   return {
