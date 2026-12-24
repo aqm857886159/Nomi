@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { join, resolve } from 'node:path';
 import { z } from 'zod';
 import type { LaneEntry } from '../shared/agentLane/laneSnapshotTypes.js';
-import { assertProjectAgentBinding, projectAgentPartitionKey } from '../shared/projectBinding.js';
+import { assertProjectAgentBinding } from '../shared/projectBinding.js';
 import { legacyMigrationCountsSchema, type LegacyMigrationOptions, type LegacyMigrationCounts } from '../shared/agentLane/laneLegacyMigrationContract.js';
 import type { DesktopLocale } from '../desktopLocale.js';
 import { stableProjectAgentJson } from '../shared/legacyAgentJson.js';
@@ -13,36 +13,28 @@ import { parseLegacySource, type LegacySourceKind } from './laneLegacySources.js
 import { planLegacyImport, type LegacyAppendOperation, type LegacyConversationPlan } from './laneLegacyImportPlan.mjs';
 import { listLaneSessions } from './laneSession.mjs';
 import { readLaneWorkspaceSelection, writeLaneWorkspaceSelection } from './laneWorkspaceSelection.js';
-import { readLegacyPriorArchive } from './laneLegacyPriorArchive.mjs';
 import { openLegacyImportLane } from './laneLegacyImportLane.mjs';
 
 const manifestSchema = z.object({ version: z.literal(1), parserVersion: z.literal(1),
   transactionId: z.string().uuid(), phase: z.enum(['prepared', 'verified', 'completed']),
   locale: z.custom<DesktopLocale>(value => value === 'en' || value === 'zh-CN'), binding: z.unknown(),
-  sources: z.array(z.object({ id: z.string(), hash: z.string().regex(/^[a-f0-9]{64}$/).nullable(),
-    archiveStamp: z.string().regex(/^[0-9A-Za-z_]+$/).optional() }).strict()),
+  sources: z.array(z.object({ id: z.string(), hash: z.string().regex(/^[a-f0-9]{64}$/).nullable() }).passthrough()),
   targets: z.array(z.object({ sourceId: z.string(), key: z.string(), laneName: z.string().regex(/^legacy-[a-f0-9]{32}$/),
-    sessionId: z.string().uuid(), parts: z.number().int().nonnegative(), sourceItems: z.number().int().nonnegative() }).strict()),
+    sessionId: z.string().uuid(), parts: z.number().int().nonnegative(), sourceItems: z.number().int().nonnegative() }).passthrough()),
   counts: legacyMigrationCountsSchema,
-}).strict();
+}).passthrough();
 type Manifest = z.infer<typeof manifestSchema>;
 
 const hash = (bytes: Buffer | string) => createHash('sha256').update(bytes).digest('hex');
 function fail(): never { throw new Error('legacy-migration-evidence-mismatch'); }
 function same(left: unknown, right: unknown): boolean { return stableProjectAgentJson(left) === stableProjectAgentJson(right); }
 
-interface SourcePath { id: string; kind?: LegacySourceKind; file: string; archive: string; archiveStamp?: string }
+interface SourcePath { id: LegacySourceKind; kind: LegacySourceKind; file: string; archive: string }
 function sourcePaths(options: LegacyMigrationOptions): SourcePath[] {
   const nomi = join(resolve(options.projectDir), '.nomi');
-  const partition = projectAgentPartitionKey(options.binding);
-  const host = join(resolve(options.userDataDir), 'project-agent-host', partition);
   return [
-    { id: 'pi-snapshot', kind: 'pi-snapshot', file: join(nomi, 'agent-thread-context-v1.json'), archive: 'pi-snapshot.json' },
     { id: 'agent-chat-v2', kind: 'agent-chat-v2', file: join(nomi, 'agent-session.json'), archive: 'agent-chat-v2.json' },
-    { id: 'host-snapshot', kind: 'host-snapshot', file: join(host, 'snapshot-v1.json'), archive: 'host-snapshot.json' },
-    { id: 'host-backup', file: join(host, 'snapshot-v1.backup.json'), archive: 'host-backup.json' },
-    { id: 'host-ledger', file: join(host, 'commands-v1.jsonl'), archive: 'host-ledger.jsonl' },
-  ] satisfies Array<{ id: string; kind?: LegacySourceKind; file: string; archive: string }>;
+  ];
 }
 function targetShape(plan: LegacyConversationPlan, sourceHash: string) {
   return { sourceId: plan.sourceKind, key: plan.key,
@@ -85,48 +77,52 @@ const NO_LEGACY_COUNTS: LegacyMigrationCounts = Object.freeze({
   projects: 0, sourceFiles: 0, conversations: 0, sourceItems: 0, parts: 0, archivedOnlyConversations: 0 });
 
 function settledWithoutLock(access: ReturnType<typeof createLegacyFileAccess>, file: string, specs: SourcePath[],
-  nomi: string, options: LegacyMigrationOptions): LegacyMigrationCounts | undefined {
+  options: LegacyMigrationOptions): LegacyMigrationCounts | undefined {
   try {
     const manifestBytes = access.read(file)?.bytes;
     if (manifestBytes) {
       const manifest = manifestSchema.parse(JSON.parse(manifestBytes.toString()));
-      const sameSources = manifest.sources.length === specs.length && manifest.sources.every((source, index) => source.id === specs[index]!.id);
-      return manifest.phase === 'completed' && same(manifest.binding, options.binding) && sameSources ? manifest.counts : undefined;
+      return manifest.phase === 'completed' && same(manifest.binding, options.binding) ? manifest.counts : undefined;
     }
-    if (specs.some(spec => access.read(spec.file))) return undefined;
-    return readLegacyPriorArchive(access, nomi, options.binding) ? undefined : NO_LEGACY_COUNTS;
+    return specs.some(spec => access.read(spec.file)) ? undefined : NO_LEGACY_COUNTS;
   } catch { return undefined; }
 }
+
+function indexManifestSources(manifestSources: Manifest['sources'], specs: readonly SourcePath[]): Map<string, Manifest['sources'][number]> {
+  const knownIds = new Set<string>(specs.map(spec => spec.id));
+  const byId = new Map<string, Manifest['sources'][number]>();
+  for (const source of manifestSources) {
+    if (byId.has(source.id)) fail();
+    if (!knownIds.has(source.id) && source.hash !== null) fail();
+    byId.set(source.id, source);
+  }
+  if (specs.some(spec => !byId.has(spec.id))) fail();
+  return byId;
+}
+
+const targetFields = ({ sourceId, key, laneName, parts, sourceItems }: Manifest['targets'][number]) =>
+  ({ sourceId, key, laneName, parts, sourceItems });
 
 async function migrate(options: LegacyMigrationOptions): Promise<LegacyMigrationCounts> {
   const access = createLegacyFileAccess([options.projectDir, options.userDataDir]);
   const projectDir = resolve(options.projectDir); const nomi = join(projectDir, '.nomi');
   const file = join(nomi, 'lane-legacy-migration.json'); const specs = sourcePaths(options);
-  const settled = settledWithoutLock(createLegacyFileAccess([options.projectDir, options.userDataDir]), file, specs, nomi, options);
+  const settled = settledWithoutLock(createLegacyFileAccess([options.projectDir, options.userDataDir]), file, specs, options);
   if (settled) return settled;
   return withLegacyMigrationLock(access, projectDir, async () => {
     let manifestBytes = access.read(file)?.bytes;
     let manifest: Manifest | undefined;
     if (manifestBytes) {
       manifest = manifestSchema.parse(JSON.parse(manifestBytes.toString()));
-      if (!same(manifest.binding, options.binding) || manifest.sources.length !== specs.length
-        || manifest.sources.some((source, index) => source.id !== specs[index]!.id)) fail();
+      if (!same(manifest.binding, options.binding)) fail();
       if (manifest.phase === 'completed') return manifest.counts;
     }
-    const sessionSource = specs[1]!;
-    const activeSessionFile = sessionSource.file;
-    const savedStamp = manifest?.sources[1]?.archiveStamp;
-    if ((!manifest && !access.read(activeSessionFile)) || savedStamp !== undefined) {
-      const prior = readLegacyPriorArchive(access, nomi, options.binding);
-      if (savedStamp !== undefined && (prior?.stamp !== savedStamp || access.read(activeSessionFile))) fail();
-      if (prior) { sessionSource.file = prior.file; sessionSource.archiveStamp = prior.stamp; }
-    }
-    if (manifest?.sources.some((source, index) => index !== 1 && source.archiveStamp !== undefined)) fail();
+    const manifestById = manifest ? indexManifestSources(manifest.sources, specs) : undefined;
     const transactionId = manifest?.transactionId ?? randomUUID();
     const directory = join(nomi, 'legacy-archive', transactionId);
-    const loaded = specs.map((spec, index) => {
+    const loaded = specs.map((spec) => {
       const live = access.read(spec.file)?.bytes;
-      const expected = manifest?.sources[index]?.hash;
+      const expected = manifestById?.get(spec.id)?.hash;
       const archived = manifest ? access.read(join(directory, spec.archive))?.bytes : undefined;
       if (manifest) {
         if (live !== undefined && hash(live) !== expected) fail();
@@ -135,10 +131,9 @@ async function migrate(options: LegacyMigrationOptions): Promise<LegacyMigration
       }
       return { spec, bytes: archived ?? live };
     });
-    const parsed = loaded.flatMap(({ spec, bytes }) => spec.kind && bytes !== undefined ? [parseLegacySource(spec.kind, bytes)] : []);
+    const parsed = loaded.flatMap(({ spec, bytes }) => bytes !== undefined ? [parseLegacySource(spec.kind, bytes)] : []);
     const plan = planLegacyImport(parsed, options.binding, options.labels(manifest?.locale ?? options.locale));
-    const sources = loaded.map(({ spec, bytes }) => ({ id: spec.id, hash: bytes === undefined ? null : hash(bytes),
-      ...(spec.archiveStamp ? { archiveStamp: spec.archiveStamp } : {}) }));
+    const sources = loaded.map(({ spec, bytes }) => ({ id: spec.id, hash: bytes === undefined ? null : hash(bytes) }));
     const counts: LegacyMigrationCounts = { projects: sources.some(source => source.hash !== null) ? 1 : 0,
       sourceFiles: sources.filter(source => source.hash !== null).length,
       conversations: plan.conversations.length, sourceItems: parsed.reduce((sum, source) => sum
@@ -148,8 +143,12 @@ async function migrate(options: LegacyMigrationOptions): Promise<LegacyMigration
     const targets = plan.conversations.map(conversation => targetShape(conversation,
       sources.find(source => source.id === conversation.sourceKind)!.hash!));
     if (manifest) {
-      if (!same(manifest.sources, sources) || !same(manifest.counts, counts)
-        || !same(manifest.targets.map(({ sessionId: _sessionId, ...target }) => target), targets)) fail();
+      const knownManifestSources = sources.map(source => {
+        const recorded = manifestById!.get(source.id)!;
+        return { id: recorded.id, hash: recorded.hash };
+      });
+      if (!same(knownManifestSources, sources) || !same(manifest.counts, counts)
+        || !same(manifest.targets.map(targetFields), targets)) fail();
     } else {
       if (!counts.sourceFiles) return counts;
       manifest = { version: 1, parserVersion: 1, transactionId, phase: 'prepared', locale: options.locale,
@@ -197,9 +196,7 @@ async function migrate(options: LegacyMigrationOptions): Promise<LegacyMigration
     }
     access.check();
     for (const { spec, bytes } of loaded) {
-      if (spec.archiveStamp) {
-        if (!access.read(spec.file)?.bytes.equals(bytes!) || access.read(activeSessionFile)) fail();
-      } else if (bytes !== undefined) access.remove(spec.file, join(directory, spec.archive), bytes);
+      if (bytes !== undefined) access.remove(spec.file, join(directory, spec.archive), bytes);
       else if (access.read(spec.file)) fail();
       await options.checkpoint?.('cleanup'); access.check();
     }
