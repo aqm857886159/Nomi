@@ -20,7 +20,6 @@ import {
 import { renderPricingPage } from './pricing-page.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
-const pkgVersion = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8')).version
 const officialReleaseVersions = fs.readdirSync(path.join(repoRoot, 'docs/release-notes'))
   .filter((name) => /^v\d+\.\d+\.\d+\.md$/.test(name))
   .map((name) => name.replace(/\.md$/, ''))
@@ -33,7 +32,7 @@ const officialReleaseVersions = fs.readdirSync(path.join(repoRoot, 'docs/release
     return 0
   })
 const latestVersion = officialReleaseVersions[0]
-const runtimeFacts = Object.freeze({ ...shared, version: pkgVersion })
+const runtimeFacts = shared
 const rateOf = (id) => {
   const row = ALL_PRICING_ROWS.find((item) => item.id === id)
   assert.ok(row, `pricing row ${id} exists in prices.mjs`)

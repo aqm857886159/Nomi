@@ -5,7 +5,7 @@
 //   · PR 正文：scripts/lib/prBody.mjs 的唯一取法（pull_request 事件里必查、取不到 = 红；本地没有 PR 就跳过）；
 //   · 改动文件 / 状态 / package.json 被删行 / 逃逸账本被删条目（条目文件被删）：对 merge-base(HEAD, origin/main) 做 git diff
 //     （scripts/lib/prChanges.mjs，和合并前扫描同一个函数；输出格式钉死，本机的 color.ui / diff.noprefix 等配置改不了）；
-//   · PR 创建时间（决定路由规则是否已生效）：gh pr view；取不到按已生效处理（fail-closed）。
+//   · 标题（判 feat / fix）和创建时间与正文一次取回。草稿可用 NOMI_PR_TITLE 指定拟用标题，取不到创建时间按已生效处理。
 //
 // 用法：
 //   node scripts/check-pr-judgement.mjs --stage=push    Quality Gate 的 Contracts（package.json 的 check:pr-judgement）：推送档
@@ -22,7 +22,6 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { ESCAPE_LEDGER_DIR, escapeIdOfPath, loadEscapeLedger } from './escape-ledger-lib.mjs'
 import { gitPaths } from './lib/gitPaths.mjs'
-import { execGhReadSync } from './lib/transientRetry.mjs'
 import { resolvePullRequestBody } from './lib/prBody.mjs'
 import { evaluatePrBody, ledgerChanges, resolveJudgementStage, reviewedContracts, settledContracts } from './pr-body-criteria.mjs'
 import { knownScenarios, scenarioEntriesFromReader } from './perf-scenarios-lib.mjs'
@@ -42,14 +41,6 @@ function resolveBase() {
     try { git(['rev-parse', '--verify', `${explicit}^{commit}`]); return explicit } catch { /* 往下找 */ }
   }
   try { return git(['merge-base', 'HEAD', 'origin/main']).trim() } catch { return null }
-}
-
-function prCreatedAt() {
-  if (process.env.PR_JUDGEMENT_CREATED_AT) return process.env.PR_JUDGEMENT_CREATED_AT // 测试用：不去问 gh（CI 里 gh 会取到真 PR 的创建时间）
-  const number = String(process.env.NOMI_PR_NUMBER ?? '').trim()
-  try {
-    return JSON.parse(execGhReadSync(['pr', 'view', ...(number ? [number] : []), '--json', 'createdAt'], { cwd: repoRoot })).createdAt || null
-  } catch { return null }
 }
 
 export function checkPriorArtAlongside({ base, head = 'HEAD', files, body, show }) {
@@ -177,7 +168,9 @@ function main() {
   const headAllowlist = touchedAllowlist
     ? (files.find((file) => file.path === GENERATED_ALLOWLIST_FILE)?.status === 'D' ? 'deleted' : parseAllowlist(show('HEAD', GENERATED_ALLOWLIST_FILE)))
     : undefined
-  const result = evaluatePrBody({ body: pr.body, files, baseAllowlist, headAllowlist, addedByFile, removedByFile, contracts: contracts.filter((contract) => !awaitingNumber.includes(contract)), ledger, createdAt: prCreatedAt(), stage, scenarios, table: policyTable })
+  const title = pr.title ?? process.env.NOMI_PR_TITLE
+  const createdAt = pr.createdAt ?? process.env.PR_JUDGEMENT_CREATED_AT ?? null
+  const result = evaluatePrBody({ title, body: pr.body, files, baseAllowlist, headAllowlist, addedByFile, removedByFile, contracts: contracts.filter((contract) => !awaitingNumber.includes(contract)), ledger, createdAt, stage, scenarios, table: policyTable })
   const priorArtErrors = checkPriorArtAlongside({ base, files, body: pr.body, show })
   const categories = result.judgement.inferred.categories.map((category) => category.label)
   console.log(`PR 正文判据（${stage === 'merge' ? '合并档' : '推送档'}，正文取自 ${pr.source}）：路径推出的类别 = ${categories.length ? categories.join('、') : '（无）'}`)

@@ -12,7 +12,8 @@ import { formatCanvasForAgent } from '../../../../electron/shared/agentCapabilit
 import { storyboardLabelSourceFromDesigns } from '../../../../electron/shared/canvas/storyboardShotLabel'
 import { deriveGenerationList, shotLabel } from './generationListModel'
 import { NodeShotLabel } from './CanvasListLinks'
-import { timelineClipDisplayName } from './storyboardLabels'
+import { timelineClipName } from './storyboardLabels'
+import { fullClipName } from '../../timeline/timelineClipFace'
 
 // i18n 实例自己 import react-i18next：mock 工厂里不能再 import 它（循环等待会挂死 worker），改成调用时再取。
 const holder = vi.hoisted(() => ({ t: null as null | ((key: string, options?: Record<string, unknown>) => string) }))
@@ -63,7 +64,7 @@ describe('one storyboard shot, one label everywhere (two storyboards in the proj
   })
 
   it('timeline: the clip of that node is named 「雨夜 · 镜 03」', () => {
-    const name = timelineClipDisplayName({ label: '镜头 3', sourceNodeId: shot.id }, shot, storyboardLabelSourceFromDesigns(designs), (key, options) => (key === 'generationList.shotScoped' ? `${options?.storyboard} · 镜 ${options?.index}` : `镜 ${options?.index}`))
+    const name = fullClipName(timelineClipName({ label: '镜头 3', sourceNodeId: shot.id }, shot, storyboardLabelSourceFromDesigns(designs), (key, options) => (key === 'generationList.shotScoped' ? `${options?.storyboard} · 镜 ${options?.index}` : `镜 ${options?.index}`)))
     expect(name).toBe('雨夜 · 镜 03')
   })
 
@@ -112,16 +113,16 @@ describe('no global shot number on any surface when the node is not on a storybo
   })
 
   it.each(cases)('timeline: %s with a persisted old 「镜头 7」 label → only the node name', (_name, node) => {
-    expect(timelineClipDisplayName({ label: '镜头 7', sourceNodeId: node.id }, node, source, t)).toBe('雨棚草图')
+    expect(fullClipName(timelineClipName({ label: '镜头 7', sourceNodeId: node.id }, node, source, t))).toBe('雨棚草图')
     const untitled = { ...node, title: '' } as GenerationCanvasNode
-    expect(timelineClipDisplayName({ label: '镜头 7', sourceNodeId: node.id }, untitled, source, t)).toBe('')
+    expect(fullClipName(timelineClipName({ label: '镜头 7', sourceNodeId: node.id }, untitled, source, t))).toBe('')
   })
 
   it('timeline: the node is gone → the old 「镜头 7」 / 「Shot 7」 text is not shown, an ordinary name is', () => {
-    expect(timelineClipDisplayName({ label: '镜头 7', sourceNodeId: 'deleted' }, undefined, source, t)).toBe('')
-    expect(timelineClipDisplayName({ label: 'Shot 7', sourceNodeId: 'deleted' }, undefined, source, t)).toBe('')
-    expect(timelineClipDisplayName({ label: '雨棚草图', sourceNodeId: 'deleted' }, undefined, source, t)).toBe('雨棚草图')
-    expect(timelineClipDisplayName({ label: '导入的配乐' }, undefined, source, t)).toBe('导入的配乐')
+    expect(fullClipName(timelineClipName({ label: '镜头 7', sourceNodeId: 'deleted' }, undefined, source, t))).toBe('')
+    expect(fullClipName(timelineClipName({ label: 'Shot 7', sourceNodeId: 'deleted' }, undefined, source, t))).toBe('')
+    expect(fullClipName(timelineClipName({ label: '雨棚草图', sourceNodeId: 'deleted' }, undefined, source, t))).toBe('雨棚草图')
+    expect(fullClipName(timelineClipName({ label: '导入的配乐' }, undefined, source, t))).toBe('导入的配乐')
   })
 })
 

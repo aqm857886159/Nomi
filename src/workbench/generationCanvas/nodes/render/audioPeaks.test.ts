@@ -1,0 +1,46 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { decodeAudioPeaksFromUrl } from './audioPeaks'
+
+/** 先后发生了什么：要了哪个文件、解完一个。 */
+const log: string[] = []
+let decoding = 0
+let most = 0
+
+// 产品里解码器全程只建一个，替身也只有一个。
+class FakeAudioContext {
+  async decodeAudioData() {
+    most = Math.max(most, decoding += 1)
+    await new Promise((resolve) => { setTimeout(resolve, 5) })
+    decoding -= 1
+    log.push('解完')
+    return { length: 64, numberOfChannels: 1, getChannelData: () => Float32Array.from({ length: 64 }, (_, index) => index / 64) }
+  }
+}
+
+beforeEach(() => {
+  log.length = 0
+  most = 0
+  vi.stubGlobal('AudioContext', FakeAudioContext)
+  vi.stubGlobal('fetch', (url: string) => {
+    log.push(url.slice(-5))
+    return url.includes('dead') ? new Promise(() => {}) : Promise.resolve({ ok: true, arrayBuffer: async () => new ArrayBuffer(8) })
+  })
+})
+afterEach(() => { vi.unstubAllGlobals() })
+
+const local = (name: string) => decodeAudioPeaksFromUrl(`nomi-local://asset/p1/${name}.mp3`, 8)
+
+it('第一个链接一直不应答：后面的波形照样出来，网页上的、本机的都是，而且还是一次只解一个', async () => {
+  void decodeAudioPeaksFromUrl('https://cdn.test/dead.mp3', 8)
+  const peaks = await Promise.all([decodeAudioPeaksFromUrl('https://cdn.test/a.mp3', 8), local('b'), local('c')])
+
+  for (const one of peaks) expect(one).toHaveLength(8)
+  expect(most).toBe(1)
+})
+
+it('本机文件一个取完、解完，才去要下一个：几十段一起要会把画面挤到后面', async () => {
+  await Promise.all([local('a'), local('b'), local('c')])
+
+  expect(log).toEqual(['a.mp3', '解完', 'b.mp3', '解完', 'c.mp3', '解完'])
+})

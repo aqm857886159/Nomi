@@ -9,7 +9,7 @@
 // 用法：node scripts/check-site-descriptions.mjs [--root <官网副本目录>]
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { listHtmlFiles, metaContent, readRelative, rootFromArgs, titleOf } from './marketing/html-scan.mjs'
+import { listIndexableHtmlFiles, metaContent, readRelative, rootFromArgs, titleOf } from './marketing/html-scan.mjs'
 import { isEnglishOutputPath } from './marketing/routes.mjs'
 import { DESCRIPTION_LENGTH, descriptionLength } from './marketing/seo-limits.mjs'
 
@@ -46,7 +46,7 @@ export function findDescriptionProblems({ pages }) {
 }
 
 export function main({ root = rootFromArgs(), log = console.log, error = console.error } = {}) {
-  const files = listHtmlFiles(root)
+  const files = listIndexableHtmlFiles(root)
   const pages = new Map(files.map((file) => [file, readRelative(root, file)]))
   const problems = findDescriptionProblems({ pages })
   if (problems.length) {

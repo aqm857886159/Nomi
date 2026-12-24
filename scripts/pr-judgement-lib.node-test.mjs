@@ -574,6 +574,13 @@ test('端到端：临时 git 仓库里跑 CI 脚本——没勾分类 / 缺证�
     '## 验收证据', '- spend-walks：tests/ux/agent-spend-card.walk.mjs', '- spend-paid-sample：run 987654', '- spend-fault-injection：tests/ux/full-walk/playbooks/pb07-failure-kinds.walk.mjs',
     '## 碰到的规则与门岗', '- scripts/check-x.mjs：改了判据',
   ].join('\n')
+  const title = { NOMI_PR_TITLE: 'fix(spend): 修正账本' }
+  const noOwner = run(full, title)
+  assert.equal(noOwner.status, 1, noOwner.stdout + noOwner.stderr)
+  assert.match(noOwner.stdout, /✖ .*归谁/)
+  const withOwner = run(`${full}\n归谁：唯一主人（electron/spendLedger.ts）`, title)
+  assert.equal(withOwner.status, 0, withOwner.stdout + withOwner.stderr)
+  assert.match(withOwner.stdout, /✅ 归谁/)
   const green = run(full)
   assert.equal(green.status, 0, green.stdout + green.stderr)
   assert.match(green.stdout, /通过/)

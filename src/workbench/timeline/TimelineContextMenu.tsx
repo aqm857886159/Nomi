@@ -3,7 +3,7 @@ import { platformModifier } from '../../design/platformShortcut'
 import { useTranslation } from 'react-i18next'
 import { useWorkbenchStore } from '../workbenchStore'
 import { WorkbenchMenu, type WorkbenchMenuNode } from '../../design/menu'
-import { collectApplicableSeams } from './timelineTransition'
+import { resolveOpenSeams } from './timelineVisualFeedback'
 
 /**
  * 时间轴右键菜单。**2026-09-08 刀 1：只换实现，不动形态。**
@@ -36,6 +36,7 @@ export function TimelineContextMenu({
   onRegenerate,
   onChangeTransition,
   onArrange,
+  onAddAssets,
   onFeedback,
 }: {
   target: TimelineContextTarget
@@ -45,8 +46,9 @@ export function TimelineContextMenu({
   onFeedback: (message: string) => void
   onRegenerate?: (clipId: string) => void
   onChangeTransition?: (fromClipId: string, toClipId: string) => void
-  /** 空轨上的「AI 拼片」= 工具条那一颗，不是第二条链路。 */
+  /** 空轨上的「按顺序排好镜头」= 工具条「更多」里那一项，不是第二条链路。 */
   onArrange?: () => void
+  onAddAssets?: () => void
 }): JSX.Element {
   const { t } = useTranslation()
   // 平台字形从 design 层 derive：此前这里写死 `⌘D`，Windows 上照样显示 ⌘。
@@ -61,7 +63,6 @@ export function TimelineContextMenu({
   const setTimelineTransition = useWorkbenchStore((state) => state.setTimelineTransition)
   const setTimelineClipAudio = useWorkbenchStore((state) => state.setTimelineClipAudio)
   const retimeTimelineTextClip = useWorkbenchStore((state) => state.retimeTimelineTextClip)
-  const openPreviewSourceTab = useWorkbenchStore((state) => state.openPreviewSourceTab)
   const addTimelineTextClip = useWorkbenchStore((state) => state.addTimelineTextClip)
   // id 只做 React key 与走查锚点（`data-menu-item`），不进界面。
   const menuItems: Array<{ id: string; label: string; shortcut?: string; danger?: boolean; onClick: () => void }> = []
@@ -124,7 +125,10 @@ export function TimelineContextMenu({
       { id: 'apply-transition-all', label: t('timelineEditor.context.applyTransitionAll'), onClick: () => {
         const source = (timeline.transitions ?? []).find((item) => item.fromClipId === target.fromClipId && item.toClipId === target.toClipId)
         if (!source) return
-        const seams = collectApplicableSeams(timeline, { type: source.type, durationFrames: source.durationFrames })
+        const { type, durationFrames } = source
+        const seams = timeline.tracks.flatMap((track) => resolveOpenSeams(track, { type, durationFrames })).map((seam) => ({
+          ...seam.transition, durationFrames: seam.durationFrames || undefined,
+        }))
         if (seams.length === 0) {
           onFeedback(t('timelineEditor.context.applyTransitionAllNone'))
           return
@@ -135,10 +139,10 @@ export function TimelineContextMenu({
     )
   } else {
     // 空轨两项以前都只是 onClose：菜单弹出来、点哪个都没反应。现在它们各自接到既有链路上
-    // ——AI 拼片就是工具条那一颗，「从素材库添加…」把左栏切到素材页（顺带展开左栏）。
+    // ——「按顺序排好镜头」就是工具条「更多」里那一项，「从素材库添加…」把左栏切到素材页（顺带展开左栏）。
     menuItems.push(
-      { id: 'ai-arrange', label: t('timelineEditor.aiArrange'), onClick: () => onArrange?.() },
-      { id: 'add-from-assets', label: t('timelineEditor.context.addFromAssets'), onClick: () => openPreviewSourceTab('assets') },
+      { id: 'arrange', label: t('timelineEditor.toolbar.arrangeShots'), onClick: () => onArrange?.() },
+      { id: 'add-from-assets', label: t('timelineEditor.context.addFromAssets'), onClick: () => onAddAssets?.() },
     )
   }
   return (

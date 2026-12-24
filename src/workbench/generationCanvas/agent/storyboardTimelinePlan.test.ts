@@ -60,6 +60,16 @@ describe('planStoryboardTimeline', () => {
     expect(skipped).toEqual([])
   })
 
+  it('视频节点自己有一张图、还没有视频：用自己的图占位，不去借上游关键帧', () => {
+    const nodes = [
+      node('kf1', 'image', undefined, { type: 'image', url: 'file://kf1.png' }),
+      node('v1', 'video', 2, { type: 'image', url: 'file://v1.png' }),
+    ]
+    const { units, skipped } = planStoryboardTimeline(nodes, [edge('kf1', 'v1', 'first_frame')])
+    expect(units).toEqual([{ nodeId: 'v1', shotIndex: 2, role: 'placeholder' }])
+    expect(skipped).toEqual([])
+  })
+
   it('dedups: a keyframe feeding a generated video is not placed independently', () => {
     const nodes = [
       node('kf1', 'image', 1, { type: 'image', url: 'file://kf1.png' }),
