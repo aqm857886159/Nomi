@@ -15,8 +15,12 @@
   "p95Budget": 5000,
   "budgetStatus": "proposed",
   "budgetBasis": "Agent 一次读工具最多等 30 秒，量素材自己限 8 秒。短片第一次看要在几秒内回来，创作者看得到它在看，不会以为卡住。",
-  "measurement": {
-    "state": "pending",
-    "reason": "机器空下来再量五轮回填基线"
+  "baseline": {
+    "median": 785,
+    "p95": 843,
+    "runs": 5,
+    "machine": "darwin arm64 Apple M5 x10 / 24GB",
+    "date": "2026-12-24",
+    "commit": "6eb499f3d3"
   }
 }
