@@ -10,6 +10,8 @@ import {
 import { ADMISSION_REJECTION_CODES } from "../observability/errorTaxonomy";
 import { laneFailureFromDecision } from "../agentLane/laneFailureFromDecision";
 import { buildToolErrorOutcome } from "../../capabilityCore/mcpToolErrorResults";
+import { MCP_TOOL_RESOLVER } from "../../capabilityCore/mcpToolCatalog";
+import { validateToolArguments } from "../../capabilityCore/mcpInputValidationDetails";
 import { ContractCompilationError } from "../../capabilityCore/executionContract";
 
 describe("准入拒绝指引表（唯一 owner）", () => {
@@ -60,13 +62,25 @@ describe("准入拒绝指引表（唯一 owner）", () => {
     expect(buildToolErrorOutcome("nomi_operation_plan", error, "en").outcome.recoveryActions).toContain(ADMISSION_NOTHING_SENT.en);
   });
 
-  it("MCP：粗码 generation_input_invalid 也读共享恢复指引，正文（我们写的那句话）原样保留", () => {
+  it("MCP：正文和缺少参考的中英文指引都能按真实工具契约查询素材", () => {
+    const tool = MCP_TOOL_RESOLVER.resolve("nomi_media_query")!;
+    const args = { leaseHandle: "current-project", query: "" };
+    const call = `${tool.name} (leaseHandle, query="")`;
+    expect(validateToolArguments(tool.name, tool.inputSchema, args)).toBeNull();
+    expect(validateToolArguments(tool.name, tool.runtimeInputSchema, args)).toBeNull();
+    expect(tool.build(args)).toMatchObject({ ...args, operation: "search_media" });
+    const missing = new ContractCompilationError("Missing reference", { code: "mode_input_missing", path: "references" });
     const refusal = Object.assign(new Error("参考素材 asset-1 不在这个项目的素材库里，请先用 look_at_media 找到它的 assetId"), { code: "generation_input_invalid" });
     for (const locale of ["zh-CN", "en"] as const) {
+      const hint = buildToolErrorOutcome("nomi_operation_plan", missing, locale);
+      expect(hint.text).toContain(call);
+      expect(hint.outcome.nextAction).toContain(call);
       const { text, outcome } = buildToolErrorOutcome("nomi_operation_plan", refusal, locale);
       expect(outcome.errorCode).toBe("generation_input_invalid");
-      expect(outcome.message).toBe(refusal.message);
-      expect(text).toContain(refusal.message);
+      expect(outcome.message).toContain("asset-1");
+      expect(outcome.message).not.toContain("look_at_media");
+      expect(outcome.message).toContain(call);
+      expect(text).not.toContain("look_at_media");
       expect(outcome.recoveryActions).toContain(ADMISSION_NOTHING_SENT[locale === "en" ? "en" : "zh"]);
     }
   });

@@ -39,10 +39,11 @@ class LaneToolFailure extends LaneDomainFailure {
   }
 }
 
-const pendingToolFailures = new Map<string, LaneToolPublicFailure>();
+// Keep the model instruction until settlement knows whether the retry breaker tripped.
+const pendingToolFailures = new Map<string, LaneToolFailureShape>();
 
 export function rememberToolFailure(toolCallId: string, failure: LaneToolFailureShape): void {
-  pendingToolFailures.set(toolCallId, laneToolPublicFailure(failure));
+  pendingToolFailures.set(toolCallId, safeLaneFailure(failure));
 }
 
 /** pi keeps only Error.message. Preserve the same typed decision for afterToolCall and replay. */
@@ -51,10 +52,15 @@ export function throwLaneToolFailure(toolCallId: string, failure: LaneToolFailur
   throw new LaneToolFailure(failure);
 }
 
-export function takeLaneToolFailure(toolCallId: string): LaneToolPublicFailure | undefined {
+export function takePendingToolFailure(toolCallId: string): LaneToolFailureShape | undefined {
   const failure = pendingToolFailures.get(toolCallId);
   if (failure) pendingToolFailures.delete(toolCallId);
   return failure;
+}
+
+export function takeLaneToolFailure(toolCallId: string): LaneToolPublicFailure | undefined {
+  const failure = takePendingToolFailure(toolCallId);
+  return failure && laneToolPublicFailure(failure);
 }
 
 interface LaneOutputTruncation {

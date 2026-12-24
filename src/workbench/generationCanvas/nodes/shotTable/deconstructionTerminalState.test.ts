@@ -6,6 +6,7 @@
 // 这里按「中断有几种」逐条钉：进程重启（快照 + 事件尾巴重放）/ 项目被替换（窗口关掉、切项目）/
 // 子进程或引擎死 / 用户取消。每一条都断言节点在有限步内落到终态，且**有一句用户看得见的话**。
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { throughDisk } from '../../store/testSupport/canvasEventDisk'
 import { useGenerationCanvasStore } from '../../store/generationCanvasStore'
 import { abandonPendingCanvasWrite } from '../../events/canvasWriteBoundary'
 import { readShotTable } from '../../../../../electron/shared/canvas/shotTable'
@@ -96,7 +97,7 @@ describe('deconstruction node terminal state', () => {
 
     const store = useGenerationCanvasStore.getState()
     store.restoreSnapshot(persistedSnapshot)
-    useGenerationCanvasStore.getState().applyEventTail(eventTail)
+    useGenerationCanvasStore.getState().applyEventTail(throughDisk(eventTail))
 
     const source = tableSource('table-1')
     expect(source.status).not.toBe('running')
