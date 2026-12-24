@@ -170,10 +170,10 @@ describe('那一行的几成几败：账本说了算，没成的跟着节点现�
 
   it.each([
     ['账本成了、他后来重做失败：不改口', 'error', 'done', { phase: 'generated', completed: 10, failed: 0 }],
-    ['待取回：说出来', 'recoverable', 'unretrieved', { phase: 'partial', completed: 9, unfinished: { unretrieved: 1 } }],
+    ['可找回：说出来', 'recoverable', 'unretrieved', { phase: 'partial', completed: 9, unfinished: { unretrieved: 1 } }],
     ['待核对：不说成失败', 'error', 'unknown', { phase: 'partial', failed: 0, unfinished: { unknown: 1 } }],
     ['没发出去：不许打勾', 'idle', 'not_sent', { phase: 'partial', total: 10, unfinished: { not_sent: 1 } }],
-    ['待取回的后来取回来了：跟着变', 'success', 'unretrieved', { phase: 'generated', completed: 10 }],
+    ['可找回的后来找回来了：跟着变', 'success', 'unretrieved', { phase: 'generated', completed: 10 }],
     ['没成的那镜正在重做：算还在跑', 'running', 'failed', { phase: 'generating', completed: 9 }],
     ['账本还在跑', 'idle', 'running', { phase: 'generating', completed: 9 }],
   ] as const)('%s', (_name, status, end, expected) => {

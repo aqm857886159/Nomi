@@ -483,7 +483,7 @@ export function NodePointer({
           {second ? (
             <span
               className={cn(
-                'min-w-0 truncate text-nomi-ink-60',
+                'min-w-0 text-nomi-ink-60', failure ? 'line-clamp-2' : 'truncate',
                 model.face.kind === 'failed' && 'text-nomi-danger-ink',
                 model.face.kind === 'removed' && 'text-nomi-ink-40',
               )}

@@ -355,6 +355,8 @@ describe('NodePointer · the read-out name carries what the host said (V-d2-poin
     const redone = renderToStaticMarkup(<NodePointer subject={{ nodeId: 'redone' }} density="row" rowDetail="receipt" />)
     expect(redone).toContain('data-node-pointer-face="failed"')
     expect(redone).toContain('<img src="data:image/png;base64,AA=="')
+    // 红色原因那行最多两行（窄面板里「可能已经扣费」不能被截掉）；别的行照旧一行。
+    expect(redone).toMatch(/class="[^"]*line-clamp-2[^"]*"[^>]*data-node-pointer-detail/)
     const never = renderToStaticMarkup(<NodePointer subject={{ nodeId: 'never' }} density="row" rowDetail="receipt" />)
     expect(never).not.toContain('<img')
     expect(never).toContain('tabler-icon-alert-circle')
