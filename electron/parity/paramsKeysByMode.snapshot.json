@@ -1943,8 +1943,8 @@
   {
    "id": "codex-imagegen|codex-local|codex-imagegen|i2i->t2i",
    "canvas": {
-    "status": "refused:Error",
-    "statusWithParams": "refused:Error",
+    "status": "refused:PreSendError",
+    "statusWithParams": "refused:PreSendError",
     "leaks": [],
     "defaultCarried": [],
     "emptyDuration": null
@@ -1960,8 +1960,8 @@
   {
    "id": "codex-imagegen|codex-local|codex-imagegen|t2i->i2i",
    "canvas": {
-    "status": "refused:Error",
-    "statusWithParams": "refused:Error",
+    "status": "refused:PreSendError",
+    "statusWithParams": "refused:PreSendError",
     "leaks": [],
     "defaultCarried": [],
     "emptyDuration": null
@@ -2317,8 +2317,8 @@
   {
    "id": "gemini-omni-1.1|runway|gemini_omni_flash|firstlast->reference",
    "canvas": {
-    "status": "refused:Error",
-    "statusWithParams": "refused:Error",
+    "status": "refused:PreSendError",
+    "statusWithParams": "refused:PreSendError",
     "leaks": [],
     "defaultCarried": [],
     "emptyDuration": null
@@ -2368,8 +2368,8 @@
   {
    "id": "gemini-omni-1.1|runway|gemini_omni_flash|t2v->reference",
    "canvas": {
-    "status": "refused:Error",
-    "statusWithParams": "refused:Error",
+    "status": "refused:PreSendError",
+    "statusWithParams": "refused:PreSendError",
     "leaks": [],
     "defaultCarried": [],
     "emptyDuration": null
@@ -2453,8 +2453,8 @@
   {
    "id": "grok-imagine-image-2|apimart|grok-imagine-2.0-ext|t2i->i2i",
    "canvas": {
-    "status": "refused:Error",
-    "statusWithParams": "refused:Error",
+    "status": "refused:PreSendError",
+    "statusWithParams": "refused:PreSendError",
     "leaks": [],
     "defaultCarried": [],
     "emptyDuration": null
@@ -2589,8 +2589,8 @@
   {
    "id": "happyhorse|runway|happyhorse_1_0|edit->ref",
    "canvas": {
-    "status": "refused:Error",
-    "statusWithParams": "refused:Error",
+    "status": "refused:PreSendError",
+    "statusWithParams": "refused:PreSendError",
     "leaks": [],
     "defaultCarried": [],
     "emptyDuration": null
@@ -2640,8 +2640,8 @@
   {
    "id": "happyhorse|runway|happyhorse_1_0|i2v->ref",
    "canvas": {
-    "status": "refused:Error",
-    "statusWithParams": "refused:Error",
+    "status": "refused:PreSendError",
+    "statusWithParams": "refused:PreSendError",
     "leaks": [],
     "defaultCarried": [],
     "emptyDuration": null
@@ -2742,8 +2742,8 @@
   {
    "id": "happyhorse|runway|happyhorse_1_0|t2v->ref",
    "canvas": {
-    "status": "refused:Error",
-    "statusWithParams": "refused:Error",
+    "status": "refused:PreSendError",
+    "statusWithParams": "refused:PreSendError",
     "leaks": [],
     "defaultCarried": [],
     "emptyDuration": null
@@ -3439,8 +3439,8 @@
   {
    "id": "minimax-h3-max|fal|minimax/h3-max|i2v->ref",
    "canvas": {
-    "status": "refused:Error",
-    "statusWithParams": "refused:Error",
+    "status": "refused:PreSendError",
+    "statusWithParams": "refused:PreSendError",
     "leaks": [],
     "defaultCarried": [],
     "emptyDuration": null
@@ -3473,8 +3473,8 @@
   {
    "id": "minimax-h3-max|fal|minimax/h3-max|t2v->ref",
    "canvas": {
-    "status": "refused:Error",
-    "statusWithParams": "refused:Error",
+    "status": "refused:PreSendError",
+    "statusWithParams": "refused:PreSendError",
     "leaks": [],
     "defaultCarried": [],
     "emptyDuration": null
@@ -4527,8 +4527,8 @@
   {
    "id": "seedance-2|runway|seedance2_fast|first->firstlast",
    "canvas": {
-    "status": "refused:Error",
-    "statusWithParams": "refused:Error",
+    "status": "refused:PreSendError",
+    "statusWithParams": "refused:PreSendError",
     "leaks": [],
     "defaultCarried": [],
     "emptyDuration": null
@@ -4578,8 +4578,8 @@
   {
    "id": "seedance-2|runway|seedance2_fast|omni->firstlast",
    "canvas": {
-    "status": "refused:Error",
-    "statusWithParams": "refused:Error",
+    "status": "refused:PreSendError",
+    "statusWithParams": "refused:PreSendError",
     "leaks": [],
     "defaultCarried": [],
     "emptyDuration": null
@@ -4612,8 +4612,8 @@
   {
    "id": "seedance-2|runway|seedance2_fast|t2v->firstlast",
    "canvas": {
-    "status": "refused:Error",
-    "statusWithParams": "refused:Error",
+    "status": "refused:PreSendError",
+    "statusWithParams": "refused:PreSendError",
     "leaks": [],
     "defaultCarried": [],
     "emptyDuration": null
@@ -4629,8 +4629,8 @@
   {
    "id": "seedance-2|runway|seedance2_mini|first->firstlast",
    "canvas": {
-    "status": "refused:Error",
-    "statusWithParams": "refused:Error",
+    "status": "refused:PreSendError",
+    "statusWithParams": "refused:PreSendError",
     "leaks": [],
     "defaultCarried": [],
     "emptyDuration": null
@@ -4680,8 +4680,8 @@
   {
    "id": "seedance-2|runway|seedance2_mini|omni->firstlast",
    "canvas": {
-    "status": "refused:Error",
-    "statusWithParams": "refused:Error",
+    "status": "refused:PreSendError",
+    "statusWithParams": "refused:PreSendError",
     "leaks": [],
     "defaultCarried": [],
     "emptyDuration": null
@@ -4714,8 +4714,8 @@
   {
    "id": "seedance-2|runway|seedance2_mini|t2v->firstlast",
    "canvas": {
-    "status": "refused:Error",
-    "statusWithParams": "refused:Error",
+    "status": "refused:PreSendError",
+    "statusWithParams": "refused:PreSendError",
     "leaks": [],
     "defaultCarried": [],
     "emptyDuration": null
@@ -4731,8 +4731,8 @@
   {
    "id": "seedance-2|runway|seedance2|first->firstlast",
    "canvas": {
-    "status": "refused:Error",
-    "statusWithParams": "refused:Error",
+    "status": "refused:PreSendError",
+    "statusWithParams": "refused:PreSendError",
     "leaks": [],
     "defaultCarried": [],
     "emptyDuration": null
@@ -4782,8 +4782,8 @@
   {
    "id": "seedance-2|runway|seedance2|omni->firstlast",
    "canvas": {
-    "status": "refused:Error",
-    "statusWithParams": "refused:Error",
+    "status": "refused:PreSendError",
+    "statusWithParams": "refused:PreSendError",
     "leaks": [],
     "defaultCarried": [],
     "emptyDuration": null
@@ -4816,8 +4816,8 @@
   {
    "id": "seedance-2|runway|seedance2|t2v->firstlast",
    "canvas": {
-    "status": "refused:Error",
-    "statusWithParams": "refused:Error",
+    "status": "refused:PreSendError",
+    "statusWithParams": "refused:PreSendError",
     "leaks": [],
     "defaultCarried": [],
     "emptyDuration": null
@@ -4997,8 +4997,8 @@
   {
    "id": "suno-v5.5|kie|suno-v5.5|cover->extend",
    "canvas": {
-    "status": "refused:Error",
-    "statusWithParams": "refused:Error",
+    "status": "refused:PreSendError",
+    "statusWithParams": "refused:PreSendError",
     "leaks": [],
     "defaultCarried": [],
     "emptyDuration": null
@@ -5014,8 +5014,8 @@
   {
    "id": "suno-v5.5|kie|suno-v5.5|cover->music",
    "canvas": {
-    "status": "refused:Error",
-    "statusWithParams": "refused:Error",
+    "status": "refused:PreSendError",
+    "statusWithParams": "refused:PreSendError",
     "leaks": [],
     "defaultCarried": [],
     "emptyDuration": null
@@ -5031,8 +5031,8 @@
   {
    "id": "suno-v5.5|kie|suno-v5.5|extend->cover",
    "canvas": {
-    "status": "refused:Error",
-    "statusWithParams": "refused:Error",
+    "status": "refused:PreSendError",
+    "statusWithParams": "refused:PreSendError",
     "leaks": [],
     "defaultCarried": [],
     "emptyDuration": null
@@ -5048,8 +5048,8 @@
   {
    "id": "suno-v5.5|kie|suno-v5.5|extend->music",
    "canvas": {
-    "status": "refused:Error",
-    "statusWithParams": "refused:Error",
+    "status": "refused:PreSendError",
+    "statusWithParams": "refused:PreSendError",
     "leaks": [],
     "defaultCarried": [],
     "emptyDuration": null
@@ -5065,8 +5065,8 @@
   {
    "id": "suno-v5.5|kie|suno-v5.5|music->cover",
    "canvas": {
-    "status": "refused:Error",
-    "statusWithParams": "refused:Error",
+    "status": "refused:PreSendError",
+    "statusWithParams": "refused:PreSendError",
     "leaks": [],
     "defaultCarried": [],
     "emptyDuration": null
@@ -5082,8 +5082,8 @@
   {
    "id": "suno-v5.5|kie|suno-v5.5|music->extend",
    "canvas": {
-    "status": "refused:Error",
-    "statusWithParams": "refused:Error",
+    "status": "refused:PreSendError",
+    "statusWithParams": "refused:PreSendError",
     "leaks": [],
     "defaultCarried": [],
     "emptyDuration": null
@@ -5099,8 +5099,8 @@
   {
    "id": "veo-3.1|runway|veo3.1_fast|frame->reference",
    "canvas": {
-    "status": "refused:Error",
-    "statusWithParams": "refused:Error",
+    "status": "refused:PreSendError",
+    "statusWithParams": "refused:PreSendError",
     "leaks": [],
     "defaultCarried": [],
     "emptyDuration": null
@@ -5150,8 +5150,8 @@
   {
    "id": "veo-3.1|runway|veo3.1_fast|t2v->reference",
    "canvas": {
-    "status": "refused:Error",
-    "statusWithParams": "refused:Error",
+    "status": "refused:PreSendError",
+    "statusWithParams": "refused:PreSendError",
     "leaks": [],
     "defaultCarried": [],
     "emptyDuration": null
@@ -5167,8 +5167,8 @@
   {
    "id": "veo-3.1|runway|veo3.1|frame->reference",
    "canvas": {
-    "status": "refused:Error",
-    "statusWithParams": "refused:Error",
+    "status": "refused:PreSendError",
+    "statusWithParams": "refused:PreSendError",
     "leaks": [],
     "defaultCarried": [],
     "emptyDuration": null
@@ -5218,8 +5218,8 @@
   {
    "id": "veo-3.1|runway|veo3.1|t2v->reference",
    "canvas": {
-    "status": "refused:Error",
-    "statusWithParams": "refused:Error",
+    "status": "refused:PreSendError",
+    "statusWithParams": "refused:PreSendError",
     "leaks": [],
     "defaultCarried": [],
     "emptyDuration": null
@@ -5592,8 +5592,8 @@
   {
    "id": "wan-3.0|runway|wan3|first->firstlast",
    "canvas": {
-    "status": "refused:Error",
-    "statusWithParams": "refused:Error",
+    "status": "refused:PreSendError",
+    "statusWithParams": "refused:PreSendError",
     "leaks": [],
     "defaultCarried": [],
     "emptyDuration": null
@@ -5643,8 +5643,8 @@
   {
    "id": "wan-3.0|runway|wan3|ref->firstlast",
    "canvas": {
-    "status": "refused:Error",
-    "statusWithParams": "refused:Error",
+    "status": "refused:PreSendError",
+    "statusWithParams": "refused:PreSendError",
     "leaks": [],
     "defaultCarried": [],
     "emptyDuration": null
@@ -5677,8 +5677,8 @@
   {
    "id": "wan-3.0|runway|wan3|t2v->firstlast",
    "canvas": {
-    "status": "refused:Error",
-    "statusWithParams": "refused:Error",
+    "status": "refused:PreSendError",
+    "statusWithParams": "refused:PreSendError",
     "leaks": [],
     "defaultCarried": [],
     "emptyDuration": null

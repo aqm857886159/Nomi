@@ -368,7 +368,7 @@ describe("a preparing receipt has an owner-set deadline and then a terminal stat
     const { service, prepared } = stuck(tempProject(), clock)
     clock.now += PROJECT_AGENT_PREPARING_DEADLINE_MS - 1_000
     expect(() => service.write({ expectedRevision: prepared.revision, proposalId: second.proposalId, operationId: "prepare-b", lifecycle: "preparing", proposal: second }))
-      .toThrow(/unfinished operation[\s\S]*settled automatically[\s\S]*read/i)
+      .toThrow(/in progress right now[\s\S]*Wait a moment[\s\S]*read the script[\s\S]*send your write again[\s\S]*settles automatically/i)
   })
 
   it("past the deadline the stuck write ends in a terminal state on the next touch (read), and later writes go through", () => {

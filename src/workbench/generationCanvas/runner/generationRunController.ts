@@ -532,14 +532,14 @@ export async function confirmAndRunNode(nodeId: string, opts: SingleNodeRunOptio
     const variant = opts.rerun && i18n.t('generationCommon.spend.generateVariant')
     const kind = node ? spendCostKind(node.kind) : 'image'
     const eta = showSpend && await withGenerationEtaStats(generationCostContextForNode(node, projectId))
+    const price = !showSpend ? [] : opts.deferredMaterialization
+      ? [opts.deferredMaterialization.price]
+      : [node ? priceCandidateOf(node, graph, opts.sampleFinal ? { sampleFinal: opts.sampleFinal } : {}) : { rowId: nodeId, request: null }]
     const ok = resending || await confirmGenerationSpend([node], {
       initiator: opts.initiator,
-      // 只给要弹的卡构造问价单，按点击时的图读参考，出高清按原节点上的样片号问。
-      price: !showSpend ? [] : opts.deferredMaterialization
-        ? [opts.deferredMaterialization.price]
-        : [node ? priceCandidateOf(node, graph, opts.sampleFinal ? { sampleFinal: opts.sampleFinal } : {}) : { rowId: nodeId, request: null }],
+      price,
       title: variant || opts.title || i18n.t('generationCommon.spend.startGeneration'),
-      message: eta ? describeGenerationCost(1, kind, eta) : '',
+      message: eta ? describeGenerationCost(1, kind, eta, price) : '',
       confirmLabel: variant || opts.confirmLabel || i18n.t('generationCommon.spend.generate'),
     })
     // **这一行就是那个结局**：2026-09-22 之前它是一个裸 `return`，Agent 那一侧因此读不到

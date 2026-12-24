@@ -38,6 +38,36 @@ for (const screen of LAB_SCREEN_IDS) {
       expect(live).toEqual(states.map((state) => state.id))
     })
 
+    // 画布卡片的图排队加载，轮到之前页面上连 <img> 都没有。旗不等它，截到的就是占位（2026-12-24，pf-fx-final-reveal 差 8314 像素）。
+    if (screen === 'process-feedback') {
+      const cell = '/design-lab.html?screen=process-feedback&frame=1&state=pf-fx-final-reveal'
+
+      test('画布上的图迟迟没轮到，旗也等到它画出来才举', async ({ page }) => {
+        await page.addInitScript(() => {
+          // 「进了窗口」晚 60 帧才告诉产品
+          window.IntersectionObserver = class extends window.IntersectionObserver {
+            constructor(report, options) {
+              super((entries, observer) => {
+                let frames = 60
+                const tick = () => { frames -= 1; if (frames > 0) window.requestAnimationFrame(tick); else report(entries, observer) }
+                tick()
+              }, options)
+            }
+          }
+        })
+        await page.goto(cell)
+        const atFlag = await page.waitForFunction(() => window.__designLabReady === true
+          && [...document.querySelectorAll('[data-node-media-state]')].map((anchor) => anchor.dataset.nodeMediaState))
+        expect(await atFlag.jsonValue()).toEqual(['ready'])
+      })
+
+      test('画布上的图一直不来：到时限就红，写明是哪张', async ({ page }) => {
+        await page.route('**/process-feedback-result.svg', () => {})
+        await page.goto(cell)
+        await expect(page.waitForFunction(() => window.__designLabReady === true)).rejects.toThrow('process-feedback-node')
+      })
+    }
+
     for (const state of states) {
       test(`状态 ${state.id} · ${state.name}`, async ({ page }, testInfo) => {
         if (DIRECTOR_SCREENS.has(screen)) await page.setViewportSize({ width: 1280, height: 933 })
@@ -63,7 +93,8 @@ for (const screen of LAB_SCREEN_IDS) {
         await expect.poll(async () => {
           if (screen === 'process-feedback') await page.clock.runFor(32)
           return page.evaluate(() => window.__designLabReady === true)
-        }, { intervals: [32] }).toBe(true)
+        // 比旗自己等图的 8 秒长：图没到齐时，先等到那条写明是哪张的报错。
+        }, { intervals: [32], timeout: 12_000 }).toBe(true)
         const shot = page.locator(`[data-design-lab-shot="${state.id}"]`)
         if (state.capture !== 'viewport') await expect(shot).toBeVisible()
         if (screen === 'process-feedback') {

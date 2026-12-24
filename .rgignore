@@ -1,0 +1,43 @@
+# Ripgrep search noise reduction (Wave R2 — zero file moves).
+# Each rule is independently reversible by deleting or commenting out one line.
+# To search ignored docs while still respecting .gitignore (avoiding node_modules/):
+#   rg --no-ignore-dot <pattern> docs/
+# Do NOT use --no-ignore, which also disables .gitignore and searches node_modules/.
+#
+# Explicitly kept searchable:
+#   - docs/design/boards/**/*.board.json (and other .json/.md/.mjs/.py)
+#   - docs/fixes/ (root-cause contracts)
+#   - docs/lessons/
+#   - docs/research/ (text files; binary media ignored below)
+#   - docs/plan/2026-11-*.md, docs/plan/2026-12-*.md, and undated active plans
+
+# Archived / historical docs & captured evidence
+docs/archive/
+docs/audit/
+docs/evidence/
+
+# Design mockups & board preview/media artifacts (keeps *.board.json searchable)
+docs/design/mockups/
+docs/design/boards/**/*.png
+docs/design/boards/**/*.jpg
+docs/design/boards/**/*.html
+docs/design/boards/**/*.css
+
+# Superseded dated plans (2026-05 through 2026-10); 2026-11+, 2026-12+, and undated plans stay searchable
+docs/plan/2026-05-*.md
+docs/plan/2026-06-*.md
+docs/plan/2026-07-*.md
+docs/plan/2026-08-*.md
+docs/plan/2026-09-*.md
+docs/plan/2026-09-*/
+docs/plan/2026-10-*.md
+
+# Binary media under docs/
+docs/**/*.png
+docs/**/*.jpg
+docs/**/*.jpeg
+docs/**/*.mp4
+docs/**/*.mov
+docs/**/*.gif
+docs/**/*.webp
+docs/**/*.pdf

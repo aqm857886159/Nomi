@@ -1,0 +1,82 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-20-ms-connection-classification",
+  "problem_type": "Model settings lost connection and model identity when presenting status and navigation",
+  "symptom": "Five local and custom rows counted as previous connections. Built-in pages disagreed about maintenance. English search missed models, hid overflow and opened vendors. Empty catalog buttons opened different pages.",
+  "direct_cause": "The previous list combined saved credentials with non-API kinds. Two pages assigned badges independently. Home searched raw labels, sliced results and used the connection action. The hidden picker had its own settings action.",
+  "class_root": "Views inferred meaning from membership or placement instead of sharing the catalog identity, status projection and destination owned by each action.",
+  "affected_population": ["Creators with saved or newly added connections, localized model catalogs or an empty canvas picker"],
+  "scope_paths": [
+    "src/ui/onboarding/onboardingDrawerConnections.ts",
+    "src/ui/onboarding/OnboardingDrawer.tsx",
+    "src/ui/onboarding/ModelSettingsHome.tsx",
+    "src/ui/onboarding/ModelSettingsSecondaryPages.tsx",
+    "src/ui/onboarding/VendorMaintenanceBadge.tsx",
+    "src/i18n/locales/settings.ts",
+    "src/workbench/generationCanvas/nodes/InlineParameterBarParts.tsx"
+  ],
+  "entry_points": ["Model settings home and built-in platforms", "Model search result and empty canvas connection button"],
+  "external_sources": [],
+  "internal_only_reason": "Nomi owns preset metadata, maintenance commitments, display translations and internal navigation.",
+  "invariants": [
+    "Only saved non-APIMart built-in API connections count as legacy. Local and custom connections remain manageable.",
+    "Both pages agree on maintenance independently of model availability. KIE has a neutral limitation.",
+    "Every matching model can be reached by translated name and opened by its catalog identity. Both empty states open APIMart."
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/ui/onboarding/onboardingDrawerConnections.ts",
+    "tests": ["src/ui/onboarding/onboardingDrawerConnections.test.ts", "src/ui/onboarding/t6aModelSettings.test.tsx"]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-03",
+  "doors": [
+    {"kind": "write", "path": "src/ui/onboarding/OnboardingDrawer.tsx", "symbol": "projectOnboardingConnections"},
+    {"kind": "write", "path": "src/ui/onboarding/onboardingModelAvailability.ts", "symbol": "projectOnboardingConnections"}
+  ],
+  "door_reduction": {
+    "before": 2, "after": 2,
+    "why_not": "The drawer renders management groups while availability needs the unfiltered catalog projection to identify usable models."
+  },
+  "generality_proof": "Kind and exact preset membership cover new runtimes and provider families. Search passes the model itself, including a ComfyUI candidate identity. Both canvas buttons share the same click handler.",
+  "shared_boundaries": [
+    {"path": "src/ui/onboarding/onboardingDrawerConnections.ts", "symbol": "classifyConnection", "responsibility": "Determine membership before either page renders maintenance."},
+    {"path": "src/ui/onboarding/VendorMaintenanceBadge.tsx", "symbol": "VendorMaintenanceBadge", "responsibility": "Render the projected label and tone identically."},
+    {"path": "src/workbench/generationCanvas/nodes/InlineParameterBarParts.tsx", "symbol": "handleComposerApimartConnect", "responsibility": "Send the same direct connection action from both buttons."}
+  ],
+  "same_class_entry_points": [
+    {"path": "src/ui/onboarding/ModelSettingsHome.tsx", "entry_point": "ModelSettingsHome", "disposition": "enforced", "evidence": "Consumes classified rows and delegates search hits to the drawer model route."},
+    {"path": "src/ui/onboarding/ModelSettingsSecondaryPages.tsx", "entry_point": "MoreBuiltinPlatformsPage", "disposition": "enforced", "evidence": "Uses the same maintenance badge as home even when connected."},
+    {"path": "src/ui/onboarding/onboardingModelAvailability.ts", "entry_point": "projectOnboardingConnections", "disposition": "not-affected", "evidence": "Reads homeConnections independently of the settings display groups."}
+  ],
+  "recurrence_of": null,
+  "context": { "kind": "multi-source-drift", "evidence": "ModelSettingsHome and MoreBuiltinPlatformsPage projected connection groups and maintenance status independently, labeling local, custom, and AI-onboarded providers as legacy unmaintained platforms." },
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Every newly configured relay reproduced the broad filter. The old walkthrough explicitly required the wrong warning.",
+    "same_class_scan": [
+      "Searched projectOnboardingConnections and data-model-home-connected across src and tests. The v0.24.1 Relay One fixture and new MCP candidates must have zero maintenance badges.",
+      "Compared maintenanceShort and modelsHome.maintenance in both locales. Checked openModelPage and both composer buttons. Reopen on any wrong badge, omitted result or misrouted click in the targeted suites."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "src/ui/onboarding/onboardingDrawerConnections.ts",
+    "invariant": "Only legacy built-in API vendors receive entries in the shared maintenance dictionary.",
+    "failure_mode": "Exhaustive kind handling rejects new unclassified kinds at compile time. Missing preset evidence never creates an unmaintained warning.",
+    "exception_policy": "none",
+    "strategy": "Remove the previous filter and independent badges. Derive sections and maintenance together, reuse the existing model route and a shared canvas handler.",
+    "artifacts": ["src/ui/onboarding/onboardingDrawerConnections.ts", "src/ui/onboarding/VendorMaintenanceBadge.tsx", "src/workbench/generationCanvas/nodes/InlineParameterBarParts.tsx"]
+  },
+  "regression_tests": ["src/ui/onboarding/onboardingDrawerConnections.test.ts", "src/ui/onboarding/t6aModelSettings.test.tsx", "src/workbench/generationCanvas/nodes/InlineParameterBarParts.test.tsx"],
+  "class_regression_tests": ["src/ui/onboarding/onboardingDrawerConnections.test.ts", "src/ui/onboarding/t6aModelSettings.test.tsx", "src/workbench/generationCanvas/nodes/InlineParameterBarParts.test.tsx"],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": ["src/ui/onboarding/onboardingDrawerConnections.ts", "src/ui/onboarding/ModelSettingsHome.tsx", "src/ui/onboarding/ModelSettingsSecondaryPages.tsx", "src/workbench/generationCanvas/nodes/InlineParameterBarParts.tsx"],
+    "rationale": "Remove the combined list, competing maintenance copy, vendor-only search action and alternate empty-state destination."
+  },
+  "dependency_lifecycle": {"decision": "not-applicable", "rationale": "The defect is in application-owned projections and routes.", "exit_criteria": []},
+  "migration": "Reproject current catalog records in memory. Preserve credentials, enabled flags and the existing notice dismissal.",
+  "residual_risks": ["Desktop layout and end-to-end interactions require a separate Electron walkthrough."]
+}

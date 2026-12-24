@@ -1,6 +1,6 @@
 import type { PendingSpendRead } from '../shared/contracts/pendingSpendConfirm'
 import type { ProductionRun } from '../productionRun/productionRunTypes'
-import { IN_APP_AGENT_ORIGIN_HOST } from '../shared/productionGenerationPresentation'
+import { usesPendingSpendCard } from '../shared/productionGenerationPresentation'
 import { getProductionRunService, subscribeProductionRunChanges } from '../productionRun/productionRunRuntime'
 import { watchSpendCardClose } from './laneSpendCardClose'
 import { readPendingSpend, subscribeResidentSurfaceLifecycle } from '../capabilityCore/residentSurfaceLifecycle'
@@ -18,7 +18,7 @@ import { readPendingSpend, subscribeResidentSurfaceLifecycle } from '../capabili
 //
 // ── 什么时候重读 ──
 //
-//   · Agent 出价的 Run 变了（`origin.host === "nomi"` 才可能出卡），或此刻卡上那一笔所在的 Run 变了；
+//   · 走付费卡的 Run 变了（`usesPendingSpendCard` 才可能出卡），或此刻卡上那一笔所在的 Run 变了；
 //   · 全自动代答收尾（释放不写账本，但代答失败时卡要回到原处）；
 //   · 常驻生成面换相（能力核晚于窗口起来，起来那一刻卡要能出现）。
 // 同一宏任务里的多次变更合成一次重读：「生成剩下 6 张」一口气写几十条事件，面板只需要最后那一份。
@@ -46,7 +46,7 @@ export function createDesktopLaneSpend(projectId: string, refresh: () => void) {
     })
   }
   const relevant = (run: ProductionRun): boolean => run.projectId === projectId
-    && (run.origin.host === IN_APP_AGENT_ORIGIN_HOST || shown().has(run.runId))
+    && (usesPendingSpendCard(run.origin.host) || shown().has(run.runId))
   const unsubscribers = [
     subscribeProductionRunChanges((run) => { if (relevant(run)) invalidate() }),
     subscribeResidentSurfaceLifecycle(invalidate),

@@ -23,12 +23,12 @@ const NEVER_FIRST_BYTE = { type: 'deferred' as const, beforeReply: () => new Pro
 const HANG_PROOF_MS = 5_000;
 
 /** 把 `createNomiProvider` 的产物包进 `observeNativeStream`——3c 要做的那件事，先在测试里做一遍。 */
-function withWatchdog(provider: Provider, firstResponseMs: number): Provider {
+function withWatchdog(provider: Provider, budgetMs: number): Provider {
   const watched: Provider = Object.create(provider) as Provider;
   Object.defineProperty(watched, 'streamSimple', {
     value: (model: Parameters<Provider['streamSimple']>[0], context: Parameters<Provider['streamSimple']>[1], options?: Parameters<Provider['streamSimple']>[2]) =>
       observeNativeStream((signal) => provider.streamSimple(model, context, { ...options, signal }), {
-        ...(options?.signal ? { signal: options.signal } : {}), firstResponseMs, firstTokenMs: firstResponseMs, idleMs: firstResponseMs,
+        ...(options?.signal ? { signal: options.signal } : {}), firstTokenMs: budgetMs, idleMs: budgetMs,
       }),
   });
   return watched;

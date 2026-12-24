@@ -188,7 +188,12 @@ export async function resolveExecutableNodeFromCatalog(
       return node
     }
   }
-  if (vendor) throw new Error(tagNomiError('model-config', i18n.t('generationCommon.node.providerDisconnected', { vendor })))
+  if (vendor) {
+    // 这家要钥匙却没有：点重试也在这里停住，得照实说「没填密钥」，和主进程那道门同一个码。
+    const keyless = pinnedVendor && pinnedVendor.authType !== 'none' && !pinnedVendor.hasApiKey
+    const message = i18n.t('generationCommon.node.providerDisconnected', { vendor })
+    throw new Error(keyless ? tagNomiError('api-key-missing', message, { subject: pinnedVendor.name || vendor }) : tagNomiError('model-config', message))
+  }
 
   // 钉了供应商但它现在不可用、却又没有 modelKey 可据以重解析 → 直接报清晰错误。
   if (!modelKey) {

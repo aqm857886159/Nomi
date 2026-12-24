@@ -9,7 +9,6 @@ import * as transitions from '../timeline/timelineTransition'
 import { buildPreviewStageRenderKey } from './previewStageSnapshot'
 import { enTimelinePreview, zhTimelinePreview } from '../../i18n/locales/timelinePreview'
 import { useWorkbenchStore } from '../workbenchStore'
-import { resolveActiveClipsAtFrame } from '../timeline/timelineMath'
 import type { TimelineClip } from '../timeline/timelineTypes'
 import * as previewMediaFraming from './previewMediaFraming'
 import TimelinePreview from './TimelinePreview'
@@ -415,7 +414,6 @@ describe('preview iGPU playback clock sync and render isolation', () => {
     act(() => {
       root.render(
         <TimelinePreview
-          activeClips={resolveActiveClipsAtFrame(timeline, 0)}
           aspectRatio="16:9"
           fps={30}
           playheadFrame={0}
@@ -435,7 +433,6 @@ describe('preview iGPU playback clock sync and render isolation', () => {
       for (let frame = 1; frame <= 10; frame += 1) {
         root.render(
           <TimelinePreview
-            activeClips={resolveActiveClipsAtFrame(timeline, frame)}
             aspectRatio="16:9"
             fps={30}
             playheadFrame={frame}

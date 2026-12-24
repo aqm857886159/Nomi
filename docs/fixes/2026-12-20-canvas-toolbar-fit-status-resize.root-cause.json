@@ -1,0 +1,266 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-20-canvas-toolbar-fit-status-resize",
+  "problem_type": "画布控件按可用空间布局时漏算框外内容、文字和尺寸变化",
+  "symptom": "窄窗组操作可能出界，适应视图漏掉顶边标题，英文长消息可能被裁，底栏连续收到两次尺寸通知就同步量两次。Ubuntu 的分镜走查等待缩略图稳定近 30 秒仍超时。",
+  "direct_cause": "工具条按内容撑宽且超宽时放弃水平夹取。全览只取节点本体。消息断行依赖个别调用方。底栏每次渲染重挂观察器并同步刷新。改为逐帧测量后，NomiSelect 以 Tooltip 包裹图标时重建按钮，缓存的旧按钮读不到两道 4px 列间距。406px 分镜行加 0.2px 字距后，身份宽在 247.28125 与 239.28125 间交替，后排缩略图连续 120 帧上下跳 68px。另从实宽扣掉尺子字宽时，字体偏差会随当前档位进入下一帧的折行判断。",
+  "class_root": "布局测试只验局部状态。groupToolbarPlacement.test.ts 甚至要求窄窗不移动，视口用例忽略外置标签，消息未测直调入口，底栏让位测试未覆盖测量次数和各档重测是否给出同一结果。",
+  "affected_population": [
+    "在窄窗编辑分组、使用英文长标题和长消息、手动适应画布或调整生成底栏宽度的创作者。"
+  ],
+  "scope_paths": [
+    "src/workbench/generationCanvas/components/CanvasGroupToolbar.tsx",
+    "src/workbench/generationCanvas/components/groupToolbarPlacement.ts",
+    "src/workbench/generationCanvas/reactFlow/useSelectionComposerPan.ts",
+    "src/workbench/generationCanvas/reactFlow/selectionComposerViewport.ts",
+    "src/workbench/generationCanvas/nodes/InlineParameterBar.tsx",
+    "src/workbench/generationCanvas/nodes/GenerationStatusBar.tsx",
+    "src/workbench/generationCanvas/nodes/NodeGenerationStatus.tsx",
+    "src/workbench/generationCanvas/nodes/NodeLabelRow.tsx",
+    "src/workbench/generationCanvas/components/CanvasArrivalHint.tsx"
+  ],
+  "entry_points": [
+    "选中分组，缩放或平移后使用组操作。",
+    "点击适应视图，阅读节点标题、失败原因和边缘提示。",
+    "画布或分镜底栏在窗口变化后重新排版。"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "组框坐标、标题行外伸量、提示文案优先级和底栏让位顺序都由 Nomi 组件定义。",
+  "invariants": [
+    "700px 舞台内组工具条左右各留至少 8px，保留操作及禁用原因。",
+    "全览只为节点上方加 34 画布单位，已有组框头和编辑器不重复预留。",
+    "消息本身允许断行，标题先让位，边缘提示保持方向可见。",
+    "同帧多次尺寸通知只量一次，卸载取消待执行的测量，模型名仍能换行。固定宽度下，分镜参考图应能稳定悬停。用实字与尺子差 2px 的摘要连测四帧，142px 折行，143px 恢复单行短档，183px 恢复全文，档位不得来回切换。方式切换重建后从 210px 缩至 200px 也须保持单行短档。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/workbench/generationCanvas/components/groupToolbarPlacement.ts",
+    "tests": [
+      "src/workbench/generationCanvas/components/groupToolbarPlacement.test.ts",
+      "src/workbench/generationCanvas/components/groupTimelineDisabledReason.test.tsx",
+      "src/workbench/generationCanvas/reactFlow/useSelectionComposerPan.test.ts",
+      "src/workbench/generationCanvas/nodes/InlineParameterBar.resize.test.tsx",
+      "src/workbench/generationCanvas/nodes/canvasLabelLayout.test.tsx"
+    ]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-19",
+  "context": {
+    "kind": "not-context-related",
+    "evidence": "画布布局和浏览器尺寸回调问题，不涉及 Agent 上下文。"
+  },
+  "doors": [
+    {
+      "kind": "read",
+      "path": "src/devlab/designLab/nodeComposerBar/nodeComposerBarLabKit.tsx",
+      "symbol": "InlineParameterBar"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/creation/storyboard/shotRow/StoryboardComposerParams.tsx",
+      "symbol": "InlineParameterBar"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/components/CanvasArrivalHint.tsx",
+      "symbol": "label"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/components/CanvasGroupToolbar.tsx",
+      "symbol": "resolveGroupToolbarShiftX"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/components/groupToolbarPlacement.ts",
+      "symbol": "resolveGroupToolbarShiftX"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/components/LightweightGenerationNode.tsx",
+      "symbol": "NodeLabelRow"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/BaseGenerationNode.tsx",
+      "symbol": "NodeLabelRow"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/GenerationStatusBar.tsx",
+      "symbol": "feedback"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/InlineParameterBar.tsx",
+      "symbol": "composerYieldPick"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/NodeErrorReport.tsx",
+      "symbol": "GenerationStatusBar"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/NodeGenerationStatus.tsx",
+      "symbol": "GenerationStatusBar"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/NodeLabelRow.tsx",
+      "symbol": "reserveTimelineHandle"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/NodeParameterControls.tsx",
+      "symbol": "InlineParameterBar"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowOverlays.tsx",
+      "symbol": "CanvasArrivalHint"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/reactFlow/selectionComposerViewport.ts",
+      "symbol": "initialAbove"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/reactFlow/useSelectionComposerPan.ts",
+      "symbol": "overviewBounds"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlow.tsx",
+      "symbol": "useCanvasEditingFit"
+    }
+  ],
+  "door_reduction": {
+    "before": 16,
+    "after": 17,
+    "why_not": "分镜、画布和实验室仍共用原有组件。新增的 overviewBounds 只在全览时合并标题边界，定位单个组框和编辑视图各自保留原有取景范围。"
+  },
+  "generality_proof": "由定位函数和实际宿主共用舞台宽度上限。全览与编辑用同一标签高度，所有失败消息使用同一个文本元素，所有底栏使用同一个按帧调度的观察器。",
+  "shared_boundaries": [
+    {
+      "path": "src/workbench/generationCanvas/components/groupToolbarPlacement.ts",
+      "symbol": "resolveGroupToolbarShiftX",
+      "responsibility": "根据舞台可用宽度夹取屏幕中心。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/reactFlow/selectionComposerViewport.ts",
+      "symbol": "overviewBounds",
+      "responsibility": "合并节点外置标题与已有内容边界。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/InlineParameterBar.tsx",
+      "symbol": "InlineParameterBar",
+      "responsibility": "合并同一帧的尺寸通知并在清理时取消。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/GenerationStatusBar.tsx",
+      "symbol": "GenerationStatusBar",
+      "responsibility": "直接控制消息断行。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/NodeLabelRow.tsx",
+      "symbol": "NodeLabelRow",
+      "responsibility": "约束标题和徽标的可用宽度。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/components/CanvasArrivalHint.tsx",
+      "symbol": "CanvasArrivalHint",
+      "responsibility": "给方向和提示文字分配有限宽度。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/generationCanvas/nodes/NodeErrorReport.tsx",
+      "entry_point": "NodeErrorReport",
+      "disposition": "enforced",
+      "evidence": "错误卡直接使用 GenerationStatusBar。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/NodeGenerationStatus.tsx",
+      "entry_point": "NodeGenerationStatus",
+      "disposition": "enforced",
+      "evidence": "行内消息经同一文本宿主显示。"
+    },
+    {
+      "path": "src/workbench/creation/storyboard/shotRow/StoryboardComposerParams.tsx",
+      "entry_point": "StoryboardComposerParams",
+      "disposition": "enforced",
+      "evidence": "分镜也使用 InlineParameterBar 按帧测量。sbl-02-film-16x9-narrow 相同扰动下，修前两秒触发 240 次 ResizeObserver、0 次 MutationObserver，修后稳定期 121 帧无位移和重测。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/NodeParameterControls.tsx",
+      "entry_point": "NodeParameterControls",
+      "disposition": "enforced",
+      "evidence": "画布生成底栏复用同一个 InlineParameterBar。"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "每次换语言、缩放和调整窗口都能触发这类布局偏差。",
+    "same_class_scan": [
+      "搜索 NodeLabelRow 核对 BaseGenerationNode 和 LightweightGenerationNode 的标题与独立进度行。",
+      "搜索 GenerationStatusBar 核对错误卡和节点状态。搜索 InlineParameterBar 核对画布与分镜入口。",
+      "核对 CanvasGroupProjectionLayer 的舞台宽度、尺寸回报和 useCanvasEditingFit 的全览与编辑路径。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "src/workbench/generationCanvas/components/groupToolbarPlacement.ts",
+    "invariant": "展示和测量共用可用尺寸，布局规则归对应控件所有。",
+    "failure_mode": "超宽时由宿主限制宽度，重复通知共用待执行的帧，调用方无需自行补断行样式或估计标题高度。",
+    "exception_policy": "none",
+    "strategy": "移除超宽时不夹取的分支、调用方消息断行规则和强制同步刷新，复用已有的标签几何和折行规则。只观察稳定的身份组并在测量时查询当前方式按钮。控件外框只用同一实物的整宽减实字宽，所有候选的字宽统一来自尺子，消除当前档位对下一次测量的影响。",
+    "artifacts": [
+      "src/workbench/generationCanvas/components/CanvasGroupToolbar.tsx",
+      "src/workbench/generationCanvas/components/groupToolbarPlacement.ts",
+      "src/workbench/generationCanvas/reactFlow/useSelectionComposerPan.ts",
+      "src/workbench/generationCanvas/reactFlow/selectionComposerViewport.ts",
+      "src/workbench/generationCanvas/nodes/InlineParameterBar.tsx",
+      "src/workbench/generationCanvas/nodes/GenerationStatusBar.tsx",
+      "src/workbench/generationCanvas/nodes/NodeGenerationStatus.tsx",
+      "src/workbench/generationCanvas/nodes/NodeLabelRow.tsx",
+      "src/workbench/generationCanvas/components/CanvasArrivalHint.tsx"
+    ]
+  },
+  "regression_tests": [
+    "src/workbench/generationCanvas/components/groupToolbarPlacement.test.ts",
+    "src/workbench/generationCanvas/components/groupTimelineDisabledReason.test.tsx",
+    "src/workbench/generationCanvas/reactFlow/useSelectionComposerPan.test.ts",
+    "src/workbench/generationCanvas/nodes/InlineParameterBar.resize.test.tsx",
+    "src/workbench/generationCanvas/nodes/canvasLabelLayout.test.tsx"
+  ],
+  "class_regression_tests": [
+    "src/workbench/generationCanvas/components/groupToolbarPlacement.test.ts",
+    "src/workbench/generationCanvas/components/groupTimelineDisabledReason.test.tsx",
+    "src/workbench/generationCanvas/reactFlow/useSelectionComposerPan.test.ts",
+    "src/workbench/generationCanvas/nodes/InlineParameterBar.resize.test.tsx",
+    "src/workbench/generationCanvas/nodes/canvasLabelLayout.test.tsx"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "src/workbench/generationCanvas/components/CanvasGroupToolbar.tsx",
+      "src/workbench/generationCanvas/components/groupToolbarPlacement.ts",
+      "src/workbench/generationCanvas/nodes/InlineParameterBar.tsx",
+      "src/workbench/generationCanvas/nodes/NodeGenerationStatus.tsx"
+    ],
+    "rationale": "删除固定内容宽度、超宽不移动、同步刷新和重复消息规则。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "现有 React Flow 接受画布矩形，尺寸合并和可见内容的边界由本地组件决定，无需更换依赖。",
+    "exit_criteria": []
+  },
+  "migration": "仅影响显示和测量，不改存储、节点数据或命令。",
+  "residual_risks": [
+    "单测覆盖定位、DOM 结构和逐帧测量，真实 700×720 与 1100×720 英文窗口的点击命中和像素结果尚未验证。"
+  ]
+}

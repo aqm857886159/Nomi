@@ -109,90 +109,8 @@ async function modifiedAtOf(file: string): Promise<number> {
 }
 
 // ---------------------------------------------------------------------------
-// 来源 ① pi 快照信封 —— 方案 §2.1 点名的那一份（本机 09-08 实核：0 份）。
-// ---------------------------------------------------------------------------
-
-function partsOfPiAssistant(content: unknown): RecordedPart[] {
-  if (!Array.isArray(content)) return [];
-  const parts: RecordedPart[] = [];
-  for (const raw of content) {
-    const part = asRecord(raw);
-    if (!part) continue;
-    if (part.type === 'text' && typeof part.text === 'string') parts.push({ kind: 'text', text: part.text });
-    else if (part.type === 'thinking' && typeof part.thinking === 'string') parts.push({ kind: 'thinking', text: part.thinking });
-    else if (part.type === 'toolCall' && typeof part.id === 'string' && typeof part.name === 'string') {
-      parts.push({ kind: 'toolCall', id: part.id, name: part.name, args: asRecord(part.arguments) ?? {} });
-    }
-  }
-  return parts;
-}
-
-function messagesOfPiEntries(entries: unknown): RecordedMessage[] {
-  if (!Array.isArray(entries)) return [];
-  const messages: RecordedMessage[] = [];
-  for (const raw of entries) {
-    const entry = asRecord(raw);
-    if (entry?.type !== 'message') continue;
-    const message = asRecord(entry.message);
-    if (!message) continue;
-    if (message.role === 'user') messages.push({ role: 'user', text: textOfUnknown(message.content) });
-    else if (message.role === 'assistant') {
-      // `stopReason:"pending"` 的助手消息 pi 自己拒收（`runtime/lane.js:1495-1499`），
-      // 回放它只会撞在 append 上。一致性核对 §6.8 说的就是这种半条消息。
-      if (message.stopReason === 'pending') continue;
-      messages.push({ role: 'assistant', parts: partsOfPiAssistant(message.content) });
-    } else if (message.role === 'toolResult' && typeof message.toolCallId === 'string') {
-      messages.push({
-        role: 'toolResult', toolCallId: message.toolCallId,
-        toolName: typeof message.toolName === 'string' ? message.toolName : 'unknown',
-        text: textOfUnknown(message.content), isError: message.isError === true,
-      });
-    }
-  }
-  return messages;
-}
-
-async function readPiSnapshots(projectsRoot: string): Promise<{ scan: SourceScan; conversations: RecordedConversation[] }> {
-  const conversations: RecordedConversation[] = [];
-  const unreadable: { file: string; reason: string }[] = [];
-  let filesSeen = 0;
-  for (const projectDir of await listDirectories(projectsRoot)) {
-    const file = join(projectDir, '.nomi', 'agent-thread-context-v1.json');
-    let source: LegacySource;
-    try {
-      source = await readSource(file, 'pi-snapshot');
-    } catch (cause) {
-      if ((cause as NodeJS.ErrnoException).code !== 'ENOENT') {
-        unreadable.push({ file: labelOf(file), reason: (cause as Error).message });
-      }
-      continue;
-    }
-    filesSeen += 1;
-    for (const decoded of source.conversations) {
-      if (decoded.state === 'unsupported') { unreadable.push({ file: labelOf(file), reason: 'unsupported-record' }); continue; }
-      if (decoded.state === 'cleared') continue;
-      const messages = replayMessages(decoded);
-      if (messages.length === 0) continue;
-      conversations.push({
-        sourceKind: 'pi-snapshot', projectLabel: labelOf(projectDir),
-        conversationId: `${labelOf(projectDir)}/${createHash('sha256').update(decoded.key).digest('hex').slice(0, 8)}`,
-        modifiedAt: await modifiedAtOf(file), messages,
-      });
-    }
-  }
-  return {
-    scan: {
-      kind: 'pi-snapshot', root: projectsRoot, filesSeen, conversations: conversations.length,
-      turns: conversations.reduce((sum, item) => sum + countTurns(item), 0), unreadable,
-    },
-    conversations,
-  };
-}
-
-// ---------------------------------------------------------------------------
-// 来源 ② 旧 agentChatV2 存储 `<project>/.nomi/agent-session.json`
-// （Vercel AI SDK CoreMessage 形状）。**方案 §2.1 的三份清单里没有它**——
-// 09-08 实核它是本机唯一带有序 content + toolCall 参数的真实语料，40 份 / 222 条。
+// 来源：旧 agentChatV2 存储 `<project>/.nomi/agent-session.json`
+// （Vercel AI SDK CoreMessage 形状）。
 // ---------------------------------------------------------------------------
 
 function partsOfAiSdkAssistant(content: unknown): RecordedPart[] {
@@ -264,50 +182,8 @@ async function readAgentChatV2(projectsRoot: string): Promise<{ scan: SourceScan
   };
 }
 
-// ---------------------------------------------------------------------------
-// 来源 ③ 宿主快照 `<userData>/project-agent-host/<partition>/snapshot-v1.json`
-// （方案 §2.1 的第二档：迁内容、迁不回真实顺序 —— 所以这里**按数组序**读，
-// 绝不按 `createdAt` 重排）。
-// ---------------------------------------------------------------------------
-
-async function readHostSnapshots(hostRoot: string): Promise<{ scan: SourceScan; conversations: RecordedConversation[] }> {
-  const conversations: RecordedConversation[] = [];
-  const unreadable: { file: string; reason: string }[] = [];
-  let filesSeen = 0;
-  for (const partitionDir of await listDirectories(hostRoot)) {
-    const file = join(partitionDir, 'snapshot-v1.json');
-    let source: LegacySource;
-    try {
-      source = await readSource(file, 'host-snapshot');
-    } catch (cause) {
-      if ((cause as NodeJS.ErrnoException).code !== 'ENOENT') {
-        unreadable.push({ file: labelOf(file), reason: (cause as Error).message });
-      }
-      continue;
-    }
-    filesSeen += 1;
-    for (const decoded of source.conversations) {
-      const messages = replayMessages(decoded);
-      if (messages.length === 0) continue;
-      conversations.push({
-        sourceKind: 'host-snapshot', projectLabel: labelOf(partitionDir),
-        conversationId: `${labelOf(partitionDir)}/${createHash('sha256').update(decoded.key).digest('hex').slice(0, 8)}`,
-        modifiedAt: await modifiedAtOf(file), messages,
-      });
-    }
-  }
-  return {
-    scan: {
-      kind: 'host-snapshot', root: hostRoot, filesSeen, conversations: conversations.length,
-      turns: conversations.reduce((sum, item) => sum + countTurns(item), 0), unreadable,
-    },
-    conversations,
-  };
-}
-
 /** Deliberately narrow replay view; migration consumes decoded raw items instead. */
 function replayMessages(decoded: LegacyConversation): RecordedMessage[] {
-  if (decoded.format === 'pi') return messagesOfPiEntries(decoded.items.map(item => item.raw));
   const messages: RecordedMessage[] = [];
   for (const { raw } of decoded.items) {
     const item = asRecord(raw);
@@ -316,11 +192,6 @@ function replayMessages(decoded: LegacyConversation): RecordedMessage[] {
       if (item.role === 'user') messages.push({ role: 'user', text: textOfUnknown(item.content) });
       else if (item.role === 'assistant') messages.push({ role: 'assistant', parts: partsOfAiSdkAssistant(item.content) });
       else if (item.role === 'tool') messages.push(...toolResultsOfAiSdk(item.content));
-    } else if (decoded.format === 'host') {
-      if (item.kind === 'user' && typeof item.text === 'string') messages.push({ role: 'user', text: item.text });
-      else if (item.kind === 'assistant' && typeof item.text === 'string') {
-        messages.push({ role: 'assistant', parts: item.text ? [{ kind: 'text', text: item.text }] : [] });
-      }
     }
   }
   return messages;
@@ -342,11 +213,7 @@ export function defaultSourceRoots(): SourceRoots {
 
 /** 读全部来源，按落盘时间**新→旧**排序（「最近 N 个回合」的 N 从这一头数起）。 */
 export async function readRecordedConversations(roots: SourceRoots): Promise<SourceReadResult> {
-  const results = await Promise.all([
-    readPiSnapshots(roots.projectsRoot),
-    readAgentChatV2(roots.projectsRoot),
-    readHostSnapshots(roots.hostRoot),
-  ]);
+  const results = [await readAgentChatV2(roots.projectsRoot)];
   const conversations = results.flatMap((result) => result.conversations)
     .sort((left, right) => right.modifiedAt - left.modifiedAt);
   return { conversations, scans: results.map((result) => result.scan) };

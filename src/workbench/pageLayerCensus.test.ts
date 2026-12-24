@@ -33,6 +33,10 @@ const BODY_PORTALS: Readonly<Record<string, BodyPortalEntry>> = {
     owner: 'shell-modal', count: 1,
     lifecycle: '素材库双击放大预览（全屏 lightbox，applicationModal 档，从顶栏下沿起画）。素材库在左栏抽屉里、跨创作 / 生成 / 预览三页，所以必须在 body；开关是调用方的本地 state，点背景 / ✕ / Esc 关，随调用方卸载（切项目）一起没。',
   },
+  'src/workbench/assets/PromptSuggestionPanel.tsx': {
+    owner: 'anchored', count: 1,
+    lifecycle: '提示词编辑器的 / 和 @ 候选跟随光标，匹配时打开，选中、外点或 Esc 结束匹配，随编辑器卸载。',
+  },
   'src/workbench/assets/AssetTile.tsx': {
     owner: 'anchored', count: 2,
     lifecycle: '素材块 hover 小提示与放大预览（pointer-events-none，不接键盘）：跟 hover 状态出现和消失，鼠标一离开就没。',

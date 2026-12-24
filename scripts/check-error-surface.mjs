@@ -135,7 +135,7 @@ for (const [exportName, label, file, nonCode] of [
   else {
     const outputBlock = /output:([\s\S]*?)\},\n/.exec(source)
     if (!outputBlock) failures.push('src/workbench/ai/lane/laneViewModel.ts: 找不到 `output:` 那一段——判据落点搬家了，同步这条规则')
-    else if (!/part\.isError/.test(outputBlock[1])) {
+    else if (!/\b(?:isError|status\s*===\s*'failed')\b/.test(outputBlock[1])) {
       failures.push('src/workbench/ai/lane/laneViewModel.ts: `output` 对成功和失败一视同仁——失败正文是给模型读的英文散文，必须按 failure.code 走 i18n')
     }
   }

@@ -318,6 +318,12 @@ describe("bounded media decode", () => {
     expect(runProcess).not.toHaveBeenCalled();
   });
 
+  it("tells running out of time apart from a file that cannot be decoded", async () => {
+    const decode = (runProcess: () => Promise<never>) => decodeMediaBytes(Buffer.from("x"), "video", { ffmpegPath: "ffmpeg", runProcess });
+    await expect(decode(() => Promise.reject(new BoundedProcessError("timeout")))).rejects.toMatchObject({ timedOut: true });
+    await expect(decode(() => Promise.reject(new BoundedProcessError("spawn_failed")))).rejects.toMatchObject({ timedOut: false });
+  });
+
   it("rejects a media payload that probes successfully but cannot decode a representative frame", async () => {
     const bytes = Buffer.from("truncated video whose container still probes");
     const runProcess = vi.fn<RunProbeProcess>()

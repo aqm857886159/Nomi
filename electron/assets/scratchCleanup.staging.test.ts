@@ -6,17 +6,18 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it, vi } from "vitest";
 
-const handlers = vi.hoisted(() => new Map<string, (event: unknown, ...args: unknown[]) => unknown>());
-vi.mock("electron", () => ({ ipcMain: { handle: (channel: string, handler: (event: unknown, ...args: unknown[]) => unknown) => { handlers.set(channel, handler); } } }));
-vi.mock("../ipcSenderGuard", () => ({ assertTrustedSender: () => undefined }));
 const opened = vi.hoisted(() => ({ root: "" }));
-vi.mock("../projects/repository", async (importOriginal) => ({ ...await importOriginal<object>(), projectDirById: () => opened.root || null }));
+vi.mock("../projects/repository", async (importOriginal) => ({
+  ...await importOriginal<object>(),
+  projectDirById: () => opened.root || null,
+  readProjectAsync: async (projectId: string) => ({ id: projectId }),
+}));
 
 const work = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-staging-sweep-"));
 afterAll(() => fs.rmSync(work, { recursive: true, force: true }));
 
 const { createUploadStagingDir, removeScratchAfterUse, sweepAbandonedUploadStaging } = await import("./scratchCleanup");
-const { registerProjectsIpc } = await import("../projects/projectsIpc");
+const { readProjectForOpening } = await import("../projects/projectOpenRead");
 
 /** 一个确定已经不在了的进程号：起一个立刻退出的子进程，拿它的 pid。 */
 function deadPid(): number {
@@ -56,22 +57,12 @@ describe("abandoned upload staging is reclaimed by who owns it, not only by age"
     expect(fs.existsSync(live)).toBe(false);
   });
 
-  it("opening a project (projects:read-async) sweeps the staging a previous process left behind", async () => {
+  it("opening a project sweeps the staging a previous process left behind", async () => {
     const root = project();
     const leftover = staged(root, `.nomi-upload-p${deadPid()}-quit01`);
-    registerProjectsIpc({
-      registerSyncIpc: () => undefined,
-      listProjects: async () => [],
-      createProject: () => null,
-      readProject: (projectId: string) => ({ id: projectId }),
-      saveProject: () => null,
-      deleteProject: async () => null,
-      diagnoseProject: () => null,
-      recoverProject: () => null,
-    });
     opened.root = root;
-    // 打开路径本身：read-async 立刻返回记录（不等清扫），清扫在下一轮事件循环异步做。
-    expect(handlers.get("nomi:projects:read-async")?.({}, "project-1")).toMatchObject({ id: "project-1" });
+    // 打开路径本身先拿到记录（不等清扫），清扫在下一轮事件循环异步做。
+    await expect(readProjectForOpening("project-1")).resolves.toMatchObject({ id: "project-1" });
     expect(fs.existsSync(leftover)).toBe(true);
     await vi.waitFor(() => expect(fs.existsSync(leftover)).toBe(false));
   });

@@ -191,15 +191,16 @@ export type NodePointerSummaryInput = Readonly<{
  * 摘要那一行（只读，读节点；节点上没有这一行）。
  * - 卡（P1）：模型 · 比例 · 时长；
  * - 行（P2）：模型 · 时长，竖版必须带比例（比例是最容易看漏、又最会出错片的一项）；
+ * - 回执行：模型 · 清晰度 · 时长，竖版同样带比例；
  * - 单个竖版卡：摘要放画面右边分两行——模型 / 比例 · 时长 · 清晰度。
  * 什么都读不出就是空数组（不印空行）。
  */
-export function nodePointerSummary(input: NodePointerSummaryInput, form: 'card' | 'row' | 'side'): readonly string[] {
+export function nodePointerSummary(input: NodePointerSummaryInput, form: 'card' | 'row' | 'side' | 'receipt'): readonly string[] {
   const portrait = isPortraitAspect(input.aspect)
   const join = (parts: ReadonlyArray<string | null | false>) => parts.filter((part): part is string => Boolean(part)).join(' · ')
   if (form === 'side') return [input.model, join([input.aspect, input.duration, input.resolution])].filter(Boolean)
-  const line = form === 'row'
-    ? join([input.model, portrait && input.aspect, input.duration])
+  const line = form === 'row' || form === 'receipt'
+    ? join([input.model, portrait && input.aspect, form === 'receipt' && input.resolution, input.duration])
     : join([input.model, input.aspect, input.duration])
   return line ? [line] : []
 }

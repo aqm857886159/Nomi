@@ -22,8 +22,11 @@ type ExportAuditTextOverlay = {
 export type ExportAuditManifestV1 = Omit<NomiRenderManifestV1, "assets"> & {
   assets: Record<string, ExportAuditAsset>;
   textOverlays?: ExportAuditTextOverlay[];
+  /** `webm` 只读：0.25.1 及以前的录屏导出留下的记录，新任务写不出来（见 NewExportAuditManifest）。 */
   execution: { backend: "filtergraph" | "webm" };
 };
+
+export type NewExportAuditManifest = ExportAuditManifestV1 & { execution: { backend: "filtergraph" } };
 
 function record(value: unknown, field: string): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(`${field} must be an object`);
@@ -171,14 +174,13 @@ export function createExportAuditManifest(
   value: unknown,
   input: Readonly<{
     projectId: string;
-    backend: "filtergraph" | "webm";
     effectiveProfile?: unknown;
   }>,
-): ExportAuditManifestV1 {
+): NewExportAuditManifest {
   const raw = record(value, "manifest");
   const projectId = nonEmptyString(input.projectId, "projectId");
   if (raw.projectId !== projectId) throw new Error("Export job projectId must match manifest.projectId");
-  const audit: ExportAuditManifestV1 = {
+  const audit: NewExportAuditManifest = {
     version: raw.version as 1,
     projectId,
     createdAt: nonEmptyString(raw.createdAt, "createdAt"),
@@ -189,26 +191,10 @@ export function createExportAuditManifest(
       ? {}
       : { diagnostics: jsonClone(raw.diagnostics) as { warnings: string[] } }),
     ...(raw.textOverlays === undefined ? {} : { textOverlays: auditTextOverlays(raw.textOverlays) }),
-    execution: { backend: input.backend },
+    execution: { backend: "filtergraph" },
   };
   assertValidExportAuditManifest(audit);
   return deepFreeze(audit);
-}
-
-export function deriveWebmExecutionManifest(audit: ExportAuditManifestV1): NomiRenderManifestV1 {
-  assertValidExportAuditManifest(audit);
-  if (audit.execution.backend !== "webm") throw new Error("WebM execution requires a WebM audit manifest");
-  const execution: NomiRenderManifestV1 = {
-    version: 1,
-    projectId: audit.projectId,
-    createdAt: audit.createdAt,
-    timeline: { ...audit.timeline, tracks: [] },
-    profile: audit.profile,
-    assets: {},
-    ...(audit.diagnostics ? { diagnostics: audit.diagnostics } : {}),
-  };
-  assertValidManifest(execution);
-  return execution;
 }
 
 export function serializeExportAuditManifest(manifest: ExportAuditManifestV1): string {

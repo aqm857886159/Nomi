@@ -15,7 +15,18 @@ const workflows = fs.readdirSync(path.join(root, '.github/workflows'))
   .filter(name => /\.ya?ml$/.test(name))
   .map(name => [name, load(fs.readFileSync(path.join(root, '.github/workflows', name), 'utf8'))])
 const lock = fs.readFileSync(path.join(root, 'pnpm-lock.yaml'), 'utf8')
-const scripts = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).scripts
+const { scripts, devDependencies } = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'))
+
+test('the exact Electron declaration drives the frozen install and CI download key', () => {
+  const version = devDependencies.electron
+  assert.match(version, /^\d+\.\d+\.\d+$/)
+  const { importers, packages, snapshots } = load(lock)
+  const pinned = importers['.'].devDependencies.electron
+  assert.equal(pinned.specifier, version)
+  assert.equal(pinned.version, version)
+  assert.ok(packages[`electron@${version}`].resolution.integrity)
+  assert.ok(snapshots[`electron@${version}`])
+})
 
 function callsBuilder(command, seen = new Set()) {
   if (/(?:^|\s)electron-builder(?:\s|$)|scripts\/(?:vitest-fair-share|test-focused|run-gates-tests)\.mjs\b/.test(command)) return true

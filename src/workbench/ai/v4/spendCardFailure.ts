@@ -11,6 +11,9 @@
 import type { TranslationKey } from '../../../i18n/translationKey'
 import type { ProductionActionResult } from '../../production/productionRunApi'
 import type { GenerationHandOverFailure } from '../../../desktop/productionRunBridgeTypes'
+import { PRE_SEND_REASON_CODES, tagNomiError, type NomiErrorCode } from '../../../../electron/shared/nomiErrorCodes'
+import { decideProblem } from '../../../../electron/shared/observability/errorTaxonomy'
+import { readGenerationFailureEvidence } from '../../../../electron/shared/generationFailureDetect'
 import { SHOT_ACTION_FAILURE_COPY } from '../../production/productionShotActions'
 
 /** 宿主回的那一下（IPC 抛出来的那一种没有结果，传 `undefined`）。 */
@@ -71,11 +74,20 @@ export const HAND_OVER_FAILURE_COPY = {
 export type HandOverFailureCopyKey =
   | (typeof HAND_OVER_FAILURE_COPY)[keyof typeof HAND_OVER_FAILURE_COPY]
   | 'agentPanelV4.spendCard.failure.rejectedFallback'
-  | 'agentPanelV4.spendCard.failure.notSentFallback'
+  | 'generationCommon.observability.error.submissionNotSent.reason'
 
 /** 交给画布的一镜为什么没发出去 / 发不出去 → 卡上那一行原因。 */
 export function handOverFailureCopy(failure: GenerationHandOverFailure): HandOverFailureCopyKey {
   const known = (HAND_OVER_FAILURE_COPY as Readonly<Record<string, HandOverFailureCopyKey | undefined>>)[failure.code]
   if (known) return known
-  return failure.kind === 'parameter_rejected' ? 'agentPanelV4.spendCard.failure.rejectedFallback' : 'agentPanelV4.spendCard.failure.notSentFallback'
+  return failure.kind === 'parameter_rejected' ? 'agentPanelV4.spendCard.failure.rejectedFallback' : 'generationCommon.observability.error.submissionNotSent.reason'
+}
+
+/** 卡上那一行原因的字。发送前拒发读节点卡那张总表（GENERATION）的同一组词条，不另写一套。 */
+export function handOverFailureText(failure: GenerationHandOverFailure, t: (key: string, options?: Record<string, unknown>) => string): string {
+  if (!PRE_SEND_REASON_CODES.has(failure.code)) return t(handOverFailureCopy(failure))
+  // 和节点卡同一个判定处出词条键（共享层那张表不在这里直读）。
+  const problem = decideProblem(readGenerationFailureEvidence({ message: tagNomiError(failure.code as NomiErrorCode, '', failure.params), locale: 'en' }))
+  if (!('key' in problem.hint)) return t(problem.titleKey, failure.params)
+  return t('agentPanelV4.spendCard.failure.withHint', { reason: t(problem.titleKey, failure.params), hint: t(problem.reasonKey, failure.params) })
 }

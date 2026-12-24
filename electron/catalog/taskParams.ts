@@ -173,7 +173,12 @@ export function applyHeadlessParamDefaults(
     throw new ModeRouteMissingError(desktopT("modeInput.layerSplitWireMissing"));
   }
   const encoded = encodeParamsForWire(mode ? mode.params : wireArchetype?.modes.flatMap((candidate) => candidate.params) ?? [], owned);
-  const withDefaults = applyWireDefaults(encoded, mappingDefaults);
+  // Older callers can supply scalar overrides alongside their placed references.
+  // Preserve the existing wire encoding of every field except the declared image count.
+  const nested = encoded?.archetypeInput;
+  const countControl = wireArchetype?.kind === "image" ? mode?.params.find((control) => control.key === "n") : undefined;
+  const encodedNested = countControl && isJsonRecord(nested) ? encodeParamsForWire([countControl], nested) : nested;
+  const withDefaults = applyWireDefaults(encodedNested === nested ? encoded : { ...encoded, archetypeInput: encodedNested }, mappingDefaults);
   // ③ 参考键形态投影（既有值优先 → 渲染层已填 archetypeInput 时 no-op）。在缺参兜底之后做，看到的是合并后的 extras。
   if (typeof createBody === "undefined") return withDefaults;
   const projected = headlessReferenceLowering(withDefaults, createBody, selected);
@@ -342,7 +347,9 @@ function assertModeAcceptsInputs(
   const mode = findArchetypeMode(archetype, selection.modeId);
   if (!mode) return;
   const evidence = modeInputEvidence(mode, values, createBody, selected, route);
-  const violation = validateModeConstraints(mode, values, evidence);
+  // The template overlays archetypeInput last. Validate the same effective scalars.
+  const effective = isJsonRecord(values.archetypeInput) ? { ...values, ...values.archetypeInput } : values;
+  const violation = validateModeConstraints(mode, effective, evidence);
   if (!violation) return;
   throw modeInputRefusal(archetype, mode, evidence.counts, violation);
 }

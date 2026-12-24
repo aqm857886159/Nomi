@@ -138,3 +138,21 @@ export function assertDeclaredCapabilityForTask(meta: unknown, taskKind: string)
     throw Object.assign(new Error(tagNomiError("model-config", `Declaration does not publish taskKind: ${taskKind}`)), { code: "capability_mode_unavailable" });
   }
 }
+
+/**
+ * 读图资格声明的单源判定（不含内置种子兜底，主进程与渲染层共用）。
+ * Gemini 兼容层会静默丢弃工具结果图片（2026-12-23 APIMart 线级实测），非原生 `google-generative-ai` 协议一律判 `unsupported`。
+ */
+export function declaredImageInputSupport(
+  model: { modelKey: string; modelAlias?: string | null; meta?: unknown },
+  effectiveProtocol?: string,
+): "supported" | "unsupported" | undefined {
+  const meta = model.meta && typeof model.meta === "object" && !Array.isArray(model.meta)
+    ? model.meta as Record<string, unknown> : undefined;
+  const alias = model.modelAlias?.trim();
+  const protocol = effectiveProtocol ?? (typeof meta?.textProtocol === "string" ? meta.textProtocol : undefined);
+  if ((/(?:^|\/)gemini/i.test(model.modelKey.trim()) || (alias && /(?:^|\/)gemini/i.test(alias))) && protocol !== "google-generative-ai") {
+    return "unsupported";
+  }
+  return typeof meta?.supportsImageInput === "boolean" ? (meta.supportsImageInput ? "supported" : "unsupported") : undefined;
+}

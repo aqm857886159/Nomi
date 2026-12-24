@@ -47,6 +47,7 @@ import type {
   RunCommandResult,
 } from './productionRunTypes'
 import type { ProjectAgentApprovalPolicy } from '../shared/agentCapabilities/capabilityApprovalPolicy'
+import { ExportFailedError } from '../shared/contracts/exportTypes'
 import { runProjection } from './productionRunProjections'
 import type { ProductionRunProjection } from './productionRunProjections'
 // 投影类型的公共 API 位置不变：外部调用方仍从本模块 import。
@@ -103,16 +104,10 @@ export function createProductionRunService(deps: ServiceDeps = {}) {
   })
 
   const executeProductionExport = deps.executeProductionExport ?? (async (input) => {
-    const prepared = await requestRenderer('production.export', input, 5 * 60_000) as { manifest?: unknown }
+    const prepared = await requestRenderer('production.export', input, 30 * 60_000) as { manifest?: unknown; stopped?: string } // 含先把网页素材下到本机
+    if (prepared?.stopped) throw new ExportFailedError('asset_unreadable', prepared.stopped)
     const exports = await import('../export/exportJobs')
-    return exports.executeProductionRunExport({
-      ...input,
-      manifest: prepared?.manifest,
-      captureWebm: async () => {
-        const captured = await requestRenderer('production.capture-export', input, 30 * 60_000) as { webmBytes?: unknown }
-        return captured?.webmBytes
-      },
-    })
+    return exports.executeProductionRunExport({ ...input, manifest: prepared?.manifest })
   })
   const policyResolver = deps.policyResolver ?? (() => {
     const settings = readAutomationPolicySettings()
@@ -636,12 +631,13 @@ export function createProductionRunService(deps: ServiceDeps = {}) {
         if (current.status === 'exporting') {
           try { current = executeInternal(safeProjectId, current.runId, current, 'run.status', { status: 'needs_attention', reason: 'restart_recovery' }, `recovery-${current.runId}-export-attention-${current.revision}`).run } catch { /* preserve exporting state for inspection */ }
         }
-        // B1/B3：草稿建好时 GUI 关着 → 重开时补动作。budget_only 自动批准方向门，其余补拟候选（gate 还 waiting 且无候选才跑）。
-        if (current.status === 'awaiting_direction') {
-          if (trustLevelOf(current.policy) === 'budget_only') void autoApproveGate(current.projectId, current.runId, 'gate-direction-v1')
-          else void proposeDirections(current)
-        }
-        if (current.status === 'running' && current.stageId === 'direction') void proposeScript(current)
+        // B1/B3：草稿建好时 GUI 关着 → 重开时补动作。budget_only 自动批准方向门；方向、脚本、分镜停在哪一步没拟成
+        // （项目没打开时窗口不替它拟），就从哪一步接着拟。三个各自核对此刻该不该自己拟，不该就什么都不做。
+        if (current.status === 'awaiting_direction' && trustLevelOf(current.policy) === 'budget_only') {
+          void autoApproveGate(current.projectId, current.runId, 'gate-direction-v1')
+        } else void proposeDirections(current)
+        void proposeScript(current)
+        void proposeStoryboard(current)
         const qaStage = current.stages.find((stage) => stage.stageId === 'qa')
         const resumableProductionStage = current.status === 'running'
           && (current.stageId === 'qa' || current.stageId === 'assemble' || current.stageId === 'generate' && qaStage?.status !== 'completed')
@@ -659,7 +655,7 @@ export function createProductionRunService(deps: ServiceDeps = {}) {
   }
 
   function readProjection(projectId: string, runId: string): ProductionRunProjection {
-    return runProjection(requireRun(projectId, runId), projectRootResolver, previewSecret)
+    return runProjection(requireRun(projectId, runId), projectRootResolver, previewSecret, repository.read)
   }
 
   function readFull(projectId: string, runId: string): ProductionRun {

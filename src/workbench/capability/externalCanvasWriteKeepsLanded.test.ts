@@ -1,13 +1,13 @@
 // 外部（MCP）写画布 = 读整张图 → 主进程算 → 整张写回。读和写之间如果落了一次生成结局（钱已花），
 // 写回不许把它盖掉；外部写入只改它声明要改的东西。
-// 矩阵 = 两种网关（A：App 开着、项目在前台 → 渲染层 store；B：读写盘）× 每种 MCP 画布写操作 × 每种落地。
-// 两种网关都走真实 core 函数 + 真实网关；A 模式的 rendererBridge 直接接到真实的渲染层 handler。
+// 矩阵 = 项目开着（渲染层 store）/ 没开（读写盘）× 每种 MCP 画布写操作 × 每种落地。
+// 两边都走真实 core 函数 + 同一个真实网关；开着时 rendererBridge 直接接到真实的渲染层 handler。
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const roots = vi.hoisted(() => ({ documents: '', userData: '' }))
+const roots = vi.hoisted(() => ({ documents: '', userData: '', openInWindow: '' }))
 
 vi.mock('electron', () => ({
   app: {
@@ -16,9 +16,17 @@ vi.mock('electron', () => ({
   },
 }))
 
+vi.mock('../../../electron/capabilityCore/canvasReadSurfaceRuntime', () => ({
+  canvasReadSurfaceRuntime: { registry: {
+    projectPresence: (projectId: string) => (projectId === roots.openInWindow ? 'open' : 'closed'),
+    lifecycleVersion: () => 0,
+  } },
+}))
+
 vi.mock('../../../electron/capabilityCore/rendererBridge', async () => {
   const { handleCapabilityApply } = await import('./capabilityApplyHandler')
   return {
+    isRendererAvailable: () => true,
     requestRenderer: (op: string, payload: unknown) => handleCapabilityApply(op, payload),
     requestRendererDecision: async () => ({ confirmed: true }),
   }
@@ -30,8 +38,10 @@ vi.mock('../project/projectCanvasReadSurface', async (importOriginal) => ({
 }))
 
 import { addProjectNodes, connectProjectNodes, createNamedProject, deleteProjectNodes, setProjectNodePrompt } from '../../../electron/capabilityCore/core'
-import { createDiskGateway, createRendererGateway, type ProjectGateway } from '../../../electron/capabilityCore/gateway'
+import { createProjectGateway, type ProjectGateway } from '../../../electron/capabilityCore/gateway'
 import { readProject, saveProject } from '../../../electron/projects/repository'
+import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from '../project/projectSessionTestHarness'
+import { setActiveWorkbenchProjectSaveTarget } from '../project/workbenchProjectSession'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { nodeRunOutcomePatch, type NodeRunOutcome } from '../generationCanvas/store/nodeRunOutcome'
 import { deliverRunOutcome, type RunProjectTarget } from '../generationCanvas/runner/runProjectDelivery'
@@ -82,10 +92,13 @@ async function writeDiskNodes(projectId: string, change: (nodes: GenerationCanva
 
 const MODES: readonly Mode[] = [
   {
-    name: 'renderer gateway (project open)',
+    name: 'project open in the window',
     setup: async () => {
+      roots.openInWindow = TARGET.projectId
+      await projectSession.open(TARGET.projectId)
+      setActiveWorkbenchProjectSaveTarget({ projectId: TARGET.projectId, canPersist: () => true } as never)
       useGenerationCanvasStore.getState().restoreSnapshot({ nodes: seedNodes(), edges: [], groups: [], selectedNodeIds: [] })
-      return { projectId: '', gateway: createRendererGateway('') }
+      return { projectId: TARGET.projectId, gateway: createProjectGateway(TARGET.projectId) }
     },
     land: async (_projectId, nodeId, outcome) => {
       await deliverRunOutcome(TARGET, nodeId, outcome)
@@ -98,13 +111,13 @@ const MODES: readonly Mode[] = [
     readEdges: async () => useGenerationCanvasStore.getState().edges,
   },
   {
-    name: 'disk gateway (project not in foreground)',
+    name: 'project not open',
     setup: async () => {
       const project = createNamedProject('external write keeps landed')
       const record = readProject(project.id)!
       const payload = { ...(record.payload as Record<string, unknown>), generationCanvas: { nodes: seedNodes(), edges: [], groups: [] } }
       await saveProject(project.id, { ...record, payload })
-      return { projectId: project.id, gateway: createDiskGateway(project.id) }
+      return { projectId: project.id, gateway: createProjectGateway(project.id) }
     },
     land: async (projectId, nodeId, outcome) => {
       await writeDiskNodes(projectId, (nodes) => nodes.map((node) => (node.id === nodeId ? { ...node, ...nodeRunOutcomePatch(node, outcome) } : node)))
@@ -119,6 +132,7 @@ const MODES: readonly Mode[] = [
 ]
 
 const createdIds = new Map<string, string>()
+let projectSession: ProjectSessionTestHarness
 
 type Landing = Readonly<{
   name: string
@@ -207,9 +221,13 @@ beforeEach(() => {
   roots.documents = tempDir('nomi-extwrite-documents-')
   roots.userData = tempDir('nomi-extwrite-user-data-')
   createdIds.clear()
+  roots.openInWindow = ''
+  projectSession = createProjectSessionTestHarness()
 })
 
 afterEach(() => {
+  setActiveWorkbenchProjectSaveTarget(null)
+  projectSession.dispose()
   for (const root of tempRoots.splice(0)) fs.rmSync(root, { recursive: true, force: true })
 })
 

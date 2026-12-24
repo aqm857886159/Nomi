@@ -7,7 +7,7 @@ import path from "node:path";
 import { hardenedFetchText } from "../hardenedFetch";
 import { writeJsonFileAtomic } from "../jsonFile";
 import { getSettingsRoot, readJson } from "../runtimePaths";
-import { PROMPT_SOURCES, type PromptSource } from "./promptSources";
+import { collectSourcePrompts, isBlockedUpstreamPrompt, PROMPT_SOURCES, type PromptSource } from "./promptSources";
 import { withBuiltinPrompts } from "./builtinPacks";
 import type { LibraryPrompt } from "../shared/contracts/promptLibrary";
 import seedJson from "./promptLibrarySeed.json";
@@ -19,7 +19,11 @@ const PROMPT_LIBRARY_SEED = seedJson as unknown as LibraryPrompt[];
 
 function activeSourcePrompts(prompts: LibraryPrompt[]): LibraryPrompt[] {
   const activeIds = new Set(PROMPT_SOURCES.map((source) => source.id));
-  return prompts.filter((prompt) => !prompt.sourceId || activeIds.has(prompt.sourceId));
+  return prompts.filter(
+    (prompt) =>
+      (!prompt.sourceId || activeIds.has(prompt.sourceId)) &&
+      !isBlockedUpstreamPrompt(prompt.sourceId ?? "", prompt),
+  );
 }
 
 /** 当前可用的「地板」:有磁盘/内存缓存优先用缓存,否则用打包快照。绝不返回空致空态。 */
@@ -75,21 +79,8 @@ async function loadSource(source: PromptSource): Promise<LibraryPrompt[]> {
     } catch {
       continue; // 单文件 404/超时不拖垮整源
     }
-    for (const item of source.parse(markdown, source.rawBase)) {
-      const key = item.prompt.slice(0, 120);
-      if (!item.prompt || seen.has(key)) continue;
-      seen.add(key);
-      parsed.push({
-        ...item,
-        id: `${source.id}-${parsed.length + 1}`,
-        promptType: source.promptType,
-        origin: "public",
-        source: source.label,
-        sourceId: source.id,
-        sourceUrl: source.sourceUrl,
-      });
-      if (parsed.length >= source.cap) return parsed;
-    }
+    parsed.push(...collectSourcePrompts(source, markdown, seen, parsed.length, source.cap));
+    if (parsed.length >= source.cap) return parsed;
   }
   return parsed;
 }

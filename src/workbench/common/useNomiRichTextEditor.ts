@@ -1,16 +1,18 @@
 import React from 'react'
 import { useEditor, type Editor, type JSONContent, type UseEditorOptions } from '@tiptap/react'
-import { markInputRule, markPasteRule, type AnyExtension, type EditorOptions } from '@tiptap/core'
+import { createNodeFromContent, markInputRule, markPasteRule, type AnyExtension, type EditorOptions } from '@tiptap/core'
+import { Fragment, Slice } from '@tiptap/pm/model'
+import { TextSelection } from '@tiptap/pm/state'
 import StarterKit from '@tiptap/starter-kit'
 import Placeholder from '@tiptap/extension-placeholder'
 import { Highlight } from '@tiptap/extension-highlight'
 import { TaskItem, TaskList } from '@tiptap/extension-list'
 import { TableKit } from '@tiptap/extension-table'
-import { markdownToTiptapContent } from '../creation/markdownToTiptap'
+import { markdownToTiptapContent } from '../../../electron/shared/document/markdownToTiptap'
 import { sanitizePastedHtml } from './sanitizePastedHtml'
 import { PersistentSelectionExtension } from './persistentSelection'
 import { createControlledEditorSync, type ControlledEditorSync } from './controlledEditorSync'
-import { AiRewriteExtension } from '../creation/aiRewrite/rewriteSession'
+import { AiRewriteExtension, replaceWithBlocks } from '../creation/aiRewrite/rewriteSession'
 
 // ==高亮== 输入/粘贴规则：Tiptap 默认规则要求 `==` 前是行首或空白，中文「这是==重点==」
 // 无空格场景会失效；这里放宽为任意位置触发，对齐 ColaMD 的 `/==([^=]+)==/`。
@@ -190,16 +192,11 @@ export function useNomiTiptapEditor<V>(options: NomiTiptapEditorOptions<V>, deps
  * Each surface renders its own shell (full-height toolbar vs floating bar) but
  * shares this kernel + useRichTextActions().
  */
-type RichTextApplyMode = 'insert' | 'replace' | 'append'
-
 type NomiRichTextTools = {
   readFullText: () => string
   readSelectionText: () => string
-  /** Apply markdown at an explicit ProseMirror range captured by the caller. */
+  /** Put markdown in place of a ProseMirror range (from === to: at that position). One undo step. */
   applyAtRange: (content: string, range: { from: number; to: number }) => void
-  insertAtCursor: (content: string) => void
-  replaceSelection: (content: string) => void
-  appendToEnd: (content: string) => void
 }
 
 export function isEditorReady(editor: Editor | null): editor is Editor {
@@ -294,36 +291,20 @@ export function useNomiRichTextEditor(options: {
   }, [editor, editable])
 
   const tools = React.useMemo<NomiRichTextTools>(() => {
-    const apply = (text: string, mode: RichTextApplyMode) => {
-      if (!isEditorReady(editor)) return
-      const tiptapContent = markdownToTiptapContent(text)
-      if (!tiptapContent.length) return
-      const chain = editor.chain().focus()
-      if (mode === 'append') {
-        chain.setTextSelection(editor.state.doc.content.size).insertContent(tiptapContent).run()
-        return
-      }
-      if (mode === 'replace') {
-        chain.deleteSelection().insertContent(tiptapContent).run()
-        return
-      }
-      chain.insertContent(tiptapContent).run()
-    }
-    const applyAtRange = (text: string, range: { from: number; to: number }) => {
-      if (!isEditorReady(editor)) return
-      const tiptapContent = markdownToTiptapContent(text)
-      if (!tiptapContent.length) return
-      const chain = editor.chain().focus().setTextSelection(range)
-      if (range.from !== range.to) chain.deleteSelection()
-      chain.insertContent(tiptapContent).run()
-    }
     return {
       readFullText: () => (isEditorReady(editor) ? editor.getText({ blockSeparator: '\n' }).trim() : ''),
       readSelectionText: () => (isEditorReady(editor) ? readSelectedText(editor) : ''),
-      applyAtRange,
-      insertAtCursor: (content) => apply(content, 'insert'),
-      replaceSelection: (content) => apply(content, 'replace'),
-      appendToEnd: (content) => apply(content, 'append'),
+      applyAtRange: (text, range) => {
+        if (!isEditorReady(editor)) return
+        const blocks = Fragment.from(createNodeFromContent(markdownToTiptapContent(text), editor.schema))
+        if (!blocks.childCount) return
+        editor.chain().focus().command(({ tr }) => {
+          const { from, to } = range.from < range.to ? range : TextSelection.near(tr.doc.resolve(range.from))
+          replaceWithBlocks(tr, from, to, new Slice(blocks, 0, 0))
+          tr.setSelection(TextSelection.near(tr.doc.resolve(tr.mapping.map(to)), -1))
+          return true
+        }).run()
+      },
     }
   }, [editor])
 

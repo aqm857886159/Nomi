@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom'
 import { IconX } from '@tabler/icons-react'
 import { NomiImage } from '../../../design/media'
 import { useModalInputLayer } from '../../../design/modalInputLayer'
+import { NOMI_OVERLAY_Z_INDEX } from '../../../design/overlayLayers'
 import { cn } from '../../../utils/cn'
 import { useVideoPlaybackHeal } from '../../../media/useVideoPlaybackHeal'
 import { VideoPlaybackStatusOverlay } from '../../../media/VideoPlaybackStatusOverlay'
@@ -23,13 +24,14 @@ type Props = {
 export default function NodeMediaPreviewDialog({ mediaType, url, title, onClose, onStep }: Props): JSX.Element {
   const { t } = useTranslation()
   // 此前这里的 <video> 连 onError 都没有：点开大图播不了 = 纯黑 + 零提示，用户无从判断也无从修。
-  const heal = useVideoPlaybackHeal({ rawUrl: url })
+  const heal = useVideoPlaybackHeal({ rawUrl: url, openedByHand: true })
   const closeButtonRef = React.useRef<HTMLButtonElement | null>(null)
   const canvasViewport =
     typeof document === 'undefined' ? null : document.querySelector<HTMLElement>('.workbench-generation__canvas')
   useModalInputLayer(Boolean(canvasViewport), canvasViewport, {
     canHandle: () => canvasLayerMayHandleInput(() => true),
     onEscape: onClose,
+    priority: NOMI_OVERLAY_Z_INDEX.applicationModal,
     ...(onStep ? { onArrow: onStep } : {}),
   })
 
@@ -103,7 +105,7 @@ export default function NodeMediaPreviewDialog({ mediaType, url, title, onClose,
       </button>
 
       {mediaType === 'video' ? (
-        <div className="relative flex max-h-full max-w-full" onPointerDown={(event) => event.stopPropagation()}>
+        <div className="relative flex max-h-full max-w-full" onPointerDown={(event) => event.stopPropagation()} onClick={heal.playAgain}>
           <video
             src={heal.playbackUrl}
             className="max-h-full max-w-full rounded-nomi bg-nomi-ink shadow-nomi-lg"

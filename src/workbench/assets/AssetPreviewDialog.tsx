@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom'
 import { IconDownload, IconLoader2, IconX } from '@tabler/icons-react'
 import { NomiImage } from '../../design/media'
 import { useModalInputLayer } from '../../design/modalInputLayer'
+import { NOMI_OVERLAY_Z_INDEX } from '../../design/overlayLayers'
 import { cn } from '../../utils/cn'
 import { useVideoPlaybackHeal } from '../../media/useVideoPlaybackHeal'
 import { VideoPlaybackStatusOverlay } from '../../media/VideoPlaybackStatusOverlay'
@@ -41,6 +42,7 @@ export function AssetPreviewDialog({ asset, onClose, sequence, initialIndex = 0 
   const [sequenceIndex, setSequenceIndex] = React.useState(() => Math.max(0, Math.min(initialIndex, (sequence?.length ?? 1) - 1)))
   useModalInputLayer(true, null, {
     onEscape: onClose,
+    priority: NOMI_OVERLAY_Z_INDEX.applicationModal,
     ...(sequence && sequence.length > 0 ? {
       onArrow: (delta) => setSequenceIndex((index) => Math.max(0, Math.min(sequence.length - 1, index + delta))),
     } : {}),
@@ -50,7 +52,7 @@ export function AssetPreviewDialog({ asset, onClose, sequence, initialIndex = 0 
   const currentPlayable = currentItem?.playable ?? true
   const currentAudio = currentItem?.audio
   const currentDuration = sequence?.[sequenceIndex]?.durationSec ?? 0
-  const heal = useVideoPlaybackHeal({ rawUrl: current.renderUrl })
+  const heal = useVideoPlaybackHeal({ rawUrl: current.renderUrl, openedByHand: !sequence })
   const title = current.name || ''
   const sourceName = current.sourceProjectName?.trim() || ''
   const mediaTypeLabel = current.kind === 'video' ? t('assetLibrary.video') : t('assetLibrary.image')
@@ -193,7 +195,7 @@ export function AssetPreviewDialog({ asset, onClose, sequence, initialIndex = 0 
           </React.Suspense>
         </div>
       ) : currentPlayable && current.kind === 'video' ? (
-        <div className="relative flex max-h-full max-w-full" onPointerDown={(event) => event.stopPropagation()}>
+        <div className="relative flex max-h-full max-w-full" onPointerDown={(event) => event.stopPropagation()} onClick={heal.playAgain}>
           <video
             src={heal.playbackUrl}
             className="max-h-full max-w-full rounded-nomi bg-nomi-ink shadow-nomi-lg"

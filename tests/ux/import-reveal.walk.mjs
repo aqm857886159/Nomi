@@ -29,7 +29,7 @@ const check = (ok, message) => { if (!ok) failures.push(message) }
 const { app, win } = await launchNomiApp({
   name: `import-reveal-${LABEL}`,
   settleMs: 2500,
-  args: process.env.NO_GPU ? ['--disable-gpu', '--use-gl=swiftshader'] : [],
+  args: process.env.NO_GPU ? ['--disable-gpu'] : [],
 })
 
 try {

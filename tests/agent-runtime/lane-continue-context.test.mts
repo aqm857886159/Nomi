@@ -28,7 +28,7 @@ for (const kind of ['openai-compatible', 'openai-responses', 'anthropic'] as con
     t.after(() => first.close())
     const visible = new Promise<void>(resolve => {
       const stop = first.subscribe(projection => {
-        if (projection.parts.some(part => part.kind === 'tool-call')) {
+        if (projection.parts.some(part => part.kind === 'tool')) {
           stop(); resolve()
         }
       })

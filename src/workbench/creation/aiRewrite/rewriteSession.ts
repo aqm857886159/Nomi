@@ -1,12 +1,16 @@
+import i18n from '../../../i18n'
 import { Extension } from '@tiptap/core'
 import { Fragment, Slice, type Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { closeHistory } from '@tiptap/pm/history'
 import { Plugin, PluginKey, TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state'
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'
+import type { PromptIntent } from '../../assets/promptRewrite'
+import { promptTextBetween, replacePromptRange } from '../../assets/promptTranslateDoc'
+import { parsePromptSegments, type PromptReference } from '../../assets/promptMentions'
 import { diffRewrite } from './rewriteDiff'
 
 /**
- * 「选中文字 → AI 编辑 → 就地出结果」在文稿里的**唯一状态与落地点**。
+ * 「选中文字 → AI 编辑 → 就地出结果」在文稿和提示词里的**唯一状态与落地点**。
  *
  * 为什么是 ProseMirror 插件状态、不是 React state：区间要随文档编辑一起平移（`tr.mapping`），
  * 只有编辑器自己知道文档怎么变。结果只是「叠在原文上的画」（装饰），接受之前文档一个字没动；
@@ -19,7 +23,7 @@ export type RewriteSkillRef = { key: string; title: string; body: string }
 /** 一次「怎么改」：输入框里显示的字、给模型的话、挂着的 Skill。 */
 export type RewriteRequirement = { text: string; instruction: string; skill: RewriteSkillRef | null }
 
-type RewriteStatus = 'menu' | 'running' | 'result' | 'failed'
+type RewriteStatus = 'menu' | 'running' | 'result' | 'failed' | 'stale'
 
 export type RewriteSession = Readonly<{
   id: number
@@ -29,6 +33,8 @@ export type RewriteSession = Readonly<{
   to: number
   /** 打开那一刻区间里的文字：每一次「重来 / 追加要求」都从它出发，不从上一版结果出发。 */
   original: string
+  promptIntent?: PromptIntent
+  failureCode?: 'no-text-model' | 'unchanged'
   status: RewriteStatus
   requirement: RewriteRequirement | null
   result: string | null
@@ -38,7 +44,7 @@ export type RewriteSession = Readonly<{
 
 type RewriteMeta =
   | { type: 'open'; session: RewriteSession }
-  | { type: 'patch'; id: number; patch: Partial<Pick<RewriteSession, 'status' | 'requirement' | 'result' | 'failure' | 'failureRaw'>> }
+  | { type: 'patch'; id: number; patch: Partial<Pick<RewriteSession, 'status' | 'requirement' | 'result' | 'failure' | 'failureRaw' | 'failureCode'>> }
   | { type: 'close' }
   | { type: 'document'; id: string | null }
 
@@ -78,13 +84,21 @@ type RangeText = { text: string; positions: number[] }
 function readRange(doc: ProseMirrorNode, from: number, to: number): RangeText {
   let text = ''
   const positions: number[] = []
+  let seenBlock = false
   doc.nodesBetween(from, to, (node, pos) => {
     if (node.isTextblock) {
-      if (text.length > 0) {
+      if (doc.type.schema.nodes.assetMention ? seenBlock : text.length > 0) {
         text += '\n'
         positions.push(-1)
       }
+      seenBlock = true
       return true
+    }
+    if (doc.type.schema.nodes.assetMention && (node.type.name === 'hardBreak' || node.type.name === 'assetMention')) {
+      // A chip occupies one editor position regardless of the encoded URL length.
+      positions.push(pos)
+      text += node.type.name === 'hardBreak' ? '\n' : '\ufffc'
+      return false
     }
     if (node.isText) {
       const start = Math.max(from, pos)
@@ -146,6 +160,45 @@ export function closeRewriteTransaction(state: EditorState): Transaction {
   return state.tr.setMeta(rewriteSessionKey, { type: 'close' } satisfies RewriteMeta)
 }
 
+export function rewriteSourceMatches(state: EditorState, session: RewriteSession): boolean {
+  const read = session.promptIntent ? promptTextBetween : rangeText
+  return session.documentId === getRewriteDocumentId(state) && session.to <= state.doc.content.size
+    && read(state.doc, session.from, session.to) === session.original
+}
+
+function liveReferences(doc: ProseMirrorNode): PromptReference[] {
+  const references: PromptReference[] = []
+  doc.descendants(node => {
+    if (node.type.name === 'assetMention') {
+      const { url, index, kind } = node.attrs
+      references.push({ url, index, kind })
+    }
+  })
+  return references
+}
+
+/**
+ * 把 [from, to] 换成几块。Agent 写文稿、画布文字节点改写、AI 改写接受都从这里落。
+ *
+ * 位置怎么摆交给 ProseMirror 的 replaceRange，这里只告诉它两头接不接：
+ *   · 同一段里换成一段普通的话、在字中间插一段普通的话：还是这一段；
+ *   · 正文剩下的半段碰上普通段落：接上；其余各自成块，后半段留着自己的样子（正文不会变标题）；
+ *   · `content.openStart`：调用方说首块接着前半段写（AI 改写只有字、没有块，首行跟着原来那块）。
+ */
+export function replaceWithBlocks(tr: Transaction, from: number, to: number, { content, openStart }: Slice): void {
+  const $from = tr.doc.resolve(from)
+  const $to = tr.doc.resolve(to)
+  const isParagraph = (node: ProseMirrorNode | null) => node?.type === tr.doc.type.schema.nodes.paragraph
+  const sameBlock = content.childCount === 1 && isParagraph(content.firstChild) && $from.parent.isTextblock && $from.sameParent($to)
+    && (from < to || ($from.parentOffset > 0 && to < $to.end()))
+  const start = sameBlock || openStart > 0 || (from < to && isParagraph($from.parent) && isParagraph(content.firstChild))
+  const end = sameBlock || (from < to && isParagraph($to.parent) && isParagraph(content.lastChild))
+  // 起点在一块的最开头：从这块前面换起，不留下一个空标题（replaceRange 只替正文段做这一步）。
+  const atHead = !start && $from.parent.isTextblock && $from.parentOffset === 0 && (from < to || to < $to.end())
+  const head = atHead ? $from.before() : from
+  tr.replaceRange(head, from < to ? to : head, new Slice(content, Number(start), Number(end)))
+}
+
 /**
  * 接受 = 一笔事务：换掉区间 + 关会话。只在「结果已出、原文一字未动」时给事务，否则 null（什么都不写）。
  * 一笔事务 = 撤销栈里一条，Ctrl+Z 回到改写前。
@@ -153,23 +206,16 @@ export function closeRewriteTransaction(state: EditorState): Transaction {
 function acceptRewriteTransaction(state: EditorState): Transaction | null {
   const session = getRewriteSession(state)
   if (!session || session.status !== 'result' || !session.result) return null
-  if (session.documentId !== getRewriteDocumentId(state)) return null
-  if (rangeText(state.doc, session.from, session.to) !== session.original) return null
+  if (!rewriteSourceMatches(state, session)) return null
   const { from, to, result } = session
-  const tr = state.tr
-  const $from = state.doc.resolve(from)
-  const $to = state.doc.resolve(to)
-  if ($from.sameParent($to) && $from.parent.isTextblock && !result.includes('\n')) {
-    tr.replaceWith(from, to, state.schema.text(result, $from.marks()))
-  } else {
-    const paragraph = state.schema.nodes.paragraph
-    if (!paragraph) return null
-    const blocks = result
-      .split(/\n+/)
-      .filter((line) => line.length > 0)
-      .map((line) => paragraph.create(null, state.schema.text(line)))
+  const tr = session.promptIntent ? replacePromptRange(state, session, result, liveReferences(state.doc)) : state.tr
+  if (!session.promptIntent) {
+    const $from = state.doc.resolve(from)
+    const lines = result.split(/\n+/).filter(Boolean)
+    const marks = lines.length === 1 && $from.sameParent(state.doc.resolve(to)) ? $from.marks() : []
+    const blocks = lines.map((line) => state.schema.nodes.paragraph.create(null, state.schema.text(line, marks)))
     if (blocks.length === 0) return null
-    tr.replace(from, to, new Slice(Fragment.from(blocks), 1, 1))
+    replaceWithBlocks(tr, from, to, new Slice(Fragment.from(blocks), blocks.length > 1 ? 1 : 0, 0))
   }
   const end = Math.min(tr.mapping.map(to, 1), tr.doc.content.size)
   tr.setSelection(TextSelection.near(tr.doc.resolve(end), -1))
@@ -196,16 +242,6 @@ const ADD_CLASS = 'nomi-ai-rewrite-add whitespace-pre-wrap rounded-nomi-sm bg-wo
 const ACTION_GROUP_CLASS = 'nomi-ai-rewrite-actions relative ml-2 inline-flex select-none gap-0.5 align-middle'
 const ACTION_BUTTON_CLASS = 'group/btn relative inline-flex size-6 cursor-pointer items-center justify-center rounded-full border border-workbench-border bg-workbench-surface p-0 text-workbench-muted shadow-workbench-pop hover:text-workbench-ink'
 const TIP_CLASS = 'pointer-events-none absolute left-0 top-[30px] z-30 hidden whitespace-nowrap rounded-nomi-sm bg-workbench-ink px-2 text-caption text-workbench-surface group-hover/btn:block'
-
-const REWRITE_LABELS_DEFAULT = { accept: 'Accept', discard: 'Discard', acceptHint: 'Accept Enter', discardHint: 'Discard Esc' }
-type RewriteLabels = typeof REWRITE_LABELS_DEFAULT
-
-let labelProvider: () => RewriteLabels = () => REWRITE_LABELS_DEFAULT
-
-/** 浮在文档里的 ✓ ✕ 是裸 DOM，文案由界面层（i18n）在挂载时接进来；不接就用英文兜底。 */
-export function setRewriteLabelProvider(provider: () => RewriteLabels): void {
-  labelProvider = provider
-}
 
 // 文档里的 ✓ ✕ 是 ProseMirror 的裸 DOM 小部件，进不了 React 树：这里画的是 Tabler 的 check / x 两条路径
 // （和界面其它地方用的 IconCheck / IconX 同一套几何，14px / 2.2）。
@@ -252,26 +288,30 @@ function actionButton(options: { icon: 'check' | 'x'; label: string; hint: strin
 }
 
 function actionsWidget(view: EditorView): HTMLElement {
-  const labels = labelProvider()
   const group = document.createElement('span')
+  const prompt = getRewriteSession(view.state)?.promptIntent
   group.className = ACTION_GROUP_CLASS
+  if (prompt) {
+    group.dataset.board = 'assist.accept-discard'
+    group.classList.add('!sticky', 'bottom-0', 'right-0', 'rounded-pill', 'bg-nomi-paper')
+  }
   group.contentEditable = 'false'
   group.setAttribute('role', 'group')
   group.append(
     actionButton({
       icon: 'check',
-      label: labels.accept,
-      hint: labels.acceptHint,
+      label: i18n.t('creationAi.rewrite.accept'),
+      hint: i18n.t('creationAi.rewrite.acceptHint'),
       className: 'text-workbench-success-ink',
       onPress: () => {
-        acceptRewrite(view)
+        if (acceptRewrite(view)) view.focus()
       },
     }),
     actionButton({
       icon: 'x',
-      label: labels.discard,
-      hint: labels.discardHint,
-      onPress: () => view.dispatch(closeRewriteTransaction(view.state)),
+      label: i18n.t('creationAi.rewrite.discard'),
+      hint: i18n.t('creationAi.rewrite.discardHint'),
+      onPress: () => { view.dispatch(closeRewriteTransaction(view.state)); view.focus() },
     }),
   )
   return group
@@ -303,19 +343,38 @@ function slotWidget(id: number): () => HTMLElement {
   }
 }
 
+// Compare only the text between protected references. No serialized URL can appear in an added widget.
+function reviewParts(session: RewriteSession, result: string): ReturnType<typeof diffRewrite> {
+  if (!session.promptIntent) return diffRewrite(session.original, result)
+  const runs = (text: string) => {
+    const chunks = ['']
+    for (const segment of parsePromptSegments(text)) {
+      if (segment.type === 'mention') chunks.push('')
+      else chunks[chunks.length - 1] += segment.value
+    }
+    return chunks
+  }
+  const after = runs(result)
+  return runs(session.original).flatMap((chunk, i) => [
+    ...(i ? [{ kind: 'keep' as const, text: '\ufffc' }] : []),
+    ...diffRewrite(chunk, after[i] ?? ''),
+  ])
+}
+
 /** 纯函数：文档 + 会话 → 装饰。单测不需要 DOM，渲染时才真的造节点。 */
 export function buildRewriteDecorations(doc: ProseMirrorNode, session: RewriteSession): DecorationSet {
-  const slot = Decoration.widget(doc.resolve(session.to).after(), slotWidget(session.id), {
+  const decorations: Decoration[] = []
+  if (!session.promptIntent) decorations.push(Decoration.widget(doc.resolve(session.to).after(), slotWidget(session.id), {
     side: 1,
     key: `rewrite-slot-${session.id}`,
     ignoreSelection: true,
     stopEvent: () => true,
-  })
-  if (session.status !== 'result' || session.result === null) {
-    return DecorationSet.create(doc, [Decoration.inline(session.from, session.to, { class: PENDING_CLASS }), slot])
+  }))
+  if (session.status !== 'result' || session.result === null || session.promptIntent === 'translate') {
+    if (!session.promptIntent || session.status === 'running') decorations.push(Decoration.inline(session.from, session.to, { class: PENDING_CLASS }))
+    return DecorationSet.create(doc, decorations)
   }
   const { positions } = readRange(doc, session.from, session.to)
-  const decorations: Decoration[] = [slot]
   let cursor = 0
   const anchorAt = (offset: number): number => {
     const before = positions[offset - 1]
@@ -324,7 +383,7 @@ export function buildRewriteDecorations(doc: ProseMirrorNode, session: RewriteSe
     if (here !== undefined && here >= 0) return here
     return session.from
   }
-  diffRewrite(session.original, session.result).forEach((part, index) => {
+  reviewParts(session, session.result).forEach((part, index) => {
     if (part.kind === 'add') {
       decorations.push(Decoration.widget(anchorAt(cursor), addedWidget(part.text), { side: 1, key: `rewrite-add-${session.id}-${index}`, ignoreSelection: true }))
       return
@@ -347,7 +406,7 @@ export function buildRewriteDecorations(doc: ProseMirrorNode, session: RewriteSe
     cursor += part.text.length
   })
   decorations.push(
-    Decoration.widget(paragraphEnd(doc, session.to), actionsWidget, {
+    Decoration.widget(session.promptIntent ? doc.content.size : paragraphEnd(doc, session.to), actionsWidget, {
       side: 2,
       key: `rewrite-actions-${session.id}`,
       ignoreSelection: true,
@@ -403,6 +462,21 @@ export function createRewritePlugin(): Plugin<RewritePluginState> {
         const previous = state.session
         if (!previous) return state
         if (meta?.type === 'patch') return withSession(meta.id === previous.id ? { ...previous, ...meta.patch } : previous)
+        if (previous.promptIntent) {
+          if (!tr.docChanged) return state
+          // Include edits at either edge of a whole prompt. A reference renumbering changes no serialized text.
+          const full = { from: 1, to: tr.doc.content.size - 1 }
+          if (promptTextBetween(tr.doc, full.from, full.to) === promptTextBetween(tr.before, 1, tr.before.content.size - 1)) return state
+          // A partial translation never expands to the entire prompt just because the caret moved.
+          const partial = previous.promptIntent === 'translate' && (previous.from > 1 || previous.to < tr.before.content.size - 1)
+          const range = partial ? { from: tr.mapping.map(previous.from, 1), to: tr.mapping.map(previous.to, -1) } : full
+          if (partial && range.from >= range.to) return withSession(null)
+          return withSession({
+            ...previous, ...range, original: promptTextBetween(tr.doc, range.from, range.to),
+            status: previous.status === 'menu' ? 'menu' : 'stale',
+            result: null, failure: null, failureRaw: null, failureCode: undefined,
+          })
+        }
         let current = previous
         if (tr.docChanged) {
           const from = tr.mapping.map(previous.from, 1)
@@ -420,14 +494,23 @@ export function createRewritePlugin(): Plugin<RewritePluginState> {
       },
     },
     props: {
+      attributes(state): Record<string, string> {
+        const session = getRewriteSession(state)
+        if (session?.promptIntent) {
+          if (session.status === 'running') return { 'data-board': 'assist.pending' }
+          if (session.status === 'result') return { 'data-board': 'assist.diff' }
+        }
+        return {}
+      },
       decorations(state) {
         const session = getRewriteSession(state)
         return session ? buildRewriteDecorations(state.doc, session) : DecorationSet.empty
       },
       handleKeyDown(view, event) {
         const session = getRewriteSession(view.state)
-        if (!session || event.isComposing) return false
+        if (!session || event.isComposing || event.keyCode === 229 || view.composing) return false
         if (event.key === 'Escape') {
+          if (session.promptIntent) event.stopPropagation()
           view.dispatch(closeRewriteTransaction(view.state))
           return true
         }
@@ -441,9 +524,10 @@ export function createRewritePlugin(): Plugin<RewritePluginState> {
   })
 }
 
-/** 创作编辑器专用（画布文字节点不挂）：见 `RICH_TEXT_FEATURE_EXTENSIONS`。 */
+/** 文稿与提示词编辑器共用（画布文字节点不挂）：见 `RICH_TEXT_FEATURE_EXTENSIONS`。 */
 export const AiRewriteExtension = Extension.create({
   name: 'aiRewrite',
+  priority: 1050,
   addProseMirrorPlugins() {
     return [createRewritePlugin()]
   },

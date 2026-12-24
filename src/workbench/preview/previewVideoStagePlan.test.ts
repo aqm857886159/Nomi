@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { resolveVideoClipMediaTimeSeconds } from '../player/timelinePlayback'
-import { createDefaultTimeline } from '../timeline/timelineMath'
+import { createDefaultTimeline } from '../timeline/kernel/timelineSavedForm'
+import { playableClip } from '../timeline/timelinePlaybackUrl'
 import { resolveTimelineTransitionsAtFrame } from '../timeline/timelineTransition'
 import type { TimelineClip, TimelineTransition } from '../timeline/timelineTypes'
 import { createPreviewVideoStagePlanner } from './previewVideoStagePlan'
@@ -13,11 +14,11 @@ function clip(id: string, startFrame: number, overrides: Partial<TimelineClip> =
   }
 }
 
-function setup(clips: TimelineClip[], transitions: TimelineTransition[] = [], resolveUrl?: (clip: TimelineClip) => string) {
+function setup(clips: TimelineClip[], transitions: TimelineTransition[] = []) {
   const timeline = createDefaultTimeline()
-  timeline.tracks.find(track => track.type === 'video')!.clips = clips
+  timeline.tracks.find(track => track.id === 'videoTrack')!.clips = clips
   timeline.transitions = transitions
-  const plan = createPreviewVideoStagePlanner(timeline, resolveUrl)
+  const plan = createPreviewVideoStagePlanner(timeline)
   return (frame: number, playing = true) => plan(frame, resolveTimelineTransitionsAtFrame(timeline, frame)[0] ?? null, playing)
 }
 
@@ -54,10 +55,9 @@ describe('continuous video stage', () => {
   )
 
   it('compares resolved sources and accepts matching clips without node IDs', () => {
-    const alias = { ...b, url: 'alias.mp4' }
-    expect(setup([a, alias], [], () => 'resolved.mp4')(30).activeVideoSlot)
-      .toMatchObject({ segKey: 'seg:a', url: 'resolved.mp4' })
-    expect(setup([a, b], [], item => item.id)(30).activeVideoSlot?.segKey).toBe('seg:b')
+    const saved = new Map([['a.mp4', { url: 'resolved.mp4' }], ['alias.mp4', { url: 'resolved.mp4' }]])
+    const resolved = [a, { ...b, url: 'alias.mp4' }].map(item => playableClip(item, [], saved))
+    expect(setup(resolved)(30).activeVideoSlot).toMatchObject({ segKey: 'seg:a', url: 'resolved.mp4' })
     expect(setup([a, b].map(item => ({ ...item, sourceNodeId: '' })))(30).activeVideoSlot?.segKey).toBe('seg:a')
   })
 

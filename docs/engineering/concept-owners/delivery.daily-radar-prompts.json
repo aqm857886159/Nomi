@@ -14,6 +14,10 @@
     {
       "path": "scripts/daily-radar-session.mjs",
       "symbol": "RADARS"
+    },
+    {
+      "path": "scripts/daily-radar-session.mjs",
+      "symbol": "fetchRadars"
     }
   ],
   "forbidden_derivations": [],
@@ -23,5 +27,5 @@
     "scripts/claude-hooks/daily-radar.sh"
   ],
   "since": "2026-12-15",
-  "notes": "合同 docs/fixes/2026-12-15-ai-context-phase1a-hook-pointers.root-cause.json：SessionStart 每日雷达清单与供应商模型分诊提示（指向活文档 docs/engineering/daily-radars.md，不含历史计划文件指针）由 RADARS 单源维护，check-hook-behavior.mjs 复用同一清单做离线验证。"
+  "notes": "合同 docs/fixes/2026-12-15-ai-context-phase1a-hook-pointers.root-cause.json：SessionStart 每日雷达清单与供应商模型分诊提示（指向活文档 docs/engineering/daily-radars.md，不含历史计划文件指针）由 RADARS 单源维护，check-hook-behavior.mjs 复用同一清单做离线验证。2026-12-23 起抓和看分开：结果只由 fetchRadars 写，开会话只读（合同 docs/fixes/2026-12-23-radar-fetch-in-session-hook.root-cause.json）。"
 }

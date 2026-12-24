@@ -1,0 +1,214 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-23-outside-write-single-entrance",
+  "problem_type": "外部往项目里写，谁管这份内容没有唯一答案",
+  "symptom": "外部 Agent 往剧本加一段或往画布加镜头，回「已应用」，创作者打开项目却看不到。停在项目库页必现；正在打开项目时，外部加的镜头会被下一次自动保存盖掉；关着 Nomi 走旧入口，整篇标题、列表、表格被压成纯文字。",
+  "direct_cause": "每个外部入口在请求开头各看一眼项目开没开，再各走各的写法。停在项目库时闸把「没打开项目」当成匹配，段落写进一篇不属于任何项目的空白稿；窗口已经读走旧内容、还没接手时外部直接写盘；盘上那条写法把整篇转成文字再拼回去。",
+  "class_root": "「此刻归窗口管，还是归盘上那份管」没有唯一的主人，也不在动手那一刻判断；没列进名单的操作默认放行。",
+  "context": {
+    "kind": "not-context-related",
+    "evidence": "外部写入的归属判断写在主进程和窗口的代码里，用固定步骤就能复现，和 Agent 的上下文无关。"
+  },
+  "affected_population": [
+    "用 Claude Code、Codex、Cursor 等外部 Agent 改剧本或画布的创作者",
+    "自动成片跑到一半退回项目库页的创作者"
+  ],
+  "scope_paths": [
+    "electron/capabilityCore/projectOutsideAccess.ts",
+    "electron/capabilityCore/canvasReadSurfaceRegistry.ts",
+    "electron/capabilityCore/gateway.ts",
+    "electron/capabilityCore/documentSurface.ts",
+    "electron/capabilityCore/rpcServer.ts",
+    "electron/capabilityCore/dispatcher.ts",
+    "electron/projects/projectOpenRead.ts",
+    "electron/projects/projectCanvasWrite.ts",
+    "electron/workspace/workspaceRepository.ts",
+    "electron/shared/document/documentContent.ts",
+    "electron/shared/agentCapabilities/documentWrite.ts",
+    "src/workbench/project/documentSessionPort.ts",
+    "src/workbench/capability/capabilityProjectBinding.ts",
+    "src/workbench/capability/capabilityApplyHandler.ts",
+    "electron/productionRun/productionRunService.ts",
+    "electron/capabilityCore/canvasReadSurfaceIpc.ts",
+    "electron/projects/projectsIpc.ts",
+    "electron/projects/repository.ts",
+    "src/workbench/generationCanvas/runner/textActions.ts"
+  ],
+  "entry_points": [
+    "启动器连着的窗口（回环接口）",
+    "旧入口（配置直接指向应用本体、不开窗口）",
+    "自动成片驱动转给窗口的排片、导出、落分镜"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "要回答的是「Nomi 的窗口此刻管不管这个项目」，这份状态只存在于我们自己的主进程里；编辑器、存储和协议库的文档都不能替它作答。同类产品的写法对照记在方向检查里。",
+  "invariants": [
+    "外部对项目内容的读和写只有一个入口，动手那一刻向登记表问一次归谁；看和排进写盘队列在同一拍里做完。",
+    "打开项目的读盘有自己的通道，登记「正在打开」和读盘是同一步，并先等写盘队列清空；每一种结束都清掉登记。",
+    "窗口只替它正打开着的那个项目办事；没有打开任何项目也算不是它。放行的操作写进名单并各写理由。",
+    "「已应用」只在盘上读得回新内容之后才给。",
+    "写在光标处和改选区要有真位置：项目没打开、创作者不在创作页，或这一篇从没点过，就如实说没有位置、一个字不动，并告诉外部可以改成加在文末。",
+    "换掉一段文字只有一种写法（replaceWithBlocks，位置交给 ProseMirror 的 replaceRange）：同一段里换字还是一段，剩下的半句保留自己的类型。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/capabilityCore/projectOutsideAccess.ts",
+    "tests": [
+      "electron/capabilityCore/projectOutsideAccess.test.ts",
+      "src/workbench/capability/externalWriteWhileOpening.test.ts"
+    ]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-06",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "src/workbench/capability/capabilityApplyHandler.ts",
+      "symbol": "handleCapabilityApply"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/NomiStudioApp.tsx",
+      "symbol": "handleCapabilityApply"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/projectOutsideAccess.ts",
+      "symbol": "updateProject"
+    },
+    {
+      "kind": "write",
+      "path": "electron/projects/projectCanvasWrite.ts",
+      "symbol": "updateProject"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/capability/capabilityApplyHandler.ts",
+      "symbol": "assertWindowServesProject"
+    }
+  ],
+  "door_reduction": {
+    "before": 8,
+    "after": 5,
+    "why_not": "剩下的门各有各的活：窗口登记和处理请求、外部写盘、后台生成结果落盘、窗口的闸。后两个写盘入口都在同一条写盘队列里取现值再改。"
+  },
+  "generality_proof": "画布和剧本共用同一个入口，新接一样内容只写「窗口里怎么改」和「盘上怎么改」两段，不能自己判断归谁。窗口这一侧默认拒，新加的操作不登记就不会写进别处。",
+  "shared_boundaries": [
+    {
+      "path": "electron/capabilityCore/projectOutsideAccess.ts",
+      "symbol": "writeProjectFromOutside",
+      "responsibility": "外部写项目的唯一入口：开着交窗口，关着排进写盘队列，正在打开就等。"
+    },
+    {
+      "path": "electron/capabilityCore/canvasReadSurfaceRegistry.ts",
+      "symbol": "projectPresence",
+      "responsibility": "唯一回答一个项目此刻开着、关着还是正在打开。"
+    },
+    {
+      "path": "src/workbench/capability/capabilityProjectBinding.ts",
+      "symbol": "assertWindowServesProject",
+      "responsibility": "窗口只替正打开着的项目办事，两份放行名单各带理由。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/capabilityCore/rpcServer.ts",
+      "entry_point": "启动器来的读写",
+      "disposition": "enforced",
+      "evidence": "不再在请求开头挑网关，画布和剧本都调 createProjectGateway。"
+    },
+    {
+      "path": "electron/capabilityCore/mcpHttpForwarder.ts",
+      "entry_point": "旧入口来的读写",
+      "disposition": "enforced",
+      "evidence": "旧入口自己的那个进程已删（#2246），它现在只转发给开着的 Nomi，落在 rpcServer 那同一个 createProjectGateway 上。"
+    },
+    {
+      "path": "electron/capabilityCore/dispatcher.ts",
+      "entry_point": "派发表里另一条写文稿的路",
+      "disposition": "enforced",
+      "evidence": "只有旧入口在用，不核创作者点头，也不记写入记录；随旧入口一起删，dispatcherRouteClosure.test.ts 守住不许再长。"
+    },
+    {
+      "path": "electron/shared/agentCapabilities/documentWrite.ts",
+      "entry_point": "写在光标处、改选区时绑定位置",
+      "disposition": "enforced",
+      "evidence": "独立验收查出：没有光标时放到全文最前面还回「已应用」。现在 bindDocumentWrite 对插入和选区同一条规矩，盘上那条写法的类型里没有「插入」；应用内和外部都从 documentStateOnPage 取位置，切走的创作页不算。"
+    },
+    {
+      "path": "electron/productionRun/productionRunDriverOps.ts",
+      "entry_point": "自动成片的排片与导出",
+      "disposition": "enforced",
+      "evidence": "没打开项目时窗口拒绝；驱动停在原来那一步，重新打开项目接着走，已生成的镜头不重做。"
+    },
+    {
+      "path": "src/workbench/project/projectPersistenceService.ts",
+      "entry_point": "窗口自己的整份保存",
+      "disposition": "not-affected",
+      "evidence": "窗口对没打开的项目整份写，要靠保存时比对修订号，协调另立一条。"
+    }
+  ],
+  "recurrence_of": [
+    "2026-09-06-mcp-lease-project-binding",
+    "2026-10-07-external-write-keeps-landed"
+  ],
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "9 月那次只收了素材、导出和时间轴，剧本和版面因为一句没核过的理由留在旧闸后面；10 月那次只收了画布的合并，没收「谁管」。",
+    "same_class_scan": [
+      "列了主进程转给窗口的全部操作，逐个核没打开项目时今天会怎样、改了以后会怎样；放行的每个写了理由。",
+      "「document.write 不读当前项目，读的是 activeDocumentId，所以不同族」不成立：窗口里的数据都属于正打开的那个项目，没打开时 activeDocumentId 指着一篇无主的空白稿。",
+      "搜了 electron 里直接写项目文件的外部入口，只剩 projectOutsideAccess 一处分流。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "route-deletion",
+    "enforcement_path": "electron/capabilityCore/projectOutsideAccess.ts",
+    "invariant": "外部写入没有第二条路可走；窗口的闸默认拒，不登记就不放行。",
+    "failure_mode": "没有打开项目时，document.write 若再被放行，capabilityApplyHandler.projectBinding.test.ts 的逐个操作表会红；写盘若再抢在打开之前，externalWriteWhileOpening.test.ts 会红；窗口说「还没接手」若再靠错误上的码过桥，同一份测试也会红。",
+    "exception_policy": "none",
+    "strategy": "删掉三种网关和旧入口自己的挑法，归谁只问登记表；打开项目的读盘和登记合成一步，忘了登记就读不到盘；盘上的改法只收锁内拿到的现值；窗口办没办成是一份普通数据，过桥不丢。",
+    "artifacts": [
+      "electron/capabilityCore/projectOutsideAccess.ts",
+      "electron/capabilityCore/canvasReadSurfaceRegistry.ts",
+      "src/workbench/capability/capabilityProjectBinding.ts",
+      "electron/shared/document/documentContent.ts"
+    ]
+  },
+  "regression_tests": [
+    "src/workbench/capability/externalWriteWhileOpening.test.ts",
+    "src/workbench/capability/capabilityApplyHandler.projectBinding.test.ts",
+    "src/workbench/capability/capabilityApplyHandler.documentWrite.test.ts",
+    "electron/capabilityCore/projectOutsideAccess.test.ts",
+    "electron/capabilityCore/canvasReadSurfaceRegistry.test.ts",
+    "electron/projects/projectCanvasWrite.test.ts",
+    "electron/capabilityCore/rpcServer.test.ts",
+    "electron/capabilityCore/documentWriteTransportAdapters.selection.test.ts",
+    "electron/capabilityCore/mcpSemanticOperationMatrix.test.ts",
+    "electron/productionRun/productionRunDriver.test.ts"
+  ],
+  "class_regression_tests": [
+    "src/workbench/capability/externalWriteWhileOpening.test.ts",
+    "src/workbench/capability/capabilityApplyHandler.projectBinding.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/capabilityCore/gateway.ts",
+      "electron/capabilityCore/documentSurface.ts",
+      "electron/capabilityCore/rpcServer.ts",
+      "src/workbench/capability/capabilityProjectBinding.ts"
+    ],
+    "rationale": "磁盘网关、请求开头的挑法、整篇转文字再拼回去的写法、「实时面」名单和没打开就放行的那一支都删了。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "没有新增或升级依赖，用的是已有的写盘队列、登记表和编辑器转换。",
+    "exit_criteria": []
+  },
+  "migration": "项目文件的形状不变，老项目不用转换。以前已经被压成纯文字、或写进无主空白稿的内容找不回来。旧入口的配置不自动改写：有身份的照样转给开着的 Nomi，走同一个写法；没有身份的会提示先打开一次 Nomi 更新连接。",
+  "residual_risks": [
+    "窗口对没打开的项目整份保存，仍可能盖掉外部写入，要靠保存时比对修订号。",
+    "外部写进盘上的内容不在编辑器的撤销历史里，确认卡不再说可以撤销。"
+  ]
+}

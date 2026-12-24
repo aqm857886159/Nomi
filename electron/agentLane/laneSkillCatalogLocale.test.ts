@@ -50,8 +50,8 @@ describe("laneSkillCatalog locale projection and byte budget", () => {
     expect(enIndex.promptSection).not.toContain("治 AI 视频多镜头");
     // 入仓的第三方技能：两种界面语言各读到自己的简介（单一目录、一份正文，双语走 curation 的 title / summary）
     expect(enIndex.promptSection).toContain("<name>seedance-2-prompt-guide</name>");
-    expect(enIndex.promptSection).toContain("Write Seedance 2.0 video prompts - @ references");
-    expect(enIndex.promptSection).not.toContain("教你给即梦 Seedance 2.0 写提示词");
+    expect(enIndex.promptSection).toContain("Official Volcano Engine Seedance 2.0 prompt engineering and troubleshooting guide");
+    expect(enIndex.promptSection).not.toContain("火山引擎官方 Seedance 2.0 提示词重构与排障指南");
 
     // 同一会话中途切换界面语言到中文：fingerprint 包含 locale，下一次 refresh 立即重算为中文描述
     setDesktopLocale("zh-CN");
@@ -59,8 +59,8 @@ describe("laneSkillCatalog locale projection and byte budget", () => {
     expect(zhIndex).not.toBe(enIndex);
     expect(zhIndex.promptSection).toContain("做产品/品牌宣传片");
     expect(zhIndex.promptSection).toContain("治 AI 视频多镜头");
-    expect(zhIndex.promptSection).toContain("教你给即梦 Seedance 2.0 写提示词");
-    expect(zhIndex.promptSection).not.toContain("Write Seedance 2.0 video prompts - @ references");
+    expect(zhIndex.promptSection).toContain("火山引擎官方 Seedance 2.0 提示词重构与排障指南");
+    expect(zhIndex.promptSection).not.toContain("Official Volcano Engine Seedance 2.0 prompt engineering and troubleshooting guide");
   });
 
   it("falls back to frontmatter description when a user skill has no localized curation summary", () => {
@@ -93,5 +93,65 @@ describe("laneSkillCatalog locale projection and byte budget", () => {
     expect(() => assertWithinAvailableSkillsBudget(bloatedSection, AVAILABLE_SKILLS_EN_BYTE_CEILING)).toThrow(
       /byte budget exceeded/,
     );
+  });
+
+  it("excludes search-only Tier 1 skills from <available_skills> while keeping them in entries and trustedSkillRoots", async () => {
+    const skillsRoot = path.resolve(process.cwd(), "skills");
+    const { records } = await discoverSkillRecords([{ path: skillsRoot, origin: "builtin" }]);
+    const visible = canonicalizeLocations(records.filter(isCreatorVisibleSkill));
+    const seedance = visible.find((record) => record.directoryName === "seedance-2-prompt-guide");
+    expect(seedance).toBeDefined();
+
+    const tieredRecords: SkillRecord[] = [
+      ...visible,
+      {
+        ...seedance!,
+        name: "tier1-search-only-guide",
+        directoryName: "tier1-search-only-guide",
+        filePath: "/skills/tier1-search-only-guide/SKILL.md",
+        packageDir: "/skills/tier1-search-only-guide",
+        curation: {
+          ...seedance!.curation!,
+          indexTier: "search-only",
+          title: { "zh-CN": "按需指南", en: "On-demand guide" },
+          summary: { "zh-CN": "只通过按需检索发现。", en: "Discover only via search_library." },
+        },
+      },
+    ];
+
+    for (const locale of ["zh-CN", "en"] as const) {
+      setDesktopLocale(locale);
+      const indexSource = createLaneSkillIndexSource(() => tieredRecords);
+      const index = await indexSource.refresh();
+      expect(index.entries.some((entry) => entry.name === "tier1-search-only-guide")).toBe(true);
+      expect(index.trustedSkillRoots).toContain("/skills/tier1-search-only-guide");
+      expect(index.promptSection).not.toContain("tier1-search-only-guide");
+      assertWithinAvailableSkillsBudget(
+        index.promptSection,
+        locale === "zh-CN" ? AVAILABLE_SKILLS_ZH_BYTE_CEILING : AVAILABLE_SKILLS_EN_BYTE_CEILING,
+      );
+    }
+
+    // 切换 indexTier 必须让 fingerprint 失效并立即重算 promptSection
+    let currentTier: "resident" | "search-only" = "search-only";
+    setDesktopLocale("en");
+    const source = createLaneSkillIndexSource(() => [
+      {
+        ...seedance!,
+        name: "flip-tier-skill",
+        directoryName: "flip-tier-skill",
+        filePath: "/skills/flip-tier-skill/SKILL.md",
+        packageDir: "/skills/flip-tier-skill",
+        curation: { ...seedance!.curation!, indexTier: currentTier },
+      },
+    ]);
+    const hidden = await source.refresh();
+    expect(hidden.promptSection).toBe("");
+    expect(hidden.trustedSkillRoots).toEqual(["/skills/flip-tier-skill"]);
+
+    currentTier = "resident";
+    const shown = await source.refresh();
+    expect(shown).not.toBe(hidden);
+    expect(shown.promptSection).toContain("<name>flip-tier-skill</name>");
   });
 });

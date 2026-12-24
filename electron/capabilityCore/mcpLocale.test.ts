@@ -1,3 +1,4 @@
+import { desktopT } from '../desktopStrings'
 import { describe, it, expect } from 'vitest'
 import { createMcpProtocol, type McpTransport } from './mcpProtocol'
 
@@ -10,7 +11,7 @@ function harness(getLocale?: () => 'zh-CN' | 'en') {
   const transport: McpTransport = {
     send: (m) => frames.push(m as RpcMessage),
     invoke: (async (method: string) => {
-      if (method === 'models.list') return { models: [{ model: 'seedream@apimart', label: 'Seedream', kind: 'image', keyStatus: 'ok', statusReason: '已接入且可用', references: { image: false, video: false, audio: false, multiImage: false, referenceModes: [] } }] }
+      if (method === 'models.list') return { models: [{ model: 'seedream@apimart', label: 'Seedream', kind: 'image', keyStatus: 'ok', statusReason: desktopT('catalog.usable', {}, 'zh-CN'), references: { image: false, video: false, audio: false, multiImage: false, referenceModes: [] } }] }
       throw new Error(`unexpected ${method}`)
     }) as McpTransport['invoke'],
     isAppOpen: () => true,
@@ -34,7 +35,7 @@ describe('locale 接线（transport.getLocale 贯穿到 tool-result 文本）', 
     await flush()
     const text = ((frames.find((f) => f.id === 1)?.result as { content?: Array<{ type?: string; text?: string }> })?.content?.find((c) => c.type === 'text')?.text) || ''
     expect(text).toContain('usable model(s)')
-    expect(text).not.toContain('可用模型')
+    expect(text).not.toContain(desktopT('models.usable', { count: 0 }, 'zh-CN'))
   })
 
   it('getLocale=()=>"zh-CN" → 中文转述', async () => {
@@ -42,7 +43,7 @@ describe('locale 接线（transport.getLocale 贯穿到 tool-result 文本）', 
     callListModels(protocol)
     await flush()
     const text = ((frames.find((f) => f.id === 1)?.result as { content?: Array<{ type?: string; text?: string }> })?.content?.find((c) => c.type === 'text')?.text) || ''
-    expect(text).toContain('可用模型')
+    expect(text).toContain(desktopT('models.usable', { count: 0 }, 'zh-CN'))
   })
 
   it('未提供 getLocale → 缺省 zh-CN（不崩、不强行英文）', async () => {
@@ -50,6 +51,6 @@ describe('locale 接线（transport.getLocale 贯穿到 tool-result 文本）', 
     callListModels(protocol)
     await flush()
     const text = ((frames.find((f) => f.id === 1)?.result as { content?: Array<{ type?: string; text?: string }> })?.content?.find((c) => c.type === 'text')?.text) || ''
-    expect(text).toContain('可用模型')
+    expect(text).toContain(desktopT('models.usable', { count: 0 }, 'zh-CN'))
   })
 })

@@ -22,9 +22,17 @@ export function labAssistantItem(_id: string, text: string): readonly LanePart[]
 }
 export function labToolItem(id: string, capabilityId: string, isError = false): readonly LanePart[] {
   const toolName = capabilityAliasesFor(capabilityId, 'pi')[0] ?? capabilityId
-  const call: LanePart = { ...identity, kind: 'tool-call', toolCallId: id, toolName, args: {}, running: false }
-  return [call, {
-    ...identity, kind: 'tool-result', toolCallId: id, toolName, text: '', isError,
+  return [{
+    ...identity,
+    kind: 'tool',
+    toolCall: {
+      toolCallId: id,
+      title: toolName,
+      name: toolName,
+      kind: 'other',
+      status: isError ? 'failed' : 'completed',
+      rawInput: {},
+    },
   }]
 }
 export function labFailureItem(_id: string, text: string, nextAction?: string): readonly LanePart[] {

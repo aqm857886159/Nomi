@@ -71,7 +71,7 @@ metadata:
           - kind: video
             family: seedance
       - id: assemble
-        goal: 按镜序排到时间轴：开场 3 秒留钩子、结尾留悬念，准备预览导出。
+        goal: 剪辑已有片段，开场 3 秒留钩子、结尾留悬念，准备预览导出。
         tools:
           - look_at_canvas
           - read_timeline
@@ -99,7 +99,7 @@ metadata:
         url: https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/drama-short/SKILL.md
         revision: 7a072f12d4e35d1bf341403d942e5c0c702e6c7b
         author: Nomi contributors
-        changes: Nomi adds library presentation metadata; the skill body is unchanged.
+        changes: Nomi adds library metadata and clarifies timeline handoff.
         evidence:
         - https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/drama-short/SKILL.md
       preview:
@@ -144,7 +144,7 @@ license: AGPL-3.0-only
    系统会在每镜生成后自动审片（身份/构图/连贯三轴），不达标的自动定向重滚；救不回的会标红告诉用户。
    **这一步花额度**，确认后才跑。
 
-5. **assemble 排时间轴** —— 先用 `read_timeline` 查看当前时间轴状态，再用 `edit_timeline` 按镜序排片，开场 3 秒留钩子、结尾留悬念。
+5. **assemble 剪辑** —— 用 `read_timeline` 核对片段。缺镜头请用户先添加，再重读；用 `edit_timeline` 修剪已有片段，保留钩子和悬念。
 
 ## 按需查阅方法论技能
 
@@ -185,3 +185,10 @@ frontmatter 里的 `stages[].skill-refs` 只作声明，运行时**不会自动�
 ## 示例
 
 - **《2:17 的男人》60 秒悬疑短剧**：深夜便利店收银员发现每晚 2:17 同一个男人来买同一瓶水——钩子、升级、反转三段式。
+
+## 扩展参考资料（按需读取）
+
+- `references/dramake/upstream-overview.md` — Dramake（MIT）短剧制作总览与按模型选路
+- `references/dramake/references/` — 角色/道具/声音圣经锁定、分镜、连续性、转场与物理失败模式（已剥离 `delivery-qa` 与脚本）
+- `references/dramake/subskills/` — 角色圣经、改编、分镜、反套路审片与模型专篇
+- `references/dramake/tested-observations.md` — 实拍观察与对比记录
