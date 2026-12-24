@@ -229,8 +229,10 @@ try {
     check(['镜头一', '配乐'].every((name) => refused.includes(name)) && refused.includes(uiTextWith('zh-CN', 'runtime.export.media.link-expired', { of: '', kind: '' })), 'Nomi 导出、链接死了：它拿到的是哪几段、为什么', refused)
     check(!refused.includes('The export is running'), 'Nomi 导出、链接死了：不会说「正在导出」', refused)
     check(await step() === 'output-error' && await reasons.count() === 1 && await reasons.isVisible(), 'Nomi 导出、链接死了：对话里那一步是没做成，不是「完成」', await step())
-    const line = await reasons.innerText()
-    check(line.split('\n').some((text) => refused.startsWith(text) && ['镜头一', '配乐'].every((name) => text.includes(name))), 'Nomi 导出、链接死了：红条上写的和它拿到的是同一句', { line, refused })
+    const told = refused.slice(0, refused.indexOf('\nNext:')), oneLine = (text) => text.replace(/\s+/g, ' ')
+    check(oneLine(await reasons.innerText()).startsWith(oneLine(told)), 'Nomi 导出、链接死了：红条上写的和它拿到的是同一句', { told, line: await reasons.innerText() })
+    await clickOrFail(reasons.getByRole('button', { name: uiText('zh-CN', 'agentPanelV4.expand') }), '展开原因')
+    check(await reasons.locator('pre').innerText() === told, 'Nomi 导出、链接死了：点开是每一段各一句', await reasons.innerText())
     nothingLeft('Nomi 导出、链接死了')
     await shot('named')
 
@@ -249,9 +251,11 @@ try {
 
     release()
     web(200)
+    // 点停的那一步现在也挂红条（所有工具都这样）；这里只管真开始导出的不多挂一条。
+    const barsBefore = await reasons.count()
     const started = await askAndHear('again', '还是导出来吧')
     check(started.includes('The export is running'), '停完马上再叫一次：Nomi 说正在导出', started)
-    check(await step() === 'output-available' && await reasons.count() === 1, '停完马上再叫一次：对话里那一步是做成了，红条只有链接死了那一条', await step())
+    check(await step() === 'output-available' && await reasons.count() === barsBefore, '停完马上再叫一次：对话里那一步是做成了，没有多一条红条', await step())
     await until('成片写好', () => films().length === 1)
     check(jobs().length === 1, '只有这一次建了任务', jobs())
     checkFilm(film(films()[0]), 'Nomi 导出的成片')

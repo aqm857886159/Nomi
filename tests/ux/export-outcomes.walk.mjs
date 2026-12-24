@@ -66,12 +66,12 @@ async function until(label, read, operations = 12) {
 /** 片段：[类型, 本机文件名, 几帧, 在时间轴上叫什么]，一段接一段。 */
 function timelineOf(clips, textClips) {
   let at = 0
-  const placed = clips.map(([type, file, frames, label = `镜头${index + 1}`], index) => {
+  const placed = clips.map(([type, file, frames, label], index) => {
     const startFrame = at
     at += frames
     const source = type === 'image' ? frames : LONG
     return {
-      id: `c${index}`, type, sourceNodeId: `n${index}`, label, url: `nomi-local://asset/${ID}/assets/imported/${file}`,
+      id: `c${index}`, type, sourceNodeId: `n${index}`, label: label ?? `镜头${index + 1}`, url: `nomi-local://asset/${ID}/assets/imported/${file}`,
       startFrame, endFrame: at, frameCount: source, offsetStartFrame: 0, offsetEndFrame: source - frames,
     }
   })
@@ -366,7 +366,7 @@ try {
 
   await scene('agent-empty', { agent: true, locale: 'en' }, async ({ jobs, left, shot, ...host }) => {
     const { ask, refusedWith } = await nomi(host, 'en')
-    await refusedWith(await ask('empty', 'Export the film'), desktopT('export.emptyTimeline', {}, 'en'))
+    await refusedWith(await ask('empty', uiText('en', 'agentPanelV4.starterExport')), desktopT('export.emptyTimeline', {}, 'en'))
     check(jobs().length === 0 && left().length === 0, '空时间轴：没建任务，没有成片', { jobs: jobs(), left: left() })
     await shot('refused')
   })

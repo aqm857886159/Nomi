@@ -154,7 +154,7 @@ test('G9 counts the half-open white ROI and catches only a real extra frame at 2
   assert.equal(evaluate(0).green, false)
 })
 
-test('G10 crop mutation targets the production scale before translation and turns red ROI white', () => {
+test('G10 crop mutation targets the production scale before translation and turns red ROI into the film background', () => {
   const manifest = videoManifest([0], 24)
   const { args } = productionCommand(manifest, 'crop.mp4', cropBeforeTranslate)
   assert.match(args[args.indexOf('-filter_complex') + 1], /scale=.*crop=1080:1080:420:0.*overlay=/)
@@ -162,8 +162,8 @@ test('G10 crop mutation targets the production scale before translation and turn
   for (let y = 300; y < 780; y++) bytes.fill(Buffer.from([252, 0, 0]), (y * 1080 + 40) * 3, (y * 1080 + 230) * 3)
   const production = measureCounterexampleBFrame(bytes)
   assert.deepEqual([production.MAE_R, production.D_R, production.Q_R, production.passed], [1, 252, 1, true])
-  const mutation = measureCounterexampleBFrame(bytes.fill(253))
-  assert.deepEqual([mutation.MAE_R, mutation.D_R, mutation.Q_R, mutation.passed], [508 / 3, 0, 0, false])
+  const mutation = measureCounterexampleBFrame(bytes.fill(0))
+  assert.deepEqual([mutation.MAE_R, mutation.D_R, mutation.Q_R, mutation.passed], [85, 0, 0, false])
 })
 
 test('M3 scripts parse without launching Electron, ffprobe hex fields exclude printable ASCII', () => {
