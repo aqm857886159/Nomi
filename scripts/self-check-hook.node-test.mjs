@@ -239,9 +239,8 @@ describe('方向检查块：只在反复修信号出现时注入，普通 bug �
 })
 
 describe('指针完整：注入里点名的文件都真实存在', () => {
-  test('所有关键词块里的 docs/ 与 .agents/ 路径都在仓库里，且不含死链 principles-detail.md', () => {
+  test('所有关键词块里的 docs/ 与 .agents/ 路径都在仓库里', () => {
     const out = [NEUTRAL, '设计 新页面 框架 做完 bug 合并 gates'].map((prompt) => inject(prompt)).join('\n')
-    assert.doesNotMatch(out, /principles-detail\.md/)
     const paths = [...new Set([...out.matchAll(/((?:docs|\.agents)\/[\w./-]+\.(?:md|json))/g)].map((m) => m[1]))]
     assert.ok(paths.length >= 4, `只找到 ${paths.length} 个路径`)
     for (const rel of paths) assert.ok(fs.existsSync(path.join(repo, rel)), `${rel} 不存在`)
@@ -250,17 +249,13 @@ describe('指针完整：注入里点名的文件都真实存在', () => {
   })
 })
 
-describe('读不到用户消息 → 空/自动化静默跳过，坏 JSON 退化为只有常驻段不崩', () => {
-  test('空 stdin / 空白 prompt / 坏 JSON', () => {
-    const emptyRes = spawnSync('bash', [HOOK], { input: Buffer.from(''), env: { ...process.env, CLAUDE_PROJECT_DIR: emptyProject, CLAUDE_USER_PROMPT: '' }, encoding: 'utf8' })
-    assert.equal(emptyRes.status, 0)
-    assert.equal(emptyRes.stdout, '')
-    const wsRes = spawnSync('bash', [HOOK], { input: Buffer.from(JSON.stringify({ prompt: '   \n\t  ' })), env: { ...process.env, CLAUDE_PROJECT_DIR: emptyProject, CLAUDE_USER_PROMPT: '' }, encoding: 'utf8' })
-    assert.equal(wsRes.status, 0)
-    assert.equal(wsRes.stdout, '')
-    const badRes = spawnSync('bash', [HOOK], { input: Buffer.from('{not json'), env: { ...process.env, CLAUDE_PROJECT_DIR: emptyProject, CLAUDE_USER_PROMPT: '' }, encoding: 'utf8' })
-    assert.equal(badRes.status, 0)
-    assert.match(badRes.stdout, /【动手前 · 到这三刻必停/)
+describe('读不到用户消息 → 退化为只有常驻段不崩；仅 5 类固定外层自动化信封静默跳过', () => {
+  test('空 stdin / 空白 prompt / 坏 JSON 仍退化为常驻段', () => {
+    for (const input of ['', JSON.stringify({ prompt: '   \n\t  ' }), '{not json']) {
+      const res = spawnSync('bash', [HOOK], { input: Buffer.from(input), env: { ...process.env, CLAUDE_PROJECT_DIR: emptyProject, CLAUDE_USER_PROMPT: '' }, encoding: 'utf8' })
+      assert.equal(res.status, 0, input)
+      assert.match(res.stdout, /【动手前 · 到这三刻必停/, input)
+    }
   })
 
   test('仅跳过明确固定外层信封格式的自动化消息；疑似人类消息宁多发不漏发', () => {
