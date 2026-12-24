@@ -1,6 +1,8 @@
 import type { RequestPermissionRequest, ToolCall, ToolCallUpdate } from '@agentclientprotocol/sdk'
 import type { AcpHostState } from '../../agentHost/acpHost'
 import type { AskUserQuestion, AskUserReply } from '../agentCapabilities/askUser'
+import type { AcpHostErrorCode } from '../observability/errorTaxonomyDomains'
+export type { AcpHostErrorCode }
 
 /** S2 ships Nomi and Codex only. */
 export type SupportedAcpAgentId = 'codex'
@@ -17,13 +19,6 @@ export const ACP_HOST_IPC_CHANNELS = {
   respondQuestion: 'nomi:acp-host:respond-question',
   event: 'nomi:acp-host:event',
 } as const
-
-export type AcpHostErrorCode =
-  | 'not-installed'
-  | 'start-failed'
-  | 'stopped-mid-step'
-  | 'not-signed-in'
-  | 'invalid-request'
 
 export type AcpDiscoveredAgent = Readonly<{
   id: SupportedAcpAgentId

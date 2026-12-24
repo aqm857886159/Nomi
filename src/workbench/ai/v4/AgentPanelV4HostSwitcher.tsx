@@ -92,7 +92,7 @@ export function AgentPanelV4HostSwitcher({
       ? t('agentPanelV4.acpHost.codexNeedsApproval')
       : codexRunning
         ? t('agentPanelV4.acpHost.codexWorking')
-        : 'Codex'
+        : t('agentPanelV4.acpHost.codexName')
 
   const items: WorkbenchMenuNode[] = [
     {
@@ -140,7 +140,7 @@ export function AgentPanelV4HostSwitcher({
       {activeHostId === 'nomi' ? (
         <NomiWordmark fontSize={14} className="shrink-0 text-nomi-ink" />
       ) : (
-        <span className="min-w-0 truncate">Codex</span>
+        <span className="min-w-0 truncate">{codex?.displayName ?? t('agentPanelV4.acpHost.codexName')}</span>
       )}
     </WorkbenchButton>
   )
@@ -268,7 +268,7 @@ export function AcpHostStatusBanner({
       role="alert"
       data-acp-error="true"
       data-acp-error-code={acpHost.errorCode ?? undefined}
-      className="flex items-center justify-between gap-2 rounded-nomi-sm border border-nomi-danger-edge bg-nomi-danger-soft px-3 py-1.5 text-caption text-nomi-danger-ink"
+      className="flex items-center gap-2 rounded-nomi-sm border border-nomi-danger-edge bg-nomi-danger-soft px-3 py-1.5 text-caption text-nomi-danger-ink"
     >
       <span className="min-w-0 flex-1 break-words" title={rawDetail}>{message}</span>
       <WorkbenchButton
