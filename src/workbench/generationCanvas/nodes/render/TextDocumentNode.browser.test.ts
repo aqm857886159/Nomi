@@ -614,6 +614,13 @@ describe('正文里有这一版不认识的格式', () => {
     expect(await run('body', id)).toEqual(FUTURE)
   })
 
+  it('只在画布上选中这张卡、没点过正文，按退格照样删掉', async () => {
+    const id = await open(FUTURE)
+    await run('select', id)
+    await page.keyboard.press('Backspace')
+    await page.locator('[data-node]').waitFor({ state: 'detached' })
+  })
+
   it.each([['不认识的格式', FUTURE], ['认得的格式', ORIGINAL]])('%s：点了正文再点标题栏，按退格照样删掉这张卡', async (_kind, body) => {
     const id = await open(body)
     await run('select', id)
