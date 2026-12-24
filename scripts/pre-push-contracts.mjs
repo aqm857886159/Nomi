@@ -120,6 +120,8 @@ export const PRE_PUSH_GATES = Object.freeze([
   // check:i18n-visible-text 是从 check:i18n 拆出的整库可见文案扫描（1–2 秒）；根因合同 / 概念登记的单测套件照 gateCommands 的规矩，改到它们自己的文件才带。
   // docsToo：合同 / 登记本身就是 docs 下的 json，纯文档 diff 也要跑（#2021 #2026 都是纯文档 diff 在 CI 才红）
   { name: 'check:i18n-visible-text', when: (files) => touchesGateInputs('check:i18n-visible-text', files) },
+  // 2026-12-24：以前推送前只跑里面「测试抄文案」一段，拼出来的文案键没登记前缀，要等 CI 才红
+  { name: 'check:i18n', when: (files) => touchesGateInputs('check:i18n', files) },
   { name: 'check:desktop-strings-single-home', when: (files) => touchesGateInputs('check:desktop-strings-single-home', files) },
   { name: 'check:root-cause-contracts', docsToo: true, when: (files) => touchesGateInputs('check:root-cause-contracts', files) },
   { name: 'check:concept-owners', docsToo: true, when: (files) => touchesGateInputs('check:concept-owners', files) },
@@ -193,7 +195,6 @@ export const SCAN_TESTS = Object.freeze([
   { name: 'test:temp-helper', argv: ['--test', 'scripts/check-test-temp-static.node-test.mjs', 'scripts/_test-temp.node-test.mjs'], rerun: 'node --test scripts/check-test-temp-static.node-test.mjs scripts/_test-temp.node-test.mjs', when: (files) => touchesGateInputs('test:temp-helper', files) },
   // 官网数据过期核对：只跑 check:site 里的 site-data 一项（单跑约 2 秒，纯 node + tsx 加载）；完整 check:site 其余几项要构建产物，留在 CI
   { name: 'check:site-data', argv: ['--import', 'tsx', 'scripts/site/export-site-data.mts', '--check'], rerun: 'node --import tsx scripts/site/export-site-data.mts --check（过期就跑 pnpm run build:site 重新导出）', when: (files) => touchesGateInputs('check:site-data', files) },
-  { name: 'check:test-copy-literals', argv: ['scripts/check-test-copy-literals.mjs'], rerun: 'node scripts/check-test-copy-literals.mjs', when: (files) => touchesGateInputs('check:test-copy-literals', files) },
   { name: 'test:control-contract', argv: [VITEST_ENTRY, 'run', 'scripts/check-control-contract.test.mjs'], rerun: 'node node_modules/vitest/vitest.mjs run scripts/check-control-contract.test.mjs', when: (files) => touchesGateInputs('test:control-contract', files) },
   // 本文件与门表 / 输入声明 / package.json 的契约 + 结构用例（几秒；整份 pre-push-contracts.node-test.mjs > 90 秒只在 CI，快的部分拆到这里，#1147 / #1141 在 CI 才红）
   { name: 'test:pre-push-structure', argv: ['--test', 'scripts/pre-push-structure.node-test.mjs', 'scripts/pre-push-tracked-scan.node-test.mjs'], rerun: 'node --test scripts/pre-push-structure.node-test.mjs scripts/pre-push-tracked-scan.node-test.mjs', when: (files) => touchesGateInputs('test:pre-push-structure', files) },
@@ -226,7 +227,7 @@ export const LINT_GATE = Object.freeze({ name: 'lint:changed', script: 'scripts/
 
 /**
  * 没放进推送前的 Contracts 门岗及原因（只写在这里一处，报告与 --list 都读它）：
- *   · 整库类（typecheck、全量 lint:ci 的总警告数、check:i18n 的其余项、check:walkthroughs 等）单项就超过 60 秒；
+ *   · 整库类（全量 lint:ci 的总警告数等）单项就超过 60 秒；
  *   · 需要 gh / 网络 / 浏览器 / 构建产物的（check:site、check:e2e-launch、check:package-budget 等）；
  *   · 自己的单测套件：只在改到该门岗自己的文件时才跑（见 gateCommands），不是每次都跑。
  */
@@ -235,13 +236,11 @@ export const SLOW_GATES_NOTE = '其余 Contracts 门岗仍在 CI 的 gates:contr
 /** 解析 package.json 里某个脚本，返回要跑的 node 命令（拆成 argv 数组）列表。改到门岗自己的文件时连它的单测一起跑。 */
 export function gateCommands(scriptText, changedFiles) {
   const segments = String(scriptText).split(/\s+&&\s+/).map((segment) => segment.trim()).filter(Boolean)
-  const check = segments[segments.length - 1]
-  const tests = segments.slice(0, -1)
   const referenced = (segment) => (segment.match(/\.\/[^\s]+/g) ?? []).map((ref) => ref.replace(/^\.\//, ''))
   const changed = new Set(changedFiles)
-  const commands = []
-  for (const segment of tests) if (referenced(segment).some((file) => changed.has(file))) commands.push(segment)
-  commands.push(check)
+  // 只有 `node --test` 那几段是门岗自己的单测；其余每一段都是检查，一段都不能少跑
+  const isOwnTest = (segment) => /^node (?:--import[= ]\S+ )?--test\b/.test(segment)
+  const commands = segments.filter((segment) => !isOwnTest(segment) || referenced(segment).some((file) => changed.has(file)))
   return commands.map((command) => {
     const argv = command.split(/\s+/)
     if (argv[0] !== 'node') throw new Error(`推送前门岗只认 node 命令，遇到：${command}（要纳入就在 PRE_PUSH_GATES 里换成 node 脚本）`)

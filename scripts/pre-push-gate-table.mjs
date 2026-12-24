@@ -10,7 +10,7 @@
 // 每次多一轮约 40 分钟——这些门当时「悄悄只在 CI 跑」，没人声明过。新登记进 gates:contracts 的门若没在这里表态，
 // scripts/pre-push-contracts.node-test.mjs 的结构测试直接红（解析 gates:contracts 的完整门列表，不做名字前缀过滤）。
 //
-// 理由里的耗时来自 2026-10-09 在 Windows 本机逐项实测（pnpm run 单项，机器有其它负载时偏高）。
+// 理由里没写日期的耗时来自 2026-10-09 在 Windows 本机逐项实测（pnpm run 单项，机器有其它负载时偏高）；动哪一项就在这台机器上重量一次、写上日期。
 
 /** gates:contracts 的项 → 完整覆盖它的推送前门岗名（部分覆盖的不在这里，见 PARTIAL_LOCAL）。 */
 export const PRE_PUSH_ALIASES = Object.freeze({
@@ -22,7 +22,6 @@ export const PRE_PUSH_ALIASES = Object.freeze({
  * 推送前的输出会把这类门单独点名（「完整版只在 CI 跑，本机只跑了 X」），不用同名别名掩盖只覆盖了一部分。
  */
 export const PARTIAL_LOCAL = Object.freeze({
-  'check:i18n': { by: 'check:test-copy-literals', note: '完整 check:i18n 本机 22–29 秒（2 个 node 单测 + 4 道检查，其中 2 道要 tsx；整库可见文案扫描已拆成 check:i18n-visible-text 进推送前）；推送前只跑了其中的「测试抄文案」一项' },
   'check:design-lab': { by: 'check:design-lab-mirrors', note: '完整版要 python 锁 + tsc + Playwright 像素比对（本机约 30 秒以上）；推送前只跑纯 node 的结构 + mirrors 行号检查（2–3 秒）' },
   'check:site': { by: 'check:site-data', note: '完整 check:site 要整套官网构建产物与链接检查（本机约 150 秒以上）；推送前只跑其中的「官网数据是否过期」一项（单跑约 2 秒），输入范围见 GATE_INPUTS' },
   'lint:ci': { by: 'lint:changed', note: '全库 eslint 总警告数只在 CI 数；推送前只查改动文件（警告数不得比 base 多、错误一律拦）' },
@@ -45,20 +44,19 @@ export const CI_ONLY = Object.freeze([
       'check:claude-hooks', // > 90 秒
       'check:claude-hooks-real-entry', // 约 8 分钟：钩子真入口测试整份（从 check:claude-hooks 拆出，CI 里单独一个并行作业）
       'check:hook-behavior', // > 90 秒
-      'check:generation-entrances', // 约 85 秒
+      'check:generation-entrances', // 约 16 秒（2026-12-24 Mac 实测；10-09 Windows 上是 85 秒）
       'check:packaged-deps', // 约 47 秒
       'check:git-delivery', // 约 43 秒
       'check:framework-surface', // 约 41 秒
       'check:secrets', // 约 32 秒（提交时 pre-commit 已扫暂存区）
       'check:main-guard', // 约 27 秒
       'check:boundaries', // 约 24 秒
-      'check:i18n', // 22–29 秒（完整版）；推送前只跑其中的抄文案一项，见 PARTIAL_LOCAL
       'check:quality-gate-workflow', // 约 13 秒，且只在改 .github / 校验策略时有意义
-      'lint:ci', // 全库 eslint；推送前只查改动文件，见 PARTIAL_LOCAL
+      'lint:ci', // 全库 eslint，约 79 秒（2026-12-24 Mac 实测）；推送前只查改动文件，见 PARTIAL_LOCAL
     ],
   },
   {
-    reason: '要 tsx 运行器（`pnpm exec tsx`）：推送前入口目前只认 node 命令；单项 3–15 秒，是下一批最该接的候选（接法：gateCommands 认 tsx + 在 GATE_INPUTS 里登记各自的输入范围）',
+    reason: '要 tsx 运行器：14 道合计约 16 秒（2026-12-24 Mac 实测）。暂不进推送前：推送前这一档同一天实测 95 秒和 139 秒，已经超过自己写的 60 秒，先把它降下来。接法见 check:i18n：命令写成 node --import tsx，在 GATE_INPUTS 里登记输入范围',
     gates: [
       'check:orphan-cables',
       'check:mcp-payload',

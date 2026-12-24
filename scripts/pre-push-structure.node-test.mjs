@@ -91,7 +91,7 @@ const SCANNER_READS = {
   'check:desktop-strings-single-home': ['electron/a.ts', 'electron/sub/b.tsx', 'scripts/check-desktop-strings-single-home.mjs', 'scripts/check-desktop-strings-single-home.node-test.mjs'],
   'check:root-cause-contracts': ['docs/fixes/2026-12-17-x.root-cause.json', 'scripts/check-root-cause-contracts.mjs'],
   'check:concept-owners': ['docs/fixes/2026-12-17-x.root-cause.json', 'docs/engineering/concept-owners/canvas.view.json', 'scripts/check-concept-owners.mjs', 'scripts/check-rule-aliases.mjs', 'src/a.ts', 'electron/x.mts'],
-  'check:test-copy-literals': ['src/a.test.ts', 'electron/b.test.ts', 'scripts/c.node-test.mjs', 'tests/ux/d.walk.mjs', 'tests/ux/exempt.json', 'evals/e.test.mjs', 'packages/p/f.test.ts', 'src/i18n/locales/zh.ts', 'electron/desktopStrings.ts', 'scripts/check-test-copy-literals.mjs'],
+  'check:i18n': ['src/ui/A.tsx', 'src/a.test.ts', 'electron/b.test.ts', 'scripts/c.node-test.mjs', 'tests/ux/d.walk.mjs', 'tests/ux/exempt.json', 'evals/e.test.mjs', 'packages/p/f.test.ts', 'src/i18n/locales/zh.ts', 'electron/desktopStrings.ts', 'scripts/lib/i18nDynamicKeyPrefixes.ts', 'scripts/check-i18n-key-refs.ts', 'scripts/check-test-copy-literals.mjs', 'scripts/test-copy-literals-baseline.json', 'scripts/i18n-fragile-match-baseline.json'],
   'test:control-contract': ['scripts/check-control-contract.test.mjs', 'scripts/control-contract-copy.mjs', 'scripts/control-contract-discarded-commands.mjs', 'scripts/_test-temp.mjs'],
   'test:pre-push-structure': ['scripts/x.mjs', 'package.json', 'scripts/git-hooks.json', 'scripts/pre-push-structure.node-test.mjs', 'scripts/pre-push-gate-table.mjs', 'scripts/pre-push-gate-inputs.mjs', 'scripts/pre-push-contracts.mjs', 'scripts/pre-push-related-tests.mjs'],
   // 被登记对象 = 任何位置的测试文件（新增 / 改名 / 删除）；加上 package.json、核对脚本、登记表
@@ -232,14 +232,14 @@ test('绕过开关的判据本身有牙：NOMI_SKIP / NOMI_DISABLE / NOMI_OFF �
   assert.doesNotMatch('process.env.NOMI_GIT_HOOK_DISPATCH', BYPASS_PATTERN)
 })
 
-test('按改动路径选门岗：只改 docs 不跑新增的；改 tests/ 跑临时目录与抄文案；改 src tsx 跑 tokens / vocabularies / controls；改 electron 跑退出守卫', () => {
+test('按改动路径选门岗：只改 docs 不跑新增的；改 tests/ 跑临时目录与文案检查；改 src tsx 跑 tokens / vocabularies / controls；改 electron 跑退出守卫', () => {
   const docs = selectGates(['docs/a.md'])
-  for (const name of ['check:tokens', 'check:vocabularies', 'check:controls', 'test:temp-helper', 'check:test-copy-literals', 'test:quit-lifecycle-guard']) assert.ok(!docs.includes(name), `docs 改动不该跑 ${name}`)
+  for (const name of ['check:tokens', 'check:vocabularies', 'check:controls', 'test:temp-helper', 'check:i18n', 'test:quit-lifecycle-guard']) assert.ok(!docs.includes(name), `docs 改动不该跑 ${name}`)
   const tests = selectGates(['tests/ux/x.walk.mjs'])
-  assert.ok(tests.includes('test:temp-helper') && tests.includes('check:test-copy-literals'))
+  assert.ok(tests.includes('test:temp-helper') && tests.includes('check:i18n'))
   assert.ok(!tests.includes('check:tokens'))
   const tsx = selectGates(['src/ui/A.tsx'])
-  for (const name of ['check:tokens', 'check:vocabularies', 'check:controls', 'check:test-copy-literals']) assert.ok(tsx.includes(name), name)
+  for (const name of ['check:tokens', 'check:vocabularies', 'check:controls', 'check:i18n']) assert.ok(tsx.includes(name), name)
   assert.ok(selectGates(['electron/main.ts']).includes('test:quit-lifecycle-guard'))
   assert.ok(selectGates(['scripts/control-contract-copy.mjs']).includes('test:control-contract'))
   assert.ok(selectGates(null).includes('test:control-contract'), '算不出改动 = 全跑')
@@ -291,11 +291,12 @@ test('必红：新登记的门（不管叫 check: / test: / run: 什么）没在
   assert.match(declarationProblems(CI_GATES, PRE_PUSH_NAMES, { ...base, partial: badPartial }).join('\n'), /check:filesize：PARTIAL_LOCAL 里的门必须同时是 CI_ONLY/)
 })
 
-test('check:i18n 如实标成「只在 CI 跑」：不再有同名别名掩盖只覆盖了一部分，部分覆盖单独点名', () => {
-  assert.ok(!('check:i18n' in PRE_PUSH_ALIASES))
-  assert.ok(CI_ONLY.some((group) => group.gates.includes('check:i18n')))
-  assert.equal(PARTIAL_LOCAL['check:i18n'].by, 'check:test-copy-literals')
-  assert.ok(PRE_PUSH_NAMES.has('check:test-copy-literals'))
+test('check:i18n 整道都在推送前跑，每一段检查都不落下；只改普通脚本、文档不跑', () => {
+  const checks = gateCommands(pkg.scripts['check:i18n'], ['src/ui/A.tsx']).map((argv) => argv.at(-1).replace('./scripts/', ''))
+  assert.deepEqual(checks, ['check-i18n-no-cost-claims.mjs', 'check-i18n-key-parity.ts', 'check-i18n-key-refs.ts', 'check-i18n-fragile-match.mjs', 'check-test-copy-literals.mjs'])
+  // 门岗自己的单测只在改到它时带上
+  assert.equal(gateCommands(pkg.scripts['check:i18n'], ['scripts/check-i18n-count-plural.node-test.mjs']).length, checks.length + 1)
+  for (const file of ['scripts/pr-open.mjs', 'docs/a.md']) assert.ok(!selectGates([file]).includes('check:i18n'), file)
 })
 
 function typecheckFixture(t) {
@@ -599,7 +600,7 @@ test('登记（C）：相关单测与结构门岗在选择表 / 输入声明 / �
   for (const file of ['scripts/pre-push-contracts.mjs', 'scripts/pre-push-contracts.node-test.mjs', 'scripts/pre-push-gate-table.mjs', 'package.json']) {
     assert.ok(selectGates([file]).includes('test:pre-push-structure'), `改了 ${file} 应选中 test:pre-push-structure`)
   }
-  // 三分片互不重叠且并集等于全部 30 条业务用例（除共用的重门岗预算护栏外，不允许裸 test( 绕过分片）
+  // 三分片互不重叠且并集等于全部 32 条业务用例（除共用的重门岗预算护栏外，不允许裸 test( 绕过分片）
   const realEntrySource = read('scripts/pre-push-contracts.node-test.mjs')
   const bareTests = [...realEntrySource.matchAll(/^test\((.*)$/gm)].map((match) => match[1])
   assert.equal(bareTests.length, 1, `pre-push-contracts.node-test.mjs 只允许 1 条共用预算护栏用裸 test(，实际：${bareTests.join(' | ')}`)
@@ -613,7 +614,7 @@ test('登记（C）：相关单测与结构门岗在选择表 / 输入声明 / �
     seenNames.add(title)
     byShard[Number(rawShard)].push(title)
   }
-  assert.equal(byShard[1].length + byShard[2].length + byShard[3].length, 30, '三片业务用例并集必须恰好覆盖全部 30 条（零遗漏零重复）')
+  assert.equal(byShard[1].length + byShard[2].length + byShard[3].length, 32, '三片业务用例并集必须恰好覆盖全部 32 条（零遗漏零重复）')
   assert.ok(byShard[1].length > 0 && byShard[2].length > 0 && byShard[3].length > 0, '每个分片都必须非空')
   assert.match(realEntrySource, /HOOK_ENTRY_SHARD_BUDGETS = Object\.freeze\(\{ 1: 1, 2: 2, 3: 1 \}\)/)
   // 相关单测：源码改动选中、纯文档不选、算不出改动全选；入口里真的接了线

@@ -81,7 +81,7 @@
     "check:test-copy-literals": "node ./scripts/check-test-copy-literals.mjs",
     "check:desktop-strings-single-home": "node --test ./scripts/check-desktop-strings-single-home.node-test.mjs && node ./scripts/check-desktop-strings-single-home.mjs",
     "check:i18n-visible-text": "node ./scripts/check-i18n-visible-text.mjs",
-    "check:i18n": "node --test ./scripts/check-i18n-count-plural.node-test.mjs ./scripts/check-i18n-no-cost-claims.node-test.mjs ./scripts/check-test-copy-literals.node-test.mjs && node ./scripts/check-i18n-no-cost-claims.mjs && tsx ./scripts/check-i18n-key-parity.ts && tsx ./scripts/check-i18n-key-refs.ts && node ./scripts/check-i18n-fragile-match.mjs && pnpm run check:test-copy-literals",
+    "check:i18n": "node --test ./scripts/check-i18n-count-plural.node-test.mjs ./scripts/check-i18n-no-cost-claims.node-test.mjs ./scripts/check-test-copy-literals.node-test.mjs && node ./scripts/check-i18n-no-cost-claims.mjs && node --import tsx ./scripts/check-i18n-key-parity.ts && node --import tsx ./scripts/check-i18n-key-refs.ts && node ./scripts/check-i18n-fragile-match.mjs && node ./scripts/check-test-copy-literals.mjs",
     "check:test-waits": "node --test ./scripts/check-test-waits.node-test.mjs && node ./scripts/check-test-waits.mjs",
     "release:real-media-checklist": "node ./scripts/real-media-release-checklist.mjs",
     "check:real-media-fixture": "node --test ./scripts/check-real-media-fixture.node-test.mjs ./scripts/real-media-release-checklist.node-test.mjs && node ./scripts/check-real-media-fixture.mjs",

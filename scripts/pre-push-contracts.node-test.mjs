@@ -155,6 +155,10 @@ const SCAN_PROBE = [
   '',
 ].join('\n')
 
+// 界面里用拼出来的文案键：前缀没登记，词典里有没有这句谁都不知道（2026-12-24 时间轴那条推完、定了头，CI 才红）
+const COPY_PROBE_FILE = 'src/prepushProbeCopy.ts'
+const COPY_PROBE = "export const probeCopy = (t: (key: string) => string, name: string): string => t(`sidebar.${name}`)\n"
+
 /**
  * 每条红证明：gate = 它要看红的那道门；files = 改动的路径（第一条用例用它核「单独改这些就选中 gate」）；apply = 往夹具工作树里写这份改动。
  * 彼此不改同一个文件；各门岗报出来的都是自己那份探针（用例的 match 点名探针）。合成的这一次里除了各用例点名的门，还会多出别的红
@@ -189,6 +193,11 @@ const RED_PROBES = Object.freeze([
     apply: () => fs.writeFileSync(path.join(work, 'src/prepushProbeVocabulary.ts'), "export type PrepushProbeState = 'queued' | 'running' | 'success'\n"),
   },
   {
+    gate: 'check:i18n',
+    files: [COPY_PROBE_FILE],
+    apply: () => fs.writeFileSync(path.join(work, COPY_PROBE_FILE), COPY_PROBE),
+  },
+  {
     gate: 'check:store-lifetime',
     files: ['src/workbench/prepushProbe/useProbeStore.ts'],
     apply: () => {
@@ -220,6 +229,18 @@ const RED_PROBES = Object.freeze([
  * 要的是一棵没有红探针的树（census 转绿要所有扫描型守卫都登记了），所以不和上面的红证明合并。
  */
 const GREEN_PROBES = Object.freeze([
+  {
+    gate: 'check:i18n',
+    files: [COPY_PROBE_FILE, 'scripts/lib/i18nDynamicKeyPrefixes.ts'],
+    apply: () => {
+      fs.writeFileSync(path.join(work, COPY_PROBE_FILE), COPY_PROBE)
+      const file = path.join(work, 'scripts/lib/i18nDynamicKeyPrefixes.ts')
+      const source = fs.readFileSync(file, 'utf8')
+      const anchor = "  { prefix: 'feedbackReport.attachItem',"
+      assert.ok(source.includes(anchor))
+      fs.writeFileSync(file, source.replace(anchor, `  { prefix: 'sidebar', why: '动态：推送前探针。' },\n${anchor}`))
+    },
+  },
   {
     gate: 'check:scan-guard-census',
     files: [SCAN_PROBE_FILE, 'scripts/pre-push-scan-guards.mjs'],
@@ -305,6 +326,18 @@ shardTest(3, '对照：没改任何东西时同一个门岗是绿的（红不是
   const result = prePush()
   assert.equal(result.status, 0, result.stderr)
   assert.match(result.stderr, /✅ check:filesize/, result.stderr)
+})
+
+shardTest(1, '必红：界面里拼出来的文案键没登记前缀 → 推送前红，写明哪个文件哪个前缀', () => {
+  const { result } = sharedRedRun()
+  assert.equal(result.status, 1, result.stderr)
+  assert.match(result.stderr, /✖ check:i18n\b(?!-)/)
+  assert.match(result.stderr, /src\/prepushProbeCopy\.ts:1[^\n]*static prefix: sidebar/)
+})
+
+shardTest(2, '转绿：登记前缀后 check:i18n 转绿', () => {
+  const { result } = sharedGreenRun()
+  assert.match(result.stderr, /✅ check:i18n\b(?!-)/, result.stderr)
 })
 
 shardTest(1, '必红：新增未加固的 ipcMain.on → 推送前红', () => {
@@ -548,12 +581,12 @@ shardTest(3, '分发器每一步也有硬超时：脚本挂住 → 非零 + 原�
 
 // ── 推送前输出要如实说「哪些只在 CI」 ───────────────────────────────────────────────────────────────────
 
-shardTest(3, '推送前输出点名：只在 CI 跑的门共 N 道，部分覆盖的（check:i18n、lint:ci）本机只跑了哪一部分；钩子是加速器、CI 是最终裁判', () => {
+shardTest(3, '推送前输出点名：只在 CI 跑的门共 N 道，部分覆盖的（lint:ci 等）本机只跑了哪一部分；钩子是加速器、CI 是最终裁判', () => {
   commitChange(() => fs.writeFileSync(path.join(work, 'docs/engineering/prepush-note.md'), '# note\n'))
   const result = prePush()
   assert.equal(result.status, 0, result.stderr)
   assert.match(result.stderr, /只在 CI 跑的门共 \d+ 道/)
-  assert.match(result.stderr, /check:i18n（本机只跑了 check:test-copy-literals）/)
+  assert.match(result.stderr, /lint:ci（本机只跑了 lint:changed）/)
   assert.match(result.stderr, /CI 才是最终裁判/)
 })
 
