@@ -18,54 +18,70 @@
       "entrySeq": 3,
       "contentIndex": 0,
       "entryId": "native-entry-3",
-      "kind": "tool-call",
-      "toolCallId": "call-read",
-      "toolName": "read_script",
-      "args": {},
-      "running": false
-    },
-    {
-      "sequence": 2,
-      "entryId": "native-entry-4",
-      "entrySeq": 4,
-      "contentIndex": 0,
-      "kind": "tool-result",
-      "toolCallId": "call-read",
-      "toolName": "read_script",
-      "text": "The opening scene.",
-      "isError": false
-    },
-    {
-      "sequence": 3,
-      "entrySeq": 5,
-      "contentIndex": 0,
-      "entryId": "native-entry-5",
-      "kind": "tool-call",
-      "toolCallId": "call-write",
-      "toolName": "write_script",
-      "args": {
-        "where": "end",
-        "content": "\n\nAnd then the door opened."
-      },
-      "running": false
-    },
-    {
-      "sequence": 4,
-      "entryId": "native-entry-6",
-      "entrySeq": 6,
-      "contentIndex": 0,
-      "kind": "tool-result",
-      "toolCallId": "call-write",
-      "toolName": "write_script",
-      "text": "Applied append to the document. New revision 1.\nUser sees: The document now contains the new text (append); the user can undo it with Cmd+Z.",
-      "isError": false,
-      "nextAction": {
-        "kind": "none",
-        "userSees": "The document now contains the new text (append); the user can undo it with Cmd+Z."
+      "kind": "tool",
+      "toolCall": {
+        "toolCallId": "call-read",
+        "title": "read_script",
+        "name": "read_script",
+        "kind": "other",
+        "status": "completed",
+        "rawInput": {},
+        "content": [
+          {
+            "type": "content",
+            "content": {
+              "type": "text",
+              "text": "The opening scene."
+            }
+          }
+        ],
+        "_meta": {
+          "nomi": {
+            "resultEntryId": "native-entry-4",
+            "resultEntrySeq": 4
+          }
+        }
       }
     },
     {
-      "sequence": 5,
+      "sequence": 2,
+      "entrySeq": 5,
+      "contentIndex": 0,
+      "entryId": "native-entry-5",
+      "kind": "tool",
+      "toolCall": {
+        "toolCallId": "call-write",
+        "title": "write_script",
+        "name": "write_script",
+        "kind": "other",
+        "status": "completed",
+        "rawInput": {
+          "where": "end",
+          "content": "\n\nAnd then the door opened."
+        },
+        "content": [
+          {
+            "type": "content",
+            "content": {
+              "type": "text",
+              "text": "Applied append to the document. New revision 1.\nUser sees: The document now contains the new text (append); the user can undo it with Cmd+Z."
+            }
+          }
+        ],
+        "_meta": {
+          "nomi": {
+            "resultEntryId": "native-entry-6",
+            "resultEntrySeq": 6,
+            "nextAction": {
+              "kind": "none",
+              "userSees": "The document now contains the new text (append); the user can undo it with Cmd+Z."
+            }
+          }
+        }
+      }
+    },
+    {
+      "sequence": 3,
       "entrySeq": 7,
       "contentIndex": 0,
       "entryId": "native-entry-7",

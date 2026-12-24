@@ -1,3 +1,4 @@
+import { desktopT } from '../desktopStrings'
 import { describe, expect, it, vi } from 'vitest'
 
 import { createMcpProtocol, type GenerationGateChallengeProjection, type McpTransport } from './mcpProtocol'
@@ -7,7 +8,7 @@ const challenge: GenerationGateChallengeProjection = {
   challengeId: 'challenge-1',
   nonce: 'nonce-1',
   projectName: '短片 A',
-  shotSummary: '生成这一镜',
+  shotSummary: desktopT('spend.shot', {}, 'zh-CN'),
   model: 'model-x',
   referenceCount: 2,
   costScope: 'generation_submit',
@@ -381,10 +382,10 @@ describe('生产装配面：没有验证器时，客户端的同意换不来收�
         shots: [{ shotId: 'shot-1', index: 1, sceneOneLiner: '开场', providerModelText: 'apimart · kling-v2', durationSeconds: null, price: { known: false }, degradations: [] }],
       },
     })
-    expect(message).toContain('价格未知')
+    expect(message).toContain(desktopT('spend.unknownPrice', {}, 'zh-CN'))
     expect(message).toContain('花多少事后才知道')
     expect(message).not.toMatch(/[¥$]\s?0(?!\d)/)
-    expect(message).not.toContain('合计最多')
+    expect(message).not.toContain(desktopT('spend.total', { amount: '' }, 'zh-CN'))
   })
 
   it('states the known subtotal AND the unpriced remainder for a mixed batch', () => {
@@ -423,10 +424,10 @@ it.each(['en', 'zh-CN'] as const)('elicits localized prices, future authorizatio
   protocol.dispose()
   const { message, requestedSchema: { properties: { confirm } } } = request.params
   for (const field of [message, confirm.title, confirm.description]) expect(/\p{Script=Han}/u.test(field)).toBe(locale === 'zh-CN')
-  for (const value of ['¥5', '¥12', '#1', 'model-x', locale === 'en' ? 'unknown' : '价格未知']) expect(message).toContain(value)
+  for (const value of ['¥5', '¥12', '#1', 'model-x', desktopT('spend.unknownPrice', {}, locale)]) expect(message).toContain(value)
   expect(confirm.description).toContain(challenge.expiresAt)
   expect(confirm.description).toContain('2')
   const unpriced = spendConfirmationMessage({ ...batch, trustGrant: undefined, maximumCost: null }, locale)
   expect(unpriced).not.toContain('¥0')
-  expect(unpriced).toContain(locale === 'en' ? 'unknown' : '价格未知')
+  expect(unpriced).toContain(desktopT('spend.unknownPrice', {}, locale))
 })

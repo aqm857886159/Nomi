@@ -7,7 +7,7 @@ import { afterEach, describe, expect, test } from 'vitest'
 import {
   REAL_PROFILE_ENV, realNomiProcessesAlive, realNomiProfile, realProfileFingerprint, removeRealCredentials, seedRealCredentials, seedRealModels,
 } from './_realProfile.mjs'
-import { paidRunRefusal, spendReceipt } from './_paidRun.mjs'
+import { assertPaidRunAllowed, paidRunRefusal, spendReceipt } from './_paidRun.mjs'
 import { builtinCatalogModelKeys } from '../../electron/catalog/seedBuiltins'
 
 const roots = []
@@ -156,6 +156,14 @@ describe('付费走查的闸', () => {
     expect(paidRunRefusal('x', { env: { NOMI_SPEND_OK: 'yes' } })).toMatch(/NOMI_SPEND_OK=1/)
     expect(paidRunRefusal('x', { env: { NOMI_SPEND_OK: '1' }, nomiRunning: true })).toMatch(/Nomi 正开着/)
     expect(paidRunRefusal('x', { env: { NOMI_SPEND_OK: '1' }, nomiRunning: false })).toBeNull()
+  })
+
+  test('跑完核对原库：没动过放行，变了一个字就红，并点名是哪份文件', () => {
+    const profile = syntheticRealProfile()
+    const guard = assertPaidRunAllowed('x', { NOMI_SPEND_OK: '1' }, () => false, profile)
+    expect(guard.assertRealProfileUntouched()).toEqual(guard.realProfileBefore)
+    fs.appendFileSync(profile.catalogPath, ' ')
+    expect(() => guard.assertRealProfileUntouched()).toThrow(/model-catalog\.json 变了/)
   })
 
   test('收据按供应商任务号去重：画布与制作 Run 记的同一笔只算一次', () => {

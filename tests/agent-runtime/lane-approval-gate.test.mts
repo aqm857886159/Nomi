@@ -15,7 +15,7 @@ import { spawnLaneCrashChild } from './laneCrashFixture.mjs';
 import test, { type TestContext } from 'node:test';
 import { z } from 'zod';
 
-import { LANE_APPROVAL_NOTE_TYPE, isLaneApprovalNote, type LaneProjection }
+import { LANE_APPROVAL_NOTE_TYPE, isLaneApprovalNote, laneToolTextOf, type LaneProjection }
   from '../../electron/shared/agentLane/laneContracts.js';
 import { LANE_WRITE_TOOL_TIMEOUT_MS } from '../../electron/shared/agentLane/laneToolContract.js';
 import type { LaneApprovalOptions } from '../../electron/agentLane/laneRuntimePort.js';
@@ -49,7 +49,17 @@ function approvalNotes(projection: LaneProjection) {
 }
 
 function toolResults(projection: LaneProjection) {
-  return projection.parts.flatMap((part) => (part.kind === 'tool-result' ? [part] : []));
+  return projection.parts.flatMap((part) => (
+    part.kind === 'tool' && (part.toolCall.status === 'completed' || part.toolCall.status === 'failed')
+      ? [{
+          kind: 'tool-result' as const,
+          toolCallId: part.toolCall.toolCallId,
+          toolName: part.toolCall.name ?? part.toolCall.title,
+          isError: part.toolCall.status === 'failed',
+          text: laneToolTextOf(part.toolCall),
+        }]
+      : []
+  ));
 }
 
 test('G3a · fail-closed：审批模块自己抛异常 = 拒收，工具没跑，模型收到那句话', async (t: TestContext) => {

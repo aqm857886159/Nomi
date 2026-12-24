@@ -1,3 +1,5 @@
+import MiniSearch from "minisearch";
+import { desktopT } from "../desktopStrings";
 import { getDesktopLocale, type DesktopLocale } from "../desktopLocale";
 import { getPromptLibrary } from "../promptLibrary/promptLibraryStore";
 import { PROMPT_SOURCES } from "../promptLibrary/promptSources";
@@ -80,22 +82,15 @@ function truncateUtf8(value: string, maxBytes: number): { text: string; truncate
   return { text: `${out.trimEnd()}${ellipsis}`, truncated: true };
 }
 
-function tokenizeQuery(query: string): string[] {
-  const lowered = query.toLowerCase().trim();
-  if (!lowered) return [];
-  const rawTokens = lowered
-    .split(/[\s,.;:!?/\\|()[\]{}"'`、，。；：！？]+/)
-    .filter(Boolean);
-  const tokens = new Set<string>();
-  for (const token of rawTokens) {
-    tokens.add(token);
-    if (/[\u4e00-\u9fff]{2,}/.test(token) && token.length > 2) {
-      for (let i = 0; i <= token.length - 2; i += 1) {
-        tokens.add(token.slice(i, i + 2));
-      }
-    }
+const WORD_SEGMENTER = new Intl.Segmenter("zh-CN", { granularity: "word" });
+
+function segmentWords(text: string): string[] {
+  if (!text) return [];
+  const tokens: string[] = [];
+  for (const part of WORD_SEGMENTER.segment(text)) {
+    if (part.isWordLike) tokens.push(part.segment.toLowerCase());
   }
-  return [...tokens];
+  return tokens;
 }
 
 interface IndexedCandidate {
@@ -109,8 +104,17 @@ interface IndexedCandidate {
   readonly sourceUrl?: string;
   readonly license: string;
   readonly titleSearchText: string;
+  readonly metaText: string;
   readonly searchText: string;
   readonly modelHintText: string;
+}
+
+interface SearchDocument {
+  readonly docId: number;
+  readonly titleSearchText: string;
+  readonly idText: string;
+  readonly metaText: string;
+  readonly searchText: string;
 }
 
 function promptLicenseOf(prompt: LibraryPrompt): string {
@@ -129,13 +133,13 @@ function promptTitleOf(prompt: LibraryPrompt, preferredLanguage: LibrarySearchLa
   const fallbackCurated = prompt.curation?.title[preferredLanguage === "en" ? "zh-CN" : "en"]?.trim();
   if (fallbackCurated) return fallbackCurated;
   if (prompt.titleEn?.trim()) return prompt.titleEn.trim();
-  return preferredLanguage === "en" ? "Untitled prompt" : "未命名提示词";
+  return desktopT("library.untitled", {}, preferredLanguage);
 }
 
 function promptSourceOf(prompt: LibraryPrompt, preferredLanguage: LibrarySearchLanguage): string {
   const author = prompt.curation?.source.author?.trim();
   if (author) return author;
-  if (prompt.origin === "user") return preferredLanguage === "en" ? "My Library" : "我的库";
+  if (prompt.origin === "user") return desktopT("library.mine", {}, preferredLanguage);
   return prompt.source.trim() || "Nomi";
 }
 
@@ -177,8 +181,9 @@ function indexPrompt(prompt: LibraryPrompt, preferredLanguage: LibrarySearchLang
     source: truncateUtf8(source, 140).text,
     ...(prompt.sourceUrl?.trim() ? { sourceUrl: prompt.sourceUrl.trim().slice(0, 500) } : {}),
     license: promptLicenseOf(prompt),
-    titleSearchText: allTitles.toLowerCase(),
-    searchText: `${allTitles}\n${allSummaries}\n${group}\n${tags}\n${prompt.id}\n${body}`.toLowerCase(),
+    titleSearchText: allTitles,
+    metaText: `${allSummaries}\n${group}\n${tags}`,
+    searchText: body,
     modelHintText,
   };
 }
@@ -217,7 +222,7 @@ function indexSkill(record: SkillRecord, preferredLanguage: LibrarySearchLanguag
     .filter((value): value is string => Boolean(value?.trim()))
     .join("\n");
   const source = record.curation?.source.author?.trim()
-    || (record.origin === "user" ? (preferredLanguage === "en" ? "User Skill" : "用户技能") : "Nomi");
+    || (record.origin === "user" ? desktopT("library.userSkill", {}, preferredLanguage) : "Nomi");
   const sourceUrl = record.curation?.source.url?.trim();
   const group = record.curation ? `${record.curation.group["zh-CN"]} ${record.curation.group.en}` : "";
   return {
@@ -230,41 +235,59 @@ function indexSkill(record: SkillRecord, preferredLanguage: LibrarySearchLanguag
     source: truncateUtf8(source, 140).text,
     ...(sourceUrl ? { sourceUrl: sourceUrl.slice(0, 500) } : {}),
     license: skillLicenseOf(record),
-    titleSearchText: allTitles.toLowerCase(),
-    searchText: `${allTitles}\n${allSummaries}\n${group}\n${record.directoryName}\n${body}`.toLowerCase(),
+    titleSearchText: allTitles,
+    metaText: `${allSummaries}\n${group}`,
+    searchText: body,
     modelHintText: `${record.directoryName} ${allTitles} ${allSummaries} ${body}`.toLowerCase(),
   };
 }
 
-const SAME_LANGUAGE_SCORE_BONUS = 3;
+const FIELD_BOOSTS = {
+  titleSearchText: 4,
+  idText: 3,
+  metaText: 2,
+  searchText: 1,
+} as const;
 
-function scoreCandidate(
-  candidate: IndexedCandidate,
-  fullQuery: string,
-  tokens: readonly string[],
+const SAME_LANGUAGE_SCORE_BOOST = 1.25;
+
+function searchCandidates(
+  candidates: readonly IndexedCandidate[],
+  query: string,
   preferredLanguage: LibrarySearchLanguage,
-): number {
-  let score = 0;
-  const titleLower = candidate.titleSearchText;
-  const idLower = candidate.id.toLowerCase();
-  if (titleLower.includes(fullQuery)) score += 12;
-  if (idLower.includes(fullQuery)) score += 10;
-  if (candidate.searchText.includes(fullQuery)) score += 8;
-  for (const token of tokens) {
-    if (titleLower.includes(token)) score += 5;
-    else if (idLower.includes(token)) score += 4;
-    else if (candidate.searchText.includes(token)) score += 2;
-  }
-  if (score === 0) return 0;
-  if (candidate.language === preferredLanguage) score += SAME_LANGUAGE_SCORE_BONUS;
-  return score;
+): IndexedCandidate[] {
+  const index = new MiniSearch<SearchDocument>({
+    idField: "docId",
+    fields: ["titleSearchText", "idText", "metaText", "searchText"],
+    tokenize: segmentWords,
+  });
+  index.addAll(
+    candidates.map((candidate, docId) => ({
+      docId,
+      titleSearchText: candidate.titleSearchText,
+      idText: candidate.id,
+      metaText: candidate.metaText,
+      searchText: candidate.searchText,
+    })),
+  );
+  const hits = index.search(query.trim(), {
+    combineWith: "OR",
+    prefix: (term) => term.length >= 2,
+    boost: FIELD_BOOSTS,
+    boostDocument: (docId) =>
+      candidates[docId as number]?.language === preferredLanguage ? SAME_LANGUAGE_SCORE_BOOST : 1,
+  });
+  return hits
+    .sort((left, right) =>
+      right.score - left.score
+      || candidates[left.id as number].id.localeCompare(candidates[right.id as number].id),
+    )
+    .map((hit) => candidates[hit.id as number]);
 }
 
 function emptyMessageFor(preferredLanguage: LibrarySearchLanguage, query: string): string {
   const compactQuery = truncateUtf8(query, 80).text;
-  return preferredLanguage === "en"
-    ? `No matching prompts or skills found in the library for "${compactQuery}".`
-    : `未在库中找到与「${compactQuery}」匹配的提示词或技能。`;
+  return desktopT("library.noMatches", { compactQuery }, preferredLanguage);
 }
 
 export async function executeLibrarySearch(
@@ -304,15 +327,7 @@ export async function executeLibrarySearch(
     ? candidates.filter((candidate) => candidate.modelHintText.includes(normalizedModel))
     : candidates;
 
-  const loweredQuery = input.query.trim().toLowerCase();
-  const tokens = tokenizeQuery(input.query);
-  const scored = modelFiltered
-    .map((candidate) => ({
-      candidate,
-      score: scoreCandidate(candidate, loweredQuery, tokens, preferredLanguage),
-    }))
-    .filter((entry) => entry.score > 0)
-    .sort((left, right) => right.score - left.score || left.candidate.id.localeCompare(right.candidate.id));
+  const scored = searchCandidates(modelFiltered, input.query, preferredLanguage);
 
   if (scored.length === 0) {
     const emptyPayload = {
@@ -330,7 +345,7 @@ export async function executeLibrarySearch(
   const selected: LibrarySearchItem[] = [];
   let anyTruncated = scored.length > MAX_SEARCH_LIBRARY_ITEMS;
 
-  for (const { candidate } of scored.slice(0, MAX_SEARCH_LIBRARY_ITEMS)) {
+  for (const candidate of scored.slice(0, MAX_SEARCH_LIBRARY_ITEMS)) {
     if (candidate.snippetTruncated) anyTruncated = true;
     const item: LibrarySearchItem = {
       kind: candidate.kind,

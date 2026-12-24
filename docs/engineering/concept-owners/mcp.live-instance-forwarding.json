@@ -18,18 +18,13 @@
     {
       "path": "electron/capabilityCore/mcpInstanceBoot.ts",
       "symbol": "ensureLiveInstance"
-    },
-    {
-      "path": "electron/capabilityCore/mcpInstanceBoot.ts",
-      "symbol": "runWithLiveInstance"
     }
   ],
   "forbidden_derivations": [],
   "parity_test": "electron/capabilityCore/mcpLoopbackRpcCall.test.ts",
   "allowed_consumers": [
     "electron/capabilityCore/mcpNodeLauncher.ts",
-    "electron/capabilityCore/mcpHttpForwarder.ts",
-    "electron/capabilityCore/mcpStdioServer.ts"
+    "electron/capabilityCore/mcpHttpForwarder.ts"
   ],
   "since": "2026-10-04",
   "notes": "合同 docs/fixes/2026-10-04-mcp-launcher-relaunch.root-cause.json：两份 MCP 启动器转发给活 Nomi 的请求（planConfirmed / documentConfirmed、超时、取消、错误解析）只在 callMcpLoopbackRpc 构造；裸 Node launcher 与 HTTP 转发口的「连现成实例 / 快速失败 / 重新拉起」只在 ensureLiveInstance 判断，按广告 + 自己拉起的子进程状态每轮重判。 库不匹配仍快速拒绝，保留重启与关闭另一会话两种恢复方法，不向客户端披露任一绝对路径。"

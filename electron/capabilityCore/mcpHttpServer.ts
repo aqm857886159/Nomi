@@ -153,7 +153,11 @@ export function startMcpHttpServer(options: McpHttpServerOptions): Promise<McpHt
         sessions.set(id, { transport, nomi, client, proof, lastSeen: Date.now(), probe })
         if (!probe) options.onClientConnected?.(client, typeof reportedName === 'string' ? reportedName : undefined)
       },
-      onsessionclosed: (id) => { sessions.delete(id) },
+      onsessionclosed: (id) => {
+        const closed = sessions.get(id)
+        sessions.delete(id)
+        void closed?.nomi.close().catch((error) => ignoreExpectedError('mcp-http-session-closed-best-effort', error))
+      },
     })
     // SDK 仅在 DELETE 时调用 onsessionclosed，直接关闭 Server 也要释放会话。
     nomi.onClose(() => { if (sessionId) sessions.delete(sessionId) })

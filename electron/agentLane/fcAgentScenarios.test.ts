@@ -344,7 +344,7 @@ describe('F-C · 场景 5 单次输出长度上限截断（stopReason === length
         expect(toolExecuted).toBe(false)
         expect(server.requests).toHaveLength(1)
         const projection = lane.projection()
-        expect(projection.parts.filter((part) => part.kind === 'tool-call')).toHaveLength(0)
+        expect(projection.parts.filter((part) => part.kind === 'tool')).toHaveLength(0)
         const errors = projection.parts.filter((part) => part.kind === 'error')
         expect(errors).toHaveLength(1)
         const errPart = errors[0]!

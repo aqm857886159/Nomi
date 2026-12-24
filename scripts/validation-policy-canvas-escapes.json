@@ -16,7 +16,6 @@
       "electron/capabilityCore/appIntegrationRunObservation.ts",
       "electron/capabilityCore/mcpMultiShotAnchorReuse.e2e.test.ts",
       "electron/capabilityCore/mcpMultiShotCreateEntrance.e2e.test.ts",
-      "electron/capabilityCore/mcpStdioServer.ts",
       "electron/capabilityCore/mcpToolResults.test.ts",
       "electron/capabilityCore/mcpToolResults.ts",
       "electron/preload/runtimeBridge.ts",

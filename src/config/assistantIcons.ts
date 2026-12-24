@@ -17,7 +17,7 @@ import type { BuiltinMcpClient } from '../../electron/shared/mcpClientRegistry'
 // 外部 MCP 客户端键直接派生自唯一注册表 `BuiltinMcpClient`，编译期锁死不漏键、不写错大小写
 //（曾手写 `claudeDesktop` 与注册表 `'claude-desktop'` 漂移，导致 Claude Desktop 静默退回通用 MCP 图标）。
 export type AssistantBrandKey =
-  | BuiltinMcpClient
+  | Exclude<BuiltinMcpClient, 'nomi-acp'>
   | 'mcp'
   | 'ollama'
   | 'lmstudio'

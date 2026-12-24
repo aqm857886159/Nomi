@@ -220,11 +220,15 @@ async function exportLibrary(media: MediaEntry[], releasedVersion: string | null
     const curation = record.curation!;
     const licenseFile = ["LICENSE.txt", "LICENSE", "LICENSE.md"].map((name) => path.join(record.packageDir, name)).find((file) => fs.existsSync(file));
     const illustration = curation.kind === "skill" && curation.preview?.provenance === "illustration";
-    if (curation.kind === "skill" && curation.preview?.provenance !== "local-output" && !illustration) {
-      throw new Error(`${record.directoryName}: public curated skills require a hand-drawn illustration`);
+    const upstreamPreview = curation.kind === "skill" && curation.preview?.provenance === "upstream-output";
+    if (upstreamPreview && !curation.preview?.sourceUrl) {
+      throw new Error(`${record.directoryName}: upstream-output skill preview requires sourceUrl`);
     }
-    // Genuine app output can remain in its skill package. Only illustrated skill previews go on the site.
-    const publicMedia = curation.kind === "effect" || illustration ? curation.preview : undefined;
+    if (curation.kind === "skill" && curation.preview?.provenance !== "local-output" && !illustration && !upstreamPreview) {
+      throw new Error(`${record.directoryName}: public curated skills require a hand-drawn illustration or attributed upstream-output`);
+    }
+    // Genuine app output remains in its skill package; illustrated and attributed upstream-output previews go on the site.
+    const publicMedia = curation.kind === "effect" || illustration || upstreamPreview ? curation.preview : undefined;
     const previewFile = publicMedia ? path.join(record.packageDir, publicMedia.path) : null;
     const artworkFile = illustration ? path.join(record.packageDir, "assets/cover.svg") : undefined;
     if (illustration) {
