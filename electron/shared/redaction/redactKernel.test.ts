@@ -47,6 +47,64 @@ describe('outbound redaction', () => {
       .toBe('<redacted>，<redacted>。 <redacted>；<url>！');
   });
 
+  it.each(['ApiKey demo-api-value', 'CustomScheme xyz123', 'Token letters', 'Vendor-v2 id:secret', 'Key foo&bar'])(
+    'masks the complete Authorization value for %s', value => {
+      expect(redactKernel(`HTTP 401 Authorization: ${value}\nexit code 1`))
+        .toBe('HTTP 401 Authorization: <redacted>\nexit code 1');
+    });
+
+  it.each(['Bearer', 'Basic', 'ApiKey', 'Api-Key', 'Api_Key', 'Token'])(
+    'recognizes a standalone %s credential', scheme => {
+      expect(redactKernel(`${scheme} demo-api-value`)).toBe('<redacted>');
+    });
+
+  it('scrubs space-separated CLI credentials and keeps the rest of the command', () => {
+    const command = `run --api-key demo-flag-value --token "quoted-secret" --password 'two words' --dry-run`;
+    const safe = `run --api-key <redacted> --token "<redacted>" --password '<redacted>' --dry-run`;
+    expect(redactKernel(command)).toBe(safe);
+    expect(redactKernel(safe)).toBe(safe);
+    expect(JSON.parse(redactKernel(JSON.stringify({ command })))).toEqual({ command: safe });
+  });
+
+  it('preserves escaped header quotes, quoted arguments and newlines inside JSON', () => {
+    const command = 'curl -H "Authorization: CustomScheme xyz123" --token "two words" --api-key abc,def\nexit code 1';
+    const safe = 'curl -H "Authorization: <redacted>" --token "<redacted>" --api-key <redacted>\nexit code 1';
+    const json = JSON.stringify({ command, Authorization: 'CustomScheme xyz123', password: 12345, status: 401 });
+    expect(JSON.parse(redactKernel(json))).toEqual({
+      command: safe, Authorization: '<redacted>', password: '<redacted>', status: 401,
+    });
+  });
+
+  it('masks literal backslashes in raw and serialized credentials', () => {
+    const command = 'run --password abc\\temp API_KEY=abc\\new';
+    const safe = 'run --password <redacted> API_KEY=<redacted>';
+    expect(redactKernel(command)).toBe(safe);
+    expect(JSON.parse(redactKernel(JSON.stringify({ command })))).toEqual({ command: safe });
+  });
+
+  it('recognizes escaped separators in a nested diagnostic', () => {
+    const stderr = 'Authorization:\tCustom xyz123\nrun --token\t"two words" --dry-run';
+    const nested = JSON.stringify({ body: JSON.stringify({ stderr }) });
+    expect(JSON.parse(JSON.parse(redactKernel(nested)).body).stderr)
+      .toBe('Authorization:\t<redacted>\nrun --token\t"<redacted>" --dry-run');
+  });
+
+  it.each(['api_key', 'secret', 'access-token', 'client-secret', 'private-key', 'auth-token', 'lease-handle'])(
+    'masks the value of --%s', flag => {
+      expect(redactKernel(`--${flag} abc`, { mask: '[hidden]' })).toBe(`--${flag} [hidden]`);
+    });
+
+  it.each([
+    'ordinary --verbose --dry-run',
+    'run --token --dry-run --api-key  --verbose',
+    'run --secret\nexit code 2',
+    'The token and key are missing. Check the API key or token before retrying.',
+    'Token count and API-key usage appear here.',
+    'The token / key is missing.',
+  ])('keeps flags without values and ordinary prose intact: %s', text => {
+    expect(redactKernel(text)).toBe(text);
+  });
+
   it('preserves proxy URLs followed immediately by opening Chinese brackets', () => {
     const message = '网络请求失败：无法连接到该地址。（当前代理：http://127.0.0.1:7890（来源：应用内设置））';
     expect(redactKernel(message, { urls: 'local' })).toBe(message);

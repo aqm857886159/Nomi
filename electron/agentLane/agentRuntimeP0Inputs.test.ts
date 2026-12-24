@@ -123,13 +123,17 @@ describe('Wave P1 · Agent Runtime P0 Deterministic Fixes (PR #2)', () => {
         toolCall: { id: 'c-secret', name: 'bash' }, args: {},
         result: { content: [
           { type: 'text', text: 'HTTP 401 Authorization: Bear' },
-          { type: 'text', text: 'er demo-bearer-value\nAPI_KEY=demo-private-value\nexit code 1' },
+          { type: 'text', text: 'er demo-bearer-value\nAPI_KEY=demo-private-value\nAuthorization: Api' },
+          { type: 'text', text: 'Key demo-api-value\ncli --api-key demo-flag-value --verbose\nexit code 1' },
         ] },
         isError: true, options: {}, gate: undefined, directlyApplied: new Set(),
         toolInput: { settle: () => ({ consecutive: 1 }) },
       });
-      expect(JSON.stringify(settled)).not.toMatch(/demo-bearer-value|demo-private-value/);
-      expect(settled?.content?.[0]?.text).toMatch(/HTTP 401.*<redacted>\nAPI_KEY=<redacted>\nexit code 1/);
+      expect(JSON.stringify(settled)).not.toMatch(/demo-bearer-value|demo-private-value|demo-api-value|demo-flag-value/);
+      expect(settled?.content?.[0]?.text).toBe([
+        'HTTP 401 Authorization: <redacted>', 'API_KEY=<redacted>', 'Authorization: <redacted>',
+        'cli --api-key <redacted> --verbose', 'exit code 1',
+      ].join('\n'));
     });
 
     it('preserves real stderr and appends stop without contradiction when breaker trips on native tool', () => {

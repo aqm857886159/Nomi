@@ -87,6 +87,66 @@ export function redactKernel(input: string, options: Options = {}): string {
   return mapNomiErrorText(text, (part) => redactText(part, options), options.mask ?? REDACTED);
 }
 
+// Use the same value grammar for headers, assignments and flags, including
+// escaped delimiters in diagnostic fragments that contain JSON.
+function credentialAfter(prefix: RegExp, bare: RegExp): RegExp {
+  const quoted = /(?<escaped>\\+["'])[\s\S]*?(?<!\\)\k<escaped>|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/;
+  return new RegExp(prefix.source + '(?:' + quoted.source + '|' + bare.source + ')', 'gi');
+}
+
+const assignment = /(["']?(?<![a-z0-9])(?:api[_ -]?(?:key|secret)|client[_ -]?secret|private[_ -]?key|access[_ -]?token|refresh[_ -]?token|token|secret|password|passwd|passphrase|pwd|authorization|lease(?:handle)?|credentials?)(?:\\*["'])?\s*[:=]\s*)/i;
+const authHeader = credentialAfter(
+  /(\bauthorization[ \t]*:[ \t]*)(?!')[\w!#$%&'*+.^`|~-]+[ \t]+/,
+  /[^\s"',;，。；、！？（「『【）」』】]+/,
+);
+const assignedSecret = credentialAfter(
+  assignment,
+  /[^\s"'&,;}，。；、！？（「『【）」』】]+/,
+);
+const cliSecret = credentialAfter(
+  /((?<![\w-])--(?:api[-_]key|token|secret|password|access-token|client-secret|private-key|auth-token|lease-handle)[ \t]+)(?![ \t]|--)/,
+  /[^\s"'，。；、！？（「『【）」』】]+/,
+);
+
+// Decode JSON strings one layer at a time so escaped tabs, quotes and newlines
+// have the same boundaries as raw stderr. Preserve every unchanged byte.
+function redactCredentials(text: string, mask: string): string {
+  if (/^\s*[[{"]/.test(text)) {
+    try {
+      JSON.parse(text);
+      // Match scalar values with their optional field names. Leave containers,
+      // whitespace and unrelated values (including large numbers) untouched.
+      return text.replace(/("(?:\\.|[^"\\])*"\s*:\s*)?("(?:\\.|[^"\\])*"|[^\s",:{}[\]]+)/g,
+        (match: string, field: string | undefined, raw: string) => {
+          if (field && assignment.test(field)) return field + JSON.stringify(mask);
+          if (!raw.startsWith('"')) return match;
+          const value: string = JSON.parse(raw);
+          const safe = redactCredentials(value, mask);
+          return safe === value ? match : (field ?? '') + JSON.stringify(safe);
+        });
+    } catch { /* A log fragment can start with a bracket or quote. */ }
+  }
+
+  // A header can name any scheme. Consume it with its credential before the
+  // assignment rule can mistake the scheme alone for the entire value.
+  text = text.replace(authHeader, (_, prefix: string) => prefix + mask);
+  text = text.replace(/\b(?:Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+/gi, mask);
+  text = text.replace(/(?<![\w-])(?:Api[-_]?Key|Token)[ \t]+(?![=]|--)([A-Za-z0-9._~+/=-]+)/gi,
+    (match: string, value: string, at: number) => {
+      // "token" and "API-key" also occur in prose. Accept plain words as
+      // credentials only in a standalone scheme/value line or quoted string.
+      const adjacent = (text[at - 1] ?? '') + (text[at + match.length] ?? '');
+      return /^[a-z]*[./-]?$/i.test(value) && /[^\r\n"']/.test(adjacent) ? match : mask;
+    });
+  const maskValue = (match: string, prefix: string, escaped: string | undefined) => {
+    const quote = escaped ?? (/^["']/.exec(match.slice(prefix.length))?.[0] ?? '');
+    return prefix + quote + mask + quote;
+  };
+  text = text.replace(assignedSecret, maskValue);
+  text = text.replace(cliSecret, maskValue);
+  return text;
+}
+
 function redactText(text: string, options: Options): string {
   const mask = options.mask ?? REDACTED;
   const home = options.pathMask ?? '~';
@@ -117,14 +177,7 @@ function redactText(text: string, options: Options): string {
 
   text = text.replace(/(?<![A-Z0-9.!#$%&'*+/=?^_`{|}~-])[A-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Z0-9-]+(?:\.[A-Z0-9-]+)+/gi, mask);
   text = text.replace(/([?&](?:api[-_]?key|access[-_]?token|token|secret|password|sig|signature|key)=)[^&\s"'<>，。；、！？（「『【）」』】]*/gi, (_, prefix: string) => prefix + mask);
-  text = text.replace(/\b(?:Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+/gi, mask);
-  // Keep serialized JSON valid. A JSON string containing JSON has escaped delimiters,
-  // and internal escaped quotes have more backslashes than the delimiter.
-  text = text.replace(/(["']?(?<![a-z0-9])(?:api[_ -]?(?:key|secret)|client[_ -]?secret|private[_ -]?key|access[_ -]?token|refresh[_ -]?token|token|secret|password|passwd|passphrase|pwd|authorization|lease(?:handle)?|credentials?)(?:\\*["'])?\s*[:=]\s*)(?:(\\+["'])[\s\S]*?(?<!\\)\2|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^\s"'&,;}，。；、！？（「『【）」』】]+)/gi,
-    (match: string, prefix: string, escaped: string | undefined) => {
-      const quote = escaped ?? (/^["']/.exec(match.slice(prefix.length))?.[0] ?? '');
-      return prefix + quote + mask + quote;
-    });
+  text = redactCredentials(text, mask);
   text = text.replace(/\b(?:sk|pk|rk|ghp|gho|xox[abps]|token)[-_][A-Za-z0-9._-]{8,}/gi, mask);
   text = text.replace(/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g, mask);
   // A key- prefix is also used by human-readable event names such as key-status-probe-skipped.

@@ -32,7 +32,8 @@
     "electron/shared/agentContextSnapshot.ts",
     "electron/agentLane/laneDesktopInput.ts",
     "electron/agentLane/laneContextBudget.mts",
-    "electron/shared/agentCapabilities/capabilityErrorProjection.ts"
+    "electron/shared/agentCapabilities/capabilityErrorProjection.ts",
+    "electron/shared/redaction/redactKernel.ts"
   ],
   "entry_points": [
     "System prompt authority section (renderLaneAuthoritySection / gate.describe)",
@@ -45,6 +46,7 @@
   "invariants": [
     "gate.describe checks policy denial and spec.nextAction before capabilitySupportsUndo, uses desktopT with the active desktop locale for zh-CN/en parity, avoids the substring '可撤销' in non-undoable Chinese wording, and generation.plan, model.setup.open, and skill.write explicitly declare undoable: false.",
     "Native diagnostics pass through redactKernel before logging and model projection. Embedded Next: lines and exit status remain diagnostic data.",
+    "Authorization headers and space-separated CLI options lose their credentials in the shared kernel while non-secret flags, prose, JSON quoting and exit status survive.",
     "Input and execution stops replace retry instructions but retain unknown-submission reconciliation and payment safeguards. Generation refusal details and bounds remain visible.",
     "Admission details name the violation once. Only the transport-specific next step names the recovery tool. External media calls must pass the published and runtime schemas and build a media search.",
     "Only entities actually listed by the bounded snapshot projection may be elided from the focus line, in both provider input and compaction.",
@@ -403,12 +405,31 @@
       "kind": "write",
       "path": "electron/shared/agentLane/laneToolContract.ts",
       "symbol": "isBlockedAction"
-    }
+    },
+    { "kind": "write", "path": "electron/agentLane/laneHostRecovery.mts", "symbol": "redactKernel" },
+    { "kind": "write", "path": "electron/ai/onboarding/modelListSafety.ts", "symbol": "redactKernel" },
+    { "kind": "write", "path": "electron/ai/requestPipeline.ts", "symbol": "redactKernel" },
+    { "kind": "write", "path": "electron/capabilityCore/mcpInstanceBoot.ts", "symbol": "redactKernel" },
+    { "kind": "write", "path": "electron/capabilityCore/mcpOperationResult.ts", "symbol": "redactKernel" },
+    { "kind": "write", "path": "electron/diagnostics/catalogRedaction.ts", "symbol": "redactKernel" },
+    { "kind": "write", "path": "electron/diagnostics/diagnosticsBundle.ts", "symbol": "redactKernel" },
+    { "kind": "write", "path": "electron/feedback/feedbackLogTail.ts", "symbol": "redactKernel" },
+    { "kind": "write", "path": "electron/feedback/feedbackReport.ts", "symbol": "redactKernel" },
+    { "kind": "write", "path": "electron/integrationCertification/credentialElicitationHttp.ts", "symbol": "redactKernel" },
+    { "kind": "write", "path": "electron/logging/redact.ts", "symbol": "redactKernel" },
+    { "kind": "write", "path": "electron/networkErrorDetails.ts", "symbol": "redactKernel" },
+    { "kind": "write", "path": "electron/parity/outboundRecord.ts", "symbol": "redactKernel" },
+    { "kind": "write", "path": "electron/providerAdapter/redaction.ts", "symbol": "redactKernel" },
+    { "kind": "write", "path": "electron/shared/agentCapabilities/capabilityErrorProjection.ts", "symbol": "redactKernel" },
+    { "kind": "write", "path": "electron/shared/contracts/trajectorySubmission.ts", "symbol": "redactKernel" },
+    { "kind": "write", "path": "electron/shared/redaction/redactKernel.ts", "symbol": "redactKernel" },
+    { "kind": "write", "path": "electron/telemetry/trajectoryProjection.ts", "symbol": "redactKernel" },
+    { "kind": "write", "path": "src/workbench/ai/resident/residentToolText.ts", "symbol": "redactKernel" }
   ],
   "door_reduction": {
-    "before": 56,
-    "after": 68,
-    "why_not": "Provider input and compaction both require the same selection context. Validation, settlement and replay require distinct public receipts. Tool and gate descriptions share contract flags and spend policy. Both MCP exits consume the same media search."
+    "before": 74,
+    "after": 87,
+    "why_not": "Provider input and compaction both require the same selection context. Validation, settlement and replay require distinct public receipts. Tool and gate descriptions share contract flags and spend policy. Both MCP exits consume the same media search. Logs, model responses, local diagnostics and outbound reports have distinct destinations and share one credential parser."
   },
   "generality_proof": "Native text is redacted as data. Typed failures own their action through settlement. Draft creation and patch share one admission decision, both MCP projections use the same media query, and both prompt paths consume the exact visible snapshot. Gate and verb copy use the same authority rules.",
   "shared_boundaries": [
@@ -461,6 +482,11 @@
       "path": "electron/shared/agentContextSnapshot.ts",
       "symbol": "projectAgentContextSnapshot",
       "responsibility": "Return the same visible identities used to encode the bounded selection."
+    },
+    {
+      "path": "electron/shared/redaction/redactKernel.ts",
+      "symbol": "redactKernel",
+      "responsibility": "Mask the full header credential and CLI option value before any caller frames or truncates the diagnostic."
     }
   ],
   "same_class_entry_points": [
@@ -509,7 +535,8 @@
       "node scripts/door-map.mjs settleLaneToolResult renderLaneAuthoritySection laneFailureFromDecision formatLaneAmbientFocus generationProblemNextActionEn issuesFromJsonSchema capabilitySupportsUndo createLaneApprovalGate createLaneToolInputBoundary GENERATION_PLAN_CAPABILITY MODEL_SETUP_OPEN_CAPABILITY SKILL_WRITE_CAPABILITY admissionNextActionEn ADMISSION_REJECTION_HINTS generationProblemModelText renderToolInputIssue buildToolErrorOutcome renderLaneToolFailure safeToolIssue GENERATION_PROBLEM_NEXT_ACTION_EN",
       "scripts/door-map.mjs mapDoors: contextSnapshot in laneModelContext.ts and undoable declarations (includeKeys, forced write) in generation.ts, modelSetup.ts and skillWrite.ts. Checked desktopT and getDesktopLocale in laneApprovalGate.ts and desktopStrings.ts. Compared the same symbols before and after the fix.",
       "git grep -n 'nomi_model_setup|allowedKeys|look_at_media|look_at_canvas|list_models' -- electron/shared/agentCapabilities/admissionRejectionHints.ts electron/shared/generationProblem.ts",
-      "node scripts/door-map.mjs admitExplicitModeInputs verbConsequence renderVerbDescription takeLaneToolFailure takePendingToolFailure rememberToolFailure projectAgentContextSnapshot formatAgentContextSnapshot capabilitySupportsUndo DIRECT_GENERATION_AUTHORITY_EN MCP_MEDIA_SEARCH spendDecidedByPolicy generateModelSchema isBlockedAction. Checked draft creation and patch, provider input and compaction, lane settlement and replay."
+      "node scripts/door-map.mjs admitExplicitModeInputs verbConsequence renderVerbDescription takeLaneToolFailure takePendingToolFailure rememberToolFailure projectAgentContextSnapshot formatAgentContextSnapshot capabilitySupportsUndo DIRECT_GENERATION_AUTHORITY_EN MCP_MEDIA_SEARCH spendDecidedByPolicy generateModelSchema isBlockedAction. Checked draft creation and patch, provider input and compaction, lane settlement and replay.",
+      "node scripts/door-map.mjs redactKernel. Checked native stderr in laneHostRecovery.mts and diagnostic text in logging/redact.ts. The previous tests covered Bearer and assignments only."
     ]
   },
   "prevention": {
@@ -544,7 +571,8 @@
       "electron/shared/agentContextSnapshot.ts",
       "electron/agentLane/laneDesktopInput.ts",
       "electron/agentLane/laneContextBudget.mts",
-      "electron/shared/agentCapabilities/capabilityErrorProjection.ts"
+      "electron/shared/agentCapabilities/capabilityErrorProjection.ts",
+      "electron/shared/redaction/redactKernel.ts"
     ]
   },
   "regression_tests": [
@@ -553,7 +581,8 @@
     "electron/shared/agentCapabilities/admissionRejectionHints.test.ts",
     "electron/shared/agentCapabilities/verbDeclarations.test.ts",
     "electron/capabilityCore/draftTimeParameterAdmission.test.ts",
-    "electron/shared/agentContextSnapshot.test.ts"
+    "electron/shared/agentContextSnapshot.test.ts",
+    "electron/shared/redaction/redactKernel.test.ts"
   ],
   "class_regression_tests": [
     "electron/agentLane/agentRuntimeP0Inputs.test.ts",
@@ -561,7 +590,8 @@
     "electron/shared/agentCapabilities/admissionRejectionHints.test.ts",
     "electron/shared/agentCapabilities/verbDeclarations.test.ts",
     "electron/capabilityCore/draftTimeParameterAdmission.test.ts",
-    "electron/shared/agentContextSnapshot.test.ts"
+    "electron/shared/agentContextSnapshot.test.ts",
+    "electron/shared/redaction/redactKernel.test.ts"
   ],
   "legacy_paths": {
     "status": "removed",
