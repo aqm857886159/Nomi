@@ -10,7 +10,7 @@ import path from "node:path";
 import { locateLocalAssets } from "../assets/localAssetFile";
 import { extensionFromMime, extensionFromUrl } from "../assets/assetPaths";
 import { hardenedFetch } from "../hardenedFetch";
-import { unreadableLocalAsset } from "./assetValueScheme";
+import { unreadableLocalAsset } from "./assetLocalization";
 
 export type FileParamSpec = { param: string; expose: string; mode: "single" | "csv" | "repeat" | "array"; flag?: string };
 

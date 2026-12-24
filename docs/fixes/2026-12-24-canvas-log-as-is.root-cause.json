@@ -15,7 +15,6 @@
   ],
   "scope_paths": [
     "electron/catalog/assetLocalization.ts",
-    "electron/catalog/assetValueScheme.ts",
     "electron/catalog/codexCli.ts",
     "electron/catalog/dreaminaInputFiles.ts",
     "electron/catalog/processOperation.ts",

@@ -19,9 +19,9 @@ import {
   isLocalizableAssetValue,
   parseInlineDataAsset,
   unreachableAssetValueError,
-  unreadableLocalAsset,
 } from "./assetValueScheme";
 import { contentTypeFromMagicBytes, isMarkupMasquerade, mediaKindFromContentType } from "../assets/mediaTypes";
+import { invalidAsset } from "../shared/generationDefiniteSendRefusal";
 import { tagNomiError } from "../shared/nomiErrorCodes";
 import { desktopT } from "../desktopStrings";
 import {
@@ -180,6 +180,10 @@ export function replaceLocalAssetUrls<T>(value: T, urlMap: Map<string, string>):
   }
   return value;
 }
+
+/** 参考的本地文件读不到：停在发出去之前。少一张参考照样提交，花了钱出来的不是创作者要的。 */
+export const unreadableLocalAsset = (url: string): Error =>
+  invalidAsset(desktopT("assetUpload.unreadable", { file: describeAssetValue(url) }));
 
 /** 付费守卫前拒绝无效本地素材或无可用通道，避免先消耗 spend grant。 */
 export function assertLocalAssetTransportReady(
