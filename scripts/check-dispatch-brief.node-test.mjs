@@ -5,6 +5,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { makeTempDir } from './_test-temp.mjs'
+import { gitPaths } from './lib/gitPaths.mjs'
 import * as checker from './check-dispatch-brief.mjs'
 import { checkDispatchBrief, roundNumber, seamProblems } from './check-dispatch-brief.mjs'
 import { loadSeams, seamUnits } from './fix-churn-units.mjs'
@@ -666,7 +667,7 @@ describe('调用到它的地方', () => {
   function sourcesAt(sha) {
     const root = fileURLToPath(new URL('..', import.meta.url))
     const git = (args, input) => spawnSync('git', args, { cwd: root, input, maxBuffer: 1 << 28 }).stdout
-    const files = String(git(['ls-tree', '-r', '--name-only', sha, 'src', 'electron'])).split('\n').filter((file) => /\.(?:ts|tsx|mjs|cjs|js)$/.test(file) && !/\.(?:test|spec)\.|__tests__|(?:^|\/)tests?\//.test(file))
+    const files = gitPaths(['ls-tree', '-r', '--name-only', sha, 'src', 'electron'], { cwd: root }).filter((file) => /\.(?:ts|tsx|mjs|cjs|js)$/.test(file) && !/\.(?:test|spec)\.|__tests__|(?:^|\/)tests?\//.test(file))
     const blobs = git(['cat-file', '--batch'], files.map((file) => `${sha}:${file}`).join('\n'))
     const text = new Map()
     let at = 0
