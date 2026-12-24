@@ -1,4 +1,4 @@
-import { currentPresentation, IN_APP_AGENT_ORIGIN_HOST, presentationIsOpen } from "../shared/productionGenerationPresentation";
+import { currentPresentation, presentationIsOpen, usesPendingSpendCard } from "../shared/productionGenerationPresentation";
 // 重启之后，把「上一个进程摆出去、还没人答」的那几次**出价**撤回（裁决 C，2026-09-22 二次裁决）。
 //
 // ── 它在解决哪个真实摩擦 ──
@@ -44,7 +44,7 @@ export async function withdrawStalePresentations(deps: StalePresentationSweepDep
   const withdrawn: string[] = [];
   for (const run of deps.listRuns(projectId)) {
     const plan = run.generationPlan;
-    if (run.origin.host !== IN_APP_AGENT_ORIGIN_HOST || !plan || plan.state === "cancelled" || !presentationIsOpen(plan)) continue;
+    if (!usesPendingSpendCard(run.origin.host) || !plan || plan.state === "cancelled" || !presentationIsOpen(plan)) continue;
     // 这一次出价开出来的那一刻；ISO 串同宽，字典序即时间序。
     const openedAt = currentPresentation(plan)?.openedAt ?? plan.updatedAt;
     if (openedAt.localeCompare(startedAt) >= 0) continue;

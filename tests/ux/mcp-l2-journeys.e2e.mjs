@@ -7,7 +7,9 @@ import { launchNomiApp } from './_launchApp.mjs'
 import { makeIsolatedDirs, packagedMcpRuntime, parseToolResult, spawnMcpStdioClient } from './_mcpJourney.mjs'
 import { startFakeApimartServer, writeFakeApimartCatalog } from './_mcpL2Fixture.mjs'
 import { expectAbsent, expectHidden, expectVisible, proveProbe } from './_assert.mjs'
-import { newProjectEntry, switchWorkspace } from './_shell.mjs'
+import { ensureAgentPanelOpen, newProjectEntry, switchWorkspace } from './_shell.mjs'
+import { stationTimeout } from './_station-budget.mjs'
+import { APPROVAL_CARD, CANVAS_PANEL, INTERVENTION_CONFIRM } from './agent-runtime-walk-support.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 // 断连取消那条诊断的事件名派生自真相源（两条启动路共用的常量），不手抄散文：
 // 手抄的那份在日志收口时静默漂成假红，正是本轨踩到的坑。
@@ -397,31 +399,32 @@ try {
   const preview = await call(mcp, 'nomi_operation_preview', { projectId: c9ProjectId, leaseHandle: c9Lease, operationId })
   const previewData = resultTextJson(preview)
   check(previewData.pricing?.shots?.length === 4 || previewData.pricing?.total?.unknownShotCount !== undefined, 'C9 operation_preview 返回四镜定价投影')
-  // C9 两条腿，钉住付费卡① 第 14 条在外部 MCP 这条路上也成立：付费门的收据批的是信封里冻住的那几镜，
-  // 不是「项目此刻的版本」。
-  //   · 停掉的那一份（fail-closed）：卡开着时这次操作被取消，那道门不再等批准——点了确认也绝不开跑、不碰供应商。
-  //   · 正常那一份（确定性注入）：卡开着时项目真实保存一次（revision +1），点确认照样开跑。
-  // 第二条就是 CI 时红时绿的那一下（#1042 合并提交、#1002 首跑：「receipt projectRevision does not
-  // match the current scope」）——以前靠运气躲开 GUI 自己的保存，现在每次都主动保存一次。
-  const generationCard = win.getByRole('dialog', { name: text('runtime.capability.generationGateBatchTitle'), exact: true })
-  // 卡没浮出来时，gate 往往已经带着原因回来了：等卡的同时盯住它，红的时候报它的原话，而不是一句 waitFor 超时。
-  const waitForGenerationCard = async (gatePromise, label) => {
-    const gateFirst = gatePromise.then((result) => ({ result }))
-    const winner = await Promise.race([generationCard.waitFor({ timeout: 20_000 }).then(() => null), gateFirst])
-    if (winner) throw new Error(`${label}: gate answered before any confirmation card appeared: ${JSON.stringify(winner.result)}`)
-  }
+  // C9 (ACP S1 / D2 Step 3): nomi_operation_gate(phase='request') is non-blocking.
+  // It lands draft nodes + edges, opens the unified PendingSpendConfirm card in the agent panel,
+  // and returns immediately with operationId + nextAction='await_user'.
+  const spendCard = win.locator(`${CANVAS_PANEL} ${APPROVAL_CARD}[data-kind="spend"]`)
+  const offerRows = win.locator(`${CANVAS_PANEL} [data-v4-block="generation-receipt-pointers"][data-offer-open="true"] [data-node-pointer-row]`)
+  const spendConfirm = spendCard.locator(INTERVENTION_CONFIRM)
+  await switchWorkspace(win, 'generation', 'C9 切到生成画布工作区')
+  await ensureAgentPanelOpen(win, 'C9 展开常驻 Agent 面板')
+
+  // Leg 1 (cancel while open): immediate return -> draft nodes + spend card + 4 offer rows -> cancel closes card with 0 spend.
   const stoppedOperationId = operationId
-  const stoppedGatePromise = mcp.callTool('nomi_operation_gate', { projectId: c9ProjectId, leaseHandle: c9Lease, operationId: stoppedOperationId, phase: 'request' }, { timeoutMs: 120_000 })
-  await waitForGenerationCard(stoppedGatePromise, 'C9 stopped leg')
+  const stoppedGate = await call(mcp, 'nomi_operation_gate', { projectId: c9ProjectId, leaseHandle: c9Lease, operationId: stoppedOperationId, phase: 'request' })
+  const stoppedGateData = resultTextJson(stoppedGate)
+  check(!stoppedGate?.isError && stoppedGateData.nextAction === 'await_user', 'C9 Leg 1 gate 立即返回 nextAction=await_user（非阻塞）')
+  check(stoppedGateData.canvasLanding?.state === 'placed', 'C9 Leg 1 草稿节点已落画布')
+  const cardProof = await proveProbe(spendCard, 'C9 Leg 1 统一付费确认卡出现在 Agent 面板', stationTimeout())
+  await expectVisible(offerRows.nth(3), 'C9 Leg 1 对话区列出四镜指向行')
+  check(await offerRows.count() === 4, 'C9 Leg 1 付费确认卡展示全部 4 镜')
   await takeScreenshot(win, 'C9-generation-gate-stale')
   const cancelledWhileOpen = await call(mcp, 'nomi_operation_cancel', { projectId: c9ProjectId, leaseHandle: c9Lease, operationId: stoppedOperationId })
   const cancelledWhileOpenData = resultTextJson(cancelledWhileOpen)
   check((cancelledWhileOpenData.operation || resultData(cancelledWhileOpen).operation)?.state === 'cancelled', 'C9 卡开着时取消这次操作，计划不再可提交')
-  await generationCard.locator('[data-production-action="confirm"]').click()
-  const stoppedGate = await stoppedGatePromise
-  check(stoppedGate?.isError === true, 'C9 已取消的那道门：点了确认也被结构化拒绝（不吞错）')
+  await expectAbsent(spendCard, { provenBy: cardProof, message: 'C9 Leg 1 取消后统一付费确认卡收起' })
   check(provider.hits.filter((hit) => /^\/v1\/(images|videos)\/generations$/.test(hit.url || '')).length === 0, 'C9 已取消的那道门：一步都不碰供应商')
 
+  // Leg 2 (save-while-open + confirm -> canvas execution):
   const retryPlanned = await call(mcp, 'nomi_operation_plan', { projectId: c9ProjectId, leaseHandle: c9Lease, shots: c9Shots })
   const retryPlannedData = resultTextJson(retryPlanned)
   operationId = retryPlannedData.operation?.operationId || resultData(retryPlanned).operation?.operationId
@@ -429,8 +432,11 @@ try {
   const retryPreview = await call(mcp, 'nomi_operation_preview', { projectId: c9ProjectId, leaseHandle: c9Lease, operationId })
   const retryPreviewData = resultTextJson(retryPreview)
   check(retryPreviewData.pricing?.shots?.length === 4 || retryPreviewData.pricing?.total?.unknownShotCount !== undefined, 'C9 确认前重新生成四镜定价投影')
-  const retryGatePromise = mcp.callTool('nomi_operation_gate', { projectId: c9ProjectId, leaseHandle: c9Lease, operationId, phase: 'request' }, { timeoutMs: 120_000 })
-  await waitForGenerationCard(retryGatePromise, 'C9 confirm leg')
+  const retryGate = await call(mcp, 'nomi_operation_gate', { projectId: c9ProjectId, leaseHandle: c9Lease, operationId, phase: 'request' })
+  const retryGateData = resultTextJson(retryGate)
+  check(!retryGate?.isError && retryGateData.nextAction === 'await_user', 'C9 Leg 2 gate 立即返回 nextAction=await_user（非阻塞）')
+  check(retryGateData.canvasLanding?.state === 'placed', 'C9 Leg 2 草稿节点已落画布')
+  await expectVisible(spendCard, 'C9 Leg 2 统一付费确认卡出现')
   await takeScreenshot(win, 'C9-generation-gate-reconfirm')
   // projects.save 是 App 自己的异步保存锁路径（manifest 锁收据落地才 resolve），和渲染层自动保存是同一扇门。
   const savedWhileOpen = await win.evaluate(async (id) => {
@@ -443,71 +449,10 @@ try {
   }, c9ProjectId)
   const savedReceipt = unwrapIpcResult(savedWhileOpen.receipt, 'nomi:projects:save-async')
   check(Number.isInteger(savedWhileOpen.before) && Number(savedReceipt?.revision) === savedWhileOpen.before + 1, 'C9 卡开着时项目真实保存一次，revision +1')
-  await generationCard.locator('[data-production-action="confirm"]').click()
-  const gated = await retryGatePromise
-  if (gated?.isError) {
-    console.log('  nomi_operation_gate retry error=', JSON.stringify(gated))
-    throw new Error(`nomi_operation_gate retry: ${parseToolResult(gated).text}`)
-  }
-  const gatedData = resultTextJson(gated)
-  const challenge = gatedData.challenge || resultData(gated).challenge
-  const gateShots = challenge?.shots?.shots || []
-  check(gateShots.length === 4 && gateShots.every((shot) => Array.isArray(shot.referenceMedia) && shot.referenceMedia.some((item) => item.assetId === referenceAssetId)), 'C9 gate challenge 含四镜参考媒体投影')
-  // J06 — gate challenge 不再硬编 ETA，应给 coldstart 区间（waitSecondsHigh > waitSeconds, etaBasis='coldstart'）
-  const gateEtaBasis = challenge?.shots?.etaBasis
-  const gateWaitLow = challenge?.shots?.waitSeconds
-  const gateWaitHigh = challenge?.shots?.waitSecondsHigh
-  check(gateEtaBasis === 'coldstart' && typeof gateWaitLow === 'number' && typeof gateWaitHigh === 'number' && gateWaitHigh > gateWaitLow, 'C9 gate challenge ETA 为 coldstart 区间而非固定点值')
-  check(Boolean(gatedData.started || resultData(gated).started), 'C9 gate request 完成确认并进入 execute')
+  await spendConfirm.click()
 
-  // C9b: 「在调用方点同意」端到端旅程
-  // 验证：客户端声明 elicitation 时，确认弹在调用方（surface: 'client'），Nomi 应用内生成确认卡不出现。
-  // 两段式（expectAbsent 需阳性基线，_assert.mjs 签名强制）：
-  //   Phase A 基线：无 elicitation 的 mcp 客户端触发 gate → GUI 确认卡真的会浮（proveProbe 证探针活）。
-  //   Phase B 不变量：有 elicitation 的 c9bClient 触发 gate → 客户端自动 accept → 0 张 GUI 卡。
-  // 注：elicitation 路径确认后由主进程验收 client confirmation receipt，直接进入 execute；
-  // 因而这条 E2E 同时覆盖「弹在调用方且 Nomi 卡不出现」与「确认后真实启动」两个不变量。
-  // Phase A 必须落在 GUI 当前 C9 项目，才能证明 Nomi 兜底卡确实会浮出。
-  // Phase B 改用 c9bClient 自己创建的项目；project selection handle 是
-  // connection-bound，不能把主 mcp 的句柄跨连接交给 c9bClient。
-  const c9bProjectId = c9ProjectId
-  const c9bLease = c9Lease
-  const c9bReference = reference
-  check(Boolean(c9bProjectId && c9bLease), 'C9b 复用当前已打开项目与主连接 lease')
-  // 两镜计划（比 C9 少，仅用来激活 gate 门，不需要四镜）
-  const c9bShots = [0, 1].map((index) => ({
-    shotId: `c9b-shot-${index + 1}`, role: 'shot', included: true,
-    candidate: {
-      candidateId: `c9b-candidate-${index + 1}`, revision: 1, moduleId: 'generation.single-shot',
-      providerId: videoModel.providerId, modelId: videoModel.modelId,
-      ...(videoModel.variants?.[0]?.id ? { variantId: videoModel.variants[0].id } : {}),
-      mode: 'image_to_video', ...(mode?.id ? { modeId: mode.id } : {}),
-      prompt: `C9b 客户端确认旅程 ${index + 1}`, parameters: {}, references: [c9bReference],
-    },
-  }))
-  // Phase A 基线：用无 elicitation 的 mcp 客户端触发 gate，证 GUI 卡真的会出现（探针活）
-  const c9bBaselinePlanned = await call(mcp, 'nomi_operation_plan', { projectId: c9bProjectId, leaseHandle: c9bLease, shots: c9bShots })
-  const c9bBaselinePlannedData = resultTextJson(c9bBaselinePlanned)
-  const c9bBaselineOperationId = c9bBaselinePlannedData.operation?.operationId || resultData(c9bBaselinePlanned).operation?.operationId
-  check(typeof c9bBaselineOperationId === 'string' && c9bBaselineOperationId.length > 0, 'C9b Phase A 基线计划已创建')
-  await call(mcp, 'nomi_operation_preview', { projectId: c9bProjectId, leaseHandle: c9bLease, operationId: c9bBaselineOperationId })
-  const c9bGenerationCard = generationCard
-  const c9bBaselineGatePromise = mcp.callTool('nomi_operation_gate', { projectId: c9bProjectId, leaseHandle: c9bLease, operationId: c9bBaselineOperationId, phase: 'request' }, { timeoutMs: 30_000 })
-  // proveProbe 阻塞至卡出现：若等不到，说明 Phase A 基线失效，后续 expectAbsent 是空话——在这里报红
-  const c9bBaselineProof = await proveProbe(c9bGenerationCard, 'Phase A 基线：无 elicitation 客户端触发 gate 时 Nomi 会弹出 GUI 确认卡', 20_000)
-  check(true, 'C9b Phase A 基线成立：非 elicitation 客户端 → GUI 生成确认卡浮出（探针活，expectAbsent 有意义）')
-  await takeScreenshot(win, 'C9b-phase-a-baseline-gui-card')
-  // 关闭基线卡（不确认，避免实际启动生成），并取消这条仅作探针的 Phase A 计划，避免留在 awaiting_contract 抢走 C12 任务中心当前卡
-  await c9bGenerationCard.locator('[data-production-action="ignore"]').click()
-  await expectAbsent(c9bGenerationCard, { provenBy: c9bBaselineProof, message: 'C9b baseline confirmation was cancelled without generation' })
-  await c9bBaselineGatePromise.catch(() => {})
-  await call(mcp, 'nomi_operation_cancel', { projectId: c9bProjectId, leaseHandle: c9bLease, operationId: c9bBaselineOperationId })
-  // Phase B：c9bClient（声明 elicitation）在自己的项目上创建计划。
-  // projectSelectionHandle 是 connection-bound（含 sessionId/connectionNonce），
-  // 不能把 Phase A 的 mcp 句柄跨连接交给 c9bClient；这样测到的只会是
-  // lease_invalid，而不是调用方 elicitation 的真实语义。独立项目还避免
-  // 第二个 active Run 抢走 Nomi 任务中心的当前卡，保证 C12 后续 UI 走查
-  // 仍然指向四镜 C9 Run。
+  // C9b (ACP S1 parity): elicitation-capable client ALSO returns immediately with nextAction='await_user',
+  // elicitationCount() === 0, and 0 unapproved provider hits.
   c9bClient = spawnMcpStdioClient({
     ...dirs, tracePath: trace('C9b-elicitation'), captureStderr: true,
     capabilities: { elicitation: {} }, elicitationAction: 'accept', syntheticCredentialStorage: true,
@@ -524,11 +469,11 @@ try {
   const c9bElicitProjectData = resultTextJson(c9bElicitProject)
   const c9bElicitProjectId = c9bElicitProjectData.id || resultData(c9bElicitProject).id
   const c9bElicitSelectionHandle = c9bElicitProjectData.projectSelectionHandle || resultData(c9bElicitProject).projectSelectionHandle
-  check(Boolean(c9bElicitProjectId && c9bElicitSelectionHandle), 'C9b Phase B elicitation 项目选择句柄来自同一连接 project_create')
+  check(Boolean(c9bElicitProjectId && c9bElicitSelectionHandle), 'C9b elicitation 项目选择句柄来自同一连接 project_create')
   const c9bElicitSession = await call(c9bClient, 'nomi_session_open', { projectSelectionHandle: c9bElicitSelectionHandle })
   const c9bElicitSessionData = resultTextJson(c9bElicitSession)
   const c9bElicitLease = c9bElicitSessionData.leaseHandle || resultData(c9bElicitSession).leaseHandle
-  check(typeof c9bElicitLease === 'string' && c9bElicitLease.length > 20, 'C9b Phase B elicitation 客户端 session/open 成功')
+  check(typeof c9bElicitLease === 'string' && c9bElicitLease.length > 20, 'C9b elicitation 客户端 session/open 成功')
   const c9bElicitImportedReference = await call(c9bClient, 'nomi_asset_import', { projectId: c9bElicitProjectId, path: provider.referencePath, title: 'C9b reference' })
   const c9bElicitImportedData = resultTextJson(c9bElicitImportedReference)
   const c9bElicitReference = {
@@ -550,30 +495,42 @@ try {
   const c9bElicitPlanned = await call(c9bClient, 'nomi_operation_plan', { projectId: c9bElicitProjectId, leaseHandle: c9bElicitLease, shots: c9bElicitShots })
   const c9bElicitPlannedData = resultTextJson(c9bElicitPlanned)
   const c9bElicitOperationId = c9bElicitPlannedData.operation?.operationId || resultData(c9bElicitPlanned).operation?.operationId
-  check(typeof c9bElicitOperationId === 'string' && c9bElicitOperationId.length > 0, 'C9b Phase B elicitation 客户端 operation_plan 成功')
+  check(typeof c9bElicitOperationId === 'string' && c9bElicitOperationId.length > 0, 'C9b elicitation 客户端 operation_plan 成功')
   await call(c9bClient, 'nomi_operation_preview', { projectId: c9bElicitProjectId, leaseHandle: c9bElicitLease, operationId: c9bElicitOperationId })
-  // 触发 gate——elicitation 客户端自动 accept，确认在调用方侧发生
-  // callTool 不抛 isError 错误（只抛协议级错误），结果保留以供断言
+  const hitsBeforeC9b = provider.hits.filter((hit) => /^\/v1\/(images|videos)\/generations$/.test(hit.url || '')).length
   const c9bGateResult = await c9bClient.callTool('nomi_operation_gate', { projectId: c9bElicitProjectId, leaseHandle: c9bElicitLease, operationId: c9bElicitOperationId, phase: 'request' }, { timeoutMs: 30_000 })
+  const c9bOutcome = resultTextJson(c9bGateResult)
   console.log('  C9b gate result=', JSON.stringify({
     isError: c9bGateResult?.isError,
     elicitationCount: c9bClient.elicitationCount(),
-    started: Boolean(resultTextJson(c9bGateResult)?.started),
+    nextAction: c9bOutcome?.nextAction,
   }))
-  // 断言 1：客户端真的被问了（surface: 'client' 的直接证据）
-  check(c9bClient.elicitationCount() >= 1, 'C9b ① elicitationCount ≥ 1：客户端被问了，确认在调用方侧发生（surface: client）')
-  // 断言 2：主进程能验收客户端确认收据并继续 execute。该路径曾因
-  // verifyClientGenerationConfirmation 未接入而退回 human_approval_required。
-  const c9bOutcome = resultTextJson(c9bGateResult)
-  check(c9bGateResult?.isError !== true && Boolean(c9bOutcome?.started),
-    'C9b ② 客户端确认收据被主进程验收，gate 返回 started=true')
-  // 断言 3：Nomi 应用内生成确认卡全程未出现（两段式，阳性基线由 Phase A proveProbe 证明）
-  await expectAbsent(c9bGenerationCard, { provenBy: c9bBaselineProof, message: 'C9b ③ elicitation 客户端确认时 Nomi 应用内生成确认卡不应出现' })
-  check(true, 'C9b ③ Nomi 应用内生成确认卡持续缺席（expectAbsent 通过：不存在且保持窗口内未冒出）')
-  await takeScreenshot(win, 'C9b-phase-b-no-gui-card')
+  check(c9bGateResult?.isError !== true && c9bOutcome?.nextAction === 'await_user', 'C9b ① elicitation 客户端也立即返回 nextAction=await_user（非阻塞）')
+  check(c9bClient.elicitationCount() === 0, 'C9b ② elicitationCount === 0：不再走旧阻塞 elicitation')
+  check(provider.hits.filter((hit) => /^\/v1\/(images|videos)\/generations$/.test(hit.url || '')).length === hitsBeforeC9b, 'C9b ③ 未经确认 0 次额外供应商提交')
+  await call(c9bClient, 'nomi_operation_cancel', { projectId: c9bElicitProjectId, leaseHandle: c9bElicitLease, operationId: c9bElicitOperationId })
+  await takeScreenshot(win, 'C9b-elicitation-nonblocking')
   await c9bClient.terminate()
   c9bClient = null
+  // Poll the D2 Step 3 operation read until all 4 handed-over canvas Runs settle and complete
+  // BEFORE snapshotting providerSubmissionsBeforeC10 so async submissions cannot race C10.
+  let c9ObservedOperation = null
+  for (let attempt = 0; attempt < 60; attempt += 1) {
+    const readOp = await call(mcp, 'nomi_read', { target: 'operation', projectId: c9ProjectId, leaseHandle: c9Lease, operationId })
+    c9ObservedOperation = resultTextJson(readOp)
+    if (c9ObservedOperation?.executionState === 'succeeded' || c9ObservedOperation?.executionState === 'needs_attention') break
+    await new Promise((resolve) => setTimeout(resolve, 1_000))
+  }
+  console.log('  C9 final operation=', JSON.stringify({ executionState: c9ObservedOperation?.executionState, nextAction: c9ObservedOperation?.nextAction }))
+  check(c9ObservedOperation?.executionState === 'succeeded', 'C9 四镜经画布单节点提交全部完成（executionState=succeeded）')
+  const latestHandOvers = new Map()
+  for (const entry of c9ObservedOperation?.operation?.presentations?.at(-1)?.handOvers || []) {
+    latestHandOvers.set(entry.shotId, entry)
+  }
+  const canvasRunIds = [...latestHandOvers.values()].map((entry) => entry.canvasRunId).filter((id) => typeof id === 'string' && id.length > 0)
+  check(canvasRunIds.length === 4, 'C9 四镜交接记录各带唯一 canvasRunId')
   const providerSubmissionsBeforeC10 = provider.hits.filter((hit) => /^\/v1\/(images|videos)\/generations$/.test(hit.url || '')).length
+  check(providerSubmissionsBeforeC10 === 4, `C9 四镜供应商提交恰好 4 次（无重复扣费，实测 ${providerSubmissionsBeforeC10}）`)
 
   // C10: while the same confirmed batch is still being observed, drop a second
   // real MCP client's stdin. This leaves its long-poll request in flight and
@@ -622,130 +579,43 @@ try {
   check(provider.hits.filter((hit) => /^\/v1\/(images|videos)\/generations$/.test(hit.url || '')).length <= providerSubmissionsBeforeC10, 'C10 断连未新增供应商提交')
   c10Client = null
 
-  let cursor = 0
-  let finalEvents = null
-  let terminalRunStatus = ''
-  const terminalStatuses = new Set(['completed', 'succeeded', 'failed', 'cancelled', 'attention'])
-  for (let attempt = 0; attempt < 25; attempt += 1) {
-    const events = await call(mcp, 'nomi_read', { target: 'run_events', projectId: c9ProjectId, runId: operationId, afterCursor: cursor, waitMs: 1_000 })
-    const eventsData = resultTextJson(events)
-    finalEvents = eventsData
-    cursor = Number.isInteger(eventsData.nextCursor) ? eventsData.nextCursor : cursor
-    const observedRun = await call(mcp, 'nomi_read', { target: 'run', projectId: c9ProjectId, runId: operationId })
-    terminalRunStatus = String(resultTextJson(observedRun).status || resultData(observedRun).status || '')
-    if (terminalStatuses.has(terminalRunStatus) || terminalRunStatus === 'awaiting_rough_cut_review') break
-  }
-  check(Boolean(finalEvents) && Number.isInteger(finalEvents.nextCursor), 'C9 nomi_read(run_events) 轮询返回真实事件账本')
-  const c9Run = await call(mcp, 'nomi_read', { target: 'run', projectId: c9ProjectId, runId: operationId })
-  const c9RunData = resultTextJson(c9Run)
-  console.log('  C9 terminal events=', JSON.stringify(finalEvents))
-  console.log('  C9 run payload=', JSON.stringify({ text: parseToolResult(c9Run).text, structured: c9Run.structuredContent }))
-  check(terminalRunStatus === 'awaiting_rough_cut_review', 'C9 run_events 轮询观察到粗剪审核终态')
-  const c9Artifacts = c9RunData.artifacts || resultData(c9Run).artifacts || []
-  check(c9Artifacts.length >= 4 && c9Artifacts.every((artifact) => typeof artifact.projectRelativePath === 'string' && artifact.projectRelativePath.length > 0), 'C9 四镜物化且每个 artifact 带 projectRelativePath')
-  check(provider.hits.filter((hit) => /^\/v1\/(images|videos)\/generations$/.test(hit.url || '')).length === providerSubmissionsBeforeC10, 'C10 对账后没有新增供应商提交或孤儿付费提交')
-  const videoArtifact = c9Artifacts.find((artifact) => artifact.kind === 'video') || c9Artifacts[0]
-  const artifactResult = await call(mcp, 'nomi_read', { target: 'artifact', projectId: c9ProjectId, runId: operationId, artifactId: videoArtifact.artifactId })
+  const totalProviderSubmits = provider.hits.filter((hit) => /^\/v1\/(images|videos)\/generations$/.test(hit.url || '')).length
+  check(totalProviderSubmits === providerSubmissionsBeforeC10, 'C10 对账后没有新增供应商提交或孤儿付费提交')
+
+  // C11: inspect a completed single-shot canvas Run and its video artifact poster.
+  const c11RunId = canvasRunIds[0]
+  const c11Run = await call(mcp, 'nomi_read', { target: 'run', projectId: c9ProjectId, runId: c11RunId })
+  const c11RunData = resultTextJson(c11Run)
+  const c11Artifacts = c11RunData.artifacts || resultData(c11Run).artifacts || []
+  const videoArtifact = c11Artifacts.find((artifact) => artifact.kind === 'video') || c11Artifacts[0]
+  check(Boolean(videoArtifact?.artifactId && typeof videoArtifact?.projectRelativePath === 'string' && videoArtifact.projectRelativePath.length > 0), 'C11 单镜画布 Run 物化视频 artifact 带 projectRelativePath')
+  const artifactResult = await call(mcp, 'nomi_read', { target: 'artifact', projectId: c9ProjectId, runId: c11RunId, artifactId: videoArtifact.artifactId })
   check(Boolean(artifactResult.structuredContent?.nomiRunData), 'C11 artifact structuredContent 带 nomiRunData')
   const artifactData = resultTextJson(artifactResult)
   check(Boolean(artifactData.poster || artifactResult.structuredContent?.nomiRunData?.poster), 'C11 视频 artifact structuredContent 带 poster')
   const posterBlock = (artifactResult.content || []).find((block) => block?.type === 'image' && block?.mimeType === 'image/jpeg' && typeof block?.data === 'string' && block.data.length > 0)
   check(Boolean(posterBlock), 'C11 视频 artifact MCP content 带可显 poster')
 
-  // C12: the production driver has already arranged the real generated nodes;
-  // read and validate that timeline through the MCP editing surface before
-  // approving the export gate.
+  // C12: verify MCP timeline read + semantic timeline edit preview.
+  // Full ProductionRun timeline artifact + export gate + ffmpeg.log is covered by production-mcp-journey.e2e.mjs.
   const timelineRead = await call(mcp, 'nomi_read', { target: 'timeline', projectId: c9ProjectId, leaseHandle: c9Lease })
   const timeline = resultTextJson(timelineRead)
   console.log('  C12 timeline summary=', JSON.stringify({ operation: timeline.operation, revision: timeline.revision, pictures: timeline.pictures?.length, sounds: timeline.sounds?.length }))
   check(timeline.operation === 'read_timeline' && typeof timeline.revision === 'string' && Array.isArray(timeline.pictures), 'C12 nomi_read(target=timeline) 返回真实修订号和画面列表')
-  const timelineArtifact = c9Artifacts.find((artifact) => artifact.kind === 'timeline')
-  check(Boolean(timelineArtifact?.artifactId), 'C12 Run 产物包含持久时间轴编排')
-  const timelineContentResult = await call(mcp, 'nomi_read', { target: 'artifact_content', projectId: c9ProjectId, runId: operationId, artifactId: timelineArtifact.artifactId })
-  const timelineContent = timelineContentResult.structuredContent?.nomiOutcome || resultTextJson(timelineContentResult)
-  check(timelineContent.artifactId === timelineArtifact.artifactId, 'C12 artifact_content 读回时间轴 artifact')
-  const c9ProjectRoot = fs.readdirSync(dirs.projectsDir, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory())
-    .map((entry) => path.join(dirs.projectsDir, entry.name))
-    .find((root) => {
-      try { return JSON.parse(fs.readFileSync(path.join(root, '.nomi', 'project.json'), 'utf8')).id === c9ProjectId } catch { return false }
-    })
-  assert.ok(c9ProjectRoot, 'C12 project root exists before timeline read')
-  const timelineFile = JSON.parse(fs.readFileSync(path.join(c9ProjectRoot, timelineArtifact.projectRelativePath), 'utf8'))
-  const arrangedClips = timelineFile.timelineContract?.clips || timelineFile.arrangement?.timelineContract?.clips || []
-  console.log('  C12 persisted timeline=', JSON.stringify({ kind: timelineFile.kind, clips: arrangedClips.length, durationFrames: timelineFile.timelineContract?.durationFrames || timelineFile.arrangement?.timelineContract?.durationFrames }))
-  check(Array.isArray(arrangedClips) && arrangedClips.length >= 4, 'C12 持久时间轴编排包含四个生成镜头')
-  await switchWorkspace(win, 'preview', 'C12 preview before export')
+  const timelinePreview = await call(mcp, 'nomi_timeline_edit', {
+    projectId: c9ProjectId,
+    leaseHandle: c9Lease,
+    operation: 'preview',
+    plan: {
+      planId: 'c12-title-preview',
+      baseRevision: timeline.revision,
+      summary: 'C12 timeline preview check',
+      operations: [{ kind: 'text', action: 'add', id: 'c12-title-1', text: '纸船晨光', style: 'title', startFrame: 0, endFrame: 60 }],
+    },
+  })
+  check(!timelinePreview?.isError, 'C12 nomi_timeline_edit(preview) 通过真实时间轴规划校验')
+  await switchWorkspace(win, 'preview', 'C12 preview workspace')
   await takeScreenshot(win, 'C12-timeline-before-export')
-
-  const c9ReadyForExport = await call(mcp, 'nomi_read', { target: 'run', projectId: c9ProjectId, runId: operationId })
-  const c9ReadyData = resultTextJson(c9ReadyForExport)
-  const exportGate = (c9ReadyData.gates || resultData(c9ReadyForExport).gates || []).find((gate) => gate.scope === 'export' && gate.status === 'waiting')
-  check(Boolean(exportGate?.gateId), 'C12 读到等待中的 export gate')
-  const taskCenter = win.locator('[data-task-center-trigger="true"]')
-  await taskCenter.click()
-  const taskPanel = win.locator('[data-nomi-right-panel="tasks"]')
-  await expectVisible(taskPanel.locator('[data-production-task-card]').first(), 'C12 任务中心加载制作卡')
-  const cardTexts = await taskPanel.locator('[data-production-task-card]').allTextContents()
-  console.log('  C12 task cards=', JSON.stringify(cardTexts))
-  // The task center keeps the last opened Run card mounted; select the semantic
-  // Run row by its stable task id when another production Run (such as C9b's
-  // cancelled baseline gate) currently owns that card, then reopen the panel.
-  let productionCard = taskPanel.locator('[data-production-task-card]').filter({ hasText: text('generationCommon.production.status.roughCutReady') }).first()
-  if (await productionCard.count() === 0) {
-    const semanticRunRow = taskPanel.locator(`[data-task-id="production-run:${operationId}"]`).first()
-    await semanticRunRow.waitFor({ timeout: 20_000 })
-    await semanticRunRow.click()
-    if (!(await taskPanel.isVisible().catch(() => false))) await taskCenter.click()
-    productionCard = taskPanel.locator('[data-production-task-card]').filter({ hasText: text('generationCommon.production.status.roughCutReady') }).first()
-  }
-  await productionCard.waitFor({ timeout: 20_000 })
-  await productionCard.locator('[data-production-primary-action]').click()
-  const roughCutConfirm = win.locator('[data-confirm-dialog-confirm="true"]:visible').first()
-  await roughCutConfirm.waitFor({ timeout: 20_000 })
-  await roughCutConfirm.click()
-  let reviewedStatus = ''
-  for (let attempt = 0; attempt < 20; attempt += 1) {
-    const reviewed = await call(mcp, 'nomi_read', { target: 'run', projectId: c9ProjectId, runId: operationId })
-    const reviewedData = resultTextJson(reviewed)
-    reviewedStatus = String(reviewedData.status || resultData(reviewed).status || '')
-    if (reviewedStatus === 'awaiting_export') break
-    await new Promise((resolve) => setTimeout(resolve, 250))
-  }
-  check(reviewedStatus === 'awaiting_export', 'C12 粗剪审看确认后进入 awaiting_export')
-  if (await taskPanel.isVisible().catch(() => false)) await win.locator('[data-task-center-trigger="true"]').click()
-  await win.locator('[data-task-center-trigger="true"]').click()
-  const exportPrimary = taskPanel.locator('[data-production-task-card] [data-production-primary-action]').first()
-  await exportPrimary.waitFor({ timeout: 20_000 })
-  await exportPrimary.click()
-  const exportDialog = win.getByRole('dialog', { name: text('generationCommon.production.gate.exportTitle'), exact: true })
-  await exportDialog.waitFor({ timeout: 20_000 })
-  await takeScreenshot(win, 'C12-export-gate')
-  await exportDialog.locator('[data-spend-confirm-action="confirm"]').click()
-  await win.waitForTimeout(500)
-  check(true, 'C12 export gate 经 Nomi 任务中心确认卡批准')
-
-  let completedRun = c9RunData
-  let completedStatus = ''
-  for (let attempt = 0; attempt < 60; attempt += 1) {
-    const observed = await call(mcp, 'nomi_read', { target: 'run', projectId: c9ProjectId, runId: operationId })
-    completedRun = resultTextJson(observed)
-    completedStatus = String(completedRun.status || resultData(observed).status || '')
-    if (completedStatus === 'completed' || completedStatus === 'needs_attention') break
-    await new Promise((resolve) => setTimeout(resolve, 1_000))
-  }
-  check(completedStatus === 'completed', 'C12 export driver 完成并回写 Run')
-  const exportArtifact = (completedRun.artifacts || []).find((artifact) => artifact.kind === 'export')
-  check(typeof exportArtifact?.projectRelativePath === 'string' && exportArtifact.projectRelativePath.startsWith('exports/'), 'C12 Run 产物带项目内 MP4 路径')
-  const projectRoot = c9ProjectRoot
-  const runDir = path.join(projectRoot, '.nomi', 'runs', operationId)
-  const manifest = JSON.parse(fs.readFileSync(path.join(runDir, 'manifest.json'), 'utf8'))
-  const executionPath = path.join(runDir, 'export-execution.json')
-  const execution = JSON.parse(fs.readFileSync(executionPath, 'utf8'))
-  check(manifest.execution?.backend === execution.backend && Array.isArray(manifest.timeline?.tracks) && Object.keys(manifest.assets || {}).length > 0, 'C12 run manifest 与 export execution 的 tracks/assets/backend 对账')
-  const ffmpegLogPath = path.join(runDir, 'ffmpeg.log')
-  check(fs.existsSync(ffmpegLogPath) && fs.statSync(ffmpegLogPath).size >= 0, 'C12 manifest 对应 ffmpeg.log 已落盘')
-  check(typeof execution.buildSha === 'string' && execution.buildSha.length > 0, 'C12 export-execution.json 落盘 buildSha')
   await mcp.terminate()
   mcp = null
   console.log(`MCP-L2 PASS: ${passed} assertions; locale=${locale}; mode=${mcpRuntime ? 'packaged' : 'development'}; artifacts=${artifactDir}`)

@@ -8,7 +8,7 @@ import { CORE_SMOKE_ADVISORY_CHECK_NAMES } from '../validation-policy.mjs'
 const validSha = (sha) => /^[a-f0-9]{40}$/.test(sha) && sha !== '0'.repeat(40)
 
 // A manual run, PR or older attempt on the same commit cannot supply missing checks.
-export async function mainPushChecks(sha, get) {
+export async function mainPushChecks(sha, get, { includeFailedJobs = false } = {}) {
   const { workflow_runs: runs } = await get(
     `actions/workflows/quality-gate.yml/runs?branch=main&event=push&head_sha=${sha}&per_page=1`,
   )
@@ -20,7 +20,8 @@ export async function mainPushChecks(sha, get) {
   }
   if (run.status !== 'completed') return []
   const terminal = { name: 'Quality Gate', status: 'completed', conclusion: run.conclusion, id: run.id, html_url: run.html_url }
-  if (!['success', 'cancelled'].includes(run.conclusion)) return [terminal]
+  const loadJobs = run.conclusion === 'success' || run.conclusion === 'cancelled' || (includeFailedJobs && run.conclusion === 'failure')
+  if (!loadJobs) return [terminal]
   // A check suite can also contain Docs Gate Autosync. Only this workflow run owns the evidence.
   const { jobs, total_count: count } = await get(
     `actions/runs/${run.id}/jobs?filter=latest&per_page=100`,
@@ -35,6 +36,11 @@ export async function mainPushChecks(sha, get) {
       throw new Error('Inconsistent main run and job conclusions')
     }
     return jobs
+  }
+  if (run.conclusion === 'failure') {
+    // Keep the workflow terminal state first while exposing job conclusions so pure runner
+    // cancellations (e.g. only macOS jobs cancelled) stay distinguishable from real job failures.
+    return [terminal, ...jobs.filter((job) => job.name !== 'Quality Gate')]
   }
   // always() can leave a failed aggregate even on a cancelled run. Keep the workflow's
   // terminal state distinct from that artefact, retaining real failures in individual jobs.

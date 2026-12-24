@@ -69,6 +69,9 @@ export type RpcServerOptions = {
    * 缺席 = 这条路读不到档位 → 下游一律 fail-closed，不许替用户花钱。
    */
   approvalPolicy?: import('./dispatcher').DispatchContext['approvalPolicy']
+  draftLanding?: import('./dispatcher').DispatchContext['draftLanding']
+  handOverToCanvas?: import('./dispatcher').DispatchContext['handOverToCanvas']
+  markPolicyDecisionFailed?: import('./dispatcher').DispatchContext['markPolicyDecisionFailed']
   requestGenerationGate?: import('./dispatcher').DispatchContext['requestGenerationGate']
   authorizeGeneration?: import('./dispatcher').DispatchContext['authorizeGeneration']
   /**
@@ -425,6 +428,9 @@ export function startRpcServer(options: RpcServerOptions): Promise<RpcServerHand
             : {}),
           approvalReceiptAuthority: options.approvalReceiptAuthority,
           approvalPolicy: options.approvalPolicy,
+          draftLanding: options.draftLanding,
+          handOverToCanvas: options.handOverToCanvas,
+          markPolicyDecisionFailed: options.markPolicyDecisionFailed,
           requestGenerationGate: options.requestGenerationGate,
           authorizeGeneration: options.authorizeGeneration,
           // 画布方案已在聊天里确认（协议层 elicitation-first）→ addNodes 预批准方案门、渲染层不再弹卡（免双问）。

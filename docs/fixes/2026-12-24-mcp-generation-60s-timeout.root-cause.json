@@ -1,0 +1,220 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-24-mcp-generation-60s-timeout",
+  "problem_type": "blocking-in-tool-human-confirmation-timeout",
+  "symptom": "External MCP clients (such as Codex with a 60s default tool timeout) disconnect while nomi_operation_gate phase=request blocks inside the tool call waiting for the user to confirm paid generation.",
+  "direct_cause": "mcpSemanticGenerationFlow.ts awaited requestConfirmation() (elicitation/create or confirmGenerationInNomi) before replying to nomi_operation_gate phase=request, tying human decision latency to the MCP tool-call lifetime.",
+  "class_root": "Human-in-the-loop spend confirmation lacked a single non-blocking owner across built-in agent and MCP/ACP entry points: PendingSpendConfirm and decideShotClaim restricted card projection to origin.host === 'nomi', forcing MCP generation onto a separate blocking requestConfirmation/elicitation route.",
+  "affected_population": [
+    "All MCP and ACP clients invoking nomi_operation_gate phase=request (Codex, Claude Code, Claude Desktop, Cursor, WorkBuddy, future nomi-acp sessions)",
+    "Creators who take longer than a host tool timeout (e.g. 60s) to review shots before confirming spend"
+  ],
+  "scope_paths": [
+    "electron/shared/productionGenerationPresentation.ts",
+    "electron/productionRun/productionPendingSpend.ts",
+    "electron/shared/decideShotClaim.ts",
+    "electron/agentLane/laneDesktopSpend.ts",
+    "electron/productionRun/stalePresentationSweep.ts",
+    "electron/desktopStrings.ts",
+    "electron/capabilityCore/dispatcher.ts",
+    "electron/capabilityCore/rpcServer.ts",
+    "electron/capabilityCore/appIntegration.ts",
+    "electron/capabilityCore/mcpGenerationPolicy.ts",
+    "electron/capabilityCore/projectSessionAuthority.ts",
+    "electron/capabilityCore/generationDispatcher.ts",
+    "electron/capabilityCore/mcpSemanticGenerationFlow.ts",
+    "electron/capabilityCore/mcpProtocolToolDispatch.ts",
+    "electron/capabilityCore/mcpProtocol.ts",
+    "electron/capabilityCore/mcpGenerationToolCatalog.ts",
+    "electron/capabilityCore/mcpOperationResult.ts"
+  ],
+  "entry_points": [
+    "MCP tools/call nomi_operation_gate phase=request via mcpProtocolToolDispatch.ts -> handleSemanticGenerationGate -> nomi_present_generation_plan",
+    "In-app agent lane draft_shots/generate via generationTransportAdapters.ts -> PendingSpendConfirm + canvasHandOver (unchanged before_tool semantics)"
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://developers.openai.com/codex/mcp",
+      "checked_at": "2026-10-02",
+      "purpose": "Documents Codex default MCP tool timeout behavior motivating non-blocking generation calls (cited in docs/plan/2026-10-02-acp-agent-host.md)."
+    }
+  ],
+  "invariants": [
+    "MCP nomi_operation_gate phase=request never awaits human confirmation or calls requestConfirmation inside the tool call; it delegates to nomi_present_generation_plan and returns immediately with operationId, canvasLanding, and nextAction.",
+    "All agent, MCP, and ACP origin hosts (usesPendingSpendCard) share the single PendingSpendConfirm owner, decideShotClaim arbitration, spend-card change notifications, and stale-presentation sweep; only direct canvas clicks ('canvas') and malformed hosts are excluded.",
+    "Direct-generation policy handover on MCP checks isTrustedGenerationHost, spendDecisionByPolicy, and hands off via canvasHandOver without waiting for 120s settlement inside the tool call; untrusted hosts, brakes, and read errors fail closed to the spend card.",
+    "Built-in pi lane before_tool waiting semantics remain unchanged."
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/capabilityCore/mcpSemanticGenerationFlow.ts",
+    "tests": [
+      "electron/capabilityCore/acpS1NonBlockingParity.test.ts",
+      "electron/capabilityCore/mcpSemanticGenerationFlow.test.ts",
+      "electron/capabilityCore/mcpWireContract.test.ts",
+      "electron/capabilityCore/mcpSemanticGenerationConfirmation.test.ts"
+    ]
+  },
+  "detected_by": "review",
+  "context": {
+    "kind": "not-context-related",
+    "evidence": "The timeout stems directly from awaiting human confirmation inside the MCP tool call rather than stale or drifting model context; reproducing it requires only invoking nomi_operation_gate phase=request without answering elicitation."
+  },
+  "recurrence_check_on": "2027-01-24",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpGateConfirmation.ts",
+      "symbol": "requestGenerationConfirmation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpProtocol.ts",
+      "symbol": "requestGenerationConfirmation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpProtocolToolDispatch.ts",
+      "symbol": "requestGenerationConfirmation"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpTrustDowngrade.ts",
+      "symbol": "requestGenerationConfirmation"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneDesktopSpend.ts",
+      "symbol": "usesPendingSpendCard"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/productionPendingSpend.ts",
+      "symbol": "usesPendingSpendCard"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/stalePresentationSweep.ts",
+      "symbol": "usesPendingSpendCard"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/decideShotClaim.ts",
+      "symbol": "usesPendingSpendCard"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/productionGenerationPresentation.ts",
+      "symbol": "usesPendingSpendCard"
+    }
+  ],
+  "door_reduction": {
+    "before": 10,
+    "after": 9,
+    "why_not": "The blocking requestGenerationConfirmation call inside handleSemanticGenerationGate was physically deleted (10 -> 9 across the two surveyed symbols). The 4 surviving requestGenerationConfirmation entries are solely the wiring and mcpTrustDowngrade.ts (set_trust); the 5 usesPendingSpendCard entries are the distinct single-owner consumers of the unified origin predicate."
+  },
+  "generality_proof": "Removing requestConfirmation from SemanticGenerationFlowDependencies and routing nomi_operation_gate phase=request exclusively to nomi_present_generation_plan makes blocking human confirmation inside any MCP generation tool call structurally unrepresentable across all transports (in-memory, stdio, HTTP forwarder, local HTTP) and all MCP/ACP client identities. Unifying origin eligibility through usesPendingSpendCard guarantees every MCP/ACP Run shares the same PendingSpendConfirm projection, decideShotClaim ownership rule, notification listener, and stale sweep as the built-in agent panel.",
+  "shared_boundaries": [
+    {
+      "path": "electron/capabilityCore/mcpSemanticGenerationFlow.ts",
+      "symbol": "handleSemanticGenerationGate",
+      "responsibility": "Routes MCP nomi_operation_gate phase=request directly to nomi_present_generation_plan and replies immediately with localized desktopT copy and operationId."
+    },
+    {
+      "path": "electron/shared/productionGenerationPresentation.ts",
+      "symbol": "usesPendingSpendCard",
+      "responsibility": "Single predicate determining which origin hosts use PendingSpendConfirm and D2 Step 3 canvas hand-over."
+    },
+    {
+      "path": "electron/capabilityCore/generationDispatcher.ts",
+      "symbol": "finalizePresentedPlan",
+      "responsibility": "Performs bounded canvas landing observation and non-blocking trusted-host direct-policy hand-over via spendDecisionByPolicy and canvasHandOver."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/capabilityCore/mcpProtocolToolDispatch.ts",
+      "entry_point": "dispatchMcpToolCall (nomi_operation_gate phase=request)",
+      "disposition": "enforced",
+      "evidence": "Calls handleSemanticGenerationGate without requestConfirmation across all four MCP transports (covered by mcpWireContract.test.ts and mcpHttpServer.test.ts)."
+    },
+    {
+      "path": "electron/capabilityCore/mcpTrustDowngrade.ts",
+      "entry_point": "handleTrustDowngrade (nomi_run_control set_trust=budget_only)",
+      "disposition": "not-affected",
+      "evidence": "Trust-level downgrade is not a shot generation presentation; it intentionally retains requestGenerationConfirmation for explicit trust-change attestation."
+    },
+    {
+      "path": "electron/agentLane/laneExtendedDesktopPorts.ts",
+      "entry_point": "preflightGenerate",
+      "disposition": "not-affected",
+      "evidence": "In-app pi lane waits in before_tool outside any MCP tool timeout and already uses PendingSpendConfirm + canvasHandOver."
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Any MCP client (current Codex/Claude/Cursor/WorkBuddy or future ACP adapters) calling nomi_operation_gate phase=request could hit host tool timeouts whenever a creator paused over 60 seconds before confirming spend.",
+    "same_class_scan": [
+      "node scripts/door-map.mjs handleSemanticGenerationGate -> 1 entry: electron/capabilityCore/mcpProtocolToolDispatch.ts",
+      "node scripts/door-map.mjs requestGenerationConfirmation -> reduced from 5 to 4 doors; only mcpTrustDowngrade.ts remains as a writer/caller",
+      "git grep -n IN_APP_AGENT_ORIGIN_HOST electron/ -> migrated all 5 spend-card / claim / notification / sweep checks to usesPendingSpendCard"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "route-deletion",
+    "enforcement_path": "electron/capabilityCore/mcpSemanticGenerationFlow.ts",
+    "invariant": "SemanticGenerationFlowDependencies has no requestConfirmation dependency and handleSemanticGenerationGate only invokes nomi_present_generation_plan before replying immediately.",
+    "failure_mode": "Any caller attempting to pass requestConfirmation fails TypeScript compilation; host/policy/read errors fail closed to the PendingSpendConfirm card (nextAction: 'await_user') without auto-spending or blocking.",
+    "exception_policy": "none",
+    "strategy": "Physically delete the blocking requestConfirmation -> nomi_decide_generation_gate -> nomi_start_generation wait loop from handleSemanticGenerationGate and unify MCP generation onto the existing D2 Step 3 PendingSpendConfirm + canvasHandOver single engine via usesPendingSpendCard.",
+    "artifacts": [
+      "electron/capabilityCore/mcpSemanticGenerationFlow.ts",
+      "electron/capabilityCore/mcpProtocolToolDispatch.ts",
+      "electron/capabilityCore/generationDispatcher.ts",
+      "electron/shared/productionGenerationPresentation.ts",
+      "electron/productionRun/productionPendingSpend.ts",
+      "electron/shared/decideShotClaim.ts",
+      "electron/agentLane/laneDesktopSpend.ts",
+      "electron/productionRun/stalePresentationSweep.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/capabilityCore/acpS1NonBlockingParity.test.ts",
+    "electron/capabilityCore/mcpSemanticGenerationFlow.test.ts",
+    "electron/capabilityCore/mcpSemanticGenerationConfirmation.test.ts",
+    "electron/capabilityCore/mcpWireContract.test.ts",
+    "electron/capabilityCore/mcpHttpServer.test.ts",
+    "electron/capabilityCore/mcpGenerationDenial.test.ts",
+    "electron/capabilityCore/approvalOneHome.test.ts",
+    "electron/capabilityCore/mcpGateEnvelopeTamper.test.ts",
+    "electron/capabilityCore/nomiMcpApps.test.ts",
+    "electron/capabilityCore/mcpToolResults.test.ts",
+    "electron/productionRun/productionPendingSpend.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/capabilityCore/acpS1NonBlockingParity.test.ts",
+    "electron/capabilityCore/mcpWireContract.test.ts",
+    "electron/capabilityCore/mcpHttpServer.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/capabilityCore/mcpSemanticGenerationFlow.ts",
+      "electron/capabilityCore/mcpProtocolToolDispatch.ts"
+    ],
+    "rationale": "Deleted the blocking in-tool confirmation wait (requestConfirmation -> nomi_decide_generation_gate -> nomi_start_generation) from handleSemanticGenerationGate and removed its wiring from mcpProtocolToolDispatch.ts. Kept mcpGateConfirmation.ts solely because mcpTrustDowngrade.ts (set_trust) still consumes it."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "Timeout stems from blocking in-tool human confirmation inside Nomi's own MCP dispatch flow, not from an outdated third-party SDK; mcpProtocol.ts is already on @modelcontextprotocol/server 2.5.0.",
+    "exit_criteria": []
+  },
+  "migration": "No schema migration required. Existing ProductionRun records with origin.host set to any valid MCP client key now project into PendingSpendConfirm automatically via usesPendingSpendCard.",
+  "residual_risks": [
+    "Full live desktop visual walkthrough (zh/en screenshots of real Codex triggering canvas nodes + edges + spend card and confirming after 90s) is not yet executed in this unit/integration slice.",
+    "If a user runs an external MCP client while Nomi's window is closed, canvasLanding honestly reports not_placed/project_closed and the user must open Nomi to confirm the spend card."
+  ]
+}

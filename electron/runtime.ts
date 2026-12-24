@@ -44,6 +44,7 @@ export type ProfileOperationStage = AntigravityProcessStage | "result";
 // 任务执行复用 catalog 状态（readCatalog）；
 // catalogStore 反向复用本文件任务引擎 → 运行期循环引用（CommonJS 安全）。
 import { readCatalog } from "./catalog/catalogStore";
+import { withFixtureVendorBase } from "./catalog/userVendorBase";
 import { unlocalizedTaskAsset } from "./tasks/unlocalizedTaskAsset";
 import type { BillingModelKind, HttpOperation, Mapping, Model, ProfileKind, Vendor } from "./catalog/types";
 import { billingKindForTaskKind, selectTaskMapping } from "./catalog/types";
@@ -174,6 +175,7 @@ export async function executeProfileOperation(input: {
   localAssetReader?: import("./catalog/assetLocalization").LocalAssetReader; signal?: AbortSignal; stage: ProfileOperationStage; antigravityPreflight?: import("./ai/antigravityTask").PreparedAntigravityTask;
   beforeSend?: () => void | Promise<void>;
 }): Promise<{ response: unknown; request: unknown }> {
+  input = { ...input, vendor: withFixtureVendorBase(input.vendor) };
   const declaration = input.stage === "create" ? input.operation.idempotency : undefined;
   const retry = declaration ? {
     idempotencyKey: requireBoundIdempotencyKey(input.idempotencyKey ?? input.request.extras?.idempotencyKey, `${input.vendor.key} ${input.model.modelKey} create`),
