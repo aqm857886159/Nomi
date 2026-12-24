@@ -190,7 +190,6 @@ export async function applyExportToolCall(
       return { operation: toolName, accepted: false, code: 'stale_revision', expectedRevision, currentRevision }
     }
     const durationFrames = Math.max(0, ...timeline.tracks.flatMap((track) => track.clips.map((clip) => clip.endFrame)), ...timeline.textClips.map((clip) => clip.endFrame))
-    if (durationFrames === 0) return { operation: toolName, accepted: false, code: 'empty_timeline', currentRevision }
     const profile = exportProfile(input, timeline)
     const saveInTime = AbortSignal.timeout(SAVE_MEDIA_WITHIN_MS)
     let started: Awaited<ReturnType<ExportToolRuntime['startExport']>>

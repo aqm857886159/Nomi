@@ -28,7 +28,7 @@ const PROBES_AT_ONCE = Math.min(8, os.cpus().length || 1);
 const MAX_NAMED = 5;
 export const NO_PICTURE = new MediaProbeError("unsupported_media", "video asset has no picture stream");
 
-/** 给创作者看的素材名：第一次用到它的那一段在几分几秒，加文件名；按时间先后。 */
+/** 给创作者看的素材名：第一次用到它的那一段在几分几秒、叫什么（没有名字才用文件名）；按时间先后。 */
 export function namedExportAssets({ timeline, assets }: Pick<NomiRenderManifestV1, "timeline" | "assets">, broken: ReadonlyMap<string, unknown>): string {
   const firstUse = new Map<string, number>();
   for (const { assetId, startFrame } of timeline.tracks.flatMap((track) => track.clips)) {
@@ -38,7 +38,7 @@ export function namedExportAssets({ timeline, assets }: Pick<NomiRenderManifestV
     const seconds = Math.floor(startFrame / timeline.fps);
     const clip = desktopT("export.clipAt", {
       time: `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`,
-      file: path.basename(assets[assetId].absolutePath),
+      name: assets[assetId].name || path.basename(assets[assetId].absolutePath),
     });
     return broken.get(assetId) === NO_PICTURE ? desktopT("export.clipWithoutPicture", { clip }) : clip;
   });

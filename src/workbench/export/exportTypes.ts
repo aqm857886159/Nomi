@@ -13,6 +13,8 @@ export type {
 
 export type RendererRenderAsset = {
   id: string
+  /** 第一次用到它的那段在时间轴上叫什么。只用来点名，不存盘。 */
+  name?: string
   kind: 'image' | 'video' | 'audio'
   url?: string
   durationSeconds?: number

@@ -11,7 +11,7 @@ import { buildExportJobTaskRows, exportJobTaskLabels } from '../../taskCenter/ex
 import { TaskRow } from '../../taskCenter/TaskCenterRow'
 import { describe, expect, it, vi } from 'vitest'
 import type { ExportJobSnapshot, ExportJobVerification } from '../../../../electron/export/exportJobManager'
-import { createDefaultTimeline, loadTimeline } from '../kernel/timelineSavedForm'
+import { loadTimeline } from '../kernel/timelineSavedForm'
 import { timelineRevision } from '../kernel/timelineKernel'
 import { applyExportToolCall, type ExportToolRuntime } from './exportToolCall'
 
@@ -102,13 +102,10 @@ describe('project-scoped export Agent tools', () => {
     expect(foreign.verifyJob).not.toHaveBeenCalled()
   })
 
-  it('rejects stale and empty timelines before creating an export job', async () => {
+  it('rejects a stale timeline before creating an export job', async () => {
     const deps = runtime()
     await expect(applyExportToolCall('export_timeline', { projectId: 'project-1', expectedRevision: 'stale' }, deps)).resolves.toMatchObject({ accepted: false, code: 'stale_revision' })
     expect(deps.startExport).not.toHaveBeenCalled()
-    const empty = createDefaultTimeline()
-    const emptyRuntime = runtime({ readTimeline: () => empty })
-    await expect(applyExportToolCall('export_timeline', { projectId: 'project-1', expectedRevision: timelineRevision(empty) }, emptyRuntime)).resolves.toMatchObject({ accepted: false, code: 'empty_timeline' })
   })
 
   it('素材存不到本机：不开任务，把点名的那句话交给 Agent；还没存完也不说成开始了', async () => {

@@ -24,8 +24,8 @@ import { switchWorkspace } from './_shell.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { CLIP_FRAMES, FPS, check, checkFilm, finish, likeness, local, outDir, passedChecks, picture, scene, until, video, webFilm } from './_webMediaScene.mjs'
 import { FIXTURE_TEXT_MODEL_LABEL, flattenRequestText } from './agent-runtime-fixture.mjs'
-import { uiTextWith } from './full-walk/invariants.mjs'
-import { APPROVAL_CARD, COMPOSER_INPUT, COMPOSER_SEND, COMPOSER_STOP, INTERVENTION_CONFIRM, PREVIEW_PANEL, chooseAssistantModel, hasToolResult, recorded } from './agent-runtime-walk-support.mjs'
+import { uiText, uiTextWith } from './full-walk/invariants.mjs'
+import { APPROVAL_CARD, COMPOSER_INPUT, COMPOSER_SEND, COMPOSER_STOP, INTERVENTION_CONFIRM, PREVIEW_PANEL, TOOL_ERROR, TOOL_RECEIPT, chooseAssistantModel, hasToolResult, recorded } from './agent-runtime-walk-support.mjs'
 
 const MIN = JSON.parse(fs.readFileSync(new URL('../../electron/shared/mainWindowSize.json', import.meta.url), 'utf8'))
 
@@ -218,13 +218,19 @@ try {
       await panel.getByText(`WALK_${turn}_DONE`).first().waitFor({ timeout: stationTimeout({ operations: 2 }) })
       return outcome
     }
+    /** 对话里最近那次「准备导出」自己是什么样；红条不用点开就看得见。 */
+    const step = () => panel.locator(TOOL_RECEIPT).filter({ hasText: uiText('zh-CN', 'agentResident.toolExport') }).last().getAttribute('data-status')
+    const reasons = panel.locator(TOOL_ERROR)
     const before = assets()
     const nothingLeft = (label) => check(films().length === 0 && jobs().length === 0 && assets().join() === before.join(), `${label}：没有成片、没建任务、不留半个文件`, { films: films(), jobs: jobs(), assets: assets() })
 
     web(404)
     const refused = await askAndHear('dead', '把片子导出来')
     check(['镜头一', '配乐'].every((name) => refused.includes(name)) && refused.includes(uiTextWith('zh-CN', 'runtime.export.media.link-expired', { of: '', kind: '' })), 'Nomi 导出、链接死了：它拿到的是哪几段、为什么', refused)
-    check(refused.includes('The export did not start') && !refused.includes('The export is running'), 'Nomi 导出、链接死了：不会说「正在导出」', refused)
+    check(!refused.includes('The export is running'), 'Nomi 导出、链接死了：不会说「正在导出」', refused)
+    check(await step() === 'output-error' && await reasons.count() === 1 && await reasons.isVisible(), 'Nomi 导出、链接死了：对话里那一步是没做成，不是「完成」', await step())
+    const line = await reasons.innerText()
+    check(line.split('\n').some((text) => refused.startsWith(text) && ['镜头一', '配乐'].every((name) => text.includes(name))), 'Nomi 导出、链接死了：红条上写的和它拿到的是同一句', { line, refused })
     nothingLeft('Nomi 导出、链接死了')
     await shot('named')
 
@@ -245,6 +251,7 @@ try {
     web(200)
     const started = await askAndHear('again', '还是导出来吧')
     check(started.includes('The export is running'), '停完马上再叫一次：Nomi 说正在导出', started)
+    check(await step() === 'output-available' && await reasons.count() === 1, '停完马上再叫一次：对话里那一步是做成了，红条只有链接死了那一条', await step())
     await until('成片写好', () => films().length === 1)
     check(jobs().length === 1, '只有这一次建了任务', jobs())
     checkFilm(film(films()[0]), 'Nomi 导出的成片')

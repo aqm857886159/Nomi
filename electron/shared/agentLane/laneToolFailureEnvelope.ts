@@ -64,8 +64,19 @@ export interface LaneToolPublicIssue {
 }
 
 /**
+ * 只装界面自己写给创作者的整句（哪一段、为什么、怎么办），原样显示。内部码、模型读的英文、别人抛的原话都不许装：
+ * 普通字符串编译就过不去，只有 `creatorSentenceOf` 给得出；它遇到不成句的（裸码）不收，退回那个码自己登记的话。
+ */
+export type CreatorSentence = string & { readonly __creatorSentence: true };
+
+export function creatorSentenceOf(text: unknown): { creatorSentence?: CreatorSentence } {
+  const sentence = typeof text === "string" ? text.trim() : "";
+  return /[\s\p{Script=Han}]/u.test(sentence) && /[。！？.!?]$/.test(sentence) ? { creatorSentence: sentence as CreatorSentence } : {};
+}
+
+/**
  * 进转录、过 IPC、到渲染层的那一份。**刻意只带闭合词表与结构化事实，不带任何散文**：
- * `message`/`nextAction` 是给模型读的英文，带上来只会诱使渲染层再印一次。
+ * `message`/`nextAction` 是给模型读的英文，带上来只会诱使渲染层再印一次。唯一的例外是 `creatorSentence`。
  */
 export interface LaneToolPublicFailure {
   /** 闭合词表，UI 按它查 i18n 词条。 */
@@ -81,6 +92,7 @@ export interface LaneToolPublicFailure {
    * 0.24 及以前的转录没有这一格：面板照旧按 `code` + `issues` 说，一个字都不变。
    */
   readonly problem?: GenerationProblem;
+  readonly creatorSentence?: CreatorSentence;
   /** Optional closed recovery action for creator UI (open-settings / refresh-state / re-auth / retry-turn / feedback). */
   readonly recoveryAction?: CapabilityRecoveryAction;
   /** Optional closed target surface hint when failure originates from another surface. */
@@ -101,6 +113,7 @@ export function laneToolFailureOf(details: unknown): LaneToolPublicFailure | und
     ...(Array.isArray(record.issues) ? { issues: record.issues.flatMap(publicIssueOf) } : {}),
     ...(typeof record.useInstead === "string" ? { useInstead: record.useInstead } : {}),
     ...(problemOf(record.problem)),
+    ...creatorSentenceOf(record.creatorSentence),
     ...(typeof record.recoveryAction === "string" && RECOVERY_ACTIONS.has(record.recoveryAction)
       ? { recoveryAction: record.recoveryAction as CapabilityRecoveryAction } : {}),
     ...(typeof record.targetSurface === "string" && TARGET_SURFACES.has(record.targetSurface)

@@ -71,6 +71,7 @@ function rendererManifest(): Record<string, unknown> {
 describe("export audit manifest", () => {
   it("freezes truthful renderer evidence while removing path, URL, and media bytes", () => {
     const raw = rendererManifest();
+    Object.values(raw.assets as Record<string, { name?: string }>)[0].name = "雨夜";
     const effectiveProfile = {
       ...((raw.profile as Record<string, unknown>) ?? {}),
       audioCodec: "aac",

@@ -28,6 +28,8 @@ export type NomiRenderTransition = {
 
 export type NomiRenderAsset = {
   id: string;
+  /** 创作者在时间轴上看到的名字；没有就用文件名。 */
+  name?: string;
   kind: "image" | "video" | "audio";
   absolutePath: string;
   durationSeconds?: number;
@@ -240,6 +242,7 @@ function assertValidTransitions(value: unknown, fieldName: string): asserts valu
 function assertValidAsset(value: unknown, fieldName: string): asserts value is NomiRenderAsset {
   assertRecord(value, fieldName);
   assertNonEmptyString(value.id, `${fieldName}.id`);
+  assertOptionalString(value.name, `${fieldName}.name`);
 
   if (value.kind !== "image" && value.kind !== "video" && value.kind !== "audio") {
     throw new Error(`${fieldName}.kind must be image, video, or audio`);

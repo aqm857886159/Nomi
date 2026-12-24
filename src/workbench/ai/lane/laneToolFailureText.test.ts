@@ -76,6 +76,14 @@ describe.each(tracks)('面板说「哪个字段 · 该填什么」，不说「�
     expect(laneToolFailureSummary(t, { code: 'generation_input_invalid' })).toBe(k('generation_input_invalid'))
   })
 
+  it('界面写好了整句（哪一段、为什么、怎么办）：那一行和展开体都原样用它；没有整句才说码的那句', () => {
+    const sentence = '「雨夜」的视频链接已失效，这次没有开始。'
+    const refused = laneToolFailureOf({ failure: { code: 'export_not_started', creatorSentence: sentence } })!
+    expect([laneToolFailureSummary(t, refused), laneToolFailureDetail(t, refused)]).toEqual([sentence, sentence])
+    const bare = laneToolFailureOf({ failure: { code: 'export_not_started', creatorSentence: 'cannot_export' } })!
+    expect([laneToolFailureSummary(t, bare), laneToolFailureDetail(t, bare)]).toEqual([k('export_not_started'), k('export_not_started')])
+  })
+
   it('熔断拦下有自己的那句', () => {
     expect(laneToolFailureSummary(t, { code: 'tool_retry_stopped' })).toBe(k('tool_retry_stopped'))
   })

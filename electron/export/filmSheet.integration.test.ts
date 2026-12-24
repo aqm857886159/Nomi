@@ -345,6 +345,11 @@ describe("坏在哪里", () => {
       ["缺口", 60, 90, "no picture for 1.0s, after one, before last"],
       ["缺口", 120, 210, "no picture for 3.0s, after last: the film ends in black because of music, still running after the last picture"],
     ]);
+    // 配乐收得早、拖到片尾的是字幕：点名字幕，不许只说后面没画面。
+    manifest.timeline.tracks[1].clips = [sound("line", 0, 40)];
+    const byCaption = await look({ manifest, textOverlays: [caption("closing", { startFrame: 100, endFrame: 210 }, inside)] });
+    expect(whyOf(byCaption, undefined)).toContain("the film ends in black because of closing, still running after the last picture");
+    manifest.timeline.tracks[1].clips.push(sound("music", 0, 210));
     // 只看中间一截时，这一截的结尾不是片尾，不许说成片尾。
     expect(whyOf(await look({ manifest, range: { startFrame: 100, endFrame: 150 } }), undefined)).toBe("no picture for 1.0s, after last");
   }, 60_000);

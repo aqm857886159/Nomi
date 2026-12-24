@@ -132,7 +132,7 @@ describe.each(["video", "audio"] as const)("probeExportAssets: a %s file that ca
 
     const error = await probeFailure([asset("a", kind, fileName)]);
 
-    const clips = desktopT("export.clipAt", { time: "0:00", file: fileName }, locale);
+    const clips = desktopT("export.clipAt", { time: "0:00", name: fileName }, locale);
     expect(clips).toContain(fileName);
     expect(error.message).toBe(desktopT("export.assetUnreadable", { clips }, locale));
   });
@@ -177,6 +177,15 @@ describe("probeExportAssets: boundaries", () => {
 
     const named = ["0:03 处的「broken.wav」", "0:06 处的「half.png」", desktopT("export.clipWithoutPicture", { clip: "0:12 处的「voice-only.mp4」" })];
     expect(error).toMatchObject({ code: "asset_unreadable", message: desktopT("export.assetUnreadable", { clips: named.join("、") }) });
+  });
+
+  it("calls a clip what the timeline calls it, and falls back to the file name", async () => {
+    vi.mocked(decodeMediaFile).mockRejectedValue(new MediaDecodeError());
+
+    const error = await probeFailure([{ ...asset("named", "image", "a1b2c3.png"), name: "雨夜" }, asset("plain", "image", "海边.png")]);
+
+    const named = [["0:00", "雨夜"], ["0:03", "海边.png"]].map(([time, name]) => desktopT("export.clipAt", { time, name }));
+    expect(error.message).toBe(desktopT("export.assetUnreadable", { clips: named.join("、") }));
   });
 
   it("names at most five and counts the rest", async () => {

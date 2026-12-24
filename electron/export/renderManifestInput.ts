@@ -4,7 +4,7 @@ import { absolutePathFromLocalAssetUrlAnyProject } from "../assets/localAssetFil
 import { assertValidManifest, type NomiRenderManifestV1 } from "./exportManifest";
 
 type RawManifest = NomiRenderManifestV1 & {
-  assets: Record<string, { kind: NomiRenderManifestV1["assets"][string]["kind"]; url?: string }>;
+  assets: Record<string, { kind: NomiRenderManifestV1["assets"][string]["kind"]; url?: string; name?: string }>;
   textOverlays?: { startFrame: number; endFrame: number; pngBase64: string }[];
 };
 
@@ -25,11 +25,11 @@ export function readRenderManifest(raw: unknown, projectId: string): { manifest:
     createdAt,
     timeline,
     profile: profileWithAudio(profile, false),
-    assets: Object.fromEntries(Object.entries(assets).map(([id, { kind, url = "" }]) => {
+    assets: Object.fromEntries(Object.entries(assets).map(([id, { kind, name, url = "" }]) => {
       // 信 URL 自带 projectId(C4)：跨项目拖进来的素材也能用。
       const absolutePath = absolutePathFromLocalAssetUrlAnyProject(url) ?? path.resolve(path.sep, "nomi-not-on-this-computer", path.basename(url.replace(/[?#].*$/, "")));
       if (url && !url.startsWith("nomi-local:")) webLinks.add(id);
-      return [id, { id, kind, absolutePath }];
+      return [id, { id, kind, name, absolutePath }];
     })),
   };
   assertValidManifest(manifest);

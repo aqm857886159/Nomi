@@ -83,6 +83,20 @@ describe('buildRenderManifestRequest', () => {
     expect(request.diagnostics.warnings).toContain('Timeline has no image or video clips to render.')
   })
 
+  it('每份素材带着它第一次出现那段在时间轴上的名字；没名字的不带', () => {
+    const clips = [
+      makeClip({ id: 'again', label: '回忆', startFrame: 90, endFrame: 120 }),
+      makeClip({ id: 'first', label: '雨夜' }),
+      makeClip({ id: 'plain', label: '', url: 'file:///project/media/plain.mp4', startFrame: 50, endFrame: 80 }),
+    ]
+    const { assets, timeline } = buildRenderManifestRequest({
+      projectId: 'project-1', timeline: makeTimeline([{ id: 'videoTrack', type: 'visual', label: 'Video', clips }]),
+      aspectRatio: '16:9', resolution: '1080p', quality: 'standard', preset: 'publish',
+    })
+    expect(Object.values(assets).map((asset) => asset.name).sort()).toEqual(['雨夜', undefined])
+    expect(JSON.stringify(timeline)).not.toMatch(/雨夜|回忆/)
+  })
+
   it('maps clip trim offsets to the source frame window [offsetStart, frameCount - offsetEnd]', () => {
     // 裁掉头 12、尾 20 帧的 100 帧素材 → 源窗口 [12, 80]（offset* 是裁帧数，不是源位置）。
     const clip = makeClip({ frameCount: 100, offsetStartFrame: 12, offsetEndFrame: 20 })

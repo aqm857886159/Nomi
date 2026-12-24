@@ -35,7 +35,7 @@ export { verbMutates as laneToolMutates, verbBillable as laneToolBillable, appro
 import type { ModelFacingToolExample as LaneToolExample, ModelFacingToolSpec as LaneToolSpec } from "../agentCapabilities/modelFacingTools";
 import { VERB_EFFECTS, VERB_NEXT_ACTIONS, verbMaySubmitGeneration } from "../agentCapabilities/verbDeclaration";
 import { issuesFromToolError, publicToolInputIssues, renderToolInputIssue, safeToolIssue, zodIssuesOfError, type ToolInputIssue } from "./toolInputIssues";
-import type { LaneToolPublicFailure } from "./laneToolFailureEnvelope";
+import type { CreatorSentence, LaneToolPublicFailure } from "./laneToolFailureEnvelope";
 import type { GenerationProblem } from "../generationProblem";
 import { capabilityProjectionSpecFor, safeGenerationProblem, sanitizeCapabilityErrorText, toolFailureAdvice, toolField, type CapabilityRecoveryAction, type CapabilityTargetSurface } from "../agentCapabilities/capabilityErrorProjection";
 
@@ -121,6 +121,8 @@ export interface LaneToolFailureShape {
   readonly useInstead?: string;
   /** 生成起草期被拒的闭合原因（`generationProblem.ts`）。公开信封里原样带出去：它只有码和目录事实，没有收到的值。 */
   readonly problem?: GenerationProblem;
+  /** 有它时，模型读到的第一行也是它：和创作者看到的是同一句。 */
+  readonly creatorSentence?: CreatorSentence;
   readonly recoveryAction?: CapabilityRecoveryAction;
   readonly targetSurface?: CapabilityTargetSurface;
 }
@@ -178,7 +180,7 @@ export { renderLaneToolNextAction } from "./laneToolNextAction";
  */
 export function renderLaneToolFailure(input: LaneToolFailureShape): string {
   const failure = safeLaneFailure(input);
-  const lines = [failure.message];
+  const lines: string[] = [failure.creatorSentence ?? failure.message];
   for (const issue of failure.issues ?? []) lines.push(renderToolInputIssue(issue));
   // 某条 issue 已经逐字列过这份合法值（`toolArgumentsRejected` 挂上来的就是同一个数组）就不再印第二遍。
   if (failure.allowed && failure.allowed.length > 0 && !failure.issues?.some((issue) => issue.allowed?.join(", ") === failure.allowed?.join(", "))) {
@@ -256,6 +258,7 @@ export function safeLaneFailure(input: LaneToolFailureShape): LaneToolFailureSha
     ...(input.recoveryAction ? { recoveryAction: input.recoveryAction } : {}),
     ...(input.targetSurface ? { targetSurface: input.targetSurface } : {}),
     ...(problem ? { problem } : {}),
+    ...(input.creatorSentence ? { creatorSentence: input.creatorSentence } : {}),
   };
 }
 
@@ -271,6 +274,7 @@ export function laneToolPublicFailure(input: LaneToolFailureShape): LaneToolPubl
     ...(failure.issues ? { issues: publicToolInputIssues(failure.issues) } : {}),
     ...(failure.useInstead ? { useInstead: failure.useInstead } : {}),
     ...(failure.problem ? { problem: failure.problem } : {}),
+    ...(failure.creatorSentence ? { creatorSentence: failure.creatorSentence } : {}),
     ...(failure.recoveryAction ? { recoveryAction: failure.recoveryAction } : {}),
     ...(failure.targetSurface ? { targetSurface: failure.targetSurface } : {}),
   };

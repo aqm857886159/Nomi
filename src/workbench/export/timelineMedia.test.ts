@@ -56,7 +56,7 @@ describe('导出前把素材存到本机', () => {
   it('本机素材一遍都不下，片段原样；片段记着网页链接、节点已经在本机的，也不下', async () => {
     const local = 'nomi-local://asset/p1/assets/a.mp4'
     const timeline = timelineOf(clip('a', local))
-    expect(await save(timeline)).toBe(timeline)
+    expect(await save(timeline)).toEqual(timeline)
     const web = 'https://cdn.test/a.mp4'
     const stale = node('a', local, { result: { id: 'r', type: 'video', url: local, providerUrl: web, createdAt: 1 } })
     expect(urls(await save(timelineOf(clip('a', web)), [stale]))).toEqual([local])
@@ -81,6 +81,12 @@ describe('导出前把素材存到本机', () => {
     ])
     await i18n.changeLanguage('en')
     await expect(save(timeline, nodes)).rejects.toThrow("雨夜, 车站: the video link has expired, so this didn't start. Regenerate or replace on the canvas, then try again.")
+  })
+
+  it('交出去的片段带着时间轴上看到的名字：节点改过名就用新的，主进程点名时和这里是同一个', async () => {
+    const web = 'https://cdn.test/a.mp4'
+    const saved = await save(timelineOf(clip('a', web, { label: '旧名字' })), [node('a', web, { title: '雨夜' })])
+    expect(saved.tracks.flatMap((track) => track.clips).map((one) => one.label)).toEqual(['雨夜'])
   })
 
   it('照提示到画布重新生成：时间轴跟着换成新的，再来一次就走得通', async () => {

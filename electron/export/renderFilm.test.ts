@@ -163,7 +163,7 @@ describe("renderFilm", () => {
 
     it("names the clip whose file was deleted while rendering", async () => {
       ffmpegIs(`${half} fs.rmSync(${JSON.stringify(film.manifest.assets.still.absolutePath)}); process.exitCode = 1;`);
-      await expect(render()).rejects.toMatchObject({ code: "missing_file", message: desktopT("export.assetGone", { clips: desktopT("export.clipAt", { time: "0:00", file: "海边.png" }) }) });
+      await expect(render()).rejects.toMatchObject({ code: "missing_file", message: desktopT("export.assetGone", { clips: desktopT("export.clipAt", { time: "0:00", name: "海边.png" }) }) });
     });
 
     it("says the disk is full, whether ffmpeg or Nomi hits it first", async () => {
