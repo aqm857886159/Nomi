@@ -187,11 +187,37 @@ const V0251_FIXTURE = resolve('tests/fixtures/old-user-data/projects/v0.25.1-leg
 const v0251Binding = { projectId: 'fixture-v0251-migration', immutableProjectUuid: '12345678-1234-4234-8234-123456789abc', projectGeneration: 1 };
 const v0251OtherBinding = { projectId: 'other-project', immutableProjectUuid: '87654321-1234-4234-8234-123456789abc', projectGeneration: 1 };
 
+function restoreV0251Modes(nomiDir: string): void {
+  if (process.platform === 'win32') return;
+  fs.chmodSync(nomiDir, 0o700);
+  for (const entry of fs.readdirSync(nomiDir, { withFileTypes: true })) {
+    const full = join(nomiDir, entry.name);
+    if (entry.isDirectory()) {
+      fs.chmodSync(full, 0o700);
+      for (const child of fs.readdirSync(full, { withFileTypes: true })) {
+        const childPath = join(full, child.name);
+        if (child.isDirectory()) {
+          fs.chmodSync(childPath, 0o700);
+          for (const leaf of fs.readdirSync(childPath, { withFileTypes: true })) {
+            const leafPath = join(childPath, leaf.name);
+            if (leaf.isFile()) fs.chmodSync(leafPath, entry.name === 'legacy-archive' ? 0o400 : 0o600);
+          }
+        } else if (child.isFile()) {
+          fs.chmodSync(childPath, entry.name === 'legacy-archive' ? 0o400 : 0o600);
+        }
+      }
+    } else if (entry.isFile() && (entry.name === 'lane-legacy-migration.json' || entry.name === 'agent-workspace.json')) {
+      fs.chmodSync(full, 0o600);
+    }
+  }
+}
+
 async function copyV0251Stage(t: TestContext, stage: 'prepared' | 'verified' | 'completed') {
   const root = await makeMigrationRoot(t, `nomi-v0251-${stage}-`);
   const projectDir = join(root, 'project');
   const userDataDir = join(root, 'userData');
   await cp(join(V0251_FIXTURE, stage, 'project'), projectDir, { recursive: true });
+  restoreV0251Modes(join(projectDir, '.nomi'));
   fs.mkdirSync(userDataDir, { recursive: true });
   return { projectDir, userDataDir, binding: v0251Binding, labels: () => labels, locale: 'en' as const };
 }
