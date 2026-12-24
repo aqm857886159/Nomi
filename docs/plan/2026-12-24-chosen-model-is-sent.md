@@ -79,3 +79,23 @@ A/B 分流：B 单源演进（根因明确，唯一主人是 `buildPlannedNodeMe
 2. **老用户。** 供应商编号按接入地址的域名生成：删了中转站按同一地址、同一名字再接一次，编号不变。会变的三种：换了接入地址（域名变了）；自定义脚本接入（每次随机编号）；同一域名的第二条连接在第一条删掉后重接。变了以后：已落到节点上的镜头今天发送时本来就停（不跨家），只是界面显示成了同名别家；还没落节点的分镜行今天会悄悄发给同名别家，改后显示原名置灰、点生成停下。一步换整批的现成路：对 Agent 说「把所有镜换成某某」（`patch_shots`，可选全部镜头，一次写完；参考卡要单独换）。界面上没有整批换模型的按钮（批量条已在 #1505 删掉）；要加就是新样子，先给图。
 3. **查不到时各处屏幕变什么**（记了供应商、目录里此刻没有那一行）。名字一律显示存着的那个：画布节点与分镜行 / 参考卡模型格（置灰胶囊）、文字节点模型胶囊、生成列表卡与大详情头（本次补）。模型的参数控件（画幅、清晰度、视频时长、方式）不显示，和下架 / 停用模型今天一样，换个模型就回来，节点上存的值不动；分镜图片镜自己的「停留时长」保留（本次补）；整片画幅下拉保留现值。分镜表 @ 引用此刻插不进（没有可收的槽）。连线不再按别家模型给视频补比例；派生新节点时源模型不可用就按默认 / 自动挑。同能力的「换到某某」现在能提示出同名别家。会写回回落结果的 `resolveExecutableImageModel` 一串没有生产调用方，删掉。
 4. **默认填进去的。** 节点记下默认那一对 `(vendor, modelKey)`（和从前清单查得到时一样），不带「自动 / 来自默认」标记（从前新节点也没有），方案行仍是「跟随默认」。钉了用例。
+5. **`findModelOptionByIdentifier` 的调用方。** 行为只有一处变：记了供应商、清单里没有那一对时，从前给同名别家那一行，现在给 null。记了且找得到、或没记供应商的，和从前一样。路径省略 `src/workbench/`。
+
+| 调用方 | 拿它做什么 | 返回 null 时现在 |
+|---|---|---|
+| `generationCanvas/adapters/modelOptionsAdapter.ts` | 画布侧转出口 | 原样透传 |
+| `creation/storyboard/shotRow/StoryboardShotRow.tsx` | 行的模式与参数 | 模式为空，参数控件不显示 |
+| `creation/storyboard/shotRow/ShotComposerBar.tsx` | 行模型格当前项 | 显示存着的名字、置灰 |
+| `creation/storyboard/shotRow/StoryboardComposerParams.tsx`（两处） | 参数控件、整批参数 | 控件不显示，存的值不动 |
+| `creation/storyboard/anchorZone/StoryboardAnchorRow.tsx` | 参考卡模型格 | 同上两行 |
+| `creation/storyboard/exec/storyboardRowStatus.ts` | 行执行态的模式 | 模式为空 |
+| `creation/storyboard/StoryboardShotTable.tsx` | @ 引用能插哪些槽 | 此刻插不进 |
+| `creation/storyboard/StoryboardFilmAspect.tsx`、`storyboardBulkAspectOptions.ts` | 整片画幅可选值 | 这一镜不参与求交，现值保留 |
+| `generation/list/generationListModelLabels.ts`（两处） | 列表卡与详情头名字 | 回落到存着的名字 |
+| `generationCanvas/nodes/NodeGenerationComposer.tsx`、`NodeParameterControls.tsx`（两处）、`TextNodeComposer.tsx` | 画布节点与文字节点模型格 | 原名置灰，无参数控件 |
+| `generationCanvas/nodes/buildNodeModelChangePatch.ts`（两处） | 换模型时对比旧控件 | 旧控件按空算 |
+| `generationCanvas/nodes/sameCapabilityAlternative.ts` | 提示「换到某某」 | 能提示出同名别家 |
+| `generationCanvas/nodes/StoryboardOverrideBadge.tsx` | 覆盖角标里的模型名 | 显示存着的 key |
+| `generationCanvas/quickActions/deriveFromNode.ts`（两处） | 派生节点沿用源模型 | 走默认 / 自动挑 |
+| `generationCanvas/store/canvasConnectDerivations.ts` | 连线时给视频补比例 | 不补 |
+| `src/devlab/designLab/` 三个实验页 | 只在设计实验室 | 不影响产品 |
