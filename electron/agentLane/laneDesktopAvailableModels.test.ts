@@ -2,6 +2,7 @@ import fs from 'node:fs/promises'
 import fsSync from 'node:fs'
 import path from 'node:path'
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
+import { laneToolMetaOf, laneToolTextOf } from '../shared/agentLane/laneContracts'
 
 const ipcState = vi.hoisted(() => ({
   dir: '',
@@ -202,9 +203,9 @@ describe('P0-1: main-process single-owner availableModels eliminates 263KB IPC o
     })
     try {
       await lane.execute({ kind: 'prompt', text: '帮我规划镜头' })
-      const listResult = lane.projection().parts.find((part) => part.kind === 'tool-result' && part.toolName === 'list_models')
-      expect(listResult && listResult.kind === 'tool-result' ? listResult.isError : true).toBe(false)
-      const parsedList = listResult && listResult.kind === 'tool-result' ? JSON.parse(listResult.text) as { models: Array<{ model: string }> } : { models: [] }
+      const listResult = lane.projection().parts.find((part) => part.kind === 'tool' && part.toolCall.name === 'list_models')
+      expect(listResult && listResult.kind === 'tool' ? listResult.toolCall.status : 'failed').toBe('completed')
+      const parsedList = listResult && listResult.kind === 'tool' ? JSON.parse(laneToolTextOf(listResult.toolCall)) as { models: Array<{ model: string }> } : { models: [] }
       const expectedVideos = refreshed.filter((entry) => entry.kind === 'video')
       expect(parsedList.models.length).toBe(expectedVideos.length)
     } finally {
@@ -358,16 +359,16 @@ describe('P0-1: main-process single-owner availableModels eliminates 263KB IPC o
     })
     try {
       await lane.execute({ kind: 'prompt', text: '查询不存在的模型' })
-      const missPart = lane.projection().parts.find((part) => part.kind === 'tool-result' && part.toolName === 'list_models')
-      expect(missPart?.kind).toBe('tool-result')
-      if (!missPart || missPart.kind !== 'tool-result') throw new Error('expected list_models tool-result')
-      expect(missPart.isError).toBe(true)
-      const payload = JSON.parse(missPart.text) as { model: null; errorCode: string; candidates: string[]; recoveryActions: string[] }
+      const missPart = lane.projection().parts.find((part) => part.kind === 'tool' && part.toolCall.name === 'list_models')
+      expect(missPart?.kind).toBe('tool')
+      if (!missPart || missPart.kind !== 'tool') throw new Error('expected list_models tool part')
+      expect(missPart.toolCall.status).toBe('failed')
+      const payload = JSON.parse(laneToolTextOf(missPart.toolCall)) as { model: null; errorCode: string; candidates: string[]; recoveryActions: string[] }
       expect(payload.model).toBeNull()
       expect(payload.errorCode).toBe('unknown_model_identity')
       expect(Array.isArray(payload.candidates)).toBe(true)
       expect(payload.recoveryActions.length).toBeGreaterThan(0)
-      expect(missPart.failure?.code).toBe('unknown_model_identity')
+      expect(laneToolMetaOf(missPart.toolCall)?.failure?.code).toBe('unknown_model_identity')
       expect(failureEvents).toEqual([{ toolName: 'list_models', code: 'unknown_model_identity', attempt: 1 }])
     } finally {
       await lane.close()

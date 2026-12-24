@@ -1,0 +1,27 @@
+{
+  "id": "timeline-trim-script-400",
+  "feature": "400 段的长片里连续拖修剪 2 秒，统计这段时间渲染线程花在脚本上的总毫秒：拖一段只该重算这一段和它挡到的，不该随段数猛涨",
+  "script": "tests/perf/canvas-scale-bench.mjs",
+  "args": [
+    "--scales",
+    "CLIPS400",
+    "--scenarios",
+    "timeline-trim-history",
+    "--warmup",
+    "1"
+  ],
+  "scale": "时间轴 400 个视频片段（项目里 96 节点）",
+  "metrics": [
+    "scriptMs",
+    "frameGapP95",
+    "longTasks"
+  ],
+  "budget": 450,
+  "group": "⑩ 时间轴拖动",
+  "budgetStatus": "proposed",
+  "budgetBasis": "设计卡 docs/plan/2026-12-22-timeline-single-kernel.md ★7：同机同夹具，改前 main 约 690ms、改后约 220ms；预算取中间偏下，每动一下就整条重写、或给每段翻译一遍吸附标签的写法回来都会超",
+  "measurement": {
+    "state": "pending",
+    "reason": "随本 PR 登记，等最终代码在安静的机器上量完写基线"
+  }
+}

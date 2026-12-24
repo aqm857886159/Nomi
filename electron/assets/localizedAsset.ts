@@ -1,6 +1,4 @@
-import { probeMediaMetadata } from "../export/mediaProbe";
-
-// localizeTaskAsset 落地产物的命名 / 时长探测纯助手。从 runtime giant shell 抽出（规则 9/12 减负）。
+// localizeTaskAsset 落地产物的命名纯助手。从 runtime giant shell 抽出（规则 9/12 减负）。
 export type LocalizedAssetType = "image" | "video" | "audio" | "model3d";
 
 const DEFAULT_ASSET_EXTENSIONS: Record<LocalizedAssetType, string> = {
@@ -28,17 +26,4 @@ function extensionFromAssetUrl(assetUrl: string): string {
 
 export function localizedTaskAssetFileName(type: LocalizedAssetType, assetUrl: string, now = Date.now()): string {
   return `${type}-${now}.${extensionFromAssetUrl(assetUrl) || DEFAULT_ASSET_EXTENSIONS[type]}`;
-}
-
-// 视频/音频落地后探测真实时长；失败不影响生成成功（renderer 回退到参数时长 / 默认时长）。
-export async function probeLocalizedDurationSeconds(
-  type: LocalizedAssetType,
-  absolutePath: string | undefined,
-): Promise<number | undefined> {
-  if ((type !== "video" && type !== "audio") || !absolutePath) return undefined;
-  try {
-    return (await probeMediaMetadata(absolutePath)).durationSeconds;
-  } catch {
-    return undefined;
-  }
 }

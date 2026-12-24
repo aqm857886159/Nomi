@@ -6,6 +6,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { fileVersionFingerprint } from "../assets/projectCacheFile";
 import { absolutePathFromLocalAssetUrl } from "../assets/localAssetFile";
 import { listProjectAssets } from "../assets/projectAssetStore";
 import { writeJsonFileAtomic } from "../jsonFile";
@@ -157,7 +158,8 @@ function timelineReferencedAssetIds(projectId: string, assets: readonly ProjectM
   const timeline = payload && isJsonRecord(payload.timeline) ? payload.timeline : null;
   const tracks = Array.isArray(timeline?.tracks) ? timeline.tracks : [];
   const byId = new Map(assets.map((asset) => [asset.id, asset]));
-  const byUrl = new Map(assets.filter((asset) => asset.url).map((asset) => [asset.url, asset]));
+  // 片段上写的可能还是网页链接：素材旁边记着它原来的链接，两种写法都认；同一条链接存过几份，用最新的（素材按新到旧排，后写的赢）。
+  const byUrl = new Map([...assets].reverse().flatMap((asset) => [asset.url, firstString(asset.data.originalUrl)].filter(Boolean).map((url) => [url, asset] as const)));
   const matched = new Set<string>();
   for (const track of tracks) {
     if (!isJsonRecord(track) || !Array.isArray(track.clips)) continue;
@@ -262,8 +264,7 @@ export function computeSourceFingerprint(
   }
   for (const localPath of candidates) {
     try {
-      const stat = fs.statSync(localPath, { bigint: true });
-      return `file:${stat.size}:${stat.mtimeNs}:${localPath}`;
+      return fileVersionFingerprint(fs.statSync(localPath, { bigint: true }), localPath);
     } catch {
       // Try next candidate or fall back to URL identity.
     }

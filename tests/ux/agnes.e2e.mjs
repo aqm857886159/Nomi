@@ -15,11 +15,12 @@ import { launchNomiApp } from "./_launchApp.mjs";
 import { paidProviderKey } from "./_paidProviderKey.mjs";
 import fs from "node:fs";
 import path from "node:path";
+import { WALK_SKIPPED_EXIT_CODE } from './_walkSkipCode.mjs'
 
 
 if (!process.env.AGNES_E2E && !paidProviderKey("AGNES_API_KEY")) {
   console.log("SKIP agnes.e2e: AGNES_E2E=1 或 NOMI_SPEND_OK=1 AGNES_API_KEY=sk-xxx node tests/ux/agnes.e2e.mjs 才跑。");
-  process.exit(0);
+  process.exit(WALK_SKIPPED_EXIT_CODE);
 }
 
 const ENV_KEY = paidProviderKey("AGNES_API_KEY");
@@ -74,7 +75,7 @@ try {
     const agnes = (vendors || []).find((v) => v.key === "agnes" || v.vendorKey === "agnes");
     if (!(agnes && (agnes.hasApiKey || agnes.enabledApiKey))) {
       console.log("SKIP agnes.e2e: agnes 未配 API key（app「模型接入」里配，或设 AGNES_API_KEY）。");
-      await app.close(); process.exit(0);
+      await app.close(); process.exit(WALK_SKIPPED_EXIT_CODE);
     }
   }
 

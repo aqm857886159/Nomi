@@ -5,11 +5,12 @@
 import { launchNomiApp } from "./_launchApp.mjs";
 import { paidProviderKey } from "./_paidProviderKey.mjs";
 import { runAgentProbe } from "./_agentProbe.mjs";
+import { WALK_SKIPPED_EXIT_CODE } from './_walkSkipCode.mjs'
 
 
 if (!process.env.APIMART_E2E && !paidProviderKey("APIMART_API_KEY")) {
   console.log("SKIP staging-agent-eval: 会花文本额度。APIMART_E2E=1 才跑。");
-  process.exit(0);
+  process.exit(WALK_SKIPPED_EXIT_CODE);
 }
 const MODEL_KEY = process.env.APIMART_TEXT_MODEL || "deepseek-v4-pro";
 

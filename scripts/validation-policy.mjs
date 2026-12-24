@@ -9,7 +9,7 @@ export const CORE_SMOKE_FIXTURES = Object.freeze(['empty', 'used'])
 // 阻断门只有 empty（2026-09-22 用户拍板）。used 照跑、照传证据，但**不判**：
 // 实测同一份代码连跑 5 次只有 1 次全绿，三种失败都出自还没修的小窗布局问题
 // （批量栏压住缩放条 / 托盘贴边被 clamp / toast 盖住弹窗钮），
-// 证据见 docs/evidence/2026-09-22-core-smoke-negative-control/。把一条 5 次绿 1 次的检查
+// 实测见 9b5f715cd 的 2026-09-22-core-smoke-negative-control 记录。把一条 5 次绿 1 次的检查
 // 装成必过门 + 合后收据的 success-only，等于把假红制度化，这正是本防线要根除的东西。
 // **升阻断的条件**：那三条布局 bug 修完，且 used 连跑 5 次全绿——届时把 'used' 加进下面这行即可，
 // CI 的 continue-on-error 与合后收据都从它派生，不必再改别处。
@@ -199,7 +199,7 @@ const VISUAL_PATTERNS = [
   /^src\//,
   /^(?:tailwind\.config\.ts|postcss\.config\.js|design-lab\.html)$/,
   /^tests\/ux\/design-lab\//,
-  /^scripts\/(?:check-design-lab|design-lab-accept)\.mjs$/,
+  /^scripts\/(?:check-design-lab|design-lab-accept|lib\/orphanLineProbe)\.mjs$/,
 ]
 
 // 官网与模拟无标签浅克隆部署重建的触发范围：覆盖官网产物、教程站、生成器、技能、发版说明、导出用到的模型/提示词目录及部署配置。

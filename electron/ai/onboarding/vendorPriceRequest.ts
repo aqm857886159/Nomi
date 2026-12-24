@@ -255,12 +255,12 @@ function renderSelection(selection: PriceSelection): ReturnType<typeof buildProf
   }
 }
 
-/**
- * 选中的参数能不能渲染成一次请求（只跑模板，不查快照的请求形状、不跑供应商变换）。
- * 用户目录价不看报文，只用它判断草稿填没填全：渲染不出来 → 价照报，悬停说「按已选参数估」。
- */
-export function selectionRenders(selection: PriceSelection): boolean {
-  return renderSelection(selection) !== null
+/** A catalog image rate prices each output requested by the rendered image mapping. */
+export function catalogPriceSelection(selection: PriceSelection) {
+  const rendered = renderSelection(selection)
+  const count = selection.kind === 'image' && isJsonRecord(rendered?.body)
+    && rendered.body.n !== undefined ? priceOutputCount(rendered.body) : 1
+  return { partial: rendered === null, count }
 }
 
 /**

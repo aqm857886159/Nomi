@@ -1,7 +1,7 @@
 import type { DesktopAssetDto, DesktopAssetFoldersState } from '../desktop/bridge'
 import type { StoryboardPlan } from '../workbench/generationCanvas/agent/storyboardPlan'
 import type { GenerationCanvasEdge, GenerationCanvasNode, TiptapDocJson } from '../workbench/generationCanvas/model/generationCanvasTypes'
-import type { TimelineState } from '../workbench/timeline/timelineTypes'
+import { TIMELINE_TRACK_DEFINITIONS, type TimelineState } from '../workbench/timeline/timelineTypes'
 import type { WorkbenchDocument } from '../workbench/workbenchTypes'
 import type { Locale } from './tour'
 
@@ -38,7 +38,7 @@ const copy = {
       '跟拍 @小男孩 抱着 @小机器人 穿过 @黄昏老街，远处路灯亮起。',
     ],
     folders: ['角色与场景定妆', '分镜关键帧'], workflow: '关键帧 → 图生视频',
-    tracks: ['图片轨', '视频轨', '音频轨'], audio: '街巷环境声', clip: '粗剪',
+    tracks: { image: '图片轨', video: '视频轨', audio: '音频轨' }, audio: '街巷环境声', clip: '粗剪',
     skill: '分镜导演', skillDescription: '把故事拆成镜头，为每一镜选好景别和运镜。', replay: 'Agent 回放',
   },
   en: {
@@ -58,7 +58,7 @@ const copy = {
       'Follow @Boy carrying @Little Robot down @Old Street at Dusk as the lamps come on.',
     ],
     folders: ['Cast and setting', 'Keyframes'], workflow: 'Keyframe → Image to video',
-    tracks: ['Images', 'Video', 'Audio'], audio: 'Street ambience', clip: 'Rough cut',
+    tracks: { image: 'Images', video: 'Video', audio: 'Audio' }, audio: 'Street ambience', clip: 'Rough cut',
     skill: 'Storyboard director', skillDescription: 'Break a story into shots and plan the framing and camera moves.', replay: 'Agent replay',
   },
 }
@@ -148,11 +148,9 @@ export function createSample(locale: Locale, media: Media) {
   )
   const timeline: TimelineState = {
     version: 1, aspect: '16:9', aspectAuthority: 'storyboard', fps: 30, playheadFrame: 45, scale: 1, textClips: [],
-    tracks: [
-      { id: 'imageTrack', label: words.tracks[0], type: 'image', clips },
-      { id: 'videoTrack', label: words.tracks[1], type: 'video', clips: [] },
-      { id: 'audioTrack', label: words.tracks[2], type: 'audio', clips: [] },
-    ],
+    tracks: TIMELINE_TRACK_DEFINITIONS.map(({ id, type, savedType }) => ({
+      id, type, label: words.tracks[savedType], clips: savedType === 'image' ? clips : [],
+    })),
     transitions: [{ fromClipId: clips[0].id, toClipId: clips[1].id, type: 'dissolve', durationFrames: 12 }],
   }
   const folders: DesktopAssetFoldersState = {

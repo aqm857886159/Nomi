@@ -1,25 +1,25 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { renderTimelineFrame } from '../../export/timelineWebmExport'
+import { renderTimelineFrame } from '../../export/timelineFrameCanvas'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
 import { useWorkbenchStore } from '../../workbenchStore'
-import { createDefaultTimeline } from '../timelineMath'
+import { loadTimeline } from '../kernel/timelineSavedForm'
 import { readTimelineSurface } from './timelineFrameRead'
 
-vi.mock('../../export/timelineWebmExport', () => ({ renderTimelineFrame: vi.fn() }))
+vi.mock('../../export/timelineFrameCanvas', () => ({ renderTimelineFrame: vi.fn() }))
 const render = vi.mocked(renderTimelineFrame)
 const rendered = { width: 768, height: 432, image: { type: 'image', mimeType: 'image/jpeg', data: '/9j/2Q==' } } as const
 const read = (projectId: string, frame = 1, signal = new AbortController().signal) =>
   readTimelineSurface({ input: { operation: 'preview_timeline', frame }, projectId, signal })
 
+const at = (fps: number) => loadTimeline({ fps, tracks: [{ id: 'videoTrack', type: 'video', clips: [{
+  id: 'v', type: 'video', sourceNodeId: 'n', startFrame: 0, endFrame: 10, label: 'Video',
+  frameCount: 10, offsetStartFrame: 0, offsetEndFrame: 0, url: 'https://example.com/video.mp4',
+}] }] }).timeline
+
 describe('project-bound composite preview', () => {
   beforeEach(() => {
     render.mockReset().mockResolvedValue(rendered)
-    const timeline = createDefaultTimeline()
-    timeline.tracks.find(t => t.type === 'video')!.clips.push({
-      id: 'v', type: 'video', sourceNodeId: 'n', startFrame: 0, endFrame: 10, label: 'Video',
-      frameCount: 10, offsetStartFrame: 0, offsetEndFrame: 0, url: 'https://example.com/video.mp4',
-    })
-    useWorkbenchStore.setState({ timeline })
+    useWorkbenchStore.setState({ timeline: at(30) })
     useGenerationCanvasStore.setState({ nodes: [{
       id: 'n', kind: 'video', title: 'Video', position: { x: 0, y: 0 }, status: 'idle',
       result: { id: 'r', type: 'video', providerUrl: 'https://example.com/video.mp4',
@@ -39,14 +39,14 @@ describe('project-bound composite preview', () => {
     await read('b', 2)
     useWorkbenchStore.getState().setCompositionAspect('9:16')
     await expect(read('b', 2)).resolves.toMatchObject({ aspectRatio: '9:16' })
-    useWorkbenchStore.setState(({ timeline }) => ({ timeline: { ...timeline, fps: 60 } }))
+    useWorkbenchStore.setState({ timeline: at(60) })
     await read('b', 2)
     expect(render).toHaveBeenCalledTimes(6)
   })
 
   it('drops a late result when the timeline changes or cancellation wins', async () => {
     const pending = read('stale')
-    useWorkbenchStore.setState(({ timeline }) => ({ timeline: { ...timeline, fps: 60 } }))
+    useWorkbenchStore.setState({ timeline: at(60) })
     await expect(pending).rejects.toMatchObject({ code: 'capability_target_stale' })
     const abort = new AbortController()
     const cancelled = read('stale', 1, abort.signal)

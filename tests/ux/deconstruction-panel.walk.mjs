@@ -25,6 +25,7 @@ import {
 } from './_assert.mjs'
 import { collapseAgentPanel, ensureAgentPanelOpen, newProjectEntry, switchWorkspace } from './_shell.mjs'
 import { uiText } from './full-walk/invariants.mjs'
+import { WALK_SKIPPED_EXIT_CODE } from './_walkSkipCode.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const shotsDir = path.join(repoRoot, 'tests/ux/shots/deconstruction-panel')
@@ -39,7 +40,7 @@ for (const dir of [userDataDir, settingsDir, projectsDir]) fs.mkdirSync(dir, { r
 const FIXTURE = path.join(repoRoot, 'tests/ux/fixtures/fixture-video.mp4')
 if (!fs.existsSync(FIXTURE)) {
   console.log(`SKIP: 找不到 fixture 视频 ${FIXTURE}`)
-  process.exit(0)
+  process.exit(WALK_SKIPPED_EXIT_CODE)
 }
 
 const COLUMNS = [

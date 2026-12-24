@@ -18,6 +18,15 @@ describe("generation output materializer", () => {
     expect(writeAsset).toHaveBeenCalledWith("project-1", Buffer.from("video-bytes"), "video.mp4", "video/mp4", expect.objectContaining({ kind: "generated", providerTaskId: "task-1" }), "video", "task-1:https://cdn.example/video.mp4");
   });
 
+  it.each(["video", "audio"] as const)("%s：回执带着存下来那份量到的长度", async (kind) => {
+    const materializer = createGenerationOutputMaterializer({
+      fetchOutput: vi.fn(async () => ({ bytes: Buffer.from("bytes"), contentType: kind === "video" ? "video/mp4" : "audio/mpeg", status: 200, finalUrl: "https://cdn.example/a", truncated: false })),
+      writeAsset: vi.fn(async () => ({ id: "asset-1", data: { relativePath: "assets/generated/a", durationSeconds: 8.04 } })),
+    });
+    await expect(materializer.materialize({ projectId: "project-1", providerTaskId: "task-1", output: { kind, url: "https://cdn.example/a" } }))
+      .resolves.toMatchObject({ kind, durationSeconds: 8.04 });
+  });
+
   it("accepts bounded data URLs without network access and rejects mismatched media types", async () => {
     const fetchOutput = vi.fn();
     const writeAsset = vi.fn(async () => ({ id: "asset-image", data: { relativePath: "assets/generated/image.png" } }));

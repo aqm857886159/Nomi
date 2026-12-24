@@ -26,6 +26,18 @@
     {
       "path": "scripts/lib/testLanes.mjs",
       "symbol": "isDefaultVitestFile"
+    },
+    {
+      "path": "scripts/lib/testLanes.mjs",
+      "symbol": "isTestStyleFile"
+    },
+    {
+      "path": "scripts/lib/testLanes.mjs",
+      "symbol": "otherLaneOf"
+    },
+    {
+      "path": "scripts/lib/testLanes.mjs",
+      "symbol": "assertTestsClaimed"
     }
   ],
   "forbidden_derivations": [],
@@ -35,5 +47,5 @@
     "scripts/test-focused.mjs"
   ],
   "since": "2026-12-12",
-  "notes": "仓库测试车道（VITEST_LANE / OTHER_LANES）与默认 Vitest 文件判定的唯一正本：vitest.config.ts（include 与孤儿自检，仅原样重导出）和 scripts/test-focused.mjs（非源码改动反查过滤）共用这一份规则，不许在选测脚本或其他工具里手抄排除正则。"
+  "notes": "什么算测试文件、归哪条车道跑、没人认领怎么红，只在 scripts/lib/testLanes.mjs 判。vitest.config.ts（include 与孤儿自检，仅原样重导出）和 scripts/test-focused.mjs（快检选测，三条选进来的路都在出口问一次）只来问，不许在选测脚本或其他工具里手抄后缀或排除正则。"
 }

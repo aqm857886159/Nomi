@@ -160,11 +160,11 @@ try {
     const rec = JSON.parse(fs.readFileSync(realCatalog, 'utf8'))?.apiKeysByVendor?.apimart
     if (rec?.apiKey && rec.enc === 'safeStorage') cipher = rec.apiKey
   }
-  const clipboardReady = cipher ? await app.evaluate(({ safeStorage, clipboard }, encrypted) => {
+  const clipboardReady = cipher ? await app.evaluate(async ({ safeStorage, clipboard }, encrypted) => {
     let plain = ''
     try { plain = safeStorage.decryptString(Buffer.from(encrypted, 'base64')) } catch { return 'decrypt-failed' }
     if (!plain) return 'decrypt-empty'
-    clipboard.writeText(plain)
+    await clipboard.writeText(plain)
     return 'ok'
   }, cipher) : 'no-credential'
   if (clipboardReady !== 'ok') throw new Error(`拿不到本机 apimart key（${clipboardReady}）——这条无法验证，不是产品红`)

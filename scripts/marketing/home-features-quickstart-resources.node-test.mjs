@@ -5,12 +5,21 @@ import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
 import { renderFeatures } from './features.mjs'
 import { renderHomepage, renderQuickstart } from './template.mjs'
-import { contentByLocale, homeShot, shared } from './content.mjs'
+import { contentByLocale, homeShot, macFloorForElectron, shared } from './content.mjs'
 import { tagAttributes } from './html-scan.mjs'
 import { serifSubset } from './shell.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const runtimeFacts = { ...shared, version: '0.24.1' }
+
+test('download requirements change at Electron 44 and unknown majors require a fresh review', () => {
+  for (const [version, expected] of [['38.0.0', 12], ['43.8.3', 12], ['44.0.0', 13], ['45.8.1', 13], ['46.0.0', 13]]) {
+    assert.equal(macFloorForElectron(version), expected)
+  }
+  for (const version of ['37.0.0', '47.0.0', '^45.0.0', undefined]) {
+    assert.throws(() => macFloorForElectron(version), /Electron/)
+  }
+})
 
 /** 官网页面资源加载矩阵清单（语言 × 页面 × 是否首页）。 */
 const PAGE_MATRIX = [

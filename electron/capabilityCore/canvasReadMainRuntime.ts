@@ -1,6 +1,7 @@
 import { registerMainCanvasReadExecutionRuntime, type CanvasReadExecutionRuntime } from './canvasReadExecutionRuntime'
 import { registerCanvasReadSurfaceIpc, type CanvasReadSurfaceIpcCapture } from './canvasReadSurfaceIpc'
 import { canvasReadSurfaceRuntime } from './canvasReadSurfaceRuntime'
+import { readProjectForOpening } from '../projects/projectOpenRead'
 
 export type { CanvasReadExecutionRuntime }
 
@@ -14,6 +15,7 @@ export function registerDesktopCanvasReadRuntime(): DesktopCanvasReadRuntime {
     registry: canvasReadSurfaceRuntime.registry,
     ownerAuthority: canvasReadSurfaceRuntime.ownerAuthority,
     capturedSnapshots: canvasReadSurfaceRuntime.capturedSnapshots,
+    readProjectForOpening,
   })
   const execution = registerMainCanvasReadExecutionRuntime({
     surfaceRegistry: canvasReadSurfaceRuntime.registry,

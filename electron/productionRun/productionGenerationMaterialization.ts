@@ -124,7 +124,7 @@ export function catchUpJobToArtifact(
 }
 
 /** 落地门交回的回执（一份产物落盘后的事实）。 */
-export type GenerationMaterializationReceipt = Pick<ProductionArtifact, "artifactId" | "kind" | "contentHash" | "projectRelativePath" | "thumbnailRelativePath" | "previewState" | "width" | "height">;
+export type GenerationMaterializationReceipt = Pick<ProductionArtifact, "artifactId" | "kind" | "contentHash" | "projectRelativePath" | "thumbnailRelativePath" | "previewState" | "width" | "height" | "durationSeconds">;
 
 /** 回执 → 账上一份 ready 产物；缺号、缺内容哈希、缺项目内路径的回执不收。 */
 export function artifactFromMaterializationReceipt(receipt: GenerationMaterializationReceipt, jobId: string, createdAt: string): ProductionArtifact {
@@ -134,5 +134,5 @@ export function artifactFromMaterializationReceipt(receipt: GenerationMaterializ
   if (!artifactId || !contentHash || !projectRelativePath) throw new GenerationMaterializationError("Asset store returned an incomplete materialization receipt");
   return { artifactId, stageId: "generate", jobId, kind: receipt.kind, status: "ready", source: "external-mcp", contentHash, projectRelativePath,
     ...(receipt.thumbnailRelativePath ? { thumbnailRelativePath: receipt.thumbnailRelativePath } : {}), ...(receipt.previewState ? { previewState: receipt.previewState } : {}),
-    ...(receipt.width && receipt.height ? { width: receipt.width, height: receipt.height } : {}), createdAt };
+    ...(receipt.width && receipt.height ? { width: receipt.width, height: receipt.height } : {}), ...(receipt.durationSeconds ? { durationSeconds: receipt.durationSeconds } : {}), createdAt };
 }

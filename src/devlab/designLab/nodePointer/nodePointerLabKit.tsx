@@ -160,7 +160,7 @@ export function NodePointerStage({ locale = 'zh-CN', scene = {}, children }: { l
 }
 
 /**
- * 截图前等两件异步的事落定：模型目录（摘要里的模型名）、画布节点的结果图 / 视频（延迟加载队列）。
+ * 截图前等模型目录落定（摘要里的模型名）；结果图由就绪旗自己等。
  * 走就绪旗的持有登记，不靠墙钟等待；最多等约 10 秒（600 帧），等不到就照实截。
  */
 export function useLabSettled(seeded: boolean): void {
@@ -174,9 +174,7 @@ export function useLabSettled(seeded: boolean): void {
     const tick = () => {
       if (cancelled) return
       frames += 1
-      // 每张结果图的锚点都走到 ready 才算（idle / queued / loading 都还没画出来）。
-      const pending = document.querySelector('[data-lab-canvas-node] [data-node-media-state]:not([data-node-media-state="ready"])')
-      if ((catalogReady && !pending && frames > 2) || frames > 600) { release(); return }
+      if ((catalogReady && frames > 2) || frames > 600) { release(); return }
       window.requestAnimationFrame(tick)
     }
     window.requestAnimationFrame(tick)

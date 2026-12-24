@@ -1,0 +1,237 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-24-balance-retry-classification",
+  "context": {
+    "kind": "multi-source-drift",
+    "evidence": "旧生成分类与 Agent 守卫各自识别文字，传输层只按标识和状态重试，三处对同一余额拒绝给出不同结论。"
+  },
+  "change_kind": "corrective",
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-07",
+  "problem_type": "服务商错误归类晚于自动重试，重试与文案采用不同证据",
+  "symptom": "无业务码的 HTTP 500 余额不足和带瞬时词的 SSE 余额错误触发重发，流内配额耗尽还可能显示未知原因。",
+  "direct_cause": "有诊断就跳过 Agent 的余额文字规则，结构化表却没收到原话。单次调用的 pi 在生成诊断前已经按 HTTP 状态重试。",
+  "class_root": "设计把有错误信封当作有足够的错误标识，缺少在首次重试前就能供所有出口使用的余额事实。",
+  "affected_population": [
+    "使用对话、单次文本任务、媒体生成和素材上传的创作者"
+  ],
+  "scope_paths": [
+    "electron/shared/vendorFailure.ts",
+    "electron/ai/modelCallFetch.ts",
+    "electron/ai/runtimeVendorError.ts",
+    "electron/agentLane/laneModelProvider.mts",
+    "electron/agentLane/laneProviderGuard.mts",
+    "electron/vendor/vendorHttp.ts",
+    "electron/assets/localAssetFile.ts",
+    "electron/shared/generationFailureWire.ts",
+    "electron/shared/generationFailureDetect.ts"
+  ],
+  "entry_points": [
+    "Agent 及单次调用的 HTTP 和 SSE 错误",
+    "媒体请求与上传失败",
+    "旧项目错误和面板文案"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "报文归类与是否重发由 Nomi 决定。按本仓锁定的 pi-ai 1.10.0 源码及本地回环请求计数核对两个重试入口，见同名方向检查。",
+  "invariants": [
+    "方案 B 由 BALANCE_IDENTIFIERS 和 HTTP 402 识别协议层余额拒绝。剥离提示词回显后，原话只认明确的余额或积分耗尽、付款或计费拒绝，以及归一化前的完整标识 insufficient_quota。",
+    "单凭 quota 或配额原话（含账户配额）不判欠费。无其他证据时，503 保留可重试的 server，429 保留可重试的 quota，已存 503 保留服务商原话。",
+    "付费走查只把上游的余额或限流拒绝判为未验证。提示词回显不作余额证据，流内错误按整帧的事件名和数据识别。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/shared/vendorFailure.ts",
+    "tests": [
+      "electron/vendor/vendorFailureCorpus.test.ts",
+      "electron/agentLane/fcAgentScenarios.test.ts",
+      "electron/agentLane/laneModelCall.test.ts",
+      "tests/agent-runtime/lane-resilience.test.mts",
+      "electron/assets/localAssetFile.retry.test.ts",
+      "src/workbench/generationCanvas/runner/classifyGenerationError.test.ts"
+    ]
+  },
+  "doors": [
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneModelProvider.mts",
+      "symbol": "modelCallFailure"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneProviderGuard.mts",
+      "symbol": "detectBalance"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneProviderGuard.mts",
+      "symbol": "normalizeProviderErrorText"
+    },
+    {
+      "kind": "write",
+      "path": "electron/ai/modelCallFetch.ts",
+      "symbol": "extractSseErrorPayload"
+    },
+    {
+      "kind": "write",
+      "path": "electron/ai/runtimeVendorError.ts",
+      "symbol": "categorizeVendorFailure"
+    },
+    {
+      "kind": "write",
+      "path": "electron/assets/localAssetFile.ts",
+      "symbol": "categorizeVendorFailure"
+    },
+    {
+      "kind": "write",
+      "path": "electron/providerAdapter/compiler.ts",
+      "symbol": "modelCallFailure"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/generationFailureDetect.ts",
+      "symbol": "detectBalance"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/generationFailureWire.ts",
+      "symbol": "categorizeVendorFailure"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/vendorFailure.ts",
+      "symbol": "detectBalance"
+    },
+    {
+      "kind": "write",
+      "path": "electron/textTaskRunner.ts",
+      "symbol": "modelCallFailure"
+    },
+    {
+      "kind": "write",
+      "path": "electron/vendor/vendorHttp.ts",
+      "symbol": "categorizeVendorFailure"
+    }
+  ],
+  "door_reduction": {
+    "before": 10,
+    "after": 12,
+    "why_not": "模型、媒体、上传、旧载荷分别解析不同输入，编译器与文本任务各自接收失败，Agent 负责把类别交给 pi，生成侧保留老项目纯文本读取。它们共用一份余额证据规则。新增的两处调用分别让无诊断的 Agent 错误和结构化类别表复用原来只给生成侧的检测器。"
+  },
+  "generality_proof": "只读取错误原话及协议字段，明确耗尽优先于通用服务故障。无论 HTTP 失败、流内错误还是业务错误，重试与中英文案共用 balance 类别。",
+  "shared_boundaries": [
+    {
+      "path": "electron/shared/vendorFailure.ts",
+      "symbol": "categorizeVendorFailure",
+      "responsibility": "统一协议标识、状态和余额原话的优先级与重试结论。"
+    },
+    {
+      "path": "electron/ai/modelCallFetch.ts",
+      "symbol": "extractSseErrorPayload",
+      "responsibility": "模型调用和付费走查共用 SSE 错误帧解析，保留 event: error 指定的顶层错误载荷。"
+    },
+    {
+      "path": "electron/ai/runtimeVendorError.ts",
+      "symbol": "modelCallFailure",
+      "responsibility": "由最后一次传输事实还原 HTTP 和流内错误。"
+    },
+    {
+      "path": "electron/agentLane/laneModelProvider.mts",
+      "symbol": "createNomiProvider",
+      "responsibility": "把相同结论交给 pi 的请求重试和 Agent 重试。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/agentLane/laneModelProvider.mts",
+      "entry_point": "createNomiProvider",
+      "disposition": "enforced",
+      "evidence": "lane-resilience 数实际重发与重试事件，fcAgentScenarios 核对中英原因。"
+    },
+    {
+      "path": "electron/vendor/vendorHttp.ts",
+      "entry_point": "requestVendor",
+      "disposition": "enforced",
+      "evidence": "vendorFailureCorpus 覆盖纯文本和嵌套消息。"
+    },
+    {
+      "path": "electron/assets/localAssetFile.ts",
+      "entry_point": "postWithUploadRetry",
+      "disposition": "enforced",
+      "evidence": "localAssetFile.retry 核对嵌套错误只上传一次。"
+    },
+    {
+      "path": "tests/ux/_paidNetwork.mjs",
+      "entry_point": "classifyAllowedVendorResponse",
+      "disposition": "enforced",
+      "evidence": "_paidRun 核对 HTTP 403 和业务码 1620 中的提示词回显保留原拒绝类别，同一顶层 code/message 只在错误事件中按余额或限流归类。"
+    }
+  ],
+  "recurrence_of": "2026-11-28-fc-agent-stream-errors",
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "任何网关都可能用通用 5xx 或 200 流包装具体业务拒绝，同一输入在各入口稳定复现。",
+    "same_class_scan": [
+      "door-map 扫描 categorizeVendorFailure、modelCallFailure、normalizeProviderErrorText、detectBalance。",
+      "跟踪 modelCallFetch 的 sseErrorBody、laneHostDrive 的 isRetryableAssistantError 和 pi 的 retryProviderRequest。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/shared/vendorFailure.ts",
+    "invariant": "明确的余额拒绝只发一次，面板与画布显示对应语言的余额原因。含糊的配额描述不改变重试决定。",
+    "failure_mode": "明确余额失败在 pi 决定重发之前终止，并经既有诊断载荷显示。普通服务器故障仍交原重试预算。",
+    "exception_policy": "none",
+    "strategy": "删去看门狗和生成侧各自的余额词表及按模型、时间窗口猜测配额含义的分支。请求、Agent、上传和生成侧共用 detectBalance。",
+    "artifacts": [
+      "electron/shared/vendorFailure.ts",
+      "electron/ai/modelCallFetch.ts",
+      "electron/ai/runtimeVendorError.ts",
+      "electron/agentLane/laneModelProvider.mts",
+      "electron/agentLane/laneProviderGuard.mts",
+      "electron/vendor/vendorHttp.ts",
+      "electron/assets/localAssetFile.ts",
+      "electron/shared/generationFailureWire.ts",
+      "electron/shared/generationFailureDetect.ts"
+    ]
+  },
+  "regression_tests": [
+    "tests/ux/_paidRun.test.mjs",
+    "electron/vendor/vendorFailureCorpus.test.ts",
+    "electron/agentLane/fcAgentScenarios.test.ts",
+    "electron/agentLane/laneModelCall.test.ts",
+    "tests/agent-runtime/lane-resilience.test.mts",
+    "electron/assets/localAssetFile.retry.test.ts",
+    "src/workbench/generationCanvas/runner/classifyGenerationError.test.ts"
+  ],
+  "class_regression_tests": [
+    "tests/ux/_paidRun.test.mjs",
+    "electron/vendor/vendorFailureCorpus.test.ts",
+    "electron/agentLane/fcAgentScenarios.test.ts",
+    "electron/agentLane/laneModelCall.test.ts",
+    "tests/agent-runtime/lane-resilience.test.mts",
+    "electron/assets/localAssetFile.retry.test.ts",
+    "src/workbench/generationCanvas/runner/classifyGenerationError.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/agentLane/laneProviderGuard.mts",
+      "electron/shared/generationFailureDetect.ts"
+    ],
+    "rationale": "移除独立余额文本规则。旧项目无结构错误复用同一条识别规则。"
+  },
+  "dependency_lifecycle": {
+    "decision": "retain-with-exit",
+    "current": "@earendil-works/pi-ai 1.10.0",
+    "target": "原生支持按响应体和结构化错误统一判定的 pi-ai 版本",
+    "rationale": "现有 onResponse 与终止消息标记可同时覆盖两层。升级本身无法定义中英文业务语义。",
+    "exit_criteria": [
+      "pi 原生钩子支持请求与回合重试共用类别后，在 laneModelProvider 移除适配，保持回环请求数及文案测试全绿。"
+    ]
+  },
+  "migration": "无落盘结构变化。旧消息继续按原有载荷及原话读取。",
+  "residual_risks": [
+    "未访问真实付费服务。没有具体耗尽证据的未知报文仍按已有状态和协议标识处理。"
+  ]
+}

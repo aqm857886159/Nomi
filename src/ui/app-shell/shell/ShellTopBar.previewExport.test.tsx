@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 ;(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true
 import { enTimelinePreview, zhTimelinePreview } from '../../../i18n/locales/timelinePreview'
-import { createDefaultTimeline } from '../../../workbench/timeline/timelineMath'
+import { createDefaultTimeline } from '../../../workbench/timeline/kernel/timelineSavedForm'
 import type { TimelineState } from '../../../workbench/timeline/timelineTypes'
 import {
   PREVIEW_EXPORT_IDLE,
@@ -178,7 +178,7 @@ describe('top-bar MP4 export availability, resolution display, and in-place canc
     let settleCancelFromMain!: () => void
     exportTimelineToMp4Mock.mockImplementation((options: {
       signal?: AbortSignal
-      onProgress?: (p: { status: 'preparing' | 'recording' | 'converting' | 'done'; ratio: number }) => void
+      onProgress?: (p: { status: 'preparing' | 'converting' | 'done'; ratio: number }) => void
     }) => {
       exportRun += 1
       if (exportRun === 1) {
@@ -211,7 +211,6 @@ describe('top-bar MP4 export availability, resolution display, and in-place canc
           <>
             <ShellTopBar workspaceMode="preview" />
             <TimelinePreview
-              activeClips={[]}
               aspectRatio="16:9"
               fps={30}
               playheadFrame={0}

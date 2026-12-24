@@ -13,7 +13,8 @@
   "scale": "时间轴 24 个视频片段（项目里 96 节点）",
   "metrics": [
     "frameGapP95",
-    "longTasks"
+    "longTasks",
+    "scriptMs"
   ],
   "budget": 33,
   "group": "⑩ 时间轴拖动",

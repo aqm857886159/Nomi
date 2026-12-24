@@ -17,6 +17,7 @@ export async function openSample(sample: Sample) {
       suspend: async ({ surfaceInstanceId }) => ({
         suspension: { version: 1, surfaceInstanceId, portRevision: 1, suspensionId: 'demo', nonce: 'demo' },
       }),
+      readProjectForOpening: async () => ({ record: null }),
       commitCanvasRead: async ({ suspension }) => ({
         binding: { ...suspension, binding, bindingId: 'demo', origin: location.origin,
           webContentsId: 1, processId: 1, frameRoutingId: 1 },

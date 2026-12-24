@@ -1,13 +1,35 @@
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { test } from 'node:test'
-import { URL } from 'node:url'
+import { fileURLToPath, URL } from 'node:url'
+import { build } from 'vite'
+import { DEMO_ASSET_FILES, DEMO_ASSET_KIND } from '../../electron/shared/onboardingDemoAssets.ts'
 import { createTour } from './tour.ts'
 import { require as tsxRequire } from 'tsx/cjs/api'
 import { assertBrowserChunk, forbiddenModule } from './bundlePolicy.ts'
 
 const { canMount, connectControls, isolateFrame } = tsxRequire('./boundary.ts', import.meta.url)
 const source = name => readFileSync(new URL(name, import.meta.url), 'utf8')
+
+test('the browser bundle embeds all three onboarding shots without desktop or network access', async () => {
+  const { output } = await build({
+    configFile: false, logLevel: 'silent',
+    build: {
+      write: false, assetsInlineLimit: 0,
+      rollupOptions: {
+        input: fileURLToPath(new URL('./media.ts', import.meta.url)),
+        preserveEntrySignatures: 'strict',
+        external: ['../lib/removeBackground'], // The encoder also imports an unrelated worker.
+      },
+    },
+  })
+  const code = output.filter(item => item.type === 'chunk').map(item => item.code).join('\n')
+  for (const id of ['shot-1', 'shot-2', 'shot-3']) {
+    const file = new URL(`../../resources/${DEMO_ASSET_KIND}/${DEMO_ASSET_FILES[id]}`, import.meta.url)
+    const bytes = readFileSync(file)
+    assert.ok(bytes.length && code.includes('data:image/jpeg;base64,' + bytes.toString('base64')), id)
+  }
+})
 
 function frame() {
   const calls = []

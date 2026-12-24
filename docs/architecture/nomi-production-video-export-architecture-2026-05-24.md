@@ -54,7 +54,6 @@ NomiRenderManifest v1
 electron/export
   exportJobManager.ts       job 状态、队列、取消、日志、清理
   exportManifest.ts         manifest schema / validation / snapshot io
-  exportPlanner.ts          选择 direct-ffmpeg / frame-render / hybrid
   ffmpegCommandBuilder.ts   FFmpeg concat/filtergraph/encode args
   ffmpegRunner.ts           spawn、progress、kill、atomic output
   frameRenderer.ts          headless/offscreen canvas frame production
@@ -217,7 +216,7 @@ nomi:exports:show-in-folder({ projectId, relativePath }) -> { ok }
 
 - [ ] FFmpeg command builder 支持 true aspect ratio、CRF/preset、faststart、AAC 音频预留。
 - [ ] progress 使用 `-progress pipe:2` 或 stderr time/frame 解析。
-- [ ] 输出先写 `.partial.mp4`，成功后 rename 到 `exports/*.mp4`。
+- [ ] 输出先写在这次任务自己的目录里，成功后 rename 到 `exports/*.mp4`。
 - [ ] 错误分类：缺编码器、素材丢失、磁盘不足、权限失败、取消、FFmpeg crash。
 
 ### Milestone D：音频与多轨

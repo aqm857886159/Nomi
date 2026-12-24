@@ -10,8 +10,7 @@ const mocks = vi.hoisted(() => {
     send: vi.fn(),
     subscribe: vi.fn(),
     startExportJob: vi.fn(),
-    writeExportTempInput: vi.fn(),
-    finishExportTempInput: vi.fn(),
+    waitForExportJob: vi.fn(),
     listExportJobs: vi.fn(),
     getExportJobStatus: vi.fn(),
     cancelExportJob: vi.fn(),
@@ -29,8 +28,7 @@ vi.mock("../ipcSenderGuard", () => ({ assertTrustedSender: vi.fn() }));
 
 vi.mock("./exportJobs", () => ({
   startExportJob: mocks.startExportJob,
-  writeExportTempInput: mocks.writeExportTempInput,
-  finishExportTempInput: mocks.finishExportTempInput,
+  waitForExportJob: mocks.waitForExportJob,
   listExportJobs: mocks.listExportJobs,
   getExportJobStatus: mocks.getExportJobStatus,
   cancelExportJob: mocks.cancelExportJob,
@@ -71,22 +69,19 @@ describe("export job IPC project authority", () => {
     const ipcEvent = event(8);
     await mocks.handlers.get("nomi:exports:start-job")!(ipcEvent, { projectId: "renderer-claim" });
     await mocks.handlers.get("nomi:exports:list")!(ipcEvent);
-    await mocks.handlers.get("nomi:exports:write-temp-input")!(ipcEvent, { jobId: "job-a", chunk: [1] });
-    await mocks.handlers.get("nomi:exports:finish-temp-input")!(ipcEvent, { jobId: "job-a" });
+    await mocks.handlers.get("nomi:exports:wait")!(ipcEvent, "job-a");
     await mocks.handlers.get("nomi:exports:status")!(ipcEvent, "job-a");
     await mocks.handlers.get("nomi:exports:cancel")!(ipcEvent, "job-a");
 
     expect(mocks.startExportJob).toHaveBeenCalledWith({ projectId: "renderer-claim" }, PROJECT_A);
     expect(mocks.listExportJobs).toHaveBeenCalledWith(PROJECT_A);
-    expect(mocks.writeExportTempInput).toHaveBeenCalledWith(PROJECT_A, { jobId: "job-a", chunk: [1] });
-    expect(mocks.finishExportTempInput).toHaveBeenCalledWith(PROJECT_A, { jobId: "job-a" });
+    expect(mocks.waitForExportJob).toHaveBeenCalledWith(PROJECT_A, "job-a");
     expect(mocks.getExportJobStatus).toHaveBeenCalledWith(PROJECT_A, "job-a");
     expect(mocks.cancelExportJob).toHaveBeenCalledWith(PROJECT_A, "job-a");
 
     current = null;
     await expect(mocks.handlers.get("nomi:exports:list")!(ipcEvent)).rejects.toThrow(/active project/i);
-    await expect(mocks.handlers.get("nomi:exports:write-temp-input")!(ipcEvent, { jobId: "job-a", chunk: [1] })).rejects.toThrow(/active project/i);
-    await expect(mocks.handlers.get("nomi:exports:finish-temp-input")!(ipcEvent, { jobId: "job-a" })).rejects.toThrow(/active project/i);
+    await expect(mocks.handlers.get("nomi:exports:wait")!(ipcEvent, "job-a")).rejects.toThrow(/active project/i);
     await expect(mocks.handlers.get("nomi:exports:status")!(ipcEvent, "job-a")).rejects.toThrow(/active project/i);
     await expect(mocks.handlers.get("nomi:exports:cancel")!(ipcEvent, "job-a")).rejects.toThrow(/active project/i);
   });

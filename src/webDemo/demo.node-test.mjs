@@ -1,14 +1,16 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { test } from 'node:test'
+import { require as tsxRequire } from 'tsx/cjs/api'
 import { CALCULATOR_CATALOG, PRICE_CHECKED } from '../../scripts/marketing/prices.mjs'
+import { TIMELINE_TRACK_DEFINITIONS, trackForClipType } from '../workbench/timeline/timelineTypes.ts'
 import { createDemoBridge } from './bridge.ts'
 import { demoFeatures } from './features.mjs'
 import { estimate } from './pricing.ts'
 import { createReplay } from './replay.ts'
-import { createSample, quoteNodeId } from './sample.ts'
 import { createTour, tour } from './tour.ts'
 
+const { createSample, quoteNodeId } = tsxRequire('./sample.ts', import.meta.url)
 const prices = { ...CALCULATOR_CATALOG, checked: PRICE_CHECKED }
 const media = {
   stills: ['first.webp', 'second.webp', 'third.webp'],
@@ -90,7 +92,9 @@ for (const locale of ['zh-CN', 'en']) {
     assert.equal(new Set(versions.map(image => image.url)).size, 3)
     assert.ok(nodes.find(node => node.kind === 'text').contentJson.content[0].content[0].text.length)
     for (const kind of ['clip', 'audio']) assert.ok(nodes.some(node => node.kind === kind))
-    const clips = timeline.tracks[0].clips
+    assert.deepEqual(timeline.tracks.map(({ id, type }) => ({ id, type })),
+      TIMELINE_TRACK_DEFINITIONS.map(({ id, type }) => ({ id, type })))
+    const clips = trackForClipType(timeline, 'image').clips
     assert.deepEqual(clips.map(clip => clip.url), media.stills)
     assert.equal(clips.at(-1).endFrame / timeline.fps, 9)
     assert.equal(timeline.transitions[0].durationFrames, 12)

@@ -1,5 +1,7 @@
 // Pure so that the renderer, main process and R2 Worker apply the same rules.
 // No size limit here. Each destination owns its framing and truncates *after* redaction.
+import { mapNomiErrorText } from '../nomiErrorCodes';
+
 export const REDACTED = '<redacted>';
 
 type Options = {
@@ -80,15 +82,18 @@ function stripUrlCredentials(value: string): string {
 }
 
 export function redactKernel(input: string, options: Options = {}): string {
+  const text = options.secrets?.length
+    ? replaceKnownSecrets(input, knownSecretVariants(options.secrets), options.mask ?? REDACTED, true) : input;
+  return mapNomiErrorText(text, (part) => redactText(part, options), options.mask ?? REDACTED);
+}
+
+function redactText(text: string, options: Options): string {
   const mask = options.mask ?? REDACTED;
   const home = options.pathMask ?? '~';
   const path = options.pathMask ?? '<path>';
-  let text = options.secrets?.length
-    ? replaceKnownSecrets(input, knownSecretVariants(options.secrets), mask, true) : input;
-
   text = text.replace(/\b(?:data|blob):[^\s"'<>]+/gi, '<blob>');
   const urls = options.urls;
-  text = text.replace(/\b(?:https?|socks[45]h?):\/\/[^\s<>"']+/gi, (url) => {
+  text = text.replace(/\b(?:https?|socks[45]h?):\/\/[^\s<>"'，。；、！？（「『【）」』】]+/gi, (url) => {
     if (typeof urls === 'function') return urls(url);
     if (urls === 'local') return stripUrlCredentials(url);
     if (urls === 'origin') {
@@ -111,11 +116,11 @@ export function redactKernel(input: string, options: Options = {}): string {
   text = text.replace(/(^|[\s"'(=[])(\/[^\s"'):\]]*\/[^\s"'):\]]*)/g, (_, lead: string) => lead + path);
 
   text = text.replace(/(?<![A-Z0-9.!#$%&'*+/=?^_`{|}~-])[A-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Z0-9-]+(?:\.[A-Z0-9-]+)+/gi, mask);
-  text = text.replace(/([?&](?:api[-_]?key|access[-_]?token|token|secret|password|sig|signature|key)=)[^&\s"'<>]*/gi, (_, prefix: string) => prefix + mask);
+  text = text.replace(/([?&](?:api[-_]?key|access[-_]?token|token|secret|password|sig|signature|key)=)[^&\s"'<>，。；、！？（「『【）」』】]*/gi, (_, prefix: string) => prefix + mask);
   text = text.replace(/\b(?:Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+/gi, mask);
   // Keep serialized JSON valid. A JSON string containing JSON has escaped delimiters,
   // and internal escaped quotes have more backslashes than the delimiter.
-  text = text.replace(/(["']?(?<![a-z0-9])(?:api[_ -]?(?:key|secret)|client[_ -]?secret|private[_ -]?key|access[_ -]?token|refresh[_ -]?token|token|secret|password|passwd|passphrase|pwd|authorization|lease(?:handle)?|credentials?)(?:\\*["'])?\s*[:=]\s*)(?:(\\+["'])[\s\S]*?(?<!\\)\2|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^\s"'&,;}]+)/gi,
+  text = text.replace(/(["']?(?<![a-z0-9])(?:api[_ -]?(?:key|secret)|client[_ -]?secret|private[_ -]?key|access[_ -]?token|refresh[_ -]?token|token|secret|password|passwd|passphrase|pwd|authorization|lease(?:handle)?|credentials?)(?:\\*["'])?\s*[:=]\s*)(?:(\\+["'])[\s\S]*?(?<!\\)\2|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^\s"'&,;}，。；、！？（「『【）」』】]+)/gi,
     (match: string, prefix: string, escaped: string | undefined) => {
       const quote = escaped ?? (/^["']/.exec(match.slice(prefix.length))?.[0] ?? '');
       return prefix + quote + mask + quote;

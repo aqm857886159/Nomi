@@ -24,7 +24,7 @@ import crypto from "node:crypto";
 import { resolveFfmpegPath } from "../export/ffmpegRunner";
 import { ensureExecutable } from "../export/ensureExecutable";
 import { probeMediaMetadata } from "../export/mediaProbe";
-import { writeProjectCacheFile } from "../assets/projectCacheFile";
+import { projectCacheFile } from "../assets/projectCacheFile";
 import { resolveVideoLocalPath } from "./extractVideoFrame";
 import { logInfo } from "../logging/logger";
 // 「给全了没有」这份状态的 owner 在 shared（三个跨进程读侧共用同一份类型与 schema）。
@@ -271,27 +271,35 @@ export async function detectShotCuts(
 
     // ② 联系表：按**这份清单的 pts** 点名选帧，故第 i 格恒是 cuts[i]——由构造保证，不靠两边算得一样。
     signal?.throwIfAborted();
-    const outPath = path.join(os.tmpdir(), `nomi-shotsheet-${crypto.randomUUID()}.jpg`);
-    try {
-      const sheet = await runFfmpegCapture(ffmpegPath, [
-        "-y", "-hide_banner", "-nostats",
-        "-i", filePath,
-        "-vf", buildSheetFilter(kept.map((cut) => cut.pts), SHOT_SHEET_COLUMNS, sheetRows, SHOT_SHEET_TILE_HEIGHT),
-        "-frames:v", "1", "-q:v", "4", "-an",
-        outPath,
-      ], signal);
-      if (sheet.code !== 0 || !fs.existsSync(outPath) || fs.statSync(outPath).size === 0) {
-        // 缩略图挂了不该拖垮整件事：切点数据仍然有用（用户照样能按时间点选）。
-        return { ...base, sheetUrl: null };
-      }
-      // 落项目缓存区而非素材库：这是可再生的中间产物，写进素材库会把用户的库刷屏（见 filmstrip 的同款教训）。
-      // 子进程恰好写完、信号才到：不写缓存、不交出去。
-      signal?.throwIfAborted();
-      const written = writeProjectCacheFile(projectId, fs.readFileSync(outPath), "shot-cuts", ".jpg");
-      return { ...base, sheetUrl: written.url };
-    } finally {
-      try { fs.unlinkSync(outPath); } catch { /* non-fatal */ }
-    }
+    const sheetFilter = buildSheetFilter(kept.map((cut) => cut.pts), SHOT_SHEET_COLUMNS, sheetRows, SHOT_SHEET_TILE_HEIGHT);
+    const sheetArgs = (input: string, output: string) => [
+      "-y", "-hide_banner", "-nostats",
+      "-i", input,
+      "-vf", sheetFilter,
+      "-frames:v", "1", "-q:v", "4", "-an",
+      output,
+    ];
+    // 落项目缓存区而非素材库：这是可再生的中间产物，写进素材库会把用户的库刷屏（见 filmstrip 的同款教训）。
+    const sheet = await projectCacheFile({
+      projectId,
+      bucket: "shot-cuts",
+      sourceUrl: videoUrl,
+      recipe: sheetArgs("", ""),
+      produce: async () => {
+        const outPath = path.join(os.tmpdir(), `nomi-shotsheet-${crypto.randomUUID()}.jpg`);
+        try {
+          const run = await runFfmpegCapture(ffmpegPath, sheetArgs(filePath, outPath), signal);
+          // 缩略图挂了不该拖垮整件事：切点数据仍然有用（用户照样能按时间点选）。
+          if (run.code !== 0 || !fs.existsSync(outPath) || fs.statSync(outPath).size === 0) return null;
+          // 子进程恰好写完、信号才到：不写缓存、不交出去。
+          signal?.throwIfAborted();
+          return fs.readFileSync(outPath);
+        } finally {
+          try { fs.unlinkSync(outPath); } catch { /* non-fatal */ }
+        }
+      },
+    });
+    return { ...base, sheetUrl: sheet?.url ?? null };
   } finally {
     cleanup();
   }

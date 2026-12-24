@@ -7,7 +7,7 @@ import { cn } from '../../../utils/cn'
 import { nodePointerGroupVisible, nodePointerTitleTails, pointerHoverStack } from './nodePointerFace'
 import { useNodePointerStore } from './nodePointerStore'
 import { returnToChat } from './revealNodeFromChat'
-import { NodePointer, PointerFaceArt } from './NodePointer'
+import { NodePointer, PointerFaceArt, type NodePointerProps } from './NodePointer'
 import { nodePointerRowsVisible } from './nodePointerRows'
 import { frameTone, usePointerModel, type NodePointerDensity, type NodePointerSubject } from './nodePointerModel'
 
@@ -60,7 +60,7 @@ function NodePointerRows({
   subjects: readonly NodePointerSubject[]
   narrow: boolean
   rowAccessory?: ((subject: NodePointerSubject, index: number) => NodePointerRowAccessory | null) | undefined
-  rowDetail: 'summary' | 'status'
+  rowDetail: NonNullable<NodePointerProps['rowDetail']>
   suppressAwaitingConfirmation: boolean
 }): JSX.Element {
   const { t } = useTranslation()
@@ -123,8 +123,8 @@ export function NodePointerGroup({
   max?: number
   /** 只对 row：每一行行尾挂一个宿主给的小动作（见 NodePointerRowAccessory / PointerRow）。缺席或返回 null = 这一行不挂。 */
   rowAccessory?: (subject: NodePointerSubject, index: number) => NodePointerRowAccessory | null
-  /** 只对 row：第二行写摘要（默认），还是只写有话要说的（见 NodePointer 的 rowDetail）。 */
-  rowDetail?: 'summary' | 'status'
+  /** 只对 row：第二行按 NodePointer 的摘要、出价状态或交接后回执显示。 */
+  rowDetail?: NodePointerProps['rowDetail']
   /** 父级已经在问「要不要」（付费确认条）时，组里不重复显示「等你确认」。 */
   suppressAwaitingConfirmation?: boolean
 }): JSX.Element {

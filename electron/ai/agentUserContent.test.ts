@@ -4,7 +4,7 @@ import { applyBuiltinSeeds } from "../catalog/seedBuiltins";
 import type { CatalogState, Model } from "../catalog/types";
 import {
   buildAgentUserContent,
-  projectAgentPromptForSend,
+  projectAcceptedPrompt, projectAgentPromptForSend,
   modelImageInputSupport,
   type ImageInputSupport,
 } from "./agentUserContent";
@@ -18,13 +18,26 @@ const row = (vendorKey: string, modelKey: string, overrides: Partial<Model> = {}
 describe("modelImageInputSupport：能 / 不能 / 不知道，只认声明", () => {
   // 名字矩阵：旧正则会判「能」的、会判「不能」的、撞不上的新型号和自起名，判定一律与名字无关。
   const NAMES = [
-    "gpt-4o", "claude-3-5-sonnet", "gemini-2.0-flash", "llava-v1.6", "qwen2.5-vl", "grok-4-vision",
+    "gpt-4o", "claude-3-5-sonnet", "llava-v1.6", "qwen2.5-vl", "grok-4-vision",
     "my-gpt", "deepseek-chat", "gpt-5.5", "claude-opus-5", "glm-4.5v", "doubao-seed-1.6",
   ];
   it.each(NAMES)("自配行 %s：没声明 = 不知道；声明 true / false = 能 / 不能", (name) => {
     expect(modelImageInputSupport(row("my-relay", name))).toBe("unknown");
     expect(modelImageInputSupport(row("my-relay", name, { meta: { supportsImageInput: true } }))).toBe("supported");
     expect(modelImageInputSupport(row("my-relay", name, { meta: { supportsImageInput: false } }))).toBe("unsupported");
+  });
+
+  it("Gemini 非原生 google-generative-ai 协议一律不能读图；原生与非 Gemini 正例不受影响", () => {
+    expect(modelImageInputSupport(row("apimart", "gemini-4-neon", { meta: { textProtocol: "google-generative-ai", supportsImageInput: true } }))).toBe("supported");
+    expect(modelImageInputSupport(row("apimart", "gemini-4-hydrogen", { meta: { textProtocol: "google-generative-ai" } }))).toBe("unsupported");
+    expect(modelImageInputSupport(row("my-relay", "gemini-4-neon", { meta: { supportsImageInput: true } }), "openai-completions")).toBe("unsupported");
+    expect(modelImageInputSupport(row("my-relay", "gemini-4-neon", { meta: { textProtocol: "openai-compatible", supportsImageInput: true } }))).toBe("unsupported");
+    expect(modelImageInputSupport(row("my-relay", "my-alias", { modelAlias: "gemini-4-neon", meta: { textProtocol: "openai-compatible", supportsImageInput: true } }))).toBe("unsupported");
+    expect(modelImageInputSupport(row("my-relay", "google/gemini-4-neon", { meta: { supportsImageInput: true } }))).toBe("unsupported");
+    expect(modelImageInputSupport(row("my-relay", "google/gemini-4-neon", { meta: { textProtocol: "google-generative-ai", supportsImageInput: true } }))).toBe("supported");
+    expect(modelImageInputSupport(row("my-relay", "gemini-2.0-flash"))).toBe("unsupported");
+    expect(modelImageInputSupport(row("my-relay", "gemini-2.0-flash", { meta: { textProtocol: "google-generative-ai", supportsImageInput: true } }))).toBe("supported");
+    expect(modelImageInputSupport(row("my-relay", "gpt-4o", { meta: { supportsImageInput: true } }), "openai-completions")).toBe("supported");
   });
 
   it("别名不参与判定：自起名的行挂一个像能读图的别名，仍是不知道", () => {
@@ -230,6 +243,24 @@ describe('Agent inline reference projection', () => {
     expect(manifest[0]).toMatchObject({assetId:attachment.assetId,name:attachment.fileName,contentType:attachment.contentType})
     if (attachment.kind === 'image') expect(typeof content !== 'string' && content.some(part=>part.type==='image')).toBe(imageInput !== 'unsupported')
     if (attachment.contentType.startsWith('video/') || attachment.contentType.startsWith('audio/')) expect(text).toContain('have not been watched or listened to')
+  })
+  it('已经收下的消息：没了的 @ 写成文件名，还在的照样编号，内部地址不出门', () => {
+    const gone = 'nomi-local://asset/p/assets/upload/%E6%B5%B7%E8%BE%B9.png'
+    expect(projectAcceptedPrompt(`${encodeMention(gone)} 和 ${encodeMention(attachments[0].url)}`, attachments)).toMatch(/^「海边\.png」 和 @(image|video|audio)1$/)
+    expect(projectAcceptedPrompt(encodeMention('不是地址'), [])).toBe('「素材」')
+  })
+  it('没了、没读到、模型不支持，各说各的', async () => {
+    const noteOf = async (params: Partial<Parameters<typeof buildAgentUserContent>[0]>) => String(await buildAgentUserContent({
+      prompt: '看看', imageInput: 'supported', supportsPdfInput: false, resolveBytes: () => null, extractText: async () => null, ...params }))
+    const image = { url: 'u', contentType: 'image/png', fileName: 'a.png', kind: 'image' as const }
+    const [gone, unread, failed, unsupported] = [await noteOf({ missing: { gone: 2, unread: 0 } }), await noteOf({ missing: { gone: 0, unread: 1 } }),
+      await noteOf({ attachments: [image] }), await noteOf({ attachments: [image], imageInput: 'unsupported' })]
+    expect(gone).toContain('2 个附件已经不在项目里')
+    expect(unread).toContain('1 个附件这次没读到')
+    expect(failed).toContain('1 张图片未发送——读取失败')
+    expect(unsupported).toContain('1 张图片未发送——当前模型不支持图片输入')
+    for (const note of [gone, unread, failed]) expect(note).not.toContain('换一个支持图片的模型')
+    expect(await noteOf({})).toBe('看看')
   })
   it('refuses a pasted marker without a canonical attachment instead of silently dropping it', () => {
     expect(()=>projectAgentPromptForSend(encodeMention('nomi-local://p/missing.png'),attachments)).toThrow('project_agent_attachment_invalid')

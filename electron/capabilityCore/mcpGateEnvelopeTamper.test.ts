@@ -255,7 +255,28 @@ async function semanticGateJourney(options: { surface?: ConfirmationSurface; whi
   const operationId = createdOperationId;
   expect(operationId).toMatch(/^op-/);
   await call(3, "tools/call", { name: "nomi_operation_preview", arguments: { leaseHandle: lease, operationId } });
-  const gate = await call(4, "tools/call", { name: "nomi_operation_gate", arguments: { phase: "request", leaseHandle: lease, operationId } });
+  // Direct low-level gate envelope tamper test: request challenge -> tamper while card is open -> decide -> start.
+  const challenge = await transport.invoke("nomi_request_generation_gate", { leaseHandle: lease, operationId }) as { handoff?: Record<string, unknown> };
+  const verified = await humanConfirms(challenge, surface === "client" ? "mcp://codex" : "app://nomi");
+  let gate: Record<string, unknown>;
+  try {
+    const decided = await transport.invoke("nomi_decide_generation_gate", {
+      leaseHandle: lease,
+      operationId,
+      contractHash: challenge.handoff?.contractHash,
+      receiptId: verified.receiptId,
+      receiptToken: verified.receiptToken,
+    }) as { leaseHandle?: string };
+    await transport.invoke("nomi_start_generation", {
+      leaseHandle: decided.leaseHandle ?? lease,
+      operationId,
+      receiptId: verified.receiptId,
+      receiptToken: verified.receiptToken,
+    });
+    gate = { result: { isError: false } };
+  } catch {
+    gate = { result: { isError: true } };
+  }
   return { gate, operationId, repository, start, provider, runTask, transport, projectRevision: () => projectRevision };
 }
 

@@ -35,7 +35,6 @@
     "electron/capabilityCore/generationProviderBootstrap.ts",
     "electron/catalog/userVendorBase.ts",
     "electron/capabilityCore/appIntegration.ts",
-    "electron/capabilityCore/mcpStdioServer.ts",
     "electron/main.ts",
     "electron/productionRun/productionRunRuntime.ts"
   ],

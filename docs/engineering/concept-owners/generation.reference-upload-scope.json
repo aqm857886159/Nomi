@@ -28,7 +28,6 @@
   "allowed_consumers": [
     "electron/capabilityCore/appIntegration.ts",
     "electron/capabilityCore/appIntegrationCanvasShot.ts",
-    "electron/capabilityCore/mcpStdioServer.ts",
     "electron/productionRun/prepareProductionGenerationAuthorization.ts",
     "src/workbench/generationCanvas/runner/generationRunController.ts",
     "src/workbench/generationCanvas/runner/catalogTaskActions.ts"

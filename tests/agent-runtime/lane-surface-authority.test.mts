@@ -137,7 +137,7 @@ for (const mode of ['request', 'direct'] as const) {
       await lane.execute({ kind: 'prompt', text: 'Try the locked project operation.' });
       assert.equal(pendingSeen, false, 'Missing coding authority must not ask for approval');
       assert.match(JSON.stringify(fixture.http.requests[1]?.body), /Request coding before accessing project files/);
-      assert.ok(lane.projection().parts.some(part => part.kind === 'tool-result' && part.isError));
+      assert.ok(lane.projection().parts.some(part => part.kind === 'tool' && part.toolCall.status === 'failed'));
       assert.equal(await readFile(sentinel, 'utf8'), 'not executed');
     });
   }

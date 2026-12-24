@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
-import { spawnSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -670,6 +670,47 @@ describe('R16 同类产品登记表：先例按 Nomi 的定位选，不按好不
     const errors = checkBoardManifest({ board: 'Main', manifest, date: PEER_REGISTRY_REQUIRED_FROM, peerRegistry: registry })
     assert.ok(errors.some((line) => /用了 TypingMind/.test(line)))
   })
+  it('R16 分层放行正例：priorArt[1] mechanism 与 priorArt[2] interaction-ui 写清 whatNotCopied → 绿', () => {
+    const manifest = {
+      priorArt: [
+        { kind: 'same-surface', product: 'LibTV', absent: '查了公开更新日志' },
+        { url: 'https://github.com/CherryHQ/cherry-studio/blob/main/src/mcp.ts', takeaway: '本地 HTTP MCP 会话租约', decisionImpact: '确认了租约续期', layer: 'mechanism', whatNotCopied: '不搬它的中转站 Key 表单，只借本地 HTTP MCP 会话租约' },
+        { url: 'https://code.visualstudio.com/docs', takeaway: '折叠工具行交互', decisionImpact: '改了工具调用折叠样式', layer: 'interaction-ui', whatNotCopied: '不搬 JSON 设置，只借折叠工具行交互' },
+      ],
+    }
+    assert.deepEqual(peerCheck(manifest), [])
+  })
+  it('R16 分层放行反例：priorArt[1] mechanism 缺 whatNotCopied → 红', () => {
+    const manifest = {
+      priorArt: [
+        { kind: 'same-surface', product: 'LibTV', absent: '查了公开更新日志' },
+        { url: 'https://github.com/CherryHQ/cherry-studio/blob/main/src/mcp.ts', takeaway: '本地 HTTP MCP 会话租约', decisionImpact: '确认了租约续期', layer: 'mechanism' },
+      ],
+    }
+    assert.match(peerCheck(manifest).join('\n'), /缺 whatNotCopied/)
+  })
+  it('R16 分层放行反例：priorArt[0]（same-surface）标 layer 也不能绕过 peers → 红', () => {
+    const manifest = {
+      priorArt: [
+        { kind: 'same-surface', product: 'Chatbox', screenshotSha256: 'a'.repeat(64), seenOn: '2026-12-24', differences: [{ what: '布局', why: '简化' }], layer: 'interaction-ui', whatNotCopied: '不搬 Key 表单' },
+      ],
+    }
+    const errors = peerCheck(manifest).join('\n')
+    assert.match(errors, /不在同类产品登记表/)
+    assert.match(errors, /不能标 layer/)
+  })
+  it('R16 分层放行反例：非法 layer 字符串 → 红；layer=domain 命中 notPeers 即使带 whatNotCopied → 红', () => {
+    const manifest = {
+      priorArt: [
+        { kind: 'same-surface', product: 'LibTV', absent: '查了公开更新日志' },
+        { url: 'https://example.com/1', takeaway: '测试', decisionImpact: '确认了', layer: 'invalid-layer' },
+        { url: 'https://github.com/CherryHQ/cherry-studio/blob/main/src/app.ts', takeaway: '同类对比', decisionImpact: '参考', layer: 'domain', whatNotCopied: '不搬 Key 表单' },
+      ],
+    }
+    const errors = peerCheck(manifest).join('\n')
+    assert.match(errors, /priorArt\[1\]\.layer 非法/)
+    assert.match(errors, /priorArt\[2\] 用了 Cherry Studio/)
+  })
 })
 
 describe('R17 元素 component 必填（非 dropped 且非 change=remove 必须写 component）', () => {
@@ -839,5 +880,42 @@ describe('拍板图欠账汇总与标红（summarizeBoardDebt / formatBoardDebtR
     const records = listBoardManifests()
     assert.ok(records.length >= BOARD_NAMES.length)
     assert.ok(records.some((r) => r.board === 'Onboarding' && r.approvedOn === '2026-11-07'))
+  })
+})
+
+describe('用户拍板来源只查相对共同祖先新增或修改的板', () => {
+  it('拦住两张把派工当拍板的板，放行未动旧板、协调拍板和可追溯来源', async () => {
+    const sandbox = makeTempDir('bp-approval-')
+    const dir = path.join(sandbox, 'docs/design/boards/2026-10-08')
+    fs.mkdirSync(dir, { recursive: true })
+    const git = (...args) => execFileSync('git', ['-c', 'user.name=test', '-c', 'user.email=test@example.org', ...args], { cwd: sandbox })
+    const write = (board, approval) => fs.writeFileSync(path.join(dir, board + '.board.json'), JSON.stringify({ ...base(), board, approval }))
+    git('init', '-q')
+    for (const board of BOARD_NAMES) write(board, { approver: '用户' })
+    write('PromptAssistInline', { approver: '用户' })
+    git('add', '.')
+    git('commit', '-qm', 'legacy')
+    git('tag', 'baseline')
+    const dispatch = { approver: '用户（#2108 实现指令）', quote: 'CONFIRMED — Proceed end-to-end immediately...' }
+    write('PromptAssistInline', dispatch)
+    write('PromptSlashMenu', dispatch)
+    write('Chrome', { approver: 'Mac 协调' })
+    git('add', '.')
+    git('commit', '-qm', 'dispatch')
+    const check = () => runBoardParity({ dir, repoRoot: sandbox, baseRef: 'baseline' })
+    const errors = await check()
+    assert.equal(errors.length, 2, errors.join('\n'))
+    for (const board of ['PromptSlashMenu', 'PromptAssistInline']) {
+      assert.ok(errors.some(error => error.includes(board + '.board.json') && error.includes('approval.source')))
+    }
+    write('PromptAssistInline', { approver: '用户', source: '#2108' })
+    for (const source of [' ', 2108, '实现指令', 'https://github.com/org/repo']) {
+      write('PromptSlashMenu', { approver: ' 用户 ', source })
+      assert.match((await check()).join('\n'), /PromptSlashMenu\.board\.json.*approval\.source/)
+    }
+    for (const source of ['https://github.com/aqm857886159/Nomi/issues/2108#issuecomment-7963225323', '见 D-1127-new-card-default']) {
+      write('PromptSlashMenu', { approver: '用户', source })
+      assert.deepEqual(await check(), [])
+    }
   })
 })

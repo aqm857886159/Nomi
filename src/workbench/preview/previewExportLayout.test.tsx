@@ -1,0 +1,65 @@
+// @vitest-environment jsdom
+import { act } from 'react'
+import { expect, it, vi } from 'vitest'
+import i18n from '../../i18n'
+import { describeMissingMedia, resetRemoteMediaSavesForTests } from '../generationCanvas/runner/resultAssetLocalization'
+import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
+import { createProjectSessionTestHarness } from '../project/projectSessionTestHarness'
+import type { TimelineClip } from '../timeline/timelineTypes'
+import { useWorkbenchStore } from '../workbenchStore'
+import { PreviewStagePlayer } from './PreviewWorkspace'
+import { requestPreviewExport } from './previewExportRequest'
+import { host, makeAudioClip, makeTimeline, makeVideoClip, mountStage, unmountStage } from './testSupport/previewPlayback.test.utils'
+
+it.each(['en', 'zh-CN'])('lets the full %s export failure list wrap to the available player height', async (locale) => {
+  const project = createProjectSessionTestHarness()
+  const startJob = vi.fn()
+  const importRemoteUrl = async () => ({ ok: false, failure: { code: 'capability_execution_failed', reason: 'link-expired' } })
+  vi.stubGlobal('nomiDesktop', { assets: { importRemoteUrl }, exports: { startJob, waitForResult: vi.fn() } })
+  vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false })))
+  const language = i18n.language
+  const { nodes } = useGenerationCanvasStore.getState()
+  const { workspaceMode } = useWorkbenchStore.getState()
+  try {
+    await project.open('preview-export')
+    await i18n.changeLanguage(locale)
+    const video = Array.from({ length: 6 }, (_, index) => makeVideoClip({
+      id: `v${index}`, sourceNodeId: `n${index}`, label: `雨夜书店门口她回头看…门走进去 ${index + 1}`, url: `https://cdn.test/${index}.mp4`,
+      startFrame: index * 30, endFrame: (index + 1) * 30,
+    }))
+    const orphan = makeVideoClip({ id: 'orphan', sourceNodeId: 'deleted', label: '来源已删的那段', url: 'https://cdn.test/orphan.mp4', startFrame: 180, endFrame: 210 })
+    const missing = makeVideoClip({ label: '车站', startFrame: 210, endFrame: 240 })
+    const audio = makeAudioClip({ label: '配乐', url: 'https://cdn.test/music.m4a' })
+    useGenerationCanvasStore.setState({ nodes: [...video, missing, audio].map(clip => ({
+      id: clip.sourceNodeId, kind: clip.type, title: clip.label, position: { x: 0, y: 0 },
+    })) })
+    const timeline = makeTimeline({ video: [...video, orphan, missing], audio: [audio] })
+    useWorkbenchStore.setState({ workspaceMode: 'preview', timeline })
+    mountStage(<PreviewStagePlayer timeline={timeline} aspectRatio="16:9" />)
+    await act(async () => requestPreviewExport())
+
+    const name = (clip: TimelineClip) => i18n.t('runtime.export.media.name', { name: clip.label })
+    const banner = host.querySelector<HTMLElement>('[data-preview-export-error]')!
+    expect(banner).not.toBeNull()
+    const text = banner.firstElementChild!
+    expect(text.textContent).toBe([
+      describeMissingMedia('link-expired', 'video', { names: video.map(name).join(i18n.t('runtime.export.media.separator')), onCanvas: true }),
+      describeMissingMedia('link-expired', 'video', { names: name(orphan), onCanvas: false }),
+      describeMissingMedia('file-missing', 'video', { names: name(missing), onCanvas: true }),
+      describeMissingMedia('link-expired', 'audio', { names: name(audio), onCanvas: true }),
+    ].join('\n'))
+    expect(startJob).not.toHaveBeenCalled()
+    // jsdom 没有排版。这里守住高度交给播放器分配，实际行高由 export-web-media.walk.mjs 量。
+    expect(`${banner.className} ${text.className}`).not.toMatch(/(?:^|\s)(?:max-h-|h-|line-clamp-|truncate|overflow-(?:y-)?hidden)/)
+    expect([...banner.classList]).toEqual(expect.arrayContaining(['flex', 'flex-col', 'min-h-0']))
+    expect([...text.classList]).toEqual(expect.arrayContaining(['overflow-y-auto', 'whitespace-pre-line', '[overflow-wrap:anywhere]']))
+  } finally {
+    unmountStage()
+    useGenerationCanvasStore.setState({ nodes })
+    useWorkbenchStore.setState({ workspaceMode })
+    project.dispose()
+    resetRemoteMediaSavesForTests()
+    vi.unstubAllGlobals()
+    await i18n.changeLanguage(language)
+  }
+})

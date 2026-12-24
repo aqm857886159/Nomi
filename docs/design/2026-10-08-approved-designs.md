@@ -69,7 +69,7 @@
 
 用户 10-10 反馈：图片节点的 logo 和引导随宽高比排版变形。三个方案样张（现在 / A 上下居中 / B 视觉中心）已做成设计实验室屏，**用户选了 B（视觉中心）**。
 
-- 样张路径：`docs/evidence/2026-10-10-empty-node-ratios/`（zh-light.png、en-dark.png）。
+- [拍板样张归档](https://github.com/aqm857886159/Nomi/tree/9b5f715cd952d6177ae90e793e37afce1691ed4e/docs/evidence/2026-10-10-empty-node-ratios)（zh-light.png、en-dark.png）。
 - 规则：内容块中心放在卡高 45%，离顶至少 44px（给左上角「已去掉，不生成」之类小标让位），水平居中。
 - 矮卡两档（渲染卡高，CSS 像素）：完整 ≥ 166；紧凑 < 166（图标 + 「类型 · 状态」一行，下接动作行）。渲染高度下限 120，「只留第一行」档已删（进不去）。
 - 块高实测：完整 114、紧凑 56。
@@ -139,4 +139,4 @@
 
 - 拍板过的东西照做，不重新设计；和样张冲突的点写进报告由协调会话定，不自己挑。
 - 用户可见改动报完成前：和样张逐项对账，真截图中英两轨亲眼看过（CLAUDE.md P3）。
-- 编排与分工见 `docs/engineering/execution-modes.md`。
+- 流水线见 `docs/engineering/execution-modes.md`。

@@ -2,7 +2,7 @@ import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, vi } from 'vitest'
 import { useWorkbenchStore } from '../../workbenchStore'
-import { createDefaultTimeline } from '../../timeline/timelineMath'
+import { loadTimeline, type KernelTimeline } from '../../timeline/kernel/timelineSavedForm'
 import { createTimelineHistory } from '../../history/historyMiddleware'
 import type { TimelineClip, TimelineState } from '../../timeline/timelineTypes'
 import { PreviewStagePlayer } from '../PreviewWorkspace'
@@ -148,17 +148,9 @@ export function makeTimeline(clips: {
   video?: TimelineClip[]
   audio?: TimelineClip[]
   textClips?: TimelineState['textClips']
-} = {}): TimelineState {
-  const base = createDefaultTimeline()
-  return {
-    ...base,
-    fps: 30,
-    playheadFrame: 0,
-    tracks: base.tracks.map((track) => {
-      return { ...track, clips: clips[track.type] ?? track.clips }
-    }),
-    textClips: clips.textClips ?? [],
-  }
+} = {}): KernelTimeline {
+  const tracks = (['image', 'video', 'audio'] as const).map((type) => ({ id: `${type}Track`, type, clips: clips[type] ?? [] }))
+  return loadTimeline({ fps: 30, tracks, textClips: clips.textClips ?? [] }).timeline
 }
 
 export let host: HTMLDivElement
@@ -190,13 +182,29 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-export function mountPlaying(timeline: TimelineState, timelinePlayheadFrame = 0) {
+export function mountPlaying(timeline: KernelTimeline, timelinePlayheadFrame = 0) {
   vi.spyOn(window, 'requestAnimationFrame').mockReturnValue(1)
   useWorkbenchStore.setState({ timeline, timelinePlayheadFrame, timelinePlaying: true })
   mountStage(React.createElement(PreviewStagePlayer, { timeline, aspectRatio: '16:9' }))
 }
 
 export const tick = (frame: number) => act(() => useWorkbenchStore.getState().setTimelinePlayhead(frame, 'playback'))
+
+/** 链接失效得很快：播放器刚拿到地址就报错，这时还没进页面，React 接不到这个事件；`error` 一直留在元素上。 */
+export function videosFailBeforeEnteringPage(): void {
+  const make = document.createElement.bind(document)
+  vi.spyOn(document, 'createElement').mockImplementation(((tag: string) => {
+    const element = make(tag)
+    if (!(element instanceof HTMLVideoElement)) return element
+    Object.defineProperty(element, 'error', { configurable: true, value: { code: 4, message: '' } })
+    const setAttribute = element.setAttribute.bind(element)
+    element.setAttribute = (name, value) => {
+      setAttribute(name, value)
+      if (name === 'src' && !element.isConnected) element.dispatchEvent(new Event('error'))
+    }
+    return element
+  }) as typeof document.createElement)
+}
 
 export function mountStage(element: React.ReactNode) {
   const root = createRoot(host)

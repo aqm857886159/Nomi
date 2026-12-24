@@ -1,0 +1,38 @@
+{
+  "machine": "darwin arm64 Apple M5 x10 / 24GB",
+  "commit": "3239e5e19d",
+  "head": "3239e5e19d2f902f51545fea6f3413e12de2c890",
+  "dirty": false,
+  "sourceTree": "4cffb8a6ed063eb271c48a39c9946ca4b62ec668",
+  "date": "2026-12-23",
+  "runs": 7,
+  "results": [
+    {
+      "id": "timeline-filmstrip-reopen-48",
+      "machine": "darwin arm64 Apple M5 x10 / 24GB",
+      "metrics": {
+        "response": {
+          "runs": 7,
+          "median": 61.6,
+          "p95": 63.9
+        }
+      },
+      "samples": {
+        "response": [
+          64.30000019073486,
+          62.60000038146973,
+          57.80000019073486,
+          61.5,
+          62.90000009536743,
+          61.59999990463257,
+          57.89999961853027
+        ]
+      },
+      "budget": 300,
+      "verdict": {
+        "status": "no-same-machine-baseline",
+        "note": ""
+      }
+    }
+  ]
+}

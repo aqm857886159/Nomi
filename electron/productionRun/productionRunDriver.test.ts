@@ -44,6 +44,81 @@ function semanticCandidate(id: string, prompt: string): PlanCandidate {
   }
 }
 
+/** 一批两镜都已经出片、落进项目，还没排成片子：派发器交棒给驱动的那一刻。 */
+function semanticBatchReadyToAssemble() {
+  const root = makeRoot()
+  fs.mkdirSync(path.join(root, '.nomi/out'), { recursive: true })
+  fs.mkdirSync(path.join(root, 'exports'), { recursive: true })
+  const repository = createProductionRunRepository({ projectDirResolver: () => root, now: () => '2026-08-31T00:00:00.000Z' })
+  const candidates = [semanticCandidate('shot-a', 'a quiet sunrise'), semanticCandidate('shot-b', 'the camera follows the boat')]
+  const contracts = candidates.map((item) => compileExecutionContract(item, semanticRegistry))
+  const shots = candidates.map((item, index) => ({
+    shotId: item.candidateId,
+    role: 'shot' as const,
+    candidate: { ...item, sealedContractHash: contracts[index].contractHash },
+    contract: contracts[index],
+    approvedReceiptId: 'receipt-semantic',
+    updatedAt: '2026-08-31T00:00:00.000Z',
+  }))
+  repository.createGenerationDraft({
+    operationId: 'semantic-driver-run',
+    projectId: 'project-1',
+    origin: { host: 'codex' },
+    candidate: candidates[0],
+    shots: shots.map(({ shotId, role, candidate }) => ({ shotId, role, candidate })),
+    policy: { trustedHosts: ['codex'], allowedProviders: ['fixture-provider'], allowedModels: ['fixture-video'], maxSpend: 10, maxAttemptsPerJob: 1 },
+  })
+  const authorization = sealAndApproveProductionGeneration({
+    repository,
+    projectId: 'project-1',
+    operationId: 'semantic-driver-run',
+    immutableProjectUuid: 'project-uuid',
+    projectGeneration: 1,
+    projectRevision: 0,
+    candidate: candidates[0],
+    contract: contracts[0],
+    providers: [{
+      providerId: 'fixture-provider',
+      capabilities: { submitIdempotency: true, query: true, reconcile: true, cancel: true, materialize: true },
+      buildRequest: (input) => input,
+      submit: async () => ({ providerTaskId: 'unused' }),
+    }],
+    multiShot: { shots, scope: shots.map((shot) => shot.shotId), planHash: 'semantic-plan-hash' },
+    resolveShotPrice: () => ({ known: true, amount: 1 }),
+    receiptId: 'receipt-semantic',
+    now: '2026-08-31T00:00:00.000Z',
+  })
+  let run = authorization.run
+  run = repository.execute('project-1', run.runId, {
+    commandId: 'semantic-submit', expectedRevision: run.revision, type: 'generation.submit', payload: {}, issuedAt: run.updatedAt,
+  }).run
+  run = repository.execute('project-1', run.runId, {
+    commandId: 'semantic-running', expectedRevision: run.revision, type: 'run.status', payload: { status: 'running' }, issuedAt: run.updatedAt,
+  }).run
+
+  // Model the scheduler's durable hand-off: each provider result is already
+  // materialized as a ready artifact/job. The continuation driver, rather
+  // than the adapter, owns ready -> adopted and the downstream stages.
+  for (const [index, job] of run.jobs.entries()) {
+    const shotId = shots[index].shotId
+    run = repository.execute('project-1', run.runId, {
+      commandId: `semantic-bind-${shotId}`, expectedRevision: run.revision, type: 'job.patch',
+      payload: { jobId: job.jobId, patch: { nodeId: `node-${shotId}`, metadata: { shotId }, providerTaskId: `provider-${shotId}` } }, issuedAt: run.updatedAt,
+    }).run
+    for (const status of ['submit_intent_persisted', 'submitting', 'provider_accepted', 'ready'] as const) {
+      run = repository.execute('project-1', run.runId, {
+        commandId: `semantic-${shotId}-${status}`, expectedRevision: run.revision, type: 'job.status', payload: { jobId: job.jobId, status }, issuedAt: run.updatedAt,
+      }).run
+    }
+    fs.writeFileSync(path.join(root, `.nomi/out/${shotId}.mp4`), `fixture-${shotId}`)
+    run = repository.execute('project-1', run.runId, {
+      commandId: `semantic-artifact-${shotId}`, expectedRevision: run.revision, type: 'artifact.add',
+      payload: { artifact: { artifactId: `artifact-${shotId}`, stageId: 'generate', jobId: job.jobId, kind: 'video', status: 'ready', projectRelativePath: `.nomi/out/${shotId}.mp4`, contentHash: `hash-${shotId}`, createdAt: run.updatedAt } }, issuedAt: run.updatedAt,
+    }).run
+  }
+  return { root, repository }
+}
+
 describe('ProductionRunService driver round 1', () => {
   it('keeps the retired legacy writer guard limited to durable submit states', () => {
     expect(isRetiredLegacyWriterState('submit_intent_persisted')).toBe(true)
@@ -344,7 +419,7 @@ describe('ProductionRunService driver round 1', () => {
       repository,
       projectRootResolver: () => root,
       requestRenderer,
-      reconcileProviderTask: async () => ({ status: 'succeeded', assets: [{ type: 'video', url: 'nomi-local://asset/project-1/assets/generated/recovered.mp4' }] }),
+      reconcileProviderTask: async () => ({ status: 'succeeded', assets: [{ type: 'video', url: 'nomi-local://asset/project-1/assets/generated/recovered.mp4', durationSeconds: 8.04 }] }),
     })
     await service.resumeUnfinishedRuns('project-1')
     const recovered = service.readFull('project-1', 'run-driver-recovery')
@@ -356,7 +431,7 @@ describe('ProductionRunService driver round 1', () => {
       commandId: 'reconcile-found-1', expectedRevision: recovered.revision, type: 'job.reconcile', payload: { jobId: 'job-recovery', outcome: 'found' }, issuedAt: new Date().toISOString(),
     })
     await waitFor(() => service.readFull('project-1', 'run-driver-recovery').jobs[0].status === 'adopted')
-    expect(service.readFull('project-1', 'run-driver-recovery').artifacts.some((artifact) => artifact.kind === 'video')).toBe(true)
+    expect(service.readFull('project-1', 'run-driver-recovery').artifacts).toContainEqual(expect.objectContaining({ kind: 'video', durationSeconds: 8.04 }))
     expect(rendererCalls).not.toContain('production.generate-node')
   })
   it('blocks semantic assembly when adopted jobs have no landed artifacts', () => {
@@ -374,77 +449,7 @@ describe('ProductionRunService driver round 1', () => {
   })
 
   it('continues a semantic multi-shot batch from ready jobs through QA, timeline, and one export', async () => {
-    const root = makeRoot()
-    fs.mkdirSync(path.join(root, '.nomi/out'), { recursive: true })
-    fs.mkdirSync(path.join(root, 'exports'), { recursive: true })
-    const repository = createProductionRunRepository({ projectDirResolver: () => root, now: () => '2026-08-31T00:00:00.000Z' })
-    const candidates = [semanticCandidate('shot-a', 'a quiet sunrise'), semanticCandidate('shot-b', 'the camera follows the boat')]
-    const contracts = candidates.map((item) => compileExecutionContract(item, semanticRegistry))
-    const shots = candidates.map((item, index) => ({
-      shotId: item.candidateId,
-      role: 'shot' as const,
-      candidate: { ...item, sealedContractHash: contracts[index].contractHash },
-      contract: contracts[index],
-      approvedReceiptId: 'receipt-semantic',
-      updatedAt: '2026-08-31T00:00:00.000Z',
-    }))
-    repository.createGenerationDraft({
-      operationId: 'semantic-driver-run',
-      projectId: 'project-1',
-      origin: { host: 'codex' },
-      candidate: candidates[0],
-      shots: shots.map(({ shotId, role, candidate }) => ({ shotId, role, candidate })),
-      policy: { trustedHosts: ['codex'], allowedProviders: ['fixture-provider'], allowedModels: ['fixture-video'], maxSpend: 10, maxAttemptsPerJob: 1 },
-    })
-    const authorization = sealAndApproveProductionGeneration({
-      repository,
-      projectId: 'project-1',
-      operationId: 'semantic-driver-run',
-      immutableProjectUuid: 'project-uuid',
-      projectGeneration: 1,
-      projectRevision: 0,
-      candidate: candidates[0],
-      contract: contracts[0],
-      providers: [{
-        providerId: 'fixture-provider',
-        capabilities: { submitIdempotency: true, query: true, reconcile: true, cancel: true, materialize: true },
-        buildRequest: (input) => input,
-        submit: async () => ({ providerTaskId: 'unused' }),
-      }],
-      multiShot: { shots, scope: shots.map((shot) => shot.shotId), planHash: 'semantic-plan-hash' },
-      resolveShotPrice: () => ({ known: true, amount: 1 }),
-      receiptId: 'receipt-semantic',
-      now: '2026-08-31T00:00:00.000Z',
-    })
-    let run = authorization.run
-    run = repository.execute('project-1', run.runId, {
-      commandId: 'semantic-submit', expectedRevision: run.revision, type: 'generation.submit', payload: {}, issuedAt: run.updatedAt,
-    }).run
-    run = repository.execute('project-1', run.runId, {
-      commandId: 'semantic-running', expectedRevision: run.revision, type: 'run.status', payload: { status: 'running' }, issuedAt: run.updatedAt,
-    }).run
-
-    // Model the scheduler's durable hand-off: each provider result is already
-    // materialized as a ready artifact/job. The continuation driver, rather
-    // than the adapter, owns ready -> adopted and the downstream stages.
-    for (const [index, job] of run.jobs.entries()) {
-      const shotId = shots[index].shotId
-      run = repository.execute('project-1', run.runId, {
-        commandId: `semantic-bind-${shotId}`, expectedRevision: run.revision, type: 'job.patch',
-        payload: { jobId: job.jobId, patch: { nodeId: `node-${shotId}`, metadata: { shotId }, providerTaskId: `provider-${shotId}` } }, issuedAt: run.updatedAt,
-      }).run
-      for (const status of ['submit_intent_persisted', 'submitting', 'provider_accepted', 'ready'] as const) {
-        run = repository.execute('project-1', run.runId, {
-          commandId: `semantic-${shotId}-${status}`, expectedRevision: run.revision, type: 'job.status', payload: { jobId: job.jobId, status }, issuedAt: run.updatedAt,
-        }).run
-      }
-      fs.writeFileSync(path.join(root, `.nomi/out/${shotId}.mp4`), `fixture-${shotId}`)
-      run = repository.execute('project-1', run.runId, {
-        commandId: `semantic-artifact-${shotId}`, expectedRevision: run.revision, type: 'artifact.add',
-        payload: { artifact: { artifactId: `artifact-${shotId}`, stageId: 'generate', jobId: job.jobId, kind: 'video', status: 'ready', projectRelativePath: `.nomi/out/${shotId}.mp4`, contentHash: `hash-${shotId}`, createdAt: run.updatedAt } }, issuedAt: run.updatedAt,
-      }).run
-    }
-
+    const { root, repository } = semanticBatchReadyToAssemble()
     const rendererCalls: Array<{ op: string; payload: unknown }> = []
     let exportCalls = 0
     const service = createProductionRunService({
@@ -506,5 +511,101 @@ describe('ProductionRunService driver round 1', () => {
     })
     expect(replay.run.revision).toBe(completed.revision)
     expect(exportCalls).toBe(1)
+  })
+
+  // 自动成片跑到一半、创作者退回了项目库页：窗口拒绝替一个没打开的项目排片 / 导出（capabilityProjectBinding）。
+  // 已经花钱出好的镜头一个不少、也不重新生成；下次打开这个项目，从停下的那一步接着走。
+  it('keeps the paid shots and picks up at the same step when the project is closed halfway through', async () => {
+    const { root, repository } = semanticBatchReadyToAssemble()
+    let projectOpen = false
+    const calls: string[] = []
+    const service = createProductionRunService({
+      repository,
+      projectRootResolver: () => root,
+      requestRenderer: async (op) => {
+        calls.push(op)
+        if (op === 'production.verify-shots') return { skipped: true, skipReason: '当前项目里找不到本次生成的镜头节点' }
+        if (!projectOpen) throw new Error('这一步要在「雨夜」里做，现在没有打开任何项目')
+        if (op === 'production.arrange') return { arranged: 2, total: 2, timelineContract: { version: 1, clips: ['node-shot-a', 'node-shot-b'] } }
+        throw new Error(`unexpected renderer operation ${op}`)
+      },
+    })
+    const paid = (run: ReturnType<typeof service.readFull>) => ({
+      jobs: run.jobs.map(({ jobId, status, attempt, providerTaskId }) => ({ jobId, status, attempt, providerTaskId })),
+      videos: run.artifacts.filter((artifact) => artifact.kind === 'video').map(({ artifactId, projectRelativePath }) => ({ artifactId, projectRelativePath })),
+      budget: run.budget,
+    })
+
+    await service.advanceSemanticProduction('project-1', 'semantic-driver-run')
+    const stopped = service.readFull('project-1', 'semantic-driver-run')
+    expect([stopped.status, stopped.stageId]).toEqual(['running', 'assemble'])
+    expect(stopped.jobs.map((job) => job.status)).toEqual(['adopted', 'adopted'])
+    expect(stopped.artifacts.some((artifact) => artifact.kind === 'timeline')).toBe(false)
+
+    projectOpen = true
+    await service.resumeUnfinishedRuns('project-1')
+    await waitFor(() => service.readFull('project-1', 'semantic-driver-run').status === 'awaiting_rough_cut_review')
+    const roughCut = service.readFull('project-1', 'semantic-driver-run')
+    expect(paid(roughCut)).toEqual(paid(stopped))
+    expect(calls).toEqual(['production.verify-shots', 'production.arrange', 'production.arrange'])
+
+    // 批了导出、又退回项目库页：停成「需要处理」，片子和镜头都还在，没有说成已经导出。
+    projectOpen = false
+    const exportReady = await service.command('project-1', 'semantic-driver-run', {
+      commandId: 'closed-rough-cut-accept', expectedRevision: roughCut.revision, type: 'run.status', payload: { status: 'awaiting_export' }, issuedAt: new Date().toISOString(),
+    })
+    await service.command('project-1', 'semantic-driver-run', {
+      commandId: 'closed-export-approve', expectedRevision: exportReady.run.revision, type: 'gate.decide', humanGesture: true,
+      payload: { gateId: roughCut.gates.find((gate) => gate.scope === 'export')!.gateId, status: 'approved' }, issuedAt: new Date().toISOString(),
+    })
+    await waitFor(() => service.readFull('project-1', 'semantic-driver-run').status === 'needs_attention')
+    const exportStopped = service.readFull('project-1', 'semantic-driver-run')
+    expect(paid(exportStopped)).toEqual(paid(stopped))
+    expect(exportStopped.artifacts.map((artifact) => artifact.kind)).toEqual(expect.arrayContaining(['video', 'timeline']))
+    expect(exportStopped.artifacts.some((artifact) => artifact.kind === 'export')).toBe(false)
+  })
+
+  it('plans the storyboard once the project is open again when the script was approved with it closed', async () => {
+    const root = makeRoot()
+    const repository = createProductionRunRepository({ projectDirResolver: () => root })
+    let projectOpen = false
+    let storyboardAsks = 0
+    const service = createProductionRunService({
+      repository,
+      projectRootResolver: () => root,
+      requestRenderer: async (op) => {
+        if (op === 'production.plan-directions') return { candidates: [{ key: 'a', title: '方向一', oneLiner: 'x' }] }
+        if (op === 'production.plan-script') return { text: 'Nomi promo script' }
+        if (op !== 'production.plan-storyboard') throw new Error(`unexpected renderer op: ${op}`)
+        storyboardAsks += 1
+        if (!projectOpen) throw new Error('这一步要在「雨夜」里做，现在没有打开任何项目')
+        return { plan: { title: 'Nomi promo', anchors: [], shots: [{ index: 1, shotKind: 'video', prompt: 'show Nomi' }] } }
+      },
+      policyResolver: () => ({ trustedHosts: ['nomi', 'codex'], allowedProviders: ['local'], allowedModels: ['demo-video'], maxSpend: 10, maxAttemptsPerJob: 1 }),
+    })
+    service.createDraft({
+      runId: 'run-storyboard-closed', projectId: 'project-1', playbook: { name: 'brand.promo', version: '1.0.0' }, origin: { host: 'codex' },
+      brief: { goal: 'Make a truthful Nomi product promo', durationSeconds: 60 },
+    })
+    await service.command('project-1', 'run-storyboard-closed', { commandId: 'direction-c', expectedRevision: 0, type: 'gate.decide', humanGesture: true, payload: { gateId: 'gate-direction-v1', status: 'approved' }, issuedAt: new Date().toISOString() })
+    await waitFor(() => service.readFull('project-1', 'run-storyboard-closed').artifacts.some((item) => item.kind === 'script'))
+    const scripted = service.readFull('project-1', 'run-storyboard-closed')
+    await service.command('project-1', 'run-storyboard-closed', {
+      commandId: 'script-c', expectedRevision: scripted.revision, type: 'script.review',
+      payload: { artifactId: scripted.artifacts.find((item) => item.kind === 'script')!.artifactId, decision: 'approved' }, issuedAt: new Date().toISOString(),
+    })
+    // `resumeUnfinishedRuns` 是打开项目时跑的那一步；上一次拟分镜被拒、收完尾之后它才会再问一次。
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect([storyboardAsks, service.readFull('project-1', 'run-storyboard-closed').stageId]).toEqual([1, 'storyboard'])
+
+    projectOpen = true
+    await service.resumeUnfinishedRuns('project-1')
+    await waitFor(() => service.readFull('project-1', 'run-storyboard-closed').status === 'awaiting_storyboard_review')
+    expect(service.readFull('project-1', 'run-storyboard-closed').artifacts.filter((item) => item.kind === 'storyboard')).toHaveLength(1)
+
+    // 分镜已经拟好、等着看：再打开项目不重新拟。
+    const asked = storyboardAsks
+    await service.resumeUnfinishedRuns('project-1')
+    expect(storyboardAsks).toBe(asked)
   })
 })
