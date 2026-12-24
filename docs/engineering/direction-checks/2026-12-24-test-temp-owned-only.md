@@ -39,7 +39,7 @@
 
 这一整块：测试与走查的临时目录，从发放、登记到递归删除
 归谁：我们唯一的主人 `scripts/_test-temp.mjs:1`（自写登记 `test-temp-owner-reclaim`）
-我们哪里绕开了它：`tests/world/index.ts:155` 的 `makeWorld` 自己写 `fs.rmSync`，`tests/world/index.ts:126` 从设置目录反推根；主人自己的 `scripts/_test-temp.mjs:38` 登记口对路径不设判断
+我们哪里绕开了它：`tests/world/index.ts:87` 的 `makeWorld` 自己写 `fs.rmSync`，`tests/world/index.ts:126` 从设置目录反推根；主人自己的 `scripts/_test-temp.mjs:42` 登记口对路径不设判断
 
 成熟实现对照：Node `fs.mkdtempDisposable` 只删它自己建的（v24.4.0 起，本仓 engines 下限 22.19、本机 24.13.1 没有，且管不了调用方传进来的根，https://nodejs.org/api/fs.html#fspromisesmkdtempdisposableprefix-options ）；Playwright `testInfo.outputPath` 越出 outputDir 就报错（https://playwright.dev/docs/api/class-testinfo ）；`del` 默认拒删当前目录及其上级（开源 https://github.com/sindresorhus/del ）。三家做法相同：在删除口拒绝，不信调用方。不接 `del`：本文件零依赖、被构建测试单文件拷走。
 
