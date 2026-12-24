@@ -8,6 +8,7 @@ import { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { EditorState, TextSelection, type Transaction } from '@tiptap/pm/state'
 import { history, undo, redo } from '@tiptap/pm/history'
 import i18n from '../../../i18n'
+import { markdownToTiptapContent } from '../../../../electron/shared/document/markdownToTiptap'
 import { VendorRequestError, encodeVendorErrorMessage } from '../../../../electron/vendor/vendorHttp'
 import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from '../../project/projectSessionTestHarness'
 import { createRewriteController, type RewriteController, type RewriteHost } from './rewriteController'
@@ -25,6 +26,8 @@ const doc = (...paragraphs: string[]): ProseMirrorNode =>
     type: 'doc',
     content: paragraphs.map((text) => ({ type: 'paragraph', content: [{ type: 'text', text }] })),
   })
+
+const markdownDoc = (markdown: string): ProseMirrorNode => schema.nodeFromJSON({ type: 'doc', content: markdownToTiptapContent(markdown) })
 
 type TestHost = RewriteHost & {
   select(from: number, to: number): void
@@ -204,6 +207,23 @@ describe('选中文字 → AI 编辑：就地出结果', () => {
     expect(host.text()).toBe('第一句。\n第二句。')
     host.undo()
     expect(host.text()).toBe([P1, P2, P3].join('\n'))
+  })
+
+  it.each([
+    ['改成一句', '雪落船票', '# 第一场\n\n雪落船票攥在手里。'],
+    ['改成两句', '雪夜车站\n林夏把半张船票', '# 第一场雪夜车站\n\n林夏把半张船票攥在手里。'],
+  ])('从标题中间选到正文中间，%s：剩下的半句还是正文', async (_label, reply, expected) => {
+    host = createHost(markdownDoc('# 第一场雨夜码头\n\n林夏把旧船票攥在手里。'))
+    controller.dispose()
+    controller = createRewriteController(host)
+    host.select(4, 16)
+    expect(rangeText(host.state.doc, 4, 16)).toBe('雨夜码头\n林夏把旧船票')
+    controller.open()
+    controller.submit(REQUIREMENT)
+    ;(await fake.request(1)).reply(reply)
+    await host.until(() => getRewriteSession(host.state)?.status === 'result')
+    controller.accept()
+    expect(host.state.doc.toJSON()).toEqual(markdownDoc(expected).toJSON())
   })
 
   it('追加要求和 ↻ 用的是同一段原文（不是上一版结果）', async () => {

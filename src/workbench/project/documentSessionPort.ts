@@ -5,8 +5,8 @@
 // 的 useEffect 发布，组件没挂载就等于「能力不存在」。文稿正文本来就住在项目会话 store
 // （`workbenchDocuments`），TipTap 只是它的一个视图。所以 owner 住在项目会话层（本目录）：
 //
-//   · **基线端口**：随项目会话永远在。从 store 派生正文（`generateText` 用和编辑器同一套 schema，
-//     所以同一份文档两边算出的正文与 contentHash 逐字相同）；支持 `full` 读、whole-document 的
+//   · **基线端口**：随项目会话永远在。从 store 派生正文（`documentPlainText` 和编辑器的取法逐字相同，
+//     所以同一份文档两边算出的正文与 contentHash 相同）；支持 `full` 读、whole-document 的
 //     `append` / `replace` 写。需要光标/选区的动作（`selection` 读、`insert`、定位锚）在基线态回
 //     **语义正确**的 `document_position_unavailable`——「没有」不再说成「过期」，也不再说成泛泛的「做不了」
 //     （NF-1001-0001：用户站在画布上说「这个」，模型去读文稿选区，用户只看到一句「这件事在当前页面做不了」就停了）。
@@ -15,18 +15,13 @@
 //
 // revision 不再是组件私有计数器：它就是文档的 `updatedAt`（store 每次改正文都盖新戳），基线与
 // 增强两边读到的是同一个数，一次发送在两种端口之间切换也对得上。
-import StarterKit from '@tiptap/starter-kit'
-import { generateText, type JSONContent } from '@tiptap/core'
 import type { DocumentAnchorRef, PreconditionSet, TargetRef } from '../../../electron/shared/capabilityTargeting'
 import type { DocumentWriteMutation } from '../../../electron/shared/agentCapabilities/documentWrite'
 import { SurfacePortWireError } from '../../../electron/shared/surfacePortBinding'
-import { RICH_TEXT_FEATURE_EXTENSIONS } from '../common/useNomiRichTextEditor'
-import { markdownToTiptapContent } from '../creation/markdownToTiptap'
-import { assertDocumentWritePreconditions, documentContentHash } from '../creation/documentWriteTarget'
-import { normalizeWorkbenchContentJson, type WorkbenchDocument } from '../workbenchTypes'
-import { useWorkbenchStore } from '../workbenchStore'
-
-type DocumentWriteOperation = DocumentWriteMutation['operation']
+import { documentContentHash, documentPlainText, writeDocumentContent } from '../../../electron/shared/document/documentContent'
+import { assertDocumentWritePreconditions } from '../creation/documentWriteTarget'
+import type { WorkbenchDocument } from '../workbenchTypes'
+import { useWorkbenchStore, type WorkspaceMode } from '../workbenchStore'
 
 export type DocumentSessionState = Readonly<{ revision: number; contentHash: string; anchor: DocumentAnchorRef }>
 
@@ -48,17 +43,8 @@ export type DocumentSessionPort = Readonly<{
 
 const WHOLE_DOCUMENT_ANCHOR: DocumentAnchorRef = Object.freeze({ kind: 'whole-document' as const })
 
-// 和 `useNomiRichTextEditor` 里创作编辑器的 schema 一致（Placeholder / 持久选区不改 schema）。
-const DOCUMENT_TEXT_EXTENSIONS = [StarterKit, ...RICH_TEXT_FEATURE_EXTENSIONS]
-
-/** 文档正文的唯一派生：和 `editor.getText({ blockSeparator: '\n' }).trim()` 逐字相同。 */
-export function workbenchDocumentPlainText(document: Pick<WorkbenchDocument, 'contentJson'> | null | undefined): string {
-  const content = normalizeWorkbenchContentJson(document?.contentJson) as JSONContent
-  return generateText(content, DOCUMENT_TEXT_EXTENSIONS, { blockSeparator: '\n' }).trim()
-}
-
 export function documentSessionState(document: WorkbenchDocument, anchor: DocumentAnchorRef = WHOLE_DOCUMENT_ANCHOR): DocumentSessionState {
-  return Object.freeze({ revision: document.updatedAt, contentHash: documentContentHash(workbenchDocumentPlainText(document)), anchor })
+  return Object.freeze({ revision: document.updatedAt, contentHash: documentContentHash(documentPlainText(document.contentJson)), anchor })
 }
 
 /** 选区 / 光标 / 定位锚只有创作页编辑器验得了；基线态（编辑器没挂）说不出「位置」。 */
@@ -73,42 +59,24 @@ function activeDocument(): WorkbenchDocument {
   return document
 }
 
-/**
- * whole-document 写：不需要编辑器，直接改 store 里的 contentJson。
- * `insert` 需要明确位置。整篇文档没有光标，回 `document_position_unavailable` 请用户重新定位。
- */
-function applyWholeDocumentWrite(
-  document: WorkbenchDocument,
-  operation: DocumentWriteOperation,
-  content: string,
-): WorkbenchDocument {
-  if (operation === 'insert') positionUnavailable()
-  const nodes = markdownToTiptapContent(content)
-  if (!nodes.length) throw new SurfacePortWireError('capability_input_invalid')
-  const current = normalizeWorkbenchContentJson(document.contentJson) as { type: 'doc'; content?: unknown[] }
-  const contentJson = operation === 'append'
-    ? { ...current, content: [...(Array.isArray(current.content) ? current.content : []), ...nodes] }
-    : { ...current, content: nodes }
-  return { ...document, contentJson, updatedAt: Date.now() }
-}
-
 function assertDocumentTarget(target: TargetRef, documentId: string): Extract<TargetRef, { kind: 'document' }> {
   if (target.kind !== 'document' || target.documentId !== documentId) throw new SurfacePortWireError('surface_port_stale')
   return target
 }
 
 const baselineDocumentPort: DocumentSessionPort = Object.freeze({
-  readFullText: () => workbenchDocumentPlainText(activeDocument()),
+  readFullText: () => documentPlainText(activeDocument().contentJson),
   readSelectionText: () => positionUnavailable(),
   readState: () => documentSessionState(activeDocument()),
-  applyDocumentWrite: (input) => {
+  applyDocumentWrite: ({ operation, content, target, preconditions }) => {
     const document = activeDocument()
-    const target = assertDocumentTarget(input.target, document.id)
-    // 定位锚（光标/选区/文末哈希）只有编辑器能验；基线态说不出「位置」，只认整篇。
-    if (target.anchor.kind !== 'whole-document') positionUnavailable()
-    assertDocumentWritePreconditions(input.preconditions.document, documentSessionState(document))
-    const next = applyWholeDocumentWrite(document, input.operation, input.content)
-    useWorkbenchStore.getState().setWorkbenchDocument(next)
+    const { anchor } = assertDocumentTarget(target, document.id)
+    // 带位置的写入（光标/选区/文末哈希；插入必带位置，见 bindDocumentWrite）只有编辑器能验；这里只认整篇，直接改 store。
+    if (operation === 'insert' || anchor.kind !== 'whole-document') positionUnavailable()
+    assertDocumentWritePreconditions(preconditions.document, documentSessionState(document))
+    useWorkbenchStore.getState().setWorkbenchDocument({
+      ...document, contentJson: writeDocumentContent(document.contentJson, { operation, content }), updatedAt: Date.now(),
+    })
     const settled = documentSessionState(activeDocument())
     return Object.freeze({ applied: true as const, revision: settled.revision, contentHash: settled.contentHash })
   },
@@ -119,6 +87,15 @@ let overridePort: DocumentSessionPort | null = null
 /** 读方唯一入口：增强覆盖在就是它，否则基线。从不返回空。 */
 export function getDocumentSessionPort(): DocumentSessionPort {
   return overridePort ?? baselineDocumentPort
+}
+
+/**
+ * 创作者站在 `page` 这一页时的文稿状态。只有人在创作页，光标和选区才算数：切走以后编辑器只是藏起来，
+ * 还报得出上次的位置，往那里写等于改一段他看不见的字。应用内 Agent 和外部 Agent 都从这里取位置。
+ */
+export function documentStateOnPage(page: WorkspaceMode): DocumentSessionState {
+  const state = getDocumentSessionPort().readState()
+  return page === 'creation' ? state : Object.freeze({ ...state, anchor: WHOLE_DOCUMENT_ANCHOR })
 }
 
 /** 创作页编辑器挂载时覆盖；返回的函数在卸载时调用，只有仍是自己那份时才退回基线。 */

@@ -85,15 +85,23 @@ function setup() {
       return () => `captured-id-${++id}`
     })(),
   })
-  const capture = registerCanvasReadSurfaceIpc({ registry, ownerAuthority, capturedSnapshots });
-  const invoke = (channel: "suspend" | "commitCanvasRead" | "captureCanvasReadSnapshot" | "release", event: IpcMainInvokeEvent, payload: unknown) =>
+  const readProjectForOpening = vi.fn(async (projectId: string): Promise<unknown> => ({ id: projectId }));
+  const capture = registerCanvasReadSurfaceIpc({ registry, ownerAuthority, capturedSnapshots, readProjectForOpening });
+  const invoke = (channel: "suspend" | "readProjectForOpening" | "commitCanvasRead" | "captureCanvasReadSnapshot" | "release", event: IpcMainInvokeEvent, payload: unknown) =>
     Promise.resolve().then(() => state.handlers.get(`nomi:surface:${channel}`)!(event, payload));
+  /** The renderer's own order: read the project for opening, then commit it. Answers with the commit's reply. */
+  const openProject = async (event: IpcMainInvokeEvent, payload: unknown) => {
+    await invoke("readProjectForOpening", event, payload);
+    return invoke("commitCanvasRead", event, payload);
+  };
   return {
     registry,
     capturedSnapshots,
     capture,
     resolveProjectIdentity,
+    readProjectForOpening,
     invoke,
+    openProject,
     setIdentity: (patch: Partial<typeof currentIdentity>) => {
       currentIdentity = { ...currentIdentity, ...patch };
     },
@@ -112,7 +120,7 @@ describe("Canvas read Surface IPC", () => {
     const suspended = await test.invoke('suspend', owner.event, { surfaceInstanceId: 'surface-1' }) as {
       ok: true; value: { suspension: unknown }
     }
-    const committed = await test.invoke('commitCanvasRead', owner.event, {
+    const committed = await test.openProject(owner.event, {
       projectId: 'project-a',
       suspension: copy(suspended.value.suspension),
     }) as { ok: true; value: { binding: unknown } }
@@ -125,7 +133,7 @@ describe("Canvas read Surface IPC", () => {
     const nextSuspension = await test.invoke('suspend', owner.event, { surfaceInstanceId: 'surface-1' }) as {
       ok: true; value: { suspension: unknown }
     }
-    await test.invoke('commitCanvasRead', owner.event, {
+    await test.openProject(owner.event, {
       projectId: 'project-b',
       suspension: copy(nextSuspension.value.suspension),
     })
@@ -153,7 +161,7 @@ describe("Canvas read Surface IPC", () => {
       const suspended = await test.invoke('suspend', owner.event, { surfaceInstanceId: 'surface-1' }) as {
         ok: true; value: { suspension: unknown }
       }
-      const committed = await test.invoke('commitCanvasRead', owner.event, {
+      const committed = await test.openProject(owner.event, {
         projectId: 'project-a',
         suspension: copy(suspended.value.suspension),
       }) as { ok: true; value: { binding: unknown } }
@@ -187,7 +195,7 @@ describe("Canvas read Surface IPC", () => {
     const suspended = (await test.invoke("suspend", owner.event, {
       surfaceInstanceId: "surface-1",
     })) as { ok: true; value: { suspension: unknown } };
-    const committed = (await test.invoke("commitCanvasRead", owner.event, {
+    const committed = (await test.openProject(owner.event, {
       projectId: "project-a",
       suspension: copy(suspended.value.suspension),
     })) as { ok: true; value: { binding: unknown } };
@@ -207,7 +215,7 @@ describe("Canvas read Surface IPC", () => {
     const test = setup();
     const owner = source();
     const suspended = await test.invoke('suspend', owner.event, { surfaceInstanceId: 'surface' }) as { value: { suspension: unknown } };
-    const committed = await test.invoke('commitCanvasRead', owner.event, { projectId: 'project-a', suspension: suspended.value.suspension }) as { value: { binding: unknown } };
+    const committed = await test.openProject(owner.event, { projectId: 'project-a', suspension: suspended.value.suspension }) as { value: { binding: unknown } };
     const session = test.capture.openBoundProjectSession(owner.event, committed.value.binding);
     const identity = test.registry.resolveProjectSession(session);
     expect(test.capture.openProjectSession(owner.event, identity.binding)).toBe(session);
@@ -230,7 +238,7 @@ describe("Canvas read Surface IPC", () => {
       surfaceInstanceId: "surface-1",
     })) as { ok: true; value: { suspension: unknown } };
     expect(suspended.ok).toBe(true);
-    const committed = (await test.invoke("commitCanvasRead", owner.event, {
+    const committed = (await test.openProject(owner.event, {
       projectId: "project-a",
       suspension: copy(suspended.value.suspension),
       immutableProjectUuid: "renderer-cannot-pick-this",
@@ -242,7 +250,7 @@ describe("Canvas read Surface IPC", () => {
       immutableProjectUuid: "00000000-0000-4000-8000-000000000001",
       projectGeneration: 1,
     });
-    expect(state.trust).toHaveBeenCalledTimes(2);
+    expect(state.trust).toHaveBeenCalledTimes(3);
     await expect(test.invoke("release", owner.event, {
       authority: { ...copy(committed.value.binding), nonce: "renderer-picked" },
     })).resolves.toEqual({ ok: false, error: { code: "surface_port_stale" } });
@@ -265,6 +273,7 @@ describe("Canvas read Surface IPC", () => {
     const { value: { suspension } } = (await test.invoke("suspend", owner.event, {
       surfaceInstanceId: "surface-1",
     })) as { ok: true; value: { suspension: unknown } };
+    await test.invoke("readProjectForOpening", owner.event, { projectId: "project-a", suspension: copy(suspension) });
     test.resolveProjectIdentity.mockImplementationOnce(() => gate.promise);
     const committing = state.handlers.get("nomi:surface:commitCanvasRead")!(owner.event, {
       projectId: "project-a",
@@ -296,7 +305,7 @@ describe("Canvas read Surface IPC", () => {
         source({ url: "https://evil.test" }).event,
       ];
       for (const event of forged) {
-        await expect(test.invoke("commitCanvasRead", event, {
+        await expect(test.openProject(event, {
           projectId: "project-a",
           suspension: copy(suspension),
         })).resolves.toEqual({ ok: false, error: { code: "surface_owner_mismatch" } });
@@ -306,7 +315,7 @@ describe("Canvas read Surface IPC", () => {
       } else {
         owner.sender.emit(cause);
       }
-      await expect(test.invoke("commitCanvasRead", owner.event, {
+      await expect(test.openProject(owner.event, {
         projectId: "project-a",
         suspension: copy(suspension),
       })).resolves.toEqual({ ok: false, error: { code: "surface_port_unavailable" } });
@@ -322,7 +331,7 @@ describe("Canvas read Surface IPC", () => {
     })) as { ok: true; value: { suspension: unknown } };
     owner.sender.emit("did-start-navigation", { isMainFrame: true, isSameDocument: true, url: "file:///nomi/index.html?step=generate" });
     await expect(
-      test.invoke("commitCanvasRead", owner.event, {
+      test.openProject(owner.event, {
         projectId: "project-a",
         suspension: copy(suspension),
       }),
@@ -341,7 +350,7 @@ describe("Canvas read Surface IPC", () => {
       url,
     });
     await expect(
-      test.invoke("commitCanvasRead", owner.event, {
+      test.openProject(owner.event, {
         projectId: "project-a",
         suspension: copy(suspension),
       }),
@@ -402,7 +411,7 @@ describe("Canvas read Surface IPC", () => {
     const { value: { suspension } } = (await test.invoke("suspend", owner.event, {
       surfaceInstanceId: "surface-1",
     })) as { ok: true; value: { suspension: unknown } };
-    const { value: { binding } } = (await test.invoke("commitCanvasRead", owner.event, {
+    const { value: { binding } } = (await test.openProject(owner.event, {
       projectId: "project-a",
       suspension: copy(suspension),
     })) as { ok: true; value: { binding: unknown } };
@@ -423,10 +432,56 @@ describe("Canvas read Surface IPC", () => {
       ok: false,
       error: { code: "surface_port_stale" },
     });
-    await expect(test.invoke("commitCanvasRead", owner.event, {
+    await expect(test.openProject(owner.event, {
       projectId: "project-a",
       suspension: copy(next.value.suspension),
     })).resolves.toMatchObject({ ok: true, value: { binding: { surfaceInstanceId: "surface-2" } } });
+  });
+
+  it("hands out a project's contents for opening only to the window that holds the live suspension", async () => {
+    const test = setup();
+    const owner = source();
+    const { value: { suspension } } = (await test.invoke("suspend", owner.event, {
+      surfaceInstanceId: "surface-1",
+    })) as { ok: true; value: { suspension: unknown } };
+    const request = { projectId: "project-a", suspension: copy(suspension) };
+
+    await expect(test.invoke("readProjectForOpening", source({ id: 99 }).event, request))
+      .resolves.toEqual({ ok: false, error: { code: "surface_owner_mismatch" } });
+    await test.invoke("suspend", owner.event, { surfaceInstanceId: "surface-1" });
+    await expect(test.invoke("readProjectForOpening", owner.event, request))
+      .resolves.toEqual({ ok: false, error: { code: "surface_port_stale" } });
+    expect(test.readProjectForOpening).not.toHaveBeenCalled();
+    expect(test.registry.projectPresence("project-a")).toBe("closed");
+  });
+
+  it("answers with the record, shows the project as opening, and passes a failed read through as itself", async () => {
+    const test = setup();
+    const owner = source();
+    const { value: { suspension } } = (await test.invoke("suspend", owner.event, {
+      surfaceInstanceId: "surface-1",
+    })) as { ok: true; value: { suspension: unknown } };
+    const request = { projectId: "project-a", suspension: copy(suspension) };
+
+    await expect(test.invoke("readProjectForOpening", owner.event, request))
+      .resolves.toEqual({ ok: true, value: { record: { id: "project-a" } } });
+    expect(test.registry.projectPresence("project-a")).toBe("opening");
+    test.readProjectForOpening.mockRejectedValueOnce(new Error("project.json is damaged"));
+    await expect(test.invoke("readProjectForOpening", owner.event, request)).rejects.toThrow("project.json is damaged");
+    expect(test.registry.projectPresence("project-a")).toBe("closed");
+  });
+
+  it.each(["reload", "render-process-gone", "destroyed"] as const)("stops calling a project 'opening' once its window is gone (%s)", async (cause) => {
+    const test = setup();
+    const owner = source();
+    const { value: { suspension } } = (await test.invoke("suspend", owner.event, {
+      surfaceInstanceId: "surface-1",
+    })) as { ok: true; value: { suspension: unknown } };
+    await test.invoke("readProjectForOpening", owner.event, { projectId: "project-a", suspension: copy(suspension) });
+    expect(test.registry.projectPresence("project-a")).toBe("opening");
+    if (cause === "reload") owner.sender.emit("did-start-navigation", { isMainFrame: true, isSameDocument: false });
+    else owner.sender.emit(cause);
+    expect(test.registry.projectPresence("project-a")).toBe("closed");
   });
 
   it("maps an untrusted sender into the typed owner mismatch envelope", async () => {

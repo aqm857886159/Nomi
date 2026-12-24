@@ -1,21 +1,14 @@
-import { createRequire } from 'node:module'
 import { chromium } from 'playwright'
 import { expect, it } from 'vitest'
+import { bundleProduct, openProductPage } from './productPage.testkit'
 
 // 守卫（I-persona-guards）：形象脸的眨眼计时器认「减弱动效」。
 // 验收时发现：把 useAgentBlink 里的 `prefersReducedMotion()` 判断删掉，没有任何单测红
 // （CSS 里的 motion-reduce:animate-none 只管动画，计时器照样每 20 秒给脸根加 data-blink）。
 // 这里在真浏览器里用假时钟走 20 秒：减弱动效 → 脸根上不出现 data-blink；正常 → 出现、600ms 后摘掉。
 
-async function bundle(contents: string): Promise<string> {
-  const require = createRequire(import.meta.url)
-  const { build } = createRequire(require.resolve('vite/package.json'))('esbuild')
-  const result = await build({ stdin: { contents, resolveDir: process.cwd(), loader: 'tsx' }, bundle: true, write: false, platform: 'browser', format: 'iife', loader: { '.css': 'empty', '.svg': 'dataurl', '.png': 'dataurl' }, logLevel: 'error', define: { 'process.env.NODE_ENV': '"development"', 'import.meta.url': '"http://localhost/"', 'import.meta.env': '{}' } })
-  return result.outputFiles[0].text
-}
-
 it('眨眼计时器：系统开了减弱动效就不眨；正常时约 20 秒眨一次、600ms 后摘掉', async () => {
-  const script = await bundle(`
+  const script = await bundleProduct(`
     import React from 'react'; import { createRoot } from 'react-dom/client';
     import { NomiAgentFace } from './src/design/identity';
     createRoot(document.getElementById('root')).render(<NomiAgentFace pose="idle" size={26} />);
@@ -26,8 +19,7 @@ it('眨眼计时器：系统开了减弱动效就不眨；正常时约 20 秒眨
     const pageErrors: string[] = []
     page.on('pageerror', (error) => pageErrors.push(error.message))
     await page.clock.install()
-    await page.setContent('<main id="root"></main>')
-    await page.addScriptTag({ content: script })
+    await openProductPage(page, { scripts: [script] })
     // 只等挂上（attached）：这页没有样式表（.css 打包成空），各层 span 都是行内、没有尺寸，「可见」量不出来；
     // 这条只管计时器往脸根上加 / 摘 data-blink。
     await page.waitForSelector('[data-nomi-agent-face]', { state: 'attached', timeout: 5000 }).catch((error: Error) => {
