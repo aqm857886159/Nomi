@@ -14,7 +14,7 @@
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { shared } from './marketing/content.mjs'
-import { canonicalOf, htmlLangOf, isFile, jsonLdBlocks, listHtmlFiles, readRelative, rootFromArgs, splitReference } from './marketing/html-scan.mjs'
+import { canonicalOf, htmlLangOf, isFile, jsonLdBlocks, listIndexableHtmlFiles, readRelative, rootFromArgs, splitReference } from './marketing/html-scan.mjs'
 import { fileCandidatesForPath } from './marketing/routes.mjs'
 
 const PAGE_TYPES = new Set(['WebPage', 'CollectionPage'])
@@ -112,7 +112,7 @@ export function findSchemaProblems({ pages, siteUrl, fileExists }) {
 }
 
 export function main({ root = rootFromArgs(), log = console.log, error = console.error } = {}) {
-  const files = listHtmlFiles(root)
+  const files = listIndexableHtmlFiles(root)
   const pages = new Map(files.map((file) => [file, readRelative(root, file)]))
   const problems = findSchemaProblems({ pages, siteUrl: shared.siteUrl, fileExists: (relativePath) => isFile(root, relativePath) })
   if (problems.length) {
