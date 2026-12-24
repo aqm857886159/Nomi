@@ -19,6 +19,7 @@
     "electron/catalog/types.ts",
     "electron/shared/agentCapabilities/availableModelsSchema.ts",
     "electron/shared/catalog/vendorModelAliases.ts",
+    "electron/shared/imageCapabilities/kieImageWireFacts.ts",
     "electron/shared/modelArchetypes/imageOutputCount.ts",
     "electron/shared/modelArchetypes/gptImage2.ts",
     "electron/shared/modelArchetypes/gptImage25.ts",
@@ -67,7 +68,8 @@
     }
   ],
   "invariants": [
-    "Every selectable size belongs to the active model and vendor. Fixed-count modes preserve their original request bytes."
+    "Every selectable size belongs to the active model and vendor. Fixed-count modes preserve their original request bytes.",
+    "Every declared output count is reachable with the minimum required references. Seedream 4.5 permits 15 outputs from text or 14 with one reference, and references plus outputs never exceed 15."
   ],
   "invariant_owner_layer": {
     "layer": "electron/shared/videoCapabilities/crossFieldConstraints.ts",
@@ -115,6 +117,16 @@
       "symbol": "validateKieGptImage25Body"
     },
     {
+      "kind": "read",
+      "path": "electron/catalog/kieGptImage25.ts",
+      "symbol": "KIE_GPT_IMAGE_25_ONE_K_ONLY_RATIOS"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/modelArchetypes/gptImage25.ts",
+      "symbol": "KIE_GPT_IMAGE_25_ONE_K_ONLY_RATIOS"
+    },
+    {
       "kind": "write",
       "path": "electron/catalog/taskParams.ts",
       "symbol": "applyHeadlessParamDefaults"
@@ -133,6 +145,11 @@
       "kind": "read",
       "path": "electron/shared/catalog/vendorModelAliases.ts",
       "symbol": "catalogKeyForVendorAlias"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/imageCapabilities/kieImageWireFacts.ts",
+      "symbol": "KIE_GPT_IMAGE_25_ONE_K_ONLY_RATIOS"
     },
     {
       "kind": "write",
@@ -287,8 +304,8 @@
   ],
   "door_reduction": {
     "before": 38,
-    "after": 41,
-    "why_not": "Existing vendor profiles, renderer entry points and direct requests independently consume the shared declarations. Added definitions cover numeric counts, the catalog-rate projection and verified catalog alias lookup."
+    "after": 44,
+    "why_not": "Existing vendor profiles, renderer entry points and direct requests independently consume the shared declarations. The KIE profile needs the 1K ratios to project choices and the wire validator needs them for stored mappings. Both read one shared list."
   },
   "generality_proof": "Mode parameters drive normalization, displayed choices and the paid request guard for both editing and generation.",
   "shared_boundaries": [
@@ -318,7 +335,8 @@
     "reason": "A model with different channel and mode domains can expose unreachable choices on every run.",
     "same_class_scan": [
       "Compared both KIE generation modes and all APIMart image mappings.",
-      "Traced priceRequest and taskResultReading through spend previews and canvas landing."
+      "Traced priceRequest and taskResultReading through spend previews and canvas landing.",
+      "Checked imageOutputCount declarations for sharedSlotBudget. Only Seedream 4.5 edits share a budget with required images. The wire test previously assumed a model-wide maximum even when modes differ."
     ]
   },
   "prevention": {
@@ -332,6 +350,8 @@
     "strategy": "Declare constraints on the specialized mode and use the existing shared evaluator at both entry points.",
     "artifacts": [
       "electron/shared/videoCapabilities/crossFieldConstraints.ts",
+      "electron/shared/imageCapabilities/kieImageWireFacts.ts",
+      "electron/shared/modelArchetypes/seedream.ts",
       "electron/catalog/apimartImages.ts"
     ]
   },

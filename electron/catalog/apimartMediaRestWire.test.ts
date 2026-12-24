@@ -439,11 +439,11 @@ describe("R5.1 2026-12-10 APIMart 新型号全能力与跨字段护栏", () => {
   });
 });
 
-const multiImageLimits: Record<string, number> = {
-  "doubao-seedream-4.5": 15,
+const multiImageLimits: Record<string, number | Record<string, number>> = {
+  "doubao-seedream-4.5": { t2i: 15, edit: 14 },
   "gpt-image-2.5-flare": 4, "gpt-image-2.5-sunburst": 4,
   "gpt-image-2.6-flare": 4, "gpt-image-2.6-sunburst": 4,
-  "gemini-nano-banana-2.1": 4, "gemini-nano-banana-3": 4,
+  "gemini-nano-banana-2.1": 4, "gemini-nano-banana-3": { t2i: 4, i2i: 4 },
   "gemini-3.1-flash-lite-image": 4, "gemini-3.1-flash-lite-image-ext": 4,
   "grok-imagine-image-2.0": 10, "grok-imagine-2.0-ext": 12,
   "wan2.7-image": 4, "wan2.7-image-pro": 4, "qwen-image-2.0": 6, "qwen-image-3.0": 6,
@@ -458,7 +458,8 @@ describe("APIMart image count on the wire", () => {
       const extras = ref ? { [ref]: [REF] } : {};
       const render = (n?: number) => buildBody(model, mapping.taskKind,
         { ...extras, ...(n === undefined ? {} : { n }) }, mapping.modeId, true).body;
-      const max = mapping.modeId === "upscale" ? undefined : multiImageLimits[model.modelKey];
+      const limits = multiImageLimits[model.modelKey];
+      const max = typeof limits === "number" ? limits : limits?.[mode.id];
       const control = (mode.vendorParams?.apimart ?? mode.params).find((param) => param.key === "n");
       if (max) {
         it(`${mapping.id} exposes the supported range and sends numeric counts`, () => {
@@ -466,6 +467,7 @@ describe("APIMart image count on the wire", () => {
           expect(control?.options.map((option) => option.value)).toEqual(Array.from({ length: max }, (_, i) => i + 1));
           expect(render().n).toBe(1);
           expect(render(2).n).toBe(2);
+          expect(render(max).n).toBe(max);
           expect(() => render(max + 1)).toThrow();
         });
       } else {

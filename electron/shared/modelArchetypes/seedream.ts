@@ -21,7 +21,7 @@ const T2I_PARAMS: ModelParameterControl[] = [
 const EDIT_PARAMS: ModelParameterControl[] = T2I_PARAMS;
 
 // apimart 专属 params（B 档案分层）：apimart Seedream 用扁平 size/resolution（与 kie 的 aspect_ratio/quality、
-// image_size/image_resolution 字段名+取值都不同）。文生图/改图只差比例里的 auto（见下）。
+// image_size/image_resolution 字段名+取值都不同）。改图至少占用一张参考图，输入和输出合计最多 15 张。
 const APIMART_RATIOS = ["1:1", "4:3", "3:4", "16:9", "9:16", "3:2", "2:3", "21:9", "9:21"];
 const APIMART_RESOLUTION: ModelParameterControl = { key: "resolution", label: "清晰度", type: "select", options: opt(["2K", "4K"]), defaultValue: "2K" };
 // size「auto」只在改图有意义：官方原话「auto - Auto-match reference image aspect ratio (requires image_urls)」——
@@ -34,7 +34,7 @@ const APIMART_T2I_PARAMS: ModelParameterControl[] = [
 const APIMART_EDIT_PARAMS: ModelParameterControl[] = [
   { key: "size", label: "比例", type: "select", options: opt([...APIMART_RATIOS, "auto"]), defaultValue: "1:1" },
   APIMART_RESOLUTION,
-  { ...imageOutputCount(15), sharedSlotBudget: { slot: "image_ref", max: 15 } },
+  { ...imageOutputCount(14), sharedSlotBudget: { slot: "image_ref", max: 15 } },
 ];
 
 export const SEEDREAM_ARCHETYPE: ModelArchetype = {

@@ -687,6 +687,10 @@
       "reason": "视频生成能力的领域词表与契约"
     },
     {
+      "path": "electron/shared/imageCapabilities/kieImageWireFacts.ts",
+      "reason": "KIE 图像档案和请求校验共用的画幅与分辨率约束"
+    },
+    {
       "path": "electron/shared/imageCapabilities/runwayImageWireFacts.ts",
       "reason": "图像生成能力的领域词表与契约"
     },

@@ -1,3 +1,4 @@
+import { KIE_GPT_IMAGE_25_ONE_K_ONLY_RATIOS } from "../imageCapabilities/kieImageWireFacts";
 import { imageOutputCount } from "./imageOutputCount";
 import type { ModelParameterControl } from "../videoCapabilities/types";
 import type { ModelArchetype } from "./types";
@@ -45,7 +46,6 @@ import { enumOptions } from "./enumLabels";
 const opt = (values: string[]): ModelParameterControl["options"] => values.map((value) => ({ value, label: value }));
 
 /** kie 的 `aspect_ratio` 枚举（13 档，默认 auto）。末四档仅支持 1K。 */
-export const KIE_GPT_IMAGE_25_ONE_K_ONLY_RATIOS = ["27:16", "16:27", "9:8", "8:9"];
 const KIE_ASPECT_RATIOS = ["auto", "1:1", "3:2", "2:3", "4:3", "3:4", "16:9", "9:16", "21:9", ...KIE_GPT_IMAGE_25_ONE_K_ONLY_RATIOS];
 
 /** apimart 的 `size` 枚举（16 档，默认 auto）。apimart 另支持 `1600x1200` 这类精确像素，不在档案里暴露。 */

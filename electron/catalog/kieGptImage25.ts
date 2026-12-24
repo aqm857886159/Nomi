@@ -1,5 +1,5 @@
 // Stored mappings still invoke this transform on the final KIE wire body.
-import { KIE_GPT_IMAGE_25_ONE_K_ONLY_RATIOS } from "../shared/modelArchetypes/gptImage25";
+import { KIE_GPT_IMAGE_25_ONE_K_ONLY_RATIOS } from "../shared/imageCapabilities/kieImageWireFacts";
 import { registerRequestTransform, type RequestTransformContext } from "../tasks/requestTransforms";
 import { desktopT } from "../i18n";
 
@@ -17,7 +17,7 @@ export function validateKieGptImage25Body(body: unknown, _context?: RequestTrans
   const ratio = typeof input.aspect_ratio === "string" ? input.aspect_ratio : "";
   const resolution = typeof input.resolution === "string" ? input.resolution.toUpperCase() : "";
   if (!ratio || !resolution) return;
-  if (!(KIE_GPT_IMAGE_25_ONE_K_ONLY_RATIOS as readonly string[]).includes(ratio)) return;
+  if (!KIE_GPT_IMAGE_25_ONE_K_ONLY_RATIOS.includes(ratio)) return;
   if (resolution === "1K") return;
   throw new Error(desktopT("vendor.kieGptImage25.ratioOneKOnly", { ratio }));
 }
