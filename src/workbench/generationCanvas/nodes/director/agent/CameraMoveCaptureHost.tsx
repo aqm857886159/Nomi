@@ -31,10 +31,10 @@ import { frameTimes } from './cameraMoveSchedule'
 import type { CameraMove } from '../../../../../../electron/shared/director/vocab'
 import { CAMERA_MOVE_CAPTURE_FPS, readCameraMoveAutoCapture } from './createCameraMoveReferenceNode'
 import { DirectorHeadlessCapture, referenceVideoShortSide, type HeadlessCaptureResult } from './DirectorHeadlessCapture'
-import { describeCapturedFramePositions } from './describeCharacterPositions'
+import { persistPreview } from './directorPreviewPersist'
 import { notifyHostOutcome } from './hostNotice'
 import { readDirectorPreview } from '../model/directorPreviewState'
-import { applyPreviewCaptured, markPreviewFailed, previewAttemptTimeoutMs, previewCapturePlan } from './directorPreviewCapture'
+import { markPreviewFailed, previewAttemptTimeoutMs, previewCapturePlan } from './directorPreviewCapture'
 
 const CAMERA_MOVE_VIDEO_META_KEY = 'cameraMoveVideo'
 
@@ -125,29 +125,6 @@ async function persistAndAttach(nodeId: string, fps: number, title: string, capt
     },
   })
   if (config?.targetNodeId) attachToTarget(config.targetNodeId, persisted.url, config.move)
-  return true
-}
-
-/** 3D-BOX 预演：必须使用采帧时刻冻结的 capturedProject 计算首帧角色位置，禁止在异步落盘后再重读最新场景。 */
-export async function persistPreview(nodeId: string, revision: string, sourceFingerprint: string, fps: number, title: string, capture: HeadlessCaptureResult, originProject: ProjectExecutionContext | null, capturedProject: DirectorProject): Promise<boolean> {
-  const scene = capturedProject.scenes.find((item) => item.id === capturedProject.activeSceneId) ?? capturedProject.scenes[0]
-  const characterLayout = scene
-    ? describeCapturedFramePositions({
-      scene,
-      readback: capture.frameReadbacks[0],
-      aspect: capture.width / Math.max(1, capture.height),
-      openingFrame: true,
-    })
-    : ''
-  const persisted = await persistDirectorFramesVideo(capture.frames, nodeId, title, fps, originProject)
-  if (!persisted.url || (originProject && !isProjectExecutionContextCurrent(originProject))) return false
-  const createdAt = Date.now()
-  const outcome = applyPreviewCaptured(nodeId, revision, persisted.url, persisted.assetId, { id: createOutputId(), name: title, width: capture.width, height: capture.height, duration: capture.frames.length / fps, createdAt }, sourceFingerprint, characterLayout || undefined)
-  if (outcome?.toast) {
-    // 有提示 = 挂接核看过目标镜头；预演写回 ready 时照旧记着它（没有就退回指这个导演节点）
-    const director = useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === nodeId)
-    notifyAttach(readDirectorPreview(director)?.targetNodeId ?? nodeId, outcome.toast.message)
-  }
   return true
 }
 

@@ -50,10 +50,10 @@ function defaultLocale(): CharacterPositionsLocale {
   return lang.startsWith('en') ? 'en' : 'zh'
 }
 
-function horizontalLabel(ndcX: number, locale: CharacterPositionsLocale): string {
-  if (ndcX < -CENTER_NDC_THRESHOLD) return locale === 'en' ? 'left' : '左侧'
-  if (ndcX > CENTER_NDC_THRESHOLD) return locale === 'en' ? 'right' : '右侧'
-  return locale === 'en' ? 'center' : '中间'
+function horizontalLabel(ndcX: number, t: ReturnType<typeof i18n.getFixedT>): string {
+  if (ndcX < -CENTER_NDC_THRESHOLD) return t('director.agent.characterPositions.left')
+  if (ndcX > CENTER_NDC_THRESHOLD) return t('director.agent.characterPositions.right')
+  return t('director.agent.characterPositions.center')
 }
 
 export function describeCharacterPositions({
@@ -108,23 +108,21 @@ export function describeCharacterPositions({
   const maxDist = Math.max(...distances)
   const includeDepth = maxDist - minDist >= DEPTH_CUE_MIN_SPREAD
 
+  const t = i18n.getFixedT(locale === 'en' ? 'en' : 'zh-CN')
+  const cueSeparator = t('director.agent.characterPositions.cueSeparator')
+  const itemSeparator = t('director.agent.characterPositions.itemSeparator')
   const parts = projected.map((item) => {
-    const cues = [horizontalLabel(item.ndcX, locale)]
+    const cues = [horizontalLabel(item.ndcX, t)]
     if (includeDepth) {
-      if (item.distance <= minDist + DEPTH_CUE_BAND) cues.push(locale === 'en' ? 'closer' : '较近')
-      else if (item.distance >= maxDist - DEPTH_CUE_BAND) cues.push(locale === 'en' ? 'farther' : '较远')
+      if (item.distance <= minDist + DEPTH_CUE_BAND) cues.push(t('director.agent.characterPositions.closer'))
+      else if (item.distance >= maxDist - DEPTH_CUE_BAND) cues.push(t('director.agent.characterPositions.farther'))
     }
-    return locale === 'en' ? `${item.name} (${cues.join(', ')})` : `${item.name}（${cues.join('，')}）`
+    return t('director.agent.characterPositions.entry', { name: item.name, cues: cues.join(cueSeparator) })
   })
 
-  if (openingFrame) {
-    return locale === 'en'
-      ? `In the opening frame, left to right: ${parts.join(', ')}`
-      : `开头画面里，从左到右：${parts.join('、')}`
-  }
-  return locale === 'en'
-    ? `Left to right in frame: ${parts.join(', ')}`
-    : `画面从左到右：${parts.join('、')}`
+  return t(openingFrame ? 'director.agent.characterPositions.openingFrame' : 'director.agent.characterPositions.frame', {
+    items: parts.join(itemSeparator),
+  })
 }
 
 export type DescribeFrameReadbackInput = {

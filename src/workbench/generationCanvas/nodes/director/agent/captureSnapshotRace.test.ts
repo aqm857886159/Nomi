@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import i18n from '../../../../../i18n'
 import { useGenerationCanvasStore } from '../../../store/generationCanvasStore'
 import { DIRECTOR_NODE_KIND, DIRECTOR_PREVIEW_META_KEY, DIRECTOR_PROJECT_META_KEY, STAGING_AUTO_CAPTURE_META_KEY } from '../model/directorNodeMeta'
 import { createDefaultProject } from '../model/directorProject'
@@ -16,8 +17,8 @@ vi.mock('../bridge/persistOutputs', () => ({
   persistDirectorFramesVideo: persistMocks.video,
 }))
 
-import { persistStagingCaptureResult } from './StagingCaptureHost'
-import { persistPreview } from './CameraMoveCaptureHost'
+import { persistStagingCaptureResult } from './stagingCapturePersist'
+import { persistPreview } from './directorPreviewPersist'
 
 function deferred<T>() {
   let resolve!: (value: T) => void
@@ -123,7 +124,7 @@ describe('capture snapshot isolation during async persistence', () => {
       },
     })
 
-    const task = persistPreview(director.id, 'rev-1', 'fp-v2', 24, '3D-BOX preview', captureResult, null, capturedProject)
+    const task = persistPreview(director.id, 'rev-1', 'fp-v2', 24, i18n.t('director.agent.boxPreview'), captureResult, null, capturedProject)
 
     // Mutate the live director node to Alice, Carol WHILE async video persistence is in flight.
     store.updateNode(director.id, {
