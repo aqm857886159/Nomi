@@ -95,6 +95,7 @@
     }
   ],
   "recurrence_of": "2026-10-28-test-temp-owner-reclaim",
+  "context": { "kind": "not-context-related", "evidence": "测试收尾删目录的问题，不涉及 Agent 上下文。" },
   "recurrence": {
     "classification": "recurring",
     "reason": "Any script on any machine that passes a settings directory or a root could reach the recursive delete.",

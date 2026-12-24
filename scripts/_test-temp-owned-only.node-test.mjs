@@ -8,6 +8,7 @@ import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import * as temp from './_test-temp.mjs'
+import { cleanupTestTemp, makeTempDir } from './_test-temp.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const href = (rel) => pathToFileURL(path.join(repoRoot, rel)).href
@@ -16,8 +17,8 @@ const REFUSED = /test_temp_root_refused/
 
 /** 试验文件夹：box/{tmp,home,work} 各放三个邻居文件。子进程只看得见这套假位置。 */
 function sandbox(t) {
-  const root = temp.makeTempDir('owned-only-')
-  t.after(() => temp.cleanupTestTemp(root))
+  const root = makeTempDir('owned-only-')
+  t.after(() => cleanupTestTemp(root))
   const box = path.join(root, 'box')
   const dirs = { root, box, tmp: path.join(box, 'tmp'), home: path.join(box, 'home'), work: path.join(box, 'work') }
   for (const dir of [dirs.tmp, dirs.home, dirs.work]) {
@@ -164,10 +165,10 @@ test('真的磁盘根、仓库、系统临时目录写法：判断函数认得�
   for (const place of [path.parse(repoRoot).root, repoRoot, path.dirname(repoRoot), ...posix]) {
     assert.throws(() => temp.assertRemovableTestRoot(place), REFUSED, place)
   }
-  const own = temp.makeTempDir('judge-')
+  const own = makeTempDir('judge-')
   assert.equal(temp.assertRemovableTestRoot(own), own)
   assert.equal(temp.assertRemovableTestRoot(path.join(own, 'not-yet')), path.join(own, 'not-yet'))
-  temp.cleanupTestTemp(own)
-  temp.cleanupTestTemp(own) // 收两次不报错
-  temp.cleanupTestTemp(null) // isolate:false 的启动器就这么调
+  cleanupTestTemp(own)
+  cleanupTestTemp(own) // 收两次不报错
+  cleanupTestTemp(null) // isolate:false 的启动器就这么调
 })
