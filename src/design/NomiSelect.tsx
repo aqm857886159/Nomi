@@ -6,6 +6,7 @@ import { cn } from '../utils/cn'
 import { NOMI_OVERLAY_Z_INDEX } from './overlayLayers'
 import { fittedOptionsHeight } from './anchoredPopoverPlacement'
 import { NomiIdentityIcon, type NomiIdentityIconSource } from './NomiIdentityIcon'
+import { ICON_TIERS } from './iconTiers'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from './tooltip'
 
 /**
@@ -115,14 +116,8 @@ export type NomiSelectProps = {
    * 钳的是**视口**边界，不是这一列的边界，所以它不会帮忙。右对齐让它朝列内长。
    */
   dropdownAlign?: 'start' | 'end'
-  /**
-   * 列表底部的一行动作——**不是一个选项**，点它不选中任何值。
-   *
-   * 给「在这个列表本身上做点什么」用（第一个用例：模型框底部的「隐藏模型」）。与「更多」那行
-   * 同一处摆放、同一种形态，所以它不会长成下拉里的第二种心智。图标由调用方给：
-   * 这是设计系统组件，不该知道「隐藏」该用哪个图标。
-   */
-  footerAction?: { label: string; icon?: React.ReactNode; onSelect: () => void }
+  /** 固定在滚动区外的导航入口，点击关闭下拉，不提交选项。 */
+  footerAction?: { label: string; trailingIcon?: React.ReactNode; boardAnchor?: string; onSelect: () => void }
   /** 下拉最上面的小标题（如「生成方式」）：不是选项，键盘导航不进它。 */
   heading?: string
   /**
@@ -237,6 +232,8 @@ export function NomiSelect({
         : options.filter((option) => more || !option.more || option.value === value),
     [options, searchable, query, more, value],
   )
+  // 已选行即使标为 more 也一直可见，搜索过滤掉的行也不算折叠。
+  const collapsedCount = query ? 0 : options.length - visibleOptions.length
   const hasChips = React.useMemo(() => options.some((option) => (option.chips?.length ?? 0) > 0), [options])
   const optionsRef = React.useRef<HTMLDivElement | null>(null)
   // 行数不超过 NOMI_SELECT_WHOLE_ROWS 才整露（不设固定最高）；超过的菜单按 380 / 240 上限滚动，
@@ -450,22 +447,31 @@ export function NomiSelect({
             通用组件不知道自己会不会被挂进画布节点内部（如生成画布的行内参数面板把
             portalTarget 指回节点自身 DOM，而不是 document.body）——挂了就必须挡住滚轮被画布
             当缩放吃掉；没挂进画布时这两个 class 谁也不认，纯粹无操作。 */}
-        {/* 带图 + 说明的行（模型菜单）每行 46px：240 只放得下 5 行，翻一屏才见「隐藏模型」——放到 8 行高；尾行钉在滚动区外、永远看得见。 */}
+        {/* 带图 + 说明的行（模型菜单）每行 46px：240 只放得下 5 行，翻一屏才见管理入口——放到 8 行高；尾行钉在滚动区外、永远看得见。 */}
         <Combobox.Options ref={optionsRef} data-nomi-select-whole={showWhole ? '' : undefined} className={cn('nowheel nodrag overflow-auto', showWhole ? undefined : hasRichRows ? 'max-h-[380px]' : 'max-h-[240px]')}>
           {visibleOptions.length === 0 ? <Combobox.Empty>{t('common.noMatchingOptions')}</Combobox.Empty> : null}
           {renderedOptionElements}
-          {!more && !query && options.some((option) => option.more && option.value !== value) ? (
-            <button type="button" onClick={() => { setMore(true); combobox.resetSelectedOption() }} className="w-full px-2 py-1.5 text-left text-caption text-nomi-ink-60">{t('onboardingProviders.modelControls.more')}</button>
+          {collapsedCount > 0 ? (
+            <button
+              type="button"
+              data-nomi-select-expand
+              onClick={() => { setMore(true); combobox.resetSelectedOption() }}
+              className="mt-0.5 flex w-full items-center gap-1.5 border-t border-nomi-line-soft px-2 py-1.5 text-left text-caption text-nomi-ink-60 hover:bg-nomi-ink-05 hover:text-nomi-ink"
+            >
+              <IconChevronDown size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} aria-hidden />
+              {t('generationCommon.parameters.expandMoreModels', { count: collapsedCount })}
+            </button>
           ) : null}
         </Combobox.Options>
         {footerAction ? (
           <button
             type="button"
+            data-board={footerAction.boardAnchor}
             onClick={() => { combobox.closeDropdown(); footerAction.onSelect() }}
-            className="mt-0.5 flex w-full items-center gap-1.5 border-t border-nomi-line px-2 py-1.5 text-left text-caption text-nomi-ink-60 hover:bg-nomi-ink-05 hover:text-nomi-ink"
+            className="mt-0.5 flex w-full items-center gap-1.5 border-t border-nomi-line px-2 py-1.5 text-left text-caption font-medium text-nomi-ink-80 hover:bg-nomi-ink-05 hover:text-nomi-ink"
           >
-            {footerAction.icon}
-            {footerAction.label}
+            <span className="flex-1">{footerAction.label}</span>
+            {footerAction.trailingIcon}
           </button>
         ) : null}
       </Combobox.Dropdown>

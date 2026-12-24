@@ -42,7 +42,7 @@ const LOCALE_LABEL_KEY: Record<AppLocale, string> = { 'zh-CN': 'common.chinese',
 // 保留 6 个页签 ID 与全部深链兼容，理顺左栏顺序为：通用 / 模型 / AI 策略 / 自动化与权限 / 文件 / 关于；
 // 窗口尺寸永久锁定 800×600px（data-settings-frame="fixed"，Δheight === 0px），删除动态撑缩与 yOffset。
 export type SettingsTab = 'file' | 'models' | 'ai' | 'automation' | 'general' | 'about'
-export type SettingsInitialSection = 'automation' | 'ai-models' | 'tikhub-connector' | 'telemetry' | null
+export type SettingsInitialSection = 'automation' | 'ai-models' | 'model-box-subpage' | 'tikhub-connector' | 'telemetry' | null
 
 type TabEntry = { id: SettingsTab; icon: typeof IconFolder; labelKey: string }
 type TabGroup = { id: 'preferences' | 'connections' | 'application'; labelKey: string; tabs: TabEntry[] }
@@ -90,7 +90,8 @@ export function SettingsDialog({
 }): JSX.Element {
   const { t } = useTranslation()
   const { colorScheme, preference, setColorSchemePreference } = useNomiColorScheme()
-  const [tab, setTab] = React.useState<SettingsTab>(initialTab)
+  // 手动切页只打开页签首页，不能重放最初的整理页深链。
+  const [{ tab, section }, setPage] = React.useState({ tab: initialTab, section: initialSection })
   const [modelsMounted, setModelsMounted] = React.useState(initialTab === 'models')
   // 「去配置 KIE」这类请求：切到模型 tab 还不够，得让模型工作区直接落到那家的 Key 输入页。
   const [modelPageRequest, setModelPageRequest] = React.useState<ModelPageRequest>(initialModelPageRequest)
@@ -124,12 +125,14 @@ export function SettingsDialog({
     }
   }, [onClose, t])
 
-  const selectTab = React.useCallback((nextTab: SettingsTab): void => {
+  const selectTab = React.useCallback((nextTab: SettingsTab, nextSection: SettingsInitialSection = null): void => {
     if (nextTab === 'models') setModelsMounted(true)
-    setTab(nextTab)
+    setPage((current) => current.tab === nextTab && current.section === nextSection
+      ? current
+      : { tab: nextTab, section: nextSection })
   }, [])
 
-  React.useEffect(() => selectTab(initialTab), [initialTab, selectTab])
+  React.useEffect(() => selectTab(initialTab, initialSection), [initialTab, initialSection, selectTab])
 
   React.useEffect(() => {
     const frame = window.requestAnimationFrame(() => {
@@ -147,12 +150,12 @@ export function SettingsDialog({
   // 深链：那一节可能还没挂出来（「模型」页懒加载），每帧试到焦点真的进了那一节为止（settingsSectionFocus）。
   // 等自动化策略读完再开始：那之前「自动化」那一节的控件全是禁用的，落不上。
   React.useEffect(() => {
-    if (!initialSection || !automationPolicyLoaded) return undefined
+    if (!section || !automationPolicyLoaded) return undefined
     return focusSettingsSectionWhenReady({
       dialog: () => dialogRef.current,
-      section: () => contentRef.current?.querySelector<HTMLElement>(`[data-settings-section="${initialSection}"]`) ?? null,
+      section: () => contentRef.current?.querySelector<HTMLElement>(`[data-settings-section="${section}"]`) ?? null,
     })
-  }, [automationPolicyLoaded, initialSection, tab])
+  }, [automationPolicyLoaded, section, tab])
 
   React.useEffect(() => {
     let active = true
@@ -284,7 +287,7 @@ export function SettingsDialog({
             >
               {/* 本地 Suspense 保住懒加载边界；没有访问模型页时仍不会下载接入模块。 */}
               <React.Suspense fallback={<div className="px-5 py-4 pr-14 text-caption text-nomi-ink-40">{t('settings.automation.loading')}</div>}>
-                <OnboardingDrawer pageRequest={modelPageRequest} dataSourceRequested={initialSection === 'tikhub-connector'} />
+                <OnboardingDrawer pageRequest={modelPageRequest} dataSourceRequested={section === 'tikhub-connector'} />
               </React.Suspense>
             </div>
           ) : null}
@@ -388,6 +391,7 @@ export function SettingsDialog({
             >
               {automationPolicyBanner}
               <AiModelsSection
+                initialView={section === 'model-box-subpage' ? 'model-box' : 'main'}
                 settings={automationPolicy}
                 onChange={updateAutomationPolicy}
               />

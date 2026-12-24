@@ -32,6 +32,7 @@
 // 用法：node scripts/check-board-parity.mjs            （全部清单规则）
 //       node scripts/check-board-parity.mjs --debt     （打印已批过板的欠账汇总）
 import fs from 'node:fs'
+import { checkChangedBoardApprovals, parseBoardParityBase } from './lib/boardApprovalSource.mjs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
@@ -973,7 +974,7 @@ export function formatBoardDebtReport(summary, { color = false } = {}) {
   return lines.join('\n')
 }
 
-export async function runBoardParity({ dir = BOARDS_DIR, root = path.dirname(dir), peerRegistry, legacyComponentCounts } = {}) {
+export async function runBoardParity({ repoRoot = REPO_ROOT, baseRef = 'origin/main', dir = BOARDS_DIR, root = path.dirname(dir), peerRegistry, legacyComponentCounts } = {}) {
   const errors = []
   if (legacyComponentCounts === undefined) {
     legacyComponentCounts = loadLegacyComponentBaseline()
@@ -992,9 +993,7 @@ export async function runBoardParity({ dir = BOARDS_DIR, root = path.dirname(dir
   let scanner = null
   const referrersOf = (file) => (scanner ??= makeReferrerScanner())(file)
   const records = listBoardManifests({ dir, root })
-  for (const board of BOARD_NAMES) {
-    if (!records.some(row => row.dir === dir && row.board === board)) errors.push(`[${board}] 缺清单 ${board}.board.json`)
-  }
+  errors.push(...checkChangedBoardApprovals({ repoRoot, baseRef, dir, records, boardNames: BOARD_NAMES }))
   const places = new Map()
   for (const row of records) {
     const { board, manifest, dirName } = row
@@ -1015,7 +1014,7 @@ async function main() {
     if (process.argv.includes('--fail-on-overdue') && summary.overdueBoards > 0) process.exit(1)
     return
   }
-  const errors = await runBoardParity()
+  const errors = await runBoardParity({ baseRef: parseBoardParityBase() })
   if (errors.length) {
     console.error(`拍板图对账未通过（${errors.length} 条）：`)
     for (const e of errors) console.error(`  ✗ ${e}`)

@@ -20,10 +20,12 @@ import { modeTransportFor } from "../shared/videoCapabilities/modeTransport";
 import type { ArchetypeMode } from "../shared/videoCapabilities/types";
 import { validateModeConstraints } from "../shared/videoCapabilities/crossFieldConstraints";
 import { modeForInputs, modesInTask, slotCountsForMode, statedMode } from "../shared/modelArchetypes/modeForInputs";
-import { effectiveModeParams } from "../shared/modelArchetypes/modeParams";
+import { effectiveModeParams, modeWhenUnrecorded } from "../shared/modelArchetypes/modeParams";
 import { resolveModelArchetype, type ModelArchetype } from "../shared/modelArchetypes";
 import { referenceDemandsForCandidate, type ReferenceDemand } from "../shared/canvas/edgeAdmission";
 import { modeInputRefusal } from "../catalog/modeInputRefusal";
+import { aspectRatioControlsOf, aspectRatioParameter, deriveVideoAspectDefault, imageDimensionRatio, parseAspectRatioValue } from "../shared/aspectRatioValue";
+import type { ResolveAssetReferenceIdentity } from "./semanticGenerationCandidate";
 import { projectSemanticAspectRatio } from "./semanticAspectRatio";
 import { admitAuthoredDuration, admitAuthoredDurationWithAdjustment, type DraftParameterAdjustment } from "./generationAuthoredDuration";
 import { paramSeconds } from "../shared/videoCapabilities/paramValue";
@@ -41,11 +43,7 @@ export function videoRecommendationInput(candidate: PlanCandidate): VideoGenerat
   if (candidate.references.some((reference) => !reference.kind)) return null;
   const parameters = candidate.parameters;
   const durationSeconds = paramSeconds(parameters);
-  // `aspectRatio` 是语义载体键（写入口翻译之前，定模式那一步读得到它），之后读到的就是真实键。
-  const aspectRatio = typeof parameters.aspectRatio === "string"
-    ? parameters.aspectRatio
-    : typeof parameters.aspect_ratio === "string" ? parameters.aspect_ratio
-      : typeof parameters.size === "string" ? parameters.size : undefined;
+  const aspectRatio = aspectRatioParameter(parameters, "recommendation");
   const quality = parameters.quality === "draft" || parameters.quality === "balanced" || parameters.quality === "final"
     ? parameters.quality
     : undefined;
@@ -272,6 +270,9 @@ function acceptedParameterSchema(
 }
 
 type AuthoredCandidateAdmissionOptions = {
+  resolveAsset?: ResolveAssetReferenceIdentity;
+  /** A patch translates only the named fields. Seed after the merge. */
+  partial?: boolean;
   /** 同批次分镜通过 `storyboard.anchorIds` 传入的锚点产出需求（非 text 锚点才计入参考输入）。 */
   extraReferenceDemands?: readonly ReferenceDemand[];
   /** 是否在本次归一中校验显式 `modeId` 的必填参考槽；默认按入参候选是否显式写了 `modeId` 判定。 */
@@ -280,13 +281,12 @@ type AuthoredCandidateAdmissionOptions = {
   noteAdjustment?: (adjustment: DraftParameterAdjustment) => void;
 };
 
-/** 认出候选此刻的档案与显式方式（视频走视频候选特化，其余图像/音频/3D 走通用档案入口）。 */
-function archetypeAndExplicitModeFor(
+/** 认出候选此刻的档案与方式（视频走视频候选特化，其余图像/音频/3D 走通用档案入口）。 */
+function archetypeAndModeFor(
   candidate: PlanCandidate,
   candidates: readonly VideoModelCandidate[] | undefined,
 ): { archetype: ModelArchetype; mode: ArchetypeMode } | null {
   const modeId = typeof candidate.modeId === "string" ? candidate.modeId.trim() : "";
-  if (!modeId) return null;
   const selected = candidates ? videoCandidateForPlan(candidate, candidates) : null;
   if (selected) {
     const archetype: ModelArchetype = { ...selected.videoCandidate.archetype, modes: effectiveVideoModes(selected.videoCandidate) };
@@ -300,7 +300,8 @@ function archetypeAndExplicitModeFor(
     vendorKey: candidate.providerId,
     meta: row?.meta,
   }, { variant: { variantId: candidate.variantId, modelId: candidate.modelId } });
-  const mode = archetype ? statedMode(archetype, modeId) : undefined;
+  const mode = archetype && (modeId ? statedMode(archetype, modeId)
+    : modeWhenUnrecorded(archetype, candidate.mode, candidate.providerId));
   return archetype && mode ? { archetype, mode } : null;
 }
 
@@ -313,7 +314,8 @@ export function admitExplicitModeInputs(
   candidates: readonly VideoModelCandidate[] | undefined,
   extraReferenceDemands: readonly ReferenceDemand[] = [],
 ): void {
-  const resolved = archetypeAndExplicitModeFor(candidate, candidates);
+  if (!candidate.modeId?.trim()) return;
+  const resolved = archetypeAndModeFor(candidate, candidates);
   if (!resolved) return;
   const { archetype, mode } = resolved;
   const demands = [...referenceDemandsForCandidate(candidate.references), ...extraReferenceDemands];
@@ -337,6 +339,34 @@ export function admitExplicitModeInputs(
     { code: "mode_input_missing", path: "references", ...(slot && slot.min > 0 ? { min: slot.min } : {}) },
     { code: "parameter_not_allowed", field: "references", detail },
   );
+}
+
+/** Use the selected mode and project-owned asset facts. Dimensions never enter the signed reference. */
+export function seedVideoCandidateAspect(
+  candidate: PlanCandidate,
+  candidates: readonly VideoModelCandidate[] | undefined,
+  resolveAsset?: ResolveAssetReferenceIdentity,
+): PlanCandidate {
+  const images = candidate.references.filter(ref => (ref.kind ?? "image") === "image" && ref.role !== "character" && ref.role !== "audio");
+  if (!images.length) return candidate;
+  const resolved = archetypeAndModeFor(candidate, candidates);
+  const mode = resolved?.mode;
+  if (!mode || resolved.archetype.kind !== "video" || mode.intent === "edit" || mode.intent === "text") return candidate;
+  // draft_shots supplies asset ids without roles. Let the mode's slot allocation identify a first frame.
+  const first = images.find(ref => ref.role === "first_frame")
+    ?? (mode.intent === "single" || slotCountsForMode(mode, referenceDemandsForCandidate(images)).first_frame
+      ? images.find(ref => ref.role !== "last_frame") : undefined);
+  const ratioOf = (ref: PlanCandidate["references"][number]) => {
+    const asset = resolveAsset?.(ref.assetId);
+    return asset?.kind === "image" && asset.contentHash === ref.contentHash && asset.version === ref.version
+      ? imageDimensionRatio(asset.width, asset.height) : null;
+  };
+  const choice = deriveVideoAspectDefault(aspectRatioControlsOf(mode.params), {
+    firstFrame: first && ratioOf(first),
+    otherRatios: images.filter(ref => ref !== first).map(ref => parseAspectRatioValue(ratioOf(ref))).filter(value => value !== null),
+  });
+  if (!choice || candidate.parameters[choice.key] != null) return candidate;
+  return { ...candidate, parameters: { ...candidate.parameters, [choice.key]: choice.value }, derivedVideoAspectKey: choice.key };
 }
 
 /**
@@ -376,7 +406,7 @@ export function normalizeAuthoredCandidate(
   if (options?.enforceExplicitModeInputs ?? explicitModeId) {
     admitExplicitModeInputs(authored, candidates, options?.extraReferenceDemands);
   }
-  return authored;
+  return options?.partial ? authored : seedVideoCandidateAspect(authored, candidates, options?.resolveAsset);
 }
 
 /**
