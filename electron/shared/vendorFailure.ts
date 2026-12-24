@@ -147,7 +147,10 @@ export function detectBalance(message: string): boolean {
     || /\b(?:insufficient|not enough|out of)[ _-]+(?:account[ _-]+|user[ _-]+|remaining[ _-]+)?(?:balance|credits?|funds|quota)\b/i.test(withoutPromptEcho)
     || /\bno[ _-]+(?:account[ _-]+|user[ _-]+|remaining[ _-]+)?(?:balance|credits?|funds|quota)\b(?![ _-]+(?:card|were|was|is|are|charged|deducted|spent|billed|debited|data|info|information|details?|history|record|available|found|returned|loaded|fetched)\b)/i.test(withoutPromptEcho)
     || /\b(?:balance|credits?|quota)[ _-]+(?:(?:is|are|has been|have been)[ _-]+)?(?:too low|insufficient|not enough|exhausted|depleted|used up|ran out)\b/i.test(withoutPromptEcho)
-    || /\b(?:exceeded (?:your )?current quota|(?:exhausted|used up) (?:your |the )?(?:credits?|quota)|quota exceeded)\b/i.test(withoutPromptEcho)
+    || /\b(?:exceeded (?:your )?current quota|(?:exhausted|used up) (?:your |the )?(?:credits?|quota))\b/i.test(withoutPromptEcho)
+    // 只认单独的「Quota exceeded」或明确的账户配额，避免截取模型或时间窗口的限流提示。
+    || /^quota exceeded[.!]?$/i.test(withoutPromptEcho.trim())
+    || /\b(?:account|user|billing) quota exceeded\b/i.test(withoutPromptEcho)
     || /\b(?:please (?:recharge|top[ -]?up)|top[ -]?up your (?:account|balance|credits?)|arrears)\b/i.test(withoutPromptEcho);
 }
 
