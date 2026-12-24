@@ -223,4 +223,51 @@ describe('external MCP production artifact reads', () => {
     expect(result.content[0].text).not.toContain('javascript:')
     expect(result.structuredContent?.nomiOutcome?.openInNomi).toBeUndefined()
   })
+
+  it('preserves brief and direction artifact bodies verbatim across zh-CN and en reads', async () => {
+    const sample = '开场镜头，联系手机 13812345678，邮箱 creator@example.com，参考图 https://example.com/ref.png?key=abc123def456，气氛关键词 token: 夜景，慢推。'
+    for (const locale of ['zh-CN', 'en'] as const) {
+      const frames: Frame[] = []
+      const invoke = vi.fn(async (_method: string, params: Record<string, unknown>) => {
+        if (params.artifactId === 'artifact-brief-v1') {
+          return {
+            artifactId: 'artifact-brief-v1', projectId: 'project-1', runId: 'run-1', kind: 'brief', status: 'adopted',
+            version: 1, contentHash: 'hash-brief-v1', brief: { goal: sample, notes: sample },
+          }
+        }
+        return {
+          artifactId: 'artifact-direction-v1', projectId: 'project-1', runId: 'run-1', kind: 'direction', status: 'candidate',
+          version: 1, contentHash: 'hash-direction-v1', brief: { goal: sample }, statusReason: 'awaiting_direction',
+          candidates: [
+            { key: 'noir', title: `夜景方案 ${sample}`, oneLiner: sample },
+            { key: 'warm', title: '暖调方案', oneLiner: '慢推收尾' },
+          ],
+        }
+      })
+      const protocol = createMcpProtocol({
+        send: (message) => frames.push(message as Frame),
+        invoke: invoke as McpTransport['invoke'],
+        isAppOpen: () => true,
+        locale,
+      } as McpTransport)
+
+      protocol.handleIncoming({ jsonrpc: '2.0', id: 40, method: 'tools/call', params: {
+        name: 'nomi_read', arguments: { target: 'artifact_content', projectId: 'project-1', runId: 'run-1', artifactId: 'artifact-brief-v1' },
+      } })
+      protocol.handleIncoming({ jsonrpc: '2.0', id: 41, method: 'resources/read', params: {
+        uri: 'nomi://project/project-1/run/run-1/artifact/artifact-brief-v1',
+      } })
+      protocol.handleIncoming({ jsonrpc: '2.0', id: 42, method: 'resources/read', params: {
+        uri: 'nomi://project/project-1/run/run-1/artifact/artifact-direction-v1',
+      } })
+      await vi.waitFor(() => { expect(frames).toHaveLength(3) })
+
+      const briefResource = JSON.parse((nextFrame(frames, 41).result as { contents: Array<{ text: string }> }).contents[0].text)
+      expect(briefResource.brief).toEqual({ goal: sample, notes: sample })
+      const directionResource = JSON.parse((nextFrame(frames, 42).result as { contents: Array<{ text: string }> }).contents[0].text)
+      expect(directionResource.brief).toEqual({ goal: sample })
+      expect(directionResource.candidates[0]).toEqual({ key: 'noir', title: `夜景方案 ${sample}`, oneLiner: sample })
+      expect(nextFrame(frames, 40).result).toBeDefined()
+    }
+  })
 })

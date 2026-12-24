@@ -108,7 +108,7 @@ type DataContext = 'operation' | 'candidate' | 'shot' | 'run' | 'gate' | 'stage'
 
 function authorField(context: DataContext, key: string): boolean {
   if (context === 'operation' && ['plan', 'draft', 'candidates'].includes(key)) return true
-  if (context === 'artifact') return ['content', 'plan', 'instruction', 'title', 'description'].includes(key)
+  if (context === 'artifact') return ['content', 'plan', 'brief', 'instruction', 'title', 'description'].includes(key)
   if (context === 'candidate' || context === 'shot' || context === 'operation') {
     return ['prompt', 'title', 'description', 'parameters', 'storyboard', 'sceneOneLiner', 'shotSummary'].includes(key)
       || ((context === 'operation' || context === 'shot') && key === 'candidate')
@@ -161,7 +161,7 @@ function projectData(value: unknown, context: DataContext = 'operation'): unknow
     .flatMap(([key, item]) => {
       // Both branches are selected by the envelope's author-owned field, before inspecting its content.
       if (authorField(context, key)) return [[key, item]]
-      if (context === 'gate' && key === 'directionCandidates') return [[key, publicDirectionCandidates(item)]]
+      if ((context === 'gate' && key === 'directionCandidates') || (context === 'artifact' && key === 'candidates')) return [[key, publicDirectionCandidates(item)]]
       if (context === 'gate' && key === 'decidedChoiceKey') return [[key, directionKey(item)]]
       if (!diagnostic && typeof item === 'string') {
         if (key === 'openInNomi') return [[key, safeNomiDeepLink(item) || undefined]]
