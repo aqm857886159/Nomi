@@ -6,10 +6,12 @@
 // shaping（路径→single/csv/repeat 暴露形态）抽成纯函数可裸测。
 
 import { writeFileSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import path from "node:path";
 import { locateLocalAssets } from "../assets/localAssetFile";
 import { extensionFromMime, extensionFromUrl } from "../assets/assetPaths";
 import { hardenedFetch } from "../hardenedFetch";
+import { logWarn } from "../logging/logger";
 import { unreadableLocalAsset } from "./assetLocalization";
 
 export type FileParamSpec = { param: string; expose: string; mode: "single" | "csv" | "repeat" | "array"; flag?: string };
@@ -37,7 +39,7 @@ export function shapeFileParam(spec: FileParamSpec, paths: string[]): string | s
 }
 
 /** 物化单个资产 URL → 本地绝对路径。nomi-local 零拷贝；http/data 下到 tmpDir（返回路径供清理）。取不到就抛。 */
-export async function materializeAssetToPath(url: string, tmpDir: string): Promise<{ filePath: string; temp: boolean }> {
+async function materializeAssetToPath(url: string, tmpDir: string): Promise<{ filePath: string; temp: boolean }> {
   const u = url.trim();
 
   // nomi-local：直接取绝对路径（零拷贝）。认地址自带的项目：从别的项目拖来的图也读得到。
@@ -92,6 +94,18 @@ function unique(): string {
   return `${counter.toString(36)}-${process.pid}`;
 }
 
+/** 物化一组资产，顺序不变。有一张取不到就停，这次的临时目录连同已经写下的几张一起删掉：后面没有子进程来收尾了。 */
+export async function materializeAssets(urls: string[], tmpDir: string): Promise<{ filePath: string; temp: boolean }[]> {
+  const files: { filePath: string; temp: boolean }[] = [];
+  try {
+    for (const url of urls) files.push(await materializeAssetToPath(url, tmpDir));
+  } catch (error) {
+    await rm(tmpDir, { recursive: true, force: true }).catch((left) => logWarn("catalog", "reference-temp-dir-left", undefined, left));
+    throw error;
+  }
+  return files;
+}
+
 /**
  * 物化一个 op 的所有 fileParams：读 params[param] 的 URL → 本地路径 → 按 mode 写回 params[expose]。
  * 直接改传入的 params 对象（context.request.params）。返回需清理的 temp 文件路径列表。
@@ -103,14 +117,9 @@ export async function materializeInputFiles(
 ): Promise<string[]> {
   const tempFiles: string[] = [];
   for (const spec of fileParams) {
-    const urls = toUrlList(params[spec.param]);
-    const paths: string[] = [];
-    for (const url of urls) {
-      const { filePath, temp } = await materializeAssetToPath(url, tmpDir);
-      paths.push(filePath);
-      if (temp) tempFiles.push(filePath);
-    }
-    params[spec.expose] = shapeFileParam(spec, paths);
+    const files = await materializeAssets(toUrlList(params[spec.param]), tmpDir);
+    params[spec.expose] = shapeFileParam(spec, files.map((file) => file.filePath));
+    tempFiles.push(...files.filter((file) => file.temp).map((file) => file.filePath));
   }
   return tempFiles;
 }
