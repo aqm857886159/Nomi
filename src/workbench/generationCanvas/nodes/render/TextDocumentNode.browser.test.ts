@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { chromium, type Browser, type Page } from 'playwright'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { bundleProduct, openProductPage } from '../../../../design/productPage.testkit'
+import { assertTailwindApplied, freshTailwindCss } from '../../../../../tests/ux/_freshTailwindCss.mjs'
 
 /**
  * 画布文字节点：盘上有的字，节点里就看得见；接着写，一个字不少（2026-12-24，正式版 v0.25.1 上坐实）。
@@ -16,6 +17,7 @@ import { ReactFlowProvider } from '@xyflow/react'
 import i18n from './src/i18n'
 import { NomiPreviewHost } from './src/design/previewHost'
 import TextDocumentNode from './src/workbench/generationCanvas/nodes/render/TextDocumentNode'
+import { NodeFailureReport } from './src/workbench/generationCanvas/nodes/NodeErrorReport'
 import WorkbenchEditor from './src/workbench/creation/WorkbenchEditor'
 import { useWorkbenchStore } from './src/workbench/workbenchStore'
 import { useGenerationCanvasStore } from './src/workbench/generationCanvas/store/generationCanvasStore'
@@ -40,11 +42,16 @@ const find = (id) => canvas().nodes.find((node) => node.id === id)
 const project = createProjectSessionTestHarness()
 let show
 function Shown() {
-  const [shown, setShown] = React.useState(null)
-  show = setShown
+  const [{ shown, box }, setShown] = React.useState({ shown: null })
+  show = (shown, box) => setShown({ shown, box })
   const node = useGenerationCanvasStore((state) => state.nodes.find((item) => item.id === shown))
   if (shown === 'writing') return <div style={{ width: 700, height: 500 }}><WorkbenchEditor /></div>
-  return node ? <div data-node style={{ width: 340, height: 320 }}><TextDocumentNode node={node} /></div> : null
+  return node ? (
+    <div data-node style={{ position: 'relative', width: 340, height: 320, ...box }}>
+      <NodeFailureReport node={node} onFeedback={() => {}} summaryVisible={false} />
+      <TextDocumentNode node={node} />
+    </div>
+  ) : null
 }
 window.markdown = (text) => ({ type: 'doc', content: markdownToTiptapContent(text) })
 window.add = (contentJson) => {
@@ -53,7 +60,8 @@ window.add = (contentJson) => {
   canvas().updateNode(node.id, { meta: { modelVendor: 'v', modelKey: 'm' } })
   return node.id
 }
-window.show = (id) => show(id)
+window.show = (id, box) => show(id, box)
+window.language = (language) => i18n.changeLanguage(language)
 window.openWriting = (contentJson) => {
   const store = useWorkbenchStore.getState()
   store.setWorkbenchDocument({ ...store.workbenchDocument, contentJson })
@@ -111,7 +119,7 @@ window.downstreamPrompt = (id) => {
 window.editor = () => document.querySelector('.ProseMirror').editor
 /** 全选复制时，编辑器放进剪贴板的那段纯文字（不碰系统剪贴板）。 */
 window.copiedText = () => { const { view } = window.editor(); return view.serializeForClipboard(view.state.doc.slice(0, view.state.doc.content.size)).text }
-window.unreadNotice = () => i18n.t('generationCommon.textDocument.unread')
+window.say18n = (key) => i18n.t('generationCommon.' + key)
 createRoot(document.getElementById('root')).render(
   <NomiPreviewHost locale="zh-CN"><ReactFlowProvider><Shown /></ReactFlowProvider></NomiPreviewHost>,
 )
@@ -205,7 +213,7 @@ beforeAll(async () => {
 }, 120_000)
 afterAll(async () => { await browser?.close() })
 beforeEach(async () => {
-  page = await browser.newPage({ viewport: { width: 900, height: 700 } })
+  page = await browser.newPage({ viewport: { width: 900, height: 700 }, permissions: ['clipboard-read', 'clipboard-write'] })
   page.setDefaultTimeout(5000)
   await openProductPage(page, { scripts: [script] })
 })
@@ -312,7 +320,8 @@ describe('模型在写，创作者接着打字', () => {
     await page.keyboard.type(MINE.slice(2, 5))
     await run('say', '三遍。')
     await page.keyboard.type(MINE.slice(5))
-    expect(await seen()).toEqual([`${FIRST}${MINE}`, SECOND])
+    expect(await seen()).toEqual([`${FIRST}${MINE}`, SECOND, THEIRS])
+    expect(await savedWords(id)).toBe(`${FIRST}${MINE}${SECOND}`)
     await run('end', 'finish')
     expect(await seen()).toEqual([`${FIRST}${MINE}`, SECOND, THEIRS])
     await page.keyboard.type('好')
@@ -402,11 +411,178 @@ describe('改写选中的字', () => {
   })
 })
 
+describe('写的时候看得见，没换上的拿得回来', () => {
+  const WRITING = '[data-node] [data-text-writing]'
+  const SEE = '[data-node] [data-text-see-result]'
+  const RESULT = '[data-text-written-result]'
+  const LONG: Doc = { type: 'doc', content: Array.from({ length: 30 }, (_, index) => paragraph(`第 ${index + 1} 段。`)) }
+  const lines = (count: number, from = 1) => Array.from({ length: count }, (_, index) => `新 ${index + from}\n\n`).join('')
+  /** 滚到哪了、底下还剩多少。跟随要等钟走一下才滚，所以每看一次拨一点。 */
+  const region = async () => {
+    await run('pass', 2)
+    return page.locator('[data-node] section').evaluate((element) => ({ top: element.scrollTop, left: element.scrollHeight - element.clientHeight - element.scrollTop }))
+  }
+  /** 这一行在正文里的位置（滚动不算）。 */
+  const placeOf = (text: string) => page.locator('[data-node] p', { hasText: text }).evaluate((line) => {
+    const scroll = line.closest('section')!
+    return line.getBoundingClientRect().top - scroll.getBoundingClientRect().top + scroll.scrollTop
+  })
+  const toBottom = () => expect.poll(async () => (await region()).left).toBeLessThanOrEqual(1)
+  const footer = () => page.locator('[data-text-node-footer] > span').first().innerText()
+  const styled = async () => { await page.addStyleTag({ content: freshTailwindCss() }); await assertTailwindApplied(page, '文字节点') }
+  /** 整篇重写写到一半（或写完但原文改过），正文没换，字留在「看结果」里。 */
+  const leftOver = async (text: string, how = 'stop'): Promise<string> => {
+    const id = await open(ORIGINAL)
+    await run('begin', id, 'replace')
+    await run('say', text)
+    if (how === 'finish') await typeAtEnd('好')
+    await run('end', how)
+    return id
+  }
+
+  it('原文很长：跟着新字往下走；写完变成正文，字不挪位，最后一行还在眼前', async () => {
+    await styled()
+    const id = await open(LONG)
+    expect((await region()).top).toBe(0)
+    await run('begin', id)
+    for (let from = 1; from <= 21; from += 10) {
+      await run('say', lines(10, from))
+      await toBottom()
+    }
+    const before = await placeOf('新 30')
+    await run('end', 'finish')
+    expect(await page.locator(WRITING).count()).toBe(0)
+    expect(await placeOf('新 30')).toBe(before)
+    expect((await region()).left).toBeLessThanOrEqual(1)
+  })
+
+  it('空节点从头写：第一行就在以后的位置，写完不跳', async () => {
+    await styled()
+    const id = await open({ type: 'doc', content: [] })
+    await run('begin', id)
+    await run('say', FIRST)
+    const before = await placeOf(FIRST)
+    await run('end', 'finish')
+    expect(await placeOf(FIRST)).toBe(before)
+  })
+
+  it.each(['往上滚', '在正文里打字'])('%s：不再跟；下一次写又跟', async (what) => {
+    await styled()
+    const id = await open(LONG)
+    await run('begin', id)
+    await run('say', lines(2))
+    await toBottom()
+    if (what === '往上滚') {
+      await page.locator('[data-node] section').hover()
+      await page.mouse.wheel(0, -60)
+      await expect.poll(async () => (await region()).left).toBeGreaterThan(30)
+    } else {
+      await page.locator(`${EDITOR} p`, { hasText: '第 30 段' }).click()
+      await page.keyboard.type('好')
+    }
+    const { top } = await region()
+    await run('say', lines(10, 3))
+    for (let look = 0; look < 5; look += 1) {
+      await page.waitForTimeout(40)
+      expect((await region()).top).toBe(top)
+    }
+    await run('end', 'finish')
+    await run('begin', id)
+    await run('say', lines(2, 40))
+    await toBottom()
+  })
+
+  it.each([
+    ['整篇', '停下', 'stop', 'unfinished'], ['整篇', '写完但原文改过', 'finish', 'edited'],
+    ['选中', '停下', 'stop', 'unfinishedSelection'], ['选中', '写完但那段改过', 'finish', 'editedSelection'],
+  ])('%s，%s：底下说一句，点「看结果」拿得到；下一次开始写就收起', async (what, _why, how, key) => {
+    await styled()
+    const id = await open(ORIGINAL)
+    await page.locator(`${EDITOR} p`).last().click({ clickCount: 3 })
+    await run('begin', id, what === '选中' ? 'rewrite' : 'replace')
+    await run('say', '她把旧船票折进口袋。')
+    expect(await page.locator(WRITING).count()).toBe(what === '选中' ? 0 : 1)
+    if (how === 'finish') {
+      await typeAtEnd('')
+      await page.keyboard.press('Backspace')
+    }
+    await run('end', how)
+    expect(await seen()).toEqual([FIRST, how === 'finish' ? SECOND.slice(0, -1) : SECOND])
+    expect(await footer()).toBe(await run('say18n', `textDocument.${key}`))
+    await reopen(id)
+    await page.locator(SEE).click()
+    expect(await page.locator(RESULT).locator('p').allInnerTexts()).toEqual(['她把旧船票折进口袋。'])
+    await page.keyboard.press('Escape')
+    expect(await page.locator(RESULT).count()).toBe(0)
+    // 开着的时候又写起来（Agent 发起的）：那一行和那一块都收起；这次又停下，也不会自己弹开。
+    await page.locator(SEE).click()
+    await run('begin', id, 'replace')
+    expect(await page.locator(`${SEE}, ${RESULT}`).count()).toBe(0)
+    await run('say', '另一版。')
+    await run('end', 'stop')
+    await page.locator(SEE).waitFor()
+    expect(await page.locator(RESULT).count()).toBe(0)
+  })
+
+  it('一个字都没收到就停下：没有这一行', async () => {
+    const id = await open(ORIGINAL)
+    await run('begin', id, 'replace')
+    await run('end', 'stop')
+    expect(await page.locator('[data-text-node-footer]').count()).toBe(0)
+  })
+
+  it('复制出来贴回节点：表格、待办、高亮都还在', async () => {
+    const written = '她把==旧船票==塞回口袋。\n\n- [ ] 拍雨夜\n- [x] 拍天台\n\n| 镜号 | 景别 |\n| --- | --- |\n| 1 | 远景 |'
+    await leftOver(written)
+    await page.locator(SEE).click()
+    await page.locator('[data-text-written-copy]').click()
+    await expect.poll(() => page.locator('[data-text-written-copy]').innerText()).toBe(await run('say18n', 'error.copied'))
+    await page.keyboard.press('Escape')
+    const pasted = await open({ type: 'doc', content: [] })
+    await page.locator(EDITOR).click()
+    await page.keyboard.press('ControlOrMeta+v')
+    await page.locator(`${EDITOR} td`).first().waitFor()
+    const expected = await run<Doc>('markdown', written)
+    // 表格后面编辑器自己留一个空段，好接着打字；不是贴丢了什么。
+    const { content } = await run<Doc>('body', pasted)
+    expect(content.at(-1)).toEqual({ type: 'paragraph' })
+    expect(content.slice(0, -1)).toMatchObject(expected.content as object[])
+  })
+
+  it('断线：错误提示里「重试」后面就是「看结果」；关掉提示，底下那一行接着说', async () => {
+    await styled()
+    await leftOver('她把旧船票', 'breakOff')
+    const alert = page.locator('[data-node] [role="alert"]')
+    const see = await run('say18n', 'textDocument.seeResult')
+    const names = (await alert.locator('[data-board="retired.fail-footer-overflow"] button').allInnerTexts()).map((name) => name.trim())
+    expect(names.indexOf(see as string)).toBe(1)
+    await alert.locator(SEE.split(' ')[1]).click()
+    expect(await page.locator(RESULT).locator('p').allInnerTexts()).toEqual(['她把旧船票'])
+    await page.keyboard.press('Escape')
+    await alert.getByRole('button', { name: await run('say18n', 'error.dismiss') }).click()
+    expect(await footer()).toBe(await run('say18n', 'textDocument.unfinished'))
+  })
+
+  it.each([
+    ['画布最右下角', { position: 'fixed', right: 0, bottom: 0 }],
+    ['缩到最小，贴着右下角', { position: 'fixed', right: 0, bottom: 0, transform: 'scale(.2)', transformOrigin: 'right bottom' }],
+    ['缩到最小，贴着左上角', { position: 'fixed', left: 0, top: 0, transform: 'scale(.2)', transformOrigin: 'left top' }],
+  ])('%s：「看结果」那一块整个在窗口里，字很长就在里面滚', async (_where, box) => {
+    await styled()
+    const id = await leftOver(lines(60))
+    await run('show', id, box)
+    await page.locator(SEE).evaluate((button) => (button as HTMLElement).click())
+    const rect = await page.locator(RESULT).boundingBox()
+    expect(rect && rect.x >= 0 && rect.y >= 0 && rect.x + rect.width <= 900 && rect.y + rect.height <= 700).toBe(true)
+    await page.locator('[data-text-written-copy]').click()
+  })
+})
+
 describe('正文里有这一版不认识的格式', () => {
   it('看得见字，说清楚怎么办，写不进去；点了、打了字，盘上原样', async () => {
     const id = await open(FUTURE)
     expect(await seen()).toEqual([FIRST, SECOND])
-    expect(await page.locator('[data-text-node-footer="unread"]').innerText()).toBe(await run('unreadNotice'))
+    expect(await page.locator('[data-text-node-footer="unread"]').innerText()).toBe(await run('say18n', 'textDocument.unread'))
     expect(await page.locator('[data-node] [contenteditable="true"]').count()).toBe(0)
     await page.locator(UNREAD).click()
     await page.keyboard.type('好')
@@ -432,7 +608,7 @@ describe('正文里有这一版不认识的格式', () => {
     const text = await page.locator('[data-document-unread]').innerText()
     expect(text).toContain(FIRST)
     expect(text).toContain(SECOND)
-    expect(text).toContain(await run('unreadNotice'))
+    expect(text).toContain(await run('say18n', 'textDocument.unread'))
     expect(await page.locator('.workbench-editor [contenteditable="true"]').count()).toBe(0)
     // 翻一眼空白的新稿子再回来，还是只给看；空稿子那句「开始写」不会盖在原文上。
     const starter = page.locator('[data-board="u3.creation.empty-starter"]')

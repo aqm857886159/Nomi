@@ -1052,6 +1052,13 @@ export const zhGenerationCommon = {
     label: '文本',
     // 节点底部和写作页同一句：正文里有这一版编辑器不认识的格式，只给看，不给写。
     unread: '有这一版不认识的格式，更新 Nomi 后再改',
+    // 模型写的字没换进正文：写完了但原文这段时间改过；没写完（停下、断线）。
+    edited: '原文刚才改过了，没有替换',
+    editedSelection: '选的那段刚才改过了，没有替换',
+    unfinished: '没写完，原文没有换',
+    unfinishedSelection: '没写完，选的那段没有换',
+    seeResult: '看结果',
+    copy: '复制',
   },
   // 节点生成浮框底栏 v1（样张 docs/design/2026-09-10-node-composer-bar-v1.md，2026-09-10 拍板的三类归位）。
   // A 类（决定出什么/花多少）留底栏；B 类（帮我写提示词）收成提示词框右上角一簇纯 icon；锁回节点浮条。
@@ -3151,6 +3158,12 @@ export const enGenerationCommon = {
     dragAria: 'Drag text node',
     label: 'Text',
     unread: 'Unknown formatting. Update Nomi to edit.',
+    edited: 'You edited the text, so it was not replaced',
+    editedSelection: 'You edited the selected text, so it was not replaced',
+    unfinished: 'Not finished. The text is unchanged',
+    unfinishedSelection: 'Not finished. The selected text is unchanged',
+    seeResult: 'See result',
+    copy: 'Copy',
   },
   composerB3: {
     generateTip: 'Generate',

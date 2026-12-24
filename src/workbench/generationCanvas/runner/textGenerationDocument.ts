@@ -54,6 +54,11 @@ export function planTextRun(node: Pick<GenerationCanvasNode, 'meta' | 'contentJs
   return span && doc && spanHolds(doc, span) ? { mode, into: span } : { mode: 'append', into: 'end' }
 }
 
+/** 这个节点上还没进正文的字：正在写的，或写完、停下以后没换上的（下一次运行起跑时清掉）。 */
+export function pendingWriting(node: Pick<GenerationCanvasNode, 'runs'>): TextWriting | undefined {
+  return node.runs?.find((run) => run.writing)?.writing
+}
+
 /** 起跑时放进运行记录的那一份。 */
 export function startWriting(node: Pick<GenerationCanvasNode, 'meta' | 'contentJson'>): TextWriting {
   return { text: '', into: planTextRun(node).into, before: bodyFingerprint(node.contentJson) }
