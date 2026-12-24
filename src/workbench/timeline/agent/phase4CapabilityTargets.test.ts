@@ -131,6 +131,13 @@ describe("Phase 4 Export renderer target", () => {
     expect(deps.applyExport).toHaveBeenCalledOnce();
   });
 
+  it("点了停、任务没留下：收据作废，再叫一次就能导", async () => {
+    deps.applyExport.mockRejectedValueOnce(new DOMException("stopped", "AbortError"));
+    await expect(executeExportWriteTarget(request())).rejects.toMatchObject({ name: "AbortError" });
+    expect(deps.receipt.abort).toHaveBeenCalledWith("receipt-a");
+    await expect(executeExportWriteTarget(request())).resolves.toEqual(result);
+  });
+
   it("leaves unrelated Canvas bytes unchanged while an interrupted Export receipt stays preparing", async () => {
     useGenerationCanvasStore.getState().addNode({ kind: "text", title: "Draft", prompt: "keep" });
     const before = canvasBytes();

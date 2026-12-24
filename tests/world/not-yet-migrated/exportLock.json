@@ -129,7 +129,6 @@
     "src/workbench/generationCanvas/runner/localTaskControl.test.ts",
     "src/workbench/generationCanvas/runner/nodeSubmitInFlight.test.ts",
     "src/workbench/generationCanvas/runner/parameterReferenceVideoRelay.test.ts",
-    "src/workbench/generationCanvas/runner/projectAssetHealthCheck.test.ts",
     "src/workbench/generationCanvas/runner/recoverTaskActions.projectIdentity.test.ts",
     "src/workbench/generationCanvas/runner/relayFrameResolver.test.ts",
     "src/workbench/generationCanvas/runner/resultAssetLocalization.test.ts",

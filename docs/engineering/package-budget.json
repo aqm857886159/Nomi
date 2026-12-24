@@ -11,13 +11,13 @@
     "ffmpeg-static": {
       "reason": "导出、抽帧、转码使用 ffmpeg-static 返回的可执行文件路径。afterPack 按目标架构校验并放入 asarUnpack 目录。",
       "evidence": [
-        "electron/export/ffmpegRunner.ts:177"
+        "electron/export/ffmpegRunner.ts:23"
       ]
     },
     "@ffprobe-installer/ffprobe": {
       "reason": "探测音轨与媒体信息时 spawn 随包的 ffprobe 可执行文件；包只提供二进制路径（.path）。",
       "evidence": [
-        "electron/export/mediaProbe.ts:414"
+        "electron/export/mediaProbe.ts:512"
       ]
     },
     "onnxruntime-web": {

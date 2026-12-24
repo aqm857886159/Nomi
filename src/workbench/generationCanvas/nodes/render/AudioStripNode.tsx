@@ -96,7 +96,7 @@ function buildSrt(node: GenerationCanvasNode): string {
   const text = readTranscriptPlainText(node)
   if (!text) return ''
   const raw = (node.result?.raw || {}) as { duration?: number }
-  return `1\n${srtTime(0)} --> ${srtTime(raw.duration || readAudioMeta(node).durationSec || 5)}\n${text}\n`
+  return `1\n${srtTime(0)} --> ${srtTime(raw.duration || node.result?.durationSeconds || 5)}\n${text}\n`
 }
 
 function AudioStripNodeImpl({ node }: Props): JSX.Element {
@@ -132,14 +132,14 @@ function AudioStripNodeImpl({ node }: Props): JSX.Element {
   const [isPlaying, setPlaying] = React.useState(false)
   const [muted, setMuted] = React.useState(false)
   const [currentTime, setCurrentTime] = React.useState(0)
-  const [duration, setDuration] = React.useState(meta.durationSec || 0)
+  // 文件多长由存文件时量好、跟着这一版走；不听播放器报——它可能在放进页面前就读完了，那次事件收不到。
+  const duration = result?.durationSeconds || 0
 
   // 切版本时重置播放指针，避免旧版本的 currentTime 留在新音频上。
   React.useEffect(() => {
     setPlaying(false)
     setCurrentTime(0)
-    setDuration(meta.durationSec || 0)
-  }, [result?.url, meta.durationSec])
+  }, [result?.url])
 
   const handleUpload = React.useCallback(
     (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -242,14 +242,13 @@ function AudioStripNodeImpl({ node }: Props): JSX.Element {
     [node, reportFeedback, t],
   )
 
-  const effectiveDuration = duration || meta.durationSec || 0
-  const progress = effectiveDuration > 0 ? Math.min(1, currentTime / effectiveDuration) : 0
+  const progress = duration > 0 ? Math.min(1, currentTime / duration) : 0
 
   // ── 列表大详情（C2c）：真实峰值波形台 + 版本试听胶囊 + 同步转写字幕 + 复制/SRT ──
   if (isListDetail && (hasAudio || isTranscript)) {
     const activeCueIndex = segments.findIndex((seg, index) => {
       const start = seg.start ?? 0
-      const end = seg.end ?? segments[index + 1]?.start ?? effectiveDuration
+      const end = seg.end ?? segments[index + 1]?.start ?? duration
       return currentTime >= start && (end <= start || currentTime < end)
     })
     return (
@@ -267,13 +266,6 @@ function AudioStripNodeImpl({ node }: Props): JSX.Element {
                 setCurrentTime(0)
               }}
               onTimeUpdate={(event) => setCurrentTime(event.currentTarget.currentTime)}
-              onLoadedMetadata={(event) => {
-                const durationSec = event.currentTarget.duration
-                if (Number.isFinite(durationSec) && durationSec > 0) {
-                  setDuration(durationSec)
-                  if (meta.durationSec !== durationSec) updateNode(node.id, { meta: { ...(node.meta || {}), durationSec } })
-                }
-              }}
             />
             <AudioPeakWaveform audioUrl={result!.url!} barCount={72} progress={progress} variant="stage" onSeek={handleSeek} />
             <div className="flex items-center gap-2">
@@ -307,7 +299,7 @@ function AudioStripNodeImpl({ node }: Props): JSX.Element {
                 <span className="tabular-nums">{t('generationCommon.audio.seekForward10Short')}</span>
               </WorkbenchButton>
               <span className="ml-1 text-caption tabular-nums font-mono text-nomi-ink-60" data-audio-time>
-                {`${formatDuration(currentTime)} / ${formatDuration(effectiveDuration || undefined)}`}
+                {`${formatDuration(currentTime)} / ${formatDuration(duration || undefined)}`}
               </span>
               <span className="flex-1" />
               {audioKindLabel ? (
@@ -503,13 +495,6 @@ function AudioStripNodeImpl({ node }: Props): JSX.Element {
           setCurrentTime(0)
         }}
         onTimeUpdate={(event) => setCurrentTime(event.currentTarget.currentTime)}
-        onLoadedMetadata={(event) => {
-          const durationSec = event.currentTarget.duration
-          if (Number.isFinite(durationSec) && durationSec > 0) {
-            setDuration(durationSec)
-            if (meta.durationSec !== durationSec) updateNode(node.id, { meta: { ...(node.meta || {}), durationSec } })
-          }
-        }}
       />
 
       <WorkbenchIconButton
@@ -536,7 +521,7 @@ function AudioStripNodeImpl({ node }: Props): JSX.Element {
 
       <div className="shrink-0 flex flex-col items-end gap-0.5">
         <span className="text-caption text-nomi-ink-60 tabular-nums font-mono">
-          {`${formatDuration(currentTime)} / ${formatDuration(effectiveDuration || undefined)}`}
+          {`${formatDuration(currentTime)} / ${formatDuration(duration || undefined)}`}
         </span>
         <UsageDot count={usageCount} />
       </div>

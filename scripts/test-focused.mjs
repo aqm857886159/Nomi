@@ -3,7 +3,7 @@ import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { gitPaths, splitNulPaths } from './lib/gitPaths.mjs'
-import { isDefaultVitestFile } from './lib/testLanes.mjs'
+import { assertTestsClaimed, findOrphanTests, isDefaultVitestFile, isTestStyleFile, otherLaneOf } from './lib/testLanes.mjs'
 import { makeTempDir } from './_test-temp.mjs'
 import { HEADROOM_OUT_ENV, HEADROOM_RATIO, formatHeadroomFailure, headroomViolations } from './vitest-headroom-reporter.mjs'
 
@@ -24,12 +24,12 @@ export function changedFiles({
   return splitNulPaths(result.stdout).map((file) => file.replaceAll('\\', '/'))
 }
 
-export function isVitestFile(file) {
-  return /\.(?:test|spec)\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs)$/.test(file)
-}
-
 export function isNodeTestFile(file) {
   return /\.node-test\.(?:mjs|cjs)$/.test(file)
+}
+
+function isTestFile(file) {
+  return isTestStyleFile(file) || isNodeTestFile(file)
 }
 
 function isSourceFile(file) {
@@ -45,7 +45,7 @@ function trackedTestFiles(projectRoot = root) {
   if (!fs.existsSync(path.join(projectRoot, '.git'))) return []
   return gitPaths(['ls-files', '--', '*.test.*', '*.spec.*', '*.node-test.*'], { cwd: projectRoot })
     .map((file) => file.replaceAll('\\', '/'))
-    .filter((file) => isNodeTestFile(file) || isDefaultVitestFile(file))
+    .filter(isTestFile)
 }
 
 function testsReferencingNonSource(nonSourceFiles, projectRoot = root) {
@@ -79,33 +79,30 @@ function siblingTests(file, projectRoot = root) {
 
 export function selectFocusedTargets(files, projectRoot = root) {
   const normalized = files.map((file) => file.replaceAll('\\', '/').replace(/^\.\//, ''))
-  const directVitest = new Set(normalized.filter(isVitestFile).filter((file) => !isNodeTestFile(file)))
-  const directNode = new Set(normalized.filter(isNodeTestFile))
+  const exists = (file) => fs.existsSync(path.join(projectRoot, file))
+  const tests = new Set(normalized.filter(isTestFile))
   const related = new Set()
-  const sourceFiles = normalized.filter((file) => isSourceFile(file) && !isVitestFile(file) && !isNodeTestFile(file))
+  const sourceFiles = normalized.filter((file) => isSourceFile(file) && !isTestFile(file))
   const nonSourceFiles = normalized.filter((file) => !isSourceFile(file))
 
   for (const file of sourceFiles) {
-    const siblings = siblingTests(file, projectRoot)
-    for (const sibling of siblings) {
-      if (isNodeTestFile(sibling)) directNode.add(sibling)
-      else directVitest.add(sibling)
-    }
+    for (const sibling of siblingTests(file, projectRoot)) tests.add(sibling)
     // 同名测试覆盖模块本身，导入它的消费者仍要交给 Vitest 依赖图。
-    if (fs.existsSync(path.join(projectRoot, file))) related.add(file)
+    if (exists(file)) related.add(file)
   }
 
   // 非源码改动（README、docs/**、JSON 等）不在 JS/TS import 图里，vitest related 抓不到；
   // 从 git ls-files 取测试清单，按字面仓库相对路径把读它的 vitest / node:test 选进来。
-  for (const testFile of testsReferencingNonSource(nonSourceFiles, projectRoot)) {
-    if (isNodeTestFile(testFile)) directNode.add(testFile)
-    else directVitest.add(testFile)
-  }
+  for (const testFile of testsReferencingNonSource(nonSourceFiles, projectRoot)) tests.add(testFile)
 
+  // 不管从哪条路选进来，归谁跑都在这里问 testLanes 一次。改动里删掉的测试没有东西可跑。
+  const selected = [...tests].filter(exists)
   return {
-    vitest: [...directVitest],
+    vitest: selected.filter(isDefaultVitestFile),
     related: [...related],
-    node: [...directNode],
+    node: selected.filter(isNodeTestFile),
+    elsewhere: selected.filter(otherLaneOf).map((file) => ({ file, script: otherLaneOf(file).script })),
+    unclaimed: findOrphanTests(selected),
   }
 }
 
@@ -145,6 +142,8 @@ function run(command, args, cwd, env = process.env) {
 
 export function runFocusedValidation(projectRoot = root, files = changedFiles({ cwd: projectRoot })) {
   const targets = selectFocusedTargets(files, projectRoot)
+  for (const { file, script } of targets.elsewhere) console.log(`focused tests: ${file} 由 \`${script}\` 跑，不在快检里`)
+  assertTestsClaimed(targets.unclaimed)
   const commands = buildFocusedCommands(targets)
   if (commands.length === 0) {
     console.log('focused tests: no executable test target for this change; contracts gate remains required')

@@ -27,7 +27,7 @@ it.each(['upload', 'generated'] as const)('rejects %s publication after identity
   })
   const target = { projectId: project.id, url: 'https://example.com/file.bin' }
   await expect(kind === 'generated'
-    ? importRemoteAsset({ ...target, kind, expectedKind: 'image' })
+    ? importRemoteAsset({ ...target, kind, expectedKind: 'image', linkOf: 'new-result' })
     : importRemoteAsset({ ...target, kind, expectedKind: null }, { sourceEvidence: { source: 'user' } }))
     .rejects.toMatchObject({ code: 'project_binding_stale' })
   expect(listProjectAssets({ projectId: project.id }).items).toEqual([])
@@ -45,7 +45,7 @@ it('revokes interactive downloads without cancelling explicit background imports
     current = false
     return { bytes: png, contentType: 'application/octet-stream' }
   })
-  const payload = { projectId: project.id, url: 'https://example.com/file.bin', kind: 'generated' as const, expectedKind: 'image' as const }
+  const payload = { projectId: project.id, url: 'https://example.com/file.bin', kind: 'generated' as const, expectedKind: 'image' as const, linkOf: 'new-result' as const }
   await expect(importRemoteAsset(payload, { assertCurrent() {
     if (!current) throw Object.assign(new Error('project_binding_stale'), { code: 'project_binding_stale' })
   } })).rejects.toMatchObject({ code: 'project_binding_stale' })

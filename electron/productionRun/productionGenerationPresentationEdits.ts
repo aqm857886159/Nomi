@@ -113,7 +113,12 @@ export function presentGenerationPlan(current: ProductionRun, requested: unknown
         policyDecisionState: "pending" as const,
         ...(projectPolicyDecisionDeadlineFromOwnerClock(now) ? { policyDecisionDeadlineAt: projectPolicyDecisionDeadlineFromOwnerClock(now) } : {}),
       } : {}),
-      shotIds: scope, openedAt: now, fromGate: spendAuthorizationGates(run).length,
+      shotIds: scope,
+      shotRevisions: Object.fromEntries(scope.map((shotId) => [
+        shotId,
+        (reopened.shots?.find((shot) => shot.shotId === shotId)?.candidate ?? reopened.candidate).revision,
+      ])),
+      openedAt: now, fromGate: spendAuthorizationGates(run).length,
     }],
     updatedAt: now,
   };
