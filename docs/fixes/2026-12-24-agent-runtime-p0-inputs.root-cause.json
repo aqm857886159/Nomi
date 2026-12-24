@@ -120,12 +120,157 @@
       "kind": "write",
       "path": "electron/agentLane/laneHost.mts",
       "symbol": "createLaneToolInputBoundary"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneHost.mts",
+      "symbol": "createLaneApprovalGate"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneHostDrive.mts",
+      "symbol": "createLaneToolInputBoundary"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneHostDrive.mts",
+      "symbol": "createLaneApprovalGate"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/skillWriteTransportAdapters.ts",
+      "symbol": "SKILL_WRITE_CAPABILITY"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentCapabilities/admissionRejectionHints.ts",
+      "symbol": "ADMISSION_REJECTION_HINTS"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentCapabilities/registry.ts",
+      "symbol": "SKILL_WRITE_CAPABILITY"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentCapabilities/registry.ts",
+      "symbol": "GENERATION_PLAN_CAPABILITY"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentCapabilities/registry.ts",
+      "symbol": "MODEL_SETUP_OPEN_CAPABILITY"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentLane/laneToolContract.ts",
+      "symbol": "safeToolIssue"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/generationFailureCopy.ts",
+      "symbol": "ADMISSION_REJECTION_HINTS"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/generationProblem.ts",
+      "symbol": "GENERATION_PROBLEM_NEXT_ACTION_EN"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneCodingPaths.mts",
+      "symbol": "renderLaneToolFailure"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneHostDrive.mts",
+      "symbol": "renderLaneToolFailure"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneHostRecovery.mts",
+      "symbol": "renderLaneToolFailure"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneToolInputBoundary.mts",
+      "symbol": "renderLaneToolFailure"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneTools.mts",
+      "symbol": "renderLaneToolFailure"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpProtocol.ts",
+      "symbol": "buildToolErrorOutcome"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpRpcError.ts",
+      "symbol": "buildToolErrorOutcome"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpToolErrorResults.ts",
+      "symbol": "buildToolErrorOutcome"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/transportFailure.ts",
+      "symbol": "generationProblemModelText"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/agentLane/laneFailureFromDecision.ts",
+      "symbol": "admissionNextActionEn"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/agentLane/laneToolContract.ts",
+      "symbol": "renderToolInputIssue"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/agentLane/toolInputIssues.ts",
+      "symbol": "safeToolIssue"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/ai/lane/laneViewModel.ts",
+      "symbol": "capabilitySupportsUndo"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/ai/v4/agentPanelV4Intervention.ts",
+      "symbol": "capabilitySupportsUndo"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneModelContext.ts",
+      "symbol": "contextSnapshot"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/agentCapabilities/generation.ts",
+      "symbol": "undoable"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/agentCapabilities/modelSetup.ts",
+      "symbol": "undoable"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/agentCapabilities/skillWrite.ts",
+      "symbol": "undoable"
     }
   ],
   "door_reduction": {
-    "before": 14,
-    "after": 14,
-    "why_not": "Each surviving call site represents a distinct lifecycle or transport boundary (desktop vs extended tool outputs, compaction vs live ambient focus, MCP vs lane hint formatters, approval gate vs input boundary host wiring); all policy logic is owned once by the declared shared helpers."
+    "before": 39,
+    "after": 43,
+    "why_not": "Three capability declarations now explicitly deny undo in the shared registry, and the ambient focus formatter reads contextSnapshot to avoid duplicate selections. The existing UI, host, compaction and transport callers still consume these shared rules."
   },
   "generality_proof": "Every tool settlement passes through settleLaneToolResult or createLaneToolInputBoundary.reject, every decision failure passes through laneFailureFromDecision, every authority line passes through gate.describe with explicit contract undoable flags, every admission/problem hint takes an explicit transport ('lane' | 'mcp'), and every ambient focus line passes through formatLaneAmbientFocus.",
   "shared_boundaries": [
@@ -203,7 +348,8 @@
     "classification": "recurring",
     "reason": "Every en-locale turn, native coding tool error, tripped breaker, out_of_range JSON Schema rejection, cross-transport hint, and snapshotted canvas/timeline selection hits these shared boundaries deterministically.",
     "same_class_scan": [
-      "node scripts/door-map.mjs settleLaneToolResult / laneFailureFromDecision / formatLaneAmbientFocus / generationProblemNextActionEn / renderLaneAuthoritySection / createLaneApprovalGate / createLaneToolInputBoundary / issuesFromJsonSchema / capabilitySupportsUndo",
+      "node scripts/door-map.mjs settleLaneToolResult renderLaneAuthoritySection laneFailureFromDecision formatLaneAmbientFocus generationProblemNextActionEn issuesFromJsonSchema capabilitySupportsUndo createLaneApprovalGate createLaneToolInputBoundary GENERATION_PLAN_CAPABILITY MODEL_SETUP_OPEN_CAPABILITY SKILL_WRITE_CAPABILITY admissionNextActionEn ADMISSION_REJECTION_HINTS generationProblemModelText renderToolInputIssue buildToolErrorOutcome renderLaneToolFailure safeToolIssue GENERATION_PROBLEM_NEXT_ACTION_EN",
+      "scripts/door-map.mjs mapDoors: contextSnapshot in laneModelContext.ts and undoable declarations (includeKeys, forced write) in generation.ts, modelSetup.ts and skillWrite.ts. Compared the same symbols before and after the fix.",
       "git grep -n 'nomi_model_setup|allowedKeys|look_at_media|look_at_canvas|list_models' -- electron/shared/agentCapabilities/admissionRejectionHints.ts electron/shared/generationProblem.ts"
     ]
   },

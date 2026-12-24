@@ -43,7 +43,7 @@ import { persistColorScheme, primeNomiColorScheme } from '../theme/colorScheme'
 import { findLabScreen, findLabState, LAB_SCREENS } from './designLab/labScreens'
 import type { LabScreen, LabState } from './designLab/labScreen'
 import { designLabHoldCount } from './designLab/labReadyHold'
-import { pendingSuspenseBoundaryCount } from './designLab/labSuspenseProbe'
+import { missingPictures, pendingSuspenseBoundaryCount } from './designLab/labSuspenseProbe'
 
 const params = new URL(window.location.href).searchParams
 const screen = findLabScreen(params.get('screen'))
@@ -223,7 +223,9 @@ function DesignLabApp(): JSX.Element {
  *   ① 格子登记的持有全部释放（`labReadyHold.ts`：3D 场景、打开弹窗的点击序列这类异步落定的格子自己说什么时候好）；
  *   ② 没有 Suspense 边界还在显示 fallback（`labSuspenseProbe.ts`：应用里 React.lazy 的块都到了）；
  *   ③ 字体落地（`document.fonts.ready`）；
- *   ④ 页面里的图片加载完（`<img>` 的 load / error 事件）；
+ *   ④ 图都画出来了（`labSuspenseProbe.ts`：页面上的 `<img>`，和画布卡片上还在排队的图）。等满 8 秒还不齐就不举旗，
+ *     改成谁读旗谁报错，报错里写明是哪张。刻意不用 img.decode()：它会把图换到另一条解码路径，
+ *     缩小画的品牌小标因此和平常差 190 个像素（实测：对每张图都 decode 后三趟一致地和基线不符）；
  *   ⑤ 脚本驱动的动画（framer-motion）直接落终态，见下面 MotionGlobalConfig；CSS 动画由截图时的 animations:'disabled' 快进。
  * 三、四两步是异步的，等完再回头查一遍 ①②（字体 / 图片到了可能又触发新的提交），
  * 都还成立才两帧 rAF 让提交 + 布局落定后举旗。
@@ -238,26 +240,29 @@ function nextFrame(): Promise<void> {
   return new Promise((resolve) => requestAnimationFrame(() => resolve()))
 }
 
-async function waitAssetsLoaded(): Promise<void> {
-  await document.fonts.ready
-  // 图片等它自己的 load / error 事件。刻意不用 img.decode()：它会把图换到另一条解码路径，
-  // 缩小画的品牌小标因此和平常差 190 个像素（实测：对每张图都 decode 后三趟一致地和基线不符）。
-  const pending = [...document.images].filter((image) => !image.complete && image.loading !== 'lazy')
-  await Promise.all(pending.map((image) => new Promise<void>((resolve) => {
-    image.addEventListener('load', () => resolve(), { once: true })
-    image.addEventListener('error', () => resolve(), { once: true })
-  })))
-}
+/** 产品自己给一张图的加载时限也是 8 秒（deferredNodeMediaQueue.ts），再等不会等出来。 */
+const PICTURE_LIMIT_MS = 8_000
 
 async function markReady(): Promise<void> {
+  // 走查会把页面的时钟换成假的，这里要的是真过去了多久：渲染时间轴不归假时钟管。
+  const realNow = () => Number(document.timeline.currentTime)
+  let pictureDeadline: number | null = null
   for (;;) {
     while (!settledNow()) await nextFrame()
     await nextFrame()
-    await waitAssetsLoaded()
+    await document.fonts.ready
+    const missing = await missingPictures()
+    if (missing.length > 0) {
+      pictureDeadline ??= realNow() + PICTURE_LIMIT_MS
+      if (realNow() < pictureDeadline) continue
+      const message = `等了 8 秒还有图没画出来，不能截图：${missing.join('、')}`
+      Object.defineProperty(window, '__designLabReady', { configurable: true, get() { throw new Error(message) } })
+      return
+    }
     if (!settledNow()) continue
     await nextFrame()
     await nextFrame()
-    if (settledNow()) break
+    if (settledNow() && (await missingPictures()).length === 0) break
   }
   ;(window as unknown as { __designLabReady?: boolean }).__designLabReady = true
 }

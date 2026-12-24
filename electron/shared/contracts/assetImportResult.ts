@@ -1,9 +1,17 @@
+import { ASSET_IMPORT_FAILURE_REASONS } from '../observability/errorTaxonomyDomains'
 import { parseSurfacePortFailure, type SurfacePortWireErrorCode } from '../surfacePortBinding'
+
+/**
+ * 这条链接是什么，由调用的人说清楚：
+ *   · new-result：刚生成出来的结果。一定真下——同一个地址会换内容（本机 ComfyUI 重用文件名）。
+ *   · existing-reference：项目里已经在用的引用。先认存过的那份，没有才下。
+ */
+export type RemoteLinkOf = 'new-result' | 'existing-reference'
 
 /** Ordinary data crosses IPC; Error prototypes and custom properties do not. */
 export type AssetImportFailure = Readonly<{
   code: SurfacePortWireErrorCode
-  reason: 'unsupported-kind' | 'no-disk-space' | 'over-hard-cap' | 'import-failed'
+  reason: typeof ASSET_IMPORT_FAILURE_REASONS[number]
 }>
 
 export type AssetImportResult<T> = { ok: true; asset: T } | { ok: false; failure: AssetImportFailure }
@@ -27,7 +35,7 @@ export function unwrapAssetImportResult<T>(result: AssetImportResult<T>): T {
     const failure = result.failure
     if (!failure || typeof failure !== 'object' || Array.isArray(failure)
       || !parseSurfacePortFailure(failure)
-      || !['unsupported-kind', 'no-disk-space', 'over-hard-cap', 'import-failed'].includes(failure.reason)) {
+      || !ASSET_IMPORT_FAILURE_REASONS.includes(failure.reason)) {
       throw new AssetImportError({ code: 'capability_execution_failed', reason: 'import-failed' })
     }
     throw new AssetImportError(failure)

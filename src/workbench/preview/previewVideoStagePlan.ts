@@ -33,16 +33,13 @@ export function videoStageOverlay(blend: Pick<ResolvedTimelineTransition, 'incom
 }
 
 // 只在时间轴或素材解析结果变化时分段。转场边沿用时间轴的时长、邻接与冲突判定。
-export function createPreviewVideoStagePlanner(
-  timeline: TimelineState,
-  resolveUrl?: (clip: TimelineClip) => string | undefined,
-) {
+export function createPreviewVideoStagePlanner(timeline: TimelineState) {
   const clips = timeline.tracks.find(track => savedTrackType(track) === 'video')?.clips ?? []
   const edges = new Map(collectRenderableTransitionEdges(timeline).map(({ from, to }) => [from.clip.id, to.clip.id]))
   const entries: SegmentClip[] = []
   const segmentEnds = new Map<string, number>()
   for (const clip of [...clips].sort((a, b) => a.startFrame - b.startFrame)) {
-    const url = resolveUrl?.(clip) ?? clip.url ?? ''
+    const url = clip.url ?? ''
     const previous = entries.at(-1)
     const continuous = previous && edges.get(previous.clip.id) !== clip.id
       && (previous.clip.sourceNodeId || '') === (clip.sourceNodeId || '')

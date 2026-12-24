@@ -274,7 +274,7 @@ export async function listCommitCheckRuns({
       { timeoutMs, env: { ...process.env, GH_PROMPT_DISABLED: '1' } },
     ), { retryTimeouts: true, timeoutMs, ...retryOptions })
     return JSON.parse(response.stdout)
-  }).catch((error) => {
+  }, { includeFailedJobs: true }).catch((error) => {
     if (error instanceof DeliveryError) throw error
     throw new DeliveryError('invalid_check_response', `Invalid GitHub check-runs response: ${error.message}`)
   })

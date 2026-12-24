@@ -1,4 +1,4 @@
-import { makeTempDir } from "../../scripts/_test-temp.mjs";
+import { assertRemovableTestRoot, cleanupTestTemp, makeTempDir } from "../../scripts/_test-temp.mjs";
 // 测试世界的三扇合法门（D-test-world-owner-only 批 1）：
 //   buildWorld(spec)                        声明「和默认世界哪里不同」，存盘文件由主人函数产出
 //   seedOldUserData(id)                     只读 tests/fixtures/old-user-data，旧版真函数生成的数据
@@ -9,6 +9,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { ensureBuiltinModelSeeds, mutateCatalog, readCatalog } from "../../electron/catalog/catalogStore";
 import { createProject } from "../../electron/projects/repository";
+import { enqueueIntake } from "../../electron/telemetry/intakeQueue";
 import { OWNER_FILE_NAMES } from "./ownerFiles";
 import { copyOldUserData, resolveOldUserData } from "./oldUserData.mjs";
 import { isIssuedWorld as isIssued, markWorldIssued } from "./issued.mjs";
@@ -26,14 +27,16 @@ export type WorldSpec = {
   catalog?: { vendors?: Payload[]; models?: Array<Payload & { selectable?: boolean }>; mappings?: Payload[] };
   /** 项目：原样交给主人的 createProject；不写就是一个空项目。 */
   projects?: Payload[];
+  /** 待发反馈队列条目：原样交给主人的 enqueueIntake 落盘。 */
+  feedbackQueue?: Payload[];
   /**
    * 钥匙串里已经加密好的 key 记录（走查在 Electron 外加密，见 tests/ux 的 encryptSyntheticKey）：按厂商放进目录，
    * 由主人的 mutateCatalog 一起落盘；这里不收明文 key，也不碰加密。
    */
   encryptedApiKeys?: Record<string, Record<string, unknown>>;
-  /** 世界落在哪个目录下；默认在系统临时目录里新建一个。 */
+  /** 世界落在哪个目录下；默认在系统临时目录里新建一个。给了就归世界删（cleanup），所以不能是临时目录、家目录、仓库或它们的上级。 */
   rootDir?: string;
-  /** 走查已经有自己的临时根时，直接指定设置根 / 项目根（默认 <rootDir>/settings、<rootDir>/projects）。 */
+  /** 走查要自己指定设置根 / 项目根时用（默认 <rootDir>/settings、<rootDir>/projects）；世界只往里写，在根外面的不归它删。 */
   settingsDir?: string;
   projectsDir?: string;
 };
@@ -49,7 +52,7 @@ export type World = Readonly<{
   producedFiles: ReadonlyArray<string>;
   /** 把 NOMI_SETTINGS_DIR / NOMI_PROJECTS_DIR 指向这个世界（同进程里测产品代码用）；返回还原函数。 */
   activate: () => () => void;
-  /** 删掉整个世界目录。 */
+  /** 删掉整个世界目录（rootDir）。 */
   cleanup: () => void;
 }>;
 
@@ -84,9 +87,16 @@ function makeWorld(rootDir: string, projects: unknown[], dirs?: { settingsDir: s
     projects,
     producedFiles: listOwnerFiles(settingsDir),
     activate: () => activateEnv(settingsDir, projectsDir),
-    cleanup: () => fs.rmSync(rootDir, { recursive: true, force: true }),
+    cleanup: () => cleanupTestTemp(rootDir),
   };
   return markWorldIssued(world) as World;
+}
+
+/** 世界的根只有两种来路：调用方明说的（往里写之前先过删除主人的判断），或这里新发的一个。不从别的目录反推。 */
+function worldRoot(given: string | undefined, prefix: string): string {
+  if (given === undefined) return makeTempDir(prefix);
+  assertRemovableTestRoot(given);
+  return given;
 }
 
 function prepareDirs(rootDir: string, dirs?: { settingsDir?: string; projectsDir?: string }): void {
@@ -123,7 +133,7 @@ function selectableMappings(model: Payload): Payload[] {
 }
 
 export function buildWorld(spec: WorldSpec = {}): World {
-  const rootDir = spec.rootDir ?? (spec.settingsDir ? path.dirname(spec.settingsDir) : makeTempDir("nomi-world-"));
+  const rootDir = worldRoot(spec.rootDir, "nomi-world-");
   const settingsDir = spec.settingsDir ?? path.join(rootDir, "settings");
   const projectsDir = spec.projectsDir ?? path.join(rootDir, "projects");
   prepareDirs(rootDir, { settingsDir, projectsDir });
@@ -149,6 +159,7 @@ export function buildWorld(spec: WorldSpec = {}): World {
       });
     }
     for (const input of spec.projects ?? [{ name: "Untitled" }]) projects.push(createProject(input));
+    for (const payload of spec.feedbackQueue ?? []) enqueueIntake(payload);
   } finally {
     restore();
   }
@@ -158,7 +169,7 @@ export function buildWorld(spec: WorldSpec = {}): World {
 /** 把一份旧版真实数据当成这个世界的底：settings 类拷进设置根，projects 类是整份旧 profile。id / 短名见 listOldUserData。 */
 export function seedOldUserData(id: string, options: { rootDir?: string } = {}): World {
   const hit = resolveOldUserData(id) as { kind: "settings" | "projects"; dir: string };
-  const rootDir = options.rootDir ?? makeTempDir("nomi-world-old-");
+  const rootDir = worldRoot(options.rootDir, "nomi-world-old-");
   prepareDirs(rootDir);
   if (hit.kind === "settings") {
     copyOldUserData(hit.dir, path.join(rootDir, "settings"));

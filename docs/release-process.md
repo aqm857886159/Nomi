@@ -139,6 +139,7 @@ RC 工作流会：
   `packaged sandbox active:true …`。沙箱没起来不会崩、不会红，症状只有
   「Agent 每条命令都要我点头」——只有这条证据能在发版前分辨它。
 - 每次改动 `videoDepth/` 后也要按下方清单在 Mac 本机 GPU 上核验深度推理。无硬件 WebGPU 的夜跑机无法提供这项证据。
+- **真实付费生产矩阵**（用户 2026-09-26 要求）：在 RC 安装包上把这一版改过的每一处用真模型跑一遍，规矩见 `docs/engineering/delivery-and-review.md`「花钱路径的真实验收」。
 
 ### 真素材演练发版门
 

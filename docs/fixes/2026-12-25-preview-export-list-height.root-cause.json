@@ -1,0 +1,74 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-25-preview-export-list-height",
+  "problem_type": "预览页的多段导出失败提示没有用上可用高度",
+  "symptom": "九段素材分四组点名时，英文正文需要 198 像素，只显示 192 像素，末行要滚动才能看全。",
+  "direct_cause": "段落的 max-h-48 把 11 行各 18 像素的正文限制到 12rem，画面区仍有余量。",
+  "class_root": "正文独立规定高度上限，绕过了播放器按列宽折行后给提示、画面和控制条分配空间的布局。",
+  "affected_population": ["预览导出失败，素材名、原因和修复步骤需要多行显示的中英文项目"],
+  "scope_paths": ["src/workbench/preview/TimelinePreview.tsx"],
+  "entry_points": ["顶栏导出 MP4 → TimelinePreview.handleExport → reportPreviewExportFailure → 预览内提示"],
+  "external_sources": [],
+  "internal_only_reason": "列宽、播放区、文案及最小窗口均由仓内布局和走查定义。",
+  "invariants": ["常规和最小窗口下，九段失败的四组原文均可直接读完，控制条留在播放器内，失败不开任务。"],
+  "invariant_owner_layer": {
+    "layer": "src/workbench/preview/TimelinePreview.tsx",
+    "tests": ["src/workbench/preview/previewExportLayout.test.tsx"]
+  },
+  "detected_by": "walkthrough",
+  "context": { "kind": "not-context-related", "evidence": "同一份素材和错误原文只改变播放器宽度就能复现，原因是段落的 CSS 上限。" },
+  "recurrence_check_on": "2027-01-06",
+  "doors": [
+    { "kind": "read", "path": "src/workbench/preview/TimelinePreview.tsx", "symbol": "exportFailureSentence" },
+    { "kind": "read", "path": "src/workbench/timeline/agent/exportToolCall.ts", "symbol": "exportFailureSentence" },
+    { "kind": "write", "path": "src/workbench/preview/TimelinePreview.tsx", "symbol": "reportPreviewExportFailure" }
+  ],
+  "door_reduction": {
+    "before": 3,
+    "after": 3,
+    "why_not": "预览读出整句并按项目归属呈现，工具返回结构化错误，两个消费者共用原文，只有预览负责布局。"
+  },
+  "generality_proof": "素材检查和渲染失败的整句都由同一个播放器排版，按实际换行分配高度，不需要判断语言、素材种类或行数。",
+  "shared_boundaries": [
+    { "path": "src/workbench/preview/TimelinePreview.tsx", "symbol": "TimelinePreview", "responsibility": "分配错误正文、画面和控制条的高度。" }
+  ],
+  "same_class_entry_points": [
+    { "path": "src/workbench/export/timelineMedia.ts", "entry_point": "saveTimelineMedia", "disposition": "enforced", "evidence": "TimelineMediaError 按缺失原因、类型及修复位置分组，用换行分隔后交给预览显示。" },
+    { "path": "src/workbench/export/exportApi.ts", "entry_point": "exportFailureSentence", "disposition": "enforced", "evidence": "导出任务开始和等待阶段的 ExportFailedError 也从该函数进入同一段落。" },
+    { "path": "src/workbench/timeline/agent/exportToolCall.ts", "entry_point": "exportFailureSentence", "disposition": "not-affected", "evidence": "工具直接返回消息，不经过预览布局。" }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "列宽和字体都会改变换行数。旧上限从 160 提到 192 像素后仍会复现。",
+    "same_class_scan": [
+      "door-map.mjs --read=exportFailureSentence --write=reportPreviewExportFailure 核对预览与工具两条路径。",
+      "搜索 data-preview-export-error 和 max-h-48，只有 TimelinePreview 在失败整句上另设高度。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "src/workbench/preview/TimelinePreview.tsx",
+    "invariant": "正文按自然高度参与播放器的纵向布局，不在可用空间内提前滚动。",
+    "failure_mode": "画面和控制条保留空间，只有正文超过实际剩余空间时才在原段落内滚动。",
+    "exception_policy": "none",
+    "strategy": "删除独立段落高度上限，交给播放器的 Flex 布局统一分配。",
+    "artifacts": ["src/workbench/preview/TimelinePreview.tsx"]
+  },
+  "regression_tests": ["src/workbench/preview/previewExportLayout.test.tsx"],
+  "class_regression_tests": ["src/workbench/preview/previewExportLayout.test.tsx"],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": ["src/workbench/preview/TimelinePreview.tsx"],
+    "rationale": "移除正文固定高度上限，保留原有消息和超长内容的访问方式。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "改动只涉及现有 Tailwind 布局类，问题来自组件的高度约束。",
+    "exit_criteria": []
+  },
+  "migration": "只改变渲染，不改变项目存档、导出任务或错误内容。",
+  "residual_risks": ["超出播放器可用高度的任意长清单仍需滚动。Electron 端的完整走查需另行验证。"]
+}

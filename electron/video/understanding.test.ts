@@ -70,7 +70,8 @@ vi.mock("./extractVideoFrame", () => ({
   })),
 }));
 
-vi.mock("../export/mediaProbe", () => ({
+vi.mock("../export/mediaProbe", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../export/mediaProbe")>()),
   probeMediaMetadata: vi.fn(async () => ({ durationSeconds: 8, hasAudio: state.nextTrack.hasAudio })),
 }));
 

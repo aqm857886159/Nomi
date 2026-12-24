@@ -73,14 +73,15 @@ export type TimelineReading = {
 
 /**
  * 每段用的是哪份素材。同一个来源、同一个地址算一份（切开的两段、同一张图放两处）；同一个节点的两版产物
- * 地址不同，各算各的，否则后一镜会放成前一镜的画面。第一份用来源原名，之后加 `#2`、`#3`。
+ * 地址不同，各算各的，否则后一镜会放成前一镜的画面。同一份文件一处当声音、一处当图片也各算各的，否则点名会点到好的那段。
+ * 第一份用来源原名，之后加 `#2`、`#3`。
  */
 function assetIdOf(ids: Map<string, Map<string, string>>, clip: TimelineClip): string {
-  const byUrl = ids.get(clip.sourceNodeId) ?? new Map<string, string>()
-  ids.set(clip.sourceNodeId, byUrl)
-  const url = clip.url ?? ''
-  const id = byUrl.get(url) ?? (byUrl.size === 0 ? clip.sourceNodeId : `${clip.sourceNodeId}#${byUrl.size + 1}`)
-  byUrl.set(url, id)
+  const used = ids.get(clip.sourceNodeId) ?? new Map<string, string>()
+  ids.set(clip.sourceNodeId, used)
+  const as = `${clip.type} ${clip.url ?? ''}`
+  const id = used.get(as) ?? (used.size === 0 ? clip.sourceNodeId : `${clip.sourceNodeId}#${used.size + 1}`)
+  used.set(as, id)
   return id
 }
 

@@ -74,11 +74,10 @@ import { readDocumentThroughSessionPort, writeDocumentThroughSessionPort } from 
 import { SpendConfirmHost } from './generationCanvas/spend/SpendConfirmDialog'
 import { runAssetSurfaceMigrations } from './assets/assetSurfaceMigration'
 import { ProductionCanvasLandingHost } from './production/ProductionCanvasLandingHost'
-import { ProjectHydrationSupersededError, createProjectCanvasReadSurfaceCoordinator, registerProjectCanvasReadSurface } from './project/projectCanvasReadSurface'
+import { ProjectHydrationSupersededError, createProjectCanvasReadSurfaceCoordinator, registerProjectCanvasReadSurface, type ProjectHydrationEpoch } from './project/projectCanvasReadSurface'
 import { openCreatedProject, shareInFlight, type ProjectCreationOutcome } from './project/projectCreationFlight'
 import { hydrateWorkbenchProjectWithRecovery } from './project/projectHydrationRecovery'
 import { markProjectOpenMoment, markProjectOpenStart, measureProjectOpenStage } from './project/projectOpenTimeline'
-import { runProjectAssetHealthCheck } from './generationCanvas/runner/projectAssetHealthCheck'
 import { abandonPendingCanvasWrite } from './generationCanvas/events/canvasWriteBoundary'
 import { SurfacePortWireError } from '../../electron/shared/surfacePortBinding'
 import { FeedbackShareHost } from '../ui/community/FeedbackShareHost'
@@ -307,8 +306,10 @@ export default function NomiStudioApp(): JSX.Element {
       // it is exposed again only after lane open + pending compensation finish.
       setView('library')
       setFeedback(null)
+      let opening: ProjectHydrationEpoch | null = null
       try {
-        const surfaceEpoch = await suspendProjectSession(projectSurface, () => hydrationSequence === hydrationSequenceRef.current)
+        const surfaceEpoch = opening = await suspendProjectSession(projectSurface,
+          () => hydrationSequence === hydrationSequenceRef.current, projectPersistenceUnbindRef.current)
         surfaceEpoch.assertCurrent()
         abandonPendingCanvasWrite()
         clearCommittedProposal()
@@ -342,9 +343,6 @@ export default function NomiStudioApp(): JSX.Element {
         setView('studio')
         markProjectOpenMoment('studio-visible')
         navigate(buildStudioUrl(hydrated.id), { replace: options.replaceUrl ?? false })
-        // Only start background repairs after main has acknowledged the exact
-        // committed Surface; the guard prevents any late write after a switch.
-        void runProjectAssetHealthCheck(hydrated.id, surfaceEpoch).catch((error) => logRendererWarn('project-asset-health-check-failed', { projectId: hydrated.id }, error))
         module.consumeCategoryMigrationDiagnostic(surfaceEpoch)
         // 旧版（0.23.1 及更早）画布里的分镜表节点这次被收掉了：只说一句（镜头都还在、在哪看写在文案里），不放按钮：切换只有顶栏那一个图标。
         const retiredTables = module.consumeRetiredStoryboardTableCount(surfaceEpoch)
@@ -366,6 +364,7 @@ export default function NomiStudioApp(): JSX.Element {
         return false
       } finally {
         if (hydrationSequenceRef.current === hydrationSequence) hydratingProjectRef.current = false
+        await opening?.releaseUnlessCommitted().catch((error: unknown) => logRendererWarn('project-opening-release-failed', undefined, error))
       }
       return true
     },

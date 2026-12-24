@@ -59,8 +59,12 @@ const SHOT_FIELD_KEYS: Readonly<Record<string, string>> = {
 }
 
 function quarantineWhere(t: TFunction, item: QuarantineNoticeInput['item']): string {
+  if (item.container === 'document' || item.container === 'documentPart') {
+    const title = item.title?.trim() || t('studio.quarantineUntitled')
+    return t(item.container === 'document' ? 'studio.quarantineWhereDocument' : 'studio.quarantineWhereDocumentPart', { title })
+  }
   if (item.container === 'storyboardDesign') {
-    const title = item.title?.trim() || t('studio.quarantineUntitledStoryboard')
+    const title = item.title?.trim() || t('studio.quarantineUntitled')
     const shot = /^plan\.shots\[(\d+)\](?:\.([A-Za-z]+))?/.exec(item.field)
     if (shot) {
       const number = Number(shot[1]) + 1

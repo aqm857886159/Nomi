@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { cleanupTestTemp } from '../../scripts/_test-temp.mjs';
 import { setDesktopLocale } from '../desktopLocale';
+import type { AgentContextSnapshot } from '../shared/agentContextSnapshot';
+import type { TargetRef } from '../shared/capabilityTargeting';
 import { capabilitySupportsUndo } from '../shared/agentCapabilities/registry';
 import {
   ADMISSION_REJECTION_HINTS,
@@ -26,10 +27,8 @@ import { LANE_DEFERRED_TOOL_CATALOG, LANE_MODEL_TOOL_CATALOG } from './laneToolC
 import { formatLaneAmbientFocus } from './laneModelContext';
 import type { OpenLaneOptions } from './laneRuntimePort';
 
-const tempDirs: string[] = [];
 afterEach(() => {
   setDesktopLocale('zh-CN');
-  for (const dir of tempDirs.splice(0)) cleanupTestTemp(dir);
 });
 
 describe('Wave P1 · Agent Runtime P0 Deterministic Fixes (PR #2)', () => {
@@ -141,10 +140,11 @@ describe('Wave P1 · Agent Runtime P0 Deterministic Fixes (PR #2)', () => {
         turn: createLaneTurnBudget(tracker, undefined),
         specs: [],
       });
-      const wrapped = boundary.wrap([{
+      const tools: Parameters<typeof boundary.wrap>[0] = [{
         name: 'demo_tool',
         parameters: { type: 'object', required: ['x'], properties: { x: { type: 'string' } } },
-      }]);
+      }];
+      const wrapped = boundary.wrap(tools);
       let firstErr = '';
       let secondErr = '';
       try { wrapped[0]!.prepareArguments!({}); } catch (e) { firstErr = (e as Error).message; }
@@ -245,51 +245,53 @@ describe('Wave P1 · Agent Runtime P0 Deterministic Fixes (PR #2)', () => {
   });
 
   describe('5. formatLaneAmbientFocus deduplication & no silent 12-item truncation', () => {
+    const documentTarget = {
+      kind: 'document', documentId: 'doc-1',
+      anchor: { kind: 'cursor', position: 1, beforeHash: 'before', afterHash: 'after' },
+    } as const satisfies TargetRef;
+
     it('omits selectedNodes, selectedClips, and documentAnchor when contextSnapshot.handles is non-empty', () => {
+      const contextSnapshot: AgentContextSnapshot = {
+        version: 1,
+        handles: [{
+          id: 'h1', kind: 'canvasNode', targetId: 'n1', revision: '1', intentRole: 'target',
+          display: { title: 'Shot 1' },
+          locator: { type: 'canvasSelection', nodeIds: ['n1', 'n2'] },
+        }, {
+          id: 'h2', kind: 'timelineClip', targetId: 'c1', revision: '1', intentRole: 'target',
+          display: { title: 'Clip 1' },
+          locator: { type: 'clipSelection', clipIds: ['c1'] },
+        }, {
+          id: 'h3', kind: 'document', targetId: 'doc-1', revision: '1', intentRole: 'target',
+          display: { title: 'Script' },
+          locator: { type: 'documentAnchor', anchor: documentTarget.anchor },
+        }],
+      };
       const line = formatLaneAmbientFocus({
         admissionSurface: 'canvas',
         documentId: 'doc-1',
-        target: {
-          kind: 'canvas',
-          nodeIds: ['n1', 'n2'],
-          clipIds: ['c1'],
-          groupIds: ['g1'],
-          nodeId: 'n1',
-          resultId: 'r1',
-          anchor: { kind: 'selection' },
-        },
-        contextSnapshot: {
-          version: 1,
-          handles: [{
-            id: 'h1',
-            kind: 'canvasNode',
-            targetId: 'n1',
-            intentRole: 'target',
-            display: { title: 'Shot 1' },
-            locator: { type: 'node', nodeId: 'n1' },
-          }],
-        },
+        target: { kind: 'canvas', nodeIds: ['n1', 'n2'], groupIds: ['g1'] },
+        contextSnapshot,
       });
       expect(line).toContain('surface=canvas');
       expect(line).toContain('documentId=doc-1');
       expect(line).toContain('selectedGroups=[g1]');
-      expect(line).toContain('selectedResult=n1/r1');
       expect(line).not.toContain('selectedNodes=');
-      expect(line).not.toContain('selectedClips=');
-      expect(line).not.toContain('documentAnchor=');
+      expect(formatLaneAmbientFocus({
+        target: { kind: 'canvas-result', nodeId: 'n1', resultId: 'r1' }, contextSnapshot,
+      })).toContain('selectedResult=n1/r1');
+      expect(formatLaneAmbientFocus({
+        target: { kind: 'timeline', clipIds: ['c1'] }, contextSnapshot,
+      })).not.toContain('selectedClips=');
+      expect(formatLaneAmbientFocus({ target: documentTarget, contextSnapshot })).not.toContain('documentAnchor=');
     });
 
     it('does not silently truncate un-snapshotted selection lists past 12 items', () => {
       const nodeIds = Array.from({ length: 15 }, (_, i) => `node-${i + 1}`);
       const clipIds = Array.from({ length: 14 }, (_, i) => `clip-${i + 1}`);
-      const line = formatLaneAmbientFocus({
-        admissionSurface: 'canvas',
-        documentId: 'doc-1',
-        target: { kind: 'canvas', nodeIds, clipIds, anchor: { kind: 'cursor' } },
-      });
-      expect(line).toContain('node-15');
-      expect(line).toContain('clip-14');
-      expect(line).toContain('documentAnchor=cursor');
+      expect(formatLaneAmbientFocus({ target: { kind: 'canvas', nodeIds } })).toContain('node-15');
+      expect(formatLaneAmbientFocus({ target: { kind: 'timeline', clipIds } })).toContain('clip-14');
+      expect(formatLaneAmbientFocus({ target: documentTarget })).toContain('documentAnchor=cursor');
     });
   });
 });
