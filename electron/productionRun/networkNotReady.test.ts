@@ -4,7 +4,9 @@ import { createServer } from "node:http";
 import type { Session } from "electron";
 import { afterEach, expect, it, vi } from "vitest";
 import i18n from "../../src/i18n";
+import { handOverFailureText } from "../../src/workbench/ai/v4/spendCardFailure";
 import { classifyGenerationError } from "../../src/workbench/observability/classifyError";
+import { handOverFailureOf } from "../capabilityCore/canvasShotHandover";
 import { CANVAS_TEST_PROJECT, setupCanvasShots } from "../capabilityCore/canvasShotTestUtils";
 import { parseVendorErrorFromMessage } from "../shared/generationFailureWire";
 import { applySystemProxy, resetProxyStateForTests } from "../systemProxy";
@@ -71,6 +73,11 @@ it.each(["not initialized", "first setup failed"])("public POST with network set
   expect(parseVendorErrorFromMessage(message)).toMatchObject({ code: "submission_not_sent", reason: "never_reached_network" });
   expect(zh.hint).toMatch(/未扣费|没有扣费/);
   expect(en.hint).toMatch(/not charged|no charge/i);
+  const t = i18n.getFixedT("en") as unknown as Parameters<typeof handOverFailureText>[1];
+  const spendCard = handOverFailureText(handOverFailureOf(undefined, job), t);
+  expect(spendCard).not.toContain("..");
+  expect(en.reason).toMatch(/\.$/);
+  expect(spendCard).toBe(`${en.reason} ${en.hint}`);
   for (const report of [zh, en]) {
     expect(report).toMatchObject({ kind: "network-not-ready", vendorSide: false });
     expect([report.primary, report.secondary]).toContain("retry");

@@ -14,7 +14,8 @@
     "electron/shared/nomiErrorCodes.ts",
     "electron/shared/observability/errorTaxonomyDomains.ts",
     "electron/shared/observability/errorTaxonomy.ts",
-    "src/i18n/locales/generationCommon.ts"
+    "src/i18n/locales/generationCommon.ts",
+    "src/workbench/ai/v4/spendCardFailure.ts"
   ],
   "entry_points": [
     "JSON and multipart POST via requestVendor and appFetch",
@@ -124,6 +125,11 @@
     },
     {
       "kind": "write",
+      "path": "src/workbench/ai/v4/agentPanelSpendCard.ts",
+      "symbol": "handOverFailureText"
+    },
+    {
+      "kind": "write",
       "path": "src/workbench/api/generationTelemetry.ts",
       "symbol": "decideProblem"
     },
@@ -144,12 +150,17 @@
     }
   ],
   "door_reduction": {
-    "before": 18,
-    "after": 20,
+    "before": 19,
+    "after": 21,
     "why_not": "Existing callers retain their routes, submission records and presentation surfaces. The route check and localized explanation now have named entries. The new code uses the same pre-send registry, generation table and presentation decision."
   },
   "generality_proof": "Both transports resolve the application route at the HTTP entry. The existing submission ledger alone permits a pre-send explanation to reach the shared error taxonomy.",
   "shared_boundaries": [
+    {
+      "path": "src/workbench/ai/v4/spendCardFailure.ts",
+      "symbol": "handOverFailureText",
+      "responsibility": "Let the spend-card template supply the single period before the hint. NodeSampleRow joins with a space and needs the standalone period."
+    },
     {
       "path": "electron/systemProxy.ts",
       "symbol": "getAppDispatcher",
@@ -191,6 +202,7 @@
     "classification": "recurring",
     "reason": "Every new session without a committed route could produce the same false unknown charge.",
     "same_class_scan": [
+      "REV-NETWORK-COPY-01 reproduced on JSON and multipart. The test checked the reason and hint separately and missed the duplicate period in the rendered card.",
       "Searched createFreshConnectionDispatcher, getAppDispatcher, handOffToNetwork and the three missing-route throws in systemProxy.",
       "Traced observeSubmissionHandoffs through productionGenerationSubmission and submissionIntent, then the outbox and IPC to decideProblem.",
       "The domain fixture in tests/setup/networkTransport.ts skips production route selection. The old appFetch tests covered the default dispatcher only."
@@ -208,7 +220,8 @@
     "artifacts": [
       "electron/systemProxy.ts",
       "electron/appFetch.ts",
-      "electron/shared/observability/errorTaxonomy.ts"
+      "electron/shared/observability/errorTaxonomy.ts",
+      "src/workbench/ai/v4/spendCardFailure.ts"
     ]
   },
   "regression_tests": [
