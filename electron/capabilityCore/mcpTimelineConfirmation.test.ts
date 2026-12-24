@@ -1,21 +1,25 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { handleTimelineEditConfirmation } from './mcpTimelineConfirmation'
+import { desktopT } from '../desktopStrings'
+import { TIMELINE_OPERATIONS } from '../shared/timeline/timelineOperations'
+import { handleTimelineEditConfirmation, timelineEditNeedsConfirmation } from './mcpTimelineConfirmation'
+import { RpcError } from './rpcError'
 
 type Confirmation = Awaited<ReturnType<Parameters<typeof handleTimelineEditConfirmation>[1]['elicitBooleanConfirm']>>
 
-function harness(confirmation: Confirmation) {
+function harness(confirmation: Confirmation, { refusedWith, locale = 'zh-CN' }: { refusedWith?: Error; locale?: 'zh-CN' | 'en' } = {}) {
   const replies: unknown[] = []
   const invocations: { method: string; params: Record<string, unknown>; options?: { planConfirmed?: boolean } }[] = []
   const dependencies = {
     elicitBooleanConfirm: vi.fn(async () => confirmation),
     invokeForRequest: vi.fn(async (method: string, params: Record<string, unknown>, options?: { planConfirmed?: boolean }) => {
       invocations.push({ method, params, options })
+      if (refusedWith) throw refusedWith
       return { ok: true, revision: 'rev-2' }
     }),
     reply: (_id: unknown, result: unknown) => { replies.push(result) },
     buildToolResultPayload: (toolName: string, _args: Record<string, unknown>, result: unknown) => ({ toolName, result }),
-    locale: () => 'zh-CN' as const,
+    locale: () => locale,
   }
   return { dependencies, replies, invocations }
 }
@@ -57,23 +61,40 @@ describe('capabilityCore/mcpTimelineConfirmation', () => {
     })
   })
 
-  it('says who cannot ask, rather than a bare permission error, when the client cannot elicit', async () => {
-    // Before this gate existed the same situation produced `Host approval is required before applying
-    // a timeline edit` from rpcServer with no way for anyone to supply that approval.
+  // 弹不出确认框的客户端：做不做由主进程判。这边只有两件事，转过去时不冒充「有人点过头」，主进程说要人点头时把话说清楚。
+  it('never claims a human approved when the client cannot ask', async () => {
     const { dependencies, invocations, replies } = harness({ supported: false })
 
     expect(await handleTimelineEditConfirmation(applyRequest, dependencies)).toBe(true)
-    expect(invocations).toEqual([])
-    expect(replies[0]).toMatchObject({
-      structuredContent: { nomiOutcome: { reason: 'client_cannot_confirm' } },
-    })
-    expect(String((replies[0] as { content: { text: string }[] }).content[0].text)).toContain('没法向你征求确认')
+    expect(invocations).toEqual([{ method: 'timeline.write', params: applyRequest.built, options: undefined }])
+    expect(replies).toEqual([{ toolName: 'nomi_timeline_edit', result: { ok: true, revision: 'rev-2' } }])
+  })
+
+  it.each(['zh-CN', 'en'] as const)('says in %s what to do when main wants a human and the client cannot ask', async (locale) => {
+    const refusedWith = new RpcError('Host approval is required before applying a timeline edit', 403, { code: 'human_approval_required' })
+    const { dependencies, replies } = harness({ supported: false }, { refusedWith, locale })
+
+    expect(await handleTimelineEditConfirmation(applyRequest, dependencies)).toBe(true)
+    expect(replies).toEqual([expect.objectContaining({
+      isError: true,
+      content: [{ type: 'text', text: desktopT('timeline.unsupported', {}, locale) }],
+      structuredContent: { nomiOutcome: { operation: 'timeline.apply', applied: false, denied: true, reason: 'client_cannot_confirm' } },
+    })])
+  })
+
+  it('passes any other failure through instead of blaming the confirm form', async () => {
+    const refusedWith = new RpcError('Project lease expired', 403, { code: 'lease_expired' })
+    const { dependencies, replies } = harness({ supported: false }, { refusedWith })
+
+    await expect(handleTimelineEditConfirmation(applyRequest, dependencies)).rejects.toBe(refusedWith)
+    expect(replies).toEqual([])
   })
 
   it('reports a timed-out elicitation as a timeout rather than a decline', async () => {
-    const { dependencies, replies } = harness({ supported: true, confirmed: false, action: 'timeout' })
+    const { dependencies, invocations, replies } = harness({ supported: true, confirmed: false, action: 'timeout' })
 
     await handleTimelineEditConfirmation(applyRequest, dependencies)
+    expect(invocations).toEqual([])
     expect(replies[0]).toMatchObject({ structuredContent: { nomiOutcome: { reason: 'timeout' } } })
   })
 
@@ -102,5 +123,62 @@ describe('capabilityCore/mcpTimelineConfirmation', () => {
     expect(dependencies.elicitBooleanConfirm).not.toHaveBeenCalled()
     expect(replies).toEqual([])
     expect(invocations).toEqual([])
+  })
+})
+
+// 没有人点头时，主进程放行的只有一种：整笔都是「把画布上的镜头接到片尾」。写法是「认得出才放行」，所以这里查的是别的都不放。
+describe('which timeline edits run without a human answer', () => {
+  const nodes = [
+    { id: 'shot-1', kind: 'video', categoryId: 'shots' },
+    { id: 'shot-2', kind: 'image' },
+    { id: 'music-1', kind: 'audio', categoryId: 'shots' },
+    { id: 'character-1', kind: 'image', categoryId: 'characters' },
+    { id: 'sheet-1', kind: 'image', categoryId: 'shots', meta: { referenceSheet: true } },
+  ]
+  const append = (...sourceIds: string[]) => ({ kind: 'place', items: sourceIds.map((sourceId) => ({ sourceId })) })
+  const apply = (...operations: unknown[]) => ({
+    operation: 'apply', leaseHandle: 'lease-a', projectId: 'project-a',
+    plan: { planId: 'p-1', baseRevision: 'r-1', summary: 's', operations },
+  })
+  const needs = (params: unknown) => timelineEditNeedsConfirmation(params, async () => nodes)
+
+  it.each([
+    ['one shot', apply(append('shot-1'))],
+    ['several shots in one operation', apply(append('shot-2', 'shot-1'))],
+    ['several operations, each appending shots', apply(append('shot-1'), append('shot-2'))],
+  ])('runs: %s at the end', async (_name, params) => {
+    expect(await needs(params)).toBe(false)
+  })
+
+  it.each([
+    ['insert before a clip', apply({ ...append('shot-1'), beforeClipId: 'clip-1' })],
+    ['put at a frame', apply({ ...append('shot-1'), startFrame: 0 })],
+    ['only part of a shot', apply({ kind: 'place', items: [{ sourceId: 'shot-1', sourceEndFrame: 90 }] })],
+    ['a named new clip', apply({ kind: 'place', items: [{ sourceId: 'shot-1', clipId: 'clip-new' }] })],
+    ['an older version of a shot', apply(append('shot-1:result-1'))],
+    ['a library file', apply(append('asset-1'))],
+    ['a sound on the canvas', apply(append('music-1'))],
+    ['a character picture', apply(append('character-1'))],
+    ['a reference sheet', apply(append('sheet-1'))],
+    ['a shot together with a library file', apply(append('shot-1', 'asset-1'))],
+    ['append, then remove a clip', apply(append('shot-1'), { kind: 'remove', clipIds: ['clip-1'] })],
+    ['nothing at all', apply()],
+    ['no items', apply(append())],
+    ['a field this rule has never seen on the plan', { ...apply(append('shot-1')), plan: { ...apply(append('shot-1')).plan, replaceAll: true } }],
+    ['undo', { operation: 'undo', leaseHandle: 'lease-a', changeId: 'c-1', expectedRevision: 'r-1' }],
+    ['no plan', { operation: 'apply', leaseHandle: 'lease-a' }],
+  ])('needs a human: %s', async (_name, params) => {
+    expect(await needs(params)).toBe(true)
+  })
+
+  // 从操作表现取：以后加一行新操作，这里自动多查一行，默认要人点头。
+  it.each([...Object.keys(TIMELINE_OPERATIONS).filter((kind) => kind !== 'place'), 'an-operation-added-later'])('needs a human: %s, alone or after an append', async (kind) => {
+    const operation = { kind, items: [{ sourceId: 'shot-1' }] }
+    expect(await needs(apply(operation))).toBe(true)
+    expect(await needs(apply(append('shot-1'), operation))).toBe(true)
+  })
+
+  it('does not run when the canvas cannot be read', async () => {
+    await expect(timelineEditNeedsConfirmation(apply(append('shot-1')), async () => { throw new Error('window closed') })).rejects.toThrow('window closed')
   })
 })

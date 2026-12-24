@@ -64,12 +64,12 @@ class StoryboardPatchHarness {
     await this.next()
   }
 
-  startOperation(extra: Record<string, unknown>): void {
+  startOperation(extra: Record<string, unknown>, name = 'nomi_canvas_edit'): void {
     this.send({
       jsonrpc: '2.0',
       id: 3,
       method: 'tools/call',
-      params: { name: 'nomi_canvas_edit', arguments: { leaseHandle: 'lease-a', projectId: 'project-a', ...extra } },
+      params: { name, arguments: { leaseHandle: 'lease-a', projectId: 'project-a', ...extra } },
     })
   }
 
@@ -150,14 +150,16 @@ describe('canonical canvas.write patch_shots approval boundary', () => {
 
 // Verified clients delegate reversible edits. Anonymous storyboard changes require confirmation.
 describe('newly routed canvas writes: which ones ask the human first', () => {
-  const askFirst: Array<[string, Record<string, unknown>]> = [
+  const askFirst: Array<[string, Record<string, unknown>, string?]> = [
     ['propose_storyboard_plan', { operation: 'propose_storyboard_plan', title: 'T', anchors: [], shots: [{ index: 1, shotKind: 'image', durationSec: 0, anchorIds: [], prompt: 'p' }] }],
+    // 把画布上的镜头接到片尾：弹得出确认框的客户端照样先问，拒了就不动（弹不出的那种见 mcpDirectorReferenceOps.sdk.test.ts）。
+    ['timeline.apply', { operation: 'apply', plan: { planId: 'p-1', baseRevision: 'r-1', summary: 's', operations: [{ kind: 'place', items: [{ sourceId: 'n1' }] }] } }, 'nomi_timeline_edit'],
   ]
 
-  it.each(askFirst)('%s: declines before the write is invoked', async (operation, args) => {
+  it.each(askFirst)('%s: declines before the write is invoked', async (operation, args, tool) => {
     const harness = new StoryboardPatchHarness()
     await harness.initialize()
-    harness.startOperation(args)
+    harness.startOperation(args, tool)
     const challenge = await harness.next()
     expect(challenge.method).toBe('elicitation/create')
     expect(harness.invoke).not.toHaveBeenCalled()
