@@ -40,8 +40,8 @@ beforeAll(() => {
   ffmpeg(...picture, ...sound, "-t", "6", "-c:v", "libx264", "-c:a", "aac", "-movflags", "+faststart", path.join(media, "whole.mp4"));
   ffmpeg(...picture, ...sound, "-t", "6", "-c:v", "libvpx", "-c:a", "libopus", path.join(media, "whole.webm"));
   ffmpeg("-t", "3.7", ...picture, "-t", "4", ...sound, "-c:v", "libx264", "-c:a", "aac", path.join(media, "sound-is-longer.mp4"));
-  // 录屏：动了一秒，然后同一张停到第 5 秒。
-  ffmpeg("-t", "6", ...picture, "-vf", "select='lt(n,24)+eq(n,120)'", "-fps_mode", "vfr", "-c:v", "libx264", path.join(media, "screen-stays-still.mp4"));
+  // 录屏：动了一秒，然后同一张停到第 5 秒。不带 B 帧，文件头才写满 5 秒；带着就只写 1 秒，和真录屏不一样，冤枉了它也看不出来。
+  ffmpeg("-t", "6", ...picture, "-vf", "select='lt(n,24)+eq(n,120)'", "-fps_mode", "vfr", "-c:v", "libx264", "-bf", "0", path.join(media, "screen-stays-still.mp4"));
   downloadStopsAt(0, "whole.mp4", "only-the-header.mp4");
   downloadStopsAt(1, "whole.mp4", "first-second.mp4");
   downloadStopsAt(3, "whole.mp4", "first-half.mp4");
