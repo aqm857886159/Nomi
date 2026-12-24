@@ -43,16 +43,16 @@
   ],
   "boundarySheet": [
     {
-      "where": "视频轨 · 接缝行",
-      "max": "走查用 4 段；行高与段数无关（≥2 段固定一行 20px，段数再多也是这一行）",
+      "where": "视频轨 · 接缝",
+      "max": "走查用 4 段；行高与段数、有没有转场都无关",
       "source": "tests/ux/timeline-drag-real-shape.walk.mjs 的 ins-after4（拖动中取 4 次轨道高度，必须全等）",
-      "layout": "能加转场的轨道（图片 / 视频、≥2 段）固定留一行 20px，圆钮和转场块都在这一行，片段在行下面；拖动中不随紧挨关系变高，圆钮隐藏",
+      "layout": "2026-12-23 起不再单占一行：转场画在接缝正中 24 见方，拖动中「+」不出，行高一直是 84",
       "board": "TimelineDrag",
       "element": "drag.seam-lane"
     }
   ],
   "components": [
-    "src/workbench/timeline/TimelineSeamHandle.tsx",
+    "src/workbench/timeline/TimelineSeam.tsx",
     "src/workbench/timeline/TimelineTrack.tsx",
     "src/workbench/timeline/TimelineClip.tsx"
   ],
@@ -111,26 +111,31 @@
       "what": "拖动撞到别的片段时滑入最近空位（nearestLegalStart），不弹回",
       "source": "src/workbench/timeline/timelineEdit.ts 里 moveClipToLegalFrame 的旧注释（拖动实时落位）",
       "stillValid": "部分撤回：预览页时间轴拖动改走内核按序插入；画布剪辑节点与微调按钮仍用它"
+    },
+    {
+      "what": "接缝钮单占片段上方一行（本清单 2026-12-16 的画法）",
+      "source": "本清单 drag.seam-lane；改派见 docs/design/boards/2026-12-23-timeline/TimelineLook.board.json",
+      "stillValid": "撤回：一行空地换一颗按钮不值，协调 2026-12-23 定画回接缝上；「不挡里侧裁剪把手」这条照旧算数，由走查 seam-row 守着"
     }
   ],
   "elements": [
     {
       "id": "drag.seam-lane",
-      "region": "时间轴视频 / 图片轨 · 片段上方一行",
-      "label": "接缝圆钮挪到片段上方这一行（与转场块同一行，不叠 z-index）；该行对能加转场的轨道固定存在；进轨道时淡显、悬停变实、拖动中隐藏",
+      "region": "时间轴视频 / 图片轨 · 接缝正中",
+      "label": "单占一行的接缝钮撤掉了，去处是 TimelineLook 的 seam.dissolve 和 seam.button：叠化画成后一段开头的斜线，按钮压在接缝画面正中 24 见方，上下两截和两侧仍是裁剪把手；拖动中「+」不出",
       "change": "changed",
       "states": [
         "hover",
         "zh-en",
         "dark"
       ],
-      "component": "src/workbench/timeline/TimelineSeamHandle.tsx + TimelineTrack.tsx（transitionLaneRows 固定、useTimelineGestureActive 隐藏）",
+      "component": "src/workbench/timeline/TimelineSeam.tsx",
       "status": "implemented",
-      "owner": "L-timeline-drag-fixes（本 PR）",
+      "owner": "I-timeline-look（2026-12-23 改去处）",
       "anchor": "未定",
       "assertions": [
-        "走查 seam-row：每个裁剪把手（含接缝里侧）的 8 个竖向取点全部命中把手本身",
-        "走查 ins-after4：拖动中轨道高度不变、圆钮数为 0"
+        "走查 seam-row：每个裁剪把手从上到下 8 个位置都点得到",
+        "走查 ins-after4：拖动中轨道高度不变、「+」数为 0"
       ]
     },
     {

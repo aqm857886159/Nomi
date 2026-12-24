@@ -19,7 +19,6 @@ export const zhGenerationCommon = {
     clipSummary_one: '{{count}} 段 · {{duration}}',
     clipSummary_other: '{{count}} 段 · {{duration}}',
     resizeAssistant: '拖动调整助手宽度',
-    timelineActionPrefix: '生成时间轴-',
   },
   comfyuiCancel: {
     queueOnly: '这版 ComfyUI 只能安全移除排队任务；如果任务已经运行，它会在本地继续完成',
@@ -1407,6 +1406,8 @@ export const zhGenerationCommon = {
   },
   audio: {
     progress: '播放进度',
+    waveformUnreadable: '波形没读出来，声音照常播',
+    waveformUnknown: '波形没读出来',
     uploadFailed: '音频存进项目失败，请重试导入',
     noSubtitleContent: '暂无可生成字幕的内容',
     subtitleCopied: '字幕已复制（SRT，可粘贴为 .srt）',
@@ -2158,7 +2159,6 @@ export const enGenerationCommon = {
     clipSummary_one: '1 clip · {{duration}}',
     clipSummary_other: '{{count}} clips · {{duration}}',
     resizeAssistant: 'Drag to resize assistant',
-    timelineActionPrefix: 'Generation timeline - ',
   },
   comfyuiCancel: {
     queueOnly: 'This ComfyUI version can only remove queued jobs safely. A running job will continue locally.',
@@ -3491,6 +3491,8 @@ export const enGenerationCommon = {
   },
   audio: {
     progress: 'Playback progress',
+    waveformUnreadable: 'Couldn’t draw the waveform. Sound still plays.',
+    waveformUnknown: 'Couldn’t draw the waveform.',
     uploadFailed: 'Saving the audio into the project failed. Try importing it again.',
     noSubtitleContent: 'No content is available for subtitles',
     subtitleCopied: 'Subtitles copied as SRT. Paste them into an .srt file.',
