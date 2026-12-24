@@ -143,6 +143,17 @@ describe('写作页：两篇文稿各是各的', () => {
     }
   })
 
+  it('来回翻很多趟，离开过的编辑器不会一个个攒着', async () => {
+    await call('(() => { window.seen = [] })()')
+    for (const id of ['B', 'A', 'B', 'A', 'B', 'A', 'B', 'A', 'B', 'A']) {
+      await open(id)
+      await call('window.seen.push(new WeakRef(window.liveEditor()))')
+    }
+    await page.requestGC()
+    // 现在这个在用，刚离开的那个还有人拿着；再早的都得放掉。
+    expect(await call('window.seen.slice(0, -2).filter((ref) => ref.deref()).length')).toBe(0)
+  })
+
   it('新建一篇以后撤销，新的那篇还是空的', async () => {
     await call('window.addDocument()')
     await expect.poll(() => page.locator(EDITOR).textContent()).toBe('')

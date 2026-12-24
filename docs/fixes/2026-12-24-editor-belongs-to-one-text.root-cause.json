@@ -17,6 +17,7 @@
     "src/workbench/common/useNomiRichTextEditor.ts",
     "src/workbench/creation/WorkbenchEditor.tsx",
     "src/workbench/creation/aiRewrite/AiRewriteBar.tsx",
+    "src/workbench/creation/aiRewrite/aiRewriteBinding.ts",
     "src/workbench/ai/ProjectAgentResidentShell.tsx",
     "src/workbench/ai/v4/AgentPanelV4Composer.tsx",
     "src/workbench/creation/storyboard/storyboardShotTableTypes.ts",
@@ -43,7 +44,8 @@
     "换了一份以后，旧实例晚到的字写回它自己那一份；那一份已经删掉就不写，删了的不会冒回来。",
     "同一份字里外面写进来的一段照样能撤。",
     "只是来回切、什么都不写，不算改过。",
-    "接受或放弃改写以后，键盘还在正文里。"
+    "接受或放弃改写以后，键盘还在正文里。",
+    "换实例不攒实例：来回切多少次，留着的只有现在这个、刚离开的那个和页面第一次用的那个。"
   ],
   "invariant_owner_layer": {
     "layer": "src/workbench/common/useNomiRichTextEditor.ts",
