@@ -13,6 +13,7 @@ import type { ProductionRunRepository } from './productionRunRepository'
 import type { ProductionRun } from './productionRunTypes'
 import { loadPlaybookStageEvidence } from '../skills/skillExecutionEvidence'
 import { logError } from '../logging/logger'
+import { PAID_SUBMIT_OUTER_TIMEOUT_MS } from '../shared/vendorSubmitTimeout'
 import { isCanvasPreviewState } from '../shared/canvas/canvasMediaPreview'
 import { artifactIdentifierForOutput } from './productionArtifactIdentity'
 
@@ -145,7 +146,7 @@ export function createDriverOps(deps: DriverOpsDeps): DriverOps {
     let verificationFailed = false
     if (shotNodeIds.length > 0) {
       try {
-        response = await requestRenderer('production.verify-shots', { projectId, runId, shotNodeIds }, 10 * 60_000) as QaVerifyResponse
+        response = await requestRenderer('production.verify-shots', { projectId, runId, shotNodeIds }, PAID_SUBMIT_OUTER_TIMEOUT_MS) as QaVerifyResponse
       } catch (error) {
         verificationFailed = true
         logError('production-run', 'shot-verify-failed-qa-skipped', error)
@@ -229,7 +230,7 @@ export function createDriverOps(deps: DriverOpsDeps): DriverOps {
         runId: run.runId,
         brief: run.brief,
         playbook: run.playbook,
-      }, 5 * 60_000)
+      }, PAID_SUBMIT_OUTER_TIMEOUT_MS)
       const candidates = normalizeDirectionCandidates((planResult as Record<string, unknown> | null)?.candidates)
       const current = requireRun(run.projectId, run.runId)
       const currentGate = current.gates.find((item) => item.gateId === 'gate-direction-v1' && item.status === 'waiting')
@@ -268,7 +269,7 @@ export function createDriverOps(deps: DriverOpsDeps): DriverOps {
     try {
       const planResult = await requestRenderer('production.plan-script', {
         projectId: run.projectId, runId: run.runId, brief: run.brief, playbook: run.playbook,
-      }, 5 * 60_000)
+      }, PAID_SUBMIT_OUTER_TIMEOUT_MS)
       const content = scriptText(planResult)
       const hash = crypto.createHash('sha256').update(content).digest('hex')
       const current = requireRun(run.projectId, run.runId)
@@ -328,7 +329,7 @@ export function createDriverOps(deps: DriverOpsDeps): DriverOps {
       const planResult = await requestRenderer('production.plan-storyboard', {
         projectId: run.projectId, runId: run.runId, brief: run.brief, playbook: run.playbook,
         sourceScriptArtifactId: source.artifactId, sourceScriptVersion: source.version, sourceScriptHash: source.contentHash,
-      }, 5 * 60_000)
+      }, PAID_SUBMIT_OUTER_TIMEOUT_MS)
       const rawPlan = planValue(planResult)
       const plan = {
         ...rawPlan,

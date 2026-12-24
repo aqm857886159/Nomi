@@ -167,7 +167,6 @@ export async function runCustomCallTask(input: CustomCallDispatchInput): Promise
       params,
       taskKind,
       modeId,
-      timeoutMs: wantedKind === "video" ? 15 * 60 * 1000 : 5 * 60 * 1000,
       // 上游只给字节流时的落地口：经生成产物关口（暂存 → 按任务种类解码校验 → 原子发布）写进本项目，脚本拿回
       // 一个能用的本地 URL——比拼 data URL 靠谱（几十 MB 的视频拼成 base64 会把整条链路撑爆）。期望类型只看任务种类，
       // 不信脚本给的后缀和 content-type。没项目的任务走不到这里：用到 saveFile 的脚本，runTask 在付费前就拒了（projectFileResult）。

@@ -15,6 +15,7 @@ import { requestBinary, vendorResponseLimitForKind, VendorRequestError, type Bin
 import { CustomCallSandboxError, runCustomCallSandbox } from "./customCallSandbox";
 import type { Model, ProfileKind, Vendor } from "./types";
 import { desktopT } from "../i18n";
+import { PAID_SUBMIT_OUTER_TIMEOUT_MS } from "../shared/vendorSubmitTimeout";
 import { connectionWireModel, WIRE_MODEL_PARAM } from "../shared/modelArchetypes/wireModelIdentity";
 
 export type CustomCallTranscriptEntry = {
@@ -39,7 +40,6 @@ export type CustomCallScriptResult = {
 };
 
 const PREVIEW_LIMIT = 2000;
-const DEFAULT_TIMEOUT_MS = 10 * 60 * 1000;
 
 function customCallTimeoutReason(timeoutMs: number): Error {
   const error = new Error(desktopT("customCall.timeout", { seconds: Math.round(timeoutMs / 1000) }));
@@ -266,7 +266,7 @@ export async function runCustomCallScript(input: {
   const baseUrl = String(vendor.baseUrlHint || "").replace(/\/+$/, "");
   const transcript: CustomCallTranscriptEntry[] = [];
   const controller = new AbortController();
-  const timeoutMs = input.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const timeoutMs = input.timeoutMs ?? PAID_SUBMIT_OUTER_TIMEOUT_MS;
   const deadlineAt = Date.now() + timeoutMs;
   const timer = setTimeout(() => controller.abort(customCallTimeoutReason(timeoutMs)), timeoutMs);
   const relayAbort = () => controller.abort(input.signal?.reason);

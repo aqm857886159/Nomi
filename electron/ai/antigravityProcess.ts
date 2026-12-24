@@ -9,6 +9,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { AntigravityProtocol, type AntigravityResult, type AntigravityToolStep } from "./antigravityProtocol";
 
 import type { AntigravityCapability } from "../shared/antigravity";
+import { VENDOR_SUBMIT_TIMEOUT_MS } from "../shared/vendorSubmitTimeout";
 import { assertAntigravityMediaInput, assertPreparedAntigravityMediaInput, prepareAntigravityImageInput,
   prepareAntigravityMedia, stageAntigravityMedia, finishAntigravityMedia, type AntigravityImageInput,
   type PreparedAntigravityImageInput } from "./antigravityMedia";
@@ -142,7 +143,7 @@ export function assertAntigravityPlatform(platform: NodeJS.Platform = process.pl
 }
 
 function antigravityRuntimeBudget(capability: AntigravityCapability): { workMs: number; drainMs: number } {
-  return capability === "text" ? { workMs: 120_000, drainMs: 2_000 } : { workMs: 240_000, drainMs: 30_000 };
+  return { workMs: VENDOR_SUBMIT_TIMEOUT_MS, drainMs: capability === "text" ? 2_000 : 30_000 };
 }
 
 export async function runAntigravityProcess(input: AntigravityRunOptions, options: ProcessOptions = {}): Promise<AntigravityResult> {
