@@ -111,6 +111,16 @@ const REPLIES = {
   高亮: { parts: ['她把', '==半张旧船票==', '塞回口袋。'], words: ['她把半张旧船票塞回口袋。'] },
   表格: { parts: ['她数了三遍。\n\n', '| 镜号 | 景别 |\n| --- | --- |\n', '| 1 | 远景 |'], words: ['她数了三遍。', '镜号', '景别', '1', '远景'] },
 } as const
+/** 模型最后写的那一样。表格、待办后面编辑器会自动补一个空段。 */
+const ENDINGS = {
+  段落: ['她数了三遍。\n\n', '没有人应她。'],
+  小标题: ['她数了三遍。\n\n', '## 雨夜码头'],
+  列表: ['她数了三遍。\n\n', '- 船舱\n', '- 码头'],
+  待办: REPLIES.待办.parts,
+  表格: REPLIES.表格.parts,
+  高亮: ['她把', '==半张旧船票=='],
+} as const
+type Ending = keyof typeof ENDINGS
 
 /** v0.25.1 真窗口留下的节点：续写成功、画面空白、字还在盘上（来历见 tests/fixtures/old-user-data/README.md）。 */
 const oldNodeBody = (name: string): Doc => {
@@ -144,11 +154,22 @@ const reopen = async (id: string): Promise<void> => {
 /** 画面上看得见的字：一段、一条、一格各算一个，空的不算。 */
 const seen = (): Promise<string[]> => page.locator(`${EDITOR} p, ${UNREAD}`).allTextContents()
   .then((texts) => texts.flatMap((text) => text.split('\n')).map((text) => text.trim()).filter(Boolean))
-const savedWords = async (id: string): Promise<string> => JSON.stringify(await run('body', id)).match(/"text":"[^"]*"/g)?.map((item) => item.slice(8, -1)).join('') ?? ''
+const wordsIn = (doc: unknown): string => JSON.stringify(doc).match(/"text":"[^"]*"/g)?.map((item) => item.slice(8, -1)).join('') ?? ''
+const savedWords = async (id: string): Promise<string> => wordsIn(await run('body', id))
 const typeAtEnd = async (text: string): Promise<void> => {
   await page.locator(`${EDITOR} p`).first().click()
   await page.evaluate(() => (window as unknown as { editor: () => { commands: { focus: (at: string) => void } } }).editor().commands.focus('end'))
   await page.keyboard.type(text)
+}
+const docNow = (): Promise<Doc> => page.evaluate('window.editor().getJSON()') as Promise<Doc>
+const selectText = (from: number, to = from): Promise<void> => page.evaluate(
+  (range) => { (window as unknown as { editor: () => { commands: { setTextSelection: (range: object) => void } } }).editor().commands.setTextSelection(range) }, { from, to })
+/** 点进第一段，在它末尾接着打；返回打完以后的整篇。 */
+const typeInFirstParagraph = async (text: string): Promise<Doc> => {
+  await page.locator(`${EDITOR} p`).first().click()
+  await selectText(await page.evaluate('window.editor().state.doc.firstChild.nodeSize - 1') as number)
+  await page.keyboard.type(text)
+  return docNow()
 }
 /** 用鼠标从这块字的左上角拖到右下角，返回真的选中了什么。 */
 const dragOver = async (selector: string): Promise<string> => {
@@ -225,14 +246,22 @@ describe('续写写回待办、高亮、表格', () => {
     expect((await seen()).join('')).toBe([FIRST, SECOND, ...words, '好'].join(''))
   })
 
-  it.each(Object.entries(REPLIES))('%s，写完马上打一个字：撤一次只退这个字，再撤一次退掉续写', async (_kind, { parts, words }) => {
+  it.each([
+    ...(Object.keys(ENDINGS) as Ending[]).map((ending) => ['续写', 'append', ending] as const),
+    ...(['待办', '表格'] as const).flatMap((ending) => [['整篇重写', 'replace', ending], ['改写选中的字', 'rewrite', ending]] as const),
+  ])('%s（%s）以%s结尾，写完马上在原来那段里打一个字：一次只退一样，重做全回来', async (_kind, mode, ending) => {
     const id = await open(ORIGINAL)
-    await run('continueWriting', id, parts, 20)
-    await typeAtEnd('好')
-    expect(await pressUntilStill(UNDO)).toEqual([[FIRST, SECOND, ...words], [FIRST, SECOND]])
-    const again = await pressUntilStill(REDO)
-    expect(again.at(-1)?.join('')).toBe([FIRST, SECOND, ...words, '好'].join(''))
-    expect(await savedWords(id)).toContain(`${FIRST}${SECOND}`)
+    const opened = await docNow()
+    const typedBefore = await typeInFirstParagraph('前')
+    if (mode === 'rewrite') await selectText(FIRST.length + 4, FIRST.length + 4 + SECOND.length)
+    await run('continueWriting', id, ENDINGS[ending], 20, mode)
+    await expect.poll(async () => wordsIn(await docNow())).toBe(await savedWords(id))
+    const written = await docNow()
+    const typedAfter = await typeInFirstParagraph('好')
+    const steps: Doc[] = []
+    for (const key of [UNDO, UNDO, UNDO, REDO, REDO, REDO]) { await page.keyboard.press(key); steps.push(await docNow()) }
+    expect(steps).toEqual([written, typedBefore, opened, typedBefore, written, typedAfter])
+    expect(await run('body', id)).toEqual(typedAfter)
   })
 
   it('原文是当场打的，打完马上续写：撤掉续写那段，两句都在；重做全部回来', async () => {
@@ -278,7 +307,7 @@ describe('改写选中的字', () => {
   it('换好了马上接着打一个字：撤一次只退这个字，再撤一次原句回来', async () => {
     const id = await open(ORIGINAL)
     await page.locator(`${EDITOR} p`).first().click()
-    await page.evaluate((to) => (window as unknown as { editor: () => { commands: { setTextSelection: (range: object) => void } } }).editor().commands.setTextSelection({ from: 1, to }), FIRST.length + 1)
+    await selectText(1, FIRST.length + 1)
     await run('continueWriting', id, ['她把旧船票折进口袋。'], 20, 'rewrite')
     await page.locator(EDITOR).filter({ hasText: '她把旧船票折进口袋。' }).waitFor()
     await page.keyboard.type('好')

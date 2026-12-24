@@ -23,7 +23,7 @@ window.addEventListener('error', (event) => window.pageErrors.push(String(event.
 window.addEventListener('unhandledrejection', (event) => window.pageErrors.push(String(event.reason)))
 
 const store = useWorkbenchStore.getState
-const doc = (lines) => ({ type: 'doc', content: lines.map((text) => ({ type: 'paragraph', content: [{ type: 'text', text }] })) })
+const doc = (lines) => ({ type: 'doc', content: lines.map((line) => typeof line === 'string' ? { type: 'paragraph', content: [{ type: 'text', text: line }] } : line) })
 const base = store().workbenchDocuments[0]
 useWorkbenchStore.setState({
   workbenchDocuments: [
@@ -44,7 +44,7 @@ window.stamps = () => Object.fromEntries(store().workbenchDocuments.map((item) =
 window.open = (id) => store().setActiveDocumentId(id)
 window.remove = (id) => store().deleteWorkbenchDocument(id)
 window.addDocument = () => store().addWorkbenchDocument()
-/** 编辑器以外的一方（Agent、外部工具）把整篇换成这几行。 */
+/** 编辑器以外的一方（Agent、外部工具）把整篇换成这几行；不是字的那行是现成的一块（表格）。 */
 window.writeFromOutside = (id, lines) => {
   const current = store().workbenchDocuments.find((item) => item.id === id)
   store().setWorkbenchDocument({ ...current, contentJson: doc(lines), updatedAt: current.updatedAt + 1 })
@@ -77,12 +77,15 @@ const UNDO = 'ControlOrMeta+z'
 const A = 'A one.\nA two.'
 const B = 'B one.\nB two.'
 const NOTICE = '.mantine-Notification-root'
+/** 只有一格的表格：以它结尾时，编辑器会在后面自动补一个空段。 */
+const TABLE = { type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'From the Agent.' }] }] }] }] }
 
 let browser: Browser
 let script: string
 let page: Page
 
 const call = <T>(code: string): Promise<T> => page.evaluate(code) as Promise<T>
+const docNow = (): Promise<unknown> => call('window.liveEditor().getJSON()')
 const bodies = (): Promise<Record<string, string>> => call('window.bodies()')
 const open = async (id: string): Promise<void> => {
   await call(`window.open(${JSON.stringify(id)})`)
@@ -245,18 +248,25 @@ describe('写作页：两篇文稿各是各的', () => {
         await page.locator(`${EDITOR} p`).last().filter({ hasText: words }).waitFor()
       }
     }],
+    ['外部工具换掉整篇，以表格结尾', () => call<void>(`window.writeFromOutside('A', ['A one.', 'A two.!', ${JSON.stringify(TABLE)}])`)],
     ['Agent 写进开着的编辑器', () => call<void>(`window.agentAppends('A', 'From the Agent.')`)],
+    ['Agent 写进开着的编辑器，以表格结尾', () => call<void>(`window.agentAppends('A', '| From the Agent. |\\n| --- |\\n| 1 |')`)],
   ])('别处写进来的一段自己成一步，紧挨着前后打的字不跟着退：%s', async (_way, write) => {
     // 钟停着：分步不靠隔了多久。
     await call('(() => { const at = Date.now(); Date.now = () => at })()')
+    const opened = await docNow()
     await typeAtEnd('!')
+    const typedBefore = await docNow()
     await write()
-    const written = (await bodies()).A
-    expect(written).toContain('From the Agent.')
-    await typeAtEnd('?')
-    const steps: string[] = []
-    for (let index = 0; index < 3; index += 1) { await press(UNDO); steps.push((await bodies()).A) }
-    expect(steps).toEqual([written, `${A}!`, A])
+    await page.locator(EDITOR).filter({ hasText: 'From the Agent.' }).waitFor()
+    const written = await docNow()
+    // 接着打在自己原来那段里，不是末尾那个空段。
+    await page.locator(`${EDITOR} p`).first().click()
+    await press('End')
+    await page.keyboard.type('?')
+    const steps: unknown[] = []
+    for (let index = 0; index < 3; index += 1) { await press(UNDO); steps.push(await docNow()) }
+    expect(steps).toEqual([written, typedBefore, opened])
   })
 
   it('切走前最后一个字留在原来那篇；换到一半旧编辑器又来的字也写给它自己', async () => {
