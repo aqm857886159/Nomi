@@ -687,6 +687,10 @@
       "reason": "视频生成能力的领域词表与契约"
     },
     {
+      "path": "electron/shared/imageCapabilities/kieImageWireFacts.ts",
+      "reason": "KIE 图像档案和请求校验共用的画幅与分辨率约束"
+    },
+    {
       "path": "electron/shared/imageCapabilities/runwayImageWireFacts.ts",
       "reason": "图像生成能力的领域词表与契约"
     },
@@ -6940,6 +6944,14 @@
     {
       "path": "src/config/offlineCatalogBridge.ts",
       "reason": "Nomi 模型目录（档案模型 seedance-2 / gpt-image-2 与供应商行）的离线只读夹具：从设计实验室 nodeComposerBarLabKit 原样搬出，供实验室与官网活演示共用；内容是 Nomi 自己的目录契约，不是通用能力"
+    },
+    {
+      "path": "electron/shared/catalog/vendorModelAliases.ts",
+      "reason": "Nomi 模型目录的供应商官方模型别名归并表（如 APIMart nano-banana-pro-ext → gemini-3-pro-image-preview），属 Nomi 模型目录领域本身"
+    },
+    {
+      "path": "electron/shared/modelArchetypes/imageOutputCount.ts",
+      "reason": "Nomi 图片模型档案共用的出图张数参数声明（默认 1，匹配各官方档案的 n 上限），属 Nomi 模型档案领域本身"
     }
   ],
   "genericZones": [

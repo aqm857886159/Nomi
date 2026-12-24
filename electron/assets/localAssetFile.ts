@@ -10,7 +10,7 @@ import { createAssetProbe, type WorkspaceFile } from "../workspace/workspacePath
 import { listRecentWorkspaces } from "../workspace/workspaceRegistry";
 import { resolveContentType } from "./mediaTypes";
 import { VendorRequestError, categorizeVendorFailure } from "../vendor/vendorHttp";
-import { isJsonRecord, pickUpstreamCode, pickUpstreamType } from "../jsonUtils";
+import { isJsonRecord, pickUpstreamCode, pickUpstreamMessage, pickUpstreamType } from "../jsonUtils";
 import { maybeResolveVendorBase, rewriteVendorUrl } from "../vendor/vendorBaseFallback";
 import type { LocalAsset } from "../catalog/assetLocalization";
 
@@ -150,13 +150,12 @@ function uploadErrorDetail(json: unknown): string {
     const message = /<Message>([^<]{1,240})<\/Message>/i.exec(json)?.[1]?.trim();
     return [code, message].filter(Boolean).join(": ") || json.slice(0, 240);
   }
-  const record = json && typeof json === "object" ? (json as Record<string, unknown>) : {};
-  return [record.msg, record.message, record.error].find((value): value is string => typeof value === "string" && value.length > 0) ?? "";
+  return isJsonRecord(json) ? pickUpstreamMessage(json) : "";
 }
 
 /**
  * 上传端点回了非 2xx → 与媒体请求、模型调用同一种失败（`VendorRequestError`）：状态码 + 上游自己给的码 / 类型一起交
- * `categorizeVendorFailure` 归类（余额一族认标识，不靠文字）。文案与过去逐字一样（下游 `assetLocalization` 只读 message 汇总）。
+ * `categorizeVendorFailure` 归类，包括无业务码的余额原话（下游 `assetLocalization` 只读 message 汇总）。
  * 不带 `providerAnswer`：上传是免费的前置步骤，不是一次「提交有没有被受理」的事实。
  * `url` 只留来源（origin）：签名上传地址的查询串里是凭据。
  */
@@ -169,7 +168,7 @@ function uploadHttpError(response: Response, json: unknown, method: string): Ven
   return new VendorRequestError(`素材上传失败(HTTP ${response.status})：${detail}`, {
     vendorKey: "", method, url: origin, httpStatus: response.status, upstreamMsg: detail.slice(0, 256),
     ...(upstreamCode ? { upstreamCode } : {}),
-    ...categorizeVendorFailure(response.status, undefined, { code: upstreamCode, type: pickUpstreamType(record) }),
+    ...categorizeVendorFailure(response.status, undefined, { code: upstreamCode, type: pickUpstreamType(record), message: detail }),
   });
 }
 

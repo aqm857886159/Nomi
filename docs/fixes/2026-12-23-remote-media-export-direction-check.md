@@ -160,6 +160,14 @@
 - **生态里已有？** 见 §5 三条。
 - **结论**：做法照 Remotion 的下载表，写回和点名自己写。
 
+## 2026-12-25 复查 · 多段素材一起失败
+
+创作者要在预览里一次看全哪几段、为什么、去哪改。旧版把正文上限从 160 提到 192 像素，换一档列宽，11 行仍要 198 像素。走查会量溢出，但只要当次折成 10 行，固定上限就能过关。
+
+由 `TimelinePreview.tsx` 的 Flex 布局给正文分配空间，先保住控制条和画面，删掉段落独立的高度上限。再抬一次上限仍会被换行超过，删掉滚动则超长清单的末尾会落到面板外。保留原文和分组，旧项目不用迁移。`preview-media-stage` 的帧映射不变。
+
+2027-01-06 用 `previewExportLayout.test.tsx` 和 `export-web-media.walk.mjs` 复查。中英文任一组丢失、正常或最小窗口需要滚动、失败仍建任务或留下成片，任一出现就重开。
+
 ## 特征测试清单（动结构前先锁住）
 
 `resultAssetLocalization.test.ts`、`resultMediaBackfillBridge.test.ts`（同一条地址全程只下一遍、失败可重试、换项目不写回）；`timelineMedia.test.ts`、`exportApi.test.ts`、`exportJobs.probeFailure.test.ts`（存不下来不开任务、点名、取消就停）；`savedLinkReuse.test.ts`、`savedLinkPlayback.test.tsx`、`webVideoFailureSurfaces.test.tsx`（存过的从磁盘认、每个播放处都换成本机那份、说同一个原因）；真 App：`tests/ux/export-web-media.walk.mjs`、`tests/ux/project-asset-healthcheck.walk.mjs`。2027-01-06 复查：每个导出入口各导一条网页片段，时长、音轨、请求次数任一不对就重开。
