@@ -17,7 +17,6 @@
     "electron/catalog/kieGptImage25.ts",
     "electron/catalog/taskParams.ts",
     "electron/catalog/types.ts",
-    "electron/shared/agentCapabilities/availableModelsSchema.ts",
     "electron/shared/catalog/vendorModelAliases.ts",
     "electron/shared/imageCapabilities/kieImageWireFacts.ts",
     "electron/shared/modelArchetypes/imageOutputCount.ts",
@@ -135,11 +134,6 @@
       "kind": "read",
       "path": "electron/catalog/types.ts",
       "symbol": "selectExecutableModel"
-    },
-    {
-      "kind": "write",
-      "path": "electron/shared/agentCapabilities/availableModelsSchema.ts",
-      "symbol": "agentModelEntrySchema"
     },
     {
       "kind": "read",
@@ -304,7 +298,7 @@
   ],
   "door_reduction": {
     "before": 38,
-    "after": 44,
+    "after": 43,
     "why_not": "Existing vendor profiles, renderer entry points and direct requests independently consume the shared declarations. The KIE profile needs the 1K ratios to project choices and the wire validator needs them for stored mappings. Both read one shared list."
   },
   "generality_proof": "Mode parameters drive normalization, displayed choices and the paid request guard for both editing and generation.",
@@ -327,6 +321,12 @@
       "entry_point": "applyHeadlessParamDefaults",
       "disposition": "enforced",
       "evidence": "Applies the resolved vendor mode and validates the final reference counts before transport."
+    },
+    {
+      "path": "electron/shared/agentCapabilities/availableModelsSchema.ts",
+      "entry_point": "agentParamShape",
+      "disposition": "not-affected",
+      "evidence": "The Agent key table validates the shape of sharedSlotBudget under 2026-11-27-agent-param-keys. Only crossFieldConstraints.ts compares output counts with remaining reference capacity."
     }
   ],
   "recurrence_of": "2026-09-08-model-contract-cross-field-limits",
