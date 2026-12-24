@@ -8,6 +8,7 @@ import { enTimelinePreview, zhTimelinePreview } from '../../../i18n/locales/time
 import { createDefaultTimeline } from '../../../workbench/timeline/kernel/timelineSavedForm'
 import type { TimelineState } from '../../../workbench/timeline/timelineTypes'
 import { TimelineMediaError } from '../../../workbench/export/timelineMedia'
+import i18n from '../../../i18n'
 import {
   PREVIEW_EXPORT_IDLE,
   publishPreviewExportState,
@@ -61,8 +62,9 @@ vi.mock('../../../workbench/preview/previewExportFeedback', () => ({
   reportPreviewExportFailure: (...args: unknown[]) => reportPreviewExportFailureMock(...args),
 }))
 
+const openProject = vi.hoisted(() => ({ id: 'proj-ux-b1' }))
 vi.mock('../../../workbench/project/projectCanvasReadSurface', () => ({
-  isProjectOpen: () => true,
+  isProjectOpen: (projectId: string) => projectId === openProject.id,
   withProjectAction: (fn: (project: { binding: { projectId: string } }) => unknown) => fn({ binding: { projectId: 'proj-ux-b1' } }),
 }))
 
@@ -295,6 +297,16 @@ describe('top-bar MP4 export availability, resolution display, and in-place canc
     const clickExport = () => act(async () => container.querySelector<HTMLButtonElement>('[data-shell-export]')!.click())
     const said = () => container.querySelector('[data-preview-export-error]')?.textContent
     const refusal = new TimelineMediaError('「雨夜」的视频链接已失效')
+    /** 点了导出，途中 `meanwhile`，然后失败。 */
+    const failsAfter = async (thrown: string, meanwhile: () => unknown) => {
+      let fail!: (error: Error) => void
+      exportTimelineToMp4Mock.mockReturnValueOnce(new Promise((_resolve, reject) => { fail = reject }))
+      await clickExport()
+      await meanwhile()
+      await act(async () => fail(new Error(`Error invoking remote method 'nomi:exports:wait': ${thrown}`)))
+    }
+    const longer = (endFrame: number) => ({ ...state.timeline, textClips: [{ ...title, endFrame }] })
+    const unreadable = '视频没有导出：0:12 处的「雨夜」读不出来'
 
     try {
       await show(state.timeline)
@@ -310,10 +322,25 @@ describe('top-bar MP4 export availability, resolution display, and in-place canc
       exportTimelineToMp4Mock.mockRejectedValueOnce(refusal)
       await clickExport()
       expect(said()).toBe(refusal.message)
+      // 途中没动过时间轴：点名。动过：那一段可能已经删了，不点名，但这句话要看得见；再改一次才收。
+      await failsAfter(`ExportClipError: ${unreadable}`, () => undefined)
+      expect(said()).toBe(unreadable)
+      await failsAfter(`ExportClipError: ${unreadable}`, () => show(longer(60)))
+      expect(said()).toBe(i18n.t('runtime.export.timelineChanged'))
+      await show(longer(75))
+      expect(said()).toBeUndefined()
+      // 磁盘满和哪一段无关：改没改过都照说。
+      await failsAfter('ExportFailedError: 磁盘空间不够', () => show(longer(90)))
+      expect(said()).toBe('磁盘空间不够')
+      // 途中切去别的项目：眼前是另一部片子，这一部没人改过，照点名。
+      await failsAfter(`ExportClipError: ${unreadable}`, () => { openProject.id = 'another'; state.timeline = createDefaultTimeline() })
+      expect(reportPreviewExportFailureMock.mock.lastCall![0]).toMatchObject({ message: unreadable })
+
       exportTimelineToMp4Mock.mockReturnValueOnce(new Promise(() => {}))
       await clickExport()
       expect(said()).toBeUndefined()
     } finally {
+      openProject.id = 'proj-ux-b1'
       await act(async () => root.unmount())
       container.remove()
     }

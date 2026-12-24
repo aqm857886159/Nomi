@@ -29,15 +29,16 @@ export type LocalTimeline = TimelineState & OnThisComputer
 /** 有素材到不了本机，这次没有开始。message 就是给创作者看的整句话，界面原样显示。 */
 export class TimelineMediaError extends Error {
   readonly code = 'clip_unavailable'
-  constructor(message: string) {
+  constructor(message: string, readonly diskFull = false) {
     super(message)
     this.name = 'TimelineMediaError'
   }
 }
 
-export async function saveTimelineMedia({ projectId, timeline, generationNodes, signal, onProgress }: {
+export async function saveTimelineMedia({ projectId, timeline, shownIn = timeline, generationNodes, signal, onProgress }: {
   projectId: string
   timeline: TimelineState
+  shownIn?: TimelineState
   generationNodes: readonly GenerationCanvasNode[]
   /** 中止后立刻停；已经在下的那几条在后台下完，下次导出直接用。 */
   signal?: AbortSignal
@@ -49,7 +50,10 @@ export async function saveTimelineMedia({ projectId, timeline, generationNodes, 
   const clips = current.tracks.flatMap((track) => track.clips)
   const nodeOf = (clip: TimelineClip) => clipSourceNode(clip, generationNodes)
   const labels = storyboardLabelSource(designs)
-  const nameOf = (clip: TimelineClip) => fullClipName(timelineClipName(clip, nodeOf(clip), labels, (name, options) => String(i18n.t(name as never, options as never)))).replace(LONG_NAME, '$1…$2')
+  const clipNames: Record<string, string> = Object.fromEntries(shownIn.tracks.flatMap((track) => track.clips).map((clip) => {
+    const name = fullClipName(timelineClipName(clip, nodeOf(clip), labels, (key, options) => String(i18n.t(key as never, options as never)))).replace(LONG_NAME, '$1…$2')
+    return [clip.id, i18n.t(name ? 'runtime.export.media.clip' : 'runtime.export.media.at', { name, time: timelineTimecodePrecise(clip.startFrame, shownIn.fps, true) })]
+  }))
   const byUrl = new Map(clips.map((clip) => [clip.url ?? '', clip]))
   const saved = new Map<string, string>()
   const missing = new Map<string, MissingMediaReason>()
@@ -91,28 +95,34 @@ export async function saveTimelineMedia({ projectId, timeline, generationNodes, 
   if (signal?.aborted) throw new ExportCancelledError()
 
   if (missing.size > 0) {
-    const groups = new Map<string, { reason: MissingMediaReason; clip: TimelineClip; onCanvas: boolean; names: Set<string> }>()
-    for (const clip of clips) {
+    // 一个原因只说一遍：好几段一起丢，先后列在同一句里，不是一段一句地重复。
+    const groups = new Map<MissingMediaReason, { names: string[]; kind: TimelineClip['type'] | 'mixed'; onCanvas: boolean | 'mixed' }>()
+    const named = new Set<string>()
+    for (const clip of [...clips].sort((a, b) => a.startFrame - b.startFrame)) {
       const reason = missing.get(clip.url ?? '')
-      if (!reason) continue
-      const node = nodeOf(clip)
-      const key = `${reason} ${clip.type} ${Boolean(node)}`
-      const group = groups.get(key) ?? { reason, clip, onCanvas: Boolean(node), names: new Set<string>() }
-      groups.set(key, group)
-      group.names.add(nameOf(clip) || i18n.t('runtime.export.media.at', { time: timelineTimecodePrecise(clip.startFrame, timeline.fps, true) }))
+      // 一份素材剪成几段只点第一次用到的那段：换掉的是同一个文件。
+      const source = clip.url || clip.id
+      if (!reason || named.has(source)) continue
+      named.add(source)
+      const { type: kind } = clip, onCanvas = Boolean(nodeOf(clip)), before = groups.get(reason)
+      groups.set(reason, {
+        names: [...before?.names ?? [], clipNames[clip.id]],
+        kind: before && before.kind !== kind ? 'mixed' : kind,
+        onCanvas: before && before.onCanvas !== onCanvas ? 'mixed' : onCanvas,
+      })
     }
-    throw new TimelineMediaError([...groups.values()].map(({ reason, clip, onCanvas, names }) => describeMissingMedia(reason, clip.type, {
-      names: [...names].map((name) => i18n.t('runtime.export.media.name', { name })).join(i18n.t('runtime.export.media.separator')),
+    throw new TimelineMediaError([...groups].map(([reason, { names, kind, onCanvas }]) => describeMissingMedia(reason, kind, {
+      names: names.join(i18n.t('runtime.export.media.separator')),
       onCanvas,
-    })).join('\n'))
+    })).join('\n'), [...missing.values()].includes('no-disk-space'))
   }
 
-  // 名字一起带走：主进程读不出哪一段时，点的名和这里、和时间轴上看到的是同一个。
   return {
     ...current,
+    clipNames,
     tracks: current.tracks.map((track) => ({
       ...track,
-      clips: track.clips.map((clip) => ({ ...clip, label: nameOf(clip), url: saved.get(clip.url ?? '') ?? clip.url })),
+      clips: track.clips.map((clip) => ({ ...clip, url: saved.get(clip.url ?? '') ?? clip.url })),
     })),
   } as LocalTimeline
 }

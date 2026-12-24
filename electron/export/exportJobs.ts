@@ -69,17 +69,17 @@ async function prepareFilm(rawManifest: unknown, projectId: string): Promise<Pre
   try {
     const { manifest, textImages } = await readRenderManifest(rawManifest, projectId);
     // 界面那头每段都存好才交来；没有地址是清单坏了，不是哪个文件读不出。
-    const { assets } = rawManifest as { assets: Record<string, { url?: string }> };
+    const { assets, clipNames } = rawManifest as { assets: Record<string, { url?: string }>; clipNames: Record<string, string> };
     if (Object.values(assets).some(({ url }) => !url)) throw new Error("every asset in an export manifest needs a url");
     if (Object.keys(manifest.assets).length === 0 && textImages.length === 0) {
       throw new ExportFailedError("empty_timeline", desktopT("export.emptyTimeline"));
     }
-    const probed = await probeExportAssets(manifest, { signal: preparing.signal });
+    const probed = await probeExportAssets({ manifest, clipNames }, { signal: preparing.signal });
     manifest.assets = probed.assets;
     manifest.profile = profileWithAudio(manifest.profile, probed.anyHasAudio);
     assertValidManifest(manifest);
     const plan = compileFfmpegFiltergraph({ manifest, textOverlays: textImages });
-    return { manifest, plan, textImages, audit: createExportAuditManifest(rawManifest, { projectId, effectiveProfile: manifest.profile }) };
+    return { manifest, clipNames, plan, textImages, audit: createExportAuditManifest(rawManifest, { projectId, effectiveProfile: manifest.profile }) };
   } catch (error) {
     if (error instanceof ExportFailedError || error instanceof ExportCancelledError) throw error;
     logError("export", "film_prepare_failed", error, { projectId });

@@ -6,9 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getDesktopLocale, setDesktopLocale, type DesktopLocale } from "../desktopLocale";
 import { desktopT } from "../desktopStrings";
 import { ExportCancelledError, ExportFailedError } from "../shared/contracts/exportTypes";
-import { probeExportAssets } from "./exportAssetProbe";
+import { findUnfinishedVideo, probeExportAssets } from "./exportAssetProbe";
 import type { NomiRenderAsset } from "./exportManifest";
-import { decodeMediaFile, MediaDecodeError, MediaProbeError, probeMediaMetadata, type MediaProbeMetadata } from "./mediaProbe";
+import { BoundedProcessError, decodeMediaFile, MediaDecodeError, MediaProbeError, probeMediaMetadata, runBoundedProcess, type BoundedProcessOptions, type MediaProbeMetadata } from "./mediaProbe";
 
 // 概念 export.asset-probe 的边界测试（docs/fixes/2026-10-24-export-probe-failure-silent-audio.root-cause.json）：
 // 入口 = probeExportAssets；形状 = 视频 / 音频 / 图片；失败 = ffprobe 不可用 / 单个文件读不出（每一种探测错误码）；
@@ -17,14 +17,14 @@ vi.mock("./mediaProbe", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./mediaProbe")>()),
   probeMediaMetadata: vi.fn(),
   decodeMediaFile: vi.fn(async () => undefined),
+  runBoundedProcess: vi.fn(),
 }));
 
 const LOCALES: readonly DesktopLocale[] = ["zh-CN", "en"];
 const NEXT_STEP: Record<DesktopLocale, string> = { "zh-CN": "下一步：", en: "Next:" };
 
 function asset(id: string, kind: NomiRenderAsset["kind"], fileName: string): NomiRenderAsset {
-  // 盘上的文件名和时间轴上的名字不是一回事：点名只许用后一个。
-  return { id, name: fileName, kind, absolutePath: path.join(path.sep, "project", "assets", "imported", `gen-1735-${fileName}`) };
+  return { id, kind, absolutePath: path.join(path.sep, "project", "assets", "imported", `gen-1735-${fileName}`) };
 }
 
 function probeResult(hasAudio: boolean): MediaProbeMetadata {
@@ -33,14 +33,19 @@ function probeResult(hasAudio: boolean): MediaProbeMetadata {
     : { kind: "video", hasAudio: false, durationSeconds: 4.5, streamCount: 1 };
 }
 
-/** 每个素材在时间轴上各占一段，第 N 个从第 3N 秒开始。 */
+/** 每个素材在时间轴上各占一段，第 N 个从第 3N 秒开始。叫法由界面交来：盘上的文件名不是它，不许拿来点名。 */
 function onTimeline(...assets: NomiRenderAsset[]) {
   const clips = assets.map((item, index) => ({ id: `clip-${item.id}`, assetId: item.id, startFrame: index * 90, endFrame: index * 90 + 90 }));
   return {
-    timeline: { fps: 30, durationFrames: assets.length * 90, range: { startFrame: 0, endFrame: assets.length * 90 }, tracks: [{ id: "track", kind: "video" as const, clips }] },
-    assets: Object.fromEntries(assets.map((item) => [item.id, item])),
+    manifest: {
+      timeline: { fps: 30, durationFrames: assets.length * 90, range: { startFrame: 0, endFrame: assets.length * 90 }, tracks: [{ id: "track", kind: "video" as const, clips }] },
+      assets: Object.fromEntries(assets.map((item) => [item.id, item])),
+    },
+    clipNames: Object.fromEntries(clips.map((clip) => [clip.id, calledOnTimeline(clip.assetId)])),
   };
 }
+
+const calledOnTimeline = (assetId: string) => `<${assetId}>`;
 
 async function probeFailure(assets: NomiRenderAsset[], options?: { signal?: AbortSignal }): Promise<Error> {
   return probeExportAssets(onTimeline(...assets), options).then(
@@ -65,6 +70,9 @@ describe("probeExportAssets: a successful probe gives every sound-capable asset 
 
     expect(result.anyHasAudio).toBe(true);
     expect(result.assets.clip).toMatchObject({ hasAudio: true, durationSeconds: 4.5, audioCodec: "aac" });
+    // 只读文件头：没下完的视频等出了问题再查，好片子开导前不为它多等。
+    expect(decodeMediaFile).not.toHaveBeenCalled();
+    expect(runBoundedProcess).not.toHaveBeenCalled();
   });
 
   it("records an explicit false when the media truly has no audio (regression: still silent, still exports)", async () => {
@@ -115,7 +123,7 @@ describe.each(["video", "audio"] as const)("probeExportAssets: a %s file that ca
       const error = await probeFailure([asset("a", kind, fileName)]);
 
       expect(error).toBeInstanceOf(ExportFailedError);
-      expect(error).toMatchObject({ code: "asset_unreadable", message: expect.stringContaining(fileName), cause: expect.any(MediaProbeError) });
+      expect(error).toMatchObject({ name: "ExportClipError", code: "asset_unreadable", message: expect.stringContaining("<a>"), cause: expect.any(MediaProbeError) });
     },
   );
 
@@ -124,7 +132,7 @@ describe.each(["video", "audio"] as const)("probeExportAssets: a %s file that ca
 
     const error = await probeFailure([asset("a", kind, fileName)]);
 
-    expect(error).toMatchObject({ code: "asset_unreadable", message: expect.stringContaining(fileName) });
+    expect(error).toMatchObject({ code: "asset_unreadable", message: expect.stringContaining("<a>") });
   });
 
   it.each(LOCALES)("says which clip, when, and what to do next in %s", async (locale) => {
@@ -133,10 +141,8 @@ describe.each(["video", "audio"] as const)("probeExportAssets: a %s file that ca
 
     const error = await probeFailure([asset("a", kind, fileName)]);
 
-    const clips = desktopT("export.clipAt", { time: "0:00", name: fileName }, locale);
-    expect(clips).toContain(fileName);
-    expect(error.message).toBe(desktopT("export.assetUnreadable", { clips, formats: "" }, locale));
-    expect(error.message).not.toContain("gen-1735");
+    expect(error.message).toBe(desktopT("export.assetUnreadable", { clips: "<a>", formats: "" }, locale));
+    expect(error.message).not.toContain(fileName);
   });
 });
 
@@ -177,18 +183,17 @@ describe("probeExportAssets: boundaries", () => {
       asset("fine", "image", "fine.png"), asset("voice", "video", "voice-only.mp4"),
     ]);
 
-    const named = ["0:03 处的「broken.wav」", "0:06 处的「half.png」", desktopT("export.clipWithoutPicture", { clip: "0:12 处的「voice-only.mp4」" })];
+    const named = ["<broken>", "<half>", desktopT("export.clipWithoutPicture", { clip: "<voice>" })];
     expect(error).toMatchObject({ code: "asset_unreadable", message: desktopT("export.assetUnreadable", { clips: named.join("、"), formats: desktopT("export.imageFormats") }) });
   });
 
-  it.each(LOCALES)("says where an unnamed clip is, and which image formats work, in %s", async (locale) => {
+  it.each(LOCALES)("says which image formats work, in %s", async (locale) => {
     setDesktopLocale(locale);
     vi.mocked(decodeMediaFile).mockRejectedValue(new MediaDecodeError());
 
-    const error = await probeFailure([{ ...asset("still", "image", "a.png"), name: undefined }]);
+    const error = await probeFailure([asset("still", "image", "a.png")]);
 
-    const clips = desktopT("export.clipWithoutName", { time: "0:00" }, locale);
-    expect(error.message).toBe(desktopT("export.assetUnreadable", { clips, formats: desktopT("export.imageFormats", {}, locale) }, locale));
+    expect(error.message).toBe(desktopT("export.assetUnreadable", { clips: "<still>", formats: desktopT("export.imageFormats", {}, locale) }, locale));
     expect(error.message).not.toMatch(/a\.png|\{\{/);
   });
 
@@ -197,8 +202,8 @@ describe("probeExportAssets: boundaries", () => {
 
     const error = await probeFailure(Array.from({ length: 90 }, (_, index) => asset(`i${index}`, "image", `shot-${index}.png`)));
 
-    expect(error.message).toContain("shot-4.png");
-    expect(error.message).not.toContain("shot-5.png");
+    expect(error.message).toContain("<i4>");
+    expect(error.message).not.toContain("<i5>");
     expect(error.message).toContain("90");
   });
 
@@ -252,6 +257,62 @@ describe("probeExportAssets: boundaries", () => {
     const error = await probeFailure([asset("a", "video", "a.mp4")], { signal: controller.signal });
 
     expect(error).toBeInstanceOf(ExportCancelledError);
+  });
+});
+
+// 真的视频、真的 FFmpeg 在 unfinishedVideo.integration.test.ts。这里只钉「判不出来一律不算坏」和花了几次解码。
+describe("findUnfinishedVideo: only a picture that really ends early counts", () => {
+  const video = (id: string) => asset(id, "video", `${id}.mp4`);
+  const said = (pictureSeconds: number | undefined) => vi.mocked(probeMediaMetadata).mockResolvedValue({ kind: "video", hasAudio: true, durationSeconds: 9, streamCount: 2, ...(pictureSeconds === undefined ? {} : { pictureSeconds }) });
+  /** 解码走到第几秒；`stage` 是 FFmpeg 自己收尾时才报的那一行。 */
+  const decodesTo = (seconds: number, stage: "end" | "continue" = "end") => vi.mocked(runBoundedProcess).mockImplementation(async (_command, _args, options: BoundedProcessOptions) => {
+    options.onProgress?.({ outTimeMs: seconds * 1000, stage });
+    return { code: 0, stdout: "", stderr: "whatever it says" };
+  });
+
+  it("names the clip, as an error the timeline can recognise, and stops at the first broken file", async () => {
+    said(3);
+    decodesTo(1);
+    await expect(findUnfinishedVideo(onTimeline(video("a"), video("b")))).resolves.toMatchObject({ name: "ExportClipError", code: "asset_unreadable", message: desktopT("export.assetUnreadable", { clips: "<a>", formats: "" }) });
+    expect(runBoundedProcess).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["the picture ends 0.4 s early", () => { said(3); decodesTo(2.6); }],
+    ["the file is shorter than the clip: its last frame is held", () => { said(2); decodesTo(2); }],
+    ["nothing says how long the picture is", () => { said(undefined); decodesTo(0); }],
+    ["the check was killed before it finished", () => { said(3); decodesTo(1, "continue"); }],
+    ["the check cannot start", () => { said(3); vi.mocked(runBoundedProcess).mockRejectedValue(new BoundedProcessError("spawn_failed")); }],
+    ["the check hangs", () => { said(3); vi.mocked(runBoundedProcess).mockRejectedValue(new BoundedProcessError("timeout")); }],
+    ["the file cannot be probed any more", () => { vi.mocked(probeMediaMetadata).mockRejectedValue(new MediaProbeError("probe_failed", "gone")); }],
+  ])("does not blame a video when %s", async (_case, arrange) => {
+    arrange();
+    await expect(findUnfinishedVideo(onTimeline(video("a")))).resolves.toBeNull();
+  });
+
+  it("goes on to the next file when one cannot be judged", async () => {
+    said(3);
+    decodesTo(1);
+    vi.mocked(runBoundedProcess).mockRejectedValueOnce(new BoundedProcessError("timeout"));
+    await expect(findUnfinishedVideo(onTimeline(video("a"), video("b")))).resolves.toMatchObject({ message: expect.stringContaining("<b>") });
+  });
+
+  it("stops, without blaming anything, when the export is cancelled", async () => {
+    const controller = new AbortController();
+    said(3);
+    vi.mocked(runBoundedProcess).mockImplementation(async (_command, _args, { signal }) => {
+      expect(signal).toBe(controller.signal);
+      controller.abort();
+      throw new BoundedProcessError("cancelled");
+    });
+    await expect(findUnfinishedVideo(onTimeline(video("a"), video("b")), controller.signal)).resolves.toBeNull();
+    expect(runBoundedProcess).toHaveBeenCalledTimes(1);
+  });
+
+  it("has nothing to decode in a film of pictures and sound", async () => {
+    await expect(findUnfinishedVideo(onTimeline(asset("still", "image", "a.png"), asset("song", "audio", "a.mp3")))).resolves.toBeNull();
+    expect(probeMediaMetadata).not.toHaveBeenCalled();
+    expect(runBoundedProcess).not.toHaveBeenCalled();
   });
 });
 

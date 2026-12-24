@@ -109,7 +109,7 @@ export const DYNAMIC_KEY_PREFIXES: DynamicPrefix[] = [
   { prefix: 'onboardingProviders.customCall.vars', why: '动态: 自定义调用变量名;枚举来源: CustomCallEditor 的变量名集(customCall.vars.* 词条)' },
   { prefix: 'onboardingProviders.journey.beats', why: '动态: 引导旅途节拍;枚举来源: JourneyTourController 的 beat.id(journey.beats.${id}.title/.body 词条)' },
   // ── runtime ──
-  { prefix: 'runtime.export.media', members: [...ASSET_IMPORT_FAILURE_REASONS, 'file-missing', 'notStarted', 'cannotPlay', 'cannotPlayNow', 'checkNetwork', 'freeSpace', 'replace', 'replaceOnCanvas', 'replaceOnTimeline'], why: '动态：素材不在本机时，按「为什么、这次怎么了、怎么办」拼一句；枚举来源 resultAssetLocalization.ts 的 describeMissingMedia，原因是 ASSET_IMPORT_FAILURE_REASONS 加「文件不在本机了」。' },
+  { prefix: 'runtime.export.media', members: [...ASSET_IMPORT_FAILURE_REASONS, 'file-missing', 'notStarted', 'cannotPlay', 'cannotPlayNow', 'checkNetwork', 'freeSpace', 'replace', 'replaceOnCanvas', 'replaceOnTimeline', 'replaceSomewhere', 'anyKind'], why: '动态：素材不在本机时，按「为什么、这次怎么了、怎么办」拼一句；枚举来源 resultAssetLocalization.ts 的 describeMissingMedia，原因是 ASSET_IMPORT_FAILURE_REASONS 加「文件不在本机了」。' },
   { prefix: 'runtime.modelCatalog.kind', members: ['image', 'video', 'audio', 'text', 'model3d'], why: '动态：素材种类的叫法按类型取；枚举来源：时间轴片段的 type（image / video / audio）与模型目录的种类。' },
   { prefix: 'runtime.capability.intent', why: '动态: 能力应用意图;枚举来源: capabilityApplyHandler 归一化后的 intent(capability.intent.* 词条)' },
   // ── generationCommon ──

@@ -4,7 +4,7 @@ import { locateLocalAssets } from "../assets/localAssetFile";
 import { assertValidManifest, type NomiRenderManifestV1 } from "./exportManifest";
 
 type RawManifest = NomiRenderManifestV1 & {
-  assets: Record<string, { kind: NomiRenderManifestV1["assets"][string]["kind"]; url?: string; name?: string }>;
+  assets: Record<string, { kind: NomiRenderManifestV1["assets"][string]["kind"]; url?: string }>;
   textOverlays?: { startFrame: number; endFrame: number; pngBase64: string }[];
 };
 
@@ -27,11 +27,11 @@ export async function readRenderManifest(raw: unknown, projectId: string): Promi
     createdAt,
     timeline,
     profile: profileWithAudio(profile, false),
-    assets: Object.fromEntries(Object.entries(assets).map(([id, { kind, name, url = "" }], index) => {
+    assets: Object.fromEntries(Object.entries(assets).map(([id, { kind, url = "" }], index) => {
       const file = files[index];
       const absolutePath = file?.state === "present" ? file.absolutePath : path.resolve(path.sep, "nomi-not-on-this-computer", path.basename(url.replace(/[?#].*$/, "")));
       if (url && !url.startsWith("nomi-local:")) webLinks.add(id);
-      return [id, { id, kind, name, absolutePath }];
+      return [id, { id, kind, absolutePath }];
     })),
   };
   assertValidManifest(manifest);

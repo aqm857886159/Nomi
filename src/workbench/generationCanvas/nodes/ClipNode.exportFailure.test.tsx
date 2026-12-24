@@ -5,6 +5,7 @@ import { MantineProvider } from '@mantine/core'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import ClipNode from './ClipNode'
+import i18n from '../../../i18n'
 
 const exportFilm = vi.hoisted(() => vi.fn())
 vi.mock('../reactFlow/canvasViewportScale', async (original) => ({ ...(await original<Record<string, unknown>>()), useCanvasLiveZoom: () => 1 }))
@@ -47,26 +48,43 @@ async function exportFailsWith(error: Error): Promise<string | undefined> {
   expect(exportFilm).toHaveBeenCalled()
   return said()
 }
+const unreadable = '视频没有导出：0:00 处的「a.png」读不出来。'
+const refused = (thrown: string) => new Error(`Error invoking remote method 'nomi:exports:start-job': ${thrown}`)
+const trimTo = (trimEnd: number) => act(async () => {
+  const { nodes, updateNode } = useGenerationCanvasStore.getState()
+  const { meta } = nodes.find((candidate) => candidate.id === nodeId)!
+  const clip = meta!.clip as { clips: Array<Record<string, unknown>> }
+  updateNode(nodeId, { meta: { ...meta, clip: { ...clip, clips: clip.clips.map((one) => ({ ...one, trimEnd })) } } })
+})
 const said = () => container.querySelector('[role="status"]')?.textContent ?? undefined
-async function clickExport(): Promise<void> {
+async function clickExport(scope?: string): Promise<void> {
   for (const step of ['clip-node-clip', 'clip-node-export']) {
     await act(async () => container.querySelector<HTMLElement>(`[data-testid="${step}"]`)!.click())
   }
-  await act(async () => [...document.querySelectorAll<HTMLElement>('[data-testid="clip-node-export-menu"] button')].at(-1)!.click())
+  const inMenu = (selector: string) => [...document.querySelectorAll<HTMLElement>(`[data-testid="clip-node-export-menu"] ${selector}`)]
+  if (scope) await act(async () => inMenu('*').filter((one) => one.textContent === scope).at(-1)!.click())
+  await act(async () => inMenu('button').at(-1)!.click())
 }
 
 it('shows the sentence the main process wrote, without the IPC prefix', async () => {
-  const sentence = '导出没有开始：0:00 处的「a.png」读不出来。'
-  expect(await exportFailsWith(new Error(`Error invoking remote method 'nomi:exports:start-job': ExportFailedError: ${sentence}`))).toBe(sentence)
+  expect(await exportFailsWith(refused(`ExportClipError: ${unreadable}`))).toBe(unreadable)
+})
+
+it('names no clip when the clips changed while it was exporting; a full disk is still a full disk', async () => {
+  const failsAfterATrim = async (thrown: string, trimEnd: number) => {
+    let fail!: (error: Error) => void
+    exportFilm.mockReturnValueOnce(new Promise((_resolve, reject) => { fail = reject }))
+    await clickExport()
+    await trimTo(trimEnd)
+    await act(async () => fail(refused(thrown)))
+    return said()
+  }
+  expect(await failsAfterATrim(`ExportClipError: ${unreadable}`, 1.5)).toBe(i18n.t('runtime.export.timelineChanged'))
+  expect(await failsAfterATrim('ExportFailedError: 磁盘空间不够', 1)).toBe('磁盘空间不够')
 })
 
 it('keeps the sentence while the clips stay the same, and drops it once they change or export is clicked again', async () => {
   const { updateNode } = useGenerationCanvasStore.getState()
-  const trimTo = (trimEnd: number) => act(async () => {
-    const { meta } = useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === nodeId)!
-    const clip = meta!.clip as { clips: Array<Record<string, unknown>> }
-    updateNode(nodeId, { meta: { ...meta, clip: { ...clip, clips: clip.clips.map((one) => ({ ...one, trimEnd })) } } })
-  })
   expect(await exportFailsWith(new Error('读不出来'))).toBe('读不出来')
   await act(async () => updateNode(nodeId, { title: '改个标题' }))
   expect(said()).toBe('读不出来')
@@ -77,6 +95,20 @@ it('keeps the sentence while the clips stay the same, and drops it once they cha
   exportFilm.mockReturnValueOnce(new Promise(() => {}))
   await clickExport()
   expect(said()).toBeUndefined()
+})
+
+it('exports one clip at a time, and still places each one by where the creator sees it in the node', async () => {
+  const { nodes, updateNode } = useGenerationCanvasStore.getState()
+  const { meta } = nodes.find((candidate) => candidate.id === nodeId)!
+  const { clips: [first], ...clip } = meta!.clip as { clips: Array<Record<string, unknown>> }
+  await act(async () => updateNode(nodeId, { meta: { ...meta, clip: { ...clip, clips: [first, { ...first, id: 'b' }] } } }))
+  exportFilm.mockClear()
+  exportFilm.mockResolvedValueOnce({ relativePath: 'exports/a.mp4' }).mockRejectedValueOnce(refused(`ExportClipError: ${unreadable}`))
+  await clickExport(i18n.t('generationCommon.clipNode.exportSegments', { count: 2 }))
+  const startOf = (one: { tracks: Array<{ clips: Array<{ id: string; startFrame: number }> }> }) => one.tracks[0].clips.find(({ id }) => id === 'clip-b')!.startFrame
+  const { timeline, shownIn } = exportFilm.mock.calls[1][0]
+  expect([startOf(timeline), startOf(shownIn)]).toEqual([0, 60])
+  expect(said()).toBe(unreadable)
 })
 
 it('says nothing when the export was cancelled in the task center', async () => {

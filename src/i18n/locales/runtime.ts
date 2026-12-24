@@ -182,11 +182,13 @@ export const zhRuntime = {
   export: {
     mp4RequiresDesktop: '导出 MP4 需要 Electron 桌面运行时',
     missingProjectId: '导出失败：缺少项目 ID',
+    timelineChanged: '这次没导出来。时间轴刚改过，再导出一次。',
     // 素材不在本机：为什么（只在这里写一份）+ 这次怎么了 + 怎么办。导出、送去别的软件、播放都用它，所以不说「导出」。
     media: {
-      name: '「{{name}}」',
-      separator: '、',
+      // 哪一段：导出的每一句都用这一个叫法，主进程点名用的也是它。
+      clip: '{{time}} 处的「{{name}}」',
       at: '{{time}} 处的片段',
+      separator: '、',
       of: '{{names}}的',
       // 播放时提示就盖在那段视频上，中文不用再说是哪一段。
       ofThisClip: '',
@@ -206,6 +208,9 @@ export const zhRuntime = {
       stillSaving: '还有片段的素材正在存到本机，这次没有开始。过一会儿再来一次。',
       replaceOnCanvas: '到画布重新生成或换掉',
       replaceOnTimeline: '在时间轴换掉',
+      replaceSomewhere: '重新生成或在时间轴换掉',
+      // 图、视频、声音一起出问题时的叫法。
+      anyKind: '素材',
     },
   },
 } as const
@@ -405,10 +410,11 @@ export const enRuntime = {
   export: {
     mp4RequiresDesktop: 'MP4 export requires the Electron desktop runtime',
     missingProjectId: 'Export failed: missing project ID',
+    timelineChanged: "Export didn't finish. The timeline changed, so export again.",
     media: {
-      name: '{{name}}',
-      separator: ', ',
+      clip: '"{{name}}" at {{time}}',
       at: 'the clip at {{time}}',
+      separator: ', ',
       of: '{{names}}: ',
       ofThisClip: 'This clip: ',
       'link-expired': '{{of}}the {{kind}} link has expired',
@@ -427,6 +433,8 @@ export const enRuntime = {
       stillSaving: "Some clips are still being saved to this computer, so this didn't start. Try again in a moment.",
       replaceOnCanvas: 'Regenerate or replace on the canvas',
       replaceOnTimeline: 'Replace on the timeline',
+      replaceSomewhere: 'Regenerate or replace on the timeline',
+      anyKind: 'media',
     },
   },
 } satisfies TranslationShape<typeof zhRuntime>

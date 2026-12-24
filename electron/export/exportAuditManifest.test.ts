@@ -54,7 +54,6 @@ function rendererManifest(): Record<string, unknown> {
       "asset-1": {
         id: "asset-1",
         kind: "video",
-        name: "雨夜重逢",
         url: "nomi-local://asset/project-1/assets/private/interview.webm?token=secret",
         durationSeconds: 3,
         width: 1920,
@@ -65,6 +64,7 @@ function rendererManifest(): Record<string, unknown> {
     textOverlays: [
       { id: "title-1", startFrame: 2, endFrame: 20, pngBase64: "c2VjcmV0LXBpeGVscw==" },
     ],
+    clipNames: { "clip-1": "0:00 处的「雨夜重逢」" },
     diagnostics: { warnings: ["Text clip was cut at the end of the film."] },
   };
 }

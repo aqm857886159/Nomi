@@ -160,8 +160,7 @@ describe('Agent 错误条 · 其余失败（#27/#28）：生成类与节点卡�
 
   it.each(['zh-CN', 'en'] as const)('没做成的那一步带着写给创作者的整句：行上就是它，点开也只有它，不垫通用提示、不露内部码（%s）', async (locale) => {
     await i18n.changeLanguage(locale)
-    const name = desktopT('export.clipAt', { time: '0:03', name: '雨夜' }, locale)
-    const sentence = desktopT('export.assetUnreadable', { clips: name, formats: '' }, locale)
+    const sentence = desktopT('export.assetUnreadable', { clips: tx('runtime.export.media.clip', { time: '0:03', name: '雨夜' }), formats: '' }, locale)
     const failure: LaneToolPublicFailure = { code: 'export_not_started', ...creatorSentenceOf(sentence) }
     await act(async () => root.render(<MantineProvider env="test"><V4ToolFailureRow reason={laneToolFailureSummary(tx, failure)} failure={failure} onAction={vi.fn()} /></MantineProvider>))
     const row = host.querySelector<HTMLElement>('[data-v4-block="tool-error"]')!

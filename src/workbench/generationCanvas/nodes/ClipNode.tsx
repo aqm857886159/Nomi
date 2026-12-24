@@ -24,7 +24,7 @@ import {
 import { getNodeSizeBounds, resolveNodeVisualSize } from './nodeSizing'
 import { useNodeDragResize } from './useNodeDragResize'
 import { useCanvasLiveZoom } from '../reactFlow/canvasViewportScale'
-import { exportTimelineToMp4, isExportCancelledError } from '../../export/exportApi'
+import { exportFailureStands, exportTimelineToMp4, isExportCancelledError, readExportFailure, type ExportFailure } from '../../export/exportApi'
 import { readIpcFailureMessage } from '../../../../electron/shared/contracts/ipcInvokeFailure'
 import { getDesktopBridge } from '../../../desktop/bridge'
 import { buildWorkspaceFileUrl } from '../../explorer/workspaceFileDrag'
@@ -50,9 +50,7 @@ import { buildClipNodeOutputPatch } from './clipNodeOutput'
 import { resolveClipNodeVisualMode } from './clipNodeVisual'
 import { buildClipNodeExportTasks, type ClipNodeExportScope } from './clipNodeExport'
 import { dispatchTimelineShortcut } from '../../timeline/timelineShortcuts'
-import { sameTimelineContent } from '../../timeline/timelineCommit'
 import { timelineTimecodePrecise } from '../../timeline/timelineTimecode'
-import type { TimelineState } from '../../timeline/timelineTypes'
 import { canvasWindowInput, SHORTCUT_SURFACE_ATTRIBUTE } from '../../shortcutSurface'
 import { useExplicitSeekPlayhead, useTimelinePlaybackClock } from '../../timeline/useTimelinePlaybackClock'
 import { readVideoDurationSeconds } from '../../../media/videoDurationProbe'
@@ -64,10 +62,9 @@ type ClipNodeExportAction = `${ClipNodeExportScope}-${ClipNodeExportDestination}
 export default function ClipNode({ node: rawNode, selected, readOnly = false }: Props): JSX.Element {
   const openProjectId = useOpenProjectId()
   const node = rawNode as GenerationCanvasNode
-  // failed：这句说的是哪份时间轴导不出来，和剪辑页一样，再点导出、或内容改了就收掉。
-  const [feedback, setFeedback] = React.useState<{ message: string; failed?: TimelineState } | null>(null)
-  const reportFeedback = React.useCallback((message: string, failed?: TimelineState) => {
-    notify({ identity: `ClipNode:${node.id}`, reason: 'interaction', message, level: 'inline', present: (text) => setFeedback({ message: text, failed }) })
+  const [feedback, setFeedback] = React.useState<{ message: string; failure?: ExportFailure } | null>(null)
+  const reportFeedback = React.useCallback((message: string, failure?: ExportFailure) => {
+    notify({ identity: `ClipNode:${node.id}`, reason: 'interaction', message, level: 'inline', present: (text) => setFeedback({ message: text, failure }) })
   }, [node.id])
 
   const { t } = useTranslation()
@@ -393,6 +390,7 @@ export default function ClipNode({ node: rawNode, selected, readOnly = false }: 
       for (const task of tasks) {
         const result = await exportTimelineToMp4({
           timeline: task.timeline,
+          shownIn: timeline,
           generationNodes: useGenerationCanvasStore.getState().nodes,
           aspectRatio: '16:9',
           projectId,
@@ -451,7 +449,10 @@ export default function ClipNode({ node: rawNode, selected, readOnly = false }: 
         : t('generationCommon.clipNode.exportToCanvasComplete', { count: completed.length }))
     } catch (error) {
       // 在任务中心取消的不是失败。
-      if (!isExportCancelledError(error)) reportFeedback(readIpcFailureMessage(error), clipNodeTimelineFromMeta(readClipNodeMeta(useGenerationCanvasStore.getState().nodes.find(({ id }) => id === node.id)?.meta)))
+      if (isExportCancelledError(error)) return
+      const now = useGenerationCanvasStore.getState().nodes.find(({ id }) => id === node.id)
+      const failure = readExportFailure(error, timeline, now && clipNodeTimelineFromMeta(readClipNodeMeta(now.meta)))
+      reportFeedback(failure.sentence ?? readIpcFailureMessage(error), failure)
     } finally {
       setExporting(null)
     }
@@ -539,7 +540,7 @@ export default function ClipNode({ node: rawNode, selected, readOnly = false }: 
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
     >
-      {feedback && (!feedback.failed || sameTimelineContent(feedback.failed, timeline)) ? <p role="status" className="m-0 px-2 py-1 text-caption text-nomi-ink-60">{feedback.message}</p> : null}
+      {feedback && (!feedback.failure || exportFailureStands(feedback.failure, timeline)) ? <p role="status" className="m-0 px-2 py-1 text-caption text-nomi-ink-60">{feedback.message}</p> : null}
 
       {visualMode === 'editing' && activeClip && floatingLayerStyle ? createPortal(
         <div style={floatingLayerStyle} onPointerDown={(event) => event.stopPropagation()}>

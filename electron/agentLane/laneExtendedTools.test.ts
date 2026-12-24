@@ -150,8 +150,7 @@ describe('工具回执从真实审批结论派生', () => {
 
   it('导出被拒 = 这一步没做成，创作者和模型读到同一整句；真开始了就不许算没做成', async () => {
     for (const locale of ['zh-CN', 'en'] as const) {
-      const clips = desktopT('export.clipAt', { time: '0:03', name: '雨夜' }, locale)
-      const sentence = desktopT('export.assetUnreadable', { clips, formats: '' }, locale)
+      const sentence = desktopT('export.assetUnreadable', { clips: '0:03 雨夜', formats: '' }, locale)
       const refused = await exportVideo({ accepted: false, code: 'cannot_export', message: sentence })
       expect(refused).toMatchObject({ ok: false, failure: { code: 'export_not_started' } })
       expect(laneToolPublicFailure(refused.failure)).toMatchObject({ code: 'export_not_started', creatorSentence: sentence })

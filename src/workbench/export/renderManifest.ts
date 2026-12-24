@@ -12,8 +12,8 @@ const THIN_TIMELINE_MODEL_WARNING =
 const OMIT_UNSUPPORTED_TRACKS_WARNING =
   'Renderer request omits effect/keyframe tracks instead of synthesizing unsupported timeline data.'
 
-function buildAsset({ id, type, url, hasAudio }: ReadAsset, name: string | undefined): RendererRenderAsset {
-  return { id, kind: type, ...(name ? { name } : {}), ...(url ? { url } : {}), ...(hasAudio === undefined ? {} : { hasAudio }) }
+function buildAsset({ id, type, url, hasAudio }: ReadAsset): RendererRenderAsset {
+  return { id, kind: type, ...(url ? { url } : {}), ...(hasAudio === undefined ? {} : { hasAudio }) }
 }
 
 function buildClip(
@@ -39,7 +39,7 @@ type RenderManifestOptions = {
 /** 时间轴 → 清单。素材都在本机的时间轴才搭得出能导出的清单；还有没存下来的，搭出来只能拿去看。 */
 export function buildRenderManifestRequest(options: RenderManifestOptions & { timeline: OnThisComputer }): ExportableManifest
 export function buildRenderManifestRequest(options: RenderManifestOptions): RendererRenderManifestRequest
-export function buildRenderManifestRequest(options: RenderManifestOptions): RendererRenderManifestRequest {
+export function buildRenderManifestRequest(options: RenderManifestOptions & { timeline: Partial<OnThisComputer> }): RendererRenderManifestRequest & Partial<OnThisComputer> {
   const { fps, durationFrames, width, height, assets, ...reading } = readTimeline(options.timeline, options)
   const tracks = reading.tracks
     .filter((track) => track.clips.length > 0)
@@ -52,10 +52,6 @@ export function buildRenderManifestRequest(options: RenderManifestOptions): Rend
     type: transition.type,
     ...(transition.durationFrames ? { durationFrames: transition.durationFrames } : {}),
   }))
-
-  const labels = new Map(options.timeline.tracks.flatMap((track) => track.clips.map((clip) => [clip.id, clip.label])))
-  // 从后往前放，留下的是第一次用到它的那段。
-  const names = new Map(tracks.flatMap((track) => track.clips).sort((a, b) => b.startFrame - a.startFrame).map((clip) => [clip.assetId, labels.get(clip.id)]))
 
   if (tracks.length === 0) {
     warnings.unshift('Timeline has no image or video clips to render.')
@@ -84,7 +80,8 @@ export function buildRenderManifestRequest(options: RenderManifestOptions): Rend
       pixelFormat: 'yuv420p',
       quality: options.quality,
     },
-    assets: Object.fromEntries(Object.entries(assets).map(([id, asset]) => [id, buildAsset(asset, names.get(id))])),
+    assets: Object.fromEntries(Object.entries(assets).map(([id, asset]) => [id, buildAsset(asset)])),
+    clipNames: options.timeline.clipNames,
     diagnostics: { warnings },
   }
 }

@@ -1,6 +1,6 @@
 import type { ExportJobSnapshot } from '../../../electron/shared/contracts/exportJobManager'
 import type { ExportJobStatus } from '../../../electron/shared/contracts/exportTypes'
-import { isExportJobTerminalStatus } from '../../../electron/shared/contracts/exportTypes'
+import { isExportJobTerminalStatus, isExportSentence } from '../../../electron/shared/contracts/exportTypes'
 import type { ExportJobTaskCenterProjection } from './taskCenterProjection'
 import type { TranslationKey } from '../../i18n/translationKey'
 import { exportCheckReceipt } from '../export/exportCopy'
@@ -77,9 +77,9 @@ export function buildExportJobTaskRows(
   })
 }
 
-/** `ExportFailedError` 的 message 就是写给创作者的整句；0.25.1 及以前的记录里是带路径的原话，只按码取文案。 */
+/** 写给创作者的整句原样用；0.25.1 及以前的记录里是带路径的原话，只按码取文案。 */
 function exportFailureReason(error: ExportJobSnapshot['error'], labels: Labels): string {
-  if (error?.name === 'ExportFailedError') return error.message
+  if (isExportSentence(error)) return error.message
   switch (error?.code) {
     case 'ENOSPC': return labels.diskFull
     case 'EACCES': case 'EPERM': return labels.permissionDenied
