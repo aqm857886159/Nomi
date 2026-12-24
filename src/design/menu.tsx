@@ -234,9 +234,9 @@ export type WorkbenchContextMenuProps = WorkbenchMenuSkinProps & {
 // max-height 用 Radix 量出来的「这一边还剩多高」：两边都放不下时菜单收高度、里面滚动，而不是被推回去压住锚点。
 // 用 popper 层的变量名——DropdownMenu 与 ContextMenu 各自的别名都映射到它，一处兼容两个 Root。
 const CONTENT_CLASS =
-  'grid gap-0.5 p-[6px] border border-workbench-border rounded-nomi bg-nomi-paper shadow-workbench-pop max-h-[var(--radix-popper-available-height,100vh)] overflow-y-auto'
+  'grid grid-cols-[minmax(0,1fr)] gap-0.5 p-[6px] border border-workbench-border rounded-nomi bg-nomi-paper shadow-workbench-pop max-h-[var(--radix-popper-available-height,100vh)] overflow-y-auto'
 const ITEM_CLASS = cn(
-  'group/menu-item inline-flex items-center justify-between gap-2 w-full min-h-8 px-2 rounded-nomi',
+  'group/menu-item inline-flex min-w-0 items-center justify-between gap-2 w-full min-h-8 px-2 rounded-nomi',
   'font-[inherit] text-caption text-workbench-ink outline-none select-none cursor-pointer',
   'data-[highlighted]:bg-nomi-ink-05',
   'data-[disabled]:text-nomi-ink-40 data-[disabled]:cursor-not-allowed data-[disabled]:bg-transparent',
@@ -254,7 +254,7 @@ const GROUP_LABEL_CLASS = 'px-2 py-1 text-micro text-workbench-muted select-none
  * 时各占一行，但包进一个普通块级 div 之后会**横着排成一行**——面板的 max-content 宽于是等于所有项宽之和
  * （2026-10-04 快捷动作「改图▾」两段十项，面板被撑到 500+ px 宽）。
  */
-const GROUP_CLASS = 'grid gap-0.5'
+const GROUP_CLASS = 'grid grid-cols-[minmax(0,1fr)] gap-0.5'
 
 /**
  * 菜单项原语字典。两个 Root 的项原语签名一致，但各读各的 scope（DropdownMenu 的项塞进 ContextMenu 的面板会找不到上下文），
@@ -320,7 +320,7 @@ function MenuItemBody({
         </span>
       </span>
       {item.trailing ? (
-        <span data-menu-trailing className="ml-2 shrink-0 text-caption font-normal tabular-nums text-nomi-ink-40">
+        <span data-menu-trailing className="ml-2 shrink-0 whitespace-nowrap text-caption font-normal tabular-nums text-nomi-ink-40">
           {item.trailing}
         </span>
       ) : null}
