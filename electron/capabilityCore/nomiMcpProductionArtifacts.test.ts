@@ -260,14 +260,28 @@ describe('external MCP production artifact reads', () => {
       protocol.handleIncoming({ jsonrpc: '2.0', id: 42, method: 'resources/read', params: {
         uri: 'nomi://project/project-1/run/run-1/artifact/artifact-direction-v1',
       } })
-      await vi.waitFor(() => { expect(frames).toHaveLength(3) })
+      protocol.handleIncoming({ jsonrpc: '2.0', id: 43, method: 'tools/call', params: {
+        name: 'nomi_read', arguments: { target: 'artifact_content', projectId: 'project-1', runId: 'run-1', artifactId: 'artifact-direction-v1' },
+      } })
+      await vi.waitFor(() => { expect(frames).toHaveLength(4) })
 
+      const briefTool = nextFrame(frames, 40).result as { content: Array<{ text: string }>; structuredContent?: { nomiOutcome?: { content?: unknown } } }
+      expect(briefTool.content[0].text).toContain(sample)
+      expect(briefTool.structuredContent?.nomiOutcome?.content).toEqual({ goal: sample, notes: sample })
       const briefResource = JSON.parse((nextFrame(frames, 41).result as { contents: Array<{ text: string }> }).contents[0].text)
       expect(briefResource.brief).toEqual({ goal: sample, notes: sample })
       const directionResource = JSON.parse((nextFrame(frames, 42).result as { contents: Array<{ text: string }> }).contents[0].text)
       expect(directionResource.brief).toEqual({ goal: sample })
       expect(directionResource.candidates[0]).toEqual({ key: 'noir', title: `夜景方案 ${sample}`, oneLiner: sample })
-      expect(nextFrame(frames, 40).result).toBeDefined()
+      const directionTool = nextFrame(frames, 43).result as { content: Array<{ text: string }>; structuredContent?: { nomiOutcome?: { content?: unknown } } }
+      expect(directionTool.content[0].text).toContain(sample)
+      expect(directionTool.structuredContent?.nomiOutcome?.content).toEqual({
+        brief: { goal: sample },
+        candidates: [
+          { key: 'noir', title: `夜景方案 ${sample}`, oneLiner: sample },
+          { key: 'warm', title: '暖调方案', oneLiner: '慢推收尾' },
+        ],
+      })
     }
   })
 })

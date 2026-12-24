@@ -34,7 +34,13 @@ export function buildArtifactBodyOutcome(
   const status = str(value.status) || "unknown";
   const version = artifactVersionValue(value);
   const contentHash = str(value.contentHash);
-  const content = value.content ?? value.plan;
+  const content = value.content ?? value.plan ?? (
+    value.brief !== undefined && value.candidates !== undefined
+      ? { brief: value.brief, candidates: value.candidates }
+      : value.brief !== undefined
+        ? value.brief
+        : value.candidates
+  );
   const bodyText = content === undefined ? null : JSON.stringify(content, null, 2);
   const preview = rec(value.preview);
   const previewUrl = safeArtifactPreviewUrl(preview.url);
