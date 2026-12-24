@@ -7,9 +7,10 @@
 
 import { writeFileSync } from "node:fs";
 import path from "node:path";
-import { absolutePathFromLocalAssetUrl } from "../assets/localAssetFile";
+import { absolutePathFromLocalAssetUrlAnyProject } from "../assets/localAssetFile";
 import { extensionFromMime, extensionFromUrl } from "../assets/assetPaths";
 import { hardenedFetch } from "../hardenedFetch";
+import { unreadableLocalAsset } from "./assetValueScheme";
 
 export type FileParamSpec = { param: string; expose: string; mode: "single" | "csv" | "repeat" | "array"; flag?: string };
 
@@ -35,15 +36,15 @@ export function shapeFileParam(spec: FileParamSpec, paths: string[]): string | s
   return paths.map((p) => `${flag}=${p}`);
 }
 
-/** 物化单个资产 URL → 本地绝对路径。nomi-local 零拷贝；http/data 下到 tmpDir（返回路径供清理）。无法物化返回 ""。 */
-export async function materializeAssetToPath(url: string, projectId: string, tmpDir: string): Promise<{ filePath: string; temp: boolean }> {
-  const u = String(url || "").trim();
-  if (!u) return { filePath: "", temp: false };
+/** 物化单个资产 URL → 本地绝对路径。nomi-local 零拷贝；http/data 下到 tmpDir（返回路径供清理）。取不到就抛。 */
+export async function materializeAssetToPath(url: string, tmpDir: string): Promise<{ filePath: string; temp: boolean }> {
+  const u = url.trim();
 
-  // nomi-local：项目内现成文件，直接取绝对路径（零拷贝）。
+  // nomi-local：直接取绝对路径（零拷贝）。认地址自带的项目：从别的项目拖来的图也读得到。
   if (u.startsWith("nomi-local://")) {
-    const abs = absolutePathFromLocalAssetUrl(u, projectId);
-    return { filePath: abs || "", temp: false };
+    const filePath = absolutePathFromLocalAssetUrlAnyProject(u);
+    if (!filePath) throw unreadableLocalAsset(u);
+    return { filePath, temp: false };
   }
 
   // file://：剥成本地路径。
@@ -53,14 +54,14 @@ export async function materializeAssetToPath(url: string, projectId: string, tmp
       if (/^\/[A-Za-z]:\//.test(p)) p = p.slice(1);
       return { filePath: p, temp: false };
     } catch {
-      return { filePath: "", temp: false };
+      throw unreadableLocalAsset(u);
     }
   }
 
   // data:URI：解码写 temp。
   if (u.startsWith("data:")) {
     const match = /^data:([^;,]*)(;base64)?,(.*)$/s.exec(u);
-    if (!match) return { filePath: "", temp: false };
+    if (!match) throw unreadableLocalAsset(u);
     const mime = match[1] || "application/octet-stream";
     const bytes = match[2] ? Buffer.from(match[3], "base64") : Buffer.from(decodeURIComponent(match[3]));
     const dest = path.join(tmpDir, `in-${unique()}.${extensionFromMime(mime, "bin")}`);
@@ -98,7 +99,6 @@ function unique(): string {
 export async function materializeInputFiles(
   params: Record<string, unknown>,
   fileParams: FileParamSpec[],
-  projectId: string,
   tmpDir: string,
 ): Promise<string[]> {
   const tempFiles: string[] = [];
@@ -106,8 +106,7 @@ export async function materializeInputFiles(
     const urls = toUrlList(params[spec.param]);
     const paths: string[] = [];
     for (const url of urls) {
-      const { filePath, temp } = await materializeAssetToPath(url, projectId, tmpDir);
-      if (!filePath) continue;
+      const { filePath, temp } = await materializeAssetToPath(url, tmpDir);
       paths.push(filePath);
       if (temp) tempFiles.push(filePath);
     }

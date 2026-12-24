@@ -14,6 +14,11 @@
     "所有版本：正文超过 26 万字；小文件丢失；日志中间有读不懂的行；关着的项目被后台出图或外部 Agent 写过"
   ],
   "scope_paths": [
+    "electron/catalog/assetLocalization.ts",
+    "electron/catalog/assetValueScheme.ts",
+    "electron/catalog/codexCli.ts",
+    "electron/catalog/dreaminaInputFiles.ts",
+    "electron/catalog/processOperation.ts",
     "electron/events/eventLogRepository.ts",
     "electron/events/eventsIpc.ts",
     "electron/events/types.ts",
@@ -37,7 +42,6 @@
     "src/workbench/generationCanvas/model/graphOps.ts",
     "src/workbench/generationCanvas/nodes/useNodeDragResize.ts",
     "src/workbench/generationCanvas/resultMediaBackfillBridge.ts",
-    "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
     "src/workbench/generationCanvas/store/canvasDocumentCommit.ts",
     "src/workbench/generationCanvas/store/canvasGraphActions.ts",
     "src/workbench/generationCanvas/store/canvasGuards.ts",
@@ -52,7 +56,7 @@
   "entry_points": [
     "写：渲染层画布手势经 eventsIpc 进 appendEvents；主进程改盘经 updateProject 进 logCanvasChange",
     "读：打开项目经 eventsIpc 的 recoveryTail 进 readRecoveryTail，再由 applyEventTail 重放",
-    "已经存坏的：主进程读项目 readWorkspaceProject 先过 repairCanvasLogDamage，再交给画布；补不回来的参考在 buildCatalogTaskRequest 花钱之前停住"
+    "已经存坏的：主进程读项目 readWorkspaceProject 先过 repairCanvasLogDamage，再交给画布；补不回来的参考在主进程 assertLocalAssetTransportReady 花钱之前停住，本机跑的即梦会员和 Codex 在 materializeAssetToPath 停住"
   ],
   "external_sources": [
     {
@@ -270,10 +274,16 @@
       "evidence": "模板不在重放范围（节点、线、组）里，重放碰不到它，不会被盖回去。"
     },
     {
-      "path": "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
-      "entry_point": "buildCatalogTaskRequest",
+      "path": "electron/catalog/assetLocalization.ts",
+      "entry_point": "assertLocalAssetTransportReady",
       "disposition": "enforced",
-      "evidence": "带着 <path> 的参考以前会原样发给供应商（临时测试实测），白花钱；修补时改成不存在的本机文件地址，付费前的检查认得出，点生成时说清丢了几个。"
+      "evidence": "带着 <path> 的参考以前会原样发给供应商（临时测试实测），白花钱；修补时改成不存在的本机文件地址，付费前的检查认得出，停在花钱之前。"
+    },
+    {
+      "path": "electron/catalog/dreaminaInputFiles.ts",
+      "entry_point": "materializeAssetToPath",
+      "disposition": "enforced",
+      "evidence": "即梦会员和 Codex 在本机跑，不经过上面那条检查；读不到的参考以前返回空路径、被调用方跳过，少一张照样提交。现在这个唯一入口读不到就抛，返回值里不再有「空路径」。"
     }
   ],
   "recurrence_of": null,
@@ -311,7 +321,7 @@
     "electron/workspace/canvasLogDamageRepair.test.ts",
     "electron/workspace/canvasLogDamageRepair.oldUser.test.ts",
     "src/workbench/project/lostTextNotice.test.ts",
-    "src/workbench/generationCanvas/runner/catalogTaskActions.test.ts"
+    "electron/catalog/dreaminaInputFiles.test.ts"
   ],
   "class_regression_tests": [
     "electron/events/recoveryTail.test.ts",

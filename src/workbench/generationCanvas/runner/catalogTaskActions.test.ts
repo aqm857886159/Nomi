@@ -22,7 +22,6 @@ import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import type { TaskRequestDto, TaskResultDto } from '../../api/taskApi'
 import type { ModelCatalogModelDto, ModelCatalogVendorDto } from '../../api/modelCatalogApi'
 import * as localTaskControl from './localTaskControl'
-import { lostFilePath } from '../../../../electron/shared/canvas/canvasLogDamage'
 const TEST_TARGET = { projectId: 'project-test', immutableProjectUuid: '11111111-1111-4111-8111-111111111111', projectGeneration: 1 } as const
 
 afterEach(() => {
@@ -202,39 +201,6 @@ describe('buildCatalogTaskRequest — 档案驱动 input（extras.archetypeInput
     expect(ai.reference_image_urls).toEqual(['c1.png', 'c2.png'])
     expect(ai.reference_video_urls).toEqual(['v1.mp4'])
     expect(ai.first_frame_url).toBeUndefined()
-  })
-
-  it.each(['zh-CN', 'en'])('被 0.25 弄丢的参考（%s）：要发出去的有几个就说几个，先放一边的不算', async (locale) => {
-    const previous = i18n.language
-    await i18n.changeLanguage(locale)
-    try {
-      const lost = (name: string) => `nomi-local://asset/p/${lostFilePath(`v/${name}`)}`
-      const refused = (node: GenerationCanvasNode, count: number) => {
-        const message = i18n.t('generationCommon.runner.referenceLost', { count })
-        expect(message).toContain(String(count))
-        const thrown = () => buildCatalogTaskRequest(node, { references: resolveGenerationReferences(node) })
-        expect(thrown).toThrow(message)
-        // 没联系服务商：卡上不许说「原始报文」、不给「换个模型」。
-        try { thrown() } catch (error) {
-          expect(classifyGenerationError((error as Error).message)).toMatchObject({ kind: 'local-processing', reason: message, secondary: null })
-        }
-      }
-      refused(seedanceVideoNode('omni', { referenceImageUrls: [lost('image-1'), 'nomi-local://asset/p/a.png', lost('image-2')] }), 2)
-      refused(seedanceVideoNode('omni', { referenceImageUrls: ['nomi-local://asset/p/a.png'], referenceVideoUrls: [lost('video-1')] }), 1)
-      const full = Array.from({ length: 9 }, (_, i) => (i === 3 || i === 8 ? lost(`image-${i}`) : `nomi-local://asset/p/${i}.png`))
-      refused(seedanceVideoNode('omni', { referenceImageUrls: full }), 2)
-      const parked = seedanceVideoNode('omni', { referenceImageUrls: ['a.png', lost('image-1')], referenceParkedUrls: [lost('image-1')], originalUrl: '<path>' })
-      expect(archetypeInput(parked).reference_image_urls).toEqual(['a.png'])
-    } finally {
-      await i18n.changeLanguage(previous)
-    }
-  })
-
-  it('连线的那张卡图丢了：一样拦下，不会少一张参考就发出去', () => {
-    const source: GenerationCanvasNode = { id: 'c', kind: 'image', title: '', position: { x: 0, y: 0 }, result: { id: 'r', type: 'image', url: `nomi-local://asset/p/${lostFilePath('c/r')}`, createdAt: 1 } }
-    const shot = seedanceVideoNode('omni', {})
-    const references = resolveGenerationReferences(shot, { nodes: [source, shot], edges: [{ id: 'e', source: 'c', target: shot.id, mode: 'reference' }] })
-    expect(() => buildCatalogTaskRequest(shot, { references })).toThrow(i18n.t('generationCommon.runner.referenceLost', { count: 1 }))
   })
 
   it('全能参考模式：连入的视频引用在最终请求提示词中投影为 @video1', () => {

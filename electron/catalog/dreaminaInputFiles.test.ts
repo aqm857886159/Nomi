@@ -1,5 +1,10 @@
-import { describe, it, expect } from "vitest";
-import { toUrlList, shapeFileParam } from "./dreaminaInputFiles";
+import fs from "node:fs";
+import path from "node:path";
+import { describe, it, expect, onTestFinished } from "vitest";
+import { classifyGenerationError } from "../../src/workbench/observability/classifyError";
+import { buildWorld } from "../../tests/world";
+import { projectDirById } from "../projects/repository";
+import { materializeInputFiles, toUrlList, shapeFileParam } from "./dreaminaInputFiles";
 
 describe("toUrlList", () => {
   it("string → 单元素", () => {
@@ -27,5 +32,39 @@ describe("shapeFileParam", () => {
       "--image=/a.png",
       "--image=/b.png",
     ]);
+  });
+});
+
+describe("materializeInputFiles", () => {
+  /** 两个真项目，各有一张图；返回两张图的地址和落在盘上的路径。 */
+  function twoProjects() {
+    const world = buildWorld({ builtinSeeds: false, projects: [{ name: "这个" }, { name: "别的" }] });
+    const restore = world.activate();
+    onTestFinished(() => { restore(); world.cleanup(); });
+    const images = (world.projects as { id: string }[]).map(({ id }) => {
+      const file = path.join(projectDirById(id)!, "assets", "a.png");
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, "x");
+      return { url: `nomi-local://asset/${id}/assets/a.png`, file };
+    });
+    return { images, tmpDir: world.rootDir };
+  }
+  const spec = { param: "reference_images", expose: "images", mode: "csv" } as const;
+
+  it("读得到的都交过去，从别的项目拖来的也算", async () => {
+    const { images, tmpDir } = twoProjects();
+    const params: Record<string, unknown> = { reference_images: images.map((image) => image.url) };
+    await materializeInputFiles(params, [spec], tmpDir);
+    expect(params.images).toBe(images.map((image) => image.file).join(","));
+  });
+
+  it.each([
+    ["删掉的", "gone.png"],
+    ["被 0.25 弄丢的", "lost-by-0.25/n1/image-1"],
+  ])("有一张是%s：停下，不少一张照样提交", async (_, name) => {
+    const { images: [kept], tmpDir } = twoProjects();
+    const sending = materializeInputFiles({ reference_images: [kept.url, kept.url.replace("a.png", name)] }, [spec], tmpDir);
+    const error = await sending.then(() => null, (reason: Error) => reason);
+    expect(classifyGenerationError(error?.message ?? "没停")).toMatchObject({ kind: "asset-invalid", vendorSide: false });
   });
 });

@@ -568,8 +568,7 @@ export async function startCodexImageOperation(input: CodexImageInput): Promise<
   const startedAt = Date.now() - 1000;
   const imagePaths: string[] = [];
   for (const url of toUrlList(input.referenceImages)) {
-    const { filePath } = await materializeAssetToPath(url, input.projectId, workDir);
-    if (filePath) imagePaths.push(filePath);
+    imagePaths.push((await materializeAssetToPath(url, workDir)).filePath);
   }
   const args = [
     "-c", "service_tier='fast'",

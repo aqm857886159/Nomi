@@ -18,6 +18,7 @@
 // 故**不许 import 任何 node: 内置模块**；Buffer 只在函数体内用（renderer 只走 classify，不解码）。
 
 import { contentTypeFromMagicBytes, extensionFromContentType } from "../assets/mediaTypes";
+import { invalidAsset } from "../shared/generationDefiniteSendRefusal";
 
 const NOMI_LOCAL_PREFIX = "nomi-local://";
 
@@ -149,6 +150,10 @@ export function describeAssetValue(value: string): string {
   const size = Math.max(1, Math.round(value.length / 1024));
   return `${value.slice(0, header.payloadStart)}…（${size}KB 内联素材）`;
 }
+
+/** 参考的本地文件读不到：停在发出去之前。少一张参考照样提交，花了钱出来的不是创作者要的。 */
+export const unreadableLocalAsset = (value: string): Error =>
+  invalidAsset(`参考素材的本地文件读取失败（可能已被删除或随项目迁移）：${describeAssetValue(value)}。请换一张或重新导入这张素材。`);
 
 /** blob:/file: 进了出站请求 —— 付费前拦下并告诉用户怎么办（这类值任何 vendor 都拉不到）。 */
 export function unreachableAssetValueError(value: string): Error {

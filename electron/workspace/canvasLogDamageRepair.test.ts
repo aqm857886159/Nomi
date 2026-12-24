@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { localAssetUrl, stableAssetId } from "../assets/assetPaths";
+import { assertLocalAssetTransportReady } from "../catalog/assetLocalization";
 import { lostFilePath } from "../shared/canvas/canvasLogDamage";
 import { redactDeep } from "../shared/redaction/redactKernel";
 import { coverWithoutDamage, repairCanvasLogDamage } from "./canvasLogDamageRepair";
@@ -180,6 +181,11 @@ describe("手放进参考区、没有连线的", () => {
       referenceImageUrls: [lost("image-1"), good, lost("image-2")], referenceParkedUrls: [lost("image-1")], referenceVideoUrls: [lost("referenceVideoUrls-1")],
       firstFrameUrl: lost("first-frame-1"), first_frame_url: lost("first-frame-1"), originalUrl: "<path>",
     });
+  });
+
+  it("改写后的地址带去生成：付费和上传之前就停，说是参考素材的问题", () => {
+    const [repaired] = repair([card({ meta: { referenceImageUrls: ["<path>"] } })]);
+    expect(() => assertLocalAssetTransportReady(repaired!.meta, () => [], () => null)).toThrow(/asset-invalid.*lost-by-0\.25/s);
   });
 
   it("工作流自己声明的参考格也算", () => {

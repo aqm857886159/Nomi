@@ -1,5 +1,5 @@
 {
-  "$comment": "打开被 0.25.0 / 0.25.1 改坏过的项目时的那句提醒，和发送前拦住丢了的参考时的报错（2026-12-25）。小的可见改动：没走 Claude Design 画布，用生产组件和现成提示件画真图交协调审。0.30.0 起随 src/workbench/project/lostTextNotice.ts 整块删。",
+  "$comment": "打开被 0.25.0 / 0.25.1 改坏过的项目时的那句提醒，和参考区里失效那一格的英文（2026-12-25）。小的可见改动：没走 Claude Design 画布，用生产组件和现成提示件画真图交协调审。0.30.0 起随 src/workbench/project/lostTextNotice.ts 整块删。",
   "board": "LostTextNotice",
   "approvedOn": "2026-12-25",
   "stage": "built",
@@ -12,7 +12,7 @@
     "canvas": "生产组件真图 11 张（不进仓库）：3 张卡 / 27 张卡名字最长 × 中英 × 常规窗与最窄窗 700×720，另有亮色一张",
     "source": "PR 正文的「拍板图」与「验收证据」"
   },
-  "designIntent": "旧版本把卡上的电话、邮箱、网址换成了占位字，原来的字找不回来。创作者不知道有字被换过，带着它去生成就白花钱。打开项目时说一句：几张卡、是哪几张、生成前补上，并能一张一张带过去。丢了的参考图不另外提醒，它在参考区自己就显示加载不出来，点生成时在花钱之前说清几个、怎么办。",
+  "designIntent": "旧版本把卡上的电话、邮箱、网址换成了占位字，原来的字找不回来。创作者不知道有字被换过，带着它去生成就白花钱。打开项目时说一句：几张卡、是哪几张、生成前补上，并能一张一张带过去。丢了的参考图不另外提醒，它在参考区自己就显示加载不出来，点生成时由现成的「参考素材本身有问题」拦在花钱之前。",
   "priorArt": [
     {
       "kind": "same-surface",
@@ -55,12 +55,12 @@
       "element": "lost.notice"
     },
     {
-      "where": "参考报错 · 坏的参考最多",
-      "max": "16 个（GPT Image 2.6 Sunburst 的参考上限）",
-      "source": "模型目录里各模型自己的参考上限",
-      "layout": "只说总数，不逐个点名；坏的那几格在参考区自己显示加载不出来",
+      "where": "参考区失效格 · 英文最长",
+      "max": "40×40 的格子里两行，每行放得下 5 个字母",
+      "source": "src/workbench/assets/AssetTile.tsx",
+      "layout": "「Can't load」折成两行，不切断；原来的「Image unavailable」放不下",
       "board": "LostTextNotice",
-      "element": "lost.reference-refusal"
+      "element": "lost.reference-tile"
     }
   ],
   "components": [
@@ -95,11 +95,11 @@
     },
     {
       "censusId": "LT-3",
-      "function": "点生成时知道参考丢了",
-      "before": "「参考素材读取失败」一类的话，不说几个、不说怎么办",
-      "after": "lost.reference-refusal",
+      "function": "看出哪几张参考丢了",
+      "before": "有这一格，英文被切断成「unavailabl」",
+      "after": "lost.reference-tile",
       "placement": "direct",
-      "ifRemoved": "知道发不出去，不知道该删哪张、再放哪张"
+      "ifRemoved": "知道发不出去，不知道该换哪张"
     }
   ],
   "priorDecisions": [
@@ -161,22 +161,19 @@
       ]
     },
     {
-      "id": "lost.reference-refusal",
-      "region": "图片 / 视频卡的失败原因",
-      "label": "「有 2 个参考被旧版本弄丢了。请删掉加载不出来的，再放一次。」停在花钱之前；失败卡的样子不变，只是这一句话是新的",
-      "change": "added",
+      "id": "lost.reference-tile",
+      "region": "图片 / 视频卡的参考区",
+      "label": "失效的那一格：中文仍是「图已失效」，英文由「Image unavailable」改成「Can't load」",
+      "change": "changed",
       "states": [
         "error",
-        "max-count",
         "zh-en"
       ],
-      "component": "src/workbench/generationCanvas/runner/catalogTaskActions.ts（失败卡仍是 NodeErrorReport.tsx）",
+      "component": "src/workbench/assets/AssetTile.tsx（文案在 src/i18n/locales/assetLibrary.ts）",
       "status": "implemented",
       "anchor": "未定",
       "assertions": [
-        "参考放满到上限、其中两张坏：报错说 2 个，替身收到 0 次请求",
-        "删掉一张再点：报错说 1 个，仍是 0 次",
-        "全换好再点：替身收到 1 次请求，发出去的参考都是真文件"
+        "两张坏的各占一格，字不切断，能单独删掉再放"
       ]
     }
   ]

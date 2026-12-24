@@ -19,6 +19,7 @@ import {
   isLocalizableAssetValue,
   parseInlineDataAsset,
   unreachableAssetValueError,
+  unreadableLocalAsset,
 } from "./assetValueScheme";
 import { contentTypeFromMagicBytes, isMarkupMasquerade, mediaKindFromContentType } from "../assets/mediaTypes";
 import { tagNomiError } from "../shared/nomiErrorCodes";
@@ -193,7 +194,7 @@ export function assertLocalAssetTransportReady(
   assertNoUnreachableAssetValues(effectiveValue);
   for (const url of collectLocalAssetUrls(effectiveValue)) {
     const asset = readLocalizableAsset(url, read);
-    if (!asset) throw new Error(tagNomiError("asset-invalid", `参考素材的本地文件读取失败（可能已被删除或随项目迁移）：${describeAssetValue(url)}。请换一张或重新导入这张素材。`));
+    if (!asset) throw unreadableLocalAsset(url);
     if (!asset.contentType || asset.contentType.toLowerCase().split(";")[0].trim() === "application/octet-stream") {
       throw new Error(tagNomiError("asset-invalid", `无法识别本地素材「${asset.fileName || describeAssetValue(url)}」的类型，不能安全判断它是图片、视频还是音频。请重新导入并保留正确的文件扩展名。`));
     }
@@ -264,7 +265,7 @@ async function resolveLocalAsset(
     throw new Error(`所有免配置上传 host 都失败：${errors.join("；") || "(链为空)"}`);
   }
   const asset = readLocalizableAsset(localUrl, read);
-  if (!asset) throw new Error(tagNomiError("asset-invalid", `参考素材的本地文件读取失败（可能已被删除或随项目迁移）：${describeAssetValue(localUrl)}。请换一张或重新导入这张素材。`));
+  if (!asset) throw unreadableLocalAsset(localUrl);
   assertLocalAssetMediaBytes(asset);
   // 本地 ComfyUI：LoadImage 只认上传回的 input 目录文件名（非公网 URL），恒把本地字节 POST 到 /upload/image
   // 换文件名（field 名 "image"、type=input、overwrite 避重名堆积）。
