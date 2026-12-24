@@ -62,6 +62,11 @@ describe('outbound redaction', () => {
     ['API Key: demo987', 'API Key: <redacted>'],
     ['{"API Key":"demo987"}', '{"API Key":"<redacted>"}'],
     ['Authorization=Bearer -demo987', 'Authorization=<redacted>'],
+    ['Authorization=abc;exit 1', 'Authorization=<redacted>;exit 1'],
+    ['Authorization=abc&&exit 1', 'Authorization=<redacted>&&exit 1'],
+    ['Authorization=abc\\;demo987|exit 1', 'Authorization=<redacted>|exit 1'],
+    ['Authorization="abc;demo987";exit 1', 'Authorization=<redacted>;exit 1'],
+    ['Authorization: abc;demo987\nexit 1', 'Authorization: <redacted>\nexit 1'],
     ['Authorization=Custom --token -demo987', 'Authorization=<redacted>'],
     ['Authorization=Custom -demo987, extra="value"\nexit 1', 'Authorization=<redacted>\nexit 1'],
     ["-H 'Authorization=Bearer -demo987' -v", "-H 'Authorization=<redacted>' -v"],
@@ -70,6 +75,21 @@ describe('outbound redaction', () => {
     ['token=Bearer "x demo987";exit 1', 'token=<redacted>;exit 1'],
     ["--token Basic 'x demo987' -v", '--token <redacted> -v'],
     ['run --token abc;PASSWORD="demo987"', 'run --token <redacted>;PASSWORD="<redacted>"'],
+    ['curl https://x.test/?token=a;PASSWORD="demo987"', 'curl <url>;PASSWORD="<redacted>"'],
+    ['PASSWORD=]demo987', 'PASSWORD=<redacted>'],
+    ['PASSWORD=a]demo987', 'PASSWORD=<redacted>'],
+    ['PASSWORD=a)demo987', 'PASSWORD=<redacted>'],
+    ['PASSWORD=}demo987;exit 1', 'PASSWORD=<redacted>;exit 1'],
+    ['--password a}demo987', '--password <redacted>'],
+    ['run --password a]demo987', 'run --password <redacted>'],
+    ['run --password a)demo987', 'run --password <redacted>'],
+    ['--token Bearer -demo987', '--token <redacted>'],
+    ['--token Bearer "x"demo987', '--token <redacted>'],
+    ['--token "x"demo987', '--token <redacted>'],
+    [`--token "x"'demo987'`, '--token <redacted>'],
+    [`--token "x"'"'"'demo987'"'"''`, '--token <redacted>'],
+    [String.raw`--token 'demo'\''tail987'`, '--token <redacted>'],
+    [`PASSWORD=x'demo 987'"tail";exit 1`, 'PASSWORD=<redacted>;exit 1'],
     ['run --token Bearer abc;exit 1', 'run --token <redacted>;exit 1'],
     ['run --token abc\\;def&&exit 1', 'run --token <redacted>&&exit 1'],
     ['(token=abc);[--token def]|exit 1', '(token=<redacted>);[--token <redacted>]|exit 1'],
@@ -81,15 +101,17 @@ describe('outbound redaction', () => {
     ['WARN {"stderr":"run --api-key demo987\\nexit code 1"}', 'WARN {"stderr":"run --api-key <redacted>\\nexit code 1"}'],
     ['--refresh-token demo987 --verbose', '--refresh-token <redacted> --verbose'],
     ['--token demo\\ tail987 --verbose --dry-run', '--token <redacted> --verbose --dry-run'],
-    ['--token "demo987', '--token "<redacted>'],
-    ['--token "demo987\r\nexit code 1', '--token "<redacted>\r\nexit code 1'],
-    ["password='demo987\nexit code 1", "password='<redacted>\nexit code 1"],
+    ['--token "demo987', '--token <redacted>'],
+    ['--token "demo987\r\nexit code 1', '--token <redacted>\r\nexit code 1'],
+    ["password='demo987\nexit code 1", 'password=<redacted>\nexit code 1'],
+    ['--token "x"\'demo987\nexit code 1', '--token <redacted>\nexit code 1'],
     ['auth_token=demo\\ tail987 --verbose', 'auth_token=<redacted> --verbose'],
     ['--token "demo\\" tail987" -v', '--token "<redacted>" -v'],
     ['--token = "demo987" --verbose', '--token = "<redacted>" --verbose'],
     ['--authorization Basic demo987 -v', '--authorization <redacted> -v'],
     ['authorization=Bearer demo987', 'authorization=<redacted>'],
-    ['--token Basic --verbose', '--token <redacted> --verbose'],
+    ['--token Basic --verbose', '--token <redacted>'],
+    ['--token Basic -demo987 --verbose', '--token <redacted> --verbose'],
     ['--token Bearer\nexit code 1', '--token <redacted>\nexit code 1'],
     ['token=Basic\r\nexit code 1', 'token=<redacted>\r\nexit code 1'],
     ['"run --token demo987\\nexit code 1"', '"run --token <redacted>\\nexit code 1"'],
@@ -106,6 +128,31 @@ describe('outbound redaction', () => {
     const safe = redactKernel(raw);
     expect(safe).toBe(expected);
     expect(redactKernel(safe)).toBe(safe);
+  });
+
+  it('keeps the slash before the origin path marker across passes', () => {
+    const safe = redactKernel('https://x.test/a/b', { urls: 'origin' });
+    expect(safe).toBe('https://x.test/<path>');
+    expect(redactKernel(safe, { urls: 'origin' })).toBe(safe);
+    expect(redactKernel('https://user:demo987@x.test/<path>', { urls: 'origin' })).toBe(safe);
+  });
+
+  it.each([
+    [{}, '<url>'],
+    [{ urls: 'origin' }, 'https://x.test/<path>'],
+    [{ urls: 'local' }, 'https://x.test/a/b?token=<redacted>'],
+  ] as const)('preserves escaped JSON delimiters after a URL with %j', (options, expected) => {
+    const wrap = (stderr: string) => JSON.stringify({ body: JSON.stringify({ stderr }) });
+    const safe = redactKernel(wrap('https://x.test/a/b?token=demo987'), options);
+    expect(safe).toBe(wrap(expected));
+    expect(redactKernel(safe, options)).toBe(safe);
+  });
+
+  it('keeps shell assignments after local query values and applies the caller mask to whole words', () => {
+    const options = { urls: 'local', mask: '[hidden]' } as const;
+    const safe = redactKernel('curl https://x.test/?token=a;PASSWORD="demo987" --token "x"tail987', options);
+    expect(safe).toBe('curl https://x.test/?token=[hidden];PASSWORD="[hidden]" --token [hidden]');
+    expect(redactKernel(safe, options)).toBe(safe);
   });
 
   it.each([

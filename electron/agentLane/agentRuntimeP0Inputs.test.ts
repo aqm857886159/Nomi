@@ -13,6 +13,7 @@ import {
   generationProblemFrom,
 } from '../shared/generationProblem';
 import { ADMISSION_REJECTION_CODES } from '../shared/observability/errorTaxonomy';
+import { redactKernel } from '../shared/redaction/redactKernel';
 import { laneFailureFromDecision } from '../shared/agentLane/laneFailureFromDecision';
 import { issuesFromJsonSchema, renderToolInputIssue, issuesFromParameterRejection } from '../shared/agentLane/toolInputIssues';
 import { toolArgumentsRejected, renderLaneToolFailure } from '../shared/agentLane/laneToolContract';
@@ -144,9 +145,27 @@ describe('Wave P1 · Agent Runtime P0 Deterministic Fixes (PR #2)', () => {
       ['API ', 'Key: demo987', 'API Key: <redacted>'],
       ['{"API K', 'ey":"demo987"}', '{"API Key":"<redacted>"}'],
       ['Authorization=Bearer -', 'demo987', 'Authorization=<redacted>'],
+      ['Authorization=abc;', 'exit 1', 'Authorization=<redacted>;exit 1'],
+      ['Authorization=abc\\', ';demo987|exit 1', 'Authorization=<redacted>|exit 1'],
+      ['Authorization: abc;', 'demo987\nexit 1', 'Authorization: <redacted>\nexit 1'],
       ['Authorization: Bearer ', '-demo987\nexit 1', 'Authorization: <redacted>\nexit 1'],
       ['token=Basic ', '--demo987', 'token=<redacted>'],
       ['run --token abc;PASS', 'WORD="demo987"', 'run --token <redacted>;PASSWORD="<redacted>"'],
+      ['curl https://x.test/?token=a;', 'PASSWORD="demo987"', 'curl <url>;PASSWORD="<redacted>"'],
+      ['{"body":"{\\"stderr\\":\\"https://x.test/a', '/b\\"}"}', '{"body":"{\\"stderr\\":\\"<url>\\"}"}'],
+      ['PASSWORD=', ']demo987', 'PASSWORD=<redacted>'],
+      ['PASSWORD=a]', 'demo987', 'PASSWORD=<redacted>'],
+      ['PASSWORD=a)', 'demo987', 'PASSWORD=<redacted>'],
+      ['PASSWORD=}', 'demo987;exit 1', 'PASSWORD=<redacted>;exit 1'],
+      ['--password a}', 'demo987', '--password <redacted>'],
+      ['run --password a]', 'demo987', 'run --password <redacted>'],
+      ['run --password a)', 'demo987', 'run --password <redacted>'],
+      ['--token Bearer -', 'demo987', '--token <redacted>'],
+      ['--token Bearer "x"', 'demo987', '--token <redacted>'],
+      ['--token "x"', 'demo987', '--token <redacted>'],
+      ['--token "x"', "'demo987'", '--token <redacted>'],
+      [`--token "x"'"'`, `"'demo987'"'"''`, '--token <redacted>'],
+      ["--token 'demo'\\", "''tail987'", '--token <redacted>'],
       ['run --token Bearer abc', ';exit 1', 'run --token <redacted>;exit 1'],
       ['WARN {"x":1\n{"stderr":"--token \\', '"x demo987\\""}', 'WARN {"x":1\n{"stderr":"--token \\"<redacted>\\""}'],
       ['Authorization: Token token=', '"demo987"', 'Authorization: <redacted>'],
@@ -154,7 +173,8 @@ describe('Wave P1 · Agent Runtime P0 Deterministic Fixes (PR #2)', () => {
       ['WARN {"stderr":"run --api-key demo987\\', 'nexit code 1"}', 'WARN {"stderr":"run --api-key <redacted>\\nexit code 1"}'],
       ['--refresh-', 'token demo987 --verbose', '--refresh-token <redacted> --verbose'],
       ['--token demo\\', ' tail987 --verbose --dry-run', '--token <redacted> --verbose --dry-run'],
-      ['--token "', 'demo987', '--token "<redacted>'],
+      ['--token "', 'demo987', '--token <redacted>'],
+      ['--token "x"', "'demo987\nexit code 1", '--token <redacted>\nexit code 1'],
       ['Token expired\n', 'exit code 1', 'Token expired\nexit code 1'],
       ['{"message":"Token ', 'expired","status":401}', '{"message":"Token expired","status":401}'],
       ['--token ', '-v --dry-run', '--token -v --dry-run'],
@@ -163,6 +183,16 @@ describe('Wave P1 · Agent Runtime P0 Deterministic Fixes (PR #2)', () => {
       const settled = settleStderr(first, last);
       expect(settled?.content?.[0]?.text).toBe(expected);
       expect(settleStderr(expected)).toEqual(settled);
+    });
+
+    it('keeps the origin path marker stable in logs while native stderr hides the entire URL', () => {
+      const chunks = ['https://x.test/a', '/b'];
+      const safe = redactKernel(chunks.join(''), { urls: 'origin' });
+      expect(safe).toBe('https://x.test/<path>');
+      expect(redactKernel(safe, { urls: 'origin' })).toBe(safe);
+      const settled = settleStderr(...chunks);
+      expect(settled?.content?.[0]?.text).toBe('<url>');
+      expect(settleStderr('<url>')).toEqual(settled);
     });
 
     it.each([

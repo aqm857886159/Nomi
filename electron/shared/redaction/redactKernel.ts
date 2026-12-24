@@ -94,7 +94,7 @@ const secretField = `(?<![a-z0-9])${secretName}`;
 const secretJsonKey = new RegExp(`${secretField}$`, 'i');
 const authScheme = /\b(?:Bearer|Basic)[ \t]+/iy;
 const secretFlag = String.raw`(?<![\w-])--${secretName}[ \t]+(?![ \t:=])`;
-const assignmentBeforeFlag = new RegExp(String.raw`[^\s"']+(?=[ \t]+${secretFlag}[^\s-])`, 'iy');
+const assignmentBeforeFlag = new RegExp(String.raw`[^\s"';&|]+(?=[ \t]+${secretFlag}[^\s-])`, 'iy');
 const credentialStart = [
   /(?<header>\bauthorization[ \t]*[:=][ \t]*)/.source,
   `(?<flag>${secretFlag})`,
@@ -110,7 +110,7 @@ function valueEnd(text: string, start: number, quote?: string, boundary?: RegExp
     const ch = text[end]!;
     if (ch === '\r' || ch === '\n' || ch === quote || boundary?.test(ch)) break;
     end++;
-    if (ch === '\\' && end < text.length && text[end] !== '\r' && text[end] !== '\n') end++;
+    if (ch === '\\' && quote !== "'" && end < text.length && text[end] !== '\r' && text[end] !== '\n') end++;
   }
   return end;
 }
@@ -126,30 +126,45 @@ function consumeSecretValue(text: string, match: RegExpExecArray, mask: string):
   authScheme.lastIndex = start;
   const schemeEnd = authScheme.test(text) ? authScheme.lastIndex : start;
 
-  // A header owns the line (including quoted parameters) or its enclosing quote.
+  const enclosing = text[match.index - 1];
   if (header) {
-    const delimiter = text[match.index - 1];
-    const quote = delimiter === '"' || delimiter === "'" ? delimiter : undefined;
+    // HTTP headers own the line or their enclosing quote. Unquoted assignments
+    // can contain multiple parameters, but stop at the next shell command.
+    const quote = enclosing === '"' || enclosing === "'" ? enclosing : undefined;
+    if (quote || header.includes(':')) return [start, valueEnd(text, start, quote)];
     // Preserve a separate, value-bearing credential option after a bare assignment.
     assignmentBeforeFlag.lastIndex = start;
-    if (!quote && header.includes('=') && schemeEnd === start && assignmentBeforeFlag.test(text)) {
+    if (schemeEnd === start && assignmentBeforeFlag.test(text)) {
       return [start, assignmentBeforeFlag.lastIndex];
     }
-    return [start, valueEnd(text, start, quote)];
   }
 
-  // Only CLI flags can be boolean. An assignment always owns a leading dash.
-  const value = flag && startsOption(text, schemeEnd) ? start : schemeEnd;
-  const quote = text[value];
-  if (quote === '"' || quote === "'") {
-    const end = valueEnd(text, value + 1, quote);
-    if (value === start) return [start + 1, end];
-    return [start, text[end] === quote ? end + 1 : end];
-  }
-  const boundary = flag ? /[\s"';&|)\]}，。；、！？（「『【）」』】]/ : /[\s"';&|,)\]}，。；、！？（「『【）」』】]/;
+  // A scheme owns the next word even if it starts with a dash. A leading
+  // closing brace outside a validated JSON container belongs to the value.
+  const value = schemeEnd;
+  const leadingBrace = text[value] === '}' || text[value] === '｝';
+  const boundary = header ? /["';&|]/
+    : flag || leadingBrace ? /[\s"';&|，。；、！？（「『【）」』】]/
+    : /[\s"';&|,｝}，。；、！？（「『【）」』】]/;
   // A caller's mask may itself contain a delimiter, e.g. [hidden].
   const cursor = text.startsWith(mask, value) ? value + mask.length : value;
-  return [start, valueEnd(text, cursor, undefined, boundary)];
+  let end = cursor;
+  let quotedEnd: number | undefined;
+  // Adjacent quoted and unquoted segments form one shell word. Only retain
+  // quotes if a single closed segment spans the entire value.
+  while (true) {
+    end = valueEnd(text, end, undefined, boundary);
+    const quote = text[end];
+    if (quote !== '"' && quote !== "'") break;
+    const close = valueEnd(text, end + 1, quote);
+    if (text[close] !== quote) return [start, close];
+    if (end === start && !header) quotedEnd = close + 1;
+    end = close + 1;
+  }
+  // Keep matching diagnostic wrappers without splitting a word at an interior bracket.
+  const closing = enclosing === '(' ? ')' : enclosing === '[' ? ']' : undefined;
+  if (closing && end > cursor && text[end - 1] === closing) end--;
+  return end === quotedEnd ? [start + 1, end - 1] : [start, end];
 }
 
 // Record complete containers as they close. A truncated or invalid parent
@@ -282,12 +297,16 @@ function redactText(text: string, options: Options): string {
   const path = options.pathMask ?? '<path>';
   text = text.replace(/\b(?:data|blob):[^\s"'<>]+/gi, '<blob>');
   const urls = options.urls;
-  text = text.replace(/\b(?:https?|socks[45]h?):\/\/[^\s<>"'，。；、！？（「『【）」』】]+/gi, (url) => {
+  // Both URL and query spans leave semicolons and the backslashes
+  // preceding a nested JSON closing quote to the surrounding text.
+  text = text.replace(/\b(?:https?|socks[45]h?):\/\/[^\s<>"';，。；、！？（「『【）」』】]+(?<!\\)/gi, (url, offset: number) => {
     if (typeof urls === 'function') return urls(url);
     if (urls === 'local') return stripUrlCredentials(url);
     if (urls === 'origin') {
       try {
         const parsed = new URL(url);
+        // Keep the marker's slash without trusting userinfo before a literal marker.
+        if (url.endsWith('/') && text.startsWith('<path>', offset + url.length)) return parsed.origin + '/';
         return parsed.origin + (parsed.pathname !== '/' || parsed.search || parsed.hash ? '/<path>' : '');
       } catch { /* Unparseable URL: omit it all. */ }
     }
@@ -305,7 +324,7 @@ function redactText(text: string, options: Options): string {
   text = text.replace(/(^|[\s"'(=[])(\/[^\s"'):\]]*\/[^\s"'):\]]*)/g, (_, lead: string) => lead + path);
 
   text = text.replace(/(?<![A-Z0-9.!#$%&'*+/=?^_`{|}~-])[A-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Z0-9-]+(?:\.[A-Z0-9-]+)+/gi, mask);
-  text = text.replace(/([?&](?:api[-_]?key|access[-_]?token|token|secret|password|sig|signature|key)=)[^&\s"'<>，。；、！？（「『【）」』】]*/gi, (_, prefix: string) => prefix + mask);
+  text = text.replace(/([?&](?:api[-_]?key|access[-_]?token|token|secret|password|sig|signature|key)=)[^&;\s"'<>，。；、！？（「『【）」』】]*(?<!\\)/gi, (_, prefix: string) => prefix + mask);
   text = redactCredentials(text, mask);
   text = text.replace(/\b(?:sk|pk|rk|ghp|gho|xox[abps]|token)[-_][A-Za-z0-9._-]{8,}/gi, mask);
   text = text.replace(/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g, mask);
