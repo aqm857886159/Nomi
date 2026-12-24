@@ -113,6 +113,7 @@ export function createDraftAdmission(deps: DraftAdmissionDependencies) {
     for (const [index, shot] of linked.entries()) {
       try {
         const candidate = normalizeAuthoredCandidate(shot.candidate, registry, deps.videoModelCandidates, undefined, {
+          resolveAsset: assetId => deps.resolveAssetReferenceIdentity?.(projectId, assetId),
           extraReferenceDemands: anchorReferenceDemandsForShot(shot, allShots),
           ...(noteAdjustment ? { noteAdjustment: (adj) => noteAdjustment({ ...adj, shotId: shot.shotId }) } : {}),
         });
@@ -161,6 +162,7 @@ export function createDraftAdmission(deps: DraftAdmissionDependencies) {
       deps.assertReferencesResolvable(projectId, singleCandidate.references);
     }
     const normalizedSingle = normalizeAuthoredCandidate(singleCandidate, registry, deps.videoModelCandidates, undefined, {
+      resolveAsset: assetId => deps.resolveAssetReferenceIdentity?.(projectId, assetId),
       ...(noteAdjustment ? { noteAdjustment: (adj) => noteAdjustment({ ...adj, shotId: "shot-1" }) } : {}),
     });
     admitShotIdentity(normalizedSingle, registry);

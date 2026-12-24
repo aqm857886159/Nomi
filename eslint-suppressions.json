@@ -1,9 +1,4 @@
 {
-  "electron/agentLane/laneProviderGuard.mts": {
-    "vendor-failure-one-home/no-restricted-syntax": {
-      "count": 2
-    }
-  },
   "electron/assets/assetBytes.ts": {
     "hot-path-sync-fs/no-restricted-syntax": {
       "count": 2
@@ -291,11 +286,6 @@
   },
   "electron/providerAdapter/store.ts": {
     "main-sync-wait/no-restricted-syntax": {
-      "count": 1
-    }
-  },
-  "electron/shared/generationFailureDetect.ts": {
-    "vendor-failure-one-home/no-restricted-syntax": {
       "count": 1
     }
   },

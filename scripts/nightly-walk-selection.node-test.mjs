@@ -8,7 +8,7 @@ import test from 'node:test'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import ts from 'typescript'
 import { load } from 'js-yaml'
-import { loadNightlyExclusions, NIGHTLY_WALK_BATCH_COUNT, nightlyWalkBatchIds, nightlyWalkInventory, selectNightlyWalks, walksForBatch } from './nightly-walk-selection.mjs'
+import { loadNightlyExclusions, namedWalksForBatch, NIGHTLY_WALK_BATCH_COUNT, nightlyWalkBatchIds, nightlyWalkInventory, selectNightlyWalks, walksForBatch } from './nightly-walk-selection.mjs'
 import { expectedBatches } from './nightly-walk-summary.mjs'
 import { ESLint } from 'eslint'
 import { walkEvidenceArgs, walkEvidenceDir } from '../tests/ux/_walkEvidence.mjs'
@@ -25,7 +25,7 @@ test('nightly exclusions are a reviewed B-category data registry', () => {
   assert.equal(new Set(paths).size, paths.length)
   for (const entry of source.exclusions) {
     assert.equal(entry.category, 'B')
-    assert.match(entry.path, /^tests\/ux\/.*\.walk\.mjs$/)
+    assert.match(entry.path, /^tests\/ux\/.*\.(walk|e2e)\.mjs$/)
     assert.ok(fs.existsSync(path.join(repoRoot, entry.path)), entry.path)
     assert.ok(entry.reason.length > 10, entry.path)
     assert.ok(['manual-by-hand', 'release-checklist'].includes(entry.owner), `${entry.path} 要写清归谁跑`)
@@ -50,7 +50,7 @@ test('the repository nightly inventory is reduced exactly by the B registry', ()
   const source = JSON.parse(fs.readFileSync(path.join(repoRoot, 'tests/ux/nightly-ci-exclusions.json'), 'utf8'))
   const files = fs.readdirSync(path.join(repoRoot, 'tests/ux'))
     .map((file) => `tests/ux/${file}`)
-  const allWalks = files.filter((file) => file.endsWith('.walk.mjs') && !file.endsWith('.paid.mjs'))
+  const allWalks = files.filter((file) => /\.(walk|e2e)\.mjs$/.test(file))
   const selected = selectNightlyWalks(files)
   assert.equal(selected.length, allWalks.length - source.exclusions.length)
   assert.equal(new Set(selected).size, selected.length)
@@ -409,7 +409,8 @@ test('每条走查恰好落在一批里；不是批号的输入当场报错，�
 
 test('工作流的批次列表、它跑的清单、汇总脚本的应跑清单，都出自同一处', () => {
   const walks = nightlyWorkflow().jobs.walks
-  assert.deepEqual(walks.strategy.matrix.batch.map(String), nightlyWalkBatchIds(), '工作流的批次列表要和 NIGHTLY_WALK_BATCH_COUNT 一致')
+  const scheduled = JSON.parse(walks.strategy.matrix.batch.match(/\|\| '(\[[^\]]*\])'\) \}\}$/)[1])
+  assert.deepEqual(scheduled.map(String), nightlyWalkBatchIds(), '工作流的批次列表要和 NIGHTLY_WALK_BATCH_COUNT 一致')
   const run = walks.steps.find((step) => step.name === 'Run non-paid walkthrough batch').run
   assert.match(run, /nightly-walk-selection\.mjs tests\/ux --batch "\$BATCH"/)
   assert.doesNotMatch(run, /%\s*\d/, '工作流里不许再自己取模分批')
@@ -430,6 +431,27 @@ test('按 11-20 实测的速度，最大的一批在作业上限内跑得完（�
   assert.ok(minutesFor(largest) <= limit * 0.85, `最大一批 ${largest} 条约 ${Math.round(minutesFor(largest))} 分钟，超过上限 ${limit} 分钟的 85%：调大 NIGHTLY_WALK_BATCH_COUNT`)
   // 旧案对照：改之前每批 104 条，同一把尺子量出来是跑不完的。
   assert.ok(minutesFor(Math.ceil(inventory.length / 4)) > limit, '4 批的旧分法按同一口径应当超时（这条不成立说明尺子量不出旧问题）')
+})
+
+test('点名跑：点几条就跑几条、最多分两份；写错、不存在、付费、CI 跑不了的当场红并说出是哪个', () => {
+  const [a, b, c] = ['mcp-l1-handshake.e2e.mjs', 'mcp-l2-journeys.e2e.mjs', 'tidy-group-frames.walk.mjs']
+  const cli = (...args) => execFileSync(process.execPath, ['scripts/nightly-walk-selection.mjs', 'tests/ux', ...args], { cwd: repoRoot, encoding: 'utf8', stdio: 'pipe' }).split('\n').filter(Boolean)
+  assert.deepEqual(cli('--batch', '0', '--named', a), [`tests/ux/${a}`])
+  assert.deepEqual([...cli('--batch', '0', '--named', `${a} ${b} ${c}`), ...cli('--batch', '1', '--named', `${a} ${b} ${c}`)].sort(), [a, b, c].map((name) => `tests/ux/${name}`))
+  assert.throws(() => cli('--batch', '1', '--named', a), /没有第 1 个任务/)
+  const excluded = [...loadNightlyExclusions().keys()][0].slice('tests/ux/'.length)
+  for (const bad of ['nope.walk.mjs', 'agent-editing-eval.paid.mjs', '_launchApp.mjs', excluded]) assert.throws(() => namedWalksForBatch(`${a} ${bad}`, 0), (error) => error.message.includes(bad), bad)
+  for (const bad of [`${a} `, `${a}  ${b}`, `${a} ${a}`]) assert.throws(() => namedWalksForBatch(bad, 0), /单个空格/, bad)
+})
+
+test('点名跑只开走查任务：清单走点名、跳过算红，打包、性能、付费演练、汇总和问题单都不动', () => {
+  const { jobs } = nightlyWorkflow()
+  for (const job of ['packaged-mac', 'perf-smoke', 'report']) assert.match(jobs[job].if, /!inputs\.walks/, job)
+  const step = (name) => jobs.walks.steps.find((entry) => entry.name === name)
+  assert.match(step('Run paid-walk rehearsals (no key, zero spend)').if, /!inputs\.walks/)
+  const run = step('Run non-paid walkthrough batch').run
+  assert.ok(run.includes('${WALKS:+--named "$WALKS"}') && run.includes('${WALKS:+strict}'))
+  assert.equal(step('Run non-paid walkthrough batch').env.WALKS, '${{ inputs.walks }}')
 })
 
 // ── 走查能算 merge-base(HEAD, origin/main)：检出深度归工作流，不归每条走查 ──
@@ -512,4 +534,11 @@ test('让回环替身报进度、注释里提到 setNodeProgress、单元测试�
   assert.deepEqual(await nodeProgressHits("// 不用 setNodeProgress 直接写\nconst job = extras.provider.jobs.find(job => job.id === taskId)\njob.progress = 75\n"), [])
   assert.deepEqual(await nodeProgressHits("const text = 'setNodeProgress'\n"), [])
   assert.deepEqual(await nodeProgressHits("store.setNodeProgress(id, { percent: 1 })\n", 'tests/ux/probe.test.mjs'), [])
+})
+
+test('没跑不许报通过：走查打印「跳过」后退出码不能是 0', () => {
+  const offenders = fs.readdirSync(path.join(repoRoot, 'tests/ux'))
+    .filter((file) => /\.(walk|e2e)\.mjs$/.test(file))
+    .filter((file) => /console\.log\([^\n]*(SKIP|跳过|'skipped'|'blocked')[^\n]*\)\s*;?\s*(\n\s*)?process\.exit\(0\)/.test(fs.readFileSync(path.join(repoRoot, 'tests/ux', file), 'utf8')))
+  assert.deepEqual(offenders, [], '改用 process.exit(WALK_SKIPPED_EXIT_CODE)（tests/ux/_walkSkipCode.mjs）')
 })

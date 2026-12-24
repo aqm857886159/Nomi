@@ -25,11 +25,9 @@ function upstreamMessageFromBody(body: string): string {
   if (!trimmed) return '';
   try {
     const parsed: unknown = JSON.parse(trimmed);
-    if (typeof parsed === 'string' && parsed.trim()) return parsed.trim();
-    if (isJsonRecord(parsed)) {
-      const message = pickUpstreamMessage(parsed).trim();
-      if (message) return message;
-    }
+    if (typeof parsed === 'string') return parsed.trim();
+    if (isJsonRecord(parsed)) return pickUpstreamMessage(parsed).trim();
+    return '';
   } catch {
     if (containsHtmlMarkup(trimmed)) return '';
   }
@@ -69,7 +67,7 @@ export function vendorErrorFromRuntimeFacts(error: RuntimeErrorFacts, vendorKey:
     ...(error.kind === 'timeout' ? { reasonCode: 'response_timeout' as const } : {}),
     ...(error.kind === 'network' || error.kind === 'timeout' ? { neverSent: error.neverSent } : {}),
     upstreamMsg: upstreamMsg.slice(0, 256), ...(upstreamCode ? { upstreamCode } : {}),
-    ...categorizeVendorFailure(error.status, sseLogicalCode, identifiers),
+    ...categorizeVendorFailure(error.status, sseLogicalCode, { ...identifiers, message: error.kind === 'http' ? upstreamMsg : undefined }),
   });
 }
 

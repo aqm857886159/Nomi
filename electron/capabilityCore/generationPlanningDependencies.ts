@@ -90,6 +90,12 @@ export type GenerationPlanningCoreDependencies = {
   unknownShotsOf?: (operation: GenerationOperation, lease: ProjectLeaseV2) => readonly string[];
   /** Live status of a canvas single-shot Run referenced by a presentation handOver. */
   canvasRunStatusOf?: (operation: GenerationOperation, lease: ProjectLeaseV2, canvasRunId: string) => string | undefined;
+  /** Full progress view of a canvas single-shot Run referenced by a presentation handOver (shared single owner). */
+  readCanvasRun?: (
+    operation: GenerationOperation,
+    lease: ProjectLeaseV2,
+    canvasRunId: string,
+  ) => Pick<import("../productionRun/productionRunTypes").ProductionRun, "status" | "origin" | "budget" | "gates" | "artifacts"> | null | undefined;
 };
 
 /** 目录给的那几样：宿主不许自己递，只能经 `catalog.openCall()` 一起来，保证同一版。 */

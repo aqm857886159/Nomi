@@ -21,6 +21,7 @@
 //   · **2xx 之后流断了也是事实**：读响应体读到一半出错（对端掐了 TCP）记进这次尝试（`bodyBroken`），错误分类据此给
 //     「中途断了」的人话与 network 类别，而不是 SDK 冒出来的裸 `terminated`（独立验收 N1）。
 import { appFetch } from "../appFetch";
+import { isJsonRecord } from "../jsonUtils";
 import { logVendorCall, logWarn } from "../logging/logger";
 import { outboundRequestWasNeverWritten } from "../outboundDispatchEvidence";
 import { markPublicSystemRequestHeaders, redactRequestSecrets, sensitiveRequestHeaderValues } from "./requestPipeline";
@@ -130,10 +131,10 @@ function isEventStream(headers: Headers): boolean {
  * 识别通用流式协议（OpenAI Chat、OpenAI Responses、Anthropic Messages）在 HTTP 200 后发出的标准 SSE 错误帧：
  *   · `event: error`；
  *   · 顶层 JSON `{ error: ... }`（无 `choices` 数组，不会误中普通文本 delta）；
- *   · Responses `type: "error"` / `type: "response.failed"`；
+ *   · Responses `type: "error"` / `type: "response.failed"` / `response.error` 对象；
  *   · Responses `type: "response.incomplete"` 且原因非输出长度上限（如 `content_filter`）。
  */
-function extractSseErrorPayload(rawBlock: string): string | null {
+export function extractSseErrorPayload(rawBlock: string): string | null {
   let eventName = "";
   const dataLines: string[] = [];
   for (const rawLine of rawBlock.split(/\r?\n/)) {
@@ -145,18 +146,17 @@ function extractSseErrorPayload(rawBlock: string): string | null {
   if (eventName === "error") return data;
   if (!data.startsWith("{")) return null;
   try {
-    const parsed = JSON.parse(data) as Record<string, unknown>;
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed) || Array.isArray(parsed.choices)) return null;
+    const parsed: unknown = JSON.parse(data);
+    if (!isJsonRecord(parsed) || Array.isArray(parsed.choices)) return null;
     if (parsed.type === "error" || parsed.type === "response.failed") return data;
     if (typeof parsed.type === "string" && parsed.type.endsWith("_error") && typeof parsed.message === "string") return data;
+    const response = isJsonRecord(parsed.response) ? parsed.response : undefined;
     if (parsed.type === "response.incomplete") {
-      const response = parsed.response && typeof parsed.response === "object" ? (parsed.response as Record<string, unknown>) : undefined;
-      const details = response?.incomplete_details && typeof response.incomplete_details === "object"
-        ? (response.incomplete_details as Record<string, unknown>)
-        : undefined;
-      const reason = typeof details?.reason === "string" ? details.reason.trim() : "";
+      const details = response?.incomplete_details;
+      const reason = isJsonRecord(details) && typeof details.reason === "string" ? details.reason.trim() : "";
       return reason && reason !== "max_output_tokens" ? data : null;
     }
+    if (isJsonRecord(response?.error)) return data;
     const err = parsed.error;
     if (err !== undefined && err !== null && (typeof err === "string" || typeof err === "object")) return data;
   } catch {

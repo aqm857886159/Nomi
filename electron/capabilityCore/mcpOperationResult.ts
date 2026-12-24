@@ -3,7 +3,7 @@ import type { ProductionDirectionCandidate } from '../productionRun/productionRu
 import { sanitizeCapabilityErrorText } from '../shared/agentCapabilities/capabilityErrorProjection'
 import { isSecretFieldName, redactKernel } from '../shared/redaction/redactKernel'
 import { stripInternalEnrichFields } from './mcpResultEnrich'
-import { safeNomiDeepLink } from './mcpToolResultsArtifact'
+import { formatBatchProgressLines, readBatchProgress } from './mcpToolResultsRunHints'
 import type { ResultLocale, ToolOutcome } from './mcpToolResults'
 
 type Row = Record<string, unknown>
@@ -77,7 +77,7 @@ export function publicDirectionCandidates(value: unknown): ProductionDirectionCa
     const candidate = rec(item)
     const key = directionKey(candidate.key)
     const title = str(candidate.title)
-    return key && title ? [{ key, title: redactKernel(title), oneLiner: redactKernel(str(candidate.oneLiner)) }] : []
+    return key && title ? [{ key, title, oneLiner: str(candidate.oneLiner) }] : []
   })
 }
 
@@ -85,24 +85,114 @@ export function publicRunData(value: unknown, diagnostic = false): unknown {
   return projectData(value, diagnostic ? 'diagnostic' : 'run')
 }
 
-// Only a root Run's gates[] can introduce direction candidates. Unknown objects and
-// extra array levels lose that context. Diagnostics stay restricted at every depth.
-function projectData(value: unknown, context: 'run' | 'gate' | 'diagnostic' | 'data' = 'data'): unknown {
+export function projectArtifactData(value: unknown): unknown {
+  return projectData(value, 'artifact')
+}
+
+/** Nomi-minted previews may carry a scoped preview handle. Supplier-signed URLs cannot. */
+export function safeArtifactPreviewUrl(value: unknown): string | undefined {
+  const raw = str(value)
+  if (safeMediaUrl(raw)) return raw
+  try {
+    const url = new URL(raw)
+    if (url.protocol === 'http:' && url.hostname === '127.0.0.1'
+      && url.pathname === '/production-preview' && !url.username && !url.password && !url.hash
+      && [...url.searchParams.keys()].join() === 'preview') return raw
+  } catch { /* Invalid preview. */ }
+}
+
+/** Only actual author-owned slots in these typed envelopes bypass diagnostic projection.
+ * A similarly named object inside a receipt or error never gains author permissions. */
+type DataContext = 'operation' | 'candidate' | 'shot' | 'run' | 'gate' | 'stage' | 'gateContract'
+  | 'claim' | 'evidence' | 'batch' | 'landing' | 'shotCollection' | 'artifact' | 'preview' | 'diagnostic' | 'receipt'
+
+function authorField(context: DataContext, key: string): boolean {
+  if (context === 'operation' && ['plan', 'draft', 'candidates'].includes(key)) return true
+  if (context === 'artifact') return ['content', 'plan', 'brief', 'instruction', 'title', 'description'].includes(key)
+  if (context === 'candidate' || context === 'shot' || context === 'operation') {
+    return ['prompt', 'title', 'description', 'parameters', 'storyboard', 'sceneOneLiner', 'shotSummary'].includes(key)
+      || ((context === 'operation' || context === 'shot') && key === 'candidate')
+      || (context === 'candidate' && key === 'references')
+      || (context === 'shot' && key === 'label')
+  }
+  if (context === 'gate') return key === 'title' || key === 'summary'
+  if (context === 'stage') return key === 'title'
+  if (context === 'claim') return key === 'text'
+  if (context === 'evidence') return key === 'label'
+  return false
+}
+
+function childContext(context: DataContext, key: string): DataContext {
+  if (context === 'diagnostic' || ['message', 'notice', 'error', 'detail', 'failure', 'diagnostics', 'nextAction',
+    'retryReason', 'providerStatus', 'vendorStatus', 'recoveryNotice', 'qaSummary', 'warnings'].includes(key)) return 'diagnostic'
+  if (context === 'operation') {
+    if (['operation', 'started', 'approved', 'challenge'].includes(key)) return 'operation'
+    if (key === 'contract') return 'candidate'
+    if (key === 'shots') return 'shot'
+  }
+  if (context === 'shot' && key === 'contract') return 'candidate'
+  if (context === 'shotCollection' && ['shots', 'anchorChips'].includes(key)) return 'shot'
+  if (context === 'run') {
+    if (key === 'gates') return 'gate'
+    if (key === 'stages') return 'stage'
+    if (key === 'batchProgress') return 'batch'
+    if (key === 'landing' || key === 'stopped') return 'landing'
+  }
+  if (context === 'operation' && key === 'batchProgress') return 'batch'
+  if (context === 'batch' && ['completedShots', 'inFlightShots', 'attentionShots'].includes(key)) return 'shot'
+  if (context === 'landing' && ['sent', 'notPlaced', 'removed', 'notSent'].includes(key)) return 'shot'
+  if (context === 'gate' && key === 'contract') return 'gateContract'
+  if (context === 'gateContract' && key === 'claims') return 'claim'
+  if (context === 'gateContract' && key === 'evidence') return 'evidence'
+  if (key === 'preview' || key === 'poster') return 'preview'
+  return 'receipt'
+}
+
+function projectData(value: unknown, context: DataContext = 'operation'): unknown {
   const diagnostic = context === 'diagnostic'
-  if (Array.isArray(value)) return value.map(item => projectData(item, diagnostic ? 'diagnostic' : 'data'))
-  if (typeof value === 'string') return diagnostic ? sanitizeCapabilityErrorText(value) : safeMediaUrl(value) ?? redactKernel(value)
+  if (Array.isArray(value)) return value.map(item => projectData(item, context))
+  if (typeof value === 'string') return sanitizeCapabilityErrorText(value, diagnostic ? 500 : 4000)
   if (!value || typeof value !== 'object') return value
   return Object.fromEntries(Object.entries(rec(stripInternalEnrichFields(value)))
     .filter(([key]) => !isSecretFieldName(key) && !/(?:private|provider|vendor).?url/i.test(key)
+      && (key === 'projectRelativePath' || !/(?:^path$|^file$|Path$|File$|_path$|_file$)/.test(key))
       && !['handoff', 'raw', 'stack', 'cause', 'schema', 'providerRequest', 'envelope'].includes(key)
       && (!diagnostic || ['code', 'message', 'nextAction', 'reason', 'field', 'status'].includes(key)))
-    .map(([key, item]) => {
-      if (context === 'run' && key === 'gates' && Array.isArray(item)) return [key, item.map(gate => projectData(gate, 'gate'))]
-      if (context === 'gate' && key === 'directionCandidates') return [key, publicDirectionCandidates(item)]
-      if (context === 'gate' && key === 'decidedChoiceKey') return [key, directionKey(item)]
-      const sensitive = diagnostic || ['message', 'notice', 'error', 'detail', 'failure', 'diagnostics', 'nextAction'].includes(key)
-      return [key, projectData(item, sensitive ? 'diagnostic' : 'data')]
+    .flatMap(([key, item]) => {
+      // Both branches are selected by the envelope's author-owned field, before inspecting its content.
+      if (authorField(context, key)) return [[key, item]]
+      if ((context === 'gate' && key === 'directionCandidates') || (context === 'artifact' && key === 'candidates')) return [[key, publicDirectionCandidates(item)]]
+      if (context === 'gate' && key === 'decidedChoiceKey') return [[key, directionKey(item)]]
+      if (!diagnostic && typeof item === 'string') {
+        if (key === 'openInNomi') return [[key, safeNomiDeepLink(item) || undefined]]
+        if (key === 'nomiUri') return /^nomi:\/\/project\/[A-Za-z0-9._-]+\/run\/[A-Za-z0-9._-]+\/artifact\/[A-Za-z0-9._-]+$/.test(item) ? [[key, item]] : []
+        if (/(?:url|poster)$/i.test(key)) {
+          const url = context === 'preview' ? safeArtifactPreviewUrl(item) : safeMediaUrl(item)
+          return url ? [[key, url]] : []
+        }
+        // Protocol identities are opaque values. Do not convert a hash or ID into a redaction marker.
+        if (/^(?:id|hash|digest|uuid)$|(?:Id|Hash|Digest|Uuid)$/.test(key)) return /^[A-Za-z0-9._:-]{1,256}$/.test(item) ? [[key, item]] : []
+      }
+      if (!diagnostic && /Ids$/.test(key) && Array.isArray(item)) {
+        return [[key, item.filter(id => typeof id === 'string' && /^[A-Za-z0-9._:-]{1,256}$/.test(id))]]
+      }
+      // Collection context is valid only for a single declared array of rows.
+      const next = childContext(context, key)
+      if (Array.isArray(item)) return [[key, item.map(row => projectData(row, Array.isArray(row) && next !== 'diagnostic' ? 'receipt' : next))]]
+      if (context === 'operation' && key === 'shots' && item && typeof item === 'object') return [[key, projectData(item, 'shotCollection')]]
+      if (['gate', 'stage', 'shot', 'claim', 'evidence'].includes(next)) return [[key, projectData(item, 'receipt')]]
+      return [[key, projectData(item, next)]]
     }))
+}
+
+export function safeNomiDeepLink(value: string): string {
+  if (
+    /^nomi:\/\/project\/[A-Za-z0-9._-]{1,160}(?:\/run\/[A-Za-z0-9._-]{1,160}(?:\?artifact=[A-Za-z0-9._-]{1,160})?|\/node\/[A-Za-z0-9._-]{1,160})?$/.test(
+      value,
+    )
+  )
+    return value;
+  return "";
 }
 
 export function generationView(result: unknown, args: Row = {}, locale: ResultLocale = 'en') {
@@ -157,16 +247,20 @@ export function operationOutcome(tool: string, args: Row, result: Row, locale: R
   const status = preview ? desktopT('operation.preview', {}, locale)
     : awaitingUser ? desktopT('operation.awaitingConfirmation', {}, locale)
     : view.status || (draft ? desktopT('operation.draft', {}, locale) : desktopT('operation.unknownStatus', {}, locale))
-  const next = view.status === 'succeeded' ? 'view_output'
+  const batchProgress = readBatchProgress(data.batchProgress)
+  const activeBatch = batchProgress && batchProgress.state !== 'awaiting_user' && batchProgress.state !== 'not_started' ? batchProgress : undefined
+  const batchLines = activeBatch ? formatBatchProgressLines(activeBatch, locale) : undefined
+  const next = activeBatch?.nextAction || (view.status === 'succeeded' ? 'view_output'
     : ['failed', 'cancelled', 'needs_attention'].includes(view.status) ? 'review_in_nomi'
-    : str(rec(data.started).nextAction ?? data.nextAction) || (draft ? 'preview' : preview ? 'request_gate' : args.phase === 'decide' ? 'execute' : 'observe')
+    : str(rec(data.started).nextAction ?? data.nextAction) || (draft ? 'preview' : preview ? 'request_gate' : args.phase === 'decide' ? 'execute' : 'observe'))
   const outputUrl = view.media[0]?.url
   const recommendation = rec(data.recommendation)
   const suggestion = [str(recommendation.label), str(recommendation.modeLabel), ...(Array.isArray(recommendation.reasons) ? recommendation.reasons : [])].filter(Boolean).join(' · ')
   const text = [
-    [status, view.operationId].filter(Boolean).join(' · '), view.chips.join(' · '),
+    [batchLines ? batchLines.label : status, view.operationId].filter(Boolean).join(' · '),
+    batchLines ? batchLines.details.join(' · ') : view.chips.join(' · '),
     suggestion && desktopT('operation.recommended', {}, locale) + suggestion,
-    view.message, outputUrl, view.openInNomi, desktopT('operation.next', {}, locale) + next,
+    view.message, outputUrl, view.openInNomi, ...(batchLines ? batchLines.nextLines : []), desktopT('operation.next', {}, locale) + next,
   ].filter(Boolean).join('\n')
   return { text, outcome: { ...data, ...view, kind: 'generation', outputUrl, nextActions: [next] } }
 }
