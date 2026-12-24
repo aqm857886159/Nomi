@@ -1,0 +1,17 @@
+{
+  "id": "REAL-20261225-composer-locale",
+  "since": "2026-12-25",
+  "source": "User report #105",
+  "category": "language-surface",
+  "problem": "工作台切换到英文后，已打开的助手输入框仍使用中文可访问名「给 Nomi 的消息」。",
+  "context": { "kind": "not-context-related" },
+  "existingInvariants": [],
+  "ironLaws": ["⑫"],
+  "useCases": [],
+  "fullWalkJourneys": [],
+  "status": "candidate",
+  "manualReview": "pending",
+  "evidence": ["src/workbench/assets/promptSuggestionMenu.test.tsx reproduced the stale name for both a caret and a selected range."],
+  "rootCauseContract": "docs/fixes/2026-12-25-mounted-editor-attributes.root-cause.json",
+  "completionCommits": []
+}
