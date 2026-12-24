@@ -19,8 +19,13 @@
   "group": "④ 新建节点",
   "budgetStatus": "proposed",
   "budgetBasis": "400ms 是 Doherty 阈值（IBM 1982）：系统在 400ms 内给出回应，人不会停下来等、手上的节奏不断；超过就会觉得「没拖进去」而再拖一次。仓库默认的 100ms 是点一下的回应，这里松手后要先读 45 个文件的字节并落盘，卡是一张张出现的，判「拖进去了」看第一张。协调 2026-12-24 定",
-  "measurement": {
-    "state": "pending",
-    "reason": "场景与量具已备好；按规定基线由验收线写，写的时候这一段自动去掉"
+  "baseline": {
+    "median": 59.4,
+    "p95": 69.1,
+    "runs": 5,
+    "machine": "darwin arm64 Apple M5 x10 / 24GB",
+    "date": "2026-12-24",
+    "commit": "9e05fc4cff",
+    "noisy": true
   }
 }
