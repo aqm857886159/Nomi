@@ -5,7 +5,6 @@ import {
   type ModelCatalogSnapshotDto, type ModelCatalogVendorDto, type ProfileKind,
 } from '../workbench/api/modelCatalogApi'
 import type { ModelOption, NodeKind } from './models'
-import { resolveExecutableImageModelFromOptions, type ResolvedExecutableImageModel } from './modelOptionResolvers'
 import { toCatalogModelOptions } from './modelOptionMappers'
 import {
   deriveCatalogCollectionState, isCatalogKindConfirmedEmpty, normalizeCatalogLoadError, resolveCatalogKind,
@@ -847,13 +846,4 @@ export async function readCatalogModelByIdentity(
   const source = snap ?? activeSnapshot()
   if (!source) return null
   return source.models.find((row) => row.vendorKey === vendorKey && row.modelKey === modelKey) ?? null
-}
-
-export async function resolveExecutableImageModel(params: {
-  kind: 'image' | 'imageEdit'
-  value: string | null | undefined
-  vendor?: string | null | undefined
-}): Promise<ResolvedExecutableImageModel> {
-  const options = await preloadModelOptions(params.kind)
-  return resolveExecutableImageModelFromOptions(options, params)
 }

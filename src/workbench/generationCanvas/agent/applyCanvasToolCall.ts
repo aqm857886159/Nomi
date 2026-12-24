@@ -16,7 +16,7 @@ import {
   type CreateGenerationNodeToolInput,
 } from './generationCanvasTools'
 import { plannedNodeIdentity } from '../../../../electron/shared/agentCapabilities/canvasWrite'
-import { listAvailableModelsForAgent } from './availableModels'
+import { isAgentConfigurableModel, listAvailableModelsForAgent, listCatalogModelEntries } from './availableModels'
 import { getVendorPreference } from '../../api/vendorPreferenceApi'
 import { buildModelEntryIndex, buildPlannedNodeMeta } from './plannedNodeMeta'
 import { indexMaterializedNodes, materializationKey, readNodeInputStamp } from './materializationStamp'
@@ -230,6 +230,21 @@ export function parseCameraMoveSpec(record: Record<string, unknown>): {
  * store 的写入口拒收一份存不下的方案时，Agent 要的是「哪个字段、要什么」（不是「目标已不存在」）。
  * 判官只有 store 写入口；这里只在它拒收后把同一份校验的字段路径随 `capability_input_invalid` 送给模型。
  */
+/** Agent 新写进方案的模型身份必须是目录里有的；编出来的名字当场退回并给可选项。原稿里已有的（用户选过、现在停用了）照旧留着。 */
+async function assertNoInventedModels(next: StoryboardPlan, previous?: StoryboardPlan): Promise<void> {
+  const identities = (plan?: StoryboardPlan) => [...(plan?.anchors ?? []), ...(plan?.shots ?? []), ...(plan?.shots.map((shot) => shot.keyframe) ?? [])]
+    .flatMap((ref) => (ref?.modelKey ? [{ key: ref.modelKey, handle: ref.modelVendor ? `${ref.modelKey}@${ref.modelVendor}` : ref.modelKey, vendor: ref.modelVendor }] : []))
+  const kept = new Set(identities(previous).map((ref) => ref.handle))
+  const added = identities(next).filter((ref) => !kept.has(ref.handle))
+  if (!added.length) return
+  const models = await listCatalogModelEntries()
+  for (const ref of added) {
+    const known = models.some((model) => (model.modelId === ref.key || model.modelAlias === ref.key) && (!ref.vendor || model.vendor === ref.vendor))
+    // 目录里没有：这一步按同一个句柄解析器抛错（带最接近的可选名字）。
+    if (!known) plannedNodeIdentity(models.filter(isAgentConfigurableModel), ref.handle)
+  }
+}
+
 function throwIfPlanNotWritable(plan: StoryboardPlan): void {
   const issues = storyboardPlanIssues(plan)
   if (issues.length) throw new SurfacePortWireError('capability_input_invalid', undefined, issues.map((issue) => `${issue.path} ${issue.problem}`).join('; '))
@@ -288,6 +303,7 @@ export async function applyCanvasToolCall(
     }
     // 同上：已按同一个 schema 校验过，`operation === 'patch_shots'` 由上面的分支条件保证。
     const preview = previewStoryboardPatchShots(targetDesign.plan, record as StoryboardPatchShotsInput)
+    await assertNoInventedModels(preview.nextPlan, targetDesign.plan)
     const targetStoryboardId = storyboardId
       ?? store.activeStoryboardId
       ?? store.storyboardDesignsByDocumentId[targetDocumentId]?.[0]?.id
@@ -324,6 +340,7 @@ export async function applyCanvasToolCall(
     // The command discriminator belongs to this boundary, not author content.
     const { operation: _operation, ...authorPlan } = record
     const parsedPlan = parseStoryboardPlan(authorPlan)
+    await assertNoInventedModels(parsedPlan, sourceDesign?.plan)
     const plan = hasRealCharacterReferences(parsedPlan)
       ? normalizeStoryboardAnchorDefaults(parsedPlan, await listAvailableModelsForAgent(), (await getVendorPreference()).orderedVendorKeys)
       : parsedPlan
@@ -368,9 +385,9 @@ export async function applyCanvasToolCall(
     // Resolve every public model name before the first mutation. Internal storyboard
     // materialization already carries catalog keys and uses the same metadata builder.
     const needsModels = nodes.some(node => typeof node?.model === 'string' || typeof node?.modelKey === 'string')
-    const models = needsModels ? await listAvailableModelsForAgent() : []
+    const models = needsModels ? await listCatalogModelEntries() : []
     const requested = nodes.map(node => typeof node?.model === 'string'
-      ? { ...node, ...plannedNodeIdentity(models, node.model) } : node)
+      ? { ...node, ...plannedNodeIdentity(models.filter(isAgentConfigurableModel), node.model) } : node)
     const entryByKey = buildModelEntryIndex(models, needsModels ? (await getVendorPreference()).orderedVendorKeys : [])
     if (assertTargetCurrent) await assertTargetCurrent()
     assertWritable()

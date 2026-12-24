@@ -26,9 +26,10 @@ describe('resolveUnavailableModelChip', () => {
     expect(resolveUnavailableModelChip({ ...retiredSelection, modelKey: '', candidateCount: 0 })).toBeUndefined()
   })
 
-  it('仍有候选且没登记的 key / 同 key 换一家 → 原样', () => {
-    expect(resolveUnavailableModelChip({ ...retiredSelection, modelKey: 'some-unknown-model' })).toBeUndefined()
-    expect(resolveUnavailableModelChip({ ...retiredSelection, vendorKey: 'someone-else' })).toBeUndefined()
+  it('没登记下架的那一行也不装作没选过：记着供应商就显示记着的模型（不算下架）', () => {
+    expect(resolveUnavailableModelChip({ ...retiredSelection, modelKey: 'some-unknown-model' })).toEqual({ label: 'some-unknown-model', retired: false })
+    expect(resolveUnavailableModelChip({ ...retiredSelection, vendorKey: 'someone-else' })).toEqual({ label: retiredSelection.modelKey, retired: false })
+    expect(resolveUnavailableModelChip({ ...retiredSelection, vendorKey: '', modelKey: 'some-unknown-model' })).toBeUndefined()
   })
 
   it('目录认得（没接供应商的内置行）→ 显示目录名，候选空不空都一样；目录不认得且空候选才退回 id', () => {

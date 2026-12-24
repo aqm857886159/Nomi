@@ -25,7 +25,8 @@ export function resolveUnavailableModelChip({
   if (retired) return { label: retired.label || catalogLabel || modelKey, retired: true }
   // 目录认得（没接供应商 / 没启用的内置行）：任何时候都显示目录里的名字；认不得且清单是空的才退回 id。
   if (catalogLabel) return { label: catalogLabel, retired: false }
-  if (candidateCount === 0) return { label: modelKey, retired: false }
+  // 记着供应商、目录里却没有这一行（删掉了）：仍显示它，不能看起来像没选过。
+  if (vendorKey || candidateCount === 0) return { label: modelKey, retired: false }
   return undefined
 }
 

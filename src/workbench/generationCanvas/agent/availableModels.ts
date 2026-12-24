@@ -36,6 +36,11 @@ export type { AgentModelEntry, AgentModelMode, AgentModelSlot } from "../../../.
  * 实测 HTTP 400 阻断，见 docs/plan/2026-09-03-storyboard-entry-vendor-identity.md §1 Bug 3）。
  * image/video 两边真正的重复由 `(vendor, modelKey, kind)` 之外的同源条目负责，不靠丢 vendor 实现。
  */
+/** 「能不能让 Agent 或自动默认挑它」的唯一判据：有模式可配。没有档案的媒体模型照列（身份和标签要查得到），但不在此列。 */
+export function isAgentConfigurableModel(entry: AgentModelEntry): boolean {
+  return entry.modes.length > 0;
+}
+
 export function buildAgentModelEntries(options: readonly ModelOption[]): AgentModelEntry[] {
   const entries: AgentModelEntry[] = [];
   const seen = new Set<string>();
@@ -56,7 +61,7 @@ export function buildAgentModelEntries(options: readonly ModelOption[]): AgentMo
     // user/agent selection; dropping them here silently changes the request to
     // whatever default model happens to be mounted on the node.
     const kind = archetype?.kind ?? option.kind;
-    if (!kind || (!archetype && kind !== "text")) continue;
+    if (!kind) continue;
     const modes = archetype
       ? archetype.modes.map((mode) => ({
           modeId: mode.id,
@@ -72,7 +77,7 @@ export function buildAgentModelEntries(options: readonly ModelOption[]): AgentMo
             ...(slot.characterIndexed ? { characterIndexed: true as const } : {}),
           })),
         }))
-      : [{
+      : kind !== "text" ? [] : [{
           modeId: "chat",
           vendorTerm: "对话",
           intent: "生成或改写文本",
@@ -92,7 +97,7 @@ export function buildAgentModelEntries(options: readonly ModelOption[]): AgentMo
       displayName: translateModelDisplayText(option.label),
       kind,
       ...(archetype ? { archetypeId: archetype.id } : {}),
-      defaultModeId: archetype?.defaultModeId ?? "chat",
+      defaultModeId: archetype?.defaultModeId ?? (kind === "text" ? "chat" : ""),
       modes,
       // 变体随档案一起投出去：准入层会拒未知 variantId，不投就是「可被拒、不可发现」。
       ...(archetype?.variants?.length
@@ -110,8 +115,8 @@ export function buildAgentModelEntries(options: readonly ModelOption[]): AgentMo
   return entries;
 }
 
-/** 拉取 image+video 两类真实可用模型，join 档案生成 agent 可选清单（渲染层，走 catalog IPC）。 */
-export async function listAvailableModelsForAgent(): Promise<AgentModelEntry[]> {
+/** 拉取全部真实可用模型并 join 档案（渲染层，走 catalog IPC）。落节点的索引用这一份。 */
+export async function listCatalogModelEntries(): Promise<AgentModelEntry[]> {
   const [options, preference] = await Promise.all([
     Promise.all([
       preloadModelOptions("text", "chat"),
@@ -123,6 +128,11 @@ export async function listAvailableModelsForAgent(): Promise<AgentModelEntry[]> 
     getVendorPreference(),
   ]);
   return orderByVendorPreference(buildAgentModelEntries(options.flat()), preference.orderedVendorKeys, (row) => row.vendor);
+}
+
+/** Agent 可选清单：上面那一份里能配置的。 */
+export async function listAvailableModelsForAgent(): Promise<AgentModelEntry[]> {
+  return (await listCatalogModelEntries()).filter(isAgentConfigurableModel);
 }
 
 export function pickSavedDefaultModel(
@@ -143,7 +153,7 @@ export function pickSavedDefaultModel(
  * 同名多家时走全仓同一把尺（pickImplicitVendorMatch）。
  */
 export function pickStoryboardDefaultModel(entries: readonly AgentModelEntry[], kind: 'image' | 'video', orderedVendorKeys: readonly string[] = []): AgentModelEntry | undefined {
-  const candidates = entries.filter(entry => entry.kind === kind)
+  const candidates = entries.filter(entry => entry.kind === kind && isAgentConfigurableModel(entry))
   const byName = (re: RegExp) => candidates.find(entry => re.test(`${entry.modelId} ${entry.modelAlias ?? ''} ${entry.label}`))
   const model = kind === 'image'
     ? byName(/gpt[\s-]?image/i) ?? byName(/nano[\s-]?banana/i) ?? candidates[0]
@@ -185,7 +195,7 @@ async function preferredDefaultModel(
 export async function resolveStoryboardImageDefault(): Promise<{ modelKey?: string; modelVendor?: string; modeId?: string; refModeId?: string }> {
   let entries: AgentModelEntry[]
   try {
-    entries = await listAvailableModelsForAgent()
+    entries = await listCatalogModelEntries()
   } catch {
     return {}
   }
@@ -212,7 +222,7 @@ export async function resolveStoryboardImageDefault(): Promise<{ modelKey?: stri
 export async function resolveStoryboardVideoDefault(): Promise<{ modelKey?: string; modelVendor?: string; modeId?: string }> {
   let entries: AgentModelEntry[]
   try {
-    entries = await listAvailableModelsForAgent()
+    entries = await listCatalogModelEntries()
   } catch {
     return {}
   }

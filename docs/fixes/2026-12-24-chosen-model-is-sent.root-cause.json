@@ -1,0 +1,230 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-24-chosen-model-is-sent",
+  "problem_type": "花钱类：创作者选过的供应商与模型在落节点时被丢掉，请求发给默认的另一家。",
+  "symptom": "分镜表给某一镜选了自接的、没有档案的图片或视频模型，底栏一直显示它，请求却发给设置里默认的那家并出图。",
+  "direct_cause": "渲染层模型清单不收没有档案的媒体模型；buildPlannedNodeMeta 在清单里查不到时返回 undefined，节点不带模型，随后按「没选过」自动挑默认。",
+  "class_root": "模型身份借住在参数清单里：清单查到了才写身份，「选过却查不到」与「没选过」是同一个返回值。",
+  "affected_population": [
+    "接了 Nomi 认不出型号的图片 / 视频模型、并从分镜表、整方案落画布或 Agent 改稿选它的用户",
+    "选过的模型被停用或删除、而别家有同名模型的用户"
+  ],
+  "scope_paths": [
+    "src/workbench/generationCanvas/agent/plannedNodeMeta.ts",
+    "src/config/modelOptionResolvers.ts",
+    "src/workbench/generationCanvas/agent/availableModels.ts",
+    "src/workbench/capability/landedShotIntent.ts",
+    "src/workbench/capability/multiShotCanvasLanding.ts",
+    "src/workbench/creation/storyboard/exec/storyboardRowDrafts.ts",
+    "src/workbench/creation/storyboard/shotRow/storyboardComposerModel.ts",
+    "src/workbench/generationCanvas/agent/applyCanvasToolCall.ts",
+    "src/workbench/generationCanvas/nodes/retiredModelChip.ts",
+    "src/workbench/generation/list/generationListModelLabels.ts",
+    "src/workbench/creation/storyboard/shotRow/StoryboardComposerParams.tsx",
+    "src/workbench/generationCanvas/nodes/StoryboardOverrideBadge.tsx",
+    "src/config/modelCatalogCache.ts",
+    "src/config/useModelOptions.ts"
+  ],
+  "entry_points": [
+    "分镜行 / 参考卡落节点",
+    "整方案与多镜落画布",
+    "分镜底栏选模型",
+    "Agent 改已落的镜头",
+    "模型格的回显"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "节点模型身份与模型清单的关系是本仓内部不变量，没有外部官方来源可裁决。",
+  "invariants": [
+    "给了 modelKey 就一定把 (vendor, modelKey) 写进节点，清单只补标签和参数",
+    "记了供应商的选择不回落到别家的同名模型（落地索引与界面查找同一条）",
+    "只有没给 modelKey 时 buildPlannedNodeMeta 返回 undefined"
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/workbench/generationCanvas/agent/plannedNodeMeta.ts",
+    "tests": [
+      "src/workbench/generationCanvas/agent/chosenModelIsSent.test.ts"
+    ]
+  },
+  "context": {
+    "kind": "not-context-related"
+  },
+  "detected_by": "user",
+  "recurrence_check_on": "2027-01-24",
+  "doors": [
+    {
+      "kind": "write",
+      "path": "src/workbench/capability/landedShotIntent.ts",
+      "symbol": "buildPlannedNodeMeta"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/creation/storyboard/exec/storyboardProjection.ts",
+      "symbol": "buildPlannedNodeMeta"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/creation/storyboard/shotRow/storyboardComposerModel.ts",
+      "symbol": "buildPlannedNodeMeta"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/agent/applyCanvasToolCall.ts",
+      "symbol": "buildPlannedNodeMeta"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/agent/plannedNodeMeta.ts",
+      "symbol": "buildPlannedNodeMeta"
+    },
+    {
+      "kind": "read",
+      "path": "src/config/modelOptionResolvers.ts",
+      "symbol": "findModelOptionByIdentifier"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/capability/multiShotCanvasLanding.ts",
+      "symbol": "listCatalogModelEntries"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/creation/storyboard/exec/storyboardRowDrafts.ts",
+      "symbol": "listCatalogModelEntries"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/agent/availableModels.ts",
+      "symbol": "isAgentConfigurableModel"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/retiredModelChip.ts",
+      "symbol": "resolveUnavailableModelChip"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generation/list/generationListModelLabels.ts",
+      "symbol": "useModelLabels"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/creation/storyboard/shotRow/StoryboardComposerParams.tsx",
+      "symbol": "findModelOptionByIdentifier"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/StoryboardOverrideBadge.tsx",
+      "symbol": "findModelOptionByIdentifier"
+    },
+    {
+      "kind": "read",
+      "path": "src/config/modelCatalogCache.ts",
+      "symbol": "subscribeCatalogCache"
+    },
+    {
+      "kind": "read",
+      "path": "src/config/useModelOptions.ts",
+      "symbol": "findModelOptionByIdentifier"
+    }
+  ],
+  "door_reduction": {
+    "before": 15,
+    "after": 15,
+    "why_not": "四个写入口是四种用户手势（落整方案、投影单镜、底栏选模型、Agent 改稿），身份规则已收进它们唯一共用的函数。另删掉无生产调用方的 resolvePlannedNodeArgs。"
+  },
+  "generality_proof": "四个写节点模型的入口都只经 buildPlannedNodeMeta，身份在查清单之前就已定下，清单的任何过滤规则都影响不到它。",
+  "shared_boundaries": [
+    {
+      "path": "src/workbench/generationCanvas/agent/plannedNodeMeta.ts",
+      "symbol": "buildPlannedNodeMeta",
+      "responsibility": "节点模型身份唯一写法：只来自选择，不来自清单。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/agent/availableModels.ts",
+      "symbol": "isAgentConfigurableModel",
+      "responsibility": "「能不能让 Agent 或默认挑」唯一判据，与「列不列」分开。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/capability/landedShotIntent.ts",
+      "entry_point": "applyAgentRevision",
+      "disposition": "enforced",
+      "evidence": "改模型时写入 buildPlannedNodeMeta 的全部身份键。"
+    },
+    {
+      "path": "src/workbench/creation/storyboard/exec/storyboardProjection.ts",
+      "entry_point": "projectShotNode",
+      "disposition": "enforced",
+      "evidence": "行上的选择经同一函数写回节点。"
+    },
+    {
+      "path": "src/workbench/creation/storyboard/shotRow/storyboardComposerModel.ts",
+      "entry_point": "storyboardComposerMeta",
+      "disposition": "enforced",
+      "evidence": "底栏与参考卡经同一函数。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/agent/applyCanvasToolCall.ts",
+      "entry_point": "create_canvas_nodes",
+      "disposition": "enforced",
+      "evidence": "落画布经同一函数；Agent 按名字挑仍只认可配置的那些。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/runner/catalogTaskResolve.ts",
+      "entry_point": "resolveExecutableNodeFromCatalog",
+      "disposition": "not-affected",
+      "evidence": "对钉住的供应商本来就只停下、不跨家。"
+    }
+  ],
+  "recurrence_of": "2026-09-05-model-identity-vendor-key",
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "上次补的是比对处带上 vendor，身份仍由清单命中决定；清单每加一条过滤就再丢一次。",
+    "same_class_scan": [
+      "node scripts/door-map.mjs buildPlannedNodeMeta（4 个写入口）",
+      "node scripts/door-map.mjs findModelOptionByIdentifier（界面回显读者）",
+      "node scripts/door-map.mjs resolvePlannedNodeArgs（无生产调用方）"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "src/workbench/generationCanvas/agent/plannedNodeMeta.ts",
+    "invariant": "给了 modelKey 的计划一定产出带同一 (vendor, modelKey) 的节点 meta。",
+    "failure_mode": "清单查不到时只缺标签与参数，身份照写；发送侧对不可用的供应商停下。",
+    "exception_policy": "none",
+    "strategy": "删掉「查不到就丢身份」这条路（shared-core）。",
+    "artifacts": [
+      "src/workbench/generationCanvas/agent/plannedNodeMeta.ts",
+      "src/config/modelOptionResolvers.ts"
+    ]
+  },
+  "regression_tests": [
+    "src/workbench/generationCanvas/agent/chosenModelIsSent.test.ts",
+    "src/config/modelOptionMappers.test.ts",
+    "src/workbench/generationCanvas/nodes/retiredModelChip.test.tsx"
+  ],
+  "class_regression_tests": [
+    "src/workbench/generationCanvas/agent/chosenModelIsSent.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "src/workbench/generationCanvas/agent/plannedNodeMeta.ts",
+      "src/config/modelOptionResolvers.ts"
+    ],
+    "rationale": "删掉查不到返回 undefined、跨家裸名回落、显示回落别家和无调用方的 resolvePlannedNodeArgs。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "不涉及第三方依赖。",
+    "exit_criteria": []
+  },
+  "migration": "不改数据格式。节点已记成别家的老项目不改已出的图；从分镜行再生成时行上的选择写回节点。",
+  "residual_risks": [
+    "盘上只有节点、行上选择已丢的老项目，直接在节点上点生成仍发给节点记着的那家（界面显示的也是它）。",
+    "真付费与 Windows 未验证。"
+  ]
+}

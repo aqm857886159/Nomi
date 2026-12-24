@@ -17,7 +17,7 @@ import i18n from '../../i18n'
 import { logRendererWarn } from '../../desktop/rendererLog'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { applyCanvasToolCall, resolveCanvasToolNodeId } from '../generationCanvas/agent/applyCanvasToolCall'
-import { listAvailableModelsForAgent } from '../generationCanvas/agent/availableModels'
+import { listCatalogModelEntries } from '../generationCanvas/agent/availableModels'
 import { getVendorPreference } from '../api/vendorPreferenceApi'
 import { buildModelEntryIndex } from '../generationCanvas/agent/plannedNodeMeta'
 import {
@@ -284,7 +284,7 @@ export async function materializeShots(payload: MaterializeShotsPayload): Promis
   if (rebindable.length > 0) {
     const needsModels = rebindable.some((shot) => Boolean(shot.candidate?.modelKey))
     const entryByKey = needsModels
-      ? buildModelEntryIndex(await listAvailableModelsForAgent(), (await getVendorPreference()).orderedVendorKeys)
+      ? buildModelEntryIndex(await listCatalogModelEntries(), (await getVendorPreference()).orderedVendorKeys)
       : buildModelEntryIndex([])
     project.assertCurrent()
     for (const shot of rebindable) {

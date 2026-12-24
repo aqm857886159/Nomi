@@ -1,0 +1,108 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { buildAgentModelEntries } from './availableModels'
+import { buildModelEntryIndex, buildPlannedNodeMeta } from './plannedNodeMeta'
+import { findModelOptionByIdentifier } from '../../../config/modelOptionResolvers'
+import type { ModelOption } from '../../../config/models'
+import { applyCanvasToolCall } from './applyCanvasToolCall'
+import { storyboardPlanToCreateNodesArgs } from './storyboardPlan'
+import { useWorkbenchStore } from '../../workbenchStore'
+import { projectShotNode } from '../../creation/storyboard/exec/storyboardProjection'
+
+// 目标（创作者视角）：选了哪家的哪个模型，节点上记的就是它——发送、确认卡、估价都读节点。
+// 模型名故意不匹配任何档案。
+const chosen: ModelOption = { value: 'zz-house-painter', label: 'House Painter', vendor: 'vendor-a', modelKey: 'zz-house-painter', kind: 'image' }
+const other: ModelOption = { ...chosen, vendor: 'vendor-b' }
+vi.mock('./availableModels', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./availableModels')>()
+  return { ...actual, listCatalogModelEntries: vi.fn(async () => actual.buildAgentModelEntries([
+    { value: 'zz-real-painter', label: 'Real Painter', vendor: 'vendor-a', modelKey: 'zz-real-painter', kind: 'image', meta: { archetypeId: 'agnes-image' } },
+    { value: 'zz-unprofiled', label: 'Unprofiled', vendor: 'vendor-a', modelKey: 'zz-unprofiled', kind: 'image' },
+  ])) }
+})
+const identity = (vendor: string) => ({ modelKey: 'zz-house-painter', modelVendor: vendor, vendor })
+
+describe('选过的模型身份一定写进节点', () => {
+  it.each(['image', 'video'] as const)('没有档案的%s模型：记成选的那家，不带档案', (kind) => {
+    const entries = buildModelEntryIndex(buildAgentModelEntries([{ ...chosen, kind }]))
+    const meta = buildPlannedNodeMeta({ modelKey: 'zz-house-painter', modelVendor: 'vendor-a', modeId: 't2i', params: { size: '1024x1024' } }, entries)
+    expect(meta).toMatchObject({ ...identity('vendor-a'), modelLabel: 'House Painter' })
+    expect(meta?.archetype).toBeUndefined()
+    expect(meta).not.toHaveProperty('size')
+  })
+
+  it('清单里查不到（停用 / 删除）：仍记着原来那个，不换成同名别家', () => {
+    const entries = buildModelEntryIndex(buildAgentModelEntries([other]))
+    expect(buildPlannedNodeMeta({ modelKey: 'zz-house-painter', modelVendor: 'vendor-a' }, entries)).toMatchObject(identity('vendor-a'))
+  })
+
+  it('覆盖上一个模型时不留它的档案和别名', () => {
+    const meta = { archetype: { id: 'gpt-image-2', modeId: 't2i' }, modelAlias: 'gpt-image-2', modelAuto: true, imageModelVendor: 'vendor-b',
+      ...buildPlannedNodeMeta({ modelKey: 'zz-house-painter', modelVendor: 'vendor-a' }, new Map()) }
+    expect(meta.archetype).toBeUndefined()
+    expect(meta.modelAlias).toBe('zz-house-painter')
+    expect(meta.modelAuto).toBeUndefined()
+    expect(meta.imageModelVendor).toBeUndefined()
+  })
+
+  it('只有真的没选过才是 undefined', () => {
+    expect(buildPlannedNodeMeta({}, new Map())).toBeUndefined()
+    expect(buildPlannedNodeMeta({ modelKey: '  ' }, new Map())).toBeUndefined()
+    expect(buildPlannedNodeMeta({ modelKey: 'zz-house-painter' }, new Map())).toBeDefined()
+  })
+
+  it('两种拼写说两家：拒绝，不落默认', () => {
+    expect(() => buildPlannedNodeMeta({ modelKey: 'zz-house-painter', vendor: 'vendor-a', modelVendor: 'vendor-b' }, new Map())).toThrow()
+  })
+
+  it('界面查找同一条：记了供应商就不显示别家的同名模型', () => {
+    expect(findModelOptionByIdentifier([other], 'zz-house-painter', 'vendor-a')).toBeNull()
+    expect(findModelOptionByIdentifier([other, chosen], 'zz-house-painter', 'vendor-a')).toBe(chosen)
+  })
+})
+
+describe('Agent 编出来的模型名当场退回', () => {
+  beforeEach(() => {
+    useWorkbenchStore.getState().hydrateWorkbenchDocuments(
+      [{ id: 'doc-1', version: 1, title: '', contentJson: { type: 'doc', content: [] }, updatedAt: 1 }], 'doc-1')
+    useWorkbenchStore.getState().hydrateStoryboardDesigns({})
+  })
+  const plan = (model: { modelKey: string; modelVendor?: string }) => ({ title: 't', anchors: [], shots: [{ index: 1, durationSec: 3, anchorIds: [], prompt: 'A', ...model }] })
+  const refused = { code: 'unknown_model_identity' }
+
+  it('分镜方案里写假名字 / 真名字配假供应商：拒绝，方案不落库', async () => {
+    for (const model of [{ modelKey: 'zz-made-up' }, { modelKey: 'zz-real-painter', modelVendor: 'nobody' }]) {
+      await expect(applyCanvasToolCall('propose_storyboard_plan', plan(model))).rejects.toMatchObject(refused)
+    }
+    expect(useWorkbenchStore.getState().storyboardDesignsByDocumentId['doc-1'] ?? []).toEqual([])
+  })
+
+  it('建节点时写假名字：拒绝', async () => {
+    await expect(applyCanvasToolCall('create_canvas_nodes', { nodes: [{ clientId: 'k', kind: 'image', title: 't', prompt: 'p', model: 'zz-made-up' }] })).rejects.toMatchObject(refused)
+  })
+
+  it.each(['zz-real-painter', 'zz-unprofiled'])('目录里有的照常写进方案（有没有档案都算有）：%s', async (modelKey) => {
+    await expect(applyCanvasToolCall('propose_storyboard_plan', plan({ modelKey, modelVendor: 'vendor-a' }))).resolves.toMatchObject({ status: 'applied' })
+  })
+})
+
+describe('默认填进去的镜头和从前一样', () => {
+  it('节点拿到默认那一对，但不带任何自动 / 默认标记，方案行仍没有选模型', () => {
+    const plan = { title: 't', anchors: [], shots: [{ index: 1, durationSec: 3, anchorIds: [], prompt: 'A', shotKind: 'image' as const }] }
+    const node = storyboardPlanToCreateNodesArgs(plan as never, { defaultImageModelKey: 'zz-house-painter', defaultImageModelVendor: 'vendor-b' }).nodes[0]!
+    const meta = buildPlannedNodeMeta(node, new Map())!
+    expect(meta).toMatchObject(identity('vendor-b'))
+    expect(JSON.parse(JSON.stringify(meta))).not.toHaveProperty('modelAuto')
+    expect(JSON.parse(JSON.stringify(meta))).not.toHaveProperty('modelFromDefault')
+    expect(plan.shots[0]).not.toHaveProperty('modelKey')
+  })
+})
+
+describe('老项目：行上选的是 A、节点落成了 B', () => {
+  it('从分镜行再生成时节点改回 A（A 停用也改回 A，由发送那一步停下）', () => {
+    const shot = { index: 1, shotId: 's1', shotKind: 'image' as const, durationSec: 3, anchorIds: [], prompt: 'A', modelKey: 'zz-house-painter', modelVendor: 'vendor-a' }
+    const node = { id: 'n', kind: 'image', title: 't', position: { x: 0, y: 0 }, prompt: 'A', meta: { modelKey: 'zz-house-painter', modelVendor: 'vendor-b', vendor: 'vendor-b', modelAuto: true } }
+    const next = projectShotNode({ title: 't', anchors: [], shots: [shot] } as never, shot as never, node as never, 'shot', new Map())
+    expect(next.meta).toMatchObject(identity('vendor-a'))
+    expect(next.meta?.modelAuto).toBeUndefined()
+  })
+})

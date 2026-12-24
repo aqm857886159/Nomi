@@ -38,7 +38,8 @@ type IntentStamp = Readonly<{
   anchors?: readonly string[]
 }>
 
-const MODEL_IDENTITY_META_KEYS = ['modelKey', 'modelLabel', 'archetype', 'modelVendor', 'vendor'] as const
+const MODEL_IDENTITY_META_KEYS = ['modelKey', 'modelAlias', 'modelLabel', 'archetype', 'modelVendor', 'vendor',
+  'imageModel', 'imageModelVendor', 'videoModel', 'videoModelVendor', 'modelAuto', 'modelFromDefault'] as const
 
 function fingerprint(value: unknown): string {
   return stableHash(JSON.stringify(value ?? null))
