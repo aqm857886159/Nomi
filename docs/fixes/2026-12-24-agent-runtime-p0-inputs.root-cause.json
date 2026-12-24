@@ -3,7 +3,7 @@
   "id": "2026-12-24-agent-runtime-p0-inputs",
   "problem_type": "agent-runtime-boundary-drops-or-falsifies-model-facing-context-and-errors",
   "symptom": "Built-in Agent sessions hit 4 deterministic P0 bugs: (1) authority descriptions claim generate applies directly and is undoable and emit Chinese under en locale; (2) native pi coding tool errors wipe ENOENT/stderr/exit codes; (3) breaker stop messages contradict trailing Next: retry instructions, generation_not_started strips message/issues/problem, JSON Schema out_of_range drops bounds, and lane/mcp hints leak each other's tool/field names; (4) formatLaneAmbientFocus duplicates contextSnapshot handles and silently slices selection lists at 12 items. REV-AGENT-P0-INPUTS-01 also reproduced leaked native credentials, lost diagnostics and payment safeguards, an invalid media query, duplicate recovery instructions, omitted targets and conflicting authority copy.",
-  "direct_cause": "laneApprovalGate.describe ignored spec.nextAction, three capability contracts omitted undoable: false, and locale was hard-coded Chinese; settleLaneToolResult discarded result.content on native tool errors; reject/settle appended stop after conflicting Next: lines; laneFailureFromDecision early-returned without detail/issues/problem; issuesFromJsonSchema omitted min/max while renderToolInputIssue ignored expected; hint formatters were transport-blind; formatLaneAmbientFocus ignored contextSnapshot presence and sliced at 12. The patch treated any snapshot as coverage and arbitrary stderr as formatted advice. It copied tool names and inferred undo from the effect class alone.",
+  "direct_cause": "laneApprovalGate.describe ignored spec.nextAction, three capability contracts omitted undoable: false, and locale was hard-coded Chinese; settleLaneToolResult discarded result.content on native tool errors; reject/settle appended stop after conflicting Next: lines; laneFailureFromDecision early-returned without detail/issues/problem; issuesFromJsonSchema omitted min/max while renderToolInputIssue ignored expected; hint formatters were transport-blind; formatLaneAmbientFocus ignored contextSnapshot presence and sliced at 12. The patch treated any snapshot as coverage and arbitrary stderr as formatted advice. Later attempts to preserve parts of credential-bearing lines exposed values after delimiters and line breaks in both the warning and result. It copied tool names and inferred undo from the effect class alone.",
   "class_root": "Missing single-source projection invariants across the Agent runtime's model-facing authority, error preservation, structured failure/hint transport projection, and ambient focus ownership boundaries.",
   "affected_population": [
     "All Nomi desktop Agent lane sessions across zh-CN and en locales",
@@ -32,8 +32,7 @@
     "electron/shared/agentContextSnapshot.ts",
     "electron/agentLane/laneDesktopInput.ts",
     "electron/agentLane/laneContextBudget.mts",
-    "electron/shared/agentCapabilities/capabilityErrorProjection.ts",
-    "electron/shared/redaction/redactKernel.ts"
+    "electron/shared/agentCapabilities/capabilityErrorProjection.ts"
   ],
   "entry_points": [
     "System prompt authority section (renderLaneAuthoritySection / gate.describe)",
@@ -45,8 +44,8 @@
   "internal_only_reason": "All invariants govern Nomi's internal capability contracts, lane approval/settlement/focus adapters, and lane/MCP dual-transport error projections. Spend-card safety for generate in request mode was verified directly against laneExtendedDesktopPorts.ts and directGenerationBrakes.ts.",
   "invariants": [
     "gate.describe checks policy denial and spec.nextAction before capabilitySupportsUndo, uses desktopT with the active desktop locale for zh-CN/en parity, avoids the substring '可撤销' in non-undoable Chinese wording, and generation.plan, model.setup.open, and skill.write explicitly declare undoable: false.",
-    "Native diagnostics pass through redactKernel before logging and model projection. Embedded Next: lines and exit status remain diagnostic data.",
-    "Agent and log readers get usable stderr without credential values even across Pi chunks, shell separators and truncated JSON. Preserve prose, quoting, following commands and exit status byte for byte on both passes. Only CLI flags can be boolean.",
+    "Check joined native Pi stderr before either output. On a credential match, use only the rendered failure and its first line for the model and warning respectively.",
+    "Preserve other diagnostics through redactKernel, including literal Next: lines, boolean short options and exit status. Reprocessing the same result must leave text unchanged, including a breaker stop.",
     "Input and execution stops replace retry instructions but retain unknown-submission reconciliation and payment safeguards. Generation refusal details and bounds remain visible.",
     "Admission details name the violation once. Only the transport-specific next step names the recovery tool. External media calls must pass the published and runtime schemas and build a media search.",
     "Only entities actually listed by the bounded snapshot projection may be elided from the focus line, in both provider input and compaction.",
@@ -431,7 +430,7 @@
     "after": 87,
     "why_not": "Provider input and compaction both require the same selection context. Validation, settlement and replay require distinct public receipts. Tool and gate descriptions share contract flags and spend policy. Both MCP exits consume the same media search. Logs, model responses, local diagnostics and outbound reports have distinct destinations and share one credential parser."
   },
-  "generality_proof": "Native text is redacted as data. Typed failures own their action through settlement. Draft creation and patch share one admission decision, both MCP projections use the same media query, and both prompt paths consume the exact visible snapshot. Gate and verb copy use the same authority rules.",
+  "generality_proof": "One decision over all Pi text blocks selects the same safe text for logging and the model regardless of chunk boundaries. Typed failures own their action through settlement. Draft creation and patch share one admission decision, both MCP projections use the same media query, and both prompt paths consume the exact visible snapshot. Gate and verb copy use the same authority rules.",
   "shared_boundaries": [
     {
       "path": "electron/agentLane/laneApprovalGate.ts",
@@ -441,7 +440,7 @@
     {
       "path": "electron/agentLane/laneHostRecovery.mts",
       "symbol": "settleLaneToolResult",
-      "responsibility": "Redact native diagnostics before logging and compose stops from typed failures without parsing stderr."
+      "responsibility": "Discard the whole native diagnostic on a credential match, otherwise apply redactKernel. Compose stops from typed decisions."
     },
     {
       "path": "electron/shared/agentLane/laneFailureFromDecision.ts",
@@ -482,14 +481,21 @@
       "path": "electron/shared/agentContextSnapshot.ts",
       "symbol": "projectAgentContextSnapshot",
       "responsibility": "Return the same visible identities used to encode the bounded selection."
-    },
-    {
-      "path": "electron/shared/redaction/redactKernel.ts",
-      "symbol": "redactKernel",
-      "responsibility": "Recognize the same secret names in JSON, assignments and CLI options. Consume values by context and discover complete JSON inside broken diagnostics before framing or truncation."
     }
   ],
   "same_class_entry_points": [
+    {
+      "path": "electron/agentLane/laneHostDrive.mts",
+      "entry_point": "afterToolCall",
+      "disposition": "enforced",
+      "evidence": "Passes the complete Pi tool result to settleLaneToolResult before logging the failure and returning its content."
+    },
+    {
+      "path": "electron/logging/redact.ts",
+      "entry_point": "redactLogValue",
+      "disposition": "not-affected",
+      "evidence": "The logger receives the safe first line chosen by settlement. Its own calls to redactKernel remain unchanged."
+    },
     {
       "path": "electron/agentLane/laneToolInputBoundary.mts",
       "entry_point": "reject",
@@ -541,13 +547,13 @@
   },
   "prevention": {
     "kind": "centralized-boundary",
-    "poka_yoke_tier": "impossible-by-construction",
-    "source_mechanism": "shared-core",
+    "poka_yoke_tier": "post-hoc-gate",
+    "why_not_impossible_by_construction": "Native processes supply arbitrary stderr bytes without typed credential boundaries. Pi can split even a single credential name across text blocks.",
     "enforcement_path": "electron/agentLane/laneHostRecovery.mts",
     "invariant": "Authority descriptions, tool errors, breaker stops, generation_not_started details, out_of_range bounds, transport hints, and ambient focus derive strictly from their authoritative typed source.",
-    "failure_mode": "The host cannot interpret native stderr as a retry action. Advice, authority and selection are derived from typed decisions, contract flags and the visible snapshot rows.",
+    "failure_mode": "A detected credential rules out forwarding any stderr to logWarn or the model. Native stderr cannot set the retry action. Advice, authority and selection are derived from typed decisions, contract flags and the visible snapshot rows.",
     "exception_policy": "none",
-    "strategy": "Eliminate each divergent projection path in its single shared helper rather than patching callers or adding downstream text filters.",
+    "strategy": "Use shared typed projections for structured facts. For native errors, classify the joined diagnostic once before redaction and share the chosen message across both outputs.",
     "artifacts": [
       "electron/agentLane/laneApprovalGate.ts",
       "electron/agentLane/laneHostRecovery.mts",
@@ -571,8 +577,7 @@
       "electron/shared/agentContextSnapshot.ts",
       "electron/agentLane/laneDesktopInput.ts",
       "electron/agentLane/laneContextBudget.mts",
-      "electron/shared/agentCapabilities/capabilityErrorProjection.ts",
-      "electron/shared/redaction/redactKernel.ts"
+      "electron/shared/agentCapabilities/capabilityErrorProjection.ts"
     ]
   },
   "regression_tests": [
@@ -581,8 +586,7 @@
     "electron/shared/agentCapabilities/admissionRejectionHints.test.ts",
     "electron/shared/agentCapabilities/verbDeclarations.test.ts",
     "electron/capabilityCore/draftTimeParameterAdmission.test.ts",
-    "electron/shared/agentContextSnapshot.test.ts",
-    "electron/shared/redaction/redactKernel.test.ts"
+    "electron/shared/agentContextSnapshot.test.ts"
   ],
   "class_regression_tests": [
     "electron/agentLane/agentRuntimeP0Inputs.test.ts",
@@ -590,8 +594,7 @@
     "electron/shared/agentCapabilities/admissionRejectionHints.test.ts",
     "electron/shared/agentCapabilities/verbDeclarations.test.ts",
     "electron/capabilityCore/draftTimeParameterAdmission.test.ts",
-    "electron/shared/agentContextSnapshot.test.ts",
-    "electron/shared/redaction/redactKernel.test.ts"
+    "electron/shared/agentContextSnapshot.test.ts"
   ],
   "legacy_paths": {
     "status": "removed",
@@ -601,7 +604,7 @@
       "electron/agentLane/laneApprovalGate.ts",
       "electron/agentLane/laneModelContext.ts"
     ],
-    "rationale": "Removed raw native forwarding, parsing of Next: lines, blanket selection suppression, effect-only undo claims and duplicate transport-specific guidance in the draft validator."
+    "rationale": "Removed partial native line splicing, raw native forwarding, parsing of Next: lines, blanket selection suppression, effect-only undo claims and duplicate transport-specific guidance in the draft validator."
   },
   "dependency_lifecycle": {
     "decision": "not-applicable",
@@ -610,6 +613,7 @@
   },
   "migration": "No persisted schema migration required. Existing transcripts and contracts remain readable unchanged.",
   "residual_risks": [
+    "Matching a credential discards unrelated lines in the same diagnostic. Unrecognized formats rely on the existing shared redaction rules.",
     "Prompt-tail authority section text and per-turn ambient focus header changed; held pending Mac1's「放镜头」PR merge.",
     "Un-snapshotted target selections with very large ID arrays are no longer truncated at 12; envelope byte limits in laneDesktopInput.ts still bound total request size."
   ]

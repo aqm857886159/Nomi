@@ -3,7 +3,7 @@ import { laneFailureOfThrown, laneToolPublicFailure, renderLaneToolFailure } fro
 import type { AgentMessage, AgentTool } from '@earendil-works/pi-agent-core';
 import type { AssistantMessage, JsonValue } from '@earendil-works/pi-ai';
 import { logWarn } from '../logging/logger.js';
-import { REDACTED, redactKernel } from '../shared/redaction/redactKernel.js';
+import { redactKernel } from '../shared/redaction/redactKernel.js';
 import { isLaneInputMessage } from '../shared/agentLane/laneInputMessage.js';
 import type { LaneRunningToolSnapshot, LaneSnapshot } from '../shared/agentLane/laneSnapshotTypes.js';
 import type { createLaneApprovalGate } from './laneApprovalGate.js';
@@ -119,19 +119,17 @@ export function renderLaneAuthoritySection(
     .join('\n');
 }
 
-// Pi can echo truncated commands. Keep the prefix up to the first unsafe value
-// instead of guessing where its quoting ends or which later arguments are safe.
-function scrubNativeDiagnosticLine(line: string): string {
-  const auth = /\bauthorization[ \t]*[:=][ \t]*/i.exec(line);
-  // Require a value after all the spaces, skipping boolean flags before another option.
-  const flag = /(?<![\w-])--(?:api[-_]?key|api[-_]?secret|client[-_]?secret|private[-_]?key|access[-_]?token|refresh[-_]?token|auth[-_]?token|token|secret|password|passwd|passphrase|pwd|lease(?:[-_]?handle)?|credentials?)[ \t]+(?![ \t]|-[a-z-]|$)/i.exec(line);
-  const partial = /<redacted>[^\s"'&;,)]/.exec(line);
-  const cut = Math.min(
-    auth ? auth.index + auth[0].length : Infinity,
-    flag ? flag.index + flag[0].length : Infinity,
-    partial?.index ?? Infinity,
-  );
-  return cut === Infinity || line.slice(cut) === REDACTED ? line : line.slice(0, cut) + REDACTED;
+const credentialName = /(?:api[-_ ]?key|api[-_ ]?secret|client[-_ ]?secret|private[-_ ]?key|access[-_ ]?token|refresh[-_ ]?token|auth[-_ ]?token|token|secret|password|passwd|passphrase|pwd|authorization|lease(?:[-_ ]?handle)?|credentials?)/.source;
+const credentialAssignment = new RegExp(String.raw`(?<![a-z0-9])${credentialName}(?:\\*["'])?[ \t]*[:=]`, 'i');
+const credentialFlag = new RegExp(
+  String.raw`(?<![\w-])--${credentialName}(?:[ \t]*\\[\r\n]|[ \t]+(?![ \t\r\n]|-[a-z-](?:[\s;]|$)))`, 'i',
+);
+
+// Pi can split or truncate a command anywhere. Decide once for the entire diagnostic.
+function hasCredentialBearingDiagnostic(raw: string): boolean {
+  return credentialAssignment.test(raw)
+    || credentialFlag.test(raw)
+    || /\b(?:Bearer|Basic)(?:[ \t]+\S|[ \t]*\\?[\r\n])/i.test(raw);
 }
 
 export function settleLaneToolResult(input: {
@@ -155,31 +153,28 @@ export function settleLaneToolResult(input: {
   const text = result.content.map((part) => (part.type === 'text' ? (part.text ?? '') : '')).join('');
   const recorded = isError ? takePendingToolFailure(toolCall.id) : undefined;
   // Native pi tools can throw before a Nomi descriptor has created a failure receipt.
-  const native = isError && !recorded;
-  const body = native ? redactKernel(text).replace(/[^\r\n]+/g, scrubNativeDiagnosticLine) : text;
   const decision = isError ? recorded ?? laneFailureOfThrown(toolCall.name, undefined) : undefined;
   const failure = decision && laneToolPublicFailure(decision);
   const { consecutive, stop } = toolInput.settle(toolCall.name, isError, failure, args, toolCall.id);
-  if (isError) {
+  if (decision && failure) {
+    // Native stderr is data, even when it contains a line starting with "Next:".
+    const diagnostic = !recorded && !hasCredentialBearingDiagnostic(text) ? redactKernel(text) : undefined;
+    const keepRecorded = recorded && !stop;
+    const body = keepRecorded ? text : diagnostic ?? renderLaneToolFailure(decision, stop);
     logWarn('agent', 'lane-tool-failed', {
       tool: toolCall.name,
       firstLine: body.split('\n', 1)[0]!.slice(0, 200),
       consecutive,
     });
-  }
-  if (decision && failure) {
     const details = { failure };
-    if (recorded && !stop) return { details };
-    // Native stderr is data, even when it contains a line starting with "Next:".
-    const contentText = native && body.trim()
-      ? (stop ? `${body}\n\n${stop}` : body)
-      : renderLaneToolFailure(decision, stop);
+    if (keepRecorded) return { details };
+    const contentText = diagnostic !== undefined && stop && !body.endsWith(stop) ? `${body}\n\n${stop}` : body;
     return { details, content: [{ type: 'text' as const, text: contentText }] };
   }
   if (appliedDirectly && !isError) {
     const undoNote = '\n[Applied directly; user can undo with Cmd+Z / Ctrl+Z.]';
     return {
-      content: [{ type: 'text' as const, text: `${body}${undoNote}${stop ? `\n\n${stop}` : ''}` }],
+      content: [{ type: 'text' as const, text: `${text}${undoNote}${stop ? `\n\n${stop}` : ''}` }],
     };
   }
 }

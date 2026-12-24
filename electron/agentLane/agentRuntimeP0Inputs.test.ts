@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import * as logger from '../logging/logger';
 import { setDesktopLocale } from '../desktopLocale';
 import type { AgentContextSnapshot } from '../shared/agentContextSnapshot';
 import type { TargetRef } from '../shared/capabilityTargeting';
@@ -15,7 +16,7 @@ import {
 import { ADMISSION_REJECTION_CODES } from '../shared/observability/errorTaxonomy';
 import { laneFailureFromDecision } from '../shared/agentLane/laneFailureFromDecision';
 import { issuesFromJsonSchema, renderToolInputIssue, issuesFromParameterRejection } from '../shared/agentLane/toolInputIssues';
-import { toolArgumentsRejected, renderLaneToolFailure } from '../shared/agentLane/laneToolContract';
+import { laneFailureOfThrown, toolArgumentsRejected, renderLaneToolFailure } from '../shared/agentLane/laneToolContract';
 import { buildToolErrorOutcome } from '../capabilityCore/mcpToolErrorResults';
 import { createLaneApprovalGate } from './laneApprovalGate';
 import { renderLaneAuthoritySection, settleLaneToolResult } from './laneHostRecovery.mts';
@@ -101,12 +102,18 @@ describe('Wave P1 · Agent Runtime P0 Deterministic Fixes (PR #2)', () => {
   });
 
   describe('3. Preserve real native pi coding tool errors', () => {
-    function settleStderr(...chunks: string[]) {
+    const decision = laneFailureOfThrown('bash', undefined);
+    const genericFailure = renderLaneToolFailure(decision);
+    const breakerStop = 'bash has failed 2 times with identical arguments since it last succeeded. Do not send it again in this turn.';
+
+    afterEach(() => { vi.restoreAllMocks(); });
+
+    function settleStderr(chunks: string[], stop?: string) {
       return settleLaneToolResult({
         toolCall: { id: 'c-secret', name: 'bash' }, args: {},
         result: { content: chunks.map(text => ({ type: 'text', text })) },
         isError: true, options: {}, gate: undefined, directlyApplied: new Set(),
-        toolInput: { settle: () => ({ consecutive: 1 }) },
+        toolInput: { settle: () => ({ consecutive: stop ? 2 : 1, stop }) },
       });
     }
 
@@ -127,70 +134,135 @@ describe('Wave P1 · Agent Runtime P0 Deterministic Fixes (PR #2)', () => {
       expect(settled?.content?.[0]?.text).not.toContain('/project/missing.md');
     });
 
-    function expectNativeDiagnostic(raw: string, expected: string) {
-      const settled = settleStderr(raw);
-      expect(JSON.stringify(settled)).not.toMatch(/demo987|demo-api-value|xyz123|555 0144|demo-(?:bearer|private|flag)-value/);
-      const first = settled?.content?.[0]?.text ?? '';
-      expect(first).toBe(expected);
-      // One character per Pi text block also splits the flag, value and CRLF.
-      expect(settleStderr(...raw)).toEqual(settled);
-      expect(settleStderr(first)).toEqual(settled);
+    function expectNativeDiagnostic(raw: string, expected: string, stop?: string) {
+      const warn = vi.spyOn(logger, 'logWarn').mockImplementation(() => undefined);
+      function check(chunks: string[]) {
+        warn.mockClear();
+        const settled = settleStderr(chunks, stop);
+        expect.soft(settled).toStrictEqual({
+          details: { failure: { code: 'tool_execution_failed' } },
+          content: [{ type: 'text', text: expected }],
+        });
+        // Check the complete payload before the logger can apply its own masking.
+        expect(warn.mock.calls).toStrictEqual([['agent', 'lane-tool-failed', {
+          tool: 'bash', firstLine: expected.split('\n', 1)[0]!.slice(0, 200), consecutive: stop ? 2 : 1,
+        }]]);
+        return settled?.content?.[0]?.text ?? '';
+      }
+      const first = check([raw]);
+      check(Array.from(raw)); // Split even inside a flag, escape sequence or CRLF.
+      check([first]);
     }
 
-    it('preserves blank lines, mixed line endings and exit codes across stderr chunks', () => {
-      expectNativeDiagnostic(
-        'HTTP 401 Authorization: Bearer demo-bearer-value\r\nAPI_KEY=demo-private-value\n\n'
-          + 'Authorization: ApiKey demo-api-value\ncli --api-key demo-flag-value --verbose\r\nexit code 1\n',
-        'HTTP 401 Authorization: <redacted>\r\nAPI_KEY=<redacted>\n\n'
-          + 'Authorization: <redacted>\ncli --api-key <redacted>\r\nexit code 1\n',
-      );
+    it.each([
+      '--api-key="demo987',
+      '--lease-handle=demo987',
+      'PASSWORD=a,demo987',
+      'PASSWORD=a\\;demo987',
+      '--token \\\ndemo987',
+      '--token\\\r\ndemo987',
+      '{"command":"--token=\\"demo987\\""}',
+      'HTTP 401 Authorization: Bearer demo-bearer-value\r\nAPI_KEY=demo-private-value\n\n'
+        + 'Authorization: ApiKey demo-api-value\ncli --api-key demo-flag-value --verbose\r\nexit code 1\n',
+      'safe-looking first line\nPASSWORD=a}demo987\nexit code 2',
+      'Authorization: ApiKey demo-api-value',
+      'Authorization: Token token="demo987"',
+      'Authorization: CustomScheme xyz123',
+      'Authorization: Custom a=b, c="demo987"\rexit code 1',
+      '-H "Authorization: ApiKey demo987"',
+      'Authorization=Bearer -demo987',
+      'Authorization=abc;exit 1',
+      'Authorization=abc\\;demo987|exit 1',
+      'Authorization: abc;demo987\nexit 1',
+      'Authorization="abc;demo987";exit 1',
+      'Authorization=Custom -demo987, extra="value"\nexit 1',
+      'token=Basic --demo987',
+      'token=Bearer -demo987 auth_token:Basic --demo987',
+      'Authorization=x\\;y --token z -v',
+      'Authorization: Bearer -demo987\nexit 1',
+      'Basic demo987\nAuthorization: CustomScheme xyz123',
+      'Basic demo987',
+      'Bearer demo987',
+      'Bearer\ndemo987',
+      'Basic\\\r\ndemo987',
+      '--api-key demo987',
+      '--refresh-token demo987 --verbose',
+      '--token "demo987',
+      '--token "x"demo987',
+      '--token 202 555 0144',
+      '--token Bearer --password demo987',
+      '--token Bearer -demo987',
+      '--token Bearer "x"demo987',
+      '--token "x"\'demo987\'',
+      '--token "x"\'"\'"\'demo987\'"\'"\'\'',
+      "--token 'demo'\\''tail987'",
+      '--token "x"\'demo987\nexit code 1',
+      '--token "demo987\r\nexit code 1',
+      '--token = "demo987" --verbose',
+      'run --token Bearer abc;exit 1',
+      '--token -demo987',
+      '--token demo\\ tail987 --verbose --dry-run',
+      '--password a}demo987',
+      'run --token abc;PASSWORD="demo987"',
+      '--token  -v --api-key\tdemo987',
+      '--api-key <redacted> --dry-run',
+      '--token demo987 Authorization: ApiKey xyz123',
+      'PASSWORD=a}demo987',
+      'PASSWORD=}demo987;exit 1',
+      'run --password a]demo987',
+      'run --password a)demo987',
+      "password='demo987\nexit code 1",
+      'PASSWORD=]demo987',
+      'PASSWORD=a]demo987',
+      'PASSWORD=a)demo987',
+      'PASSWORD=a}demo987 --token xyz123\r\nexit code 2',
+      'API Key: demo987',
+      '{"API Key":"demo987"}',
+      '{"stderr":"{\\"password\\":\\"demo987\\"}"}',
+      'curl -H "X-API-Key: x" -H "X-Auth-Token: demo987"',
+      'curl "https://x.test/?token=a;demo987"',
+      'curl https://x.test/?token=a;PASSWORD="demo987"',
+      'X-Auth-Token: demo987',
+      'WARN {"x":1\n{"stderr":"--token \\"x demo987\\""}',
+      'WARN {"bad":"oops {"stderr":"--token \\"x demo987\\""}',
+      'curl -H "X-API-Key: x" -v;exit 1',
+      'WARN {"stderr":"Authorization: Token token=\\"demo987\\""}',
+      'WARN {"stderr":"run --api-key demo987\nexit code 1"}',
+      'WARN {"stderr":"run --api-key demo987\\nexit code 1"}',
+      'WARN [unclosed\nINFO {"stderr":"--token demo987\\nexit code 1"}',
+      '{"command":"curl -H \\"Authorization: ApiKey demo987\\" -v"}',
+    ])('replaces the entire credential-bearing diagnostic in the result and warning: %s', raw => {
+      expectNativeDiagnostic(raw, genericFailure);
     });
 
     it.each([
-      ['Authorization: ApiKey demo-api-value', 'Authorization: <redacted>'],
-      ['Authorization: Token token="demo987"', 'Authorization: <redacted>'],
-      ['Authorization: CustomScheme xyz123', 'Authorization: <redacted>'],
-      ['-H "Authorization: ApiKey demo987"', '-H "Authorization: <redacted>'],
-      ['Authorization=Bearer -demo987', 'Authorization=<redacted>'],
-      ['Authorization=abc;exit 1', 'Authorization=<redacted>'],
-      ['Authorization=x\\;y --token z -v', 'Authorization=<redacted>'],
-      ['Authorization: Bearer -demo987\nexit 1', 'Authorization: <redacted>\nexit 1'],
-      ['Basic demo987\nAuthorization: CustomScheme xyz123', '<redacted>\nAuthorization: <redacted>'],
-      ['--api-key demo987', '--api-key <redacted>'],
-      ['--refresh-token demo987 --verbose', '--refresh-token <redacted>'],
-      ['--token "demo987', '--token <redacted>'],
-      ['--token "x"demo987', '--token <redacted>'],
-      ['--token 202 555 0144', '--token <redacted>'],
-      ['--token Bearer --password demo987', '--token <redacted>'],
-      ['--token Bearer -demo987', '--token <redacted>'],
-      ['--token demo\\ tail987 --verbose --dry-run', '--token <redacted>'],
-      ['--password a}demo987', '--password <redacted>'],
-      ['run --token abc;PASSWORD="demo987"', 'run --token <redacted>'],
-      ['--token  -v --api-key\tdemo987', '--token  -v --api-key\t<redacted>'],
-      ['--api-key <redacted> --dry-run', '--api-key <redacted>'],
-      ['--token demo987 Authorization: ApiKey xyz123', '--token <redacted>'],
-      ['PASSWORD=a}demo987', 'PASSWORD=<redacted>'],
-      ['PASSWORD=]demo987', 'PASSWORD=<redacted>'],
-      ['PASSWORD=a]demo987', 'PASSWORD=<redacted>'],
-      ['PASSWORD=a)demo987', 'PASSWORD=<redacted>'],
-      ['PASSWORD=a}demo987 --token xyz123\r\nexit code 2', 'PASSWORD=<redacted>\r\nexit code 2'],
-      ['API Key: demo987', 'API Key: <redacted>'],
-      ['{"API Key":"demo987"}', '{"API Key":"<redacted>"}'],
-      ['curl -H "X-API-Key: x" -H "X-Auth-Token: demo987"', 'curl -H "X-API-Key: <redacted>" -H "X-Auth-Token: <redacted>"'],
-      ['curl "https://x.test/?token=a;demo987"', 'curl "<url>"'],
-      ['curl -H "X-API-Key: x" -v;exit 1', 'curl -H "X-API-Key: <redacted>" -v;exit 1'],
-      ['WARN {"stderr":"Authorization: Token token=\\"demo987\\""}', 'WARN {"stderr":"Authorization: <redacted>'],
-      ['WARN {"stderr":"run --api-key demo987\nexit code 1"}', 'WARN {"stderr":"run --api-key <redacted>\nexit code 1"}'],
-      ['WARN {"stderr":"run --api-key demo987\\nexit code 1"}', 'WARN {"stderr":"run --api-key <redacted>'],
-      ['{"command":"curl -H \\"Authorization: ApiKey demo987\\" -v"}', '{"command":"curl -H \\"Authorization: <redacted>'],
-    ])('masks the unsafe line suffix once in %s', expectNativeDiagnostic);
-
-    it.each([
+      'API Key', 'api secret', 'Client Secret', 'private key', 'access token', 'refresh token', 'auth token', 'Lease Handle',
       'api-key', 'api_key', 'APIKEY', 'api-secret', 'client-secret', 'private-key', 'access-token',
       'refreshToken', 'auth_token', 'token', 'secret', 'password', 'passwd', 'passphrase', 'pwd',
-      'lease', 'lease-handle', 'lease_handle', 'credential', 'credentials',
-    ])('masks the entire value of --%s', name => {
-      expectNativeDiagnostic(`--${name} demo987 --verbose`, `--${name} <redacted>`);
+      'authorization', 'lease', 'lease-handle', 'lease_handle', 'credential', 'credentials',
+    ])('discards stderr containing a %s assignment, JSON field or CLI argument', name => {
+      expectNativeDiagnostic(name + '=demo987', genericFailure);
+      expectNativeDiagnostic(JSON.stringify({ [name]: 'demo987' }), genericFailure);
+      expectNativeDiagnostic('--' + name + ' demo987 --verbose', genericFailure);
+    });
+
+    it.each([
+      '--token --dry-run',
+      'run --token  --dry-run --api-key\t -v --secret  ',
+    ])('treats an ambiguous long option directly after a secret flag as a possible value: %s', raw => {
+      expectNativeDiagnostic(raw, genericFailure);
+    });
+
+    it('discards the whole diagnostic even with unpaired escaped quotes', () => {
+      const raw = Array.from({ length: 352 }, (_, i) => 'token=' + '\\'.repeat(2 * i + 1) + '"demo987').join('\n');
+      expectNativeDiagnostic(raw, genericFailure);
+    });
+
+    it('detects credential markers in deeply nested or interrupted JSON', () => {
+      let raw = '--token "x demo987"\nexit code 1';
+      for (let i = 0; i < 15; i++) raw = JSON.stringify({ stderr: raw });
+      expectNativeDiagnostic(raw, genericFailure);
+      expectNativeDiagnostic('{"x":1\n'.repeat(10_000) + '{"credentials":{"value":"demo987"}}', genericFailure);
     });
 
     it.each([
@@ -201,28 +273,34 @@ describe('Wave P1 · Agent Runtime P0 Deterministic Fixes (PR #2)', () => {
       '{"message":"Token expired","status":401}',
       '--token -v --dry-run',
       'not--token value --token-count 12',
-      'run --token  --dry-run --api-key\t -v --secret  ',
+      'run --token  -v --api-key\t -s --dry-run',
       'run --secret\nexit code 2',
+      ' \r\n\n',
+      'bash: foo: command not found\r\n\nexit code 2\n',
+      'diagnostic: ' + genericFailure,
     ])('keeps clean stderr verbatim across chunks and repeated settlement: %s', raw => {
       expectNativeDiagnostic(raw, raw);
     });
 
-    it('preserves real stderr and appends stop without contradiction when breaker trips on native tool', () => {
-      const rawError = 'bash: foo: command not found\nNext: a literal stderr line\nmore diagnostics\nexit code 2';
-      const stop = 'bash has failed 2 times with identical arguments since it last succeeded. Do not send it again in this turn.';
-      const settled = settleLaneToolResult({
-        toolCall: { id: 'c-bash', name: 'bash' },
-        args: { command: 'foo' },
-        result: { content: [{ type: 'text', text: rawError }] },
-        isError: true,
-        options: {},
-        gate: undefined,
-        directlyApplied: new Set(),
-        toolInput: { settle: () => ({ consecutive: 2, stop }) },
-      });
-      expect(settled?.content?.[0]?.text).toContain(rawError);
-      expect(settled?.content?.[0]?.text).toContain(stop);
-      expect(settled?.content?.[0]?.text).not.toMatch(/retry with updated/i);
+    it.each([
+      ['Error user@example.net: command not found', 'Error <redacted>: command not found'],
+      ['open "/project/missing.md" failed', 'open "<path>" failed'],
+      ['curl https://x.test/failed', 'curl <url>'],
+      ...['sk', 'pk', 'rk', 'ghp'].map(prefix => ['error ' + prefix + '-0123456789abcdef', 'error <redacted>']),
+      ['error ' + ['eyJhbGci', 'payload', 'signature'].join('.'), 'error <redacted>'],
+      ['error ' + 'AKIA' + '1234567890ABCDEF', 'error <redacted>'],
+      ['error ' + 'x'.repeat(42), 'error <redacted>'],
+    ])('retains the surrounding diagnostic after shared redaction: %s', (raw, expected) => {
+      expectNativeDiagnostic(raw, expected);
+    });
+
+    it('renders only the generic failure with a single breaker stop for unsafe stderr', () => {
+      expectNativeDiagnostic('bash: --token demo987\nexit code 2', renderLaneToolFailure(decision, breakerStop), breakerStop);
+    });
+
+    it('keeps literal Next: lines and appends the breaker stop only once for clean stderr', () => {
+      const raw = 'bash: foo: command not found\nNext: a literal stderr line\nmore diagnostics\nexit code 2';
+      expectNativeDiagnostic(raw, raw + '\n\n' + breakerStop, breakerStop);
     });
   });
 

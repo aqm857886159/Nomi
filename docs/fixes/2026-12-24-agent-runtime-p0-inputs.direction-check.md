@@ -45,8 +45,9 @@
 - REV-AGENT-P0-INPUTS-02 复现了原生 Pi 的 stderr 泄漏。旧用例只覆盖 Bearer 和等号赋值，漏掉了 `Authorization: ApiKey …`、自定义认证方案和 `--api-key …`。
 - REV-AGENT-P0-INPUTS-03 尝试用自写词法分析器统一解释命令行、赋值和嵌套 JSON。REV-04、REV-05、REV-06 连续发现回归。验收只对照了新增样例，没把 `origin/main` 已遮盖的内容和必须保留的诊断锁住。`66889e4a8e` 会漏出相邻请求头和引号内 URL 的凭据，还会吞掉 `-v;exit 1`。
 - REV-AGENT-P0-INPUTS-07 的验收目标是让 Agent 和排障人员看到原生 Pi 的报错和退出码，同时看不到凭据。此前验收要求保留凭据之后的同一行命令，遇到截断引号、转义分号和多段值时，无法可靠区分参数和密钥尾部。仅靠共享内核，`PASSWORD=a}demo987` 和 `--token Bearer --password demo987` 仍会露出 `demo987`。
-- #2312 将 `redactKernel.ts` 和 `redactKernel.test.ts` 逐字恢复到 `origin/main`（`98e32a5c61`）。共享脱敏引擎的加固另案处理。外部进程的 stderr 没有类型化的凭据边界，`laneHostRecovery.mts` 的 `settleLaneToolResult` 先合并 Pi 文本块，再经 `redactKernel` 脱敏。仅原生错误在写日志和返回模型之前逐行截断，从最早的 Authorization 值、带值的密钥选项或残缺掩码处遮到行尾。同一行的后续选项和 JSON 结束符可能一并丢弃。
-- `agentRuntimeP0Inputs.test.ts` 从结算入口核对 REV-01 至 REV-07 的整段和跨块输入。要求示例密钥零残留，普通诊断、布尔选项、换行和后续退出码原样保留，二次结算结果相同。2027-01-24 复查，任一泄漏、误删诊断或二次变化均重开。
+- REV-AGENT-P0-INPUTS-08 在 `a9f2cce8c3` 复现了逐行截断的漏洞。未闭合的引号、租约句柄、逗号、转义分号和续行都可能把密钥留在截断范围外。旧验收只看返回值，还把保留含凭据的命令片段当成成功，没查传给 `logWarn` 的原始参数。
+- 原生 Pi 的 stderr 来自外部进程，没有可信的值边界。`settleLaneToolResult` 合并全部文本块后先用纯布尔谓词 `hasCredentialBearingDiagnostic` 检查原文。命中密钥赋值、请求头、JSON 键、带值或续行的密钥选项、Bearer 或 Basic 凭据时，整段舍弃，模型只收到 `renderLaneToolFailure(decision, stop)`，日志只取该通用错误的首行。代价是同段内的正常行和退出码也会丢弃。未命中时保留 `redactKernel` 的输出，熔断提示只加一次。规则只能识别已覆盖的形态。
+- #2312 的 `redactKernel.ts` 和 `redactKernel.test.ts` 与 `origin/main` 一致。`agentRuntimeP0Inputs.test.ts` 从结算入口逐项核对 REV-01 至 REV-08 的整段、逐字符分块和二次结算结果，严格比对返回值和整次 `logWarn` 调用。正常诊断、布尔短选项、换行和退出码须保留，邮箱、路径、URL 和不透明密钥须按共享内核脱敏。2027-01-24 复查，任一泄漏、误删或二次变化均重开。
 
 ### 5. 这一整块归谁（P0）
 
