@@ -227,7 +227,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .prose li + li { margin-top: 6px; }
 .prose strong { color: var(--ink); }
 .prose a { color: var(--accent); }
-.prose code { font-family: var(--font-mono); font-size: 0.88em; background: var(--line-soft); padding: 1px 5px; border-radius: 5px; }
+.prose code { font-family: var(--font-mono); font-size: 0.88em; background: var(--line-soft); padding: 1px 5px; border-radius: 5px; overflow-wrap: anywhere; }
 .prose pre { margin: 16px 0 0; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; overflow-x: auto; font-size: 14px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
 .prose pre code { background: none; padding: 0; font-size: inherit; }
 .prose table { display: block; width: 100%; overflow-x: auto; border-collapse: collapse; margin-top: 16px; font-size: 15px; }
@@ -250,6 +250,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .skill-preview { margin: 24px 0 0; }
 .skill-preview img { width: 100%; height: auto; border-radius: var(--radius); border: 1px solid var(--line); box-shadow: 0 20px 48px rgba(0, 0, 0, 0.45), 0 0 60px rgba(125, 180, 255, 0.07); }
 .skill-preview.compact-preview { max-width: 680px; }
+.skill-preview .attribution { margin: 8px 0 0; background: none; border: 0; border-radius: 0; padding: 0; font-size: 13px; line-height: 1.6; color: var(--ink-3); }
 .skill-body { padding-block: 32px; }
 .skill-layout { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 48px; justify-content: start; }
 .skill-layout.no-toc { grid-template-columns: minmax(0, 760px); }
@@ -883,6 +884,19 @@ S07   │  紧  │  重  │ ⚡🪝转折    │ 新平衡 + 结尾钩
     <div class="section-head"><h2 id="related-title">同组的其他技能</h2></div>
     <div class="card-grid"><article class="lib-card linked">
   <p class="node-title">文字</p>
+  <a class="card-frame" href="/skills/short-drama-compliance-hooks">
+    <div class="card-media"><img src="/assets/library/short-drama-compliance-hooks-640.webp" alt="短剧合规、题材与钩子" loading="lazy" decoding="async" width="640" height="360" /></div>
+    <div class="card-body">
+      <h3>短剧合规、题材与钩子</h3>
+      
+      <p class="card-text">纯 Markdown 微短剧编剧指南：13 种题材（含出海）、5 秒开篇钩子、付费卡点、爽点矩阵、4 层反派与合规审核清单。</p>
+      
+      <p class="card-meta">MIT</p>
+    </div>
+  </a>
+</article>
+<article class="lib-card linked">
+  <p class="node-title">文字</p>
   <a class="card-frame" href="/skills/writer-adaptation">
     <div class="card-media"><img src="/assets/library/writer-adaptation-640.webp" alt="改编顾问" loading="lazy" decoding="async" width="640" height="360" /></div>
     <div class="card-body">
@@ -941,19 +955,6 @@ S07   │  紧  │  重  │ ⚡🪝转折    │ 新平衡 + 结尾钩
       <h3>创意孵化</h3>
       
       <p class="card-text">创意孵化——在有故事骨架之前，基于 Truby 有机结构 + 宋方金人物先于情节 + Kasdan 核心信念检验，通过多轮追问帮用户从碎片里长出故事的根系（主题/人物内核/核心信念/世界）。Nomi 创作区立项初期、还没想清楚要写什么时用。</p>
-      
-      <p class="card-meta">AGPL-3.0-only</p>
-    </div>
-  </a>
-</article>
-<article class="lib-card linked">
-  <p class="node-title">文字</p>
-  <a class="card-frame" href="/skills/writer-novel-digester">
-    <div class="card-media"><img src="/assets/library/writer-novel-digester-640.webp" alt="小说消化" loading="lazy" decoding="async" width="640" height="360" /></div>
-    <div class="card-body">
-      <h3>小说消化</h3>
-      
-      <p class="card-text">小说消化——把原著文本按 Truby/Mamet/McKee/Gilroy 方法论拆解，输出结构分析/对白范例/场景范例/叙事技法/本剧对标映射。Nomi 创作区改编或从原著取养分时参考，分层读取不必一次读完全本。</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>

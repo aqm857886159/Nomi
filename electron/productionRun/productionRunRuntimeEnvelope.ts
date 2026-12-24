@@ -178,12 +178,7 @@ export function createProductionRunRuntimeEnvelope(deps: { filePath: string; now
         await new Promise<void>((resolve) => setTimeout(resolve, 10));
       }
     }
-    let lost: unknown;
-    const assertOwned = () => { if (lost) throw lost; lifecycle.assertOwned(lease); };
-    const heartbeat = setInterval(() => { try { lease = lifecycle.renew(lease); } catch (error) { lost = error; } }, 10_000);
-    heartbeat.unref();
-    try { return await work(assertOwned); }
-    finally { clearInterval(heartbeat); lifecycle.release(lease); }
+    return lifecycle.withLock(() => work(() => lifecycle.assertOwned(lease)), lease);
   }
 
   async function markPolled(input: { observed: ProductionRunRuntimeEnvelope; transient?: boolean } & ({ status: string; raw?: unknown } | { error: unknown }), onChanged?: (next: ProductionRunRuntimeEnvelope) => void): Promise<RuntimeEnvelopePollOutcome> {
