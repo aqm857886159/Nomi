@@ -28,6 +28,8 @@ const shotsDir = walkEvidenceDir({ checkouts: [repoRoot] })
 
 const FIRST = '林夏把旧船票攥在手里。'
 const SECOND = '远处汽笛响了两声。'
+/** 正文里有这句的，模型写得慢：留出写到一半按键的工夫。 */
+const SLOW = '她在码头等了一夜。'
 const REPLY = '她数了三遍。\n\n- [ ] 拍雨夜\n- [x] 拍天台\n\n她把==半张旧船票==塞回口袋。\n\n| 镜号 | 景别 |\n| --- | --- |\n| 1 | 远景 |'
 const REPLY_WORDS = ['她数了三遍。', '拍雨夜', '拍天台', '她把半张旧船票塞回口袋。', '镜号', '景别', '1', '远景']
 const paragraph = (text) => ({ type: 'paragraph', content: [{ type: 'text', text }] })
@@ -62,6 +64,7 @@ async function walk(locale, scheme) {
       { id: 'highlight', name: 'old highlight', payload: oldPayload('highlight') },
       { id: 'table', name: 'old table', payload: oldPayload('table') },
       { id: 'write', name: 'write here', payload: payloadWith({}) },
+      { id: 'keys', name: 'keys while writing', payload: payloadWith({}) },
       { id: 'unread', name: 'newer format', payload: payloadWith({ node: FUTURE_NODE, draft: UNREAD_DRAFT }) },
     ],
   })
@@ -71,6 +74,7 @@ async function walk(locale, scheme) {
   }
   const savedNode = (id) => onDisk(id).generationCanvas.nodes[0].contentJson
   const fixture = await createAgentRuntimeFixture({ rootDir: repoRoot, settingsDir: world.settingsDir })
+  fixture.respond({ label: '慢慢续写', match: (body) => JSON.stringify(body).includes(SLOW), reply: { type: 'stream', text: REPLY, chunkChars: 4, intervalMs: 500 } })
   // 一小截一小截地回：续写途中节点要跟着长出来，和真模型一样。
   fixture.respond({ label: '续写', match: () => true, reply: { type: 'stream', text: REPLY, chunkChars: 8, intervalMs: 120 } })
   let instance
@@ -130,10 +134,13 @@ async function walk(locale, scheme) {
     await win.keyboard.press('Enter')
     await win.keyboard.type(SECOND)
     await expectSeen([FIRST, SECOND], '手打的两句')
-    const composer = win.locator('[data-text-process-box]').first()
-    await clickOrFail(composer.locator('[data-text-composer="mode-menu"]'), '开写法菜单')
-    await clickOrFail(win.getByRole('menuitemradio', { name: text('generationCommon.composer.append'), exact: true }).first(), '选「续写」')
-    await clickOrFail(composer.locator('[data-text-composer="send"]'), '点发送')
+    const continueWriting = async () => {
+      const composer = win.locator('[data-text-process-box]').first()
+      await clickOrFail(composer.locator('[data-text-composer="mode-menu"]'), '开写法菜单')
+      await clickOrFail(win.getByRole('menuitemradio', { name: text('generationCommon.composer.append'), exact: true }).first(), '选「续写」')
+      await clickOrFail(composer.locator('[data-text-composer="send"]'), '点发送')
+    }
+    await continueWriting()
     const running = win.locator('[data-text-node-footer="running"]')
     const wasRunning = await proveProbe(running, '底部「正在写」')
     await shot('write-1-running')
@@ -160,6 +167,26 @@ async function walk(locale, scheme) {
     await leaveProjectIfOpen(win)
     expect(wordsOf(savedNode('write'))).toBe([...full, '2'].join(''))
     done('表格最后一格按 Tab 多一行，存得住')
+
+    // ③b 自己按了续写，还在出字就按退格、删除键，写完再按：都不删这张卡
+    await open('keys')
+    await addCanvasNode(win, 'text')
+    await clickOrFail(editor, '点进新的文字节点')
+    await win.keyboard.type(SLOW)
+    await continueWriting()
+    const slowRunning = await proveProbe(running, '底部「正在写」')
+    await expect(win.locator('[data-text-writing]').first(), '字正在长出来').toContainText('她数了')
+    await win.keyboard.press('Backspace')
+    await win.keyboard.press('Delete')
+    await expect(running, '还在出字时按退格、删除键：卡还在，也没停').toBeVisible()
+    await shot('keys-1-while-writing')
+    await expectAbsent(running, { provenBy: slowRunning, message: '续写写完' }, stationTimeout({ operations: 2 }))
+    await expect(editor, '写完了').toContainText('远景')
+    await win.keyboard.press('Backspace')
+    await win.keyboard.press('Delete')
+    await expect(editor, '写完再按，卡也还在').toContainText('她数了三遍。')
+    await shot('keys-2-after-writing')
+    done('按了续写，退格只归正文：还在出字、写完以后都不删卡')
 
     // ④ 不认识的格式：只给看，字拿得出来
     /** 从这块字的左上角拖到右下角，按复制，返回要进剪贴板的那段字。拦在进系统剪贴板之前，不动这台机器上正复制着的东西。 */
