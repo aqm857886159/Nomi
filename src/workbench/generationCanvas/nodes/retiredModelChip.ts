@@ -3,6 +3,7 @@ import type { ModelOption } from '../../../config/models'
 import type { NomiSelectOption } from '../../../design'
 import { useSyncExternalStore } from 'react'
 import i18n from '../../../i18n'
+import { storedModelName } from './storedModelName'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { getCatalogStoreState, peekCatalogRowLabel, subscribeCatalogStore } from '../../../config/modelCatalogCache'
 
@@ -31,21 +32,6 @@ export function resolveUnavailableModelChip({
   if (catalogLabel) return { label: catalogLabel, retired: false }
   // 记着供应商、目录里却没有这一行（删掉了）：仍显示它，不能看起来像没选过。
   if (vendorKey || candidateCount === 0) return { label: storedName || i18n.t('generationCommon.parameters.originalModel'), retired: false }
-  return undefined
-}
-
-/** 节点上存下的这个模型的显示名。和 id 一样的不算名字（落节点时清单里查不到就只能写 id）。 */
-export function storedModelName(
-  nodes: ReadonlyArray<{ meta?: Record<string, unknown> }>,
-  vendorKey: string | null | undefined,
-  modelKey: string,
-): string | undefined {
-  for (const node of nodes) {
-    const meta = node.meta
-    if (!meta || meta.modelKey !== modelKey || (vendorKey && (meta.modelVendor || meta.vendor) !== vendorKey)) continue
-    const label = typeof meta.modelLabel === 'string' ? meta.modelLabel.trim() : ''
-    if (label && label !== modelKey && label !== meta.modelAlias) return label
-  }
   return undefined
 }
 

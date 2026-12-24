@@ -9,7 +9,7 @@ import { overriddenShotFields, nodeShotField } from '../../../generationCanvas/m
 import { effectiveShotValue } from '../shotRow/shotRowModel'
 import { buildPlannedNodeMeta } from '../../../generationCanvas/agent/plannedNodeMeta'
 import type { AgentModelEntry } from '../../../generationCanvas/agent/availableModels'
-import { storedModelName } from '../../../generationCanvas/nodes/retiredModelChip'
+import { storedModelName } from '../../../generationCanvas/nodes/storedModelName'
 import { renderShotNodePrompt, renderShotKeyframePrompt, effectiveShotDurationSec, stableShotId, type PlanShot, type StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
 import { shotReferenceMetaPatch } from '../shotRow/shotReferenceSlots'
 import { compileShotOutbound } from '../../../generationCanvas/agent/storyboardPromptCompiler'

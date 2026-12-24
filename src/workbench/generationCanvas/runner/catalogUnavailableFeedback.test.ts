@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import i18n from '../../../i18n'
 import { resolveExecutableNodeFromCatalog } from './catalogTaskResolve'
 import { classifyGenerationError } from '../../observability/classifyError'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
@@ -14,7 +15,7 @@ describe('unavailable catalog model feedback', () => {
     const node: GenerationCanvasNode = { id: 'test', title: 'Test', position: { x: 0, y: 0 }, kind, meta: { modelVendor: 'disconnected', modelKey: 'unavailable' } }
     const error = await resolveExecutableNodeFromCatalog(node, { listCatalogVendors: async () => [], listCatalogModels: async () => [] }).catch(e => e)
     expect(error).toBeInstanceOf(Error)
-    expect(classifyGenerationError(error.message).kind).toBe('model-config')
+    expect(classifyGenerationError(error.message).kind).toBe('model-disabled')
   })
   it.each([
     ['供应商那一行还在', [{ key: 'vendor-zz-9', name: 'Alpha Relay', enabled: false }]],
@@ -24,10 +25,33 @@ describe('unavailable catalog model feedback', () => {
     const error = await resolveExecutableNodeFromCatalog(node, { listCatalogVendors: async () => vendors as never, listCatalogModels: async () => [] }).catch(e => e)
     expect(decodeURIComponent(error.message)).not.toMatch(/vendor-zz-9|model-zz-9/)
   })
+  const relay = { key: 'relay', name: 'Alpha Relay', enabled: true, authType: 'bearer', hasApiKey: true }
+  const film = { vendorKey: 'relay', modelKey: 'film', labelZh: '动影', kind: 'video', enabled: true, availability: { usable: false, reason: 'credential_missing' } }
+  it.each([
+    ['家停用了', [{ ...relay, enabled: false }], [film], 'modelDisabled', 'Alpha Relay', undefined],
+    ['没连上', [{ ...relay, hasApiKey: false }], [film], 'apiKeyMissing', 'Alpha Relay', undefined],
+    ['型号停用了', [relay], [{ ...film, enabled: false }], 'modelDisabled', '动影', undefined],
+    ['家删掉了', [], [film], 'modelDisabled', '', 'removedProvider'],
+  ])('停下的卡片说清是谁怎么了：%s', async (_, vendors, models, key, subject, context) => {
+    const node: GenerationCanvasNode = { id: 'test', title: 'Test', position: { x: 0, y: 0 }, kind: 'video', meta: { modelVendor: 'relay', modelKey: 'film' } }
+    const card = async (locale: string) => {
+      await i18n.changeLanguage(locale)
+      const error = await resolveExecutableNodeFromCatalog(node, { listCatalogVendors: async () => vendors as never, listCatalogModels: async () => models as never }).catch(e => e)
+      return classifyGenerationError(error.message).reason
+    }
+    try {
+      for (const locale of ['zh-CN', 'en']) {
+        const shown = await card(locale)
+        expect(shown).toBe(i18n.t(`generationCommon.observability.error.${key as 'modelDisabled'}.reason`, { subject, context }))
+        expect(shown).toContain(subject)
+        expect(shown).not.toMatch(/relay|\bfilm\b/)
+      }
+    } finally { await i18n.changeLanguage('zh-CN') }
+  })
   it('missing recorded model directs to settings too', async () => {
     const node: GenerationCanvasNode = { id: 'test', title: 'Test', position: { x: 0, y: 0 }, kind: 'image', meta: { modelVendor: 'disconnected' } }
     const error = await resolveExecutableNodeFromCatalog(node, { listCatalogVendors: async () => [] }).catch(e => e)
-    expect(classifyGenerationError(error.message).kind).toBe('model-config')
+    expect(classifyGenerationError(error.message).kind).toBe('model-disabled')
   })
   it.each([
     '当前没有已连接的供应商提供「Example」模型。请重新连接原供应商，或在该节点上改选一个已连接供应商的模型。',

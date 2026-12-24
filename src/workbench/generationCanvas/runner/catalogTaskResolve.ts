@@ -1,7 +1,7 @@
 import type { ProjectBinding } from '../../../../electron/shared/projectBinding'
 import type { CanvasScopeStamp } from '../../../../electron/shared/canvas/canvasNodeScopeSnapshot'
 import i18n from '../../../i18n'
-import { tagNomiError } from '../../../../electron/shared/nomiErrorCodes'
+import { matchNomiErrorCode, tagNomiError } from '../../../../electron/shared/nomiErrorCodes'
 import {
   type BillingModelKind,
   type ModelCatalogModelDto,
@@ -36,7 +36,7 @@ import { isComfyuiDeclaredOnlyMeta, isComfyuiVendorKey } from '../model/comfyuiV
 import { resolveComfyWorkflowTaskKind } from '../../../../electron/catalog/comfyuiWorkflowTaskContract'
 import { parameterReferenceModelIdentity, readParameterReferenceContract } from '../../../../electron/shared/contracts/parameterReferenceContract'
 import { resolveUsableModelForNode } from './usableVendorModel'
-import { storedModelName } from '../nodes/retiredModelChip'
+import { storedModelName } from '../nodes/storedModelName'
 import type { MediaDimensions } from '../nodes/nodeSizing'
 
 export type CatalogTaskActionOptions = {
@@ -131,9 +131,13 @@ export function dispatchedAttempt(node: GenerationCanvasNode): GenerationNodeRun
   return vendorKey && modelKey ? { vendorKey, modelKey } : undefined
 }
 
-/** 供应商这一行查不到时只说模型的名字（节点上存下的；没有就「原来的模型」）。 */
-function unavailableModelMessage(node: GenerationCanvasNode, vendor: string, modelKey: string): string {
-  return i18n.t('generationCommon.node.modelUnavailable', { model: storedModelName([node], vendor, modelKey) || i18n.t('generationCommon.parameters.originalModel') })
+/**
+ * 停下的原因：谁、怎么了。只在这里判；节点卡、分镜行和给 Agent 的回包读的都是这一句。
+ * 名字只用创作者看得到的显示名；删掉的那家没有存下名字，就只说「原来的服务商」。
+ */
+function stoppedByModel(context: 'removedProvider' | undefined, subject = ''): Error {
+  const sentence = i18n.t('generationCommon.observability.error.modelDisabled.reason', { subject, context })
+  return new Error(tagNomiError('model-disabled', sentence, { subject, ...(context && { context }) }))
 }
 
 function catalogKindForNode(node: GenerationCanvasNode): BillingModelKind {
@@ -180,6 +184,9 @@ export async function resolveExecutableNodeFromCatalog(
       // 行已退役或类型错配时保留节点身份，主进程会在发送前给出具体原因与修复目标。
       const registered = rows[0]
       if (!registered) return node
+      if (rows.every((row) => !row.enabled)) {
+        throw stoppedByModel(undefined, registered.labelZh?.trim() || storedModelName([node], vendor, modelKey) || i18n.t('generationCommon.parameters.originalModel'))
+      }
       if (!matching.length && registered.enabled && registered.kind !== kind) {
         const availability = registered.availability
         if (availability.usable) return node
@@ -189,26 +196,22 @@ export async function resolveExecutableNodeFromCatalog(
           if (pinnedVendor.authType === 'none' || pinnedVendor.hasApiKey) return node
         }
       }
-    } catch {
+    } catch (error) {
+      if (matchNomiErrorCode((error as Error)?.message)) throw error
       // Non-desktop/test callers may have no model catalog bridge; retain their already validated declaration.
       return node
     }
   }
   if (vendor) {
+    if (!pinnedVendor) throw stoppedByModel('removedProvider')
+    if (!pinnedVendor.enabled) throw stoppedByModel(undefined, pinnedVendor.name)
     // 这家要钥匙却没有：点重试也在这里停住，得照实说「没填密钥」，和主进程那道门同一个码。
-    const keyless = pinnedVendor && pinnedVendor.authType !== 'none' && !pinnedVendor.hasApiKey
+    if (pinnedVendor.authType !== 'none' && !pinnedVendor.hasApiKey) {
+      const sentence = i18n.t('generationCommon.observability.error.apiKeyMissing.reason', { subject: pinnedVendor.name })
+      throw new Error(tagNomiError('api-key-missing', sentence, { subject: pinnedVendor.name }))
+    }
     // 这句话创作者看得到：用他认得的名字，不带供应商编号和模型 id。
-    const message = pinnedVendor?.name
-      ? i18n.t('generationCommon.node.providerDisconnected', { vendor: pinnedVendor.name })
-      : unavailableModelMessage(node, vendor, modelKey)
-    throw new Error(keyless ? tagNomiError('api-key-missing', message, { subject: pinnedVendor.name }) : tagNomiError('model-config', message))
-  }
-
-  // 钉了供应商但它现在不可用、却又没有 modelKey 可据以重解析 → 直接报清晰错误。
-  if (!modelKey) {
-    throw new Error(tagNomiError('model-config', pinnedVendor?.name
-      ? i18n.t('generationCommon.runner.providerDisconnectedNoModel', { vendor: pinnedVendor.name })
-      : unavailableModelMessage(node, vendor, modelKey)))
+    throw new Error(tagNomiError('model-config', i18n.t('generationCommon.node.providerDisconnected', { vendor: pinnedVendor.name })))
   }
 
   let models: ModelCatalogModelDto[]

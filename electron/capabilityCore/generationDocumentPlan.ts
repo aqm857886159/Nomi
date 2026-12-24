@@ -238,8 +238,11 @@ export async function presentStoryboardAuthoring(
   const operations = Array.isArray(receipt.operations)
     ? receipt.operations.filter(value => typeof value === 'string')
     : [];
+  // 渲染层按发送那一步的判定点了名；原样交给 Agent。
+  const unavailable = receipt.unavailableShots?.length ? { unavailableShots: receipt.unavailableShots } : {};
   if (!decision) {
     return {
+      ...unavailable,
       taskRef: generationTaskReference(designId),
       status: receipt.decision === 'nothing-to-run' ? 'nothing_to_generate' : 'presented',
       shots,
@@ -251,6 +254,7 @@ export async function presentStoryboardAuthoring(
     status: 'presented',
     shots,
     nextAction: 'inspect_canvas',
+    ...unavailable,
     ...(operations.length ? { operations } : {}),
     [GENERATE_USER_DECISION_KEY]: decision,
   };
