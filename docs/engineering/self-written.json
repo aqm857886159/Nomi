@@ -4922,6 +4922,26 @@
       "reason": "已采纳片段按画布节点展示再生成进度，保留原剪辑位置"
     },
     {
+      "path": "src/workbench/timeline/clipState.ts",
+      "reason": "时间轴上这一镜怎么了（正在生成、没生成出来、文件不在了、还没有画面）：镜头与生成结果的对应关系是 Nomi 独有"
+    },
+    {
+      "path": "src/workbench/timeline/TimelineEmpty.tsx",
+      "reason": "时间轴一段都没有时：数出已经出片的镜头，一颗按钮按分镜顺序排进来；一个都没有就带去生成。镜头与分镜顺序是 Nomi 独有，和 arrangeableShots 同一件事的界面"
+    },
+    {
+      "path": "src/workbench/timeline/TimelineShotGap.tsx",
+      "reason": "时间轴上缺的那一镜：按分镜方案说清缺哪几镜，在原处就能去生成；分镜与镜头领域本身"
+    },
+    {
+      "path": "src/workbench/timeline/missingShots.ts",
+      "reason": "从分镜方案和时间轴现算哪几处空是因为镜头还没生成；分镜镜号与时间轴的对应关系是 Nomi 独有"
+    },
+    {
+      "path": "src/workbench/timeline/arrangeableShots.ts",
+      "reason": "数一数按分镜顺序能排进时间轴的镜头有几个，和真去排的那一下同一套规则；分镜领域本身"
+    },
+    {
       "path": "src/workbench/timeline/addAssetToTimeline.ts",
       "reason": "素材采纳绑定动作签发的项目，区分画布与导入来源并记录采纳"
     },
@@ -6315,6 +6335,10 @@
     },
     {
       "path": "src/devlab/designLab/editing/states/04-shortcuts.tsx",
+      "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
+    },
+    {
+      "path": "src/devlab/designLab/editing/states/05-timeline-six-tracks.tsx",
       "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
     },
     {
@@ -9163,17 +9187,25 @@
       "reviewBy": "2027-01-19",
       "paths": [
         "src/workbench/timeline/TimelineClip.tsx",
+        "src/workbench/timeline/TimelineClipLayers.tsx",
         "src/workbench/timeline/TimelineContextMenu.tsx",
         "src/workbench/timeline/TimelineMiniPreview.tsx",
         "src/workbench/timeline/TimelinePanel.tsx",
         "src/workbench/timeline/TimelineResizeHandle.tsx",
-        "src/workbench/timeline/TimelineSeamHandle.tsx",
-        "src/workbench/timeline/TimelineSecondaryAddRow.tsx",
+        "src/workbench/timeline/TimelineRuler.tsx",
         "src/workbench/timeline/TimelineShortcutsDialog.tsx",
         "src/workbench/timeline/TimelineTextTrack.tsx",
+        "src/workbench/timeline/TimelineToolbar.tsx",
         "src/workbench/timeline/TimelineTrack.tsx",
+        "src/workbench/timeline/TimelineTrackHead.tsx",
+        "src/workbench/timeline/timelineClipFace.ts",
+        "src/workbench/timeline/timelineFiles.ts",
         "src/workbench/timeline/timelinePanelBounds.ts",
-        "src/workbench/timeline/timelineShortcuts.ts"
+        "src/workbench/timeline/timelineShortcuts.ts",
+        "src/workbench/timeline/timelineViewport.ts",
+        "src/workbench/timeline/useClipSound.ts",
+        "src/workbench/timeline/useClipState.ts",
+        "src/workbench/timeline/useTimelineClipName.ts"
       ],
       "alternativesChecked": [
         {
@@ -9202,8 +9234,7 @@
         "src/workbench/timeline/snapping/index.ts",
         "src/workbench/timeline/snapping/resolveSnap.ts",
         "src/workbench/timeline/snapping/snapPoints.ts",
-        "src/workbench/timeline/snapping/snapTypes.ts",
-        "src/workbench/timeline/timelineDropFeedback.ts"
+        "src/workbench/timeline/snapping/snapTypes.ts"
       ],
       "alternativesChecked": [
         {
@@ -9252,7 +9283,7 @@
       "paths": [
         "src/workbench/preview/TimelineTransitionLayer.tsx",
         "src/workbench/preview/inspector/ClipTransitionFields.tsx",
-        "src/workbench/timeline/TimelineTransitionMarker.tsx",
+        "src/workbench/timeline/TimelineSeam.tsx",
         "src/workbench/timeline/TimelineTransitionPicker.tsx",
         "src/workbench/timeline/openTransitionPicker.ts",
         "src/workbench/timeline/timelineTransition.ts",
@@ -9376,6 +9407,7 @@
       "reviewBy": "2027-01-19",
       "paths": [
         "src/workbench/preview/OverlaySelectionBox.tsx",
+        "src/workbench/preview/PlayheadNotice.tsx",
         "src/workbench/preview/PreviewMediaHost.tsx",
         "src/workbench/preview/PreviewVideoStage.tsx",
         "src/workbench/preview/TimelinePreview.tsx",

@@ -154,8 +154,8 @@ async function measure(page, project) {
   const transport = preview.locator('[data-control-scope="transport"]')
   const play = transport.getByRole('button', { name: uiText(locale, 'timelinePreview.play'), exact: true })
   const pause = transport.getByRole('button', { name: uiText(locale, 'timelinePreview.pause'), exact: true })
-  const total = (durationMs / 1000).toFixed(1)
-  await transport.getByText(uiTextWith(locale, 'timelinePreview.timeSummary', { current: '0.0', total }), { exact: true }).waitFor()
+  const total = `${Math.floor(durationMs / 60_000)}:${(durationMs / 1000 % 60).toFixed(2).padStart(5, '0')}`
+  await transport.getByText(uiTextWith(locale, 'timelinePreview.timeSummary', { current: '0:00.00', total }), { exact: true }).waitFor()
   await page.waitForFunction(({ id, src }) => {
     const root = document.querySelector('.workbench-preview')
     const head = root?.querySelector('.workbench-timeline__playhead')

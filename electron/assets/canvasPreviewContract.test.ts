@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resolveFfmpegPath } from "../export/ffmpegRunner";
 import { probeMediaMetadata } from "../export/mediaProbe";
 import { CANVAS_PREVIEW_LONG_EDGE_PX, canvasPreviewFieldsFromReceipt } from "../shared/canvas/canvasMediaPreview";
-import { absolutePathFromLocalAssetUrlAnyProject } from "./localAssetFile";
+import { locateLocalAssets } from "./localAssetFile";
 import { createProject, projectDirById } from "../projects/repository";
 import { localizeTaskAsset } from "./localizeTaskAsset";
 import { ensureLocalAssetPreview, importLocalFile } from "./localFileImport";
@@ -53,21 +53,26 @@ const dataUrl = (bytes: Buffer, type: string) => `data:${type};base64,${bytes.to
 
 type CanvasResultLike = { type: string; url: string; thumbnailUrl?: string | null; previewState?: string };
 
+async function localPath(url: unknown): Promise<string | null> {
+  const [file] = await locateLocalAssets([url]);
+  return file.state === "present" ? file.absolutePath : null;
+}
+
 /** 不变式本身：每个入口交给画布的结果都过这一道。 */
 async function expectCanvasPreviewInvariant(result: CanvasResultLike): Promise<void> {
   expect(["image", "video"]).toContain(result.type);
   expect(result.thumbnailUrl ?? undefined, "thumbnailUrl 不许等于源").not.toBe(result.url);
   expect(["ready", "source", "missing"], "必须带预览事实").toContain(result.previewState);
   if (result.previewState === "ready") {
-    const previewPath = absolutePathFromLocalAssetUrlAnyProject(result.thumbnailUrl);
-    expect(previewPath && fs.existsSync(previewPath), "小图文件必须真的存在").toBeTruthy();
+    const previewPath = await localPath(result.thumbnailUrl);
+    expect(previewPath, "小图文件必须真的存在").toBeTruthy();
     const probe = await probeMediaMetadata(previewPath!);
     expect(Math.max(probe.width ?? Infinity, probe.height ?? Infinity)).toBeLessThanOrEqual(CANVAS_PREVIEW_LONG_EDGE_PX);
   } else {
     expect(result.thumbnailUrl ?? undefined).toBeUndefined();
   }
   if (result.previewState === "source") {
-    const sourcePath = absolutePathFromLocalAssetUrlAnyProject(result.url);
+    const sourcePath = await localPath(result.url);
     const probe = await probeMediaMetadata(sourcePath!);
     expect(Math.max(probe.width ?? Infinity, probe.height ?? Infinity)).toBeLessThanOrEqual(CANVAS_PREVIEW_LONG_EDGE_PX);
   }

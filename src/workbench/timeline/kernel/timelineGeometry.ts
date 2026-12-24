@@ -1,7 +1,10 @@
 import type { TimelineClip } from '../timelineTypes'
 
-export const TIMELINE_MIN_SCALE = 0.35
 export const TIMELINE_MAX_SCALE = 16
+/** 只防除以零。能缩到多小由片长和面板宽算（minTimelineScale），这里不是下限。 */
+const TIMELINE_SCALE_EPSILON = 0.001
+/** 看全片时片子占面板的份额，右边留一点空，看得出片子到头了。 */
+const TIMELINE_FIT_SHARE = 0.92
 
 export function clampInteger(value: unknown, min: number, max = Number.MAX_SAFE_INTEGER): number {
   const next = typeof value === 'number' ? value : Number(value)
@@ -12,7 +15,17 @@ export function clampInteger(value: unknown, min: number, max = Number.MAX_SAFE_
 export function clampTimelineScale(value: unknown): number {
   const next = typeof value === 'number' ? value : Number(value)
   if (!Number.isFinite(next)) return 1
-  return Math.min(TIMELINE_MAX_SCALE, Math.max(TIMELINE_MIN_SCALE, next))
+  return Math.min(TIMELINE_MAX_SCALE, Math.max(TIMELINE_SCALE_EPSILON, next))
+}
+
+/** 「看全片」：这么长的片子，在这么宽的面板里一屏放得下的缩放。片长或面板宽还不知道时是 1。 */
+export function fitTimelineScale(durationFrame: number, viewportWidth: number): number {
+  return durationFrame > 0 && viewportWidth > 0 ? clampTimelineScale((viewportWidth * TIMELINE_FIT_SHARE) / durationFrame) : 1
+}
+
+/** 能缩到多小：整条片都看得见为止；片子不到一分钟时，仍能缩到看得见一分钟，好往后面摆东西。 */
+export function minTimelineScale(durationFrame: number, viewportWidth: number, fps: number): number {
+  return viewportWidth > 0 ? fitTimelineScale(Math.max(durationFrame, fps * 60), viewportWidth) : TIMELINE_SCALE_EPSILON
 }
 
 export function frameToPixel(frame: number, scale: number): number {
@@ -102,19 +115,16 @@ export function nearestLegalStart(
   return best
 }
 
-function formatRulerLabel(frame: number, fps: number): string {
-  const totalSeconds = Math.floor(frame / fps)
-  const minutes = Math.floor(totalSeconds / 60)
-  const seconds = totalSeconds % 60
-  return `${minutes}:${String(seconds).padStart(2, '0')}`
-}
+/** 标尺每一档：写时间的大格、不写字的小格，单位秒。 */
+const RULER_STEPS = [[0.5, 0.1], [1, 0.5], [2, 1], [5, 1], [10, 2], [30, 10], [60, 10], [120, 30], [300, 60], [600, 120], [1800, 600]] as const
+/** 大格至少这么宽，写得下 `10:05.50` 还留得出空。 */
+const RULER_LABEL_WIDTH = 84
 
-function resolveTimelineRulerStep(fps: number, scale: number): number {
-  const pixelsPerSecond = frameToPixel(fps, scale)
-  if (pixelsPerSecond < 36) return fps * 10
-  if (pixelsPerSecond < 72) return fps * 5
-  if (pixelsPerSecond < 132) return fps * 2
-  return fps
+/** 这个缩放下标尺用哪一档：写得下时间的最细一档。单位帧，不取整（25 帧的半秒是 12.5 帧）。 */
+export function timelineRulerStep(fps: number, scale: number): { major: number; minor: number } {
+  const pixelsPerSecond = fps * clampTimelineScale(scale)
+  const [major, minor] = RULER_STEPS.find(([seconds]) => seconds * pixelsPerSecond >= RULER_LABEL_WIDTH) ?? RULER_STEPS[RULER_STEPS.length - 1]
+  return { major: major * fps, minor: minor * fps }
 }
 
 export function resolveTimelineRulerEndFrame(params: {
@@ -124,14 +134,4 @@ export function resolveTimelineRulerEndFrame(params: {
 }): number {
   const fps = Math.max(1, params.fps)
   return Math.max(fps * 10, params.durationFrame, params.playheadFrame)
-}
-
-export function buildTimelineRulerTicks(endFrame: number, fps: number, scale: number): Array<{ frame: number; label: string }> {
-  const maxFrame = Math.max(0, endFrame)
-  const step = resolveTimelineRulerStep(fps, scale)
-  const ticks: Array<{ frame: number; label: string }> = []
-  for (let frame = 0; frame <= maxFrame && ticks.length < 360; frame += step) {
-    ticks.push({ frame, label: formatRulerLabel(frame, fps) })
-  }
-  return ticks
 }
