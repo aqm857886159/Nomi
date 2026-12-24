@@ -146,7 +146,7 @@ describe.each(["video", "audio"] as const)("probeExportAssets: a %s file that ca
   });
 });
 
-describe("probeExportAssets: ffprobe itself is unavailable", () => {
+describe("probeExportAssets: the media check is unavailable", () => {
   it.each(LOCALES)("reports the capability as unavailable with the reinstall step in %s, without blaming the file", async (locale) => {
     setDesktopLocale(locale);
     vi.mocked(probeMediaMetadata).mockRejectedValue(new MediaProbeError("probe_unavailable", "ffprobe executable could not be resolved"));
@@ -158,6 +158,20 @@ describe("probeExportAssets: ffprobe itself is unavailable", () => {
     expect((error as Error).message).toBe(desktopT("export.probeUnavailable", {}, locale));
     expect((error as Error).message).toContain(NEXT_STEP[locale]);
     expect((error as Error).message).not.toContain("perfectly-fine.mp4");
+  });
+
+  it.each([
+    ["zh-CN", "导出没有开始：读取素材的组件不可用，没法检查片段。下一步：重新安装 Nomi（不需要单独安装 FFmpeg）。"],
+    ["en", "The export did not start: the component that reads your media is unavailable, so Nomi can't check your clips. Next: reinstall Nomi (you don't need to install FFmpeg separately)."],
+  ] as const)("reports an unavailable media check on an image-only timeline in %s", async (locale, message) => {
+    setDesktopLocale(locale);
+    vi.mocked(decodeMediaFile).mockRejectedValueOnce(new MediaProbeError("probe_unavailable", "media reader unavailable"));
+
+    const error = await probeFailure([asset("still", "image", "poster.png")]);
+
+    expect(error).toBeInstanceOf(ExportFailedError);
+    expect(error).toMatchObject({ code: "probe_unavailable", message });
+    expect(error.message).not.toMatch(/声音|音频|sound|audio/i);
   });
 
   it("uses a different message from a single unreadable file (two failures, two next steps)", () => {
