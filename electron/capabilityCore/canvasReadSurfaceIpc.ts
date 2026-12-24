@@ -25,6 +25,7 @@ import {
 import type { ProjectBinding } from '../shared/projectBinding';
 
 const SURFACE_SUSPEND_CHANNEL = "nomi:surface:suspend";
+const SURFACE_READ_PROJECT_FOR_OPENING_CHANNEL = "nomi:surface:readProjectForOpening";
 const SURFACE_COMMIT_CANVAS_READ_CHANNEL = "nomi:surface:commitCanvasRead";
 const SURFACE_RELEASE_CHANNEL = "nomi:surface:release";
 const SURFACE_CAPTURE_CANVAS_READ_SNAPSHOT_CHANNEL = "nomi:surface:captureCanvasReadSnapshot";
@@ -89,6 +90,8 @@ export function registerCanvasReadSurfaceIpc(
     registry: CanvasReadSurfaceRegistry;
     ownerAuthority: SurfaceOwnerAuthorityRuntime;
     capturedSnapshots: CapturedCanvasReadSnapshotRegistry;
+    /** 打开项目的读盘（projectOpenRead.readProjectForOpening）；只经 registry.readForOpening 调。 */
+    readProjectForOpening(projectId: string): Promise<unknown>;
   }>,
 ): CanvasReadSurfaceIpcCapture {
   const ownerRecords = new WeakMap<WebContents, OwnerRecord>();
@@ -239,6 +242,29 @@ export function registerCanvasReadSurfaceIpc(
       return { ok: true, value: { suspension } } as const;
     } catch (error) {
       return errorEnvelope(error);
+    }
+  });
+
+  // 打开项目唯一的读盘口：登记「正在打开哪个项目」和读盘是同一步，界面拿不到一份没登记过的盘上内容。
+  ipcMain.handle(SURFACE_READ_PROJECT_FOR_OPENING_CHANNEL, async (event, request: unknown) => {
+    try {
+      try {
+        assertTrustedSender(event);
+      } catch {
+        throw new SurfacePortError("surface_owner_mismatch");
+      }
+      const owner = captureOwnerFromTrustedSender(event);
+      const suspension = input.registry.resolveSuspensionWire(owner, field(request, "suspension"));
+      const requestedProjectId = projectId(request);
+      const record = await input.registry.readForOpening(
+        owner,
+        { projectId: requestedProjectId, suspension },
+        () => input.readProjectForOpening(requestedProjectId),
+      );
+      return { ok: true, value: { record } } as const;
+    } catch (error) {
+      if (error instanceof SurfacePortError) return errorEnvelope(error);
+      throw error; // 读盘自己的失败（文件坏了、没权限）原样交回：界面按它决定提示和恢复。
     }
   });
 

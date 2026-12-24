@@ -110,6 +110,7 @@ export const NON_MONEY_KEYS = Object.freeze([
   'director.timelineInspector.freeOrientation',
   'director.camera.captureNeedsFree',
   'generationCommon.production.canvasLanding.actionFailure.ledgerWriteFailed',
+  'runtime.export.media.freeSpace',
 ])
 
 const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')

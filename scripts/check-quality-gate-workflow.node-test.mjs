@@ -295,6 +295,9 @@ test('contracts-hooks 是 Contracts 拆出的并行作业：非草稿必跑、�
   // 切开的两半：一边 --except、一边 --only，点名同一道门；两边都走 gates:contracts（同一份清单）
   assert.deepEqual(STAGES.contracts.args, ['run', 'gates:contracts', '--except=check:claude-hooks-real-entry'])
   assert.deepEqual(STAGES['contracts-hooks'].args, ['run', 'gates:contracts', '--only=check:claude-hooks-real-entry'])
+  assert.deepEqual(hooks.strategy, { 'fail-fast': false, matrix: { shard: [1, 2, 3] } })
+  const hookStep = hooks.steps.find((step) => step.run === 'pnpm run test:system:contracts-hooks')
+  assert.equal(hookStep?.env?.HOOK_ENTRY_SHARD, '${{ matrix.shard }}')
   // 两个作业的环境一致（同一批 *_BASE_REF / GH_*），否则「挪位置」会变成「换条件」
   assert.deepEqual(hooks.env, workflow.jobs.contracts.env)
 })
@@ -1233,7 +1236,8 @@ test('H4b full receipt checks match the workflow matrix', scopeFixtureOptions, (
 
   // The rename selects full. Receipt checks must exactly match the current workflow matrix.
   const jobs = workflow.jobs
-  const names = [jobs.quality.name, jobs.scope.name, jobs.contracts.name, jobs['contracts-hooks'].name,
+  const names = [jobs.quality.name, jobs.scope.name, jobs.contracts.name,
+    ...jobs['contracts-hooks'].strategy.matrix.shard.map((n) => `${jobs['contracts-hooks'].name} (${n})`),
     jobs['mac-package'].name, ...CORE_SMOKE_BLOCKING_CHECK_NAMES]
   for (const id of ['unit', 'desktop-linux', 'canvas-acceptance', 'canvas-performance']) {
     const job = jobs[id]

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { getDesktopBridge } from '../../../desktop/bridge'
 import type { GenerationNodeResult } from '../model/generationCanvasTypes'
-import { isRemoteHttpUrl, localizeRemoteResultUrl } from './resultAssetLocalization'
+import { isRemoteHttpUrl, localizeRemoteResultUrl, resetRemoteMediaSavesForTests, saveRemoteMedia, subscribeRemoteMediaSaved } from './resultAssetLocalization'
 import { MEDIA_TRANSFER_STEP_MAX_MS } from './generationPhaseDeadline'
 
 vi.mock('../../../desktop/bridge', () => ({ getDesktopBridge: vi.fn() }))
@@ -29,6 +29,7 @@ describe('isRemoteHttpUrl', () => {
 describe('localizeRemoteResultUrl — 厂商临时 URL 落地结构闸', () => {
   beforeEach(() => {
     mockedBridge.mockReset()
+    resetRemoteMediaSavesForTests()
   })
 
   it('nomi-local 结果 → 原样返回，绝不调 bridge（主进程已本地化时的零开销 no-op）', async () => {
@@ -56,6 +57,8 @@ describe('localizeRemoteResultUrl — 厂商临时 URL 落地结构闸', () => {
       // 结果记着是视频：主进程落盘关口按字节核它（V-1213）。
       expectedKind: 'video',
       ownerNodeId: 'node-1',
+      // 刚生成出来的：同一个地址以前存过也要真下。
+      linkOf: 'new-result',
     })
   })
 
@@ -119,5 +122,65 @@ describe('localizeRemoteResultUrl — 厂商临时 URL 落地结构闸', () => {
     mockedBridge.mockReturnValue(undefined as unknown as ReturnType<typeof getDesktopBridge>)
     const result = videoResult('https://cdn.vendor/v.mp4')
     expect(await localizeRemoteResultUrl(result, 'proj-1', 'node-1')).toBe(result)
+  })
+})
+
+describe('saveRemoteMedia — 正在下的并进同一次，存成了哪个文件只认磁盘', () => {
+  const request = { projectId: 'proj-1', url: 'https://cdn.vendor/v.mp4', expectedKind: 'video', ownerNodeId: 'node-1', linkOf: 'existing-reference' } as const
+  const saved = { ok: true, asset: { id: 'a1', data: { url: 'nomi-local://asset/proj-1/assets/generated/v.mp4' } } }
+
+  beforeEach(() => {
+    mockedBridge.mockReset()
+    resetRemoteMediaSavesForTests()
+  })
+
+  it('同时要只问一次；存好以后再要，去问主进程（文件可能删了）；别的项目另算', async () => {
+    const importRemoteUrl = vi.fn().mockResolvedValue(saved)
+    mockedBridge.mockReturnValue(bridgeWithImport(importRemoteUrl))
+    const [first, second] = await Promise.all([saveRemoteMedia(request), saveRemoteMedia({ ...request, ownerNodeId: null })])
+    expect(second).toBe(first)
+    expect(importRemoteUrl).toHaveBeenCalledTimes(1)
+    await saveRemoteMedia(request)
+    expect(importRemoteUrl).toHaveBeenCalledTimes(2)
+    expect(importRemoteUrl).toHaveBeenLastCalledWith(expect.objectContaining({ linkOf: 'existing-reference' }))
+    await Promise.all([saveRemoteMedia(request), saveRemoteMedia({ ...request, projectId: 'proj-2' })])
+    expect(importRemoteUrl).toHaveBeenCalledTimes(4)
+  })
+
+  it('新结果正在下，引用并进去；引用正在下，新结果另下一次', async () => {
+    const importRemoteUrl = vi.fn().mockResolvedValue(saved)
+    mockedBridge.mockReturnValue(bridgeWithImport(importRemoteUrl))
+    await Promise.all([saveRemoteMedia({ ...request, linkOf: 'new-result' }), saveRemoteMedia(request)])
+    expect(importRemoteUrl).toHaveBeenCalledTimes(1)
+    await Promise.all([saveRemoteMedia(request), saveRemoteMedia({ ...request, linkOf: 'new-result' })])
+    expect(importRemoteUrl).toHaveBeenCalledTimes(3)
+  })
+
+  it('没存成的不记：原因原样抛出，下次会真的再下一遍', async () => {
+    const importRemoteUrl = vi.fn()
+      .mockResolvedValueOnce({ ok: false, failure: { code: 'capability_execution_failed', reason: 'no-disk-space' } })
+      .mockResolvedValueOnce(saved)
+    mockedBridge.mockReturnValue(bridgeWithImport(importRemoteUrl))
+    await expect(saveRemoteMedia(request)).rejects.toMatchObject({ reason: 'no-disk-space' })
+    await expect(saveRemoteMedia(request)).resolves.toMatchObject({ id: 'a1' })
+    expect(importRemoteUrl).toHaveBeenCalledTimes(2)
+  })
+
+  it('主进程说成了却没给本机地址 → 算没存成，不当成功', async () => {
+    mockedBridge.mockReturnValue(bridgeWithImport(vi.fn().mockResolvedValue({ ok: true, asset: { id: 'a1', data: {} } })))
+    await expect(saveRemoteMedia(request)).rejects.toMatchObject({ reason: 'import-failed' })
+  })
+
+  it('谁发起的都通知，包括直接拿到已存好那份的；退订后不再通知', async () => {
+    mockedBridge.mockReturnValue(bridgeWithImport(vi.fn().mockResolvedValue(saved)))
+    const listener = vi.fn()
+    const unsubscribe = subscribeRemoteMediaSaved(listener)
+    await saveRemoteMedia(request)
+    await saveRemoteMedia(request)
+    expect(listener).toHaveBeenCalledTimes(2)
+    expect(listener).toHaveBeenLastCalledWith({ projectId: 'proj-1', sourceUrl: request.url, kind: request.expectedKind, asset: saved.asset })
+    unsubscribe()
+    await saveRemoteMedia(request)
+    expect(listener).toHaveBeenCalledTimes(2)
   })
 })

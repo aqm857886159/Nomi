@@ -17,18 +17,18 @@
 //      已暂停 / 已取消一律不管（#934 只给「暂停中」开了口子），于是取消后的慢镜头、已暂停里点「重新取回」的那一镜
 //      钱花了、片出了，没人去取。现在三处都只问这里；派不派新活仍由调度派生按 Run 状态判，这里不管。
 import type { ProductionCommandEffect } from "./productionRunReducer";
-import type { ProductionRun, ProductionRunStatus, ProductionRunStopReason, RunCommand } from "./productionRunTypes";
+import type { ProductionRun, ProductionRunStatus, ProductionRunStop, ProductionRunStopReason, RunCommand } from "./productionRunTypes";
 import { transitionRun } from "./productionRunState";
 import { isStoppedRunStatus, parseRunStopReason } from "../shared/productionRunStop";
 import { isProductionJobInFlight, productionJobPhase } from "../shared/productionShotPhase";
 
-function moveRun(current: ProductionRun, status: ProductionRunStatus, said: ProductionRunStopReason | undefined, now: string): ProductionCommandEffect {
+function moveRun(current: ProductionRun, status: ProductionRunStatus, said: Omit<ProductionRunStop, "at"> | undefined, now: string): ProductionCommandEffect {
   const next = transitionRun(current, status, now);
   if (!isStoppedRunStatus(status)) {
     const { stop: _previousStop, ...moving } = next;
     return { run: moving, eventType: "run.status.changed", message: status };
   }
-  if (said) return { run: { ...next, stop: { reason: said, at: now } }, eventType: "run.status.changed", message: status };
+  if (said) return { run: { ...next, stop: { ...said, at: now } }, eventType: "run.status.changed", message: status };
   // 新停下必须说原因。停着之间的挪动（pausing → paused）沿用原来记下的那一个；上一版停下时没记的，照旧没记
   // （读作 unknown）——这里不替它编一个。
   if (!isStoppedRunStatus(current.status)) throw new Error(`run.status ${status} needs a stop reason (payload.reason)`);
@@ -39,7 +39,9 @@ function moveRun(current: ProductionRun, status: ProductionRunStatus, said: Prod
 export function applyRunStatus(current: ProductionRun, command: RunCommand, now: string): ProductionCommandEffect {
   const raw = command.payload.status;
   if (typeof raw !== "string" || !raw.trim()) throw new Error("Missing status");
-  return moveRun(current, raw.trim() as ProductionRunStatus, parseRunStopReason(command.payload.reason), now);
+  const reason = parseRunStopReason(command.payload.reason);
+  const { detail } = command.payload;
+  return moveRun(current, raw.trim() as ProductionRunStatus, reason && { reason, ...(typeof detail === "string" && detail ? { detail } : {}) }, now);
 }
 
 /** 交给供应商、还在跑的那件活：钱已花出、收不回，只能等它收尾。与画布上「生成中」是同一个判据（productionJobPhase）。 */

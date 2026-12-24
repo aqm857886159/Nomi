@@ -1,0 +1,25 @@
+{
+  "outputPath": "/private/tmp/nomi-old-user/film/exports/old-film-202612231903.mp4",
+  "relativeOutputPath": "exports/old-film-202612231903.mp4",
+  "bytes": 3271,
+  "durationMs": 1000,
+  "selfCheck": {
+    "contentDecoded": true,
+    "width": 1280,
+    "height": 720,
+    "durationSeconds": 1,
+    "audio": "none",
+    "black": "mostly",
+    "audioExpected": false
+  },
+  "execution": {
+    "auditManifestDigest": "525e49646e4619295098df4d954dd275dcc6fb600be89fb5e8b7adcd7a92333c",
+    "input": {
+      "kind": "webm",
+      "bytes": 1532,
+      "sha256": "c996b21abd2d7d0b1b64411e796505a69f2e2a26a8a465e62c31833081fccec2"
+    },
+    "correlationDigest": "6473b72240dad20707b52567a62ba9b02f8bf5d52e7846e511e2caf96114e196"
+  },
+  "outputMtimeMs": 1798023788209.8428
+}

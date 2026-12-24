@@ -33,7 +33,7 @@ it('opens a real v0.24.1 storyboard with every authored field and no project wri
   try {
     await openWorkspaceFolder({ rootPath: folder, initialize: false }, { createProject, selectedRootPaths: new Set([folder]), confirmInitialize: () => true, homedir: dirs.root })
     const service = createWorkbenchProjectPersistenceService({ setActiveProject: () => {}, isActiveProject: id => id === manifest.projectId })
-    const opened = await service.hydrateProject(manifest.projectId, { signal: new AbortController().signal, assertCurrent: () => {} })
+    const opened = await service.hydrateProject(manifest.projectId, { signal: new AbortController().signal, assertCurrent: () => {}, readProject: async id => ({ record: readProject(id) }) })
     expect(opened).not.toBeNull()
     expect(opened?.payload).toEqual({
       ...originalRecord.payload,

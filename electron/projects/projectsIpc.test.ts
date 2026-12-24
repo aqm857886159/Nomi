@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const mocks = vi.hoisted(() => ({ handle: vi.fn(), guard: vi.fn(), log: vi.fn() }))
 vi.mock('electron', () => ({ ipcMain: { handle: mocks.handle } }))
 vi.mock('../ipcSenderGuard', () => ({ assertTrustedSender: mocks.guard }))
-vi.mock('../assets/scratchCleanup', () => ({ sweepAbandonedUploadStaging: vi.fn() }))
 vi.mock('./repository', () => ({ projectDirById: vi.fn() }))
 vi.mock('./projectCanvasWrite', () => ({ applyCanvasNodePatch: vi.fn() }))
 vi.mock('../logging/logger', () => ({ logError: mocks.log }))
@@ -11,7 +10,7 @@ import { WORKSPACE_MANIFEST_BUSY_ERROR_NAME } from '../shared/contracts/workspac
 
 beforeEach(() => vi.clearAllMocks())
 function handler(saveProject: () => unknown) {
-  registerProjectsIpc({ registerSyncIpc: vi.fn(), listProjects: vi.fn(), createProject: vi.fn(), readProject: vi.fn(), saveProject, deleteProject: vi.fn(), diagnoseProject: vi.fn(), recoverProject: vi.fn() })
+  registerProjectsIpc({ registerSyncIpc: vi.fn(), listProjects: vi.fn(), createProject: vi.fn(), readProject: vi.fn(), readProjectAsync: vi.fn(), saveProject, deleteProject: vi.fn(), diagnoseProject: vi.fn(), recoverProject: vi.fn() })
   return mocks.handle.mock.calls.find(([channel]) => channel === 'nomi:projects:save-async')![1]
 }
 const MATRIX = [
