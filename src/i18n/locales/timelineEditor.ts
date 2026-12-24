@@ -221,7 +221,7 @@ export const enTimelineEditor = {
     split: 'Split {{clip}}', splitNone: 'Move the playhead into a clip first',
     remove: 'Delete {{clip}}', removeCaption: 'Delete this subtitle',
     selectFirst: 'Select a clip first',
-    regenerate: 'Regenerate {{clip}}', failed: '{{clip}} failed to generate', keepsPrevious: '{{reason}} · keeping the previous version',
+    regenerate: 'Regenerate {{clip}}', failed: '{{clip}} failed', keepsPrevious: '{{reason}} · keeping the previous version',
     zoom: 'Zoom', fit: 'Fit timeline', more: 'More',
     arrange_one: 'Lay out {{count}} shot in order', arrange_other: 'Lay out {{count}} shots in order', arrangeShots: 'Lay out shots in order', addMusic: 'Add music', allArranged: 'Every finished shot is already on the timeline',
   },
