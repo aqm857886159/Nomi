@@ -89,7 +89,7 @@ function HoverLayer({ zoomed, rect, zoomSrc, name, source, tip }: {
         maxWidth: HOVER_ZOOM_MAX + 12,
       }}
     >
-      <NomiImage eager src={zoomSrc} fallbackLabel={t('assetLibrary.expiredReference')} className="min-h-16 rounded-nomi-sm object-contain" style={{ maxWidth: HOVER_ZOOM_MAX, maxHeight: HOVER_ZOOM_MAX }} />
+      <NomiImage eager src={zoomSrc} fallbackLabel={t('assetLibrary.expiredReference')} className="rounded-nomi-sm object-contain" style={{ maxWidth: HOVER_ZOOM_MAX, maxHeight: HOVER_ZOOM_MAX }} />
       <span className="flex flex-col gap-0.5 px-0.5 text-caption leading-tight">
         <span className="truncate font-medium text-nomi-ink">{name}</span>
         {source ? <span className="truncate text-micro text-nomi-ink-60">{source}</span> : null}

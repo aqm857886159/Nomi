@@ -9,10 +9,10 @@ const ENTRY = 'tests/ux/fixtures/asset-mention-chip-harness.html'
 const css = freshTailwindCss()
 const fixture = useBrowserFixture({ entries: [ENTRY], browserType: chromium, ready: '[data-row="audio"]' })
 
-test('图没了、视频、音频的小块，都和好图的小块在同一行', async () => {
+test.each([['zh-CN', '图已失效'], ['en', 'Image unavailable']])('%s：图没了、视频、音频的小块，都和好图的小块在同一行', async (locale, words) => {
   const page = await fixture.browser.newPage({ viewport: { width: 700, height: 500 } })
   try {
-    await page.goto(fixture.url(ENTRY))
+    await page.goto(`${fixture.url(ENTRY)}?locale=${locale}`)
     await page.addStyleTag({ content: css })
     // 等「图没了」真发生。只等它在页面上：旧样子里图标被字挤成 0 宽，等「看得见」会等到超时，说不出错在哪。
     await page.locator('[data-row="gone"] [data-storyboard-mention-thumb] svg').waitFor({ state: 'attached' })
@@ -22,10 +22,10 @@ test('图没了、视频、音频的小块，都和好图的小块在同一行',
       window.placeholder = (cell) => {
         const box = cell.getBoundingClientRect(), mark = cell.querySelector('svg')?.getBoundingClientRect(), label = cell.querySelector('[aria-label] span')
         return {
-          text: cell.innerText.trim(),
+          text: cell.innerText.replace(/\s+/g, ' ').trim(),
           brokenImages: [...cell.querySelectorAll('img')].filter((img) => img.complete && !img.naturalWidth).length,
           markInside: !mark || (mark.width >= 8 && inside(box, mark)),
-          textInside: !label?.getClientRects().length || inside(box, label.getBoundingClientRect()),
+          textInside: !label?.getClientRects().length || (inside(box, label.getBoundingClientRect()) && label.scrollWidth <= Math.ceil(box.width)),
         }
       }
     })
@@ -43,9 +43,9 @@ test('图没了、视频、音频的小块，都和好图的小块在同一行',
     }
     // 小格子里放不下字：只画图标，不裁半截字，也不露浏览器的破图标。
     expect(rows.gone).toMatchObject({ text: '', brokenImages: 0, markInside: true })
-    // 同一张图没了，别的格子也一样；放得下字的大格子要把「图已失效」写出来。
+    // 同一张图没了，别的格子也一样；放得下字的大格子要把「图已失效」写出来，英文长也不裁。
     const cells = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('[data-cell]')].map((cell) => [cell.dataset.cell, window.placeholder(cell)])))
     const iconOnly = { text: '', brokenImages: 0, markInside: true, textInside: true }
-    expect(cells).toEqual({ 40: iconOnly, 'size-7': iconOnly, 'size-12': iconOnly, 'w-40': { ...iconOnly, text: '图已失效' } })
+    expect(cells).toEqual({ 40: iconOnly, 'size-7': iconOnly, 'size-12': iconOnly, 72: { ...iconOnly, text: words }, 'w-40': { ...iconOnly, text: words } })
   } finally { await page.close() }
 })
