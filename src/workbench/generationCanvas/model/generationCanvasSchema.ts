@@ -60,6 +60,8 @@ const generationNodeResultSchema = z.object({
   provenance: generationProvenanceSchema.optional(),
 })
 
+const tiptapDocJsonSchema = z.object({ type: z.literal('doc') }).passthrough()
+
 export const generationNodeRunRecordSchema = z.object({
   id: z.string().min(1),
   status: generationNodeRunStatusSchema,
@@ -79,6 +81,7 @@ export const generationNodeRunRecordSchema = z.object({
     before: z.string(),
     done: z.literal(true).optional(),
   }).optional(),
+  replaced: tiptapDocJsonSchema.optional(),
   error: z.string().optional(),
   raw: z.unknown().optional(),
   startedAt: z.number(),
@@ -133,7 +136,7 @@ export const generationCanvasNodeSchema = z.object({
     .optional(),
   // Phase C5: Tiptap document body for inline-editable text nodes. passthrough so
   // unknown marks/attrs survive; optional so legacy nodes without it still parse.
-  contentJson: z.object({ type: z.literal('doc') }).passthrough().optional(),
+  contentJson: tiptapDocJsonSchema.optional(),
 })
 
 const generationCanvasEdgeModeSchema = z.enum([

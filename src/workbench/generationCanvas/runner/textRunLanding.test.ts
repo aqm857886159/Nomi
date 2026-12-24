@@ -3,7 +3,7 @@ import { runGenerationNode } from './generationRunController'
 import { generateText } from './textActions'
 import { withConnectedTextPrompts } from './connectedTextPrompt'
 import { requestTaskCancel } from './localTaskControl'
-import { pendingWriting } from './textGenerationDocument'
+import { bodyBeforeReplaced, pendingWriting } from './textGenerationDocument'
 import { useGenerationQueueStore } from './generationQueueStore'
 import { __resetGenerationCanvasHistoryForTests, useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { setCanvasEventSinkForTests, type CanvasShadowEvent } from '../events/canvasEventEmitter'
@@ -43,7 +43,7 @@ let session: ProjectSessionTestHarness
 function textNode(body: string[], meta: Record<string, unknown> = {}): string {
   const { id } = store().addNode({ kind: 'text', title: '', prompt: '写', position: { x: 0, y: 0 } })
   store().writeNodeBody(id, doc(...body))
-  store().updateNode(id, { meta: { modelVendor: 'v', modelKey: 'm', ...meta } }, { history: false })
+  store().updateNode(id, { meta: { modelVendor: 'v', modelKey: 'm', textGenMode: 'append', ...meta } }, { history: false })
   return id
 }
 /** 创作者在节点里选中了第一句。 */
@@ -190,6 +190,30 @@ describe('会换掉原文的：写完了、原文没动过，才换', () => {
     expect(await run.finish()).toBe('success')
     expect(lines(node(id))).toEqual(expected)
     expect(node(id).status).toBe('success')
+  })
+
+  it('换掉的原文跟着这次运行留下，整篇连格式；往后接的不用留；下一次运行开始就清掉', async () => {
+    const [whole, picked, added] = [textNode(ORIGINAL, { textGenMode: 'replace' }), textNode(ORIGINAL, firstLine), textNode(ORIGINAL)]
+    for (const id of [whole, picked, added]) {
+      const run = await begin(id)
+      run.say('她数了三遍。')
+      await run.finish()
+    }
+    await leaveProject()
+    await comeBack()
+    expect([whole, picked, added].map((id) => bodyBeforeReplaced(node(id)))).toEqual([doc(...ORIGINAL), doc(...ORIGINAL), undefined])
+    const again = await begin(whole)
+    expect(node(whole).runs?.some((run) => run.replaced)).toBe(false)
+    await again.stop()
+  })
+
+  it('换上以后又改过字：那是创作者自己的新一版，不再拿原来的盖它', async () => {
+    const id = textNode(ORIGINAL, { textGenMode: 'replace' })
+    const run = await begin(id)
+    run.say('她数了三遍。')
+    await run.finish()
+    store().writeNodeBody(id, doc('她数了三遍，又数一遍。'))
+    expect(bodyBeforeReplaced(node(id))).toBeUndefined()
   })
 
   it.each(WAYS)('%s：要换的那段改过，一个字不动，写好的留着看，后面的图片拿到的是改过的原文', async (_way, meta) => {

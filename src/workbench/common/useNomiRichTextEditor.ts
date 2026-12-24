@@ -3,7 +3,7 @@ import { useEditor, useEditorState, type Editor, type JSONContent, type UseEdito
 import { createNodeFromContent, Extension, type EditorOptions } from '@tiptap/core'
 import { closeHistory } from '@tiptap/pm/history'
 import { Fragment, Slice, type Node as ProseMirrorNode } from '@tiptap/pm/model'
-import { Selection, TextSelection, type EditorState } from '@tiptap/pm/state'
+import { EditorState, Selection, TextSelection } from '@tiptap/pm/state'
 import { Mapping } from '@tiptap/pm/transform'
 import Placeholder from '@tiptap/extension-placeholder'
 import { markdownToTiptapContent } from '../../../electron/shared/document/markdownToTiptap'
@@ -42,6 +42,8 @@ export type NomiEditorOwner<V> = {
   write: (next: V, previous: () => V, mapping: Mapping) => void
   /** 要让撤销记录活过实例的才给（文稿）。按那一版值的对象记：值换过就认不到；没人再用那个对象，记录跟着回收。 */
   leftUndo?: WeakMap<object, EditorState>
+  /** 编辑器没开着时，此刻的值整个换掉过原来的：换之前的那一版。实例出生时补成一个撤销步，退一步就是它。 */
+  replaced?: () => V | undefined
 }
 
 /** owner 的读口（谁的字、subscribe / getSnapshot）：宿主一层层往下交，到编辑器那一层再配上写口。 */
@@ -106,6 +108,17 @@ function readDoc({ schema }: Editor, content: JSONContent): ProseMirrorNode | nu
   }
 }
 
+/** 换掉的那一刻编辑器没开着：从换之前的那一版写到现在这一版，和开着时写进来的一样是一个撤销步。 */
+function stateAfterReplacing(editor: Editor, before: JSONContent, truth: JSONContent): EditorState | undefined {
+  const [doc, now] = [readDoc(editor, before), readDoc(editor, truth)]
+  if (!doc || !now) return undefined
+  const state = EditorState.create({ doc, plugins: editor.extensionManager.plugins })
+  const { tr } = state
+  replaceChanged(tr, now)
+  editor.storage[UndoStepPerWriter.name].last = 'owner'
+  return state.apply(tr.setSelection(Selection.atStart(tr.doc)))
+}
+
 /**
  * The only door to TipTap's `useEditor` (eslint `no-restricted-imports` bans it
  * elsewhere): every Nomi editor gets the lifecycle policy above, and a caller
@@ -159,7 +172,9 @@ export function useNomiTiptapEditor<V>(options: NomiTiptapEditorOptions<V>, deps
         const truth = ownerRef.current.getSnapshot()
         created.setOptions({ content: codecRef.current.toDoc(truth, created.schema) })
         sync.reset(codecRef.current.keyOf(truth))
+        const replaced = ownerRef.current.replaced?.()
         const left = ownerRef.current.leftUndo?.get(truth as object)
+          ?? (replaced && stateAfterReplacing(created, codecRef.current.toDoc(replaced, created.schema), codecRef.current.toDoc(truth, created.schema)))
         if (!left) return
         // 撤销记录里的字属于留下它的那份 schema，新实例沿用同一份才接得上。
         created.schema = created.extensionManager.schema = left.schema

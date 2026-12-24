@@ -395,6 +395,65 @@ describe('续写写回待办、高亮、表格', () => {
   })
 })
 
+// 整组生成时，卡多半不在眼前（画布只画看得见的），编辑器没开着就没有撤销记录；原文换掉了，照样得拿得回来。
+describe('没开着的时候原文被换掉', () => {
+  const RICH = [
+    '## 雨夜码头', `${FIRST}**半张旧船票**，==别丢==。`, '- [ ] 拍雨夜\n- [x] 拍天台', '| 镜号 | 景别 |\n| --- | --- |\n| 1 | 远景 |', '1. 门口\n2. 推门', SECOND,
+  ].join('\n\n')
+  /** 这张卡没开着，一次整篇重写从头写到完；再打开。 */
+  const replacedWhileClosed = async (ending: Ending) => {
+    const original = await run<Doc>('markdown', RICH)
+    const id = await run<string>('add', original)
+    await run('continueWriting', id, ENDINGS[ending], 20, 'replace')
+    await run('show', id)
+    await page.locator(EDITOR).waitFor()
+    return { id, original }
+  }
+  /** 编辑器给每块补上的默认属性不算不一样。 */
+  const readBack = (doc: Doc): Promise<Doc> => page.evaluate((json) => (window as unknown as { editor: () => { schema: { nodeFromJSON: (json: unknown) => { toJSON: () => Doc } } } }).editor().schema.nodeFromJSON(json).toJSON(), doc)
+
+  it.each(Object.keys(ENDINGS) as Ending[])('写回来的以%s结尾：打开看到的是新的一版；点进去打一个字，⌘Z 先退这个字，再按一次原文整篇回来，格式和段落都在；重做全回来', async (ending) => {
+    const { id, original } = await replacedWhileClosed(ending)
+    const words = await savedWords(id)
+    expect(wordsIn(await docNow())).toBe(words)
+    const typed = await typeInFirstParagraph('好')
+    await page.keyboard.press(UNDO)
+    expect(wordsIn(await docNow())).toBe(words)
+    await page.keyboard.press(UNDO)
+    expect(await docNow()).toEqual(await readBack(original))
+    expect(await run('body', id)).toEqual(await readBack(original))
+    await page.keyboard.press(REDO)
+    await page.keyboard.press(REDO)
+    expect(await docNow()).toEqual(typed)
+  })
+
+  it('打开只是看看：盘上一个字不动，也不算改过', async () => {
+    const { id } = await replacedWhileClosed('段落')
+    const saved = await run('body', id)
+    await page.locator(`${EDITOR} p`).first().click()
+    expect(await run('body', id)).toBe(saved)
+  })
+
+  it('原文拿回来以后关掉再开：还是原文，⌘Z 不再翻回去', async () => {
+    const { id, original } = await replacedWhileClosed('段落')
+    await page.locator(`${EDITOR} p`).first().click()
+    await page.keyboard.press(UNDO)
+    await reopen(id)
+    await page.locator(`${EDITOR} p`).first().click()
+    await page.keyboard.press(UNDO)
+    expect(await docNow()).toEqual(await readBack(original))
+  })
+
+  it('换掉以后自己又改过：关掉再开，⌘Z 不会一下退回原文，把改的一起盖掉', async () => {
+    const { id } = await replacedWhileClosed('段落')
+    const mine = await typeInFirstParagraph('好')
+    await reopen(id)
+    await page.locator(`${EDITOR} p`).first().click()
+    await page.keyboard.press(UNDO)
+    expect(await docNow()).toEqual(mine)
+  })
+})
+
 describe('模型在写，创作者接着打字', () => {
   const MINE = '她又看了一眼。'
   const THEIRS = '她数了三遍。'
@@ -709,15 +768,16 @@ describe('往正文里落字，键盘在哪还在哪', () => {
   })
 
   it.each([
-    ['续写', { textGenMode: 'append' }, SEND, [FIRST, SECOND, `${REWRITTEN}好`]],
-    ['改写选中的字', { textGenMode: 'rewrite' }, SEND, [`${REWRITTEN}好`, SECOND]],
-    ['整篇重写', { textGenMode: 'replace' }, SEND, [`${REWRITTEN}好`]],
+    ['续写', { meta: { textGenMode: 'append' } }, SEND, [FIRST, SECOND, `${REWRITTEN}好`]],
+    ['改写选中的字', { meta: { textGenMode: 'rewrite' } }, SEND, [`${REWRITTEN}好`, SECOND]],
+    ['整篇重写', { meta: { textGenMode: 'replace' } }, SEND, [`${REWRITTEN}好`]],
+    ['发送（只写了要求）', { prompt: '改短一点' }, SEND, [`${REWRITTEN}好`]],
     ['扩写', {}, '[data-text-process-presets] [data-preset="expand"]', [`${REWRITTEN}好`]],
-  ])('自己按了%s，哪儿都没点：写完直接接着打，字落在新写的后面', async (_kind, meta, button, expected) => {
+  ])('自己按了%s，哪儿都没点：写完直接接着打，字落在新写的后面', async (_kind, patch, button, expected) => {
     const { id } = await openTwo()
     await page.locator(`${EDITOR} p`).first().click()
     await selectText(1, FIRST.length + 1)
-    await run('prepare', id, { meta }, REWRITTEN)
+    await run('prepare', id, patch, REWRITTEN)
     await press(id, button)
     await letItFinish()
     expect(await keyboardIn()).toBe('正文')

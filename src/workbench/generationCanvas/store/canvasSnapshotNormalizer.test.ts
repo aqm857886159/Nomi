@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { productionRunRecordId } from '../../../../electron/shared/productionShotPhase'
 import { normalizeStoreSnapshot } from './canvasSnapshotNormalizer'
+import { tiptapDocFromPlainText } from '../../../../electron/shared/canvas/textNodeBody'
+import { asksToWrite } from '../runner/textGenerationDocument'
 import { __resetGenerationCanvasHistoryForTests, useGenerationCanvasStore } from './generationCanvasStore'
 import { classifyGenerationError } from '../../observability/classifyError'
 import { localStepRedoOf } from '../nodes/localStepRedo'
@@ -8,6 +10,29 @@ import { taskCancelRoute } from '../model/taskCancelRoute'
 
 // 重启收敛：磁盘里 status 仍 running/queued 的节点（上次退出时正在生成，已无活轮询循环）→
 // 有 taskId 收敛成 recoverable（可重新拉取，重启后也能），无 taskId 收敛成 idle。progress 一律清空。
+/** v0.25.1 从素材盒拖一条提示词进画布，盘上留下的样子（components/canvasStageDrop.ts：prompt 和正文各写一份）。 */
+describe('normalizeStoreSnapshot — 以前拖进来的提示词卡', () => {
+  const PROMPT = '雨夜街道\n\n霓虹反光 '
+  const card = (more: Record<string, unknown> = {}) => normalizeStoreSnapshot({ nodes: [{
+    id: 'n1', kind: 'text', title: '雨夜', position: { x: 0, y: 0 }, prompt: PROMPT, meta: { source: 'browser-asset', browserAssetId: 'a', fileName: '雨夜.md' },
+    contentJson: tiptapDocFromPlainText(PROMPT), ...more,
+  }] }).nodes[0]!
+
+  it('没动过的：他的字只在正文里，不算叫它写', () => {
+    expect(card()).toMatchObject({ prompt: '', contentJson: tiptapDocFromPlainText(PROMPT) })
+    expect(asksToWrite(card())).toBe(false)
+  })
+
+  it.each([
+    ['在「要怎么改」里写过别的', { prompt: '改短一点' }],
+    ['正文改过，分不出那一栏是不是他写的', { contentJson: tiptapDocFromPlainText('雨夜码头') }],
+    ['不是拖进来的', { meta: {} }],
+  ])('%s：一个字不动', (_label, more) => {
+    const { prompt, contentJson } = card(more)
+    expect({ prompt, contentJson }).toEqual({ prompt: PROMPT, contentJson: tiptapDocFromPlainText(PROMPT), ...('meta' in more ? {} : more) })
+  })
+})
+
 describe('normalizeStoreSnapshot — 重启收敛卡住的 mid-flight 节点', () => {
   function nodeWith(extra: Record<string, unknown>) {
     return { id: 'n1', kind: 'video', title: '镜头1', position: { x: 0, y: 0 }, ...extra }

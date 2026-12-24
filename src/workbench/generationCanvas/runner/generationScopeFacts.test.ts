@@ -58,6 +58,18 @@ describe('依赖分波', () => {
       expect(plan.blocked).toEqual([])
     })
 
+    it.each([
+      ['什么都没叫它写', { prompt: ' ' }, false],
+      ['写了要求', { prompt: '写长一点' }, true],
+      ['选过续写', { prompt: '', meta: { textGenMode: 'append' } }, true],
+      ['点过扩写', { prompt: '', meta: { textGenPreset: 'expand' } }, true],
+      ['留着一个不认识的预设', { prompt: '', meta: { textGenPreset: 'later-version' } }, false],
+    ] as const)('%s：这一批带不带它', (_label, more, joins) => {
+      const plan = waves(['文字', '图'], { nodes: [words('文字', more as Partial<GenerationCanvasNode>), node('图')], edges: [edge('文字', '图', 'reference')] })
+      expect(plan.rows.map((row) => row.id)).toEqual(joins ? ['文字', '图'] : ['图'])
+      expect(plan.waves).toEqual(joins ? [['文字'], ['图']] : [['图']])
+    })
+
     it('写好的文字默认不勾，图不等它；勾上了就先重写', () => {
       const graph = { nodes: [words('文字', { status: 'success' }), node('图')], edges: [edge('文字', '图', 'reference')] }
       const plan = waves(['文字', '图'], graph)

@@ -7,6 +7,7 @@ import i18n from '../../../i18n'
 // 注意：这是 store 专用的深度归一化（过滤未知 kind、position 兜底、groups 走 zod、edges 校验端点），
 // 与 workbenchPersistence.ts 的轻量直通版 normalizeGenerationCanvasSnapshot 行为不同，故改名 normalizeStoreSnapshot。
 import { isRetiredShotTableNode, normalizeShotTableMeta } from '../../../../electron/shared/canvas/shotTable'
+import { docToPlainText, tiptapDocFromPlainText } from '../../../../electron/shared/canvas/textNodeBody'
 import { convergeDeconstructionNodes } from '../nodes/shotTable/deconstructionLifecycle'
 import { isGenerationNodeKind } from '../model/generationNodeKinds'
 import { normalizeParameterEdges } from '../model/parameterReferenceSlots'
@@ -118,6 +119,15 @@ function migrateProductionPreviewResults(node: Omit<GenerationCanvasNode, 'categ
   return { ...node, ...(result ? { result } : {}), ...(history ? { history } : {}) }
 }
 
+/**
+ * v0.25.1 及以前，从素材盒拖进来的提示词写了两遍：正文一份，「要怎么改」那一栏又一份。那一栏现在是「叫没叫它写」的依据，
+ * 留着会把创作者自己的提示词当成要求整篇换掉。两份还一字不差的清掉那一栏；拖进来以后改过的分不出哪句是他写的，不动。
+ */
+function withoutDroppedPromptCopy(node: Omit<GenerationCanvasNode, 'categoryId'>): Omit<GenerationCanvasNode, 'categoryId'> {
+  if (node.kind !== 'text' || node.meta?.source !== 'browser-asset' || !node.prompt) return node
+  return docToPlainText(tiptapDocFromPlainText(node.prompt)) === docToPlainText(node.contentJson) ? { ...node, prompt: '' } : node
+}
+
 function colorTokenField(value: unknown): { colorToken?: string } {
   const token = normalizeGroupColorToken(value)
   return token ? { colorToken: token } : {}
@@ -164,7 +174,7 @@ export function normalizeStoreSnapshot(input: unknown): GenerationCanvasSnapshot
         // 这里只是它的三条读路径之一（另两条是事件尾巴重放与外部图应用），
         // 且必须在**重放之后**再收敛一次——2026-09-10 那句只在这里收敛的 `running → idle`
         // 会被事件尾巴原样盖回去，等于没收敛（T-ED-06）。
-        const convergedNode = convergeStuckMidFlightNode(migrateProductionPreviewResults(normalizedNode))
+        const convergedNode = convergeStuckMidFlightNode(migrateProductionPreviewResults(withoutDroppedPromptCopy(normalizedNode)))
         return [categoryId ? { ...convergedNode, categoryId } : convergedNode]
       })
     : []

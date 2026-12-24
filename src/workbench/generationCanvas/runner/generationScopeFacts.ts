@@ -13,9 +13,10 @@ import {
   type ScopeItemFacts,
 } from '../../../../electron/shared/agentCapabilities/generationShotScope'
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../model/generationCanvasTypes'
-import { GENERATION_NODE_KINDS, getGenerationNodeExecutionKind, type GenerationNodeKind } from '../model/generationNodeKinds'
+import { GENERATION_NODE_KINDS, getGenerationNodeExecutionKind } from '../model/generationNodeKinds'
 import { isAnchorFrozen, isVisualAnchorNode } from '../model/anchorBibleKeys'
 import { isTextPromptEdge } from '../agent/referenceEdgeCapability'
+import { asksToWrite } from './textGenerationDocument'
 import { isGenerationNodeBusy } from '../components/canvasProductionScope'
 import { useProductionCanvasLandingStore } from '../../production/productionCanvasLandingStore'
 import type { ProductionRunsById } from '../../production/productionShotOwnership'
@@ -45,16 +46,20 @@ function busyReader(reading: ScopeBusyReading): (node: GenerationCanvasNode) => 
   return (node) => isGenerationNodeBusy(node, runs) || occupied.has(node.id)
 }
 
-/** 不认识的种类（旧版本 / 别处写进来的）不能生成——事实里要读整张图，上游卡的种类不一定是生成节点。 */
-function isGeneratableKind(kind: string): boolean {
-  return (GENERATION_NODE_KINDS as readonly string[]).includes(kind) && Boolean(getGenerationNodeExecutionKind(kind as GenerationNodeKind))
+/**
+ * 不认识的种类（旧版本 / 别处写进来的）不能生成——事实里要读整张图，上游卡的种类不一定是生成节点。
+ * 没叫它写的文字卡也不算：它的正文就是创作者自己打好的字，接着它的图直接用。
+ */
+function isGeneratable(node: GenerationCanvasNode): boolean {
+  const execution = (GENERATION_NODE_KINDS as readonly string[]).includes(node.kind) && getGenerationNodeExecutionKind(node.kind)
+  return execution === 'text' ? asksToWrite(node) : Boolean(execution)
 }
 
 function itemOf(node: GenerationCanvasNode, busy: (node: GenerationCanvasNode) => boolean): ScopeItemFacts {
   return {
     id: node.id,
     title: node.title,
-    generatable: isGeneratableKind(node.kind),
+    generatable: isGeneratable(node),
     hasResult: hasUsableResult(node),
     frozen: isAnchorFrozen(node),
     recoverable: node.status === 'recoverable',

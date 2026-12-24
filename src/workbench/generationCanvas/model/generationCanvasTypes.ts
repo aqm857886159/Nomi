@@ -195,6 +195,8 @@ export type GenerationNodeRunRecord = {
   /** Sealed atomically with this run's generated document, never ordinary editing. */
   textDocumentDigest?: string
   writing?: TextWriting
+  /** 这次把原文换掉了：换之前的那一篇。落地时节点没开着，编辑器里没有撤销步，打开时靠它补。下一次运行起跑时清掉。 */
+  replaced?: TiptapDocJson
   settledCredits?: number
   settledUsd?: number
   remoteExpiresAt?: number

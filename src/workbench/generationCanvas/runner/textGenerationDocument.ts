@@ -6,16 +6,27 @@ import { parseRichText, replaceSpan, spanHolds, type TextSpan } from '../../comm
 import { readTextProcessPreset } from './textProcessPresets'
 
 /**
- * 文本节点的三种写法：append 续写（默认）、replace 整篇重写、rewrite 改写选中的那段。
+ * 文本节点的三种写法：append 续写、replace 整篇重写、rewrite 改写选中的那段。
  *
  * 模型写的字怎么进正文，只有这个文件说了算：写的时候放在运行记录的 `writing` 里，正文一个字不动；
  * 写完、停下、断掉时 landWriting 并一次。节点有没有开着、项目在不在前台，都走这一条。
  */
 export type TextGenMode = 'append' | 'replace' | 'rewrite'
 
-export function getTextGenMode(node: Pick<GenerationCanvasNode, 'meta'>): TextGenMode {
+/** 创作者自己选的写法；没选过是 null。 */
+export function chosenTextGenMode(node: Pick<GenerationCanvasNode, 'meta'>): TextGenMode | null {
   const mode = node.meta?.textGenMode
-  return mode === 'replace' || mode === 'rewrite' ? mode : 'append'
+  return mode === 'append' || mode === 'replace' || mode === 'rewrite' ? mode : null
+}
+
+/** 没选过写法、写了要求 = 按那句话改整篇。按发送和框在一起生成是同一种写法，都从这里来。 */
+export function getTextGenMode(node: Pick<GenerationCanvasNode, 'meta' | 'prompt'>): TextGenMode {
+  return chosenTextGenMode(node) ?? (node.prompt?.trim() ? 'replace' : 'append')
+}
+
+/** 创作者叫没叫这张文字卡写：写了要求、选过写法、点过扩写这类预设，有一样就算。发送按钮亮不亮、整组生成带不带它，都问这一句。 */
+export function asksToWrite(node: Pick<GenerationCanvasNode, 'meta' | 'prompt'>): boolean {
+  return Boolean(node.prompt?.trim() || chosenTextGenMode(node) || readTextProcessPreset(node.meta))
 }
 
 export { docToPlainText }
@@ -45,7 +56,7 @@ export function bodyFingerprint(body: TiptapDocJson | undefined): string {
 }
 
 /** 这次用哪种写法、字落到哪。选中改写要选的那段还在原处，不在就当续写；正文是空的，怎么写都是往后写。 */
-export function planTextRun(node: Pick<GenerationCanvasNode, 'meta' | 'contentJson'>): { mode: TextGenMode; into: TextWriting['into'] } {
+export function planTextRun(node: Pick<GenerationCanvasNode, 'meta' | 'prompt' | 'contentJson'>): { mode: TextGenMode; into: TextWriting['into'] } {
   // 加工框的预设（扩写 / 看图写描述 / 翻译 / 拆成多条）= 整篇重写成新的一版。
   const mode = readTextProcessPreset(node.meta) ? 'replace' : getTextGenMode(node)
   if (mode === 'replace') return { mode, into: bodyBlocks(node.contentJson).length ? 'whole' : 'end' }
@@ -59,8 +70,14 @@ export function pendingWriting(node: Pick<GenerationCanvasNode, 'runs'>): TextWr
   return node.runs?.find((run) => run.writing)?.writing
 }
 
+/** 正文还是上一次运行换上去的那一篇：换之前的那一篇。改过一个字就没有了，那是创作者自己的新一版。 */
+export function bodyBeforeReplaced(node: Pick<GenerationCanvasNode, 'runs' | 'contentJson'>): TiptapDocJson | undefined {
+  const run = node.runs?.find((candidate) => candidate.replaced)
+  return run && run.textDocumentDigest === textDocumentDigest(node.contentJson) ? run.replaced : undefined
+}
+
 /** 起跑时放进运行记录的那一份。 */
-export function startWriting(node: Pick<GenerationCanvasNode, 'meta' | 'contentJson'>): TextWriting {
+export function startWriting(node: Pick<GenerationCanvasNode, 'meta' | 'prompt' | 'contentJson'>): TextWriting {
   return { text: '', into: planTextRun(node).into, before: bodyFingerprint(node.contentJson) }
 }
 

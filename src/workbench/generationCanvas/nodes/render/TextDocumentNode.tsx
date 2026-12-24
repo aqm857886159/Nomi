@@ -34,7 +34,7 @@ import { requestTaskCancel } from '../../runner/localTaskControl'
 import { taskCancelRoute } from '../../model/taskCancelRoute'
 import { presetBlockHint, runTextPreset, useTextPresetBlocks } from '../textProcessRun'
 import { TEXT_PROCESS_PRESET_LABEL_KEY, countSplitItems, type TextProcessPresetId } from '../../runner/textProcessPresets'
-import { docToPlainText, pendingWriting } from '../../runner/textGenerationDocument'
+import { bodyBeforeReplaced, docToPlainText, pendingWriting } from '../../runner/textGenerationDocument'
 import { NomiLoadingMark, TooltipProvider } from '../../../../design'
 import { useNodePromptFocusRequest, type NodePromptFocusAt } from '../nodePromptFocus'
 import type { TextSpan } from '../../../common/richTextContent'
@@ -86,6 +86,10 @@ function TextDocumentNodeImpl({ node, onEditingChange }: Props): JSX.Element {
     id: node.id,
     subscribe: useGenerationCanvasStore.subscribe,
     getSnapshot: () => (useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === node.id)?.contentJson ?? EMPTY_DOC) as JSONContent,
+    replaced: () => {
+      const current = useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === node.id)
+      return current && bodyBeforeReplaced(current) as JSONContent | undefined
+    },
     write: handleChange,
   }), [node.id, handleChange])
 

@@ -189,7 +189,7 @@ function resultPatch(
         durationSeconds: result.durationSeconds ?? target.durationSeconds,
         progress: undefined,
         error: undefined,
-        ...(target.writing ? { writing: undefined, ...digestOfApprovedText(node, target.writing, written.contentJson) } : {}),
+        ...(target.writing ? { writing: undefined, ...sealApprovedText(node, target.writing, written.contentJson) } : {}),
       }, completedAt))
     : node.runs
   if (nextRuns !== node.runs) patch.runs = nextRuns
@@ -213,9 +213,10 @@ function resultPatch(
   return { ...patch, ...(liveDisplay(node, nextRuns || []) ?? { status: 'success', error: undefined, progress: undefined }) }
 }
 
-/** 写的时候正文没人动过：这一版就是批准过的那份输入写出来的，记下指纹，同一批里接着它的节点才放行。 */
-function digestOfApprovedText(node: GenerationCanvasNode, writing: TextWriting, landed: TiptapDocJson | undefined): Pick<GenerationNodeRunRecord, 'textDocumentDigest'> {
-  return landed && bodyFingerprint(node.contentJson) === writing.before ? { textDocumentDigest: textDocumentDigest(landed) } : {}
+/** 写的时候正文没人动过：这一版就是批准过的那份输入写出来的，记下指纹，同一批里接着它的节点才放行。换掉了原文的，原文一起留下。 */
+function sealApprovedText(node: GenerationCanvasNode, writing: TextWriting, landed: TiptapDocJson | undefined): Pick<GenerationNodeRunRecord, 'textDocumentDigest' | 'replaced'> {
+  if (!landed || bodyFingerprint(node.contentJson) !== writing.before) return {}
+  return { textDocumentDigest: textDocumentDigest(landed), ...(writing.into === 'end' ? {} : { replaced: node.contentJson }) }
 }
 
 type StatusOutcome = Extract<NodeRunOutcome, { kind: 'status' }>
@@ -304,8 +305,8 @@ function hostOpenRunPatch(node: GenerationCanvasNode, outcome: Extract<NodeRunOu
 }
 
 function runStartedPatch(node: GenerationCanvasNode, run: GenerationNodeRunRecord): NodeRunOutcomePatch {
-  // 上一次没换上的字留到这里为止。
-  const earlier = (node.runs || []).map((entry) => entry.writing && isEndedRun(entry) ? { ...entry, writing: undefined } : entry)
+  // 上一次没换上的字、换掉的原文，留到这里为止。
+  const earlier = (node.runs || []).map((entry) => (entry.writing || entry.replaced) && isEndedRun(entry) ? { ...entry, writing: undefined, replaced: undefined } : entry)
   const runs = insertRun(earlier, run)
   return { ...projectNodeDisplay(node, runs), runs }
 }

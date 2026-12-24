@@ -345,12 +345,35 @@ it('the picture and the video wait for the text written in the same batch, then 
 })
 
 it.each([
+  ['a written request', { prompt: 'make it longer' }, 'written by the model'],
   ['continue chosen without a request', { meta: { textGenMode: 'append' } }, 'original\nwritten by the model'],
   ['the expand preset', { meta: { textGenPreset: 'expand' } }, 'written by the model'],
 ] as const)('a text card asked to write goes first: %s', async (_label, card, words) => {
   const run = await runTogether(card, ['image'])
   expect(run.sent).toEqual(['text', 'image'])
   expect(run.received).toEqual([[words]])
+})
+
+it('generating the group again leaves the words already written alone, and a picture added later uses them', async () => {
+  const run = await runTogether({ prompt: 'make it longer' }, ['image'])
+  const store = useGenerationCanvasStore.getState()
+  const text = store.nodes.find((node) => node.kind === 'text')!
+  const added = store.addNode({ kind: 'image', prompt: 'another picture' })
+  store.connectNodes(text.id, added.id, 'reference')
+  const again = planCanvasGenerationScope('group', useGenerationCanvasStore.getState().nodes.map((node) => node.id), useGenerationCanvasStore.getState())
+  expect(again.rows.map((row) => [row.id, row.state])).toContainEqual([text.id, 'unchecked'])
+  expect(again.members).toEqual([added.id])
+  await confirmAndRunPlan(again, { placement: selectionPlacement(), initiator: 'user' as const, concurrency: 3 })
+  expect(run.sent).toEqual(['text', 'image', 'image'])
+  expect(run.received).toEqual([['written by the model'], ['written by the model']])
+  expect(docToPlainText(useGenerationCanvasStore.getState().nodes.find((node) => node.id === text.id)!.contentJson)).toBe('written by the model')
+})
+
+it('a text card nobody asked to write is left alone: the picture gets what the creator typed and no text model is called', async () => {
+  const run = await runTogether({}, ['image'])
+  expect(run.sent).toEqual(['image'])
+  expect(run.received).toEqual([['original']])
+  expect(run.statuses).toEqual(['idle', 'success'])
 })
 
 it.each(['fails', 'is stopped', 'is not put in because the text was edited'] as const)('nothing is sent with the old words when the writing %s', async (how) => {

@@ -34,8 +34,11 @@ beforeEach(async () => {
 afterEach(() => session.dispose())
 
 describe('getTextGenMode', () => {
-  it('默认 append，识别 replace/rewrite', () => {
+  it('选过的照选的来；没选过，写了要求 = 改整篇，没写 = 续写', () => {
     expect(getTextGenMode({ meta: undefined })).toBe('append')
+    expect(getTextGenMode({ prompt: ' ', meta: undefined })).toBe('append')
+    expect(getTextGenMode({ prompt: '改短', meta: undefined })).toBe('replace')
+    expect(getTextGenMode({ prompt: '改短', meta: { textGenMode: 'append' } })).toBe('append')
     expect(getTextGenMode({ meta: { textGenMode: 'replace' } })).toBe('replace')
     expect(getTextGenMode({ meta: { textGenMode: 'rewrite' } })).toBe('rewrite')
     expect(getTextGenMode({ meta: { textGenMode: 'garbage' } })).toBe('append')
