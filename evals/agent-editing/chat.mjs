@@ -36,9 +36,10 @@ export function recordChatResponse(trial, raw, price, settle) {
     }
   } else {
     packets = []
-    for (const line of raw.split(/\r?\n/)) {
-      if (!line.startsWith('data:')) continue
-      const payload = line.slice(5).trim()
+    for (const block of raw.split(/\r?\n\r?\n/)) {
+      const dataLines = block.split(/\r?\n/).filter(line => line.startsWith('data:'))
+      if (!dataLines.length) continue
+      const payload = dataLines.map(line => line.slice(line.startsWith('data: ') ? 6 : 5)).join('\n').trim()
       if (!payload || payload === '[DONE]') continue
       packets.push(JSON.parse(payload))
     }

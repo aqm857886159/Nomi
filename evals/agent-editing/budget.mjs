@@ -91,6 +91,7 @@ export function quote(rates, model, body, protocol = 'openai') {
   if (protocol === 'gemini') {
     const gen = body.generationConfig ?? {}
     if ((body.model !== undefined && body.model !== model.modelKey) ||
+        body.cachedContent !== undefined ||
         !gen || typeof gen !== 'object' || Array.isArray(gen) ||
         (gen.candidateCount ?? 1) !== 1 ||
         !Array.isArray(body.contents) || !body.contents.length ||
@@ -100,7 +101,21 @@ export function quote(rates, model, body, protocol = 'openai') {
     }
     max = Math.min(gen.maxOutputTokens ?? 4096, 4096)
     if (!Number.isSafeInteger(max) || max <= 0) throw Error('Invalid output limit')
-    body.generationConfig = { ...gen, maxOutputTokens: max }
+    const nextGen = { ...gen, maxOutputTokens: max }
+    if (gen.thinkingConfig !== undefined) {
+      if (!gen.thinkingConfig || typeof gen.thinkingConfig !== 'object' || Array.isArray(gen.thinkingConfig)) {
+        throw Error('Unquoted request')
+      }
+      const thinkingConfig = { ...gen.thinkingConfig }
+      if (thinkingConfig.thinkingBudget !== undefined) {
+        if (!Number.isSafeInteger(thinkingConfig.thinkingBudget) || thinkingConfig.thinkingBudget < -1) {
+          throw Error('Invalid output limit')
+        }
+        if (thinkingConfig.thinkingBudget > max) thinkingConfig.thinkingBudget = max
+      }
+      nextGen.thinkingConfig = thinkingConfig
+    }
+    body.generationConfig = nextGen
     framingCount = body.contents.length + (body.systemInstruction ? 1 : 0)
   } else if (protocol === 'openai') {
     if (body.model !== model.modelKey || (body.stream !== undefined && typeof body.stream !== 'boolean') ||

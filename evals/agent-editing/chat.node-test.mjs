@@ -411,3 +411,63 @@ test('Gemini enforces text-only quoting, invalid cache counts, redaction, and sh
   assert.match(err.message, /Chat HTTP 401 bad key \[REDACTED\]/)
   assert.doesNotMatch([text, err.stack, ...rLeak.saved, ...said].join('\n'), new RegExp(key))
 })
+
+test('Gemini rejects cachedContent, validates/clamps thinkingConfig, and parses multi-line SSE data events', async () => {
+  const multiLineSse = [
+    ': keep-alive',
+    'event: message\ndata: {"candidates":[{"content":{"role":"model","parts":[{"text":"ok"}]}\ndata: ,"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":30,"candidatesTokenCount":5,"thoughtsTokenCount":3,"totalTokenCount":38}}',
+    'data: [DONE]',
+  ].join('\n\n')
+  const real = await vendor(res => res.writeHead(200, { 'content-type': 'text/event-stream' }).end(multiLineSse))
+
+  // (a) cachedContent handle must be rejected before reserving or forwarding.
+  const rCached = await geminiRelay(real.origin)
+  rCached.it.start()
+  assert.equal((await rCached.send(geminiPath + '?alt=sse', { body: geminiBody({ cachedContent: 'cachedContents/abc123' }) })).status, 403)
+  assert.throws(() => rCached.it.check(), /Unquoted request/)
+  assert.equal(real.seen.length, 0)
+  assert.equal(rCached.ledger.spent, 0)
+
+  // (b) thinkingConfig validation & clamping (keep -1, 0, and thinkingLevel strings).
+  for (const badThinking of [null, [], 'LOW']) {
+    assert.throws(() => quote(geminiRates, geminiModel, geminiBody({ generationConfig: { thinkingConfig: badThinking } }), 'gemini'), /Unquoted request/)
+  }
+  for (const badBudget of [-2, 1.5, '1024', null]) {
+    assert.throws(() => quote(geminiRates, geminiModel, geminiBody({ generationConfig: { thinkingConfig: { thinkingBudget: badBudget } } }), 'gemini'), /Invalid output limit/)
+  }
+
+  const rThink = await geminiRelay(real.origin)
+  rThink.it.start()
+  // Clamps thinkingBudget 16000 -> 4096 when maxOutputTokens is clamped to 4096.
+  assert.equal((await rThink.send(geminiPath + '?alt=sse', {
+    body: geminiBody({ generationConfig: { maxOutputTokens: 16000, thinkingConfig: { thinkingBudget: 16000, includeThoughts: true } } }),
+  })).status, 200)
+  // Clamps thinkingBudget 2048 -> 1024 when maxOutputTokens is 1024.
+  assert.equal((await rThink.send(geminiPath + '?alt=sse', {
+    body: geminiBody({ generationConfig: { maxOutputTokens: 1024, thinkingConfig: { thinkingBudget: 2048 } } }),
+  })).status, 200)
+  // Preserves dynamic thinkingBudget: -1 and thinkingLevel: 'LOW'.
+  assert.equal((await rThink.send(geminiPath + '?alt=sse', {
+    body: geminiBody({ generationConfig: { thinkingConfig: { thinkingBudget: -1 } } }),
+  })).status, 200)
+  assert.equal((await rThink.send(geminiPath + '?alt=sse', {
+    body: geminiBody({ generationConfig: { thinkingConfig: { thinkingLevel: 'LOW' } } }),
+  })).status, 200)
+  assert.equal((await rThink.send(geminiPath + '?alt=sse', {
+    body: geminiBody({ generationConfig: { thinkingConfig: { thinkingBudget: 0 } } }),
+  })).status, 200)
+
+  const forwarded = real.seen.map(entry => JSON.parse(entry.body).generationConfig)
+  assert.deepEqual(forwarded, [
+    { maxOutputTokens: 4096, thinkingConfig: { thinkingBudget: 4096, includeThoughts: true } },
+    { maxOutputTokens: 1024, thinkingConfig: { thinkingBudget: 1024 } },
+    { maxOutputTokens: 4096, thinkingConfig: { thinkingBudget: -1 } },
+    { maxOutputTokens: 4096, thinkingConfig: { thinkingLevel: 'LOW' } },
+    { maxOutputTokens: 4096, thinkingConfig: { thinkingBudget: 0 } },
+  ])
+  // (c) Multi-line SSE event billed accurately for all 5 calls: 30 * 2 + (5 + 3) * 10 = 140 each.
+  assert.equal(rThink.ledger.spent, 5 * 140)
+  assert.deepEqual(rThink.trial.finishReasons, ['STOP', 'STOP', 'STOP', 'STOP', 'STOP'])
+  assert.deepEqual(rThink.trial.usage[0], { prompt: 30, completion: 8, cached: 0, reasoning: 3 })
+  rThink.it.stop()
+})
