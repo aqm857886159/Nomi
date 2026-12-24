@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import type { PermissionOption } from '@agentclientprotocol/sdk'
 import type { AcpPermissionPromptPayload } from '../../../../electron/shared/agentHost/acpHostContracts'
 import { DesignBadge, WorkbenchButton } from '../../../design'
+import { ICON_TIERS } from '../../../design/iconTiers'
 import { IconTerminal2 } from '../../../vendor/tablerIcons'
 import { V4SlotShell } from './AgentPanelV4SlotShell'
 
@@ -48,7 +49,7 @@ export function AgentPanelV4PermissionCard({
       data-acp-permission-request={prompt.requestId}
       title={(
         <span className="flex min-w-0 items-center gap-1.5">
-          <IconTerminal2 size={14} stroke={1.75} className="shrink-0 text-nomi-ink-60" aria-hidden="true" />
+          <IconTerminal2 size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} className="shrink-0 text-nomi-ink-60" aria-hidden="true" />
           <span className="min-w-0 flex-1 truncate">{titleText}</span>
           <DesignBadge tone="neutral" size="xs" className="shrink-0">
             {t('agentPanelV4.acpHost.permissionBadge')}

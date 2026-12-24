@@ -61,10 +61,8 @@ import { openApimartConnect, openModelSettingsHome } from '../../ui/onboarding/a
 import { useHasTextModel } from '../library/useHasTextModel'
 import { NoTextModelRecoveryCard } from './NoTextModelRecoveryCard'
 import { useAcpHostSession } from './acp/useAcpHostSession'
-import { AgentPanelV4HostSwitcher } from './v4/AgentPanelV4HostSwitcher'
-import { AgentPanelV4PermissionCard } from './v4/AgentPanelV4PermissionCard'
+import { buildAcpPanelSlots } from './v4/AgentPanelV4HostSwitcher'
 import { AGENT_HEADER_COMPACT_WIDTH } from '../../ui/app-shell/shell/agentPanelHeaderSlot'
-import { DesignBadge } from '../../design'
 
 /**
  * 面板尺寸只有真实 DOM 知道。v4 的积木按面板高度 derive composer 上限，所以必须量。
@@ -120,6 +118,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
   const data = useAgentPanelV4Data()
   const acpHost = useAcpHostSession()
   const isExternalHost = acpHost.activeHostId !== 'nomi'
+  const acpSlots = buildAcpPanelSlots(acpHost, size.width < AGENT_HEADER_COMPACT_WIDTH)
   const { hasTextModel } = useHasTextModel()
   const actions = useAgentPanelV4Actions(surface, data)
   const connectionFailure = data.connectionFailure && !data.connectionFailure.ok
@@ -599,27 +598,8 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
         persona={useProjectedOverride
           ? { status: projectedStatus, face: projectedFace ?? 'idle', pendingCount: projectedPending }
           : { status: dockStatus, face: dockFaceStatus, pendingCount: dockPendingCount }}
-        hostSwitcher={acpHost.available ? (
-          <AgentPanelV4HostSwitcher
-            activeHostId={acpHost.activeHostId}
-            agents={acpHost.agents}
-            hostState={acpHost.hostState}
-            personaFace={useProjectedOverride ? (projectedFace ?? 'idle') : dockFaceStatus}
-            showLivePersona={!collapsed}
-            compact={size.width < AGENT_HEADER_COMPACT_WIDTH}
-            copiedAgentId={acpHost.copiedAgentId}
-            onSelectHost={(hostId) => { void acpHost.selectHost(hostId) }}
-            onCopyInstallCommand={acpHost.copyInstallCommand}
-            onReconnect={() => { void acpHost.reconnect() }}
-          />
-        ) : undefined}
-        permissionCard={acpHost.pendingPermission ? (
-          <AgentPanelV4PermissionCard
-            prompt={acpHost.pendingPermission}
-            hostName={acpHost.activeHostName}
-            onRespond={(requestId, optionId) => { void acpHost.respondPermission(requestId, optionId) }}
-          />
-        ) : undefined}
+        hostSwitcher={acpSlots.hostSwitcher}
+        permissionCard={acpSlots.permissionCard}
         onHistory={() => setThreadsOpen((value) => !value)}
         onCollapse={() => setCollapsed(true)}
         flowHandlers={{
@@ -663,11 +643,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
           onMentionSelect: mentions.onMentionSelect,
           onSubmit: submit,
           onStop: isExternalHost ? () => { void acpHost.cancelTurn() } : actions.stop,
-          externalHostBadge: isExternalHost ? (
-            <DesignBadge tone="neutral" size="sm" className="min-w-0 max-w-[140px] shrink truncate" data-acp-composer-badge={acpHost.activeHostId}>
-              {acpHost.activeHostName}
-            </DesignBadge>
-          ) : undefined,
+          externalHostBadge: acpSlots.externalHostBadge,
           onAddFile: () => attachmentApi.inputRef.current?.click(),
           onAddReference: pickReferenceOnCanvas,
           modelLabel: hasTextModel === false && !data.selectedModel

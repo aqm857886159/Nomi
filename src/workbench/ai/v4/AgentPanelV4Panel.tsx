@@ -147,7 +147,7 @@ export type AgentPanelV4PanelProps = {
    * 不传（独立单测、静态画板）默认空闲。
    */
   /** 面板头身份切换器（内置 Nomi / 本机 ACP CLI）。不传时保持原有静态头。 */
-  hostSwitcher?: React.ReactNode
+  hostSwitcher?: React.ReactNode | ((nomiFace: React.ReactNode) => React.ReactNode)
   /** 外部 ACP 请求的内联授权卡。与 Nomi 付费卡（`slot.kind === 'spend'`）碰撞时自动让位。 */
   permissionCard?: React.ReactNode
   persona?: Readonly<{
@@ -492,21 +492,25 @@ export function AgentPanelV4Panel({
           data-board="agent.header.crisp-single-tier"
           {...dockedHeaderDragProps}
         >
-          {hostSwitcher ?? (
-            <span className="inline-flex shrink-0 items-center gap-2" data-v4-header-identity="">
-              {showLivePersona ? (
-                <span className="relative block size-[38px] shrink-0" aria-hidden="true">
-                  <NomiAgentFace
-                    pose={personaFace}
-                    size={38}
-                    className="[&_[data-nomi-agent-body]]:shadow-none"
-                    ringProps={{ 'data-v4-header-progress': true }}
-                  />
-                </span>
-              ) : null}
-              <NomiWordmark fontSize={14} className="shrink-0 text-nomi-ink" />
-            </span>
-          )}
+          {(() => {
+            const nomiFaceNode = showLivePersona ? (
+              <span className="relative block size-[38px] shrink-0" aria-hidden="true">
+                <NomiAgentFace
+                  pose={personaFace}
+                  size={38}
+                  className="[&_[data-nomi-agent-body]]:shadow-none"
+                  ringProps={{ 'data-v4-header-progress': true }}
+                />
+              </span>
+            ) : null
+            if (typeof hostSwitcher === 'function') return hostSwitcher(nomiFaceNode)
+            return hostSwitcher ?? (
+              <span className="inline-flex shrink-0 items-center gap-2" data-v4-header-identity="">
+                {nomiFaceNode}
+                <NomiWordmark fontSize={14} className="shrink-0 text-nomi-ink" />
+              </span>
+            )
+          })()}
           {personaStatus === 'needs-confirm' && personaPending > 0 ? (
             <span
               className="inline-flex h-[22px] shrink-0 items-center whitespace-nowrap rounded-pill bg-nomi-warning-soft px-2 text-caption font-medium tabular-nums leading-none text-nomi-warning-ink ring-1 ring-inset ring-nomi-warning-edge"

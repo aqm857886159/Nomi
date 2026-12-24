@@ -5,23 +5,26 @@ import type { AcpDiscoveredAgent, AcpHostId } from '../../../../electron/shared/
 import { getAssistantBrandIcon } from '../../../config/assistantIcons'
 import {
   DesignBadge,
-  NomiAgentFace,
   NomiLoadingMark,
+  NomiLogoMark,
   NomiWordmark,
   WORKBENCH_MENU_TRIGGER_OPEN_CLASS,
+  WorkbenchButton,
+  WorkbenchIconButton,
   WorkbenchMenu,
   type WorkbenchMenuNode,
 } from '../../../design'
-import type { NomiAgentPose } from '../../../design/identity'
+import { ICON_TIERS } from '../../../design/iconTiers'
 import { cn } from '../../../utils/cn'
-import { IconCheck, IconChevronDown, IconCopy, IconPlugConnectedX, IconRefresh } from '../../../vendor/tablerIcons'
+import { IconCheck, IconCopy, IconPlugConnectedX, IconRefresh } from '../../../vendor/tablerIcons'
+import type { AcpHostSessionState } from '../acp/useAcpHostSession'
+import { AgentPanelV4PermissionCard } from './AgentPanelV4PermissionCard'
 
 export type AgentPanelV4HostSwitcherProps = Readonly<{
   activeHostId: AcpHostId
   agents: readonly AcpDiscoveredAgent[]
   hostState: AcpHostState
-  personaFace?: NomiAgentPose
-  showLivePersona?: boolean
+  nomiHeaderFace?: React.ReactNode
   compact?: boolean
   onSelectHost: (hostId: AcpHostId) => void
   onCopyInstallCommand: (command: string, agentId: AcpDiscoveredAgent['id']) => void
@@ -31,7 +34,7 @@ export type AgentPanelV4HostSwitcherProps = Readonly<{
 
 function BrandGlyph({ hostId, size = 16 }: { hostId: AcpHostId; size?: number }): JSX.Element {
   if (hostId === 'nomi') {
-    return <NomiAgentFace pose="idle" size={size} className="shrink-0 [&_[data-nomi-agent-body]]:shadow-none" />
+    return <NomiLogoMark size={size} className="shrink-0" />
   }
   const icon = getAssistantBrandIcon(hostId)
   return (
@@ -60,8 +63,7 @@ export function AgentPanelV4HostSwitcher({
   activeHostId,
   agents,
   hostState,
-  personaFace = 'idle',
-  showLivePersona = true,
+  nomiHeaderFace,
   compact = false,
   onSelectHost,
   onCopyInstallCommand,
@@ -133,35 +135,25 @@ export function AgentPanelV4HostSwitcher({
   }
 
   const trigger = (
-    <button
-      type="button"
+    <WorkbenchButton
+      variant="text"
+      size="md"
+      chevron
       className={cn(
-        'inline-flex h-8 min-w-0 shrink items-center gap-1.5 rounded-nomi-sm px-1.5 text-body-sm font-semibold text-nomi-ink hover:bg-nomi-ink-05 focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink',
+        'h-8 min-w-0 shrink rounded-nomi-sm px-1.5 text-body-sm font-semibold text-nomi-ink hover:bg-nomi-ink-05 focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink',
         WORKBENCH_MENU_TRIGGER_OPEN_CLASS,
       )}
       aria-label={t('agentPanelV4.acpHost.switcherAria')}
       data-board="acp.header.host-switcher"
       data-acp-active-host={activeHostId}
     >
-      {activeHostId === 'nomi' && showLivePersona ? (
-        <span className="relative block size-[38px] shrink-0" aria-hidden="true">
-          <NomiAgentFace
-            pose={personaFace}
-            size={38}
-            className="[&_[data-nomi-agent-body]]:shadow-none"
-            ringProps={{ 'data-v4-header-progress': true }}
-          />
-        </span>
-      ) : (
-        <BrandGlyph hostId={activeHostId} size={18} />
-      )}
+      {activeHostId === 'nomi' && nomiHeaderFace ? nomiHeaderFace : <BrandGlyph hostId={activeHostId} size={18} />}
       {activeHostId === 'nomi' ? (
         <NomiWordmark fontSize={14} className="shrink-0 text-nomi-ink" />
       ) : (
         <span className="min-w-0 truncate">{activeAgent?.displayName ?? activeHostId}</span>
       )}
-      <IconChevronDown size={13} stroke={1.75} className="shrink-0 text-nomi-ink-60" aria-hidden="true" />
-    </button>
+    </WorkbenchButton>
   )
 
   return (
@@ -174,20 +166,19 @@ export function AgentPanelV4HostSwitcher({
           <span className="inline-flex shrink-0 items-center gap-1">
             <DesignBadge tone="danger" size="xs" data-acp-host-state={hostState}>
               <span className="inline-flex items-center gap-1">
-                <IconPlugConnectedX size={11} aria-hidden="true" />
+                <IconPlugConnectedX size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} aria-hidden="true" />
                 {!compact ? t('agentPanelV4.acpHost.disconnectedBadge') : null}
               </span>
             </DesignBadge>
             {onReconnect ? (
-              <button
-                type="button"
-                className="grid size-6 shrink-0 place-items-center rounded-nomi-sm text-nomi-ink-60 hover:bg-nomi-ink-05 hover:text-nomi-ink"
-                aria-label={t('agentPanelV4.acpHost.reconnect')}
+              <WorkbenchIconButton
+                size="sm"
+                iconTier="corner"
+                icon={<IconRefresh aria-hidden="true" />}
+                label={t('agentPanelV4.acpHost.reconnect')}
                 onClick={onReconnect}
                 data-acp-action="reconnect"
-              >
-                <IconRefresh size={13} aria-hidden="true" />
-              </button>
+              />
             ) : null}
           </span>
         ) : (
@@ -198,4 +189,38 @@ export function AgentPanelV4HostSwitcher({
       ) : null}
     </span>
   )
+}
+
+/** Keeps ACP host slot assembly outside ProjectAgentResidentShell so it stays under the 800-line ceiling. */
+export function buildAcpPanelSlots(acpHost: AcpHostSessionState, compact: boolean) {
+  const isExternalHost = acpHost.activeHostId !== 'nomi'
+  return {
+    hostSwitcher: acpHost.available
+      ? (nomiFace: React.ReactNode) => (
+          <AgentPanelV4HostSwitcher
+            activeHostId={acpHost.activeHostId}
+            agents={acpHost.agents}
+            hostState={acpHost.hostState}
+            nomiHeaderFace={nomiFace}
+            compact={compact}
+            copiedAgentId={acpHost.copiedAgentId}
+            onSelectHost={(hostId) => { void acpHost.selectHost(hostId) }}
+            onCopyInstallCommand={acpHost.copyInstallCommand}
+            onReconnect={() => { void acpHost.reconnect() }}
+          />
+        )
+      : undefined,
+    permissionCard: acpHost.pendingPermission ? (
+      <AgentPanelV4PermissionCard
+        prompt={acpHost.pendingPermission}
+        hostName={acpHost.activeHostName}
+        onRespond={(requestId, optionId) => { void acpHost.respondPermission(requestId, optionId) }}
+      />
+    ) : undefined,
+    externalHostBadge: isExternalHost ? (
+      <DesignBadge tone="neutral" size="sm" className="min-w-0 max-w-[140px] shrink truncate" data-acp-composer-badge={acpHost.activeHostId}>
+        {acpHost.activeHostName}
+      </DesignBadge>
+    ) : undefined,
+  }
 }
