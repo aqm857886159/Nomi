@@ -123,7 +123,7 @@ describe('turn generation hold through the desktop tools', () => {
         tools: f.assembly.tools, toolLifecycle: f.assembly.toolLifecycle, systemPrompt: 'Follow the user request.',
         input: { capture: () => context, activate: value => { active = value },
           providerContent: async message => message.content, rewritePayload: payload => payload },
-        approval: { hasUserInterface: true, policy: () => context.approvalPolicy },
+        approval: { hasUserInterface: true },
       })
       try {
         await lane.execute({ kind: 'prompt', text: prompt })
@@ -366,7 +366,7 @@ describe('generate：等用户住在预检期，结局以成功形状交给 exec
         model: { kind: 'openai-compatible', providerId: 'fixture', modelId: 'fixture',
           baseURL: http.baseURL, authType: 'api-key', apiKey: 'fixture' },
         tools: f.assembly.tools, toolLifecycle: f.assembly.toolLifecycle,
-        approval: { hasUserInterface: true, policy: () => ({ mode: 'request' }) },
+        approval: { hasUserInterface: true },
       })
       try {
         const turn = lane.execute({ kind: 'prompt', text: 'Generate the shot.' })

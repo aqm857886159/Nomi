@@ -18,7 +18,7 @@ import type { RuntimeToolCall } from '../shared/agentCapabilities/transportContr
 import type { LaneComposerContext, LaneInputMessage } from '../shared/agentLane/laneDesktopContracts'
 import type { LaneHoldOutcome } from '../shared/agentLane/laneContracts'
 import type { NomiModelConfig } from '../shared/agentLane/laneModelConfig'
-import type { ProjectAgentApprovalPolicy, ProjectAgentWorkMode } from '../shared/agentCapabilities/capabilityApprovalPolicy';
+import type { ProjectAgentWorkMode } from '../shared/agentCapabilities/capabilityApprovalPolicy';
 import type { LaneApprovalSubjectResolver } from '../shared/agentLane/laneApproval'
 import type { AgentModelEntry } from '../shared/agentCapabilities/availableModels'
 import type { ModelAvailabilityFacts } from '../shared/agentCapabilities/modelSpecProjection'
@@ -115,12 +115,11 @@ export function bindLaneTool(
  * 审批闸要知道的三件事。**判据本身不在这里**——它住在
  * `../shared/agentLane/laneApproval.ts`（纯函数）与 `laneApprovalGate.ts`（运行时）。
  *
- * 档位与工作模式给的是**函数**不是快照：用户在一张卡等着的时候把档位从「每步问」调到
- * 「自动改」是允许的，下一次预检就该按新档位走。传快照等于把用户刚做的选择冻在开 lane 那一刻。
+ * 这里没有用户的审批挡位：两挡（请求批准 / 直接生成）只差花钱要不要先问，那一半归 `laneDesktopTools` 的 `approvalPolicy`。
+ * 工作模式给的是**函数**不是快照，下一次预检就按新的走。
  */
 export interface LaneApprovalOptions {
   resolveSubject?: LaneApprovalSubjectResolver
-  policy?(): ProjectAgentApprovalPolicy | undefined
   workMode?(): ProjectAgentWorkMode | undefined
   /**
    * 这条 lane 有没有一个能问的人。**必填、且没有默认值**：

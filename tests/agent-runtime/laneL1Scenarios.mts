@@ -71,7 +71,7 @@ const SLOW_PUSH_IN_NORMALIZED = {
 };
 const emptyCanvas = { nodes: [], edges: [], groups: [], selectedNodeIds: [] };
 const timeline = { operation: 'read_timeline', revision: 'r1', fps: 30, scale: 1,
-  playheadFrame: 0, durationFrames: 0, valid: true, tracks: [], textClips: [], transitions: [] };
+  playheadFrame: 0, durationFrames: 0, valid: true, pictures: [], sounds: [], textClips: [], transitions: [] };
 const plan = { baseRevision: 'r1', summary: 'Move opening clip', operations: [{ kind: 'move', clipId: 'clip-1', startFrame: 30 }] };
 // draft_shots 的 parameters 是模型档案声明的标量表；嵌套结构由宿主按目录钳值，不进模型面。
 const nestedParameters = { seed: 7, aspect_ratio: '16:9', hd: true };
@@ -103,7 +103,7 @@ export const L1_SCENARIOS: readonly L1Scenario[] = [
     calls(domain('read-t1', 'read_timeline', {}, timeline, { operation: 'read_timeline' })), say('The timeline is empty at revision r1.'))]),
   scenario('T2', 'timeline', 'Inspect a bounded frame interval', [turn('Inspect frames thirty through sixty.',
     calls(domain('read-t2', 'read_timeline', { startFrame: 30, endFrame: 60 },
-      { operation: 'inspect_timeline_range', revision: 'r1', startFrame: 30, endFrame: 60, tracks: [], textClips: [] },
+      { operation: 'inspect_timeline_range', revision: 'r1', startFrame: 30, endFrame: 60, pictures: [], sounds: [], textClips: [] },
       { operation: 'inspect_timeline_range', startFrame: 30, endFrame: 60 })), say('The requested interval has no clips.'))]),
   scenario('T3', 'timeline', 'Apply a revision-bound timeline plan directly', [turn('Move the opening clip.',
     calls(domain('write-t3', 'edit_timeline', plan, { applied: true, revision: 'r2', changeId: 'timeline:v1:undo-1' }, plan,

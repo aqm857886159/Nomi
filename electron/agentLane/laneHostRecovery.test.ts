@@ -145,7 +145,7 @@ it.each(['interactive', 'headless', 'no-gate'])('直接模式重启续跑不能�
   const workspace = await openLaneWorkspace({
     projectDir, model, systemPrompt: 'Test recovery.', tools: [{ ...generate, execute }],
     approval: mode === 'no-gate' ? undefined : {
-      hasUserInterface: mode === 'interactive', policy: () => composer.approvalPolicy,
+      hasUserInterface: mode === 'interactive',
     },
     fetch: async () => {
       const part = ++requests === 1
@@ -208,7 +208,7 @@ it.each(['interactive', 'headless', 'no-gate'] as const)('直接模式非恢复�
   const workspace = await openLaneWorkspace({
     projectDir, model, systemPrompt: 'Test direct non-restart.', tools: [{ ...generate, execute }],
     approval: mode === 'no-gate' ? undefined : {
-      hasUserInterface: mode === 'interactive', policy: () => composer.approvalPolicy,
+      hasUserInterface: mode === 'interactive',
     },
     fetch: async () => {
       const part = ++requests === 1
@@ -253,7 +253,7 @@ it.each(['interactive', 'headless', 'no-gate'] as const)('直接模式非恢复�
 
 it('恢复轮不复用或续发已有的会话授权', async () => {
   const gate = createLaneApprovalGate({
-    specs: [], hasUserInterface: true, policy: () => ({ mode: 'direct' }),
+    specs: [], hasUserInterface: true,
     resolveSubject: ({ toolName }) => ({
       forceConfirmation: true,
       subject: { toolName, capabilityId: 'native:bash', effect: 'reversible_write',

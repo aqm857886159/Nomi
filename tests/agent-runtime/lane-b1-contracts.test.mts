@@ -77,7 +77,7 @@ const canvasTools = () => createCanvasLaneTools({ read: async () => ({}), write:
 
 test('C27/C43 · auto-granted canvas write reports direct undoable application without ids in prose', async t => {
   const f = await createLaneFixture(t, [{ type: 'tool', calls: [{ id: 'write', name: 'make_artifact', arguments: canvasArgs }] }, closing],
-    { hasUserInterface: true, policy: () => ({ mode: 'request' }) });
+    { hasUserInterface: true });
   const lane = await f.openLane({ ...f.options, tools: canvasTools() });
   await lane.execute({ kind: 'prompt', text: '创建开场' });
   const messages = f.http.requests.at(-1)!.body.messages as Array<{ role: string; content: unknown }>;
@@ -85,22 +85,6 @@ test('C27/C43 · auto-granted canvas write reports direct undoable application w
   assert.match(result, /Applied directly \(undoable\)/);
   assert.doesNotMatch(result, /gen-v2-|op-/);
   assert.match(JSON.stringify(messages), /不向用户展示内部 id/);
-});
-
-// 两档（2026-10-12）之后，档位改变提示词投影的地方是「逐次计划审阅」那一族（edit_timeline）：
-// 请求批准下每次执行先问，直接生成下直接做。投影必须跟着用户此刻的档位走，不能停在打开 lane 那一刻。
-test('C27 · prompt approval projection follows current policy changes', async t => {
-  let mode: 'request' | 'direct' = 'request';
-  const f = await createLaneFixture(t, [closing, closing], { hasUserInterface: true, policy: () => ({ mode }) });
-  const lane = await f.openLane({ ...f.options, tools: createExtendedLaneTools({ execute: async () => ({ ok: true, text: 'fixture' }) }) });
-  await lane.execute({ kind: 'prompt', text: '看一下' });
-  mode = 'direct';
-  await lane.execute({ kind: 'prompt', text: '再看一下' });
-  const system = (i: number) => JSON.stringify((f.http.requests[i].body.messages as Array<{ role: string }>).filter(m => m.role === 'system'));
-  const timelineLine = (i: number) => system(i).split('\n').find(line => line.includes('edit_timeline')) ?? '';
-  assert.match(timelineLine(0), /会向用户确认/);
-  assert.match(timelineLine(1), /直接生效并可撤销/);
-  assert.notEqual(system(0), system(1));
 });
 
 test('C42 · steer immediately releases approval and precedes the next assistant request', async t => {
@@ -151,7 +135,7 @@ test('C27 class · read confirmation and trusted overrides use the execution dec
   await lane.execute({ kind: 'prompt', text: '只看一下' });
   assert.match(JSON.stringify(f.http.requests[0].body.messages), /- read_script: 此动作会向用户确认/);
   const g = await createLaneFixture(t, [closing], {
-    hasUserInterface: true, policy: () => ({ mode: 'request' }),
+    hasUserInterface: true,
     resolveSubject: () => ({ forceConfirmation: true, subject: { toolName: 'make_artifact',
       capabilityId: 'canvas.write', effect: 'reversible_write', effectClass: 'reversible_local',
       requiresPlanReview: false, destructiveHint: false } }),

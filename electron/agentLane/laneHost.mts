@@ -313,7 +313,6 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
           specs: options.tools,
           hasUserInterface: approval.hasUserInterface,
           resolveSubject: (request) => native?.resolveApprovalSubject(request) ?? approval.resolveSubject?.(request),
-          ...(approval.policy ? { policy: approval.policy } : {}),
           ...(approval.workMode ? { workMode: approval.workMode } : {}),
           restoredToolCallIds: interrupted.ids,
           onChange: () => publish(),

@@ -67,8 +67,7 @@ async function fixture(toolName: string, args: Record<string, unknown>, stale = 
   cleanups.push(http.close)
   const lane = await openLane({ fetch: globalThis.fetch, projectDir: root, model: { kind: 'openai-compatible', providerId: 'fixture', modelId: 'fixture',
     baseURL: http.baseURL, authType: 'api-key', apiKey: 'fixture' }, tools: assembly.tools, toolLifecycle: assembly.toolLifecycle,
-    systemPrompt: 'Use the current verified surface.', approval: { hasUserInterface: true,
-      policy: () => ({ mode: 'request' }) } })
+    systemPrompt: 'Use the current verified surface.', approval: { hasUserInterface: true } })
   cleanups.push(() => lane.close())
   await lane.execute({ kind: 'prompt', text: 'Read the current surface.' })
   const toolPart = lane.projection().parts.find(part => part.kind === 'tool')

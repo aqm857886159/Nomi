@@ -36,7 +36,7 @@ import type {
 } from "../shared/agentLane/laneContracts";
 import { aliasBoundInputOf, modelToolCapabilityId, toSemanticInput } from "../shared/agentCapabilities/modelFacingTools";
 import type { LaneToolSpec } from "../shared/agentLane/laneToolContract";
-import type { ProjectAgentApprovalPolicy, ProjectAgentWorkMode } from '../shared/agentCapabilities/capabilityApprovalPolicy';
+import type { ProjectAgentWorkMode } from '../shared/agentCapabilities/capabilityApprovalPolicy';
 
 type LaneApprovalRequest = Readonly<{
   toolCallId: string;
@@ -62,8 +62,6 @@ export interface LaneApprovalGateOptions {
   readonly specs: readonly LaneToolSpec[];
   /** Trusted native effects may require more confirmation, never originate in renderer input. */
   readonly resolveSubject?: LaneApprovalSubjectResolver;
-  /** 用户当前的档位。给函数不给快照——用户在等待期改档位是允许的。 */
-  policy?(): ProjectAgentApprovalPolicy | undefined;
   workMode?(): ProjectAgentWorkMode | undefined;
   /**
    * 这条 lane 有没有一个能问的人。MCP stdio / 走查 / 后台批一律 `false`，
@@ -234,11 +232,9 @@ export function createLaneApprovalGate(options: LaneApprovalGateOptions): LaneAp
     const base = resolved?.subject ?? subjectOf(request.toolName, spec, semanticArgs);
     // 原生规则允许复用用户授予的会话权限，恢复轮要求当次确认时则隔离这份授权。
     const subject = request.forceConfirmation || resolved?.forceConfirmation ? { ...base, hostMustConfirm: true } : base;
-    const policy = options.policy?.();
     const verdict = resolved?.denialReason
       ? { state: 'denied-by-policy' as const, grantable: false as const, reason: resolved.denialReason }
       : preflightLaneApproval(subject, {
-          policy,
           workMode: options.workMode?.(), hasUserInterface: options.hasUserInterface,
           sessionGrants: request.forceConfirmation ? new Set<string>() : sessionGrants,
         });
