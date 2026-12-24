@@ -39,6 +39,7 @@ export const WORKBENCH_SCENARIOS = Object.freeze([
   ...Object.keys(DOCUMENT_TYPING_SIZES),
   'creation-toolbar-resize',
   'text-node-typing',
+  'text-node-typing-while-writing',
   'creation-ai-rewrite-result',
   'timeline-play',
   'timeline-scrub',
@@ -76,6 +77,8 @@ const TYPING_TEXT = 'the rain keeps falling on the night street'
 // 画布文本节点打字：一张写了 60 段（约 3000 字）的文本节点，和规模夹具里的媒体节点同画布。
 const TEXT_NODE_ID = 'perf-text-node'
 const TEXT_NODE_PARAGRAPHS = 60
+// 「模型同时在写」：每 20ms 来一批 4 个字（每秒 50 批），够写半分钟，打完字之前写不完。
+const TEXT_NODE_WRITING = Object.freeze({ type: 'stream', text: '她把票翻到背面，上面多出一行没见过的字。\n\n'.repeat(280), chunkChars: 4, intervalMs: 20 })
 // 写作区 AI 编辑场景：2000 段文稿，选中 180 段（约 8000 字）。
 const REWRITE_DOCUMENT_PARAGRAPHS = 2000
 const REWRITE_SELECTED_PARAGRAPHS = 180
@@ -116,6 +119,13 @@ export async function prepareWorkbenchLaunch(scenario, { fixture, root, repoRoot
   if (scenario === 'text-node-typing') {
     seedTextNode(fixture)
     return { launch: {}, close: async () => {} }
+  }
+  if (scenario === 'text-node-typing-while-writing') {
+    seedTextNode(fixture)
+    const settingsDir = path.join(root, 'settings')
+    fs.mkdirSync(settingsDir, { recursive: true })
+    const guard = { mainRequire: [path.join(repoRoot, 'scripts', 'walkthrough-network-guard.cjs')], env: { NOMI_TEST_NETWORK_GUARD: '1' } }
+    return prepareAgentLaunch({ settingsDir, guard, repoRoot, label: 'perf text node', reply: TEXT_NODE_WRITING })
   }
   if (scenario === 'creation-ai-rewrite-result') {
     seedLongDocument(fixture, REWRITE_DOCUMENT_PARAGRAPHS)
@@ -344,6 +354,7 @@ export async function runWorkbenchScenario(page, scenario, ctx) {
   if (DOCUMENT_TYPING_SIZES[scenario]) return documentTyping(page, ctx, DOCUMENT_TYPING_SIZES[scenario])
   if (scenario === 'creation-toolbar-resize') return creationToolbarResize(page, ctx)
   if (scenario === 'text-node-typing') return textNodeTyping(page, ctx)
+  if (scenario === 'text-node-typing-while-writing') return textNodeTyping(page, ctx, { whileWriting: true })
   if (scenario === 'creation-ai-rewrite-result') return creationAiRewriteResult(page, ctx)
   if (scenario === 'timeline-play') return timelinePlay(page, ctx)
   if (scenario === 'timeline-trim-history') {
@@ -737,8 +748,9 @@ async function dragDockEdgeAcrossToolbarFit(page, ctx) {
  * 画布文本节点里打字（2026-10-23 用户「文本节点感觉有点卡」）：同一个口径——每一键「keydown → 节点正文改完后再过两帧」，
  * 连打 40 个字符（每 60ms 一个），主数取 p95。光标放进正文用编辑器自己的 focus 命令（适应视图下节点很小，点不准），
  * 之后全是真键盘。
+ * whileWriting：先点「扩写」，新的字一批批长在正文下面，这时候打字。打完点停止：正文只多出打的那几个字，每次采样都一样。
  */
-async function textNodeTyping(page, ctx) {
+async function textNodeTyping(page, ctx, { whileWriting = false } = {}) {
   const selector = `[data-node-id="${TEXT_NODE_ID}"] .ProseMirror`
   const editor = page.locator(selector).first()
   // 适应视图下没选中的卡走轻量渲染（canvasNodeLevelOfDetail：缩放 <0.40，与节点数无关），没有编辑器。
@@ -759,6 +771,13 @@ async function textNodeTyping(page, ctx) {
   await editor.waitFor({ state: 'attached' })
   const paragraphs = await editor.evaluate((element) => element.querySelectorAll(':scope > p').length)
   if (paragraphs < TEXT_NODE_PARAGRAPHS) return { skipped: `文本节点正文只有 ${paragraphs} 段，夹具里的长文本节点没有载入（要 ${TEXT_NODE_PARAGRAPHS} 段）` }
+  const writing = page.locator(`[data-node-id="${TEXT_NODE_ID}"] [data-text-writing]`)
+  const writtenChars = () => writing.evaluate((element) => element.textContent.length)
+  if (whileWriting) {
+    await editor.locator('p:visible').first().click()
+    await page.locator('[data-text-process-box] [data-preset="expand"]').click()
+    await page.waitForFunction((id) => (document.querySelector(`[data-node-id="${id}"] [data-text-writing]`)?.textContent.length ?? 0) > 20, TEXT_NODE_ID)
+  }
   await page.evaluate((query) => document.querySelector(query).editor.commands.focus('end'), selector)
   await sleep(page, 300)
   await page.evaluate((query) => {
@@ -775,10 +794,18 @@ async function textNodeTyping(page, ctx) {
     document.addEventListener('keydown', rec.onKey, true)
     window.__nomiTypingProbe = rec
   }, selector)
+  const writtenBefore = whileWriting ? await writtenChars() : 0
   await ctx.startWindow(page)
   await page.keyboard.type('the rain keeps falling on the night street', { delay: 60 })
   await sleep(page, 200)
   const raw = await ctx.stopWindow(page)
+  if (whileWriting) {
+    // 量的那一段里模型得一直在写：还没写完，而且真的又长出来不少。
+    const grew = (await writing.count()) ? (await writtenChars()) - writtenBefore : 0
+    if (grew < 100) return { skipped: `打字的时候模型只写了 ${grew} 个字，没有同时在写` }
+    await page.locator('[data-text-node-footer="running"] button').first().click()
+    await writing.waitFor({ state: 'detached' })
+  }
   const keys = await page.evaluate(() => {
     const rec = window.__nomiTypingProbe
     rec.mo.disconnect()
