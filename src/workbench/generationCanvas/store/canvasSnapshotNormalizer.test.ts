@@ -13,19 +13,40 @@ import { taskCancelRoute } from '../model/taskCancelRoute'
 /** v0.25.1 从素材盒拖一条提示词进画布，盘上留下的样子（components/canvasStageDrop.ts：prompt 和正文各写一份）。 */
 describe('normalizeStoreSnapshot — 以前拖进来的提示词卡', () => {
   const PROMPT = '雨夜街道\n\n霓虹反光 '
-  const card = (more: Record<string, unknown> = {}) => normalizeStoreSnapshot({ nodes: [{
+  const saved = (more: Record<string, unknown> = {}) => ({
     id: 'n1', kind: 'text', title: '雨夜', position: { x: 0, y: 0 }, prompt: PROMPT, meta: { source: 'browser-asset', browserAssetId: 'a', fileName: '雨夜.md' },
     contentJson: tiptapDocFromPlainText(PROMPT), ...more,
-  }] }).nodes[0]!
+  })
+  const card = (more: Record<string, unknown> = {}) => normalizeStoreSnapshot({ nodes: [saved(more)] }).nodes[0]!
 
-  it('没动过的：他的字只在正文里，不算叫它写', () => {
-    expect(card()).toMatchObject({ prompt: '', contentJson: tiptapDocFromPlainText(PROMPT) })
-    expect(asksToWrite(card())).toBe(false)
+  it.each([
+    ['没动过的', {}],
+    ['换行是 Windows 那种的', { prompt: PROMPT.replace(/\n/g, '\r\n') }],
+    ['只加粗了一句，字没变的', { contentJson: { type: 'doc', content: [
+      { type: 'paragraph', content: [{ type: 'text', marks: [{ type: 'bold' }], text: '雨夜' }, { type: 'text', text: '街道' }] }, { type: 'paragraph' },
+      { type: 'paragraph', content: [{ type: 'text', text: '霓虹反光 ' }] },
+    ] } }],
+  ])('%s：他的字只在正文里，不算叫它写', (_label, more) => {
+    expect(card(more)).toEqual({ ...card(more), prompt: '', contentJson: saved(more).contentJson })
+    expect(asksToWrite(card(more))).toBe(false)
+  })
+
+  it('打开不算改：没有一步可撤，也不会因此存一次；上次没来得及存、靠日志补回来的那张也一样', () => {
+    __resetGenerationCanvasHistoryForTests()
+    const store = () => useGenerationCanvasStore.getState()
+    const before = store().persistRevision
+    store().restoreSnapshot({ nodes: [saved()], edges: [], groups: [] } as never, 'project-a')
+    store().applyEventTail([{ type: 'canvas.node.added', payload: { node: saved({ id: 'n2' }) } }])
+    expect(store().nodes.map(({ id, prompt }) => [id, prompt])).toEqual([['n1', ''], ['n2', '']])
+    expect({ canUndo: store().canUndo, saves: store().persistRevision - before }).toEqual({ canUndo: false, saves: 0 })
   })
 
   it.each([
     ['在「要怎么改」里写过别的', { prompt: '改短一点' }],
     ['正文改过，分不出那一栏是不是他写的', { contentJson: tiptapDocFromPlainText('雨夜码头') }],
+    ['只差一个字', { contentJson: tiptapDocFromPlainText(PROMPT.replace('街道', '街')) }],
+    ['只差行尾一个空格', { contentJson: tiptapDocFromPlainText(PROMPT.trimEnd()) }],
+    ['只差中间一个空行', { contentJson: tiptapDocFromPlainText(PROMPT.replace('\n\n', '\n')) }],
     ['不是拖进来的', { meta: {} }],
   ])('%s：一个字不动', (_label, more) => {
     const { prompt, contentJson } = card(more)

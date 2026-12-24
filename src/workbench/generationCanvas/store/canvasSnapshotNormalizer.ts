@@ -7,7 +7,7 @@ import i18n from '../../../i18n'
 // 注意：这是 store 专用的深度归一化（过滤未知 kind、position 兜底、groups 走 zod、edges 校验端点），
 // 与 workbenchPersistence.ts 的轻量直通版 normalizeGenerationCanvasSnapshot 行为不同，故改名 normalizeStoreSnapshot。
 import { isRetiredShotTableNode, normalizeShotTableMeta } from '../../../../electron/shared/canvas/shotTable'
-import { docToPlainText, tiptapDocFromPlainText } from '../../../../electron/shared/canvas/textNodeBody'
+import { parseRichText } from '../../common/richTextContent'
 import { convergeDeconstructionNodes } from '../nodes/shotTable/deconstructionLifecycle'
 import { isGenerationNodeKind } from '../model/generationNodeKinds'
 import { normalizeParameterEdges } from '../model/parameterReferenceSlots'
@@ -121,11 +121,12 @@ function migrateProductionPreviewResults(node: Omit<GenerationCanvasNode, 'categ
 
 /**
  * v0.25.1 及以前，从素材盒拖进来的提示词写了两遍：正文一份，「要怎么改」那一栏又一份。那一栏现在是「叫没叫它写」的依据，
- * 留着会把创作者自己的提示词当成要求整篇换掉。两份还一字不差的清掉那一栏；拖进来以后改过的分不出哪句是他写的，不动。
+ * 留着会把创作者自己的提示词当成要求整篇换掉。两份还一字不差的清掉那一栏；差一个字、一个空格、一个空行都算改过，分不出哪句是他写的，不动。
  */
-function withoutDroppedPromptCopy(node: Omit<GenerationCanvasNode, 'categoryId'>): Omit<GenerationCanvasNode, 'categoryId'> {
+export function withoutDroppedPromptCopy<T extends Omit<GenerationCanvasNode, 'categoryId'>>(node: T): T {
   if (node.kind !== 'text' || node.meta?.source !== 'browser-asset' || !node.prompt) return node
-  return docToPlainText(tiptapDocFromPlainText(node.prompt)) === docToPlainText(node.contentJson) ? { ...node, prompt: '' } : node
+  const body = parseRichText(node.contentJson)
+  return body?.textBetween(0, body.content.size, '\n', '\n') === node.prompt.replace(/\r\n/g, '\n') ? { ...node, prompt: '' } : node
 }
 
 function colorTokenField(value: unknown): { colorToken?: string } {

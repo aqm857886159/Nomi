@@ -434,7 +434,7 @@ describe('没开着的时候原文被换掉', () => {
     const { id } = await replacedWhileClosed('段落')
     const saved = await run('body', id)
     await page.locator(`${EDITOR} p`).first().click()
-    expect(await run('body', id)).toBe(saved)
+    expect(await run('body', id)).toEqual(saved)
   })
 
   it('原文拿回来以后关掉再开：还是原文，⌘Z 不再翻回去', async () => {

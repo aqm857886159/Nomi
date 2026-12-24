@@ -24,9 +24,14 @@ export function getTextGenMode(node: Pick<GenerationCanvasNode, 'meta' | 'prompt
   return chosenTextGenMode(node) ?? (node.prompt?.trim() ? 'replace' : 'append')
 }
 
-/** 创作者叫没叫这张文字卡写：写了要求、选过写法、点过扩写这类预设，有一样就算。发送按钮亮不亮、整组生成带不带它，都问这一句。 */
+/** 发送按下去有没有事做：写了要求，或选过写法。扩写这类预设有自己的按钮，写完那颗就不亮了，发送也不替它再来一遍。 */
+export function canSendText(node: Pick<GenerationCanvasNode, 'meta' | 'prompt'>): boolean {
+  return Boolean(node.prompt?.trim() || chosenTextGenMode(node))
+}
+
+/** 创作者叫没叫这张文字卡写：发送按得下去，或者点过扩写这类预设。整组生成带不带它，问这一句。 */
 export function asksToWrite(node: Pick<GenerationCanvasNode, 'meta' | 'prompt'>): boolean {
-  return Boolean(node.prompt?.trim() || chosenTextGenMode(node) || readTextProcessPreset(node.meta))
+  return canSendText(node) || Boolean(readTextProcessPreset(node.meta))
 }
 
 export { docToPlainText }

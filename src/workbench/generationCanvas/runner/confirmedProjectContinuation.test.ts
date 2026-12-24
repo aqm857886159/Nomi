@@ -347,6 +347,7 @@ it('the picture and the video wait for the text written in the same batch, then 
 it.each([
   ['a written request', { prompt: 'make it longer' }, 'written by the model'],
   ['continue chosen without a request', { meta: { textGenMode: 'append' } }, 'original\nwritten by the model'],
+  ['continue chosen together with a request', { prompt: 'make it longer', meta: { textGenMode: 'append' } }, 'original\nwritten by the model'],
   ['the expand preset', { meta: { textGenPreset: 'expand' } }, 'written by the model'],
 ] as const)('a text card asked to write goes first: %s', async (_label, card, words) => {
   const run = await runTogether(card, ['image'])

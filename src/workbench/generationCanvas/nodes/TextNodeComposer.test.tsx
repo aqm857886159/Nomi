@@ -49,7 +49,6 @@ import {
   resetCatalogStoreForTests,
 } from '../../../config/modelCatalogCache'
 import TextNodeComposer from './TextNodeComposer'
-import { runTextPreset, writeFromPress } from './textProcessRun'
 import { hasSelectableCanvasScope } from '../runner/generationScopeFacts'
 
 const textRow = (modelKey: string) => ({
@@ -249,26 +248,18 @@ describe('TextNodeComposer catalog status actions', () => {
   })
 
   it.each([
-    ['nothing asked', { prompt: ' ' }, false],
-    ['a written request', { prompt: 'make it longer' }, true],
-    ['continue chosen', { prompt: '', meta: { textGenMode: 'append' } }, true],
-    ['the expand preset used before', { prompt: '', meta: { textGenPreset: 'expand' } }, true],
-    ['a preset this version does not know', { prompt: '', meta: { textGenPreset: 'from-a-later-version' } }, false],
-  ] as const)('the send button and 「generate the group」 give one answer: %s', async (_label, more, asked) => {
+    ['nothing asked', { prompt: ' ' }, false, false],
+    ['a written request', { prompt: 'make it longer' }, true, true],
+    ['continue chosen', { prompt: '', meta: { textGenMode: 'append' } }, true, true],
+    // 扩写写完，那颗按钮已经不亮了：发送也不亮，免得再按一下不知道会做什么。要再来一次就再点扩写。
+    ['the expand preset used before', { prompt: '', meta: { textGenPreset: 'expand' } }, false, true],
+    ['a preset this version does not know', { prompt: '', meta: { textGenPreset: 'from-a-later-version' } }, false, false],
+  ] as const)('what lights the send button, and what 「generate the group」 takes along: %s', async (_label, more, sends, asked) => {
     mocks.listModels.mockResolvedValue([textRow('gpt-4.1')])
     mocks.getHealth.mockResolvedValue(runnableTextHealth())
     const node = { ...textNode, ...more } as GenerationCanvasNode
     await renderTextComposer(node)
-    expect(container.querySelector<HTMLButtonElement>('button[data-text-composer="send"]')?.disabled).toBe(!asked)
+    expect(container.querySelector<HTMLButtonElement>('button[data-text-composer="send"]')?.disabled).toBe(!sends)
     expect(hasSelectableCanvasScope('group', [node.id], [node], { runs: {} })).toBe(asked)
-  })
-
-  it('sending again after a preset, with nothing else written, runs that preset again', async () => {
-    mocks.listModels.mockResolvedValue([textRow('gpt-4.1')])
-    mocks.getHealth.mockResolvedValue(runnableTextHealth())
-    await renderTextComposer({ ...textNode, prompt: '', meta: { textGenPreset: 'expand' } })
-    await act(async () => container.querySelector<HTMLButtonElement>('button[data-text-composer="send"]')!.click())
-    expect(vi.mocked(runTextPreset).mock.calls.map((args) => JSON.stringify(args))).toEqual([expect.stringContaining('expand')])
-    expect(writeFromPress).not.toHaveBeenCalled()
   })
 })

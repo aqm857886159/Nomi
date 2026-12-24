@@ -26,7 +26,7 @@ import { persistActiveWorkbenchProjectNow } from '../../project/workbenchProject
 import { findModelOptionByIdentifier, useGenerationModelOptionsState } from '../adapters/modelOptionsAdapter'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { TEXT_PROCESS_PRESET_IDS, TEXT_PROCESS_PRESET_LABEL_KEY, readTextProcessPreset, type TextProcessPresetId } from '../runner/textProcessPresets'
-import { asksToWrite, chosenTextGenMode, type TextGenMode } from '../runner/textGenerationDocument'
+import { canSendText, chosenTextGenMode, type TextGenMode } from '../runner/textGenerationDocument'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { ComposerAnchor } from './composerAnchor'
 import { presetBlockHint, runTextPreset, useTextPresetBlocks, writeFromPress } from './textProcessRun'
@@ -163,12 +163,10 @@ export default function TextNodeComposer({ onFeedback, node, visualSize, readOnl
 
   const runInstruction = React.useCallback(() => {
     if (readOnly || running) return
-    // 只点过扩写这类预设、没再写别的：再发一次还是它，和整组生成时一样。
-    if (activePreset && !explicitMode && !node.prompt?.trim()) return runPreset(activePreset)
     // 写了要求再发，就按这句话来，不再是上次点的预设。怎么写由 textGenerationDocument 定，和整组生成同一处。
     setMeta({}, ['textGenPreset'])
     void start()
-  }, [activePreset, explicitMode, node.prompt, readOnly, runPreset, running, setMeta, start])
+  }, [readOnly, running, setMeta, start])
 
   const instruction = node.prompt || ''
 
@@ -194,7 +192,7 @@ export default function TextNodeComposer({ onFeedback, node, visualSize, readOnl
     || modelOptionsState.status === 'incomplete'
   )
   const noTextModelConnected = modelOptions.length === 0 && isConfirmedEmptyCatalogStatus(modelOptionsState.status)
-  const canSend = !readOnly && !running && !catalogBlocked && asksToWrite(node)
+  const canSend = !readOnly && !running && !catalogBlocked && canSendText(node)
   const address = nodeSelectedModelAddress(meta)
   const selected = address.modelKey ? findModelOptionByIdentifier(modelOptions, address.modelKey, address.vendorKey) : null
   const modelLabel = noTextModelConnected

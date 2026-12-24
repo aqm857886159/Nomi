@@ -54,5 +54,5 @@
     "src/workbench/generationCanvas/runner/generationScopeFacts.ts"
   ],
   "since": "2026-11-17",
-  "notes": "画布组生成、单发补齐参考、分镜单行 / 批量 / 参考卡一波、重试失败、交接制作都按意图问 planGenerationScope；缩范围（卡上勾掉、确认后有人占了）一律 narrowGenerationScope 重算，不从旧波次里直接删。执行计划类型带品牌，只有主人能造。事实由 generationScopeFacts.ts 从画布 / 分镜行翻译。文字卡算不算这一批的，只问 textGenerationDocument.ts 的 asksToWrite（发送按钮也问它）；文字连出去的线照实带 gives: words，字也在这一批里写时，接着它的才等。节点锁不在这里：用户 2026-11-17 定删节点锁，生成范围不再认锁；定妆（meta.frozen）仍是参考卡的下游门。"
+  "notes": "画布组生成、单发补齐参考、分镜单行 / 批量 / 参考卡一波、重试失败、交接制作都按意图问 planGenerationScope；缩范围（卡上勾掉、确认后有人占了）一律 narrowGenerationScope 重算，不从旧波次里直接删。执行计划类型带品牌，只有主人能造。事实由 generationScopeFacts.ts 从画布 / 分镜行翻译。文字卡算不算这一批的，只问 textGenerationDocument.ts 的 asksToWrite（发送按钮问同一处的 canSendText，它是前者的一部分）；文字连出去的线照实带 gives: words，字也在这一批里写时，接着它的才等。节点锁不在这里：用户 2026-11-17 定删节点锁，生成范围不再认锁；定妆（meta.frozen）仍是参考卡的下游门。"
 }
