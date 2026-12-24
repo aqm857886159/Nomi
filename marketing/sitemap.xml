@@ -2,7 +2,7 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
   <url>
     <loc>https://nomiaqm.com/</loc>
-    <lastmod>2026-12-21</lastmod>
+    <lastmod>2026-12-22</lastmod>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/" />
@@ -83,7 +83,7 @@
   </url>
   <url>
     <loc>https://nomiaqm.com/en/</loc>
-    <lastmod>2026-12-21</lastmod>
+    <lastmod>2026-12-22</lastmod>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/" />
@@ -776,7 +776,7 @@
   </url>
   <url>
     <loc>https://nomiaqm.com/en/quickstart</loc>
-    <lastmod>2026-12-20</lastmod>
+    <lastmod>2026-12-22</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/quickstart" />
@@ -800,15 +800,6 @@
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/brand-promo" />
     <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/skills/brand-promo" />
     <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/skills/brand-promo" />
-  </url>
-  <url>
-    <loc>https://nomiaqm.com/en/skills/camera-previs-guide</loc>
-    <lastmod>2026-12-23</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.6</priority>
-    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/camera-previs-guide" />
-    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/skills/camera-previs-guide" />
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/skills/camera-previs-guide" />
   </url>
   <url>
     <loc>https://nomiaqm.com/en/skills/creation-edit</loc>
@@ -845,15 +836,6 @@
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/director-art-design" />
     <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/skills/director-art-design" />
     <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/skills/director-art-design" />
-  </url>
-  <url>
-    <loc>https://nomiaqm.com/en/skills/director-beat-edit-kit</loc>
-    <lastmod>2026-12-23</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.6</priority>
-    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/director-beat-edit-kit" />
-    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/skills/director-beat-edit-kit" />
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/skills/director-beat-edit-kit" />
   </url>
   <url>
     <loc>https://nomiaqm.com/en/skills/director-cinematography</loc>
@@ -955,22 +937,58 @@
     <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/skills/drama-short" />
   </url>
   <url>
-    <loc>https://nomiaqm.com/en/skills/manju-laoli-suite</loc>
+    <loc>https://nomiaqm.com/en/skills/flux-3-video-guide</loc>
     <lastmod>2026-12-23</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.6</priority>
-    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/manju-laoli-suite" />
-    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/skills/manju-laoli-suite" />
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/skills/manju-laoli-suite" />
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/flux-3-video-guide" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/skills/flux-3-video-guide" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/skills/flux-3-video-guide" />
   </url>
   <url>
-    <loc>https://nomiaqm.com/en/skills/open-film-skills</loc>
+    <loc>https://nomiaqm.com/en/skills/h3-acting-facs</loc>
     <lastmod>2026-12-23</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.6</priority>
-    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/open-film-skills" />
-    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/skills/open-film-skills" />
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/skills/open-film-skills" />
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/h3-acting-facs" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/skills/h3-acting-facs" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/skills/h3-acting-facs" />
+  </url>
+  <url>
+    <loc>https://nomiaqm.com/en/skills/h3-storyboard-guide</loc>
+    <lastmod>2026-12-23</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/h3-storyboard-guide" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/skills/h3-storyboard-guide" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/skills/h3-storyboard-guide" />
+  </url>
+  <url>
+    <loc>https://nomiaqm.com/en/skills/kling-official-guide</loc>
+    <lastmod>2026-12-23</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/kling-official-guide" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/skills/kling-official-guide" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/skills/kling-official-guide" />
+  </url>
+  <url>
+    <loc>https://nomiaqm.com/en/skills/minimax-media-official-guide</loc>
+    <lastmod>2026-12-23</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/minimax-media-official-guide" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/skills/minimax-media-official-guide" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/skills/minimax-media-official-guide" />
+  </url>
+  <url>
+    <loc>https://nomiaqm.com/en/skills/pixverse-official-guide</loc>
+    <lastmod>2026-12-23</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/pixverse-official-guide" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/skills/pixverse-official-guide" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/skills/pixverse-official-guide" />
   </url>
   <url>
     <loc>https://nomiaqm.com/en/skills/seedance-2-prompt-guide</loc>
@@ -982,15 +1000,6 @@
     <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/skills/seedance-2-prompt-guide" />
   </url>
   <url>
-    <loc>https://nomiaqm.com/en/skills/short-drama-compliance-hooks</loc>
-    <lastmod>2026-12-23</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.6</priority>
-    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/short-drama-compliance-hooks" />
-    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/skills/short-drama-compliance-hooks" />
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/skills/short-drama-compliance-hooks" />
-  </url>
-  <url>
     <loc>https://nomiaqm.com/en/skills/skill-author</loc>
     <lastmod>2026-12-23</lastmod>
     <changefreq>monthly</changefreq>
@@ -998,6 +1007,24 @@
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/skill-author" />
     <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/skills/skill-author" />
     <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/skills/skill-author" />
+  </url>
+  <url>
+    <loc>https://nomiaqm.com/en/skills/veo-prompt-guide</loc>
+    <lastmod>2026-12-23</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/veo-prompt-guide" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/skills/veo-prompt-guide" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/skills/veo-prompt-guide" />
+  </url>
+  <url>
+    <loc>https://nomiaqm.com/en/skills/wan-official-guide</loc>
+    <lastmod>2026-12-23</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/wan-official-guide" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/skills/wan-official-guide" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/skills/wan-official-guide" />
   </url>
   <url>
     <loc>https://nomiaqm.com/en/skills/workbench-creation</loc>
@@ -1757,7 +1784,7 @@
   </url>
   <url>
     <loc>https://nomiaqm.com/quickstart</loc>
-    <lastmod>2026-12-20</lastmod>
+    <lastmod>2026-12-22</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/quickstart" />
@@ -1781,15 +1808,6 @@
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/brand-promo" />
     <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/skills/brand-promo" />
     <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/skills/brand-promo" />
-  </url>
-  <url>
-    <loc>https://nomiaqm.com/skills/camera-previs-guide</loc>
-    <lastmod>2026-12-23</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.6</priority>
-    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/camera-previs-guide" />
-    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/skills/camera-previs-guide" />
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/skills/camera-previs-guide" />
   </url>
   <url>
     <loc>https://nomiaqm.com/skills/creation-edit</loc>
@@ -1826,15 +1844,6 @@
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/director-art-design" />
     <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/skills/director-art-design" />
     <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/skills/director-art-design" />
-  </url>
-  <url>
-    <loc>https://nomiaqm.com/skills/director-beat-edit-kit</loc>
-    <lastmod>2026-12-23</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.6</priority>
-    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/director-beat-edit-kit" />
-    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/skills/director-beat-edit-kit" />
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/skills/director-beat-edit-kit" />
   </url>
   <url>
     <loc>https://nomiaqm.com/skills/director-cinematography</loc>
@@ -1936,22 +1945,58 @@
     <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/skills/drama-short" />
   </url>
   <url>
-    <loc>https://nomiaqm.com/skills/manju-laoli-suite</loc>
+    <loc>https://nomiaqm.com/skills/flux-3-video-guide</loc>
     <lastmod>2026-12-23</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.6</priority>
-    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/manju-laoli-suite" />
-    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/skills/manju-laoli-suite" />
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/skills/manju-laoli-suite" />
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/flux-3-video-guide" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/skills/flux-3-video-guide" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/skills/flux-3-video-guide" />
   </url>
   <url>
-    <loc>https://nomiaqm.com/skills/open-film-skills</loc>
+    <loc>https://nomiaqm.com/skills/h3-acting-facs</loc>
     <lastmod>2026-12-23</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.6</priority>
-    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/open-film-skills" />
-    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/skills/open-film-skills" />
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/skills/open-film-skills" />
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/h3-acting-facs" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/skills/h3-acting-facs" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/skills/h3-acting-facs" />
+  </url>
+  <url>
+    <loc>https://nomiaqm.com/skills/h3-storyboard-guide</loc>
+    <lastmod>2026-12-23</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/h3-storyboard-guide" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/skills/h3-storyboard-guide" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/skills/h3-storyboard-guide" />
+  </url>
+  <url>
+    <loc>https://nomiaqm.com/skills/kling-official-guide</loc>
+    <lastmod>2026-12-23</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/kling-official-guide" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/skills/kling-official-guide" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/skills/kling-official-guide" />
+  </url>
+  <url>
+    <loc>https://nomiaqm.com/skills/minimax-media-official-guide</loc>
+    <lastmod>2026-12-23</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/minimax-media-official-guide" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/skills/minimax-media-official-guide" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/skills/minimax-media-official-guide" />
+  </url>
+  <url>
+    <loc>https://nomiaqm.com/skills/pixverse-official-guide</loc>
+    <lastmod>2026-12-23</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/pixverse-official-guide" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/skills/pixverse-official-guide" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/skills/pixverse-official-guide" />
   </url>
   <url>
     <loc>https://nomiaqm.com/skills/seedance-2-prompt-guide</loc>
@@ -1963,15 +2008,6 @@
     <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/skills/seedance-2-prompt-guide" />
   </url>
   <url>
-    <loc>https://nomiaqm.com/skills/short-drama-compliance-hooks</loc>
-    <lastmod>2026-12-23</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.6</priority>
-    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/short-drama-compliance-hooks" />
-    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/skills/short-drama-compliance-hooks" />
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/skills/short-drama-compliance-hooks" />
-  </url>
-  <url>
     <loc>https://nomiaqm.com/skills/skill-author</loc>
     <lastmod>2026-12-23</lastmod>
     <changefreq>monthly</changefreq>
@@ -1979,6 +2015,24 @@
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/skill-author" />
     <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/skills/skill-author" />
     <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/skills/skill-author" />
+  </url>
+  <url>
+    <loc>https://nomiaqm.com/skills/veo-prompt-guide</loc>
+    <lastmod>2026-12-23</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/veo-prompt-guide" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/skills/veo-prompt-guide" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/skills/veo-prompt-guide" />
+  </url>
+  <url>
+    <loc>https://nomiaqm.com/skills/wan-official-guide</loc>
+    <lastmod>2026-12-23</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/wan-official-guide" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/skills/wan-official-guide" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/skills/wan-official-guide" />
   </url>
   <url>
     <loc>https://nomiaqm.com/skills/workbench-creation</loc>

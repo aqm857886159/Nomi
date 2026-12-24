@@ -1,7 +1,7 @@
 import { describeSurfaceFailure } from '../../observability/classifyError'
 import { openComposerModelPickerFrom } from '../../observability/failureActionPorts'
 import { narrateErrorActionLabel } from '../../observability/narrate'
-import { pickFailureButtons } from '../../../../electron/shared/generationFailureCopy'
+import { allowsFallbackRetry, pickFailureButtons } from '../../../../electron/shared/generationFailureCopy'
 import { ErrorDetailsDisclosure } from '../../observability/ErrorDetailsDisclosure'
 import { WorkbenchButton, WorkbenchIconButton } from '../../../design/actions'
 import { openModelSettingsHome } from '../../../ui/onboarding/apimartConnectRoute'
@@ -383,14 +383,18 @@ function projectFailureView(
   }
   const report = describeSurfaceFailure(input.raw, input.transient)
   const problem = input.identity ?? report.identity
-  const table = isGenerationIdentity(problem)
+  // 投影事实给出的超时身份（`trace.model-timeout:*`）只换反馈码：按钮照原样；报文归类出来的那句网络提示对它不成立，不显示。
+  const timedOut = input.identity?.code.startsWith('trace.model-timeout:') === true
+  const buttonsFor = timedOut ? report.identity : problem
+  const table = isGenerationIdentity(buttonsFor)
     ? pickFailureButtons(
         { primary: report.primary, secondary: report.secondary },
         (action) => AGENT_TABLE_ACTION[action] !== undefined && (action !== 'retry' || options.hasOnAction),
         null,
       )
     : { primary: null, secondary: null }
-  const primary: FailureView['primary'] = (table.primary && AGENT_TABLE_ACTION[table.primary]) || (options.hasOnAction ? 'retry' : 'feedback')
+  const primary: FailureView['primary'] = (table.primary && AGENT_TABLE_ACTION[table.primary])
+    || (options.hasOnAction && allowsFallbackRetry(report) ? 'retry' : 'feedback')
   const actionLabel = primary === 'retry'
     ? (options.action || t('agentPanelV4.retry'))
     : primary === 'feedback'
@@ -399,7 +403,7 @@ function projectFailureView(
   const secondaryAction = table.secondary ? AGENT_TABLE_ACTION[table.secondary] : undefined
   return {
     summary: input.localizedReason || t('agentPanelV4.errorTurnFailed', { reason: report.reason }),
-    hint: report.hint,
+    hint: timedOut ? '' : report.hint,
     detail: report.raw,
     problem,
     primary,
@@ -502,7 +506,7 @@ export function V4ToolFailureRow({ reason, raw = reason, localizedReason, failur
       </div>
       {expanded && (
         <div className="mt-1.5 space-y-1 border-t border-nomi-danger-edge/60 pt-1 text-micro text-nomi-ink-60">
-          <p className="m-0">{view.hint}</p>
+          {view.hint ? <p className="m-0">{view.hint}</p> : null}
           <pre className="m-0 whitespace-pre-wrap font-mono [overflow-wrap:anywhere]">{view.detail}</pre>
         </div>
       )}

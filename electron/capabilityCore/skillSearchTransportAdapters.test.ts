@@ -48,7 +48,7 @@ describe("search_library capability transport adapter", () => {
       getLocale: () => "en",
     });
 
-    // 中文查询「三视图」：第一条为中文条目，每条 language 均等于对返回片段的 detectContentLanguage 实测值
+    // 中文查询「三视图」：前两条均为精确匹配的三视图条目（BM25 按词密度排序，不再依赖同分字母序），每条 language 均等于对返回片段的 detectContentLanguage 实测值
     const zhDecision = await adapter.tryExecute({
       toolCallId: "search-zh-1",
       toolName: LIBRARY_SEARCH_CAPABILITY.aliases.method,
@@ -56,8 +56,10 @@ describe("search_library capability transport adapter", () => {
     });
     expect(zhDecision?.ok).toBe(true);
     if (!zhDecision || !zhDecision.ok) throw new Error("expected zh search success");
-    expect(zhDecision.result.items.length).toBeGreaterThan(0);
-    expect(zhDecision.result.items[0]?.id).toBe("effect-character-three-view");
+    expect(zhDecision.result.items.length).toBeGreaterThanOrEqual(2);
+    expect(new Set(zhDecision.result.items.slice(0, 2).map((item) => item.id))).toEqual(
+      new Set(["effect-character-three-view", "effect-scene-three-view"]),
+    );
     expect(zhDecision.result.items[0]?.language).toBe("zh-CN");
     for (const item of zhDecision.result.items) {
       expect(item.language, item.id).toBe(detectContentLanguage(item.snippet));
@@ -72,7 +74,7 @@ describe("search_library capability transport adapter", () => {
     if (!beforeAfterDecision || !beforeAfterDecision.ok) throw new Error("expected before-after search success");
     expect(beforeAfterDecision.result.items.map((item) => item.id)).toContain("curated-product-before-after");
 
-    // 中文查询「烛光」：第一条是中文标题条目「烛光氛围短片」，且每条 language 与 detectContentLanguage(snippet) 一致
+    // 中文查询「烛光」：命中中文标题的烛光配方（含新入仓 curated-candle-midnight-library 与原有 curated-candle-mood），且每条 language 与 detectContentLanguage(snippet) 一致
     const candleDecision = await adapter.tryExecute({
       toolCallId: "search-zh-candle",
       toolName: LIBRARY_SEARCH_CAPABILITY.aliases.method,
@@ -81,8 +83,9 @@ describe("search_library capability transport adapter", () => {
     expect(candleDecision?.ok).toBe(true);
     if (!candleDecision || !candleDecision.ok) throw new Error("expected candle search success");
     expect(candleDecision.result.items.length).toBeGreaterThan(0);
-    expect(candleDecision.result.items[0]?.id).toBe("curated-candle-mood");
-    expect(candleDecision.result.items[0]?.title).toBe("烛光氛围短片");
+    expect(candleDecision.result.items[0]?.id).toBe("curated-candle-midnight-library");
+    expect(candleDecision.result.items[0]?.title).toContain("烛光");
+    expect(candleDecision.result.items.some((item) => item.id === "curated-candle-mood")).toBe(true);
     expect(detectContentLanguage(candleDecision.result.items[0]?.title ?? "")).toBe("zh-CN");
     for (const item of candleDecision.result.items) {
       expect(item.language, item.id).toBe(detectContentLanguage(item.snippet));
@@ -116,12 +119,18 @@ describe("search_library capability transport adapter", () => {
     });
   });
 
-  it("reports language as zh-CN (never en) when English query 'light' returns a Chinese prompt snippet", async () => {
+  it("reports language as zh-CN (never en) when English query 'light' returns a Chinese prompt snippet and skips 'slight' substring false positives", async () => {
     const skillsRoot = path.resolve(process.cwd(), "skills");
     const builtinSkills = (await discoverSkillRecords([{ path: skillsRoot, origin: "builtin" }])).records;
     const builtinPrompts = await getBuiltinPrompts();
+    const zhLightPrompt = makePrompt({
+      id: "zh-portrait-light",
+      title: "暖光人像 light",
+      prompt: "柔和侧逆光人像特写，自然肤质与浅景深，保留真实光影层次（light）。",
+      promptType: "image",
+    });
     const adapter = createPiLibrarySearchTransportAdapter({
-      readPrompts: async () => builtinPrompts,
+      readPrompts: async () => [...builtinPrompts, zhLightPrompt],
       readUserPrompts: () => [],
       readSkills: async () => builtinSkills,
       getLocale: () => "en",
@@ -135,16 +144,140 @@ describe("search_library capability transport adapter", () => {
     expect(lightDecision?.ok).toBe(true);
     if (!lightDecision || !lightDecision.ok) throw new Error("expected light search success");
     expect(lightDecision.result.items.length).toBeGreaterThan(0);
+    expect(lightDecision.result.items.map((item) => item.id)).not.toContain("builtin-expr-anger-1");
     for (const item of lightDecision.result.items) {
       expect(item.language, item.id).toBe(detectContentLanguage(item.snippet));
     }
     const chineseSnippetItems = lightDecision.result.items.filter(
       (item) => detectContentLanguage(item.snippet) === "zh-CN",
     );
-    expect(chineseSnippetItems.length).toBeGreaterThan(0);
+    expect(chineseSnippetItems.map((item) => item.id)).toContain("zh-portrait-light");
     for (const item of chineseSnippetItems) {
       expect(item.language, item.id).toBe("zh-CN");
     }
+  });
+
+  it("ranks title > id > meta > body via MiniSearch BM25 boosts", async () => {
+    const titleHit = makePrompt({
+      id: "sample-a",
+      title: "Kintsugi Bowl Macro",
+      prompt: "Detailed porcelain tableware photograph on dark slate surface.",
+      promptType: "image",
+    });
+    const idHit = makePrompt({
+      id: "kintsugi-ceramic",
+      title: "Porcelain Bowl Macro",
+      prompt: "Detailed porcelain tableware photograph on dark slate surface.",
+      promptType: "image",
+    });
+    const metaHit = makePrompt({
+      id: "sample-c",
+      title: "Porcelain Bowl Macro",
+      tags: ["kintsugi"],
+      prompt: "Detailed porcelain tableware photograph on dark slate surface.",
+      promptType: "image",
+    });
+    const bodyHit = makePrompt({
+      id: "sample-d",
+      title: "Porcelain Bowl Macro",
+      prompt: "Detailed porcelain tableware photograph with subtle kintsugi seam on dark slate surface.",
+      promptType: "image",
+    });
+
+    const adapter = createPiLibrarySearchTransportAdapter({
+      readPrompts: async () => [bodyHit, metaHit, idHit, titleHit],
+      readUserPrompts: () => [],
+      readSkills: async () => [],
+      getLocale: () => "en",
+    });
+
+    const res = await adapter.tryExecute({
+      toolCallId: "search-boost-order",
+      toolName: LIBRARY_SEARCH_CAPABILITY.aliases.method,
+      args: { query: "kintsugi", kind: "image" },
+    });
+    expect(res?.ok).toBe(true);
+    if (!res || !res.ok) throw new Error("expected boost order search success");
+    expect(res.result.items.map((item) => item.id)).toEqual([
+      "sample-a",
+      "kintsugi-ceramic",
+      "sample-c",
+      "sample-d",
+    ]);
+  });
+
+  it("supports English prefix search, CJK word segmentation, and duplicate IDs across sources", async () => {
+    const duplicateUser = makePrompt({
+      id: "shared-id",
+      title: "青花瓷茶盏特写",
+      prompt: "景德镇青花瓷茶盏在晨光木桌上的微距镜头。",
+      origin: "user",
+      promptType: "image",
+    });
+    const duplicatePublic = makePrompt({
+      id: "shared-id",
+      title: "Turntable Watch Commercial",
+      prompt: "Luxury wristwatch rotating on a matte turntable stage with crisp rim reflections.",
+      promptType: "video",
+    });
+
+    const adapter = createPiLibrarySearchTransportAdapter({
+      readPrompts: async () => [duplicatePublic],
+      readUserPrompts: () => [duplicateUser],
+      readSkills: async () => [],
+      getLocale: () => "zh-CN",
+    });
+
+    const prefixRes = await adapter.tryExecute({
+      toolCallId: "search-prefix",
+      toolName: LIBRARY_SEARCH_CAPABILITY.aliases.method,
+      args: { query: "turntab" },
+    });
+    expect(prefixRes?.ok).toBe(true);
+    if (!prefixRes || !prefixRes.ok) throw new Error("expected prefix search success");
+    expect(prefixRes.result.items.map((item) => item.id)).toEqual(["shared-id"]);
+    expect(prefixRes.result.items[0]?.kind).toBe("video");
+
+    const cjkRes = await adapter.tryExecute({
+      toolCallId: "search-cjk-seg",
+      toolName: LIBRARY_SEARCH_CAPABILITY.aliases.method,
+      args: { query: "青花瓷茶盏" },
+    });
+    expect(cjkRes?.ok).toBe(true);
+    if (!cjkRes || !cjkRes.ok) throw new Error("expected cjk search success");
+    expect(cjkRes.result.items.map((item) => item.id)).toEqual(["shared-id"]);
+    expect(cjkRes.result.items[0]?.kind).toBe("image");
+  });
+
+  it("breaks exact BM25 score ties deterministically by id ascending", async () => {
+    const promptB = makePrompt({
+      id: "tie-beta",
+      title: "Glass Prism Refraction",
+      prompt: "Clean studio glass prism casting rainbow light on white paper.",
+      promptType: "image",
+    });
+    const promptA = makePrompt({
+      id: "tie-alpha",
+      title: "Glass Prism Refraction",
+      prompt: "Clean studio glass prism casting rainbow light on white paper.",
+      promptType: "image",
+    });
+
+    const adapter = createPiLibrarySearchTransportAdapter({
+      readPrompts: async () => [promptB, promptA],
+      readUserPrompts: () => [],
+      readSkills: async () => [],
+      getLocale: () => "en",
+    });
+
+    const res = await adapter.tryExecute({
+      toolCallId: "search-tie",
+      toolName: LIBRARY_SEARCH_CAPABILITY.aliases.method,
+      args: { query: "prism refraction", kind: "image" },
+    });
+    expect(res?.ok).toBe(true);
+    if (!res || !res.ok) throw new Error("expected tie search success");
+    expect(res.result.items.map((item) => item.id)).toEqual(["tie-alpha", "tie-beta"]);
   });
 
   it("uses language only as a ranking weight so matching-language entries rank first without excluding other languages", async () => {

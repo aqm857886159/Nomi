@@ -8,7 +8,7 @@ import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { PROMPT_SOURCES, type PromptSource } from "../electron/promptLibrary/promptSources";
+import { collectSourcePrompts, PROMPT_SOURCES, type PromptSource } from "../electron/promptLibrary/promptSources";
 import type { LibraryPrompt } from "../electron/shared/contracts/promptLibrary";
 
 const SEED_CAP = 30; // 每源最多塞进快照多少条（地板，不是全量）
@@ -33,21 +33,8 @@ async function loadSource(source: PromptSource): Promise<LibraryPrompt[]> {
     } catch {
       continue;
     }
-    for (const item of source.parse(markdown, source.rawBase)) {
-      const key = item.prompt.slice(0, 120);
-      if (!item.prompt || seen.has(key)) continue;
-      seen.add(key);
-      parsed.push({
-        ...item,
-        id: `${source.id}-${parsed.length + 1}`,
-        promptType: source.promptType,
-        origin: "public",
-        source: source.label,
-        sourceId: source.id,
-        sourceUrl: source.sourceUrl,
-      });
-      if (parsed.length >= SEED_CAP) return parsed;
-    }
+    parsed.push(...collectSourcePrompts(source, markdown, seen, parsed.length, SEED_CAP));
+    if (parsed.length >= SEED_CAP) return parsed;
   }
   return parsed;
 }

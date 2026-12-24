@@ -3,7 +3,7 @@
 //
 // 一格 = 实验室里现役 `BaseGenerationNode` + `NodeGenerationComposer`（states/05-composer-params.tsx），
 // 对每个拍板元素量一条用户看得见的事实，断言名 `board:ComposerParams/<元素 id>` 与清单一一对应。
-// 每格中文明色 + 英文暗色各截一张，证据进 docs/evidence/2026-11-14-composer-params/。
+// 每格中文明色 + 英文暗色各截一张，截图保存在 walkEvidenceDir 返回的目录。
 //
 // 后面三段：
 //   ② 最小窗口 700×720：方式菜单（Seedance 2.5 六行带说明）整个露出或在菜单里滚、不出窗口；7 项面板不出窗口。

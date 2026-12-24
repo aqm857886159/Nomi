@@ -1,6 +1,17 @@
+import manifest from '../../package.json' with { type: 'json' }
 import { agentPermissions } from './agent-permissions.mjs'
 
 export const locales = ['zh-CN', 'en']
+
+// https://www.electronjs.org/docs/latest/breaking-changes — 38 起要求 12，44 起要求 13。
+// 越过已核对的主版本时先查支持范围，不能继续向下载者承诺旧系统。
+export function macFloorForElectron(version) {
+  const major = Number(/^(\d+)\.\d+\.\d+$/.exec(version)?.[1])
+  if (!(major >= 38 && major <= 46)) throw new Error(`Review macOS support for Electron ${version}`)
+  return major >= 44 ? 13 : 12
+}
+
+const macFloor = macFloorForElectron(manifest.devDependencies.electron)
 
 const { 'zh-CN': zhPermissions, en: enPermissions } = agentPermissions
 const zhPermissionSummary = `${zhPermissions.defaultLabel}：${zhPermissions.requestWhy}${zhPermissions.direct}：${zhPermissions.directWhy}`
@@ -197,15 +208,15 @@ const zhCN = {
     windows: 'Windows x64',
     windowsHint: 'Windows 10 / 11 · .exe 安装包',
     macArm: 'Mac Apple 芯片',
-    macArmHint: 'macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包',
+    macArmHint: `macOS ${macFloor}+ · M1 / M2 / M3 / M4 · .dmg 安装包`,
     macIntel: 'Mac Intel 芯片',
-    macIntelHint: 'macOS 12+ · Intel 处理器 · .dmg 安装包',
+    macIntelHint: `macOS ${macFloor}+ · Intel 处理器 · .dmg 安装包`,
     macGuideTitle: 'macOS 第一次打开',
     macGuideSummary: '当前 macOS 安装包未使用 Apple Developer ID 签名，也未经过 Apple 公证。请只使用本页或 Nomi GitHub 官方仓库的下载链接。',
     macSteps: [
       '下载对应的 DMG，双击打开，把 Nomi 拖到“应用程序”上。',
       '从“应用程序”打开 Nomi。第一次会被系统拦下：关掉提示，不要点“移到废纸篓”。',
-      '打开“系统设置” → “隐私与安全性”，往下找到“安全性”，在 Nomi 那条提示旁点“仍要打开”并确认（macOS 12 在“系统偏好设置” → “安全性与隐私” → “通用”里）。',
+      `打开“系统设置” → “隐私与安全性”，往下找到“安全性”，在 Nomi 那条提示旁点“仍要打开”并确认${macFloor <= 12 ? '（macOS 12 在“系统偏好设置” → “安全性与隐私” → “通用”里）' : ''}。`,
     ],
     macDamaged: '仅当 macOS 提示 Nomi“已损坏”时：先确认安装包来自上述官方链接，再打开“终端”运行：',
     macCommand: 'xattr -dr com.apple.quarantine "/Applications/Nomi.app"',
@@ -368,15 +379,15 @@ const english = {
     windows: 'Windows x64',
     windowsHint: 'Windows 10 / 11 · .exe installer',
     macArm: 'Mac with Apple silicon',
-    macArmHint: 'macOS 12+ · M1 / M2 / M3 / M4 · .dmg installer',
+    macArmHint: `macOS ${macFloor}+ · M1 / M2 / M3 / M4 · .dmg installer`,
     macIntel: 'Mac with Intel',
-    macIntelHint: 'macOS 12+ · Intel processor · .dmg installer',
+    macIntelHint: `macOS ${macFloor}+ · Intel processor · .dmg installer`,
     macGuideTitle: 'First launch on macOS',
     macGuideSummary: 'The current macOS build is not Apple Developer ID signed or notarized. Only use download links on this site or in the official Nomi GitHub repository.',
     macSteps: [
       'Download the matching DMG, open it, and drag Nomi onto Applications.',
       'Open Nomi from Applications. The first launch is blocked: close the prompt, and don’t choose Move to Trash.',
-      'Open System Settings → Privacy & Security, scroll down to Security, click Open Anyway next to the Nomi message, and confirm (on macOS 12: System Preferences → Security & Privacy → General).',
+      `Open System Settings → Privacy & Security, scroll down to Security, click Open Anyway next to the Nomi message, and confirm${macFloor <= 12 ? ' (on macOS 12: System Preferences → Security & Privacy → General)' : ''}.`,
     ],
     macDamaged: 'Only if macOS says Nomi is “damaged”: confirm the installer came from an official link above, then open Terminal and run:',
     macCommand: 'xattr -dr com.apple.quarantine "/Applications/Nomi.app"',

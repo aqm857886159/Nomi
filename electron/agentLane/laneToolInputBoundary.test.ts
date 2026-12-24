@@ -16,7 +16,7 @@ import { createHttpFixture, type FixtureReply } from '../../tests/agent-runtime/
 import { createModuleRegistry } from '../capabilityCore/moduleRegistry'
 import { DEFAULT_PROJECT_AGENT_APPROVAL_POLICY } from '../shared/agentCapabilities/capabilityApprovalPolicy'
 import { resetSpendFixture, spendWorld } from '../capabilityCore/agentPanelSpendConfirmTestUtils'
-import type { LaneHandle, LanePart } from '../shared/agentLane/laneContracts'
+import { laneToolMetaOf, laneToolTextOf, type LaneHandle } from '../shared/agentLane/laneContracts'
 import { LaneDomainFailure } from '../shared/agentLane/laneToolContract'
 import type { GenerationProblemCode } from '../shared/generationProblem'
 import { buildVideoModelCandidates } from '../shared/videoCapabilities'
@@ -60,9 +60,9 @@ const shot = (extra: Shot = {}, drop: readonly string[] = []): Shot => {
 }
 const params = (parameters: Shot): Shot => shot({ parameters })
 
-type ToolResult = Extract<LanePart, { kind: 'tool-result' }>
+type ToolResult = { readonly toolCallId: string; readonly toolName: string; readonly text: string; readonly isError: boolean; readonly failure?: Envelope }
 type Envelope = { code: string; issues?: Array<Record<string, unknown>>; allowed?: string[]; problem?: { code: string; field?: string } }
-const failureOf = (result: ToolResult): Envelope | undefined => (result as ToolResult & { failure?: Envelope }).failure
+const failureOf = (result: ToolResult): Envelope | undefined => result.failure
 
 /** 脚本里的一项：一个 draft_shots 调用的入参；或一次回复里的几个调用（`batch`）；或别的工具名（`named`）。 */
 class Batch { constructor(readonly calls: ReadonlyArray<readonly [string, unknown]>) {} }
@@ -130,7 +130,17 @@ async function runLane(turns: ReadonlyArray<readonly unknown[]>, options: {
     queuedAfterTurn.push(opened.projection().queues.map((queued) => queued.text))
   }
   const projection = opened.projection()
-  const results = projection.parts.filter((part): part is ToolResult => part.kind === 'tool-result')
+  const results: ToolResult[] = projection.parts.flatMap((part) => {
+    if (part.kind !== 'tool' || (part.toolCall.status !== 'completed' && part.toolCall.status !== 'failed')) return []
+    const failure = laneToolMetaOf(part.toolCall)?.failure as Envelope | undefined
+    return [{
+      toolCallId: part.toolCall.toolCallId,
+      toolName: part.toolCall.name ?? part.toolCall.title,
+      text: laneToolTextOf(part.toolCall),
+      isError: part.toolCall.status === 'failed',
+      ...(failure ? { failure } : {}),
+    }]
+  })
   return { results, events, drafted: results.filter((result) => !result.isError).length, requests: http.requests.length,
     perTurn, queuedAfterTurn, executed, projection, bodies: http.requests.map((request) => JSON.stringify(request.body)) }
 }
@@ -395,10 +405,10 @@ describe('停点之后：这一轮真的结束了', () => {
     expect(drafted, '停点之前起草成功的那一条还在').toBe(1)
     expect(projection.running).toBe(false)
     expect(projection.pending, '没有一张卡悬着等人').toBeUndefined()
-    const calls = projection.parts.filter((part) => part.kind === 'tool-call')
-    expect(calls.filter((part) => part.kind === 'tool-call' && part.running)).toEqual([])
+    const calls = projection.parts.filter((part) => part.kind === 'tool')
+    expect(calls.filter((part) => part.kind === 'tool' && part.toolCall.status === 'in_progress')).toEqual([])
     expect(results.map((result) => result.toolCallId), '每一个调用都有结果，没有一条悬着').toEqual(
-      calls.map((part) => (part.kind === 'tool-call' ? part.toolCallId : '')))
+      calls.map((part) => (part.kind === 'tool' ? part.toolCall.toolCallId : '')))
   }, 60_000)
 
   it('停点那一刻用户排着的话不丢：这一轮收掉时还回队里（看得见、能撤回），下一句话连同它一起发给模型', async () => {

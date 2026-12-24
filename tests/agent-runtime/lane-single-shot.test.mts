@@ -48,8 +48,8 @@ for (const kind of ['openai-compatible', 'openai-responses', 'anthropic'] as con
     const result = await runLaneSingleShot({ fetch: globalThis.fetch, model: { ...fixture.options.model, kind }, prompt: 'only answer' });
     assert.equal(fixture.http.requests.length, 1);
     assert.equal(fixture.document.text(), 'The opening scene.');
-    assert.ok(result.parts.some((part) => part.kind === 'tool-call'));
-    assert.ok(!result.parts.some((part) => part.kind === 'tool-result'));
+    assert.ok(result.parts.some((part) => part.kind === 'tool'));
+    assert.ok(!result.parts.some((part) => part.kind === 'tool' && (part.toolCall.status === 'completed' || part.toolCall.status === 'failed')));
   });
 }
 

@@ -86,8 +86,8 @@ describe('Agent 交给画布之后，聊天里那一次生成', () => {
   it('旧会话里的 nomi.ui.task 在投影这一层就被跳过：一段都不出', async () => {
     const projection = projectionFor(await generateToolResult({ drafted: { operation: { operationId: 'op-7' } }, spendDecision: { decidedBy: 'policy:full_auto', receiptId: 'receipt-1' } }))
     expect(projection.parts.filter((part) => part.entryId === 'task-note')).toEqual([])
-    // 阳性对照：同一份转录里它前后两条都投出来了。
+    // 阳性对照：同一份转录里它前后两条都合并进同一条 ACP tool 行（entryId = a1，_meta.nomi.resultEntryId = r1）。
     expect(projection.parts.some((part) => part.entryId === 'a1')).toBe(true)
-    expect(projection.parts.some((part) => part.entryId === 'r1')).toBe(true)
+    expect(projection.parts.some((part) => part.kind === 'tool' && part.toolCall._meta?.nomi && (part.toolCall._meta.nomi as { resultEntryId?: string }).resultEntryId === 'r1')).toBe(true)
   })
 })

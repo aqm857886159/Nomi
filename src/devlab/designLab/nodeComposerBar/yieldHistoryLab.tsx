@@ -7,6 +7,7 @@ import { LayoutRows } from '../storyboardReuse/storyboardLayoutLabKit'
 import { labAnchorRuntime, labShot, NOOP } from '../storyboard/storyboardFixtures'
 import { layoutPlan } from '../storyboardReuse/storyboardLayoutFixtures'
 import { LabCanvasViewport } from '../labCanvasViewport'
+import { referencePictureUrl, seedUploadedPictures } from './referencePictures'
 import { PROFILE_KINDS } from '../../../../electron/shared/contracts/modelAccessCapabilities'
 import { modelKindForTaskKind } from '../../../../electron/shared/capabilityModeManifest'
 import { MODEL_ARCHETYPES } from '../../../../electron/shared/modelArchetypes/builtInCatalog'
@@ -34,7 +35,8 @@ export function YieldHistoryStage(): React.JSX.Element {
       ...PROFILE_KINDS.filter(mode => modelKindForTaskKind(mode) === 'video').map(requiredMode => ({ kind: 'video' as const, requiredMode, options: models.video })),
       ...PROFILE_KINDS.filter(mode => modelKindForTaskKind(mode) === 'image').map(requiredMode => ({ kind: 'image' as const, requiredMode, options: models.image })),
     ])
-    useGenerationCanvasStore.setState({ nodes: [{ id: 'history-node', kind: 'video', categoryId: 'shots', title: 'History', prompt: 'A quiet harbour', position: { x: 0, y: 0 }, size: { width: 340, height: 130 }, status: busy ? 'running' : 'idle', meta: { modelKey: model, modelVendor: 'apimart', archetype: { id: model, modeId: mode, modeChosenBy: 'human' }, size: '16:9', duration, resolution, ...(mode === 'first' ? { firstFrameUrl: `${window.location.origin}/tests/ux/fixtures/b3-refs/海边清晨.svg` } : {}) } } as GenerationCanvasNode], edges: [] })
+    seedUploadedPictures(['海边清晨'])
+    useGenerationCanvasStore.setState({ nodes: [{ id: 'history-node', kind: 'video', categoryId: 'shots', title: 'History', prompt: 'A quiet harbour', position: { x: 0, y: 0 }, size: { width: 340, height: 130 }, status: busy ? 'running' : 'idle', meta: { modelKey: model, modelVendor: 'apimart', archetype: { id: model, modeId: mode, modeChosenBy: 'human' }, size: '16:9', duration, resolution, ...(mode === 'first' ? { firstFrameUrl: referencePictureUrl('海边清晨') } : {}) } } as GenerationCanvasNode], edges: [] })
   }, [model, mode, duration, resolution, busy, models])
   const node = useGenerationCanvasStore(s => s.nodes.find(n => n.id === 'history-node'))
   React.useLayoutEffect(() => {

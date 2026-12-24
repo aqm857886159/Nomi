@@ -1,0 +1,18 @@
+{
+  "name": "素材库粘贴的本地文件路径",
+  "subject": "asset.clipboard-file-paths",
+  "lifecycle": "live-interaction",
+  "authority_kind": "gateway",
+  "trust_domain": "main",
+  "fact_kind": "projection",
+  "migration_status": "converged",
+  "owner": { "path": "electron/assets/clipboardFilePaths.ts", "symbol": "readClipboardFilePaths" },
+  "write_api": [
+    { "path": "electron/assets/clipboardFilePaths.ts", "symbol": "readClipboardFilePaths" }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "electron/assets/assetsIpc.test.ts",
+  "allowed_consumers": ["electron/assets/assetsIpc.ts"],
+  "since": "2026-12-20",
+  "notes": "主窗口通过 IPC 鉴权后，系统剪贴板的文件列表、原生字节和文本统一交给 parseClipboardFilePaths。文件是否可导入仍由本地素材导入流程判断。"
+}

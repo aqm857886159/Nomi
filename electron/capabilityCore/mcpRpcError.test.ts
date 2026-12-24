@@ -1,3 +1,4 @@
+import { desktopT } from '../desktopStrings'
 import { describe, expect, it } from 'vitest'
 
 import { RpcError } from './dispatcher'
@@ -80,7 +81,7 @@ describe('structured local RPC errors', () => {
     const wire = rpcErrorWirePayload(failure)
     const transported = rpcErrorFromPayload({ ok: false, error: JSON.parse(JSON.stringify(wire)) }, 400)
     const projected = buildToolErrorOutcome('nomi_document_read', transported, 'en')
-    expect(projected.text).toContain('Rejected fields:')
+    expect(projected.text).toContain(desktopT('input.header', {}, 'en'))
     expect(projected.text).toContain('scope')
     expect(projected.text).toContain('full, selection')
   })

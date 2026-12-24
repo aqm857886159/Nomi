@@ -1,5 +1,5 @@
 {
-  "$comment": "**运行时下载的第三方二进制 / 权重的版本钉（R5⑤ + R17）。** 这些东西不进安装包、不进 lockfile，pnpm 的依赖审计一个都看不见——它们唯一的记录就是代码里那串 URL 与 sha256。这份登记表回答三件事：钉的是哪一版、**为什么不跟 latest**、什么时候该回来看一眼。门岗 `pnpm run check:supply-chain-pins` 盯着：钉的版本号必须真的出现在它声明的源文件里（改代码不改登记 = 红），复查日期过了也红（每条记 lastReviewed 与 upstreamSeen：真看过上游那天与当时看到的版本 / 结论；reviewBy 最多 lastReviewed + maxReviewDays；到期前 14 天进「工程三个数」那一行）（登记是带到期日的承诺，不是防线）。",
+  "$comment": "**运行时下载的第三方二进制 / 权重的版本钉（R5⑤ + R17）。** 这些东西不进安装包、不进 lockfile，pnpm 的依赖审计一个都看不见——它们唯一的记录就是代码里那串 URL 与 sha256。这份登记表回答三件事：钉的是哪一版、**为什么不跟 latest**、什么时候该回来看一眼。门岗 `pnpm run check:supply-chain-pins` 盯着：钉的版本号必须真的出现在它声明的源文件里（改代码不改登记 = 红），复查日期过了也红（每条记 lastReviewed 与 upstreamSeen：真看过上游那天与当时看到的版本 / 结论；reviewBy 最多 lastReviewed + maxReviewDays；到期前 14 天进「工程三个数」那一行）（登记是带到期日的承诺，不是防线）；`package.json` 里把某个包压到上游要求以下的锁定也登在这里，因为它同样没有别的东西提醒我们回来放开。",
   "maxReviewDays": 120,
   "pins": [
     {
@@ -51,6 +51,18 @@
       "lastReviewed": "2026-12-15",
       "upstreamSeen": "HuggingFace onnx-community/depth-anything-v2-small main 最新仍是钉住的 4472b736（2026-04-14），之后无新提交；fp16 onnx HEAD 200。结论：保持。",
       "reviewBy": "2027-04-13"
+    },
+    {
+      "id": "streamdown-remend",
+      "what": "Agent 回复排版库 Streamdown 里「给没写完的字补收尾符号」的那个包（remend），用 package.json 的 pnpm.overrides 压在旧版",
+      "sourceFile": "package.json",
+      "pinnedVersion": "\"streamdown>remend\": \"1.4.0\"",
+      "upstreamReleasesUrl": "https://github.com/vercel/streamdown/pull/872",
+      "whyNotLatest": "remend 1.5 起按英文规则认强调符，和 Streamdown 官方的中文插件对不上：回复还在写或被停下时，**「重点」** 后面会多出一对星号。Streamdown 2.8.3 自己要的是 1.5.2，这条把它压到要求以下，所以上游一修好就该放开，不长期留。放开的验法：删掉这条锁定，跑 src/workbench/common/NomiMarkdown.test.tsx 的 18 种中文写法，全绿才算；连同本条登记一起删。",
+      "pinnedAt": "2026-12-24",
+      "lastReviewed": "2026-12-24",
+      "upstreamSeen": "修法 vercel/streamdown#872 还开着，没合入。最新的 streamdown 2.8.4 带 remend 1.5.3，问题还在。结论：先压着。",
+      "reviewBy": "2027-01-24"
     }
   ]
 }

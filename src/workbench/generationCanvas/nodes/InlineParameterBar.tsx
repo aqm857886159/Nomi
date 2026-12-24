@@ -1,26 +1,15 @@
 import { shouldReduceMotion } from '../../../design/motion'
 import { useSavedModelChip } from './retiredModelChip'
 import React, { type JSX } from 'react'
-import { createPortal, flushSync } from 'react-dom'
+import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { IconChevronDown } from '@tabler/icons-react'
 import { cn } from '../../../utils/cn'
-import {
-  ICON_TIERS,
-  NOMI_OVERLAY_Z_INDEX,
-  NomiSelect,
-  type NomiSelectOption,
-} from '../../../design'
+import { ICON_TIERS, NOMI_OVERLAY_Z_INDEX, NomiSelect, type NomiSelectOption } from '../../../design'
 import type { ModelParameterControl } from '../../../config/modelCatalogMeta'
 import type { ModelOption } from '../../../config/models'
-import { assertNever } from '../../../../electron/shared/contracts/remoteState'
 import { isConfirmedEmptyCatalogStatus, type ModelCatalogStatus } from '../../../config/modelCatalogStatus'
-import {
-  type DynamicCatalogControl,
-  type DynamicModelControl,
-  controlDiffersFromDefault,
-  parameterPlacement,
-} from './controls/parameterControlModel'
+import { type DynamicCatalogControl, type DynamicModelControl, controlDiffersFromDefault, parameterPlacement } from './controls/parameterControlModel'
 import { resolveArchetypeForOption } from './nodeModelArchetype'
 import { fallbackSummaryParts, summaryFitCandidates } from './composerHeadlineSummary'
 import { nomiSelectTriggerText } from '../../../design/NomiSelect'
@@ -32,46 +21,7 @@ import { NodePromptToolCluster } from './NodePromptToolCluster'
 import { PANEL_W, useParameterPanelPlacement } from './parameterPanelPlacement'
 import { ParameterOptionGroup, ParameterPanelGroup } from './controls/ParameterControlBody'
 import { NODE_SCROLL_REGION_CLASS_NAME } from './nodeScrollRegionClassName'
-import {
-  ComposerFooterConnectButton,
-  EmptyModelCatalogControl,
-} from './InlineParameterBarParts'
-
-function withCatalogStatusNote(
-  content: JSX.Element,
-  modelCatalogStatus: { status: ModelCatalogStatus; message: string },
-): JSX.Element {
-  switch (modelCatalogStatus.status) {
-    case 'stale_kept':
-      return (
-        <div className="flex min-w-0 flex-col gap-1">
-          {content}
-          <span role="status" data-model-catalog-stale="true" title={modelCatalogStatus.message} className="min-w-0 break-words text-micro text-nomi-warning">
-            {modelCatalogStatus.message}
-          </span>
-        </div>
-      )
-    case 'api_unreachable':
-    case 'incomplete':
-      if (!modelCatalogStatus.message) return content
-      return (
-        <div className="flex min-w-0 flex-col gap-1">
-          {content}
-          <span role="status" data-model-catalog-error="true" title={modelCatalogStatus.message} className="min-w-0 break-words text-micro text-nomi-danger-ink">
-            {modelCatalogStatus.message}
-          </span>
-        </div>
-      )
-    case 'loading':
-    case 'catalog_empty':
-    case 'kind_empty':
-    case 'ready':
-      return content
-    default:
-      return assertNever(modelCatalogStatus.status)
-  }
-}
-
+import { CatalogStatusNote, ComposerFooterConnectButton, EmptyModelCatalogControl } from './InlineParameterBarParts'
 
 function revealInScrollParent(el: HTMLElement): void {
   let scroller: HTMLElement | null = el.parentElement
@@ -217,45 +167,17 @@ export type ComposerFooterSlots = {
 // 「生成方式」（文生/图生 tab）在画布上仍住 composer 顶部，不进面板（2026-07-17 用户拍板第 2 点）。
 
 export default function InlineParameterBar({
-  modelOptions,
-  hideModel = false,
-  modelCatalogStatus,
-  renderedControls,
-  selectedModelOption,
-  meta,
-  onModelChange,
-  onCatalogControlChange,
-  onParameterControlChange,
-  variantMenu,
-  summaryOverride,
-  wrap = false,
-  summaryParts,
-  summaryIcon,
-  summaryStatic = false,
-  summaryBoardAnchor,
-  controlNotices,
-  modeMenu,
-  modeChoices,
-  activeModeId = '',
-  modeLabel,
-  onModeSelect,
-  leadingModelOption,
-  forceLeadingModelSelected = false,
-  savedModel,
-  modelChipBoardAnchor,
-  modelGroupLabels,
-  panelFooter,
-  footer,
+  modelOptions, hideModel = false, modelCatalogStatus, renderedControls, selectedModelOption, meta,
+  onModelChange, onCatalogControlChange, onParameterControlChange, variantMenu,
+  summaryOverride, wrap = false, summaryParts, summaryIcon, summaryStatic = false, summaryBoardAnchor,
+  controlNotices, modeMenu, modeChoices, activeModeId = '', modeLabel, onModeSelect,
+  leadingModelOption, forceLeadingModelSelected = false, savedModel, modelChipBoardAnchor, modelGroupLabels,
+  panelFooter, footer,
 }: InlineParameterBarProps): JSX.Element {
   const { t } = useTranslation()
   // 去重选择 view-model（hook 必须在任何早返回前调用）。
   const modelSelect = useDedupedModelSelect(
-    modelOptions,
-    selectedModelOption?.value || '',
-    onModelChange,
-    selectedModelOption?.vendor,
-    modelGroupLabels,
-    variantMenu,
+    modelOptions, selectedModelOption?.value || '', onModelChange, selectedModelOption?.vendor, modelGroupLabels, variantMenu,
   )
 
   // 已存模型的名字只从目录行取（useSavedModelChip）：调用方只交身份，传不进自己的显示名。
@@ -321,13 +243,33 @@ export default function InlineParameterBar({
   // ── 底栏挤的时候谁留下（composerBarYield.ts 的重要性清单，四处同一条）：只在这里量一次，经 context 发给生成钮。 ──
   // 候选宽由原件加减纯文字与外框推得；关闭的影子根不承载控件身份。
   // 摘要格带图标时，整值退完还能再退一档：只剩图标（空串 = 只画图标，悬停 / 读屏给全文）。
-  const fitCandidates = footer && parts.length ? [...summaryFitCandidates(parts), ...(summaryIcon ? [''] : [])] : null
+  // 宿主每次渲染都能给出新的数组和回调。只有实际要量的文字或控件变化才重建尺子。
+  const partsKey = parts.map((part) => `${part.dropRank}\u0000${part.text}`).join('\u0001')
+  const hasFooter = Boolean(footer)
+  const hasSummaryIcon = Boolean(summaryIcon)
+  const fitCandidates = React.useMemo(() => {
+    if (!hasFooter || !partsKey) return null
+    const parsed = partsKey.split('\u0001').map((row) => {
+      const idx = row.indexOf('\u0000')
+      return { dropRank: Number(row.slice(0, idx)), text: row.slice(idx + 1) }
+    })
+    return [...summaryFitCandidates(parsed), ...(hasSummaryIcon ? [''] : [])]
+  }, [hasFooter, hasSummaryIcon, partsKey])
   const emptySummaryText = summaryIcon ? '' : t('generationCommon.parameters.parameters')
   const modeCollapsible = modeHasIcon(modeMenu?.options, modeMenu?.value)
-  const sendCollapsible = Boolean(footer?.send?.label)
   const summaryCandidates = fitCandidates?.length ?? 1
   // 有底栏就走同一条路径（四个宿主、分镜行各档宽度一样）：一行放不下整组折行，模型名不截（composerBarYield.ts ①）。
   const yielding = Boolean(footer && !emptyCatalog)
+  const selectedMode = modeMenu?.options.find(option => option.value === modeMenu.value)
+  const modeText = modeMenu ? nomiSelectTriggerText(selectedMode, modeMenu.value, t('common.select')) : null
+  const modeGlyph = Boolean(selectedMode?.glyph)
+  const sendText = footer?.send?.label ? footer.send.busy ? t('storyboardEditor.frame.generating') : footer.send.label : null
+  const sendCollapsible = sendText !== null
+  const hasProvider = modelSelect.providerOptions.length > 1
+  const hasPanel = panelControls.length > 0 || hasProvider || Boolean(modeChoices?.length && onModeSelect) || Boolean(panelFooter)
+  // 没有面板可开、宿主要求照样摆一格（层数写死的模型）：静态格，样子同摘要 pill、没有 ▾、不可点。
+  const staticSummary = !hasPanel && summaryStatic && parts.length > 0
+  const showSummary = hasPanel || staticSummary
   const footerRowRef = React.useRef<HTMLDivElement | null>(null)
   const footerTailRef = React.useRef<HTMLDivElement | null>(null)
   const rulerRef = React.useRef<HTMLDivElement | null>(null)
@@ -341,36 +283,34 @@ export default function InlineParameterBar({
     summaryIndex: Math.min(fitStep.summaryIndex, summaryCandidates - 1),
     wrapped: fitStep.wrapped,
   } : COMPOSER_YIELD_NONE
+  const summaryTextRef = React.useRef<HTMLSpanElement | null>(null)
   React.useLayoutEffect(() => {
     const row = footerRowRef.current
     const tail = footerTailRef.current
     const host = rulerRef.current
     if (!yielding || !row || !tail || !host) return
     const identity = row.querySelector<HTMLElement>('[data-yield-item]')
-    const summary = row.querySelector<HTMLElement>('[data-parameter-summary]')
+    const summary = showSummary ? tail.querySelector<HTMLElement>('[data-parameter-summary]') : null
     if (!identity) return
-    const selects = identity.querySelectorAll<HTMLElement>('button[aria-haspopup="listbox"]')
-    const model = hideModel ? null : selects[0]
-    const mode = modeMenu ? selects[hideModel ? 0 : 1] : null
-    const send = row.querySelector<HTMLElement>('[data-send-cost-group]') ?? row.querySelector<HTMLElement>('[data-bar-segment="generate"]')
-    const summarySlot = tail.querySelector<HTMLElement>(':scope > [data-parameter-summary-slot]')
-    const fixed = Array.from(tail.children).filter((el): el is HTMLElement => el instanceof HTMLElement
-      && el !== summarySlot && !el.hasAttribute('data-yield-action'))
+    const trigger = (index: number) => identity.querySelectorAll<HTMLElement>('button[aria-haspopup="listbox"]')[index]
+    const model = hideModel ? null : trigger(0)
     if (rulerRoot.current?.host !== host) rulerRoot.current = host.attachShadow({ mode: 'closed' })
     const root = rulerRoot.current
     const textWeight = getComputedStyle(summary ?? identity).fontWeight
-    const selectedMode = modeMenu?.options.find(option => option.value === modeMenu.value)
     const modelTextEl = model?.querySelector<HTMLElement>('[data-nomi-select-text]') ?? null
     const slots: ComposerRulerSlots<HTMLSpanElement> = {
-      summaries: (fitCandidates ?? [fullSummaryText]).map(text => ruler(text || emptySummaryText, textWeight)),
-      mode: ruler(modeMenu ? nomiSelectTriggerText(selectedMode, modeMenu.value, t('common.select')) : '', textWeight),
-      send: ruler(footer?.send?.label ? footer.send.busy ? t('storyboardEditor.frame.generating') : footer.send.label : '', 'inherit'),
+      summaries: (fitCandidates ?? ['']).map(text => ruler(text || emptySummaryText, textWeight)),
+      mode: ruler(modeText ?? '', textWeight),
+      send: ruler(sendText ?? '', 'inherit'),
       // 模型名自然宽也进尺子（和别的文字同一把尺）：不再读 scrollWidth / clientWidth 两个取整数，
       // 否则「在省略」与「不在省略」两态量出的全宽差 0.5px，刚好卡在边界时让位步在两态间来回翻（死循环）。
       model: ruler(modelTextEl?.textContent ?? '', modelTextEl ? getComputedStyle(modelTextEl).fontWeight : 'inherit'),
     }
     const rulerSpans = composerRulerOrder(slots)
     root.replaceChildren(...rulerSpans)
+    const summarySlot = tail.querySelector<HTMLElement>(':scope > [data-parameter-summary-slot]')
+    let send: HTMLElement | null = null
+    let fixed: HTMLElement[] = []
     const fit = (): void => {
       const style = getComputedStyle(row)
       const available = parseFloat(style.width)
@@ -386,9 +326,14 @@ export default function InlineParameterBar({
       const gap = (el: Element): number => parseFloat(getComputedStyle(el).columnGap) || 0
       // 身份自然宽 = 外框 + 尺子上的模型名：名字在格内折没折行，活宽都会变，不能拿来判（否则两态来回翻）。
       const modelHidden = modelTextEl ? width(slots.model) - width(modelTextEl) : 0
-      const modeDelta = mode ? modeCollapseDelta(width(slots.mode), gap(mode), selectedMode) : 0
-      const fullIdentity = width(identity) + modelHidden + (yieldStep.modeIconOnly ? modeDelta : 0)
-      const summaryFrame = summary ? width(summary) - width(slots.summaries[yieldStep.summaryIndex]) : 0
+      // NomiSelect 切到图标时会套 Tooltip 并重建按钮。观察稳定的身份组，每次只量当前按钮。
+      const mode = modeText !== null ? trigger(hideModel ? 0 : 1) : null
+      const modeDelta = mode ? modeCollapseDelta(width(slots.mode), gap(mode), { glyph: modeGlyph }) : 0
+      // 外框只扣实画的字，候选只用尺子。否则两处字宽的差随档位变化，临界宽度会逐帧折行又展开。
+      const modeLabel = mode?.querySelector('[data-nomi-select-text]')
+      const modeHidden = modeLabel ? width(slots.mode) - width(modeLabel) : modeDelta
+      const fullIdentity = width(identity) + modelHidden + modeHidden
+      const summaryFrame = summary ? width(summary) - width(summaryTextRef.current) : 0
       const { tag: statusTag, collapsible: statusCollapsible, width: statusWidth } = statusTagMeasure(tail)
       const tailItems = (summarySlot ? 1 : 0) + fixed.length + (send ? 1 : 0)
       const extra = fixed.filter(el => el !== statusTag).reduce((sum, el) => sum + occupied(el), 0) + gap(tail) * Math.max(0, tailItems - 1)
@@ -396,26 +341,59 @@ export default function InlineParameterBar({
         identity: fullIdentity,
         modeDelta,
         summary: summary ? { frame: summaryFrame, candidates: slots.summaries.map(width) } : null,
-        send: sendCollapsible ? { label: width(slots.send) } : { occupied: occupied(send) },
+        send: sendText !== null ? { label: width(slots.send) } : { occupied: occupied(send) },
         fixed: extra,
         rowGap: gap(row),
         status: statusWidth,
       }
       const next = composerYieldPick({
-        sendCollapsible,
+        sendCollapsible: sendText !== null,
         modeCollapsible,
         statusCollapsible,
-        summaryCandidates,
+        summaryCandidates: slots.summaries.length,
         lines: (step) => composerBarLines(measure, step, COMPOSER_SEND_FRAME),
         available,
       })
       setFitStep((previous) => (sameComposerYieldStep(previous, next) ? previous : next))
     }
+    let frame: number | null = null
+    const schedule = () => {
+      if (frame !== null) return
+      frame = requestAnimationFrame(() => {
+        frame = null
+        fit()
+      })
+    }
+    const observer = new ResizeObserver(schedule)
+    for (const el of [row, identity, model, summary, ...rulerSpans]) if (el) observer.observe(el)
+    // 数量、状态和约价可以独立挂卸。只更新尾部的观察目标，不因宿主重渲染重挂整条。
+    const observeTail = () => {
+      const nextSend = tail.querySelector<HTMLElement>('[data-send-cost-group]') ?? tail.querySelector<HTMLElement>('[data-bar-segment="generate"]')
+      const nextFixed = Array.from(tail.children).filter((el): el is HTMLElement => el instanceof HTMLElement
+        && el !== summarySlot && !el.hasAttribute('data-yield-action'))
+      const previous = [...fixed, send]
+      const next = [...nextFixed, nextSend]
+      for (const el of previous) if (el && !next.includes(el)) observer.unobserve(el)
+      for (const el of next) if (el && !previous.includes(el)) observer.observe(el)
+      send = nextSend
+      fixed = nextFixed
+    }
+    observeTail()
     fit()
-    const observer = new ResizeObserver(() => flushSync(fit))
-    for (const el of [row, identity, model, mode, summary, send, ...fixed, ...rulerSpans]) if (el) observer.observe(el)
-    return () => observer.disconnect()
-  })
+    const changes = new MutationObserver(records => {
+      if (records.some(record => record.type === 'childList' || record.attributeName === 'data-send-cost-group')) observeTail()
+      if (modelTextEl && slots.model.textContent !== modelTextEl.textContent) slots.model.textContent = modelTextEl.textContent
+      schedule()
+    })
+    changes.observe(tail, { childList: true, subtree: true, attributeFilter: ['data-send-cost-group', 'data-yield-text-width'] })
+    if (modelTextEl) changes.observe(modelTextEl, { childList: true, characterData: true, subtree: true })
+    return () => {
+      changes.disconnect()
+      observer.disconnect()
+      if (frame !== null) cancelAnimationFrame(frame)
+    }
+  }, [yielding, hideModel, modelCatalogStatus.status, modeText, modeGlyph, modeCollapsible, sendText,
+    showSummary, staticSummary, fitCandidates, emptySummaryText])
   const summaryText = fitCandidates ? fitCandidates[Math.min(yieldStep.summaryIndex, fitCandidates.length - 1)] ?? fullSummaryText : fullSummaryText
   const yieldContext = React.useMemo(() => ({ sendIconOnly: yieldStep.sendIconOnly, statusIconOnly: yieldStep.statusIconOnly }), [yieldStep.sendIconOnly, yieldStep.statusIconOnly])
 
@@ -492,21 +470,21 @@ export default function InlineParameterBar({
 
   if (emptyCatalog) {
     return wrapFooter(
-      withCatalogStatusNote(
-        <EmptyModelCatalogControl
-          status={modelCatalogStatus.status}
-          hideModel={hideModel}
-          wrap={wrap}
-          options={modelSelect.modelOptions}
-          onModelPick={modelSelect.onModelPick}
-        />,
-        modelCatalogStatus,
-      ),
+      <CatalogStatusNote
+        content={
+          <EmptyModelCatalogControl
+            status={modelCatalogStatus.status}
+            hideModel={hideModel}
+            wrap={wrap}
+            options={modelSelect.modelOptions}
+            onModelPick={modelSelect.onModelPick}
+          />
+        }
+        modelCatalogStatus={modelCatalogStatus}
+      />,
     )
   }
 
-  const hasProvider = modelSelect.providerOptions.length > 1
-  const hasPanel = panelControls.length > 0 || hasProvider || Boolean(modeChoices?.length && onModeSelect) || Boolean(panelFooter)
   const renderParameterPanel = (): JSX.Element => (
     <div
       ref={panelRef}
@@ -596,9 +574,6 @@ export default function InlineParameterBar({
     </div>
   )
 
-  // 没有面板可开、宿主要求照样摆一格（层数写死的模型）：静态格，样子同摘要 pill、没有 ▾、不可点。
-  const staticSummary = !hasPanel && summaryStatic && parts.length > 0
-  const showSummary = hasPanel || staticSummary
   const summaryIconNode = summaryIcon ? <span aria-hidden className="inline-flex shrink-0 text-nomi-ink-60">{summaryIcon}</span> : null
 
   /** 触发器：一颗报当前配置的摘要 pill，点开是参数面板。 */
@@ -614,7 +589,7 @@ export default function InlineParameterBar({
       className="inline-flex h-7 shrink-0 items-center gap-1 rounded-pill border border-nomi-line bg-nomi-ink-05 pl-2.5 pr-2.5 text-caption text-nomi-ink-80 min-w-0"
     >
       {summaryIconNode}
-      <span className="min-w-0 truncate">{text}</span>
+      <span ref={summaryTextRef} className="min-w-0 truncate">{text}</span>
     </span>
   ) : hasPanel ? (
     <button
@@ -640,7 +615,7 @@ export default function InlineParameterBar({
       style={fitCandidates || wrap || yielding ? undefined : { maxWidth: 240 }}
     >
       {summaryIconNode}
-      <span className="min-w-0 truncate" style={{ maxWidth: wrap || fitCandidates || yielding ? 'none' : 240 }}>
+      <span ref={summaryTextRef} className="min-w-0 truncate" style={{ maxWidth: wrap || fitCandidates || yielding ? 'none' : 240 }}>
         {text || emptySummaryText}
       </span>
       <IconChevronDown
@@ -684,5 +659,5 @@ export default function InlineParameterBar({
     </div>
   )
   // 这一次读目录失败、但上一份清单还在屏上（stale_kept）或冷启动加载失败（api_unreachable）：说清楚状态与原因，平时 DOM 不变。
-  return wrapFooter(withCatalogStatusNote(bar, modelCatalogStatus), summarySlot)
+  return wrapFooter(<CatalogStatusNote content={bar} modelCatalogStatus={modelCatalogStatus} />, summarySlot)
 }

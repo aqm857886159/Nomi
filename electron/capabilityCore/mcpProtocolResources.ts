@@ -1,3 +1,4 @@
+import { desktopT } from '../desktopStrings'
 import { ProtocolError, ProtocolErrorCode, ResourceNotFoundError, type Server } from '@modelcontextprotocol/server'
 import { toolField } from '../shared/agentCapabilities/capabilityErrorProjection'
 import {
@@ -42,10 +43,8 @@ export function registerMcpResourceAndPromptHandlers(
   host: Required<McpHost>,
   withRequestSignal: (params: Record<string, unknown>, signal?: AbortSignal) => Record<string, unknown>,
 ): void {
-  const invalidParams = (zh: string, en: string) =>
-    new ProtocolError(ProtocolErrorCode.InvalidParams, host.getLocale?.() === 'en' ? en : zh)
-  const resourceError = (zh: string, en: string) =>
-    invalidParams(`${zh}，请刷新 resources/list 后重试。`, `${en}. Refresh resources/list and use the published URI.`)
+  const locale = () => host.getLocale?.() ?? 'zh-CN'
+  const invalidParams = (message: string) => new ProtocolError(ProtocolErrorCode.InvalidParams, message)
   server.setRequestHandler('resources/read', async (request, ctx) => {
     const uri = request.params.uri
     const invoke = (method: string, params: Record<string, unknown>) =>
@@ -53,22 +52,21 @@ export function registerMcpResourceAndPromptHandlers(
     const fixed = readStaticResource(uri, host.getLocale?.() ?? 'zh-CN')
     if (fixed) return fixed
     const artifact = uri.startsWith(PRODUCTION_ARTIFACT_URI_PREFIX)
-    if (!artifact && !uri.startsWith(SKILL_URI_PREFIX)) throw resourceError('未知资源', 'Unknown resource')
+    if (!artifact && !uri.startsWith(SKILL_URI_PREFIX)) throw invalidParams(desktopT('resource.unknown', {}, locale()))
     let identity
     try { identity = artifact ? productionArtifactResource(uri) : parseSkillResourceUri(uri) }
-    catch { throw resourceError('资源 URI 无效', 'Invalid resource URI') }
+    catch { throw invalidParams(desktopT('resource.invalidUri', {}, locale())) }
     const missing = () => {
-      const en = host.getLocale?.() === 'en'
       return new ResourceNotFoundError(uri, artifact
-        ? (en ? 'Artifact resource not found' : '未找到产物资源')
-        : (en ? 'Skill resource not found' : '未找到技能资源'))
+        ? desktopT('resource.noArtifact', {}, locale())
+        : desktopT('resource.noSkill', {}, locale()))
     }
     let result: unknown
     try {
       result = await invoke(artifact ? 'production.artifact.read' : 'skills.read', identity)
     } catch (error) {
       if (isResourceNotFound(error)) throw missing()
-      throw resourceError('资源不可用', 'Resource unavailable')
+      throw invalidParams(desktopT('resource.unavailable', {}, locale()))
     }
     if (result == null) throw missing()
     if (artifact) {
@@ -86,15 +84,14 @@ export function registerMcpResourceAndPromptHandlers(
     const listed = (await invoke('skills.list', {})) as { skills?: SkillSummaryFrame[] } | null
     const meta = (listed?.skills || []).find((skill) => skill.directoryName === name || skill.name === name)
     const publicName = toolField(name) || '?'
-    const missing = () => invalidParams(`未找到技能提示词: ${publicName}，请刷新 prompts/list。`,
-      `Skill prompt not found: ${publicName}. Refresh prompts/list and use the published name.`)
+    const missing = () => invalidParams(desktopT('resource.noPrompt', { publicName }, locale()))
     if (!meta) throw missing()
     const args = request.params.arguments ?? {}
     if (Object.entries(args).some(([key, value]) => !['packageVersion', 'contentHash'].includes(key) || typeof value !== 'string' || !value)) {
-      throw invalidParams('技能提示词参数无效，请使用 prompts/list 中的 packageVersion 和 contentHash。', 'Invalid skill prompt arguments. Use packageVersion and contentHash from prompts/list.')
+      throw invalidParams(desktopT('resource.invalidPrompt', {}, locale()))
     }
     if ((args.packageVersion && args.packageVersion !== meta.packageVersion) || (args.contentHash && args.contentHash !== meta.contentHash)) {
-      throw invalidParams('技能提示词已变化，请刷新 prompts/list 后重试。', 'The skill prompt changed. Refresh prompts/list and use the current version.')
+      throw invalidParams(desktopT('resource.changedPrompt', {}, locale()))
     }
     const content = (await invoke('skills.read', {
       directoryName: meta.directoryName,
