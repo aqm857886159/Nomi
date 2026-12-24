@@ -201,7 +201,8 @@ export interface OpenLaneOptions {
   /** Snapshot the composer per message; activate only after pi consumes that message. */
   input?: {
     capture(): LaneComposerContext
-    prepare?(context: LaneComposerContext): LaneComposerContext | Promise<LaneComposerContext>
+    /** 收下这条消息之前的最后一道门，`content` 是用户这句话；抛 = 不收，请求一次也不发。 */
+    prepare?(context: LaneComposerContext, content: string): LaneComposerContext | Promise<LaneComposerContext>
     activate(context: LaneComposerContext): void
     rewritePayload(payload: unknown, api: string): unknown
     /** Begin a live request before projecting its historical and current messages together. */

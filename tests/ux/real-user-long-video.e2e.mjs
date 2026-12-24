@@ -23,6 +23,7 @@ import {
   runRealUserLongVideoJourney,
 } from './real-user-long-video.runner.mjs'
 import { canvasAddBar, ensureAgentPanelOpen, newProjectEntry, openRailDrawer } from './_shell.mjs'
+import { WALK_SKIPPED_EXIT_CODE } from './_walkSkipCode.mjs'
 
 const FIXTURE_VIDEO = path.join(repoRoot, REAL_USER_LONG_VIDEO_MANIFEST.sample.path)
 const FIXTURE_VENDOR = 'real-user-loopback-vision'
@@ -370,11 +371,11 @@ async function run(mode) {
 const args = new Set(process.argv.slice(2))
 if (!process.env.NOMI_LONG_VIDEO_UI_E2E) {
   console.log(JSON.stringify({ status: 'skipped', evidenceState: 'blocked-live', detail: 'set NOMI_LONG_VIDEO_UI_E2E=1 to opt in; CI default is off' }, null, 2))
-  process.exit(0)
+  process.exit(WALK_SKIPPED_EXIT_CODE)
 }
 if (!args.has('--loopback') && !args.has('--live')) {
   console.log(JSON.stringify({ status: 'blocked', evidenceState: 'blocked-live', detail: 'choose --loopback or --live explicitly' }, null, 2))
-  process.exit(0)
+  process.exit(WALK_SKIPPED_EXIT_CODE)
 }
 run(args.has('--live') ? 'live' : 'loopback').catch((error) => {
   console.error(error.stack || error.message)

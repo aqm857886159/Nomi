@@ -21,6 +21,7 @@ import { directorProduceState, readDirectorPreview, type DirectorPreviewMeta } f
 import { summarizeDirectorShots } from '../model/directorShotSummaries'
 import type { DirectorProject } from '../model/directorTypes'
 import { attachCameraMoveForNode } from './attachCameraMoveForNode'
+import { buildPreviewAttachDirective } from './attachCameraMoveToTarget'
 import { requestDirectorPreviewRender } from './directorPreviewCapture'
 
 /** 新建的视频节点离导演节点多远（与快捷派生同一个间距）。 */
@@ -85,7 +86,7 @@ export function prepareProduceFromPreview(directorNodeId: string, project: Direc
 
   const fresh = nodeOf(target.id) ?? target
   const cuts = shots.map((cut) => ({ start: cut.start, end: cut.end, shotSize: cut.shotSize, move: cut.move }))
-  const outcome = attachCameraMoveForNode(fresh.id, preview.videoUrl, { kind: 'preview', cuts, notes: preview.notes ?? [] })
+  const outcome = attachCameraMoveForNode(fresh.id, preview.videoUrl, buildPreviewAttachDirective(preview, cuts))
   if (outcome.kind !== 'patch') return { kind: 'prepared', videoNodeId: fresh.id, created, attach: 'kept', ...(outcome.toast ? { toast: outcome.toast } : {}) }
   inTxn(() => useGenerationCanvasStore.getState().updateNode(fresh.id, outcome.patch))
   const latest = readDirectorPreview(nodeOf(directorNodeId))

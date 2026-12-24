@@ -12,12 +12,13 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { WALK_SKIPPED_EXIT_CODE } from './_walkSkipCode.mjs'
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const shotsDir = path.join(repoRoot, 'tests/ux/shots/draft-loop')
 
 if (!process.env.NOMI_R16_GEN) {
   console.log('SKIP draft-loop.walk: 会花真实图额度。NOMI_R16_GEN=1 node tests/ux/draft-loop.walk.mjs 才跑（用 app 已连图片+文本模型）。')
-  process.exit(0)
+  process.exit(WALK_SKIPPED_EXIT_CODE)
 }
 
 fs.rmSync(shotsDir, { recursive: true, force: true })
@@ -31,7 +32,7 @@ const projectsDir = path.join(base, 'projects')
 fs.mkdirSync(settingsDir, { recursive: true })
 fs.mkdirSync(projectsDir, { recursive: true })
 const realCat = realNomiProfile().catalogPath
-if (!fs.existsSync(realCat)) { console.log(`SKIP: 找不到真 model-catalog.json（${realCat}）——app 里接图片+文本模型再跑。`); process.exit(0) }
+if (!fs.existsSync(realCat)) { console.log(`SKIP: 找不到真 model-catalog.json（${realCat}）——app 里接图片+文本模型再跑。`); process.exit(WALK_SKIPPED_EXIT_CODE) }
 seedRealCredentials({ settingsDir, userDataDir: settingsDir })
 
 // 一段有台词+动作+运镜的真戏（给规划师足够材料，控制在少量镜头以省额度/时间）。
