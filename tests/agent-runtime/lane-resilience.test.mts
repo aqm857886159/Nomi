@@ -12,7 +12,7 @@ import type { LaneToolDescriptor } from '../../electron/agentLane/laneRuntimePor
 import { bindLaneTool } from '../../electron/agentLane/laneRuntimePort.js';
 import { projectLaneSnapshot, type LaneModelFacts } from '../../electron/shared/agentLane/laneProjection.js';
 import { normalizeProviderErrorText } from '../../electron/agentLane/laneProviderGuard.mjs';
-import type { LaneProjection, LaneRetry } from '../../electron/shared/agentLane/laneContracts.js';
+import { laneToolTextOf, type LaneProjection, type LaneRetry } from '../../electron/shared/agentLane/laneContracts.js';
 import { LANE_READ_TOOL_TIMEOUT_MS } from '../../electron/shared/agentLane/laneToolContract.js';
 import { createLaneFixture, FIXTURE_DESCRIBE, mustConfirm, readFixtureNativeEntries } from './laneFixture.mjs';
 import { decideProblem } from '../../electron/shared/observability/errorTaxonomy.js';
@@ -25,18 +25,30 @@ import { LANE_OUTPUT_TRUNCATED_DIAGNOSTIC, laneAssistantFaultOf } from '../../el
 const NEVER_REPLIES = { type: 'deferred' as const, beforeReply: () => new Promise<never>(() => {}) };
 
 /** 看门狗预算压到毫秒级，好让「它到底会不会结束」这件事在一次测试里问得完。 */
-const FAST_WATCHDOG = { firstResponseMs: 120, firstTokenMs: 120, idleMs: 120 };
+const FAST_WATCHDOG = { firstTokenMs: 120, idleMs: 120 };
 
 const MAX_ATTEMPTS = LANE_RETRY_POLICY.maxRetries + 1;
 
 function collectRetries(lane: { subscribe(listener: (next: LaneProjection) => void): () => void }): LaneRetry[] {
   const seen: LaneRetry[] = [];
-  lane.subscribe((projection) => { if (projection.retry) seen.push(projection.retry); });
+  lane.subscribe((projection) => {
+    if (projection.retry && seen.at(-1)?.attempt !== projection.retry.attempt) seen.push(projection.retry);
+  });
   return seen;
 }
 
 function toolResults(projection: LaneProjection) {
-  return projection.parts.filter((part) => part.kind === 'tool-result');
+  return projection.parts.flatMap((part) => (
+    part.kind === 'tool' && (part.toolCall.status === 'completed' || part.toolCall.status === 'failed')
+      ? [{
+          kind: 'tool-result' as const,
+          toolCallId: part.toolCall.toolCallId,
+          toolName: part.toolCall.name ?? part.toolCall.title,
+          isError: part.toolCall.status === 'failed',
+          text: laneToolTextOf(part.toolCall),
+        }]
+      : []
+  ));
 }
 
 // ── G3c · 看门狗存在 ──────────────────────────────────────────────────────────
@@ -84,16 +96,15 @@ test('G-11 · a watchdog timeout surfaces as a retryable error, not as an abort'
   // `attempt` 是**即将跑的那一次**（首次是 1，所以第一次重试是 2）——面板上那句
   // 「正在重试 2/4」里的两个数字就是它俩，不需要任何一层再加一。
   assert.equal(retries[0].attempt, 2);
-  assert.equal(retries[0].maxAttempts, MAX_ATTEMPTS,
-    'maxAttempts comes from the retry policy the host passes explicitly, not from pi’s default');
+  assert.equal(retries[0].maxAttempts, 2, 'a provider that never answered is re-sent once');
   // 每次请求都真的发出去了：重试不是原地空转。
-  assert.equal(fixture.http.requests.length, MAX_ATTEMPTS);
+  assert.equal(fixture.http.requests.length, 2);
 });
 
 test('G-11 阳性对照 · the user pressing stop is an abort, and an abort is never retried', async (t) => {
   const fixture = await createLaneFixture(t, [NEVER_REPLIES, NEVER_REPLIES, NEVER_REPLIES, NEVER_REPLIES]);
   // 预算给到远大于本测试的时长：这一轮**只可能**因为 abort 而结束，不可能因为看门狗。
-  const lane = await fixture.openLane({ ...fixture.options, watchdog: { firstResponseMs: 30_000, firstTokenMs: 30_000, idleMs: 30_000 } });
+  const lane = await fixture.openLane({ ...fixture.options, watchdog: { firstTokenMs: 30_000, idleMs: 30_000 } });
   const retries = collectRetries(lane);
 
   const running = lane.execute({ kind: 'prompt', text: 'Say something.' });
@@ -124,6 +135,117 @@ test('G4 · a 429 is retried, the projection carries attempt/maxAttempts, and th
   assert.deepEqual(texts, ['Recovered after one throttle.'],
     'the throttled attempt leaves no half-written assistant bubble behind');
   assert.equal(fixture.http.requests.length, 2);
+});
+
+// ── 等不到第一个字：最多再发一次，记号一直留到它开口 ─────────────────────────
+
+/** 只给「等第一个字」这一档掐：连上了、一个字都不来。 */
+const SILENT_WATCHDOG = { firstTokenMs: 300, idleMs: 30_000 };
+const SILENT = () => [NEVER_REPLIES, NEVER_REPLIES, NEVER_REPLIES, NEVER_REPLIES, NEVER_REPLIES];
+
+test('no-answer timeout · a provider that never answers receives exactly two requests, then the turn stops', async (t) => {
+  const fixture = await createLaneFixture(t, SILENT());
+  const lane = await fixture.openLane({ ...fixture.options, watchdog: SILENT_WATCHDOG });
+  const retries = collectRetries(lane);
+
+  await lane.execute({ kind: 'prompt', text: 'Say something.' });
+
+  assert.equal(fixture.http.requests.length, 2, 'the request and one automatic re-send, nothing more');
+  assert.deepEqual([...new Set(retries.map((retry) => `${retry.attempt}/${retry.maxAttempts}`))], ['2/2'],
+    'the panel is told this is the last try');
+  const projection = lane.projection();
+  assert.equal(projection.running, false);
+  assert.equal(projection.retry, undefined, 'a turn that gave up no longer says it is retrying');
+  assert.equal(projection.parts.filter((part) => part.kind === 'error' && !part.recovered).length, 1,
+    'the creator gets one failure to retry from');
+});
+
+test('no-answer timeout · another retryable failure before it does not buy it a second re-send', async (t) => {
+  const fixture = await createLaneFixture(t, [{ type: 'error', status: 429, message: 'Too Many Requests' }, ...SILENT()]);
+  const lane = await fixture.openLane({ ...fixture.options, watchdog: SILENT_WATCHDOG });
+  const retries = collectRetries(lane);
+
+  await lane.execute({ kind: 'prompt', text: 'Say something.' });
+
+  assert.equal(fixture.http.requests.length, 3);
+  assert.deepEqual([...new Set(retries.map((retry) => `${retry.attempt}/${retry.maxAttempts}`))], ['2/4', '3/3']);
+});
+
+test('retry marker · stays through the whole second wait and clears at the first content', async (t) => {
+  const seen: Array<string | undefined> = [];
+  const label = () => { const retry = lane.projection().retry; return retry && `${retry.attempt}/${retry.maxAttempts}`; };
+  const fixture = await createLaneFixture(t, [
+    NEVER_REPLIES,
+    { type: 'deferred', beforeReply: async () => {
+      seen.push(label()); // 第二次请求已经到了服务商、还一个字没回
+      // 正在重试时，上一次的超时只读作「已自动重试」——不许同时摆一张「这一步停下了，点重试」。
+      assert.deepEqual(lane.projection().parts.filter((part) => part.kind === 'error').map((part) => part.recovered), [true]);
+      return { type: 'text', text: 'Recovered.', beforeFinish: async () => {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        seen.push(label()); // 字已经到了、回答还没完
+      } };
+    } },
+  ]);
+  const lane = await fixture.openLane({ ...fixture.options, watchdog: SILENT_WATCHDOG });
+
+  await lane.execute({ kind: 'prompt', text: 'Say something.' });
+
+  seen.push(label());
+  assert.deepEqual(seen, ['2/2', undefined, undefined]);
+});
+
+test('retry marker · sending again after the stop puts the new message after the old failure', async (t) => {
+  const atThirdRequest: string[] = [];
+  const fixture = await createLaneFixture(t, [NEVER_REPLIES, NEVER_REPLIES, { type: 'deferred', beforeReply: async () => {
+    atThirdRequest.push(...lane.projection().parts.map((part) => part.kind));
+    return { type: 'text', text: 'Recovered.' };
+  } }]);
+  const lane = await fixture.openLane({ ...fixture.options, watchdog: SILENT_WATCHDOG });
+
+  await lane.execute({ kind: 'prompt', text: 'Say something.' });
+  await lane.execute({ kind: 'prompt', text: 'Say something.' });
+
+  // 末尾是创作者这一次发的话，旧红条留在它上面当历史；等待行挂在新消息后面，不和旧红条抢同一步。
+  assert.equal(atThirdRequest.at(-1), 'user');
+});
+
+test('retry marker · the creator pressing stop during the second wait clears it and sends nothing more', async (t) => {
+  const fixture = await createLaneFixture(t, SILENT());
+  const lane = await fixture.openLane({ ...fixture.options, watchdog: { firstTokenMs: 1_500, idleMs: 30_000 } });
+
+  const running = lane.execute({ kind: 'prompt', text: 'Say something.' });
+  while (fixture.http.requests.length < 2) await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.ok(lane.projection().retry, 'waiting on the re-sent request still says so');
+  await lane.execute({ kind: 'abort' });
+  await running;
+
+  assert.equal(lane.projection().retry, undefined);
+  assert.equal(fixture.http.requests.length, 2);
+});
+
+test('retry marker · does not survive a compaction re-run after the re-sent request overflows', async (t) => {
+  const afterRetry: unknown[] = [];
+  const reply = () => ({ type: 'deferred' as const, beforeReply: async () => {
+    afterRetry.push(lane.projection().retry);
+    return { type: 'text' as const, text: 'Short summary.' };
+  } });
+  const fixture = await createLaneFixture(t, [
+    { type: 'text', text: 'history '.repeat(18000) },
+    NEVER_REPLIES,
+    { type: 'error', status: 400, message: "This model's maximum context length is 8000 tokens. context_length_exceeded" },
+    reply(), reply(), reply(),
+  ]);
+  const lane = await fixture.openLane({ ...fixture.options, watchdog: SILENT_WATCHDOG,
+    model: { ...fixture.options.model, contextWindow: 1_000_000 } });
+  await lane.execute({ kind: 'prompt', text: 'Remember this.' });
+  const before = fixture.http.requests.length;
+  assert.equal(before, 1);
+
+  await lane.execute({ kind: 'prompt', text: 'And again.' });
+
+  assert.ok(fixture.http.requests.length >= 4, `overflow led to a compaction and a re-run (${fixture.http.requests.length})`);
+  assert.ok(afterRetry.length >= 1);
+  assert.deepEqual(afterRetry.filter(Boolean), [], 'no request after the overflow still says retrying');
 });
 
 // ── G-12 · 厂商报文归一 ──────────────────────────────────────────────────────
@@ -346,7 +468,7 @@ const READ_CALL = [{ id: 'read-1', name: 'read_script', arguments: {} }];
 const UNDECLARED_LIMIT = 16_384;
 
 function toolCalls(projection: LaneProjection) {
-  return projection.parts.filter((part) => part.kind === 'tool-call');
+  return projection.parts.filter((part) => part.kind === 'tool');
 }
 
 async function truncationDiagnostics(projectDir: string) {

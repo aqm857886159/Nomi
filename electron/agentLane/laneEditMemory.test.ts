@@ -58,7 +58,7 @@ describe('看到哪一版由通道记着', () => {
       approval: { hasUserInterface: true, policy: () => ({ mode: 'request' as const }) } })
     cleanups.push(() => lane.close())
     await lane.execute({ kind: 'prompt', text: '去掉最后一段，标题改成回家，近景放开头' })
-    expect(lane.projection().parts.flatMap((part) => part.kind === 'tool-result' ? [part.isError] : [])).toEqual([false, false, false])
+    expect(lane.projection().parts.flatMap((part) => part.kind === 'tool' ? [part.toolCall.status] : [])).toEqual(['completed', 'completed', 'completed'])
     expect(clips()).toEqual(['clip-b 0-120', 'clip-a 120-360'])
     expect(texts()).toContainEqual(expect.stringMatching(/^回家 /))
   })

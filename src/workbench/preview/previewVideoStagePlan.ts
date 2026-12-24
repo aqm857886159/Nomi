@@ -38,7 +38,7 @@ export function createPreviewVideoStagePlanner(
   resolveUrl?: (clip: TimelineClip) => string | undefined,
 ) {
   const clips = timeline.tracks.find(track => savedTrackType(track) === 'video')?.clips ?? []
-  const edges = new Map(collectRenderableTransitionEdges(timeline).map(({ from, to }) => [from.clip.id, to.clip.id]))
+  const edges = new Map(collectRenderableTransitionEdges(timeline).map(({ from, to }) => [from.id, to.id]))
   const entries: SegmentClip[] = []
   const segmentEnds = new Map<string, number>()
   for (const clip of [...clips].sort((a, b) => a.startFrame - b.startFrame)) {

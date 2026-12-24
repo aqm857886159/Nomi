@@ -11,6 +11,7 @@ import { require as tsxRequire } from 'tsx/cjs/api'
 // spawn/JSON-RPC implementation (P1: no copy-paste). Lane differences are passed as options:
 // the io.modelcontextprotocol/ui client capability + Codex clientInfo, and the production fixture env.
 import fs from 'node:fs'
+import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import { expect } from '@playwright/test'
@@ -28,8 +29,20 @@ fs.mkdirSync(shotsDir, { recursive: true })
 
 // Isolation env + client identity the shared spawner needs to reproduce this sibling's transport exactly:
 // the production fixture flag (double-gated, never calls a provider) and Codex's UI-extension capability.
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const server = net.createServer()
+    server.once('error', reject)
+    server.listen(0, '127.0.0.1', () => {
+      const { port } = server.address()
+      server.close(() => resolve(port))
+    })
+  })
+}
+
+const mcpHttpPort = String(await freePort())
 const mcpDirs = { settingsDir: userDataDir, userDataDir, projectsDir, capabilityDir }
-const mcpEnv = { NOMI_E2E_PRODUCTION_FIXTURE: '1' }
+const mcpEnv = { NOMI_E2E_PRODUCTION_FIXTURE: '1', NOMI_MCP_HTTP_PORT: mcpHttpPort }
 const mcpClientInfo = { name: 'OpenAI Codex', version: 'e2e' }
 const mcpCapabilities = {
   elicitation: {},
@@ -44,6 +57,7 @@ const launchGuiOptions = {
   env: {
     NOMI_E2E_PRODUCTION_FIXTURE: '1',
     NOMI_CAPABILITY_DIR: capabilityDir,
+    NOMI_MCP_HTTP_PORT: mcpHttpPort,
   },
 }
 
@@ -322,7 +336,15 @@ try {
   await gui.app.close()
   gui = await launchGui()
   await openProjectFromLibrary(gui.window, projectId)
-  const afterRestartCanvas = await callTool('nomi_read', { target: 'canvas', leaseHandle, projectId: semanticProjectId })
+  // Restarted Nomi mints a fresh HTTP session/connectionNonce, so the pre-restart leaseHandle is
+  // intentionally invalid; re-select the project and open a fresh session on the recovered connection.
+  const restartedProjects = (await callTool('nomi_read', { target: 'projects' })).structuredContent.nomiOutcome.projects
+  const restartedSelectionHandle = restartedProjects.find((item) => item.id === semanticProjectId)?.projectSelectionHandle
+  check(Boolean(restartedSelectionHandle), 'semantic project is re-selectable after real Nomi restart')
+  const reopenedSession = await callTool('nomi_session_open', { projectSelectionHandle: restartedSelectionHandle })
+  const reopenedLeaseHandle = JSON.parse(reopenedSession.content?.find((block) => block.type === 'text')?.text || '{}').leaseHandle
+  check(Boolean(reopenedLeaseHandle), 'fresh MCP lease opens after real Nomi restart')
+  const afterRestartCanvas = await callTool('nomi_read', { target: 'canvas', leaseHandle: reopenedLeaseHandle, projectId: semanticProjectId })
   check(afterRestartCanvas.structuredContent?.nodes?.some((node) => node.id === nodeId), 'canvas semantic undo survives real Nomi restart')
   await openRunFromTaskCenter(gui.window, '03-after-restart.png')
   run = await getRunData(projectId, runId)

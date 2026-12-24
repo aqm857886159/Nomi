@@ -158,7 +158,7 @@ test('C58 real loopback loads the installed Skill before any coding request and 
   assert.match(last, /Skill loaded from its canonical package/);
   assert.doesNotMatch(last, /MUST_NOT_REACH_MODEL/);
   assert.match(last, /outside this project or its permitted read-only Skill packages/);
-  const results = lane.projection().parts.filter(part => part.kind === 'tool-result');
+  const results = lane.projection().parts.filter(part => part.kind === 'tool' && (part.toolCall.status === 'completed' || part.toolCall.status === 'failed'));
   assert.ok(JSON.stringify(results).includes('storyboard'));
 });
 

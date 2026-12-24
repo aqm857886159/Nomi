@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type {
-  LaneMetric, LaneMetricUnknownReason, LanePart, LaneProjection, LaneUsage,
+  LaneMetric, LaneMetricUnknownReason, LanePart, LaneProjection, LaneToolMeta, LaneUsage, ToolCall, ToolCallStatus,
 } from '../../../../electron/shared/agentLane/laneContracts'
 import { LANE_APPROVAL_NOTE_TYPE } from '../../../../electron/shared/agentLane/laneContracts'
 import { projectLaneSnapshot } from '../../../../electron/shared/agentLane/laneProjection'
@@ -38,14 +38,35 @@ let next = 0
 const part = (input: Omit<LanePart, 'sequence' | 'entrySeq' | 'contentIndex'> & Partial<LanePart>): LanePart =>
   ({ sequence: next++, entrySeq: next, contentIndex: 0, ...input }) as LanePart
 
+const toolRow = (input: {
+  toolCallId: string
+  toolName: string
+  args?: unknown
+  status: ToolCallStatus
+  text?: string
+  meta?: LaneToolMeta
+}): LanePart => {
+  const toolCall: ToolCall = {
+    toolCallId: input.toolCallId,
+    title: input.toolName,
+    name: input.toolName,
+    kind: 'other',
+    status: input.status,
+    rawInput: input.args ?? {},
+    ...(input.text !== undefined && input.text !== '' ? { content: [{ type: 'content', content: { type: 'text', text: input.text } }] } : {}),
+    ...(input.meta ? { _meta: { nomi: input.meta } } : {}),
+  }
+  return part({ kind: 'tool', toolCall })
+}
+
 function projection(parts: LanePart[], overrides: Partial<LaneProjection> = {}): LaneProjection {
   return { lane: 'main', parts, running: false, usage: usageOf(), thinking: THINKING, queues: [], ...overrides }
 }
 
 describe('laneViewModel', () => {
   it('keeps only the held preflight call visible as a static approval row', () => {
-    const calls = ['parallel', 'held', 'earlier'].map(toolCallId => part({
-      kind: 'tool-call', toolCallId, toolName: 'generate', args: { operationId: 'one-plan' }, running: toolCallId === 'parallel',
+    const calls = ['parallel', 'held', 'earlier'].map(toolCallId => toolRow({
+      toolCallId, toolName: 'generate', args: { operationId: 'one-plan' }, status: toolCallId === 'parallel' ? 'in_progress' : 'pending',
     }))
     const snapshot = { ...projection(calls), running: true, awaitingDecisionToolCallIds: ['held'] }
     const view = laneViewModel(snapshot, labels)
@@ -65,10 +86,8 @@ describe('laneViewModel', () => {
   it('shows undo only on the successful tool selected by the durable receipt join', () => {
     next = 0
     const parts = [
-      part({ kind: 'tool-call', toolCallId: 'c1', toolName: 'make_artifact', args: { fileType: 'table', title: 'Fixture', content: '| a |' }, running: false }),
-      part({ kind: 'tool-result', toolCallId: 'c1', toolName: 'make_artifact', text: 'Created.', isError: false }),
-      part({ kind: 'tool-call', toolCallId: 'c2', toolName: 'make_artifact', args: { fileType: 'table', title: 'Fixture', content: '| a |' }, running: false }),
-      part({ kind: 'tool-result', toolCallId: 'c2', toolName: 'make_artifact', text: 'Failed.', isError: true }),
+      toolRow({ toolCallId: 'c1', toolName: 'make_artifact', args: { fileType: 'table', title: 'Fixture', content: '| a |' }, status: 'completed', text: 'Created.' }),
+      toolRow({ toolCallId: 'c2', toolName: 'make_artifact', args: { fileType: 'table', title: 'Fixture', content: '| a |' }, status: 'failed', text: 'Failed.' }),
     ]
     const items = laneViewModel(projection(parts), labels, 'c1').items
     expect(items[0]).toMatchObject({ kind: 'tool', receipt: { toolCallId: 'c1', undoable: true } })
@@ -80,12 +99,13 @@ describe('laneViewModel', () => {
   it('没点名的撤销：结果回来之前不猜，回来之后说清撤的是哪一面', () => {
     const translate = (key: string) => key
     const display: LaneViewModelLabels = { ...labels, toolSummary: (name, args) => readableToolSummary(translate, name, args) }
-    const call = part({ kind: 'tool-call', toolCallId: 'u1', toolName: 'undo', args: {}, running: true })
-    const row = (parts: LanePart[]) => { const item = laneViewModel(projection(parts), display).items[0]; return item.kind === 'tool' ? item.receipt.summary : null }
-    expect(row([call])).toBeUndefined()
+    const summaryOf = (settled: Partial<Parameters<typeof toolRow>[0]>) => {
+      const item = laneViewModel(projection([toolRow({ toolCallId: 'u1', toolName: 'undo', status: 'in_progress', ...settled })]), display).items[0]
+      return item.kind === 'tool' ? item.receipt.summary : null
+    }
+    expect(summaryOf({})).toBeUndefined()
     for (const [undone, summary] of [['canvas', 'agentResident.toolUndoCanvasSummary'], ['timeline', 'agentResident.toolUndoTimelineSummary']] as const) {
-      expect(row([call, part({ kind: 'tool-result', toolCallId: 'u1', toolName: 'undo', text: 'ok', isError: false,
-        nextAction: { kind: 'none', userSees: 'Back.', undone } })])).toBe(summary)
+      expect(summaryOf({ status: 'completed', text: 'ok', meta: { nextAction: { kind: 'none', userSees: 'Back.', undone } } })).toBe(summary)
     }
   })
 
@@ -103,12 +123,14 @@ describe('laneViewModel', () => {
       const model = laneViewModel(projection([
         ...(denied ? [part({ kind: 'host-note', noteType: LANE_APPROVAL_NOTE_TYPE,
           data: { toolCallId: 'c1', toolName: 'make_artifact', decision: 'denied', reason: 'Declined.' } })] : []),
-        part({ kind: 'tool-call', toolCallId: 'c1', toolName: 'make_artifact',
-          args: { fileType: 'table', title: 'Opening', content: '| shot | note |' }, running: false }),
-        part({ kind: 'tool-result', toolCallId: 'c1', toolName: 'make_artifact',
-          text: isError ? 'Validation failed for tool "make_artifact":\n  - nodes: Expected array\n\nReceived arguments:\n{}' : 'Created.', isError,
-          // 入参失败的信封由宿主按入参重推（`LaneModelFacts.toolInputFailure`）；冷读旧转录时没有。
-          ...(isError && enveloped ? { failure: { code: 'tool_arguments_invalid', issues: [{ path: 'nodes', kind: 'wrong_type' as const, expected: 'array' }] } } : {}) }),
+        toolRow({
+          toolCallId: 'c1',
+          toolName: 'make_artifact',
+          args: { fileType: 'table', title: 'Opening', content: '| shot | note |' },
+          status: isError ? 'failed' : 'completed',
+          text: isError ? 'Validation failed for tool "make_artifact":\n  - nodes: Expected array\n\nReceived arguments:\n{}' : 'Created.',
+          ...(isError && enveloped ? { meta: { failure: { code: 'tool_arguments_invalid', issues: [{ path: 'nodes', kind: 'wrong_type' as const, expected: 'array' }] } } } : {}),
+        }),
       ]), display)
       const item = model.items[0]
       if (item.kind !== 'tool') throw new Error('missing receipt')
@@ -153,10 +175,11 @@ describe('laneViewModel', () => {
     }
     next = 0
     const model = laneViewModel(projection([
-      part({ kind: 'tool-call', toolCallId: 'c9', toolName: 'make_artifact', args: {}, running: false }),
-      part({ kind: 'tool-result', toolCallId: 'c9', toolName: 'make_artifact', isError: true,
+      toolRow({
+        toolCallId: 'c9', toolName: 'make_artifact', status: 'failed',
         text: 'The current target could not accept this action (surface_port_stale).\nNext: Reopen the page and try again.',
-        failure: { code: 'surface_port_stale' } }),
+        meta: { failure: { code: 'surface_port_stale' } },
+      }),
     ]), display)
     const item = model.items[0]
     if (item.kind !== 'tool') throw new Error('missing receipt')
@@ -176,9 +199,10 @@ describe('laneViewModel', () => {
     }
     next = 0
     const model = laneViewModel(projection([
-      part({ kind: 'tool-call', toolCallId: 'c12', toolName: 'make_artifact', args: {}, running: false }),
-      part({ kind: 'tool-result', toolCallId: 'c12', toolName: 'make_artifact', isError: true,
-        text: 'boom', failure: { code: 'tool_execution_failed' } }),
+      toolRow({
+        toolCallId: 'c12', toolName: 'make_artifact', status: 'failed',
+        text: 'boom', meta: { failure: { code: 'tool_execution_failed' } },
+      }),
     ]), display)
     const item = model.items[0]
     if (item.kind !== 'tool') throw new Error('missing receipt')
@@ -195,10 +219,11 @@ describe('laneViewModel', () => {
     }
     next = 0
     const model = laneViewModel(projection([
-      part({ kind: 'tool-call', toolCallId: 'c10', toolName: 'make_artifact', args: {}, running: false }),
-      part({ kind: 'tool-result', toolCallId: 'c10', toolName: 'make_artifact', isError: true,
+      toolRow({
+        toolCallId: 'c10', toolName: 'make_artifact', status: 'failed',
         text: 'Some provider prose nobody translated.',
-        failure: { code: 'generation_pricing_unknown', allowed: ['a', 'b'] } }),
+        meta: { failure: { code: 'generation_pricing_unknown', allowed: ['a', 'b'] } },
+      }),
     ]), display)
     const item = model.items[0]
     if (item.kind !== 'tool') throw new Error('missing receipt')
@@ -228,8 +253,7 @@ describe('laneViewModel', () => {
       part({ kind: 'user', text: 'Append a closing line.' }),
       part({ kind: 'thinking', text: 'The document ends abruptly.', streaming: false }),
       part({ kind: 'assistant-text', text: 'Reading it first.', streaming: false }),
-      part({ kind: 'tool-call', toolCallId: 'c1', toolName: 'read_full_text', args: {}, running: false }),
-      part({ kind: 'tool-result', toolCallId: 'c1', toolName: 'read_full_text', text: 'The opening scene.', isError: false }),
+      toolRow({ toolCallId: 'c1', toolName: 'read_full_text', status: 'completed', text: 'The opening scene.' }),
       part({ kind: 'assistant-text', text: 'Done.', streaming: false }),
     ]), labels)
 
@@ -253,13 +277,15 @@ describe('laneViewModel', () => {
     const userSees = 'The document now contains the new text (append); the user can undo it with Cmd+Z.'
     const model = laneViewModel(projection([
       part({ kind: 'user', text: 'Append a closing line.' }),
-      part({ kind: 'tool-call', toolCallId: 'c1', toolName: 'write_script', args: { where: 'end' }, running: false }),
-      part({ kind: 'tool-result', toolCallId: 'c1', toolName: 'write_script', isError: false,
+      toolRow({
+        toolCallId: 'c1', toolName: 'write_script', args: { where: 'end' }, status: 'completed',
         text: `Applied append to the document. New revision 1.\nUser sees: ${userSees} (changeId=timeline:v1:undo-1)`,
-        nextAction: { kind: 'none', userSees, changeId: 'timeline:v1:undo-1' } }),
-      part({ kind: 'tool-call', toolCallId: 'c2', toolName: 'read_script', args: {}, running: false }),
-      part({ kind: 'tool-result', toolCallId: 'c2', toolName: 'read_script', isError: false,
-        text: 'The opening scene.\nUser sees: nothing was written by this call.' }),
+        meta: { nextAction: { kind: 'none', userSees, changeId: 'timeline:v1:undo-1' } },
+      }),
+      toolRow({
+        toolCallId: 'c2', toolName: 'read_script', status: 'completed',
+        text: 'The opening scene.\nUser sees: nothing was written by this call.',
+      }),
     ]), labels)
     for (const item of model.items.filter((entry) => entry.kind === 'tool')) {
       expect(item.kind === 'tool' && item.receipt.output).toBeUndefined()
@@ -271,13 +297,19 @@ describe('laneViewModel', () => {
     next = 0
     const model = laneViewModel(projection([
       part({ kind: 'user', text: '生成这三段。' }),
-      part({ kind: 'tool-call', toolCallId: 'g1', toolName: 'generate', args: {}, running: false }),
-      part({ kind: 'tool-result', toolCallId: 'g1', toolName: 'generate', isError: false,
-        text: 'Generating.\nUser sees: the shots are generating (operationId=op-7)', nextAction: { kind: 'none', userSees: 'the shots are generating', operationId: 'op-7' } }),
-      part({ kind: 'tool-call', toolCallId: 'g2', toolName: 'generate', args: {}, running: false }),
-      part({ kind: 'tool-result', toolCallId: 'g2', toolName: 'generate', isError: true, text: 'failed', nextAction: { kind: 'none', userSees: 'x', operationId: 'op-8' } }),
-      part({ kind: 'tool-call', toolCallId: 'd1', toolName: 'draft_shots', args: {}, running: false }),
-      part({ kind: 'tool-result', toolCallId: 'd1', toolName: 'draft_shots', isError: false, text: 'Drafted.', nextAction: { kind: 'none', userSees: 'drafted', operationId: 'op-9' } }),
+      toolRow({
+        toolCallId: 'g1', toolName: 'generate', status: 'completed',
+        text: 'Generating.\nUser sees: the shots are generating (operationId=op-7)',
+        meta: { nextAction: { kind: 'none', userSees: 'the shots are generating', operationId: 'op-7' } },
+      }),
+      toolRow({
+        toolCallId: 'g2', toolName: 'generate', status: 'failed', text: 'failed',
+        meta: { nextAction: { kind: 'none', userSees: 'x', operationId: 'op-8' } },
+      }),
+      toolRow({
+        toolCallId: 'd1', toolName: 'draft_shots', status: 'completed', text: 'Drafted.',
+        meta: { nextAction: { kind: 'none', userSees: 'drafted', operationId: 'op-9' } },
+      }),
     ]), labels)
     const receipts = model.items.flatMap((item) => (item.kind === 'tool' ? [item.receipt] : []))
     expect(receipts.map((receipt) => receipt.generation?.operationId)).toEqual(['op-7', undefined, undefined])
@@ -341,8 +373,7 @@ describe('laneViewModel', () => {
       part({ kind: 'assistant-text', text: '好的。', streaming: false }),
       part({ kind: 'user', text: '第二句。' }),
       part({ kind: 'assistant-text', text: '我先看看。', streaming: false }),
-      part({ kind: 'tool-call', toolCallId: 'c1', toolName: 'read_full_text', args: {}, running: false }),
-      part({ kind: 'tool-result', toolCallId: 'c1', toolName: 'read_full_text', text: '开场。', isError: false }),
+      toolRow({ toolCallId: 'c1', toolName: 'read_full_text', status: 'completed', text: '开场。' }),
       part({ kind: 'assistant-text', text: '看完了。', streaming: true }),
     ]), labels)
     expect(model.items.map((item) => item.kind)).toEqual(['user', 'assistant', 'user', 'tool', 'assistant'])
@@ -425,7 +456,7 @@ describe('laneViewModel', () => {
   it('marks a running tool as running, without a second registry to ask', () => {
     next = 0
     const model = laneViewModel(projection([
-      part({ kind: 'tool-call', toolCallId: 'c1', toolName: 'append_to_end', args: { content: 'x' }, running: true }),
+      toolRow({ toolCallId: 'c1', toolName: 'append_to_end', args: { content: 'x' }, status: 'in_progress' }),
     ], { running: true }), labels)
     const tool = model.items[0]
     expect(tool.kind === 'tool' && tool.receipt.status).toBe('input-available')
@@ -437,13 +468,10 @@ describe('laneViewModel', () => {
   it('separates a policy denial from a broken tool — they are two different sentences', () => {
     next = 0
     const model = laneViewModel(projection([
-      // 同上：记录排在 toolResult **后面**，这是真实转录的顺序。
-      part({ kind: 'tool-call', toolCallId: 'c1', toolName: 'append_to_end', args: { content: 'x' }, running: false }),
-      part({ kind: 'tool-result', toolCallId: 'c1', toolName: 'append_to_end', text: 'The document is locked.', isError: true }),
+      toolRow({ toolCallId: 'c1', toolName: 'append_to_end', args: { content: 'x' }, status: 'failed', text: 'The document is locked.' }),
       part({ kind: 'host-note', noteType: LANE_APPROVAL_NOTE_TYPE,
         data: { toolCallId: 'c1', toolName: 'append_to_end', decision: 'denied', reason: 'The document is locked.' } }),
-      part({ kind: 'tool-call', toolCallId: 'c2', toolName: 'read_full_text', args: {}, running: false }),
-      part({ kind: 'tool-result', toolCallId: 'c2', toolName: 'read_full_text', text: 'boom', isError: true }),
+      toolRow({ toolCallId: 'c2', toolName: 'read_full_text', status: 'failed', text: 'boom' }),
     ]), labels)
 
     // 「点了不要」显示成「已确认」是真机上出过的 bug（G6 判据④）。denied 与 error
@@ -459,14 +487,11 @@ describe('laneViewModel', () => {
   it('答完一张提问卡的那一行读作「已回答 · 他的原话」，不是「失败」', () => {
     next = 0
     const model = laneViewModel(projection([
-      // **顺序照真实转录摆**：记录是在 `before_tool` 里 append 的，而 pi 把 toolResult
-      // 排在它前面（2026-09-21 从真机 transcript 读出来的：assistant → toolResult →
-      // nomi.ui.approval → assistant）。以前的夹具按「先 note 后 result」摆，
-      // 那个顺序真实转录里从来不出现——于是单测全绿而真机上每一次都读成「失败」。
-      part({ kind: 'tool-call', toolCallId: 'c1', toolName: 'ask_user',
-        args: { questions: [{ question: '要删哪一个？' }] }, running: false }),
-      // pi 那一侧这次调用是 `isError`——它没有跑。用户那一侧发生的却是「他回答了」。
-      part({ kind: 'tool-result', toolCallId: 'c1', toolName: 'ask_user', text: '镜 2 · 推门', isError: true }),
+      toolRow({
+        toolCallId: 'c1', toolName: 'ask_user',
+        args: { questions: [{ question: '要删哪一个？' }] },
+        status: 'failed', text: '镜 2 · 推门',
+      }),
       part({ kind: 'host-note', noteType: LANE_APPROVAL_NOTE_TYPE,
         data: { toolCallId: 'c1', toolName: 'ask_user', decision: 'answered', reason: '镜 2 · 推门' } }),
     ]), labels)
@@ -482,8 +507,7 @@ describe('laneViewModel', () => {
     const model = laneViewModel(projection([
       part({ kind: 'host-note', noteType: LANE_APPROVAL_NOTE_TYPE,
         data: { toolCallId: 'c1', toolName: 'append_to_end', decision: 'denied', reason: 'Locked.' } }),
-      part({ kind: 'tool-call', toolCallId: 'c1', toolName: 'append_to_end', args: {}, running: false }),
-      part({ kind: 'tool-result', toolCallId: 'c1', toolName: 'append_to_end', text: 'Locked.', isError: true }),
+      toolRow({ toolCallId: 'c1', toolName: 'append_to_end', status: 'failed', text: 'Locked.' }),
     ]), labels)
     expect(model.items).toHaveLength(1)
     // 拍板过的那一格（`v4-tool-output-denied`）行尾只有「已拒绝」：理由既不进行尾也不进展开体，
@@ -499,7 +523,7 @@ describe('laneViewModel', () => {
   it('never invents a bubble for a result whose call it cannot see', () => {
     next = 0
     const model = laneViewModel(projection([
-      part({ kind: 'tool-result', toolCallId: 'orphan', toolName: 'read_full_text', text: 'x', isError: false }),
+      toolRow({ toolCallId: 'orphan', toolName: 'read_full_text', status: 'completed', text: 'x', meta: { resultOnly: true } }),
     ]), labels)
     // 一条没有起因的结果会让用户以为漏看了什么。安静地多画一行只会把上游的 bug 藏起来。
     expect(model.items).toEqual([])
@@ -584,8 +608,8 @@ describe('laneViewModel', () => {
   it('maps a known capability alias to its icon family, and refuses to guess for an unknown one', () => {
     next = 0
     const model = laneViewModel(projection([
-      part({ kind: 'tool-call', toolCallId: 'c1', toolName: 'read_full_text', args: {}, running: false }),
-      part({ kind: 'tool-call', toolCallId: 'c2', toolName: 'not_a_registered_alias', args: {}, running: false }),
+      toolRow({ toolCallId: 'c1', toolName: 'read_full_text', status: 'pending' }),
+      toolRow({ toolCallId: 'c2', toolName: 'not_a_registered_alias', status: 'pending' }),
     ]), labels)
     expect(model.items[0].kind === 'tool' && model.items[0].receipt.action).toBe('document')
     // 猜一个具体 icon 会在收据上印一个我们没量过的断言。
@@ -596,7 +620,7 @@ describe('laneViewModel', () => {
     next = 0
     const model = laneViewModel(projection([
       part({ kind: 'thinking', text: 'hm', streaming: true }),
-      part({ kind: 'tool-call', toolCallId: 'c1', toolName: 'read_full_text', args: {}, running: false }),
+      toolRow({ toolCallId: 'c1', toolName: 'read_full_text', status: 'pending' }),
     ]), labels)
     expect(model.items[0].kind === 'thinking' && model.items[0].label).toBe('[thinking]')
     expect(model.items[1].kind === 'tool' && model.items[1].receipt.label).toBe('[read_full_text]')
@@ -635,19 +659,22 @@ describe('审批（阶段 3a）', () => {
     data: { toolCallId: 'call-1', toolName: 'append_to_end', decision, ...(reason ? { reason } : {}) },
   })
   const CALL = {
-    sequence: 1, entrySeq: 2, contentIndex: 0, kind: 'tool-call' as const,
-    toolCallId: 'call-1', toolName: 'append_to_end', args: {}, running: false,
+    sequence: 1, entrySeq: 2, contentIndex: 0, kind: 'tool' as const,
+    toolCall: { toolCallId: 'call-1', title: 'append_to_end', name: 'append_to_end', kind: 'other' as const, status: 'pending' as const, rawInput: {} },
   }
   const RESULT = {
-    sequence: 2, entrySeq: 3, contentIndex: 0, kind: 'tool-result' as const,
-    toolCallId: 'call-1', toolName: 'append_to_end', text: 'no', isError: true,
+    sequence: 1, entrySeq: 2, contentIndex: 0, kind: 'tool' as const,
+    toolCall: {
+      toolCallId: 'call-1', title: 'append_to_end', name: 'append_to_end', kind: 'other' as const, status: 'failed' as const, rawInput: {},
+      content: [{ type: 'content' as const, content: { type: 'text' as const, text: 'no' } }],
+    },
   }
 
   it.each(['denied', 'denied-by-policy', 'cancelled'])(
     '%s 的收据画成「被拒了」，不是「坏了」——三种拒收在用户那里都不是工具故障',
     (decision) => {
       const model = laneViewModel(
-        projection([NOTE(decision, 'nope'), CALL, RESULT]),
+        projection([NOTE(decision, 'nope'), RESULT]),
         labels,
       )
       const tool = model.items.find((item) => item.kind === 'tool')
@@ -657,7 +684,7 @@ describe('审批（阶段 3a）', () => {
 
   it('放行的记录不改收据的状态：它没被拒，它只是被批准了', () => {
     const model = laneViewModel(
-      projection([NOTE('granted-once'), CALL, { ...RESULT, text: 'ok', isError: false }]),
+      projection([NOTE('granted-once'), { ...RESULT, toolCall: { ...RESULT.toolCall, status: 'completed', content: [{ type: 'content', content: { type: 'text', text: 'ok' } }] } }]),
       labels,
     )
     const tool = model.items.find((item) => item.kind === 'tool')
@@ -694,9 +721,11 @@ describe('thinking content is not status metadata', () => {
 
 
 it('R03 preserves a tool row identity when its result settles', () => {
-  const call = { ...part({ kind: 'tool-call', toolCallId: 'stable-call', toolName: 'read_script', args: { scope: 'full' }, running: true }), entryId: 'native-assistant' } as LanePart
-  const result = part({ kind: 'tool-result', toolCallId: 'stable-call', toolName: 'read_script', text: 'read', isError: false })
-  expect(laneViewModel(projection([call, result]), labels).items[0].identity)
+  const call = { ...toolRow({ toolCallId: 'stable-call', toolName: 'read_script', args: { scope: 'full' }, status: 'in_progress' }), entryId: 'native-assistant' } as LanePart
+  const settled = call.kind === 'tool'
+    ? { ...call, toolCall: { ...call.toolCall, status: 'completed' as const, content: [{ type: 'content' as const, content: { type: 'text' as const, text: 'read' } }] } }
+    : call
+  expect(laneViewModel(projection([settled]), labels).items[0].identity)
     .toBe(laneViewModel(projection([call]), labels).items[0].identity)
 })
 
@@ -705,8 +734,7 @@ describe('laneViewModel · 工具卡与失败行不摆原始内容', () => {
   const run = (resultText: string, args: unknown = { operationId: OP, modelKey: 'apimart/gpt-image-1', prompt: '雨夜街口' }) => {
     next = 0
     return laneViewModel(projection([
-      part({ kind: 'tool-call', toolCallId: 't1', toolName: 'generate', args, running: false }),
-      part({ kind: 'tool-result', toolCallId: 't1', toolName: 'generate', text: resultText, isError: false }),
+      toolRow({ toolCallId: 't1', toolName: 'generate', args, status: 'completed', text: resultText }),
     ]), labels).items[0] as Extract<ReturnType<typeof laneViewModel>['items'][number], { kind: 'tool' }>
   }
 
@@ -760,21 +788,13 @@ describe('laneViewModel · 工具卡与失败行不摆原始内容', () => {
   it('projects sanitized fallback for native tool errors without failure envelope and shows an old transcript page-gate refusal as a plain failed row', () => {
     next = 0
     const syntheticHomePath = `${'/User'}${'s'}/dev/private/file.ts`
-    const nativeCall = part({
-      kind: 'tool-call',
+    const nativeToolError = toolRow({
       toolCallId: 'native-1',
       toolName: 'read',
-      args: {},
-      running: false,
-    })
-    const nativeToolError = part({
-      kind: 'tool-result',
-      toolCallId: 'native-1',
-      toolName: 'read',
+      status: 'failed',
       text: `ENOENT: no such file or directory, open '${syntheticHomePath}'`,
-      isError: true,
     })
-    const nativeView = laneViewModel(projection([nativeCall, nativeToolError]), labels)
+    const nativeView = laneViewModel(projection([nativeToolError]), labels)
     const nativeToolRow = nativeView.items.find(item => item.kind === 'tool')
     expect(nativeToolRow).toBeDefined()
     if (nativeToolRow?.kind !== 'tool') throw new Error('missing native tool row')
@@ -783,21 +803,13 @@ describe('laneViewModel · 工具卡与失败行不摆原始内容', () => {
     expect(nativeToolRow.receipt.summary).not.toContain(syntheticHomePath)
     expect(nativeToolRow.receipt.failure?.code).toBe('tool_execution_failed')
 
-    const deniedCall = part({
-      kind: 'tool-call',
+    const deniedResult = toolRow({
       toolCallId: 'denied-1',
       toolName: 'edit_timeline',
-      args: {},
-      running: false,
-    })
-    const deniedResult = part({
-      kind: 'tool-result',
-      toolCallId: 'denied-1',
-      toolName: 'edit_timeline',
+      status: 'failed',
       text: 'surface_authority_denied: This action requires the preview surface.',
-      isError: true,
     })
-    const deniedView = laneViewModel(projection([deniedCall, deniedResult]), labels)
+    const deniedView = laneViewModel(projection([deniedResult]), labels)
     const deniedToolRow = deniedView.items.find(item => item.kind === 'tool')
     expect(deniedToolRow).toMatchObject({ kind: 'tool', receipt: { status: 'output-error' } })
     // 这个码已经删了；老转录信封里还带着它，面板说通用的那句本地话，不把码印给创作者。

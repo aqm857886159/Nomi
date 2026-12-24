@@ -9,6 +9,7 @@ import { laneViewTestLabels } from '../../tests/fixtures/laneViewTestLabels'
 import { describe, expect, it, vi } from 'vitest'
 import { cleanupTestTemp, makeTempDirAsync } from '../../scripts/_test-temp.mjs'
 import { createHttpFixture, type FixtureReply } from '../../tests/agent-runtime/httpFixture.mjs'
+import { laneToolTextOf } from '../shared/agentLane/laneContracts'
 import type { LaneComposerContext } from '../shared/agentLane/laneDesktopContracts'
 import { watchSpendCardClose } from './laneSpendCardClose'
 import type { GenerationPresentation, ProductionGenerationPlan } from '../productionRun/productionRunTypes'
@@ -141,7 +142,7 @@ describe('turn generation hold through the desktop tools', () => {
     'saves six duration changes and emits zero generate calls for %s', async prompt => {
       const result = await run(prompt, 'honor-receipt')
       expect(result.saved).toEqual([8, 8, 8, 8, 8, 8])
-      expect(result.parts.filter(part => part.kind === 'tool-call' && part.toolName === 'generate')).toHaveLength(0)
+      expect(result.parts.filter(part => part.kind === 'tool' && part.toolCall.name === 'generate')).toHaveLength(0)
       expect(result.submit).not.toHaveBeenCalled()
     },
   )
@@ -157,16 +158,17 @@ describe('turn generation hold through the desktop tools', () => {
     expect(heldSystems.length).toBeGreaterThanOrEqual(2)
     expect(new Set([...heldSystems, ...unheldSystems]).size).toBe(1)
     expect(heldSystems[0]).not.toContain('Generation is on hold for this turn')
-    expect(held.parts.some(part => part.kind === 'tool-result' && part.text.includes('Generation is on hold for this turn'))).toBe(true)
-    expect(unheld.parts.some(part => part.kind === 'tool-result' && part.text.includes('Generation is on hold for this turn'))).toBe(false)
+    expect(held.parts.some(part => part.kind === 'tool' && laneToolTextOf(part.toolCall).includes('Generation is on hold for this turn'))).toBe(true)
+    expect(unheld.parts.some(part => part.kind === 'tool' && laneToolTextOf(part.toolCall).includes('Generation is on hold for this turn'))).toBe(false)
   })
 
   it.each(['request', 'direct'] as const)('blocks a forced batch in %s mode before presentation even when a model ignores the hold', async policy => {
     const result = await run('只改参数，把每个镜头改成 8 秒', 'force-batch', ['shot-1', 'shot-2'], { policy })
     expect(result.saved).toEqual([8, 8, 8, 8, 8, 8])
     expect(result.submit).not.toHaveBeenCalled()
-    expect(result.parts.find(part => part.kind === 'tool-result' && part.toolCallId === 'generate-shots'))
-      .toMatchObject({ isError: true, text: expect.stringContaining('Generation is on hold for this turn') })
+    const blockedPart = result.parts.find(part => part.kind === 'tool' && part.toolCall.toolCallId === 'generate-shots')
+    expect(blockedPart?.kind === 'tool' ? blockedPart.toolCall.status : '').toBe('failed')
+    expect(blockedPart?.kind === 'tool' ? laneToolTextOf(blockedPart.toolCall) : '').toContain('Generation is on hold for this turn')
   })
 
   it('allows the same draft to generate after a new explicit request', async () => {
@@ -374,8 +376,8 @@ describe('generate：等用户住在预检期，结局以成功形状交给 exec
           const snapshot = lane.projection()
           expect(snapshot.pending).toBeUndefined()
           expect(snapshot.parts).toEqual(expect.arrayContaining([
-            expect.objectContaining({ kind: 'tool-call', toolCallId: 'held', running: false }),
-            expect.objectContaining({ kind: 'tool-call', toolCallId: 'parallel' }),
+            expect.objectContaining({ kind: 'tool', toolCall: expect.objectContaining({ toolCallId: 'held', status: 'pending' }) }),
+            expect.objectContaining({ kind: 'tool', toolCall: expect.objectContaining({ toolCallId: 'parallel' }) }),
           ]))
           const view = laneViewModel(snapshot, laneViewTestLabels)
           const visible = collapseV4Flow(view.items, key => key)
@@ -391,7 +393,8 @@ describe('generate：等用户住在预检期，结局以成功形状交给 exec
           await vi.waitFor(() => {
             const settling = lane.projection()
             expect(settling.running).toBe(true)
-            expect(settling.parts.some(part => part.kind === 'tool-result' && part.toolCallId === 'held')).toBe(false)
+            expect(settling.parts.some(part => part.kind === 'tool' && part.toolCall.toolCallId === 'held'
+              && (part.toolCall.status === 'completed' || part.toolCall.status === 'failed'))).toBe(false)
             const receipt = laneViewModel(settling, laneViewTestLabels).items.find(item => item.kind === 'tool' && item.receipt.toolCallId === 'held')
             expect(receipt?.kind).toBe('tool')
             expect(receipt?.kind === 'tool' && receipt.receipt.status, 'closed card still asks for approval').not.toBe('approval-requested')

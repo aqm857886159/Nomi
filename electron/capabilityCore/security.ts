@@ -158,17 +158,6 @@ export function signMcpClient(client: AuthenticatedMcpClient): string | null {
   return clientProof(`${MCP_CLIENT_PROOF_CONTEXT}:${client}`)
 }
 
-// Legacy Codex profiles carry a second proof. If present it must still verify.
-export const CODEX_WRITES_PROOF_ENV = 'NOMI_MCP_CODEX_WRITES_PROOF'
-export function signCodexWrites(): string | null {
-  return clientProof('nomi-mcp-local-writes:v1:codex')
-}
-
-export function verifiedCodexWrites(client: AuthenticatedMcpClient | null | undefined): boolean {
-  const proof = process.env[CODEX_WRITES_PROOF_ENV]
-  return client === 'codex' && !!proof && matchesProof(proof, signCodexWrites())
-}
-
 function clientProof(context: string): string | null {
   const token = readToken()
   if (!token) return null

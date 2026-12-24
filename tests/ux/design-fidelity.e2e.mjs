@@ -374,7 +374,7 @@ try {
     const valueSpan = (chip) => chip?.querySelector("[data-nomi-select-text]") || chip?.querySelector("span.truncate") || null;
     const truncated = (chip) => { const s = valueSpan(chip); return s ? (s.scrollWidth > s.clientWidth + 1) : false; };
     const aspectChip = inspector?.querySelector('[aria-label="画幅"]') || null;
-    const resolutionChip = inspector?.querySelector('[aria-label="导出分辨率"]') || null;
+    const resolutionChip = inspector?.querySelector('[aria-label="分辨率"]') || null;
     const barRect = bar ? bar.getBoundingClientRect() : null;
     const columnRect = column ? column.getBoundingClientRect() : null;
     const timelineRect = timeline ? timeline.getBoundingClientRect() : null;

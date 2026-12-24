@@ -26,11 +26,13 @@ import { AgentPanelV4Composer, type AgentPanelV4ComposerProps } from './AgentPan
 import { V4ContextRing } from './AgentPanelV4Context'
 import { V4Intervention, V4Queue } from './AgentPanelV4Cards'
 import { V4AssistantMessage, V4Thinking, V4UserBubble } from './AgentPanelV4Message'
+import { assistantFaultProblem } from '../lane/laneCommandFailure'
 import { V4ErrorBar, V4Process, V4ReceiptNotice, V4ToolFailureRow, V4ToolGroup, V4ToolReceipt } from './AgentPanelV4Receipt'
 import { flowItemNotices } from './useDirectorPatchNotices'
-import { GenerationReceiptPointers, SpendOfferRowsWithoutRecord } from '../pointer/GenerationReceiptPointers'
+import { useStore } from 'zustand'
+import { GenerationReceiptPointers } from '../pointer/GenerationReceiptPointers'
 import { createSpendOfferRowsStore, SpendOfferRowsContext } from './spendCardOfferRows'
-import { flowItemGenerations } from '../pointer/generationReceiptFacts'
+import { flowWithReceipts } from '../pointer/generationReceiptFacts'
 import { V4EmptyState } from './AgentPanelV4Empty'
 import { IconHistory, IconLayoutSidebarRightCollapse, IconX } from './AgentPanelV4Icons'
 import { V4Row } from './AgentPanelV4Row'
@@ -220,6 +222,7 @@ function V4FlowRowImpl({
         raw={item.raw}
         localizedReason={item.fault || item.failure ? item.reason : undefined}
         failure={item.failure}
+        identity={assistantFaultProblem(item.fault)}
         action={item.action}
         onAction={handlers?.onErrorAction ? () => handlers.onErrorAction?.(at) : undefined}
         onFeedback={handlers?.onFeedback ? (problem, summary) => handlers.onFeedback?.(at, summary, problem, item.turnId) : undefined}
@@ -233,6 +236,7 @@ function V4FlowRowImpl({
       transient={item.transient}
       localizedReason={item.fault || item.failure ? item.reason : undefined}
       failure={item.failure}
+      identity={assistantFaultProblem(item.fault)}
       action={item.action}
       onAction={handlers?.onErrorAction ? () => handlers.onErrorAction?.(at) : undefined}
       onFeedback={handlers?.onFeedback ? (problem, summary) => handlers.onFeedback?.(at, summary, problem, item.turnId) : undefined}
@@ -315,7 +319,8 @@ export function AgentPanelV4Panel({
   ].join(t('agentPanelV4.legacySeparator')) : undefined
   // 付费确认拆开（2026-11-15）：确认条体把这一次出价的行放进来，对话里那一组读出来（每面板一份，见 spendCardOfferRows.ts）。
   const [spendOfferRows] = React.useState(createSpendOfferRowsStore)
-  const recordedGenerations = React.useMemo(() => new Set(flow.flatMap(flowItemGenerations)), [flow])
+  const offerId = useStore(spendOfferRows, state => state.offer?.operationId)
+  const rows = React.useMemo(() => flowWithReceipts(flow, offerId), [flow, offerId])
   // 跟到底交给现成库 use-stick-to-bottom（StackBlitz，MIT）：它看的是**内容高度**——流式长字、卡片展开、
   // 图片撑高都算，不看条目数；人往上翻（滚轮 / 拖滚动条 / 拖选文字）就松开不拽他，滚回离底 70px 以内自己重新跟上。
   // 这里只留两件本来就属于我们的事：「加载更早」时钉住他读到的那一行；收起 / 换形态回来时回到原处（定稿 §11.2）。
@@ -561,21 +566,17 @@ export function AgentPanelV4Panel({
                   所以它不是常驻件、不参与控件预算（设计系统 §1.5）。 */}
               {historyError ? <div role="alert">{t('agentPanelV4.historyLoadFailed')}</div> : null}
               {flow.length === 0 ? (emptyOverride ?? <V4EmptyState surface={surface} onStarter={onStarter} />) : null}
-              {flow.map((item, index) => (
-                <React.Fragment key={item.identity ?? `${item.kind}-${index}`}>
-                  <V4FlowRow
-                    item={item}
-                    index={index}
-                    darkMode={darkMode}
-                    handlers={stableFlowHandlers}
-                  />
-                  {/* 宿主确定性的提示（例如 3D-BOX 补丁覆盖了手调）画在这一行外面：收起的过程行也照样看得见 */}
-                  {flowItemNotices(item).map((notice, position) => <V4ReceiptNotice key={position} text={notice} />)}
-                  {/* `generate` 那一行：这一次生成的那一组镜头（出价开着时是要确认的那一批，关了是交出去的那几段；实时读节点，点了定位），画在行外面 */}
-                  {flowItemGenerations(item).map((operationId) => <GenerationReceiptPointers key={operationId} operationId={operationId} />)}
-                </React.Fragment>
-              ))}
-              <SpendOfferRowsWithoutRecord recorded={recordedGenerations} />
+              {rows.map(row => {
+                if ('operationId' in row) return <GenerationReceiptPointers key={`receipt-${row.operationId}`} operationId={row.operationId} />
+                const { item, index } = row
+                return (
+                  <React.Fragment key={item.identity ?? `${item.kind}-${index}`}>
+                    <V4FlowRow item={item} index={index} darkMode={darkMode} handlers={stableFlowHandlers} />
+                    {/* 宿主提示跟着原行，收起过程行也看得见。 */}
+                    {flowItemNotices(item).map((notice, position) => <V4ReceiptNotice key={position} text={notice} />)}
+                  </React.Fragment>
+                )
+              })}
               {flowTail}
             </div>
           </div>

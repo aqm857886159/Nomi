@@ -1,3 +1,4 @@
+import { desktopT } from '../../../electron/desktopStrings'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const requestConfirm = vi.fn()
@@ -19,7 +20,7 @@ describe('renderer generation gate confirmation', () => {
     const result = await handleCapabilityApply('generation.gate.confirm', {
       challengeId: 'challenge-1',
       projectName: '短片 A',
-      shotSummary: '生成这一镜',
+      shotSummary: desktopT('spend.shot', {}, 'zh-CN'),
       model: 'model-x',
       referenceCount: 2,
       maximumCost: 5,
@@ -73,7 +74,7 @@ describe('renderer generation gate: unknown price (C-3)', () => {
 // 同一张确认卡的两个 bug（C-3 截图）：英文界面正文混中文；「有效期至」是原始 ISO 串。
 describe('renderer generation gate card copy', () => {
   const payload = {
-    challengeId: 'challenge-c', projectName: 'P', shotSummary: '生成这一镜', model: 'model-x', maximumCost: null,
+    challengeId: 'challenge-c', projectName: 'P', shotSummary: desktopT('spend.shot', {}, 'zh-CN'), model: 'model-x', maximumCost: null,
     unknownShotCount: 1, currency: 'CNY', expiresAt: '2026-10-17T12:30:00.000Z',
   }
   const cjk = /[\u4e00-\u9fff]/
@@ -90,7 +91,7 @@ describe('renderer generation gate card copy', () => {
     if (lng === 'en') {
       // 动作半句来自词典：英文界面正文里没有中文（镜头摘要是调用方内容，单独一行，不拼进句子）。
       expect(call.message).not.toMatch(cjk)
-      expect(row('generationGateShot')?.value).toBe('生成这一镜')
+      expect(row('generationGateShot')?.value).toBe(desktopT('spend.shot', {}, 'zh-CN'))
     }
     await i18n.changeLanguage('zh-CN')
   })

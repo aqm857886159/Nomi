@@ -7,6 +7,7 @@
 //
 // 住在 electron/ 而非 src/：electron tsconfig 是 rootDir:"." 反向 import 不了 src；渲染层则本就 import
 // 得到 electron（bridge.ts 已在做），且本模块依赖链纯净（paramTranslate → jsonUtils，后者零 import）。
+import { PreSendError } from "../shared/generationDefiniteSendRefusal";
 import { bodyReferencedParamKeys } from "./paramTranslate";
 import { desktopT } from "../desktopStrings";
 import {
@@ -166,5 +167,5 @@ export function referenceUrlCount(value: unknown): number {
 
 /** Fail closed before a request can reach a provider when a model slot has a known maximum. */
 export function assertReferenceCapacity(family: ReferenceFamily, max: number, count: number): void {
-  if (count > max) throw new Error(desktopT(CAPACITY_MESSAGE_KEY[family], { max }));
+  if (count > max) throw new PreSendError("reference-limit-exceeded", desktopT(CAPACITY_MESSAGE_KEY[family], { max }), { max: String(max), count: String(count), context: family });
 }

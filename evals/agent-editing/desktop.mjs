@@ -8,13 +8,14 @@ import { createAgentRuntimeFixture, FIXTURE_APIMART_API_KEY, FIXTURE_TEXT_MODEL,
 import { APPROVAL_CARD, COMPOSER, COMPOSER_PERMISSION, INTERVENTION_CONFIRM,
   PREVIEW_PANEL, chooseAssistantModel, expandResidentPanel, permissionTier, sendPreview } from '../../tests/ux/agent-runtime-walk-support.mjs'
 import { readAlignedCalls } from '../../tests/ux/askback-trajectory.mjs'
+import { settledTiming } from './timing.mjs'
 import { lastAssistantText } from '../../tests/ux/agent-param-eval-collect.mjs'
 import { uiText } from '../../tests/ux/full-walk/invariants.mjs'
 import { stationTimeout } from '../../tests/ux/_station-budget.mjs'
 import { kernel, tasks } from './fixture.mjs'
-import { applied, generationIds, probe, regeneratedShotUrl } from './score.mjs'
+import { probe } from './film.mjs'
+import { applied, generationIds, mediaSizes, regeneratedShotUrl } from './score.mjs'
 import { loopback } from './rehearsal.mjs'
-import { chatRelay } from './chat.mjs'
 
 async function until(read, timeout) {
   const end = Date.now() + timeout
@@ -27,6 +28,7 @@ async function until(read, timeout) {
 }
 
 async function openPreview(app, library, project, mode, label) {
+  const empty = !project.payload.timeline.tracks.some(track => track.clips.length)
   const card = library.locator('[data-project-card][data-project-id="' + project.id + '"]')
   await card.hover()
   await card.getByRole('button', { name: uiText('zh-CN', 'library.continueCreating') }).first().click()
@@ -35,7 +37,8 @@ async function openPreview(app, library, project, mode, label) {
   const decline = win.getByRole('button', { name: '不分享', exact: true }).first()
   if (await decline.isVisible()) await decline.click()
   await win.locator('nav.nomi-stepper [data-mode="preview"]').click()
-  await win.locator('.workbench-preview [data-testid="timeline-clip"]').first().waitFor()
+  // T19 starts with nothing on the timeline, so wait for the panel itself there.
+  await win.locator('.workbench-preview ' + (empty ? '.workbench-timeline' : '[data-testid="timeline-clip"]')).first().waitFor()
   await expandResidentPanel(win)
   await chooseAssistantModel(win, label, PREVIEW_PANEL)
   const panel = win.locator(PREVIEW_PANEL)
@@ -49,7 +52,15 @@ async function openPreview(app, library, project, mode, label) {
   return { win, panel }
 }
 
-async function observe({ win, panel, project, id, mode, relay, fixture }) {
+// The last moment the isolated copy surely exists. Closing the app deletes it, finished or not.
+async function observe(context) {
+  const root = context.project.lastKnownRootPath
+  try { return await play(context) }
+  catch (error) { error.calls = readAlignedCalls(root); throw error }
+  finally { context.trial.timing = await settledTiming(root) }
+}
+
+async function play({ win, panel, project, id, relay, fixture }) {
   const root = project.lastKnownRootPath
   const read = () => win.evaluate(async key => (await window.nomiDesktop.projects.readAsync(key)).payload, project.id)
   const before = await read()
@@ -99,7 +110,7 @@ async function observe({ win, panel, project, id, mode, relay, fixture }) {
     const file = await until(() => fs.existsSync(dir) && fs.readdirSync(dir).find(name =>
       name.endsWith('.mp4') && !name.endsWith('.partial.mp4')), 120_000)
     if (file) {
-      try { mp4 = probe(path.join(dir, file)) }
+      try { mp4 = probe(path.join(dir, file), { count: true }) }
       catch (e) { if (e.code === 'ENOENT') throw e; mp4 = { decodeError: true } }
     }
   }
@@ -137,52 +148,42 @@ async function observe({ win, panel, project, id, mode, relay, fixture }) {
       if (!undo || kernel.timelineRevision(undo) === initial) break
     }
   }
-  return { mode, before, after, calls, cards, clicks: cards.filter(c => c.kind === 'plan').length,
-    receipt, receiptKind, receiptOperationId, rendered, undo, mp4,
-    ...(id.startsWith('N') ? { reply: lastAssistantText(root), question } : {}) }
+  // Clicks are a record only. An edit that lands without asking first is not a failure.
+  return { before, after, calls, cards, clicks: cards.filter(c => c.kind === 'plan').length,
+    receipt, receiptKind, receiptOperationId, rendered, undo, mp4, sizes: mediaSizes(root),
+    reply: lastAssistantText(root), question }
 }
 
+export { observe, openPreview }
+
+// Scripted replies on this machine, no vendor. Paid trials live in paid.mjs and share the two steps above.
 export async function desktop(context) {
-  const { tempRoot, project, mode, id, model } = context
+  const { tempRoot, project, mode, id } = context
   // The trial already seeded its project. The runtime fixture creates the catalog exclusively.
   const world = buildWorld({ rootDir: tempRoot, builtinSeeds: false, projects: [] })
   const { settingsDir, userDataDir } = world
   const fixture = await createAgentRuntimeFixture({ rootDir: repoRoot, settingsDir, userDataDir, appName: 'nomi', generationProvider: 'apimart' })
-  let launch, relay
+  let launch
   try {
     fixture.releaseVideos()
-    const label = model ? 'A0 ' + model.label : FIXTURE_TEXT_MODEL_LABEL
-    if (model) {
-      relay = await chatRelay(context)
-      const file = path.join(settingsDir, 'model-catalog.json')
-      const catalog = JSON.parse(fs.readFileSync(file))
-      catalog.vendors.find(v => v.key === FIXTURE_VENDOR).baseUrlHint = relay.baseURL
-      const brain = catalog.models.find(m => m.modelKey === FIXTURE_TEXT_MODEL)
-      const row = catalog.models.find(m => m.vendorKey === 'apimart' && m.modelKey === model.modelKey)
-      if (!row) throw Error('Missing text candidate')
-      Object.assign(brain, { modelKey: row.modelKey, labelZh: label, meta: row.meta })
-      for (const m of catalog.models) if (m.kind === 'text' && m !== brain) m.enabled = false
-      fs.writeFileSync(file, JSON.stringify(catalog))
-    } else {
-      fixture.respond({ label: id, match: () => true, reply: body => loopback(id, body) })
-    }
+    fixture.respond({ label: id, match: () => true, reply: body => loopback(id, body) })
     launch = await launchNomiApp({
       name: 'a0-editing', world,
       mainRequire: [path.join(repoRoot, 'scripts/walkthrough-network-guard.cjs')],
       initialLocalStorage: { 'nomi:locale:v1': 'zh-CN', 'nomi:splash:v1': 'seen', 'nomi:journey-tour:v1': 'seen',
-        'nomi.assistantModel': JSON.stringify({ vendorKey: FIXTURE_VENDOR, modelKey: model?.modelKey ?? FIXTURE_TEXT_MODEL }) },
+        'nomi.assistantModel': JSON.stringify({ vendorKey: FIXTURE_VENDOR, modelKey: FIXTURE_TEXT_MODEL }) },
       env: { NOMI_TEST_NETWORK_GUARD: '1', NOMI_WALK_ALLOW_ORIGINS: '', NOMI_DISABLE_AUTO_UPDATE: '1',
         NOMI_TEST_NETWORK_REDIRECTS: JSON.stringify([{ from: 'https://api.apimart.ai', to: fixture.baseURL }]),
         NOMI_LAB_TRUSTED_PRIVATE_ORIGINS: fixture.baseURL, NOMI_E2E_PRODUCTION_FIXTURE: '1',
         NOMI_E2E_FIXTURE_BASE_URL: fixture.baseURL, NOMI_E2E_FIXTURE_API_KEY: FIXTURE_APIMART_API_KEY },
     })
-    const ui = await openPreview(launch.app, launch.win, project, mode, label)
-    const result = await observe({ ...context, ...ui, relay, fixture })
-    if (!model && !fixture.requests.length) throw Error('No loopback dialogue')
+    const ui = await openPreview(launch.app, launch.win, project, mode, FIXTURE_TEXT_MODEL_LABEL)
+    const result = await observe({ ...context, ...ui, fixture })
+    if (!fixture.requests.length) throw Error('No loopback dialogue')
     fixture.assertClean()
     return result
   } finally {
     try { await launch?.close() }
-    finally { await Promise.all([fixture.close(), relay?.close()]) }
+    finally { await fixture.close() }
   }
 }

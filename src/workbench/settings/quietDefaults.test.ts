@@ -18,16 +18,9 @@ describe('DC24 quiet defaults preserve actionable boundaries', () => {
     expect(renderToStaticMarkup(React.createElement(StoryboardPlanStrategyPanel, props))).toBe('')
   })
 
-  it('keeps track landing surfaces without repeating the main empty-state lesson', () => {
-    for (const file of ['timeline/TimelineTrack.tsx', 'timeline/TimelineTextTrack.tsx']) {
-      const code = source(file)
-      expect(code).toContain('workbench-timeline-track__empty')
-      expect(code).not.toMatch(/t\('timelineEditor\.(track\.emptyAudio|track\.emptyVisual|textTrack\.emptyHint)'\)/)
-    }
-    const secondary = source('timeline/TimelineSecondaryAddRow.tsx')
-    expect(secondary).not.toContain("t('timelineEditor.secondary.dropAudio')")
-    expect(secondary).toContain('timeline-secondary-audio-drop')
-    expect(secondary).toContain('timelineEditor.secondary.addMusic')
+  it('draws no row for an empty track or empty captions', () => {
+    expect(source('timeline/TimelinePanel.tsx')).toContain('track.clips.length > 0 || track === landingTrack')
+    expect(source('timeline/TimelineTextTrack.tsx')).toContain('if (textClips.length === 0) return null')
   })
 
   it('a no-reference mode is quiet: the reference strip offers the switch as an action (「+」), never as a sentence', () => {

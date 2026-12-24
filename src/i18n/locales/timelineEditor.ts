@@ -9,33 +9,35 @@ export const zhTimelineEditor = {
   defaultSubtitleText: '字幕文字',
   arranged_one: '已把 {{count}} 个镜头按镜序排进时间轴',
   arranged_other: '已把 {{count}} 个镜头按镜序排进时间轴',
-  noShots: '生成区还没有镜头——先去生成区生成几个镜头再拼片',
+  noShots: '还没有生成好的镜头，先去生成几个',
   storyboardScopeRequired: '请先在“创作”中选中要剪辑的分镜方案',
   regenerate: '重新生成这个镜头',
-  clipToolsHint: '先在时间轴上点一个片段，才能对它重新生成 / 微调 / 复制',
-  aiArrange: 'AI 拼片',
   redo: '重做时间轴编辑',
-  redoShortcut: '重做（⇧⌘Z）',
   undo: '撤销时间轴编辑',
-  undoShortcut: '撤销（⌘Z）',
-  zoomOut: '{{prefix}}缩小时间轴',
-  resetZoom: '重置缩放',
-  zoomIn: '{{prefix}}放大时间轴',
+  zoomOut: '缩小时间轴',
+  zoomIn: '放大时间轴',
   toolbarLabel: '时间轴工具条',
   collapsePanel: '收起时间轴',
   /** 行尾收起钮的**可见文字**（hover 名字仍是 collapsePanel 的长句）。 */
   collapse: '收起',
-  toolbar: { thisSegment: '这一段', wholeFilm: '整片', view: '视图' },
-  snapToggle: '吸附',
-  snapShortcut: '吸附（N）',
-  zoomOutShortcut: '缩小时间轴（−）',
-  zoomInShortcut: '放大时间轴（＋）',
-  fitShortcut: '适配时间轴（0）',
-  aiArrangeShortcut: 'AI 拼片：把生成区已出片的镜头按镜序排进时间轴',
-  context: {
-    split: '在播放头处分割', duplicate: '创建副本', duplicateShortcut: '创建副本（⌘D）', splitShortcut: '分割（S）', delete: '删除', deleteShortcut: '删除（⌫）', rippleDelete: '涟漪删除', deleteLeft: '删除播放头左侧', deleteRight: '删除播放头右侧', mute: '静音', unmute: '取消静音', editText: '改文字', alignToShot: '对齐到所在镜头', changeTransition: '换转场…', applyTransitionAll: '套用到所有接缝', removeTransition: '删除转场', addFromAssets: '从素材库添加…', alignToShotMissing: '这条字幕下面没有画面，先把它拖到某一镜上', applyTransitionAllNone: '没有别的接缝放得下这个转场',
+  toolbar: {
+    withKey: '{{label}}（{{key}}）',
+    undoNone: '还没有可以撤销的', redoNone: '没有可以重做的',
+    // 句子里怎么称呼一段：镜头直接写「镜 04」，别的写名字。
+    quoted: '「{{name}}」', thisClip: '这一段', clips_one: '选中的 {{count}} 段', clips_other: '选中的 {{count}} 段',
+    split: '分割{{clip}}', splitNone: '先把播放头移到一段中间',
+    remove: '删除{{clip}}', removeCaption: '删除这条字幕',
+    selectFirst: '先点一段',
+    regenerate: '重新生成{{clip}}', failed: '{{clip}} 没生成出来', keepsPrevious: '{{reason}}，先用着上一版',
+    zoom: '缩放', fit: '看全片', more: '更多',
+    arrange_one: '按顺序排好 {{count}} 个镜头', arrange_other: '按顺序排好 {{count}} 个镜头', arrangeShots: '按顺序排好镜头', addMusic: '添加配乐', allArranged: '生成好的镜头都已经在时间轴上了',
   },
-  shortcuts: { title: '快捷键', open: '快捷键（?）', toggleSnap: '切换吸附', toggleAssistant: '收起 / 展开 Nomi', zoom: '缩小 / 放大 / 适配', splitKey: 'S', duplicateKey: '⌘D', deleteKey: '⌫', rippleKey: '⇧⌫', leftKey: 'Q', rightKey: 'W', undoKey: '⌘Z', redoKey: '⇧⌘Z', snapKey: 'N', assistantKey: '⌘\\', zoomKey: '− / ＋ / 0' },
+  empty: { title: '还没有生成好的镜头', dragOwn: '自己的视频、图片、音乐也可以直接拖进来', dragFromLeft: '也可以从左边拖进来' },
+  snapToggle: '吸附',
+  context: {
+    split: '在播放头处分割', duplicate: '创建副本', delete: '删除', rippleDelete: '涟漪删除', deleteLeft: '删除播放头左侧', deleteRight: '删除播放头右侧', mute: '静音', unmute: '取消静音', editText: '改文字', alignToShot: '对齐到所在镜头', changeTransition: '换转场…', applyTransitionAll: '套用到所有接缝', removeTransition: '删除转场', addFromAssets: '从素材库添加…', alignToShotMissing: '这条字幕下面没有画面，先把它拖到某一镜上', applyTransitionAllNone: '没有别的接缝放得下这个转场',
+  },
+  shortcuts: { title: '快捷键', toggleSnap: '切换吸附', toggleAssistant: '收起 / 展开 Nomi', zoom: '缩小 / 放大 / 看全片', splitKey: 'S', duplicateKey: '⌘D', deleteKey: '⌫', rippleKey: '⇧⌫', leftKey: 'Q', rightKey: 'W', undoKey: '⌘Z', redoKey: '⇧⌘Z', snapKey: 'N', assistantKey: '⌘\\', zoomKey: '− / ＋ / 0' },
   ruler: '时间刻度',
   dragPlayhead: '拖动播放头',
   dragToTimeline: '加入时间轴（点击贴尾 · 拖拽自选位置）',
@@ -58,7 +60,16 @@ export const zhTimelineEditor = {
   clip: {
     resizeStart: '调整片段起点',
     resizeEnd: '调整片段终点',
-    sourceWindow: '源素材第 {{start}}–{{end}} 帧 · 左裁 {{left}} 帧 · 右裁 {{right}} 帧',
+    generating: '生成中 {{percent}}%', absent: '{{clip}} 还没有', lost: '{{clip}} 的素材找不到', lostHelp: '文件被移走或删掉了，放回原处就会恢复',
+  },
+  gap: {
+    missing_one: '镜\u00a0{{numbers}} 还没有',
+    missing_other: '镜\u00a0{{numbers}} 还没有',
+    shots_one: '镜\u00a0{{numbers}}',
+    shots_other: '镜\u00a0{{numbers}}',
+    generate: '生成{{clip}}',
+    generateShort: '生成',
+    missingReference: '镜 {{index}} 还缺必填的参考（{{slots}}），先到分镜表里补上',
   },
   // Agent 编辑计划的逐条摘要：用户读秒和片段名，帧和 id 只进 tooltip（合同 §2.8）。
   agentPlan: {
@@ -127,7 +138,7 @@ export const zhTimelineEditor = {
     why_neighbour: '碰到{{clips}}了',
   },
   transition: {
-    pickerTitle: '转场', close: '关闭转场选择器', addDefault: '添加默认叠化（15 帧）', durationLabel: '时长', durationShorter: '转场调短一帧', durationLonger: '转场调长一帧', remove: '删除转场', unsupportedNotice: '预览与导出暂不支持，将保持硬切', fpsHint: '{{fps}} fps',
+    pickerTitle: '转场', close: '关闭转场选择器', addDefault: '加叠化', durationLabel: '时长', durationShorter: '转场调短一帧', durationLonger: '转场调长一帧', remove: '删除转场', unsupportedNotice: '预览与导出暂不支持，将保持硬切', fpsHint: '{{fps}} fps',
     types: {
       cut: '硬切',
       dissolve: '叠化',
@@ -135,11 +146,6 @@ export const zhTimelineEditor = {
       match_cut: '匹配剪辑',
       whip_pan: '甩镜',
     },
-    durationFrames: '{{count}}f',
-    durationUnknown: '—',
-    durationWithSeconds: '{{frames}} 帧（{{seconds}} 秒）',
-    details: '{{type}} · {{duration}} · {{status}}',
-    previewAndExportReady: '已连接，预览与导出一致',
     reasons: {
       missing_endpoint: '端点片段不存在',
       non_visual: '视觉转场不能连接音频片段',
@@ -153,20 +159,16 @@ export const zhTimelineEditor = {
     },
   },
   track: {
-    mute: '静音轨道', unmute: '取消轨道静音', muteShortcut: '静音轨道', unmuteShortcut: '取消轨道静音', muteEmpty: '这条轨还是空的，没有声音可以静音',
-    unavailable: '这里暂时不能放置素材',
+    mute: '静音轨道', unmute: '取消轨道静音', muteShortcut: '静音轨道', unmuteShortcut: '取消轨道静音',
     placeAt: '放到 {{timecode}}',
-    // rail*Label = 轨道左侧固定宽标签列（--workbench-timeline-label-width，132px，标尺/播放头都按它对齐）
-    //   里显示的短名，几何约束：必须塞得进这列，不能靠加宽列来容纳（那会牵动整条轴的内容起点与标尺对齐）。
-    // *Label（不带 rail 前缀）= 句子里用的描述名（如 wrongType「…需要放到{{track}}」），要读得通顺。
-    //   中文两者恰好同字；英文分开——rail 用 Images/Videos/Audio（进得了 132px 列），句子用 Image track/… 更自然。
+    // rail*Label = 轨道头图标的名字（悬停和读屏用，屏上不写字）；
+    // *Label = 句子里用的描述名（如 wrongType「…需要放到{{track}}」），要读得通顺。
     railImageLabel: '图片',
     railVideoLabel: '视频',
     railAudioLabel: '配乐',
     imageLabel: '图片轨',
     videoLabel: '视频轨',
     audioLabel: '音频轨',
-    genericLabel: '对应轨道',
     wrongType: '这个素材需要放到{{track}}',
   },
   snap: {
@@ -175,13 +177,6 @@ export const zhTimelineEditor = {
     clipStart: '{{clip}}头',
     clipEnd: '{{clip}}尾',
     clip: '片段',
-  },
-  secondary: {
-    addCaption: '添加字幕',
-    caption: '字幕',
-    overlay: '叠加层',
-    addMusic: '添加配乐',
-    music: '配乐',
   },
   textTrack: {
     title: '文字',
@@ -207,32 +202,33 @@ export const enTimelineEditor = {
   defaultSubtitleText: 'Subtitle text',
   arranged_one: 'Arranged 1 shot on the timeline in shot order',
   arranged_other: 'Arranged {{count}} shots on the timeline in shot order',
-  noShots: 'There are no shots in Generation yet. Generate a few shots before arranging.',
+  noShots: 'No finished shots yet. Generate a few first.',
   storyboardScopeRequired: 'Select the storyboard design to edit in Creation first',
   regenerate: 'Regenerate this shot',
-  clipToolsHint: 'Select a clip on the timeline to regenerate, nudge or duplicate it',
-  aiArrange: 'AI arrange',
   redo: 'Redo timeline edit',
-  redoShortcut: 'Redo (⇧⌘Z)',
   undo: 'Undo timeline edit',
-  undoShortcut: 'Undo (⌘Z)',
-  zoomOut: '{{prefix}}zoom timeline out',
-  resetZoom: 'Reset zoom',
-  zoomIn: '{{prefix}}zoom timeline in',
+  zoomOut: 'Zoom timeline out',
+  zoomIn: 'Zoom timeline in',
   toolbarLabel: 'Timeline toolbar',
   collapsePanel: 'Collapse timeline',
   collapse: 'Collapse',
-  toolbar: { thisSegment: 'This segment', wholeFilm: 'Whole film', view: 'View' },
-  snapToggle: 'Snapping',
-  snapShortcut: 'Snapping (N)',
-  zoomOutShortcut: 'Zoom out timeline (−)',
-  zoomInShortcut: 'Zoom in timeline (+)',
-  fitShortcut: 'Fit timeline (0)',
-  aiArrangeShortcut: 'AI arrange: lay the finished shots onto the timeline in shot order',
-  context: {
-    split: 'Split at playhead', duplicate: 'Duplicate', duplicateShortcut: 'Duplicate (⌘D)', splitShortcut: 'Split (S)', delete: 'Delete', deleteShortcut: 'Delete (⌫)', rippleDelete: 'Ripple delete', deleteLeft: 'Delete left of playhead', deleteRight: 'Delete right of playhead', mute: 'Mute', unmute: 'Unmute', editText: 'Edit text', alignToShot: 'Align to shot', changeTransition: 'Change transition…', applyTransitionAll: 'Apply to all seams', removeTransition: 'Remove transition', addFromAssets: 'Add from Assets…', alignToShotMissing: 'No shot under this caption — drag it onto one first', applyTransitionAllNone: 'No other seam can take this transition',
+  toolbar: {
+    withKey: '{{label}} ({{key}})',
+    undoNone: 'Nothing to undo', redoNone: 'Nothing to redo',
+    quoted: '“{{name}}”', thisClip: 'this clip', clips_one: '{{count}} selected clip', clips_other: '{{count}} selected clips',
+    split: 'Split {{clip}}', splitNone: 'Move the playhead into a clip first',
+    remove: 'Delete {{clip}}', removeCaption: 'Delete this subtitle',
+    selectFirst: 'Select a clip first',
+    regenerate: 'Regenerate {{clip}}', failed: '{{clip}} failed to generate', keepsPrevious: '{{reason}} · keeping the previous version',
+    zoom: 'Zoom', fit: 'Fit timeline', more: 'More',
+    arrange_one: 'Lay out {{count}} shot in order', arrange_other: 'Lay out {{count}} shots in order', arrangeShots: 'Lay out shots in order', addMusic: 'Add music', allArranged: 'Every finished shot is already on the timeline',
   },
-  shortcuts: { title: 'Keyboard shortcuts', open: 'Keyboard shortcuts (?)', toggleSnap: 'Toggle snapping', toggleAssistant: 'Collapse / expand Nomi', zoom: 'Zoom out / in / fit', splitKey: 'S', duplicateKey: '⌘D', deleteKey: '⌫', rippleKey: '⇧⌫', leftKey: 'Q', rightKey: 'W', undoKey: '⌘Z', redoKey: '⇧⌘Z', snapKey: 'N', assistantKey: '⌘\\', zoomKey: '− / + / 0' },
+  empty: { title: 'No finished shots yet', dragOwn: 'You can also drag in your own videos, images or music', dragFromLeft: 'Or drag from the left' },
+  snapToggle: 'Snapping',
+  context: {
+    split: 'Split at playhead', duplicate: 'Duplicate', delete: 'Delete', rippleDelete: 'Ripple delete', deleteLeft: 'Delete left of playhead', deleteRight: 'Delete right of playhead', mute: 'Mute', unmute: 'Unmute', editText: 'Edit text', alignToShot: 'Align to shot', changeTransition: 'Change transition…', applyTransitionAll: 'Apply to all seams', removeTransition: 'Remove transition', addFromAssets: 'Add from Assets…', alignToShotMissing: 'No shot under this caption — drag it onto one first', applyTransitionAllNone: 'No other seam can take this transition',
+  },
+  shortcuts: { title: 'Keyboard shortcuts', toggleSnap: 'Toggle snapping', toggleAssistant: 'Collapse / expand Nomi', zoom: 'Zoom out / in / fit', splitKey: 'S', duplicateKey: '⌘D', deleteKey: '⌫', rippleKey: '⇧⌫', leftKey: 'Q', rightKey: 'W', undoKey: '⌘Z', redoKey: '⇧⌘Z', snapKey: 'N', assistantKey: '⌘\\', zoomKey: '− / + / 0' },
   ruler: 'Time ruler',
   dragPlayhead: 'Drag playhead',
   dragToTimeline: 'Add to timeline (click appends · drag to place)',
@@ -255,7 +251,16 @@ export const enTimelineEditor = {
   clip: {
     resizeStart: 'Adjust clip start',
     resizeEnd: 'Adjust clip end',
-    sourceWindow: 'Source frames {{start}}–{{end}} · {{left}} trimmed left · {{right}} trimmed right',
+    generating: 'Generating {{percent}}%', absent: '{{clip}} not ready', lost: '{{clip}} file missing', lostHelp: 'It was moved or deleted. Put it back and it returns.',
+  },
+  gap: {
+    missing_one: 'Shot\u00a0{{numbers}} not ready',
+    missing_other: 'Shots\u00a0{{numbers}} not ready',
+    shots_one: 'Shot\u00a0{{numbers}}',
+    shots_other: 'Shots\u00a0{{numbers}}',
+    generate: 'Generate {{clip}}',
+    generateShort: 'Generate',
+    missingReference: 'Shot {{index}} still needs a reference ({{slots}}). Add it in the storyboard first.',
   },
   agentPlan: {
     place: 'Place “{{clip}}”: {{start}} to {{end}}',
@@ -323,7 +328,7 @@ export const enTimelineEditor = {
     why_neighbour: 'blocked by {{clips}}',
   },
   transition: {
-    pickerTitle: 'Transition', close: 'Close transition picker', addDefault: 'Add default dissolve (15 frames)', durationLabel: 'Duration', durationShorter: 'One frame shorter', durationLonger: 'One frame longer', remove: 'Remove transition', unsupportedNotice: 'Preview and export do not support this effect; it remains a hard cut', fpsHint: '{{fps}} fps',
+    pickerTitle: 'Transition', close: 'Close transition picker', addDefault: 'Add dissolve', durationLabel: 'Duration', durationShorter: 'One frame shorter', durationLonger: 'One frame longer', remove: 'Remove transition', unsupportedNotice: 'Preview and export do not support this effect; it remains a hard cut', fpsHint: '{{fps}} fps',
     types: {
       cut: 'Cut',
       dissolve: 'Dissolve',
@@ -331,11 +336,6 @@ export const enTimelineEditor = {
       match_cut: 'Match cut',
       whip_pan: 'Whip pan',
     },
-    durationFrames: '{{count}}f',
-    durationUnknown: '—',
-    durationWithSeconds: '{{frames}} frames ({{seconds}}s)',
-    details: '{{type}} · {{duration}} · {{status}}',
-    previewAndExportReady: 'Connected; preview and export are consistent',
     reasons: {
       missing_endpoint: 'A transition endpoint is missing',
       non_visual: 'Visual transitions cannot connect audio clips',
@@ -349,10 +349,9 @@ export const enTimelineEditor = {
     },
   },
   track: {
-    mute: 'Mute track', unmute: 'Unmute track', muteShortcut: 'Mute track', unmuteShortcut: 'Unmute track', muteEmpty: 'This track is empty — there is no audio to mute',
-    unavailable: 'This asset cannot be placed here yet',
+    mute: 'Mute track', unmute: 'Unmute track', muteShortcut: 'Mute track', unmuteShortcut: 'Unmute track',
     placeAt: 'Place at {{timecode}}',
-    // rail*Label: short names for the fixed-width rail column (132px); must fit without widening it.
+    // rail*Label: names of the track-head icons (tooltip and screen readers only, never drawn).
     // *Label (no rail prefix): descriptive names used inside sentences (e.g. wrongType), kept readable.
     railImageLabel: 'Images',
     railVideoLabel: 'Videos',
@@ -360,7 +359,6 @@ export const enTimelineEditor = {
     imageLabel: 'Image track',
     videoLabel: 'Video track',
     audioLabel: 'Audio track',
-    genericLabel: 'matching track',
     wrongType: 'This asset belongs on the {{track}}',
   },
   snap: {
@@ -369,13 +367,6 @@ export const enTimelineEditor = {
     clipStart: '{{clip}} start',
     clipEnd: '{{clip}} end',
     clip: 'Clip',
-  },
-  secondary: {
-    addCaption: 'Add subtitle',
-    caption: 'Subtitles',
-    overlay: 'Overlay',
-    addMusic: 'Add music',
-    music: 'Music',
   },
   textTrack: {
     title: 'Text',

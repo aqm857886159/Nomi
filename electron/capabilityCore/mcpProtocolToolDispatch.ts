@@ -1,3 +1,4 @@
+import { desktopT, type DesktopTranslationKey } from '../desktopStrings'
 import { randomUUID } from 'node:crypto'
 import { CANVAS_WRITE_CAPABILITY, isCanvasWriteElicitFirstOperation } from '../shared/agentCapabilities/canvasWrite'
 import type { ResultLocale } from './mcpToolResults'
@@ -49,11 +50,11 @@ export async function dispatchMcpToolCall(
     withRequestSignal,
   } = deps
   const { booleanConfirm: elicitBooleanConfirm, supportsForm } = elicitation
-  const en = locale() === 'en'
+  const language = locale()
 
-  function refusal(confirm: Awaited<ReturnType<typeof elicitBooleanConfirm>>, operation: unknown, zh: string, en: string) {
-    const language = locale()
-    return localConfirmationRefusal(confirm, operation, language, language === 'en' ? en : zh)
+  function refusal(confirm: Awaited<ReturnType<typeof elicitBooleanConfirm>>, operation: unknown, key: DesktopTranslationKey) {
+    const replyLocale = locale()
+    return localConfirmationRefusal(confirm, operation, replyLocale, desktopT(key, {}, replyLocale))
   }
 
   let replied: Record<string, unknown> | undefined
@@ -92,15 +93,10 @@ export async function dispatchMcpToolCall(
       requestSignal,
     )
     if (!confirm.supported) {
-      return refusal(
-        confirm,
-        routedMethod,
-        '未生效：当前客户端无法显示 Nomi 强制的人为确认，请改在 Nomi 中决定这道门。',
-        'Not applied: this client cannot show Nomi\'s required human confirmation. Decide this gate in Nomi instead.',
-      )
+      return refusal(confirm, routedMethod, 'edit.unsupported')
     }
     if (!confirm.confirmed) {
-      return refusal(confirm, routedMethod, '未生效：你没有确认这次创意决定。', 'Not applied: you did not confirm this creative decision.')
+      return refusal(confirm, routedMethod, 'edit.creativeDenied')
     }
     return buildToolResultPayload(tool.name, args, await invokeForRequest(routedMethod, built))
   }
@@ -120,19 +116,17 @@ export async function dispatchMcpToolCall(
     const undo = built.operation === 'undo_canvas_delete'
     const confirm = await elicitBooleanConfirm({
       message: undo
-        ? (en ? 'Restore the canvas nodes from this deletion?' : '恢复这次删除的画布节点吗？')
-        : (en ? `Delete ${nodeIds} canvas nodes? You can undo this.` : `删除这 ${nodeIds} 个画布节点吗？可以撤销。`),
-      title: undo ? (en ? 'Confirm undo' : '确认撤销删除') : (en ? 'Confirm Canvas deletion' : '确认删除画布节点'),
-      description: en
-        ? 'Nomi checks the project lease and changes only the nodes in this request.'
-        : 'Nomi 会核验项目租约，只更改本次请求涉及的节点。',
+        ? desktopT('edit.restore', {}, language)
+        : desktopT('edit.delete', { nodeIds }, language),
+      title: undo ? desktopT('edit.undoTitle', {}, language) : desktopT('edit.deleteTitle', {}, language),
+      description: desktopT('edit.detail', {}, language),
     }, requestSignal)
     if (!confirm.supported) {
-      throw Object.assign(new Error(en ? 'Human confirmation is required before changing Canvas nodes' : '更改画布节点前需要本人确认'), { code: 'human_approval_required' })
+      throw Object.assign(new Error(desktopT('edit.required', {}, language)), { code: 'human_approval_required' })
     }
     if (!confirm.confirmed) return undo
-      ? refusal(confirm, built.operation, '未批准恢复画布节点。', 'Restoring the canvas nodes was not approved.')
-      : refusal(confirm, built.operation, '未批准删除画布节点。', 'Canvas node deletion was not approved.')
+      ? refusal(confirm, built.operation, 'edit.restoreDenied')
+      : refusal(confirm, built.operation, 'edit.deleteDenied')
     return buildToolResultPayload(tool.name, args, await invokeForRequest(tool.method, { ...built, confirmation: true }))
   }
 
@@ -140,7 +134,7 @@ export async function dispatchMcpToolCall(
     const operation = built.operation
     const confirm = await elicitBooleanConfirm(storyboardConfirmElicit(operation, locale()), requestSignal)
     if (!confirm.confirmed) {
-      return refusal(confirm, operation, '未批准这次分镜修改。', 'The storyboard change was not approved.')
+      return refusal(confirm, operation, 'edit.storyboardDenied')
     }
   }
 
@@ -179,7 +173,7 @@ export async function dispatchMcpToolCall(
       locale(),
     )
     if (batch.denied) {
-      if (batch.denied.action !== 'decline') return refusal(batch.denied, built.operation, '未批准画布修改。', 'Canvas change was not approved.')
+      if (batch.denied.action !== 'decline') return refusal(batch.denied, built.operation, 'edit.canvasDenied')
       return buildToolResultPayload(tool.name, args, { operation: built.operation, ids: [], cancelled: true, reason: 'declined' })
     }
     return buildToolResultPayload(tool.name, args, batch.result)
