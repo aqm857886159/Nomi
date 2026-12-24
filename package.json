@@ -39,7 +39,7 @@
     "start:low-memory": "node ./scripts/start-low-memory.mjs",
     "preview": "vite preview",
     "test": "python3 scripts/with-gates-lock.py --command \"node ./scripts/vitest-fair-share.mjs && pnpm run test:node-suites && pnpm run test:parity-matrix && pnpm run test:save-fault-sweep && pnpm run test:reference-add-matrix\"",
-    "test:parity-matrix": "vitest run electron/parity/paramsKeysByMode.matrix.test.ts electron/parity/officialWire.matrix.test.ts electron/capabilityCore/modelOnboarding/tryModelIntent.matrix.test.ts electron/parity/paramValueType.parity.test.ts tests/model-params/contracts.test.mjs",
+    "test:parity-matrix": "vitest run electron/parity/paramsKeysByMode.matrix.test.ts electron/parity/officialWire.matrix.test.ts electron/capabilityCore/modelOnboarding/tryModelIntent.matrix.test.ts electron/parity/paramValueType.parity.test.ts electron/parity/draftNodeSendParity.test.ts tests/model-params/contracts.test.mjs",
     "test:save-fault-sweep": "vitest run electron/workspace/saveFaultSweep.test.ts",
     "test:reference-add-matrix": "vitest run src/workbench/generationCanvas/nodes/nodeReferenceAdd.classes.test.ts",
     "test:unit:shard": "python3 scripts/with-gates-lock.py -- node ./scripts/vitest-fair-share.mjs",

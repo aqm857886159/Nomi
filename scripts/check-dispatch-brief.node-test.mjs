@@ -4,9 +4,8 @@ import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { cruise } from 'dependency-cruiser'
-import { mapDoors } from './door-map.mjs'
 import { makeTempDir } from './_test-temp.mjs'
+import { gitPaths } from './lib/gitPaths.mjs'
 import * as checker from './check-dispatch-brief.mjs'
 import { checkDispatchBrief, roundNumber, seamProblems } from './check-dispatch-brief.mjs'
 import { loadSeams, seamUnits } from './fix-churn-units.mjs'
@@ -663,82 +662,43 @@ describe('T-8 自动发现触点 2：派工书范围路径自动输出已有主�
   })
 })
 
-describe('派工影响面（固定夹具）', () => {
-  test('按文件数直接与两跳上游，按符号列读写门', async (t) => {
-    const root = makeTempDir('dispatch-impact')
-    const put = (file, source) => fs.writeFileSync(path.join(root, file), source)
-    put('target.ts', 'export function readValue() { return 1 }\nexport function setValue() {}')
-    put('reader.ts', "import { readValue } from './target'\nexport const value = readValue()")
-    put('writer.ts', "import { setValue } from './target'\nsetValue()")
-    put('view.ts', "import { value } from './reader'\nexport const shown = value")
-
-    async function summary() {
-      const files = fs.readdirSync(root)
-      const { output } = await cruise(files, { baseDir: root, reaches: '^target\\.ts$' })
-      const doors = mapDoors({
-        files,
-        readFile: (file) => fs.readFileSync(path.join(root, file), 'utf8'),
-        targetSymbols: ['readValue', 'setValue'],
-      })
-      return checker.formatImpactSummary(1, output.modules, doors)
+describe('调用到它的地方', () => {
+  /** 某个旧提交上的生产代码（案子修之前的样子）。 */
+  function sourcesAt(sha) {
+    const root = fileURLToPath(new URL('..', import.meta.url))
+    const git = (args, input) => spawnSync('git', args, { cwd: root, input, maxBuffer: 1 << 28 }).stdout
+    const files = gitPaths(['ls-tree', '-r', '--name-only', sha, 'src', 'electron'], { cwd: root }).filter((file) => /\.(?:ts|tsx|mjs|cjs|js)$/.test(file) && !/\.(?:test|spec)\.|__tests__|(?:^|\/)tests?\//.test(file))
+    const blobs = git(['cat-file', '--batch'], files.map((file) => `${sha}:${file}`).join('\n'))
+    const text = new Map()
+    let at = 0
+    for (const file of files) {
+      const head = blobs.indexOf('\n', at)
+      const size = Number(String(blobs.subarray(at, head)).split(' ')[2])
+      text.set(file, String(blobs.subarray(head + 1, head + 1 + size)))
+      at = head + size + 2
     }
-
-    assert.deepEqual((await summary()).split('\n'), [
-      '【派工影响面】目标 1 个 · 直接上游 2 个 · 两跳内运行时上游 3 个 · 读门 1 扇 · 写门 1 扇',
-      'reader.ts  直接上游 · read readValue',
-      'writer.ts  直接上游 · write setValue',
-      'view.ts  间接上游',
-    ])
-
-    await t.test('新增一个读取方，直接上游、两跳上游和读门各增一', async () => {
-      put('extra.ts', "import { readValue } from './target'\nreadValue()")
-      const updated = await summary()
-      assert.match(updated, /直接上游 3 个 · 两跳内运行时上游 4 个 · 读门 2 扇 · 写门 1 扇/)
-      assert.ok(updated.split('\n').includes('extra.ts  直接上游 · read readValue'), updated)
-    })
-  })
-})
-
-describe('派工 CLI 自动影响面', () => {
-  function runBrief(scope) {
-    const brief = writeBrief(`## 范围\n${scope}\n## 不碰清单\n其它文件。\n## 停点\n核对完成就停。`, 'scope.md')
-    const script = fileURLToPath(new URL('./check-dispatch-brief.mjs', import.meta.url))
-    const result = spawnSync(process.execPath, [script, brief], { encoding: 'utf8' })
-    assert.equal(result.error, undefined)
-    assert.equal(result.status, 0, result.stderr)
-    return result.stdout
+    return { files, readFile: (file) => text.get(file) }
   }
 
-  test('canvasNodeProjection 的影响面在字节上限内列出计数和带符号的直接上游', () => {
-    const output = runBrief('只改 `src/workbench/generationCanvas/store/canvasNodeProjection.ts`。')
-    const summary = output.match(/【派工影响面】[\s\S]*?\n(?=派工书检查：)/)?.[0]
-    assert.ok(summary, output)
-    assert.ok(Buffer.byteLength(summary) <= 1500)
-    assert.match(summary, /^【派工影响面】目标 \d+ 个 · 直接上游 \d+ 个 · 两跳内运行时上游 \d+ 个 · 读门 \d+ 扇 · 写门 \d+ 扇$/m)
-    assert.match(summary, /^\S+ {2}直接上游(?: · (?:read|write) [a-zA-Z_$][\w$]*)+$/m)
-  })
-
-  test('文档和纯测试范围跳过影响面，仍以 0 退出', () => {
-    const docs = '只改 `docs/plan/demo.md`。\n范围外：`src/workbench/generationCanvas/store/canvasNodeProjection.ts`'
-    for (const scope of [docs, 'src/workbench/generationCanvas/store/canvasNodeProjection.test.ts']) {
-      assert.doesNotMatch(runBrief(scope), /【派工影响面】/)
+  test('旧案：首帧参考 5/7、人偶名字 2/3（太少 = 没附上，太多 = 全附上，都红）', async () => {
+    for (const [sha, name, missed, found] of [
+      ['ff44ca475f', 'compileShotOutbound', ['buildShotRowNodes', 'projectShotNode', 'projectStoryboardDesign', 'projectPlanShotsOntoCreatedNodes', 'resolveStoryboardOverride', 'shotRowPrice', 'autoReferenceShot'], 5],
+      // 报告里不认对象键时是 2/3；`burnLabels: true` 这种键也算一处之后三处全中。
+      ['ffb06948f4', 'burnLabels', ['CameraMoveCaptureHost', 'StagingCaptureHost', 'useDirectorOutputs'], 3],
+    ]) {
+      const sites = await checker.callerSites([name], sourcesAt(sha))
+      assert.equal(missed.filter((owner) => sites.some((site) => site.endsWith(`:${owner}`))).length, found, sites.join('\n'))
+      assert.ok(sites.length <= 40, sites.join('\n'))
     }
   })
 
-  test('两跳遍历在 store、barrel 和纯类型边停扩', () => {
-    function mod(source, dependents, imports) {
-      return { source, dependents, dependencies: imports.map(([resolved, ...dependencyTypes]) => ({ resolved, dependencyTypes })) }
-    }
-    const modules = [
-      { ...mod('target.ts', ['value.ts', 'src/fooStore.ts', 'src/index.ts', 'type.ts'], []), matchesReaches: true },
-      ...['value.ts', 'src/fooStore.ts', 'src/index.ts', 'type.ts'].map((source) =>
-        mod(source, [`via-${source}`], [['target.ts', source === 'type.ts' ? 'type-only' : 'import']])),
-      mod('via-value.ts', ['third.ts'], [['value.ts', 'import']]),
-      mod('third.ts', [], [['via-value.ts', 'import']]),
-      ...['src/fooStore.ts', 'src/index.ts', 'type.ts'].map((source) => mod(`via-${source}`, [], [[source, 'import']])),
-    ]
-    const { direct, runtime } = checker.upstreamImpact(modules)
-    assert.ok(direct.has('type.ts'))
-    assert.deepEqual([...runtime].sort(), ['src/fooStore.ts', 'src/index.ts', 'value.ts', 'via-value.ts'])
+  test('写进任务书末尾：跑两次仍是一段；超过 20 处只给一句；不改行为的不查', () => {
+    const once = checker.withCallerSites('目标：甲\n', ['a.ts:f'])
+    assert.equal(checker.withCallerSites(once, ['a.ts:f']), once)
+    assert.match(once, /## 调用到它的地方（自动）\n\n- a\.ts:f\n$/)
+    assert.match(checker.withCallerSites(once, Array.from({ length: 21 }, (_, i) => `a.ts:f${i}`)), /太多（21 处），自己按范围查\n$/)
+    assert.deepEqual([...checker.callerNames('调用方：改 `buildWorld` 默认的根、`cleanup()`；数法 x')], ['buildWorld', 'cleanup'])
+    assert.deepEqual([...checker.callerNames('调用方：改 foo_bar；数法 x')], ['foo_bar'])
+    assert.deepEqual([...checker.callerNames('调用方：不改已有函数的行为')], [])
   })
 })
