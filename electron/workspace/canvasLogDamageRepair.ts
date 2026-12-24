@@ -1,15 +1,16 @@
-import fs from "node:fs";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
+import { collectFilesRecursively } from "../assets/assetBytes";
 import { localAssetUrl, stableAssetId } from "../assets/assetPaths";
 import { isStoredAssetPreviewPath } from "../assets/assetPreview";
 import { readAssetSidecarMeta } from "../assets/assetSidecar";
 import { isJsonRecord, type JsonRecord } from "../jsonUtils";
 import { productionRunsRoot } from "../productionRun/productionRunPaths";
 import type { ProductionArtifact } from "../productionRun/productionRunTypes";
-import { hasLostText, hasMaskedAddress, hasUnknownAddress, isLostAddress, isMaskedAddress, lostFilePath, someString } from "../shared/canvas/canvasLogDamage";
+import { hasLostText, hasUnknownAddress, isDamaged, isLostAddress, isMaskedAddress, lostFilePath, someString } from "../shared/canvas/canvasLogDamage";
 import { readParameterReferenceSlotsContract } from "../shared/contracts/parameterReferenceContract";
 import { GENERIC_REFERENCE_KEYS } from "../shared/modelArchetypes/referenceKeys";
+import { readJson } from "../runtimePaths";
 import { isProductionRunRecord, productionJobResults } from "../shared/productionShotPhase";
 import { redactDeep } from "../shared/redaction/redactKernel";
 import { workspaceProjectBackupFile } from "./workspacePaths";
@@ -19,25 +20,26 @@ import { workspaceProjectBackupFile } from "./workspacePaths";
 // 照实显示「加载失败」，点生成时在花钱之前停住。
 // 0.30.0 起整个文件删掉（隔四个版本，常开的项目早就补过、存过了）。规格：docs/plan/2026-12-24-canvas-log-as-is.md §3.4
 
-const damaged = (value: unknown): boolean => hasMaskedAddress(value) || hasLostText(value);
 const text = (value: unknown): string => (typeof value === "string" ? value : "");
 const record = (value: unknown): JsonRecord => (isJsonRecord(value) ? value : {});
 const once = <T>(make: () => T): (() => T) => { let made: { value: T } | undefined; return () => (made ??= { value: make() }).value; };
-const readJson = (file: () => string): JsonRecord => { try { return record(JSON.parse(fs.readFileSync(file(), "utf8"))); } catch { return {}; } };
-const list = (dir: string, recursive = false): fs.Dirent[] => { try { return fs.readdirSync(dir, { withFileTypes: true, recursive }); } catch { return []; } };
+/** 有个文件夹读不了，最多少补几张图，不能让项目打不开。 */
+const filesIn = (dir: string): string[] => { try { return collectFilesRecursively(dir); } catch { return []; } };
 const canvasOf = (manifest: JsonRecord): JsonRecord => record(record(manifest.payload).generationCanvas);
 
 type Sources = { projectId: string; rootPath: string; assets: () => Assets; produced: () => Map<string, string>; backup: () => Map<string, JsonRecord> };
-type Assets = { paths: Set<string>; byId: Map<string, string>; byName: Map<string, string> };
+type Assets = { paths: Set<string>; previews: Set<string>; byId: Map<string, string>; byName: Map<string, string> };
 
 function readAssets(rootPath: string, projectId: string): Assets {
-  const assets: Assets = { paths: new Set(), byId: new Map(), byName: new Map() };
-  for (const entry of list(path.join(rootPath, "assets"), true)) {
-    if (!entry.isFile() || entry.name.endsWith(".meta") || isStoredAssetPreviewPath(entry.name)) continue;
-    const relativePath = path.relative(rootPath, path.join(entry.parentPath, entry.name)).split(path.sep).join("/");
+  const assets: Assets = { paths: new Set(), previews: new Set(), byId: new Map(), byName: new Map() };
+  for (const file of filesIn(path.join(rootPath, "assets"))) {
+    const relativePath = path.relative(rootPath, file).split(path.sep).join("/");
+    if (isStoredAssetPreviewPath(file)) assets.previews.add(relativePath);
+    if (file.endsWith(".meta") || isStoredAssetPreviewPath(file)) continue;
+    const name = path.basename(file);
     assets.paths.add(relativePath);
     assets.byId.set(stableAssetId(projectId, relativePath), relativePath);
-    assets.byName.set(entry.name, assets.byName.has(entry.name) ? "" : relativePath); // 同名不止一个 = 认不准，不用
+    assets.byName.set(name, assets.byName.has(name) ? "" : relativePath); // 同名不止一个 = 认不准，不用
   }
   return assets;
 }
@@ -45,9 +47,8 @@ function readAssets(rootPath: string, projectId: string): Assets {
 /** 制作流程落上来的结果没有素材编号，靠结果编号找回运行记录里那份产物。 */
 function readProduced(rootPath: string): Map<string, string> {
   const produced = new Map<string, string>();
-  const runs = productionRunsRoot(rootPath);
-  for (const { name } of list(runs)) {
-    const artifacts = record(readJson(() => path.join(runs, name, "run.json")).run).artifacts;
+  for (const file of filesIn(productionRunsRoot(rootPath)).filter((name) => path.basename(name) === "run.json")) {
+    const artifacts = record(record(readJson<unknown>(file, null)).run).artifacts;
     if (!Array.isArray(artifacts)) continue;
     const valid = artifacts.filter(isJsonRecord) as unknown as ProductionArtifact[];
     for (const jobId of new Set(valid.flatMap((artifact) => artifact.jobId || []))) {
@@ -58,7 +59,7 @@ function readProduced(rootPath: string): Map<string, string> {
 }
 
 function readBackup(rootPath: string, projectId: string): Map<string, JsonRecord> {
-  const backup = readJson(() => workspaceProjectBackupFile(rootPath));
+  const backup = record(readJson<unknown>(workspaceProjectBackupFile(rootPath), null));
   const nodes = backup.id === projectId ? canvasOf(backup).nodes : [];
   return new Map((Array.isArray(nodes) ? nodes : []).filter(isJsonRecord).map((node) => [text(node.id), node]));
 }
@@ -93,15 +94,14 @@ function locate(result: JsonRecord, meta: JsonRecord, sources: Sources): string 
 /** 备份里的值遮一遍正好等于现在的值，才说明它就是原来那个。 */
 function restoreFrom(backup: JsonRecord | undefined, current: JsonRecord, trusted: (value: unknown, key: string) => boolean): JsonRecord {
   if (!backup) return current;
-  const masked = redactDeep(backup);
   return Object.fromEntries(Object.entries(current).map(([key, value]) => [
-    key, damaged(value) && trusted(value, key) && isDeepStrictEqual(masked[key], value) ? backup[key] : value,
+    key, isDamaged(value) && trusted(value, key) && isDeepStrictEqual(redactDeep({ [key]: backup[key] })[key], value) ? backup[key] : value,
   ]));
 }
 
 /** 看结果自己那一层的字和白板的图层：`raw` 里供应商回的签名网址被遮过也没人读，不值得每次打开都去翻备份。 */
 const resultDamaged = (result: JsonRecord): boolean =>
-  damaged(record(result.raw).whiteboardState) || Object.values(result).some((value) => typeof value === "string" && damaged(value));
+  isDamaged(record(result.raw).whiteboardState) || Object.values(result).some((value) => typeof value === "string" && isDamaged(value));
 
 function repairResult(input: unknown, node: JsonRecord, sources: Sources): unknown {
   if (!isJsonRecord(input) || !resultDamaged(input)) return input;
@@ -115,9 +115,9 @@ function repairResult(input: unknown, node: JsonRecord, sources: Sources): unkno
     if (isMaskedAddress(data.url)) result.raw = { ...raw, asset: { ...asset, data: { ...data, url: result.url, absolutePath: path.join(sources.rootPath, relativePath) } } };
     const preview = isMaskedAddress(result.thumbnailUrl) && text(readAssetSidecarMeta(path.join(sources.rootPath, relativePath)).thumbnailRelativePath);
     const beside = preview && path.posix.join(path.posix.dirname(relativePath), path.posix.basename(preview));
-    if (beside && fs.existsSync(path.join(sources.rootPath, beside))) result.thumbnailUrl = localAssetUrl(sources.projectId, beside);
+    if (beside && sources.assets().previews.has(beside)) result.thumbnailUrl = localAssetUrl(sources.projectId, beside);
   }
-  if (damaged(result.providerUrl)) delete result.providerUrl; // 供应商的临时地址，本来就会过期
+  if (isDamaged(result.providerUrl)) delete result.providerUrl; // 供应商的临时地址，本来就会过期
   if (resultDamaged(result)) {
     const before = sources.backup().get(text(node.id));
     const same = [before?.result, ...(Array.isArray(before?.history) ? before.history : [])].filter(isJsonRecord).find((item) => item.id === result.id);
@@ -151,10 +151,10 @@ function nameLostReferences(meta: JsonRecord, nodeId: string, projectId: string)
 }
 
 function repairNode(node: unknown, sources: Sources): unknown {
-  if (!isJsonRecord(node) || !damaged(node)) return node;
+  if (!isJsonRecord(node) || !isDamaged(node)) return node;
   const { result, history, ...fields } = node;
   let repaired = fields;
-  if (hasLostText(fields) || damaged(record(fields.meta).whiteboardState)) {
+  if (hasLostText(fields) || isDamaged(record(fields.meta).whiteboardState)) {
     // 卡上的字没有编号可对。带地址的栏不拿备份补：手放的参考图可能是后来换掉的旧图，拿来用就是换错图。白板例外：里面每张图各有编号。
     const withoutAddress = (value: unknown, key: string): boolean => key === "whiteboardState" || !someString(value, isMaskedAddress);
     const before = sources.backup().get(text(node.id));
@@ -174,7 +174,7 @@ function repairNode(node: unknown, sources: Sources): unknown {
 export function repairCanvasLogDamage<T extends { id: string }>(manifest: T, rootPath: string): T {
   const payload = record((manifest as JsonRecord).payload);
   const canvas = record(payload.generationCanvas);
-  if (!Array.isArray(canvas.nodes) || !damaged(canvas.nodes)) return manifest;
+  if (!Array.isArray(canvas.nodes) || !isDamaged(canvas.nodes)) return manifest;
   const sources: Sources = {
     projectId: manifest.id,
     rootPath,

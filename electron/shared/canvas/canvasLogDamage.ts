@@ -8,18 +8,23 @@ const LOST_FOLDER = 'assets/lost-by-0.25'
 export function someString(value: unknown, match: (text: string) => boolean): boolean {
   if (typeof value === 'string') return match(value)
   if (!value || typeof value !== 'object') return false
-  for (const item of Array.isArray(value) ? value : Object.values(value)) if (someString(item, match)) return true
+  for (const key in value) if (someString((value as Record<string, unknown>)[key], match)) return true
   return false
 }
 
 /** 整个值就是一个被换掉的地址。 */
 export const isMaskedAddress = (value: unknown): boolean => value === '<path>' || value === '<blob>'
 
+const withMaskedAddress = (text: string): boolean => text.includes('<path>') || text.includes('<blob>')
+
 /** 任何一处还夹着被换掉的地址。创作者自己写的 `<path>` 也会算进来，所以只能用来决定「多看一眼」，不能用来提醒。 */
-export const hasMaskedAddress = (value: unknown): boolean => someString(value, (text) => /<path>|<blob>/.test(text))
+export const hasMaskedAddress = (value: unknown): boolean => someString(value, withMaskedAddress)
 
 /** 有电话、邮箱、网址参数被换掉。这个写法没人会自己打，可以拿来提醒。 */
 export const hasLostText = (value: unknown): boolean => someString(value, (text) => text.includes(LOST_TEXT))
+
+/** 上面两样任何一样。每次打开项目都要对整个画布问一遍，所以只走一趟。 */
+export const isDamaged = (value: unknown): boolean => someString(value, (text) => withMaskedAddress(text) || text.includes(LOST_TEXT))
 
 export const lostFilePath = (name: string): string => `${LOST_FOLDER}/${name}`
 
