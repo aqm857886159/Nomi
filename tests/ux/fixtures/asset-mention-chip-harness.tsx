@@ -60,7 +60,7 @@ function GenerationBox() {
   React.useEffect(() => {
     const url = referencePictureUrl('海边小镇')
     useGenerationCanvasStore.setState(({ nodes }) => ({
-      nodes: JSON.parse(JSON.stringify(nodes).replaceAll(url, GONE).replaceAll(encodeURIComponent(url), encodeURIComponent(GONE))),
+      nodes: JSON.parse(JSON.stringify(nodes).split(url).join(GONE).split(encodeURIComponent(url)).join(encodeURIComponent(GONE))),
     }))
   }, [])
   return <div data-host="box"><ComposerB3Stage scenario={BOX} /></div>
