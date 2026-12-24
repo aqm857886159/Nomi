@@ -18,12 +18,13 @@ import {
 import { generationPlanInputSchema } from "../generationPlanSchemas";
 import { verbToTransportCall, withTimelineHost, type TimelineVerbCall } from "../../../agentLane/laneVerbTransport";
 import { LIBRARY_SEARCH_ALIASES, librarySearchInputForAlias, librarySearchSemanticInputSchema } from "../librarySearch";
+import { TIMELINE_TOOLS } from "../../timeline/timelineTools";
 import * as projections from "./verbProjections";
 import {
   CANCEL_JOB_HOST_FILL, cancelJobModelSchema, CHECK_JOB_HOST_FILL, checkJobModelSchema,
   DELETE_FROM_CANVAS_HOST_FILL, EXPORT_VIDEO_HOST_FILL, GENERATE_HOST_FILL, generateModelSchema,
   exportVideoModelSchema, objectFieldKeys, READ_SCRIPT_SCOPE_DEFAULT, SEARCH_LIBRARY_HOST_FILL,
-  editTimelineHostFill, editTimelineModelSchema, readScriptModelSchema,
+  readScriptModelSchema,
   searchLibraryModelSchema, SAVE_SKILL_HOST_FILL, saveSkillModelSchema, startModelSetupModelSchema,
   UNDO_HOST_FILL, undoModelSchema,
 } from "./verbProjections";
@@ -170,24 +171,20 @@ describe("覆盖：每一份声明出来的宿主自补值都被上面那三条�
   });
 });
 
-describe("edit_timeline：模型只写操作，其余都由宿主补——有的凭这次调用就够，版本要问那条对话", () => {
-  const call = { toolCallId: "call-1", toolName: "edit_timeline" };
-  const modelArgs = editTimelineModelSchema.parse({ operations: [{ kind: "move", clipId: "clip-1", startFrame: 0 }] });
-
-  it("模型面 + 宿主自补 = 宿主面，一个不多一个不少", () => {
+describe("改时间轴的工具：模型只写自己那几个字段，其余都由宿主补——有的凭这次调用就够，版本要问那条对话", () => {
+  it.each(Object.values(TIMELINE_TOOLS).map(({ name, schema }) => [name, schema] as const))("%s 的参数里没有宿主补的那几样", (_name, schema) => {
     const hostKeys = objectFieldKeys(timelineWriteSemanticInputSchema.options[0], "timeline apply host");
-    const modelKeys = objectFieldKeys(editTimelineModelSchema, "edit_timeline model face");
-    expect([...modelKeys, ...Object.keys(editTimelineHostFill(call)), "baseRevision"].sort()).toEqual([...hostKeys].sort());
+    expect(objectFieldKeys(schema, "tool").filter((field) => hostKeys.includes(field) && field !== "operations")).toEqual([]);
   });
 
-  it("补完重过同一份宿主 schema：声明的 fill 与宿主那条真路逐字节相同", () => {
-    const { args, toolName } = withTimelineHost(verbToTransportCall({ ...call, args: modelArgs }, [])!.call as TimelineVerbCall,
+  it("补完重过同一份宿主 schema，一个字节不变；少了补的那几样过不了", () => {
+    const operations = [{ kind: "move", clipId: "clip-1", startFrame: 0 }];
+    const { args, toolName } = withTimelineHost(verbToTransportCall({ toolCallId: "call-1", toolName: "edit_timeline", args: { operations } }, [])!.call as TimelineVerbCall,
       { revision: "revision-1", lastChange: () => "unused" });
     expect(toolName).toBe(TIMELINE_WRITE_ALIASES.applyPlan);
-    expect(timelineWriteInputForAlias(TIMELINE_WRITE_ALIASES.applyPlan, args))
-      .toEqual({ ...modelArgs, ...editTimelineHostFill(call), baseRevision: "revision-1" });
-    // 模型那一半单独喂给宿主 schema 必须过不了。
-    expect(timelineWriteSemanticInputSchema.options[0].safeParse(modelArgs).success).toBe(false);
+    expect(timelineWriteInputForAlias(TIMELINE_WRITE_ALIASES.applyPlan, args)).toEqual({ operation: "apply_edit_plan", ...args });
+    expect(args).toEqual({ planId: "plan-call-1", summary: "edit_timeline", baseRevision: "revision-1", operations, from: [["operations[0]"]] });
+    expect(timelineWriteSemanticInputSchema.options[0].safeParse({ operation: "apply_edit_plan", operations }).success).toBe(false);
   });
 });
 

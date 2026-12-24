@@ -9,6 +9,7 @@ import { storyboardModelFaceSchema } from '../generationPlanSchemas'
 // 只有 `generate` 会把报价卡摆到用户面前；它的返回值是 GitHub MCP `issue_write` 的形状：isError + 明文「不要再调工具」。
 import { z } from "zod";
 import { TIMELINE_WRITE_ALIASES, timelineWriteResultSchema } from "../timelineWrite";
+import { TIMELINE_TOOLS } from "../../timeline/timelineTools";
 import { exportWriteResultSchema } from "../exportCapabilities";
 
 import { canvasDeletePiInputSchema } from "../canvasDelete";
@@ -22,7 +23,7 @@ import { canvasWriteInputOf, documentWriteInputOf } from "./verbSemanticInput";
 import { directorStageShotModelSchema, directorWriteInputOf, prepareDirectorStageShotArguments } from "./directorStageShotFace";
 import { DIRECTOR_PLAN_MODEL_GUIDELINES } from "../../director/directorPlanGuidelines";
 import {
-  cancelJobModelSchema, editTimelineModelSchema, exportVideoModelSchema, generateModelSchema,
+  cancelJobModelSchema, exportVideoModelSchema, generateModelSchema,
   saveSkillModelSchema, startModelSetupModelSchema, undoModelSchema,
 } from "./verbProjections";
 
@@ -413,23 +414,15 @@ export function writeVerbs(): VerbDeclaration[] {
     semanticInputOf: (args) => directorWriteInputOf(args),
   };
 
-  const editTimeline: VerbDeclaration = {
-    name: "edit_timeline", profiles: ["internal"], profileReason: "mcpHandwrittenTransport", contractId: "timeline.write", effect: "reversible_local", nextAction: "none", internalGroup: "timeline",
+  // 改时间轴的那几个，一个工具一行都在 `timelineTools.ts`；它看到的是哪一版、编号、摘要由宿主填。
+  const timelineTools = Object.values(TIMELINE_TOOLS).map(({ name, describe, schema, example }): VerbDeclaration => ({
+    name, profiles: ["internal"], profileReason: "headlessHost", contractId: "timeline.write", effect: "reversible_local", nextAction: "none", internalGroup: "timeline",
     aliasBoundInput: { operation: TIMELINE_WRITE_ALIASES.applyPlan },
-    describe: {
-      does: "Edit the timeline in one batch, applied whole or not at all.",
-      useWhen: "Put shots on the timeline, cut, reframe, mix audio, edit text or add transitions.",
-      notWhen: "Not for shot content (draft_shots). To revert use undo.",
-      params: "Send 1-128 operations. place adds shots or assets in play order: pictures at the end, sound at frame 0, or where beforeClipId or startFrame says. replace swaps what a clip shows and keeps its position and length. move takes one of those two. Later clips shift by themselves; captions, stills and audio follow their shot. trim cuts one end and leaves a gap; with ripple:true the later shots follow. text edit takes only the fields that change.",
-    },
+    describe, schema, outputSchema: timelineWriteResultSchema.options[0],
     promptGuidelines: ["Use integer frames at the timeline fps for all positions and durations."],
-    // 模型只写要做的那几步，用同一份宿主 schema 机器拍平的那一版；它看到的是哪一版、编号、摘要都由宿主填。
-    // 见 `verbProjections.ts`。
-    schema: editTimelineModelSchema,
-    outputSchema: timelineWriteResultSchema.options[0],
-    examples: [{ when: "Put the first 3 seconds of a shot at the end:", arguments: { operations: [{ kind: "place", items: [{ sourceId: "node-4", sourceEndFrame: 90 }] }] } }],
-    prepareArguments: modelArgumentTolerance({ arrayFields: ["operations"] }),
-  };
+    examples: example ? [example] : [],
+    prepareArguments: modelArgumentTolerance({ arrayFields: Object.entries(schema.shape).flatMap(([field, type]) => type instanceof z.ZodArray ? [field] : []) }),
+  }));
 
   const undo: VerbDeclaration = {
     name: "undo", profiles: ["internal"], profileReason: "mcpHandwrittenTransport", contractId: "timeline.write", effect: "reversible_local", nextAction: "none", internalGroup: "timeline",
@@ -522,5 +515,5 @@ export function writeVerbs(): VerbDeclaration[] {
     prepareArguments: modelArgumentTolerance({}),
   };
 
-  return [writeScript, draftShots, generate, arrangeCanvas, makeArtifact, writeNodeText, directorStageShot, editTimeline, undo, deleteFromCanvas, exportVideo, cancelJob, saveSkill, startModelSetup, ...cancellationVerbs()];
+  return [writeScript, draftShots, generate, arrangeCanvas, makeArtifact, writeNodeText, directorStageShot, ...timelineTools, undo, deleteFromCanvas, exportVideo, cancelJob, saveSkill, startModelSetup, ...cancellationVerbs()];
 }

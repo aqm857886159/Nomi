@@ -60,8 +60,7 @@ import { generationPlanInputSchema } from "../generationPlanSchemas";
 import { modelSetupOpenInputSchema } from "../modelSetup";
 import { LIBRARY_SEARCH_ALIASES, librarySearchSemanticInputSchema } from "../librarySearch";
 import { SKILL_WRITE_ALIASES, skillWriteSemanticInputSchema } from "../skillWrite";
-import { inAppTimelineEditPlanModelSchema } from "../timelineRead";
-import { TIMELINE_WRITE_ALIASES, timelineWriteSemanticInputSchema, undoTimelineEditInputBaseSchema } from "../timelineWrite";
+import { TIMELINE_WRITE_ALIASES, undoTimelineEditInputBaseSchema } from "../timelineWrite";
 
 /**
  * 宿主补的那份值的类型：**宿主面减模型面**。
@@ -210,18 +209,6 @@ export const undoModelSchema = undoHostSchema.pick({ changeId: true }).extend({
 export const UNDO_HOST_FILL: HostFill<typeof undoHostSchema, typeof undoModelSchema> = {
   operation: TIMELINE_WRITE_ALIASES.undo,
 };
-
-// ── edit_timeline · timeline.write ───────────────────────────────────────────
-
-// 模型只写要做的操作；计划编号、摘要、版本都由宿主补。Nested operations are rows of the same table the MCP plan uses.
-export const editTimelineModelSchema = inAppTimelineEditPlanModelSchema.pick({ operations: true });
-
-/** 版本以外、只凭这一次调用就补得上的那几样；版本要问那条对话，见 `laneVerbTransport.withTimelineHost`。 */
-export function editTimelineHostFill(
-  { toolCallId, toolName }: { toolCallId: string; toolName: string },
-): Omit<HostFill<(typeof timelineWriteSemanticInputSchema.options)[0], typeof editTimelineModelSchema>, "baseRevision"> {
-  return { planId: `plan-${toolCallId}`, summary: toolName, operation: TIMELINE_WRITE_ALIASES.applyPlan };
-}
 
 // ── generate · generation.plan（present 分支）────────────────────────────────
 

@@ -2,6 +2,7 @@ import type { TranslationKey } from '../../../i18n/translationKey'
 import { MODEL_FACING_TOOL_SPECS, resolveModelToolCapabilityId } from '../../../../electron/shared/agentCapabilities/modelFacingToolRegistry'
 import { GENERATION_METHOD_NAMES } from '../../../../electron/shared/agentCapabilities/generation'
 import { TIMELINE_WRITE_ALIASES } from '../../../../electron/shared/agentCapabilities/timelineWrite'
+import { TIMELINE_TOOLS } from '../../../../electron/shared/timeline/timelineTools'
 import { parseChangeId, type ChangeKind } from '../../../../electron/shared/agentCapabilities/changeId'
 import type { ResidentApprovalDetail, ResidentProposalData } from './residentProposalDisplay'
 import {
@@ -176,10 +177,10 @@ function verbDisplay(name: string): (typeof VERB_DISPLAY)[keyof typeof VERB_DISP
 
 /**
  * 契约桶里**本来就该这么说**、并且带着按 args 展开的专门分支的动词（不进上面的静态表）：
- * edit_timeline（调整时间线 + 细节）、undo（按 changeId 分撤画布 / 撤时间线）、generate（准备生成 + 模型 / 参数）。
+ * 改时间轴的那几个（调整时间线 + 细节）、undo（按 changeId 分撤画布 / 撤时间线）、generate（准备生成 + 模型 / 参数）。
  * 新动词不在这里也不在表里、却和别人共用一个契约桶，就是继承别人的话——测试会红。
  */
-const BUCKET_NATIVE_VERBS = ['read_timeline', 'edit_timeline', 'undo', 'generate'] as const
+const BUCKET_NATIVE_VERBS = ['read_timeline', ...Object.keys(TIMELINE_TOOLS), 'undo', 'generate']
 
 /** 测试用：有自己说法的动词名（确切登记 + 桶内原生）。 */
 export const REGISTERED_VERB_DISPLAY_NAMES: readonly string[] = [...Object.keys(VERB_DISPLAY), ...BUCKET_NATIVE_VERBS]

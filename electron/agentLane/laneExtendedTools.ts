@@ -8,6 +8,7 @@ import { generateUserDecisionOf } from '../shared/agentLane/generateUserDecision
 import { LANE_DEFERRED_TOOL_CATALOG } from './laneToolCatalog'
 import { bindLaneTool, LaneDomainFailure, type LaneToolDescriptor } from './laneRuntimePort'
 import { parseChangeId } from '../shared/agentCapabilities/changeId'
+import { isTimelineTool } from '../shared/timeline/timelineTools'
 import { TURN_GENERATION_HOLD_MESSAGE, TURN_GENERATION_HOLD_NEXT } from './turnGenerationHold'
 
 export interface LaneExtendedPort {
@@ -105,6 +106,14 @@ function nextActionFor(
   const record = result && typeof result === 'object' ? result as Record<string, unknown> : {}
   const draftOperationId = operationIdOf(result)
   const confirmed = userAnsweredACard(approvalDecision)
+  if (isTimelineTool(verb)) {
+    // 闸跑在执行**之前**，所以能走到这一行就说明编辑已经落到时间轴上了。回执讲的是那件事。
+    // The canonical changeId is already in the serialized timeline result;
+    // keep the provider-facing tail single-source instead of repeating it.
+    // 没有编号 = 什么都没变，也就没有可撤的（重放同一份计划的带着原来的编号）。
+    if (typeof record.changeId !== 'string') return { kind: 'none', userSees: 'Nothing on the timeline changed, so there is nothing to undo. The notes say what was not possible.' }
+    return { kind: 'none', userSees: 'The timeline edit is applied and marked on the timeline. It is reversible: one undo takes back everything you changed on the timeline this turn.' }
+  }
   switch (verb) {
     case 'draft_shots':
       // 草稿 id 按 `draft_shots` / `generate` 收它的那个名字回给模型（这里曾经印 `jobId=`：
@@ -112,13 +121,6 @@ function nextActionFor(
       return { ...draftSavedAction(result, generationHeld), ...(draftOperationId ? { operationId: draftOperationId } : {}) }
     case 'generate':
       return generateReceipt(result)
-    case 'edit_timeline':
-      // 闸跑在执行**之前**，所以能走到这一行就说明编辑已经落到时间轴上了。回执讲的是那件事。
-      // The canonical changeId is already in the serialized timeline result;
-      // keep the provider-facing tail single-source instead of repeating it.
-      // 没有编号 = 什么都没变，也就没有可撤的（重放同一份计划的带着原来的编号）。
-      if (typeof record.changeId !== 'string') return { kind: 'none', userSees: 'Nothing on the timeline changed, so there is nothing to undo. The notes say what was not possible.' }
-      return { kind: 'none', userSees: 'The timeline edit is applied and marked on the timeline. It is reversible: one undo takes back everything you changed on the timeline this turn.' }
     case 'arrange_canvas':
     case 'make_artifact':
     case 'write_node_text':

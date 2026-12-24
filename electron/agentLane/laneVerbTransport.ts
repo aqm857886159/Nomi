@@ -1,9 +1,10 @@
 // Agent lane · 延迟组动词 → 传输层方法调用。**这个文件不再手写任何字段名单。**
 //
 // **这个文件里没有一条对应关系了。** 这条路上经过的动词，模型面要么是它自己那份宿主契约 schema 的
-// 投影（`verbs/verbProjections.ts`：`generate` / `undo` / `edit_timeline` / `export_video` /
+// 投影（`verbs/verbProjections.ts`：`generate` / `undo` / `export_video` /
 // `delete_from_canvas` / `search_library` / `save_skill` / `check_job` / `cancel_job` 的导出域），字段名两边
 // 逐字相同；要么是 `draft_shots` 那一份**有损**投影（`verbs/draftShotsProjection.ts`，全链仅此一个）。
+// 改时间轴的那几个工具转成哪几步，写在工具表里（`shared/timeline/timelineTools.ts`）。
 // 所以这里只剩下三样真正的逻辑：走哪条 lane / 哪个方法、`draft_shots` 那三支的分支判断（改草稿 /
 // 单镜摊平 / 多镜），以及两个**双域**动词在生成域那一半的唯一一条改名（`verbs/verbDualDomain.ts`，
 // 理由是两个域各有一份持久化）。
@@ -23,8 +24,8 @@ import type { z } from 'zod'
 import type { RuntimeToolCall } from '../shared/agentCapabilities/transportContracts'
 import { generationPlanInputSchema, generationStatusInputSchema } from '../shared/agentCapabilities/generationPlanSchemas'
 import { GENERATION_METHODS, type GenerationMethodName } from '../shared/agentCapabilities/generation'
-import type { timelineEditPlanSchema } from '../shared/agentCapabilities/timelineRead'
-import { TIMELINE_WRITE_ALIASES, type undoTimelineEditInputBaseSchema } from '../shared/agentCapabilities/timelineWrite'
+import { TIMELINE_WRITE_ALIASES, type inAppTimelineEditPlanSchema, type undoTimelineEditInputBaseSchema } from '../shared/agentCapabilities/timelineWrite'
+import { timelineEditOf } from '../shared/timeline/timelineTools'
 import { EXPORT_READ_ALIASES, EXPORT_WRITE_ALIASES } from '../shared/agentCapabilities/exportCapabilities'
 import { CANVAS_DELETE_ALIAS, canvasDeletePiInputSchema } from '../shared/agentCapabilities/canvasDelete'
 import { LIBRARY_SEARCH_ALIASES } from '../shared/agentCapabilities/librarySearch'
@@ -36,8 +37,7 @@ import {
 } from '../shared/agentCapabilities/transcriptRead'
 import { assetReadInputOf } from '../shared/agentCapabilities/verbs/verbSemanticInput'
 import {
-  cancelJobModelSchema, checkJobModelSchema, editTimelineHostFill, editTimelineModelSchema,
-  exportVideoModelSchema, generateModelSchema, searchLibraryModelSchema, saveSkillModelSchema,
+  cancelJobModelSchema, checkJobModelSchema, exportVideoModelSchema, generateModelSchema, searchLibraryModelSchema, saveSkillModelSchema,
   undoModelSchema, type CancelJobModelArgs,
 } from '../shared/agentCapabilities/verbs/verbProjections'
 import { cancelJobGenerationArgs, checkJobGenerationArgs } from '../shared/agentCapabilities/verbs/verbDualDomain'
@@ -71,7 +71,7 @@ type GenerationTransportArgs =
   | z.infer<typeof generationPlanInputSchema>
   | z.infer<typeof generationStatusInputSchema>
 
-type PlanInput = z.infer<typeof timelineEditPlanSchema>
+type PlanInput = z.infer<typeof inAppTimelineEditPlanSchema>
 type UndoInput = z.infer<typeof undoTimelineEditInputBaseSchema>
 export type TimelineVerbCall = RuntimeToolCall<Omit<PlanInput, 'baseRevision'> | z.infer<typeof undoModelSchema>>
 
@@ -187,10 +187,6 @@ export function verbToTransportCall(call: RuntimeToolCall, models: readonly (Mod
       return { lane: 'transcript', call: { ...base, toolName: TRANSCRIPT_READ_ALIASES.read, args: readTranscriptPiInputSchema.parse(args) } }
     case 'find_transcript':
       return { lane: 'transcript', call: { ...base, toolName: TRANSCRIPT_READ_ALIASES.find, args: findTranscriptPiInputSchema.parse(args) } }
-    case 'edit_timeline': {
-      const { operation, ...fill } = editTimelineHostFill(call)
-      return { lane: 'timeline', call: { ...base, toolName: operation, args: { ...fill, ...editTimelineModelSchema.parse(args) } } }
-    }
     case 'undo':
       return { lane: 'timeline', call: { ...base, toolName: TIMELINE_WRITE_ALIASES.undo, args: undoModelSchema.parse(args) } }
     // 下面三条都是投影：模型面就是各自宿主面减掉 `operation`，字段名逐字相同，没有可执行的对应关系。
@@ -206,8 +202,11 @@ export function verbToTransportCall(call: RuntimeToolCall, models: readonly (Mod
     // 永远不经延迟组这条路。这里曾经有一条 `modelSetup` 分支——`laneExtendedDesktopPorts` 没有对应的
     // 适配器分支，真走到它只会掉进 direct → 生成适配器 → `generation_surface_unavailable`。
     // 一条永远不会被调用、被调用就一定错的分支不是保险，是并行版（P1），所以删掉。
-    default:
-      return undefined
+    default: {
+      // 改时间轴的那几个：转成哪几步在工具表里，这里只补凭这一次调用就补得上的两样。
+      const edit = timelineEditOf(call.toolName, args)
+      return edit && { lane: 'timeline', call: { ...base, toolName: TIMELINE_WRITE_ALIASES.applyPlan, args: { planId: `plan-${call.toolCallId}`, summary: call.toolName, ...edit } } }
+    }
   }
 }
 

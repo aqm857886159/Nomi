@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { refusalText, TIMELINE_OPERATIONS, TIMELINE_REFUSAL_CODES } from "./timelineOperations";
+import { TIMELINE_TOOLS } from "./timelineTools";
 
 /** 拒收那句话的后半句：下一步怎么办。 */
 const nextStep = (code: string, ...facts: unknown[]) => (refusalText as (code: string, fact: string, ...facts: unknown[]) => string)(code, "Fact", ...facts).slice("Fact. Next: ".length);
+/** 有几句按数字分成几种说法：每一种都要看到。 */
+const everyStep = (code: string) => [["id", { length: 2, total: 1, from: 9 }], ["id", { length: 1, total: 2, from: 0 }], [1, 2], [undefined, {}]].map((facts) => nextStep(code, ...facts)).join("\n");
 
 describe("做不成时叫模型怎么办", () => {
   it.each([
@@ -25,23 +28,24 @@ describe("做不成时叫模型怎么办", () => {
   // 同一句话几个工具和外部客户端都会看到，点了其中一个的名字，另外几个就照着做不了。
   it("哪一句都不点工具名", () => {
     expect(TIMELINE_REFUSAL_CODES.length).toBeGreaterThan(40);
-    for (const code of TIMELINE_REFUSAL_CODES) expect(nextStep(code, "id", { length: 2, total: 1, from: 0 }, 3), code).not.toMatch(/[a-z]_[a-z]/);
+    for (const code of TIMELINE_REFUSAL_CODES) expect(everyStep(code), code).not.toMatch(/[a-z]_[a-z]/);
   });
 
-  it("点到的字段，会触发它的那种操作真的有", () => {
+  it("点到的字段，会触发它的那种操作真的有，会用到它的每个工具也填得了", () => {
     const fieldsOf = (schema: unknown, out = new Set<string>()): Set<string> => {
-      const node = schema as { _def?: { schema?: unknown; type?: unknown; innerType?: unknown }; shape?: Record<string, unknown> } | undefined;
+      const node = schema as { _def?: { schema?: unknown; type?: unknown; innerType?: unknown; options?: unknown[] }; shape?: Record<string, unknown> } | undefined;
       if (!node?._def) return out;
       for (const [name, field] of Object.entries(node.shape ?? {})) { out.add(name); fieldsOf(field, out); }
-      for (const inner of [node._def.schema, node._def.innerType, node._def.type]) fieldsOf(inner, out);
+      for (const inner of [node._def.schema, node._def.innerType, node._def.type, ...(node._def.options ?? [])]) fieldsOf(inner, out);
       return out;
     };
-    for (const [kind, { forms, refusals }] of Object.entries(TIMELINE_OPERATIONS)) {
+    for (const [kind, { forms, refusals, tools }] of Object.entries(TIMELINE_OPERATIONS)) {
       const fields = fieldsOf(undefined);
       forms.forEach((form) => fieldsOf(form, fields));
+      const writable = [[kind, fields], ...tools.map((name) => [name, fieldsOf(TIMELINE_TOOLS[name].schema)])] as [string, Set<string>][];
       for (const code of Object.keys(refusals)) {
-        const named = nextStep(code, "id", { length: 2, total: 1, from: 9 }, 3).match(/\b[a-z]+[A-Z]\w*/g) ?? [];
-        expect(named.filter((field) => !fields.has(field)), `${kind} ${code}`).toEqual([]);
+        const named = everyStep(code).match(/\b[a-z]+[A-Z]\w*/g) ?? [];
+        for (const [name, has] of writable) expect(named.filter((field) => !has.has(field)), `${name} ${code}`).toEqual([]);
       }
     }
   });

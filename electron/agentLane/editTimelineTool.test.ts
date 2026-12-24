@@ -38,7 +38,7 @@ async function refusal(operations: unknown[]): Promise<string> {
   const { message, issues } = outcome.failure
   // 句子里已经说全了，不再跟一行「哪个字段不对」。
   expect(issues).toBeUndefined()
-  expect(message).toMatch(/^Nothing was changed\. Operation \d+ \(.+\): .+ Next: /)
+  expect(message).toMatch(/^Nothing was changed\. operations\[\d+\](\.items\[\d+\])?: .+ Next: /)
   return message
 }
 
@@ -98,7 +98,7 @@ describe('place', () => {
   it('有一个来源找不到、一个还没生成：整批不动，两个按写的先后一次点名', async () => {
     useGenerationCanvasStore.setState({ nodes: [shot('d'), shot('e', 'video', { status: 'idle', result: undefined })] })
     const said = await refusal([{ kind: 'place', items: [{ sourceId: 'node-d' }, { sourceId: 'node-x' }, { sourceId: 'node-e' }] }])
-    expect(said).toMatch(/Operation 1 \(place\): No shot or asset is called node-x\. Next: .*Operation 1 \(place\): node-e has no finished picture/)
+    expect(said).toMatch(/operations\[0\]\.items\[1\]: No shot or asset is called node-x\. Next: .*operations\[0\]\.items\[2\]: node-e has no finished picture/)
   })
 
   it('要的那一段超出素材：说清素材有多长', async () => {
@@ -119,7 +119,7 @@ describe('拒绝时一次说全', () => {
       { kind: 'remove', clipIds: ['ghost-2'] },
       { kind: 'replace', clipId: 'ghost-3', sourceId: 'node-d' },
     ])
-    expect(said.match(/Operation \d+ \(/g)).toEqual(['Operation 1 (', 'Operation 3 (', 'Operation 4 ('])
+    expect(said.match(/operations\[\d+\]/g)).toEqual(['operations[0]', 'operations[2]', 'operations[3]'])
     expect(said).toMatch(/ghost-1.*ghost-2.*ghost-3/)
   })
 
@@ -129,7 +129,7 @@ describe('拒绝时一次说全', () => {
       { kind: 'move', clipId: 'new', beforeClipId: 'clip-a' },
       { kind: 'clip-audio', clipId: 'ghost', audio: { muted: true } },
     ])
-    expect(said.match(/Operation \d+ \(/g)).toEqual(['Operation 1 (', 'Operation 3 ('])
+    expect(said.match(/operations\[\d+\]/g)).toEqual(['operations[0]', 'operations[2]'])
   })
 
   it('整批做完才看出压着了：只说压着，后面做过的步骤不当成错', async () => {
@@ -138,7 +138,7 @@ describe('拒绝时一次说全', () => {
       { kind: 'place', startFrame: 30, items: [{ sourceId: 'node-s', sourceEndFrame: 60, clipId: 'two' }] },
       { kind: 'remove', clipIds: ['caption'] },
     ])
-    expect(said.match(/Operation \d+ \(/g)).toEqual(['Operation 2 ('])
+    expect(said.match(/operations\[\d+\]/g)).toEqual(['operations[1]'])
   })
 })
 

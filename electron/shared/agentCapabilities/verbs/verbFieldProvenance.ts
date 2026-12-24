@@ -25,6 +25,7 @@
 //   · `derived:<field>`          从同一次调用里别的字段算出来
 import { CAPABILITY_CONTRACTS } from "../registry";
 import { toPublishedJsonSchema } from "../modelVisibleJsonSchema";
+import { TIMELINE_TOOLS } from "../../timeline/timelineTools";
 import type { VerbDeclaration } from "../verbDeclaration";
 
 /**
@@ -71,7 +72,7 @@ const RAW: Readonly<Record<string, Readonly<Record<string, readonly VerbFieldPro
     sourceAssetId: ["from-read:look_at_media.assetId"],
     maxMatches: ["model-authored"],
   },
-  edit_timeline: { operations: ["model-authored", "from-read:read_timeline.pictures"] },
+  ...Object.fromEntries(Object.values(TIMELINE_TOOLS).map(({ name, source }) => [name, source])),
   undo: { changeId: ["from-read:make_artifact.changeId"] },
   generate: {
     operationId: ["from-read:draft_shots.operationId"],

@@ -50,8 +50,8 @@ const audioPatch = z.object({
 /** 下一步怎么办。带数字的，由拒绝的那一处把数字递进来。 */
 type NextStep = string | ((...facts: never[]) => string);
 type OperationRow = {
-  /** 归应用内哪个工具。null = 只给外部客户端：应用内用 `trim`（带 `ripple`）、`replace`、`remove` 就够了。 */
-  tool: "edit_timeline" | null;
+  /** 应用内哪几个工具会用到它（`timelineTools.ts`）。空的 = 只给外部客户端：应用内用 `trim`（带 `ripple`）、`replace`、`remove` 就够了。 */
+  tools: readonly string[];
   /** 有几种填法就列几份。 */
   forms: readonly [z.ZodTypeAny, ...z.ZodTypeAny[]];
   /** 会因为什么做不成，各自下一步怎么办。没写进这里的，内核里拒绝不了（编译不过）。 */
@@ -83,7 +83,7 @@ const COMMON_REFUSALS = {
 /** 模型能用的操作，一行一个（应用内外不一样的写法分两行）：归哪个工具、怎么填、做不成时说什么。只有我们自己代码用的操作写在内核里，模型看不见。 */
 export const TIMELINE_OPERATIONS = {
   place: {
-    tool: "edit_timeline",
+    tools: ["edit_timeline"],
     forms: [form("place", {
       items: z.array(z.object({
         sourceId,
@@ -101,7 +101,7 @@ export const TIMELINE_OPERATIONS = {
     },
   },
   replace: {
-    tool: "edit_timeline",
+    tools: ["edit_timeline"],
     forms: [form("replace", { clipId: targetClip, sourceId: sourceId.optional(), sourceStartFrame })
       .refine((value) => (value.sourceId ?? value.sourceStartFrame) !== undefined, { message: "write sourceId, sourceStartFrame or both" })],
     refusals: {
@@ -114,7 +114,7 @@ export const TIMELINE_OPERATIONS = {
     },
   },
   move: {
-    tool: "edit_timeline",
+    tools: ["edit_timeline"],
     forms: [form("move", { clipId: targetClip, ...landing, beforeClipId: landing.beforeClipId.describe('Insert before, or "end"') })
       .refine((value) => oneLanding(value) && (value.beforeClipId ?? value.startFrame) !== undefined, { message: "write exactly one of beforeClipId and startFrame" })],
     refusals: {
@@ -124,12 +124,12 @@ export const TIMELINE_OPERATIONS = {
     },
   },
   remove: {
-    tool: "edit_timeline",
+    tools: ["edit_timeline"],
     forms: [form("remove", { ...removal, clipId: targetClip, clipIds: removal.clipIds.optional() }), form("remove", removal)],
     refusals: { remove_ids_required: "write the clipIds to remove" },
   },
   split: {
-    tool: "edit_timeline",
+    tools: ["edit_timeline"],
     forms: [form("split", { clipId: targetClip, atFrame: nonNegativeFrameSchema.describe("Cut point"), rightClipId: canonicalIdSchema.optional().describe("New segment") })],
     refusals: {
       split_out_of_range: (first: number, last: number) => first > last ? "it is one frame long, so leave it whole" : `write atFrame from ${first} to ${last}`,
@@ -137,7 +137,7 @@ export const TIMELINE_OPERATIONS = {
     },
   },
   trim: {
-    tool: "edit_timeline",
+    tools: ["edit_timeline"],
     forms: [
       form("trim", { clipId: targetClip, edge: z.enum(["left", "right"]).describe("Trim side"), deltaFrame, ripple }),
       form("trim", { clipId: targetClip, durationFrames: positiveFrameSchema.describe("New length, cut or given back at the end"), ripple }),
@@ -145,7 +145,7 @@ export const TIMELINE_OPERATIONS = {
     refusals: { trim_ripple_needs_shot: "leave ripple out" },
   },
   "source-window": {
-    tool: null,
+    tools: [],
     forms: [form("source-window", { clipId: targetClip, sourceStartFrame: nonNegativeFrameSchema.describe("Source in"), sourceEndFrame: nonNegativeFrameSchema.describe("Source out") })],
     refusals: {
       ...windowRefusals,
@@ -154,7 +154,7 @@ export const TIMELINE_OPERATIONS = {
     },
   },
   ripple: {
-    tool: null,
+    tools: [],
     forms: [form("ripple", { fromFrame: nonNegativeFrameSchema.describe("Shift from"), deltaFrame })],
     refusals: {
       ripple_inside_clip: "write a fromFrame where a clip starts",
@@ -163,7 +163,7 @@ export const TIMELINE_OPERATIONS = {
     },
   },
   transition: {
-    tool: "edit_timeline",
+    tools: ["edit_timeline"],
     forms: [
       form("transition", {
         ...transitionEndpoints, action: editAction("set"),
@@ -187,7 +187,7 @@ export const TIMELINE_OPERATIONS = {
     },
   },
   text: {
-    tool: "edit_timeline",
+    tools: ["edit_timeline"],
     forms: [
       form("text", { action: editAction("add"), id: canonicalIdSchema.describe("New clip"), ...textFields, sourceNodeId: canonicalIdSchema.optional().describe("Canvas source"), ...textLayoutPatchSchema.shape }),
       textEdit("edit"),
@@ -199,9 +199,9 @@ export const TIMELINE_OPERATIONS = {
       text_layout_invalid: "write x and y from 0 to 1, and scale or fontFamily within their limits",
     },
   },
-  "text-by-part": { tool: null, forms: [textEdit("style", "time", "layout"), form("text", { clipId: targetClip, action: editAction("remove") })], refusals: {} },
+  "text-by-part": { tools: [], forms: [textEdit("style", "time", "layout"), form("text", { clipId: targetClip, action: editAction("remove") })], refusals: {} },
   "clip-audio": {
-    tool: "edit_timeline",
+    tools: ["edit_timeline"],
     forms: [form("clip-audio", { clipId: targetClip, audio: audioPatch.describe("Mix patch") })],
     refusals: {
       clip_audio_unsupported: "write the id of a video or sound clip",
@@ -211,7 +211,7 @@ export const TIMELINE_OPERATIONS = {
     },
   },
   "clip-framing": {
-    tool: "edit_timeline",
+    tools: ["edit_timeline"],
     forms: [form("clip-framing", { clipId: targetClip, framing: framingPatchSchema.describe("View patch") })],
     refusals: { clip_framing_unsupported: "write the id of a picture", clip_framing_invalid: "write fit, scale, offsetX or offsetY within their limits" },
   },
@@ -242,5 +242,5 @@ export const timelineOperationRequirements = Object.values(TIMELINE_OPERATIONS).
   return `${[kind, action].flatMap((field) => field instanceof z.ZodEnum ? field.options.join("/") : []).join(" ")} requires ${required.join(", ")}`;
 }).join(". ");
 /** 应用内的模型看的是同一张表里归它那个工具的几行。 */
-export const inAppTimelineOperationSchema = operationsOf(Object.values(TIMELINE_OPERATIONS).filter(({ tool }) => tool !== null));
+export const inAppTimelineOperationSchema = operationsOf(Object.values(TIMELINE_OPERATIONS).filter(({ tools }) => tools.length > 0));
 export type ModelTimelineOperation = z.infer<ModelOperationSchema>;

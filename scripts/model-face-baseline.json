@@ -2086,7 +2086,7 @@
       "mcpTransportFields": null,
       "name": "edit_timeline",
       "nextAction": "none",
-      "profileReason": "mcpHandwrittenTransport",
+      "profileReason": "headlessHost",
       "profiles": [
         "internal"
       ],

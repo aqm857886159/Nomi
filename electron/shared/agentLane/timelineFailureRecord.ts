@@ -2,6 +2,7 @@
 // 不带创作者写的字、不带入参。模型和外部客户端看到的公开码不变——约 40 种原因今天共用
 // `capability_execution_failed`，这里只让我们的失败记录分得开。
 import { TIMELINE_OPERATIONS, TIMELINE_REFUSAL_CODES, type RefusalCode } from "../timeline/timelineOperations";
+import { isTimelineTool, timelineEditOf } from "../timeline/timelineTools";
 import type { CapabilityDiagnosticEntry } from "../agentCapabilities/capabilityErrorProjection";
 
 /** 操作表之外的原因：计划、撤销和通道的。操作做不成的原因从操作表来，加一种这里不用跟。 */
@@ -39,11 +40,10 @@ export function timelineFailureRecordOf(
   args: unknown,
   decision: Readonly<{ code?: string; diagnostics?: readonly CapabilityDiagnosticEntry[] }>,
 ): TimelineFailureRecord | undefined {
-  if (toolName !== "edit_timeline") return undefined;
+  if (!isTimelineTool(toolName)) return undefined;
   const diagnostic = decision.diagnostics?.[0];
-  const operations = (args as { operations?: unknown } | null | undefined)?.operations;
   const index = diagnostic?.operationIndex;
-  const kind = Array.isArray(operations) && index !== undefined
-    ? (operations[index] as { kind?: unknown } | undefined)?.kind : undefined;
-  return timelineFailureRecordFrom({ operation: kind, cause: diagnostic?.code ?? decision.code });
+  // 说得出第几步，就是参数已经转成过操作、走到了内核。
+  const operation = index === undefined ? undefined : timelineEditOf(toolName, args)?.operations[index]?.kind;
+  return timelineFailureRecordFrom({ operation, cause: diagnostic?.code ?? decision.code });
 }

@@ -9,7 +9,7 @@ import { timelineFailureRecordFrom } from "./timelineFailureRecord";
 
 const failed = (toolName: string) => laneFailureFromDecision({
   toolName, code: "capability_execution_failed", message: "rejected", fallbackCode: "capability_execution_failed", nextAction: "Read again.",
-  args: { operations: [{ kind: "trim" }, { kind: "move", clipId: "clip-secret" }] },
+  args: { operations: [{ kind: "trim", clipId: "clip-a", edge: "right", deltaFrame: -30 }, { kind: "move", clipId: "clip-secret", startFrame: 0 }] },
   diagnostics: [{ code: "clip_not_found", path: "operations.1", message: "missing", operationIndex: 1 }],
 });
 

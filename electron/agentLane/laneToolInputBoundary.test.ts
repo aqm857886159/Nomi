@@ -18,7 +18,7 @@ import { DEFAULT_PROJECT_AGENT_APPROVAL_POLICY } from '../shared/agentCapabiliti
 import { resetSpendFixture, spendWorld } from '../capabilityCore/agentPanelSpendConfirmTestUtils'
 import type { LaneHandle, LanePart } from '../shared/agentLane/laneContracts'
 import { LaneDomainFailure } from '../shared/agentLane/laneToolContract'
-import { editTimelineModelSchema } from '../shared/agentCapabilities/verbs/verbProjections'
+import { TIMELINE_TOOLS } from '../shared/timeline/timelineTools'
 import type { GenerationProblemCode } from '../shared/generationProblem'
 import { buildVideoModelCandidates } from '../shared/videoCapabilities'
 import { createExtendedLaneTools } from './laneExtendedTools'
@@ -564,7 +564,7 @@ it.each([
   ['多写一格：只列这种操作能填的', { kind: 'move', clipId: 'a', startFrame: 3, targetTrackId: 'v' }, 'targetTrackId', 'Fields allowed here: kind, clipId, beforeClipId, startFrame.'],
 ])('%s', (_name, operation, field, says) => {
   const boundary = createLaneToolInputBoundary({ failures: createLaneRepeatedFailureTracker(), turn: { isOver: () => false, end: () => {} }, specs: [] })
-  const [tool] = boundary.wrap([{ name: 'edit_timeline', parameters: toModelVisibleSchema(editTimelineModelSchema, { toolName: 'edit_timeline' }) }] as never)
+  const [tool] = boundary.wrap([{ name: 'edit_timeline', parameters: toModelVisibleSchema(TIMELINE_TOOLS.edit_timeline.schema, { toolName: 'edit_timeline' }) }] as never)
   let text = ''
   try { (tool as unknown as { prepareArguments(args: unknown): unknown }).prepareArguments({ operations: [operation] }) } catch (error) { text = String(error) }
   const lines = text.split('\n').filter((line) => line.includes('operations.0.'))
