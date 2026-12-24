@@ -11,9 +11,14 @@ import { openLegacyImportLane } from '../../electron/agentLane/laneLegacyImportL
 
 const binding = { projectId: 'fixture', immutableProjectUuid: '12345678-1234-4234-8234-123456789abc', projectGeneration: 1 };
 const labels = { summaryPrefix: 'Legacy summary: ', unverifiedToolResult: 'Legacy outcome unverified.' };
-async function fixture(t: TestContext) {
-  const root = await mkdtemp(join(tmpdir(), 'nomi-migration-'));
+async function makeMigrationRoot(t: TestContext, prefix: string) {
+  const root = await mkdtemp(join(tmpdir(), prefix));
   t.after(() => rm(root, { recursive: true, force: true }));
+  return root;
+}
+
+async function fixture(t: TestContext) {
+  const root = await makeMigrationRoot(t, 'nomi-migration-');
   const projectDir = join(root, 'project'); const userDataDir = join(root, 'userdata');
   fs.mkdirSync(join(projectDir, '.nomi'), { recursive: true }); fs.mkdirSync(userDataDir);
   const source = join(projectDir, '.nomi', 'agent-session.json');
@@ -183,8 +188,7 @@ const v0251Binding = { projectId: 'fixture-v0251-migration', immutableProjectUui
 const v0251OtherBinding = { projectId: 'other-project', immutableProjectUuid: '87654321-1234-4234-8234-123456789abc', projectGeneration: 1 };
 
 async function copyV0251Stage(t: TestContext, stage: 'prepared' | 'verified' | 'completed') {
-  const root = await mkdtemp(join(tmpdir(), `nomi-v0251-${stage}-`));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  const root = await makeMigrationRoot(t, `nomi-v0251-${stage}-`);
   const projectDir = join(root, 'project');
   const userDataDir = join(root, 'userData');
   await cp(join(V0251_FIXTURE, stage, 'project'), projectDir, { recursive: true });
