@@ -2229,7 +2229,7 @@
                   "additionalProperties": false,
                   "properties": {
                     "beforeClipId": {
-                      "description": "Insert before, or \"end\"",
+                      "description": "\"end\" = last",
                       "pattern": "\\S",
                       "type": "string"
                     },
@@ -2392,7 +2392,7 @@
                       "type": "string"
                     },
                     "durationFrames": {
-                      "description": "New length, cut or given back at the end",
+                      "description": "New length; the end moves",
                       "exclusiveMinimum": 0,
                       "type": "integer"
                     },

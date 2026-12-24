@@ -13,9 +13,8 @@
 // ── 四条装配期不变量（R28：编译器拦不住的，装配期当场抛，App 起不来） ──
 //
 //   A1 一效果一工具：`effect` 恰好一个四值枚举，且与契约一致；内部 profile 见 `spend` 即抛。
-//   A2 描述五槽：参数没有嵌套分支的只必填 does（字段说明已经把怎么填说完了），有分支的 does / useWhen /
-//      notWhen / params 都必填；写了的 `notWhen` 至少点名一个**别的**动词；描述里出现的 `x_y` 形名字必须解析
-//      得到（动词名或本工具 schema 的枚举值）。
+//   A2 描述五槽：参数没有嵌套分支的只必填 does（怎么填，字段说明已经说完了），有分支的四格都必填；写了的
+//      `notWhen` 至少点名一个**别的**动词；描述里的 `x_y` 形名字必须解析得到（动词名或本工具 schema 的枚举值）。
 //   A3 语言统一：模型读的说明性文字全英文（示例**值**豁免——它们演示「提示词跟用户同语言」）。
 //   A4 不与付费边界矛盾：后果句由 `effect × nextAction` 表派生，手写文本里不得再出现
 //      "cannot … paid generation" 一族（那正是 M2/M3 矛盾的来源）。
@@ -73,7 +72,6 @@ export type VerbEffectGroup = "canvas-node-creation" | "finished-piece" | "media
 
 /**
  * 描述不是一段散文，是四个槽 + 一个派生槽（Anthropic define-tools 的四要素 + 「不返回什么」）。
- * 参数没有嵌套分支的工具（`paramsAreFlat`）只必填 `does`：字段说明就在参数上，再写一遍是同一句话花两次钱。
  * 第五槽 `consequence` **不手写**：由 `effect × nextAction` 查表，手写就会出现
  * "This host cannot preview or start paid generation" 这种与付费边界矛盾的句子。
  */

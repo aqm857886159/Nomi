@@ -115,7 +115,7 @@ export const TIMELINE_OPERATIONS = {
   },
   move: {
     tools: ["edit_timeline"],
-    forms: [form("move", { clipId: targetClip, ...landing, beforeClipId: landing.beforeClipId.describe('Insert before, or "end"') })
+    forms: [form("move", { clipId: targetClip, ...landing, beforeClipId: landing.beforeClipId.describe('"end" = last') })
       .refine((value) => oneLanding(value) && (value.beforeClipId ?? value.startFrame) !== undefined, { message: "write exactly one of beforeClipId and startFrame" })],
     refusals: {
       ...orderRefusals,
@@ -140,7 +140,7 @@ export const TIMELINE_OPERATIONS = {
     tools: ["edit_timeline"],
     forms: [
       form("trim", { clipId: targetClip, edge: z.enum(["left", "right"]).describe("Trim side"), deltaFrame, ripple }),
-      form("trim", { clipId: targetClip, durationFrames: positiveFrameSchema.describe("New length, cut or given back at the end"), ripple }),
+      form("trim", { clipId: targetClip, durationFrames: positiveFrameSchema.describe("New length; the end moves"), ripple }),
     ],
     refusals: { trim_ripple_needs_shot: "leave ripple out" },
   },

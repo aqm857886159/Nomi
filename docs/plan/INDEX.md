@@ -1051,3 +1051,4 @@
 - [2026-12-18-progress-by-source](2026-12-18-progress-by-source.md)
 - [2026-12-23-timeline-look-clips](2026-12-23-timeline-look-clips.md)
 - [2026-12-23-timeline-look-states](2026-12-23-timeline-look-states.md)
+- [2026-12-24-agent-timeline-tools-flat](2026-12-24-agent-timeline-tools-flat.md)

@@ -74,6 +74,7 @@ export type McpCapabilityAdapter = {
   readonly outputSchema?: ZodTypeAny;
   /** A capability may have one semantic MCP intent per safe operation. */
   readonly mcpName?: string;
+  readonly description?: string;
   readonly operationGuidance?: string;
   readonly operationSchema?: SchemaLike;
 };
@@ -266,6 +267,7 @@ const TIMELINE_EDIT_MCP_ADAPTER: McpCapabilityAdapter = Object.freeze({
   authority: Object.freeze({ kind: "project_session", requiredScope: "timeline:write" }),
   port: Object.freeze({ kind: "timeline", access: "write" }),
   transportInputSchema: timelineEditTransportSchema,
+  description: "Apply one edit at the read revision.\nUndo your reversible change by returned changeId.\nUse integer frames at the timeline fps for all positions and durations.\nRead the timeline first. Plan from that read and pass its revision as baseRevision.",
   ...editPublication(timelineEditMcpInput, { detail: timelineOperationRequirements }),
   outputSchema: z.unknown(),
   parseCall(args) {
@@ -325,9 +327,9 @@ export function createMcpCapabilityResolver(registrations: readonly McpCapabilit
       const name = adapter.mcpName ?? adapter.contract.aliases.mcp;
       if (!name) throw new Error(`Missing MCP alias for ${adapter.contract.id}`);
       // 描述只有一个 owner（`verbDeclarations.ts`）：传输目录还是手写的那些契约（`mcpHandwrittenTransport`）
-      // 也从同一批声明派生描述，不再读契约上的第二份文案。
+      // 也从同一批声明派生描述，不再读契约上的第二份文案。应用内外写法不同的（改时间轴），外部那段由适配器自己说。
       const specs = specsForCapability(adapter.contract.id);
-      const description = [adapter.operationGuidance, mcpToolDescription(adapter.contract, specs)]
+      const description = [adapter.operationGuidance, adapter.description ?? mcpToolDescription(adapter.contract, specs)]
         .filter(Boolean).join("\n");
       const inputSchema = immutableSchemaSnapshot({ ...adapter.transportInputSchema, ...adapter.operationSchema });
       const runtimeInputSchema = immutableSchemaSnapshot(adapter.transportInputSchema, false);

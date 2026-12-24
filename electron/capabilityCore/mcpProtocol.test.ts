@@ -168,6 +168,12 @@ describe('MCP list_changed notifications', () => {
       expect(read.description).toContain('For target=canvas only')
       expect(listed.tools.find(tool => tool.name === EXPORT_READ_CAPABILITY.aliases.mcp)?.description)
         .toBe(mcpToolDescription(EXPORT_READ_CAPABILITY, specsForCapability(EXPORT_READ_CAPABILITY.id)))
+      // 外部改时间轴照自己那套写：要先读、自己带版本号；应用内工具的说法（一句话里的改动一起撤）不进来。
+      const timeline = listed.tools.find(tool => tool.name === 'nomi_timeline_edit')!
+      expect(timeline.description.split('\n').slice(1)).toEqual(['Apply one edit at the read revision.', 'Undo your reversible change by returned changeId.',
+        'Use integer frames at the timeline fps for all positions and durations.', 'Read the timeline first. Plan from that read and pass its revision as baseRevision.'])
+      const repeated = JSON.stringify(timeline).match(/"description":"[^"]*"/g)!.filter(text => { const lines = text.slice(15, -1).split('\\n'); return new Set(lines).size < lines.length })
+      expect(repeated).toEqual([])
     } finally { protocol.dispose() }
   })
 
