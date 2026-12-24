@@ -28,8 +28,10 @@ export function unreachableReferenceLabels(request: TaskParamsInput, createBody:
   const carried = carriedReferences(request.extras || {}, selected);
   if (carried.length === 0) return [];
   const params = taskTemplateParams(request, selected);
+  // 无可检请求体（multipart / process / customCall 脚本等，create.body 为 undefined/null）→ 无证据，放行；
+  // 有可检请求体但未引用任何 {{request.params.*}} → 携带着的参考肯定进不了 body，必须拒发。
+  if (createBody === undefined || createBody === null) return [];
   const referencedKeys = bodyReferencedParamKeys(createBody);
-  if (referencedKeys.length === 0) return [];
   // params 里的参考已序列化（taskTemplateParams）：携带的原样地址按同一个序列化再比，带空格的参考不被误判发不出。
   const reachable = JSON.stringify(comparableReferenceValues(referencedKeys.map((key) => params[key])));
   const missing = new Set<string>();
@@ -174,7 +176,7 @@ export function imageEditGuardRefusal(
   const fallbackBodyApplies = !hasMapping && kind !== "image_edit" && kind !== "image_to_video";
   const effectiveBody = typeof createBody !== "undefined" ? createBody
     : fallbackBodyApplies ? NO_MAPPING_FALLBACK_BODY : undefined;
-  if (typeof effectiveBody !== "undefined") {
+  if (effectiveBody !== undefined && effectiveBody !== null) {
     // 拒不拒只看渲染后的请求体里真有没有这条参考（派生载体、别名都算数）；声明表只决定怎么说下一步。
     const unreachable = unreachableReferenceLabels(request, effectiveBody, selected);
     if (unreachable.length > 0) {
