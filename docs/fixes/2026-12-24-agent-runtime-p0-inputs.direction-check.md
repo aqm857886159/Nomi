@@ -44,9 +44,9 @@
 - 已知约束：`laneApprovalGate.undo.test.ts` 以 `not.toContain('可撤销')` 校验不可撤销动作，因此中文文案统一用「无法撤销」避免子串误伤。
 - REV-AGENT-P0-INPUTS-02 复现了原生 Pi 的 stderr 泄漏。旧用例只覆盖 Bearer 和等号赋值，漏掉了 `Authorization: ApiKey …`、自定义认证方案和 `--api-key …`。
 - REV-AGENT-P0-INPUTS-03 尝试用自写词法分析器统一解释命令行、赋值和嵌套 JSON。REV-04、REV-05、REV-06 连续发现回归。验收只对照了新增样例，没把 `origin/main` 已遮盖的内容和必须保留的诊断锁住。`66889e4a8e` 会漏出相邻请求头和引号内 URL 的凭据，还会吞掉 `-v;exit 1`。
-- 已删除这套词法分析器和 JSON 容器栈。恢复 `origin/main`（`98e32a5c61`）的共享内核，原有正则和顺序全部保留。只在 Bearer、Basic 与赋值处理后补两条替换，分别覆盖 `Authorization:` 的方案与参数、空格分隔的命令行凭据。基线会把 `--token Bearer --password demo987` 变成 `--token <redacted> demo987`，因此第二条规则用替换前的文本识别被吃掉的参数名。
-- 对照两个版本的 `redactKernel.test.ts`、`agentRuntimeP0Inputs.test.ts` 中的脱敏输入和复验样例，按 Pi 实际顺序拼接 stderr 再比较。352 组不同输入与选项中，247 组输出相同，105 组进一步遮盖，未发现基线已遮盖的凭据重新出现。39 个复验与边界样例两遍结果一致。内核和 Pi 结算测试同时核对相邻请求头、命令尾、正常的 `Token expired` 和布尔选项。
-- 基线仍会在 `PASSWORD=a}demo987` 的右花括号处停止，在 `Authorization=x\;y` 的分号处停止。13 组既有 URL 样例在 `local` 或 `origin` 模式下第二遍会改变输出。本轮未改赋值或 URL 规则，也不再对任意嵌套 JSON、完整 shell 语法或扫描耗时作保证。2027-01-24 复查，新增泄漏、误删诊断或二次变化均重开。
+- REV-AGENT-P0-INPUTS-07 的验收目标是让 Agent 和排障人员看到原生 Pi 的报错和退出码，同时看不到凭据。此前验收要求保留凭据之后的同一行命令，遇到截断引号、转义分号和多段值时，无法可靠区分参数和密钥尾部。仅靠共享内核，`PASSWORD=a}demo987` 和 `--token Bearer --password demo987` 仍会露出 `demo987`。
+- #2312 将 `redactKernel.ts` 和 `redactKernel.test.ts` 逐字恢复到 `origin/main`（`98e32a5c61`）。共享脱敏引擎的加固另案处理。外部进程的 stderr 没有类型化的凭据边界，`laneHostRecovery.mts` 的 `settleLaneToolResult` 先合并 Pi 文本块，再经 `redactKernel` 脱敏。仅原生错误在写日志和返回模型之前逐行截断，从最早的 Authorization 值、带值的密钥选项或残缺掩码处遮到行尾。同一行的后续选项和 JSON 结束符可能一并丢弃。
+- `agentRuntimeP0Inputs.test.ts` 从结算入口核对 REV-01 至 REV-07 的整段和跨块输入。要求示例密钥零残留，普通诊断、布尔选项、换行和后续退出码原样保留，二次结算结果相同。2027-01-24 复查，任一泄漏、误删诊断或二次变化均重开。
 
 ### 5. 这一整块归谁（P0）
 

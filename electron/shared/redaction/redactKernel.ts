@@ -117,7 +117,6 @@ function redactText(text: string, options: Options): string {
 
   text = text.replace(/(?<![A-Z0-9.!#$%&'*+/=?^_`{|}~-])[A-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Z0-9-]+(?:\.[A-Z0-9-]+)+/gi, mask);
   text = text.replace(/([?&](?:api[-_]?key|access[-_]?token|token|secret|password|sig|signature|key)=)[^&\s"'<>，。；、！？（「『【）」』】]*/gi, (_, prefix: string) => prefix + mask);
-  const beforeAuth = text;
   text = text.replace(/\b(?:Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+/gi, mask);
   // Keep serialized JSON valid. A JSON string containing JSON has escaped delimiters,
   // and internal escaped quotes have more backslashes than the delimiter.
@@ -126,28 +125,6 @@ function redactText(text: string, options: Options): string {
       const quote = escaped ?? (/^["']/.exec(match.slice(prefix.length))?.[0] ?? '');
       return prefix + quote + mask + quote;
     });
-
-  // Include scheme parameters such as Token token="...", stopping at the enclosing curl -H quote.
-  text = text.replace(/\b(authorization[ \t]*:[ \t]*)(?:[^"'\r\n;= \t]|[= \t](?:"(?!\s)[^"\r\n]*"|'(?!\s)[^'\r\n]*'|\\"[^"\r\n]*\\")?)+/gi,
-    (_, prefix: string) => prefix + mask);
-
-  if (text.includes('--')) {
-    const flag = /(?<![\w-])(--(?:api[-_]?key|api[-_]?secret|client[-_]?secret|private[-_]?key|access[-_]?token|refresh[-_]?token|auth[-_]?token|token|secret|password|passwd|passphrase|pwd|lease(?:[-_]?handle)?|credentials?)[ \t]+)(?![ \t:=]|--?[a-z])/;
-    // In "--token Bearer --password value" the Bearer rule consumes "--password".
-    const pair = new RegExp(flag.source + /(?:Bearer|Basic)[ \t]+/.source + flag.source, 'i');
-    const scheme = pair.test(beforeAuth) ? 'Bearer|Basic|' + mask.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') : 'Bearer|Basic';
-    const prefix = `(?:(?:${scheme})[ \\t]+(?![ \\t]|--?[a-z]))?`;
-    const quoted = /"(?:\\.|[^"\\\r\n])*(?:"|(?=[\r\n]|$))|'(?:\\.|[^'\\\r\n])*(?:'|(?=[\r\n]|$))|\\'/;
-    const bare = /(?:\\[^nr\r\n]|[^\s"'\\&;|，。；、！？（「『【）」』】])+/;
-    const escaped = /\\"[^"\r\n]*\\"/;
-    const value = `(${escaped.source}|(?:${quoted.source})+(?:${bare.source})?|${bare.source})`;
-    text = text.replace(new RegExp(flag.source + prefix + value, 'gi'),
-      (_, key: string, raw: string) => {
-        const quote = /^(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\\"[^"]*\\")$/.test(raw)
-          ? raw.slice(0, raw.startsWith('\\') ? 2 : 1) : '';
-        return key + quote + mask + quote;
-      });
-  }
   text = text.replace(/\b(?:sk|pk|rk|ghp|gho|xox[abps]|token)[-_][A-Za-z0-9._-]{8,}/gi, mask);
   text = text.replace(/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g, mask);
   // A key- prefix is also used by human-readable event names such as key-status-probe-skipped.

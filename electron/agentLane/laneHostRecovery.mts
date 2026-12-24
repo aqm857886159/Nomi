@@ -3,7 +3,7 @@ import { laneFailureOfThrown, laneToolPublicFailure, renderLaneToolFailure } fro
 import type { AgentMessage, AgentTool } from '@earendil-works/pi-agent-core';
 import type { AssistantMessage, JsonValue } from '@earendil-works/pi-ai';
 import { logWarn } from '../logging/logger.js';
-import { redactKernel } from '../shared/redaction/redactKernel.js';
+import { REDACTED, redactKernel } from '../shared/redaction/redactKernel.js';
 import { isLaneInputMessage } from '../shared/agentLane/laneInputMessage.js';
 import type { LaneRunningToolSnapshot, LaneSnapshot } from '../shared/agentLane/laneSnapshotTypes.js';
 import type { createLaneApprovalGate } from './laneApprovalGate.js';
@@ -119,6 +119,21 @@ export function renderLaneAuthoritySection(
     .join('\n');
 }
 
+// Pi can echo truncated commands. Keep the prefix up to the first unsafe value
+// instead of guessing where its quoting ends or which later arguments are safe.
+function scrubNativeDiagnosticLine(line: string): string {
+  const auth = /\bauthorization[ \t]*[:=][ \t]*/i.exec(line);
+  // Require a value after all the spaces, skipping boolean flags before another option.
+  const flag = /(?<![\w-])--(?:api[-_]?key|api[-_]?secret|client[-_]?secret|private[-_]?key|access[-_]?token|refresh[-_]?token|auth[-_]?token|token|secret|password|passwd|passphrase|pwd|lease(?:[-_]?handle)?|credentials?)[ \t]+(?![ \t]|-[a-z-]|$)/i.exec(line);
+  const partial = /<redacted>[^\s"'&;,)]/.exec(line);
+  const cut = Math.min(
+    auth ? auth.index + auth[0].length : Infinity,
+    flag ? flag.index + flag[0].length : Infinity,
+    partial?.index ?? Infinity,
+  );
+  return cut === Infinity || line.slice(cut) === REDACTED ? line : line.slice(0, cut) + REDACTED;
+}
+
 export function settleLaneToolResult(input: {
   toolCall: { id: string; name: string };
   args: unknown;
@@ -141,7 +156,7 @@ export function settleLaneToolResult(input: {
   const recorded = isError ? takePendingToolFailure(toolCall.id) : undefined;
   // Native pi tools can throw before a Nomi descriptor has created a failure receipt.
   const native = isError && !recorded;
-  const body = native ? redactKernel(text) : text;
+  const body = native ? redactKernel(text).replace(/[^\r\n]+/g, scrubNativeDiagnosticLine) : text;
   const decision = isError ? recorded ?? laneFailureOfThrown(toolCall.name, undefined) : undefined;
   const failure = decision && laneToolPublicFailure(decision);
   const { consecutive, stop } = toolInput.settle(toolCall.name, isError, failure, args, toolCall.id);

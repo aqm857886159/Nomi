@@ -127,57 +127,84 @@ describe('Wave P1 · Agent Runtime P0 Deterministic Fixes (PR #2)', () => {
       expect(settled?.content?.[0]?.text).not.toContain('/project/missing.md');
     });
 
-    it('redacts credentials across stderr chunks before returning native diagnostics', () => {
-      const settled = settleStderr(
-        'HTTP 401 Authorization: Bear',
-        'er demo-bearer-value\nAPI_KEY=demo-private-value\nAuthorization: Api',
-        'Key demo-api-value\ncli --api-key demo-flag-value --verbose\nexit code 1',
+    function expectNativeDiagnostic(raw: string, expected: string) {
+      const settled = settleStderr(raw);
+      expect(JSON.stringify(settled)).not.toMatch(/demo987|demo-api-value|xyz123|555 0144|demo-(?:bearer|private|flag)-value/);
+      const first = settled?.content?.[0]?.text ?? '';
+      expect(first).toBe(expected);
+      // One character per Pi text block also splits the flag, value and CRLF.
+      expect(settleStderr(...raw)).toEqual(settled);
+      expect(settleStderr(first)).toEqual(settled);
+    }
+
+    it('preserves blank lines, mixed line endings and exit codes across stderr chunks', () => {
+      expectNativeDiagnostic(
+        'HTTP 401 Authorization: Bearer demo-bearer-value\r\nAPI_KEY=demo-private-value\n\n'
+          + 'Authorization: ApiKey demo-api-value\ncli --api-key demo-flag-value --verbose\r\nexit code 1\n',
+        'HTTP 401 Authorization: <redacted>\r\nAPI_KEY=<redacted>\n\n'
+          + 'Authorization: <redacted>\ncli --api-key <redacted>\r\nexit code 1\n',
       );
-      expect(JSON.stringify(settled)).not.toMatch(/demo-bearer-value|demo-private-value|demo-api-value|demo-flag-value/);
-      expect(settled?.content?.[0]?.text).toBe([
-        'HTTP 401 Authorization: <redacted>', 'API_KEY=<redacted>', 'Authorization: <redacted>',
-        'cli --api-key <redacted> --verbose', 'exit code 1',
-      ].join('\n'));
     });
 
     it.each([
-      ['curl -H "X-API-Key: x" -H "X-Auth-', 'Token: demo987"', 'curl -H "X-API-Key: <redacted>" -H "X-Auth-Token: <redacted>"'],
-      ['curl "https://x.test/?token=a;', 'demo987"', 'curl "<url>"'],
-      ['curl -H "X-API-Key: x" -v;', 'exit 1', 'curl -H "X-API-Key: <redacted>" -v;exit 1'],
-      ['API ', 'Key: demo987', 'API Key: <redacted>'],
-      ['{"API K', 'ey":"demo987"}', '{"API Key":"<redacted>"}'],
-      ['Authorization=Bearer -', 'demo987', 'Authorization=<redacted>'],
-      ['Authorization=abc;', 'exit 1', 'Authorization=<redacted>;exit 1'],
-      ['Authorization: Bearer ', '-demo987\nexit 1', 'Authorization: <redacted>\nexit 1'],
-      ['Authorization: Token token=', '"demo987"', 'Authorization: <redacted>'],
-      ['WARN {"stderr":"Authorization: Token token=\\', '"demo987\\""}', 'WARN {"stderr":"Authorization: <redacted>"}'],
-      ['Basic demo987\nAuthorization: Custom', 'Scheme xyz123', '<redacted>\nAuthorization: <redacted>'],
-      ['PASSWORD=', ']demo987', 'PASSWORD=<redacted>'],
-      ['PASSWORD=a]', 'demo987', 'PASSWORD=<redacted>'],
-      ['PASSWORD=a)', 'demo987', 'PASSWORD=<redacted>'],
-      ['--password a}', 'demo987', '--password <redacted>'],
-      ['--token Bearer --pass', 'word demo987', '--token <redacted>'],
-      ['--token Bearer -', 'demo987', '--token <redacted>'],
-      ['run --token abc;PASS', 'WORD="demo987"', 'run --token <redacted>;PASSWORD="<redacted>"'],
-      ['WARN {"stderr":"run --api-key demo987\\', 'nexit code 1"}', 'WARN {"stderr":"run --api-key <redacted>\\nexit code 1"}'],
-      ['--refresh-', 'token demo987 --verbose', '--refresh-token <redacted> --verbose'],
-      ['--token demo\\', ' tail987 --verbose --dry-run', '--token <redacted> --verbose --dry-run'],
-      ['--token "', 'demo987', '--token <redacted>'],
-      ['--token "x"', 'demo987', '--token <redacted>'],
-      ['Token expired\n', 'exit code 1', 'Token expired\nexit code 1'],
-      ['{"message":"Token ', 'expired","status":401}', '{"message":"Token expired","status":401}'],
-      ['--token ', '-v --dry-run', '--token -v --dry-run'],
-    ])('preserves stderr boundaries across chunks starting with %s', (first, last, expected) => {
-      const settled = settleStderr(first, last);
-      expect(settled?.content?.[0]?.text).toBe(expected);
-      expect(settleStderr(expected)).toEqual(settled);
+      ['Authorization: ApiKey demo-api-value', 'Authorization: <redacted>'],
+      ['Authorization: Token token="demo987"', 'Authorization: <redacted>'],
+      ['Authorization: CustomScheme xyz123', 'Authorization: <redacted>'],
+      ['-H "Authorization: ApiKey demo987"', '-H "Authorization: <redacted>'],
+      ['Authorization=Bearer -demo987', 'Authorization=<redacted>'],
+      ['Authorization=abc;exit 1', 'Authorization=<redacted>'],
+      ['Authorization=x\\;y --token z -v', 'Authorization=<redacted>'],
+      ['Authorization: Bearer -demo987\nexit 1', 'Authorization: <redacted>\nexit 1'],
+      ['Basic demo987\nAuthorization: CustomScheme xyz123', '<redacted>\nAuthorization: <redacted>'],
+      ['--api-key demo987', '--api-key <redacted>'],
+      ['--refresh-token demo987 --verbose', '--refresh-token <redacted>'],
+      ['--token "demo987', '--token <redacted>'],
+      ['--token "x"demo987', '--token <redacted>'],
+      ['--token 202 555 0144', '--token <redacted>'],
+      ['--token Bearer --password demo987', '--token <redacted>'],
+      ['--token Bearer -demo987', '--token <redacted>'],
+      ['--token demo\\ tail987 --verbose --dry-run', '--token <redacted>'],
+      ['--password a}demo987', '--password <redacted>'],
+      ['run --token abc;PASSWORD="demo987"', 'run --token <redacted>'],
+      ['--token  -v --api-key\tdemo987', '--token  -v --api-key\t<redacted>'],
+      ['--api-key <redacted> --dry-run', '--api-key <redacted>'],
+      ['--token demo987 Authorization: ApiKey xyz123', '--token <redacted>'],
+      ['PASSWORD=a}demo987', 'PASSWORD=<redacted>'],
+      ['PASSWORD=]demo987', 'PASSWORD=<redacted>'],
+      ['PASSWORD=a]demo987', 'PASSWORD=<redacted>'],
+      ['PASSWORD=a)demo987', 'PASSWORD=<redacted>'],
+      ['PASSWORD=a}demo987 --token xyz123\r\nexit code 2', 'PASSWORD=<redacted>\r\nexit code 2'],
+      ['API Key: demo987', 'API Key: <redacted>'],
+      ['{"API Key":"demo987"}', '{"API Key":"<redacted>"}'],
+      ['curl -H "X-API-Key: x" -H "X-Auth-Token: demo987"', 'curl -H "X-API-Key: <redacted>" -H "X-Auth-Token: <redacted>"'],
+      ['curl "https://x.test/?token=a;demo987"', 'curl "<url>"'],
+      ['curl -H "X-API-Key: x" -v;exit 1', 'curl -H "X-API-Key: <redacted>" -v;exit 1'],
+      ['WARN {"stderr":"Authorization: Token token=\\"demo987\\""}', 'WARN {"stderr":"Authorization: <redacted>'],
+      ['WARN {"stderr":"run --api-key demo987\nexit code 1"}', 'WARN {"stderr":"run --api-key <redacted>\nexit code 1"}'],
+      ['WARN {"stderr":"run --api-key demo987\\nexit code 1"}', 'WARN {"stderr":"run --api-key <redacted>'],
+      ['{"command":"curl -H \\"Authorization: ApiKey demo987\\" -v"}', '{"command":"curl -H \\"Authorization: <redacted>'],
+    ])('masks the unsafe line suffix once in %s', expectNativeDiagnostic);
+
+    it.each([
+      'api-key', 'api_key', 'APIKEY', 'api-secret', 'client-secret', 'private-key', 'access-token',
+      'refreshToken', 'auth_token', 'token', 'secret', 'password', 'passwd', 'passphrase', 'pwd',
+      'lease', 'lease-handle', 'lease_handle', 'credential', 'credentials',
+    ])('masks the entire value of --%s', name => {
+      expectNativeDiagnostic(`--${name} demo987 --verbose`, `--${name} <redacted>`);
     });
 
-    it('masks a flag after an escaped semicolon across chunks', () => {
-      const settled = settleStderr('Authorization=x\\', ';y --token z -v');
-      const safe = settled?.content?.[0]?.text ?? '';
-      expect(safe).toMatch(/^Authorization=<redacted>.* --token <redacted> -v$/);
-      expect(settleStderr(safe)).toEqual(settled);
+    it.each([
+      'ENOENT',
+      'bash: foo: command not found',
+      'exit code 2',
+      'Token expired\nexit code 1',
+      '{"message":"Token expired","status":401}',
+      '--token -v --dry-run',
+      'not--token value --token-count 12',
+      'run --token  --dry-run --api-key\t -v --secret  ',
+      'run --secret\nexit code 2',
+    ])('keeps clean stderr verbatim across chunks and repeated settlement: %s', raw => {
+      expectNativeDiagnostic(raw, raw);
     });
 
     it('preserves real stderr and appends stop without contradiction when breaker trips on native tool', () => {
