@@ -162,6 +162,20 @@ describe('生成队列外化', () => {
       expect(result.skipped).toEqual([{ nodeId: a, because: 'stopped' }, { nodeId: b, because: 'upstream' }])
     })
 
+    it('文字写完了、原文这段时间改过没替换：不算失败，也不说成停了', async () => {
+      const store = useGenerationCanvasStore.getState()
+      const text = store.addNode({ kind: 'text', prompt: '' }).id
+      const body = (words: string) => ({ type: 'doc' as const, content: [{ type: 'paragraph', content: [{ type: 'text', text: words }] }] })
+      store.writeNodeBody(text, body('原文'))
+      store.updateNode(text, { meta: { textGenMode: 'replace' } })
+      const result = await runGenerationNodesByPlan(planFor([text]), { target: projectTarget, executor: async (_node, context) => {
+        context.onTextDelta?.('新的')
+        store.writeNodeBody(text, body('原文改过'))
+        return [{ id: 'r', type: 'text', text: '新的', createdAt: 1 }] as const
+      } })
+      expect({ failures: result.failures, successes: result.successes, skipped: result.skipped }).toEqual({ failures: [], successes: [], skipped: [{ nodeId: text, because: 'text-kept' }] })
+    })
+
     it('点「全部取消」：剩下的一张不漏都算停了，每张只算一次', async () => {
       const ids = addImageNodes(6)
       const result = await runGenerationNodesByPlan(planOf([ids]), { target: projectTarget, concurrency: 3, executor: async (node) => {

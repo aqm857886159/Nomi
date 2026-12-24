@@ -20,6 +20,8 @@ import WorkbenchEditor from './src/workbench/creation/WorkbenchEditor'
 import { useWorkbenchStore } from './src/workbench/workbenchStore'
 import { useGenerationCanvasStore } from './src/workbench/generationCanvas/store/generationCanvasStore'
 import { generateText } from './src/workbench/generationCanvas/runner/textActions'
+import { runGenerationNode } from './src/workbench/generationCanvas/runner/generationRunController'
+import { requestTaskCancel } from './src/workbench/generationCanvas/runner/localTaskControl'
 import { withConnectedTextPrompts } from './src/workbench/generationCanvas/runner/connectedTextPrompt'
 import { createProjectSessionTestHarness } from './src/workbench/project/projectSessionTestHarness'
 import { markdownToTiptapContent } from './electron/shared/document/markdownToTiptap'
@@ -47,7 +49,8 @@ function Shown() {
 window.markdown = (text) => ({ type: 'doc', content: markdownToTiptapContent(text) })
 window.add = (contentJson) => {
   const node = canvas().addNode({ kind: 'text', title: '', prompt: '' })
-  canvas().updateNode(node.id, { contentJson, meta: { modelVendor: 'v', modelKey: 'm' } })
+  canvas().writeNodeBody(node.id, contentJson)
+  canvas().updateNode(node.id, { meta: { modelVendor: 'v', modelKey: 'm' } })
   return node.id
 }
 window.show = (id) => show(id)
@@ -67,19 +70,36 @@ window.draft = () => { const { workbenchDocuments, activeDocumentId } = useWorkb
 window.body = (id) => find(id).contentJson
 /** 编辑器以外的一方（Agent、画布撤销）换掉正文。 */
 window.writeFromOutside = (id, contentJson) => canvas().writeNodeBody(id, contentJson)
-/** 一次续写（mode 给 rewrite 就是改写选中的字）：模型每隔 gap 毫秒回一段，走产品自己的续写流程。 */
-window.continueWriting = async (id, parts, gap, mode = 'append') => {
+/** 起一次运行，走产品自己的流程，停在模型还没出字；之后由用例说模型什么时候写、什么时候停。 */
+let turn
+window.begin = async (id, mode = 'append') => {
   const target = await project.open('project-test')
-  canvas().updateNode(id, { meta: { ...find(id).meta, textGenMode: mode }, status: 'running', runs: [{ id: 'run-' + Math.random(), status: 'running', startedAt: Date.now() }] }, { persist: false })
-  const [result] = await generateText(find(id), {
-    projectTarget: target, onTextDelta: () => {},
-    runTextStream: async (_vendor, _request, _project, { onDelta }) => {
-      for (const part of parts) { onDelta(part); window.pass(gap); await new Promise((done) => setTimeout(done, 20)) }
-      return { id: 'task', kind: 'chat', status: 'succeeded', assets: [], raw: { choices: [{ message: { content: parts.join('') } }] } }
-    },
+  canvas().updateNode(id, { meta: { ...find(id).meta, textGenMode: mode } }, { history: false })
+  let text = ''
+  await new Promise((started) => {
+    const ended = runGenerationNode(id, { target, executor: (node, context) => generateText(node, { ...context,
+      runTextStream: (_vendor, _request, _project, { onDelta, signal }) => new Promise((resolve, reject) => {
+        signal?.addEventListener('abort', () => reject(new DOMException('cancelled', 'AbortError')), { once: true })
+        turn = {
+          say: (delta) => { text += delta; onDelta(delta) },
+          finish: () => resolve({ id: 'task', kind: 'chat', status: 'succeeded', assets: [], raw: { choices: [{ message: { content: text } }] } }),
+          breakOff: () => reject(new Error('fetch failed')),
+          stop: () => requestTaskCancel(find(id), () => {}),
+          ended: () => ended,
+        }
+        started()
+      }),
+    }) }).then(() => undefined, () => undefined)
   })
-  if (mode === 'rewrite') canvas().addNodeResult(id, result)
-  canvas().updateNode(id, { status: 'success' })
+}
+/** 模型又写了几个字 / 写完 / 停下 / 断线；画面跟上了才返回。 */
+window.say = async (delta) => { turn.say(delta); await new Promise((done) => setTimeout(done, 20)) }
+window.end = async (how) => { turn[how](); await turn.ended(); await new Promise((done) => setTimeout(done, 20)) }
+/** 从头到尾一次：模型每隔 gap 毫秒回一段。 */
+window.continueWriting = async (id, parts, gap, mode) => {
+  await window.begin(id, mode)
+  for (const part of parts) { await window.say(part); window.pass(gap) }
+  await window.end('finish')
 }
 /** 连在这个节点后面的那一个，真正发给模型的提示词。 */
 window.downstreamPrompt = (id) => {
@@ -149,6 +169,11 @@ const typeAtEnd = async (text: string): Promise<void> => {
   await page.locator(`${EDITOR} p`).first().click()
   await page.evaluate(() => (window as unknown as { editor: () => { commands: { focus: (at: string) => void } } }).editor().commands.focus('end'))
   await page.keyboard.type(text)
+}
+/** 光标放到第一段末尾。 */
+const caretAfterFirst = async (): Promise<void> => {
+  await page.locator(`${EDITOR} p`).first().click()
+  await page.evaluate((at) => (window as unknown as { editor: () => { commands: { focus: (at: number) => void } } }).editor().commands.focus(at), FIRST.length + 1)
 }
 /** 用鼠标从这块字的左上角拖到右下角，返回真的选中了什么。 */
 const dragOver = async (selector: string): Promise<string> => {
@@ -274,16 +299,106 @@ describe('续写写回待办、高亮、表格', () => {
   })
 })
 
+describe('模型在写，创作者接着打字', () => {
+  const MINE = '她又看了一眼。'
+  const THEIRS = '她数了三遍。'
+
+  it('光标不挪，打的一个字不少；写完两边都在，撤销各退各的', async () => {
+    const id = await open(ORIGINAL)
+    await run('begin', id)
+    await caretAfterFirst()
+    await page.keyboard.type(MINE.slice(0, 2))
+    await run('say', '她数了')
+    await page.keyboard.type(MINE.slice(2, 5))
+    await run('say', '三遍。')
+    await page.keyboard.type(MINE.slice(5))
+    expect(await seen()).toEqual([`${FIRST}${MINE}`, SECOND])
+    await run('end', 'finish')
+    expect(await seen()).toEqual([`${FIRST}${MINE}`, SECOND, THEIRS])
+    await page.keyboard.type('好')
+    expect(await seen()).toEqual([`${FIRST}${MINE}好`, SECOND, THEIRS])
+    expect(await pressUntilStill(UNDO)).toEqual([[`${FIRST}${MINE}`, SECOND, THEIRS], [`${FIRST}${MINE}`, SECOND], [FIRST, SECOND]])
+    expect((await pressUntilStill(REDO)).at(-1)).toEqual([`${FIRST}${MINE}好`, SECOND, THEIRS])
+  })
+
+  it('拼音还没选字，模型就写完了：组着的字不断，选完照样进正文', async () => {
+    const id = await open(ORIGINAL)
+    await run('begin', id)
+    await run('say', THEIRS)
+    await caretAfterFirst()
+    const ime = await page.context().newCDPSession(page)
+    await ime.send('Input.imeSetComposition', { text: 'ta', selectionStart: 2, selectionEnd: 2 })
+    await run('end', 'finish')
+    await ime.send('Input.imeSetComposition', { text: 'ta you', selectionStart: 6, selectionEnd: 6 })
+    await ime.send('Input.insertText', { text: '她又' })
+    expect(await seen()).toEqual([`${FIRST}她又`, SECOND, THEIRS])
+    expect(await savedWords(id)).toBe(`${FIRST}她又${SECOND}${THEIRS}`)
+  })
+
+  it.each([['停下', 'stop'], ['断线', 'breakOff']])('写到一半%s：收到的接在后面，撤一次退掉，再撤退自己的', async (_why, how) => {
+    const id = await open(ORIGINAL)
+    await run('begin', id)
+    await caretAfterFirst()
+    await page.keyboard.type(MINE)
+    await run('say', '她数了')
+    await run('end', how)
+    expect(await seen()).toEqual([`${FIRST}${MINE}`, SECOND, '她数了'])
+    expect(await pressUntilStill(UNDO)).toEqual([[`${FIRST}${MINE}`, SECOND], [FIRST, SECOND]])
+  })
+})
+
 describe('改写选中的字', () => {
+  const NEW = '她把旧船票折进口袋。'
+  const pick = (from: number, to: number) => page.evaluate((range) => (window as unknown as { editor: () => { commands: { setTextSelection: (range: object) => void } } }).editor().commands.setTextSelection(range), { from, to })
+  /** 选中第二段，让模型改写。 */
+  const rewriteSecond = async (id: string): Promise<void> => {
+    await page.locator(`${EDITOR} p`).first().click()
+    await pick(FIRST.length + 3, FIRST.length + 3 + SECOND.length)
+    await run('begin', id, 'rewrite')
+  }
+
+  it('写的时候在前面打字：换的还是选的那段，打的字都在；撤一次原句回来', async () => {
+    const id = await open(ORIGINAL)
+    await rewriteSecond(id)
+    await caretAfterFirst()
+    await page.keyboard.type('她又看了一眼。')
+    await run('say', NEW)
+    await run('end', 'finish')
+    expect(await seen()).toEqual([`${FIRST}她又看了一眼。`, NEW])
+    expect(await pressUntilStill(UNDO)).toEqual([[`${FIRST}她又看了一眼。`, SECOND], [FIRST, SECOND]])
+  })
+
+  it('选完又点到别处：换的还是起跑时选的那段', async () => {
+    const id = await open(ORIGINAL)
+    await rewriteSecond(id)
+    await pick(1, 3)
+    await run('say', NEW)
+    await run('end', 'finish')
+    expect(await seen()).toEqual([FIRST, NEW])
+  })
+
+  it.each([['停下', 'stop'], ['断线', 'breakOff'], ['那段改过', 'finish']])('%s：一个字不动', async (_why, how) => {
+    const id = await open(ORIGINAL)
+    await rewriteSecond(id)
+    await run('say', NEW)
+    const expected = how === 'finish' ? [FIRST, `${SECOND.slice(0, -1)}好。`] : [FIRST, SECOND]
+    if (how === 'finish') {
+      await pick(FIRST.length + 2 + SECOND.length, FIRST.length + 2 + SECOND.length)
+      await page.keyboard.type('好')
+    }
+    await run('end', how)
+    expect(await seen()).toEqual(expected)
+  })
+
   it('换好了马上接着打一个字：撤一次只退这个字，再撤一次原句回来', async () => {
     const id = await open(ORIGINAL)
     await page.locator(`${EDITOR} p`).first().click()
     await page.evaluate((to) => (window as unknown as { editor: () => { commands: { setTextSelection: (range: object) => void } } }).editor().commands.setTextSelection({ from: 1, to }), FIRST.length + 1)
-    await run('continueWriting', id, ['她把旧船票折进口袋。'], 20, 'rewrite')
-    await page.locator(EDITOR).filter({ hasText: '她把旧船票折进口袋。' }).waitFor()
+    await run('continueWriting', id, [NEW], 20, 'rewrite')
+    await page.locator(EDITOR).filter({ hasText: NEW }).waitFor()
     await page.keyboard.type('好')
-    expect(await seen()).toEqual(['她把旧船票折进口袋。好', SECOND])
-    expect(await pressUntilStill(UNDO)).toEqual([['她把旧船票折进口袋。', SECOND], [FIRST, SECOND]])
+    expect(await seen()).toEqual([`${NEW}好`, SECOND])
+    expect(await pressUntilStill(UNDO)).toEqual([[NEW, SECOND], [FIRST, SECOND]])
   })
 })
 

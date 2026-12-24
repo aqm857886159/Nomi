@@ -31,7 +31,7 @@ import type {
 import { isCanvasWorkflowTemplate } from '../plugins/canvasWorkflowTemplates'
 import { assetUrlForProductionPreview } from '../../../../electron/shared/productionPreviewUrl'
 import { isProductionRunRecord } from '../../../../electron/shared/productionShotPhase'
-import { projectNodeDisplay, retrievalReopenedPatch } from './nodeRunOutcome'
+import { nodeRunOutcomePatch, projectNodeDisplay, retrievalReopenedPatch } from './nodeRunOutcome'
 
 /**
  * 重启收敛：磁盘里 status 仍是 running/queued 的节点 = 上次退出时正在生成（没活着的轮询循环了）。
@@ -68,6 +68,8 @@ function convergeStuckMidFlightNode<T extends Omit<GenerationCanvasNode, 'catego
     return { ...node, ...projectNodeDisplay({ ...node, progress: undefined }, runs) }
   }
   const live = runs[liveIndex]
+  // 写到一半窗口没了：和停下一样收尾，收到的字照停下的规矩办。文本没有可取回的远端任务。
+  if (live?.writing) return { ...node, ...nodeRunOutcomePatch(node as unknown as GenerationCanvasNode, { kind: 'status', status: 'idle', runId: live.id }) }
   const taskId = (live?.taskId || (node.progress as GenerationNodeProgress | undefined)?.taskId || '').trim()
   const nextRunStatus: GenerationNodeRunStatus = taskId ? 'recoverable' : 'cancelled'
   const nextRuns = live

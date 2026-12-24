@@ -167,7 +167,7 @@ describe('runPlanWithToasts concurrency', () => {
 
   describe('跑完那句：有几样说几样，停了、没生成都不说成失败', () => {
     const made = (count: number) => Array.from({ length: count }, (_, index) => ({ nodeId: `ok-${index}`, result: { id: `r-${index}`, type: 'image' as const, url: 'x', createdAt: 1 } }))
-    const unmade = (because: 'already-running' | 'stopped' | 'upstream', count: number) => Array.from({ length: count }, (_, index) => ({ nodeId: `${because}-${index}`, because }))
+    const unmade = (because: 'already-running' | 'stopped' | 'text-kept' | 'upstream', count: number) => Array.from({ length: count }, (_, index) => ({ nodeId: `${because}-${index}`, because }))
     const failed = (count: number) => Array.from({ length: count }, (_, index) => ({ nodeId: `bad-${index}`, error: new Error('offline') }))
     afterEach(async () => { await i18n.changeLanguage('zh-CN') })
 
@@ -179,6 +179,8 @@ describe('runPlanWithToasts concurrency', () => {
         '停了 1 个 · 接在后面的 1 个没生成', 'Stopped 1 · 1 connected after that was not generated'],
       ['又有失败又有停', { successes: made(1), skipped: unmade('stopped', 1), failures: failed(1) }, 'warning',
         '已完成 1 · 失败 1 · 停了 1 个', 'Done 1 · 1 failed · Stopped 1'],
+      ['一段写好了，原文改过没替换', { successes: made(1), skipped: [...unmade('text-kept', 1), ...unmade('upstream', 1)], failures: [] }, 'info',
+        '已完成 1 个 · 1 段写好了没替换 · 接在后面的 1 个没生成', 'Completed 1 · 1 written but not replaced · 1 connected after that was not generated'],
       ['上一次还在跑，接在它后面的没生成', { successes: made(1), skipped: [...unmade('already-running', 1), ...unmade('upstream', 1)], failures: [] }, 'info',
         '已完成 1 个 · 接在后面的 1 个没生成 · 1 张上一次还没结束，这次跳过了。', 'Completed 1 · 1 connected after that was not generated · 1 previous request has not finished and was skipped this time.'],
     ])('%s', async (_name, result, type, zh, en) => {

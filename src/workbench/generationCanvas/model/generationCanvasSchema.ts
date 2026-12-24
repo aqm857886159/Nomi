@@ -73,6 +73,12 @@ export const generationNodeRunRecordSchema = z.object({
   resultId: z.string().optional(),
   resultIds: z.array(z.string().min(1)).optional(),
   textDocumentDigest: z.string().regex(/^sha256-[a-f0-9]{64}$/).optional(),
+  writing: z.object({
+    text: z.string(),
+    into: z.union([z.enum(['end', 'whole']), z.object({ from: z.number(), to: z.number(), text: z.string() })]),
+    before: z.string(),
+    done: z.literal(true).optional(),
+  }).optional(),
   error: z.string().optional(),
   raw: z.unknown().optional(),
   startedAt: z.number(),

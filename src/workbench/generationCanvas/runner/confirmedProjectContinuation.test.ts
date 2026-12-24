@@ -229,11 +229,11 @@ it('planned text manual draft edit must not replace approved connected prompt', 
   const text = useGenerationCanvasStore.getState().addNode({ kind: 'text', prompt: 'text instruction' })
   const image = useGenerationCanvasStore.getState().addNode({ kind: 'image', prompt: 'image instruction' })
   const doc = (text: string): TiptapDocJson => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] })
-  useGenerationCanvasStore.getState().updateNode(text.id, { contentJson: doc('original') })
+  useGenerationCanvasStore.getState().writeNodeBody(text.id, doc('original'))
   useGenerationCanvasStore.getState().connectNodes(text.id, image.id, 'reference')
   calls.execute.mockImplementation(async node => [{ id: 'new-' + node.id, type: node.kind, text: 'approved generated output', url: 'nomi-local://asset/a.png', createdAt: 1 }])
   const assertAuthorCurrent = async () => {
-    if (calls.execute.mock.calls.length === 1) useGenerationCanvasStore.getState().updateNode(text.id, { contentJson: doc('MANUAL UNAPPROVED DRAFT') })
+    if (calls.execute.mock.calls.length === 1) useGenerationCanvasStore.getState().writeNodeBody(text.id, doc('MANUAL UNAPPROVED DRAFT'))
   }
   const graph = useGenerationCanvasStore.getState()
   const plan = planCanvasGenerationScope('group', [text.id, image.id], graph)
@@ -248,9 +248,13 @@ it.each(['contentJson', 'textGenMode', 'textGenSelection'] as const)('text %s ch
   await session.open('project-a')
   const text = useGenerationCanvasStore.getState().addNode({ kind: 'text', prompt: 'approved instruction' })
   const doc = (text: string): TiptapDocJson => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] })
-  useGenerationCanvasStore.getState().updateNode(text.id, { contentJson: doc('approved content'), meta: { textGenMode: 'rewrite', textGenSelection: 'approved selection' } })
+  const store = useGenerationCanvasStore.getState()
+  const approved = { from: 1, to: 9, text: 'approved' }
+  store.writeNodeBody(text.id, doc('approved content'))
+  store.updateNode(text.id, { meta: { textGenMode: 'rewrite', textGenSelection: approved } })
   calls.confirm.mockImplementation(async () => {
-    useGenerationCanvasStore.getState().updateNode(text.id, field === 'contentJson' ? { contentJson: doc('UNAPPROVED CONTENT') } : { meta: { textGenMode: field === 'textGenMode' ? 'replace' : 'rewrite', textGenSelection: field === 'textGenSelection' ? 'UNAPPROVED SELECTION' : 'approved selection' } })
+    if (field === 'contentJson') store.writeNodeBody(text.id, doc('UNAPPROVED CONTENT'))
+    else store.updateNode(text.id, { meta: { textGenMode: field === 'textGenMode' ? 'replace' : 'rewrite', textGenSelection: field === 'textGenSelection' ? { from: 10, to: 17, text: 'content' } : approved } })
     return true
   })
   calls.execute.mockImplementation(async () => [{ id: 'generated', type: 'text', text: 'output', createdAt: 1 }])
@@ -263,7 +267,8 @@ it.each(['append', 'replace'] as const)('original generateText %s output is seal
   const text = useGenerationCanvasStore.getState().addNode({ kind: 'text', prompt: 'text instruction' })
   const image = useGenerationCanvasStore.getState().addNode({ kind: 'image', prompt: 'image instruction' })
   const doc = (text: string): TiptapDocJson => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] })
-  useGenerationCanvasStore.getState().updateNode(text.id, { contentJson: doc('original'), meta: { modelVendor: 'v', modelKey: 'm', textGenMode: mode } })
+  useGenerationCanvasStore.getState().writeNodeBody(text.id, doc('original'))
+  useGenerationCanvasStore.getState().updateNode(text.id, { meta: { modelVendor: 'v', modelKey: 'm', textGenMode: mode } })
   useGenerationCanvasStore.getState().connectNodes(text.id, image.id, 'reference')
   calls.execute.mockImplementation(async (node, context) => {
     if (node.kind === 'text') return generateText(node, { projectTarget: context.projectTarget, runTask: async () => ({ id: 'text-task', kind: 'chat', status: 'succeeded', assets: [], raw: { choices: [{ message: { content: 'generated output' } }] } }) })
@@ -283,14 +288,15 @@ it.each(['append', 'replace'] as const)('manual edits after original generateTex
   const text = useGenerationCanvasStore.getState().addNode({ kind: 'text', prompt: 'text instruction' })
   const image = useGenerationCanvasStore.getState().addNode({ kind: 'image', prompt: 'image instruction' })
   const doc = (text: string): TiptapDocJson => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] })
-  useGenerationCanvasStore.getState().updateNode(text.id, { contentJson: doc('original'), meta: { modelVendor: 'v', modelKey: 'm', textGenMode: mode } })
+  useGenerationCanvasStore.getState().writeNodeBody(text.id, doc('original'))
+  useGenerationCanvasStore.getState().updateNode(text.id, { meta: { modelVendor: 'v', modelKey: 'm', textGenMode: mode } })
   useGenerationCanvasStore.getState().connectNodes(text.id, image.id, 'reference')
   calls.execute.mockImplementation(async (node, context) => generateText(node, {
     projectTarget: context.projectTarget,
     runTask: async () => ({ id: 'text-task', kind: 'chat', status: 'succeeded', assets: [], raw: { choices: [{ message: { content: 'generated output' } }] } }),
   }))
   const assertAuthorCurrent = async () => {
-    if (calls.execute.mock.calls.length === 1) useGenerationCanvasStore.getState().updateNode(text.id, { contentJson: doc('UNAPPROVED DRAFT') })
+    if (calls.execute.mock.calls.length === 1) useGenerationCanvasStore.getState().writeNodeBody(text.id, doc('UNAPPROVED DRAFT'))
   }
   await confirmAndRunPlan(planCanvasGenerationScope('group', [text.id, image.id], useGenerationCanvasStore.getState()), {
     placement: selectionPlacement(), initiator: 'user' as const, concurrency: 1, assertCurrent: async () => {}, assertAuthorCurrent,
@@ -306,7 +312,8 @@ it('same-wave image admission during original text content delivery accepts legi
   const text = useGenerationCanvasStore.getState().addNode({ kind: 'text', prompt: 'text instruction' })
   const image = useGenerationCanvasStore.getState().addNode({ kind: 'image', prompt: 'image instruction' })
   const doc = (text: string): TiptapDocJson => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] })
-  useGenerationCanvasStore.getState().updateNode(text.id, { contentJson: doc('original'), meta: { modelVendor: 'v', modelKey: 'm', textGenMode: 'replace' } })
+  useGenerationCanvasStore.getState().writeNodeBody(text.id, doc('original'))
+  useGenerationCanvasStore.getState().updateNode(text.id, { meta: { modelVendor: 'v', modelKey: 'm', textGenMode: 'replace' } })
   useGenerationCanvasStore.getState().connectNodes(text.id, image.id, 'reference')
   let release: () => void = () => {}
   const contentChanged = new Promise<void>(resolve => { release = resolve })
@@ -324,20 +331,23 @@ it('same-wave image admission during original text content delivery accepts legi
 })
 
 
-it('same-wave downstream accepts the actual streaming body atomically sealed by its admitted text run', async () => {
+it('a same-wave downstream node never receives a half-written body', async () => {
   await session.open('project-a')
   const text = useGenerationCanvasStore.getState().addNode({ kind: 'text', prompt: 'text instruction', meta: { modelVendor: 'v', modelKey: 'm', textGenMode: 'replace' } })
   const image = useGenerationCanvasStore.getState().addNode({ kind: 'image', prompt: 'image instruction' })
+  useGenerationCanvasStore.getState().writeNodeBody(text.id, { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'original' }] }] })
   useGenerationCanvasStore.getState().connectNodes(text.id, image.id, 'reference')
   let releaseDelta!: () => void
   let releaseImage!: () => void
   const deltaDelivered = new Promise<void>(resolve => { releaseDelta = resolve })
   const imageExecuted = new Promise<void>(resolve => { releaseImage = resolve })
+  let received: string[] = []
   let guardCount = 0
   const assertAuthorCurrent = async () => { if (++guardCount === 2) await deltaDelivered }
   calls.execute.mockImplementation(async (node, context) => {
     if (node.kind === 'text') return generateText(node, {
       projectTarget: context.projectTarget,
+      onTextDelta: context.onTextDelta,
       runTextStream: async (_vendor, _request, _projectId, options) => {
         options.onDelta?.('streamed chunk')
         releaseDelta()
@@ -345,7 +355,7 @@ it('same-wave downstream accepts the actual streaming body atomically sealed by 
         return { id: 'text-task', kind: 'chat', status: 'succeeded', assets: [], raw: { choices: [{ message: { content: 'streamed chunk' } }] } }
       },
     })
-    expect(projectConnectedTextInputs(node, context).map((input) => input.text)).toEqual(['streamed chunk'])
+    received = projectConnectedTextInputs(node, context).map((input) => input.text)
     releaseImage()
     return [{ id: 'image-result', type: 'image', url: 'nomi-local://asset/a.png', createdAt: 1 }]
   })
@@ -353,13 +363,14 @@ it('same-wave downstream accepts the actual streaming body atomically sealed by 
     placement: selectionPlacement(), initiator: 'user' as const, concurrency: 2, assertCurrent: async () => {}, assertAuthorCurrent,
   })
   expect(calls.execute).toHaveBeenCalledTimes(2)
+  expect(received).toEqual(['original'])
 })
 
 it.each(['append', 'replace'] as const)('failed streamed %s stops until the user submits the current document', async mode => {
   await session.open('project-a')
   const original: TiptapDocJson = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'approved initial document' }] }] }
   const node = useGenerationCanvasStore.getState().addNode({ kind: 'text', prompt: 'approved instruction', meta: { modelVendor: 'v', modelKey: 'm', textGenMode: mode } })
-  useGenerationCanvasStore.getState().updateNode(node.id, { contentJson: original })
+  useGenerationCanvasStore.getState().writeNodeBody(node.id, original)
   const stream = vi.fn<NonNullable<GenerateTextOptions['runTextStream']>>(async (_vendor, _request, _projectId, options) => {
     if (stream.mock.calls.length === 1) {
       options.onDelta?.('failed partial chunk')

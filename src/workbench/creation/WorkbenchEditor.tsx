@@ -172,9 +172,10 @@ export default function WorkbenchEditor(): JSX.Element {
   const documentId = useWorkbenchStore((state) => activeDocumentOf(state).id)
 
   const handleSelectionChange = React.useCallback(
-    (text: string) => {
+    (selection: { text: string } | null) => {
+      const text = selection?.text ?? ''
       setSelectionState((current) => {
-        if (!current.text && !text.trim()) return current
+        if (!current.text && !text) return current
         return { text, version: current.version + 1 }
       })
     },

@@ -2,8 +2,8 @@ import { getSchema, markInputRule, markPasteRule, type AnyExtension } from '@tip
 import { Highlight } from '@tiptap/extension-highlight'
 import { TaskItem, TaskList } from '@tiptap/extension-list'
 import { TableKit } from '@tiptap/extension-table'
-import { Slice, type Node as ProseMirrorNode, type Schema } from '@tiptap/pm/model'
-import type { Transform } from '@tiptap/pm/transform'
+import { Fragment, Slice, type Node as ProseMirrorNode, type Schema } from '@tiptap/pm/model'
+import { ReplaceStep, Transform } from '@tiptap/pm/transform'
 import StarterKit from '@tiptap/starter-kit'
 
 /**
@@ -38,6 +38,17 @@ let contentSchema: Schema | undefined
 /** 同一份内容规则的 schema，给没有编辑器的地方解析正文。 */
 export function richTextSchema(): Schema {
   return contentSchema ??= getSchema(RICH_TEXT_CONTENT_EXTENSIONS)
+}
+
+/** 存着的正文 → 文档；有这一版不认识的格式（或不成一篇）就是 null。 */
+export function parseRichText(body: unknown): ProseMirrorNode | null {
+  try {
+    const doc = richTextSchema().nodeFromJSON(body)
+    doc.check()
+    return doc
+  } catch {
+    return null
+  }
 }
 
 /** 区间文字 + 每个字符对应的文档位置（块之间补的换行没有位置，记 -1）。 */
@@ -79,8 +90,16 @@ export function rangeText(doc: ProseMirrorNode, from: number, to: number): strin
   return readRange(doc, from, to).text
 }
 
+/** 正文里的一段：位置，加上当时的字。 */
+export type TextSpan = { from: number; to: number; text: string }
+
+/** 这个位置上还是那几个字。 */
+export function spanHolds(doc: ProseMirrorNode, { from, to, text }: TextSpan): boolean {
+  return from < to && to <= doc.content.size && rangeText(doc, from, to) === text
+}
+
 /** 选区两头的空白不算要改的字：缩到第一个 / 最后一个非空白字符。 */
-export function trimmedRange(doc: ProseMirrorNode, from: number, to: number): { from: number; to: number; text: string } | null {
+export function trimmedRange(doc: ProseMirrorNode, from: number, to: number): TextSpan | null {
   const { text, positions } = readRange(doc, from, to)
   let start = 0
   let end = text.length
@@ -118,4 +137,23 @@ export function replaceWithBlocks(tr: Transform, from: number, to: number, { con
   const atHead = !start && $from.parent.isTextblock && $from.parentOffset === 0 && (from < to || to < $to.end())
   const head = atHead ? $from.before() : from
   tr.replaceRange(head, from < to ? to : head, new Slice(content, Number(start), Number(end)))
+}
+
+/** 把文档变成 `next`，只动不一样的那一截：没变的地方光标、选区都留在原处。 */
+export function replaceChanged(tr: Transform, next: ProseMirrorNode): void {
+  const start = tr.doc.content.findDiffStart(next.content)
+  if (start === null) return
+  const end = tr.doc.content.findDiffEnd(next.content)!
+  // 两头各数各的，重复的字会数重：重叠多少，终点就往后让多少。
+  const overlap = Math.max(0, start - Math.min(end.a, end.b))
+  tr.step(new ReplaceStep(start, end.a + overlap, next.slice(start, end.b + overlap)))
+}
+
+/** 没有编辑器时换掉正文里的一段。正文认不出、那一段的字已经不是原来的 → null，一个字都不动。 */
+export function replaceSpan(body: unknown, span: TextSpan, blocks: readonly unknown[]): ReturnType<ProseMirrorNode['toJSON']> | null {
+  const doc = parseRichText(body)
+  if (!doc || !spanHolds(doc, span)) return null
+  const tr = new Transform(doc)
+  replaceWithBlocks(tr, span.from, span.to, new Slice(Fragment.from(blocks.map((block) => richTextSchema().nodeFromJSON(block))), 0, 0))
+  return tr.doc.toJSON()
 }

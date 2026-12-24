@@ -79,8 +79,8 @@ function settleNodeFacts(
     const pending = held[node.id]
     if (!pending?.length) return node
     const landed = reapplyLandedOutcomes(node, pending)
-    returned.push({ node: landed, outcomes: pending })
-    return landed
+    returned.push(landed)
+    return landed.node
   })
   return { nodes, returned }
 }

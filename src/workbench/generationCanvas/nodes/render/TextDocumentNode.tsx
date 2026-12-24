@@ -34,10 +34,10 @@ import { requestTaskCancel } from '../../runner/localTaskControl'
 import { taskCancelRoute } from '../../model/taskCancelRoute'
 import { presetBlockHint, runTextPreset, useTextPresetBlocks } from '../textProcessRun'
 import { TEXT_PROCESS_PRESET_LABEL_KEY, countSplitItems, type TextProcessPresetId } from '../../runner/textProcessPresets'
-import { docToPlainText, textDocumentDigest } from '../../runner/textGenerationDocument'
+import { docToPlainText } from '../../runner/textGenerationDocument'
 import { NomiLoadingMark, TooltipProvider } from '../../../../design'
 import { useNodePromptFocusRequest } from '../nodePromptFocus'
-import { landSelectionRewrite } from '../../runner/textActions'
+import type { TextSpan } from '../../../common/richTextContent'
 import { resolveNodeVisualSize } from '../nodeSizing'
 
 const EMPTY_DOC: JSONContent = { type: 'doc', content: [] }
@@ -61,20 +61,20 @@ function TextDocumentNodeImpl({ node, onEditingChange }: Props): JSX.Element {
   const isListDetail = host === 'list-detail'
   const { writeNodeBody, commitPersistedChange } = useCanvasNodeActions()
 
-  const handleChange = React.useCallback(
-    (json: JSONContent) => {
-      writeNodeBody(node.id, json as unknown as TiptapDocJson, { persist: false })
+  const handleChange = React.useCallback<NomiEditorOwner<JSONContent>['write']>(
+    (json, _previous, mapping) => {
+      writeNodeBody(node.id, json as unknown as TiptapDocJson, { persist: false, mapping })
     },
     [node.id, writeNodeBody],
   )
 
-  // 把最新选区文本存进 meta（persist:false），供「改写」生成时拼 prompt 用。去重避免抖动。
+  // 选中的那段（字和位置）放进 meta，「改写」起跑时按它定落处。选一下不是改内容：不存盘、不进日志、不占撤销。
   const handleSelectionChange = React.useCallback(
-    (text: string) => {
+    (selection: TextSpan | null) => {
       const store = useGenerationCanvasStore.getState()
       const current = store.nodes.find((candidate) => candidate.id === node.id)
-      if ((current?.meta?.textGenSelection ?? '') === text) return
-      store.updateNode(node.id, { meta: { ...(current?.meta || {}), textGenSelection: text } }, { persist: false })
+      if (!selection && !current?.meta?.textGenSelection) return
+      store.updateNode(node.id, { meta: { ...(current?.meta || {}), textGenSelection: selection } }, { persist: false, emit: false, history: false })
     },
     [node.id],
   )
@@ -85,14 +85,9 @@ function TextDocumentNodeImpl({ node, onEditingChange }: Props): JSX.Element {
     subscribe: useGenerationCanvasStore.subscribe,
     getSnapshot: () => (useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === node.id)?.contentJson ?? EMPTY_DOC) as JSONContent,
     write: handleChange,
-    landedRun: () => {
-      const current = useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === node.id)
-      const run = current?.runs?.[0]
-      return run?.textDocumentDigest && run.textDocumentDigest === textDocumentDigest(current?.contentJson) ? run.id : undefined
-    },
   }), [node.id, handleChange])
 
-  const { editor, tools } = useNomiRichTextEditor({
+  const { editor } = useNomiRichTextEditor({
     owner: bodyOwner,
     placeholder: '',
     onSelectionChange: handleSelectionChange,
@@ -105,21 +100,6 @@ function TextDocumentNodeImpl({ node, onEditingChange }: Props): JSX.Element {
   }, [isFocused, onEditingChange])
   React.useEffect(() => () => onEditingChange?.(false), [onEditingChange])
   const actions = useRichTextActions(editor, NODE_FORMAT_ACTION_IDS)
-
-  // 「改写」落地：textActions 拿不到 ProseMirror 选区位置，只打了 textPendingSelectionApply 标记；
-  // 这里在节点编辑器里换掉当前选区。seed=挂载时已有 result.id，避免项目加载时重放。
-  const lastAppliedResultIdRef = React.useRef<string | null>(node.result?.id ?? null)
-  const resultId = node.result?.id
-  const pendingApplyId = node.meta?.textPendingSelectionApply
-  React.useEffect(() => {
-    if (!resultId || pendingApplyId !== resultId) return
-    if (lastAppliedResultIdRef.current === resultId) return
-    lastAppliedResultIdRef.current = resultId
-    const text = (node.result?.text || '').trim()
-    if (text && editor) tools.applyAtRange(text, editor.state.selection)
-    // 换好的整篇是这次付费改写的落地：走同一个落地写口，撤销 / 重做不撤掉它。
-    landSelectionRewrite(node.id, resultId, text && editor ? editor.getJSON() as unknown as TiptapDocJson : null)
-  }, [resultId, pendingApplyId, node.id, node.result?.text, tools, editor])
 
   // 配方 / 节点提示词聚焦请求要把光标放进正文（nodes/nodePromptFocus）。
   const focusEditor = React.useMemo(() => (editor ? () => {
