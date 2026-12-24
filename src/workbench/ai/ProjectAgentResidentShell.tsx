@@ -228,17 +228,8 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
   // 两条同时在的时候先印沙箱那条——它解释的是**另一条为什么不作数**（开着全自动仍逐条问），
   // 顺序反过来读起来就是自相矛盾。
   const sandboxInactive = data.snapshot.active.sandboxInactive
-  const acpCapabilityNote = isExternalHost ? (
-    <div
-      className="rounded-nomi-sm bg-nomi-ink-05 px-2.5 py-1 text-micro text-nomi-ink-60"
-      data-acp-honest-note="true"
-    >
-      {t('agentPanelV4.acpHost.honestNote')}
-    </div>
-  ) : null
-  const composerBanner = sandboxInactive || autoModeBanner || acpCapabilityNote ? (
+  const composerBanner = sandboxInactive || autoModeBanner ? (
     <>
-      {acpCapabilityNote}
       {sandboxInactive ? <V4SandboxNotice text={v4SandboxNoticeText(sandboxInactive, t)} /> : null}
       {autoModeBanner}
     </>
