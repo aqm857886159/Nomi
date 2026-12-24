@@ -7,6 +7,7 @@ import { cn } from '../../utils/cn'
 import { useWorkbenchStore } from '../workbenchStore'
 import { computeTimelineDuration } from '../timeline/timelineMath'
 import { usePlayableTimeline } from '../timeline/timelinePlaybackUrl'
+import { timelineTimecodePrecise } from '../timeline/timelineTimecode'
 
 const MAX_THUMBS = 12
 
@@ -22,8 +23,7 @@ export function TimelineStrip({ onExpand, label, expandLabel, icon, expandIcon }
   const summary = React.useMemo(() => {
     const clips = (timeline.tracks ?? []).flatMap((track) => track.clips ?? [])
     const clipCount = clips.length + (timeline.textClips?.length ?? 0)
-    const totalSeconds = Math.round(computeTimelineDuration(timeline) / Math.max(1, timeline.fps))
-    const durationLabel = `${Math.floor(totalSeconds / 60)}:${String(totalSeconds % 60).padStart(2, '0')}`
+    const durationLabel = timelineTimecodePrecise(computeTimelineDuration(timeline), timeline.fps)
     const thumbs = clips
       .filter((clip) => clip.type !== 'audio')
       .sort((a, b) => a.startFrame - b.startFrame)

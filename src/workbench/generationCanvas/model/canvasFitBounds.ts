@@ -56,7 +56,4 @@ export function unionCanvasFitBounds(rects: readonly (CanvasFitRect | null | und
   return { x: left, y: top, width: right - left, height: bottom - top }
 }
 
-/** Shared readable lower bound for explicit fit, gestures and creation reveal. */
-export const CANVAS_MIN_ZOOM = 0.2
-
-export const CANVAS_MAX_ZOOM = 3
+export { CANVAS_MIN_ZOOM, CANVAS_MAX_ZOOM } from '../../../../electron/shared/canvas/canvasViewports'

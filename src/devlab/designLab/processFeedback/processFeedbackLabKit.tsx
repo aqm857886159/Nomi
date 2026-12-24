@@ -1,4 +1,5 @@
 import React, { type JSX } from 'react'
+import { TooltipProvider } from '../../../design/tooltip'
 import BaseGenerationNode from '../../../workbench/generationCanvas/nodes/BaseGenerationNode'
 import { useGenerationCanvasStore } from '../../../workbench/generationCanvas/store/generationCanvasStore'
 import { useGenerationQueueStore } from '../../../workbench/generationCanvas/runner/generationQueueStore'
@@ -95,7 +96,7 @@ function Surfaces({ zoom }: { zoom: number }): JSX.Element | null {
       <BaseGenerationNode node={node} selected={false} readOnly />
     </div>
     <div data-process-task className="w-full rounded-nomi border border-nomi-line bg-nomi-paper">{row ? <TaskRow row={row} /> : null}</div>
-    <div data-process-timeline className="relative h-16"><TimelineClip clip={clip} /></div>
+    <div data-process-timeline className="relative h-16"><TooltipProvider><TimelineClip clip={clip} /></TooltipProvider></div>
   </div>
 }
 

@@ -23,6 +23,10 @@ export function listHtmlFiles(root = repoRoot) {
     .sort()
 }
 
+// Wrangler 的站点级错误响应不占公开路由，不参与收录页的双语配对、SEO 和退役重定向检查。
+export const NOT_FOUND_PAGE = 'marketing/404.html'
+export const listIndexableHtmlFiles = (root = repoRoot) => listHtmlFiles(root).filter((file) => file !== NOT_FOUND_PAGE)
+
 export const readRelative = (root, relativePath) => fs.readFileSync(path.join(root, relativePath), 'utf8')
 
 /** 是不是一个真实存在的文件（目录不算：`marketing/models` 是目录，`/models` 要落到 models.html）。 */

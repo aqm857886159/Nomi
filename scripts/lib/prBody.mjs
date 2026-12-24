@@ -8,7 +8,7 @@
 // 2026-09-17 PR #804 就是这么白烧了一轮（正文比 push 晚 19 秒）。最近 40 次 quality-gate 里
 // Contracts 红了 7 次，door-map 4 次、prior-art 2 次，绝大部分是这一类。
 //
-// 改法两半，本文件是第一半：**正文一律现取**（`gh pr view --json body`），不再读事件负载。
+// 改法两半，本文件是第一半：**标题、正文、创建时间一起现取**（`gh pr view`），不再读事件负载。
 // 现取的正文和作者屏幕上看到的是同一份，所以「改完正文重跑这个 job」就能变绿，不必重推。
 // 第二半在 scripts/pre-push-contracts.mjs（pre-push 钩子的入口）：push 前在本地先跑一遍同样的判据，
 // 让「正文没写全」在推之前就被发现，而不是四十分钟以后。
@@ -42,7 +42,7 @@ export function ghPullRequestBody(args, cwd, opts = {}) {
 }
 
 /**
- * @returns {{available: true, body: string, source: string}
+ * @returns {{available: true, body: string, source: string, title?: string, createdAt?: string}
  *   | {available: false, required: boolean, reason: string}}
  * `required: true` 的不可用一律是红（调用方不许当跳过）。
  */
@@ -80,9 +80,13 @@ export function resolvePullRequestBody({
   const number = String(env.NOMI_PR_NUMBER ?? '').trim()
   const args = ['pr', 'view']
   if (number) args.push(number)
-  args.push('--json', 'body', '--jq', '.body')
+  args.push('--json', 'title,body,createdAt')
   try {
-    return { available: true, body: fetchBody(args, cwd), source: number ? `gh pr view ${number}` : 'gh pr view' }
+    const { title, body, createdAt } = JSON.parse(fetchBody(args, cwd))
+    if (typeof title !== 'string' || !title.trim() || typeof body !== 'string') {
+      return { available: false, required: true, reason: 'gh pr view 缺少 PR 标题或正文' }
+    }
+    return { available: true, title, body, createdAt, source: number ? `gh pr view ${number}` : 'gh pr view' }
   } catch (error) {
     // 只有能识别出的「这个分支没有 PR」才允许走草稿 / 跳过；其余（超时、没装 gh、没登录、没权限、网络错）一律是明确的红，写清下一步
     const stderrText = `${error && error.stderr ? error.stderr : ''}${'\n'}${error instanceof Error ? error.message : String(error)}`

@@ -42,6 +42,11 @@ const FULL_CARD = [
   '报告：https://example.com/report 验收线：线 B',
 ].join('\n')
 
+const GLUE_PR = {
+  title: 'feat: 扩展示例逻辑',
+  body: `${FULL_CARD}\n归谁：唯一主人（src/glue.ts）`,
+}
+
 const SELF_WRITTEN_REGISTRY = {
   enforceFrom: '2026-01-01',
   domainRoots: [],
@@ -155,6 +160,7 @@ function createMergeFixture(t, { base = {}, head = {}, postForkMain = null } = {
 
 function makeFakeGh({
   headSha,
+  title = 'docs: 更新示例说明',
   body = FULL_CARD,
   checks = GREEN_CHECKS,
   mergeStateStatus = 'CLEAN',
@@ -172,6 +178,7 @@ function makeFakeGh({
       // 第 1 次是 merge-pr 的扫描前读；第 2 次是 runPreflight 读；第 3 次是 merge-pr 的合并前复核
       const isFinalView = viewCount >= 3 && fields.includes('mergeStateStatus')
       const base = {
+        title,
         body,
         headRefOid: headSha,
         baseRefName: 'main',
@@ -181,7 +188,9 @@ function makeFakeGh({
         isDraft: false,
         mergeStateStatus,
       }
-      return JSON.stringify(isFinalView && secondViewOverrides ? { ...base, ...secondViewOverrides } : base)
+      // 只返回 --json 点名的字段，漏取标题时让真实预检拦下。
+      const view = isFinalView && secondViewOverrides ? { ...base, ...secondViewOverrides } : base
+      return JSON.stringify(Object.fromEntries(fields.split(',').map(key => [key, view[key]])))
     }
     throw new Error(`unexpected gh read: ${args.join(' ')}`)
   }
@@ -217,7 +226,7 @@ test('反例 1：合并树超过 self-written-loc-baseline.json 必拒，永不�
       'scripts/self-written-loc-baseline.json': { maxLoc: 3 },
     },
   })
-  const gh = makeFakeGh({ headSha: fixture.headSha })
+  const gh = makeFakeGh({ headSha: fixture.headSha, ...GLUE_PR })
   const out = captureLogs()
   const preflightStdout = []
   t.mock.method(console, 'log', (...args) => preflightStdout.push(args.map(String).join(' ')))
@@ -316,7 +325,8 @@ test('正例：干净 PR 通过真实 merge-preflight 后，精确执行 gh pr m
       'src/glue.ts': 'a\nb\nc\nd\n',
     },
   })
-  const gh = makeFakeGh({ headSha: fixture.headSha })
+  const pr = { headSha: fixture.headSha, ...GLUE_PR }
+  const gh = makeFakeGh(pr)
   const out = captureLogs()
   const code = mergePrMain(['42'], {
     execRead: gh.execRead,
@@ -330,7 +340,7 @@ test('正例：干净 PR 通过真实 merge-preflight 后，精确执行 gh pr m
   assert.deepEqual(gh.writes, [['pr', 'merge', '42', '--merge', '--match-head-commit', fixture.headSha]])
 
   // --dry-run 不调 execWrite
-  const dryGh = makeFakeGh({ headSha: fixture.headSha })
+  const dryGh = makeFakeGh(pr)
   const dryOut = captureLogs()
   const dryCode = mergePrMain(['--', '42', '--dry-run'], {
     execRead: dryGh.execRead,

@@ -69,8 +69,9 @@ const BOARD = {
 }
 
 // 「最挤」那几行该走到第几步（对照表 E1–E10；E5 / E6 是 Windows，这台机器量不到，记 unverified）。
+// 中文 700 是第 ③ 步：「预览」后面的时长写全到 12:13.33，比只写到秒宽约 16px，和英文、Windows 一样要把数字收起来。
 const CROWDED_STEPS = {
-  'zh-CN': { 700: 2, 900: 2, '900-installFailed': 2 },
+  'zh-CN': { 700: 3, 900: 2, '900-installFailed': 2 },
   en: { 700: 3, 900: 2, '900-installFailed': 3 },
 }
 

@@ -410,7 +410,7 @@ try {
   const clipNodeIsWideEnough = (await clip.boundingBox())?.width >= 750
   const rulerBoxBeforeDrag = await clip.getByTestId('clip-node-ruler').boundingBox()
   const mediaLaneBox = await clip.getByTestId('clip-node-media-lane').boundingBox()
-  const thirtySecondLabelBox = await clip.getByText('00:30', { exact: true }).boundingBox()
+  const thirtySecondLabelBox = await clip.getByText('0:30.00', { exact: true }).boundingBox()
   const axisViewportBox = await clip.getByTestId('clip-node-axis-content').locator('..').boundingBox()
   const rulerDoesNotOverlapMedia = Boolean(rulerBoxBeforeDrag && mediaLaneBox && rulerBoxBeforeDrag.y + rulerBoxBeforeDrag.height <= mediaLaneBox.y)
   const thirtySecondHasTrailingSpace = Boolean(
