@@ -95,6 +95,24 @@
 - `set_clip_properties` 的 `ripple` 同时管裁头和定长。只管定长的话，「开头剪掉 1 秒，后面跟上」就写不出来；内核里裁头带 `ripple` 是这一段开头不动、后面的跟着往前，正好是「后面跟着新的结尾」。
 - `move` 的 `"end"` 只在挪动这条规则里认，不写进共用的「排在谁前面」：放镜头不写位置就是接在最后，再给它一个 `"end"` 就是同一件事两种写法。
 
+### 一次最多写几条
+
+以前是所有操作合起来最多 128 步，现在每个工具只管自己那一串。上限写在参数表里，模型调用前就看得见；同一轮连着调几个工具，仍合成一步撤销。
+
+| 工具 | 一次最多 |
+|---|---|
+| `add_clips`、`insert_clips` | 48 个素材，和操作表里放镜头那一行是同一个数 |
+| `move_clips`、`split_clips`、`set_clip_properties`、`set_transitions` | 64 条 |
+| `remove_clips`、`add_texts`、`update_texts` | 128 条 |
+| `swap_clip_media` | 一次一段 |
+
+超了就整个调用不跑、时间轴不动，在参数检查那一步回。原话（真跑出来的，以 `move_clips` 为例）：
+
+> Validation failed for tool "move_clips" (tool_arguments_invalid): nothing ran. Fix 1 field:
+> - moves: allows at most 64 item(s).
+>
+> Next: Fix the listed fields and call move_clips again with the same intent. Fields that belong to another operation must be left out.
+
 ### 比旧工具少的三样
 
 1. 一批里跨种类「要么全成要么全不成」。补法：同一轮的改动合成一步撤销，创作者按一次就全退。
