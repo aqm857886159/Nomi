@@ -19,8 +19,12 @@
   "group": "⑦ 文稿长文打字",
   "budgetStatus": "proposed",
   "budgetBasis": "和 canvas-text-node-typing 同一口径与预算：模型在写也要跟手，按键到上屏 ≤50ms；2026-12-24 起写的时候正文可以照样改，以前这时候打的字会被盖掉",
-  "measurement": {
-    "state": "pending",
-    "reason": "等安静窗口（负载低于 10）量第一次"
+  "baseline": {
+    "median": 16.4,
+    "p95": 17.2,
+    "runs": 5,
+    "machine": "darwin arm64 Apple M5 x10 / 24GB",
+    "date": "2026-12-24",
+    "commit": "83d9ee70d3"
   }
 }
