@@ -49,9 +49,8 @@ describe('laneViewModel against a projection a real pi lane produced', () => {
 
   it('shows the receipt as one line per call, not one line per event', () => {
     const model = laneViewModel(fixture as unknown as LaneProjection, labels)
-    // 投影里是 4 段（两次调用 + 两次结果），面板上是 2 行收据。今天那 7 条一模一样的
-    // 红收据堆在下面，就是因为每个事件各占一行。
-    expect((fixture as unknown as LaneProjection).parts.filter((part) => part.kind.startsWith('tool-'))).toHaveLength(4)
+    // ACP ToolCall 统一契约：投影里本身就是 2 条 kind: 'tool' 行，面板上是 2 行收据。
+    expect((fixture as unknown as LaneProjection).parts.filter((part) => part.kind === 'tool')).toHaveLength(2)
     expect(model.items.filter((item) => item.kind === 'tool')).toHaveLength(2)
   })
 

@@ -33,14 +33,18 @@ vi.mock('../export/mediaProbe', () => ({
   probeMediaMetadata: vi.fn(async (_file: string, options?: { signal?: AbortSignal }) => { mock.probeSignals.push(options?.signal); return { durationSeconds: 12, hasAudio: true, fps: 25 } }),
 }))
 vi.mock('../assets/projectCacheFile', () => ({
-  writeProjectCacheFile: (_projectId: string, _bytes: Buffer, kind: string) => { mock.cacheWrites.push(kind); return { url: `nomi-local://isolated/${kind}` } },
+  projectCacheFile: async ({ bucket, produce }: { bucket: string; produce: () => Promise<Buffer | null> }) => {
+    if (!await produce()) return null
+    mock.cacheWrites.push(bucket)
+    return { url: `nomi-local://isolated/${bucket}` }
+  },
 }))
 vi.mock('./extractVideoFrame', () => ({
   resolveVideoLocalPath: vi.fn(async (_url: string, _projectId: string, signal?: AbortSignal) => { mock.resolveSignals.push(signal); return { filePath: '/isolated/clip.mp4', cleanup: () => undefined } }),
 }))
 vi.mock('../logging/logger', () => ({ logInfo: vi.fn() }))
 
-import { extractAudioTrack, resetAudioTrackCacheForTests } from './extractAudioTrack'
+import { extractAudioTrack } from './extractAudioTrack'
 import { detectShotCuts } from './detectShotCuts'
 
 const payload = { videoUrl: 'nomi-local://isolated/clip.mp4', projectId: 'isolated' }
@@ -53,7 +57,6 @@ beforeEach(() => {
   mock.probeSignals.length = 0
   mock.resolveSignals.length = 0
   mock.cacheWrites.length = 0
-  resetAudioTrackCacheForTests()
 })
 
 describe('取音轨', () => {

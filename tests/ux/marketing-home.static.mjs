@@ -180,7 +180,6 @@ for (const [locale, html] of [['zh-CN', zh], ['en', en]]) {
   expect(!/data-demo-canvas|class="demo-/.test(html), 'the hand-built fake canvas is gone')
   expect(html.includes(`href="${locale === 'en' ? '/en/docs' : '/docs'}"`), 'footer links to docs')
   expect(!html.includes('AI 剪辑') && !html.includes('AI editing.'), 'community copy dropped the retired AI-editing narrative')
-  expect(html.includes(`macOS ${macFloor}+`), `macOS minimum version matches what Electron ${electronMajor} requires`)
   expect(html.includes(`"softwareVersion":"${releaseVersion}"`), 'structured data matches the release version')
   // 语言建议条取代了按浏览器语言自动跳转：提示条在页面里、默认隐藏，由脚本按首选语言显示；任何地方都没有自动跳转。
   expect(html.includes('data-locale-hint') && html.includes('data-locale-hint-close') && /data-locale-hint[^>]*\bhidden\b/.test(html), 'locale hint bar is in the page and hidden by default')
@@ -207,7 +206,6 @@ for (const html of [zhQuickstart, enQuickstart]) {
   expect(html.includes('hreflang="zh-CN" href="https://nomiaqm.com/quickstart"') && html.includes('hreflang="en" href="https://nomiaqm.com/en/quickstart"'), 'quickstart pages point at each other')
   expect(html.includes(`data-latest-version>v${releaseVersion}<`), 'quickstart version matches the release')
   expect(html.includes(`"softwareVersion":"${releaseVersion}"`), 'quickstart structured data matches the release version')
-  expect(html.includes(`macOS ${macFloor}+`), `quickstart states the macOS minimum version Electron ${electronMajor} requires`)
   expect(!html.includes("if (location.pathname !== '/') return"), 'quickstart does not redirect by browser language')
   expect(!html.includes('data-film-frame') && !html.includes('author-dialog') && !html.includes('.film-frame {') && !html.includes('.price-table {'), 'quickstart carries no homepage-only markup, script, or styles')
   expect(!/<a[^>]+href="https:\/\/github\.com\/aqm857886159\/Nomi\/releases\/latest"/.test(html), 'quickstart never links to the Releases listing for downloads')
@@ -219,10 +217,19 @@ for (const html of [zhQuickstart, enQuickstart]) {
 const macFirstOpen = [
   { locale: 'zh', home: zh, quickstart: zhQuickstart, names: ['隐私与安全性', '仍要打开'], monterey: ['系统偏好设置', '安全性与隐私', '通用'], rightClick: /右键/ },
   { locale: 'en', home: en, quickstart: enQuickstart, names: ['Privacy &amp; Security', 'Open Anyway'], monterey: ['System Preferences', 'Security &amp; Privacy', 'General'], rightClick: /right-click|control-click/i },
+  { locale: 'ja', home: read('marketing/ja/index.html'), quickstart: read('marketing/ja/quickstart.html'), names: ['プライバシーとセキュリティ', 'このまま開く'], monterey: ['システム環境設定', 'セキュリティとプライバシー', '一般'], rightClick: /右クリック/ },
 ]
 for (const { locale, home, quickstart, names, monterey, rightClick } of macFirstOpen) {
+  const requirement = `macOS ${macFloor}${locale === 'ja' ? '以降' : '+'}`
+  for (const [page, html] of Object.entries({ home, quickstart })) {
+    const downloads = [...html.matchAll(/<a [^>]*href="[^"]*\/Nomi-mac-(arm64|intel)\.dmg"[^>]*>([\s\S]*?)<\/a>/g)]
+    for (const arch of ['arm64', 'intel']) {
+      const options = downloads.filter(([, cpu]) => cpu === arch)
+      expect(options.length > 0 && options.every(([, , label]) => label.includes(requirement)), `${locale} ${page} ${arch} downloads must show ${requirement} for Electron ${electronMajor}`)
+    }
+  }
   const guides = [...home.matchAll(/<section class="mac-install-guide" data-mac-install-guide>([\s\S]*?)<\/section>/g)].map((match) => match[1])
-  const tip = (quickstart.match(/<p class="note"[^>]*>[\s\S]*?<\/p>/g) ?? []).find((item) => names.every((name) => item.includes(name))) ?? ''
+  const tip = quickstart.match(/<li [^>]*id="step-install"[^>]*>([\s\S]*?)<\/li>/)?.[1] ?? ''
   expect(guides.length === 2, `${locale} macOS guide renders in the dialog and the no-JS fallback`)
   for (const [where, text] of [...guides.map((guide) => ['guide', guide]), ['quickstart tip', tip]]) {
     expect(names.every((name) => text.includes(name)), `${locale} ${where} sends a blocked first launch to ${names.join(' → ')}`)

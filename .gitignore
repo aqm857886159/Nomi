@@ -178,7 +178,7 @@ CODEX-REPORT.md
 
 # Agent 的 scratchpad 只住 worktree，不进树：走查/矩阵脚本默认把中间产物写进仓库根
 # scratchpad/（见 tests/ux/media-import-matrix.walk.mjs:31），2026-09-14 因此把 13 个证据文件
-# 连截图一起提进了仓库根。要留档的证据放 docs/evidence/<日期>-<主题>/，不是 scratchpad。
+# 连截图一起提进了仓库根。docs/evidence/<日期>-<主题>/ 只收文本，截图留在 CI 产物或验收机。
 /scratchpad/
 
 # wrangler dev 的本地状态（miniflare 的 sqlite、打包临时文件）：根目录的 wrangler.json 在这里跑 dev 就会生成，

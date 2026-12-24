@@ -299,6 +299,22 @@ const clip = (name: string): string => {
   return chars.length > NAME_MAX ? `${chars.slice(0, NAME_MAX).join('')}…` : name
 }
 
+/** 一行里指认几样东西：`names` 是要写名字的头几个，`total` 是一共几个，多出来的说「等 N 个」。 */
+function nameFew(names: readonly string[], total: number, t: (key: string, options?: Record<string, unknown>) => string): string {
+  const shown = names.slice(0, NAMED).join(t('agentResident.toolDeleteNamesSeparator'))
+  return total > NAMED ? t('agentResident.toolDeleteNamesMore', { names: shown, total, rest: total - NAMED }) : shown
+}
+
+/** 用不了的附件叫什么：主进程只说得出是哪个素材，名字看输入框里那几颗小块。 */
+export function attachmentNames(
+  assetIds: readonly string[],
+  attachments: readonly { assetId?: string; fileName: string }[],
+  t: (key: string, options?: Record<string, unknown>) => string,
+): string | undefined {
+  const names = attachments.filter(({ assetId }) => assetId && assetIds.includes(assetId)).map(({ fileName }) => clip(fileName))
+  return names.length ? nameFew(names, names.length, t) : undefined
+}
+
 export function useDeleteTargetSummary(toolName: string | undefined, args: unknown): string | undefined {
   const { t } = useTranslation()
   const designs = useWorkbenchStore((state) => state.storyboardDesignsByDocumentId)
@@ -314,9 +330,7 @@ export function useDeleteTargetSummary(toolName: string | undefined, args: unkno
       const shot = resolveStoryboardShotLabel(node!, storyboardLabelSource(designs))
       if (shot) return formatStoryboardShotLabel(t, shot)
       return clip(node!.title?.trim() || t('nodePointer.untitled'))
-    }).join(t('agentResident.toolDeleteNamesSeparator'))
-    return ids.length > NAMED
-      ? t('agentResident.toolDeleteNamesMore', { names, total: ids.length, rest: ids.length - NAMED })
-      : names
+    })
+    return nameFew(names, ids.length, t)
   })
 }

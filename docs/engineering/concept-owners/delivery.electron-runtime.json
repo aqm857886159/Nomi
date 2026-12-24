@@ -1,0 +1,26 @@
+{
+  "name": "Electron 运行时版本核验与平台要求",
+  "subject": "delivery.electron-runtime",
+  "lifecycle": "delivery",
+  "authority_kind": "decision",
+  "trust_domain": "tooling",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": { "path": "scripts/electron-install-identity.mjs", "symbol": "inspectElectronInstallIdentity" },
+  "write_api": [
+    { "path": "scripts/electron-install-identity.mjs", "symbol": "inspectElectronInstallIdentity" },
+    { "path": "scripts/marketing/contentShared.mjs", "symbol": "macFloorForElectron" }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "scripts/electron-install-identity.node-test.mjs",
+  "allowed_consumers": [
+    "scripts/check-electron-install.mjs",
+    "scripts/install-electron-runtime.mjs",
+    "scripts/dev-electron.mjs",
+    "scripts/start-electron.mjs",
+    "scripts/lib/nomiClient.mjs",
+    "scripts/marketing/shell.mjs"
+  ],
+  "since": "2026-12-20",
+  "notes": "package.json 的 devDependencies.electron 决定精确版本。桌面构建核对本工作树的包、下载目录和可执行文件。静态站按同一声明生成最低系统要求，无需安装桌面运行时。"
+}

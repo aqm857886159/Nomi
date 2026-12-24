@@ -10,13 +10,14 @@
 import { runQuotedTask } from './_runQuotedTask.mjs'
 import { launchNomiApp } from "./_launchApp.mjs";
 import { paidProviderKey } from "./_paidProviderKey.mjs";
+import { WALK_SKIPPED_EXIT_CODE } from './_walkSkipCode.mjs'
 
 
 // 额度安全闸（opt-in）：默认跳过，防跑 e2e 套件时误烧额度。显式 APIMART_E2E=1（用 app 已配的 key）
 // 或设 NOMI_SPEND_OK=1 APIMART_API_KEY=xxx 才真跑。对齐 seedance.e2e 的「不显式就不花钱」。
 if (!process.env.APIMART_E2E && !paidProviderKey("APIMART_API_KEY")) {
   console.log("SKIP seedance-apimart.e2e: 会花额度。显式 APIMART_E2E=1 node tests/ux/seedance-apimart.e2e.mjs 才跑（用 app 已配 apimart key）。");
-  process.exit(0);
+  process.exit(WALK_SKIPPED_EXIT_CODE);
 }
 const FIRST = process.env.SEEDANCE_FF || "https://picsum.photos/seed/nomi-ff/1280/720";
 const LAST = process.env.SEEDANCE_LF || "https://picsum.photos/seed/nomi-lf/1280/720";
@@ -66,7 +67,7 @@ try {
     if (!hasKey) {
       console.log("SKIP seedance-apimart.e2e: apimart 未配 API key（在 app「模型接入」里配，或设 APIMART_API_KEY）。");
       await close();
-      process.exit(0);
+      process.exit(WALK_SKIPPED_EXIT_CODE);
     }
     assert(true, "apimart 已配 key（用已存的，自解密）");
   }

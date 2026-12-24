@@ -1,9 +1,14 @@
 import { describe, expect, it, vi } from 'vitest'
+import { plannedInputFromCandidate } from '../../src/workbench/generationCanvas/agent/candidateNodeMeta'
+import { buildModelEntryIndex, buildPlannedNodeMeta } from '../../src/workbench/generationCanvas/agent/plannedNodeMeta'
+import { buildAgentModelEntries } from '../../src/workbench/generationCanvas/agent/availableModels'
+import { ASPECT_EXPLICIT_META_KEY } from '../../src/workbench/generationCanvas/nodes/aspectExplicit'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
 import { buildMaterializeShotsPayload, canvasLandingOperationId, landCanvasForRun, materializeShotsSignature } from './multiShotCanvasLanding'
+import { artifactFromMaterializationReceipt } from './productionGenerationMaterialization'
 import type { ProductionRun, ProductionJob, ProductionGenerationShot, ProductionArtifact } from './productionRunTypes'
 
 // P4 S5 — 从 Run 投影出 materialize-shots 载荷（确认即落只投占位；打开项目补齐带上已完成 result）。
@@ -48,6 +53,22 @@ describe('buildMaterializeShotsPayload · 锚种类与锚依赖（PR-0）', () =
 })
 
 describe('buildMaterializeShotsPayload', () => {
+  it('lands a derived ratio without turning it into an explicit choice', () => {
+    const entries = buildModelEntryIndex(buildAgentModelEntries([
+      { value: 'magi-2', label: 'MAGI-2', vendor: 'apimart', meta: { archetypeId: 'magi-2' } },
+    ]))
+    for (const explicit of [false, true]) {
+      const item = shot('video')
+      const candidate = { ...item.candidate, modelId: 'magi-2', mode: 'image_to_video', modeId: 'i2v',
+        parameters: { aspect_ratio: '1:1' }, ...(!explicit ? { derivedVideoAspectKey: 'aspect_ratio' } : {}) }
+      const payload = buildMaterializeShotsPayload(run([{ ...item, candidate }]), { projectRoot: null })!
+      const input = plannedInputFromCandidate(payload.shots[0]!.candidate)!
+      const meta = buildPlannedNodeMeta(input, entries)!
+      expect(meta.aspect_ratio).toBe('1:1')
+      expect(meta[ASPECT_EXPLICIT_META_KEY]).toBe(explicit ? true : undefined)
+    }
+  })
+
   it('投影完整草稿，included 仅决定付费批次；未生成时无 result', () => {
     const r = run([
       shot('a1', { role: 'anchor' }),
@@ -198,7 +219,7 @@ describe('buildMaterializeShotsPayload projects each shot\'s run state onto its 
     fs.writeFileSync(path.join(projectRoot, rel), 'fake-mp4')
     fs.writeFileSync(path.join(projectRoot, poster), 'fake-png')
     try {
-      const artifacts: ProductionArtifact[] = [{ artifactId: 'art-1', stageId: 'generate', jobId: 'job-s1', kind: 'video', status: 'ready', version: 1, projectRelativePath: rel, thumbnailRelativePath: poster, width: 1600, height: 900, createdAt: NOW }]
+      const artifacts = [artifactFromMaterializationReceipt({ artifactId: 'art-1', kind: 'video', contentHash: 'hash', projectRelativePath: rel, thumbnailRelativePath: poster, width: 1600, height: 900, durationSeconds: 8.04 }, 'job-s1', NOW)]
       const payload = buildMaterializeShotsPayload(run([shot('s1')], [job('s1', 'ready')], artifacts), { projectRoot })
       const s1 = payload!.shots[0]
       expect(s1.generation).toBeUndefined()
@@ -207,6 +228,8 @@ describe('buildMaterializeShotsPayload projects each shot\'s run state onto its 
         // 视频节点的 url 是**视频本身**，封面走 thumbnailUrl（以前两者都指向封面，而且 5 分钟后失效）。
         url: `nomi-local://asset/proj-1/${rel}`,
         thumbnailUrl: `nomi-local://asset/proj-1/${poster}`,
+        // 落盘时量到的长度：放进剪辑节点、时间轴才是真实长度。
+        durationSeconds: 8.04,
         createdAt: Date.parse(NOW),
       })
       expect(s1.mediaDimensions).toEqual({ width: 1600, height: 900 })

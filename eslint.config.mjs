@@ -132,6 +132,18 @@ export const WINDOW_PRESENCE_EXEMPT_FILES = [
   'electron/browser/overlay/browserViewOverlay.ts',
 ]
 
+// 发送前守卫拒发要说得出原因：这几份文件里新写的拒发用 PreSendError（原因码 + 插值），裸 Error 到卡上只剩「没发出去」。
+// 保留裸 Error 的那几处（按字面另认的老话术）逐行写明。
+const PRE_SEND_GUARD_FILES = [
+  'electron/catalog/executableModel.ts',
+  'electron/catalog/referenceReachability.ts',
+  'electron/catalog/taskParamsGuard.ts',
+  'electron/catalog/modeInputRefusal.ts',
+  'electron/catalog/multipartOperation.ts',
+]
+const preSendReasonPlugin = { rules: { 'no-restricted-syntax': builtinRules.get('no-restricted-syntax') } }
+const PRE_SEND_REASON_MESSAGE = 'Refuse before sending with PreSendError(code, message, params) so the card can name the reason; a bare Error only shows "not sent".'
+
 const hotPathSyncFsPlugin = { rules: { 'no-restricted-syntax': builtinRules.get('no-restricted-syntax') } }
 const HOT_PATH_SYNC_FS_MESSAGE = '保存 / 项目 / 目录这些热路径上不再新增同步文件读写（主进程上一次慢盘 / 杀毒占用就冻住所有 IPC）：改 fs/promises（await），或登记进 eslint-suppressions.json 并写清为什么只能同步。方向检查 2026-11-13-main-thread-sync-wait。'
 // 认 6 种写法：fs.xxxSync()（原有）、具名导入、整体导入 / 默认导入换名、解构、方括号取属性、require 直接链式或换名。
@@ -471,6 +483,8 @@ const browserFixturePlugin = { rules: {
 } }
 const RAW_VITE_SERVER_MESSAGE = '浏览器夹具测试不直接起 vite 开发服务：用 tests/ux/_browserFixture.mjs 的 useBrowserFixture({ entries })——依赖扫描只认入口页，准备阶段先把页面编完，用例里的 goto 只执行页面。'
 export const BROWSER_FIXTURE_TEST_FILES = ['tests/**/*.test.{js,mjs,cjs,ts,tsx,mts,cts}']
+// 挂产品代码的浏览器单测不开空白页（2026-12-23）：空白页不是安全环境，产品代码一加载就崩，三份单测 29 条一起红，红的不是产品。
+const BLANK_PAGE_MESSAGE = '挂产品代码的浏览器单测不用 page.setContent 开空白页（没有 crypto.randomUUID、localStorage）：用 src/design/productPage.testkit.ts 的 bundleProduct / openProductPage。'
 
 // ④ 界面不印金额（2026-10-27）：选择器、出口名单、允许 import 货币格式化函数的名单都住 scripts/ui-money-format.mjs
 // （名单只减不增，由 scripts/ui-money-format.test.mjs 按同一组选择器普查全 src 卡死）。同 ② 的做法独立注册内置规则：
@@ -1203,13 +1217,18 @@ export default tseslint.config(
     },
   },
   {
-    // 浏览器夹具测试起开发服务只有一扇门（见上面 ③）；只有这一个块配置这两个规则 id。
+    // 浏览器夹具测试起开发服务只有一扇门（见上面 ③）；只有这一个块配置这两个规则 id（src 下的单测在下一个块，文件范围不重叠）。
     files: BROWSER_FIXTURE_TEST_FILES,
     plugins: { 'browser-fixture': browserFixturePlugin },
     rules: {
       'browser-fixture/no-restricted-imports': ['error', { paths: [{ name: 'vite', importNames: ['createServer'], message: RAW_VITE_SERVER_MESSAGE }] }],
       'browser-fixture/no-restricted-syntax': ['error', { selector: "ImportExpression[source.value='vite']", message: RAW_VITE_SERVER_MESSAGE }],
     },
+  },
+  {
+    files: ['src/**/*.test.{ts,tsx}'],
+    plugins: { 'browser-fixture': browserFixturePlugin },
+    rules: { 'browser-fixture/no-restricted-syntax': ['error', { selector: "CallExpression[callee.object.name=/page$/i][callee.property.name='setContent']", message: BLANK_PAGE_MESSAGE }] },
   },
   {
     // 界面不印金额（见上面 ④）：名单外的渲染层源码一处金额格式化都不许有。
@@ -1701,6 +1720,11 @@ export default tseslint.config(
     rules: {
       'silent-empty-catch-strict/no-restricted-syntax': ['error', ...SILENT_EMPTY_CATCH_STRICT_SELECTORS],
     },
+  },
+  {
+    files: PRE_SEND_GUARD_FILES,
+    plugins: { 'pre-send-reason': preSendReasonPlugin },
+    rules: { 'pre-send-reason/no-restricted-syntax': ['error', { selector: ':matches(ThrowStatement, ReturnStatement) > NewExpression[callee.name="Error"]', message: PRE_SEND_REASON_MESSAGE }] },
   },
   ...t8StructuralGuardBlocks,
   ...remoteTristateGuardBlocks,

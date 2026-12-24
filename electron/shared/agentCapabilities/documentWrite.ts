@@ -32,19 +32,22 @@ const selectionRange = z
   .strict()
   .refine(({ from, to }) => from < to);
 
-/** A non-document turn or disk writer has no position. Only a real range can
- * turn selection intent into a replace mutation. The editor checks its text
- * and revision against the live document at execution. */
-export function bindDocumentWrite(value: unknown, anchor: DocumentAnchorRef | null) {
+/** A non-document turn or disk writer has no position (null): it can only append or replace the whole script.
+ * An insert needs a real position, and only a real range can turn selection intent into a replace mutation.
+ * The editor checks its text and revision against the live document at execution. */
+export function bindDocumentWrite(value: unknown, anchor: null): { input: DocumentWholeWrite; anchor: DocumentAnchorRef };
+export function bindDocumentWrite(value: unknown, anchor: DocumentAnchorRef | null): { input: DocumentWriteMutation; anchor: DocumentAnchorRef };
+export function bindDocumentWrite(value: unknown, anchor: DocumentAnchorRef | null): { input: DocumentWriteMutation; anchor: DocumentAnchorRef } {
   const { operation, content } = documentWriteSemanticInputSchema.parse(value);
   if (operation === DOCUMENT_WRITE_ALIASES.replace) {
     const range = selectionRange.safeParse(anchor);
     if (!range.success) throw new SurfacePortWireError("document_position_unavailable");
-    return { input: { operation: "replace", content }, anchor: range.data } as const;
+    return { input: { operation: "replace", content }, anchor: range.data };
   }
   const target: DocumentAnchorRef = anchor === null ? { kind: "whole-document" } : anchor;
   if (!target || typeof target.kind !== "string") throw new SurfacePortWireError("capability_input_invalid");
-  return { input: { operation, content }, anchor: target } as const;
+  if (operation === "insert" && target.kind === "whole-document") throw new SurfacePortWireError("document_position_unavailable");
+  return { input: { operation, content }, anchor: target };
 }
 
 /** Safe write receipt. Editor/provider internals never cross the capability boundary. */
@@ -60,6 +63,8 @@ export type DocumentWriteInput = z.infer<typeof documentWriteSemanticInputSchema
 /** Public verbs and method aliases cannot request an unscoped replacement. */
 export type DocumentWriteVerbOperation = Exclude<DocumentWriteInput["operation"], "replace">;
 export type DocumentWriteMutation = z.infer<typeof documentWriteMutationSchema>;
+/** What can be written without a position. An insert is not one of them. */
+export type DocumentWholeWrite = DocumentWriteMutation & { operation: "append" | "replace" };
 export type DocumentWriteResult = z.infer<typeof documentWriteResultSchema>;
 
 export function documentWriteOperationForAlias(alias: string): DocumentWriteVerbOperation | undefined {

@@ -33,7 +33,7 @@
 | `pnpm run check:framework-boundary` | 框架边界门岗（框架已提供的能力不许再长一份自研版本；债只减不增、绑方案、到期即红）|
 | `node scripts/door-map.mjs <符号或文件>` | 数门（列出一份状态的全部写/读入口，输出直接粘进根因合同 `doors`）|
 | `node scripts/goal-red-on-base.mjs -- <目标测试文件…>` / `--changed` | 目标测试在修前代码上红不红：生产文件退回合并基点、测试留分支版本，在临时副本里跑，逐条归「断言红 / 崩溃红 / 加载红 / 绿」；有加载红或全绿判不合格。实现线交回前跑，输出贴进交回报告 |
-| `pnpm run measure:host-config-commit-window -- [--n 300] [--size-kb 80] [--host-interval-s 5] [--out <收据.json>]` | 手动测量（不进任何门岗）：宿主配置写盘门提交时「挂链接 → 换名」那段测不到的窗口，直接调生产 `hostConfigWrite.atomicWrite` 的测量缝；输出原始样本、p50/p95/p99/最大、平台 / Node / 文件系统、按宿主写入频率假设算的撞击概率与公式。收据在 `docs/evidence/2026-10-10-host-config-commit-window/`；防烂测试 `scripts/measure-host-config-commit-window.test.mjs` |
+| `pnpm run measure:host-config-commit-window -- [--n 300] [--size-kb 80] [--host-interval-s 5] [--out <收据.json>]` | 手动测量（不进任何门岗）：宿主配置写盘门提交时「挂链接 → 换名」那段测不到的窗口，直接调生产 `hostConfigWrite.atomicWrite` 的测量缝；输出原始样本、p50/p95/p99/最大、平台 / Node / 文件系统、按宿主写入频率假设算的撞击概率与公式。[2026-10-10 的测量收据](https://github.com/aqm857886159/Nomi/blob/9b5f715cd952d6177ae90e793e37afce1691ed4e/docs/evidence/2026-10-10-host-config-commit-window/receipt.json)，新测量用 `--out` 指定收据路径；防烂测试 `scripts/measure-host-config-commit-window.test.mjs` |
 | `pnpm run release:real-media-checklist` | [真素材演练发版门](../release-process.md#真素材演练发版门)。默认输出 Markdown，透传 `-- --json` 导出清单和夜跑移交路径，`-- --check` 核对移交、入口、运行要求和流程引用。均不执行演练。与[全功能走查](full-walk.md)配合核对当次证据。 |
 | `pnpm run check:real-media-fixture` | 真实素材门岗同时校验发版清单。画布性能、导入、导出、走查各至少一条真素材测试，合成夹具只减不增。缺素材硬红不许 skip，CI 未就位期只能记带到期日的债。|
 | `pnpm run check:rule-aliases` | 规则编号解析门岗（家规文件里任何 `R<数字>` 都要解析得到——合并规则不许留悬空引用）|
@@ -42,7 +42,7 @@
 | `pnpm run check:self-written` | 自写登记门岗（P0：diff 里在 `src/`、`electron/` 新增、落在领域目录之外又没被登记表认领的代码文件就报；`enforceFrom` 之前警告、之后阻断；测试 / 类型声明 / 纯接线豁免）；另外：`under-review` 过了 `reviewBy` 且这次改动碰它的文件就红（改离 under-review 才算评估 / 替换），新登记 ≤30 天、最多续一次（`renewed` 记录），`to-replace` 的文件都没了就红「请删登记」|
 | `node scripts/self-written-review.mjs`（`pnpm run audit:self-written`） | **排版本计划时跑一遍，把到期清单（待替换 / 评估到期 / 复查日已到）给用户看**，结论改回 `self-written.json`，不只写在计划里 |
 | `pnpm run check:framework-surface` | 框架接触面门岗（登记框架公开的**每个字段**都要有一条裁决：派生/常量/不用/上游默认/带到期日的债；上游升级加字段即红）|
-| `npx skills experimental_install` | 从 `skills-lock.json` 还原 `.claude/skills/`（换机/协作者用） |
+| `git ls-files '.agents/skills/*/SKILL.md'` | 列出仓库内全部技能文件（外部锁见 `skills-lock.json`） |
 
 ## 体系工具（2026-10-02）
 
@@ -51,7 +51,7 @@
 | `pnpm run merge:pr -- <PR 号>` | 协调会话唯一合并命令：fetch 最新 `origin/main` → 核对本机扫描脚本闭包未过期 → 调 `merge-preflight.mjs` → 复核检查全绿且 `headRefOid` 未动 → `gh pr merge --merge --match-head-commit <SHA>`（禁裸 `gh pr merge`） |
 | `node scripts/merge-preflight.mjs <PR 号>`（`pnpm run merge:preflight -- <PR 号>`）| 协调会话只读合并前扫描（`merge:pr` 内部调用）：四类判定、设计卡格、独立验收、逃逸合同、合并树自写源码容量、规则与门岗改动范围（正文 `## 碰到的规则与门岗` 逐个点名，账本条目不许消失）；只打印结论 |
 | `pnpm run eng:metrics` | 工程三个数一行（逃逸率 · 30 天复发 · 门岗误报 · 到期合同）；SessionStart 也会打印；不作为任何通过条件 |
-| `node scripts/gen-rules-view.mjs` | 由 `docs/engineering/rules.json` 重新生成可读视图 `rules.md` |
+| `node scripts/gen-rules-view.mjs` | 由 `docs/engineering/rules.json` 覆写生成可读视图 `rules.md`（无 `--check` 参数；只读校验用 `pnpm run check:rule-aliases`） |
 | `node scripts/generate-process-tiering-replay.mjs` | 重新生成流程分档的历史回放夹具 `scripts/fixtures/process-tiering-replay.json`（需要完整 git 历史；夹具只存输入，护栏的期望由 `scripts/process-tier.node-test.mjs` 现算；改了写理由） |
 | `pnpm run handoff:report -- <branch>` | 交接体检报告（原 `check:handoff`，不是门岗） |
 | `pnpm run check:escape-ledger` | 逃逸账本结账门岗（P2：账本格式不合法 → 红；条目改成 `fixed` 必须同时有根因合同、类级检查（铁律 ⑩ ⑪ ⑫ / inv:N 或矩阵 / 普查测试）、合入 PR 号；`candidate` 超 14 天警告。细则见 `docs/engineering/experience-system.md`） |
@@ -59,4 +59,5 @@
 | `pnpm run check:perf-scenarios` | 性能场景登记表结构门岗（id 唯一、script 存在且是现有量具、budget / baseline 齐全且是数字）；PR 里的 `perf-scenario` 证据行由 `check:pr-judgement` 判 |
 | `pnpm run check:board-parity` | 校验元素清单、状态、责任人和功能去处；真窗按画板分镜在对应走查核对。 |
 | `pnpm run check:pr-judgement` | PR 正文判据（CI Contracts + push 前）：按功能分类推路由——设计卡 `### 功能分类` 必须覆盖路径推出的类别、`## 验收证据` 逐项有证据或「未验证：原因」；并判规则与门岗改动范围（`## 碰到的规则与门岗` 逐个点名）。路由表 `docs/engineering/test-routing.json`；`--gaps` 列出工具缺口 |
+| `rg --no-ignore-dot <pattern> docs/` | 检索被根 `.rgignore` 忽略的归档计划 / 审计 / 证据文档（**勿用 `--no-ignore`**，否则会同时绕过 `.gitignore` 去扫 `node_modules/`） |
 `pnpm run test:mcp-real-client` builds the app, runs the unit contract, then uses the locally authenticated Codex CLI against isolated temporary Nomi directories; it may consume Codex quota. Use `node tests/system/mcp-real-client.mjs --client claude --dry-run` to inspect the manual Claude command without spending Claude quota.

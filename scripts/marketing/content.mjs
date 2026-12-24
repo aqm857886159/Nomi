@@ -2,7 +2,7 @@ import { english } from './contentEn.mjs'
 import { japanese } from './contentJa.mjs'
 import { zhCN } from './contentZhCN.mjs'
 
-export { homeShot, promoStill, shared } from './contentShared.mjs'
+export { homeShot, macFloorForElectron, promoStill, shared } from './contentShared.mjs'
 
 export const contentByLocale = Object.freeze({ 'zh-CN': zhCN, en: english, ja: japanese })
 

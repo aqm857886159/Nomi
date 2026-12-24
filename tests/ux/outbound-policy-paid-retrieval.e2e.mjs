@@ -18,10 +18,11 @@ import { realNomiProfile, seedRealCredentials } from "./_realProfile.mjs";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { WALK_SKIPPED_EXIT_CODE } from './_walkSkipCode.mjs'
 
 if (!process.env.APIMART_E2E) {
   console.log("SKIP outbound-policy-paid-retrieval.e2e: 会花真实额度。显式 APIMART_E2E=1 才跑。");
-  process.exit(0);
+  process.exit(WALK_SKIPPED_EXIT_CODE);
 }
 
 const root = makeTempDir("nomi-outbound-paid-");

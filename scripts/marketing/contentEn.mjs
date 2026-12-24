@@ -1,4 +1,4 @@
-import { enPermissionSummary, promoStill } from './contentShared.mjs'
+import { enPermissionSummary, macFloor, promoStill } from './contentShared.mjs'
 
 export const english = {
   path: '/en/',
@@ -151,15 +151,15 @@ export const english = {
     windows: 'Windows x64',
     windowsHint: 'Windows 10 / 11 · .exe installer',
     macArm: 'Mac with Apple silicon',
-    macArmHint: 'macOS 12+ · M1 / M2 / M3 / M4 · .dmg installer',
+    macArmHint: `macOS ${macFloor}+ · M1 / M2 / M3 / M4 · .dmg installer`,
     macIntel: 'Mac with Intel',
-    macIntelHint: 'macOS 12+ · Intel processor · .dmg installer',
+    macIntelHint: `macOS ${macFloor}+ · Intel processor · .dmg installer`,
     macGuideTitle: 'First launch on macOS',
     macGuideSummary: 'The current macOS build is not Apple Developer ID signed or notarized. Only use download links on this site or in the official Nomi GitHub repository.',
     macSteps: [
       'Download the matching DMG, open it, and drag Nomi onto Applications.',
       'Open Nomi from Applications. The first launch is blocked: close the prompt, and don’t choose Move to Trash.',
-      'Open System Settings → Privacy & Security, scroll down to Security, click Open Anyway next to the Nomi message, and confirm (on macOS 12: System Preferences → Security & Privacy → General).',
+      `Open System Settings → Privacy & Security, scroll down to Security, click Open Anyway next to the Nomi message, and confirm${macFloor <= 12 ? ' (on macOS 12: System Preferences → Security & Privacy → General)' : ''}.`,
     ],
     macDamaged: 'Only if macOS says Nomi is “damaged”: confirm the installer came from an official link above, then open Terminal and run:',
     macCommand: 'xattr -dr com.apple.quarantine "/Applications/Nomi.app"',

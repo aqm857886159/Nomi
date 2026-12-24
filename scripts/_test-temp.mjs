@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 // 目录归属（2026-10-28）：本助手发放的每个目录，名字都是 nomi-<前缀>-p<创建者进程号>-<6 位随机>（前缀已以 nomi- 开头的不重复加）。
 //
@@ -30,17 +31,75 @@ let installed = false
 // 每个进程对每个临时根只回收一次：热循环里反复 makeTempDir 不会反复 readdir。
 const swept = new Set()
 
+// 删得掉什么（2026-12-24，复盘 docs/engineering/direction-checks/2026-12-24-test-temp-owned-only.md）：
+// 一条走查把系统临时目录当成了「世界的根」交出来，收尾按它递归删掉了别人的全部文件。所以登记和删除共用下面这一个判断：
+// 要删的目录等于下面任何一处、或是它的上级（含磁盘根），就报错，一个文件都不删。
+// 按 dev:ino 认同一个目录，不比字符串：软链接（/var ↔ /private/var、/tmp ↔ /private/tmp）、末尾斜杠、大小写都是同一处。
+const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+
+function protectedPlaces() {
+  // 每次现算：调用方会在进程里改 TMPDIR / HOME、换当前目录。取不到的那一项（当前目录已删、账户没有登记家目录）跳过。
+  const places = [['系统临时目录', () => os.tmpdir()], ['家目录', () => os.homedir()], ['家目录', () => os.userInfo().homedir],
+    ['仓库根', () => REPO_ROOT], ['当前目录', () => process.cwd()]]
+  if (process.platform !== 'win32') places.push(['系统临时目录', () => '/tmp'], ['系统临时目录', () => '/var/tmp'])
+  return places.flatMap(([label, read]) => {
+    try {
+      return [[label, fs.realpathSync(read())]]
+    } catch {
+      return []
+    }
+  })
+}
+
+function directoryId(target) {
+  try {
+    const stat = fs.statSync(target, { bigint: true })
+    return `${stat.dev}:${stat.ino}`
+  } catch (error) {
+    if (error?.code === 'ENOENT' || error?.code === 'ENOTDIR') return null // 还不存在：不会是任何一处的上级
+    throw error
+  }
+}
+
+/** 这个目录能不能当「测试自己的目录」交给收尾递归删？能就返回规范化后的绝对路径（删的就是判过的这一条），不能就抛。 */
+export function assertRemovableTestRoot(root) {
+  const target = path.resolve(root)
+  const id = directoryId(target)
+  if (id === null) return target
+  for (const [label, place] of protectedPlaces()) {
+    for (let at = place; ; at = path.dirname(at)) {
+      if (directoryId(at) === id) {
+        throw new Error(`test_temp_root_refused: ${root} 是${label}（${place}）${at === place ? '' : '的上级'}，测试收尾不能递归删它。传一个自己新建的目录（makeTempDir）。`)
+      }
+      if (at === path.dirname(at)) break
+    }
+  }
+  return target
+}
+
+function removeTestTemp(root) {
+  fs.rmSync(assertRemovableTestRoot(root), REMOVE_OPTIONS)
+}
+
 function installExitCleanup() {
   if (installed) return
   installed = true
   process.once('exit', () => {
-    for (const root of owned) fs.rmSync(root, REMOVE_OPTIONS)
+    for (const root of owned) {
+      try {
+        removeTestTemp(root)
+      } catch (error) {
+        // 一个根删不掉（登记之后当前目录 / HOME 换到了它上面）不能连累后面的根。
+        console.error(error.message)
+        process.exitCode ||= 1
+      }
+    }
     owned.clear()
   })
 }
 
 export function registerTestTemp(root) {
-  owned.add(root)
+  owned.add(assertRemovableTestRoot(root))
   installExitCleanup()
   return root
 }
@@ -176,6 +235,6 @@ export async function makeTempDirAsync(prefix = 'nomi-test-') {
 
 export function cleanupTestTemp(root) {
   if (!root) return
-  owned.delete(root)
-  fs.rmSync(root, REMOVE_OPTIONS)
+  removeTestTemp(root)
+  owned.delete(path.resolve(root))
 }

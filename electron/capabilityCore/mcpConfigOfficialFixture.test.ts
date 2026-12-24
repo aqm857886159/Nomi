@@ -27,7 +27,7 @@ vi.mock('node:os', async (importOriginal) => {
 })
 
 import { buildMcpOnboarding, installMcp, mcpServerEntry, uninstallMcp } from './mcpConfig'
-import { CAPABILITY_DIR_ENV, CODEX_WRITES_PROOF_ENV, ensureToken, readToken, verifyMcpClient } from './security'
+import { CAPABILITY_DIR_ENV, ensureToken, readToken, verifyMcpClient } from './security'
 
 const FIXTURE = 'tests/fixtures/standard-formats/mcp/.mcp.json'
 const officialConfig = fs.readFileSync(path.resolve(process.cwd(), FIXTURE), 'utf8')
@@ -117,11 +117,11 @@ describe('official MCP manual onboarding', () => {
     })
   })
 
-  it('binds every export to a distinct proof and only delegates writes to Codex', () => {
+  it('binds every export to a distinct proof without legacy codex writes proof', () => {
     const { servers } = buildMcpOnboarding(runtime)
     for (const [client, { env }] of Object.entries(servers)) {
       expect(env.NOMI_MCP_CLIENT).toBe(client)
-      expect(CODEX_WRITES_PROOF_ENV in env).toBe(client === 'codex')
+      expect('NOMI_MCP_CODEX_WRITES_PROOF' in env).toBe(false)
       expect(JSON.stringify(env)).not.toContain(readToken()!)
       for (const key of [...Object.keys(servers), 'generic']) {
         expect(verifyMcpClient(key, env.NOMI_MCP_CLIENT_PROOF)).toBe(key === client ? client : null)

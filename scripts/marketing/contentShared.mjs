@@ -1,4 +1,15 @@
+import manifest from '../../package.json' with { type: 'json' }
 import { agentPermissions } from './agent-permissions.mjs'
+
+// https://www.electronjs.org/docs/latest/breaking-changes — 38 起要求 12，44 起要求 13。
+// 越过已核对的主版本时先查支持范围，不能继续向下载者承诺旧系统。
+export function macFloorForElectron(version) {
+  const major = Number(/^(\d+)\.\d+\.\d+$/.exec(version)?.[1])
+  if (!(major >= 38 && major <= 46)) throw new Error(`Review macOS support for Electron ${version}`)
+  return major >= 44 ? 13 : 12
+}
+
+export const macFloor = macFloorForElectron(manifest.devDependencies.electron)
 
 const { 'zh-CN': zhPermissions, en: enPermissions } = agentPermissions
 export const zhPermissionSummary = `${zhPermissions.defaultLabel}：${zhPermissions.requestWhy}${zhPermissions.direct}：${zhPermissions.directWhy}`

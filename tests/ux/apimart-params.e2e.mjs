@@ -12,11 +12,12 @@
 //   可选 ONLY=sora-pro,veo-frame,... 只跑指定用例省额度。全 720p / 最短时长 / 无音频省额度。
 import { launchNomiApp } from "./_launchApp.mjs";
 import { paidProviderKey } from "./_paidProviderKey.mjs";
+import { WALK_SKIPPED_EXIT_CODE } from './_walkSkipCode.mjs'
 
 
 if (!process.env.APIMART_E2E && !paidProviderKey("APIMART_API_KEY")) {
   console.log("SKIP apimart-params.e2e: 会花额度。APIMART_E2E=1 node tests/ux/apimart-params.e2e.mjs 才跑（用 app 已配 apimart key）。");
-  process.exit(0);
+  process.exit(WALK_SKIPPED_EXIT_CODE);
 }
 
 const REF = process.env.APIMART_REF_IMG || "https://picsum.photos/seed/nomi-ref/1280/720";
@@ -82,7 +83,7 @@ try {
     const apimart = (vendors || []).find((v) => v.key === "apimart" || v.vendorKey === "apimart");
     if (!(apimart && (apimart.hasApiKey || apimart.enabledApiKey))) {
       console.log("SKIP apimart-params.e2e: apimart 未配 API key（app「模型接入」里配，或设 APIMART_API_KEY）。");
-      await app.close(); process.exit(0);
+      await app.close(); process.exit(WALK_SKIPPED_EXIT_CODE);
     }
   }
 

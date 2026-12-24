@@ -44,6 +44,16 @@ describe('readTimeline — the one read-only entry for exporters', () => {
     expect(reading.assets[reading.tracks[0].clips[0].assetId].totalFrames).toBeNull()
   })
 
+  it('keeps one file used as sound and, by an old mistake, as a picture apart, so the broken one can be named', () => {
+    const url = 'nomi-local://asset/p/music.m4a'
+    const { tracks, assets } = readTimeline(load({ tracks: [
+      { id: 'imageTrack', type: 'image', clips: [clip('stray', 'image', 96, { url })] },
+      { id: 'audioTrack', type: 'audio', clips: [clip('music', 'audio', 0, { url }), clip('music-again', 'audio', 30, { url })] },
+    ] }))
+    expect(tracks.flatMap((track) => track.clips.map((item) => assets[item.assetId].type))).toEqual(['image', 'audio', 'audio'])
+    expect(Object.keys(assets)).toHaveLength(2)
+  })
+
   it('reads without touching the timeline', () => {
     const before = JSON.stringify(timeline)
     readTimeline(timeline)

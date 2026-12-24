@@ -228,7 +228,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .prose li + li { margin-top: 6px; }
 .prose strong { color: var(--ink); }
 .prose a { color: var(--accent); }
-.prose code { font-family: var(--font-mono); font-size: 0.88em; background: var(--line-soft); padding: 1px 5px; border-radius: 5px; }
+.prose code { font-family: var(--font-mono); font-size: 0.88em; background: var(--line-soft); padding: 1px 5px; border-radius: 5px; overflow-wrap: anywhere; }
 .prose pre { margin: 16px 0 0; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; overflow-x: auto; font-size: 14px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
 .prose pre code { background: none; padding: 0; font-size: inherit; }
 .prose table { display: block; width: 100%; overflow-x: auto; border-collapse: collapse; margin-top: 16px; font-size: 15px; }
@@ -251,6 +251,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .skill-preview { margin: 24px 0 0; }
 .skill-preview img { width: 100%; height: auto; border-radius: var(--radius); border: 1px solid var(--line); box-shadow: 0 20px 48px rgba(0, 0, 0, 0.45), 0 0 60px rgba(125, 180, 255, 0.07); }
 .skill-preview.compact-preview { max-width: 680px; }
+.skill-preview .attribution { margin: 8px 0 0; background: none; border: 0; border-radius: 0; padding: 0; font-size: 13px; line-height: 1.6; color: var(--ink-3); }
 .skill-body { padding-block: 32px; }
 .skill-layout { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 48px; justify-content: start; }
 .skill-layout.no-toc { grid-template-columns: minmax(0, 760px); }
@@ -773,19 +774,19 @@ body.mp-lock { overflow: hidden; }
 </footer>
 <dialog id="download-dialog" aria-labelledby="download-title">
   <div class="dialog-head"><strong id="download-title">パソコンに合った版を選んでください</strong><button class="dialog-close" type="button" aria-label="閉じる">×</button></div>
-  <div class="dialog-body download-dialog-body"><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe形式</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Appleシリコン搭載Mac</strong><small>macOS 12以降 · M1 / M2 / M3 / M4 · .dmg形式</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Intel搭載Mac</strong><small>macOS 12以降 · Intelプロセッサ · .dmg形式</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <div class="dialog-body download-dialog-body"><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe形式</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Appleシリコン搭載Mac</strong><small>macOS 13以降 · M1 / M2 / M3 / M4 · .dmg形式</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Intel搭載Mac</strong><small>macOS 13以降 · Intelプロセッサ · .dmg形式</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
   <strong class="mac-install-guide-title">Macで初めて起動するとき</strong>
   <p>Mac版はAppleのDeveloper IDによる署名と公証をまだ受けていません。このサイトかNomi公式のGitHubから入手した場合にのみ、次の手順で開いてください。</p>
-  <ol><li>機種に合ったDMGを開き、Nomiを「アプリケーション」にドラッグします。</li><li>「アプリケーション」からNomiを開きます。警告が出たらゴミ箱に移さず、いったん閉じます。</li><li>「システム設定」→「プライバシーとセキュリティ」でNomiの「このまま開く」を選び、確認します。macOS 12では「システム環境設定」→「セキュリティとプライバシー」→「一般」を開きます。</li></ol>
+  <ol><li>機種に合ったDMGを開き、Nomiを「アプリケーション」にドラッグします。</li><li>「アプリケーション」からNomiを開きます。警告が出たらゴミ箱に移さず、いったん閉じます。</li><li>「システム設定」→「プライバシーとセキュリティ」でNomiの「このまま開く」を選び、確認します。</li></ol>
   <p>「壊れている」と表示された場合に限り、公式の配布元から入手したことを再確認し、ターミナルで次のコマンドを実行します。</p>
   <code class="mac-install-command">xattr -dr com.apple.quarantine "/Applications/Nomi.app"</code>
   <p class="mac-install-safety">Gatekeeperをシステム全体で無効にする必要はありません。有効のままお使いください。</p>
 </section></div>
 </dialog>
-<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>パソコンに合った版を選んでください</h2><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe形式</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Appleシリコン搭載Mac</strong><small>macOS 12以降 · M1 / M2 / M3 / M4 · .dmg形式</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Intel搭載Mac</strong><small>macOS 12以降 · Intelプロセッサ · .dmg形式</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>パソコンに合った版を選んでください</h2><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe形式</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Appleシリコン搭載Mac</strong><small>macOS 13以降 · M1 / M2 / M3 / M4 · .dmg形式</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Intel搭載Mac</strong><small>macOS 13以降 · Intelプロセッサ · .dmg形式</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
   <strong class="mac-install-guide-title">Macで初めて起動するとき</strong>
   <p>Mac版はAppleのDeveloper IDによる署名と公証をまだ受けていません。このサイトかNomi公式のGitHubから入手した場合にのみ、次の手順で開いてください。</p>
-  <ol><li>機種に合ったDMGを開き、Nomiを「アプリケーション」にドラッグします。</li><li>「アプリケーション」からNomiを開きます。警告が出たらゴミ箱に移さず、いったん閉じます。</li><li>「システム設定」→「プライバシーとセキュリティ」でNomiの「このまま開く」を選び、確認します。macOS 12では「システム環境設定」→「セキュリティとプライバシー」→「一般」を開きます。</li></ol>
+  <ol><li>機種に合ったDMGを開き、Nomiを「アプリケーション」にドラッグします。</li><li>「アプリケーション」からNomiを開きます。警告が出たらゴミ箱に移さず、いったん閉じます。</li><li>「システム設定」→「プライバシーとセキュリティ」でNomiの「このまま開く」を選び、確認します。</li></ol>
   <p>「壊れている」と表示された場合に限り、公式の配布元から入手したことを再確認し、ターミナルで次のコマンドを実行します。</p>
   <code class="mac-install-command">xattr -dr com.apple.quarantine "/Applications/Nomi.app"</code>
   <p class="mac-install-safety">Gatekeeperをシステム全体で無効にする必要はありません。有効のままお使いください。</p>

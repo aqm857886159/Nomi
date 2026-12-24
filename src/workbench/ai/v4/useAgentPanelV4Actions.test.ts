@@ -15,6 +15,7 @@ import { takeRecoveredAgentDraft } from '../projectAgentDraftRecovery'
 import type { LaneDraftIntent } from '../../../../electron/shared/agentLane/laneDesktopContracts'
 import type { ComposerAttachment } from '../composer/composerAttachmentTypes'
 import { encodeMention } from '../../assets/promptMentions'
+import i18n from '../../../i18n'
 
 const fixture = vi.hoisted(() => {
   const state = {
@@ -63,10 +64,11 @@ vi.mock('../../generationCanvas/store/generationCanvasStore', () => ({ useGenera
 vi.mock('../../generationCanvas/agent/proposalUndo', () => ({ getCommittedProposal: () => fixture.record, runProposalUndo: fixture.undo }))
 vi.mock('../../generationCanvas/agent/canvasSystemPrompt', () => ({ buildStaticAgentSystemPrompt: () => 'generation domain prompt' }))
 
-function mountActions(surface: 'creation' | 'generation' | 'storyboard' = 'generation', renderer?: ReturnType<typeof createReactTestRenderer>) {
+function mountActions(surface: 'creation' | 'generation' | 'storyboard' = 'generation', renderer?: ReturnType<typeof createReactTestRenderer>, latest?: { current?: AgentPanelV4Actions }) {
   let actions!: AgentPanelV4Actions
   function Consumer() {
     actions = useAgentPanelV4Actions(surface, { snapshot: { workspaceId: 'workspace-a', lanes: [{ laneName: 'main', sessionId: 'session-main' }], active: { lane: 'main', queues: [{ entryId: 'queued-1' }] } } } as unknown as AgentPanelV4Data)
+    if (latest) latest.current = actions
     return null
   }
   if (renderer) {
@@ -120,6 +122,33 @@ describe('composer sends commit local cleanup only after current admission', () 
     release(currentAddress())
     expect(await sending).toBe(true)
     expect(fixture.state.creationActiveSkill).toBe(next)
+  })
+  it('要发的图没了：草稿和两个附件原样留着，错误说得出是哪一张', async () => {
+    const attachment = (assetId: string, fileName: string) => ({ id: assetId, assetId, version: 1, contentHash: 'h', url: `nomi-local://asset/p/${fileName}`,
+      fileName, contentType: 'image/png', sizeBytes: 1, kind: 'image' as const, status: 'ready' as const })
+    const attachments = [attachment('kept', '女主.png'), attachment('lost', '海边.png')]
+    fixture.state.projectAgentAttachments = attachments
+    fixture.say.mockResolvedValue({ ok: false, code: 'agent_lane_attachment_gone', diagnostic: 'agent_lane_attachment_gone', assetIds: ['lost'] })
+    const renderer = createReactTestRenderer()
+    const latest = { current: undefined as AgentPanelV4Actions | undefined }
+    expect(await mountActions('generation', renderer, latest).send('keep this draft')).toBe(false)
+    expect(fixture.state.projectAgentDraft).toBe('keep this draft')
+    expect(fixture.state.projectAgentAttachments).toBe(attachments)
+    renderer.flushPassiveEffects()
+    expect(latest.current?.failure).toMatchObject({ localizedReason: 'agentPanelV4.attachmentsGone', identity: { class: 'user', code: 'lane.agent_lane_attachment_gone' } })
+    renderer.close()
+  })
+  it('没了几张就点名几张：头两个写名字，多了说个数；中英各一句', () => {
+    const attachments = ['海边.png', '女主.png', '街角.png'].map((fileName, index) => ({ assetId: `a${index}`, fileName }))
+    const reason = (ids: string[], lng: string, code: 'agent_lane_attachment_gone' | 'agent_lane_attachment_unread' = 'agent_lane_attachment_gone') =>
+      projectActionFailure(new LaneCommandFailure(code, code, ids), (key, options) => i18n.t(key, { ...options, lng }), attachments).localizedReason
+    expect(reason(['a0'], 'zh-CN')).toBe('「海边.png」不在项目里了。移掉它或换一个，再发。')
+    expect(reason(['a0'], 'en')).toBe('No longer in the project: 海边.png. Remove or replace, then send.')
+    expect(reason(['a0', 'a1', 'a2'], 'zh-CN')).toContain('「海边.png、女主.png 等 3 个」')
+    expect(reason(['a0', 'a1', 'a2'], 'en')).toContain('海边.png, 女主.png and 1 more')
+    expect(reason(['a1'], 'zh-CN', 'agent_lane_attachment_unread')).toContain('「女主.png」没读到')
+    // 对不上名字（主进程报了一个输入框里没有的）：说一句不点名的，不留空引号。
+    expect(reason(['other'], 'zh-CN')).toBe(i18n.t('agentLaneError.agent_lane_attachment_gone', { lng: 'zh-CN' }))
   })
   it('keeps current admission separate from a restored historical target', async () => {
     fixture.state.projectAgentDraftIntent = { target: { kind: 'document', documentId: 'original', anchor: { kind: 'whole-document' } }, systemPrompt: 'Original template' }
@@ -430,8 +459,10 @@ describe('exact receipt undo admission', () => {
     fixture.projection.parts = [
       { kind: 'host-note', noteType: LANE_RECEIPT_AUTHORITY_NOTE, data: { receiptProposalId: 'receipt-1',
         approvalId: 'approval-1', actionHash: 'a'.repeat(64), toolCallId: 'call-1' }, sequence: 0, entrySeq: 1, contentIndex: 0 },
-      { kind: 'tool-call', toolCallId: 'call-1', toolName: 'nomi_canvas_write', args: {}, running: false, sequence: 1, entrySeq: 2, contentIndex: 0 },
-      { kind: 'tool-result', toolCallId: 'call-1', toolName: 'nomi_canvas_write', text: 'Created', isError: false, sequence: 2, entrySeq: 3, contentIndex: 0 },
+      { kind: 'tool', toolCall: {
+        toolCallId: 'call-1', title: 'nomi_canvas_write', name: 'nomi_canvas_write', kind: 'other',
+        status: 'completed', rawInput: {}, content: [{ type: 'content', content: { type: 'text', text: 'Created' } }],
+      }, sequence: 1, entrySeq: 2, contentIndex: 0 },
     ]
     return mountActions()
   }

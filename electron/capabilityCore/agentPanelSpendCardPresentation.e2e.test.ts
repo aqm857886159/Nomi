@@ -305,7 +305,7 @@ describe("节点号不是任务号", () => {
     }
     const correct = verbToTransportCall({ toolCallId: "correct", toolName: "check_job", args: { domain: "generation", jobId: OPERATION_ID } }, [])!;
     expect(await adapter.tryExecute(correct.call, new AbortController().signal)).toMatchObject({
-      ok: true, result: { executionState: "not_started", taskRef: { domain: "generation", jobId: OPERATION_ID }, operation: { operationId: OPERATION_ID, state: "draft" } },
+      ok: true, result: { executionState: "awaiting_user", taskRef: { domain: "generation", jobId: OPERATION_ID }, operation: { operationId: OPERATION_ID, state: "draft" } },
     });
     expect(world.run()).toEqual(before);
     expect(world.vendor.executes).toEqual([]);

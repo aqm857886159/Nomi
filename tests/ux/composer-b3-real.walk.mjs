@@ -7,7 +7,7 @@
 //   → 加参考（「+」→ 选择器 → 真上传一张图）
 //   → 切模型（菜单分别显示模型名与能力说明）
 //   → 四个复用宿主：节点错误报告 / 列表详情 / Agent 输入框的参考钮 / 分镜表镜头行。
-// 中文 + 浅色一遍、英文 + 暗色一遍；截图进 docs/evidence/2026-10-19-b1a/real/。
+// 中文 + 浅色一遍、英文 + 暗色一遍；截图写入 walkEvidenceDir 返回的目录，结束时打印路径。
 //
 // 用法：先 pnpm run build；node tests/ux/composer-b3-real.walk.mjs
 import { stationTimeout } from './_station-budget.mjs'
@@ -342,9 +342,9 @@ async function runPass({ locale, scheme }) {
       const rows = await options.locator(optionLabel).allTextContents()
       const wan = options.filter({ has: win.locator(optionLabel, { hasText: 'Wan 2.7' }) }).first()
       const subtitle = await wan.locator(optionDescription).textContent()
-      const visibility = menu.getByRole('button', { name: uiText(locale, 'onboardingProviders.modelControls.manageVisibility'), exact: true })
+      const visibility = menu.getByRole('button', { name: uiText(locale, 'generationCommon.parameters.manageModels'), exact: true })
       const hasModelLabels = rows.length >= 3 && rows.every((name) => name.trim().length > 0)
-      check(`[${tag}] 模型菜单分开显示模型名与能力说明，底部有隐藏模型`,
+      check(`[${tag}] 模型菜单分开显示模型名与能力说明，底部有管理入口`,
         hasModelLabels && Boolean(subtitle?.trim()) && await visibility.isVisible(), JSON.stringify({ rows, subtitle }))
       await snap('08-model-menu')
       await wan.click()

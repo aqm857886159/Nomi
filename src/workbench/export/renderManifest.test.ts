@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { buildRenderManifestRequest } from './renderManifest'
+import type { LocalTimeline } from './timelineMedia'
 import type { TimelineClip, TimelineState, TimelineTrack } from '../timeline/timelineTypes'
 
-function makeTimeline(tracks: TimelineTrack[] = []): TimelineState {
+/** 这里的片段地址都写成本机的，等于素材已经存好。 */
+function makeTimeline(tracks: TimelineTrack[] = []): LocalTimeline {
   return {
     version: 1,
     fps: 30,
@@ -10,7 +12,7 @@ function makeTimeline(tracks: TimelineTrack[] = []): TimelineState {
     playheadFrame: 0,
     tracks,
     textClips: [],
-  }
+  } as TimelineState as LocalTimeline
 }
 
 function makeClip(overrides: Partial<TimelineClip> = {}): TimelineClip {
@@ -31,6 +33,12 @@ function makeClip(overrides: Partial<TimelineClip> = {}): TimelineClip {
 }
 
 describe('buildRenderManifestRequest', () => {
+  it('没先把素材存到本机的时间轴，编译就过不去（下一个导出入口漏了这步也一样）', () => {
+    const notSaved: TimelineState = makeTimeline()
+    // @ts-expect-error 普通时间轴里可能还有网页链接：先过 saveTimelineMedia。
+    expect(buildRenderManifestRequest({ projectId: 'project-1', timeline: notSaved, aspectRatio: '16:9', resolution: '1080p', quality: 'standard', preset: 'publish' })).toBeTruthy()
+  })
+
   it('creates a 1080x1920 profile for 1080p 9:16 exports', () => {
     const request = buildRenderManifestRequest({
       projectId: 'project-1',

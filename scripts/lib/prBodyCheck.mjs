@@ -18,15 +18,18 @@ const time = (value) => {
   return Number.isFinite(ms) ? ms : 0
 }
 
+/** 与 `prBodyCheckVerdict` 共用同一份过滤条件，避免调用方在入口外重复匹配或分桶。 */
+export const isPrBodyCheckEntry = (entry) => Boolean(entry)
+  && entry.__typename !== 'StatusContext'
+  && entry.name === PR_BODY_CHECK_NAME
+  && (entry.workflowName ?? PR_BODY_WORKFLOW_NAME) === PR_BODY_WORKFLOW_NAME
+
 /**
  * @param {unknown[]} rollup `gh pr view --json statusCheckRollup` 的 statusCheckRollup（PR 当前 head 上的全部检查）
- * @returns {{ ok: boolean, state: 'success' | 'pending' | 'failure' | 'missing', line: string }}
+ * @returns {{ ok: boolean, state: 'success' | 'pending' | 'failure' | 'missing', conclusion?: string, line: string }}
  */
 export function prBodyCheckVerdict(rollup) {
-  const runs = (Array.isArray(rollup) ? rollup : []).filter((entry) => entry
-    && entry.__typename !== 'StatusContext'
-    && entry.name === PR_BODY_CHECK_NAME
-    && (entry.workflowName ?? PR_BODY_WORKFLOW_NAME) === PR_BODY_WORKFLOW_NAME)
+  const runs = (Array.isArray(rollup) ? rollup : []).filter(isPrBodyCheckEntry)
   if (runs.length === 0) {
     return {
       ok: false,
@@ -39,10 +42,11 @@ export function prBodyCheckVerdict(rollup) {
   }
   const latest = runs.reduce((a, b) => ((time(b.completedAt) || time(b.startedAt)) >= (time(a.completedAt) || time(a.startedAt)) ? b : a))
   const conclusion = String(latest.conclusion ?? '').toUpperCase()
-  if (conclusion === 'SUCCESS') return { ok: true, state: 'success', line: `✅ 「${PR_BODY_CHECK_NAME}」检查在 PR 当前 head 上是绿的（GitHub 上的合并档正文判据）` }
+  if (conclusion === 'SUCCESS') return { ok: true, state: 'success', conclusion, line: `✅ 「${PR_BODY_CHECK_NAME}」检查在 PR 当前 head 上是绿的（GitHub 上的合并档正文判据）` }
   return {
     ok: false,
     state: 'failure',
+    conclusion: conclusion || 'UNKNOWN',
     line: `✖ 「${PR_BODY_CHECK_NAME}」检查最新一次是 ${conclusion || '未知结论'}${latest.detailsUrl ? `（${latest.detailsUrl}）` : ''}：照那一页写的缺项改正文，改完它自动重判，不必重推`,
   }
 }

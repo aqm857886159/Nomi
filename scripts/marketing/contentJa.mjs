@@ -1,5 +1,5 @@
 import { english } from './contentEn.mjs'
-import { promoStill } from './contentShared.mjs'
+import { macFloor, promoStill } from './contentShared.mjs'
 
 export const japanese = {
   path: '/ja/', htmlLang: 'ja', ogLocale: 'ja_JP',
@@ -110,14 +110,14 @@ export const japanese = {
   download: {
     title: 'パソコンに合った版を選んでください',
     windows: 'Windows x64', windowsHint: 'Windows 10 / 11 · .exe形式',
-    macArm: 'Appleシリコン搭載Mac', macArmHint: 'macOS 12以降 · M1 / M2 / M3 / M4 · .dmg形式',
-    macIntel: 'Intel搭載Mac', macIntelHint: 'macOS 12以降 · Intelプロセッサ · .dmg形式',
+    macArm: 'Appleシリコン搭載Mac', macArmHint: `macOS ${macFloor}以降 · M1 / M2 / M3 / M4 · .dmg形式`,
+    macIntel: 'Intel搭載Mac', macIntelHint: `macOS ${macFloor}以降 · Intelプロセッサ · .dmg形式`,
     macGuideTitle: 'Macで初めて起動するとき',
     macGuideSummary: 'Mac版はAppleのDeveloper IDによる署名と公証をまだ受けていません。このサイトかNomi公式のGitHubから入手した場合にのみ、次の手順で開いてください。',
     macSteps: [
       '機種に合ったDMGを開き、Nomiを「アプリケーション」にドラッグします。',
       '「アプリケーション」からNomiを開きます。警告が出たらゴミ箱に移さず、いったん閉じます。',
-      '「システム設定」→「プライバシーとセキュリティ」でNomiの「このまま開く」を選び、確認します。macOS 12では「システム環境設定」→「セキュリティとプライバシー」→「一般」を開きます。',
+      `「システム設定」→「プライバシーとセキュリティ」でNomiの「このまま開く」を選び、確認します。${macFloor <= 12 ? 'macOS 12では「システム環境設定」→「セキュリティとプライバシー」→「一般」を開きます。' : ''}`,
     ],
     macDamaged: '「壊れている」と表示された場合に限り、公式の配布元から入手したことを再確認し、ターミナルで次のコマンドを実行します。',
     macCommand: english.download.macCommand,

@@ -4,6 +4,7 @@
 import { ASSET_LIBRARY_DRAG_MIME, parseAssetLibraryDragItems, type AssetLibraryDragPayload } from '../../assets/assetLibraryDrag'
 import { decodeTimelineGenerationNodeDragPayload, TIMELINE_GENERATION_NODE_DRAG_MIME } from '../../timeline/timelineDragPayload'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
+import { readVideoDurationSeconds } from '../../../media/videoDurationProbe'
 import type { ClipNodeSource } from './clipNodeModel'
 
 export type ClipDropPayload = {
@@ -25,11 +26,14 @@ export function readClipDropPayload(dataTransfer: Pick<DataTransfer, 'getData'>)
   return { assets, nodeId: generation?.nodeId ?? null, node: generation?.node ?? null }
 }
 
-/** 画布节点的结果 -> 轴上的片段（与连线自动灌入用同一套字段；图片 4 秒、视频用结果时长）。 */
-export function clipNodeSourceFromGenerationNode(node: GenerationCanvasNode): ClipNodeSource | null {
+/**
+ * 画布节点的结果 -> 轴上的片段，拖进来和连线灌进来都走这里。
+ * 视频多长认存文件时量好的；还没有（正在存、老项目）就现读一次，读不出才当 6 秒。
+ */
+export async function clipNodeSourceFromGenerationNode(node: GenerationCanvasNode, imageSeconds = 4): Promise<ClipNodeSource | null> {
   const result = node.result
   if (!result?.url || (result.type !== 'image' && result.type !== 'video')) return null
-  const durationSeconds = result.type === 'image' ? 4 : (result.durationSeconds && result.durationSeconds > 0 ? result.durationSeconds : 6)
+  const durationSeconds = result.type === 'image' ? imageSeconds : result.durationSeconds || await readVideoDurationSeconds(result.url) || 6
   return {
     id: node.id,
     sourceNodeId: node.id,

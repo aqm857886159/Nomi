@@ -1,4 +1,5 @@
 import { orderByVendorPreference } from '../../../../electron/shared/contracts/vendorPreference'
+import { declaredImageInputSupport } from '../../../../electron/shared/modelAvailability'
 // composer 模型弹层的**数据投影**（纯 derive，可单测）。
 //
 // 2026-12-13 用户拍板 Option M1：弹层收成单层 328px 分签面板（对话 / 图片默认 / 视频默认），
@@ -25,10 +26,6 @@ export type AgentModelChoice = Readonly<{
   description?: string
   trailing?: string
 }>
-
-function supportsVisionInput(meta: unknown): boolean {
-  return Boolean(meta && typeof meta === 'object' && (meta as { supportsImageInput?: unknown }).supportsImageInput === true)
-}
 
 /** 触发器与菜单共用的对话模型品牌标（未选模型时返回 undefined）。 */
 export function selectedChatModelIcon(
@@ -82,7 +79,7 @@ export function chatModelChoices(
     const vendorName = vendorNames[model.vendorKey] ? translateModelDisplayText(vendorNames[model.vendorKey]!) : undefined
     const hints = [
       ...(vendorName ? [vendorName] : []),
-      ...(visionLabel && supportsVisionInput(model.meta) ? [visionLabel] : []),
+      ...(visionLabel && declaredImageInputSupport(model) === 'supported' ? [visionLabel] : []),
     ]
     const description = hints.length > 0 ? hints.join(' · ') : undefined
     return {

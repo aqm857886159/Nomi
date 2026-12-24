@@ -8,6 +8,10 @@ import { useGenerationCanvasStore } from '../../../store/generationCanvasStore'
 import { directorPreviewSpendBlock, readDirectorPreview } from '../model/directorPreviewState'
 import type { DirectorWriteDomainResult } from './applyDirectorWrite'
 import { applyPreviewCaptured, markPreviewFailed, previewCapturePlan } from './directorPreviewCapture'
+import { prepareProduceFromPreview } from './directorProduce'
+import { startPreviewAttachReconciler } from './previewAttachReconciler'
+import { DIRECTOR_PROJECT_META_KEY } from '../model/directorNodeMeta'
+import { normalizeDirectorProject } from '../model/directorProject'
 import { directorWriteSemanticInputSchema } from '../../../../../../electron/shared/agentCapabilities/directorWrite'
 
 function resetCanvas() {
@@ -77,5 +81,39 @@ describe('3D-BOX preview capture (Host 纯逻辑那一半)', () => {
     markPreviewFailed(directorNodeId, revision)
     expect(readDirectorPreview(node(directorNodeId))).toMatchObject({ status: 'failed', reason: 'capture_failed' })
     expect(directorPreviewSpendBlock(shotId, useGenerationCanvasStore.getState().nodes)?.reason).toBe('failed')
+  })
+
+  it('preserves characterLayout across applyPreviewCaptured, prepareProduceFromPreview, and previewAttachReconciler', async () => {
+    const { shotId, directorNodeId, revision } = await staged()
+    const layout = '开头画面里，从左到右：读者（左侧）、朋友（右侧）'
+    const plan = previewCapturePlan(node(directorNodeId)!)!
+    applyPreviewCaptured(directorNodeId, revision, 'nomi-local://asset/p/preview.mp4', 'asset-preview-1', output, plan.sourceFingerprint, layout)
+    expect(readDirectorPreview(node(directorNodeId))?.characterLayout).toBe(layout)
+    expect(node(shotId)?.prompt).toContain(`3D-BOX 人物位置：${layout}`)
+
+    // Re-attach via Produce (e.g. target recreated or re-produced) preserves the layout line verbatim.
+    const project = normalizeDirectorProject(node(directorNodeId)!.meta?.[DIRECTOR_PROJECT_META_KEY])
+    const produced = prepareProduceFromPreview(directorNodeId, project)
+    expect(produced.kind).toBe('prepared')
+    expect(node(shotId)?.prompt).toContain(`3D-BOX 人物位置：${layout}`)
+
+    // Also test a freshly created target node when the old target was deleted.
+    const store = useGenerationCanvasStore.getState()
+    store.deleteNode(shotId)
+    const recreated = prepareProduceFromPreview(directorNodeId, project)
+    expect(recreated.kind).toBe('prepared')
+    if (recreated.kind !== 'prepared') return
+    expect(node(recreated.videoNodeId)?.prompt).toContain(`3D-BOX 人物位置：${layout}`)
+
+    // Model switch reconciled by previewAttachReconciler preserves the layout line verbatim.
+    const stop = startPreviewAttachReconciler()
+    try {
+      store.updateNode(recreated.videoNodeId, {
+        meta: { ...(node(recreated.videoNodeId)?.meta ?? {}), archetype: { id: 'imagen-4', modeId: '' }, modelKey: 'imagen-4' },
+      })
+      expect(node(recreated.videoNodeId)?.prompt).toContain(`3D-BOX 人物位置：${layout}`)
+    } finally {
+      stop()
+    }
   })
 })

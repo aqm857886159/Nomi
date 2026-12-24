@@ -1,0 +1,260 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-20-electron-45-compatibility",
+  "problem_type": "Electron 主版本升级时，调用方各自假定旧平台行为",
+  "symptom": "将 Electron 剪贴板声明换成 44+ 的接口后主进程编译报 TS2339 和 TS2769。以 45.8.1 声明检查官网，macOS 最低版本断言失败，教程站构建在 dist/build 找不到 package.json。Linux 走查重载中止，画布重置后滚轮锚点漂移，截图等不到连续三帧，确认整组删除后找不到空白点。",
+  "direct_cause": "assetsIpc 直接取同步格式和字节，走查用旧图片写法或未等写入完成。官网两种语言写死 12，改读版本后又以打包后的模块位置查找源码路径。运行时探针也没核对 Electron 自带解析器的路径覆盖。Chromium 156 的初始空文档 URL 为空串，Playwright 1.60 提前交出窗口。重载打断首次加载，分镜走查在 dom-ready 前切换项目路由导致项目身份不可用。独立复现还发现，两版驱动在 Xvfb 上的全透明主窗每秒都只收到约一帧，走查读取旧的 0.717 倍视图，滚轮到达时重置已完成，实际从 1 倍开始缩放。整组删除后对话框已卸载，尚未退场的遮罩仍盖住画布。",
+  "class_root": "接入时的测试只给旧版同步剪贴板和固定版本夹具，跨版本差异留给各调用者解释，无法证明安装、导入和分发使用同一份实际运行时能力。静默窗口测试模拟了 macOS 钳位和焦点保护，漏掉了 Linux 上全透明窗口能否按正常帧率渲染。",
+  "affected_population": [
+    "从 Finder、资源管理器、Linux 文件管理器或文本粘贴本地素材的创作者",
+    "分支安装、构建、打包前检查和官网下载安装者",
+    "在独占的 Linux 虚拟屏上执行真实桌面走查的 CI"
+  ],
+  "scope_paths": [
+    "package.json",
+    "pnpm-lock.yaml",
+    "electron/assets/clipboardFilePaths.ts",
+    "electron/assets/assetsIpc.ts",
+    "tests/ux/_nativeClipboard.mjs",
+    "scripts/electron-install-identity.mjs",
+    "scripts/marketing/content.mjs",
+    "tests/ux/_quietWalk.cjs"
+  ],
+  "entry_points": [
+    "主窗口粘贴到素材库，经 preload 和受信 IPC 交给本地文件导入",
+    "安装、启动和 MCP 开发宿主共用运行时身份检查",
+    "官网双语下载弹层及无脚本安装引导",
+    "隔离走查创建窗口和接管原生窗口时统一设置透明度"
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://www.electronjs.org/docs/latest/breaking-changes",
+      "checked_at": "2026-12-20",
+      "purpose": "核对 44 起剪贴板、macOS 13 与 45 的沙箱预加载变更和安全存储弃用范围。"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://releases.electronjs.org/release/v45.8.1",
+      "checked_at": "2026-12-20",
+      "purpose": "核对依赖升级的目标补丁版本。"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://www.electronjs.org/docs/latest/api/clipboard-item",
+      "checked_at": "2026-12-20",
+      "purpose": "核对原生文件列表、Blob 和自定义系统格式。"
+    },
+    {
+      "kind": "source-code",
+      "url": "https://raw.githubusercontent.com/electron/electron/v45.8.1/npm/index.js",
+      "checked_at": "2026-12-20",
+      "purpose": "核对 path.txt 和 ELECTRON_OVERRIDE_DIST_PATH 对实际启动文件的影响。"
+    },
+    {
+      "kind": "source-code",
+      "url": "https://github.com/microsoft/playwright/pull/41464",
+      "checked_at": "2026-12-22",
+      "purpose": "核对 Chromium r1651606 后初始空文档 URL 的识别条件。"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://docs.github.com/en/actions/reference/workflows-and-actions/variables",
+      "checked_at": "2026-12-22",
+      "purpose": "用 RUNNER_ENVIRONMENT 区分 GitHub 托管与自托管运行器。"
+    }
+  ],
+  "invariants": [
+    "受信主窗口粘贴一次，得到所有不同的绝对文件路径。相对路径和网页 URL 不入库，未授权请求不读取剪贴板。",
+    "声明、锁、包、dist、实际运行时版本须一致，外部路径不能替换核验结果。",
+    "官网两个架构与首开步骤符合声明的 Electron 所支持的 macOS。",
+    "所有静默走查窗口仍停靠屏外、不可聚焦、鼠标穿透。GitHub 托管 Linux 在独占 Xvfb 下保持不透明，开发机及自托管窗口全透明。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/assets/clipboardFilePaths.ts",
+    "tests": [
+      "electron/assets/assetsIpc.test.ts",
+      "electron/assets/assetsIpcSession.test.ts",
+      "tests/ux/_quietWalk.test.mjs"
+    ]
+  },
+  "context": {
+    "kind": "multi-source-drift",
+    "evidence": "Electron 44 起改用异步剪贴板并要求 macOS 13，旧 IPC、走查夹具和官网静态页仍按 43 的假设工作。CI 51088011976 的 Linux 走查同时依赖首个真实文档和连续渲染帧。"
+  },
+  "detected_by": "ci",
+  "recurrence_check_on": "2027-01-03",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "electron/assets/assetsIpc.ts",
+      "symbol": "readClipboardFilePaths"
+    },
+    {
+      "kind": "read",
+      "path": "electron/assets/clipboardFilePaths.ts",
+      "symbol": "parseClipboardFilePaths"
+    },
+    {
+      "kind": "read",
+      "path": "electron/main.ts",
+      "symbol": "registerAssetsIpc"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/assets/assetLibraryLocalImport.ts",
+      "symbol": "readFilePaths"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/_quietWalk.cjs",
+      "symbol": "keepOffscreen"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/_quietWalk.cjs",
+      "symbol": "patchWindow"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/_quietWalk.cjs",
+      "symbol": "QuietBrowserWindow"
+    }
+  ],
+  "door_reduction": {
+    "before": 7,
+    "after": 7,
+    "why_not": "IPC 注册、主进程鉴权、系统格式解析和渲染进程调用均有独立职责，所有文件表示共享唯一解析器。窗口构造和原生方法接管共用同一个透明度，屏外停靠保持原逻辑。"
+  },
+  "generality_proof": "受信 IPC 仅读取一次异步剪贴板，所有 ClipboardItem 共享同一个路径解析器，覆盖原生文件列表、FileNameW 和 UNC。用安装、导入与官网用例复查，预测有效文件都返回且错包和越界读零放行，任一失败重开。Ubuntu Xvfb 上保持窗口坐标、焦点和鼠标穿透不变，仅去掉全透明，主窗帧间隔从约 1017ms 回到约 17ms。预测空库和存量库的滚轮用例从 100% 开始，截图在原预算内安定，否则重开。",
+  "shared_boundaries": [
+    {
+      "path": "electron/assets/clipboardFilePaths.ts",
+      "symbol": "readClipboardFilePaths",
+      "responsibility": "在进入任何导入路径前统一读取、筛选和去重。"
+    },
+    {
+      "path": "scripts/electron-install-identity.mjs",
+      "symbol": "inspectElectronInstallIdentity",
+      "responsibility": "核对本工作树中的运行时身份和路径。"
+    },
+    {
+      "path": "scripts/marketing/content.mjs",
+      "symbol": "macFloorForElectron",
+      "responsibility": "静态导入根清单，让 Node 和 Astro 构建共享版本声明，推导两个架构、两种语言的最低系统及操作步骤。"
+    },
+    {
+      "path": "tests/ux/_quietWalk.cjs",
+      "symbol": "QuietBrowserWindow",
+      "responsibility": "隔离窗口构造和原生 setOpacity 共用 QUIET_OPACITY。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/assets/assetsIpc.ts",
+      "entry_point": "nomi:clipboard:read-file-paths",
+      "disposition": "enforced",
+      "evidence": "先断言主窗口身份，再交给统一文件读取器。"
+    },
+    {
+      "path": "tests/ux/canvas-shortcuts.walk.mjs",
+      "entry_point": "writeScreenshot",
+      "disposition": "enforced",
+      "evidence": "用原生图像写入并等待完成后才粘贴，与 Windows 巡检共用同一写入方法。"
+    },
+    {
+      "path": "marketing-docs/src/components/Head.astro",
+      "entry_point": "contentByLocale",
+      "disposition": "enforced",
+      "evidence": "教程页和官网共用 content.mjs。check:site 中的教程构建会在打包目录执行，能检出依赖源码相对路径的文件读取。"
+    },
+    {
+      "path": "electron/preload.ts",
+      "entry_point": "clipboard.readFilePaths",
+      "disposition": "not-affected",
+      "evidence": "已经返回 Promise<string[]>，不导入主进程 clipboard。"
+    },
+    {
+      "path": "tests/ux/canvas-drag-pan-gestures.walk.mjs",
+      "entry_point": "readTransform",
+      "disposition": "enforced",
+      "evidence": "重置后读取真实矩阵，按原阈值核对滚轮光标下画布坐标。"
+    },
+    {
+      "path": "tests/ux/_assert.mjs",
+      "entry_point": "waitForVisualQuiescence",
+      "disposition": "enforced",
+      "evidence": "保持 5 秒内连续 3 帧几何不变的判据，空库和存量项目共用同一窗口仪表。"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "每次干净构建及每个剪贴板来源都可能触发相同版本假设。",
+    "same_class_scan": [
+      "搜索 availableFormats、readBuffer、writeImage、readText 和 writeText，检查主进程、素材库、画布、Windows 与接入走查。",
+      "检查预加载和渲染进程的 Buffer、立即定时器、Node 模块和 clipboard 导入，以及主进程的登录项、认证缓存和堆分析调用，未发现依赖被移除接口的路径。",
+      "核对 package.json、pnpm-lock.yaml、安装器、CI 下载缓存、macArmHint、macIntelHint 和 macSteps 的使用位置。",
+      "查 QuietBrowserWindow、patchWindow 和 keepOffscreen，独立对照坐标、透明度、可聚焦、鼠标穿透、显示方式及后台节流。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "route-deletion",
+    "enforcement_path": "electron/assets/clipboardFilePaths.ts",
+    "invariant": "所有支持的系统剪贴板输入经同一解析器才返回本地路径。",
+    "failure_mode": "接口不兼容时类型检查失败。未知格式不会被读取，来源不可信时在访问系统剪贴板前拒绝。",
+    "exception_policy": "none",
+    "strategy": "删除同步格式枚举、字节读取和走查旧写入分支。主进程只接受异步 read()，按白名单调用 getType()，复用现有路径解析。走查等待 ClipboardItem 写入完成再粘贴。删除静默窗口两处写死的透明度，构造和原生方法接管共享显示环境判断。",
+    "artifacts": [
+      "electron/assets/clipboardFilePaths.ts",
+      "electron/assets/assetsIpc.ts",
+      "scripts/electron-install-identity.mjs",
+      "scripts/marketing/content.mjs",
+      "tests/ux/_quietWalk.cjs"
+    ]
+  },
+  "regression_tests": [
+    "electron/assets/assetsIpc.test.ts",
+    "electron/assets/assetsIpcSession.test.ts",
+    "scripts/ci-external-download-cache.node-test.mjs",
+    "scripts/electron-install-identity.node-test.mjs",
+    "scripts/marketing/home-features-quickstart-resources.node-test.mjs",
+    "tests/ux/_quietWalk.test.mjs"
+  ],
+  "class_regression_tests": [
+    "electron/assets/assetsIpc.test.ts",
+    "electron/assets/assetsIpcSession.test.ts",
+    "scripts/ci-external-download-cache.node-test.mjs",
+    "scripts/electron-install-identity.node-test.mjs",
+    "scripts/marketing/home-features-quickstart-resources.node-test.mjs",
+    "tests/ux/_quietWalk.test.mjs"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/assets/assetsIpc.ts",
+      "electron/assets/clipboardFilePaths.ts",
+      "tests/ux/_nativeClipboard.mjs",
+      "scripts/marketing/content.mjs"
+    ],
+    "rationale": "主进程和走查统一使用 Electron 45 的异步剪贴板，删除 43 专用读写分支和官网硬编码系统版本。"
+  },
+  "dependency_lifecycle": {
+    "decision": "upgrade-now",
+    "current": "Electron 43.4.1",
+    "target": "Electron 45.8.1",
+    "rationale": "采用 #2138 的精确声明和锁文件。Electron 45 原生支持文件列表和平台字节，旧同步接口已移除。",
+    "exit_criteria": [
+      "声明、锁、包和可执行文件均为 45.8.1，双语官网重建后按 macOS 13 验证。",
+      "使用 45.8.1 的正式类型检查主进程、渲染进程和测试，验证异步文件读取、去重、拒绝和异常。"
+    ]
+  },
+  "migration": "不改变项目文件、凭据和 IPC 返回值。macOS 12 用户升级前须提示保留兼容版本。",
+  "residual_risks": [
+    "各平台的签名、打包、旧系统升级和跨架构原生剪贴板仍需发版验证。",
+    "同步 safeStorage 在 45 弃用，46 前需跨调用链迁移并验证旧密文。",
+    "主文档交接依赖 #2168 升级 Playwright 至 1.66.0，须合并后按 Linux 全链复跑。自托管 Linux 仍按开发机全透明隔离，可能受相同帧率限制。"
+  ]
+}

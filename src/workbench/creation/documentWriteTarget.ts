@@ -1,4 +1,5 @@
 import type { DocumentAnchorRef, PreconditionSet, TargetRef } from '../../../electron/shared/capabilityTargeting'
+import { documentContentHash } from '../../../electron/shared/document/documentContent'
 import { SurfacePortWireError } from '../../../electron/shared/surfacePortBinding'
 
 /** The small part of a ProseMirror document needed to validate a frozen anchor. */
@@ -23,15 +24,6 @@ type DocumentTurnAdmission = Readonly<{
   target: Extract<TargetRef, { kind: 'document' }>
   preconditions?: Readonly<{ document: NonNullable<PreconditionSet['document']> }>
 }>
-
-export function documentContentHash(text: string): string {
-  let hash = 2166136261
-  for (let index = 0; index < text.length; index += 1) {
-    hash ^= text.charCodeAt(index)
-    hash = Math.imul(hash, 16777619)
-  }
-  return `fnv1a-${(hash >>> 0).toString(16).padStart(8, '0')}`
-}
 
 export function captureDocumentAnchor(
   document: DocumentTextReader,

@@ -102,7 +102,7 @@ function TextDocumentNodeImpl({ node, onEditingChange }: Props): JSX.Element {
   const actions = useRichTextActions(editor)
 
   // 「改写」落地：textActions 拿不到 ProseMirror 选区位置，只打了 textPendingSelectionApply 标记；
-  // 这里在节点编辑器里 replaceSelection 替换当前选区。seed=挂载时已有 result.id，避免项目加载时重放。
+  // 这里在节点编辑器里换掉当前选区。seed=挂载时已有 result.id，避免项目加载时重放。
   const lastAppliedResultIdRef = React.useRef<string | null>(node.result?.id ?? null)
   const resultId = node.result?.id
   const pendingApplyId = node.meta?.textPendingSelectionApply
@@ -111,7 +111,7 @@ function TextDocumentNodeImpl({ node, onEditingChange }: Props): JSX.Element {
     if (lastAppliedResultIdRef.current === resultId) return
     lastAppliedResultIdRef.current = resultId
     const text = (node.result?.text || '').trim()
-    if (text) tools.replaceSelection(text)
+    if (text && editor) tools.applyAtRange(text, editor.state.selection)
     // 换好的整篇是这次付费改写的落地：走同一个落地写口，撤销 / 重做不撤掉它。
     landSelectionRewrite(node.id, resultId, text && editor ? editor.getJSON() as unknown as TiptapDocJson : null)
   }, [resultId, pendingApplyId, node.id, node.result?.text, tools, editor])

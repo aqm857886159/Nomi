@@ -42,6 +42,8 @@ export type MaterializeShotCandidateWire = {
    * 只带标量（字符串 / 数字 / 布尔）：参数面上真正能选的就是这些，这条线不该变成任意 JSON 通道。
    */
   parameters?: Record<string, string | number | boolean>;
+  /** Machine defaults remain editable when the connected first frame changes. */
+  derivedVideoAspectKey?: string;
   /**
    * 候选钉住的参考（与 `PlanCandidate.references` 同序），换成**本项目素材库里的地址**过线。
    *

@@ -1049,3 +1049,4 @@
 - [2026-12-17-mcp-session-home](2026-12-17-mcp-session-home.md)
 - [2026-12-18-agent-task-card-removal](2026-12-18-agent-task-card-removal.md)
 - [2026-12-18-progress-by-source](2026-12-18-progress-by-source.md)
+- [2026-12-23-export-one-render-path](2026-12-23-export-one-render-path.md)

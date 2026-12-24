@@ -1,4 +1,4 @@
-import { promoStill, zhPermissionSummary } from './contentShared.mjs'
+import { macFloor, promoStill, zhPermissionSummary } from './contentShared.mjs'
 
 export const zhCN = {
   path: '/',
@@ -152,15 +152,15 @@ export const zhCN = {
     windows: 'Windows x64',
     windowsHint: 'Windows 10 / 11 · .exe 安装包',
     macArm: 'Mac Apple 芯片',
-    macArmHint: 'macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包',
+    macArmHint: `macOS ${macFloor}+ · M1 / M2 / M3 / M4 · .dmg 安装包`,
     macIntel: 'Mac Intel 芯片',
-    macIntelHint: 'macOS 12+ · Intel 处理器 · .dmg 安装包',
+    macIntelHint: `macOS ${macFloor}+ · Intel 处理器 · .dmg 安装包`,
     macGuideTitle: 'macOS 第一次打开',
     macGuideSummary: '当前 macOS 安装包未使用 Apple Developer ID 签名，也未经过 Apple 公证。请只使用本页或 Nomi GitHub 官方仓库的下载链接。',
     macSteps: [
       '下载对应的 DMG，双击打开，把 Nomi 拖到“应用程序”上。',
       '从“应用程序”打开 Nomi。第一次会被系统拦下：关掉提示，不要点“移到废纸篓”。',
-      '打开“系统设置” → “隐私与安全性”，往下找到“安全性”，在 Nomi 那条提示旁点“仍要打开”并确认（macOS 12 在“系统偏好设置” → “安全性与隐私” → “通用”里）。',
+      `打开“系统设置” → “隐私与安全性”，往下找到“安全性”，在 Nomi 那条提示旁点“仍要打开”并确认${macFloor <= 12 ? '（macOS 12 在“系统偏好设置” → “安全性与隐私” → “通用”里）' : ''}。`,
     ],
     macDamaged: '仅当 macOS 提示 Nomi“已损坏”时：先确认安装包来自上述官方链接，再打开“终端”运行：',
     macCommand: 'xattr -dr com.apple.quarantine "/Applications/Nomi.app"',

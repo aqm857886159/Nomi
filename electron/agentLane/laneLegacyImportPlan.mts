@@ -1,8 +1,9 @@
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import type { AssistantMessage, ImageContent, JsonObject, JsonValue, TextContent, ThinkingContent, ToolCall } from '@earendil-works/pi-ai';
 import type { ProjectBinding } from '../shared/projectBinding.js';
+import type { LegacyImportLabels } from '../shared/agentLane/laneLegacyMigrationContract.js';
 import { legacyRecord, type LegacySource, type LegacySourceKind, type LegacyItem } from './laneLegacySources.js';
-import { validateLegacySource, type ValidatedLegacyConversation } from './laneLegacyIntegrity.mjs';
+import { validateLegacySource } from './laneLegacyIntegrity.mjs';
 
 export type LegacyAppendOperation = { sourceIndex: number } & (
   { type: 'message'; message: AgentMessage } | { type: 'custom'; customType: string; data: JsonValue }
@@ -15,7 +16,6 @@ export interface LegacyConversationPlan {
   sourceItems: number;
   facts: { arrayOrder: boolean; summaries: boolean; archivedItems: boolean; missingToolArguments: boolean };
 }
-import type { LegacyImportLabels } from '../shared/agentLane/laneLegacyMigrationContract.js';
 
 function note(item: LegacyItem, reason: string): LegacyAppendOperation {
   return { sourceIndex: item.sourceIndex, type: 'custom', customType: 'nomi.ui.legacy',
@@ -27,7 +27,7 @@ function timestampOf(raw: Record<string, unknown>): number {
   return Number.isFinite(timestamp) ? timestamp : 0;
 }
 function assistant(content: AssistantMessage['content'], timestamp: number): AssistantMessage {
-  // Old CoreMessage/host summaries did not save usage or model identity. These
+  // Old CoreMessage summaries did not save usage or model identity. These
   // are API-required synthetic fields, not measured historical billing.
   return { role: 'assistant', content, timestamp, api: 'openai-completions', provider: 'legacy', model: 'legacy',
     stopReason: content.some(part => part.type === 'toolCall') ? 'toolUse' : 'stop',
@@ -36,51 +36,6 @@ function assistant(content: AssistantMessage['content'], timestamp: number): Ass
 }
 const messageOp = (item: LegacyItem, message: AgentMessage): LegacyAppendOperation =>
   ({ sourceIndex: item.sourceIndex, type: 'message', message });
-
-function hostItem(item: LegacyItem, labels: LegacyImportLabels): LegacyAppendOperation[] {
-  const raw = legacyRecord(item.raw)!; const timestamp = timestampOf(raw);
-  if (raw.kind === 'user' && typeof raw.text === 'string') {
-    return [messageOp(item, { role: 'user', content: raw.text, timestamp })];
-  }
-  if (raw.kind === 'assistant' && typeof raw.text === 'string') {
-    return [messageOp(item, assistant([{ type: 'text', text: raw.text }], timestamp))];
-  }
-  if (raw.kind === 'tool') {
-    const capability = legacyRecord(raw.capability);
-    if (typeof capability?.id !== 'string' || !capability.id) throw new Error('legacy-tool-identity-invalid');
-    // A host item represents a whole historical invocation. Generate a stable
-    // pair identity from its array position; retain its original id in details.
-    const id = `legacy-host-${item.sourceIndex}`;
-    const text = typeof raw.text === 'string' ? raw.text : '';
-    return [messageOp(item, assistant([{ type: 'toolCall', id, name: capability.id, arguments: {} }], timestamp)),
-      messageOp(item, { role: 'toolResult', toolCallId: id, toolName: capability.id, timestamp,
-        content: [{ type: 'text', text: `${labels.unverifiedToolResult}${text ? `\n${text}` : ''}` }],
-        isError: raw.status !== 'done' || !text,
-        details: { legacy: { raw: raw as unknown as JsonObject, argumentsRecorded: false, statusIsHistoricalOnly: true } } })];
-  }
-  return [note(item, 'inert-host-item')];
-}
-
-function piItem(item: LegacyItem, conversation: ValidatedLegacyConversation, labels: LegacyImportLabels): LegacyAppendOperation[] {
-  const raw = legacyRecord(item.raw)!;
-  if (typeof raw.id !== 'string' || !conversation.activeEntryIds?.has(raw.id)) return [note(item, 'inactive-branch')];
-  if (!conversation.supportedEntryIds?.has(raw.id)) return [note(item, 'unsupported-native-entry')];
-  if (raw.type === 'message') {
-    const message = legacyRecord(raw.message)!;
-    if (message.role === 'user' || message.role === 'toolResult'
-      || (message.role === 'assistant' && message.stopReason !== 'pending')) {
-      // Integrity admission already validated the complete native payload. Keep
-      // provider metadata, signatures and content array intact.
-      return [messageOp(item, raw.message as AgentMessage)];
-    }
-    return [note(item, 'inert-native-message')];
-  }
-  if ((raw.type === 'compaction' || raw.type === 'branch_summary') && typeof raw.summary === 'string') {
-    return [note(item, 'legacy-summary'), messageOp(item, { role: 'user',
-      content: labels.summaryPrefix + raw.summary, timestamp: Date.parse(String(raw.timestamp)) })];
-  }
-  return [note(item, 'inert-native-entry')];
-}
 
 function sdkContent(value: unknown): TextContent | ThinkingContent | ToolCall | ImageContent | undefined {
   const raw = legacyRecord(value);
@@ -178,35 +133,24 @@ function pairSafe(operations: LegacyAppendOperation[], items: readonly LegacyIte
   });
 }
 
-function partCount(op: LegacyAppendOperation): number {
-  if (op.type === 'custom') return 1;
-  if (op.message.role !== 'assistant') return 1;
-  return op.message.content.length + (op.message.stopReason === 'error' && op.message.errorMessage ? 1 : 0);
+function countExpectedParts(ops: readonly LegacyAppendOperation[], seen = new Set<string>()): number {
+  return ops.reduce((s, op) => op.type !== 'message' || (op.message.role !== 'assistant' && op.message.role !== 'toolResult') ? s + 1
+    : op.message.role === 'toolResult' ? s + Number(!seen.has(op.message.toolCallId))
+    : (op.message.content.forEach(b => b.type === 'toolCall' && seen.add(b.id)), s + op.message.content.length + Number(op.message.stopReason === 'error' && !!op.message.errorMessage)), 0);
 }
 
-export function planLegacyImport(sources: readonly LegacySource[], binding: ProjectBinding, labels: LegacyImportLabels): {
+export function planLegacyImport(sources: readonly LegacySource[], binding: ProjectBinding, _labels?: LegacyImportLabels): {
   conversations: LegacyConversationPlan[]; suppressed: string[]; archivedOnly: string[];
 } {
-  // Complete all admission checks before selecting priority; corrupt context
-  // must not silently fall back to the host's lower-priority history.
   const admitted = sources.map(source => validateLegacySource(source, binding));
-  const contextThreads = new Set(admitted.filter(source => source.kind === 'pi-snapshot')
-    .flatMap(source => source.conversations.flatMap(conversation => conversation.boundThreadId ? [conversation.boundThreadId] : [])));
-  const conversations: LegacyConversationPlan[] = []; const suppressed: string[] = []; const archivedOnly: string[] = [];
+  const conversations: LegacyConversationPlan[] = []; const archivedOnly: string[] = [];
   for (const source of admitted) for (const conversation of source.conversations) {
-    if (source.kind === 'host-snapshot' && conversation.boundThreadId && contextThreads.has(conversation.boundThreadId)) {
-      suppressed.push(conversation.key); continue;
-    }
     if (conversation.state === 'unsupported') { archivedOnly.push(conversation.key); continue; }
-    const operations = pairSafe(conversation.items.flatMap(item => conversation.format === 'host' ? hostItem(item, labels)
-      : conversation.format === 'pi' ? piItem(item, conversation, labels) : sdkItem(item)), conversation.items);
+    const operations = pairSafe(conversation.items.flatMap(sdkItem), conversation.items);
     conversations.push({ sourceKind: source.kind, key: conversation.key, operations,
-      expectedParts: operations.reduce((sum, operation) => sum + partCount(operation), 0), sourceItems: conversation.items.length,
-      facts: { arrayOrder: conversation.format === 'host',
-        summaries: operations.some(op => op.type === 'custom' && legacyRecord(op.data)?.reason === 'legacy-summary'),
-        archivedItems: operations.some(op => op.type === 'custom'),
-        missingToolArguments: conversation.format === 'host' && conversation.items.some(item => legacyRecord(item.raw)?.kind === 'tool') },
+      expectedParts: countExpectedParts(operations), sourceItems: conversation.items.length,
+      facts: { arrayOrder: false, summaries: false, archivedItems: operations.some(op => op.type === 'custom'), missingToolArguments: false },
     });
   }
-  return { conversations, suppressed, archivedOnly };
+  return { conversations, suppressed: [], archivedOnly };
 }

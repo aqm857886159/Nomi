@@ -83,6 +83,7 @@ export function assetRefFromDesktopAsset(asset: DesktopAssetDto, sourceProjectNa
     createdAt: asset.createdAt,
     updatedAt: asset.updatedAt,
     renderUrl: url,
+    ...(typeof asset.data.originalUrl === 'string' ? { originalUrl: asset.data.originalUrl } : {}),
     ...(thumbUrl ? { thumbUrl } : {}),
     ...(dimensions ? { dimensions } : {}),
     ...(aspectRatio !== undefined ? { aspectRatio } : {}),
@@ -237,6 +238,11 @@ export function useAllProjectAssets(): AllProjectAssetsState {
     void loadAllProjectAssets()
   }, [])
   return { assets: state.assets, loading: state.loading || !state.fresh, partial: state.partial, refresh }
+}
+
+/** 仅供实验室：直接给出一份载好的清单（没有桌面桥，扫不到盘）。 */
+export function seedAllProjectAssetsForTests(assets: AssetRef[]): void {
+  publish({ assets, loading: false, partial: false, fresh: true })
 }
 
 /** 仅供单测：回到「进程刚起、什么都没载」。 */
