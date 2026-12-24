@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { desktopT } from '../desktopStrings'
-import { isShotNumberedNode, type ShotNumberedNode } from '../shared/canvas/shotNumbering'
+import { resolveShotIdentities, type ShotEdge, type ShotNumberedNode } from '../shared/canvas/shotNumbering'
 import { localConfirmationRefusal, type ElicitationClient } from './mcpElicitation'
 import type { ResultLocale } from './mcpToolResults'
 
@@ -45,7 +45,7 @@ const COPY = {
 }
 
 /**
- * 不用问人的时间轴改动只有一种：整笔都是「把画布上的镜头接到片尾」。
+ * 不用问人的时间轴改动只有一种：整笔都是「把画布上的镜头接到片尾」。视频还没出的镜头，可以先拿它的首帧图占着。
  * 写成「认得出才放行」：别的操作、以后新加的操作、多写一格（插到哪、放在第几帧、从哪剪起）都解析不过，整笔要人确认。
  */
 const appendsShotsOnly = z.object({
@@ -62,12 +62,18 @@ const appendsShotsOnly = z.object({
 /** 主进程用：这一笔时间轴改动没有人点过头，是不是非要人点头不可。读不到画布就抛，照样不做。 */
 export async function timelineEditNeedsConfirmation(
   params: unknown,
-  readCanvasNodes: () => Promise<readonly ShotNumberedNode[]>,
+  readCanvas: () => Promise<{ nodes: readonly ShotNumberedNode[]; edges: readonly ShotEdge[] }>,
 ): Promise<boolean> {
   const edit = appendsShotsOnly.safeParse(params)
   if (!edit.success) return true
-  const shots = new Set((await readCanvasNodes()).filter(isShotNumberedNode).map(({ id }) => id))
-  return edit.data.plan.operations.some(({ items }) => items.some(({ sourceId }) => !shots.has(sourceId)))
+  const { nodes, edges } = await readCanvas()
+  const identities = resolveShotIdentities(nodes, edges)
+  // 首帧图认主人：那一镜已经删了，它就只是一张图。
+  const isShot = (id: string) => {
+    const identity = identities.get(id)
+    return identity?.shotRole === 'first_frame' ? Boolean(identity.shotOwnerNodeIds?.length) : Boolean(identity)
+  }
+  return !edit.data.plan.operations.every(({ items }) => items.every(({ sourceId }) => isShot(sourceId)))
 }
 
 /**

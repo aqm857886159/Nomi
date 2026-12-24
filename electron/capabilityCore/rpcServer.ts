@@ -323,7 +323,7 @@ export function startRpcServer(options: RpcServerOptions): Promise<RpcServerHand
           }
           if (
             method === 'timeline.write' && (operation === 'apply' || operation === 'undo') && parsed.planConfirmed !== true &&
-            await timelineEditNeedsConfirmation(params, async () => (await createProjectGateway(lease.projectId, requestController.signal).readDoc()).nodes)
+            await timelineEditNeedsConfirmation(params, createProjectGateway(lease.projectId, requestController.signal).readDoc)
           ) {
             throw new RpcError('Host approval is required before applying a timeline edit', 403, { code: 'human_approval_required' })
           }

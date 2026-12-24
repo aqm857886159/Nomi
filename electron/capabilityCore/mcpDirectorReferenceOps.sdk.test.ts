@@ -39,7 +39,15 @@ vi.mock('electron', () => ({
 vi.mock('./rendererBridge', () => ({
   isRendererAvailable: () => true,
   requestRenderer: async (op: string, payload: Record<string, unknown>) => {
-    if (op === 'canvas.read-doc') return { nodes: [{ id: 'node-v1', kind: 'video', categoryId: 'shots' }, { id: 'node-k1', kind: 'image', categoryId: 'shots' }], edges: [] }
+    if (op === 'canvas.read-doc') return {
+      nodes: [
+        { id: 'node-v1', kind: 'video', categoryId: 'shots' }, { id: 'node-k1', kind: 'image', categoryId: 'shots' },
+        { id: 'frame-v1', kind: 'image', categoryId: 'shots', meta: { storyboardKeyframe: true } },
+        { id: 'frame-gone', kind: 'image', categoryId: 'shots', meta: { storyboardKeyframe: true } },
+        { id: 'character', kind: 'image', categoryId: 'characters' },
+      ],
+      edges: [{ id: 'e-1', source: 'frame-v1', target: 'node-v1', mode: 'first_frame' }],
+    }
     rendererCalls.push({ op, payload })
     if (op === 'timeline.write') return { operation: 'apply_edit_plan', ok: true, revision: 'r-2', applied: true, changeId: 'timeline:v1:p-1' }
     if (op !== 'canvas.write') throw new Error(`这条用例不该走到渲染端的 ${op}`)
@@ -192,17 +200,25 @@ describe('a client that cannot show a confirm form (official SDK)', () => {
     operation: 'apply', plan: { planId: 'p-1', baseRevision: 'r-1', summary: 's', operations },
   })
 
-  it('can still append the finished shots to the end of the timeline', async () => {
-    const result = await apply(append)
+  const appendFrame = { kind: 'place', items: [{ sourceId: 'node-k1' }, { sourceId: 'frame-v1' }] }
+
+  it.each([
+    ['the finished shots', append],
+    ['the first frame of a shot whose video is not done', appendFrame],
+  ])('can still append %s to the end of the timeline', async (_name, operation) => {
+    const result = await apply(operation)
     expect(result.isError).not.toBe(true)
     expect(rendererCalls).toEqual([{
       op: 'timeline.write',
-      payload: expect.objectContaining({ projectId: leasedProjectId, operation: 'apply', plan: expect.objectContaining({ operations: [append] }) }),
+      payload: expect.objectContaining({ projectId: leasedProjectId, operation: 'apply', plan: expect.objectContaining({ operations: [operation] }) }),
     }])
   })
 
   it.each([
     ['insert in the middle', () => apply({ ...append, beforeClipId: 'clip-1' })],
+    ['insert a first frame in the middle', () => apply({ ...appendFrame, beforeClipId: 'clip-1' })],
+    ['append the first frame of a shot that is gone', () => apply({ kind: 'place', items: [{ sourceId: 'frame-gone' }] })],
+    ['append a character picture', () => apply({ kind: 'place', items: [{ sourceId: 'character' }] })],
     ['replace a picture', () => apply({ kind: 'replace', clipId: 'clip-1', sourceId: 'node-v1' })],
     ['move', () => apply({ kind: 'move', clipId: 'clip-1', startFrame: 30 })],
     ['trim', () => apply({ kind: 'trim', clipId: 'clip-1', edge: 'right', deltaFrame: -30 })],

@@ -238,7 +238,7 @@ Claude Code 会依次调 `nomi_project_create` → `nomi_read`（target=models�
 | `nomi_model_setup` | 接模型（`action`=connect_provider / submit_declaration / show_models / cancel）。`connect_provider` 打开 Nomi 的贴 key 页并开一次接入；`submit_declaration` 交一张声明卡，Nomi 一跳做完三件（形状校验 + 同源 + 免费自检）并登记，模型进模型框标「未试跑」。密钥永不经 Agent；`baseUrl / authType / authHeader / authQueryParam / authScheme / proxyUrl` 一律不是任何工具的入参（`check:credential-origin` 盯着）。 |
 | `nomi_remove_provider` | 先用 `nomi_read target=models` 读取目录。把 `management.vendorKey` 填入 `vendorKey`，把 `fingerprint` 填入 `ifUnchanged`。`target: "models"` 必须把指定的 `management.modelKey` 填入非空 `modelKeys`，只删指定模型，保留连接和密钥。`target: "connection"` 删除整个连接、全部模型及已存的 API 密钥，不能带 `modelKeys`。助手只能提议，每次都要本人在 Nomi 窗口点击删除。窗口不可用、拒绝、取消或等待期间目标发生变化都不会执行删除。只想隐藏时用 `nomi_model_setup action=show_models visible=false`。 |
 | `nomi_project_create` | 新建一个空白 Nomi 项目，返回项目 id |
-| `nomi_timeline_edit` | 预览、应用或撤销时间轴编辑；apply/undo 先在你的客户端里弹框问你。弹不出确认框的客户端，只能把画布上的镜头接到片尾，其余请直接在 Nomi 里改 |
+| `nomi_timeline_edit` | 预览、应用或撤销时间轴编辑；apply/undo 先在你的客户端里弹框问你。弹不出确认框的客户端，只能把画布上的镜头接到片尾（视频还没出的，可以先放它的首帧图），其余请直接在 Nomi 里改 |
 | `nomi_export_job` | 查询导出状态或验证渲染结果；启动/取消导出仍是宿主专属 |
 | `nomi_media_query` | 查询项目媒体、素材范围或波形信息（只读） |
 | `nomi_transcript_read` | 按帧读取或按关键词检索项目音视频转写（只读） |

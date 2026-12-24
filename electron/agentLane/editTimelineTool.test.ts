@@ -148,6 +148,26 @@ describe('place', () => {
     expect(said).toMatch(/Operation 1 \(place\): No shot or asset is called node-x\. Next: .*Operation 1 \(place\): node-e has no finished picture/)
   })
 
+  // 视频没出、首帧图出好了：说出哪张能先放，照它写就放得上去。角色图、别的镜头的首帧图、没出好的首帧图都不提。
+  it('视频还没出、首帧图有了：点出那张图，照着写就占住这一镜', async () => {
+    const notReady = { status: 'idle' as const, result: undefined }
+    const frame = { meta: { storyboardKeyframe: true } }
+    const from = (letter: string, target: string, mode: 'first_frame' | 'reference' = 'first_frame') => ({ id: `${letter}-${target}`, source: `node-${letter}`, target: `node-${target}`, mode })
+    useGenerationCanvasStore.setState({
+      nodes: [
+        shot('who', 'image', { categoryId: 'characters' }), shot('ref', 'image'), shot('pf', 'image', { ...frame }), shot('qf', 'image', { ...frame, ...notReady }),
+        shot('p', 'video', { shotIndex: 1, ...notReady }), shot('q', 'video', { shotIndex: 2, ...notReady }),
+      ],
+      edges: [from('who', 'p'), from('ref', 'p', 'reference'), from('pf', 'p'), from('who', 'q'), from('qf', 'q')],
+    })
+    const said = await refusal([{ kind: 'place', items: [{ sourceId: 'node-p' }, { sourceId: 'node-q' }] }])
+    expect(said).toMatch(/node-p has no finished picture, video or sound\. Next: write node-pf to hold its place/)
+    expect(said).toMatch(/node-q has no finished picture, video or sound\. Next: generate it first/)
+    expect(said).not.toMatch(/node-(who|ref|qf)/)
+    await edit([{ kind: 'place', items: [{ sourceId: 'node-pf', clipId: 'held' }] }])
+    expect(clips()).toContain('held 480-570')
+  })
+
   it('要的那一段超出素材：说清素材有多长', async () => {
     expect(await refusal([{ kind: 'place', items: [{ sourceId: 'node-short', sourceEndFrame: 120 }] }])).toContain('node-short has 90 frames')
   })

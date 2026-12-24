@@ -129,23 +129,33 @@ describe('capabilityCore/mcpTimelineConfirmation', () => {
 // 没有人点头时，主进程放行的只有一种：整笔都是「把画布上的镜头接到片尾」。写法是「认得出才放行」，所以这里查的是别的都不放。
 describe('which timeline edits run without a human answer', () => {
   const nodes = [
-    { id: 'shot-1', kind: 'video', categoryId: 'shots' },
-    { id: 'shot-2', kind: 'image' },
+    { id: 'shot-1', kind: 'video', categoryId: 'shots', shotIndex: 1 },
+    { id: 'shot-2', kind: 'image', shotIndex: 2 },
+    { id: 'frame-1', kind: 'image', categoryId: 'shots', meta: { storyboardKeyframe: true } },
+    { id: 'frame-of-deleted-shot', kind: 'image', categoryId: 'shots', meta: { storyboardKeyframe: true } },
     { id: 'music-1', kind: 'audio', categoryId: 'shots' },
     { id: 'character-1', kind: 'image', categoryId: 'characters' },
     { id: 'sheet-1', kind: 'image', categoryId: 'shots', meta: { referenceSheet: true } },
+  ]
+  const edges = [
+    { source: 'frame-1', target: 'shot-1', mode: 'first_frame' },
+    { source: 'frame-of-deleted-shot', target: 'shot-deleted', mode: 'first_frame' },
+    { source: 'character-1', target: 'shot-1', mode: 'first_frame' },
+    { source: 'sheet-1', target: 'shot-1', mode: 'reference' },
   ]
   const append = (...sourceIds: string[]) => ({ kind: 'place', items: sourceIds.map((sourceId) => ({ sourceId })) })
   const apply = (...operations: unknown[]) => ({
     operation: 'apply', leaseHandle: 'lease-a', projectId: 'project-a',
     plan: { planId: 'p-1', baseRevision: 'r-1', summary: 's', operations },
   })
-  const needs = (params: unknown) => timelineEditNeedsConfirmation(params, async () => nodes)
+  const needs = (params: unknown) => timelineEditNeedsConfirmation(params, async () => ({ nodes, edges }))
 
   it.each([
     ['one shot', apply(append('shot-1'))],
     ['several shots in one operation', apply(append('shot-2', 'shot-1'))],
     ['several operations, each appending shots', apply(append('shot-1'), append('shot-2'))],
+    ['the first frame of a shot', apply(append('frame-1'))],
+    ['shots together with a first frame', apply(append('shot-2', 'frame-1'))],
   ])('runs: %s at the end', async (_name, params) => {
     expect(await needs(params)).toBe(false)
   })
@@ -153,6 +163,9 @@ describe('which timeline edits run without a human answer', () => {
   it.each([
     ['insert before a clip', apply({ ...append('shot-1'), beforeClipId: 'clip-1' })],
     ['put at a frame', apply({ ...append('shot-1'), startFrame: 0 })],
+    ['insert a first frame before a clip', apply({ ...append('frame-1'), beforeClipId: 'clip-1' })],
+    ['the first frame of a shot that is gone', apply(append('frame-of-deleted-shot'))],
+    ['a first frame together with a character picture', apply(append('frame-1', 'character-1'))],
     ['only part of a shot', apply({ kind: 'place', items: [{ sourceId: 'shot-1', sourceEndFrame: 90 }] })],
     ['a named new clip', apply({ kind: 'place', items: [{ sourceId: 'shot-1', clipId: 'clip-new' }] })],
     ['an older version of a shot', apply(append('shot-1:result-1'))],
