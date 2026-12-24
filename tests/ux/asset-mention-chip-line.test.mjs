@@ -62,7 +62,7 @@ test.each(['zh-CN', 'en'])('%s：图没了、视频、音频的小块，都和�
 })
 
 // 旧毛病：大图画在输入框里面，被输入框的底边裁掉。现在在窗口最外层，哪边放得下就放哪边。
-test.each(['zh-CN', 'en'])('%s：最小窗口的四个角，悬停大图都整张看得见；图没了只说这里做得到的，照着做真的删掉', async (locale) => {
+test.each(['zh-CN', 'en'])('%s：最小窗口的四个角，悬停大图都整张看得见、不贴着窗口边；图没了只说这里做得到的，照着做真的删掉', async (locale) => {
   const page = await fixture.browser.newPage({ viewport: { width: MIN_WINDOW.minWidth, height: MIN_WINDOW.minHeight } })
   try {
     await page.goto(`${fixture.url(ENTRY)}?locale=${locale}&corners`)
@@ -72,7 +72,9 @@ test.each(['zh-CN', 'en'])('%s：最小窗口的四个角，悬停大图都整�
       await chip(`[data-corner="${at}"]`).hover()
       await card.locator('img').waitFor()
       const reach = await measureOverlayReach(card), picture = await card.locator('img').boundingBox()
-      expect({ at, seen: reach.hits, inWindow: reach.inViewport, bigEnough: picture.height >= 200 }).toEqual({ at, seen: reach.samples, inWindow: true, bigEnough: true })
+      const { x, y, width, height } = await card.boundingBox()
+      const gap = Math.min(x, y, MIN_WINDOW.minWidth - x - width, MIN_WINDOW.minHeight - y - height)
+      expect({ at, seen: reach.hits, inWindow: reach.inViewport, bigEnough: picture.height >= 200, clear: gap >= 8 }).toEqual({ at, seen: reach.samples, inWindow: true, bigEnough: true, clear: true })
       await page.mouse.move(MIN_WINDOW.minWidth / 2, 20)
       await card.waitFor({ state: 'detached' })
     }

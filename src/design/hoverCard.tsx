@@ -6,6 +6,7 @@ import * as HoverCardPrimitive from '@radix-ui/react-hover-card'
  * 纯文字的短说明不用它，用 `tooltip.tsx` 的墨色提示（分工见 docs/design/nomi-design-system.md）。
  *
  * 开合、放哪边、碰窗口边翻面、鼠标移进卡里不收（卡里能滚）都归 Radix HoverCard；
+ * 离窗口边至少留 8px，和墨色提示一样（Radix 默认 0，会贴着窗口边）。
  * Radix 把它定为只给看得见的人用的预览，不在读屏里再放一份隐藏副本（墨色提示会放，那份对图文卡是白渲染一遍）。
  */
 function HoverCard({ openDelay = 180, closeDelay = 100, ...props }: React.ComponentProps<typeof HoverCardPrimitive.Root>): React.JSX.Element {
@@ -19,11 +20,12 @@ type HoverCardContentProps = Omit<React.ComponentPropsWithoutRef<typeof HoverCar
 
 // 样子取这两张卡搬过来之前已经在屏上的那一份（技能库行右侧预览、Agent 技能 chip 预览）。
 const HoverCardContent = React.forwardRef<React.ElementRef<typeof HoverCardPrimitive.Content>, HoverCardContentProps>(
-  ({ sideOffset = 6, ...props }, ref) => (
+  ({ sideOffset = 6, collisionPadding = 8, ...props }, ref) => (
     <HoverCardPrimitive.Portal>
       <HoverCardPrimitive.Content
         ref={ref}
         sideOffset={sideOffset}
+        collisionPadding={collisionPadding}
         className="z-popover w-80 max-w-[80vw] select-none whitespace-normal rounded-nomi-sm border border-nomi-ink-20 bg-nomi-paper p-3 text-caption leading-none text-nomi-ink shadow-nomi-lg"
         {...props}
       />
