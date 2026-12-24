@@ -112,7 +112,7 @@ export async function inspectWorkspaceSync(
   const references = referencedAssetPaths(bytes.toString("utf8"), projectId);
   const probe = await createAssetProbe(rootPath);
   const presence = await Promise.all(references.map((relativePath) => ASSET_PROBE_LIMIT(() => probe(relativePath))));
-  const missingAssetCount = presence.filter((present) => !present).length;
+  const missingAssetCount = presence.filter(({ state }) => state !== "present").length;
   const state = await readWorkspaceSyncState(rootPath);
   const changed = Boolean(expected && (expected.revision !== observedRevision || expected.contentHash !== hash));
   return {

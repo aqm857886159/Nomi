@@ -45,9 +45,9 @@ async function fixture(toolName: string, args: Record<string, unknown>, stale = 
   const documentRead = vi.fn<DocumentReadPort['read']>(readDocument)
   const timelineRead = vi.fn<TimelineReadPort['read']>(async ({ input: raw }) => {
     const input = raw as TimelineReadInput
-    if (input.operation === 'inspect_timeline_range') return { ...input, revision: 'deadbeef', tracks: [], textClips: [] }
+    if (input.operation === 'inspect_timeline_range') return { ...input, revision: 'deadbeef', pictures: [], sounds: [], textClips: [] }
     return { operation: 'read_timeline', revision: 'deadbeef', fps: 30, scale: 1, playheadFrame: 0,
-      durationFrames: 0, valid: true, tracks: [], textClips: [], transitions: [] }
+      durationFrames: 0, valid: true, pictures: [], sounds: [], textClips: [], transitions: [] }
   })
   const executor = createMainCapabilityExecutorRegistry({ resolveCanvasReadPort: async () => ({ read: canvasRead }),
     resolveDocumentReadPort: async () => ({ read: documentRead }), resolveTimelineReadPort: async () => ({ read: timelineRead }) })

@@ -137,6 +137,8 @@ export interface LaneApprovalOptions {
  */
 type LaneToolPreflightHost = Readonly<{
   signal: AbortSignal
+  /** 这次调用属于 Agent 的哪一轮。时间轴按它把同一轮的几次改动收成一步撤销。 */
+  turnId?: string
   /** 这条 lane 此刻有没有一个能问的人（没装闸 / MCP stdio / 后台批 = false）。 */
   canAskUser: boolean
   /** 开始替一张画在别处的卡等用户。`settle` 把那张卡上的结论递进来（只认第一次）。 */
@@ -199,7 +201,8 @@ export interface OpenLaneOptions {
   /** Snapshot the composer per message; activate only after pi consumes that message. */
   input?: {
     capture(): LaneComposerContext
-    prepare?(context: LaneComposerContext): LaneComposerContext | Promise<LaneComposerContext>
+    /** 收下这条消息之前的最后一道门，`content` 是用户这句话；抛 = 不收，请求一次也不发。 */
+    prepare?(context: LaneComposerContext, content: string): LaneComposerContext | Promise<LaneComposerContext>
     activate(context: LaneComposerContext): void
     rewritePayload(payload: unknown, api: string): unknown
     /** Begin a live request before projecting its historical and current messages together. */
@@ -277,6 +280,8 @@ export type LaneToolFailureEvent = Readonly<{
   /** 起草期被拒的闭合原因码（`generationProblem.ts`）；只有带原因的失败才有。 */
   reason?: string
   issues?: readonly string[]
+  /** 时间轴写入失败：哪种操作、真正的原因（闭合词表）。熔断仍按 `code` 认。 */
+  record?: import('../shared/agentLane/timelineFailureRecord').TimelineFailureRecord
 }>
 
 /** 一次 Agent 回合结算交给宿主的闭合事实。见 `OpenLaneOptions.onTurnCompleted`。 */

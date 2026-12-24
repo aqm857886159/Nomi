@@ -3,6 +3,13 @@
   "note": "根因合同 shared_boundaries 声明过的 owner 的处置台账。由 scripts/check-boundary-owners.mjs 逐条核对。本文件只能手改：没有 --update，红了不许一键洗绿。2026-11-24 U-2：2026-10-02-paid-submit-no-blind-resend 的 submitOnce 仍在原锚。受理后的补记和结果未知时禁止机器重交由同一出口执行，故障证据见 2026-11-24-u2-paid-submission-recovery。",
   "reanchored": [
     {
+      "contract": "docs/fixes/2026-12-13-site-build-no-git-tags.root-cause.json",
+      "path": "scripts/site/released-version.mjs",
+      "symbol": "readCommittedReleasedVersion",
+      "anchor": { "path": "scripts/site/released-version.mjs", "symbol": "readSiteRelease" },
+      "reason": "构建从已提交数据成对读取软件和 Electron 版本。导出、页面和标签刷新使用同一校验入口。"
+    },
+    {
       "contract": "docs/fixes/2026-09-21-export-text-overlay-cost.root-cause.json",
       "path": "electron/export/ffmpegGraphPrimitives.ts",
       "symbol": "loopedStillInput",
@@ -27,7 +34,7 @@
       "contract": "docs/fixes/2026-09-05-timeline-placement-strategy.root-cause.json",
       "path": "src/workbench/timeline/timelineEdit.ts",
       "symbol": "moveClipToLegalFrame / resolveLegalInsertStart",
-      "anchor": { "path": "src/workbench/timeline/kernel/timelineOperationRules.ts", "symbol": "insertInOrder" },
+      "anchor": { "path": "src/workbench/timeline/kernel/timelineOrder.ts", "symbol": "insertInOrder" },
       "reason": "手动侧自带的一套移动规则整份删掉，拖动、微移、剪辑节点和 Agent 都递内核的 move，落在哪只由 insertInOrder 定。"
     },
     {
@@ -36,6 +43,16 @@
       "symbol": "addTextClip / moveTextClip",
       "anchor": { "path": "src/workbench/timeline/kernel/timelineOperationRules.ts", "symbol": "retimeText" },
       "reason": "手动侧自带的字幕编辑整份删掉，字幕改时间只剩内核这一条规则。"
+    },
+    {
+      "contract": "docs/fixes/2026-09-05-timeline-placement-strategy.root-cause.json",
+      "path": "src/workbench/timeline/timelineMath.ts",
+      "symbol": "resolveTimelineFitScale",
+      "anchor": {
+        "path": "src/workbench/timeline/kernel/timelineGeometry.ts",
+        "symbol": "fitTimelineScale"
+      },
+      "reason": "看全片的比例和最小缩放按同一套片长算，搬进内核几何文件并改名；下限不再写死 0.35，长片也能看全。打开项目、工具条「看全片」和快捷键 0 都用这一个。"
     },
     {
       "contract": "docs/fixes/2026-10-11-node-delete-undo-timeline-clips.root-cause.json",
@@ -62,7 +79,7 @@
       "contract": "docs/fixes/2026-12-16-timeline-drag-stuck.root-cause.json",
       "path": "src/workbench/timeline/kernel/timelineInsertInOrder.ts",
       "symbol": "insertInOrder",
-      "anchor": { "path": "src/workbench/timeline/kernel/timelineOperationRules.ts", "symbol": "insertInOrder" },
+      "anchor": { "path": "src/workbench/timeline/kernel/timelineOrder.ts", "symbol": "insertInOrder" },
       "reason": "按序插入从单独一个文件并进内核的 move 操作，规则只剩这一份。"
     },
     {
@@ -71,6 +88,13 @@
       "symbol": "timelineOperationSchema",
       "anchor": { "path": "electron/shared/timeline/timelineOperations.ts", "symbol": "timelineOperationSchema" },
       "reason": "操作表搬到单独一个文件，一行一个操作；给模型看的参数说明逐字节不变。"
+    },
+    {
+      "contract": "docs/fixes/2026-10-10-shell-canvas-chrome-parity.root-cause.json",
+      "path": "scripts/pr-body-criteria.mjs",
+      "symbol": "checkDeferredPromises",
+      "anchor": { "path": "scripts/lib/prBodyLines.mjs", "symbol": "checkDeferredPromises" },
+      "reason": "正文逐行判据迁至 scripts/lib/prBodyLines.mjs，原模块仅重导出 checkDeferredPromises，承诺须同行标明完成或移交的要求不变。"
     },
     {
       "contract": "docs/fixes/2026-10-22-playwright-main-evaluate-promise-collected.root-cause.json",
@@ -1257,6 +1281,36 @@
       "reason": "apimartVideos.ts 按模型家族拆文件（只搬代码），行构造器 videoModel 原样搬进 apimartVideoBuilders.ts；各家族文件的目录行都经它造。"
     },
     {
+      "contract": "docs/fixes/2026-09-15-generation-shell-bottom-band.root-cause.json",
+      "path": "src/workbench/timeline/timelinePanelBounds.ts",
+      "symbol": "TIMELINE_PANEL_DEFAULT",
+      "anchor": {
+        "path": "src/workbench/timeline/timelinePanelBounds.ts",
+        "symbol": "generationTimelineHeight"
+      },
+      "reason": "默认高不再是一个写死的数：没拖过就按有内容的行逐行相加，几行都露得全，仍夹在同一对上下限里。"
+    },
+    {
+      "contract": "docs/fixes/2026-10-08-timeline-default-span.root-cause.json",
+      "path": "src/workbench/timeline/timelinePanelBounds.ts",
+      "symbol": "deriveTimelinePanelDefaultHeight",
+      "anchor": {
+        "path": "src/workbench/timeline/timelinePanelBounds.ts",
+        "symbol": "generationTimelineHeight"
+      },
+      "reason": "生成页时间轴改成没拖过就贴着内容高，不再有一个固定的默认高度；由同一个文件里的这个函数按有内容的轨逐行相加，内边距、工具条、标尺和滚动条占位仍算在里面。"
+    },
+    {
+      "contract": "docs/fixes/2026-12-21-timeline-seam-budget.root-cause.json",
+      "path": "src/workbench/timeline/timelinePanelBounds.ts",
+      "symbol": "deriveTimelinePanelDefaultHeight",
+      "anchor": {
+        "path": "src/workbench/timeline/timelinePanelBounds.ts",
+        "symbol": "generationTimelineHeight"
+      },
+      "reason": "生成页时间轴改成没拖过就贴着内容高，不再有一个固定的默认高度；由同一个文件里的这个函数按有内容的轨逐行相加，内边距、工具条、标尺和滚动条占位仍算在里面。"
+    },
+    {
       "contract": "docs/fixes/2026-09-11-legacy-spend-door.root-cause.json",
       "path": "electron/capabilityCore/gateway.ts",
       "symbol": "createDiskGateway",
@@ -1288,6 +1342,12 @@
     }
   ],
   "retirements": [
+    {
+      "contract": "docs/fixes/2026-09-10-dc24-quiet-defaults.root-cause.json",
+      "path": "src/workbench/timeline/TimelineSecondaryAddRow.tsx",
+      "symbol": "TimelineSecondaryAddRow",
+      "reason": "2026-12-23 时间轴照剪映改版：「加配乐、加字幕」那一整行删掉（用户与协调拍板 D-1223-timeline-look-peers），重复的拖放说明没有地方再写。配乐从工具条「更多 → 添加配乐」或预览页左栏「素材」加，拎着配乐过来时那一行才亮出来；字幕从预览画面下面的「添加文字」加。timelineLanes.test.tsx 守着平时没有空行。"
+    },
     {
       "contract": "docs/fixes/2026-09-05-resident-thread-history-lossy-renarration.root-cause.json",
       "path": "electron/shared/contracts/agentChatContracts.ts",
@@ -1868,7 +1928,13 @@
     { "contract": "docs/fixes/2026-10-27-lane-task-no-money.root-cause.json", "path": "electron/shared/agentLane/laneContracts.ts", "symbol": "LaneTaskFacts", "reason": "pb05-b（设计卡 docs/plan/2026-12-18-agent-task-card-removal.md）删掉 Agent 面板「生成任务」卡整条分叉：LaneTaskFacts / TaskCardData / taskCardFor / V4TaskCard 同 commit 删除，概念 agent-lane.task-card-facts 一并删。这张卡没了，「任务卡不印金额」这条不变量不再有载体；生成的进度和花钱由画布节点与任务中心各自的主人显示，聊天里只挂节点指向。" },
     { "contract": "docs/fixes/2026-10-27-lane-task-no-money.root-cause.json", "path": "src/workbench/ai/v4/agentPanelV4Types.ts", "symbol": "TaskCardData", "reason": "pb05-b（设计卡 docs/plan/2026-12-18-agent-task-card-removal.md）删掉 Agent 面板「生成任务」卡整条分叉：LaneTaskFacts / TaskCardData / taskCardFor / V4TaskCard 同 commit 删除，概念 agent-lane.task-card-facts 一并删。这张卡没了，「任务卡不印金额」这条不变量不再有载体；生成的进度和花钱由画布节点与任务中心各自的主人显示，聊天里只挂节点指向。" },
     { "contract": "docs/fixes/2026-09-08-lane-task-media-candidates.root-cause.json", "path": "electron/agentLane/laneDesktopTasks.ts", "symbol": "createDesktopLaneTasks", "reason": "pb05-b（设计卡 docs/plan/2026-12-18-agent-task-card-removal.md）删掉 Agent 面板「生成任务」卡整条分叉，laneDesktopTasks.ts 整个文件随卡删：它把计划 Run 的产物投成任务卡上的候选，D2 以后计划 Run 永远停在草稿、不产出任何产物，这条投影没有输入了。镜头的成品住在画布节点上，由节点自己显示；「只把有预览的媒体当候选」这条不变量不再有载体。" },
-    { "contract": "docs/fixes/2026-09-08-lane-task-media-candidates.root-cause.json", "path": "src/workbench/ai/lane/laneTaskCandidateActions.ts", "symbol": "adoptLaneTaskCandidate", "reason": "pb05-b（设计卡 docs/plan/2026-12-18-agent-task-card-removal.md）删掉 Agent 面板「生成任务」卡整条分叉，卡上的「采用候选」（laneTaskCandidateActions.ts）随卡删：D2 以后计划 Run 不产出产物，这个按钮已不会出现。镜头成品在画布节点上，用节点自己的动作；领域里的采用命令本身没动。" }
+    { "contract": "docs/fixes/2026-09-08-lane-task-media-candidates.root-cause.json", "path": "src/workbench/ai/lane/laneTaskCandidateActions.ts", "symbol": "adoptLaneTaskCandidate", "reason": "pb05-b（设计卡 docs/plan/2026-12-18-agent-task-card-removal.md）删掉 Agent 面板「生成任务」卡整条分叉，卡上的「采用候选」（laneTaskCandidateActions.ts）随卡删：D2 以后计划 Run 不产出产物，这个按钮已不会出现。镜头成品在画布节点上，用节点自己的动作；领域里的采用命令本身没动。" },
+    {
+      "contract": "docs/fixes/2026-09-24-stale-tool-name-lists.root-cause.json",
+      "path": "electron/shared/agentCapabilities/modelFacingToolRegistry.ts",
+      "symbol": "modelToolShowsReviewCard",
+      "reason": "时间轴改动不再先问（设计卡 docs/plan/2026-12-23-agent-timeline-no-ask.md）：「这个工具应用前先给审阅卡」这一类工具整类没有了，回答它的函数随最后一个使用者删掉。面板认计划卡改为只看调用里有没有分镜行。"
+    }
   ],
   "unverified": [
     {

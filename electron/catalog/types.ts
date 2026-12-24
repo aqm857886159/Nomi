@@ -5,6 +5,7 @@ import type { ApiKeyRecord } from "./secrets";
 import type { ParamMap } from "./paramTranslate";
 import type { WireModelDeclaration } from "../shared/modelArchetypes/wireModelIdentity";
 import type { TransportAbandonDisposition, TransportDelivery } from "./transportDelivery";
+import { catalogKeyForVendorAlias } from "../shared/catalog/vendorModelAliases";
 import catalogVersion from "./catalogVersion.json";
 import { AI_SDK_PROVIDER_KINDS, ASSET_MEDIA_KINDS, BILLING_MODEL_KINDS, PROFILE_KINDS } from "../shared/contracts/modelAccessCapabilities";
 import { type VendorAuthType } from "../shared/catalog/vendorAuth";
@@ -690,10 +691,10 @@ export function selectExecutableModel(
   const inBucket = models.filter(
     (m) => m.vendorKey === vendorKey && m.enabled && (!kind || m.kind === kind),
   );
-  return (
-    inBucket.find((m) => m.modelKey === modelKey) ||
-    inBucket.find((m) => m.modelAlias === modelKey)
-  );
+  const selected = inBucket.find((m) => m.modelKey === modelKey) || inBucket.find((m) => m.modelAlias === modelKey);
+  if (selected) return selected;
+  const canonical = catalogKeyForVendorAlias(vendorKey, modelKey);
+  return canonical ? inBucket.find((m) => m.modelKey === canonical) : undefined;
 }
 
 /** ProfileKind → 计费/目录口径（纯查表；从 runtime 下沉，R12 巨壳净减，runtime re-export 保 API）。 */

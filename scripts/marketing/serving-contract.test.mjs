@@ -2,6 +2,8 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { isFile, metaContent, tagAttributes } from './html-scan.mjs'
+import { fileCandidatesForPath } from './routes.mjs'
 import { MEDIA_ASSET_SIZES } from '../../worker/mediaAssetSizes.ts'
 
 // How nomiaqm.com serves marketing/ is decided by three artifacts synced at build/deploy time:
@@ -78,6 +80,23 @@ describe('marketing site serving contract', () => {
     expect(config.main).toBe('./worker/index.ts')
     expect(config.assets.directory).toBe('./marketing')
     expect(config.assets.binding).toBe('ASSETS')
+  })
+
+  it('serves one bilingual 404 with working root-relative links from any missing path, outside the sitemap', () => {
+    expect(config.assets.not_found_handling).toBe('404-page')
+    const html = readFileSync(path.join(siteDir, '404.html'), 'utf8')
+    expect(metaContent(html, 'name', 'robots')).toContain('noindex')
+    expect(html).toContain('找不到')
+    expect(html).toContain('Page not found')
+    const links = tagAttributes(html, 'a').map(({ href }) => href)
+    expect(new Set(links)).toEqual(new Set(['/', '/en/', '/skills', '/en/skills']))
+    const assets = tagAttributes(html, 'link').map(({ href }) => href)
+    expect(assets).toContain('/assets/nomi-logo.svg')
+    for (const href of [...links, ...assets]) {
+      expect(href).toMatch(/^\/(?!\/)/)
+      expect(fileCandidatesForPath(href).some((file) => isFile(root, file)), href).toBe(true)
+    }
+    expect(readFileSync(path.join(siteDir, 'sitemap.xml'), 'utf8')).not.toMatch(/\/404(?:[./"<]|$)/)
   })
 
   it('sends every media type through the site worker so Range requests get 206, and only the community QR route besides', () => {

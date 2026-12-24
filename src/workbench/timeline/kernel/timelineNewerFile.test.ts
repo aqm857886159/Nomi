@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { buildRenderManifestRequest } from '../../export/renderManifest'
 import { editTimeline, withTimelineProfile, type TimelineOperation } from './timelineKernel'
-import type { TimelineClip } from '../timelineTypes'
+import type { LocalTimeline } from '../../export/timelineMedia'
+import type { TimelineClip, TimelineState } from '../timelineTypes'
 import { newerTimeline } from './timelineNewerFile.testkit'
 import { createDefaultTimeline, loadTimeline, saveTimeline } from './timelineSavedForm'
 
@@ -88,7 +89,7 @@ describe('用这一版打开新一点的 Nomi 存的项目', () => {
     const file = newerFile()
     Object.assign((file.transitions as SavedItem[])[2], { type: 'glitch' })
     const { timeline, unread } = loadTimeline(file)
-    const after = (...operations: TimelineOperation[]) => saved(saveTimeline(editTimeline(timeline, operations).timeline, unread) as unknown as SavedFile)
+    const after = (...picks: TimelineOperation[]) => saved(saveTimeline(picks.reduce((current, pick) => editTimeline(current, [pick]).timeline, timeline), unread) as unknown as SavedFile)
     expect([after(), after(pickShown), after(pickOther), after(pickOther, pickShown)]).toEqual(expected)
   })
 
@@ -168,7 +169,7 @@ describe('用这一版打开新一点的 Nomi 存的项目', () => {
 describe('导出清单', () => {
   it('不因为看不到的内容、也不因为文件里轨的次序而变：图片仍在视频下面', () => {
     const { timeline } = loadTimeline(newerTimeline())
-    const { tracks } = buildRenderManifestRequest({ projectId: 'p', timeline, aspectRatio: '16:9', resolution: '1080p', quality: 'standard', preset: 'publish' }).timeline
+    const { tracks } = buildRenderManifestRequest({ projectId: 'p', timeline: timeline as TimelineState as LocalTimeline, aspectRatio: '16:9', resolution: '1080p', quality: 'standard', preset: 'publish' }).timeline
     expect(tracks.map((track) => [track.id, track.clips.map((clip) => clip.id)])).toEqual([
       ['imageTrack', ['backdrop']],
       ['videoTrack', ['shot-1', 'shot-2', 'shot-3', 'shot-4']],

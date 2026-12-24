@@ -36,8 +36,7 @@
     "src/workbench/preview/inspector/PreviewInspector.tsx": 1,
     "src/workbench/preview/inspector/TextClipFields.tsx": 2,
     "src/workbench/preview/PreviewControlBar.tsx": 10,
-    "src/workbench/timeline/TimelinePanel.tsx": 10,
-    "src/workbench/timeline/TimelineSecondaryAddRow.tsx": 2
+    "src/workbench/timeline/TimelinePanel.tsx": 10
   },
   "conflicts": [],
   "dictionary": [

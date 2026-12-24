@@ -15,6 +15,7 @@ import { useGenerationCanvasStore } from '../../generationCanvas/store/generatio
 import { useWorkbenchStore } from '../../workbenchStore'
 import type { PreviewAspectRatio } from '../../workbenchTypes'
 import { normalizeKernelTimeline, timelineRevision } from '../kernel/timelineKernel'
+import { computeTimelineDuration } from '../timelineMath'
 import type { TimelineState } from '../timelineTypes'
 
 /** 写类工具 60 秒没回就算失败（verbDeclaration 的 MODEL_TOOL_WRITE_TIMEOUT_MS_VALUE）：给存素材这么久，剩下的留给开任务。 */
@@ -189,7 +190,7 @@ export async function applyExportToolCall(
     if (expectedRevision !== currentRevision) {
       return { operation: toolName, accepted: false, code: 'stale_revision', expectedRevision, currentRevision }
     }
-    const durationFrames = Math.max(0, ...timeline.tracks.flatMap((track) => track.clips.map((clip) => clip.endFrame)), ...timeline.textClips.map((clip) => clip.endFrame))
+    const durationFrames = computeTimelineDuration(timeline)
     if (durationFrames === 0) return { operation: toolName, accepted: false, code: 'empty_timeline', currentRevision }
     const profile = exportProfile(input, timeline)
     const saveInTime = AbortSignal.timeout(SAVE_MEDIA_WITHIN_MS)

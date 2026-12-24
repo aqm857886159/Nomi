@@ -1,5 +1,7 @@
-import { beforeEach, describe, expect, it } from 'vitest'
-import { timelineOperationSchema } from '../../../electron/shared/timeline/timelineOperations'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { TIMELINE_OPERATIONS, timelineOperationSchema, type ModelTimelineOperation } from '../../../electron/shared/timeline/timelineOperations'
+import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
+import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { createTimelineHistory } from '../history/historyMiddleware'
 import { readCurrentWorkbenchProjectContent } from '../project/workbenchProjectContent'
 import { useWorkbenchStore } from '../workbenchStore'
@@ -15,8 +17,14 @@ import type { TimelineClip } from './timelineTypes'
 
 /** 操作名直接从操作类型推出来，不另抄：内核或模型的操作表多一个，下面那张表缺一行，类型检查就红。 */
 type OperationName<O = TimelineOperation> = O extends { kind: infer K extends string; action: infer A extends string } ? `${K} ${A}` : O extends { kind: infer K extends string } ? K : never
-/** gone / twice / apart：这个操作按规矩删掉、变两份、两头拉开了的东西（用它的记号称呼）。 */
-type Case = { does: string; edit: (tail: (id: string) => string) => TimelineOperation[]; gone?: string[]; twice?: string[]; apart?: string[] }
+/**
+ * gone / twice / apart：这个操作按规矩删掉、变两份、两头拉开了的东西（用它的记号称呼）。
+ * agent：模型那边写法不同的（它写来源编号，不写备好的片段）。没写又过不了模型那张表的，只走手动。
+ */
+type Case = {
+  does: string; edit: (tail: (id: string) => string) => TimelineOperation[]; agent?: (tail: (id: string) => string) => ModelTimelineOperation[]
+  gone?: string[]; twice?: string[]; apart?: string[]
+}
 
 const newerFile = () => mark({
   version: 2, fps: 30, aspect: '16:9', aspectAuthority: 'explicit', resolution: '2160p', quality: 'standard', scale: 1, playheadFrame: 0,
@@ -24,7 +32,7 @@ const newerFile = () => mark({
   tracks: [
     { id: 'videoTrack', type: 'video', label: '主画面', locked: true, clips: ['a', 'b', 'c', 'd', 'e'].map((id, at) => newerClip(id, 'video', at * 60, at * 60 + 60, look())) },
     { id: 'imageTrack', type: 'image', label: '图片轨', hidden: true, clips: [newerClip('pic', 'image', 0, 300, { framing: { fit: 'cover' } })] },
-    { id: 'trk_9', kind: 'audio', label: '配乐', muted: true, clips: [newerClip('song', 'audio', 0, 200), newerClip('outro', 'audio', 200, 300)] },
+    { id: 'trk_9', kind: 'audio', label: '配乐', muted: true, clips: [newerClip('song', 'audio', 0, 200), newerClip('storyboard-caption-new', 'audio', 200, 300)] },
     { id: 'audioTrack', type: 'audio', label: '音频轨', muted: true, clips: [newerClip('voice', 'audio', 130, 170, look())] },
   ],
   textClips: [
@@ -37,7 +45,7 @@ const newerFile = () => mark({
     { fromClipId: 'b', toClipId: 'c', type: 'glitch', durationFrames: 8, curve: { ease: 'in' } },
     { fromClipId: 'c', toClipId: 'd', type: 'fade', durationFrames: 4 },
     { fromClipId: 'd', toClipId: 'e', type: 'cut' },
-    { fromClipId: 'song', toClipId: 'outro', type: 'crossfade' },
+    { fromClipId: 'song', toClipId: 'storyboard-caption-new', type: 'crossfade' },
   ],
 }, 'file') as SavedFile
 const look = () => ({ audio: { gainDb: -6, muted: false, fadeInFrames: 5, fadeOutFrames: 5 }, framing: { fit: 'cover', scale: 1.2 }, blend: { mode: 'screen' } })
@@ -65,12 +73,21 @@ const at = (marks: Marks, change: (list: string[], position: keyof Marks) => str
 const belongs = (name: string) => (item: string) => item === name || item.startsWith(`${name}.`)
 
 const swapped = { id: 'other', type: 'video', sourceNodeId: 'node-new', label: '重做', startFrame: 0, endFrame: 60, frameCount: 60, offsetStartFrame: 0, offsetEndFrame: 0, url: 'nomi-local://asset/project/assets/new' } satisfies TimelineClip
-const placed: TimelineClip = { ...swapped, id: 'placed', sourceNodeId: 'node-placed' }
+const placed: TimelineClip = { ...swapped, id: 'placed' }
+const still: TimelineClip = { ...swapped, type: 'image', sourceNodeId: 'node-still' }
+const song: TimelineClip = { ...swapped, id: 'placed-song', type: 'audio', sourceNodeId: 'node-song' }
+/** 台词那条字幕想要的编号，看不到的配乐轨上已经有一段在用。 */
+const line = { id: 'storyboard-caption-new', sourceNodeId: 'node-new', text: '台词', style: 'caption' } as const
+const canvasNode = (id: string, kind: 'video' | 'image' | 'audio', meta: Record<string, unknown> = {}) => ({
+  id, kind, title: id, status: 'success', position: { x: 0, y: 0 }, meta,
+  result: { id: `${id}-r1`, type: kind, url: `nomi-local://asset/project/assets/${id}`, durationSeconds: 2, createdAt: 1 },
+}) as GenerationCanvasNode
 
 const EDITS: Record<OperationName, Case[]> = {
   move: [
     { does: '挪远', edit: () => [{ kind: 'move', clipId: 'e', startFrame: 500 }], gone: ['d>e'] },
     { does: '换次序', edit: () => [{ kind: 'move', clipId: 'e', startFrame: 0 }], gone: ['d>e'] },
+    { does: '排到某一镜前面', edit: () => [{ kind: 'move', clipId: 'e', beforeClipId: 'a' }], gone: ['d>e'] },
   ],
   remove: [
     { does: '留空当', edit: () => [{ kind: 'remove', clipId: 'e' }], gone: ['e', 'd>e'] },
@@ -83,16 +100,23 @@ const EDITS: Record<OperationName, Case[]> = {
       { kind: 'split', clipId: tail('c'), atFrame: 160, rightClipId: 'c-x' }, { kind: 'split', clipId: 'c-x', atFrame: 170, rightClipId: 'c-y' }, { kind: 'split', clipId: 'voice', atFrame: 150 },
     ], twice: ['c', 'c', 'voice'] },
   ],
-  trim: [{ does: '裁两头', edit: (tail) => [{ kind: 'trim', clipId: tail('b'), edge: 'right', deltaFrame: -5 }, { kind: 'trim', clipId: 'a', edge: 'left', deltaFrame: 5 }], apart: ['b>c'] }],
+  trim: [
+    { does: '裁两头', edit: (tail) => [{ kind: 'trim', clipId: tail('b'), edge: 'right', deltaFrame: -5 }, { kind: 'trim', clipId: 'a', edge: 'left', deltaFrame: 5 }], apart: ['b>c'] },
+    { does: '裁短，后面跟着合拢', edit: (tail) => [{ kind: 'trim', clipId: tail('b'), edge: 'right', deltaFrame: -5, ripple: true }, { kind: 'trim', clipId: 'a', edge: 'left', deltaFrame: 5, ripple: true }] },
+  ],
   'source-window': [{ does: '换用素材的哪一段', edit: () => [{ kind: 'source-window', clipId: 'e', sourceStartFrame: 10, sourceEndFrame: 40 }] }],
-  ripple: [{ does: '从某一帧起整体挪', edit: () => [{ kind: 'ripple', fromFrame: 240, deltaFrame: 30, trackId: 'videoTrack' }], apart: ['d>e'] }],
+  // 各轨一起挪，横跨那一帧的背景图先拿走。
+  ripple: [{ does: '从某一帧起整体挪', edit: () => [{ kind: 'remove', clipId: 'pic' }, { kind: 'ripple', fromFrame: 240, deltaFrame: 30 }], gone: ['pic', 'd>e'] }],
   'transition set': [
     { does: '换成认得的类型', edit: (tail) => [{ kind: 'transition', action: 'set', fromClipId: tail('b'), toClipId: 'c', type: 'dissolve' }] },
     { does: '只改时长', edit: (tail) => [{ kind: 'transition', action: 'set', fromClipId: tail('b'), toClipId: 'c', type: 'cut', durationFrames: 3 }, { kind: 'transition', action: 'set', fromClipId: 'a', toClipId: 'b', type: 'dissolve', durationFrames: 9 }] },
   ],
   'transition remove': [{ does: '删转场', edit: (tail) => [{ kind: 'transition', action: 'remove', fromClipId: tail('b'), toClipId: 'c' }], gone: ['b>c'] }],
   'text add': [{ does: '加一条', edit: () => [{ kind: 'text', action: 'add', id: 't9', text: '新的', style: 'caption', startFrame: 200, endFrame: 230 }] }],
-  'text edit': [{ does: '改字', edit: () => [{ kind: 'text', action: 'edit', clipId: 't2', text: '改过' }] }],
+  'text edit': [
+    { does: '改字', edit: () => [{ kind: 'text', action: 'edit', clipId: 't2', text: '改过' }] },
+    { does: '样式、时间、位置一次改完', edit: () => [{ kind: 'text', action: 'edit', clipId: 't2', style: 'title', startFrame: 190, endFrame: 220, position: { x: 0.2, y: 0.3 }, scale: 1.5 }] },
+  ],
   'text style': [{ does: '换样式', edit: () => [{ kind: 'text', action: 'style', clipId: 't2', style: 'title' }] }],
   'text time': [{ does: '改时间', edit: () => [{ kind: 'text', action: 'time', clipId: 't2', startFrame: 190, endFrame: 220 }] }],
   'text layout': [{ does: '挪位置、放大', edit: () => [{ kind: 'text', action: 'layout', clipId: 't2', position: { x: 0.2, y: 0.3 }, scale: 1.5 }] }],
@@ -105,26 +129,63 @@ const EDITS: Record<OperationName, Case[]> = {
   ],
   shift: [{ does: '几段一起拖', edit: () => [{ kind: 'shift', clipIds: ['e'], deltaFrame: 200 }], gone: ['d>e'] }],
   'mute-track': [{ does: '整轨静音', edit: () => [{ kind: 'mute-track', trackId: 'videoTrack', muted: true }, { kind: 'mute-track', trackId: 'audioTrack', muted: true }] }],
-  place: [{ does: '插进来，带一条转场、一句字幕', edit: () => [{ kind: 'place', clips: [{ clip: placed, startFrame: 240 }], transitions: [{ fromClipId: 'd', toClipId: 'placed', type: 'fade' }], textClips: [{ id: 'song', text: '台词', style: 'caption', startFrame: 240, endFrame: 270 }], whenOccupied: 'push' }], apart: ['d>e'] }],
-  'set-source': [{ does: '换素材', edit: (tail) => [{ kind: 'set-source', clipId: tail('b'), clip: swapped }] }],
+  place: [
+    {
+      does: '一串插到某一镜前面，带台词和转场',
+      edit: () => [{ kind: 'place', beforeClipId: 'c', sequence: [{ clip: placed, caption: line, transition: { type: 'fade', durationFrames: 6 } }, { clip: { ...placed, id: 'placed-2' } }] }],
+      agent: () => [{ kind: 'place', beforeClipId: 'c', items: [{ sourceId: 'node-new', clipId: 'placed' }, { sourceId: 'node-new', clipId: 'placed-2', sourceEndFrame: 40 }] }],
+      gone: ['b>c'],
+    },
+    { does: '接到片尾', edit: () => [{ kind: 'place', sequence: [{ clip: placed, caption: line }] }], agent: () => [{ kind: 'place', items: [{ sourceId: 'node-new' }] }] },
+    { does: '放一段声音', edit: () => [{ kind: 'place', startFrame: 300, sequence: [{ clip: song }] }], agent: () => [{ kind: 'place', startFrame: 300, items: [{ sourceId: 'node-song' }] }] },
+    { does: '拖到空位上，接一条转场', edit: () => [{ kind: 'place', clips: [{ clip: placed, startFrame: 300 }], transitions: [{ fromClipId: 'e', toClipId: 'placed', type: 'fade' }] }] },
+  ],
+  replace: [
+    { does: '换画面', edit: (tail) => [{ kind: 'replace', clipId: tail('b'), clip: swapped }], agent: (tail) => [{ kind: 'replace', clipId: tail('b'), sourceId: 'node-new' }] },
+    { does: '换上重新生成的结果，比原来短', edit: () => [{ kind: 'replace', clipId: 'e', clip: { ...swapped, endFrame: 40, frameCount: 40 }, regenerated: true }] },
+    { does: '同一条素材改从别处放起', edit: () => [{ kind: 'trim', clipId: 'e', edge: 'right', deltaFrame: -20 }, { kind: 'replace', clipId: 'e', sourceStartFrame: 10 }] },
+    // 图片没有声音，调过的音量跟着去掉；换到另一条画面轨，接它的转场也去掉。背景图先拿走，给它腾位置。
+    {
+      does: '视频换成图片', gone: ['pic', 'd>e', 'e.audio'],
+      edit: () => [{ kind: 'remove', clipId: 'pic' }, { kind: 'replace', clipId: 'e', clip: still }],
+      agent: () => [{ kind: 'remove', clipId: 'pic' }, { kind: 'replace', clipId: 'e', sourceId: 'node-still' }],
+    },
+    {
+      does: '换成图片再换回视频', gone: ['pic', 'd>e', 'e.audio'],
+      edit: () => [{ kind: 'remove', clipId: 'pic' }, { kind: 'replace', clipId: 'e', clip: still }, { kind: 'replace', clipId: 'e', clip: swapped }],
+      agent: () => [{ kind: 'remove', clipId: 'pic' }, { kind: 'replace', clipId: 'e', sourceId: 'node-still' }, { kind: 'replace', clipId: 'e', sourceId: 'node-new' }],
+    },
+  ],
 }
+
+vi.mock('../project/projectCanvasReadSurface', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../project/projectCanvasReadSurface')>(),
+  isProjectExecutionContextCurrent: () => true,
+}))
+vi.mock('../../media/videoDurationProbe', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../media/videoDurationProbe')>(),
+  readImageAspectRatio: async () => 1.5,
+  readVideoMetadata: async () => ({ durationSeconds: 2, aspectRatio: undefined }),
+}))
+vi.mock('../../media/audioDurationProbe', () => ({ readAudioDurationSeconds: async () => 2 }))
 
 const store = () => useWorkbenchStore.getState()
 const savedNow = () => readCurrentWorkbenchProjectContent().timeline as unknown as SavedFile
 const approval = { projectId: 'p', receiptProposalId: 'r', approvalId: 'a', actionHash: 'a'.repeat(64), signal: new AbortController().signal, assertCurrent: () => undefined }
 
 /** 两条路都真的改到工作台里；改不成就是红：「全部拦下」过不了。 */
-const ROUTES = {
-  手动: (operations: TimelineOperation[]) => {
-    const next = commitTimelineEdit(store(), operations)
+type Edits = readonly (TimelineOperation | ModelTimelineOperation)[]
+const ROUTES: Record<'手动' | 'Agent', (operations: Edits) => Promise<void>> = {
+  手动: async (operations) => {
+    const next = commitTimelineEdit(store(), operations as TimelineOperation[])
     expect(next).not.toBeNull()
     useWorkbenchStore.setState(next!)
   },
-  Agent: (operations: TimelineOperation[]) => {
+  Agent: async (operations) => {
     const revision = timelineRevision(store().timeline)
     const input = { operation: 'apply_edit_plan' as const, planId: 'plan', summary: 'edit', baseRevision: revision, operations: operations.map((operation) => timelineOperationSchema.parse(operation)) }
     const target = { kind: 'timeline' as const, clipIds: store().timeline.tracks.flatMap((track) => track.clips.map((clip) => clip.id)) }
-    expect(executeTimelineWriteTarget({ ...approval, input, target, preconditions: { timeline: { revision } } })).toMatchObject({ ok: true, applied: true })
+    expect(await executeTimelineWriteTarget({ ...approval, input, target, preconditions: { timeline: { revision } } })).toMatchObject({ ok: true, applied: true })
   },
 }
 /** 「先切过」：后三条转场前面那一镜都切过一刀，指着的编号全换了；配音复制过一段。 */
@@ -137,21 +198,27 @@ const STARTS: Record<string, { before: TimelineOperation[]; tail: (id: string) =
 }
 
 beforeEach(() => {
+  useGenerationCanvasStore.setState({ edges: [], nodes: [canvasNode('node-new', 'video', { dialogue: '台词', transition: { type: 'fade', durationFrames: 6 } }), canvasNode('node-still', 'image'), canvasNode('node-song', 'audio')] })
   useWorkbenchStore.setState({ timelineHistory: createTimelineHistory(), detachedTimelineClips: {} })
   store().setTimeline(newerFile())
 })
 
 describe('操作 × 放在哪：新版写的东西一样不少', () => {
-  const rows = Object.entries(EDITS).flatMap(([name, cases]) => cases.flatMap((entry) => Object.keys(STARTS).flatMap((start) =>
-    Object.keys(ROUTES).map((route) => ({ name, start, route: route as keyof typeof ROUTES, ...entry })))))
-    .filter(({ route, edit }) => route === '手动' || edit((id) => id).every((operation) => timelineOperationSchema.safeParse(operation).success))
+  const rows = Object.entries(EDITS).flatMap(([name, cases]) => cases.flatMap(({ edit, agent = edit, ...entry }) => Object.entries(STARTS).flatMap(([start, from]) => [
+    { name, start, route: '手动' as const, operations: edit(from.tail), ...entry },
+    ...(agent(from.tail).every((operation) => timelineOperationSchema.safeParse(operation).success) ? [{ name, start, route: 'Agent' as const, operations: agent(from.tail), ...entry }] : []),
+  ])))
 
-  it.each(rows)('$name $does（$start，$route）', ({ start, route, edit, gone = [], twice = [], apart = [] }) => {
-    const { before, tail, twice: already } = STARTS[start]
-    if (before.length > 0) ROUTES.手动(before)
+  it('模型那张表里的每种操作，下面都真有 Agent 走的一行', () => {
+    const walked = rows.flatMap(({ route, operations }) => route === 'Agent' ? operations.map(({ kind }) => String(kind)) : [])
+    expect([...new Set(walked)].sort()).toEqual([...new Set(Object.keys(TIMELINE_OPERATIONS).map((row) => row.replace('-by-part', '')))].sort())
+  })
+
+  it.each(rows)('$name $does（$start，$route）', async ({ start, route, operations, gone = [], twice = [], apart = [] }) => {
+    const { before, twice: already } = STARTS[start]
+    if (before.length > 0) await ROUTES.手动(before)
     const from = savedNow()
-    const operations = edit(tail)
-    ROUTES[route](operations)
+    await ROUTES[route](operations)
     const saved = savedNow()
 
     // 记号：该删的删、该变两份的变两份，别的一个不少，先后不变（转场按接缝认，列表里的先后没有意义）。

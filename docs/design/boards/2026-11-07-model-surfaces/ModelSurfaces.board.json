@@ -584,15 +584,21 @@
     {
       "id": "picker.hidden-footer",
       "artboard": "M2-image",
-      "label": "脚注「已隐藏 N 个 · 整理」指向 设置 › AI 策略 › 模型框里显示哪些",
+      "label": "列表内「展开更多模型（N）」与固定底栏「管理显示与排序 · 已隐藏 N ›」",
+      "note": "#2118 方案 A（#7881053735、Mac1 #7881188806）：展开数只计尚未显示的折叠行。底栏无隐藏时省略数量，点击直达 AI 策略 › 模型框显示与排序（settings.ai.model-box-subpage）。",
       "change": "changed",
       "states": [
-        "hover"
+        "hover",
+        "zh-en",
+        "dark"
       ],
-      "component": "现有脚注改文案",
-      "anchor": "未定",
-      "status": "missing",
-      "owner": "S2 画布模型选择器"
+      "component": "src/design/NomiSelect.tsx · src/workbench/common/useDedupedModelSelect.ts",
+      "anchor": "[data-board=\"picker.hidden-footer\"]",
+      "status": "implemented",
+      "owner": "S2 画布模型选择器",
+      "assertions": [
+        "board:ModelSurfaces/picker.hidden-footer"
+      ]
     },
     {
       "id": "picker.params-chip",
@@ -1395,7 +1401,7 @@
       "function": "找回被隐藏模型",
       "before": "下拉脚注「隐藏模型」「已隐藏 N 个 · 在设置里找回」（只是跳转模型 tab）（useDedupedModelSelect.ts）",
       "after": "picker.hidden-footer",
-      "afterNote": "改「已隐藏 N 个 · 整理」指向 AI 策略"
+      "afterNote": "管理显示与排序直达 AI 策略下的模型框整理页"
     },
     {
       "censusId": "MS-65",

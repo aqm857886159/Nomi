@@ -13,6 +13,7 @@ import { resolveActiveTextClipsAtFrame } from "../../src/workbench/timeline/time
 import type { TimelineState } from "../../src/workbench/timeline/timelineTypes";
 import { loadTimeline } from "../../src/workbench/timeline/kernel/timelineSavedForm";
 import { buildRenderManifestRequest } from "../../src/workbench/export/renderManifest";
+import type { LocalTimeline } from "../../src/workbench/export/timelineMedia";
 
 const ffmpegPath = resolveFfmpegPath();
 const ffprobePath = ffprobeInstaller.path;
@@ -294,7 +295,7 @@ describe("每一帧显示哪张画面", () => {
         startFrame: index * 20, endFrame: index * 20 + 20, frameCount: 60, offsetStartFrame: 7 * index, offsetEndFrame: 40 - 7 * index,
       }));
       const { timeline } = loadTimeline({ version: 2, fps: 30, scale: 1, playheadFrame: 0, tracks: [{ id: "videoTrack", type: "video", clips }], textClips: [], transitions });
-      const request = buildRenderManifestRequest({ projectId: "unseen-transition", timeline, aspectRatio: "16:9", resolution: "720p", quality: "high", preset: "publish" });
+      const request = buildRenderManifestRequest({ projectId: "unseen-transition", timeline: timeline as TimelineState as LocalTimeline, aspectRatio: "16:9", resolution: "720p", quality: "high", preset: "publish" });
       const assets = Object.fromEntries(Object.entries(request.assets).map(([id, asset]) => [id, { id, kind: "video" as const, absolutePath: makeSource(Number(asset.url?.at(-1)), 30, "mp4") }]));
       const pixels = exportPixels({ ...request, profile: profileAt(30), assets } as NomiRenderManifestV1);
       return { transitions: request.timeline.transitions, pixels, frames: pixels.length / SIZE ** 2 };

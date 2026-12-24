@@ -1,15 +1,27 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { ModelTimelineOperation } from '../../../electron/shared/timeline/timelineOperations'
 import { buildAdoptedTimeline } from '../adoption/adoptionApply'
 import { resolveClipNodeDragTarget, resolveClipNodeResizeTarget } from '../generationCanvas/nodes/clipNodeDragModel'
+import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
+import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { createTimelineHistory } from '../history/historyMiddleware'
 import { readCurrentWorkbenchProjectContent } from '../project/workbenchProjectContent'
 import { useWorkbenchStore } from '../workbenchStore'
-import { executeTimelineReadTarget, executeTimelineWriteTarget } from './agent/timelineCapabilityTarget'
+import { executeTimelineReadTarget, executeTimelineWriteTarget, previewTimelineEditPlan } from './agent/timelineCapabilityTarget'
 import { buildClipFromAssetRef } from './buildClipFromAssetRef'
 import { timelineRevision } from './kernel/timelineKernel'
 import { newerTimeline } from './kernel/timelineNewerFile.testkit'
 import type { SavedTimeline } from './kernel/timelineSavedForm'
 import type { TimelineClip, TimelineState } from './timelineTypes'
+
+vi.mock('../project/projectCanvasReadSurface', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../project/projectCanvasReadSurface')>(),
+  isProjectExecutionContextCurrent: () => true,
+}))
+vi.mock('../../media/videoDurationProbe', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../media/videoDurationProbe')>(),
+  readVideoMetadata: async () => ({ durationSeconds: 2, aspectRatio: undefined }),
+}))
 
 const store = () => useWorkbenchStore.getState()
 const savedNow = () => readCurrentWorkbenchProjectContent().timeline as SavedTimeline & { transitions: unknown[] }
@@ -41,8 +53,22 @@ const approval = {
   projectId: 'project-a', receiptProposalId: 'receipt-a', approvalId: 'approval-a', actionHash: 'a'.repeat(64),
   signal: new AbortController().signal, assertCurrent: () => undefined,
 }
+let calls = 0
+function agent(operations: ModelTimelineOperation[], turnId?: string) {
+  calls += 1
+  const revision = timelineRevision(store().timeline)
+  return executeTimelineWriteTarget({
+    ...approval, receiptProposalId: `receipt-${calls}`, turnId, target: { kind: 'timeline', clipIds: [] }, preconditions: { timeline: { revision } },
+    input: { operation: 'apply_edit_plan', planId: `plan-${calls}`, summary: 'edit', baseRevision: revision, operations },
+  })
+}
+const shotNode = {
+  id: 'node-new', kind: 'video', title: '新镜头', status: 'success', position: { x: 0, y: 0 }, meta: {},
+  result: { id: 'r1', type: 'video', url: 'nomi-local://asset/project/assets/node-new', durationSeconds: 2, createdAt: 1 },
+} as GenerationCanvasNode
 
 beforeEach(() => {
+  useGenerationCanvasStore.setState({ edges: [], nodes: [shotNode] })
   useWorkbenchStore.setState({ timelineHistory: createTimelineHistory(), detachedTimelineClips: {} })
   store().setTimeline(newerTimeline())
   opened = store().timeline.unseen ?? []
@@ -65,6 +91,8 @@ describe('看不到的内容占着的编号和片段原样，走完每一条路�
     ['缩放时间轴', () => store().setTimelineZoom(2)],
     ['加字幕', () => { store().addTimelineTextClip('caption', 400) }],
     ['删一段', () => store().removeTimelineClips(['shot-4'])],
+    ['从画布放上来', () => store().addTimelineClipAtFrame({ ...clipIn(store().timeline, 'shot-4')!, id: 'fresh', unseen: undefined }, 400)],
+    ['重新生成后自己换上', () => store().reconcileTimelineForUpdatedNodes('node-shot-2', { id: 'r2', type: 'video', url: 'nomi-local://asset/project/assets/shot-2-new', durationSeconds: 2, createdAt: 2 })],
     ['节点被删又撤销回来', () => {
       store().reconcileTimelineForDeletedNodes(['node-shot-2'])
       expect(clipIn(store().timeline, 'shot-2')).toBeUndefined()
@@ -84,16 +112,16 @@ describe('看不到的内容占着的编号和片段原样，走完每一条路�
     expectSavedWhole()
   })
 
-  it('Agent 读、预览、提交、撤销：都在，而且 Agent 看不到这些内容', () => {
+  it('Agent 读、预览、提交、撤销：都在，而且 Agent 看不到这些内容', async () => {
     const baseRevision = timelineRevision(store().timeline)
     const plan = { planId: 'keep', summary: 'Move and split', baseRevision, operations: [
       { kind: 'move' as const, clipId: 'shot-4', startFrame: 300 },
       { kind: 'split' as const, clipId: 'shot-2', atFrame: 90 },
     ] }
-    const preview = executeTimelineReadTarget({ ...plan, operation: 'propose_edit_plan' })
+    const preview = await previewTimelineEditPlan(plan, approval)
     expectCarried(store().timeline)
     const target = { kind: 'timeline' as const, clipIds: ['shot-4', 'shot-2'] }
-    const landed = executeTimelineWriteTarget({ ...approval, input: { ...plan, operation: 'apply_edit_plan' }, target, preconditions: { timeline: { revision: baseRevision } } })
+    const landed = await executeTimelineWriteTarget({ ...approval, input: { ...plan, operation: 'apply_edit_plan' }, target, preconditions: { timeline: { revision: baseRevision } } })
     expect(landed).toMatchObject({ ok: true, applied: true, revision: preview.revision })
     const read = executeTimelineReadTarget({ operation: 'read_timeline' })
     for (const told of [preview, landed, read]) expect(JSON.stringify(told)).not.toMatch(/unseen|shot-1-split"|ducking|maskUrl|glitch|seed|easing|karaoke/)
@@ -102,8 +130,23 @@ describe('看不到的内容占着的编号和片段原样，走完每一条路�
     expectSavedWhole()
 
     const undo = { operation: 'undo_timeline_edit' as const, changeId: (landed as { changeId: string }).changeId, expectedRevision: landed.revision }
-    expect(executeTimelineWriteTarget({ ...approval, input: undo, target, preconditions: { timeline: { revision: landed.revision } } })).toMatchObject({ ok: true })
+    expect(await executeTimelineWriteTarget({ ...approval, input: undo, target, preconditions: { timeline: { revision: landed.revision } } })).toMatchObject({ ok: true })
     expectCarried(store().timeline)
+    expect(JSON.stringify(savedNow())).toBe(JSON.stringify(newerTimeline()))
+  })
+
+  it('Agent 同一轮里放、插、换三次，⌘Z 一次：存出来和原文件逐字节相同', async () => {
+    const turn: ModelTimelineOperation[] = [
+      { kind: 'place', items: [{ sourceId: 'node-new', clipId: 'at-end' }] },
+      { kind: 'place', beforeClipId: 'shot-4', items: [{ sourceId: 'node-new', clipId: 'between' }] },
+      { kind: 'replace', clipId: 'shot-3', sourceId: 'node-new' },
+    ]
+    for (const operation of turn) expect(await agent([operation], 'turn-1')).toMatchObject({ ok: true, applied: true })
+    expect(store().timeline.tracks.find((track) => track.id === 'videoTrack')!.clips.map((clip) => clip.id)).toEqual(['shot-1', 'shot-2', 'shot-3', 'between', 'shot-4', 'at-end'])
+    expect(savedNow().tracks[0].clips!.find((clip) => (clip as TimelineClip).id === 'shot-3')).toMatchObject({ url: 'nomi-local://asset/project/assets/node-new', audio: { gainDb: -6, ducking: true } })
+    expect(savedNow().transitions).toContainEqual(newerTimeline().transitions[1])
+    expectCarried(store().timeline)
+    store().undoTimeline()
     expect(JSON.stringify(savedNow())).toBe(JSON.stringify(newerTimeline()))
   })
 
@@ -113,7 +156,7 @@ describe('看不到的内容占着的编号和片段原样，走完每一条路�
     expectCarried(resolveClipNodeDragTarget({ ...gesture, desiredStartFrame: 300 })!.timeline)
     expectCarried(resolveClipNodeResizeTarget({ ...gesture, edge: 'right', desiredDeltaFrame: -10 })!.timeline)
     const adopted: TimelineClip = { ...clipIn(timeline, 'shot-4')!, id: 'adopted', sourceNodeId: 'node-adopted' }
-    expectCarried(buildAdoptedTimeline(timeline, [{ clip: adopted, startFrame: 400 }]))
+    expectCarried(buildAdoptedTimeline(timeline, { kind: 'place', clips: [{ clip: adopted, startFrame: 400 }], whenOccupied: 'refuse' }))
     expectCarried(structuredClone(timeline))
     expectCarried(JSON.parse(JSON.stringify(timeline)) as TimelineState)
   })
@@ -134,12 +177,13 @@ describe('新编号不撞看不到的内容', () => {
     expectCarried(store().timeline)
   })
 
-  it('Agent 加字幕取了看不到的轨上占着的编号：退回去让它换一个，不会存出两个一样的', () => {
+  it.each<[string, ModelTimelineOperation, string]>([
+    ['加字幕', { kind: 'text', action: 'add', id: 'shot-1-copy', text: '新的', style: 'caption', startFrame: 300, endFrame: 330 }, 'text_id_conflict'],
+    ['放镜头', { kind: 'place', items: [{ sourceId: 'node-new', clipId: 'shot-1-copy' }] }, 'clip_id_duplicate'],
+    ['切开', { kind: 'split', clipId: 'shot-1', atFrame: 30, rightClipId: 'shot-1-copy' }, 'split_id_conflict'],
+  ])('Agent %s取了看不到的轨上占着的编号：退回去让它换一个，不会存出两个一样的', async (_name, operation, code) => {
     const revision = timelineRevision(store().timeline)
-    const operations = [{ kind: 'text' as const, action: 'add' as const, id: 'shot-1-copy', text: '新的', style: 'caption' as const, startFrame: 300, endFrame: 330 }]
-    const input = { operation: 'apply_edit_plan' as const, planId: 'plan', summary: 'add', baseRevision: revision, operations }
-    const target = { kind: 'timeline' as const, clipIds: store().timeline.tracks.flatMap((track) => track.clips.map((clip) => clip.id)) }
-    expect(JSON.stringify(executeTimelineWriteTarget({ ...approval, input, target, preconditions: { timeline: { revision } } }))).toContain('text_id_conflict')
+    expect(await agent([operation])).toMatchObject({ ok: false, code })
     expect(timelineRevision(store().timeline)).toBe(revision)
   })
 

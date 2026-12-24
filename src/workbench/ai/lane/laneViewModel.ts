@@ -294,7 +294,11 @@ function laneApprovalWasAnswer(note: LaneApprovalNote, args: unknown): boolean {
  * 这里**断言**这件事而不是相信它：顺序一旦在某一层被悄悄打乱，面板上看到的就是
  * 「它先做了、后说要做」，而那种错在截图里非常像「模型自己顺序乱」。
  */
-export function laneViewModel(projection: LaneProjection, labels: LaneViewModelLabels, undoableToolCallId?: string): LaneViewModel {
+export function laneViewModel(
+  projection: LaneProjection, labels: LaneViewModelLabels, undoableToolCallId?: string,
+  /** 成功那一行由领域主人补充的事实（时间轴改了哪几处、能不能撤 / 跳过去看）。 */
+  receiptFacts?: (toolCallId: string) => Partial<ToolReceipt> | undefined,
+): LaneViewModel {
   const items: V4FlowItem[] = []
   /**
    * 每一条流项属于第几回合。**它不是第二份顺序真相**——顺序仍然只有 `sequence` 一个来源；
@@ -433,7 +437,8 @@ export function laneViewModel(projection: LaneProjection, labels: LaneViewModelL
             ...(generationOperationId ? { generation: { operationId: generationOperationId } } : {}),
             output: isError
               ? (failureEnvelope ? redactResidentSensitiveText(labels.toolFailureDetail(failureEnvelope)) : undefined)
-              : undefined },
+              : undefined,
+            ...(isError ? {} : receiptFacts?.(toolCall.toolCallId)) },
       })
       continue
     }

@@ -1,3 +1,5 @@
+import { APIMART_GEMINI_PRO } from "../catalog/vendorModelAliases";
+import { imageOutputCount } from "./imageOutputCount";
 import type { ModelParameterControl } from "../videoCapabilities/types";
 import type { ModelArchetype } from "./types";
 import {
@@ -85,8 +87,9 @@ const opt = (values: string[]): ModelParameterControl["options"] => values.map((
 /** APIMart 的 Grok Imagine 2.0 Ext：`size` 7 档朝向式。
  *  **不声明 resolution**：文档里该字段唯一合法值是 `"quality"`（且明写「never use public quality field」），
  *  一个只有一个值的下拉是纯噪音（R2）——不发即走平台默认。
- *  **n（1–12）当前未暴露**。「一个生成节点产出一张图是全站语义」这句作废（R5.1）。 */
+ */
 const APIMART_GROK_IMAGINE_2_PARAMS: ModelParameterControl[] = [
+  imageOutputCount(12),
   { key: "size", label: "比例", type: "select", options: opt(["1:1", "2:3", "3:2", "3:4", "4:3", "16:9", "9:16"]), defaultValue: "16:9" },
 ];
 
@@ -192,16 +195,7 @@ export const RUNWAY_MUSE_IMAGE_ARCHETYPE: ModelArchetype = {
   modes: runwayImageModes("muse_image"),
 };
 
-/**
- * Grok Imagine Image 2 —— xAI 的图像模型。**两条接入线**：Runway（文生图 + 参考图）与
- * APIMart 的 `grok-imagine-2.0-ext`（**只有文生图**）。
- * （视频侧的 `grok-imagine-1.5-video` 是**另一个产品**，不共用档案。）
- *
- * ⚠️ 否定式判断：APIMart 文档「Not supported: Image-to-image」是白纸黑字的**拒绝**，不是没写到，
- * 故 APIMart 侧**不注册 image_edit mapping**、改图模式也不挂 apimart 参数。档案仍保留改图模式
- * （Runway 那条线支持），选中 APIMart 行再切改图会在运行时明确报错——与 veo31.ts 记的
- * 「变体×模式禁忌未做门控、错误透传」同一处置，尚无 vendor×mode 的门控轴。
- */
+/** Runway exposes both modes. The APIMart Ext catalog entry maps text generation (1–12 outputs). */
 export const GROK_IMAGINE_IMAGE_2_ARCHETYPE: ModelArchetype = {
   id: "grok-imagine-image-2",
   family: "grok-imagine",
@@ -224,7 +218,7 @@ export const GROK_IMAGINE_IMAGE_2_ARCHETYPE: ModelArchetype = {
       covers:
         "POST /v1/images/generations，model 固定 `grok-imagine-2.0-ext`；size 7 档 1:1|2:3|3:2|3:4|4:3|9:16|16:9（亦收像素别名）；" +
         "n 1–12(默认 1)；resolution 唯一合法值 `quality`（文档另注「never use public quality field」）；" +
-        "response_format 仅 `url`；nsfw_check 布尔(默认 false)；**文档明确 Not supported: Image-to-image / streaming / base64 输出**；" +
+        "response_format 仅 `url`；nsfw_check 布尔(默认 false)；文生图 n 1–12，编辑限一张；" +
         "计价 $0.08 / 成功出图；提交返回 202 + data.id，轮询 GET /v1/tasks/{id}，图 URL 有效期 72 小时",
     },
   ],
@@ -248,7 +242,7 @@ export const GEMINI_IMAGE_3_PRO_ARCHETYPE: ModelArchetype = {
   transportTaskKind: "text_to_image",
   // `nano-banana-pro` = 同一个模型的另一个名字（Nano Banana Pro；APIMart 文档里是 -official 那条的别名）。
   // 原先误挂在第一代 nano-banana 档案上，2026-09-28 挪到这里。
-  identifierPatterns: ["gemini_image3_pro", "gemini-3-pro-image-preview", "nano-banana-pro"],
+  identifierPatterns: ["gemini_image3_pro", APIMART_GEMINI_PRO.modelKey, APIMART_GEMINI_PRO.alias, "nano-banana-pro"],
   legacyIds: ["runway-image"],
   sources: [
     {

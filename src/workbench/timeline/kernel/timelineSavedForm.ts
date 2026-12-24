@@ -16,7 +16,7 @@ import {
   type TimelineTrack,
   type TimelineTransition,
 } from '../timelineTypes'
-import { nearestLegalStart } from './timelineGeometry'
+import { byStart, nearestLegalStart, type Span } from './timelineGeometry'
 import { freeId } from './timelineInspect'
 
 // 存盘那份（version 1，轨道类型写旧名 image / video / audio）和内存那份之间只在这里换算。
@@ -167,8 +167,6 @@ function unseenIn(raw: unknown, read: unknown): unknown[] {
 const idsIn = (value: unknown): string[] => typeof value !== 'object' || !value ? [] : Object.entries(value)
   .flatMap(([key, entry]) => key === 'id' && typeof entry === 'string' ? [entry] : idsIn(entry))
 
-const byStart = (left: { startFrame: number }, right: { startFrame: number }) => left.startFrame - right.startFrame
-
 type TrackDefinition = typeof TIMELINE_TRACK_DEFINITIONS[number]
 
 /** 哪一行是哪条轨：先按编号认，再把剩下的同名旧类型认给还空着的轨。 */
@@ -238,7 +236,7 @@ export function loadTimeline(saved?: unknown, legacy: { previewAspect?: unknown;
    */
   const taken = new Set([...unseenIds, ...[...trackRows.flatMap((track) => track.clips), ...textRows].map((row) => row.key)])
   const seen = new Set<string>()
-  const known = <T extends { id: string; startFrame: number }>(rows: SavedRow<T>[]): T[] => rows
+  const known = <T extends Span & { id: string }>(rows: SavedRow<T>[]): T[] => rows
     .flatMap((row) => row.before ? [{ row, item: row.before }] : [])
     .sort((left, right) => byStart(left.item, right.item))
     .map(({ row, item }) => {
@@ -339,7 +337,9 @@ export function saveTimeline(timeline: KernelTimeline, unread: UnreadTimelineCon
   const rows = unread?.tracks ?? []
   const writeTrack = (track: TimelineTrack, row?: SavedTrackRow): SavedTimelineTrack => {
     const saved = row ? row.raw as SavedRecord : { id: track.id, type: savedTrackType(track), label: track.label }
-    return { ...saved, clips: orMalformed(writeRows(row?.clips ?? [], track.clips, readOwnClip(savedTrackType(track)), idOf), saved.clips) }
+    // 换了画面类型的那一段换过轨：文件原样照它原来的类型读，认得的旧设置才去得掉。
+    const read = (raw: unknown) => readClip(raw, savedTrackType(track))
+    return { ...saved, clips: orMalformed(writeRows(row?.clips ?? [], track.clips, read, idOf), saved.clips) }
   }
   const tracks = [
     ...rows.map((row) => {

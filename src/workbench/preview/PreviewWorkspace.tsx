@@ -11,11 +11,13 @@ import { cn } from '../../utils/cn'
 import { WorkbenchIconButton } from '../../design'
 import TimelinePanel from '../timeline/TimelinePanel'
 import { computeTimelineDuration } from '../timeline/timelineMath'
+import { timelineHeightForRows } from '../timeline/timelinePanelBounds'
 import TimelinePreview from './TimelinePreview'
 import PreviewSourcePanel from './PreviewSourcePanel'
 import PreviewInspector from './inspector/PreviewInspector'
 import {
   EDITING_PANEL_BOUNDS,
+  editingTimelineHeightMax,
   EDITING_PANEL_RAIL_WIDTH,
   editingPanelDragIntent,
   editingSidePanelDrawnOpen,
@@ -207,7 +209,7 @@ export default function PreviewWorkspace({ active = true, aiCollapsed = false, a
     [STAGE_PANEL.preview, frame.preview],
     [STAGE_PANEL.inspector, frame.inspector.width],
   ] : null)
-  const timelineHeight = columnHeight > 0 ? resolveEditingTimelineHeight(columnHeight, layout.timelineHeight) : 0
+  const timelineHeight = columnHeight > 0 ? resolveEditingTimelineHeight(columnHeight, layout.timelineHeight, timelineHeightForRows(timeline)) : 0
   useApplyGroupLayout(columnGroupRef, columnHeight, timelineHeight > 0 ? [
     [COLUMN_PANEL.stage, columnHeight - timelineHeight],
     [COLUMN_PANEL.timeline, timelineHeight],
@@ -337,14 +339,13 @@ export default function PreviewWorkspace({ active = true, aiCollapsed = false, a
               panelRef={timelinePanelRef}
               defaultSize={initialLayout.timelineHeight}
               minSize={EDITING_PANEL_BOUNDS.timeline.min}
-              maxSize={EDITING_PANEL_BOUNDS.timeline.max}
+              maxSize={columnHeight > 0 ? editingTimelineHeightMax(columnHeight) : EDITING_PANEL_BOUNDS.timeline.max}
               groupResizeBehavior="preserve-pixel-size"
             >
               <div className="relative h-full min-h-0 min-w-0 overflow-hidden border-t border-[var(--workbench-border)]">
                 <TimelinePanel
                   density="full"
                   regionLabel={t('timelinePreview.timelineRegion')}
-                  actionLabelPrefix={t('timelinePreview.timelineActionPrefix')}
                   showTextTrack
                 />
               </div>

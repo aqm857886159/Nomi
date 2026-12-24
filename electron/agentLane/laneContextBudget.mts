@@ -11,6 +11,7 @@ import { isLaneInputMessage } from '../shared/agentLane/laneInputMessage.js';
 import type { LaneInputMessage } from '../shared/agentLane/laneDesktopContracts.js';
 import { formatAgentContextSnapshot } from '../shared/agentContextSnapshot.js';
 import { PREVIEW_MAX_BASE64, previewMetadataSchema } from '../shared/agentCapabilities/timelineRead.js';
+import { mentionAsFileName, projectPromptForSend } from '../shared/storyboard/promptMentions.js';
 import { toSemanticInput, type ModelFacingToolSpec } from '../shared/agentCapabilities/modelFacingTools.js';
 import type { OpenLaneOptions } from './laneRuntimePort.js';
 import { formatLaneAmbientFocus, formatLaneModelIndex, withResolvedLaneAvailableModels } from './laneModelContext.js';
@@ -392,7 +393,8 @@ export function formatCreatorWordsForCompaction(
     const edit = editsByTarget.get(entry.id);
     if (edit?.replacement === null) continue;
     const rawText = edit ? textFromMessageContent(edit.replacement.content) : textFromMessageContent(entry.message.content);
-    const text = rawText.replace(/\r\n/g, '\n').trim();
+    // 摘要里只有字、没有附件，@ 一律写成文件名：内部地址进了摘要，之后每次请求都会带着它发出去。
+    const text = projectPromptForSend(rawText.replace(/\r\n/g, '\n').trim(), [], mentionAsFileName);
     if (!text) continue;
     turn += 1;
     const fullLine = `- 第 ${turn} 句：${text}`;

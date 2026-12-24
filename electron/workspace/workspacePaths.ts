@@ -95,24 +95,31 @@ export function resolveWorkspaceRelativePath(workspaceRoot: string, relativePath
   return candidate;
 }
 
+/** 一个素材文件此刻：在；确实没有了；说不准（没权限、磁盘出错、路径不合法），不能当成丢了。 */
+export type WorkspaceFile = { state: "present"; absolutePath: string } | { state: "missing" | "unknown" };
+
+const fileFailure = (error: unknown): WorkspaceFile => ({
+  state: ["ENOENT", "ENOTDIR"].includes((error as NodeJS.ErrnoException | null)?.code ?? "") ? "missing" : "unknown",
+});
+
 /**
  * 「这个相对路径的素材在不在文件夹里」的异步探测（同步检查用的是 resolveWorkspaceRelativePath + existsSync，
  * 每个引用要走一串 existsSync / lstat，Windows 上几十个项目 × 上百个引用就是几秒的主进程占用）。
- * 判定不变：不安全的相对路径、经符号链接逃出文件夹的、文件不存在，一律算「不在」；
+ * 不安全的相对路径、经符号链接逃出文件夹的，一律不算「在」；整个文件夹没了（移动硬盘拔了），里面的文件就是没了；
  * 一次 realpath 同时回答「在不在」和「是不是真的在文件夹里面」。
  */
-export async function createAssetProbe(workspaceRoot: string): Promise<(relativePath: string) => Promise<boolean>> {
+export async function createAssetProbe(workspaceRoot: string): Promise<(relativePath: string) => Promise<WorkspaceFile>> {
   const root = assertWorkspaceRoot(workspaceRoot);
-  const realRoot = await fsp.realpath(root).catch(() => null);
-  return async (relativePath: string): Promise<boolean> => {
-    if (!realRoot) return false;
+  const realRoot = await fsp.realpath(root).catch(fileFailure);
+  return async (relativePath: string): Promise<WorkspaceFile> => {
+    if (typeof realRoot !== "string") return realRoot;
     try {
-      const candidate = path.join(root, ...rejectUnsafeRelativePath(relativePath));
-      assertRelativeInsideRoot(root, candidate);
-      assertRelativeInsideRoot(realRoot, await fsp.realpath(candidate));
-      return true;
-    } catch {
-      return false;
+      const absolutePath = path.join(root, ...rejectUnsafeRelativePath(relativePath));
+      assertRelativeInsideRoot(root, absolutePath);
+      assertRelativeInsideRoot(realRoot, await fsp.realpath(absolutePath));
+      return { state: "present", absolutePath };
+    } catch (error) {
+      return fileFailure(error);
     }
   };
 }

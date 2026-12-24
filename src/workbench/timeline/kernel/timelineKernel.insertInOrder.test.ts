@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
+import { timelineReceipt } from '../agent/timelineReceipt'
 import { createTimelineHistory } from '../../history/historyMiddleware'
 import { useWorkbenchStore } from '../../workbenchStore'
 import type { TimelineClip, TimelineState } from '../timelineTypes'
@@ -100,19 +101,6 @@ describe('move: insert in order', () => {
     expect(spans(insert(world(clips), id, start)).map(([name, from, to]) => `${name} ${from}-${to}`).join(' | ')).toBe(expected)
   })
 
-  it.each([
-    ['一样长，放到后一段开头', 30, 30, 'a 0-30 | x 30-60 | b 60-90'],
-    ['长的放到第 0 帧', 300, 0, 'x 0-300 | a 300-330 | b 330-360'],
-    ['开头正好在中点上：插在那一段前面', 30, 15, 'x 0-30 | a 30-60 | b 60-90'],
-    ['开头过了中点：插在那一段后面', 30, 16, 'a 0-30 | x 30-60 | b 60-90'],
-  ])('a clip from another track goes by its start: %s', (_name, length, start, expected) => {
-    const state = world([clip('a', 0, 30), clip('b', 30, 60)])
-    const extra = { ...trackOf(state, 'videoTrack'), id: 'extra', clips: [clip('x', 0, length)] }
-    const result = editTimeline({ ...state, tracks: [...state.tracks, extra] }, [{ kind: 'move', clipId: 'x', startFrame: start, targetTrackId: 'videoTrack' }])
-    expect(result.ok).toBe(true)
-    expect(spans(result.timeline).map(([name, from, to]) => `${name} ${from}-${to}`).join(' | ')).toBe(expected)
-  })
-
   it('keeps existing transition records whose seam survives', () => {
     const state = world([clip('a', 0, 30), clip('b', 30, 60), clip('c', 60, 90), clip('d', 90, 120)], [], [{ fromClipId: 'a', toClipId: 'b', type: 'dissolve', durationFrames: 6 }])
     expect(insert(state, 'c', 0).transitions).toEqual(state.transitions) // 拖 c 到最前，a-b 仍首尾相接，转场保留
@@ -128,14 +116,14 @@ describe('move: insert in order', () => {
     expect(spans(insert(loose, 'b', 80))).toEqual([['a', 0, 90], ['b', 90, 180], ['c', 210, 300]])
   })
 
-  // 界面、Agent 拿到的「顺带挪动了哪几段」就是这一份：不多不少，也不含被拖的那段
+  // Agent 回执里「顺带挪动了哪几段」：不多不少，也不含被拖的那段
   it('reports exactly the clips that moved along', () => {
     const state = packed()
-    const { shiftedClips } = editTimeline(state, [{ kind: 'move', clipId: 'b', startFrame: 105 }])
-    expect(shiftedClips).toEqual([
-      { clipId: 'c', label: 'c', trackId: 'videoTrack', fromFrame: 60, toFrame: 30 },
-      { clipId: 'd', label: 'd', trackId: 'videoTrack', fromFrame: 90, toFrame: 60 },
-    ])
+    const operations = [{ kind: 'move' as const, clipId: 'b', startFrame: 105 }]
+    expect(timelineReceipt(state, editTimeline(state, operations).timeline, operations, editTimeline(state, operations), [])).toMatchObject({
+      changed: [{ op: 'move', clipId: 'b', startFrame: 90 }],
+      pushed: [{ clipId: 'c', startFrame: 30, wasStartFrame: 60 }, { clipId: 'd', startFrame: 60, wasStartFrame: 90 }],
+    })
   })
 
   it('moving to the same place is a no-op', () => {

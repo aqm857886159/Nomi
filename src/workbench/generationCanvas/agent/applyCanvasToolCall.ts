@@ -24,7 +24,6 @@ import { withCanvasGestureContext, type CanvasGestureContext } from '../events/c
 import { layoutPlannedNodes, layoutStoryboardNodes } from './trajectoryLayout'
 import { resolveNodeVisualSize } from '../nodes/nodeSizing'
 import { placeBlockInVisibleArea } from '../store/canvasVisibleArea'
-import { arrangeStoryboardToTimeline } from './sendStoryboardToTimeline'
 import { parseStoryboardPlan } from './storyboardPlanSchema'
 import { withDefaultStoryboardAspect, type StoryboardPlan } from './storyboardPlan'
 import { selectCompositionAspectRatio } from '../../timeline/composition'
@@ -232,7 +231,7 @@ export function parseCameraMoveSpec(record: Record<string, unknown>): {
  */
 function throwIfPlanNotWritable(plan: StoryboardPlan): void {
   const issues = storyboardPlanIssues(plan)
-  if (issues.length) throw new SurfacePortWireError('capability_input_invalid', undefined, issues.map((issue) => `${issue.path} ${issue.problem}`).join('; '))
+  if (issues.length) throw new SurfacePortWireError({ code: 'capability_input_invalid', fields: issues.map((issue) => `${issue.path} ${issue.problem}`).join('; ') })
 }
 
 export async function applyCanvasToolCall(
@@ -462,7 +461,7 @@ export async function applyCanvasToolCall(
       })
       assertWritable()
       if (!delivered.ok) {
-        throw new SurfacePortWireError(delivered.failure.code, delivered.failure.reason)
+        throw new SurfacePortWireError(delivered.failure)
       }
       artifactUrlByInputIndex.set(index, { fileType, url: delivered.url })
     }
@@ -710,29 +709,6 @@ export async function applyCanvasToolCall(
       : []
     const deleted = inCtx(() => generationCanvasTools.delete_nodes(nodeIds))
     return { deletedNodeIds: deleted }
-  }
-
-  if (operation === 'arrange_storyboard_to_timeline') {
-    // 排序/选片全在纯函数(planStoryboardTimeline)里——LLM 只触发,顺序按 shotIndex 镜序确定。
-    // 不走 inCtx 手势上下文(那是画布事件域);时间轴变更是 workbenchStore 的事。
-    const rawIds = Array.isArray(record.nodeIds)
-      ? record.nodeIds.map((id) => resolveNodeId(String(id || '').trim())).filter(Boolean)
-      : undefined
-    const result = await arrangeStoryboardToTimeline({
-      ...(rawIds && rawIds.length ? { nodeIds: rawIds } : {}),
-      assertCanApply: assertWritable,
-    })
-    if (result.scopeError) throw new Error(result.scopeError)
-    if (!result.ok && result.total === 0) {
-      throw new Error('No shots to arrange. Provide a generated video or a placeholder keyframe.')
-    }
-    return {
-      arranged: result.sent.length,
-      total: result.total,
-      // 回报每镜落点(role: video/placeholder/still),供 LLM 向用户复述"镜N用视频/用关键帧占位"。
-      placed: result.sent.map((item) => ({ nodeId: item.nodeId, role: item.role, startFrame: item.startFrame })),
-      ...(result.skipped.length ? { skipped: result.skipped } : {}),
-    }
   }
 
   if (operation === 'tidy_canvas') {

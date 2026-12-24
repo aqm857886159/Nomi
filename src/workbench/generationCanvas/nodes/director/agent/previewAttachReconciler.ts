@@ -13,6 +13,7 @@ import { readDirectorPreview } from '../model/directorPreviewState'
 import { normalizeDirectorProject } from '../model/directorProject'
 import { summarizeDirectorShots } from '../model/directorShotSummaries'
 import { attachCameraMoveForNode } from './attachCameraMoveForNode'
+import { buildPreviewAttachDirective } from './attachCameraMoveToTarget'
 import { isDirectorPreviewDismissed } from './directorPreviewReferenceLifecycle'
 
 type Toast = (message: string, level: 'warning') => void
@@ -44,7 +45,7 @@ export function startPreviewAttachReconciler(onToast?: Toast): () => void {
       if (before === undefined || before === key) continue
       const project = normalizeDirectorProject(director.meta?.[DIRECTOR_PROJECT_META_KEY])
       const cuts = summarizeDirectorShots(project).map((cut) => ({ start: cut.start, end: cut.end, shotSize: cut.shotSize, move: cut.move }))
-      const outcome = attachCameraMoveForNode(target.id, preview.videoUrl, { kind: 'preview', cuts, notes: preview.notes ?? [] })
+      const outcome = attachCameraMoveForNode(target.id, preview.videoUrl, buildPreviewAttachDirective(preview, cuts))
       if (outcome.toast) onToast?.(outcome.toast.message, outcome.toast.level)
       if (outcome.kind !== 'patch') continue
       const store = useGenerationCanvasStore.getState()

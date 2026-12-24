@@ -42,22 +42,51 @@ const STATUS_TONE: Record<string, string> = {
   'output-denied': 'text-nomi-danger',
 }
 
+// 回执行尾的文字钮。`<details>` 的 summary 里点它会连带把展开体折起来（浏览器默认行为）；
+// 用户按的是「查看 / 撤销」不是「收起」，所以两件事分开。
+function ReceiptAction({ label, onPress, view }: { label: string; onPress: () => void; view?: boolean }): JSX.Element {
+  return (
+    <WorkbenchButton
+      variant="text"
+      size="xs"
+      className="font-normal text-nomi-accent hover:text-nomi-accent"
+      data-v4-receipt-view={view ? 'true' : undefined}
+      onClick={(event) => {
+        event.preventDefault()
+        event.stopPropagation()
+        onPress()
+      }}
+    >
+      {label}
+    </WorkbenchButton>
+  )
+}
+
 export function V4ToolReceipt({
   receipt,
   statusLabel,
   undoLabel,
   onUndo,
+  viewLabel,
+  onView,
 }: {
   receipt: ToolReceipt
   statusLabel: string
   undoLabel?: string
   onUndo?: () => void
+  viewLabel?: string
+  onView?: () => void
 }): JSX.Element {
   const expandable = Boolean(receipt.output)
+  const [asked, setAsked] = React.useState(false)
+  if (asked && !receipt.undoHint) setAsked(false)
+  const hint = asked && receipt.undoHint
+    ? <p className="m-0 px-0.5 text-micro text-nomi-ink-60" role="status" data-v4-receipt-undo-hint>{receipt.undoHint}</p>
+    : null
   // 答完的反问不红：协议上它是一次 `output-denied`（lane 只有准 / 不准），但用户没有拒绝
   // 任何东西——他回答了一个问题。红色在这条面板上只说一件事「这里出问题了」，
   // 给一次正常的作答打上它，等于每答一个问题就在历史里留一条假警报。
-  const tone = receipt.answered ? 'text-nomi-ink-40' : STATUS_TONE[receipt.status] ?? 'text-nomi-accent'
+  const tone = receipt.answered || receipt.undone ? 'text-nomi-ink-40' : STATUS_TONE[receipt.status] ?? 'text-nomi-accent'
   const row = (
     <>
       <span className="shrink-0 text-nomi-ink-40">
@@ -70,23 +99,10 @@ export function V4ToolReceipt({
         </div>
       ) : null}
       <span className={cn('flex shrink-0 items-center gap-1 text-micro', tone)}>
-        {receipt.answered ? <IconCheck size={12} aria-hidden="true" /> : <ToolStatusIcon status={receipt.status} />}
+        {receipt.undone ? null : receipt.answered ? <IconCheck size={12} aria-hidden="true" /> : <ToolStatusIcon status={receipt.status} />}
         {receipt.trailing ?? statusLabel}
-        {receipt.undoable && undoLabel ? (
-          // `<details>` 的 summary 里点这个钮会连带把展开体折起来——那是浏览器默认行为，
-          // 不是 bug，但用户按的是「撤销」不是「收起」。stopPropagation 把两件事分开。
-          <button
-            type="button"
-            className="text-nomi-accent"
-            onClick={(event) => {
-              event.preventDefault()
-              event.stopPropagation()
-              onUndo?.()
-            }}
-          >
-            {undoLabel}
-          </button>
-        ) : null}
+        {receipt.jumpable && viewLabel ? <ReceiptAction label={viewLabel} onPress={() => onView?.()} view /> : null}
+        {receipt.undoable && undoLabel ? <ReceiptAction label={undoLabel} onPress={() => { setAsked(Boolean(receipt.undoHint)); onUndo?.() }} /> : null}
         {/* › 只在有展开体时出现：没有内容可看的行不该给用户一个空按钮。 */}
         {expandable ? (
           <IconChevronRight
@@ -110,6 +126,7 @@ export function V4ToolReceipt({
     )
   }
   return (
+    <>
     <details
       open={receipt.expanded}
       className="group/receipt"
@@ -128,6 +145,8 @@ export function V4ToolReceipt({
         {receipt.output ? <ReceiptBlock labelKey="agentPanelV4.output" value={receipt.output} markdown /> : null}
       </div>
     </details>
+    {hint}
+    </>
   )
 }
 
@@ -169,11 +188,15 @@ export function V4ToolGroup({
   statusLabel,
   undoLabel,
   onUndo,
+  viewLabel,
+  onView,
 }: {
   group: Extract<V4FlowItem, { kind: 'tool-group' }>
   statusLabel: string
   undoLabel?: string
   onUndo?: (toolCallId: string) => void
+  viewLabel?: string
+  onView?: (toolCallId: string) => void
 }): JSX.Element {
   const { t } = useTranslation()
   const tone = STATUS_TONE[group.status] ?? 'text-nomi-accent'
@@ -206,7 +229,8 @@ export function V4ToolGroup({
       <div className="ml-1.5 mt-1 flex flex-col gap-0.5 border-l border-nomi-line pl-2.5">
         {group.receipts.map((receipt, index) => (
           <V4ToolReceipt key={`${receipt.label}-${index}`} receipt={receipt} statusLabel={statusLabel}
-            undoLabel={undoLabel} onUndo={() => { if (receipt.toolCallId) onUndo?.(receipt.toolCallId) }} />
+            undoLabel={undoLabel} onUndo={() => { if (receipt.toolCallId) onUndo?.(receipt.toolCallId) }}
+            viewLabel={viewLabel} onView={() => { if (receipt.toolCallId) onView?.(receipt.toolCallId) }} />
         ))}
       </div>
     </details>
@@ -383,7 +407,9 @@ function projectFailureView(
   }
   const report = describeSurfaceFailure(input.raw, input.transient)
   const problem = input.identity ?? report.identity
-  // 投影事实给出的超时身份（`trace.model-timeout:*`）只换反馈码：按钮照原样；报文归类出来的那句网络提示对它不成立，不显示。
+  // 上一环已经认出原因（对话命令的码、超时事实）时，标题那句就是全部；报文归类出来的提示讲的是另一个原因，不显示。
+  const alreadyNamed = input.identity !== undefined && input.identity.class !== 'unknown' && !isGenerationIdentity(input.identity)
+  // 投影事实给出的超时身份（`trace.model-timeout:*`）只换反馈码：按钮照原样。
   const timedOut = input.identity?.code.startsWith('trace.model-timeout:') === true
   const buttonsFor = timedOut ? report.identity : problem
   const table = isGenerationIdentity(buttonsFor)
@@ -403,7 +429,7 @@ function projectFailureView(
   const secondaryAction = table.secondary ? AGENT_TABLE_ACTION[table.secondary] : undefined
   return {
     summary: input.localizedReason || t('agentPanelV4.errorTurnFailed', { reason: report.reason }),
-    hint: timedOut ? '' : report.hint,
+    hint: alreadyNamed ? '' : report.hint,
     detail: report.raw,
     problem,
     primary,

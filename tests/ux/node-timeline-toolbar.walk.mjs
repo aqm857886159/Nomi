@@ -118,11 +118,14 @@ const action = (win, id) => node(win, id).locator(hasToolbar(id)
 const timeline = (win) => win.locator('.workbench-generation__timeline')
 // 片段编号是随机的，不带来源也不带帧号。核的是创作者看得见的：新的一段画的是哪张图、落在哪一帧。
 const addedClip = (win) => timeline(win).locator('[data-testid="timeline-clip"]:not([data-clip-id="baseline"])')
-const clipImage = (clip) => clip.locator('img.workbench-timeline-clip__thumb')
-async function startFrameOf(win, clip) {
-  const framePx = await timeline(win).locator('[data-clip-id="baseline"]').evaluate((el) => parseFloat(el.style.width) / 60)
-  return Math.round(await clip.evaluate((el) => parseFloat(el.style.left)) / framePx)
+const clipImage = (clip) => clip.locator('[data-clip-layer="picture"] img')
+async function framesOf(win, clip, side) {
+  const gap = side === 'width' ? 1 : 0 // 每段少画 1px 当缝
+  const framePx = await timeline(win).locator('[data-clip-id="baseline"]').evaluate((el) => (parseFloat(el.style.width) + 1) / 60)
+  return Math.round((await clip.evaluate((el, name) => parseFloat(el.style[name]), side) + gap) / framePx)
 }
+const startFrameOf = (win, clip) => framesOf(win, clip, 'left')
+const framesLongOf = (win, clip) => framesOf(win, clip, 'width')
 const timelineMime = 'application/x-tapcanvas-generation-node'
 async function nativeToolbarDrag(win, source, target, { targetPosition, alt = false }) {
   const sourceTransform = () => source.evaluate((el) => el.closest('.react-flow__node')?.style.transform)
@@ -172,7 +175,7 @@ async function freeImageTrackPoint(win, track) {
   const baselineRect = await baseline.boundingBox()
   const lane = await track.boundingBox()
   assert.ok(baselineRect && lane, 'A real baseline clip and track must establish drop geometry')
-  const scale = baselineRect.width / 60
+  const scale = (baselineRect.width + 1) / 60 // 每段少画 1px 当缝
   const frame = 75
   const targetPosition = { x: scale * (frame + 0.5), y: 24 }
   const hittable = await track.evaluate((el, point) => {
@@ -341,7 +344,7 @@ try {
         await expect(added).toHaveAttribute('data-clip-type', type)
         await expect(added).toContainText(id)
         if (id === 'image') await expect(clipImage(added)).toHaveAttribute('src', fixture.imageUrl1)
-        if (type === 'image') assert.equal(await startFrameOf(win, added), 60, 'Click must append after existing image clip, not the playhead')
+        assert.equal(await startFrameOf(win, added), type === 'audio' ? 0 : 60, 'Click must append a picture after the last picture on either track, and a sound after the last sound')
         await expect(win.getByText(uiText(locale, 'timelineEditor.addedToEnd'), { exact: true }).first()).toBeVisible()
         await shot(win, `${locale}-click-${id}-applied`)
         const addedProof = await proveProbe(added, `${id}: added timeline clip exists before Undo`)
@@ -351,6 +354,26 @@ try {
         record(`${locale} ${id}: ${activation} appends on correct track, truthful receipt, one UI Undo restores baseline`)
         await collapseTimeline(win)
       }
+
+      // The film now ends with a video: a still joins after it, never on top of it.
+      await (await select(win, 'video')).click()
+      const tail = addedClip(win)
+      await expect(tail).toHaveCount(1)
+      const tailId = await tail.getAttribute('data-clip-id')
+      const tailEnd = await startFrameOf(win, tail) + await framesLongOf(win, tail)
+      await collapseTimeline(win)
+      await (await select(win, 'image')).click()
+      const still = timeline(win).locator(`[data-testid="timeline-clip"]:not([data-clip-id="baseline"]):not([data-clip-id="${tailId}"])`)
+      await expect(still).toHaveCount(1)
+      assert.equal(await startFrameOf(win, still), tailEnd, 'A still appended to a film that ends with a video must start where that video ends')
+      await shot(win, `${locale}-click-image-after-video`)
+      const [stillProof, tailProof] = [await proveProbe(still, 'still added after the video'), await proveProbe(addedClip(win).first(), 'video added before the still')]
+      await undo(win, locale)
+      await expectAbsent(still, { provenBy: stillProof, message: 'Undo removes the still' })
+      await undo(win, locale)
+      await expectAbsent(addedClip(win), { provenBy: tailProof, message: 'Second Undo removes the video' })
+      record(`${locale} film ending with a video: a still appends after it, two UI Undos restore baseline`)
+      await collapseTimeline(win)
 
       // Change the main version through the existing version-card UI, then consume the current result.
       await select(win, 'image')
