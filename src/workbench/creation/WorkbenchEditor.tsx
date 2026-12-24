@@ -287,6 +287,17 @@ export default function WorkbenchEditor(): JSX.Element {
       if (transaction.getMeta('focus') || transaction.getMeta('preventUpdate')) cursorPlaced = editor.isFocused
     }
     editor.on('transaction', trackCursor)
+    // 写成没写成，只由写进稿子那一步说了算。滚到眼前等结果交出去以后、下一帧单独做，出什么错都改不了结果。
+    let frame = 0
+    const showNextFrame = (end: number) => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => {
+        // 他正在这篇里写，画面不动。
+        if (editor.view.hasFocus()) return
+        const { node } = editor.view.domAtPos(end)
+        ;(node instanceof Element ? node : node.parentElement)?.scrollIntoView?.({ block: 'nearest' })
+      })
+    }
     const enhanced: DocumentSessionPort = {
       readFullText: tools.readFullText,
       readSelectionText: tools.readSelectionText,
@@ -306,17 +317,13 @@ export default function WorkbenchEditor(): JSX.Element {
               : (() => { throw new SurfacePortWireError('document_position_unavailable') })()
           : resolveDocumentWriteRange(documentReader(), input.target.anchor, input.operation)
         const end = tools.applyAtRange(input.content, range)
-        // 他没在这篇里写，就把刚写进来的滚到眼前；正写着，画面不动。
-        if (end !== null && !editor.view.hasFocus()) {
-          const { node } = editor.view.domAtPos(end)
-          ;(node instanceof Element ? node : node.parentElement)?.scrollIntoView({ block: 'nearest' })
-        }
-        const next = enhanced.readState()
-        return Object.freeze({ applied: true as const, revision: next.revision, contentHash: next.contentHash })
+        const { revision, contentHash } = documentSessionState(liveDocument())
+        if (end !== null) showNextFrame(end)
+        return Object.freeze({ applied: true as const, revision, contentHash })
       },
     }
     const restore = overrideDocumentSessionPort(enhanced)
-    return () => { editor.off('transaction', trackCursor); restore() }
+    return () => { editor.off('transaction', trackCursor); cancelAnimationFrame(frame); restore() }
   }, [documentId, editor, tools])
 
   return (

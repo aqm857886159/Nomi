@@ -178,6 +178,18 @@ describe('Agent 输入框：Agent 正往稿子里写', () => {
     expect(added!.y).toBeGreaterThanOrEqual(0)
     expect(added!.y + added!.height).toBeLessThanOrEqual(401)
   })
+
+  it('正在稿子开头打字，它往末尾加一段：画面不动', async () => {
+    await page.setViewportSize({ width: 820, height: 700 })
+    await call(`window.openWritingBeside(${JSON.stringify(LINES)})`)
+    const lines = page.locator('[data-writing] .ProseMirror p')
+    await lines.first().click()
+    await page.keyboard.type('!')
+    await call(`window.agentWrites('append', 'From the Agent.')`)
+    await lines.last().filter({ hasText: 'From the Agent.' }).waitFor()
+    await page.evaluate(() => new Promise((done) => setTimeout(done, 100)))
+    expect((await lines.first().boundingBox())!.y).toBeGreaterThanOrEqual(0)
+  })
 })
 
 describe('Agent 输入框：换项目', () => {
