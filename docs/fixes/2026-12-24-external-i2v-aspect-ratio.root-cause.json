@@ -3,7 +3,7 @@
   "id": "2026-12-24-external-i2v-aspect-ratio",
   "problem_type": "Video defaults diverge across authoring surfaces.",
   "symptom": "A square first frame selects 1:1 on canvas but an external draft omits the ratio. Switching a landed shot to a model without a ratio control can also leave the previous ratio on the canvas.",
-  "direct_cause": "Draft admission loses dimensions at reference pinning. On revision, merging new defaults over node metadata clears the explicit flag but retains old ratio keys absent from the replacement.",
+  "direct_cause": "Draft admission loses dimensions at reference pinning. Model replacement cleared the declared ratio key but left the control's synchronized aspect_ratio, which the display reads first. The switch test wrote only the declared key.",
   "class_root": "The authoring rule was scoped to a renderer gesture. Separate admission and canvas tests never compared the effective choice or distinguished an inferred value from the same explicit value.",
   "affected_population": [
     "Creators using external MCP or Agent drafts with project images and a selectable video aspect."
@@ -164,6 +164,26 @@
     },
     {
       "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/NodeParameterControls.tsx",
+      "symbol": "parameterControlChangePatch"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generation/list/generationListMediaFacts.ts",
+      "symbol": "nodeAspectRatioValue"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/aspectRatio.ts",
+      "symbol": "nodeAspectRatioValue"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/videoAspectSeed.ts",
+      "symbol": "nodeAspectRatioValue"
+    },
+    {
+      "kind": "write",
       "path": "src/workbench/generationCanvas/nodes/buildNodeModelChangePatch.ts",
       "symbol": "videoAspectSeedPatch"
     },
@@ -205,7 +225,7 @@
   ],
   "door_reduction": {
     "before": 18,
-    "after": 30,
+    "after": 34,
     "why_not": "Create and patch have different merge semantics. Canvas gestures and recommendation consume one selector and ratio reader. The asset, draft and landing adapters carry image facts and provenance between processes."
   },
   "generality_proof": "Both callers supply frame facts and declared choices to one selector. Neither provider names nor parameter spellings decide the default.",
@@ -218,7 +238,7 @@
     {
       "path": "src/workbench/capability/landedShotIntent.ts",
       "symbol": "applyAgentRevision",
-      "responsibility": "Identify outgoing ratio controls by their declared choices before merging the new model into an existing node."
+      "responsibility": "Identify outgoing ratio controls by their choices. Retire each declared key and its synchronized display alias independently unless the new model supplies that key."
     }
   ],
   "same_class_entry_points": [
@@ -252,9 +272,10 @@
     "invariant": "Both surfaces consume the same first-frame and option precedence.",
     "failure_mode": "Without a matching control no unsupported parameter is synthesized. Explicit values still undergo normal admission.",
     "exception_policy": "none",
-    "strategy": "Remove renderer-only fallback ordering and option matching. Keep asset identity and graph reads in the adapters and retain the origin of the default through draft revisions.",
+    "strategy": "Remove renderer-only fallback ordering and option matching. Keep asset identity and graph reads in the adapters and retain the origin of the default through draft revisions. Share the display alias between parameter writes and model replacement.",
     "artifacts": [
       "electron/shared/aspectRatioValue.ts",
+      "src/workbench/generationCanvas/nodes/controls/parameterControlModel.ts",
       "src/workbench/generationCanvas/nodes/videoAspectSeed.ts",
       "src/workbench/capability/landedShotIntent.ts",
       "electron/capabilityCore/mcpGenerationVideoResolve.ts"

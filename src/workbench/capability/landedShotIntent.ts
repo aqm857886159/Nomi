@@ -21,7 +21,7 @@ import { planReferenceProjection, type CandidateReferenceInput } from '../genera
 import { readReferenceList, removeFromReferenceList, withReferenceList } from '../generationCanvas/nodes/controls/referenceList'
 import { resultUrl } from '../generationCanvas/runner/referenceUrl'
 import { ASPECT_EXPLICIT_META_KEY } from '../generationCanvas/nodes/aspectExplicit'
-import { isAspectRatioControl } from '../generationCanvas/nodes/controls/parameterControlModel'
+import { ASPECT_RATIO_ALIAS_KEY, isAspectRatioControl } from '../generationCanvas/nodes/controls/parameterControlModel'
 import { stableHash } from '../adoption/adoptionProposalKey'
 import { resolveMentionReference } from '../generationCanvas/model/canvasReferenceConnection'
 import { isVisualAnchorNode } from '../generationCanvas/model/anchorBibleKeys'
@@ -189,13 +189,17 @@ export function applyAgentRevision(
   const meta: Record<string, unknown> = { ...currentMeta }
   if (changed.has('model')) {
     const replacement = full ?? {}
-    if (!(ASPECT_EXPLICIT_META_KEY in replacement)) delete meta[ASPECT_EXPLICIT_META_KEY]
+    const oldAspectKeys = new Set<string>([ASPECT_EXPLICIT_META_KEY])
     // 切方式会保留隐藏参数，换模型时按旧档案各方式的控件选项认比例（size 也可能是清晰度）。
     for (const mode of archetypeForNode(node)?.modes ?? []) {
       for (const control of mode.params) {
-        if (!(control.key in meta) || control.key in replacement) continue
-        if (isAspectRatioControl({ ...control, binding: 'parameter' })) delete meta[control.key]
+        if (!isAspectRatioControl({ ...control, binding: 'parameter' })) continue
+        oldAspectKeys.add(control.key)
+        oldAspectKeys.add(ASPECT_RATIO_ALIAS_KEY)
       }
+    }
+    for (const key of oldAspectKeys) {
+      if (!(key in replacement)) delete meta[key]
     }
     Object.assign(meta, replacement)
   } else if (full) {

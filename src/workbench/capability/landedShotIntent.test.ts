@@ -29,6 +29,8 @@ vi.mock('../generationCanvas/agent/availableModels', async (importOriginal) => {
 import { materializeShots, type MaterializeShotInput } from './multiShotCanvasLanding'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { resetClientIdRegistry } from '../generationCanvas/agent/applyCanvasToolCall'
+import { archetypeForNode } from '../generationCanvas/agent/referenceEdgeCapability'
+import { parameterControlChangePatch } from '../generationCanvas/nodes/controls/parameterControlModel'
 import { readReferenceList } from '../generationCanvas/nodes/controls/referenceList'
 import { ASPECT_EXPLICIT_META_KEY } from '../generationCanvas/nodes/aspectExplicit'
 import { nodeAspectRatioValue } from '../generationCanvas/nodes/aspectRatio'
@@ -176,6 +178,28 @@ describe('Agent 改稿只写它真改了的那几样（节点是唯一 owner）'
     const i2v = { mode: 'image_to_video', modeId: 'i2v' }
     const kling = { ...i2v, vendor: 'apimart', modelKey: 'kling-v3' }
     const apimartSeedance = { ...i2v, vendor: 'apimart', modelKey: 'doubao-seedance-2.0' }
+
+    it('APIMart Seedance 2 手选 16:9 → Kling 3.0 图生，清掉 size 和控件同步写入的 aspect_ratio', async () => {
+      await land([shot(1, apimartSeedance)])
+      const node = landedNode()
+      const mode = archetypeForNode(node)!.modes.find((item) => item.id === i2v.modeId)!
+      const size = mode.params.find((control) => control.key === 'size')!
+      const patch = parameterControlChangePatch(size, '16:9')
+      expect(patch).toMatchObject({ size: '16:9', aspect_ratio: '16:9' })
+      useGenerationCanvasStore.getState().updateNode(node.id, {
+        meta: { ...metaOf(node), ...patch, [ASPECT_EXPLICIT_META_KEY]: true },
+      })
+      expect(nodeAspectRatioValue(landedNode())).toBe('16:9')
+
+      await land([shot(2, kling)])
+      const after = landedNode()
+      const meta = metaOf(after)
+      expect(meta).toMatchObject({ modelKey: 'kling-v3', archetype: { modeId: 'i2v' } })
+      expect(nodeAspectRatioValue(after)).toBeNull()
+      expect(meta.aspect_ratio).toBeUndefined()
+      expect(meta.size).toBeUndefined()
+      expect(meta[ASPECT_EXPLICIT_META_KEY]).toBeUndefined()
+    })
 
     it.each([
       { from: i2v, key: 'aspect_ratio' },

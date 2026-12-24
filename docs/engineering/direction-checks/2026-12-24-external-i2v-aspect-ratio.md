@@ -14,6 +14,7 @@
 | 外部推荐路径把 `size=720p` 误当成比例键 | 外部推荐层保留了独立的比例键回退 | 双轨分叉 |
 | Agent 换首帧把创作者显式选的 `auto` / `16:9` 改写为 `9:16` | `landedShotIntent.ts` 在 `changed.has('param:aspect_ratio')` 时无条件删除 `aspect_ratio_user_set` | 显式意图被派生值覆盖 |
 | 换到无比例控件的 Kling 图生后仍显示旧比例 | 改稿只清标记，合并新模型参数时保留了旧比例键。用例 8 只测同模型换图，漏了换模型时目标无对应键的情况 | 旧模型的参数越过模型边界 |
+| APIMart Seedance 2 手选 16:9 后换到 Kling 图生仍显示 16:9 | 用例 9 只手填了 `size`，漏掉控件同步写入、显示时优先读取的 `aspect_ratio` | 写入与清理对同一个比例的存储键认识不一致 |
 
 ### 2. 为什么这一类会一直出现
 
@@ -51,3 +52,4 @@
 - 登记：`docs/engineering/concept-owners/canvas.video-aspect-default.json` 与 `docs/engineering/concept-owners/generation.parameter-admission.json`。
 - 合同：`docs/fixes/2026-12-24-external-i2v-aspect-ratio.root-cause.json`（`detected_by: "review"`）。
 - `applyAgentRevision` 同模型换图时保留用户显式比例与标记。换模型时按旧档案控件的选项识别比例，只清除新模型未覆盖的旧比例键，显式标记由新模型决定。用例 9 同时验证 Kling 图生不残留比例、MAGI-2 采用派生比例、Agnes 的 `size` 清晰度保留。
+- 控件写入与换模型清理共用比例别名。用例 9 通过 `parameterControlChangePatch` 写入真实控件的两个键，再从 `nodeAspectRatioValue` 验证显示结果。

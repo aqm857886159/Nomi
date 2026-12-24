@@ -627,15 +627,18 @@ export function defaultPatchForControls(controls: readonly DynamicModelControl[]
   return resolveModelParams({ controls: modelParamControls(controls), intent: {}, previousParams: {}, policy: { author: '人手', invalid: '全重置默认' } }).params
 }
 
+/** 档案比例控件除自己的键外还同步这个显示键，换模型时两者一起清理。 */
+export const ASPECT_RATIO_ALIAS_KEY = 'aspect_ratio'
+
 /** 参数控件点击后的纯 patch；比例标记由组件按 isAspectRatioControl 决定。 */
 export function parameterControlChangePatch(control: ModelParameterControl, rawValue: string): Record<string, unknown> {
   const parsed = parseControlInput(control, rawValue)
   const patch: Record<string, unknown> = { [control.key]: parsed }
   const dynamic = { ...control, binding: 'parameter' as const }
   if (!isAspectRatioControl(dynamic)) return patch
-  if (control.key === 'aspect_ratio') return patch
+  if (control.key === ASPECT_RATIO_ALIAS_KEY) return patch
   const option = control.options.find((candidate) => Object.is(candidate.value, parsed) || String(candidate.value) === rawValue)
-  patch.aspect_ratio = normalizeAspectRatioToWH(parsed) ?? normalizeAspectRatioToWH(option?.label ?? '') ?? null
+  patch[ASPECT_RATIO_ALIAS_KEY] = normalizeAspectRatioToWH(parsed) ?? normalizeAspectRatioToWH(option?.label ?? '') ?? null
   return patch
 }
 
@@ -654,7 +657,9 @@ export function videoAspectDefaultPatch(
   const control = controls.find(item => item.key === choice.key)!
   if (!isParameterControl(control)) return defaultPatchForCatalogControl({ ...control, defaultValue: String(choice.value) })
   const patch: Record<string, unknown> = { [control.key]: choice.value }
-  if (control.key !== 'aspect_ratio') patch.aspect_ratio = normalizeAspectRatioToWH(choice.value) ?? normalizeAspectRatioToWH(choice.text) ?? choice.preferred
+  if (control.key !== ASPECT_RATIO_ALIAS_KEY) {
+    patch[ASPECT_RATIO_ALIAS_KEY] = normalizeAspectRatioToWH(choice.value) ?? normalizeAspectRatioToWH(choice.text) ?? choice.preferred
+  }
   return patch
 }
 
