@@ -87,64 +87,150 @@ export function redactKernel(input: string, options: Options = {}): string {
   return mapNomiErrorText(text, (part) => redactText(part, options), options.mask ?? REDACTED);
 }
 
-// Use the same value grammar for headers, assignments and flags, including
-// escaped delimiters in diagnostic fragments that contain JSON.
-function credentialAfter(prefix: RegExp, bare: RegExp): RegExp {
-  const quoted = /(?<escaped>\\+["'])[\s\S]*?(?<!\\)\k<escaped>|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/;
-  return new RegExp(prefix.source + '(?:' + quoted.source + '|' + bare.source + ')', 'gi');
+// Match only the start of a value. JSON fields and assignments can have a
+// namespace (X-API-Key, NOMI_API_KEY), while a flag must name the whole option.
+const secretName = /(?:api[-_]?key|api[-_]?secret|client[-_]?secret|private[-_]?key|access[-_]?token|refresh[-_]?token|auth[-_]?token|token|secret|password|passwd|passphrase|pwd|authorization|lease(?:[-_]?handle)?|credentials?)/.source;
+const secretField = `(?<![a-z0-9])${secretName}`;
+const secretJsonKey = new RegExp(`${secretField}$`, 'i');
+const authScheme = /\b(?:Bearer|Basic)\s+([A-Za-z0-9._~+/=-]+)/iy;
+const credentialStart = [
+  /(?<header>\bauthorization[ \t]*:[ \t]*)/.source,
+  String.raw`(?<flag>(?<![\w-])--${secretName}[ \t]+(?![ \t:=]))`,
+  String.raw`${secretField}["']?[ \t]*[:=][ \t]*`,
+  `(?<scheme>${authScheme.source})`,
+  // Skip log tags like [WARN] before looking for a balanced container.
+  /(?<json>\{(?=\s*["}])|\[(?=\s*[[\]{"tfn\d-]))/.source,
+].join('|');
+
+function valueEnd(text: string, start: number, quote?: string, boundary?: RegExp): number {
+  let end = start;
+  while (end < text.length) {
+    const ch = text[end]!;
+    if (ch === '\r' || ch === '\n' || ch === quote || boundary?.test(ch)) break;
+    end++;
+    if (ch === '\\' && end < text.length && text[end] !== '\r' && text[end] !== '\n') end++;
+  }
+  return end;
 }
 
-const assignment = /(["']?(?<![a-z0-9])(?:api[_ -]?(?:key|secret)|client[_ -]?secret|private[_ -]?key|access[_ -]?token|refresh[_ -]?token|token|secret|password|passwd|passphrase|pwd|authorization|lease(?:handle)?|credentials?)(?:\\*["'])?\s*[:=]\s*)/i;
-const authHeader = credentialAfter(
-  /(\bauthorization[ \t]*:[ \t]*)(?!')[\w!#$%&'*+.^`|~-]+[ \t]+/,
-  /[^\s"',;，。；、！？（「『【）」』】]+/,
-);
-const assignedSecret = credentialAfter(
-  assignment,
-  /[^\s"'&,;}，。；、！？（「『【）」』】]+/,
-);
-const cliSecret = credentialAfter(
-  /((?<![\w-])--(?:api[-_]key|token|secret|password|access-token|client-secret|private-key|auth-token|lease-handle)[ \t]+)(?![ \t]|--)/,
-  /[^\s"'，。；、！？（「『【）」』】]+/,
-);
+function startsOption(text: string, at = 0): boolean {
+  return text[at] === '-' && /[-a-z]/i.test(text[at + 1] ?? '');
+}
 
-// Decode JSON strings one layer at a time so escaped tabs, quotes and newlines
-// have the same boundaries as raw stderr. Preserve every unchanged byte.
+function consumeSecretValue(text: string, match: RegExpExecArray): [number, number] {
+  const { header, flag } = match.groups!;
+  const start = match.index + match[0].length;
+  if (flag && startsOption(text, start)) return [start, start];
+
+  // A header owns the whole line, including scheme parameters and their quotes.
+  // Only a quote enclosing the header itself can terminate it early.
+  const delimiter = text[header ? match.index - 1 : start];
+  const quote = delimiter === '"' || delimiter === "'" ? delimiter : undefined;
+  if (header) return [start, valueEnd(text, start, quote)];
+  if (quote) return [start + 1, valueEnd(text, start + 1, quote)];
+
+  // A scheme in a bare value can own a second word on the same line, up to
+  // the next option (authorization=Bearer ... or --authorization Basic ...).
+  authScheme.lastIndex = start;
+  const scheme = authScheme.exec(text);
+  if (scheme && !/[\r\n]/.test(scheme[0]) && !startsOption(scheme[1]!)) return [start, authScheme.lastIndex];
+  const boundary = flag ? /[\s"'，。；、！？（「『【）」』】]/ : /[\s"'&,;}，。；、！？（「『【）」』】]/;
+  return [start, valueEnd(text, start, undefined, boundary)];
+}
+
+// JSON.parse validates the bracket types. Count nesting here just to isolate
+// one candidate, ignoring brackets and escaped quotes inside JSON strings.
+function jsonEnd(text: string, start: number): number {
+  if (text[start] === '"') return valueEnd(text, start + 1, '"') + 1;
+  if (text[start] !== '[' && text[start] !== '{') {
+    // Number, boolean or null in a validated object.
+    let end = start;
+    while (end < text.length && !/[\s,}\]]/.test(text[end]!)) end++;
+    return end;
+  }
+  let depth = 1;
+  for (let i = start + 1; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === '"') i = valueEnd(text, i + 1, '"');
+    else if (ch === '{' || ch === '[') depth++;
+    else if ((ch === '}' || ch === ']') && --depth === 0) return i + 1;
+  }
+  return text.length;
+}
+
+function skipSpace(text: string, at: number): number {
+  while (at < text.length && /\s/.test(text[at]!)) at++;
+  return at;
+}
+
+function redactJson(raw: string, mask: string): string | undefined {
+  try { JSON.parse(raw); } catch { return undefined; }
+
+  // Walk the validated source, not a reviver's object tree. This handles deep
+  // arrays and duplicate keys, and preserves formatting and large numbers.
+  const parts: string[] = [];
+  let copied = 0;
+  let cursor = 0;
+  while (true) {
+    let start = raw.indexOf('"', cursor);
+    if (start < 0) break;
+    cursor = jsonEnd(raw, start);
+    const decoded: string = JSON.parse(raw.slice(start, cursor));
+    const after = skipSpace(raw, cursor);
+    let safe: string;
+    if (raw[after] === ':') {
+      if (!secretJsonKey.test(decoded)) continue;
+      start = skipSpace(raw, after + 1);
+      cursor = jsonEnd(raw, start);
+      if (raw[start] === '"' && JSON.parse(raw.slice(start, cursor)) === mask) continue;
+      safe = mask;
+    } else {
+      safe = redactCredentials(decoded, mask);
+      if (safe === decoded) continue;
+    }
+    parts.push(raw.slice(copied, start), JSON.stringify(safe));
+    copied = cursor;
+  }
+  return copied ? parts.join('') + raw.slice(copied) : raw;
+}
+
 function redactCredentials(text: string, mask: string): string {
-  if (/^\s*[[{"]/.test(text)) {
-    try {
-      JSON.parse(text);
-      // Match scalar values with their optional field names. Leave containers,
-      // whitespace and unrelated values (including large numbers) untouched.
-      return text.replace(/("(?:\\.|[^"\\])*"\s*:\s*)?("(?:\\.|[^"\\])*"|[^\s",:{}[\]]+)/g,
-        (match: string, field: string | undefined, raw: string) => {
-          if (field && assignment.test(field)) return field + JSON.stringify(mask);
-          if (!raw.startsWith('"')) return match;
-          const value: string = JSON.parse(raw);
-          const safe = redactCredentials(value, mask);
-          return safe === value ? match : (field ?? '') + JSON.stringify(safe);
-        });
-    } catch { /* A log fragment can start with a bracket or quote. */ }
+  if (/^\s*"/.test(text)) {
+    const safe = redactJson(text, mask);
+    if (safe !== undefined) return safe;
   }
 
-  // A header can name any scheme. Consume it with its credential before the
-  // assignment rule can mistake the scheme alone for the entire value.
-  text = text.replace(authHeader, (_, prefix: string) => prefix + mask);
-  text = text.replace(/\b(?:Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+/gi, mask);
-  text = text.replace(/(?<![\w-])(?:Api[-_]?Key|Token)[ \t]+(?![=]|--)([A-Za-z0-9._~+/=-]+)/gi,
-    (match: string, value: string, at: number) => {
-      // "token" and "API-key" also occur in prose. Accept plain words as
-      // credentials only in a standalone scheme/value line or quoted string.
-      const adjacent = (text[at - 1] ?? '') + (text[at + match.length] ?? '');
-      return /^[a-z]*[./-]?$/i.test(value) && /[^\r\n"']/.test(adjacent) ? match : mask;
-    });
-  const maskValue = (match: string, prefix: string, escaped: string | undefined) => {
-    const quote = escaped ?? (/^["']/.exec(match.slice(prefix.length))?.[0] ?? '');
-    return prefix + quote + mask + quote;
-  };
-  text = text.replace(assignedSecret, maskValue);
-  text = text.replace(cliSecret, maskValue);
-  return text;
+  // Each decoded string owns its cursor. Never retry a failed JSON parse at
+  // every nested opener, but still scan malformed fragments for plain secrets.
+  const next = new RegExp(credentialStart, 'gi');
+  const parts: string[] = [];
+  let copied = 0;
+  let scannedTo = 0;
+  let match: RegExpExecArray | null;
+  while ((match = next.exec(text))) {
+    const { json, scheme } = match.groups!;
+    let start = match.index;
+    let end = next.lastIndex;
+    let replacement = mask;
+    if (json) {
+      if (start < scannedTo) continue;
+      scannedTo = jsonEnd(text, start);
+      const raw = text.slice(start, scannedTo);
+      const safe = redactJson(raw, mask);
+      if (safe === undefined) continue;
+      next.lastIndex = scannedTo;
+      if (safe === raw) continue;
+      end = scannedTo;
+      replacement = safe;
+    } else if (!scheme) {
+      [start, end] = consumeSecretValue(text, match);
+      if (start === end) continue;
+      next.lastIndex = end;
+    }
+    parts.push(text.slice(copied, start), replacement);
+    copied = end;
+  }
+  return copied ? parts.join('') + text.slice(copied) : text;
 }
 
 function redactText(text: string, options: Options): string {

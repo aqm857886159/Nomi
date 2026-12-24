@@ -53,10 +53,61 @@ describe('outbound redaction', () => {
         .toBe('HTTP 401 Authorization: <redacted>\nexit code 1');
     });
 
-  it.each(['Bearer', 'Basic', 'ApiKey', 'Api-Key', 'Api_Key', 'Token'])(
+  it.each(['Bearer', 'Basic'])(
     'recognizes a standalone %s credential', scheme => {
       expect(redactKernel(`${scheme} demo-api-value`)).toBe('<redacted>');
     });
+
+  it.each([
+    ['Authorization: Token token="demo987"', 'Authorization: <redacted>'],
+    ['WARN {"stderr":"Authorization: Token token=\\"demo987\\""}', 'WARN {"stderr":"Authorization: <redacted>"}'],
+    ['WARN {"stderr":"run --api-key demo987\\nexit code 1"}', 'WARN {"stderr":"run --api-key <redacted>\\nexit code 1"}'],
+    ['--refresh-token demo987 --verbose', '--refresh-token <redacted> --verbose'],
+    ['--token demo\\ tail987 --verbose --dry-run', '--token <redacted> --verbose --dry-run'],
+    ['--token "demo987', '--token "<redacted>'],
+    ['--token "demo987\r\nexit code 1', '--token "<redacted>\r\nexit code 1'],
+    ["password='demo987\nexit code 1", "password='<redacted>\nexit code 1"],
+    ['auth_token=demo\\ tail987 --verbose', 'auth_token=<redacted> --verbose'],
+    ['--token "demo\\" tail987" -v', '--token "<redacted>" -v'],
+    ['--token = "demo987" --verbose', '--token = "<redacted>" --verbose'],
+    ['--authorization Basic demo987 -v', '--authorization <redacted> -v'],
+    ['authorization=Bearer demo987', 'authorization=<redacted>'],
+    ['--token Basic --verbose', '--token <redacted> --verbose'],
+    ['--token Bearer\nexit code 1', '--token <redacted>\nexit code 1'],
+    ['token=Basic\r\nexit code 1', 'token=<redacted>\r\nexit code 1'],
+    ['"run --token demo987\\nexit code 1"', '"run --token <redacted>\\nexit code 1"'],
+    ['-H "Authorization: Token token=\\"demo987\\"" -v', '-H "Authorization: <redacted>" -v'],
+    ["-H 'Authorization: ApiKey demo987' -v", "-H 'Authorization: <redacted>' -v"],
+    ['Authorization: Custom a=b, c="demo987"\rexit code 1', 'Authorization: <redacted>\rexit code 1'],
+    ['[WARN] [{"credentials":{"a":1}},{"msg":"}]\\" --token demo987"}] ok {"pwd":123}',
+      '[WARN] [{"credentials":"<redacted>"},{"msg":"}]\\" --token <redacted>"}] ok {"pwd":"<redacted>"}'],
+    ['WARN { "token":"demo987", "token":"<redacted>", "id":9007199254740993 }',
+      'WARN { "token":"<redacted>", "token":"<redacted>", "id":9007199254740993 }'],
+    ['WARN [unclosed\nINFO {"stderr":"--token demo987\\nexit code 1"}',
+      'WARN [unclosed\nINFO {"stderr":"--token <redacted>\\nexit code 1"}'],
+  ])('masks only the credential in %s and stays idempotent', (raw, expected) => {
+    const safe = redactKernel(raw);
+    expect(safe).toBe(expected);
+    expect(redactKernel(safe)).toBe(safe);
+  });
+
+  it('masks nested credentials without depending on the JSON reviver stack depth', () => {
+    const open = '['.repeat(10_000);
+    const close = ']'.repeat(10_000);
+    expect(redactKernel(open + '{"credentials":{"value":"demo987"}}' + close))
+      .toBe(open + '{"credentials":"<redacted>"}' + close);
+  });
+
+  it('scans 127 KiB of unpaired escaped quotes in under 50 ms', () => {
+    // Distinct odd runs of backslashes give every opening delimiter no matching partner.
+    const input = Array.from({ length: 352 }, (_, i) => '--token ' + '\\'.repeat(2 * i + 1) + '"demo987')
+      .join('\n').padEnd(127 * 1024, 'x');
+    const start = performance.now();
+    const safe = redactKernel(input);
+    expect(performance.now() - start).toBeLessThan(50);
+    expect(safe).toBe(Array(352).fill('--token <redacted>').join('\n'));
+    expect(redactKernel(safe)).toBe(safe);
+  });
 
   it('scrubs space-separated CLI credentials and keeps the rest of the command', () => {
     const command = `run --api-key demo-flag-value --token "quoted-secret" --password 'two words' --dry-run`;
@@ -89,15 +140,30 @@ describe('outbound redaction', () => {
       .toBe('Authorization:\t<redacted>\nrun --token\t"<redacted>" --dry-run');
   });
 
-  it.each(['api_key', 'secret', 'access-token', 'client-secret', 'private-key', 'auth-token', 'lease-handle'])(
-    'masks the value of --%s', flag => {
-      expect(redactKernel(`--${flag} abc`, { mask: '[hidden]' })).toBe(`--${flag} [hidden]`);
-    });
+  it.each([
+    'api_key', 'APIKEY', 'api-secret', 'client-secret', 'private-key', 'access-token', 'refreshToken',
+    'auth-token', 'token', 'secret', 'password', 'passwd', 'passphrase', 'pwd', 'authorization',
+    'lease', 'lease-handle', 'lease_handle', 'credential', 'credentials',
+  ])('masks %s consistently in JSON, assignments and flags', name => {
+    const raw = `{"${name}":"abc"} ${name}=abc --${name} abc`;
+    const safe = `{"${name}":"[hidden]"} ${name}=[hidden] --${name} [hidden]`;
+    expect(redactKernel(raw, { mask: '[hidden]' })).toBe(safe);
+    expect(redactKernel(safe, { mask: '[hidden]' })).toBe(safe);
+  });
 
   it.each([
     'ordinary --verbose --dry-run',
     'run --token --dry-run --api-key  --verbose',
     'run --secret\nexit code 2',
+    'run --token -v --password\t-S --secret  ',
+    'Token expired\nexit code 1',
+    '{"message":"Token expired","status":401}',
+    'INFO { "items": [1, 2], "status": 9007199254740993 }\r\n',
+    'INFO { "token": "\\u003credacted>" }\r\n',
+    'Token demo-api-value',
+    'ApiKey demo-api-value',
+    'Api-Key demo-api-value',
+    'Api_Key demo-api-value',
     'The token and key are missing. Check the API key or token before retrying.',
     'Token count and API-key usage appear here.',
     'The token / key is missing.',

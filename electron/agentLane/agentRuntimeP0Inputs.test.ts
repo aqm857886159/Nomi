@@ -101,6 +101,15 @@ describe('Wave P1 · Agent Runtime P0 Deterministic Fixes (PR #2)', () => {
   });
 
   describe('3. Preserve real native pi coding tool errors', () => {
+    function settleStderr(...chunks: string[]) {
+      return settleLaneToolResult({
+        toolCall: { id: 'c-secret', name: 'bash' }, args: {},
+        result: { content: chunks.map(text => ({ type: 'text', text })) },
+        isError: true, options: {}, gate: undefined, directlyApplied: new Set(),
+        toolInput: { settle: () => ({ consecutive: 1 }) },
+      });
+    }
+
     it('keeps ENOENT / stderr / exit code text when settling a native tool error', () => {
       const rawError = 'ENOENT: no such file or directory, open \'/project/missing.md\'';
       const settled = settleLaneToolResult({
@@ -119,21 +128,44 @@ describe('Wave P1 · Agent Runtime P0 Deterministic Fixes (PR #2)', () => {
     });
 
     it('redacts credentials across stderr chunks before returning native diagnostics', () => {
-      const settled = settleLaneToolResult({
-        toolCall: { id: 'c-secret', name: 'bash' }, args: {},
-        result: { content: [
-          { type: 'text', text: 'HTTP 401 Authorization: Bear' },
-          { type: 'text', text: 'er demo-bearer-value\nAPI_KEY=demo-private-value\nAuthorization: Api' },
-          { type: 'text', text: 'Key demo-api-value\ncli --api-key demo-flag-value --verbose\nexit code 1' },
-        ] },
-        isError: true, options: {}, gate: undefined, directlyApplied: new Set(),
-        toolInput: { settle: () => ({ consecutive: 1 }) },
-      });
+      const settled = settleStderr(
+        'HTTP 401 Authorization: Bear',
+        'er demo-bearer-value\nAPI_KEY=demo-private-value\nAuthorization: Api',
+        'Key demo-api-value\ncli --api-key demo-flag-value --verbose\nexit code 1',
+      );
       expect(JSON.stringify(settled)).not.toMatch(/demo-bearer-value|demo-private-value|demo-api-value|demo-flag-value/);
       expect(settled?.content?.[0]?.text).toBe([
         'HTTP 401 Authorization: <redacted>', 'API_KEY=<redacted>', 'Authorization: <redacted>',
         'cli --api-key <redacted> --verbose', 'exit code 1',
       ].join('\n'));
+    });
+
+    it.each([
+      ['Authorization: Token token=', '"demo987"', 'Authorization: <redacted>'],
+      ['WARN {"stderr":"Authorization: Token token=\\', '"demo987\\""}', 'WARN {"stderr":"Authorization: <redacted>"}'],
+      ['WARN {"stderr":"run --api-key demo987\\', 'nexit code 1"}', 'WARN {"stderr":"run --api-key <redacted>\\nexit code 1"}'],
+      ['--refresh-', 'token demo987 --verbose', '--refresh-token <redacted> --verbose'],
+      ['--token demo\\', ' tail987 --verbose --dry-run', '--token <redacted> --verbose --dry-run'],
+      ['--token "', 'demo987', '--token "<redacted>'],
+      ['Token expired\n', 'exit code 1', 'Token expired\nexit code 1'],
+      ['{"message":"Token ', 'expired","status":401}', '{"message":"Token expired","status":401}'],
+      ['--token ', '-v --dry-run', '--token -v --dry-run'],
+      ['Basic demo987\nAuthorization: Custom', 'Scheme xyz123', '<redacted>\nAuthorization: <redacted>'],
+    ])('preserves stderr boundaries across chunks starting with %s', (first, last, expected) => {
+      const settled = settleStderr(first, last);
+      expect(settled?.content?.[0]?.text).toBe(expected);
+      expect(settleStderr(expected)).toEqual(settled);
+    });
+
+    it('settles 127 KiB of unpaired escaped quotes in under 50 ms', () => {
+      const stderr = Array.from({ length: 352 }, (_, i) => 'token=' + '\\'.repeat(2 * i + 1) + '"demo987')
+        .join('\n').padEnd(127 * 1024, 'x');
+      const expected = Array(352).fill('token=<redacted>').join('\n');
+      const start = performance.now();
+      const settled = settleStderr(stderr);
+      expect(performance.now() - start).toBeLessThan(50);
+      expect(settled?.content?.[0]?.text).toBe(expected);
+      expect(settleStderr(expected)).toEqual(settled);
     });
 
     it('preserves real stderr and appends stop without contradiction when breaker trips on native tool', () => {
