@@ -187,7 +187,7 @@ export function applyAgentRevision(
   const meta: Record<string, unknown> = { ...currentMeta }
   const derivedKey = input?.derivedVideoAspectKey
   const preserveExplicitAspect = Boolean(derivedKey && currentMeta[ASPECT_EXPLICIT_META_KEY] === true && !changed.has('model'))
-  if (derivedKey && changed.has('model')) {
+  if (changed.has('model')) {
     delete meta[ASPECT_EXPLICIT_META_KEY]
   }
   if (full && changed.has('model')) {
