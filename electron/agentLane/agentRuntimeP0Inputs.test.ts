@@ -26,7 +26,7 @@ import { createLaneModelRead } from './laneModelRead.mts';
 import { rememberToolFailure } from './laneTools.mts';
 import { createLaneRepeatedFailureTracker } from './laneRepeatedFailure.mjs';
 import { createLaneTurnBudget } from './laneTurnBudget.mjs';
-import { createLaneToolInputBoundary } from './laneToolInputBoundary.mjs';
+import { beforeToolRefusal, createLaneToolInputBoundary } from './laneToolInputBoundary.mjs';
 import { LANE_DEFERRED_TOOL_CATALOG, LANE_MODEL_TOOL_CATALOG } from './laneToolCatalog';
 import { formatLaneAmbientFocus } from './laneModelContext';
 import type { OpenLaneOptions } from './laneRuntimePort';
@@ -493,6 +493,67 @@ describe('Wave P1 · Agent Runtime P0 Deterministic Fixes (PR #2)', () => {
       expect(appended).toHaveLength(2);
       expect(historyItems).toHaveLength(2);
       expect(JSON.stringify(appended)).not.toContain('demo987');
+    });
+
+    it.each([
+      '\u001b[31m--api-key demo987\u001b[0m',
+      '\\u001b[31m--api-key demo987\\u001b[0m',
+    ])('strips ANSI escapes before credential detection (F1): %s', raw => {
+      expect(hasCredentialBearingDiagnostic(raw)).toBe(true);
+      expectNativeDiagnostic(raw, genericFailure);
+      expect(hasCredentialBearingDiagnostic('\u001b[31mbash: foo: command not found\u001b[0m')).toBe(false);
+    });
+
+    it('scrubs nested problem.nearest and problem.allowed in generation_not_started (F2)', () => {
+      const warn = vi.spyOn(logger, 'logWarn').mockImplementation(() => undefined);
+      const failure = laneFailureFromDecision({
+        toolName: 'generate',
+        code: 'generation_execution_failed',
+        submissionStarted: false,
+        problem: { code: 'unknown_model', model: 'bad', nearest: '--api-key demo987', allowed: ['--lease-handle=demo987', '720P'] },
+        fallbackCode: 'tool_execution_failed',
+        nextAction: '',
+      });
+      rememberToolFailure('f2-call', failure);
+      const settled = settleStderr([renderLaneToolFailure(failure)], undefined, { id: 'f2-call', name: 'generate' });
+      expect(JSON.stringify([failure, settled, warn.mock.calls])).not.toContain('demo987');
+      expect(failure.problem?.allowed).toEqual(['720P']);
+    });
+
+    it('scrubs credential-bearing replay details even when error text looks benign (F3)', async () => {
+      const appended: unknown[] = [];
+      await replayInterruptedToolCalls({
+        laneName: 'test',
+        session: {
+          getTipId: () => 'tip-1',
+          appendMessage: async (msg: unknown) => { appended.push(msg); return 'e-1'; },
+          getEntry: (id: string) => ({ id }),
+        } as unknown as Parameters<typeof replayInterruptedToolCalls>[0]['session'],
+        history: { append: () => undefined } as unknown as Parameters<typeof replayInterruptedToolCalls>[0]['history'],
+        interrupted: { ids: ['f3'], unpairedCalls: [{ type: 'toolCall', id: 'f3', name: 'look_at_media', arguments: {} }] },
+        executableTools: () => [{
+          name: 'look_at_media',
+          executionPolicy: { kind: 'pure_read', replay: 'safe' },
+          replay: 'safe',
+          execute: async () => ({ isError: true, content: [{ type: 'text', text: 'Read failed' }], details: { error: '--api-key demo987' } }),
+        } as unknown as ReturnType<Parameters<typeof replayInterruptedToolCalls>[0]['executableTools']>[number]],
+        runBeforeToolHook: async () => undefined,
+        flushDeferredNotes: async () => undefined,
+        publish: () => undefined,
+        driveOperation: async () => undefined,
+        signal: new AbortController().signal,
+      });
+      expect(appended).toHaveLength(1);
+      expect(JSON.stringify(appended)).not.toContain('demo987');
+    });
+
+    it('blocks credential-bearing plain Error in beforeToolRefusal (F4)', async () => {
+      expect(beforeToolRefusal(new Error('--api-key demo987'))).toBeUndefined();
+      const tracker = createLaneRepeatedFailureTracker();
+      const boundary = createLaneToolInputBoundary({ failures: tracker, turn: createLaneTurnBudget(tracker, undefined), specs: [] });
+      const msg = await boundary.prepare('read_script', {}, () => { throw new Error('--api-key demo987'); });
+      expect(msg).toBeDefined();
+      expect(msg).not.toContain('demo987');
     });
   });
 

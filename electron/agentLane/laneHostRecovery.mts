@@ -166,11 +166,7 @@ export function settleLaneToolResult(input: {
         body = chosen.text;
       }
     }
-    logWarn('agent', 'lane-tool-failed', {
-      tool: toolCall.name,
-      firstLine: body.split('\n', 1)[0]!.slice(0, 200),
-      consecutive,
-    });
+    logWarn('agent', 'lane-tool-failed', { tool: toolCall.name, firstLine: body.split('\n', 1)[0]!.slice(0, 200), consecutive });
     const details = { failure: outFailure };
     if (keepRecorded) return { details };
     const contentText = diagnostic !== undefined && stop && !body.endsWith(stop) ? `${body}\n\n${stop}` : body;
@@ -249,10 +245,15 @@ export async function replayInterruptedToolCalls(input: {
           content = res.content;
           details = res.details;
           isError = res.isError === true;
-          if (isError && hasCredentialBearingDiagnostic(content.map((p) => (p.type === 'text' ? (p.text ?? '') : '')).join(''))) {
-            const fallback = laneFailureOfThrown(call.name, undefined);
-            details = { failure: laneToolPublicFailure(fallback) };
-            content = [{ type: 'text', text: renderLaneToolFailure(fallback) }];
+          if (isError) {
+            let rawDetails = '';
+            try { rawDetails = details === undefined ? '' : JSON.stringify(details) ?? ''; } catch { rawDetails = ''; }
+            const joined = content.map((p) => (p.type === 'text' ? (p.text ?? '') : '')).join('');
+            if (hasCredentialBearingDiagnostic(joined + '\n' + rawDetails)) {
+              const fb = laneFailureOfThrown(call.name, undefined);
+              details = { failure: laneToolPublicFailure(fb) };
+              content = [{ type: 'text', text: renderLaneToolFailure(fb) }];
+            }
           }
         } catch (err) {
           isError = true;

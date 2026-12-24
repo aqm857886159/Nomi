@@ -236,6 +236,18 @@ export function laneFailureOfThrown(
   return { code: reason, ...toolFailureAdvice(reason, {}, "lane", toolName) };
 }
 
+export function scrubGenerationProblem(problem: GenerationProblem | undefined): GenerationProblem | undefined {
+  if (!problem) return undefined;
+  const { nearest, allowed, ...rest } = problem;
+  const safeNearest = nearest && !hasCredentialBearingDiagnostic(nearest) ? nearest : undefined;
+  const safeAllowed = allowed?.filter(item => !hasCredentialBearingDiagnostic(item));
+  return {
+    ...rest,
+    ...(safeNearest !== undefined ? { nearest: safeNearest } : {}),
+    ...(safeAllowed?.length ? { allowed: safeAllowed } : {}),
+  };
+}
+
 /** Only known facts survive, including in the retry tracker and RPC payload. */
 export function safeLaneFailure(input: LaneToolFailureShape): LaneToolFailureShape {
   const code = toolField(input.code) || "tool_execution_failed";
@@ -251,7 +263,7 @@ export function safeLaneFailure(input: LaneToolFailureShape): LaneToolFailureSha
     }) ? input.issues : normalized;
   const allowed = input.allowed?.filter(value => !hasCredentialBearingDiagnostic(value))
     .map(value => sanitizeCapabilityErrorText(value, 160)).filter(Boolean);
-  const problem = safeGenerationProblem(input.problem);
+  const problem = scrubGenerationProblem(safeGenerationProblem(input.problem));
   const useInstead = toolField(input.useInstead);
   const safeInput: LaneToolFailureShape = {
     ...input,

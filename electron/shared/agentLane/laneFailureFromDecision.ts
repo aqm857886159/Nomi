@@ -15,7 +15,7 @@
 
 import { VERB_DECLARATIONS } from "../agentCapabilities/verbDeclarations";
 import { verbMaySubmitGeneration, type VerbEffect, type VerbNextAction } from "../agentCapabilities/verbDeclaration";
-import { safeLaneFailure, type LaneToolFailureShape } from "./laneToolContract";
+import { safeLaneFailure, scrubGenerationProblem, type LaneToolFailureShape } from "./laneToolContract";
 import { hasCredentialBearingDiagnostic } from "./laneToolFailureEnvelope";
 import type { ToolInputIssue } from "./toolInputIssues";
 import { DRAFT_REFUSAL_NEXT_ACTION_EN, GENERATION_INPUT_INVALID_CODE, admissionNextActionEn, isAdmissionRejectionCode } from "../agentCapabilities/admissionRejectionHints";
@@ -105,7 +105,7 @@ export function laneFailureFromDecision(input: {
       ? input.advice.message
       : undefined;
     const detail = safeAdviceDetail ?? (rawDetail && !rawDetail.includes('<path>') ? rawDetail : '');
-    const problem = safeGenerationProblem(input.problem);
+    const problem = scrubGenerationProblem(safeGenerationProblem(input.problem));
     const problemAction = generationProblemNextActionEn(problem, 'lane');
     const projection = projectForModel({
       code,
