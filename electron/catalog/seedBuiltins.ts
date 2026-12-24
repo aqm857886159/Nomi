@@ -11,8 +11,7 @@
 // （P1：不开并行版）。GPT Image 2 的视频形状坏 mapping repair 是 kie 历史包袱，仍 kie 专属。
 
 import type { CatalogState, HttpOperation, Mapping, Model, Vendor } from "./types";
-// 身份与分档表住在隔壁（表随模型雷达增删，对账逻辑几乎不动 —— 两者变更理由不同）。
-import { CANONICAL_MODEL_IDS, curatedCatalogLifecycle } from "./seedModelIdentity";
+import { initialModelMeta, modelMetaForReconciliation, type CuratedModel } from "./seedModelMeta";
 import { MODEL_DECLARATION_KEYS } from "./modelDeclaration";
 import { withModelDeclarationDefaults } from "./modelDeclarationDefaults";
 import {
@@ -54,7 +53,7 @@ import { APIMART_VENDOR_SEED } from "./apimartVendor";
 import { APIMART_IMAGE_MODELS, APIMART_IMAGE_QUERY, APIMART_IMAGE_STATUS } from "./apimartImages";
 import { APIMART_VIDEO_MODELS, APIMART_VIDEO_QUERY, APIMART_VIDEO_STATUS } from "./apimartVideos";
 import { APIMART_AUDIO_MODELS } from "./apimartAudios";
-import { APIMART_FRESH_AUTO_TEXT_PRIORITY, APIMART_TEXT_MAPPINGS, APIMART_TEXT_MODELS } from "./apimartTexts";
+import { APIMART_TEXT_MAPPINGS, APIMART_TEXT_MODELS } from "./apimartTexts";
 import { AGNES_VENDOR_SEED, AGNES_STATUS_MAPPING } from "./agnesVendor";
 import { AGNES_IMAGE_MODELS } from "./agnesImages";
 import { AGNES_VIDEO_MODELS } from "./agnesVideos";
@@ -94,19 +93,6 @@ import { HIGGSFIELD_VENDOR_SEED } from "./higgsfieldVendor";
 import { FAL_OFFICIAL_MODELS, FAL_VENDOR_SEED } from "./falOfficial";
 import { RUNWAY_OFFICIAL_MODELS, RUNWAY_VENDOR_SEED } from "./runwayOfficial";
 
-/** curated 模型/mapping 的内部类型（reconcile 两函数的输入）。 */
-type CuratedModel = {
-  modelKey: string;
-  labelZh: string;
-  kind: Model["kind"];
-  archetypeId?: string;
-  /** 代码所有的额外 meta（如 ComfyUI 长尾 workflow 的 parameters 动态控件）；与 archetypeId 合并进 meta。 */
-  meta?: Record<string, unknown>;
-  /** 按 token 计费的价目（USD / 每百万 token）。代码所有，随 seed 对账自愈。 */
-  tokenPricing?: Model["tokenPricing"];
-  /** 显式不按 token 计费。与 `tokenPricing` 互斥（`check:archetype-sources` 的价目段守着）。 */
-  free?: true;
-};
 type CuratedMapping = Omit<Mapping, "vendorKey" | "enabled" | "createdAt" | "updatedAt">;
 
 /** 稳定 id：按 (vendor, taskKind, model) 固定，便于幂等与排查。 */
@@ -413,14 +399,6 @@ function reconcileModels(
   let changed = false;
   for (const c of curated) {
     if (suppressed?.some((row) => row.vendorKey === vendorKey && row.modelKey === c.modelKey)) continue;
-    const canonicalId = CANONICAL_MODEL_IDS[c.modelKey];
-    // 代码所有的 meta = archetypeId（能力档案指针）+ canonicalModelId（跨家去重键）+ c.meta 合并。
-    const curatedMeta: Record<string, unknown> = {
-      ...(c.archetypeId ? { archetypeId: c.archetypeId } : {}),
-      ...(canonicalId ? { canonicalModelId: canonicalId } : {}),
-      ...(c.meta || {}),
-      catalogLifecycle: curatedCatalogLifecycle(c.modelKey),
-    };
     // 价目是**代码所有**的事实（和 kind / archetypeId 同级），不是用户配置：官网调价后老装机
     // 必须跟着自愈，否则面板上会长期印一个过期金额，而过期金额比没有金额更难发现。
     const curatedPricing = {
@@ -429,10 +407,7 @@ function reconcileModels(
     } as Pick<Model, "tokenPricing" | "free">;
     const i = models.findIndex((m) => m.modelKey === c.modelKey && m.vendorKey === vendorKey);
     if (i < 0) {
-      const freshPriority = isFreshCatalog && vendorKey === APIMART_VENDOR_SEED.key && Object.prototype.hasOwnProperty.call(APIMART_FRESH_AUTO_TEXT_PRIORITY, c.modelKey)
-        ? APIMART_FRESH_AUTO_TEXT_PRIORITY[c.modelKey]
-        : undefined;
-      const insertMeta = freshPriority !== undefined ? { ...curatedMeta, autoTextPriority: freshPriority } : curatedMeta;
+      const insertMeta = initialModelMeta(c, vendorKey, isFreshCatalog);
       models.push({
         modelKey: c.modelKey, vendorKey, labelZh: c.labelZh, kind: c.kind, enabled: true,
         meta: withModelDeclarationDefaults({ kind: c.kind, modelKey: c.modelKey, meta: insertMeta }),
@@ -444,15 +419,7 @@ function reconcileModels(
     }
     const ex = models[i];
     const exMeta = (ex.meta || {}) as Record<string, unknown>;
-    // autoTextPriority 是初始播种字段：已有行绝不覆盖（新装机保留 gemini-4-neon: 3，老装机不被静默升到更贵模型）。
-    // 仅当老行完全缺失该字段时，补回 curated 声明的优先级（deepseek-v4-pro: 2 / deepseek-v4.1-flash: 1）。
-    const { autoTextPriority: curatedAutoTextPriority, ...forcedMeta } = curatedMeta;
-    const reconcileMeta: Record<string, unknown> = {
-      ...forcedMeta,
-      ...(exMeta.autoTextPriority === undefined && curatedAutoTextPriority !== undefined
-        ? { autoTextPriority: curatedAutoTextPriority }
-        : {}),
-    };
+    const reconcileMeta = modelMetaForReconciliation(c, exMeta);
     const declared = withModelDeclarationDefaults({ kind: c.kind, modelKey: c.modelKey, modelAlias: ex.modelAlias,
       meta: { ...exMeta, ...reconcileMeta } }) as Record<string, unknown>;
     const metaDrift = Object.entries(reconcileMeta).some(([key, value]) => JSON.stringify(exMeta[key]) !== JSON.stringify(value))
