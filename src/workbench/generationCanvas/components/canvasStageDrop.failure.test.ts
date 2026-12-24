@@ -34,13 +34,13 @@ describe('importLocalFilesToGenerationCanvas 失败说明', () => {
   })
 
   it('全部成功：不出任何失败说明', async () => {
-    importMock.mockResolvedValue({ succeededNodeIds: ['n1'], skippedOverLimitCount: 0, rejected: [], failedCount: 0 })
+    importMock.mockResolvedValue({ succeededNodeIds: ['n1'], rejected: [], failedCount: 0 })
     await expect(run()).resolves.toEqual(['n1'])
     expect(feedback).not.toHaveBeenCalled()
   })
 
-  it('超限 / 部分失败：提示走 i18n，英文界面没有汉字', async () => {
-    importMock.mockResolvedValue({ succeededNodeIds: [], skippedOverLimitCount: 3, rejected: [], failedCount: 2 })
+  it('部分失败：提示走 i18n，英文界面没有汉字', async () => {
+    importMock.mockResolvedValue({ succeededNodeIds: [], rejected: [], failedCount: 2 })
     const lng = i18n.language
     await i18n.changeLanguage('en')
     try {
@@ -49,7 +49,6 @@ describe('importLocalFilesToGenerationCanvas 失败说明', () => {
       await i18n.changeLanguage(lng)
     }
     const message = String(feedback.mock.calls[0]?.[0])
-    expect(message).toContain('3')
     expect(message).toContain('2')
     expect(message).not.toMatch(/[㐀-鿿]/)
   })

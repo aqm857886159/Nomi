@@ -395,7 +395,6 @@ export function importLocalFilesToGenerationCanvas(
     .then((result) => {
       if (result.cancelled) return []
       const notes: string[] = []
-      if (result.skippedOverLimitCount > 0) notes.push(i18n.t('generationCommon.canvas.importOverLimit', { count: result.skippedOverLimitCount }))
       for (const message of mediaImportRejectionMessages(result.rejected)) notes.push(message)
       if (result.failedCount > 0) notes.push(i18n.t('generationCommon.canvas.importFailedCount', { count: result.failedCount }))
       if (notes.length) reportCanvasFeedback(notes.join(i18n.t('assetLibrary.listSeparator')), result.failedCount > 0 ? 'error' : 'warning', { projectId: projectContext.binding.projectId, identity: 'canvas-import', reason: 'import-incomplete' })

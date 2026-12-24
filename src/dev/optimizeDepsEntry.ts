@@ -5,6 +5,7 @@ import 'react-dom';
 import 'react-dom/client';
 import 'react-router-dom';
 import 'diff';
+import 'p-limit';
 import '@floating-ui/dom';
 import '@floating-ui/react';
 import '@fluentui/priority-overflow';

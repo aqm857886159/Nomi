@@ -3,7 +3,6 @@ import i18n from '../index'
 
 // 「模板串里的中文」迁进词典后的两条保证：中文界面一字不变（旧字面量逐字对照），英文界面一个汉字也不剩。
 const CASES: Array<{ key: string; options: Record<string, unknown>; zh: string; whole?: string }> = [
-  { key: 'generationCommon.clipboard.pasteOverLimit', options: { skipped: 3 }, zh: '超过 8 个，已忽略 3 个' },
   { key: 'generationCommon.clipboard.importFailed', options: { count: 2 }, zh: '2 个媒体导入失败' },
   { key: 'generationCommon.runner.unsupportedNodeKind', options: { kind: 'x' }, zh: '暂不支持「x」类型节点的生成' },
   { key: 'generationCommon.runner.upstreamFailed', options: { title: 'A' }, zh: '上游「A」本批生成失败,本节点未执行' },
