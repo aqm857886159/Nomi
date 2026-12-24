@@ -570,6 +570,19 @@ async function openReadonlyV4InMemory(
   return SessionManager.inMemory(metadata.cwd, undefined, parseSessionEntries(converted.v3Content));
 }
 
+function openSessionHandle(
+  manager: PiSessionManager,
+  metadata: LaneSessionMetadata,
+  releaseOwner: () => void,
+): LaneSessionOpen {
+  const session = createLaneSessionAdapter(manager, metadata, releaseOwner);
+  return {
+    session,
+    sessionId: metadata.id,
+    release: async () => { await session.close(); },
+  };
+}
+
 async function openExistingMetadata(
   metadata: LaneSessionMetadata,
   laneName: string,
@@ -593,13 +606,9 @@ async function openExistingMetadata(
     }
     manager ??= SessionManager.open(metadata.path, join(metadata.path, '..'), metadata.cwd);
     restorePersistedLeaf(manager);
-    const session = createLaneSessionAdapter(manager, metadata, releaseOwner);
+    const opened = openSessionHandle(manager, metadata, releaseOwner);
     transferred = true;
-    return {
-      session,
-      sessionId: metadata.id,
-      release: async () => { await session.close(); },
-    };
+    return opened;
   } finally {
     if (!transferred) releaseOwner();
   }
@@ -644,13 +653,9 @@ async function createNewSession(projectDir: string, laneName: string, explicitId
       createdAt: toTimestampMs(header.timestamp),
       modifiedAt: Math.trunc(info.mtimeMs),
     };
-    const session = createLaneSessionAdapter(manager, metadata, releaseOwner);
+    const opened = openSessionHandle(manager, metadata, releaseOwner);
     transferred = true;
-    return {
-      session,
-      sessionId: metadata.id,
-      release: async () => { await session.close(); },
-    };
+    return opened;
   } finally {
     if (!transferred) releaseOwner();
   }
@@ -669,12 +674,7 @@ async function createInMemorySession(laneName: string, explicitId?: string): Pro
     createdAt: timestamp,
     modifiedAt: timestamp,
   };
-  const session = createLaneSessionAdapter(manager, metadata, () => undefined);
-  return {
-    session,
-    sessionId: metadata.id,
-    release: async () => { await session.close(); },
-  };
+  return openSessionHandle(manager, metadata, () => undefined);
 }
 
 export async function openLaneSession(

@@ -11,6 +11,7 @@ vi.mock('../ipcSenderGuard', () => ({
 import {
   CAPABILITY_APPLY_READY_CHANNEL,
   CAPABILITY_APPLY_REPLY_CHANNEL,
+  ProjectNotOpenInWindowError,
   requestRenderer,
   requestRendererDecision,
   setRendererTarget,
@@ -293,6 +294,21 @@ describe('renderer readiness', () => {
     const id = (target.send.mock.calls[0]?.[1] as { id: number }).id
     replyListener()({ sender: { id: 40 }, senderFrame: { routingId: 1, url: target.getURL() } }, { id, ok: false, unavailable: true })
     await expect(sent).rejects.toMatchObject({ name: 'RendererUnavailableError', message: expect.stringContaining('没有挂好处理器') })
+    setRendererTarget(null)
+  })
+
+  it('tells "that project is not open here" apart from every other refusal', async () => {
+    const target = fakeTarget(41)
+    setRendererTarget(target as never)
+    announceReady(target)
+    const answer = async (reply: Record<string, unknown>) => {
+      const sent = requestRenderer('canvas.apply', {}, 5_000).catch((error: unknown) => error)
+      const id = (target.send.mock.lastCall?.[1] as { id: number }).id
+      replyListener()({ sender: { id: 41 }, senderFrame: { routingId: 1, url: target.getURL() } }, { id, ok: false, ...reply })
+      return sent
+    }
+    expect(await answer({ error: 'not here', projectNotOpen: true })).toBeInstanceOf(ProjectNotOpenInWindowError)
+    expect(await answer({ error: 'not here' })).not.toBeInstanceOf(ProjectNotOpenInWindowError)
     setRendererTarget(null)
   })
 

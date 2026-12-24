@@ -1,0 +1,169 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-24-design-lab-orphan-linux-shards",
+  "detected_by": "ci",
+  "recurrence_check_on": "2027-01-24",
+  "problem_type": "逐格检查绑在一台机器上，格数一涨就顶到时间预算",
+  "symptom": "末行孤字检查 974 格全部通过，整个任务仍被 30 分钟预算判红；单独跑要 28 到 30 分钟，再加几格每个改界面的 PR 都会红",
+  "direct_cause": "12-23 把三片合回一台 Mac，耗时随格数直线增长，正好落在预算边上；片数和机器数都是写死的，格子变多没有人会回来改",
+  "class_root": "按格数线性增长的检查用固定的机器数去装；同时，想查的是「换行规则有没有被盖掉」，量的却是断行碰巧露没露出来，结果跟着机器上的字体走，所以被绑死在一台机器上",
+  "affected_population": [
+    "所有会触发设计实验室的 PR 和主分支推送",
+    "排队等 Mac 机器的其他检查和安装包任务"
+  ],
+  "scope_paths": [
+    ".github/workflows/quality-gate.yml",
+    "tests/ux/design-lab/labBudget.mjs",
+    "tests/ux/design-lab/design-lab.orphan-lines.spec.mjs",
+    "scripts/lib/batchMergedEvidence.mjs",
+    "scripts/validation-policy.mjs",
+    "scripts/lib/orphanLineProbe.mjs"
+  ],
+  "entry_points": [
+    "CI 的 design-lab-orphan 任务",
+    "本机 pnpm run check:design-lab"
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://playwright.dev/docs/test-sharding",
+      "checked_at": "2026-12-24",
+      "purpose": "--shard=i/n 配 fullyParallel 时按单条测试均分"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/run-job-variations",
+      "checked_at": "2026-12-24",
+      "purpose": "矩阵可以用前一个任务输出的 JSON 数组"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/CSS/text-wrap-style",
+      "checked_at": "2026-12-24",
+      "purpose": "平衡作用在块上且可继承，超过一定行数引擎自己退回普通换行"
+    }
+  ],
+  "invariants": [
+    "片数只由 orphanShards() 按登记的格数算，矩阵和 --shard 的分母都从它来",
+    "每段能换行的字，生效的换行规则必须是根上那条 text-wrap: balance，或在 unbalancedText.json 那一份名单里；现在排成一行还是几行都查",
+    "末行只剩一两个字的旧判据不变，每格仍量中英两种语言、默认和最窄两种窗口",
+    "没有「没量到算过」：等不到就绪、文件要不到、格子自己抛错都是红",
+    "单片预算仍是 30 分钟"
+  ],
+  "invariant_owner_layer": {
+    "layer": "tests/ux/design-lab/labBudget.mjs",
+    "tests": [
+      "tests/ux/design-lab/labBudget.test.mjs",
+      "scripts/check-quality-gate-workflow.node-test.mjs",
+      "tests/ux/design-lab/wrapOverrides.test.mjs"
+    ]
+  },
+  "doors": [
+    {
+      "kind": "write",
+      "path": "tests/ux/design-lab/labBudget.mjs",
+      "symbol": "orphanShards"
+    },
+    {
+      "kind": "read",
+      "path": ".github/workflows/quality-gate.yml",
+      "symbol": "orphanShards"
+    }
+  ],
+  "door_reduction": {
+    "before": 3,
+    "after": 2,
+    "why_not": "写死的片数以前要在工作流、收据名单和工作流测试三处各改一遍；现在只剩一处算、一处读"
+  },
+  "generality_proof": "格数从同一份状态登记表现数，新增一屏或一格自动计入；每 350 格一片，超过就多开一片，没有任何一处写着总片数",
+  "shared_boundaries": [
+    {
+      "path": "tests/ux/design-lab/labBudget.mjs",
+      "symbol": "orphanShards",
+      "responsibility": "唯一决定切成几片的地方"
+    },
+    {
+      "path": ".github/workflows/quality-gate.yml",
+      "symbol": "design-lab-orphan",
+      "responsibility": "在 Linux 上按算出来的片数并行跑，任何一片不过 Quality Gate 就红"
+    },
+    {
+      "path": "scripts/lib/orphanLineProbe.mjs",
+      "symbol": "probeWrapOverrides",
+      "responsibility": "判断每段能换行的字用没用根上那条换行规则，和字体、断行无关"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "scripts/check-design-lab.mjs",
+      "entry_point": "runOrphanStage",
+      "disposition": "enforced",
+      "evidence": "CI 每一片和本机整道都走这一个函数，同一份 Playwright 配置"
+    },
+    {
+      "path": "tests/ux/design-lab/design-lab.visual.spec.mjs",
+      "entry_point": "像素基线",
+      "disposition": "not-affected",
+      "evidence": "必须在录基线的那台 Mac 上比；现在 6 到 10 分钟，离预算还远，由同一把预算盯着"
+    }
+  ],
+  "recurrence_of": "2026-12-23-design-lab-orphan-runtime",
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "登记的格子每月都在加，单机总会再次顶到预算",
+    "same_class_scan": [
+      "git grep design-lab-orphan / Design Lab (macOS) orphan / LAB_BUDGET_MS",
+      "quality-gate.yml 里所有 matrix.shard 写死的任务：Unit、E2E、Canvas 按文件或场景分片，另有各自的分片计划和自测，不随格数增长"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "tests/ux/design-lab/labBudget.mjs",
+    "invariant": "一片最多 350 格",
+    "failure_mode": "把片数写死回工作流，工作流自测会红；单格变慢到一片超过 30 分钟，预算会点名是哪一片；组件盖掉换行规则，当场点名那一处",
+    "exception_policy": "none",
+    "strategy": "片数从格数算出来，不再有要人记得改的数字；直接查生效的换行规则，检查不再依赖某一台机器的字体",
+    "artifacts": [
+      "tests/ux/design-lab/labBudget.mjs",
+      ".github/workflows/quality-gate.yml",
+      "scripts/check-quality-gate-workflow.node-test.mjs"
+    ]
+  },
+  "regression_tests": [
+    "tests/ux/design-lab/labBudget.test.mjs",
+    "tests/ux/design-lab/design-lab.orphan-lines.spec.mjs",
+    "scripts/check-quality-gate-workflow.node-test.mjs",
+    "scripts/git-delivery.node-test.mjs",
+    "tests/ux/design-lab/wrapOverrides.test.mjs"
+  ],
+  "class_regression_tests": [
+    "tests/ux/design-lab/labBudget.test.mjs",
+    "tests/ux/design-lab/design-lab.orphan-lines.spec.mjs",
+    "scripts/check-quality-gate-workflow.node-test.mjs",
+    "scripts/git-delivery.node-test.mjs",
+    "tests/ux/design-lab/wrapOverrides.test.mjs"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      ".github/workflows/quality-gate.yml",
+      "scripts/lib/batchMergedEvidence.mjs"
+    ],
+    "rationale": "删掉单台 Mac 的孤字任务和收据里的旧检查名，不留并行的两套"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "分片用 Playwright 自带的 --shard，矩阵用 GitHub Actions 自带的 fromJSON",
+    "exit_criteria": []
+  },
+  "migration": "只动检查流程，不碰应用和用户数据",
+  "residual_risks": [
+    "Linux 和 Mac 字体不同，规则没被盖掉时剩一两个字的个别情形（不可断的长词、很窄的格子）仍可能只在一种字体下露出来；这一类在任何一台机器上都只是抽查一种字体",
+    "导演台 3D 格在 Linux 上用软件渲染，就绪最慢 5 秒，上限 12 秒；机器变慢时先看这几格"
+  ],
+  "context": {
+    "kind": "not-context-related"
+  }
+}

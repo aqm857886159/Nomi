@@ -73,7 +73,7 @@ function hookKind(source) {
       // 行内任意位置都算（`then exit 2; fi`、`|| { …; exit 2; }` 都要认）。
       // 宁可把提示型误判成拦截型也不反过来：误判的代价是一条会被 check:hook-behavior
       // 当场喊出来的红，反向误判的代价是又一个静默放行的闸门。
-      return /\bexit\s+2\b/.test(line)
+      return /\bexit\s+2\b|\bprocess\.exit\([^)]*\b2\b/.test(line)
     })
   return blocks ? BLOCKING : ADVISORY
 }

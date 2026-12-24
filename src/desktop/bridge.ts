@@ -16,6 +16,7 @@ import type { DesktopOnboardingBridge } from './onboardingBridgeTypes'
 import type { DesktopProductionRunBridge } from './productionRunBridgeTypes'
 import type { ComfyCandidateTestPayload, ComfyCandidateTestResult } from './comfyCandidateContracts'
 import type { CanvasReadSurfaceBridge } from '../../electron/shared/surfacePortBinding'
+import type { CapabilityApplyOutcome } from '../../electron/shared/capabilityApplyReply'
 import type { CanvasOpenRunEntry } from '../../electron/shared/canvas/canvasResendDecide'
 import type { CanvasScopeStamp } from '../../electron/shared/canvas/canvasNodeScopeSnapshot'
 import type { LaneBridge } from '../workbench/ai/lane/laneClient'
@@ -384,7 +385,7 @@ export type DesktopBridge = DesktopMediaBridge &
     /** 实连验证：真起一次配置里那条命令握手（老 preload 无此口）。「配置里有这行字」≠「还连得上」。 */
     verifyMcp?: (client?: string) => Promise<McpVerifyResult>
     /** A 模式实时桥：注册处理器，接主进程转发来的外部 MCP 画布读/写/付费确认。返回反注册函数。 */
-    onApply?: (handler: (op: string, payload: unknown) => unknown | Promise<unknown>) => () => void
+    onApply?: (handler: (op: string, payload: unknown) => Promise<CapabilityApplyOutcome>) => () => void
   }
   /** Main-issued read-only project Surface lifecycle; independent from capability.onApply. */
   surface?: CanvasReadSurfaceBridge

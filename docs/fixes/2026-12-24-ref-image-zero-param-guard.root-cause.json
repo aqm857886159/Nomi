@@ -1,0 +1,174 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-24-ref-image-zero-param-guard",
+  "problem_type": "零参数请求体模板被当成不可检而静默跳过参考可达性护栏",
+  "symptom": "当接入映射的 create.body 可检但未引用任何 {{request.params.*}}（例如 { model: \"{{model.modelKey}}\", prompt: \"{{request.prompt}}\" }）时，创作者附上参考图仍会被引擎 A 放行、丢弃参考图并照常发包计费；UI 参考槽收窄也将其误标为 full。",
+  "direct_cause": "electron/catalog/taskParamsGuard.ts 的 unreachableReferenceLabels 在 referencedKeys.length === 0 时直接返回 []，electron/catalog/referenceReachability.ts 的 modeSlotReach 在 referenced.size === 0 时直接返回全 \"full\"，且 imageEditGuardRefusal 仅用 typeof effectiveBody !== \"undefined\" 跳过空体。",
+  "class_root": "把「无请求体（undefined/null，真的不可检）」与「有请求体但引用零个 params 键（确知无法携带参考）」合并成同一个代理条件 referencedKeys.length === 0，破坏了「可检体带参考必须出现在 body 中」的不变量。",
+  "context": {
+    "kind": "not-context-related",
+    "evidence": "缺陷位于主进程纯函数 taskParamsGuard.ts 与 referenceReachability.ts 的条件分支，用固定请求体与参考 URL 即可确定性复现，与 Agent 上下文无关。"
+  },
+  "affected_population": [
+    "使用自定义或极简中转模板（create.body 仅含 model / prompt，未声明任何参考键）并附带参考图/帧/视频/音频的创作者",
+    "经引擎 A（runtime.ts）与引擎 B（apimartGenerationProvider.ts）派发的同类映射"
+  ],
+  "scope_paths": [
+    "electron/catalog/taskParamsGuard.ts",
+    "electron/catalog/referenceReachability.ts"
+  ],
+  "entry_points": [
+    "引擎 A：electron/runtime.ts 调 imageEditGuardRefusal",
+    "引擎 B：electron/capabilityCore/apimartGenerationProvider.ts 调 imageEditGuardError",
+    "UI 参考槽收窄与一致性门禁：src/workbench/generationCanvas/nodes/controls/channelModeReach.ts 调 modeSlotReach"
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://www.rfc-editor.org/rfc/rfc9457.html",
+      "checked_at": "2026-12-24",
+      "purpose": "确认结构化错误原因与「不可检/缺失」vs「明确空集」语义分离原则（仓内 2026-12-23 方向检查已核引）。"
+    }
+  ],
+  "invariants": [
+    "仅当 createBody 为 undefined 或 null（无请求体，如 multipart / process / customCall 脚本）时，unreachableReferenceLabels 与 modeSlotReach 才 fail-open。",
+    "任何非 null/undefined 的可检 createBody，只要未引用任何 {{request.params.*}}，携带参考时必须被拒发（PreSendError(\"reference-unsendable\")），且 modeSlotReach 对所有参考槽返回 \"none\"。",
+    "不携带任何参考的纯文生请求不受影响，照常发送 1 次请求。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/catalog/taskParamsGuard.ts",
+    "tests": [
+      "electron/catalog/unreachableReferences.test.ts",
+      "electron/catalog/referenceReachability.test.ts",
+      "electron/runtime.referenceSelection.test.ts",
+      "electron/capabilityCore/apimartGenerationProvider.test.ts"
+    ]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-07",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "electron/catalog/taskParamsGuard.ts",
+      "symbol": "imageEditGuardRefusal"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/taskParamsGuard.ts",
+      "symbol": "imageEditGuardRefusal"
+    },
+    {
+      "kind": "write",
+      "path": "electron/runtime.ts",
+      "symbol": "imageEditGuardRefusal"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/taskParamsGuard.ts",
+      "symbol": "unreachableReferenceLabels"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/referenceReachability.ts",
+      "symbol": "modeSlotReach"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/controls/channelModeReach.ts",
+      "symbol": "modeSlotReach"
+    }
+  ],
+  "door_reduction": {
+    "before": 6,
+    "after": 6,
+    "why_not": "这 6 处分属三个职责不同的既有共享入口：taskParamsGuard.ts 的唯一拒发核（imageEditGuardRefusal / imageEditGuardError / unreachableReferenceLabels）、引擎 A 派发调用点（runtime.ts），以及参考承载力唯一判据（modeSlotReach）在 referenceReachability.ts 内部 modeIsUsable 与渲染层 channelModeReach.ts 的两处只读消费。均已共用同一判据核，无重复实现可合并。"
+  },
+  "generality_proof": "把 fail-open 精确限定为 createBody === undefined || createBody === null 后，无论是纯静态对象 { model: \"x\" }、零参数模板 { model: \"{{model.modelKey}}\", prompt: \"{{request.prompt}}\" }，还是仅含 {{request.params.size}} 的模板，只要未声明参考参数，都统一走同一条集合包含判据拒发并在 UI 标为 none；没有新增供应商或型号特判。",
+  "shared_boundaries": [
+    {
+      "path": "electron/catalog/taskParamsGuard.ts",
+      "symbol": "unreachableReferenceLabels",
+      "responsibility": "唯一判定携带的参考素材是否真的出现在可检 create.body 中；仅对 undefined/null 放行。"
+    },
+    {
+      "path": "electron/catalog/taskParamsGuard.ts",
+      "symbol": "imageEditGuardRefusal",
+      "responsibility": "引擎 A 与引擎 B 共用的发送前拒发核；仅对非 undefined/null 的 effectiveBody 执行可达性检查。"
+    },
+    {
+      "path": "electron/catalog/referenceReachability.ts",
+      "symbol": "modeSlotReach",
+      "responsibility": "UI 槽收窄与一致性门禁共用的唯一槽承载力判据；仅对 undefined/null 返回 full，其余零参数体返回 none。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/runtime.ts",
+      "entry_point": "runTask",
+      "disposition": "enforced",
+      "evidence": "调用 imageEditGuardRefusal 并经 dispatchedCreateBody(sendRoute, mapping?.create?.body) 传入请求体；脚本路由传 undefined 放行，零参数 HTTP 模板带参考在出网前拒发。"
+    },
+    {
+      "path": "electron/capabilityCore/apimartGenerationProvider.ts",
+      "entry_point": "projectionRequest",
+      "disposition": "enforced",
+      "evidence": "调用 imageEditGuardError 复用同一把尺子；普通路径也会在 normalizeParameters 先拦不支持的参考参数，两条路径均在 HTTP 前阻断。另记录：此处仅把 approvedReferenceUrls 放进 referenceImages，未按 video/audio 拆分。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/controls/channelModeReach.ts",
+      "entry_point": "modeSlotReach",
+      "disposition": "enforced",
+      "evidence": "直接复用 electron/catalog/referenceReachability.ts 的 modeSlotReach，零参数可检模板现在返回 none，multipart/process（undefined）仍返回 full。"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "任何自定义或精简中转映射只要 omit 了 {{request.params.*}} 占位符，都会命中同一个错误代理条件 referencedKeys.length === 0；且同一模式同时存在于发送闸门和 UI 槽收窄两侧。",
+    "same_class_scan": [
+      "git grep -n \"unreachableReferenceLabels\\|modeSlotReach\\|imageEditGuardRefusal\\|imageEditGuardError\" -- electron/ src/ tests/",
+      "node scripts/door-map.mjs unreachableReferenceLabels && node scripts/door-map.mjs imageEditGuardRefusal && node scripts/door-map.mjs modeSlotReach",
+      "内置目录审计（ff44ca475f）：346 条映射中 noBody=12（multipart/process），zeroRef=0，无误伤。",
+      "核查 electron/catalog/antigravityCatalog.ts：未在 applyBuiltinSeeds 中，text_to_image 的 body 仅含 prompt（带参考应拒），image_edit 含 reference_images（放行）。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/catalog/taskParamsGuard.ts",
+    "invariant": "仅有不可检体（createBody === undefined || createBody === null）才 fail-open；一切可检请求体一律按真实引用的参数集合判断参考可达性，零参数不再绕过。",
+    "failure_mode": "可检模板缺参考参数且携带任意参考族时，unreachableReferenceLabels 返回缺失类别，imageEditGuardRefusal 返回 PreSendError(\"reference-unsendable\") 且 0 HTTP 请求，modeSlotReach 返回全 \"none\"。",
+    "exception_policy": "none",
+    "strategy": "在唯一共用核（taskParamsGuard.ts 与 referenceReachability.ts）删除以 referencedKeys.length === 0 充当 fail-open 的分叉条件，仅对 undefined/null 放行，使「有请求体却零参数」在结构上无法再绕过可达性校验。",
+    "artifacts": [
+      "electron/catalog/taskParamsGuard.ts",
+      "electron/catalog/referenceReachability.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/catalog/unreachableReferences.test.ts",
+    "electron/catalog/referenceReachability.test.ts",
+    "electron/runtime.referenceSelection.test.ts",
+    "electron/capabilityCore/apimartGenerationProvider.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/catalog/unreachableReferences.test.ts",
+    "electron/catalog/referenceReachability.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "not-applicable",
+    "removed_paths": [],
+    "rationale": "不存在独立的旧并行实现或 fallback；原地收窄唯一判据的 fail-open 条件并同步翻转两处钉住旧漏洞的测试期望。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "该不变量完全由仓内模板参数解析与发送护栏控制，不涉及任何第三方依赖升级。",
+    "exit_criteria": []
+  },
+  "migration": "无存量数据迁移。已核 346 条内置映射中 zeroRef = 0、noBody = 12，行为零变化；自定义/精简中转中零参数模板在携带参考图时会从静默丢图计费改为零扣费拒发并提示未声明参考位。",
+  "residual_risks": [
+    "引擎 B（electron/capabilityCore/apimartGenerationProvider.ts:236）目前把 input.references 全部聚合进 referenceImages 传入 imageEditGuardError，未按 video/audio 类别拆分（本次不扩范围，仅记录）。",
+    "antigravityCatalog.ts 动态生成的 text_to_image 映射（不在 applyBuiltinSeeds 中）带 process + body: { prompt }；附参考走 text_to_image 时会被合理拒发，未做真实 antigravity CLI 端到端验证。"
+  ]
+}

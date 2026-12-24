@@ -1,11 +1,11 @@
 import { selectCompositionAspectRatio, selectCompositionQuality, selectCompositionResolution } from '../timeline/composition'
 import { deleteAssetResult } from '../assets/deleteAssetResult'
+import { settleCapabilityApply } from '../../../electron/shared/capabilityApplyReply'
 import { sameProjectAgentBinding } from '../../../electron/shared/projectBinding'
 import type { SpendQuoteLine } from '../../../electron/shared/contracts/spendQuote'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import {
-  MCP_PROJECT_ADDRESSABLE_CAPABILITY_OPS,
-  MCP_REALTIME_SURFACE_CAPABILITY_OPS,
+  assertWindowServesProject,
   capabilityProjectBindingError,
 } from './capabilityProjectBinding'
 import { useSpendConfirmStore } from '../generationCanvas/spend/spendConfirm'
@@ -39,7 +39,8 @@ import {
   sealCurrentProjectCanvasReadSnapshot,
   type ProjectExecutionContext,
 } from '../project/projectCanvasReadSurface'
-import { getDocumentSessionPort } from '../project/documentSessionPort'
+import { documentStateOnPage, getDocumentSessionPort } from '../project/documentSessionPort'
+import { savesEditsToProject } from '../project/workbenchProjectSession'
 import { bindDocumentWrite } from '../../../electron/shared/agentCapabilities/documentWrite'
 import {
   SurfacePortWireError,
@@ -52,6 +53,7 @@ import { timelineReadSemanticInputSchema } from '../../../electron/shared/agentC
 import { executeTimelineReadTarget, executeTimelineWriteTarget } from '../timeline/agent/timelineCapabilityTarget'
 import { executeAssetReadTarget, executeExportReadTarget } from '../timeline/agent/phase4CapabilityTargets'
 import { executeCanonicalCanvasPlanPatch } from './canonicalCanvasPlanPatch'
+import { projectSavedForReceipt } from './projectSavedForReceipt'
 import { handleMcpHostSurfaceOp } from './mcpHostSurfaceOps'
 import { presentStoryboard } from './storyboardPresent'
 import { directorPreviewBlocksOp } from './directorPreviewBlocksOp'
@@ -303,24 +305,8 @@ export async function handleCapabilityApply(op: string, payload: unknown): Promi
   // 队列是进程寿命的、按批次自带 projectId，不受「当前打开哪个项目」那道守卫管。
   if (op === CANVAS_SHOTS_WITHDRAWN_OP) return settleWithdrawnShots(payload as CanvasShotsWithdrawnNotice)
 
-  // 画布读写**只能**作用于当前打开的项目（动 store → 必须是活动项目，否则串台）；目标≠活动 → 拒。
-  // 连接与模型属于整个应用，删除确认不要求打开项目。
-  // 确认门（spend.confirm / plan.confirm）不在此限：AI 想在「非当前项目」生成/落方案时也弹全局卡，
-  // 卡里标明项目名，确认后走盘落地（不动非活动 store）。这正是治静默黑洞的关键放开。
-  //
-  // 项目身份按**面**分流（定义与理由住在 capabilityProjectBinding.ts）：
-  // · 可寻址面（asset.read / export.read）——底下按 projectId 直接寻址主进程 store，项目开不开着都能答，
-  //   所以完全豁免本闸，lease 的 projectId 一路往下传（这正是 MCP 宿主「改不了自己建的项目」的根因）。
-  // · 实时面（timeline.read / timeline.write）——真相在打开的那个项目的 store 里，
-  //   **没打开任何项目也算不匹配**（旧闸在这种情况放行，然后适配器抛没有下一步的 project_scope_required）。
-  // · 其余 op 维持原来的「目标≠活动 → 拒」，只是错误换成了会点名的那一句。
-  if (!MCP_PROJECT_ADDRESSABLE_CAPABILITY_OPS.has(op) && op !== 'spend.confirm' && op !== 'plan.confirm'
-    && op !== 'provider.remove.confirm' && projectId) {
-    const mismatched = MCP_REALTIME_SURFACE_CAPABILITY_OPS.has(op)
-      ? projectId !== (activeId ?? '')
-      : Boolean(activeId) && projectId !== activeId
-    if (mismatched) throw capabilityProjectBindingError(projectId, activeId)
-  }
+  // 点名了项目的操作只在它就是打开着的那个项目时才办，默认拒；放行的两份名单和理由都在 capabilityProjectBinding。
+  assertWindowServesProject(op, projectId, activeId)
   const plannerSnapshot =
     op === 'production.plan-storyboard'
       ? captureCanvasReadResult({
@@ -359,18 +345,21 @@ export async function handleCapabilityApply(op: string, payload: unknown): Promi
 
   switch (op) {
     case 'document.write': {
+      if (!savesEditsToProject(projectId)) throw capabilityProjectBindingError(projectId, activeId)
       // 文稿端口由项目会话层 owner 提供（基线永远在，编辑器挂载时是增强版），这里不再探「有没有编辑器」。
       const tools = getDocumentSessionPort()
-      const documentId = useWorkbenchStore.getState().activeDocumentId
+      const { activeDocumentId: documentId, workspaceMode } = useWorkbenchStore.getState()
       if (!documentId) throw new SurfacePortWireError('surface_port_unavailable')
       if (data.documentId !== undefined && data.documentId !== documentId) throw new SurfacePortWireError('capability_target_stale')
-      const current = tools.readState()
+      const current = documentStateOnPage(workspaceMode)
       const { input, anchor } = bindDocumentWrite({ operation: data.operation, content: data.content }, current.anchor)
-      return tools.applyDocumentWrite({
+      const written = tools.applyDocumentWrite({
         ...input,
         target: { kind: 'document', documentId, anchor },
         preconditions: { document: { revision: current.revision, contentHash: current.contentHash } },
       })
+      await projectSavedForReceipt(projectId)
+      return written
     }
     case 'canvas.write':
       return executeCanonicalCanvasPlanPatch({
@@ -384,6 +373,7 @@ export async function handleCapabilityApply(op: string, payload: unknown): Promi
     case 'canvas.read-doc':
       return useGenerationCanvasStore.getState().readDocumentSnapshot()
     case 'canvas.apply': {
+      if (!savesEditsToProject(projectId)) throw capabilityProjectBindingError(projectId, activeId)
       // 外部写入只改它自己改了的东西：画布写边界的统一提交口按它读到的那份（base）三方合并到此刻的画布，事实层以此刻的为准。
       if (!isCanvasDocument(data.snapshot) || !isCanvasDocument(data.base)) throw new SurfacePortWireError('capability_input_invalid')
       const restoredEdgeIds = Array.isArray(data.restoredEdgeIds) ? data.restoredEdgeIds.filter((id): id is string => typeof id === 'string') : undefined
@@ -698,6 +688,6 @@ export function registerCapabilityApplyHandler(): void {
   unregister = null
   const onApply = getDesktopBridge()?.capability?.onApply
   if (typeof onApply === 'function') {
-    unregister = onApply(handleCapabilityApply)
+    unregister = onApply((op, payload) => settleCapabilityApply(() => handleCapabilityApply(op, payload)))
   }
 }

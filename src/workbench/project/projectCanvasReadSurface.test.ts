@@ -127,6 +127,7 @@ function harness() {
     | undefined
   const bridge = {
     suspend: vi.fn(async () => ({ suspension: suspension(String(++suspensionId)) })),
+    readProjectForOpening: vi.fn(async (input: { projectId: string }): Promise<{ record: unknown }> => ({ record: { id: input.projectId } })),
     commitCanvasRead: vi.fn(async (input: { projectId: string }) => ({
       binding: binding(String(suspensionId), input.projectId),
     })),
@@ -372,6 +373,40 @@ describe('project canvas-read Surface hydration coordinator', () => {
     expect(test.coordinator.getCurrentBinding()).toBeNull()
   })
 
+  it('reads a project for opening with this hydration\'s own suspension, and never for a superseded one', async () => {
+    const test = harness()
+    const epoch = test.coordinator.beginHydration()
+    await expect(epoch.readProject('project-a')).resolves.toEqual({ record: { id: 'project-a' } })
+    expect(test.bridge.readProjectForOpening).toHaveBeenCalledWith({ projectId: 'project-a', suspension: suspension('1') })
+
+    const late = deferred<{ record: unknown }>()
+    test.bridge.readProjectForOpening.mockImplementationOnce(() => late.promise)
+    const reading = expect(epoch.readProject('project-a')).rejects.toBeInstanceOf(ProjectHydrationSupersededError)
+    await vi.waitFor(() => expect(test.bridge.readProjectForOpening).toHaveBeenCalledTimes(2))
+    test.coordinator.beginHydration()
+    late.resolve({ record: { id: 'project-a' } })
+    await reading
+    await expect(epoch.readProject('project-a')).rejects.toBeInstanceOf(ProjectHydrationSupersededError)
+    expect(test.bridge.readProjectForOpening).toHaveBeenCalledTimes(2)
+  })
+
+  it('hands an opening that never committed back to main, and leaves a committed or superseded one alone', async () => {
+    const test = harness()
+    const failed = test.coordinator.beginHydration()
+    await failed.readProject('project-a')
+    await failed.releaseUnlessCommitted()
+    expect(test.bridge.release).toHaveBeenCalledExactlyOnceWith({ authority: suspension('1') })
+
+    const superseded = test.coordinator.beginHydration()
+    await superseded.waitUntilSuspended()
+    const opened = test.coordinator.beginHydration()
+    await superseded.releaseUnlessCommitted()
+    await opened.commitCanvasRead('project-b')
+    await opened.releaseUnlessCommitted()
+    expect(test.bridge.release).toHaveBeenCalledOnce()
+    expect(test.coordinator.getCurrentBinding()?.binding.projectId).toBe('project-b')
+  })
+
   it('uses a fail-closed no-port epoch in browser mode without blocking ordinary project hydration', async () => {
     const coordinator = createProjectCanvasReadSurfaceCoordinator({
       getSurfaceBridge: () => null,
@@ -380,7 +415,9 @@ describe('project canvas-read Surface hydration coordinator', () => {
     const epoch = coordinator.beginHydration()
 
     await expect(epoch.waitUntilSuspended()).resolves.toBeUndefined()
+    await expect(epoch.readProject('project-a')).resolves.toBeNull()
     await expect(epoch.commitCanvasRead('project-a')).resolves.toBeNull()
+    await expect(epoch.releaseUnlessCommitted()).resolves.toBeUndefined()
     expect(coordinator.getCurrentBinding()).toBeNull()
   })
 
