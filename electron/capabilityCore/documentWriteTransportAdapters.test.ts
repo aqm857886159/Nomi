@@ -5,6 +5,7 @@ import { createMainCapabilityExecutorRegistry } from "./capabilityExecutorRegist
 import { createCanvasReadSurfaceRegistry, createSurfaceOwnerAuthority } from "./canvasReadSurfaceRegistry";
 import { createPiDocumentWriteTransportAdapter } from "./documentWriteTransportAdapters";
 import { MODEL_TOOL_WRITE_TIMEOUT_MS_VALUE } from "../shared/agentCapabilities/verbDeclaration";
+import { openAndCommit } from "./canvasReadSurfaceTestSupport";
 
 async function setup(write = vi.fn(async (_input: unknown) => ({ applied: true, revision: 2, contentHash: "fnv1a-next" }))) {
   const ownerAuthority = createSurfaceOwnerAuthority();
@@ -24,7 +25,7 @@ async function setup(write = vi.fn(async (_input: unknown) => ({ applied: true, 
     randomId: () => `id-${++sequence}`,
   });
   const suspension = registry.suspend(owner, { surfaceInstanceId: "surface-a" });
-  const binding = await registry.commitCanvasRead(owner, { projectId: "project-a", suspension });
+  const binding = await openAndCommit(registry, owner, { projectId: "project-a", suspension });
   const session = registry.openProjectSession(owner, binding.binding);
   const executor = createMainCapabilityExecutorRegistry({
     resolveCanvasReadPort: async () => ({ read: async () => ({}) }),
@@ -80,6 +81,19 @@ describe("document.write Pi transport", () => {
         target: { kind: "document", documentId: "document-a", anchor },
         preconditions: { document: { revision: 1 } },
       },
+      new AbortController().signal,
+    )).rejects.toMatchObject({ code: "document_position_unavailable" });
+    expect(test.write).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["the script page has no cursor", { kind: "document", documentId: "document-a", anchor: { kind: "whole-document" } }],
+    ["the turn is about another page", { kind: "canvas", nodeIds: [] }],
+  ] as const)("refuses an insert before dispatch when %s", async (_label, target) => {
+    const test = await setup();
+    await expect(test.adapter.prepare(
+      { toolCallId: "tool", toolName: DOCUMENT_WRITE_ALIASES.insert, args: { content: "x" } },
+      { documentId: "document-a", target, preconditions: { document: { revision: 1 } } },
       new AbortController().signal,
     )).rejects.toMatchObject({ code: "document_position_unavailable" });
     expect(test.write).not.toHaveBeenCalled();

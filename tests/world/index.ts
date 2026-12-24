@@ -9,6 +9,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { ensureBuiltinModelSeeds, mutateCatalog, readCatalog } from "../../electron/catalog/catalogStore";
 import { createProject } from "../../electron/projects/repository";
+import { enqueueIntake } from "../../electron/telemetry/intakeQueue";
 import { OWNER_FILE_NAMES } from "./ownerFiles";
 import { copyOldUserData, resolveOldUserData } from "./oldUserData.mjs";
 import { isIssuedWorld as isIssued, markWorldIssued } from "./issued.mjs";
@@ -26,6 +27,8 @@ export type WorldSpec = {
   catalog?: { vendors?: Payload[]; models?: Array<Payload & { selectable?: boolean }>; mappings?: Payload[] };
   /** 项目：原样交给主人的 createProject；不写就是一个空项目。 */
   projects?: Payload[];
+  /** 待发反馈队列条目：原样交给主人的 enqueueIntake 落盘。 */
+  feedbackQueue?: Payload[];
   /**
    * 钥匙串里已经加密好的 key 记录（走查在 Electron 外加密，见 tests/ux 的 encryptSyntheticKey）：按厂商放进目录，
    * 由主人的 mutateCatalog 一起落盘；这里不收明文 key，也不碰加密。
@@ -156,6 +159,7 @@ export function buildWorld(spec: WorldSpec = {}): World {
       });
     }
     for (const input of spec.projects ?? [{ name: "Untitled" }]) projects.push(createProject(input));
+    for (const payload of spec.feedbackQueue ?? []) enqueueIntake(payload);
   } finally {
     restore();
   }

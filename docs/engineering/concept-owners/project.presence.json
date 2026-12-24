@@ -1,0 +1,31 @@
+{
+  "name": "一个项目此刻归窗口管，还是归盘上那份管",
+  "subject": "project.presence",
+  "lifecycle": "session",
+  "authority_kind": "decision",
+  "trust_domain": "main",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/capabilityCore/canvasReadSurfaceRegistry.ts",
+    "symbol": "projectPresence"
+  },
+  "write_api": [
+    {
+      "path": "electron/capabilityCore/canvasReadSurfaceRegistry.ts",
+      "symbol": "projectPresence"
+    },
+    {
+      "path": "src/workbench/capability/capabilityProjectBinding.ts",
+      "symbol": "assertWindowServesProject"
+    }
+  ],
+  "forbidden_derivations": [],
+  "allowed_consumers": [
+    "electron/capabilityCore/projectOutsideAccess.ts",
+    "src/workbench/capability/capabilityApplyHandler.ts"
+  ],
+  "parity_test": "src/workbench/capability/externalWriteWhileOpening.test.ts",
+  "since": "2026-12-23",
+  "notes": "主进程只问交接登记（开着 / 正在打开 / 不在窗口里），动手那一刻问，不在请求开头问。窗口那一侧只替自己正打开着的项目办事，没打开任何项目也算不是它；放行的操作写进名单并各写理由。"
+}

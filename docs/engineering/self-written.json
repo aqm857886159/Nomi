@@ -327,6 +327,10 @@
       "reason": "项目会话租约与可信宿主判定的领域派发（从 dispatcher.ts 拆出控体积，属于 Nomi 项目领域本身）"
     },
     {
+      "path": "electron/capabilityCore/projectOutsideAccess.ts",
+      "reason": "外部读写一个项目内容的唯一入口：按「窗口开着 / 没开 / 正在打开」决定交给窗口还是写盘（项目此刻归谁是 Nomi 的领域规则；先查别人见 docs/engineering/direction-checks/2026-12-23-outside-write-single-entrance.md）"
+    },
+    {
       "path": "electron/capabilityCore/mcpCreativeGate.ts",
       "reason": "制作任务创意审批门（Anchor / Checkpoint Gate）的 Nomi 领域确认路由（从 mcpProtocol.ts 拆出控体积）"
     },
@@ -2005,6 +2009,10 @@
     {
       "path": "electron/projects/projectCanvasWrite.ts",
       "reason": "项目库：目录、最近项目与项目身份"
+    },
+    {
+      "path": "electron/projects/projectOpenRead.ts",
+      "reason": "项目库：打开项目时的那一次读盘"
     },
     {
       "path": "electron/projects/projectOpenTimeline.ts",
@@ -4706,6 +4714,10 @@
       "reason": "能力落地到画布 / 分镜的渲染层写入点"
     },
     {
+      "path": "src/workbench/capability/projectSavedForReceipt.ts",
+      "reason": "能力落地到画布 / 分镜的渲染层写入点：外部写进窗口的内容存到盘上才许回「已应用」"
+    },
+    {
       "path": "src/workbench/capability/promptExtractionSpendCard.ts",
       "reason": "能力落地到画布 / 分镜的渲染层写入点"
     },
@@ -4786,7 +4798,11 @@
       "reason": "创作：文稿与分镜的编辑与编译"
     },
     {
-      "path": "src/workbench/creation/markdownToTiptap.ts",
+      "path": "electron/shared/document/documentContent.ts",
+      "reason": "创作：文稿与分镜的编辑与编译"
+    },
+    {
+      "path": "electron/shared/document/markdownToTiptap.ts",
       "reason": "创作：文稿与分镜的编辑与编译"
     },
     {
@@ -7103,11 +7119,15 @@
         {
           "name": "pi 的 RetryPolicy（只有三个数，没有分类器钩子，判据是英文正则）",
           "source": "node_modules/@earendil-works/pi-ai/dist/utils/retry.d.ts:8"
+        },
+        {
+          "name": "pi-ai@1.10.0 google-interactions timeoutMs 仅覆盖响应头等待，不覆盖响应头后的 SSE 空闲断流",
+          "source": "node_modules/@earendil-works/pi-ai/dist/api/google-interactions.js:70"
         }
       ],
-      "whyNotIntegrated": "领域约束：中转供应商的错误是中文、状态码混用（500 + 余额不足），而重试等于再花一次真钱；pi 的重试判据没有钩子，只能改输入文本，这是它留给宿主的唯一口子。看门狗部分是否能被 pi-ai 的 timeoutMs 透传替掉一半，尚未做 spike。",
-      "revisitWhen": "做完「pi-ai timeoutMs 透传能否替掉首字节 / 空闲看门狗」的半天 spike 后；或 pi 给重试加分类器钩子时",
-      "revisitBy": "2026-11-15"
+      "whyNotIntegrated": "领域约束：中转供应商的错误是中文、状态码混用（500 + 余额不足），而重试等于再花一次真钱；pi 的重试判据没有钩子，只能改输入文本，这是它留给宿主的唯一口子。2026-12-24 复核 pi-ai@1.10.0 源码（google-interactions.js:70）：timeoutMs 仅覆盖响应头等待，不覆盖响应头到达后的 SSE 流空闲停滞，故首字节/空闲看门狗仍不可删。",
+      "revisitWhen": "pi-ai 的 timeoutMs 覆盖流式体空闲停滞或 pi 给重试加分类器钩子时",
+      "revisitBy": "2027-02-28"
     },
     {
       "id": "model-call-boundary",
@@ -7333,7 +7353,6 @@
         "electron/agentLane/laneLegacyImportPlan.mts",
         "electron/agentLane/laneLegacyIntegrity.mts",
         "electron/agentLane/laneLegacyMigration.mts",
-        "electron/agentLane/laneLegacyPriorArchive.mts",
         "electron/agentLane/laneLegacySources.ts"
       ],
       "alternativesChecked": [
@@ -7400,9 +7419,9 @@
           "source": "node_modules/@earendil-works/pi-coding-agent/dist/core/sdk.js:121"
         }
       ],
-      "whyNotIntegrated": "pi 包是 ESM-only，Electron 主进程只能动态 import；宿主只做三件事（lane 生命周期、把 Nomi 的闸挂到 before_tool / after_tool、投影推送）。AgentSession / RPC 两条官方路都会多一台状态机或一个进程，与「进程内耐久」冲突——但「进程内 AgentSession 能否承载」尚未评估（见 pi 九层对照的开放问题）。 取档：pi 只在 createAgentSession 里有这条规则、没导出，laneThinkingStart.mts 照它写几行，夹档与可选档仍直接调 pi-ai（复盘 docs/engineering/direction-checks/2026-12-05-agent-thinking-level-start.md）。",
-      "revisitWhen": "评估完「进程内 AgentSession 能否承载 lane」之后；或 pi 的 CLI 开始使用 AgentHarness 时",
-      "revisitBy": "2026-11-30"
+      "whyNotIntegrated": "pi 包是 ESM-only，Electron 主进程只能动态 import；宿主只做三件事（lane 生命周期、把 Nomi 的闸挂到 before_tool / after_tool、投影推送）。2026-12-24 已在 spike/pi-agent-session-eval（11c1332cec、3a7d13dd28）用真 AgentSession + 假模型完成一轮评估（10/10 过，零花费）：净行数仅 -25 到 +145（打平偏增），且实测会静默丢失 Nomi v3 的 nomi.ui.trace 历史与 nomi.input 创作者原话、tool_call 钩子无 AbortSignal、compact() 忽略 maxTokens、英文重试表误重试「余额不足」2 次，结论 NO-GO，保持直接用 pi-agent-core Agent + SessionManager v3 原语。 取档：pi 只在 createAgentSession 里有这条规则、没导出，laneThinkingStart.mts 照它写几行，夹档与可选档仍直接调 pi-ai（复盘 docs/engineering/direction-checks/2026-12-05-agent-thinking-level-start.md）。",
+      "revisitWhen": "上游支持自定义消息角色、tool_call 带中止信号、compact() 认 maxTokens，三样都有了",
+      "revisitBy": "2027-02-28"
     },
     {
       "id": "lane-context-config",
@@ -9611,6 +9630,27 @@
       ],
       "whyNotIntegrated": "领域约束：权限回调和调试开关均使用 Electron 原生接口。Nomi 决定哪些会话仅记录权限请求、哪些浏览器配置拒绝请求，以及哪些未打包的开发或端到端测试进程可启用调试端口。",
       "revisitWhen": "当 Nomi 结束会话权限观察期或取消开发及端到端测试的远程调试入口时，复核并删除不再需要的策略分支。"
+    },
+    {
+      "id": "browser-test-product-page",
+      "capability": "浏览器单测挂产品组件：把一段入口打包成脚本，开一张和产品窗口一样的安全环境页面放进去",
+      "status": "under-review",
+      "reviewBy": "2027-01-19",
+      "paths": [
+        "src/design/productPage.testkit.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "Vitest Browser Mode（测试本身跑进浏览器页面，用 projects 给它单开一组）",
+          "source": "https://vitest.dev/guide/browser/"
+        },
+        {
+          "name": "Playwright 组件测试（mount 夹具，要自己养一张展示页和一份 story，用 Playwright Test 跑）",
+          "source": "https://playwright.dev/docs/test-components"
+        }
+      ],
+      "whyNotIntegrated": "尚未下结论。这一份是把十二份单测各抄一遍的打包和开页收成一处，没有新增能力；打包用 esbuild，开页用 Playwright 的 route 和 goto。这十二份在 Node 这边控制页面：先装模拟时钟、独立上下文给 axe、带显卡启动参数、同一份脚本开多张页面，换成 Browser Mode 要逐份改写并给 CI 单开一组。",
+      "revisitWhen": "拿 agentFaceBlink 和 dialogName 两份各改写一遍（候选 vitest-browser-mode-product-tests），都能保留现有断言就全部换过去，删掉这个助手。"
     },
     {
       "id": "acp-host-process-supervision",

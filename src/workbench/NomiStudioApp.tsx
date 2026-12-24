@@ -58,7 +58,7 @@ import { notify } from '../ui/notificationPolicy'
 import { useProjectNotificationTarget } from './project/useProjectNotificationTarget'
 import { getDesktopBridge } from '../desktop/bridge'
 import { toast } from '../ui/toast'
-import { logRendererError } from '../desktop/rendererLog'
+import { logRendererError, logRendererWarn } from '../desktop/rendererLog'
 import { LaneCommandFailure, laneFailureText } from './ai/lane/laneCommandFailure'
 import { projectNotice, projectOperationFailureText, type UserText } from './project/projectOperationFailureText'
 import { TextModelAvailability, useHasTextModel } from './library/useHasTextModel'
@@ -74,7 +74,7 @@ import { readDocumentThroughSessionPort, writeDocumentThroughSessionPort } from 
 import { SpendConfirmHost } from './generationCanvas/spend/SpendConfirmDialog'
 import { runAssetSurfaceMigrations } from './assets/assetSurfaceMigration'
 import { ProductionCanvasLandingHost } from './production/ProductionCanvasLandingHost'
-import { ProjectHydrationSupersededError, createProjectCanvasReadSurfaceCoordinator, registerProjectCanvasReadSurface } from './project/projectCanvasReadSurface'
+import { ProjectHydrationSupersededError, createProjectCanvasReadSurfaceCoordinator, registerProjectCanvasReadSurface, type ProjectHydrationEpoch } from './project/projectCanvasReadSurface'
 import { openCreatedProject, shareInFlight, type ProjectCreationOutcome } from './project/projectCreationFlight'
 import { hydrateWorkbenchProjectWithRecovery } from './project/projectHydrationRecovery'
 import { markProjectOpenMoment, markProjectOpenStart, measureProjectOpenStage } from './project/projectOpenTimeline'
@@ -306,8 +306,10 @@ export default function NomiStudioApp(): JSX.Element {
       // it is exposed again only after lane open + pending compensation finish.
       setView('library')
       setFeedback(null)
+      let opening: ProjectHydrationEpoch | null = null
       try {
-        const surfaceEpoch = await suspendProjectSession(projectSurface, () => hydrationSequence === hydrationSequenceRef.current)
+        const surfaceEpoch = opening = await suspendProjectSession(projectSurface,
+          () => hydrationSequence === hydrationSequenceRef.current, projectPersistenceUnbindRef.current)
         surfaceEpoch.assertCurrent()
         abandonPendingCanvasWrite()
         clearCommittedProposal()
@@ -362,6 +364,7 @@ export default function NomiStudioApp(): JSX.Element {
         return false
       } finally {
         if (hydrationSequenceRef.current === hydrationSequence) hydratingProjectRef.current = false
+        await opening?.releaseUnlessCommitted().catch((error: unknown) => logRendererWarn('project-opening-release-failed', undefined, error))
       }
       return true
     },

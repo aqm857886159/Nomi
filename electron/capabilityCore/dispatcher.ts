@@ -8,8 +8,7 @@ import {
   type RunTaskFn,
 } from './core'
 import { dispatchAssetImport } from './assetImportRoute'
-import { readProjectDocument, writeProjectDocument } from './documentSurface'
-import { bindDocumentWrite } from '../shared/agentCapabilities/documentWrite'
+import { documentWriteTarget, readProjectDocument } from './documentSurface'
 import { listSkillSummariesForMcp, readSkillContentForMcp, readSkillRecords, type SkillMcpAccess } from '../skills/skillStore'
 import type { ProductionRunService } from '../productionRun/productionRunService'
 import type { ProjectGateway } from './gateway'
@@ -46,8 +45,8 @@ const readIntegrationSession = (sessions: IntegrationSessionService, sessionId: 
   (typeof sessionId === 'string' && sessionId.trim() ? sessions.get(sessionId, owner) : sessions.list(owner))
 
 /**
- * makeGateway：按 projectId 解析该用哪个网关——A 模式（app 开着且该项目正打开）→ 渲染层网关（实时）；
- * 否则 → 磁盘网关（直写盘）。rpcServer 据 isProjectOpen + 渲染层可达性提供；headless host 恒磁盘网关。
+ * makeGateway：这个项目的网关（gateway.createProjectGateway）。走窗口还是走盘由它在每次读写那一刻判，
+ * 调用方只负责把请求的取消信号绑进去。
  */
 export type DispatchContext = {
   signal?: AbortSignal
@@ -188,15 +187,13 @@ export async function dispatch(method: string, params: Record<string, unknown>, 
     case 'document.read': {
       const lease = await leasedProject(effectiveCtx, params, 'document:read')
       throwIfRequestAborted(signal)
-      const scope = params.scope === 'selection' ? 'selection' : params.scope === 'full' ? 'full' : null
-      if (!scope) throw new RpcError('Document scope is required', 400, { code: 'capability_input_invalid', nextAction: 'Retry with scope full or selection', capability: 'document.read' as never })
-      return readProjectDocument(lease.projectId, typeof params.documentId === 'string' ? params.documentId : undefined, scope)
+      if (params.scope !== 'selection' && params.scope !== 'full') throw new RpcError('Document scope is required', 400, { code: 'capability_input_invalid', nextAction: 'Retry with scope full or selection', capability: 'document.read' as never })
+      return readProjectDocument(lease.projectId, typeof params.documentId === 'string' ? params.documentId : undefined)
     }
-    case 'document.write': {
+    case 'document.write-target': {
       const lease = await leasedProject(effectiveCtx, params, 'document:write')
       throwIfRequestAborted(signal)
-      const { input } = bindDocumentWrite({ operation: params.operation, content: params.content }, null)
-      return writeProjectDocument(lease.projectId, typeof params.documentId === 'string' ? params.documentId : undefined, input.operation, input.content)
+      return documentWriteTarget(lease.projectId)
     }
     case 'transcript.read': {
       const lease = await leasedProject(effectiveCtx, params, 'asset:read')
