@@ -60,7 +60,7 @@ export type SemanticGenerationCandidateDeps = Readonly<{
 }>;
 
 /** 一份素材的可引用身份。真解析器住 `electron/assets/projectAssetStore.ts`（全仓唯一算它的地方）。 */
-export type AssetReferenceIdentity = Readonly<{ contentHash: string; version: number; kind?: "image" | "video" | "audio" }>;
+export type AssetReferenceIdentity = Readonly<{ contentHash: string; version: number; kind?: "image" | "video" | "audio"; width?: number; height?: number }>;
 export type ResolveAssetReferenceIdentity = (assetId: string) => AssetReferenceIdentity | undefined;
 
 const TASK_KINDS = new Set<GenerationDefaultTaskKind>([
