@@ -33,6 +33,7 @@ export const WORKBENCH_SCENARIOS = Object.freeze([
   'select-shot-table',
   'shot-table-row-height',
   'create-node-burst',
+  'import-drop-45',
   'switch-stages',
   'switch-canvas-list',
   'list-queue-settle',
@@ -338,6 +339,7 @@ export async function runWorkbenchScenario(page, scenario, ctx) {
   if (scenario === 'select-shot-table') return selectShotTable(page, ctx)
   if (scenario === 'shot-table-row-height') return shotTableRowHeight(page, ctx)
   if (scenario === 'create-node-burst') return createNodeBurst(page, ctx)
+  if (scenario === 'import-drop-45') return importDrop(page, ctx)
   if (scenario === 'switch-stages') return switchStages(page, ctx)
   if (scenario === 'switch-canvas-list') return switchCanvasList(page, ctx)
   if (scenario === 'list-queue-settle') return listQueueSettle(page, ctx)
@@ -534,6 +536,59 @@ async function createNodeBurst(page, ctx) {
   }, before)
   await clearSelection(page)
   return { raw, responseMs: Math.max(...times), createTimesMs: times, created, path: 'canvas add bar × 5' }
+}
+
+const IMPORT_DROP_FILES = 45
+
+/** 一次拖进 45 张图：松手（drop）→ 第一张新卡出现再过两帧。窗口一直开到 45 张全部落完，长任务按整段数。 */
+async function importDrop(page, ctx) {
+  await clearSelection(page)
+  const before = await page.evaluate(() => (window.__nomiCanvasStore?.getState().nodes ?? []).map((node) => node.id))
+  const stage = await ctx.stageBox(page)
+  const point = { x: stage.x + stage.width / 2, y: stage.y + stage.height / 2 }
+  // 现画 45 张互不相同的图（不带磁盘路径，走和拖入同一条读字节导入）。造文件在计时窗口之外。
+  await page.evaluate(async (total) => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 640
+    canvas.height = 360
+    const paint = canvas.getContext('2d')
+    const files = []
+    for (let index = 0; index < total; index += 1) {
+      paint.fillStyle = `hsl(${(index * 37) % 360} 45% 45%)`
+      paint.fillRect(0, 0, 640, 360)
+      paint.fillStyle = '#fff'
+      paint.font = '96px sans-serif'
+      paint.fillText(`${index + 1}`, 40, 130)
+      const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'))
+      files.push(new File([blob], `perf-drop-${Date.now()}-${index + 1}.png`, { type: 'image/png' }))
+    }
+    window.__nomiPerfDrop = files
+  }, IMPORT_DROP_FILES)
+  const count = await page.evaluate(() => document.querySelectorAll('.react-flow__node').length)
+  await ctx.startWindow(page)
+  await armResponse(page, { trigger: 'drop', predicate: 'nodeCountAbove', arg: count })
+  await page.evaluate(({ x, y }) => {
+    const data = new DataTransfer()
+    for (const file of window.__nomiPerfDrop) data.items.add(file)
+    const hit = document.elementFromPoint(x, y)
+    const init = { bubbles: true, cancelable: true, clientX: x, clientY: y, dataTransfer: data }
+    for (const type of ['dragenter', 'dragover', 'drop']) hit.dispatchEvent(new DragEvent(type, init))
+  }, point)
+  const response = await takeResponse(page)
+  await page.waitForFunction((known) => {
+    const fresh = window.__nomiCanvasStore.getState().nodes.filter((node) => !known.includes(node.id))
+    return fresh.length >= 45 && fresh.every((node) => node.status === 'success')
+  }, before, { timeout: 60_000 })
+  const raw = await ctx.stopWindow(page)
+  const created = await page.evaluate((known) => {
+    const store = window.__nomiCanvasStore
+    const fresh = store.getState().nodes.map((node) => node.id).filter((id) => !known.includes(id))
+    for (const id of fresh) store.getState().deleteNode(id)
+    delete window.__nomiPerfDrop
+    return fresh.length
+  }, before)
+  await clearSelection(page)
+  return { raw, responseMs: response.ms, created, path: 'OS file drop × 45' }
 }
 
 const STAGE_BUTTON = (mode) => `.nomi-stepper__step[data-mode="${mode}"]`
