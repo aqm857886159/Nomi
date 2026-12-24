@@ -229,8 +229,7 @@ function editPublication(contract: z.ZodTypeAny, guidanceInput: { detail?: strin
     then: { required },
     ...(otherwise && { else: otherwise }),
   }), undefined);
-  const guidance = constrained.flatMap(({ operations, required }) =>
-    operations.map(operation => operation + " requires " + required.join(", ")));
+  const guidance = constrained.map(({ operations, required }) => operations.join("/") + " requires " + required.join(", "));
   const sample = example && JSON.stringify({ leaseHandle: "…", ...contract.parse(example) });
   return { operationGuidance: [sample, ...guidance, detail].filter(Boolean).join(". "), operationSchema };
 }

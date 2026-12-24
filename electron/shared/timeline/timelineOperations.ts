@@ -235,9 +235,14 @@ for (const form of Object.values(TIMELINE_OPERATIONS).flatMap(({ forms }): reado
   const required = Object.keys(fields).filter((field) => !fields[field].isOptional()).join(", ");
   requiredByKind.set(name, requiredByKind.has(name) ? `${requiredByKind.get(name)} or ${required}` : required);
 }
-const kindsByRequired = new Map<string, string[]>();
-for (const [name, required] of requiredByKind) kindsByRequired.set(required, [...kindsByRequired.get(required) ?? [], name]);
-export const timelineOperationRequirements = `Required: ${[...kindsByRequired].map(([required, names]) => `${names.join(", ")}: ${required}`).join("; ")}`;
+const kindsByRequired = new Map<string, Map<string, string[]>>();
+for (const [name, required] of requiredByKind) {
+  const [kind, ...actions] = name.split(" ");
+  const kinds = kindsByRequired.get(required) ?? new Map<string, string[]>();
+  kindsByRequired.set(required, kinds.set(kind, [...kinds.get(kind) ?? [], ...actions]));
+}
+const kindNames = (kinds: ReadonlyMap<string, readonly string[]>) => [...kinds].map(([kind, actions]) => [kind, actions.join("/")].filter(Boolean).join(" ")).join(", ");
+export const timelineOperationRequirements = `Required: ${[...kindsByRequired].map(([required, kinds]) => `${kindNames(kinds)}: ${required}`).join("; ")}`;
 /** 应用内的模型看的是同一张表里归它那个工具的几行。 */
 export const inAppTimelineOperationSchema = operationsOf(Object.values(TIMELINE_OPERATIONS).filter(({ tool }) => tool !== null));
 export type ModelTimelineOperation = z.infer<ModelOperationSchema>;

@@ -386,7 +386,7 @@ describe("canvas.read MCP wire requires a verified project session lease", () =>
     expect(projected.content).toHaveLength(1);
     expect(JSON.parse(projected.content[0]!.text)).toEqual(snapshot);
     expect(projected.structuredContent).toEqual(snapshot);
-    expect(MCP_CAPABILITY_RESOLVER.resolve("nomi_timeline_edit")!.description).toContain("preview requires plan");
+    expect(MCP_CAPABILITY_RESOLVER.resolve("nomi_timeline_edit")!.description).toContain("preview/apply requires plan");
     expect(MCP_TOOL_RESOLVER.resolve("nomi_read")!.description).toContain("frame alone");
     const exportDescription = MCP_CAPABILITY_RESOLVER.resolve("nomi_export_job")!.description;
     expect(exportDescription).toMatch(/status.*verify/);
