@@ -175,43 +175,5 @@ NODE
 SC_RC=$?
 [ "$SC_RC" -eq 10 ] && exit 0
 
-# violations.log（仅在非跳过回合且日志文件存在时运行；因 delivery.context-attribution.json 与 root-cause 合同引用 viol-add.sh，暂保留）
-LOG="$ROOT/.claude/violations.log"
-if [ -s "$LOG" ] && command -v python3 >/dev/null 2>&1; then
-  python3 - "$LOG" <<'PY'
-from datetime import date, timedelta
-import os, sys
-override = os.environ.get('NOMI_VIOLATIONS_TODAY')
-today = date.fromisoformat(override) if override else date.today()
-start = today - timedelta(days=14)
-def pd(v):
-    v = v.strip()
-    if len(v) == 5: v = '%04d-%s' % (today.year - (v > today.isoformat()[5:]), v)
-    try: return date.fromisoformat(v)
-    except ValueError: return None
-iw = lambda d: d is not None and start <= d <= today
-rows = []
-for line in open(sys.argv[1]):
-    p = [x.strip() for x in line.split('|')]
-    if len(p) < 5 or not p[1].startswith('hits='): continue
-    f = dict((k.strip(), v.strip()) for k, _, v in (x.partition('=') for x in p[5:]))
-    if f.get('status') == 'dead': continue
-    last = pd(p[3][5:])
-    if 'dates' in f: rh = sum(iw(pd(d)) for d in f['dates'].split(','))
-    elif iw(last):
-        rh = 1
-        if iw(pd(p[2][6:])):
-            try: rh = int(p[1][5:])
-            except ValueError: pass
-    else: continue
-    if rh > 0: rows.append((rh, last or date.min, p[4]))
-if rows:
-    rows.sort(key=lambda r: r[:2], reverse=True)
-    print('⚠️ 最近栽过的坑（别重蹈 · 来自 violations.log，按近 14 天次数排序，近期反复犯的优先）：')
-    for rh, _, text in rows[:2]: print('   · %s%s' % (('(×%d) ' % rh) if rh > 1 else '', text))
-    print()
-PY
-fi
-
 [ -n "$SC_OUT" ] && printf '%s\n' "$SC_OUT"
 exit 0

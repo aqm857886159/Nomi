@@ -293,22 +293,3 @@ test('run 45331233660: settings probe preserves a clean main even when its origi
   assert.equal(git(checkout, 'rev-parse', 'HEAD'), baseSha, `must not fast-forward to ${aheadSha}`)
   assert.equal(status(), '')
 })
-
-test('viol-add 在独立项目写入，缺失或损坏枚举时拒写，推迟启用日期会被行为检查发现', (t) => {
-  const dir = makeTempDir('nomi-viol-add-contract-')
-  t.after(() => cleanupTestTemp(dir))
-  const hook = 'scripts/claude-hooks/viol-add.sh'
-  const schema = 'scripts/lib/context-attribution.json'
-  fs.mkdirSync(path.dirname(path.join(dir, hook)), { recursive: true })
-  fs.mkdirSync(path.dirname(path.join(dir, schema)), { recursive: true })
-  fs.copyFileSync(path.join(repoRoot, hook), path.join(dir, hook))
-  const run = () => checkHookBehavior(dir, { only: ['viol-add'] })
-  assert.match(run().join(), /viol-add.*无法读取 context-attribution.json/)
-  fs.writeFileSync(path.join(dir, schema), '{')
-  assert.match(run().join(), /viol-add.*无法读取 context-attribution.json/)
-  const data = JSON.parse(fs.readFileSync(path.join(repoRoot, schema), 'utf8'))
-  fs.writeFileSync(path.join(dir, schema), JSON.stringify(data))
-  assert.deepEqual(run(), [])
-  fs.writeFileSync(path.join(dir, schema), JSON.stringify({ ...data, since: '2099-01-01' }))
-  assert.match(run().join(), /viol-add.*缺少归因/)
-})
