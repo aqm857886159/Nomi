@@ -3,7 +3,9 @@ import { GenerationOperationNotFoundError, ProductionRunNotFoundError } from './
 import type { GenerationOperation, GenerationOperationDraftShot, GenerationOperationStore } from "../capabilityCore/mcpGenerationTools";
 import type { ExecutionContractV1, PlanCandidate } from "../capabilityCore/executionContract";
 import { generationShotEnvelopeOf } from "../shared/generationShotEnvelope";
+import { isStoppedRunStatus } from "../shared/productionRunStop";
 import { stableAuthorizationJson } from "./productionGenerationAuthorization";
+import { isStillAtProvider } from "./productionRunLifecycle";
 import type { ProductionRun } from "./productionRunTypes";
 import type { ProductionRunService } from "./productionRunService";
 import { resolveGenerationPatchTarget } from "./productionGenerationPlanEdits";
@@ -72,8 +74,9 @@ export type ProductionGenerationOperationStoreHooks = {
   listRuns?: (projectId: string) => readonly ProductionRun[];
 };
 
-const TERMINAL_RUN_STATUSES = new Set(["completed", "succeeded", "failed", "cancelled", "needs_attention", "paused"]);
-const TERMINAL_JOB_STATUSES = new Set(["ready", "adopted", "cancelled_remote", "needs_attention"]);
+function isTerminalRunStatus(status: ProductionRun["status"]): boolean {
+  return status === "completed" || (isStoppedRunStatus(status) && status !== "pausing");
+}
 
 function frozenShotContent(item: Pick<PlanCandidate, "providerId" | "modelId" | "variantId" | "modeId" | "mode" | "prompt" | "parameters" | "references">): string {
   return stableAuthorizationJson({
@@ -180,10 +183,8 @@ export function createProductionGenerationOperationStore(
     findGeneratingDuplicate(projectId, operation) {
       if (!hooks.listRuns) return undefined;
       const isGenerating = (run: ProductionRun): boolean => {
-        if (TERMINAL_RUN_STATUSES.has(run.status)) return false;
-        if (run.status !== "draft") {
-          return run.jobs.length === 0 || run.jobs.some((job) => !TERMINAL_JOB_STATUSES.has(job.status));
-        }
+        if (isTerminalRunStatus(run.status)) return false;
+        if (run.status !== "draft") return run.jobs.length === 0 || run.jobs.some(isStillAtProvider);
         const latestByShot = new Map<string, { canvasRunId?: string; settled?: { outcome: string } }>();
         for (const presentation of run.generationPlan?.presentations ?? []) {
           for (const entry of presentation.handOvers ?? []) latestByShot.set(entry.shotId, entry);
@@ -192,7 +193,7 @@ export function createProductionGenerationOperationStore(
           if (!entry.settled) return true;
           if (entry.settled.outcome !== "accepted" && entry.settled.outcome !== "unknown") return false;
           if (!entry.canvasRunId) return true;
-          try { return !TERMINAL_RUN_STATUSES.has(owner.readFull(projectId, entry.canvasRunId).status); }
+          try { return !isTerminalRunStatus(owner.readFull(projectId, entry.canvasRunId).status); }
           catch (error) { return error instanceof ProductionRunNotFoundError; }
         });
       };
