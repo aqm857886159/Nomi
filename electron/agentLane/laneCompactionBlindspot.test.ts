@@ -194,6 +194,7 @@ describe('Compaction nomi.input + system-prompt blindspot, cut-point, stale inde
         availableModels: [{
           vendor: 'apimart',
           modelId: 'seedream-5-5',
+          modelAlias: 'seedream-5-5',
           kind: 'image',
           label: 'Seedream 5.5',
           displayName: 'Seedream 5.5',
