@@ -1,5 +1,6 @@
 import { resolveProjectAgentAttachmentClaims } from '../assets/projectAssetStore'
 import type { LaneAttachmentResolver, LaneUserAttachment } from '../shared/agentLane/laneContracts'
+import type { ProjectAgentAttachmentClaim, ProjectAgentAttachmentRef, ProjectAgentAttachmentResolution } from '../shared/workbenchInput'
 
 /**
  * 历史里那条用户消息上的附件 → 面板要画的那颗签（文件名 / 类型 / 大小）。
@@ -16,13 +17,31 @@ export function createDesktopLaneAttachments(projectId: string): LaneAttachmentR
   return (claims) => claims.map((claim): LaneUserAttachment => {
     const cached = shown.get(claim.assetId)
     if (cached) return { assetId: claim.assetId, version: claim.version, display: cached }
-    try {
-      const [ref] = resolveProjectAgentAttachmentClaims(projectId, [claim])
-      if (ref?.display) shown.set(claim.assetId, ref.display)
-      return { assetId: claim.assetId, version: claim.version, ...(ref?.display ? { display: ref.display } : {}) }
-    } catch {
-      // 解不出来是一个可以被显示的状态（附件不可用），不是要抛给投影的错误：一个坏附件不能让整段历史打不开。
-      return { assetId: claim.assetId, version: claim.version }
-    }
+    const [ref] = resolveProjectAgentAttachmentClaims(projectId, [claim])
+    const display = ref?.missing ? undefined : ref?.display
+    if (display) shown.set(claim.assetId, display)
+    return { assetId: claim.assetId, version: claim.version, ...(display ? { display } : {}) }
   })
+}
+
+type AttachmentMissing = NonNullable<ProjectAgentAttachmentResolution['missing']>
+
+/** 这次要发的附件用不了。只带 id：文件名是输入框里那颗小块的事，界面自己对得上。 */
+export class LaneAttachmentError extends Error {
+  readonly code: string
+  constructor(why: AttachmentMissing, readonly assetIds: readonly string[]) {
+    super(`agent_lane_attachment_${why}`)
+    this.code = this.message
+  }
+}
+
+/** **这次要发的**附件必须全在，缺一个就在请求之前停下。以前发过的消息不走这里：那条已经收下了，缺了照实说。 */
+export function requireLaneAttachments(projectId: string, claims: readonly ProjectAgentAttachmentClaim[]): readonly ProjectAgentAttachmentRef[] {
+  const refs = resolveProjectAgentAttachmentClaims(projectId, claims)
+  // 先说没了的：那几个非换不可；没读到的再发一次可能就好了。
+  for (const why of ['gone', 'unread'] as const satisfies readonly AttachmentMissing[]) {
+    const assetIds = refs.flatMap((ref) => (ref.missing === why ? [ref.assetId] : []))
+    if (assetIds.length) throw new LaneAttachmentError(why, assetIds)
+  }
+  return refs.flatMap((ref) => (ref.missing ? [] : [ref]))
 }

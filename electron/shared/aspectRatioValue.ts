@@ -338,6 +338,62 @@ export function resolveAspectRatioGeometryChoice(
   return choice.reason === "not_offered" ? { ...choice, allowedValues: original.options.map(option => option.value) } : choice;
 }
 
+/**
+ * 视频默认比例（2026-07-17 用户拍板）：首选 16:9；仅当**已连接的输入图全部为竖构图**（ratio<1，
+ * 至少一个可读）才默认 9:16。输入一个都读不出（未连/素材无比例）→ 16:9。
+ */
+export function preferredVideoAspect(inputRatios: readonly number[]): "16:9" | "9:16" {
+  const readable = inputRatios.filter((r) => Number.isFinite(r) && r > 0);
+  if (readable.length > 0 && readable.every((r) => r < 1)) return "9:16";
+  return "16:9";
+}
+
+/** undefined 表示没有首帧，null 表示已有首帧但拿不到尺寸。 */
+export type VideoAspectInputs = Readonly<{
+  firstFrame?: string | null;
+  otherRatios: readonly number[];
+}>;
+
+export function imageDimensionRatio(width: unknown, height: unknown): string | null {
+  return typeof width === "number" && typeof height === "number"
+    && Number.isFinite(width) && Number.isFinite(height) && width > 0 && height > 0
+    ? `${width}:${height}` : null;
+}
+
+/** 首帧先精确匹配模型档位，未命中时全竖优先竖屏，其次随图，最后按普通输入定向。 */
+export function deriveVideoAspectDefault(
+  controls: readonly (AspectRatioControlLike & { binding?: string })[],
+  { firstFrame, otherRatios }: VideoAspectInputs,
+): (AspectRatioOptionLike & { key: string; preferred: string }) | undefined {
+  // Legacy canvas catalogs can declare an aspect binding even when the only option is auto.
+  const control = controls.find(item => item.binding === "aspectRatio" || isRatioControl(item.options));
+  if (!control) return undefined;
+  const frameAspect = parseAspectRatioValue(firstFrame);
+  const orientation = preferredVideoAspect(frameAspect === null ? otherRatios : [frameAspect, ...otherRatios]);
+  const preferences = firstFrame === undefined ? [orientation]
+    : [firstFrame, frameAspect !== null && orientation === "9:16" ? orientation : null, "auto", orientation];
+  for (const preferred of preferences) {
+    if (!preferred) continue;
+    const matches = (value: unknown) => preferred === "auto" ? isAutoOptionValue(value) : sameAspectRatio(value, preferred);
+    const option = control.options.find(item => matches(item.value) || matches(item.text));
+    if (option) return { ...option, key: control.key, preferred };
+  }
+  return undefined;
+}
+
+/** 同一份别名优先级。节点形状只读比例，推荐器还可读像素尺寸和自动档。 */
+export function aspectRatioParameter(
+  parameters: Readonly<Record<string, unknown>>,
+  usage: "display" | "recommendation",
+): string | undefined {
+  for (const key of ASPECT_RATIO_META_KEYS) {
+    const value = parameters[key];
+    if (typeof value !== "string") continue;
+    if (usage === "display" ? parseAspectRatioValue(value) : isAutoOptionValue(value) || readAspectRatioGeometry(value)) return value;
+  }
+  return undefined;
+}
+
 /** 这个模式唯一的比例控件的键；没有、或不止一个 → undefined（不挑一个）。 */
 export function aspectRatioControlKey(controls: readonly AspectRatioControlLike[]): string | undefined {
   const ratioControls = controls.filter((control) => isRatioControl(control.options));

@@ -1,6 +1,6 @@
 // 生成确认卡上「将生成几段 / 几张」的文案：每个会弹卡的入口都说对数量与类型，不编时长。
 // （「×N 一次生成几个」入口 2026-10-06 按用户拍板删除，原来这里的连发语义测试随之删掉。）
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { confirmAndRunNode, regenerateNodeInPlace } from './generationRunController'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { describeGenerationCost, useSpendConfirmStore, spendCostKindForNodes } from '../spend/spendConfirm'
@@ -9,6 +9,11 @@ import { setCanvasEventSinkForTests } from '../events/canvasEventEmitter'
 import { clearHistory } from '../events/canvasPatchHistory'
 import { resetModelHealthMemory } from './modelHealthMemory'
 import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from '../../project/projectSessionTestHarness'
+
+vi.mock('../../api/taskApi', async (original) => ({
+  ...await original<typeof import('../../api/taskApi')>(),
+  canvasResendDecide: async () => ({ action: 'send' }),
+}))
 
 let projectSession: ProjectSessionTestHarness
 beforeEach(async () => {
@@ -64,6 +69,20 @@ describe('generation confirmation copy', () => {
     expect(spendCostKindForNodes([text.id, image.id])).toBe('mixed')
     expect(describeGenerationCost(2, spendCostKindForNodes([text.id]))).toBe('将生成 2 段文本')
     expect(describeGenerationCost(1, spendCostKindForNodes([image.id]))).toBe('将生成 1 张画面 · 预计约 1–3 分钟')
+  })
+
+  it.each([
+    ['wan2.7-image', 4],
+    ['gemini-nano-banana-2.1-ext', 1],
+  ] as const)('counts outputs of the active image mode for %s', async (modelKey, count) => {
+    confirmAnswer = false
+    const store = useGenerationCanvasStore.getState()
+    const node = store.addNode({ kind: 'image', prompt: 'landscape' })
+    store.updateNode(node.id, { meta: { modelVendor: 'apimart', modelKey, n: 4 } })
+    await confirmAndRunNode(node.id, { initiator: 'agent' })
+    expect(confirmMessages).toEqual([i18n.t('generationCommon.spend.cost.media', {
+      count, unit: i18n.t('generationCommon.spend.cost.units.image', { count }), minutes: '1–3',
+    })])
   })
 
   it('localizes text confirmation counts in English without a made-up duration', async () => {

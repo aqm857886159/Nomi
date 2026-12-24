@@ -192,7 +192,7 @@ export function ensureBuiltinModelSeeds(): void {
   if (outcome.status === "ok" && typeof outcome.value?.version === "number" && outcome.value.version > CURRENT_CATALOG_VERSION) return;
   const current = outcome.status === "ok" ? outcome.value : null;
   const base = current ? migrateCatalogForward(file.snapshotBeforeMigration(current), defaultCatalog, writeCatalog) : defaultCatalog();
-  const { state, changed } = applyBuiltinSeeds(base, new Date().toISOString());
+  const { state, changed } = applyBuiltinSeeds(base, new Date().toISOString(), { isFreshCatalog: current === null });
   if (!current || changed) commitCatalogChange(state);
 }
 
