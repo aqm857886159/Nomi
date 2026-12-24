@@ -72,7 +72,7 @@ function readableCycle(violation) {
   return path0.join(' -> ')
 }
 
-export async function cruiseProjectGraph({ targets = CRUISE_TARGETS, reaches, validate = true } = {}) {
+export async function cruiseProjectGraph({ targets = CRUISE_TARGETS, validate = true } = {}) {
   const configFile = path.resolve(repoRoot, ruleConfig.options.tsConfig.fileName)
   const tsConfig = extractTSConfig(configFile)
   const cruiseOptions = {
@@ -81,7 +81,6 @@ export async function cruiseProjectGraph({ targets = CRUISE_TARGETS, reaches, va
     tsConfig: { ...ruleConfig.options.tsConfig, fileName: configFile },
     validate,
     ...(validate && { ruleSet: { forbidden: ruleConfig.forbidden } }),
-    ...(reaches && { reaches }),
     outputType: 'json',
   }
   const result = await cruise(targets.map(toRepoRelative), cruiseOptions, undefined, { tsConfig })
