@@ -87,7 +87,7 @@ describe("APIMart observe-only generation provider", () => {
     const provider = createApimartGenerationProvider({
       resolveConnection: () => ({ apiKey: "test-key" }),
       catalogReader: () => ({ ...base, mappings }),
-      fetchImpl: fetchImpl as unknown as typeof fetch,
+      fetchImpl,
     });
     const request = provider.buildRequest(input());
     await expect(provider.submit(structuredClone(request), "stable-key")).rejects.toThrow("off-origin");
@@ -144,7 +144,7 @@ describe("APIMart observe-only generation provider", () => {
       resolveConnection: () => ({ apiKey: "acme-key" }),
       catalogReader: () => acmeCatalog(),
       initialState: acmeCatalog(),
-      fetchImpl: fetchImpl as unknown as typeof fetch,
+      fetchImpl,
     });
     expect(provider.capabilities.query).toBe(true);
     await expect(provider.query?.("job-9")).resolves.toMatchObject({ status: "processing" });
@@ -224,7 +224,7 @@ describe("APIMart observe-only generation provider", () => {
   it("fails closed with 0 HTTP calls when a zero-param create.body { model, prompt } drops an attached reference, and allows pure text", async () => {
     const base = catalogFixture();
     const zeroParamBody = { model: "{{model.modelKey}}", prompt: "{{request.prompt}}" };
-    const fetchImpl = vi.fn(async () => new Response(JSON.stringify({ code: 200, data: [{ status: "submitted", task_id: "job-pure" }] }), {
+    const fetchImpl = vi.fn<typeof fetch>(async () => new Response(JSON.stringify({ code: 200, data: [{ status: "submitted", task_id: "job-pure" }] }), {
       status: 200,
       headers: { "content-type": "application/json" },
     }));
@@ -238,7 +238,7 @@ describe("APIMart observe-only generation provider", () => {
     const provider = createApimartGenerationProvider({
       resolveConnection: () => ({ apiKey: "test-key" }),
       catalogReader: () => ({ ...base, mappings: withZeroParamBody() }),
-      fetchImpl: fetchImpl as unknown as typeof fetch,
+      fetchImpl,
     });
     expect(() => provider.buildRequest(input({
       references: [reference],
@@ -250,7 +250,7 @@ describe("APIMart observe-only generation provider", () => {
     const defaultParamProvider = createApimartGenerationProvider({
       resolveConnection: () => ({ apiKey: "test-key" }),
       catalogReader: () => ({ ...base, mappings: withZeroParamBody({ image_urls: ["https://cdn.example/orphan.png"] }) }),
-      fetchImpl: fetchImpl as unknown as typeof fetch,
+      fetchImpl,
     });
     expect(() => defaultParamProvider.buildRequest(input({
       references: [reference],
