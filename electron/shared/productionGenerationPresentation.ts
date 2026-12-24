@@ -490,6 +490,7 @@ export function projectHandedOverBatchProgress(input: Readonly<{
   const inFlightShots: HandedOverShotProgress[] = [];
   const attentionShots: HandedOverShotProgress[] = [];
   const childBudgets: KnownRunBudget[] = [];
+  const expectedBudgetCount = handOvers.length;
   let anySpent = false;
   const hasLiveStatusPort = Boolean(readCanvasRun || canvasRunStatusOf);
 
@@ -502,8 +503,7 @@ export function projectHandedOverBatchProgress(input: Readonly<{
   const titleFor = (shotId: string): string | undefined => {
     const shot = plan.shots?.length ? plan.shots.find((candidate) => candidate.shotId === shotId) : undefined;
     const raw = shot?.title;
-    const trimmed = typeof raw === "string" ? raw.trim() : "";
-    return trimmed || undefined;
+    return typeof raw === "string" && raw ? raw : undefined;
   };
 
   for (const entry of handOvers) {
@@ -541,10 +541,12 @@ export function projectHandedOverBatchProgress(input: Readonly<{
   const unsubmittedShots = includedIds.filter((shotId) => latestByShot.get(shotId)?.settled?.outcome !== "accepted");
   const hasUnsubmitted = unsubmittedShots.length > 0;
   const budgetCurrency = childBudgets[0]?.currency || currency;
-  const authorized = childBudgets.length > 0 && childBudgets.every((item) => typeof item.authorized === "number")
+  const completeBudget = childBudgets.length === expectedBudgetCount
+    && childBudgets.every((item) => item.currency === budgetCurrency);
+  const authorized = completeBudget && childBudgets.every((item) => typeof item.authorized === "number")
     ? sumBudgetAmounts(childBudgets.map((item) => item.authorized as number))
     : null;
-  const actual = childBudgets.length > 0 && childBudgets.every((item) => typeof item.actual === "number")
+  const actual = completeBudget && childBudgets.every((item) => typeof item.actual === "number")
     ? sumBudgetAmounts(childBudgets.map((item) => item.actual as number))
     : null;
   const budget = { currency: budgetCurrency, authorized, actual, anySpent };
