@@ -1315,6 +1315,16 @@
         "symbol": "updateWorkspaceProject"
       },
       "reason": "2026-12-23 画布自己的那把锁并进项目文件唯一的写盘队列：updateWorkspaceProject 在队列里读现值、同步算新值、写盘，仍按 projectId 排队。"
+    },
+    {
+      "contract": "docs/fixes/2026-10-27-ui-money-amounts.root-cause.json",
+      "path": "electron/productionRun/productionRunProjections.ts",
+      "symbol": "knownRunBudget",
+      "anchor": {
+        "path": "electron/shared/productionGenerationPresentation.ts",
+        "symbol": "knownRunBudget"
+      },
+      "reason": "2026-12-24 交给画布的批次进度聚合（projectHandedOverBatchProgress）需要与 safeRunProjection 复用同一份 knownRunBudget 判定，原样搬进 shared 模块并由 productionRunProjections.ts 重导出；判定口径与未知不为 0 的不变量不变。"
     }
   ],
   "retirements": [

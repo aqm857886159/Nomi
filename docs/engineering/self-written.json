@@ -7143,11 +7143,15 @@
         {
           "name": "pi 的 RetryPolicy（只有三个数，没有分类器钩子，判据是英文正则）",
           "source": "node_modules/@earendil-works/pi-ai/dist/utils/retry.d.ts:8"
+        },
+        {
+          "name": "pi-ai@1.10.0 google-interactions timeoutMs 仅覆盖响应头等待，不覆盖响应头后的 SSE 空闲断流",
+          "source": "node_modules/@earendil-works/pi-ai/dist/api/google-interactions.js:70"
         }
       ],
-      "whyNotIntegrated": "领域约束：中转供应商的错误是中文、状态码混用（500 + 余额不足），而重试等于再花一次真钱；pi 的重试判据没有钩子，只能改输入文本，这是它留给宿主的唯一口子。看门狗部分是否能被 pi-ai 的 timeoutMs 透传替掉一半，尚未做 spike。",
-      "revisitWhen": "做完「pi-ai timeoutMs 透传能否替掉首字节 / 空闲看门狗」的半天 spike 后；或 pi 给重试加分类器钩子时",
-      "revisitBy": "2026-11-15"
+      "whyNotIntegrated": "领域约束：中转供应商的错误是中文、状态码混用（500 + 余额不足），而重试等于再花一次真钱；pi 的重试判据没有钩子，只能改输入文本，这是它留给宿主的唯一口子。2026-12-24 复核 pi-ai@1.10.0 源码（google-interactions.js:70）：timeoutMs 仅覆盖响应头等待，不覆盖响应头到达后的 SSE 流空闲停滞，故首字节/空闲看门狗仍不可删。",
+      "revisitWhen": "pi-ai 的 timeoutMs 覆盖流式体空闲停滞或 pi 给重试加分类器钩子时",
+      "revisitBy": "2027-02-28"
     },
     {
       "id": "model-call-boundary",
@@ -7373,7 +7377,6 @@
         "electron/agentLane/laneLegacyImportPlan.mts",
         "electron/agentLane/laneLegacyIntegrity.mts",
         "electron/agentLane/laneLegacyMigration.mts",
-        "electron/agentLane/laneLegacyPriorArchive.mts",
         "electron/agentLane/laneLegacySources.ts"
       ],
       "alternativesChecked": [
@@ -7440,9 +7443,9 @@
           "source": "node_modules/@earendil-works/pi-coding-agent/dist/core/sdk.js:121"
         }
       ],
-      "whyNotIntegrated": "pi 包是 ESM-only，Electron 主进程只能动态 import；宿主只做三件事（lane 生命周期、把 Nomi 的闸挂到 before_tool / after_tool、投影推送）。AgentSession / RPC 两条官方路都会多一台状态机或一个进程，与「进程内耐久」冲突——但「进程内 AgentSession 能否承载」尚未评估（见 pi 九层对照的开放问题）。 取档：pi 只在 createAgentSession 里有这条规则、没导出，laneThinkingStart.mts 照它写几行，夹档与可选档仍直接调 pi-ai（复盘 docs/engineering/direction-checks/2026-12-05-agent-thinking-level-start.md）。",
-      "revisitWhen": "评估完「进程内 AgentSession 能否承载 lane」之后；或 pi 的 CLI 开始使用 AgentHarness 时",
-      "revisitBy": "2026-11-30"
+      "whyNotIntegrated": "pi 包是 ESM-only，Electron 主进程只能动态 import；宿主只做三件事（lane 生命周期、把 Nomi 的闸挂到 before_tool / after_tool、投影推送）。2026-12-24 已在 spike/pi-agent-session-eval（11c1332cec、3a7d13dd28）用真 AgentSession + 假模型完成一轮评估（10/10 过，零花费）：净行数仅 -25 到 +145（打平偏增），且实测会静默丢失 Nomi v3 的 nomi.ui.trace 历史与 nomi.input 创作者原话、tool_call 钩子无 AbortSignal、compact() 忽略 maxTokens、英文重试表误重试「余额不足」2 次，结论 NO-GO，保持直接用 pi-agent-core Agent + SessionManager v3 原语。 取档：pi 只在 createAgentSession 里有这条规则、没导出，laneThinkingStart.mts 照它写几行，夹档与可选档仍直接调 pi-ai（复盘 docs/engineering/direction-checks/2026-12-05-agent-thinking-level-start.md）。",
+      "revisitWhen": "上游支持自定义消息角色、tool_call 带中止信号、compact() 认 maxTokens，三样都有了",
+      "revisitBy": "2027-02-28"
     },
     {
       "id": "lane-context-config",
@@ -8721,6 +8724,10 @@
         "electron/assets/scratchCleanup.ts"
       ],
       "alternativesChecked": [
+        {
+          "name": "删除侧（2026-12-24：拒删系统临时目录 / 家目录 / 仓库 / 当前目录及它们的上级）：del 默认拒删当前目录及其上级，是同一形状的判断，但它是 ESM 依赖，本文件零依赖、被单文件拷进夹具；Node fs.mkdtempDisposable 只删自己建的，v24.4.0 起才有，且管不了调用方传进来的根",
+          "source": "https://github.com/sindresorhus/del"
+        },
         {
           "name": "Node fs.mkdtemp + process.on('exit')（原做法）：'SIGKILL' cannot have a listener installed，被杀时退出钩子不跑——10-24 到 10-28 漏 10 份、约 8.6G",
           "source": "https://nodejs.org/api/process.html#signal-events"

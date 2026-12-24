@@ -1,0 +1,52 @@
+{
+  "version": 1,
+  "parserVersion": 1,
+  "transactionId": "fc11425e-f85a-4ec1-b444-04783ecf7222",
+  "phase": "verified",
+  "locale": "en",
+  "binding": {
+    "projectId": "fixture-v0251-migration",
+    "immutableProjectUuid": "12345678-1234-4234-8234-123456789abc",
+    "projectGeneration": 1
+  },
+  "sources": [
+    {
+      "id": "pi-snapshot",
+      "hash": null
+    },
+    {
+      "id": "agent-chat-v2",
+      "hash": "be089dcf59809c1623bde728184e64cb84108dec2a60dc46c9e7335a471a3c2b"
+    },
+    {
+      "id": "host-snapshot",
+      "hash": null
+    },
+    {
+      "id": "host-backup",
+      "hash": null
+    },
+    {
+      "id": "host-ledger",
+      "hash": null
+    }
+  ],
+  "counts": {
+    "projects": 1,
+    "sourceFiles": 1,
+    "conversations": 1,
+    "sourceItems": 2,
+    "parts": 2,
+    "archivedOnlyConversations": 0
+  },
+  "targets": [
+    {
+      "sourceId": "agent-chat-v2",
+      "key": "history",
+      "laneName": "legacy-defd45a54a9246ff366b96035c2a0708",
+      "parts": 2,
+      "sourceItems": 2,
+      "sessionId": "b3288edd-89a8-4227-8289-af15611f4e64"
+    }
+  ]
+}
