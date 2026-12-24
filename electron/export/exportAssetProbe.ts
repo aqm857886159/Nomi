@@ -30,7 +30,7 @@ const PROBES_AT_ONCE = Math.min(8, os.cpus().length || 1);
 const MAX_NAMED = 5;
 export const NO_PICTURE = new MediaProbeError("unsupported_media", "video asset has no picture stream");
 /** 用到的画面少了这么多秒，才算这份视频不完整。好视频的画面也常比标的短一两帧。 */
-const MISSING_PICTURE_SECONDS = 0.5;
+export const MISSING_PICTURE_SECONDS = 0.5;
 /** 真解时这么久没往前走就不等了：判不出来，不算坏。 */
 const DECODE_STALLED_AFTER_MS = 60_000;
 

@@ -74,7 +74,7 @@ const broken = (sheet: Sheet) => sheet.findings.filter((row) => row.verdict === 
 const whyOf = (sheet: Sheet, clipId: string | undefined) => broken(sheet).filter((row) => row.clipId === clipId).map((row) => row.why).join(" ");
 
 /** 渲染层会备好的那几样：挑哪几格、字幕框、帧号层。 */
-async function look(input: { manifest: NomiRenderManifestV1; textOverlays?: Overlay[]; range?: FrameRange; webLinks?: Set<string>; measureBudgetMs?: number; drawBudgetMs?: number }) {
+async function look(input: { manifest: NomiRenderManifestV1; textOverlays?: Overlay[]; range?: FrameRange; webLinks?: Set<string>; measureBudgetMs?: number; drawBudgetMs?: number; signal?: AbortSignal }) {
   const { manifest, textOverlays = [], range = { startFrame: 0, endFrame: manifest.timeline.durationFrames }, ...rest } = input;
   const cells = pickFilmCells(manifest.timeline.tracks, range);
   const layout = filmSheetLayout(manifest.profile, cells.length);
@@ -154,7 +154,7 @@ describe("跳到素材中间取画面", () => {
 });
 
 describe("坏在哪里", () => {
-  const tail = () => source("black-tail", { lum: `if(gte(N,120),16,${numbered})`, frames: 150 });
+  const tail = () => source("black-tail", { lum: `if(gte(N,120),0,${numbered})`, frames: 150 });
 
   it("种进去的每一处坏都报出来，位置一帧不差；好的那几秒照样说能用", async () => {
     const garbage = path.join(root, "garbage.mp4");
@@ -227,6 +227,72 @@ describe("坏在哪里", () => {
     expect(new Set(sheet.findings.map((row) => row.clipId))).toEqual(new Set([undefined, ...manifest.timeline.tracks[0].clips.map((clip) => clip.id)]));
   }, 60_000);
 
+  const realShot = (file: string, name: string, filter: string, seconds: number) => {
+    const out = path.join(root, `${name}.mp4`);
+    ffmpeg(["-stream_loop", "-1", "-t", String(seconds), "-i", path.resolve("tests/ux/fixtures", file), "-an", "-vf", `scale=1280:-2,${filter}`, "-t", String(seconds), "-c:v", "libx264", "-preset", "veryfast", "-r", String(FPS), out]);
+    return out;
+  };
+  const drawn = (name: string, color: string, filter: string, output: string[], size = "1280x720") => {
+    const out = path.join(root, name);
+    ffmpeg(["-f", "lavfi", "-t", "1", "-i", `color=${color}:size=${size}:rate=${FPS},format=yuv420p`, "-vf", filter, ...output, out]);
+    return out;
+  };
+  const video = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p"], picture1 = ["-frames:v", "1"];
+  const inARow = (files: Array<[string, string, number]>) => {
+    let at = 0;
+    const manifest = film(files.map(([id, file, frames]) => ({ id, file, startFrame: at, endFrame: at += frames })));
+    for (const [id, file] of files) if (/\.(png|jpg)$/.test(file)) manifest.assets[`asset-${id}`].kind = "image";
+    return manifest;
+  };
+
+  it("画面里有一点东西就不算空：2 秒和 3 秒的淡入淡出、压得很暗的夜景、一扇亮窗、月亮、星空、深灰底色、白底小字、4K 线框", async () => {
+    // 线框的边都落在 12 的倍数上：4K 缩到 320 宽时跳着取点，会一条边都取不到。
+    const frame4k = (name: string, paper: string, ink: string) => drawn(name, paper, `drawbox=x=960:y=600:w=1920:h=960:color=${ink}:t=2`, picture1, "3840x2160");
+    const smallText = [0, 1, 2, 3].map((index) => `drawbox=x=${584 + index * 28}:y=350:w=20:h=2:color=black:t=fill,drawbox=x=${593 + index * 28}:y=342:w=2:h=24:color=black:t=fill`).join(",");
+    const sheet = await look({ manifest: inARow([
+      ["fade-2s", realShot("canvas-follow-hand-1080p15.mp4", "fade-2s", "fade=in:st=0:d=2,fade=out:st=6:d=2", 8), 240],
+      ["fade-3s", realShot("canvas-follow-hand-1080p15.mp4", "fade-3s", "fade=in:st=0:d=3,fade=out:st=5:d=3", 8), 240],
+      ["dark-night", realShot("real-shot-640x360.mp4", "dark-night", "lutyuv=y='16+(val-16)*0.12':u='128+(val-128)*0.12':v='128+(val-128)*0.12'", 2), 60],
+      ["window", drawn("window.mp4", "0x060810", "drawbox=x=900:y=120:w=105:h=105:color=0xf0e8c0:t=fill", video), 30],
+      ["moon", drawn("moon.mp4", "black", "geq=lum='if(lte(hypot(X-900,Y-160),12),215,16)':cb=128:cr=128", video), 30],
+      ["stars", drawn("stars.mp4", "black", "geq=lum='if(lt(random(0),0.0006),180,16)':cb=128:cr=128", video), 30],
+      ["charcoal", drawn("charcoal.mp4", "0x101010", "null", video), 30],
+      ["small-text", drawn("small-text.mp4", "white", smallText, video), 30],
+      ["frame-on-white", frame4k("frame-on-white.png", "white", "black"), 30],
+      ["frame-on-black", frame4k("frame-on-black.png", "black", "white"), 30],
+    ]) });
+    expect(broken(sheet)).toEqual([]);
+    expect(sheet.findings.filter((row) => row.verdict === "unchecked")).toEqual([]);
+  }, 60_000);
+
+  it("真的什么都没有照报：带噪点的全黑全白、噪点很重的全黑、黑了一截又回来、供应商拦下内容后回的全黑全白图片", async () => {
+    const noise = "noise=alls=8:allf=t:all_seed=7";
+    const sheet = await look({ manifest: inARow([
+      ["noisy-black", drawn("noisy-black.mp4", "black", noise, video), 30],
+      ["noisy-white", drawn("noisy-white.mp4", "white", noise, video), 30],
+      ["heavy-grain", drawn("heavy-grain.mp4", "0x020202", "noise=alls=22:allf=t:all_seed=7", ["-c:v", "libx264", "-preset", "veryfast", "-crf", "30", "-pix_fmt", "yuv420p"]), 30],
+      ["black-inside", realShot("real-shot-640x360.mp4", "black-inside", "drawbox=t=fill:color=black:enable='between(n,30,50)'", 3), 90],
+      ["black-image", drawn("black.jpg", "black", noise, picture1), 30],
+      ["white-image", drawn("white.png", "white", "null", picture1), 45],
+    ]) });
+    expect(broken(sheet).map((row) => [...span(row), row.why?.split(";")[0]])).toEqual([
+      ["noisy-black", 0, 30, "black picture for 1.0s"], ["noisy-white", 30, 60, "white picture for 1.0s"], ["heavy-grain", 60, 90, "black picture for 1.0s"],
+      ["black-inside", 120, 141, "black picture for 0.7s"], ["black-image", 180, 210, "black picture for 1.0s"], ["white-image", 210, 255, "white picture for 1.5s"],
+    ]);
+  }, 60_000);
+
+  it("画面 4 秒、声音 8 秒：后 4 秒停在最后一张，报坏；声音只长几帧的好视频不报", async () => {
+    const withSound = (name: string, frames: number, seconds: number) => {
+      const out = path.join(root, `${name}.mp4`);
+      ffmpeg(["-i", source(`picture-${frames}`, { frames }), "-f", "lavfi", "-t", String(seconds), "-i", "sine=440:sample_rate=48000", "-c:v", "copy", "-c:a", "aac", out]);
+      return out;
+    };
+    const sheet = await look({ manifest: inARow([["long-sound", withSound("long-sound", 120, 8), 240], ["few-frames", withSound("few-frames", 60, 2.2), 66]]) });
+    expect(sheet.findings.map((row) => [...span(row), row.verdict, row.why])).toEqual([
+      ["long-sound", 0, 120, "usable", undefined], ["long-sound", 120, 240, "broken", "source ends 4.0s early, its last picture is held"], ["few-frames", 240, 306, "usable", undefined],
+    ]);
+  }, 60_000);
+
   it("没来得及查的写「没看过」，说清还差几段；再看一次就补完，量过的不重量", async () => {
     const manifest = film(["hurried-one", "hurried-two"].map((id, index) => ({ id, file: source(id), startFrame: index * 60, endFrame: index * 60 + 60 })));
     const hurried = await look({ manifest, measureBudgetMs: 0 });
@@ -259,6 +325,30 @@ describe("坏在哪里", () => {
       const stillStuck = await look({ manifest: film(pieces), measureBudgetMs: 1_000 });
       expect(stillStuck.unfinished).toMatch(/not fully measured yet: 3\. .*do not keep looking again, tell the user they were not checked\.$/);
     } finally { vi.unstubAllEnvs(); }
+  }, 60_000);
+
+  it.skipIf(process.platform === "win32")("画到一半点停：正在画的那个 FFmpeg 收到停止，临时文件也清掉", async () => {
+    // 这个 FFmpeg 只在画格子时卡住，并记下自己是哪个进程。
+    const stuck = path.join(root, "stuck-drawing"), drawing = path.join(root, "drawing.pid"), temporary = fs.mkdtempSync(path.join(root, "tmp-"));
+    fs.writeFileSync(stuck, `#!/bin/sh\ncase "$*" in *filter_complex_threads*) echo $$ > "${drawing}"; exec sleep 60;; esac\nexec "${resolveFfmpegPath()}" "$@"\n`, { mode: 0o755 });
+    const manifest = film([{ id: "shot", file: source("one"), startFrame: 0, endFrame: 60 }]);
+    const pid = () => Number(fs.readFileSync(drawing, "utf8"));
+    const running = () => { try { return process.kill(pid(), 0); } catch { return false; } };
+    vi.stubEnv("NOMI_FFMPEG_PATH", stuck);
+    vi.stubEnv("TMPDIR", temporary);
+    const stop = new AbortController();
+    const looking = look({ manifest, signal: stop.signal, drawBudgetMs: 50_000 }).then(() => "看完了", () => "停了");
+    try {
+      await vi.waitFor(() => expect(pid()).toBeGreaterThan(0), { timeout: 20_000 });
+      expect(running()).toBe(true);
+      stop.abort();
+      await vi.waitFor(() => expect(running()).toBe(false), { timeout: 5_000 });
+      expect(await looking).toBe("停了");
+      expect(fs.readdirSync(temporary)).toEqual([]);
+    } finally {
+      if (running()) process.kill(pid());
+      vi.unstubAllEnvs();
+    }
   }, 60_000);
 
   it("画不完也要按时回来：没给图说清楚，量出来的坏处照样给", async () => {

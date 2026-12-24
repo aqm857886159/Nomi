@@ -7,7 +7,7 @@ import type { NomiRenderAsset, NomiRenderClip, NomiRenderManifestV1 } from "./ex
 import type { ClipFacts } from "./filmFindings";
 import { SOURCE_LEAD_SECONDS } from "./ffmpegGraphPrimitives";
 import { resolveFfmpegPath } from "./ffmpegRunner";
-import { NO_PICTURE, probeExportAsset, probeUnavailable } from "./exportAssetProbe";
+import { MISSING_PICTURE_SECONDS, NO_PICTURE, probeExportAsset, probeUnavailable } from "./exportAssetProbe";
 import { MEDIA_DECODER_PROTOCOL_WHITELIST, runBoundedProcess, type MediaProbeMetadata } from "./mediaProbe";
 import { isSoundTrack, type FrameRange } from "../shared/agentCapabilities/filmSheet";
 
@@ -15,8 +15,16 @@ const CHUNK_SECONDS = 15;
 /** 连续这么久才算坏；更短的段按整段九成算。 */
 const PLAIN_SECONDS = 0.5;
 const MOSTLY = 0.9;
-/** 查黑和查白打出来的日志一模一样：查白之前把时间整体往后挪这么多秒，读的时候就分得开。日志只印 6 位有效数字，不能挪太远。 */
-const WHITE_AT = 100;
+/** 几次检查打出来的日志一模一样：每查一次把时间再往后挪这么多秒，读的时候就分得开。日志只印 6 位有效数字，不能挪太远。 */
+const NEXT_CHECK = 100;
+/**
+ * 整张真的什么都没有才算。看两遍，两遍都空才算空：缩到 320 宽，一个小亮点都没有（月亮、小字、线稿都算有东西）；
+ * 再缩到 96 宽，噪点抹平以后整体也是黑的。白的反过来看。
+ * 这些数是在样本上定的，怎么来的、还判错哪几段见设计卡 docs/plan/2026-12-22-agent-sees-film.md「判定线」。
+ */
+const empty = (tolerance: number) => `blackdetect=d=0:pic_th=0.9999:pix_th=${tolerance}`;
+const FLIP = "negate=components=y", LATER = `setpts=PTS+${NEXT_CHECK}/TB`;
+const EMPTY_CHECKS = ["scale=320:-2:flags=area", empty(0.08), FLIP, LATER, empty(0.08), "scale=96:-2:flags=area", LATER, empty(0.04), FLIP, LATER, empty(0.03)].join(",");
 /** 半毫秒：正好落在边界上的那一张，算在后面一截。 */
 const HAIR = 0.0005;
 
@@ -56,10 +64,10 @@ async function openSource(asset: NomiRenderAsset, signal: AbortSignal, onNew: ()
 async function measureChunk(file: string, sound: boolean, { from, to }: Span, signal: AbortSignal): Promise<Chunk> {
   const length = to - from;
   const part = `trim=start=${Math.max(0, from - HAIR).toFixed(6)}:end=${(to - HAIR).toFixed(6)}`;
-  const plain = "blackdetect=d=0:pix_th=";
+  // 缩小时取平均，不跳着取点：噪点抹平了，4K 上的细线、小字也不会整个消失。
   const filter = sound
     ? `a${part},silencedetect=n=-50dB:d=0.1`
-    : `${part},setpts=PTS-${from.toFixed(6)}/TB,scale=320:-2:flags=fast_bilinear,showinfo=checksum=0,${plain}0.10,negate=components=y,setpts=PTS+${WHITE_AT}/TB,${plain}0.04`;
+    : `${part},setpts=PTS-${from.toFixed(6)}/TB,showinfo=checksum=0,${EMPTY_CHECKS}`;
   const { code, stderr } = await runQuietly(["-loglevel", "level+info", "-protocol_whitelist", MEDIA_DECODER_PROTOCOL_WHITELIST, "-copyts", "-start_at_zero", "-threads", "2", "-noaccurate_seek", "-ss", Math.max(0, from - SOURCE_LEAD_SECONDS).toFixed(6), "-i", file,
     "-map", sound ? "0:a:0" : "0:v:0", sound ? "-af" : "-vf", filter, "-f", "null", "-"], signal);
   const spans = [...stderr.matchAll(/black_start:([\d.]+) black_end:([\d.]+)/g)].map((match) => ({ from: Number(match[1]), to: Number(match[2]) }));
@@ -67,10 +75,11 @@ async function measureChunk(file: string, sound: boolean, { from, to }: Span, si
   // 有报错、画面又提前停了，才是解不开；录屏里静止很久没有新画面的不算。
   const stopped = !sound && (code !== 0 || /\[(error|fatal)\]/.test(stderr)) && Number(last ?? -1) < length - 0.1;
   // 一直黑到最后一张的，黑到这一块结束。
-  const placed = (offset: number) => spans.filter((span) => span.from >= WHITE_AT - HAIR === offset > 0)
+  const placed = (check: number, offset = check * NEXT_CHECK) => spans.filter((span) => Math.floor((span.from + HAIR) / NEXT_CHECK) === check)
     .map((span) => ({ from: from + Math.max(0, span.from - offset), to: span.to - offset >= Number(last) - 2 * HAIR ? to : from + span.to - offset }));
+  const both = (large: Span[], small: Span[]) => large.flatMap((one) => small.map((other) => ({ from: Math.max(one.from, other.from), to: Math.min(one.to, other.to) }))).filter((span) => span.to > span.from);
   return {
-    from, to, black: placed(0), white: placed(WHITE_AT), turned: /rotation of -?(90|270)/.test(stderr),
+    from, to, black: both(placed(0), placed(3)), white: both(placed(1), placed(2)), turned: /rotation of -?(90|270)/.test(stderr),
     silence: [...stderr.matchAll(/silence_duration: ?([\d.]+)/g)].reduce((sum, match) => sum + Number(match[1]), 0),
     ...(stopped ? { stopsAt: from + (last === undefined ? 0 : Number(last) + 2 * HAIR) } : {}),
   };
@@ -93,6 +102,21 @@ export async function measureClips(input: { manifest: NomiRenderManifestV1; webL
   const facts = new Map<string, ClipFacts>();
   const slow: Array<() => Promise<void>> = [];
 
+  /** 量过的直接用。停了、到点了、FFmpeg 起不来：没有结果，这一截写「没看过」。 */
+  const measured = async (source: Opened, sound: boolean, span: Span): Promise<Chunk | undefined> => {
+    const key = `${source.key}|${sound}|${span.from.toFixed(4)}|${span.to.toFixed(4)}`;
+    let chunk = remembered.get(key);
+    if (!chunk && !signal.aborted) {
+      try {
+        remembered.set(key, chunk = await measureChunk(source.path, sound, span, signal));
+        onNew();
+      } catch (error) {
+        ignoreExpectedError("stopped, out of time or FFmpeg did not start: this stretch is reported as unchecked", error);
+      }
+    }
+    return chunk;
+  };
+
   const open = async ({ clip, sound }: { clip: NomiRenderClip; sound: boolean }) => {
     const seen = { startFrame: Math.max(clip.startFrame, range.startFrame), endFrame: Math.min(clip.endFrame, range.endFrame) };
     // 创作者自己关掉的声音，不去查它有没有声。
@@ -107,7 +131,12 @@ export async function measureClips(input: { manifest: NomiRenderManifestV1; webL
     const { probe } = source;
     if (sound && !probe.hasAudio) return void facts.set(clip.id, { lost: "source file has no sound" });
     const size = { width: probe.width, height: probe.height };
-    if (asset.kind === "image") return void facts.set(clip.id, size);
+    // 图片只有一张，整段是同一个结论。FFmpeg 按每秒 25 张读图片，留给它的比一张短，就一张也读不进来。
+    if (asset.kind === "image") return void slow.push(async () => {
+      const still = await measured(source, false, { from: 0, to: 0.05 });
+      const whole = (spans: Span[]) => spans.length ? [seen] : [];
+      facts.set(clip.id, { ...size, ...(still ? { black: whole(still.black), white: whole(still.white) } : { unmeasured: [seen] }) });
+    });
     slow.push(() => decode(clip, sound, seen, source, size));
   };
 
@@ -119,16 +148,7 @@ export async function measureClips(input: { manifest: NomiRenderManifestV1; webL
     const runs: Chunk[] = [], unmeasured: FrameRange[] = [];
     for (let from = second(seen.startFrame); from < second(seen.endFrame) - HAIR;) {
       const to = Math.min(second(seen.endFrame), (Math.floor(from / CHUNK_SECONDS + 0.0001) + 1) * CHUNK_SECONDS);
-      const key = `${source.key}|${sound}|${from.toFixed(4)}|${to.toFixed(4)}`;
-      let chunk = remembered.get(key);
-      if (!chunk && !signal.aborted) {
-        try {
-          remembered.set(key, chunk = await measureChunk(source.path, sound, { from, to }, signal));
-          onNew();
-        } catch (error) {
-          ignoreExpectedError("stopped, out of time or FFmpeg did not start: this stretch is reported as unchecked", error);
-        }
-      }
+      const chunk = await measured(source, sound, { from, to });
       if (chunk) runs.push(chunk); else unmeasured.push({ startFrame: frameAt(from), endFrame: frameAt(to) });
       from = to;
     }
@@ -142,14 +162,16 @@ export async function measureClips(input: { manifest: NomiRenderManifestV1; webL
       return out;
     }, []).filter((span) => span.to - span.from >= Math.min(PLAIN_SECONDS, total * MOSTLY) - HAIR).map((span) => ({ startFrame: frameAt(span.from), endFrame: frameAt(span.to) }));
     const stopped = runs.find((run) => run.stopsAt !== undefined);
-    const heldFrom = frameAt(probe.durationSeconds ?? Infinity);
+    // 画面自己到哪停，不看整个文件多长：声音常常比画面长。没标的，最晚也就到文件末尾。
+    const heldFrom = Math.max(clip.startFrame, frameAt(probe.pictureSeconds ?? probe.durationSeconds ?? Infinity));
+    const heldTooLong = clip.endFrame - heldFrom >= Math.min(MISSING_PICTURE_SECONDS * fps, (clip.endFrame - clip.startFrame) * MOSTLY);
     facts.set(clip.id, {
       ...rest,
       // 手机竖拍常是横着存、带一个旋转标记：画面比例按转正以后的算。
       ...(runs.some((run) => run.turned) ? { width: size.height, height: size.width } : size),
       black: joined(runs.flatMap((run) => run.black)), white: joined(runs.flatMap((run) => run.white)),
       ...(stopped ? { undecodable: { startFrame: frameAt(stopped.stopsAt!), endFrame: clip.endFrame } }
-        : heldFrom < clip.endFrame - 2 ? { heldFrom: Math.max(clip.startFrame, heldFrom) } : {}),
+        : heldTooLong ? { heldFrom } : {}),
     });
   };
   const twoAtOnce = (work: Array<() => Promise<void>>) => Promise.all([0, 1].map(async () => { while (work.length) await work.shift()!(); }));
