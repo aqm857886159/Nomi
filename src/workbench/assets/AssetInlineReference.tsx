@@ -5,13 +5,14 @@ import { cn } from '../../utils/cn'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '../../design/hoverCard'
 import { NomiImage } from '../../design/media'
 import { AssetThumb } from './AssetTile'
-import { ReferenceNamesContext } from './referenceNames'
+import { ReferenceNamesContext, ReferenceRowContext } from './referenceNames'
 import type { AssetKind, AssetRef } from './assetTypes'
 
 /** 悬停大图：图按原比例，最高 240px，窗口再矮也总有一侧放得下；图没了就说怎么办，只说这里真做得到的（发出去的消息改不了，不写）。 */
 function ReferencePreview({ asset, removable }: { asset: AssetRef; removable: boolean }): JSX.Element {
   const { t } = useTranslation()
   const [gone, setGone] = React.useState(false)
+  const inRow = React.useContext(ReferenceRowContext).includes(asset.renderUrl)
   if (asset.kind === 'video') {
     return <span className="relative block aspect-video w-full overflow-hidden rounded-nomi-sm bg-nomi-ink-05"><AssetThumb asset={asset} /></span>
   }
@@ -20,7 +21,7 @@ function ReferencePreview({ asset, removable }: { asset: AssetRef; removable: bo
       <NomiImage eager src={asset.renderUrl} alt={asset.name} fallbackLabel={t('assetLibrary.expiredReference')} fallbackTitle=""
         onError={() => setGone(true)} className={cn('max-h-60 w-full rounded-nomi-sm object-contain', gone && 'h-24')} />
       {gone ? <p className="mt-2 leading-relaxed text-nomi-ink-60">{t('assetLibrary.expiredReferenceCause')}</p> : null}
-      {gone && removable ? <p className="leading-relaxed text-nomi-ink">{t('assetLibrary.expiredReferenceBackspace')}</p> : null}
+      {gone && removable ? <p className="leading-relaxed text-nomi-ink">{t(inRow ? 'assetLibrary.expiredReferenceInRow' : 'assetLibrary.expiredReferenceBackspace')}</p> : null}
     </>
   )
 }
@@ -30,7 +31,7 @@ function ReferencePreview({ asset, removable }: { asset: AssetRef; removable: bo
 // 单独成文件,让 AssetMentionNode 只导出 Tiptap Node(非组件)——避免 react-refresh/only-export-components 警告。
 export default function AssetInlineReference({ url, index: suppliedIndex, kind: suppliedKind = 'image', removable = false }: {
   url: string; index?: number; kind?: 'image' | 'video' | 'audio'
-  /** 在能改的输入框里（点一下再按退格就删掉）。发出去的消息里不传。 */
+  /** 在能改的输入框里。发出去的消息里不传。 */
   removable?: boolean
 }): JSX.Element {
   const { t } = useTranslation()
@@ -71,12 +72,12 @@ export default function AssetInlineReference({ url, index: suppliedIndex, kind: 
       <span className={cn('text-caption font-medium leading-none text-nomi-ink whitespace-nowrap')}>{label}</span>
     </span>
   )
-  // 声音没有画面可看，不弹（和参考图小格同一条规矩）。
+  // 声音没有画面可看，不弹（和参考图小格同一条规矩）。先往下放：生成框的参考行在小块上面，卡片盖住它就点不到「×」了。
   if (kind === 'audio') return chip
   return (
     <HoverCard>
       <HoverCardTrigger asChild>{chip}</HoverCardTrigger>
-      <HoverCardContent side="top" align="start" data-storyboard-mention-preview="true">
+      <HoverCardContent align="start" data-storyboard-mention-preview="true">
         <ReferencePreview asset={asset} removable={removable} />
       </HoverCardContent>
     </HoverCard>

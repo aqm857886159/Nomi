@@ -26,6 +26,9 @@ export type ReferenceInfo = {
 /** url → 小块上显示的名字。没有登记的 url（别的宿主、旧引用）回落到「参考图 N」。 */
 export const ReferenceNamesContext = React.createContext<Readonly<Record<string, string>> | null>(null)
 
+/** 生成框参考行里的图（url）：删掉句子里的小块，图还在参考行、照样会发，要点参考行那张的「×」。别的输入框里删掉小块就是不要这张图了，不提供。 */
+export const ReferenceRowContext = React.createContext<readonly string[]>([])
+
 const REFERENCE_CHIP_NAME_MAX = 8
 
 export function clipReferenceName(name: string, max = REFERENCE_CHIP_NAME_MAX): string {

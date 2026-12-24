@@ -41,6 +41,7 @@
 | 有人嫌字碍事整个藏掉，大图也不说「图已失效」了 | 同一条测试：160 像素那格必须看得见字 |
 | 小格子里换别的内容，整枚小块又会上下跳 | 同一条测试：去掉 `contain-layout` 就红 |
 | 再有地方摆这张缩略图，又叫人点一个不存在的「×」 | 同一条测试：缺省那句带上「×」就红 |
+| 生成框里叫人按退格：小块没了，图还在参考行，生成照样失败 | 同一条测试：生成框那句换成按退格就红 |
 
 ## 4. 靶子独立性检查
 
@@ -52,7 +53,7 @@
 
 这一整块：缩略图没有图可画时，在装它的那一格里画什么
 归谁：格子多宽由浏览器量，CSS 容器查询 https://www.w3.org/TR/css-conditional-5/#container-queries ；占位画什么只归 src/design/media.tsx:47，哪些格子是缩略图格只归 src/workbench/assets/AssetTile.tsx:160
-我们哪里绕开了它：src/workbench/assets/AssetTile.tsx:197（修前直接画 `NomiImage`，没有东西告诉占位格子多宽）；src/workbench/assets/AssetInlineReference.tsx:68（修前把里面内容的基线交给整行去对齐）
+我们哪里绕开了它：src/workbench/assets/AssetTile.tsx:197（修前直接画 `NomiImage`，没有东西告诉占位格子多宽）；src/workbench/assets/AssetInlineReference.tsx:69（修前把里面内容的基线交给整行去对齐）
 
 **成熟实现对照**
 
@@ -76,3 +77,4 @@
 
 - `tests/ux/asset-mention-chip-line.test.mjs`：四种小块同高同位；28 / 40 / 48 像素的格子只画图标、不裁字；72 和 160 像素的格子写出「图已失效」，中英文都不裁。悬停说的话：带「×」的那格才提「×」。
 - 同一个文件：最小窗口的四个角，悬停大图整张看得见（很高的竖图）；图没了时，输入框里的小块说按退格、照做真的删掉，发出去的消息和只读输入框不说。
+- 同一个文件：真的生成框，图没了时叫人点参考行的「×」；卡片开着也点得到，点了以后参考行和句子里一起没。

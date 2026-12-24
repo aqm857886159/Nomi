@@ -55,7 +55,7 @@ import { layerSplitComposerState } from './layerSplitComposerState'
 import { LayerSplitComposerNote } from './LayerSplitComposerNote'
 import { useSendCost } from '../spend/useSendCost'
 import { useSendCostLowBalance } from '../spend/useSendCostLowBalance'
-import { ReferenceNamesContext, resolveReferenceInfos } from '../../assets/referenceNames'
+import { ReferenceNamesContext, ReferenceRowContext, resolveReferenceInfos } from '../../assets/referenceNames'
 import { mentionUrlsInOrder } from '../../assets/promptMentions'
 import { peekAllProjectAssets } from '../../assets/useAllProjectAssets'
 import {
@@ -456,6 +456,7 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
           style={{ cursor: 'text', userSelect: 'text' }}
         >
           <ReferenceNamesContext.Provider value={referenceNames}>
+          <ReferenceRowContext.Provider value={mentionCandidates}>
           <PromptEditor
             className={cn('min-h-[72px]', rewrite.session?.status === 'result' && [
               '[&_.ProseMirror_p:last-of-type]:inline',
@@ -473,6 +474,7 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
             mentionUpload={actions}
             onMentionSelect={(...args) => readOnlyRef.current ? null : onMentionSelect(...args)}
           />
+          </ReferenceRowContext.Provider>
           </ReferenceNamesContext.Provider>
           <input ref={inputRef} hidden type="file" accept="image/*,video/*,audio/*" onChange={onUpload} />
         </div>

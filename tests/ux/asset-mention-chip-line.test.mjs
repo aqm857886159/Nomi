@@ -89,3 +89,23 @@ test.each(['zh-CN', 'en'])('%s：最小窗口的四个角，悬停大图都整�
     expect(await chip('[data-host="readonly"]').count()).toBe(1)
   } finally { await page.close() }
 })
+
+// 生成框里不一样：图是参考行带进来的，只删句子里的小块，图还在参考行、生成照样失败。
+test.each(['zh-CN', 'en'])('%s：生成框里图没了，叫人去参考行点「×」，照着做两处一起没', async (locale) => {
+  const page = await fixture.browser.newPage({ viewport: { width: 1000, height: 720 } })
+  try {
+    await page.goto(`${fixture.url(ENTRY)}?locale=${locale}&box`)
+    await page.addStyleTag({ content: css })
+    const chip = page.locator('[data-host="box"] [data-storyboard-mention-chip]'), card = page.locator('[data-storyboard-mention-preview]')
+    const tile = page.locator('[data-node-composer-references] [data-asset-tile="image"]')
+    await tile.locator('[aria-label] svg').first().waitFor({ state: 'attached' })
+    await chip.hover()
+    const says = ['expiredReference', 'expiredReferenceCause', 'expiredReferenceInRow'].map((key) => i18n.t(`assetLibrary.${key}`, { lng: locale }))
+    await card.getByText(says[1]).waitFor()
+    expect((await card.innerText()).split('\n').filter(Boolean)).toEqual(says)
+    // 卡片开着，鼠标从小块往上走，「×」就在手边，不被卡片挡住。
+    await tile.hover({ timeout: 3000 })
+    await tile.locator('[data-asset-tile-remove]').click({ timeout: 3000 })
+    await expect.poll(async () => ({ tile: await tile.count(), chip: await chip.count() })).toEqual({ tile: 0, chip: 0 })
+  } finally { await page.close() }
+})
