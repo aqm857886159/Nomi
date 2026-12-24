@@ -1,0 +1,63 @@
+// @vitest-environment jsdom
+import { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { MantineProvider } from '@mantine/core'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { TooltipProvider } from '../../design/tooltip'
+import { useWorkbenchStore } from '../workbenchStore'
+import { loadTimeline } from './kernel/timelineSavedForm'
+import { markTimelineIncomingAsset } from './timelineDragPayload'
+import TimelinePanel from './TimelinePanel'
+import type { TimelineClip } from './timelineTypes'
+
+// 平时只有有东西的行；拎着素材进来，能放的那一行才亮出来，并且滚到看得见。
+
+;(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true
+const scrolledTo = vi.fn()
+let root: Root
+let host: HTMLElement
+const lanes = () => [...host.querySelectorAll<HTMLElement>('.workbench-timeline-track')].map((lane) => lane.dataset.trackType)
+function drag(kind: 'enter' | 'leave', what: 'audio' | 'video') {
+  const types: string[] = []
+  markTimelineIncomingAsset({ setData: (type: string) => types.push(type) } as unknown as DataTransfer, { kind: what, durationSeconds: 4 })
+  const event = Object.assign(new Event(`drag${kind === 'enter' ? 'enter' : 'leave'}`, { bubbles: true, cancelable: true }), { dataTransfer: { types } })
+  act(() => { host.querySelector('.workbench-timeline__tracks')!.dispatchEvent(event) })
+}
+
+beforeEach(() => {
+  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }))
+  Element.prototype.scrollIntoView = function (this: Element) { scrolledTo((this as HTMLElement).dataset.trackType) }
+  scrolledTo.mockClear()
+  const clip = { id: 'shot', type: 'video', sourceNodeId: 'node', label: '', url: 'nomi-local://a', startFrame: 0, endFrame: 90, frameCount: 90, offsetStartFrame: 0, offsetEndFrame: 0 } as TimelineClip
+  useWorkbenchStore.setState({ timeline: loadTimeline({ fps: 30, scale: 2, tracks: [{ id: 'videoTrack', type: 'video', clips: [clip] }] }).timeline })
+  host = document.body.appendChild(document.createElement('div'))
+  root = createRoot(host)
+  act(() => root.render(<MantineProvider env="test"><TooltipProvider><TimelinePanel regionLabel="Timeline" /></TooltipProvider></MantineProvider>))
+})
+afterEach(() => {
+  act(() => root.unmount())
+  document.body.replaceChildren()
+  vi.unstubAllGlobals()
+  delete (Element.prototype as Partial<Element>).scrollIntoView
+})
+
+describe('时间轴有几行', () => {
+  it('只有画面就只有画面一行，没有「加一条」那样的空行', () => {
+    expect(lanes()).toEqual(['video'])
+  })
+
+  it('拎着配乐进来：配乐行亮出来并滚到看得见；拎出去就收回', () => {
+    drag('enter', 'audio')
+    expect(lanes()).toEqual(['video', 'audio'])
+    expect(scrolledTo.mock.calls).toEqual([['audio']])
+    drag('leave', 'audio')
+    expect(lanes()).toEqual(['video'])
+  })
+
+  it('拎着镜头进来：画面行本来就在，不多出行、不乱滚', () => {
+    drag('enter', 'video')
+    expect(lanes()).toEqual(['video'])
+    expect(scrolledTo).not.toHaveBeenCalled()
+  })
+})
