@@ -20,7 +20,7 @@ export function operationState(result: unknown): string {
 }
 
 export function isOperationTerminal(result: unknown): boolean {
-  return ['succeeded', 'failed', 'needs_attention', 'cancelled'].includes(operationState(result))
+  return ['succeeded', 'failed', 'needs_attention', 'cancelled', 'partial'].includes(operationState(result))
     || rec(result).nextAction === 'ask_user_to_check_provider_do_not_generate'
 }
 
