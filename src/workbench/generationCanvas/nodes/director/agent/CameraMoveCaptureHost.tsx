@@ -128,13 +128,9 @@ async function persistAndAttach(nodeId: string, fps: number, title: string, capt
   return true
 }
 
-/** 3D-BOX 预演：拼片落盘（只认原项目）→ 挂接 + 写回 ready；修订已变 = 迟到结果，当成完成丢弃（新修订会另起一轮）。 */
-async function persistPreview(nodeId: string, revision: string, sourceFingerprint: string, fps: number, title: string, capture: HeadlessCaptureResult, originProject: ProjectExecutionContext | null): Promise<boolean> {
-  const persisted = await persistDirectorFramesVideo(capture.frames, nodeId, title, fps, originProject)
-  if (!persisted.url || (originProject && !isProjectExecutionContextCurrent(originProject))) return false
-  const node = useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === nodeId)
-  const project = node ? normalizeDirectorProject(node.meta?.[DIRECTOR_PROJECT_META_KEY]) : null
-  const scene = project ? (project.scenes.find((item) => item.id === project.activeSceneId) ?? project.scenes[0]) : undefined
+/** 3D-BOX 预演：必须使用采帧时刻冻结的 capturedProject 计算首帧角色位置，禁止在异步落盘后再重读最新场景。 */
+export async function persistPreview(nodeId: string, revision: string, sourceFingerprint: string, fps: number, title: string, capture: HeadlessCaptureResult, originProject: ProjectExecutionContext | null, capturedProject: DirectorProject): Promise<boolean> {
+  const scene = capturedProject.scenes.find((item) => item.id === capturedProject.activeSceneId) ?? capturedProject.scenes[0]
   const characterLayout = scene
     ? describeCapturedFramePositions({
       scene,
@@ -143,6 +139,8 @@ async function persistPreview(nodeId: string, revision: string, sourceFingerprin
       openingFrame: true,
     })
     : ''
+  const persisted = await persistDirectorFramesVideo(capture.frames, nodeId, title, fps, originProject)
+  if (!persisted.url || (originProject && !isProjectExecutionContextCurrent(originProject))) return false
   const createdAt = Date.now()
   const outcome = applyPreviewCaptured(nodeId, revision, persisted.url, persisted.assetId, { id: createOutputId(), name: title, width: capture.width, height: capture.height, duration: capture.frames.length / fps, createdAt }, sourceFingerprint, characterLayout || undefined)
   if (outcome?.toast) {
@@ -199,7 +197,7 @@ export function CameraMoveCaptureHost(): JSX.Element | null {
 
   // 某次尝试的结局（ok / null / timeout）→ 纯逻辑决定 done / retry / giveUp；只有 done / giveUp 才清标志
   const settleAttempt = React.useCallback(
-    (nodeId: string, key: string, attempt: number, fps: number, outcome: CameraMoveCaptureOutcome, capture: HeadlessCaptureResult | null, revision: string | null, sourceFingerprint?: string) => {
+    (nodeId: string, key: string, attempt: number, fps: number, outcome: CameraMoveCaptureOutcome, capture: HeadlessCaptureResult | null, revision: string | null, sourceFingerprint?: string, capturedProject?: DirectorProject) => {
       if (settledRef.current) return // watchdog 与 onResult 竞态：先到者定结局
       settledRef.current = true
       clearTimers()
@@ -212,7 +210,7 @@ export function CameraMoveCaptureHost(): JSX.Element | null {
           try {
             done = revision === null
               ? await persistAndAttach(nodeId, fps, t('director.agent.cameraMoveReference'), capture, originProject)
-              : sourceFingerprint ? await persistPreview(nodeId, revision, sourceFingerprint, fps, t('director.agent.boxPreview'), capture, originProject) : false // 预演的采帧计划一定带渲染源指纹；没有 = 计划坏了，当失败走重试
+              : sourceFingerprint && capturedProject ? await persistPreview(nodeId, revision, sourceFingerprint, fps, t('director.agent.boxPreview'), capture, originProject, capturedProject) : false // 预演的采帧计划一定带渲染源指纹与工程快照；没有 = 计划坏了，当失败走重试
           } catch {
             done = false // 落盘 / 喂入抛错也当失败，走重试兜底
           }
@@ -284,7 +282,7 @@ export function CameraMoveCaptureHost(): JSX.Element | null {
   const onResult = React.useCallback(
     (result: HeadlessCaptureResult | null) => {
       if (!nodeId || !plan || !processing) return
-      settleAttempt(nodeId, processing.key, attempt, plan.fps, result && result.frames.length >= MIN_FRAME_COUNT ? 'ok' : 'null', result, plan.revision, plan.sourceFingerprint)
+      settleAttempt(nodeId, processing.key, attempt, plan.fps, result && result.frames.length >= MIN_FRAME_COUNT ? 'ok' : 'null', result, plan.revision, plan.sourceFingerprint, plan.project)
     },
     [attempt, nodeId, plan, processing, settleAttempt],
   )

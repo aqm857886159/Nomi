@@ -15,7 +15,7 @@ import { useTranslation } from 'react-i18next'
 import type { GenerationCanvasNode } from '../../../model/generationCanvasTypes'
 import { useGenerationCanvasStore } from '../../../store/generationCanvasStore'
 import { persistDirectorScreenshot } from '../bridge/persistOutputs'
-import { isProjectExecutionContextCurrent, withProjectAction } from '../../../../project/projectCanvasReadSurface'
+import { isProjectExecutionContextCurrent, withProjectAction, type ProjectExecutionContext } from '../../../../project/projectCanvasReadSurface'
 import { createOutputId } from '../model/directorIds'
 import { DIRECTOR_NODE_KIND, DIRECTOR_PROJECT_META_KEY, STAGING_AUTO_CAPTURE_META_KEY } from '../model/directorNodeMeta'
 import { normalizeDirectorProject } from '../model/directorProject'
@@ -46,85 +46,111 @@ function projectWithScreenshot(project: DirectorProject, name: string, assetUrl:
   return { ...project, outputs: { ...project.outputs, screenshots: [output, ...project.outputs.screenshots] } }
 }
 
+/** 站位图落盘与写回画布：必须吃出片时刻冻结的 capturedProject，禁止在异步落盘后再重读最新节点场景。 */
+export async function persistStagingCaptureResult({
+  nodeId,
+  capturedProject,
+  capture,
+  title,
+  prompt,
+  originProject,
+}: {
+  nodeId: string
+  capturedProject: DirectorProject
+  capture: HeadlessCaptureResult | null
+  title: string
+  prompt: string
+  originProject: ProjectExecutionContext | null
+}): Promise<void> {
+  const store = useGenerationCanvasStore.getState()
+  const node = store.nodes.find((candidate) => candidate.id === nodeId)
+  const staging = node ? readStagingAutoCapture(node) : null
+  const clearFlag = () => {
+    const current = useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === nodeId)
+    if (!current) return
+    const meta = { ...(current.meta || {}) }
+    delete meta[STAGING_AUTO_CAPTURE_META_KEY]
+    useGenerationCanvasStore.getState().updateNode(nodeId, { meta })
+  }
+  try {
+    if (!node || !capture || capture.frames.length === 0) return
+    const capturedScene = capturedProject.scenes.find((item) => item.id === capturedProject.activeSceneId) ?? capturedProject.scenes[0]
+    const stagingCharacterPositions = capturedScene
+      ? describeCapturedFramePositions({
+        scene: capturedScene,
+        readback: capture.frameReadbacks[0],
+        aspect: capture.width / Math.max(1, capture.height),
+      })
+      : ''
+    const persisted = await persistDirectorScreenshot(capture.frames[0], nodeId, title, originProject)
+    if (originProject && !isProjectExecutionContextCurrent(originProject)) return
+    const createdAt = Date.now()
+    const imageNode = store.addNode({
+      kind: 'image',
+      title,
+      prompt,
+      position: { x: Math.round(node.position.x + 380), y: Math.round(node.position.y) },
+    })
+    const size = imageNodeSize(capture.width, capture.height)
+    const result = { id: `staging-shot-${imageNode.id}-${createdAt}`, type: 'image' as const, url: persisted.url, assetId: persisted.assetId, raw: persisted.raw, createdAt }
+    const mediaMeta = computeMediaMetaPatch({
+      resultType: result.type,
+      meta: imageNode.meta || {},
+      width: capture.width,
+      height: capture.height,
+    })?.meta
+    store.updateNode(imageNode.id, {
+      result,
+      history: [result],
+      status: 'success',
+      size: { width: size.width, height: size.height },
+      meta: {
+        ...(imageNode.meta || {}),
+        ...(mediaMeta || {}),
+        source: 'director-camera',
+        sourceNodeId: nodeId,
+        // 站位构图图：被当 composition_ref 喂关键帧时触发「构图控制 + 写实重渲染 + 禁文字标签」提示词后缀
+        stagingComposition: true,
+        ...(stagingCharacterPositions ? { stagingCharacterPositions } : {}),
+        localOnly: persisted.localOnly,
+        previewHeight: size.previewHeight,
+      },
+    })
+    store.connectNodes(nodeId, imageNode.id, 'reference')
+    const attach = attachStagingReference(imageNode.id, staging?.targetNodeId)
+    if (attach.kind === 'not_connected') {
+      notifyHostOutcome({ nodeId: imageNode.id, identity: `staging-attach:${imageNode.id}`, reason: attach.reason, message: attach.message })
+    }
+    const latest = useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === nodeId)
+    const latestProject = normalizeDirectorProject(latest?.meta?.[DIRECTOR_PROJECT_META_KEY] ?? capturedProject)
+    store.updateNode(nodeId, { meta: { ...(latest?.meta || node.meta || {}), [DIRECTOR_PROJECT_META_KEY]: projectWithScreenshot(latestProject, title, persisted.url) } })
+  } catch (error) {
+    if (originProject && !isProjectExecutionContextCurrent(originProject)) return
+    throw error
+  } finally {
+    if (!originProject || isProjectExecutionContextCurrent(originProject)) clearFlag()
+  }
+}
+
 export function StagingCaptureHost(): JSX.Element | null {
   const { t } = useTranslation()
   const pendingNode = useGenerationCanvasStore((state) => state.nodes.find(isPendingStaging) ?? null)
   const processingRef = React.useRef<string | null>(null)
 
   const handleResult = React.useCallback(
-    async (nodeId: string, capture: HeadlessCaptureResult | null) => {
+    async (nodeId: string, capturedProject: DirectorProject, capture: HeadlessCaptureResult | null) => {
       // 常驻出图宿主的「动作起点」= 拿到这次离屏截图结果的那一刻：此刻签发原项目，落盘与写回画布只认它。
       const originProject = withProjectAction((issued) => issued) ?? null
-      const store = useGenerationCanvasStore.getState()
-      const node = store.nodes.find((candidate) => candidate.id === nodeId)
-      const staging = node ? readStagingAutoCapture(node) : null
-      const clearFlag = () => {
-        const current = useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === nodeId)
-        if (!current) return
-        const meta = { ...(current.meta || {}) }
-        delete meta[STAGING_AUTO_CAPTURE_META_KEY]
-        useGenerationCanvasStore.getState().updateNode(nodeId, { meta })
-      }
       try {
-        if (!node || !capture || capture.frames.length === 0) return
-        const title = t('director.agent.stagingReference')
-        const persisted = await persistDirectorScreenshot(capture.frames[0], nodeId, title, originProject)
-        if (originProject && !isProjectExecutionContextCurrent(originProject)) return
-        const createdAt = Date.now()
-        const imageNode = store.addNode({
-          kind: 'image',
-          title,
+        await persistStagingCaptureResult({
+          nodeId,
+          capturedProject,
+          capture,
+          title: t('director.agent.stagingReference'),
           prompt: t('director.agent.stagingPrompt'),
-          position: { x: Math.round(node.position.x + 380), y: Math.round(node.position.y) },
+          originProject,
         })
-        const size = imageNodeSize(capture.width, capture.height)
-        const result = { id: `staging-shot-${imageNode.id}-${createdAt}`, type: 'image' as const, url: persisted.url, assetId: persisted.assetId, raw: persisted.raw, createdAt }
-        const mediaMeta = computeMediaMetaPatch({
-          resultType: result.type,
-          meta: imageNode.meta || {},
-          width: capture.width,
-          height: capture.height,
-        })?.meta
-        const current = useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === nodeId)
-        const project = normalizeDirectorProject(current?.meta?.[DIRECTOR_PROJECT_META_KEY] ?? node.meta?.[DIRECTOR_PROJECT_META_KEY])
-        const activeScene = project.scenes.find((item) => item.id === project.activeSceneId) ?? project.scenes[0]
-        const stagingCharacterPositions = activeScene
-          ? describeCapturedFramePositions({
-            scene: activeScene,
-            readback: capture.frameReadbacks[0],
-            aspect: capture.width / Math.max(1, capture.height),
-          })
-          : ''
-        store.updateNode(imageNode.id, {
-          result,
-          history: [result],
-          status: 'success',
-          size: { width: size.width, height: size.height },
-          meta: {
-            ...(imageNode.meta || {}),
-            ...(mediaMeta || {}),
-            source: 'director-camera',
-            sourceNodeId: nodeId,
-            // 站位构图图：被当 composition_ref 喂关键帧时触发「构图控制 + 写实重渲染 + 禁文字标签」提示词后缀
-            stagingComposition: true,
-            ...(stagingCharacterPositions ? { stagingCharacterPositions } : {}),
-            localOnly: persisted.localOnly,
-            previewHeight: size.previewHeight,
-          },
-        })
-        store.connectNodes(nodeId, imageNode.id, 'reference')
-        const attach = attachStagingReference(imageNode.id, staging?.targetNodeId)
-        if (attach.kind === 'not_connected') {
-          notifyHostOutcome({ nodeId: imageNode.id, identity: `staging-attach:${imageNode.id}`, reason: attach.reason, message: attach.message })
-        }
-        const latest = useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === nodeId)
-        const latestProject = normalizeDirectorProject(latest?.meta?.[DIRECTOR_PROJECT_META_KEY] ?? project)
-        store.updateNode(nodeId, { meta: { ...(latest?.meta || node.meta || {}), [DIRECTOR_PROJECT_META_KEY]: projectWithScreenshot(latestProject, title, persisted.url) } })
-      } catch (error) {
-        if (originProject && !isProjectExecutionContextCurrent(originProject)) return
-        throw error
       } finally {
-        if (!originProject || isProjectExecutionContextCurrent(originProject)) clearFlag()
         processingRef.current = null
       }
     },
@@ -139,8 +165,8 @@ export function StagingCaptureHost(): JSX.Element | null {
     [nodeId],
   )
   const onResult = React.useCallback((result: HeadlessCaptureResult | null) => {
-    if (nodeId) void handleResult(nodeId, result)
-  }, [handleResult, nodeId])
+    if (nodeId && project) void handleResult(nodeId, project, result)
+  }, [handleResult, nodeId, project])
 
   if (!pendingNode || !project || !nodeId) return null
   if (processingRef.current && processingRef.current !== nodeId) return null
