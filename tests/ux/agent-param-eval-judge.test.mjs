@@ -176,7 +176,9 @@ describe('题库自检', () => {
     expect(BANK.script.split('\n').filter(Boolean)).toHaveLength(6)
   })
   it('登记了暂不可测的题和原因', () => {
-    expect(task('P39').fixtureUnavailable).toContain('可撤销')
+    expect(BANK.tasks).toHaveLength(38)
+    expect(BANK.tasks.map((t) => t.id)).not.toContain('P39')
+    expect(BANK.untestable.find((item) => item.id === 'P39').why).toContain('可撤销')
     expect(BANK.untestable.length).toBeGreaterThan(0)
     for (const item of BANK.untestable) expect(item.why.length).toBeGreaterThan(10)
   })

@@ -213,6 +213,15 @@ describe('buildTaskCenterView', () => {
   })
 })
 
+it.each([
+  ['NOMI_ERR::custom-script-failed?%7B%22subject%22%3A%22boom%22%7D:: boom', { kind: 'retry_generation', nodeId: 'n', lead: 'open-script', leadContext: 'fixElsewhere' }],
+  ['NOMI_ERR::api-key-missing?%7B%22subject%22%3A%22Acme%22%7D:: no key', { kind: 'retry_generation', nodeId: 'n', lead: 'open-model-access', leadContext: 'apiKey' }],
+  ['NOMI_ERR::reference-limit-exceeded?%7B%22max%22%3A1%2C%22count%22%3A2%7D:: too many', { kind: 'fix_failure', nodeId: 'n', lead: 'edit-references' }],
+])('发送前拦下的行：能去别处修好的带重试，要改参考的只摆领头动作（%s）', (error, action) => {
+  const view = buildTaskCenterView({ entries: [entry({ nodeId: 'n', state: 'error', error })], batches, nodes: [node('n', { status: 'error', error })], fallbackTitle: 'Shot', now: 2000 })
+  expect(view.rows[0]?.action).toEqual(action)
+})
+
 describe('resolveTaskButtonTone', () => {
   it('没结束的（在跑 / 排队 / 等你处理）→ busy；都结束了有失败 → failed；否则安静', () => {
     expect(resolveTaskButtonTone({ running: 1, queued: 0, attention: 0, failed: 0, cancellable: 0 })).toBe('busy')

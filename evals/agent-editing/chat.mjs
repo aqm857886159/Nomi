@@ -1,74 +1,194 @@
 import { createServer } from 'node:http'
-import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
-import { quote, reserve } from './budget.mjs'
+import { redact } from '../../tests/ux/_paidEnvKey.mjs'
+import { issuedUpstream } from '../../tests/ux/_paidRun.mjs'
+import { normalizeUsage, quote, reserve } from './budget.mjs'
 
-// quote permits one choice. Its terminal reason can precede a usage-only SSE
-// frame. Keep one entry per response, including null for a missing reason.
-export function recordChatResponse(trial, raw, price, settle) {
-  const json = raw.trimStart().startsWith('{')
-  const packets = json ? [JSON.parse(raw)] : raw.split(/\r?\n/)
-    .filter(line => /^data:\s*\{/.test(line)).map(line => JSON.parse(line.slice(5)))
-  const reason = packets.map(p => p.choices?.[0]?.finish_reason).findLast(value => typeof value === 'string')
-  trial.finishReasons.push(reason ?? null)
-  const usage = packets.findLast(p => p.usage)?.usage
-  settle(price.actual(usage))
-  trial.usage.push({ prompt: usage.prompt_tokens, completion: usage.completion_tokens })
-  return json ? 'application/json' : 'text/event-stream'
+// Allowlist the exact metered routes: OpenAI-compatible chat completions or Gemini native /v1beta streamGenerateContent
+// for the configured model only. Reject path smuggling, encoded separators, unexpected query params (including ?key=).
+export function classifyPaidRequest(rawUrl, method, model) {
+  if (method !== 'POST' || typeof rawUrl !== 'string' || !rawUrl.startsWith('/') || rawUrl.startsWith('//')) return null
+  const pathPart = rawUrl.split('?', 1)[0]
+  if (/[\\#]|%(?:2e|2f|3a|5c)/i.test(pathPart) || pathPart.includes('..') || pathPart.includes('//')) return null
+  if (/^(?:\/v1)?\/chat\/completions$/.test(rawUrl)) return { protocol: 'openai', path: pathPart }
+  const expectedGeminiPath = `/v1beta/models/${model.modelKey}:streamGenerateContent`
+  if (pathPart === expectedGeminiPath) {
+    const queryIndex = rawUrl.indexOf('?')
+    if (queryIndex !== -1 && rawUrl.slice(queryIndex + 1) !== 'alt=sse') return null
+    return { protocol: 'gemini', path: pathPart }
+  }
+  return null
 }
 
-// Electron gets only loopback addresses and fixture credentials. Only the exact
-// selected chat route can leave this process, and only during the measured turn.
-export async function chatRelay({ model, rates, ledger, trial, persist }) {
-  if (process.env.NOMI_SPEND_OK !== '1' || process.env.CI || process.env.NOMI_PAID_REHEARSAL) throw Error('Live run not authorized')
-  const deepseek = model.provider === 'deepseek'
-  const key = deepseek ? process.env.DEEPSEEK_API_KEY : process.env.APIMART_API_KEY
-  if (!key?.trim()) throw Error('Missing ' + model.provider + ' credential')
-  const endpoint = deepseek ? 'https://api.deepseek.com/v1/chat/completions' : 'https://api.apimart.ai/v1/chat/completions'
-  const route = '/' + randomUUID() + '/v1'
-  let active = false, busy = false, failure
+// quote permits one choice/candidate. Its terminal reason can precede a usage-only SSE
+// frame. Keep one entry per response, including null for a missing reason.
+export function recordChatResponse(trial, raw, price, settle) {
+  const protocol = price?.protocol ?? 'openai'
+  const trimmed = raw.trimStart()
+  const jsonObject = trimmed.startsWith('{')
+  const jsonArray = protocol === 'gemini' && trimmed.startsWith('[')
+  let packets
+  if (jsonObject || jsonArray) {
+    const parsed = JSON.parse(raw)
+    packets = jsonArray ? parsed : [parsed]
+    if (!Array.isArray(packets) || packets.some(p => !p || typeof p !== 'object' || Array.isArray(p))) {
+      throw Error('Invalid chat response')
+    }
+  } else {
+    packets = []
+    for (const block of raw.split(/\r?\n\r?\n/)) {
+      const dataLines = block.split(/\r?\n/).filter(line => line.startsWith('data:'))
+      if (!dataLines.length) continue
+      const payload = dataLines.map(line => line.slice(line.startsWith('data: ') ? 6 : 5)).join('\n').trim()
+      if (!payload || payload === '[DONE]') continue
+      packets.push(JSON.parse(payload))
+    }
+    if (packets.some(p => !p || typeof p !== 'object' || Array.isArray(p))) {
+      throw Error('Invalid chat response')
+    }
+  }
+  if (packets.some(p => p.error)) throw Error('Invalid usage')
+  const isGemini = protocol === 'gemini'
+  const reason = packets.map(p => isGemini ? p.candidates?.[0]?.finishReason : p.choices?.[0]?.finish_reason)
+    .findLast(value => typeof value === 'string')
+  trial.finishReasons.push(reason ?? null)
+  const usageKey = isGemini ? 'usageMetadata' : 'usage'
+  const rawUsage = packets.findLast(p => Object.hasOwn(p, usageKey))?.[usageKey]
+  settle(price.actual(rawUsage))
+  const normalized = price.normalize ? price.normalize(rawUsage) : normalizeUsage(protocol, rawUsage)
+  if (normalized.badCache) trial.badCacheCounts = (trial.badCacheCounts ?? 0) + 1
+  trial.usage.push({
+    prompt: normalized.prompt,
+    completion: normalized.completion,
+    cached: normalized.cached,
+    ...(normalized.reasoning !== undefined ? { reasoning: normalized.reasoning } : {}),
+  })
+  return jsonObject || jsonArray ? 'application/json' : 'text/event-stream'
+}
+
+// A rehearsal may only reach a stand-in on this machine, a real run only https. Either one the wrong way round sends nothing.
+const loopbackHosts = new Set(['127.0.0.1', 'localhost', '[::1]'])
+export function vendorOrigin({ target, rehearsal }) {
+  if (!target) throw Error('No vendor address to forward to')
+  const url = new URL(target)
+  if (rehearsal) {
+    if (url.protocol !== 'http:' || !loopbackHosts.has(url.hostname)) throw Error('A rehearsal forwards only to this machine')
+  } else if (url.protocol !== 'https:' || loopbackHosts.has(url.hostname)) throw Error('A real run forwards only to an https vendor')
+  return url.origin
+}
+
+// The only reads the app makes during a trial, all free and read-only. Anything else is not passed on and fails the run.
+//   /v1/user/balance, /v1/balance: read by the app's account balance (electron/ai/onboarding/vendorAccountBalance.ts);
+//   /v1/balance is also the key check when an account is connected (credentialProbe in electron/catalog/apimartVendor.ts).
+//   /models, /v1/models: the app's model-list check, once at startup and then daily (electron/ai/onboarding/catalogReconciliation.ts).
+//   Listing models runs no model, so nothing is billed. A bare vendor address is tried at /models first, then /v1/models.
+export const allowedReads = ['/v1/user/balance', '/v1/balance', '/models', '/v1/models']
+
+// Stands between the app and one vendor. The app signs its own requests, so nobody types a key and none is configured here.
+// Auth headers (Authorization, x-goog-api-key) go on unchanged to the issued origin only, stay in memory for the final leak check,
+// and are never printed or saved. The listed reads pass through. The metered chat/Gemini routes pass only during the measured turn,
+// priced before leaving via the single quote/reserve owner. Nothing else does.
+// It cannot be started on its own: the vendor address comes only from an upstream the paid entry handed out.
+export async function chatRelay({ upstream, model, rates, ledger, trial, persist }) {
+  if (!ledger.single || !ledger.stage) throw Error('A zero cap sends nothing')
+  const issued = issuedUpstream(upstream)
+  if (!issued) throw Error('The relay takes its vendor address from the paid entry only')
+  const origin = vendorOrigin(issued)
+  const keys = new Set(), unexpected = new Set(), closing = new AbortController()
+  let active = false, busy = false, failure, relayHost = ''
+  const forward = (url, { method, headers }, body) => {
+    if (new URL(url).origin !== origin) throw Error('Refused cross-origin request')
+    const authorization = headers.authorization
+    const googApiKey = headers['x-goog-api-key']
+    if (authorization) keys.add(authorization.replace(/^Bearer\s+/i, ''))
+    if (googApiKey) keys.add(googApiKey)
+    return fetch(url, {
+      method, body, redirect: 'error', signal: AbortSignal.any([closing.signal, AbortSignal.timeout(90_000)]),
+      headers: {
+        accept: headers.accept ?? '*/*',
+        ...(authorization && { authorization }),
+        ...(googApiKey && { 'x-goog-api-key': googApiKey }),
+        ...(body && { 'content-type': 'application/json' }),
+      },
+    })
+  }
   const server = createServer(async (req, res) => {
-    if (!active || failure || busy || req.method !== 'POST' || req.url !== route + '/chat/completions') {
-      res.writeHead(403).end()
+    const refuse = () => res.writeHead(403).end()
+    // A path starting with a single slash and matching Host cannot change the host in front of it. Anything else could.
+    if (!req.url.startsWith('/') || req.url.startsWith('//') || (req.headers.host && req.headers.host !== relayHost)) return refuse()
+    let url
+    try {
+      const target = new URL(req.url, origin)
+      if (target.origin !== origin) return refuse()
+      url = target.href
+    } catch { return refuse() }
+    if (req.method === 'GET') {
+      const read = req.url.split('?')[0]
+      ;(trial.reads ??= []).push(read)
+      if (!allowedReads.includes(read)) {
+        unexpected.add(read)
+        failure ??= Error('Unexpected read')
+        return refuse()
+      }
+      try {
+        const upstream = await forward(url, req)
+        res.writeHead(upstream.status, { 'Content-Type': upstream.headers.get('content-type') ?? 'application/json' }).end(await upstream.text())
+      } catch { res.writeHead(502).end() }
       return
+    }
+    if (!active || failure || busy) return refuse()
+    const route = classifyPaidRequest(req.url, req.method, model)
+    if (!route) {
+      failure = Error('Unpriced request ' + req.method + ' ' + req.url.split('?')[0])
+      return refuse()
     }
     busy = true
     try {
       let raw = ''
       for await (const chunk of req.setEncoding('utf8')) raw += chunk
       const body = JSON.parse(raw)
-      const price = quote(rates, model, body)
+      const price = quote(rates, model, body, route.protocol)
       if (!active) throw Error('Turn closed')
       const settle = reserve(ledger, trial, price.upper)
       persist()
-      const upstream = await fetch(endpoint, {
-        method: 'POST', redirect: 'error', signal: AbortSignal.timeout(90_000), body: JSON.stringify(body),
-        headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
-      })
-      if (!upstream.ok) throw Error('Chat HTTP ' + upstream.status)
-      // Settle before delivering [DONE], so a tool continuation cannot outrun its charge.
+      const upstream = await forward(url, req, JSON.stringify(body))
+      // Settle before delivering the reply, so a tool continuation cannot outrun its charge.
       const response = await upstream.text()
+      if (!upstream.ok) throw Error('Chat HTTP ' + upstream.status + ' ' + response)
       const contentType = recordChatResponse(trial, response, price, settle)
       persist()
       res.writeHead(200, { 'Content-Type': contentType }).end(response)
     } catch (error) {
-      failure = error instanceof SyntaxError ? Error('Invalid chat response') : error
-      res.writeHead(403).end()
+      failure = Error(error instanceof SyntaxError ? 'Invalid chat response' : redact(error.message, [...keys]).slice(0, 300))
+      refuse()
     } finally {
       busy = false
     }
   })
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
+  relayHost = '127.0.0.1:' + server.address().port
+  // Names every unlisted read and everything read so far, so one run is enough to see them all.
+  const check = () => {
+    if (unexpected.size) throw Error('Unexpected read: ' + [...unexpected].join(', ') + '. All reads: ' + [...new Set(trial.reads)].join(', '))
+    if (failure) throw failure
+  }
   return {
-    baseURL: 'http://127.0.0.1:' + server.address().port + route,
-    start() { active = true },
-    check() { if (failure) throw failure },
+    origin: 'http://127.0.0.1:' + server.address().port,
+    keys,
+    // An unexpected read before the turn stops the run here, before anything is spent.
+    start() { check(); active = true },
+    check,
+    stop() {
+      active = false
+      check()
+      if (!trial.usage.length) throw Error('No metered dialogue')
+    },
     async close() {
       active = false
+      closing.abort()
+      server.closeAllConnections()
       await new Promise(resolve => server.close(resolve))
-      if (failure) throw failure
-      if (!trial.usage.length) throw Error('No metered dialogue')
     },
   }
 }

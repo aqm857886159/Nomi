@@ -1,7 +1,6 @@
 /**
- * 仓库测试车道的唯一正本：`vitest.config.ts`（include 与孤儿自检）和
- * `scripts/test-focused.mjs`（非源码改动反查过滤）都从这里读取同一份规则，
- * 避免两处手抄导致车道归属漂移。
+ * 仓库测试车道的唯一正本：什么算测试文件、归谁跑、没人认领怎么红，都只在这里。
+ * `vitest.config.ts`（include 与孤儿自检）和 `scripts/test-focused.mjs`（快检选测）只来问，不自己猜。
  *
  * @typedef {{ root?: string, dir?: string, suffix: string }} LaneRule
  * @typedef {LaneRule & { script: string, why: string }} OtherLaneRule
@@ -50,11 +49,50 @@ export function ruleClaims(rule, file) {
 }
 
 /**
+ * 长得像测试的文件。`.node-test.*` 不在内，它由 `test:node-suites` 收。
+ * @param {string} file
+ * @returns {boolean}
+ */
+export function isTestStyleFile(file) {
+  return /\.(?:test|spec)\.[cm]?[jt]sx?$/.test(file)
+}
+
+/**
+ * 认领这份文件的专用车道；归默认 Vitest 车道的、没人认领的都是 undefined。
+ * @param {string} file
+ * @returns {OtherLaneRule | undefined}
+ */
+export function otherLaneOf(file) {
+  return OTHER_LANES.find((rule) => ruleClaims(rule, file))
+}
+
+/**
  * 是否由默认 Vitest 车道认领（在 VITEST_LANE 内且不属于 OTHER_LANES 专用车道）。
  * @param {string} file
  * @returns {boolean}
  */
 export function isDefaultVitestFile(file) {
-  return VITEST_LANE.some((rule) => ruleClaims(rule, file))
-    && !OTHER_LANES.some((rule) => ruleClaims(rule, file))
+  return VITEST_LANE.some((rule) => ruleClaims(rule, file)) && !otherLaneOf(file)
+}
+
+/**
+ * 没有任何车道认领的测试样式文件 = 静静躺着不跑的测试。
+ * @param {readonly string[]} files
+ * @returns {string[]}
+ */
+export function findOrphanTests(files) {
+  return files.filter((file) => isTestStyleFile(file) && !isDefaultVitestFile(file) && !otherLaneOf(file))
+}
+
+/**
+ * 有孤儿就红：写了测试却没人跑，比没写更糟（看起来有覆盖）。
+ * @param {readonly string[]} files
+ */
+export function assertTestsClaimed(files) {
+  const orphans = findOrphanTests(files)
+  if (orphans.length === 0) return
+  throw new Error(
+    `以下测试文件没有任何车道认领，会静静躺着不跑：\n  ${orphans.join('\n  ')}\n`
+      + '改 scripts/lib/testLanes.mjs：放进 VITEST_LANE，或在 OTHER_LANES 登记 runner。',
+  )
 }

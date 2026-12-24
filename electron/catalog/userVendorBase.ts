@@ -23,6 +23,24 @@ export function userVendorBaseUrl(vendor: { key?: string; baseUrlHint?: string |
   return String(vendor?.baseUrlHint ?? "").trim().replace(/\/+$/, "");
 }
 
+/**
+ * In E2E loopback fixture mode for the named vendor, route both `baseUrlHint` and
+ * the fixture copy of `credentialBinding.origin` to the loopback origin (matching
+ * Engine B's `networkVendor` in `apimartGenerationProvider.ts`). Never mutates
+ * catalog state and returns `vendor` unchanged outside the fixture gate.
+ */
+export function withFixtureVendorBase<T extends { key?: string; baseUrlHint?: string | null; credentialBinding?: { origin: string } }>(vendor: T): T {
+  const fixture = vendor.key && vendor.key === e2eFixtureVendorKey()
+    ? productionFixtureBaseOriginFromEnv(process.env)
+    : undefined;
+  if (!fixture) return vendor;
+  return {
+    ...vendor,
+    baseUrlHint: fixture,
+    ...(vendor.credentialBinding ? { credentialBinding: { ...vendor.credentialBinding, origin: fixture } } : {}),
+  };
+}
+
 /** base 末尾若已带 /v1（用户可能这样填），去掉再拼 endpointPath（路径自己带 /v1）。 */
 function joinBase(base: string, path: string): string {
   return `${base.replace(/\/v1$/i, "")}${path}`;

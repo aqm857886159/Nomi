@@ -176,9 +176,9 @@ describe("GPT-6：Agent 文本请求走 Responses 协议", () => {
         });
         expect(lane.projection().thinking.level).toBe("medium");
         const parts = lane.projection().parts;
-        const results = parts.filter((part) => part.kind === "tool-result");
+        const results = parts.filter((part) => part.kind === "tool");
         expect(results, "tool results").toHaveLength(2);
-        for (const result of results) expect(result, "tool result is not an error").toMatchObject({ isError: false });
+        for (const result of results) expect(result, "tool result is not an error").toMatchObject({ toolCall: { status: "completed" } });
         expect(parts.filter((part) => part.kind === "assistant-text").at(-1), "final reply").toMatchObject({ text: "All steps done." });
 
         // 回放：第 2 次起，上一轮的推理条目原样在场，且排在它同一响应的工具调用前面。

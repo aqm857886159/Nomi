@@ -1,0 +1,134 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-24-agent-compaction-blindspot",
+  "problem_type": "compaction-fallback-drops-nomi-input-and-dynamic-system-tokens",
+  "symptom": "When context_edit invalidates lastUsageIndex, compaction fallback undercounts projected context (collapsing ~63,150 tokens to ~1,032 tokens); persisted compaction summaries append a stale defaults-less model index; keepRecentTokens=5_000 is unreachable at the default 80k budget.",
+  "direct_cause": "maybeCompactLaneSession counted only normalized message entries without the unpersisted dynamic system head tokens when lastUsageIndex was null, concatenated defaults-less formatLaneModelIndex onto persisted result.summary, and clamped keepRecentTokens at threshold/16 (3,750 at threshold=60,000).",
+  "class_root": "Missing single-source context budget accounting across pi compaction's usage-invalidation fallback path and live system-prompt injection.",
+  "affected_population": [
+    "All Nomi desktop Agent lane sessions whose assistant usage is invalidated by context_edit or compaction",
+    "Long Agent sessions exceeding the default 80k context token budget"
+  ],
+  "scope_paths": [
+    "electron/agentLane/laneContextBudget.mts",
+    "electron/agentLane/laneHostDrive.mts"
+  ],
+  "entry_points": [
+    "Agent lane pre-turn, post-turn, and overflow compaction checks (maybeCompactLaneSession via compactSession)"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "Verified directly against installed node_modules/@earendil-works/pi-coding-agent/dist/core/compaction/compaction.js (1.10.0), which omits unpersisted dynamic system messages and custom role 'nomi.input' during fallback estimation.",
+  "invariants": [
+    "When estimate.lastUsageIndex is null, maybeCompactLaneSession adds dynamic systemTokens (from composeSystemHead via pi's own estimateTokens) to the normalized branch projection tokens.",
+    "nomi.input entries are normalized to role 'user' with preserved entry IDs so prepareCompaction recognizes them as valid turn-start cut points.",
+    "Persisted compaction summaries keep result.summary and chronological creator words without concatenating a stale defaults-less model index.",
+    "keepRecentTokens=5_000 is reachable at the default 80k context budget (threshold=60_000, clamped at threshold/8)."
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/agentLane/laneContextBudget.mts",
+    "tests": [
+      "electron/agentLane/laneCompactionBlindspot.test.ts",
+      "electron/agentLane/laneInputViewNormalization.test.ts"
+    ]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-24",
+  "context": {
+    "kind": "runtime-stale",
+    "evidence": "After context_edit invalidated lastUsageIndex, fallback token estimation omitted dynamic system+tools tokens and persisted summaries appended a stale defaults-less model index."
+  },
+  "doors": [
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneHostDrive.mts",
+      "symbol": "maybeCompactLaneSession"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneContextBudget.mts",
+      "symbol": "normalizeLaneBranchForPi"
+    }
+  ],
+  "door_reduction": {
+    "before": 2,
+    "after": 2,
+    "why_not": "laneHostDrive.mts owns the live dynamic system head and passes a lazy systemTokens callback into laneContextBudget.mts's single compaction helper."
+  },
+  "generality_proof": "Every Agent lane compaction check and preparation passes through maybeCompactLaneSession and normalizeLaneBranchForPi, with composeSystemHead serving as the single source for both live requests and fallback system token counts.",
+  "shared_boundaries": [
+    {
+      "path": "electron/agentLane/laneContextBudget.mts",
+      "symbol": "maybeCompactLaneSession",
+      "responsibility": "Owns normalized branch token estimation (adding dynamic systemTokens on fallback), cut-point preparation preserving nomi.input IDs, threshold/8 keepRecentTokens clamp, and pure summary persistence."
+    },
+    {
+      "path": "electron/agentLane/laneHostDrive.mts",
+      "symbol": "createLaneHostDrive",
+      "responsibility": "Single builder (internal composeSystemHead) for the live fullSystemPrompt + tool declarations shared by request construction and compaction fallback token estimation."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/agentLane/laneHostDrive.mts",
+      "entry_point": "compactSession",
+      "disposition": "enforced",
+      "evidence": "Passes lazy systemTokens callback backed by composeSystemHead into maybeCompactLaneSession."
+    },
+    {
+      "path": "electron/agentLane/laneHostDrive.mts",
+      "entry_point": "buildRequestContext",
+      "disposition": "enforced",
+      "evidence": "Reuses composeSystemHead so request and compaction estimate count the exact same system prompt and tool declarations."
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Every session that folds a superseded read via appendContextEdit hits the lastUsageIndex === null fallback path deterministically.",
+    "same_class_scan": [
+      "node scripts/door-map.mjs maybeCompactLaneSession",
+      "git grep -n 'laneCompactionSettings|maybeCompactLaneSession' -- electron/agentLane/"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/agentLane/laneContextBudget.mts",
+    "invariant": "Fallback token estimation, live request building, and compaction summary persistence derive from composeSystemHead and normalizeLaneBranchForPi without duplicating or persisting stale model indexes.",
+    "failure_mode": "The divergent fallback path (ignoring dynamic systemTokens), stale model-index concatenation onto result.summary, and unreachable threshold/16 clamp are removed.",
+    "exception_policy": "none",
+    "strategy": "Reuse composeSystemHead lazily for compaction fallback systemTokens, remove current from appendCompaction, and raise keepRecentTokens clamp from threshold/16 to threshold/8.",
+    "artifacts": [
+      "electron/agentLane/laneContextBudget.mts",
+      "electron/agentLane/laneHostDrive.mts"
+    ]
+  },
+  "regression_tests": [
+    "electron/agentLane/laneCompactionBlindspot.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/agentLane/laneCompactionBlindspot.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/agentLane/laneContextBudget.mts"
+    ],
+    "rationale": "Removed concatenation of stale defaults-less current model index onto persisted compaction summaries and replaced threshold/16 with threshold/8."
+  },
+  "dependency_lifecycle": {
+    "decision": "retain-with-exit",
+    "rationale": "@earendil-works/pi-coding-agent@1.10.0 compaction.js hard-codes message.role switch cases and has no external system-token callback; retaining 1.10.0 with normalizeLaneBranchForPi + systemTokens avoids patching node_modules.",
+    "current": "@earendil-works/pi-coding-agent@1.10.0",
+    "target": "@earendil-works/pi-coding-agent release with custom-role compaction hooks and external system-token budget",
+    "exit_criteria": [
+      "Upstream prepareCompaction and estimateProjectedContextTokens accept custom role projection and external system token offsets",
+      "Replace normalizeLaneBranchForPi + systemTokens wrapper with native options while keeping laneCompactionBlindspot.test.ts green"
+    ]
+  },
+  "migration": "No persisted schema migration required; existing v3 transcripts and v0.24.1 fixtures remain readable unchanged.",
+  "residual_risks": [
+    "Fallback systemTokens uses pi's chars/4 estimateTokens heuristic rather than provider tokenizer counts when usage is invalidated."
+  ]
+}

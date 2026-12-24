@@ -288,11 +288,23 @@ export function createProductionRunLock(deps: ProductionRunLockDeps) {
     if (durable) fsyncDirectory(deps.filePath);
   }
 
-  async function withLock<T>(callback: (lease: ProductionRunLockLease) => Promise<T> | T): Promise<T> {
-    const lease = acquire();
+  /**
+   * 拿着锁干活只走这里：干多久续多久，干完才放，调用方没有「忘了续」这一步。`lease` 只给先要自己抢到锁的人（要等待、
+   * 要清死锁文件）。续不上（被别人接走、睡过了租期）不复活，由 `assertOwned` 在下一次写之前说。
+   */
+  async function withLock<T>(callback: (lease: ProductionRunLockLease) => Promise<T> | T, lease: ProductionRunLockLease = acquire()): Promise<T> {
+    const heartbeat = setInterval(() => {
+      try {
+        renew(lease);
+      } catch {
+        // 丢了就丢了；一时的读写错误下一拍再试。定时器里抛出去是未捕获异常。
+      }
+    }, Math.ceil(leaseMs / 3));
+    heartbeat.unref();
     try {
       return await callback(lease);
     } finally {
+      clearInterval(heartbeat);
       try {
         release(lease);
       } catch {

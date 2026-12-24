@@ -12,8 +12,10 @@ import { projectCanvasRead } from '../shared/agentCapabilities/canvasRead'
 import type { TimelineReadInput } from '../shared/agentCapabilities/timelineRead'
 import { createDesktopLaneTools } from './laneDesktopTools'
 import { SurfacePortWireError } from '../shared/surfacePortBinding'
+import { laneToolMetaOf, laneToolTextOf } from '../shared/agentLane/laneContracts'
 import { openLane } from './laneHost.mjs'
 import { createHttpFixture } from '../../tests/agent-runtime/httpFixture.mjs'
+import { openAndCommit } from '../capabilityCore/canvasReadSurfaceTestSupport'
 
 const desktopRuntime = vi.hoisted(() => ({ registry: undefined as unknown }))
 vi.mock('../capabilityCore/canvasReadSurfaceRuntime', () => ({ canvasReadSurfaceRuntime: desktopRuntime }))
@@ -36,7 +38,7 @@ async function fixture(toolName: string, args: Record<string, unknown>, stale = 
   const registry = createCanvasReadSurfaceRegistry({ ownerAuthority, resolveProjectIdentity: async () => ({ ...binding,
     canonicalRootPath: root, canonicalRootDigest: 'reads-fixture-root' }) })
   const suspension = registry.suspend(owner, { surfaceInstanceId: 'reads-surface' })
-  const committed = await registry.commitCanvasRead(owner, { projectId: binding.projectId, suspension })
+  const committed = await openAndCommit(registry, owner, { projectId: binding.projectId, suspension })
   const session = registry.openProjectSession(owner, committed.binding)
   desktopRuntime.registry = registry
   const canvasRead = vi.fn(async () => canvasSource)
@@ -69,8 +71,13 @@ async function fixture(toolName: string, args: Record<string, unknown>, stale = 
       policy: () => ({ mode: 'request' }) } })
   cleanups.push(() => lane.close())
   await lane.execute({ kind: 'prompt', text: 'Read the current surface.' })
-  const result = lane.projection().parts.find(part => part.kind === 'tool-result')
-  if (!result || result.kind !== 'tool-result') throw new Error('Missing actual lane tool result')
+  const toolPart = lane.projection().parts.find(part => part.kind === 'tool')
+  if (!toolPart || toolPart.kind !== 'tool') throw new Error('Missing actual lane tool result')
+  const result = {
+    isError: toolPart.toolCall.status === 'failed',
+    text: laneToolTextOf(toolPart.toolCall),
+    failure: laneToolMetaOf(toolPart.toolCall)?.failure,
+  }
   return { result, lane, timelineRead, canvasRead, documentRead }
 }
 

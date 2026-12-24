@@ -495,8 +495,8 @@ describe('rehearsal · 上次演练的提醒（只提醒，不拦）', () => {
     expect(rehearsalEndpointOf('tests/ux/x.paid.mjs', { 'x.paid.mjs': { endsAt: 'vendor-read', why: '只查列表' } })).toBe('vendor-read')
     expect(rehearsalEndpointOf('tests/ux/y.paid.mjs', { 'x.paid.mjs': { endsAt: 'vendor-read', why: '只查列表' } })).toBe('vendor-create')
     for (const [script, row] of Object.entries(REHEARSAL_ENDPOINTS)) {
-      expect(script).toMatch(/\.paid\.mjs$/)
-      expect(fs.existsSync(path.join('tests', 'ux', script))).toBe(true)
+      // 只有经总闸花钱的脚本才需要声明终点；文件不在读这一行就抛。
+      expect(fs.readFileSync(path.join('tests', 'ux', script), 'utf8')).toMatch(/\bopenPaidWalk\s*\(/)
       expect(REHEARSAL_STATIONS).toContain(row.endsAt)
       expect(row.endsAt).not.toBe('vendor-create')
       expect(String(row.why ?? '').length).toBeGreaterThan(4)
@@ -743,6 +743,25 @@ describe('rehearsal · openPaidWalk 接线（假 App）', () => {
   it('替身只在不要 Key 那档起；不演练、real-key 档都不起', async () => {
     const { deps, root } = fakeWalk()
     await openPaidWalk('x.paid.mjs', 'x', MODELS, { ...deps, env: { NOMI_SPEND_OK: '1', CI: '', APIMART_API_KEY: 'sk-real-looking-key-0123456789', NOMI_REAL_PROFILE_USER_DATA: path.join(root, 'none') }, remindRehearsal: () => {} })
+    expect(deps.startStandIn).not.toHaveBeenCalled()
+  })
+
+  it('real-key 档脚本点名要本机上游才起一个供应商替身：放行名单仍是空的，上游只在本机', async () => {
+    const { deps, root } = fakeWalk()
+    const env = { NOMI_PAID_REHEARSAL: 'real-key', CI: '', APIMART_API_KEY: 'sk-real-looking-key-0123456789', NOMI_REAL_PROFILE_USER_DATA: path.join(root, 'none') }
+    deps.startStandIn.mockResolvedValue({ origin: 'http://127.0.0.1:4010', redirect: { from: 'https://api.apimart.ai', to: 'http://127.0.0.1:4010' }, close: async () => {} })
+    const paid = await openPaidWalk('x.paid.mjs', 'x', MODELS, { ...deps, env, standInWithRealKey: true })
+    expect(deps.startStandIn).toHaveBeenCalledTimes(1)
+    expect(deps.startStandIn.mock.calls[0][0]).not.toHaveProperty('freeAnswers')
+    expect(paid.walk.report.networkAllowlist).toEqual([])
+    expect(paid.vendorUpstream().target).toBe('http://127.0.0.1:4010')
+  })
+
+  it('real-key 演练授权了两家：直接停下，一个替身都不起', async () => {
+    const { deps, root } = fakeWalk()
+    const env = { NOMI_PAID_REHEARSAL: 'real-key', CI: '', APIMART_API_KEY: 'sk-real-looking-key-0123456789', METASO_API_KEY: 'mk-real-looking-key-0123456789', NOMI_REAL_PROFILE_USER_DATA: path.join(root, 'none') }
+    const two = [...MODELS, { vendorKey: 'metaso', modelKey: 'x' }]
+    await expect(openPaidWalk('x.paid.mjs', 'x', two, { ...deps, env, standInWithRealKey: true })).rejects.toThrow(/一次只跑一家/)
     expect(deps.startStandIn).not.toHaveBeenCalled()
   })
 

@@ -34,9 +34,9 @@ export type PreviewExportState = {
 
 export const PREVIEW_EXPORT_IDLE: PreviewExportState = { status: 'idle', progress: 0, cancelling: false }
 
-/** 忙 = 这三个阶段。判据只此一处，顶栏与预览共用（此前只有 TimelinePreview 私有一份）。 */
+/** 忙 = 这两个阶段。判据只此一处，顶栏与预览共用（此前只有 TimelinePreview 私有一份）。 */
 export function isPreviewExportBusy(status: PreviewExportStatus): boolean {
-  return status === 'preparing' || status === 'recording' || status === 'converting'
+  return status === 'preparing' || status === 'converting'
 }
 
 /**
@@ -45,7 +45,6 @@ export function isPreviewExportBusy(status: PreviewExportStatus): boolean {
  */
 const PREVIEW_EXPORT_STAGE_KEYS = {
   preparing: 'timelinePreview.exportStage.preparing',
-  recording: 'timelinePreview.exportStage.recording',
   converting: 'timelinePreview.exportStage.converting',
 } as const
 

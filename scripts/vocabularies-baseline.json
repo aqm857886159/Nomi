@@ -1,5 +1,5 @@
 {
-  "debtCap": 35,
+  "debtCap": 33,
   "converged": [
     {
       "reason": "阶段 4 前置 ③：observeStream.mts 搬成 electron/agentLane/laneStreamObserver.mts 时，把两处手抄的 [first-response | idle] 改成 NonNullable<RuntimeErrorFacts['timeoutPhase']> 派生——正是这两条 debt 自己写的收敛办法。canonical owner 同批从 harness/runtime/runtimePort.ts 搬到 electron/shared/agentCapabilities/transportContracts.ts（它的消费者全都活过阶段 4 的切换），所以 survivingOwner 记的是新住址。",
@@ -2013,22 +2013,10 @@
       "members": [
         "converting",
         "done",
-        "preparing",
-        "recording"
+        "preparing"
       ],
-      "reason": "导出/编码流水线的领域状态（converting / done / preparing / recording），成员对应准备、录制、封装或终止阶段，不能用通用任务态替代。",
+      "reason": "导出流水线的领域状态（preparing / converting / done），成员对应准备、渲染或完成阶段，不能用通用任务态替代。",
       "site": "src/workbench/export/exportApi.ts::type:ExportProgressStatus/type-union"
-    },
-    {
-      "members": [
-        "done",
-        "error",
-        "idle",
-        "preparing",
-        "recording"
-      ],
-      "reason": "**本地导出录制**状态机，preparing/recording 是 MediaRecorder 的真实阶段，无法映射到任务态。",
-      "site": "src/workbench/export/timelineWebmExport.ts::type:ExportStatus/type-union"
     },
     {
       "members": [
@@ -2351,6 +2339,41 @@
       ],
       "reason": "官网活演示轨迹自己的播放状态（src/siteDemo）：自动演示播放中 / 被暂停 / 播完 / 访客接手 / 还没开播。只活在演示页内存里，应用里没有同一件事（时间轴播放头只有播放 / 暂停，没有「交给访客」），不与它合并。",
       "site": "src/siteDemo/kit/demoTrack.ts::type:TrackStatus/type-union"
+    },
+    {
+      "members": [
+        "closed",
+        "connecting",
+        "disconnected",
+        "error",
+        "ready"
+      ],
+      "reason": "ACP 外部 Agent 子进程宿主的连接生命周期状态（electron/agentHost/acpHost.ts，参照 AionUi 可靠性状态机）。只描述本机 stdio 适配器进程的连断，与内置 pi lane 回合状态及制作任务状态不同层。",
+      "site": "electron/agentHost/acpHost.ts::type:AcpHostState/type-union"
+    },
+    {
+      "members": [
+        "awaiting_user",
+        "completed",
+        "needs_attention",
+        "not_started",
+        "partial",
+        "running"
+      ],
+      "reason": "交给画布的批次进度聚合状态（electron/shared/productionGenerationPresentation.ts）：由 projectHandedOverBatchProgress 唯一算出，供 nomi_read(target=run) 与 nomi_read(target=operation) 共用同一套人话与状态。与旧制作流程 run.status 及操作协议的 executionState（submitted/succeeded）分层不同，不可合并。",
+      "site": "electron/shared/productionGenerationPresentation.ts::variable:HANDED_OVER_BATCH_STATES/as-const"
+    },
+    {
+      "members": [
+        "awaiting_user",
+        "needs_attention",
+        "not_started",
+        "partial",
+        "submitted",
+        "succeeded"
+      ],
+      "reason": "nomi_read(target=operation) 的线上 executionState 投影词表（沿用既有操作回执合约的 submitted / succeeded 词汇，由 projectHandedOverBatchProgress 与批次 state 同步产出）。与批次展示态 running / completed 不同层，不可互替。",
+      "site": "electron/shared/productionGenerationPresentation.ts::type:HandedOverBatchProgress/property:executionState/type-union"
     }
   ],
   "debt": [
@@ -2427,19 +2450,6 @@
       ],
       "reason": "ACTIVE_STATUSES 是 ExportJobStatus 的活动子集；应在 exportTypes 旁提供唯一 isActiveExportJobStatus helper，并让 manager 与临时输入清理逻辑共用，删除两份 Set。",
       "site": "electron/export/exportJobManager.ts::variable:ACTIVE_STATUSES/set"
-    },
-    {
-      "members": [
-        "encoding",
-        "finalizing",
-        "muxing",
-        "planning",
-        "preparing",
-        "queued",
-        "rendering"
-      ],
-      "reason": "EXPORT_TEMP_INPUT_WRITABLE_STATUSES 与 ACTIVE_STATUSES 都是 ExportJobStatus 的同一活动子集；应共用 exportTypes 旁的 isActiveExportJobStatus helper，删除本地 Set。",
-      "site": "electron/export/exportJobs.ts::variable:EXPORT_TEMP_INPUT_WRITABLE_STATUSES/set"
     },
     {
       "members": [
@@ -2632,15 +2642,6 @@
       ],
       "reason": "useCustomCallTestRun.phase 只是 future neutral CustomCallTestRunState 的 running、cancelling 活动态子集；应改为 Extract<CustomCallTestRunState, 'running' | 'cancelling'>，保留 hook 的 UI 数据但删除本地字面量。",
       "site": "src/ui/onboarding/useCustomCallTestRun.ts::type:CustomCallTestRunState/property:phase/type-union"
-    },
-    {
-      "members": [
-        "done",
-        "preparing",
-        "recording"
-      ],
-      "reason": "同一 MP4 导出回调合同已有四态 owner；这里是少 converting 的局部子集，待从 ExportTimelineToMp4Options 的 progress status derive。",
-      "site": "src/workbench/export/exportApi.ts::function:exportTimelineToMp4/property:onProgress/variable:status/type-union"
     },
     {
       "members": [

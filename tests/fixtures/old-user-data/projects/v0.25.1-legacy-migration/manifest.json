@@ -1,0 +1,16 @@
+{
+  "producer": "v0.25.1",
+  "commit": "32c4cd49d3f2f666b9f9bf8e7043d9059eceb560",
+  "function": "electron/agentLane/laneLegacyMigration.mts#migrateLaneLegacy",
+  "binding": {
+    "projectId": "fixture-v0251-migration",
+    "immutableProjectUuid": "12345678-1234-4234-8234-123456789abc",
+    "projectGeneration": 1
+  },
+  "stages": {
+    "prepared": "stopped at checkpoint 'archived' (manifest phase=prepared, 5 sources with agent-chat-v2 hash at index 1, live source and archive both present)",
+    "verified": "stopped at checkpoint 'verified' (manifest phase=verified, 5 sources, archive + cold-verified lane present, live source still present)",
+    "completed": "completed end-to-end (manifest phase=completed, 5 sources, archive + lane + agent-workspace.json present, live source removed)"
+  },
+  "note": "Identical 5-source manifest schema written by all shipped releases v0.22.0 through v0.25.1."
+}

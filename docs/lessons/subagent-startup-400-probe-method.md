@@ -27,6 +27,6 @@
 - 一次一个变量，逐字读报错文本，区分「配置冲突」和「额度 / 网络」两类失败。
 - 断言「配置没生效」前先证明它到底生没生效；已生效仍失败 = 假设错了，换路。
 - 推翻此前实测过的结论前，确认两次量的是同一现象。
-- 本仓的结构性兜底：重活可交另一个执行体池（Codex CLI 是独立额度池），见 [`../engineering/agent-orchestration-playbook.md`](../engineering/agent-orchestration-playbook.md) §1（双池调度）、§8（Codex 专项）。
+- 本仓的结构性兜底：分工与 Codex 执行体限制见 [`../engineering/execution-modes.md`](../engineering/execution-modes.md) §1、§3、§6。
 
 **出处**：2026-08-20 / 08-25 / 08-26 三轮探针实测记录；故障 2026-08-26 由平台侧解除，「开 thinking 能救」同日证伪。

@@ -49,7 +49,7 @@ function stableIsolatedDirs(tempRoot) {
   fs.rmSync(tempRoot, { recursive: true, force: true })
   const dirs = {
     tempRoot,
-    settingsDir: tempRoot,
+    settingsDir: path.join(tempRoot, 'settings'),
     userDataDir: path.join(tempRoot, 'user-data'),
     projectsDir: path.join(tempRoot, 'projects'),
     capabilityDir: path.join(tempRoot, 'capability'),

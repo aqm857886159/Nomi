@@ -174,7 +174,7 @@ describe("声明不会被写入方冲掉、老用户升级后补上", () => {
             model: modelKey, reasoning: { effort: "high" }, tools: expect.arrayContaining([expect.objectContaining({ name: "read_script" })]),
           } });
         }
-        expect(lane.projection().parts.filter((part) => part.kind === "tool-result")).toMatchObject([{ isError: false }]);
+        expect(lane.projection().parts.filter((part) => part.kind === "tool")).toMatchObject([{ toolCall: { status: "completed" } }]);
         expect(lane.projection().parts.at(-1)).toMatchObject({ kind: "assistant-text", text: "Done." });
       } finally {
         await lane.close();
