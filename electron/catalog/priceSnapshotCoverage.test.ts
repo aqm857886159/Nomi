@@ -4,6 +4,8 @@ import { renderFinalPriceRequest } from "../ai/onboarding/vendorPriceRequest";
 import { createGenerationNode } from "../../src/workbench/generationCanvas/model/graphOps";
 import { sendCostPillText, sendCostRoughPrinted } from "../../src/workbench/generationCanvas/spend/sendCostFormat";
 import { priceRequest } from "../../src/workbench/generationCanvas/spend/useNodePricePreview";
+import { ensureArchetypeNodeMeta } from "../../src/workbench/generationCanvas/nodes/controls/archetypeMeta";
+import { getArchetypeById } from "../shared/modelArchetypes/builtInCatalog";
 import type { ActiveBuiltinCatalog } from "../shared/activeBuiltinCatalog.generated";
 import type { VendorPricePreview, VendorPriceRequest } from "../shared/contracts/vendorPricePreview";
 import { modeTransportFor, resolveModelArchetype } from "../shared/modelArchetypes";
@@ -203,7 +205,7 @@ describe("Agnes Video 2.5 official per-second prices", () => {
 
   it("quotes the saved 960P canvas node using the same 720P request as generation", () => {
     const node = createGenerationNode({ id: "video", kind: "video", prompt: "Waves" });
-    node.meta = { modelVendor: "agnes", modelKey: "agnes-video-2.5", archetype: { id: "agnes-video-2.5", modeId: "text" }, size: "960P", duration: "8" };
+    node.meta = ensureArchetypeNodeMeta({ modelVendor: "agnes", modelKey: "agnes-video-2.5", size: "960P", duration: "8" }, getArchetypeById("agnes-video-2.5")!)!;
     const payload = priceRequest(node, { nodes: [node], edges: [] })!;
     expect(renderFinalPriceRequest(payload, catalog)).toMatchObject({ body: { size: "720P", seconds: "8" } });
     expect(quoteFinalRequest(payload, catalog)).toMatchObject({ kind: "estimate", unit: "usd", usd: 0.2 });

@@ -105,6 +105,15 @@ describe('ensureArchetypeNodeMeta — 初次落地', () => {
   it('已是该档案（含 variantId）→ 幂等返回 null（不循环）', () => {
     expect(ensureArchetypeNodeMeta({ archetype: { id: 'seedance-2', modeId: 'firstlast', variantId: 'standard' } }, SEEDANCE)).toBeNull()
   })
+  it('preserves unrecorded saved parameters on hydration but reconciles them on selection or a profile change', () => {
+    const archetype = getArchetypeById('agnes-video-2.5')!
+    const raw = { modelKey: 'agnes-video-2.5', modelVendor: 'agnes', size: '960P' }
+    const hydrated = ensureArchetypeNodeMeta(raw, archetype)!
+    expect(hydrated).toMatchObject({ ...raw, archetype: { id: archetype.id, modeId: 'text' } })
+    expect(ensureArchetypeNodeMeta(hydrated, archetype)).toBeNull()
+    expect(ensureArchetypeNodeMeta(raw, archetype, 'selection')).toMatchObject({ size: '720P' })
+    expect(ensureArchetypeNodeMeta({ ...raw, archetype: { id: 'agnes-video', modeId: 'text' } }, archetype)).toMatchObject({ size: '720P' })
+  })
 })
 
 describe('applyHumanModeChoice — 只写偏好，参考值全局保留', () => {
@@ -738,9 +747,10 @@ describe('变体轴 — ensureArchetypeNodeMeta 初始化变体', () => {
     expect((patch!.archetype as { id: string; modeId: string; variantId: string })).toEqual({ id: 'seedance-2-apimart', modeId: 't2v', variantId: 'fast' })
   })
   it('旧 meta 有档案但缺 variantId → 补默认变体（升级）', () => {
-    const patch = ensureArchetypeNodeMeta({ archetype: { id: 'seedance-2-apimart', modeId: 'i2v' } }, SEEDANCE_APIMART)
+    const patch = ensureArchetypeNodeMeta({ archetype: { id: 'seedance-2-apimart', modeId: 'i2v' }, resolution: '4k' }, SEEDANCE_APIMART)
     expect((patch!.archetype as { variantId: string }).variantId).toBe('fast')
     expect((patch!.archetype as { modeId: string }).modeId).toBe('i2v')
+    expect(patch!.resolution).toBe('720p')
   })
   it('已有有效 variantId → 幂等 null', () => {
     expect(ensureArchetypeNodeMeta({ archetype: { id: 'seedance-2-apimart', modeId: 'i2v', variantId: 'fast' } }, SEEDANCE_APIMART)).toBeNull()

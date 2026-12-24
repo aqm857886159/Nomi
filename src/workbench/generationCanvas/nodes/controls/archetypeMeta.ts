@@ -543,21 +543,22 @@ export function carryHumanModePreference(
 }
 
 /**
- * 迁移 / 初次落地时重写 archetype 记录（不是方式切换）：按变体特化后把越界下拉值夹回 modeId 的声明，
- * 偏好来历标记原样带着（同档案时）。
+ * 迁移 / 初次落地时重写 archetype 记录（不是方式切换）：按变体特化，
+ * 仅在选模型或迁移时夹取越界下拉值。补齐旧节点缺失的档案记录时保留存值，供界面提示和发送前归一化。
  */
 function rewriteArchetypeRecord(
   rawMeta: Record<string, unknown>,
   archetype: ModelArchetype,
   modeId: string,
+  paramsPolicy: 'preserve' | 'reconcile',
   keep: Record<string, unknown> = {},
 ): Record<string, unknown> {
   const meta = normalizeReferenceListMeta(rawMeta, storedPreferenceMode(archetype, rawMeta)) ?? rawMeta
   const variantId = preservedVariantId(meta, archetype)
   const specialized = rescopeArchetypeVariant(archetype, { variantId, modelId: undefined })
   const nextMode = specialized.modes.find((m) => m.id === modeId) ?? specialized.modes[0]
-  const clamped = nextMode ? resolveModelParams({ controls: nextMode.params, intent: {}, previousParams: meta, policy: { author: '人手', invalid: '只修下拉不管数值' } }).params : meta
-  return { ...clamped, archetype: { ...keep, id: archetype.id, modeId: nextMode.id, ...(variantId ? { variantId } : {}) } }
+  const params = paramsPolicy === 'reconcile' ? resolveModelParams({ controls: nextMode.params, intent: {}, previousParams: meta, policy: { author: '人手', invalid: '只修下拉不管数值' } }).params : meta
+  return { ...params, archetype: { ...keep, id: archetype.id, modeId: nextMode.id, ...(variantId ? { variantId } : {}) } }
 }
 
 /**
@@ -633,18 +634,19 @@ export function normalizeArchetypeVariantMeta(
 }
 
 /**
- * 初次落地（节点刚选到一个有档案的模型、还没有命名空间 meta 时）：写入默认模式的 archetype 命名空间。
+ * 初次落地：写入默认模式的 archetype 命名空间。已有模型的旧节点仅补记录，主动选模型仍规整参数。
  * 幂等：已是该档案则返回 null（不循环）。变体档案同时初始化 variantId（由 rewriteArchetypeRecord 写）。
  */
 export function ensureArchetypeNodeMeta(
   meta: Record<string, unknown>,
   archetype: ModelArchetype,
+  reason: 'hydrate' | 'selection' = 'hydrate',
 ): Record<string, unknown> | null {
   const stored = readArchetypeNodeMeta(meta)
   if (stored && archetype.legacyIds?.includes(stored.id)) {
     const mode = storedPreferenceMode(archetype, meta)
     const chosenBy = storedArchetypeRecord(meta).modeChosenBy
-    return rewriteArchetypeRecord(preserveLegacyPixelRatio(meta, mode), archetype, mode.id, chosenBy === undefined ? {} : { modeChosenBy: chosenBy })
+    return rewriteArchetypeRecord(preserveLegacyPixelRatio(meta, mode), archetype, mode.id, 'reconcile', chosenBy === undefined ? {} : { modeChosenBy: chosenBy })
   }
   // 已是该档案：若有变体但 variantId 缺/失效 → 补默认变体（旧 meta 升级）；否则幂等 null。
   if (stored?.id === archetype.id) {
@@ -653,7 +655,7 @@ export function ensureArchetypeNodeMeta(
     if (stored.variantId && canonicalStoredId === stored.variantId) return null
     return applyArchetypeVariantSwitch(meta, archetype, currentArchetypeVariant(archetype, meta)?.id ?? '')
   }
-  return rewriteArchetypeRecord(meta, archetype, archetype.defaultModeId)
+  return rewriteArchetypeRecord(meta, archetype, archetype.defaultModeId, stored || reason === 'selection' ? 'reconcile' : 'preserve')
 }
 
 /** Split legacy pixel size into the new profile's ratio before its size is clamped.

@@ -58,13 +58,6 @@ import {
   vendorLabelFor,
 } from './nodeRecoveryNotice'
 
-function initializedArchetypeMeta(
-  meta: Record<string, unknown>,
-  archetype: NonNullable<ReturnType<typeof resolveArchetypeForOption>>,
-): Record<string, unknown> | null {
-  return ensureArchetypeNodeMeta(meta, archetype)
-}
-
 type UseNodeModelAutoSelectArgs = {
   node: GenerationCanvasNode
   modelOptions: readonly ModelOption[]
@@ -188,7 +181,7 @@ export function useNodeModelAutoSelect({
           : { imageModel: nextOption.value, imageModelVendor: nextVendor }),
       }, nextOption.meta)
       if (nextArchetype) {
-        syncedMeta = initializedArchetypeMeta(syncedMeta, nextArchetype) || syncedMeta
+        syncedMeta = ensureArchetypeNodeMeta(syncedMeta, nextArchetype, 'selection') || syncedMeta
       }
       writeDerivedMeta(node.id, { meta: syncedMeta })
       return
@@ -248,7 +241,7 @@ export function useNodeModelAutoSelect({
         : { imageModel: firstOption.value, imageModelVendor: firstOption.vendor || null }),
     }, firstOption.meta)
     if (firstArchetype) {
-      defaultMeta = initializedArchetypeMeta(defaultMeta, firstArchetype) || defaultMeta
+      defaultMeta = ensureArchetypeNodeMeta(defaultMeta, firstArchetype, 'selection') || defaultMeta
     }
     if (isVideoLike && !explicitAspect) {
       const nextNode = { ...latestNode, meta: defaultMeta }
@@ -374,21 +367,20 @@ export function useNodeModelAutoSelect({
         if (readMeta(current, 'modelVendor') !== readMeta(latestMeta, 'modelVendor')
           || readMeta(current, 'modelKey') !== readMeta(latestMeta, 'modelKey')) return
         const carried = targetArchetype ? carryHumanModePreference(current, sourceArchetype, targetArchetype) : current
-        updateNode(node.id, {
-          meta: {
-            ...replaceCustomCapabilityContractMeta(carried, target.meta),
-            modelKey: target.modelKey || target.value,
-            modelAlias: target.modelAlias || target.value,
-            modelVendor: optionVendor,
-            vendor: optionVendor,
-            modelLabel: target.label,
-            modelAuto: false,
-            modelFromDefault: false,
-            ...(isVideoLike
-              ? { videoModel: target.value, videoModelVendor: optionVendor }
-              : { imageModel: target.value, imageModelVendor: optionVendor }),
-          },
-        })
+        const nextMeta = {
+          ...replaceCustomCapabilityContractMeta(carried, target.meta),
+          modelKey: target.modelKey || target.value,
+          modelAlias: target.modelAlias || target.value,
+          modelVendor: optionVendor,
+          vendor: optionVendor,
+          modelLabel: target.label,
+          modelAuto: false,
+          modelFromDefault: false,
+          ...(isVideoLike
+            ? { videoModel: target.value, videoModelVendor: optionVendor }
+            : { imageModel: target.value, imageModelVendor: optionVendor }),
+        }
+        updateNode(node.id, { meta: targetArchetype ? ensureArchetypeNodeMeta(nextMeta, targetArchetype, 'selection') ?? nextMeta : nextMeta })
       },
     })
   }, [
@@ -415,7 +407,7 @@ export function useNodeModelAutoSelect({
     const latestModelKey = typeof latestNode.meta?.modelKey === 'string' ? latestNode.meta.modelKey : ''
     if (selectedModelOption && latestModelKey
       && ![selectedModelOption.modelKey, selectedModelOption.value, selectedModelOption.modelAlias].includes(latestModelKey)) return
-    const initialized = initializedArchetypeMeta(latestNode.meta || {}, archetype)
+    const initialized = ensureArchetypeNodeMeta(latestNode.meta || {}, archetype)
     if (initialized) writeDerivedMeta(node.id, { meta: initialized })
   }, [archetype, getLatestNode, isGenerationNode, node.id, selectedModelOption, writeDerivedMeta])
 }
