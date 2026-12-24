@@ -19,8 +19,9 @@ const { resolveFfmpegPath } = load('../../electron/export/ffmpegRunner.ts', impo
 // 和设计卡、集成测试同一条线：亮度平均差小于 1 级是同一张，大于 3 级是另一张。
 const SAME = 1, OTHER = 3
 const { values } = parseArgs({ options: { runs: { type: 'string' }, out: { type: 'string' } } })
-const underLoad = () => loadavg()[0] >= cpus().length
-const busyAtStart = underLoad()
+// 吵不吵：负载只看开始那一刻，它自己就要用满处理器，跑完再看，量到的是自己。中途有人来抢，看几次之间差多少。
+const busyAtStart = loadavg()[0] >= cpus().length
+const UNEVEN = 1.3
 const runs = Number(values.runs ?? 1)
 const shot = fileURLToPath(new URL('./fixtures/real-shot-640x360.mp4', import.meta.url))
 const fps = 24
@@ -112,6 +113,6 @@ await withTempDir(async dir => {
   }
 })
 if (values.out) {
-  const noisy = busyAtStart || underLoad()
+  const noisy = busyAtStart || Math.max(...responseMs) > Math.min(...responseMs) * UNEVEN
   fs.writeFileSync(values.out, JSON.stringify({ runs, noisy, metrics: { response: responseMs } }))
 }
