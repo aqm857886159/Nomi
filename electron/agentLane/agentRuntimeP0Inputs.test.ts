@@ -506,18 +506,30 @@ describe('Wave P1 · Agent Runtime P0 Deterministic Fixes (PR #2)', () => {
 
     it('scrubs nested problem.nearest and problem.allowed in generation_not_started (F2)', () => {
       const warn = vi.spyOn(logger, 'logWarn').mockImplementation(() => undefined);
-      const failure = laneFailureFromDecision({
+      const nearestFailure = laneFailureFromDecision({
         toolName: 'generate',
         code: 'generation_execution_failed',
+        message: undefined,
         submissionStarted: false,
-        problem: { code: 'unknown_model', nearest: '--api-key demo987', allowed: ['--lease-handle=demo987', '720P'] },
+        problem: generationProblemFrom({ code: 'unknown_model', nearest: '--api-key demo987' }),
         fallbackCode: 'tool_execution_failed',
         nextAction: '',
       });
-      rememberToolFailure('f2-call', failure);
-      const settled = settleStderr([renderLaneToolFailure(failure)], undefined, { id: 'f2-call', name: 'generate' });
-      expect(JSON.stringify([failure, settled, warn.mock.calls])).not.toContain('demo987');
-      expect(failure.problem?.allowed).toEqual(['720P']);
+      const allowedFailure = laneFailureFromDecision({
+        toolName: 'generate',
+        code: 'generation_execution_failed',
+        message: undefined,
+        submissionStarted: false,
+        problem: generationProblemFrom({ code: 'ratio_not_in_mode', allowed: ['--lease-handle=demo987', '720P'] }),
+        fallbackCode: 'tool_execution_failed',
+        nextAction: '',
+      });
+      rememberToolFailure('f2-nearest', nearestFailure);
+      rememberToolFailure('f2-allowed', allowedFailure);
+      const s1 = settleStderr([renderLaneToolFailure(nearestFailure)], undefined, { id: 'f2-nearest', name: 'generate' });
+      const s2 = settleStderr([renderLaneToolFailure(allowedFailure)], undefined, { id: 'f2-allowed', name: 'generate' });
+      expect(JSON.stringify([nearestFailure, allowedFailure, s1, s2, warn.mock.calls])).not.toContain('demo987');
+      expect(allowedFailure.problem?.allowed).toEqual(['720P']);
     });
 
     it('scrubs credential-bearing replay details even when error text looks benign (F3)', async () => {
