@@ -40,7 +40,7 @@ export function unreachableReferenceLabels(request: TaskParamsInput, createBody:
 }
 
 /** 发送侧的中文类别名 → 参考区那份词条（modeInput.slotKind，跟界面语言走）。 */
-const SLOT_KIND_BY_LABEL = { 首帧: "first_frame", 尾帧: "last_frame", 参考图: "image_ref", 参考视频: "video_ref", 参考音频: "audio_ref" } as const;
+const SLOT_KIND_BY_LABEL = { 首帧: "first_frame", 尾帧: "last_frame", 角色参考图: "image_ref", 参考图: "image_ref", 参考视频: "video_ref", 参考音频: "audio_ref" } as const;
 
 function unsendable(message: string, labels: readonly string[]): PreSendError {
   const names = labels.map((label) => {
