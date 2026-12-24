@@ -1,5 +1,5 @@
 import React from 'react'
-import { useEditor, type Editor, type JSONContent, type UseEditorOptions } from '@tiptap/react'
+import { useEditor, useEditorState, type Editor, type JSONContent, type UseEditorOptions } from '@tiptap/react'
 import { createNodeFromContent, markInputRule, markPasteRule, type AnyExtension, type EditorOptions } from '@tiptap/core'
 import { Fragment, Slice } from '@tiptap/pm/model'
 import { Selection, TextSelection, type EditorState } from '@tiptap/pm/state'
@@ -25,18 +25,18 @@ const HighlightWithZh = Highlight.extend({
   },
 })
 
-// 创作编辑器的富文本特性扩展（模块级稳定引用，避免 editor 反复重建）。
-// 画布文字节点（TextDocumentNode）复用同一内核但不挂这些——它保持基础能力，行为零回归。
-export const RICH_TEXT_FEATURE_EXTENSIONS: AnyExtension[] = [
+/**
+ * 正文认得哪些内容，只有这一份：文稿和画布文字节点都用它，没有「挂不挂」可选。
+ * 少一种，TipTap 遇到它就把整篇换成空文档——画布节点曾经少挂三种，续写出表格后整篇变空（v0.25.1）。
+ */
+export const RICH_TEXT_CONTENT_EXTENSIONS: AnyExtension[] = [
+  StarterKit,
   HighlightWithZh,
   TaskList,
-  TaskItem,
+  // TipTap 画待办项时不带 data-type，勾选框会掉到字的上一行；这里补上，workbench.css 那几条才生效。
+  TaskItem.configure({ HTMLAttributes: { 'data-type': 'taskItem' } }),
   TableKit,
-  // 选中文字 → AI 编辑 → 就地出结果（只有创作编辑器挂；画布文字节点不挂）。
-  AiRewriteExtension,
 ]
-
-const EMPTY_EXTENSIONS: AnyExtension[] = []
 
 /**
  * The React adapter must keep one mounted TipTap instance as the owner of the
@@ -65,6 +65,8 @@ export type NomiEditorOwner<V> = {
   getSnapshot: () => V
   /** 编辑器里的内容变了（创作者编辑）。`previous` 按需取：这次编辑之前的那一版。 */
   write: (next: V, previous: () => V) => void
+  /** 此刻这一版是哪次运行写进来的；不是运行写的就不答。同一次运行一段一段写进来的，撤销一次全退。 */
+  landedRun?: () => string | undefined
   /** 要让撤销记录活过实例的才给（文稿）。按那一版值的对象记：值换过就认不到；没人再用那个对象，记录跟着回收。 */
   leftUndo?: WeakMap<object, EditorState>
 }
@@ -123,8 +125,10 @@ function docsAreEqual(editor: Editor, content: JSONContent): boolean {
  *     旧实例拆掉之前来的字，仍写给它自己那一份。owner 给了 leftUndo，回到同一版内容时撤销接着用。
  *   · 回写：只有改了文档、且值真的变了的编辑才写给 owner（账见 controlledEditorSync.ts）。
  *   · 外部写入：owner 的值真来自外部才写进编辑器（不发 update）；自己发出去的回声、和当前文档等价的写法都不写。
+ *   · 认不出就不交出编辑器：owner 的内容里有这一版不认识的格式，返回 null，调用方只能给看。
+ *     TipTap 自己的做法是换成空文档接着让人写，一打字原来的内容就没了。
  */
-export function useNomiTiptapEditor<V>(options: NomiTiptapEditorOptions<V>, deps?: React.DependencyList): Editor {
+export function useNomiTiptapEditor<V>(options: NomiTiptapEditorOptions<V>, deps?: React.DependencyList): Editor | null {
   const { owner, codec, extensions, editorProps, editable, onSelectionUpdate, keepSelectionOnExternalWrite = false } = options
   // 渲染时就更新：TipTap 在渲染里（首次）或 effect 里（重建）造实例，用的必须是最近一次交进来的 owner 与编解码。
   const nextOwnerRef = React.useRef(owner)
@@ -140,10 +144,17 @@ export function useNomiTiptapEditor<V>(options: NomiTiptapEditorOptions<V>, deps
   const syncRef = React.useRef<ControlledEditorSync | null>(null)
   if (!syncRef.current) syncRef.current = createControlledEditorSync(codec.keyOf(value))
   const sync = syncRef.current
+  // owner 的内容认不出的那个实例。
+  const unreadRef = React.useRef<Editor | null>(null)
+  const [, refresh] = React.useReducer((count: number) => count + 1, 0)
+  const landedRef = React.useRef<{ run?: string; time: number } | null>(null)
 
   const editor = useEditor(
     {
       extensions,
+      // 认不认得由 TipTap 自己查：出生时发 contentError，之后的 setContent 直接抛。
+      enableContentCheck: true,
+      onContentError: ({ editor: current }) => { if (!current.isInitialized) unreadRef.current = current },
       // 没给的选项不转交：TipTap 用 `{ ...默认, ...选项 }` 合并，显式的 undefined 会盖掉默认值
       // （editorProps 没了 → 建视图时读 editorProps.dispatchTransaction 抛错；editable 没了 → 只读）。
       ...(editorProps === undefined ? {} : { editorProps }),
@@ -151,6 +162,7 @@ export function useNomiTiptapEditor<V>(options: NomiTiptapEditorOptions<V>, deps
       ...(onSelectionUpdate === undefined ? {} : { onSelectionUpdate }),
       onBeforeCreate: ({ editor: created }) => {
         ownerRef.current = nextOwnerRef.current
+        landedRef.current = null
         const truth = ownerRef.current.getSnapshot()
         created.setOptions({ content: codecRef.current.toDoc(truth, created.schema) })
         sync.reset(codecRef.current.keyOf(truth))
@@ -193,8 +205,21 @@ export function useNomiTiptapEditor<V>(options: NomiTiptapEditorOptions<V>, deps
     if (docsAreEqual(editor, doc)) return
     const previousSelection = editor.state.selection
     // 外部写入（切节点 / AI / Agent 写入 / 撤销）是 owner 的值，不是用户编辑：不发 update，不回写。
-    editor.commands.setContent(doc, { emitUpdate: false })
-    if (keepSelectionRef.current && editor.isFocused) {
+    const wasUnread = unreadRef.current === editor
+    const run = ownerRef.current.landedRun?.()
+    try {
+      editor.chain().setContent(doc, { emitUpdate: false }).command(({ tr }) => {
+        // 撤销历史按事务的时间分步（prosemirror-history newGroupDelay）：同一次运行接着写进来的，沿用它第一版的时间。
+        if (run && landedRef.current?.run === run) tr.setTime(landedRef.current.time)
+        else landedRef.current = { run, time: tr.time }
+        return true
+      }).run()
+      unreadRef.current = null
+    } catch {
+      unreadRef.current = editor
+    }
+    if (wasUnread !== (unreadRef.current === editor)) refresh()
+    if (unreadRef.current !== editor && keepSelectionRef.current && editor.isFocused) {
       const maxPosition = editor.state.doc.content.size
       editor.commands.setTextSelection({
         from: Math.min(previousSelection.from, maxPosition),
@@ -203,7 +228,7 @@ export function useNomiTiptapEditor<V>(options: NomiTiptapEditorOptions<V>, deps
     }
   }, [editor, valueKey, sync])
 
-  return editor
+  return unreadRef.current === editor ? null : editor
 }
 
 /**
@@ -221,6 +246,14 @@ type NomiRichTextTools = {
   readSelectionText: () => string
   /** Put markdown in place of a ProseMirror range (from === to: at that position). One undo step. */
   applyAtRange: (content: string, range: { from: number; to: number }) => void
+}
+
+/**
+ * 跟着编辑器重算的一个值（空不空、按没按下）。读的是交进来的这个实例：TipTap 自己的 `useEditorState` 换了实例以后，
+ * 快照里还是旧的那个，要等新实例第一次事务才换（eslint 禁止别处直接用它）。
+ */
+export function useEditorValue<E extends Editor | null, T>(editor: E, read: (editor: E) => T): T {
+  return useEditorState({ editor: editor as Editor | null, selector: () => read(editor) }) as T
 }
 
 export function isEditorReady(editor: Editor | null): editor is Editor {
@@ -251,8 +284,8 @@ export function useNomiRichTextEditor(options: {
   owner: NomiEditorOwner<JSONContent>
   placeholder?: string
   editable?: boolean
-  /** 富文本特性扩展（高亮/待办/表格）。创作编辑器传 RICH_TEXT_FEATURE_EXTENSIONS，画布文字节点省略保持基础能力。 */
-  featureExtensions?: AnyExtension[]
+  /** 选中文字 → AI 编辑 → 就地出结果。写作页的功能，不是一种内容。 */
+  aiRewrite?: boolean
   /** 粘贴 HTML 清洗（Excel/Word 脏 HTML → 干净语义结构）。创作编辑器开，画布文字节点默认关。 */
   sanitizePaste?: boolean
   /** Keep a selected creation range visibly marked while a sibling surface owns focus. */
@@ -264,7 +297,7 @@ export function useNomiRichTextEditor(options: {
     owner,
     placeholder,
     editable = true,
-    featureExtensions = EMPTY_EXTENSIONS,
+    aiRewrite = false,
     sanitizePaste = false,
     persistentSelection = false,
     onSelectionChange,
@@ -277,11 +310,11 @@ export function useNomiRichTextEditor(options: {
   }, [onSelectionChange])
 
   const extensions = React.useMemo(() => [
-    StarterKit,
+    ...RICH_TEXT_CONTENT_EXTENSIONS,
     Placeholder.configure({ placeholder: placeholder ?? '' }),
-    ...featureExtensions,
+    ...(aiRewrite ? [AiRewriteExtension] : []),
     ...(persistentSelection ? [PersistentSelectionExtension] : []),
-  ], [featureExtensions, persistentSelection, placeholder])
+  ], [aiRewrite, persistentSelection, placeholder])
 
   const editorProps = React.useMemo(
     () => ({

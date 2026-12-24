@@ -5,22 +5,25 @@
 // 写：Agent 写正文（setNodeText）与画布拖入文本都用 tiptapDocFromPlainText 建文档，不各自拼 JSON。
 export type TiptapDocShape = { type: 'doc'; content?: unknown[] }
 
-/** 把 Tiptap 文档拍平成纯文本（数据层，不需要 editor）。块级之间用换行分隔。 */
+type DocNode = { type?: string; text?: string; content?: DocNode[] }
+
+/**
+ * 把 Tiptap 文档拍平成纯文本（数据层，不需要 editor）。分法照 HTML 标准的 innerText：
+ * 每个装字的块一行（列表项、待办项里的也是），软换行是换行，表格一行就是一行、格子之间一个制表符。空的块不留。
+ */
 export function docToPlainText(doc?: TiptapDocShape | null): string {
-  const walk = (entry: unknown): string => {
-    if (!entry || typeof entry !== 'object') return ''
-    const node = entry as { text?: string; content?: unknown[] }
-    if (typeof node.text === 'string') return node.text
-    if (Array.isArray(node.content)) return node.content.map(walk).join('')
-    return ''
+  const lines = (node: DocNode): string[] => {
+    const children = Array.isArray(node?.content) ? node.content : []
+    if (node?.type === 'tableRow') return [children.map((cell) => lines(cell).join(' ').replace(/\n/g, ' ')).join('\t')]
+    if (children.some((child) => typeof child?.text === 'string')) return [inlineText(node).trim()]
+    return children.flatMap(lines)
   }
-  if (!doc || !Array.isArray(doc.content)) return ''
-  return doc.content
-    .map(walk)
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .join('\n')
-    .trim()
+  return lines(doc as DocNode).filter((line) => line.trim()).join('\n')
+}
+
+function inlineText(node: DocNode): string {
+  if (typeof node?.text === 'string') return node.text
+  return node?.type === 'hardBreak' ? '\n' : (Array.isArray(node?.content) ? node.content : []).map(inlineText).join('')
 }
 
 /** 纯文本 → Tiptap 文档：一行一个段落。 */

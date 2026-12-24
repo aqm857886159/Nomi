@@ -1037,6 +1037,8 @@ export const zhGenerationCommon = {
     formattingAria: '文本格式',
     dragAria: '拖动文本节点',
     label: '文本',
+    // 节点底部和写作页同一句：正文里有这一版编辑器不认识的格式，只给看，不给写。
+    unread: '有这一版不认识的格式，更新 Nomi 后再改',
   },
   // 节点生成浮框底栏 v1（样张 docs/design/2026-09-10-node-composer-bar-v1.md，2026-09-10 拍板的三类归位）。
   // A 类（决定出什么/花多少）留底栏；B 类（帮我写提示词）收成提示词框右上角一簇纯 icon；锁回节点浮条。
@@ -3118,6 +3120,7 @@ export const enGenerationCommon = {
     formattingAria: 'Text formatting',
     dragAria: 'Drag text node',
     label: 'Text',
+    unread: 'Unknown formatting. Update Nomi to edit.',
   },
   composerB3: {
     generateTip: 'Generate',

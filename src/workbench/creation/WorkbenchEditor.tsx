@@ -2,7 +2,7 @@ import React, { type JSX } from 'react'
 import { workspacePanelFrame, workspacePanelHeader } from '../WorkspacePanelFrame'
 import { CreationDocumentSwitcher } from './CreationDocumentSwitcher'
 import { useTranslation } from 'react-i18next'
-import { EditorContent, useEditorState, type Editor, type JSONContent } from '@tiptap/react'
+import { EditorContent, type Editor, type JSONContent } from '@tiptap/react'
 import type { EditorState, Transaction } from '@tiptap/pm/state'
 import SelectionGeneratePopover from './SelectionGeneratePopover'
 import { AiRewriteBar } from './aiRewrite/AiRewriteBar'
@@ -13,10 +13,11 @@ import { NomiOverflowRow, TooltipProvider, type NomiOverflowRowGroup, type NomiO
 import { toMenuItem } from './editorToolbarMenuItem'
 import { cn } from '../../utils/cn'
 import { useWorkbenchStore } from '../workbenchStore'
+import { docToPlainText, type TiptapDocShape } from '../../../electron/shared/canvas/textNodeBody'
 import { normalizeWorkbenchContentJson } from '../../../electron/shared/document/documentContent'
 import type { WorkbenchDocument } from '../workbenchTypes'
 import { useTransientScrollingClass } from './useTransientScrollingClass'
-import { useNomiRichTextEditor, RICH_TEXT_FEATURE_EXTENSIONS, isEditorReady, type NomiEditorOwner } from '../common/useNomiRichTextEditor'
+import { useNomiRichTextEditor, useEditorValue, isEditorReady, type NomiEditorOwner } from '../common/useNomiRichTextEditor'
 import { useRichTextActions, type RichTextAction } from '../common/richTextActions'
 import { RichTextActionButton } from '../common/RichTextActionButton'
 import { SurfacePortWireError } from '../../../electron/shared/surfacePortBinding'
@@ -64,7 +65,7 @@ function WorkbenchEditorToolbar({ editor, storyboardPlannerLauncher }: {
   storyboardPlannerLauncher: ((text: string) => void) | null
 }): JSX.Element {
   const { t } = useTranslation()
-  const hasText = useEditorState({ editor, selector: () => Boolean(editor?.getText().trim()) })
+  const hasText = useEditorValue(editor, (current) => Boolean(current?.getText().trim()))
   const actions = useRichTextActions(editor)
   const byId = new Map(actions.map((action) => [action.id, action]))
   const pick = (ids: readonly string[]) => ids.map((id) => byId.get(id)).filter((a): a is RichTextAction => Boolean(a))
@@ -83,7 +84,7 @@ function WorkbenchEditorToolbar({ editor, storyboardPlannerLauncher }: {
     >
       {/* 创作内容树住左栏「文稿」抽屉；这一行最左是「当前文稿名 ▾」，换文稿不必开抽屉（10-08 外壳重设计）。 */}
       <CreationDocumentSwitcher />
-      <ToolbarDivider />
+      {editor ? <ToolbarDivider /> : null}
       <TooltipProvider delayDuration={250} disableHoverableContent>
         <NomiOverflowRow
           groups={leftGroups}
@@ -145,7 +146,7 @@ function documentBodyOwner(id: string): NomiEditorOwner<JSONContent> {
  * 不能依赖 Tiptap `editor.isEmpty`（其对无字表格/代码块仍返回 `true`）。
  */
 function isBlankCreationDoc(editor: Editor | null): boolean {
-  if (!editor) return true
+  if (!editor) return false
   const { doc } = editor.state
   return (
     doc.childCount === 0 ||
@@ -189,14 +190,11 @@ export default function WorkbenchEditor(): JSX.Element {
   const { editor, tools } = useNomiRichTextEditor({
     owner: editorOwner,
     onSelectionChange: handleSelectionChange,
-    featureExtensions: RICH_TEXT_FEATURE_EXTENSIONS,
+    aiRewrite: true,
     sanitizePaste: true,
     persistentSelection: true,
   })
-  const isDocumentEmpty = useEditorState({
-    editor,
-    selector: ({ editor: current }) => isBlankCreationDoc(current),
-  })
+  const isDocumentEmpty = useEditorValue(editor, isBlankCreationDoc)
   const pointerGestureOriginRef = React.useRef<'inside' | 'scrollbar' | 'gutter' | null>(null)
 
   const focusEditorFromGutter = React.useCallback(
@@ -351,7 +349,14 @@ export default function WorkbenchEditor(): JSX.Element {
         onMouseDown={handleScrollAreaMouseDown}
         onClick={handleScrollAreaClick}
       >
-        <EditorContent editor={editor} />
+        {editor ? <EditorContent editor={editor} /> : (
+          <div data-document-unread>
+            <div className="workbench-editor__content cursor-default select-text whitespace-pre-wrap break-words">
+              <p className="text-caption text-nomi-ink-60">{t('generationCommon.textDocument.unread')}</p>
+              {docToPlainText(editorOwner.getSnapshot() as TiptapDocShape)}
+            </div>
+          </div>
+        )}
         {isDocumentEmpty ? (
           <div
             data-board="u3.creation.empty-starter"
