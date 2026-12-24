@@ -50,7 +50,9 @@ function defaultLocale(): CharacterPositionsLocale {
   return lang.startsWith('en') ? 'en' : 'zh'
 }
 
-function horizontalLabel(ndcX: number, t: ReturnType<typeof i18n.getFixedT>): string {
+type TranslateFn = (key: string, options?: Record<string, unknown>) => string
+
+function horizontalLabel(ndcX: number, t: TranslateFn): string {
   if (ndcX < -CENTER_NDC_THRESHOLD) return t('director.agent.characterPositions.left')
   if (ndcX > CENTER_NDC_THRESHOLD) return t('director.agent.characterPositions.right')
   return t('director.agent.characterPositions.center')
@@ -108,7 +110,7 @@ export function describeCharacterPositions({
   const maxDist = Math.max(...distances)
   const includeDepth = maxDist - minDist >= DEPTH_CUE_MIN_SPREAD
 
-  const t = i18n.getFixedT(locale === 'en' ? 'en' : 'zh-CN')
+  const t = i18n.getFixedT(locale === 'en' ? 'en' : 'zh-CN') as unknown as TranslateFn
   const cueSeparator = t('director.agent.characterPositions.cueSeparator')
   const itemSeparator = t('director.agent.characterPositions.itemSeparator')
   const noInterpolation = { interpolation: { prefix: '\u0000', suffix: '\u0000' } }
