@@ -151,7 +151,6 @@
     "src/workbench/project/workbenchProjectSession.saveReceipt.test.ts",
     "src/workbench/promptLibrary/useUserPrompts.behavior.test.tsx",
     "src/workbench/taskCenter/exportJobTaskAction.test.ts",
-    "src/workbench/timeline/TimelineSecondaryAddRow.test.tsx",
     "src/workbench/timeline/addAssetToTimeline.test.ts",
     "tests/run-retrieval-recovery/matrix.test.mjs"
   ]

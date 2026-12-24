@@ -133,7 +133,7 @@ try {
       // Seedance 2.0 Mini：摘要三个值（比例 · 清晰度 · 时长），时长是滑杆。
       await clickOrFail(picker, 'open model picker')
       const menuOpen = await proveProbe(menu, 'model menu is open')
-      const more = menu.getByRole('button', { name: uiText(locale, 'onboardingProviders.modelControls.more'), exact: true })
+      const more = menu.locator('[data-nomi-select-expand]')
       const row = menu.getByRole('option').filter({ has: win.locator('[data-nomi-select-option-label]', { hasText: /^Seedance 2\.0 Mini$/ }) }).first()
       if (!(await row.isVisible()) && await more.isVisible().catch(() => false)) await clickOrFail(more, 'expand more models')
       await clickOrFail(row, 'pick Seedance 2.0 Mini')
@@ -213,7 +213,7 @@ try {
       const shotRow = win.locator('.workbench-storyboard [data-storyboard-row="1"]').first()
       await clickOrFail(shotRow.getByRole('button', { name: uiText(locale, 'generationCommon.parameters.model'), exact: true }), '分镜行选模型')
       const seedance25 = menu.getByRole('option').filter({ has: win.locator('[data-nomi-select-option-label]', { hasText: /^Seedance 2\.5$/ }) }).first()
-      const showMore = menu.getByRole('button', { name: uiText(locale, 'onboardingProviders.modelControls.more'), exact: true })
+      const showMore = menu.locator('[data-nomi-select-expand]')
       if (!(await seedance25.isVisible()) && await showMore.isVisible().catch(() => false)) await clickOrFail(showMore, '展开分镜模型')
       await clickOrFail(seedance25, '选Seedance2.5后再做首挂载')
       await leaveProjectIfOpen(win, '回库，让有真实参数的分镜行卸载')

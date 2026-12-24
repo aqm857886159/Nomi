@@ -5,13 +5,15 @@
 import pLimit from 'p-limit'
 import i18n from '../../i18n'
 import { ExportCancelledError } from '../../../electron/shared/contracts/exportTypes'
+import { getDesktopBridge } from '../../desktop/bridge'
 import { hostedAssetUrl } from '../api/assetUploadApi'
-import { storyboardLabelSource, timelineClipDisplayName } from '../generation/list/storyboardLabels'
+import { storyboardLabelSource, timelineClipName } from '../generation/list/storyboardLabels'
 import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
 import { describeMissingMedia, missingMediaReason, saveRemoteMedia, type MissingMediaReason } from '../generationCanvas/runner/resultAssetLocalization'
 import { clipSourceNode } from '../timeline/clipSource'
-import { formatTimelineDropTimecode } from '../timeline/timelineDropFeedback'
+import { fullClipName } from '../timeline/timelineClipFace'
 import { resolveTimelinePlaybackUrls } from '../timeline/timelinePlaybackUrl'
+import { timelineTimecodePrecise } from '../timeline/timelineTimecode'
 import type { TimelineClip, TimelineState } from '../timeline/timelineTypes'
 import { useWorkbenchStore } from '../workbenchStore'
 
@@ -54,8 +56,9 @@ export async function saveTimelineMedia({ projectId, timeline, generationNodes, 
   const settle = async ([url, clip]: [string, TimelineClip]): Promise<void> => {
     if (signal?.aborted) return
     if (!url || url.startsWith('nomi-local:')) {
-      const found = url && await fetch(url, { method: 'HEAD' }).then((response) => response.ok, () => false)
-      if (!found) missing.set(url, 'file-missing')
+      // 和时间轴标「素材找不到」问的是同一个：说不准的（没权限、磁盘没响应）不在这里拦，读不出来时下一步会点名。
+      const gone = url ? await getDesktopBridge()?.assets?.missingFiles?.({ urls: [url] }) : [url]
+      if (gone?.length) missing.set(url, 'file-missing')
       return
     }
     try {
@@ -95,8 +98,8 @@ export async function saveTimelineMedia({ projectId, timeline, generationNodes, 
       const key = `${reason} ${clip.type} ${Boolean(node)}`
       const group = groups.get(key) ?? { reason, clip, onCanvas: Boolean(node), names: new Set<string>() }
       groups.set(key, group)
-      group.names.add(timelineClipDisplayName(clip, node, labels, (name, options) => String(i18n.t(name as never, options as never)))
-        || i18n.t('runtime.export.media.at', { time: formatTimelineDropTimecode(clip.startFrame, timeline.fps) }))
+      group.names.add(fullClipName(timelineClipName(clip, node, labels, (name, options) => String(i18n.t(name as never, options as never))))
+        || i18n.t('runtime.export.media.at', { time: timelineTimecodePrecise(clip.startFrame, timeline.fps) }))
     }
     throw new TimelineMediaError([...groups.values()].map(({ reason, clip, onCanvas, names }) => describeMissingMedia(reason, clip.type, {
       names: [...names].map((name) => i18n.t('runtime.export.media.name', { name: name.replace(LONG_NAME, '$1…$2') })).join(i18n.t('runtime.export.media.separator')),

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
-import { spawnSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -880,5 +880,42 @@ describe('拍板图欠账汇总与标红（summarizeBoardDebt / formatBoardDebtR
     const records = listBoardManifests()
     assert.ok(records.length >= BOARD_NAMES.length)
     assert.ok(records.some((r) => r.board === 'Onboarding' && r.approvedOn === '2026-11-07'))
+  })
+})
+
+describe('用户拍板来源只查相对共同祖先新增或修改的板', () => {
+  it('拦住两张把派工当拍板的板，放行未动旧板、协调拍板和可追溯来源', async () => {
+    const sandbox = makeTempDir('bp-approval-')
+    const dir = path.join(sandbox, 'docs/design/boards/2026-10-08')
+    fs.mkdirSync(dir, { recursive: true })
+    const git = (...args) => execFileSync('git', ['-c', 'user.name=test', '-c', 'user.email=test@example.org', ...args], { cwd: sandbox })
+    const write = (board, approval) => fs.writeFileSync(path.join(dir, board + '.board.json'), JSON.stringify({ ...base(), board, approval }))
+    git('init', '-q')
+    for (const board of BOARD_NAMES) write(board, { approver: '用户' })
+    write('PromptAssistInline', { approver: '用户' })
+    git('add', '.')
+    git('commit', '-qm', 'legacy')
+    git('tag', 'baseline')
+    const dispatch = { approver: '用户（#2108 实现指令）', quote: 'CONFIRMED — Proceed end-to-end immediately...' }
+    write('PromptAssistInline', dispatch)
+    write('PromptSlashMenu', dispatch)
+    write('Chrome', { approver: 'Mac 协调' })
+    git('add', '.')
+    git('commit', '-qm', 'dispatch')
+    const check = () => runBoardParity({ dir, repoRoot: sandbox, baseRef: 'baseline' })
+    const errors = await check()
+    assert.equal(errors.length, 2, errors.join('\n'))
+    for (const board of ['PromptSlashMenu', 'PromptAssistInline']) {
+      assert.ok(errors.some(error => error.includes(board + '.board.json') && error.includes('approval.source')))
+    }
+    write('PromptAssistInline', { approver: '用户', source: '#2108' })
+    for (const source of [' ', 2108, '实现指令', 'https://github.com/org/repo']) {
+      write('PromptSlashMenu', { approver: ' 用户 ', source })
+      assert.match((await check()).join('\n'), /PromptSlashMenu\.board\.json.*approval\.source/)
+    }
+    for (const source of ['https://github.com/aqm857886159/Nomi/issues/2108#issuecomment-7963225323', '见 D-1127-new-card-default']) {
+      write('PromptSlashMenu', { approver: '用户', source })
+      assert.deepEqual(await check(), [])
+    }
   })
 })

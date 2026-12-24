@@ -7,7 +7,7 @@ import { timelineContentOf, timelineRevision } from '../../timeline/kernel/timel
 
 /**
  * Turns an Agent timeline commit into the same reversible toast the adoption
- * ("AI 拼片") path already uses — same words, same undo affordance, same ⌘Z
+ * ("按顺序排好镜头") path already uses — same words, same undo affordance, same ⌘Z
  * stack (design contract §2.6). The trigger is the shared undo stack because
  * that is where the commit records its `changeId`, which is what makes the
  * receipt honest: it can prove the entry it offers to revert is still the one

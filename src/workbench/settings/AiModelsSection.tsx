@@ -27,7 +27,10 @@ import {
   type GenerationModelDefaultMap,
 } from '../generationCanvas/model/generationModelDefaults'
 
+type AiModelsView = 'main' | 'model-box'
+
 type Props = {
+  initialView?: AiModelsView
   settings: AutomationPolicySettings
   onChange: (patch: Partial<AutomationPolicySettings>) => void
 }
@@ -51,11 +54,12 @@ function channelHostLabel(
 }
 
 export function AiModelsSection({
+  initialView = 'main',
   settings,
   onChange,
 }: Props): JSX.Element {
   const { t } = useTranslation()
-  const [view, setView] = React.useState<'main' | 'model-box'>('main')
+  const [view, setView] = React.useState<AiModelsView>(initialView)
   const catalogState = useCatalogStoreState()
   const { providers, models } = React.useMemo<{
     providers: SettingsProviderInput[]

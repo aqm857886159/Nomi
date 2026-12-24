@@ -26,6 +26,7 @@ export type PlannedNodeModelInput = {
   /** Model-archetype variant identity (for example `fast` or `mini`). */
   variantId?: unknown;
   params?: unknown;
+  derivedVideoAspectKey?: string;
 };
 
 function nonBlankString(value: unknown): string {
@@ -168,7 +169,7 @@ export function buildPlannedNodeMeta(
   });
   Object.assign(meta, resolved.params);
   // 合法比例是明确选择；非法值回默认不能获得这个标记。
-  if (ratioKey && rawParams[ratioKey] !== undefined && !resolved.changes.some(change => change.key === ratioKey)) {
+  if (ratioKey && ratioKey !== planned.derivedVideoAspectKey && rawParams[ratioKey] !== undefined && !resolved.changes.some(change => change.key === ratioKey)) {
     meta[ASPECT_EXPLICIT_META_KEY] = true;
   }
   return meta;

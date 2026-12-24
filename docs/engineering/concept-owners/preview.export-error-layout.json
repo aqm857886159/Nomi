@@ -1,0 +1,24 @@
+{
+  "name": "预览导出失败提示的排版高度分配",
+  "subject": "preview.export-error-layout",
+  "lifecycle": "projection",
+  "authority_kind": "decision",
+  "trust_domain": "renderer",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "src/workbench/preview/TimelinePreview.tsx",
+    "symbol": "TimelinePreview"
+  },
+  "write_api": [
+    {
+      "path": "src/workbench/preview/TimelinePreview.tsx",
+      "symbol": "TimelinePreview"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "src/workbench/preview/previewExportLayout.test.tsx",
+  "allowed_consumers": [],
+  "since": "2026-12-25",
+  "notes": "导出失败的整句清单与播放器画面、控制条共享 Flex 纵向空间，不再用固定 max-h 提前截出滚动条；只有可用高度真正耗尽时才在段落内部滚动。"
+}

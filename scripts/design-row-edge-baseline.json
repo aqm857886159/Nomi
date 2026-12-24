@@ -96,7 +96,5 @@
   "src/workbench/settings/TikhubConnectorCard.tsx": 2,
   "src/workbench/timeline/TimelineMiniPreview.tsx": 2,
   "src/workbench/timeline/TimelineShortcutsDialog.tsx": 1,
-  "src/workbench/timeline/TimelineTextTrack.tsx": 1,
-  "src/workbench/timeline/TimelineTrack.tsx": 2,
   "src/workbench/timeline/TimelineTransitionPicker.tsx": 3
 }
