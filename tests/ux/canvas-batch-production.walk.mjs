@@ -322,7 +322,6 @@ const { app, win } = await launchNomiApp({
   settingsDir,
   projectsDir,
   settleMs: 0,
-  args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'],
   initialLocalStorage: { 'nomi:splash:v1': 'seen', 'nomi:journey-tour:v1': 'seen', __nomiE2E: '1' },
   env: {
     NOMI_RENDERER_URL: `file://${path.join(repoRoot, 'dist/index.html')}`,

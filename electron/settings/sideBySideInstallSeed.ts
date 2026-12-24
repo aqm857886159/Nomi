@@ -60,6 +60,7 @@ export const SEEDED_CONFIG_FILES = [
  * `antigravity-verification.json`：一次性验证凭证，与安装实例绑定；
  * `provider-adapters.json`：适配运行的历史与租约，本机执行状态，带过去只会是一堆别人的记录；
  * `telemetry-outbox.json`：本机待上报队列，带过去 = 重复上报；
+ * `intake-queue-feedback.json`：本机待发送反馈队列，带过去 = 重复发送同一条用户反馈；
  * `telemetry-settings.json`：遥测选择**不继承**——换一个安装就让用户自己再决定一次，默认关；
  * `telemetry-session-state.json`：「上一次是怎么结束的」本机标记，说的是稳定版那次会话，带过去会让 Preview 首次启动报出别人的退出状态；
  * `update-reminder.json`：更新提醒的本机状态——上次运行的版本（用来生成「已更新」卡）、已 ✕ 的热修横幅、用户同意过的待装版本和**稳定版自己的安装包缓存路径**。带到 Preview / RC 会让它凭空出一张「已更新到 x」卡，或把稳定版的待装记录当成自己的（Preview 不接稳定版更新源，也没有那份缓存，只会反复显示「上次没装上」）；两份安装各记各的；
@@ -71,6 +72,7 @@ export const DELIBERATELY_NOT_SEEDED = [
   "antigravity-verification.json",
   "provider-adapters.json",
   "telemetry-outbox.json",
+  "intake-queue-feedback.json",
   "telemetry-settings.json",
   "telemetry-session-state.json",
   "update-reminder.json",

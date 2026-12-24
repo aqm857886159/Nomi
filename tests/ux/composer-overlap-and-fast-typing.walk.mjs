@@ -134,7 +134,7 @@ async function pickModelInComposer(win, nodeId, locale, label) {
   await clickOrFail(chip, `${label}：点模型芯片`)
   await expectVisible(menu, `${label}：模型菜单开了`)
   // 跟随现状（2026-11-14 a42bf46f1）：没整理过模型框的创作者，GPT Image 2 默认收在菜单底下「更多」里——真人路径是先点「更多」再找它。
-  const moreButton = menu.getByRole('button', { name: uiText(locale, 'onboardingProviders.modelControls.more'), exact: true })
+  const moreButton = menu.locator('[data-nomi-select-expand]')
   if (!(await row.first().isVisible()) && await moreButton.isVisible()) {
     await expectAbsent(row, { provenBy: await proveProbe(moreButton, '模型菜单有更多入口'), message: `${label}：展开前没有 ${PICKED_MODEL} 选项` })
     await clickOrFail(moreButton, `${label}：点菜单底下「更多」展开默认收起的模型`)

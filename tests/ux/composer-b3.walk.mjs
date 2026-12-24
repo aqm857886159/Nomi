@@ -296,8 +296,8 @@ try {
   // ── B3j 模型菜单 / 换模型之后 ───────────────────────────────────
   {
     await open(B3, 'b3j-model-menu')
-    // 只量可见下拉里的行（keepMounted 的方式菜单未打开时高度为 0），且行型按 K6 对账：品牌图 + 名字 + 一句能力说明，单行 46px 左右；尾行「隐藏模型」钉在滚动区外（dropdown 内、listbox 外）。
-    const menuCheck = await page.evaluate(() => {
+    // 只量可见下拉里的行（keepMounted 的方式菜单未打开时高度为 0），且行型按 K6 对账：品牌图 + 名字 + 一句能力说明，单行 46px 左右；尾行「管理显示与排序」钉在滚动区外（dropdown 内、listbox 外）。
+    const menuCheck = await page.evaluate((manage) => {
       const dropdown = [...document.querySelectorAll('[data-nomi-select-dropdown]')].find((el) => el.getBoundingClientRect().height > 0)
       if (!dropdown) return null
       const rows = [...dropdown.querySelectorAll('[role="option"]')].map((el) => ({
@@ -307,10 +307,10 @@ try {
       }))
       const listboxText = dropdown.querySelector('[role="listbox"]')?.textContent ?? ''
       const footerButton = [...dropdown.querySelectorAll(':scope > button')].map((b) => b.textContent?.trim() ?? '').join(' ')
-      return { rows, footerInDropdown: footerButton, footerInListbox: /隐藏模型/.test(listboxText) }
-    })
+      return { rows, footerInDropdown: footerButton.startsWith(manage), footerInListbox: listboxText.includes(manage) }
+    }, zh('generationCommon.parameters.manageModels'))
     check('board:ComposerB3/modelmenu.row', Boolean(menuCheck) && menuCheck.rows.length >= 3 && menuCheck.rows.every((r) => r.h >= 40 && r.h <= 56 && r.label.length > 0 && r.label.length < 24), JSON.stringify(menuCheck?.rows))
-    check('board:ComposerB3/modelmenu.footer-hide', Boolean(menuCheck) && /隐藏模型/.test(menuCheck.footerInDropdown) && !menuCheck.footerInListbox, JSON.stringify(menuCheck))
+    check('board:ComposerB3/modelmenu.footer-hide', Boolean(menuCheck) && menuCheck.footerInDropdown && !menuCheck.footerInListbox, JSON.stringify(menuCheck))
     check('board:ComposerB3/swap.before', (await count(page, '[data-asset-slot-label]')) === 2)
     await shot(page, B3, 'b3j-model-menu', 'B3j-menu-zh-light')
   }

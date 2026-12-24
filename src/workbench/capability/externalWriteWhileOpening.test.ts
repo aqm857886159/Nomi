@@ -1,0 +1,519 @@
+// 外部（MCP）往一个项目里写，创作者恰好在这时打开、切走或离开它：两边写的都要在。
+// 主进程那一半（登记表、写盘队列、网关、桥）、preload 和窗口那一半（打开 / 保存 / 写画布）都用真代码，盘是真目录；
+// 替身只有 Electron 的两段管道：IPC（来回各拷一份）和 contextBridge（错误只剩一句话），好让测试把某一次往返停在半路。
+import fs from 'node:fs'
+import path from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { makeTempDir } from '../../../scripts/_test-temp.mjs'
+
+const main = vi.hoisted(() => ({ root: '', askCreator: async (): Promise<boolean> => true }))
+const pipe = vi.hoisted(() => ({ window: null as unknown }))
+vi.mock('electron', async () => {
+  const { EventEmitter } = await import('node:events')
+  const frame = { routingId: 1, url: 'file:///nomi/index.html' }
+  const ipcMain = Object.assign(new EventEmitter(), { handle: () => {} })
+  const later = (run: () => void) => { setImmediate(run) }
+  const webContents = Object.assign(new EventEmitter(), {
+    id: 1, mainFrame: frame, isDestroyed: () => false, getURL: () => frame.url,
+    send: (channel: string, message: unknown) => { const copy = structuredClone(message); later(() => ipcRenderer.emit(channel, {}, copy)) },
+  })
+  const ipcRenderer = Object.assign(new EventEmitter(), {
+    invoke: async () => undefined,
+    send: (channel: string, message: unknown) => { const copy = structuredClone(message); later(() => ipcMain.emit(channel, { sender: webContents, senderFrame: frame }, copy)) },
+  })
+  pipe.window = Object.assign(new EventEmitter(), { id: 1, webContents, isDestroyed: () => false })
+  return {
+    app: { isPackaged: false, getPath: (name: string) => path.join(main.root, name), getAppPath: () => process.cwd(), getName: () => 'Nomi', getVersion: () => '0.25.1', on: () => {} },
+    ipcMain, ipcRenderer, BrowserWindow: { fromWebContents: () => pipe.window, getAllWindows: () => [pipe.window] },
+  }
+})
+/** contextBridge 的规矩：普通数据拷一份过去，Error 只剩 message，自己加的字段都没了（Electron 文档 context-bridge「Error」）。 */
+const acrossContextBridge = <T>(value: T): T => (value instanceof Error ? new Error(value.message) as T : structuredClone(value))
+
+import type { BrowserWindow, WebContents } from 'electron'
+import { setMainWindow } from '../../../electron/appWindowRegistry'
+import { addProjectNodes, createNamedProject } from '../../../electron/capabilityCore/core'
+import { canvasReadSurfaceRuntime } from '../../../electron/capabilityCore/canvasReadSurfaceRuntime'
+import { createProjectGateway } from '../../../electron/capabilityCore/gateway'
+import { setRendererTarget } from '../../../electron/capabilityCore/rendererBridge'
+import { runtimeBridge } from '../../../electron/preload/runtimeBridge'
+import { projectDirById, readProject, saveProject } from '../../../electron/projects/repository'
+import { readProjectForOpening } from '../../../electron/projects/projectOpenRead'
+import { handleDocumentEditConfirmation } from '../../../electron/capabilityCore/mcpDocumentConfirmation'
+import { getWorkspaceRepositoryDeps } from '../../../electron/runtimePaths'
+import { enqueueProjectWrite } from '../../../electron/workspace/workspaceRepository'
+import { workspaceProjectFile } from '../../../electron/workspace/workspacePaths'
+import type { CanvasReadSurfaceBridge, SurfaceSuspensionWire } from '../../../electron/shared/surfacePortBinding'
+import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
+import { useWorkbenchStore } from '../workbenchStore'
+import { createProjectCanvasReadSurfaceCoordinator, registerProjectCanvasReadSurfaceCoordinator } from '../project/projectCanvasReadSurface'
+import { createWorkbenchProjectPersistenceService } from '../project/projectPersistenceService'
+import { suspendProjectSession } from '../project/useProjectWindowLifecycle'
+import { persistActiveWorkbenchProjectNow } from '../project/workbenchProjectSession'
+import { registerCapabilityApplyHandler } from './capabilityApplyHandler'
+
+type Step = 'openReply' | 'commitReply' | 'autosaveOn' | 'save'
+const gates = new Map<Step, { reached: () => void; released: Promise<void> }>()
+/** 把下一次这种往返停在半路：主进程那边已经做完，窗口还没收到。 */
+function holdNext(step: Step): { reached: Promise<void>; release: () => void } {
+  let reached!: () => void
+  let release!: () => void
+  const reachedPromise = new Promise<void>((resolve) => { reached = resolve })
+  gates.set(step, { reached, released: new Promise<void>((resolve) => { release = resolve }) })
+  return { reached: reachedPromise, release }
+}
+async function passGate(step: Step): Promise<void> {
+  const gate = gates.get(step)
+  if (!gate) return
+  gates.delete(step)
+  gate.reached()
+  await gate.released
+}
+
+function createWindow() {
+  // 关掉的窗口不再算数：一条测试没收拾好，不连累下一条。
+  let live = true
+  const { registry, ownerAuthority } = canvasReadSurfaceRuntime
+  const owner = ownerAuthority.capture({ contents: {}, frame: {}, webContentsId: 1, processId: 1, frameRoutingId: 1, origin: 'file://', isLive: () => live })
+  // 和 canvasReadSurfaceIpc 一样：线上走的是一份拷贝，凭它换回登记表自己签发的那一个。
+  const signed = <T extends { suspension: SurfaceSuspensionWire }>(input: T) => ({ ...input, suspension: registry.resolveSuspensionWire(owner, input.suspension) })
+  const projectSurface = createProjectCanvasReadSurfaceCoordinator({
+    createSurfaceInstanceId: () => 'window-1',
+    getSurfaceBridge: () => ({
+      suspend: async (input: { surfaceInstanceId: string }) => structuredClone({ suspension: registry.suspend(owner, input) }),
+      readProjectForOpening: async (input: { projectId: string; suspension: SurfaceSuspensionWire }) => {
+        const record = structuredClone(await registry.readForOpening(owner, signed(input), () => readProjectForOpening(input.projectId)))
+        await passGate('openReply')
+        return { record }
+      },
+      commitCanvasRead: async (input: { projectId: string; suspension: SurfaceSuspensionWire }) => {
+        const committed = structuredClone({ binding: await registry.commitCanvasRead(owner, signed(input)) })
+        await passGate('commitReply')
+        return committed
+      },
+      release: async (input: { authority: unknown }) => { registry.release(owner, { authority: registry.resolveReleaseWire(owner, structuredClone(input.authority)) }); return { released: true } },
+    } as unknown as CanvasReadSurfaceBridge),
+  })
+  const unregister = registerProjectCanvasReadSurfaceCoordinator(projectSurface)
+  let activeId: string | null = null
+  let hydrating = false
+  let unbind: (() => Promise<void>) | null = null
+  const service = createWorkbenchProjectPersistenceService({ setActiveProject: (project) => { activeId = project?.id ?? null }, isActiveProject: (id) => id === activeId })
+  return {
+    /** 次序照 NomiStudioApp 的 hydrateProject：先存完上一个再交接 → 登记并读盘 → 提交 → 接上自动保存。 */
+    async open(projectId: string): Promise<boolean> {
+      hydrating = true
+      let opening: Awaited<ReturnType<typeof suspendProjectSession>> | null = null
+      try {
+        opening = await suspendProjectSession(projectSurface, () => true, unbind)
+        activeId = null
+        const project = await service.hydrateProject(projectId, opening)
+        if (!project) return false
+        activeId = project.id
+        await opening.commitCanvasRead(project.id)
+        await passGate('autosaveOn') // 真窗口要等 React 下一次提交才接上自动保存
+        const bound = service.bindProjectPersistence({
+          project, isHydrating: () => hydrating, canPersist: () => activeId === project.id, onSaved: () => {}, onSaveError: (error) => { throw error },
+        })
+        let unbound: Promise<void> | undefined
+        unbind = () => (unbound ??= bound())
+        return true
+      } finally {
+        hydrating = false
+        await opening?.releaseUnlessCommitted()
+      }
+    },
+    async backToLibrary(): Promise<void> {
+      await persistActiveWorkbenchProjectNow()
+      await unbind?.()
+      unbind = null
+      activeId = null
+      await projectSurface.releaseCurrent()
+    },
+    type(nodeId: string, prompt: string): void {
+      useGenerationCanvasStore.getState().updateNodePrompt(nodeId, prompt)
+    },
+    /** 创作者在剧本末尾打了一段字。 */
+    writeInScript(text: string): void {
+      const { workbenchDocuments, activeDocumentId, setWorkbenchDocument } = useWorkbenchStore.getState()
+      const current = workbenchDocuments.find((document) => document.id === activeDocumentId)!
+      setWorkbenchDocument({ ...current, contentJson: { type: 'doc', content: [...blocksIn(current.contentJson), paragraph(text)] }, updatedAt: Date.now() })
+    },
+    autosave: persistActiveWorkbenchProjectNow,
+    dispose(): void { live = false; unregister() },
+  }
+}
+
+type DiskNode = { id: string; title: string; prompt: string }
+const nodesOnDisk = (projectId: string): DiskNode[] =>
+  (readProject(projectId)!.payload as { generationCanvas: { nodes: DiskNode[] } }).generationCanvas.nodes
+const titlesOnDisk = (projectId: string) => nodesOnDisk(projectId).map((node) => node.title)
+const presence = (projectId: string) => canvasReadSurfaceRuntime.registry.projectPresence(projectId)
+
+const MINE = 'shot-1'
+async function projectWithOneShot(name: string): Promise<string> {
+  const { id } = createNamedProject(name)
+  const record = readProject(id)!
+  await saveProject(id, { ...record, payload: { ...(record.payload as object), generationCanvas: {
+    nodes: [{ id: MINE, kind: 'text', title: '创作者的镜头', prompt: '原来的字', position: { x: 0, y: 0 }, categoryId: 'shots', shotIndex: 1 }], edges: [], groups: [],
+  } } })
+  return id
+}
+const addFromOutside = (projectId: string, ...titles: string[]) =>
+  addProjectNodes(createProjectGateway(projectId), titles.map((title) => ({ kind: 'text', title })), projectId)
+
+type Block = Record<string, unknown>
+const blocksIn = (contentJson: unknown): Block[] => (contentJson as { content: Block[] }).content
+const paragraph = (text: string): Block => ({ type: 'paragraph', content: [{ type: 'text', text }] })
+const cell = (type: 'tableHeader' | 'tableCell', text: string): Block => ({ type, attrs: { colspan: 1, rowspan: 1, colwidth: [120] }, content: [paragraph(text)] })
+/** 创作者排好版的一篇：标题、加粗、有序列表（从 3 起）、待办、表格、引用、代码块、分隔线，照编辑器存下来的样子。 */
+const FORMATTED: Block[] = [
+  { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: '第一场　雨夜' }] },
+  { type: 'paragraph', content: [{ type: 'text', text: '她说：' }, { type: 'text', text: '别回头', marks: [{ type: 'bold' }] }, { type: 'hardBreak' }, { type: 'text', text: '。' }] },
+  { type: 'orderedList', attrs: { start: 3, type: null }, content: [{ type: 'listItem', content: [paragraph('推门')] }, { type: 'listItem', content: [paragraph('停住')] }] },
+  { type: 'taskList', content: [{ type: 'taskItem', attrs: { checked: true }, content: [paragraph('借到旧书店')] }] },
+  { type: 'table', content: [{ type: 'tableRow', content: [cell('tableHeader', '镜头')] }, { type: 'tableRow', content: [cell('tableCell', '01')] }] },
+  { type: 'blockquote', content: [paragraph('雨声盖过了脚步。')] },
+  { type: 'codeBlock', attrs: { language: 'text' }, content: [{ type: 'text', text: 'INT. BOOKSTORE - NIGHT' }] },
+  { type: 'horizontalRule' },
+]
+const ADDED = '## 第二场\n\n**林晚**推开门。\n\n3. 灯亮\n4. 灯灭\n\n- [ ] 补一张空镜\n\n| 镜头 | 时长 |\n| --- | --- |\n| 02 | 4 |\n\n> 雨停了。\n\n```\nCUT TO:\n```\n\n---'
+type DiskDocument = { id: string; title: string; contentJson: unknown; updatedAt: number }
+const documentsOnDisk = (projectId: string) => (readProject(projectId)!.payload as { workbenchDocuments?: DiskDocument[] }).workbenchDocuments ?? []
+const script = (id: string, content: Block[]): DiskDocument & { version: 1 } => ({ id, version: 1, title: `剧本 ${id}`, contentJson: { type: 'doc', content }, updatedAt: 1000 })
+async function projectWithScripts(name: string, payload: Record<string, unknown>): Promise<string> {
+  const id = await projectWithOneShot(name)
+  const record = readProject(id)!
+  await saveProject(id, { ...record, payload: { ...(record.payload as object), ...payload } })
+  return id
+}
+const oneScript = (name: string) => projectWithScripts(name, { workbenchDocuments: [script('doc-1', FORMATTED)], activeDocumentId: 'doc-1' })
+const writeScript = (projectId: string, content: string, documentId?: string, operation = 'append') =>
+  createProjectGateway(projectId).writeDocument({ operation, content, documentId })
+const textOf = (blocks: Block[]) => JSON.stringify(blocks)
+
+let nomi: ReturnType<typeof createWindow>
+beforeEach(() => {
+  main.root = makeTempDir('nomi-external-while-opening-')
+  main.askCreator = async () => true
+  fs.mkdirSync(path.join(main.root, 'userData'), { recursive: true })
+  vi.stubEnv('NOMI_SETTINGS_DIR', path.join(main.root, 'settings'))
+  vi.stubEnv('NOMI_PROJECTS_DIR', path.join(main.root, 'projects'))
+  vi.stubGlobal('window', {
+    nomiDesktop: { capability: { onApply: (handler: Parameters<typeof runtimeBridge.capability.onApply>[0]) => runtimeBridge.capability.onApply(async (op, payload) => {
+      // 创作者在确认卡上点什么、点之前做了什么，由测试说；卡本身有自己的测试。
+      if (op === 'plan.confirm') return { ok: true, result: { confirmed: await main.askCreator() } }
+      try { return acrossContextBridge(await handler(op, acrossContextBridge(payload))) } catch (error) { throw acrossContextBridge(error) }
+    }) }, projects: {
+      readAsync: async (id: string) => structuredClone(readProject(id)),
+      listAsync: async () => [],
+      save: async (id: string, record: unknown) => {
+        const saved = structuredClone(record)
+        await passGate('save')
+        return { ok: true, value: structuredClone(await saveProject(id, saved)) }
+      },
+    } },
+    localStorage: { getItem: () => null, setItem: () => {} },
+    dispatchEvent: () => true, addEventListener: () => {}, removeEventListener: () => {},
+  })
+  setMainWindow(pipe.window as BrowserWindow)
+  setRendererTarget((pipe.window as { webContents: WebContents }).webContents)
+  registerCapabilityApplyHandler()
+  nomi = createWindow()
+})
+afterEach(async () => {
+  gates.clear()
+  await nomi.backToLibrary().catch(() => {})
+  nomi.dispose()
+  setRendererTarget(null)
+  setMainWindow(null)
+  vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
+})
+
+describe('an outside write that meets the creator opening the same project', () => {
+  it('window already read the file, not open yet: the write waits and lands in the open project, and the next autosave keeps both', async () => {
+    const id = await projectWithOneShot('撞上打开')
+    const openReply = holdNext('openReply')
+    const opening = nomi.open(id)
+    await openReply.reached
+    expect(presence(id)).toBe('opening')
+    let answered = false
+    const outside = addFromOutside(id, '外部的镜头').then(() => { answered = true })
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    // 此刻写盘会被打开后的第一次保存盖掉；所以既没写，也没说「写好了」。
+    expect(answered).toBe(false)
+    expect(titlesOnDisk(id)).toEqual(['创作者的镜头'])
+    openReply.release()
+    await opening
+    await outside
+    nomi.type(MINE, '创作者刚改的字')
+    await nomi.autosave()
+    expect(titlesOnDisk(id)).toEqual(['创作者的镜头', '外部的镜头'])
+    expect(nodesOnDisk(id)[0].prompt).toBe('创作者刚改的字')
+  })
+
+  const aShot = { what: 'a shot', write: (id: string) => addFromOutside(id, '外部的'), onDisk: (id: string) => titlesOnDisk(id).join() }
+  const aParagraph = { what: 'a paragraph', write: (id: string) => writeScript(id, '外部的'), onDisk: (id: string) => textOf(blocksIn(documentsOnDisk(id)[0].contentJson)) }
+  it.each([
+    { until: 'the window has heard back', step: 'commitReply' as const, ...aShot },
+    { until: 'the window has heard back', step: 'commitReply' as const, ...aParagraph },
+    { until: 'its autosave is on', step: 'autosaveOn' as const, ...aShot },
+    { until: 'its autosave is on', step: 'autosaveOn' as const, ...aParagraph },
+  ])('the main process already counts it as open: $what waits until $until, lands and stays', async ({ step, write, onDisk }) => {
+    const id = await oneScript('刚登记')
+    const takingOver = holdNext(step)
+    const opening = nomi.open(id)
+    await takingOver.reached
+    expect(presence(id)).toBe('open')
+    let answered = false
+    const outside = write(id).then(() => { answered = true })
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(answered).toBe(false)
+    takingOver.release()
+    await opening
+    await outside
+    await nomi.autosave()
+    expect(onDisk(id)).toContain('外部的')
+    nomi.type(MINE, '创作者刚改的字')
+    await nomi.autosave()
+    expect(onDisk(id)).toContain('外部的')
+    expect(nodesOnDisk(id)[0].prompt).toBe('创作者刚改的字')
+  })
+
+  it('the write queued first: opening waits for it and shows it, and the next autosave keeps both', async () => {
+    const id = await projectWithOneShot('先写后开')
+    let finishEarlierWrite!: () => void
+    const earlier = enqueueProjectWrite(id, getWorkspaceRepositoryDeps(), () => new Promise<void>((resolve) => { finishEarlierWrite = resolve }))
+    const outside = addFromOutside(id, '外部的镜头')
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    const opening = nomi.open(id)
+    await vi.waitFor(() => expect(presence(id)).toBe('opening'))
+    finishEarlierWrite()
+    await Promise.all([earlier, outside, opening])
+    expect(useGenerationCanvasStore.getState().nodes.map((node) => node.title)).toEqual(['创作者的镜头', '外部的镜头'])
+    nomi.type(MINE, '创作者刚改的字')
+    await nomi.autosave()
+    expect(titlesOnDisk(id)).toEqual(['创作者的镜头', '外部的镜头'])
+    expect(nodesOnDisk(id)[0].prompt).toBe('创作者刚改的字')
+  })
+
+  // 上面的窗口替身照 NomiStudioApp 的次序写；真窗口那一份在组件里、这里跑不起来，所以把次序钉在源码上。
+  it('the real window opens in the same order, and hands the registration back however the opening ended', () => {
+    const app = fs.readFileSync(path.resolve('src/workbench/NomiStudioApp.tsx'), 'utf8')
+    const opening = app.slice(app.indexOf('const hydrateProject = '), app.indexOf('[ensureProjectPersistenceService, navigate, projectSurface'))
+    const steps = [
+      'await suspendProjectSession(projectSurface,', 'projectPersistenceUnbindRef.current)', 'await hydrateWorkbenchProjectWithRecovery(',
+      'commitCanvasRead(hydrated.id)', '} finally {', 'await opening?.releaseUnlessCommitted()',
+    ].map((step) => opening.indexOf(step))
+    expect(steps).not.toContain(-1)
+    expect(steps).toEqual([...steps].sort((a, b) => a - b))
+  })
+
+  it('an opening that fails lets the outside write through at once instead of making it wait out the deadline', async () => {
+    const id = await projectWithOneShot('没开成')
+    const openReply = holdNext('openReply')
+    const opening = nomi.open(id)
+    await openReply.reached
+    const outside = addFromOutside(id, '外部的镜头')
+    // 窗口拿到盘上的内容以后才出错（迁移、恢复、创作者在恢复对话框里点取消都在这一段）。
+    const failure = vi.spyOn(useGenerationCanvasStore.getState(), 'restoreSnapshot').mockImplementation(() => { throw new Error('restore failed') })
+    openReply.release()
+    await expect(opening).rejects.toThrow('restore failed')
+    failure.mockRestore()
+    expect(presence(id)).toBe('closed')
+    await outside
+    expect(titlesOnDisk(id)).toEqual(['创作者的镜头', '外部的镜头'])
+  })
+})
+
+describe('the confirm card stays open while the creator moves', () => {
+  it('opens the project meanwhile: the write goes into the open project and survives its autosave', async () => {
+    const id = await projectWithOneShot('确认时打开')
+    main.askCreator = async () => nomi.open(id)
+    await addFromOutside(id, '外部甲', '外部乙')
+    expect(useGenerationCanvasStore.getState().nodes.map((node) => node.title)).toEqual(['创作者的镜头', '外部甲', '外部乙'])
+    nomi.type(MINE, '创作者刚改的字')
+    await nomi.autosave()
+    expect(titlesOnDisk(id)).toEqual(['创作者的镜头', '外部甲', '外部乙'])
+    expect(nodesOnDisk(id)[0].prompt).toBe('创作者刚改的字')
+  })
+
+  it('goes back to the library meanwhile: the write goes to the file', async () => {
+    const id = await projectWithOneShot('确认时离开')
+    await nomi.open(id)
+    nomi.type(MINE, '走之前改的字')
+    main.askCreator = async () => { await nomi.backToLibrary(); return true }
+    await addFromOutside(id, '外部甲', '外部乙')
+    expect(titlesOnDisk(id)).toEqual(['创作者的镜头', '外部甲', '外部乙'])
+    expect(nodesOnDisk(id)[0].prompt).toBe('走之前改的字')
+  })
+})
+
+describe('switching straight to another project', () => {
+  it('an outside write to the project being left lands after its last save, not under it', async () => {
+    const [leaving, next] = [await projectWithOneShot('正要离开的'), await projectWithOneShot('下一个')]
+    await nomi.open(leaving)
+    nomi.type(MINE, '走之前改的字')
+    const lastSave = holdNext('save')
+    const opening = nomi.open(next)
+    await lastSave.reached
+    const outside = addFromOutside(leaving, '外部的镜头')
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    expect(titlesOnDisk(leaving)).toEqual(['创作者的镜头'])
+    lastSave.release()
+    await opening
+    await outside
+    expect(titlesOnDisk(leaving)).toEqual(['创作者的镜头', '外部的镜头'])
+    expect(nodesOnDisk(leaving)[0].prompt).toBe('走之前改的字')
+    expect(titlesOnDisk(next)).toEqual(['创作者的镜头'])
+  })
+})
+
+describe('an outside write into the script', () => {
+  it('project closed: every original block stays byte for byte and the new part comes after it, also once it is opened', async () => {
+    const id = await oneScript('关着写')
+    const original = textOf(blocksIn(documentsOnDisk(id)[0].contentJson))
+    const receipt = await writeScript(id, ADDED)
+    const [written] = documentsOnDisk(id)
+    const kept = blocksIn(written.contentJson)
+    expect(textOf(kept.slice(0, FORMATTED.length))).toBe(original)
+    // 末尾那个空段是编辑器的规矩：不以普通段落结尾，就留一段空的好接着写。
+    expect(kept.slice(FORMATTED.length).map((block) => block.type)).toEqual(['heading', 'paragraph', 'orderedList', 'taskList', 'table', 'blockquote', 'codeBlock', 'horizontalRule', 'paragraph'])
+    expect(receipt).toMatchObject({ applied: true, revision: written.updatedAt })
+    expect(written).toMatchObject({ id: 'doc-1', title: '剧本 doc-1' })
+    expect(titlesOnDisk(id)).toEqual(['创作者的镜头'])
+
+    await nomi.open(id)
+    nomi.type(MINE, '打开后改的字')
+    await nomi.autosave()
+    expect(blocksIn(documentsOnDisk(id)[0].contentJson)).toEqual(kept)
+  })
+
+  // 项目没打开、或打开了但创作页没开过，都没有光标：放哪儿都是猜，所以不写。
+  it.each([['closed', false], ['open on another page', true]])('project %s: there is no cursor to write at, so nothing is written, and adding at the end still works', async (_label, open) => {
+    const id = await oneScript('没有光标')
+    if (open) await nomi.open(id)
+    const onDisk = () => fs.readFileSync(workspaceProjectFile(projectDirById(id)!), 'utf8')
+    const before = onDisk()
+    await expect(writeScript(id, '写在光标处', 'doc-1', 'insert')).rejects.toThrow('document_position_unavailable')
+    if (open) await nomi.autosave()
+    expect(onDisk()).toBe(before)
+    await writeScript(id, '写在光标处')
+    expect(blocksIn(documentsOnDisk(id)[0].contentJson)).toEqual([...FORMATTED, paragraph('写在光标处')])
+  })
+
+  it('replacing swaps the whole text and does not touch the other scripts', async () => {
+    const id = await projectWithScripts('两篇', { workbenchDocuments: [script('doc-1', FORMATTED), script('doc-2', FORMATTED)], activeDocumentId: 'doc-1' })
+    await writeScript(id, '整篇换掉', 'doc-2', 'replace')
+    expect(blocksIn(documentsOnDisk(id)[1].contentJson)).toEqual([paragraph('整篇换掉')])
+    expect(documentsOnDisk(id)[0]).toEqual(script('doc-1', FORMATTED))
+  })
+
+  it('the same Markdown is stored the same whether the project is open or closed', async () => {
+    const [closed, open] = [await oneScript('关着'), await oneScript('开着')]
+    const closedReceipt = await writeScript(closed, ADDED)
+    await nomi.open(open)
+    const openReceipt = await writeScript(open, ADDED)
+    // 窗口那条回来就已经存完，不用再等一次自动保存。
+    expect(documentsOnDisk(open)[0].contentJson).toEqual(documentsOnDisk(closed)[0].contentJson)
+    expect(openReceipt.contentHash).toBe(closedReceipt.contentHash)
+  })
+
+  it('the creator is opening it right now: the write waits, lands in the open script, and the next autosave keeps both', async () => {
+    const id = await oneScript('剧本撞上打开')
+    const openReply = holdNext('openReply')
+    const opening = nomi.open(id)
+    await openReply.reached
+    let answered = false
+    const outside = writeScript(id, '外部的一段').then(() => { answered = true })
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    expect(answered).toBe(false)
+    expect(blocksIn(documentsOnDisk(id)[0].contentJson)).toEqual(FORMATTED)
+    openReply.release()
+    await opening
+    await outside
+    nomi.writeInScript('创作者刚打的字')
+    await nomi.autosave()
+    expect(blocksIn(documentsOnDisk(id)[0].contentJson)).toEqual([...FORMATTED, paragraph('外部的一段'), paragraph('创作者刚打的字')])
+  })
+
+  it.each([
+    ['opens the project', false],
+    ['goes back to the library', true],
+  ])('the creator %s while the confirm card is up: what they agreed to is written where the project is by then, and stays', async (_label, startsOpen) => {
+    const id = await oneScript('确认剧本时走动')
+    if (startsOpen) await nomi.open(id)
+    const replies: unknown[] = []
+    await handleDocumentEditConfirmation({ id: 1, args: {}, routedMethod: 'document.write', built: { leaseHandle: 'lease', projectId: id } }, {
+      elicitBooleanConfirm: async () => {
+        if (startsOpen) await nomi.backToLibrary()
+        else await nomi.open(id)
+        return { supported: true, confirmed: true }
+      },
+      invokeForRequest: async (method) => method === 'document.write' ? writeScript(id, '外部的一段') : { projectName: '确认剧本时走动' },
+      buildToolResultPayload: (_tool, _args, result) => result as Record<string, unknown>,
+      reply: (_id, result) => { replies.push(result) },
+      locale: () => 'zh-CN',
+    })
+    expect(replies).toHaveLength(1)
+    expect(blocksIn(documentsOnDisk(id)[0].contentJson)).toEqual([...FORMATTED, paragraph('外部的一段')])
+    if (startsOpen) return
+    nomi.writeInScript('创作者刚打的字')
+    await nomi.autosave()
+    expect(blocksIn(documentsOnDisk(id)[0].contentJson)).toEqual([...FORMATTED, paragraph('外部的一段'), paragraph('创作者刚打的字')])
+  })
+
+  it('another save is already queued: the write starts from what that save left, so both changes are there', async () => {
+    const id = await oneScript('两个写者')
+    const record = readProject(id)!
+    const theirs = [...FORMATTED, paragraph('先存的一段')]
+    const saving = saveProject(id, { ...record, payload: { ...(record.payload as object), workbenchDocuments: [script('doc-1', theirs)] } })
+    await Promise.all([saving, writeScript(id, '后加的一段')])
+    expect(blocksIn(documentsOnDisk(id)[0].contentJson)).toEqual([...theirs, paragraph('后加的一段')])
+  })
+
+  it('a project the outside just created and nobody opened yet: its first script is there when it is opened', async () => {
+    const { id } = createNamedProject('外部新建')
+    await writeScript(id, '第一场')
+    expect(await nomi.open(id)).toBe(true)
+    nomi.writeInScript('创作者接着写')
+    await nomi.autosave()
+    expect(documentsOnDisk(id)).toHaveLength(1)
+    expect(blocksIn(documentsOnDisk(id)[0].contentJson)).toEqual([paragraph('第一场'), paragraph('创作者接着写')])
+  })
+
+  it('an old project that still keeps one single script: that script gets the new part', async () => {
+    const id = await projectWithScripts('老项目', { workbenchDocument: { version: 1, title: '老剧本', contentJson: { type: 'doc', content: FORMATTED }, updatedAt: 1000 } })
+    await writeScript(id, '新的一段')
+    await nomi.open(id)
+    await nomi.autosave()
+    expect(documentsOnDisk(id)).toHaveLength(1)
+    expect(documentsOnDisk(id)[0].title).toBe('老剧本')
+    expect(blocksIn(documentsOnDisk(id)[0].contentJson)).toEqual([...FORMATTED, paragraph('新的一段')])
+  })
+
+  it('a script kept as plain text gets the new part after its own words; one that cannot be read is left exactly as it is', async () => {
+    const plain = await projectWithScripts('纯文字', { workbenchDocuments: [{ ...script('doc-1', []), contentJson: '第一场\n林岚回头' }], activeDocumentId: 'doc-1' })
+    await writeScript(plain, '新的一段')
+    expect(blocksIn(documentsOnDisk(plain)[0].contentJson)).toEqual([paragraph('第一场'), paragraph('林岚回头'), paragraph('新的一段')])
+
+    const added = { type: 'addedLater', attrs: { src: 'a.png' } }
+    const mixed = await projectWithScripts('夹着不认识的块', { workbenchDocuments: [script('doc-1', [paragraph('第一场'), added])], activeDocumentId: 'doc-1' })
+    await writeScript(mixed, '新的一段')
+    expect(blocksIn(documentsOnDisk(mixed)[0].contentJson)).toEqual([paragraph('第一场'), added, paragraph('新的一段')])
+
+    const later = await projectWithScripts('以后的写法', { workbenchDocuments: [{ ...script('doc-1', []), contentJson: { schema: 'later/2', blocks: ['林岚回头'] } }], activeDocumentId: 'doc-1' })
+    const before = readProject(later)
+    await expect(writeScript(later, '新的一段')).rejects.toMatchObject({ code: 'surface_port_unavailable' })
+    await expect(writeScript(later, '整篇换掉', 'doc-1', 'replace')).rejects.toMatchObject({ code: 'surface_port_unavailable' })
+    expect(readProject(later)).toEqual(before)
+  })
+
+  it('a named script that is not there is refused instead of landing in another one', async () => {
+    const id = await oneScript('点错了篇')
+    const before = readProject(id)
+    await expect(writeScript(id, '不该写进去', 'doc-gone')).rejects.toMatchObject({ code: 'document_not_found' })
+    expect(readProject(id)).toEqual(before)
+  })
+})

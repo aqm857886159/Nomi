@@ -21,8 +21,7 @@ function shape(part: LanePart): string {
     case 'user': return `user:${part.text}`;
     case 'assistant-text': return `text:${part.text}`;
     case 'thinking': return `thinking:${part.text}`;
-    case 'tool-call': return `call:${part.toolName}:${part.toolCallId}`;
-    case 'tool-result': return `result:${part.toolName}:${part.toolCallId}:${part.isError}`;
+    case 'tool': return `tool:${part.toolCall.name ?? part.toolCall.title}:${part.toolCall.toolCallId}:${part.toolCall.status}`;
     case 'host-note': return `note:${part.noteType}`;
   }
 }
@@ -69,10 +68,8 @@ test('G3 · the projected order is the transcript order, not the wall-clock orde
 
   assert.deepEqual(parts.map(shape), [
     'user:Append one paragraph to the document.',
-    'call:read_script:call-read',
-    'result:read_script:call-read:false',
-    'call:write_script:call-write',
-    'result:write_script:call-write:false',
+    'tool:read_script:call-read:completed',
+    'tool:write_script:call-write:completed',
     'text:I read the document and appended one paragraph.',
   ]);
   // `entrySeq` 单调不减，是「我们走的是转录本身，不是自己攒的一个数组」的凭据。
@@ -87,13 +84,9 @@ test('the tool call and its result carry the same id, so the panel joins them wi
   const lane = await fixture.openLane(fixture.options);
   await lane.execute({ kind: 'prompt', text: 'Append one paragraph to the document.' });
   const parts = lane.projection().parts;
-  const calls = parts.filter((part) => part.kind === 'tool-call');
-  const results = parts.filter((part) => part.kind === 'tool-result');
-  assert.deepEqual(results.map((part) => part.toolCallId), calls.map((part) => part.toolCallId));
-  for (const call of calls) {
-    const result = results.find((candidate) => candidate.toolCallId === call.toolCallId);
-    assert.ok(result && result.sequence > call.sequence, 'a result never precedes its own call');
-  }
+  const tools = parts.filter((part) => part.kind === 'tool');
+  assert.deepEqual(tools.map((part) => part.toolCall.toolCallId), ['call-read', 'call-write']);
+  assert.ok(tools.every((part) => part.toolCall.status === 'completed'));
 });
 
 test('a refused tool never runs, and the user\'s own sentence reaches the model verbatim as the tool result', async (t) => {
@@ -119,9 +112,11 @@ test('a refused tool never runs, and the user\'s own sentence reaches the model 
   assert.equal(fixture.document.text(), documentBefore, 'a refused tool does not reach the domain port');
   const parts = lane.projection().parts;
   assert.equal(lane.projection().pending, undefined, 'the card is gone once it is answered');
-  const result = parts.find((part) => part.kind === 'tool-result');
-  assert.ok(result && result.isError, 'the refused call settles as an errored tool result');
-  assert.equal(result.text, REFUSAL,
+  const result = parts.find((part) => part.kind === 'tool');
+  assert.ok(result && result.toolCall.status === 'failed', 'the refused call settles as a failed ACP tool call');
+  const resultText = result.toolCall.content?.[0]?.type === 'content' && result.toolCall.content[0].content.type === 'text'
+    ? result.toolCall.content[0].content.text : '';
+  assert.equal(resultText, REFUSAL,
     'the user\'s own sentence is what the model reads — not an error code, and not a paraphrase');
 
   // 宿主的审批记录骑在**同一条**转录上，排在被拒的那次调用之前（岔路 2 = B）。
@@ -147,16 +142,16 @@ test('the running tool is marked running while it is in flight, and settles when
 
   const seenRunning: boolean[] = [];
   lane.subscribe((projection) => {
-    const call = projection.parts.find((part) => part.kind === 'tool-call');
-    if (call) seenRunning.push(call.running);
+    const call = projection.parts.find((part) => part.kind === 'tool');
+    if (call) seenRunning.push(call.toolCall.status === 'in_progress');
   });
   const turn = lane.execute({ kind: 'prompt', text: 'Read it.' });
   release?.();
   await turn;
 
   assert.ok(seenRunning.includes(true), 'the panel saw the tool as running at least once');
-  const settled = lane.projection().parts.find((part) => part.kind === 'tool-call');
-  assert.equal(settled?.running, false, 'a settled tool is no longer running');
+  const settled = lane.projection().parts.find((part) => part.kind === 'tool');
+  assert.equal(settled?.toolCall.status, 'completed', 'a settled tool is no longer running');
 });
 
 test('reopening a session id that is not on disk fails loudly instead of silently starting a new one', async (t) => {
@@ -191,7 +186,7 @@ test('the live projection matches the checked-in fixture the renderer layer is t
     assert.equal(part.entryId, native.id, 'projection retains the exact native entry id');
   }
   const normalize = (key: string, value: unknown) => {
-    if (['entryId', 'retryInputEntryId', 'continuationEntryId', 'before'].includes(key) && typeof value === 'string') {
+    if (['entryId', 'resultEntryId', 'retryInputEntryId', 'continuationEntryId', 'before'].includes(key) && typeof value === 'string') {
       assert.ok(ids.has(value), `${key} must refer to an actual native entry`);
       return ids.get(value);
     }

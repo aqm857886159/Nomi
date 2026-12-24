@@ -234,7 +234,6 @@
   "tests/ux/library-load-error.walk.mjs": 2,
   "tests/ux/library-sync-badge.walk.mjs": 1,
   "tests/ux/mcp-connection-truthfulness.walk.mjs": 5,
-  "tests/ux/mcp-generation-multishot-confirm.e2e.mjs": 6,
   "tests/ux/mcp-generation-single-shot-gui-fallback.e2e.mjs": 2,
   "tests/ux/mcp-key-window.walk.mjs": 4,
   "tests/ux/mcp-workbuddy-client-profile.walk.mjs": 1,

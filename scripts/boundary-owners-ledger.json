@@ -3,6 +3,20 @@
   "note": "根因合同 shared_boundaries 声明过的 owner 的处置台账。由 scripts/check-boundary-owners.mjs 逐条核对。本文件只能手改：没有 --update，红了不许一键洗绿。2026-11-24 U-2：2026-10-02-paid-submit-no-blind-resend 的 submitOnce 仍在原锚。受理后的补记和结果未知时禁止机器重交由同一出口执行，故障证据见 2026-11-24-u2-paid-submission-recovery。",
   "reanchored": [
     {
+      "contract": "docs/fixes/2026-09-21-export-text-overlay-cost.root-cause.json",
+      "path": "electron/export/ffmpegGraphPrimitives.ts",
+      "symbol": "loopedStillInput",
+      "anchor": { "path": "electron/export/ffmpegGraphPrimitives.ts", "symbol": "placeOnTimeline" },
+      "reason": "图片和字幕不再循环读入，每张只读一次，停多久由 placeOnTimeline 的停尾和裁剪管；叠加层按自己的窗口出帧这条不变量归它，check:heavy-path 守着不许再出现 -loop。"
+    },
+    {
+      "contract": "docs/fixes/2026-12-12-timeline-frame-sampling.root-cause.json",
+      "path": "src/workbench/export/timelineWebmExport.ts",
+      "symbol": "seekFrame",
+      "anchor": { "path": "src/workbench/export/timelineFrameCanvas.ts", "symbol": "seekFrame" },
+      "reason": "录屏导出删除，文件只剩单帧读取，按内容改名；取帧规则原样留在新文件。"
+    },
+    {
       "contract": "docs/fixes/2026-09-05-timeline-placement-strategy.root-cause.json",
       "path": "src/workbench/timeline/timelinePlacement.ts",
       "symbol": "nearestLegalStart",
@@ -89,8 +103,22 @@
       "contract": "docs/fixes/2026-09-06-mcp-locale-and-tool-titles.root-cause.json",
       "path": "electron/capabilityCore/mcpNodeLauncher.ts",
       "symbol": "resolveLauncherLocale / refreshLauncherLocale",
-      "anchor": { "path": "electron/capabilityCore/mcpInstanceBoot.ts", "symbol": "resolveLauncherLocale / createLauncherLocale" },
-      "reason": "裸 Node 启动器的语言解析与活实例语言刷新（含缓存与固定语言优先）随实例启动模块收口到 mcpInstanceBoot.ts，由 mcpNodeLauncher.ts 直接调用。"
+      "anchor": { "path": "electron/capabilityCore/mcpInstanceBoot.ts", "symbol": "resolveLauncherLocale" },
+      "reason": "Slice A (PR #1924): mcpNodeLauncher.ts 收口为 mcpHttpForwarder.ts 薄壳，删除旧 RPC 专属的 createLauncherLocale；语言解析仍由 mcpInstanceBoot.ts#resolveLauncherLocale 承担。"
+    },
+    {
+      "contract": "docs/fixes/2026-09-28-mcp-passive-request-cold-launch.root-cause.json",
+      "path": "electron/capabilityCore/mcpNodeLauncher.ts",
+      "symbol": "invokeIfOpen",
+      "anchor": { "path": "electron/capabilityCore/mcpHttpForwarder.ts", "symbol": "offlineDiscovery" },
+      "reason": "Slice A (PR #1924): mcpNodeLauncher.ts 收口为 mcpHttpForwarder.ts 薄壳；被动请求不冷启的不变量由 mcpHttpForwarder.ts#offlineDiscovery（answerPassiveRequest / isPassiveRequest）承担。"
+    },
+    {
+      "contract": "docs/fixes/2026-12-13-mcp-launcher-relaunch-race.root-cause.json",
+      "path": "electron/capabilityCore/mcpInstanceBoot.ts",
+      "symbol": "runWithLiveInstance",
+      "anchor": { "path": "electron/capabilityCore/mcpInstanceBoot.ts", "symbol": "ensureLiveInstance" },
+      "reason": "Slice A (PR #1924): 删除旧 RPC 启动器专属的 runWithLiveInstance，实例判活、退出等待与重拉统一由 mcpInstanceBoot.ts#ensureLiveInstance 与 mcpHttpBridge.ts 承担。"
     },
     {
       "contract": "docs/fixes/2026-10-04-mcp-launcher-relaunch.root-cause.json",
@@ -1227,6 +1255,36 @@
         "symbol": "videoModel"
       },
       "reason": "apimartVideos.ts 按模型家族拆文件（只搬代码），行构造器 videoModel 原样搬进 apimartVideoBuilders.ts；各家族文件的目录行都经它造。"
+    },
+    {
+      "contract": "docs/fixes/2026-09-11-legacy-spend-door.root-cause.json",
+      "path": "electron/capabilityCore/gateway.ts",
+      "symbol": "createDiskGateway",
+      "anchor": {
+        "path": "electron/capabilityCore/gateway.ts",
+        "symbol": "createProjectGateway"
+      },
+      "reason": "2026-12-23 几种网关并成一个 createProjectGateway，走窗口还是走盘在动手那一刻才定。接口里仍然没有花钱确认这一项，收不进调用方自报的「已同意」，也读不到环境变量，那条不变量照旧。"
+    },
+    {
+      "contract": "docs/fixes/2026-10-08-canvas-explicit-delete-write-port.root-cause.json",
+      "path": "electron/projects/projectCanvasWrite.ts",
+      "symbol": "serializeProjectCanvasWrite",
+      "anchor": {
+        "path": "electron/workspace/workspaceRepository.ts",
+        "symbol": "updateWorkspaceProject"
+      },
+      "reason": "2026-12-23 画布自己的那把锁并进项目文件唯一的写盘队列：updateWorkspaceProject 在队列里读现值、同步算新值、写盘，仍按 projectId 排队。"
+    },
+    {
+      "contract": "docs/fixes/2026-10-27-ui-money-amounts.root-cause.json",
+      "path": "electron/productionRun/productionRunProjections.ts",
+      "symbol": "knownRunBudget",
+      "anchor": {
+        "path": "electron/shared/productionGenerationPresentation.ts",
+        "symbol": "knownRunBudget"
+      },
+      "reason": "2026-12-24 交给画布的批次进度聚合（projectHandedOverBatchProgress）需要与 safeRunProjection 复用同一份 knownRunBudget 判定，原样搬进 shared 模块并由 productionRunProjections.ts 重导出；判定口径与未知不为 0 的不变量不变。"
     }
   ],
   "retirements": [
@@ -1842,12 +1900,6 @@
       "path": "electron/productionRun/productionRunApprovalReceipt.ts",
       "symbol": "approvalReceiptForGate",
       "note": "approvalReceiptForGate 已不在；同文件有 GateApprovalReceipt / createGateApprovalOwner 疑为后继，未核实项目 revision 绑定是否仍在那条路径上。"
-    },
-    {
-      "contract": "docs/fixes/2026-09-06-mcp-lease-project-binding.root-cause.json",
-      "path": "src/workbench/capability/capabilityProjectBinding.ts",
-      "symbol": "MCP_PROJECT_ADDRESSABLE_CAPABILITY_OPS / MCP_REALTIME_SURFACE_CAPABILITY_OPS / resolveCapabilityProjectId",
-      "note": "resolveCapabilityProjectId 已不在；同文件有 requireCapabilityProjectId 疑为改名后继，未核实租约项目绑定语义是否等价。另两个常量仍在原位。"
     },
     {
       "contract": "docs/fixes/2026-09-06-vendor-preference-picker.root-cause.json",

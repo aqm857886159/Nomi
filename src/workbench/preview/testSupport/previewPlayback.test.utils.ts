@@ -190,6 +190,22 @@ export function mountPlaying(timeline: KernelTimeline, timelinePlayheadFrame = 0
 
 export const tick = (frame: number) => act(() => useWorkbenchStore.getState().setTimelinePlayhead(frame, 'playback'))
 
+/** 链接失效得很快：播放器刚拿到地址就报错，这时还没进页面，React 接不到这个事件；`error` 一直留在元素上。 */
+export function videosFailBeforeEnteringPage(): void {
+  const make = document.createElement.bind(document)
+  vi.spyOn(document, 'createElement').mockImplementation(((tag: string) => {
+    const element = make(tag)
+    if (!(element instanceof HTMLVideoElement)) return element
+    Object.defineProperty(element, 'error', { configurable: true, value: { code: 4, message: '' } })
+    const setAttribute = element.setAttribute.bind(element)
+    element.setAttribute = (name, value) => {
+      setAttribute(name, value)
+      if (name === 'src' && !element.isConnected) element.dispatchEvent(new Event('error'))
+    }
+    return element
+  }) as typeof document.createElement)
+}
+
 export function mountStage(element: React.ReactNode) {
   const root = createRoot(host)
   act(() => root.render(element))

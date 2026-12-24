@@ -296,7 +296,7 @@ try {
   // 模型框默认把上一代收进「更多」。主标签独立于说明和供应商标签。
   const menu = getWin().locator('[data-nomi-select-dropdown]:visible')
   await menu.waitFor()
-  const moreModels = menu.getByRole('button', { name: uiText('zh-CN', 'onboardingProviders.modelControls.more'), exact: true })
+  const moreModels = menu.locator('[data-nomi-select-expand]')
   if (await moreModels.isVisible()) await moreModels.click()
   const modelOption = (name) => menu.getByRole('option').filter({
     has: getWin().locator('[data-nomi-select-option-label]').and(getWin().getByText(name, { exact: true })),

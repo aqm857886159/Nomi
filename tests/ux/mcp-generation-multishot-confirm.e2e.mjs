@@ -20,6 +20,13 @@ import { launchNomiApp } from './_launchApp.mjs'
 import { repoRoot } from './_mcpJourney.mjs'
 import { clickOrFail, expectAbsent, proveProbe } from './_assert.mjs'
 import { newProjectEntry } from './_shell.mjs'
+import { stationTimeout } from './_station-budget.mjs'
+import { uiText, uiTextWith } from './full-walk/invariants.mjs'
+
+// 卡上的话一律从词典按键取，不在这里另抄：10-08 改过一轮金额文案，抄着旧词的断言从那以后就红着。
+const LOCALE = 'zh-CN'
+const batch = (key, values = {}) => uiTextWith(LOCALE, `generationCommon.production.batch.${key}`, values)
+const batchTitle = uiText(LOCALE, 'runtime.capability.generationGateBatchTitle')
 
 const shotsDir = path.join(repoRoot, 'tests/ux/shots/mcp-generation-multishot-confirm')
 fs.rmSync(shotsDir, { recursive: true, force: true })
@@ -91,11 +98,11 @@ try {
       .then((r) => { window.__nomiMultiShotResult = r })
   }, MULTISHOT_PAYLOAD)
 
-  const card = win.locator('[data-spend-confirm-dialog]').filter({ hasText: '允许 Nomi 生成这一批镜头？' })
+  const card = win.getByRole('dialog', { name: batchTitle, exact: true })
   await card.waitFor({ timeout: 15_000 })
   // 证探针活（卡真的会出现）→ 供确认后 expectAbsent 用作阳性基线。
-  const cardProbe = await proveProbe(card, '多镜确认卡会浮出（标题「允许 Nomi 生成这一批镜头？」）', 15_000)
-  check(await expect(card).toHaveCount(1).then(() => true, () => false), '多镜确认卡弹出（标题「允许 Nomi 生成这一批镜头？」）')
+  const cardProbe = await proveProbe(card, `多镜确认卡会浮出（标题「${batchTitle}」）`, stationTimeout())
+  check(await expect(card).toHaveCount(1).then(() => true, () => false), `多镜确认卡弹出（标题「${batchTitle}」）`)
 
   // 卡宽 680（contract 形态）。
   const cardBox = await card.locator('> div').first().boundingBox()
@@ -103,26 +110,27 @@ try {
 
   const cardText = await card.innerText()
   // 一句话正文（项目名 + 先出主角形象）。
-  check(cardText.includes('雨夜便利店') && cardText.includes('先出主角形象'), '正文写清项目名 + 定妆照先行的开拍节奏')
+  check(cardText.includes(batch('body', { project: '雨夜便利店' })), '正文写清项目名 + 定妆照先行的开拍节奏')
   // 规格条 4 格。
-  check(cardText.includes('总时长') && cardText.includes('画幅') && cardText.includes('镜头数') && cardText.includes('预计等待'), '规格条 4 格齐（总时长/画幅/镜头数/预计等待）')
+  check(['specDuration', 'specAspect', 'specShots', 'specWait'].every((key) => cardText.includes(batch(key))), '规格条 4 格齐（总时长/画幅/镜头数/预计等待）')
   // 主角形象 chips（含定妆照先行 + 锚参考费用）。
-  check(cardText.includes('主角形象') && cardText.includes('定妆照先行') && cardText.includes('阿雨'), '主角形象 chips 行含「定妆照先行」+ 主角名')
+  check(cardText.includes(batch('anchorsTitle')) && cardText.includes(batch('anchorLeadIn')) && cardText.includes('阿雨'), '主角形象 chips 行含「定妆照先行」+ 主角名')
   // 汇总行（共 N 镜 · M 镜有提醒）。
-  check(cardText.includes('共 3 镜') && cardText.includes('1 镜有提醒'), '清单上方汇总行：共 3 镜 · 1 镜有提醒')
+  check(cardText.includes(batch('shotsSummaryReminder', { total: 3, reminder: 1 })), '清单上方汇总行：共 3 镜 · 1 镜有提醒')
 
   // 逐镜清单：三行都在，画面一句 + 模型·模式 + 单价可见。
   const rows = card.locator('[data-production-shot-row]')
   check(await rows.count() === 3, '逐镜清单渲染出 3 行')
   check(cardText.includes('雨夜，阿雨推开便利店玻璃门') && cardText.includes('即梦（文生图）'), '逐镜行显示画面一句 + 模型·模式人话')
-  check(cardText.includes('¥4') && cardText.includes('¥6'), '已定价镜显示单价（¥4 / ¥6）')
-  // 未知价镜诚实显「价未知」，不伪造 ¥0。
-  check(cardText.includes('价未知') && !cardText.includes('¥0'), '未定价镜显「价未知」，绝不伪造 ¥0')
+  const priceOf = (index) => rows.nth(index).locator('[data-production-shot-price]')
+  check(await priceOf(0).innerText() === batch('shotPrice', { amount: 4 }) && await priceOf(1).innerText() === batch('shotPrice', { amount: 6 }), '已定价镜显示单价（¥4 / ¥6）')
+  // 估不出价的那镜说「还不知道」，不伪造 ¥0。
+  check(await priceOf(2).getAttribute('data-production-shot-price') === 'unknown' && await priceOf(2).innerText() === batch('shotPriceUnknown') && !cardText.includes('¥0'), '未定价镜如实说还不知道，绝不伪造 ¥0')
 
   // 降级镜：整行浅警示底 + 人话徽标「该模型认不了脸」。
   const degradedRow = card.locator('[data-production-shot-degraded="true"]')
   check(await degradedRow.count() === 1, '恰有 1 行是降级镜（data-production-shot-degraded=true）')
-  check(cardText.includes('该模型认不了脸'), '降级镜带人话徽标「该模型认不了脸」（结构化 code 经 t() 翻）')
+  check(await degradedRow.locator('[data-production-shot-degrade-badge]').innerText() === uiText(LOCALE, 'generationCommon.production.degradation.model_cannot_take_character_reference'), '降级镜带人话徽标「该模型认不了脸」（结构化 code 经 t() 翻）')
   // 术语红线：卡上零内部术语。
   for (const banned of ['锚', '封存', '物化', '合同']) {
     check(!cardText.includes(banned), `卡上无内部术语「${banned}」`)
@@ -132,13 +140,13 @@ try {
   const footer = card.locator('[data-production-footer]')
   check(await expect(footer).toHaveCount(1).then(() => true, () => false), '固定 footer 存在')
   const footerText = await footer.innerText()
-  check(footerText.includes('预估合计 ¥10') && footerText.includes('1 镜价未知'), '费用块：预估合计 ¥10（已知镜合计）+ 明示 1 镜价未知')
-  check(footerText.includes('单镜重拍只花该镜费用'), '费用块含单镜返工承诺句')
-  check(footerText.includes('最多花费 ≤¥30'), '右侧硬上限「最多花费 ≤¥30」')
-  check(footerText.includes('确认后不可再改') && footerText.includes('镜头清单') && footerText.includes('价格'), '冻结项一行：确认后不可再改 镜头清单/模型/参考/价格')
-  check(footerText.includes('先试拍第 1 镜（¥4）'), 'footer 左侧「先试拍第 1 镜（¥4）」文字链（首镜单价）')
-  check(footerText.includes('返回修改'), 'footer 左侧「返回修改」文字链')
-  check(footerText.includes('确认生成 3 镜'), '主按钮「确认生成 3 镜」')
+  check(footerText.includes(batch('estimateTotalWithUnknown', { amount: 10, count: 1 })), '费用块：汇总一行 + 明示有 1 镜还不知道价')
+  check(footerText.includes(batch('retryPromise')), '费用块含单镜返工承诺句')
+  check(await footer.locator('[data-production-hard-limit="set"]').innerText() === batch('maxSpend', { amount: 30 }), '右侧写明上限 30')
+  check(footerText.includes(batch('frozenLead')) && MULTISHOT_PAYLOAD.frozenItems.every((item) => footerText.includes(batch(`frozen.${item}`))), '冻结项一行：确认后不可再改 镜头清单/模型/参考/价格')
+  check(footerText.includes(batch('trialFirst', { amount: 4 })), 'footer 左侧「先试拍第 1 镜」文字链')
+  check(footerText.includes(batch('backToEdit')), 'footer 左侧「返回修改」文字链')
+  check(footerText.includes(batch('confirm', { count: 3 })), '主按钮写明生成 3 镜')
 
   // 审批卡永不因空闲超时（2026-09-11 拍板）：卡上没有倒计时条，放着不动也不会替用户答。
   // 判据分两条——DOM 上没有那个条（结构），停 2s 之后卡还在等（行为）。只断结构会漏掉
@@ -168,7 +176,7 @@ try {
     check(stat.size > 0, `截图 ${f} 落地且非空（${stat.size} 字节）`)
   }
 
-  // 点「确认生成 3 镜」→ 真 handler 的 Promise 应 resolve {confirmed:true}。
+  // 点主按钮 → 真 handler 的 Promise 应 resolve {confirmed:true}。
   await card.locator('[data-production-action="confirm"]').click()
   await win.waitForFunction(() => window.__nomiMultiShotResult !== undefined, undefined, { timeout: 8_000 })
   const result = await win.evaluate(() => window.__nomiMultiShotResult)

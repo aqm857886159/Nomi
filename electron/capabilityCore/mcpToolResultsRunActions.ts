@@ -1,8 +1,8 @@
+import { desktopT } from "../desktopStrings";
 import { artifactVersionValue } from "./mcpToolResultsArtifact";
 import { publicDirectionCandidates } from "./mcpOperationResult";
 import {
   echoLine,
-  L,
   rec,
   str,
   truncate,
@@ -28,26 +28,18 @@ export function buildRunStartOutcome(
   const duration = typeof brief.durationSeconds === "number" ? `${brief.durationSeconds}s` : null;
   const echo = echoLine([
     str(args.playbook) || null,
-    goal ? `${L(ctx, "目标", "goal")}「${truncate(goal)}」` : null,
+    goal ? `${desktopT("run.goal", {}, ctx.locale)}「${truncate(goal)}」` : null,
     duration,
   ]);
   const trustLevel = str(value.trustLevel) || "key_confirm";
   const text =
     [
-      `✓ ${L(ctx, "制作草稿已创建", "Production draft created")} ${runId} · ${L(ctx, "未花费", "nothing spent")}`,
+      `✓ ${desktopT("run.created", {}, ctx.locale)} ${runId} · ${desktopT("run.nothingSpent", {}, ctx.locale)}`,
       echo ? `  ${echo}` : null,
-      `  ${L(ctx, "信任档位", "Trust level")}：${trustLabel(ctx, trustLevel)}`,
+      `  ${desktopT("run.trust", {}, ctx.locale)}：${trustLabel(ctx, trustLevel)}`,
       trustLevel === "budget_only"
-        ? L(
-            ctx,
-            "还没批准预算，也没有调用付费生成。已按「只管钱」自动跳过创意与样片门，下一步等预算门。",
-            "No budget approved and no paid generation yet. Under budget-only, creative and sample gates auto-approve — next stop is the budget gate.",
-          )
-        : L(
-            ctx,
-            "还没批准预算，也没有调用付费生成。下一步：定创意方向。",
-            "No budget approved and no paid generation yet. Next: settle the creative direction.",
-          ),
+        ? desktopT("run.budgetOnlyDraft", {}, ctx.locale)
+        : desktopT("run.nextDirection", {}, ctx.locale),
     ]
       .filter(Boolean)
       .join("\n") + openLine;
@@ -83,17 +75,13 @@ export function buildStoryboardMaterializeOutcome(
   const bindings = Array.isArray(value.bindings) ? value.bindings : [];
   const text =
     [
-      `✓ ${L(ctx, "分镜已落到 Nomi 画布", "Storyboard materialized into the Nomi canvas")} · ${artifactId}`,
-      version !== null ? `${L(ctx, "分镜版本", "storyboard version")} ${version}` : null,
-      `${L(ctx, "画布节点", "canvas nodes")} ${createdNodeIds.length} · ${L(ctx, "制作绑定", "production bindings")} ${bindings.length}`,
+      `✓ ${desktopT("run.materialized", {}, ctx.locale)} · ${artifactId}`,
+      version !== null ? `${desktopT("run.version", {}, ctx.locale)} ${version}` : null,
+      `${desktopT("run.nodes", {}, ctx.locale)} ${createdNodeIds.length} · ${desktopT("run.bindings", {}, ctx.locale)} ${bindings.length}`,
       createdNodeIds.length
-        ? `${L(ctx, "节点 id", "node ids")} ${createdNodeIds.slice(0, 12).join(", ")}${createdNodeIds.length > 12 ? "…" : ""}`
+        ? `${desktopT("run.nodeIds", {}, ctx.locale)} ${createdNodeIds.slice(0, 12).join(", ")}${createdNodeIds.length > 12 ? "…" : ""}`
         : null,
-      L(
-        ctx,
-        "还没有批准预算，也没有调用付费模型；下一步在 Nomi 查看画布并批准制作合同。",
-        "No budget was approved and no paid model was called; next, review the canvas in Nomi and approve the production contract.",
-      ),
+      desktopT("run.noSpend", {}, ctx.locale),
     ]
       .filter(Boolean)
       .join("\n") + openLine;
@@ -127,16 +115,12 @@ export function buildRunControlOutcome(
     const trustLevel = str(args.trustLevel) || "key_confirm";
     const text =
       [
-        `✓ ${L(ctx, "信任档位已改为", "Trust level set to")}：${trustLabel(ctx, trustLevel)} · ${runId}`,
+        `✓ ${desktopT("run.trustChanged", {}, ctx.locale)}：${trustLabel(ctx, trustLevel)} · ${runId}`,
         trustLevel === "budget_only"
-          ? L(
-              ctx,
-              "接下来的创意方向门与样片门会自动通过；预算门仍会请示，不会偷偷花钱。",
-              "Creative direction and sample gates will auto-approve from here; the budget gate still asks — nothing is spent silently.",
-            )
+          ? desktopT("run.budgetOnly", {}, ctx.locale)
           : trustLevel === "confirm_all"
-            ? L(ctx, "每镜提交前都会停下确认。", "The run will stop before each shot for confirmation.")
-            : L(ctx, "五门全开，逐项确认。", "All gates are on; you confirm each step."),
+            ? desktopT("run.confirmAll", {}, ctx.locale)
+            : desktopT("run.keyConfirm", {}, ctx.locale),
       ]
         .filter(Boolean)
         .join("\n") + openLine;
@@ -152,39 +136,23 @@ export function buildRunControlOutcome(
     const failedShots = Array.isArray(refusedResume.failed) ? refusedResume.failed.map(String) : [];
     const why = [
       removed.length
-        ? L(
-            ctx,
-            `${removed.length} 镜的节点已从画布上删掉，不会再派`,
-            `${removed.length} shot(s) were deleted from the canvas and will not be sent`,
-          )
+        ? desktopT("run.removed", { count: removed.length }, ctx.locale)
         : null,
       canvasShots.length
-        ? L(
-            ctx,
-            `${canvasShots.length} 镜已经在画布上直接生成，制作流程不再派`,
-            `${canvasShots.length} shot(s) are being generated directly on the canvas and will not be sent by this batch`,
-          )
+        ? desktopT("run.canvas", { count: canvasShots.length }, ctx.locale)
         : null,
       failedShots.length
-        ? L(
-            ctx,
-            `${failedShots.length} 镜已经失败或要核对，要在那一镜上单独处理`,
-            `${failedShots.length} shot(s) failed or need checking and must be handled on that shot`,
-          )
+        ? desktopT("run.failed", { count: failedShots.length }, ctx.locale)
         : null,
     ]
       .filter(Boolean)
-      .join(L(ctx, "；", "; "));
+      .join(desktopT("run.separator", {}, ctx.locale));
     return {
       text:
         [
-          L(
-            ctx,
-            `没有可继续的 · ${runId}：这一批剩下的镜一镜都不会再派，这次没有发出生成请求`,
-            `Nothing to continue · ${runId}: no remaining shot in this batch will be sent; no generation request was made`,
-          ),
+          desktopT("run.noneLeft", { runId }, ctx.locale),
           why || null,
-          L(ctx, "要生成就在画布上直接生成那一镜", "To generate it, generate that shot directly on the canvas"),
+          desktopT("run.generateDirectly", {}, ctx.locale),
         ]
           .filter(Boolean)
           .join("\n") + openLine,
@@ -214,21 +182,17 @@ export function buildRunControlOutcome(
   const done =
     action === "pause"
       ? status === "pausing"
-        ? L(ctx, "✓ 正在暂停", "✓ Pausing")
-        : L(ctx, "✓ 已暂停", "✓ Paused")
+        ? desktopT("run.pausing", {}, ctx.locale)
+        : desktopT("run.paused", {}, ctx.locale)
       : action === "resume"
-        ? L(ctx, "✓ 已继续", "✓ Resumed")
+        ? desktopT("run.resumed", {}, ctx.locale)
         : action === "cancel"
-          ? L(ctx, "✓ 已取消", "✓ Cancelled")
+          ? desktopT("run.cancelled", {}, ctx.locale)
           : `✓ ${action}`;
   const stopDetails = userStopDetailsForControl(ctx, value, action, hint?.action);
   const exposure =
     inFlight > 0 && (action === "pause" || action === "cancel")
-      ? L(
-          ctx,
-          `⚠ ${inFlight} 个已提交的任务无法撤回，会跑完并计费${action === "pause" ? "；完成后自动落停" : ""}（结果保留，不浪费已花的钱）`,
-          `⚠ ${inFlight} submitted job(s) cannot be recalled and will finish and bill${action === "pause" ? "; the run settles to paused afterwards" : ""} (results are kept)`,
-        )
+      ? desktopT("run.exposure", { inFlight, pause: action === "pause" ? desktopT("run.pauseAfterwards", {}, ctx.locale) : "" }, ctx.locale)
       : null;
   const text =
     [
@@ -236,9 +200,9 @@ export function buildRunControlOutcome(
       exposure,
       ...userStopTextLines(ctx, stopDetails, hint),
       echoLine([
-        typeof budget.actual === "number" ? `${L(ctx, "已花费", "spent")} ${budget.actual}` : null,
+        typeof budget.actual === "number" ? `${desktopT("run.spent", {}, ctx.locale)} ${budget.actual}` : null,
         unsubmittedStopLine(ctx, action, Boolean(stopDetails.stoppedShots)),
-        action === "cancel" ? L(ctx, "已完成的产物保留在项目里", "finished artifacts stay in the project") : null,
+        action === "cancel" ? desktopT("run.kept", {}, ctx.locale) : null,
       ]),
     ]
       .filter(Boolean)
@@ -282,50 +246,34 @@ export function buildGateDecisionOutcome(
   const head =
     decision === "approved"
       ? isDirection
-        ? L(ctx, "✓ 方向已定", "✓ Direction settled")
+        ? desktopT("run.directionApproved", {}, ctx.locale)
         : isSample
-          ? L(ctx, "✓ 样片通过，批量生成剩余镜头", "✓ Sample approved — generating the rest")
+          ? desktopT("run.sampleApproved", {}, ctx.locale)
           : isCheckpoint
-            ? L(ctx, "✓ 定妆照通过，开拍镜头批次", "✓ Stills approved — shooting the shot batch")
-            : L(ctx, "✓ 已批准", "✓ Approved")
+            ? desktopT("run.stillsApproved", {}, ctx.locale)
+            : desktopT("run.approved", {}, ctx.locale)
       : isSample
-        ? L(ctx, "✓ 样片打回，已暂停", "✓ Sample rejected — run paused")
+        ? desktopT("run.sampleRejected", {}, ctx.locale)
         : isCheckpoint
-          ? L(ctx, "✓ 定妆照打回，批次停在检查点", "✓ Stills rejected — batch parked at the checkpoint")
-          : L(ctx, "✓ 已否决", "✓ Rejected");
+          ? desktopT("run.stillsRejected", {}, ctx.locale)
+          : desktopT("run.rejected", {}, ctx.locale);
   const text =
     [
       `${head} · ${gateId}`,
       chosen ? `  ${chosen.title} —— ${chosen.oneLiner}` : null,
       decision === "rejected" && isDirection
-        ? L(
-            ctx,
-            "方向未变，可重新给方案或让用户自己描述。",
-            "Direction unchanged; propose again or let the user describe their own.",
-          )
+        ? desktopT("run.directionRetry", {}, ctx.locale)
         : null,
       decision === "rejected" && isSample
-        ? L(
-            ctx,
-            "已生成的样片保留；改提示词后从这里继续，不重付已花的。",
-            "The generated sample is kept; adjust the prompt and resume — no double charge.",
-          )
+        ? desktopT("run.sampleRetry", {}, ctx.locale)
         : null,
       decision === "approved" && isCheckpoint
-        ? L(
-            ctx,
-            "剩余镜头已自动开拍（已批预算内），用 nomi_read（target=run）看进度。",
-            "The remaining shots are already generating (within the approved budget); track with nomi_read (target=run).",
-          )
+        ? desktopT("run.stillsStarted", {}, ctx.locale)
         : null,
       decision === "rejected" && isCheckpoint
-        ? L(
-            ctx,
-            "定妆照保留、镜头不开拍不扣费；重出形象后会再开一道检查点。",
-            "The stills are kept; no shot generates or charges. Re-shoot the look and a fresh checkpoint opens.",
-          )
+        ? desktopT("run.stillsRetry", {}, ctx.locale)
         : null,
-      hint ? L(ctx, hint.nextZh, hint.nextEn) : null,
+      hint ? desktopT(hint.next, hint.values, ctx.locale) : null,
     ]
       .filter(Boolean)
       .join("\n") + openLine;

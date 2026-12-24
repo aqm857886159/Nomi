@@ -60,7 +60,7 @@ test('C0 settings: explicit catalog choices survive and unspecified settings sta
   const wire = JSON.stringify(result.bodies[0]);
   assert.match(wire, /用户已指定/);
   assert.match(wire, /未指定/);
-  assert.equal(result.parts.filter((p) => p.kind === 'tool-result' && p.isError).length, 0);
+  assert.equal(result.parts.filter((p) => p.kind === 'tool' && p.toolCall.status === 'failed').length, 0);
 });
 
 
@@ -70,5 +70,5 @@ test('C0 planner examples reach the native tool with author fields and exact upd
   assert.equal(examples.length, 2, 'Creation and targeted update examples are executable contracts.');
   const result = await run(t, examples, body);
   assert.deepEqual(result.writes, examples);
-  assert.equal(result.parts.filter((part) => part.kind === 'tool-result' && part.isError).length, 0);
+  assert.equal(result.parts.filter((part) => part.kind === 'tool' && part.toolCall.status === 'failed').length, 0);
 });

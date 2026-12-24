@@ -168,6 +168,9 @@ test('Responses 由出品方与接口共同决定，缺省不丢声明，重复�
     assert.equal(rejected.fact, null)
     assert.match(rejected.errors.join(' '), /textProtocol/)
   }
+  const geminiOwner = models['gemini-4-neon']
+  assert.equal(resolveTextModelFact('gemini-4-neon', geminiOwner, { reasoning: true, input: ['text', 'image'] }).fact.textProtocol, 'google-generative-ai')
+  assert.equal(resolveTextModelFact('gemini-4-neon', { ...geminiOwner, api: 'openai-completions' }, { reasoning: true, input: ['text', 'image'] }).fact.textProtocol, null)
 })
 
 test('真仓校验：当前仓库生成文件与上游 pi-ai@1.10.0、piOwnerMap.json、curated 种子完全一致', async () => {

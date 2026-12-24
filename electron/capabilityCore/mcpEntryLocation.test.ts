@@ -28,6 +28,7 @@ vi.mock('electron', () => ({
 
 import { mcpServerEntry } from './mcpConfig'
 import { writeInstanceAdvertisement } from './lockfile'
+import { MCP_HTTP_DEFAULT_PORT, MCP_HTTP_PORT_ENV, writeMcpHttpEndpoint } from './mcpHttpEndpoint'
 import { CAPABILITY_DIR_ENV, ensureToken } from './security'
 import { getProjectLocationState, PROJECT_ROOT_ENV } from '../runtimePaths'
 import { pickProjectLocation } from '../settings/projectLocationIpc'
@@ -52,34 +53,63 @@ function useHome(home: string): void {
   vi.stubEnv('USERPROFILE', home)
 }
 
-/** 假的 Nomi 回环 RPC：project.list 回一个记号，证明 launcher 连到的是这一个实例。 */
-async function fakeInstance(marker: string): Promise<number> {
+async function freePort(): Promise<number> {
+  const probe = http.createServer()
+  await new Promise<void>((resolve) => probe.listen(0, '127.0.0.1', () => resolve()))
+  const port = (probe.address() as { port: number }).port
+  await new Promise<void>((resolve) => probe.close(() => resolve()))
+  return port
+}
+
+/** 假的 Nomi Streamable HTTP 端点：tools/call 回一个记号，证明 forwarder 连到的是这一个实例。 */
+async function fakeInstance(marker: string, listenPort = 0): Promise<number> {
+  const sessions = new Set<string>()
+  const reply = (res: http.ServerResponse, status: number, body?: unknown, headers: Record<string, string> = {}) => {
+    res.writeHead(status, { 'content-type': 'application/json', ...headers })
+    res.end(body === undefined ? undefined : JSON.stringify(body))
+  }
   const server = http.createServer((request, response) => {
+    if (request.method === 'GET') return reply(response, 405)
+    if (request.method === 'DELETE') { sessions.delete(String(request.headers['mcp-session-id'] || '')); return reply(response, 200) }
     let body = ''
     request.setEncoding('utf8')
     request.on('data', (chunk) => { body += chunk })
     request.on('end', () => {
       const frame = JSON.parse(body || '{}')
-      const result = frame.method === 'project.list' ? { projects: [{ id: marker }] } : {}
-      const payload = JSON.stringify({ ok: true, result })
-      response.writeHead(200, { 'content-type': 'application/json', 'content-length': Buffer.byteLength(payload) })
-      response.end(payload)
+      const sid = String(request.headers['mcp-session-id'] || '')
+      if (frame.method === 'initialize') {
+        const id = `s-${sessions.size + 1}`
+        sessions.add(id)
+        return reply(response, 200, {
+          jsonrpc: '2.0', id: frame.id,
+          result: {
+            protocolVersion: '2025-11-25',
+            capabilities: { tools: { listChanged: true }, resources: { listChanged: true }, prompts: { listChanged: true } },
+            serverInfo: { name: 'nomi-capability-core', version: '0.1.0' },
+          },
+        }, { 'mcp-session-id': id })
+      }
+      if (!sid || !sessions.has(sid)) return reply(response, sid ? 404 : 400, { jsonrpc: '2.0', id: null, error: { code: -32001, message: 'Session not found' } })
+      if (!('id' in frame)) return reply(response, 202)
+      return reply(response, 200, { jsonrpc: '2.0', id: frame.id, result: { content: [{ type: 'text', text: marker }] } })
     })
   })
   servers.push(server)
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()))
+  await new Promise<void>((resolve) => server.listen(listenPort, '127.0.0.1', () => resolve()))
   return (server.address() as { port: number }).port
 }
 
-/** 照 appIntegration 写广告的方式：库根与「是否默认」都从 getProjectLocationState 这一个主人读。 */
-async function advertiseThisInstance(marker: string): Promise<void> {
-  const port = await fakeInstance(marker)
+/** 照 appIntegration + startDesktopMcpHttp 写广告的方式：库根与「是否默认」都从 getProjectLocationState 这一个主人读。 */
+async function advertiseThisInstance(marker: string, listenPort = 0): Promise<number> {
+  const port = await fakeInstance(marker, listenPort)
   const location = getProjectLocationState()
   const now = Date.now()
   writeInstanceAdvertisement({
     version: 2, pid: process.pid, port, token: crypto.randomBytes(8).toString('hex'),
     startedAt: now, projectsRoot: location.path, heartbeatAt: now, appVersion: 'test',
   }, location.source === 'default')
+  writeMcpHttpEndpoint(port)
+  return port
 }
 
 /** 客户端视角：只拿写进配置的条目 env，交给官方 SDK 起 launcher（SDK 自己垫默认环境）。 */
@@ -106,7 +136,7 @@ async function listedProjects(client: Client): Promise<string> {
 beforeEach(() => {
   appDir = tempDir('app')
   userDataDir = tempDir('user-data')
-  for (const name of [CAPABILITY_DIR_ENV, PROJECT_ROOT_ENV, SETTINGS_ROOT_ENV]) vi.stubEnv(name, undefined)
+  for (const name of [CAPABILITY_DIR_ENV, PROJECT_ROOT_ENV, SETTINGS_ROOT_ENV, MCP_HTTP_PORT_ENV]) vi.stubEnv(name, undefined)
 })
 afterEach(async () => {
   for (const client of clients.splice(0)) await client.close().catch(() => undefined)
@@ -116,28 +146,33 @@ afterEach(async () => {
 })
 
 describe('写进宿主配置的条目自带实例定位', () => {
-  it('能力目录被指到别处的实例：条目写明它，launcher 只凭条目就验得过签名', async () => {
+  it('能力目录被指到别处的实例：条目写明它与隔离端口，launcher 只凭条目就验得过签名', async () => {
     useHome(tempDir('empty-home'))
     const capabilityDir = tempDir('capability')
+    const isolatedPort = String(await freePort())
     vi.stubEnv(CAPABILITY_DIR_ENV, capabilityDir)
+    vi.stubEnv(MCP_HTTP_PORT_ENV, isolatedPort)
     ensureToken()
     const entry = mcpServerEntry('claude')
     expect(entry.env?.[CAPABILITY_DIR_ENV]).toBe(capabilityDir)
+    expect(entry.env?.[MCP_HTTP_PORT_ENV]).toBe(isolatedPort)
 
     const client = await connectAsHost(entry.env)
     const tools = await client.listTools(undefined, { timeout: 20_000 })
     expect(tools.tools.length).toBeGreaterThan(0)
   })
 
-  it('项目库由环境指定的实例：条目写明它，launcher 连到的是这个库的实例', async () => {
+  it('项目库由环境指定的实例：条目写明它与隔离端口，launcher 连到的是这个库的实例', async () => {
     useHome(tempDir('empty-home'))
     vi.stubEnv(CAPABILITY_DIR_ENV, tempDir('capability'))
     const library = tempDir('env-library')
     vi.stubEnv(PROJECT_ROOT_ENV, library)
     ensureToken()
-    await advertiseThisInstance('ENV-LIBRARY')
+    const port = await advertiseThisInstance('ENV-LIBRARY')
+    vi.stubEnv(MCP_HTTP_PORT_ENV, String(port))
     const entry = mcpServerEntry('claude')
     expect(entry.env?.[PROJECT_ROOT_ENV]).toBe(library)
+    expect(entry.env?.[MCP_HTTP_PORT_ENV]).toBe(String(port))
 
     expect(await listedProjects(await connectAsHost(entry.env))).toContain('ENV-LIBRARY')
   })
@@ -148,6 +183,7 @@ describe('写进宿主配置的条目自带实例定位', () => {
     const entry = mcpServerEntry('claude')
     expect(entry.env?.[CAPABILITY_DIR_ENV]).toBeUndefined()
     expect(entry.env?.[PROJECT_ROOT_ENV]).toBeUndefined()
+    expect(entry.env?.[MCP_HTTP_PORT_ENV]).toBeUndefined()
     expect(entry.env?.[SETTINGS_ROOT_ENV]).toBe(userDataDir)
 
     const client = await connectAsHost(entry.env)
@@ -163,9 +199,11 @@ describe('写进宿主配置的条目自带实例定位', () => {
     const picked = await pickProjectLocation({ showOpenDialog: async () => ({ canceled: false, filePaths: [moved] }) })
     expect(picked.ok).toBe(true)
     expect(getProjectLocationState()).toEqual({ path: moved, source: 'custom' })
-    await advertiseThisInstance('MOVED-LIBRARY')
+    await advertiseThisInstance('MOVED-LIBRARY', MCP_HTTP_DEFAULT_PORT)
     const entry = mcpServerEntry('claude')
     expect(entry.env?.[PROJECT_ROOT_ENV]).toBeUndefined()
+    expect(entry.env?.[CAPABILITY_DIR_ENV]).toBeUndefined()
+    expect(entry.env?.[MCP_HTTP_PORT_ENV]).toBeUndefined()
 
     expect(await listedProjects(await connectAsHost(entry.env))).toContain('MOVED-LIBRARY')
   })

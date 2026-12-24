@@ -347,12 +347,14 @@ export function GenerationFlowNodeView({ data, selected }: NodeProps<GenerationF
   return (
     <div
       className={cn(
-        'generation-canvas-react-flow__node-shell',
+        // @ 推荐悬停/方向键照亮来源节点：沿用 externalHighlightShellClass('hover') 的中性 ink 描边约定（10-10「蓝色描边都删掉」，门岗白名单为 0）。
+        'generation-canvas-react-flow__node-shell data-[mention-hover-highlight]:rounded-nomi data-[mention-hover-highlight]:[box-shadow:0_0_0_1.5px_var(--nomi-ink),var(--nomi-shadow-lg)]',
         pickable === true && 'cursor-pointer rounded-nomi ring-1 ring-nomi-ink-40 ring-offset-2 ring-offset-workbench-bg hover:ring-nomi-ink',
         pickable === false && 'opacity-40 grayscale',
         // 画布外面点名了这张卡（D2 指向元素，2026-10-23）：中性样式，不用强调色描边（10-10「蓝色描边都删掉」）。
         externalHighlightShellClass(data.externalHighlight),
       )}
+      data-mention-source={node.id}
       data-pick={pickable === null ? undefined : pickable ? 'eligible' : 'ineligible'}
       data-external-highlight={data.externalHighlight ?? undefined}
       onDragStart={blockImplicitNativeDrag}

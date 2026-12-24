@@ -12,7 +12,7 @@ export function selectNightlyWalks(files, { root = repoRoot } = {}) {
   const exclusions = loadNightlyExclusions(root)
   return [...files]
     .map((file) => file.replaceAll('\\', '/'))
-    .filter((file) => file.endsWith('.walk.mjs') && !file.endsWith('.paid.mjs'))
+    .filter((file) => /\.(walk|e2e)\.mjs$/.test(file))
     .filter((file) => !exclusions.has(file))
     .sort()
 }
@@ -26,6 +26,27 @@ function listWalks(directory, root = repoRoot) {
 /** 夜跑真正会跑的那份清单（工作流调本文件 CLI 拿的就是它）：目录顶层的走查，去掉登记的排除项。 */
 export function nightlyWalkInventory({ root = repoRoot, directory = 'tests/ux' } = {}) {
   return selectNightlyWalks(listWalks(path.resolve(root, directory), root), { root })
+}
+
+/**
+ * 点名跑（workflow_dispatch 的 walks 输入）：只认 tests/ux 顶层的走查文件名；任何一个不合格就整单抛错，不悄悄少跑。
+ * 第 batch 个任务（共 1 或 2 个）拿到自己那一份，一定非空。
+ */
+export function namedWalksForBatch(input, batch, { root = repoRoot } = {}) {
+  const names = input.split(' ')
+  if (names.some((name) => !name) || new Set(names).size !== names.length) throw new Error(`走查名之间用单个空格分开、不重复：「${input}」`)
+  const exclusions = loadNightlyExclusions(root)
+  const walks = names.map((name) => {
+    const file = `tests/ux/${name.replace(/^tests\/ux\//, '')}`
+    if (file.endsWith('.paid.mjs')) throw new Error(`付费走查不在这里跑：${name}`)
+    if (!/^tests\/ux\/[^_/][^/]*\.(walk|e2e)\.mjs$/.test(file)) throw new Error(`不是走查文件（要 tests/ux 下的 *.walk.mjs 或 *.e2e.mjs）：${name}`)
+    if (!fs.existsSync(path.join(root, file))) throw new Error(`走查文件不存在：${name}`)
+    if (exclusions.has(file)) throw new Error(`登记为 CI 上跑不了：${name}（${exclusions.get(file).reason}）`)
+    return file
+  })
+  const share = walks.filter((_, index) => index % Math.min(2, walks.length) === Number(batch))
+  if (!share.length) throw new Error(`点名跑没有第 ${batch} 个任务`)
+  return share
 }
 
 /**
@@ -53,7 +74,10 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const args = process.argv.slice(2)
   const flag = args.indexOf('--batch')
   const batch = flag >= 0 ? args[flag + 1] : null
-  const directory = args.find((arg, index) => !arg.startsWith('--') && (flag < 0 || index !== flag + 1)) ?? 'tests/ux'
-  const walks = nightlyWalkInventory({ directory })
-  for (const file of batch === null ? walks : walksForBatch(walks, batch)) console.log(file)
+  const named = args.indexOf('--named')
+  const values = [flag, named].filter((at) => at >= 0).map((at) => at + 1)
+  const directory = args.find((arg, index) => !arg.startsWith('--') && !values.includes(index)) ?? 'tests/ux'
+  const walks = named >= 0 ? [] : nightlyWalkInventory({ directory })
+  const picked = named >= 0 ? namedWalksForBatch(args[named + 1], batch) : batch === null ? walks : walksForBatch(walks, batch)
+  for (const file of picked) console.log(file)
 }

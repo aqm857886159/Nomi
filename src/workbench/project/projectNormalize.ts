@@ -1,6 +1,7 @@
 import { loadTimeline, saveTimeline } from '../timeline/kernel/timelineSavedForm'
 import { isEmptyStoryboardPlan } from '../generationCanvas/agent/storyboardPlan'
 import { planDefaultAspect } from '../generationCanvas/agent/storyboardShotScope'
+import { storedDocuments, unreadDocumentContent } from '../../../electron/shared/document/documentContent'
 import { normalizeWorkbenchDocument } from '../workbenchPersistence'
 import { createDefaultWorkbenchDocument, type StoryboardDesign, type WorkbenchDocument } from '../workbenchTypes'
 import { logRendererWarn } from '../../desktop/rendererLog'
@@ -98,12 +99,13 @@ function issueFieldPaths(issues: readonly SchemaIssue[]): string {
  * 日志和遥测只记 `field`（容器名 + 字段路径，记录键遮蔽）。
  */
 export type QuarantinedItem = Readonly<{
-  container: 'storyboardDesign' | 'category' | 'editingPanelLayout' | 'pendingAssetDeletion'
+  /** `document` = 一篇文稿的整份正文；`documentPart` = 大部分读得懂、夹着不认识的，原样的整篇留一份。 */
+  container: 'document' | 'documentPart' | 'storyboardDesign' | 'category' | 'editingPanelLayout' | 'pendingAssetDeletion'
   /** 字段路径，只含 schema 字段名和数组序号：`plan.shots[2].durationSec`。 */
   field: string
   issues: readonly SchemaFieldIssue[]
   raw: unknown
-  /** 分镜设计才有：界面那一句话要说「哪份分镜」（标题是用户内容，只用于界面，不进日志）。 */
+  /** 文稿和分镜设计才有：界面那一句话要说「哪一份」（标题是用户内容，只用于界面，不进日志）。 */
   title?: string
   /** 沿用了盘上上一个版本（没有就不写这一项）。 */
   keptPreviousVersion: boolean
@@ -126,6 +128,8 @@ function asRecord(value: unknown): Record<string, unknown> | null {
   return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null
 }
 
+const TITLED_CONTAINERS: ReadonlySet<QuarantinedItem['container']> = new Set(['document', 'documentPart', 'storyboardDesign'])
+
 function itemTitle(raw: unknown): string | undefined {
   const title = asRecord(raw)?.title
   return typeof title === 'string' && title.trim() ? title.trim() : undefined
@@ -141,10 +145,18 @@ function previousDesignOf(previous: unknown, documentId: string, id: unknown): S
   return parsed.success ? parsed.data as StoryboardDesign : undefined
 }
 
+/** 盘上上一个版本里，同 id 且正文读得懂的那一篇（没有就 undefined）。 */
+function previousDocumentOf(previous: unknown, id: string): WorkbenchDocument | undefined {
+  const found = storedDocuments(asRecord(previous) ?? {}).find(item => asRecord(item)?.id === id)
+  if (!found || unreadDocumentContent(asRecord(found)?.contentJson)?.extent === 'whole') return undefined
+  return normalizeWorkbenchDocument(found)
+}
+
 /**
  * 持久化的唯一入口（存盘与读盘共用）。**结构骨架坏了才整份拒**（payload 不是对象、画布 nodes 不是数组…）；
- * 单项（一份分镜设计 / 一个分类 / 版式 / 一条待删素材）不合格只隔离那一项：
- *   · 分镜设计：沿用 `options.previous`（盘上上一个版本）里同 id 的那份，没有就不写这一项；
+ * 单项（一篇文稿的正文 / 一份分镜设计 / 一个分类 / 版式 / 一条待删素材）不合格只隔离那一项：
+ *   · 文稿和分镜设计：沿用 `options.previous`（盘上上一个版本）里同 id 的那份；没有的话文稿留着标题、分镜不写这一项；
+ *   · 文稿里夹着不认识的块：读得懂的照常留下，归一之前的整篇原样进隔离区；
  *   · 原样内容随返回值交给调用方写进项目的隔离区；其余照存。
  * 写入口先挡住（store setter 用同一份草稿面校验），所以正常情况下 `quarantined` 恒为空。
  */
@@ -174,9 +186,19 @@ function normalizePayloadItems(input: unknown, options: { previous?: unknown }):
   }
   const quarantined: QuarantinedItem[] = []
   const quarantine = (container: QuarantinedItem['container'], raw: unknown, issues: readonly SchemaFieldIssue[], keptPreviousVersion = false): void => {
-    quarantined.push({ container, field: issues[0]?.path ?? '(root)', issues, raw, keptPreviousVersion, ...(container === 'storyboardDesign' && itemTitle(raw) ? { title: itemTitle(raw) } : {}) })
+    quarantined.push({ container, field: issues[0]?.path ?? '(root)', issues, raw, keptPreviousVersion, ...(TITLED_CONTAINERS.has(container) && itemTitle(raw) ? { title: itemTitle(raw) } : {}) })
   }
   const skeleton = parsed.data
+  const documents = storedDocuments(skeleton).map((raw): WorkbenchDocument => {
+    const document = normalizeWorkbenchDocument(raw)
+    // 一整条都不是文稿的样子（不是对象）也算整份读不懂；空条目没有内容可丢。
+    const unread = raw === null || raw === undefined ? null
+      : asRecord(raw) ? unreadDocumentContent(asRecord(raw)?.contentJson) : { extent: 'whole' as const, path: '(root)' }
+    if (!unread) return document
+    const previous = unread.extent === 'whole' ? previousDocumentOf(options.previous, document.id) : undefined
+    quarantine(unread.extent === 'whole' ? 'document' : 'documentPart', raw, [{ path: unread.path, problem: 'not readable by this version' }], Boolean(previous))
+    return previous ?? document
+  })
   // 分镜设计：一项一项判。容器不是数组 → 这一篇原稿的整包进隔离区。
   let designsByDocument: Record<string, StoryboardDesign[]> | undefined
   if (skeleton.storyboardDesignsByDocumentId) {
@@ -220,6 +242,7 @@ function normalizePayloadItems(input: unknown, options: { previous?: unknown }):
     pendingAssetDeletions,
     editingPanelLayout,
     storyboardDesignsByDocumentId: designsByDocument,
+    documents,
   }
   return { payload: buildPayload(payload, input), quarantined }
 }
@@ -229,20 +252,15 @@ type ItemizedPayload = Omit<ReturnType<typeof workbenchProjectPayloadSkeletonSch
   pendingAssetDeletions: WorkbenchProjectPayload['pendingAssetDeletions']
   editingPanelLayout: WorkbenchProjectPayload['editingPanelLayout']
   storyboardDesignsByDocumentId: Record<string, StoryboardDesign[]> | undefined
+  /** 逐篇判过的文稿；还没写过的项目是空数组。 */
+  documents: WorkbenchDocument[]
 }
 
 function buildPayload(payload: ItemizedPayload, input: unknown): WorkbenchProjectPayload {
-  // P2 多文档迁移：优先读新字段 workbenchDocuments；老项目只有 workbenchDocument → 包装成单元素集合。
-  const legacyDoc = payload.workbenchDocument
-  const documents = Array.isArray(payload.workbenchDocuments) && payload.workbenchDocuments.length
-    ? payload.workbenchDocuments
-    : legacyDoc
-      ? [legacyDoc]
-      : [createDefaultWorkbenchDocument()]
+  const documents = payload.documents.length ? payload.documents : [createDefaultWorkbenchDocument()]
   const activeId = payload.activeDocumentId
-  const normalizedDocuments = documents.map(normalizeWorkbenchDocument)
-  const firstDocumentId = normalizedDocuments[0].id
-  const activeDocumentId = activeId && documents.some((d) => (d as WorkbenchDocument).id === activeId)
+  const firstDocumentId = documents[0].id
+  const activeDocumentId = activeId && documents.some((d) => d.id === activeId)
     ? activeId
     : firstDocumentId
   const raw = input && typeof input === 'object' ? input as Record<string, unknown> : {}
@@ -275,7 +293,7 @@ function buildPayload(payload: ItemizedPayload, input: unknown): WorkbenchProjec
               return [[activeDocumentId, { plan: plan.data, committed: raw[legacyCommittedKey] === true }] as const]
             })()
         for (const [documentId, entry] of legacyEntries) {
-          const document = normalizedDocuments.find((item) => item.id === documentId)
+          const document = documents.find((item) => item.id === documentId)
           const now = Date.now()
           migrated[documentId] = [{
             id: `migrated-${documentId}`,
@@ -298,7 +316,7 @@ function buildPayload(payload: ItemizedPayload, input: unknown): WorkbenchProjec
     .find(isPreviewAspectRatio)
   const { timeline, unread } = loadTimeline(payload.timeline, { previewAspect: payload.previewAspect, storyboardAspect })
   return {
-    workbenchDocuments: normalizedDocuments,
+    workbenchDocuments: documents,
     activeDocumentId,
     timeline: saveTimeline(timeline, unread),
     generationCanvas: payload.generationCanvas,

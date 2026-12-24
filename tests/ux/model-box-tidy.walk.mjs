@@ -19,8 +19,8 @@ import { expect } from '@playwright/test'
 import { launchNomiApp } from './_launchApp.mjs'
 import { DEFAULT_TIMEOUT_MS, expectAbsent, proveProbe, screenshotSettled } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
-import { uiText } from './full-walk/invariants.mjs'
 import { newProjectEntry, switchWorkspace } from './_shell.mjs'
+import { uiText, uiTextWith } from './full-walk/invariants.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
@@ -123,8 +123,7 @@ const openSettings = async (win) => {
   await section.scrollIntoViewIfNeeded()
   return section
 }
-const openImageOrder = async (win) => {
-  await win.locator('[data-model-box-open]').click()
+const selectImageOrder = async (win) => {
   const page = win.locator('[data-settings-section="model-box-subpage"]')
   await page.getByRole('radio', { name: /^图片 \(/ }).click()
   return page
@@ -187,7 +186,8 @@ try {
   check(vendorTitle === '同一个模型多家都有，默认走哪家' && modelBoxTitleVisible,
     `两张表的标题与拍板样张逐字一致（${vendorTitle} / ${modelBoxTitleVisible ? '模型框里显示哪些、排在哪' : (await modelBoxOpen.innerText()).trim()}）`)
   await snap(win, 'after-settings-two-lists.png', win.locator('[data-settings-dialog]'))
-  section = await openImageOrder(win)
+  await modelBoxOpen.click()
+  section = await selectImageOrder(win)
   const rowIds = async () => section.locator('[data-model-box-row]').evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-model-box-row')))
   const before = await rowIds()
   // 隔离 profile 上本来就有内置种子模型（即梦会员等免鉴权的家），所以断言只钉**我们这三个**的
@@ -245,8 +245,9 @@ try {
     message: '藏起来的模型在模型框里一行都不出现',
   })
   console.log('  ✓ 藏起来的模型在模型框里一行都不出现')
-  // 2026-11-14：底部那行脚注并进了最后一行「隐藏模型 N」（点它去设置里的模型顺序页）。
-  const footer = win.getByRole('button', { name: /隐藏模型\s*1/ }).last()
+  const manage = uiText('zh-CN', 'generationCommon.parameters.manageModels')
+  const hidden = uiTextWith('zh-CN', 'generationCommon.parameters.hiddenModelCount', { count: 1 })
+  const footer = win.getByRole('button', { name: `${manage} ${hidden}`, exact: true })
   const footerReady = await expect(footer).toHaveCount(1).then(() => true, () => false)
   check(footerReady, `模型框底部说清藏了几个：「${footerReady ? (await footer.innerText()).trim() : ''}」`)
   // 滚到这次真正在考的那两行再截：不滚的话截到的是列表顶上那几个内置模型，
@@ -288,18 +289,19 @@ try {
     `真实生成请求发到了手点过的那一家（${JSON.stringify(wireCalls)}）`)
 
   // ── ⑤ 找回：藏起来不是删除 ──
-  await openSettings(win)
-  section = await openImageOrder(win)
+  await openModelPicker(win)
+  const hiddenCountProof = await proveProbe(footer, '找回 Gamma 前，管理入口显示已隐藏 1 个模型')
+  await footer.click()
+  await expect(win.locator('[data-settings-section="model-box-subpage"]'), 'board:ModelSurfaces/picker.hidden-footer').toBeVisible()
+  section = await selectImageOrder(win)
   await section.locator('[data-model-box-hidden-row="model-box-gamma"]').getByRole('button', { name: /^显示$|^Show$/ }).click()
   await win.waitForTimeout(400)
   check(await expect(section.locator('[data-model-box-row="model-box-gamma"]')).toHaveCount(1).then(() => true, () => false), '在设置里一步就能把藏起来的模型找回来')
   await closeSettings(win)
   await openModelPicker(win)
   check((await optionLabels(win)).some((label) => label.includes('模型框 Gamma')), '找回之后它又回到了模型框里')
-  await expectAbsent(win.getByRole('button', { name: /隐藏模型\s*\d/ }), {
-    provenBy: await proveProbe(win.getByRole('button', { name: uiText('zh-CN', 'onboardingProviders.modelControls.manageVisibility'), exact: true }), '找回 Gamma 后仍有隐藏模型入口'),
-    message: '一个都没藏时，模型框底部的「隐藏模型」不带数字',
-  })
+  await expect(win.getByRole('button', { name: manage, exact: true }), '找回全部模型后，管理入口不再附带数量').toBeVisible()
+  await expectAbsent(footer, { provenBy: hiddenCountProof, message: '找回 Gamma 后，带隐藏数量的管理入口已消失' })
 
   console.log('model box tidy journey passed')
 } finally {

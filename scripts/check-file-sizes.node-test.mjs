@@ -6,7 +6,7 @@ import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 import { makeTempDir } from './_test-temp.mjs'
-import { MAX_LINES, SCAN_DIRS, WARNING_LINES } from './check-file-sizes.mjs'
+import { analyzeSource, MAX_LINES, SCAN_DIRS, WARNING_LINES } from './check-file-sizes.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -227,6 +227,15 @@ test('阴性回放（#1745）：两条并行 PR 分别缩减不同超线文件�
   git('merge', '--quiet', '--no-ff', 'pr-b', '-m', 'merge pr-b')
   git('update-ref', 'refs/remotes/origin/main', 'HEAD')
   assert.equal(runGate(root).status, 0)
+})
+
+test('桌面双语词典只免静态文案，取词函数和计算值仍计入体积', async () => {
+  const file = 'electron/desktopStrings.ts'
+  const entries = Array.from({ length: MAX_LINES }, (_, i) => `"copy.${i}": "text"`).join(',')
+  const dict = `export const desktopTranslations = { "zh-CN": {${entries}}, en: {${entries}} } as const`
+  assert.ok((await analyzeSource(file, dict)).formattedLines < WARNING_LINES)
+  assert.ok((await analyzeSource(file, dict + '\n' + fixtureContent(MAX_LINES))).formattedLines > MAX_LINES)
+  assert.ok((await analyzeSource(file, dict.replaceAll('"text"', 'translate()'))).formattedLines > MAX_LINES)
 })
 
 test('阴性对照：删注释不改变格式化代码行数；测试 / .d.ts / .generated / i18n 豁免；NOMI_FILESIZE_PATHS 保留重命名溯源', (t) => {

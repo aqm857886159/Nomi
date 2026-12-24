@@ -19,11 +19,13 @@ import { admitNumber, parseControlInput } from '../../../../../electron/shared/v
 import { isComfyuiVendorKey } from '../../model/comfyuiVendor'
 import {
   ASPECT_RATIO_META_KEYS,
-  isAutoOptionValue,
+  aspectRatioParameter,
+  deriveVideoAspectDefault,
+  sameAspectRatio,
+  type VideoAspectInputs,
   aspectRatioControlKey,
   aspectRatioControlsOf,
   normalizeAspectRatioToWH,
-  sameAspectRatio,
 } from '../../../../../electron/shared/aspectRatioValue'
 import { resultUrl } from '../../runner/referenceUrl'
 import type { GenerationCanvasNode } from '../../model/generationCanvasTypes'
@@ -625,47 +627,40 @@ export function defaultPatchForControls(controls: readonly DynamicModelControl[]
   return resolveModelParams({ controls: modelParamControls(controls), intent: {}, previousParams: {}, policy: { author: '人手', invalid: '全重置默认' } }).params
 }
 
+/** 档案比例控件除自己的键外还同步这个显示键，换模型时两者一起清理。 */
+export const ASPECT_RATIO_ALIAS_KEY = 'aspect_ratio'
+
 /** 参数控件点击后的纯 patch；比例标记由组件按 isAspectRatioControl 决定。 */
 export function parameterControlChangePatch(control: ModelParameterControl, rawValue: string): Record<string, unknown> {
   const parsed = parseControlInput(control, rawValue)
   const patch: Record<string, unknown> = { [control.key]: parsed }
   const dynamic = { ...control, binding: 'parameter' as const }
   if (!isAspectRatioControl(dynamic)) return patch
-  if (control.key === 'aspect_ratio') return patch
+  if (control.key === ASPECT_RATIO_ALIAS_KEY) return patch
   const option = control.options.find((candidate) => Object.is(candidate.value, parsed) || String(candidate.value) === rawValue)
-  patch.aspect_ratio = normalizeAspectRatioToWH(parsed) ?? normalizeAspectRatioToWH(option?.label ?? '') ?? null
+  patch[ASPECT_RATIO_ALIAS_KEY] = normalizeAspectRatioToWH(parsed) ?? normalizeAspectRatioToWH(option?.label ?? '') ?? null
   return patch
 }
 
-/**
- * 视频比例默认覆盖（2026-07-17 用户拍板：视频首选 16:9，输入全竖才 9:16——档案声明的默认让位于
- * 这条产品规则）。在 controls 里找比例控件，匹配 preferred 的等价选项（normalize 后同 W:H），
- * 生成写入 patch（含比例多键同步）。模型没有等价档位（如只有 1:1）→ 返回空，保留档案默认。
- */
+/** 只负责把共享层选中的档位编码成节点参数（旧目录需要同步多个键）。 */
 export function videoAspectDefaultPatch(
   controls: readonly DynamicModelControl[],
-  preferred: string,
+  input: VideoAspectInputs,
+  current?: Record<string, unknown>,
 ): Record<string, unknown> {
-  const matches = (value: string) => preferred === 'auto' ? isAutoOptionValue(value) : sameAspectRatio(value, preferred)
-  for (const control of controls) {
-    if (isParameterControl(control)) {
-      if (!isAspectRatioControl({ ...control, binding: 'parameter' })) continue
-      const matched = control.options.find(
-        (o) => matches(controlValueToString(o.value)) || matches(o.label),
-      )
-      if (!matched) return {}
-      const patch: Record<string, unknown> = { [control.key]: matched.value }
-      if (control.key !== 'aspect_ratio') patch.aspect_ratio = normalizeAspectRatioToWH(matched.value) ?? normalizeAspectRatioToWH(matched.label) ?? preferred
-      return patch
-    }
-    if (!isAspectRatioControl(control)) continue
-    const matched = control.options.find((o) => {
-      return matches(optionValue(o)) || matches(typeof o === 'string' ? o : o.label)
-    })
-    if (!matched) return {}
-    return defaultPatchForCatalogControl({ ...control, defaultValue: optionValue(matched) })
+  const choice = deriveVideoAspectDefault(controls.map(control => ({
+    key: control.key, binding: control.binding,
+    options: control.options.map(option => typeof option === 'string'
+      ? { value: option } : { value: option.value, text: option.label }),
+  })), input)
+  if (!choice || (current && sameAspectRatio(aspectRatioParameter(current, 'display'), choice.preferred))) return {}
+  const control = controls.find(item => item.key === choice.key)!
+  if (!isParameterControl(control)) return defaultPatchForCatalogControl({ ...control, defaultValue: String(choice.value) })
+  const patch: Record<string, unknown> = { [control.key]: choice.value }
+  if (control.key !== ASPECT_RATIO_ALIAS_KEY) {
+    patch[ASPECT_RATIO_ALIAS_KEY] = normalizeAspectRatioToWH(choice.value) ?? normalizeAspectRatioToWH(choice.text) ?? choice.preferred
   }
-  return {}
+  return patch
 }
 
 export function buildEffectiveImageCatalogConfig(meta: unknown): ImageModelCatalogConfig | null {

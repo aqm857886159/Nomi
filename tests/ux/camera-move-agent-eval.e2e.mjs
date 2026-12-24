@@ -30,12 +30,13 @@ import {
   readEventsLog,
   readProjectPayload,
 } from "../../evals/lib/isoApp.mjs";
+import { WALK_SKIPPED_EXIT_CODE } from './_walkSkipCode.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
 if (!process.env.APIMART_E2E) {
   console.log("SKIP camera-move-agent-eval: 会花文本额度（真 LLM 工具选择）。APIMART_E2E=1 才跑。");
-  process.exit(0);
+  process.exit(WALK_SKIPPED_EXIT_CODE);
 }
 
 const MODEL_PREF = {

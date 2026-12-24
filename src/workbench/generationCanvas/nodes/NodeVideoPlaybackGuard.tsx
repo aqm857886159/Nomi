@@ -154,6 +154,8 @@ export function NodeVideoPlaybackGuard({
       className={cn('relative h-full w-full min-h-0')}
       onPointerEnter={() => setPointerInside(true)}
       onPointerLeave={() => setPointerInside(false)}
+      // 点一下卡片（含加载失败那颗「重试」）才算又播了一次；悬停不算：滚动时卡片自己会滑到指针下面。
+      onClickCapture={heal.playAgain}
       onFocus={() => setFocusInside(true)}
       onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setFocusInside(false) }}
     >

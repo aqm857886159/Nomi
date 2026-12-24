@@ -23,10 +23,10 @@ const view: ProductionRunView = {
     skills: [{ name: 'brand.promo', version: '1' }],
   },
 }
-function render(actionError: string | null) {
+function render(actionError: string | null, shown = view) {
   return renderToStaticMarkup(React.createElement(MantineProvider, {
     children: React.createElement(ProductionRunTaskCard, {
-      projectId: 'project-1', view, actionError, onPrimaryAction: vi.fn(), onControl: vi.fn(),
+      projectId: 'project-1', view: shown, actionError, onPrimaryAction: vi.fn(), onControl: vi.fn(),
     }),
   }))
 }
@@ -40,6 +40,11 @@ describe('production task feedback', () => {
     expect(html).toContain('Revision changed; retry')
     expect(html.indexOf('data-production-primary-action')).toBeLessThan(html.indexOf('data-production-action-error'))
     expect(html).not.toContain('role="dialog"')
+  })
+  it('says the sentence the failed step wrote, instead of the general one', () => {
+    const html = render(null, { ...view, detail: 'The export did not start: the video link for "Beach" has expired.' })
+    expect(html).toContain('the video link for &quot;Beach&quot; has expired')
+    expect(html).not.toContain(view.descriptionKey)
   })
   it('removes the old failure when the host clears it for a retry', () => {
     expect(render(null)).not.toContain('data-production-action-error')

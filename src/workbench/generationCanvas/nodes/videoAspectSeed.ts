@@ -1,4 +1,4 @@
-// 视频比例的产品默认（用户 2026-07-17 拍板：首选 16:9，已连输入**全竖**才 9:16）——**唯一出处**。
+// 画布只决定何时铺视频比例，档位选择与外部起草共用 deriveVideoAspectDefault。
 //
 // 为什么收到这里（2026-10-22，R-d2-defaults #1）：这条默认以前有两个 owner——选模型时铺一次
 // （buildNodeModelChangePatch），生成框挂载时再按它「纠正」一次（NodeParameterControls 的 effect）。
@@ -13,10 +13,10 @@
 // 「明确选过」只有一个标记 `aspect_ratio_user_set`：用户在比例控件上选、或落地时 Agent / 分镜写了合法比例。
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../model/generationCanvasTypes'
 import type { ModelOption } from '../../../config/models'
-import { collectInputAspectRatios, nodeAspectRatioValue, preferredVideoAspect } from './aspectRatio'
+import { collectInputAspectRatios, nodeAspectRatioValue } from './aspectRatio'
 import { isAspectRatioControl, videoAspectDefaultPatch, type DynamicModelControl } from './controls/parameterControlModel'
 import { resolveRenderedControls, resolveRenderedMode } from './nodeModelArchetype'
-import { ASPECT_RATIO_META_KEYS, isAutoOptionValue, normalizeAspectRatioToWH, parseAspectRatioValue, sameAspectRatio } from '../../../../electron/shared/aspectRatioValue'
+import { imageDimensionRatio, isAutoOptionValue } from '../../../../electron/shared/aspectRatioValue'
 import { readMediaDimensions } from './nodeSizing'
 import { ASPECT_EXPLICIT_META_KEY } from './aspectExplicit'
 
@@ -35,18 +35,6 @@ export type VideoAspectSeedInput = {
    * 明确选过的比例要不要让：连线 / 切方式让（Q2），选模型 / 新卡不让（换模型本来就重铺全部默认值，新卡没有可让的）。
    */
   respectExplicit: boolean
-}
-
-/**
- * 节点此刻的比例是不是已经是首选：按 ASPECT_RATIO_META_KEYS 的优先级取第一个读得出比例的键（aspect_ratio 最先），
- * 再约分比较（`720:1280` 就是 9:16）。只看这一个键——旧模式残留在别的键上的比例不算数，不能挡住该铺的默认值。
- */
-function hasCurrentAspect(meta: Record<string, unknown>, preferred: string): boolean {
-  for (const key of ASPECT_RATIO_META_KEYS) {
-    const value = String(meta[key] ?? '')
-    if (normalizeAspectRatioToWH(value)) return sameAspectRatio(value, preferred)
-  }
-  return false
 }
 
 /**
@@ -86,7 +74,7 @@ export function applyVideoAspectSeed(meta: Record<string, unknown>, patch: Recor
 export function firstFrameResultAspect(source: GenerationCanvasNode | undefined): string | null {
   if (source?.result?.type !== 'image') return null
   const pixels = readMediaDimensions(source.meta?.imageWidth, source.meta?.imageHeight)
-  return pixels ? `${pixels.width}:${pixels.height}` : null
+  return imageDimensionRatio(pixels?.width, pixels?.height)
 }
 
 /** 铺视频比例默认值的那一笔 meta patch；不该改（明确选过 / 已经是首选 / 模型没有对应档）→ 空对象。 */
@@ -96,25 +84,14 @@ export function videoAspectSeedPatch(input: VideoAspectSeedInput): Record<string
   if (editClear !== null) return editClear
   const firstFrame = input.edges.find(edge => edge.target === input.nodeId && edge.mode === 'first_frame')
   const source = firstFrame && input.nodes.find(node => node.id === firstFrame.source)
-  if (source && (source.kind === 'image' || source.result?.type === 'image')) {
-    const frameRatio = firstFrameResultAspect(source) ?? nodeAspectRatioValue(source)
-    const frameAspect = parseAspectRatioValue(frameRatio)
-    const portrait = frameAspect !== null && frameAspect < 1 && preferredVideoAspect([
-      frameAspect,
-      ...collectInputAspectRatios(input.nodeId, input.edges.filter(edge => edge !== firstFrame), input.nodes),
-    ]) === '9:16'
-    for (const preferred of [frameRatio, portrait ? '9:16' : null, 'auto']) {
-      if (!preferred) continue
-      const patch = videoAspectDefaultPatch(input.controls, preferred)
-      if (!Object.keys(patch).length) continue
-      if (input.respectExplicit && (hasCurrentAspect(input.meta, preferred) ||
-        Object.entries(patch).every(([key, value]) => input.meta[key] === value))) return {}
-      return patch
-    }
-  }
-  const preferred = preferredVideoAspect(collectInputAspectRatios(input.nodeId, input.edges, input.nodes))
-  if (input.respectExplicit && hasCurrentAspect(input.meta, preferred)) return {}
-  return videoAspectDefaultPatch(input.controls, preferred)
+  const frame = source && (source.kind === 'image' || source.result?.type === 'image')
+    ? firstFrameResultAspect(source) ?? nodeAspectRatioValue(source) : undefined
+  const patch = videoAspectDefaultPatch(input.controls, {
+    firstFrame: frame,
+    otherRatios: collectInputAspectRatios(input.nodeId, frame === undefined ? input.edges : input.edges.filter(edge => edge !== firstFrame), input.nodes),
+  }, input.respectExplicit ? input.meta : undefined)
+  if (input.respectExplicit && frame !== undefined && Object.entries(patch).every(([key, value]) => input.meta[key] === value)) return {}
+  return patch
 }
 
 /** 切视频生成方式后按新方式重铺未明确选过的比例默认（编辑方式让位给 auto，参考/文生维持 16:9/9:16）。 */

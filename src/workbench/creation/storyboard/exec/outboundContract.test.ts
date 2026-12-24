@@ -178,10 +178,12 @@ describe('画布节点生成（buildCatalogTaskRequest，imageActions / videoAct
 
   // ── 已知例外（每条带逃逸账本条目 id 与序号；被修好时这些断言会红，逼着删表项）──
   it(`[${LEDGER}#3 staging-composition-suffix] 带站位构图参考时请求上多一句写实要求，节点框里没有`, () => {
-    const { request } = buildCatalogTaskRequest(node('两个人在街头对视'), { references: { stagingComposition: true } as never })
+    const { request } = buildCatalogTaskRequest(node('两个人在街头对视'), { references: { stagingComposition: true, stagingCharacterPositions: ['画面从左到右：甲（左侧）、乙（右侧）'] } as never })
     expect(request.prompt.startsWith('两个人在街头对视')).toBe(true)
     expect(request.prompt).not.toBe('两个人在街头对视')
     expect(request.prompt).toContain('完全写实地重新渲染')
+    expect(request.prompt).toContain('参考图里人物头顶如果有名字，那是标注，不要画进画面')
+    expect(request.prompt).toContain('人物位置：画面从左到右：甲（左侧）、乙（右侧）')
   })
 
   it(`[${LEDGER}#9 qa-retry-suffix] 质检定向重试把机器写的修正句追加到本次提交`, () => {

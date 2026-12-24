@@ -2,17 +2,17 @@
 // `bar.model.brand-icon` / `model.menu`）。
 //
 // 一格 = 实验室里现役 `BaseGenerationNode` + `NodeGenerationComposer`（04-model-menu.tsx，目录是 APIMart 的真视频目录）。
-// 每行品牌图标 + 名字 + 一句按档案现算的能力描述；变体各占一行；最后一行「隐藏模型」。
+// 每行品牌图标 + 名字 + 一句按档案现算的能力描述；变体各占一行；最后一行「管理显示与排序」。
 // 中 / 英 × 明 / 暗各跑一遍，证据进 NOMI_WALK_OUT 或仓外临时目录。
 //
 // 三个页面（画布节点 / 画布列表详情 / 分镜行）共用同一套模型格和菜单：每个页面真点开模型格，断言同一组锚点
-// （每行都有 `[data-identity-icon]` 方块 + 一行说明；底栏模型格带同一枚图标；最后一行「隐藏模型」）。
+// （每行都有 `[data-identity-icon]` 方块 + 一行说明；底栏模型格带同一枚图标；最后一行「管理显示与排序」）。
 // 分镜另有「默认模型」操作行，显示设置里的继承结果，未配置默认模型时没有品牌图标。
 // 变体行只在调用方声明「我存得了变体」时出现（画布节点、画布列表）；分镜行没有存变体的字段，不声明、一行都不出。
 //
 // 用法：node tests/ux/model-menu-icons.walk.mjs        （EVIDENCE=0 只跑断言不截图）
 import { stationTimeout } from './_station-budget.mjs'
-import { uiText } from './full-walk/invariants.mjs'
+import { uiText, uiTextWith } from './full-walk/invariants.mjs'
 import { chromium } from 'playwright'
 import { expect } from '@playwright/test'
 import { spawn, spawnSync } from 'node:child_process'
@@ -136,6 +136,7 @@ const SURFACES = [
 
 try {
   for (const [lang, locale] of LOCALES) {
+    const manage = uiText(locale, 'generationCommon.parameters.manageModels')
     for (const scheme of SCHEMES) {
       const tag = `${lang}-${scheme}`
 
@@ -160,7 +161,7 @@ try {
           check(`board:ModeBar/model.menu · 每行 28 方块图标 + 名字 + 一句说明（至多 3 项、单行）· ${tag}`, everyIcon && autoPolicyValid && described.length >= brandRows.length - 2 && maxItems <= 3 && menu.rows.every((row) => row.descLines <= 1), JSON.stringify({ rows: menu.rows.length, brandRows: brandRows.length, autoRows: autoRows.length, described: described.length, maxItems }))
           check(`board:ModeBar/model.menu · 变体各占一行（Seedance 2.0 标准 / Fast / Mini），选中的是节点存着的 Fast · ${tag}`, labels.some((l) => /Seedance 2\.0$/.test(l)) && labels.some((l) => /Fast/.test(l) && /Seedance 2\.0/.test(l)) && labels.some((l) => /Mini/.test(l) && /Seedance 2\.0/.test(l)) && checked.length === 1 && /Fast/.test(checked[0].label), JSON.stringify({ labels, checked: checked.map((row) => row.label) }))
           check(`board:ModeBar/model.menu · 只有一家供应商：没有一行带供应商名 · ${tag}`, menu.rows.every((row) => !/APIMart|Kie/.test(row.trailing)), JSON.stringify(menu.rows.map((row) => row.trailing)))
-          check(`board:ModeBar/model.menu · 最后一行「隐藏模型」去设置页 · ${tag}`, menu.buttons.some((b) => b.startsWith(uiText(locale, 'onboardingProviders.modelControls.manageVisibility')) || /^(隐藏模型|Hide models|Hidden models)/.test(b)), JSON.stringify(menu.buttons))
+          check(`board:ModeBar/model.menu · 最后一行「管理显示与排序」去设置页 · ${tag}`, menu.buttons.at(-1)?.startsWith(manage), JSON.stringify(menu.buttons))
           check(`board:ModeBar/bar.model.brand-icon · 底栏模型格带同一枚图标，名字在它右边 · ${tag}`, Boolean(trigger) && trigger.iconW >= 16 && Boolean(trigger.iconFace) && trigger.text.length > 0, JSON.stringify(trigger))
           const sameFace = checked[0] && trigger && checked[0].iconFace === trigger.iconFace
           check(`board:ModeBar/bar.model.brand-icon · 菜单选中行和底栏用同一张脸（同一张家族表）· ${tag}`, Boolean(sameFace), JSON.stringify({ row: checked[0]?.iconFace, bar: trigger?.iconFace }))
@@ -169,14 +170,16 @@ try {
           const longestDesc = [...described].sort((a, b) => b.description.length - a.description.length)[0]
           await shot(page, `mm-a-variants-menu-${tag}`)
           // 点开「更多」：默认收起的行才露出来；选中行即使在收起名单里也一直显示。
-          const moreButton = page.locator('[data-nomi-select-dropdown] button', { hasText: uiText(locale, 'onboardingProviders.modelControls.more') })
+          const moreButton = page.locator('[data-nomi-select-dropdown]:visible [data-nomi-select-expand]')
           const collapsed = await expect(moreButton).toHaveCount(1).then(() => true, () => false)
+          const expandLabel = collapsed ? (await moreButton.textContent()).trim() : ''
           const before = menu.rows.length
           if (collapsed) await moreButton.first().click()
           await page.waitForTimeout(150)
           const expanded = collapsed ? await readMenu(page) : menu
           check(`模型菜单 · 默认显示 ${before} 行，点「更多」后展开到 ${expanded.rows.length} 行（没有任何一行被删）· ${tag}`, collapsed && expanded.rows.length > before, JSON.stringify({ before, after: expanded.rows.length }))
-          check(`边界 · 展开后最多行：菜单仍在视口内、尾行「隐藏模型」仍在 · ${tag}`, expanded.inViewport && expanded.buttons.some((b) => /^(隐藏模型|Hide models|Hidden models)/.test(b)), JSON.stringify({ inViewport: expanded.inViewport, h: expanded.h }))
+          check(`展开数量与实际新增行数一致 · ${tag}`, expandLabel === uiTextWith(locale, 'generationCommon.parameters.expandMoreModels', { count: expanded.rows.length - before }), expandLabel)
+          check(`边界 · 展开后最多行：菜单仍在视口内、尾行「管理显示与排序」仍在 · ${tag}`, expanded.inViewport && expanded.buttons.at(-1)?.startsWith(manage), JSON.stringify({ inViewport: expanded.inViewport, h: expanded.h }))
           facts.push({ surface: 'canvas-node', tag, visibleRows: before, expandedRows: expanded.rows.length, longestName: longestName?.label, longestDesc: longestDesc?.description, menuW: menu.w, menuH: menu.h, scroll: { scrollH: menu.scrollH, clientH: menu.clientH } })
           if (WITH_EVIDENCE) {
             // 点到底：滚到列表尾，拍「更多」展开后的整串。
@@ -228,7 +231,7 @@ try {
               modelRows.length >= 2 && described.length === modelRows.length, JSON.stringify(modelRows.map((row) => row.label)))
           }
           check(`同一套 · ${surface.id} 底栏模型格带同一枚图标 · ${tag}`, Boolean(trigger) && trigger.iconW >= 16 && Boolean(trigger.iconFace), JSON.stringify(trigger))
-          check(`同一套 · ${surface.id} 最后一行「隐藏模型」· ${tag}`, ok && menu.buttons.some((b) => /^(隐藏模型|Hide models|Hidden models)/.test(b)), JSON.stringify(menu?.buttons))
+          check(`同一套 · ${surface.id} 最后一行「管理显示与排序」· ${tag}`, ok && menu.buttons.at(-1)?.startsWith(manage), JSON.stringify(menu?.buttons))
           if (ok) {
             const variantRows = modelRows.filter((row) => /Fast|Mini|快速|轻量|Quality|Lite/i.test(row.label))
             // 变体行是不是出现，只由「调用方是否声明存得了变体」决定：画布节点 / 列表声明、分镜行不声明。

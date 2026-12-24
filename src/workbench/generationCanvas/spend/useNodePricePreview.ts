@@ -28,24 +28,28 @@ const LAYER_SPLIT_PRICE_PLACEHOLDER = 'nomi-local://asset/layer-split-price-plac
  * 图层分离一次只拆 1 张：还没放图（发送键灰着）时按「放进那一张之后」要发的请求问价——价只随层数 / 清晰度变，
  * 键上的数不因参考被拿掉而消失（板 2026-11-26-layer-split · layers.no-image-hint「价照印」）。
  */
-export function priceRequest(node: GenerationCanvasNode, graph: ComposerGraph): VendorPriceRequest | null {
+function generationPriceCandidate(node: GenerationCanvasNode, graph: ComposerGraph, rowId: string): PriceCandidate {
   // 目录行能带用户填价的媒体节点都问价目主人，由它判断自填价和官方价目是否适用。
   // 按节点登记表的出图 / 出视频 / 出音频种类认，不按 kind 字面：角色卡、场景卡、首帧卡也是出图节点（旧写法只认 image / video，
   // 它们的发送键、确认卡上永远是「价未知」）。
   const execution = isGenerationNodeKind(node.kind) ? getGenerationNodeExecutionKind(node.kind) : undefined
-  if (execution !== 'image' && execution !== 'video' && execution !== 'audio') return null
+  if (execution !== 'image' && execution !== 'video' && execution !== 'audio') return { rowId, request: null }
   try {
     const prompted = node.prompt?.trim() ? node : { ...node, prompt: '…' }
     const draft = layerSplitComposerState(node, graph)?.inputCount === 0
       ? { ...prompted, meta: { ...(prompted.meta ?? {}), referenceImageUrls: [LAYER_SPLIT_PRICE_PLACEHOLDER] } }
       : prompted
     const references = resolveGenerationReferences(draft, { nodes: graph.nodes, edges: graph.edges })
-    const { vendor, request } = buildCatalogTaskRequest(draft, { references })
-    if (!vendor) return null
-    return { vendorKey: vendor, request: { ...request, prompt: '', negativePrompt: undefined } }
+    const { vendor, request, outputCount } = buildCatalogTaskRequest(draft, { references })
+    return { rowId, ...(outputCount ? { outputCount } : {}),
+      request: { vendorKey: vendor, request: { ...request, prompt: '', negativePrompt: undefined } } }
   } catch {
-    return null
+    return { rowId, request: null }
   }
+}
+
+export function priceRequest(node: GenerationCanvasNode, graph: ComposerGraph): VendorPriceRequest | null {
+  return generationPriceCandidate(node, graph, node.id).request
 }
 
 /**
@@ -84,7 +88,7 @@ function readPricedItems(requests: readonly (VendorPriceRequest | null)[], onIte
  * 付费确认卡上的一项要问的价：这一笔属于卡上哪一行（逐项勾选按行过滤；一行可以有几笔，比如分镜的首帧 + 镜头），
  * 问的就是发送那一刻的那一份请求。`request: null` = 这一笔不约价（计入估不出，不当 0）。
  */
-export type PriceCandidate = Readonly<{ rowId: string; request: VendorPriceRequest | null }>
+export type PriceCandidate = Readonly<{ rowId: string; request: VendorPriceRequest | null; outputCount?: number }>
 
 /**
  * 一个要发出去的节点的问价单——确认卡唯一的造法（画布批量、列表「生成全部」、单节点、任务中心重试、分镜批量都从这里造）：
@@ -97,7 +101,7 @@ export function priceCandidateOf(
   options: { rowId?: string; sampleFinal?: SampleFinalRequest } = {},
 ): PriceCandidate {
   const rowId = options.rowId ?? node.id
-  if (!options.sampleFinal) return { rowId, request: priceRequest(node, graph) }
+  if (!options.sampleFinal) return generationPriceCandidate(node, graph, rowId)
   const sample = sampleByTaskId(node, options.sampleFinal.draftTaskId)
   return { rowId, request: sample ? sampleFinalPriceRequest(sample, options.sampleFinal.resolution) : null }
 }

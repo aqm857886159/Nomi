@@ -709,6 +709,23 @@ describe('withLinuxNoSandbox', () => {
     expect(withLinuxNoSandbox(['.', '--disable-gpu'], 'darwin')).toEqual(['.', '--disable-gpu'])
     expect(withLinuxNoSandbox(['.', '--disable-gpu'], 'win32')).toEqual(['.', '--disable-gpu'])
   })
+
+  // Electron 45 带着它就没有 WebGL：走查写回来时起飞前就报错，不留到 3D 画面打不开才超时。
+  test('--use-gl=swiftshader：直接 spawn 和 launchNomiApp 两个入口都当场报错；还能用的显卡参数照常放行', async () => {
+    const reason = /带 --use-gl=swiftshader 就没有 WebGL/
+    for (const platform of ['darwin', 'linux', 'win32']) {
+      expect(() => quietElectronSpawn(['.', '--use-gl=swiftshader'], {}, platform)).toThrow(reason)
+      expect(withLinuxNoSandbox(['.', '--use-angle=metal', '--enable-unsafe-swiftshader'], platform)).toEqual(expect.arrayContaining(['--use-angle=metal', '--enable-unsafe-swiftshader']))
+    }
+    const launch = vi.spyOn(playwrightElectron, 'launch')
+    const root = makeTempDir('nomi-retired-gl-')
+    try {
+      await expect(launchNomiApp({ tempRoot: root, executablePath: '/fixture/Nomi', waitForWindow: false, args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] })).rejects.toThrow(reason)
+      expect(launch).not.toHaveBeenCalled()
+    } finally {
+      launch.mockRestore()
+    }
+  })
 })
 
 describe('合成凭据后端：按平台只在一处定', () => {

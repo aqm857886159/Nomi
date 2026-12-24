@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ipcRenderer } from "electron";
 import { runtimeBridge } from "./runtimeBridge";
 import { mediaBridge } from "./mediaBridge";
+import { settleCapabilityApply } from "../shared/capabilityApplyReply";
 
 vi.mock("electron", async () => {
   const { EventEmitter } = await import("node:events");
@@ -54,7 +55,7 @@ describe("capability apply slot in preload", () => {
   const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
   it("announces ready when a handler is attached and not-ready when it is taken down", async () => {
-    const off = runtimeBridge.capability.onApply(async (op) => ({ handled: op }));
+    const off = runtimeBridge.capability.onApply(async (op) => ({ ok: true, result: { handled: op } }));
     expect(readiness()).toEqual([{ ready: true }]);
     ipcRenderer.emit("nomi:capability:apply", {}, { id: 1, op: "canvas.read-doc", payload: {} });
     await settle();
@@ -66,16 +67,36 @@ describe("capability apply slot in preload", () => {
   });
 
   it("answers honestly instead of dropping a request that lands while no handler is attached", async () => {
-    runtimeBridge.capability.onApply(() => "taken down before the request lands")();
+    runtimeBridge.capability.onApply(async () => ({ ok: true, result: "taken down before the request lands" }))();
     vi.clearAllMocks();
     ipcRenderer.emit("nomi:capability:apply", {}, { id: 2, op: "spend.confirm", payload: {} });
     await settle();
     expect(replies()).toEqual([{ id: 2, ok: false, unavailable: true }]);
   });
 
+  it("marks 'that project is not open here' as a fact of its own, not something to read out of the message", async () => {
+    runtimeBridge.capability.onApply((op) => settleCapabilityApply(() => {
+      throw Object.assign(new Error(`refused ${op}`), op === "canvas.apply" ? { code: "project_binding_mismatch" } : {});
+    }));
+    ipcRenderer.emit("nomi:capability:apply", {}, { id: 4, op: "canvas.apply", payload: {} });
+    ipcRenderer.emit("nomi:capability:apply", {}, { id: 5, op: "timeline.read", payload: {} });
+    await settle();
+    expect(replies()).toEqual([
+      { id: 4, ok: false, error: "refused canvas.apply", projectNotOpen: true },
+      { id: 5, ok: false, error: "refused timeline.read" },
+    ]);
+  });
+
+  it("answers a failure when the result itself cannot cross into the preload", async () => {
+    runtimeBridge.capability.onApply(async () => { throw new Error("An object could not be cloned."); });
+    ipcRenderer.emit("nomi:capability:apply", {}, { id: 6, op: "canvas.read-doc", payload: {} });
+    await settle();
+    expect(replies()).toEqual([{ id: 6, ok: false, error: "An object could not be cloned." }]);
+  });
+
   it("lets the newest handler take over, and an old unregister does not take the new one down", async () => {
-    const offOld = runtimeBridge.capability.onApply(() => "old");
-    runtimeBridge.capability.onApply(() => "new");
+    const offOld = runtimeBridge.capability.onApply(async () => ({ ok: true, result: "old" }));
+    runtimeBridge.capability.onApply(async () => ({ ok: true, result: "new" }));
     offOld();
     ipcRenderer.emit("nomi:capability:apply", {}, { id: 3, op: "canvas.read-doc", payload: {} });
     await settle();

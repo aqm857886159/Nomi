@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { laneToolTextOf } from '../../electron/shared/agentLane/laneContracts.js';
 import { openLane } from '../../electron/agentLane/laneHost.mjs';
 import { createCanvasLaneTools } from '../../electron/agentLane/laneCanvasTools.js';
 import { createExtendedLaneTools } from '../../electron/agentLane/laneExtendedTools.js';
@@ -25,10 +26,10 @@ test('safe-auto saves draft_shots without a review card or a generation-start cl
     await lane.execute({ kind: 'prompt', text: 'Draft the fixture storyboard.' });
     assert.equal(writes, 1);
     assert.equal(cards, 0, 'a draft is a reversible local write: no card');
-    const result = lane.projection().parts.find((part) => part.kind === 'tool-result');
-    assert.ok(result?.kind === 'tool-result' && !result.isError);
-    assert.match(result.text, /Draft changes are saved in the project/);
-    assert.doesNotMatch(result.text, /are on the canvas|price badge|generation has started/);
+    const result = lane.projection().parts.find((part) => part.kind === 'tool');
+    assert.ok(result?.kind === 'tool' && result.toolCall.status === 'completed');
+    assert.match(laneToolTextOf(result.toolCall), /Draft changes are saved in the project/);
+    assert.doesNotMatch(laneToolTextOf(result.toolCall), /are on the canvas|price badge|generation has started/);
   } finally { await lane.close(); }
 });
 
@@ -46,11 +47,12 @@ test('generate with no recorded user decision never claims generation started', 
   }) });
   try {
     await lane.execute({ kind: 'prompt', text: 'Generate them.' });
-    const result = lane.projection().parts.find((part) => part.kind === 'tool-result');
-    assert.ok(result?.kind === 'tool-result' && result.isError, `a card nobody waited on is an error, not a started job: ${result?.kind === 'tool-result' ? result.text : String(result?.kind)}`);
-    assert.match(result.text, /did not wait for his answer/);
-    assert.match(result.text, /Generation has NOT started/);
-    assert.doesNotMatch(result.text, /generation has started|credit is being spent/);
+    const result = lane.projection().parts.find((part) => part.kind === 'tool');
+    assert.ok(result?.kind === 'tool' && result.toolCall.status === 'failed', `a card nobody waited on is an error, not a started job: ${result?.kind === 'tool' ? laneToolTextOf(result.toolCall) : String(result?.kind)}`);
+    const resultText = laneToolTextOf(result.toolCall);
+    assert.match(resultText, /did not wait for his answer/);
+    assert.match(resultText, /Generation has NOT started/);
+    assert.doesNotMatch(resultText, /generation has started|credit is being spent/);
   } finally { await lane.close(); }
 });
 

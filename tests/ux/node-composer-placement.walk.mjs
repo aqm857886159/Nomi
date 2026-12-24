@@ -331,9 +331,9 @@ try {
   check('视频节点「每次生成几个」控件已按拍板删除', !first.variantControl)
   // ⑤.5 v1.1 底栏形态（段序 / B 簇缩小一号 / 提示词区清空 / 锁归位）。
   checkComposerBarV1('视频节点', first)
-  check('视频节点 B 簇：效果 → 翻译 → 优化（有高级设置时含高级）',
-    first.clusterTools.slice(0, 3).join(' → ') === 'effects → translate → optimize'
-      && (first.clusterTools.length === 3 || (first.clusterTools.length === 4 && first.clusterTools[3] === 'advanced')),
+  check('视频节点 B 簇：引用 → 效果 → 翻译 → 优化（有高级设置时含高级）',
+    first.clusterTools.slice(0, 4).join(' → ') === 'mention → effects → translate → optimize'
+      && (first.clusterTools.length === 4 || (first.clusterTools.length === 5 && first.clusterTools[4] === 'advanced')),
     `实际「${first.clusterTools.join(' → ')}」`)
 
   // ⑤.6 摘要 pill 的那两句主张：**读得出** + **点得开真能改**（v1.1 形态；同日 02:10 的逐参数
@@ -452,8 +452,7 @@ try {
   check('声音节点底栏同样是单行', audio.footerRows === 1, `${audio.footerRows} 行`)
   await screenshotSettled(getWin(), { path: path.join(shotsDir, '03-audio-node-composer.png') })
 
-  // ⑦.5 图片节点：B 簇没有运镜，只剩两颗（效果 / 优化）——「图片节点只两颗」是 v1.1 拍板的一条，
-  // 光看视频那格看不出来它是**按节点类型派生**的，还是碰巧渲了三颗。
+  // ⑦.5 图片节点同样常驻引用入口。
   await getWin().keyboard.press('Escape').catch(() => {})
   await addNode('image', '图片')
   const imageComposer = getWin().locator('.generation-canvas-v2-node__composer').last()
@@ -466,7 +465,7 @@ try {
   if (!image) throw new Error('量不到图片节点浮框几何')
   check('图片节点底栏同样是单行', image.footerRows === 1, `${image.footerRows} 行 / ${image.controlCount} 个控件`)
   checkComposerBarV1('图片节点', image)
-  check('图片节点 B 簇三颗：效果 → 翻译 → 优化', image.clusterTools.join(' → ') === 'effects → translate → optimize',
+  check('图片节点 B 簇四颗：引用 → 效果 → 翻译 → 优化', image.clusterTools.join(' → ') === 'mention → effects → translate → optimize',
     `实际「${image.clusterTools.join(' → ')}」`)
   // 图与视频的摘要**不是同一句**（图没有时长，报的是比例 + 清晰度）——证明这两个值是按各自档案
   // derive 的，不是一张写死的清单在到处渲染。

@@ -344,9 +344,9 @@ async function runPass({ locale, scheme }) {
       const rows = await options.locator(optionLabel).allTextContents()
       const wan = options.filter({ has: win.locator(optionLabel, { hasText: 'Wan 2.7' }) }).first()
       const subtitle = await wan.locator(optionDescription).textContent()
-      const visibility = menu.getByRole('button', { name: uiText(locale, 'onboardingProviders.modelControls.manageVisibility'), exact: true })
+      const visibility = menu.getByRole('button', { name: uiText(locale, 'generationCommon.parameters.manageModels'), exact: true })
       const hasModelLabels = rows.length >= 3 && rows.every((name) => name.trim().length > 0)
-      check(`[${tag}] 模型菜单分开显示模型名与能力说明，底部有隐藏模型`,
+      check(`[${tag}] 模型菜单分开显示模型名与能力说明，底部有管理入口`,
         hasModelLabels && Boolean(subtitle?.trim()) && await visibility.isVisible(), JSON.stringify({ rows, subtitle }))
       await snap('08-model-menu')
       await wan.click()

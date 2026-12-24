@@ -53,6 +53,6 @@ test('B1c legacy coding menu restores file access without granting it to a locke
     });
     await lane.execute({ kind: 'prompt', text: 'Read the project file.' });
     assert.equal(JSON.stringify(fixture.http.requests.at(-1)?.body).includes('LEGACY_CODING_CONTENT'), previouslyUnlocked);
-    assert.equal(lane.projection().parts.some(part => part.kind === 'tool-result' && part.isError), !previouslyUnlocked);
+    assert.equal(lane.projection().parts.some(part => part.kind === 'tool' && part.toolCall.status === 'failed'), !previouslyUnlocked);
   }
 });

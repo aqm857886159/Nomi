@@ -502,8 +502,8 @@ export function createProjectAgentProposalReceiptService(
         if (receipt && receipt.lifecycle !== "committed" && receipt.lifecycle !== "undone") {
           const settlesInMs = Math.max(0, PROJECT_AGENT_PREPARING_DEADLINE_MS - (now() - Date.parse(receipt.updatedAt)));
           throw new ProjectAgentProposalReceiptError(
-            "Project Agent proposal receipt already has an unfinished operation: the previous write has not reported its result. "
-              + `Its outcome is settled automatically in about ${Math.ceil(settlesInMs / 1000)}s. Read the script to see what landed, then write again after that.`,
+            "Another write to this script is in progress right now. Wait a moment, read the script to see what landed, then send your write again. "
+              + `If that write crashed without reporting back, it settles automatically in about ${Math.ceil(settlesInMs / 1000)}s.`,
           );
         }
       } else {

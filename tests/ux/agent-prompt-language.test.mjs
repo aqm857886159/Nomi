@@ -1,3 +1,4 @@
+import { desktopT } from '../../electron/desktopStrings'
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
@@ -183,7 +184,7 @@ describe('judgeOutboundPromptLanguageRequest · 免费演练请求体规则判�
         content: [
           'Response-language rule (highest priority):',
           'Respond in English. Use another language only when the user explicitly requests it.',
-          "Write every image/video/audio generation prompt in the user's language (English by default, matching this UI, unless the user explicitly requests another language) so the user can read and edit those prompts directly.",
+          desktopT('agent.generationLanguage', {}, 'en'),
         ].join('\n'),
       }],
       tools,
@@ -194,7 +195,7 @@ describe('judgeOutboundPromptLanguageRequest · 免费演练请求体规则判�
         content: [
           '回复语言铁律（最高优先级）：',
           '默认用简体中文回复。只有用户明确要求换语言时才换。',
-          '送进生成模型的提示词（图/视频/音频的生成 prompt）使用用户的语言书写（默认以当前简体中文界面为准，用户明确要求其他语言时按用户要求），方便用户直接阅读和修改。',
+          desktopT('agent.generationLanguage', {}, 'zh-CN'),
         ].join('\n'),
       }],
       tools,
