@@ -12,7 +12,6 @@ export const zhTimelinePreview = {
   exportStageProgress: '{{stage}} · {{percent}}%',
   exportStage: {
     preparing: '准备素材',
-    recording: '录制画面',
     converting: '转码封装',
   },
   moveResizeEdit: '拖动移动 · 四角缩放 · 双击改字',
@@ -102,7 +101,6 @@ export const enTimelinePreview = {
   exportStageProgress: '{{stage}} · {{percent}}%',
   exportStage: {
     preparing: 'Preparing assets',
-    recording: 'Recording frames',
     converting: 'Encoding',
   },
   moveResizeEdit: 'Drag to move · Resize from corners · Double-click to edit',

@@ -4,7 +4,6 @@ import {
   FfmpegFiltergraphError,
   formatNumber,
   formatSeconds,
-  loopedStillInput,
   placeOnTimeline,
   secondsFromFrames,
   type FfmpegFiltergraphPlanInput,
@@ -58,7 +57,7 @@ function clipAudioProcessingFilters(clip: NomiRenderClip, fps: number): string {
 }
 
 // ── 取景（fit / 缩放 / 平移）──────────────────────────────────────────────
-// 与预览 CSS / WebM canvas computeFramedRect 同一套公式，用 ffmpeg 运行期表达式实现
+// 与预览 CSS 同一套公式，用 ffmpeg 运行期表达式实现
 // （iw/ih=源尺寸，main_w/overlay_w=帧/已缩放媒体）。offsetX/Y 为帧尺寸的归一化分数。
 type ClipFraming = {
   fit: "contain" | "cover";
@@ -280,27 +279,9 @@ function collectVisualTransitionGroups(
   return { groups, warnings };
 }
 
-function buildInputs(resolvedClips: ResolvedClip[], fps: number): FfmpegFiltergraphPlanInput[] {
-  const byAsset = new Map<string, ResolvedClip[]>();
-  for (const resolvedClip of resolvedClips) {
-    byAsset.set(resolvedClip.asset.id, [...(byAsset.get(resolvedClip.asset.id) ?? []), resolvedClip]);
-  }
-
-  return [...byAsset.values()].map((clips) => {
-    const { asset } = clips[0];
-    // 静帧的可见窗口 = 用到它的那些 clip 里最长的一个（每个分支后面各自 trim 到自己的时长）。
-    const maxDurationSeconds = Math.max(...clips.map(({ clip }) => secondsFromFrames(clip.endFrame - clip.startFrame, fps)));
-
-    if (asset.kind === "image") {
-      return loopedStillInput(asset.id, asset.absolutePath, maxDurationSeconds);
-    }
-    return {
-      assetId: asset.id,
-      path: asset.absolutePath,
-      kind: asset.kind,
-      inputArgs: [],
-    };
-  });
+function buildInputs(resolvedClips: ResolvedClip[]): FfmpegFiltergraphPlanInput[] {
+  const byAsset = new Map(resolvedClips.map(({ asset }) => [asset.id, asset]));
+  return [...byAsset.values()].map((asset) => ({ assetId: asset.id, path: asset.absolutePath, kind: asset.kind, inputArgs: [] }));
 }
 
 /**
@@ -515,7 +496,7 @@ export function compileFfmpegFiltergraph(input: FfmpegFiltergraphInput): FfmpegF
   const visual = buildVisualGraph(manifest, visualClips, transitionResolution.groups);
   const filters = visual.filters;
 
-  const inputs = buildInputs(resolvedClips, fps);
+  const inputs = buildInputs(resolvedClips);
   let videoOutputLabel = "[vout]";
   if (textOverlays.length > 0) {
     // 文字层接在视觉链尾（最上层），末条 overlay 收口 format=pixelFormat → [voutfinal]。
@@ -524,7 +505,6 @@ export function compileFfmpegFiltergraph(input: FfmpegFiltergraphInput): FfmpegF
       inputs.length,
       visual.videoLabel,
       fps,
-      manifest.timeline.durationFrames,
       manifest.profile.pixelFormat,
     );
     filters.push(...overlayGraph.filters);

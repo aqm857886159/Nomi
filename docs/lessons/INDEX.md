@@ -240,7 +240,7 @@
 - [实验夹具必须经过真实调用点的投影](lab-fixtures-must-mirror-real-callsites.md) — 模型目录、档位与 canonical 参数不可手写平行真相。
 - [真机走查里的失败先查自己这条分支的调用链，再怪环境](branch-failure-blame-your-own-call-chain-first.md) — #777 把自己造的 `generation_surface_unavailable` 写成凭据问题；错误码字面量先找产生点、环境归因必须带排除证据、修法加门岗不补名字
 
-- [协调会话运作手册](../engineering/agent-orchestration-playbook.md#19-协调会话运作手册用户只和一个会话说话2026-09-26-拍板) — 用户只和协调会话说话；总账与恢复例程、工人不建卡不直接问用户、合并加收据、归档、额度恢复后主动唤醒、发版前真实付费矩阵
+- [协调会话运作手册](../engineering/agent-orchestration-playbook.md#19-协调会话运作手册用户只和一个会话说话2026-09-26-拍板) — 用户只和协调会话说话；仓库真源落盘、子线只本地提交、合并上限 16 与收据、归档、等待必醒、外部协作线
 - [只记在长期记忆里的规则，其他 agent 一条都看不见](memory-only-rules-are-invisible-to-other-agents.md) — 想说“已记进长期记忆”时；工程 / 流程规则当天进仓库，记忆只留偏好、敏感、本机细节与指针
 - [起界面的测试会打扰用户，还可能连到真实应用](gui-and-mcp-tests-can-reach-the-users-real-app.md) — 派要起 Electron / MCP 外部宿主的测试前
 - [资料副本里的项目登记会指回用户的真实项目](profile-copy-registry-points-at-real-projects.md) — 用真实资料副本做候选版 / 升级 / 真付费验收前

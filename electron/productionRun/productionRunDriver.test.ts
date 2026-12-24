@@ -344,7 +344,7 @@ describe('ProductionRunService driver round 1', () => {
       repository,
       projectRootResolver: () => root,
       requestRenderer,
-      reconcileProviderTask: async () => ({ status: 'succeeded', assets: [{ type: 'video', url: 'nomi-local://asset/project-1/assets/generated/recovered.mp4' }] }),
+      reconcileProviderTask: async () => ({ status: 'succeeded', assets: [{ type: 'video', url: 'nomi-local://asset/project-1/assets/generated/recovered.mp4', durationSeconds: 8.04 }] }),
     })
     await service.resumeUnfinishedRuns('project-1')
     const recovered = service.readFull('project-1', 'run-driver-recovery')
@@ -356,7 +356,7 @@ describe('ProductionRunService driver round 1', () => {
       commandId: 'reconcile-found-1', expectedRevision: recovered.revision, type: 'job.reconcile', payload: { jobId: 'job-recovery', outcome: 'found' }, issuedAt: new Date().toISOString(),
     })
     await waitFor(() => service.readFull('project-1', 'run-driver-recovery').jobs[0].status === 'adopted')
-    expect(service.readFull('project-1', 'run-driver-recovery').artifacts.some((artifact) => artifact.kind === 'video')).toBe(true)
+    expect(service.readFull('project-1', 'run-driver-recovery').artifacts).toContainEqual(expect.objectContaining({ kind: 'video', durationSeconds: 8.04 }))
     expect(rendererCalls).not.toContain('production.generate-node')
   })
   it('blocks semantic assembly when adopted jobs have no landed artifacts', () => {

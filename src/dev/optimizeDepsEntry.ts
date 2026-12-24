@@ -39,6 +39,7 @@ import 'i18next';
 import 'react-i18next';
 import 'react-rnd';
 import 'react-reverse-portal';
+import 'p-limit';
 import 'streamdown';
 import '@photo-sphere-viewer/core';
 import 'tailwind-merge';

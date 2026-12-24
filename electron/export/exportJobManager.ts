@@ -10,11 +10,14 @@ import {
   createExportAuditManifest,
   exportAuditManifestDigest,
   type ExportAuditManifestV1,
+  type NewExportAuditManifest,
 } from "./exportAuditManifest";
-import { assertProjectExportRelativePath, createExportTempDir } from "./exportPaths";
+import { assertProjectExportRelativePath, createExportTempDir, FILM_WORK_DIR } from "./exportPaths";
 import type { ExportJobStatus } from "./exportTypes";
 import { ExportJobStore } from "./exportJobStore";
-import type { ExportSelfCheck } from "../shared/contracts/exportTypes";
+import { ExportFailedError, type ExportSelfCheck } from "../shared/contracts/exportTypes";
+import { desktopT } from "../desktopStrings";
+import { logWarn } from "../logging/logger";
 
 type ExportJobProgress = {
   ratio: number;
@@ -62,7 +65,7 @@ type ExportJobError = {
 export type CreateExportJobInput = {
   projectIdentity: ExportJobProjectIdentity;
   projectDir: string;
-  manifest: ExportAuditManifestV1;
+  manifest: NewExportAuditManifest;
   outputName?: string;
 };
 
@@ -140,16 +143,10 @@ function correlationDigest(auditManifestDigest: string, input: ExportJobExecutio
   return createHash("sha256").update(`${auditManifestDigest}:${inputIdentity}`).digest("hex");
 }
 
-export function createExportJobExecutionEvidence(
-  manifest: ExportAuditManifestV1,
-  input: ExportJobExecutionEvidence["input"],
-): ExportJobExecutionEvidence {
+export function createExportJobExecutionEvidence(manifest: ExportAuditManifestV1): ExportJobExecutionEvidence {
   const auditManifestDigest = exportAuditManifestDigest(manifest);
-  return Object.freeze({
-    auditManifestDigest,
-    input: Object.freeze({ ...input }),
-    correlationDigest: correlationDigest(auditManifestDigest, input),
-  });
+  const input = Object.freeze({ kind: "filtergraph" as const });
+  return Object.freeze({ auditManifestDigest, input, correlationDigest: correlationDigest(auditManifestDigest, input) });
 }
 
 class ExportJobOutputError extends Error {
@@ -248,14 +245,11 @@ function normalizeHydratedSnapshot(value: ExportJobSnapshot): ExportJobSnapshot 
     };
   } catch {
     const incomplete = legacyManifestWasErased(raw.manifest);
-    const manifest = createExportAuditManifest(raw.manifest, {
-      projectId: raw.projectId,
-      backend: incomplete ? "webm" : "filtergraph",
-    });
+    const manifest = createExportAuditManifest(raw.manifest, { projectId: raw.projectId });
     return {
       ...raw,
       projectIdentity: record(raw.projectIdentity) ? raw.projectIdentity as ExportJobProjectIdentity : null,
-      manifest,
+      manifest: incomplete ? { ...manifest, execution: { backend: "webm" } } : manifest,
       manifestIntegrity: incomplete ? "legacy_incomplete" : "legacy_complete",
     };
   }
@@ -287,7 +281,7 @@ export class ExportJobManager {
     // （避免互相覆盖输出/抢临时目录），但不同项目可并行导出，彼此不阻塞。
     const activeJob = [...this.jobs.values()].find((job) => job.projectId === input.projectIdentity.projectId && isActive(job.status));
     if (activeJob !== undefined) {
-      throw new Error(`Cannot create export job while active export job ${activeJob.id} is ${activeJob.status}`);
+      throw new ExportFailedError("export_running", desktopT("export.alreadyRunning"));
     }
 
     const id = this.idGenerator();
@@ -459,7 +453,13 @@ export class ExportJobManager {
   }
 
   private saveAndEmit(snapshot: ExportJobSnapshot, eventTypes: ExportJobEventType[]): ExportJobSnapshot {
-    const saved = this.store.save(snapshot);
+    let saved = snapshot;
+    try {
+      saved = this.store.save(snapshot);
+    } catch (error) {
+      // 磁盘满了，失败和取消也要有结局：写不下就先记在内存里，重开后按「没做完」收。
+      if (snapshot.status !== "failed" && snapshot.status !== "cancelled") throw error;
+    }
     const previous = this.jobs.get(saved.id);
     if (!isActive(saved.status) && (!previous || isActive(previous.status))) {
       const duration = Date.parse(saved.updatedAt) - Date.parse(saved.createdAt);
@@ -501,6 +501,11 @@ export class ExportJobManager {
         // 上个进程崩溃/退出残留的孤儿 active job：本实例并未在跑它，却会永久占用
         // "单 active job" 名额，导致该项目再也无法导出。reap 成 failed 解锁。
         this.reapStaleActiveJob(job);
+        // 半截的渲染文件和 0.25.1 及以前录屏传来的视频，任务没了就没人再用。
+        for (const leftover of [FILM_WORK_DIR, "input.webm"]) {
+          fs.promises.rm(path.join(createExportTempDir(resolvedProjectDir, job.id), leftover), { recursive: true, force: true })
+            .catch((error) => logWarn("export", "export-job-leftover-kept", { jobId: job.id }, error));
+        }
         continue;
       }
       this.jobs.set(job.id, job);
@@ -513,7 +518,7 @@ export class ExportJobManager {
       ...job,
       status: "failed",
       cancelled: false,
-      error: { message: "Export interrupted by app restart" },
+      error: toErrorDetails(new ExportFailedError("interrupted", desktopT("export.interrupted"))),
       updatedAt: this.clock(),
     };
     if (job.projectIdentity === null) {

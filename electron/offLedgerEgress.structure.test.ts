@@ -33,7 +33,6 @@ const REGISTRY: Record<string, Entry> = {
   "electron/capabilityCore/mcpInstanceBoot.ts#child-process": CHILD_ASYNC,
   "electron/capabilityCore/mcpInstanceBoot.ts#raw-socket": { disposition: "outside-paid-dispatch", reason: "仅连本机 127.0.0.1 探测 MCP 回环端口是否已监听就绪，不出本机、不在任何付费派发调用链上" },
   "electron/attentionSoundPlayer.ts#child-process": CHILD_ASYNC,
-  "electron/export/ffmpegRunner.ts#child-process": CHILD_ASYNC,
   "electron/video/trimVideo.ts#child-process": { ...CHILD_ASYNC, reason: "视频节点直接剪辑：本机 ffmpeg 只读写本地文件、不联网，不在付费派发里" },
   "electron/export/mediaProbe.ts#child-process": CHILD_ASYNC,
   "electron/localSpeech/localSpeechInstall.ts#child-process": CHILD_ASYNC,

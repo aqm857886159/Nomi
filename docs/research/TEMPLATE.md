@@ -49,7 +49,7 @@ node scripts/research/tikhub-search.mjs \
   --out docs/research/<date>-<topic>/tikhub/
 ```
 
-产物附件：`docs/research/<date>-<topic>/tikhub/tikhub-search.json` · `…/tikhub-search.md`
+产物附件：`docs/research/<date>-<topic>/tikhub/tikhub-search.json` · `…/tikhub-search.md`（接口契约见 `docs/research/tikhub-api-notes.md`；摘要保持原文前 300 字不改写）
 
 | 平台 | 出处 URL | 作者 | 发布时间 | 观点摘要（原文前 300 字，不改写） | 提到的框架/工具 |
 |---|---|---|---|---|---|

@@ -2,6 +2,7 @@ import type {
   CanvasReadSurfaceBridge,
   CapturedCanvasReadSnapshotHandleWire,
   SurfacePortBindingWire,
+  SurfaceRequestOnCancel,
   SurfaceSuspensionWire,
 } from '../../../electron/shared/surfacePortBinding'
 import { sameSurfacePortBindingWire, settleSurfacePortHandler, surfacePortFailure, SurfacePortWireError } from '../../../electron/shared/surfacePortBinding'
@@ -440,6 +441,26 @@ export function createProjectCanvasReadSurfaceCoordinator(
     return Object.freeze({ signal, assertCurrent: assertRequestCurrent })
   }
 
+  /**
+   * 主进程递来的每个可取消的请求都从这里进：取消只能靠 onCancel 听，真的 AbortSignal 在窗口这边造。
+   * 不经过这里就拿不到 signal，写文稿、写画布、写时间轴、导出和两条读同一种写法。
+   */
+  const runRequest = (
+    binding: SurfacePortBindingWire,
+    onCancel: SurfaceRequestOnCancel,
+    run: (guard: ProjectSurfaceExecutionGuard) => unknown,
+  ) => settleSurfacePortHandler(async () => {
+    const controller = new AbortController()
+    const guard = requestGuard(binding, controller.signal)
+    const unsubscribe = onCancel(() => controller.abort())
+    try {
+      guard.assertCurrent()
+      return await run(guard)
+    } finally {
+      unsubscribe()
+    }
+  })
+
   const releaseState = async (state: EpochState): Promise<void> => {
     assertCurrent(state)
     state.interactionController.abort()
@@ -561,10 +582,8 @@ export function createProjectCanvasReadSurfaceCoordinator(
     registerDocumentWriteSource(writeDocument) {
       const bridge = input.getSurfaceBridge()
       if (!bridge || !writeDocument) return () => undefined
-      return bridge.onDocumentWrite(({ binding, signal, documentId, operation, content, target, preconditions }) => settleSurfacePortHandler(() => {
-        const guard = requestGuard(binding, signal)
-        return writeDocument({ documentId, operation, content, target, preconditions, ...guard })
-      }))
+      return bridge.onDocumentWrite(({ binding, onCancel, ...request }) => runRequest(binding, onCancel, (guard) =>
+        writeDocument({ ...request, ...guard })))
     },
     registerCanvasWriteCaptureSource(capture) {
       const bridge = input.getSurfaceBridge()
@@ -584,50 +603,30 @@ export function createProjectCanvasReadSurfaceCoordinator(
     registerCanvasWriteExecuteSource(execute) {
       const bridge = input.getSurfaceBridge()
       if (!bridge || !execute) return () => undefined
-      return bridge.onCanvasWriteExecute(({ binding, ...request }) => settleSurfacePortHandler(() => {
-        const guard = requestGuard(binding, request.signal)
-        return execute({ ...request, ...guard })
-      }))
+      return bridge.onCanvasWriteExecute(({ binding, onCancel, ...request }) => runRequest(binding, onCancel, (guard) =>
+        execute({ ...request, ...guard })))
     },
     registerTimelineReadSource(read) {
       const bridge = input.getSurfaceBridge()
       if (!bridge || !read) return () => undefined
-      return bridge.onTimelineRead(({ binding, onCancel, ...request }) => settleSurfacePortHandler(async () => {
-        const controller = new AbortController()
-        const guard = requestGuard(binding, controller.signal)
-        const signal = AbortSignal.any([controller.signal, current!.interactionController.signal])
-        const unsubscribe = onCancel(() => controller.abort())
-        try {
-          guard.assertCurrent()
-          const result = await read({ ...request, signal, projectId: binding.binding.projectId })
-          guard.assertCurrent()
-          return result
-        } finally {
-          unsubscribe()
-        }
+      return bridge.onTimelineRead(({ binding, onCancel, ...request }) => runRequest(binding, onCancel, async (guard) => {
+        const signal = AbortSignal.any([guard.signal, current!.interactionController.signal])
+        const result = await read({ ...request, signal, projectId: binding.binding.projectId })
+        guard.assertCurrent()
+        return result
       }))
     },
     registerTimelineWriteSource(write) {
       const bridge = input.getSurfaceBridge()
       if (!bridge || !write) return () => undefined
-      return bridge.onTimelineWrite(({ binding, ...request }) => settleSurfacePortHandler(() => {
-        const guard = requestGuard(binding, request.signal)
-        return write({ ...request, ...guard, projectId: binding.binding.projectId })
-      }))
+      return bridge.onTimelineWrite(({ binding, onCancel, ...request }) => runRequest(binding, onCancel, (guard) =>
+        write({ ...request, ...guard, projectId: binding.binding.projectId })))
     },
     registerAssetReadSource(read) {
       const bridge = input.getSurfaceBridge()
       if (!bridge || !read) return () => undefined
-      return bridge.onAssetRead(({ binding, onCancel, ...request }) => settleSurfacePortHandler(async () => {
-        const controller = new AbortController()
-        const guard = requestGuard(binding, controller.signal)
-        const unsubscribe = onCancel(() => controller.abort())
-        try {
-          return await read({ ...request, signal: guard.signal, projectId: binding.binding.projectId })
-        } finally {
-          unsubscribe()
-        }
-      }))
+      return bridge.onAssetRead(({ binding, onCancel, ...request }) => runRequest(binding, onCancel, (guard) =>
+        read({ ...request, signal: guard.signal, projectId: binding.binding.projectId })))
     },
     registerExportReadSource(read) {
       const bridge = input.getSurfaceBridge()
@@ -643,10 +642,8 @@ export function createProjectCanvasReadSurfaceCoordinator(
     registerExportWriteSource(write) {
       const bridge = input.getSurfaceBridge()
       if (!bridge || !write) return () => undefined
-      return bridge.onExportWrite(({ binding, ...request }) => settleSurfacePortHandler(() => {
-        const guard = requestGuard(binding, request.signal)
-        return write({ ...request, ...guard, projectId: binding.binding.projectId })
-      }))
+      return bridge.onExportWrite(({ binding, onCancel, ...request }) => runRequest(binding, onCancel, (guard) =>
+        write({ ...request, ...guard, projectId: binding.binding.projectId })))
     },
   })
   // The lifetime is the hydration epoch's interaction controller: page changes keep it, any
