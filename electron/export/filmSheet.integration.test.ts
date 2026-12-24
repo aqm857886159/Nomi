@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { afterAll, describe, expect, it, vi } from "vitest";
+import { afterAll, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { NomiRenderClip, NomiRenderManifestV1 } from "./exportManifest";
 import { compileFfmpegFiltergraph } from "./ffmpegFiltergraph";
 import { resolveFfmpegPath } from "./ffmpegRunner";
@@ -333,25 +333,31 @@ describe("坏在哪里", () => {
   it.skipIf(process.platform === "win32")("画到一半点停：正在画的那个 FFmpeg 收到停止，临时文件也清掉", async () => {
     // 这个 FFmpeg 只在画格子时卡住，并记下自己是哪个进程。
     const stuck = path.join(root, "stuck-drawing"), drawing = path.join(root, "drawing.pid"), temporary = fs.mkdtempSync(path.join(root, "tmp-"));
-    fs.writeFileSync(stuck, `#!/bin/sh\ncase "$*" in *filter_complex_threads*) echo $$ > "${drawing}"; exec sleep 60;; esac\nexec "${resolveFfmpegPath()}" "$@"\n`, { mode: 0o755 });
+    fs.writeFileSync(stuck, `#!/bin/sh\ncase "$*" in *filter_complex_threads*) echo $$ > "${drawing}"; exec sleep 600;; esac\nexec "${resolveFfmpegPath()}" "$@"\n`, { mode: 0o755 });
     const manifest = film([{ id: "shot", file: source("one"), startFrame: 0, endFrame: 60 }]);
     const pid = () => Number(fs.readFileSync(drawing, "utf8"));
-    const running = () => { try { return process.kill(pid(), 0); } catch { return false; } };
+    const running = () => { try { return pid() > 0 && process.kill(pid(), 0); } catch { return false; } };
     vi.stubEnv("NOMI_FFMPEG_PATH", stuck);
     vi.stubEnv("TMPDIR", temporary);
+    // 进程自带的超时不走：除了点停，没有别的能结束它。
+    vi.useFakeTimers({ toFake: ["setTimeout"] });
     const stop = new AbortController();
-    const looking = look({ manifest, signal: stop.signal, drawBudgetMs: 50_000 }).then(() => "看完了", () => "停了");
-    try {
-      await vi.waitFor(() => expect(pid()).toBeGreaterThan(0), { timeout: 20_000 });
-      expect(running()).toBe(true);
-      stop.abort();
-      await vi.waitFor(() => expect(running()).toBe(false), { timeout: 5_000 });
-      expect(await looking).toBe("停了");
-      expect(fs.readdirSync(temporary)).toEqual([]);
-    } finally {
+    let watcher: fs.FSWatcher | undefined;
+    const started = new Promise<void>((resolve) => { watcher = fs.watch(root, () => { if (running()) resolve(); }); });
+    onTestFinished(() => {
+      watcher?.close();
       if (running()) process.kill(pid());
+      vi.useRealTimers();
       vi.unstubAllEnvs();
-    }
+    });
+    const looking = look({ manifest, signal: stop.signal, drawBudgetMs: 600_000 }).then(() => "看完了", () => "停了");
+    await Promise.race([started, looking]);
+    expect(running()).toBe(true);
+    stop.abort();
+    expect(await looking).toBe("停了");
+    // 回来的时候那个进程就该已经没了，不用再等。
+    expect(running()).toBe(false);
+    expect(fs.readdirSync(temporary)).toEqual([]);
   }, 60_000);
 
   it("画不完也要按时回来：没给图说清楚，量出来的坏处照样给", async () => {
