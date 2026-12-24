@@ -42,6 +42,9 @@ const canvas = useGenerationCanvasStore.getState
 const find = (id) => canvas().nodes.find((node) => node.id === id)
 const project = createProjectSessionTestHarness()
 const nothing = () => {}
+/** 画布拖节点那一套挂在卡的外框上：不带 nodrag 的地方一按下，事件就被它截走，React 收不到（d3-drag 的 mousedowned）。 */
+const swallowPress = (event) => { if (!event.target.closest('.nodrag')) event.stopImmediatePropagation() }
+const asCanvasNode = (frame) => { frame?.addEventListener('mousedown', swallowPress) }
 let show, showBeside
 function Shown() {
   const [shown, setShown] = React.useState(null), [beside, setBeside] = React.useState(null)
@@ -52,7 +55,7 @@ function Shown() {
   if (shown === 'writing') return <div style={{ width: 700, height: 500 }}><WorkbenchEditor /></div>
   return <div data-workspace-input-active="true" style={{ display: 'flex', gap: 24 }}>
     {node ? <div>
-      <div data-node tabIndex={0} style={{ position: 'relative', width: 340, height: 320 }}><NodeFailureReport node={node} onFeedback={nothing} /><NodeEmptyStateContext.Provider value={{ engaged: Boolean(beside), readOnly: false }}><TextDocumentNode node={node} /></NodeEmptyStateContext.Provider></div>
+      <div data-node ref={asCanvasNode} tabIndex={0} style={{ position: 'relative', width: 340, height: 320 }}><NodeFailureReport node={node} onFeedback={nothing} /><NodeEmptyStateContext.Provider value={{ engaged: Boolean(beside), readOnly: false }}><TextDocumentNode node={node} /></NodeEmptyStateContext.Provider></div>
       {beside ? <div style={{ width: 340 }}><TextNodeComposer inFlow node={node} visualSize={{ width: 340, height: 320 }} readOnly={false} onFeedback={(message) => window.pageErrors.push(message)} /></div> : null}
     </div> : null}
     {other ? <div data-beside style={{ width: 340, height: 320 }}><TextDocumentNode node={other} /></div> : null}
@@ -130,6 +133,7 @@ async function modelWrites(id, parts, gap) {
 /** 创作者按了发送、预设或「试试」以后的那次运行（见 FAKE_RUN）：写法、要求都照节点上的来。 */
 let nextReply
 window.composerRun = async (node) => {
+  await new Promise((done) => setTimeout(done, 60)) // 真发出去之前要先读盘、确认，那一会儿卡还是原来的样子
   if (!nextReply) {
     canvas().updateNode(node.id, { status: 'running', error: undefined, progress: { cancel: { via: 'text-stream' }, updatedAt: now } })
     await held
@@ -161,6 +165,7 @@ window.editor = () => document.querySelector('.ProseMirror').editor
 window.copiedText = () => { const { view } = window.editor(); return view.serializeForClipboard(view.state.doc.slice(0, view.state.doc.content.size)).text }
 window.unreadNotice = () => i18n.t('generationCommon.textDocument.unread')
 window.retryLabel = () => i18n.t('generationCommon.observability.action.retry.main')
+window.dismissLabel = () => i18n.t('generationCommon.error.dismiss')
 createRoot(document.getElementById('root')).render(
   <NomiPreviewHost locale="zh-CN"><ReactFlowProvider><Shown /></ReactFlowProvider></NomiPreviewHost>,
 )
@@ -586,6 +591,34 @@ describe('自己按下的一次写：从按下起，退格只归正文，不删�
     await eraseTwice()
     await letItFinish(id)
     expect(await seen()).toEqual([FIRST, SECOND, REWRITTEN])
+  })
+
+  it('没写成，点「重试」，还没发出去就按退格：卡还在，盖住的字一个不少', async () => {
+    const id = await pressAndHold(ORIGINAL, { meta: { textGenMode: 'append' } }, SEND)
+    await letItFinish(id)
+    await run('prepare', id, { meta: { textGenMode: 'append' } }, REWRITTEN)
+    await page.evaluate(() => {
+      const send = window as unknown as { composerRun: (node: unknown) => Promise<void> }
+      const real = send.composerRun
+      send.composerRun = async (node) => { await new Promise((done) => setTimeout(done, 600)); await real(node) }
+    })
+    await page.getByRole('button', { name: await run<string>('retryLabel') }).click()
+    await settle()
+    expect(await run('statusOf', id)).toBe('error')
+    await eraseTwice()
+    expect(await savedWords(id)).toBe(`${FIRST}${SECOND}`)
+    await expect.poll(() => run('statusOf', id)).toBe('success')
+    await settle()
+    expect(await keyboardIn()).toBe('正文')
+    expect(await seen()).toEqual([FIRST, SECOND, REWRITTEN])
+  })
+
+  it('没写成，把错误卡收起来：键盘回到正文，按退格不删卡', async () => {
+    const id = await pressAndHold(ORIGINAL, { meta: { textGenMode: 'append' } }, SEND)
+    await letItFinish(id)
+    await page.getByRole('button', { name: await run<string>('dismissLabel') }).click()
+    await expect.poll(keyboardIn).toBe('正文')
+    await eraseTwice()
   })
 })
 

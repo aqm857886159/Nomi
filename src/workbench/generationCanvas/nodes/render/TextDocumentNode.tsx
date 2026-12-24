@@ -125,17 +125,21 @@ function TextDocumentNodeImpl({ node, onEditingChange }: Props): JSX.Element {
   // 没有编辑器 = 正文里有这一版不认识的格式（useNomiTiptapEditor）：只给看，不给写；键盘给那段字。
   const unread = !editor
   const unreadRef = React.useRef<HTMLParagraphElement>(null)
-  const takeKeyboard = React.useCallback((at: NodePromptFocusAt) => {
-    if (editor?.isDestroyed) return false
-    if (editor) editor.commands.focus(at === 'end' ? 'end' : null)
-    else unreadRef.current?.focus()
-    return true
-  }, [editor])
-  useNodePromptFocusRequest(node.id, takeKeyboard)
-
   // 没写成时错误卡铺满正文（NodeErrorReport）。盖住的字看不见，就不许再改：键盘收到外面这一层，按键到这儿为止，不删字也不删卡。
   const covered = node.status === 'error' && Boolean(node.error)
   const bodyRef = React.useRef<HTMLElement>(null)
+  const takeKeyboard = React.useCallback((at: NodePromptFocusAt) => {
+    if (editor?.isDestroyed) return false
+    // 点了「重试」、错误卡还没撤：先收在外面这一层，请求留着，撤了再进正文。
+    if (covered) {
+      bodyRef.current?.focus({ preventScroll: true })
+      return false
+    }
+    if (editor) editor.commands.focus(at === 'end' ? 'end' : null)
+    else unreadRef.current?.focus()
+    return true
+  }, [covered, editor])
+  useNodePromptFocusRequest(node.id, takeKeyboard)
   React.useEffect(() => {
     if (covered && isFocused) bodyRef.current?.focus({ preventScroll: true })
   }, [covered, isFocused])
@@ -265,7 +269,8 @@ function TextDocumentNodeImpl({ node, onEditingChange }: Props): JSX.Element {
         {footer ? (
           <footer
             data-text-node-footer={footer}
-            className="grid min-h-9 shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-1.5 border-t border-nomi-line-soft py-1 pl-3.5 pr-2 text-caption text-nomi-ink-40"
+            // 不带 nodrag，画布拖节点会把按下整个截走，下面「停止」不接键盘那句轮不到跑。
+            className="nodrag generation-canvas-react-flow__no-pan grid min-h-9 shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-1.5 border-t border-nomi-line-soft py-1 pl-3.5 pr-2 text-caption text-nomi-ink-40"
             onPointerDown={(event) => event.stopPropagation()}
           >
             {footer === 'running' ? (
