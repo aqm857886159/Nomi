@@ -1,0 +1,548 @@
+{
+  "id": "project-1798109417620-tzy38l",
+  "name": "未命名项目 12/24 18:50",
+  "version": 2,
+  "createdAt": 1798109417638,
+  "updatedAt": 1798109837610,
+  "savedAt": 1798109837610,
+  "revision": 6,
+  "immutableProjectUuid": "59cf1900-eebe-43b6-a1b6-06bc19b9ef4c",
+  "projectGeneration": 1,
+  "lastKnownRootPath": "__OLD_USER_ROOT__/userData/Nomi Projects/canvas-log-damage",
+  "payload": {
+    "workbenchDocuments": [
+      {
+        "id": "doc-b194eb12-2e32-4327-a129-9925e6cc07cc",
+        "version": 1,
+        "title": "",
+        "contentJson": {
+          "type": "doc",
+          "content": []
+        },
+        "updatedAt": 1798109417623
+      }
+    ],
+    "activeDocumentId": "doc-b194eb12-2e32-4327-a129-9925e6cc07cc",
+    "timeline": {
+      "version": 1,
+      "fps": 30,
+      "aspect": "16:9",
+      "aspectAuthority": "default",
+      "resolution": "1080p",
+      "quality": "standard",
+      "scale": 1,
+      "playheadFrame": 0,
+      "tracks": [
+        {
+          "id": "imageTrack",
+          "type": "image",
+          "label": "图片轨",
+          "clips": []
+        },
+        {
+          "id": "videoTrack",
+          "type": "video",
+          "label": "视频轨",
+          "clips": []
+        },
+        {
+          "id": "audioTrack",
+          "type": "audio",
+          "label": "音频轨",
+          "clips": []
+        }
+      ],
+      "textClips": []
+    },
+    "generationCanvas": {
+      "nodes": [
+        {
+          "id": "gen-v2-asset-my1fx9bx-333c",
+          "kind": "asset",
+          "title": "改了名-红太阳",
+          "position": {
+            "x": 461,
+            "y": 237
+          },
+          "size": {
+            "width": 420,
+            "height": 424
+          },
+          "prompt": "",
+          "references": [],
+          "history": [
+            {
+              "id": "asset-gen-v2-asset-my1fx9bx-333c-asset-d5678f6120b8cbd6e869",
+              "type": "image",
+              "url": "<path>",
+              "previewState": "source",
+              "assetId": "asset-d5678f6120b8cbd6e869",
+              "raw": {
+                "asset": {
+                  "id": "asset-d5678f6120b8cbd6e869",
+                  "name": "red-sun.png",
+                  "userId": "local",
+                  "projectId": "project-1798109417620-tzy38l",
+                  "createdAt": "2026-12-24T10:50:21.718Z",
+                  "updatedAt": "2026-12-24T10:50:21.720Z",
+                  "data": {
+                    "kind": "upload",
+                    "originalName": "red-sun",
+                    "sourceEvidence": {
+                      "source": "user",
+                      "capturedAt": "2026-12-24T10:50:21.703Z",
+                      "usageStatus": "reference_only"
+                    },
+                    "contentHash": "d1072064a463ab560a4212accc98d8829acafcdd4870912f9474af83b0cfd03a",
+                    "contentType": "image/png",
+                    "url": "<path>",
+                    "relativePath": "assets/imported/sha256/d1072064a463ab560a4212accc98d8829acafcdd4870912f9474af83b0cfd03a/red-sun.png",
+                    "absolutePath": "<path>",
+                    "size": 2698,
+                    "width": 640,
+                    "height": 360,
+                    "previewState": "source"
+                  }
+                }
+              },
+              "createdAt": 1798109421774,
+              "versionNo": 1
+            }
+          ],
+          "status": "success",
+          "meta": {
+            "source": "asset-upload",
+            "fileName": "red-sun.png",
+            "uploadStatus": "uploaded",
+            "imageWidth": 640,
+            "imageHeight": 360,
+            "imageAspectRatio": 1.7777777777777777,
+            "previewHeight": 236,
+            "localOnly": false,
+            "retryableImport": false,
+            "serverAssetId": "asset-d5678f6120b8cbd6e869"
+          },
+          "result": {
+            "id": "asset-gen-v2-asset-my1fx9bx-333c-asset-d5678f6120b8cbd6e869",
+            "type": "image",
+            "url": "<path>",
+            "previewState": "source",
+            "assetId": "asset-d5678f6120b8cbd6e869",
+            "raw": {
+              "asset": {
+                "id": "asset-d5678f6120b8cbd6e869",
+                "name": "red-sun.png",
+                "userId": "local",
+                "projectId": "project-1798109417620-tzy38l",
+                "createdAt": "2026-12-24T10:50:21.718Z",
+                "updatedAt": "2026-12-24T10:50:21.720Z",
+                "data": {
+                  "kind": "upload",
+                  "originalName": "red-sun",
+                  "sourceEvidence": {
+                    "source": "user",
+                    "capturedAt": "2026-12-24T10:50:21.703Z",
+                    "usageStatus": "reference_only"
+                  },
+                  "contentHash": "d1072064a463ab560a4212accc98d8829acafcdd4870912f9474af83b0cfd03a",
+                  "contentType": "image/png",
+                  "url": "<path>",
+                  "relativePath": "assets/imported/sha256/d1072064a463ab560a4212accc98d8829acafcdd4870912f9474af83b0cfd03a/red-sun.png",
+                  "absolutePath": "<path>",
+                  "size": 2698,
+                  "width": 640,
+                  "height": 360,
+                  "previewState": "source"
+                }
+              }
+            },
+            "createdAt": 1798109421774,
+            "versionNo": 1
+          },
+          "renderKind": "shot-frame",
+          "resultVersionMax": 1,
+          "categoryId": "shots"
+        },
+        {
+          "id": "gen-v2-asset-my1fx9bz-6b16",
+          "kind": "asset",
+          "title": "再改一次",
+          "position": {
+            "x": 0,
+            "y": 258
+          },
+          "size": {
+            "width": 420,
+            "height": 424
+          },
+          "prompt": "",
+          "references": [],
+          "history": [
+            {
+              "id": "asset-gen-v2-asset-my1fx9bz-6b16-asset-9abc519954cd927ff8da",
+              "type": "image",
+              "url": "<path>",
+              "previewState": "source",
+              "assetId": "asset-9abc519954cd927ff8da",
+              "raw": {
+                "asset": {
+                  "id": "asset-9abc519954cd927ff8da",
+                  "name": "green-hill.png",
+                  "userId": "local",
+                  "projectId": "project-1798109417620-tzy38l",
+                  "createdAt": "2026-12-24T10:50:21.718Z",
+                  "updatedAt": "2026-12-24T10:50:21.720Z",
+                  "data": {
+                    "kind": "upload",
+                    "originalName": "green-hill",
+                    "sourceEvidence": {
+                      "source": "user",
+                      "capturedAt": "2026-12-24T10:50:21.708Z",
+                      "usageStatus": "reference_only"
+                    },
+                    "contentHash": "ce77085c082d28df40d82a36237a79390f6216289c9a7a5a97c9cb5f774e9314",
+                    "contentType": "image/png",
+                    "url": "<path>",
+                    "relativePath": "assets/imported/sha256/ce77085c082d28df40d82a36237a79390f6216289c9a7a5a97c9cb5f774e9314/green-hill.png",
+                    "absolutePath": "<path>",
+                    "size": 2142,
+                    "width": 640,
+                    "height": 360,
+                    "previewState": "source"
+                  }
+                }
+              },
+              "createdAt": 1798109421786,
+              "versionNo": 1
+            }
+          ],
+          "status": "success",
+          "meta": {
+            "source": "asset-upload",
+            "fileName": "green-hill.png",
+            "uploadStatus": "uploaded",
+            "imageWidth": 640,
+            "imageHeight": 360,
+            "imageAspectRatio": 1.7777777777777777,
+            "previewHeight": 236,
+            "localOnly": false,
+            "retryableImport": false,
+            "serverAssetId": "asset-9abc519954cd927ff8da"
+          },
+          "result": {
+            "id": "asset-gen-v2-asset-my1fx9bz-6b16-asset-9abc519954cd927ff8da",
+            "type": "image",
+            "url": "<path>",
+            "previewState": "source",
+            "assetId": "asset-9abc519954cd927ff8da",
+            "raw": {
+              "asset": {
+                "id": "asset-9abc519954cd927ff8da",
+                "name": "green-hill.png",
+                "userId": "local",
+                "projectId": "project-1798109417620-tzy38l",
+                "createdAt": "2026-12-24T10:50:21.718Z",
+                "updatedAt": "2026-12-24T10:50:21.720Z",
+                "data": {
+                  "kind": "upload",
+                  "originalName": "green-hill",
+                  "sourceEvidence": {
+                    "source": "user",
+                    "capturedAt": "2026-12-24T10:50:21.708Z",
+                    "usageStatus": "reference_only"
+                  },
+                  "contentHash": "ce77085c082d28df40d82a36237a79390f6216289c9a7a5a97c9cb5f774e9314",
+                  "contentType": "image/png",
+                  "url": "<path>",
+                  "relativePath": "assets/imported/sha256/ce77085c082d28df40d82a36237a79390f6216289c9a7a5a97c9cb5f774e9314/green-hill.png",
+                  "absolutePath": "<path>",
+                  "size": 2142,
+                  "width": 640,
+                  "height": 360,
+                  "previewState": "source"
+                }
+              }
+            },
+            "createdAt": 1798109421786,
+            "versionNo": 1
+          },
+          "renderKind": "shot-frame",
+          "resultVersionMax": 1,
+          "categoryId": "shots"
+        },
+        {
+          "id": "gen-v2-asset-my1fx9c0-kxg0",
+          "kind": "asset",
+          "title": "blue-door.png",
+          "position": {
+            "x": 461,
+            "y": 761
+          },
+          "size": {
+            "width": 420,
+            "height": 424
+          },
+          "prompt": "",
+          "references": [],
+          "history": [
+            {
+              "id": "asset-gen-v2-asset-my1fx9c0-kxg0-asset-21e675bf2f2a652de714",
+              "type": "image",
+              "url": "<path>",
+              "previewState": "source",
+              "assetId": "asset-21e675bf2f2a652de714",
+              "raw": {
+                "asset": {
+                  "id": "asset-21e675bf2f2a652de714",
+                  "name": "blue-door.png",
+                  "userId": "local",
+                  "projectId": "project-1798109417620-tzy38l",
+                  "createdAt": "2026-12-24T10:50:21.718Z",
+                  "updatedAt": "2026-12-24T10:50:21.720Z",
+                  "data": {
+                    "kind": "upload",
+                    "originalName": "blue-door",
+                    "sourceEvidence": {
+                      "source": "user",
+                      "capturedAt": "2026-12-24T10:50:21.712Z",
+                      "usageStatus": "reference_only"
+                    },
+                    "contentHash": "aa7dffe71f7f2ad1cbb1ae1fa6aefee6253c1030d540713a7faeab151e5a4ac2",
+                    "contentType": "image/png",
+                    "url": "<path>",
+                    "relativePath": "assets/imported/sha256/aa7dffe71f7f2ad1cbb1ae1fa6aefee6253c1030d540713a7faeab151e5a4ac2/blue-door.png",
+                    "absolutePath": "<path>",
+                    "size": 3955,
+                    "width": 640,
+                    "height": 360,
+                    "previewState": "source"
+                  }
+                }
+              },
+              "createdAt": 1798109421752,
+              "versionNo": 1
+            }
+          ],
+          "status": "success",
+          "meta": {
+            "source": "asset-upload",
+            "fileName": "blue-door.png",
+            "uploadStatus": "uploaded",
+            "imageWidth": 640,
+            "imageHeight": 360,
+            "imageAspectRatio": 1.7777777777777777,
+            "previewHeight": 236,
+            "localOnly": false,
+            "retryableImport": false,
+            "serverAssetId": "asset-21e675bf2f2a652de714"
+          },
+          "result": {
+            "id": "asset-gen-v2-asset-my1fx9c0-kxg0-asset-21e675bf2f2a652de714",
+            "type": "image",
+            "url": "<path>",
+            "previewState": "source",
+            "assetId": "asset-21e675bf2f2a652de714",
+            "raw": {
+              "asset": {
+                "id": "asset-21e675bf2f2a652de714",
+                "name": "blue-door.png",
+                "userId": "local",
+                "projectId": "project-1798109417620-tzy38l",
+                "createdAt": "2026-12-24T10:50:21.718Z",
+                "updatedAt": "2026-12-24T10:50:21.720Z",
+                "data": {
+                  "kind": "upload",
+                  "originalName": "blue-door",
+                  "sourceEvidence": {
+                    "source": "user",
+                    "capturedAt": "2026-12-24T10:50:21.712Z",
+                    "usageStatus": "reference_only"
+                  },
+                  "contentHash": "aa7dffe71f7f2ad1cbb1ae1fa6aefee6253c1030d540713a7faeab151e5a4ac2",
+                  "contentType": "image/png",
+                  "url": "<path>",
+                  "relativePath": "assets/imported/sha256/aa7dffe71f7f2ad1cbb1ae1fa6aefee6253c1030d540713a7faeab151e5a4ac2/blue-door.png",
+                  "absolutePath": "<path>",
+                  "size": 3955,
+                  "width": 640,
+                  "height": 360,
+                  "previewState": "source"
+                }
+              }
+            },
+            "createdAt": 1798109421752,
+            "versionNo": 1
+          },
+          "renderKind": "shot-frame",
+          "resultVersionMax": 1,
+          "categoryId": "shots"
+        },
+        {
+          "id": "gen-v2-image-my1fxcqe-foxb",
+          "kind": "image",
+          "title": "图片",
+          "position": {
+            "x": 913,
+            "y": -253
+          },
+          "size": {
+            "width": 340,
+            "height": 340
+          },
+          "prompt": "海报底部写 联系电话 «redacted» 邮箱 «redacted» 官网 https://example.com/a?id=1",
+          "references": [],
+          "history": [],
+          "status": "idle",
+          "meta": {},
+          "shotIndex": 1,
+          "renderKind": "shot-frame",
+          "categoryId": "shots"
+        },
+        {
+          "id": "gen-v2-text-my1fxfyn-6txm",
+          "kind": "text",
+          "title": "文本",
+          "position": {
+            "x": 461,
+            "y": -75
+          },
+          "size": {
+            "width": 280,
+            "height": 200
+          },
+          "prompt": "",
+          "references": [],
+          "history": [],
+          "status": "idle",
+          "meta": {},
+          "contentJson": {
+            "type": "doc",
+            "content": [
+              {
+                "type": "paragraph",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "第一场 码头 夜"
+                  }
+                ]
+              }
+            ]
+          },
+          "renderKind": "shot-frame",
+          "categoryId": "shots"
+        }
+      ],
+      "edges": [],
+      "selectedNodeIds": [],
+      "groups": [],
+      "workflowTemplates": []
+    },
+    "generationCanvasScopeStamp": {
+      "epoch": "2eece67f-058b-4768-b7d4-6c8ddaf05ca6",
+      "seq": 1
+    },
+    "categories": [
+      {
+        "id": "shots",
+        "name": "分镜",
+        "icon": "🎬",
+        "iconName": "IconLayoutRows",
+        "defaultNodeRenderKind": "shot-frame",
+        "order": 1,
+        "isBuiltin": true,
+        "isHidden": false
+      },
+      {
+        "id": "cast",
+        "name": "角色",
+        "icon": "👥",
+        "iconName": "IconUser",
+        "defaultNodeRenderKind": "character-card",
+        "order": 2,
+        "isBuiltin": true,
+        "isHidden": false
+      },
+      {
+        "id": "scene",
+        "name": "场景",
+        "icon": "🌍",
+        "iconName": "IconPhoto",
+        "defaultNodeRenderKind": "scene-card",
+        "order": 3,
+        "isBuiltin": true,
+        "isHidden": false
+      },
+      {
+        "id": "prop",
+        "name": "道具",
+        "icon": "🧰",
+        "iconName": "IconBox",
+        "defaultNodeRenderKind": "prop-card",
+        "order": 4,
+        "isBuiltin": true,
+        "isHidden": false
+      },
+      {
+        "id": "audio",
+        "name": "声音",
+        "icon": "🎵",
+        "iconName": "IconChartBar",
+        "defaultNodeRenderKind": "audio-strip",
+        "order": 5,
+        "isBuiltin": true,
+        "isHidden": false
+      }
+    ],
+    "generationCanvasLastSeq": 98,
+    "editingPanelLayout": {
+      "sourceWidth": 300,
+      "inspectorWidth": 240,
+      "assistantWidth": 390,
+      "timelineHeight": 260,
+      "visibility": {
+        "source": true,
+        "inspector": true,
+        "assistant": true
+      },
+      "preset": "default"
+    },
+    "storyboardDesignsByDocumentId": {
+      "doc-b194eb12-2e32-4327-a129-9925e6cc07cc": [
+        {
+          "id": "starter-doc-b194eb12-2e32-4327-a129-9925e6cc07cc",
+          "documentId": "doc-b194eb12-2e32-4327-a129-9925e6cc07cc",
+          "title": "",
+          "plan": {
+            "title": "",
+            "anchors": [],
+            "shots": [
+              {
+                "index": 1,
+                "shotId": "shot-1",
+                "shotKind": "video",
+                "durationSec": 5,
+                "anchorIds": [],
+                "prompt": ""
+              },
+              {
+                "index": 2,
+                "shotId": "shot-2",
+                "shotKind": "video",
+                "durationSec": 5,
+                "anchorIds": [],
+                "prompt": ""
+              }
+            ],
+            "aspectRatio": "16:9"
+          },
+          "committed": false,
+          "status": "draft",
+          "sourceDocumentUpdatedAt": 1798109417623,
+          "createdAt": 1798109417620,
+          "updatedAt": 1798109417620
+        }
+      ]
+    }
+  }
+}

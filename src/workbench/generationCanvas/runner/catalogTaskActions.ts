@@ -62,6 +62,7 @@ import { GENERIC_REFERENCE_KEYS } from '../../../../electron/shared/modelArchety
 import { effectiveModeParams } from '../../../../electron/shared/modelArchetypes/modeParams'
 import { SAMPLE_FINAL_MODE_ID } from '../../../../electron/shared/videoCapabilities/sampleMode'
 import { modelText } from '../../ai/systemPrompt/modelText'
+import { isLostAddress } from '../../../../electron/shared/canvas/canvasLogDamage'
 
 // 重导出：实现已拆到 catalogTaskResolve（节点→vendor/model/kind 选择）与
 // catalogTaskResultParse（raw/asset/failure/provenance 解析），但 catalogTaskActions
@@ -350,6 +351,9 @@ export function buildCatalogTaskRequest(
     ...referenceExtras,
   }
   const activeAssetUrls = Array.from(collectLocalAssetUrls(extras))
+  // 被 0.25 弄丢、找不回来的参考：说清几个、怎么办。主进程发送前本来就会拦读不到的本地文件，这里只是说得更明白（0.30.0 起删）。
+  const lost = activeAssetUrls.filter(isLostAddress).length
+  if (lost) throw new Error(i18n.t('generationCommon.runner.referenceLost', { count: lost }))
   const exactParameterInputs = usesComfyParameterContract(meta)
     ? parameterReferenceInputs(meta, references)
     : {}

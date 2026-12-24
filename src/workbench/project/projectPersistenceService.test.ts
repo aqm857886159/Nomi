@@ -1,5 +1,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
+import path from 'node:path'
+import { notifications, notificationsStore } from '@mantine/notifications'
 import { appendEvents, readEvents, readRecoveryTail, resetEventLogStateForTests, setEventLogProjectDirResolverForTests } from '../../../electron/events/eventLogRepository'
 import { ensureLocalAssetPreview } from '../../../electron/assets/localFileImport'
 import { applyCanvasNodePatch } from '../../../electron/projects/projectCanvasWrite'
@@ -26,7 +28,7 @@ const workbench = useWorkbenchStore.getState
 let dispose: (() => Promise<void>) | undefined
 let cleanup: (() => void) | undefined
 
-async function open(letter: 'A' | 'B' | 'C', beforeBind?: () => void, prepare?: (record: WorkbenchProjectRecordV1) => void) {
+async function open(letter: 'A' | 'B' | 'C', beforeBind?: () => void, prepare?: (record: WorkbenchProjectRecordV1, rootPath: string) => void) {
   const { world, projects } = openFixtureWorld()
   cleanup = world.cleanup
   const project = projects.find(entry => entry.name.startsWith('项目' + letter))!
@@ -36,7 +38,7 @@ async function open(letter: 'A' | 'B' | 'C', beforeBind?: () => void, prepare?: 
   vi.stubEnv('NOMI_PROJECTS_DIR', world.projectsDir)
   if (prepare) {
     const record = project.read()
-    prepare(record)
+    prepare(record, project.rootPath)
     await saveWorkspaceProject(project.id, { payload: record.payload }, deps)
   }
   const originalBytes = bytes()
@@ -322,6 +324,51 @@ describe('v0.24.1 project persistence', () => {
       expect(save).toHaveBeenCalledOnce()
       expect(readDisk().payload.generationCanvas.nodes[0]).toMatchObject({ prompt: 'with preview', result: { previewState: 'source' } })
     } finally { stop(); unregister() }
+  })
+
+  describe('a project 0.25.1 damaged (addresses and phone numbers replaced in the manifest)', () => {
+    const file = 'assets/generated/2026-12-24/kept.png'
+    const unused = { source: 'asset-library' as const, relativePath: 'assets/generated/2026-12-24/unused.png' }
+    const damage = (found: boolean) => (record: WorkbenchProjectRecordV1, rootPath: string): void => {
+      delete record.payload.generationCanvasLastSeq
+      if (found) {
+        fs.mkdirSync(path.join(rootPath, path.dirname(file)), { recursive: true })
+        fs.writeFileSync(path.join(rootPath, file), 'x')
+      }
+      const node = record.payload.generationCanvas.nodes[0]
+      node.prompt = '海边，打 «redacted» 找我'
+      node.result = { id: 'r', type: 'image', url: '<path>', createdAt: 1, previewState: 'source', raw: { asset: { data: { relativePath: file } } } }
+      node.history = [node.result]
+      record.payload.pendingAssetDeletions = [unused]
+    }
+    const settle = () => new Promise(resolve => setTimeout(resolve, 50))
+    afterEach(() => notifications.clean())
+
+    it('opens with the picture back and one notice, and writes nothing until the first edit', async () => {
+      const { original, originalBytes, bytes, save, readDisk } = await open('A', undefined, (record, rootPath) => {
+        damage(true)(record, rootPath)
+        delete record.payload.pendingAssetDeletions
+      })
+      const address = `nomi-local://asset/${original.id}/${file}`
+      expect(canvas().nodes[0]).toMatchObject({ result: { url: address }, history: [{ url: address }] })
+      const shown = notificationsStore.getState().notifications.filter(item => item.id === `project-lost-text:${original.id}`)
+      expect(shown).toHaveLength(1)
+      await persistActiveWorkbenchProjectNow()
+      expect(save).not.toHaveBeenCalled()
+      expect(bytes() === originalBytes).toBe(true)
+      canvas().updateNodePrompt(canvas().nodes[0].id, '海边')
+      await persistActiveWorkbenchProjectNow()
+      expect(readDisk().payload.generationCanvas.nodes[0]).toMatchObject({ prompt: '海边', result: { url: address } })
+      expect(notificationsStore.getState().notifications.filter(item => item.id === `project-lost-text:${original.id}`)).toHaveLength(0)
+    })
+
+    it.each([[true, 1], [false, 0]] as const)('sweeps files waiting for deletion only when no address is still lost (picture found: %s)', async (found, sweeps) => {
+      const committed = vi.spyOn(canvas(), 'commitPersistedChange')
+      await open('A', undefined, damage(found))
+      await settle()
+      expect(committed).toHaveBeenCalledTimes(sweeps)
+      committed.mockRestore()
+    })
   })
 
   it('B saves the real run outcome against its existing task and run', async () => {
