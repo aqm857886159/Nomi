@@ -3,6 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SETTINGS_ROOT_ENV } from '../settings/settingsRoot'
+import { buildWorld, damageWorldFile } from '../../tests/world'
 
 let root: string
 const ORIGINAL = { root: process.env[SETTINGS_ROOT_ENV], endpoint: process.env.NOMI_INTAKE_ENDPOINT, token: process.env.NOMI_INTAKE_TOKEN }
@@ -53,7 +54,8 @@ describe('反馈的落盘队列', () => {
   })
 
   it('队列文件坏了不该让下一次反馈也发不出去', async () => {
-    fs.writeFileSync(path.join(root, 'intake-queue-feedback.json'), '{ not json')
+    const world = buildWorld({ builtinSeeds: false, projects: [], settingsDir: root, feedbackQueue: [{ summary: 'before-corrupt' }] })
+    damageWorldFile(world, 'intake-queue-feedback.json', 'invalid-json')
     const queue = await load()
     expect(readPending()).toEqual([])
     queue.enqueueIntake({ summary: 'a' })
@@ -133,11 +135,13 @@ describe('反馈的落盘队列', () => {
 
   it('过期的与超量的会被裁掉，队列不会无边界长大', async () => {
     const queue = await load()
-    const stale = new Date(Date.now() - 40 * 24 * 60 * 60 * 1000).toISOString()
-    fs.writeFileSync(path.join(root, 'intake-queue-feedback.json'), JSON.stringify({
-      schemaVersion: 1,
-      pending: [{ id: 'old', queuedAt: stale, payload: { summary: 'old' } }],
-    }))
+    vi.useFakeTimers()
+    try {
+      vi.setSystemTime(Date.now() - 40 * 24 * 60 * 60 * 1000)
+      queue.enqueueIntake({ summary: 'old' })
+    } finally {
+      vi.useRealTimers()
+    }
     expect(readPending()).toHaveLength(0)
 
     for (let index = 0; index < 60; index += 1) queue.enqueueIntake({ summary: `s-${index}` })
@@ -209,10 +213,11 @@ describe('用户交来的货：先落盘再发', () => {
   })
 
   it('旧版留下的队列文件（没有新字段）能读能发', async () => {
-    fs.writeFileSync(path.join(root, 'intake-queue-feedback.json'), JSON.stringify({
-      schemaVersion: 1,
-      pending: [{ id: 'from-old-version', queuedAt: new Date().toISOString(), payload: { summary: 'old' } }],
-    }))
+    const initialQueue = await load()
+    initialQueue.enqueueIntake({ summary: 'old' })
+    const raw = JSON.parse(fs.readFileSync(path.join(root, 'intake-queue-feedback.json'), 'utf8')) as { pending: Array<Record<string, unknown>> }
+    expect('shrunk' in raw.pending[0]).toBe(false)
+    vi.resetModules()
     const queue = await load()
     const client = await import('./intakeClient')
     const post = vi.spyOn(client, 'postIntake').mockResolvedValue({ id: 'NF-1101-0004' })

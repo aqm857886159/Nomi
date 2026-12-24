@@ -16,6 +16,7 @@ import { sendFeedbackReport } from './feedbackSend'
 import * as queue from '../telemetry/intakeQueue'
 import * as client from '../telemetry/intakeClient'
 import { SETTINGS_ROOT_ENV } from '../settings/settingsRoot'
+import { buildWorld, damageWorldFile } from '../../tests/world'
 import { zhFeedbackReport, enFeedbackReport } from '../../src/i18n/locales/feedbackReport'
 
 vi.mock('electron', () => ({ app: { isPackaged: true }, ipcMain: { handle: vi.fn() } }))
@@ -209,8 +210,9 @@ describe('反馈出站收尾合同', () => {
   })
 
   it('Q3: JSON 损坏原样留底，新反馈可入队', () => {
-    const broken = '{ broken json'
-    fs.writeFileSync(file, broken)
+    const world = buildWorld({ builtinSeeds: false, projects: [], settingsDir: root, feedbackQueue: [{ old: 1 }] })
+    const damaged = damageWorldFile(world, 'intake-queue-feedback.json', 'invalid-json')
+    const broken = fs.readFileSync(damaged, 'utf8')
     queue.enqueueIntake({ fresh: true })
     expect(readPending().map((item) => item.payload)).toEqual([{ fresh: true }])
     const backups = fs.readdirSync(root).filter((name) => name.startsWith('intake-queue-feedback.json.') && name.endsWith('.corrupt'))
