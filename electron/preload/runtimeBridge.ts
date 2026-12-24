@@ -6,6 +6,7 @@
  */
 import { ipcRenderer } from "electron";
 import { invokeSync, taskEventSubscription } from "./ipcCall";
+import type { CapabilityApplyOutcome } from "../shared/capabilityApplyReply";
 import type { ProductionRunListChange } from "../shared/contracts/productionRunTypes";
 import type { ComfyuiCancelResult } from "../shared/contracts/comfyuiCancelResult";
 import { LANE_IPC_CHANNELS, type LaneWorkspaceProjection } from '../shared/agentLane/laneContracts';
@@ -13,7 +14,7 @@ import type { LaneDesktopCommand } from '../shared/agentLane/laneDesktopContract
 import { ACP_HOST_IPC_CHANNELS, type AcpHostEvent, type AcpHostId } from '../shared/agentHost/acpHostContracts';
 import type { AskUserReply } from '../shared/agentCapabilities/askUser';
 
-type CapabilityApplyHandler = (op: string, payload: unknown) => unknown | Promise<unknown>;
+type CapabilityApplyHandler = (op: string, payload: unknown) => Promise<CapabilityApplyOutcome>;
 
 /**
  * A 模式实时桥的渲染层一端：一份文档一个处理器槽（主进程那一端是 electron/capabilityCore/rendererBridge.ts）。
@@ -37,14 +38,10 @@ function bindCapabilityApplyListener(): void {
     }
     void (async () => {
       try {
-        const result = await handler(String(message?.op || ""), message?.payload);
-        ipcRenderer.send("nomi:capability:apply-reply", { id, ok: true, result });
+        ipcRenderer.send("nomi:capability:apply-reply", { ...(await handler(String(message?.op || ""), message?.payload)), id });
       } catch (error) {
-        ipcRenderer.send("nomi:capability:apply-reply", {
-          id,
-          ok: false,
-          error: error instanceof Error ? error.message : String(error),
-        });
+        // 办没办成由处理器自己写在结果里；走到这里是结果过不了桥（不能拷贝）。
+        ipcRenderer.send("nomi:capability:apply-reply", { id, ok: false, error: error instanceof Error ? error.message : String(error) });
       }
     })();
   });

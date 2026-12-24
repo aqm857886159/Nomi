@@ -178,6 +178,28 @@ function liveReferences(doc: ProseMirrorNode): PromptReference[] {
 }
 
 /**
+ * 把 [from, to] 换成几块。Agent 写文稿、画布文字节点改写、AI 改写接受都从这里落。
+ *
+ * 位置怎么摆交给 ProseMirror 的 replaceRange，这里只告诉它两头接不接：
+ *   · 同一段里换成一段普通的话、在字中间插一段普通的话：还是这一段；
+ *   · 正文剩下的半段碰上普通段落：接上；其余各自成块，后半段留着自己的样子（正文不会变标题）；
+ *   · `content.openStart`：调用方说首块接着前半段写（AI 改写只有字、没有块，首行跟着原来那块）。
+ */
+export function replaceWithBlocks(tr: Transaction, from: number, to: number, { content, openStart }: Slice): void {
+  const $from = tr.doc.resolve(from)
+  const $to = tr.doc.resolve(to)
+  const isParagraph = (node: ProseMirrorNode | null) => node?.type === tr.doc.type.schema.nodes.paragraph
+  const sameBlock = content.childCount === 1 && isParagraph(content.firstChild) && $from.parent.isTextblock && $from.sameParent($to)
+    && (from < to || ($from.parentOffset > 0 && to < $to.end()))
+  const start = sameBlock || openStart > 0 || (from < to && isParagraph($from.parent) && isParagraph(content.firstChild))
+  const end = sameBlock || (from < to && isParagraph($to.parent) && isParagraph(content.lastChild))
+  // 起点在一块的最开头：从这块前面换起，不留下一个空标题（replaceRange 只替正文段做这一步）。
+  const atHead = !start && $from.parent.isTextblock && $from.parentOffset === 0 && (from < to || to < $to.end())
+  const head = atHead ? $from.before() : from
+  tr.replaceRange(head, from < to ? to : head, new Slice(content, Number(start), Number(end)))
+}
+
+/**
  * 接受 = 一笔事务：换掉区间 + 关会话。只在「结果已出、原文一字未动」时给事务，否则 null（什么都不写）。
  * 一笔事务 = 撤销栈里一条，Ctrl+Z 回到改写前。
  */
@@ -189,19 +211,11 @@ function acceptRewriteTransaction(state: EditorState): Transaction | null {
   const tr = session.promptIntent ? replacePromptRange(state, session, result, liveReferences(state.doc)) : state.tr
   if (!session.promptIntent) {
     const $from = state.doc.resolve(from)
-    const $to = state.doc.resolve(to)
-    if ($from.sameParent($to) && $from.parent.isTextblock && !result.includes('\n')) {
-      tr.replaceWith(from, to, state.schema.text(result, $from.marks()))
-    } else {
-      const paragraph = state.schema.nodes.paragraph
-      if (!paragraph) return null
-      const blocks = result
-        .split(/\n+/)
-        .filter((line) => line.length > 0)
-        .map((line) => paragraph.create(null, state.schema.text(line)))
-      if (blocks.length === 0) return null
-      tr.replace(from, to, new Slice(Fragment.from(blocks), 1, 1))
-    }
+    const lines = result.split(/\n+/).filter(Boolean)
+    const marks = lines.length === 1 && $from.sameParent(state.doc.resolve(to)) ? $from.marks() : []
+    const blocks = lines.map((line) => state.schema.nodes.paragraph.create(null, state.schema.text(line, marks)))
+    if (blocks.length === 0) return null
+    replaceWithBlocks(tr, from, to, new Slice(Fragment.from(blocks), blocks.length > 1 ? 1 : 0, 0))
   }
   const end = Math.min(tr.mapping.map(to, 1), tr.doc.content.size)
   tr.setSelection(TextSelection.near(tr.doc.resolve(end), -1))
