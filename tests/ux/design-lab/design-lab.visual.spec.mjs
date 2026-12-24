@@ -7,8 +7,10 @@
 // 基线只从 CI 的 macOS 机器取回：`pnpm run design-lab:accept -- --run <运行号>`（见 visualMode.mjs）。
 // 任何一趟（含 CI）配置里都写死 updateSnapshots:'none'，谁也不能顺手把红洗绿。
 import fs from 'node:fs'
+import { sampleIds, sampleObservation } from './linuxSample.mjs'
 import { expect, test } from '@playwright/test'
-import { LAB_SCREEN_IDS, pendingApprovalScreens, readCalibration, readLabStates } from './labStates.mjs'
+import path from 'node:path'
+import { baselineDirFor, LAB_SCREEN_IDS, pendingApprovalScreens, readCalibration, readLabStates } from './labStates.mjs'
 
 // Match the real macOS GPU backend for WebGL states; software shader compilation can block the page.
 if (process.platform === 'darwin') test.use({ launchOptions: { args: ['--use-angle=metal'] } })
@@ -19,12 +21,15 @@ const DIRECTOR_SCREENS = new Set(['director-3dbox', 'director-refine'])
 // 没人看过的图没有可回归的对象，比它等于把「今天碰巧长这样」钉成「应该长这样」。
 // 拍板后删掉登记，CI 那一趟就会把这屏判成「快照缺失」并产出新图，用 design-lab:accept 取回。
 const pending = pendingApprovalScreens()
+const sample = process.env.NOMI_ACTIVE_LAB_PROBE
 const requestedScreen = process.env.NOMI_DESIGN_LAB_SCREEN
 
 for (const screen of LAB_SCREEN_IDS) {
   if (requestedScreen && screen !== requestedScreen) continue
-  if (pending[screen]) continue
-  const states = readLabStates(screen)
+  if (!sample && pending[screen]) continue
+  const states = readLabStates(screen).filter(({ id }) =>
+    !sample || fs.existsSync(path.join(baselineDirFor(screen), id + '.png')))
+  if (!states.length) continue
   // 容差按屏取（见 calibration.json 的 why.perScreenTolerance：大格用比例会宽到放过真实改动）。
   const tolerance = calibration.screens[screen]?.tolerance
   if (!tolerance) throw new Error(`calibration.json 里没有 ${screen} 屏的容差声明`)
@@ -117,6 +122,9 @@ for (const screen of LAB_SCREEN_IDS) {
         }
         // 浮层类形态走 BodyPortal + fixed 定位，根本不在舞台的子树里——按元素截会截出
         // 「浮层没打开」的假证据，所以这一族改截整屏（注册项里显式声明 capture: 'viewport'）。
+        if (sample && sampleIds.includes(state.id)) {
+          await sampleObservation(state.capture === 'viewport' ? page.locator('body') : shot, state, sample)
+        }
         const target = state.capture === 'viewport' ? page : shot
         // 新状态的第一张基线（2026-11-13）：配置写死 updateSnapshots:'none'，这时缺基线只会报
         // 「A snapshot doesn't exist」、不落 -actual.png，CI 产物里没有图可取，新状态就永远拿不到基线

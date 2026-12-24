@@ -6,13 +6,25 @@
 name: Full Experience Run
 
 on:
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      visual_sample:
+        description: Optional isolated Linux screenshot experiment on this branch
+        type: choice
+        required: false
+        default: 'off'
+        options: ['off', record, color, spacing, wrap, docs, other, grid]
+      reference:
+        description: Original record run ID for the five controls
+        type: string
+        required: false
 
 permissions:
   contents: read
 
 jobs:
   full:
+    if: ${{ !inputs.visual_sample || inputs.visual_sample == 'off' }}
     name: Full experience run (zero-cost layers)
     runs-on: ubuntu-24.04
     timeout-minutes: 90
@@ -43,4 +55,112 @@ jobs:
         with:
           name: experience-full-run-report
           path: artifacts/experience-full-run/
+          if-no-files-found: warn
+
+  linux-visual-sample:
+    name: Linux visual sample (${{ inputs.visual_sample }})
+    if: inputs.visual_sample && inputs.visual_sample != 'off'
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    container:
+      image: mcr.microsoft.com/playwright:v1.66.0-noble@sha256:53d5d5e3cd8179ce4918b00797931f5bc2c4ea4963349bef423e6d43628308e9
+      options: --shm-size=2gb
+    env:
+      NOMI_LINUX_SAMPLE: ${{ inputs.visual_sample }}
+      PLAYWRIGHT_BROWSERS_PATH: /ms-playwright
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10.8.1
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Pin fonts and save runtime identity
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/lab-linux
+          apt-get update -qq
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends fonts-inter=4.0+ds-1 fonts-noto-cjk=1:20230817+repack1-3
+          fc-cache -f
+          fc-match --format='%{family}' 'Inter' | grep -i Inter
+          fc-match --format='%{family}' 'Noto Sans CJK SC' | grep 'Noto Sans CJK SC'
+          {
+            echo "commit=$GITHUB_SHA mode=$NOMI_LINUX_SAMPLE run=$GITHUB_RUN_ID"
+            sha256sum /proc/sys/kernel/random/boot_id
+            dpkg-query -W fonts-inter fonts-noto-cjk
+            fc-match -f '%{family} %{style}\n' Inter
+            fc-match -f '%{family} %{style}\n' 'sans-serif:lang=zh-cn'
+            node -v
+            pnpm -v
+          } | tee artifacts/lab-linux/runtime.txt
+      - name: Install the lockfile and verify Chromium
+        run: |
+          pnpm install --frozen-lockfile
+          node --input-type=module <<'JS'
+          import { chromium } from 'playwright'
+          import { existsSync } from 'node:fs'
+          if (!existsSync(chromium.executablePath())) throw Error('Browser does not match installed Playwright')
+          console.log(chromium.executablePath())
+          JS
+      - name: Retrieve the original twenty images
+        if: inputs.visual_sample != 'record' && inputs.visual_sample != 'grid'
+        uses: actions/download-artifact@v4
+        with:
+          name: linux-reference
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.reference }}
+          path: artifacts/lab-linux/shots
+      - name: Apply the documentation-only control
+        if: inputs.visual_sample == 'docs'
+        run: echo 'Linux rendering control.' >> README.md
+      - name: Exercise the registered visual states
+        run: |
+          set -euo pipefail
+          start=$(date +%s)
+          pnpm exec playwright test --config tests/ux/design-lab/linuxSample.config.mjs
+          elapsed=$(( $(date +%s) - start ))
+          cd artifacts/lab-linux
+          echo "playwright_seconds=$elapsed" | tee -a runtime.txt
+          node --input-type=module <<'JS'
+          import fs from 'node:fs'
+          import assert from 'node:assert/strict'
+          const {stats} = JSON.parse(fs.readFileSync('report.json', 'utf8'))
+          console.log(stats)
+          const grid = process.env.NOMI_LINUX_SAMPLE === 'grid'
+          assert.equal(stats.expected, grid ? 325 : 20)
+          assert.equal(stats.skipped + stats.unexpected + stats.flaky, 0)
+          JS
+          find shots -type f -name '*.png' -print0 | sort -z | xargs -0 sha256sum > sha256.txt
+          expected=20
+          if [[ "$NOMI_LINUX_SAMPLE" == grid ]]; then expected=325; fi
+          test "$(wc -l < sha256.txt)" -eq "$expected"
+          if [[ "$NOMI_LINUX_SAMPLE" =~ ^(color|spacing|wrap)$ ]]; then
+            echo 'Unexpected pass: the screenshot did not detect the change.'
+            exit 1
+          fi
+      - name: Publish scratch reference for controls
+        if: success() && inputs.visual_sample == 'record'
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-reference
+          path: artifacts/lab-linux/shots/
+          if-no-files-found: error
+      - name: Preserve measurements and Playwright diffs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-visual-sample
+          path: |
+            artifacts/lab-linux/
+            test-results/**/*.png
           if-no-files-found: warn
