@@ -69,7 +69,7 @@ The final Vitest run passed 1,680 tests across 32 files. Removing the new declar
 - `electron/catalog/vendorProfiles20260918.test.ts`
 - `electron/shared/agentCapabilities/availableModelsSchema.ts`
 - `electron/shared/catalog/vendorModelAliases.ts`
-- `electron/shared/imageCapabilities/imageOutputCount.ts`
+- `electron/shared/modelArchetypes/imageOutputCount.ts`
 - `electron/shared/modelArchetypes/gptImage2.ts`
 - `electron/shared/modelArchetypes/gptImage25.ts`
 - `electron/shared/modelArchetypes/gptImage26.ts`

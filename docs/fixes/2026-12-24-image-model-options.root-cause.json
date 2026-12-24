@@ -19,7 +19,7 @@
     "electron/catalog/types.ts",
     "electron/shared/agentCapabilities/availableModelsSchema.ts",
     "electron/shared/catalog/vendorModelAliases.ts",
-    "electron/shared/imageCapabilities/imageOutputCount.ts",
+    "electron/shared/modelArchetypes/imageOutputCount.ts",
     "electron/shared/modelArchetypes/gptImage2.ts",
     "electron/shared/modelArchetypes/gptImage25.ts",
     "electron/shared/modelArchetypes/gptImage26.ts",
@@ -136,7 +136,7 @@
     },
     {
       "kind": "write",
-      "path": "electron/shared/imageCapabilities/imageOutputCount.ts",
+      "path": "electron/shared/modelArchetypes/imageOutputCount.ts",
       "symbol": "imageOutputCount"
     },
     {

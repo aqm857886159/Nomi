@@ -1,4 +1,4 @@
-import { imageOutputCount } from "../imageCapabilities/imageOutputCount";
+import { imageOutputCount } from "./imageOutputCount";
 import type { ModelParameterControl } from "../videoCapabilities/types";
 import type { ModelArchetype } from "./types";
 import { enumOptions } from "./enumLabels";

@@ -6904,6 +6904,10 @@
     {
       "path": "src/config/offlineCatalogBridge.ts",
       "reason": "Nomi 模型目录（档案模型 seedance-2 / gpt-image-2 与供应商行）的离线只读夹具：从设计实验室 nodeComposerBarLabKit 原样搬出，供实验室与官网活演示共用；内容是 Nomi 自己的目录契约，不是通用能力"
+    },
+    {
+      "path": "electron/shared/catalog/vendorModelAliases.ts",
+      "reason": "Nomi 模型目录的供应商官方模型别名归并表（如 APIMart nano-banana-pro-ext → gemini-3-pro-image-preview），属 Nomi 模型目录领域本身"
     }
   ],
   "genericZones": [

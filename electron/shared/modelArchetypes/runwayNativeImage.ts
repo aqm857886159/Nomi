@@ -1,5 +1,5 @@
 import { APIMART_GEMINI_PRO } from "../catalog/vendorModelAliases";
-import { imageOutputCount } from "../imageCapabilities/imageOutputCount";
+import { imageOutputCount } from "./imageOutputCount";
 import type { ModelParameterControl } from "../videoCapabilities/types";
 import type { ModelArchetype } from "./types";
 import {
