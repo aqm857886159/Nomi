@@ -11,13 +11,13 @@ import {
   listAllProjects,
   setProjectNodePrompt,
 } from './core'
-import { createDiskGateway, type PlanConfirmInfo, type ProjectGateway } from './gateway'
+import { createProjectGateway, type PlanConfirmInfo, type ProjectGateway } from './gateway'
 
 async function readRawProjectCanvas(projectId: string): Promise<{
   nodes: Array<{ id: string; prompt?: string; result?: unknown }>
   edges: unknown[]
 }> {
-  return await createDiskGateway(projectId).readDoc() as {
+  return await createProjectGateway(projectId).readDoc() as {
     nodes: Array<{ id: string; prompt?: string; result?: unknown }>
     edges: unknown[]
   }
@@ -61,7 +61,7 @@ describe('capabilityCore/core (磁盘网关：直写 project.json)', () => {
     const project = createNamedProject('能力核测试项目')
     expect(project.id).toBeTruthy()
     expect((await listAllProjects()).some((item) => item.id === project.id)).toBe(true)
-    const gateway = createDiskGateway(project.id)
+    const gateway = createProjectGateway(project.id)
 
     const { ids } = await addProjectNodes(gateway, [
       { kind: 'text', prompt: '一句产品脚本' },
@@ -91,6 +91,7 @@ describe('capabilityCore/core (磁盘网关：直写 project.json)', () => {
       const gateway: ProjectGateway = {
         readDoc: async () => ({ nodes: [], edges: [] }),
         apply: async () => { applyCount += 1 },
+        writeDocument: async () => { throw new Error('not a document test') },
         confirmPlan: async (info) => { planCalls.push(info); return planApproved },
       }
       return { gateway, planCalls, getApplyCount: () => applyCount }
@@ -122,7 +123,7 @@ describe('capabilityCore/core (磁盘网关：直写 project.json)', () => {
 
   it('删节点连带清边，落盘后边为空', async () => {
     const project = createNamedProject('删节点测试')
-    const gateway = createDiskGateway(project.id)
+    const gateway = createProjectGateway(project.id)
     const { ids } = await addProjectNodes(gateway, [{ kind: 'image' }, { kind: 'video' }])
     await connectProjectNodes(gateway, [{ source: ids[0], target: ids[1] }])
     const removed = await deleteProjectNodes(gateway, [ids[0]])

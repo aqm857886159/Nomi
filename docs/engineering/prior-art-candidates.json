@@ -161,6 +161,16 @@
       "target_area": "electron/shared/agentCapabilities/verbs/",
       "added_on": "2026-12-23",
       "status": "candidate"
+    },
+    {
+      "id": "vitest-browser-mode-product-tests",
+      "practice": "挂真组件的浏览器单测交给 Vitest Browser Mode：测试本身跑在浏览器页面里，打包、开页、样式都由它管，不用自己拼脚本和空页面。",
+      "evidence_tier": "official-spec",
+      "source": "https://vitest.dev/guide/browser/（2026-12-23 读）",
+      "how_to_trial": "把 src/design/agentFaceBlink.browser.test.ts（要模拟时钟）和 src/design/dialogName.browser.test.ts（要 axe）各改写一遍，断言不变。两份都过、耗时不超过现在的一倍，就把其余十份也换过去，删掉 src/design/productPage.testkit.ts。",
+      "target_area": "src/design/productPage.testkit.ts",
+      "added_on": "2026-12-23",
+      "status": "candidate"
     }
   ]
 }

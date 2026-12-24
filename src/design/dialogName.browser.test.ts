@@ -7,6 +7,7 @@ import { AxeBuilder } from '@axe-core/playwright'
 import { chromium, type Page } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { enTimelineEditor } from '../i18n/locales/timelineEditor'
+import { bundleProduct, openProductPage } from './productPage.testkit'
 
 // 弹窗的读屏名字由外壳给（Mantine Modal.Title → aria-labelledby），在真浏览器里用真组件量：
 // · axe-core 的 aria-dialog-name 规则：对话框必须有名字；
@@ -14,13 +15,6 @@ import { enTimelineEditor } from '../i18n/locales/timelineEditor'
 // · aria-labelledby 指向的元素文字就是名字本身（不带副标、封面、链接），元素上没有 aria-label 顶替。
 // 名字以外的头部内容（图标、副标、封面、来源链接）走外壳的 header 插槽，摆在名字旁边，不进名字。
 // 最后一格是量具自检：一个没有名字的对话框，axe 必须报、按名字必须找不到——量具瞎了这一格先红。
-
-async function bundle(contents: string): Promise<string> {
-  const require = createRequire(import.meta.url)
-  const { build } = createRequire(require.resolve('vite/package.json'))('esbuild')
-  const result = await build({ stdin: { contents, resolveDir: process.cwd(), loader: 'tsx' }, jsx: 'automatic', bundle: true, write: false, platform: 'browser', format: 'iife', loader: { '.css': 'empty', '.svg': 'dataurl', '.png': 'dataurl', '.jpg': 'dataurl', '.webp': 'dataurl', '.mp4': 'dataurl', '.md': 'text' }, logLevel: 'error', define: { 'process.env.NODE_ENV': '"development"', 'import.meta.url': '"http://localhost/"', 'import.meta.env': '{}' } })
-  return result.outputFiles[0].text
-}
 
 const SKILL_TITLE = 'Shot language'
 const LONG_TITLE = 'Create another high definition version of this sample draft?'
@@ -108,7 +102,7 @@ window.__mount = async (scene) => {
 
 let browser: Awaited<ReturnType<typeof chromium.launch>>
 let script = ''
-beforeAll(async () => { script = await bundle(HOST); browser = await chromium.launch() }, 120_000)
+beforeAll(async () => { script = await bundleProduct(HOST); browser = await chromium.launch() }, 120_000)
 afterAll(async () => { await browser?.close() })
 
 async function mount(scene: string): Promise<{ page: Page; expected: string | null; errors: string[] }> {
@@ -117,8 +111,7 @@ async function mount(scene: string): Promise<{ page: Page; expected: string | nu
   const page = await context.newPage()
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))
-  await page.setContent('<main id="root"></main>')
-  await page.addScriptTag({ content: script })
+  await openProductPage(page, { scripts: [script] })
   await page.evaluate((name) => (window as unknown as { __mount: (s: string) => Promise<void> }).__mount(name), scene)
   await page.locator(scene === 'keyboard' ? '[data-node-pointer-return]' : '[role="dialog"]').first().waitFor({ state: 'visible', timeout: 15_000 })
   const expected = await page.evaluate(() => (window as unknown as { __expected: string | null }).__expected)

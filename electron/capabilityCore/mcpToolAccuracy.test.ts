@@ -2,7 +2,7 @@
 // 「MCP profile 同一套剧本经 `tools/call` 跑，数字与 internal 相等」）。
 //
 // 内部那条已经有了（`tests/agent-runtime/lane-tool-accuracy.test.mts`，阶段 2：8/8）。
-// 这里跑的是**同一批畸形**，走真正的 `tools/call`（stdio 协议层 → 校验 → build → dispatch），
+// 这里跑的是**同一批畸形**，走真正的 `tools/call`（协议层 → 校验 → build → 本机服务），
 // 因为「两个 profile 同源」这句话的真正判据不是两份 schema 长得像，而是**同一个模型犯同一个错时，
 // 两边的下场一样**。
 //
@@ -17,7 +17,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
 vi.mock('electron', () => ({
   app: {
@@ -34,8 +34,7 @@ import { CAPABILITY_DIR_ENV, ensureToken, signMcpClient } from './security'
 import { createMcpConnectionContext } from './mcpConnectionContext'
 import { createProductionProjectSessionRuntime } from './projectSessionRuntime'
 import { createMcpProtocol, type McpTransport } from './mcpProtocol'
-import { dispatch } from './dispatcher'
-import { createDiskGateway } from './gateway'
+import { startRpcTransport } from './mcpRpcTransportTestUtils'
 import { MCP_TOOL_RESOLVER } from './mcpToolCatalog'
 import { validateToolArguments } from './mcpProtocol'
 
@@ -195,7 +194,7 @@ function measureWithoutTolerance(leaseHandle: string): number {
   return firstCallHits
 }
 
-function makeClient(context: Parameters<typeof dispatch>[2]) {
+function makeClient(invoke: McpTransport['invoke']) {
   const waiters: Array<(frame: Frame) => void> = []
   const frames: Frame[] = []
   const send = (frame: unknown) => {
@@ -213,8 +212,7 @@ function makeClient(context: Parameters<typeof dispatch>[2]) {
   }
   const protocol = createMcpProtocol({
     send,
-    invoke: (async (method: string, params: Record<string, unknown>) =>
-      dispatch(method, params, context)) as McpTransport['invoke'],
+    invoke,
     isAppOpen: () => false,
   })
   async function call(id: number, name: string, args: unknown): Promise<Frame> {
@@ -244,13 +242,9 @@ function occurrences(text: string): number {
 
 async function measure(): Promise<Measurement & { controlFirstCallHits: number }> {
   const fixture = await makeFixture()
-  const client = makeClient({
-    runTask: vi.fn(),
-    makeGateway: (projectId: string) => createDiskGateway(projectId),
-    productionRuns: {},
-    origin: { host: 'codex' as const },
-    projectSession: { authority: fixture.runtime.authority, connection: fixture.connection },
-  } as never)
+  const rpc = await startRpcTransport(fixture)
+  onTestFinished(rpc.close)
+  const client = makeClient(rpc.invoke)
   await client.initialize()
 
   const opened = await client.call(2, 'nomi_session_open', { bootstrap: { mode: 'current_project' } })
@@ -317,13 +311,9 @@ describe('R30 · MCP profile 的一次写对率与回合成功率', () => {
 
   it('容忍是捏合，不是放松 schema：真正缺 content 的写入仍然失败', async () => {
     const fixture = await makeFixture()
-    const client = makeClient({
-      runTask: vi.fn(),
-      makeGateway: (projectId: string) => createDiskGateway(projectId),
-      productionRuns: {},
-      origin: { host: 'codex' as const },
-      projectSession: { authority: fixture.runtime.authority, connection: fixture.connection },
-    } as never)
+    const rpc = await startRpcTransport(fixture)
+    onTestFinished(rpc.close)
+    const client = makeClient(rpc.invoke)
     await client.initialize()
     const opened = await client.call(2, 'nomi_session_open', { bootstrap: { mode: 'current_project' } })
     const leaseHandle = (JSON.parse(

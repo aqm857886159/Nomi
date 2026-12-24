@@ -4,6 +4,7 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { EXPORT_GATE_ID, writeAwaitingExportRun } from '../../tests/ux/_awaitingExportRun.mjs'
 import { handleCapabilityApply } from '../../src/workbench/capability/capabilityApplyHandler'
+import { createProjectSessionTestHarness } from '../../src/workbench/project/projectSessionTestHarness'
 import { buildProductionRunView } from '../../src/workbench/production/productionRunView'
 import { loadTimeline } from '../../src/workbench/timeline/kernel/timelineSavedForm'
 import { useWorkbenchStore } from '../../src/workbench/workbenchStore'
@@ -34,13 +35,17 @@ function film() {
 describe('制作流程导出没做出来', () => {
   let importRemoteUrl: ReturnType<typeof vi.fn>
   const before = useWorkbenchStore.getState().timeline
-  beforeEach(() => {
+  let projectSession: ReturnType<typeof createProjectSessionTestHarness>
+  beforeEach(async () => {
     importRemoteUrl = vi.fn(async ({ url }: { url: string }) => ({ ok: true, asset: { id: url, data: { url: `nomi-local://asset/${PROJECT}/assets/${path.basename(url)}` } } }))
     vi.stubGlobal('window', { nomiDesktop: { assets: { importRemoteUrl } }, location: { hash: '' }, dispatchEvent: vi.fn(), addEventListener: vi.fn(), removeEventListener: vi.fn() })
     vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true })))
+    // 导出读的是窗口里的时间轴，窗口只替自己打开着的那个项目办。
+    projectSession = createProjectSessionTestHarness()
+    await projectSession.open(PROJECT)
     useWorkbenchStore.setState({ timeline: film() })
   })
-  afterEach(() => { vi.unstubAllGlobals(); useWorkbenchStore.setState({ timeline: before }) })
+  afterEach(() => { projectSession.dispose(); vi.unstubAllGlobals(); useWorkbenchStore.setState({ timeline: before }) })
 
   async function approveExport(executeProductionExport?: () => Promise<never>) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-run-export-'))
