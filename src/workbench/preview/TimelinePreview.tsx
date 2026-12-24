@@ -329,7 +329,7 @@ export default function TimelinePreview({
 
   // 文字叠加层（字幕/标题卡）：当前帧 active 的文字 clip，按 stage 像素几何摆放。
   const activeTextClips = resolveActiveTextClipsAtFrame(timeline, playheadFrame)
-  // 选中的文字 clip → 控制条出字号/字体精确控件
+  const visibleExportError = exportError && isProjectOpen(exportError.projectId) ? exportError : null
   return (
     <section className={cn(
       'workbench-preview-player',
@@ -337,9 +337,25 @@ export default function TimelinePreview({
       // （合同 §2.2 要求它贴时间轴上沿）。padding 只给舞台区，transport 才能真正压到列底边。
       'relative h-full w-full min-w-0 min-h-0 flex flex-col bg-[var(--nomi-ink-05)]',
     )} aria-label={t('timelinePreview.player')}>
-      {exportError && isProjectOpen(exportError.projectId) ? <div role="status" className="m-0 px-3 py-2 text-caption text-nomi-danger" data-preview-export-error>{exportError.sentence ? <p className="m-0 max-h-48 overflow-y-auto whitespace-pre-line [overflow-wrap:anywhere]">{exportError.message}</p> : <SurfaceFailure raw={exportError.message} title={() => t('timelinePreview.exportFailed')} />}</div> : null}
+      {/* 按实际折行给失败清单留高。只有画面和控制条之外的空间用尽，正文才滚动。 */}
+      {visibleExportError ? (
+        <div
+          role="status"
+          data-preview-export-error
+          className={cn('px-3 py-2 text-caption text-nomi-danger', visibleExportError.sentence && 'flex min-h-0 flex-col')}
+        >
+          {visibleExportError.sentence ? (
+            <p className="m-0 overflow-y-auto whitespace-pre-line [overflow-wrap:anywhere]">{visibleExportError.message}</p>
+          ) : (
+            <SurfaceFailure raw={visibleExportError.message} title={() => t('timelinePreview.exportFailed')} />
+          )}
+        </div>
+      ) : null}
       {/* 测量区：stage 居中于此（控制条之上的可用高度），控制条作为下方独立一行不再压住画面。 */}
-      <div ref={playerRef} className="workbench-preview-player__stage-area min-h-0 min-w-0 flex-1 w-full grid place-items-center p-6">
+      <div ref={playerRef} className={cn(
+        'workbench-preview-player__stage-area min-w-0 flex-1 w-full grid place-items-center',
+        visibleExportError?.sentence ? 'min-h-32 px-6 py-3' : 'min-h-0 p-6',
+      )}>
       <div
         ref={stageRef}
         className={cn(

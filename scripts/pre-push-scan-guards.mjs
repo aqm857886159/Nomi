@@ -15,7 +15,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 
-import { scanEvidence, walkSites } from './lib/scanGuardDetect.mjs'
+import { scanEvidence, TEST_FILE, walkSites } from './lib/scanGuardDetect.mjs'
 import { implementationFiles } from './pre-push-gate-inputs.mjs'
 
 /** 默认只看代码类扩展名；扫非代码文件（技能 md、站点 html、json 夹具）的守卫在条目里写 exts: '*'。 */
@@ -41,6 +41,8 @@ export const SCAN_GUARDS = Object.freeze([
   // 2026-11-20：付费放行只在一个家判（spend.approval-decision）；遍历 src、electron 找误导性的恒真「算批准」回执（<1 秒）。
   { file: 'scripts/concept-owners-approval.node-test.mjs', roots: ['src', 'electron'], files: ['scripts/concept-owners-approval.mjs', 'scripts/concept-owners-scan.mjs'] },
   { file: 'scripts/asset-file-owner.node-test.mjs', roots: ['src/workbench/generationCanvas/nodes/versionCards'], files: ['eslint.config.mjs', 'src/workbench/assets/assetFileDeletion.ts', 'src/workbench/assets/removeAssetVersion.ts', 'src/workbench/assets/assetResultMutation.ts'] }, // 两种桥删除及版本面间接绕法片段必须报错，真实owner必须通过
+  // 2026-12-24：删 / 加了测试，测试世界的冻结名单（not-yet-migrated/*.json）要对得上；两条线删了测试、名单没跟着改，本机全绿到 CI 才红。
+  { file: 'tests/world/world.locks.test.mjs', match: TEST_FILE, files: ['tests/world/not-yet-migrated/fsLock.json', 'tests/world/not-yet-migrated/exportLock.json'] },
   // 2026-11-22：走查启动器手传目录的冻结名单对账；遍历 tests / scripts / evals 找名单外手传目录的走查启动调用（<2 秒）。
   { file: 'tests/ux/launcherDirs.test.mjs', roots: ['tests', 'scripts', 'evals'], files: ['tests/ux/not-yet-migrated/launcherDirs.json'] },
   { file: 'scripts/typecheck.node-test.mjs', roots: ['scripts'], exts: '*' }, // tsc 启动只归统一入口；新增文件也必须检查（<1 秒）。
@@ -191,10 +193,6 @@ export const SCAN_GUARDS = Object.freeze([
  * 扫描型守卫但不放进推送前的：{ reason, files }。理由只认「推送前真跑不了 / 太慢」，不认「懒得接」。
  */
 export const SCAN_GUARD_CI_ONLY = Object.freeze([
-  {
-    reason: '测试世界元测试：起一个子 vitest 跑 10 份固定夹具再对账，并核对 electron/settings 的写口名单；单跑远超 20 秒，推送前入口不跑，CI 的 vitest 车道里照跑',
-    files: ['tests/world/world.locks.test.mjs'],
-  },
   {
     reason: '编译车道（test:agent-runtime：tsc -p tests/agent-runtime → .tmp → node --test）：推送前入口不做 tsc 编译，改用 tsx 直跑实测 lane-open-graph 8 条里 5 条红、skill-catalog-migration 24 条里 2 条红（路径按编译产物目录写死），跑了也只会假红',
     files: ['tests/agent-runtime/lane-open-graph.test.mts', 'tests/agent-runtime/skill-catalog-migration.test.mts'],

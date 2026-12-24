@@ -189,7 +189,7 @@ function pricingFor(key: string, declared: ModelParameterControl): ModelPricing 
 
 /**
  * 创作者看到的约价（发送键、批量条、Agent 卡逐镜价同一条）：节点 → `priceRequest` → 价目主人 `quoteFinalRequest`，
- * 这一行在目录里填上 `pricing`（用户填的价优先）。返回加价部分；主人报不出用户填的价 → undefined。
+ * 这一行在目录里填上 `pricing`（用户填的价优先）。返回整单约价，主人报不出用户填的价 → undefined。
  */
 function priceOnNode(row: Row, node: GenerationCanvasNode, pricing: ModelPricing): number | undefined {
   const payload = priceRequest(node, { nodes: [node], edges: [] });
@@ -197,7 +197,7 @@ function priceOnNode(row: Row, node: GenerationCanvasNode, pricing: ModelPricing
   const now = store.readCatalog();
   const priced = { ...now, models: now.models.map((model) => model.vendorKey === row.vendor && model.modelKey === row.modelKey ? { ...model, pricing: { ...pricing, specCosts: [...pricing.specCosts] } } : model) };
   const price = quoteFinalRequest(payload, priced);
-  return price && price.kind !== "unknown" && price.origin === "catalog" && price.credits !== undefined ? price.credits - 100 : undefined;
+  return price && price.kind !== "unknown" && price.origin === "catalog" ? price.credits : undefined;
 }
 
 type Sent = { body: Record<string, unknown>; failure?: string };
@@ -291,7 +291,7 @@ describe("钉死四例：发出值 = 行上显示 = 约价（协调 2026-11-17 �
     expect(sent.failure).toBeUndefined();
     expect(sent.body["body.duration"]).toBe(wire);
     expect(shownOnNode(row, node, "duration")?.value).toBe(String(wire));
-    expect(priceOnNode(row, node, pricingFor("duration", rawDeclaration(row, modeId, "duration")!))).toBe(Number(wire));
+    expect(priceOnNode(row, node, pricingFor("duration", rawDeclaration(row, modeId, "duration")!))).toBe(100 + Number(wire));
   });
 
   it("外部助手给 Agnes 2.5 送数字 10：今天准入拒（parameter_type_mismatch），修后过准入、卡上是 10、约价按 10、发 \"10\"", async () => {
@@ -323,10 +323,12 @@ describe("全目录对拍：每个数字档下拉 × 每一档 × 存成数字�
       const wires = new Set<string>();
       for (const declaredOption of entry.declared.options) {
         const raw = declaredOption.value as string | number;
-        const seconds = admitNumber(raw)!;
+        const value = admitNumber(raw)!;
+        const outputs = entry.row.kind === "image" && entry.control.key === "n" ? value : 1;
+        const expectedPrice = (pricing.cost + value) * outputs;
         const wire = wireFor(entry, raw);
         const sends: Sent[] = [];
-        for (const stored of [seconds, String(seconds)]) {
+        for (const stored of [value, String(value)]) {
           const node = canvasNode(entry.row, entry.mode.id, { [entry.control.key]: stored });
           const sent = await sendNode(node);
           sends.push(sent);
@@ -334,9 +336,9 @@ describe("全目录对拍：每个数字档下拉 × 每一档 × 存成数字�
           if (sent.failure) { mismatches.push({ ...where, failure: sent.failure }); continue; }
           if (fieldsCarrying(sent, wire).length === 0) mismatches.push({ ...where, wanted: wire, body: sent.body });
           const shown = shownOnNode(entry.row, node, entry.control.key);
-          if (shown?.value !== String(seconds)) mismatches.push({ ...where, shown: shown ?? null });
+          if (shown?.value !== String(value)) mismatches.push({ ...where, shown: shown ?? null });
           const priced = priceOnNode(entry.row, node, pricing);
-          if (priced !== seconds) mismatches.push({ ...where, priced: priced ?? null });
+          if (priced !== expectedPrice) mismatches.push({ ...where, expectedPrice, priced: priced ?? null });
         }
         if (JSON.stringify(sends[0]) !== JSON.stringify(sends[1])) {
           mismatches.push({ vendor: entry.row.vendor, model: entry.row.modelKey, mode: entry.mode.id, raw, numberForm: sends[0], stringForm: sends[1] });
@@ -503,7 +505,7 @@ describe("两个时长字段打架的镜头（用户 / 协调 2026-11-17 定）"
     expect(rowHeadlineSeconds(row(), shot)).toMatch(/^12(\D|$)/);
     const created = createdNode(row(), planWith(shot), shot);
     expect(shownOnNode(row(), created, "duration")?.value).toBe("12");
-    expect(priceOnNode(row(), created, pricingFor("duration", rawDeclaration(row(), "text", "duration")!))).toBe(12);
+    expect(priceOnNode(row(), created, pricingFor("duration", rawDeclaration(row(), "text", "duration")!))).toBe(112);
     for (const node of [created, writtenBackNode(row(), planWith(shot), shot)]) {
       expect((await sendNode(node)).body["body.duration"]).toBe("12");
     }

@@ -1,4 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
+import { plannedInputFromCandidate } from '../../src/workbench/generationCanvas/agent/candidateNodeMeta'
+import { buildModelEntryIndex, buildPlannedNodeMeta } from '../../src/workbench/generationCanvas/agent/plannedNodeMeta'
+import { buildAgentModelEntries } from '../../src/workbench/generationCanvas/agent/availableModels'
+import { ASPECT_EXPLICIT_META_KEY } from '../../src/workbench/generationCanvas/nodes/aspectExplicit'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -49,6 +53,22 @@ describe('buildMaterializeShotsPayload · 锚种类与锚依赖（PR-0）', () =
 })
 
 describe('buildMaterializeShotsPayload', () => {
+  it('lands a derived ratio without turning it into an explicit choice', () => {
+    const entries = buildModelEntryIndex(buildAgentModelEntries([
+      { value: 'magi-2', label: 'MAGI-2', vendor: 'apimart', meta: { archetypeId: 'magi-2' } },
+    ]))
+    for (const explicit of [false, true]) {
+      const item = shot('video')
+      const candidate = { ...item.candidate, modelId: 'magi-2', mode: 'image_to_video', modeId: 'i2v',
+        parameters: { aspect_ratio: '1:1' }, ...(!explicit ? { derivedVideoAspectKey: 'aspect_ratio' } : {}) }
+      const payload = buildMaterializeShotsPayload(run([{ ...item, candidate }]), { projectRoot: null })!
+      const input = plannedInputFromCandidate(payload.shots[0]!.candidate)!
+      const meta = buildPlannedNodeMeta(input, entries)!
+      expect(meta.aspect_ratio).toBe('1:1')
+      expect(meta[ASPECT_EXPLICIT_META_KEY]).toBe(explicit ? true : undefined)
+    }
+  })
+
   it('投影完整草稿，included 仅决定付费批次；未生成时无 result', () => {
     const r = run([
       shot('a1', { role: 'anchor' }),

@@ -93,4 +93,14 @@ describe('director output operation ownership', () => {
     expect(runtime.persist).not.toHaveBeenCalled()
     expect(runtime.toast).not.toHaveBeenCalled()
   })
+
+  it('never burns character labels during takeScreenshot or recordVideo', async () => {
+    runtime.screenshot.mockResolvedValue({ url: 'asset:shot', localOnly: false })
+    const { api, captureFrame } = OutputsHarness()
+    expect(await api.takeScreenshot()).toBe(true)
+    expect(captureFrame).toHaveBeenLastCalledWith(expect.objectContaining({ burnLabels: false }))
+    expect(await api.recordVideo()).toBe(true)
+    expect(captureFrame).toHaveBeenLastCalledWith(expect.objectContaining({ burnLabels: false }))
+    expect(captureFrame.mock.calls.every(([request]) => request.burnLabels === false)).toBe(true)
+  })
 })
