@@ -510,7 +510,7 @@ describe('Wave P1 · Agent Runtime P0 Deterministic Fixes (PR #2)', () => {
         toolName: 'generate',
         code: 'generation_execution_failed',
         submissionStarted: false,
-        problem: { code: 'unknown_model', model: 'bad', nearest: '--api-key demo987', allowed: ['--lease-handle=demo987', '720P'] },
+        problem: { code: 'unknown_model', nearest: '--api-key demo987', allowed: ['--lease-handle=demo987', '720P'] },
         fallbackCode: 'tool_execution_failed',
         nextAction: '',
       });
