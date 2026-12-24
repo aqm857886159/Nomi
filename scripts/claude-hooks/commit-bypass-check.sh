@@ -30,15 +30,9 @@
 set +e
 
 INPUT="$(cat)"
-# 纯 bash 快速跳过与提交/杀进程无关的命令（保留 \u 转义兜底），零 python3 启动。
+# 纯 bash 快速跳过：仅当不含 git / pkill / killall 且不含引号或转义拆分字符（'、\"、\\、\u）时才跳过，防止 com''mit / g''it 绕过。
 case "$INPUT" in
-  *commit*|*merge*|*cherry-pick*|*revert*|*rebase*|*pull*|*pkill*|*killall*|*core.hooksPath*|*--no-verify*|*HUSKY*|*SKIP_SIMPLE_GIT_HOOKS*|*LEFTHOOK*|*\\u*) ;;
-  *git*)
-    case "$INPUT" in
-      *" am"*|*"	am"*|*"am "*|*"\\nam"*) ;;
-      *) exit 0 ;;
-    esac
-    ;;
+  *git*|*pkill*|*killall*|*\\u*|*"'"*|*'\"'*|*'\\'*|*core.hooksPath*|*--no-verify*|*HUSKY*|*SKIP_SIMPLE_GIT_HOOKS*|*LEFTHOOK*) ;;
   *) exit 0 ;;
 esac
 

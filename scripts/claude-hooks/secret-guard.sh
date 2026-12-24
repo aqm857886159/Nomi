@@ -5,9 +5,9 @@
 set +e
 
 INPUT="$(cat)"
-# 纯 bash 快速跳过不含 add（也不含 JSON unicode 转义）的命令，零 python3 启动。
+# 纯 bash 快速跳过：仅当不含 git 且不含引号或转义拆分字符（'、\"、\\、\u）时才跳过，防止 a''dd / g''it 绕过。
 case "$INPUT" in
-  *add*|*\\u*) ;;
+  *git*|*\\u*|*"'"*|*'\"'*|*'\\'*) ;;
   *) exit 0 ;;
 esac
 

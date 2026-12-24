@@ -197,6 +197,8 @@ function checkCommandDetection(root, problems) {
  */
 const SECRET_GUARD_MATRIX = [
   { cmd: 'git add -f secret.db', expect: 'block', label: '基线 `add -f`' },
+  { cmd: "git a''dd -f x", expect: 'block', label: '引号拆分子命令 `git a\'\'dd -f`' },
+  { cmd: "g''it add -f x", expect: 'block', label: '引号拆分命令名 `g\'\'it add -f`' },
   { cmd: 'git -c x=y add --force secret.db', expect: 'block', label: '`git -c` 后再 `add --force`' },
   { cmd: 'echo "git add -f secret.db"', expect: 'allow', label: '引号内出现该词组' },
   { cmd: 'git commit -m x', expect: 'allow', label: '正常提交' },
@@ -206,6 +208,8 @@ const SECRET_GUARD_MATRIX = [
 const COMMIT_BYPASS_MATRIX = [
   { cmd: 'git commit --no-verify -m x', expect: 'block', label: '基线 `commit --no-verify`' },
   { cmd: 'git commit -n -m x', expect: 'block', label: '基线 `commit -n`' },
+  { cmd: "git com''mit -n -m x", expect: 'block', label: '引号拆分子命令 `git com\'\'mit -n`' },
+  { cmd: "g''it commit -n -m x", expect: 'block', label: '引号拆分命令名 `g\'\'it commit -n`' },
   { cmd: 'git commit -nm x', expect: 'block', label: '短选项簇 `-nm` 含 n' },
   { cmd: 'git -c core.pager=cat commit --no-verify -m x', expect: 'block', label: '`git -c` 后再 --no-verify' },
   { cmd: 'git -C /tmp commit --no-verify -m x', expect: 'block', label: '`git -C` 后再 --no-verify' },
