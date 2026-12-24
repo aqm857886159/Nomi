@@ -618,7 +618,7 @@ describe('每类错误都说得出「该干嘛」（2026-07-30 拍板：主按�
 describe('动作表：每类主 / 次动作都写在表里，改一类不许带动别的类', () => {
   // 穷举：漏写一类 → check:test-types 红（Record 要求每个 kind 都在）。
   const EVERY_KIND: Record<GenerationReason, true> = {
-    'local-refusal': true, auth: true, balance: true, quota: true, 'poll-timeout': true, network: true, 'model-config': true,
+    'local-refusal': true, auth: true, balance: true, quota: true, 'poll-timeout': true, network: true, 'no-complete-reply': true, 'model-config': true,
     'model-kind-mismatch': true, 'model-not-open': true, 'model-unavailable-upstream': true, 'model-retired': true,
     'image-route-disabled': true, 'account-gate': true, 'content-policy': true, 'input-image-blocked': true,
     'asset-upload-failed': true, 'asset-too-large': true, 'asset-invalid': true, 'reference-unfetchable': true, 'reference-not-in-use': true, 'aspect-ratio-unsupported': true,

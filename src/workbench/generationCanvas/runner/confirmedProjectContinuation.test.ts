@@ -392,7 +392,7 @@ it.each(['append', 'replace'] as const)('failed streamed %s stops until the user
   const failed = useGenerationCanvasStore.getState().nodes.find(candidate => candidate.id === node.id)!
   expect(failed.status).toBe('error')
   const revised: TiptapDocJson = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'revised document' }] }] }
-  useGenerationCanvasStore.getState().updateNode(node.id, { contentJson: revised })
+  useGenerationCanvasStore.getState().writeNodeBody(node.id, revised)
   await confirmAndRunNode(node.id, { initiator: 'user' })
   expect(stream).toHaveBeenCalledTimes(2)
   expect(calls.execute).toHaveBeenCalledTimes(2)
@@ -415,10 +415,10 @@ it.each(['append', 'replace'] as const)('failed streamed %s preserves a manual e
   await session.open('project-a')
   const doc = (text: string): TiptapDocJson => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] })
   const node = useGenerationCanvasStore.getState().addNode({ kind: 'text', prompt: 'approved instruction', meta: { modelVendor: 'v', modelKey: 'm', textGenMode: mode } })
-  useGenerationCanvasStore.getState().updateNode(node.id, { contentJson: doc('approved initial document') })
+  useGenerationCanvasStore.getState().writeNodeBody(node.id, doc('approved initial document'))
   const stream = vi.fn<NonNullable<GenerateTextOptions['runTextStream']>>(async (_vendor, _request, _projectId, options) => {
     options.onDelta?.('failed partial chunk')
-    useGenerationCanvasStore.getState().updateNode(node.id, { contentJson: doc('manual user document') })
+    useGenerationCanvasStore.getState().writeNodeBody(node.id, doc('manual user document'))
     throw new TypeError('fetch failed')
   })
   const executor: GenerationNodeExecutor = async (current, context) => generateText(current, {

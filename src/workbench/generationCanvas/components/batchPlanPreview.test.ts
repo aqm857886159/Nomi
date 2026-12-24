@@ -172,7 +172,7 @@ describe('runPlanWithToasts concurrency', () => {
     afterEach(async () => { await i18n.changeLanguage('zh-CN') })
 
     it.each([
-      ['全部完成', { successes: made(3), skipped: [], failures: [] }, 'success', '已完成 3 个', 'Completed 3'],
+      ['一张不少', { successes: made(3), skipped: [], failures: [] }, 'success', '已完成 3 个', 'Completed 3'],
       ['停了一张，后面两张没轮到', { successes: made(3), skipped: [...unmade('stopped', 1), ...unmade('upstream', 2)], failures: [] }, 'info',
         '已完成 3 个 · 停了 1 个 · 接在后面的 2 个没生成', 'Completed 3 · Stopped 1 · 2 connected after that were not generated'],
       ['一张都没完成', { successes: [], skipped: [...unmade('stopped', 1), ...unmade('upstream', 1)], failures: [] }, 'info',

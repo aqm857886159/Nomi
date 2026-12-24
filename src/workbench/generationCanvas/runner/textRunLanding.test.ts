@@ -98,7 +98,7 @@ async function leaveProject({ save = true } = {}): Promise<void> {
 const saved = (id: string) => disk.get(PROJECT)!.payload.generationCanvas.nodes.find((candidate) => candidate.id === id)!
 async function comeBack(): Promise<void> {
   await session.open(PROJECT)
-  store().restoreSnapshot(structuredClone({ edges: [], groups: [], selectedNodeIds: [], ...disk.get(PROJECT)!.payload.generationCanvas }) as never)
+  store().restoreSnapshot(structuredClone(disk.get(PROJECT)!.payload.generationCanvas) as never)
 }
 
 beforeEach(async () => {

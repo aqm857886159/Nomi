@@ -7,7 +7,7 @@
         "electron/harness/runtime/pi/observeStream.mts::class:NativeStreamTimeout/parameter:phase/type-union",
         "electron/harness/runtime/pi/observeStream.mts::function:observeNativeStream/variable:arm/parameter:phase/type-union"
       ],
-      "survivingOwner": "electron/shared/agentCapabilities/transportContracts.ts::interface:RuntimeErrorFacts/property:timeoutPhase/type-union"
+      "survivingOwner": "electron/shared/agentCapabilities/transportContracts.ts::type:RuntimeErrorFacts/property:timeoutPhase/type-union"
     },
     {
       "reason": "2026-09-14 修「配置里的 NOMI_SETTINGS_DIR 指向别的/已删除 profile 也要如实判死」时，按这两条 debt 自己写的收敛办法做掉：中立模块 electron/shared/mcpConnectionContract.ts 导出 MCP_CONFIG_STATES as const tuple，主进程 mcpConfig.ts 与渲染层 mcpBridgeTypes.ts 的 McpConfigState 全部从它 derive，两份字面量联合删除。根因合同 docs/fixes/2026-09-14-mcp-connection-truthfulness.root-cause.json。",
@@ -702,7 +702,7 @@
         "idle"
       ],
       "reason": "RuntimeErrorFacts.timeoutPhase 区分 native stream 在第一段正文之前超时与出字中途的空闲超时，决定错误事实与诊断文案；laneStreamObserver 的异常和 arm 参数都只是 runtime port 合同的投影，应从该导出接口 derive。2026-12-23 删掉 first-response（合同 docs/fixes/2026-12-23-lane-first-response-deadline.root-cause.json）：响应头到没到不再单分一份预算。",
-      "site": "electron/shared/agentCapabilities/transportContracts.ts::interface:RuntimeErrorFacts/property:timeoutPhase/type-union"
+      "site": "electron/shared/agentCapabilities/transportContracts.ts::type:RuntimeErrorFacts/property:timeoutPhase/type-union"
     },
     {
       "members": [
