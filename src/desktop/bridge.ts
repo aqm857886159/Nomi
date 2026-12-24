@@ -18,6 +18,7 @@ import type { ComfyCandidateTestPayload, ComfyCandidateTestResult } from './comf
 import type { CanvasReadSurfaceBridge } from '../../electron/shared/surfacePortBinding'
 import type { CapabilityApplyOutcome } from '../../electron/shared/capabilityApplyReply'
 import type { CanvasOpenRunEntry } from '../../electron/shared/canvas/canvasResendDecide'
+import type { CanvasRecoveryEvent } from '../../electron/shared/canvas/canvasRecoveryEvent'
 import type { CanvasScopeStamp } from '../../electron/shared/canvas/canvasNodeScopeSnapshot'
 import type { LaneBridge } from '../workbench/ai/lane/laneClient'
 import type { GenerationResolvePlanEnvelope, GenerationResolvePlanRequest } from '../../electron/shared/videoCapabilities/planResolutionContracts'
@@ -276,10 +277,10 @@ export type DesktopBridge = DesktopMediaBridge &
     comfyuiInterrupt?: (promptId: string) => Promise<ComfyuiCancelResult>
     onComfyuiProgress?: (callback: (event: unknown) => void) => () => void
   }
-  /** S5-a/b 画布事件 → 单写者日志仓库(seq/脱敏/截断在主进程单点);read 供 hydrate 尾部重放与轨迹。 */
+  /** S5-a/b 画布事件 → 单写者日志仓库(seq 与落盘在主进程单点);recoveryTail 供重开项目时接回画布。 */
   events?: {
     append: (projectId: string, events: unknown[]) => Promise<{ ok: boolean; count: number; lastSeq: number }>
-    read: (projectId: string, fromSeq: number) => Promise<{ ok: boolean; events: unknown[] }>
+    recoveryTail: (projectId: string, afterSeq: number) => Promise<CanvasRecoveryEvent[]>
     generationEtaStats?: (projectId: string) => Promise<{ ok: boolean; stats: unknown[] }>
   }
   /** 提示词库:主进程聚合公开仓库提示词(图/视频)+1h 缓存,renderer 取全量后本地过滤。

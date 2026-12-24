@@ -9,7 +9,6 @@ import type { Api, JsonValue, Model, RetryPolicy, Usage } from '@earendil-works/
 import type { SessionEntry, SessionProjection } from '@earendil-works/pi-coding-agent';
 import { isLaneInputMessage } from '../shared/agentLane/laneInputMessage.js';
 import type { LaneInputMessage } from '../shared/agentLane/laneDesktopContracts.js';
-import { formatAgentContextSnapshot } from '../shared/agentContextSnapshot.js';
 import { FILM_IMAGE_MAX_BASE64 } from '../shared/agentCapabilities/filmSheet.js';
 import { previewMetadataSchema } from '../shared/agentCapabilities/timelineRead.js';
 import { mentionAsFileName, projectPromptForSend } from '../shared/storyboard/promptMentions.js';
@@ -455,7 +454,6 @@ export async function maybeCompactLaneSession(input: {
     ? [
         formatLaneModelIndex(withResolvedLaneAvailableModels(latest.context, options.availableModels)),
         formatLaneAmbientFocus(latest.context),
-        formatAgentContextSnapshot(latest.context.contextSnapshot),
       ].filter(Boolean).join('\n\n')
     : '';
   const { messagesToSummarize, turnPrefixMessages } = await projectCompactionMessages(

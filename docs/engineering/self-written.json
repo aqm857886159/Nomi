@@ -2019,6 +2019,10 @@
       "reason": "项目工作区：项目身份、清单、迁移的盘上形态"
     },
     {
+      "path": "electron/projects/canvasChangeLog.ts",
+      "reason": "画布事件：主进程改了盘上的画布，把改前改后的差别记成我们自己的画布事件（卡片、连线、组）"
+    },
+    {
       "path": "electron/projects/projectCanvasWrite.ts",
       "reason": "项目库：目录、最近项目与项目身份"
     },

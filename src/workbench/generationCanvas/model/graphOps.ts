@@ -69,7 +69,9 @@ export function connectNodes(
   if (edges.some((edge) => edge.source === source && edge.target === target && edge.mode === mode && edge.targetParamKey === targetParamKey)) return edges
   // order = 该 target 现有入边数：保住「放入顺序」= 数组参考 character1..N 的真相源（audit 2026-06-16 §1d）。
   // 全模式单调（不按 mode 分桶）→ 数组槽落槽用单调序、首尾帧用 mode 位置偏好，互不打架。
+  // 指定的序号要是已被同两点的另一条线占了，就往后排：序号进 id，照用会造出两条同 id 的线，改一条动两条。
   const order = typeof explicitOrder === 'number' && Number.isFinite(explicitOrder)
+    && !edges.some((edge) => edge.id === createEdgeId(source, target, explicitOrder))
     ? explicitOrder
     : nextEdgeOrderForTarget(edges, target)
   return [...edges, { id: createEdgeId(source, target, order), source, target, mode, order, ...(targetParamKey ? { targetParamKey } : {}) }]

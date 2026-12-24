@@ -16,6 +16,14 @@
       "symbol": "createLaneToolInputBoundary"
     },
     {
+      "path": "electron/agentLane/laneHostRecovery.mts",
+      "symbol": "settleLaneToolResult"
+    },
+    {
+      "path": "electron/shared/agentLane/laneFailureFromDecision.ts",
+      "symbol": "laneFailureFromDecision"
+    },
+    {
       "path": "electron/shared/agentLane/laneToolContract.ts",
       "symbol": "toolArgumentsRejected"
     },
@@ -26,6 +34,14 @@
     {
       "path": "electron/shared/generationProblem.ts",
       "symbol": "generationProblemModelText"
+    },
+    {
+      "path": "electron/shared/generationProblem.ts",
+      "symbol": "generationProblemNextActionEn"
+    },
+    {
+      "path": "electron/shared/agentCapabilities/admissionRejectionHints.ts",
+      "symbol": "admissionNextActionEn"
     },
     {
       "path": "electron/capabilityCore/generationDocumentPlan.ts",
@@ -90,6 +106,10 @@
     {
       "path": "electron/shared/agentLane/toolInputIssues.ts",
       "symbol": "closeKeys"
+    },
+    {
+      "path": "electron/shared/agentLane/laneToolFailureEnvelope.ts",
+      "symbol": "hasCredentialBearingDiagnostic"
     }
   ],
   "forbidden_derivations": [],
@@ -98,6 +118,8 @@
     "electron/agentLane/laneHost.mts",
     "electron/agentLane/laneHostDrive.mts",
     "electron/agentLane/laneHostRecovery.mts",
+    "electron/agentLane/laneDesktopTools.ts",
+    "electron/agentLane/laneExtendedTools.ts",
     "electron/agentLane/laneTools.mts",
     "electron/agentLane/laneRuntimePort.ts",
     "electron/shared/agentLane/laneFailureFromDecision.ts",

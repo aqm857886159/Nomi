@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import os from 'node:os'
-import { appendEvents, readEvents, resetEventLogStateForTests, setEventLogProjectDirResolverForTests } from '../../../electron/events/eventLogRepository'
+import { appendEvents, readEvents, readRecoveryTail, resetEventLogStateForTests, setEventLogProjectDirResolverForTests } from '../../../electron/events/eventLogRepository'
 import { ensureLocalAssetPreview } from '../../../electron/assets/localFileImport'
 import { applyCanvasNodePatch } from '../../../electron/projects/projectCanvasWrite'
 import { setCanvasEventProjectIdProvider } from '../generationCanvas/events/canvasEventEmitter'
@@ -52,7 +52,7 @@ async function open(letter: 'A' | 'B' | 'C', beforeBind?: () => void, prepare?: 
     ok: true, value: await saveWorkspaceProject(projectId, input, deps),
   }))
   const events = {
-    read: vi.fn(async (owner: string, fromSeq: number) => ({ events: readEvents(owner, { fromSeq }) })),
+    recoveryTail: vi.fn(async (owner: string, afterSeq: number) => readRecoveryTail(owner, afterSeq)),
     append: vi.fn(async (owner: string, batch: Parameters<typeof appendEvents>[1]) => ({
       lastSeq: appendEvents(owner, batch).at(-1)?.seq ?? 0,
     })),
@@ -372,7 +372,9 @@ describe('v0.24.1 project persistence', () => {
     expect(readDisk().payload.generationCanvas.nodes.find(node => node.id === live.id)?.result).toMatchObject(result)
     await reopen()
     expect(canvas().nodes.find(node => node.id === live.id)).toMatchObject({ result, status: 'success', runs: [expect.objectContaining({ id: run.id, taskId: run.taskId, resultId: result.id, status: 'success' })], prompt: 'edited before close' })
-    expect(events.read.mock.lastCall?.[1]).toBe(readEvents(original.id).at(-1)?.seq)
+    // 存盘位置后面只有主进程改盘的那一笔：它已经在项目文件里，重开再放一遍，结果不变。
+    const saved = events.recoveryTail.mock.lastCall?.[1] ?? 0
+    expect(readEvents(original.id, { fromSeq: saved }).map(event => [event.source, event.type])).toEqual([['system', 'canvas.node.updated']])
   })
 
   it('replays only the unsaved second edit of a project opened without a cursor', async () => {
@@ -393,7 +395,7 @@ describe('v0.24.1 project persistence', () => {
     await reopen()
     expect(canvas().nodes[0].prompt).toBe('second edit in the log')
     expect(firstSeq).toBeGreaterThan(0)
-    expect(events.read.mock.lastCall?.[1]).toBe(firstSeq)
+    expect(events.recoveryTail.mock.lastCall?.[1]).toBe(firstSeq)
     canvas().updateNodePrompt(id, 'after restart')
     canvas().undo()
     expect(canvas().nodes[0].prompt).toBe('second edit in the log')
@@ -415,7 +417,7 @@ describe('v0.24.1 project persistence', () => {
 
   it('still saves the manifest with its confirmed cursor on append failure', async () => {
     const { readDisk, events, original } = await open('B')
-    const confirmed = events.read.mock.lastCall?.[1] ?? original.payload.generationCanvasLastSeq
+    const confirmed = events.recoveryTail.mock.lastCall?.[1] ?? original.payload.generationCanvasLastSeq
     events.append.mockRejectedValueOnce(new Error('append failed'))
     canvas().updateNodePrompt(canvas().nodes[0].id, 'saved without append')
     await flushPendingWorkbenchProjectSaves()
