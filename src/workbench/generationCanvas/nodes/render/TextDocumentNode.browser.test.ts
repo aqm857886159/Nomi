@@ -16,6 +16,7 @@ import { ReactFlowProvider } from '@xyflow/react'
 import i18n from './src/i18n'
 import { NomiPreviewHost } from './src/design/previewHost'
 import TextDocumentNode from './src/workbench/generationCanvas/nodes/render/TextDocumentNode'
+import { NodeEmptyStateContext } from './src/workbench/generationCanvas/nodes/render/NodeEmptyStateContext'
 import TextNodeComposer from './src/workbench/generationCanvas/nodes/TextNodeComposer'
 import { NodeFailureReport } from './src/workbench/generationCanvas/nodes/NodeErrorReport'
 import { applyPushedCatalogSnapshot } from './src/config/modelCatalogCache'
@@ -51,7 +52,7 @@ function Shown() {
   if (shown === 'writing') return <div style={{ width: 700, height: 500 }}><WorkbenchEditor /></div>
   return <div data-workspace-input-active="true" style={{ display: 'flex', gap: 24 }}>
     {node ? <div>
-      <div data-node tabIndex={0} style={{ position: 'relative', width: 340, height: 320 }}><NodeFailureReport node={node} onFeedback={nothing} /><TextDocumentNode node={node} /></div>
+      <div data-node tabIndex={0} style={{ position: 'relative', width: 340, height: 320 }}><NodeFailureReport node={node} onFeedback={nothing} /><NodeEmptyStateContext.Provider value={{ engaged: Boolean(beside), readOnly: false }}><TextDocumentNode node={node} /></NodeEmptyStateContext.Provider></div>
       {beside ? <div style={{ width: 340 }}><TextNodeComposer inFlow node={node} visualSize={{ width: 340, height: 320 }} readOnly={false} onFeedback={(message) => window.pageErrors.push(message)} /></div> : null}
     </div> : null}
     {other ? <div data-beside style={{ width: 340, height: 320 }}><TextDocumentNode node={other} /></div> : null}
