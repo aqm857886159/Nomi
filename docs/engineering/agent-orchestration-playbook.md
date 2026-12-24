@@ -236,7 +236,9 @@ L1 正本在 `CLAUDE.md` 与 `rules.json` `COORD`（2026-09-26 曾有 ~7 个会�
 
 （2026-09-27 等合并收据的轮询循环悄悄挂住，CI 已绿却停了十几分钟。）
 
-- 任务书固定要求：**禁 `--watch`、禁 Monitor、禁后台任务后直接交卷**；超 10 分钟长命令启动前删哨兵，用 `(cmd; echo $? > /tmp/<名>.exit)` 写退出码，`sleep 60` 轮询哨兵（封顶 25 轮），避免 `| tail` 掩盖失败。
+- 任务书固定禁 `--watch`、禁无限期 Monitor；等待方式按执行环境分两类写：
+  - **后台任务结束会自动叫醒的执行环境**：直接用自带唤醒通知，**不要空转轮询**。
+  - **叫不醒的执行环境（如 `codex exec`）**：超 10 分钟长命令启动前删哨兵，用 `(cmd; echo $? > /tmp/<名>.exit)` 写退出码，`sleep 60` 轮询哨兵（封顶 25 轮），避免 `| tail` 掩盖失败。
 - 每个等待用带次数上限的 `until` 循环；结束回合前确认至少有一个 ≤15 分钟会叫醒自己的后台任务 / 定时巡查兜底（防会话压缩或后台任务被杀变死信），醒来顺手扫所有在途任务。
 - 长期监视用「记行号 + 取新行 + sleep」轮询，不用 `tail -f`（Windows 孤儿进程，见 [`execution-modes.md`](execution-modes.md) §3）。
 - 用户离开休息时，只有真要拍板的事才通知（对比表 + 推荐项）；例行进度不打扰。
@@ -255,8 +257,14 @@ L1 正本在 `CLAUDE.md` 与 `rules.json` `COORD`（2026-09-26 曾有 ~7 个会�
 
 方向检查（RW）执行点与提交前缀如实写规则住 [`docs/engineering-rules.md`](../engineering-rules.md)（`RW`）；派工与提交检查由 `scripts/check-dispatch-brief.mjs`、`scripts/check-direction-trailer.mjs`、`scripts/edit-time-reminder.mjs` 承担。
 
-- **省 token 七条**（正本 `rules.json` R27，派工检查细则见 `scripts/check-dispatch-brief.mjs`）：不读大文件全文、按 `line-capacity.mjs` 余量开并先派 Mac2、默认 Sonnet 不嵌套派工、任务书写清范围/不碰清单/停点、确定性活脚本化、长输出落文件、卡住 3 次停下报告。
-- **第 7 条（官方缓存、计费与上下文规则）**：实测结论、字段与去重方法已收归 [`read-official-cache-rules-before-designing-lines.md`](../lessons/read-official-cache-rules-before-designing-lines.md)。
+- **省 token 七条**（正本 `rules.json` R27，派工检查细则见 `scripts/check-dispatch-brief.mjs`）：
+  1. 协调会话不读大文件全文（先看大小和标题按段读，读子 agent 结论不读过程）。
+  2. 并行数按 `§19.7` 第 1 条余量开（先派 Mac2）；默认 Sonnet，不再派子 agent。
+  3. 任务书写清范围、不碰清单、停点，交货报告要短（发前跑 `scripts/check-dispatch-brief.mjs`）。
+  4. 确定性的活（雷达、扫描、收据、统计）用脚本跑，不交给模型。
+  5. 长输出落文件只看摘要，同一文件不反复读。
+  6. 卡住 3 次就停下报告，不硬磨。
+  7. 设计派线、等待、上下文、线型之前，先读官方的缓存和计费文档，用真实轨迹算账，做完用 usage 验证（实测结论、字段与去重方法见 [`read-official-cache-rules-before-designing-lines.md`](../lessons/read-official-cache-rules-before-designing-lines.md)）。
 - **限制**：`git commit --no-verify` 可绕过 commit-msg；「评测掉分回滚 / 同线第 3 轮 / 第三个特例分支」无 git 信号，靠任务书检查（仅认「第 N 轮」）与人工。
 
 ## 22. 效率：只留真风险的关（2026-11-22 用户）
