@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { DirectorObject, DirectorScene } from '../model/directorTypes'
-import { describeCharacterPositions, isDefaultCharacterName } from './describeCharacterPositions'
+import { describeCapturedFramePositions, describeCharacterPositions, isDefaultCharacterName } from './describeCharacterPositions'
 
 function character(id: string, name: string, position: { x: number; y: number; z: number }, extra: Partial<DirectorObject> = {}): DirectorObject {
   return {
@@ -124,5 +124,53 @@ describe('describeCharacterPositions', () => {
       subjectPositions: { a: { x: -1.8, y: 0, z: 0 }, b: { x: 1.8, y: 0, z: 0 } },
       locale: 'en',
     })).toBe('Left to right in frame: Alice (left), Bob (right)')
+  })
+
+  it('excludes off-screen characters outside viewport NDC bounds (X/Y beyond [-1, 1])', () => {
+    const offRight = makeScene([
+      character('a', 'Alice', { x: -1.5, y: 0, z: 0 }),
+      character('b', 'Bob', { x: 40, y: 0, z: 0 }),
+    ])
+    expect(describeCharacterPositions({ scene: offRight, camera: frontCamera, locale: 'en', openingFrame: true })).toBe('')
+
+    const offLeft = makeScene([
+      character('a', 'Alice', { x: -40, y: 0, z: 0 }),
+      character('b', 'Bob', { x: 1.5, y: 0, z: 0 }),
+    ])
+    expect(describeCharacterPositions({ scene: offLeft, camera: frontCamera, locale: 'en', openingFrame: true })).toBe('')
+
+    const offVerticalAndTwoInFrame = makeScene([
+      character('high', 'Sky', { x: 0, y: 20, z: 0 }),
+      character('low', 'Floor', { x: 0, y: -20, z: 0 }),
+      character('a', 'Alice', { x: -1.5, y: 0, z: 0 }),
+      character('b', 'Bob', { x: 1.5, y: 0, z: 0 }),
+    ])
+    expect(describeCharacterPositions({ scene: offVerticalAndTwoInFrame, camera: frontCamera, locale: 'en', openingFrame: true }))
+      .toBe('In the opening frame, left to right: Alice (left), Bob (right)')
+  })
+
+  it('returns empty string for black opening frames even when a camera readback is present', () => {
+    const scene = makeScene([
+      character('a', 'Alice', { x: -1.5, y: 0, z: 0 }),
+      character('b', 'Bob', { x: 1.5, y: 0, z: 0 }),
+    ])
+    expect(describeCapturedFramePositions({
+      scene,
+      readback: { cameraId: 'black', camera: frontCamera, subjectPositions: {} },
+      locale: 'en',
+      openingFrame: true,
+    })).toBe('')
+    expect(describeCapturedFramePositions({
+      scene,
+      readback: { cameraId: null, camera: frontCamera, subjectPositions: {} },
+      locale: 'en',
+      openingFrame: true,
+    })).toBe('')
+    expect(describeCapturedFramePositions({
+      scene,
+      readback: { cameraId: 'cam-1', camera: frontCamera, subjectPositions: {} },
+      locale: 'en',
+      openingFrame: true,
+    })).toBe('In the opening frame, left to right: Alice (left), Bob (right)')
   })
 })

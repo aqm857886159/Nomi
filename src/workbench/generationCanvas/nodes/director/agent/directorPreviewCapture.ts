@@ -22,6 +22,7 @@ import type { DirectorProject } from '../model/directorTypes'
 import { programCameraIdAt } from '../model/programCamera'
 import { sceneContentEndSeconds } from '../model/timeGrid'
 import { attachCameraMoveForNode } from './attachCameraMoveForNode'
+import { buildPreviewAttachDirective } from './attachCameraMoveToTarget'
 import { frameTimes } from './cameraMoveSchedule'
 import { DIRECTOR_PREVIEW_DISMISSED_URL_KEY } from './directorPreviewReferenceLifecycle'
 
@@ -87,20 +88,23 @@ export function applyPreviewCaptured(nodeId: string, revision: string, videoUrl:
     : undefined
   // 用户显式删掉旧预演后，重渲出的新 URL 只是新的、尚未挂接的产物；只有导演台「出成片」这条显式入口才恢复挂接。
   const dismissed = target?.meta?.[DIRECTOR_PREVIEW_DISMISSED_URL_KEY]
+  const normalizedLayout = characterLayout?.trim() || undefined
   const outcome = typeof dismissed === 'string' && dismissed.trim()
     ? { kind: 'noop' as const }
-    : attachCameraMoveForNode(preview.targetNodeId, videoUrl, { kind: 'preview', cuts, notes: preview.notes ?? [], ...(characterLayout ? { characterLayout } : {}) })
+    : attachCameraMoveForNode(preview.targetNodeId, videoUrl, buildPreviewAttachDirective({ notes: preview.notes, characterLayout: normalizedLayout }, cuts))
   return inProposal(preview, () => {
     if (outcome.kind === 'patch' && preview.targetNodeId) useGenerationCanvasStore.getState().updateNode(preview.targetNodeId, outcome.patch)
     const fresh = useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === nodeId)
     const freshProject = normalizeDirectorProject(fresh?.meta?.[DIRECTOR_PROJECT_META_KEY] ?? project)
+    const { characterLayout: _previousLayout, ...previewWithoutLayout } = preview
     const next: DirectorPreviewMeta = {
-      ...preview,
+      ...previewWithoutLayout,
       status: 'ready',
       videoUrl,
       ...(assetId ? { assetId } : {}),
       durationSeconds: output.duration,
       ...(outcome.kind === 'patch' ? { attach: outcome.mode } : {}),
+      ...(normalizedLayout ? { characterLayout: normalizedLayout } : {}),
       sourceFingerprint,
       updatedAt: Date.now(),
     }

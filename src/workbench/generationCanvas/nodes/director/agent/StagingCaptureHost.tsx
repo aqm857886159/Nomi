@@ -21,7 +21,7 @@ import { DIRECTOR_NODE_KIND, DIRECTOR_PROJECT_META_KEY, STAGING_AUTO_CAPTURE_MET
 import { normalizeDirectorProject } from '../model/directorProject'
 import type { DirectorProject } from '../model/directorTypes'
 import { attachStagingReference, readStagingAutoCapture } from './createStagingReferenceNode'
-import { describeCharacterPositions } from './describeCharacterPositions'
+import { describeCapturedFramePositions } from './describeCharacterPositions'
 import { DirectorHeadlessCapture, type HeadlessCaptureResult } from './DirectorHeadlessCapture'
 import { notifyHostOutcome } from './hostNotice'
 import { computeMediaMetaPatch } from '../../../nodes/nodeSizing'
@@ -88,12 +88,10 @@ export function StagingCaptureHost(): JSX.Element | null {
         const current = useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === nodeId)
         const project = normalizeDirectorProject(current?.meta?.[DIRECTOR_PROJECT_META_KEY] ?? node.meta?.[DIRECTOR_PROJECT_META_KEY])
         const activeScene = project.scenes.find((item) => item.id === project.activeSceneId) ?? project.scenes[0]
-        const readback = capture.frameReadbacks[0]
-        const stagingCharacterPositions = activeScene && readback
-          ? describeCharacterPositions({
+        const stagingCharacterPositions = activeScene
+          ? describeCapturedFramePositions({
             scene: activeScene,
-            camera: readback.camera,
-            subjectPositions: readback.subjectPositions,
+            readback: capture.frameReadbacks[0],
             aspect: capture.width / Math.max(1, capture.height),
           })
           : ''

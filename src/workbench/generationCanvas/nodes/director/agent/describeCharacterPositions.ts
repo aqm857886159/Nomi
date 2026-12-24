@@ -85,7 +85,17 @@ export function describeCharacterPositions({
     const point = new THREE.Vector3(world.x, world.y, world.z)
     const distance = cameraOrigin.distanceTo(point)
     point.project(captureCamera)
-    if (!Number.isFinite(point.x) || !Number.isFinite(point.z) || point.z < -1 || point.z > 1) continue
+    if (
+      !Number.isFinite(point.x) ||
+      !Number.isFinite(point.y) ||
+      !Number.isFinite(point.z) ||
+      point.x < -1 ||
+      point.x > 1 ||
+      point.y < -1 ||
+      point.y > 1 ||
+      point.z < -1 ||
+      point.z > 1
+    ) continue
     projected.push({ name, ndcX: point.x, distance })
   }
 
@@ -115,4 +125,31 @@ export function describeCharacterPositions({
   return locale === 'en'
     ? `Left to right in frame: ${parts.join(', ')}`
     : `画面从左到右：${parts.join('、')}`
+}
+
+export type DescribeFrameReadbackInput = {
+  scene: Pick<DirectorScene, 'objects' | 'visible'>
+  readback: { cameraId: string | null; camera: CaptureCameraReadback | null; subjectPositions?: Readonly<Record<string, Vec3>> } | null | undefined
+  aspect?: number
+  locale?: CharacterPositionsLocale
+  openingFrame?: boolean
+}
+
+/** 从离屏采帧回读描述画面内人物位置：黑场或无有效机位时一律返回空串（黑场帧仍会携带默认视口相机回读）。 */
+export function describeCapturedFramePositions({
+  scene,
+  readback,
+  aspect,
+  locale,
+  openingFrame,
+}: DescribeFrameReadbackInput): string {
+  if (!readback || !readback.cameraId || readback.cameraId === 'black' || !readback.camera) return ''
+  return describeCharacterPositions({
+    scene,
+    camera: readback.camera,
+    subjectPositions: readback.subjectPositions,
+    aspect,
+    locale,
+    openingFrame,
+  })
 }

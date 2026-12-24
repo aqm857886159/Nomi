@@ -88,6 +88,8 @@ export type DirectorPreviewMeta = Readonly<{
   durationSeconds?: number
   /** 动作库没有的细节动作（编译器报 missing_asset 的那些）：挂接时写进视频节点提示词，交给视频模型演。 */
   notes?: readonly string[]
+  /** 预演出片首帧按节目机位投影的角色画面位置（无烧录标签时交给模型识别谁在左侧/右侧）；随预演持久化，出成片 / 换模型对账共用。 */
+  characterLayout?: string
   /** 这份预演是对哪份工程渲染的（`directorPreviewSourceFingerprint`）：之后工程被手改过 = 预演过期（`directorPreviewIsStale`）。旧预演没有这一项：新鲜度未知，按过期处理（付费前重渲一次，本机免费）。 */
   sourceFingerprint?: string
   updatedAt: number
@@ -159,7 +161,7 @@ export function directorPreviewSpendBlock(
     const target = nodes.find((node) => node.id === nodeId)
     if (target && latest.preview.videoUrl) {
       if (isDirectorPreviewDismissed(target, latest.preview.videoUrl)) return null
-      if (!previewAttachIsCurrent(target as GenerationCanvasNode, latest.preview.videoUrl, { kind: 'preview', cuts: [], notes: latest.preview.notes ?? [] })) {
+      if (!previewAttachIsCurrent(target as GenerationCanvasNode, latest.preview.videoUrl, { kind: 'preview', cuts: [], notes: latest.preview.notes ?? [], ...(latest.preview.characterLayout ? { characterLayout: latest.preview.characterLayout } : {}) })) {
         return { reason: 'not_attached', directorNodeId: latest.node.id }
       }
     }

@@ -49,7 +49,7 @@ export function lastAttachedCameraMoveUrl(target: Pick<GenerationCanvasNode, 'me
   return readAttachedUrl(target.meta || {})
 }
 
-/** 3D-BOX 整段预演：逐镜实测（文字兜底用）+ 动作库缺的细节动作（交给视频模型）。 */
+/** 3D-BOX 整段预演：逐镜实测（文字兜底用）+ 动作库缺的细节动作 + 首帧角色画面位置（交给视频模型）。 */
 export type AttachPreviewDirective = Readonly<{
   kind: 'preview'
   cuts: readonly Readonly<{ start: number; end: number; shotSize: string | null; move: string }>[]
@@ -57,6 +57,20 @@ export type AttachPreviewDirective = Readonly<{
   /** 预演出片首帧按节目机位投影的角色画面位置（无烧录标签时交给模型识别谁在左侧/右侧）。 */
   characterLayout?: string
 }>
+
+/** 预演挂接指令的唯一构造口：写回 / 出成片 / 换模型对账都走这里，确保 notes 与 characterLayout 不会在重挂时丢失。 */
+export function buildPreviewAttachDirective(
+  preview: Readonly<{ notes?: readonly string[]; characterLayout?: string }>,
+  cuts: AttachPreviewDirective['cuts'],
+): AttachPreviewDirective {
+  const characterLayout = preview.characterLayout?.trim()
+  return {
+    kind: 'preview',
+    cuts,
+    notes: preview.notes ?? [],
+    ...(characterLayout ? { characterLayout } : {}),
+  }
+}
 
 /** 预演写进提示词的各行都带标记：换修订时整块替换，不叠旧文字。 */
 const PREVIEW_CAMERA_MARK = '3D-BOX 预演运镜：'
