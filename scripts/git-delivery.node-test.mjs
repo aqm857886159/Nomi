@@ -1118,6 +1118,85 @@ test('H4b a cancelled M1 ignores a shared-suite Docs Gate Autosync failure, reco
   assert.ok(pureCancel.cancelled.some((entry) => entry.sha === f2.m1))
 })
 
+test('H4b mac-runner-cancelled run (Quality Gate failure + only cancelled macOS jobs) counts as pure cancellation, not intermediateFailure', async (t) => {
+  const { options, runs, m1, m2, m3, tip } = batchFixture(t)
+  const macCancelledRun = { ...mainRun, id: 51496947060, head_sha: m1, conclusion: 'failure' }
+  const loadMacRun = (extraFailedJob = null) => listCommitCheckRuns({
+    repository: options.repository,
+    commitSha: m1,
+    runCommand: async (_, args) => {
+      const route = args.at(-1)
+      const jobs = green().filter((c) => c.name !== 'Quality Gate').map((job) => {
+        if (job.name === 'Mac Package' || job.name === 'Design Lab (macOS) visual') {
+          return { ...job, conclusion: 'cancelled', head_sha: m1, run_id: macCancelledRun.id }
+        }
+        if (extraFailedJob && job.name === extraFailedJob) {
+          return { ...job, conclusion: 'failure', head_sha: m1, run_id: macCancelledRun.id }
+        }
+        return { ...job, head_sha: m1, run_id: macCancelledRun.id }
+      })
+      return {
+        stdout: JSON.stringify(
+          route.includes('/jobs') ? { jobs, total_count: jobs.length } : { workflow_runs: [macCancelledRun] },
+        ),
+      }
+    },
+  })
+
+  // Positive: all Linux green + ONLY macOS jobs cancelled + Quality Gate failure -> pure cancelled[]
+  runs.set(m1, await loadMacRun())
+  const { receipt, receiptPath, state } = await verifyMergedDelivery(options)
+  assert.equal(receipt.kind, 'batch-descendant-ci-evidence')
+  assert.equal(receipt.verifiedOnSha, m3)
+  assert.equal(receipt.intermediateFailures, undefined)
+  const m1Entry = receipt.cancelled.find((entry) => entry.sha === m1)
+  assert.ok(m1Entry, 'Mac-cancelled run must be placed in cancelled[]')
+  assert.equal(m1Entry.check.id, 51496947060)
+  assert.equal(m1Entry.check.conclusion, 'failure')
+  assert.deepEqual(m1Entry.cancelledChecks.map((c) => c.name).toSorted(), ['Design Lab (macOS) visual', 'Mac Package'])
+  assert.equal((await verifyMergedDelivery(options)).reused, true)
+  // Tamper check: dropping cancelledChecks from a Quality Gate=failure cancellation must fail validation
+  for (const badCancelledEntry of [
+    { sha: m1, check: m1Entry.check },
+    { sha: m1, check: m1Entry.check, cancelledChecks: [] },
+    { sha: m1, check: m1Entry.check, cancelledChecks: [checkRun('Unit (1)', 'failure')] },
+  ]) {
+    const edited = { ...receipt, cancelled: [badCancelledEntry, receipt.cancelled.find((entry) => entry.sha === m2)] }
+    delete edited.checksum
+    edited.checksum = createHash('sha256').update(JSON.stringify(edited)).digest('hex')
+    assert.throws(() => validateReceipt(edited, { ...options, state }), (e) => e.code === 'invalid_receipt')
+    write(receiptPath, JSON.stringify(edited))
+    await assert.rejects(verifyMergedDelivery(options), (e) => e.code === 'invalid_receipt')
+  }
+
+  // Negative (a): ANY real non-aggregator failure alongside cancelled macOS jobs MUST NOT be classified as cancelled[]
+  const mixed = batchFixture(t)
+  mixed.runs.set(mixed.m1, await loadMacRun('Unit (1)'))
+  const mixedReceipt = (await verifyMergedDelivery(mixed.options)).receipt
+  assert.ok(!mixedReceipt.cancelled.some((entry) => entry.sha === mixed.m1), 'mixed failure must NOT be in cancelled[]')
+  assert.equal(mixedReceipt.intermediateFailures.length, 1)
+  assert.equal(mixedReceipt.intermediateFailures[0].sha, mixed.m1)
+  assert.deepEqual(mixedReceipt.intermediateFailures[0].failedChecks.map((c) => c.name), ['Unit (1)'])
+
+  // Negative (a2): advisory check failure alongside cancelled macOS jobs MUST NOT be classified as pure cancelled[]
+  const mixedAdvisory = batchFixture(t)
+  mixedAdvisory.runs.set(mixedAdvisory.m1, [...await loadMacRun(), checkRun('Core Flow Smoke (used)', 'failure')])
+  const advisoryReceipt = (await verifyMergedDelivery(mixedAdvisory.options)).receipt
+  assert.ok(!advisoryReceipt.cancelled.some((entry) => entry.sha === mixedAdvisory.m1), 'non-green advisory job must NOT be silently treated as pure cancelled[]')
+  assert.equal(advisoryReceipt.intermediateFailures.length, 1)
+
+  // Negative (a3): mixed failure with NO subsequent green run refuses receipt
+  const mixedNoGreen = batchFixture(t)
+  mixedNoGreen.runs.set(mixedNoGreen.m1, await loadMacRun('Unit (1)'))
+  mixedNoGreen.runs.set(mixedNoGreen.m3, [checkRun('Quality Gate', 'failure')])
+  mixedNoGreen.runs.set(mixedNoGreen.tip, [checkRun('Quality Gate', 'failure')])
+  await assert.rejects(verifyMergedDelivery(mixedNoGreen.options), (e) =>
+    e.code === 'required_checks_failed' && e.details.failedSha === mixedNoGreen.m1)
+
+  // Keep tip aligned on original fixture
+  git(options.cwd, ['update-ref', 'refs/remotes/origin/main', tip])
+})
+
 test('H4b missing prior evidence or an unknown baseline cannot certify a middle merge', async (t) => {
   const { options, runs, base, m1, m2 } = batchFixture(t)
   runs.delete(m1)

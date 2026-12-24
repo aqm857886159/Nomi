@@ -20,7 +20,7 @@ export async function mainPushChecks(sha, get) {
   }
   if (run.status !== 'completed') return []
   const terminal = { name: 'Quality Gate', status: 'completed', conclusion: run.conclusion, id: run.id, html_url: run.html_url }
-  if (!['success', 'cancelled'].includes(run.conclusion)) return [terminal]
+  if (!['success', 'cancelled', 'failure'].includes(run.conclusion)) return [terminal]
   // A check suite can also contain Docs Gate Autosync. Only this workflow run owns the evidence.
   const { jobs, total_count: count } = await get(
     `actions/runs/${run.id}/jobs?filter=latest&per_page=100`,
@@ -35,6 +35,11 @@ export async function mainPushChecks(sha, get) {
       throw new Error('Inconsistent main run and job conclusions')
     }
     return jobs
+  }
+  if (run.conclusion === 'failure') {
+    // Keep the workflow terminal state first while exposing job conclusions so pure runner
+    // cancellations (e.g. only macOS jobs cancelled) stay distinguishable from real job failures.
+    return [terminal, ...jobs.filter((job) => job.name !== 'Quality Gate')]
   }
   // always() can leave a failed aggregate even on a cancelled run. Keep the workflow's
   // terminal state distinct from that artefact, retaining real failures in individual jobs.

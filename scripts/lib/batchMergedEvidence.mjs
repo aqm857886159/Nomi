@@ -116,13 +116,24 @@ export function mergedCheckRequirement({ cwd, commitSha, coveredShas = [commitSh
 
 function cancellation(checks) {
   const gate = latestCheck(checks, 'Quality Gate')
-  if (gate?.status !== 'completed' || gate.conclusion !== 'cancelled') return null
-  if (checks.some((c) => !CORE_SMOKE_ADVISORY_CHECK_NAMES.includes(c.name) &&
-    c.status === 'completed' && !['success', 'skipped', 'cancelled'].includes(c.conclusion))) return null
-  return receiptCheck(gate)
+  if (gate?.status !== 'completed') return null
+  if (gate.conclusion === 'cancelled') {
+    if (checks.some((c) => !CORE_SMOKE_ADVISORY_CHECK_NAMES.includes(c.name) &&
+      c.status === 'completed' && !['success', 'skipped', 'cancelled'].includes(c.conclusion))) return null
+    return { check: receiptCheck(gate) }
+  }
+  if (gate.conclusion !== 'failure') return null
+  const nonAgg = checks.filter((c) => c.name !== 'Quality Gate')
+  if (nonAgg.some((c) => c.status !== 'completed' || !['success', 'skipped', 'cancelled'].includes(c.conclusion))) {
+    return null
+  }
+  const cancelledChecks = nonAgg.filter((c) => c.conclusion === 'cancelled').map(receiptCheck)
+  if (cancelledChecks.length === 0) return null
+  return { check: receiptCheck(gate), cancelledChecks }
 }
 
 function intermediateFailure(checks) {
+  if (cancellation(checks)) return null
   const gate = latestCheck(checks, 'Quality Gate')
   if (gate?.status !== 'completed') return null
   const failedChecks = checks
@@ -189,8 +200,18 @@ function validateBatch(cwd, state, receipt) {
   for (const sha of intermediates) {
     if (cancelled[cancelIdx]?.sha === sha) {
       const entry = cancelled[cancelIdx++]
-      if (!isDeepStrictEqual(cancellation([entry.check]), entry.check)) invalid('missing cancellation')
-      expectedCancelled.push({ sha, check: entry.check })
+      if (entry.cancelledChecks !== undefined) {
+        if (!Array.isArray(entry.cancelledChecks) || entry.cancelledChecks.length === 0) invalid('missing cancellation')
+        const verified = cancellation([entry.check, ...entry.cancelledChecks])
+        if (!verified?.cancelledChecks || !isDeepStrictEqual(verified, { check: entry.check, cancelledChecks: entry.cancelledChecks })) {
+          invalid('missing cancellation')
+        }
+        expectedCancelled.push({ sha, ...verified })
+      } else {
+        const verified = cancellation([entry.check])
+        if (!verified || verified.cancelledChecks || !isDeepStrictEqual(verified.check, entry.check)) invalid('missing cancellation')
+        expectedCancelled.push({ sha, check: verified.check })
+      }
     } else if (failures[failIdx]?.sha === sha) {
       const entry = failures[failIdx++]
       if (!Array.isArray(entry.failedChecks)) invalid('missing failure checks')
@@ -336,9 +357,9 @@ export async function collectEvidence({
       const fixedByPr = parsePrNumber(fixedBySubject)
       for (const commit of coveredShas.slice(0, -1)) {
         const commitChecks = observed.get(commit) ?? []
-        const cancelCheck = cancellation(commitChecks)
-        if (cancelCheck) {
-          cancelled.push({ sha: commit, check: cancelCheck })
+        const cancelEntry = cancellation(commitChecks)
+        if (cancelEntry) {
+          cancelled.push({ sha: commit, ...cancelEntry })
           continue
         }
         const failEntry = intermediateFailure(commitChecks)
