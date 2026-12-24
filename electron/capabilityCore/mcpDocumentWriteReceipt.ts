@@ -17,6 +17,19 @@ function proposalFor(input: Readonly<{
   }
 }
 
+function friendlyReceiptConflict(error: unknown): unknown {
+  if (error && typeof error === 'object' && (error as { code?: unknown }).code === 'revision_conflict') {
+    return Object.assign(
+      new Error(
+        'Another write to this script just updated it. Wait a moment, read the script to see the latest content, then send your write again.',
+        { cause: error },
+      ),
+      { code: 'revision_conflict' as const },
+    )
+  }
+  return error
+}
+
 /**
  * The MCP transport is allowed to request a document write, but it never owns
  * the durable journal. The main-process service prepares before crossing the
@@ -30,13 +43,18 @@ export async function executeMcpDocumentWriteWithReceipt(input: Readonly<{
   const proposalId = `mcp-document-${crypto.randomUUID()}`
   const proposal = proposalFor({ proposalId, operation: input.operation })
   const current = input.service.read()
-  const preparing = input.service.write({
-    expectedRevision: current?.revision ?? 0,
-    proposalId,
-    operationId: `mcp-document-prepare:${proposalId}`,
-    lifecycle: 'preparing',
-    proposal,
-  })
+  let preparing: ReturnType<ProjectAgentProposalReceiptService['write']>
+  try {
+    preparing = input.service.write({
+      expectedRevision: current?.revision ?? 0,
+      proposalId,
+      operationId: `mcp-document-prepare:${proposalId}`,
+      lifecycle: 'preparing',
+      proposal,
+    })
+  } catch (error) {
+    throw friendlyReceiptConflict(error)
+  }
   try {
     const result = await input.execute()
     if (!result || typeof result !== 'object' || (result as { applied?: unknown }).applied !== true) {
@@ -63,6 +81,6 @@ export async function executeMcpDocumentWriteWithReceipt(input: Readonly<{
     } catch {
       // Preserve the original failure; the orphan is evidence for recovery.
     }
-    throw error
+    throw friendlyReceiptConflict(error)
   }
 }

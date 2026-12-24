@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { GenerationHandOver, GenerationPresentation, ProductionRun } from '../../../../electron/shared/contracts/productionRunTypes'
 import type { ToolReceipt, V4FlowItem } from '../v4/agentPanelV4Types'
-import { flowItemGenerations, receiptLine, receiptShotNodeIds } from './generationReceiptFacts'
+import { scopeFactsOf } from '../../generationCanvas/runner/generationScopeFacts'
+import type { GenerationCanvasNode, GenerationNodeStatus } from '../../generationCanvas/model/generationCanvasTypes'
+import { flowWithReceipts, flowItemGenerations, receiptLine, receiptShotNodeIds, receiptShots } from './generationReceiptFacts'
 
 const NOW = '2026-10-24T00:00:00.000Z'
 
@@ -63,19 +65,91 @@ describe('receiptShotNodeIds：收据下挂哪几镜', () => {
     expect(receiptShotNodeIds(runs, 'op-1')).toEqual([])
     expect(receiptShotNodeIds({}, 'op-1')).toEqual([])
   })
-})
 
-describe('receiptLine：收据那一句（板 card.done）', () => {
-  it('有视频说「段」；那几段节点都出了结果才说「已生成」，否则是「已发出」', () => {
-    expect(receiptLine([{ kind: 'video', status: 'running' }, { kind: 'video', status: 'success' }])).toEqual({ unit: 'video', phase: 'sent' })
-    expect(receiptLine([{ kind: 'video', status: 'success' }, { kind: 'video', status: 'success' }])).toEqual({ unit: 'video', phase: 'generated' })
-    expect(receiptLine([{ kind: 'image', status: 'success' }])).toEqual({ unit: 'image', phase: 'generated' })
+  it('已交接且标记 canvasDetached（按 detachShotNodes 删掉 nodeId）的镜头仍保留在 receiptShots 中，并带上镜号与原标题', () => {
+    const detached = run({ shotIds: ['s1', 's2', 's3'], openedAt: NOW, fromGate: 0, handOvers: [handOver('s1', 'accepted'), handOver('s2', 'accepted'), handOver('s3', 'accepted')], closed })
+    detached.generationPlan!.shots![1]!.canvasDetached = true
+    detached.generationPlan!.shots![1]!.title = '雨又落下'
+    delete detached.generationPlan!.shots![1]!.nodeId
+    detached.generationPlan!.shots![2]!.canvasDetached = true
+    detached.generationPlan!.shots![2]!.title = '   '
+    delete detached.generationPlan!.shots![2]!.nodeId
+    expect(receiptShotNodeIds({ a: detached }, 'op-1')).toEqual(['node-s1'])
+    expect(receiptShots({ a: detached }, 'op-1')).toEqual([
+      { nodeId: 'node-s1', detached: false },
+      { nodeId: undefined, detached: true, shotNumber: 2, title: '雨又落下' },
+      { nodeId: undefined, detached: true, shotNumber: 3 },
+    ])
   })
 
-  it('节点被删了、在画布上失败了都不算生成了（发过了就是「已发出」）', () => {
-    expect(receiptLine([{ kind: 'video', status: 'success' }, undefined])).toEqual({ unit: 'video', phase: 'sent' })
-    expect(receiptLine([{ kind: 'video', status: 'error' }])).toEqual({ unit: 'video', phase: 'sent' })
-    expect(receiptLine([])).toEqual({ unit: 'image', phase: 'sent' })
+  it('单镜 plan.canvasDetached（无 shots、nodeId 已删）仍保留在 receiptShots 中', () => {
+    const single = run({ shotIds: ['cand-1'], openedAt: NOW, fromGate: 0, handOvers: [handOver('cand-1', 'accepted')], closed })
+    delete single.generationPlan!.shots
+    delete single.generationPlan!.nodeId
+    single.generationPlan!.canvasDetached = true
+    expect(receiptShotNodeIds({ a: single }, 'op-1')).toEqual([])
+    expect(receiptShots({ a: single }, 'op-1')).toEqual([{ nodeId: undefined, detached: true }])
+    expect(receiptLine(receiptShots({ a: single }, 'op-1').map(() => undefined))).toMatchObject({
+      phase: 'incomplete', total: 1, completed: 0, failed: 0,
+    })
+  })
+})
+
+describe('receiptLine · canvas parity on the same nodes', () => {
+  it.each([
+    ['generating', ['success', 'running', 'queued']],
+    ['generating', ['error', 'success', 'queued']],
+    ['generated', ['success', 'success']],
+    ['failed', ['error', 'error']],
+    ['partial', ['success', 'success', 'error']],
+  ] as const)('%s for %j', (phase, statuses) => {
+    const nodes = statuses.map((status: GenerationNodeStatus, index): GenerationCanvasNode => ({
+      id: String(index), kind: 'video', status, title: 'shot', prompt: '', position: { x: 0, y: 0 }, categoryId: 'shots',
+    }))
+    const canvas = scopeFactsOf({ nodes, edges: [] }, { busy: 'status' }).items
+    expect(receiptLine(nodes)).toMatchObject({
+      unit: 'video', phase, total: canvas.length,
+      completed: canvas.filter(item => item.settled).length,
+      failed: canvas.filter(item => item.failed).length,
+    })
+  })
+
+  it('keeps the image unit, separates zero-failure incomplete batches from partial failures, and never awards a check to absent or unresolved nodes', () => {
+    const image = { kind: 'image', status: 'success' } as const
+    expect(receiptLine([image])).toMatchObject({ unit: 'image', phase: 'generated', completed: 1 })
+    for (const other of [undefined, { kind: 'image', status: 'idle' }, { kind: 'image', status: 'recoverable' }] as const) {
+      expect(receiptLine([image, other])).toMatchObject({ unit: 'image', phase: 'incomplete', completed: 1, total: 2, failed: 0 })
+      expect(receiptLine([other])).toMatchObject({ unit: 'image', phase: 'incomplete', completed: 0, total: 1, failed: 0 })
+    }
+    expect(receiptLine([{ kind: 'video', status: 'error' }, undefined])).toMatchObject({ unit: 'video', phase: 'partial', completed: 0, total: 2, failed: 1 })
+    expect(receiptLine([])).toBeNull()
+  })
+})
+
+describe('one receipt per operation, with the original row indices', () => {
+  const tool = (operationId: string): V4FlowItem => ({
+    kind: 'tool', receipt: { label: 'Generate', action: 'video', status: 'output-available', generation: { operationId } },
+  })
+  const reply: V4FlowItem = { kind: 'assistant', status: 'complete', text: 'Still running… check the task list for progress.' }
+  const user: V4FlowItem = { kind: 'user', text: 'Make a video.' }
+  const flow = [user, tool('one'), reply, reply, user, tool('two'), reply]
+  it('closes each turn after all prose, before the next user, without consuming a single message', () => {
+    const rows = flowWithReceipts(flow, undefined)
+    expect(rows).toEqual([
+      ...flow.slice(0, 4).map((item, index) => ({ item, index })), { operationId: 'one' },
+      ...flow.slice(4).map((item, index) => ({ item, index: index + 4 })), { operationId: 'two' },
+    ])
+  })
+
+  it('places only the active offer under its own record, or once at the tail when still unrecorded', () => {
+    const positions = (id: string) => flowWithReceipts(flow, id).map(row => 'item' in row ? row.index : row.operationId)
+    expect(positions('two')).toEqual([0, 1, 2, 3, 'one', 4, 5, 'two', 6])
+    expect(positions('new')).toEqual([0, 1, 2, 3, 'one', 4, 5, 6, 'two', 'new'])
+  })
+
+  it('keeps distinct calls in order, and a repeated record does not duplicate its group', () => {
+    const rows = flowWithReceipts([tool('a'), tool('b'), tool('a'), reply], undefined)
+    expect(rows.slice(4)).toEqual([{ operationId: 'a' }, { operationId: 'b' }])
   })
 })
 

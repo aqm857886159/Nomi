@@ -1,13 +1,19 @@
 // 设计实验室时间预算的回归测试：超预算必须判红并点名哪一道、多少分钟；正常耗时判绿。
 // 旧案：2026-12-14 #1931 逐格孤字检查把 Design Lab 拖到 40 分钟被 CI 取消，只剩「cancelled」。
 import { describe, expect, it } from 'vitest'
-import { createStageClock, judgeBudget, LAB_BUDGET_MS } from './labBudget.mjs'
+import { createStageClock, judgeBudget, LAB_BUDGET_MS, orphanShards, STATES_PER_ORPHAN_SHARD } from './labBudget.mjs'
 
 const MIN = 60_000
 
 describe('设计实验室时间预算', () => {
   it('预算是 30 分钟，留给 CI 的 40 分钟超时足够的余量', () => {
     expect(LAB_BUDGET_MS).toBe(30 * MIN)
+  })
+
+  it('短末行的片数跟着格数走：多出一格就多开一片，永远没有哪一片超过每片的格数', () => {
+    expect(orphanShards(STATES_PER_ORPHAN_SHARD)).toEqual([1])
+    expect(orphanShards(STATES_PER_ORPHAN_SHARD + 1)).toEqual([1, 2])
+    expect(orphanShards(STATES_PER_ORPHAN_SHARD * 20)).toHaveLength(20)
   })
 
   it('正常耗时判绿（main 上平时 6–9 分钟）', () => {

@@ -1,15 +1,12 @@
 import { setTimeout as delay } from "node:timers/promises";
+import { desktopT } from "../desktopStrings";
+import type { DraftCanvasLanding } from "../shared/agentLane/draftCanvasLanding";
 import { isOperationTerminal, operationState } from "./mcpOperationResult";
-import { stripInternalEnrichFields } from "./mcpResultEnrich";
 import type { ProgressReporter } from "./mcpProgress";
-import type { GenerationGateChallengeProjection, GenerationGateConfirmation } from "./mcpProtocol";
-import { generationDenialOutcome } from "./mcpGateConfirmation";
-import { buildToolErrorOutcome } from "./mcpToolErrorResults";
 
 export type SemanticGenerationFlowDependencies = {
   progress?: ProgressReporter;
   invoke: (method: string, params: Record<string, unknown>, signal?: AbortSignal) => Promise<unknown>;
-  requestConfirmation: (challenge: GenerationGateChallengeProjection, signal?: AbortSignal) => Promise<GenerationGateConfirmation>;
   buildResult: (toolName: string, args: Record<string, unknown>, result: unknown) => Record<string, unknown>;
   reply: (id: unknown, result: unknown) => void;
   locale: () => "zh-CN" | "en";
@@ -65,7 +62,12 @@ export async function waitForOperation(
   }
 }
 
-/** Resolve the one server-owned challenge, approve the same Run, then start it. */
+/**
+ * Non-blocking MCP generation gate (ACP S1 / D2 Step 3 single engine):
+ * place draft nodes + reference edges, open the single-owner PendingSpendConfirm card
+ * (or hand off under direct-generation policy), and return immediately with `operationId`.
+ * Blocking in-tool confirmation waits are intentionally removed so MCP clients never hit tool timeouts.
+ */
 export async function handleSemanticGenerationGate(
   id: unknown,
   toolName: string,
@@ -74,80 +76,58 @@ export async function handleSemanticGenerationGate(
   deps: SemanticGenerationFlowDependencies,
   signal?: AbortSignal,
 ): Promise<void> {
-  const challenge = await deps.invoke("nomi_request_generation_gate", built, signal) as GenerationGateChallengeProjection;
-  const { receiptId, receiptToken, decidedBy } = challenge.handoff ?? {};
-  const confirmedByPolicy = decidedBy === "policy:full_auto";
-  const confirmation: GenerationGateConfirmation =
-    typeof receiptId === "string" && receiptId && typeof receiptToken === "string" && receiptToken && confirmedByPolicy
-      ? { challengeId: challenge.challengeId, confirmed: confirmedByPolicy, surface: "policy", nextAction: "in_client", receiptId, receiptToken }
-      : await deps.requestConfirmation(challenge, signal);
-  if (!confirmation.confirmed && confirmation.denial) {
-    const denied = generationDenialOutcome(confirmation.denial, deps.locale());
-    deps.reply(id, { content: [{ type: "text", text: denied.text }], isError: true, structuredContent: denied.structuredContent });
-    return;
-  }
-  if (!confirmation.confirmed || (!confirmation.receiptId && !confirmation.receiptToken)) {
-    deps.reply(id, {
-      content: [{ type: "text", text: deps.locale() === "en"
-        ? "Not started: confirm this generation in the current client or in the single Nomi fallback card."
-        : "未开始：请在当前客户端确认这次生成，或在唯一的 Nomi 兜底卡中确认。" }],
-      isError: true,
-      structuredContent: { nomiOutcome: { errorCode: "human_approval_required", nextAction: "confirm", capability: "gate_decide" } },
-    });
-    return;
-  }
-  const approved = await deps.invoke("nomi_decide_generation_gate", {
-    ...built,
-    contractHash: typeof challenge.handoff?.contractHash === "string" ? challenge.handoff.contractHash : undefined,
-    receiptId: confirmation.receiptId,
-    receiptToken: confirmation.receiptToken,
-  }, signal);
-  const upgradedLeaseHandle = approved && typeof (approved as Record<string, unknown>).leaseHandle === "string"
-    ? (approved as Record<string, unknown>).leaseHandle as string
-    : typeof built.leaseHandle === "string" ? built.leaseHandle : undefined;
-  const startParams = {
-    ...built,
-    leaseHandle: upgradedLeaseHandle,
-    receiptId: confirmation.receiptId,
-    receiptToken: confirmation.receiptToken,
-  };
-  let initial: unknown;
-  try {
-    initial = await deps.invoke("nomi_start_generation", startParams, signal);
-  } catch (error) {
-    if (signal?.aborted) throw error;
-    // The gate already consumed its receipt. A transport failure cannot tell us whether submission ran.
-    const locale = deps.locale();
-    const { errorCode } = buildToolErrorOutcome(toolName, error, locale).outcome;
-    const text = locale === "en"
-      ? "Already approved. The receipt was used, but submission could not be verified. Do not approve again. Check this operation before trying to start it again."
-      : "本次生成已批准，确认凭证已使用，暂时无法确认是否已提交。不要再次批准。请先核对原任务的状态，再决定是否需要启动。";
-    deps.reply(id, {
-      content: [{ type: "text", text }],
-      isError: true,
-      structuredContent: {
-        nomiOutcome: {
-          errorCode: errorCode ?? "generation_start_failed_after_approval",
-          nextAction: "reconcile_or_execute",
-          capability: "start_generation",
-          ...(typeof built.projectId === "string" ? { projectId: built.projectId } : {}),
-          ...(typeof built.operationId === "string" ? { operationId: built.operationId } : {}),
-          ...(upgradedLeaseHandle ? { leaseHandle: upgradedLeaseHandle } : {}),
-          gateApproved: true,
-        },
+  const presented = await deps.invoke("nomi_present_generation_plan", built, signal);
+  const record = presented && typeof presented === "object" && !Array.isArray(presented)
+    ? (presented as Record<string, unknown>) : {};
+  const operation = record.operation && typeof record.operation === "object" && !Array.isArray(record.operation)
+    ? (record.operation as Record<string, unknown>) : undefined;
+  const operationId = typeof record.operationId === "string" && record.operationId
+    ? record.operationId
+    : typeof operation?.operationId === "string" && operation.operationId
+      ? operation.operationId
+      : typeof built.operationId === "string" ? built.operationId : "";
+  const projectId = typeof record.projectId === "string" && record.projectId
+    ? record.projectId
+    : typeof built.projectId === "string" ? built.projectId : undefined;
+  const canvasLanding = record.canvasLanding as DraftCanvasLanding | undefined;
+  const shots = Array.isArray(record.shots) ? record.shots : undefined;
+  const count = canvasLanding?.state === "placed"
+    ? canvasLanding.nodes.length
+    : shots?.length ?? 1;
+  const spendDecision = record.spendDecision && typeof record.spendDecision === "object"
+    ? (record.spendDecision as { decidedBy?: unknown }) : undefined;
+  const decidedByPolicy = spendDecision?.decidedBy === "policy:full_auto";
+  const locale = deps.locale();
+  const text = decidedByPolicy
+    ? desktopT("mcp.generation.cardOpenedDirect", { count, operationId }, locale)
+    : canvasLanding?.state === "not_placed"
+      ? desktopT("mcp.generation.cardOpenedPendingLanding", { count, operationId, reason: canvasLanding.reason }, locale)
+      : desktopT("mcp.generation.cardOpened", { count, operationId }, locale);
+  const nextAction = decidedByPolicy ? "observe" : "await_user";
+  const builtPayload = deps.buildResult(toolName, args, {
+    ...record,
+    operationId,
+    ...(projectId ? { projectId } : {}),
+    nextAction,
+  });
+  const structuredContent = builtPayload.structuredContent && typeof builtPayload.structuredContent === "object"
+    ? (builtPayload.structuredContent as Record<string, unknown>) : {};
+  const existingOutcome = structuredContent.nomiOutcome && typeof structuredContent.nomiOutcome === "object"
+    ? (structuredContent.nomiOutcome as Record<string, unknown>) : {};
+  deps.reply(id, {
+    ...builtPayload,
+    content: [{ type: "text", text }],
+    structuredContent: {
+      ...structuredContent,
+      nomiOutcome: {
+        ...existingOutcome,
+        operationId,
+        ...(projectId ? { projectId } : {}),
+        nextAction,
+        ...(shots ? { shots } : {}),
+        ...(canvasLanding ? { canvasLanding } : {}),
+        ...(decidedByPolicy ? { spendDecision: { decidedBy: "policy:full_auto" } } : {}),
       },
-    });
-    return;
-  }
-  const started = await waitForOperation(initial, startParams, args.waitMs, deps, signal);
-  // Return the signed challenge's public display projection for journey/audit consumers, but never the
-  // opaque handoff token. This lets a client verify that a multi-shot approval covered the same reference
-  // media it is about to submit without turning the transport response into another receipt channel.
-  const { handoff: _handoff, ...publicChallenge } = challenge;
-  const { receiptToken: _token, ...publicConfirmation } = confirmation;
-  const thumbnail = started && typeof started === "object" && "_nomiThumbnail" in started ? started._nomiThumbnail : undefined;
-  deps.reply(id, deps.buildResult(toolName, args, {
-    challenge: publicChallenge, confirmation: publicConfirmation, approved,
-    started: stripInternalEnrichFields(started), ...(thumbnail ? { _nomiThumbnail: thumbnail } : {}),
-  }));
+    },
+  });
 }

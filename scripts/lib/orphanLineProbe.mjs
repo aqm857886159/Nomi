@@ -9,7 +9,12 @@
 // （`tests/ux/design-lab/design-lab.orphan-lines.spec.mjs`，中英 × 默认 / 最窄）。
 // 不量：不平衡的文字（名单只有一份：src/design/unbalancedText.json，CSS 也读它——等宽块、可编辑区、流式中的模型输出；
 // 下面读成 UNBALANCED_TEXT_SELECTOR，由调用方当参数传进浏览器）、读屏专用的 1px 块、line-clamp 截断的块（可见部分以省略号收尾）、输入框里的字。
-// `probeOrphanLines` 会被 `page.evaluate` 序列化进浏览器，所以必须自包含：不许引用模块里的任何别的名字。
+//
+// 第二把量具 `probeWrapOverrides`（2026-12-24 立）：直接查每段能换行的字，生效的是不是根上那条 `text-wrap: balance`。
+// 短末行要等断行碰巧露出来，换一套字体就换一批（两边各清查一遍：Mac 抓到 83 格，Linux 漏 11 格）；规则有没有被盖掉不看字体。
+// 两把都要：规则没被盖掉时，超长不可断的词、很窄的格子照样会剩一两个字，只有短末行看得见。
+//
+// 两个 probe 都会被 `page.evaluate` 序列化进浏览器，所以必须自包含：不许引用模块里的任何别的名字。
 
 import fs from 'node:fs'
 
@@ -89,6 +94,32 @@ export function probeOrphanLines(unbalancedSelector) {
     })
   }
   return out
+}
+
+/**
+ * 在页面里跑：能换行的字里，生效的换行规则不是根上那条的，逐块返回（空 = 通过），`by` 点名是谁盖掉的。
+ * 现在排成一行还是几行都查：换台电脑、换句文案它就可能折行。
+ */
+export function probeWrapOverrides(unbalancedSelector) {
+  if (typeof unbalancedSelector !== 'string' || !unbalancedSelector) throw new Error('probeWrapOverrides 要传「不平衡」名单（本模块导出的 UNBALANCED_TEXT_SELECTOR）')
+  const name = (el) => `${el.tagName.toLowerCase()}.${String(el.className?.baseVal ?? el.className ?? '').slice(0, 80)}`
+  const wrapStyle = (el) => getComputedStyle(el).textWrapStyle
+  const found = new Map()
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+  let node
+  while ((node = walker.nextNode())) {
+    if (!node.data.trim()) continue
+    const parent = node.parentElement
+    if (!parent.checkVisibility({ checkVisibilityCSS: true }) || getComputedStyle(parent).textWrapMode !== 'wrap') continue
+    // 平衡是整块排的：写在行内元素上不起作用，要看装着这段字的那个块。
+    let block = parent
+    while (['inline', 'contents'].includes(getComputedStyle(block).display)) block = block.parentElement
+    if (found.has(block) || wrapStyle(block) === 'balance' || block.closest(unbalancedSelector)) continue
+    let by = block
+    while (by !== document.body && wrapStyle(by.parentElement) !== 'balance') by = by.parentElement
+    found.set(block, { width: innerWidth, block: name(block), by: name(by), wrapStyle: wrapStyle(block), text: block.textContent.trim().replace(/\s+/g, ' ').slice(0, 60) })
+  }
+  return [...found.values()]
 }
 
 /** 量具列出但不判红的两类：短标签（布局问题）、超过 6 行的长块（Chromium 的 balance 管不到）。官网与实验室两道门岗共用这一处。 */

@@ -3,6 +3,7 @@
 // 格 id 的字母对应样张字母（mb-a…mb-j），拍板对账时一眼对得上；英文 / 暗色由证据脚本加 `?lang=en` `?scheme=dark` 再截一遍。
 import React from 'react'
 import { ComposerB3Stage, type B3Scenario } from '../nodeComposerB3LabKit'
+import type { ReferencePicture, ReferencePictureRef } from '../referencePictures'
 import type { LabState } from '../../labScreen'
 
 const SOURCE = 'docs/design/boards/2026-11-12-mode-bar/ModeBar.board.json（样张 A–J）'
@@ -13,9 +14,9 @@ const MIRRORS = [
 ]
 const PROMPT = '她从清晨的码头走到傍晚的海堤，镜头缓慢推近。'
 const stage = (scenario: B3Scenario): (() => React.JSX.Element) => () => <ComposerB3Stage scenario={scenario} />
-const SEVEN = ['女主肖像', '海边小镇', '海边清晨', '海边傍晚', '树林', '纸船', '落叶']
+const SEVEN: readonly ReferencePicture[] = ['女主肖像', '海边小镇', '海边清晨', '海边傍晚', '树林', '纸船', '落叶']
 /** 参考槽按 URL 去重：名字后面带 #k 得到 k 个不同的 URL。 */
-const refs = (count: number): string[] => Array.from({ length: count }, (_, index) => `${SEVEN[index % SEVEN.length]}#${index}`)
+const refs = (count: number): ReferencePictureRef[] => Array.from({ length: count }, (_, index): ReferencePictureRef => `${SEVEN[index % SEVEN.length]!}#${index}`)
 const BOUNDARY_SOURCE = 'docs/design/boards/2026-11-12-mode-bar/ModeBar.board.json（边界样张 K1–K5）'
 
 export const COMPOSER_MODE_BAR_STATES: readonly LabState[] = [

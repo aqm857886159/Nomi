@@ -34,7 +34,7 @@ import { resolveGenerationPlan } from "../shared/videoCapabilities/planResolver"
 import { generationResolveInputSchema } from "../shared/agentCapabilities/generation";
 import { executeCanvasPlanPatchBatch, normalizeStoredDraft } from "./generationPlanPatch";
 import { declaredDefaultDeviations } from "./semanticGenerationCandidate";
-import { buildCreatedDraftReceipt, createDraftAdmission } from "./generationDraftAdmission";
+import { createDraftAdmission, persistCreatedDraft } from "./generationDraftAdmission";
 import type { DraftParameterAdjustment } from "./generationAuthoredDuration";
 import type { ResolvedModelName } from "../shared/agentCapabilities/modelHandle";
 import { projectGenerationOperationPreview } from "./mcpGenerationPreview";
@@ -204,22 +204,13 @@ async function createMultiShotDraftOperation(
   const { params } = input;
   // 顶层 candidate = 第一个 shot 的 candidate (reducer seal 硬要顶层 contract 匹配顶层 draft candidate,
   // productionRunReducer.ts generation.seal). 与 S4 e2e setup 同构 (top = shots[0]).
-  const operation = await ctx.deps.operations.create({
-    operationId,
-    projectId: lease.projectId,
-    candidate: normalizedShots[0].candidate,
-    shots: normalizedShots,
-    now: ctx.now(),
-    origin: input.origin,
-    ...(params.cardHidden === true ? { cardHidden: true } : {}),
-    ...(input.approvalPolicy ? { policySnapshot: input.approvalPolicy } : {}),
-  });
-  const savedPlan = await ctx.documentPlans.saveDocumentPlan(lease.projectId, input.origin?.sourceDocument, operation.operationId, normalizedShots, input.storyboardTarget);
   const authored = Array.isArray(params.shots) ? params.shots : undefined;
-  return buildCreatedDraftReceipt({
-    operation,
-    savedPlan,
-    namesReceipt,
+  return persistCreatedDraft({
+    operations: ctx.deps.operations, saveDocumentPlan: ctx.documentPlans.saveDocumentPlan,
+    operationId, projectId: lease.projectId, candidate: normalizedShots[0].candidate,
+    shots: normalizedShots, planShots: normalizedShots, now: ctx.now(), origin: input.origin,
+    storyboardTarget: input.storyboardTarget, cardHidden: params.cardHidden === true,
+    policySnapshot: input.approvalPolicy, namesReceipt,
     deviations: authored ? declaredDefaultDeviations(normalizedShots.map((shot, i) => ({ shotId: shot.shotId, params: (authored[i] ?? {}) as Record<string, unknown>, candidate: shot.candidate })), ctx.deps.defaultModelForTaskKind, input.modelNames) : [],
     anchorsOnly: normalizedShots.every((shot) => shot.role === "anchor"),
   });
@@ -236,25 +227,12 @@ async function createSingleShotDraftOperation(
 ): Promise<unknown> {
   const { params } = input;
   const normalizedSingle = ctx.admitSingleCandidate(lease.projectId, operationId, params, ctx.deps.registry, noteName, noteAdjustment);
-  const operation = await ctx.deps.operations.create({
-    operationId,
-    projectId: lease.projectId,
-    candidate: normalizedSingle,
-    now: ctx.now(),
-    origin: input.origin,
-    ...(params.cardHidden === true ? { cardHidden: true } : {}),
-    ...(input.approvalPolicy ? { policySnapshot: input.approvalPolicy } : {}),
-  });
-  const savedSingle = await ctx.documentPlans.saveDocumentPlan(
-    lease.projectId,
-    input.origin?.sourceDocument,
-    operation.operationId,
-    [{ shotId: normalizedSingle.candidateId, candidate: normalizedSingle, storyboard: params.storyboard as GenerationOperationDraftShot["storyboard"] }],
-    input.storyboardTarget,
-  );
-  return buildCreatedDraftReceipt({
-    operation,
-    savedPlan: savedSingle,
+  return persistCreatedDraft({
+    operations: ctx.deps.operations, saveDocumentPlan: ctx.documentPlans.saveDocumentPlan,
+    operationId, projectId: lease.projectId, candidate: normalizedSingle,
+    planShots: [{ shotId: normalizedSingle.candidateId, candidate: normalizedSingle, storyboard: params.storyboard as GenerationOperationDraftShot["storyboard"] }],
+    now: ctx.now(), origin: input.origin, storyboardTarget: input.storyboardTarget,
+    cardHidden: params.cardHidden === true, policySnapshot: input.approvalPolicy,
     namesReceipt: namesReceipt(),
     deviations: declaredDefaultDeviations([{ params, candidate: normalizedSingle }], ctx.deps.defaultModelForTaskKind, input.modelNames),
   });

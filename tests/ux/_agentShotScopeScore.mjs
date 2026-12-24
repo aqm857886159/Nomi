@@ -239,7 +239,7 @@ export function judgeSpend({ approved, receiptMedia, vendorTasks, providerTaskId
   return [
     equals('spend-card-approved', '卡上批了', approved),
     equals('spend-receipt', '收据', receiptMedia),
-    equals('spend-vendor-tasks', '供应商任务', vendorTasks),
+    equals('spend-vendor-tasks', '供应商任务数', vendorTasks),
     equals('spend-provider-task-ids', '供应商给的任务号', providerTaskIds.length),
     {
       id: 'spend-hold-stays-flat', ok: hold.vendor.length > 0 && steady(hold.vendor) && steady(hold.receipt),

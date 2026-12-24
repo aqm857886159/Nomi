@@ -1,0 +1,147 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-23-unreadable-script-kept",
+  "problem_type": "读不懂的文稿被当成空文稿，再保存就没了",
+  "symptom": "文稿正文不是这一版认识的样子时，打开看到一篇空文稿，没有任何提醒；打几个字，自动保存就把原文从项目文件里盖掉。文稿里夹着一块不认识的内容时，那一块同样悄悄消失。",
+  "direct_cause": "读盘时的归一遇到不认识的正文就返回空文稿，遇到不认识的块就丢掉或压成普通段落，两种都不告诉调用的人。隔离区只接了分镜、分类、版式和待删素材，没有接文稿。",
+  "class_root": "「读进来时少了什么」没有人回答。归一只交出结果，不交出差别，于是漏掉的内容和本来就没有的内容看起来一样。",
+  "context": {
+    "kind": "not-context-related",
+    "evidence": "丢失发生在项目读盘与保存的归一代码里，拿一份固定的项目文件就能复现，和 Agent 的上下文无关。"
+  },
+  "affected_population": [
+    "用旧版本打开新版本写过的文稿的创作者",
+    "文稿被外部工具写成别的形状的创作者"
+  ],
+  "scope_paths": [
+    "electron/shared/document/documentContent.ts",
+    "src/workbench/project/projectNormalize.ts"
+  ],
+  "entry_points": [
+    "打开项目",
+    "自动保存和手动保存",
+    "外部往文稿里写（盘上那条路）"
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://tiptap.dev/docs/editor/core-concepts/schema",
+      "checked_at": "2026-12-23",
+      "purpose": "编辑器遇到不合自己 schema 的内容会直接丢掉；要在交给编辑器之前就发现并留住原样"
+    }
+  ],
+  "invariants": [
+    "读得懂的正文照常显示、照常存；整段纯文字按换行分段，也算读得懂。",
+    "读进来时少了任何一处，归一之前的整篇原样留一份在隔离区，并说出是哪一篇；留不成就不存。",
+    "编辑器登记的每一种块、标记和属性，归一之后内容和类型都不变，也不会被当成读不懂。",
+    "同一份内容只留一次，再打开、再保存不重复留。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/shared/document/documentContent.ts",
+    "tests": [
+      "src/workbench/workbenchTypes.schemaRoundTrip.test.ts",
+      "src/workbench/project/projectItemQuarantine.test.ts"
+    ]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-06",
+  "doors": [
+    {
+      "kind": "write",
+      "path": "src/workbench/project/projectNormalize.ts",
+      "symbol": "unreadDocumentContent"
+    }
+  ],
+  "door_reduction": {
+    "before": 1,
+    "after": 1,
+    "why_not": "只有项目归一这一扇门：打开和保存都经过它。"
+  },
+  "generality_proof": "判据是拿原来的和归一后的逐处比，不是一份「不认识的有哪些」的清单；以后归一漏带任何一种块或属性，这里自己会发现。测试的清单从编辑器自己登记的 schema 里取，新加的块没跟上就红。",
+  "shared_boundaries": [
+    {
+      "path": "electron/shared/document/documentContent.ts",
+      "symbol": "unreadDocumentContent",
+      "responsibility": "唯一回答一篇正文读进来时少没少：整份读不懂、夹着不认识的、一点没少。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/project/projectNormalize.ts",
+      "entry_point": "打开与保存项目",
+      "disposition": "enforced",
+      "evidence": "逐篇判，读不懂或夹着不认识的都带原样进隔离区。"
+    },
+    {
+      "path": "electron/capabilityCore/documentSurface.ts",
+      "entry_point": "外部往盘上的文稿里写",
+      "disposition": "enforced",
+      "evidence": "整份读不懂就拒绝，盘上不变；夹着不认识的块时原块原样留着，新的一段加在后面。"
+    },
+    {
+      "path": "src/workbench/workbenchDocumentSlice.ts",
+      "entry_point": "窗口里改文稿",
+      "disposition": "not-affected",
+      "evidence": "进来的是编辑器自己的内容，编辑器认得的每一种都由往返测试钉住。"
+    },
+    {
+      "path": "src/workbench/timeline/composition.ts",
+      "entry_point": "时间轴的归一",
+      "disposition": "not-affected",
+      "evidence": "另一条线正在给时间轴做同样的保护，本条不碰。"
+    }
+  ],
+  "recurrence_of": [
+    "2026-11-13-save-item-quarantine"
+  ],
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "上次给四种内容接了隔离区，判的是「合不合 schema」；文稿的归一从不报错，只悄悄变少，所以没被列进去。",
+    "same_class_scan": [
+      "逐个看了项目骨架里的字段：画布、分类、分镜、版式、待删素材已有整份拒或逐项隔离；文稿本次接上；时间轴由另一条线在做。",
+      "编辑器登记的全部节点和标记过了一遍归一，找到两处今天就在丢的：加粗里的换行丢了加粗，竖着合并单元格后留下的空行被删掉，本次一起修。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "post-hoc-gate",
+    "why_not_impossible_by_construction": "以后版本会写出什么这一版预先不知道，没法在类型上排除；能做的是读进来时逐处比出差别，留住原样再继续。",
+    "enforcement_path": "electron/shared/document/documentContent.ts",
+    "invariant": "归一以后比原来少了任何一处，都必须有一份原样在隔离区。",
+    "failure_mode": "一律不提醒，夹着不认识的块那条红；一律当读不懂，编辑器自己的内容那条红；隔离区写不进还照存，不覆盖那条红。",
+    "exception_policy": "none",
+    "strategy": "归一之后拿原来的逐处比，差别交给现成的隔离区；存盘前先另存，存不成就不写。",
+    "artifacts": [
+      "electron/shared/document/documentContent.ts",
+      "src/workbench/project/projectNormalize.ts"
+    ]
+  },
+  "regression_tests": [
+    "src/workbench/workbenchTypes.schemaRoundTrip.test.ts",
+    "src/workbench/project/projectItemQuarantine.test.ts",
+    "src/workbench/project/projectRepository.itemQuarantine.test.ts",
+    "src/workbench/project/projectQuarantineNotice.test.ts",
+    "src/workbench/capability/externalWriteWhileOpening.test.ts"
+  ],
+  "class_regression_tests": [
+    "src/workbench/workbenchTypes.schemaRoundTrip.test.ts",
+    "src/workbench/project/projectRepository.itemQuarantine.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/shared/document/documentContent.ts"
+    ],
+    "rationale": "「不是正文就当空文稿」那一支删掉了；取块只剩一份，显示、存盘和外部写入都用它。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "没有新增或升级依赖，用的是已有的隔离区和编辑器 schema。",
+    "exit_criteria": []
+  },
+  "migration": "老项目的正文都是认得的形状，打开和保存与以前一样。以前已经被盖掉的内容找不回来。",
+  "residual_risks": [
+    "只比正文：以后版本给文稿条目加的别的字段（不在正文里），这一版打开再保存仍不会保留。",
+    "隔离区还没有界面可看，创作者要到项目文件夹里找那一份。"
+  ]
+}

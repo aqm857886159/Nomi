@@ -1,9 +1,9 @@
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
-import { createRequire } from 'node:module'
 import path from 'node:path'
 import { chromium, type Page } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { bundleProduct, openProductPage } from './productPage.testkit'
 
 // 菜单打开时「作用在哪一行」看得见，且菜单项的语义色压得住调用方的皮肤类——在真浏览器 + 真编译 CSS 里走
 // （docs/engineering/direction-checks/2026-11-23-workbench-menu-trigger-contract.md）。
@@ -15,23 +15,6 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 const ROOT = process.cwd()
 const CSS_FILE = path.join(ROOT, 'public', 'tailwind.generated.css')
-
-async function bundle(contents: string): Promise<string> {
-  const require = createRequire(import.meta.url)
-  const { build } = createRequire(require.resolve('vite/package.json'))('esbuild')
-  const result = await build({
-    stdin: { contents, resolveDir: ROOT, loader: 'tsx' },
-    bundle: true,
-    write: false,
-    platform: 'browser',
-    format: 'iife',
-    jsx: 'automatic',
-    loader: { '.css': 'empty', '.svg': 'dataurl', '.png': 'dataurl', '.jpg': 'dataurl', '.webp': 'dataurl', '.woff2': 'dataurl', '.glb': 'dataurl', '.hdr': 'dataurl', '.wasm': 'dataurl' },
-    logLevel: 'error',
-    define: { 'process.env.NODE_ENV': '"development"', 'import.meta.url': '"http://localhost/"', 'import.meta.env': '{"DEV":false,"PROD":true,"MODE":"test"}', global: 'globalThis' },
-  })
-  return result.outputFiles[0].text
-}
 
 // `menu` 用命名空间导入：换结构前 WorkbenchContextMenu 还不存在，这里拿到 undefined，宿主照样能跑、断言照样红在「行没有打开态」上，
 // 而不是红在编译期。
@@ -223,7 +206,7 @@ beforeAll(async () => {
   const built = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'build-tailwind.mjs')], { cwd: ROOT, encoding: 'utf8' })
   if (built.status !== 0) throw new Error(`build-tailwind 失败：${built.stderr || built.stdout}`)
   css = fs.readFileSync(CSS_FILE, 'utf8')
-  script = await bundle(HOST)
+  script = await bundleProduct(HOST)
   browser = await chromium.launch()
 }, 180_000)
 afterAll(async () => { await browser?.close() })
@@ -233,9 +216,7 @@ async function open(): Promise<Page> {
   errors.length = 0
   page.on('pageerror', (error) => errors.push(error.message))
   page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()) })
-  await page.setContent('<!doctype html><html data-mantine-color-scheme="light"><head></head><body><main id="root"></main></body></html>')
-  await page.addStyleTag({ content: css })
-  await page.addScriptTag({ content: script })
+  await openProductPage(page, { colorScheme: 'light', styles: [css], scripts: [script] })
   try {
     await page.waitForSelector('[data-document-row="doc-2"]', { timeout: 15_000 })
     await page.waitForSelector('[data-testid="director-timeline-track"]', { timeout: 15_000 })

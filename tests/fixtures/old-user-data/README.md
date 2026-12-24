@@ -72,6 +72,7 @@
 | `projects/v0.20.0-library` | 0.20.0（清单没有上面那两个字段） | 同上，在 0.20.0 的导出里跑 | 同上 |
 | `projects/v0.24.1-storyboard` | 0.24.1（源码提交见 manifest.json） | 在 v0.24.1 导出里跑 `generators/zzStoryboardGen.ts.txt`，真实编辑 store → normalizePayload → createProject/saveProject | 两镜、5/8秒、模型供应商、9:16整片与16:9逐镜覆盖、场、参考锚/绑定、首帧开关和草稿；由 `electron/projects/storyboard.oldUser.test.ts` 走真实读取和 hydration，核对不写项目盘 |
 | `projects/v0.25.0-timeline`、`projects/v0.25.1-timeline` | 0.25.0、0.25.1（源码提交见各自的 manifest.json） | 在那一版的导出里跑 `generators/zzTimelineGen.ts.txt`：那一版自己的素材转片段函数 → 真实编辑 store → normalizePayload → createProject/saveProject | 剪过的时间轴：三镜视频、一张压在视频下的图片、一张跨三镜的背景图、一张自己算一镜的图片、一段配乐、一段配音（只有一条声音轨，被旧版自己排到配乐后面）、三句字幕、一个转场，带素材文件；由 `electron/projects/timelineKeepOriginal.test.ts` 走真实打开、改一刀、存盘 |
+| `projects/v0.24.1-multiturn-session` | 0.24.1（已发版打包 `Nomi.app`，Pi v4 会话格式，`header.v=4`、`storageVersion=1`） | 隔离临时 `userData/settings/projects` + 本机回环零花费假服务（`authType=none`），真实窗口新建项目完成 4 轮 Agent 对话后拷出 `.nomi/agent-sessions/` 的 jsonl（不含 trace 目录、字节未改，见 `manifest.json`） | 42 行、73,386 字节：1 条 v4 header + 17 条数组事务行 + 24 条单条记录，共 4 `nomi.input` + 4 `assistant` + 4 `nomi.ui.trace`（含否掉第 2 版、50 块预算、禁用霓虹色与俯拍修改）；由 `electron/agentLane/laneInputViewNormalization.test.ts` 重开，核对条数、字数、顺序、`normalizeLaneBranchForPi` 投影及追加跟进回合 |
 | `projects/main-77d70f23d-agent-task-card` | main 77d70f23d（不是发布标签；写这条记录的代码 v0.25.0..77d70f23d 无差异，核对命令见 manifest.json） | 在 77d70f23d 的源码上构建，跑 pb05 走查中文轨（隔离 profile、回环夹具、零花费），走查进行中把项目的 `.nomi/agent-sessions/` 拷出，只留会话 jsonl，字节未改 | 一份 Agent 会话：创作页和生成页各让 Agent 起草三镜并生成，`nomi.ui.task`（Agent 任务卡，2026-12-18 删）两条，挂在对话链中间；由 `tests/agent-runtime/lane-retired-task-note.test.mts` 重开，核对不投任务段、对话链不断、旧行原样留在盘上 |
 
 绝对路径落盘后统一换成占位符 `__OLD_USER_ROOT__`，测试把目录拷到临时位置时换回来，仓库里的文件从不被改动。生成器不带两样东西：锁文件（临时物），和同步基线 `workspace-sync-baseline.json`——它存的是清单内容的哈希，而清单里写着这台机器的绝对路径，换了根目录就对不上，只会在项目库里凭空报"另一台电脑改过"；基线只是缓存，缺了是正常状态。
@@ -173,3 +174,13 @@ pnpm exec vitest run electron/projects/projectLocation.oldUser.test.ts
 | `generation-defaults/main-by-scene` | 主线 #1761 起、2026-12-05 删「按场景细分」之前的版本（未发版；提交见 manifest.json） | 在那一版的仓库根跑 `generators/zzGenerationDefaultsGen.ts.txt` | `schemaVersion: 2`，图片 / 视频两行手选过，另带「按场景细分」里选的改图、图片出视频（`byTaskKind`，没有读者用它挑模型） |
 
 用法：`electron/settings/generationModelDefaults.oldUser.test.ts`（读设置的结果、读盘不回写、下次保存后的样子）；`src/workbench/settings/DefaultGenerationModelsSection.test.tsx`（`main-by-scene` 的文件经桥进渲染层，设置页只出两行、显示原值）。界面上看：`node tests/ux/ui.mjs up --vendor fake-apimart --data main-by-scene`，再 `goto model-settings` 点「AI 策略」。
+
+## 导出任务（`export-jobs/`）
+
+升级前留在项目里的导出记录，用旧版本自己的真实函数落盘，不是手写的形状。0.25.1 有一条「录屏导出」的路（渲染层录 WebM，再转成 MP4），新版删掉了；这份证明升级后老记录有明确的结局。
+
+| 目录 | 谁落的 | 怎么落的 | 里面有什么 |
+|---|---|---|---|
+| `export-jobs/v0.25.1-screen-recorded` | 0.25.1（提交见 manifest.json） | 在 0.25.1 的导出里把 `generators/zzExportJobsGen.ts.txt` 放成 `electron/export/zzExportJobsGen.test.ts` 跑（`V_OUT` 是落到哪、`V_COMMIT` 是那一版的提交）：一次录屏导出真的转完，一次在录到一半时停住 | `manifest.json`（当时的项目目录、项目号、两个任务号）、`jobs/<任务号>/`（两份任务记录；没做完那份还有录到一半的 `input.webm`）、`exports/` 下做完的那份 MP4 |
+
+用法：`electron/export/exportJobs.oldUser.test.ts` 把它拷进一个真项目，换掉项目目录、项目身份和成片的修改时间，再用新版打开：没做完的变成「失败，可以重新导出」，做完的照样在，之后还能再导一次。

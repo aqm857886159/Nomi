@@ -31,7 +31,7 @@ test('selection rewrite persists its actual result body, reopens without replay,
     await page.evaluate(() => window.textOwnership.generate())
     await browserExpect.poll(() => page.evaluate(() => window.textOwnership.snapshot().pending)).toBe(null)
     const generated = await page.evaluate(() => ({ ...window.textOwnership.snapshot(), validation: window.textOwnership.validate() }))
-    expect(generated.text).toBe('Keep\nNEW\ntail')
+    expect(generated.text).toBe('Keep NEW tail')
     expect(generated.validation).toEqual({ accepted: true })
     expect(generated.appliedRun.resultId).toBe(generated.result.id)
     expect(generated.appliedRun.textDocumentDigest).toMatch(/^sha256-[a-f0-9]{64}$/)

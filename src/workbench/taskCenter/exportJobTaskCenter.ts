@@ -56,7 +56,7 @@ export function buildExportJobTaskRows(
       ...(job.status === 'succeeded'
         ? { outcome: 'success' as const }
         : job.status === 'failed'
-          ? { outcome: 'error' as const, error: exportFailureReason(job.error?.code, labels) }
+          ? { outcome: 'error' as const, error: exportFailureReason(job.error, labels) }
           : job.status === 'cancelled'
             ? { outcome: 'cancelled' as const }
             : {}),
@@ -77,9 +77,10 @@ export function buildExportJobTaskRows(
   })
 }
 
-/** Only stable diagnostic codes cross into public copy; raw messages contain paths and encoder logs. */
-function exportFailureReason(code: string | undefined, labels: Labels): string {
-  switch (code) {
+/** `ExportFailedError` 的 message 就是写给创作者的整句；0.25.1 及以前的记录里是带路径的原话，只按码取文案。 */
+function exportFailureReason(error: ExportJobSnapshot['error'], labels: Labels): string {
+  if (error?.name === 'ExportFailedError') return error.message
+  switch (error?.code) {
     case 'ENOSPC': return labels.diskFull
     case 'EACCES': case 'EPERM': return labels.permissionDenied
     case 'ENOENT': case 'missing_file': return labels.missingFile

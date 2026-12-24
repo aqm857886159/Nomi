@@ -103,7 +103,7 @@ export async function openLaneWorkspace(
     unsubscribeActive();
     const snapshot = active.projection();
     const parts = snapshot.parts.map((part) => {
-      if (part.kind === 'tool-call') return { ...part, running: false };
+      if (part.kind === 'tool' && part.toolCall.status === 'in_progress') return { ...part, toolCall: { ...part.toolCall, status: 'pending' as const } };
       if (part.kind === 'assistant-text' && part.streaming) return { ...part, streaming: false, interrupted: true as const };
       if (part.kind === 'thinking') return { ...part, streaming: false };
       return part;

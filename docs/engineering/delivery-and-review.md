@@ -13,7 +13,7 @@ CI 按风险面分层：contracts 始终跑（全跑完再汇总；`check:concep
 
 ## 交付身份只走统一命令（R11）
 
-开工跑 `delivery:preflight`。只由协调会话合并，CI 绿且扫描干净即合，待验上限见手册 §19.3。合完即在干净树跑 `pnpm run delivery:verify-merged -- --expected-sha <merge SHA>`。
+开工跑 `delivery:preflight`。只由协调会话合并，CI 绿且扫描干净即合（`strict=false`），待验上限见手册 §19.3。合完即在干净树跑 `pnpm run delivery:verify-merged -- --expected-sha <merge SHA>`。
 
 - 并发：同 PR 或 main 组内取消旧班，队列和手动按 SHA 隔离。
 - 基线：main 选档、focused Unit、Contracts 比第一父链最近绿点（Quality Gate 绿且 Mac Package 绿/跳过）；缺绿则全量，Contracts 增量用 `contracts_base_sha` 比 `HEAD^1`，仅查本次作业。
@@ -32,9 +32,9 @@ CI 按风险面分层：contracts 始终跑（全跑完再汇总；`check:concep
   - **证据归档**：`docs/evidence/` 禁新增/复制/改名入二进制；截图录屏存 CI 产物或验收机，PR 附链接或哈希。`pre-commit` 查暂存区，推送前与 CI 查新增（不追溯存量）；`docs/design/boards/*/implemented/` 已批准实现快照照旧提交校验。
   - **查历史证据**：#1888 清理前路径见[`9b5f715cd`](https://github.com/aqm857886159/Nomi/tree/9b5f715cd952d6177ae90e793e37afce1691ed4e/docs/evidence)（`TextFormatDismiss` 图见[该目录](https://github.com/aqm857886159/Nomi/tree/9b5f715cd952d6177ae90e793e37afce1691ed4e/docs/evidence/2026-10-23-rich-text-controls)）；清单、预览、账本与夹具保留原引用。
   - **改界面的 PR 认领拍板图清单**：路径推出「新界面 / 改交互」的 PR，`## 拍板图` 要么认领 `- <板名>: <元素 id>`，要么写 `- 不适用：<例外 id>：<具体理由>`；例外只认 `test-routing.json` 的 `evidenceJudgement.boardClaimExceptions` 里登记的（纯 bug 修复、只改单个元素的样子、纯内部改动），新增界面文件不许用例外。生效日同上，回滚也同上（删 `evidenceJudgement` 一节）。性能证据的新口径见 `perf-scenarios.md`。
-  - **协调确认记录：合同文件默认全拦（合同类数据不能由 PR 自己批准，2026-10-22 用户拍板）**：合同文件——拍板板文件 `docs/design/boards/**/*.board.json` 和性能场景文件 `tests/perf/scenarios/*.json`——按 base 与 head 的**整份规范化内容**对比；先剥掉白名单字段，剩下的**任何差异**（新增、删除、板级字段如 decor / functionCensus / 设计来源 / stage、以后新加的任何字段、整个文件被删）都要协调确认，哈希绑整份规范化后的内容。白名单（PR 可以自己改、不用确认）：板 = 元素的 `status` / `assertion` / `owner`，加板级 `stage` 的**一种**前进（base 是已拍板阶段 approved / explored、head 是 built；其余 stage 变化都要确认，尤其是改成 approved——那代表用户拍板，只能来自确认记录）；场景 = `feature` / `scale` / `group` 描述字段 + `baseline` 的 `machine` / `date` / `commit`（含 baseline 的 median / p95 / runs / noisy 在内的其余全算政策）。**要确认的集合由真实 diff 构造，不看 PR 认领了什么、也不看是不是界面改动、有没有写 `## 拍板图` 一节**；认领只用来关联实现验收。判定一律用 base 的值，PR 要用自己的值，协调会话看过 PR head 上的内容后在本机跑 `node scripts/coord-approve.mjs --pr <号> --board <板名>` 或 `--perf <场景 id> [--note 说明]`（整张板 / 整个场景被删也是一条确认），往 `NOMI_COORD_APPROVALS` 指向的本机 JSONL 追加 `{pr, kind, name, sha256, at, note}`（sha256 是 PR head 上整份规范化内容的哈希，内容之后又改了一个字就对不上）。`merge-preflight` 没有匹配记录、环境变量没设、文件读不到都红，并打出该跑的命令；CI 读不到本机文件，只提示「待协调确认」。认领还要求每条至少一个合法元素 id；新增的生产 `.tsx`（文件状态 A，含 `src/design/components/**`）不许用例外，只改令牌 / 样式可以。CI 读报告 / 原始结果 / 清单统一用 PR head（`git show <headSha>:路径`，headSha 取事件里的 `pull_request.head.sha`）。跟进（不在本 PR）：「可信运行收据自动绑定的正常基线刷新」批量确认。
+  - **协调确认记录：合同文件默认全拦（合同类数据不能由 PR 自己批准，2026-10-22 用户拍板）**：合同文件——拍板板文件 `docs/design/boards/**/*.board.json` 和性能场景文件 `tests/perf/scenarios/*.json`——按 base 与 head 的**整份规范化内容**对比；先剥掉白名单字段，剩下的**任何差异**（新增、删除、板级字段如 decor / functionCensus / 设计来源 / stage、以后新加的任何字段、整个文件被删）都要协调确认，哈希绑整份规范化后的内容。白名单（PR 可以自己改、不用确认）：板 = 元素的 `status` / `assertion` / `owner`，加板级 `stage` 的**一种**前进（base 是已拍板阶段 approved / explored、head 是 built；其余 stage 变化都要确认，尤其是改成 approved——那代表用户拍板，只能来自确认记录）；场景 = `feature` / `scale` / `group` 描述字段 + `baseline` 的 `machine` / `date` / `commit`（含 baseline 的 median / p95 / runs / noisy 在内的其余全算政策）。**要确认的集合由真实 diff 构造，不看 PR 认领了什么、也不看是不是界面改动、有没有写 `## 拍板图` 一节**；认领只用来关联实现验收。判定一律用 base 的值，PR 要用自己的值，协调会话看过 PR head 上的内容后在本机跑 `node scripts/coord-approve.mjs --pr <号> --board <板名>` 或 `--perf <场景 id> [--note 说明]`（整张板 / 整个场景被删也是一条确认），往 `NOMI_COORD_APPROVALS` 指向的本机 JSONL 追加 `{pr, kind, name, sha256, at, note}`（sha256 是 PR head 上整份规范化内容的哈希，内容之后又改了一个字就对不上）。`merge-preflight` 没有匹配记录、环境变量没设、文件读不到都红，并打出该跑的命令；CI 读不到本机文件，只提示「待协调确认」。认领还要求每条至少一个合法元素 id；新增的生产 `.tsx`（文件状态 A，含 `src/design/`）不许用例外，只改令牌 / 样式可以。CI 读报告 / 原始结果 / 清单统一用 PR head（`git show <headSha>:路径`，headSha 取事件里的 `pull_request.head.sha`）。跟进（不在本 PR）：「可信运行收据自动绑定的正常基线刷新」批量确认。
   - **ESLint 批量抑制的冻结数上涨同样要协调确认（2026-10-22 协调定）**：`eslint-suppressions.json` 里任一规则的冻结总数比 base 多（新开规则 / 扩大覆盖面把存量冻进来），协调看过 diff 后跑 `node scripts/coord-approve.mjs [--pr <号>] --suppressions`（还没开 PR 时不带 `--pr`，按本地 HEAD 算），哈希绑**上涨的那部分 diff**（每个文件 × 规则冻结数比 base 多的条目），之后再多冻一处就对不上；只减少、改名搬家（总数不变）不用确认。推送前 `lint:changed` 与 `merge-preflight` 读本机记录，没有就红；CI 只提示「待协调确认」。
-- **评审方的合并条件**：发成被评审 PR 上的评论，协调把结论写进决策账本。
+- **评审方的合并条件**：发成被评审 PR 上的评论，以该评论为准。交接文档和决策记录只留痕、不是第二份规则，改规则要落仓库真源。
 - **合并只走 `pnpm run merge:pr -- <PR>`**（fetch `origin/main`、核 `merge-preflight` 导入闭包与守护数据未过期、扫并按 `--merge --match-head-commit` 合）。单独排查跑 `node scripts/merge-preflight.mjs <PR>`：判四类、卡格、独立验收、逃逸合同；碰规则/门岗须点名（删写理由）、账本条目不删；花钱查真付费。只打印。
 
 ## 用户可见改动的验收交付：一页体验成绩单 + 真截图（2026-09-29 用户拍板；2026-10-21 起入口改为成绩单）
@@ -45,7 +45,7 @@ CI 按风险面分层：contracts 始终跑（全跑完再汇总；`check:concep
 - 我们先把表**逐条真跑完**：截图必须来自要发的那个包、自己亲眼看过每一张，至少一次真实调用，不能全是本机模拟。
 - 交一个**验收页**（每行测试表配截图，不通过的排最前，带勾选框），用户扫一遍打勾就算验收；单个改动不要求用户装测试版亲手试。**发版前用户亲手用候选版 30 分钟那一关保留**：截图只能验我们想到的路，没想到的路只有亲手用才碰得到。
 - 门岗、文档、测试基础设施这类内部改动不需要验收页。
-- 删内置的老模型**不许自己直接删**：先出「建议删除」清单，每个写明证据（上游还在不在、是否被同家新版取代、用户项目里用过没有），用户逐个勾选后才删；旧项目里用过的节点要照常能打开（显示「模型已下架」，不报错），PR 正文列勾选记录。
+- 删内置的老模型：**上游已经下线的直接删，不迁移、不做退役清单**（见 `design-card.md` ★1c，用户 2026-11-08 拍板）；**上游还在、只是我们想收掉的**，才出「建议删除」清单（写明证据：上游还在不在、是否被同家新版取代、用户项目里用过没有），用户逐个勾选后才删，PR 正文列勾选记录。旧项目里用过的节点要照常能打开（显示「模型已下架」，不报错）。
 
 ## 花钱路径的真实验收
 
@@ -54,8 +54,8 @@ CI 按风险面分层：contracts 始终跑（全跑完再汇总；`check:concep
 - **花钱路径合并前，由协调会话亲自用真模型做最小量验收**：动手前先写清要证什么、最少几次请求、为什么少了不够，能用零额度夹具证明的就不花钱、同一条路径不重复花；跑完核对实际请求次数与预期一致，并如实报告（不知道就写「未知」，不估数）。子 agent 不认转述的同意，所以不由它们跑；隔离纪律照旧：不碰用户真实资料，跑前跑后核对，跑完清理。
 - **这条有门岗了（2026-10-16）**：花钱类 PR（或设计卡「功能分类」勾了花钱）的 `spend-paid-sample` 在 CI（`check:pr-judgement`）和 `scripts/merge-preflight.mjs` 共用 `paidSampleVerdict`。两档只认 `spend-paid-sample：` 开头行（不认别名行「真付费：…」），接受 `<运行号 / 报告链接 / 报告路径>` 和 `协调豁免：<理由>`（至少 3 字，扫描会醒目打印），拒收裸 PR 号（`#1203`）。「未验证：<原因>」仅 CI 档（`paidStrict: false`）接受，合并档（`paidStrict: true`）拒收。起因：#1203 仅写「未验证」绕过真付费验收。
 - **真付费只跑一次（2026-10-17，规则 P3）**。前置三关缺一不跑：①同一脚本、同一构建的免费本地演练（loopback 夹具）先过；②构建成功，且产物含被验修复的标记——标记用**会原样进产物的字面量**（界面文案、错误码、日志前缀），函数名 / 变量名会被压缩，不能当标记；③在无人改动的专用工作树里跑（别的线在同一工作树改文件会让构建失败、走查跑在旧产物上）。②已由入口强制：`tests/ux/_paidRun.mjs` 的 `openPaidWalk` 开跑前调 `assertPaidBuildReady`，核两件事——构建戳（`scripts/package-build-stamp.mjs` 的 `verifyBuild`，戳 = 构建当时的源码树指纹，源码之后又变过、构建失败或没构建都对不上）、调用方传的 `buildMarkers` 逐个在 `dist/`、`dist-electron/` 里找得到；不满足抛错拒跑，在建隔离副本、拷凭据之前，一分钱不花（`--packaged` 跑安装包自带产物，不适用）。验某个修复的付费走查必须传 `buildMarkers`。另：**产品规则一改，同一个 PR 必须同步改对应的付费走查**（不然走查按旧预期判失败，白花一次）。必红测试 `tests/ux/_paidRun.test.mjs`。
-- 用真实资料副本测试前必须断开副本与真实项目的联系，见教训 [资料副本里的项目登记会指回用户的真实项目](lessons/profile-copy-registry-points-at-real-projects.md)。
-- **变异校验（「改回旧行为必红」）**：先做 WIP 提交或只备份被变异的那一个文件，用备份还原并核 SHA，**绝不 `git checkout -- <目录>`**，见教训 [变异校验用单文件备份还原](lessons/mutation-check-restore-one-file-not-the-directory.md)。
+- 用真实资料副本测试前必须断开副本与真实项目的联系，见教训 [资料副本里的项目登记会指回用户的真实项目](../lessons/profile-copy-registry-points-at-real-projects.md)。
+- **变异校验（「改回旧行为必红」）**：先做 WIP 提交或只备份被变异的那一个文件，用备份还原并核 SHA，**绝不 `git checkout -- <目录>`**，见教训 [变异校验用单文件备份还原](../lessons/mutation-check-restore-one-file-not-the-directory.md)。
 
 ## 一次做好，不反复验证（2026-10-17 用户：「不能反复出现问题 反复验证 反复测试 最好一次性做好」）
 
@@ -75,5 +75,5 @@ CI 按风险面分层：contracts 始终跑（全跑完再汇总；`check:concep
 2. **第一次就修一类**：每个评审发现先归类，修法覆盖整类入口；协调会话出修法时也按这条把关，不等到第三轮。
 3. **交货前自审 + 合同对账**：实现线用对抗评审模板（`codex/templates/adversarial-review.md`）自审；PR 正文「## 合同对账」逐条列用户拍板及证据，缺一条不推。
 4. **本机检查和 CI 对齐**；修 CI 红和修评审意见合在同一轮。
-5. **复审 = 全量看一遍 + 核上轮**，不只核上轮那几条。
+5. **复审只核改动**：改完只核改动，由原来那条线补认新头。
 6. **任务书列全连带界面**：凡是新能力，合同要逐个写出它在现有界面露出的每处文字（回执 / 通知 / 任务列表 / 错误卡），验收逐行核对「说的 = 做的」。2026-10-09 「给 Agent 加写正文的工具」看着是后台改动，其实会在回执上露一行字；任务书没写这行字该说什么，面板按工具名片段猜，显示成「创建或修改镜头卡」，验收只核了工具名没核面板上的字。

@@ -14,6 +14,7 @@ overrides:
   '@earendil-works/pi-telemetry': 1.10.0
   '@earendil-works/pi-tui': 1.10.0
   '@peculiar/asn1-schema': 2.11.1
+  streamdown>remend: 1.4.0
 
 patchedDependencies:
   ffmpeg-static@5.3.0:
@@ -30,6 +31,9 @@ importers:
 
   .:
     dependencies:
+      '@agentclientprotocol/sdk':
+        specifier: 2.16.0
+        version: 2.16.0(@modelcontextprotocol/server@2.5.0)(zod@3.25.76)
       '@anthropic-ai/sandbox-runtime':
         specifier: 0.0.83
         version: 0.0.83
@@ -87,6 +91,9 @@ importers:
       marked:
         specifier: 18.4.2
         version: 18.4.2
+      minisearch:
+        specifier: ^7.3.0
+        version: 7.3.0
       onnxruntime-web:
         specifier: 1.21.0
         version: 1.21.0
@@ -105,9 +112,6 @@ importers:
       quickjs-emscripten:
         specifier: 0.32.0
         version: 0.32.0
-      react:
-        specifier: ^19.3.1
-        version: 19.3.1
       selfsigned:
         specifier: 5.5.0
         version: 5.5.0
@@ -379,6 +383,9 @@ importers:
       prettier:
         specifier: ^3.10.3
         version: 3.10.3
+      react:
+        specifier: ^19.3.1
+        version: 19.3.1
       react-dom:
         specifier: ^19.3.1
         version: 19.3.1(react@19.3.1)
@@ -489,6 +496,15 @@ packages:
 
   '@acemir/cssom@0.9.33':
     resolution: {integrity: sha512-52IMmrBsIsDZLp/KFM+KmaMLJ8GTj113K+iFGFCoOjstZSZbsAxMJE8KYtwao7bz1LsEG810ts1m5wvkVEqPlg==}
+
+  '@agentclientprotocol/sdk@2.16.0':
+    resolution: {integrity: sha512-5OZ8Q5YBQDMjaPyn1K6L1VjnJpPMG8x3szl1a66mKMY3a70mKdyOGoyrwZO3pguxkuM6rvIhRuX+Qr91/lF+gA==}
+    peerDependencies:
+      '@modelcontextprotocol/server': ^2.4.0
+      zod: ^3.25.76 || ^4.0.0
+    peerDependenciesMeta:
+      '@modelcontextprotocol/server':
+        optional: true
 
   '@ai-sdk/provider-utils@4.0.66':
     resolution: {integrity: sha512-tITCIYBJlxD4PmDIAI2VXb67yEbWRepvJBJrv2pIY5vMRUta51AFRxLlxm0IexRGdIBGuQ10+ClClZMXtawkbA==}
@@ -5492,6 +5508,9 @@ packages:
     resolution: {integrity: sha512-tEBHqDnIoM/1rXME1zgka9g6Q2lcoCkxHLuc7ODJ5BxbP5d4c2Z5cGgtXAku59200Cx7diuHTOYfSBD8n6mm8A==}
     engines: {node: '>=16 || 14 >=14.17'}
 
+  minisearch@7.3.0:
+    resolution: {integrity: sha512-dFOn261UbRa6cNNnqBCclMQhxfsCKj1RoiYADll9z38mk0Usk791AASyc3iznUCXTmzRu7W0Gpd+tQJ6hlzKdQ==}
+
   minizlib@2.1.2:
     resolution: {integrity: sha512-bAxsR8BVfj60DWXHE3u30oHzfl4G7khkSuPW+qvpd7jFRHm7dLxOjUk1EHACJ/hxLY8phGJ0YhYHZo7jil7Qdg==}
     engines: {node: '>= 8'}
@@ -6344,8 +6363,8 @@ packages:
   remark-stringify@11.0.0:
     resolution: {integrity: sha512-1OSmLd3awB/t8qdoEOMazZkNsfVTeY4fTsgzcQFdXNq8ToTN4ZGwrMnlda4K6smTFKD+GRV6O48i6Z4iKgPPpw==}
 
-  remend@1.5.2:
-    resolution: {integrity: sha512-2WiKnYfBzVqBYDAKWjkJ1Fpb4RUpI7peLFGAj30RYDuBB9dlU0pQJCf9lVuijpVCWtDYTgg3c6cuwUqk53qRuw==}
+  remend@1.4.0:
+    resolution: {integrity: sha512-mHiYhhwphs1IgIZmkToKLwJn0U99IjPXuutkA2acrNcG0vlEq2G4TGnd2eT0saIHwh2KjaCpvleHcsd5SAz96A==}
 
   require-directory@2.1.1:
     resolution: {integrity: sha512-fGxEI7+wsG9xrvdjsrlmL22OMTTiHRwAMroiEeMgq8gzoLC/PQr7RsRDSTLUg/bZAZtF+TVIkHc6/4RIKrui+Q==}
@@ -7469,6 +7488,12 @@ snapshots:
       express: 5.2.1
 
   '@acemir/cssom@0.9.33': {}
+
+  '@agentclientprotocol/sdk@2.16.0(@modelcontextprotocol/server@2.5.0)(zod@3.25.76)':
+    dependencies:
+      zod: 3.25.76
+    optionalDependencies:
+      '@modelcontextprotocol/server': 2.5.0
 
   '@ai-sdk/provider-utils@4.0.66(zod@3.25.76)':
     dependencies:
@@ -11081,7 +11106,7 @@ snapshots:
       remark-gfm: 4.0.1
       remark-parse: 11.0.0
       remark-stringify: 11.0.0
-      remend: 1.5.2
+      remend: 1.4.0
       unified: 11.0.5
     optionalDependencies:
       '@opentelemetry/api': 1.9.1
@@ -13387,6 +13412,8 @@ snapshots:
 
   minipass@7.1.3: {}
 
+  minisearch@7.3.0: {}
+
   minizlib@2.1.2:
     dependencies:
       minipass: 3.3.6
@@ -14302,7 +14329,7 @@ snapshots:
       mdast-util-to-markdown: 2.2.6
       unified: 11.0.5
 
-  remend@1.5.2: {}
+  remend@1.4.0: {}
 
   require-directory@2.1.1: {}
 
@@ -14626,7 +14653,7 @@ snapshots:
       remark-gfm: 4.0.1
       remark-parse: 11.0.0
       remark-rehype: 11.1.2
-      remend: 1.5.2
+      remend: 1.4.0
       tailwind-merge: 3.7.3
       unified: 11.0.5
       unist-util-visit: 5.2.0

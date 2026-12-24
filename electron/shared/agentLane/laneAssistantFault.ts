@@ -13,7 +13,7 @@
 
 import type { RuntimeErrorFacts } from '../agentCapabilities/transportContracts'
 
-/** 看门狗三个相位。**派生，不重抄**：词表本体是 `RuntimeErrorFacts.timeoutPhase`。 */
+/** 看门狗两个相位。**派生，不重抄**：词表本体是 `RuntimeErrorFacts.timeoutPhase`。 */
 export type LaneModelTimeoutPhase = NonNullable<RuntimeErrorFacts['timeoutPhase']>
 
 /** 看门狗那句话的**唯一**格式：看门狗用它铸，下面的解析用它认。 */
@@ -92,7 +92,11 @@ export function laneAssistantFaultOf(
   }
   if (contextOverflow || text.startsWith(PI_CONTEXT_OVERFLOW_MESSAGE)) return { kind: 'context-overflow' }
   const timeout = MODEL_TIMEOUT.exec(text)
-  if (timeout) return { kind: 'model-timeout', phase: timeout[1] as LaneModelTimeoutPhase, seconds: Math.round(Number(timeout[2]) / 1000) }
+  if (timeout) {
+    // 2026-12 之前的转录里还有 `first-response`（响应头单独的一档，已并进首字这一档）：照样认得出、带着当时的秒数。
+    const phase = timeout[1] === 'first-response' ? 'first-token' : timeout[1] as LaneModelTimeoutPhase
+    return { kind: 'model-timeout', phase, seconds: Math.round(Number(timeout[2]) / 1000) }
+  }
   if (text.startsWith(PI_STREAM_CUT_MESSAGE)) return { kind: 'stream-cut' }
   return undefined
 }

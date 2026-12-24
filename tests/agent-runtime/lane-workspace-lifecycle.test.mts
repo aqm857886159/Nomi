@@ -188,11 +188,11 @@ function pendingApproval(workspace: LaneWorkspaceHandle) {
   });
 }
 
-for (const kind of ['assistant-text', 'thinking', 'tool-call'] as const) {
+for (const kind of ['assistant-text', 'thinking', 'tool'] as const) {
   test(`closed terminal snapshot stops live ${kind} parts without changing the previous projection`, { timeout: 10_000 }, async (t) => {
     const release = deferred();
     t.after(() => release.resolve());
-    const fixture = await createLaneFixture(t, kind === 'tool-call'
+    const fixture = await createLaneFixture(t, kind === 'tool'
       ? [{ type: 'tool', calls: [{ id: 'read', name: 'read_script', arguments: { scope: 'full' } }] }]
       : [{ type: 'message', parts: [{ type: kind === 'thinking' ? 'thinking' : 'text', text: 'In progress.' }], beforeFinish: () => release.promise }]);
     const workspace = await openLaneWorkspace({ ...fixture.options, tools: createDocumentLaneTools({
@@ -206,9 +206,11 @@ for (const kind of ['assistant-text', 'thinking', 'tool-call'] as const) {
       write: fixture.document.write,
     }) });
     fixture.after(() => workspace.close());
+    const isLive = (part: LaneProjection['parts'][number]) =>
+      part.kind === 'tool' ? part.toolCall.status === 'in_progress' : 'streaming' in part && part.streaming;
     const live = new Promise<LaneProjection>((resolve) => {
       const stop = workspace.subscribe(({ active }) => {
-        if (active.parts.some(part => part.kind === kind && ('running' in part ? part.running : 'streaming' in part && part.streaming))) {
+        if (active.parts.some(part => part.kind === kind && isLive(part))) {
           stop(); resolve(active);
         }
       });
@@ -220,8 +222,8 @@ for (const kind of ['assistant-text', 'thinking', 'tool-call'] as const) {
     release.resolve();
     await Promise.all([closing, prompt]);
     assert.equal(terminal.closed, true);
-    assert.equal(terminal.active.parts.some(part => 'running' in part && part.running || 'streaming' in part && part.streaming), false);
-    assert.equal(before.parts.some(part => part.kind === kind && ('running' in part ? part.running : 'streaming' in part && part.streaming)), true);
+    assert.equal(terminal.active.parts.some(isLive), false);
+    assert.equal(before.parts.some(part => part.kind === kind && isLive(part)), true);
     if (kind === 'assistant-text') assert.equal(terminal.active.parts.some(part => part.kind === kind && part.interrupted), true);
   });
 }

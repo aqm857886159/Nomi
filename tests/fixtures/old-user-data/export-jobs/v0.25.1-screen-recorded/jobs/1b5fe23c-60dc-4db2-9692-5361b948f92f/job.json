@@ -1,0 +1,60 @@
+{
+  "id": "1b5fe23c-60dc-4db2-9692-5361b948f92f",
+  "projectId": "old-film",
+  "projectIdentity": {
+    "projectId": "old-film",
+    "immutableProjectUuid": "37bba592-5da3-4fca-b25f-f90bdeaa663f",
+    "projectGeneration": 1,
+    "canonicalRootDigest": "7031be42f8f978e8b8ffa981bea6ea19d011171f1acb5faf17428fdfcbc7dd79"
+  },
+  "projectDir": "/tmp/nomi-old-user/film",
+  "jobDir": "/tmp/nomi-old-user/film/.nomi/jobs/1b5fe23c-60dc-4db2-9692-5361b948f92f",
+  "manifest": {
+    "version": 1,
+    "projectId": "old-film",
+    "createdAt": "2026-12-23T11:03:07.240Z",
+    "timeline": {
+      "fps": 30,
+      "durationFrames": 30,
+      "range": {
+        "startFrame": 0,
+        "endFrame": 30
+      },
+      "tracks": []
+    },
+    "profile": {
+      "preset": "publish",
+      "container": "mp4",
+      "videoCodec": "h264",
+      "audioCodec": "none",
+      "audioMode": "mute",
+      "width": 1280,
+      "height": 720,
+      "fps": 30,
+      "pixelFormat": "yuv420p",
+      "quality": "small"
+    },
+    "assets": {},
+    "diagnostics": {
+      "warnings": [
+        "Timeline has no image or video clips to render.",
+        "Timeline model exposes image/video/audio clips and text overlays; effect and keyframe entities are not first-class timeline tracks yet.",
+        "Renderer request omits effect/keyframe tracks instead of synthesizing unsupported timeline data."
+      ]
+    },
+    "execution": {
+      "backend": "webm"
+    }
+  },
+  "manifestIntegrity": "canonical",
+  "outputName": "old-film",
+  "status": "planning",
+  "progress": {
+    "ratio": 0.08,
+    "stage": "planning",
+    "message": "Receiving WebM input"
+  },
+  "cancelled": false,
+  "createdAt": "2026-12-23T11:03:08.343Z",
+  "updatedAt": "2026-12-23T11:03:08.352Z"
+}

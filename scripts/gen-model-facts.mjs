@@ -210,10 +210,12 @@ export function resolveTextModelFact(
   const inputModalities = [...new Set(rawInput)].filter((m) => validModalities.has(m))
   const piProvider = entry.file.replace(/\.json$/, '')
   const piModelId = entry.id ?? modelKey
-  // 只有出品方自己的 Responses 组决定中转协议。其他提供方也可借用同一接口组（如 xai.json）。
-  const textProtocol = entry.api === 'openai-responses' && entry.api === `${piProvider}-responses`
-    ? entry.api
-    : null
+  // 只有出品方自己的 Responses / Google 原生组决定中转协议。其他提供方也可借用同一接口组（如 xai.json）。
+  const textProtocol =
+    (entry.api === 'openai-responses' && entry.api === `${piProvider}-responses`)
+    || (entry.api === 'google-generative-ai' && piProvider === 'google')
+      ? entry.api
+      : null
 
   return {
     fact: {

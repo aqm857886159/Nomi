@@ -16,7 +16,7 @@ import { createDocumentLaneTools } from '../../electron/agentLane/laneDocumentTo
 import type { LaneToolDescriptor } from '../../electron/agentLane/laneRuntimePort.js';
 import { LANE_READ_TOOL_TIMEOUT_MS } from '../../electron/shared/agentLane/laneToolContract.js';
 import {
-  LANE_MODEL_OUTPUT_MAX_BYTES, LANE_MODEL_OUTPUT_MAX_LINES,
+  LANE_MODEL_OUTPUT_MAX_BYTES, LANE_MODEL_OUTPUT_MAX_LINES, laneToolTextOf,
 } from '../../electron/shared/agentLane/laneContracts.js';
 import { createDocumentPort, createLaneFixture, FIXTURE_DESCRIBE } from './laneFixture.mjs';
 
@@ -72,7 +72,11 @@ test('the contract parse runs once, after pi\'s ajv, and a cross-field failure r
   const lane = await fixture.openLane({ ...fixture.options, tools: createCanvasLaneTools(port) });
   await lane.execute({ kind: 'prompt', text: 'Connect them.' });
 
-  const results = lane.projection().parts.filter((part) => part.kind === 'tool-result');
+  const results = lane.projection().parts.flatMap((part) => (
+    part.kind === 'tool' && (part.toolCall.status === 'completed' || part.toolCall.status === 'failed')
+      ? [{ toolCallId: part.toolCall.toolCallId, isError: part.toolCall.status === 'failed', text: laneToolTextOf(part.toolCall) }]
+      : []
+  ));
   const empty = results.find((part) => part.toolCallId === 'empty-edges');
   const stray = results.find((part) => part.toolCallId === 'stray-field');
   const valid = results.find((part) => part.toolCallId === 'valid');
@@ -113,7 +117,11 @@ test('G-04 · an oversized tool result reaches the model truncated, with a next 
   });
   await lane.execute({ kind: 'prompt', text: 'Read them.' });
 
-  const results = lane.projection().parts.filter((part) => part.kind === 'tool-result');
+  const results = lane.projection().parts.flatMap((part) => (
+    part.kind === 'tool' && (part.toolCall.status === 'completed' || part.toolCall.status === 'failed')
+      ? [{ toolCallId: part.toolCall.toolCallId, isError: part.toolCall.status === 'failed', text: laneToolTextOf(part.toolCall) }]
+      : []
+  ));
   const big = results.find((part) => part.toolCallId === 'big');
   const tiny = results.find((part) => part.toolCallId === 'tiny');
 
