@@ -7,7 +7,7 @@ import { describeAgentError } from '../../../../electron/ai/agentError'
 import { modelCallFailure } from '../../../../electron/ai/runtimeVendorError'
 import { laneModelTimeoutMessage } from '../../../../electron/shared/agentLane/laneAssistantFault'
 import { tagNomiError, stripNomiErrorCode } from '../../../../electron/shared/nomiErrorCodes'
-import { encodeStructuredErrorMessage } from '../../../../electron/vendor/vendorHttp'
+import { VendorRequestError, encodeStructuredErrorMessage } from '../../../../electron/vendor/vendorHttp'
 import i18n from '../../../i18n'
 import type { GenerationReason } from '../../observability/narrate'
 import { actionsOfKind } from '../../../../electron/shared/observability/errorTaxonomy'
@@ -828,13 +828,61 @@ describe('文本侧错误：走 structured 分支，不靠关键词猜', () => {
   it('连不上服务商（断网/代理不通）：不甩锅给没被请求到的服务商', () => {
     // 传输层的 fetch 自己抛了（没拿到任何响应）：用户拆镜头时断网撞的就是这条。
     const message = describeAgentError(modelCallFailure({ vendorKey: VENDOR,
-      attempt: { kind: 'thrown', reason: 'fetch failed: connect ECONNREFUSED 127.0.0.1:443' } }))
+      attempt: { kind: 'thrown', neverSent: true, reason: 'fetch failed: connect ECONNREFUSED 127.0.0.1:443' } }))
     const report = classifyGenerationError(message)
     expect(parseVendorErrorFromMessage(message)?.category).toBe('network')
     expect(report.kind).toBe('network')
     expect(report.reason).toBe('连不上服务商')
     // 这句才是当初的病：把用户自己的网络问题说成服务商的额度/故障，还劝他重试（必再撞）。
     expect(report.hint).not.toMatch(/临时故障|额度问题/)
+  })
+
+  // 请求到底出没出门只看这一个事实，不看是文字、图片还是视频，也不看是哪家。
+  describe.each([
+    ['文字', { url: 'https://relay.example/v1/chat/completions' }],
+    ['图片', { url: 'https://relay.example/v1/images/generations' }],
+    ['视频', { url: 'https://relay.example/v1/videos' }],
+  ])('%s：没等到答复时怎么说', (_kind, request) => {
+    const shownFor = (neverSent: boolean | undefined, waited?: string) => {
+      const message = describeAgentError(new VendorRequestError(waited ?? '（请求失败）socket hang up', {
+        vendorKey: 'relay', method: 'POST', ...request, category: 'network', retryable: true,
+        upstreamMsg: waited ?? 'socket hang up', ...(waited ? { reasonCode: 'response_timeout' as const } : {}),
+        ...(neverSent === undefined ? {} : { neverSent }),
+      }))
+      const report = classifyGenerationError(message)
+      return { kind: report.kind, reason: report.reason, hint: report.hint, primary: report.primary, raw: report.raw }
+    }
+    const neverReached = classifyGenerationError('fetch failed')
+
+    it('能证明没出门：照旧说没发到', () => {
+      expect(shownFor(true)).toMatchObject({ kind: 'network', reason: neverReached.reason, hint: neverReached.hint })
+    })
+
+    it('没说这件事（图片、视频还没带，升级前存下的老错误）：和以前一样', () => {
+      expect(shownFor(undefined)).toMatchObject({ kind: 'network', reason: neverReached.reason, hint: neverReached.hint })
+    })
+
+    it.each(['zh-CN', 'en'])('%s：证明不了没出门，就不说「没发到」，动作还是先重试', async (language) => {
+      const previous = i18n.language
+      try {
+        await i18n.changeLanguage(language)
+        const never = shownFor(true)
+        const cut = desktopT('textTask.streamCut')
+        const halfway = shownFor(false, cut)
+        const silent = shownFor(false)
+        for (const shown of [halfway, silent]) {
+          expect(shown).toMatchObject({ kind: 'no-complete-reply', primary: 'retry' })
+          expect(shown.reason).not.toBe(never.reason)
+          expect(shown.hint).not.toBe(never.hint)
+        }
+        // 主进程说得清是哪一种，正文就用它那句；说不清的用我们自己的一句，抛出来的英文只进技术详情。
+        expect(halfway.hint).toBe(cut)
+        expect(silent.hint).not.toContain('socket hang up')
+        expect(silent.raw).toContain('socket hang up')
+      } finally {
+        await i18n.changeLanguage(previous)
+      }
+    })
   })
 
   it('上游人话（中转只把真原因放在 responseBody）跟着一起到错误卡', () => {
@@ -865,7 +913,7 @@ describe('文本侧错误：走 structured 分支，不靠关键词猜', () => {
     const message = describeAgentError(modelCallFailure({ vendorKey: VENDOR, attempt: null,
       errorMessage: laneModelTimeoutMessage(phase, 90_000) }))
     expect(parseVendorErrorFromMessage(message)?.category).toBe('network')
-    expect(classifyGenerationError(message).kind).toBe('network')
+    expect(classifyGenerationError(message).kind).toBe('no-complete-reply')
   })
 
   it('不是厂商请求失败的照旧走 legacy——空响应截断仍是 output-truncated，没被结构化抢走', () => {

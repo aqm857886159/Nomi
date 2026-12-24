@@ -407,11 +407,15 @@ export const zhGenerationCommon = {
         reason: '生成超时',
         hint: '视频生成较慢，等待超过上限。任务可能仍在进行，请稍后重新生成，或换更快的模型（如 Seedance Fast）。',
       },
-      // 这桶同时装「超时」和「压根没连上」（ECONNREFUSED/ENOTFOUND/fetch failed），所以标题
-      // 不能写死「超时」。首要嫌疑是代理没覆盖到海外接口——和参考图图床那条同一个真凶。
+      // 能证明请求没出门的（ECONNREFUSED/ENOTFOUND 等）说这句，首要嫌疑是代理没覆盖到海外接口，和参考图图床
+      // 那条同一个真凶。证明不了的走下面 noCompleteReply；图片、视频还没说出没出门，暂时也落在这里。
       network: {
         reason: '连不上服务商',
         hint: '请求没发到服务商——多半是本机网络或代理没覆盖到它（海外接口尤其常见）。先检查网络和代理，再重试。',
+      },
+      noCompleteReply: {
+        reason: '没等到完整回复',
+        hint: '服务商还没回话，连接就断了。先检查网络和代理，再重试。',
       },
       modelConfig: { reason: '模型未配置', hint: '这个模型没配好，请去「设置 → 模型」检查。' },
       modelKindMismatch: {
@@ -2539,6 +2543,10 @@ export const enGenerationCommon = {
       network: {
         reason: 'Cannot reach the provider',
         hint: 'The request never reached the provider — usually your network or proxy does not cover it (common for overseas endpoints). Check your network and proxy, then retry.',
+      },
+      noCompleteReply: {
+        reason: 'No complete reply',
+        hint: 'The connection dropped before the provider replied. Check your network and proxy, then retry.',
       },
       modelConfig: { reason: 'Model not configured', hint: 'Configure this model in Model access.' },
       modelKindMismatch: {

@@ -22,6 +22,7 @@
 //     「中途断了」的人话与 network 类别，而不是 SDK 冒出来的裸 `terminated`（独立验收 N1）。
 import { appFetch } from "../appFetch";
 import { logVendorCall, logWarn } from "../logging/logger";
+import { outboundRequestWasNeverWritten } from "../outboundDispatchEvidence";
 import { markPublicSystemRequestHeaders, redactRequestSecrets, sensitiveRequestHeaderValues } from "./requestPipeline";
 import type { VendorRequestError } from "../shared/vendorFailure";
 
@@ -29,13 +30,13 @@ import type { VendorRequestError } from "../shared/vendorFailure";
  * 一次尝试（一次真正发出去的 HTTP 请求）的事实：
  *   · response：拿到了 2xx 响应头；`bodyBroken` = 之后读响应体时连接断了（停止 / 看门狗由核心先认，轮不到它）；
  *   · http：服务商回了非 2xx——状态码、去查询串的地址、抹过密钥的原话；
- *   · thrown：压根没拿到响应（连不上 / 被掐 / DNS）——抹过密钥的原因；
+ *   · thrown：压根没拿到响应（连不上 / 被掐 / DNS）——抹过密钥的原因，和「能不能证明请求没出门」（只有这里还拿得到错误本体）；
  *   · refused：出门前就被本机守卫拦下（请求头有发不出去的字符），一个字节都没出去——守卫给的结构化失败原样留着。
  */
 export type ModelCallAttempt =
   | { kind: "response"; status: number; bodyBroken: boolean; url?: string; sseErrorBody?: string }
   | { kind: "http"; status: number; url: string; body: string }
-  | { kind: "thrown"; reason: string }
+  | { kind: "thrown"; reason: string; neverSent: boolean }
   | { kind: "refused"; failure: VendorRequestError };
 
 const MAX_BODY_CHARS = 2000;
@@ -289,7 +290,10 @@ export function observeModelFetch(base: typeof globalThis.fetch, context: { mode
       lastAttempt = { kind: "http", status: response.status, url: safeUrl, body };
       return response;
     } catch (error) {
-      lastAttempt = { kind: "thrown", reason: redact(error instanceof Error ? error.message : String(error)) };
+      lastAttempt = {
+        kind: "thrown", reason: redact(error instanceof Error ? error.message : String(error)),
+        neverSent: outboundRequestWasNeverWritten(error),
+      };
       logVendorCall({ vendor: hostOf(url), model: context.modelId, status: "error", ms: Date.now() - started });
       throw error;
     }
