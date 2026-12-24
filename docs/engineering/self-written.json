@@ -8725,6 +8725,10 @@
       ],
       "alternativesChecked": [
         {
+          "name": "删除侧（2026-12-24：拒删系统临时目录 / 家目录 / 仓库 / 当前目录及它们的上级）：del 默认拒删当前目录及其上级，是同一形状的判断，但它是 ESM 依赖，本文件零依赖、被单文件拷进夹具；Node fs.mkdtempDisposable 只删自己建的，v24.4.0 起才有，且管不了调用方传进来的根",
+          "source": "https://github.com/sindresorhus/del"
+        },
+        {
           "name": "Node fs.mkdtemp + process.on('exit')（原做法）：'SIGKILL' cannot have a listener installed，被杀时退出钩子不跑——10-24 到 10-28 漏 10 份、约 8.6G",
           "source": "https://nodejs.org/api/process.html#signal-events"
         },
