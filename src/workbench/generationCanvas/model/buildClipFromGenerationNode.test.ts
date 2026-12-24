@@ -132,10 +132,10 @@ describe('applyRegeneratedResultToClip 备好新产物（位置和露出多长�
     expect(applyRegeneratedResultToClip(clip, result({ providerUrl: 'https://cdn/v.mp4', durationSeconds }), 30)).toEqual({ ...clip, url: 'https://cdn/v.mp4', frameCount })
   })
 
-  it('配乐重新生成成 9 秒 → 轴上那段跟着变 9 秒，不是默认的 5 秒', () => {
+  it('配乐重新生成成 9 秒 → 素材总长 9 秒，不是默认的 5 秒（轴上露出多长见 timelineFollow.test.ts）', () => {
     const song = videoClip({ type: 'audio', frameCount: 450, endFrame: 460 })
     expect(applyRegeneratedResultToClip(song, result({ type: 'audio', url: 'nomi-local://b.mp3', durationSeconds: 9 }), 30))
-      .toMatchObject({ type: 'audio', frameCount: 270, startFrame: 10, endFrame: 280 })
+      .toEqual({ ...song, url: 'nomi-local://b.mp3', frameCount: 270 })
   })
 
   it('无可用产物 → 原样返回', () => {
