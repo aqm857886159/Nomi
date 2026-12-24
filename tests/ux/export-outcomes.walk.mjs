@@ -166,11 +166,13 @@ function checkFilm(file, label, seconds) {
 const longFilm = Array.from({ length: LONG_CLIPS }, () => ['video', 'video.mp4', LONG])
 const LONG_SECONDS = LONG_CLIPS * LONG / FPS
 
-const at = (time, name, locale = 'zh-CN') => desktopT('export.clipAt', { time, name }, locale)
-const unreadable = (clips, locale = 'zh-CN') => desktopT('export.assetUnreadable', { clips, formats: desktopT('export.imageFormats', {}, locale) }, locale)
-const twoBroken = (locale) => unreadable([
-  at('0:02', '定妆照', locale), desktopT('export.clipWithoutPicture', { clip: at('0:04', '夜景', locale) }, locale),
-].join(desktopT('export.clipSeparator', {}, locale)), locale)
+const at = (time, name) => desktopT('export.clipAt', { time, name }, 'zh-CN')
+const unreadable = (clips) => desktopT('export.assetUnreadable', { clips, formats: desktopT('export.imageFormats', {}, 'zh-CN') }, 'zh-CN')
+/** 这一句写死原文，不从词典取：词典改错了、占位没填上，这里要红。别处从词典取，只看点的是不是那一段。 */
+const says = {
+  'zh-CN': '导出没有开始：0:02 处的「定妆照」、0:04 处的「夜景」（只有声音，没有画面）读不出来，文件可能损坏、不完整，或格式不支持（图片请用 PNG、JPG 或 WebP）。在时间轴上换掉，或者重新生成、重新导入，再导出。',
+  en: "The export did not start: Nomi can't read \"定妆照\" at 0:02, \"夜景\" at 0:04 (sound only, no picture). The file may be damaged, incomplete, or in an unsupported format (for images, use PNG, JPG, or WebP). Replace it on the timeline, or regenerate or import it again, then export.",
+}
 
 const notAnImage = path.join(root, 'broken.png')
 fs.writeFileSync(notAnImage, fs.readFileSync(picture).subarray(0, 2_000))
@@ -190,12 +192,18 @@ try {
     }, async ({ imported, startExport, said, left, jobs, filmEnds, shot, win }) => {
       await startExport()
       const lines = await said()
-      check(lines.join() === twoBroken(locale), `${locale}：没开始就一次点名两段，说清为什么、怎么办`, lines)
+      check(lines.join() === says[locale], `${locale}：没开始就一次点名两段，说清为什么、怎么办`, lines)
       check(left().length === 0 && jobs().length === 0, `${locale}：没有成片，也没建任务`, { left: left(), jobs: jobs() })
       await shot('said')
       fs.copyFileSync(picture, path.join(imported, '定妆照.png'))
       fs.copyFileSync(video, path.join(imported, '夜景.mp4'))
       const error = await proveProbe(win().locator('[data-preview-export-error]').first(), '点名那一行在')
+      await win().locator('[data-clip-id="c1"]:visible').click()
+      await win().keyboard.press('Delete')
+      await expectAbsent(win().locator('[data-preview-export-error]'), { provenBy: error, message: '坏的那段已经删了，那句话还留着' })
+      check(true, `${locale}：改了片子，旧的那句就收掉`)
+      await win().keyboard.press('ControlOrMeta+z')
+      check((await said()).join() === says[locale], `${locale}：撤销回原样，那句又在：那份内容还是没导出来`)
       await startExport()
       checkFilm(await filmEnds(1), `${locale}：两个文件换好、再点一次`, 3 * SHORT / FPS)
       await expectAbsent(win().locator('[data-preview-export-error]'), { provenBy: error, message: '导出成功后，上一次的错还留着' })
