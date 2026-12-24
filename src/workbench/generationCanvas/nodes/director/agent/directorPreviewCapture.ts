@@ -75,7 +75,7 @@ function inProposal<T>(preview: DirectorPreviewMeta, fn: () => T): T {
  * 预演 mp4 已落盘 → 挂到它的视频节点（唯一挂接核心）→ 导演节点预演写回 ready（含挂法：参考视频 / 只写进提示词）。
  * 返回挂接给出的提示（模型不接参考视频时那句「精度会低」由调用方 toast）。修订已变 = 丢弃，返回 null。
  */
-export function applyPreviewCaptured(nodeId: string, revision: string, videoUrl: string, assetId: string | undefined, output: Readonly<{ id: string; name: string; width: number; height: number; duration: number; createdAt: number }>, sourceFingerprint: string):
+export function applyPreviewCaptured(nodeId: string, revision: string, videoUrl: string, assetId: string | undefined, output: Readonly<{ id: string; name: string; width: number; height: number; duration: number; createdAt: number }>, sourceFingerprint: string, characterLayout?: string):
   { toast?: { message: string; level: 'warning' } } | null {
   const node = sameRevision(nodeId, revision)
   if (!node) return null
@@ -89,7 +89,7 @@ export function applyPreviewCaptured(nodeId: string, revision: string, videoUrl:
   const dismissed = target?.meta?.[DIRECTOR_PREVIEW_DISMISSED_URL_KEY]
   const outcome = typeof dismissed === 'string' && dismissed.trim()
     ? { kind: 'noop' as const }
-    : attachCameraMoveForNode(preview.targetNodeId, videoUrl, { kind: 'preview', cuts, notes: preview.notes ?? [] })
+    : attachCameraMoveForNode(preview.targetNodeId, videoUrl, { kind: 'preview', cuts, notes: preview.notes ?? [], ...(characterLayout ? { characterLayout } : {}) })
   return inProposal(preview, () => {
     if (outcome.kind === 'patch' && preview.targetNodeId) useGenerationCanvasStore.getState().updateNode(preview.targetNodeId, outcome.patch)
     const fresh = useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === nodeId)

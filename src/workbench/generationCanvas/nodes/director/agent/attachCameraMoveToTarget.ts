@@ -54,14 +54,20 @@ export type AttachPreviewDirective = Readonly<{
   kind: 'preview'
   cuts: readonly Readonly<{ start: number; end: number; shotSize: string | null; move: string }>[]
   notes: readonly string[]
+  /** 预演出片首帧按节目机位投影的角色画面位置（无烧录标签时交给模型识别谁在左侧/右侧）。 */
+  characterLayout?: string
 }>
 
-/** 预演写进提示词的两行都带标记：换修订时整块替换，不叠旧文字。 */
+/** 预演写进提示词的各行都带标记：换修订时整块替换，不叠旧文字。 */
 const PREVIEW_CAMERA_MARK = '3D-BOX 预演运镜：'
 const PREVIEW_ACTION_MARK = '3D-BOX 动作细节：'
+const PREVIEW_LAYOUT_MARK = '3D-BOX 人物位置：'
 
 export function withoutPreviewLines(prompt: string): string {
-  return prompt.split('\n').filter((line) => !line.startsWith(PREVIEW_CAMERA_MARK) && !line.startsWith(PREVIEW_ACTION_MARK)).join('\n')
+  return prompt
+    .split('\n')
+    .filter((line) => !line.startsWith(PREVIEW_CAMERA_MARK) && !line.startsWith(PREVIEW_ACTION_MARK) && !line.startsWith(PREVIEW_LAYOUT_MARK))
+    .join('\n')
 }
 
 function previewCameraLine(directive: AttachPreviewDirective): string {
@@ -72,6 +78,11 @@ function previewCameraLine(directive: AttachPreviewDirective): string {
 
 function previewActionLine(directive: AttachPreviewDirective): string {
   return directive.notes.length ? `\n${PREVIEW_ACTION_MARK}${directive.notes.join('；')}` : ''
+}
+
+function previewLayoutLine(directive: AttachPreviewDirective): string {
+  const layout = directive.characterLayout?.trim()
+  return layout ? `\n${PREVIEW_LAYOUT_MARK}${layout}（不要在画面中生成任何头顶文字或标签）` : ''
 }
 
 /** 核之外的上下文：画布上此刻连到目标镜头的视频边（连线排在上传之前，决定预演在实际发送列表里排第几）。 */
@@ -125,7 +136,7 @@ function promptOnlyOutcome(
   const basePrompt = withoutVideoDirective(preview ? withoutPreviewLines(rawPrompt) : rawPrompt)
   let prompt: string
   if (preview) {
-    prompt = `${basePrompt}${previewCameraLine(preview)}${previewActionLine(preview)}`
+    prompt = `${basePrompt}${previewCameraLine(preview)}${previewActionLine(preview)}${previewLayoutLine(preview)}`
   } else {
     const floor = cameraMoveDirective(move)
     if (!floor) return { kind: 'noop' }
@@ -190,7 +201,7 @@ export function computeAttachCameraMove(
     const rawPrompt = typeof target.prompt === 'string' ? target.prompt : ''
     const basePrompt = withoutVideoDirective(preview ? withoutPreviewLines(rawPrompt) : rawPrompt)
     const withVideo = `${basePrompt}${videoDirectiveLine(url)}`
-    const prompt = preview ? `${withVideo}${previewActionLine(preview)}` : withVideo
+    const prompt = preview ? `${withVideo}${previewActionLine(preview)}${previewLayoutLine(preview)}` : withVideo
     // 已经是这个样子（模式、参考列表、标记、提示词都一致）= 什么都不用写
     if (prompt === rawPrompt && sameMeta(nextMeta, meta)) return { kind: 'noop' }
     return {

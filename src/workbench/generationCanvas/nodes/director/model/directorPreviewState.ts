@@ -4,7 +4,7 @@
  *           directorPreviewSourceFingerprint / directorPreviewIsStale（过期判据，花钱闸与「出成片」共用）/ directorProduceState、
  *           directorPreviewSpendBlockMessageKey（挡住原因 → 文案的唯一映射，节点生成钮与 runner 共用）、
  *           DIRECTOR_PREVIEW_MAX_SECONDS / exceedsDirectorPreviewSeconds / directorProjectSeconds / directorProjectTooLong（超长判据，按当前工程，Agent 写计划、重渲写口、出成片、花钱闸共用）、
- *           DIRECTOR_PREVIEW_FPS、declaredShotDurationSeconds、DIRECTOR_PREVIEW_DURATION_TOLERANCE_SECONDS
+ *           DIRECTOR_PREVIEW_FPS、DIRECTOR_CAPTURE_FORMAT_VERSION、declaredShotDurationSeconds、DIRECTOR_PREVIEW_DURATION_TOLERANCE_SECONDS
  * [POS]: 3D-BOX 预演状态的**唯一判据**（方案 §8 花钱闸）：「这一镜挂着的参考预演还没好（渲染中 / 失败）或已过期（挂上之后导演工程又被改过）就不许花钱」。
  *        挡住原因的词表住 electron/shared/director/directorPreviewStatus.ts（跨进程合同，主进程准入同一份）。
  *        判据只住这里；消费者是全部付费提交的唯一咽喉 `canRunGenerationNode`（生成钮 / runGenerationNode / 生成索引）
@@ -27,6 +27,8 @@ import type { DirectorProject } from './directorTypes'
 
 /** 预演帧率：Seedance 参考视频要求 ≥ 23.8fps（与运镜小片同一个值）。 */
 export const DIRECTOR_PREVIEW_FPS = 24
+/** 预演出片格式版本：1 = 旧版烧录头顶标签，2 = 无烧录标签的干净帧。升版即让所有旧预演自动过期、免费重渲。 */
+export const DIRECTOR_CAPTURE_FORMAT_VERSION = 2 as const
 /** 预演时长上限 = 离屏录制 240 帧 / 24fps。超过直接判失败并说明，不分段（分段与提上限待真机测内存）。 */
 export const DIRECTOR_PREVIEW_MAX_SECONDS = 10
 
@@ -251,7 +253,11 @@ export function directorPreviewSourceFingerprint(project: unknown): string {
   const cached = project && typeof project === 'object' ? FINGERPRINTS.get(project) : undefined
   if (cached) return cached
   const normalized = normalizeDirectorProject(JSON.parse(JSON.stringify(project ?? null)))
-  const fingerprint = synchronousSha256(stableProjectAgentJson(JSON.parse(JSON.stringify({ activeSceneId: normalized.activeSceneId, scenes: normalized.scenes })))).slice(0, 32)
+  const fingerprint = synchronousSha256(stableProjectAgentJson(JSON.parse(JSON.stringify({
+    captureFormatVersion: DIRECTOR_CAPTURE_FORMAT_VERSION,
+    activeSceneId: normalized.activeSceneId,
+    scenes: normalized.scenes,
+  })))).slice(0, 32)
   if (project && typeof project === 'object') FINGERPRINTS.set(project, fingerprint)
   return fingerprint
 }
@@ -263,7 +269,7 @@ const FINGERPRINTS = new WeakMap<object, string>()
  * 付费前要先重渲一次，重渲出的新预演必带指纹（applyPreviewCaptured 的指纹是必填参数）。
  * 只有节点上没有工程对象时不判（没有可比对的工程，导演节点必有工程，这是坏数据的兜底而不是放行口）。
  */
-function directorPreviewIsStale(preview: DirectorPreviewMeta, project: unknown): boolean {
+export function directorPreviewIsStale(preview: DirectorPreviewMeta, project: unknown): boolean {
   if (preview.status !== 'ready' || !project || typeof project !== 'object') return false
   if (!preview.sourceFingerprint) return true
   return directorPreviewSourceFingerprint(project) !== preview.sourceFingerprint

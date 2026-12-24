@@ -21,6 +21,7 @@ import { DIRECTOR_NODE_KIND, DIRECTOR_PROJECT_META_KEY, STAGING_AUTO_CAPTURE_MET
 import { normalizeDirectorProject } from '../model/directorProject'
 import type { DirectorProject } from '../model/directorTypes'
 import { attachStagingReference, readStagingAutoCapture } from './createStagingReferenceNode'
+import { describeCharacterPositions } from './describeCharacterPositions'
 import { DirectorHeadlessCapture, type HeadlessCaptureResult } from './DirectorHeadlessCapture'
 import { notifyHostOutcome } from './hostNotice'
 import { computeMediaMetaPatch } from '../../../nodes/nodeSizing'
@@ -84,6 +85,18 @@ export function StagingCaptureHost(): JSX.Element | null {
           width: capture.width,
           height: capture.height,
         })?.meta
+        const current = useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === nodeId)
+        const project = normalizeDirectorProject(current?.meta?.[DIRECTOR_PROJECT_META_KEY] ?? node.meta?.[DIRECTOR_PROJECT_META_KEY])
+        const activeScene = project.scenes.find((item) => item.id === project.activeSceneId) ?? project.scenes[0]
+        const readback = capture.frameReadbacks[0]
+        const stagingCharacterPositions = activeScene && readback
+          ? describeCharacterPositions({
+            scene: activeScene,
+            camera: readback.camera,
+            subjectPositions: readback.subjectPositions,
+            aspect: capture.width / Math.max(1, capture.height),
+          })
+          : ''
         store.updateNode(imageNode.id, {
           result,
           history: [result],
@@ -94,8 +107,9 @@ export function StagingCaptureHost(): JSX.Element | null {
             ...(mediaMeta || {}),
             source: 'director-camera',
             sourceNodeId: nodeId,
-            // 站位构图图：被当 composition_ref 喂关键帧时触发「构图控制 + 写实重渲染」提示词后缀
+            // 站位构图图：被当 composition_ref 喂关键帧时触发「构图控制 + 写实重渲染 + 禁文字标签」提示词后缀
             stagingComposition: true,
+            ...(stagingCharacterPositions ? { stagingCharacterPositions } : {}),
             localOnly: persisted.localOnly,
             previewHeight: size.previewHeight,
           },
@@ -105,9 +119,9 @@ export function StagingCaptureHost(): JSX.Element | null {
         if (attach.kind === 'not_connected') {
           notifyHostOutcome({ nodeId: imageNode.id, identity: `staging-attach:${imageNode.id}`, reason: attach.reason, message: attach.message })
         }
-        const current = useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === nodeId)
-        const project = normalizeDirectorProject(current?.meta?.[DIRECTOR_PROJECT_META_KEY] ?? node.meta?.[DIRECTOR_PROJECT_META_KEY])
-        store.updateNode(nodeId, { meta: { ...(current?.meta || node.meta || {}), [DIRECTOR_PROJECT_META_KEY]: projectWithScreenshot(project, title, persisted.url) } })
+        const latest = useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === nodeId)
+        const latestProject = normalizeDirectorProject(latest?.meta?.[DIRECTOR_PROJECT_META_KEY] ?? project)
+        store.updateNode(nodeId, { meta: { ...(latest?.meta || node.meta || {}), [DIRECTOR_PROJECT_META_KEY]: projectWithScreenshot(latestProject, title, persisted.url) } })
       } catch (error) {
         if (originProject && !isProjectExecutionContextCurrent(originProject)) return
         throw error

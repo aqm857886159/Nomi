@@ -1,6 +1,18 @@
 import { describe, expect, it } from 'vitest'
+import { stableProjectAgentJson } from '../../../../../../electron/shared/legacyAgentJson'
+import { synchronousSha256 } from '../../../../../../electron/shared/synchronousSha256'
 import type { GenerationCanvasNode } from '../../../model/generationCanvasTypes'
-import { directorPreviewBlocksForOperation, directorPreviewSpendBlock, directorPreviewSpendBlockMessageKey } from './directorPreviewState'
+import { DIRECTOR_PROJECT_META_KEY } from './directorNodeMeta'
+import {
+  DIRECTOR_CAPTURE_FORMAT_VERSION,
+  directorPreviewBlocksForOperation,
+  directorPreviewIsStale,
+  directorPreviewSourceFingerprint,
+  directorPreviewSpendBlock,
+  directorPreviewSpendBlockMessageKey,
+  directorProduceState,
+} from './directorPreviewState'
+import { createDefaultProject, normalizeDirectorProject } from './directorProject'
 import { DIRECTOR_PREVIEW_DISMISSED_URL_KEY } from '../agent/attachCameraMoveToTarget'
 
 function director(id: string, preview: Record<string, unknown>): GenerationCanvasNode {
@@ -80,5 +92,28 @@ describe('directorPreviewSpendBlock (3D-BOX 花钱闸唯一判据)', () => {
       director('d1', { status: 'ready', attach: 'video_ref', videoUrl: 'nomi://new.mp4', targetNodeId: 'v1', updatedAt: 2 }),
     ]
     expect(directorPreviewSpendBlock('v1', nodes)?.reason).toBe('not_attached')
+  })
+
+  it('marks old persisted previews without the current capture format version as stale', () => {
+    const project = createDefaultProject('Scene 1')
+    const normalized = normalizeDirectorProject(JSON.parse(JSON.stringify(project)))
+    // Simulate the pre-fix fingerprint computed without captureFormatVersion: 2.
+    const legacyFingerprint = synchronousSha256(
+      stableProjectAgentJson(JSON.parse(JSON.stringify({ activeSceneId: normalized.activeSceneId, scenes: normalized.scenes }))),
+    ).slice(0, 32)
+    expect(DIRECTOR_CAPTURE_FORMAT_VERSION).toBe(2)
+    expect(directorPreviewSourceFingerprint(project)).not.toBe(legacyFingerprint)
+
+    const oldPreview = { status: 'ready' as const, revision: 'dplan-1', targetNodeId: 'v1', videoUrl: 'nomi://old.mp4', sourceFingerprint: legacyFingerprint, updatedAt: 1 }
+    expect(directorPreviewIsStale(oldPreview, project)).toBe(true)
+    expect(directorProduceState(oldPreview, project, 1)).toEqual({ kind: 'needs_render' })
+    const nodes = [
+      shot('v1'),
+      { id: 'd1', kind: 'director', title: '', position: { x: 0, y: 0 }, meta: { [DIRECTOR_PROJECT_META_KEY]: project, directorPreview: oldPreview } } as unknown as GenerationCanvasNode,
+    ]
+    expect(directorPreviewSpendBlock('v1', nodes)).toEqual({ reason: 'stale', directorNodeId: 'd1' })
+
+    const freshPreview = { ...oldPreview, sourceFingerprint: directorPreviewSourceFingerprint(project) }
+    expect(directorPreviewIsStale(freshPreview, project)).toBe(false)
   })
 })

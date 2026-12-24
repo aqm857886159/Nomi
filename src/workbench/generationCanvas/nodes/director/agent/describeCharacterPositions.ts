@@ -1,0 +1,110 @@
+/**
+ * [INPUT]: 依赖 three、../../../../../i18n、../model/directorTypes 的 DirectorObject / DirectorScene / Vec3、
+ *          ../scene/capture/directorCapture 的 buildCaptureCamera、../scene/ViewportApiContext 的 CaptureCameraReadback
+ * [OUTPUT]: 对外提供 describeCharacterPositions（按出片机位投影可见角色 → 画面左右顺序与近远关系的简洁文案，zh / en）
+ * [POS]: director/agent 的无标签出片配套辅助：角色名牌不再烧进站位图与 3D-BOX 预演像素后，
+ *        把「谁在画面哪一侧」以纯文字交给关键帧与视频生成提示词；复用出片同一套 buildCaptureCamera 投影，不另造相机数学。
+ * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+ */
+import * as THREE from 'three'
+import i18n from '../../../../../i18n'
+import type { DirectorObject, DirectorScene, Vec3 } from '../model/directorTypes'
+import { buildCaptureCamera } from '../scene/capture/directorCapture'
+import type { CaptureCameraReadback } from '../scene/ViewportApiContext'
+
+export type CharacterPositionsLocale = 'zh' | 'en'
+
+export type DescribeCharacterPositionsInput = {
+  scene: Pick<DirectorScene, 'objects' | 'visible'>
+  camera: CaptureCameraReadback | null | undefined
+  subjectPositions?: Readonly<Record<string, Vec3>>
+  aspect?: number
+  locale?: CharacterPositionsLocale
+}
+
+const CENTER_NDC_THRESHOLD = 0.18
+const DEPTH_CUE_MIN_SPREAD = 0.8
+const DEPTH_CUE_BAND = 0.25
+
+function isObjectVisibleInScene(object: DirectorObject, byId: ReadonlyMap<string, DirectorObject>): boolean {
+  let current: DirectorObject | undefined = object
+  const visited = new Set<string>()
+  while (current) {
+    if (visited.has(current.id)) return false
+    visited.add(current.id)
+    if (!current.visible || current.isAuxiliary) return false
+    current = current.parentId ? byId.get(current.parentId) : undefined
+  }
+  return true
+}
+
+function defaultLocale(): CharacterPositionsLocale {
+  const lang = typeof i18n.language === 'string' ? i18n.language.toLowerCase() : 'zh'
+  return lang.startsWith('en') ? 'en' : 'zh'
+}
+
+function horizontalLabel(ndcX: number, locale: CharacterPositionsLocale): string {
+  if (ndcX < -CENTER_NDC_THRESHOLD) return locale === 'en' ? 'left' : '左侧'
+  if (ndcX > CENTER_NDC_THRESHOLD) return locale === 'en' ? 'right' : '右侧'
+  return locale === 'en' ? 'center' : '中间'
+}
+
+export function describeCharacterPositions({
+  scene,
+  camera,
+  subjectPositions,
+  aspect = 16 / 9,
+  locale = defaultLocale(),
+}: DescribeCharacterPositionsInput): string {
+  if (!scene.visible || !camera) return ''
+  const byId = new Map(scene.objects.map((object) => [object.id, object]))
+  const safeAspect = Number.isFinite(aspect) && aspect > 0 ? aspect : 16 / 9
+  const captureCamera = buildCaptureCamera(
+    camera.position,
+    { x: camera.pitch, y: camera.yaw, z: camera.roll },
+    camera.fov,
+    safeAspect,
+  )
+  const cameraOrigin = new THREE.Vector3(camera.position.x, camera.position.y, camera.position.z)
+  const projected: Array<{ name: string; ndcX: number; distance: number }> = []
+
+  for (const object of scene.objects) {
+    if (object.type !== 'character') continue
+    const name = object.name.trim()
+    if (!name || !isObjectVisibleInScene(object, byId)) continue
+    const world = subjectPositions?.[object.id] ?? (object.parentId ? undefined : object.position)
+    if (!world) continue
+    const point = new THREE.Vector3(world.x, world.y, world.z)
+    const distance = cameraOrigin.distanceTo(point)
+    point.project(captureCamera)
+    if (!Number.isFinite(point.x) || !Number.isFinite(point.z) || point.z < -1 || point.z > 1) continue
+    projected.push({ name, ndcX: point.x, distance })
+  }
+
+  if (projected.length === 0) return ''
+  projected.sort((a, b) => a.ndcX - b.ndcX || a.distance - b.distance || a.name.localeCompare(b.name))
+
+  if (projected.length === 1) {
+    const [only] = projected
+    const side = horizontalLabel(only.ndcX, locale)
+    return locale === 'en' ? `${only.name} (${side} of frame)` : `${only.name}（画面${side}）`
+  }
+
+  const distances = projected.map((item) => item.distance)
+  const minDist = Math.min(...distances)
+  const maxDist = Math.max(...distances)
+  const includeDepth = maxDist - minDist >= DEPTH_CUE_MIN_SPREAD
+
+  const parts = projected.map((item) => {
+    const cues = [horizontalLabel(item.ndcX, locale)]
+    if (includeDepth) {
+      if (item.distance <= minDist + DEPTH_CUE_BAND) cues.push(locale === 'en' ? 'closer' : '较近')
+      else if (item.distance >= maxDist - DEPTH_CUE_BAND) cues.push(locale === 'en' ? 'farther' : '较远')
+    }
+    return locale === 'en' ? `${item.name} (${cues.join(', ')})` : `${item.name}（${cues.join('，')}）`
+  })
+
+  return locale === 'en'
+    ? `Left to right in frame: ${parts.join(', ')}`
+    : `画面从左到右：${parts.join('、')}`
+}

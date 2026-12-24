@@ -25,8 +25,10 @@ export type ResolvedGenerationReferences = {
   characterReferenceImages: string[]
   compositionReferenceImages: string[]
   /** 至少有一条 composition_ref 的源是 staging 站位图（image 节点 meta.stagingComposition）。
-   *  → 出关键帧时给 prompt 加「构图控制+写实重渲染」后缀，避免照搬灰模 3D 外观。 */
+   *  → 出关键帧时给 prompt 加「构图控制+写实重渲染+禁头顶标签」后缀，避免照搬灰模 3D 外观。 */
   stagingComposition?: boolean
+  /** 站位图出片时按出片机位投影出来的角色画面位置（无烧录标签时补足谁在左侧/右侧）。 */
+  stagingCharacterPositions?: string[]
   /**
    * T5 尾帧接力：first_frame 边的源是 video 节点时，这里是源视频的 URL——
    * 表示「用源视频的尾帧当本节点首帧」。runController 提交生成前 await 抽帧
@@ -229,6 +231,7 @@ function resolveReferencesWithFrames(
     pushUnique(referenceImages, url)
   }
   let stagingComposition = false
+  const stagingCharacterPositions: string[] = []
   const parameterContract = readParameterReferenceContract(node.meta)
   const parameterSlots = parameterContract?.slots ?? []
   const usesComfyParameterContract = Boolean(parameterContract && isComfyuiVendorKey(parameterContract.vendorKey))
@@ -310,7 +313,12 @@ function resolveReferencesWithFrames(
     if (mode === 'composition_ref') {
       pushUnique(compositionReferenceImages, sourceUrl)
       pushFromEdge(sourceUrl, edge)
-      if (nodesById.get(edge.source)?.meta?.stagingComposition === true) stagingComposition = true
+      const sourceMeta = nodesById.get(edge.source)?.meta
+      if (sourceMeta?.stagingComposition === true) {
+        stagingComposition = true
+        const positions = typeof sourceMeta.stagingCharacterPositions === 'string' ? sourceMeta.stagingCharacterPositions.trim() : ''
+        if (positions && !stagingCharacterPositions.includes(positions)) stagingCharacterPositions.push(positions)
+      }
       continue
     }
     // 通用 reference（含旧快照 mode 缺失）只收**直接连到目标**的源结果。不能再借 collectNodeContext
@@ -428,6 +436,7 @@ function resolveReferencesWithFrames(
     characterReferenceImages,
     compositionReferenceImages,
     ...(stagingComposition ? { stagingComposition } : {}),
+    ...(stagingCharacterPositions.length ? { stagingCharacterPositions } : {}),
     ...(relayFromVideoUrl ? { relayFromVideoUrl } : {}),
     ...(archetypeMode ? { archetypeMode } : {}),
   } }

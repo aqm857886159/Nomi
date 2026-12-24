@@ -31,6 +31,7 @@ import { frameTimes } from './cameraMoveSchedule'
 import type { CameraMove } from '../../../../../../electron/shared/director/vocab'
 import { CAMERA_MOVE_CAPTURE_FPS, readCameraMoveAutoCapture } from './createCameraMoveReferenceNode'
 import { DirectorHeadlessCapture, referenceVideoShortSide, type HeadlessCaptureResult } from './DirectorHeadlessCapture'
+import { describeCharacterPositions } from './describeCharacterPositions'
 import { notifyHostOutcome } from './hostNotice'
 import { readDirectorPreview } from '../model/directorPreviewState'
 import { applyPreviewCaptured, markPreviewFailed, previewAttemptTimeoutMs, previewCapturePlan } from './directorPreviewCapture'
@@ -131,8 +132,20 @@ async function persistAndAttach(nodeId: string, fps: number, title: string, capt
 async function persistPreview(nodeId: string, revision: string, sourceFingerprint: string, fps: number, title: string, capture: HeadlessCaptureResult, originProject: ProjectExecutionContext | null): Promise<boolean> {
   const persisted = await persistDirectorFramesVideo(capture.frames, nodeId, title, fps, originProject)
   if (!persisted.url || (originProject && !isProjectExecutionContextCurrent(originProject))) return false
+  const node = useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === nodeId)
+  const project = node ? normalizeDirectorProject(node.meta?.[DIRECTOR_PROJECT_META_KEY]) : null
+  const scene = project ? (project.scenes.find((item) => item.id === project.activeSceneId) ?? project.scenes[0]) : undefined
+  const readback = capture.frameReadbacks.find((item) => item.camera !== null)
+  const characterLayout = scene && readback?.camera
+    ? describeCharacterPositions({
+      scene,
+      camera: readback.camera,
+      subjectPositions: readback.subjectPositions,
+      aspect: capture.width / Math.max(1, capture.height),
+    })
+    : undefined
   const createdAt = Date.now()
-  const outcome = applyPreviewCaptured(nodeId, revision, persisted.url, persisted.assetId, { id: createOutputId(), name: title, width: capture.width, height: capture.height, duration: capture.frames.length / fps, createdAt }, sourceFingerprint)
+  const outcome = applyPreviewCaptured(nodeId, revision, persisted.url, persisted.assetId, { id: createOutputId(), name: title, width: capture.width, height: capture.height, duration: capture.frames.length / fps, createdAt }, sourceFingerprint, characterLayout || undefined)
   if (outcome?.toast) {
     // 有提示 = 挂接核看过目标镜头；预演写回 ready 时照旧记着它（没有就退回指这个导演节点）
     const director = useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === nodeId)
