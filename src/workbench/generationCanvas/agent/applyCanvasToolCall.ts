@@ -15,9 +15,8 @@ import {
   readGenerationCanvasSnapshot,
   type CreateGenerationNodeToolInput,
 } from './generationCanvasTools'
-import { plannedNodeIdentity } from '../../../../electron/shared/agentCapabilities/canvasWrite'
 import { listAvailableModelsForAgent } from './availableModels'
-import { resolvePlanModelNames } from './planModelNames'
+import { plannedNameOrRefuse, resolvePlanModelNames } from './planModelNames'
 import { isAgentConfigurableModel } from '../../../../electron/shared/agentCapabilities/availableModels'
 import { getVendorPreference } from '../../api/vendorPreferenceApi'
 import { buildModelEntryIndex, buildPlannedNodeMeta } from './plannedNodeMeta'
@@ -372,8 +371,8 @@ export async function applyCanvasToolCall(
     // materialization already carries catalog keys and uses the same metadata builder.
     const needsModels = nodes.some(node => typeof node?.model === 'string' || typeof node?.modelKey === 'string')
     const models = needsModels ? await listAvailableModelsForAgent() : []
-    const requested = nodes.map(node => typeof node?.model === 'string'
-      ? { ...node, ...plannedNodeIdentity(models.filter(isAgentConfigurableModel), node.model), ...(node.modeId && { modeId: node.modeId }) } : node)
+    const requested = nodes.map((node, index) => typeof node?.model === 'string'
+      ? { ...node, ...plannedNameOrRefuse(models.filter(isAgentConfigurableModel), node.model, undefined, `nodes.${index}.model`), ...(node.modeId && { modeId: node.modeId }) } : node)
     const entryByKey = buildModelEntryIndex(models, needsModels ? (await getVendorPreference()).orderedVendorKeys : [])
     if (assertTargetCurrent) await assertTargetCurrent()
     assertWritable()

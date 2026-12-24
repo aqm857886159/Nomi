@@ -68,7 +68,7 @@ describe('Agent 编出来的模型名当场退回', () => {
     useWorkbenchStore.getState().hydrateStoryboardDesigns({})
   })
   const plan = (model: { modelKey: string; modelVendor?: string }) => ({ title: 't', anchors: [], shots: [{ index: 1, durationSec: 3, anchorIds: [], prompt: 'A', ...model }] })
-  const refused = { code: 'unknown_model_identity' }
+  const refused = { code: 'capability_input_invalid' }
   const designs = () => useWorkbenchStore.getState().storyboardDesignsByDocumentId['doc-1'] ?? []
   // 外部助手实际收到的那一段话：过端口的放行表与字段说明，不是渲染层抛的对象。
   const externalHears = async (model: { modelKey: string; modelVendor?: string }) => {
