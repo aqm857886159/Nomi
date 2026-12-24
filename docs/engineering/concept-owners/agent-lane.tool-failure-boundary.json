@@ -86,6 +86,10 @@
     {
       "path": "electron/shared/agentLane/toolInputIssues.ts",
       "symbol": "closestKey"
+    },
+    {
+      "path": "electron/shared/agentLane/toolInputIssues.ts",
+      "symbol": "closeKeys"
     }
   ],
   "forbidden_derivations": [],

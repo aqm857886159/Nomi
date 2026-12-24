@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { toPublishedJsonSchema } from "../agentCapabilities/modelVisibleJsonSchema";
 import { timelineRangeArgs } from "../agentCapabilities/timelineRead";
-import { closestKey, issuesFromToolError, renderToolInputIssue } from "./toolInputIssues";
+import { closeKeys, closestKey, issuesFromToolError, renderToolInputIssue } from "./toolInputIssues";
 
-describe("closestKey", () => {
-  it("does not choose between range endpoints", () => {
+describe("closeKeys / closestKey", () => {
+  it("returns all matching candidates shortest-first from closeKeys while closestKey refuses ambiguity", () => {
+    expect(closeKeys("frame", ["startFrame", "endFrame"])).toEqual(["endFrame", "startFrame"]);
     expect(closestKey("frame", ["startFrame", "endFrame"])).toBeUndefined();
   });
 
