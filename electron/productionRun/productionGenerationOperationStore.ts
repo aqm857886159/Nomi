@@ -4,8 +4,9 @@ import type { GenerationOperation, GenerationOperationDraftShot, GenerationOpera
 import type { ExecutionContractV1, PlanCandidate } from "../capabilityCore/executionContract";
 import { generationShotEnvelopeOf } from "../shared/generationShotEnvelope";
 import { isStoppedRunStatus } from "../shared/productionRunStop";
+import { jobAwaitsHuman } from "../shared/productionShotPhase";
+import { REWORKABLE_JOB_STATUSES } from "./prepareProductionGenerationAuthorization";
 import { stableAuthorizationJson } from "./productionGenerationAuthorization";
-import { isStillAtProvider } from "./productionRunLifecycle";
 import type { ProductionRun } from "./productionRunTypes";
 import type { ProductionRunService } from "./productionRunService";
 import { resolveGenerationPatchTarget } from "./productionGenerationPlanEdits";
@@ -184,7 +185,9 @@ export function createProductionGenerationOperationStore(
       if (!hooks.listRuns) return undefined;
       const isGenerating = (run: ProductionRun): boolean => {
         if (isTerminalRunStatus(run.status)) return false;
-        if (run.status !== "draft") return run.jobs.length === 0 || run.jobs.some(isStillAtProvider);
+        if (run.status !== "draft") {
+          return run.jobs.length === 0 || run.jobs.some((job) => !REWORKABLE_JOB_STATUSES.has(job.status) && !jobAwaitsHuman(job.status));
+        }
         const latestByShot = new Map<string, { canvasRunId?: string; settled?: { outcome: string } }>();
         for (const presentation of run.generationPlan?.presentations ?? []) {
           for (const entry of presentation.handOvers ?? []) latestByShot.set(entry.shotId, entry);
