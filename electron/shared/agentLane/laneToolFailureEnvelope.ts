@@ -21,6 +21,49 @@ import { generationProblemOf, type GenerationProblem } from "../generationProble
 import { CLOSED_TRAJECTORY_TOOL_FAILURE_CODES } from "../observability/errorTaxonomy";
 import type { CapabilityRecoveryAction, CapabilityTargetSurface } from "../agentCapabilities/capabilityErrorProjection";
 
+const CREDENTIAL_NAME = 'api[-_ ]?key|api[-_ ]?secret|client[-_ ]?secret|private[-_ ]?key|access[-_ ]?token|refresh[-_ ]?token|auth[-_ ]?token|lease[-_ ]?handle|lease|token|secret|password|passwd|passphrase|pwd|authorization|credentials?';
+const CREDENTIAL_ASSIGNMENT = new RegExp(String.raw`(?<![a-z0-9])(?:${CREDENTIAL_NAME})["']? ?[:=]`, 'i');
+const CREDENTIAL_CAMEL_ASSIGNMENT = /(?<=[a-z])(?:ApiKey|ApiSecret|ClientSecret|PrivateKey|AccessToken|RefreshToken|AuthToken|LeaseHandle|Token|Secret|Password|Passwd|Passphrase|Pwd|Authorization|Credentials?)["']? ?[:=]/;
+const CREDENTIAL_FLAG = new RegExp(String.raw`(?<![\w-])--(?:${CREDENTIAL_NAME}) (?![\r\n]|-[a-z-](?:[\s;]|$))`, 'i');
+const CREDENTIAL_QUERY_PARAM = /[?&](?:api[-_]?key|access[-_]?token|token|secret|password|sig|signature|key)=/i;
+const BEARER_SCHEME = /\bBearer [^\r\n]|\bBearer[\r\n]/i;
+const BASIC_BOUNDARY = /(?:^|[\r\n:;"'=]) ?Basic \S/i;
+const BASIC_TOKEN_DIGIT = /\bBasic [A-Za-z0-9._~+/=-]*[0-9+/=_-]/i;
+const BASIC_TOKEN_MIXED = /\b[Bb][Aa][Ss][Ii][Cc] (?=[A-Za-z0-9._~+/=-]*[A-Z])(?=[A-Za-z0-9._~+/=-]*[a-z])[A-Za-z0-9._~+/=-]{8,}/;
+
+const collapseHorizontal = (text: string) => text.replace(/[ \t]+/g, ' ');
+
+function decodeDiagnosticViews(raw: string): string[] {
+  // Only start at the first slash in a run, even when a truncated escape cannot match.
+  const decoded = raw.replace(
+    /(?<!\\)\\+(?:u([0-9a-f]{4})|u\{([0-9a-f]{1,6})\}|x([0-9a-f]{2})|([rn])|([tfv0])|(["']))/gi,
+    (match, unit, point, byte, newline, space, quote) => {
+      if (unit || byte) return String.fromCharCode(parseInt(unit || byte, 16));
+      if (point) {
+        const cp = parseInt(point, 16);
+        return cp <= 0x10ffff ? String.fromCodePoint(cp) : match;
+      }
+      return newline ? '\n' : space ? ' ' : quote;
+    },
+  );
+  const plain = collapseHorizontal(decoded);
+  if (!/\\[\r\n]/.test(decoded)) return [plain];
+  // A shell continuation can split a name or separate a flag from its value.
+  const continuation = /(?<!\\)\\+[\r\n]+/g;
+  const joined = collapseHorizontal(decoded.replace(continuation, ''));
+  const spaced = collapseHorizontal(decoded.replace(continuation, ' '));
+  return [plain, joined, spaced];
+}
+
+/** Decide on the whole diagnostic. Normalized views are for detection only. */
+export function hasCredentialBearingDiagnostic(raw: string): boolean {
+  return decodeDiagnosticViews(raw).some(text =>
+    CREDENTIAL_ASSIGNMENT.test(text) || CREDENTIAL_CAMEL_ASSIGNMENT.test(text)
+    || CREDENTIAL_FLAG.test(text) || CREDENTIAL_QUERY_PARAM.test(text) || BEARER_SCHEME.test(text)
+    || BASIC_BOUNDARY.test(text) || BASIC_TOKEN_DIGIT.test(text) || BASIC_TOKEN_MIXED.test(text),
+  );
+}
+
 const RECOVERY_ACTIONS: ReadonlySet<string> = new Set<CapabilityRecoveryAction>([
   "open-settings", "refresh-state", "re-auth", "retry-turn", "feedback",
 ]);

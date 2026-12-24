@@ -16,6 +16,7 @@
 import { VERB_DECLARATIONS } from "../agentCapabilities/verbDeclarations";
 import { verbMaySubmitGeneration, type VerbEffect, type VerbNextAction } from "../agentCapabilities/verbDeclaration";
 import { safeLaneFailure, type LaneToolFailureShape } from "./laneToolContract";
+import { hasCredentialBearingDiagnostic } from "./laneToolFailureEnvelope";
 import type { ToolInputIssue } from "./toolInputIssues";
 import { DRAFT_REFUSAL_NEXT_ACTION_EN, GENERATION_INPUT_INVALID_CODE, admissionNextActionEn, isAdmissionRejectionCode } from "../agentCapabilities/admissionRejectionHints";
 import { generationProblemNextActionEn, type GenerationProblem } from "../generationProblem";
@@ -95,10 +96,15 @@ export function laneFailureFromDecision(input: {
   };
   const safeAdvice = taskAdvice[code];
   if (code === 'generation_not_started' && safeAdvice) {
-    const rawDetail = !isBareCodeMessage(input.message, input.code) && !isBareCodeMessage(input.message, code)
+    const rawDetail = !isBareCodeMessage(input.message, input.code)
+      && !isBareCodeMessage(input.message, code)
+      && !hasCredentialBearingDiagnostic(input.message ?? '')
       ? sanitizeCapabilityErrorText(input.message)
       : '';
-    const detail = input.advice?.message ?? (rawDetail && !rawDetail.includes('<path>') ? rawDetail : '');
+    const safeAdviceDetail = input.advice?.message && !hasCredentialBearingDiagnostic(input.advice.message)
+      ? input.advice.message
+      : undefined;
+    const detail = safeAdviceDetail ?? (rawDetail && !rawDetail.includes('<path>') ? rawDetail : '');
     const problem = safeGenerationProblem(input.problem);
     const problemAction = generationProblemNextActionEn(problem, 'lane');
     const projection = projectForModel({

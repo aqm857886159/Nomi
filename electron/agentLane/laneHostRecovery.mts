@@ -1,4 +1,5 @@
 import { laneFailureOfThrown, laneToolPublicFailure, renderLaneToolFailure } from '../shared/agentLane/laneToolContract.js';
+import { hasCredentialBearingDiagnostic } from '../shared/agentLane/laneToolFailureEnvelope.js';
 // Agent lane · 流式包装、中断工具恢复、失败尝试折叠与工具结算辅助（从 `laneHostDrive.mts` 拆出，单文件 < 300 行）
 import type { AgentMessage, AgentTool } from '@earendil-works/pi-agent-core';
 import type { AssistantMessage, JsonValue } from '@earendil-works/pi-ai';
@@ -119,19 +120,6 @@ export function renderLaneAuthoritySection(
     .join('\n');
 }
 
-const credentialName = /(?:api[-_ ]?key|api[-_ ]?secret|client[-_ ]?secret|private[-_ ]?key|access[-_ ]?token|refresh[-_ ]?token|auth[-_ ]?token|token|secret|password|passwd|passphrase|pwd|authorization|lease(?:[-_ ]?handle)?|credentials?)/.source;
-const credentialAssignment = new RegExp(String.raw`(?<![a-z0-9])${credentialName}(?:\\*["'])?[ \t]*[:=]`, 'i');
-const credentialFlag = new RegExp(
-  String.raw`(?<![\w-])--${credentialName}(?:[ \t]*\\[\r\n]|[ \t]+(?![ \t\r\n]|-[a-z-](?:[\s;]|$)))`, 'i',
-);
-
-// Pi can split or truncate a command anywhere. Decide once for the entire diagnostic.
-function hasCredentialBearingDiagnostic(raw: string): boolean {
-  return credentialAssignment.test(raw)
-    || credentialFlag.test(raw)
-    || /\b(?:Bearer|Basic)(?:[ \t]+\S|[ \t]*\\?[\r\n])/i.test(raw);
-}
-
 export function settleLaneToolResult(input: {
   toolCall: { id: string; name: string };
   args: unknown;
@@ -158,9 +146,22 @@ export function settleLaneToolResult(input: {
   const { consecutive, stop } = toolInput.settle(toolCall.name, isError, failure, args, toolCall.id);
   if (decision && failure) {
     // Native stderr is data, even when it contains a line starting with "Next:".
-    const diagnostic = !recorded && !hasCredentialBearingDiagnostic(text) ? redactKernel(text) : undefined;
-    const keepRecorded = recorded && !stop;
-    const body = keepRecorded ? text : diagnostic ?? renderLaneToolFailure(decision, stop);
+    const unsafeText = hasCredentialBearingDiagnostic(text);
+    const diagnostic = !recorded && !unsafeText ? redactKernel(text) : undefined;
+    const keepRecorded = Boolean(recorded && !stop && !unsafeText);
+    let body = text;
+    if (!keepRecorded) {
+      if (diagnostic !== undefined) {
+        body = diagnostic;
+      } else if (recorded && unsafeText) {
+        const renderedRecorded = renderLaneToolFailure(recorded, stop);
+        body = hasCredentialBearingDiagnostic(renderedRecorded)
+          ? renderLaneToolFailure(laneFailureOfThrown(toolCall.name, undefined), stop)
+          : renderedRecorded;
+      } else {
+        body = renderLaneToolFailure(decision, stop);
+      }
+    }
     logWarn('agent', 'lane-tool-failed', {
       tool: toolCall.name,
       firstLine: body.split('\n', 1)[0]!.slice(0, 200),

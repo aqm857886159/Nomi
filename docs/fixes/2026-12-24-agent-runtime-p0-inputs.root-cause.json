@@ -32,7 +32,9 @@
     "electron/shared/agentContextSnapshot.ts",
     "electron/agentLane/laneDesktopInput.ts",
     "electron/agentLane/laneContextBudget.mts",
-    "electron/shared/agentCapabilities/capabilityErrorProjection.ts"
+    "electron/shared/agentCapabilities/capabilityErrorProjection.ts",
+    "electron/shared/agentLane/laneToolFailureEnvelope.ts",
+    "electron/agentLane/laneModelRead.mts"
   ],
   "entry_points": [
     "System prompt authority section (renderLaneAuthoritySection / gate.describe)",
@@ -44,7 +46,7 @@
   "internal_only_reason": "All invariants govern Nomi's internal capability contracts, lane approval/settlement/focus adapters, and lane/MCP dual-transport error projections. Spend-card safety for generate in request mode was verified directly against laneExtendedDesktopPorts.ts and directGenerationBrakes.ts.",
   "invariants": [
     "gate.describe checks policy denial and spec.nextAction before capabilitySupportsUndo, uses desktopT with the active desktop locale for zh-CN/en parity, avoids the substring '可撤销' in non-undoable Chinese wording, and generation.plan, model.setup.open, and skill.write explicitly declare undoable: false.",
-    "Check joined native Pi stderr before either output. On a credential match, use only the rendered failure and its first line for the model and warning respectively.",
+    "Classify the full diagnostic before model lookup errors, capability detail or joined Pi results can be recorded, replayed or logged. Never trust raw content just because a failure was recorded.",
     "Preserve other diagnostics through redactKernel, including literal Next: lines, boolean short options and exit status. Reprocessing the same result must leave text unchanged, including a breaker stop.",
     "Input and execution stops replace retry instructions but retain unknown-submission reconciliation and payment safeguards. Generation refusal details and bounds remain visible.",
     "Admission details name the violation once. Only the transport-specific next step names the recovery tool. External media calls must pass the published and runtime schemas and build a media search.",
@@ -52,7 +54,7 @@
     "Tool descriptions and gate authority use the same undo contract and explain when direct generation falls back to the spend confirmation card."
   ],
   "invariant_owner_layer": {
-    "layer": "electron/agentLane/laneHostRecovery.mts",
+    "layer": "electron/shared/agentLane/laneToolFailureEnvelope.ts",
     "tests": [
       "electron/agentLane/agentRuntimeP0Inputs.test.ts",
       "electron/shared/agentCapabilities/admissionRejectionHints.test.ts"
@@ -423,14 +425,19 @@
     { "kind": "write", "path": "electron/shared/contracts/trajectorySubmission.ts", "symbol": "redactKernel" },
     { "kind": "write", "path": "electron/shared/redaction/redactKernel.ts", "symbol": "redactKernel" },
     { "kind": "write", "path": "electron/telemetry/trajectoryProjection.ts", "symbol": "redactKernel" },
-    { "kind": "write", "path": "src/workbench/ai/resident/residentToolText.ts", "symbol": "redactKernel" }
+    { "kind": "write", "path": "src/workbench/ai/resident/residentToolText.ts", "symbol": "redactKernel" },
+    { "kind": "write", "path": "electron/agentLane/laneHostRecovery.mts", "symbol": "hasCredentialBearingDiagnostic" },
+    { "kind": "write", "path": "electron/agentLane/laneNativeAssembly.mts", "symbol": "createLaneModelRead" },
+    { "kind": "write", "path": "electron/agentLane/laneModelRead.mts", "symbol": "hasCredentialBearingDiagnostic" },
+    { "kind": "write", "path": "electron/agentLane/laneModelRead.mts", "symbol": "redactKernel" },
+    { "kind": "write", "path": "electron/shared/agentLane/laneFailureFromDecision.ts", "symbol": "hasCredentialBearingDiagnostic" }
   ],
   "door_reduction": {
     "before": 74,
-    "after": 87,
-    "why_not": "Provider input and compaction both require the same selection context. Validation, settlement and replay require distinct public receipts. Tool and gate descriptions share contract flags and spend policy. Both MCP exits consume the same media search. Logs, model responses, local diagnostics and outbound reports have distinct destinations and share one credential parser."
+    "after": 92,
+    "why_not": "Provider input and compaction both require the same selection context. Validation, settlement and replay require distinct public receipts. Tool and gate descriptions share contract flags and spend policy. Both MCP exits consume the same media search. Logs, model responses, local diagnostics and outbound reports have distinct destinations and share one credential parser. Model discovery must produce a replayable result before settlement. Generation refusal details are guarded before entering laneFailureFromDecision."
   },
-  "generality_proof": "One decision over all Pi text blocks selects the same safe text for logging and the model regardless of chunk boundaries. Typed failures own their action through settlement. Draft creation and patch share one admission decision, both MCP projections use the same media query, and both prompt paths consume the exact visible snapshot. Gate and verb copy use the same authority rules.",
+  "generality_proof": "The same credential predicate guards model lookup errors at creation, generation_not_started detail before projection, and joined Pi text before settlement. One decision over all Pi text blocks selects the same safe text for logging and the model regardless of chunk boundaries. Typed failures own their action through settlement. Draft creation and patch share one admission decision, both MCP projections use the same media query, and both prompt paths consume the exact visible snapshot. Gate and verb copy use the same authority rules.",
   "shared_boundaries": [
     {
       "path": "electron/agentLane/laneApprovalGate.ts",
@@ -440,7 +447,7 @@
     {
       "path": "electron/agentLane/laneHostRecovery.mts",
       "symbol": "settleLaneToolResult",
-      "responsibility": "Discard the whole native diagnostic on a credential match, otherwise apply redactKernel. Compose stops from typed decisions."
+      "responsibility": "Choose one safe body for both outputs, rendering a safe decision instead of forwarding unsafe Pi text even for recorded failures."
     },
     {
       "path": "electron/shared/agentLane/laneFailureFromDecision.ts",
@@ -481,6 +488,11 @@
       "path": "electron/shared/agentContextSnapshot.ts",
       "symbol": "projectAgentContextSnapshot",
       "responsibility": "Return the same visible identities used to encode the bounded selection."
+    },
+    {
+      "path": "electron/shared/agentLane/laneToolFailureEnvelope.ts",
+      "symbol": "hasCredentialBearingDiagnostic",
+      "responsibility": "Classify escaped, split and continued diagnostics using the same normalized views for every producer."
     }
   ],
   "same_class_entry_points": [
@@ -531,6 +543,18 @@
       "entry_point": "SKILL_WRITE_CAPABILITY",
       "disposition": "enforced",
       "evidence": "Declares explicit undoable: false."
+    },
+    {
+      "path": "electron/agentLane/laneModelRead.mts",
+      "entry_point": "createLaneModelRead",
+      "disposition": "enforced",
+      "evidence": "Unknown and ambiguous model errors share the safe identity in the returned payload and pending failure, including replay without settlement."
+    },
+    {
+      "path": "electron/shared/agentCapabilities/capabilityErrorProjection.ts",
+      "entry_point": "sanitizeCapabilityErrorText",
+      "disposition": "enforced",
+      "evidence": "Reject the entire unsafe message before generation_not_started can append it to the no-spend decision."
     }
   ],
   "recurrence_of": null,
@@ -542,18 +566,18 @@
       "scripts/door-map.mjs mapDoors: contextSnapshot in laneModelContext.ts and undoable declarations (includeKeys, forced write) in generation.ts, modelSetup.ts and skillWrite.ts. Checked desktopT and getDesktopLocale in laneApprovalGate.ts and desktopStrings.ts. Compared the same symbols before and after the fix.",
       "git grep -n 'nomi_model_setup|allowedKeys|look_at_media|look_at_canvas|list_models' -- electron/shared/agentCapabilities/admissionRejectionHints.ts electron/shared/generationProblem.ts",
       "node scripts/door-map.mjs admitExplicitModeInputs verbConsequence renderVerbDescription takeLaneToolFailure takePendingToolFailure rememberToolFailure projectAgentContextSnapshot formatAgentContextSnapshot capabilitySupportsUndo DIRECT_GENERATION_AUTHORITY_EN MCP_MEDIA_SEARCH spendDecidedByPolicy generateModelSchema isBlockedAction. Checked draft creation and patch, provider input and compaction, lane settlement and replay.",
-      "node scripts/door-map.mjs redactKernel. Checked native stderr in laneHostRecovery.mts and diagnostic text in logging/redact.ts. REV-AGENT-P0-INPUTS-04 reproduced inconsistent value boundaries and invalid outer JSON hiding complete inner records. The earlier fixtures missed adjacent commands, spaced names and interrupted records."
+      "node scripts/door-map.mjs redactKernel. Checked native stderr in laneHostRecovery.mts and diagnostic text in logging/redact.ts. REV-AGENT-P0-INPUTS-04 reproduced inconsistent value boundaries and invalid outer JSON hiding complete inner records. The earlier fixtures missed adjacent commands, spaced names and interrupted records.",
+      "node scripts/door-map.mjs settleLaneToolResult sanitizeCapabilityErrorText createLaneModelRead rememberToolFailure takePendingToolFailure laneFailureFromDecision hasCredentialBearingDiagnostic redactKernel. REV-AGENT-P0-INPUTS-09 reproduced six encoded or continued stderr leaks, raw list_models and generation receipt echoes, unstable query masking and false positives for Basic prose."
     ]
   },
   "prevention": {
     "kind": "centralized-boundary",
-    "poka_yoke_tier": "post-hoc-gate",
-    "why_not_impossible_by_construction": "Native processes supply arbitrary stderr bytes without typed credential boundaries. Pi can split even a single credential name across text blocks.",
-    "enforcement_path": "electron/agentLane/laneHostRecovery.mts",
+    "poka_yoke_tier": "impossible-by-construction",
+    "enforcement_path": "electron/shared/agentLane/laneToolFailureEnvelope.ts",
     "invariant": "Authority descriptions, tool errors, breaker stops, generation_not_started details, out_of_range bounds, transport hints, and ambient focus derive strictly from their authoritative typed source.",
     "failure_mode": "A detected credential rules out forwarding any stderr to logWarn or the model. Native stderr cannot set the retry action. Advice, authority and selection are derived from typed decisions, contract flags and the visible snapshot rows.",
     "exception_policy": "none",
-    "strategy": "Use shared typed projections for structured facts. For native errors, classify the joined diagnostic once before redaction and share the chosen message across both outputs.",
+    "strategy": "Remove the host-only credential rules. Share one decision over normalized views before forming structured errors and before selecting the body for both Pi output and logWarn. Keep typed authority, recovery and selection projections.",
     "artifacts": [
       "electron/agentLane/laneApprovalGate.ts",
       "electron/agentLane/laneHostRecovery.mts",
@@ -577,8 +601,11 @@
       "electron/shared/agentContextSnapshot.ts",
       "electron/agentLane/laneDesktopInput.ts",
       "electron/agentLane/laneContextBudget.mts",
-      "electron/shared/agentCapabilities/capabilityErrorProjection.ts"
-    ]
+      "electron/shared/agentCapabilities/capabilityErrorProjection.ts",
+      "electron/shared/agentLane/laneToolFailureEnvelope.ts",
+      "electron/agentLane/laneModelRead.mts"
+    ],
+    "source_mechanism": "shared-core"
   },
   "regression_tests": [
     "electron/agentLane/agentRuntimeP0Inputs.test.ts",
@@ -604,7 +631,7 @@
       "electron/agentLane/laneApprovalGate.ts",
       "electron/agentLane/laneModelContext.ts"
     ],
-    "rationale": "Removed partial native line splicing, raw native forwarding, parsing of Next: lines, blanket selection suppression, effect-only undo claims and duplicate transport-specific guidance in the draft validator."
+    "rationale": "Removed partial native line splicing, raw native forwarding, parsing of Next: lines, blanket selection suppression, effect-only undo claims and duplicate transport-specific guidance in the draft validator. Removed host-local credential matching and unconditional forwarding of recorded text."
   },
   "dependency_lifecycle": {
     "decision": "not-applicable",

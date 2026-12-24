@@ -98,6 +98,10 @@
     {
       "path": "electron/capabilityCore/transportFailure.ts",
       "symbol": "zodFieldDetail"
+    },
+    {
+      "path": "electron/shared/agentLane/laneToolFailureEnvelope.ts",
+      "symbol": "hasCredentialBearingDiagnostic"
     }
   ],
   "forbidden_derivations": [],

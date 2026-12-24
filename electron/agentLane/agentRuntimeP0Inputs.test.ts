@@ -1,3 +1,4 @@
+import { createRequire } from 'node:module';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as logger from '../logging/logger';
 import { setDesktopLocale } from '../desktopLocale';
@@ -15,11 +16,13 @@ import {
 } from '../shared/generationProblem';
 import { ADMISSION_REJECTION_CODES } from '../shared/observability/errorTaxonomy';
 import { laneFailureFromDecision } from '../shared/agentLane/laneFailureFromDecision';
+import { hasCredentialBearingDiagnostic } from '../shared/agentLane/laneToolFailureEnvelope';
 import { issuesFromJsonSchema, renderToolInputIssue, issuesFromParameterRejection } from '../shared/agentLane/toolInputIssues';
 import { laneFailureOfThrown, toolArgumentsRejected, renderLaneToolFailure } from '../shared/agentLane/laneToolContract';
 import { buildToolErrorOutcome } from '../capabilityCore/mcpToolErrorResults';
 import { createLaneApprovalGate } from './laneApprovalGate';
 import { renderLaneAuthoritySection, settleLaneToolResult } from './laneHostRecovery.mts';
+import { createLaneModelRead } from './laneModelRead.mts';
 import { rememberToolFailure } from './laneTools.mts';
 import { createLaneRepeatedFailureTracker } from './laneRepeatedFailure.mjs';
 import { createLaneTurnBudget } from './laneTurnBudget.mjs';
@@ -108,9 +111,9 @@ describe('Wave P1 · Agent Runtime P0 Deterministic Fixes (PR #2)', () => {
 
     afterEach(() => { vi.restoreAllMocks(); });
 
-    function settleStderr(chunks: string[], stop?: string) {
+    function settleStderr(chunks: string[], stop?: string, toolCall = { id: 'c-secret', name: 'bash' }) {
       return settleLaneToolResult({
-        toolCall: { id: 'c-secret', name: 'bash' }, args: {},
+        toolCall, args: {},
         result: { content: chunks.map(text => ({ type: 'text', text })) },
         isError: true, options: {}, gate: undefined, directlyApplied: new Set(),
         toolInput: { settle: () => ({ consecutive: stop ? 2 : 1, stop }) },
@@ -155,6 +158,19 @@ describe('Wave P1 · Agent Runtime P0 Deterministic Fixes (PR #2)', () => {
     }
 
     it.each([
+      'API\tKey: demo987',
+      'API  Key: demo987',
+      JSON.stringify({ stderr: 'error\nPASSWORD=a,demo987' }),
+      JSON.stringify({ stderr: '--token\tdemo987' }),
+      '{"pass\\u0077ord":"demo987"}',
+      '--api-\\\nkey=demo987',
+      '?sig=demo987',
+      '{"url":"https://x.test/?key=demo987"}',
+      'HTTP 401 Basic dXNlcjpwYXNz',
+      'clientApiKey=demo987',
+      'pass\\u{77}ord: demo987',
+      '--to\\x6ben\\tdemo987',
+      'error\\\\nPASSWORD=a,demo987',
       '--api-key="demo987',
       '--lease-handle=demo987',
       'PASSWORD=a,demo987',
@@ -283,6 +299,9 @@ describe('Wave P1 · Agent Runtime P0 Deterministic Fixes (PR #2)', () => {
     });
 
     it.each([
+      ['HTTP 500 Basic validation failed', 'HTTP 500 <redacted> failed'],
+      ['HTTP 500 Basic Auth failed', 'HTTP 500 <redacted> failed'],
+      ['HTTP 500 Basic validation failed for user@example.net', 'HTTP 500 <redacted> failed for <redacted>'],
       ['Error user@example.net: command not found', 'Error <redacted>: command not found'],
       ['open "/project/missing.md" failed', 'open "<path>" failed'],
       ['curl https://x.test/failed', 'curl <url>'],
@@ -301,6 +320,84 @@ describe('Wave P1 · Agent Runtime P0 Deterministic Fixes (PR #2)', () => {
     it('keeps literal Next: lines and appends the breaker stop only once for clean stderr', () => {
       const raw = 'bash: foo: command not found\nNext: a literal stderr line\nmore diagnostics\nexit code 2';
       expectNativeDiagnostic(raw, raw + '\n\n' + breakerStop, breakerStop);
+    });
+
+    it.each([
+      'Error user@example.net: command not found', 'Token expired', 'not--token value --token-count 12',
+      '--token -v --dry-run', 'HTTP 500 Basic validation failed', 'HTTP 500 Basic Auth failed',
+    ])('does not classify ordinary diagnostics as credentials: %s', text => {
+      expect(hasCredentialBearingDiagnostic(text)).toBe(false);
+    });
+
+    it.each([
+      ['--lease-handle=demo987', '<redacted>'],
+      ['totally-not-a-model', 'totally-not-a-model'],
+    ])('protects list_models before replay, settlement and logging: %s', async (model, expected) => {
+      const warn = vi.spyOn(logger, 'logWarn').mockImplementation(() => undefined);
+      const tool = createLaneModelRead(() => [], () => undefined);
+      const call = { id: 'model-miss', name: tool.name };
+      const result = await tool.execute(call.id, { model });
+      const raw = result.content[0]!.text;
+      const settled = settleStderr([raw], undefined, call);
+      expect(call.name).toBe('list_models');
+      expect(result).toMatchObject({ isError: true, details: { error: 'Unknown model: ' + expected } });
+      expect(JSON.parse(raw)).toStrictEqual(result.details);
+      expect(settled?.content?.[0]?.text ?? raw).toContain(expected);
+      expect(warn).toHaveBeenCalledOnce();
+      expect(JSON.stringify([result, settled, warn.mock.calls])).not.toContain('demo987');
+    });
+
+    it.each(['--api-key demo987', 'Shot s1 duration 2s is below minimum 4s.'])(
+      'keeps safe generation_not_started detail through settlement: %s', message => {
+        const warn = vi.spyOn(logger, 'logWarn').mockImplementation(() => undefined);
+        const call = { id: 'not-started', name: 'generate' };
+        const failure = laneFailureFromDecision({
+          toolName: call.name, code: 'generation_execution_failed', submissionStarted: false,
+          message, fallbackCode: 'tool_execution_failed', nextAction: '',
+        });
+        rememberToolFailure(call.id, failure);
+        const body = renderLaneToolFailure(failure);
+        const settled = settleStderr([body], undefined, call);
+        const text = settled?.content?.[0]?.text ?? body;
+        expect(text).toContain('nothing was spent');
+        expect(warn).toHaveBeenCalledOnce();
+        expect(JSON.stringify([failure, text, warn.mock.calls])).not.toContain('demo987');
+        if (message.startsWith('Shot')) expect(text).toContain(message);
+      },
+    );
+
+    it('rebuilds unsafe Pi text from a safe recorded decision even without a breaker stop', () => {
+      const failure = { code: 'generation_not_started', message: 'Nothing was spent.', nextAction: 'Check the shot.' };
+      const warn = vi.spyOn(logger, 'logWarn').mockImplementation(() => undefined);
+      rememberToolFailure('c-secret', failure);
+      const settled = settleStderr(Array.from('--api-key demo987'));
+      expect(settled?.content?.[0]?.text).toBe(renderLaneToolFailure(failure));
+      expect(warn).toHaveBeenCalledWith('agent', 'lane-tool-failed', expect.objectContaining({ firstLine: failure.message }));
+    });
+
+    it.each(['?sig=demo987', '{"url":"https://x.test/?key=demo987"}', '--api-key demo987'])(
+      'discards the full diagnostic idempotently on credential markers: %s', raw => {
+        expect(hasCredentialBearingDiagnostic(raw)).toBe(true);
+        expectNativeDiagnostic(raw, genericFailure);
+      },
+    );
+
+    it('has no nested quantifiers in the diagnostic regex ASTs', () => {
+      const eslintRequire = createRequire(createRequire(import.meta.url).resolve('eslint'));
+      const { parseRegExpLiteral, visitRegExpAST } = eslintRequire('@eslint-community/regexpp');
+      // A clean input reaches every matcher, including the expanded RegExp constructors.
+      const exec = vi.spyOn(RegExp.prototype, 'exec');
+      hasCredentialBearingDiagnostic('ordinary\\ttext\\\ncontinued');
+      const patterns = new Set(exec.mock.contexts.map(pattern => String(pattern)));
+      exec.mockRestore();
+      expect(patterns.size).toBeGreaterThanOrEqual(8);
+      for (const pattern of patterns) {
+        let depth = 0;
+        visitRegExpAST(parseRegExpLiteral(pattern), {
+          onQuantifierEnter() { expect(++depth, pattern).toBe(1); },
+          onQuantifierLeave() { depth--; },
+        });
+      }
     });
   });
 
