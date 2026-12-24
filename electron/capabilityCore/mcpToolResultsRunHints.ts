@@ -1,7 +1,8 @@
 import { landingShotList } from "../productionRun/landingFailureCopy";
+import { desktopT, type DesktopTranslationKey } from "../desktopStrings";
 import type { ResultLocale } from "./mcpToolResultsFormat";
-import type { DesktopTranslationKey } from "../desktopStrings";
 import type { ProductionRunStopReason } from "../productionRun/productionRunTypes";
+import type { HandedOverBatchProgress, HandedOverShotProgress } from "../shared/productionGenerationPresentation";
 function str(value: unknown): string {
   return typeof value === "string" ? value : "";
 }
@@ -109,5 +110,114 @@ export function stalledDraftHint(value: Record<string, unknown>): (typeof RUN_ST
     label: "stop.stalled", next: "stop.stalled.next",
     action: "cancel_run",
   };
+}
+
+const VALID_BATCH_STATES = new Set<HandedOverBatchProgress["state"]>([
+  "awaiting_user", "not_started", "running", "needs_attention", "partial", "completed",
+]);
+
+function readShotProgressList(value: unknown): HandedOverShotProgress[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item) => {
+    const row = rec(item);
+    const shotId = str(row.shotId);
+    if (!shotId) return [];
+    const nodeId = str(row.nodeId);
+    const canvasRunId = str(row.canvasRunId);
+    const title = str(row.title);
+    return [{ shotId, ...(nodeId ? { nodeId } : {}), ...(canvasRunId ? { canvasRunId } : {}), ...(title ? { title } : {}) }];
+  });
+}
+
+export function readBatchProgress(value: unknown): HandedOverBatchProgress | undefined {
+  const row = rec(value);
+  const state = str(row.state) as HandedOverBatchProgress["state"];
+  if (!VALID_BATCH_STATES.has(state)) return undefined;
+  const budget = rec(row.budget);
+  const completedShots = readShotProgressList(row.completedShots);
+  const inFlightShots = readShotProgressList(row.inFlightShots);
+  const attentionShots = readShotProgressList(row.attentionShots);
+  const unsubmittedShots = Array.isArray(row.unsubmittedShots) ? row.unsubmittedShots.map(str).filter(Boolean) : [];
+  const readyNodeIds = Array.isArray(row.readyNodeIds) ? row.readyNodeIds.map(str).filter(Boolean) : [];
+  const arrangeRow = rec(row.arrangeCall);
+  const arrangeNodeIds = Array.isArray(arrangeRow.nodeIds) ? arrangeRow.nodeIds.map(str).filter(Boolean) : [];
+  const totalShots = typeof row.totalShots === "number" && Number.isFinite(row.totalShots)
+    ? row.totalShots
+    : completedShots.length + inFlightShots.length + attentionShots.length + unsubmittedShots.length;
+  return {
+    state,
+    executionState: (str(row.executionState) || "not_started") as HandedOverBatchProgress["executionState"],
+    nextAction: (str(row.nextAction) || "observe") as HandedOverBatchProgress["nextAction"],
+    totalShots,
+    completedShots,
+    inFlightShots,
+    attentionShots,
+    unsubmittedShots,
+    readyNodeIds,
+    ...(arrangeRow.operation === "arrange_storyboard_to_timeline" && arrangeNodeIds.length > 0
+      ? { arrangeCall: { tool: "nomi_canvas_edit" as const, operation: "arrange_storyboard_to_timeline" as const, nodeIds: arrangeNodeIds } }
+      : {}),
+    budget: {
+      currency: str(budget.currency) || "CNY",
+      authorized: typeof budget.authorized === "number" ? budget.authorized : null,
+      actual: typeof budget.actual === "number" ? budget.actual : null,
+      anySpent: budget.anySpent === true,
+    },
+    ...(str(row.notice) ? { notice: str(row.notice) } : {}),
+  };
+}
+
+/** 交给画布的批次 progress → 双语人话（`nomi_read(target=run)` 与 `nomi_read(target=operation)` 共用同一份措辞）。 */
+export function formatBatchProgressLines(
+  batch: HandedOverBatchProgress,
+  locale: ResultLocale,
+): { label: string; details: string[]; nextLines: string[] } {
+  const done = batch.completedShots.length;
+  const total = batch.totalShots;
+  const sep = locale === "en" ? ", " : "、";
+  const label = batch.state === "completed"
+    ? desktopT("batch.completed", { done, total }, locale)
+    : batch.state === "running"
+      ? desktopT("batch.running", { done, total, inFlight: batch.inFlightShots.length }, locale)
+      : batch.state === "partial"
+        ? desktopT("batch.partial", { done, total, unsubmitted: batch.unsubmittedShots.length }, locale)
+        : batch.state === "needs_attention"
+          ? desktopT("batch.needsAttention", { done, total, attention: batch.attentionShots.length }, locale)
+          : batch.state === "awaiting_user"
+            ? desktopT("batch.awaitingUser", {}, locale)
+            : desktopT("batch.notStarted", {}, locale);
+  const details: string[] = [];
+  if (batch.budget.anySpent) {
+    if (batch.budget.actual !== null) {
+      details.push(desktopT("batch.spend.actual", { currency: batch.budget.currency, amount: batch.budget.actual }, locale));
+    } else if (batch.budget.authorized !== null) {
+      details.push(desktopT("batch.spend.authorizedPending", { currency: batch.budget.currency, amount: batch.budget.authorized }, locale));
+    } else {
+      details.push(desktopT("batch.spend.unknownPending", {}, locale));
+    }
+  }
+  if (batch.completedShots.length > 0) {
+    const shotText = batch.completedShots
+      .map((shot) => (shot.nodeId ? `${shot.shotId} (${shot.nodeId})` : shot.shotId))
+      .join(sep);
+    details.push(desktopT("batch.readyShots", { shots: shotText }, locale));
+  }
+  const nextLines: string[] = [];
+  if (batch.state === "completed" && batch.arrangeCall && batch.arrangeCall.nodeIds.length > 0) {
+    nextLines.push(desktopT("batch.nextArrange", { nodeIds: JSON.stringify(batch.arrangeCall.nodeIds) }, locale));
+  } else if (batch.state === "completed") {
+    nextLines.push(desktopT("status.completed.next", {}, locale));
+  } else if (batch.state === "running") {
+    nextLines.push(desktopT("batch.nextObserve", {}, locale));
+  } else if (batch.state === "partial") {
+    nextLines.push(desktopT("batch.nextPartial", {}, locale));
+  } else if (batch.state === "needs_attention") {
+    nextLines.push(desktopT("batch.nextAttention", {}, locale));
+  } else if (batch.state === "awaiting_user") {
+    nextLines.push(desktopT("batch.nextAwaitUser", {}, locale));
+  } else if (batch.state === "not_started") {
+    nextLines.push(desktopT("batch.nextPresent", {}, locale));
+  }
+  return { label, details, nextLines };
 }
 

@@ -656,7 +656,11 @@ export function createProductionRunService(deps: ServiceDeps = {}) {
   }
 
   function readProjection(projectId: string, runId: string): ProductionRunProjection {
-    return runProjection(requireRun(projectId, runId), projectRootResolver, previewSecret)
+    const safeProjectId = identifier(projectId, 'project')
+    const run = requireRun(safeProjectId, runId)
+    return runProjection(run, projectRootResolver, previewSecret, (childId) => {
+      try { return repository.read(safeProjectId, childId) } catch { return null }
+    })
   }
 
   function readFull(projectId: string, runId: string): ProductionRun {

@@ -14,6 +14,14 @@ import { shotLandingFacts, shotStopFacts } from './shotLandingAdmission'
 import { createArtifactProjection, type ArtifactProjection } from './artifactProjection'
 import { metadataProjection } from './productionRunArtifactHelpers'
 import type { ProductionRun, RunEvent } from './productionRunTypes'
+import {
+  knownRunBudget,
+  projectHandedOverBatchProgress,
+  type HandedOverBatchProgress,
+  type KnownRunBudget,
+} from '../shared/productionGenerationPresentation'
+
+export { knownRunBudget, type HandedOverBatchProgress, type KnownRunBudget }
 
 type SafeProductionGate = Omit<ProductionRun['gates'][number], 'planHash' | 'contract'> & {
   contract?: ReturnType<typeof safeProductionContract>
@@ -23,32 +31,6 @@ type SafeProductionJob = Pick<ProductionRun['jobs'][number], 'jobId' | 'stageId'
   // （还装着 ffDesc/dialogue/retryDirective 等未脱敏长文本），类型上承诺全量、实际只发一格 = 类型说谎。
   & { metadata?: { shotId: string } }
 type LandingRefProjection = { shotId: string; index: number; title?: string }
-
-/**
- * 对外的预算只给「知道的数」（2026-10-27，方向检查 docs/engineering/direction-checks/2026-10-27-ui-money-amounts.md）。
- *
- * 账本合计只加已知价（budgetLedger.ts：预留 `amount: null` = 算不出价，求和时跳过），算不出价的镜头记在
- * 另一根轴上（授权信封的 `unknownJobCount`、在途笔数 `unknownInFlight`）——合计本身看不出缺了它们。
- * 以前这里原样外发合计，读的一方（Agent）只能当全额转述：批过算不出价镜头的 Run 被说成「预算上限 0 · 已花费 0」。
- * - `authorized`：批过的信封里有算不出价的镜头，或有未知价的笔在途 → 上限管不住整个 Run → null；
- * - `actual`：还有预留中 / 结果不明 / 未知价在途的笔 → 本机不知道供应商最后收了多少 → null；全部落定才是真数
- *   （生产代码不回写实付，派发过的 Run 这里会一直是 null——如实，不是缺数据）；
- * - 预留、未结算、在途笔数是账本内部的记账口径，不外发。
- * 草稿什么都没批：上限 0、已花 0 是真数。
- */
-export type KnownRunBudget = { currency: string; authorized: number | null; actual: number | null }
-
-export function knownRunBudget(run: Pick<ProductionRun, 'budget' | 'gates'>): KnownRunBudget {
-  const { currency, authorized, reserved, actual, unsettled, unknownInFlight } = run.budget
-  const unknownPriceApproved = run.gates.some((gate) =>
-    gate.status === 'approved' && (gate.authorizationEnvelope?.budget.unknownJobCount ?? 0) > 0)
-  const everyEntrySettled = reserved === 0 && unsettled === 0 && unknownInFlight === 0
-  return {
-    currency,
-    authorized: unknownPriceApproved || unknownInFlight !== 0 ? null : authorized,
-    actual: everyEntrySettled ? actual : null,
-  }
-}
 
 export type ProductionRunProjection = {
   schemaVersion: number
@@ -75,6 +57,8 @@ export type ProductionRunProjection = {
   artifacts: Array<Omit<ArtifactProjection, 'projectId' | 'runId' | 'openInNomi'>>
   /** B3：信任档位（run 级）。老 run 无字段 → 默认 key_confirm。用于合同/状态转述。 */
   trustLevel: import('./productionRunTypes').TrustLevel
+  /** 交给画布的批次进度（唯一主人 projectHandedOverBatchProgress 派生；旧制作流程 Run 无此字段）。 */
+  batchProgress?: HandedOverBatchProgress
   createdAt: string
   updatedAt: string
   openInNomi: string
@@ -104,26 +88,53 @@ export type MaterializeStoryboardResult = ProductionRunProjection & {
     metadata?: Record<string, unknown>
   }>
 }
-export function safeRunProjection(run: ProductionRun): Omit<ProductionRunProjection, 'artifacts' | 'openInNomi'> {
+export function safeRunProjection(
+  run: ProductionRun,
+  readCanvasRun?: (canvasRunId: string) => ProductionRun | null | undefined,
+): Omit<ProductionRunProjection, 'artifacts' | 'openInNomi'> {
+  const batchProgress = projectHandedOverBatchProgress({
+    plan: run.generationPlan,
+    currency: run.budget.currency,
+    readCanvasRun,
+  })
+  const activeBatch = batchProgress && batchProgress.state !== 'awaiting_user' && batchProgress.state !== 'not_started'
+    ? batchProgress
+    : undefined
+  const projectedStatus: ProductionRun['status'] = activeBatch
+    ? activeBatch.state === 'completed'
+      ? 'completed'
+      : activeBatch.state === 'running'
+        ? 'running'
+        : activeBatch.state === 'needs_attention'
+          ? 'needs_attention'
+          : run.status
+    : run.status
+  const projectedBudget: KnownRunBudget = activeBatch
+    ? { currency: activeBatch.budget.currency, authorized: activeBatch.budget.authorized, actual: activeBatch.budget.actual }
+    : knownRunBudget(run)
   return {
     schemaVersion: run.schemaVersion,
     runId: run.runId,
     projectId: run.projectId,
     revision: run.revision,
-    status: run.status,
+    status: projectedStatus,
     stopReason: runStopReason(run),
     ...(runStopReason(run) === 'landing_failed' ? { landing: landingProjection(run) } : {}),
     ...(userStopped(run) ? { stopped: stopProjection(run) } : {}),
     stageId: run.stageId,
     playbook: { name: run.playbook.name, version: run.playbook.version },
     origin: { host: run.origin.host, ...(run.origin.actorId ? { actorId: run.origin.actorId } : {}) },
-    budget: knownRunBudget(run),
+    budget: projectedBudget,
     planVersion: run.planVersion,
     snapshotCursor: run.snapshotCursor,
     // B3：run 级信任档位（老 run 无字段 → 默认 key_confirm）。合同/状态转述据此显示打扰程度。
     trustLevel: trustLevelOf(run.policy),
     stages: run.stages.map((stage) => ({
-      stageId: stage.stageId, title: safeExternalText(stage.title), status: stage.status, order: stage.order,
+      stageId: stage.stageId, title: safeExternalText(stage.title),
+      status: activeBatch && stage.stageId === 'generate'
+        ? (activeBatch.state === 'completed' ? 'completed' : activeBatch.state === 'needs_attention' ? 'needs_attention' : 'running')
+        : stage.status,
+      order: stage.order,
       ...(stage.startedAt ? { startedAt: stage.startedAt } : {}),
       ...(stage.completedAt ? { completedAt: stage.completedAt } : {}),
       // W1.5：审片摘要透出（仅 qa 阶段有，文本经 sanitizer）。
@@ -158,6 +169,7 @@ export function safeRunProjection(run: ProductionRun): Omit<ProductionRunProject
         createdAt: job.createdAt, updatedAt: job.updatedAt,
       }
     }),
+    ...(batchProgress ? { batchProgress } : {}),
     createdAt: run.createdAt,
     updatedAt: run.updatedAt,
   }
@@ -167,23 +179,30 @@ export function runProjection(
   run: ProductionRun,
   projectRootResolver: (projectId: string) => string | null,
   previewSecret: string,
+  readCanvasRun?: (canvasRunId: string) => ProductionRun | null | undefined,
 ): ProductionRunProjection {
-  const { artifacts } = run
-  const safeRun = safeRunProjection(run)
+  const safeRun = safeRunProjection(run, readCanvasRun)
+  const artifactSources: Array<{ ownerRun: ProductionRun; artifact: ProductionRun['artifacts'][number] }> =
+    run.artifacts.length > 0 || !safeRun.batchProgress || !readCanvasRun
+      ? run.artifacts.map((artifact) => ({ ownerRun: run, artifact }))
+      : safeRun.batchProgress.completedShots.flatMap((shot) => {
+          const child = shot.canvasRunId ? readCanvasRun(shot.canvasRunId) : null
+          return child ? child.artifacts.map((artifact) => ({ ownerRun: child, artifact })) : []
+        })
   return {
     ...safeRun,
-    artifacts: artifacts.map((artifact) => {
-      const root = projectRootResolver(run.projectId)
+    artifacts: artifactSources.map(({ ownerRun, artifact }) => {
+      const root = projectRootResolver(ownerRun.projectId)
       if (root && (artifact.projectRelativePath || artifact.thumbnailRelativePath)) {
         try {
-          const projected = createArtifactProjection({ projectRoot: root, run, artifact, secret: previewSecret })
+          const projected = createArtifactProjection({ projectRoot: root, run: ownerRun, artifact, secret: previewSecret })
           const { runId: _runId, projectId: _projectId, openInNomi: _openInNomi, ...safeArtifact } = projected
           return safeArtifact
         } catch {
           // Missing or changed files must not hide the Run itself; expose metadata without a preview.
         }
       }
-      const { runId: _runId, projectId: _projectId, openInNomi: _openInNomi, ...safeArtifact } = metadataProjection(run, artifact)
+      const { runId: _runId, projectId: _projectId, openInNomi: _openInNomi, ...safeArtifact } = metadataProjection(ownerRun, artifact)
       return safeArtifact
     }),
     openInNomi: buildProductionDeepLink(run.projectId, run.runId),
