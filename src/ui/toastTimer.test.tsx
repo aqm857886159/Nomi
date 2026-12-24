@@ -37,7 +37,7 @@ describe('同一个 id 上的提示从什么时候开始数', () => {
   it('换了原因：新话从头停满', () => {
     push(first)
     wait(2500)
-    push({ id: 'n', reason: 'already', message: '这张已经连上了' })
+    push({ id: 'n', reason: 'already', message: '换了一句话' })
     wait(2500)
     expect(shown()).toEqual(['n'])
     wait(600)

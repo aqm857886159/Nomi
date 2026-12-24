@@ -182,6 +182,18 @@ describe('同一张图连第二次 → 说「已经连上了」，不提上限�
     expect(notify).not.toHaveBeenCalled()
   })
 
+  it('选中两张一起连、它们都连过了：同样只说一次「已经连上了」', () => {
+    seed([imageNode('a', 'https://cdn/a.png'), imageNode('b', 'https://cdn/b.png'), omniVideoNode('dst')])
+    useGenerationCanvasStore.getState().selectNodes(['a', 'b'])
+    connect('a', 'dst')
+    expect(edgesTo('dst')).toHaveLength(2)
+    expect(notify).not.toHaveBeenCalled()
+    useGenerationCanvasStore.getState().selectNodes(['a', 'b'])
+    connect('a', 'dst')
+    expect(edgesTo('dst')).toHaveLength(2)
+    expect(messages()).toEqual([i18n.t('connection.alreadyConnectedImage')])
+  })
+
   it('真放满了、连的是另一张图 → 不说「已经连上了」', () => {
     const target = plainVideoNode('dst')
     target.meta = projectParameterReferenceSlots({ modelKey: 'custom-video', modelVendor: 'custom' }, {
