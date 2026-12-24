@@ -281,6 +281,10 @@
       "reason": "分镜镜头行：S4 另出一张板（#2081 设计卡 §6），本板不画"
     },
     {
+      "file": "src/workbench/creation/storyboard/shotRow/StoryboardShotRow.tsx",
+      "reason": "分镜首帧提示词框复用 PromptEditor 的 @ 参考图选择，未传 slashMenu，不显示本板的 / 菜单。"
+    },
+    {
       "file": "src/devlab/designLab/v4/states/02-composer.tsx",
       "reason": "设计实验室用生产列表展示同一个 Agent 浮层样例，没有独立的产品入口。"
     }

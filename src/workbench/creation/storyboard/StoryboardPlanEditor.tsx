@@ -53,9 +53,9 @@ import { withProjectAction } from '../../project/projectCanvasReadSurface'
 import { runStoryboardAction } from './exec/storyboardActionGuard'
 import { useGenerationQueueStore } from '../../generationCanvas/runner/generationQueueStore'
 import { canvasNodeToAssetRefs } from '../../assets/assetTypes'
-import { AssetPreviewDialog, type AssetPreviewSequenceItem } from '../../assets/AssetPreviewDialog'
+import { AssetPreviewDialog } from '../../assets/AssetPreviewDialog'
 import type { AssetRef } from '../../assets/assetTypes'
-import { buildStoryboardPlaybackQueue, hiddenGeneratingCount, positionsForAnchorFilter } from './storyboardDInteractions'
+import { buildStoryboardPlaybackQueue, buildStoryboardPlaybackSequence, hiddenGeneratingCount, positionsForAnchorFilter } from './storyboardDInteractions'
 import { buildStoryboardReference, isStoryboardReference } from '../../ai/resident/residentReferences'
 import StoryboardPlanStrategyPanel from './StoryboardPlanStrategyPanel'
 import { resolveGeneratableGate, type StoryboardResolveClient } from './strategyGate'
@@ -216,37 +216,8 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
     [rows, visiblePositions],
   )
   const playbackQueue = React.useMemo(() => buildStoryboardPlaybackQueue(playbackRows ?? rows), [playbackRows, rows])
-  const playbackSequence = React.useMemo<AssetPreviewSequenceItem[]>(
-    () => playbackQueue.map((item) => {
-      const asset = item.mediaUrl
-        ? {
-            id: `${item.runtime.exec.node?.id ?? item.shot.index}:storyboard-playback`,
-            kind: item.mediaKind ?? 'image',
-            name: t('storyboardEditor.playback.shotLabel', { index: item.shot.index }),
-            renderUrl: item.mediaUrl,
-            source: 'canvas' as const,
-            origin: { source: 'canvas' as const, nodeId: item.runtime.exec.node?.id ?? `storyboard-shot-${item.shot.index}` },
-          }
-        : {
-            id: `storyboard-empty-${item.shot.index}`,
-            kind: 'image' as const,
-            name: t('storyboardEditor.playback.shotLabel', { index: item.shot.index }),
-            renderUrl: '',
-            source: 'project' as const,
-            origin: { source: 'project' as const, projectId: '', relativePath: '' },
-          }
-      const audio = item.audioUrl
-        ? {
-            id: `${item.runtime.exec.node?.id ?? item.shot.index}:storyboard-audio`,
-            kind: 'audio' as const,
-            name: t('storyboardEditor.playback.audioForShot', { index: item.shot.index }),
-            renderUrl: item.audioUrl,
-            source: 'canvas' as const,
-            origin: { source: 'canvas' as const, nodeId: item.runtime.exec.node?.id ?? `storyboard-shot-${item.shot.index}` },
-          }
-        : undefined
-      return { asset, audio, durationSec: item.durationSec, playable: item.playable, label: t('storyboardEditor.playback.notGeneratedShot', { index: item.shot.index }) }
-    }),
+  const playbackSequence = React.useMemo(
+    () => buildStoryboardPlaybackSequence(playbackQueue, t),
     [playbackQueue, t],
   )
 

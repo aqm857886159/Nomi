@@ -20,12 +20,20 @@
       "symbol": "projectShotNode"
     },
     {
+      "path": "src/workbench/creation/storyboard/exec/storyboardRowDrafts.ts",
+      "symbol": "shotRowArgs"
+    },
+    {
       "path": "src/workbench/generationCanvas/agent/storyboardAnchorPolicy.ts",
       "symbol": "ignoredShotAnchors"
     },
     {
       "path": "src/workbench/generationCanvas/agent/storyboardPlan.ts",
       "symbol": "buildShotRowNodes"
+    },
+    {
+      "path": "src/workbench/generationCanvas/agent/storyboardPlan.ts",
+      "symbol": "prepareStoryboardPlanMaterialization"
     }
   ],
   "forbidden_derivations": [

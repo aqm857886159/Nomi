@@ -26,6 +26,14 @@
     {
       "path": "electron/shared/agentCapabilities/modelVisibleJsonSchema.ts",
       "symbol": "toRuntimeJsonSchema"
+    },
+    {
+      "path": "electron/shared/agentCapabilities/generationPlanSchemas.ts",
+      "symbol": "storyboardAuthorFieldsSchema"
+    },
+    {
+      "path": "electron/shared/agentCapabilities/generationPlanSchemas.ts",
+      "symbol": "storyboardModelFaceSchema"
     }
   ],
   "forbidden_derivations": [],
@@ -45,5 +53,5 @@
     "src/workbench/generationCanvas/agent/runStoryboardPlanner.ts"
   ],
   "since": "2026-10-29",
-  "notes": "Zod 为唯一入参真相源；这里派生 JSON Schema 2020-12 / OpenAI 普通 function parameters 的通用形状。标准外已知约束转换为说明，原 Zod 校验保持不变；未知形状由单一白名单拒绝。生成期、存量棘轮、MCP 投影共用。标准形状交现有 Ajv 元 schema，不另写校验器。 MCP 执行视图保留原传输验证强度；与标准模型视图同源派生，不手抄第二份定义。"
+  "notes": "Zod 为唯一入参真相源；这里派生 JSON Schema 2020-12 / OpenAI 普通 function parameters 的通用形状。标准外已知约束转换为说明，原 Zod 校验保持不变；未知形状由单一白名单拒绝。生成期、存量棘轮、MCP 投影共用。标准形状交现有 Ajv 元 schema，不另写校验器。 MCP 执行视图保留原传输验证强度；与标准模型视图同源派生，不手抄第二份定义。 分镜首帧从同一组可写字段派生宿主与 draft_shots 两份输入。宿主可写参考绑定，模型只收启用状态、提示词、模式和模型全名，双方都不能写 autoReferenced。"
 }
