@@ -11,9 +11,11 @@ import type { OpenLaneOptions } from './laneRuntimePort'
 import { PROJECT_AGENT_APPROVAL_MODES } from '../shared/agentCapabilities/capabilityApprovalPolicy';
 import { AGENT_CONTEXT_SNAPSHOT_VERSION, formatAgentContextSnapshot } from '../shared/agentContextSnapshot'
 import { resolveProjectAgentAttachmentClaims } from '../assets/projectAssetStore'
+import type { ProjectAgentAttachmentResolution } from '../shared/workbenchInput'
+import { requireLaneAttachments } from './laneDesktopAttachments'
 import { readNomiLocalAsset } from '../assets/localAssetFile'
 import { extractTextFromLocalAsset } from '../files/extractText'
-import { buildAgentUserContent, projectAgentPromptForSend, modelImageInputSupport } from '../ai/agentUserContent'
+import { buildAgentUserContent, projectAcceptedPrompt, projectAgentPromptForSend, modelImageInputSupport, type AgentUserAttachment } from '../ai/agentUserContent'
 import { readModelDeclaration } from '../catalog/modelDeclaration'
 import { rewritePdfPayload, type NativePdf } from '../ai/nativePdfPayload'
 
@@ -46,7 +48,8 @@ const composerSchema = intentSchema.extend({
   thinkingLevel: z.enum(LANE_THINKING_LEVELS).optional(),
   approvalPolicy: z.object({ mode: z.enum(PROJECT_AGENT_APPROVAL_MODES) }).strict(),
   availableModels: z.array(agentModelEntrySchema).max(2048).optional(),
-  attachments: z.array(z.object({ assetId: z.string().min(1).max(256), version: z.number().int().positive() }).strict()).max(LANE_COMPOSER_CONTEXT_LIMITS.maxAttachments).optional(),
+  attachments: z.array(z.object({ assetId: z.string().min(1).max(256), version: z.number().int().positive() }).strict()).max(LANE_COMPOSER_CONTEXT_LIMITS.maxAttachments)
+    .refine(claims => new Set(claims.map(claim => claim.assetId)).size === claims.length, 'Duplicate attachment').optional(),
   displayText: text.optional(),
   skillKey: z.string().max(256).optional(),
   expectedSkillHash: z.string().min(1).max(256).optional(),
@@ -149,6 +152,14 @@ export function parseLaneComposerContext(value: unknown): LaneComposerContext {
   return parsed
 }
 
+/** 解出来、能拼进消息的那几个附件。 */
+function sendable(refs: readonly ProjectAgentAttachmentResolution[]): AgentUserAttachment[] {
+  return refs.flatMap((ref) => ref.missing || !ref.display ? [] : [{
+    assetId: ref.assetId, url: ref.display.url, contentType: ref.display.contentType,
+    fileName: ref.display.fileName, kind: ref.display.kind,
+  }])
+}
+
 /** Resolve bytes only for provider requests; persisted messages keep immutable asset claims. */
 export function createDesktopLaneInput(input: {
   projectId: string
@@ -160,7 +171,7 @@ export function createDesktopLaneInput(input: {
   let pdfs = new Map<string, NativePdf>()
   return {
     capture: input.capture,
-    prepare: (context) => {
+    prepare: (context, content) => {
       if (context.storyboardTarget && (context.storyboardTarget.projectId !== input.projectId
         || context.storyboardTarget.sourceDocumentId !== context.documentId
         || context.storyboardTarget.sourceDocumentRevision !== context.preconditions?.document?.revision
@@ -168,7 +179,10 @@ export function createDesktopLaneInput(input: {
         || (context.storyboardTarget.shotIds !== undefined && context.storyboardTarget.designId === undefined))) {
         throw new LaneCommandError('agent_lane_invalid_command:storyboard_target_precondition_mismatch')
       }
-      resolveProjectAgentAttachmentClaims(input.projectId, context.attachments ?? [])
+      // 只有**还没收下**的这一条能因为附件停下。重试和接着写放的是早就收下的那条，素材后来没了归下面照实说。
+      if (!context.retryFromEntryId && !context.continueFromEntryId) {
+        projectAgentPromptForSend(content, sendable(requireLaneAttachments(input.projectId, context.attachments ?? [])))
+      }
       return input.prepare(context)
     },
     activate: (context) => { pdfs = new Map(); input.activate(context) },
@@ -180,14 +194,13 @@ export function createDesktopLaneInput(input: {
       const selected = input.model()
       if (!selected) throw new Error('Model is not configured')
       const refs = resolveProjectAgentAttachmentClaims(input.projectId, message.context.attachments ?? [])
-      const attachments = refs.flatMap((ref) => ref.display ? [{
-        assetId: ref.assetId, url: ref.display.url, contentType: ref.display.contentType,
-        fileName: ref.display.fileName, kind: ref.display.kind,
-      }] : [])
+      const attachments = sendable(refs)
+      const missing = (why: 'gone' | 'unread') => refs.filter((ref) => ref.missing === why).length
       const { model } = selected
       const content = await buildAgentUserContent({
-        prompt: [projectAgentPromptForSend(message.content, attachments), formatLaneAmbientFocus(message.context), formatAgentContextSnapshot(message.context.contextSnapshot), formatStoryboardRequestTarget(message.context.storyboardTarget), formatLaneModelDelta(message.context, previous)].filter(Boolean).join('\n\n'),
+        prompt: [projectAcceptedPrompt(message.content, attachments), formatLaneAmbientFocus(message.context), formatAgentContextSnapshot(message.context.contextSnapshot), formatStoryboardRequestTarget(message.context.storyboardTarget), formatLaneModelDelta(message.context, previous)].filter(Boolean).join('\n\n'),
         attachments,
+        missing: { gone: missing('gone'), unread: missing('unread') },
         imageInput: modelImageInputSupport(model, selected.kind),
         // Compaction summary turns serialize as prose; keep PDFs out of live native marker registration.
         supportsPdfInput: !compacting && selected.kind !== 'openai-compatible' && readModelDeclaration(model.meta).inputModalities?.includes('pdf') === true,
