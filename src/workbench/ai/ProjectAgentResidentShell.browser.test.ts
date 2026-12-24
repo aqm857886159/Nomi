@@ -121,9 +121,9 @@ describe('Agent 输入框：换对话', () => {
     await call(`window.firstBox = window.box()`)
     await send('hello')
     expect(await call('window.sent')).toEqual(['hello'])
+    await page.waitForTimeout(600) // 发完框会清空；真人半秒内点不到下一句，挨太近时「清空」和「填进来」并成一步
     await call(`window.fillDraft('a starter line')`)
     await expect.poll(boxText).toBe('a starter line')
-    await page.waitForTimeout(600) // 隔开撤销步：半秒内挨着打的字和上一步并成一步
     await page.locator(BOX).click()
     await page.keyboard.press('End')
     await page.keyboard.type(' more')
