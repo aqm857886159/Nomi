@@ -3,18 +3,21 @@
 // 素材是仓库里登记过的真录屏和真 AI 镜头，切点、溶解、空隙都有。每轮换一份新拷贝，量素材的记忆用不上，量到的是第一次看的耗时。
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import { createRequire } from 'node:module'
 import { cpus, loadavg } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
-import { require as load } from 'tsx/cjs/api'
+import 'tsx/cjs'
 import { ffmpegRun, nowMs } from '../perf/video-experience/capabilities.mjs'
 import { productionCommand } from '../perf/video-experience/exportM1.mjs'
 import { fixture, withTempDir } from '../perf/video-experience/fixtures.mjs'
 
-const { filmSheetLayout, pickFilmCells } = load('../../electron/shared/agentCapabilities/filmSheet.ts', import.meta.url)
-const { makeFilmSheet } = load('../../electron/export/filmSheet.ts', import.meta.url)
-const { resolveFfmpegPath } = load('../../electron/export/ffmpegRunner.ts', import.meta.url)
+// 用无命名空间的 CJS 加载器，避免 @ffprobe-installer 的 require.resolve 给可执行文件路径带上 ?namespace=。
+const require = createRequire(import.meta.url)
+const { filmSheetLayout, pickFilmCells } = require('../../electron/shared/agentCapabilities/filmSheet.ts')
+const { makeFilmSheet } = require('../../electron/export/filmSheet.ts')
+const { resolveFfmpegPath } = require('../../electron/export/ffmpegRunner.ts')
 
 // 和设计卡、集成测试同一条线：亮度平均差小于 1 级是同一张，大于 3 级是另一张。
 const SAME = 1, OTHER = 3

@@ -68,7 +68,7 @@ const folded = foldKey;
  *
  * 接近有三种，按这个顺序认：
  *   ① 只差大小写 / 下划线 / 连字符 / 点号（`aspect_ratio` ↔ `aspectRatio`）；
- *   ② 一个是另一个的前缀或后缀，且写的那个至少 4 个字（`duration` → `durationSec`、`ratio` → `aspectRatio`）；
+ *   ② 前后缀匹配且写的那个至少 4 个字（`duration` → `durationSec`、`ratio` → `aspectRatio`）。多个不同原键命中就停止，不再猜；
  *   ③ 编辑距离 ≤ 键长的 1/3（至少 1，最多 3）——准入层原来那条阈值，原样搬过来（它是唯一 owner 了）。
  */
 export function closestKey(written: string, candidates: readonly string[]): string | undefined {
@@ -77,13 +77,12 @@ export function closestKey(written: string, candidates: readonly string[]): stri
   const exact = candidates.find((candidate) => folded(candidate) === target);
   if (exact) return exact;
   if (target.length >= 4) {
-    const contained = candidates
-      .filter((candidate) => {
-        const other = folded(candidate);
-        return other.startsWith(target) || other.endsWith(target) || target.startsWith(other) && other.length >= 4;
-      })
-      .sort((left, right) => left.length - right.length)[0];
-    if (contained) return contained;
+    const matches = new Set(candidates.filter((candidate) => {
+      const other = folded(candidate);
+      return other.startsWith(target) || other.endsWith(target) || (other.length >= 4 && target.startsWith(other));
+    }));
+    if (matches.size > 1) return undefined;
+    if (matches.size === 1) return matches.values().next().value;
   }
   const budget = Math.min(3, Math.max(1, Math.floor(written.length / 3)));
   let best: { key: string; distance: number } | undefined;
