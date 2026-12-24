@@ -21,7 +21,6 @@ import {
   unreachableAssetValueError,
 } from "./assetValueScheme";
 import { contentTypeFromMagicBytes, isMarkupMasquerade, mediaKindFromContentType } from "../assets/mediaTypes";
-import { invalidAsset } from "../shared/generationDefiniteSendRefusal";
 import { tagNomiError } from "../shared/nomiErrorCodes";
 import { desktopT } from "../desktopStrings";
 import {
