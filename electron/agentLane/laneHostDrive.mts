@@ -35,6 +35,7 @@ import {
   renderLaneAuthoritySection,
   replayInterruptedToolCalls,
   settleLaneToolResult,
+  toolCallArgsInTranscript,
   type LaneOrderObservation,
   type LiveLaneOperation,
   type QueuedMessageRecord,
@@ -68,17 +69,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function toolResultText(content: ReadonlyArray<{ type: string; text?: string }>): string {
   return content.map((part) => (part.type === 'text' ? (part.text ?? '') : '')).join('');
-}
-
-function toolCallArgsInTranscript(entries: ReturnType<LaneSession['activeTranscript']>, toolCallId: string): unknown {
-  for (let index = entries.length - 1; index >= 0; index -= 1) {
-    const entry = entries[index];
-    if (!entry || entry.type !== 'message' || entry.message.role !== 'assistant') continue;
-    for (const block of entry.message.content) {
-      if (block.type === 'toolCall' && block.id === toolCallId) return block.arguments;
-    }
-  }
-  return undefined;
 }
 
 export function createLaneHostDrive(deps: {
