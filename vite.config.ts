@@ -325,6 +325,8 @@ export default defineConfig(async ({ command, mode }: ConfigEnv): Promise<UserCo
         // noDiscovery 下漏掉它们，dev 服务器里整个工作台起不来（卡在加载标，CI 画布验收 / 走查全红）。
         'react-rnd',
         'react-reverse-portal',
+        // 导出前存素材限并发（timelineMedia.ts）用它；3.x 是纯 CJS，不预打包 dev 下整个工作台起不来。
+        'p-limit',
         'streamdown',
         '@photo-sphere-viewer/core',
         'tailwind-merge',

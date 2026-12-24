@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
 
+import { acrossContextBridge } from '../tests/setup/acrossContextBridge'
 import { settleSurfacePortHandler, type SurfacePortHandlerResult } from './shared/surfacePortBinding'
 
+// 窗口那边的处理函数：收到的请求先过一遍隔离层，和真窗口里拿到的一样。
 function wireHandler<T>(handler: (request: T) => unknown): (request: T) => SurfacePortHandlerResult | Promise<SurfacePortHandlerResult> {
-  return (request) => settleSurfacePortHandler(() => handler(request))
+  return (request) => settleSurfacePortHandler(() => handler(acrossContextBridge(request)))
 }
 
 import { createCanvasReadSurfacePreloadBridge } from './surfacePortPreloadBridge'
@@ -120,14 +122,14 @@ describe('Surface preload bridge', () => {
     }
     const stop = bridge.onCanvasRead(wireHandler(async ({ binding: receivedBinding }) => ({
       selectedNodeIds: [],
-      bindingWasExact: receivedBinding === binding,
+      receivedBinding,
     })))
 
     receive?.({ requestId: 'request-1', binding })
     await vi.waitFor(() => expect(send).toHaveBeenCalledWith('nomi:surface:canvasRead:reply', {
       requestId: 'request-1',
       binding,
-      result: { selectedNodeIds: [], bindingWasExact: true },
+      result: { selectedNodeIds: [], receivedBinding: binding },
     }))
     stop()
     expect(unsubscribe).toHaveBeenCalledOnce()
@@ -212,7 +214,7 @@ describe('Surface preload bridge', () => {
       target: { kind: 'canvas', nodeIds: ['node-real'] },
       preconditions: { nodes: [{ nodeId: 'node-real', contentHash: 'hash-a' }] },
       receiptProposalId: 'receipt-a', approvalId: 'approval-a', actionHash: 'action-a',
-      signal: expect.any(AbortSignal),
+      onCancel: expect.any(Function),
     })
 
     receivers.get('nomi:surface:canvasWrite:capture:request')?.({
@@ -266,7 +268,7 @@ describe('Surface preload bridge', () => {
     expect(write).toHaveBeenCalledWith({
       binding, input, target, preconditions,
       receiptProposalId: 'receipt-a', approvalId: 'approval-a', actionHash: 'action-a',
-      signal: expect.any(AbortSignal),
+      onCancel: expect.any(Function),
     })
 
     receivers.get('nomi:surface:timelineWrite:request')?.({
@@ -305,11 +307,11 @@ describe('Surface preload bridge', () => {
       portRevision: 4,
       nonce: 'nonce-a',
     }
-    let signal: AbortSignal | undefined
+    const cancelled = vi.fn()
     let finish!: () => void
     const pending = new Promise<void>((resolve) => { finish = resolve })
     bridge.onCanvasWriteExecute(wireHandler((request) => {
-      signal = request.signal
+      request.onCancel(cancelled)
       return pending
     }))
     receivers.get('nomi:surface:canvasWrite:execute:request')?.({
@@ -322,7 +324,7 @@ describe('Surface preload bridge', () => {
       approvalId: 'approval-a',
       actionHash: 'action-a',
     })
-    expect(signal?.aborted).toBe(false)
+    expect(cancelled).not.toHaveBeenCalled()
 
     receivers.get('nomi:surface:request:cancel')?.({
       requestId: 'execute-a',
@@ -330,13 +332,13 @@ describe('Surface preload bridge', () => {
     })
     receivers.get('nomi:surface:request:cancel')?.({ requestId: 'other-request', binding })
     receivers.get('nomi:surface:request:cancel')?.({ requestId: 'execute-a', binding: {} })
-    expect(signal?.aborted).toBe(false)
+    expect(cancelled).not.toHaveBeenCalled()
 
     receivers.get('nomi:surface:request:cancel')?.({
       requestId: 'execute-a',
       binding: structuredClone(binding),
     })
-    expect(signal?.aborted).toBe(true)
+    expect(cancelled).toHaveBeenCalledOnce()
     finish()
     await vi.waitFor(() => expect(send).toHaveBeenCalledWith('nomi:surface:canvasWrite:execute:reply', {
       requestId: 'execute-a',
@@ -385,10 +387,16 @@ it.each([
   }))
 })
 
+const approved = { receiptProposalId: 'receipt-a', approvalId: 'approval-a', actionHash: 'action-a' }
+
 it.each([
-  ['onAssetRead', 'assetRead', { operation: 'get_media', assetId: 'asset-a' }],
-  ['onTimelineRead', 'timelineRead', { operation: 'preview_timeline', frame: 1 }],
-] as const)('%s delivers cancellation only to the matching renderer request', async (subscribe, channel, input) => {
+  ['onAssetRead', 'assetRead', { operation: 'get_media', assetId: 'asset-a' }, {}],
+  ['onTimelineRead', 'timelineRead', { operation: 'preview_timeline', frame: 1 }, {}],
+  ['onDocumentWrite', 'documentWrite', undefined, { documentId: 'doc-a', operation: 'append', content: '一句' }],
+  ['onCanvasWriteExecute', 'canvasWrite:execute', { operation: 'set_node_prompt', nodeId: 'node-a', prompt: 'new' }, approved],
+  ['onTimelineWrite', 'timelineWrite', { operation: 'undo_timeline_edit', changeId: 'timeline:v1:receipt-a', expectedRevision: 'revision-a' }, approved],
+  ['onExportWrite', 'exportWrite', { operation: 'export_timeline', expectedRevision: 'revision-a' }, approved],
+] as const)('%s delivers cancellation only to the matching renderer request', async (subscribe, channel, input, extra) => {
   const receivers = new Map<string, (payload: unknown) => void>()
   const send = vi.fn()
   const bridge = createCanvasReadSurfacePreloadBridge(vi.fn(), {
@@ -409,14 +417,14 @@ it.each([
     const unsubscribe = request.onCancel(() => controller.abort())
     try {
       await new Promise<void>((resolve) => { finish = resolve })
-      return { operation: input.operation }
+      return {}
     } finally {
       unsubscribe()
     }
   }))
   receivers.get(`nomi:surface:${channel}:request`)?.({
     requestId: 'asset-read-a', binding, input,
-    target: {}, preconditions: {},
+    target: {}, preconditions: {}, ...extra,
   })
   const cancelChannel = 'nomi:surface:request:cancel'
   const cancel = receivers.get(cancelChannel)!

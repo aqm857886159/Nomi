@@ -1,5 +1,5 @@
 {
-  "debtCap": 35,
+  "debtCap": 33,
   "converged": [
     {
       "reason": "阶段 4 前置 ③：observeStream.mts 搬成 electron/agentLane/laneStreamObserver.mts 时，把两处手抄的 [first-response | idle] 改成 NonNullable<RuntimeErrorFacts['timeoutPhase']> 派生——正是这两条 debt 自己写的收敛办法。canonical owner 同批从 harness/runtime/runtimePort.ts 搬到 electron/shared/agentCapabilities/transportContracts.ts（它的消费者全都活过阶段 4 的切换），所以 survivingOwner 记的是新住址。",
@@ -2013,22 +2013,10 @@
       "members": [
         "converting",
         "done",
-        "preparing",
-        "recording"
+        "preparing"
       ],
-      "reason": "导出/编码流水线的领域状态（converting / done / preparing / recording），成员对应准备、录制、封装或终止阶段，不能用通用任务态替代。",
+      "reason": "导出流水线的领域状态（preparing / converting / done），成员对应准备、渲染或完成阶段，不能用通用任务态替代。",
       "site": "src/workbench/export/exportApi.ts::type:ExportProgressStatus/type-union"
-    },
-    {
-      "members": [
-        "done",
-        "error",
-        "idle",
-        "preparing",
-        "recording"
-      ],
-      "reason": "**本地导出录制**状态机，preparing/recording 是 MediaRecorder 的真实阶段，无法映射到任务态。",
-      "site": "src/workbench/export/timelineWebmExport.ts::type:ExportStatus/type-union"
     },
     {
       "members": [
@@ -2460,19 +2448,6 @@
     },
     {
       "members": [
-        "encoding",
-        "finalizing",
-        "muxing",
-        "planning",
-        "preparing",
-        "queued",
-        "rendering"
-      ],
-      "reason": "EXPORT_TEMP_INPUT_WRITABLE_STATUSES 与 ACTIVE_STATUSES 都是 ExportJobStatus 的同一活动子集；应共用 exportTypes 旁的 isActiveExportJobStatus helper，删除本地 Set。",
-      "site": "electron/export/exportJobs.ts::variable:EXPORT_TEMP_INPUT_WRITABLE_STATUSES/set"
-    },
-    {
-      "members": [
         "cancelled",
         "error",
         "finished"
@@ -2662,15 +2637,6 @@
       ],
       "reason": "useCustomCallTestRun.phase 只是 future neutral CustomCallTestRunState 的 running、cancelling 活动态子集；应改为 Extract<CustomCallTestRunState, 'running' | 'cancelling'>，保留 hook 的 UI 数据但删除本地字面量。",
       "site": "src/ui/onboarding/useCustomCallTestRun.ts::type:CustomCallTestRunState/property:phase/type-union"
-    },
-    {
-      "members": [
-        "done",
-        "preparing",
-        "recording"
-      ],
-      "reason": "同一 MP4 导出回调合同已有四态 owner；这里是少 converting 的局部子集，待从 ExportTimelineToMp4Options 的 progress status derive。",
-      "site": "src/workbench/export/exportApi.ts::function:exportTimelineToMp4/property:onProgress/variable:status/type-union"
     },
     {
       "members": [

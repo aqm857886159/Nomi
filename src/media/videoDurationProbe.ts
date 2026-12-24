@@ -27,7 +27,7 @@ function probeVideo<T>(url: string, read: (video: HTMLVideoElement) => T): Promi
     const video = document.createElement('video')
     video.preload = 'metadata'
     video.muted = true
-    video.crossOrigin = 'use-credentials'
+    // 不带 crossOrigin：只读长度和宽高不用跨域许可，带上反而会被没给许可的供应商链接拦下，量不出来。
     let settled = false
     const finish = (value: T | null) => {
       if (settled) return

@@ -8,7 +8,7 @@ import { Group, Panel, Separator, useGroupRef, usePanelRef, type GroupImperative
 import { useWorkbenchStore } from '../workbenchStore'
 import { cn } from '../../utils/cn'
 import TimelinePanel from '../timeline/TimelinePanel'
-import { computeTimelineDuration, resolveActiveClipsAtFrame } from '../timeline/timelineMath'
+import { computeTimelineDuration } from '../timeline/timelineMath'
 import { timelineHeightForRows } from '../timeline/timelinePanelBounds'
 import TimelinePreview from './TimelinePreview'
 import PreviewSourcePanel from './PreviewSourcePanel'
@@ -128,10 +128,6 @@ export function PreviewStagePlayer({ timeline, aspectRatio }: { timeline: Return
   const { timelinePlayheadFrame: stagePlayheadFrame, timelinePlayheadSeekEpoch: seekEpoch } = useWorkbenchStore.getState()
   const mediaClockRef = React.useRef(createPreviewVideoMediaClockBridge())
   const durationFrame = React.useMemo(() => computeTimelineDuration(timeline), [timeline])
-  const activeClips = React.useMemo(
-    () => resolveActiveClipsAtFrame(timeline, stagePlayheadFrame),
-    [timeline, stagePlayheadFrame],
-  )
   const onPlaybackTick = React.useCallback((frame: number) => {
     setTimelinePlayhead(frame, 'playback')
   }, [setTimelinePlayhead])
@@ -160,7 +156,6 @@ export function PreviewStagePlayer({ timeline, aspectRatio }: { timeline: Return
 
   return (
     <TimelinePreview
-      activeClips={activeClips}
       aspectRatio={aspectRatio}
       fps={timeline.fps}
       playheadFrame={stagePlayheadFrame}
