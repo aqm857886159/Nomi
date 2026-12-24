@@ -86,8 +86,8 @@
     {
       "id": "result-to-project",
       "name": "生成结果 → 项目",
-      "owner": "未核",
-      "map": "无",
+      "owner": "electron/shared/canvas/canvasMediaPreview.ts（存好的回执 → 结果上的地址、小图、时长）",
+      "map": "docs/engineering/direction-checks/2026-12-23-web-media-landing.md",
       "checked": false,
       "prefixes": [
         "electron/capabilityCore/canvasShotRunApi",

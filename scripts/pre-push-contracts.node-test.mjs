@@ -127,8 +127,22 @@ const HEAVY_GATES = Object.freeze(['typecheck', 'test:scan-guards', 'test:relate
 const selectedGatesOf = (stderr) => (/\[pre-push\] 改动 [^\n]*?跑：([^\n]*)/.exec(stderr)?.[1] ?? '').split('、')
 const runsHeavyGates = (stderr) => selectedGatesOf(stderr).some((gate) => HEAVY_GATES.includes(gate))
 let heavyHookRuns = 0
-/** 选中整套重门岗的真入口运行次数上限：合成的红证明 1 次 + 合成的转绿证明 1 次 + 推送形态（分离 HEAD、新 tag）各 1 次。 */
-const HEAVY_HOOK_RUN_BUDGET = 4
+/** 选中整套重门岗的真入口运行次数上限：按分片声明，未分片时等于三片之和（1 + 2 + 1 = 4）。 */
+export const HOOK_ENTRY_SHARD_BUDGETS = Object.freeze({ 1: 1, 2: 2, 3: 1 })
+export function parseHookEntryShard(raw = process.env.HOOK_ENTRY_SHARD) {
+  if (raw === undefined || raw === '') return null
+  if (raw === '1' || raw === '2' || raw === '3') return Number(raw)
+  throw new Error(`HOOK_ENTRY_SHARD must be 1, 2, or 3; got ${JSON.stringify(raw)}`)
+}
+const ACTIVE_SHARD = parseHookEntryShard()
+const HEAVY_HOOK_RUN_BUDGET = ACTIVE_SHARD === null ? 4 : HOOK_ENTRY_SHARD_BUDGETS[ACTIVE_SHARD]
+
+// 单一归属登记：每条业务用例只归属一个分片（1 | 2 | 3）；分片模式下只注册本片用例，未分片时全跑。
+function shardTest(shard, name, fn) {
+  if (![1, 2, 3].includes(shard)) throw new Error(`Invalid shard ${shard} for test ${name}`)
+  if (ACTIVE_SHARD !== null && ACTIVE_SHARD !== shard) return
+  test(name, fn)
+}
 
 // 登记类核对必须由「新增被登记对象」触发（2026-10-16 #1202 #1203 #1207 #1209 #1210 #1211：只新增一个扫源码的测试文件，触发不了只看自己输入的结构门岗，CI 才红）
 const SCAN_PROBE_FILE = 'electron/prepushScanProbe.structure.test.ts'
@@ -242,7 +256,7 @@ const sharedGreenRun = () => (greenRun ??= sharedRun(GREEN_PROBES))
 
 before(gitSetup)
 
-test('浅检出也用夹具自己的词表基准，不继承 CI 的 PR 基准', async () => {
+shardTest(3, '浅检出也用夹具自己的词表基准，不继承 CI 的 PR 基准', async () => {
   const { resolveReferenceBaselines } = await import('./check-vocabularies.mjs')
   const environment = isolatedFromCiBaseRefs({ ...process.env, VOCAB_BASE_REF: 'unavailable-pr-base' })
   assert.equal(environment.VOCAB_BASE_REF, git('rev-parse', 'origin/main'))
@@ -253,7 +267,7 @@ test('浅检出也用夹具自己的词表基准，不继承 CI 的 PR 基准', 
   assert.equal(references[0].commit, baseSha)
 })
 
-test('夹具与日历解耦：真登记表日期改到过去，夹具里的 check:supply-chain-pins 照样绿；真门岗对同一份过期登记仍红', async () => {
+shardTest(3, '夹具与日历解耦：真登记表日期改到过去，夹具里的 check:supply-chain-pins 照样绿；真门岗对同一份过期登记仍红', async () => {
   const { evaluate, collectSources, REGISTRY_FILE } = await import('./check-supply-chain-pins.mjs')
   const real = JSON.parse(fs.readFileSync(path.join(repoRoot, REGISTRY_FILE), 'utf8'))
   for (const pin of real.pins) Object.assign(pin, { pinnedAt: '2020-01-01', lastReviewed: '2020-01-02', reviewBy: '2020-02-01' })
@@ -267,7 +281,7 @@ test('夹具与日历解耦：真登记表日期改到过去，夹具里的 chec
   assert.equal(result.status, 0, result.stderr)
 })
 
-test('共用一次运行不掩盖选择范围：每条证明单独改动就选中它自己那道门（选择器把范围缩小了，这里先红）', () => {
+shardTest(3, '共用一次运行不掩盖选择范围：每条证明单独改动就选中它自己那道门（选择器把范围缩小了，这里先红）', () => {
   const entries = [...PRE_PUSH_GATES, ...SCAN_TESTS]
   for (const probe of [...RED_PROBES, ...GREEN_PROBES]) {
     if (probe.gate === 'test:related') continue // 相关单测不在选择表里，下面单独核
@@ -279,27 +293,27 @@ test('共用一次运行不掩盖选择范围：每条证明单独改动就选�
   assert.ok([...related.vitest, ...related.node].includes('scripts/electron-build.test.mjs'), '只改 build 脚本时相关单测没有挑出 scripts/electron-build.test.mjs——转绿那一次里 test:related 的绿就不再证明它')
 })
 
-test('必红：改了 electron/main.ts 超出基线 → 推送前检查红，且报出 check:filesize', () => {
+shardTest(1, '必红：改了 electron/main.ts 超出基线 → 推送前检查红，且报出 check:filesize', () => {
   const { result } = sharedRedRun()
   assert.equal(result.status, 1, result.stderr)
   assert.match(result.stderr, /✖ check:filesize/)
   assert.match(result.stderr, /BLOCKED/)
 })
 
-test('对照：没改任何东西时同一个门岗是绿的（红不是环境造成的）', () => {
+shardTest(3, '对照：没改任何东西时同一个门岗是绿的（红不是环境造成的）', () => {
   commitChange(() => fs.writeFileSync(path.join(work, 'docs/engineering/prepush-note.md'), '# note\n'))
   const result = prePush()
   assert.equal(result.status, 0, result.stderr)
   assert.match(result.stderr, /✅ check:filesize/, result.stderr)
 })
 
-test('必红：新增未加固的 ipcMain.on → 推送前红', () => {
+shardTest(1, '必红：新增未加固的 ipcMain.on → 推送前红', () => {
   const { result } = sharedRedRun()
   assert.equal(result.status, 1, result.stderr)
   assert.match(result.stderr, /✖ check:ipc-sender-binding/)
 })
 
-test('必红：PR 正文用英文「## Design card」→ 推送前就红，并点明要中文标题（以前只有合并前红）', () => {
+shardTest(3, '必红：PR 正文用英文「## Design card」→ 推送前就红，并点明要中文标题（以前只有合并前红）', () => {
   commitChange(() => fs.writeFileSync(path.join(work, 'docs/engineering/prepush-note.md'), '# note\n'))
   const result = prePush({ body: CARD.replace('## 设计卡', '## Design card') })
   assert.equal(result.status, 1, result.stderr)
@@ -307,7 +321,7 @@ test('必红：PR 正文用英文「## Design card」→ 推送前就红，并�
   assert.match(result.stderr, /英文标题/)
 })
 
-test('必红：设计卡没有 ★ 格 → 推送前就红；写全了才绿（同一份正文，两边同一个口径）', () => {
+shardTest(3, '必红：设计卡没有 ★ 格 → 推送前就红；写全了才绿（同一份正文，两边同一个口径）', () => {
   commitChange(() => fs.writeFileSync(path.join(work, 'docs/engineering/prepush-note.md'), '# note\n'))
   const empty = prePush({ body: '## 设计卡\n随便写写\n' })
   assert.equal(empty.status, 1, empty.stderr)
@@ -317,7 +331,7 @@ test('必红：设计卡没有 ★ 格 → 推送前就红；写全了才绿（�
   assert.match(full.stderr, /✅ check:pr-judgement/, full.stderr)
 })
 
-test('钩子入口不接受缩小门岗集合的参数：--only 被拒、空值被拒、未知值被拒（只认 --list）', () => {
+shardTest(3, '钩子入口不接受缩小门岗集合的参数：--only 被拒、空值被拒、未知值被拒（只认 --list）', () => {
   for (const arg of ['--only=check:filesize', '--only=', '--only', '', 'check:filesize']) {
     const result = prePush({ args: [arg] })
     assert.equal(result.status, 2, `参数 ${JSON.stringify(arg)} 应被拒：${result.stderr}`)
@@ -325,21 +339,21 @@ test('钩子入口不接受缩小门岗集合的参数：--only 被拒、空值�
   }
 })
 
-test('真入口：分离 HEAD 推分支（本地 ref 写 HEAD）照样跑门岗；红了就拦', () => {
+shardTest(2, '真入口：分离 HEAD 推分支（本地 ref 写 HEAD）照样跑门岗；红了就拦', () => {
   commitChange(() => fs.appendFileSync(path.join(work, 'electron/main.ts'), `${Array.from({ length: 200 }, (_, i) => `export const detached${i} = ${i}`).join('\n')}\n`))
   const result = prePush({ refLine: (sha) => `HEAD ${sha} refs/heads/topic ${ZERO}\n` })
   assert.equal(result.status, 1, result.stderr)
   assert.match(result.stderr, /✖ check:filesize/)
 })
 
-test('真入口：删分支（本地 SHA 为零）跳过，不跑门岗', () => {
+shardTest(3, '真入口：删分支（本地 SHA 为零）跳过，不跑门岗', () => {
   const result = prePush({ refLine: (sha) => `(delete) ${ZERO} refs/heads/topic ${sha}\n` })
   assert.equal(result.status, 0, result.stderr)
   assert.match(result.stderr, /跳过/)
   assert.doesNotMatch(result.stderr, /check:filesize/)
 })
 
-test('真入口：推 tag——指向的提交不在 origin/main 就跑门岗；已在 origin/main 里才跳过', () => {
+shardTest(3, '真入口：推 tag——指向的提交不在 origin/main 就跑门岗；已在 origin/main 里才跳过', () => {
   commitChange(() => fs.appendFileSync(path.join(work, 'electron/main.ts'), `${Array.from({ length: 200 }, (_, i) => `export const tagged${i} = ${i}`).join('\n')}\n`))
   const tagLine = (sha) => `refs/tags/v9 ${sha} refs/tags/v9 ${ZERO}\n`
   const fresh = prePush({ refLine: tagLine })
@@ -352,7 +366,7 @@ test('真入口：推 tag——指向的提交不在 origin/main 就跑门岗；
   assert.doesNotMatch(merged.stderr, /✅ check:/, '豁免时一道门岗都不跑')
 })
 
-test('真入口：非 tag 的 ref 指向 main 上的旧提交、但 ≠ HEAD → 阻断（豁免只给 tag）', () => {
+shardTest(3, '真入口：非 tag 的 ref 指向 main 上的旧提交、但 ≠ HEAD → 阻断（豁免只给 tag）', () => {
   commitChange(() => fs.writeFileSync(path.join(work, 'docs/engineering/prepush-note.md'), '# note\n'))
   for (const remoteRef of ['refs/heads/old', 'refs/notes/old']) {
     const result = prePush({ refLine: () => `refs/heads/old ${baseSha} ${remoteRef} ${ZERO}\n` })
@@ -361,7 +375,7 @@ test('真入口：非 tag 的 ref 指向 main 上的旧提交、但 ≠ HEAD →
   }
 })
 
-test('真入口：要推的 SHA 和工作树 HEAD 不一致 → 拒绝（fail-closed），提示先 checkout', () => {
+shardTest(3, '真入口：要推的 SHA 和工作树 HEAD 不一致 → 拒绝（fail-closed），提示先 checkout', () => {
   commitChange(() => fs.writeFileSync(path.join(work, 'docs/engineering/prepush-note.md'), '# note\n'))
   const result = prePush({ refLine: () => `refs/heads/other ${'b'.repeat(40)} refs/heads/other ${ZERO}\n` })
   assert.equal(result.status, 1, result.stderr)
@@ -371,7 +385,7 @@ test('真入口：要推的 SHA 和工作树 HEAD 不一致 → 拒绝（fail-cl
 
 // ── 手动跑不许挂住 / 正文来源 ────────────────────────────────────────────────────
 
-test('必红：手动跑（无参数）+ 一个永远不关的 stdin 管道 → 几十秒内退出，不读 stdin（以前会挂 600–1700 秒）', async () => {
+shardTest(3, '必红：手动跑（无参数）+ 一个永远不关的 stdin 管道 → 几十秒内退出，不读 stdin（以前会挂 600–1700 秒）', async () => {
   commitChange(() => fs.writeFileSync(path.join(work, 'docs/engineering/prepush-note.md'), '# note\n'))
   const child = spawn(process.execPath, [path.join(work, 'scripts/pre-push-contracts.mjs')], {
     cwd: work, env: { ...isolatedFromCiBaseRefs(process.env), NOMI_PR_BODY: CARD }, stdio: ['pipe', 'pipe', 'pipe'], ...processTreeSpawnOptions(),
@@ -392,7 +406,7 @@ ${stderr}`)
 // 手动跑的两条也要和 prePush() 一样隔离 CI 的 *_BASE_REF：否则 CI 上拿整个 PR 的 diff 当夹具的 diff（PR 改了 self-written.json → 夹具里 check:prior-art 红）
 const envWithoutBody = () => { const env = isolatedFromCiBaseRefs(process.env); delete env.NOMI_PR_BODY; return env }
 
-test('手动跑可以用 NOMI_PR_BODY_FILE 给正文；文件读不了 = 明确报错退出，不是跳过', () => {
+shardTest(3, '手动跑可以用 NOMI_PR_BODY_FILE 给正文；文件读不了 = 明确报错退出，不是跳过', () => {
   commitChange(() => fs.writeFileSync(path.join(work, 'docs/engineering/prepush-note.md'), '# note\n'))
   const bodyFile = path.join(path.dirname(work), 'body.md')
   fs.writeFileSync(bodyFile, CARD)
@@ -406,20 +420,20 @@ test('手动跑可以用 NOMI_PR_BODY_FILE 给正文；文件读不了 = 明确�
 
 // ── 10-09 补进推送前的「几秒能跑完、却在 CI 才红」的门岗：必红 + 路径选择 ───────────────────
 
-test('必红：走查新增 mkdtempSync(os.tmpdir()…) → 推送前就红，点名 test:temp-helper（CI 上 3 个 PR 撞过）', () => {
+shardTest(1, '必红：走查新增 mkdtempSync(os.tmpdir()…) → 推送前就红，点名 test:temp-helper（CI 上 3 个 PR 撞过）', () => {
   const { result } = sharedRedRun()
   assert.equal(result.status, 1, result.stderr)
   assert.match(result.stderr, /✖ test:temp-helper/)
 })
 
-test('必红：src 新增未登记的 type union（生命周期词）→ 推送前红，点名 check:vocabularies', () => {
+shardTest(1, '必红：src 新增未登记的 type union（生命周期词）→ 推送前红，点名 check:vocabularies', () => {
   const { result } = sharedRedRun()
   assert.equal(result.status, 1, result.stderr)
   assert.match(result.stderr, /✖ check:vocabularies/)
   assert.match(result.stderr, /PrepushProbeState/, '红的原因要是这个新 union，不是缺依赖')
 })
 
-test('必红：伪造两个参数、没有分发器标记，再从 stdin 塞一条删除 ref → 门岗照跑，不许当「只是删除」跳过', () => {
+shardTest(3, '必红：伪造两个参数、没有分发器标记，再从 stdin 塞一条删除 ref → 门岗照跑，不许当「只是删除」跳过', () => {
   commitChange(() => fs.writeFileSync(path.join(work, 'docs/engineering/prepush-note.md'), '# note\n'))
   const result = prePush({ body: CARD, dispatched: false, refLine: () => `(delete) ${ZERO} refs/heads/topic ${'c'.repeat(40)}\n` })
   assert.equal(result.status, 0, result.stderr)
@@ -427,31 +441,34 @@ test('必红：伪造两个参数、没有分发器标记，再从 stdin 塞一�
   assert.doesNotMatch(result.stderr, /只是删除远端 ref/)
 })
 
-test('有标记 + 两个参数才算钩子：同一条删除 ref 这时才允许跳过（对照）', () => {
+shardTest(3, '有标记 + 两个参数才算钩子：同一条删除 ref 这时才允许跳过（对照）', () => {
   commitChange(() => fs.writeFileSync(path.join(work, 'docs/engineering/prepush-note.md'), '# note\n'))
   const result = prePush({ body: CARD, refLine: () => `(delete) ${ZERO} refs/heads/topic ${'c'.repeat(40)}\n` })
   assert.equal(result.status, 0, result.stderr)
   assert.match(result.stderr, /只是删除远端 ref/)
 })
 
-test('必红：新增一个没有 declareStoreLifetime 的 zustand store → 推送前红，点名 check:store-lifetime（#1135 / #1133 在 CI 才撞到）', () => {
+shardTest(1, '必红：新增一个没有 declareStoreLifetime 的 zustand store → 推送前红，点名 check:store-lifetime（#1135 / #1133 在 CI 才撞到）', () => {
   const { result } = sharedRedRun()
   assert.equal(result.status, 1, result.stderr)
   assert.match(result.stderr, /✖ check:store-lifetime/)
   assert.match(result.stderr, /useProbeStore/, '红的原因要是这个新 store')
 })
 
-test('必红：只新增一个扫 electron 的测试文件、没登记 → 推送前红，点名 check:scan-guard-census 与该文件；登记后同一道门绿', () => {
+shardTest(1, '必红：只新增一个扫 electron 的测试文件、没登记 → 推送前红，点名 check:scan-guard-census 与该文件', () => {
   const red = sharedRedRun().result
   assert.equal(red.status, 1, red.stderr)
   assert.match(red.stderr, /✖ check:scan-guard-census/)
   assert.match(red.stderr, /electron\/prepushScanProbe\.structure\.test\.ts：扫描型守卫测试没有去处/)
   assert.match(red.stderr, /SCAN_GUARDS/, '沿用现有报错文字，点名该登记进哪张表')
+})
+
+shardTest(2, '转绿：登记扫 electron 的测试文件后 check:scan-guard-census 转绿', () => {
   const green = sharedGreenRun().result
   assert.match(green.stderr, /✅ check:scan-guard-census/, green.stderr)
 })
 
-test('必红：往 GATE_INPUTS 加了一道门、没补 SCANNER_READS → 推送前就红，点名 test:pre-push-structure（#1147 在 CI 才撞到）', () => {
+shardTest(1, '必红：往 GATE_INPUTS 加了一道门、没补 SCANNER_READS → 推送前就红，点名 test:pre-push-structure（#1147 在 CI 才撞到）', () => {
   const { sha, result } = sharedRedRun()
   assert.equal(result.status, 1, result.stderr)
   assert.match(result.stderr, /✖ test:pre-push-structure/)
@@ -463,7 +480,7 @@ test('必红：往 GATE_INPUTS 加了一道门、没补 SCANNER_READS → 推送
   assert.match(direct.stdout, /样例表与输入声明的门岗集合必须一致/)
 })
 
-test('必红：改了 build 脚本 → 推送前真入口选中并跑 test:related，且 electron-build.test.mjs 在被跑的文件里（#1148）', () => {
+shardTest(2, '必红：改了 build 脚本 → 推送前真入口选中并跑 test:related，且 electron-build.test.mjs 在被跑的文件里（#1148）', () => {
   const { result } = sharedGreenRun()
   assert.match(result.stderr, /test:related/, result.stderr)
   assert.match(result.stderr, /✅ test:related（[\d.]+s） vitest \d+ 个文件通过/, '被选中的 vitest 测试（含 electron-build.test.mjs）真的跑过且通过')
@@ -471,7 +488,7 @@ test('必红：改了 build 脚本 → 推送前真入口选中并跑 test:relat
 
 // ── typecheck 的选择范围从真实 tsconfig 派生：被选中就一定真被某个 program 编译 ────────────────────────────────
 
-test('探针：每份被 typecheck 实际编译的 tsconfig，取一个它展开的根文件——选择器选中它，且 tsc --listFilesOnly 真的列出它（选择范围 = 实际覆盖）', async () => {
+shardTest(3, '探针：每份被 typecheck 实际编译的 tsconfig，取一个它展开的根文件——选择器选中它，且 tsc --listFilesOnly 真的列出它（选择范围 = 实际覆盖）', async () => {
   const { spawn } = await import('node:child_process')
   const { programRootFiles } = await import('./lib/typecheckCoverage.mjs')
   const { TYPECHECK_PROJECTS } = await import('./lib/typecheckProjects.mjs')
@@ -494,7 +511,7 @@ test('探针：每份被 typecheck 实际编译的 tsconfig，取一个它展开
 
 // ── 硬超时：任何一道门、整个钩子都不会无限挂住 ───────────────────────────────────────────────────────────
 
-test('必红：一道门挂住（子进程永不退出）→ 超时被终止，门名和耗时写进输出，状态非零（不是无限等）', async () => {
+shardTest(3, '必红：一道门挂住（子进程永不退出）→ 超时被终止，门名和耗时写进输出，状态非零（不是无限等）', async () => {
   const started = Date.now()
   const result = await runNode(['-e', 'setInterval(() => {}, 1000)'], {}, { timeoutMs: 1500, name: 'probe:hang' })
   assert.ok(Date.now() - started < 20_000, '超时没生效')
@@ -503,7 +520,7 @@ test('必红：一道门挂住（子进程永不退出）→ 超时被终止，�
   assert.match(result.output, /已终止/)
 })
 
-test('必红：整个钩子超过期限 → 点名仍在跑的门、终止子进程、返回 timedOut（不会无限挂住）', async () => {
+shardTest(3, '必红：整个钩子超过期限 → 点名仍在跑的门、终止子进程、返回 timedOut（不会无限挂住）', async () => {
   const tasks = [
     async () => ({ name: 'probe:a', ...(await runNode(['-e', 'setInterval(() => {}, 1000)'], {}, { timeoutMs: 60_000, name: 'probe:a' })) }),
     async () => ({ name: 'probe:b', ...(await runNode(['-e', 'setInterval(() => {}, 1000)'], {}, { timeoutMs: 60_000, name: 'probe:b' })) }),
@@ -517,7 +534,7 @@ test('必红：整个钩子超过期限 → 点名仍在跑的门、终止子进
   assert.match(outcome.stillRunning.join(' '), /probe:b/)
 })
 
-test('分发器每一步也有硬超时：脚本挂住 → 非零 + 原因 + 耗时', async () => {
+shardTest(3, '分发器每一步也有硬超时：脚本挂住 → 非零 + 原因 + 耗时', async () => {
   const gitHook = await import('./git-hook.mjs')
   const root = makeTempDir('nomi-hook-timeout-')
   fs.mkdirSync(path.join(root, 'scripts'), { recursive: true })
@@ -531,7 +548,7 @@ test('分发器每一步也有硬超时：脚本挂住 → 非零 + 原因 + 耗
 
 // ── 推送前输出要如实说「哪些只在 CI」 ───────────────────────────────────────────────────────────────────
 
-test('推送前输出点名：只在 CI 跑的门共 N 道，部分覆盖的（check:i18n、lint:ci）本机只跑了哪一部分；钩子是加速器、CI 是最终裁判', () => {
+shardTest(3, '推送前输出点名：只在 CI 跑的门共 N 道，部分覆盖的（check:i18n、lint:ci）本机只跑了哪一部分；钩子是加速器、CI 是最终裁判', () => {
   commitChange(() => fs.writeFileSync(path.join(work, 'docs/engineering/prepush-note.md'), '# note\n'))
   const result = prePush()
   assert.equal(result.status, 0, result.stderr)

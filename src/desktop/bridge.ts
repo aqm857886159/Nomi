@@ -79,22 +79,6 @@ export type DesktopExportJobStartPayload = {
 
 export type DesktopExportJobStartResult = {
   jobId: string
-  /**
-   * 后端选择（导出主权决策点）：
-   * - 'filtergraph'：资产可本地解析 → ffmpeg 直读源文件渲染（所见即所得），renderer **不录 WebM**。
-   * - 'webm'：资产无法本地解析 → renderer 录 canvas WebM 上传，主进程转码（降级）。
-   */
-  backend: 'filtergraph' | 'webm'
-}
-
-export type DesktopExportTempInputWritePayload = {
-  jobId: string
-  chunk: ArrayBuffer | Uint8Array | number[]
-}
-
-export type DesktopExportTempInputWriteResult = {
-  ok: true
-  size: number
 }
 
 export type { ExportJobEvent, ExportJobSnapshot, ExportJobVerification }
@@ -254,8 +238,8 @@ export type DesktopBridge = DesktopMediaBridge &
   exports: {
     startJob: (payload: DesktopExportJobStartPayload) => Promise<DesktopExportJobStartResult>
     list: () => Promise<ExportJobSnapshot[]>
-    writeTempInput: (payload: DesktopExportTempInputWritePayload) => Promise<DesktopExportTempInputWriteResult>
-    finishTempInput: (payload: { jobId: string }) => Promise<DesktopMp4ExportResult>
+    /** 等一个导出的结局；什么时候来等都行，渲染不靠它推动。 */
+    waitForResult: (jobId: string) => Promise<DesktopMp4ExportResult>
     status: (jobId: string) => Promise<ExportJobSnapshot>
     verify: (jobId: string) => Promise<ExportJobVerification>
     cancel: (jobId: string) => Promise<{ ok: boolean }>

@@ -100,6 +100,8 @@ export type ProductionRunStop = {
   reason: ProductionRunStopReason;
   /** 停下的那一刻。 */
   at: string;
+  /** 写给创作者的整句：哪一段、为什么、怎么办（导出没做出来时有）。没有就用通用说明。 */
+  detail?: string;
 };
 
 export type ProductionJobStatus =
@@ -491,6 +493,8 @@ export type ProductionArtifact = {
   previewState?: import("../canvas/canvasMediaPreview").CanvasPreviewState;
   width?: number;
   height?: number;
+  /** 视频 / 声音多长（落盘时量的）。旧产物没有这一栏。 */
+  durationSeconds?: number;
   createdAt: string;
   adoptedAt?: string;
 };

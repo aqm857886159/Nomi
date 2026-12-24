@@ -112,9 +112,6 @@ importers:
       quickjs-emscripten:
         specifier: 0.32.0
         version: 0.32.0
-      react:
-        specifier: ^19.3.1
-        version: 19.3.1
       selfsigned:
         specifier: 5.5.0
         version: 5.5.0
@@ -386,6 +383,9 @@ importers:
       prettier:
         specifier: ^3.10.3
         version: 3.10.3
+      react:
+        specifier: ^19.3.1
+        version: 19.3.1
       react-dom:
         specifier: ^19.3.1
         version: 19.3.1(react@19.3.1)

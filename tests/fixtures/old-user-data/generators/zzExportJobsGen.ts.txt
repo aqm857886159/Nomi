@@ -1,0 +1,50 @@
+// 在 0.25.1 的源码导出里跑（README「导出任务」一节）：用那个版本**自己的真实函数**落两份导出任务——
+// 一份走录屏、已经导完；一份录到一半、还在分块上传时应用就没了。时间轴只有一张标题卡，那个版本里只有这种会走录屏。
+// 输出目录由 V_OUT 给，导出所在的提交由 V_COMMIT 给（写进 manifest.json）。放到导出里的 electron/export/zzExportJobsGen.test.ts，去掉 .txt。
+// 这里存成 .ts.txt，是为了不被本仓的测试和类型检查收进去。
+//
+// 假的只有两样：electron 的目录、录屏那段画面（FFmpeg 造的一小段 WebM，那个版本是窗口里录出来的）。
+// 建任务、分块写入、转码、存盘都是 0.25.1 的真函数。没有网络、没有 Key。
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { afterAll, expect, it, vi } from "vitest";
+import { createProject } from "../projects/repository";
+import { ensureWorkspaceProjectIdentity } from "../workspace/workspaceProjectIdentity";
+import { finishExportTempInput, startExportJob, writeExportTempInput } from "./exportJobs";
+import { resolveFfmpegPath } from "./ffmpegRunner";
+import { buildRenderManifestRequest } from "../../src/workbench/export/renderManifest";
+import { createDefaultTimeline } from "../../src/workbench/timeline/timelineMath";
+
+// 任务记录里写着绝对路径，所以用一个谁的电脑都不像的固定位置；升级测试换成自己的临时目录。
+const ROOT = "/tmp/nomi-old-user/film";
+const PROJECT_ID = "old-film";
+const OUT = String(process.env.V_OUT || "").trim();
+afterAll(() => fs.rmSync("/tmp/nomi-old-user", { recursive: true, force: true }));
+
+it("落两份走录屏的导出任务", async () => {
+  fs.rmSync("/tmp/nomi-old-user", { recursive: true, force: true });
+  fs.mkdirSync(ROOT, { recursive: true });
+  vi.stubEnv("NOMI_PROJECTS_DIR", ROOT);
+  vi.stubEnv("NOMI_SETTINGS_DIR", "/tmp/nomi-old-user/settings");
+  createProject({ id: PROJECT_ID, rootPath: ROOT, name: "old film", version: 1 });
+  const identity = await ensureWorkspaceProjectIdentity(ROOT) as never;
+  const timeline = { ...createDefaultTimeline(), textClips: [{ id: "title-1", text: "终", style: "title" as const, startFrame: 0, endFrame: 30 }] };
+  const manifest = buildRenderManifestRequest({ projectId: PROJECT_ID, timeline, aspectRatio: "16:9", resolution: "720p", quality: "small", preset: "publish" });
+  const recorded = path.join(ROOT, "recorded.webm");
+  expect(spawnSync(resolveFfmpegPath()!, ["-v", "error", "-y", "-f", "lavfi", "-i", "color=black:s=320x180:r=30:d=1", "-c:v", "libvpx", recorded]).status).toBe(0);
+  const chunk = fs.readFileSync(recorded);
+  fs.rmSync(recorded);
+
+  const done = await startExportJob({ projectId: PROJECT_ID, manifest, outputName: "old-film" });
+  expect(done.backend).toBe("webm");
+  await writeExportTempInput(identity, { jobId: done.jobId, chunk });
+  await finishExportTempInput(identity, { jobId: done.jobId });
+  const left = await startExportJob({ projectId: PROJECT_ID, manifest, outputName: "old-film" });
+  await writeExportTempInput(identity, { jobId: left.jobId, chunk: chunk.subarray(0, 400) });
+
+  fs.rmSync(OUT, { recursive: true, force: true });
+  fs.cpSync(path.join(ROOT, ".nomi", "jobs"), path.join(OUT, "jobs"), { recursive: true });
+  fs.cpSync(path.join(ROOT, "exports"), path.join(OUT, "exports"), { recursive: true });
+  fs.writeFileSync(path.join(OUT, "manifest.json"), `${JSON.stringify({ version: "0.25.1", commit: process.env.V_COMMIT, projectRoot: ROOT, projectId: PROJECT_ID, finishedJobId: done.jobId, interruptedJobId: left.jobId }, null, 2)}\n`);
+});
