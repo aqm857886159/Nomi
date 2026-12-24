@@ -1,5 +1,4 @@
 import React from 'react'
-import type { AdapterInstallProgress } from '../../../../electron/agentHost/acpAdapterStore'
 import type { AcpHostState } from '../../../../electron/agentHost/acpHost'
 import type { AskUserReply } from '../../../../electron/shared/agentCapabilities/askUser'
 import type {
@@ -21,18 +20,10 @@ export function resolveAcpHostBridge(
   return host?.nomiDesktop?.acpHost
 }
 
-const PRE_SWITCH_ERRORS = new Set(['not-installed', 'adapter-not-installed', 'invalid-request'])
+const PRE_SWITCH_ERRORS = new Set(['not-installed', 'invalid-request'])
 
-function isTerminalAcpHostState(state: AcpHostState): boolean {
-  switch (state) {
-    case 'disconnected':
-    case 'error':
-    case 'closed':
-      return true
-    case 'connecting':
-    case 'ready':
-      return false
-  }
+function isTerminalState(state: AcpHostState): boolean {
+  return state === 'disconnected' || state === 'error' || state === 'closed'
 }
 
 export type AcpHostSessionState = Readonly<{
@@ -40,14 +31,12 @@ export type AcpHostSessionState = Readonly<{
   activeHostId: AcpHostId
   activeHostName: string
   hostState: AcpHostState
-  adapterProgress: AdapterInstallProgress | null
   flow: readonly V4FlowItem[]
   running: boolean
   changeIdsByCallId: Readonly<Record<string, string>>
   agents: readonly AcpDiscoveredAgent[]
   pendingPermission: AcpPermissionPromptPayload | null
   pendingQuestion: AcpQuestionPromptPayload | null
-  copiedAgentId: AcpDiscoveredAgent['id'] | null
   error: string | null
   selectHost: (hostId: AcpHostId) => Promise<void>
   reconnect: () => Promise<void>
@@ -57,7 +46,6 @@ export type AcpHostSessionState = Readonly<{
   respondQuestion: (requestId: string, reply: AskUserReply | null) => Promise<void>
   markToolUndone: (toolCallId: string) => void
   clearError: () => void
-  copyInstallCommand: (command: string, agentId: AcpDiscoveredAgent['id']) => void
 }>
 
 export function useAcpHostSession(
@@ -68,13 +56,11 @@ export function useAcpHostSession(
   const bridge = bridgeOverride ?? resolveAcpHostBridge()
   const [activeHostId, setActiveHostId] = React.useState<AcpHostId>('nomi')
   const [hostState, setHostState] = React.useState<AcpHostState>('ready')
-  const [adapterProgress, setAdapterProgress] = React.useState<AdapterInstallProgress | null>(null)
   const [stream, setStream] = React.useState<AcpStreamState>(EMPTY_ACP_STREAM)
   const [running, setRunning] = React.useState(false)
   const [agents, setAgents] = React.useState<readonly AcpDiscoveredAgent[]>([])
   const [pendingPermission, setPendingPermission] = React.useState<AcpPermissionPromptPayload | null>(null)
   const [pendingQuestion, setPendingQuestion] = React.useState<AcpQuestionPromptPayload | null>(null)
-  const [copiedAgentId, setCopiedAgentId] = React.useState<AcpDiscoveredAgent['id'] | null>(null)
   const [error, setError] = React.useState<string | null>(null)
 
   const activeHostIdRef = React.useRef<AcpHostId>('nomi')
@@ -91,9 +77,11 @@ export function useAcpHostSession(
   React.useEffect(() => {
     if (!bridge) return
     let active = true
-    void bridge.discover().then((list) => {
-      if (active) setAgents(list)
-    }).catch(() => undefined)
+    void bridge.discover()
+      .then((list) => {
+        if (active) setAgents(list.filter((entry) => entry.id === 'codex'))
+      })
+      .catch(() => undefined)
 
     const unsubscribe = bridge.onEvent((event: AcpHostEvent) => {
       if (event.kind === 'permission-resolved') {
@@ -109,17 +97,10 @@ export function useAcpHostSession(
         ? event.prompt.agentId
         : event.agentId
       if (agentId !== expected) return
-      if (event.kind === 'adapter-progress') {
-        setAdapterProgress(event.progress.phase === 'ready' ? null : event.progress)
-        return
-      }
       if (event.kind === 'state') {
         setHostState(event.state)
         setError(event.error ?? null)
-        if (event.state === 'ready' || isTerminalAcpHostState(event.state)) {
-          setAdapterProgress(null)
-        }
-        if (isTerminalAcpHostState(event.state)) {
+        if (isTerminalState(event.state)) {
           setRunning(false)
           setPendingQuestion(null)
           setStream((cur) => reduceAcpStream(cur, event, labelRef.current))
@@ -156,7 +137,6 @@ export function useAcpHostSession(
     }
     const prevState = hostStateRef.current
     setError(null)
-    setAdapterProgress(null)
     setPendingPermission(null)
     setPendingQuestion(null)
     pendingHostIdRef.current = hostId
@@ -166,7 +146,6 @@ export function useAcpHostSession(
     if (pendingHostIdRef.current === hostId) {
       pendingHostIdRef.current = null
     }
-    setAdapterProgress(null)
 
     if (result.ok) {
       resetStream(result.activeHostId)
@@ -241,29 +220,19 @@ export function useAcpHostSession(
     setError(null)
   }, [])
 
-  const copyInstallCommand = React.useCallback((command: string, agentId: AcpDiscoveredAgent['id']) => {
-    if (typeof navigator !== 'undefined' && navigator.clipboard) {
-      void navigator.clipboard.writeText(command).then(() => setCopiedAgentId(agentId)).catch(() => undefined)
-    }
-  }, [])
-
-  const activeHostName = activeHostId === 'nomi'
-    ? 'Nomi'
-    : agents.find((a) => a.id === activeHostId)?.displayName ?? activeHostId
+  const activeHostName = activeHostId === 'nomi' ? 'Nomi' : 'Codex'
 
   return {
     available: Boolean(bridge),
     activeHostId,
     activeHostName,
     hostState,
-    adapterProgress,
     flow: stream.items,
     running,
     changeIdsByCallId: stream.changeIdsByCallId,
     agents,
     pendingPermission,
     pendingQuestion,
-    copiedAgentId,
     error,
     selectHost,
     reconnect,
@@ -273,6 +242,5 @@ export function useAcpHostSession(
     respondQuestion,
     markToolUndone,
     clearError,
-    copyInstallCommand,
   }
 }

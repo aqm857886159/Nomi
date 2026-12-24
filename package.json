@@ -439,6 +439,7 @@
       }
     ],
     "asarUnpack": [
+      "resources/acp/**",
       "node_modules/ffmpeg-static/**",
       "node_modules/.pnpm/ffmpeg-static@*/**",
       "node_modules/@ffprobe-installer/**",

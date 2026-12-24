@@ -5,7 +5,6 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { MantineProvider } from '@mantine/core'
 import { I18nextProvider } from 'react-i18next'
 import i18n from '../../../i18n'
-import { getAssistantBrandIcon } from '../../../config/assistantIcons'
 import type { AcpDiscoveredAgent } from '../../../../electron/shared/agentHost/acpHostContracts'
 import { AgentPanelV4HostSwitcher } from './AgentPanelV4HostSwitcher'
 
@@ -35,26 +34,12 @@ beforeAll(() => {
   }
 })
 
-const SAMPLE_AGENTS: readonly AcpDiscoveredAgent[] = [
-  {
-    id: 'codex',
-    displayName: 'Codex',
-    installed: true,
-    path: '/usr/local/bin/codex',
-    source: 'path',
-    acpArgs: [],
-    requiresAdapter: '@agentclientprotocol/codex-acp',
-    installCommand: 'npm install -g @openai/codex @agentclientprotocol/codex-acp',
-  },
-  {
-    id: 'claude-agent',
-    displayName: 'Claude Agent',
-    installed: false,
-    path: null,
-    source: 'missing',
-    acpArgs: ['--hide-claude-auth'],
-    installCommand: 'npm install -g @zed-industries/claude-agent-acp',
-  },
+const CODEX_INSTALLED: readonly AcpDiscoveredAgent[] = [
+  { id: 'codex', displayName: 'Codex', installed: true, path: '/usr/local/bin/codex', source: 'path' },
+]
+
+const CODEX_MISSING: readonly AcpDiscoveredAgent[] = [
+  { id: 'codex', displayName: 'Codex', installed: false, path: null, source: 'missing' },
 ]
 
 describe('AgentPanelV4HostSwitcher', () => {
@@ -83,19 +68,22 @@ describe('AgentPanelV4HostSwitcher', () => {
     host = null
   })
 
-  it('opens menu showing installed CLI and uninstalled CLI with copy command without switching', async () => {
+  it('renders a flat two-row menu (Nomi + Codex) with no subtitles, green dot, group headers, or connected badge', async () => {
     const onSelectHost = vi.fn()
-    const onCopyInstallCommand = vi.fn()
+    const onOpenSetup = vi.fn()
 
     renderIntoDom(
       <AgentPanelV4HostSwitcher
-        activeHostId="nomi"
-        agents={SAMPLE_AGENTS}
-        hostState="ready"
+        activeHostId="codex"
+        agents={CODEX_INSTALLED}
         onSelectHost={onSelectHost}
-        onCopyInstallCommand={onCopyInstallCommand}
+        onOpenSetup={onOpenSetup}
       />,
     )
+
+    // No "已连接" / "Connected" badge or red disconnected pill in header
+    expect(host!.querySelector('[data-acp-host-state]')).toBeNull()
+    expect(host!.querySelector('[data-acp-action="reconnect"]')).toBeNull()
 
     const trigger = host!.querySelector('[data-board="acp.header.host-switcher"]') as HTMLButtonElement | null
     expect(trigger).toBeTruthy()
@@ -105,50 +93,59 @@ describe('AgentPanelV4HostSwitcher', () => {
       await Promise.resolve()
     })
 
-    const installedOption = document.body.querySelector('[data-acp-host-option="codex"]') as HTMLElement | null
-    const uninstalledOption = document.body.querySelector('[data-acp-host-option="claude-agent"]') as HTMLElement | null
-    expect(installedOption).toBeTruthy()
-    expect(installedOption?.getAttribute('data-acp-installed')).toBe('true')
-    expect(installedOption?.querySelector('.bg-nomi-success')).toBeTruthy()
-    expect(uninstalledOption).toBeTruthy()
-    expect(uninstalledOption?.getAttribute('data-acp-installed')).toBe('false')
-    expect(document.body.querySelector('[role="menu"]')?.className).toContain('max-w-[360px]')
+    const options = [...document.body.querySelectorAll('[data-acp-host-option]')]
+    expect(options.map((el) => el.getAttribute('data-acp-host-option'))).toEqual(['nomi', 'codex'])
+    expect(document.body.querySelector('.bg-nomi-success')).toBeNull()
+    expect(document.body.querySelector('[role="group"]')).toBeNull()
+    const menuText = document.body.querySelector('[role="menu"]')?.textContent ?? ''
+    expect(menuText).not.toContain('ACP')
+    expect(menuText).not.toContain('nomi-acp')
+    expect(menuText).not.toContain('npm install')
+    expect(menuText).not.toContain('完整画布')
 
     await act(async () => {
-      uninstalledOption!.click()
+      ;(options[0] as HTMLElement).click()
       await Promise.resolve()
     })
-    expect(onCopyInstallCommand).toHaveBeenCalledWith(SAMPLE_AGENTS[1].installCommand, 'claude-agent')
-    expect(onSelectHost).not.toHaveBeenCalled()
+    expect(onSelectHost).toHaveBeenCalledWith('nomi')
+    expect(onOpenSetup).not.toHaveBeenCalled()
   })
 
-  it('shows disconnected badge and reconnect button when external host drops', () => {
-    const onReconnect = vi.fn()
+  it('keeps quiet dropdown chevron when Codex is missing and navigates to setup on click without terminal commands', async () => {
+    const onSelectHost = vi.fn()
+    const onOpenSetup = vi.fn()
+
     renderIntoDom(
       <AgentPanelV4HostSwitcher
-        activeHostId="codex"
-        agents={SAMPLE_AGENTS}
-        hostState="disconnected"
-        onSelectHost={vi.fn()}
-        onCopyInstallCommand={vi.fn()}
-        onReconnect={onReconnect}
+        activeHostId="nomi"
+        agents={CODEX_MISSING}
+        onSelectHost={onSelectHost}
+        onOpenSetup={onOpenSetup}
       />,
     )
 
-    expect(host!.querySelector('[data-acp-host-state="disconnected"]')).toBeTruthy()
-    expect(host!.querySelector('[data-acp-host-state="disconnected"]')?.className).toContain('normal-case')
-    const reconnectBtn = host!.querySelector('[data-acp-action="reconnect"]') as HTMLButtonElement | null
-    expect(reconnectBtn).toBeTruthy()
-    act(() => { reconnectBtn!.click() })
-    expect(onReconnect).toHaveBeenCalledTimes(1)
-  })
+    const trigger = host!.querySelector('[data-board="acp.header.host-switcher"]') as HTMLButtonElement | null
+    expect(trigger).toBeTruthy()
+    // Chevron icon remains present when 0 external CLIs are installed
+    expect(trigger!.querySelector('svg')).toBeTruthy()
 
-  it('maps claude-agent to claude-color.svg (not claudecode-color.svg) and resolves ACP brand icons', () => {
-    const claudeAgent = getAssistantBrandIcon('claude-agent')
-    expect(decodeURIComponent(claudeAgent.src)).toContain('<title>Claude</title>')
-    expect(decodeURIComponent(claudeAgent.src)).not.toContain('Claude Code')
-    for (const id of ['codex', 'gemini', 'opencode', 'kimi', 'copilot', 'qwen', 'cursor-agent'] as const) {
-      expect(getAssistantBrandIcon(id).src).not.toBe(getAssistantBrandIcon('mcp').src)
-    }
+    await act(async () => {
+      trigger!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
+      trigger!.click()
+      await Promise.resolve()
+    })
+
+    const codexRow = document.body.querySelector('[data-acp-host-option="codex"]') as HTMLElement | null
+    expect(codexRow).toBeTruthy()
+    expect(codexRow?.getAttribute('data-acp-installed')).toBe('false')
+    expect(codexRow?.textContent).not.toContain('npm install')
+    expect(codexRow?.textContent).toBe(i18n.t('agentPanelV4.acpHost.codexNotInstalled'))
+
+    await act(async () => {
+      codexRow!.click()
+      await Promise.resolve()
+    })
+    expect(onOpenSetup).toHaveBeenCalledTimes(1)
+    expect(onSelectHost).not.toHaveBeenCalled()
   })
 })

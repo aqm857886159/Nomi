@@ -79,7 +79,6 @@ import { canvasReadSurfaceRuntime } from "./capabilityCore/canvasReadSurfaceRunt
 import { registerDesktopCanvasReadRuntime, type CanvasReadExecutionRuntime } from "./capabilityCore/canvasReadMainRuntime";
 import { registerAgentLaneIpc, type LaneIpcRegistration } from "./agentLane/laneIpc";
 import { registerAcpHostIpc, resolveAcpProjectCwd, type AcpHostIpcRegistration } from "./agentHost/acpHostIpc";
-import { ensureAdapterInstalled, PINNED_ACP_ADAPTERS, resolveAdapterLaunchSpec, type AcpAdapterId } from "./agentHost/acpAdapterStore";
 import { createDesktopLaneDependencies } from "./agentLane/laneDesktopRuntime";
 import { bootResidentSurfaceLifecycle, residentGenerationFactory, residentGenerationUnavailableMessage } from "./capabilityCore/residentSurfaceLifecycle";
 import { createDesktopProposalReceiptResolver } from "./capabilityCore/projectAgentReceiptResolver";
@@ -390,13 +389,8 @@ function registerIpc(): void {
     canvasReadExecutionRuntime, residentGenerationFactory,
   ));
   desktopAcpHostIpc = registerAcpHostIpc({
+    appPath: app.getAppPath(),
     resolveDefaultCwd: (_event, projectId) => resolveAcpProjectCwd(app.getPath("userData"), projectId),
-    resolveAdapterLaunch: async (found, onProgress) => {
-      if (!(found.id in PINNED_ACP_ADAPTERS)) return null;
-      const adapterId = found.id as AcpAdapterId;
-      const installed = await ensureAdapterInstalled(PINNED_ACP_ADAPTERS[adapterId], { userDataDir: app.getPath("userData"), onProgress });
-      return resolveAdapterLaunchSpec({ adapterId, entryPath: installed.entryPath, codexPath: found.path });
-    },
   });
   registerI18nIpc();
   // 会话式模型接入的可信渲染层交接（凭据保存/确认/handoff 队列）。0b6441c6 移植时这两行被误删，而

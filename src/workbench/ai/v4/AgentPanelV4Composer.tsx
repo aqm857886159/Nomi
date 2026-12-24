@@ -127,8 +127,8 @@ export type AgentPanelV4ComposerProps = {
   onAddReference?: () => void
   /** 模型钮上显示的文字。没选模型时由调用方给「去选模型」一类的实话，不写死型号。 */
   modelLabel?: string
-  /** 外部 ACP 宿主激活时替换模型选择器（隐藏 APIMart 模型按钮）。 */
-  externalHostBadge?: React.ReactNode
+  /** 外部助手（如 Codex）激活时隐藏仅对 Nomi 生效的底栏控件（模型 / 批准 / Skill / + / @）。 */
+  externalHost?: boolean
   /** 当前对话模型的单色品牌标（16px，来自 modelFamilyIcons.ts 单一真源）。 */
   modelIcon?: NomiIdentityIconSource
   /** 当前对话的推理档位与模型支持列表（由 pi `getSupportedThinkingLevels` 单源导出）；只读，钮上带「· 档」用。 */
@@ -176,7 +176,7 @@ export function AgentPanelV4Composer({
   onAddFile,
   onAddReference,
   modelLabel,
-  externalHostBadge,
+  externalHost = false,
   modelIcon,
   thinking,
   openPopover = null,
@@ -313,76 +313,82 @@ export function AgentPanelV4Composer({
           走查在 1060 / 1100 量发送钮在输入框内、这一排不溢出、名字末尾和档位露全。按内容量，不看窗口宽。 */}
       <div className="h-10 min-w-0 shrink-0 px-1 pb-2 pt-1 [container-type:inline-size]">
       <V4Row as="div" className="h-full [@container_(max-width:379px)]:gap-0.5" data-board="agent.composer.single-tier">
-        {onAddReference ? <AssetReferenceButton onClick={onAddReference} iconOnly /> : null}
+        {!externalHost && onAddReference ? <AssetReferenceButton onClick={onAddReference} iconOnly /> : null}
 
-        <button
-          type="button"
-          aria-label={t('agentPanelV4.addAnyFile')}
-          onClick={onAddFile}
-          data-v4-control="add-file"
-          data-reference-add="true"
-          className="grid size-7 shrink-0 place-items-center rounded-nomi-sm text-nomi-ink-80 hover:bg-nomi-ink-05"
-        >
-          <IconPlus size={16} />
-        </button>
+        {externalHost ? null : (
+          <button
+            type="button"
+            aria-label={t('agentPanelV4.addAnyFile')}
+            onClick={onAddFile}
+            data-v4-control="add-file"
+            data-reference-add="true"
+            className="grid size-7 shrink-0 place-items-center rounded-nomi-sm text-nomi-ink-80 hover:bg-nomi-ink-05"
+          >
+            <IconPlus size={16} />
+          </button>
+        )}
 
-        {externalHostBadge ?? (
+        {externalHost ? null : (
           <V4ModelTrigger modelLabel={modelLabel} modelIcon={modelIcon} thinking={thinking} open={openPopover === 'model'} onToggle={() => onTogglePopover?.('model')} />
         )}
         {/* 面板窄到只剩图标时悬停出字：和顶栏「导出 MP4」只留图标时同一个设计系统提示（不用原生 title）。 */}
-        <TooltipProvider delayDuration={250} disableHoverableContent>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <span title={skillDisabledReason} className="inline-flex shrink-0" style={skillDisabledReason ? { display: 'contents' } : undefined}>
-                <V4Row as="button"
-                  disabled={Boolean(skillDisabledReason)}
-                  type="button"
-                  onMouseDown={event => event.preventDefault()}
-                  onClick={() => { if (editorRef.current && slashMenu) insertSuggestionTrigger(editorRef.current, '/') }}
-                  aria-haspopup="listbox"
-                  aria-expanded={openPopover === 'skill'}
-                  className={cn(
-                    'h-7 shrink-0 gap-0.5 whitespace-nowrap rounded-nomi-sm px-0.5 text-caption text-nomi-ink-80 hover:bg-nomi-ink-05',
-                    skillSelected && 'bg-nomi-ink-05',
-                  )}
-                  data-v4-control="skill"
-                  aria-pressed={skillSelected}
-                  aria-label={t('agentPanelV4.skill')}
-                >
-                  <IconPackage size={16} />
-                  <span className="[@container_(max-width:285px)]:hidden">{t('agentPanelV4.skill')}</span>
-                </V4Row>
-              </span>
-            </TooltipTrigger>
-            <TooltipContent side="top" data-v4-skill-hint>{skillDisabledReason ?? t('agentPanelV4.skill')}</TooltipContent>
-          </Tooltip>
-        </TooltipProvider>
+        {externalHost ? null : (
+          <TooltipProvider delayDuration={250} disableHoverableContent>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <span title={skillDisabledReason} className="inline-flex shrink-0" style={skillDisabledReason ? { display: 'contents' } : undefined}>
+                  <V4Row as="button"
+                    disabled={Boolean(skillDisabledReason)}
+                    type="button"
+                    onMouseDown={event => event.preventDefault()}
+                    onClick={() => { if (editorRef.current && slashMenu) insertSuggestionTrigger(editorRef.current, '/') }}
+                    aria-haspopup="listbox"
+                    aria-expanded={openPopover === 'skill'}
+                    className={cn(
+                      'h-7 shrink-0 gap-0.5 whitespace-nowrap rounded-nomi-sm px-0.5 text-caption text-nomi-ink-80 hover:bg-nomi-ink-05',
+                      skillSelected && 'bg-nomi-ink-05',
+                    )}
+                    data-v4-control="skill"
+                    aria-pressed={skillSelected}
+                    aria-label={t('agentPanelV4.skill')}
+                  >
+                    <IconPackage size={16} />
+                    <span className="[@container_(max-width:285px)]:hidden">{t('agentPanelV4.skill')}</span>
+                  </V4Row>
+                </span>
+              </TooltipTrigger>
+              <TooltipContent side="top" data-v4-skill-hint>{skillDisabledReason ?? t('agentPanelV4.skill')}</TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
+        )}
 
         {/* 2026-09-10 走查反馈：权限+发送两钮会跟着模型名长度左右漂——定稿本就画了
             「Skill …… 权限」之间的推开的空档，这里把空档落成 flex-1 spacer，
             右簇（权限/发送）永远右锚定，左簇宽度再怎么变也只向左生长。
             模型钮按 data-v4-composer-spare 找它，量家族名能分到多宽（familyRoom）。 */}
         <span className="-mx-0.5 min-w-0 flex-1" aria-hidden="true" data-v4-composer-spare="" />
-        <TooltipProvider delayDuration={250} disableHoverableContent>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <span className="inline-flex shrink-0">
-                <V4Row as="button"
-                  type="button"
-                  onClick={() => onTogglePopover?.('permission')}
-                  aria-expanded={openPopover === 'permission'}
-                  aria-label={t(`agentPanelV4.permission.${permission}`)}
-                  className="h-7 shrink-0 gap-0.5 whitespace-nowrap rounded-nomi-sm px-0.5 text-caption text-nomi-ink-80 hover:bg-nomi-ink-05"
-                  data-v4-control="permission"
-                >
-                  {t(`agentPanelV4.permissionShort.${permission}`)}
-                  <IconChevronDown size={14} />
-                </V4Row>
-              </span>
-            </TooltipTrigger>
-            <TooltipContent side="top" data-v4-permission-hint>{t(`agentPanelV4.permission.${permission}`)}</TooltipContent>
-          </Tooltip>
-        </TooltipProvider>
+        {externalHost ? null : (
+          <TooltipProvider delayDuration={250} disableHoverableContent>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <span className="inline-flex shrink-0">
+                  <V4Row as="button"
+                    type="button"
+                    onClick={() => onTogglePopover?.('permission')}
+                    aria-expanded={openPopover === 'permission'}
+                    aria-label={t(`agentPanelV4.permission.${permission}`)}
+                    className="h-7 shrink-0 gap-0.5 whitespace-nowrap rounded-nomi-sm px-0.5 text-caption text-nomi-ink-80 hover:bg-nomi-ink-05"
+                    data-v4-control="permission"
+                  >
+                    {t(`agentPanelV4.permissionShort.${permission}`)}
+                    <IconChevronDown size={14} />
+                  </V4Row>
+                </span>
+              </TooltipTrigger>
+              <TooltipContent side="top" data-v4-permission-hint>{t(`agentPanelV4.permission.${permission}`)}</TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
+        )}
         {/* 有东西可发才点亮（文本或已挂 chip）。画布自己两种画法都出现过——
             高度① 那格（专门讲空框）画的是灰钮，Flow 三板画的是深钮。
             取「空框不该假装能发」这一条：它是那格的**论点**，另两处只是背景。

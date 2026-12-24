@@ -6,7 +6,7 @@ import { MantineProvider } from '@mantine/core'
 import { I18nextProvider } from 'react-i18next'
 import i18n from '../../../i18n'
 import type { AcpHostBridge, AcpHostEvent } from '../../../../electron/shared/agentHost/acpHostContracts'
-import { AcpHostHeaderSlot, AcpHostProgressBar } from '../v4/AgentPanelV4HostSwitcher'
+import { AcpHostHeaderSlot } from '../v4/AgentPanelV4HostSwitcher'
 import { AgentPanelV4Panel } from '../v4/AgentPanelV4Panel'
 import { useAcpHostSession, type AcpHostSessionState } from './useAcpHostSession'
 
@@ -35,10 +35,7 @@ function makeBridge(startOrSwitchImpl: AcpHostBridge['startOrSwitch']) {
   let listener: ((event: AcpHostEvent) => void) | null = null
   const bridge: AcpHostBridge = {
     discover: vi.fn().mockResolvedValue([
-      {
-        id: 'codex', displayName: 'Codex', installed: true, path: '/usr/local/bin/codex', source: 'path',
-        acpArgs: [], requiresAdapter: '@agentclientprotocol/codex-acp', installCommand: 'npm i -g @openai/codex',
-      },
+      { id: 'codex', displayName: 'Codex', installed: true, path: '/usr/local/bin/codex', source: 'path' },
     ]),
     startOrSwitch: vi.fn(startOrSwitchImpl),
     prompt: vi.fn().mockResolvedValue({ ok: true }),
@@ -50,7 +47,7 @@ function makeBridge(startOrSwitchImpl: AcpHostBridge['startOrSwitch']) {
   return { bridge, emit: (event: AcpHostEvent) => listener?.(event) }
 }
 
-describe('ACP consolidation red-before-fix regressions (S2b+S2c+S2d+S2e)', () => {
+describe('ACP S2 Codex-only panel regressions', () => {
   let host: HTMLDivElement | null = null
   let root: ReturnType<typeof createRoot> | null = null
 
@@ -59,20 +56,27 @@ describe('ACP consolidation red-before-fix regressions (S2b+S2c+S2d+S2e)', () =>
     host?.remove(); host = null
   })
 
-  it('#1 visibility E2E: renders creator sent prompt, streamed reply text, and tool row in AgentPanelV4Panel', async () => {
+  it('renders streamed reply/tool rows and hides Nomi-only composer controls and context usage under Codex', async () => {
     let latest!: AcpHostSessionState
     const { bridge, emit } = makeBridge(async () => ({ ok: true, activeHostId: 'codex', state: 'ready', sessionId: 's-1' }))
 
     function Harness() {
       latest = useAcpHostSession(bridge, 'Thinking…', 'proj-1')
+      const external = latest.activeHostId !== 'nomi'
       return (
         <I18nextProvider i18n={i18n}>
           <MantineProvider>
             <AgentPanelV4Panel
               flow={latest.flow}
-              context={{}}
+              context={external ? {} : { used: 18400 }}
               slotHandlers={{ onPlanToggle: () => undefined, onCollapsePlan: () => undefined }}
-              hostSwitcher={(nomiFace) => <AcpHostHeaderSlot acpHost={latest} compact={false} nomiHeaderFace={nomiFace} />}
+              hostSwitcher={(nomiFace) => <AcpHostHeaderSlot acpHost={latest} nomiHeaderFace={nomiFace} />}
+              composer={{
+                externalHost: external,
+                modelLabel: 'GPT-5.6',
+                onAddFile: external ? undefined : () => undefined,
+                onAddReference: external ? undefined : () => undefined,
+              }}
             />
           </MantineProvider>
         </I18nextProvider>
@@ -93,21 +97,35 @@ describe('ACP consolidation red-before-fix regressions (S2b+S2c+S2d+S2e)', () =>
     expect(text).toContain('Draft shot 1 please')
     expect(text).toContain('Working on shot 1')
     expect(text).toContain('Read canvas')
+    expect(host.querySelector('[data-v4-block="context"]')).toBeNull()
+    expect(host.querySelector('[data-v4-control="model"]')).toBeNull()
+    expect(host.querySelector('[data-v4-control="skill"]')).toBeNull()
+    expect(host.querySelector('[data-v4-control="permission"]')).toBeNull()
+    expect(host.querySelector('[data-v4-control="add-file"]')).toBeNull()
+    expect(host.querySelector('[data-acp-composer-badge]')).toBeNull()
   })
 
-  it('#2 visible adapter install progress and visible launch failure error in header/banner UI', async () => {
+  it('shows disconnect/error message in one place above composer without header error pill', async () => {
     let latest!: AcpHostSessionState
-    let rejectStart!: (value: Awaited<ReturnType<AcpHostBridge['startOrSwitch']>>) => void
-    const { bridge, emit } = makeBridge(() => new Promise((resolve) => { rejectStart = resolve }))
+    const { bridge } = makeBridge(async () => ({ ok: false, code: 'start-failed', message: 'Codex process exited' }))
 
     function Harness() {
       latest = useAcpHostSession(bridge, 'Thinking…', 'proj-1')
       return (
         <I18nextProvider i18n={i18n}>
           <MantineProvider>
-            <AcpHostHeaderSlot acpHost={latest} compact={false} />
-            <AcpHostProgressBar hostState={latest.hostState} adapterProgress={latest.adapterProgress} />
-            {latest.error ? <div role="alert" data-acp-error="true">{latest.error}</div> : null}
+            <AgentPanelV4Panel
+              flow={latest.flow}
+              context={{}}
+              slotHandlers={{ onPlanToggle: () => undefined, onCollapsePlan: () => undefined }}
+              hostSwitcher={(nomiFace) => <AcpHostHeaderSlot acpHost={latest} nomiHeaderFace={nomiFace} />}
+              errorBanner={latest.error ? (
+                <div role="alert" data-acp-error="true">
+                  {latest.error}
+                  <button type="button" data-acp-action="retry" onClick={() => { void latest.reconnect() }}>Retry</button>
+                </div>
+              ) : undefined}
+            />
           </MantineProvider>
         </I18nextProvider>
       )
@@ -115,18 +133,11 @@ describe('ACP consolidation red-before-fix regressions (S2b+S2c+S2d+S2e)', () =>
 
     host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host)
     await act(async () => { root!.render(<Harness />); await Promise.resolve() })
+    await act(async () => { await latest.selectHost('codex') })
 
-    let switchPromise!: Promise<void>
-    act(() => { switchPromise = latest.selectHost('codex') })
-    act(() => { emit({ kind: 'adapter-progress', agentId: 'codex', progress: { phase: 'downloading', downloadedBytes: 50, totalBytes: 100 } }) })
-    expect(host.querySelector('[data-acp-adapter-progress="downloading"]')).toBeTruthy()
-    expect(host.textContent).toContain('50%')
-
-    await act(async () => {
-      rejectStart({ ok: false, code: 'adapter-not-installed', message: 'Adapter download failed: network timeout' })
-      await switchPromise
-    })
-    expect(host.querySelector('[data-acp-adapter-progress]')).toBeNull()
-    expect(host.querySelector('[data-acp-error="true"]')?.textContent).toContain('Adapter download failed: network timeout')
+    expect(host.querySelector('[data-acp-host-state]')).toBeNull()
+    expect(host.querySelectorAll('[data-acp-error="true"]')).toHaveLength(1)
+    expect(host.querySelector('[data-acp-error="true"]')?.textContent).toContain('Codex process exited')
+    expect(host.querySelector('[data-acp-action="retry"]')).toBeTruthy()
   })
 })

@@ -22,7 +22,7 @@ vi.mock('../ipcSenderGuard', () => ({
 
 import { ACP_HOST_IPC_CHANNELS } from '../shared/agentHost/acpHostContracts'
 import { NOMI_ACP_MCP_SERVER_NAME, toAcpMcpServers } from './acpMcpServer'
-import { registerAcpHostIpc, resolveAcpProjectCwd } from './acpHostIpc'
+import { registerAcpHostIpc, resolveAcpProjectCwd, resolveCodexAcpLaunchSpec } from './acpHostIpc'
 import type { AcpHostOptions } from './acpHost'
 
 function makeSender() {
@@ -71,28 +71,50 @@ describe('toAcpMcpServers', () => {
   })
 })
 
+describe('resolveCodexAcpLaunchSpec', () => {
+  it('resolves the bundled codex-acp runner with ELECTRON_RUN_AS_NODE, read-only mode, and CODEX_PATH', () => {
+    const repoRoot = path.resolve(__dirname, '..', '..')
+    const spec = resolveCodexAcpLaunchSpec('/usr/local/bin/codex', repoRoot, '/bin/electron', { PATH: '/usr/bin' })
+    expect(spec.command).toBe('/bin/electron')
+    expect(spec.args).toEqual([path.join(repoRoot, 'resources', 'acp', 'codex-acp', 'index.mjs')])
+    expect(fs.existsSync(spec.args[0]!)).toBe(true)
+    expect(spec.env).toEqual({
+      PATH: '/usr/bin',
+      ELECTRON_RUN_AS_NODE: '1',
+      INITIAL_AGENT_MODE: 'read-only',
+      CODEX_PATH: '/usr/local/bin/codex',
+    })
+  })
+})
+
 describe('registerAcpHostIpc', () => {
-  it('fails closed with adapter-not-installed instead of spawning unpinned npx when requiresAdapter has no launcher', async () => {
+  it('exposes only Codex in discover and rejects unverified assistant IDs', async () => {
     ipcHandlers.clear()
     const createHost = vi.fn()
     const reg = registerAcpHostIpc({
       discover: () => [
-        { id: 'codex', displayName: 'Codex', acpArgs: [], requiresAdapter: '@agentclientprotocol/codex-acp', path: '/usr/local/bin/codex', source: 'path' },
+        { id: 'codex', displayName: 'Codex', acpArgs: [], path: null, source: 'missing' },
+        { id: 'gemini', displayName: 'Gemini CLI', acpArgs: ['--acp'], path: '/usr/bin/gemini', source: 'path' },
+        { id: 'claude-agent', displayName: 'Claude Agent', acpArgs: ['--hide-claude-auth'], path: '/usr/bin/claude-agent-acp', source: 'path' },
       ],
       createHost,
     })
 
-    const res = await ipcHandlers.get(ACP_HOST_IPC_CHANNELS.startOrSwitch)!({ sender: makeSender() }, { hostId: 'codex' })
-    expect(res).toEqual({
-      ok: false,
-      code: 'adapter-not-installed',
-      message: 'Adapter not installed: @agentclientprotocol/codex-acp',
-    })
+    const sender = makeSender()
+    const event = { sender }
+    const discovered = await ipcHandlers.get(ACP_HOST_IPC_CHANNELS.discover)!(event) as Array<{ id: string; installed: boolean }>
+    expect(discovered).toEqual([{ id: 'codex', displayName: 'Codex', installed: false, path: null, source: 'missing' }])
+
+    const rejectedGemini = await ipcHandlers.get(ACP_HOST_IPC_CHANNELS.startOrSwitch)!(event, { hostId: 'gemini' })
+    expect(rejectedGemini).toEqual({ ok: false, code: 'invalid-request', message: 'Unsupported assistant' })
+
+    const missingCodex = await ipcHandlers.get(ACP_HOST_IPC_CHANNELS.startOrSwitch)!(event, { hostId: 'codex' })
+    expect(missingCodex).toEqual({ ok: false, code: 'not-installed', message: 'Codex is not installed' })
     expect(createHost).not.toHaveBeenCalled()
     await reg.dispose()
   })
 
-  it('discovers agents, injects nomi-acp MCP with pinned adapter launcher, validates permission optionId, and disposes cleanly', async () => {
+  it('launches bundled Codex bridge, injects nomi-acp MCP, validates permission optionId, and disposes cleanly', async () => {
     ipcHandlers.clear()
     let capturedOpts: AcpHostOptions | null = null
     let receivedServers: McpServer[] | null = null
@@ -105,13 +127,12 @@ describe('registerAcpHostIpc', () => {
 
     const reg = registerAcpHostIpc({
       discover: () => [
-        { id: 'codex', displayName: 'Codex', acpArgs: [], requiresAdapter: '@agentclientprotocol/codex-acp', path: '/usr/local/bin/codex', source: 'path' },
-        { id: 'gemini', displayName: 'Gemini CLI', acpArgs: ['--acp'], path: null, source: 'missing' },
+        { id: 'codex', displayName: 'Codex', acpArgs: [], path: '/usr/local/bin/codex', source: 'path' },
       ],
       resolveAdapterLaunch: () => ({
         command: '/bin/electron',
-        args: ['/pinned/codex-acp/index.js'],
-        env: { ELECTRON_RUN_AS_NODE: '1' },
+        args: ['/app/resources/acp/codex-acp/index.mjs'],
+        env: { ELECTRON_RUN_AS_NODE: '1', CODEX_PATH: '/usr/local/bin/codex' },
       }),
       resolveMcpServers: () => injectedServers,
       createHost: (opts) => {
@@ -129,15 +150,6 @@ describe('registerAcpHostIpc', () => {
     const sender = makeSender()
     const event = { sender }
 
-    const discovered = await ipcHandlers.get(ACP_HOST_IPC_CHANNELS.discover)!(event) as Array<{ id: string; installed: boolean; installCommand: string }>
-    expect(discovered).toHaveLength(2)
-    expect(discovered[0]).toMatchObject({ id: 'codex', installed: true })
-    expect(discovered[1]).toMatchObject({ id: 'gemini', installed: false })
-    expect(discovered[1].installCommand).toContain('gemini')
-
-    const missingResult = await ipcHandlers.get(ACP_HOST_IPC_CHANNELS.startOrSwitch)!(event, { hostId: 'gemini' })
-    expect(missingResult).toMatchObject({ ok: false, code: 'not-installed' })
-
     const started = await ipcHandlers.get(ACP_HOST_IPC_CHANNELS.startOrSwitch)!(event, { hostId: 'codex', cwd: '/tmp/proj' })
     expect(started).toEqual({ ok: true, activeHostId: 'codex', state: 'ready', sessionId: 'sess-1' })
     expect(receivedServers).toEqual(injectedServers)
@@ -145,8 +157,12 @@ describe('registerAcpHostIpc', () => {
     const opts = capturedOpts as AcpHostOptions | null
     expect(opts?.codexPath).toBe('/usr/local/bin/codex')
     expect(opts?.command).toBe('/bin/electron')
-    expect(opts?.args).toEqual(['/pinned/codex-acp/index.js'])
-    expect(opts?.env).toEqual({ ELECTRON_RUN_AS_NODE: '1', INITIAL_AGENT_MODE: 'read-only' })
+    expect(opts?.args).toEqual(['/app/resources/acp/codex-acp/index.mjs'])
+    expect(opts?.env).toEqual({
+      ELECTRON_RUN_AS_NODE: '1',
+      CODEX_PATH: '/usr/local/bin/codex',
+      INITIAL_AGENT_MODE: 'read-only',
+    })
 
     const reused = await ipcHandlers.get(ACP_HOST_IPC_CHANNELS.startOrSwitch)!(event, { hostId: 'codex', cwd: '/tmp/proj' })
     expect(reused).toEqual({ ok: true, activeHostId: 'codex', state: 'ready', sessionId: 'sess-1' })
@@ -178,69 +194,21 @@ describe('registerAcpHostIpc', () => {
     expect(ipcHandlers.size).toBe(0)
   })
 
-  it('drops stale host A events after switching to host B and cancels stale permission requests', async () => {
-    ipcHandlers.clear()
-    const optsByAgent = new Map<string, AcpHostOptions>()
-
-    const reg = registerAcpHostIpc({
-      discover: () => [
-        { id: 'gemini', displayName: 'Gemini CLI', acpArgs: ['--acp'], path: '/usr/bin/gemini', source: 'path' },
-        { id: 'opencode', displayName: 'OpenCode', acpArgs: ['acp'], path: '/usr/bin/opencode', source: 'path' },
-      ],
-      resolveMcpServers: () => [],
-      createHost: (opts) => {
-        optsByAgent.set(opts.agentId, opts)
-        return makeFakeHost(opts, `sess-${opts.agentId}`)
-      },
-    })
-
-    const sender = makeSender()
-    const event = { sender }
-
-    await ipcHandlers.get(ACP_HOST_IPC_CHANNELS.startOrSwitch)!(event, { hostId: 'gemini', cwd: '/tmp/proj' })
-    await ipcHandlers.get(ACP_HOST_IPC_CHANNELS.startOrSwitch)!(event, { hostId: 'opencode', cwd: '/tmp/proj' })
-
-    sender.send.mockClear()
-
-    const staleOpts = optsByAgent.get('gemini')!
-    staleOpts.onStateChange?.('disconnected')
-    staleOpts.onStateChange?.('closed')
-    staleOpts.onMessageChunk?.({ content: { type: 'text', text: 'stale' } })
-    const stalePerm = await staleOpts.onPermissionRequest({
-      sessionId: 'sess-gemini',
-      toolCall: { toolCallId: 'tc-stale', title: 'Stale action' },
-      options: [{ optionId: 'allow', name: 'Allow', kind: 'allow_once' }],
-    })
-
-    expect(stalePerm).toEqual({ outcome: { outcome: 'cancelled' } })
-    expect(sender.send).not.toHaveBeenCalled()
-
-    optsByAgent.get('opencode')!.onStateChange?.('ready')
-    expect(sender.send).toHaveBeenCalledWith(ACP_HOST_IPC_CHANNELS.event, {
-      kind: 'state',
-      agentId: 'opencode',
-      state: 'ready',
-      sessionId: 'sess-opencode',
-    })
-
-    await reg.dispose()
-  })
-
-  it('#3 security regression: rejects root/homedir/process.cwd, uses dedicated per-project dir, streams adapter progress, and forces INITIAL_AGENT_MODE=read-only for Codex', async () => {
+  it('rejects root/homedir/process.cwd, uses dedicated per-project dir, and forces INITIAL_AGENT_MODE=read-only', async () => {
     ipcHandlers.clear()
     const tmpUserData = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-acp-cwd-test-'))
     let capturedOpts: AcpHostOptions | null = null
     try {
       const reg = registerAcpHostIpc({
         discover: () => [
-          { id: 'codex', displayName: 'Codex', acpArgs: [], requiresAdapter: '@agentclientprotocol/codex-acp', path: '/usr/local/bin/codex', source: 'path' },
+          { id: 'codex', displayName: 'Codex', acpArgs: [], path: '/usr/local/bin/codex', source: 'path' },
         ],
         resolveDefaultCwd: (_event, projectId) => resolveAcpProjectCwd(tmpUserData, projectId),
-        resolveAdapterLaunch: (_found, onProgress) => {
-          onProgress?.({ phase: 'downloading', downloadedBytes: 10, totalBytes: 100 })
-          onProgress?.({ phase: 'ready', downloadedBytes: 100, totalBytes: 100 })
-          return { command: '/bin/electron', args: ['/pinned/codex-acp/index.js'], env: { ELECTRON_RUN_AS_NODE: '1' } }
-        },
+        resolveAdapterLaunch: () => ({
+          command: '/bin/electron',
+          args: ['/app/resources/acp/codex-acp/index.mjs'],
+          env: { ELECTRON_RUN_AS_NODE: '1' },
+        }),
         resolveMcpServers: () => [],
         createHost: (opts) => {
           capturedOpts = opts
@@ -262,11 +230,49 @@ describe('registerAcpHostIpc', () => {
         expect(opts?.env?.ELECTRON_RUN_AS_NODE).toBe('1')
       }
 
-      const progressEvents = sender.send.mock.calls.filter((call) => call[1]?.kind === 'adapter-progress')
-      expect(progressEvents.length).toBeGreaterThanOrEqual(1)
       await reg.dispose()
     } finally {
       fs.rmSync(tmpUserData, { recursive: true, force: true })
     }
+  })
+
+  it('drops stale events and cancels pending permission when switching back to Nomi while Codex is busy', async () => {
+    ipcHandlers.clear()
+    let codexOpts: AcpHostOptions | null = null
+    const reg = registerAcpHostIpc({
+      discover: () => [
+        { id: 'codex', displayName: 'Codex', acpArgs: [], path: '/usr/local/bin/codex', source: 'path' },
+      ],
+      resolveAdapterLaunch: () => ({
+        command: '/bin/electron',
+        args: ['/app/resources/acp/codex-acp/index.mjs'],
+        env: { ELECTRON_RUN_AS_NODE: '1' },
+      }),
+      resolveMcpServers: () => [],
+      createHost: (opts) => {
+        codexOpts = opts
+        return makeFakeHost(opts, 'sess-busy')
+      },
+    })
+
+    const sender = makeSender()
+    const event = { sender }
+    await ipcHandlers.get(ACP_HOST_IPC_CHANNELS.startOrSwitch)!(event, { hostId: 'codex', cwd: '/tmp/proj' })
+    const permPromise = codexOpts!.onPermissionRequest({
+      sessionId: 'sess-busy',
+      toolCall: { toolCallId: 'tc-busy', title: 'Run git status' },
+      options: [{ optionId: 'allow-1', name: 'Allow once', kind: 'allow_once' }],
+    })
+
+    sender.send.mockClear()
+    const switched = await ipcHandlers.get(ACP_HOST_IPC_CHANNELS.startOrSwitch)!(event, { hostId: 'nomi' })
+    expect(switched).toEqual({ ok: true, activeHostId: 'nomi', state: 'ready', sessionId: null })
+    await expect(permPromise).resolves.toEqual({ outcome: { outcome: 'cancelled' } })
+    expect(sender.send).toHaveBeenCalledWith(ACP_HOST_IPC_CHANNELS.event, expect.objectContaining({ kind: 'permission-resolved' }))
+
+    sender.send.mockClear()
+    codexOpts!.onMessageChunk?.({ content: { type: 'text', text: 'late chunk' } })
+    expect(sender.send).not.toHaveBeenCalled()
+    await reg.dispose()
   })
 })

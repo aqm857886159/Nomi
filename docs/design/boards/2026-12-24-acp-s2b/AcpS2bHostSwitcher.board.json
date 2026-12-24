@@ -12,7 +12,7 @@
     "S2b-permission-card",
     "S2b-narrow-collision"
   ],
-  "designIntent": "在右侧面板头部放身份切换器 [BrandIcon] [Nomi ▾]，保持 300px/340px 窄 composer 不溢出；内置 Nomi 保留 AgentModelM1 模型选择器，切到外部 ACP CLI 时自动注入 nomi-acp MCP 并隐藏 APIMart 模型选择器、展示轻量化内联 V4PermissionCard（撞车时 Nomi V4SpendBar 永远占顶槽）。",
+  "designIntent": "在右侧面板头部放极简身份切换器 [BrandIcon] [Nomi ▾]，S2 仅包含 Nomi 与 Codex（两行平铺、无副标题、无绿点、无分组头）；未装 Codex 时显示「Codex · 还没安装」并点击跳转设置页外部助手入口，不放终端命令；切到 Codex 时隐藏仅对 Nomi 生效的底栏控件与上下文用量，仅在授权卡展示完整可滚动命令与「拒绝 / 允许一次」。",
   "priorArt": [
     {
       "kind": "same-surface",
@@ -38,17 +38,17 @@
   "boundarySheet": [
     {
       "where": "面板头部身份按钮",
-      "max": "「GitHub Copilot」+ 状态徽章在 300px 窄面板",
-      "source": "electron/agentHost/localAgentDiscovery.ts LOCAL_AGENT_DESCRIPTORS",
-      "layout": "身份名 min-w-0 truncate，图标与下拉箭头 shrink-0，状态徽章窄屏只留圆点",
+      "max": "「Codex」在 300px 窄面板（已连接时不显示状态徽章）",
+      "source": "electron/shared/agentHost/acpHostContracts.ts SupportedAcpAgentId",
+      "layout": "身份名 min-w-0 truncate，图标与下拉箭头 shrink-0；断开/报错仅在输入框上方显示一次并附重试按钮",
       "board": "AcpS2bHostSwitcher",
       "element": "acp.header.host-switcher"
     },
     {
-      "where": "未安装 CLI 安装命令",
-      "max": "npm install -g @agentclientprotocol/codex-acp",
-      "source": "electron/shared/agentHost/acpHostContracts.ts",
-      "layout": "单行 truncate + 右侧固定复制按钮，点复制不触发切换宿主",
+      "where": "未安装 Codex 菜单项",
+      "max": "Codex · 还没安装 / Codex · Not installed",
+      "source": "src/i18n/locales/agentPanelV4.ts agentPanelV4.acpHost.codexNotInstalled",
+      "layout": "单行平铺，点击跳转设置页外部助手页签，不展示终端安装命令",
       "board": "AcpS2bHostSwitcher",
       "element": "acp.header.host-switcher"
     }
@@ -56,7 +56,7 @@
   "elements": [
     {
       "id": "acp.header.host-switcher",
-      "label": "面板头身份切换器 [BrandIcon] [Nomi ▾]（WorkbenchMenu）：内置 Nomi + 已装 CLI（绿点/✓）+ 未装 CLI（置灰 + 可复制安装命令）",
+      "label": "面板头身份切换器 [BrandIcon] [Nomi ▾]（WorkbenchMenu）：平铺两行 Nomi / Codex（或 Codex · 还没安装跳转设置），无副标题/绿点/分组头/已连接徽章",
       "anchor": "[data-board=\"acp.header.host-switcher\"]",
       "status": "implemented",
       "owner": "feat/acp-s2b-agent-switcher-ui",
@@ -73,7 +73,7 @@
     },
     {
       "id": "acp.slot.permission-card",
-      "label": "内联 ACP 授权卡（V4SlotShell，border-nomi-line + IconTerminal2 + 本机操作 neutral 徽章 + allow_once/allow_always/reject_once，不拦截回车，与付费卡碰撞时让位）",
+      "label": "内联命令确认卡（V4SlotShell，border-nomi-line + IconTerminal2 + 标题「Codex 想运行一条命令」+ 完整可滚动命令 + 拒绝/允许一次，与付费卡碰撞时让位）",
       "anchor": "[data-board=\"acp.slot.permission-card\"]",
       "status": "implemented",
       "owner": "feat/acp-s2b-agent-switcher-ui",
@@ -90,18 +90,18 @@
   ],
   "functionCensus": [
     {
-      "function": "在内置 Nomi 与本机 ACP CLI 之间切换谁来回答",
-      "before": "面板固定只跑内置 pi lane，外部 CLI 只能手动配 MCP",
+      "function": "在内置 Nomi 与本机 Codex 之间切换谁来回答",
+      "before": "面板固定只跑内置对话",
       "after": "acp.header.host-switcher",
       "placement": "direct",
-      "ifRemoved": "用户无法在面板里直接选本机 Codex / Gemini 等 CLI 会话"
+      "ifRemoved": "用户无法在面板里直接切换至本机 Codex 会话"
     },
     {
-      "function": "回应外部 ACP Agent 自身的权限请求",
-      "before": "无入口（仅 pi lane 有 Nomi 自有审批卡）",
+      "function": "回应 Codex 的单条命令确认请求",
+      "before": "无入口",
       "after": "acp.slot.permission-card",
       "placement": "direct",
-      "ifRemoved": "外部 CLI 请求执行命令时无法在面板里批准或拒绝"
+      "ifRemoved": "Codex 请求运行命令时无法在面板里查看完整命令并批准或拒绝"
     }
   ],
   "components": [

@@ -8,14 +8,9 @@ import claudeColor from '@lobehub/icons-static-svg/icons/claude-color.svg'
 import claudecodeColor from '@lobehub/icons-static-svg/icons/claudecode-color.svg'
 import codexColor from '@lobehub/icons-static-svg/icons/codex-color.svg'
 import cursorMono from '@lobehub/icons-static-svg/icons/cursor.svg'
-import geminiColor from '@lobehub/icons-static-svg/icons/gemini-color.svg'
-import githubCopilotMono from '@lobehub/icons-static-svg/icons/githubcopilot.svg'
-import kimiColor from '@lobehub/icons-static-svg/icons/kimi-color.svg'
 import lmstudioMono from '@lobehub/icons-static-svg/icons/lmstudio.svg'
 import mcpMono from '@lobehub/icons-static-svg/icons/mcp.svg'
 import ollamaMono from '@lobehub/icons-static-svg/icons/ollama.svg'
-import opencodeMono from '@lobehub/icons-static-svg/icons/opencode.svg'
-import qwenColor from '@lobehub/icons-static-svg/icons/qwen-color.svg'
 import workbuddyColor from '@lobehub/icons-static-svg/icons/workbuddy-color.svg'
 import type { BuiltinMcpClient } from '../../electron/shared/mcpClientRegistry'
 
@@ -23,13 +18,6 @@ import type { BuiltinMcpClient } from '../../electron/shared/mcpClientRegistry'
 //（曾手写 `claudeDesktop` 与注册表 `'claude-desktop'` 漂移，导致 Claude Desktop 静默退回通用 MCP 图标）。
 export type AssistantBrandKey =
   | Exclude<BuiltinMcpClient, 'nomi-acp'>
-  | 'claude-agent'
-  | 'gemini'
-  | 'opencode'
-  | 'kimi'
-  | 'copilot'
-  | 'qwen'
-  | 'cursor-agent'
   | 'mcp'
   | 'ollama'
   | 'lmstudio'
@@ -43,16 +31,9 @@ export type AssistantBrandIconSpec = {
 
 export const ASSISTANT_BRAND_ICONS: Readonly<Record<AssistantBrandKey, AssistantBrandIconSpec>> = {
   claude: { src: claudecodeColor, monochrome: false },
-  'claude-agent': { src: claudeColor, monochrome: false },
   'claude-desktop': { src: claudeColor, monochrome: false },
   codex: { src: codexColor, monochrome: false },
   cursor: { src: cursorMono, monochrome: true },
-  'cursor-agent': { src: cursorMono, monochrome: true },
-  gemini: { src: geminiColor, monochrome: false },
-  opencode: { src: opencodeMono, monochrome: true },
-  kimi: { src: kimiColor, monochrome: false },
-  copilot: { src: githubCopilotMono, monochrome: true },
-  qwen: { src: qwenColor, monochrome: false },
   workbuddy: { src: workbuddyColor, monochrome: false },
   mcp: { src: mcpMono, monochrome: true },
   ollama: { src: ollamaMono, monochrome: true },

@@ -146,11 +146,9 @@ export type AgentPanelV4PanelProps = {
    * 面板头活形象与实时状态（与顶栏入口共用 useV4DockStatus / useResidentActivityStore 同一份真相）。
    * 不传（独立单测、静态画板）默认空闲。
    */
-  /** 面板头身份切换器（内置 Nomi / 本机 ACP CLI）。不传时保持原有静态头。 */
+  /** 面板头身份切换器（内置 Nomi / 本机 Codex）。不传时保持原有静态头。 */
   hostSwitcher?: React.ReactNode | ((nomiFace: React.ReactNode) => React.ReactNode)
-  /** 面板头正下方的紧凑单行状态条（如适配器下载进度条），不挤压顶栏身份名。 */
-  headerSubBar?: React.ReactNode
-  /** 外部 ACP 请求的内联授权卡。与 Nomi 付费卡（`slot.kind === 'spend'`）碰撞时自动让位。 */
+  /** 外部助手请求的内联授权卡。与 Nomi 付费卡（`slot.kind === 'spend'`）碰撞时自动让位。 */
   permissionCard?: React.ReactNode
   persona?: Readonly<{
     status: V4DockStatus
@@ -277,7 +275,6 @@ export function AgentPanelV4Panel({
   historyCursor,
   onCollapse,
   hostSwitcher,
-  headerSubBar,
   permissionCard,
   persona,
   conversationKey,
@@ -569,7 +566,6 @@ export function AgentPanelV4Panel({
             />
           </V4Row>
         ) : null}
-        {headerSubBar}
         {legacyNotice ? <p className="shrink-0 truncate px-3 pt-2 text-micro text-nomi-ink-60" title={legacyNotice} data-v4-legacy="true">{legacyNotice}</p> : null}
         <div className="relative flex min-h-0 flex-1 flex-col">
           <div ref={scrollRef} className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3.5 py-3" data-v4-flow="true">

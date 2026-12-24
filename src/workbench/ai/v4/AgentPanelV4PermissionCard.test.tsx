@@ -43,12 +43,14 @@ beforeAll(() => {
   }
 })
 
+const LONG_COMMAND = `find ./project-assets/scenes/episode-01/shots -type f -name "*.png" -exec ls -lh {} + | sort -k5 -hr | head -n 50`
+
 const SAMPLE_PROMPT: AcpPermissionPromptPayload = {
   requestId: 'req-42',
   agentId: 'codex',
   request: {
     sessionId: 'sess-1',
-    toolCall: { toolCallId: 'tc-9', title: 'List assets folder', rawInput: 'ls -la ./assets' },
+    toolCall: { toolCallId: 'tc-9', title: 'List assets folder', rawInput: LONG_COMMAND },
     options: [
       { optionId: 'allow-1', name: 'Allow once', kind: 'allow_once' },
       { optionId: 'allow-all', name: 'Allow always', kind: 'allow_always' },
@@ -85,7 +87,7 @@ describe('AgentPanelV4PermissionCard', () => {
     host = null
   })
 
-  it('dispatches allow_once, allow_always, and reject_once options with lighter chrome', () => {
+  it('shows full scrollable command, omits allow_always/badge/subtitle, and uses clear creator title', () => {
     const onRespond = vi.fn()
     renderIntoDom(
       <AgentPanelV4PermissionCard prompt={SAMPLE_PROMPT} hostName="Codex" onRespond={onRespond} />,
@@ -95,17 +97,22 @@ describe('AgentPanelV4PermissionCard', () => {
     expect(card).toBeTruthy()
     expect(card?.getAttribute('data-waiting')).toBe('false')
     expect(card?.className).toContain('border-nomi-line')
-    // Matches V4SpendBar order: Reject (left), Allow always (middle), Allow once (right)
+
+    const titleEl = host!.querySelector('[data-v4-block="slot-title"]')
+    expect(titleEl?.textContent).toBe(i18n.t('agentPanelV4.acpHost.permissionTitle', { host: 'Codex' }))
+    expect(card?.textContent).not.toContain(i18n.t('agentPanelV4.badgeReversible'))
+
+    const codeEl = host!.querySelector('[data-acp-permission-command="true"]')
+    expect(codeEl?.textContent).toBe(LONG_COMMAND)
+    expect(codeEl?.parentElement?.className).toContain('overflow-auto')
+    expect(codeEl?.parentElement?.className).not.toContain('truncate')
+
+    // Only single-shot options are shown; allow_always is omitted because codex-acp overloads its scope.
     const buttonKinds = [...host!.querySelectorAll('[data-acp-permission-option]')].map((el) => el.getAttribute('data-acp-permission-option'))
-    expect(buttonKinds).toEqual(['reject_once', 'allow_always', 'allow_once'])
-    // No dismiss × => title heading has no trailing pr-8 gap
-    expect(host!.querySelector('[data-v4-block="slot-title"]')?.className).not.toContain('pr-8')
+    expect(buttonKinds).toEqual(['reject_once', 'allow_once'])
 
     act(() => { (host!.querySelector('[data-acp-permission-option="allow_once"]') as HTMLButtonElement).click() })
     expect(onRespond).toHaveBeenLastCalledWith('req-42', 'allow-1')
-
-    act(() => { (host!.querySelector('[data-acp-permission-option="allow_always"]') as HTMLButtonElement).click() })
-    expect(onRespond).toHaveBeenLastCalledWith('req-42', 'allow-all')
 
     act(() => { (host!.querySelector('[data-acp-permission-option="reject_once"]') as HTMLButtonElement).click() })
     expect(onRespond).toHaveBeenLastCalledWith('req-42', 'deny-1')

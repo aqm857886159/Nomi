@@ -62,8 +62,7 @@ import { useHasTextModel } from '../library/useHasTextModel'
 import { NoTextModelRecoveryCard } from './NoTextModelRecoveryCard'
 import { useAcpHostSession } from './acp/useAcpHostSession'
 import { useAcpPanelParity } from './acp/useAcpPanelParity'
-import { AcpHostComposerBadge, AcpHostHeaderSlot, AcpHostPermissionSlot, AcpHostProgressBar } from './v4/AgentPanelV4HostSwitcher'
-import { AGENT_HEADER_COMPACT_WIDTH } from '../../ui/app-shell/shell/agentPanelHeaderSlot'
+import { AcpHostHeaderSlot, AcpHostPermissionSlot, AcpHostStatusBanner } from './v4/AgentPanelV4HostSwitcher'
 
 /**
  * 面板尺寸只有真实 DOM 知道。v4 的积木按面板高度 derive composer 上限，所以必须量。
@@ -493,11 +492,15 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
     () => selectedChatModelIcon(data.selectedModel, data.modelLabel),
     [data.selectedModel, data.modelLabel],
   )
-  const inlineAlert = referenceError || acpParity.errorText
-  const panelErrorBanner = inlineAlert || panelFailure ? (
+  const externalBanner = isExternalHost && (acpHost.hostState === 'connecting' || acpHost.hostState === 'disconnected' || acpHost.hostState === 'error' || acpParity.errorText)
+    ? <AcpHostStatusBanner acpHost={acpHost} errorText={acpParity.errorText} />
+    : null
+  const inlineAlert = referenceError || (!isExternalHost ? acpParity.errorText : '')
+  const panelErrorBanner = inlineAlert || externalBanner || panelFailure ? (
     <div className="flex flex-col gap-1.5">
+      {externalBanner}
       {inlineAlert ? (
-        <div role="alert" data-acp-error={acpParity.errorText ? 'true' : undefined} className="rounded-nomi-sm border border-nomi-danger-edge bg-nomi-danger-soft px-3 py-1.5 text-caption text-nomi-danger-ink">
+        <div role="alert" data-acp-error={!isExternalHost && acpParity.errorText ? 'true' : undefined} className="rounded-nomi-sm border border-nomi-danger-edge bg-nomi-danger-soft px-3 py-1.5 text-caption text-nomi-danger-ink">
           {inlineAlert}
         </div>
       ) : null}
@@ -598,12 +601,11 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
         {...(composerBanner ? { composerBanner } : {})}
         queue={queue}
         queueHint={t(recovered.length ? 'agentPanelV4.recoveredDraftHint' : 'agentPanelV4.queueHint')}
-        context={data.context}
+        context={isExternalHost ? {} : data.context}
         persona={useProjectedOverride
           ? { status: projectedStatus, face: projectedFace ?? 'idle', pendingCount: projectedPending }
           : { status: dockStatus, face: dockFaceStatus, pendingCount: dockPendingCount }}
-        hostSwitcher={(nomiFace) => <AcpHostHeaderSlot acpHost={acpHost} compact={size.width < AGENT_HEADER_COMPACT_WIDTH} nomiHeaderFace={nomiFace} />}
-        headerSubBar={<AcpHostProgressBar hostState={acpHost.hostState} adapterProgress={acpHost.adapterProgress} />}
+        hostSwitcher={(nomiFace) => <AcpHostHeaderSlot acpHost={acpHost} nomiHeaderFace={nomiFace} />}
         permissionCard={<AcpHostPermissionSlot acpHost={acpHost} />}
         onHistory={() => setThreadsOpen((value) => !value)}
         onCollapse={() => setCollapsed(true)}
@@ -637,20 +639,20 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
         queueHandlers={queueHandlers}
         composer={{
           admitting,
-          mode: (isExternalHost ? acpHost.running : data.running) ? 'running' : liveChips.length ? 'reference' : 'idle',
+          mode: (isExternalHost ? acpHost.running : data.running) ? 'running' : (!isExternalHost && liveChips.length) ? 'reference' : 'idle',
           permission: actions.permission,
-          chips: liveChips.filter(chip => !mentions.hiddenAttachmentIds.has(chip.id)),
-          focusTag,
+          chips: isExternalHost ? [] : liveChips.filter(chip => !mentions.hiddenAttachmentIds.has(chip.id)),
+          focusTag: isExternalHost ? undefined : focusTag,
           draft: draftOwner,
           onEditorReady: mentions.onReady,
-          mentionReferences: mentions.references,
-          mentionSearch: mentions.mentionSearch,
-          onMentionSelect: mentions.onMentionSelect,
+          mentionReferences: isExternalHost ? undefined : mentions.references,
+          mentionSearch: isExternalHost ? undefined : mentions.mentionSearch,
+          onMentionSelect: isExternalHost ? undefined : mentions.onMentionSelect,
           onSubmit: submit,
           onStop: isExternalHost ? () => { void acpHost.cancelTurn() } : actions.stop,
-          externalHostBadge: isExternalHost ? <AcpHostComposerBadge acpHost={acpHost} /> : undefined,
-          onAddFile: () => attachmentApi.inputRef.current?.click(),
-          onAddReference: pickReferenceOnCanvas,
+          externalHost: isExternalHost,
+          onAddFile: isExternalHost ? undefined : () => attachmentApi.inputRef.current?.click(),
+          onAddReference: isExternalHost ? undefined : pickReferenceOnCanvas,
           modelLabel: hasTextModel === false && !data.selectedModel
             ? t('onboardingProviders.entries.modelChipEmpty')
             : data.modelLabel,
@@ -661,9 +663,9 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
           // 降的是注意力不是能力：淡下去、占位改口，仍然能用——用户本来就可以不理那个问题、
           // 先说别的。判据只有一个（槽的 kind），和卡自己画不画那一行自由输入同源。
           awaitingAnswer: activeSlot?.kind === 'question',
-          openPopover: popover,
-          onTogglePopover: slashMenu.togglePopover,
-          onPopoverKeyDown: slashMenu.handleComposerKeyDown,
+          openPopover: isExternalHost ? null : popover,
+          onTogglePopover: isExternalHost ? undefined : slashMenu.togglePopover,
+          onPopoverKeyDown: isExternalHost ? undefined : slashMenu.handleComposerKeyDown,
           ...(composerPopover ? { popover: composerPopover } : {}),
         }}
       />
