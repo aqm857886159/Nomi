@@ -1,5 +1,9 @@
 vi.mock('../../../../config/useModelOptions', async importOriginal => ({ ...await importOriginal<typeof import('../../../../config/useModelOptions')>(), preloadModelOptions: async () => [{ value: 'MiniMax-H3', modelKey: 'MiniMax-H3', vendor: 'apimart', label: 'MiniMax-H3' }, { value: 'gpt-image-2', modelKey: 'gpt-image-2', vendor: 'apimart', label: 'GPT Image 2', kind: 'image' }] }))
 import { storyboardDraftPlanSchema } from '../../../../../electron/shared/storyboard/storyboardPlanSchema'
+import { encodeMention } from '../../../assets/promptMentions'
+import { autoReferenceFromCanvas } from './storyboardAutoReference'
+import { createStoryboardActionGuard } from './storyboardActionGuard'
+import { deriveStoryboardRowRuntimes } from './storyboardRowStatus'
 import { resolveKeyframeModel } from '../shotRow/shotRowModel'
 import { priceRequest } from '../../../generationCanvas/spend/useNodePricePreview'
 import { priceFromSnapshot } from '../../../../../electron/ai/onboarding/vendorPricePreview'
@@ -10,7 +14,7 @@ import { EVERY_VARIANT, resolveModelArchetype } from '../../../../../electron/sh
 import type { ArchetypeMode } from '../../../../../electron/shared/modelArchetypes/types'
 import { useGenerationCanvasStore } from '../../../generationCanvas/store/generationCanvasStore'
 import { applyCanvasToolCall } from '../../../generationCanvas/agent/applyCanvasToolCall'
-import { storyboardPlanToCreateNodesArgs, renderShotNodePrompt, type PlanShot, type StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
+import { storyboardPlanToCreateNodesArgs, prepareStoryboardPlanMaterialization, renderShotNodePrompt, type PlanShot, type StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
 import { compileShotOutbound } from '../../../generationCanvas/agent/storyboardPromptCompiler'
 import { referenceSlotStorage } from '../../../generationCanvas/nodes/controls/archetypeMeta'
 import { useWorkbenchStore } from '../../../workbenchStore'
@@ -34,7 +38,7 @@ vi.mock('../../../generationCanvas/agent/availableModels', async importOriginal 
     { value: 'MiniMax-H3', label: 'MiniMax-H3', vendor: 'apimart', kind: 'video' },
     { value: 'gpt-image-2', label: 'GPT Image 2', vendor: 'apimart', kind: 'image' },
   ]),
-  resolveStoryboardImageDefault: async () => ({}),
+  resolveStoryboardImageDefault: async () => ({ modelKey: 'gpt-image-2', modelVendor: 'apimart', modeId: 't2i' }),
   resolveStoryboardVideoDefault: async () => ({}),
   }
 })
@@ -149,9 +153,9 @@ describe('一镜发出去的只有行上的提示词和行上看得见的参考�
     ['Agent 确认框（storyboard.present 走的也是 runStoryboardBatch，带落地事务）', async (context = ctx, _target = shot, runtime = row) => { await runStoryboardBatch(context, [runtime], { groupTitle: '巨龙' }) }],
     ['放到画布（runStoryboardBatch 只摆位）', async (context = ctx, _target = shot, runtime = row) => { await runStoryboardBatch(context, [runtime], { groupTitle: '巨龙', placementOnly: true }) }],
     ['production.materialize-storyboard（整方案落画布 + 按当前模式投影）', async (context = ctx) => {
-      const args = storyboardPlanToCreateNodesArgs(context.plan)
+      const { plan, args } = prepareStoryboardPlanMaterialization(context.plan)
       const applied = await applyCanvasToolCall('create_canvas_nodes', args) as { clientIdToNodeId?: Record<string, string> }
-      projectPlanShotsOntoCreatedNodes(context.plan, (clientId) => applied.clientIdToNodeId?.[clientId] ?? clientId, useGenerationCanvasStore.getState())
+      projectPlanShotsOntoCreatedNodes(plan, (clientId) => applied.clientIdToNodeId?.[clientId] ?? clientId, useGenerationCanvasStore.getState())
     }],
     ['方案编辑后的投影（projectStoryboardDesign）', async (context = ctx, target = shot) => {
       await materializeShotRow(context, { ...target, prompt: '旧的一句', ...(target.keyframe ? { keyframe: { ...target.keyframe, prompt: 'Old frame', referenceBindings: undefined } } : {}) }, mode)
@@ -195,8 +199,8 @@ describe('一镜发出去的只有行上的提示词和行上看得见的参考�
     const seen: string[] = []
     const assertFrameQuote = async () => {
       const prepared = await shotRowArgs(context, target, mode)
-      const drafts = shotRowDrafts(target, prepared)
-      const candidates = await shotRowPrice(context, target, prepared, drafts, lazyModelEntryIndex())
+      const drafts = shotRowDrafts(prepared)
+      const candidates = await shotRowPrice(context, prepared, drafts, lazyModelEntryIndex())
       const frame = drafts.find(candidate => candidate.kind === 'image')
       expect(frame).toBeDefined()
       const request = candidates[drafts.indexOf(frame!)].request
@@ -226,6 +230,42 @@ describe('一镜发出去的只有行上的提示词和行上看得见的参考�
       seen.push(JSON.stringify({ prompt: frame!.prompt, reference, request: outbound(request!) }))
     }
     expect(new Set(seen).size).toBe(1)
+  })
+
+  it.each([true, false])('legacy ungenerated keyframe (explicit model=%s) has the same visible prompt and references on direct materialization and batch refresh', async explicitModel => {
+    const target: PlanShot = { ...shot, keyframe: { enabled: true, prompt: '林薇回头', ...(explicitModel ? { modelKey: 'gpt-image-2', modelVendor: 'apimart' } : {}) } }
+    const legacy = { ...plan, shots: [target] }
+    const context = { ...ctx, plan: legacy }
+    useWorkbenchStore.getState().hydrateStoryboardDesigns({ doc: [{ id: 'design', documentId: 'doc', title: plan.title, plan: legacy, committed: false, status: 'draft', sourceDocumentUpdatedAt: 1, createdAt: 1, updatedAt: 1 }] })
+    const url = plan.anchors[0].referenceUrl!
+    const defaults = { modelKey: 'gpt-image-2', modelVendor: 'apimart', modeId: 't2i' }
+    const refreshed = autoReferenceFromCanvas(legacy, 'design', [], [], defaults)
+    const [visible] = deriveStoryboardRowRuntimes({ plan: refreshed, designId: 'design', nodes: [], imageModelOptions: [], videoModelOptions: [] })
+    const outbound = compileShotOutbound(visible.shot, 'keyframe')
+    expect(outbound).toEqual({ prompt: `林薇${encodeMention(url)}回头`, referenceBindings: { image_ref: [{ url, name: '林薇', anchorId: 'hero' }] } })
+    const assertFrame = () => {
+      const frame = useGenerationCanvasStore.getState().nodes.find(node => node.meta?.storyboardKeyframe === true)
+      expect(frame?.prompt).toBe(outbound.prompt)
+      expect(frame?.meta?.referenceImageUrls).toEqual([url])
+    }
+    const rowDraft = await shotRowArgs(context, target, mode)
+    expect(compileShotOutbound(rowDraft.shot, 'keyframe')).toEqual(outbound)
+    await materializeShotRow(context, target, mode)
+    assertFrame()
+    useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [], edges: [], groups: [], selectedNodeIds: [] })
+    const prepared = prepareStoryboardPlanMaterialization(legacy, { defaultImageModelKey: defaults.modelKey, defaultImageModelVendor: defaults.modelVendor, defaultImageModeId: defaults.modeId })
+    const applied = await applyCanvasToolCall('create_canvas_nodes', prepared.args) as { clientIdToNodeId?: Record<string, string> }
+    projectPlanShotsOntoCreatedNodes(prepared.plan, clientId => applied.clientIdToNodeId?.[clientId] ?? clientId, useGenerationCanvasStore.getState())
+    assertFrame()
+    useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [], edges: [], groups: [], selectedNodeIds: [] })
+    await runStoryboardBatch(context, [{ ...row, shot: target }])
+    assertFrame()
+    useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [], edges: [], groups: [], selectedNodeIds: [] })
+    let current = legacy
+    const actionGuard = createStoryboardActionGuard({ plan: current, designId: 'design', shotIds: [target.shotId!], readPlan: async () => current, writePlan: next => { current = next } })
+    await generateShotRow({ ...ctx, plan: legacy, actionGuard, assertCurrent: () => actionGuard.assertCurrent(), assertAuthorCurrent: actionGuard.assertAuthorCurrent }, target, mode)
+    assertFrame()
+    expect(compileShotOutbound(current.shots[0], 'keyframe')).toEqual(outbound)
   })
 
   it('zero extra-image rate keeps the numeric quote unchanged for an image with visible references', () => {

@@ -6,7 +6,7 @@ import { withProjectAction } from '../../../project/projectCanvasReadSurface'
 import { groupGenerateRows } from '../../../generationCanvas/components/groupGenerate'
 import { preloadModelOptions } from '../../../../config/useModelOptions'
 import type { StoryboardActionGuard } from './storyboardActionGuard'
-import { autoReferenceFromCanvas } from './storyboardAutoReference'
+import { autoReferenceFromCanvas, autoReferencedMode } from './storyboardAutoReference'
 import { useGenerationQueueStore } from '../../../generationCanvas/runner/generationQueueStore'
 import { withCanvasGestureContext, type CanvasGestureContext } from '../../../generationCanvas/events/canvasGestureContext'
 import { pushUndoSnapshot, getUndoJournalGeneration } from '../../../generationCanvas/events/canvasPatchHistory'
@@ -104,10 +104,10 @@ async function prepareShotRow(ctx: RowActionContext, shot: PlanShot, mode: Arche
 
 async function finishMaterializedShotRow(
   ctx: RowActionContext,
-  shot: PlanShot,
   prepared: PreparedShotRow,
   preserveExisting: boolean,
 ): Promise<{ shotNodeId: string; keyframeNodeId: string | null; ignoredAnchors: IgnoredAnchor[] }> {
+  const { shot } = prepared
   const clientIdToNodeId = await applyCreate(prepared.args, ctx.gesture, ctx.assertCurrent)
   const shotNodeId = prepared.existing.shotNode?.id ?? clientIdToNodeId[stableShotId(shot)]
   if (!shotNodeId) throw new Error('materialize failed: shot node missing')
@@ -150,7 +150,7 @@ export async function materializeShotRow(
 ): Promise<{ shotNodeId: string; keyframeNodeId: string | null; ignoredAnchors: IgnoredAnchor[] }> {
   // 单行先构造草稿，确认通过后才 materialize，再沿用既有单发通路。
   const prepared = await prepareShotRow(ctx, shot, mode)
-  return finishMaterializedShotRow(ctx, shot, prepared, preserveExisting)
+  return finishMaterializedShotRow(ctx, prepared, preserveExisting)
 }
 
 /**
@@ -162,6 +162,14 @@ export async function generateShotRow(
   shot: PlanShot,
   mode: ArchetypeMode | null,
 ): Promise<void> {
+  if (ctx.actionGuard && shot.shotKind !== 'image' && shot.keyframe?.enabled) {
+    await ctx.assertCurrent?.()
+    ctx.plan = await ctx.actionGuard.refreshReferences()
+    const current = ctx.plan.shots.find(candidate => stableShotId(candidate) === stableShotId(shot))
+    if (!current) throw new Error('storyboard_content_conflict')
+    if (current.modeId !== shot.modeId) mode = autoReferencedMode(current)
+    shot = current
+  }
   if (missingRequiredSlots(mode, shot, ctx.plan.anchors).length > 0) return
   const prepared = await prepareShotRow(ctx, shot, mode)
   if (prepared.existing.shotNode && !prepared.keyframeEnabled) {
@@ -170,14 +178,14 @@ export async function generateShotRow(
     await confirmAndRunNode(prepared.existing.shotNode.id, confirmationGuards(ctx))
     return
   }
-  const draftNodes = shotRowDrafts(shot, prepared)
-  const price = await shotRowPrice(ctx, shot, prepared, draftNodes, lazyModelEntryIndex())
+  const draftNodes = shotRowDrafts(prepared)
+  const price = await shotRowPrice(ctx, prepared, draftNodes, lazyModelEntryIndex())
   const shotDraft = draftNodes.find((node) => node.id === stableShotId(shot)) ?? prepared.existing.shotNode
   if (!shotDraft) throw new Error('materialize failed: shot draft missing')
   const deferred: DeferredNodeMaterialization = {
     draftNode: shotDraft,
     price: price[draftNodes.indexOf(shotDraft)] ?? { rowId: shotDraft.id, request: null },
-    materialize: async () => (await finishMaterializedShotRow(ctx, shot, prepared, false)).shotNodeId,
+    materialize: async () => (await finishMaterializedShotRow(ctx, prepared, false)).shotNodeId,
   }
   const keyframeNode = prepared.existing.keyframeNode
   const keyframeDraft = draftNodes.find((node) => node.id === `${stableShotId(shot)}-keyframe`)
@@ -194,7 +202,7 @@ export async function generateShotRow(
       draftNodes,
       price,
       materialize: async () => {
-        const materialized = await finishMaterializedShotRow(ctx, shot, prepared, false)
+        const materialized = await finishMaterializedShotRow(ctx, prepared, false)
         const state = canvasState()
         return planCanvasGenerationScope(
           'shot-row',
@@ -516,7 +524,7 @@ export async function runStoryboardBatch(
     if (ctx.plan.anchors.some(anchor => needed.has(anchor.id) && isVisualAnchor(anchor) && !anchorCarriesOwnMaterial(anchor)
       && !hasUsableResult(anchorNodeFor(ctx, canvasState().nodes, anchor)))) return 'started'
   }
-  if (!landing?.placementOnly) ctx.plan = ctx.actionGuard
+  ctx.plan = ctx.actionGuard
     ? await ctx.actionGuard.refreshReferences()
     : autoReferenceFromCanvas(ctx.plan, ctx.designId, canvasState().nodes, useGenerationQueueStore.getState().entries, ctx.plan.shots.some(shot => shot.keyframe?.enabled && !shot.keyframe.modelKey) ? await resolveStoryboardImageDefault() : undefined)
   const [imageModelOptions, videoModelOptions] = await Promise.all([preloadModelOptions('image', 'any-published'), preloadModelOptions('video', 'any-published')])

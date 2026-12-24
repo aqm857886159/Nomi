@@ -2,9 +2,9 @@
   "schema_version": 3,
   "id": "2026-12-24-storyboard-keyframe-reference-owner",
   "problem_type": "Storyboard part loses authored reference bindings",
-  "symptom": "A creator selects a character reference for the opening image but the opening image request has zero references.",
-  "direct_cause": "The keyframe shape and compiler omitted reference bindings; row creation and projection only populated video reference metadata.",
-  "class_root": "The image prerequisite was excluded from the shared row reference lifecycle across persistence, rendering, creation, projection and quote.",
+  "symptom": "A creator selects a character reference for the opening image but the opening image request has zero references. Review also found that enabling the keyframe skipped video auto-reference and that an ungenerated legacy keyframe acquired references only during batch refresh.",
+  "direct_cause": "The keyframe shape and compiler omitted reference bindings; row creation and projection only populated video reference metadata. The keyframe auto-reference branch returned before processing the video, and direct row and whole-plan materialization bypassed the editor and batch normalization.",
+  "class_root": "The image prerequisite was excluded from the shared row reference lifecycle across persistence, rendering, creation, projection and quote. The first outbound preparation boundary did not carry the normalized shot forward into quote and projection.",
   "affected_population": [
     "Image-first video rows, including ungenerated legacy plans and every materialization entrance."
   ],
@@ -25,7 +25,8 @@
     "src/workbench/creation/storyboard/shotRow/ShotReferenceStrip.tsx",
     "src/workbench/creation/storyboard/exec/storyboardActionGuard.ts",
     "src/workbench/creation/storyboard/shotRow/StoryboardComposerParams.tsx",
-    "src/workbench/creation/storyboard/shotRow/useStoryboardDefaultModel.ts"
+    "src/workbench/creation/storyboard/shotRow/useStoryboardDefaultModel.ts",
+    "src/workbench/capability/capabilityApplyHandler.ts"
   ],
   "entry_points": [
     "Inline generation, remaining generation, Agent approval, canvas placement, external materialization and plan projection."
@@ -35,7 +36,9 @@
   "invariants": [
     "Each part owns its prompt and visible reference bindings; creation, projection and quotation use the same compiler and mode.",
     "An existing usable keyframe is not automatically regenerated or rewritten by reference discovery.",
-    "A keyframe with no references can run in a mode requiring none."
+    "A keyframe with no references can run in a mode requiring none.",
+    "Auto-reference resolves each enabled part with its own prompt, binding ledger and model mode.",
+    "Ungenerated legacy shots use the same auto-reference derivation in editor display, direct materialization and batch refresh; the prepared shot is carried into quotation and projection."
   ],
   "invariant_owner_layer": {
     "layer": "electron/shared/storyboard/storyboardPromptCompiler.ts",
@@ -83,6 +86,11 @@
     },
     {
       "kind": "write",
+      "path": "src/workbench/capability/capabilityApplyHandler.ts",
+      "symbol": "prepareStoryboardPlanMaterialization"
+    },
+    {
+      "kind": "write",
       "path": "src/workbench/creation/storyboard/exec/storyboardActionGuard.ts",
       "symbol": "autoReferenceFromCanvas"
     },
@@ -109,7 +117,17 @@
     {
       "kind": "write",
       "path": "src/workbench/creation/storyboard/exec/storyboardRowActions.ts",
+      "symbol": "shotRowArgs"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/creation/storyboard/exec/storyboardRowActions.ts",
       "symbol": "projectShotNode"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/creation/storyboard/exec/storyboardRowActions.ts",
+      "symbol": "autoReferencedMode"
     },
     {
       "kind": "write",
@@ -119,7 +137,22 @@
     {
       "kind": "write",
       "path": "src/workbench/creation/storyboard/exec/storyboardRowDrafts.ts",
+      "symbol": "autoReferenceFromCanvas"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/creation/storyboard/exec/storyboardRowDrafts.ts",
+      "symbol": "autoReferencedMode"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/creation/storyboard/exec/storyboardRowDrafts.ts",
       "symbol": "projectShotNode"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/creation/storyboard/exec/storyboardRowDrafts.ts",
+      "symbol": "shotRowArgs"
     },
     {
       "kind": "write",
@@ -145,14 +178,24 @@
       "kind": "write",
       "path": "src/workbench/generationCanvas/agent/storyboardPlan.ts",
       "symbol": "shotReferenceMetaPatch"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/agent/storyboardPlan.ts",
+      "symbol": "prepareStoryboardPlanMaterialization"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/agent/storyboardPlan.ts",
+      "symbol": "autoReferenceFromCanvas"
     }
   ],
   "door_reduction": {
     "before": 9,
-    "after": 20,
-    "why_not": "The before count is the script census of compileShotOutbound, projectShotNode and autoReferenceFromCanvas. The after census additionally includes the shared model resolver, metadata projector and default-model hook. Creation, update, quote, editor and the phase guard must retain their distinct responsibilities while consuming the same part-specific data."
+    "after": 28,
+    "why_not": "The before count is the script census of compileShotOutbound, projectShotNode and autoReferenceFromCanvas. The after census additionally includes the shared model resolver, metadata projector and default-model hook. Creation, update, quote, editor and the phase guard must retain their distinct responsibilities while consuming the same part-specific data. The row preparation and whole-plan preparation doors now consume the same auto-reference owner and carry the normalized data into their downstream consumers."
   },
-  "generality_proof": "The single part-aware compiler and reference metadata projection cover both new and existing nodes; automatic reference editing and row strip use the same binding record.",
+  "generality_proof": "The single part-aware compiler and reference metadata projection cover both new and existing nodes; automatic reference editing and row strip use the same binding record. autoReferenceFromCanvas owns readiness and settlement for both parts. Editor, guarded generation, row drafts and whole-plan preparation share that derivation; the prepared shot or plan is the sole input of subsequent projection.",
   "shared_boundaries": [
     {
       "path": "electron/shared/storyboard/storyboardPromptCompiler.ts",
@@ -168,6 +211,21 @@
       "path": "src/workbench/creation/storyboard/exec/storyboardProjection.ts",
       "symbol": "projectShotNode",
       "responsibility": "Project the same reference metadata on existing nodes."
+    },
+    {
+      "path": "src/workbench/creation/storyboard/exec/storyboardAutoReference.ts",
+      "symbol": "autoReferenceFromCanvas",
+      "responsibility": "Derive ready references and settled shots once using the shared part-specific auto-reference owner."
+    },
+    {
+      "path": "src/workbench/creation/storyboard/exec/storyboardRowDrafts.ts",
+      "symbol": "shotRowArgs",
+      "responsibility": "Carry the normalized shot into creation, quote and subsequent projection."
+    },
+    {
+      "path": "src/workbench/generationCanvas/agent/storyboardPlan.ts",
+      "symbol": "prepareStoryboardPlanMaterialization",
+      "responsibility": "Keep the normalized whole plan and its creation payload together."
     }
   ],
   "same_class_entry_points": [
@@ -182,6 +240,18 @@
       "entry_point": "storyboardPlanToCreateNodesArgs",
       "disposition": "enforced",
       "evidence": "Uses buildShotRowNodes for the external and whole-plan entrance."
+    },
+    {
+      "path": "src/workbench/creation/storyboard/StoryboardPlanEditor.tsx",
+      "entry_point": "StoryboardPlanEditor",
+      "disposition": "enforced",
+      "evidence": "Opening the plan or enabling a keyframe triggers autoReferenceFromCanvas and writes the result for the row display."
+    },
+    {
+      "path": "src/workbench/capability/capabilityApplyHandler.ts",
+      "entry_point": "production.materialize-storyboard",
+      "disposition": "enforced",
+      "evidence": "Uses the plan returned by prepareStoryboardPlanMaterialization for both creation args and projection."
     }
   ],
   "recurrence_of": "2026-09-30-storyboard-outbound-owner",
@@ -189,7 +259,8 @@
     "classification": "recurring",
     "reason": "Every ungenerated image-video shot can encounter the omitted part across distinct entry points.",
     "same_class_scan": [
-      "door-map compileShotOutbound: projection and buildShotRowNodes; door-map projectShotNode: override, projection, actions and drafts; door-map autoReferenceFromCanvas: editor, guard and batch phase."
+      "door-map compileShotOutbound: projection and buildShotRowNodes; door-map projectShotNode: override, projection, actions and drafts; door-map autoReferenceFromCanvas: editor, guard and batch phase.",
+      "Expanded door-map to shotRowArgs, prepareStoryboardPlanMaterialization and autoReferencedMode; the legacy fixture compares visible outbound, direct row creation, whole-plan creation and batch refresh."
     ]
   },
   "prevention": {
@@ -200,12 +271,16 @@
     "invariant": "Keyframe and shot both compile the binding record of their own part.",
     "failure_mode": "No separate empty keyframe compiler branch; empty genuine bindings remain valid.",
     "exception_policy": "none",
-    "strategy": "Use the shared compiler, metadata projector and reference strip for each part.",
+    "strategy": "Use the shared compiler, metadata projector and reference strip for each part. Remove the mutually exclusive part dispatch and carry canonical prepared shots through the distinct materialization and quotation paths.",
     "artifacts": [
       "electron/shared/storyboard/storyboardPromptCompiler.ts",
       "src/workbench/generationCanvas/agent/storyboardPlan.ts",
       "src/workbench/creation/storyboard/exec/storyboardProjection.ts",
-      "src/workbench/creation/storyboard/exec/storyboardAutoReference.ts"
+      "src/workbench/creation/storyboard/exec/storyboardAutoReference.ts",
+      "src/workbench/creation/storyboard/exec/storyboardRowDrafts.ts",
+      "src/workbench/creation/storyboard/exec/storyboardRowActions.ts",
+      "src/workbench/capability/capabilityApplyHandler.ts",
+      "src/workbench/creation/storyboard/StoryboardPlanEditor.tsx"
     ]
   },
   "regression_tests": [
@@ -220,9 +295,10 @@
     "status": "removed",
     "removed_paths": [
       "electron/shared/storyboard/storyboardPromptCompiler.ts",
-      "src/workbench/creation/storyboard/exec/storyboardProjection.ts"
+      "src/workbench/creation/storyboard/exec/storyboardProjection.ts",
+      "src/workbench/creation/storyboard/exec/storyboardAutoReference.ts"
     ],
-    "rationale": "Remove hardcoded empty keyframe references and shot-only projection guard."
+    "rationale": "Remove hardcoded empty keyframe references and shot-only projection guard. Remove the early return that excluded video auto-reference when the keyframe was enabled."
   },
   "dependency_lifecycle": {
     "decision": "not-applicable",
@@ -231,7 +307,8 @@
   },
   "migration": "Optional bindings and auto-reference ledger preserve legacy generated keyframes; draft reference discovery writes visible bindings before send.",
   "residual_risks": [
-    "Real vendor generation and desktop zh/en evidence require separate acceptance."
+    "Real vendor generation and desktop zh/en evidence require separate acceptance.",
+    "Deterministic review fixtures reproduce both failures before correction; real vendor generation and live desktop interaction were not exercised in this repair."
   ],
   "context": {
     "kind": "not-context-related"

@@ -42,6 +42,12 @@ function currentMode(archetype: ModelArchetype, shot: ReferenceTarget): Archetyp
   return archetype.modes.find((mode) => mode.id === (shot.modeId ?? archetype.defaultModeId)) ?? archetype.modes[0]
 }
 
+/** The mode selected by the same archetype resolution used during auto-reference. */
+export function autoReferencedMode(shot: PlanShot): ArchetypeMode | null {
+  const archetype = shotArchetype(shot)
+  return archetype ? currentMode(archetype, shot) ?? null : null
+}
+
 function takesImageReference(mode: ArchetypeMode | undefined): boolean {
   return Boolean(mode?.slots.some((slot) => slot.kind === 'image_ref'))
 }
@@ -134,17 +140,17 @@ export function autoReferencePlan(
   let changed = false
   const shots = plan.shots.map((shot) => {
     if (settledShotIds.has(stableShotId(shot))) return shot
+    let next = autoReferenceShot(shot, ready, knownNames)
     if (shot.shotKind !== 'image' && shot.keyframe?.enabled) {
       const resolved = resolveKeyframeModel(shot, keyframeModels.get(stableShotId(shot)) ?? keyframeDefaults)
       const target = { ...shot.keyframe, modelKey: resolved.modelKey, modelVendor: resolved.modelVendor, modeId: resolved.modeId, prompt: shot.keyframe.prompt?.trim() ? shot.keyframe.prompt : shot.prompt }
-      const next = autoReferenceTarget(target, ready, knownNames)
-      if (next !== target) {
-        changed = true
-        return { ...shot, keyframe: next }
+      const keyframe = autoReferenceTarget(target, ready, knownNames)
+      if (keyframe !== target) next = { ...next, keyframe }
+      else if (!shot.keyframe.prompt?.trim() && next.prompt !== shot.prompt) {
+        // An inherited opening prompt must not pick up the video's new mentions.
+        next = { ...next, keyframe: { ...shot.keyframe, prompt: target.prompt } }
       }
-      return shot
     }
-    const next = autoReferenceShot(shot, ready, knownNames)
     if (next !== shot) changed = true
     return next
   })

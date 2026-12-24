@@ -69,7 +69,10 @@ describe('autoReferencePlan', () => {
     const inherited = autoReferenceFromCanvas(inheritedPlan, 'design', [], [], defaults)
     expect(inherited.shots[0].keyframe?.referenceBindings).toEqual(next.shots[0].keyframe?.referenceBindings)
     expect(inherited.shots[0].keyframe?.prompt).toBe(inheritedPlan.shots[0].prompt)
-    expect(next.shots[0].modeId).toBe('t2v')
+    expect(next.shots[0].modeId).toBe('omni')
+    expect(next.shots[0].prompt).toBe(`林薇${encodeMention(LINWEI.url)}冲进后巷`)
+    expect(next.shots[0].referenceBindings).toEqual(next.shots[0].keyframe?.referenceBindings)
+    expect(next.shots[0].autoReferenced).toEqual([LINWEI.anchorId])
     expect(autoReferenceFromCanvas(next, 'design', [], [], defaults)).toBe(next)
     expect(autoReferenceFromCanvas(plan, 'design', [{ id: 'frame', kind: 'image', position: { x: 0, y: 0 }, title: 'Frame',
       meta: { storyboardDesignId: 'design', shotId: row.shotId, storyboardKeyframe: true },

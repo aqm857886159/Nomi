@@ -173,6 +173,7 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
     .filter((card) => card.visual && (card.resultUrl || card.anchor.referenceUrl) && !card.generating)
     .map((card) => `${card.anchor.id}=${card.resultUrl || card.anchor.referenceUrl}`)
     .join('|')
+  const enabledKeyframeSignature = plan?.shots.filter(shot => shot.keyframe?.enabled).map(stableShotId).join('|')
   React.useEffect(() => {
     if (!readyAnchorSignature) return
     let live = true
@@ -186,9 +187,9 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
       void resolveStoryboardImageDefault().then(apply)
     } else apply()
     return () => { live = false }
-    // 只认出图签名与方案身份；plan / rows 走 ref 与当帧值，避免每次编辑都重跑。
+    // 出图、开启首帧或换方案时跑；plan / rows 走 ref 与当帧值，避免每次编辑都重跑。
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [readyAnchorSignature, designId])
+  }, [readyAnchorSignature, enabledKeyframeSignature, designId])
 
   React.useEffect(() => {
     const onMentionPreview = (event: Event): void => {

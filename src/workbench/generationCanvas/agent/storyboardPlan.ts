@@ -1,3 +1,4 @@
+import { autoReferenceFromCanvas } from '../../creation/storyboard/exec/storyboardAutoReference'
 import { resolveKeyframeModel } from '../../creation/storyboard/shotRow/shotRowModel'
 import { shotReferenceMetaPatch } from '../../creation/storyboard/shotRow/shotReferenceSlots'
 import type { BuiltinCanvasCategoryId, GenerationCanvasEdgeMode } from '../model/generationCanvasTypes'
@@ -360,6 +361,14 @@ export function storyboardPlanToCreateNodesArgs(
   plan: StoryboardPlan,
   options: StoryboardPlanToArgsOptions = {},
 ): PlanCreateNodesArgs {
+  return prepareStoryboardPlanMaterialization(plan, options).args
+}
+
+/** Keep the normalized plan with its create payload so the subsequent projection uses the same prompt and bindings. */
+export function prepareStoryboardPlanMaterialization(plan: StoryboardPlan, options: StoryboardPlanToArgsOptions = {}) {
+  plan = autoReferenceFromCanvas(plan, options.storyboardDesignId ?? '', [], [], {
+    modelKey: options.defaultImageModelKey, modelVendor: options.defaultImageModelVendor, modeId: options.defaultImageModeId,
+  })
   const nodes: PlanCreatedNode[] = []
   const edges: PlanCreatedEdge[] = []
 
@@ -388,7 +397,7 @@ export function storyboardPlanToCreateNodesArgs(
     && candidateSourceScriptVersion > 0
     ? candidateSourceScriptVersion
     : undefined
-  return {
+  const args: PlanCreateNodesArgs = {
     summary: plan.title.trim() || '分镜方案',
     nodes,
     edges,
@@ -398,6 +407,7 @@ export function storyboardPlanToCreateNodesArgs(
     ...(sourceScriptVersion !== undefined ? { sourceScriptVersion } : {}),
     ...(plan.sourceScriptHash?.trim() ? { sourceScriptHash: plan.sourceScriptHash.trim() } : {}),
   }
+  return { plan, args }
 }
 
 /**
