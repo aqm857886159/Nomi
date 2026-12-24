@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeTempDir } from "../../scripts/_test-temp.mjs";
@@ -8,7 +9,7 @@ vi.mock("electron", () => ({ app: { isPackaged: false, getPath: (name: string) =
 import { replayCanvasEvents, type CanvasProjection } from "../../src/workbench/generationCanvas/events/canvasEventReducer";
 import { appendEvents, readRecoveryTail } from "../events/eventLogRepository";
 import { applyCanvasNodePatch, withCanvasOnDisk } from "./projectCanvasWrite";
-import { createProject, readProject, readProjectAsync, saveProject, updateProject } from "./repository";
+import { createProject, legacyProjectDirById, listProjects, readProject, readProjectAsync, saveProject, updateProject } from "./repository";
 
 type Payload = { generationCanvas: { nodes: Array<Record<string, unknown>> } } & Record<string, unknown>;
 const payloadOf = (id: string) => readProject(id)!.payload as Payload;
@@ -56,6 +57,23 @@ describe("changing a project on disk", () => {
     const change = vi.fn();
     await expect(updateProject("no-such-project", change)).resolves.toBeNull();
     expect(change).not.toHaveBeenCalled();
+  });
+
+  it("an old project not registered yet is tidied before the write, and opens with the change", async () => {
+    // 登记表里没有、只有根目录 project.json：走 updateProject 的另一支。这时没有画布日志，改动只在项目文件里。
+    const record = readProject(id)!;
+    vi.stubEnv("NOMI_SETTINGS_DIR", path.join(dirs.root, "settings-without-it"));
+    await saveProject(id, record);
+    const folder = legacyProjectDirById(id)!;
+    fs.rmSync(path.join(folder, ".nomi"), { recursive: true });
+    await updateProject(id, (current) => ({
+      ...withCanvasOnDisk(current, (now) => ({ ...now, nodes: [titled("n1", "renamed")] }))!, name: "My/Film", revision: undefined,
+    }));
+    expect(JSON.parse(fs.readFileSync(path.join(folder, "project.json"), "utf8"))).toMatchObject({ id, name: "My_Film", revision: 0 });
+    await listProjects();
+    const opened = (await readProjectAsync(id))!;
+    expect((opened.payload as Payload).generationCanvas.nodes[0].title).toBe("renamed");
+    expect(readRecoveryTail(id, 0)).toEqual([]);
   });
 
   it("a read for opening sees every change queued before it", async () => {
