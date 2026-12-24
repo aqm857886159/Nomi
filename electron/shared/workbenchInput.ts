@@ -18,3 +18,12 @@ export type ProjectAgentAttachmentRef = Readonly<{
     kind: "image" | "file";
   }>;
 }>;
+
+/**
+ * 一个附件解出来的结果。解不出是一种**结果**，不是异常：同一份 claim 既会用在「这次要发的」上，也会用在
+ * 「以前发过的」上，只有前者有资格因此停下——由各自的调用方决定，解析这一层不替它们决定。
+ * `gone` = 索引读通了、里面没有它；`unread` = 索引或文件没读成，不知道它还在不在。
+ */
+export type ProjectAgentAttachmentResolution =
+  | (ProjectAgentAttachmentRef & Readonly<{ missing?: undefined }>)
+  | Readonly<ProjectAgentAttachmentClaim & { missing: "gone" | "unread" }>;

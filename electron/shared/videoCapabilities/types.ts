@@ -31,6 +31,8 @@ export type ModelParameterControl = {
     when: { key: string; value: string | number | boolean } | { slotEmpty: ArchetypeReferenceSlotKind };
     values: (string | number | boolean)[];
   }[];
+  /** A numeric selection and the number of inputs in this slot must fit in one provider budget. */
+  sharedSlotBudget?: { slot: ArchetypeReferenceSlotKind; max: number };
   defaultValue?: string | number | boolean;
   min?: number;
   max?: number;

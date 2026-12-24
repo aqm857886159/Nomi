@@ -383,7 +383,9 @@ function projectFailureView(
   }
   const report = describeSurfaceFailure(input.raw, input.transient)
   const problem = input.identity ?? report.identity
-  // 投影事实给出的超时身份（`trace.model-timeout:*`）只换反馈码：按钮照原样；报文归类出来的那句网络提示对它不成立，不显示。
+  // 上一环已经认出原因（对话命令的码、超时事实）时，标题那句就是全部；报文归类出来的提示讲的是另一个原因，不显示。
+  const alreadyNamed = input.identity !== undefined && input.identity.class !== 'unknown' && !isGenerationIdentity(input.identity)
+  // 投影事实给出的超时身份（`trace.model-timeout:*`）只换反馈码：按钮照原样。
   const timedOut = input.identity?.code.startsWith('trace.model-timeout:') === true
   const buttonsFor = timedOut ? report.identity : problem
   const table = isGenerationIdentity(buttonsFor)
@@ -403,7 +405,7 @@ function projectFailureView(
   const secondaryAction = table.secondary ? AGENT_TABLE_ACTION[table.secondary] : undefined
   return {
     summary: input.localizedReason || t('agentPanelV4.errorTurnFailed', { reason: report.reason }),
-    hint: timedOut ? '' : report.hint,
+    hint: alreadyNamed ? '' : report.hint,
     detail: report.raw,
     problem,
     primary,

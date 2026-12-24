@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { applyBuiltinSeeds } from '../../catalog/seedBuiltins'
 import { classifyPriceKey, priceQueryFromFinalRequest, priceQueryFromRequest, renderFinalPriceRequest } from './vendorPriceRequest'
-import { quoteFinalRequest, quoteReferenceSpec } from './vendorPricePreview'
+import { quoteFinalRequest, quoteReferenceSpec, resolveCatalogShotPrice } from './vendorPricePreview'
 import type { VendorPriceRequest } from '../../shared/contracts/vendorPricePreview'
 import { sumPricesByUnit } from '../../shared/contracts/vendorPriceTotals'
 import { createGenerationNode } from '../../../src/workbench/generationCanvas/model/graphOps'
@@ -179,6 +179,14 @@ describe('image-to-video prices use the final image count and the selected input
   })
 })
 
+it.each([1, 2, 4])('prices every Wan image in one canvas request (n=%i)', (n) => {
+  const node = createGenerationNode({ id: 'paid-images', kind: 'image', prompt: 'landscape' })
+  node.meta = { modelVendor: 'apimart', modelKey: 'wan2.7-image', n }
+  const payload = priceRequest(node, { nodes: [node], edges: [] })!
+  expect(priceQueryFromRequest(payload, seeded())).toMatchObject({ query: { count: n } })
+  expect(quoteFinalRequest(payload, seeded())).toMatchObject({ kind: 'estimate', usd: expect.closeTo(0.0216 * n, 8) })
+})
+
 describe('image output format is ignored only for verified wire models', () => {
   // 2026-12-19 https://docs.apimart.ai/en/api-reference/images/seedream-5-0-pro/generation.md
   it('prices Seedream 5.0 Pro at its default 2K tier, but not when moderation is enabled', () => {
@@ -330,4 +338,29 @@ describe('Kling 4.5 Preview and Seedance 2.6: every default request of every mod
     expect(quoteFinalRequest(node('seedance-2-6', 'seedance-2-6-apimart', 't2v', { ...base, web_search: true }), catalog))
       .toMatchObject({ kind: 'rough', basis: 'flag-assumed' })
   })
+})
+
+it.each([['wan2.7-image', 4], ['gemini-nano-banana-2.1-ext', 1]] as const)(
+  'uses the count rendered by %s for catalog prices and authorization', (modelKey, count) => {
+    const catalog = seeded()
+    const model = catalog.models.find(row => row.vendorKey === 'apimart' && row.modelKey === modelKey)!
+    model.pricing = { enabled: true, cost: 3, specCosts: [] }
+    const node = createGenerationNode({ id: 'priced-images', kind: 'image', prompt: 'landscape' })
+    node.meta = { modelVendor: 'apimart', modelKey, n: 4 }
+    const payload = priceRequest(node, { nodes: [node], edges: [] })!
+    expect(quoteFinalRequest(payload, catalog)).toMatchObject({ origin: 'catalog', credits: 3 * count })
+    expect(resolveCatalogShotPrice(payload, catalog)).toEqual({ known: true, amount: 3 * count })
+  },
+)
+
+it.each(['text_to_image', 'image_edit'] as const)('renders the same priced %s request through the Pro Ext catalog alias', (kind) => {
+  const catalog = seeded()
+  const render = (modelKey: string) => renderFinalPriceRequest({ vendorKey: 'apimart', request: { kind, prompt: 'landscape',
+    extras: { modelKey, size: '21:9', resolution: '4K', ...(kind === 'image_edit' ? { reference_image_urls: ['https://example.invalid/ref.png'] } : {}) },
+  } }, catalog)
+  const canonical = render('gemini-3-pro-image-preview')
+  expect(canonical).toMatchObject({ body: { model: 'gemini-3-pro-image-preview', size: '21:9', resolution: '4K',
+    ...(kind === 'image_edit' ? { image_urls: ['https://example.invalid/ref.png'] } : {}) } })
+  const alias = render('nano-banana-pro-ext')
+  expect(alias && 'body' in alias && alias.body).toEqual(canonical && 'body' in canonical && canonical.body)
 })

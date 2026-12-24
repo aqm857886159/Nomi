@@ -16,7 +16,7 @@
 // 用法：pnpm run build && node tests/ux/web-media-length.walk.mjs [--only <情形,情形>]
 import fs from 'node:fs'
 import path from 'node:path'
-import { clickOrFail, expect, expectText, expectVisibleText } from './_assert.mjs'
+import { clickOrFail, expect, expectAbsent, expectText, expectVisibleText, proveProbe } from './_assert.mjs'
 import { ENDLESS_SECONDS } from './_longTimeline.mjs'
 import { soundVideos } from './_soundVideos.mjs'
 import { EXPORT_GATE_ID, writeAwaitingExportRun } from './_awaitingExportRun.mjs'
@@ -268,15 +268,17 @@ try {
     await expectText(clipNodeSays(win()), /^视频没有导出：0:15 处的「雨夜」读不出来/, '一段一段导出，坏的是第二段：说它在节点上的第几秒', stationTimeout({ operations: 12 }))
     check(films().length === 1, '一段一段导出：好的那段照样出片', films())
     await shot('named')
+    const named = await proveProbe(clipNodeSays(win()), '上一次没导出来的那句')
+    const broken = await proveProbe(second, '坏的那段')
 
     await clickOrFail(menu.getByText(uiText('zh-CN', 'generationCommon.clipNode.exportFull')), '选整条导出')
     const probe = holdProbe()
     await toCanvas(win())
     await until('正在准备', () => probe.stopped())
-    await expect(clipNodeSays(win())).toHaveCount(0)
+    await expectAbsent(clipNodeSays(win()), { provenBy: named, message: '再点导出，上一次那句就收掉' })
     await second.click()
     await win().keyboard.press('Delete')
-    await expect(second).toHaveCount(0)
+    await expectAbsent(second, { provenBy: broken, message: '坏的那段删掉了' })
     probe.letGo()
     await expectText(clipNodeSays(win()), uiText('zh-CN', 'runtime.export.timelineChanged'), '准备时把坏的那段删了：不再点名，说时间轴刚改过', stationTimeout({ operations: 4 }))
     check(films().length === 1 && !jobEnds().includes('failed'), '准备时把坏的那段删了：没有新的成片，也没开过任务', { films: films(), jobs: jobEnds() })

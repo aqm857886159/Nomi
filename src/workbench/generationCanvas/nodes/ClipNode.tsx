@@ -1,4 +1,3 @@
-import { notify } from '../../../ui/notificationPolicy'
 import React, { type JSX } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
@@ -24,8 +23,7 @@ import {
 import { getNodeSizeBounds, resolveNodeVisualSize } from './nodeSizing'
 import { useNodeDragResize } from './useNodeDragResize'
 import { useCanvasLiveZoom } from '../reactFlow/canvasViewportScale'
-import { exportFailureStands, exportTimelineToMp4, isExportCancelledError, readExportFailure, type ExportFailure } from '../../export/exportApi'
-import { readIpcFailureMessage } from '../../../../electron/shared/contracts/ipcInvokeFailure'
+import { exportTimelineToMp4 } from '../../export/exportApi'
 import { getDesktopBridge } from '../../../desktop/bridge'
 import { buildWorkspaceFileUrl } from '../../explorer/workspaceFileDrag'
 import ClipNodePreview from './ClipNodePreview'
@@ -47,6 +45,7 @@ import {
   splitClipNode,
 } from './clipNodeSequence'
 import { buildClipNodeOutputPatch } from './clipNodeOutput'
+import { useClipNodeFeedback } from './ClipNodeFeedback'
 import { resolveClipNodeVisualMode } from './clipNodeVisual'
 import { buildClipNodeExportTasks, type ClipNodeExportScope } from './clipNodeExport'
 import { dispatchTimelineShortcut } from '../../timeline/timelineShortcuts'
@@ -62,11 +61,9 @@ type ClipNodeExportAction = `${ClipNodeExportScope}-${ClipNodeExportDestination}
 export default function ClipNode({ node: rawNode, selected, readOnly = false }: Props): JSX.Element {
   const openProjectId = useOpenProjectId()
   const node = rawNode as GenerationCanvasNode
-  const [feedback, setFeedback] = React.useState<{ message: string; failure?: ExportFailure } | null>(null)
-  const reportFeedback = React.useCallback((message: string, failure?: ExportFailure) => {
-    notify({ identity: `ClipNode:${node.id}`, reason: 'interaction', message, level: 'inline', present: (text) => setFeedback({ message: text, failure }) })
-  }, [node.id])
-
+  const meta = React.useMemo(() => readClipNodeMeta(node.meta), [node.meta])
+  const timeline = React.useMemo(() => clipNodeTimelineFromMeta(meta), [meta])
+  const { feedback, reportFeedback, reportExportFailure, clearFeedback } = useClipNodeFeedback(node.id, timeline)
   const { t } = useTranslation()
   const updateNode = useGenerationCanvasStore((state) => state.updateNode)
   const addDerivedOutput = useGenerationCanvasStore((state) => state.addDerivedOutput)
@@ -108,8 +105,6 @@ export default function ClipNode({ node: rawNode, selected, readOnly = false }: 
     updateNode,
     commitPersistedChange,
   })
-  const meta = React.useMemo(() => readClipNodeMeta(node.meta), [node.meta])
-  const timeline = React.useMemo(() => clipNodeTimelineFromMeta(meta), [meta])
   const timelineClips = React.useMemo(() => timeline.tracks[0]?.clips ?? [], [timeline])
   const durationFrames = timelineClips.reduce((max, clip) => Math.max(max, clip.endFrame), 0)
   const { playheadFrame, seekEpoch, setPlaybackFrame, seekPlayheadFrame } = useExplicitSeekPlayhead(durationFrames)
@@ -384,7 +379,7 @@ export default function ClipNode({ node: rawNode, selected, readOnly = false }: 
     const { projectId } = project.binding
     const action: ClipNodeExportAction = `${scope}-${destination}`
     setExporting(action)
-    setFeedback(null)
+    clearFeedback()
     try {
       const completed: Array<{ task: (typeof tasks)[number]; relativePath: string }> = []
       for (const task of tasks) {
@@ -448,11 +443,7 @@ export default function ClipNode({ node: rawNode, selected, readOnly = false }: 
         ? t('generationCommon.clipNode.exportDownloadComplete', { count: completed.length })
         : t('generationCommon.clipNode.exportToCanvasComplete', { count: completed.length }))
     } catch (error) {
-      // 在任务中心取消的不是失败。
-      if (isExportCancelledError(error)) return
-      const now = useGenerationCanvasStore.getState().nodes.find(({ id }) => id === node.id)
-      const failure = readExportFailure(error, timeline, now && clipNodeTimelineFromMeta(readClipNodeMeta(now.meta)))
-      reportFeedback(failure.sentence ?? readIpcFailureMessage(error), failure)
+      reportExportFailure(error, timeline)
     } finally {
       setExporting(null)
     }
@@ -540,7 +531,7 @@ export default function ClipNode({ node: rawNode, selected, readOnly = false }: 
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
     >
-      {feedback && (!feedback.failure || exportFailureStands(feedback.failure, timeline)) ? <p role="status" className="m-0 px-2 py-1 text-caption text-nomi-ink-60">{feedback.message}</p> : null}
+      {feedback}
 
       {visualMode === 'editing' && activeClip && floatingLayerStyle ? createPortal(
         <div style={floatingLayerStyle} onPointerDown={(event) => event.stopPropagation()}>
