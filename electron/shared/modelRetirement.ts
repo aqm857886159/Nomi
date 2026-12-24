@@ -124,6 +124,12 @@ export const RETIRED_MODELS: readonly RetiredModel[] = [
     // 为什么：能力与 Sounds V6 相同；APIMart 音效文档的版本枚举只剩 v6 三档
     successor: { vendorKey: "apimart", modelKey: "suno-sounds-v6" },
   },
+  // ── APIMart 移除 gemini-4-argon（2026-12-23 实测：/v1/models 已缺席，调用返回 HTTP 400 model_not_available）。
+  {
+    vendorKey: "apimart", modelKey: "gemini-4-argon", label: "Gemini 4 Argon", kind: "text", since: "2026-12-23", disposition: "prune",
+    // 为什么：上游已下架（model_not_available）；原生 /v1beta 的 gemini-4-neon 为推荐多模态后继
+    successor: { vendorKey: "apimart", modelKey: "gemini-4-neon" },
+  },
 ];
 
 /** 这一行下架了没有、换成谁。没下架返回 undefined。 */

@@ -22,5 +22,5 @@
     "electron/director/mobileBridgeServer.ts"
   ],
   "since": "2026-12-21",
-  "notes": "合同 docs/fixes/2026-12-21-mobile-certificate-schema.root-cause.json：依赖树中带实例级注册表的多版本包（如 @peculiar/asn1-schema）统一在 package.json pnpm.overrides 锁至单一兼容版本，避免序列化器与类注册分裂导致手机配对证书生成失败。"
+  "notes": "合同 docs/fixes/2026-12-21-mobile-certificate-schema.root-cause.json：依赖树中带实例级注册表的多版本包（如 @peculiar/asn1-schema）统一在 package.json pnpm.overrides 锁至单一兼容版本，避免序列化器与类注册分裂导致手机配对证书生成失败。streamdown>remend 钉在 1.4.0：1.5 起补收尾符号改按英文规则认强调符，中文加粗后会多出星号；上游 vercel/streamdown#872 发版后删掉这条，复查日登记在 docs/engineering/supply-chain-pins.json，看守测试是 src/workbench/common/NomiMarkdown.test.tsx。"
 }

@@ -2370,6 +2370,17 @@
       ],
       "reason": "时间轴上一段现在怎么样，由画布节点的生成状态、排队表和素材文件在不在三样合成，不存盘。节点状态没有「文件不在了」和「还没有画面」，不能直接用；时间轴、工具条、两扇预览窗都从 clipStateKind 取，不各判各的。",
       "site": "src/workbench/timeline/clipState.ts::type:ClipStateKind/type-union"
+    },
+    {
+      "members": [
+        "closed",
+        "connecting",
+        "disconnected",
+        "error",
+        "ready"
+      ],
+      "reason": "ACP 外部 Agent 子进程宿主的连接生命周期状态（electron/agentHost/acpHost.ts，参照 AionUi 可靠性状态机）。只描述本机 stdio 适配器进程的连断，与内置 pi lane 回合状态及制作任务状态不同层。",
+      "site": "electron/agentHost/acpHost.ts::type:AcpHostState/type-union"
     }
   ],
   "debt": [

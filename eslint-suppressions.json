@@ -59,11 +59,6 @@
       "count": 12
     }
   },
-  "electron/assets/projectCacheFile.ts": {
-    "hot-path-sync-fs/no-restricted-syntax": {
-      "count": 1
-    }
-  },
   "electron/assets/providerMediaFetch.ts": {
     "generic-map-eviction/no-restricted-syntax": {
       "count": 1

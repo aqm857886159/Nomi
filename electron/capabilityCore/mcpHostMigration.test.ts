@@ -32,7 +32,7 @@ const PREMIGRATE = '.nomi-backup-premigrate'
 const EIO = () => Object.assign(new Error('io'), { code: 'EIO' })
 const roots: string[] = []
 /** 本平台真有配置路径的内置宿主（Linux 没有 Claude Desktop）。 */
-const HOSTS = BUILTIN_MCP_CLIENTS.filter((c) => c !== 'claude-desktop' || process.platform !== 'linux')
+const HOSTS = BUILTIN_MCP_CLIENTS.filter((c) => c !== 'nomi-acp' && (c !== 'claude-desktop' || process.platform !== 'linux'))
 
 function cfg(client: BuiltinMcpClient): string {
   // 路径解析跟着 beforeEach 里替换过的 HOME / APPDATA 走

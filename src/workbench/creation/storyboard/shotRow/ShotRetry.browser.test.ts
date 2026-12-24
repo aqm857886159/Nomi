@@ -10,6 +10,7 @@ it('E3: retry can be clicked again after rejection/failure, while the same row r
     { pattern: /projectCanvasReadSurface$/, source: "export const withProjectAction=fn=>fn({binding:{projectId:'fixture-project'}});" },
     { pattern: /notificationPolicy$/, source: 'export const revealNotificationTarget=()=>{};export const notify=value=>window.feedbacks.push(value);' },
     { pattern: /generationRunController$/, source: "export const confirmAndRunNode=()=>{window.resendCalls++;return Promise.reject(new Error('preflight-failed'))};" },
+    { pattern: /knownVendors$/, source: 'export const isKnownVendor=()=>true;' },
   ]
   const result = await build({ stdin: { contents: `
     import React from 'react'; import {createRoot} from 'react-dom/client';
@@ -22,7 +23,7 @@ it('E3: retry can be clicked again after rejection/failure, while the same row r
     function App(){const[busy,setBusy]=React.useState(false);const retry=()=>{if(busy)return;calls++;setBusy(true);void new Promise((resolve,reject)=>{finish=reject}).catch(()=>{}).finally(()=>setBusy(false))};return <><FrameActions exec={exec} variants={[]} actionBusy={busy} onGenerate={retry}/><StoryboardFailureActions message='node_generation_in_flight' node={{...node,id:'open-node'}}/></>}
     window.retryStats=()=>calls; window.finishRetry=()=>finish(new Error('refused or failed again'));
     i18n.changeLanguage('en').then(()=>{window.expectedReleaseFailure=i18n.t('generationCommon.observability.releaseConfirm.failed');createRoot(document.getElementById('root')).render(<App/>)});
-  `, resolveDir: process.cwd(), loader: 'tsx' }, bundle: true, write: false, platform: 'browser', format: 'iife', define: { 'process.env.NODE_ENV': '"development"' },
+  `, resolveDir: process.cwd(), loader: 'tsx' }, bundle: true, write: false, platform: 'browser', format: 'iife',  define: { 'process.env.NODE_ENV': '"development"' },
     plugins: [{ name: 'unused-recovery-ports', setup(build: { onResolve: (options: { filter: RegExp }, resolve: () => { path: string; namespace: string }) => void; onLoad: (options: { filter: RegExp; namespace: string }, load: (args: { path: string }) => { contents: string; loader: 'js' }) => void }) {
       for (const [index, port] of ports.entries()) build.onResolve({ filter: port.pattern }, () => ({ path: String(index), namespace: 'retry-port' }))
       build.onLoad({ filter: /.*/, namespace: 'retry-port' }, (args: { path: string }) => ({ contents: ports[Number(args.path)].source, loader: 'js' }))

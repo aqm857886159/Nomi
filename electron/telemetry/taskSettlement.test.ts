@@ -1,11 +1,12 @@
 import { describe, expect, it, vi } from 'vitest'
 import { SETTLED_TASKS, isTaskSettledProps } from '../shared/contracts/taskSettlement'
 import { generationIdentity, projectDomainProblem } from '../shared/observability/errorTaxonomy'
+import { PreSendError } from '../shared/generationDefiniteSendRefusal'
 import { VendorRequestError } from '../shared/vendorFailure'
 import type { TaskResult } from '../runtime'
 import type { TaskRequest } from '../taskTypes'
 import { SubmissionNotDispatchedError, SubmissionReceiptUnknownError } from '../productionRun/submissionOutbox'
-import { observeGenerationSubmission, observeGenerationSubmit, settleGenerationCancellation, settleGenerationPoll } from '../tasks/generationSettlement'
+import { observeGenerationSubmission, observeGenerationSubmit, recordPreSendRefusal, settleGenerationCancellation, settleGenerationPoll } from '../tasks/generationSettlement'
 
 const { record } = vi.hoisted(() => ({ record: vi.fn() }))
 vi.mock('electron', () => ({ app: { getVersion: () => '0.25.1' } }))
@@ -57,6 +58,19 @@ describe('task.settled', () => {
     expect(events.find(event => event.result === 'failure')).toMatchObject({ class: 'user', code: 'nomi.asset-invalid' })
   })
 
+  it('records main-process direct submissions and group-request refusals that never registered a task kind', async () => {
+    record.mockClear()
+    const refused = new PreSendError('reference-limit-exceeded', 'PRIVATE prompt', { max: '3', count: '5' })
+    await expect(observeGenerationSubmission(async () => { throw new SubmissionNotDispatchedError(refused, 'never_reached_network') }, { taskMode: 'text_to_video' })).rejects.toThrow()
+    recordPreSendRefusal('text_to_image', new PreSendError('api-key-missing', 'PRIVATE prompt'))
+    recordPreSendRefusal('not-a-mode', refused)
+    await vi.waitFor(() => expect(record).toHaveBeenCalledTimes(2))
+    expect(record.mock.calls.map(([event]) => event.props).map(({ task, code }) => ({ task, code }))).toEqual([
+      { task: 'video.generate', code: 'nomi.reference-limit-exceeded' }, { task: 'image.generate', code: 'nomi.api-key-missing' },
+    ])
+    expect(JSON.stringify(record.mock.calls)).not.toContain('PRIVATE')
+  })
+
   it('settles once at the outer submissionOutbox boundary after 5xx rewrite, safe retry, connect_failed, and durable receipt recovery', async () => {
     record.mockClear()
     const request: TaskRequest = { kind: 'text_to_image', prompt: 'rain' }
@@ -95,7 +109,7 @@ describe('task.settled', () => {
         try {
           return await observeGenerationSubmit(request, async () => {
             attempts += 1
-            if (attempts === 1) throw new SubmissionNotDispatchedError('connect ECONNREFUSED', 'connect_failed')
+            if (attempts === 1) throw new SubmissionNotDispatchedError(new Error('connect ECONNREFUSED'), 'connect_failed')
             return result('retried-ok', 'succeeded')
           })
         } catch {
@@ -110,7 +124,7 @@ describe('task.settled', () => {
         try {
           await observeGenerationSubmit(request, async () => { throw new Error('connect refused') })
         } catch {
-          throw new SubmissionNotDispatchedError('Provider unreachable', 'connect_failed')
+          throw new SubmissionNotDispatchedError(new Error('Provider unreachable'), 'connect_failed')
         }
       }),
     ).rejects.toBeInstanceOf(SubmissionNotDispatchedError)
