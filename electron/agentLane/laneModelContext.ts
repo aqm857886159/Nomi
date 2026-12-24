@@ -181,25 +181,32 @@ export function formatLaneAmbientFocus(
   const surface = context.admissionSurface ?? (typeof target?.kind === 'string' ? target.kind : undefined)
   if (!surface && !context.documentId && !target) return ''
 
+  const hasSnapshot = Boolean(context.contextSnapshot?.handles.length)
   const parts: string[] = []
   if (surface) parts.push(`surface=${clipAmbientField(surface, 32)}`)
   if (context.documentId) parts.push(`documentId=${clipAmbientField(context.documentId, 64)}`)
   if (target) {
-    const listIds = (raw: unknown, cap: number) =>
-      Array.isArray(raw) ? raw.slice(0, cap).map((id) => clipAmbientField(id, 64)).filter(Boolean) : []
-    const nodeIds = listIds(target.nodeIds, 12)
-    if (nodeIds.length) parts.push(`selectedNodes=[${nodeIds.join(',')}]`)
-    const groupIds = listIds(target.groupIds, 8)
+    const listIds = (raw: unknown) =>
+      Array.isArray(raw) ? raw.map((id) => clipAmbientField(id, 64)).filter(Boolean) : []
+    if (!hasSnapshot) {
+      const nodeIds = listIds(target.nodeIds)
+      if (nodeIds.length) parts.push(`selectedNodes=[${nodeIds.join(',')}]`)
+    }
+    const groupIds = listIds(target.groupIds)
     if (groupIds.length) parts.push(`selectedGroups=[${groupIds.join(',')}]`)
-    const clipIds = listIds(target.clipIds, 12)
-    if (clipIds.length) parts.push(`selectedClips=[${clipIds.join(',')}]`)
-    const assetIds = listIds(target.assetIds, 12)
+    if (!hasSnapshot) {
+      const clipIds = listIds(target.clipIds)
+      if (clipIds.length) parts.push(`selectedClips=[${clipIds.join(',')}]`)
+    }
+    const assetIds = listIds(target.assetIds)
     if (assetIds.length) parts.push(`selectedAssets=[${assetIds.join(',')}]`)
     if (typeof target.nodeId === 'string' && typeof target.resultId === 'string') {
       parts.push(`selectedResult=${clipAmbientField(target.nodeId, 48)}/${clipAmbientField(target.resultId, 48)}`)
     }
-    const anchor = target.anchor as { kind?: unknown } | undefined
-    if (typeof anchor?.kind === 'string') parts.push(`documentAnchor=${clipAmbientField(anchor.kind, 32)}`)
+    if (!hasSnapshot) {
+      const anchor = target.anchor as { kind?: unknown } | undefined
+      if (typeof anchor?.kind === 'string') parts.push(`documentAnchor=${clipAmbientField(anchor.kind, 32)}`)
+    }
   }
   return parts.length ? `[Nomi active workspace focus] ${parts.join(' · ')}` : ''
 }

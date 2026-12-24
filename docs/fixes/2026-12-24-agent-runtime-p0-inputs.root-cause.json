@@ -1,0 +1,264 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-24-agent-runtime-p0-inputs",
+  "problem_type": "agent-runtime-boundary-drops-or-falsifies-model-facing-context-and-errors",
+  "symptom": "Built-in Agent sessions hit 4 deterministic P0 bugs: (1) authority descriptions claim generate applies directly and is undoable and emit Chinese under en locale; (2) native pi coding tool errors wipe ENOENT/stderr/exit codes; (3) breaker stop messages contradict trailing Next: retry instructions, generation_not_started strips message/issues/problem, JSON Schema out_of_range drops bounds, and lane/mcp hints leak each other's tool/field names; (4) formatLaneAmbientFocus duplicates contextSnapshot handles and silently slices selection lists at 12 items.",
+  "direct_cause": "laneApprovalGate.describe ignored spec.nextAction, three capability contracts omitted undoable: false, and locale was hard-coded Chinese; settleLaneToolResult discarded result.content on native tool errors; reject/settle appended stop after conflicting Next: lines; laneFailureFromDecision early-returned without detail/issues/problem; issuesFromJsonSchema omitted min/max while renderToolInputIssue ignored expected; hint formatters were transport-blind; formatLaneAmbientFocus ignored contextSnapshot presence and sliced at 12.",
+  "class_root": "Missing single-source projection invariants across the Agent runtime's model-facing authority, error preservation, structured failure/hint transport projection, and ambient focus ownership boundaries.",
+  "affected_population": [
+    "All Nomi desktop Agent lane sessions across zh-CN and en locales",
+    "External MCP callers receiving generation admission and generationProblem errors"
+  ],
+  "scope_paths": [
+    "electron/agentLane/laneApprovalGate.ts",
+    "electron/agentLane/laneHostRecovery.mts",
+    "electron/agentLane/laneToolInputBoundary.mts",
+    "electron/agentLane/laneModelContext.ts",
+    "electron/shared/agentCapabilities/generation.ts",
+    "electron/shared/agentCapabilities/modelSetup.ts",
+    "electron/shared/agentCapabilities/skillWrite.ts",
+    "electron/shared/agentCapabilities/admissionRejectionHints.ts",
+    "electron/shared/agentLane/laneFailureFromDecision.ts",
+    "electron/shared/agentLane/toolInputIssues.ts",
+    "electron/shared/generationProblem.ts",
+    "electron/capabilityCore/mcpToolErrorResults.ts"
+  ],
+  "entry_points": [
+    "System prompt authority section (renderLaneAuthoritySection / gate.describe)",
+    "Tool settlement and input validation boundary (settleLaneToolResult / createLaneToolInputBoundary)",
+    "Transport-to-model failure projection (laneFailureFromDecision / buildToolErrorOutcome)",
+    "Per-turn ambient workspace focus header (formatLaneAmbientFocus)"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "All invariants govern Nomi's internal capability contracts, lane approval/settlement/focus adapters, and lane/MCP dual-transport error projections. Spend-card safety for generate in request mode was verified directly against laneExtendedDesktopPorts.ts and directGenerationBrakes.ts.",
+  "invariants": [
+    "gate.describe checks policy denial and spec.nextAction before capabilitySupportsUndo, uses getDesktopLocale() for zh-CN/en parity, avoids the substring '可撤销' in non-undoable Chinese wording, and generation.plan, model.setup.open, and skill.write explicitly declare undoable: false.",
+    "settleLaneToolResult preserves non-empty native pi tool error content (ENOENT/stderr/exit code) while retaining structured details.failure.",
+    "When repeated-failure stop triggers, stop replaces Next: rather than appending beside a contradictory retry directive; generation_not_started preserves sanitized message, issues, and problem; out_of_range emits min/max and falls back to expected; admission/problem hints render per transport ('lane' vs 'mcp').",
+    "formatLaneAmbientFocus omits selectedNodes/selectedClips/documentAnchor whenever contextSnapshot.handles is non-empty and never silently truncates un-snapshotted selection ID lists at 12 items."
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/agentLane/laneHostRecovery.mts",
+    "tests": [
+      "electron/agentLane/agentRuntimeP0Inputs.test.ts",
+      "electron/shared/agentCapabilities/admissionRejectionHints.test.ts"
+    ]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-24",
+  "context": {
+    "kind": "multi-source-drift",
+    "evidence": "Authority descriptions drifted from spend-card/undoable contracts, lane and MCP error hints leaked each other's tool/field names, and formatLaneAmbientFocus duplicated ContextSnapshot handles."
+  },
+  "doors": [
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneHostDrive.mts",
+      "symbol": "settleLaneToolResult"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneHostDrive.mts",
+      "symbol": "renderLaneAuthoritySection"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneDesktopTools.ts",
+      "symbol": "laneFailureFromDecision"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneExtendedTools.ts",
+      "symbol": "laneFailureFromDecision"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneContextBudget.mts",
+      "symbol": "formatLaneAmbientFocus"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneDesktopInput.ts",
+      "symbol": "formatLaneAmbientFocus"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpToolErrorResults.ts",
+      "symbol": "generationProblemNextActionEn"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/agentLane/laneFailureFromDecision.ts",
+      "symbol": "generationProblemNextActionEn"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpInputValidationDetails.ts",
+      "symbol": "issuesFromJsonSchema"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneApprovalGate.ts",
+      "symbol": "capabilitySupportsUndo"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneHostRecovery.mts",
+      "symbol": "createLaneApprovalGate"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneHostRecovery.mts",
+      "symbol": "createLaneToolInputBoundary"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneHost.mts",
+      "symbol": "createLaneApprovalGate"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneHost.mts",
+      "symbol": "createLaneToolInputBoundary"
+    }
+  ],
+  "door_reduction": {
+    "before": 14,
+    "after": 14,
+    "why_not": "Each surviving call site represents a distinct lifecycle or transport boundary (desktop vs extended tool outputs, compaction vs live ambient focus, MCP vs lane hint formatters, approval gate vs input boundary host wiring); all policy logic is owned once by the declared shared helpers."
+  },
+  "generality_proof": "Every tool settlement passes through settleLaneToolResult or createLaneToolInputBoundary.reject, every decision failure passes through laneFailureFromDecision, every authority line passes through gate.describe with explicit contract undoable flags, every admission/problem hint takes an explicit transport ('lane' | 'mcp'), and every ambient focus line passes through formatLaneAmbientFocus.",
+  "shared_boundaries": [
+    {
+      "path": "electron/agentLane/laneApprovalGate.ts",
+      "symbol": "createLaneApprovalGate",
+      "responsibility": "Describes tool authority by policy and spec.nextAction before undoability in the active desktop locale."
+    },
+    {
+      "path": "electron/agentLane/laneHostRecovery.mts",
+      "symbol": "settleLaneToolResult",
+      "responsibility": "Preserves native pi tool error bodies and replaces trailing Next: directives when the repeated-failure breaker trips."
+    },
+    {
+      "path": "electron/shared/agentLane/laneFailureFromDecision.ts",
+      "symbol": "laneFailureFromDecision",
+      "responsibility": "Preserves sanitized detail, issues, and problem on generation_not_started and requests lane-transport hint wording."
+    },
+    {
+      "path": "electron/shared/agentCapabilities/admissionRejectionHints.ts",
+      "symbol": "admissionNextActionEn",
+      "responsibility": "Single source for transport-aware admission rejection recovery hints ('lane' vs 'mcp')."
+    },
+    {
+      "path": "electron/shared/generationProblem.ts",
+      "symbol": "generationProblemNextActionEn",
+      "responsibility": "Single source for transport-aware generation problem text and next actions ('lane' vs 'mcp')."
+    },
+    {
+      "path": "electron/agentLane/laneModelContext.ts",
+      "symbol": "formatLaneAmbientFocus",
+      "responsibility": "Projects workspace focus without duplicating contextSnapshot handles or silently truncating selection lists."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/agentLane/laneToolInputBoundary.mts",
+      "entry_point": "reject",
+      "disposition": "enforced",
+      "evidence": "Replaces failure.nextAction with breaker stop message via renderLaneToolFailure."
+    },
+    {
+      "path": "electron/capabilityCore/mcpToolErrorResults.ts",
+      "entry_point": "buildToolErrorOutcome",
+      "disposition": "enforced",
+      "evidence": "Calls generationProblemNextActionEn(problem, 'mcp') and projects internal verb names in externalCopy."
+    },
+    {
+      "path": "electron/shared/agentLane/toolInputIssues.ts",
+      "entry_point": "issuesFromJsonSchema",
+      "disposition": "enforced",
+      "evidence": "Emits min/max alongside expected for out_of_range JSON Schema errors; renderToolInputIssue renders min/max or expected."
+    },
+    {
+      "path": "electron/shared/agentCapabilities/generation.ts",
+      "entry_point": "GENERATION_PLAN_CAPABILITY",
+      "disposition": "enforced",
+      "evidence": "Declares explicit undoable: false."
+    },
+    {
+      "path": "electron/shared/agentCapabilities/modelSetup.ts",
+      "entry_point": "MODEL_SETUP_OPEN_CAPABILITY",
+      "disposition": "enforced",
+      "evidence": "Declares explicit undoable: false."
+    },
+    {
+      "path": "electron/shared/agentCapabilities/skillWrite.ts",
+      "entry_point": "SKILL_WRITE_CAPABILITY",
+      "disposition": "enforced",
+      "evidence": "Declares explicit undoable: false."
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Every en-locale turn, native coding tool error, tripped breaker, out_of_range JSON Schema rejection, cross-transport hint, and snapshotted canvas/timeline selection hits these shared boundaries deterministically.",
+    "same_class_scan": [
+      "node scripts/door-map.mjs settleLaneToolResult / laneFailureFromDecision / formatLaneAmbientFocus / generationProblemNextActionEn / renderLaneAuthoritySection / createLaneApprovalGate / createLaneToolInputBoundary / issuesFromJsonSchema / capabilitySupportsUndo",
+      "git grep -n 'nomi_model_setup|allowedKeys|look_at_media|look_at_canvas|list_models' -- electron/shared/agentCapabilities/admissionRejectionHints.ts electron/shared/generationProblem.ts"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/agentLane/laneHostRecovery.mts",
+    "invariant": "Authority descriptions, tool errors, breaker stops, generation_not_started details, out_of_range bounds, transport hints, and ambient focus derive strictly from their authoritative typed source.",
+    "failure_mode": "Hardcoded Chinese undo claims, overwritten native errors, appended conflicting Next: lines, detail-dropping generation_not_started, bound-less out_of_range, transport-blind hints, and duplicated/truncated ambient focus no longer exist in the shared helpers.",
+    "exception_policy": "none",
+    "strategy": "Eliminate each divergent projection path in its single shared helper rather than patching callers or adding downstream text filters.",
+    "artifacts": [
+      "electron/agentLane/laneApprovalGate.ts",
+      "electron/agentLane/laneHostRecovery.mts",
+      "electron/agentLane/laneToolInputBoundary.mts",
+      "electron/agentLane/laneModelContext.ts",
+      "electron/shared/agentCapabilities/generation.ts",
+      "electron/shared/agentCapabilities/modelSetup.ts",
+      "electron/shared/agentCapabilities/skillWrite.ts",
+      "electron/shared/agentCapabilities/admissionRejectionHints.ts",
+      "electron/shared/agentLane/laneFailureFromDecision.ts",
+      "electron/shared/agentLane/toolInputIssues.ts",
+      "electron/shared/generationProblem.ts",
+      "electron/capabilityCore/mcpToolErrorResults.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/agentLane/agentRuntimeP0Inputs.test.ts",
+    "electron/agentLane/agentSameKernelPokaYoke.test.ts",
+    "electron/shared/agentCapabilities/admissionRejectionHints.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/agentLane/agentRuntimeP0Inputs.test.ts",
+    "electron/agentLane/agentSameKernelPokaYoke.test.ts",
+    "electron/shared/agentCapabilities/admissionRejectionHints.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/agentLane/laneHostRecovery.mts",
+      "electron/agentLane/laneToolInputBoundary.mts",
+      "electron/agentLane/laneApprovalGate.ts",
+      "electron/agentLane/laneModelContext.ts"
+    ],
+    "rationale": "Deleted native tool error wiping, contradictory stop concatenation, undoable fallback for non-undoable actions, and silent 12-item slicing / duplicated handle output in the same commit."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "All fixes are in Nomi's own approval gate, tool settlement, error projection, hint rendering, and ambient focus helpers; no third-party dependency controls these invariants.",
+    "exit_criteria": []
+  },
+  "migration": "No persisted schema migration required. Existing transcripts and contracts remain readable unchanged.",
+  "residual_risks": [
+    "Prompt-tail authority section text and per-turn ambient focus header changed; held pending Mac1's「放镜头」PR merge.",
+    "Un-snapshotted target selections with very large ID arrays are no longer truncated at 12; envelope byte limits in laneDesktopInput.ts still bound total request size."
+  ]
+}

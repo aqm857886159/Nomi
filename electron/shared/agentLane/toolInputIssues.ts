@@ -498,7 +498,9 @@ export function renderToolInputIssue(raw: ToolInputIssue): string {
     case "out_of_range":
       line = issue.min !== undefined && issue.max !== undefined ? `must be between ${issue.min} and ${issue.max}${got}.`
         : issue.min !== undefined ? `must be at least ${issue.min}${got}.`
-          : issue.max !== undefined ? `must be at most ${issue.max}${got}.` : `is out of range${got}.`;
+          : issue.max !== undefined ? `must be at most ${issue.max}${got}.`
+            : issue.expected ? `is out of range (expected ${issue.expected})${got}.`
+              : `is out of range${got}.`;
       break;
     case "too_few":
       line = `needs at least ${issue.min ?? 1} item(s).`;
@@ -570,7 +572,29 @@ export function issuesFromJsonSchema(
         const nearest = typeof value === "string" ? closestKey(value, allowed) : undefined;
         out.push({ path, kind: "not_allowed", allowed, ...(nearest ? { nearest } : {}) });
       } else if (type) out.push({ path, kind: "wrong_type", expected: type[1]! });
-      else if (range || length) out.push({ path, kind: "out_of_range", expected: range?.[1] ?? (length?.[1] === "more" ? "≤ " : "≥ ") + length?.[2] });
+      else if (range || length) {
+        if (range) {
+          const boundMatch = /^([<>]=?)\s+(-?[\d.]+)$/.exec(range[1]!);
+          const op = boundMatch?.[1];
+          const num = boundMatch ? Number(boundMatch[2]) : Number.NaN;
+          out.push({
+            path,
+            kind: "out_of_range",
+            expected: range[1]!,
+            ...(op === ">=" && Number.isFinite(num) ? { min: num } : {}),
+            ...(op === "<=" && Number.isFinite(num) ? { max: num } : {}),
+          });
+        } else {
+          const num = Number(length![2]);
+          const isMore = length![1] === "more";
+          out.push({
+            path,
+            kind: "out_of_range",
+            expected: `${isMore ? "≤ " : "≥ "}${length![2]}`,
+            ...(Number.isFinite(num) ? (isMore ? { max: num } : { min: num }) : {}),
+          });
+        }
+      }
       else out.push({ path, kind: "invalid" });
     }
   }

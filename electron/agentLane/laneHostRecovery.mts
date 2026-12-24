@@ -133,6 +133,11 @@ export function renderLaneAuthoritySection(
     .join('\n');
 }
 
+function withStopNextAction(body: string, stop: string): string {
+  const idx = body.lastIndexOf('\nNext: ');
+  return idx >= 0 ? `${body.slice(0, idx)}\nNext: ${stop}` : `${body}\n\n${stop}`;
+}
+
 export function settleLaneToolResult(input: {
   toolCall: { id: string; name: string };
   args: unknown;
@@ -174,14 +179,19 @@ export function settleLaneToolResult(input: {
       ...(details ? { details } : {}),
     };
   }
-  if (native) return {
-    details: { failure },
-    content: [{ type: 'text' as const, text: renderLaneToolFailure(native) + (stop ? '\n' + stop : '') }],
-  };
+  if (native) {
+    const contentText = body.trim()
+      ? (stop ? withStopNextAction(body, stop) : body)
+      : renderLaneToolFailure(stop ? { ...native, nextAction: stop } : native);
+    return {
+      details: { failure },
+      content: [{ type: 'text' as const, text: contentText }],
+    };
+  }
   if (!stop && !details) return undefined;
   return {
     ...(details ? { details } : {}),
-    ...(stop ? { content: [{ type: 'text' as const, text: `${body}\n\n${stop}` }] } : {}),
+    ...(stop ? { content: [{ type: 'text' as const, text: withStopNextAction(body, stop) }] } : {}),
   };
 }
 

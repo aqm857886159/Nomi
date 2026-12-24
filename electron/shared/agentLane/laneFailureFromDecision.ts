@@ -21,7 +21,10 @@ import { DRAFT_REFUSAL_NEXT_ACTION_EN, GENERATION_INPUT_INVALID_CODE, admissionN
 import { generationProblemNextActionEn, type GenerationProblem } from "../generationProblem";
 import {
   hasCapabilityErrorProjection,
+  isBareCodeMessage,
   projectForModel,
+  safeGenerationProblem,
+  sanitizeCapabilityErrorText,
   type CapabilityDiagnosticEntry,
 } from "../agentCapabilities/capabilityErrorProjection";
 
@@ -91,16 +94,44 @@ export function laneFailureFromDecision(input: {
     generation_provider_unavailable: { message: 'The configured generation provider cannot perform this action.', nextAction: 'Check provider configuration and query any existing task before requesting a new paid submission.' },
   };
   const safeAdvice = taskAdvice[code];
+  if (code === 'generation_not_started' && safeAdvice) {
+    const rawDetail = !isBareCodeMessage(input.message, input.code) && !isBareCodeMessage(input.message, code)
+      ? sanitizeCapabilityErrorText(input.message)
+      : '';
+    const detail = input.advice?.message ?? (rawDetail && !rawDetail.includes('<path>') ? rawDetail : '');
+    const problem = safeGenerationProblem(input.problem);
+    const problemAction = generationProblemNextActionEn(problem, 'lane');
+    const projection = projectForModel({
+      code,
+      toolName: input.toolName,
+      message: detail || undefined,
+      issues: input.issues,
+      problem,
+      diagnostics: input.diagnostics,
+      submissionStarted: input.submissionStarted,
+    });
+    return safeLaneFailure({
+      code,
+      message: detail ? `${safeAdvice.message} ${detail}` : safeAdvice.message,
+      nextAction: input.advice?.nextAction
+        ?? (problemAction ? `Nothing was submitted and nothing was charged. ${problemAction}` : safeAdvice.nextAction),
+      ...(projection.issues ? { issues: projection.issues } : {}),
+      ...(projection.allowed ? { allowed: projection.allowed } : {}),
+      ...(problem ? { problem } : {}),
+      ...(projection.recoveryAction ? { recoveryAction: projection.recoveryAction } : {}),
+      ...(projection.targetSurface ? { targetSurface: projection.targetSurface } : {}),
+    });
+  }
   if (safeAdvice) return { code, ...safeAdvice };
   // 起草阶段的拒绝（什么都没提交）：按码给下一步，不套「提交状态不明」那句通用话——后者会让 Agent 停在一张报错卡上。
   // 表只有一份（`admissionRejectionHints.ts`），对外 MCP 读的是同一张。
   // 闭合原因说得出下一步（换最近的模型 / 用合法值 / 去掉这一格……）时按它说；`fix_field` 那一档仍按字段码的表说。
   const problem = code === GENERATION_INPUT_INVALID_CODE ? input.problem : undefined;
-  const problemAction = generationProblemNextActionEn(problem);
+  const problemAction = generationProblemNextActionEn(problem, 'lane');
   const draftNextAction = problemAction
     ? `Nothing was submitted and nothing was charged. ${problemAction}`
     : isAdmissionRejectionCode(input.admission)
-      ? admissionNextActionEn(input.admission)
+      ? admissionNextActionEn(input.admission, 'lane')
       : code === GENERATION_INPUT_INVALID_CODE ? DRAFT_REFUSAL_NEXT_ACTION_EN : undefined;
   const projection = projectForModel({
     code,

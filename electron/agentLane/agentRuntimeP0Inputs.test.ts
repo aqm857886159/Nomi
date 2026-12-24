@@ -1,0 +1,295 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { cleanupTestTemp } from '../../scripts/_test-temp.mjs';
+import { setDesktopLocale } from '../desktopLocale';
+import { capabilitySupportsUndo } from '../shared/agentCapabilities/registry';
+import {
+  ADMISSION_REJECTION_HINTS,
+  admissionNextActionEn,
+} from '../shared/agentCapabilities/admissionRejectionHints';
+import {
+  generationProblemModelText,
+  generationProblemNextActionEn,
+  generationProblemFrom,
+} from '../shared/generationProblem';
+import { ADMISSION_REJECTION_CODES } from '../shared/observability/errorTaxonomy';
+import { laneFailureFromDecision } from '../shared/agentLane/laneFailureFromDecision';
+import { issuesFromJsonSchema, renderToolInputIssue, issuesFromParameterRejection } from '../shared/agentLane/toolInputIssues';
+import { toolArgumentsRejected, renderLaneToolFailure } from '../shared/agentLane/laneToolContract';
+import { buildToolErrorOutcome } from '../capabilityCore/mcpToolErrorResults';
+import { createLaneApprovalGate } from './laneApprovalGate';
+import { renderLaneAuthoritySection, settleLaneToolResult } from './laneHostRecovery.mts';
+import { rememberToolFailure } from './laneTools.mts';
+import { createLaneRepeatedFailureTracker } from './laneRepeatedFailure.mjs';
+import { createLaneTurnBudget } from './laneTurnBudget.mjs';
+import { createLaneToolInputBoundary } from './laneToolInputBoundary.mjs';
+import { LANE_DEFERRED_TOOL_CATALOG, LANE_MODEL_TOOL_CATALOG } from './laneToolCatalog';
+import { formatLaneAmbientFocus } from './laneModelContext';
+import type { OpenLaneOptions } from './laneRuntimePort';
+
+const tempDirs: string[] = [];
+afterEach(() => {
+  setDesktopLocale('zh-CN');
+  for (const dir of tempDirs.splice(0)) cleanupTestTemp(dir);
+});
+
+describe('Wave P1 · Agent Runtime P0 Deterministic Fixes (PR #2)', () => {
+  describe('2. Authority section & gate.describe truth and locale', () => {
+    it('marks generation.plan, model.setup.open, and skill.write explicitly undoable: false', () => {
+      expect(capabilitySupportsUndo('generation.plan')).toBe(false);
+      expect(capabilitySupportsUndo('generate')).toBe(false);
+      expect(capabilitySupportsUndo('draft_shots')).toBe(false);
+      expect(capabilitySupportsUndo('model.setup.open')).toBe(false);
+      expect(capabilitySupportsUndo('start_model_setup')).toBe(false);
+      expect(capabilitySupportsUndo('skill.write')).toBe(false);
+      expect(capabilitySupportsUndo('save_skill')).toBe(false);
+    });
+
+    it('describes generate, ask_user, and start_model_setup by nextAction and localizes for en', () => {
+      const specs = [...LANE_MODEL_TOOL_CATALOG, ...LANE_DEFERRED_TOOL_CATALOG];
+      let mode: 'request' | 'direct' = 'request';
+      const gate = createLaneApprovalGate({
+        specs,
+        hasUserInterface: true,
+        policy: () => ({ mode }),
+      });
+
+      setDesktopLocale('en');
+      const reqGenerate = gate.describe({ toolCallId: '', toolName: 'generate', args: {} });
+      expect(reqGenerate).toMatch(/spend confirmation card/i);
+      expect(reqGenerate).toMatch(/not undoable/i);
+      expect(reqGenerate).not.toMatch(/[\u4e00-\u9fff]/);
+
+      mode = 'direct';
+      const directGenerate = gate.describe({ toolCallId: '', toolName: 'generate', args: {} });
+      expect(directGenerate).toMatch(/direct/i);
+      expect(directGenerate).toMatch(/not undoable/i);
+      expect(directGenerate).not.toMatch(/[\u4e00-\u9fff]/);
+
+      const askDesc = gate.describe({ toolCallId: '', toolName: 'ask_user', args: {} });
+      expect(askDesc).toMatch(/question card/i);
+      expect(askDesc).toMatch(/without modifying/i);
+      expect(askDesc).not.toMatch(/[\u4e00-\u9fff]/);
+
+      const setupDesc = gate.describe({ toolCallId: '', toolName: 'start_model_setup', args: {} });
+      expect(setupDesc).toMatch(/setup panel/i);
+      expect(setupDesc).toMatch(/without modifying/i);
+      expect(setupDesc).not.toMatch(/[\u4e00-\u9fff]/);
+
+      const section = renderLaneAuthoritySection(
+        gate,
+        specs.filter((s) => ['generate', 'ask_user', 'start_model_setup', 'read_script'].includes(s.name)).map((s) => ({
+          name: s.name,
+          label: s.name,
+          description: '',
+          parameters: { type: 'object', properties: {} },
+          execute: async () => ({ content: [], details: {} }),
+        })),
+        { tools: specs } as unknown as OpenLaneOptions,
+      );
+      expect(section).not.toMatch(/[\u4e00-\u9fff]/);
+
+      setDesktopLocale('zh-CN');
+      mode = 'request';
+      const zhGenerate = gate.describe({ toolCallId: '', toolName: 'generate', args: {} });
+      expect(zhGenerate).toContain('费用确认卡');
+      expect(zhGenerate).toContain('无法撤销');
+      expect(zhGenerate).not.toContain('可撤销');
+    });
+  });
+
+  describe('3. Preserve real native pi coding tool errors', () => {
+    it('keeps ENOENT / stderr / exit code text when settling a native tool error', () => {
+      const rawError = 'ENOENT: no such file or directory, open \'/project/missing.md\'';
+      const settled = settleLaneToolResult({
+        toolCall: { id: 'c-read', name: 'read' },
+        args: { path: 'missing.md' },
+        result: { content: [{ type: 'text', text: rawError }] },
+        isError: true,
+        options: {},
+        gate: undefined,
+        directlyApplied: new Set(),
+        toolInput: { settle: () => ({ consecutive: 1 }) },
+      });
+      expect(settled?.details).toEqual({ failure: { code: 'tool_execution_failed' } });
+      expect(settled?.content?.[0]?.text).toContain(rawError);
+    });
+
+    it('preserves real stderr and appends stop without contradiction when breaker trips on native tool', () => {
+      const rawError = 'exit code 2: bash: foo: command not found';
+      const stop = 'bash has failed 2 times with identical arguments since it last succeeded. Do not send it again in this turn.';
+      const settled = settleLaneToolResult({
+        toolCall: { id: 'c-bash', name: 'bash' },
+        args: { command: 'foo' },
+        result: { content: [{ type: 'text', text: rawError }] },
+        isError: true,
+        options: {},
+        gate: undefined,
+        directlyApplied: new Set(),
+        toolInput: { settle: () => ({ consecutive: 2, stop }) },
+      });
+      expect(settled?.content?.[0]?.text).toContain(rawError);
+      expect(settled?.content?.[0]?.text).toContain(stop);
+      expect(settled?.content?.[0]?.text).not.toMatch(/retry with updated/i);
+    });
+  });
+
+  describe('4. Breaker contradiction, generation_not_started details, out_of_range bounds & transport hints', () => {
+    it('replaces Next action with stop when repeated-failure breaker trips in input boundary', () => {
+      const tracker = createLaneRepeatedFailureTracker();
+      const boundary = createLaneToolInputBoundary({
+        failures: tracker,
+        turn: createLaneTurnBudget(tracker, undefined),
+        specs: [],
+      });
+      const wrapped = boundary.wrap([{
+        name: 'demo_tool',
+        parameters: { type: 'object', required: ['x'], properties: { x: { type: 'string' } } },
+      }]);
+      let firstErr = '';
+      let secondErr = '';
+      try { wrapped[0]!.prepareArguments!({}); } catch (e) { firstErr = (e as Error).message; }
+      try { wrapped[0]!.prepareArguments!({}); } catch (e) { secondErr = (e as Error).message; }
+      expect(firstErr).toMatch(/call demo_tool again/i);
+      expect(secondErr).toContain('Do not send it again in this turn');
+      expect(secondErr).not.toMatch(/call demo_tool again/i);
+    });
+
+    it('replaces trailing Next action with stop in settleLaneToolResult when breaker trips', () => {
+      const failure = toolArgumentsRejected('draft_shots', [{ path: 'shots.0', kind: 'invalid' }]);
+      const body = renderLaneToolFailure(failure);
+      rememberToolFailure('c1', failure);
+      const stop = 'draft_shots has failed 2 times with identical arguments since it last succeeded. Do not send it again in this turn.';
+      const settled = settleLaneToolResult({
+        toolCall: { id: 'c1', name: 'draft_shots' },
+        args: { shots: [] },
+        result: { content: [{ type: 'text', text: body }] },
+        isError: true,
+        options: {},
+        gate: undefined,
+        directlyApplied: new Set(),
+        toolInput: { settle: () => ({ consecutive: 2, stop }) },
+      });
+      expect(settled?.content?.[0]?.text).toContain('Validation failed for tool "draft_shots"');
+      expect(settled?.content?.[0]?.text).toContain('Do not send it again in this turn');
+      expect(settled?.content?.[0]?.text).not.toMatch(/call draft_shots again/i);
+    });
+
+    it('preserves message, issues, and problem on generation_not_started', () => {
+      const issues = issuesFromParameterRejection({ code: 'parameter_out_of_range', path: 'parameters.duration', min: 4, max: 10 });
+      const problem = generationProblemFrom({ code: 'duration_not_in_mode', field: 'durationSec', min: 4, max: 10, value: 2 });
+      const failure = laneFailureFromDecision({
+        toolName: 'generate',
+        code: 'generation_execution_failed',
+        submissionStarted: false,
+        message: 'Shot s1 duration 2s is below minimum 4s.',
+        issues,
+        problem,
+        fallbackCode: 'tool_execution_failed',
+        nextAction: 'ignored',
+      });
+      expect(failure.code).toBe('generation_not_started');
+      expect(failure.message).toContain('nothing was spent');
+      expect(failure.message).toContain('Shot s1 duration 2s is below minimum 4s.');
+      expect(failure.issues).toEqual(issues);
+      expect(failure.problem).toEqual(problem);
+    });
+
+    it('emits and renders bounds for out_of_range issues from JSON Schema', () => {
+      const issues = issuesFromJsonSchema(
+        [{ message: 'data/duration must be <= 10, data/title must NOT have more than 20 characters' }],
+        { duration: 15, title: 'x'.repeat(25) },
+        {},
+      );
+      expect(issues[0]).toMatchObject({ path: 'duration', kind: 'out_of_range', max: 10 });
+      expect(renderToolInputIssue(issues[0]!)).toContain('10');
+      expect(issues[1]).toMatchObject({ path: 'title', kind: 'out_of_range', max: 20 });
+      expect(renderToolInputIssue(issues[1]!)).toContain('20');
+      // Strict inequality preserves expected when min/max shouldn't claim inclusive bound
+      const strict = renderToolInputIssue({ path: 'count', kind: 'out_of_range', expected: '> 0' });
+      expect(strict).toContain('> 0');
+    });
+
+    it('renders transport-aware hints without cross-transport leaks (lane vs mcp)', () => {
+      for (const code of ADMISSION_REJECTION_CODES) {
+        const laneHint = admissionNextActionEn(code, 'lane');
+        expect(laneHint, code).not.toMatch(/\b(?:allowedKeys|closestKey|useField|expectedType|allowedValues|allowedVariantIds|nomi_model_setup)\b|`at`/);
+        const mcpHint = admissionNextActionEn(code, 'mcp');
+        expect(mcpHint, code).not.toMatch(/\b(?:look_at_media|look_at_canvas|list_models|start_model_setup)\b/);
+      }
+      expect(ADMISSION_REJECTION_HINTS.mode_input_missing.en + ADMISSION_REJECTION_HINTS.mode_input_missing.recover.map((r) => r.en).join(' '))
+        .not.toMatch(/\b(?:look_at_media|look_at_canvas)\b/);
+
+      const deletedProviderInput = { code: 'unknown_model' as const, model: 'foo@bar', deletedProvider: 'bar' };
+      expect(generationProblemModelText(deletedProviderInput, 'lane')).not.toContain('nomi_model_setup');
+      expect(generationProblemModelText(deletedProviderInput, 'lane')).toContain('start_model_setup');
+      expect(generationProblemModelText(deletedProviderInput, 'mcp')).toContain('nomi_model_setup');
+
+      const noDefaultProblem = generationProblemFrom({ code: 'no_default_model', media: 'image' });
+      expect(generationProblemNextActionEn(noDefaultProblem, 'lane')).toContain('list_models');
+      expect(generationProblemNextActionEn(noDefaultProblem, 'mcp')).not.toContain('list_models');
+      expect(generationProblemNextActionEn(noDefaultProblem, 'mcp')).toContain('nomi_read');
+
+      const mcpOutcome = buildToolErrorOutcome(
+        'nomi_operation_plan',
+        Object.assign(new Error('No model'), { code: 'generation_input_invalid', problem: noDefaultProblem }),
+        'en',
+      );
+      expect(mcpOutcome.outcome.nextAction).not.toContain('list_models');
+      expect(mcpOutcome.outcome.nextAction).toContain('nomi_read');
+    });
+
+    it('uses lane transport wording inside toolArgumentsRejected / renderLaneToolFailure', () => {
+      const f = toolArgumentsRejected('draft_shots', [{ path: 'shots.0.x', kind: 'out_of_range', expected: '<= 10' }]);
+      expect(renderLaneToolFailure(f)).toContain('<= 10');
+    });
+  });
+
+  describe('5. formatLaneAmbientFocus deduplication & no silent 12-item truncation', () => {
+    it('omits selectedNodes, selectedClips, and documentAnchor when contextSnapshot.handles is non-empty', () => {
+      const line = formatLaneAmbientFocus({
+        admissionSurface: 'canvas',
+        documentId: 'doc-1',
+        target: {
+          kind: 'canvas',
+          nodeIds: ['n1', 'n2'],
+          clipIds: ['c1'],
+          groupIds: ['g1'],
+          nodeId: 'n1',
+          resultId: 'r1',
+          anchor: { kind: 'selection' },
+        },
+        contextSnapshot: {
+          version: 1,
+          handles: [{
+            id: 'h1',
+            kind: 'canvasNode',
+            targetId: 'n1',
+            intentRole: 'target',
+            display: { title: 'Shot 1' },
+            locator: { type: 'node', nodeId: 'n1' },
+          }],
+        },
+      });
+      expect(line).toContain('surface=canvas');
+      expect(line).toContain('documentId=doc-1');
+      expect(line).toContain('selectedGroups=[g1]');
+      expect(line).toContain('selectedResult=n1/r1');
+      expect(line).not.toContain('selectedNodes=');
+      expect(line).not.toContain('selectedClips=');
+      expect(line).not.toContain('documentAnchor=');
+    });
+
+    it('does not silently truncate un-snapshotted selection lists past 12 items', () => {
+      const nodeIds = Array.from({ length: 15 }, (_, i) => `node-${i + 1}`);
+      const clipIds = Array.from({ length: 14 }, (_, i) => `clip-${i + 1}`);
+      const line = formatLaneAmbientFocus({
+        admissionSurface: 'canvas',
+        documentId: 'doc-1',
+        target: { kind: 'canvas', nodeIds, clipIds, anchor: { kind: 'cursor' } },
+      });
+      expect(line).toContain('node-15');
+      expect(line).toContain('clip-14');
+      expect(line).toContain('documentAnchor=cursor');
+    });
+  });
+});

@@ -60,13 +60,15 @@ describe("准入拒绝指引表（唯一 owner）", () => {
     expect(buildToolErrorOutcome("nomi_operation_plan", error, "en").outcome.recoveryActions).toContain(ADMISSION_NOTHING_SENT.en);
   });
 
-  it("MCP：粗码 generation_input_invalid 也读共享恢复指引，正文（我们写的那句话）原样保留", () => {
+  it("MCP：粗码 generation_input_invalid 也读共享恢复指引，正文投影为 MCP 工具名", () => {
     const refusal = Object.assign(new Error("参考素材 asset-1 不在这个项目的素材库里，请先用 look_at_media 找到它的 assetId"), { code: "generation_input_invalid" });
     for (const locale of ["zh-CN", "en"] as const) {
       const { text, outcome } = buildToolErrorOutcome("nomi_operation_plan", refusal, locale);
       expect(outcome.errorCode).toBe("generation_input_invalid");
-      expect(outcome.message).toBe(refusal.message);
-      expect(text).toContain(refusal.message);
+      expect(outcome.message).toContain("asset-1");
+      expect(outcome.message).not.toContain("look_at_media");
+      expect(outcome.message).toContain('nomi_read (target="assets")');
+      expect(text).not.toContain("look_at_media");
       expect(outcome.recoveryActions).toContain(ADMISSION_NOTHING_SENT[locale === "en" ? "en" : "zh"]);
     }
   });

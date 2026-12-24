@@ -607,7 +607,8 @@ describe("Slice 2 · 首轮 Ambient Context 补齐（默认模型规格 ≤350 t
       context,
     }));
     expect(rendered).toContain("canvas");
-    expect(rendered).toContain("node-shot-2");
+    // contextSnapshot.handles is present, so selectedNodes is owned by ContextSnapshot and not duplicated.
+    expect(rendered).not.toContain("selectedNodes=");
     expect(rendered).toContain("directorShot");
   });
 });
