@@ -2,7 +2,7 @@
  * [INPUT]: 依赖 react、@react-three/fiber 的 useThree、../../fencedCanvas 的 FencedCanvas、../DirectorEditorContext（DirectorStoreContext / useDirectorStoreApi）、
  *          ../model/directorStore 的 createDirectorStore、../model/exportSize 的 exportDimensions、../scene/{sceneRefs, SceneRegistryContext, ViewportApiContext, webglContextRecovery, useTimelinePlayback}、
  *          ../scene/environment/{SkyGround, PanoramaSphere}、../scene/entities/DirectorEntities、../scene/capture/CaptureBinder、../timeline/timelineCommands 的 seekTo
- * [OUTPUT]: 对外提供 DirectorHeadlessCapture（隐藏画布 + 独立 store：等角色 GLB → 按给定时刻序列逐帧 seek → 等两帧 → 按时刻取机位出片 → 一次回调 frames[] + 相机/主体回读）、HeadlessCaptureResult、referenceVideoShortSide
+ * [OUTPUT]: 对外提供 DirectorHeadlessCapture（隐藏画布 + 独立 store：等角色 GLB → 按给定时刻序列逐帧 seek → 等两帧 → 按时刻取机位出片 → 一次回调 frames[] + 相机/主体回读；离屏出片永不烧录角色标签）、HeadlessCaptureResult、referenceVideoShortSide
  * [POS]: director/agent 的离屏出片器：AI 来导的站位图（times=[0]）与运镜小片（frameTimes 序列）共用；不开全屏壳，只装 three 世界里出片必需的子系统
  *        （环境 / 实体 / 播放求值 / 出片渲染登记），无 gizmo / 拾取 / 视图立方。等角色 GLB 落地（按对象表里 characterMount 出现判定）再采，不靠墙钟；
  *        像素与全屏壳同一条 CaptureBinder 管线，出图 == 编辑器所见。
@@ -58,8 +58,6 @@ export type DirectorHeadlessCaptureProps = {
   waitForActionClips?: boolean
   /** Optional per-time camera selector. Returning null produces a black frame. */
   cameraIdAt?: (time: number) => string | null
-  /** Burn character labels into frames; omitted keeps the existing product default. */
-  burnLabels?: boolean
   /** Judge-only guard: reject frames where an active ready action renders as a T pose. */
   rejectTPose?: boolean
   onResult: (result: HeadlessCaptureResult | null) => void
@@ -114,7 +112,7 @@ function PlaybackBinder(): null {
   return null
 }
 
-function CaptureDriver({ times, maxShortSide, captureSize, cameraIdAt, burnLabels = true, waitForActionClips = false, rejectTPose = false, onResult }: Omit<DirectorHeadlessCaptureProps, 'project'>): null {
+function CaptureDriver({ times, maxShortSide, captureSize, cameraIdAt, waitForActionClips = false, rejectTPose = false, onResult }: Omit<DirectorHeadlessCaptureProps, 'project'>): null {
   const store = useDirectorStoreApi()
   const registry = useSceneRegistry()
 
@@ -141,7 +139,7 @@ function CaptureDriver({ times, maxShortSide, captureSize, cameraIdAt, burnLabel
         seekTo(store, time)
         await nextFrames(SEEK_SETTLE_FRAMES)
         const cameraId = resolveHeadlessCameraId(scene, time, cameraIdAt)
-        const frame = await registry.captureFrame({ cameraId: cameraId ?? 'black', width, height, burnLabels })
+        const frame = await registry.captureFrame({ cameraId: cameraId ?? 'black', width, height, burnLabels: false })
         if (!frame) {
           onResult(null)
           return
@@ -162,12 +160,12 @@ function CaptureDriver({ times, maxShortSide, captureSize, cameraIdAt, burnLabel
     return () => {
       cancelled = true
     }
-  }, [burnLabels, cameraIdAt, captureSize, maxShortSide, onResult, rejectTPose, registry, store, times, waitForActionClips])
+  }, [cameraIdAt, captureSize, maxShortSide, onResult, rejectTPose, registry, store, times, waitForActionClips])
 
   return null
 }
 
-export function DirectorHeadlessCapture({ project, times, maxShortSide, captureSize, cameraIdAt, burnLabels, waitForActionClips, rejectTPose, onResult }: DirectorHeadlessCaptureProps): JSX.Element {
+export function DirectorHeadlessCapture({ project, times, maxShortSide, captureSize, cameraIdAt, waitForActionClips, rejectTPose, onResult }: DirectorHeadlessCaptureProps): JSX.Element {
   const store = React.useMemo(() => createDirectorStore({ rawProject: project, defaultSceneName: project.scenes[0]?.name ?? 'Scene 1' }), [project])
   const registry = React.useMemo(() => createSceneRefRegistry(), [])
   const apiRef = React.useRef(null) as ViewportApiRef
@@ -194,7 +192,7 @@ export function DirectorHeadlessCapture({ project, times, maxShortSide, captureS
               <DirectorEntities />
               <PlaybackBinder />
               <CaptureBinder />
-              <CaptureDriver times={times} maxShortSide={maxShortSide} captureSize={captureSize} cameraIdAt={cameraIdAt} burnLabels={burnLabels} waitForActionClips={waitForActionClips} rejectTPose={rejectTPose} onResult={onResult} />
+              <CaptureDriver times={times} maxShortSide={maxShortSide} captureSize={captureSize} cameraIdAt={cameraIdAt} waitForActionClips={waitForActionClips} rejectTPose={rejectTPose} onResult={onResult} />
             </SceneRegistryContext.Provider>
           </FencedCanvas>
         </ViewportApiContext.Provider>

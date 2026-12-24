@@ -22,7 +22,9 @@ const copy = (key) => uiText(locale, key)
 const FAILED = copy('shotTable.status.failed')
 const SWITCH_MODEL = copy('generationCommon.observability.action.switchModel.main')
 const RETRY_ANYWAY = copy('generationCommon.observability.action.retry.alt')
-const NOT_SENT = copy('generationCommon.observability.error.submissionNotSent.reason')
+const HEADER_REASON = copy('generationCommon.observability.error.requestHeaderInvalid.reason')
+const CHECK_MODEL = copy('generationCommon.observability.action.modelAccess.main')
+const RETRY = copy('generationCommon.observability.action.retry.main')
 
 const { launchCoreSmoke } = await import('./core-smoke/fixture.mjs')
 const { startEgressWatch, readEgressLog } = await import('./full-walk/egress.mjs')
@@ -167,15 +169,15 @@ try {
   const localHint = await alley.locator('[data-anchor-failure-reason]').getAttribute('title').catch(() => null)
   O.localRefusal = { faceText: localText, faceHint: localHint, nodeError: String(anchorNode('alley')?.error ?? '').slice(0, 400), fixtureImagesBefore: fixture.images.length }
   check('local-refusal-fails', localFailed)
-  check('local-refusal-says-not-sent', localText === NOT_SENT, localText)
+  check('local-refusal-says-why', localText === HEADER_REASON, localText)
   check('local-refusal-hover-has-technical-details', /技术详情：|Technical details: /.test(String(localHint)), localHint)
   check('local-refusal-is-released', /submission_not_sent/.test(Buffer.from(String(O.localRefusal.nodeError.match(/NOMI_VENDOR_ERR_B64::([^:]+)::/)?.[1] ?? ''), 'base64').toString('utf8')), O.localRefusal.nodeError)
 
-  // 守卫拦下：主按钮是「换个模型」（原样重发多半还被拦），付费重跑退成次按钮「仍要重试」。
+  // 请求头这一类在节点外面修：主按钮去模型接入，次按钮「重试」（改好原样再发就能成）。
   const faceButtons = (await alley.locator('[data-anchor-face="failed"] button').allInnerTexts()).map((text) => text.trim())
-  check('local-refusal-primary-switch-model', faceButtons[0] === SWITCH_MODEL && faceButtons[1] === RETRY_ANYWAY, faceButtons)
+  check('local-refusal-primary-check-model', faceButtons[0] === CHECK_MODEL && faceButtons[1] === RETRY, faceButtons)
 
-  // ④ 把请求头改对，点「仍要重试」：认领放行，真的出图（回环这时才收到第一笔）。
+  // ④ 把请求头改对，点「重试」：认领放行，真的出图（回环这时才收到第一笔）。
   setFixtureVendorHeader('')
   mark('alley:retry(fixture)')
   await alley.locator('[data-anchor-face="failed"] [data-storyboard-retry-state]').click()

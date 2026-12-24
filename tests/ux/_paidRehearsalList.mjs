@@ -43,6 +43,8 @@ export const REHEARSAL_SKIPS = Object.freeze({
  * `samples` 必须等于脚本里缺省会跑的样数（_paidRehearsalList.test.mjs 对着脚本源码核）。
  */
 export const REHEARSAL_TIMEOUTS = Object.freeze({
+  // 三道题各起一次 App，还没在夜跑机上量过：先按每题 60 秒给，量到实数再改。
+  'agent-editing-eval.paid.mjs': Object.freeze({ samples: 3, fixedSeconds: 30, perSampleSeconds: 60 }),
   'archetype-batch1-samples.paid.mjs': Object.freeze({ samples: 4, fixedSeconds: 60, perSampleSeconds: 30 }),
 })
 

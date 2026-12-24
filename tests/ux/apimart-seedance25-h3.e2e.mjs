@@ -11,10 +11,11 @@ import { realNomiProfile, seedRealCredentials } from "./_realProfile.mjs";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { WALK_SKIPPED_EXIT_CODE } from './_walkSkipCode.mjs'
 
 if (!process.env.APIMART_E2E && !paidProviderKey("APIMART_API_KEY")) {
   console.log("SKIP apimart-seedance25-h3.e2e: 会花额度。显式 APIMART_E2E=1 或 APIMART_API_KEY 才跑。");
-  process.exit(0);
+  process.exit(WALK_SKIPPED_EXIT_CODE);
 }
 
 const ENV_KEY = paidProviderKey("APIMART_API_KEY");

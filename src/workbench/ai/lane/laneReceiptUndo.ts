@@ -19,8 +19,7 @@ export function undoableLaneToolCallId(
   }
   if (!matched || parts.some(part => part.kind === 'host-note' && part.noteType === LANE_APPROVAL_NOTE_TYPE
     && isLaneApprovalNote(part.data) && part.data.toolCallId === matched && laneApprovalWasRefused(part.data))) return undefined
-  const call = parts.find(part => part.kind === 'tool-call' && part.toolCallId === matched)
-  const result = parts.find(part => part.kind === 'tool-result' && part.toolCallId === matched)
-  return call?.kind === 'tool-call' && !call.running && result?.kind === 'tool-result' && !result.isError
+  const toolPart = parts.find(part => part.kind === 'tool' && part.toolCall.toolCallId === matched)
+  return toolPart?.kind === 'tool' && toolPart.toolCall.status === 'completed'
     ? matched : undefined
 }

@@ -13,11 +13,12 @@ import { resolveFfmpegPath } from "../export/ffmpegRunner";
 import { ensureExecutable } from "../export/ensureExecutable";
 import { probeMediaMetadata } from "../export/mediaProbe";
 import { absolutePathFromLocalAssetUrl } from "../assets/localAssetFile";
+import { savedLinkUrl } from "../assets/projectAssetSavedLinks";
 import { hardenedFetch } from "../hardenedFetch";
 import { writeGeneratedAsset } from "../runtime";
 import { captureAssetWriteContext } from "../assets/assetWriteContext";
 import type { ProjectBinding } from "../shared/projectBinding";
-import { writeProjectCacheFile } from "../assets/projectCacheFile";
+import { projectCacheFile } from "../assets/projectCacheFile";
 
 type VideoFrameWhich = "first" | "last" | number;
 
@@ -56,11 +57,12 @@ const cacheKey = (p: ExtractVideoFramePayload) => `${p.projectId}::${p.videoUrl}
  * 导出给 detectShotCuts 共用——同一套 nomi-local 反解 / 有上限的下载 / 绝对路径判定只此一份（P1）。
  */
 export async function resolveVideoLocalPath(
-  videoUrl: string,
+  sourceUrl: string,
   projectId: string,
   signal?: AbortSignal,
 ): Promise<{ filePath: string; cleanup: () => void }> {
   const noop = () => {};
+  const videoUrl = await savedLinkUrl(projectId, sourceUrl, "video");
   if (videoUrl.startsWith("nomi-local://")) {
     const abs = absolutePathFromLocalAssetUrl(videoUrl, projectId);
     if (!abs) throw new VideoFrameError("源视频不在当前项目素材里（nomi-local 反解失败）");
@@ -199,11 +201,7 @@ export async function extractVideoFrameToAsset(
 
 // ---------- 胶片缩略图条（时间轴 clip 全员真帧的基建） ----------
 
-type ExtractFilmstripPayload = {
-  videoUrl: string;
-  projectId: string;
-  forceRerun?: boolean;
-};
+type ExtractFilmstripPayload = { videoUrl: string; projectId: string };
 
 type ExtractFilmstripResult = {
   url: string;
@@ -238,55 +236,38 @@ export function buildFilmstripArgs(params: {
   ];
 }
 
-const filmstripCache = new Map<string, ExtractFilmstripResult>();
-const filmstripInflight = new Map<string, Promise<ExtractFilmstripResult>>();
-const filmstripKey = (p: ExtractFilmstripPayload) => `${p.projectId}::${p.videoUrl}`;
-
 /**
- * 抽 16 帧横向拼条落项目素材（jpg）。会话内缓存 + inflight 去重（时间轴多 clip 同源只抽一次）。
- * 失败抛 VideoFrameError，渲染层回退占位色块——绝不拿别的图冒充。
+ * 抽 16 帧横向拼条（jpg）落项目缓存区，**不进素材库**（曾写成素材 → 长条把真素材挤成细线）。
+ * 同一素材只抽一次（跨重开）。失败抛 VideoFrameError，渲染层回退占位色块——绝不拿别的图冒充。
  */
 export async function extractVideoFilmstripToAsset(payload: ExtractFilmstripPayload): Promise<ExtractFilmstripResult> {
   const { videoUrl, projectId } = payload;
   if (!videoUrl || typeof videoUrl !== "string") throw new VideoFrameError("缺少源视频地址");
   if (!projectId || typeof projectId !== "string") throw new VideoFrameError("缺少 projectId");
 
-  const key = filmstripKey(payload);
-  if (!payload.forceRerun) {
-    const cached = filmstripCache.get(key);
-    if (cached) return cached;
-    const inflight = filmstripInflight.get(key);
-    if (inflight) return inflight;
-  }
-
-  const job = (async (): Promise<ExtractFilmstripResult> => {
-    const ffmpegPath = resolveFfmpegPath();
-    if (!ffmpegPath) throw new VideoFrameError("找不到 ffmpeg 可执行文件");
-    const { filePath, cleanup } = await resolveVideoLocalPath(videoUrl, projectId);
-    const outPath = path.join(os.tmpdir(), `nomi-filmstrip-${crypto.randomUUID()}.jpg`);
-    try {
-      const meta = await probeMediaMetadata(filePath);
-      const duration = typeof meta.durationSeconds === "number" ? meta.durationSeconds : 0;
-      if (!Number.isFinite(duration) || duration <= 0) throw new VideoFrameError("无法读取源视频时长，抽不了胶片条");
-      await runFfmpeg(ffmpegPath, buildFilmstripArgs({ inputPath: filePath, outPath, durationSeconds: duration }));
-      if (!fs.existsSync(outPath) || fs.statSync(outPath).size === 0) throw new VideoFrameError("ffmpeg 未产出胶片条");
-      const bytes = fs.readFileSync(outPath);
-      // 胶片条是**缓存**不是用户素材：写 .nomi/cache/ 而非 assets/。
-      // （曾写成素材 → 26:1 长条涌进素材库把真素材挤成细线，素材库看着像空的。）
-      const { url } = writeProjectCacheFile(projectId, bytes, "filmstrip", ".jpg");
-      if (!url) throw new VideoFrameError("胶片条写盘失败");
-      const result: ExtractFilmstripResult = { url, tiles: FILMSTRIP_TILES, tileHeight: FILMSTRIP_TILE_HEIGHT };
-      filmstripCache.set(key, result);
-      return result;
-    } finally {
-      cleanup();
-      try { if (fs.existsSync(outPath)) fs.unlinkSync(outPath); } catch { /* non-fatal */ }
-    }
-  })();
-  filmstripInflight.set(key, job);
-  try {
-    return await job;
-  } finally {
-    filmstripInflight.delete(key);
-  }
+  const file = await projectCacheFile({
+    projectId,
+    bucket: "filmstrip",
+    sourceUrl: videoUrl,
+    recipe: buildFilmstripArgs({ inputPath: "", outPath: "", durationSeconds: 1 }),
+    produce: async () => {
+      const ffmpegPath = resolveFfmpegPath();
+      if (!ffmpegPath) throw new VideoFrameError("找不到 ffmpeg 可执行文件");
+      const { filePath, cleanup } = await resolveVideoLocalPath(videoUrl, projectId);
+      const outPath = path.join(os.tmpdir(), `nomi-filmstrip-${crypto.randomUUID()}.jpg`);
+      try {
+        const meta = await probeMediaMetadata(filePath);
+        const duration = typeof meta.durationSeconds === "number" ? meta.durationSeconds : 0;
+        if (!Number.isFinite(duration) || duration <= 0) throw new VideoFrameError("无法读取源视频时长，抽不了胶片条");
+        await runFfmpeg(ffmpegPath, buildFilmstripArgs({ inputPath: filePath, outPath, durationSeconds: duration }));
+        if (!fs.existsSync(outPath) || fs.statSync(outPath).size === 0) throw new VideoFrameError("ffmpeg 未产出胶片条");
+        return fs.readFileSync(outPath);
+      } finally {
+        cleanup();
+        try { if (fs.existsSync(outPath)) fs.unlinkSync(outPath); } catch { /* non-fatal */ }
+      }
+    },
+  });
+  if (!file) throw new VideoFrameError("胶片条写盘失败");
+  return { url: file.url, tiles: FILMSTRIP_TILES, tileHeight: FILMSTRIP_TILE_HEIGHT };
 }

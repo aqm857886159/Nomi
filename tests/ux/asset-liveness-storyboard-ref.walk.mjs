@@ -28,6 +28,7 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { CANVAS_PANEL, COMPOSER, expandResidentPanel } from './agent-runtime-walk-support.mjs'
 import { createAgentRuntimeFixture, FIXTURE_VENDOR } from './agent-runtime-fixture.mjs'
 import { uiText } from './full-walk/invariants.mjs'
+import { WALK_SKIPPED_EXIT_CODE } from './_walkSkipCode.mjs'
 
 const NAME = 'asset-liveness-storyboard-ref'
 const oldBytes = process.env.NOMI_WALK_OLD_SOURCE ? fs.readFileSync(process.env.NOMI_WALK_OLD_SOURCE) : null
@@ -54,7 +55,7 @@ function attachDisposableVolume() {
 }
 if (process.platform !== 'darwin' && !process.env.CI) {
   console.log('SKIP 本机没有一次性回收站（非 macOS 且不在 CI）：修前那一跑会往这台电脑的回收站里放测试文件')
-  process.exit(0)
+  process.exit(WALK_SKIPPED_EXIT_CODE)
 }
 const volume = attachDisposableVolume()
 let volumeAttached = Boolean(volume)

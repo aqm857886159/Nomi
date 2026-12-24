@@ -22,6 +22,8 @@ import { PR_BODY_CHECK_NAME, PR_BODY_WORKFLOW_FILE, PR_BODY_WORKFLOW_NAME } from
 import { CHROMIUM_INSTALL_STEP as PLAYWRIGHT_INSTALL_STEP } from './ci-browser-install.mjs'
 import { CORE_SMOKE_SCENARIOS } from '../tests/ux/core-smoke/scenarios.mjs'
 import { PROFILES, STAGES } from '../tests/system/profiles.mjs'
+import { STATES_PER_ORPHAN_SHARD } from '../tests/ux/design-lab/labBudget.mjs'
+import { LAB_SCREEN_IDS, readLabStates } from '../tests/ux/design-lab/labStates.mjs'
 import { assertFullCanvasShardPartition, assertPerformanceCanvasShardPartition, FULL_CANVAS_SHARDS, PERFORMANCE_CANVAS_SCENARIOS, PERFORMANCE_CANVAS_SHARDS } from '../tests/ux/canvas-real-suite.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -96,14 +98,18 @@ test('scope exposes every independent validation surface from the shared classif
     fail_closed: '${{ steps.profile.outputs.fail_closed }}',
     reason: '${{ steps.profile.outputs.reason }}',
     changed_count: '${{ steps.profile.outputs.changed_count }}',
+    orphan_shards: '${{ steps.orphan.outputs.shards }}',
     hygiene_artifact: '${{ steps.hygiene.outputs.artifact-id }}',
   })
   assert.match(runCommands(workflow.jobs.scope).join('\n'), /select-quality-gate-profile\.mjs/)
 })
 
 test('scope bootstraps before classification with the shared Git failure policy and a step-local token', () => {
-  const [checkout, batch, profile, hygiene] = workflow.jobs.scope.steps
-  assert.equal(workflow.jobs.scope.steps.length, 4)
+  const [checkout, batch, profile, orphan, hygiene] = workflow.jobs.scope.steps
+  assert.equal(workflow.jobs.scope.steps.length, 5)
+  assert.equal(orphan.id, 'orphan')
+  assert.equal(orphan.if, undefined, 'the matrix input must never be empty')
+  assert.equal(orphan['continue-on-error'], undefined)
   assert.equal(hygiene.id, 'hygiene')
   assert.equal(checkout.id, 'checkout')
   assert.equal(checkout.uses, undefined)
@@ -289,6 +295,9 @@ test('contracts-hooks 是 Contracts 拆出的并行作业：非草稿必跑、�
   // 切开的两半：一边 --except、一边 --only，点名同一道门；两边都走 gates:contracts（同一份清单）
   assert.deepEqual(STAGES.contracts.args, ['run', 'gates:contracts', '--except=check:claude-hooks-real-entry'])
   assert.deepEqual(STAGES['contracts-hooks'].args, ['run', 'gates:contracts', '--only=check:claude-hooks-real-entry'])
+  assert.deepEqual(hooks.strategy, { 'fail-fast': false, matrix: { shard: [1, 2, 3] } })
+  const hookStep = hooks.steps.find((step) => step.run === 'pnpm run test:system:contracts-hooks')
+  assert.equal(hookStep?.env?.HOOK_ENTRY_SHARD, '${{ matrix.shard }}')
   // 两个作业的环境一致（同一批 *_BASE_REF / GH_*），否则「挪位置」会变成「换条件」
   assert.deepEqual(hooks.env, workflow.jobs.contracts.env)
 })
@@ -574,7 +583,7 @@ test('macOS package is selected independently and retains build, package, and si
   ])
 })
 
-test('design lab visual and orphan lanes run in parallel on pinned macOS runners without repo writes', () => {
+test('design lab compares pixels on the pinned Mac and measures orphan lines on sharded Linux, without repo writes', () => {
   const lab = workflow.jobs['design-lab-macos']
   assert.equal(lab.name, 'Design Lab (macOS) visual')
   assert.equal(lab.needs, 'scope')
@@ -601,21 +610,27 @@ test('design lab visual and orphan lanes run in parallel on pinned macOS runners
   assert.match(evidence.with.path, /outputs\/design-lab\/runner\.json/)
   assert.equal(lab.permissions, undefined, 'the visual job must not be granted extra repository permissions')
 
-  const orphanLab = workflow.jobs['design-lab-orphan-macos']
-  assert.equal(orphanLab.name, 'Design Lab (macOS) orphan')
+  const orphanLab = workflow.jobs['design-lab-orphan']
+  assert.equal(orphanLab.name, 'Design Lab (Linux) orphan')
   assert.equal(orphanLab.needs, 'scope')
   assert.equal(orphanLab.if, ready + " && needs.scope.outputs.visual == 'true'")
-  assert.equal(orphanLab['runs-on'], 'macos-26')
+  assert.equal(orphanLab['runs-on'], 'ubuntu-24.04')
   assert.deepEqual(runCommands(orphanLab), [
     'pnpm install --frozen-lockfile',
     'bash scripts/ci-install-chromium.sh',
-    'pnpm run check:design-lab --lane orphan',
+    'sudo apt-get install -y --no-install-recommends fonts-inter fonts-noto-cjk',
+    'pnpm run check:design-lab --lane orphan --shard ${{ matrix.shard }}/${{ strategy.job-total }}',
   ])
   assert.equal(orphanLab['timeout-minutes'], 40)
-  assert.equal(orphanLab.strategy, undefined)
+  // 片数按格数现算，分母取作业总数：格子加多了自己多开一片，合起来永远是全部格子。
+  assert.deepEqual(orphanLab.strategy, { 'fail-fast': false, matrix: { shard: '${{ fromJSON(needs.scope.outputs.orphan_shards) }}' } })
+  const output = path.join(makeTempDir('nomi-orphan-shards-'), 'output')
+  execFileSync('bash', ['-ec', workflow.jobs.scope.steps.find((step) => step.id === 'orphan').run], { env: { ...process.env, GITHUB_OUTPUT: output } })
+  const states = LAB_SCREEN_IDS.reduce((sum, id) => sum + readLabStates(id).length, 0)
+  const shards = JSON.parse(fs.readFileSync(output, 'utf8').match(/^shards=(.*)$/m)[1])
+  assert.deepEqual(shards, Array.from({ length: Math.ceil(states / STATES_PER_ORPHAN_SHARD) }, (_, i) => i + 1))
   const orphan = orphanLab.steps.find(step => step.id === 'orphan')
   assert.equal(orphan.if, undefined)
-  assert.equal(orphan.run, 'pnpm run check:design-lab --lane orphan')
   assert.equal(orphan.env, undefined)
   assert.equal(orphan['continue-on-error'], undefined)
   assert.equal(orphanLab.permissions, undefined, 'the orphan job must not be granted extra repository permissions')
@@ -680,7 +695,7 @@ test('Quality Gate requires mandatory jobs and every risk-selected optional surf
     'canvas-performance',
     'mac-package',
     'design-lab-macos',
-    'design-lab-orphan-macos',
+    'design-lab-orphan',
   ])
   assert.equal(quality.if, `\${{ !cancelled() && ${ready} }}`)
   assert.equal(quality.name, 'Quality Gate')
@@ -711,7 +726,7 @@ test('Quality Gate requires mandatory jobs and every risk-selected optional surf
   assert.match(command, /needs\['canvas-performance'\]\.result/)
   assert.match(command, /needs\['mac-package'\]\.result/)
   assert.match(command, /needs\['design-lab-macos'\]\.result/)
-  assert.match(command, /needs\['design-lab-orphan-macos'\]\.result/)
+  assert.match(command, /needs\['design-lab-orphan'\]\.result/)
   // 从 Contracts 拆出的并行作业：和 Contracts 一样每次必跑、必须 success（不允许 skipped 放行）。
   assert.match(command, /test "\$\{\{ needs\['contracts-hooks'\]\.result \}\}" = "success"/)
   const summary = quality.steps.find(step => step.name === 'Require every validation surface')
@@ -1221,13 +1236,14 @@ test('H4b full receipt checks match the workflow matrix', scopeFixtureOptions, (
 
   // The rename selects full. Receipt checks must exactly match the current workflow matrix.
   const jobs = workflow.jobs
-  const names = [jobs.quality.name, jobs.scope.name, jobs.contracts.name, jobs['contracts-hooks'].name,
+  const names = [jobs.quality.name, jobs.scope.name, jobs.contracts.name,
+    ...jobs['contracts-hooks'].strategy.matrix.shard.map((n) => `${jobs['contracts-hooks'].name} (${n})`),
     jobs['mac-package'].name, ...CORE_SMOKE_BLOCKING_CHECK_NAMES]
   for (const id of ['unit', 'desktop-linux', 'canvas-acceptance', 'canvas-performance']) {
     const job = jobs[id]
     const shards = id === 'unit' ? [1, 2, 3] : job.strategy.matrix.shard
     names.push(...shards.map((n) => `${job.name} (${n})`))
   }
-  names.push(jobs['design-lab-macos'].name, jobs['design-lab-orphan-macos'].name)
+  names.push(jobs['design-lab-macos'].name, `${jobs['design-lab-orphan'].name} (1)`)
   assert.deepEqual(mergedCheckRequirement({ cwd: remote, commitSha: head }).successOnly.toSorted(), names.toSorted())
 })

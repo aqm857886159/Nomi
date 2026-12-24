@@ -23,6 +23,7 @@ export const MCP_GENERATION_CAPABILITIES = Object.freeze([
   'context',
   'create',
   'plan',
+  'present',
   'preview',
   'read',
   'events',

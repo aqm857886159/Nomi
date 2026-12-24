@@ -7,7 +7,7 @@ import type { Model, Vendor } from "../catalog/types";
 vi.mock("./laneProviderGuard.mjs", async (importOriginal) => {
   const original = await importOriginal<typeof import("./laneProviderGuard.mjs")>();
   // 真实预算是 90s / 300s / 120s / 10 分钟；缩到毫秒级，判活的**结构**不变。
-  return { ...original, LANE_STREAM_WATCHDOG: Object.freeze({ firstResponseMs: 3_000, firstTokenMs: 1_500, idleMs: 1_000 }), MODEL_CALL_CEILING_MS: 3_000 };
+  return { ...original, LANE_STREAM_WATCHDOG: Object.freeze({ firstTokenMs: 1_500, idleMs: 1_000 }), MODEL_CALL_CEILING_MS: 3_000 };
 });
 
 import { callModelOnce, ModelCallCeilingError } from "./laneModelCall.mjs";
@@ -224,15 +224,22 @@ describe("S4 · 余额不足经文本任务那扇门", () => {
     });
   });
 
-  it("429 + type insufficient_quota：载荷类别是余额不足、不可重试（这扇门仍发 3 次：已知残留，挂 S7）", async () => {
-    await withUpstream("openai-compatible", () => reply.http(429, OPENAI_QUOTA_EXHAUSTED), async (model, server) => {
+  it("429 + type insufficient_quota：余额不足只发一次", async () => {
+    await withUpstream("openai-compatible", () => reply.http(429, OPENAI_QUOTA_EXHAUSTED, { "retry-after-ms": "10" }), async (model, server) => {
       const { message } = await callModelOnce({ model, fetch: globalThis.fetch, content: "x", maxRetries: 2, signal: new AbortController().signal });
       expect(parseVendorErrorFromMessage(laneVendorFailureText(message)!)).toMatchObject({ httpStatus: 429, category: "balance", retryable: false });
       expect(classifyGenerationError(laneVendorFailureText(message)!).kind).toBe("balance");
-      // 残留（协调 11-22 定①，本刀不改 modelCallFetch.ts）：重试的是 SDK 那一层（pi-ai `utils/provider-retry.js` 按状态码重试 429），
-      // 不读我们的归类。被拒不扣钱、多等约 1–2 秒；标准开关是响应头 `x-should-retry: false`。改它要碰 electron/ai/（14 天第 6 个 fix），
-      // 先做方向检查，挂 S7。这里钉住今天的次数：哪天这扇门不再重试了，这一行会红，提醒把残留从卡里划掉。
-      expect(server.requests).toHaveLength(3);
+      expect(server.requests).toHaveLength(1);
+    });
+  });
+
+  it.each([500, 502, 503])("瞬时 HTTP %i 仍重试并返回下一次的成功结果", async (status) => {
+    await withUpstream("openai-compatible", index => index === 0
+      ? reply.http(status, { error: { message: "Internal Server Error" } }, { "retry-after-ms": "10" })
+      : reply.text("Recovered"), async (model, server) => {
+      const { message } = await callModelOnce({ model, fetch: globalThis.fetch, content: "x", maxRetries: 2 });
+      expect(server.requests).toHaveLength(2);
+      expect(textOf(message)).toBe("Recovered");
     });
   });
 

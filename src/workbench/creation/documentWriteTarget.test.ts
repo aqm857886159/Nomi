@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
 import { SurfacePortWireError } from '../../../electron/shared/surfacePortBinding'
+import { documentContentHash } from '../../../electron/shared/document/documentContent'
 import {
   assertDocumentWritePreconditions,
   buildDocumentTurnAdmission,
   captureDocumentAnchor,
-  documentContentHash,
   resolveDocumentWriteRange,
   type DocumentTextReader,
 } from './documentWriteTarget'

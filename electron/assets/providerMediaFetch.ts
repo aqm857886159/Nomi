@@ -16,6 +16,7 @@
 import type { HardenedFetchDependencies, HardenedFetchDiagnostics, HardenedFetchResult } from "../hardenedFetch";
 import { hardenedFetch, hardenedFetchDiagnostics } from "../hardenedFetch";
 import { logInfo } from "../logging/logger";
+import type { AssetImportFailure } from "../shared/contracts/assetImportResult";
 import { providerDispatcher, type ProviderNetworkConfig } from "../providerNetwork";
 import {
   PROVIDER_MEDIA_BYTE_CAP,
@@ -96,6 +97,21 @@ export type ProviderLinkProbeOptions = {
 const NOT_A_DEAD_LINK_STATUSES: ReadonlySet<number> = new Set([408, 425, 429, 416]);
 /** 2xx 里这些类型不是媒体：JSON / XML / 网页 / 脚本（文本类由 mediaKindFromContentType 判）。 */
 const TEXTUAL_APPLICATION_TYPE = /^application\/(?:json|xml|xhtml\+xml|javascript)$|\+(?:json|xml)$/;
+
+/** 存不下来，创作者该怎么办：链接死了换一条，连不上等网络，太大换小的，磁盘满腾空间；都不是就只说没存成。 */
+export function providerMediaSaveFailure(error: unknown): AssetImportFailure["reason"] {
+  const code = (error as { code?: unknown } | null)?.code;
+  if (code === "ENOSPC" || code === "EDQUOT") return "no-disk-space";
+  const response = hardenedFetchDiagnostics(error);
+  if (!response) return "import-failed";
+  const { status, declaredBytes, receivedBytes } = response;
+  if (status === null) return "link-unreachable";
+  if (exceedsProviderMediaCap(Math.max(declaredBytes ?? 0, receivedBytes))) return "over-hard-cap";
+  if (status >= 400) return status < 500 && !NOT_A_DEAD_LINK_STATUSES.has(status) ? "link-expired" : "link-unreachable";
+  // 2xx 却回了网页 / JSON / XML：链接还在，东西没了。
+  const type = (response.contentType ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
+  return mediaKindFromContentType(type) === "text" || TEXTUAL_APPLICATION_TYPE.test(type) ? "link-expired" : "link-unreachable";
+}
 
 /** 没声明类型（或声明得不可信）的 2xx：开头是 `<` 或 `{` 就是网页 / XML / JSON 错误体，不是媒体。 */
 function startsLikeMarkupOrJson(head: Uint8Array): boolean {

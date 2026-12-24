@@ -29,10 +29,10 @@
 | 来源 | URL | 日期 | 这条证明了什么 |
 |---|---|---|---|
 
-### 2.2 开源近邻（R5.2，原 R6）
+### 2.2 四层跨界源码与产品对照（R5.2）
 
-| 项目 | file:line | 它怎么做的 | 我们能不能抄 |
-|---|---|---|---|
+| 层（L1 机制 / L2 同类 / L3 交互组件 Icon） | 项目/产品与 LICENSE | 固定 SHA `file:line` 或截图指纹 | 核心做法与暗坑 | L4 落点（引库 / 借心智 / 砍包袱） |
+|---|---|---|---|---|
 
 ### 2.3 自媒体来源（TikHub · 必填）
 
@@ -49,7 +49,7 @@ node scripts/research/tikhub-search.mjs \
   --out docs/research/<date>-<topic>/tikhub/
 ```
 
-产物附件：`docs/research/<date>-<topic>/tikhub/tikhub-search.json` · `…/tikhub-search.md`
+产物附件：`docs/research/<date>-<topic>/tikhub/tikhub-search.json` · `…/tikhub-search.md`（接口契约见 `docs/research/tikhub-api-notes.md`；摘要保持原文前 300 字不改写）
 
 | 平台 | 出处 URL | 作者 | 发布时间 | 观点摘要（原文前 300 字，不改写） | 提到的框架/工具 |
 |---|---|---|---|---|---|

@@ -17,11 +17,12 @@ import { runAgentProbe } from "./_agentProbe.mjs";
 import { mkdirSync, mkdtempSync, existsSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { WALK_SKIPPED_EXIT_CODE } from './_walkSkipCode.mjs'
 
 
 if (!process.env.NOMI_R16) {
   console.log("SKIP storyboard-methodology.walk: 会花少量文本额度。NOMI_R16=1 node tests/ux/storyboard-methodology.walk.mjs 才跑（用 app 已连文本模型）。");
-  process.exit(0);
+  process.exit(WALK_SKIPPED_EXIT_CODE);
 }
 
 // 隔离的 userData（不撞用户真项目/真运行实例），但拷进真 model-catalog.json 复用已连模型 +
@@ -33,7 +34,7 @@ mkdirSync(userDataDir, { recursive: true });
 mkdirSync(projectsDir, { recursive: true });
 const realCatalog = realNomiProfile().catalogPath;
 if (existsSync(realCatalog)) seedRealCredentials({ settingsDir: userDataDir, userDataDir });
-else { console.log(`SKIP: 找不到真 model-catalog.json（${realCatalog}）——app 里接一个文本大脑再跑。`); process.exit(0); }
+else { console.log(`SKIP: 找不到真 model-catalog.json（${realCatalog}）——app 里接一个文本大脑再跑。`); process.exit(WALK_SKIPPED_EXIT_CODE); }
 
 // 一段有「台词长度 + 动作 beat + 运镜 + 情绪」的真戏——给演时换算/物理化/运镜翻译足够材料。
 const STORY =
@@ -59,7 +60,7 @@ try {
   });
   if (!brain) {
     console.log("SKIP: 没找到已连的文本模型（app「模型接入」里接一个文本大脑再跑）。");
-    await app.close(); process.exit(0);
+    await app.close(); process.exit(WALK_SKIPPED_EXIT_CODE);
   }
   console.log(`▶ 用文本大脑 ${brain.vendorKey} · ${brain.modelKey} 跑拆镜头（skill=workbench.storyboard.planner）\n`);
 

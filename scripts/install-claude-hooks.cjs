@@ -38,9 +38,7 @@ const legacyDir = path.join(repoRoot, '.claude', 'hooks')
  * 不是 hook、因此不需要注册的脚本。**白名单必须写理由**——空口豁免就是下一次「写了不挂」的藏身处。
  * `_` 开头的一律当共用层（被别的 hook `source`），不单独注册。
  */
-const NOT_A_HOOK = new Map([
-  ['viol-add.sh', 'violations.log 的写入助手：由人 / reflect-and-propose 技能主动调用，不挂在任何事件上'],
-])
+const NOT_A_HOOK = new Map()
 
 /** 版本化的 hook 脚本（即「必须被注册」的那些）。 */
 function hookScripts() {

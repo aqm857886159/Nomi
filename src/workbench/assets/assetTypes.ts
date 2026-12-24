@@ -43,6 +43,8 @@ export type AssetRef = {
   updatedAt?: string
   /** 渲染地址：界面展示用（nomi-local:// 或 http），不保证 vendor 可达。 */
   renderUrl: string
+  /** 从哪条网页链接存下来的；片段上写的可能还是它。 */
+  originalUrl?: string
   /** 可选小预览，缺省回落 renderUrl。 */
   thumbUrl?: string
   /** 已知的媒体内在尺寸；缺省时展示层会保留自己的安全占位比例。 */

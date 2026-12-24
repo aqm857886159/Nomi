@@ -1,13 +1,11 @@
-import { createRequire } from 'node:module'
 import { chromium } from 'playwright'
 import { expect, it } from 'vitest'
+import { bundleProduct, openProductPage } from '../../../design/productPage.testkit'
 import { readProcessMotionCapability } from './processMotionCapability'
 
 // Retained from the deleted shader walkthrough: the hook still serves GenerationStatusBar.
 it('shares one released capability probe and cleans up live reduced-motion listeners in StrictMode', async () => {
-  const require = createRequire(import.meta.url)
-  const { build } = createRequire(require.resolve('vite/package.json'))('esbuild')
-  const result = await build({ stdin: { contents: `
+  const script = await bundleProduct(`
     import React from 'react'; import { createRoot } from 'react-dom/client';
     import { useReducedProcessMotion } from './src/workbench/generationCanvas/nodes/useReducedProcessMotion';
     let probes=0, released=0; const listeners=new Set();
@@ -27,12 +25,11 @@ it('shares one released capability probe and cleans up live reduced-motion liste
     function App(){const [show,setShow]=React.useState(true);return <><button onClick={()=>setShow(!show)}>Toggle</button>{show&&Array.from({length:8},(_,key)=><Consumer key={key}/>)}</>}
     window.probeStats=()=>({probes,released,listeners:listeners.size});
     createRoot(document.getElementById('root')).render(<React.StrictMode><App/></React.StrictMode>);
-  `, resolveDir: process.cwd(), loader: 'tsx' }, bundle: true, write: false, platform: 'browser', format: 'iife', define: { 'process.env.NODE_ENV': '"development"' } })
+  `)
   const browser = await chromium.launch()
   try {
     const page = await browser.newPage({ reducedMotion: 'no-preference' })
-    await page.setContent('<main id="root"></main>')
-    await page.addScriptTag({ content: result.outputFiles[0].text })
+    await openProductPage(page, { scripts: [script] })
     const visible = (value: string) => page.waitForFunction(value => document.querySelectorAll(`[data-reduced="${value}"]`).length === 8, value)
     const stats = () => page.evaluate('window.probeStats()')
     await visible('false')

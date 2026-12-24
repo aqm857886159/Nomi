@@ -1,9 +1,9 @@
 import fs from 'node:fs'
+import net from 'node:net'
 import path from 'node:path'
 import os from 'node:os'
 import { pathToFileURL } from 'node:url'
 import { spawnSync } from 'node:child_process'
-import { chromium } from '@playwright/test'
 import { describe, expect, it, vi } from 'vitest'
 import { makeTempDir } from '../../../scripts/_test-temp.mjs'
 import { cacheKey, localConfigSource, readRelativeReport, runLocalRelative, withBaselineSource } from './localRelative.mjs'
@@ -12,7 +12,69 @@ const inputs = { runner: { platform: 'darwin', arch: 'arm64', osVersion: '26.5' 
 const spec = (id, errors = [], attachments = []) => ({ title: `状态 ${id} · 示例`, tests: [{ results: [{ status: errors.length ? 'failed' : 'passed', errors, attachments }] }] })
 const report = (specs, errors = []) => ({ errors, suites: [{ title: 'file', suites: [{ title: 'design lab · settings', specs }] }] })
 
+// 小仓库：真 git 工作树、真 Playwright、真 Chromium，只有页面是假的一格。
+// Playwright 单独拷一份进去：和本测试进程用的不是同一份，正是「两边装的不一样」时的样子。
+async function relativeRepo() {
+  const root = fs.realpathSync(makeTempDir('nomi-relative-real-'))
+  const git = (...args) => {
+    const result = spawnSync('git', args, { cwd: root, encoding: 'utf8' })
+    if (result.status !== 0) throw new Error(result.stderr)
+    return result.stdout
+  }
+  const write = (file, text) => { fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true }); fs.writeFileSync(path.join(root, file), text) }
+  const testPackage = fs.realpathSync('node_modules/@playwright/test')
+  const playwright = fs.realpathSync(path.join(testPackage, '../../playwright'))
+  for (const [name, from] of [['@playwright/test', testPackage], ['playwright', playwright], ['playwright-core', fs.realpathSync(path.join(playwright, '../playwright-core'))]]) {
+    fs.cpSync(from, path.join(root, 'node_modules', name), { recursive: true })
+  }
+  fs.mkdirSync(path.join(root, 'node_modules/.bin'))
+  fs.symlinkSync('../@playwright/test/cli.js', path.join(root, 'node_modules/.bin/playwright'))
+  write('package.json', '{"private":true}')
+  write('pnpm-lock.yaml', 'lock')
+  write('page.html', '<body style="margin:0;background:rgb(0,128,0)">')
+  write('serve.mjs', `import fs from 'node:fs'
+import http from 'node:http'
+http.createServer((_, reply) => reply.setHeader('content-type', 'text/html').end(fs.readFileSync(new URL('page.html', import.meta.url)))).listen(Number(process.argv[2]), '127.0.0.1')`)
+  const free = net.createServer()
+  const port = await new Promise((resolve) => free.listen(0, '127.0.0.1', () => resolve(free.address().port)))
+  await new Promise((resolve) => free.close(resolve))
+  const origin = `http://127.0.0.1:${port}`
+  write('tests/ux/design-lab/playwright.config.mjs', `export default { testMatch: /visual\\.spec\\.mjs$/, workers: 1, updateSnapshots: 'none', use: { baseURL: '${origin}' }, webServer: { command: 'node serve.mjs ${port}', url: '${origin}' } }`)
+  write('tests/ux/design-lab/labOwnershipSetup.mjs', 'export default () => {}')
+  write('tests/ux/design-lab/labServer.mjs', "export const labOriginFor = () => 'http://127.0.0.1:5197'")
+  write('tests/ux/design-lab/lab.visual.spec.mjs', `import { expect, test } from '@playwright/test'
+test.describe('design lab · demo', () => {
+  test('状态 one · 示例', async ({ page }) => {
+    await page.goto('/')
+    await expect(page).toHaveScreenshot(['demo', 'one.png'])
+  })
+})`)
+  git('init', '--quiet')
+  git('add', 'package.json', 'pnpm-lock.yaml', 'page.html', 'serve.mjs', 'tests')
+  git('-c', 'commit.gpgsign=false', '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', 'commit', '--quiet', '-m', 'fixture')
+  git('update-ref', 'refs/remotes/origin/main', 'HEAD')
+  return { root, git, write }
+}
+
 describe('本机相对视觉检查', () => {
+  it('真跑一趟：没改就说没变，改了一格就点名那一格；两边各装一份 Playwright 也比得出来', async () => {
+    const { root, git, write } = await relativeRepo()
+    const homedir = vi.spyOn(os, 'homedir').mockReturnValue(root)
+    const compare = async () => {
+      const code = await runLocalRelative({ repoRoot: root, runner: inputs.runner, calibration: { viewport: { width: 200, height: 100, deviceScaleFactor: 1 }, colorScheme: 'light' }, resultsDir: path.join(root, 'results') })
+      return { code, ...JSON.parse(fs.readFileSync(path.join(root, 'outputs/design-lab/relative.json'), 'utf8')) }
+    }
+    try {
+      expect(await compare()).toMatchObject({ code: 0, status: 'complete', cacheHit: false, compared: 1, changed: [], added: [], removed: [] })
+      write('page.html', '<body style="margin:0;background:rgb(200,0,0)">')
+      const second = await compare()
+      expect(second).toMatchObject({ code: 0, status: 'complete', cacheHit: true, compared: 1 })
+      expect(second.changed.map(({ name }) => name)).toEqual(['demo/one'])
+      expect(git('worktree', 'list', '--porcelain').match(/^worktree /gm)).toHaveLength(1)
+    } finally {
+      homedir.mockRestore()
+    }
+  }, 120_000)
   it('缓存隔离机器、浏览器、视口和基准提交', () => {
     expect(cacheKey(inputs)).toBe(cacheKey({ ...inputs }))
     for (const replacement of [{ host: 'other' }, { runner: { ...inputs.runner, osVersion: '26.7' } }, { browser: 'Chromium 146' }, { viewport: { ...inputs.viewport, width: 1280 } }, { commit: 'def' }]) {
@@ -78,7 +140,6 @@ describe('本机相对视觉检查', () => {
     git('-c', 'commit.gpgsign=false', '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', 'commit', '--quiet', '-m', 'fixture')
     git('update-ref', 'refs/remotes/origin/main', 'HEAD')
     const homedir = vi.spyOn(os, 'homedir').mockReturnValue(root)
-    const launch = vi.spyOn(chromium, 'launch').mockResolvedValue({ version: () => 'test-engine', close: async () => {} })
     try {
       expect(await runLocalRelative({ repoRoot: root, runner: inputs.runner, calibration: { viewport: inputs.viewport, colorScheme: inputs.colorScheme }, resultsDir: path.join(root, 'results') })).toBe(1)
       const receipt = JSON.parse(fs.readFileSync(path.join(root, 'outputs/design-lab/relative.json'), 'utf8'))
@@ -87,7 +148,6 @@ describe('本机相对视觉检查', () => {
       expect(git('worktree', 'list', '--porcelain').match(/^worktree /gm)).toHaveLength(1)
     } finally {
       homedir.mockRestore()
-      launch.mockRestore()
     }
   })
 

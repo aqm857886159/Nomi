@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "projectId": "old-film",
+  "createdAt": "2026-12-23T11:03:07.240Z",
+  "timeline": {
+    "fps": 30,
+    "durationFrames": 30,
+    "range": {
+      "startFrame": 0,
+      "endFrame": 30
+    },
+    "tracks": []
+  },
+  "profile": {
+    "preset": "publish",
+    "container": "mp4",
+    "videoCodec": "h264",
+    "audioCodec": "none",
+    "audioMode": "mute",
+    "width": 1280,
+    "height": 720,
+    "fps": 30,
+    "pixelFormat": "yuv420p",
+    "quality": "small"
+  },
+  "assets": {},
+  "diagnostics": {
+    "warnings": [
+      "Timeline has no image or video clips to render.",
+      "Timeline model exposes image/video/audio clips and text overlays; effect and keyframe entities are not first-class timeline tracks yet.",
+      "Renderer request omits effect/keyframe tracks instead of synthesizing unsupported timeline data."
+    ]
+  },
+  "execution": {
+    "backend": "webm"
+  }
+}

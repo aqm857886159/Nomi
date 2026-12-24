@@ -31,7 +31,7 @@ export function splitFailedRetries(rows: readonly TaskCenterProjection[]): Faile
   for (const row of rows) {
     if (row.kind !== 'generation' || seen.has(row.nodeId)) continue
     const action = row.action
-    if (action?.kind === 'retry_generation') out.regenerate.push(row.nodeId)
+    if (action?.kind === 'retry_generation' || (action?.kind === 'fix_failure' && action.batchRetry)) out.regenerate.push(row.nodeId)
     else if (action?.kind === 'retry_sample_final') out.sampleFinals.push({ nodeId: row.nodeId, sampleFinal: action.sampleFinal })
     else continue
     seen.add(row.nodeId)
@@ -77,7 +77,7 @@ export async function retryFailedGenerationRows(rows: readonly TaskCenterProject
     initiator: 'user',
     price,
     title: i18n.t('generationCommon.batchPlan.startTitle'),
-    message: describeGenerationCost(spendNodes.length, kinds.size === 1 ? [...kinds][0] : 'mixed', await withGenerationEtaStats(generationCostContextForNodes(spendNodes, project.binding.projectId))),
+    message: describeGenerationCost(spendNodes.length, kinds.size === 1 ? [...kinds][0] : 'mixed', await withGenerationEtaStats(generationCostContextForNodes(spendNodes, project.binding.projectId)), price),
     confirmLabel: i18n.t('generationCommon.batchPlan.confirmGenerate'),
   })
   if (!ok || !isProjectExecutionContextCurrent(project)) return []
