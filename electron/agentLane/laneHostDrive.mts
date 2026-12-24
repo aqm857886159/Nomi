@@ -2,6 +2,7 @@ import { laneFailureOfThrown, renderLaneToolFailure } from '../shared/agentLane/
 import { sanitizeCapabilityErrorText, toolFailureAdvice, toolField } from '../shared/agentCapabilities/capabilityErrorProjection.js';
 // Agent lane · `pi-agent-core@1.7.0` `Agent` 驱动循环、工具前后钩子与崩溃恢复
 import { randomUUID } from 'node:crypto';
+import { setTimeout as delay } from 'node:timers/promises';
 import { Agent, type AgentMessage, type AgentOptions } from '@earendil-works/pi-agent-core';
 import { convertToLlm as convertCodingAgentMessagesToLlm } from '@earendil-works/pi-coding-agent';
 import {
@@ -34,7 +35,6 @@ import {
   renderLaneAuthoritySection,
   replayInterruptedToolCalls,
   settleLaneToolResult,
-  sleepAbortable,
   type LaneOrderObservation,
   type LiveLaneOperation,
   type QueuedMessageRecord,
@@ -638,7 +638,13 @@ export function createLaneHostDrive(deps: {
             nextAttemptAt: Date.now() + delayMs,
           };
           publish();
-          const slept = await sleepAbortable(delayMs, op.abortController.signal);
+          let slept = true;
+          try {
+            await delay(delayMs, undefined, { signal: op.abortController.signal });
+          } catch (error) {
+            if (!op.abortController.signal.aborted && (error as { name?: string })?.name !== 'AbortError') throw error;
+            slept = false;
+          }
           if (!slept || op.abortRequested || isClosed()) {
             status = 'aborted';
             break;
