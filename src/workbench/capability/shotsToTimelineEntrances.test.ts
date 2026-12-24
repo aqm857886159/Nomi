@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { resetAdoptionRegistry } from '../adoption/adoptionProposalRegistry'
 import { arrangeStoryboardToTimeline } from '../generationCanvas/agent/sendStoryboardToTimeline'
 import { sendFrameToTimeline } from '../generationCanvas/agent/sendFrameToTimeline'
@@ -6,11 +6,17 @@ import type { GenerationCanvasNode } from '../generationCanvas/model/generationC
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { createTimelineHistory } from '../history/historyMiddleware'
 import { createProjectSessionTestHarness } from '../project/projectSessionTestHarness'
-import { timelineContentOf } from '../timeline/kernel/timelineKernel'
+import { timelineContentOf, timelineRevision } from '../timeline/kernel/timelineKernel'
 import { loadTimeline } from '../timeline/kernel/timelineSavedForm'
 import type { TimelineClip } from '../timeline/timelineTypes'
 import { useWorkbenchStore } from '../workbenchStore'
 import { handleCapabilityApply } from './capabilityApplyHandler'
+
+// 单测里没有浏览器，读不出视频多长；这几镜都是 2 秒。
+vi.mock('../../media/videoDurationProbe', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../media/videoDurationProbe')>(),
+  readVideoMetadata: async () => ({ durationSeconds: 2, aspectRatio: undefined }),
+}))
 
 // 不经过 Agent 也能把镜头排上时间轴的三个入口。给 Agent 用的旧操作删了，这三处照旧能用。
 
@@ -73,4 +79,25 @@ describe.each(ENTRANCES)('%s', (_name, send) => {
     expect(lane('videoTrack')).toEqual(['one 0-60', 'two 60-120'])
     expect(lane('audioTrack')).toEqual(['node-music 30-390'])
   })
+})
+
+// 弹不出确认框的外部助手，接片尾不问人（见 electron/capabilityCore/mcpTimelineConfirmation.ts）。敢不问，靠的是这一条：创作者按一次撤销就全退。
+it('外部助手一笔里接两次、同一镜写两遍：照它写的顺序放，创作者撤销一步退掉整笔', async () => {
+  const before = open([clip('old', 0, 90)], [clip('music', 0, 390, 'audio')])
+  const session = createProjectSessionTestHarness()
+  try {
+    await session.open('project-outside')
+    await expect(handleCapabilityApply('timeline.write', {
+      projectId: 'project-outside', operation: 'apply',
+      plan: {
+        planId: 'p-1', baseRevision: timelineRevision(live()), summary: 's',
+        operations: [{ kind: 'place', items: [{ sourceId: 'two' }, { sourceId: 'one' }] }, { kind: 'place', items: [{ sourceId: 'two' }] }],
+      },
+    })).resolves.toMatchObject({ ok: true, applied: true })
+    expect(lane('videoTrack')).toEqual(['node-old 0-90', 'two 90-150', 'one 150-210', 'two 210-270'])
+    expect(lane('audioTrack')).toEqual(['node-music 0-390'])
+    expect(useWorkbenchStore.getState().timelineHistory.entries.pastStates).toHaveLength(1)
+    useWorkbenchStore.getState().undoTimeline()
+    expect(timelineContentOf(live())).toEqual(timelineContentOf(before))
+  } finally { session.dispose() }
 })
