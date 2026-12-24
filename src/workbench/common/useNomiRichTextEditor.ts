@@ -2,7 +2,7 @@ import React from 'react'
 import { useEditor, type Editor, type JSONContent, type UseEditorOptions } from '@tiptap/react'
 import { createNodeFromContent, markInputRule, markPasteRule, type AnyExtension, type EditorOptions } from '@tiptap/core'
 import { Fragment, Slice } from '@tiptap/pm/model'
-import { TextSelection } from '@tiptap/pm/state'
+import { Selection, TextSelection, type EditorState } from '@tiptap/pm/state'
 import StarterKit from '@tiptap/starter-kit'
 import Placeholder from '@tiptap/extension-placeholder'
 import { Highlight } from '@tiptap/extension-highlight'
@@ -65,6 +65,8 @@ export type NomiEditorOwner<V> = {
   getSnapshot: () => V
   /** 编辑器里的内容变了（创作者编辑）。`previous` 按需取：这次编辑之前的那一版。 */
   write: (next: V, previous: () => V) => void
+  /** 要让撤销记录活过实例的才给（文稿）。按那一版值的对象记：值换过就认不到；没人再用那个对象，记录跟着回收。 */
+  leftUndo?: WeakMap<object, EditorState>
 }
 
 /** owner 的读口（谁的字、subscribe / getSnapshot）：宿主一层层往下交，到编辑器那一层再配上写口。 */
@@ -118,7 +120,7 @@ function docsAreEqual(editor: Editor, content: JSONContent): boolean {
  *     读的是 owner 此刻的值，不是上一次渲染拿到的值（藏起期间 effect 断开、渲染可能被 memo 挡住，渲染值会旧）。
  *     这是初始文档，不是一次编辑：不进撤销历史、不发 update（不回写），也不会空一帧。受控同步账从这一版重开。
  *   · 一个实例只属于一份字：owner 的 id 变了（换篇、换对话）就换一个实例，撤销历史跟着旧的那个走，退不到别人的字里；
- *     旧实例拆掉之前来的字，仍写给它自己那一份。
+ *     旧实例拆掉之前来的字，仍写给它自己那一份。owner 给了 leftUndo，回到同一版内容时撤销接着用。
  *   · 回写：只有改了文档、且值真的变了的编辑才写给 owner（账见 controlledEditorSync.ts）。
  *   · 外部写入：owner 的值真来自外部才写进编辑器（不发 update）；自己发出去的回声、和当前文档等价的写法都不写。
  */
@@ -152,6 +154,20 @@ export function useNomiTiptapEditor<V>(options: NomiTiptapEditorOptions<V>, deps
         const truth = ownerRef.current.getSnapshot()
         created.setOptions({ content: codecRef.current.toDoc(truth, created.schema) })
         sync.reset(codecRef.current.keyOf(truth))
+        const left = ownerRef.current.leftUndo?.get(truth as object)
+        if (!left) return
+        // 撤销记录里的字属于留下它的那份 schema，新实例沿用同一份才接得上。
+        created.schema = created.extensionManager.schema = left.schema
+        created.view.updateState(left)
+      },
+      onUnmount: ({ editor: gone }) => {
+        const { leftUndo, getSnapshot } = ownerRef.current
+        const truth = getSnapshot()
+        if (!leftUndo || !docsAreEqual(gone, codecRef.current.toDoc(truth, gone.schema))) return
+        // 只留撤销记录：选区、改写会话这些不跟着回来。
+        const plugins = gone.state.plugins.filter((plugin) => (plugin as unknown as { key: string }).key === 'history$')
+        const { tr } = gone.state
+        leftUndo.set(truth as object, gone.state.apply(tr.setSelection(Selection.atStart(tr.doc))).reconfigure({ plugins }))
       },
       onUpdate: ({ editor: current, transaction }) => {
         if (!transaction.docChanged) return

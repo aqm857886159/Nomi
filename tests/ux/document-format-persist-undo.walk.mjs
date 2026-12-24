@@ -2,7 +2,8 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 // 文稿编辑器「格式标记」和「撤销只退自己这一篇」走查（真 Electron，零额度）。三件事，各是一个用户一眼看得见的东西：
 //   A 链接不丢：工具条点「链接」→ 落盘的文稿里要有 link mark → 重开应用，文字还是链接。
 //   B 一次撤销：工具条点「加粗」→ 只按一次「撤销」，加粗就该没了（不多出一条看不见的撤销记录）。
-//   C 两篇来回切：在甲篇写一个字 → 切到乙篇 → 一路撤销，乙篇还是乙篇；切回甲篇再一路撤销，甲篇不会变成乙篇。
+//   C 两篇来回切：在甲篇写一个字 → 切到乙篇 → 一路撤销，乙篇还是乙篇；切回甲篇，撤一次只退那个字，
+//     一路撤到底甲篇也不会变成乙篇，再一路重做全回来。
 //     看画面，也看盘上（正式版 v0.25.1 会把整篇换掉并存进项目）。
 // 同一条走查还把别的行内格式逐个点一遍，落盘后逐个核对，列出「保存后丢不丢」的表。
 // 红灯语义：落盘文稿缺 mark / 撤销一次后加粗还在，都是真 bug，不是走查脾气。
@@ -120,12 +121,15 @@ async function openDocument(win, title, line) {
   await expectVisible(win.locator('.workbench-editor__content p', { hasText: line }).first(), `没切到「${title}」`)
 }
 
-/** 点进正文，一路按撤销，回画面上剩下的字。 */
-async function undoAll(win) {
+/** 点进正文，按这么多次撤销（或重做），回画面上剩下的字。 */
+async function press(win, key, times) {
   await win.locator('.workbench-editor__content p').last().click()
-  for (let index = 0; index < 5; index += 1) await win.keyboard.press('ControlOrMeta+z')
+  for (let index = 0; index < times; index += 1) await win.keyboard.press(key)
   return editorText(win)
 }
+
+const UNDO = 'ControlOrMeta+z'
+const REDO = 'ControlOrMeta+Shift+z'
 
 /** 三击选中整段文字，从工具栏或「更多」菜单应用格式。 */
 async function formatLine(win, text, id) {
@@ -176,17 +180,23 @@ try {
 
   // C：两篇来回切。先等上面的字都存完，再写、切、撤销。
   const secondText = '第二稿的第一句|第二稿的第二句'
+  const before = await editorText(win)
   await win.locator('.workbench-editor__content p').last().click()
   await win.keyboard.press('End')
   await win.keyboard.type('好')
   const written = await editorText(win)
   await openDocument(win, '第二稿', '第二稿的第二句')
-  const second = await undoAll(win)
+  const second = await press(win, UNDO, 5)
   record('C 切到第二稿一路撤销·界面', second === secondText, second)
   await screenshotSettled(win, { path: path.join(shotsDir, '03-switched-undone.png') })
   await openDocument(win, '格式稿', '撤销行')
-  const back = await undoAll(win)
-  record('C 切回来一路撤销·界面', back === written, back)
+  const back = await press(win, UNDO, 1)
+  record('C 切回来撤一次只退那个字·界面', back === before && back !== written, back)
+  const bottom = await press(win, UNDO, 12)
+  record('C 切回来一路撤销·界面', bottom === before, bottom)
+  const again = await press(win, REDO, 13)
+  record('C 一路重做全回来·界面', again === written, again)
+  await screenshotSettled(win, { path: path.join(shotsDir, '04-back-redone.png') })
   // 回项目库会先把没存的存完，这时盘上就是最后的样子。
   await leaveProjectIfOpen(win)
   const saved = persistedTexts(firstRoot)

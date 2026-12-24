@@ -36,5 +36,5 @@
     "src/workbench/generationCanvas/nodes/NodeGenerationComposer.tsx"
   ],
   "since": "2026-09-28",
-  "notes": "PR #910（合同 docs/fixes/2026-09-28-react19-tiptap-selection.root-cause.json）：升 React 19 后画布提示词框选区错乱。每个 TipTap 面都经 useNomiTiptapEditor 拿编辑器，React 19 的生命周期策略钉在这一处；一个挂载期只有一个 EditorView 拥有 DOM 选区。eslint no-restricted-imports 拒绝别处直接 import useEditor，守门走查 tests/ux/canvas-shortcuts.walk.mjs。原生键盘导航接手选区时，setSelectionOrigin 结束聚焦恢复，防止回到行首被当作浏览器重置。上游通过 useNomiTiptapEditor.browser.test.ts 两个聚焦用例和 C19 后撤补丁。 2026-12-24：一个编辑器实例只属于一份文字。owner 的 id 必填（文稿号、节点号、镜头号、项目加对话），id 变了由入口换实例，撤销记录跟着旧的走；宿主不另外清撤销，也不用「不进历史」绕。方向检查 docs/engineering/direction-checks/2026-12-24-editor-content-rules.md。"
+  "notes": "PR #910（合同 docs/fixes/2026-09-28-react19-tiptap-selection.root-cause.json）：升 React 19 后画布提示词框选区错乱。每个 TipTap 面都经 useNomiTiptapEditor 拿编辑器，React 19 的生命周期策略钉在这一处；一个挂载期只有一个 EditorView 拥有 DOM 选区。eslint no-restricted-imports 拒绝别处直接 import useEditor，守门走查 tests/ux/canvas-shortcuts.walk.mjs。原生键盘导航接手选区时，setSelectionOrigin 结束聚焦恢复，防止回到行首被当作浏览器重置。上游通过 useNomiTiptapEditor.browser.test.ts 两个聚焦用例和 C19 后撤补丁。 2026-12-24：一个编辑器实例只属于一份文字。owner 的 id 必填（文稿号、节点号、镜头号、项目加对话），id 变了由入口换实例，撤销记录跟着旧的走；文稿另给 leftUndo，按离开时那一版内容的对象记着，回来还是同一版才接上，项目关了、文稿删了就跟着回收；宿主不另外清撤销，也不用「不进历史」绕。方向检查 docs/engineering/direction-checks/2026-12-24-editor-content-rules.md。"
 }

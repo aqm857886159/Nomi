@@ -3,7 +3,7 @@ import { workspacePanelFrame, workspacePanelHeader } from '../WorkspacePanelFram
 import { CreationDocumentSwitcher } from './CreationDocumentSwitcher'
 import { useTranslation } from 'react-i18next'
 import { EditorContent, useEditorState, type Editor, type JSONContent } from '@tiptap/react'
-import type { Transaction } from '@tiptap/pm/state'
+import type { EditorState, Transaction } from '@tiptap/pm/state'
 import SelectionGeneratePopover from './SelectionGeneratePopover'
 import { AiRewriteBar } from './aiRewrite/AiRewriteBar'
 import { toast } from '../../ui/toast'
@@ -34,7 +34,8 @@ import { sameDocumentContent } from './sameDocumentContent'
 // 5 簇封顶（§1.5 硬规则），每个簇都是往已有语义里补成员，不新增平铺簇。
 // 窄时（2026-11-07 窄窗拍板 WindowNarrow / creation.toolbar-overflow）：格式簇放不下的按钮从右往左收进「⋯」，
 // 只按「量出来放不下」收，不按窗口宽写断点；撤销 / 重做不在可收的那一排里，永远钉在右端。
-const EMPTY_DOCUMENT: JSONContent = { type: 'doc', content: [] }
+/** 离开一篇时留下的撤销记录，回来接着用（怎么认、什么时候放掉见 NomiEditorOwner.leftUndo）。 */
+const leftUndo = new WeakMap<object, EditorState>()
 
 const TOOLBAR_LEFT_GROUPS: readonly (readonly string[])[] = [
   ['bold', 'italic', 'strike', 'highlight'],
@@ -120,16 +121,13 @@ const documentOf = (id: string): WorkbenchDocument | undefined =>
 
 /** 一篇文稿正文的 owner：按文稿号读、按文稿号写，不管此刻激活的是哪篇。这篇已经删掉就不写，删了的不会被写回来。 */
 function documentBodyOwner(id: string): NomiEditorOwner<JSONContent> {
-  // 按原始 contentJson 的引用记住规整结果，同一份正文每次读到同一个对象。
-  let last: { raw: unknown; content: JSONContent } | null = null
+  // store 里的正文写进去时已经规整过，直接用那个对象；这篇删掉以后停在最后那一版。
+  let last: JSONContent = { type: 'doc', content: [] }
   return {
     id,
+    leftUndo,
     subscribe: useWorkbenchStore.subscribe,
-    getSnapshot: () => {
-      const raw = documentOf(id)?.contentJson
-      if (!last || last.raw !== raw) last = { raw, content: raw ? normalizeWorkbenchContentJson(raw) as JSONContent : EMPTY_DOCUMENT }
-      return last.content
-    },
+    getSnapshot: () => (last = (documentOf(id)?.contentJson as JSONContent | undefined) ?? last),
     write: (contentJson) => {
       const current = documentOf(id)
       // Tiptap can emit an initialization update even when its JSON is

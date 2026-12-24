@@ -32,13 +32,14 @@ useWorkbenchStore.setState({
   ],
   activeDocumentId: 'A',
 })
-/** 从这个项目直接换到它的复制品：文稿号一样，字不一样。先清空旧项目，读完盘再装进新的（NomiStudioApp 的次序）。 */
-window.openCopiedProject = async () => {
+/** 从这个项目直接换到它的复制品（或关掉再打开）：文稿号一样，字是盘上那几行。先清空旧项目，读完盘再装进新的（NomiStudioApp 的次序）。 */
+window.openCopiedProject = async (lines = ['Copy one.', 'Copy two.'], other) => {
   workbenchStoreLifetime.releaseProject()
   await new Promise((done) => setTimeout(done, 20))
-  useWorkbenchStore.setState({ workbenchDocuments: [{ ...base, id: 'A', title: 'A', contentJson: doc(['Copy one.', 'Copy two.']), updatedAt: 1 }], activeDocumentId: 'A' })
+  useWorkbenchStore.setState({ workbenchDocuments: [{ ...base, id: 'A', title: 'A', contentJson: doc(lines), updatedAt: 1 }, ...(other ? [{ ...base, id: 'B', title: 'B', contentJson: doc(other), updatedAt: 1 }] : [])], activeDocumentId: 'A' })
 }
 window.bodies = () => Object.fromEntries(store().workbenchDocuments.map((item) => [item.id, docToPlainText(item.contentJson)]))
+window.saved = (id) => store().workbenchDocuments.find((item) => item.id === id).contentJson
 window.stamps = () => Object.fromEntries(store().workbenchDocuments.map((item) => [item.id, item.updatedAt]))
 window.open = (id) => store().setActiveDocumentId(id)
 window.remove = (id) => store().deleteWorkbenchDocument(id)
@@ -89,6 +90,8 @@ const typeAtEnd = async (text: string): Promise<void> => {
   await press('End')
   await page.keyboard.type(text)
 }
+/** 过了一秒：撤销按时间分步，半秒以内接着写的算同一步。 */
+const secondLater = (): Promise<void> => call('(() => { const now = Date.now; Date.now = () => now() + 1000 })()')
 /** 选中第一句，开 AI 编辑，等结果出来；焦点此时在改写条的输入框里。 */
 const rewriteFirstLine = async (): Promise<void> => {
   await page.locator(`${EDITOR} p`).first().click({ position: { x: 1, y: 8 } })
@@ -129,18 +132,85 @@ describe('写作页：两篇文稿各是各的', () => {
     await open('A')
     await page.locator(EDITOR).click()
     await press(UNDO, 6)
-    expect(await bodies()).toEqual({ A: `${A}!`, B })
+    expect(await bodies()).toEqual({ A, B })
   })
 
-  it('在甲篇打一个字，切去乙篇再切回来，一路撤销，甲篇不会变成乙篇', async () => {
+  it('在甲篇打一个字，切去乙篇翻一眼再回来：撤销一次只退掉这个字，再撤也不会变成乙篇；重做、接着排版都照常', async () => {
     await typeAtEnd('好')
     await open('B')
+    expect(await call('window.liveEditor().can().undo()')).toBe(false)
     await open('A')
     await page.locator(EDITOR).click()
-    for (let step = 0; step < 4; step += 1) {
+    for (let step = 0; step < 3; step += 1) {
       await press(UNDO)
-      expect(await bodies()).toEqual({ A: `${A}好`, B })
+      expect(await bodies()).toEqual({ A, B })
     }
+    await press('ControlOrMeta+Shift+z')
+    expect(await bodies()).toEqual({ A: `${A}好`, B })
+    await typeAtEnd('吗')
+    for (const command of ['toggleHeading({ level: 2 })', 'toggleTaskList()', 'toggleBulletList()', 'toggleCodeBlock()']) {
+      await secondLater()
+      expect(await call(`window.liveEditor().commands.${command}`)).toBe(true)
+      await press(UNDO)
+      expect(await bodies()).toEqual({ A: `${A}好吗`, B })
+    }
+    await press('Enter')
+    await page.keyboard.type('- 船票')
+    expect(await page.locator(`${EDITOR} li`).textContent()).toBe('船票')
+  })
+
+  it('来回翻好几趟，每一趟写的都还能一步一步退回去', async () => {
+    for (const text of ['1', '2', '3']) { await typeAtEnd(text); await open('B'); await open('A'); await secondLater() }
+    await page.locator(EDITOR).click()
+    for (const rest of ['12', '1', '']) {
+      await press(UNDO)
+      expect(await bodies()).toEqual({ A: `${A}${rest}`, B })
+    }
+  })
+
+  it('离开的时候助手改过甲篇：切回来撤销是灰的，助手写的还在', async () => {
+    await typeAtEnd('!')
+    await open('B')
+    await call(`window.writeFromOutside('A', ['A one.', 'A two.!', 'From the Agent.'])`)
+    await open('A')
+    expect(await call('window.liveEditor().can().undo()')).toBe(false)
+    await page.locator(EDITOR).click()
+    await press(UNDO, 3)
+    expect(await bodies()).toEqual({ A: `${A}!\nFrom the Agent.`, B })
+  })
+
+  it('助手刚写进来就切走：切回来是助手写的那一版，撤销不会拿旧的盖掉它', async () => {
+    await typeAtEnd('!')
+    await call(`(() => { window.writeFromOutside('A', ['A one.', 'A two.', 'From the Agent.']); window.open('B') })()`)
+    await page.locator(EDITOR).filter({ hasText: 'B two.' }).waitFor()
+    await open('A')
+    await page.locator(EDITOR).filter({ hasText: 'From the Agent.' }).click()
+    await press(UNDO, 3)
+    expect((await bodies()).A).not.toContain('B')
+    await press('ControlOrMeta+Shift+z', 3)
+    expect(await bodies()).toEqual({ A: `${A}\nFrom the Agent.`, B })
+  })
+
+  it('文稿删了、项目关了，留着的撤销记录跟着放掉', async () => {
+    for (const leave of [`window.remove('A')`, `window.openCopiedProject()`]) {
+      await open('A')
+      await typeAtEnd('!')
+      // 记录挂在 store 里那份正文上：那份正文没人拿着了，记录才放得掉。
+      await call(`(() => { window.kept = new WeakRef(window.saved('A')) })()`)
+      await open('B')
+      await call(leave)
+      await typeAtEnd('?')
+      await expect.poll(async () => { await page.requestGC(); return call('Boolean(window.kept.deref())') }).toBe(false)
+      if (leave.includes('remove')) await call(`window.openCopiedProject(['A one.', 'A two.'], ['B one.', 'B two.'])`)
+    }
+  })
+
+  it('选着一句切走再回来：没有选着的字，也没有改写条冒出来', async () => {
+    await rewriteFirstLine()
+    await open('B')
+    await open('A')
+    expect(await call('window.liveEditor().state.selection.empty')).toBe(true)
+    expect(await page.locator('.workbench-ai-rewrite-bar').count()).toBe(0)
   })
 
   it('来回翻很多趟，离开过的编辑器不会一个个攒着', async () => {
@@ -150,8 +220,8 @@ describe('写作页：两篇文稿各是各的', () => {
       await call('window.seen.push(new WeakRef(window.liveEditor()))')
     }
     await page.requestGC()
-    // 现在这个在用，刚离开的那个还有人拿着；再早的都得放掉。
-    expect(await call('window.seen.slice(0, -2).filter((ref) => ref.deref()).length')).toBe(0)
+    // 现在这个在用，刚离开的那个还有人拿着，乙篇的第一个也留着（乙篇的撤销记录用的是它那份 schema）；中间的都得放掉。
+    expect(await call('window.seen.slice(1, -2).filter((ref) => ref.deref()).length')).toBe(0)
   })
 
   it('新建一篇以后撤销，新的那篇还是空的', async () => {
@@ -215,6 +285,14 @@ describe('写作页：两篇文稿各是各的', () => {
     await page.locator(EDITOR).filter({ hasText: 'Copy two.' }).click()
     await press(UNDO, 4)
     expect(await bodies()).toEqual({ A: 'Copy one.\nCopy two.' })
+  })
+
+  it('关掉项目再打开，字一个不差，撤销也从头记', async () => {
+    await typeAtEnd('!')
+    await open('B')
+    await call(`window.openCopiedProject(['A one.', 'A two.!'])`)
+    await page.locator(EDITOR).filter({ hasText: 'A two.!' }).waitFor()
+    expect(await call('window.liveEditor().can().undo()')).toBe(false)
   })
 
   it('只是来回切，两篇都不算改过', async () => {
