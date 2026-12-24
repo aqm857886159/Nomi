@@ -7,7 +7,7 @@ import { COLLAPSED_GROUP_CARD_SIZE, projectCollapsedGroups } from '../model/canv
 import { frameBoundsFromMembers, frameRectsOverlap, type CanvasFrameRect } from '../model/canvasFrameBounds'
 import type { GenerationCanvasEdge, GenerationCanvasNode, NodeGroup } from '../model/generationCanvasTypes'
 import { resolveNodeVisualSize } from '../nodes/nodeSizing'
-import { throughDisk } from '../testSupport/canvasEventDisk'
+import { throughDisk } from './testSupport/canvasEventDisk'
 import { useGenerationCanvasStore } from './generationCanvasStore'
 import { tidyCanvasLayout } from './tidyCanvasLayout'
 

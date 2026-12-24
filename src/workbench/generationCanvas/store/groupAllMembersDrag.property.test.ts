@@ -8,7 +8,7 @@ import type { GenerationCanvasNode, NodeGroup } from '../model/generationCanvasT
 import { commitCanvasKeyboardPositions, commitCanvasNodeDragStop } from '../reactFlow/canvasDragWriteback'
 import { toGenerationFlowNode } from '../reactFlow/generationCanvasReactFlowAdapter'
 import { applyBatchNodeMovesWithWholeGroups } from './canvasGroupMoveActions'
-import { throughDisk } from '../testSupport/canvasEventDisk'
+import { throughDisk } from './testSupport/canvasEventDisk'
 import { useGenerationCanvasStore } from './generationCanvasStore'
 
 const canvas = useGenerationCanvasStore.getState

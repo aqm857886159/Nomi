@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { productionRunRecordId } from '../../../../electron/shared/productionShotPhase'
 import { normalizeStoreSnapshot } from './canvasSnapshotNormalizer'
-import { throughDisk } from '../testSupport/canvasEventDisk'
+import { throughDisk } from './testSupport/canvasEventDisk'
 import { __resetGenerationCanvasHistoryForTests, useGenerationCanvasStore } from './generationCanvasStore'
 import { classifyGenerationError } from '../../observability/classifyError'
 import { localStepRedoOf } from '../nodes/localStepRedo'
