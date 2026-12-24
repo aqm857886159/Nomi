@@ -1,3 +1,4 @@
+import { imageOutputCount } from "../imageCapabilities/imageOutputCount";
 import type { ModelParameterControl } from "../videoCapabilities/types";
 import type { ModelArchetype } from "./types";
 import { enumOptions } from "./enumLabels";
@@ -6,7 +7,7 @@ import { enumOptions } from "./enumLabels";
 // 2026-11-07 核）。model `grok-imagine-image-2.0`，与 `grok-imagine-2.0-ext`（grok-imagine-image-2 档案，只有文生图）是两个不同的
 // model id：官方通道文生图与改图都收，参考图 1–3 张，分辨率 1k / 2k。
 // quality（low|medium，默认 medium）只在文生图里有效；官方写明带 image_urls 时不能发这个字段，所以只放进文生图模式的参数。
-// n（1–10）与 nsfw_check 当前未暴露。「节点一次一张」和「额外审核默认关即可」都作废（R5.1）。
+// 两个模式都接受 n 1–10。
 // 提交返回形状：Grok 图片官方页只示例了带 `X-APIMart-Response-Version: 2026-07-27` 头的形状（HTTP 202、data.id、poll_url），
 // 不带头的形状这一页没写。我们不带这个头，按 APIMart 平台默认形状取 data[0].task_id——出处是 Muse Image Ext 页的原话
 // 「The default response is HTTP 200, with data as an array … Save data[0].task_id」「Do not add this header while continuing
@@ -18,6 +19,7 @@ const opt = (values: string[]): ModelParameterControl["options"] => values.map((
 const RATIOS = ["auto", "1:1", "3:4", "4:3", "9:16", "16:9", "2:3", "3:2", "9:19.5", "19.5:9", "9:20", "20:9", "1:2", "2:1"];
 
 const SHARED: ModelParameterControl[] = [
+  imageOutputCount(10),
   { key: "aspect_ratio", label: "比例", type: "select", options: opt(RATIOS), defaultValue: "auto" },
   { key: "resolution", label: "清晰度", type: "select", options: opt(["1k", "2k"]), defaultValue: "1k" },
 ];
@@ -37,7 +39,7 @@ export const GROK_IMAGINE_IMAGE_20_OFFICIAL_ARCHETYPE: ModelArchetype = {
       covers:
         "POST /v1/images/generations，model 固定 `grok-imagine-image-2.0`；文生图与改图同一个 model id，给 image_urls（1–3 张公网 URL）即改图；" +
         "aspect_ratio 14 档含 auto(默认)，含 9:19.5|19.5:9|9:20|20:9；resolution 1k(默认)|2k；" +
-        "quality low|medium(默认 medium)，仅文生图，带 image_urls 时不能发；n 1–10 与 nsfw_check 当前未暴露（欠账，见 R5.1）；" +
+        "quality low|medium(默认 medium)，仅文生图，带 image_urls 时不能发；n 1–10；nsfw_check 当前未暴露（欠账，见 R5.1）；" +
         "Grok 图片官方页只示例带 X-APIMart-Response-Version: 2026-07-27 头的提交形状(HTTP 202、data.id、poll_url)，不带头形状按平台默认(下一条出处)，待付费抽检确认。",
     },
     {

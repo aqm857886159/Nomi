@@ -1,3 +1,4 @@
+import { imageOutputCount } from "../imageCapabilities/imageOutputCount";
 import type { ModelParameterControl } from "../videoCapabilities/types";
 import type { ModelArchetype } from "./types";
 import { enumOptions } from "./enumLabels";
@@ -29,14 +30,12 @@ import { enumOptions } from "./enumLabels";
 //   - `quality`（low/medium/high/xhigh/max/auto）**只有 apimart 有**，kie 那 4 个端点根本没有这个字段
 //     → 只能进 vendorParams.apimart，绝不能进基础 params，否则 kie 用户调了质量而 body 里没这个键
 //       （「按了没反应的控件」，比报错更坏，见 nanoBanana2.ts 的同款教训）。
-//   - `n`（apimart 1–4）当前档案还没暴露。旧注释写「一个生成节点产出一张图是全站语义」，这句作废（R5.1）：
-//     多图是官方能力，要补进节点结果，不能再用「一次一张」当完成标准。
+//   - `n`（1–4）只在 apimart 两个模式中声明。
 //   - `output_format` / `output_compression` / `moderation` 当前档案还没暴露。透明底和 jpeg 的非法组合
 //     要靠控件连动消掉，不是整项不暴露的理由（R5.1）。默认 png 只是现在的缺口，不是规则。
 //
 // ⚠️ 跨字段约束（文档有、我们发得出去但会被 vendor 拒）：kie 的 27:16 / 16:27 / 9:8 / 8:9
-//    **只支持 1K**，选 2K/4K 会被拒。今天靠 vendor 报错透传，未在档案层拦——同 gpt-image-2
-//    的「1:1 不可 4K」处置一致（见 gptImage2.ts）。
+//    只支持 1K，清晰度控件按比例收窄。
 //
 // 字段名差异：改图输入图 kie 叫 `input_urls`、apimart 叫 `image_urls`，**两家都是上限 16**。
 // 档案只能声明一个 inputKey → 取 `input_urls`（与 gpt-image-2 档案一致，同族不换名），
@@ -46,7 +45,8 @@ import { enumOptions } from "./enumLabels";
 const opt = (values: string[]): ModelParameterControl["options"] => values.map((value) => ({ value, label: value }));
 
 /** kie 的 `aspect_ratio` 枚举（13 档，默认 auto）。末四档仅支持 1K。 */
-const KIE_ASPECT_RATIOS = ["auto", "1:1", "3:2", "2:3", "4:3", "3:4", "16:9", "9:16", "21:9", "27:16", "16:27", "9:8", "8:9"];
+export const KIE_GPT_IMAGE_25_ONE_K_ONLY_RATIOS = ["27:16", "16:27", "9:8", "8:9"];
+const KIE_ASPECT_RATIOS = ["auto", "1:1", "3:2", "2:3", "4:3", "3:4", "16:9", "9:16", "21:9", ...KIE_GPT_IMAGE_25_ONE_K_ONLY_RATIOS];
 
 /** apimart 的 `size` 枚举（16 档，默认 auto）。apimart 另支持 `1600x1200` 这类精确像素，不在档案里暴露。 */
 const APIMART_SIZES = ["auto", "1:1", "3:2", "2:3", "4:3", "3:4", "5:4", "4:5", "16:9", "9:16", "2:1", "1:2", "21:9", "9:21", "3:1", "1:3"];
@@ -56,10 +56,14 @@ const BACKGROUNDS = ["auto", "transparent", "opaque"];
 
 /** 基础层 = kie 线缆名（aspect_ratio / resolution / background）。清晰度 UI 用大写档位，
  *  apimart 线缆要小写 → 由 apimartImages 的 paramMap 统一小写，不在这里分叉。 */
-const PARAMS: ModelParameterControl[] = [
-  { key: "aspect_ratio", label: "比例", type: "select", options: opt(KIE_ASPECT_RATIOS), defaultValue: "auto" },
-  { key: "resolution", label: "清晰度", type: "select", options: opt(["1K", "2K", "4K"]), defaultValue: "1K" },
-  { key: "background", label: "背景", type: "select", options: enumOptions(BACKGROUNDS), defaultValue: "auto" },
+const RATIO: ModelParameterControl = { key: "aspect_ratio", label: "比例", type: "select", options: opt(KIE_ASPECT_RATIOS), defaultValue: "auto" };
+const RESOLUTION: ModelParameterControl = { key: "resolution", label: "清晰度", type: "select", options: opt(["1K", "2K", "4K"]), defaultValue: "1K" };
+const BACKGROUND: ModelParameterControl = { key: "background", label: "背景", type: "select", options: enumOptions(BACKGROUNDS), defaultValue: "auto" };
+const PARAMS = [RATIO, RESOLUTION, BACKGROUND];
+const KIE_PARAMS: ModelParameterControl[] = [
+  RATIO,
+  { ...RESOLUTION, optionConstraints: KIE_GPT_IMAGE_25_ONE_K_ONLY_RATIOS.map((value) => ({ when: { key: "aspect_ratio", value }, values: ["1K"] })) },
+  BACKGROUND,
 ];
 
 /** apimart 专属（B 分层）：比例字段叫 `size` 且多 7 档；另有 kie 没有的 `quality`。
@@ -68,8 +72,9 @@ const PARAMS: ModelParameterControl[] = [
  *  最贵档的预扣（钱的闸：用户拍板每次提交看报价确认，默认值不能自己挑最贵那档）。 */
 const APIMART_PARAMS: ModelParameterControl[] = [
   { key: "size", label: "比例", type: "select", options: opt(APIMART_SIZES), defaultValue: "auto" },
-  { key: "resolution", label: "清晰度", type: "select", options: opt(["1K", "2K", "4K"]), defaultValue: "1K" },
-  { key: "background", label: "背景", type: "select", options: enumOptions(BACKGROUNDS), defaultValue: "auto" },
+  RESOLUTION,
+  BACKGROUND,
+  imageOutputCount(4),
   { key: "quality", label: "质量", type: "select", options: enumOptions(["low", "medium", "high", "xhigh", "max"]), defaultValue: "medium" },
 ];
 
@@ -103,7 +108,7 @@ function gptImage25Modes(tier: "flare" | "sunburst"): ModelArchetype["modes"] {
       transportTaskKind: "text_to_image",
       slots: [],
       params: PARAMS,
-      vendorParams: { apimart: APIMART_PARAMS },
+      vendorParams: { kie: KIE_PARAMS, apimart: APIMART_PARAMS },
     },
     {
       id: "i2i",
@@ -116,7 +121,7 @@ function gptImage25Modes(tier: "flare" | "sunburst"): ModelArchetype["modes"] {
       // 16 张两家一致（kie input_urls maxItems:16 / apimart image_urls "Up to 16"）。
       slots: [{ kind: "image_ref", label: "输入图", min: 1, max: 16, inputKey: "input_urls" }],
       params: PARAMS,
-      vendorParams: { apimart: APIMART_PARAMS },
+      vendorParams: { kie: KIE_PARAMS, apimart: APIMART_PARAMS },
     },
   ];
 }

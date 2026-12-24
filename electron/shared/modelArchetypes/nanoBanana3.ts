@@ -1,3 +1,4 @@
+import { imageOutputCount } from "../imageCapabilities/imageOutputCount";
 import type { ModelParameterControl } from "../videoCapabilities/types";
 import type { ModelArchetype } from "./types";
 
@@ -64,11 +65,7 @@ function params(aspectKey: "size" | "aspect_ratio", isOfficial: boolean, include
     : { key: "image_search", label: "图像检索", type: "boolean", options: [], defaultValue: false };
   const nControl: ModelParameterControl | null = isOfficial
     ? {
-        key: "n",
-        label: "出图张数",
-        type: "select",
-        options: [1, 2, 3, 4].map((value) => ({ value, label: String(value) })),
-        defaultValue: 1,
+        ...imageOutputCount(4),
         optionConstraints: [
           { when: { key: "resolution", value: "8K" }, values: [1] },
           { when: { key: "google_search", value: true }, values: [1] },

@@ -1,3 +1,4 @@
+import { imageOutputCount } from "../imageCapabilities/imageOutputCount";
 import type { ModelParameterControl } from "../videoCapabilities/types";
 import type { ModelArchetype } from "./types";
 
@@ -7,6 +8,7 @@ import type { ModelArchetype } from "./types";
 const opt = (values: string[]): ModelParameterControl["options"] => values.map((value) => ({ value, label: value }));
 
 const PARAMS: ModelParameterControl[] = [
+  imageOutputCount(6),
   { key: "size", label: "比例", type: "select", options: opt(["1:1", "4:3", "3:4", "16:9", "9:16", "3:2", "2:3"]), defaultValue: "1:1" },
   { key: "resolution", label: "清晰度", type: "select", options: opt(["1K", "2K"]), defaultValue: "1K" },
   // 负向提示词（用户拍板：可选开关只暴露此高价值项）。≤500 字（vendor 约束，UI 不强校）。

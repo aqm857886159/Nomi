@@ -1,3 +1,4 @@
+import { admitNumber } from '../../../../electron/shared/videoCapabilities/paramValue'
 import { semanticCanvasNodeSnapshotFromGraph } from '../../../../electron/shared/canvas/canvasNodeScopeSnapshot'
 import { withAssetLocalizationFeedback } from './assetLocalizationFeedback'
 import { getDesktopBridge } from '../../../desktop/bridge'
@@ -265,7 +266,7 @@ function buildSampleFinalRequest(
 export function buildCatalogTaskRequest(
   node: GenerationCanvasNode,
   options: CatalogTaskActionOptions = {},
-): { vendor: string; request: TaskRequestDto } {
+): { vendor: string; request: TaskRequestDto; outputCount?: number } {
   if (options.sampleFinal) return buildSampleFinalRequest(node, options.sampleFinal)
   // 出高清方式只从「出高清」那一下进来（带样片号、过第二次确认）；节点上万一留着这个方式，普通发送一律不发。
   if ((node.meta?.archetype as { modeId?: unknown } | undefined)?.modeId === SAMPLE_FINAL_MODE_ID) throw new Error('sample_final_needs_draft')
@@ -354,8 +355,12 @@ export function buildCatalogTaskRequest(
     ? parameterReferenceInputs(meta, references)
     : {}
 
+  // The confirmation counts only output controls declared by the resolved image mode.
+  const outputCount = sendArchetype?.kind === 'image' && sendMode?.mode.params.some(param => param.key === 'n')
+    ? admitNumber(meta.n) ?? 1 : 1
   return {
     vendor,
+    ...(outputCount > 1 ? { outputCount } : {}),
     request: {
       kind,
       prompt: finalPrompt,

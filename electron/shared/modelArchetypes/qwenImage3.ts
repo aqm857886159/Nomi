@@ -1,3 +1,4 @@
+import { imageOutputCount } from "../imageCapabilities/imageOutputCount";
 import type { ModelParameterControl } from "../videoCapabilities/types";
 import type { ModelArchetype } from "./types";
 
@@ -20,6 +21,7 @@ const opt = (values: string[]): ModelParameterControl["options"] => values.map((
 
 // params 键 = apimart 字段名（size / resolution / negative_prompt）→ mapping body 直通，无需 paramMap。
 const PARAMS: ModelParameterControl[] = [
+  imageOutputCount(6),
   // 文档 size 支持比例串与像素串（每边 512–2048）两种写法。这里只给比例串：
   // 像素串要求用户自己算边长且受 512–2048 夹逼，属于「让用户学我们格式」——按 D1 砍掉。
   { key: "size", label: "比例", type: "select", options: opt(["1:1", "4:3", "3:4", "16:9", "9:16", "3:2", "2:3"]), defaultValue: "1:1" },

@@ -1,3 +1,4 @@
+import { imageOutputCount } from "../imageCapabilities/imageOutputCount";
 import type { ModelParameterControl } from "../videoCapabilities/types";
 import type { ModelArchetype } from "./types";
 import { enumOptions } from "./enumLabels";
@@ -37,7 +38,7 @@ const PARAMS: ModelParameterControl[] = [
   { key: "quality", label: "质量", type: "select", options: enumOptions(["low", "medium", "high", "xhigh", "max"]), defaultValue: "medium" },
   { key: "background", label: "背景", type: "select", options: BACKGROUNDS, defaultValue: "auto" },
   { key: "complexity", label: "规划复杂度", type: "select", options: COMPLEXITIES, defaultValue: "high" },
-  { key: "n", label: "出图张数", type: "select", options: [1, 2, 3, 4].map((value) => ({ value, label: String(value) })), defaultValue: 1 },
+  imageOutputCount(4),
   {
     key: "output_format",
     label: "格式",

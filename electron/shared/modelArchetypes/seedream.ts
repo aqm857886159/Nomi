@@ -1,3 +1,4 @@
+import { imageOutputCount } from "../imageCapabilities/imageOutputCount";
 import type { ModelParameterControl } from "../videoCapabilities/types";
 import type { ModelArchetype } from "./types";
 import { enumOptions } from "./enumLabels";
@@ -28,10 +29,12 @@ const APIMART_RESOLUTION: ModelParameterControl = { key: "resolution", label: "�
 const APIMART_T2I_PARAMS: ModelParameterControl[] = [
   { key: "size", label: "比例", type: "select", options: opt(APIMART_RATIOS), defaultValue: "1:1" },
   APIMART_RESOLUTION,
+  imageOutputCount(15),
 ];
 const APIMART_EDIT_PARAMS: ModelParameterControl[] = [
   { key: "size", label: "比例", type: "select", options: opt([...APIMART_RATIOS, "auto"]), defaultValue: "1:1" },
   APIMART_RESOLUTION,
+  { ...imageOutputCount(15), sharedSlotBudget: { slot: "image_ref", max: 15 } },
 ];
 
 export const SEEDREAM_ARCHETYPE: ModelArchetype = {

@@ -1,3 +1,4 @@
+import { imageOutputCount } from "../imageCapabilities/imageOutputCount";
 import type { ModelParameterControl } from "../videoCapabilities/types";
 import type { ModelArchetype } from "./types";
 
@@ -5,7 +6,7 @@ import type { ModelArchetype } from "./types";
 // 两个 model id：wan2.7-image（标准，全场景最高 2K）/ wan2.7-image-pro（专业，文生图最高 4K，改图与序列图最高 2K）。
 // 比例用 size（7 档比例），清晰度用 resolution（1K / 2K 默认 / 4K）。改图时输出比例跟随最后一张输入图，
 // 所以改图模式不声明 size；改图最高 2K，所以 Pro 的 4K 只放在文生图模式。
-// 当前未暴露：n、enable_sequential、bbox_list、thinking_mode、color_palette、negative_prompt、seed、watermark。
+// 当前未暴露：enable_sequential、bbox_list、thinking_mode、color_palette、negative_prompt、seed、watermark。
 // 旧注释用「节点一次一张 / 另一种结果形状 / 默认值即可用」把它们划出范围。这三句作废（R5.1）：结果形状不同就改节点，默认值够用不是不接的理由。
 // 价格：标准版与 Pro 都是按张固定价，与清晰度档无关（见定价表）。
 
@@ -27,15 +28,15 @@ function wan27Image(modelId: string, label: string, t2iTiers: string[], detail: 
     identifierPatterns: [modelId, modelId.replace(/^wan/, "wan-")],
     sources: [{
       url: "https://docs.apimart.ai/en/api-reference/images/wan2.7-image/generation.md", checkedAt: "2026-11-07", vendorKey: "apimart",
-      covers: `model \`${modelId}\`；${COMMON}${detail}当前未暴露 n / enable_sequential / bbox_list / thinking_mode / color_palette / negative_prompt / seed / watermark（欠账，不是完成标准，见 R5.1）；响应 data[0].task_id。`,
+      covers: `model \`${modelId}\`；${COMMON}${detail}普通模式出图 1–4 张；当前未暴露 enable_sequential / bbox_list / thinking_mode / color_palette / negative_prompt / seed / watermark（欠账，不是完成标准，见 R5.1）；响应 data[0].task_id。`,
     }],
     modes: [
-      { id: "t2i", intent: "text", vendorTerm: "文生图", hint: "纯文字生成图像", promptRequired: true, transportTaskKind: "text_to_image", slots: [], params: [SIZE_PARAM, res(t2iTiers)] },
+      { id: "t2i", intent: "text", vendorTerm: "文生图", hint: "纯文字生成图像", promptRequired: true, transportTaskKind: "text_to_image", slots: [], params: [SIZE_PARAM, res(t2iTiers), imageOutputCount(4)] },
       {
         id: "i2i", intent: "edit", vendorTerm: "改图", hint: "给图（最多 9 张）+ 提示词改图，比例跟随最后一张图", promptRequired: true,
         transportTaskKind: "image_edit",
         slots: [{ kind: "image_ref", label: "输入图", min: 1, max: 9, inputKey: "image_urls" }],
-        params: [res(["1K", "2K"])],
+        params: [res(["1K", "2K"]), imageOutputCount(4)],
       },
     ],
   };
