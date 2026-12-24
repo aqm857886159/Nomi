@@ -273,6 +273,68 @@ export function handleReadOperation(
       notice: unknownShots.map((shot) => `${shot}: outcome unknown, the provider may have already received it; do not call generate for it again; ask the user to check the provider dashboard, and leave the decision to generate again to the user in the task center.`).join(" "),
     };
   }
+  if (current.state === "draft" && current.presentations?.length) {
+    const latest = current.presentations.at(-1)!;
+    if (!latest.closed) {
+      return {
+        operation: current,
+        taskRef: generationTaskReference(operationId),
+        executionState: "awaiting_user",
+        nextAction: "await_user",
+      };
+    }
+    const latestByShot = new Map<string, NonNullable<typeof latest.handOvers>[number]>();
+    for (const entry of latest.handOvers ?? []) latestByShot.set(entry.shotId, entry);
+    const handOvers = [...latestByShot.values()];
+    if (handOvers.length === 0) {
+      return {
+        operation: current,
+        taskRef: generationTaskReference(operationId),
+        executionState: "not_started",
+        nextAction: "present",
+      };
+    }
+    if (handOvers.some((entry) => !entry.settled)) {
+      return {
+        operation: current,
+        taskRef: generationTaskReference(operationId),
+        executionState: "submitted",
+        nextAction: "observe",
+      };
+    }
+    let hasInFlight = false;
+    let allSucceeded = true;
+    for (const entry of handOvers) {
+      if (entry.settled?.outcome !== "accepted") {
+        allSucceeded = false;
+        continue;
+      }
+      if (entry.canvasRunId && deps.canvasRunStatusOf) {
+        const status = deps.canvasRunStatusOf(current, lease, entry.canvasRunId);
+        if (status === "completed" || status === "succeeded") continue;
+        if (status === undefined || status === "needs_attention" || status === "cancelled" || status === "failed" || status === "paused") {
+          allSucceeded = false;
+        } else {
+          hasInFlight = true;
+          allSucceeded = false;
+        }
+      }
+    }
+    if (hasInFlight) {
+      return {
+        operation: current,
+        taskRef: generationTaskReference(operationId),
+        executionState: "submitted",
+        nextAction: "observe",
+      };
+    }
+    return {
+      operation: current,
+      taskRef: generationTaskReference(operationId),
+      executionState: allSucceeded ? "succeeded" : "needs_attention",
+      nextAction: allSucceeded ? "view_output" : "review_in_nomi",
+    };
+  }
   return {
     operation: current,
     taskRef: generationTaskReference(operationId),

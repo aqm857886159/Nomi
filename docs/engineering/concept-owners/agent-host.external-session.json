@@ -1,0 +1,31 @@
+{
+  "name": "外部 Agent 会话",
+  "subject": "agent-host.external-session",
+  "lifecycle": "execution",
+  "authority_kind": "writer",
+  "trust_domain": "main",
+  "fact_kind": "state-machine",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/agentHost/acpHost.ts",
+    "symbol": "createAcpAgentHost"
+  },
+  "write_api": [
+    {
+      "path": "electron/agentHost/acpHost.ts",
+      "symbol": "createAcpAgentHost"
+    },
+    {
+      "path": "electron/agentHost/localAgentDiscovery.ts",
+      "symbol": "discoverLocalAgents"
+    },
+    {
+      "path": "electron/agentHost/acpSessionTransition.ts",
+      "symbol": "decideAcpSessionTransition"
+    }
+  ],
+  "forbidden_derivations": [],
+  "allowed_consumers": [],
+  "since": "2026-12-23",
+  "notes": "外部 ACP Agent 子进程会话的唯一主人（协议层委托 @agentclientprotocol/sdk@2.16.0 的 client/ndJsonStream）。包含连接生命周期、1 次自动重试、工具/授权等待期间禁用空闲超时、mcpServers 在 new/load/resume 三条路径重传，以及按平台回收进程树。"
+}

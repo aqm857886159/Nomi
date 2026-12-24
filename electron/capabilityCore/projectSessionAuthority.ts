@@ -66,7 +66,8 @@ function scopeForGenerationCapability(capability: McpGenerationCapability): stri
     case 'read': return 'generation:read'
     case 'events': return 'generation:events'
     case 'create': return 'generation:create'
-    case 'plan': return 'generation:plan'
+    case 'plan':
+    case 'present': return 'generation:plan'
     case 'preview': return 'generation:preview'
     case 'gate_request':
     case 'gate_decide': return 'generation:gate'

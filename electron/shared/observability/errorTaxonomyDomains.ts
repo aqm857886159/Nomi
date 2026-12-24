@@ -5,10 +5,19 @@ import type { GenerationErrorAction, NomiProblemClass } from './errorTaxonomy'
 // 每类的主动作 + 次动作都写在表里（2026-09-29 起）。次动作默认是「另一个最可能有用的」：主动作不是重试 →
 // 次给重试（想试还能试，不堵死用户）；主动作就是重试 → 次给换模型（等不及就换一家）。下面三个常量就是这条
 // 默认；不走默认的类（fix-model-kind、model-retired）在表里直接写出来，不在函数里另开例外。
-export type GenerationErrorActions = Readonly<{ primary: GenerationErrorAction; secondary: GenerationErrorAction | null }>
-const RETRY_FIRST: GenerationErrorActions = { primary: 'retry', secondary: 'switch-model' }
-const SWITCH_FIRST: GenerationErrorActions = { primary: 'switch-model', secondary: 'retry' }
-const ACCESS_FIRST: GenerationErrorActions = { primary: 'open-model-access', secondary: 'retry' }
+/** `actionContext`：同一个动作按原因换一个更准的按钮字（i18n 的 context 后缀；动作和去处不变）。 */
+export type GenerationErrorActions = Readonly<{ primary: GenerationErrorAction; secondary: GenerationErrorAction | null; unchangedResend: UnchangedResend; actionContext?: string }>
+/** 什么都不改原样再发一次会怎样（漏填类型检查就红；批量重试只读它）：同一份请求 / 仍停在本机，改好才发得出 /
+ * 画布会截掉超上限参考再发 / 本来就不给原样重发。 */
+export type UnchangedResend = 'same-request' | 'stops-here' | 'trimmed-request' | 'not-offered'
+const RETRY_FIRST: GenerationErrorActions = { primary: 'retry', secondary: 'switch-model', unchangedResend: 'same-request' }
+const SWITCH_FIRST: GenerationErrorActions = { primary: 'switch-model', secondary: 'retry', unchangedResend: 'same-request' }
+const ACCESS_FIRST: GenerationErrorActions = { primary: 'open-model-access', secondary: 'retry', unchangedResend: 'same-request' }
+// 发出之前就拦下的原因，按一条规矩给不给「重试」：同一份请求，人去别处修好（密钥、发布、脚本、接入）以后原样再发就能成的，
+// 次按钮留「重试」；得改这个节点自己的内容才能成的（参考超上限 / 发不出），不给。人已经修好了，按钮字是「重试」不是「仍要重试」。
+function fixElsewhere(primary: GenerationErrorAction, actionContext = 'fixElsewhere'): GenerationErrorActions {
+  return { primary, secondary: 'retry', unchangedResend: 'stops-here', actionContext }
+}
 
 
 /**
@@ -43,10 +52,10 @@ export const GENERATION = {
   'poll-timeout': generation('network', 'pollTimeout', RETRY_FIRST, true),
   network: generation('network', 'network', RETRY_FIRST, true),
   'model-config': generation('user', 'modelConfig', ACCESS_FIRST, false),
-  'model-kind-mismatch': generation('ours', 'modelKindMismatch', { primary: 'fix-model-kind', secondary: 'switch-model' }, false),
+  'model-kind-mismatch': generation('ours', 'modelKindMismatch', { primary: 'fix-model-kind', secondary: 'switch-model', unchangedResend: 'not-offered' }, false),
   'model-not-open': generation('account', 'modelNotOpen', ACCESS_FIRST, true),
-  'model-unavailable-upstream': generation('vendor', 'modelUnavailableUpstream', { primary: 'switch-same-capability', secondary: 'switch-model' }, true),
-  'model-retired': generation('user', 'modelRetired', { primary: 'switch-model', secondary: null }, false),
+  'model-unavailable-upstream': generation('vendor', 'modelUnavailableUpstream', { primary: 'switch-same-capability', secondary: 'switch-model', unchangedResend: 'not-offered' }, true),
+  'model-retired': generation('user', 'modelRetired', { primary: 'switch-model', secondary: null, unchangedResend: 'not-offered' }, false),
   'image-route-disabled': generation('account', 'imageRouteDisabled', ACCESS_FIRST, true),
   'account-gate': generation('account', 'accountGate', ACCESS_FIRST, true),
   'content-policy': generation('content', 'contentPolicy', RETRY_FIRST, true),
@@ -67,15 +76,23 @@ export const GENERATION = {
   // 不猜「参数不被接受」；主动作同样不是「重试」（原样重发多半还是被拒，红色重试等于暗示重试能好）。
   'request-rejected': generation('unknown', 'requestRejected', SWITCH_FIRST, true, 'body'),
   'output-truncated': generation('vendor', 'outputTruncated', RETRY_FIRST, false),
-  'output-unreadable': generation('ours', 'outputUnreadable', { primary: 'retry', secondary: null }, false),
-  'submission-unknown': generation('unknown', 'submissionUnknown', { primary: 'release-regenerate', secondary: 'reconcile' }, false),
+  'output-unreadable': generation('ours', 'outputUnreadable', { primary: 'retry', secondary: null, unchangedResend: 'same-request' }, false),
+  'submission-unknown': generation('unknown', 'submissionUnknown', { primary: 'release-regenerate', secondary: 'reconcile', unchangedResend: 'not-offered' }, false),
   // 请求停在了本机（本机守卫拦下、出网被拦、凭据缺失、CLI 没装……）：原样重发多半还会被同一道拦下，红色「重试」等于暗示重试能好
   // → 和 request-rejected 同一种动作，「仍要重试」降为次动作。拦它的是哪一道我们分辨不了，所以不分路（12-16 协调）。
   'submission-not-sent': generation('ours', 'submissionNotSent', SWITCH_FIRST, false),
-  'output-retrieval-failed': generation('ours', 'outputRetrievalFailed', { primary: 'view-task', secondary: null }, false),
-  'retrieval-incomplete': generation('unknown', 'retrievalIncomplete', { primary: 'view-task', secondary: null }, false),
-  'local-processing': generation('ours', 'localProcessing', { primary: 'retry', secondary: null }, false),
-  'local-refusal': generation('user', 'localRefusal', { primary: 'view-task', secondary: null }, false),
+  'output-retrieval-failed': generation('ours', 'outputRetrievalFailed', { primary: 'view-task', secondary: null, unchangedResend: 'not-offered' }, false),
+  'retrieval-incomplete': generation('unknown', 'retrievalIncomplete', { primary: 'view-task', secondary: null, unchangedResend: 'not-offered' }, false),
+  'local-processing': generation('ours', 'localProcessing', { primary: 'retry', secondary: null, unchangedResend: 'same-request' }, false),
+  'local-refusal': generation('user', 'localRefusal', { primary: 'view-task', secondary: null, unchangedResend: 'not-offered' }, false),
+  'api-key-missing': generation('account', 'apiKeyMissing', fixElsewhere('open-model-access', 'apiKey'), false),
+  'model-not-published': generation('user', 'modelNotPublished', fixElsewhere('open-model-access', 'publish'), false),
+  'reference-limit-exceeded': generation('user', 'referenceLimitExceeded', { primary: 'edit-references', secondary: null, unchangedResend: 'trimmed-request' }, false),
+  'reference-unsendable': generation('user', 'referenceUnsendable', { primary: 'switch-model', secondary: 'edit-references', unchangedResend: 'stops-here' }, false),
+  'custom-script-failed': generation('user', 'customScriptFailed', fixElsewhere('open-script'), false),
+  'model-disabled': generation('user', 'modelDisabled', fixElsewhere('open-model-access'), false),
+  'request-header-invalid': generation('account', 'requestHeaderInvalid', fixElsewhere('open-model-access'), false),
+  'connector-invalid': generation('user', 'connectorInvalid', fixElsewhere('open-model-access'), false),
   unknown: generation('unknown', 'unknown', RETRY_FIRST, false),
 } as const
 
@@ -290,6 +307,15 @@ const DOMAIN_PROBLEM_CLASSES = {
     'submission-unknown': GENERATION['submission-unknown'].class,
     'output-retrieval-failed': GENERATION['output-retrieval-failed'].class,
     'local-processing': GENERATION['local-processing'].class,
+    'api-key-missing': GENERATION['api-key-missing'].class,
+    'model-not-published': GENERATION['model-not-published'].class,
+    'reference-limit-exceeded': GENERATION['reference-limit-exceeded'].class,
+    'reference-unsendable': GENERATION['reference-unsendable'].class,
+    'custom-script-failed': GENERATION['custom-script-failed'].class,
+    'model-disabled': GENERATION['model-disabled'].class,
+    'request-header-invalid': GENERATION['request-header-invalid'].class,
+    'connector-invalid': GENERATION['connector-invalid'].class,
+    'reference-missing': GENERATION.input.class,
     'retrieval-query': 'unknown',
     'retrieval-parse': 'vendor',
     'retrieval-download': 'network',

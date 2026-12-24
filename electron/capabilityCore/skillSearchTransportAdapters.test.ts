@@ -74,7 +74,7 @@ describe("search_library capability transport adapter", () => {
     if (!beforeAfterDecision || !beforeAfterDecision.ok) throw new Error("expected before-after search success");
     expect(beforeAfterDecision.result.items.map((item) => item.id)).toContain("curated-product-before-after");
 
-    // 中文查询「烛光」：第一条是中文标题条目「烛光氛围短片」，且每条 language 与 detectContentLanguage(snippet) 一致
+    // 中文查询「烛光」：命中中文标题的烛光配方（含新入仓 curated-candle-midnight-library 与原有 curated-candle-mood），且每条 language 与 detectContentLanguage(snippet) 一致
     const candleDecision = await adapter.tryExecute({
       toolCallId: "search-zh-candle",
       toolName: LIBRARY_SEARCH_CAPABILITY.aliases.method,
@@ -83,8 +83,9 @@ describe("search_library capability transport adapter", () => {
     expect(candleDecision?.ok).toBe(true);
     if (!candleDecision || !candleDecision.ok) throw new Error("expected candle search success");
     expect(candleDecision.result.items.length).toBeGreaterThan(0);
-    expect(candleDecision.result.items[0]?.id).toBe("curated-candle-mood");
-    expect(candleDecision.result.items[0]?.title).toBe("烛光氛围短片");
+    expect(candleDecision.result.items[0]?.id).toBe("curated-candle-midnight-library");
+    expect(candleDecision.result.items[0]?.title).toContain("烛光");
+    expect(candleDecision.result.items.some((item) => item.id === "curated-candle-mood")).toBe(true);
     expect(detectContentLanguage(candleDecision.result.items[0]?.title ?? "")).toBe("zh-CN");
     for (const item of candleDecision.result.items) {
       expect(item.language, item.id).toBe(detectContentLanguage(item.snippet));

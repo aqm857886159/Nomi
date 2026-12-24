@@ -288,7 +288,6 @@ describe('宿主断线不发 DELETE：等确认的调用按未确认收尾', () 
     expiresAt: '2099-01-01T00:00:00.000Z', handoff: { challengeToken: 'challenge-token', contractHash: 'contract-hash' },
   }
   const cases = [
-    { label: '付费门', name: 'nomi_operation_gate', args: { leaseHandle: 'lease-1', operationId: 'operation-1', phase: 'request' }, before: ['nomi_request_generation_gate'], waitsForPerson: true },
     { label: '删除节点', name: 'nomi_canvas_maintenance', args: { leaseHandle: 'lease-1', operation: 'delete_canvas_nodes', nodeIds: ['a'], reason: 'tidy' }, before: [], waitsForPerson: false },
     { label: '文稿改写', name: 'nomi_document_edit', args: { leaseHandle: 'lease-1', content: '新的一段。', where: 'end' }, before: [], waitsForPerson: false },
   ] as const
@@ -355,8 +354,49 @@ describe('宿主断线不发 DELETE：等确认的调用按未确认收尾', () 
       vi.useRealTimers()
     }
     // 文稿 / 删除：关服务时已经没有在途调用，确实在超时时收尾了（以未确认的工具错误结束）。
-    // 付费门：过了 5 分钟仍在等人，由关会话收尾；上面已断言它从头到尾没派发、没铸收据、没换 Nomi 卡放行。
     expect(inFlightAtClose).toBe(waitsForPerson ? 1 : 0)
+  })
+
+  it('付费门（ACP S1）：HTTP 立即返回 operationId，不弹 elicitation、不阻塞连接', async () => {
+    const invoked: string[] = []
+    const verifyReceipt = vi.fn(async () => ({ confirmed: true, receiptId: 'receipt-should-never-exist' }))
+    const confirmInNomi = vi.fn(async () => ({ confirmed: true, receiptId: 'receipt-should-never-exist' }))
+    const srv = await startMcpHttpServer({
+      port: 0,
+      sessionFor: (identity) => createNomiMcpServer(createTestMcpHost({
+        invoke: async (method, params) => {
+          invoked.push(method)
+          return { operationId: params.operationId, projectId: 'p-1', shots: ['s1'], nextAction: 'await_user' }
+        },
+        isAppOpen: () => true,
+        getAuthenticatedClient: () => identity.connection.authenticatedClient,
+        verifyClientGenerationConfirmation: verifyReceipt,
+        confirmGenerationInNomi: confirmInNomi,
+      })),
+    })
+    try {
+      const headers = { 'content-type': 'application/json', accept: 'application/json, text/event-stream', ...identity('codex') }
+      const opened = await fetch(srv.url, {
+        method: 'POST', headers,
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-11-25', capabilities: { elicitation: {} }, clientInfo: { name: 'codex', version: '1' } } }),
+      })
+      await opened.text()
+      const session = { ...headers, 'mcp-session-id': opened.headers.get('mcp-session-id') ?? '', 'mcp-protocol-version': '2025-11-25' }
+      await (await fetch(srv.url, { method: 'POST', headers: session, body: JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) })).text()
+      const call = await fetch(srv.url, {
+        method: 'POST', headers: session,
+        body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'nomi_operation_gate', arguments: { leaseHandle: 'lease-1', operationId: 'operation-1', phase: 'request' } } }),
+      })
+      const body = await call.text()
+      expect(body).not.toContain('elicitation/create')
+      expect(body).toContain('operation-1')
+      expect(body).toContain('await_user')
+      expect(invoked).toEqual(['nomi_present_generation_plan'])
+      expect(verifyReceipt).not.toHaveBeenCalled()
+      expect(confirmInNomi).not.toHaveBeenCalled()
+    } finally {
+      await srv.close()
+    }
   })
 })
 

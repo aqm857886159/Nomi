@@ -54,7 +54,7 @@ import { useProductionStatus } from '../production/useProductionStatus'
 import { logRendererError } from '../../desktop/rendererLog'
 import { TaskRow } from './TaskCenterRow'
 import type { TaskCenterFailureLead } from './taskCenterProjection'
-import { openModelAccess, openNodeModelPickerWhenReady } from '../observability/failureActionPorts'
+import { focusNodeReferencesWhenReady, openModelAccess, openNodeModelPickerWhenReady, customCallTargetOf, openCustomCallScript } from '../observability/failureActionPorts'
 import { viewNodeInCanvas } from '../generation/list/generationListSource'
 import { setTaskCenterOverlayRect } from './taskCenterOverlayStore'
 
@@ -320,8 +320,16 @@ export function TaskCenterPanel({ projectId, opened, onClose, productionRuns, ex
       return
     }
     if (row.kind !== 'generation') return
+    if (lead === 'open-script') {
+      const target = customCallTargetOf(useGenerationCanvasStore.getState().nodes.find((node) => node.id === row.nodeId)?.meta)
+      // 节点不在了 / 换成了没有脚本的模型：带人到节点，不留一颗点了没反应的按钮。
+      if (target) openCustomCallScript(target)
+      else reveal(row)
+      return
+    }
     reveal(row)
-    void openNodeModelPickerWhenReady(row.nodeId, { focus: viewNodeInCanvas })
+    const open = lead === 'edit-references' ? focusNodeReferencesWhenReady : openNodeModelPickerWhenReady
+    void open(row.nodeId, { focus: viewNodeInCanvas })
   }
 
   const runAction = async (row: TaskCenterProjection): Promise<void> => {

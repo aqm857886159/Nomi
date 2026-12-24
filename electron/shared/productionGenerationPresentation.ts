@@ -28,8 +28,24 @@ import { PROJECT_AGENT_PREPARING_DEADLINE_MS } from "./projectAgentPreparingDead
 
 type PlanView = Pick<ProductionGenerationPlan, "state" | "candidate" | "shots" | "presentations" | "claim" | "canvasDetached">;
 
-/** Agent lane 自己发起的那条路（`generationTransportAdapters` 的 `plan()` 盖的章）。面板里的付费卡只服务它。 */
+/** Direct canvas user-click origin host (never opens a panel spend card). */
+export const CANVAS_ORIGIN_HOST = "canvas";
+/** Same key shape as AuthenticatedMcpClient (security.ts), kept electron-free for renderer imports. */
+const SPEND_CARD_ORIGIN_HOST_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
+
+/** Agent lane 自己发起的那条路（`generationTransportAdapters` 的 `plan()` 盖的章）。 */
 export const IN_APP_AGENT_ORIGIN_HOST = "nomi";
+
+/**
+ * Whether a Run initiated by `originHost` uses the single-owner PendingSpendConfirm card
+ * and D2 Step 3 canvas hand-over flow (shared by the built-in agent panel and all MCP/ACP hosts).
+ * Direct canvas clicks (`"canvas"`) and malformed/empty host strings return `false`.
+ */
+export function usesPendingSpendCard(originHost: string | undefined | null): boolean {
+  return typeof originHost === "string"
+    && originHost !== CANVAS_ORIGIN_HOST
+    && SPEND_CARD_ORIGIN_HOST_PATTERN.test(originHost);
+}
 
 /** 「直接生成」档替用户决的那一镜，收据上记的决定者宿主面（策略交接只有 Agent lane 写得出）。 */
 export const IN_APP_AGENT_POLICY_SURFACE = "agent-lane";
@@ -278,14 +294,14 @@ export function everyShotRemoved(shots: readonly OfferShot[]): boolean {
 
 /**
  * 这一次出价是不是该自己关了：开着，而且每一镜都定了（去掉 / 画布接手 / 交到了 / 制作批过）。没发出去、结果未知的留在卡上等人。
- * Agent 面板的出价（`origin.host === "nomi"`）全部去掉时也留着（卡上还能恢复）；画布批量卡那一份同意去掉了就是收回，照旧自己关。
+ * 付费卡出价（`usesPendingSpendCard`：内置 Agent 与 MCP / ACP 宿主共用）全部去掉时也留着（卡上还能恢复）；画布批量卡那一份同意去掉了就是收回，照旧自己关。
  */
 export function presentationResolved(run: Pick<ProductionRun, "gates" | "generationPlan" | "origin">): boolean {
   const plan = run.generationPlan;
   const presentation = currentPresentation(plan);
   if (!plan || !presentation || presentation.closed) return false;
   const shots = offerShotsIn(run, plan, presentation);
-  if (run.origin.host === IN_APP_AGENT_ORIGIN_HOST && everyShotRemoved(shots)) return false;
+  if (usesPendingSpendCard(run.origin.host) && everyShotRemoved(shots)) return false;
   return shots.every((shot) => shot.state === "removed" || shot.state === "taken_by_canvas"
     || shot.state === "sent" || shot.state === "approved");
 }

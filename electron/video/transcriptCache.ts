@@ -6,6 +6,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { fileVersionFingerprint } from "../assets/projectCacheFile";
 import { absolutePathFromLocalAssetUrl } from "../assets/localAssetFile";
 import { listProjectAssets } from "../assets/projectAssetStore";
 import { writeJsonFileAtomic } from "../jsonFile";
@@ -263,8 +264,7 @@ export function computeSourceFingerprint(
   }
   for (const localPath of candidates) {
     try {
-      const stat = fs.statSync(localPath, { bigint: true });
-      return `file:${stat.size}:${stat.mtimeNs}:${localPath}`;
+      return fileVersionFingerprint(fs.statSync(localPath, { bigint: true }), localPath);
     } catch {
       // Try next candidate or fall back to URL identity.
     }

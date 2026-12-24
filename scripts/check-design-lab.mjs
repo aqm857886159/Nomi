@@ -464,7 +464,7 @@ if (verdict.kind === 'pass') {
 
 // ── 6. 短末行（文字换行的门岗，2026-12-13）────────────────────────────────────
 // 同一批陈列格再跑一遍，量每段文字最后一行是不是只剩 1–2 个真字（实现在上面 runOrphanStage）。
-// 像素那一遍红了就不再跑：先修画面，再谈换行。CI 里它是矩阵里单独的几格（--lane orphan --shard i/n），这里只在不带 --lane 时顺着跑。
+// 像素那一遍红了就不再跑：先修画面，再谈换行。CI 里它在 Linux 上按格分片单独跑（--lane orphan --shard i/n，片数见 labBudget.mjs 的 orphanShards），这里只在不带 --lane 时顺着跑。
 let orphanExit = 0
 if (LANE === 'all' && verdict.exitCode === 0) orphanExit = await runOrphanStage()
 finish(verdict.exitCode || orphanExit)
