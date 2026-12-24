@@ -1,4 +1,5 @@
 import type { ArchetypeMode, ArchetypeReferenceSlot, ModelArchetype, ModelParameterControl, ModelParameterControlOption } from "./types";
+import { aspectRatioControlKey, aspectRatioControlsOf } from "../aspectRatioValue";
 import { nearestNumber } from "./paramConstraints";
 import { declaredNumericOptions } from "./paramValue";
 import { resolveArchetypeVariant } from "../modelArchetypes/variantResolution";
@@ -128,7 +129,7 @@ const chooseParamValue = (control: ModelParameterControl, input: VideoGeneration
     return Math.min(max, Math.max(min, requestedDuration));
   }
   const requestedRatio = input.goals?.aspectRatio;
-  if ((control.key === "size" || control.key === "aspect_ratio") && requestedRatio) {
+  if (requestedRatio && aspectRatioControlKey(aspectRatioControlsOf([control])) === control.key) {
     const supported = control.options.some((option) => option.value === requestedRatio);
     if (supported) return requestedRatio;
   }

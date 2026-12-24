@@ -578,7 +578,7 @@ function projectAgentAttachmentClaim(value: unknown): ProjectAgentAttachmentClai
 export function resolveProjectAssetReferenceIdentity(
   projectId: string,
   assetId: string,
-): Readonly<{ contentHash: string; version: 1; kind?: "image" | "video" | "audio" }> | undefined {
+): Readonly<{ contentHash: string; version: 1; kind?: "image" | "video" | "audio"; width?: number; height?: number }> | undefined {
   const wanted = assetId.trim();
   if (!wanted) return undefined;
   const asset = findProjectAssetById(wanted, cursor => listProjectAssets({ projectId, limit: 500, cursor }));
@@ -588,6 +588,10 @@ export function resolveProjectAssetReferenceIdentity(
   // 参考的种类归素材本身（媒体类型），不归调用方——传输层按它选图片 / 视频通道。
   const contentType = asset.data.contentType;
   const mediaKind = typeof contentType === "string" ? assetKindFromContentType(contentType) : undefined;
+  const { width, height } = asset.data;
+  if (mediaKind === "image" && typeof width === "number" && typeof height === "number") {
+    return { ...identity, kind: mediaKind, width, height };
+  }
   return mediaKind === "image" || mediaKind === "video" || mediaKind === "audio" ? { ...identity, kind: mediaKind } : identity;
 }
 

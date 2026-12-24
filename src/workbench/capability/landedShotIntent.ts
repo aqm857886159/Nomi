@@ -55,7 +55,9 @@ function intentStampOf(intent: LandedShotIntent): IntentStamp {
   if (candidate?.modelKey) fields.model = fingerprint([candidate.vendor ?? '', candidate.modelKey])
   if (candidate?.modeId) fields.modeId = fingerprint(candidate.modeId)
   if (candidate?.variantId) fields.variantId = fingerprint(candidate.variantId)
-  for (const [key, value] of Object.entries(candidate?.parameters ?? {})) fields[`param:${key}`] = fingerprint(value)
+  for (const [key, value] of Object.entries(candidate?.parameters ?? {})) {
+    fields[`param:${key}`] = fingerprint(candidate?.derivedVideoAspectKey === key ? { derived: value } : value)
+  }
   if (typeof intent.prompt === 'string') fields.prompt = fingerprint(intent.prompt)
   const title = intent.title?.trim()
   if (title) fields.title = fingerprint(title)
@@ -183,6 +185,9 @@ export function applyAgentRevision(
   const input = plannedInputFromCandidate(intent.candidate)
   const full = input ? buildPlannedNodeMeta(input, entryByKey) : undefined
   const meta: Record<string, unknown> = { ...currentMeta }
+  if (input?.derivedVideoAspectKey && (changed.has('model') || changed.has(`param:${input.derivedVideoAspectKey}`))) {
+    delete meta[ASPECT_EXPLICIT_META_KEY]
+  }
   if (full && changed.has('model')) {
     Object.assign(meta, full)
   } else if (full) {
