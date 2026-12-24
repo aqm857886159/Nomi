@@ -48,7 +48,7 @@ async function open(): Promise<{ errors: unknown[] }> {
   for (const release of releases.splice(0)) await release()
   await openFolder()
   const service = createWorkbenchProjectPersistenceService({ setActiveProject: () => {}, isActiveProject: () => true })
-  const project = await service.hydrateProject(parsed().id, { signal: new AbortController().signal, assertCurrent: () => {} })
+  const project = await service.hydrateProject(parsed().id, { signal: new AbortController().signal, assertCurrent: () => {}, readProject: async (id) => ({ record: await readProjectAsync(id) }) })
   releases.push(service.bindProjectPersistence({ project: project!, isHydrating: () => false, canPersist: () => true, onSaved: () => {}, onSaveError: (error) => errors.push(error) }))
   return { errors }
 }

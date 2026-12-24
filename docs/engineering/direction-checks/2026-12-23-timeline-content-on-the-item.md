@@ -21,8 +21,10 @@
 | 右键「复制」字幕，出来一条默认文字的新字幕，字、位置、字体、新版写的内容都没有 | 菜单那一项调的是「新建字幕」，只递了样式和时间 | 照字段重造 |
 | 换素材（`set-source`）整个换成外来的片段 | 同上；现在唯一的调用方先展开了当前片段，才没丢 | 照字段重造 |
 | 上一轮：切开、复制出来的后半段没有新字段 | 同一个根因。当时只给片段补了「身上带一份原样」，没有问转场和字幕 | 按会变的键认回 |
+| 从分镜排 50 镜带台词，有一句的编号和看不到的轨上那段一样 | 东西进时间轴有两扇门：切开、复制查得到看不到的轨，排字幕那扇只查看得见的 | 同一条规矩两处各查各的 |
+| 只有转场坏了，提示说「时间轴没能放进项目」 | 隔离记录里写了坏的是哪个字段，那句话没用，一律说「时间轴」 | 说的不是摆的 |
 
-最后一行是关键：上一轮已经撞见这个根因，修成了片段的特例。两套认法并存，片段那套还替另一套遮住了漏洞。
+倒数第三行是关键：上一轮已经撞见这个根因，修成了片段的特例。两套认法并存，片段那套还替另一套遮住了漏洞。
 
 ### 2. 为什么这一类会一直出现
 
@@ -86,5 +88,8 @@
 - 新增 `src/workbench/timeline/timelineKeepEveryEdit.test.ts`：动手前先在旧实现上跑红。
 - `timelineManualAgentParity.test.tsx`、`kernel/timelineTextClips.test.ts`：真菜单点「复制」字幕，和原来逐字段相同，排在后面最近的空位。
 - `kernel/timelineNewerFile.test.ts`：换过再换回、点加号、只有一处认不出，各一条；切开以后转场的次序和内容逐字节核。
+- `src/workbench/adoption/adoptionBridge.test.ts`：50 镜带台词从分镜排好，编号零重复、一句不少；字幕撞号换一个，不退整批。
+- `timelineKeepUnread.test.ts`：Agent 加字幕撞号退回；删节点再撤销，这一镜照样回来。
+- `src/workbench/project/projectQuarantineNotice.test.ts`：只有转场或字幕坏掉，中英文都不许说时间轴没放进来。
 - `electron/export/ffmpegFiltergraph.integration.test.ts`：清单多一条硬切，成片每一帧像素不变。
 - 原地不动、继续守着：`kernel/timelineSavedForm.test.ts`、`timelineManualAgentParity.test.tsx`、`electron/projects/timelineKeepOriginal.test.ts`。
