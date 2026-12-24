@@ -145,6 +145,12 @@ export const LANE_ERROR_CODES = [
   /** Stop cancelled this input before pi accepted it. The unsent draft remains editable. */
   'agent_lane_input_cancelled',
   'agent_lane_original_media_unavailable',
+  /** 这次要发的附件，文件已经不在项目里了（以前发过的不走这里：那条照发、照实说）。 */
+  'agent_lane_attachment_gone',
+  /** 这次要发的附件没读到，不知道文件还在不在。 */
+  'agent_lane_attachment_unread',
+  /** 这句话里 @ 的素材没有对应的附件。 */
+  'project_agent_attachment_invalid',
   /** 项目身份在命令飞行途中变了（切项目/重新绑定）。 */
   'project_binding_stale',
   /** 拿不到项目目录。 */
@@ -270,6 +276,9 @@ const DOMAIN_PROBLEM_CLASSES = {
     agent_lane_input_reference_invalid: 'user',
     agent_lane_input_cancelled: 'user',
     agent_lane_original_media_unavailable: 'user',
+    agent_lane_attachment_gone: 'user',
+    agent_lane_attachment_unread: 'user',
+    project_agent_attachment_invalid: 'user',
     agent_lane_conversation_exists: 'user',
     agent_lane_conversation_in_use: 'user',
     agent_lane_busy_running: 'user',

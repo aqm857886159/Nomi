@@ -110,7 +110,8 @@ export type LaneDesktopResult =
   // 失败只出**码**。第二格刻意不叫 `message`——它不是给人看的话，是给日志/「技术详情」的诊断串
   // （可能是内部不变量断言、第三方栈文本，或一句没翻译的英文）。界面文案由渲染层按
   // `LANE_ERROR_TEXT_KEY[code]` 取；把这一格印到界面上就是 2026-09-11 那次红色英文原文泄漏。
-  | { ok: false; code: LaneErrorCode; diagnostic: string }
+  // `assetIds` 只有附件用不了时才有：界面拿它对回输入框里那几颗小块的文件名。
+  | { ok: false; code: LaneErrorCode; diagnostic: string; assetIds?: readonly string[] }
 
 /** pi's documented custom-message extension: persisted input, never executable authority. */
 export interface LaneInputMessage {
