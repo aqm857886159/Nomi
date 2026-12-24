@@ -197,7 +197,7 @@ describe('move', () => {
   })
 
   it.each([['都写了', { beforeClipId: 'clip-a', startFrame: 0 }], ['都没写', {}]])('两种位置%s：拒绝', async (_name, position) => {
-    await expect(callTool([{ kind: 'move', clipId: 'clip-c', ...position }])).rejects.toThrow()
+    await expect(callTool([{ kind: 'move', clipId: 'clip-c', ...position }])).rejects.toThrow('write exactly one of beforeClipId and startFrame')
     expect(clips()).toEqual(['clip-a 0-240', 'clip-b 240-360', 'clip-c 360-480'])
   })
 
@@ -252,6 +252,6 @@ describe('replace', () => {
   })
 
   it('来源和起点都没写：拒绝', async () => {
-    await expect(callTool([{ kind: 'replace', clipId: 'clip-b' }])).rejects.toThrow()
+    await expect(callTool([{ kind: 'replace', clipId: 'clip-b' }])).rejects.toThrow('write sourceId, sourceStartFrame or both')
   })
 })
