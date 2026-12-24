@@ -111,18 +111,21 @@ export function describeCharacterPositions({
   const t = i18n.getFixedT(locale === 'en' ? 'en' : 'zh-CN')
   const cueSeparator = t('director.agent.characterPositions.cueSeparator')
   const itemSeparator = t('director.agent.characterPositions.itemSeparator')
+  const noInterpolation = { interpolation: { prefix: '\u0000', suffix: '\u0000' } }
+  const entryTemplate = t('director.agent.characterPositions.entry', noInterpolation)
+  const frameTemplate = t(openingFrame ? 'director.agent.characterPositions.openingFrame' : 'director.agent.characterPositions.frame', noInterpolation)
   const parts = projected.map((item) => {
     const cues = [horizontalLabel(item.ndcX, t)]
     if (includeDepth) {
       if (item.distance <= minDist + DEPTH_CUE_BAND) cues.push(t('director.agent.characterPositions.closer'))
       else if (item.distance >= maxDist - DEPTH_CUE_BAND) cues.push(t('director.agent.characterPositions.farther'))
     }
-    return t('director.agent.characterPositions.entry', { name: item.name, cues: cues.join(cueSeparator) })
+    const cueText = cues.join(cueSeparator)
+    return entryTemplate.replace(/\{\{(name|cues)\}\}/g, (_, key: string) => (key === 'name' ? item.name : cueText))
   })
 
-  return t(openingFrame ? 'director.agent.characterPositions.openingFrame' : 'director.agent.characterPositions.frame', {
-    items: parts.join(itemSeparator),
-  })
+  const itemsText = parts.join(itemSeparator)
+  return frameTemplate.replace(/\{\{items\}\}/g, () => itemsText)
 }
 
 export type DescribeFrameReadbackInput = {

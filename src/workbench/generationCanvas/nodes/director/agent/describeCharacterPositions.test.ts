@@ -113,6 +113,17 @@ describe('describeCharacterPositions', () => {
       .toBe('Left to right in frame: Alice (left), Hero (right)')
   })
 
+  it('preserves character names containing interpolation braces verbatim', () => {
+    const scene = makeScene([
+      character('a', '{{cues}}', { x: -1.6, y: 0, z: 0 }),
+      character('b', '{{items}}', { x: 1.6, y: 0, z: 0 }),
+    ])
+    expect(describeCharacterPositions({ scene, camera: frontCamera, locale: 'en' }))
+      .toBe('Left to right in frame: {{cues}} (left), {{items}} (right)')
+    expect(describeCharacterPositions({ scene, camera: frontCamera, locale: 'zh' }))
+      .toBe('画面从左到右：{{cues}}（左侧）、{{items}}（右侧）')
+  })
+
   it('prefers captured world subjectPositions over raw local position', () => {
     const scene = makeScene([
       character('a', 'Alice', { x: 2, y: 0, z: 0 }),
