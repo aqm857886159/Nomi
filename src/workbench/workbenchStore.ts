@@ -14,7 +14,7 @@ import { DEFAULT_TEXT_CLIP_SECONDS } from './timeline/textLayout'
 import type { TextFontId } from './timeline/textFonts'
 import { resolveCompositionAspect, type CompositionQuality, type CompositionResolution } from './timeline/composition'
 import type { TimelineClip, TimelineState, TimelineTextStyle, TimelineTransition } from './timeline/timelineTypes'
-import { copyOf, cutSideOperation, itemsOf, withTimelineProfile, withTimelineView, type TimelineClipboard } from './timeline/kernel/timelineKernel'
+import { copyOf, cutOf, cutSideOperation, itemsOf, withTimelineProfile, withTimelineView, type TimelineClipboard } from './timeline/kernel/timelineKernel'
 import { clampInteger, clipUnderFrame, fitTimelineScale, minTimelineScale, primaryClipIdOf } from './timeline/kernel/timelineGeometry'
 import { createDefaultTimeline, loadTimeline, type KernelTimeline, type UnreadTimelineContent } from './timeline/kernel/timelineSavedForm'
 import { computeTimelineDuration } from './timeline/timelineMath'
@@ -522,8 +522,10 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
     commitTimelineEdit(state, [{ kind: 'duplicate', clipId: clipIds[0], clipIds }])) ?? state),
   copyTimelineClips: (clipIds) => set(state => ({ timelineClipboard: copyOf(state.timeline, clipIds) })),
   cutTimelineClips: (clipIds) => {
-    get().copyTimelineClips(clipIds)
+    const before = get().timeline
     get().removeTimelineClips(clipIds, true)
+    const clipboard = cutOf(before, get().timeline)
+    if (clipboard) set({ timelineClipboard: clipboard })
   },
   pasteTimelineClips: (atFrame) => set(state => (state.timelineClipboard && selectAdded(state.timeline, commitTimelineEdit(
     state, [{ kind: 'paste', clipboard: state.timelineClipboard, atFrame: atFrame ?? state.timelinePlayheadFrame }]))) || state),

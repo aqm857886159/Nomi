@@ -71,6 +71,32 @@ describe('复制、剪切、粘贴', () => {
     expect(spans()).toEqual({ b: [0, 60], 'a-copy': [60, 120], 'line-copy': [70, 100] })
   })
 
+  it('剪走了什么就能贴回什么：只选镜头剪，名下两条字幕、配音、贴图一起走；贴两次有两份', () => {
+    const timeline = structuredClone(store().timeline)
+    timeline.tracks.find((track) => track.id === 'imageTrack')!.clips = [clip('sticker', 10, 30, 'image')]
+    timeline.tracks.find((track) => track.type === 'audio')!.clips = [clip('voice', 5, 45, 'audio')]
+    timeline.textClips = [caption('one', 10, 25), caption('two', 30, 40)]
+    useWorkbenchStore.setState({ timeline })
+    const whole = spans()
+    once(() => { store().cutTimelineClips(['a']); expect(spans()).toEqual({ b: [0, 60] }) })
+    expect(spans()).toEqual(whole)
+    store().cutTimelineClips(['a'])
+    at(60)
+    store().pasteTimelineClips()
+    const pasted = { b: [0, 60], 'a-copy': [60, 120], 'sticker-copy': [70, 90], 'voice-copy': [65, 105], 'one-copy': [70, 85], 'two-copy': [90, 100] }
+    expect(spans()).toEqual(pasted)
+    at(120)
+    store().pasteTimelineClips()
+    expect(Object.keys(spans())).toHaveLength(Object.keys(pasted).length + 5)
+  })
+
+  it('只剪字幕，只带字幕', () => {
+    store().cutTimelineClips(['line'])
+    at(80)
+    store().pasteTimelineClips()
+    expect(spans()).toEqual({ a: [0, 60], b: [60, 120], 'line-copy': [80, 110] })
+  })
+
   it('换项目：剪贴板跟着清掉，别的项目贴不出这个项目的片段', () => {
     store().copyTimelineClips(['a'])
     workbenchStoreLifetime.releaseProject?.()

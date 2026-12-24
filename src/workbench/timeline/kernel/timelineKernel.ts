@@ -7,11 +7,11 @@ import { clampInteger, clampTimelineScale } from './timelineGeometry'
 import { inspectTimeline, validateTimeline, type Notes, type TimelineDiagnostic } from './timelineInspect'
 import { TimelineRefusal } from './timelineClips'
 import { applyOperationRule, cutSideOperation, gapAt, type TimelineOperation } from './timelineOperationRules'
-import { copyOf, type TimelineClipboard } from './timelinePaste'
+import { copyOf, cutOf, type TimelineClipboard } from './timelinePaste'
 import type { PlaceInOrder } from './timelineOrder'
 import { looksSame } from './timelineShown'
 
-export { copyOf, cutSideOperation, gapAt, itemsOf, validateTimeline }
+export { copyOf, cutOf, cutSideOperation, gapAt, itemsOf, validateTimeline }
 export type { PlaceInOrder, TimelineClipboard, TimelineOperation }
 
 type TimelineDiffEntry = { path: string; before: unknown; after: unknown }

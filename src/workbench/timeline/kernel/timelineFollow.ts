@@ -87,6 +87,12 @@ export function shotUnder({ videos, stills }: Shots, item: Item): TimelineClip |
   return under(videos, item).find(holds) ?? (item.type === 'audio' ? under(stills, item).find(holds) : undefined)
 }
 
+/** 现在有几条字幕归这几段：拖着走、拖着复制时，跟它们一起去的就是这些。 */
+export function captionsRidingWith(timeline: TimelineState, clipIds: readonly string[]): number {
+  const shots = shotsOf(timeline)
+  return timeline.textClips.filter((caption) => clipIds.includes(shotUnder(shots, caption)?.id ?? '')).length
+}
+
 /** 跟着走的一段：原来的样子、现在的样子、现在归哪一镜。 */
 type Rider<T extends Item> = { was: T; now: T; shot?: TimelineClip }
 /** 这次新撞上的。老项目里本来就叠着的不管。 */

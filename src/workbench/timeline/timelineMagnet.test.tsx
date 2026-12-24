@@ -9,6 +9,8 @@ import { createTimelineHistory } from '../history/historyMiddleware'
 import { useWorkbenchStore } from '../workbenchStore'
 import { createDefaultTimeline } from './kernel/timelineSavedForm'
 import TimelineClip from './TimelineClip'
+import { timelineTimecodePrecise } from './timelineTimecode'
+import i18n from '../../i18n'
 
 const store = () => useWorkbenchStore.getState()
 const clipB = () => store().timeline.tracks.find((track) => track.id === 'videoTrack')!.clips.find((clip) => clip.id === 'b')!
@@ -55,6 +57,40 @@ describe('⌥ drag', () => {
     expect(videos()).toHaveLength(3)
     alt('keyup')
     expect([videos().length, clipB().startFrame]).toEqual([2, 63])
+  })
+})
+
+describe('drag hint', () => {
+  function Live() {
+    const clip = useWorkbenchStore((state) => state.timeline.tracks.find((track) => track.id === 'videoTrack')!.clips.find((item) => item.id === 'b')!)
+    return <TooltipProvider><TimelineClip clip={clip} /></TooltipProvider>
+  }
+  const hint = () => host.querySelector('[data-timeline-track-feedback]')?.textContent ?? null
+  const start = (captions: number) => {
+    const timeline = structuredClone(store().timeline)
+    timeline.textClips = Array.from({ length: captions }, (_, index) => ({ id: `t${index}`, text: 'x', style: 'caption' as const, startFrame: 90 + index * 20, endFrame: 100 + index * 20 }))
+    useWorkbenchStore.setState({ timeline })
+    act(() => root.render(<Live />))
+    fire(body(), 'pointerdown', { clientX: 200 })
+    fire(window, 'pointermove', { clientX: 260 })
+  }
+
+  it('says where it lands and how many captions come along; ⌥ says copy; release clears it', () => {
+    start(2)
+    const placed = i18n.t('timelineEditor.track.placeAt', { timecode: timelineTimecodePrecise(clipB().startFrame, 30) })
+    expect(hint()).toBe(placed + i18n.t('timelineEditor.track.withCaptions', { count: 2 }))
+    act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Alt', altKey: true, bubbles: true })) })
+    // 复制只带选中的：副本身上没有字幕，就不写后半句。
+    expect(hint()).toBe(i18n.t('timelineEditor.track.copyAt', { timecode: timelineTimecodePrecise(store().timeline.tracks.flatMap((track) => track.clips).find((item) => item.id === 'b-copy')!.startFrame, 30) }))
+    fire(window, 'pointerup', { clientX: 260 })
+    expect(hint()).toBeNull()
+  })
+
+  it('leaves the caption half out when nothing rides along, and Esc clears it', () => {
+    start(0)
+    expect(hint()).toBe(i18n.t('timelineEditor.track.placeAt', { timecode: timelineTimecodePrecise(clipB().startFrame, 30) }))
+    act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) })
+    expect(hint()).toBeNull()
   })
 })
 

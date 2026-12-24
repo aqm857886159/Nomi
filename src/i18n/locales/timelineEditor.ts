@@ -167,6 +167,9 @@ export const zhTimelineEditor = {
   track: {
     mute: '静音轨道', unmute: '取消轨道静音', muteShortcut: '静音轨道', unmuteShortcut: '取消轨道静音',
     placeAt: '放到 {{timecode}}',
+    copyAt: '复制到 {{timecode}}',
+    withCaptions_one: '带 {{count}} 条字幕',
+    withCaptions_other: '带 {{count}} 条字幕',
     // rail*Label = 轨道头图标的名字（悬停和读屏用，屏上不写字）；
     // *Label = 句子里用的描述名（如 wrongType「…需要放到{{track}}」），要读得通顺。
     railImageLabel: '图片',
@@ -363,6 +366,9 @@ export const enTimelineEditor = {
   track: {
     mute: 'Mute track', unmute: 'Unmute track', muteShortcut: 'Mute track', unmuteShortcut: 'Unmute track',
     placeAt: 'Place at {{timecode}}',
+    copyAt: 'Copy to {{timecode}}',
+    withCaptions_one: 'with {{count}} caption',
+    withCaptions_other: 'with {{count}} captions',
     // rail*Label: names of the track-head icons (tooltip and screen readers only, never drawn).
     // *Label (no rail prefix): descriptive names used inside sentences (e.g. wrongType), kept readable.
     railImageLabel: 'Images',

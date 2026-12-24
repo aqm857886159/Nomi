@@ -38,6 +38,12 @@ export function copyOf(timeline: TimelineState, ids: readonly string[]): Timelin
   }
 }
 
+/** 剪走了什么就能贴回什么：拿删之前和删之后的差，删掉的每一段（名下的字幕、配音、贴图一起）都进剪贴板。 */
+export function cutOf(before: TimelineState, after: TimelineState): TimelineClipboard | null {
+  const left = new Set(itemsOf(after).map((item) => item.id))
+  return copyOf(before, itemsOf(before).filter((item) => !left.has(item.id)).map((item) => item.id))
+}
+
 /** 画面插进离 atFrame 最近的接缝、后面顺移；跟着一起复制的落在它那一镜的原位置，落单的落在 atFrame 起，被占就滑到最近的空位。 */
 export function paste(timeline: TimelineState, { pictures, riders }: TimelineClipboard, atFrame: number, notes: Notes): TimelineState {
   requireFrame(atFrame, 'operation.atFrame')
