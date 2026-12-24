@@ -126,7 +126,7 @@ function references(page) {
     },
   }
 }
-/** 参考坏了被拦下：卡上说素材有问题、请换一张，不劝人原样重试。返回技术详情里写的是哪个文件。 */
+/** 参考坏了被拦下：卡上说参考素材有问题、没发出去、请换一张。返回技术详情里写的是哪个文件。 */
 async function expectRefused(page, m, id, locale, label, previous = '') {
   for (const part of ['reason', 'hint']) await expect(page.card(id), label).toContainText(uiText(locale, `generationCommon.observability.error.assetInvalid.${part}`), { timeout: LONG })
   const file = () => m.nodes().find((node) => node.id === id).error?.match(/lost-by-0\.25\/[\w./-]+/)?.[0] ?? previous

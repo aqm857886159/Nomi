@@ -466,7 +466,7 @@ export const zhGenerationCommon = {
       },
       assetInvalid: {
         reason: '参考素材本身有问题',
-        hint: '这张参考素材没通过发送前的本机检查：文件读不到、认不出类型，或者内容不是真正的图片/视频（比如把网页存成了 .png）。请求还没发出去。同一个文件重试结果不会变——请在画布上换一张参考素材，或重新导入原文件，再点重试。具体是哪个文件，见下方技术详情。',
+        hint: '有参考素材读不出来（文件丢了、损坏，或不是真正的图片、视频），请求没有发出去。请换一张，或重新导入原文件，再点重试。',
       },
       outboundBlockedCredentialOrigin: {
         reason: '这次生成没发出去：密钥要去的地址不是你保存它时确认过的那个',
@@ -2593,7 +2593,7 @@ export const enGenerationCommon = {
       },
       assetInvalid: {
         reason: 'The reference asset itself is invalid',
-        hint: 'This reference asset failed the local check before sending: the file could not be read, its type could not be identified, or its content is not a real image or video (for example, a web page saved as .png). Nothing was sent. Retrying the same file will not change the result — replace the reference on the canvas or re-import the original file, then retry. The technical details below name the file.',
+        hint: 'A reference can’t be read (missing, damaged, or not a real image or video). Nothing was sent. Replace it or re-import the original, then retry.',
       },
       outboundBlockedCredentialOrigin: {
         reason: 'This generation was never sent: the key was about to go somewhere you did not confirm',
