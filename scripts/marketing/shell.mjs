@@ -5,7 +5,7 @@ import { homepageClientJs } from './client.mjs'
 import { contentByLocale } from './content.mjs'
 import { downloadUrls } from './downloads.mjs'
 import { localizedPath, localizedRoutes } from './routes.mjs'
-import { japaneseTypography, multilingualNavCss } from './styles.mjs'
+import { baseCss, japaneseTypography, multilingualNavCss } from './styles.mjs'
 
 export { localizedPath }
 
@@ -70,6 +70,47 @@ ${alternates}
 <script type="application/ld+json">${jsonLd}</script>`
 }
 
+const siteIcon = '<link rel="icon" type="image/svg+xml" href="/assets/nomi-logo.svg" />'
+const wordmark = (locale) => `<a class="wordmark" data-board="topbar.wordmark" href="${escapeAttr(localizedPath(locale, '/'))}">Nomi</a>`
+
+// 任意深度的失效链接都返回同一份 HTML。两种语言同时可用，不加载页面脚本或下载弹窗。
+export function renderNotFound() {
+  const links = (locale, title, home) => `<section lang="${locale}">
+  <h2>${title}</h2>
+  <a class="button primary small" href="${localizedPath(locale, '/')}">${home}</a>
+  <a class="button quiet small" href="${localizedPath(locale, '/skills')}">${escapeText(contentByLocale[locale].nav.skills)}</a>
+</section>`
+  return `<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex" />
+<title>404 · 找不到页面 · Page not found · Nomi</title>
+${siteIcon}
+<style>${baseCss}
+@media (prefers-color-scheme: light) {
+  :root { color-scheme: light; --ground: #faf9f6; --ink: #141416; --line-strong: #c8c5bc; --accent: #215cac; }
+  .button.primary:hover { background: var(--accent); }
+}
+main { text-align: center; padding-block: clamp(36px, 12vh, 144px); }
+h1 { color: var(--accent); font-size: clamp(84px, 14vw, 152px); line-height: 1; margin: 0; }
+h2 { font-size: clamp(24px, 4vw, 32px); margin: 32px 0 16px; }
+.button + .button { margin-inline-start: 6px; }
+</style>
+</head>
+<body>
+<header class="site-header"><div class="nav wrap">${wordmark('zh-CN')}</div></header>
+<main class="wrap">
+<h1>404</h1>
+${links('zh-CN', '找不到这个页面', '返回首页')}
+${links('en', 'Page not found', 'Back to home')}
+</main>
+</body>
+</html>
+`
+}
+
 function renderNav(content, locale, pageKey, alternateHref, runtimeRepositoryUrl) {
   const links = NAV_ITEMS.map(({ key, path, hash }) => {
     const onHome = pageKey === 'home'
@@ -79,7 +120,7 @@ function renderNav(content, locale, pageKey, alternateHref, runtimeRepositoryUrl
   }).join('\n      ')
   return `<header class="site-header" data-board="topbar.shell">
   <nav class="nav wrap" aria-label="${escapeAttr(content.nav.ariaLabel)}">
-    <a class="wordmark" data-board="topbar.wordmark" href="${escapeAttr(localizedPath(locale, '/'))}">Nomi</a>
+    ${wordmark(locale)}
     <div class="nav-links" id="nav-links" data-board="topbar.links">
       ${links}
       <a href="${escapeAttr(runtimeRepositoryUrl)}" ${externalAttrs}>${escapeText(content.nav.github)}</a>
@@ -241,7 +282,7 @@ ${renderNoScriptDownload(content)}
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 ${renderMetadata(metadata)}
-${home ? `${IMPACT_SITE_VERIFICATION}\n` : ''}<link rel="icon" type="image/svg+xml" href="/assets/nomi-logo.svg" />
+${home ? `${IMPACT_SITE_VERIFICATION}\n` : ''}${siteIcon}
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 ${home ? `<link rel="preload" as="image" href="${escapeAttr(heroPoster)}" fetchpriority="high" />\n` : ''}${fontLinks(serifSubset(body), locale)}

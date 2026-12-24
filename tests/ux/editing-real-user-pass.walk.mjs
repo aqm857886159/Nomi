@@ -242,7 +242,7 @@ try {
   await expectVisible(timelinePanel, '剪辑面时间轴没出现')
   await win.waitForTimeout(600)
   await snap('01-opened-empty-timeline')
-  note('第一眼', '时间轴是空的，四条轨都在，空轨收成窄条不占地方——但要不要「先干什么」全靠自己猜，没有一句引导。')
+  note('第一眼', '时间轴是空的，中间一句话说还没有生成好的镜头、一颗按钮带去画布。')
 
   // ══ 第 2 步：空音频轨时，整片属性里的「配乐音量」必须是禁用+说明，而不是拖得动却没用 ══
   const inspectorPanel = win.getByTestId('editing-surface-inspector')
@@ -255,28 +255,29 @@ try {
   }
   await showInspector()
   const musicSlider = inspector.locator('[data-inspector-music-volume="true"]')
+  const musicSliderOff = async () => await musicSlider.getAttribute('data-disabled') === 'true'
   await expectVisible(musicSlider, '整片态没有「配乐音量」')
   check('空音频轨时「配乐音量」禁用并说明为什么（不再是拖得动却不生效的死滑杆）',
-    await musicSlider.isDisabled() && /还没有配乐/.test(await musicSlider.getAttribute('title') ?? ''),
-    `disabled=${await musicSlider.isDisabled()} title=${await musicSlider.getAttribute('title')}`)
+    await musicSliderOff() && /还没有配乐/.test(await musicSlider.getAttribute('title') ?? ''),
+    `disabled=${await musicSliderOff()} title=${await musicSlider.getAttribute('title')}`)
 
-  // ══ 第 3 步：AI 拼片 —— 三个镜头按镜序落轨 ═══════════════════════════════════════
-  await clickOrFail(timelinePanel.getByRole('button', { name: 'AI 拼片', exact: true }).first(), 'AI 拼片')
+  // ══ 第 3 步：按顺序排好 3 个镜头 —— 空时间轴正中那颗按钮 ═════════════════════════════
+  await clickOrFail(timelinePanel.getByRole('button', { name: '按顺序排好 3 个镜头', exact: true }).first(), '按顺序排好 3 个镜头')
   await expect.poll(async () => videoClips(await persisted()).length,
-    { message: 'AI 拼片没把镜头排进时间轴', timeout: DEFAULT_TIMEOUT_MS }).toBe(3)
+    { message: '没把镜头排进时间轴', timeout: DEFAULT_TIMEOUT_MS }).toBe(3)
   const arranged = videoClips(await persisted()).slice().sort((a, b) => a.startFrame - b.startFrame)
-  check('AI 拼片按镜序排进三镜（推门远景 → 推门近景 → 眼神反应）',
+  check('按镜序排进三镜（推门远景 → 推门近景 → 眼神反应）',
     arranged.map((clip) => clip.label).join(' / ') === SHOTS.map((shot) => shot.label).join(' / '),
     arranged.map((clip) => clip.label).join(' / '))
   check('三镜首尾相接、总长 15 秒（3 × 5s）', arranged[0].startFrame === 0 && arranged[2].endFrame === 450,
     `${arranged.map((clip) => `${clip.startFrame}-${clip.endFrame}`).join(' ')}`)
-  await snap('02-ai-arranged')
-  note('AI 拼片', '一下就铺满了，收据 toast 带撤销，心里有底；但按钮只有一个魔杖图标，第一次真的不知道它会做什么。')
+  await snap('02-arranged')
+  note('按顺序排好镜头', '空着的时候正中就一颗按钮，写着要排几个；一下就铺满了，收据 toast 带撤销，心里有底。')
 
   // ══ 第 4 步：接缝加转场 → 改成淡入淡出 → 改时长 ══════════════════════════════════
   const clipA = arranged[0].id
   const clipB = arranged[1].id
-  const seam = timelinePanel.locator(`[aria-label="${'添加默认叠化（15 帧）'}"]`).first()
+  const seam = timelinePanel.locator('[data-timeline-seam="add"]').first()
   await seam.scrollIntoViewIfNeeded()
   await clickOrFail(seam, '在第 1、2 镜之间点「+」加转场')
   await expect.poll(async () => (await persisted()).transitions?.length ?? 0,
@@ -314,14 +315,14 @@ try {
   for (let i = 0; i < 3; i += 1) await clickOrFail(picker.getByRole('button', { name: '转场调短一帧' }), '把转场调短一帧')
   await expect.poll(async () => (await persisted()).transitions[0].durationFrames,
     { message: '转场时长没改到 12 帧', timeout: DEFAULT_TIMEOUT_MS }).toBe(12)
-  await expect(marker, '改了时长，接缝标记上的帧数没跟着变').toContainText('12f')
+  await expect(marker, '改了时长，接缝标记说的长度没跟着变').toHaveAttribute('aria-label', /0:00\.40/)
   check('转场选择器能改类型与时长，改动同时落盘、并在接缝标记上看得出来',
     true, JSON.stringify((await persisted()).transitions[0]))
   // 改完时长再量一次：翻转/夹视口的逻辑不能因为面板变高就把它推出去。
   await expectOverlayReachable(picker, '改完时长后的转场选择器')
   await snap('03-transition-picker')
   await clickOrFail(picker.getByRole('button', { name: '关闭转场选择器' }), '关闭转场选择器')
-  note('加转场', '悬停接缝才冒出「+」，第一次容易找不到；但落下之后标记上直接写着「12f」，改起来很直观。')
+  note('加转场', '指针靠近接缝才冒出「+」，第一次容易找不到；落下之后那道斜线有多宽就是多长，停上去写着「0:00.40」。')
 
   // ══ 第 5 步：选中第 2 镜 → 属性面板改音量 / 淡出 / 画面 ════════════════════════════
   const clipTwo = timelinePanel.locator(`[data-clip-id="${clipB}"]`).first()
@@ -372,7 +373,8 @@ try {
   note('跟 Nomi 说话', 'chip 一眼能认出指的是哪一段，之前那串 id 完全看不出来。')
 
   // ══ 第 8 步：快捷键面板说的键位，按下去要真的是那件事 ═════════════════════════════
-  await clickOrFail(timelinePanel.getByRole('button', { name: '快捷键（?）' }).first(), '打开快捷键面板')
+  await clickOrFail(timelinePanel.locator('[data-toolbar-item="more"]'), '打开「更多」')
+  await clickOrFail(win.getByRole('menuitem', { name: /^快捷键/ }), '打开快捷键面板')
   const shortcuts = win.getByRole('dialog', { name: '快捷键' })
   await expectVisible(shortcuts, '快捷键面板没打开')
   const shortcutsProof = await proveProbe(shortcuts, '快捷键面板')
@@ -394,10 +396,10 @@ try {
   await expectAbsent(shortcuts, { provenBy: shortcutsProof, message: '再次关闭快捷键面板失败' })
 
   const snapButton = timelinePanel.getByRole('button', { name: '吸附', exact: true }).first()
-  const snapBefore = (await snapButton.getAttribute('class') ?? '').includes('accent-soft')
+  const snapBefore = await snapButton.getAttribute('aria-pressed')
   await win.keyboard.press('n')
   await win.waitForTimeout(200)
-  const snapAfter = (await snapButton.getAttribute('class') ?? '').includes('accent-soft')
+  const snapAfter = await snapButton.getAttribute('aria-pressed')
   check('按 N 真的翻了吸附（面板上写的就是 N）', snapBefore !== snapAfter, `${snapBefore} → ${snapAfter}`)
   await win.keyboard.press('n')
 
@@ -424,13 +426,13 @@ try {
   check('缩放键 ＋ / 0 真的绑上了（tooltip 上写了十几天的键位不再是假的）', zoomed.length > 0, `scaleBefore=${scaleBefore} width=${zoomed}`)
 
   // ⌘\ 归 Nomi：收起 / 展开 Nomi（开着收进顶栏入口，收着打开到上次选的摆法），而吸附**不该**跟着一起翻
-  const snapBeforeMeta = (await snapButton.getAttribute('class') ?? '').includes('accent-soft')
+  const snapBeforeMeta = await snapButton.getAttribute('aria-pressed')
   await win.keyboard.press('Meta+\\')
   await win.waitForTimeout(500)
   const topbarEntry = win.locator('[data-shell-topbar] [data-shell-nomi-entry][aria-pressed="false"]')
   await expectVisible(topbarEntry, '⌘\\ 没有把 Nomi 收起（顶栏入口没回到收着）')
   check('⌘\\ 收起 Nomi 时不再顺手把吸附也翻掉（两个功能不再抢同一个键）',
-    ((await snapButton.getAttribute('class') ?? '').includes('accent-soft')) === snapBeforeMeta)
+    (await snapButton.getAttribute('aria-pressed')) === snapBeforeMeta)
   check('收起后叫回 Nomi 的入口只有顶栏那一颗，且带运行状态',
     await expect(topbarEntry).toHaveCount(1).then(() => true, () => false) && Boolean(await topbarEntry.getAttribute('data-status')))
   const recallEntries = await win.evaluate(() => [...document.querySelectorAll('[data-shell-nomi-entry]')]
@@ -473,25 +475,30 @@ try {
   await snap('08-context-menu-and-ripple')
   note('右键', '八项全是动词，读得懂；⇧⌫ 终于和菜单上写的一致了。')
 
-  // ══ 第 10 步：空轨右键「从素材库添加…」要真的把左栏切到素材页 ═══════════════════════
-  // 空的图片轨是真正的轨道行（带 data-track-id）；叠加层那条虚线不是轨道，右键它没有菜单。
-  const emptyTrackLane = timelinePanel.locator('[data-track-type="image"]').first()
-  await emptyTrackLane.click({ button: 'right', position: { x: 260, y: 12 } })
+  // ══ 第 10 步：轨道空白处右键「从素材库添加…」要真的把左栏切到素材页 ═══════════════════
+  // 空着的行不出现，所以在画面那一行的片尾后面右键。
+  // 片段在页面里按编号排，不按先后，所以比谁最靠右，不取「最后一个」。
+  const filmEnd = await timelinePanel.locator('[data-testid="timeline-clip"]').evaluateAll((clips) => clips
+    .map((clip) => clip.getBoundingClientRect())
+    .reduce((last, box) => (box.right > last.right ? box : last)))
+  await win.mouse.click(filmEnd.right + 40, filmEnd.top + filmEnd.height / 2, { button: 'right' })
   const trackMenu = win.locator('[role="menu"]').last()
-  await expectVisible(trackMenu, '空轨右键菜单没打开')
+  await expectVisible(trackMenu, '轨道空白处右键菜单没打开')
   await clickOrFail(trackMenu.getByRole('menuitem', { name: /从素材库添加/ }), '从素材库添加…')
   const assetsTab = win.locator('.workbench-preview-source [role="tab"]').nth(1)
   await expect.poll(async () => assetsTab.getAttribute('aria-selected'),
     { message: '「从素材库添加…」没有把左栏切到素材页', timeout: DEFAULT_TIMEOUT_MS }).toBe('true')
-  check('空轨右键「从素材库添加…」真的把左栏切到素材页（原来点了没反应）', true)
+  check('轨道空白处右键「从素材库添加…」真的把左栏切到素材页（原来点了没反应）', true)
   await snap('09-assets-tab')
 
   // ══ 第 11 步：配乐进音频轨 → 轨道头静音 → 配乐音量滑杆解禁并写盘 ══════════════════
-  await clickOrFail(timelinePanel.getByRole('button', { name: '添加配乐' }).first(), '点「+ 配乐」')
-  const musicPicker = win.locator('[data-testid="asset-picker"]')
-  await expectVisible(musicPicker, '「+ 配乐」没有打开素材选择器')
-  await clickOrFail(musicPicker.getByRole('button', { name: MUSIC_FILE }).first(), `选中配乐 ${MUSIC_FILE}`)
-  check('「+ 配乐」的选择器只列音频，选一个就落到音频轨', true)
+  await clickOrFail(win.locator('.workbench-preview-source [role="tab"]').nth(0), '左栏切回镜头')
+  await clickOrFail(timelinePanel.locator('[data-toolbar-item="more"]'), '点「更多」')
+  await clickOrFail(win.getByRole('menuitem', { name: uiText('zh-CN', 'timelineEditor.toolbar.addMusic') }), '更多 → 添加配乐')
+  await expect.poll(async () => assetsTab.getAttribute('aria-selected'),
+    { message: '「添加配乐」没有把左栏切到素材页', timeout: DEFAULT_TIMEOUT_MS }).toBe('true')
+  await clickOrFail(win.locator('.workbench-preview-source').getByRole('button', { name: MUSIC_FILE }).first(), `点一下配乐 ${MUSIC_FILE}`)
+  check('「更多 → 添加配乐」带到左栏素材，点一下就接到配乐行', true)
   await expect.poll(async () => ((await persisted()).tracks.find((track) => track.id === 'audioTrack')?.clips ?? []).length,
     { message: '配乐没有落到音频轨', timeout: DEFAULT_TIMEOUT_MS }).toBe(1)
   // 第一段配乐必须铺在片头：落在播放头上会让 15 秒的片子导出成 22 秒，多出来的那一截是黑场。
@@ -515,8 +522,9 @@ try {
   await expect(inspector.locator('[data-testid="preview-inspector-object"]'),
     '点轨道空白处应当取消选中、回到整片属性').toHaveAttribute('data-object-type', 'film')
   check('点轨道空白处能取消选中、回到整片属性（原来选中后再也回不去）', true)
-  check('有了配乐之后「配乐音量」不再禁用', !(await musicSlider.isDisabled()))
-  await musicSlider.fill('-12')
+  check('有了配乐之后「配乐音量」不再禁用', !(await musicSliderOff()))
+  await musicSlider.getByRole('slider').focus()
+  for (let step = 0; step < 12; step++) await win.keyboard.press('ArrowLeft')
   await expect.poll(async () => ((await persisted()).tracks.find((track) => track.id === 'audioTrack')?.clips ?? [])[0]?.audio?.gainDb ?? null,
     { message: '「配乐音量」滑杆没有写进 clip.audio', timeout: DEFAULT_TIMEOUT_MS }).toBe(-12)
   check('「配乐音量」滑杆真的改配乐音量（原来它连 onChange 都没有）', true)
@@ -524,7 +532,14 @@ try {
   note('配乐', '拖进去就成了一条轨，静音钮在轨道头一眼看得到；空轨时那颗静音钮是灰的并写明原因，不用怀疑自己点错了。')
 
   // ══ 第 12 步：字幕 → 改字体 → 右键「对齐到所在镜头」 ═══════════════════════════════
-  await clickOrFail(timelinePanel.getByRole('button', { name: '添加字幕' }).first(), '加一条字幕')
+  const textMenuButton = win.locator('.workbench-preview-player__control-bar [data-tour-target="captions"]')
+  await clickOrFail(textMenuButton, '画面下面的「文字」')
+  await clickOrFail(win.locator('.workbench-preview-player__control-bar').getByRole('menuitem', { name: '字幕', exact: true }), '加一条字幕')
+  // 加完直接进打字，写一句回车，字就留下。
+  const caption = win.locator('.workbench-preview-player textarea').first()
+  await expectVisible(caption, '加字幕后直接能打字')
+  await caption.fill('雨停了')
+  await caption.press('Enter')
   await expect.poll(async () => (await persisted()).textClips.length,
     { message: '字幕没加上', timeout: DEFAULT_TIMEOUT_MS }).toBe(1)
   await expect(inspector.locator('[data-testid="preview-inspector-object"]')).toHaveAttribute('data-object-type', 'text')
@@ -589,7 +604,7 @@ try {
   // 导出参数在整片态，先点空白处取消字幕的选中。
   await clickTimelineBlank(win)
   await expect(inspector.locator('[data-testid="preview-inspector-object"]')).toHaveAttribute('data-object-type', 'film')
-  await clickOrFail(inspector.getByLabel('导出分辨率'), '打开导出分辨率下拉')
+  await clickOrFail(inspector.getByLabel('分辨率', { exact: true }), '打开导出分辨率下拉')
   await clickOrFail(win.getByRole('option', { name: '720p' }).first(), '把导出分辨率选成 720p')
   const exportedBefore = Date.now()
   await clickOrFail(win.locator('[data-shell-topbar] [aria-label="导出 MP4"]').first(), '导出 MP4（720p）')
@@ -639,7 +654,7 @@ try {
 
   // 1080p 再导一次，验分辨率真的跟着属性面板走
   await clickTimelineBlank(win)
-  await clickOrFail(inspector.getByLabel('导出分辨率'), '打开导出分辨率下拉')
+  await clickOrFail(inspector.getByLabel('分辨率', { exact: true }), '打开导出分辨率下拉')
   await clickOrFail(win.getByRole('option', { name: '1080p' }).first(), '把导出分辨率改成 1080p')
   const exported1080Before = Date.now()
   await clickOrFail(win.locator('[data-shell-topbar] [aria-label="导出 MP4"]').first(), '导出 MP4（1080p）')

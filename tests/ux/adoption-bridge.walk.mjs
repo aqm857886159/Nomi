@@ -3,6 +3,7 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 // 只播种一个已有产物，不触发生成；四路隔离目录都显式设置，尤其是 NOMI_CAPABILITY_DIR。
 // 用法：pnpm run build && node tests/ux/adoption-bridge.walk.mjs
 import { launchNomiApp } from './_launchApp.mjs'
+import { carryToLane } from './_carryToLane.mjs'
 import { clickOrFail, expect, expectAbsent, proveProbe, DEFAULT_TIMEOUT_MS, screenshotSettled } from './_assert.mjs'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -140,17 +141,10 @@ try {
     .first()
   await expect(dragSource, '拖拽用的产物来源没有出现').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
   const dragProof = await proveProbe(dragSource, '预览区确实渲染了可拖拽的产物来源')
-  // 落点三个坑，都是探针量出来的（读源码看不出）：
-  //  ① 必须 `.workbench-preview` 限定域：生成页那套时间轴同时挂载着（祖先 display:none），
-  //     裸 .first() 会抓到那份零尺寸的隐藏轨，等到超时也不会可见——点击腿早就这么限定了。
-  //  ② 落点要内层 __clips：drop/dragover handler 挂在它上面，外层 [data-testid] 只是网格容器。
-  //  ③ __clips 宽 3600px 远超视口，dragTo 默认取几何中心 → 落在视口外收不到 drop，
-  //     所以显式给 targetPosition，落在轨道左端可见处。
-  const imageTrackClips = win
-    .locator('.workbench-preview [data-testid="timeline-track"][data-track-type="image"] .workbench-timeline-track__clips')
-    .first()
-  await expect(imageTrackClips, '时间轴图片轨没有出现').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
-  await dragSource.dragTo(imageTrackClips, { targetPosition: { x: 60, y: 23 } })
+  // 必须 `.workbench-preview` 限定域：生成页那套时间轴同时挂载着（祖先 display:none），
+  // 裸 .first() 会抓到那份零尺寸的隐藏轨。图片行空着时不出现，拎进来才亮。
+  await carryToLane(win, dragSource, win.locator('.workbench-preview .workbench-timeline').first(), { timeout: DEFAULT_TIMEOUT_MS })
+  await win.mouse.up()
 
   const draggedClip = win.locator('.workbench-preview [data-testid="timeline-clip"]').first()
   await expect(draggedClip, '拖拽落轴后时间轴没有出现片段').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })

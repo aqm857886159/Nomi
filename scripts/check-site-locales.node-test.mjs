@@ -3,7 +3,7 @@ import test from 'node:test'
 import { findLocaleProblems, parseSitemap } from './check-site-locales.mjs'
 
 import { findLinkProblems } from './check-site-links.mjs'
-import { isFile, listHtmlFiles, readRelative, repoRoot, tagAttributes } from './marketing/html-scan.mjs'
+import { isFile, listIndexableHtmlFiles, readRelative, repoRoot, tagAttributes } from './marketing/html-scan.mjs'
 
 const siteUrl = 'https://nomiaqm.com'
 const head = ({ lang, canonical, alternates }) => `<html lang="${lang}"><head><link rel="canonical" href="${canonical}" />${alternates.map(([hreflang, href]) => `<link rel="alternate" hreflang="${hreflang}" href="${href}" />`).join('')}</head><body></body></html>`
@@ -120,7 +120,7 @@ test('parseSitemap reads every url with its alternates', () => {
 })
 
 const phaseOne = ['index', 'features', 'pricing', 'models', 'quickstart', 'faq', 'docs']
-const builtPages = () => new Map(listHtmlFiles().map((file) => [file, readRelative(repoRoot, file)]))
+const builtPages = () => new Map(listIndexableHtmlFiles().map((file) => [file, readRelative(repoRoot, file)]))
 const builtSitemap = () => readRelative(repoRoot, 'marketing/sitemap.xml')
 
 test('built Japanese static pages have reciprocal language switches, sitemap entries and working links', () => {

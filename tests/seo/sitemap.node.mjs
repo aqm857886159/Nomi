@@ -1,17 +1,12 @@
 import assert from 'node:assert/strict'
-import fs from 'node:fs'
-import path from 'node:path'
 import test from 'node:test'
-import { fileURLToPath } from 'node:url'
 import { shared } from '../../scripts/marketing/content.mjs'
 import { loadSiteData } from '../../scripts/marketing/library/data.mjs'
 import { loadPageDates } from '../../scripts/marketing/page-dates.mjs'
 import { computeSitemapEntries } from '../../scripts/marketing/pages.mjs'
 import { renderSitemap } from '../../scripts/build-marketing-sitemap.mjs'
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
-const packageJson = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'))
-const runtimeFacts = Object.freeze({ ...shared, version: packageJson.version })
+const runtimeFacts = shared
 
 test('renderSitemap is a pure, deterministic, XML-safe template over given entries', () => {
   const entries = [

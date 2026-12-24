@@ -3,12 +3,14 @@ import {
   Checkbox,
   NumberInput,
   SegmentedControl,
+  Slider,
   Switch,
   TextInput,
   Textarea,
   type CheckboxProps,
   type NumberInputProps,
   type SegmentedControlProps,
+  type SliderProps,
   type SwitchProps,
   type TextInputProps,
   type TextareaProps,
@@ -21,6 +23,7 @@ export type DesignTextareaProps = TextareaProps
 export type DesignNumberInputProps = NumberInputProps
 export type DesignSegmentedControlProps = SegmentedControlProps
 export type DesignSwitchProps = SwitchProps
+export type DesignSliderProps = Omit<SliderProps, 'aria-label' | 'classNames' | 'size' | 'thumbSize'> & { 'aria-label': string }
 
 export function DesignCheckbox({ className, radius = 'sm', ...props }: DesignCheckboxProps): JSX.Element {
   return <Checkbox {...props} className={cn('text-body-sm', className)} radius={radius} />
@@ -48,4 +51,26 @@ export function DesignSegmentedControl({
 
 export function DesignSwitch({ className, ...props }: DesignSwitchProps): JSX.Element {
   return <Switch {...props} className={cn('text-body-sm', className)} />
+}
+
+/** 滑杆：2 像素细轨加一个 12 的圆钮，整条 24 高都按得到。宽度经 className 给；两头各留半颗钮，推到底也不碰旁边的字；数值自己写在旁边，不弹气泡。 */
+export function DesignSlider({ className, label = null, 'aria-label': ariaLabel, ...props }: DesignSliderProps): JSX.Element {
+  return (
+    <Slider
+      {...props}
+      // Mantine 不把「禁用」写在最外层，变灰要靠它。
+      data-disabled={props.disabled || undefined}
+      label={label}
+      thumbLabel={ariaLabel}
+      size={2}
+      thumbSize={12}
+      className={cn('mx-1.5 h-6 min-w-0 justify-center data-[disabled]:opacity-40', className)}
+      classNames={{
+        trackContainer: 'h-6',
+        track: 'before:bg-nomi-ink-20',
+        bar: 'bg-transparent',
+        thumb: 'border-0 bg-nomi-ink data-[disabled]:flex',
+      }}
+    />
+  )
 }

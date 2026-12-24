@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { shared } from './marketing/content.mjs'
-import { alternatesOf, canonicalOf, decodeEntities, h1TextOf, htmlLangOf, listHtmlFiles, metaContent, proseText, readRelative, rootFromArgs, titleOf, visibleText } from './marketing/html-scan.mjs'
+import { alternatesOf, canonicalOf, decodeEntities, h1TextOf, htmlLangOf, listIndexableHtmlFiles, metaContent, proseText, readRelative, rootFromArgs, titleOf, visibleText } from './marketing/html-scan.mjs'
 import { baseRoute, localeOfOutput, outputPathFromRoute, routeFromOutputPath } from './marketing/routes.mjs'
 
 const HAN = /\p{Script=Han}/u
@@ -120,7 +120,7 @@ export function findLocaleProblems({ pages, siteUrl, sitemapXml = null }) {
 }
 
 export function main({ root = rootFromArgs(), log = console.log, error = console.error } = {}) {
-  const files = listHtmlFiles(root)
+  const files = listIndexableHtmlFiles(root)
   const pages = new Map(files.map((file) => [file, readRelative(root, file)]))
   const sitemapXml = fs.readFileSync(path.join(root, 'marketing/sitemap.xml'), 'utf8')
   const problems = findLocaleProblems({ pages, siteUrl: shared.siteUrl, sitemapXml })

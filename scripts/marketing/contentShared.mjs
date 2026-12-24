@@ -1,4 +1,5 @@
-import manifest from '../../package.json' with { type: 'json' }
+import siteData from '../../marketing/data/site-data.json' with { type: 'json' }
+import { readSiteRelease } from '../site/released-version.mjs'
 import { agentPermissions } from './agent-permissions.mjs'
 
 // https://www.electronjs.org/docs/latest/breaking-changes — 38 起要求 12，44 起要求 13。
@@ -9,13 +10,15 @@ export function macFloorForElectron(version) {
   return major >= 44 ? 13 : 12
 }
 
-export const macFloor = macFloorForElectron(manifest.devDependencies.electron)
+const { releasedVersion, releasedElectronVersion } = readSiteRelease(siteData)
+export const macFloor = macFloorForElectron(releasedElectronVersion)
 
 const { 'zh-CN': zhPermissions, en: enPermissions } = agentPermissions
 export const zhPermissionSummary = `${zhPermissions.defaultLabel}：${zhPermissions.requestWhy}${zhPermissions.direct}：${zhPermissions.directWhy}`
 export const enPermissionSummary = `${enPermissions.defaultLabel} — ${enPermissions.requestWhy} ${enPermissions.direct} — ${enPermissions.directWhy}`
 
 export const shared = Object.freeze({
+  version: releasedVersion,
   siteUrl: 'https://nomiaqm.com',
   repositoryUrl: 'https://github.com/aqm857886159/Nomi',
   atomgitUrl: 'https://atomgit.com/aqm857886159/Nomi',
