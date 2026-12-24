@@ -227,7 +227,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .prose li + li { margin-top: 6px; }
 .prose strong { color: var(--ink); }
 .prose a { color: var(--accent); }
-.prose code { font-family: var(--font-mono); font-size: 0.88em; background: var(--line-soft); padding: 1px 5px; border-radius: 5px; }
+.prose code { font-family: var(--font-mono); font-size: 0.88em; background: var(--line-soft); padding: 1px 5px; border-radius: 5px; overflow-wrap: anywhere; }
 .prose pre { margin: 16px 0 0; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; overflow-x: auto; font-size: 14px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
 .prose pre code { background: none; padding: 0; font-size: inherit; }
 .prose table { display: block; width: 100%; overflow-x: auto; border-collapse: collapse; margin-top: 16px; font-size: 15px; }
@@ -820,6 +820,19 @@ body.mp-lock { overflow: hidden; }
   <div class="wrap">
     <div class="section-head"><h2 id="related-title">同组的其他技能</h2></div>
     <div class="card-grid"><article class="lib-card linked">
+  <p class="node-title">文字 · 图片 · 视频</p>
+  <a class="card-frame" href="/skills/camera-previs-guide">
+    <div class="card-media"><img src="/assets/library/camera-previs-guide-640.webp" alt="运镜与灰模预演指南" loading="lazy" decoding="async" width="640" height="360" /></div>
+    <div class="card-body">
+      <h3>运镜与灰模预演指南</h3>
+      
+      <p class="card-text">纯 Markdown 运镜控制与 3D 灰模预演方法论：137 张模板目录、提示词解剖学、静帧 QA、失败阶梯与机位物理规则（不含大体积视频）。</p>
+      
+      <p class="card-meta">MIT</p>
+    </div>
+  </a>
+</article>
+<article class="lib-card linked">
   <p class="node-title">视频</p>
   <a class="card-frame" href="/skills/director-3dbox">
     
@@ -859,6 +872,19 @@ body.mp-lock { overflow: hidden; }
   </a>
 </article>
 <article class="lib-card linked">
+  <p class="node-title">文字 · 图片 · 视频</p>
+  <a class="card-frame" href="/skills/director-beat-edit-kit">
+    <div class="card-media"><img src="/assets/library/director-beat-edit-kit-640.webp" alt="导演节拍与剪辑模板包" loading="lazy" decoding="async" width="640" height="360" /></div>
+    <div class="card-body">
+      <h3>导演节拍与剪辑模板包</h3>
+      
+      <p class="card-text">纯 Markdown 导演与预演模板：节拍表、导演书、分镜表、关键帧、剪辑时间轴、20 位导演风格透镜与故障诊断手册。</p>
+      
+      <p class="card-meta">MIT</p>
+    </div>
+  </a>
+</article>
+<article class="lib-card linked">
   <p class="node-title">文字</p>
   <a class="card-frame" href="/skills/director-cinematography">
     <div class="card-media"><img src="/assets/library/director-cinematography-640.webp" alt="镜头语言" loading="lazy" decoding="async" width="640" height="360" /></div>
@@ -866,32 +892,6 @@ body.mp-lock { overflow: hidden; }
       <h3>镜头语言</h3>
       
       <p class="card-text">镜头语言与摄影技法方法论——统一景别体系/构图规则/运镜的情绪语言/打光方案/景深控制/色温光源/镜头特性，以及这些怎么翻译成视频提示词该怎么写。Nomi 拆镜头或写视频 shot 的 prompt 时参考。</p>
-      
-      <p class="card-meta">AGPL-3.0-only</p>
-    </div>
-  </a>
-</article>
-<article class="lib-card linked">
-  <p class="node-title">文字</p>
-  <a class="card-frame" href="/skills/director-consistency">
-    <div class="card-media"><img src="/assets/library/director-consistency-640.webp" alt="跨镜一致性" loading="lazy" decoding="async" width="640" height="360" /></div>
-    <div class="card-body">
-      <h3>跨镜一致性</h3>
-      
-      <p class="card-text">治 AI 视频多镜头「同角色换脸 / 同道具换形 / 同场景换景」三大顽疾的方法论——五维一致性检查、参考图锚定、场内状态表、段间承接。Nomi 拆镜头与跨镜生成时参考：把每个跨镜元素落成画布 anchor 节点（角色/场景/道具/风格），镜头用 anchorIds 引用、系统连参考边，段间用首尾帧承接。</p>
-      
-      <p class="card-meta">AGPL-3.0-only</p>
-    </div>
-  </a>
-</article>
-<article class="lib-card linked">
-  <p class="node-title">文字</p>
-  <a class="card-frame" href="/skills/director-guzhuang">
-    <div class="card-media"><img src="/assets/library/director-guzhuang-640.webp" alt="古装形制" loading="lazy" decoding="async" width="640" height="360" /></div>
-    <div class="card-body">
-      <h3>古装形制</h3>
-      
-      <p class="card-text">中国古装题材形制知识——服饰造型(朝代/身份/发冠/妆容/色彩等级)、建筑形制(屋顶等级/开间/斗拱/院落/衙门公堂)、礼仪调度、穿帮自检，以及古装参考图/视频提示词要点(古匾汉字放开、现代穿帮 avoid)；Nomi 做古装短片/微短剧时参考。</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>
