@@ -6,7 +6,8 @@ import { APIMART_IMAGE_MODELS } from "./apimartImages";
 import { applyParamMap } from "./paramTranslate";
 import { taskTemplateParams } from "./taskParams";
 import { EVERY_VARIANT, resolveModelArchetype } from "../shared/modelArchetypes";
-import { KIE_GPT_IMAGE_25_ONE_K_ONLY_RATIOS, KIE_GPT_IMAGE_25_TRANSFORM, validateKieGptImage25Body } from "./kieGptImage25";
+import { KIE_GPT_IMAGE_25_ONE_K_ONLY_RATIOS } from "../shared/imageCapabilities/kieImageWireFacts";
+import { KIE_GPT_IMAGE_25_TRANSFORM, validateKieGptImage25Body } from "./kieGptImage25";
 import { applyRequestTransformSync, validateRequestTransformSync } from "../tasks/requestTransforms";
 import type { CatalogState, HttpOperation } from "./types";
 
@@ -106,7 +107,7 @@ describe("GPT Image 2.5 · apimart 线缆（单 id 双模式）", () => {
   });
 
   it("quality 只在 apimart 那侧可选；kie 那侧连控件都没有（否定式判断的机器锁）", () => {
-    expect(paramKeys("gpt-image-2.5-flare", "apimart", "t2i")).toEqual(["background", "quality", "resolution", "size"]);
+    expect(paramKeys("gpt-image-2.5-flare", "apimart", "t2i")).toEqual(["background", "n", "quality", "resolution", "size"]);
     expect(paramKeys("gpt-image-2-5-flare-text-to-image", "kie", "t2i")).toEqual(["aspect_ratio", "background", "resolution"]);
   });
 
@@ -157,10 +158,11 @@ describe("Grok Imagine 2.0 Ext · apimart 只有文生图（文档明写 Not sup
     expect(resolveModelArchetype({ modelKey: "grok-imagine-2.0-ext", vendorKey: "apimart" }, { variant: EVERY_VARIANT })!.id).toBe("grok-imagine-image-2");
   });
 
-  it("只发 size —— resolution 唯一合法值是 \"quality\"，档案因此不摆这个控件", () => {
+  it("发送 size 和 n —— resolution 唯一合法值是 \"quality\"，档案因此不摆这个控件", () => {
     const body = renderApimart("grok-imagine-2.0-ext", "text_to_image", { size: "9:16", resolution: "4K", n: 8 });
-    expect(Object.keys(body).sort()).toEqual(["model", "prompt", "size"]);
-    expect(paramKeys("grok-imagine-2.0-ext", "apimart", "t2i")).toEqual(["size"]);
+    expect(body.n).toBe(8);
+    expect(Object.keys(body).sort()).toEqual(["model", "n", "prompt", "size"]);
+    expect(paramKeys("grok-imagine-2.0-ext", "apimart", "t2i")).toEqual(["n", "size"]);
   });
 });
 

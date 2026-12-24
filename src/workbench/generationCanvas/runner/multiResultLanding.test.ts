@@ -119,12 +119,14 @@ describe('画布 ↑ 一次出 N 张', () => {
 
   it.each([1, 2, 4])('N=%i：同一镜版本历史 N 条、都是这次运行的、当前是最后一张、只交一次', async (count) => {
     const id = addImageNode()
+    useGenerationCanvasStore.getState().updateNode(id, { meta: { modelKey: 'wan2.7-image', modelVendor: 'apimart', n: count } })
     answersWith(count, 'task-1')
 
     await expect(confirmAndRunNode(id, { initiator: 'user' })).resolves.toBe('started')
 
     const node = nodeOf(id)
     const history = versions(node)
+    expect(calls.submit.mock.calls[0][0]).toMatchObject({ vendor: 'apimart', request: { extras: { n: count } } })
     expect(history).toHaveLength(count)
     expect(history.map((entry) => entry.versionNo)).toEqual(Array.from({ length: count }, (_, index) => index + 1))
     expect(history.map((entry) => entry.url)).toEqual(Array.from({ length: count }, (_, index) => `nomi-local://asset/project-a/task-1-${index + 1}.png`))

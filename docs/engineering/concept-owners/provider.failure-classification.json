@@ -1,0 +1,39 @@
+{
+  "name": "服务商失败类别与自动重试判定",
+  "subject": "provider.failure-classification",
+  "lifecycle": "provider-observation",
+  "authority_kind": "decision",
+  "trust_domain": "shared",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/shared/vendorFailure.ts",
+    "symbol": "categorizeVendorFailure"
+  },
+  "write_api": [
+    {
+      "path": "electron/shared/vendorFailure.ts",
+      "symbol": "categorizeVendorFailure"
+    },
+    {
+      "path": "electron/shared/vendorFailure.ts",
+      "symbol": "detectBalance"
+    },
+    {
+      "path": "electron/ai/modelCallFetch.ts",
+      "symbol": "extractSseErrorPayload"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "electron/vendor/vendorFailureCorpus.test.ts",
+  "allowed_consumers": [
+    "electron/ai/runtimeVendorError.ts",
+    "electron/assets/localAssetFile.ts",
+    "electron/vendor/vendorHttp.ts",
+    "electron/shared/generationFailureWire.ts",
+    "electron/shared/generationFailureDetect.ts",
+    "electron/agentLane/laneProviderGuard.mts"
+  ],
+  "since": "2026-12-24",
+  "notes": "模型调用、媒体请求和上传将服务商标识、状态与错误原话交给同一张表。余额耗尽在通用服务故障之前判定。无结构的 Agent 报错与历史消息共用 detectBalance，展示文案和动作由 decideProblem 负责。"
+}
