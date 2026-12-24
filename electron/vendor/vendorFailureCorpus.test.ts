@@ -107,6 +107,8 @@ const CORPUS: readonly Row[] = [
     status: 500, body: { error: { message: 'Internal Server Error: prompt "a poster saying NO CREDIT CARD REQUIRED"' } }, category: "server", retryable: true },
   { id: "json-prompt-echo-no-message", source: "无结构化 error message 时不得扫描 JSON 里的 prompt 字段",
     status: 500, body: { prompt: "画一张写着余额不足的屏幕" }, category: "server", retryable: true },
+  { id: "json-array-prompt-echo", source: "顶层 JSON 数组不得回退扫描原始 prompt 字符串",
+    status: 500, body: [{ prompt: "画一张写着余额不足的屏幕" }], category: "server", retryable: true },
   { id: "5xx", source: "500 无码",
     status: 500, body: { error: { message: "upstream error" } }, category: "server", retryable: true },
   { id: "anthropic-413-too-large", source: "Anthropic 413 request_too_large（协议标准上下文/请求体超长）",
