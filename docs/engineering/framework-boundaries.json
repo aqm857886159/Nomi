@@ -24,7 +24,8 @@
       "@mantine/core",
       "@anthropic-ai/sandbox-runtime",
       "use-stick-to-bottom",
-      "@modelcontextprotocol/server"
+      "@modelcontextprotocol/server",
+      "@agentclientprotocol/sdk"
     ]
   },
   "advisory": {
@@ -1765,6 +1766,54 @@
               "id": "second-store",
               "pattern": "\\bcreateNotificationsStore\\s*\\(",
               "why": "另建第二个通知 store 会绕开全仓唯一的右上角容器、限流（limit=2）与 occurrence 去重/失效撤回机制。"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "acp-sdk",
+      "packages": [
+        "@agentclientprotocol/sdk"
+      ],
+      "version": "2.16.0",
+      "fourColumnTable": "docs/research/2026-12-24-acp-sdk-reference-implementation-conformance.md",
+      "referenceConformance": {
+        "doc": "docs/research/2026-12-24-acp-sdk-reference-implementation-conformance.md",
+        "verifiedAt": "2026-12-24",
+        "upstreamVersion": "2.16.0",
+        "layers": [
+          "工具",
+          "转录渲染",
+          "会话",
+          "上下文",
+          "模型与花费",
+          "控制流",
+          "扩展 API",
+          "观测与测试",
+          "安全"
+        ],
+        "note": "参考实现 = @agentclientprotocol/sdk@2.16.0（v1 稳定入口 client() / agent() / ndJsonStream / methods / PROTOCOL_VERSION）+ Zed crates/agent_servers/src/acp.rs + OpenCode packages/cli/src/acp/agent.ts + codex-acp src/CodexAcpClient.ts。九层完整对照（UI 渲染与 CODEX_CONFIG 端到端 90s 实跑留待 S2b / S2 整体验收）。"
+      },
+      "why": "ACP S2a（docs/plan/2026-10-02-acp-agent-host.md）：协议握手、JSON-RPC 2.0 换行分帧、消息大小上限、请求关联与取消均委托官方 @agentclientprotocol/sdk@2.16.0，禁止在 electron/agentHost/ 内手写分帧或绕过 v1 稳定入口。",
+      "capabilities": [
+        {
+          "id": "acp-v1-protocol-and-framing",
+          "provides": "ndJsonStream, client(), agent(), methods, PROTOCOL_VERSION, and v1 schema types own ACP JSON-RPC 2.0 framing, message size limits, request correlation, and cancellation.",
+          "evidence": "node_modules/@agentclientprotocol/sdk/dist/v1/stable/acp.d.ts; node_modules/@agentclientprotocol/sdk/dist/v1/stable/bindings.d.ts; docs/research/2026-12-24-acp-sdk-reference-implementation-conformance.md",
+          "scope": [
+            "electron/agentHost/"
+          ],
+          "forbidden": [
+            {
+              "id": "no-experimental-v2-entry",
+              "pattern": "@agentclientprotocol/sdk/(?:unstable|experimental/)",
+              "why": "ACP host is locked to the stable v1 contract (@agentclientprotocol/sdk root export)."
+            },
+            {
+              "id": "no-hand-rolled-acp-jsonrpc",
+              "pattern": "(?:JSON\\.stringify\\(\\{\\s*jsonrpc|\\bjsonrpc\\s*:\\s*['\"]2\\.0['\"]|Content-Length:)",
+              "why": "Hand-rolling JSON-RPC framing bypasses ndJsonStream size limits, protocol validation, and cancellation."
             }
           ]
         }
