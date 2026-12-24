@@ -10,12 +10,17 @@ import { recordDetectedMcpClient } from './mcpDetectedClients'
 import { clearMcpHttpStartFailure, recordMcpHttpStartFailure } from './mcpHttpListenState'
 import { clearMcpHttpEndpoint, resolveMcpHttpPort, writeMcpHttpEndpoint } from './mcpHttpEndpoint'
 import type { McpHttpServerHandle } from './mcpHttpServer'
+import type { NomiMcpSessionOptions } from './mcpProtocol'
 import { mcpUsageRegistry } from './mcpUsageRegistry'
 import { readToken } from './security'
 
 let handle: McpHttpServerHandle | null = null
 
-export async function startDesktopMcpHttp(deps: Readonly<{ rpcPort: () => number | null; onActivity?: () => void }>): Promise<void> {
+export async function startDesktopMcpHttp(deps: Readonly<{
+  rpcPort: () => number | null
+  onActivity?: () => void
+  askUser?: NomiMcpSessionOptions['askUser']
+}>): Promise<void> {
   if (handle) return
   const port = resolveMcpHttpPort()
   if (port === null) return
@@ -38,6 +43,7 @@ export async function startDesktopMcpHttp(deps: Readonly<{ rpcPort: () => number
         fetchImpl: appFetch,
         getLocale: getDesktopLocale,
         onClientDetected: (name) => { recordDetectedMcpClient(name) },
+        ...(deps.askUser ? { askUser: deps.askUser } : {}),
       }),
     })
     writeMcpHttpEndpoint(handle.port)

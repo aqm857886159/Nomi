@@ -146,6 +146,10 @@ export type AgentPanelV4PanelProps = {
    * 面板头活形象与实时状态（与顶栏入口共用 useV4DockStatus / useResidentActivityStore 同一份真相）。
    * 不传（独立单测、静态画板）默认空闲。
    */
+  /** 面板头身份切换器（内置 Nomi / 本机 Codex）。不传时保持原有静态头。 */
+  hostSwitcher?: React.ReactNode | ((nomiFace: React.ReactNode) => React.ReactNode)
+  /** 外部助手请求的内联授权卡。与 Nomi 付费卡（`slot.kind === 'spend'`）碰撞时自动让位。 */
+  permissionCard?: React.ReactNode
   persona?: Readonly<{
     status: V4DockStatus
     face: V4DockStatus
@@ -270,6 +274,8 @@ export function AgentPanelV4Panel({
   historyIdentity,
   historyCursor,
   onCollapse,
+  hostSwitcher,
+  permissionCard,
   persona,
   conversationKey,
 }: AgentPanelV4PanelProps): JSX.Element {
@@ -486,8 +492,8 @@ export function AgentPanelV4Panel({
           data-board="agent.header.crisp-single-tier"
           {...dockedHeaderDragProps}
         >
-          <span className="inline-flex shrink-0 items-center gap-2" data-v4-header-identity="">
-            {showLivePersona ? (
+          {(() => {
+            const nomiFaceNode = showLivePersona ? (
               <span className="relative block size-[38px] shrink-0" aria-hidden="true">
                 <NomiAgentFace
                   pose={personaFace}
@@ -496,9 +502,15 @@ export function AgentPanelV4Panel({
                   ringProps={{ 'data-v4-header-progress': true }}
                 />
               </span>
-            ) : null}
-            <NomiWordmark fontSize={14} className="shrink-0 text-nomi-ink" />
-          </span>
+            ) : null
+            if (typeof hostSwitcher === 'function') return hostSwitcher(nomiFaceNode)
+            return hostSwitcher ?? (
+              <span className="inline-flex shrink-0 items-center gap-2" data-v4-header-identity="">
+                {nomiFaceNode}
+                <NomiWordmark fontSize={14} className="shrink-0 text-nomi-ink" />
+              </span>
+            )
+          })()}
           {personaStatus === 'needs-confirm' && personaPending > 0 ? (
             <span
               className="inline-flex h-[22px] shrink-0 items-center whitespace-nowrap rounded-pill bg-nomi-warning-soft px-2 text-caption font-medium tabular-nums leading-none text-nomi-warning-ink ring-1 ring-inset ring-nomi-warning-edge"
@@ -525,9 +537,11 @@ export function AgentPanelV4Panel({
             <V4HeaderShellActions slot={headerSlot} compact={width < AGENT_HEADER_COMPACT_WIDTH} onHistory={onHistory} historyLabel={t('agentPanelV4.history')} moreLabel={t('agentPanelV4.headerMore')} />
           ) : (
           <span className="flex shrink-0 items-center gap-0.5 text-nomi-ink-60">
-            <button type="button" className="grid size-7 shrink-0 place-items-center rounded-nomi-sm hover:bg-nomi-ink-05 hover:text-nomi-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink" aria-label={t('agentPanelV4.history')} onClick={onHistory} data-v4-control="history">
-              <IconHistory size={16} stroke={1.5} />
-            </button>
+            {onHistory ? (
+              <button type="button" className="grid size-7 shrink-0 place-items-center rounded-nomi-sm hover:bg-nomi-ink-05 hover:text-nomi-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink" aria-label={t('agentPanelV4.history')} onClick={onHistory} data-v4-control="history">
+                <IconHistory size={16} stroke={1.5} />
+              </button>
+            ) : null}
             <button type="button" className="grid size-7 shrink-0 place-items-center rounded-nomi-sm hover:bg-nomi-ink-05 hover:text-nomi-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink" aria-label={t('agentPanelV4.collapsePanel')} onClick={onCollapse} data-v4-control="collapse">
               <IconLayoutSidebarRightCollapse size={16} stroke={1.5} />
             </button>
@@ -594,6 +608,11 @@ export function AgentPanelV4Panel({
             <V4Intervention data={slot} spendConfirmRef={spendConfirmButton} labels={labels.intervention} {...(slotBody ? { body: slotBody } : {})} {...(slotWaiting === undefined ? {} : { waiting: slotWaiting })} {...slotHandlers} />
           </div>
         ) : null}
+        {permissionCard && slot?.kind !== 'spend' ? (
+          <div className="shrink-0 px-2.5 pb-2" data-acp-permission-slot="true">
+            {permissionCard}
+          </div>
+        ) : null}
         {queue?.length ? (
           <div className="shrink-0 px-2.5 pb-2">
             <V4Queue rows={queue} labels={labels.queue} {...queueHandlers} />
@@ -635,8 +654,10 @@ function V4HeaderShellActions({ slot, compact, onHistory, historyLabel, moreLabe
   const iconButton = 'grid size-7 shrink-0 place-items-center rounded-nomi-sm text-nomi-ink-60 hover:bg-nomi-ink-05 hover:text-nomi-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink'
   if (compact) {
     const items: WorkbenchMenuNode[] = [
-      { id: 'history', label: historyLabel, icon: IconHistory, onSelect: () => onHistory?.() },
-      { kind: 'separator', id: 'sep' },
+      ...(onHistory ? [
+        { id: 'history', label: historyLabel, icon: IconHistory, onSelect: () => onHistory() },
+        { kind: 'separator' as const, id: 'sep' },
+      ] : []),
       ...(slot.menuItems ?? []).map((item) => ({ id: item.id, label: item.label, onSelect: item.onSelect, disabled: item.disabled, disabledReason: item.disabledReason })),
     ]
     return (
@@ -661,9 +682,11 @@ function V4HeaderShellActions({ slot, compact, onHistory, historyLabel, moreLabe
   }
   return (
     <span className="flex shrink-0 items-center gap-0.5">
-      <button type="button" className={iconButton} aria-label={historyLabel} title={historyLabel} onClick={onHistory} data-v4-control="history">
-        <IconHistory size={16} stroke={1.5} />
-      </button>
+      {onHistory ? (
+        <button type="button" className={iconButton} aria-label={historyLabel} title={historyLabel} onClick={onHistory} data-v4-control="history">
+          <IconHistory size={16} stroke={1.5} />
+        </button>
+      ) : null}
       {slot.actions}
     </span>
   )

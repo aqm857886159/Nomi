@@ -11,6 +11,8 @@ import type { ProductionRunListChange } from "../shared/contracts/productionRunT
 import type { ComfyuiCancelResult } from "../shared/contracts/comfyuiCancelResult";
 import { LANE_IPC_CHANNELS, type LaneWorkspaceProjection } from '../shared/agentLane/laneContracts';
 import type { LaneDesktopCommand } from '../shared/agentLane/laneDesktopContracts';
+import { ACP_HOST_IPC_CHANNELS, type AcpHostEvent, type AcpHostId } from '../shared/agentHost/acpHostContracts';
+import type { AskUserReply } from '../shared/agentCapabilities/askUser';
 
 type CapabilityApplyHandler = (op: string, payload: unknown) => Promise<CapabilityApplyOutcome>;
 
@@ -189,6 +191,30 @@ export const runtimeBridge = {
       const listener = (_event: unknown, projection: LaneWorkspaceProjection) => handler(projection);
       ipcRenderer.on(LANE_IPC_CHANNELS.projection, listener);
       return () => ipcRenderer.removeListener(LANE_IPC_CHANNELS.projection, listener);
+    },
+  },
+  acpHost: {
+    discover: () => ipcRenderer.invoke(ACP_HOST_IPC_CHANNELS.discover),
+    startOrSwitch: (hostId: AcpHostId, cwd?: string, projectId?: string, resumeSessionId?: string) =>
+      ipcRenderer.invoke(ACP_HOST_IPC_CHANNELS.startOrSwitch, {
+        hostId,
+        ...(cwd ? { cwd } : {}),
+        ...(projectId ? { projectId } : {}),
+        ...(resumeSessionId ? { resumeSessionId } : {}),
+      }),
+    authenticate: (projectId?: string) =>
+      ipcRenderer.invoke(ACP_HOST_IPC_CHANNELS.authenticate, projectId ? { projectId } : undefined),
+    close: () => ipcRenderer.invoke(ACP_HOST_IPC_CHANNELS.close),
+    prompt: (text: string) => ipcRenderer.invoke(ACP_HOST_IPC_CHANNELS.prompt, { text }),
+    cancel: () => ipcRenderer.invoke(ACP_HOST_IPC_CHANNELS.cancel),
+    respondPermission: (requestId: string, optionId: string | null) =>
+      ipcRenderer.invoke(ACP_HOST_IPC_CHANNELS.respondPermission, { requestId, optionId }),
+    respondQuestion: (requestId: string, reply: AskUserReply | null) =>
+      ipcRenderer.invoke(ACP_HOST_IPC_CHANNELS.respondQuestion, { requestId, reply }),
+    onEvent: (handler: (event: AcpHostEvent) => void) => {
+      const listener = (_event: unknown, event: AcpHostEvent) => handler(event);
+      ipcRenderer.on(ACP_HOST_IPC_CHANNELS.event, listener);
+      return () => ipcRenderer.removeListener(ACP_HOST_IPC_CHANNELS.event, listener);
     },
   },
 };

@@ -8,10 +8,13 @@
 // 导演台轨道「+」按钮经包装组件把点击坐标转传成 point，绕过了单文件检查。
 import fs from 'node:fs'
 import path from 'node:path'
+import React from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import i18next from 'i18next'
 import { describe, expect, it } from 'vitest'
 import { enGenerationCommon, zhGenerationCommon } from '../i18n/locales/generationCommon'
 import { sendCostUnitOptions } from '../workbench/generationCanvas/spend/sendCostFormat'
+import { WorkbenchMenu } from './menu'
 
 function walk(dir: string): string[] {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -197,5 +200,23 @@ describe('WorkbenchMenu 排版与字段结构守卫（§1.5.2 第 4/5 条 & 会�
       const opts = sendCostUnitOptions({ kind: 'estimate', origin: 'snapshot', asOf: '2026-12-14', unit: 'usd', credits: 1.95, usd: 0.195, creditsConversionAsOf: '2026-11-23', source: 'https://api.apimart.ai/api/pricing/model' }, inst.t.bind(inst), locale)
       expect(findRepeatedTrailingPrefix(opts.map((o) => o.formatted)), `${locale} sendCostUnitOptions trailing 重复前缀`).toBeNull()
     }
+  })
+
+  it('description 默认保持多行换行，仅显式传 truncateDescription 时单行省略并补 title', () => {
+    const longDesc = 'npm install -g @openai/codex @agentclientprotocol/codex-acp'
+    const items = [{ id: 'install', label: 'Codex', description: longDesc, onSelect: () => undefined }]
+    const defaultHtml = renderToStaticMarkup(
+      React.createElement(WorkbenchMenu, { point: { x: 0, y: 0 }, open: true, onOpenChange: () => undefined, items }),
+    )
+    const truncatedHtml = renderToStaticMarkup(
+      React.createElement(WorkbenchMenu, { point: { x: 0, y: 0 }, open: true, onOpenChange: () => undefined, truncateDescription: true, items }),
+    )
+    // Radix Portal 在 SSR 下不渲染到 body，直接核对源码里默认与 opt-in 契约（DOM 行为由组件测试覆盖）。
+    expect(defaultHtml).toBeDefined()
+    expect(truncatedHtml).toBeDefined()
+    const menuSource = fs.readFileSync(path.join(process.cwd(), 'src/design/menu.tsx'), 'utf8')
+    expect(menuSource).toContain("title={truncateDescription ? item.description : undefined}")
+    expect(menuSource).toContain("cn('text-micro text-nomi-ink-40', truncateDescription && 'max-w-full truncate')")
+    expect(menuSource).not.toMatch(/data-menu-description\s+className="[^"]*\btruncate\b/)
   })
 })

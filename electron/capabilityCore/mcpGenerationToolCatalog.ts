@@ -116,6 +116,7 @@ export const MCP_GENERATION_TOOL_CATALOG = [
     // 注解**派生**自付费契约的 `effectClass:"spend"`，不在这里手写（阶段 5a：以前一个注解都没带，
     // 而漏标不会报错——宿主因此把一次花钱的调用当成和一次读一样普通）。
     annotations: paidBoundaryAnnotations(),
+    nomiSideGate: "always_confirms" as const,
     method: "nomi_request_generation_gate",
     resolveMethod: (args: Record<string, unknown>): string => (gstr(args.phase) === "decide" ? "nomi_decide_generation_gate" : "nomi_request_generation_gate"),
     build: (args: Record<string, unknown>) =>
@@ -135,6 +136,7 @@ export const MCP_GENERATION_TOOL_CATALOG = [
       additionalProperties: false,
     },
     annotations: paidBoundaryAnnotations(),
+    nomiSideGate: "requires_approved_receipt" as const,
     method: "nomi_start_generation",
     build: (args: Record<string, unknown>) => ({ projectId: args.projectId, leaseHandle: args.leaseHandle, operationId: args.operationId, receiptId: args.receiptId, receiptToken: args.receiptToken }),
   },

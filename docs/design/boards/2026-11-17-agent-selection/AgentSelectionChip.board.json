@@ -52,6 +52,10 @@
   ],
   "appearsInExcluded": [
     {
+      "file": "src/workbench/ai/acp/projectAcpStream.ts",
+      "reason": "只复用 shareFlowItems 纯函数维护 ACP 流条目引用身份，不渲染选区芯片"
+    },
+    {
       "file": "src/devlab/designLab/v4/b2cFormFixtures.tsx",
       "reason": "设计实验室里的样张夹具，不是生产界面；生产芯片的改动（去掉后缀、与发出内容一致）不在样张里体现。"
     },

@@ -279,6 +279,7 @@
     "check:test-temp-static": "node --test ./scripts/check-test-temp-static.node-test.mjs ./scripts/_test-temp.node-test.mjs"
   },
   "dependencies": {
+    "@agentclientprotocol/codex-acp": "2.17.0",
     "@agentclientprotocol/sdk": "2.16.0",
     "@anthropic-ai/sandbox-runtime": "0.0.83",
     "@earendil-works/pi-agent-core": "1.10.0",
@@ -439,6 +440,8 @@
       }
     ],
     "asarUnpack": [
+      "node_modules/@agentclientprotocol/codex-acp/dist/**",
+      "node_modules/.pnpm/@agentclientprotocol+codex-acp@*/node_modules/@agentclientprotocol/codex-acp/dist/**",
       "node_modules/ffmpeg-static/**",
       "node_modules/.pnpm/ffmpeg-static@*/**",
       "node_modules/@ffprobe-installer/**",
@@ -567,6 +570,9 @@
     ],
     "ignoredBuiltDependencies": [
       "@ffprobe-installer/darwin-arm64"
+    ],
+    "ignoredOptionalDependencies": [
+      "@openai/codex-*"
     ],
     "patchedDependencies": {
       "ffmpeg-static@5.3.0": "patches/ffmpeg-static@5.3.0.patch",

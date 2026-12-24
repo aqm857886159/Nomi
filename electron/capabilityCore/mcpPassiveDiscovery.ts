@@ -36,9 +36,18 @@ export function catalogServerOptions(locale: ResultLocale): ServerOptions {
 /** tools/list 预声明 _meta.ui 的工具（name 级；nomi_read 整体广告，运行时按 target 决定是否真挂 widget frame）。 */
 export const WIDGET_TOOL_NAMES: ReadonlySet<string> = new Set(['nomi_run_start', 'nomi_read', 'nomi_operation_gate', 'nomi_operation_execute'])
 
+export type PassiveToolEntry = Readonly<{
+  name: string
+  title: string
+  description: string
+  inputSchema: Record<string, unknown>
+  outputSchema?: Record<string, unknown>
+  annotations?: Record<string, unknown>
+}>
+
 /** 离线与在线目录共用完整投影。 */
-function projectToolsList(locale: ResultLocale) {
-  return MCP_TOOL_RESOLVER.list().map((tool) => {
+function projectToolsList(locale: ResultLocale, extraTools: readonly PassiveToolEntry[] = []) {
+  const publicTools = MCP_TOOL_RESOLVER.list().map((tool) => {
     const { name, description, inputSchema, outputSchema, annotations } = tool
     const entry = {
       name, title: tool.titleByLocale[locale], description, inputSchema,
@@ -56,6 +65,7 @@ function projectToolsList(locale: ResultLocale) {
         }
       : entry
   })
+  return extraTools.length ? [...publicTools, ...extraTools] : publicTools
 }
 
 function buildSkillResources(skills: readonly SkillSummaryFrame[]): Array<Record<string, string>> {
@@ -104,11 +114,13 @@ type PassiveDiscoveryDeps = Readonly<{
   locale: () => ResultLocale
   /** 技能库摘要。活着的 Nomi 经 invokeIfOpen 读（不拉起）；关着时就是空的。 */
   readSkills: () => Promise<readonly SkillSummaryFrame[]>
+  /** 会话级私有工具（如 HMAC 验证过的 nomi-acp 的 ask_user）；离线应答不传。 */
+  extraTools?: () => readonly PassiveToolEntry[]
 }>
 
 /** 在一个 SDK Server 上装四个列表处理器（resources/read 每个方法只能有一个处理器，由调用方装，先问 readStaticResource）。 */
 export function installPassiveDiscovery(server: Server, deps: PassiveDiscoveryDeps): void {
-  server.setRequestHandler('tools/list', () => ({ tools: projectToolsList(deps.locale()) as ListToolsResult['tools'] }))
+  server.setRequestHandler('tools/list', () => ({ tools: projectToolsList(deps.locale(), deps.extraTools?.()) as ListToolsResult['tools'] }))
   server.setRequestHandler('resources/list', async () => {
     const locale = deps.locale()
     const panels = MCP_APP_STATIC_RESOURCES.map(({ uri, mimeType, localized }) => {

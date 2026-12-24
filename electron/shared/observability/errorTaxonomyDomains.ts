@@ -354,6 +354,13 @@ const DOMAIN_PROBLEM_CLASSES = {
     transcribe_unavailable: 'ours',
     cancelled: 'user',
   },
+  acpHost: {
+    'not-installed': 'user',
+    'start-failed': 'ours',
+    'stopped-mid-step': 'vendor',
+    'not-signed-in': 'account',
+    'invalid-request': 'user',
+  },
   connection: {
     CONNECTION_NOT_FOUND: 'user',
     BASE_URL_MISSING: 'user',
@@ -499,6 +506,7 @@ export type VideoDepthErrorCode = DomainWireCode<'videoDepth'>
 export type TranscriptErrorCode = DomainWireCode<'transcript'>
 
 export type ExistingConnectionErrorCode = DomainWireCode<'connection'>
+export type AcpHostErrorCode = DomainWireCode<'acpHost'>
 
 export type RemovalFailureCode = DomainWireCode<'providerRemoval'>
 

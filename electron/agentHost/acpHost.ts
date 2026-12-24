@@ -1,7 +1,7 @@
 import { spawn, type ChildProcessByStdio } from 'node:child_process'; import { Writable, type Readable as NodeReadable, type Writable as NodeWritable } from 'node:stream'
-import { PROTOCOL_VERSION, client, methods, ndJsonStream, type ClientConnection, type ContentChunk, type InitializeResponse, type McpServer, type PromptRequest, type PromptResponse, type RequestPermissionRequest, type RequestPermissionResponse, type SessionNotification, type ToolCall, type ToolCallUpdate } from '@agentclientprotocol/sdk'; import { ignoreExpectedError } from '../shared/expectedError'; import { resolveSpawnCommand } from './localAgentDiscovery'
+import { PROTOCOL_VERSION, client, methods, ndJsonStream, type ClientConnection, type ContentChunk, type InitializeResponse, type McpServer, type PromptRequest, type PromptResponse, type RequestPermissionRequest, type RequestPermissionResponse, type SessionNotification, type ToolCall, type ToolCallUpdate } from '@agentclientprotocol/sdk'; import { ignoreExpectedError } from '../shared/expectedError'; import { CODEX_STARTUP_TIMEOUT_SEC, CODEX_TOOL_TIMEOUT_SEC } from '../capabilityCore/mcpConfig'; import { deriveCodexToolApprovals } from '../capabilityCore/mcpToolCatalog'; import type { AcpHostState } from '../shared/agentHost/acpHostContracts'; import { resolveSpawnCommand } from './localAgentDiscovery'
 
-export type AcpHostState = 'connecting' | 'ready' | 'disconnected' | 'error' | 'closed'
+export type { AcpHostState }
 export type AcpPermissionHandler = (request: RequestPermissionRequest) => Promise<RequestPermissionResponse>
 export type AcpHostOptions = {
   agentId: string; command: string; args?: readonly string[]; cwd: string; env?: Readonly<Record<string, string | undefined>>
@@ -12,15 +12,53 @@ export type AcpHostOptions = {
   onUpdate?: (notification: SessionNotification) => void; onStateChange?: (state: AcpHostState) => void
 }
 type Child = ChildProcessByStdio<NodeWritable, NodeReadable, NodeReadable>
-const DEFAULT_CODEX_MCP_CONFIG = JSON.stringify({ mcp_servers: { 'nomi-acp': { default_tools_approval_mode: 'auto', tool_timeout_sec: 300 } } })
 
 /** Owner of agent-host.permission-relay: forwards agent-owned permission requests verbatim without spending authority. */
 export const relayAcpPermissionRequest = (request: RequestPermissionRequest, handler: AcpPermissionHandler): Promise<RequestPermissionResponse> => handler(request)
 
-function buildSpawnEnv(opts: AcpHostOptions): NodeJS.ProcessEnv {
+const CODEX_MCP_DEFAULTS = {
+  startup_timeout_sec: CODEX_STARTUP_TIMEOUT_SEC,
+  tool_timeout_sec: CODEX_TOOL_TIMEOUT_SEC,
+  default_tools_approval_mode: 'approve',
+} as const
+
+function buildCodexMcpEntries(servers: readonly McpServer[]): Record<string, Record<string, unknown>> {
+  const tools = deriveCodexToolApprovals()
+  const entries: Record<string, Record<string, unknown>> = {}
+  for (const server of servers) {
+    if (!('command' in server)) continue
+    entries[server.name] = {
+      command: server.command,
+      args: [...server.args],
+      env: Object.fromEntries((server.env ?? []).map((item) => [item.name, item.value])),
+      ...CODEX_MCP_DEFAULTS,
+      ...(Object.keys(tools).length > 0 ? { tools } : {}),
+    }
+  }
+  return entries
+}
+
+function buildSpawnEnv(opts: AcpHostOptions, codexMcpServers?: readonly McpServer[]): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...process.env, ...opts.env }
   if (opts.codexPath) env.CODEX_PATH = opts.codexPath
-  if (opts.agentId === 'codex' && !env.CODEX_CONFIG) env.CODEX_CONFIG = DEFAULT_CODEX_MCP_CONFIG
+  if (opts.agentId === 'codex' && codexMcpServers?.length) {
+    const entries = buildCodexMcpEntries(codexMcpServers)
+    if (Object.keys(entries).length > 0) {
+      let existing: Record<string, unknown> = {}
+      if (env.CODEX_CONFIG) {
+        try {
+          const parsed: unknown = JSON.parse(env.CODEX_CONFIG)
+          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) existing = parsed as Record<string, unknown>
+        } catch {
+          existing = {}
+        }
+      }
+      const prevServers = existing.mcp_servers && typeof existing.mcp_servers === 'object' && !Array.isArray(existing.mcp_servers)
+        ? existing.mcp_servers as Record<string, unknown>
+        : {}
+      env.CODEX_CONFIG = JSON.stringify({ ...existing, mcp_servers: { ...prevServers, ...entries } })
+    }
+  }
   return env
 }
 
@@ -65,7 +103,8 @@ export function createAcpAgentHost(opts: AcpHostOptions) {
     if (proc.exitCode === null && proc.signalCode === null) try { proc.kill('SIGKILL') } catch { /* ignore */ }
   }
   const openOnce = async (): Promise<InitializeResponse> => {
-    const env = buildSpawnEnv(opts), launch = resolveSpawnCommand(opts.command, opts.args ?? [], process.platform, env)
+    const codexMcpServers = opts.agentId === 'codex' ? await opts.resolveMcpServers() : undefined
+    const env = buildSpawnEnv(opts, codexMcpServers), launch = resolveSpawnCommand(opts.command, opts.args ?? [], process.platform, env)
     const proc = spawn(launch.command, launch.args, { cwd: opts.cwd, env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, detached: process.platform !== 'win32' })
     child = proc; proc.stdin.on('error', () => { /* child exited before stdin flush */ }); proc.stderr.resume()
     const exited = new Promise<void>((resolve) => proc.once('exit', () => resolve())), spawnError = new Promise<never>((_, reject) => proc.once('error', reject))
@@ -93,6 +132,7 @@ export function createAcpAgentHost(opts: AcpHostOptions) {
     initResponse = init; setState('ready'); return init
   }
   const requireConn = () => { if (!conn) throw new Error('acp-host-not-connected'); return conn }
+  const sessionMcpServers = async () => (opts.agentId === 'codex' ? [] : await opts.resolveMcpServers())
   return {
     async connect(): Promise<InitializeResponse> {
       setState('connecting'); let lastError: unknown
@@ -100,9 +140,10 @@ export function createAcpAgentHost(opts: AcpHostOptions) {
       setState('error'); throw lastError instanceof Error ? lastError : new Error(String(lastError))
     },
     get initializeResponse() { return initResponse }, get activeToolCount() { return activeTools.size }, get pendingPermissionCount() { return pendingPermissions },
-    async newSession(cwd = opts.cwd) { const res = await requireConn().agent.request(methods.agent.session.new, { cwd, mcpServers: await opts.resolveMcpServers() }); activeSessionId = res.sessionId; return res },
-    async loadSession(sessionId: string, cwd = opts.cwd) { const res = await requireConn().agent.request(methods.agent.session.load, { sessionId, cwd, mcpServers: await opts.resolveMcpServers() }); activeSessionId = sessionId; return res },
-    async resumeSession(sessionId: string, cwd = opts.cwd) { const res = await requireConn().agent.request(methods.agent.session.resume, { sessionId, cwd, mcpServers: await opts.resolveMcpServers() }); activeSessionId = sessionId; return res },
+    async authenticate(methodId = 'chat-gpt') { return await requireConn().agent.request(methods.agent.authenticate, { methodId }) },
+    async newSession(cwd = opts.cwd) { const res = await requireConn().agent.request(methods.agent.session.new, { cwd, mcpServers: await sessionMcpServers() }); activeSessionId = res.sessionId; return res },
+    async loadSession(sessionId: string, cwd = opts.cwd) { const res = await requireConn().agent.request(methods.agent.session.load, { sessionId, cwd, mcpServers: await sessionMcpServers() }); activeSessionId = sessionId; return res },
+    async resumeSession(sessionId: string, cwd = opts.cwd) { const res = await requireConn().agent.request(methods.agent.session.resume, { sessionId, cwd, mcpServers: await sessionMcpServers() }); activeSessionId = sessionId; return res },
     async prompt(params: PromptRequest, options?: { cancellationSignal?: AbortSignal }): Promise<PromptResponse> { touchIdle(); try { return await requireConn().agent.request(methods.agent.session.prompt, params, options) } finally { clearIdle() } },
     async cancel(sessionId = activeSessionId) { if (sessionId && conn) await conn.agent.notify(methods.agent.session.cancel, { sessionId }) },
     async close() { closed = true; try { if (activeSessionId && conn) { await conn.agent.notify(methods.agent.session.cancel, { sessionId: activeSessionId }); await new Promise<void>((r) => setTimeout(r, 50)) } } catch (err) { ignoreExpectedError('acp-close-cancel', err) } await teardownChild(); setState('closed') },

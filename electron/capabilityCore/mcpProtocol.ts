@@ -12,7 +12,10 @@ import { MCP_VERIFY_PROBE_NAME } from './mcpHttpEndpoint'
 import { ignoreExpectedError } from '../shared/expectedError'
 const ignoreMcpError = (error: unknown) => ignoreExpectedError('mcp-protocol-best-effort', error)
 import { NOMI_LIVE_DRAFT_UI_URI, buildNomiRunFromProjection } from './mcpAppWidget'
-import { SERVER_INFO, WIDGET_TOOL_NAMES, catalogServerOptions, installPassiveDiscovery } from './mcpPassiveDiscovery'
+import { SERVER_INFO, WIDGET_TOOL_NAMES, catalogServerOptions, installPassiveDiscovery, type PassiveToolEntry } from './mcpPassiveDiscovery'
+import { AGENT_ASK_CAPABILITY, ASK_USER_VERB_NAME, askUserInputSchema, type AskUserQuestion } from '../shared/agentCapabilities/askUser'
+import { askVerbs } from '../shared/agentCapabilities/verbs/askVerbs'
+import { toRuntimeJsonSchema, toStandardModelSchema } from '../shared/agentCapabilities/modelVisibleJsonSchema'
 import type { SkillSummaryFrame } from './mcpSkillResources'
 import { toolField } from '../shared/agentCapabilities/capabilityErrorProjection'
 import { buildToolOutcome, buildToolErrorOutcome, buildProgressStartMessage, type ResultLocale } from './mcpToolResults'
@@ -172,10 +175,14 @@ export function guardMcpTransport(inner: Transport, host: Pick<McpHost, 'getAuth
   return guarded
 }
 
+export type NomiMcpSessionOptions = Readonly<{
+  askUser?: (questions: readonly AskUserQuestion[], signal: AbortSignal) => Promise<string>
+}>
+
 export type NomiMcpServer = ReturnType<typeof createNomiMcpServer>
 
 /** 一条 MCP 连接的 Nomi 服务端（每条连接一个：planTrust / 确认去重 / 在途计数都随连接存亡）。 */
-export function createNomiMcpServer(host: Required<McpHost>) {
+export function createNomiMcpServer(host: Required<McpHost>, sessionOptions?: NomiMcpSessionOptions) {
   const locale = (): ResultLocale => host.getLocale?.() ?? 'zh-CN'
   let inFlightRequests = 0
   async function trackInFlight(run: () => Promise<Result>): Promise<Result> {
@@ -285,7 +292,35 @@ export function createNomiMcpServer(host: Required<McpHost>) {
     withRequestSignal,
   }
 
+  const canUseAskUser = () => host.getAuthenticatedClient?.() === 'nomi-acp' && Boolean(sessionOptions?.askUser)
+  const buildAskUserToolEntry = (): PassiveToolEntry => {
+    const d = askVerbs()[0]!.describe
+    return {
+      name: ASK_USER_VERB_NAME,
+      title: desktopT('mcp.askUserTitle', {}, locale()),
+      description: [d.does, d.useWhen, d.notWhen, d.params].filter(Boolean).join(' '),
+      inputSchema: toStandardModelSchema(toRuntimeJsonSchema(AGENT_ASK_CAPABILITY.inputSchema)),
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    }
+  }
+
   async function callTool(params: { name: string; arguments?: unknown; _meta?: unknown }, ctx: ServerContext): Promise<CallToolResult> {
+    if (params.name === ASK_USER_VERB_NAME) {
+      if (!canUseAskUser() || !sessionOptions?.askUser) {
+        throw new ProtocolError(ProtocolErrorCode.InvalidParams, `未知工具: ${ASK_USER_VERB_NAME}`, {
+          nextAction: desktopT('mcp.checkTools', {}, locale()),
+        })
+      }
+      const parsed = askUserInputSchema.safeParse(params.arguments ?? {})
+      if (!parsed.success) {
+        return toolErrorResult(ASK_USER_VERB_NAME, new Error(parsed.error.issues.map((i) => `${i.path.join('.') || 'arguments'}: ${i.message}`).join('; ')), locale())
+      }
+      try {
+        return { content: [{ type: 'text', text: await sessionOptions.askUser(parsed.data.questions, ctx.mcpReq.signal) }] }
+      } catch (error) {
+        return toolErrorResult(ASK_USER_VERB_NAME, error, locale())
+      }
+    }
     const tool = MCP_TOOL_RESOLVER.resolve(params.name)
     if (!tool) {
       if (params.name === 'nomi_timeline_read') {
@@ -325,6 +360,7 @@ export function createNomiMcpServer(host: Required<McpHost>) {
   installPassiveDiscovery(server, {
     locale,
     readSkills: async () => ((await readDiscovery(async () => host.invokeIfOpen?.('skills.list', {}))) as { skills?: SkillSummaryFrame[] } | null | undefined)?.skills ?? [],
+    extraTools: () => (canUseAskUser() ? [buildAskUserToolEntry()] : []),
   })
   server.setRequestHandler('tools/call', (request, ctx) => callTool(request.params, ctx))
   registerMcpResourceAndPromptHandlers(server, host, withRequestSignal)

@@ -169,8 +169,8 @@ export function V4SlotShell({
       ) : null}
       <div className="peer flex flex-col gap-1.5 px-2.5 py-2 text-caption text-nomi-ink empty:hidden" data-v4-block="slot-content">
         {title ? (
-          // `pr-8` 给右上那颗 × 让位——两者同一行，不让位就会压在字上。
-          <h3 className="m-0 pr-8 text-body-sm font-semibold text-nomi-ink" data-v4-block="slot-title">{title}</h3>
+          // `pr-8` 只在右上那颗 × 出现时让位——没有 × 时让右缘徽章贴齐卡片右边。
+          <h3 className={cn('m-0 text-body-sm font-semibold text-nomi-ink', dismiss && 'pr-8')} data-v4-block="slot-title">{title}</h3>
         ) : null}
         {children}
       </div>
