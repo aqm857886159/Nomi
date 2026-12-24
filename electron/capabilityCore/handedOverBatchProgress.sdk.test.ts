@@ -24,12 +24,13 @@ const capabilityRoot = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-mcp-batch-pro
 const NOW = "2026-12-24T10:00:00.000Z";
 const PROJECT_ID = "proj-batch-sdk";
 const OP_ID = "run-batch-sdk-6";
-const LEASE: ProjectLeaseV2 = {
+const LEASE = {
   projectId: PROJECT_ID,
   immutableProjectUuid: "55555555-5555-5555-5555-555555555555",
   projectGeneration: 1,
+  revocationEpoch: 0,
   canonicalRootDigest: "root-digest-batch",
-};
+} as unknown as ProjectLeaseV2;
 
 vi.mock("electron", () => ({
   app: { getPath: () => capabilityRoot, getAppPath: () => process.cwd() },
