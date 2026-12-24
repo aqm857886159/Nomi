@@ -71,7 +71,11 @@ describe("capabilityErrorProjection (single owner for model semantics & MCP proj
     expect(docPos.nextAction).toContain("read_script");
     expect(docPos.nextAction).toContain("write_script");
     expect(docPos.nextAction).toContain("select the text");
+    expect(docPos.nextAction).toContain("where end");
     expect(docPos.nextAction).not.toContain("append/replace");
+    for (const locale of ["zh-CN", "en"] as const) {
+      expect(buildToolErrorOutcome("write_script", Object.assign(new Error("x"), { code: "document_position_unavailable" }), locale).text).toContain('where="end"');
+    }
 
     expect(inferTargetSurfaceForTool("edit_timeline")).toBe("preview");
     expect(inferTargetSurfaceForTool("create_canvas_nodes")).toBe("generation");

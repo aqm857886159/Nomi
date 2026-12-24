@@ -13,6 +13,7 @@
 //   · **concat**:`t(`P${x}`)` —— **无点直接拼后缀**(如 `mode${'System'|'Custom'|'Off'}`)。
 //     此时 P 是半个词、不是子树,故改为枚举全部字面量后缀,逐个校验 `P+suffix` 是叶子。
 
+import { ASSET_IMPORT_FAILURE_REASONS } from '../../electron/shared/observability/errorTaxonomyDomains'
 import { FEEDBACK_EXCLUSION_REASONS, FEEDBACK_MANIFEST_ITEMS } from '../../electron/shared/contracts/feedback'
 import { MISSING_CARD_REASONS } from '../../src/workbench/ai/v4/missingInterventionCard'
 import { MODEL_STATUS_STATES } from '../../electron/shared/modelStatusPresentation'
@@ -108,6 +109,8 @@ export const DYNAMIC_KEY_PREFIXES: DynamicPrefix[] = [
   { prefix: 'onboardingProviders.customCall.vars', why: '动态: 自定义调用变量名;枚举来源: CustomCallEditor 的变量名集(customCall.vars.* 词条)' },
   { prefix: 'onboardingProviders.journey.beats', why: '动态: 引导旅途节拍;枚举来源: JourneyTourController 的 beat.id(journey.beats.${id}.title/.body 词条)' },
   // ── runtime ──
+  { prefix: 'runtime.export.media', members: [...ASSET_IMPORT_FAILURE_REASONS, 'file-missing', 'notStarted', 'cannotPlay', 'cannotPlayNow', 'checkNetwork', 'freeSpace', 'replace', 'replaceOnCanvas', 'replaceOnTimeline'], why: '动态：素材不在本机时，按「为什么、这次怎么了、怎么办」拼一句；枚举来源 resultAssetLocalization.ts 的 describeMissingMedia，原因是 ASSET_IMPORT_FAILURE_REASONS 加「文件不在本机了」。' },
+  { prefix: 'runtime.modelCatalog.kind', members: ['image', 'video', 'audio', 'text', 'model3d'], why: '动态：素材种类的叫法按类型取；枚举来源：时间轴片段的 type（image / video / audio）与模型目录的种类。' },
   { prefix: 'runtime.capability.intent', why: '动态: 能力应用意图;枚举来源: capabilityApplyHandler 归一化后的 intent(capability.intent.* 词条)' },
   // ── generationCommon ──
   { prefix: 'generationCommon.assistant.toolCall', why: "动态: 工具调用的人话摘要;枚举来源: toolCallSummary.ts 的 tt(key)——键先存进 const T 再 `${T}.${key}` 拼,模板 head 为空、正反两道门岗都看不见,故必须在册(该文件里 summarizeToolCall/buildStepDetailLabels 传入的字面量 key)" },

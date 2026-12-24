@@ -170,6 +170,9 @@ describe('有一镜没生成出来', () => {
     fail()
     expect(item('failed').textContent).toContain(i18n.t('timelineEditor.toolbar.failed', { clip: '镜 02' }))
     expect(item('failed').textContent).toContain(i18n.t('timelineEditor.toolbar.keepsPrevious', { reason: 'upstream says no' }))
+    // 左边刚说过是哪一镜，钮上不再写一遍；读屏听到的名字仍带镜号。
+    expect(item('regenerate').textContent).toBe(i18n.t('generationCommon.composer.regenerate'))
+    expect(item('regenerate').getAttribute('aria-label')).toBe('重新生成镜 02')
     press('regenerate')
     expect(regenerate).toHaveBeenCalledWith('2')
   })

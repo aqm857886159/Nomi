@@ -5,16 +5,17 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { execFileSync } from 'node:child_process'
-import test, { afterEach } from 'node:test'
+import test, { afterEach, mock } from 'node:test'
 import {
   buildFocusedCommands,
   changedFiles,
   enforceHeadroom,
   readHeadroomCases,
   isNodeTestFile,
-  isVitestFile,
+  runFocusedValidation,
   selectFocusedTargets,
 } from './test-focused.mjs'
+import { OTHER_LANES, isDefaultVitestFile } from './lib/testLanes.mjs'
 import { HEADROOM_RATIO, headroomViolations } from './vitest-headroom-reporter.mjs'
 
 const temporaryRoots = []
@@ -24,6 +25,9 @@ function makeProject() {
   temporaryRoots.push(projectRoot)
   return projectRoot
 }
+
+/** 选测结果的完整形状：只写选中的那几项，其余必须是空的。 */
+const picked = (some) => ({ vitest: [], related: [], node: [], elsewhere: [], unclaimed: [], ...some })
 
 function write(projectRoot, relative, contents = '') {
   const target = path.join(projectRoot, relative)
@@ -38,8 +42,8 @@ afterEach(() => {
 })
 
 test('classifies Vitest and Node test naming without overlap', () => {
-  assert.equal(isVitestFile('electron/foo.test.ts'), true)
-  assert.equal(isVitestFile('scripts/check-foo.node-test.mjs'), false)
+  assert.equal(isDefaultVitestFile('electron/foo.test.ts'), true)
+  assert.equal(isDefaultVitestFile('scripts/check-foo.node-test.mjs'), false)
   assert.equal(isNodeTestFile('scripts/check-foo.node-test.mjs'), true)
   assert.equal(isNodeTestFile('electron/foo.test.ts'), false)
 })
@@ -78,7 +82,54 @@ test('a sibling test runs directly without hiding downstream consumers from vite
 })
 
 test('changed Vitest tests are run directly', () => {
-  assert.deepEqual(selectFocusedTargets(['electron/foo.test.mjs']).vitest, ['electron/foo.test.mjs'])
+  const projectRoot = makeProject()
+  write(projectRoot, 'electron/foo.test.ts')
+  const targets = selectFocusedTargets(['electron/foo.test.ts'], projectRoot)
+  assert.deepEqual(targets, picked({ vitest: ['electron/foo.test.ts'] }))
+  assert.deepEqual(buildFocusedCommands(targets, 'linux').map(({ args }) => args), [['exec', 'vitest', 'run', 'electron/foo.test.ts']])
+})
+
+// ── 归属只问 testLanes（#2276 的 Unit (1)：只改了 Playwright 的 spec，被交给 vitest，回「No test files found」红）──────
+/** 跑一遍快检入口，收下打印的话；选不出要跑的命令时它不会起任何子进程。 */
+function runCapturing(projectRoot, files) {
+  const lines = []
+  const log = mock.method(console, 'log', (line) => { lines.push(line) })
+  try { runFocusedValidation(projectRoot, files) } finally { log.mock.restore() }
+  return lines.join('\n')
+}
+
+// 用例从 OTHER_LANES 出：以后加一条车道，自动就测到。
+const elsewhereCases = OTHER_LANES.map(({ dir = 'electron', suffix, script }) => ({ file: `${dir}/sample${suffix}`, script }))
+for (const { file, script } of [{ file: 'tests/ux/design-lab/design-lab.visual.spec.mjs', script: 'check:design-lab' }, ...elsewhereCases]) {
+  test(`旧案必红：只改 ${file} → 不交给 vitest，日志点名由 ${script} 跑`, () => {
+    const projectRoot = makeProject()
+    write(projectRoot, file)
+    const targets = selectFocusedTargets([file], projectRoot)
+    assert.deepEqual(targets, picked({ elsewhere: [{ file, script }] }))
+    assert.deepEqual(buildFocusedCommands(targets), [])
+    assert.ok(runCapturing(projectRoot, [file]).includes(`${file} 由 \`${script}\` 跑`))
+  })
+}
+
+test('同名测试走同一道归属：源码改了，专用车道的同名测试只点名，不塞给 vitest', () => {
+  const projectRoot = makeProject()
+  write(projectRoot, 'tests/ux/toast.ts')
+  write(projectRoot, 'tests/ux/toast.spec.ts')
+  assert.deepEqual(selectFocusedTargets(['tests/ux/toast.ts'], projectRoot), picked({
+    related: ['tests/ux/toast.ts'],
+    elsewhere: [{ file: 'tests/ux/toast.spec.ts', script: 'test:toast-layout' }],
+  }))
+})
+
+test('哪条车道都没认领的测试 → 判红点名，不会静静略过', () => {
+  const projectRoot = makeProject()
+  write(projectRoot, 'src/lost.spec.ts')
+  assert.throws(() => runCapturing(projectRoot, ['src/lost.spec.ts']), /没有任何车道认领[\s\S]*src\/lost\.spec\.ts/)
+})
+
+test('改动里删掉的测试没有东西可跑：不交给任何一条车道，也不算没人认领', () => {
+  const gone = ['src/gone.test.ts', 'scripts/gone.node-test.mjs', 'docs/gone.test.ts']
+  assert.deepEqual(selectFocusedTargets(gone, makeProject()), picked({}))
 })
 
 // ── 文档/非源码改动触达读它的单测（#1833 漏拦复现）──────────────────────────────
@@ -93,7 +144,7 @@ test('旧案必红：只改 README.md 必须选中读它的 nomiMcpProductionRun
 test('正例：只改一份仓库里没有测试读的文档 → 选出 0 个测试', () => {
   const unreferencedDoc = ['docs', 'user-guide.md'].join('/')
   assert.equal(fs.existsSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', unreferencedDoc)), true)
-  assert.deepEqual(selectFocusedTargets([unreferencedDoc]), { vitest: [], related: [], node: [] })
+  assert.deepEqual(selectFocusedTargets([unreferencedDoc]), picked({}))
 })
 
 test('git 仓库夹具：非源码改动按字面相对路径命中 vitest 与 node:test，未被引用的文档 0 个，源码原有选法不变', () => {
@@ -103,7 +154,7 @@ test('git 仓库夹具：非源码改动按字面相对路径命中 vitest 与 n
   write(projectRoot, 'docs/guide/mcp.md', '# guide\n')
   write(projectRoot, 'docs/unreferenced.md', '# untouched\n')
   write(projectRoot, 'electron/docContract.test.ts', "const r = fs.readFileSync(path.join(root, 'README.md'), 'utf8')\n")
-  // 专用车道（OTHER_LANES）里的测试即使字面引用 README.md，也不应被塞进默认 vitest run
+  // 专用车道（OTHER_LANES）里的测试即使字面引用 README.md，也不塞进默认 vitest run，只点名由谁跑
   write(projectRoot, 'electron/demo.realMedia.test.ts', "const r = 'README.md'\n")
   write(projectRoot, 'tests/agent-runtime/demo.test.mts', "const r = 'README.md'\n")
   write(projectRoot, 'scripts/packaging/demo.test.cjs', "const r = 'README.md'\n")
@@ -115,31 +166,28 @@ test('git 仓库夹具：非源码改动按字面相对路径命中 vitest 与 n
   write(projectRoot, 'src/other.ts', 'export const y = 2\n')
   execFileSync('git', ['add', '.'], { cwd: projectRoot })
 
-  assert.deepEqual(selectFocusedTargets(['README.md'], projectRoot), {
+  assert.deepEqual(selectFocusedTargets(['README.md'], projectRoot), picked({
     vitest: ['electron/docContract.test.ts'],
-    related: [],
-    node: [],
-  })
-  assert.deepEqual(selectFocusedTargets(['docs/guide/mcp.md'], projectRoot), {
-    vitest: [],
-    related: [],
-    node: ['scripts/guideCheck.node-test.mjs'],
-  })
-  assert.deepEqual(selectFocusedTargets(['docs/unreferenced.md'], projectRoot), {
-    vitest: [],
-    related: [],
-    node: [],
-  })
-  assert.deepEqual(selectFocusedTargets(['src/widget.ts', 'src/other.ts'], projectRoot), {
+    elsewhere: [
+      { file: 'electron/demo.realMedia.test.ts', script: 'test:real-media' },
+      { file: 'scripts/packaging/demo.test.cjs', script: 'test:packaging' },
+      { file: 'tests/agent-runtime/demo.test.mts', script: 'test:agent-runtime' },
+      { file: 'tests/ux/demo.spec.ts', script: 'test:toast-layout' },
+      { file: 'tests/ux/design-lab/demo.spec.mjs', script: 'check:design-lab' },
+    ],
+  }))
+  assert.deepEqual(selectFocusedTargets(['docs/guide/mcp.md'], projectRoot), picked({ node: ['scripts/guideCheck.node-test.mjs'] }))
+  assert.deepEqual(selectFocusedTargets(['docs/unreferenced.md'], projectRoot), picked({}))
+  assert.deepEqual(selectFocusedTargets(['src/widget.ts', 'src/other.ts'], projectRoot), picked({
     vitest: ['src/widget.test.ts'],
     related: ['src/widget.ts', 'src/other.ts'],
-    node: [],
-  })
+  }))
 })
 
 test('keeps direct and related Vitest invocations when a change set needs both', () => {
   const projectRoot = makeProject()
   write(projectRoot, 'src/without-sibling.ts')
+  write(projectRoot, 'electron/direct.test.ts')
   const targets = selectFocusedTargets(['electron/direct.test.ts', 'src/without-sibling.ts'], projectRoot)
   const commands = buildFocusedCommands(targets, 'linux')
 
@@ -216,6 +264,7 @@ test('量不到不放行：量具没写出结果就红（不知道 ≠ 余量够
 test('快检车道真的接上了余量量具：每条 Vitest 命令都要量，且 vitest.config 每次都挂这个 reporter', () => {
   const projectRoot = makeProject()
   write(projectRoot, 'src/without-sibling.ts')
+  write(projectRoot, 'electron/direct.test.ts')
   const commands = buildFocusedCommands(selectFocusedTargets(['electron/direct.test.ts', 'src/without-sibling.ts'], projectRoot), 'linux')
   assert.ok(commands.length >= 2)
   for (const command of commands.filter((item) => item.args.includes('vitest'))) assert.equal(command.headroom, true)

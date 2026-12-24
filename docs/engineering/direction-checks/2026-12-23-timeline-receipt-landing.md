@@ -93,6 +93,13 @@
   - 「时间轴没有变化」那一行被折进「用了 N 个工具」，创作者看不到。走查没拦住，因为它读的是折起来的字也算数的整块文本。改成有话说的行自己带一个「单独留着」，收起规则只认它；走查改成必须看得见，测试表每一种改法都核这一行没被折进去。
   - 新字幕要的地方被旧字幕占着、旧字幕随后又删了，理由写成了「最后一段会紧接着前一段」。字幕从不往前靠，这句只对片段成立；现在说「当时那里被占着」，给模型的那句也跟着对了。测试表原来没有这种先占后删的字幕，补了一种。
 
+### 9. 同一类的又一处：「按顺序排好镜头」
+
+- 现象：一镜都没出好时，右键空轨点「按顺序排好镜头」，出来的是「该节点还没生成画面，先点「生成」」。创作者没在看任何一个节点。
+- 直接原因：工具条「更多」里那一项先数过能排几个，排不了就是灰的、写着原因；右键那一项没数，点下去借了画布单个节点的话。同一件事两处各判一遍。
+- 改法：这一项只在 `src/workbench/timeline/arrangeableShots.ts` 的 `arrangeMenuItem` 拼一次，两个菜单都拿它，右键不再有自己的判断。排好一部分时，还差哪几镜从分镜和时间轴现算，接在同一句后面。
+- 登记 `timeline-track-controls`：菜单本身已经用组件库的，这次只删掉右键那一项自己的判断。整套轨道界面现在换不了：画布和剪辑页共用一条轨，候选组件（[react-timeline-editor](https://github.com/xzdarcy/react-timeline-editor)、[OpenCut](https://github.com/OpenCut-app/OpenCut)）自带一份轨道数据，还没对齐我们这一份；而且「能排几镜、还差哪几镜」是分镜的意思，换了界面也得自己写。复查日 2027-01-19 不变：用受控轨道回放跨面拖放和撤销。
+
 ## 特征测试清单（动结构前先锁住）
 
 - 已钉住：`src/workbench/timeline/agent/timelineReceipt.test.ts`（名单、要的和落的差）；`src/workbench/timeline/agent/timelineCapabilityTarget.test.ts`（一轮合成一步）；`src/workbench/timeline/agent/timelinePlanPreview.test.ts`（点名挪的才标）。

@@ -133,9 +133,7 @@ vi.mock('../../generationCanvas/store/generationCanvasStore', () => {
 })
 
 vi.mock('../../project/documentSessionPort', () => ({
-  getDocumentSessionPort: () => ({
-    readState: () => ({ revision: 1, contentHash: 'fnv1a-heal', anchor: { kind: 'whole-document' as const } }),
-  }),
+  documentStateOnPage: () => ({ revision: 1, contentHash: 'fnv1a-heal', anchor: { kind: 'whole-document' as const } }),
 }))
 
 vi.mock('../../api/modelCatalogApi', () => ({

@@ -9,6 +9,7 @@ import {
   createPiTimelineReadTransportAdapter,
   createPiTimelineWriteTransportAdapter,
 } from "./timelineTransportAdapters";
+import { openAndCommit } from "./canvasReadSurfaceTestSupport";
 
 async function setup() {
   const ownerAuthority = createSurfaceOwnerAuthority();
@@ -34,7 +35,7 @@ async function setup() {
     randomId: () => `id-${++sequence}`,
   });
   const suspension = registry.suspend(owner, { surfaceInstanceId: "surface-a" });
-  const binding = await registry.commitCanvasRead(owner, { projectId: "project-a", suspension });
+  const binding = await openAndCommit(registry, owner, { projectId: "project-a", suspension });
   const session = registry.openProjectSession(owner, binding.binding);
   const read = vi.fn<TimelineReadPort["read"]>(async ({ input }) => {
     const semanticInput = input as { operation: string; startFrame?: number; endFrame?: number };

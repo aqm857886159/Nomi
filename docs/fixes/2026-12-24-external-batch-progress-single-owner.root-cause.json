@@ -1,0 +1,164 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-24-external-batch-progress-single-owner",
+  "problem_type": "Split progress projection after handed-over canvas generation batches",
+  "symptom": "After an external agent opened a 6-shot batch and all 6 shots completed on the canvas, nomi_read(target=run) still reported draft / budget 0 / spent 0 / pick creative direction (nothing spent yet) with all 4 stages pending, while nomi_read(target=operation) only said succeeded / view_output without telling the agent to arrange_storyboard_to_timeline.",
+  "direct_cause": "Post-#2259 (D2 Step 3), external batches leave the parent ProductionRun in draft and execute each shot as a child canvas single-shot Run linked via generationPlan.presentations[].handOvers[].canvasRunId. productionRunProjections.ts only read the parent Run's own status/budget/stages/artifacts, generationGateProjections.ts had a separate handOvers loop that omitted nodeIds/budget and returned view_output, and generationDispatcher.ts overwrote completed nextAction back to view_output.",
+  "class_root": "Missing single pure projection owner for handed-over canvas batch progress shared across both run and operation read surfaces.",
+  "affected_population": [
+    "External MCP/ACP agents reading generation batch status via nomi_read(target=run) or nomi_read(target=operation)",
+    "Creators using external agents to generate multi-shot batches and arrange finished shots onto the timeline"
+  ],
+  "scope_paths": [
+    "electron/shared/productionGenerationPresentation.ts",
+    "electron/productionRun/productionRunProjections.ts",
+    "electron/productionRun/productionRunService.ts",
+    "electron/capabilityCore/generationPlanningDependencies.ts",
+    "electron/capabilityCore/generationDomain.ts",
+    "electron/capabilityCore/generationGateProjections.ts",
+    "electron/capabilityCore/generationDispatcher.ts",
+    "electron/capabilityCore/mcpToolResultsRunHints.ts",
+    "electron/capabilityCore/mcpToolResultsRunRead.ts",
+    "electron/capabilityCore/mcpOperationResult.ts",
+    "electron/desktopStrings.ts"
+  ],
+  "entry_points": [
+    "nomi_read(target=run) -> production.get -> productionRunService.readProjection -> runProjection -> buildRunReadOutcome",
+    "nomi_read(target=operation) -> nomi_operation_read -> dispatchSemanticGeneration -> handleReadOperation -> operationOutcome"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "This invariant governs Nomi's internal split between parent generation-plan ProductionRuns and child canvas single-shot ProductionRuns introduced by ACP S1 / D2 Step 3.",
+  "invariants": [
+    "Both nomi_read(target=run) and nomi_read(target=operation) derive handed-over batch state, spend, readyNodeIds, and nextAction from projectHandedOverBatchProgress.",
+    "A completed handed-over batch never reports draft, nothing spent yet, or pick creative direction; when canvas nodeIds exist it instructs arrange_storyboard_to_timeline.",
+    "When any included shot is still in flight, needs attention, or unsubmitted, neither reader reports arrange_storyboard_to_timeline.",
+    "Truly unstarted drafts with no presentations continue to report draft / pick creative direction (nothing spent yet)."
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/shared/productionGenerationPresentation.ts",
+    "tests": [
+      "electron/capabilityCore/handedOverBatchProgress.test.ts"
+    ]
+  },
+  "context": {
+    "kind": "multi-source-drift",
+    "evidence": "External agents reading generation progress received conflicting views from parent ProductionRun stages/budget (target=run) versus child canvas handOvers (target=operation) after ACP S1 / D2 Step 3."
+  },
+  "detected_by": "walkthrough",
+  "recurrence_check_on": "2027-01-24",
+  "doors": [
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpToolResults.ts",
+      "symbol": "buildRunReadOutcome"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpGenerationTools.ts",
+      "symbol": "handleReadOperation"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/productionRunService.ts",
+      "symbol": "runProjection"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/productionRunArtifactOperations.ts",
+      "symbol": "runProjection"
+    }
+  ],
+  "door_reduction": {
+    "before": 4,
+    "after": 4,
+    "why_not": "External callers legitimately read both production runs (target=run via buildRunReadOutcome) and generation operations (target=operation via handleReadOperation), and runProjection serves both readProjection and artifact/storyboard operations; all four delegate to the single pure owner projectHandedOverBatchProgress so they cannot drift."
+  },
+  "generality_proof": "Centralizing knownRunBudget and projectHandedOverBatchProgress in electron/shared/productionGenerationPresentation.ts and reusing formatBatchProgressLines in mcpToolResultsRunHints.ts makes run and operation projections compute identical status, spend, readyNodeIds, and nextAction from the same child canvas Runs.",
+  "shared_boundaries": [
+    {
+      "path": "electron/shared/productionGenerationPresentation.ts",
+      "symbol": "projectHandedOverBatchProgress",
+      "responsibility": "Single pure owner deriving handed-over batch state, shot classifications, aggregated knownRunBudget, readyNodeIds, and nextAction from parent plan + child canvas Runs."
+    },
+    {
+      "path": "electron/capabilityCore/mcpToolResultsRunHints.ts",
+      "symbol": "formatBatchProgressLines",
+      "responsibility": "Single bilingual formatter turning HandedOverBatchProgress into user/agent-facing lines for both run and operation readers."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/capabilityCore/mcpToolResultsRunRead.ts",
+      "entry_point": "buildRunReadOutcome",
+      "disposition": "enforced",
+      "evidence": "Reads batchProgress projected by safeRunProjection and renders via formatBatchProgressLines."
+    },
+    {
+      "path": "electron/capabilityCore/generationGateProjections.ts",
+      "entry_point": "handleReadOperation",
+      "disposition": "enforced",
+      "evidence": "Replaces the duplicate handOvers loop with projectHandedOverBatchProgress."
+    },
+    {
+      "path": "electron/capabilityCore/generationDispatcher.ts",
+      "entry_point": "dispatchSemanticGeneration",
+      "disposition": "enforced",
+      "evidence": "Preserves batchProgress and its nextAction instead of overwriting completed runs to view_output."
+    },
+    {
+      "path": "electron/capabilityCore/mcpOperationResult.ts",
+      "entry_point": "operationOutcome",
+      "disposition": "enforced",
+      "evidence": "Preserves batchProgress.nextAction and renders via formatBatchProgressLines."
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Any future read surface or lifecycle change for handed-over canvas batches would drift again if readers inspect parent run status/stages or duplicate the handOvers loop.",
+    "same_class_scan": [
+      "git grep -n 'buildRunReadOutcome\\|handleReadOperation\\|runProjection\\|mcpToolResultsRunHints' electron/",
+      "node scripts/door-map.mjs buildRunReadOutcome / handleReadOperation / runProjection"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/shared/productionGenerationPresentation.ts",
+    "invariant": "All handed-over batch progress reads compute state, spend, readyNodeIds, and nextAction exclusively through projectHandedOverBatchProgress and formatBatchProgressLines.",
+    "failure_mode": "Readers no longer maintain duplicate handOver loops or overwrite completed batch nextAction to view_output.",
+    "exception_policy": "none",
+    "strategy": "Extract knownRunBudget and projectHandedOverBatchProgress into electron/shared/productionGenerationPresentation.ts, delete the duplicated handOvers loop from generationGateProjections.ts, and share formatBatchProgressLines across mcpToolResultsRunRead.ts and mcpOperationResult.ts.",
+    "artifacts": [
+      "electron/shared/productionGenerationPresentation.ts",
+      "electron/productionRun/productionRunProjections.ts",
+      "electron/capabilityCore/generationGateProjections.ts",
+      "electron/capabilityCore/mcpToolResultsRunHints.ts",
+      "electron/capabilityCore/mcpToolResultsRunRead.ts",
+      "electron/capabilityCore/mcpOperationResult.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/capabilityCore/handedOverBatchProgress.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/capabilityCore/handedOverBatchProgress.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/capabilityCore/generationGateProjections.ts"
+    ],
+    "rationale": "Removed the duplicated handOvers loop in handleReadOperation and replaced it with the shared projectHandedOverBatchProgress owner; moved knownRunBudget from productionRunProjections.ts to productionGenerationPresentation.ts and re-exported it."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "Pure internal TypeScript state projection; no third-party dependency governs handed-over batch progress.",
+    "exit_criteria": []
+  },
+  "migration": "No disk migration needed; read-time projection works identically for existing persisted parent and child ProductionRun files.",
+  "residual_risks": [
+    "Real provider billing does not write back final settled actual amounts on canvas single-shot runs, so completed batches report approved cap pending provider confirmation rather than inventing a final charge."
+  ]
+}

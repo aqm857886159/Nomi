@@ -90,6 +90,11 @@ describe('dispatcher 路由闭包（名单外不许 fail-open）', () => {
       expect(methods).not.toContain(legacy)
     }
   })
+
+  it('写文稿只有 rpcServer 那一处（核创作者点头、记写入记录），派发表里不许再有一条', () => {
+    expect(cases.map((entry) => entry.method)).not.toContain('document.write')
+    expect(cases.filter((entry) => entry.body.includes('writeDocument(')).map((entry) => entry.method)).toEqual([])
+  })
 })
 
 it('keeps retired layout methods out of project-session policy', () => {

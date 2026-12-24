@@ -14,9 +14,14 @@ export async function handleDocumentEditConfirmation(
   input: Readonly<{ id: unknown; args: Record<string, unknown>; routedMethod: string; built: Record<string, unknown>; requestSignal?: AbortSignal }>,
   dependencies: DocumentConfirmationDependencies,
 ): Promise<void> {
+  // 先核租约、问出项目名，再问人：说得清写进哪个项目，租约失效时也不会白问一次。
+  const { projectName } = await dependencies.invokeForRequest('document.write-target', {
+    leaseHandle: input.built.leaseHandle,
+    projectId: input.built.projectId,
+  }) as { projectName: string }
   const locale = dependencies.locale()
   const confirm = await dependencies.elicitBooleanConfirm({
-    message: desktopT('document.confirm.message', {}, locale),
+    message: desktopT('document.confirm.message', { projectName }, locale),
     title: desktopT('document.confirm.title', {}, locale),
     description: desktopT('document.confirm.description', {}, locale),
   }, input.requestSignal)

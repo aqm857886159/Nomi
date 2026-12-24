@@ -1,4 +1,4 @@
-import { readLocalProjectAsync, renameLocalProject, saveLocalProject, type LocalProjectSummary } from '../library/localProjectStore'
+import { openLocalProject, renameLocalProject, saveLocalProject, type LocalProjectSummary } from '../library/localProjectStore'
 import { backfillCanvasMediaDimensions, upgradeWorkbenchProjectMediaUrls, normalizeLegacyImageAssetKinds } from './projectMediaMigration'
 import {
   clearActiveWorkbenchProjectSaveTarget,
@@ -14,7 +14,7 @@ import { migrateProjectV51ToV60 } from './projectV51ToV60Migration'
 import { backfillShotIndexes } from '../generationCanvas/model/shotNumbering'
 import { backfillNodeResultVersionNumbers } from '../generationCanvas/model/nodeResultLifecycle'
 import { useShotVerifyStore } from '../generationCanvas/agent/shotVerifyStore'
-import type { ProjectHydrationGuard } from './projectCanvasReadSurface'
+import type { ProjectHydrationGuard, ProjectOpening } from './projectCanvasReadSurface'
 import { invalidateAgentTurnStates } from '../ai/agentTurnLifecycle'
 import { measureProjectOpenStage, measureProjectOpenStageSync } from './projectOpenTimeline'
 import { sweepPersistedAssetDeletions } from '../assets/pendingAssetDeletions'
@@ -73,7 +73,7 @@ function writeLastActiveProjectId(projectId: string): void {
 }
 
 export type WorkbenchProjectPersistenceService = {
-  hydrateProject: (projectId: string, guard: ProjectHydrationGuard) => Promise<WorkbenchProjectRecordV1 | null>
+  hydrateProject: (projectId: string, guard: ProjectOpening) => Promise<WorkbenchProjectRecordV1 | null>
   /** 改名 + 把当前内存内容落盘。项目名只在这里（和项目库改名）写；自动保存绝不写名字。 */
   renameProjectAndPersist: (project: LocalProjectSummary, payload: WorkbenchProjectPayload) => Promise<WorkbenchProjectRecordV1>
   bindProjectPersistence: (input: {
@@ -129,13 +129,13 @@ export function createWorkbenchProjectPersistenceService(deps: Dependencies): Wo
 
   const hydrateProject = async (
     projectId: string,
-    guard: ProjectHydrationGuard,
+    guard: ProjectOpening,
   ): Promise<WorkbenchProjectRecordV1 | null> => {
     baseline = undefined
     abandonHydratingProjectOwnership()
     clearActiveWorkbenchProjectSaveTarget()
     guard.assertCurrent()
-    const project = await measureProjectOpenStage('read-project', () => readLocalProjectAsync(projectId))
+    const project = await measureProjectOpenStage('read-project', () => openLocalProject(projectId, guard))
     guard.assertCurrent()
     if (!project) return null
     const { diagnostic, mediaDimensionsUpgraded, retiredTables } = await measureProjectOpenStage('migrate', async () => {

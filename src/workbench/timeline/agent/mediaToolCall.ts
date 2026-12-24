@@ -7,6 +7,7 @@ import type { GenerationCanvasNode } from '../../generationCanvas/model/generati
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
 import { withProjectAction } from '../../project/projectCanvasReadSurface'
 import { clipSource } from '../clipSource'
+import { resolveTimelinePlaybackUrls, useSavedLinks } from '../timelinePlaybackUrl'
 import type { TimelineClip, TimelineState } from '../timelineTypes'
 import { ASSET_SOURCE_USAGE_LIMIT } from '../../../../electron/shared/agentCapabilities/assetRead'
 import { MODEL_TOOL_READ_TIMEOUT_MS_VALUE } from '../../../../electron/shared/agentCapabilities/verbDeclaration'
@@ -281,7 +282,8 @@ const defaultRuntime = {
   listProjectAssets,
   inspectAsset: loadElementMetadata,
   readWaveform: decodeWaveform,
-  readTimeline: (): TimelineState => readWorkbenchTimeline(),
+  // 片段上写的可能还是网页链接：先换成正在放的那份，再和素材比。
+  readTimeline: () => resolveTimelinePlaybackUrls(readWorkbenchTimeline(), useGenerationCanvasStore.getState().nodes, useSavedLinks.getState().local),
 }
 export type MediaToolRuntime = typeof defaultRuntime
 

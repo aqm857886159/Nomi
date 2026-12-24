@@ -28,6 +28,7 @@ import { TimelineShortcutsDialog } from './TimelineShortcutsDialog'
 import { TimelineToolbar } from './TimelineToolbar'
 import { openTimelineTransitionPicker } from './openTransitionPicker'
 import { useWatchTimelineFiles } from './timelineFiles'
+import { arrangedMessage } from './arrangeableShots'
 
 type TimelinePanelProps = {
   density?: 'compact' | 'full'
@@ -109,19 +110,14 @@ export default function TimelinePanel({ density = 'compact', regionLabel, showTe
     const { activeStoryboardId } = useWorkbenchStore.getState()
     void import('../generationCanvas/agent/sendStoryboardToTimeline').then(({ arrangeStoryboardToTimeline }) => {
       return arrangeStoryboardToTimeline(activeStoryboardId ? { storyboardDesignId: activeStoryboardId } : {}).then((result) => {
-        if (result.scopeError) {
-          presentFeedback(t('timelineEditor.storyboardScopeRequired'))
-          return
-        }
-        if (result.total === 0) {
-          presentFeedback(t('timelineEditor.noShots'))
+        // 没有可排的时候这一项点不了；点得了却一个都没排上，是那几镜的文件读不出来。
+        if (result.outcome.status === 'nothing_to_adopt') {
+          presentFeedback(t('timelineEditor.adoption.failedRecovered'))
           return
         }
         reportAdoptionOutcome(result.outcome, {
           level: 'inline', present: setFeedback,
-          successMessage: result.sent.length > 0
-            ? t('timelineEditor.arranged', { count: result.sent.length })
-            : undefined,
+          successMessage: result.sent.length > 0 ? arrangedMessage(result.sent.length) : undefined,
         })
       })
     }).catch((error: unknown) => presentFeedback(error instanceof Error ? error.message : t('timelineEditor.adoption.failedRecovered')))

@@ -2,6 +2,7 @@ import type { JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useWorkbenchStore } from '../workbenchStore'
 import { WorkbenchMenu, type WorkbenchMenuNode } from '../../design/menu'
+import { arrangeMenuItem } from './arrangeableShots'
 import { resolveOpenSeams } from './timelineVisualFeedback'
 import { requestTimelineCopy, timelineKeyLabel } from './timelineShortcuts'
 import { spansFrame } from './kernel/timelineGeometry'
@@ -175,7 +176,7 @@ export function TimelineContextMenu({
     // 空轨两项以前都只是 onClose：菜单弹出来、点哪个都没反应。现在它们各自接到既有链路上
     // ——「按顺序排好镜头」就是工具条「更多」里那一项，「从素材库添加…」把左栏切到素材页（顺带展开左栏）。
     menuItems.push(
-      { id: 'arrange', label: t('timelineEditor.toolbar.arrangeShots'), onClick: () => onArrange?.() },
+      { ...arrangeMenuItem(), onClick: () => onArrange?.() },
       { id: 'add-from-assets', label: t('timelineEditor.context.addFromAssets'), onClick: () => onAddAssets?.() },
     )
   }

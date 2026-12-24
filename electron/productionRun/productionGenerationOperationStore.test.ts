@@ -298,3 +298,34 @@ it('rejects writes whose captured source document no longer matches the Run', as
   const second = await operations.patch('project-1', 'op-a', { prompt: 'second saved edit' }, '2026-09-19T00:00:04Z', undefined, target);
   expect(second).toMatchObject({ runRevision: 2, candidate: { prompt: 'second saved edit' } });
 });
+
+it('findGeneratingDuplicate warns on submission_unknown / reconciling / submit_intent_persisted / cancel_requested jobs and ignores terminal / detached / awaiting-human jobs', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-dup-job-status-')); roots.push(root);
+  const repository = createProductionRunRepository({ projectDirResolver: () => root, now: () => '2026-12-24T00:00:00.000Z' });
+  const service = createProductionRunService({ repository, projectRootResolver: () => root, sleep: async () => {} });
+  let listedRuns: ReturnType<typeof service.readFull>[] = [];
+  const operations = createProductionGenerationOperationStore(service, { listRuns: () => listedRuns });
+  const baseOp = await operations.create({ operationId: 'op-existing', projectId: 'project-1', candidate: candidate(), now: '2026-12-24T00:00:00.000Z' });
+  const incomingOp = await operations.create({ operationId: 'op-incoming', projectId: 'project-1', candidate: candidate(), now: '2026-12-24T00:00:00.000Z' });
+  const baseRun = service.readFull('project-1', baseOp.operationId);
+
+  const runWithJobStatus = (status: typeof baseRun.jobs[number]['status']) => ({
+    ...baseRun,
+    status: 'running' as const,
+    jobs: [{
+      jobId: 'job-1', stageId: 'generate', status, attempt: 1,
+      provider: 'fixture-provider', model: 'fixture-model', idempotencyKey: 'k-1',
+      createdAt: '2026-12-24T00:00:00.000Z', updatedAt: '2026-12-24T00:00:00.000Z',
+    }],
+  });
+
+  for (const status of ['submission_unknown', 'reconciling', 'submit_intent_persisted', 'cancel_requested', 'polling'] as const) {
+    listedRuns = [runWithJobStatus(status)];
+    expect(operations.findGeneratingDuplicate!('project-1', incomingOp), status).toBe('op-existing');
+  }
+
+  for (const status of ['ready', 'adopted', 'needs_attention', 'cancelled_remote', 'detached', 'too_late', 'planned', 'authorization_required'] as const) {
+    listedRuns = [runWithJobStatus(status)];
+    expect(operations.findGeneratingDuplicate!('project-1', incomingOp), status).toBeUndefined();
+  }
+});

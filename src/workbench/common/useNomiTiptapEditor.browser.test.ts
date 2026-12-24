@@ -1,7 +1,7 @@
-import { createRequire } from 'node:module'
 import type { Editor } from '@tiptap/core'
 import { chromium, type Browser, type Page } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { bundleProduct, openProductPage } from '../../design/productPage.testkit'
 
 /**
  * 编辑器唯一入口（useNomiTiptapEditor）：每个实例出生时文档就是 owner 此刻的值（2026-11-21，#1573 换方向）。
@@ -233,25 +233,11 @@ async function run(name: string): Promise<ScenarioResult> {
 }
 
 beforeAll(async () => {
-  const require = createRequire(import.meta.url)
-  const { build } = createRequire(require.resolve('vite/package.json'))('esbuild')
-  const bundle = await build({
-    stdin: { contents: HARNESS, resolveDir: process.cwd(), loader: 'tsx' },
-    bundle: true,
-    write: false,
-    platform: 'browser',
-    format: 'iife',
-    loader: { '.css': 'empty', '.svg': 'empty', '.png': 'empty' },
-    // IIFE bundles lack the module URL used by the design system's vendor logos.
-    define: { 'process.env.NODE_ENV': '"development"', 'import.meta.url': '"http://localhost/"' },
-  })
+  harnessScript = await bundleProduct(HARNESS)
   browser = await chromium.launch()
-  harnessScript = bundle.outputFiles[0].text
   page = await browser.newPage()
   page.setDefaultTimeout(5000)
-  await page.setContent('<main id="root"></main>')
-  // Run the synchronous IIFE via evaluate so startup exceptions propagate to Vitest.
-  await page.evaluate(harnessScript)
+  await openProductPage(page, { scripts: [harnessScript] })
   expect(await page.evaluate('window.harnessReady')).toBe(true)
 }, 60_000)
 

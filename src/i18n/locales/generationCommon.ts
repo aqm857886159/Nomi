@@ -732,7 +732,6 @@ export const zhGenerationCommon = {
     exportDownloadComplete_other: '已导出 {{count}} 个视频文件。',
     exportToCanvasComplete_one: '已向画布导出 {{count}} 个视频节点。',
     exportToCanvasComplete_other: '已向画布导出 {{count}} 个视频节点。',
-    exportFailed: '导出失败，请重试。',
     uploadFailed: '素材复制失败，请重试导入。',
     dropUnsupported: '剪辑轴只接收图片和视频素材。',
     retryUpload: '重试导入',
@@ -1401,6 +1400,7 @@ export const zhGenerationCommon = {
   audio: {
     progress: '播放进度',
     waveformUnreadable: '波形没读出来，声音照常播',
+    waveformUnknown: '波形没读出来',
     uploadFailed: '音频存进项目失败，请重试导入',
     noSubtitleContent: '暂无可生成字幕的内容',
     subtitleCopied: '字幕已复制（SRT，可粘贴为 .srt）',
@@ -2837,7 +2837,6 @@ export const enGenerationCommon = {
     exportDownloadComplete_other: 'Exported {{count}} video files.',
     exportToCanvasComplete_one: 'Exported 1 video node to canvas.',
     exportToCanvasComplete_other: 'Exported {{count}} video nodes to canvas.',
-    exportFailed: 'Export failed. Try again.',
     uploadFailed: 'The material could not be copied. Try importing it again.',
     dropUnsupported: 'The clip axis only takes images and videos.',
     retryUpload: 'Retry import',
@@ -3475,6 +3474,7 @@ export const enGenerationCommon = {
   audio: {
     progress: 'Playback progress',
     waveformUnreadable: 'Couldn’t draw the waveform. Sound still plays.',
+    waveformUnknown: 'Couldn’t draw the waveform.',
     uploadFailed: 'Saving the audio into the project failed. Try importing it again.',
     noSubtitleContent: 'No content is available for subtitles',
     subtitleCopied: 'Subtitles copied as SRT. Paste them into an .srt file.',

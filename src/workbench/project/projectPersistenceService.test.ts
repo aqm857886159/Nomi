@@ -63,7 +63,10 @@ async function open(letter: 'A' | 'B' | 'C', beforeBind?: () => void, prepare?: 
     } },
   })
   const service = createWorkbenchProjectPersistenceService({ setActiveProject: vi.fn(), isActiveProject: () => true })
-  const guard = { signal: new AbortController().signal, assertCurrent: () => {} }
+  const guard = {
+    signal: new AbortController().signal, assertCurrent: () => {},
+    readProject: async (projectId: string) => ({ record: readWorkspaceProject(projectId, deps) }),
+  }
   const hydrated = await service.hydrateProject(id, guard)
   if (!hydrated) throw new Error('fixture failed to open')
   const bind = () => service.bindProjectPersistence({

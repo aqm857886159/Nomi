@@ -3,6 +3,7 @@
 // 平线只给真静音；读不出来（没有声轨、文件坏了、没有 AudioContext）是 null，界面不许画成平线或假的起伏。
 import pLimit from 'p-limit'
 import useSWRImmutable from 'swr/immutable'
+import { parseNomiLocalAssetUrl } from '../../../../media/nomiLocalAssetUrl'
 
 export const PEAK_FLOOR = 0.12
 
@@ -66,22 +67,23 @@ export function extractAudioBufferPeaks(buffer: AudioBuffer, barCount: number): 
   return normalized
 }
 
-/** 一次只解一个文件：一支片子几十段一起解，内存会顶到几个 G。 */
+/** 一次只读进、解开一个文件：一支片子几十段一起解，内存会顶到几个 G。 */
 const decodeOneAtATime = pLimit(1)
 
 /** 一个地址里那段声音的峰值；读不出来是 null。 */
 export async function decodeAudioPeaksFromUrl(url: string, barCount: number): Promise<number[] | null> {
   const ctx = getAudioContext()
   if (!ctx || typeof fetch !== 'function') return null
-  return decodeOneAtATime(async () => {
-    try {
-      const response = await fetch(url)
-      if (!response.ok) return null
-      return extractAudioBufferPeaks(await ctx.decodeAudioData(await response.arrayBuffer()), barCount)
-    } catch {
-      return null
-    }
-  })
+  try {
+    // 网页链接先等对方应答再排队：连不上的只耽误它自己。本机文件一要就有，取也排队：几十段一起要，会把画面挤到后面。
+    const answered = parseNomiLocalAssetUrl(url) ? null : await fetch(url)
+    return await decodeOneAtATime(async () => {
+      const response = answered ?? await fetch(url)
+      return response.ok ? extractAudioBufferPeaks(await ctx.decodeAudioData(await response.arrayBuffer()), barCount) : null
+    })
+  } catch {
+    return null
+  }
 }
 
 /** 一段声音的峰值；还没解完是 undefined，读不出来是 null。 */

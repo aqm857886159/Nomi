@@ -2,9 +2,11 @@ import { describe, expect, it, vi } from 'vitest'
 import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
 import { buildGenerationNodeTimelineClip } from './buildGenerationNodeTimelineClip'
 
+const readAudioDurationSeconds = vi.hoisted(() => vi.fn<(url: string) => Promise<number | null>>())
 vi.mock('../../media/videoDurationProbe', () => ({
   readVideoMetadata: vi.fn(async () => ({ durationSeconds: 7, aspectRatio: 9 / 16 })),
 }))
+vi.mock('../../media/audioDurationProbe', () => ({ readAudioDurationSeconds }))
 
 function videoNode(overrides: Partial<GenerationCanvasNode> = {}): GenerationCanvasNode {
   return {
@@ -45,5 +47,27 @@ describe('buildGenerationNodeTimelineClip', () => {
 
     expect(clip?.frameCount).toBe(210)
     expect(clip?.endFrame).toBe(210)
+  })
+
+  describe('music', () => {
+    const music = (durationSeconds?: number) => videoNode({
+      kind: 'audio',
+      result: { id: 'result-1', type: 'audio', url: 'https://cdn.example.com/score.mp3', createdAt: 1, ...(durationSeconds ? { durationSeconds } : {}) },
+    })
+
+    it('lands at its real length while it is still being saved, not at a made-up one', async () => {
+      readAudioDurationSeconds.mockResolvedValue(15)
+
+      const clip = await buildGenerationNodeTimelineClip(music(), { fps: 30, startFrame: 60 })
+
+      expect(clip).toMatchObject({ type: 'audio', startFrame: 60, endFrame: 510, frameCount: 450, offsetStartFrame: 0, offsetEndFrame: 0 })
+      expect(readAudioDurationSeconds).toHaveBeenLastCalledWith('https://cdn.example.com/score.mp3')
+    })
+
+    it('keeps the saved length when the link can no longer be opened', async () => {
+      readAudioDurationSeconds.mockResolvedValue(null)
+
+      expect(await buildGenerationNodeTimelineClip(music(15), { fps: 30 })).toMatchObject({ type: 'audio', frameCount: 450, endFrame: 450 })
+    })
   })
 })

@@ -231,7 +231,7 @@ export function parseCameraMoveSpec(record: Record<string, unknown>): {
  */
 function throwIfPlanNotWritable(plan: StoryboardPlan): void {
   const issues = storyboardPlanIssues(plan)
-  if (issues.length) throw new SurfacePortWireError('capability_input_invalid', undefined, issues.map((issue) => `${issue.path} ${issue.problem}`).join('; '))
+  if (issues.length) throw new SurfacePortWireError({ code: 'capability_input_invalid', fields: issues.map((issue) => `${issue.path} ${issue.problem}`).join('; ') })
 }
 
 export async function applyCanvasToolCall(
@@ -461,7 +461,7 @@ export async function applyCanvasToolCall(
       })
       assertWritable()
       if (!delivered.ok) {
-        throw new SurfacePortWireError(delivered.failure.code, delivered.failure.reason)
+        throw new SurfacePortWireError(delivered.failure)
       }
       artifactUrlByInputIndex.set(index, { fileType, url: delivered.url })
     }

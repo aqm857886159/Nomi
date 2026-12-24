@@ -15,6 +15,7 @@ import { SurfacePortWireError } from '../shared/surfacePortBinding'
 import { laneToolMetaOf, laneToolTextOf } from '../shared/agentLane/laneContracts'
 import { openLane } from './laneHost.mjs'
 import { createHttpFixture } from '../../tests/agent-runtime/httpFixture.mjs'
+import { openAndCommit } from '../capabilityCore/canvasReadSurfaceTestSupport'
 
 const desktopRuntime = vi.hoisted(() => ({ registry: undefined as unknown }))
 vi.mock('../capabilityCore/canvasReadSurfaceRuntime', () => ({ canvasReadSurfaceRuntime: desktopRuntime }))
@@ -37,7 +38,7 @@ async function fixture(toolName: string, args: Record<string, unknown>, stale = 
   const registry = createCanvasReadSurfaceRegistry({ ownerAuthority, resolveProjectIdentity: async () => ({ ...binding,
     canonicalRootPath: root, canonicalRootDigest: 'reads-fixture-root' }) })
   const suspension = registry.suspend(owner, { surfaceInstanceId: 'reads-surface' })
-  const committed = await registry.commitCanvasRead(owner, { projectId: binding.projectId, suspension })
+  const committed = await openAndCommit(registry, owner, { projectId: binding.projectId, suspension })
   const session = registry.openProjectSession(owner, committed.binding)
   desktopRuntime.registry = registry
   const canvasRead = vi.fn(async () => canvasSource)

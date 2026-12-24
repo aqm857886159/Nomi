@@ -129,7 +129,6 @@
     "src/workbench/generationCanvas/runner/localTaskControl.test.ts",
     "src/workbench/generationCanvas/runner/nodeSubmitInFlight.test.ts",
     "src/workbench/generationCanvas/runner/parameterReferenceVideoRelay.test.ts",
-    "src/workbench/generationCanvas/runner/projectAssetHealthCheck.test.ts",
     "src/workbench/generationCanvas/runner/recoverTaskActions.projectIdentity.test.ts",
     "src/workbench/generationCanvas/runner/relayFrameResolver.test.ts",
     "src/workbench/generationCanvas/runner/resultAssetLocalization.test.ts",
@@ -152,7 +151,6 @@
     "src/workbench/project/workbenchProjectSession.saveReceipt.test.ts",
     "src/workbench/promptLibrary/useUserPrompts.behavior.test.tsx",
     "src/workbench/taskCenter/exportJobTaskAction.test.ts",
-    "src/workbench/timeline/TimelineSecondaryAddRow.test.tsx",
     "src/workbench/timeline/addAssetToTimeline.test.ts",
     "tests/run-retrieval-recovery/matrix.test.mjs"
   ]

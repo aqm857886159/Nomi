@@ -1,6 +1,7 @@
 // 从模型那扇门进：写一条 edit_timeline，看时间轴真的变成什么样、模型读到什么回执。只有列素材库和打开媒体文件这两步是替身。
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createCanvasReadSurfaceRegistry, createSurfaceOwnerAuthority } from '../capabilityCore/canvasReadSurfaceRegistry'
+import { openAndCommit } from '../capabilityCore/canvasReadSurfaceTestSupport'
 import { createMainCapabilityExecutorRegistry } from '../capabilityCore/capabilityExecutorRegistry'
 import { createPiTimelineWriteTransportAdapter } from '../capabilityCore/timelineTransportAdapters'
 import type { GenerationCanvasNode } from '../../src/workbench/generationCanvas/model/generationCanvasTypes'
@@ -44,7 +45,7 @@ async function callTool(operations: unknown[]) {
   const registry = createCanvasReadSurfaceRegistry({ ownerAuthority: owners, randomId: () => `id-${++sequence}`, resolveProjectIdentity: async () => ({
     projectId: 'project-a', immutableProjectUuid: '00000000-0000-4000-8000-000000000001', projectGeneration: 1, canonicalRootPath: '/p', canonicalRootDigest: 'root' }) })
   const suspension = registry.suspend(owner, { surfaceInstanceId: 'surface' })
-  const { binding } = await registry.commitCanvasRead(owner, { projectId: 'project-a', suspension })
+  const { binding } = await openAndCommit(registry, owner, { projectId: 'project-a', suspension })
   const executor = createMainCapabilityExecutorRegistry({
     resolveCanvasReadPort: async () => ({ read: async () => ({}) }),
     resolveTimelineWritePort: async () => ({ write: async (request) => executeTimelineWriteTarget({ ...request, projectId: 'project-a', assertCurrent: () => undefined } as unknown as TimelineWriteTargetExecution) }),
@@ -196,7 +197,7 @@ describe('move', () => {
   })
 
   it.each([['都写了', { beforeClipId: 'clip-a', startFrame: 0 }], ['都没写', {}]])('两种位置%s：拒绝', async (_name, position) => {
-    await expect(callTool([{ kind: 'move', clipId: 'clip-c', ...position }])).rejects.toThrow()
+    await expect(callTool([{ kind: 'move', clipId: 'clip-c', ...position }])).rejects.toThrow('write exactly one of beforeClipId and startFrame')
     expect(clips()).toEqual(['clip-a 0-240', 'clip-b 240-360', 'clip-c 360-480'])
   })
 
@@ -251,6 +252,6 @@ describe('replace', () => {
   })
 
   it('来源和起点都没写：拒绝', async () => {
-    await expect(callTool([{ kind: 'replace', clipId: 'clip-b' }])).rejects.toThrow()
+    await expect(callTool([{ kind: 'replace', clipId: 'clip-b' }])).rejects.toThrow('write sourceId, sourceStartFrame or both')
   })
 })

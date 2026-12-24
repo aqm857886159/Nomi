@@ -14,6 +14,7 @@ import type { DesktopOnboardingBridge } from './onboardingBridgeTypes'
 import type { DesktopProductionRunBridge } from './productionRunBridgeTypes'
 import type { ComfyCandidateTestPayload, ComfyCandidateTestResult } from './comfyCandidateContracts'
 import type { CanvasReadSurfaceBridge } from '../../electron/shared/surfacePortBinding'
+import type { CapabilityApplyOutcome } from '../../electron/shared/capabilityApplyReply'
 import type { CanvasOpenRunEntry } from '../../electron/shared/canvas/canvasResendDecide'
 import type { CanvasScopeStamp } from '../../electron/shared/canvas/canvasNodeScopeSnapshot'
 import type { LaneBridge } from '../workbench/ai/lane/laneClient'
@@ -78,22 +79,6 @@ export type DesktopExportJobStartPayload = {
 
 export type DesktopExportJobStartResult = {
   jobId: string
-  /**
-   * 后端选择（导出主权决策点）：
-   * - 'filtergraph'：资产可本地解析 → ffmpeg 直读源文件渲染（所见即所得），renderer **不录 WebM**。
-   * - 'webm'：资产无法本地解析 → renderer 录 canvas WebM 上传，主进程转码（降级）。
-   */
-  backend: 'filtergraph' | 'webm'
-}
-
-export type DesktopExportTempInputWritePayload = {
-  jobId: string
-  chunk: ArrayBuffer | Uint8Array | number[]
-}
-
-export type DesktopExportTempInputWriteResult = {
-  ok: true
-  size: number
 }
 
 export type { ExportJobEvent, ExportJobSnapshot, ExportJobVerification }
@@ -253,8 +238,8 @@ export type DesktopBridge = DesktopMediaBridge &
   exports: {
     startJob: (payload: DesktopExportJobStartPayload) => Promise<DesktopExportJobStartResult>
     list: () => Promise<ExportJobSnapshot[]>
-    writeTempInput: (payload: DesktopExportTempInputWritePayload) => Promise<DesktopExportTempInputWriteResult>
-    finishTempInput: (payload: { jobId: string }) => Promise<DesktopMp4ExportResult>
+    /** 等一个导出的结局；什么时候来等都行，渲染不靠它推动。 */
+    waitForResult: (jobId: string) => Promise<DesktopMp4ExportResult>
     status: (jobId: string) => Promise<ExportJobSnapshot>
     verify: (jobId: string) => Promise<ExportJobVerification>
     cancel: (jobId: string) => Promise<{ ok: boolean }>
@@ -395,7 +380,7 @@ export type DesktopBridge = DesktopMediaBridge &
     /** 实连验证：真起一次配置里那条命令握手（老 preload 无此口）。「配置里有这行字」≠「还连得上」。 */
     verifyMcp?: (client?: string) => Promise<McpVerifyResult>
     /** A 模式实时桥：注册处理器，接主进程转发来的外部 MCP 画布读/写/付费确认。返回反注册函数。 */
-    onApply?: (handler: (op: string, payload: unknown) => unknown | Promise<unknown>) => () => void
+    onApply?: (handler: (op: string, payload: unknown) => Promise<CapabilityApplyOutcome>) => () => void
   }
   /** Main-issued read-only project Surface lifecycle; independent from capability.onApply. */
   surface?: CanvasReadSurfaceBridge

@@ -40,4 +40,4 @@ Agent tool 起的后台任务、`run_in_background` 的 Bash、自己写的看�
 - 派长班之前先想清楚「它死了我从哪接」——答不上来就先补里程碑 commit / 心跳 / 报告三件套。
 - 别指望会话内后台工人跨会话存活；要跨会话就 `nohup … & disown` 并自己补轮询。
 
-**出处**：2026-09-02 分镜表 v5 双池派工实测（白等 51 分钟）；`codex exec --help` 的 stdin 说明。相关：[`piped-test-runs-mask-exit-codes`](piped-test-runs-mask-exit-codes.md)（哨兵文件与假退出码）、编排纪律主文档 [`../engineering/agent-orchestration-playbook.md`](../engineering/agent-orchestration-playbook.md) §4（等待语义）、§8（Codex 执行体专项）。
+**出处**：2026-09-02 分镜表 v5 双池派工实测（白等 51 分钟）；`codex exec --help` 的 stdin 说明。相关：[`piped-test-runs-mask-exit-codes`](piped-test-runs-mask-exit-codes.md)（哨兵文件与假退出码）、编排纪律主文档 [`../engineering/agent-orchestration-playbook.md`](../engineering/agent-orchestration-playbook.md) §19.8（等待与监视）与 [`../engineering/execution-modes.md`](../engineering/execution-modes.md) §3（Codex 执行体限制）。

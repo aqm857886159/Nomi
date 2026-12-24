@@ -8,13 +8,13 @@ import type { GenerationCanvasNode } from '../generationCanvas/model/generationC
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { declareStoreLifetime } from '../project/storeLifetime'
 import { useWorkbenchStore } from '../workbenchStore'
-import { resolveTimelineClipPlaybackUrl } from './timelinePlaybackUrl'
+import { playableClip, useSavedLinks, type SavedLinks } from './timelinePlaybackUrl'
 import type { TimelineClip } from './timelineTypes'
 
 const KEY = 'timeline-files'
 
-/** 这一段放的是哪个地址，和导出时拿去找文件的是同一个。 */
-export const clipFile = (clip: TimelineClip | null | undefined, node: GenerationCanvasNode | undefined): string => resolveTimelineClipPlaybackUrl(clip, node ? [node] : [])
+/** 这一段放的那份文件在哪：听 `playableClip` 的，和预览、导出是同一份。 */
+export const clipFile = (clip: TimelineClip | null | undefined, node: GenerationCanvasNode | undefined, saved: SavedLinks): string => (clip && playableClip(clip, node ? [node] : [], saved).url) ?? ''
 
 /** 时间轴用到的素材里，文件已经不在了的那几个地址。 */
 const useMissing = create<{ urls: ReadonlySet<string> }>(() => ({ urls: new Set() }))
@@ -28,9 +28,10 @@ export const useMissingFiles = (): ReadonlySet<string> => useMissing((state) => 
  */
 export function useWatchTimelineFiles(): void {
   const tracks = useWorkbenchStore((state) => state.timeline.tracks)
+  const saved = useSavedLinks((state) => state.local)
   // 拼成一个字符串：画布上拖节点、进度跳一格，用到的还是这几个地址，面板就不跟着重画。
   const used = useGenerationCanvasStore((state) => {
-    const urls = tracks.flatMap((track) => track.clips).map((clip) => clipFile(clip, selectCanvasNodeById(state, clip.sourceNodeId)))
+    const urls = tracks.flatMap((track) => track.clips).map((clip) => clipFile(clip, selectCanvasNodeById(state, clip.sourceNodeId), saved))
     return [...new Set(urls)].filter((url) => url.startsWith('nomi-local://')).sort().join('\n')
   })
   const { data } = useSWR(

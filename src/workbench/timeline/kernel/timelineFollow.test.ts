@@ -325,6 +325,13 @@ describe('画布上换结果、删节点、恢复节点：时间轴这边没有�
     expect(table(live())).toEqual(table(base))
   })
 
+  it('配乐重新生成成 9 秒：轴上那段跟着变 9 秒，起点不动，别的一帧不动', () => {
+    const base = film({ video: 'a 0-460', audio: 'm 10-460' })
+    open(base)
+    store().reconcileTimelineForUpdatedNodes('node-m', { id: 'r9', type: 'audio', url: 'nomi-local://b.mp3', createdAt: 1, durationSeconds: 9 })
+    expect(table(live())).toEqual({ ...table(base), audio: 'm 10-280' })
+  })
+
   it('删掉节点：留出空当，别的一帧不动', () => {
     const base = film(TEN_SECONDS)
     open(base)
