@@ -28,8 +28,7 @@ export type VendorErrorStructured = {
    */
   upstreamCode?: string;
   /**
-   * 查表分类,不是猜:先认上游自己给的余额一族标识（`error.code` / `error.type`，见 `BALANCE_IDENTIFIERS`）→ balance；
-   * 再按状态码:401/403→auth,402→balance,429→quota,400/422→input,5xx→server。
+   * 由 categorizeVendorFailure 统一判定。明确的余额拒绝优先于通用服务故障。
    */
   category: VendorErrorCategory;
   retryable: boolean;
@@ -67,6 +66,9 @@ export function encodeStructuredErrorMessage(structured: Record<string, unknown>
   return `${VENDOR_ERROR_IPC_MARKER}${b64}:: ${message}`;
 }
 
+/** 同时是 pi 回合重试能识别的终态标记。 */
+export const INSUFFICIENT_QUOTA = "insufficient_quota";
+
 /**
  * 上游自己说「钱不够 / 额度用完 / 花费到顶」的标识（`error.code` 或 `error.type` 里的那个词）。认到就是 balance、不可重试，
  * **先于状态码**：同一件事各家用的状态码不一样（one-api / new-api 回 403，OpenAI 回 429，APIMart / Anthropic 回 402），
@@ -79,7 +81,7 @@ const BALANCE_IDENTIFIERS: ReadonlySet<string> = new Set([
   "pre_consume_token_quota_failed",
   // OpenAI 错误码页（developers.openai.com/api/docs/guides/error-codes，2026-11-22）：账单 / 额度一族的 `error.type`，
   // 原话「Retrying billing, spend, or quota errors won't restore API access」；同页的四个 `error.code` 也在这里
-  "insufficient_quota",
+  INSUFFICIENT_QUOTA,
   "credit_balance_exhausted",
   "organization_spend_limit_exceeded",
   "project_spend_limit_exceeded",
@@ -135,19 +137,44 @@ function matchesIdentifiers(
   return [fields.code, fields.type].some((identifier) => identifier !== undefined && table.has(identifier));
 }
 
+// “no credits charged” 等未扣费说明和查不到余额数据的提示不代表余额耗尽。
+const ACCOUNT_NOUN = "(?:balance|credits?|funds)";
+const ACCOUNT_EXHAUSTED = new RegExp([
+  "(?:余额|积分|点数|额度)(?:已)?(?:不足|不够|为负|用[尽完光]|耗[尽完])",
+  String.raw`\b(?:insufficient|not enough|out of|exhausted|used up) (?:(?:your|the) )?(?:(?:account|user|remaining|current) )?${ACCOUNT_NOUN}\b`,
+  String.raw`\bno (?:(?:account|user|remaining) )?${ACCOUNT_NOUN}\b(?! (?:card|were|was|is|are|charged|deducted|spent|billed|debited|data|info|information|details?|history|record|available|found|returned|loaded|fetched)\b)`,
+  String.raw`\b${ACCOUNT_NOUN} (?:(?:is|are|has been|have been) )?(?:too low|insufficient|not enough|exhausted|depleted|used up|ran out)\b`,
+].join("|"), "i");
+const PAYMENT_REQUIRED = /\b(?:billing (?:hard |spend |usage )?limit (?:(?:has been|was|is) )?(?:reached|exceeded)|billing error|billing required|billing account (?:suspended|disabled|inactive)|payment required|arrears|recharge|top ?up|(?:purchase|add) (?:more )?credits?(?! card\b))\b|欠费|请充值/i;
+
+/** 方案 B：原话只认明确的余额耗尽、付款要求或完整的 insufficient_quota。单凭 quota 或配额不判欠费。 */
+export function detectBalance(message: string): boolean {
+  // 带引号的回显有明确终点，保留引号外的拒绝原因。无引号时，提示词字段后的内容都可能来自用户。
+  const withoutPromptEcho = message
+    .replace(/(?:\bprompt|提示词)(?:\s*[:=：])?\s*(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|“[^”]*”|「[^」]*」)/gi, " ")
+    .replace(/(?:\bprompt|提示词)\s*[:=：].*/is, "");
+  if (/\binsufficient_quota\b/i.test(withoutPromptEcho)) return true;
+  const text = withoutPromptEcho.replace(/[\s_-]+/g, " ");
+  return ACCOUNT_EXHAUSTED.test(text) || PAYMENT_REQUIRED.test(text);
+}
+
 /**
  * 失败 → 类别（三扇门共用这一张表：vendorHttp 的媒体请求、runtimeVendorError 的模型调用、localAssetFile 的上传）。
- * `fields` 是上游响应体里它自己给的标识（`pickUpstreamCode` / `pickUpstreamType`）；认不出就按状态码查（数字逻辑码与 HTTP 状态同表）。
+ * `fields` 是上游响应体里它自己给的标识（`pickUpstreamCode` / `pickUpstreamType`）；通用故障码和 5xx 不能盖过原话里明确的余额拒绝。
  */
 export function categorizeVendorFailure(
   httpStatus?: number,
   logicalCode?: number | string,
-  fields: { readonly code?: string; readonly type?: string } = {},
+  fields: { readonly code?: string; readonly type?: string; readonly message?: string } = {},
 ): { category: VendorErrorCategory; retryable: boolean } {
+  if (matchesIdentifiers(fields, BALANCE_IDENTIFIERS) || httpStatus === 402) return { category: "balance", retryable: false };
   if (httpStatus === 409) return { category: "input", retryable: false };
-  if (matchesIdentifiers(fields, BALANCE_IDENTIFIERS)) return { category: "balance", retryable: false };
   if (matchesIdentifiers(fields, AUTH_IDENTIFIERS)) return { category: "auth", retryable: false };
   if (matchesIdentifiers(fields, QUOTA_IDENTIFIERS)) return { category: "quota", retryable: true };
+  // 网关也用 403 拒绝余额不足的请求。明确的鉴权标识已在上面处理，裸 403 仍按权限错误归类。
+  if (httpStatus !== 401 && fields.message && detectBalance(fields.message)) {
+    return { category: "balance", retryable: false };
+  }
   if (matchesIdentifiers(fields, SERVER_IDENTIFIERS)) return { category: "server", retryable: true };
   const code = typeof httpStatus === "number" ? httpStatus : typeof logicalCode === "number" ? logicalCode : Number(logicalCode);
   if (Number.isFinite(code)) {

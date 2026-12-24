@@ -22,7 +22,7 @@ import { codeDeclaredFallbackOrigins } from "../../vendor/vendorBaseFallback";
 import { createCatalogModelPricingResolver } from "../../productionRun/catalogPricingResolver";
 import { deriveShotPrice, type ShotPrice } from "../../productionRun/shotPricing";
 import { isComfyuiVendor, type Model } from "../../catalog/types";
-import { priceModelOf, priceQueryFromFinalRequest, renderSelectionForSnapshot, selectionRenders, selectPriceRequest } from "./vendorPriceRequest";
+import { priceModelOf, priceQueryFromFinalRequest, renderSelectionForSnapshot, catalogPriceSelection, selectPriceRequest } from "./vendorPriceRequest";
 
 /**
  * 价格的唯一主人（按最终请求体报价）：
@@ -297,11 +297,14 @@ function resolveEffectiveCatalogPricing(payload: VendorPriceRequest, catalog: Ca
   const model = priceModelOf(payload, catalog);
   const selection = selectPriceRequest(payload, catalog, model);
   const pricingModel = model?.pricing?.enabled ? model : selection?.model;
-  const price: ShotPrice = pricingModel?.pricing?.enabled ? deriveShotPrice({
+  const unitPrice: ShotPrice = pricingModel?.pricing?.enabled ? deriveShotPrice({
     candidate: { providerId: payload.vendorKey, modelId: pricingModel.modelKey, parameters: (selection?.request ?? payload.request).extras },
     resolvePricing: createCatalogModelPricingResolver([pricingModel]),
   }) : { known: false };
-  return { model, selection, pricingModel, price };
+  const basis = unitPrice.known && selection ? catalogPriceSelection(selection) : { count: 1, partial: false };
+  const price: ShotPrice = unitPrice.known && Number.isSafeInteger(basis.count) && basis.count > 0
+    ? { known: true, amount: unitPrice.amount * basis.count } : { known: false };
+  return { model, selection, pricingModel, price, partial: basis.partial };
 }
 
 /** 授权只记目录自填价，公开快照估价不进这个账本。 */
@@ -352,9 +355,9 @@ export function quoteFinalRequest(payload: VendorPriceRequest, catalog: CatalogS
     asOf: snapshotAsOf(snapshot!, modelId),
     ...(vendorName ? { vendorName } : {}),
   });
-  const { model, selection, pricingModel, price } = resolveEffectiveCatalogPricing(payload, catalog);
+  const { model, selection, pricingModel, price, partial } = resolveEffectiveCatalogPricing(payload, catalog);
   if (pricingModel && price.known && price.amount > 0 && Number.isFinite(price.amount)) {
-    return quoteUserCatalogPrice(payload.vendorKey, pricingModel, price.amount, selection ? !selectionRenders(selection) : false, snapshot, vendorName);
+    return quoteUserCatalogPrice(payload.vendorKey, pricingModel, price.amount, partial, snapshot, vendorName);
   }
   // 音频只对快照已收录的目录行查公开价。其余音频仍只用用户填价。
   const requestKind = typeof payload?.request?.kind === "string" ? modelKindForTaskKind(payload.request.kind) : undefined;
