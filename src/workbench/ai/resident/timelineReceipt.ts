@@ -29,10 +29,10 @@ function timelineReceiptStep(receiptId: string) {
 
 const changesIn = (edit: TimelineAgentEdit) => timelineChanges(edit.states[0], landedOf(edit), edit.operations)
 
-/** 那一行和展开后的几句。整段连起来说：前一次没落到、后一次补上了的，不再说没落到。 */
-function receiptText(edit: TimelineAgentEdit, t: PlanTranslate): Pick<ToolReceipt, 'summary' | 'output'> {
+/** 那一行和展开后的几句，有话说的行就单独留着。整段连起来说：前一次没落到、后一次补上了的，不再说没落到。 */
+function receiptText(edit: TimelineAgentEdit, t: PlanTranslate): Pick<ToolReceipt, 'ownRow' | 'summary' | 'output'> {
   const lines = timelinePlanLines(changesIn(edit), missesOf(edit.operations, edit.states), landedOf(edit).fps, t).map(redactResidentSensitiveText)
-  return { summary: lines.join(' · '), output: lines.map(line => `- ${line}`).join('\n') }
+  return { ownRow: true, summary: lines.join(' · '), output: lines.map(line => `- ${line}`).join('\n') }
 }
 
 /** 「查看」：切到预览、播放头到第一处改动、键盘焦点交给时间轴。 */
@@ -73,7 +73,7 @@ export function timelineReceiptFacts(
     const receiptId = receiptIds.get(toolCallId)
     const edit = receiptId && timelineAgentEditOf(receiptId)
     if (!receiptId || !edit) return undefined
-    if (changedNothing(edit)) return edit.intoNext ? { summary: undefined } : receiptText(edit, t)
+    if (changedNothing(edit)) return edit.intoNext ? { summary: undefined } : { ...receiptText(edit, t), expanded: true }
     const step = timelineReceiptStep(receiptId)
     if (!step) return undefined
     if (!step.leads) return { summary: undefined }

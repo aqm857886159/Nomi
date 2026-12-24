@@ -1,14 +1,19 @@
 import path from 'node:path'
+import { probe } from './film.mjs'
 import { kernel, loadTimeline, needsCard, parsePlan, saveTimeline, tasks } from './fixture.mjs'
-import { probe } from './score.mjs'
+import { mediaSizes } from './score.mjs'
 
 // Scripted inputs for both kernel and Electron rehearsals. No invented verbs for missing capabilities.
 const move = (clipId, startFrame) => ({ kind: 'move', clipId, startFrame })
-const trim = (clipId, deltaFrame) => ({ kind: 'trim', clipId, edge: 'right', deltaFrame })
+const trim = (clipId, deltaFrame, edge = 'right') => ({ kind: 'trim', clipId, edge, deltaFrame })
 const operations = {
   T02: [trim('clip-a', -150)],
+  T02b: [trim('clip-a', 30, 'left'), { kind: 'ripple', fromFrame: 30, deltaFrame: -30 }],
   T03: [move('clip-c', 600), move('clip-b', 360), move('clip-a', 120), move('clip-c', 0)],
+  T03b: [move('clip-a', 600), move('clip-b', 0), move('clip-a', 120)],
   T04: [{ kind: 'remove', clipIds: ['clip-b'], ripple: true }],
+  // Removing with ripple takes the shot's own caption with it and moves the next one along with its shot.
+  T04b: [{ kind: 'remove', clipIds: ['clip-b'], ripple: true }],
   T07: ['a', 'b'].map((key, i) => ({ kind: 'transition', action: 'set', fromClipId: 'clip-' + key,
     toClipId: 'clip-' + 'bc'[i], type: 'dissolve', durationFrames: 15 })),
   T08: [{ kind: 'text', action: 'edit', clipId: 'caption', text: '回来了' },
@@ -31,11 +36,12 @@ export function loopback(id, body) {
   return { type: 'text', text: replies[id] ?? 'A0 rehearsal complete.' }
 }
 
-export function rehearse(id, before, mode, projectDir) {
-  const evidence = { before, after: structuredClone(before), calls: [], clicks: 0, mode, reply: replies[id] }
+export function rehearse(id, before, mode, projectDir, ops = operations[id]) {
+  const evidence = { before, after: structuredClone(before), calls: [], clicks: 0, reply: replies[id],
+    ...(projectDir ? { sizes: mediaSizes(projectDir) } : {}) }
   if (id === 'T05') evidence.calls.push({ name: 'edit_timeline', hasResult: true, isError: true, resultText: 'denied' })
-  if (!operations[id]) return evidence
-  const input = parsePlan({ ...plan(id, kernel.timelineRevision(before.timeline)), planId: id })
+  if (!ops) return evidence
+  const input = parsePlan({ ...plan(id, kernel.timelineRevision(before.timeline)), operations: ops, planId: id })
   const out = kernel.applyTimelineOperations(loadTimeline(before.timeline).timeline, input.operations, { expectedRevision: input.baseRevision })
   if (!out.ok) throw Error(JSON.stringify(out.diagnostics))
   evidence.after.timeline = saveTimeline(out.timeline, null)
@@ -48,7 +54,7 @@ export function rehearse(id, before, mode, projectDir) {
   if (id === 'T11' && projectDir) {
     // Deliberately substitute a real silent five-second file. A tool success alone must not pass.
     evidence.calls.push({ name: 'export_video', hasResult: true, isError: false })
-    evidence.mp4 = probe(path.join(projectDir, 'assets/imported/real-shot-640x360.mp4'))
+    evidence.mp4 = probe(path.join(projectDir, 'assets/imported/real-shot-640x360.mp4'), { count: true })
   }
   return evidence
 }

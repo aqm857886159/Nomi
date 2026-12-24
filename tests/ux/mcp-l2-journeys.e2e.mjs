@@ -74,6 +74,7 @@ try {
     env: {
       NOMI_APP_NAME: 'nomi',
       NOMI_CAPABILITY_DIR: dirs.capabilityDir,
+      NOMI_MCP_HTTP_PORT: '0',
       NOMI_E2E_PRODUCTION_FIXTURE: '1',
       // In packaged mode app.isPackaged===true guards the fixture; opt back in
       // with the three-flag escape hatch (NOMI_E2E + NOMI_E2E_PRODUCTION_FIXTURE

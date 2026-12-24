@@ -107,6 +107,8 @@ export type ToolReceipt = Readonly<{
   /** 结构化工具失败信封（含 code / issues / problem / recoveryAction），透传给折叠误差条。 */
   failure?: LaneToolPublicFailure
   expanded?: boolean
+  /** 这一行自己说了改动的结果，单独留在对话里，不折进「用了 N 个工具」。 */
+  ownRow?: boolean
   /** 可撤销的改动在行尾多一个「撤销」。 */
   undoable?: boolean
   /** 时间轴改动：行尾多一个「查看」，跳到剪辑面的第一处改动。 */

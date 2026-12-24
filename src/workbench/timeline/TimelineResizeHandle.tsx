@@ -3,9 +3,9 @@ import { useTranslation } from 'react-i18next'
 import { cn } from '../../utils/cn'
 import { useWorkbenchStore } from '../workbenchStore'
 import {
-  TIMELINE_PANEL_DEFAULT,
   TIMELINE_PANEL_MAX,
   TIMELINE_PANEL_MIN,
+  generationTimelineHeight,
 } from './timelinePanelBounds'
 
 export function timelineResizeKeyboardHeight(current: number, key: string): number | null {
@@ -16,10 +16,10 @@ export function timelineResizeKeyboardHeight(current: number, key: string): numb
   return null
 }
 
-/** One shared splitter for the generation and preview timeline projection. */
+/** 生成页时间轴上沿的把手。双击回到没拖过：贴着内容高。 */
 export default function TimelineResizeHandle(): JSX.Element {
   const { t } = useTranslation()
-  const height = useWorkbenchStore((state) => state.timelinePanelHeight)
+  const height = useWorkbenchStore(generationTimelineHeight)
   const setHeight = useWorkbenchStore((state) => state.setTimelinePanelHeight)
   const dragRef = React.useRef<{ startY: number; startHeight: number } | null>(null)
   const adjust = React.useCallback((next: number) => setHeight(next), [setHeight])
@@ -62,7 +62,7 @@ export default function TimelineResizeHandle(): JSX.Element {
       onPointerMove={onPointerMove}
       onPointerUp={endDrag}
       onPointerCancel={endDrag}
-      onDoubleClick={() => adjust(TIMELINE_PANEL_DEFAULT)}
+      onDoubleClick={() => setHeight(null)}
       onKeyDown={onKeyDown}
       title={t('agentResident.timelineHeight', { height })}
     >

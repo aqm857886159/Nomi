@@ -17,7 +17,14 @@ import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { validateReferenceEdge } from '../agent/referenceEdgeCapability'
 import { addAssetUrlToNode } from './nodeAssetWrite'
 import { resolveMentionReference } from '../model/canvasReferenceConnection'
-import { buildMentionCandidates, currentReferenceMedia, currentReferenceUrls, planMentionInsert, type MentionMediaKind } from './mentionCandidates'
+import type { Editor } from '@tiptap/react'
+import { activeSuggestion } from '../../assets/promptSuggestionMenu'
+import { insertAssetMentionWhenReady } from '../../assets/insertAssetMentionWhenReady'
+import { canvasMentionOptions } from '../store/canvasAutoReference'
+import { enterCanvasPickMode } from '../store/canvasPickMode'
+import { dropKindFromFile } from '../model/nodeAssetDrop'
+import { importNodeReferenceFile } from './useNodeAssetDrop'
+import { MENTION_CANDIDATE_LIMIT, buildMentionCandidates, currentReferenceMedia, currentReferenceUrls, planMentionInsert, type MentionMediaKind } from './mentionCandidates'
 import type { MentionSuggestionItem } from '../../assets/AssetMentionSuggestionList'
 import type { MentionSelection } from '../../assets/AssetMentionSuggestion'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
@@ -25,7 +32,7 @@ import type { AssetOrigin, AssetRef } from '../../assets/assetTypes'
 import { loadAllProjectAssets, peekAllProjectAssets } from '../../assets/useAllProjectAssets'
 import { sameFlatRecords, sameStrings, useContentStable, type ComposerGraph } from './composerGraphSnapshot'
 import { materializeAssetLibraryItems } from '../../assets/assetLibraryMaterialize'
-import { withProjectAction, type ProjectExecutionContext } from '../../project/projectCanvasReadSurface'
+import { isProjectExecutionContextCurrent, isProjectImportCancellation, withProjectAction, type ProjectExecutionContext } from '../../project/projectCanvasReadSurface'
 
 export type MentionLibraryAsset = { id: string; name: string; url: string; kind?: 'image' | 'video' | 'audio'; thumbnailUrl?: string; origin?: AssetOrigin }
 
@@ -107,7 +114,7 @@ export function createMentionSelect(deps: MentionSelectDeps): (item: MentionSugg
       group: item.group as 'current' | 'canvas' | 'library',
       ...(item.kind ? { kind: item.kind } : {}),
       ...(item.index === undefined ? {} : { referenceIndex: item.index }),
-      ...(item.key.startsWith('canvas:') ? { sourceNodeId: item.key.slice('canvas:'.length) } : {}),
+      sourceNodeId: item.sourceNodeId ?? (item.key.startsWith('canvas:') ? item.key.slice('canvas:'.length) : undefined),
       ...(libraryAsset?.origin ? { origin: libraryAsset.origin } : {}),
     }, { canConnect: Boolean(access.connectNodes), projectId: project?.binding.projectId ?? null })
     if (plan.kind === 'insert') return plan.index
@@ -156,7 +163,8 @@ export function createMentionSearch(deps: Readonly<{ node: GenerationCanvasNode;
   return (query) => {
     const state = useGenerationCanvasStore.getState()
     const target = access.latestNode(node.id) ?? node
-    return buildMentionCandidates({
+    const candidates = buildMentionCandidates({
+      limit: Infinity,
       target,
       nodes: state.nodes,
       edges: state.edges,
@@ -170,14 +178,10 @@ export function createMentionSearch(deps: Readonly<{ node: GenerationCanvasNode;
             : 'assetLibrary.referenceImageIndexed',
         { index },
       ),
-    }).map((candidate) => ({
-      key: candidate.key,
-      url: candidate.url,
-      label: candidate.label,
-      ...(candidate.kind ? { kind: candidate.kind } : {}),
-      ...(candidate.thumbnailUrl ? { thumbnailUrl: candidate.thumbnailUrl } : {}),
-      group: candidate.group as 'current' | 'canvas' | 'library',
-      ...(candidate.referenceIndex === undefined ? {} : { index: candidate.referenceIndex }),
+    })
+    const options = access.connectNodes ? canvasMentionOptions(target, state.nodes, state.edges, candidates).options : candidates
+    return options.slice(0, MENTION_CANDIDATE_LIMIT).map(({ referenceIndex, ...item }) => ({
+      ...item, ...(referenceIndex === undefined ? {} : { index: referenceIndex }),
     }))
   }
 }
@@ -195,13 +199,7 @@ function toMentionLibraryAssets(assets: readonly AssetRef[]): MentionLibraryAsse
   return next
 }
 
-export function useNodeMentionSource(node: GenerationCanvasNode, reportFeedback: (message: string) => void, writeAccess: NodeWriteAccess | undefined, graph: ComposerGraph): {
-  /** 有序图片参考 url（兼容旧的图片 chip 编号）；视频/音频编号由 mediaReferences 提供。 */
-  orderedReferenceUrls: string[]
-  orderedMediaReferences: ReturnType<typeof currentReferenceMedia>
-  mentionSearch: (query: string) => MentionSuggestionItem[] | Promise<MentionSuggestionItem[]>
-  onMentionSelect: (item: MentionSuggestionItem) => MentionSelection
-} {
+export function useNodeMentionSource(node: GenerationCanvasNode, reportFeedback: (message: string) => void, writeAccess: NodeWriteAccess | undefined, graph: ComposerGraph, editor: Editor | null) {
   const inheritedAccess = useNodeWriteAccess()
   const access = writeAccess ?? inheritedAccess
   const { t } = useTranslation()
@@ -237,5 +235,58 @@ export function useNodeMentionSource(node: GenerationCanvasNode, reportFeedback:
     [node.id, access, reportFeedback, t],
   )
 
-  return { orderedReferenceUrls, orderedMediaReferences, mentionSearch, onMentionSelect }
+  const inputRef = React.useRef<HTMLInputElement>(null)
+  const disposePick = React.useRef<(() => void) | undefined>(undefined)
+  React.useEffect(() => () => disposePick.current?.(), [node.id])
+  const consumeTrigger = () => {
+    if (!editor || editor.isDestroyed || !editor.isEditable || access.canWrite?.() === false) return false
+    const match = activeSuggestion(editor.state)
+    return match?.char === '@' && editor.commands.deleteRange(match.range)
+  }
+  const actions = {
+    pick() {
+      if (!editor || !consumeTrigger()) return
+      const { nodes, edges } = useGenerationCanvasStore.getState()
+      const target = access.latestNode(node.id)
+      if (!target) return
+      const items = buildMentionCandidates({ target, nodes, edges, libraryAssets: [], query: '', currentLabel: String, limit: Infinity })
+      const candidates = new Map<string, MentionSuggestionItem>()
+      for (const { source, item } of canvasMentionOptions(target, nodes, edges, items).sources) candidates.set(source.id, item)
+      for (const item of items) {
+        if (item.group === 'current' && item.sourceNodeId) candidates.set(item.sourceNodeId, { ...item, index: item.referenceIndex })
+      }
+      disposePick.current = enterCanvasPickMode({
+        eligible: id => candidates.has(id),
+        onPick(id) {
+          const item = candidates.get(id)
+          if (!item) return
+          const index = onMentionSelect(item)
+          if (typeof index === 'number' && !editor.isDestroyed) editor.commands.insertAssetMention(item.url, index, item.kind)
+        },
+      })
+    },
+    upload() { if (consumeTrigger()) inputRef.current?.click() },
+  }
+  function onUpload(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file || !editor || editor.isDestroyed || access.canWrite?.() === false) return
+    const kind = dropKindFromFile(file)
+    if (!kind) return reportFeedback(t('generationCommon.node.assetDrop.unsupported'))
+    const selection = withProjectAction(async context => {
+      try {
+        const url = await importNodeReferenceFile(file, node.id, context)
+        if (editor.isDestroyed || !editor.isEditable) return null
+        const index = onMentionSelect({ key: url, group: 'upload', label: file.name, kind, url })
+        return typeof index === 'number' ? { index, url } : null
+      } catch (error) {
+        if (isProjectExecutionContextCurrent(context) && !isProjectImportCancellation(error)) {
+          reportFeedback(error instanceof Error ? error.message : t('generationCommon.node.assetDrop.uploadFailed'))
+        }
+        return null
+      }
+    })
+    if (selection) insertAssetMentionWhenReady(editor, selection, kind)
+  }
+  return { orderedReferenceUrls, orderedMediaReferences, mentionSearch, onMentionSelect, actions, inputRef, onUpload }
 }

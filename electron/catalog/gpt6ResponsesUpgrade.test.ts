@@ -174,7 +174,7 @@ describe("声明不会被写入方冲掉、老用户升级后补上", () => {
             model: modelKey, reasoning: { effort: "high" }, tools: expect.arrayContaining([expect.objectContaining({ name: "read_script" })]),
           } });
         }
-        expect(lane.projection().parts.filter((part) => part.kind === "tool-result")).toMatchObject([{ isError: false }]);
+        expect(lane.projection().parts.filter((part) => part.kind === "tool")).toMatchObject([{ toolCall: { status: "completed" } }]);
         expect(lane.projection().parts.at(-1)).toMatchObject({ kind: "assistant-text", text: "Done." });
       } finally {
         await lane.close();
@@ -219,7 +219,9 @@ describe("老用户升级（真实 v0.24.0 / v0.24.1 目录）", () => {
     const state = catalog.readCatalog();
     expect(state.vendors.find((vendor) => vendor.key === "apimart")!.providerKind, "hand-picked connection protocol").toBe("anthropic");
     for (const row of textRows(catalog).filter((item) => item.model.vendorKey === "apimart")) {
-      const expected = (RESPONSES_ROWS as readonly string[]).includes(row.model.modelKey) ? "openai-responses" : "anthropic";
+      const fact = UPSTREAM_TEXT_MODEL_FACTS[row.model.modelKey as keyof typeof UPSTREAM_TEXT_MODEL_FACTS];
+      const expected = (RESPONSES_ROWS as readonly string[]).includes(row.model.modelKey) ? "openai-responses"
+        : fact?.textProtocol ?? "anthropic";
       expect.soft(nomiModelConfigFor(row.vendor, row.model, API_KEY).kind, row.model.modelKey).toBe(expected);
     }
   });

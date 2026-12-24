@@ -121,7 +121,7 @@ function makeKit(win, panel, point) {
   const box = (loc) => loc.boundingBox()
   const center = (b) => ({ x: b.x + b.width / 2, y: b.y + b.height / 2 })
   // 每帧多少像素：用一段没裁过的片段的宽度反算（不读 store，只看屏幕上看得到的）。
-  const pxPerFrame = async (index) => (await box(clipLoc(index))).width / (spansOf(point)[index - 1][1] - spansOf(point)[index - 1][0])
+  const pxPerFrame = async (index) => ((await box(clipLoc(index))).width + 1) / (spansOf(point)[index - 1][1] - spansOf(point)[index - 1][0])
   const shot = (name) => win.screenshot({ path: path.join(SHOT_DIR, `${LOCALE}-${SCHEME}-${point}-${name}.png`) })
   return { point, win, panel, clipLoc, box, center, pxPerFrame, shot }
 }
@@ -265,7 +265,7 @@ const points = {
     })
     const after = await visualOrder(kit)
     // 拖动过程中的比例：只看按住期间（松手后按新总时长重新适配是对的，不算）。
-    const widths = [ppf0 * CLIP_FRAMES, ...samples]
+    const widths = [ppf0 * CLIP_FRAMES - 1, ...samples] // 段右边留 1 像素的缝
     const scaleStable = Math.max(...widths) - Math.min(...widths) < 0.5
     await kit.shot('after')
     record('3.2c', '末段向左越过两段进片头空位：顺序变化、全程比例不变、不丢 pointer capture',
@@ -351,7 +351,7 @@ const points = {
     record('zoom', '正例：手动放大后拖播放头 / 拖片段，缩放比例不被弹回', Math.abs(afterScrub - zoomed) < 0.01 && Math.abs(afterDrag - zoomed) < 0.01, { zoomed, afterScrub, afterDrag })
   },
   async 'seam-row'(kit) {
-    // 样张 + 判据：接缝圆钮在片段上方那一行，不再盖住里侧裁剪把手。
+    // 样张 + 判据：接缝圆钮只占接缝正中 24 见方，上下两截和两侧都还是裁剪把手。
     const b2 = await kit.box(kit.clipLoc(2))
     await kit.win.mouse.move(b2.x + b2.width, b2.y + b2.height / 2)
     await kit.win.waitForTimeout(300)
@@ -361,7 +361,10 @@ const points = {
     await kit.win.mouse.move(btn.x + btn.width / 2, btn.y + btn.height / 2)
     await kit.win.waitForTimeout(300)
     await panelShot(kit, 'hover-button')
-    // 里侧把手命中率：每条接缝两侧的里侧把手，在把手高度范围内取 8 个竖向位置，真命中（elementFromPoint）的该是把手本身。
+    // 指针挪开，提示收走再量：它只在停着的时候出来。
+    await kit.win.mouse.move(5, 5)
+    await kit.win.waitForTimeout(300)
+    // 里侧把手命中率：每个把手从上到下取 8 个位置，每个位置从片段的边往里找 16 像素，总有一处真命中（elementFromPoint）把手本身。
     const hits = await kit.win.evaluate(() => {
       const result = { hit: 0, total: 0 }
       const clips = [...document.querySelectorAll('[data-shortcut-surface="timeline"] [data-testid="timeline-clip"]')].filter((el) => el.getBoundingClientRect().width > 0)
@@ -371,9 +374,9 @@ const points = {
           if (!handle) continue
           const r = handle.getBoundingClientRect()
           for (let i = 0; i < 8; i += 1) {
-            const el = document.elementFromPoint(r.x + r.width / 2, r.y + ((i + 0.5) * r.height) / 8)
+            const y = r.y + ((i + 0.5) * r.height) / 8
             result.total += 1
-            if (el && handle.contains(el)) result.hit += 1
+            if ([1, 3, 5, 7, 9, 11, 13, 15].some((inward) => handle.contains(document.elementFromPoint(side === 'left' ? r.left + inward : r.right - inward, y)))) result.hit += 1
           }
         }
       }
@@ -395,7 +398,7 @@ const points = {
     const order = await visualOrder(kit)
     const afterMoved = await count()
     const goneAfterMoved = await holdsAbsent(markers, markerProof, '断了的转场标记随这一步删掉')
-    const markerText = await kit.panel.locator('[data-timeline-transition]').evaluateAll((nodes) => nodes.map((n) => `${n.getAttribute('aria-label') || ''}|${n.getAttribute('data-unavailable') || ''}|${n.getAttribute('aria-disabled') || ''}|${(n.textContent || '').trim()}`))
+    const markerText = await kit.panel.locator('[data-timeline-transition]').evaluateAll((nodes) => nodes.map((n) => `${n.getAttribute('aria-label') || ''}|${n.getAttribute('data-timeline-transition') || ''}`))
     await dragClip(kit, 2, -2.5 * CLIP_FRAMES * ppf, { watchCapture: true })
     await kit.win.waitForTimeout(400)
     await panelShot(kit, 'after-back')

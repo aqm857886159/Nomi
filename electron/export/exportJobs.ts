@@ -5,7 +5,7 @@ import { sameCommittedProjectSelection } from "../shared/projectBinding";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { absolutePathFromLocalAssetUrlAnyProject } from "../assets/localAssetFile";
+import { locateLocalAssets } from "../assets/localAssetFile";
 import { logWarn } from "../logging/logger";
 import { assertProjectExportRelativePath } from "./exportPaths";
 import {
@@ -161,14 +161,15 @@ async function tryBuildFiltergraphExport(
   if (Object.keys(rawAssets).length === 0) return null;
 
   const resolvedAssets: Record<string, NomiRenderManifestV1["assets"][string]> = {};
-  for (const [assetId, rawAsset] of Object.entries(rawAssets)) {
+  const files = await locateLocalAssets(Object.values(rawAssets).map((rawAsset) => (isPlainRecord(rawAsset) ? rawAsset.url : null)));
+  for (const [index, [assetId, rawAsset]] of Object.entries(rawAssets).entries()) {
     if (!isPlainRecord(rawAsset)) return null;
     const kind = rawAsset.kind;
     if (kind !== "image" && kind !== "video" && kind !== "audio") return null;
     // 信 URL 自带 projectId(C4):跨项目拖进来的素材也能导出,不再整体回退 WebM。
-    const absolutePath = absolutePathFromLocalAssetUrlAnyProject(rawAsset.url);
-    if (!absolutePath) return null; // 非本地/无法解析 → 整体回退 WebM
-    resolvedAssets[assetId] = { id: assetId, kind, absolutePath };
+    const file = files[index];
+    if (file?.state !== "present") return null; // 非本地/无法解析 → 整体回退 WebM
+    resolvedAssets[assetId] = { id: assetId, kind, absolutePath: file.absolutePath };
   }
 
   const fps = Number(rawTimeline.fps);

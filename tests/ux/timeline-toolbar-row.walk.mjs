@@ -16,8 +16,11 @@ const root = makeTempDir('nomi-timeline-toolbar-')
 const shotsDir = walkEvidenceDir()
 process.env.EVIDENCE_DIR ??= shotsDir
 
+/** 没选中任何一段时工具条上有的，从左到右。 */
+const TOOLS = 'undo redo split trim-left trim-right delete snap zoom-out zoom-in fit more'
+
 /** 生产侧的下限真相源是 workbenchStore.TIMELINE_PANEL_MIN；这里写死同一个数当**独立**对账。 */
-const EXPECTED_MIN_HEIGHT = 95
+const EXPECTED_MIN_HEIGHT = 57
 
 const userDataDir = path.join(root, 'user-data')
 const settingsDir = path.join(root, 'settings')
@@ -147,7 +150,7 @@ async function measureTimelineGeometry(win, sectionSelector) {
       toolbarScrollWidth: toolbarElement ? toolbarElement.scrollWidth : 0,
       toolbarClientWidth: toolbarElement ? toolbarElement.clientWidth : 0,
       toolbarScrollLeft: toolbarElement ? toolbarElement.scrollLeft : 0,
-      groupCount: section.querySelectorAll('[data-control-scope]').length,
+      tools: Array.from(section.querySelectorAll('[data-toolbar-item]'), (tool) => tool.dataset.toolbarItem).join(' '),
     }
   }, sectionSelector)
 }
@@ -208,7 +211,7 @@ try {
   const openGeometry = await measureTimelineGeometry(win, GENERATION_TIMELINE)
   expect(openGeometry, '量不到时间轴几何').not.toBeNull()
   expect(openGeometry.selfCheck, '相交判据自身失效（阳性对照没通过），后面的「不相交」都不作数').toBe(true)
-  expect(openGeometry.groupCount, '三簇 legend 分组必须原样保留').toBe(3)
+  expect(openGeometry.tools, '从左到右这九颗都在').toBe(TOOLS)
   expect(openGeometry.ruler, '标尺没渲染').not.toBeNull()
   expect(openGeometry.firstTrack, '首轨没渲染').not.toBeNull()
   expect(openGeometry.overlapsRuler, '工具条压住了标尺').toBe(false)
@@ -262,7 +265,7 @@ try {
   await screenshotSettled(win, { path: path.join(shotsDir, '04-reexpanded.png') })
 
   // ⑤ 把 Nomi 面板拖宽，剪辑面的时间轴跟着变窄：工具条整行放不下时**横向滚动**，
-  //    簇内不换行、行尾那簇仍然够得着。（生成画布的时间轴是 col-span-full，宽度不随
+  //    不换行、行尾那几颗仍然够得着。（生成画布的时间轴是 col-span-full，宽度不随
   //    助手面板变；真正会被挤窄的是剪辑面那一份，所以这一段在剪辑面量。）
   await clickOrFail(win.locator('nav.nomi-stepper [data-mode="preview"]').first(), '进入剪辑面')
   const previewPanel = win.locator(PREVIEW_TIMELINE).first()
@@ -291,47 +294,45 @@ try {
   expect(squeezed.overlapsFirstTrack, '挤窄后工具条压住了第一条轨道').toBe(false)
   expect(
     squeezed.toolbarScrollWidth <= squeezed.toolbarClientWidth + 1,
-    `最窄的停靠配置（内容区底线 760：窗宽 1060 + 助手 300，或 1100 + 340）下，三簇本来就该一行放得下：`
+    `最窄的停靠配置（内容区底线 760：窗宽 1060 + 助手 300，或 1100 + 340）下，工具条本来就该一行放得下：`
       + `scrollWidth=${squeezed.toolbarScrollWidth} clientWidth=${squeezed.toolbarClientWidth}`,
   ).toBe(true)
   await screenshotSettled(win, { path: path.join(shotsDir, '05-squeezed-toolbar-still-one-row.png') })
 
   // ⑥ 横向滚动这层安全网：停靠档里内容区不会窄过 760（窗宽 < 1060 时助手收成小球，窄窗另由 WindowNarrow 板 preview.timeline-toolbar 测），
-  //    所以这一步**拿仪器**把这一行压到 320px，证明放不下时它是「滚」而不是「换行 / 裁掉」。
-  //    320 = 「装得下最宽的那一簇（视图，约 186px）+ 行尾的 ? 钮」但装不下三簇的宽度；
-  //    再窄就连一簇都放不下，那时「够得着」本来就不成立，量到的会是量具的毛病不是产品的。
+  //    所以这一步**拿仪器**把这一行压到 200px，证明放不下时它是「滚」而不是「换行 / 裁掉」。
+  //    200 装不下这一排（撤销、重做、分割、删除、吸附、缩放、看全片，加起来约 330），但装得下最后几颗。
   //    改的是量具（临时行内宽度），不是产品状态；量完当场还原并复核。
   const safetyNet = await win.evaluate((selector) => {
     const row = document.querySelector(`${selector} [data-timeline-toolbar-row]`)
     const style = getComputedStyle(row)
     const before = { height: row.getBoundingClientRect().height, overflowX: style.overflowX, flexWrap: style.flexWrap, scrollbarWidth: style.scrollbarWidth }
-    const shrinkResistant = Array.from(row.querySelectorAll('[data-control-scope]'))
-      .every((group) => getComputedStyle(group).flexShrink === '0')
+    const widths = () => Array.from(row.querySelectorAll('[data-toolbar-item]'), (tool) => tool.getBoundingClientRect().width).join(' ')
+    const wide = widths()
     // 工具条是 flex-1，width 不会压缩它的实际分配宽度。
     const previousMaxWidth = row.style.maxWidth
-    row.style.maxWidth = '320px'
+    row.style.maxWidth = '200px'
     const squeezedWidth = row.getBoundingClientRect().width
     const squeezedHeight = row.getBoundingClientRect().height
     const scrollable = row.scrollWidth > row.clientWidth
     row.scrollLeft = row.scrollWidth
     const rowRect = row.getBoundingClientRect()
-    const groups = row.querySelectorAll('[data-control-scope]')
-    const last = groups[groups.length - 1].getBoundingClientRect()
+    const squashed = widths() !== wide
+    const last = row.querySelector('[data-toolbar-item="fit"]').getBoundingClientRect()
     const lastReachable = last.left >= rowRect.left - 0.5 && last.right <= rowRect.right + 0.5
     const scrollLeft = row.scrollLeft
     row.style.maxWidth = previousMaxWidth
-    return { before, shrinkResistant, squeezedWidth, squeezedHeight, scrollable, lastReachable, scrollLeft, groupCount: groups.length }
+    return { before, squashed, squeezedWidth, squeezedHeight, scrollable, lastReachable, scrollLeft }
   }, PREVIEW_TIMELINE)
   expect(safetyNet.before.overflowX, '工具条行没开横向滚动').toBe('auto')
-  expect(safetyNet.before.flexWrap, '工具条行允许换行了（簇会被拆到第二行）').toBe('nowrap')
+  expect(safetyNet.before.flexWrap, '工具条行允许换行了（按钮会掉到第二行）').toBe('nowrap')
   expect(safetyNet.before.scrollbarWidth, '工具条行须隐藏滚动条占位，避免非叠加滚动条体系下把行高撑破 59px').toBe('none')
-  expect(safetyNet.shrinkResistant, '有簇会被压扁（flex-shrink 不是 0）').toBe(true)
-  expect(safetyNet.groupCount, '三簇 legend 分组必须原样保留').toBe(3)
-  expect(safetyNet.squeezedWidth, '工具条实际没有被量具压到 320px').toBe(320)
-  expect(safetyNet.scrollable, '压到 320px 后没有产生横向滚动（说明被裁掉或换行了）').toBe(true)
+  expect(safetyNet.squashed, '压窄以后有按钮被压扁了').toBe(false)
+  expect(safetyNet.squeezedWidth, '工具条实际没有被量具压到 200px').toBe(200)
+  expect(safetyNet.scrollable, '压到 200px 后没有产生横向滚动（说明被裁掉或换行了）').toBe(true)
   expect(safetyNet.squeezedHeight, '压窄后行高被撑高 = 换行了').toBeLessThanOrEqual(safetyNet.before.height + 1)
   expect(safetyNet.scrollLeft, '横向滚动没生效').toBeGreaterThan(0)
-  expect(safetyNet.lastReachable, '滚到行尾后最后一簇仍然够不着').toBe(true)
+  expect(safetyNet.lastReachable, '滚到行尾后「看全片」仍然够不着').toBe(true)
 
   const restored = await measureTimelineGeometry(win, PREVIEW_TIMELINE)
   expect(restored.toolbar.w, '量具没还原干净').toBeGreaterThan(300)

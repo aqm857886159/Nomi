@@ -31,10 +31,11 @@ const AFTER = { ...BEFORE, 'shot-1': 150, 'shot-2': 0, voice: 180, 'line-1': 170
 
 const { app, win, panel } = await project.open('[data-text-clip-id="line-1"]')
 const at = (id) => panel.locator(id.startsWith('line') ? `[data-text-clip-id="${id}"]` : `[data-testid="timeline-clip"][data-clip-id="${id}"]`)
-/** 第 3 镜从头到尾不动，拿它当尺子把像素换成帧。 */
+/** 第 3 镜从头到尾不动，拿它当尺子把像素换成帧。每一段的右边留着 1 像素的缝，尺子要把它算回来。 */
 async function ruler() {
   const box = await at('shot-3').boundingBox()
-  return { perFrame: box.width / SHOT, zero: box.x - box.width * 2 }
+  const length = box.width + 1
+  return { perFrame: length / SHOT, zero: box.x - length * 2 }
 }
 async function starts() {
   const { perFrame, zero } = await ruler()

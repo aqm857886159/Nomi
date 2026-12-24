@@ -202,3 +202,13 @@
 - 随规则搬进 `kernel/`、断言没放宽：`timelineEdit.test.ts` 和 `timelineClipVisibleSpan.test.ts` 重新分成 `timelineTrimAndSplit.test.ts`、`timelineRemoveAndNudge.test.ts`，`timelineEditReconcile.test.ts` → `timelineReplace.test.ts`，`timelineGroupEdit.test.ts`，`timelineInsertPlacement.test.ts` → `timelinePlace.test.ts`，`clipFramingEdit.test.ts` → `timelineClipFraming.test.ts`，`timelineTextEdit.test.ts` 和 `timelineTextPlacement.test.ts` → `timelineTextClips.test.ts`、`timelineTextStore.test.ts`。
 - 原地不动、继续守着：`src/workbench/timelineUndo.test.ts`、`timelineNodeReconcile.test.ts`、`timelineGesture.test.ts`、`kernel/timelineKernel.test.ts`、`kernel/timelineKernel.insertInOrder.test.ts`、`agent/timelineCapabilityTarget.test.ts`、`addAssetToTimeline.test.ts`、`adoption/adoptionBridge.test.ts`、`generationCanvas/nodes/clipNodeSequence.test.ts`。
 - 真窗口：字幕轨补了 `tests/ux/timeline-text-track.walk.mjs`；裁剪手柄拉过头再拖回来在字幕轨那条里真拖。
+
+### 10. 拉字幕的边会先跳一下（2026-12-23 补，登记 `timeline-track-controls`）
+
+| 看到的 | 直接原因 | 这次怎么改 |
+|---|---|---|
+| 按住字幕右边的把手，还没拖就先短一截；拖出去再拖回按下的地方，长度回不到原样 | 同一个函数里两种算法：拖整条算「挪了多少」，拉边却把边直接放到鼠标底下 | 三个把手都只算「挪了多少」，放到鼠标底下那种算法删掉 |
+
+- **同一个根因**：还是「同一件事有两种算法」，这次两种写在一个函数里。
+- **哪步本该拦住**：字幕轨的走查。它只抓在离边 2 像素的地方，又容许差 1 帧，原来差的正好是 1 帧。现在抓里侧、中间、外侧各拖一遍，拖回原处要一帧不差。
+- **归谁**：没变。拖动和裁剪手势由另一条线换成 interactjs，它给的本来就是位移；这里先把算法换成位移，那条线接手时不用再改结果。2027-01-19 复查时一起看。

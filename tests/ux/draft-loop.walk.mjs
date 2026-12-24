@@ -201,22 +201,22 @@ try {
   console.log(`  · 最终真资产 ${finalAssets.length} 个：${finalAssets.slice(0, 12).join(', ')}`)
   await snap(win, 'gen-done')
 
-  // ── Stage 5: 排到时间轴（「AI 拼片」直连按钮，确定性排片、不经 LLM）─────
-  // 主线诉求「点一下出初剪」= TimelinePanel 的 IconWand 按钮（aria-label「AI 拼片」），
+  // ── Stage 5: 排到时间轴（空时间轴正中那颗「按顺序排好 N 个镜头」，确定性排片、不经 LLM）─────
+  // 主线诉求「点一下出初剪」= TimelineEmpty 的主按钮，
   // 直调 arrangeStoryboardToTimeline（纯函数，按镜序追加）。切到预览区，全时间轴 + 工具条可见。
   const previewTab = win.locator('button,[role="button"]', { hasText: /^预览$/ }).first()
   if (await previewTab.count()) { await previewTab.click({ timeout: 3000 }).catch(() => {}); await sleep(2500) }
   await snap(win, 'preview-before-arrange')
   let timelineArranged = false
-  const arrangeBtn = win.locator('[aria-label="AI 拼片"], [aria-label*="拼片"], button[title*="拼片"]').first()
-  console.log('  「AI 拼片」按钮 count:', await arrangeBtn.count())
+  const arrangeBtn = win.locator('[data-timeline-empty="ready"]:visible button').first()
+  console.log('  「按顺序排好镜头」按钮 count:', await arrangeBtn.count())
   if (await arrangeBtn.count()) {
     await arrangeBtn.click({ timeout: 3000 }).catch(() => {})
     await sleep(3500)
     timelineArranged = true
-    console.log('  · 已点「AI 拼片」，镜头按镜序排进时间轴')
+    console.log('  · 已点「按顺序排好镜头」，镜头按镜序排进时间轴')
   } else {
-    console.log('  ⚠ 未找到「AI 拼片」按钮（看 preview-before-arrange 截图确认工具条）')
+    console.log('  ⚠ 未找到「按顺序排好镜头」按钮（看 preview-before-arrange 截图确认空时间轴）')
   }
   await snap(win, 'timeline-arranged')
 

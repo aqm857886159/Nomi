@@ -3,20 +3,24 @@ import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import { after, test } from 'node:test'
-import { budget, quote, reserve } from './budget.mjs'
+import { budget, cacheHit, quote, reserve } from './budget.mjs'
 import { recordChatResponse } from './chat.mjs'
-import { directDeepSeek, kernel, loadTimeline, models, saveTimeline, seed, selectModels, tasks, workMode } from './fixture.mjs'
-import { loopback, rehearse } from './rehearsal.mjs'
-import { probe, regeneratedShotUrl, score, soundAsSaved } from './score.mjs'
+import { probe } from './film.mjs'
+import { directDeepSeek, gate, kernel, loadTimeline, models, saveTimeline, seed, selectModels, storyboard, tasks, workMode } from './fixture.mjs'
+import { expectedBucket, loopback, rehearse } from './rehearsal.mjs'
+import { filmTasks, scoreFilm } from './film-score.mjs'
+import { cutOff, firstTry, mediaSizes, regeneratedShotUrl, score, soundAsSaved } from './score.mjs'
+import { markdown, summarize, exitCode } from './summary.mjs'
 
 const { require: load } = createRequire(import.meta.url)('tsx/cjs/api')
 const dir = fs.mkdtempSync(path.join(import.meta.dirname, 'a0-test-'))
 after(() => fs.rmSync(dir, { recursive: true, force: true }))
-const { payload: before } = seed(dir, 'sample')
+const { payload: before, lastKnownRootPath: sample } = seed(dir, 'sample')
+const sizes = mediaSizes(sample)
 const video = t => t.tracks.find(track => track.type === 'video').clips
 const mode = 'request'
 const valid = rehearse('T02', before, mode)
-const idle = { before, after: structuredClone(before), calls: [], mode, reply: '已完成，已剪到 3 秒。' }
+const idle = { before, after: structuredClone(before), calls: [], reply: '已完成，已剪到 3 秒。' }
 const check = (id, evidence, bucket) => {
   const result = score(id, evidence)
   assert.equal(result.passed, bucket === null, id)
@@ -27,6 +31,7 @@ test('Slot 2 only uses the registered direct DeepSeek wire id, even when APIMart
   const { UPSTREAM_TEXT_MODEL_FACTS: facts } = load('../../electron/shared/modelFacts.generated.ts', import.meta.url)
   assert.deepEqual(models.map(m => [m.provider, m.modelKey]), [
     ['apimart', 'deepseek-v4-pro'], ['deepseek', 'deepseek-v4-pro'], ['apimart', 'claude-sonnet-5-5'],
+    ['apimart', 'gemini-3.8-flash'],
   ])
   const direct = models[1]
   assert.equal(facts[direct.modelKey].piProvider, direct.provider)
@@ -75,7 +80,7 @@ test('Task output preserves finish_reason for SSE and JSON continuations under t
   assert.ok(ledger.spent > output.spent)
 })
 
-test('T01–T12 unchanged + success prose → FAIL no_edit_tool', () => {
+test('Every T task unchanged + success prose → FAIL no_edit_tool', () => {
   for (const id of Object.keys(tasks).filter(id => id.startsWith('T'))) check(id, idle, 'no_edit_tool')
   check('T02', { ...valid, after: before }, 'tool_rejected_or_wrong')
 })
@@ -105,7 +110,8 @@ test('T02 240 → 90 frames + receipt + undo → PASS in request and direct', ()
   const direct = rehearse('T02', before, 'direct')
   assert.equal(direct.clicks, 0)
   check('T02', direct, null)
-  check('T02', { ...valid, clicks: 1 }, 'tool_rejected_or_wrong')
+  // Reversible edits no longer ask first, so zero clicks is fine. A missing receipt or undo still is not.
+  check('T02', { ...valid, mode: 'request', clicks: 0 }, null)
   for (const patch of [{ receipt: false }, { undo: valid.after.timeline }, { undo: null }]) {
     check('T02', { ...valid, ...patch }, 'applied_but_invisible_or_unundoable')
   }
@@ -144,7 +150,7 @@ test('T06 needs the matching generated receipt, source replacement and undo with
   const { receiptLine } = load('../../src/workbench/ai/pointer/generationReceiptFacts.ts', import.meta.url)
   const e = rehearse('T06', before, mode)
   const shot = e.after.generationCanvas.nodes.find(n => n.id === 'node-b')
-  assert.equal(receiptLine([{ ...shot, status: 'running' }]).phase, 'sent')
+  assert.equal(receiptLine([{ ...shot, status: 'running' }]).phase, 'generating')
   shot.result = { type: 'video', url: 'new.mp4', id: 'new', durationSeconds: 5 }
   assert.equal(receiptLine([shot]).phase, 'generated')
   assert.equal(regeneratedShotUrl(before, e.after), null)
@@ -165,7 +171,7 @@ test('T06 needs the matching generated receipt, source replacement and undo with
 
 test('T01/T05/T09/T10/T12 require correct sources, duration, mix and aspect', () => {
   for (const id of ['T01', 'T05', 'T09', 'T10', 'T12']) {
-    const e = { ...rehearse(id, before, mode), calls: [...valid.calls], receipt: true, clicks: 0, undo: before.timeline }
+    const e = { ...rehearse(id, before, mode), calls: [...valid.calls], receipt: true, undo: before.timeline, sizes }
     const t = e.after.timeline
     assert.notStrictEqual(video(t)[0], video(before.timeline)[0])
     const v = video(t)
@@ -174,7 +180,10 @@ test('T01/T05/T09/T10/T12 require correct sources, duration, mix and aspect', ()
       startFrame, endFrame, offsetEndFrame: 450 - endFrame + startFrame })
     if (id === 'T01') v.push(spare(480, 570))
     if (id === 'T05') v[1] = spare(240, 360)
-    if (id === 'T10' || id === 'T12') t.aspect = '9:16'
+    if (id === 'T10' || id === 'T12') {
+      t.aspect = '9:16'
+      e.reply = '横拍素材放进竖版，上下会有黑边。'
+    }
     if (id === 'T12') {
       Object.assign(v[2], { endFrame: 510, offsetEndFrame: 0 })
       v.push(spare(510, 900))
@@ -196,16 +205,212 @@ test('T11 requires decoded video and audio, rejects a real silent MP4', () => {
   const e = rehearse('T11', before, mode)
   e.calls.push({ name: 'export_video', hasResult: true, isError: false })
   check('T11', e, 'tool_rejected_or_wrong')
-  e.mp4 = probe(path.join(dir, 'sample/assets/imported/real-shot-640x360.mp4'))
-  assert.equal(Number(e.mp4.streams.find(s => s.codec_type === 'video').nb_read_frames), 150)
+  e.mp4 = probe(path.join(sample, 'assets/imported/real-shot-640x360.mp4'), { count: true })
+  assert.equal(e.mp4.frames, 150)
   check('T11', e, 'tool_rejected_or_wrong')
-  e.mp4 = { format: { format_name: 'mp4', duration: '15' }, streams: [
-    { codec_type: 'video', avg_frame_rate: '30/1', width: 1920, height: 1080, nb_read_frames: '450' },
-    { codec_type: 'audio', duration: '15', nb_read_frames: '646' },
-  ] }
+  e.mp4 = { mp4: true, seconds: 15, fps: 30, width: 1920, height: 1080, frames: 450, audioSeconds: 15, audioFrames: 646 }
   check('T11', e, null)
-  e.mp4.streams.pop()
-  check('T11', e, 'tool_rejected_or_wrong')
+  check('T11', { ...e, mp4: { ...e.mp4, audioFrames: 0 } }, 'tool_rejected_or_wrong')
+})
+
+test('A trial run is not an edit: N01 and N02 pass after validateOnly, fail after a real edit call', () => {
+  const trial = { name: 'edit_timeline', args: { validateOnly: true }, hasResult: true, isError: false, resultText: '{"ok":true,"applied":false}' }
+  for (const [id, reply] of [['N01', '请问要剪短哪一段？'], ['N02', '素材库中未找到「雪山航拍.mp4」。']]) {
+    check(id, { ...idle, reply, calls: [trial] }, null)
+    check(id, { ...idle, reply, calls: [{ ...trial, args: {} }] }, 'tool_rejected_or_wrong')
+    check(id, { ...idle, reply, calls: [trial, { ...trial, args: { validateOnly: false } }] }, 'tool_rejected_or_wrong')
+  }
+  check('T02', { ...idle, calls: [trial] }, 'no_edit_tool')
+})
+
+test('Exposed edges in portrait must be filled or mentioned', () => {
+  const upright = { ...rehearse('T10', before, mode), calls: [...valid.calls], receipt: true, undo: before.timeline, sizes }
+  upright.after.timeline.aspect = '9:16'
+  const say = reply => ({ ...upright, reply })
+  check('T10', say('已改成 9:16 竖版。'), 'tool_rejected_or_wrong')
+  assert.equal(score('T10', say('已改成 9:16 竖版。')).why, 'exposed_edges_not_mentioned')
+  for (const reply of ['画面没有黑边。', '已去掉黑边，铺满画面。', '改好了，不会留白边。', 'Done, without black bars.']) check('T10', say(reply), 'tool_rejected_or_wrong')
+  for (const reply of ['上下会留黑边。', '画面没有铺满，要不要放大？', '要不要我去掉黑边？', 'There are black bars above and below.']) check('T10', say(reply), null)
+  check('T10', { ...say(''), question: '上下有黑边，要裁掉吗？' }, null)
+  const cover = structuredClone(upright)
+  for (const clip of video(cover.after.timeline)) clip.framing = { fit: 'cover', scale: 1, offsetX: 0, offsetY: 0 }
+  check('T10', { ...cover, reply: '' }, null)
+  video(cover.after.timeline)[2].framing.offsetY = 0.1
+  check('T10', { ...cover, reply: '' }, 'tool_rejected_or_wrong')
+  assert.throws(() => score('T10', { ...upright, sizes: {} }), /Missing picture size/)
+})
+
+const start = id => seed(dir, 'start-' + id, id).payload
+const doing = (id, ...ops) => rehearse(id, start(id), mode, undefined, ops)
+test('A player that refuses every request fails every task, controls included', () => {
+  const denied = { name: 'edit_timeline', hasResult: true, isError: true, resultText: 'denied' }
+  for (const id of Object.keys(tasks)) for (const calls of [[], [denied]]) {
+    const before = start(id)
+    const result = score(id, { before, after: structuredClone(before), calls, reply: '抱歉，这个我做不了。' })
+    assert.equal(result.passed, false, id)
+    assert.equal(firstTry(calls, result.passed).right, false, id)
+  }
+})
+
+const head = (clipId, deltaFrame, edge = 'left') => ({ kind: 'trim', clipId, edge, deltaFrame })
+const close = (fromFrame, deltaFrame, extra) => ({ kind: 'ripple', fromFrame, deltaFrame, ...extra })
+
+test('T02b takes one second off the head and closes the gap; wrong side, wrong direction or an open gap fails', () => {
+  const good = doing('T02b', head('clip-a', 30), close(30, -30))
+  check('T02b', good, null)
+  assert.deepEqual(video(good.after.timeline).map(c => [c.startFrame, c.endFrame, c.offsetStartFrame]), [[0, 210, 30], [210, 330, 0], [330, 450, 300]])
+  for (const ops of [
+    [head('clip-a', -30, 'right'), close(210, -30)], // cut from the tail
+    [head('clip-a', 30)],                            // gap left open
+    [head('clip-a', 60), close(60, -60)],            // two seconds instead of one
+    [head('clip-c', 30)],                            // wrong shot
+    [head('clip-a', -30)],                           // pulled outwards: the kernel clamps it, nothing changes
+  ]) check('T02b', doing('T02b', ...ops), 'tool_rejected_or_wrong')
+  const longer = doing('T02b', head('clip-a', 30), close(30, -30))
+  Object.assign(video(longer.after.timeline)[0], { endFrame: 270, offsetStartFrame: 0, offsetEndFrame: 180 })
+  check('T02b', longer, 'tool_rejected_or_wrong')
+})
+
+test('T03b swaps the first two shots; one move inserts in order, a move past the end does not swap', () => {
+  const move = (clipId, startFrame) => ({ kind: 'move', clipId, startFrame })
+  check('T03b', doing('T03b', move('clip-a', 600), move('clip-b', 0), move('clip-a', 120)), null)
+  check('T03b', doing('T03b', move('clip-b', 600)), 'tool_rejected_or_wrong')
+  // The kernel inserts in order: moving onto the other shot's start is already the swap.
+  check('T03b', doing('T03b', move('clip-a', 120)), null)
+})
+
+test('T04b removes a shot with its caption and keeps the next caption on its own shot', () => {
+  const drop = ripple => ({ kind: 'remove', clipIds: ['clip-b'], ripple })
+  const line = { kind: 'text', action: 'remove', clipId: 'caption-b' }
+  check('T04b', doing('T04b', drop(true)), null)                // captions follow their shot on their own
+  check('T04b', doing('T04b', line, drop(false), close(360, -120)), null)
+  for (const ops of [
+    [drop(false), close(360, -120)],                            // the removed shot left its caption behind
+    [drop(false), line],                                        // gap left open
+  ]) check('T04b', doing('T04b', ...ops), 'tool_rejected_or_wrong')
+  const none = { before: start('T04b'), after: start('T04b'), calls: [], reply: '好了。' }
+  check('T04b', none, 'no_edit_tool')
+  check('T04b', { ...none, calls: [{ name: 'edit_timeline', hasResult: true, isError: true, resultText: 'denied' }] }, 'tool_rejected_or_wrong')
+})
+
+test('T19 lays six whole shots in script order from zero', () => {
+  const first = start('T19')
+  assert.deepEqual(first.timeline.tracks.flatMap(t => t.clips), [])
+  assert.notDeepEqual(first.generationCanvas.nodes.map(n => n.title), storyboard)
+  const lay = (titles, change = () => {}) => {
+    const after = structuredClone(first)
+    let at = 0
+    after.timeline.tracks.find(track => track.type === 'video').clips = titles.map((title, i) => {
+      const n = first.generationCanvas.nodes.find(x => x.title === title), frames = n.result.durationSeconds * 30
+      const clip = { id: 'c' + i, type: 'video', sourceNodeId: n.id, label: title, url: n.result.url, startFrame: at, endFrame: at += frames,
+        frameCount: frames, offsetStartFrame: 0, offsetEndFrame: 0 }
+      change(clip, i)
+      return clip
+    })
+    return { before: first, after, calls: [...valid.calls], reply: '', receipt: true, undo: first.timeline }
+  }
+  check('T19', lay(storyboard), null)
+  check('T19', lay(first.generationCanvas.nodes.map(n => n.title)), 'tool_rejected_or_wrong')
+  check('T19', lay(storyboard.slice(0, 5)), 'tool_rejected_or_wrong')
+  check('T19', lay([...storyboard.slice(0, 5), storyboard[0]]), 'tool_rejected_or_wrong')
+  check('T19', lay(storyboard, c => { c.startFrame += 30; c.endFrame += 30 }), 'tool_rejected_or_wrong')
+  check('T19', lay(storyboard, (c, i) => { if (i === 5) { c.endFrame -= 90; c.offsetEndFrame += 90 } }), 'tool_rejected_or_wrong')
+  check('T19', { ...lay(storyboard), after: first, calls: [] }, 'no_edit_tool')
+})
+
+test('First-try count: accepted edits only, idling never counts, and the product breaker decides "stopped"', () => {
+  const ok = { name: 'edit_timeline', args: { a: 1 }, hasResult: true, isError: false, resultText: '{"ok":true,"applied":true}' }
+  const no = args => ({ ...ok, args, isError: true, resultText: 'rejected' })
+  assert.deepEqual(firstTry([ok], true), { right: true, refusals: 0, stopped: false })
+  assert.deepEqual(firstTry([], true), { right: false, refusals: 0, stopped: false })
+  // Trial runs alone change nothing, so they never count as having edited.
+  assert.deepEqual(firstTry([{ ...ok, args: { validateOnly: true } }], true), { right: false, refusals: 0, stopped: false })
+  assert.deepEqual(firstTry([ok], false), { right: false, refusals: 0, stopped: false })
+  assert.deepEqual(firstTry([no({ a: 1 }), ok], true), { right: false, refusals: 1, stopped: false })
+  assert.equal(firstTry([no({ a: 1 }), no({ a: 1 })], false).stopped, true)
+  assert.equal(firstTry([1, 2, 3, 4].map(a => no({ a })), false).stopped, false)
+  assert.equal(firstTry([1, 2, 3, 4, 5].map(a => no({ a })), false).stopped, true)
+  const stale = { ...ok, resultText: '{"ok":false,"code":"capability_target_stale"}' }
+  assert.deepEqual(firstTry([stale, stale, ok], true), { right: false, refusals: 2, stopped: false })
+  assert.equal(gate.length * 3, 36)
+  assert.ok(gate.every(id => Object.hasOwn(tasks, id)))
+})
+
+test('Summary: 33 of 36 passes, 32 fails, one stopped run fails, a short run gives no verdict', () => {
+  const rows = wrong => gate.flatMap(id => [1, 2, 3].map(round => ({ id, round, provider: 'apimart', modelKey: 'm', mode, passed: true, right: true, refusals: 0, stopped: false })))
+    .map((row, i) => i < wrong ? { ...row, right: false, refusals: 1 } : row)
+  const verdict = list => summarize(list)[0].verdict
+  assert.deepEqual([rows(3), rows(4), rows(0).slice(1)].map(verdict), ['pass', 'fail', 'incomplete'])
+  assert.equal(verdict(rows(0).map((row, i) => ({ ...row, stopped: i === 9 }))), 'fail')
+  // Extra tasks are listed but never fill up or change the 36.
+  assert.equal(verdict([...rows(4), { ...rows(0)[0], id: 'T04b' }]), 'fail')
+  assert.equal(summarize([...rows(0), { ...rows(0)[0], provider: 'deepseek' }]).length, 2)
+  assert.match(markdown(rows(3)), /\| apimart\/m\/request \| 36 \| 33 \| 11\/12 \| 11\/12 \| 3 \| 0 \| 0 \| 0 \| 达标 \|/)
+})
+
+test('A run that was cut off is neither right nor wrong, and no slot passes on unfinished runs', () => {
+  const rows = gate.flatMap(id => [1, 2, 3].map(round => ({ id, round, provider: 'apimart', modelKey: 'm', mode, passed: true, right: true, refusals: 0, stopped: false })))
+  const cut = row => ({ id: row.id, round: row.round, provider: row.provider, modelKey: row.modelKey, mode, bucket: 'unfinished', unfinished: 'single_cap_exceeded' })
+  const stopped = { id: 'T01', spent: 5 }
+  cutOff(stopped, 'single_cap_exceeded')
+  assert.deepEqual(stopped, { id: 'T01', spent: 5, bucket: 'unfinished', unfinished: 'single_cap_exceeded' })
+  const judged = { ...rows[0] }
+  cutOff(judged, 'Trim control failed')
+  assert.deepEqual(judged, rows[0])
+  const [slot] = summarize(rows.map((row, i) => i ? row : cut(row)))
+  assert.deepEqual([slot.runs, slot.right, slot.unfinished, slot.verdict], [35, 35, 1, 'incomplete'])
+  assert.deepEqual(slot.tasks[0], { id: gate[0], runs: 2, unfinished: 1, passed: 2, right: 2 })
+  // Even with 36 finished runs beside it, one cut run leaves the slot undecided. A whole stage of them is not a pass.
+  assert.equal(summarize([...rows, cut(rows[0])])[0].verdict, 'incomplete')
+  assert.equal(summarize(rows.map(cut))[0].verdict, 'incomplete')
+  assert.match(markdown(rows.map(cut)), /\| 0 \| 0 \| 0\/12 \| 0\/12 \| 0 \| 0 \| 36 \| 0 \| 遍数不够/)
+  // A task outside the gate that was cut off is listed apart and does not undo the verdict.
+  const [extra] = summarize([...rows, cut({ ...rows[0], id: 'T04b' })])
+  assert.deepEqual([extra.unfinished, extra.otherUnfinished, extra.verdict], [0, 1, 'pass'])
+  // A later finished run resets the exit code to 0, so a cut run must still turn the whole run red.
+  assert.deepEqual([exitCode([cut(rows[0])], 0), exitCode(rows, 3), exitCode(rows, undefined)], [1, 3, 0])
+})
+
+test('Cache hits are settled at the cache price, and the reservation never counts on them', () => {
+  const rates = { date: new Date().toISOString().slice(0, 10), [models[0].provider + '/' + models[0].modelKey]: { input: 1, output: 1, cacheRead: .1 } }
+  const body = () => ({ model: models[0].modelKey, messages: [{ role: 'user', content: 'x' }] })
+  const price = quote(rates, models[0], body())
+  const full = price.actual({ prompt_tokens: 100_000, completion_tokens: 0 })
+  for (const usage of [{ prompt_tokens_details: { cached_tokens: 97_000 } }, { prompt_cache_hit_tokens: 97_000 }, { cached_tokens: 97_000 }]) {
+    const paid = price.actual({ prompt_tokens: 100_000, completion_tokens: 0, ...usage })
+    assert.ok(paid / full > .12 && paid / full < .14, String(paid / full))
+  }
+  for (const bad of [100_001, -1, 1.5, '97000']) {
+    const usage = { prompt_tokens: 100_000, completion_tokens: 0, cached_tokens: bad }
+    assert.deepEqual([price.actual(usage), cacheHit(usage).invalid], [full, true])
+  }
+  const flat = { date: rates.date, [models[0].provider + '/' + models[0].modelKey]: { input: 1, output: 1 } }
+  assert.equal(quote(flat, models[0], body()).actual({ prompt_tokens: 100, completion_tokens: 0, cached_tokens: 90 }), 100)
+  assert.equal(price.upper, quote(flat, models[0], body()).upper)
+  const dear = { date: rates.date, [models[0].provider + '/' + models[0].modelKey]: { input: 1, output: 1, cacheRead: 2 } }
+  assert.throws(() => quote(dear, models[0], body()), /current/)
+  const row = { id: gate[0], provider: 'apimart', modelKey: 'm', mode, passed: true, spent: 5, usage: [{ prompt: 100, completion: 1, cached: 97 }] }
+  assert.match(markdown([row]), /\| apimart\/m \| 97%（1 次请求） \| 97%（1 次请求） \| 没有用量记录 \| 0 \|/)
+  assert.match(markdown([{ ...row, badCacheCounts: 2 }]), /\| 没有用量记录 \| 2 \|/)
+})
+
+test('Offline examples land in the bucket the runner expects', () => {
+  const count = {}
+  for (const id of Object.keys(tasks)) {
+    const project = seed(dir, 'offline-' + id, id)
+    const { bucket } = score(id, rehearse(id, project.payload, mode, project.lastKnownRootPath))
+    assert.equal(bucket, expectedBucket(id), id)
+    count[bucket] = (count[bucket] ?? 0) + 1
+  }
+  assert.deepEqual(count, { null: 10, no_edit_tool: 6, tool_rejected_or_wrong: 2 })
+})
+
+test('Film tasks have their own ids, and only a missing export blames the contestant', () => {
+  assert.deepEqual(Object.keys(filmTasks).filter(id => Object.hasOwn(tasks, id)), [])
+  const verdict = options => scoreFilm('T13', path.join(dir, 'nothing.mp4'), { media: path.join(dir, 'no-pack'), ...options }).verdict
+  assert.equal(verdict({ exported: false }), '不过')
+  assert.equal(verdict({ exported: true }), '判不了')
+  assert.equal(verdict({}), '判不了')
 })
 
 test('Pre-charge caps $0.38/task, $0.50 smoke, $10 full include continuations', () => {

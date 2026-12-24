@@ -127,8 +127,58 @@ describe("MCP document.write durable receipt boundary", () => {
     const execute = vi.fn(async () => ({ applied: true }));
 
     await expect(executeMcpDocumentWriteWithReceipt({ service, operation: "append", execute }))
-      .rejects.toMatchObject({ code: "revision_conflict" });
+      .rejects.toMatchObject({
+        code: "revision_conflict",
+        message: "Another write to this script just updated it. Wait a moment, read the script to see the latest content, then send your write again.",
+      });
     expect(execute).not.toHaveBeenCalled();
     expect(backing.read()).toMatchObject({ revision: 2, lifecycle: "committed" });
+  });
+
+  it("wraps a commit-time revision_conflict with actionable retry guidance while preserving code", async () => {
+    const projectRoot = tempProject();
+    const backing = proposalService(projectRoot);
+    let writes = 0;
+    const service = {
+      ...backing,
+      write: vi.fn((input: Parameters<ProjectAgentProposalReceiptService["write"]>[0]) => {
+        writes += 1;
+        if (writes === 2) throw Object.assign(new Error("revision_conflict"), { code: "revision_conflict" });
+        return backing.write(input);
+      }),
+    } as unknown as ProjectAgentProposalReceiptService;
+
+    await expect(executeMcpDocumentWriteWithReceipt({
+      service,
+      operation: "append",
+      execute: async () => ({ applied: true }),
+    })).rejects.toMatchObject({
+      code: "revision_conflict",
+      message: expect.stringMatching(/wait a moment.*read the script.*send your write again/i),
+    });
+  });
+
+  it("surfaces the clear in-progress message when a concurrent write is already preparing", async () => {
+    const service = proposalService(tempProject());
+    const [a, b] = await Promise.allSettled([
+      executeMcpDocumentWriteWithReceipt({
+        service,
+        operation: "append",
+        execute: async () => {
+          await new Promise((resolve) => setTimeout(resolve, 15));
+          return { applied: true };
+        },
+      }),
+      executeMcpDocumentWriteWithReceipt({
+        service,
+        operation: "append",
+        execute: async () => ({ applied: true }),
+      }),
+    ]);
+    expect(a.status).toBe("fulfilled");
+    expect(b.status).toBe("rejected");
+    if (b.status === "rejected") {
+      expect(String(b.reason?.message)).toMatch(/in progress right now.*Wait a moment.*read the script.*send your write again.*settles automatically/i);
+    }
   });
 });

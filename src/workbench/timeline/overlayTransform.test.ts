@@ -31,7 +31,7 @@ describe('overlayTransform 纯函数地基', () => {
     expect(far.guideX).toBeNull()
   })
 
-  it('像素中心换算成归一化中心', () => {
+  it('像素中心换成归一化中心', () => {
     expect(pixelToCenter({ x: 480, y: 540 }, 1920, 1080)).toEqual({ x: 0.25, y: 0.5 })
   })
 })

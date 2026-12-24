@@ -66,7 +66,6 @@
     "src/workbench/assets/AssetLibraryPanel.tsx": 3,
     "src/workbench/assets/AssetLibraryPanelParts.tsx": 4,
     "src/workbench/assets/AssetLibraryToolbar.tsx": 7,
-    "src/workbench/assets/AssetMentionSuggestionList.tsx": 2,
     "src/workbench/assets/AssetPicker.tsx": 2,
     "src/workbench/assets/AssetPreviewDialog.tsx": 4,
     "src/workbench/assets/AssetReference.tsx": 1,
@@ -191,13 +190,10 @@
     "src/workbench/sidebar/NodeItem.tsx": 1,
     "src/workbench/skillLibrary/SkillDetail.tsx": 1,
     "src/workbench/skillLibrary/SkillLibraryPanel.tsx": 1,
-    "src/workbench/timeline/TimelineClip.tsx": 2,
+    "src/workbench/timeline/TimelineClip.tsx": 1,
     "src/workbench/timeline/TimelineMiniPreview.tsx": 2,
-    "src/workbench/timeline/TimelinePanel.tsx": 3,
-    "src/workbench/timeline/TimelineSeamHandle.tsx": 1,
+    "src/workbench/timeline/TimelinePanel.tsx": 1,
     "src/workbench/timeline/TimelineTextTrack.tsx": 1,
-    "src/workbench/timeline/TimelineTrack.tsx": 1,
-    "src/workbench/timeline/TimelineTransitionMarker.tsx": 1,
     "src/workbench/timeline/TimelineTransitionPicker.tsx": 5
   },
   "loadingSpinners": {
@@ -269,7 +265,6 @@
     "src/workbench/assets/AssetLibraryPanel.tsx": 1,
     "src/workbench/assets/AssetLibraryPanelParts.tsx": 3,
     "src/workbench/assets/AssetLibraryToolbar.tsx": 4,
-    "src/workbench/assets/AssetMentionSuggestionList.tsx": 1,
     "src/workbench/assets/AssetPicker.tsx": 1,
     "src/workbench/assets/AssetPreviewDialog.tsx": 1,
     "src/workbench/assets/FindReferencePanel.tsx": 4,
@@ -376,9 +371,7 @@
     "src/workbench/shared/PlanRows.tsx": 1,
     "src/workbench/skillLibrary/SkillDetail.tsx": 1,
     "src/workbench/skillLibrary/SkillLibraryPanel.tsx": 3,
-    "src/workbench/timeline/TimelineClip.tsx": 1,
     "src/workbench/timeline/TimelinePanel.tsx": 10,
-    "src/workbench/timeline/TimelineTextTrack.tsx": 1,
     "src/workbench/timeline/TimelineTransitionPicker.tsx": 1
   }
 }

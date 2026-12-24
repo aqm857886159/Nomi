@@ -699,11 +699,10 @@
     },
     {
       "members": [
-        "first-response",
         "first-token",
         "idle"
       ],
-      "reason": "RuntimeErrorFacts.timeoutPhase 区分 native stream 在 first-response 前超时与响应后的 idle 间隙超时，决定错误事实与诊断文案；laneStreamObserver 的异常和 arm 参数都只是 runtime port 合同的投影，应从该导出接口 derive。 2026-10-06（NF-1001-0004，合同 docs/fixes/2026-10-06-agent-feedback-batch.root-cause.json）：加 first-token——响应头之后、第一段正文之前（推理模型在想、不流任何事件）单独一个预算，不再被当作空闲掐断。",
+      "reason": "RuntimeErrorFacts.timeoutPhase 区分 native stream 在第一段正文之前超时与出字中途的空闲超时，决定错误事实与诊断文案；laneStreamObserver 的异常和 arm 参数都只是 runtime port 合同的投影，应从该导出接口 derive。2026-12-23 删掉 first-response（合同 docs/fixes/2026-12-23-lane-first-response-deadline.root-cause.json）：响应头到没到不再单分一份预算。",
       "site": "electron/shared/agentCapabilities/transportContracts.ts::interface:RuntimeErrorFacts/property:timeoutPhase/type-union"
     },
     {
@@ -1598,15 +1597,6 @@
     },
     {
       "members": [
-        "done",
-        "generating",
-        "submitting"
-      ],
-      "reason": "设计实验室付费卡那一屏自己的夹具场景（节点在提交中 / 生成中 / 已出片），只用来把实验室里的画布节点摆成那个样子（落到真节点的 status 与 progress.phase 上），不是任何生产状态机的词表，无处可复用。",
-      "site": "src/devlab/designLab/spendCard/spendCardLabKit.tsx::type:SpendLabShot/property:node/type-union"
-    },
-    {
-      "members": [
         "anchors",
         "done",
         "idle",
@@ -1893,10 +1883,13 @@
     },
     {
       "members": [
+        "failed",
         "generated",
-        "sent"
+        "generating",
+        "incomplete",
+        "partial"
       ],
-      "reason": "对话流收据那一句的两种说法（已发出 / 已生成）：从那几镜节点此刻的状态现算（都出了结果才说已生成），只在这一处挑文案，不落盘、不跨模块，不是状态机。",
+      "reason": "对话流收据那一句的五种显示态（已生成 / 生成中 / 未全成无失败 / 部分失败 / 全部失败）：仅从那几镜节点此刻的 GenerationNodeStatus 显式活跃集（queued/running）与失败数现算，只在这一处挑文案，不落盘、不跨模块，不是状态机。",
       "site": "src/workbench/ai/pointer/generationReceiptFacts.ts::type:ReceiptLine/property:phase/type-union"
     },
     {
@@ -2385,6 +2378,36 @@
       ],
       "reason": "时间轴写入失败记录里「真正原因」中操作表管不到的几个：计划、撤销和通道的错误。操作做不成的原因直接取自 timelineOperations.ts 那张表，不在这里再列一遍；只让这些固定词进记录（不带创作者的字和入参）。模型和外部客户端看到的公开错误码不变。",
       "site": "electron/shared/agentLane/timelineFailureRecord.ts::variable:OUTSIDE_THE_TABLE/as-const"
+    },
+    {
+      "members": [
+        "missing",
+        "unknown"
+      ],
+      "reason": "主进程找一份本机素材文件的结果：确定不在（missing）和问不出来（unknown：没权限、磁盘没响应、网络地址）必须分开，否则移动硬盘卡一下时间轴就会喊「素材找不到」。找到时另带磁盘路径，所以是带标签的联合；时间轴和导出共用这一份（locateLocalAssets）。应用里别的 missing 都不带「问不出来」这一档。",
+      "site": "electron/workspace/workspacePaths.ts::type:WorkspaceFile/property:state/type-union"
+    },
+    {
+      "members": [
+        "absent",
+        "failed",
+        "generating",
+        "lost",
+        "ready"
+      ],
+      "reason": "时间轴上一段现在怎么样，由画布节点的生成状态、排队表和素材文件在不在三样合成，不存盘。节点状态没有「文件不在了」和「还没有画面」，不能直接用；时间轴、工具条、两扇预览窗都从 clipStateKind 取，不各判各的。",
+      "site": "src/workbench/timeline/clipState.ts::type:ClipStateKind/type-union"
+    },
+    {
+      "members": [
+        "closed",
+        "connecting",
+        "disconnected",
+        "error",
+        "ready"
+      ],
+      "reason": "ACP 外部 Agent 子进程宿主的连接生命周期状态（electron/agentHost/acpHost.ts，参照 AionUi 可靠性状态机）。只描述本机 stdio 适配器进程的连断，与内置 pi lane 回合状态及制作任务状态不同层。",
+      "site": "electron/agentHost/acpHost.ts::type:AcpHostState/type-union"
     }
   ],
   "debt": [

@@ -235,12 +235,12 @@ export function cutFrame(clips: readonly Span[], frame: number, to: CutTarget, e
   return later.length ? Math.min(...later) : frame
 }
 
-export function executeTimelinePanelShortcutAction(action: TimelineShortcutAction, { fitScale, zoom, toggleSnap, showsCaptions }: { fitScale: number; zoom: (scale: number) => void; toggleSnap: () => void; showsCaptions: boolean }): void {
+export function executeTimelinePanelShortcutAction(action: TimelineShortcutAction, { clipId, fitScale, zoom, toggleSnap, showsCaptions }: { /** 工具条点名的那一段；不给就是选中的那段。 */ clipId?: string; fitScale: number; zoom: (scale: number) => void; toggleSnap: () => void; showsCaptions: boolean }): void {
   const store = useWorkbenchStore.getState()
   const { timeline, selectedTimelineClipIds: selected, timelinePlayheadFrame: playheadFrame } = store
   const { tracks, scale } = timeline
   const clips = tracks.flatMap((track) => track.clips)
-  const primaryClipId = primaryClipIdOf(selected, tracks)
+  const primaryClipId = clipId ?? primaryClipIdOf(selected, tracks)
   switch (action.type) {
     case 'toggle-playback': toggleTimelinePlayback(); break
     case 'exit-split-mode': store.setTimelineSplitMode(false); break
@@ -273,7 +273,7 @@ export function executeTimelinePanelShortcutAction(action: TimelineShortcutActio
       break
     case 'remove-selection': store.removeTimelineClips(selected, true); break
     case 'remove-keep-gap': store.removeTimelineClips(selected, false); break
-    case 'cut-side': store.cutTimelineClipAtPlayhead(action.side); break
+    case 'cut-side': store.cutTimelineClipAtPlayhead(action.side, clipId); break
     case 'export': requestPreviewExport(); break
     case 'fullscreen': requestPreviewFullscreen(); break
     // 少接一个动作，类型检查就过不去（删除键曾经认得出、没人执行）。

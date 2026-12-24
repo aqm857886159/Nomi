@@ -5,7 +5,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import yaml from "js-yaml";
 import { parseSkillFrontmatter, readSkillFrontmatterIdentity } from "./skillFrontmatter";
-import { readSkillCuration } from "../shared/skillCuration";
+import { readSkillCuration, resolveSkillIndexTier } from "../shared/skillCuration";
 import { discoverSkillRecords } from "../agentLane/laneSkillCatalog.mjs";
 import { isCreatorVisibleSkill, type SkillRecord } from "./skillStore";
 import { buildSkillPackage, validateSkillPackage, readSkillDirFiles, exportSkillPackageByName } from "./skillPackage";
@@ -45,6 +45,30 @@ describe("curated Skill and effect intake", () => {
     const front = parseSkillFrontmatter(read('skills/director-consistency/SKILL.md')).values
     front.license = JSON.parse(read('package.json')).license
     expect(readSkillCuration(front)?.license).toBe('AGPL-3.0-only')
+  })
+
+  it("parses optional curation indexTier, defaults omitted values to resident, and rejects unknown tiers", () => {
+    const base = parseSkillFrontmatter(read("skills/director-consistency/SKILL.md")).values;
+    expect(readSkillCuration(base)?.indexTier).toBeUndefined();
+    expect(resolveSkillIndexTier({ curation: readSkillCuration(base) })).toBe("resident");
+
+    for (const tier of ["resident", "search-only"] as const) {
+      const withTier = structuredClone(base) as { metadata: { nomi: { library: { indexTier?: string } } } };
+      withTier.metadata.nomi.library.indexTier = tier;
+      const parsed = readSkillCuration(withTier as unknown as Record<string, unknown>);
+      expect(parsed?.indexTier).toBe(tier);
+      expect(resolveSkillIndexTier({ curation: parsed })).toBe(tier);
+    }
+
+    const invalid = structuredClone(base) as { metadata: { nomi: { library: { indexTier?: string } } } };
+    invalid.metadata.nomi.library.indexTier = "hidden";
+    expect(() => readSkillCuration(invalid as unknown as Record<string, unknown>)).toThrow();
+
+    const invalidMarkdown = rewrite(read("skills/director-consistency/SKILL.md"), (front) => {
+      const metadata = front.metadata as { nomi: { library: { indexTier?: string } } };
+      metadata.nomi.library.indexTier = "hidden";
+    });
+    expect(parseSkillFrontmatter(invalidMarkdown).error).toBeDefined();
   })
 
   it.each(["tests/fixtures/standard-formats/agent-skill/SKILL.md", "tests/fixtures/standard-formats/agent-skill/anthropic-algorithmic-art.md"])("reads unmodified official sample %s", (file) => {

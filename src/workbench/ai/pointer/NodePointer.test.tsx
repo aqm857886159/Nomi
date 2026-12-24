@@ -142,6 +142,61 @@ describe('NodePointer · deleted only on an explicit fact (board D4)', () => {
     for (const token of tight) expect(card, 'only the chat row tightens the pill').not.toContain(token)
   })
 
+  it.each(['zh-CN', 'en'] as const)('host says removed without fallbackLabel: shows only 已删除 / Deleted once (never 未命名, no duplicate detail or aria) (%s)', async locale => {
+    await i18n.changeLanguage(locale)
+    const deleted = i18n.t('nodePointer.deleted')
+    const row = renderToStaticMarkup(<NodePointer subject={{ nodeId: 'missing', removed: true }} density="row" />)
+    expect(row).toContain('data-node-pointer-face="removed"')
+    expect(row).toContain(`aria-label="${deleted}"`)
+    expect(row).not.toContain(i18n.t('nodePointer.untitled'))
+    expect(row).not.toContain('data-node-pointer-detail=""')
+    // Visible label text contains deleted exactly once (title attr holds it for tooltip and aria-label for screen readers).
+    expect(row.match(new RegExp(`>${deleted}<`, 'g')) ?? []).toHaveLength(1)
+  })
+
+  it.each(['zh-CN', 'en'] as const)('receipt row shows 还没生成 / Not generated yet only for truly idle empty nodes, keeping model & spec for completed rows (%s)', async locale => {
+    await i18n.changeLanguage(locale)
+    const notGenerated = i18n.t('agentPanelV4.spendCard.receiptNotGenerated')
+    seed([
+      { ...video('idle-shot'), status: 'idle' },
+      { ...video('done-shot'), status: 'success', result: { id: 'r1', type: 'image', url: 'data:image/png;base64,AA==', createdAt: 1 } },
+      { ...video('done-no-preview'), status: 'success' },
+      { ...video('done-audio'), kind: 'audio', status: 'success', result: { id: 'a1', type: 'audio', url: 'data:audio/mpeg;base64,AA==', createdAt: 1 } },
+    ])
+    const idleRow = renderToStaticMarkup(<NodePointer subject={{ nodeId: 'idle-shot' }} density="row" rowDetail="receipt" />)
+    expect(idleRow).toContain(notGenerated)
+    expect(idleRow).not.toContain('Seedance 2 · 4s')
+    const doneRow = renderToStaticMarkup(<NodePointer subject={{ nodeId: 'done-shot' }} density="row" rowDetail="receipt" />)
+    expect(doneRow).not.toContain(notGenerated)
+    expect(doneRow).toContain('Seedance 2 · 4s')
+    const noPreviewRow = renderToStaticMarkup(<NodePointer subject={{ nodeId: 'done-no-preview' }} density="row" rowDetail="receipt" />)
+    expect(noPreviewRow).not.toContain(notGenerated)
+    expect(noPreviewRow).toContain('Seedance 2 · 4s')
+    const audioRow = renderToStaticMarkup(<NodePointer subject={{ nodeId: 'done-audio' }} density="row" rowDetail="receipt" />)
+    expect(audioRow).not.toContain(notGenerated)
+    expect(audioRow).toContain('Seedance 2')
+  })
+
+  it.each([
+    ['zh-CN', 'queued', 'generationCommon.production.canvasLanding.queued'],
+    ['en', 'queued', 'generationCommon.production.canvasLanding.queued'],
+    ['zh-CN', 'not_generated', 'agentPanelV4.spendCard.receiptNotGenerated'],
+    ['en', 'not_generated', 'agentPanelV4.spendCard.receiptNotGenerated'],
+    ['zh-CN', 'awaiting_confirmation', 'generationCommon.production.canvasLanding.awaitingConfirmation'],
+    ['en', 'awaiting_confirmation', 'generationCommon.production.canvasLanding.awaitingConfirmation'],
+    ['zh-CN', 'removed', 'generationCommon.production.canvasLanding.removedNotGenerated'],
+    ['en', 'removed', 'generationCommon.production.canvasLanding.removedNotGenerated'],
+  ] as const)('receipt row keeps exact production phase copy (%s · %s)', async (locale, phase, expectedKey) => {
+    await i18n.changeLanguage(locale)
+    seen.productionState = { phase }
+    seed([{ ...video('prod-shot'), status: 'idle' }])
+    const row = renderToStaticMarkup(<NodePointer subject={{ nodeId: 'prod-shot' }} density="row" rowDetail="receipt" />)
+    expect(row).toContain(`data-node-pointer-detail="">${i18n.t(expectedKey)}<`)
+    if (phase !== 'not_generated') {
+      expect(row).not.toContain(i18n.t('agentPanelV4.spendCard.receiptNotGenerated'))
+    }
+  })
+
   it('node merely missing, or the canvas not loaded yet: a neutral placeholder that never says deleted', () => {
     const missing = renderToStaticMarkup(<NodePointer subject={gone} />)
     expect(missing).toContain('data-node-pointer-face="unavailable"')

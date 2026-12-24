@@ -4,6 +4,7 @@ import React, { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
+import { TooltipProvider } from '../../design/tooltip'
 import { createTimelineHistory } from '../history/historyMiddleware'
 import { useWorkbenchStore } from '../workbenchStore'
 import { createDefaultTimeline } from './kernel/timelineSavedForm'
@@ -34,7 +35,7 @@ beforeEach(() => {
   document.body.innerHTML = '<div data-workspace-input-active="true"></div>'
   host = document.body.firstElementChild as HTMLDivElement
   root = createRoot(host)
-  act(() => root.render(<TimelineClip clip={clipB()} />))
+  act(() => root.render(<TooltipProvider><TimelineClip clip={clipB()} /></TooltipProvider>))
 })
 afterEach(() => { act(() => root.unmount()) })
 

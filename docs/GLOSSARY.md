@@ -1,7 +1,7 @@
 # 术语表 — 同一个东西的多个叫法
 
 > 状态：🚧 长期维护
-> 最后核对：2026-09-10
+> 最后核对：2026-12-24
 
 ## 这份文件为什么存在
 
@@ -26,22 +26,22 @@
 | EDL · edit decision list · 剪辑决策 | **EditPlan**（一组类型化时间轴操作，每条带影响范围） | 同上 |
 | 剪辑提案 · 提案卡 · propose_edit | **剪辑计划卡** | 同上 |
 | 采纳 · 写回 · 落轴 · adopt | **采纳桥** | `src/workbench/adoption/adoptStoryboardBatch.ts` |
-| 排片 · 送上时间轴 · arrange | Agent 用 **`place`**（`edit_timeline` 的一种操作）；界面上的批量按钮走 `sendStoryboardToTimeline` | `electron/shared/timeline/timelineOperations.ts`、`src/workbench/generationCanvas/agent/sendStoryboardToTimeline.ts` |
+| 排片 · 送上时间轴 · arrange | Agent 用 **`place`**（`edit_timeline` 的一种操作）；界面上的批量按钮走 `arrangeStoryboardToTimeline` | `electron/shared/timeline/timelineOperations.ts`、`src/workbench/generationCanvas/agent/sendStoryboardToTimeline.ts#arrangeStoryboardToTimeline` |
 | 插入 · 接到片尾 · 放到某镜前面 · insert | **`place`**（`beforeClipId` 不写就是接到最后一个画面后面） | `src/workbench/timeline/kernel/timelineOperationRules.ts` |
 | 换素材 · 换一版 · 替换镜头 · swap | **`replace`**（位置和长短不变。重新生成后自动换上也是它，只多一条：原来放到素材末尾的还放到末尾） | 同上 |
-| 字幕 · 台词 · caption · subtitle | 时间轴侧叫 **`textClips`**；分镜侧叫 **`subtitle` / `dialogue`**（node.meta） | `timelineTypes.ts`、`adoptStoryboardBatch.ts:79` |
+| 字幕 · 台词 · caption · subtitle | 时间轴侧叫 **`textClips`**；分镜侧叫 **`subtitle` / `dialogue`**（node.meta） | `src/workbench/timeline/timelineTypes.ts`、`src/workbench/adoption/adoptStoryboardBatch.ts#storyboardCaptionText` |
 | 取景 · 构图 · 裁切 · crop | **framing / ClipFraming**（contain/cover + scale + offset） | `src/workbench/timeline/clipFraming.ts` |
 
 ## Agent
 
 | 你可能搜的词 | 规范名 | 去哪找 |
 |---|---|---|
-| agent 引擎 · runAgentChatV2 · streamText 循环 | **pi runtime**（pi SDK 0.85.1）。`runAgentChatV2` 是**已被取代**的旧名 | `electron/harness/runtime/pi/` |
+| agent 引擎 · runAgentChatV2 · streamText 循环 | **pi runtime**（`@earendil-works/pi-*`，主进程 lane 宿主）。`runAgentChatV2` 是**已被取代**的旧名 | `electron/agentLane/` |
 | 文本任务 · streamTextTask · 文本流 · 首字超时 · 单次调用 · single-shot · callModelOnce · ai@4 · AI SDK | **调一次模型**（唯一核心 `callModelOnce`，pi-ai 单次调用 + lane 三相看门狗）。文本任务唯一一扇门是 `executeTextTask`；`streamTextTask` / `buildAiSdkModel` / `aiSdkVendorError` 与 `ai`、`@ai-sdk/*` 依赖 2026-10-21 **已删** | `electron/agentLane/laneModelCall.mts`、`electron/textTaskRunner.ts`、`docs/plan/2026-10-21-text-tasks-to-pi-ai.md` |
 | 工具组 · toolset · skillKey 选工具 | **内部 profile 全量 + 延迟组**（#646 后不再按 capability 裁剪；工具组按 `internalGroup` 延迟披露） | `electron/agentLane/laneToolCatalog.ts` |
 | 工具定义 · tool schema · descriptor · 说明书 | **动词声明 `VerbDeclaration`**（唯一 owner；`modelToolSurfaceManifest.ts` / `agentToolCatalog.ts` / `*ModelTools.ts` / 契约 `projections` 都是 2026-09-11 **已删**的旧名） | `electron/shared/agentCapabilities/verbDeclarations.ts` |
-| 统一 agent · 跨区 agent · 常驻助手 | **R2-U1 项目级统一 Agent**（未交付） | `docs/plan/2026-08-26-pi-agent-loop-file-migration.md` §7 |
-| 会话 · 线程 · session · thread | **`{sessionKey, threadId}` 二元组**；area 仅 `creation \| generation` | `src/workbench/ai/agentSessionKey.ts:3` |
+| 统一 agent · 跨区 agent · 常驻助手 | **项目级统一 Agent**（按项目绑定持久会话键） | `electron/shared/contracts/projectAgentContextBinding.ts#deriveProjectAgentSessionKey` |
+| 会话 · 线程 · session · thread | **`{sessionKey, threadId}` 二元组**；area 仅 `creation \| generation` | `src/workbench/ai/agentSessionKey.ts#sessionKeyFor` |
 | 幻影工具 · phantom tool | 后端有 schema、前端未实现的工具（历史问题，已修） | `docs/plan/agent-merge-architecture.md`（⛔ 已过期） |
 
 ## 生成 / 画布
@@ -59,11 +59,11 @@
 
 | 你可能搜的词 | 规范名 | 去哪找 |
 |---|---|---|
-| 生产流程 · 流水线 · pipeline · run | **ProductionRun** + **playbook 阶段机** | `electron/productionRun/productionPlaybooks.ts:33` |
+| 生产流程 · 流水线 · pipeline · run | **ProductionRun** + **playbook 阶段机** | `electron/productionRun/productionPlaybooks.ts#BRAND_PROMO` |
 | 合成 · 拼接 · assemble | **assemble 阶段**（playbook 第 8 阶段） | 同上 |
 | 门 · 闸 · gate · 检查点 | 代码侧叫 **门岗**（`scripts/check-*.mjs`）；流程侧叫 **门/gate**（审批） | `package.json` gates 链 |
 | 棘轮 · baseline · 只减不增 | **棘轮门岗**（存量进 baseline，新增报红） | `scripts/*-baseline.json` |
-| 审片 · 校验 · QA · verify | **shotVerify / production.verify-shots** | `src/workbench/capability/capabilityApplyHandler.ts:554` |
+| 审片 · 校验 · QA · verify | **shotVerify / production.verify-shots** | `src/workbench/capability/capabilityApplyHandler.ts#handleCapabilityApply` |
 
 ## 动作词（按钮 / 菜单文案的规范动词）
 
@@ -109,7 +109,7 @@
 
 | 你可能搜的词 | 规范名 | 去哪找 |
 |---|---|---|
-| MCP 工具 · 外部 agent 工具 | **MCP_TOOL_CATALOG**（顶层）；`mcpGenerationTools.ts` 只是**生成子目录** | `electron/capabilityCore/mcpToolCatalog.ts:12` |
+| MCP 工具 · 外部 agent 工具 | **MCP_TOOL_CATALOG**（顶层）；`mcpGenerationTools.ts` 只是**生成子目录** | `electron/capabilityCore/mcpToolCatalog.ts#MCP_TOOL_CATALOG` |
 | 能力核 · capability core | **capabilityCore** | `electron/capabilityCore/` |
 
 ---
@@ -122,8 +122,8 @@
 |---|---|---|
 | **粗剪 rough cut** | `2026-06-21-preview-rough-cut-overhaul.md` = **预览区手感**（音量/全屏/redo/trim 气泡） | E2 = **自动生成粗剪** |
 | **gate / 门** | `scripts/check-*.mjs` **代码门岗** | ProductionRun 的**审批闸** |
-| **metadata / meta** | planned node 上叫 `metadata` | 真实 canvas node 上叫 **`meta`**（`applyCanvasToolCall.ts:308` 做的转换） |
-| **transition** | `TimelineTransition` **数据**（已实现） | 转场**渲染效果**（**未实现**，见 `docs/ARCHITECTURE-NOW.md`） |
+| **metadata / meta** | planned node 上叫 `metadata` | 真实 canvas node 上叫 **`meta`**（`applyCanvasToolCall.ts#applyCanvasToolCall` 做的转换） |
+| **transition** | `TimelineTransition` **数据**（已实现） | 转场**导出渲染效果**（`dissolve` / `fade` 已实现于 `electron/export/ffmpegFiltergraph.ts#collectVisualTransitionGroups`） |
 | **plans 目录** | `docs/plan/`（397 篇，功能级方案） | `docs/superpowers/plans/`（35 篇，**跨阶段总纲住这**） |
 | **表格 / table** | **产物表格** = `agent-artifact` 的一个 `fileType`（`ARTIFACT_FILE_TYPES` 里的 `'table'`）：Agent 手写的一段**静态只读 HTML 片段**，落盘成文件、只用来看，没有行模型、不可编辑、不投影任何东西 | **分镜表**（storyboard shot table）= 创作面的**可编辑行编辑器**，行是 StoryboardPlan 的镜头、每行绑模型与参考槽；方案是内容正本，节点派生并可逐字段覆写，行内采纳/丢弃覆写；执行状态从节点投影 |
 

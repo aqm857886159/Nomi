@@ -10,7 +10,8 @@ import { selectCompositionQuality, selectCompositionResolution } from '../timeli
 import { useWorkbenchStore } from '../workbenchStore'
 import { RELEASES_OUTSIDE_FOCUS_ATTRIBUTE } from '../shortcutSurface'
 import type { TimelineClip, TimelineState } from '../timeline/timelineTypes'
-import { computeTimelineDuration, resolveActiveTextClipsAtFrame } from '../timeline/timelineMath'
+import { computeTimelineDuration, isTimelineBlank, resolveActiveTextClipsAtFrame } from '../timeline/timelineMath'
+import { timelineTimecodePrecise } from '../timeline/timelineTimecode'
 import { resolveTextBox, resolveOverlayTransform } from '../timeline/textLayout'
 import { resolveClipFraming } from '../timeline/clipFraming'
 import { framingOfTarget, resolveFramingTarget } from '../timeline/framingTarget'
@@ -30,7 +31,10 @@ import { reportPreviewExportFailure, reportPreviewExportSuccess } from './previe
 import { isProjectOpen, withProjectAction } from '../project/projectCanvasReadSurface'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { selectStableCanvasNodes } from '../generationCanvas/store/canvasNodeProjection'
+import { useMissingFiles } from '../timeline/timelineFiles'
 import { resolveTimelineClipPlaybackUrl } from '../timeline/timelinePlaybackUrl'
+import { useClipState } from '../timeline/useClipState'
+import { PlayheadNotice } from './PlayheadNotice'
 import type { PreviewVideoMediaClockBridge } from './previewMediaSync'
 import { toggleTimelinePlayback } from '../timeline/useTimelinePlaybackClock'
 import { PreviewVideoStage } from './PreviewVideoStage'
@@ -115,14 +119,20 @@ export default function TimelinePreview({
   )
   const imageTransition = findTimelineTransitionForClipType(activeTransitions, 'image')
   const videoTransition = findTimelineTransitionForClipType(activeTransitions, 'video')
+  const missingFiles = useMissingFiles()
   const planVideoStage = React.useMemo(
-    () => createPreviewVideoStagePlanner(timeline, clip => resolveTimelineClipPlaybackUrl(clip, generationNodes)),
-    [timeline, generationNodes],
+    // 文件不在了就当没有地址：不去放一个放不出来的，放回来会重新开一个。
+    () => createPreviewVideoStagePlanner(timeline, (clip) => {
+      const url = resolveTimelineClipPlaybackUrl(clip, generationNodes)
+      return missingFiles.has(url) ? '' : url
+    }),
+    [timeline, generationNodes, missingFiles],
   )
   const videoPlan = planVideoStage(playheadFrame, videoTransition, playing)
   const videoClip = videoPlan.activeVideoSlot?.clip
   const activeRatio = PREVIEW_RATIOS.find((ratio) => ratio.value === aspectRatio) || PREVIEW_RATIOS[0]
-  const hasMedia = Boolean(videoPlan.activeVideoSlot?.url || imageClip?.url)
+  const imageUrl = useClipState(imageClip).url
+  const hasMedia = Boolean(videoPlan.activeVideoSlot?.url || imageUrl)
   // 取景 per-clip（P0-5）。2026-08-03 根治「作用域跟播放头漂移」：
   //   · 渲染 → 仍按播放头取 activeClips，每个媒体用自己的 framing（下面 imageFraming/videoFraming 不变）
   //   · 编辑 → 只认用户**选中**的那一个媒体片段（resolveFramingTarget，纯函数+不变量测试钉死）
@@ -136,9 +146,9 @@ export default function TimelinePreview({
   // 舞台上此刻看得见的那个媒体片段——拖拽取景以它为准（拖你看见的那张，不是选中的那张）。
   const visibleMediaClip = videoClip ?? imageClip
   const visibleFraming = videoClip ? videoFraming : imageFraming
-  const isEmpty = timeline.tracks.every(t => t.clips.length === 0) && (timeline.textClips ?? []).length === 0
+  const isEmpty = isTimelineBlank(timeline)
   const totalFrames = computeTimelineDuration(timeline)
-  const totalSeconds = (totalFrames / (timeline.fps || 30)).toFixed(1)
+  const totalTime = timelineTimecodePrecise(totalFrames, timeline.fps)
   const exportBusy = isPreviewExportBusy(exportStatus)
   const exportPercent = Math.round(exportProgress * 100)
   const exportStageKey = previewExportStageKey(exportStatus)
@@ -376,35 +386,15 @@ export default function TimelinePreview({
           'absolute inset-0 grid place-items-center pointer-events-none',
           isEmpty && 'bg-nomi-ink-05/40',
         )} aria-hidden={hasMedia ? 'true' : 'false'}>
-          {!hasMedia ? (
-            <div
-              data-board="u3.preview.empty-stage"
-              style={{ color: isEmpty ? undefined : filmFrame.gapHint }}
-              className={cn(
-                'workbench-preview-player__placeholder',
-                'flex max-w-[320px] flex-col items-center gap-1.5 px-4 text-center bg-transparent border-none',
-              )}
-            >
-              <span className={cn(
-                'workbench-preview-player__placeholder-title',
-                'font-nomi-display text-title tracking-tight',
-                isEmpty && 'text-[var(--workbench-muted)]',
-              )}>{t('timelinePreview.canvas')}</span>
-              <span className={cn(
-                'workbench-preview-player__placeholder-sub',
-                'text-caption leading-snug',
-                isEmpty && 'text-[var(--workbench-muted-soft)]',
-              )}>{isEmpty ? t('timelinePreview.emptyHint') : t('timelinePreview.gapHint')}</span>
-            </div>
-          ) : null}
+          {!hasMedia ? <PlayheadNotice clip={videoClip ?? imageClip} empty={isEmpty} /> : null}
         </div>
-        {imageClip?.url && !imageTransition ? (
+        {imageClip && imageUrl && !imageTransition ? (
           <img className={cn(
             'workbench-preview-player__image',
             'absolute inset-0 z-[1] w-full h-full bg-transparent select-none',
             hasImageTransform && 'will-change-transform',
             imageFitClass,
-          )} src={imageClip.url} alt={imageClip.label || ''} style={imageStyle} />
+          )} src={imageUrl} alt={imageClip.label || ''} style={imageStyle} />
         ) : null}
         {imageTransition ? (
           <TimelineTransitionLayer
@@ -564,11 +554,11 @@ export default function TimelinePreview({
       ) : null}
       <PreviewControlBar
         playing={playing}
-        isEmpty={isEmpty}
+        isEmpty={totalFrames === 0}
         onTogglePlayback={toggleTimelinePlayback}
         onStepFrame={stepFrame}
         fps={timeline.fps}
-        totalSeconds={totalSeconds}
+        totalTime={totalTime}
         muted={muted}
         onMutedChange={setMuted}
         volume={volume}

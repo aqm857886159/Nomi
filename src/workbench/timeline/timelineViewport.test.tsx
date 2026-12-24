@@ -4,6 +4,7 @@ import React, { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
+import { TooltipProvider } from '../../design/tooltip'
 import { createTimelineHistory } from '../history/historyMiddleware'
 import { useWorkbenchStore } from '../workbenchStore'
 import { PREVIEW_TEXT_EDIT_EVENT } from '../preview/previewExportRequest'
@@ -27,7 +28,7 @@ function Panel({ full }: { full: boolean }) {
   const content = React.useRef<HTMLDivElement>(null)
   const panel = React.useRef<HTMLElement>(null)
   zoomers.push(useTimelineViewport(scroller, content, panel, full))
-  return <section ref={panel} data-shortcut-surface="timeline"><div ref={scroller}><div ref={content}><TimelineTextTrack /></div></div></section>
+  return <section ref={panel} data-shortcut-surface="timeline"><div ref={scroller}><div ref={content}><TooltipProvider><TimelineTextTrack /></TooltipProvider></div></div></section>
 }
 
 function mount(active: boolean, full = true): HTMLElement {

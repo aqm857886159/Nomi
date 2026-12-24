@@ -32,6 +32,8 @@ import {
   LANE_APPROVAL_NOTE_TYPE,
   isLaneApprovalNote,
   laneApprovalWasRefused,
+  laneToolMetaOf,
+  laneToolTextOf,
 } from '../../../../electron/shared/agentLane/laneContracts'
 import type { LaneToolPublicFailure } from '../../../../electron/shared/agentLane/laneToolFailureEnvelope'
 import type { AssistantFailureFacts } from './laneCommandFailure'
@@ -177,13 +179,6 @@ export function laneInterventionSource(pending: LanePendingApproval): V4Interven
   }
 }
 
-/** 一次工具调用在流里的落点，用来把结果并回它的那一行（按 id join，不复制正文）。 */
-interface ToolSlot {
-  index: number
-  toolName: string
-  args: unknown
-}
-
 function familyFor(toolName: string, args: unknown): V4ActionFamily {
   const resolved = resolveModelToolCapabilityId(toolName, args)
   // 认不出来的别名走 `write`：它是「动了什么东西」里最不宣称具体对象的那个。
@@ -191,19 +186,23 @@ function familyFor(toolName: string, args: unknown): V4ActionFamily {
   return resolved ? actionFamilyForCapability(resolved, args) : 'write'
 }
 
-
-function receiptFor(part: Extract<LanePart, { kind: 'tool-call' }>, labels: LaneViewModelLabels, waiting: boolean): ToolReceipt {
-  const summary = labels.toolSummary(part.toolName, part.args)
+function receiptFor(
+  part: Extract<LanePart, { kind: 'tool' }>,
+  labels: LaneViewModelLabels,
+  waiting: boolean,
+): ToolReceipt {
+  const { toolCall } = part
+  const toolName = toolCall.name ?? toolCall.title
+  const args = toolCall.rawInput
+  const status = toolCall.status ?? 'pending'
+  const summary = labels.toolSummary(toolName, args)
   return {
-    toolCallId: part.toolCallId,
-    label: labels.toolLabel(part.toolName, part.args),
+    toolCallId: toolCall.toolCallId,
+    label: labels.toolLabel(toolName, args),
     ...(summary ? { summary: redactResidentSensitiveText(summary) } : {}),
-    action: familyFor(part.toolName, part.args),
-    // 「跑着呢」和「填参数呢」是两件事：`input-available` 说的是参数已经齐了。
-    // 结果落定之前不许写 `output-available`——那是在替一件还没发生的事下结论。
-    status: waiting ? 'approval-requested' : part.running ? 'input-available' : 'input-streaming',
-    // 没有 `input`：入参整段摆出来就是一坨 JSON（带操作 id、供应商路由键）。「做了什么」由上面的
-    // `label` + `summary` 说；原始入参留在转录 / 轨迹里，排查去那儿看，不进面板。
+    action: familyFor(toolName, args),
+    // ACP 四态 → AI Elements 七态：pending / in_progress 落定之前不许写 output-available。
+    status: waiting ? 'approval-requested' : status === 'in_progress' ? 'input-available' : 'input-streaming',
   }
 }
 
@@ -306,7 +305,6 @@ export function laneViewModel(
    * 这里记的是「用户上一次说话之后」这件事，而合并气泡与技能凭据都以回合为单位。
    */
   const turnOf: number[] = []
-  const slots = new Map<string, ToolSlot>()
   /**
    * 「这次调用没跑起来」的宿主记录，**先扫一遍收齐，再进主循环**。
    *
@@ -390,73 +388,59 @@ export function laneViewModel(
       push({ kind: 'thinking', label: labels.thinkingLabel, meta: '', text: part.text, streaming: part.streaming })
       continue
     }
-    if (part.kind === 'tool-call') {
-      slots.set(part.toolCallId, { index: items.length, toolName: part.toolName, args: part.args })
-      const waitingOnOffer = projection.awaitingDecisionToolCallIds?.includes(part.toolCallId) === true
-      const waitingOnApproval = projection.pending?.effectClass === 'spend' && projection.pending.toolCallId === part.toolCallId
-      push({ kind: 'tool', receipt: receiptFor(part, labels, waitingOnOffer || waitingOnApproval) })
-      continue
-    }
-    // tool-result：并回**它自己那一行**。找不到对应的调用不新开一行——那会让用户看到一条
-    // 没有起因的结果；找不到本身是上游 bug，安静地多画一行只会把它藏起来。
-    const slot = slots.get(part.toolCallId)
-    if (!slot) continue
-    const denial = denials.get(part.toolCallId)
-    const existing = items[slot.index]
-    if (existing.kind !== 'tool') continue
-    // 被拒的那一行只说「已拒绝」（拍板过的 Vocabulary 板 `v4-tool-output-denied`：行尾是状态词，
-    // 没有摘要、没有展开体）。理由住在用户自己填它的那张介入槽里；再把它印到行尾、又塞进
-    // 展开体，同一句话就在面板上出现三次——设计实验室 P6 探针把这一格接上真投影时当场红了。
-    const { summary: _summary, ...withoutSummary } = existing.receipt
-    let failureEnvelope = part.isError ? part.failure : undefined
-    let failure = part.isError ? labels.toolFailure(part.text, part.failure) : undefined
-    if (part.isError && !part.failure && !failure) {
-      if (NATIVE_TOOL_NAMES.has(slot.toolName)) {
-        failureEnvelope = { code: 'tool_execution_failed', recoveryAction: 'feedback' }
-        const firstLine = redactResidentSensitiveText(part.text.split(/\r?\n/, 1)[0]?.replace(/\bNext:.*$/i, '').trim() ?? '')
-        failure = firstLine || labels.toolFailure(part.text, failureEnvelope) || undefined
+    if (part.kind === 'tool') {
+      const { toolCall } = part
+      const meta = laneToolMetaOf(toolCall)
+      // 缺席起因调用的结果（跨分页截断等）不凭空造一行，以免掩盖上游缺调用的 bug。
+      if (meta?.resultOnly) continue
+      const toolName = toolCall.name ?? toolCall.title
+      const args = toolCall.rawInput
+      const status = toolCall.status ?? 'pending'
+      if (status === 'pending' || status === 'in_progress') {
+        const waitingOnOffer = projection.awaitingDecisionToolCallIds?.includes(toolCall.toolCallId) === true
+        const waitingOnApproval = projection.pending?.effectClass === 'spend' && projection.pending.toolCallId === toolCall.toolCallId
+        push({ kind: 'tool', receipt: receiptFor(part, labels, waitingOnOffer || waitingOnApproval) })
+        continue
       }
-    }
-    // 旧版全自动和整卡批准的 generate 只在 job_running 信封里用 jobId 记录这一次出价。
-    const nonEmptyId = (value: unknown): string | undefined =>
-      typeof value === 'string' && value.trim() ? value.trim() : undefined
-    const generationOperationId = !part.isError && slot.toolName === 'generate'
-      ? nonEmptyId(part.nextAction?.operationId)
-        ?? (part.nextAction?.kind === 'job_running' ? nonEmptyId(part.nextAction.jobId) : undefined)
-      : undefined
-    // 「等用户」不再以失败的形状出现（2026-09-22 裁决 A：`generate` 在预检期等、以成功形状返回），
-    // 所以这里不再有「这条 isError 其实不是失败」那条旁路——`isError` 就是失败。
-    items[slot.index] = {
-      ...existing,
-      kind: 'tool',
-      receipt: denial !== undefined
-        // 反问答完的那一行不说「已拒绝」。判据在 `laneApprovalWasAnswer()`：
-        // 新协议读 `decision: 'answered'`，老转录退回「这次 args 是不是一次提问」。
-        ? laneApprovalWasAnswer(denial, slot.args) && denial.reason
-          ? { ...withoutSummary, status: 'output-denied', answered: true as const,
-              label: labels.answered, summary: redactResidentSensitiveText(denial.reason), trailing: '' }
-          : { ...withoutSummary, status: 'output-denied' }
-        : { ...(part.isError ? withoutSummary : existing.receipt), status: settledStatus(part.isError, false),
-          ...(failure ? { summary: redactResidentSensitiveText(failure) } : {}),
-          ...(failureEnvelope ? { failure: failureEnvelope } : {}),
-          ...(!part.isError && part.toolCallId === undoableToolCallId
-            && capabilitySupportsUndo(resolveModelToolCapabilityId(slot.toolName, slot.args) ?? slot.toolName, slot.args) ? { undoable: true } : {}),
-          ...(generationOperationId ? { generation: { operationId: generationOperationId } } : {}),
-          // 展开体印的是「这次工具做了什么」，**不是模型收到的那段字**。宿主拼在正文末尾的
-          // `User sees: …` 是给模型转述用的话（英文、第三人称写用户「the user can undo it with Cmd+Z」），
-          // 而它讲的那件事这一行自己已经画出来了（上面那颗撤销钮、介入槽里的卡）。
-          // 原样印 = 同一件事说两遍，其中一遍还不是用户文案。按投影带上来的信封**结构去尾**，
-          // 不认 "User sees:" 这个前缀——渲染格式改了这里跟着改，不会漏。
-          // C5：失败时展开体印的是**由 code 派生的本地文案 + 结构化字段**，不是模型收到的那段
-          // 英文散文。原来这里对成功/失败一视同仁地印 `part.text`，于是中文界面上出现
-          // `The current target could not accept this action (surface_port_stale). Next: …`
-          // （审计 §5 / B03 截图）。信封缺席就不印展开体，仍不印原文。
-          output: part.isError
-            ? (failureEnvelope ? redactResidentSensitiveText(labels.toolFailureDetail(failureEnvelope)) : undefined)
-            // 成功的回包是给模型读的（英文、带 `User sees:`、可能带 id / JSON），**不进展开体**：「做了什么」
-            // 由这一行的 label + summary 说，撤销钮在行尾；排查去转录 / 轨迹看原文。
-            : undefined,
-          ...(part.isError ? {} : receiptFacts?.(part.toolCallId)) },
+      const isError = status === 'failed'
+      const denial = denials.get(toolCall.toolCallId)
+      const baseReceipt = receiptFor(part, labels, false)
+      const { summary: _summary, ...withoutSummary } = baseReceipt
+      const text = laneToolTextOf(toolCall)
+      let failureEnvelope = isError ? meta?.failure : undefined
+      let failure = isError ? labels.toolFailure(text, meta?.failure) : undefined
+      if (isError && !meta?.failure && !failure) {
+        if (NATIVE_TOOL_NAMES.has(toolName)) {
+          failureEnvelope = { code: 'tool_execution_failed', recoveryAction: 'feedback' }
+          const firstLine = redactResidentSensitiveText(text.split(/\r?\n/, 1)[0]?.replace(/\bNext:.*$/i, '').trim() ?? '')
+          failure = firstLine || labels.toolFailure(text, failureEnvelope) || undefined
+        }
+      }
+      const nonEmptyId = (value: unknown): string | undefined =>
+        typeof value === 'string' && value.trim() ? value.trim() : undefined
+      const generationOperationId = !isError && toolName === 'generate'
+        ? nonEmptyId(meta?.nextAction?.operationId)
+          ?? (meta?.nextAction?.kind === 'job_running' ? nonEmptyId(meta.nextAction.jobId) : undefined)
+        : undefined
+      push({
+        kind: 'tool',
+        receipt: denial !== undefined
+          ? laneApprovalWasAnswer(denial, args) && denial.reason
+            ? { ...withoutSummary, status: 'output-denied', answered: true as const,
+                label: labels.answered, summary: redactResidentSensitiveText(denial.reason), trailing: '' }
+            : { ...withoutSummary, status: 'output-denied' }
+          : { ...(isError ? withoutSummary : baseReceipt), status: settledStatus(isError, false),
+            ...(failure ? { summary: redactResidentSensitiveText(failure) } : {}),
+            ...(failureEnvelope ? { failure: failureEnvelope } : {}),
+            ...(!isError && toolCall.toolCallId === undoableToolCallId
+              && capabilitySupportsUndo(resolveModelToolCapabilityId(toolName, args) ?? toolName, args) ? { undoable: true } : {}),
+            ...(generationOperationId ? { generation: { operationId: generationOperationId } } : {}),
+            output: isError
+              ? (failureEnvelope ? redactResidentSensitiveText(labels.toolFailureDetail(failureEnvelope)) : undefined)
+              : undefined,
+            ...(isError ? {} : receiptFacts?.(toolCall.toolCallId)) },
+      })
+      continue
     }
   }
 
@@ -492,4 +476,11 @@ export function laneViewModel(
       ...(cost === undefined ? {} : { cost }),
     },
   }
+}
+
+/**
+ * 流末尾要不要放那一行等待（「正在想 / 正在重试」+ 秒表）。秒表是那一行自带的：中间少放一帧，行就卸掉重挂、从 0 数。
+ */
+export function showsLaneWaitingRow(last: { kind: string } | undefined, view: { running: boolean; retry?: string }, awaitingUser: boolean): boolean {
+  return Boolean(view.retry) || (view.running && !awaitingUser && (!last || last.kind === 'user' || last.kind === 'error'))
 }

@@ -25,14 +25,14 @@ import {
 import { HostConfigBusyError } from './hostConfigWrite'
 import { builtinMcpClientConfigPath } from './mcpDetectedClients'
 import { buildMcpHttpHostEntry, MCP_HTTP_DEFAULT_PORT, mcpHttpUrl, writeMcpHttpEndpoint } from './mcpHttpEndpoint'
-import { CAPABILITY_DIR_ENV, CODEX_WRITES_PROOF_ENV, signCodexWrites, MCP_CLIENT_ENV, MCP_CLIENT_PROOF_ENV, ensureToken, signMcpClient, verifyMcpClient } from './security'
+import { CAPABILITY_DIR_ENV, MCP_CLIENT_ENV, MCP_CLIENT_PROOF_ENV, ensureToken, signMcpClient, verifyMcpClient } from './security'
 import { BUILTIN_MCP_CLIENTS, type BuiltinMcpClient } from '../shared/mcpClientRegistry'
 
 const PREMIGRATE = '.nomi-backup-premigrate'
 const EIO = () => Object.assign(new Error('io'), { code: 'EIO' })
 const roots: string[] = []
 /** 本平台真有配置路径的内置宿主（Linux 没有 Claude Desktop）。 */
-const HOSTS = BUILTIN_MCP_CLIENTS.filter((c) => c !== 'claude-desktop' || process.platform !== 'linux')
+const HOSTS = BUILTIN_MCP_CLIENTS.filter((c) => c !== 'nomi-acp' && (c !== 'claude-desktop' || process.platform !== 'linux'))
 
 function cfg(client: BuiltinMcpClient): string {
   // 路径解析跟着 beforeEach 里替换过的 HOME / APPDATA 走
@@ -153,19 +153,6 @@ describe('同意后：按宿主写不同形状，保留别的服务器', () => {
     expect(env.NOMI_MCP_APP_COMMAND).toBe(process.execPath)
     expect(env.NOMI_MCP_HTTP_URL).toBe(mcpHttpUrl(MCP_HTTP_DEFAULT_PORT))
     expect(verifyMcpClient(env[MCP_CLIENT_ENV], env[MCP_CLIENT_PROOF_ENV])).toBe(client)
-  })
-
-  it('repairs old signed Codex stdio entries missing the distinct writes proof, exactly once', () => {
-    seedAll()
-    const original = bytes(cfg('codex'))!.toString()
-    const legacy = original.replace(`, ${CODEX_WRITES_PROOF_ENV} = "${signCodexWrites()}"`, '')
-    expect(legacy).not.toContain(CODEX_WRITES_PROOF_ENV)
-    fs.writeFileSync(cfg('codex'), legacy)
-    expect(readMcpInfo(0).clients.codex.configState).toBe('auth-stale')
-    expect(repairStaleMcpConfigs().repaired).toMatchObject([{client: 'codex', from: 'auth-stale'}])
-    expect(bytes(cfg('codex'))!.toString()).toBe(original)
-    expect(bytes(cfg('codex') + '.nomi-backup')!.toString()).toBe(legacy)
-    expect(repairStaleMcpConfigs().changed).toBe(false)
   })
 
   it('upgrades signed Codex v3 writes profiles to auto once and backs up the previous table', () => {
@@ -651,7 +638,7 @@ describe('v0.25.0 老条目升级：启动修复的形状表（★1c）', () => 
   function v025Launcher(current: { command: string; args: string[]; env: Record<string, string> }) {
     const env: Record<string, string> = {}
     for (const [key, value] of Object.entries(current.env)) {
-      if (key === CODEX_WRITES_PROOF_ENV || key === CAPABILITY_DIR_ENV) continue
+      if (key === CAPABILITY_DIR_ENV) continue
       env[key] = key === 'NOMI_MCP_CONFIG_VERSION' ? '3' : value
     }
     return { command: current.command, args: current.args, env }
@@ -695,10 +682,10 @@ describe('v0.25.0 老条目升级：启动修复的形状表（★1c）', () => 
       seed: () => setJsonEntry('claude-desktop', v025Forwarder('claude-desktop', nomiOf('claude-desktop'))), after: isForwarderWithBoot('claude-desktop'),
     }] : []),
     {
-      label: 'Codex stdio v3（writes）→ v4 启动器（auto + 写权印记）', client: 'codex',
+      label: 'Codex stdio v3（writes）→ v4 启动器（auto）', client: 'codex',
       seed: () => fs.writeFileSync(cfg('codex'), fs.readFileSync(cfg('codex'), 'utf8').replace('NOMI_MCP_CONFIG_VERSION = "4"', 'NOMI_MCP_CONFIG_VERSION = "3"')
-        .replace('default_tools_approval_mode = "auto"', 'default_tools_approval_mode = "writes"').replace(`, ${CODEX_WRITES_PROOF_ENV} = "${signCodexWrites()}"`, '')),
-      after: (text) => { isLauncher(text); expect(text).toContain('default_tools_approval_mode = "auto"'); expect(text).toContain(CODEX_WRITES_PROOF_ENV) },
+        .replace('default_tools_approval_mode = "auto"', 'default_tools_approval_mode = "writes"')),
+      after: (text) => { isLauncher(text); expect(text).toContain('default_tools_approval_mode = "auto"') },
     },
     { label: 'Codex 已迁移直连（codexHttpBlock）→ 改写回 stdio 启动器', client: 'codex', seed: () => fs.writeFileSync(cfg('codex'), v025CodexHttp(fs.readFileSync(cfg('codex'), 'utf8'))), after: isLauncher },
   ]

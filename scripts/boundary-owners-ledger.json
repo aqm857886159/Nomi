@@ -24,6 +24,16 @@
       "reason": "手动侧自带的字幕编辑整份删掉，字幕改时间只剩内核这一条规则。"
     },
     {
+      "contract": "docs/fixes/2026-09-05-timeline-placement-strategy.root-cause.json",
+      "path": "src/workbench/timeline/timelineMath.ts",
+      "symbol": "resolveTimelineFitScale",
+      "anchor": {
+        "path": "src/workbench/timeline/kernel/timelineGeometry.ts",
+        "symbol": "fitTimelineScale"
+      },
+      "reason": "看全片的比例和最小缩放按同一套片长算，搬进内核几何文件并改名；下限不再写死 0.35，长片也能看全。打开项目、工具条「看全片」和快捷键 0 都用这一个。"
+    },
+    {
       "contract": "docs/fixes/2026-10-11-node-delete-undo-timeline-clips.root-cause.json",
       "path": "src/workbench/timeline/timelineEdit.ts",
       "symbol": "detachClipsBySourceNodeIds",
@@ -89,8 +99,22 @@
       "contract": "docs/fixes/2026-09-06-mcp-locale-and-tool-titles.root-cause.json",
       "path": "electron/capabilityCore/mcpNodeLauncher.ts",
       "symbol": "resolveLauncherLocale / refreshLauncherLocale",
-      "anchor": { "path": "electron/capabilityCore/mcpInstanceBoot.ts", "symbol": "resolveLauncherLocale / createLauncherLocale" },
-      "reason": "裸 Node 启动器的语言解析与活实例语言刷新（含缓存与固定语言优先）随实例启动模块收口到 mcpInstanceBoot.ts，由 mcpNodeLauncher.ts 直接调用。"
+      "anchor": { "path": "electron/capabilityCore/mcpInstanceBoot.ts", "symbol": "resolveLauncherLocale" },
+      "reason": "Slice A (PR #1924): mcpNodeLauncher.ts 收口为 mcpHttpForwarder.ts 薄壳，删除旧 RPC 专属的 createLauncherLocale；语言解析仍由 mcpInstanceBoot.ts#resolveLauncherLocale 承担。"
+    },
+    {
+      "contract": "docs/fixes/2026-09-28-mcp-passive-request-cold-launch.root-cause.json",
+      "path": "electron/capabilityCore/mcpNodeLauncher.ts",
+      "symbol": "invokeIfOpen",
+      "anchor": { "path": "electron/capabilityCore/mcpHttpForwarder.ts", "symbol": "offlineDiscovery" },
+      "reason": "Slice A (PR #1924): mcpNodeLauncher.ts 收口为 mcpHttpForwarder.ts 薄壳；被动请求不冷启的不变量由 mcpHttpForwarder.ts#offlineDiscovery（answerPassiveRequest / isPassiveRequest）承担。"
+    },
+    {
+      "contract": "docs/fixes/2026-12-13-mcp-launcher-relaunch-race.root-cause.json",
+      "path": "electron/capabilityCore/mcpInstanceBoot.ts",
+      "symbol": "runWithLiveInstance",
+      "anchor": { "path": "electron/capabilityCore/mcpInstanceBoot.ts", "symbol": "ensureLiveInstance" },
+      "reason": "Slice A (PR #1924): 删除旧 RPC 启动器专属的 runWithLiveInstance，实例判活、退出等待与重拉统一由 mcpInstanceBoot.ts#ensureLiveInstance 与 mcpHttpBridge.ts 承担。"
     },
     {
       "contract": "docs/fixes/2026-10-04-mcp-launcher-relaunch.root-cause.json",
@@ -1227,9 +1251,45 @@
         "symbol": "videoModel"
       },
       "reason": "apimartVideos.ts 按模型家族拆文件（只搬代码），行构造器 videoModel 原样搬进 apimartVideoBuilders.ts；各家族文件的目录行都经它造。"
+    },
+    {
+      "contract": "docs/fixes/2026-09-15-generation-shell-bottom-band.root-cause.json",
+      "path": "src/workbench/timeline/timelinePanelBounds.ts",
+      "symbol": "TIMELINE_PANEL_DEFAULT",
+      "anchor": {
+        "path": "src/workbench/timeline/timelinePanelBounds.ts",
+        "symbol": "generationTimelineHeight"
+      },
+      "reason": "默认高不再是一个写死的数：没拖过就按有内容的行逐行相加，几行都露得全，仍夹在同一对上下限里。"
+    },
+    {
+      "contract": "docs/fixes/2026-10-08-timeline-default-span.root-cause.json",
+      "path": "src/workbench/timeline/timelinePanelBounds.ts",
+      "symbol": "deriveTimelinePanelDefaultHeight",
+      "anchor": {
+        "path": "src/workbench/timeline/timelinePanelBounds.ts",
+        "symbol": "generationTimelineHeight"
+      },
+      "reason": "生成页时间轴改成没拖过就贴着内容高，不再有一个固定的默认高度；由同一个文件里的这个函数按有内容的轨逐行相加，内边距、工具条、标尺和滚动条占位仍算在里面。"
+    },
+    {
+      "contract": "docs/fixes/2026-12-21-timeline-seam-budget.root-cause.json",
+      "path": "src/workbench/timeline/timelinePanelBounds.ts",
+      "symbol": "deriveTimelinePanelDefaultHeight",
+      "anchor": {
+        "path": "src/workbench/timeline/timelinePanelBounds.ts",
+        "symbol": "generationTimelineHeight"
+      },
+      "reason": "生成页时间轴改成没拖过就贴着内容高，不再有一个固定的默认高度；由同一个文件里的这个函数按有内容的轨逐行相加，内边距、工具条、标尺和滚动条占位仍算在里面。"
     }
   ],
   "retirements": [
+    {
+      "contract": "docs/fixes/2026-09-10-dc24-quiet-defaults.root-cause.json",
+      "path": "src/workbench/timeline/TimelineSecondaryAddRow.tsx",
+      "symbol": "TimelineSecondaryAddRow",
+      "reason": "2026-12-23 时间轴照剪映改版：「加配乐、加字幕」那一整行删掉（用户与协调拍板 D-1223-timeline-look-peers），重复的拖放说明没有地方再写。配乐从工具条「更多 → 添加配乐」或预览页左栏「素材」加，拎着配乐过来时那一行才亮出来；字幕从预览画面下面的「添加文字」加。timelineLanes.test.tsx 守着平时没有空行。"
+    },
     {
       "contract": "docs/fixes/2026-09-05-resident-thread-history-lossy-renarration.root-cause.json",
       "path": "electron/shared/contracts/agentChatContracts.ts",
