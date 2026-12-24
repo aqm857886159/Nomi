@@ -178,16 +178,26 @@ async function walk(locale, scheme) {
     await expectSeen([FIRST, SECOND], '停下以后原文一个字没动')
     await expect(result).toContainText('远景')
     await shot('stop-2-see-result')
-    // 选中浮层里的一段按复制：复制的是字，不是这张卡。拦在进系统剪贴板之前，不动这台机器上正复制着的东西。
+    // 选中浮层里的一段按复制：画布不抢这个键，拿到的是这段字，不是这张卡。
+    // 真按键看完就拦下，复制另发一个事件去问，都不进系统剪贴板：不动这台机器上正复制着的东西。
     await instance.win.evaluate(() => {
-      window.copiedOut = null
-      window.addEventListener('copy', (event) => { window.copiedOut = { words: String(window.getSelection()), taken: event.defaultPrevented }; event.preventDefault() }, { once: true })
+      window.copyKeyTaken = null
+      window.addEventListener('keydown', function look(event) {
+        if (event.key.toLowerCase() !== 'c') return
+        window.copyKeyTaken = event.defaultPrevented
+        event.preventDefault()
+        window.removeEventListener('keydown', look)
+      })
       navigator.clipboard.write = async ([item]) => { window.writtenOut = await (await item.getType('text/html')).text() }
     })
     await result.locator('p').first().click({ clickCount: 3 })
     await instance.win.keyboard.press('ControlOrMeta+c')
-    await expect.poll(() => instance.win.evaluate(() => window.copiedOut?.words.trim()), { message: '选中一段按复制，拿到的是这段字' }).toBe('她站在码头。')
-    expect(await instance.win.evaluate(() => window.copiedOut.taken), '复制没有被画布抢走').toBe(false)
+    expect(await instance.win.evaluate(() => window.copyKeyTaken), '复制没有被画布抢走').toBe(false)
+    expect(await result.locator('.ProseMirror').evaluate((element) => {
+      const clipboardData = new DataTransfer()
+      element.dispatchEvent(new ClipboardEvent('copy', { clipboardData, bubbles: true, cancelable: true }))
+      return clipboardData.getData('text/plain').trim()
+    }), '选中一段按复制，拿到的是这段字').toBe('她站在码头。')
     await clickOrFail(at('[data-text-written-copy]'), '复制')
     await expect(at('[data-text-written-copy]')).toHaveText(text('generationCommon.error.copied'))
     const copied = await instance.win.evaluate(() => window.writtenOut)
