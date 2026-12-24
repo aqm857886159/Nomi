@@ -26,7 +26,7 @@ export function resolveUnavailableModelChip({
 }: ModelSelection): UnavailableModelChip | undefined {
   if (selectedOption || !modelKey || modelAuto === true) return undefined
   const retired = retiredModelFor(vendorKey, modelKey)
-  if (retired) return { label: retired.label || catalogLabel || storedName || i18n.t('generationCommon.parameters.originalModel'), retired: true }
+  if (retired) return { label: retired.label || catalogLabel || storedName || modelKey, retired: true }
   // 目录认得（没接供应商 / 没启用的内置行）：任何时候都显示目录里的名字；认不得就用节点上存下的名字，不写原始 id。
   if (catalogLabel) return { label: catalogLabel, retired: false }
   // 记着供应商、目录里却没有这一行（删掉了）：仍显示它，不能看起来像没选过。

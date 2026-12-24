@@ -16,7 +16,7 @@ describe('resolveUnavailableModelChip', () => {
 
   it('下架表的旧变体没有登记名称时仍保留下架身份', () => {
     const modelKey = 'doubao-seedance-2.0-fast'
-    expect(resolveUnavailableModelChip({ ...retiredSelection, modelKey })).toEqual({ label: '原来的模型', retired: true })
+    expect(resolveUnavailableModelChip({ ...retiredSelection, modelKey })).toEqual({ label: modelKey, retired: true })
   })
 
   it('有选中项、自动模型或没有模型键时沿用正常模型格', () => {
