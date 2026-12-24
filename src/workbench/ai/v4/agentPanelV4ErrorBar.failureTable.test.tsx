@@ -171,8 +171,6 @@ describe('Agent 错误条 · 其余失败（#27/#28）：生成类与节点卡�
 })
 
 describe.each(['zh-CN', 'en'] as const)('Agent 错误条 · 上一环已经说清原因，下面不再写「没认出来」（%s）', (locale) => {
-  const unknownHint = () => tx('generationCommon.observability.error.unknown.hint')
-
   it('附件不在项目里：只有点名那一句', async () => {
     await i18n.changeLanguage(locale)
     const sentence = tx('agentPanelV4.attachmentsGone', { names: '海边.png' })
@@ -184,15 +182,14 @@ describe.each(['zh-CN', 'en'] as const)('Agent 错误条 · 上一环已经说�
     expect(names[0]).toBe(label.agentRetry())
   })
 
-  it('对话命令的每一个码都一样；只有兜底码还照实说「没认出来」', async () => {
+  it('对话命令的每一个码都一样；只有兜底码的原因还没认出来，提示照留', async () => {
     await i18n.changeLanguage(locale)
     for (const code of LANE_ERROR_CODES) {
-      const fallback = code === 'agent_lane_execute_failed'
-      // 兜底码交过来的只有原文，别的码是「码: 原文」（projectLaneCommandFailure）。
-      const { bar } = await renderBar({ reason: 'x', raw: fallback ? 'opaque internal detail' : `${code}: internal`, localizedReason: 'x', identity: projectDomainProblem('lane', code), onAction: vi.fn() })
-      if (fallback) expect(bar.textContent, code).toContain(unknownHint())
-      else expect(Array.from(bar.querySelectorAll('p')).map((line) => line.textContent), code).toEqual(['x'])
+      const { bar } = await renderBar({ reason: 'x', raw: `${code}: internal`, localizedReason: 'x', identity: projectDomainProblem('lane', code), onAction: vi.fn() })
+      const lines = Array.from(bar.querySelectorAll('p')).map((line) => line.textContent)
+      expect(lines, code).toEqual(code === 'agent_lane_execute_failed' ? ['x', describeSurfaceFailure(`${code}: internal`).hint] : ['x'])
     }
+    expect(describeSurfaceFailure('agent_lane_execute_failed').hint).toBe(tx('generationCommon.observability.error.unknown.hint'))
   })
 
   it('认得出的生成失败：原来那句提示照留', async () => {
