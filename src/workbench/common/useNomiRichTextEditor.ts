@@ -334,10 +334,15 @@ export function useNomiRichTextEditor(options: {
       // 列表的样式写在这里，不写全局 CSS：Tailwind 的 preflight 把 ul / ol 的 list-style 清成 none，
       // 之前全局 CSS 只补了缩进没补符号——点「无序 / 有序列表」只看到整段右移，像没生效（2026-10-23 用户实测）。
       // 待办列表（ul[data-type=taskList]）在 workbench.css 里以更高优先级去掉符号。
-      attributes: { class: 'workbench-editor__content [&_ul]:mb-3.5 [&_ul]:pl-6 [&_ul]:list-disc [&_ol]:mb-3.5 [&_ol]:pl-6 [&_ol]:list-decimal' },
+      attributes: {
+        class: 'workbench-editor__content [&_ul]:mb-3.5 [&_ul]:pl-6 [&_ul]:list-disc [&_ol]:mb-3.5 [&_ol]:pl-6 [&_ol]:list-decimal',
+        // 只读的也要接得住键盘：prosemirror-view 被点时会让别处松开键盘、拦掉浏览器默认动作，自己又接不住，
+        // 键盘就掉到页面上，在画布里按退格删的是整张卡。
+        ...(editable ? {} : { tabindex: '-1' }),
+      },
       transformPastedHTML: sanitizePaste ? (html: string) => sanitizePastedHtml(html) : undefined,
     }),
-    [sanitizePaste],
+    [editable, sanitizePaste],
   )
 
   // 首填、重建后再填、防回写都在入口里（useNomiTiptapEditor）；这里只交 owner 与编解码。

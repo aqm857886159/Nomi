@@ -686,9 +686,31 @@ describe('写的时候看得见，没换上的拿得回来', () => {
       if (from === '点了字') await page.locator(`${RESULT} p`).click()
       await page.keyboard.press('Backspace')
       await page.keyboard.press('Delete')
-      expect(await run('statusOf', id), from).toBe('idle')
+      expect(await page.locator('[data-node]').count(), from).toBe(1)
     }
     expect(await page.locator(RESULT).locator('p').allInnerTexts()).toEqual(['她把旧船票折进口袋。'])
+  })
+
+  it.each([['能改的正文', ORIGINAL], ['只给看的正文', FUTURE]])('%s：点一下正在写的字，再按退格、删除键，写完接着按：卡都在', async (kind, body) => {
+    await styled()
+    const id = await open(body)
+    await run('select', id)
+    await run('begin', id)
+    await run('say', REWRITTEN)
+    await page.locator(`${WRITING} p`).click()
+    await settle()
+    // 点它和点正文下面一样：打的字接在他自己的字后面，不进正在写的那段。
+    if (kind === '能改的正文') {
+      await page.keyboard.type('好的')
+      expect(await seen()).toEqual([FIRST, `${SECOND}好的`, REWRITTEN])
+    }
+    for (const when of ['写着', '写完了']) {
+      if (when === '写完了') await run('end', 'finish')
+      await page.keyboard.press('Backspace')
+      await settle()
+      expect(await page.locator('[data-node]').count(), when).toBe(1)
+    }
+    if (kind === '能改的正文') expect(await seen()).toEqual([FIRST, SECOND, REWRITTEN])
   })
 
   it('一个字都没收到就停下：没有这一行', async () => {

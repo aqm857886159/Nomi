@@ -36,10 +36,12 @@ function ArrivingBody({ text }: { text: string }): JSX.Element {
  * 正在写的字：紧接在正文后面、以后要落的位置，浅一档。
  * 一开始写就把视线带到这里，跟着新字往下走（和对话里同一个库）；创作者往上滚、在正文里打字就不再跟。只在写的时候挂着，下一次重新跟。
  */
-export function ArrivingText({ text, body, bodyEmpty, scrollRegionRef }: {
+export function ArrivingText({ text, body, bodyEmpty, onPress, scrollRegionRef }: {
   text: string
   body: Editor | null
   bodyEmpty: boolean
+  /** 点在这段字上：它还不能改，写完这一块就没了，键盘不能留在这儿。 */
+  onPress: () => void
   scrollRegionRef: React.RefObject<HTMLElement | null>
 }): JSX.Element {
   const { scrollRef, contentRef, stopScroll } = useStickToBottom({ initial: 'instant', resize: 'instant' })
@@ -57,6 +59,7 @@ export function ArrivingText({ text, body, bodyEmpty, scrollRegionRef }: {
       ref={contentRef}
       data-text-writing
       data-streaming="true"
+      onMouseDown={onPress}
       className={cn(
         '[&_.ProseMirror]:!whitespace-break-spaces [&_.ProseMirror]:!pt-0 [&_.ProseMirror]:!text-nomi-ink-60',
         // 正文底下留白 12px；正文还空着时，连它那一行也让出来。

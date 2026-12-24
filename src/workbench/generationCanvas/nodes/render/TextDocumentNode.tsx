@@ -243,7 +243,16 @@ function TextDocumentNodeImpl({ node, onEditingChange }: Props): JSX.Element {
             // 能接住键盘（tabIndex）：点了正文、选了字，按键就归正文，退格不会落到画布上把整张卡删掉。
             ? <p ref={unreadRef} data-text-body-unread tabIndex={-1} className="m-0 box-border min-h-full whitespace-pre-wrap break-words p-3 text-body-sm leading-5 text-nomi-ink-80 outline-none">{bodyText}</p>
             : <EditorContent editor={editor} />}
-          {arriving ? <ArrivingText text={arriving.text} body={editor} bodyEmpty={showPlaceholder} scrollRegionRef={scrollRegionRef} /> : null}
+          {arriving ? (
+            <ArrivingText
+              text={arriving.text}
+              body={editor}
+              bodyEmpty={showPlaceholder}
+              // 和点正文下面一样：光标到他自己的字末尾。不滚动，眼前还是他点的那几个字。
+              onPress={() => { if (editor) editor.commands.focus('end', { scrollIntoView: false }); else unreadRef.current?.focus({ preventScroll: true }) }}
+              scrollRegionRef={scrollRegionRef}
+            />
+          ) : null}
         </section>
         {footer ? (
           <footer
