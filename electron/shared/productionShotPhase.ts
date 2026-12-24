@@ -244,8 +244,20 @@ export function deriveProductionShotState(run: ProductionRun | null | undefined,
 }
 
 /** 这个 Run 里提交结果未知的镜（供应商可能已经收下）：镜 id（没有就用任务 id）。常驻 Agent 读任务状态时据此被告知别再 generate。 */
-export function unknownSubmissionShotLabels(run: Pick<ProductionRun, "jobs"> | null | undefined): string[] {
-  return (run?.jobs ?? [])
+export function unknownSubmissionShotLabels(run: (Pick<ProductionRun, "jobs"> & Partial<Pick<ProductionRun, "generationPlan">>) | null | undefined): string[] {
+  const labels = new Set((run?.jobs ?? [])
     .filter((job) => productionJobOpenAs(job.status) === "needs_reconcile")
-    .map((job) => (typeof job.metadata?.shotId === "string" && job.metadata.shotId ? job.metadata.shotId : job.jobId));
+    .map((job) => (typeof job.metadata?.shotId === "string" && job.metadata.shotId ? job.metadata.shotId : job.jobId)));
+  const seenShots = new Set<string>();
+  const presentations = run?.generationPlan?.presentations ?? [];
+  for (let index = presentations.length - 1; index >= 0; index -= 1) {
+    const handOvers = presentations[index].handOvers ?? [];
+    for (let entryIndex = handOvers.length - 1; entryIndex >= 0; entryIndex -= 1) {
+      const entry = handOvers[entryIndex];
+      if (seenShots.has(entry.shotId)) continue;
+      seenShots.add(entry.shotId);
+      if (entry.settled?.outcome === "unknown") labels.add(entry.shotId);
+    }
+  }
+  return [...labels];
 }

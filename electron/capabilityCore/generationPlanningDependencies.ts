@@ -88,6 +88,8 @@ export type GenerationPlanningCoreDependencies = {
   resolveAssetReferenceIdentity?: (projectId: string, assetId: string) => AssetReferenceIdentity | undefined;
   /** 这份操作对应的制作里，提交结果未知的镜（读任务状态时逐镜告诉 Agent 别再 generate）。缺省 = 读不到制作，不加这段。 */
   unknownShotsOf?: (operation: GenerationOperation, lease: ProjectLeaseV2) => readonly string[];
+  /** Live status of a canvas single-shot Run referenced by a presentation handOver. */
+  canvasRunStatusOf?: (operation: GenerationOperation, lease: ProjectLeaseV2, canvasRunId: string) => string | undefined;
 };
 
 /** 目录给的那几样：宿主不许自己递，只能经 `catalog.openCall()` 一起来，保证同一版。 */

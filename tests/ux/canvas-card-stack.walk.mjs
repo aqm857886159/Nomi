@@ -120,7 +120,7 @@ const check = (name, ok, detail = '') => {
   if (!ok) throw new Error(`${name}${detail ? `: ${detail}` : ''}`)
 }
 
-const launched = await launchNomiApp({ name: 'canvas-card-stack', settingsDir, projectsDir, settleMs: 1000, args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] })
+const launched = await launchNomiApp({ name: 'canvas-card-stack', settingsDir, projectsDir, settleMs: 1000 })
 const { win } = launched
 
 async function dismissOnboarding() {

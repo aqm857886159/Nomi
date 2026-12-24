@@ -8,6 +8,7 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { collectRelativeDeps } from '../evals/t-text/scriptClosure.mjs'
+import { PR_BODY_CHECK_NAME, PR_BODY_WORKFLOW_NAME, isPrBodyCheckEntry, prBodyCheckVerdict } from './lib/prBodyCheck.mjs'
 import { execGhReadSync, execGhWriteSync, retryTransientSync } from './lib/transientRetry.mjs'
 import { PreflightDataError, runPreflight } from './merge-preflight.mjs'
 import { ROUTING_FILE } from './pr-judgement-lib.mjs'
@@ -105,6 +106,78 @@ const checkTimestamp = (value) => {
   return Number.isFinite(ms) ? ms : 0
 }
 
+const ACTIONS_RUN_PATH_RE = /^\/([^/]+\/[^/]+)\/actions\/runs\/([1-9]\d*)(?:\/|$)/
+
+/** 从 GitHub Actions detailsUrl 解析 `{ repo, runId }`（BigInt）；缺失、非 https://github.com 或无法解析一律返回 null。 */
+function extractActionsRunInfo(detailsUrl) {
+  if (typeof detailsUrl !== 'string' || !detailsUrl.trim()) return null
+  let parsed
+  try {
+    parsed = new URL(detailsUrl.trim())
+  } catch {
+    return null
+  }
+  if (parsed.protocol !== 'https:' || parsed.hostname.toLowerCase() !== 'github.com' || parsed.username || parsed.password) {
+    return null
+  }
+  const match = ACTIONS_RUN_PATH_RE.exec(parsed.pathname)
+  if (!match) return null
+  return {
+    repo: match[1].toLowerCase(),
+    runId: BigInt(match[2]),
+  }
+}
+
+function isCheckGroupPassing(entries, { strictSuccess = false } = {}) {
+  const isGreen = strictSuccess
+    ? (entry) => String(entry.conclusion ?? '').toUpperCase() === 'SUCCESS'
+    : (entry) => SUCCESS_CONCLUSIONS.has(String(entry.conclusion ?? '').toUpperCase())
+  if (entries.some((entry) => String(entry.status ?? '').toUpperCase() !== 'COMPLETED')) return false
+  if (entries.length === 1) return isGreen(entries[0])
+  const scored = entries.map((entry) => ({ entry, ts: checkTimestamp(entry.completedAt) || checkTimestamp(entry.startedAt) }))
+  if (scored.some((item) => item.ts === 0)) return scored.every((item) => isGreen(item.entry))
+  const maxTs = Math.max(...scored.map((item) => item.ts))
+  return scored.filter((item) => item.ts === maxTs).every((item) => isGreen(item.entry))
+}
+
+/**
+ * 找出每个 `(repo, workflowName)` 中已全部完成、无失败、且其 `Quality Gate` 检查结论严格为 `SUCCESS` 的最大数字 runId。
+ * 仅用于判定同 commit 同 workflow 的旧一轮 `CANCELLED` 条目是否已被严格更新的一轮取代；其余结论与在跑条目绝不忽略。
+ */
+function findMaxGreenQualityGateRunIds(validEntries) {
+  const runsByWorkflow = new Map()
+  for (const entry of validEntries) {
+    if (entry.__typename === 'StatusContext') continue
+    const workflow = String(entry.workflowName ?? '').trim()
+    if (!workflow) continue
+    const runInfo = extractActionsRunInfo(entry.detailsUrl)
+    if (!runInfo) continue
+    const wfKey = `${runInfo.repo}::${workflow}`
+    if (!runsByWorkflow.has(wfKey)) runsByWorkflow.set(wfKey, new Map())
+    const runMap = runsByWorkflow.get(wfKey)
+    if (!runMap.has(runInfo.runId)) runMap.set(runInfo.runId, [])
+    runMap.get(runInfo.runId).push(entry)
+  }
+
+  const maxGreenRunId = new Map()
+  for (const [wfKey, runMap] of runsByWorkflow.entries()) {
+    for (const [runId, entries] of runMap.entries()) {
+      const byName = new Map()
+      for (const entry of entries) {
+        const name = String(entry.name ?? '').trim() || '(unnamed)'
+        if (!byName.has(name)) byName.set(name, [])
+        byName.get(name).push(entry)
+      }
+      const gateEntries = byName.get('Quality Gate')
+      if (!gateEntries || !isCheckGroupPassing(gateEntries, { strictSuccess: true })) continue
+      if (![...byName.values()].every((group) => isCheckGroupPassing(group))) continue
+      const current = maxGreenRunId.get(wfKey)
+      if (current === undefined || runId > current) maxGreenRunId.set(wfKey, runId)
+    }
+  }
+  return maxGreenRunId
+}
+
 /** 校验 head 上所有检查均已完成且非失败 / 非取消；空列表或非数组一律 fail-closed。 */
 export function verifyChecksGreen(rollup) {
   if (!Array.isArray(rollup)) {
@@ -113,18 +186,51 @@ export function verifyChecksGreen(rollup) {
   if (rollup.length === 0) {
     return { ok: false, pending: [], failed: [], line: '✖ PR 当前 head 没有任何检查记录（statusCheckRollup 为空），拒绝合并' }
   }
+  const validEntries = rollup.filter((entry) => entry && typeof entry === 'object')
+  const maxGreenRunIds = findMaxGreenQualityGateRunIds(validEntries)
+  const isSupersededCancelled = (entry) => {
+    if (entry.__typename === 'StatusContext') return false
+    if (String(entry.status ?? '').toUpperCase() !== 'COMPLETED') return false
+    if (String(entry.conclusion ?? '').toUpperCase() !== 'CANCELLED') return false
+    const workflow = String(entry.workflowName ?? '').trim()
+    if (!workflow) return false
+    const runInfo = extractActionsRunInfo(entry.detailsUrl)
+    if (!runInfo) return false
+    const newerRunId = maxGreenRunIds.get(`${runInfo.repo}::${workflow}`)
+    return newerRunId !== undefined && newerRunId > runInfo.runId
+  }
+
   const byKey = new Map()
-  for (const entry of rollup) {
-    if (!entry || typeof entry !== 'object') continue
+  let superseded = 0
+  for (const entry of validEntries) {
+    if (isPrBodyCheckEntry(entry)) continue
+    if (isSupersededCancelled(entry)) {
+      superseded += 1
+      continue
+    }
     const isStatus = entry.__typename === 'StatusContext'
     const name = String(isStatus ? entry.context ?? '' : entry.name ?? '').trim() || '(unnamed)'
     const workflow = isStatus ? '' : String(entry.workflowName ?? '')
-    const key = isStatus ? `status:${name}` : `check:${workflow}::${name}`
+    const runInfo = isStatus ? null : extractActionsRunInfo(entry.detailsUrl)
+    const isCancelledCheck = !isStatus
+      && String(entry.status ?? '').toUpperCase() === 'COMPLETED'
+      && String(entry.conclusion ?? '').toUpperCase() === 'CANCELLED'
+    const key = isStatus
+      ? `status:${name}`
+      : runInfo
+        ? `check:${workflow}::${name}::run:${runInfo.repo}:${runInfo.runId}`
+        : isCancelledCheck
+          ? `check:${workflow}::${name}::cancelled-unidentifiable`
+          : `check:${workflow}::${name}`
     const label = !isStatus && workflow ? `${workflow} / ${name}` : name
     if (!byKey.has(key)) byKey.set(key, { label, runs: [] })
     byKey.get(key).runs.push(entry)
   }
-  if (byKey.size === 0) {
+  const prBodyLabel = `${PR_BODY_WORKFLOW_NAME} / ${PR_BODY_CHECK_NAME}`
+  // PR Body 允许同 commit 随正文编辑反复重跑，唯一判据归 scripts/lib/prBodyCheck.mjs；缺失时由 merge-preflight 拦截，此处不拦无 PR Body 的旧夹具。
+  const prBodyVerdict = prBodyCheckVerdict(validEntries)
+  const hasPrBody = prBodyVerdict.state !== 'missing'
+  if (byKey.size === 0 && !hasPrBody) {
     return { ok: false, pending: [], failed: [], line: '✖ PR 检查列表没有有效条目，拒绝合并' }
   }
   const isEntryGreen = (entry) => entry.__typename === 'StatusContext'
@@ -159,13 +265,19 @@ export function verifyChecksGreen(rollup) {
     const bad = latestRuns.find((item) => !isEntryGreen(item.entry))
     if (bad) failed.push(`${label} (${statusOf(bad.entry)})`)
   }
+  if (hasPrBody) {
+    if (prBodyVerdict.state === 'pending') pending.push(prBodyLabel)
+    else if (prBodyVerdict.state === 'failure') failed.push(`${prBodyLabel} (${prBodyVerdict.conclusion || 'UNKNOWN'})`)
+  }
+  const totalChecks = byKey.size + (hasPrBody ? 1 : 0)
   if (pending.length > 0 || failed.length > 0) {
     const parts = []
     if (pending.length > 0) parts.push(`仍在跑：${pending.join('、')}`)
     if (failed.length > 0) parts.push(`未通过：${failed.join('、')}`)
     return { ok: false, pending, failed, line: `✖ PR 当前 head 检查未全部通过（${parts.join('；')}）` }
   }
-  return { ok: true, pending: [], failed: [], line: `✅ PR 当前 head 全部 ${byKey.size} 项检查均已完成且通过` }
+  const suffix = superseded > 0 ? `（已忽略被更新一轮 Quality Gate 成功取代的 ${superseded} 条 CANCELLED 记录）` : ''
+  return { ok: true, pending: [], failed: [], superseded, line: `✅ PR 当前 head 全部 ${totalChecks} 项检查均已完成且通过${suffix}` }
 }
 
 /** 严格解析 CLI 参数：只允许 <PR 号>、[--repo owner/name]、[--dry-run]，拒绝任何合并策略或绕过参数。 */

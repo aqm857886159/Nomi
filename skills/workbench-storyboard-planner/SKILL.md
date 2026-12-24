@@ -30,13 +30,17 @@ metadata:
         url: https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/workbench-storyboard-planner/SKILL.md
         revision: 7a072f12d4e35d1bf341403d942e5c0c702e6c7b
         author: Nomi contributors
-        changes: Nomi adds library presentation metadata and maintains the skill body (tool names and the canvas/spend boundary track Nomi's own verb contract).
+        changes: >-
+          Nomi adds library presentation metadata, maintains the skill body (tool names and the
+          canvas/spend boundary track Nomi's own verb contract), and replaces the earlier placeholder
+          illustration with a Nomi-generated local-output 16:9 WebP cover (seedream-5-5 @ 2K, visually
+          verified clean and watermark-free).
         evidence:
         - https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/workbench-storyboard-planner/SKILL.md
       preview:
-        path: assets/cover.png
+        path: assets/cover.webp
         type: image
-        provenance: illustration
+        provenance: local-output
 license: AGPL-3.0-only
 ---
 
@@ -232,3 +236,8 @@ license: AGPL-3.0-only
 - **Urban late-night scene**：Turn a 6-paragraph story about a late commute into 6 cinematic shots.
 
 视觉锚与模式冲突：用户点名 t2v 就听用户，不自动换模式或删锚；方案摘要必须说明对应镜的参考图不会被使用，并给出换同模型 i2v / 去掉该镜视觉锚的纠正。
+
+## 扩展参考资料（按需读取）
+
+- `references/zyz-script-to-shootable/upstream-overview.md` — `script-to-shootable-storyboard`（MIT）四档修改权限与编译流程总览（已剥离 `scripts/*.mjs`）
+- `references/zyz-script-to-shootable/references/` — 抽象转可见、原子镜头规则、走位与轴线连续性、提示词编译、生成风险与返修等 18 篇参考文档

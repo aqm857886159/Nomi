@@ -189,7 +189,7 @@ async function requestVendor(
   // 误判成「网络超时」让用户白查网络（最常见来源=密钥混进中文/全角字符）。在这里先识别，
   // 抛 auth 类（不可重试）+ 说人话的 upstreamMsg，让错误卡指向「重新粘贴密钥」而非网络。
   const headerFailure = illegalHeaderRequestError(requestHeaders, { vendorKey: vendor.key, method: upperMethod, url: diagnosticUrl });
-  if (headerFailure) throw headerFailure;
+  if (headerFailure) throw Object.assign(headerFailure, { refusalCode: "request-header-invalid" as const });
   const timeoutMs = vendorHttpTimeoutMs();
   const networkMessage = (error: unknown) => redactRequestMessage(
     networkFailureDetails(error)?.message ?? (error instanceof Error ? error.message : String(error)),

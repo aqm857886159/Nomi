@@ -8,6 +8,7 @@ it('E3: retry can be clicked again after rejection/failure, while the same row r
     { pattern: /projectCanvasReadSurface$/, source: "export const withProjectAction=fn=>fn({binding:{projectId:'fixture-project'}});" },
     { pattern: /notificationPolicy$/, source: 'export const revealNotificationTarget=()=>{};export const notify=value=>window.feedbacks.push(value);' },
     { pattern: /generationRunController$/, source: "export const confirmAndRunNode=()=>{window.resendCalls++;return Promise.reject(new Error('preflight-failed'))};" },
+    { pattern: /knownVendors$/, source: 'export const isKnownVendor=()=>true;' },
   ]
   const script = await bundleProduct(`
     import React from 'react'; import {createRoot} from 'react-dom/client';

@@ -243,15 +243,15 @@ export function toolUserActionHint(code: string) {
  * 这里给不暗示能取回的那一版：动作按「有没有任务号」选（主动作重试 = 重新生成），说明换成 hintWithoutTask 词条。
  * 不在表里的类照默认。守门：narrateWithoutTask.test 遍历全部类别。
  */
-const WITHOUT_TASK_BY_KIND: Readonly<Partial<Record<GenerationReason, Pick<NomiProblemDetails, 'primary' | 'secondary'> & { hintKey: string }>>> = {
-  'retrieval-incomplete': { primary: 'retry', secondary: null, hintKey: 'generationCommon.observability.error.retrievalIncomplete.hintWithoutTask' },
-  'output-retrieval-failed': { primary: 'retry', secondary: null, hintKey: 'generationCommon.observability.error.retrievalIncomplete.hintWithoutTask' },
+const WITHOUT_TASK_BY_KIND: Readonly<Partial<Record<GenerationReason, Pick<NomiProblemDetails, 'primary' | 'secondary' | 'unchangedResend'> & { hintKey: string }>>> = {
+  'retrieval-incomplete': { primary: 'retry', secondary: null, unchangedResend: 'same-request', hintKey: 'generationCommon.observability.error.retrievalIncomplete.hintWithoutTask' },
+  'output-retrieval-failed': { primary: 'retry', secondary: null, unchangedResend: 'same-request', hintKey: 'generationCommon.observability.error.retrievalIncomplete.hintWithoutTask' },
 }
 
 /** 这一类失败在「没有可以再查的任务」时的说明键与动作；`null` = 照默认。 */
-export function withoutTaskOfKind(kind: GenerationReason): { hintKey: string; primary: GenerationErrorAction; secondary: GenerationErrorAction | null } | null {
+export function withoutTaskOfKind(kind: GenerationReason): (Pick<NomiProblemDetails, 'primary' | 'secondary' | 'unchangedResend'> & { hintKey: string }) | null {
   const entry = WITHOUT_TASK_BY_KIND[kind]
-  return entry ? { hintKey: entry.hintKey, primary: entry.primary, secondary: entry.secondary } : null
+  return entry ?? null
 }
 
 export type FailureRunFacts = Readonly<{ taskId?: string; productionRunId?: string; isProductionRecord: boolean }>
@@ -261,9 +261,9 @@ export type FailureRunFacts = Readonly<{ taskId?: string; productionRunId?: stri
  * 没有可再查的任务（无任务号、也不是制作记录）→ 用无任务那一版；有任务号且不是制作 Run → 把「去任务面板」换成「去重新取回」。
  */
 export function failureActionsFor(
-  decision: Pick<NomiProblemDetails, 'kind' | 'primary' | 'secondary'>,
+  decision: Pick<NomiProblemDetails, 'kind' | 'primary' | 'secondary' | 'unchangedResend'>,
   run?: FailureRunFacts,
-): { primary: GenerationErrorAction; secondary: GenerationErrorAction | null; hintKey: string | null } {
+): Pick<NomiProblemDetails, 'primary' | 'secondary' | 'unchangedResend'> & { hintKey: string | null } {
   const hasTask = Boolean(run?.taskId?.trim())
   const withoutTask = decision.primary !== 'release-regenerate' && !hasTask && !run?.isProductionRecord
     ? withoutTaskOfKind(decision.kind) : null
@@ -272,6 +272,7 @@ export function failureActionsFor(
   return {
     primary: primary === 'view-task' && hasTask && !run?.productionRunId ? 'open-recoverable' : primary,
     secondary,
+    unchangedResend: withoutTask?.unchangedResend ?? decision.unchangedResend,
     hintKey: withoutTask?.hintKey ?? null,
   }
 }
@@ -284,6 +285,20 @@ type FailureButtons = Readonly<{ primary: GenerationErrorAction; secondary: Gene
  */
 export function offersPaidRerun(actions: FailureButtons): boolean {
   return actions.primary === 'retry' || actions.secondary === 'retry'
+}
+
+/** 对话条上表里没有可摆的动作时，还给不给「重试」：要改节点参考才能过的不给（那里没有改参考的去处，原样再按不会成）。 */
+export function allowsFallbackRetry({ unchangedResend }: Pick<NomiProblemDetails, 'unchangedResend'>): boolean {
+  return unchangedResend !== 'trimmed-request'
+}
+
+/**
+ * 整组「重试失败的 N 个」和任务中心「全部重试」带不带上。只读表里那一句「原样再发会怎样」，不按按钮名猜：
+ * 发同一份的、还会停在本机的带上（后者一个请求都不发）；会改少了再发的不带——批量一点就少发几张参考还照常收钱，
+ * 创作者事先看不到。那种节点改好参考后在节点上点「生成」，或在「整组生成」的勾选卡里勾上。
+ */
+export function joinsBatchRetry({ unchangedResend }: Pick<NomiProblemDetails, 'unchangedResend'>): boolean {
+  return unchangedResend === 'same-request' || unchangedResend === 'stops-here'
 }
 
 /**
