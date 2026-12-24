@@ -83,9 +83,9 @@ const nestedParameters = { seed: 7, aspect_ratio: '16:9', hd: true };
 export const L1_SCENARIOS: readonly L1Scenario[] = [
   scenario('D1', 'document', 'Read a draft and append its ending', [turn('Read and finish the draft.',
     calls(read('read-d1')), calls(write('write-d1', 'append', ' End.', 1)), say('The ending is appended.'))], { finalDocument: 'Opening. End.' }),
-  scenario('D2', 'document', 'Replace selected prose then insert a heading', [turn('Replace the selection and add a heading.',
-    calls(write('replace-d2', 'replace_selection', 'Scene', 1)), calls(write('insert-d2', 'insert', 'Title: ', 2)), say('The scene has a heading.'))],
-    { selection: { from: 0, to: 'Opening'.length }, finalDocument: 'Title: Scene.' }),
+  scenario('D2', 'document', 'Replace selected prose then go on from the cursor', [turn('Replace the selection and add a word after it.',
+    calls(write('replace-d2', 'replace_selection', 'Scene', 1)), calls(write('insert-d2', 'insert', ' opens', 2)), say('The scene goes on.'))],
+    { selection: { from: 0, to: 'Opening'.length }, finalDocument: 'Scene opens.' }),
   scenario('D3', 'document', 'Think, explain and issue two writes in one reply', [turn('Add two closing beats.', {
     ...calls(write('first-d3', 'append', ' One.', 1), write('second-d3', 'append', ' Two.', 2)),
     parts: [thinking('Keep the beats in order.'), text('I will add both beats.'),

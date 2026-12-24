@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { buildRenderManifestRequest } from './renderManifest'
+import type { LocalTimeline } from './timelineMedia'
 import type { TimelineClip, TimelineState, TimelineTrack } from '../timeline/timelineTypes'
 
-function makeTimeline(tracks: TimelineTrack[] = []): TimelineState {
+/** 这里的片段地址都写成本机的，等于素材已经存好。 */
+function makeTimeline(tracks: TimelineTrack[] = []): LocalTimeline {
   return {
     version: 1,
     fps: 30,
@@ -10,7 +12,7 @@ function makeTimeline(tracks: TimelineTrack[] = []): TimelineState {
     playheadFrame: 0,
     tracks,
     textClips: [],
-  }
+  } as TimelineState as LocalTimeline
 }
 
 function makeClip(overrides: Partial<TimelineClip> = {}): TimelineClip {
@@ -31,6 +33,12 @@ function makeClip(overrides: Partial<TimelineClip> = {}): TimelineClip {
 }
 
 describe('buildRenderManifestRequest', () => {
+  it('没先把素材存到本机的时间轴，编译就过不去（下一个导出入口漏了这步也一样）', () => {
+    const notSaved: TimelineState = makeTimeline()
+    // @ts-expect-error 普通时间轴里可能还有网页链接：先过 saveTimelineMedia。
+    expect(buildRenderManifestRequest({ projectId: 'project-1', timeline: notSaved, aspectRatio: '16:9', resolution: '1080p', quality: 'standard', preset: 'publish' })).toBeTruthy()
+  })
+
   it('creates a 1080x1920 profile for 1080p 9:16 exports', () => {
     const request = buildRenderManifestRequest({
       projectId: 'project-1',
@@ -75,7 +83,7 @@ describe('buildRenderManifestRequest', () => {
     const clip = makeClip({ frameCount: 100, offsetStartFrame: 12, offsetEndFrame: 20 })
     const request = buildRenderManifestRequest({
       projectId: 'project-1',
-      timeline: makeTimeline([{ id: 'videoTrack', type: 'video', label: 'Video', clips: [clip] }]),
+      timeline: makeTimeline([{ id: 'videoTrack', type: 'visual', label: 'Video', clips: [clip] }]),
       aspectRatio: '16:9',
       resolution: '1080p',
       quality: 'high',
@@ -107,7 +115,7 @@ describe('buildRenderManifestRequest', () => {
     const clip = makeClip({ frameCount: 30, offsetStartFrame: 0, offsetEndFrame: 0 })
     const request = buildRenderManifestRequest({
       projectId: 'project-1',
-      timeline: makeTimeline([{ id: 'videoTrack', type: 'video', label: 'Video', clips: [clip] }]),
+      timeline: makeTimeline([{ id: 'videoTrack', type: 'visual', label: 'Video', clips: [clip] }]),
       aspectRatio: '16:9',
       resolution: '1080p',
       quality: 'high',
@@ -123,7 +131,7 @@ describe('buildRenderManifestRequest', () => {
   it('exposes diagnostics for thin timeline model limitations without fake tracks', () => {
     const request = buildRenderManifestRequest({
       projectId: 'project-1',
-      timeline: makeTimeline([{ id: 'imageTrack', type: 'image', label: 'Images', clips: [makeClip({ type: 'image' })] }]),
+      timeline: makeTimeline([{ id: 'imageTrack', type: 'visual', label: 'Images', clips: [makeClip({ type: 'image' })] }]),
       aspectRatio: '1:1',
       resolution: '1080p',
       quality: 'standard',
@@ -146,7 +154,7 @@ describe('buildRenderManifestRequest', () => {
     const plainClip = makeClip({ id: 'clip-plain', sourceNodeId: 'asset-plain', startFrame: 40, endFrame: 70 })
     const request = buildRenderManifestRequest({
       projectId: 'project-1',
-      timeline: makeTimeline([{ id: 'videoTrack', type: 'video', label: 'Video', clips: [framedClip, plainClip] }]),
+      timeline: makeTimeline([{ id: 'videoTrack', type: 'visual', label: 'Video', clips: [framedClip, plainClip] }]),
       aspectRatio: '16:9',
       resolution: '1080p',
       quality: 'standard',
@@ -174,7 +182,7 @@ describe('buildRenderManifestRequest', () => {
     })
     const request = buildRenderManifestRequest({
       projectId: 'project-1',
-      timeline: makeTimeline([{ id: 'videoTrack', type: 'video', label: 'Video', clips: [processed, legacy, explicitDefaults] }]),
+      timeline: makeTimeline([{ id: 'videoTrack', type: 'visual', label: 'Video', clips: [processed, legacy, explicitDefaults] }]),
       aspectRatio: '16:9',
       resolution: '1080p',
       quality: 'standard',
@@ -210,7 +218,7 @@ describe('buildRenderManifestRequest', () => {
     })
     const request = buildRenderManifestRequest({
       projectId: 'project-1',
-      timeline: makeTimeline([{ id: 'videoTrack', type: 'video', label: 'Video', clips: [firstResult, secondResult] }]),
+      timeline: makeTimeline([{ id: 'videoTrack', type: 'visual', label: 'Video', clips: [firstResult, secondResult] }]),
       aspectRatio: '16:9',
       resolution: '1080p',
       quality: 'standard',
@@ -237,7 +245,7 @@ describe('buildRenderManifestRequest', () => {
     const tail = makeClip({ id: 'clip-img-tail', sourceNodeId: 'node-img', type: 'image', url: 'file:///project/media/still.png', startFrame: 30, endFrame: 60 })
     const request = buildRenderManifestRequest({
       projectId: 'project-1',
-      timeline: makeTimeline([{ id: 'imageTrack', type: 'image', label: 'Images', clips: [head, tail] }]),
+      timeline: makeTimeline([{ id: 'imageTrack', type: 'visual', label: 'Images', clips: [head, tail] }]),
       aspectRatio: '16:9',
       resolution: '1080p',
       quality: 'standard',
@@ -256,7 +264,7 @@ describe('buildRenderManifestRequest', () => {
 
     const request = buildRenderManifestRequest({
       projectId: 'project-1',
-      timeline: makeTimeline([{ id: 'videoTrack', type: 'video', label: 'Video', clips: [silentClip, probedClip] }]),
+      timeline: makeTimeline([{ id: 'videoTrack', type: 'visual', label: 'Video', clips: [silentClip, probedClip] }]),
       aspectRatio: '4:5',
       resolution: '720p',
       quality: 'standard',
@@ -279,7 +287,7 @@ describe('buildRenderManifestRequest', () => {
     const request = buildRenderManifestRequest({
       projectId: 'project-1',
       timeline: {
-        ...makeTimeline([{ id: 'videoTrack', type: 'video', label: 'Video', clips: [first, second] }]),
+        ...makeTimeline([{ id: 'videoTrack', type: 'visual', label: 'Video', clips: [first, second] }]),
         transitions: [{ fromClipId: 'clip-a', toClipId: 'clip-b', type: 'dissolve', durationFrames: 6 }],
       },
       aspectRatio: '16:9',

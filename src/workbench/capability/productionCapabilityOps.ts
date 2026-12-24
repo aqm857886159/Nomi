@@ -3,7 +3,7 @@ import { useGenerationCanvasStore } from '../generationCanvas/store/generationCa
 import { useWorkbenchStore } from '../workbenchStore'
 import { arrangeStoryboardToTimeline } from '../generationCanvas/agent/sendStoryboardToTimeline'
 import { createTimelineExportManifest } from '../export/exportApi'
-import { exportTimelineToWebm } from '../export/timelineWebmExport'
+import { saveTimelineMedia, TimelineMediaError } from '../export/timelineMedia'
 import { mapShotVerifyReportToProductionVerdicts } from '../generationCanvas/agent/shotVerify'
 import { verifyShotsAndReport, isShotVerifyEnabled } from '../generationCanvas/agent/shotVerifyStore'
 import { assertDraftFilmReady, draftFilmTimelineFromState } from '../preview/timelineSubtitleTransitionContract'
@@ -124,7 +124,7 @@ export async function arrangeProductionShots(ids: unknown) {
   }
 }
 
-export async function exportProductionTimeline(projectId: string, runId: unknown, capture: boolean) {
+export async function exportProductionTimeline(projectId: string, runId: unknown) {
   const state = useWorkbenchStore.getState()
   // Production Run exports are the final quality gate: a rough cut without
   // captions or a complete shot sequence must stop with an actionable
@@ -133,21 +133,15 @@ export async function exportProductionTimeline(projectId: string, runId: unknown
   if (typeof runId === 'string' && runId.trim()) {
     assertDraftFilmReady(draftFilmTimelineFromState(state.timeline))
   }
-  const aspectRatio = selectCompositionAspectRatio(state)
-  const { timeline, manifest } = createTimelineExportManifest({
+  const timeline = await saveTimelineMedia({ projectId, timeline: state.timeline, generationNodes: useGenerationCanvasStore.getState().nodes })
+    .catch((error: unknown) => { if (error instanceof TimelineMediaError) return error; throw error })
+  if (timeline instanceof TimelineMediaError) return { stopped: timeline.message }
+  const { manifest } = createTimelineExportManifest({
     projectId,
-    timeline: state.timeline,
-    aspectRatio,
+    timeline,
+    aspectRatio: selectCompositionAspectRatio(state),
     resolution: selectCompositionResolution(state),
     quality: selectCompositionQuality(state),
-    generationNodes: useGenerationCanvasStore.getState().nodes,
   })
-  if (!capture) return { manifest }
-  const webm = await exportTimelineToWebm({
-    timeline,
-    aspectRatio,
-    width: manifest.profile.width,
-    autoDownload: false,
-  })
-  return { webmBytes: await webm.arrayBuffer() }
+  return { manifest }
 }

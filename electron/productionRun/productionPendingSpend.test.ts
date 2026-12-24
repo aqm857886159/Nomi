@@ -148,9 +148,13 @@ describe("付费卡的宿主投影", () => {
     expect(projectPendingSpendConfirm(approvedGate)).toBeUndefined();
   });
 
-  it("外部 MCP 宿主发起的那笔不进面板：它的用户此刻没在看这块面板", () => {
-    expect(projectPendingSpendConfirm(run({ origin: { host: "semantic-mcp" } }))).toBeUndefined();
-    expect(projectPendingSpendConfirm(run({ origin: { host: "codex" } }))).toBeUndefined();
+  it("MCP / ACP 宿主与内置 Agent 共用同一张付费卡；画布直点与非法 host 不投影", () => {
+    expect(projectPendingSpendConfirm(run({ origin: { host: "semantic-mcp" } }))).toBeDefined();
+    expect(projectPendingSpendConfirm(run({ origin: { host: "codex" } }))).toBeDefined();
+    expect(projectPendingSpendConfirm(run({ origin: { host: "nomi-acp" } }))).toBeDefined();
+    expect(projectPendingSpendConfirm(run({ origin: { host: "canvas" } }))).toBeUndefined();
+    expect(projectPendingSpendConfirm(run({ origin: { host: "" } }))).toBeUndefined();
+    expect(projectPendingSpendConfirm(run({ origin: { host: "INVALID HOST" } }))).toBeUndefined();
   });
 
   it("多镜只投影这一次摆出来的那些；镜号是这一镜在草稿里的位置（和节点上的镜号同源），不是卡上第几张", () => {

@@ -33,6 +33,7 @@ import {
   resolveRunningCancelKind,
   failureLeadOf,
   retryActionFor,
+  fixOnlyActionFor,
   summarizeTaskCenterRows,
   type RankedRow,
   type TaskCenterSummary,
@@ -168,8 +169,9 @@ function attemptControls(
       const error = (useNodeState && node?.error) || entry?.error || run?.error || ''
       const failure = generationFailureActions(error, run ?? node?.runs?.[0])
       if (offersPaidRerun(failure)) {
-        return { cancel: 'none', action: retryActionFor(draftTaskId, nodeId, node, now, latest, failureLeadOf(failure)) }
+        return { cancel: 'none', action: retryActionFor(draftTaskId, nodeId, node, now, latest, failureLeadOf(failure), failure.actionContext) }
       }
+      if (!recoverable) return { cancel: 'none', action: fixOnlyActionFor(failure, nodeId, node, latest) }
     }
   }
   if (recoverable) return { cancel: 'none', action: { kind: 'recover_generation', nodeId } }

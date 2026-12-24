@@ -4,9 +4,9 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 //   2 `/` 菜单「提示词」分段列出内置与公开库条目，点选后在输入框上方挂上提示词芯片（IconBulb），点 `×` 可移除；
 //   3 提示词库抽屉新建自定义提示词 → 同步出现在 `/` 菜单「提示词 · 我的」→ 点选挂芯片，点 `×` 可移除。
 import { launchNomiApp } from './_launchApp.mjs'
-import { clickOrFail, expectVisible, expectCount, expectAbsent, proveProbe, screenshotSettled } from './_assert.mjs'
+import { clickOrFail, expectVisible, expectAbsent, proveProbe, screenshotSettled } from './_assert.mjs'
 import { closeRailDrawer, openRailDrawer, switchWorkspace } from './_shell.mjs'
-import { COMPOSER, COMPOSER_INPUT, COMPOSER_SKILL, CREATION_PANEL, SKILL_POPOVER, expectComposerText } from './agent-runtime-walk-support.mjs'
+import { COMPOSER, COMPOSER_INPUT, COMPOSER_SKILL, CREATION_PANEL, agentSlashMenu, expectComposerText } from './agent-runtime-walk-support.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -75,7 +75,6 @@ const legacyPicker = () => win.locator('[data-creation-prompt-picker="true"]')
 const composer = () => win.locator(`${CREATION_PANEL} ${COMPOSER}`).first()
 const composerInput = () => composer().locator(COMPOSER_INPUT).first()
 const skillButton = () => composer().locator(COMPOSER_SKILL).first()
-const skillPopover = () => composer().locator(SKILL_POPOVER).first()
 const promptChip = () => composer().locator('[data-v4-chip="prompt"]').first()
 
 try {
@@ -92,25 +91,24 @@ try {
   await expect(skillButton()).toHaveAttribute('aria-pressed', 'false')
   record('① 旧选择器已退役、底栏 Skill 入口就绪', true, 'data-creation-prompt-picker=0 且底栏 Skill 钮可见')
 
-  // ② 输入 `/` 打开命令弹层并切到「提示词」分类，验证内置/公开库条目可选。
+  // ② 输入 `/` 打开命令弹层并搜索提示词，验证内置/公开库条目可选。
   await composerInput().click()
   await win.keyboard.type('/')
-  await expectVisible(skillPopover(), '输入 `/` 后命令弹层未打开')
-  const categoryButtons = skillPopover().locator('button[aria-pressed]')
-  await expectCount(categoryButtons, 3, '命令弹层应有 3 个分类（全部/技能/提示词）')
-  await clickOrFail(categoryButtons.nth(2), '切换到「提示词」分类')
-  const promptRows = skillPopover().locator('[data-v4-command^="prompt:"]:visible')
+  const skillPopover = await agentSlashMenu(composer())
+  await expectVisible(skillPopover, '输入 `/` 后命令弹层未打开')
+  await expectVisible(skillPopover.locator('[data-v4-command^="skill:"]').first(), '技能行应可见')
+  await win.keyboard.insertText('人物三视图')
+  const promptRows = skillPopover.locator('[data-v4-command^="prompt:"]:visible')
   await expectVisible(promptRows.first(), '「提示词」分类下应当列出库条目')
   await snap('01-slash-prompts-open')
   const promptRowCount = await promptRows.count()
   record('② `/` 菜单「提示词」段列出库条目', promptRowCount > 0, `共列出 ${promptRowCount} 条提示词条目`)
 
   // ③ 从 `/` 搜索并选中库条目 → 挂上提示词芯片（IconBulb），点 × 可移除。
-  await skillPopover().locator('[data-library-search]').fill('人物三视图')
-  const builtinRow = skillPopover().locator('[data-v4-command="prompt:effect-character-three-view"]').first()
+  const builtinRow = skillPopover.locator('[data-v4-command="prompt:effect-character-three-view"]').first()
   await expectVisible(builtinRow, '`/` 搜索「人物三视图」应当出现对应提示词条目')
   await clickOrFail(builtinRow, '点选内置提示词「人物三视图」')
-  await expect(skillPopover()).toBeHidden()
+  await expect(skillPopover).toBeHidden()
   await expectComposerText(composerInput(), '', '选中后应清空 `/` 草稿')
   await expectVisible(promptChip(), '选中后输入框上方应挂上提示词芯片')
   await expect(promptChip().locator('[data-v4-chip-icon="prompt"]')).toBeVisible()
@@ -143,12 +141,12 @@ try {
   // ⑤ 回到 `/` 菜单选中刚建的自定义提示词 → 挂芯片 + 移除验证。
   await composerInput().click()
   await win.keyboard.type('/口播带货体')
-  await expectVisible(skillPopover(), '输入 `/口播带货体` 后命令弹层未打开')
-  const customRow = skillPopover().locator('[data-v4-command^="prompt:"]', { hasText: '口播带货体' }).first()
+  await expectVisible(skillPopover, '输入 `/口播带货体` 后命令弹层未打开')
+  const customRow = skillPopover.locator('[data-v4-command^="prompt:"]', { hasText: '口播带货体' }).first()
   await expectVisible(customRow, '新建的「口播带货体」应当出现在 `/` 菜单里')
   await snap('05-slash-with-custom')
   await clickOrFail(customRow, '点选自定义提示词「口播带货体」')
-  await expect(skillPopover()).toBeHidden()
+  await expect(skillPopover).toBeHidden()
   await expectVisible(promptChip(), '选中自定义提示词后应挂上提示词芯片')
   await expect(promptChip().locator('[data-v4-chip-icon="prompt"]')).toBeVisible()
   await expect(promptChip()).toContainText('口播带货体')

@@ -24,3 +24,6 @@ for (const file of files) {
 }
 process.exit(blocked ? 2 : 0)
 ' "$repo"
+rc=$?
+[ "$rc" -eq 2 ] && exit 2
+exit 0

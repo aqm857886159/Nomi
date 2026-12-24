@@ -4,19 +4,9 @@
       "count": 1
     }
   },
-  "electron/agentLane/laneLegacyMigration.mts": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "electron/agentLane/lanePhaseTiming.mts": {
     "complexity": {
       "count": 1
-    }
-  },
-  "electron/agentLane/laneProviderGuard.mts": {
-    "vendor-failure-one-home/no-restricted-syntax": {
-      "count": 2
     }
   },
   "electron/agentLane/laneSessionV4Migration.mts": {
@@ -102,11 +92,6 @@
   "electron/assets/projectAssetStore.ts": {
     "hot-path-sync-fs/no-restricted-syntax": {
       "count": 12
-    }
-  },
-  "electron/assets/projectCacheFile.ts": {
-    "hot-path-sync-fs/no-restricted-syntax": {
-      "count": 1
     }
   },
   "electron/assets/providerMediaFetch.ts": {
@@ -294,22 +279,17 @@
   },
   "electron/export/exportJobs.ts": {
     "hot-path-sync-fs/no-restricted-syntax": {
-      "count": 6
+      "count": 1
     }
   },
   "electron/export/exportPaths.ts": {
     "hot-path-sync-fs/no-restricted-syntax": {
-      "count": 5
-    }
-  },
-  "electron/export/exportTempInput.ts": {
-    "hot-path-sync-fs/no-restricted-syntax": {
-      "count": 11
+      "count": 4
     }
   },
   "electron/export/ffmpegRunner.ts": {
     "hot-path-sync-fs/no-restricted-syntax": {
-      "count": 12
+      "count": 2
     }
   },
   "electron/export/mediaProbe.ts": {
@@ -483,18 +463,8 @@
       "count": 1
     }
   },
-  "electron/shared/contracts/ipcInvokeFailure.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "electron/shared/decideShotClaim.ts": {
     "complexity": {
-      "count": 1
-    }
-  },
-  "electron/shared/generationFailureDetect.ts": {
-    "vendor-failure-one-home/no-restricted-syntax": {
       "count": 1
     }
   },
@@ -504,6 +474,11 @@
     }
   },
   "electron/shared/observability/errorTaxonomy.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "electron/shared/productionGenerationPresentation.ts": {
     "complexity": {
       "count": 1
     }
@@ -1194,11 +1169,6 @@
       "count": 1
     }
   },
-  "src/ui/onboarding/ApimartConnectPage.tsx": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "src/ui/onboarding/ConnectAssistantCard.tsx": {
     "complexity": {
       "count": 1
@@ -1239,6 +1209,11 @@
       "count": 1
     }
   },
+  "src/workbench/ai/v4/AgentPanelV4Composer.tsx": {
+    "complexity": {
+      "count": 1
+    }
+  },
   "src/workbench/ai/v4/AgentPanelV4Panel.tsx": {
     "complexity": {
       "count": 1
@@ -1250,6 +1225,11 @@
     }
   },
   "src/workbench/capability/multiShotCanvasLanding.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/workbench/creation/aiRewrite/AiRewriteBar.tsx": {
     "complexity": {
       "count": 1
     }
@@ -1299,6 +1279,11 @@
       "count": 1
     }
   },
+  "src/workbench/generationCanvas/nodes/NodeErrorReport.tsx": {
+    "complexity": {
+      "count": 1
+    }
+  },
   "src/workbench/generationCanvas/nodes/NodeGenerationComposer.tsx": {
     "complexity": {
       "count": 1
@@ -1335,6 +1320,11 @@
     }
   },
   "src/workbench/generationCanvas/nodes/useNodeModelAutoSelect.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/workbench/generationCanvas/runner/catalogTaskActions.ts": {
     "complexity": {
       "count": 1
     }
@@ -1510,11 +1500,6 @@
   "tests/ux/agent-runtime-fixture.test.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 2
-    }
-  },
-  "tests/ux/agent-runtime-video-export.walk.mjs": {
-    "preserve-caught-error": {
-      "count": 1
     }
   },
   "tests/ux/agent-runtime-walk-support.test.mjs": {

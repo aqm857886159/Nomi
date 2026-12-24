@@ -22,7 +22,7 @@ import type {
 
 import { getDesktopLocale, type DesktopLocale } from '../desktopLocale.js';
 import type { LaneSkillIndexEntry } from '../shared/agentLane/laneContracts.js';
-import { readSkillCuration } from '../shared/skillCuration.js';
+import { readSkillCuration, resolveSkillIndexTier } from '../shared/skillCuration.js';
 import { frontmatterString, parseSkillFrontmatter } from '../skills/skillFrontmatter.js';
 import { migrateLegacySkillManifest } from '../skills/skillManifestMigration.js';
 import { readSkillManifest } from '../skills/skillManifestSchema.js';
@@ -386,7 +386,8 @@ const EMPTY_INDEX: LaneSkillIndex = Object.freeze({
 function fingerprint(records: readonly SkillRecord[], locale: DesktopLocale): string {
   return `${locale}\u0002` + records
     .map((record) => [record.filePath, record.name, resolveSkillIndexDescription(record, locale),
-      record.disableModelInvocation === true ? '1' : '0', record.requiresCodingTools ? '1' : '0', record.contentHash].join('\u0000'))
+      record.disableModelInvocation === true ? '1' : '0', record.requiresCodingTools ? '1' : '0',
+      resolveSkillIndexTier(record), record.contentHash].join('\u0000'))
     .join('\u0001');
 }
 
@@ -410,8 +411,9 @@ export function createLaneSkillIndexSource(
       if (seen === next) return index;
       const entries = records.map((record) => toLaneSkillIndexEntryForLocale(record, locale));
       const trustedSkillRoots = [...new Set(records.map((record) => record.packageDir))];
-      const promptSection = entries.length > 0
-        ? renderLaneSkillSection(await (formatter ??= loadFormatter()), entries)
+      const promptEntries = entries.filter((_, i) => resolveSkillIndexTier(records[i]) !== 'search-only');
+      const promptSection = promptEntries.length > 0
+        ? renderLaneSkillSection(await (formatter ??= loadFormatter()), promptEntries)
         : '';
       index = Object.freeze({ entries, trustedSkillRoots, promptSection });
       seen = next;

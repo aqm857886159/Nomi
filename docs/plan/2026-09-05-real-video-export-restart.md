@@ -22,7 +22,7 @@
 
 ## 独立覆盖设计
 
-新增 `tests/ux/agent-runtime-video-export.walk.mjs`，不改变五阶段 runner 的断言或语义。走查保存：
+新增 `tests/ux/generated-video-export-restart.walk.mjs`，不改变五阶段 runner 的断言或语义。走查保存：
 
 - provider wire request（模型、prompt、参考/比例参数）及 loopback paid-call 计数；
 - 返回 MP4 的字节数、`ffprobe` 视频流、时长和 `nomi-local` 项目资产路径；

@@ -32,6 +32,18 @@
       "symbol": "bodyReferenceSupport"
     },
     {
+      "path": "electron/catalog/referenceReachability.ts",
+      "symbol": "modeSlotReach"
+    },
+    {
+      "path": "electron/catalog/taskParamsGuard.ts",
+      "symbol": "unreachableReferenceLabels"
+    },
+    {
+      "path": "electron/catalog/taskParamsGuard.ts",
+      "symbol": "imageEditGuardRefusal"
+    },
+    {
       "path": "electron/catalog/taskParams.ts",
       "symbol": "headlessReferenceOverlay"
     },

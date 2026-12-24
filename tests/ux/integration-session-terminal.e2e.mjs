@@ -1,33 +1,18 @@
-// 真机验收：接入验证会话「一定落终态 + certifying 一定能取消」（2026-09-15）
+// 真机验收：接入验证会话「一定落终态」（2026-09-15），花真钱，只跑一条 DeepSeek 官方 OpenAI 兼容端点。
 //
-// 为什么走 MCP 而不是点界面：用户 09-11/09-12 撞到的那次死锁就是从外部宿主
-// （WorkBuddy）驱动 `nomi_model_setup` 撞的——run 卡在 certifying、cancel 被拒、
-// 只能重启 app。要在真机上复现「同一条路」，就得走同一条路：真实 Electron 主进程、
-// 真实 stdio MCP 通道、隔离 profile、真实密钥与真实上游端点。
+// 为什么走 MCP 而不是点界面：用户 09-11/09-12 撞到的那次死锁就是从外部宿主（WorkBuddy）驱动
+// `nomi_model_setup` 撞的。要走同一条路：开着的 Nomi（隔离 profile）+ 真实 stdio MCP 通道 + 真实密钥与上游。
+// 「certifying 一定能取消」由 electron/integrationCertification/integrationSessionTerminal.test.ts 盖。
 //
-// 用法：
-//   pnpm build && source ~/.nomi-secrets.env && node tests/ux/integration-session-terminal.e2e.mjs
-//   （没有 DEEPSEEK_API_KEY 时 A 臂自动跳过，B 臂照跑——B 臂零额度、零外网。）
-//
-// A 臂（真花钱那条路，DeepSeek 官方 OpenAI 兼容端点）：
-//   begin → open_credentials（真人在一次性安全页里贴真 key）→ propose → start
-//   → 轮询到**终态**。证的是本轮把结果回写改成「先攒局部变量再查终态」之后，
-//   正常路径照旧能落 completed（回归保护）。
-//
-// B 臂（本轮真正修的那三个窗口里最容易复现的一个，零额度）：
-//   `comfyui-workflow` 会话指向一个**只接受连接、永不回应**的本机 socket
-//   → certifyComfy 挂住 → 会话停在 certifying。此时：
-//     ① cancel 必须返回 cancelled（修前这里抛 "Cannot cancel certification in progress"）
-//     ② 迟到的认证结果不许把已取消的会话复活
-//   这条路是**免费自检**，压根不创建 providerAdapter 的 run，所以 09-12 那一版的
-//   run 层保证一个字都覆盖不到它。
+// 用法：pnpm build && source ~/.nomi-secrets.env && NOMI_SPEND_OK=1 node tests/ux/integration-session-terminal.e2e.mjs
 import fs from 'node:fs'
-import net from 'node:net'
 import { paidProviderKey } from './_paidProviderKey.mjs'
+import { launchNomiApp } from './_launchApp.mjs'
+import { buildWorld } from './_world.mjs'
+import { WALK_SKIPPED_EXIT_CODE } from './_walkSkipCode.mjs'
 import path from 'node:path'
 import {
   assertBuilt,
-  makeIsolatedDirs,
   parseToolResult,
   spawnMcpStdioClient,
 } from './_mcpJourney.mjs'
@@ -49,27 +34,13 @@ function stableIsolatedDirs(tempRoot) {
   fs.rmSync(tempRoot, { recursive: true, force: true })
   const dirs = {
     tempRoot,
-    settingsDir: tempRoot,
+    settingsDir: path.join(tempRoot, 'settings'),
     userDataDir: path.join(tempRoot, 'user-data'),
     projectsDir: path.join(tempRoot, 'projects'),
     capabilityDir: path.join(tempRoot, 'capability'),
   }
   for (const dir of Object.values(dirs)) fs.mkdirSync(dir, { recursive: true })
   return dirs
-}
-
-/** 只接受 TCP 连接、永不写一个字节的上游：吊死一条认证的最便宜也最真实的方式。 */
-async function startBlackHole() {
-  const sockets = []
-  const server = net.createServer((socket) => { sockets.push(socket) })
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
-  return {
-    baseUrl: `http://127.0.0.1:${server.address().port}`,
-    close: async () => {
-      for (const socket of sockets) socket.destroy()
-      await new Promise((resolve) => server.close(resolve))
-    },
-  }
 }
 
 /** 轮询会话阶段直到终态。不用私有墙钟 waitFor（R18）：读的是产品自己的投影。 */
@@ -91,6 +62,11 @@ async function realProviderArm(apiKey) {
   // （integration-session-terminal.walk.mjs）直接拿这份真实认证结果起界面截图，
   // 不重跑一次真实请求、也不去动用户真实资料库。
   const dirs = stableIsolatedDirs(path.join(EVIDENCE, 'profile-arm-a'))
+  // 外部客户端连的是开着的 Nomi：先起它，转发口从 capability 目录读到它的端口。
+  const world = buildWorld({ rootDir: dirs.tempRoot, settingsDir: dirs.settingsDir, projectsDir: dirs.projectsDir, builtinSeeds: false, projects: [] })
+  const gui = await launchNomiApp({ name: 'integration-session-terminal', world, capabilityDir: dirs.capabilityDir, settleMs: 0, syntheticCredentialStorage: true })
+  const endpointFile = path.join(dirs.capabilityDir, 'mcp-http.json')
+  for (let waited = 0; waited < 10_000 && !fs.existsSync(endpointFile); waited += 100) await delay(100)
   const mcp = spawnMcpStdioClient({
     ...dirs,
     capabilities: { elicitation: { form: {}, url: {} } },
@@ -156,98 +132,18 @@ async function realProviderArm(apiKey) {
     return final
   } finally {
     await mcp.terminate()
-  }
-}
-
-// ── B 臂：免费自检那条路吊死之后，certifying 必须有出口 ────────────────────
-async function escapeHatchArm() {
-  const hole = await startBlackHole()
-  const dirs = makeIsolatedDirs('nomi-session-terminal-hatch-')
-  const mcp = spawnMcpStdioClient({
-    ...dirs,
-    capabilities: { elicitation: { form: {}, url: {} } },
-    clientInfo: { name: 'Claude Code', version: 'integration-session-terminal' },
-    syntheticCredentialStorage: true,
-    tracePath: path.join(EVIDENCE, 'arm-b-escape-hatch.jsonl'),
-  })
-  try {
-    await mcp.initialize(20_000)
-    const begun = parseToolResult(await mcp.callTool('nomi_model_setup', {
-      action: 'connect_provider',
-      name: '吊死的本机 ComfyUI',
-      suggestedBaseUrl: hole.baseUrl,
-    }, { timeoutMs: 120_000 }))
-    check(!begun.isError, 'B1 connect_provider 建出接入会话（免费自检那条路）', begun.json?.state?.stage)
-    const sessionId = begun.json?.setupId
-
-    // 2026-09-18（#754）：自检是**收卡的一部分**，所以挂住的是 `submit_declaration` 这一跳，
-    // 不再是单独的 start。**不 await**：这正是死锁那一刻的现场（上游只接受连接不回应）。
-    const hanging = mcp.callTool('nomi_model_setup', {
-      action: 'submit_declaration',
-      setupId: sessionId,
-      declaration: JSON.stringify({
-        sources: [{ url: `${hole.baseUrl}/docs`, evidence: 'black hole fixture' }],
-        assetIngestion: { strategy: 'none', sourceUrl: `${hole.baseUrl}/docs` },
-        models: [{
-          modelKey: 'hole-paint',
-          labelZh: '吊死的画图',
-          kind: 'image',
-          modes: [{
-            taskKind: 'text_to_image',
-            create: { method: 'POST', path: '/images', body: { prompt: '{{request.prompt}}' }, response_mapping: { image_url: 'data.0.url' } },
-            sourceUrls: [`${hole.baseUrl}/docs`],
-          }],
-        }],
-      }),
-    }, { timeoutMs: 8 * 60_000 }).catch((error) => ({ swallowed: String(error?.message || error) }))
-
-    let certifying
-    for (const deadline = Date.now() + 60_000; ;) {
-      const read = parseToolResult(await mcp.callTool('nomi_read', { target: 'setup', setupId: sessionId }))
-      certifying = read.json || {}
-      if (certifying.stage === 'certifying' || TERMINAL_STAGES.has(String(certifying.stage))) break
-      if (Date.now() >= deadline) break
-      await delay(500)
-    }
-    check(certifying.stage === 'certifying', 'B3 会话确实停在 certifying（死锁那一刻的现场）', `stage=${certifying.stage}`)
-    check(Boolean(certifying.certifyingDeadlineAt), 'B3 中间态带着到期时间 —— 没人按取消时看门狗据它收尸', String(certifying.certifyingDeadlineAt))
-    check(!certifying.childRunRef, 'B3 这条路没有 childRunRef（09-12 那版的 run 层保证覆盖不到它）')
-    fs.writeFileSync(path.join(EVIDENCE, 'arm-b-certifying-session.json'), JSON.stringify(certifying, null, 2))
-
-    // ★ 本轮的核心断言：修前这里抛 "Cannot cancel certification in progress"。
-    const cancelled = parseToolResult(await mcp.callTool('nomi_model_setup', {
-      action: 'cancel', setupId: sessionId,
-    }, { timeoutMs: 60_000 }))
-    check(!cancelled.isError, 'B4 cancel 不再报错（修前：Cannot cancel certification in progress）',
-      cancelled.isError ? JSON.stringify(cancelled.json || cancelled.text) : '')
-    check(cancelled.json?.state?.stage === 'cancelled', 'B4 会话真的落到 cancelled —— certifying 有出口了', cancelled.json?.state?.stage)
-    check(cancelled.json?.state?.blockingReason?.code === 'certification_abandoned_locally',
-      'B4 如实标注「本地放弃」而不是假装撤销了远端', cancelled.json?.state?.blockingReason?.code)
-    fs.writeFileSync(path.join(EVIDENCE, 'arm-b-cancelled-session.json'), JSON.stringify(cancelled.json?.state ?? cancelled.json, null, 2))
-
-    // 放开逃生口的对偶：迟到的结果不许复活已取消的会话。
-    await hole.close() // 掐掉上游 → 那个挂住的 certifyComfy 现在会以失败 settle
-    await Promise.race([hanging, delay(90_000)])
-    const after = parseToolResult(await mcp.callTool('nomi_read', { target: 'setup', setupId: sessionId }))
-    check(after.json?.stage === 'cancelled', 'B5 迟到的认证结果没有把已取消的会话复活（终态是封的）', after.json?.stage)
-  } finally {
-    await mcp.terminate()
-    await hole.close().catch(() => {})
+    await gui.app.close().catch(() => undefined)
   }
 }
 
 assertBuilt()
 
 const apiKey = paidProviderKey('DEEPSEEK_API_KEY')
-if (apiKey) {
-  console.log('\n▶ A 臂：真 key + DeepSeek 官方 OpenAI 兼容端点')
-  await realProviderArm(apiKey)
-} else {
-  console.log('\n▶ A 臂跳过：没有 DEEPSEEK_API_KEY 或没设 NOMI_SPEND_OK=1（花钱的跑法：source ~/.nomi-secrets.env 并设 NOMI_SPEND_OK=1 后再跑）')
+if (!apiKey) {
+  console.log('SKIP integration-session-terminal: 这条要花钱，source ~/.nomi-secrets.env 并设 NOMI_SPEND_OK=1 后再跑')
+  process.exit(WALK_SKIPPED_EXIT_CODE)
 }
-
-console.log('\n▶ B 臂：免费自检那条路吊死之后的逃生口（零额度、零外网）')
-await escapeHatchArm()
+await realProviderArm(apiKey)
 
 const failed = checks.filter((entry) => !entry.ok)
 console.log(`\n${failed.length ? '✗' : '✓'} ${checks.length - failed.length}/${checks.length} 通过；证据 ${EVIDENCE}`)

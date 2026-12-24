@@ -1,6 +1,8 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { readAssetSidecarMeta } from "../assets/assetSidecar";
+import { isCanvasPreviewState } from "../shared/canvas/canvasMediaPreview";
 import { canvasProviderId, isCanvasProviderId } from "./canvasTransportProvider";
 import type { createGenerationOutputMaterializer } from "./generationOutputMaterializer";
 import type { PlanCandidate } from "./executionContract";
@@ -172,7 +174,7 @@ export function canvasLocalArtifactReceipt(input: {
   output: GenerationProviderOutput;
   /** 这一单的第几份产物（从 0 起）：第一份号不变，第 k 份加 `-k`，同一单的几份各有自己的号。 */
   outputIndex: number;
-}): Pick<ProductionArtifact, "artifactId" | "kind" | "contentHash" | "projectRelativePath"> | null {
+}): Pick<ProductionArtifact, "artifactId" | "kind" | "contentHash" | "projectRelativePath" | "thumbnailRelativePath" | "previewState" | "width" | "height"> | null {
   const prefix = `nomi-local://asset/${encodeURIComponent(input.projectId)}/`;
   if (!input.output.url.startsWith(prefix)) return null;
   let relative: string;
@@ -192,6 +194,13 @@ export function canvasLocalArtifactReceipt(input: {
     return null;
   relative = path.relative(root, absolute).split(path.sep).join("/");
   const contentHash = input.output.contentHash ?? rehashLandedArtifact(absolute);
+  const sidecar = readAssetSidecarMeta(absolute);
+  const thumbnailRelativePath = typeof sidecar.thumbnailRelativePath === "string" && sidecar.thumbnailRelativePath.trim()
+    ? sidecar.thumbnailRelativePath.trim()
+    : undefined;
+  const previewState = isCanvasPreviewState(sidecar.previewState) ? sidecar.previewState : undefined;
+  const width = typeof sidecar.width === "number" && Number.isFinite(sidecar.width) ? sidecar.width : undefined;
+  const height = typeof sidecar.height === "number" && Number.isFinite(sidecar.height) ? sidecar.height : undefined;
   return {
     artifactId: input.outputIndex > 0
       ? `${`canvas-artifact-${input.providerTaskId}`.slice(0, 150)}-${input.outputIndex + 1}`
@@ -199,6 +208,9 @@ export function canvasLocalArtifactReceipt(input: {
     kind: input.output.kind,
     contentHash,
     projectRelativePath: relative,
+    ...(thumbnailRelativePath ? { thumbnailRelativePath } : {}),
+    ...(previewState ? { previewState } : {}),
+    ...(width && height ? { width, height } : {}),
   };
 }
 

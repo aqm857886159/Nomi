@@ -24,7 +24,8 @@ import {
 import { getNodeSizeBounds, resolveNodeVisualSize } from './nodeSizing'
 import { useNodeDragResize } from './useNodeDragResize'
 import { useCanvasLiveZoom } from '../reactFlow/canvasViewportScale'
-import { exportTimelineToMp4 } from '../../export/exportApi'
+import { exportTimelineToMp4, isExportCancelledError } from '../../export/exportApi'
+import { readIpcFailureMessage } from '../../../../electron/shared/contracts/ipcInvokeFailure'
 import { getDesktopBridge } from '../../../desktop/bridge'
 import { buildWorkspaceFileUrl } from '../../explorer/workspaceFileDrag'
 import ClipNodePreview from './ClipNodePreview'
@@ -118,7 +119,6 @@ export default function ClipNode({ node: rawNode, selected, readOnly = false }: 
   const selectedClipId = meta.selectedClipId ? `clip-${meta.selectedClipId}` : undefined
   const activeClip = timelineClips.find((clip) => clip.id === selectedClipId)
   const visualMode = resolveClipNodeVisualMode({ hasClips: timelineClips.length > 0, editingOpen, selectedClip: Boolean(activeClip) })
-  const upstreamMediaKey = upstreamMedia.map((source) => source.id).join('|')
   const clipActionDisabledReason = exporting
     ? t('generationCommon.clipNode.exporting')
     : !activeClip
@@ -168,32 +168,26 @@ export default function ClipNode({ node: rawNode, selected, readOnly = false }: 
   }, [node.id, node.meta, updateNode])
 
   React.useEffect(() => {
-    if (!upstreamMediaKey) return
     const known = new Set([
       ...meta.clips.map((clip) => clip.sourceNodeId ?? clip.id),
       ...(meta.excludedSourceNodeIds ?? []),
     ])
-    const additions = upstreamMedia
-      .filter((source) => !known.has(source.id))
-      .map((source) => ({
-        id: source.id,
-        sourceNodeId: source.id,
-        type: source.result!.type as 'image' | 'video',
-        label: source.title || source.result!.type,
-        url: source.result!.url!,
-        ...(source.result!.thumbnailUrl ? { thumbnailUrl: source.result!.thumbnailUrl } : {}),
-        durationSeconds: source.result!.durationSeconds ?? 6,
-        trimStart: 0,
-        trimEnd: source.result!.durationSeconds ?? 6,
-      }))
-    if (!additions.length) return
-    persist({
-      ...meta,
-      sourceNodeIds: [...meta.sourceNodeIds, ...additions.map((source) => source.id)],
-      clips: [...meta.clips, ...additions],
-      selectedClipId: additions[additions.length - 1].id,
+    const arrivals = upstreamMedia.filter((source) => !known.has(source.id))
+    if (!arrivals.length) return
+    // 视频可能要现读长度：等的时候这边变了就作废，按新的重来，落下时用的永远是当前这份。
+    let stale = false
+    void Promise.all(arrivals.map((source) => clipNodeSourceFromGenerationNode(source, 6))).then((sources) => {
+      const additions = sources.filter((source) => source !== null)
+      if (stale || !additions.length) return
+      persist({
+        ...meta,
+        sourceNodeIds: [...meta.sourceNodeIds, ...additions.map((source) => source.id)],
+        clips: [...meta.clips, ...additions],
+        selectedClipId: additions[additions.length - 1].id,
+      })
     })
-  }, [meta, persist, upstreamMedia, upstreamMediaKey])
+    return () => { stale = true }
+  }, [meta, persist, upstreamMedia])
 
   const addAsset = React.useCallback(async (asset: AssetRef, context: ProjectExecutionContext) => {
     try {
@@ -256,7 +250,8 @@ export default function ClipNode({ node: rawNode, selected, readOnly = false }: 
         let failedCopies = 0
         if (payload.nodeId) {
           const live = useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === payload.nodeId) ?? payload.node
-          const source = live ? clipNodeSourceFromGenerationNode(live) : null
+          const source = live ? await clipNodeSourceFromGenerationNode(live) : null
+          project.assertCurrent()
           if (source) sources.push(source)
         }
         if (payload.assets.length) {
@@ -336,27 +331,20 @@ export default function ClipNode({ node: rawNode, selected, readOnly = false }: 
     selectClip(closestClip.id, boundedFrame)
   }, [durationFrames, selectClip, timelineClips])
 
-  const handleMoveClip = React.useCallback((clipId: string, startFrame: number) => {
-    const current = timelineClips.find((clip) => clip.id === clipId)
-    if (!current) return
-    const next = moveClipNode(meta, clipId, startFrame)
-    const moved = clipNodeTimelineFromMeta(next).tracks[0]?.clips.find((clip) => clip.id === clipId)
-    if (!moved || moved.startFrame === current.startFrame) return
+  const applyClipEdit = React.useCallback((clipId: string, next: typeof meta) => {
+    if (next === meta) return
     captureHistory()
     persist({ ...next, selectedClipId: clipId.replace(/^clip-/, '') }, { history: false })
     setPlaying(false)
-  }, [captureHistory, meta, persist, timelineClips])
+  }, [captureHistory, meta, persist])
+
+  const handleMoveClip = React.useCallback((clipId: string, startFrame: number) => {
+    applyClipEdit(clipId, moveClipNode(meta, clipId, startFrame))
+  }, [applyClipEdit, meta])
 
   const handleResizeClip = React.useCallback((clipId: string, edge: 'left' | 'right', deltaFrame: number) => {
-    const current = timelineClips.find((clip) => clip.id === clipId)
-    if (!current || deltaFrame === 0) return
-    const next = resizeClipNode(meta, clipId, edge, deltaFrame)
-    const resized = clipNodeTimelineFromMeta(next).tracks[0]?.clips.find((clip) => clip.id === clipId)
-    if (!resized || (resized.startFrame === current.startFrame && resized.endFrame === current.endFrame)) return
-    captureHistory()
-    persist({ ...next, selectedClipId: clipId.replace(/^clip-/, '') }, { history: false })
-    setPlaying(false)
-  }, [captureHistory, meta, persist, timelineClips])
+    applyClipEdit(clipId, resizeClipNode(meta, clipId, edge, deltaFrame))
+  }, [applyClipEdit, meta])
 
   const handleSplitClip = React.useCallback((clipId: string, frame: number) => {
     const existingIds = new Set(meta.clips.map((clip) => clip.id))
@@ -406,6 +394,7 @@ export default function ClipNode({ node: rawNode, selected, readOnly = false }: 
       for (const task of tasks) {
         const result = await exportTimelineToMp4({
           timeline: task.timeline,
+          generationNodes: useGenerationCanvasStore.getState().nodes,
           aspectRatio: '16:9',
           projectId,
           resolution: '1080p',
@@ -417,10 +406,8 @@ export default function ClipNode({ node: rawNode, selected, readOnly = false }: 
       if (!isProjectExecutionContextCurrent(project)) return
 
       if (destination === 'download') {
-        const revealed = completed.at(-1)
-        if (revealed) {
-          await getDesktopBridge()?.exports.showInFolder({ projectId, relativePath: revealed.relativePath }).catch(() => undefined)
-        }
+        const relativePath = completed.at(-1)?.relativePath
+        if (relativePath) await getDesktopBridge()?.exports.showInFolder({ projectId, relativePath }).catch(() => undefined)
       } else {
         const canvasNodes = useGenerationCanvasStore.getState().nodes
         for (const { task, relativePath } of completed) {
@@ -464,7 +451,8 @@ export default function ClipNode({ node: rawNode, selected, readOnly = false }: 
         ? t('generationCommon.clipNode.exportDownloadComplete', { count: completed.length })
         : t('generationCommon.clipNode.exportToCanvasComplete', { count: completed.length }))
     } catch (error) {
-      reportFeedback(error instanceof Error ? error.message : t('generationCommon.clipNode.exportFailed'))
+      // 在任务中心取消的不是失败。
+      if (!isExportCancelledError(error)) reportFeedback(readIpcFailureMessage(error))
     } finally {
       setExporting(null)
     }

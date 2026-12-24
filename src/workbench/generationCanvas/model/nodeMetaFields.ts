@@ -63,7 +63,6 @@ type AudioKindValue = 'bgm' | 'sfx' | 'vo'
 export type AudioMeta = {
   audioKind?: AudioKindValue
   audioKindSource?: FieldProvenance
-  durationSec?: number
   bpm?: number
 }
 

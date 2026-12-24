@@ -5,18 +5,17 @@
 // 渲染层这一族适配器过去把它丢了、改读 GUI 当前项目。两种失败各写一条：
 //   · 可寻址面（asset.read / export.read）——必须**照用 lease 的 projectId**，GUI 开着谁都无关。
 //   · 实时面（timeline.read / timeline.write）——必须拒，且错误点名两个项目 + 给下一步。
+// 2026-12-23 起默认拒：没有打开任何项目也算不是它，放行的只有 capabilityProjectBinding 里写了理由的两份名单。
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { CANVAS_SHOTS_WITHDRAWN_OP } from '../../../electron/shared/contracts/canvasHandOver'
+import { CANVAS_SHOTS_WITHDRAWN_OP, HAND_OVER_SHOTS_OP } from '../../../electron/shared/contracts/canvasHandOver'
+import { bindConfirmDialogHost, type DialogRequest } from '../../design/confirmDialogStore'
+import * as timelineMedia from '../export/timelineMedia'
 import { useGenerationQueueStore } from '../generationCanvas/runner/generationQueueStore'
+import { useSpendConfirmStore } from '../generationCanvas/spend/spendConfirm'
 import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from '../project/projectSessionTestHarness'
-import { exportTimelineToWebm } from '../export/timelineWebmExport'
+import { setActiveWorkbenchProjectSaveTarget } from '../project/workbenchProjectSession'
 import { handleCapabilityApply } from './capabilityApplyHandler'
-
-vi.mock('../export/timelineWebmExport', async (importOriginal) => ({
-  ...await importOriginal<typeof import('../export/timelineWebmExport')>(),
-  exportTimelineToWebm: vi.fn(),
-}))
 
 vi.mock('../timeline/agent/phase4CapabilityTargets', () => ({
   executeAssetReadTarget: vi.fn(async (request: { projectId?: string; input?: unknown }) => ({ forwardedProjectId: request.projectId ?? null, forwardedInput: request.input })),
@@ -35,10 +34,12 @@ let projectSession: ProjectSessionTestHarness
 async function openProject(projectId: string | null): Promise<void> {
   if (projectId) await projectSession.open(projectId)
   else projectSession.close()
+  // 真窗口打开项目时同时接上它的自动保存：没人存盘的窗口也不算开着（写了落不了盘）。
+  setActiveWorkbenchProjectSaveTarget(projectId ? { projectId, canPersist: () => true, persist: async () => null } : null)
 }
 
 beforeEach(() => { vi.clearAllMocks(); projectSession = createProjectSessionTestHarness() })
-afterEach(() => projectSession.dispose())
+afterEach(() => { setActiveWorkbenchProjectSaveTarget(null); projectSession.dispose() })
 
 it('cancels only the notified project’s queued shot after switching projects', async ({ onTestFinished }) => {
   const queue = useGenerationQueueStore.getState()
@@ -146,16 +147,87 @@ describe('MCP lease project binding at the renderer capability boundary', () => 
     expect(request.assertCurrent).toThrow('surface_port_stale')
   })
 
-  it('checks film readiness for both production exports and captures bytes only on request', async () => {
+  it('checks production readiness before saving media and exports only the bound project', async ({ onTestFinished }) => {
     await openProject('project-P')
-    for (const op of ['production.export', 'production.capture-export']) {
-      await expect(handleCapabilityApply(op, { runId: 'run-1' })).rejects.toThrow('durationFrames')
-    }
-    const { manifest } = await handleCapabilityApply('production.export', {}) as { manifest: { profile: { width: number } } }
-    expect(exportTimelineToWebm).not.toHaveBeenCalled()
-    const bytes = new Uint8Array([1, 2, 3])
-    vi.mocked(exportTimelineToWebm).mockResolvedValueOnce(new Blob([bytes]))
-    await expect(handleCapabilityApply('production.capture-export', {})).resolves.toEqual({ webmBytes: bytes.buffer })
-    expect(exportTimelineToWebm).toHaveBeenCalledWith(expect.objectContaining({ width: manifest.profile.width, autoDownload: false }))
+    const save = vi.spyOn(timelineMedia, 'saveTimelineMedia')
+    onTestFinished(() => { save.mockRestore() })
+    await expect(handleCapabilityApply('production.export', { runId: 'run-1' })).rejects.toThrow('durationFrames')
+    expect(save).not.toHaveBeenCalled()
+
+    await expect(handleCapabilityApply('production.export', {})).resolves.toMatchObject({
+      manifest: { profile: { width: expect.any(Number) } },
+    })
+    expect(save).toHaveBeenCalledWith(expect.objectContaining({ projectId: 'project-P' }))
+
+    save.mockRejectedValueOnce(new timelineMedia.TimelineMediaError('missing shot 3'))
+    await expect(handleCapabilityApply('production.export', {})).resolves.toEqual({ stopped: 'missing shot 3' })
+    await expect(handleCapabilityApply('production.capture-export', {})).rejects.toThrow('production.capture-export')
+  })
+})
+
+const BINDING_MISMATCH = 'project_binding_mismatch'
+
+/** 闸放没放行：只看它有没有以「项目对不上」拒绝；放行之后各操作自己成不成，由各自的测试管。 */
+async function refusedByBinding(op: string, payload: Record<string, unknown> = {}): Promise<boolean> {
+  const failure = await handleCapabilityApply(op, { projectId: 'project-P', ...payload }).then(() => null, (error: unknown) => error)
+  return (failure as { code?: string } | null)?.code === BINDING_MISMATCH
+}
+
+describe('a window only serves the project it has open', () => {
+  // 名字没人认识的操作也在里面：以后新加的操作，不登记就是拒。
+  it.each([
+    'document.write', 'layout.read', 'layout.write', 'canvas.write', 'canvas.read-doc', 'canvas.apply', 'timeline.read', 'timeline.write',
+    'storyboard.present', 'production.materialize-storyboard', 'production.plan-storyboard', 'production.arrange',
+    'production.export', 'production.capture-export', 'an.operation-added-later',
+  ])('refuses %s while no project, or another project, is open', async (op) => {
+    await openProject(null)
+    expect(await refusedByBinding(op)).toBe(true)
+    await openProject('project-Q')
+    expect(await refusedByBinding(op)).toBe(true)
+    await openProject('project-P')
+    expect(await refusedByBinding(op)).toBe(false)
+  })
+
+  it.each([
+    'production.verify-shots', HAND_OVER_SHOTS_OP, 'director.preview-blocks',
+    'storyboard.has-design', 'storyboard.upsert-design', 'storyboard.patch-design', 'storyboard.extend-design',
+  ])('still answers %s with no project open, but never from another project', async (op) => {
+    await openProject(null)
+    expect(await refusedByBinding(op)).toBe(false)
+    await openProject('project-Q')
+    expect(await refusedByBinding(op)).toBe(true)
+  })
+})
+
+// 花钱、落方案、删连接的确认卡停在项目库页也必须弹得出来：弹不出来，外面那一头就一直等着一张没人看得见的卡。
+describe('confirmation cards show while no project is open', () => {
+  const dialogs: DialogRequest[] = []
+  beforeEach(() => { bindConfirmDialogHost((card) => dialogs.push(card)) })
+  afterEach(() => {
+    bindConfirmDialogHost(null)
+    for (const card of dialogs.splice(0)) card.resolve(false)
+  })
+
+  it.each([
+    ['spend.confirm', { nodeId: 'shot-1', vendor: 'acme', modelKey: 'dream-1', intent: 'text_to_video', projectName: '雨夜' }],
+    ['plan.confirm', { count: 3, titles: ['第一镜'] }],
+    ['generation.gate.confirm', { challengeId: 'challenge-1', projectName: '雨夜', shotSummary: '第一镜', model: 'dream-1', maximumCost: 1, currency: 'CNY' }],
+  ])('%s', async (op, payload) => {
+    await openProject(null)
+    const reply = handleCapabilityApply(op, { projectId: 'project-P', ...payload })
+    await vi.waitFor(() => expect(useSpendConfirmStore.getState().pending).not.toBeNull())
+    useSpendConfirmStore.getState().resolvePending(true)
+    await expect(reply).resolves.toMatchObject({ confirmed: true })
+  })
+
+  it('provider.remove.confirm', async () => {
+    await openProject(null)
+    // 连接不属于某个项目，主进程这张卡的载荷里本来就没有项目编号。
+    const reply = handleCapabilityApply('provider.remove.confirm', {
+      vendorKey: 'acme', vendorName: 'Acme Studio', target: 'models', modelKeys: ['m1'], modelLabels: ['Dream 1'],
+    })
+    await vi.waitFor(() => expect(dialogs).toHaveLength(1))
+    dialogs[0]!.resolve(true)
+    await expect(reply).resolves.toEqual({ confirmed: true })
   })
 })

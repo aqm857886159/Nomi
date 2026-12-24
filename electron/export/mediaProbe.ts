@@ -30,6 +30,9 @@ export type MediaProbeMetadata = {
 export type BoundedProcessOptions = {
   signal?: AbortSignal;
   timeoutMs: number;
+  /** `stalled`：多久没有新进度（ffmpeg `out_time` 变大）才停，慢但在动就不停；省略 = 从启动算总时长。 */
+  timeoutMode?: "stalled";
+  cwd?: string;
   maxStdoutBytes: number;
   maxStderrBytes: number;
   /**
@@ -53,6 +56,8 @@ export function isFfmpegProgressLine(line: string): boolean {
   return /^[a-z_][a-z0-9_]*=\s*\S*$/i.test(line.trim());
 }
 
+/** 没进度的时限分几格数：电脑合盖睡着时格子不走，醒来不会把好好的渲染当成卡死。 */
+const STALL_TICKS = 20;
 /** 没有换行的半行最多攒这么多：超过就不是进度记录（进度行几十字节），丢掉，进度解析不跟着输出量涨内存。 */
 const PROGRESS_PARTIAL_LINE_MAX_CHARS = 64 * 1024;
 /** 一条进度记录十来行；一直等不到 `progress=` 收尾的残行只留这么多。 */
@@ -157,6 +162,7 @@ export async function runBoundedProcess(
     try {
       ensureExecutable(command);
       child = spawn(command, args, {
+        cwd: options.cwd,
         shell: false,
         windowsHide: true,
         detached: process.platform !== "win32",
@@ -173,6 +179,8 @@ export async function runBoundedProcess(
     const progressDecoder = new StringDecoder("utf8");
     let progressBuffer = "";
     let progressRecordLines: string[] = [];
+    let furthestOutTimeMs = 0;
+    let ticksWithoutProgress = 0;
     let stdoutBytes = 0;
     /** 进程一共写了多少 stderr（limit 模式按它判超限）。 */
     let stderrBytes = 0;
@@ -232,7 +240,9 @@ export async function runBoundedProcess(
       }, dependencies.cleanupDeadlineMs ?? 2_500);
     };
     const onAbort = () => stop("cancelled");
-    const timer = setTimeout(() => stop("timeout"), Math.max(1, options.timeoutMs));
+    const timer = options.timeoutMode === "stalled"
+      ? setInterval(() => { if ((ticksWithoutProgress += 1) >= STALL_TICKS) stop("timeout"); }, Math.max(1, options.timeoutMs / STALL_TICKS))
+      : setTimeout(() => stop("timeout"), Math.max(1, options.timeoutMs));
     options.signal?.addEventListener("abort", onAbort, { once: true });
 
     if (options.lowPriority && child.pid) {
@@ -261,8 +271,8 @@ export async function runBoundedProcess(
       }
     };
     const emitProgress = (chunk: Buffer) => {
-      const onProgress = options.onProgress;
-      if (!onProgress) return;
+      const { onProgress } = options;
+      if (!onProgress && options.timeoutMode !== "stalled") return;
       progressBuffer += progressDecoder.write(chunk);
       const lines = progressBuffer.split(/\r?\n/);
       progressBuffer = lines.pop() ?? "";
@@ -279,8 +289,13 @@ export async function runBoundedProcess(
         const parsed = parseFfmpegProgressChunk(progressRecordLines.join("\n"));
         progressRecordLines = [];
         if (parsed.outTimeMs === undefined && parsed.progress === undefined) continue;
+        const { outTimeMs = 0 } = parsed;
+        if (outTimeMs > furthestOutTimeMs) {
+          furthestOutTimeMs = outTimeMs;
+          ticksWithoutProgress = 0;
+        }
         try {
-          onProgress({
+          onProgress?.({
             ...(parsed.outTimeMs !== undefined ? { outTimeMs: parsed.outTimeMs } : {}),
             ...(parsed.progress !== undefined ? { stage: parsed.progress } : {}),
           });
@@ -609,7 +624,8 @@ export async function probeMediaBytes(
 export class MediaDecodeError extends Error {
   code: "decode_failed";
 
-  constructor() {
+  /** timedOut：没来得及读完，不等于文件坏了。 */
+  constructor(readonly timedOut = false) {
     super("Media decoder rejected the payload");
     this.name = "MediaDecodeError";
     this.code = "decode_failed";
@@ -617,6 +633,9 @@ export class MediaDecodeError extends Error {
 }
 
 type MediaDecodeOptions = {
+  /** 和渲染一样宽松：有小毛病但画得出来就算能用。省略 = 有一点错就拒。 */
+  lenient?: boolean;
+  lowPriority?: boolean;
   ffmpegPath?: string;
   runProcess?: RunProbeProcess;
   signal?: AbortSignal;
@@ -634,7 +653,7 @@ async function decodeMediaInput(
   const ffmpegPath = resolveFfmpegPath(options.ffmpegPath);
   if (!ffmpegPath) throw new MediaDecodeError();
   const args = [
-    "-hide_banner", "-v", "error", "-xerror", "-err_detect", "explode",
+    "-hide_banner", "-v", "error", ...(options.lenient ? [] : ["-xerror", "-err_detect", "explode"]),
     "-protocol_whitelist", MEDIA_DECODER_PROTOCOL_WHITELIST, "-i", input,
     "-map", kind === "video" ? "0:v:0" : "0:a:0",
     ...(kind === "video" ? ["-frames:v", "1"] : ["-t", "1"]),
@@ -645,6 +664,7 @@ async function decodeMediaInput(
     maxStdoutBytes: options.maxStdoutBytes ?? 16 * 1024,
     maxStderrBytes: options.maxStderrBytes ?? 64 * 1024,
     ...(inputBytes ? { input: inputBytes } : {}),
+    ...(options.lowPriority ? { lowPriority: true } : {}),
     ...(options.signal ? { signal: options.signal } : {}),
   };
   try {
@@ -652,7 +672,7 @@ async function decodeMediaInput(
     if (result.code !== 0) throw new MediaDecodeError();
   } catch (error) {
     if (error instanceof MediaDecodeError) throw error;
-    throw new MediaDecodeError();
+    throw new MediaDecodeError(error instanceof BoundedProcessError && error.code === "timeout");
   }
 }
 

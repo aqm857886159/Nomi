@@ -173,26 +173,3 @@ export function createLoopbackGenerationConfirmation(deps: {
     },
   }
 }
-
-/**
- * Electron stdio 宿主（mcpStdioServer）的客户端确认校验入口：
- * GUI 开着 → 回环交给 GUI 主进程验证并铸收据；GUI 关着（headless）→ 直接用本进程权威验证并铸收据，
- * 避免 headless 下用户点了确认仍被 `rpcIfOpen === undefined` 永久锁死。
- */
-export function createStdioClientGateVerifier(deps: Readonly<{
-  hasLiveGui: () => boolean
-  verifyViaLoopback: (challenge: GateChallenge, answer: ClientAnswer) => Promise<GateVerdict>
-  verifyInProcess: (input: { challengeToken: string; authenticatedClient: string; answer?: ClientAnswer }) => Promise<GateVerdict>
-  authenticatedClient: () => string | null
-}>) {
-  return async (challenge: GateChallenge, answer: unknown): Promise<GateVerdict> => {
-    const typedAnswer = answer && typeof answer === 'object' ? (answer as ClientAnswer) : undefined
-    if (deps.hasLiveGui()) return deps.verifyViaLoopback(challenge, typedAnswer)
-    const challengeToken = challenge.handoff && typeof challenge.handoff.challengeToken === 'string'
-      ? challenge.handoff.challengeToken
-      : ''
-    const client = deps.authenticatedClient()
-    if (!challengeToken || !client) return { confirmed: false }
-    return deps.verifyInProcess({ challengeToken, authenticatedClient: client, answer: typedAnswer })
-  }
-}

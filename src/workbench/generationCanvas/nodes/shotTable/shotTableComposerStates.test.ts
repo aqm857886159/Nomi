@@ -29,7 +29,7 @@ vi.mock('../../../../config/useModelOptions', () => ({
 }))
 vi.mock('../composerAnchor', () => ({ ComposerAnchor: ({ children, inFlow: _inFlow, anchorRef: _ref, visualSize: _size, ...rest }: Record<string, unknown>) => React.createElement('div', rest, children as React.ReactNode) }))
 
-const gem = { value: 'g', label: 'Gemini 3.5 Flash', vendor: 'apimart', vendorName: 'APIMart', modelKey: 'gemini-3.5-flash', meta: { supportsImageInput: true } }
+const gem = { value: 'g', label: 'Gemini 3.5 Flash', vendor: 'apimart', vendorName: 'APIMart', modelKey: 'gemini-3.5-flash', meta: { supportsImageInput: true, textProtocol: 'google-generative-ai' } }
 
 function render(source: Record<string, unknown>, media: { sourceThumbnail?: string; sourceSeconds?: number } = {}): string {
   const base = createDeconstructionShotTable('video-1', '参考片')
@@ -55,6 +55,17 @@ describe('拆解栏：选的模型用不了时不悄悄换、不让拆', () => {
     const html = render({ visionModel: { vendorKey: 'apimart', modelKey: 'gemini-3.5-flash' } })
     expect(primary(html)).not.toMatch(/ disabled=""/)
     expect(html).not.toContain('data-testid="shot-table-model-stale"')
+  })
+
+  it('兼容协议的 Gemini 被读图腿过滤（选中则标失效），原生 Gemini 与非 Gemini 兼容行照常', () => {
+    catalog.text = [
+      { value: 'gc', label: 'Gemini Compat', vendor: 'relay', vendorName: 'Relay', modelKey: 'google/gemini-4-neon', meta: { supportsImageInput: true, textProtocol: 'openai-compatible' } },
+      { value: 'gn', label: 'Gemini Native', vendor: 'apimart', vendorName: 'APIMart', modelKey: 'gemini-4-neon', meta: { supportsImageInput: true, textProtocol: 'google-generative-ai' } },
+      { value: 'cc', label: 'Claude Compat', vendor: 'relay', vendorName: 'Relay', modelKey: 'claude-sonnet-5-5', meta: { supportsImageInput: true } },
+    ]
+    expect(render({ visionModel: { vendorKey: 'relay', modelKey: 'google/gemini-4-neon' } })).toContain('data-testid="shot-table-model-stale"')
+    expect(render({ visionModel: { vendorKey: 'apimart', modelKey: 'gemini-4-neon' } })).not.toContain('data-testid="shot-table-model-stale"')
+    expect(render({ visionModel: { vendorKey: 'relay', modelKey: 'claude-sonnet-5-5' } })).not.toContain('data-testid="shot-table-model-stale"')
   })
 
   it('没选过（自动）：不算失效', () => {

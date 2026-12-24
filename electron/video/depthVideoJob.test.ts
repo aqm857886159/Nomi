@@ -16,7 +16,8 @@ vi.mock("../export/ffmpegRunner", () => ({
   resolveFfmpegPath: () => "/mock/ffmpeg",
 }));
 
-vi.mock("../export/mediaProbe", () => ({
+vi.mock("../export/mediaProbe", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../export/mediaProbe")>()),
   resolveFfprobePath: () => "/mock/ffprobe",
 }));
 

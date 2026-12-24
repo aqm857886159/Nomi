@@ -21,7 +21,7 @@ import { prepareProviderOrLandRefusal, type JobRefusalPatch } from "./production
 import { createProductionRunRuntimeEnvelope, type ProductionRunRuntimeEnvelope } from "./productionRunRuntimeEnvelope";
 import { createProductionRunIntentLog } from "./productionRunIntentLog";
 import { productionRunPaths } from "./productionRunPaths";
-import { createProductionRunLock } from "./productionRunLock";
+import { ProductionRunLockLostError, createProductionRunLock, runLockHeldByOtherLiveProcess } from "./productionRunLock";
 import type { ProductionRunRepository } from "./productionRunRepository";
 import { observeSubmissionHandoffs } from "../outboundDispatchEvidence";
 import {
@@ -36,7 +36,7 @@ import { OUTPUT_RETRIEVAL_FAILED, type ProductionArtifact, type ProductionJob, t
 import { tagNomiError } from "../shared/nomiErrorCodes";
 import { isReferenceFetchRefusal } from "../shared/assets/referenceFetchRefusal";
 import { taskFailureMessageFromResponse } from "../tasks/responseParsing";
-import { restoreEnvelopeAcceptance, singleShotRunningCommand } from "./singleShotRunLifecycle";
+import { markInterruptedSingleShotUnknown, restoreEnvelopeAcceptance, singleShotRunningCommand } from "./singleShotRunLifecycle";
 import { assertShotAdmission, type LandedShotAdmission } from "./shotLandingAdmission";
 import { createProductionShotDispatchGuard } from "./productionShotDispatchGuard";
 
@@ -339,7 +339,8 @@ export function createProductionGenerationSubmission(deps: ProductionGenerationS
       throw new SubmissionReconciliationRequiredError();
     }
     const runLock = lock(run.runId);
-    return runLock.withLock(async (lease) => {
+    let sent = false;
+    return runLock.withLock<GenerationSubmissionResult>(async (lease) => {
       run = requiredRun(deps.repository, input.projectId, input.operationId);
       // 锁里再按最新的耐久 Run 复核一次：等锁期间节点可能被删（detached）。
       assertShotAdmission(run, shotId, input.admission);
@@ -368,6 +369,7 @@ export function createProductionGenerationSubmission(deps: ProductionGenerationS
           // 或交出去的全在连上之前就失败了。它和「写出去了不知道结果」性质完全不同：前者供应商那边什么都没发生，
           // 后者可能已经在扣费。判据只有一个 owner：`outboundDispatchEvidence.ts`；证明不了一律是后者。
           const transport = providers.find((provider) => provider.providerId === lockedContract.providerId)?.networkTransport;
+          sent = true;
           const observed = await observeSubmissionHandoffs(transport, () => adapter.submit({
             contract: lockedContract,
             binding: currentBinding,
@@ -384,7 +386,7 @@ export function createProductionGenerationSubmission(deps: ProductionGenerationS
               ? (error as { code: string }).code
               : undefined;
             throw Object.assign(
-              new SubmissionNotDispatchedError(error instanceof Error ? error.message : String(error), observed.notDispatched),
+              new SubmissionNotDispatchedError(error instanceof Error ? error : new Error(String(error)), observed.notDispatched),
               rawCode === "generation_reference_scope_changed" ? { code: rawCode } : {},
             );
           }
@@ -423,6 +425,16 @@ export function createProductionGenerationSubmission(deps: ProductionGenerationS
       await deps.afterProviderAcceptance?.({ providerTaskId: result.providerTaskId, run });
       if (run.generationPlan?.state !== "submitted") run = command(run, "generation.submit", {}, `plan-submit:v${run.planVersion}`);
       return { operationId: run.runId, runId: run.runId, jobId, providerTaskId: result.providerTaskId, attempt: lockedAttempt, rawReceipt, nextAction: "observe" };
+    }).catch((error: unknown) => {
+      // 请求出去以后才丢的锁（合盖睡过了租期、别的进程接走）：结局只有「拿到了」或「不知道」，走重开项目那条恢复路。
+      if (!sent || !(error instanceof ProductionRunLockLostError)) throw error;
+      // 别的进程正拿着这把锁：这一笔的账归它，这里什么都不写。
+      if (!runLockHeldByOtherLiveProcess(productionRunPaths(deps.projectRoot, input.operationId).lock)) {
+        markInterruptedSingleShotUnknown(deps.repository, input.projectId, input.operationId, now, deps.projectRoot);
+        const accepted = observeAccepted(input);
+        if (accepted) return accepted;
+      }
+      throw new SubmissionReceiptUnknownError();
     });
   }
 

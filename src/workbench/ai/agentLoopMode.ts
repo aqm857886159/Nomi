@@ -65,7 +65,7 @@ export async function runSingleShotAgent(request: SingleShotAgentRequest): Promi
   useAgentUsageStore.getState().addUsage(usage)
   const failure = projection.parts.find((part) => part.kind === 'error')
   if (failure?.kind === 'error') throw new Error(failure.text)
-  if (projection.parts.some((part) => part.kind === 'tool-call')) throw new Error('single_shot_tools_disabled')
+  if (projection.parts.some((part) => part.kind === 'tool')) throw new Error('single_shot_tools_disabled')
   return {
     id: requestId, status: cancelled ? 'cancelled' : 'finished',
     text: projection.parts.flatMap((part) => part.kind === 'assistant-text' ? [part.text] : []).join(''),

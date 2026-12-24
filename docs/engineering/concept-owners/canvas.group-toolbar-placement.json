@@ -22,11 +22,15 @@
     {
       "path": "src/workbench/generationCanvas/components/CanvasGroupToolbar.tsx",
       "symbol": "CanvasGroupToolbar"
+    },
+    {
+      "path": "src/workbench/generationCanvas/components/groupToolbarPlacement.ts",
+      "symbol": "resolveGroupToolbarShiftX"
     }
   ],
   "forbidden_derivations": [],
   "parity_test": "src/workbench/generationCanvas/components/groupToolbarPlacement.test.ts",
   "allowed_consumers": [],
   "since": "2026-12-14",
-  "notes": "合同 docs/fixes/2026-12-14-group-toolbar-composer-overlap.root-cause.json：resolveGroupToolbarPlacement 统一计算画布分组工具栏在舞台内的屏幕放位；LiveGroupToolbarHost 在单成员选中时按 composerCanvasPlacement 与缓存尺寸传入需避让的生成框矩形，CanvasGroupToolbar 复用其 ResizeObserver 回报宽高，确保分组工具栏与激活生成框零交叠。"
+  "notes": "合同 docs/fixes/2026-12-14-group-toolbar-composer-overlap.root-cause.json：resolveGroupToolbarPlacement 统一计算画布分组工具栏在舞台内的屏幕放位；LiveGroupToolbarHost 在单成员选中时按 composerCanvasPlacement 与缓存尺寸传入需避让的生成框矩形，CanvasGroupToolbar 复用其 ResizeObserver 回报宽高，确保分组工具栏与激活生成框零交叠。 分组工具条和碰撞检测共用同一水平偏移，按舞台宽度为两侧留出间距。"
 }

@@ -27,7 +27,6 @@ vi.mock("../runtime", () => ({
 const repoRoot = path.resolve(__dirname, "../..");
 const PROCESS_ENTRY_POINTS = [
   "electron/main.ts",
-  "electron/capabilityCore/mcpStdioServer.ts",
   "electron/capabilityCore/host.ts",
 ];
 

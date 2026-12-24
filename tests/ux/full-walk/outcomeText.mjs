@@ -2,9 +2,10 @@
 //   · 服务商原始 JSON 形状；
 //   · 内部 id 形状；
 //   · 价格 / 预算字样（现在全走中转，价格未知是常态，界面不该出现这些词）。
-// 纯函数、无运行时依赖：监视器（现场判）、单测（红 / 零误报）、欠账表（到期红）都读它。
+// 纯函数：监视器（现场判）、单测（红 / 零误报）、欠账表（到期红）都读它。
 // 用户自己写的内容（[data-user-content] 与 Agent 面板里「用户那一条」[data-v4-block=user]）在取文字时就剔掉，不进这里。
 
+import { desktopT } from '../_desktopStrings.mjs'
 const J = (...parts) => new RegExp(parts.join(''), 'i')
 
 /** 原始 JSON 形状：带引号的键紧跟冒号，或 OpenAI 系错误类型名。一句人话里不会出现 `"code":`。 */
@@ -27,7 +28,7 @@ const INTERNAL_ID = [
 /** 价格 / 预算字样词表（zh / en 各一份）。词表本身是「检测用的」，不是界面文案；单测拿整本真实词典核对：除例外键外零命中。 */
 // 「价未知」不在此列：用户 12-15 拍板（1a）发送键就印这三个字，随价目日期与原因一起说；「价格未知」那类断言句仍禁。
 export const PRICE_WORDING = Object.freeze({
-  'zh-CN': ['价格未知', '预算已用完', '预算用完', '提额', '提高预算', '额度已用完', '未计费'],
+  'zh-CN': [desktopT('spend.unknownPrice', {}, 'zh-CN'), '预算已用完', '预算用完', '提额', '提高预算', '额度已用完', '未计费'],
   en: ['price unknown', 'budget ran out', 'budget exhausted', 'raise budget', 'raise the budget', 'out of budget', 'not charged'],
 })
 
@@ -109,6 +110,7 @@ export const NON_MONEY_KEYS = Object.freeze([
   'director.timelineInspector.freeOrientation',
   'director.camera.captureNeedsFree',
   'generationCommon.production.canvasLanding.actionFailure.ledgerWriteFailed',
+  'runtime.export.media.freeSpace',
 ])
 
 const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')

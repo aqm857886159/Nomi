@@ -41,7 +41,7 @@ class LaneToolFailure extends LaneDomainFailure {
 
 const pendingToolFailures = new Map<string, LaneToolPublicFailure>();
 
-function rememberToolFailure(toolCallId: string, failure: LaneToolFailureShape): void {
+export function rememberToolFailure(toolCallId: string, failure: LaneToolFailureShape): void {
   pendingToolFailures.set(toolCallId, laneToolPublicFailure(failure));
 }
 

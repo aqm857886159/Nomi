@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { laneToolTextOf } from '../electron/shared/agentLane/laneContracts.ts';
 import type { NomiModelConfig } from '../electron/shared/agentLane/laneModelConfig.ts';
 import type { LaneToolDescriptor, LaneToolOutcome } from '../electron/agentLane/laneRuntimePort.ts';
 import { cleanupTestTemp, makeTempDir } from './_test-temp.mjs';
@@ -271,16 +272,16 @@ async function runOneScenario(
 
       await lane.execute({ kind: 'prompt', text: spec.userPrompt });
       const proj = await donePromise;
-      const toolCalls = proj.parts.filter((p): p is Extract<typeof p, { kind: 'tool-call' }> => p.kind === 'tool-call');
-      const toolResults = proj.parts.filter((p): p is Extract<typeof p, { kind: 'tool-result' }> => p.kind === 'tool-result');
-      const schemaFailures = toolResults.filter((r) => r.isError && /Validation failed/i.test(r.text));
+      const toolCalls = proj.parts.filter((p): p is Extract<typeof p, { kind: 'tool' }> => p.kind === 'tool');
+      const schemaFailures = toolCalls.filter((r) => r.toolCall.status === 'failed' && /Validation failed/i.test(laneToolTextOf(r.toolCall)));
       const errorParts = proj.parts
         .filter((p): p is Extract<typeof p, { kind: 'error' }> => p.kind === 'error')
         .map((e) => redact(e.text, secrets));
 
       const firstCall = toolCalls[0];
+      const firstCallTool = firstCall ? (firstCall.toolCall.name ?? firstCall.toolCall.title) : undefined;
       const toolWriteCorrect =
-        firstCall?.toolName === spec.expectedTool
+        firstCallTool === spec.expectedTool
         && executed.length >= 1
         && schemaFailures.length === 0;
       const turnSucceeded = errorParts.length === 0 && toolWriteCorrect;
@@ -290,8 +291,8 @@ async function runOneScenario(
         expectedTool: spec.expectedTool,
         expectedAction: spec.expectedAction,
         requestCount,
-        firstCallTool: firstCall?.toolName,
-        firstCallArgs: firstCall?.args,
+        firstCallTool,
+        firstCallArgs: firstCall?.toolCall.rawInput,
         executedCount: executed.length,
         schemaFailureCount: schemaFailures.length,
         toolWriteCorrect,

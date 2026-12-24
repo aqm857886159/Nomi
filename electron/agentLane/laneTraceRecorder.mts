@@ -10,7 +10,7 @@ import { laneAssistantFaultOf, laneOutputTruncatedOf, laneVendorFailureText } fr
 import { readGenerationFailureEvidence } from '../shared/generationFailureDetect.js';
 import { BALANCE_CLASSIFIER_MARKER } from './laneProviderGuard.mjs';
 import type { LaneToolFailureEvent, LaneTurnCompletedEvent, OpenLaneOptions } from './laneRuntimePort.js';
-import { decideProblem, generationIdentity, projectDomainProblem, type NomiProblemIdentity } from '../shared/observability/errorTaxonomy.js';
+import { decideProblem, generationIdentity, isDomainWireCode, projectDomainProblem, type NomiProblemIdentity } from '../shared/observability/errorTaxonomy.js';
 import { LANE_RUN_FAILED, LANE_TRACE_NOTE, laneErrorKind, traceSafeValue, writeLaneTrace, type LaneTraceRun } from './laneTrace.mjs';
 
 export type LaneTraceBridge = {
@@ -100,12 +100,14 @@ export function attachLaneTrace(input: {
 
   type TurnTelemetryState = {
     startedAt: number;
+    frozenModel: { provider: string; model: string };
     toolCallCount: number;
-    retryCount: number;
+    transportRetries: number;
+    toolErrorCount: number;
     unattributedFailureCount: number;
     breakerTripped: boolean;
     lastAssistantFault: NomiProblemIdentity | null;
-    hadToolError: boolean;
+    lastToolFailureProblem: NomiProblemIdentity | null;
   };
   const turnTelemetry = new Map<string, TurnTelemetryState>();
   let latestRunId = '';
@@ -115,24 +117,30 @@ export function attachLaneTrace(input: {
     if (existing) return existing;
     const created: TurnTelemetryState = {
       startedAt,
+      frozenModel: { provider: model.provider, model: model.model },
       toolCallCount: 0,
-      retryCount: 0,
+      transportRetries: 0,
+      toolErrorCount: 0,
       unattributedFailureCount: 0,
       breakerTripped: false,
       lastAssistantFault: null,
-      hadToolError: false,
+      lastToolFailureProblem: null,
     };
     turnTelemetry.set(runId, created);
     return created;
   };
   const noteToolFailure = (_toolName: string, code: string, toolCallId?: string, issues?: readonly string[]): void => {
     if (closed || !latestRunId) return;
-    // 只有模型无视第 3 次警告继续调用、真正触发 `tool_retry_stopped` 停轮时才记熔断失败；
-    // 第 3 次连败本身只是向模型发提示，若模型随后换路或询问用户并正常结束回合，不应误判为熔断失败。
-    if (code === 'tool_retry_stopped') ensureTurnState(latestRunId).breakerTripped = true;
+    // 只有模型无视熔断警告（同参 2 次 / 渐进 5 次）继续调用、真正触发 `tool_retry_stopped` 停轮时才记熔断失败；
+    // 警告本身只是向模型发提示，若模型随后换路或询问用户并正常结束回合，不应误判为熔断失败。
+    const state = ensureTurnState(latestRunId);
+    if (code === 'tool_retry_stopped') state.breakerTripped = true;
     const closedCode = isClosedTrajectoryToolFailureCode(code) ? code : 'unknown_tool_failure';
+    if (closedCode !== 'unknown_tool_failure' && isDomainWireCode('laneTool', closedCode)) {
+      state.lastToolFailureProblem = projectDomainProblem('laneTool', closedCode);
+    }
     if (!toolCallId?.trim()) {
-      ensureTurnState(latestRunId).unattributedFailureCount += 1;
+      state.unattributedFailureCount += 1;
       return;
     }
     const existing = tools.get(toolCallId);
@@ -170,7 +178,7 @@ export function attachLaneTrace(input: {
     onVisibleAck: (runId: string, seq: number) => phases.get(runId)?.ack(seq),
     onBeforeRetry: (runId: string) => {
       if (closed || !runId) return;
-      ensureTurnState(runId).retryCount += 1;
+      ensureTurnState(runId).transportRetries += 1;
     },
     onRunStart: (event: LaneTraceRunStartEvent) => {
       if (closed) return;
@@ -194,8 +202,7 @@ export function attachLaneTrace(input: {
       const turnState = ensureTurnState(event.runId);
       turnState.toolCallCount += 1;
       if (event.isError) {
-        turnState.retryCount += 1;
-        turnState.hadToolError = true;
+        turnState.toolErrorCount += 1;
       }
       phases.get(event.runId)?.finalize(event.toolCallId, false);
       const tool = tools.get(event.toolCallId);
@@ -226,18 +233,22 @@ export function attachLaneTrace(input: {
           result = 'cancel';
         } else if (event.status === 'failed' || Boolean(turnState?.lastAssistantFault)) {
           result = 'failure';
-          problem = turnState?.lastAssistantFault ?? (turnState?.hadToolError ? projectDomainProblem('laneTool', 'tool_retry_stopped') : generationIdentity('unknown'));
+          problem = turnState?.lastAssistantFault ?? turnState?.lastToolFailureProblem ?? generationIdentity('unknown');
         }
+        const transportRetries = turnState?.transportRetries ?? 0;
+        const toolErrorCount = turnState?.toolErrorCount ?? 0;
         onTurnCompleted({
           result,
           durationMs,
           toolCallCount: turnState?.toolCallCount ?? 0,
-          retryCount: clampAgentRetryCount(turnState?.retryCount ?? 0),
+          retryCount: clampAgentRetryCount(transportRetries + toolErrorCount),
           breakerTripped,
           ...(result === 'failure' && problem ? { problem } : {}),
         });
       }
       const observations = [...tools].filter(([, tool]) => tool.runId === event.runId);
+      const transportRetries = turnState?.transportRetries ?? 0;
+      const toolErrorCount = turnState?.toolErrorCount ?? 0;
       const note: LaneTraceRun = {
         runId: event.runId,
         fromTipId: event.fromTipId,
@@ -247,9 +258,11 @@ export function attachLaneTrace(input: {
         status: event.status,
         pricing,
         unattributedFailureCount: turnState?.unattributedFailureCount ?? 0,
-        retryCount: turnState?.retryCount ?? 0,
+        retryCount: transportRetries + toolErrorCount,
+        transportRetries,
+        toolErrorCount,
         stopped: Boolean(turnState?.breakerTripped || isTurnOver?.(event.runId)),
-        model,
+        model: turnState?.frozenModel ?? { provider: model.provider, model: model.model },
         error: event.status === 'failed' ? LANE_RUN_FAILED : null,
         tools: observations.flatMap(([toolCallId, tool]) => (
           tool.durationMs === undefined && !tool.failureCode

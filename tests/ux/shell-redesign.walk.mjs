@@ -102,7 +102,6 @@ async function launch(label, projectsDir, root) {
     name: `shell-redesign-${label}-${tail}`,
     tempRoot: root,
     projectsDir,
-    args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'],
     timeout: 300000,
     settleMs: 1200,
     viewportSize: { width, height },
@@ -970,7 +969,10 @@ try {
     await clickOrFail(bar.getByRole('button', { name: uiText('zh-CN', 'timelinePreview.unmute') }), '#33 解除静音')
     await clickOrFail(bar.getByRole('button', { name: '全屏' }), '#33 全屏')
     await expect.poll(() => win.evaluate(() => Boolean(document.fullscreenElement)), { message: '#33 全屏没进去', timeout: stationTimeout() }).toBe(true)
-    await win.evaluate(() => document.exitFullscreen?.())
+    expect(await launched.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().some((one) => one.isFullScreen())), '#33 走查占走了整块屏幕（_quietWalk.cjs 该拦住）').toBe(false)
+    // 不等 exitFullscreen 的承诺（它可能永远不回来），按「退没退出来」判，到点就红。
+    await expect.poll(() => win.evaluate(() => { if (document.fullscreenElement) void document.exitFullscreen(); return Boolean(document.fullscreenElement) }), { message: '#33 全屏退不出来', timeout: stationTimeout() }).toBe(false)
+    await expect(bar.getByRole('button', { name: uiText('zh-CN', 'timelinePreview.fullscreen'), exact: true }), '#33 退出全屏后按钮没翻回来').toBeVisible({ timeout: stationTimeout() })
     parity2.player = { timeBeforeStep: t0, timeAfterStep: await timeText() }
 
     // #34 文字层：加一条字幕、在画面上拖动、双击改字。

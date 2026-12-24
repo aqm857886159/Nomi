@@ -22,7 +22,7 @@ export async function storyboardManifest(square, dimensions, manual) {
   const { adoptStoryboardBatch } = workbench('adoption/adoptStoryboardBatch')
   const { resetAdoptionRegistry } = workbench('adoption/adoptionProposalRegistry')
   const { useWorkbenchStore: store } = workbench('workbenchStore')
-  const { createDefaultTimeline } = workbench('timeline/timelineMath')
+  const { createDefaultTimeline } = workbench('timeline/kernel/timelineSavedForm')
   const { selectCompositionAspectRatio } = workbench('timeline/composition')
   const { buildRenderManifestRequest } = workbench('export/renderManifest')
   const shot = { index: 1, shotId: 'shot-1', shotKind: 'image', durationSec: 1 }
@@ -127,7 +127,7 @@ export function judgeSubtitle(samples) {
 async function gateSubtitle(ctx) {
   const { dir, ffmpeg, signal } = ctx
   const caption = writePng(dir, 'white-box')
-  const head = buildTextOverlayGraph([{ path: caption, startFrame: 10, endFrame: 20 }], 1, 'base', 30, 30, 'yuv420p')
+  const head = buildTextOverlayGraph([{ path: caption, startFrame: 10, endFrame: 20 }], 1, 'base', 30, 'yuv420p')
   async function render(name, condition) {
     const out = path.join(dir, name + '.mp4')
     const graph = condition

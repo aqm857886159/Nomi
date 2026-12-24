@@ -47,9 +47,9 @@ function resolveSelectedResult(node: GenerationCanvasNode, resultId?: string): G
 }
 
 function resolveClipType(node: GenerationCanvasNode, result: GenerationNodeResult | null): TimelineClipType {
-  // v0.7.1: audio category 优先级最高（即使 kind 占位是 image）
+  // 产物自己说是什么就是什么：节点放在哪个分类由创作者定，配乐默认就建在当前分类（多半是镜头）。
+  if (result?.type === 'image' || result?.type === 'video' || result?.type === 'audio') return result.type
   if (node.categoryId === 'audio') return 'audio'
-  if (result?.type === 'image' || result?.type === 'video') return result.type
   const executionKind = getGenerationNodeExecutionKind(node.kind)
   if (executionKind === 'image') return 'image'
   if (executionKind === 'video') return 'video'
@@ -66,17 +66,12 @@ function resolveFrameCount(
   // 图片停留时长（分镜 v5）：镜行「时长」写进 node.meta.imageDurationSec，落轨/顺播同口径；
   // 无标记（画布手建图片节点等）回落 DEFAULT_IMAGE_SECONDS 单源默认。
   if (type === 'image') return Math.max(1, Math.round((imageDurationSeconds ?? DEFAULT_IMAGE_SECONDS) * fps))
-  // 时长真相序：生成参数 result.durationSeconds > 文件真实时长 meta.videoDuration（拖入/上传的视频
-  // 渲染/导入时离屏测得，见 readVideoDurationSeconds）> 默认 5 秒。修「拖入视频一律 5 秒」的根因。
+  // 时长真相序：存文件时量好的 result.durationSeconds > 界面量的 meta.videoDuration（老项目的视频
+  // 只有这一格）> 默认 5 秒。修「拖入视频一律 5 秒」的根因。
   const seconds = readPositiveNumber(result?.durationSeconds)
     ?? readPositiveNumber(metaDurationSeconds)
     ?? DEFAULT_VIDEO_SECONDS
   return Math.max(1, Math.round(seconds * fps))
-}
-
-function buildClipId(nodeId: string, type: TimelineClipType, startFrame: number, result: GenerationNodeResult | null): string {
-  const resultPart = result?.id ? `-${result.id}` : ''
-  return `clip-${nodeId}${resultPart}-${type}-${startFrame}`
 }
 
 function isBlockedByActiveStatus(node: GenerationCanvasNode, resultId?: string): boolean {
@@ -107,7 +102,7 @@ export function buildClipFromGenerationNode(node: GenerationCanvasNode, options?
   const frameCount = resolveFrameCount(type, result, fps, metaDurationSeconds, imageDurationSeconds)
 
   return {
-    id: buildClipId(node.id, type, startFrame, result),
+    id: `clip-${crypto.randomUUID()}`,
     type,
     sourceNodeId: node.id,
     label,

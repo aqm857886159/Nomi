@@ -164,12 +164,14 @@ vi.mock('./v4/useAgentPanelV4Data', () => ({
   }),
 }))
 
+let composer: { openPopover?: string | null; onTogglePopover?: (name: 'skill') => void } | undefined
 vi.mock('./v4/AgentPanelV4Panel', () => ({
   AgentPanelV4Panel: (props: {
     height?: number
-    composer?: { onSubmit?: (choice?: 'primary' | 'secondary') => void }
+    composer?: typeof composer & { onSubmit?: (choice?: 'primary' | 'secondary') => void }
     errorBanner?: React.ReactNode
   }) => {
+    composer = props.composer
     hoisted.setSubmit(props.composer?.onSubmit)
     hoisted.setPanelHeight(props.height)
     hoisted.setHasErrorBanner(Boolean(props.errorBanner))
@@ -225,7 +227,6 @@ import ProjectAgentResidentShell from './ProjectAgentResidentShell'
 
 beforeAll(async () => {
   await i18n.changeLanguage('zh-CN')
-  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
 })
 
 type NodeTree = { type: string; props: Record<string, unknown> }
@@ -233,6 +234,7 @@ type NodeTree = { type: string; props: Record<string, unknown> }
 let renderer: ReturnType<typeof createReactTestRenderer> | undefined
 
 beforeEach(() => {
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
   hoisted.say.mockReset()
   hoisted.openFeedbackFor.mockReset()
   hoisted.withProjectAction.mockClear()
@@ -248,9 +250,36 @@ beforeEach(() => {
 afterEach(() => {
   renderer?.close()
   renderer = undefined
+  vi.unstubAllGlobals()
 })
 
 describe('P0-2: ProjectAgentResidentShell preserves real LaneCommandFailure in V4ErrorBar and wires projectId to feedback', () => {
+  it.each([{ isComposing: true }, { keyCode: 229 }])('keeps / open for IME Escape %o until normal Escape', nativeEvent => {
+    vi.stubGlobal('HTMLInputElement', class {})
+    vi.stubGlobal('document', { addEventListener: vi.fn(), removeEventListener: vi.fn() })
+    let shell: NodeTree | undefined
+    renderer = createReactTestRenderer<NodeTree>({
+      createInstance(type, props) {
+        const node = { type, props }
+        if (props.id === 'project-agent-resident') shell = node
+        return node
+      },
+    })
+    renderer.render(React.createElement(ProjectAgentResidentShell, { surface: 'generation' }))
+    composer!.onTogglePopover!('skill')
+    renderer.flushPassiveEffects()
+    expect(composer?.openPopover).toBe('skill')
+    const escape = (event: KeyboardEventInit) => {
+      const capture = shell!.props.onKeyDownCapture as (e: unknown) => void
+      capture({ key: 'Escape', nativeEvent: event })
+      renderer!.flushPassiveEffects()
+    }
+    escape(nativeEvent)
+    expect(composer?.openPopover).toBe('skill')
+    escape({})
+    expect(composer?.openPopover).toBeNull()
+  })
+
   it('renders the true localized lane error & lane.* identity in V4ErrorBar (never unknown generation failure) and sends real projectId to openFeedbackFor', async () => {
     hoisted.say.mockResolvedValue({
       ok: false,

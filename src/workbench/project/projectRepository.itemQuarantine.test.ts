@@ -9,7 +9,7 @@ vi.mock('../../desktop/rendererLog', () => ({ logRendererWarn: vi.fn(), logRende
 import { getDesktopBridge } from '../../desktop/bridge'
 import type { DesktopBridge } from '../../desktop/bridge'
 import { quarantineOfRecord } from './projectNormalize'
-import { readLocalProjectAsync, renameLocalProject, saveProjectRecord, takeQuarantineNotice } from './projectRepository'
+import { openLocalProject, readLocalProjectAsync, renameLocalProject, saveProjectRecord, takeQuarantineNotice } from './projectRepository'
 import { createDefaultWorkbenchProjectPayload } from './projectRecordSchema'
 import { quarantineWriteResult } from '../../../electron/projects/projectQuarantine'
 
@@ -114,6 +114,81 @@ describe('saving with one unsavable item', () => {
     expect(takeQuarantineNotice(projectId)).toEqual([])
     await saveProjectRecord(projectId, bad('v2'))
     expect(takeQuarantineNotice(projectId).map(n => n.origin)).toEqual(['save'])
+  })
+})
+
+describe('opening reads the disk only through the registered opening', () => {
+  it('normalizes and quarantines what that read returned', async () => {
+    fs.writeFileSync(file(), JSON.stringify(record(withDesigns([design('good', 'G', 'G'), design('bad', 'B', 'OLD-BAD', { status: 'x' })]))))
+    installBridge()
+    const readProject = vi.fn(async () => ({ record: readDisk() }))
+    const opened = await openLocalProject(projectId, { readProject })
+    expect(readProject).toHaveBeenCalledExactlyOnceWith(projectId)
+    expect(opened?.payload.storyboardDesignsByDocumentId?.[documentId]?.map(item => item.id)).toEqual(['good'])
+    expect(qbodies().some(b => b.includes('OLD-BAD'))).toBe(true)
+  })
+
+  it('an opening that was never registered with main cannot reach the file by another way', async () => {
+    fs.writeFileSync(file(), JSON.stringify(record(base)))
+    installBridge()
+    await expect(openLocalProject(projectId, { readProject: async () => null })).rejects.toMatchObject({ code: 'surface_port_unavailable' })
+    const { projects } = vi.mocked(getDesktopBridge)()!
+    expect(projects.read).not.toHaveBeenCalled()
+    expect(projects.readAsync).not.toHaveBeenCalled()
+  })
+
+  it('a project that is not there opens as nothing', async () => {
+    installBridge()
+    await expect(openLocalProject(projectId, { readProject: async () => ({ record: null }) })).resolves.toBeNull()
+  })
+})
+
+describe('opening a project whose script is not in a shape this version knows', () => {
+  const LINE = '林岚不敢回头，雨越下越大。'
+  const paragraph = (text: string) => ({ type: 'paragraph', content: [{ type: 'text', text }] })
+  const withScript = (contentJson: unknown) => ({ ...base, workbenchDocuments: [{ id: documentId, version: 1, title: '雨夜', contentJson, updatedAt: 1 }] })
+  const later = withScript({ schema: 'later/2', blocks: [{ text: LINE }] })
+  const mixed = withScript({ type: 'doc', content: [paragraph('第一场'), { type: 'addedLater', attrs: { caption: LINE } }] })
+  /** 创作者打开后打了几个字，自动保存把整份写回去。 */
+  const typeAndSave = async (opened: Awaited<ReturnType<typeof readLocalProjectAsync>>) => {
+    const [script] = opened!.payload.workbenchDocuments!
+    const { content } = script.contentJson as { content: unknown[] }
+    await saveProjectRecord(projectId, { ...opened!.payload, workbenchDocuments: [{ ...script, contentJson: { type: 'doc', content: [...content, paragraph('打开后加的')] } }] })
+  }
+
+  it.each([['the whole script', later, 'document'], ['one block in it', mixed, 'documentPart']] as const)(
+    '%s: it is kept as it was and announced before anything is saved over it, once', async (_label, payload, container) => {
+      fs.writeFileSync(file(), JSON.stringify(record(payload)))
+      installBridge()
+      const opened = await readLocalProjectAsync(projectId)
+      expect(takeQuarantineNotice(projectId).map(({ origin, item }) => [origin, item.container, item.title])).toEqual([['open', container, '雨夜']])
+      await typeAndSave(opened)
+      expect(JSON.stringify(readDisk().payload.workbenchDocuments)).toContain('打开后加的')
+      // 之后再打开、再保存：同一份不重复留，也不再说。
+      await typeAndSave(await readLocalProjectAsync(projectId))
+      expect(qbodies().map((body) => JSON.parse(body).raw)).toEqual(payload.workbenchDocuments)
+      expect(takeQuarantineNotice(projectId)).toEqual([])
+    })
+
+  it('the copy cannot be written → the save does not go over the script', async () => {
+    fs.writeFileSync(file(), JSON.stringify(record(later)))
+    installBridge()
+    lockQuarantine()
+    const opened = await readLocalProjectAsync(projectId)
+    await expect(typeAndSave(opened)).rejects.toMatchObject({ reason: { kind: 'write-denied' } })
+    expect(readDisk().payload).toEqual(later)
+  })
+
+  it('plain text and an empty script open quietly, and every word is still there after a save', async () => {
+    for (const content of [`雨夜天台\n${LINE}`, { type: 'doc', content: [] }]) {
+      fs.writeFileSync(file(), JSON.stringify(record(withScript(content))))
+      const { quarantineWrite } = installBridge()
+      await typeAndSave(await readLocalProjectAsync(projectId))
+      expect(quarantineWrite).not.toHaveBeenCalled()
+      expect(takeQuarantineNotice(projectId)).toEqual([])
+      expect(readDisk().payload.workbenchDocuments[0].contentJson.content).toEqual(
+        [...(typeof content === 'string' ? [paragraph('雨夜天台'), paragraph(LINE)] : []), paragraph('打开后加的')])
+    }
   })
 })
 
