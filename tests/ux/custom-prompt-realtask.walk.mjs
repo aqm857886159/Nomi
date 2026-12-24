@@ -12,7 +12,7 @@ import { realNomiProfile, seedRealCredentials } from './_realProfile.mjs'
 import { expectVisible, expectCount, scopedText, screenshotSettled } from './_assert.mjs'
 import { openSystemPromptEditor } from './_systemPromptEditor.mjs'
 import {
-  COMPOSER_INPUT, COMPOSER_SEND, COMPOSER_SKILL, CREATION_PANEL, SKILL_POPOVER, SKILL_SEARCH,
+  COMPOSER_INPUT, COMPOSER_SEND, COMPOSER_SKILL, CREATION_PANEL, agentSlashMenu,
   V4_FLOW, waitForV4TurnIdle,
 } from './agent-runtime-walk-support.mjs'
 import fs from 'node:fs'
@@ -164,9 +164,7 @@ try {
 
   // ── 选中它（走 `/` 命令菜单的「提示词」段）──
   await skillButton().click()
-  const skillMenu = win.locator(`${CREATION_PANEL} ${SKILL_POPOVER}`)
-  await expectVisible(skillMenu, '点了 Skill 钮但 `/` 命令弹层没出现')
-  await skillMenu.locator(SKILL_SEARCH).fill('口播带货体')
+  const skillMenu = await agentSlashMenu(win.locator(CREATION_PANEL), '口播带货体')
   const customOption = skillMenu.locator('[data-v4-command^="prompt:"]').filter({ hasText: '口播带货体' })
   await expectCount(customOption, 1, '刚建的「口播带货体」应当出现在 `/` 命令菜单的提示词段里')
   await customOption.first().click()

@@ -60,6 +60,9 @@ describe('提交闸：五种绕过写法一律拒绝（不是留痕）', () => {
   test('③ -n（commit 的短写法）', () => {
     denied('git commit -n -m "wip"')
     denied('git commit -nm "wip"')
+    // 引号拆分混淆子命令或 git 本身（#2274 回归防护）
+    denied("git com''mit -n -m x")
+    denied("g''it commit -n -m x")
   })
 
   test('④ HUSKY=0 一类钩子管理器开关（前置环境赋值）', () => {

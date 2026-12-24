@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { openAndCommit } from '../capabilityCore/canvasReadSurfaceTestSupport'
 
 // 1×1 PNG：真实存储会校验生成素材字节，不能拿随手字符串冒充截图。
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
@@ -80,7 +81,7 @@ async function openWindowOnProject() {
   })
   const hydrate = async (projectId: string) => {
     const suspension = registry.suspend(owner, { surfaceInstanceId: 'canvas' })
-    return registry.commitCanvasRead(owner, { projectId, suspension })
+    return openAndCommit(registry, owner, { projectId, suspension })
   }
   const bindingA = await hydrate(a.id)
   const assets = (projectId: string) => listProjectAssets({ projectId }).items

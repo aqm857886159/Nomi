@@ -13,6 +13,8 @@ import type { GenerationReason } from '../../observability/narrate'
 import { actionsOfKind } from '../../../../electron/shared/observability/errorTaxonomy'
 
 describe('classifyGenerationError — 已知分类', () => {
+  const balanceReason = i18n.t('generationCommon.observability.error.balance.reason', { lng: 'zh-CN' })
+
   it.each(['Nomi 中转暂时不可用。请重试、换小一点的文件，或去设置里允许第三方公共临时托管。', 'Nomi relay is temporarily unavailable. Retry, use a smaller file, or allow third-party public temporary hosting in Settings.'])('keeps the upload summary separate from IPC and technical details: %s', (summary) => {
     const raw = `Error invoking remote method 'nomi:tasks:canvas-submit': Error: ${tagNomiError('asset-upload-failed', `${summary}\nHTTP 503: fixture details`)}`
     const report = classifyGenerationError(raw)
@@ -86,18 +88,43 @@ describe('classifyGenerationError — 已知分类', () => {
 
   it('余额不足（中文）与限流区分开', () => {
     const r = classifyGenerationError('Provider request failed (code 402) at kie: 余额不足，请充值')
-    expect(r.reason).toBe('余额不足')
+    expect(r.reason).toBe(balanceReason)
     expect(r.hint).toMatch(/充值/)
   })
 
   it('余额不足（英文 balance）', () => {
     const r = classifyGenerationError('insufficient balance to perform this request')
-    expect(r.reason).toBe('余额不足')
+    expect(r.reason).toBe(balanceReason)
   })
 
-  it('OpenAI insufficient_quota 仍归配额（不误判余额）', () => {
-    const r = classifyGenerationError('You exceeded your current quota: insufficient_quota')
-    expect(r.reason).toBe('配额或限流')
+  it.each([
+    'You exceeded your current quota: insufficient_quota',
+    'Insufficient credits',
+    '积分已用完',
+    'Credits exhausted',
+    '余额不足，请充值',
+    'insufficient balance',
+  ])('旧项目的耗尽原话与结构化余额拒绝一致 · %s', message => {
+    expect(classifyGenerationError(message).kind).toBe('balance')
+  })
+
+  it.each([
+    'HTTP 500: You have exhausted your quota',
+    'Daily quota exceeded for this model',
+  ])('仅凭配额原话不能判定余额不足 · %s', message => {
+    expect(classifyGenerationError(message).kind).not.toBe('balance')
+  })
+
+  it.each([
+    { httpStatus: 500, category: 'server', upstreamMsg: balanceReason },
+    { logicalCode: 'sse_error', category: 'unknown', upstreamMsg: 'Credits exhausted' },
+  ])('旧项目已落盘的 $category 仍按原话给出余额原因', facts => {
+    expect(classifyGenerationError(encodeStructuredErrorMessage(facts, 'Provider error')).kind).toBe('balance')
+  })
+
+  it('普通限流和余额查询超时保留各自原因', () => {
+    expect(classifyGenerationError('Rate limit exceeded').kind).toBe('quota')
+    expect(classifyGenerationError('账户余额查询超时').kind).not.toBe('balance')
   })
 
   it('轮询超时归「生成超时」而非「网络超时」', () => {
@@ -624,6 +651,8 @@ describe('动作表：每类主 / 次动作都写在表里，改一类不许带�
     'asset-upload-failed': true, 'asset-too-large': true, 'asset-invalid': true, 'reference-unfetchable': true, 'reference-not-in-use': true, 'aspect-ratio-unsupported': true,
     'outbound-blocked-credential-origin': true, 'credential-redirect': true, server: true, input: true, 'request-rejected': true,
     'output-truncated': true, 'output-unreadable': true, 'submission-unknown': true, 'submission-not-sent': true, 'output-retrieval-failed': true, 'retrieval-incomplete': true, 'local-processing': true, unknown: true,
+    'api-key-missing': true, 'model-not-published': true, 'reference-limit-exceeded': true, 'reference-unsendable': true, 'custom-script-failed': true,
+    'model-disabled': true, 'request-header-invalid': true, 'connector-invalid': true,
   }
 
   it('已下线、读不出来以外的每一类，次动作都和改表前的规则一样（主动作是重试 / 一键改对 → 换个模型；其余 → 重试）', () => {
@@ -634,6 +663,9 @@ describe('动作表：每类主 / 次动作都写在表里，改一类不许带�
       // 结果未知：不给重试（可能重复提交），只指路去核对。
       // 已生成、取回失败 / 已提交、这次没取回：只指路「重新取回」，不给第二个动作（重试 = 再生成一份）。
       // 本机处理失败：没有模型参与，只留重试。
+      // 参考超上限 / 发不出：得改这个节点自己的参考才能过，不给重试。去别处能修好的几类走默认（次按钮是重试）。
+      if (kind === 'reference-limit-exceeded') { expect({ kind, secondary }).toEqual({ kind, secondary: null }); continue }
+      if (kind === 'reference-unsendable') { expect({ kind, secondary }).toEqual({ kind, secondary: 'edit-references' }); continue }
       expect({ kind, secondary }).toEqual({ kind, secondary: kind === 'model-retired' || kind === 'output-unreadable' || kind === 'output-retrieval-failed' || kind === 'retrieval-incomplete' || kind === 'local-processing' || kind === 'local-refusal' ? null : kind === 'submission-unknown' ? 'reconcile' : before })
     }
   })
@@ -856,7 +888,7 @@ describe('文本侧错误：走 structured 分支，不靠关键词猜', () => {
     expect(classifyGenerationError(message).kind).toBe('model-not-open')
   })
 
-  it.each(['first-response', 'first-token', 'idle'] as const)('看门狗（我们自己按下的 abort，%s）归 network，而不是一句正则匹配不上的中文裸串', (phase) => {
+  it.each(['first-token', 'idle'] as const)('看门狗（我们自己按下的 abort，%s）归 network，而不是一句正则匹配不上的中文裸串', (phase) => {
     const message = describeAgentError(modelCallFailure({ vendorKey: VENDOR, attempt: null,
       errorMessage: laneModelTimeoutMessage(phase, 90_000) }))
     expect(parseVendorErrorFromMessage(message)?.category).toBe('network')

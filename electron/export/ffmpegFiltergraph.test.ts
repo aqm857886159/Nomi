@@ -50,9 +50,9 @@ describe("compileFfmpegFiltergraph", () => {
       }),
     });
 
-    expect(plan.inputs).toEqual([{ assetId: "image1", path: "/media/still.png", kind: "image", inputArgs: ["-loop", "1", "-t", "5"] }]);
-    // 白底（WYSIWYG，与预览舞台一致）
-    expect(plan.filterComplex).toContain("color=white:size=1920x1080:rate=30:duration=5[base]");
+    expect(plan.inputs).toEqual([{ assetId: "image1", path: "/media/still.png", kind: "image", inputArgs: [] }]);
+    // 黑底（WYSIWYG，与预览舞台一致）
+    expect(plan.filterComplex).toContain("color=black:size=1920x1080:rate=30:duration=5[base]");
     expect(plan.filterComplex).toContain("[0:v]settb=AVTB,setpts=PTS-501,fps=30:start_time=0:round=up,tpad=stop_mode=clone:stop=-1,trim=start_frame=0:end_frame=150,setpts=N+0[clip_clip_1_segment]");
     // 默认取景 contain×1：参数化 scale（min 取小、不补边），逗号转义 \,
     expect(plan.filterComplex).toContain("[clip_clip_1_segment]scale=w='min(1920/iw\\,1080/ih)*1*iw':h='min(1920/iw\\,1080/ih)*1*ih'[clip_clip_1_fitted]");
@@ -60,7 +60,7 @@ describe("compileFfmpegFiltergraph", () => {
     expect(plan.filterComplex).toContain("[base][clip_clip_1_fitted]overlay=x='(main_w-overlay_w)/2+(0)*main_w':y='(main_h-overlay_h)/2+(0)*main_h':shortest=0:eof_action=pass[vcomposite]");
     expect(plan.filterComplex).toContain("[vcomposite]format=yuv420p[vout]");
     expect(plan.filterComplex).not.toContain("force_original_aspect_ratio");
-    expect(plan.filterComplex).not.toContain("color=black");
+    expect(plan.filterComplex).not.toContain("color=white");
     expect(plan.videoOutputLabel).toBe("[vout]");
   });
 
@@ -150,7 +150,7 @@ describe("compileFfmpegFiltergraph", () => {
     expect(plan.filterComplex).toContain("[clip_clip_second_video_source]settb=AVTB");
   });
 
-  it("emits white background and shifts non-zero-start visual clips into timeline PTS", () => {
+  it("emits black background and shifts non-zero-start visual clips into timeline PTS", () => {
     const plan = compileFfmpegFiltergraph({
       manifest: manifest({
         assets: {
@@ -165,7 +165,7 @@ describe("compileFfmpegFiltergraph", () => {
       }),
     });
 
-    expect(plan.filterComplex).toContain("color=white:size=1920x1080:rate=30:duration=5[base]");
+    expect(plan.filterComplex).toContain("color=black:size=1920x1080:rate=30:duration=5[base]");
     expect(plan.filterComplex).toContain("trim=start_frame=0:end_frame=30,setpts=N+60[clip_clip_1_segment]");
     expect(plan.filterComplex).toContain("shortest=0:eof_action=pass[vcomposite]");
     expect(plan.filterComplex).toContain("[vcomposite]format=yuv420p[vout]");
@@ -387,9 +387,9 @@ describe("compileFfmpegFiltergraph", () => {
     });
 
     // 两条 overlay PNG 作为新输入接在素材输入之后（index 1、2）。
-    // -t **只覆盖自己的窗口**（0~3s、1~5s），不是时间轴全长 5s。
-    expect(plan.inputs[1]).toEqual({ assetId: "text_overlay_0", path: "/tmp/job/text-overlay-0.png", kind: "image", inputArgs: ["-loop", "1", "-t", "3"] });
-    expect(plan.inputs[2]).toEqual({ assetId: "text_overlay_1", path: "/tmp/job/text-overlay-1.png", kind: "image", inputArgs: ["-loop", "1", "-t", "4"] });
+    // 每张只读一次，停多久由下面的 trim 决定。
+    expect(plan.inputs[1]).toEqual({ assetId: "text_overlay_0", path: "/tmp/job/text-overlay-0.png", kind: "image", inputArgs: [] });
+    expect(plan.inputs[2]).toEqual({ assetId: "text_overlay_1", path: "/tmp/job/text-overlay-1.png", kind: "image", inputArgs: [] });
     // 每条流恰好「结束帧 − 起始帧」张，落在自己的起始帧
     expect(plan.filterComplex).toContain("[1:v]settb=AVTB,setpts=PTS-501,fps=30:start_time=0:round=up,tpad=stop_mode=clone:stop=-1,trim=start_frame=0:end_frame=90,setpts=N+0[vtxtsrc0]");
     expect(plan.filterComplex).toContain("[2:v]settb=AVTB,setpts=PTS-501,fps=30:start_time=0:round=up,tpad=stop_mode=clone:stop=-1,trim=start_frame=0:end_frame=120,setpts=N+30[vtxtsrc1]");
@@ -419,10 +419,10 @@ describe("compileFfmpegFiltergraph", () => {
 
   // ── 类级：叠加层的成本随条目数怎么涨 ───────────────────────────────────────
   // 守的不变量：**每条叠加层的上游只生成它自己可见的那一段**。
-  // 破坏它的写法（`-loop 1 -t <全片长>`）在小样本上完全正常、零报错，只有条目一多才炸：
+  // 破坏它的写法（按全片长生成）在小样本上完全正常、零报错，只有条目一多才炸：
   // 2026-09-21 实测 60 条字幕把 107 秒的导出拖成 75 分钟、内存 1.01 GB → 6.71 GB。
-  // 所以这一族断言看的是**输入时长与什么相关**，不是某一条的字面值。
-  describe("文字叠加层的输入预算", () => {
+  // 所以这一族断言看的是**生成多少帧与什么相关**，不是某一条的字面值。
+  describe("文字叠加层的生成预算", () => {
     const FPS = 30;
 
     function overlayPlan(
@@ -443,66 +443,27 @@ describe("compileFfmpegFiltergraph", () => {
       });
     }
 
-    /** 从 inputArgs 里读出 `-t` 的秒数（叠加层输入的真实生成时长）。 */
-    function inputSeconds(args: readonly string[]): number {
-      const index = args.indexOf("-t");
-      return index >= 0 ? Number(args[index + 1]) : 0;
-    }
+    /** 每条叠加层各生成多少帧（它自己那条 trim 的长度）。 */
+    const generatedFrames = (plan: ReturnType<typeof overlayPlan>): number[] =>
+      [...plan.filterComplex.matchAll(/trim=start_frame=0:end_frame=(\d+),setpts=N\+\d+\[vtxtsrc\d+\]/g)].map((match) => Number(match[1]));
 
-    it("叠加层输入的时长只由它自己的窗口决定，与时间轴有多长无关", () => {
-      const windows = [{ startFrame: 300, endFrame: 390 }, { startFrame: 600, endFrame: 700 }];
-      // 30 秒的片子 和 10 分钟的片子，同样两条字幕（都落在片长以内）→ 输入参数必须一模一样。
-      const short = overlayPlan(900, windows);
-      const long = overlayPlan(18_000, windows);
-      expect(short.inputs.slice(1).map((input) => input.inputArgs)).toEqual(long.inputs.slice(1).map((input) => input.inputArgs));
-      expect(inputSeconds(long.inputs[1].inputArgs)).toBeCloseTo((390 - 300) / FPS, 5);
-    });
-
-    it("窗口伸出片尾时按片尾夹住——不许比旧写法还多生成", () => {
-      // 旧写法按全片长封顶（每条 = 片长），新写法按窗口算；窗口比片子长时不夹就会反过来更贵
-      // （验收实测的 B3 形态：静帧合计旧 16.0s → 新 17.1s）。生产今天造不出这种 manifest
-      // （computeTimelineDuration 会被字幕自己撑长），这条是纵深。
-      const plan = overlayPlan(900, [{ startFrame: 600, endFrame: 3000 }]);
-      expect(inputSeconds(plan.inputs[1].inputArgs)).toBeCloseTo((900 - 600) / FPS, 5);
-    });
-
-    // 这条是全套里**唯一让 N 自己变大**的：其余几条都把 N 固定在 1–5，钉的是「每条怎么算」。
-    // 类根因是「成本随 N 成倍涨」，所以必须有一条真的把 N 拉到现实上限（一条 10 分钟片子的字幕数）
-    // 去看总量。删了它，回归到「每条都对、加起来仍然爆炸」这种形状就没人拦。
-    it("200 条字幕的输入总时长 ≈ 各自窗口之和，而不是 200 × 全片长", () => {
-      const durationFrames = 18_000; // 10 分钟
+    // 唯一让 N 自己变大的一条：其余几条都把 N 固定在 1–5。删了它，「每条都对、加起来仍然爆炸」没人拦。
+    it("200 条字幕：每张图只读一次，生成的总帧数 = 各自窗口之和，而不是 200 × 全片长", () => {
       const windows = Array.from({ length: 200 }, (_, index) => ({ startFrame: index * 90, endFrame: index * 90 + 90 }));
-      const plan = overlayPlan(durationFrames, windows);
-      const overlayInputs = plan.inputs.slice(1);
-      expect(overlayInputs).toHaveLength(200);
-
-      const totalSeconds = overlayInputs.reduce((sum, input) => sum + inputSeconds(input.inputArgs), 0);
-      const timelineSeconds = durationFrames / FPS;
-      const windowSeconds = windows.reduce((sum, w) => sum + (w.endFrame - w.startFrame) / FPS, 0);
-      expect(totalSeconds).toBeLessThanOrEqual(windowSeconds + 0.01);
-      // 旧写法会是 200 × 600s = 120000s；这条断言就是它与新写法的分水岭。
-      expect(totalSeconds).toBeLessThan(timelineSeconds * 2);
+      const plan = overlayPlan(18_000, windows); // 10 分钟
+      expect(plan.inputs.slice(1).map((input) => input.inputArgs)).toEqual(windows.map(() => []));
+      expect(generatedFrames(plan)).toEqual(windows.map(() => 90));
     });
 
-    it("空档、重叠、超出片尾、单帧窗、片头贴边都只生成自己的窗口", () => {
-      const durationFrames = 900;
-      const windows = [
+    it("片头贴边、空档、重叠、单帧窗都只生成自己的窗口", () => {
+      const plan = overlayPlan(900, [
         { startFrame: 0, endFrame: 30 }, // 片头贴边
         { startFrame: 120, endFrame: 150 }, // 前面留了空档
         { startFrame: 140, endFrame: 260 }, // 与上一条重叠（同屏标题 + 字幕）
         { startFrame: 500, endFrame: 501 }, // 一帧窗
-        { startFrame: 880, endFrame: 960 }, // 尾巴超出片长
-      ];
-      const plan = overlayPlan(durationFrames, windows);
-      const overlayInputs = plan.inputs.slice(1);
-      // 逐条写死，不用公式反推（公式反推会把实现的错一起抄过来）：
-      //   窗口 = [0~1, 4~5, 4.666667~8.666667, 16.666667~16.7, 29.333333~32]，最后一条被片尾 30s 夹住。
-      expect(overlayInputs.map((input) => inputSeconds(input.inputArgs))).toEqual([1, 1, 4, 0.033333, 0.666667]);
-      expect(plan.filterComplex).toContain("trim=start_frame=0:end_frame=30,setpts=N+0[vtxtsrc0]");
+      ]);
+      expect(generatedFrames(plan)).toEqual([30, 30, 120, 1]);
       expect(plan.filterComplex).toContain("trim=start_frame=0:end_frame=1,setpts=N+500[vtxtsrc3]");
-      expect(plan.filterComplex).toContain("trim=start_frame=0:end_frame=80,setpts=N+880[vtxtsrc4]");
-      // 没有一条输入的时长达到全片长（30s）。
-      for (const input of overlayInputs) expect(inputSeconds(input.inputArgs)).toBeLessThan(durationFrames / FPS);
     });
 
     it("层序 = 数组序：第 k 条叠在第 k-1 条的输出上，最后一条收口 format", () => {

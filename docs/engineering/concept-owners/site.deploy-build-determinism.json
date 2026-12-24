@@ -22,6 +22,10 @@
     {
       "path": "scripts/merge-preflight.mjs",
       "symbol": "workersBuildCheckVerdict"
+    },
+    {
+      "path": "scripts/check-site-live-demos.mjs",
+      "symbol": "checkLiveDemos"
     }
   ],
   "forbidden_derivations": [],
@@ -31,5 +35,5 @@
     "scripts/merge-preflight.mjs"
   ],
   "since": "2026-12-13",
-  "notes": "Cloudflare Workers Builds 以无标签浅克隆执行 WORKERS_CI=1 pnpm run build:site。verifyShallowSiteBuild 在 CI 按 shouldRunSiteDeployRebuild 站点触发范围创建 --depth 1 --no-tags 浅克隆重跑构建，要求 marketing/ 与已提交内容零差异（pagefind-entry.json 按 JSON 深比较）；workersBuildCheckVerdict 在合并前扫描（merge-preflight.mjs）中拦截 Workers Builds: nomi 未通过的 PR。合同 docs/fixes/2026-12-13-site-build-no-git-tags.root-cause.json。"
+  "notes": "Cloudflare Workers Builds 以无标签浅克隆执行 WORKERS_CI=1 pnpm run build:site。verifyShallowSiteBuild 在 CI 按 shouldRunSiteDeployRebuild 站点触发范围创建 --depth 1 --no-tags 浅克隆重跑构建，要求 marketing/ 与已提交内容零差异（pagefind-entry.json 按 JSON 深比较）；workersBuildCheckVerdict 在合并前扫描（merge-preflight.mjs）中拦截 Workers Builds: nomi 未通过的 PR。合同 docs/fixes/2026-12-13-site-build-no-git-tags.root-cause.json。构建后的 checkLiveDemos 还按 Workers 单文件上限核对整个静态目录，覆盖入口 HTML 看不到的 Worker 依赖。"
 }

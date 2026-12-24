@@ -163,8 +163,18 @@ export const COMPOSER_CHIP = '[data-v4-chip]'
 
 /** 弹层：一次只开一个。权限档在 `permission` 弹层里，`[data-tier][data-active]`。 */
 export const MODEL_POPOVER = '[data-v4-popover="model"]'
-export const SKILL_POPOVER = '[data-v4-popover="skill"]'
-export const SKILL_SEARCH = '[data-v4-control="skill-search"]'
+// BodyPortal mounts outside the panel. Verify the focused editor owns this list.
+export async function agentSlashMenu(scope, query = '') {
+  const input = scope.locator(COMPOSER_INPUT + ':focus')
+  const page = input.page()
+  const menu = page.locator('[data-v4-popover="skill"]')
+  await expect(menu).toBeVisible()
+  await expect(input).toHaveAttribute('aria-controls', /.+/)
+  await expect(menu.getByRole('listbox')).toHaveAttribute('id', await input.getAttribute('aria-controls'))
+  if (query) await page.keyboard.insertText(query)
+  return menu
+}
+
 export const PERMISSION_POPOVER = '[data-v4-popover="permission"]'
 export const permissionTier = (tier) => `${PERMISSION_POPOVER} [data-tier="${tier}"]`
 export const ACTIVE_PERMISSION_TIER = `${PERMISSION_POPOVER} [data-tier][data-active="true"]`

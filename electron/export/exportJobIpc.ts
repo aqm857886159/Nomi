@@ -86,17 +86,11 @@ export function registerExportJobIpc(deps: ExportJobIpcDeps): () => void {
     const selection = requireActiveProjectSelection(deps);
     return jobs.listExportJobs(selection);
   });
-  ipcMain.handle("nomi:exports:write-temp-input", async (event, payload) => {
+  ipcMain.handle("nomi:exports:wait", async (event, jobId) => {
     assertTrustedSender(event);
     const jobs = await loadExportJobs();
     const selection = requireActiveProjectSelection(deps);
-    return jobs.writeExportTempInput(selection, payload);
-  });
-  ipcMain.handle("nomi:exports:finish-temp-input", async (event, payload) => {
-    assertTrustedSender(event);
-    const jobs = await loadExportJobs();
-    const selection = requireActiveProjectSelection(deps);
-    return jobs.finishExportTempInput(selection, payload);
+    return jobs.waitForExportJob(selection, jobId);
   });
   ipcMain.handle("nomi:exports:status", async (event, jobId) => {
     assertTrustedSender(event);

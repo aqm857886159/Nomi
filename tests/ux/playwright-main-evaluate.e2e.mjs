@@ -5,7 +5,7 @@
 // Electron 主进程的 Node 调试器在 JS 正忙时用中断插队执行 evaluate，回包要等那段同步代码跑完；
 // 这期间一次 GC 就把 promise 收掉，协议回 "Promise was collected"，Playwright 又把它改写成
 // 「Execution context was destroyed, most likely because of a navigation.」——打包冒烟 10-18 起间歇红就是这个。
-// 修在共享边界：patches/playwright-core@1.60.0.patch 让注入的 UtilityScript 把结果强引用到落定后的下一个宏任务，
+// 修在共享边界：patches/playwright-core@1.66.0.patch 让注入的 UtilityScript 把结果强引用到落定后的下一个宏任务，
 // 并让改写后的报错带上原始协议消息。所有主进程 evaluate 入口（app.evaluate / browserWindow / 主进程句柄）都过这一处。
 //
 // 判据（补丁前实测 30/30 红，补丁后 0）：
@@ -30,7 +30,7 @@ function installedPlaywrightCoreBundle() {
 
 const bundle = installedPlaywrightCoreBundle()
 if (!bundle.includes('_retainUntilDelivered(value)')) {
-  failures.push('装好的 playwright-core 没有结果保活补丁（patches/playwright-core@1.60.0.patch 没打上？跑 pnpm install）')
+  failures.push('装好的 playwright-core 没有结果保活补丁（patches/playwright-core@1.66.0.patch 没打上？跑 pnpm install）')
 }
 if (!bundle.includes('most likely because of a navigation. [protocol: " + error.message')) {
   failures.push('装好的 playwright-core 改写报错时没带原始协议消息')

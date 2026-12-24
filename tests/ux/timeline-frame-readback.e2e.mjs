@@ -15,7 +15,7 @@ const busyAtStart = underLoad()
 const runs = Number(values.runs ?? 1)
 const responseMs = Array(runs).fill(0)
 const failures = []
-const entry = fileURLToPath(new URL('../../src/workbench/export/timelineWebmExport.ts', import.meta.url))
+const entry = fileURLToPath(new URL('../../src/workbench/export/timelineFrameCanvas.ts', import.meta.url))
 const bundle = await build({
   configFile: false, logLevel: 'error', define: { 'process.env.NODE_ENV': '"production"' },
   build: { lib: { entry, formats: ['iife'], name: 'framesApi' }, write: false },

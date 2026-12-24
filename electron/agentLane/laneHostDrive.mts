@@ -2,6 +2,7 @@ import { laneFailureOfThrown, renderLaneToolFailure } from '../shared/agentLane/
 import { sanitizeCapabilityErrorText, toolFailureAdvice, toolField } from '../shared/agentCapabilities/capabilityErrorProjection.js';
 // Agent lane · `pi-agent-core@1.7.0` `Agent` 驱动循环、工具前后钩子与崩溃恢复
 import { randomUUID } from 'node:crypto';
+import { setTimeout as delay } from 'node:timers/promises';
 import { Agent, type AgentMessage, type AgentOptions } from '@earendil-works/pi-agent-core';
 import { convertToLlm as convertCodingAgentMessagesToLlm } from '@earendil-works/pi-coding-agent';
 import {
@@ -34,14 +35,13 @@ import {
   renderLaneAuthoritySection,
   replayInterruptedToolCalls,
   settleLaneToolResult,
-  sleepAbortable,
   type LaneOrderObservation,
   type LiveLaneOperation,
   type QueuedMessageRecord,
 } from './laneHostRecovery.mjs';
 import { logWarn } from '../logging/logger.js';
 import { wrapTimedExecutableTools } from './lanePhaseTiming.mjs';
-import { createLaneStreamFn, laneErrorAssistant } from './laneProviderGuard.mjs';
+import { createLaneStreamFn, laneErrorAssistant, isLaneNoAnswerTimeout, LANE_NO_ANSWER_MAX_RESENDS } from './laneProviderGuard.mjs';
 import { laneInputIntent, type LaneActiveRunMeta } from './laneInputIntent.mjs';
 import { laneOriginalText } from './laneOriginalInput.mjs';
 import type { createLaneRepeatedFailureTracker } from './laneRepeatedFailure.mjs';
@@ -133,7 +133,18 @@ export function createLaneHostDrive(deps: {
 
   async function compactSession(signal?: AbortSignal, force = false): Promise<boolean> {
     const compacted = await maybeCompactLaneSession({
-      session, model, streamFn: compactionStreamFn, settings: compactionSettings, options, retry: retryPolicy, signal, force,
+      session,
+      model,
+      streamFn: compactionStreamFn,
+      settings: compactionSettings,
+      options,
+      retry: retryPolicy,
+      signal,
+      force,
+      systemTokens: async (estimateTokens) => {
+        const { head } = await composeSystemHead(session.buildSessionContext().messages);
+        return head ? estimateTokens(head) : 0;
+      },
     }).catch((error: unknown) => {
       if (signal?.aborted || liveOperation?.abortRequested || isClosed()) throw error;
       logWarn('agent', 'lane-compaction-failed', { lane: laneName, force }, error);
@@ -155,15 +166,23 @@ export function createLaneHostDrive(deps: {
     messages: AgentMessage[];
     tools: LaneExecutableTool[];
   }> => {
+    const { input, nonSystem, currentTools, head } = await composeSystemHead(baseMessages);
+    consumedContext = input?.context;
+    if (input && options.input) options.input.activate(input.context);
+
+    return {
+      messages: head ? [head, ...nonSystem] : [...nonSystem],
+      tools: currentTools,
+    };
+  };
+
+  async function composeSystemHead(baseMessages: readonly AgentMessage[]) {
     const runId = liveOperation?.id ?? 'idle';
     const runMeta: LaneActiveRunMeta | undefined = liveOperation
       ? { sourceTipId: liveOperation.fromTipId, promptEntryIds: liveOperation.promptEntryIds }
       : undefined;
     const nonSystem = baseMessages.filter((msg) => msg.role !== 'system');
     const { quote, input, catalogInput } = laneInputIntent(session, runMeta, nonSystem);
-    consumedContext = input?.context;
-    if (input && options.input) options.input.activate(input.context);
-
     const currentTools = executableTools();
     const authority = renderLaneAuthoritySection(gate, currentTools, options);
 
@@ -179,11 +198,8 @@ export function createLaneHostDrive(deps: {
     ].filter(Boolean).join('\n\n');
 
     const head = createInitialSystemMessage(fullSystemPrompt, currentTools.map(toToolDeclaration));
-    return {
-      messages: head ? [head, ...nonSystem] : [...nonSystem],
-      tools: currentTools,
-    };
-  };
+    return { input, nonSystem, currentTools, head };
+  }
 
   const drainQueuesForAbort = () => {
     const drained = [
@@ -202,18 +218,6 @@ export function createLaneHostDrive(deps: {
   ): Promise<{ block: true; reason?: string } | undefined> => {
     const spec = options.tools.find((tool) => tool.name === toolName);
     const contract = spec ? capabilityContractById(modelToolCapabilityId(spec, args)) : undefined;
-    if (
-      options.input
-      && contract?.effect === 'destructive'
-      && contract.execution.availability === 'renderer_required'
-      && consumedContext?.admissionSurface !== contract.targetKind
-    ) {
-      return {
-        block: true,
-        reason: `surface_authority_denied: This action requires the ${contract.targetKind} surface. `
-          + 'Ask the user to switch to that surface and send the action again; approval cannot grant another surface.',
-      };
-    }
     const accessDenial = await toolAccessDenial(toolName);
     if (accessDenial) return { block: true, reason: accessDenial };
     let forceConfirmation = false;
@@ -242,7 +246,7 @@ export function createLaneHostDrive(deps: {
         ? { ...args, askReason: { code: 'retry_exhausted', attempts: exhausted.attempts } }
         : args;
       const decision = gate.preflight(
-        { toolCallId, toolName, args: askArgs, forceConfirmation },
+        { toolCallId, toolName, args: askArgs, forceConfirmation, nothingToRevoke: options.toolLifecycle?.nothingToRevoke?.(toolCallId) },
         signal,
       );
       if (gate.pending()?.toolCallId === toolCallId) trace.phase?.waiting(toolCallId);
@@ -447,6 +451,8 @@ export function createLaneHostDrive(deps: {
         observations.push({ reported: inner.contentIndex, partType });
       }
       if (event.message.role === 'assistant' && liveOperation) {
+        // 重发的请求开口了：「正在重试」到这里为止（开口之前它一直在）。
+        liveOperation.retry = undefined;
         liveOperation.streamingMessage = event.message;
         publish();
       }
@@ -510,6 +516,7 @@ export function createLaneHostDrive(deps: {
         stamp = trace.phase?.persisted(event.message.toolCallId);
       }
       if (event.message.role === 'assistant' && liveOperation) {
+        liveOperation.retry = undefined;
         liveOperation.streamingMessage = undefined;
         liveOperation.lastAssistant = event.message;
         if (event.message.stopReason !== 'error' && event.message.stopReason !== 'length') {
@@ -552,6 +559,7 @@ export function createLaneHostDrive(deps: {
     };
     liveOperation = op;
     let retryAttempt = 0;
+    let noAnswerResends = 0;
     let status: LaneTraceRun['status'] = 'completed';
     try {
       turn.onRunStart(runId);
@@ -616,17 +624,25 @@ export function createLaneHostDrive(deps: {
           && last?.stopReason === 'error'
           && isRetryableAssistantError(last)
           && retryAttempt < retryPolicy.maxRetries
+          && !(isLaneNoAnswerTimeout(last.errorMessage) && noAnswerResends >= LANE_NO_ANSWER_MAX_RESENDS)
         ) {
           retryAttempt += 1;
+          const noAnswer = isLaneNoAnswerTimeout(last.errorMessage);
+          if (noAnswer) noAnswerResends += 1;
           const delayMs = retryDelayMs(retryPolicy, retryAttempt);
           op.retry = {
             attempt: retryAttempt + 1,
-            maxAttempts: retryPolicy.maxRetries + 1,
+            maxAttempts: noAnswer ? retryAttempt + 1 : retryPolicy.maxRetries + 1,
             nextAttemptAt: Date.now() + delayMs,
           };
           publish();
-          const slept = await sleepAbortable(delayMs, op.abortController.signal);
-          op.retry = undefined;
+          let slept = true;
+          try {
+            await delay(delayMs, undefined, { signal: op.abortController.signal });
+          } catch (error) {
+            if (!op.abortController.signal.aborted && (error as { name?: string })?.name !== 'AbortError') throw error;
+            slept = false;
+          }
           if (!slept || op.abortRequested || isClosed()) {
             status = 'aborted';
             break;

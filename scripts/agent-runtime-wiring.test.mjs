@@ -47,8 +47,8 @@ describe('private pi build and test wiring', () => {
       expect(pkg.pnpm.overrides?.[name]).toBe('1.10.0')
     }
     expect(pkg.dependencies.typebox).toBeUndefined()
-    expect(pkg.devDependencies.typebox).toBe('1.3.7')
-    expect(pkg.dependencies['zod-to-json-schema']).toBe('3.25.1')
+    expect(pkg.devDependencies.typebox).toBe('1.4.9')
+    expect(pkg.dependencies['zod-to-json-schema']).toBe('3.25.2')
     expect(pkg.dependencies.zod).toBe('^3.25.76')
     // 2026-10-21 文本任务迁 pi-ai 单次调用：ai@4 与 @ai-sdk/* 整体删除（check:llm-stream-owner 同样拦回流）。
     expect(Object.keys(pkg.dependencies).filter((name) => name === 'ai' || name.startsWith('@ai-sdk/'))).toEqual([])

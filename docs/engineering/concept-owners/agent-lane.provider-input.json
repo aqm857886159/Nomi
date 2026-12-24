@@ -14,6 +14,14 @@
     {
       "path": "electron/agentLane/laneDesktopInput.ts",
       "symbol": "createDesktopLaneInput"
+    },
+    {
+      "path": "electron/ai/agentUserContent.ts",
+      "symbol": "projectAcceptedPrompt"
+    },
+    {
+      "path": "electron/shared/storyboard/promptMentions.ts",
+      "symbol": "mentionAsFileName"
     }
   ],
   "forbidden_derivations": [],
@@ -25,5 +33,5 @@
     "electron/agentLane/laneSingleShot.mts"
   ],
   "since": "2026-12-13",
-  "notes": "A1。每次请求统一投影当前上下文中的全部附件。原生 PDF 必须成功替换本次请求的所有标记。摘要只读取文档文本，不接触实时请求的标记。"
+  "notes": "A1。每次请求统一投影当前上下文中的全部附件。原生 PDF 必须成功替换本次请求的所有标记。摘要只读取文档文本，不接触实时请求的标记。 合同 docs/fixes/2026-12-24-agent-history-attachment-entry-check.root-cause.json：已经收下的消息不因附件没了而停，缺几个、为什么缺写给模型；没了的 @ 写成文件名。"
 }

@@ -369,7 +369,7 @@ describe('capabilityCore/mcpConfig', () => {
     expect(verifyMcpClient('codex', entry.env[MCP_CLIENT_PROOF_ENV])).toBeNull()
   })
 
-  it('known legacy Claude entry is reported as-is by the read path and upgraded only by the explicit repair', () => {
+  it('single install-root rule: leaves bare node legacy script untouched as custom', () => {
     isPackaged = true
     const original = JSON.stringify({
       theme: 'dark',
@@ -380,53 +380,61 @@ describe('capabilityCore/mcpConfig', () => {
     }, null, 2)
     fs.writeFileSync(claudeJson(), original)
 
-    // 读路径零写盘：读两次，字节不变、没有备份文件冒出来。
-    expect(readMcpInfo(0).clients.claude).toMatchObject({ installed: true, configState: 'legacy-launcher', launcherKind: 'packaged' })
-    expect(readMcpInfo(0).clients.claude.configState).toBe('legacy-launcher')
+    expect(readMcpInfo(0).clients.claude).toMatchObject({ installed: true, configState: 'custom', launcherKind: 'packaged' })
+    expect(repairStaleMcpConfigs()).toEqual({ changed: false, repaired: [] })
     expect(fs.readFileSync(claudeJson(), 'utf8')).toBe(original)
     expect(fs.existsSync(`${claudeJson()}.nomi-backup`)).toBe(false)
-
-    expect(repairStaleMcpConfigs()).toEqual({ changed: true, repaired: [{ client: 'claude', label: 'Claude Code', from: 'legacy-launcher' }] })
-    const backup = JSON.parse(fs.readFileSync(`${claudeJson()}.nomi-backup`, 'utf8'))
-    expect(backup.mcpServers.nomi.args[0]).toContain('scripts/nomi-mcp.mjs')
-    const after = JSON.parse(fs.readFileSync(claudeJson(), 'utf8'))
-    expect(after.theme).toBe('dark')
-    expect(after.mcpServers.other).toEqual({ command: 'other-server' })
-    expect(after.mcpServers.nomi.env[MCP_CONFIG_VERSION_ENV]).toBe(MCP_CONFIG_VERSION)
-    expect(readMcpInfo(0).clients.claude.configState).toBe('current')
   })
 
-  it('repairs a missing direct packaged launcher written by the previous Nomi release', () => {
+  it('single install-root rule: migrates a legacy direct entry inside THIS Nomi installation (with .nomi-backup)', () => {
     isPackaged = true
-    fs.writeFileSync(claudeJson(), JSON.stringify({
+    const original = JSON.stringify({
       mcpServers: {
         nomi: {
-          command: path.join(homeDir, 'Deleted Nomi.app', 'Contents', 'MacOS', 'Nomi'),
+          command: process.execPath,
           args: [],
-          env: {
-            NOMI_MCP_STDIO: '1',
-            [MCP_CLIENT_ENV]: 'claude',
-            [MCP_CLIENT_PROOF_ENV]: 'previous-release-proof',
-          },
+          env: { NOMI_MCP_STDIO: '1' },
         },
       },
-    }, null, 2))
+    }, null, 2)
+    fs.writeFileSync(claudeJson(), original)
 
-    expect(readMcpInfo(0).clients.claude.configState).toBe('launcher-broken')
-    expect(repairStaleMcpConfigs().changed).toBe(true)
+    expect(readMcpInfo(0).clients.claude.configState).toBe('legacy-launcher')
+    expect(repairStaleMcpConfigs()).toEqual({ changed: true, repaired: [{ client: 'claude', label: 'Claude Code', from: 'legacy-launcher' }] })
+    expect(fs.readFileSync(`${claudeJson()}.nomi-backup`, 'utf8')).toBe(original)
     const info = readMcpInfo(0)
     expect(info.clients.claude.configState).toBe('current')
     const after = JSON.parse(fs.readFileSync(claudeJson(), 'utf8')).mcpServers.nomi
     expect(after.command).toBe(info.server.command)
     expect(after.args).toEqual(info.server.args)
     expect(after.args[0]).toContain('mcpNodeLauncher.js')
+    // Idempotent on second run.
+    expect(repairStaleMcpConfigs()).toEqual({ changed: false, repaired: [] })
   })
 
-  it('known legacy Codex entry auto-upgrades only the nomi table family', () => {
+  it('single install-root rule: leaves a deleted external app bundle untouched as custom', () => {
+    isPackaged = true
+    const original = JSON.stringify({
+      mcpServers: {
+        nomi: {
+          command: path.join(homeDir, 'Deleted Nomi.app', 'Contents', 'MacOS', 'Nomi'),
+          args: [],
+          env: { NOMI_MCP_STDIO: '1' },
+        },
+      },
+    }, null, 2)
+    fs.writeFileSync(claudeJson(), original)
+
+    expect(readMcpInfo(0).clients.claude.configState).toBe('custom')
+    expect(repairStaleMcpConfigs()).toEqual({ changed: false, repaired: [] })
+    expect(fs.readFileSync(claudeJson(), 'utf8')).toBe(original)
+  })
+
+  it('single install-root rule: leaves bare node Codex legacy entry untouched', () => {
     isPackaged = true
     const target = path.join(homeDir, '.codex', 'config.toml')
     fs.mkdirSync(path.dirname(target), { recursive: true })
-    fs.writeFileSync(target, [
+    const original = [
       '[mcp_servers.other]',
       'command = "keep-me"',
       '',
@@ -434,24 +442,21 @@ describe('capabilityCore/mcpConfig', () => {
       'command = "node"',
       'args = ["/old/Nomi/scripts/nomi-mcp.mjs"]',
       '',
-    ].join('\n'))
+    ].join('\n')
+    fs.writeFileSync(target, original)
 
-    expect(readMcpInfo(0).clients.codex.configState).toBe('legacy-launcher')
-    expect(repairStaleMcpConfigs().repaired.map((item) => item.client)).toEqual(['codex'])
-    expect(readMcpInfo(0).clients.codex.configState).toBe('current')
-    const after = fs.readFileSync(target, 'utf8')
-    expect(after).toContain('[mcp_servers.other]\ncommand = "keep-me"')
-    expect(after).toContain(`${MCP_CONFIG_VERSION_ENV} = "${MCP_CONFIG_VERSION}"`)
-    expect(fs.readFileSync(`${target}.nomi-backup`, 'utf8')).toContain('/old/Nomi/scripts/nomi-mcp.mjs')
+    expect(readMcpInfo(0).clients.codex.configState).toBe('custom')
+    expect(repairStaleMcpConfigs()).toEqual({ changed: false, repaired: [] })
+    expect(fs.readFileSync(target, 'utf8')).toBe(original)
   })
 
-  it('repairs a missing previous packaged Codex entry that uses an env subtable', () => {
+  it('repairs a legacy Codex entry inside THIS Nomi installation that uses an env subtable', () => {
     isPackaged = true
     const target = path.join(homeDir, '.codex', 'config.toml')
     fs.mkdirSync(path.dirname(target), { recursive: true })
     fs.writeFileSync(target, [
       '[mcp_servers.nomi]',
-      `command = ${JSON.stringify(path.join(homeDir, 'Deleted Nomi.app', 'Contents', 'MacOS', 'Nomi'))}`,
+      `command = ${JSON.stringify(process.execPath)}`,
       'args = []',
       '',
       '[mcp_servers.nomi.env]',
@@ -462,7 +467,7 @@ describe('capabilityCore/mcpConfig', () => {
       '',
     ].join('\n'))
 
-    expect(readMcpInfo(0).clients.codex.configState).toBe('launcher-broken')
+    expect(readMcpInfo(0).clients.codex.configState).toBe('legacy-launcher')
     expect(repairStaleMcpConfigs().changed).toBe(true)
     expect(readMcpInfo(0).clients.codex.configState).toBe('current')
     const after = fs.readFileSync(target, 'utf8')
@@ -483,22 +488,19 @@ describe('capabilityCore/mcpConfig', () => {
     expect(fs.existsSync(`${claudeJson()}.nomi-backup`)).toBe(false)
   })
 
-  it('repairs a stale host config at boot, without waiting for anyone to open the panel', () => {
-    // The user-visible failure this guards: a config still naming the retired scripts/nomi-mcp.mjs
-    // entry makes the coding assistant print CONNECTION_CLOSED, which says nothing about Nomi. The
-    // repair existed but only ran as a side effect of rendering 模型接入, so it never reached anyone
-    // who did not already suspect Nomi.
+  it('upgrades a stale signed entry inside THIS Nomi installation at boot without waiting for the panel', () => {
     isPackaged = true
-    fs.writeFileSync(claudeJson(), JSON.stringify({
-      mcpServers: { nomi: { command: 'node', args: ['/old/Nomi/scripts/nomi-mcp.mjs'], env: {} } },
-    }, null, 2))
+    const original = JSON.stringify({
+      mcpServers: { nomi: { command: process.execPath, args: [], env: { NOMI_MCP_STDIO: '1' } } },
+    }, null, 2)
+    fs.writeFileSync(claudeJson(), original)
 
     const repaired = repairStaleMcpConfigs()
 
     expect(repaired).toEqual({ changed: true, repaired: [{ client: 'claude', label: 'Claude Code', from: 'legacy-launcher' }] })
     const after = JSON.parse(fs.readFileSync(claudeJson(), 'utf8'))
     expect(after.mcpServers.nomi.env[MCP_CONFIG_VERSION_ENV]).toBe(MCP_CONFIG_VERSION)
-    expect(after.mcpServers.nomi.args[0]).not.toContain('scripts/nomi-mcp.mjs')
+    expect(after.mcpServers.nomi.args[0]).toContain('mcpNodeLauncher.js')
     // Idempotent: a healthy config is not rewritten again on the next launch.
     expect(repairStaleMcpConfigs()).toEqual({ changed: false, repaired: [] })
   })
@@ -523,7 +525,7 @@ describe('capabilityCore/mcpConfig', () => {
       fs.writeFileSync(target, before)
       expect(repairStaleMcpConfigs()).toEqual({ changed: false, repaired: [] })
       expect(fs.readFileSync(target, 'utf8')).toBe(before)
-      expect(readMcpInfo(0).clients[client]).toMatchObject({ configState: 'launcher-elsewhere', configuredCommand: entry.command })
+      expect(readMcpInfo(0).clients[client]).toMatchObject({ configState: 'custom', configuredCommand: entry.command })
       expect(fs.existsSync(`${target}.nomi-backup`)).toBe(false)
       expect(installMcp(client).ok).toBe(true)
       expect(readMcpInfo(0).clients[client].configState).toBe('current')
@@ -545,7 +547,7 @@ describe('capabilityCore/mcpConfig', () => {
       expect(readMcpInfo(0).clients.claude.configState).toBe('launcher-elsewhere')
     })
 
-    it.each(['healthy', 'missing-script', 'missing-app'])('checks every resource of a %s Helper launcher', (state) => {
+    it.each(['healthy', 'missing-script', 'missing-app'])('leaves an external %s Helper launcher untouched as custom', (state) => {
       isPackaged = true
       const command = path.join(homeDir, 'Other', process.platform === 'win32' ? 'Nomi.exe' : 'Nomi Helper')
       const appCommand = path.join(homeDir, 'Other', 'Nomi')
@@ -562,9 +564,9 @@ describe('capabilityCore/mcpConfig', () => {
       if (state === 'missing-app') fs.unlinkSync(appCommand)
       const before = JSON.stringify({ mcpServers: { nomi: entry } })
       fs.writeFileSync(claudeJson(), before)
-      expect(classifyMcpEntry('claude', entry)).toBe(state === 'healthy' ? 'launcher-elsewhere' : 'launcher-broken')
-      expect(repairStaleMcpConfigs().changed).toBe(state !== 'healthy')
-      if (state === 'healthy') expect(fs.readFileSync(claudeJson(), 'utf8')).toBe(before)
+      expect(classifyMcpEntry('claude', entry)).toBe('custom')
+      expect(repairStaleMcpConfigs().changed).toBe(false)
+      expect(fs.readFileSync(claudeJson(), 'utf8')).toBe(before)
     })
 
     it('still repairs authentication for the current installation', () => {
@@ -577,7 +579,7 @@ describe('capabilityCore/mcpConfig', () => {
       expect(readMcpInfo(0).clients.claude.configState).toBe('current')
     })
 
-    it.each(['missing', 'directory', 'not-executable'])('repairs a %s launcher', (failure) => {
+    it.each(['missing', 'directory', 'not-executable'])('leaves a %s launcher in another install untouched as custom', (failure) => {
       isPackaged = true
       const entry = otherLauncher()
       if (failure === 'missing' || failure === 'directory') fs.unlinkSync(entry.command)
@@ -594,13 +596,36 @@ describe('capabilityCore/mcpConfig', () => {
         }
       }
       fs.writeFileSync(claudeJson(), JSON.stringify({ mcpServers: { nomi: entry } }))
-      expect(classifyMcpEntry('claude', entry)).toBe('launcher-broken')
-      expect(repairStaleMcpConfigs()).toMatchObject({ changed: true, repaired: [{ from: 'launcher-broken' }] })
-      expect(readMcpInfo(0).clients.claude.configState).toBe('current')
+      expect(classifyMcpEntry('claude', entry)).toBe('custom')
+      expect(repairStaleMcpConfigs()).toEqual({ changed: false, repaired: [] })
       vi.restoreAllMocks()
     })
 
-    it('repairs an existing retired script rather than treating existence as viability', () => {
+    it('single install-root rule: leaves a non-Nomi node binary sharing the same install dir untouched as custom', () => {
+      isPackaged = true
+      const sharedNode = path.join(path.dirname(process.execPath), process.platform === 'win32' ? 'node.exe' : 'node')
+      fs.writeFileSync(sharedNode, '', { mode: 0o755 })
+      const original = JSON.stringify({ mcpServers: { nomi: { command: sharedNode, args: ['/custom/proxy.mjs'] } } }, null, 2)
+      fs.writeFileSync(claudeJson(), original)
+      expect(readMcpInfo(0).clients.claude.configState).toBe('custom')
+      expect(repairStaleMcpConfigs()).toEqual({ changed: false, repaired: [] })
+      expect(fs.readFileSync(claudeJson(), 'utf8')).toBe(original)
+    })
+
+    it('single install-root rule: leaves a custom dev Electron entry untouched as custom', () => {
+      isPackaged = false
+      const devElectron = path.join(homeDir, 'repo', 'node_modules', 'electron', 'dist', 'Electron.app', 'Contents', 'MacOS', 'Electron')
+      fs.mkdirSync(path.dirname(devElectron), { recursive: true })
+      fs.writeFileSync(devElectron, '', { mode: 0o755 })
+      Object.defineProperty(process, 'execPath', { value: devElectron, configurable: true })
+      const original = JSON.stringify({ mcpServers: { nomi: { command: devElectron, args: ['/custom/unrelated.mjs'] } } }, null, 2)
+      fs.writeFileSync(claudeJson(), original)
+      expect(readMcpInfo(0).clients.claude.configState).toBe('custom')
+      expect(repairStaleMcpConfigs()).toEqual({ changed: false, repaired: [] })
+      expect(fs.readFileSync(claudeJson(), 'utf8')).toBe(original)
+    })
+
+    it('repairs an existing retired script that still runs from THIS Nomi executable', () => {
       isPackaged = true
       const script = path.join(homeDir, 'scripts', 'nomi-mcp.mjs')
       fs.mkdirSync(path.dirname(script))
@@ -614,8 +639,8 @@ describe('capabilityCore/mcpConfig', () => {
   // 2026-09-13 现场：只是打开设置页，本机 5 个客户端配置全被改成指向一个跑完就删的 /tmp profile。
   // 守卫住在唯一的写盘门（atomicWrite）上：repair / install / uninstall 三条路都从这扇门过，谁也绕不开。
   describe('an isolated instance never rewrites host configs in the real user home', () => {
-    const stale = JSON.stringify({
-      mcpServers: { nomi: { command: 'node', args: ['/old/Nomi/scripts/nomi-mcp.mjs'], env: {} } },
+    const stale = () => JSON.stringify({
+      mcpServers: { nomi: { command: process.execPath, args: [], env: { NOMI_MCP_STDIO: '1' } } },
     }, null, 2)
 
     it.each([
@@ -624,12 +649,13 @@ describe('capabilityCore/mcpConfig', () => {
     ])('refuses repair, install and uninstall under %s', (_label, isolate) => {
       isPackaged = true
       realHome = homeDir // 这台机器的真实主目录就是测试 HOME → 目标文件在真实主目录里
-      fs.writeFileSync(claudeJson(), stale)
+      const before = stale()
+      fs.writeFileSync(claudeJson(), before)
       isolate()
       expect(repairStaleMcpConfigs()).toEqual({ changed: false, repaired: [] })
       expect(installMcp('claude')).toMatchObject({ ok: false, reason: 'isolated-instance' })
       expect(uninstallMcp('claude')).toMatchObject({ ok: false, reason: 'isolated-instance' })
-      expect(fs.readFileSync(claudeJson(), 'utf8')).toBe(stale)
+      expect(fs.readFileSync(claudeJson(), 'utf8')).toBe(before)
       expect(fs.existsSync(`${claudeJson()}.nomi-backup`)).toBe(false)
     })
 
@@ -639,7 +665,7 @@ describe('capabilityCore/mcpConfig', () => {
       // （C:\Users\<名>\AppData\Local\Temp 在 C:\Users\<名> 下面），用真值会把临时 HOME 误判成真实主目录。
       realHome = path.join(path.dirname(homeDir), 'unrelated-real-home')
       vi.stubEnv("NOMI_E2E", '1') // 临时 HOME 不在真实主目录下面 → 写的是临时文件，无害
-      fs.writeFileSync(claudeJson(), stale)
+      fs.writeFileSync(claudeJson(), stale())
       expect(repairStaleMcpConfigs().changed).toBe(true)
       expect(installMcp('claude').ok).toBe(true)
     })
@@ -732,7 +758,7 @@ describe('capabilityCore/mcpConfig', () => {
   })
 
   it('lists exactly the registry clients available on this platform, in registry order', () => {
-    const expected = BUILTIN_MCP_CLIENTS.filter((key) => key !== 'claude-desktop' || process.platform !== 'linux')
+    const expected = BUILTIN_MCP_CLIENTS.filter((key) => key !== 'nomi-acp' && (key !== 'claude-desktop' || process.platform !== 'linux'))
     expect(Object.keys(readMcpInfo(0).clients)).toEqual(expected)
     expect(Object.keys(readMcpInfo(0).clients)).not.toContain('pi')
   })

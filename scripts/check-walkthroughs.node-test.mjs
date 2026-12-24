@@ -20,7 +20,7 @@ import { cleanupTestTemp, makeTempDir } from './_test-temp.mjs'
 import { judgeBaselineGrowth, judgeBaseUnavailable } from './lib/walkthroughBaselineGuard.mjs'
 import { findRawShellAnchors, RAW_SHELL_EXEMPT } from './lib/rawShellAnchors.mjs'
 import { findComposerInputReads } from './lib/composerInputReads.mjs'
-import { findAbsenceWithoutBaseline } from './lib/absenceWithoutBaseline.mjs'
+import { findAbsenceWithoutBaseline, newWalkAbsences, scanWalkAbsences } from './lib/absenceWithoutBaseline.mjs'
 import { findBareComposerWidths } from './lib/bareComposerWidth.mjs'
 
 const SRC = `
@@ -154,6 +154,23 @@ describe('dead-data-attr：data 属性锚点存活', () => {
 
   it('第三方运行时属性与走查自己 setAttribute 造的标记不报', () => {
     assert.deepEqual(dead(`win.locator('[data-highlighted]'); el.setAttribute('data-walk-mark', '1'); win.locator('[data-walk-mark]')`), [])
+  })
+})
+
+// 2026-12-23：几百份走查问同一批问题，答案按「哪份文本 + 问什么」共用一份。记混了就会漏报。
+describe('dead-data-attr：答案共用但不串', () => {
+  const code = `win.locator('[data-shared-anchor]')`
+  const dead = (srcText, walk = code) => findDeadDataAttributes(walk, srcText).map((hit) => hit.text)
+
+  it('同一个锚点换一份源码，各答各的', () => {
+    assert.deepEqual(dead('<div data-shared-anchor />'), [])
+    assert.deepEqual(dead('<div data-other />'), ['[data-shared-anchor]'])
+    assert.deepEqual(dead('<div data-shared-anchor />'), [])
+  })
+
+  it('一份走查自己造的标记，不让别的走查跟着算活', () => {
+    assert.deepEqual(dead('<div data-other />', `el.setAttribute('data-shared-anchor', '1'); ${code}`), [])
+    assert.deepEqual(dead('<div data-other />'), ['[data-shared-anchor]'])
   })
 })
 
@@ -401,6 +418,28 @@ describe('composer-input-read：占位也不能按 placeholder 属性读（短�
 // ─────────────────────────────────────────────────────────────────────────────
 const sourceLines = (...rows) => rows.join('\n')
 const hitLines = (code) => findAbsenceWithoutBaseline(code).map((hit) => hit.line)
+
+describe('走查门岗逐条判定不存在断言', () => {
+  const anchored = 'await expectAbsent(loc, { provenBy })'
+  const scan = (source) => scanWalkAbsences(source, 'tests/ux/example.walk.mjs', source)
+
+  it('同文件的 expectAbsent 不能豁免裸 toHaveCount(0)', () => {
+    const bare = "await expect(page.locator('.x')).toHaveCount(0)"
+    assert.deepEqual(scan([anchored, bare].join('\n')).map((hit) => hit.line), [2])
+  })
+
+  it('棘轮不受行号漂移影响，也不许等量替换或在同行追加', () => {
+    const bare = "await expect(page.locator('.x')).toHaveCount(0)"
+    const before = scan(bare)
+    assert.deepEqual(newWalkAbsences(before, scan([anchored, bare].join('\n'))), [])
+    assert.equal(newWalkAbsences(before, scan(bare.replace('.x', '.y'))).length, 1)
+    assert.equal(newWalkAbsences(before, scan([bare, bare].join('; '))).length, 1)
+  })
+
+  it('只有带 provenBy 的 expectAbsent 时不报', () => {
+    assert.deepEqual(scan(anchored), [])
+  })
+})
 
 describe('absence-without-baseline A：数的不是界面匹配数，附近有观测词也不许命中', () => {
   it('A1 中转视频线原件：HTTP 计数函数是解构形参，往上 5 行有 locator / count()', () => {

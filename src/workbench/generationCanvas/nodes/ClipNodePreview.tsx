@@ -1,3 +1,4 @@
+import { filmFrame } from '../../../../electron/shared/filmFrameColors'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconPlayerPause, IconPlayerPlay, IconVolume, IconVolumeOff, IconX } from '@tabler/icons-react'
@@ -5,6 +6,7 @@ import { WorkbenchIconButton } from '../../../design/actions'
 import { useVideoPlaybackHeal } from '../../../media/useVideoPlaybackHeal'
 import { cn } from '../../../utils/cn'
 import { resolveActiveClipsAtFrame } from '../../timeline/timelineMath'
+import { usePlayableTimeline } from '../../timeline/timelinePlaybackUrl'
 import type { TimelineState } from '../../timeline/timelineTypes'
 import { usePreviewVideoPlayheadSync } from '../../preview/usePreviewVideoPlayheadSync'
 import { formatClipNodeDuration } from './clipNodeVisual'
@@ -21,7 +23,7 @@ type ClipNodePreviewProps = {
 }
 
 export default function ClipNodePreview({
-  timeline,
+  timeline: source,
   playheadFrame,
   playing,
   seekEpoch = 0,
@@ -31,6 +33,7 @@ export default function ClipNodePreview({
   className,
 }: ClipNodePreviewProps): JSX.Element {
   const { t } = useTranslation()
+  const timeline = usePlayableTimeline(source)
   const videoRef = React.useRef<HTMLVideoElement | null>(null)
   const [muted, setMuted] = React.useState(true)
   const fps = Math.max(1, timeline.fps || 30)
@@ -42,7 +45,7 @@ export default function ClipNodePreview({
 
   usePreviewVideoPlayheadSync(videoRef, {
     videoClip,
-    videoUrl: rawVideoUrl,
+    videoUrl: heal.playbackUrl,
     playheadFrame,
     fps,
     playing,
@@ -61,6 +64,7 @@ export default function ClipNodePreview({
 
   const togglePlaying = (): void => {
     if (durationFrame <= 0) return
+    if (!playing) heal.playAgain()
     if (!playing && playheadFrame >= durationFrame) onPlayheadChange(0)
     onPlayingChange(!playing)
   }
@@ -74,7 +78,7 @@ export default function ClipNodePreview({
       aria-label={t('generationCommon.clipNode.programMonitor')}
       onPointerDown={(event) => event.stopPropagation()}
     >
-      <div className="relative aspect-video bg-nomi-ink">
+      <div className="relative aspect-video" style={{ backgroundColor: durationFrame ? filmFrame.background : undefined }}>
         {videoClip && rawVideoUrl ? (
           <video
             key={videoClip.id}
@@ -91,9 +95,7 @@ export default function ClipNodePreview({
           />
         ) : activeClip?.type === 'image' && activeClip.url ? (
           <img src={activeClip.thumbnailUrl || activeClip.url} alt="" className="block size-full object-contain" onClick={togglePlaying} />
-        ) : (
-          <div className="size-full bg-nomi-ink" />
-        )}
+        ) : null}
         {heal.healingText || heal.failureText ? (
           <div className="absolute inset-x-3 bottom-3 rounded-nomi-sm bg-nomi-paper/90 px-2 py-1.5 text-caption text-nomi-ink">
             {heal.healingText || heal.failureText}

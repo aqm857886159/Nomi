@@ -121,7 +121,6 @@ const LAYER_HOSTS: Readonly<Record<string, 'window' | 'canvas-cell'>> = {
   'src/workbench/generationCanvas/nodes/NodeShotCutPanel.tsx': 'canvas-cell',
   'src/workbench/onboarding/JourneyTourController.tsx': 'window',
   'src/workbench/promptLibrary/PromptPreviewOverlay.tsx': 'window',
-  'src/workbench/timeline/TimelineShortcutsDialog.tsx': 'window',
 }
 
 /** 长得像模态、但不登记的：每条写清为什么它开着时工作区仍然该接输入，或者为什么已经被别的层盖着。 */
@@ -266,7 +265,6 @@ type ListenerRole =
 const GLOBAL_LISTENERS: Readonly<Record<string, { role: ListenerRole; why: string }>> = {
   'src/design/AnchoredPopover.tsx': { role: 'own-layer', why: '浮层自己的 Esc' },
   'src/design/modalInputLayer.ts': { role: 'own-layer', why: '模态输入层唯一的 document keydown 派发器：Escape / Arrow 只派给栈顶层' },
-  'src/design/useOverlayEscape.ts': { role: 'own-layer', why: '手写弹层的 Esc 原语，有 hasOpenDialogAbove 仲裁' },
   'src/ui/app-shell/shell/ShellAgentHost.tsx': { role: 'boundary', why: 'Mod+J / Mod+\\ 是整窗命令，整窗模态开着时不响应' },
   'src/ui/app-shell/shell/ShellRail.tsx': { role: 'own-layer', why: '抽屉自己的 Esc；抽屉是非模态，上面有弹层时按 DOM 让路（含菜单和非模态对话框，比输入层宽）' },
   'src/ui/browser/dialog/NomiBrowserDialog.tsx': { role: 'browser', why: '浏览器对话框自己的键；对话框本身已登记输入层' },
@@ -275,7 +273,6 @@ const GLOBAL_LISTENERS: Readonly<Record<string, { role: ListenerRole; why: strin
   'src/ui/browser/popover/useBrowserAssetActions.ts': { role: 'browser', why: '素材盒里的 Delete / Cmd+A，只在素材盒开着、有选中时生效，不碰工作区' },
   'src/ui/browser/window/useResizableFloatingWindow.ts': { role: 'browser', why: '拖动素材盒窗口边的手势' },
   'src/ui/onboarding/ApimartConnectPage.tsx': { role: 'boundary', why: '连接 APIMart 整窗平级页的 Esc 返回来处（模态覆盖时让位）' },
-  'src/ui/onboarding/ModelSettingsDetailDialog.tsx': { role: 'own-layer', why: '模型详情对话框自己的 Esc' },
   'src/ui/onboarding/useModelSettingsPageFocus.ts': { role: 'state', why: '记打开页面的触发元素，用来还焦点' },
   'src/ui/onboarding/workflowPage/WorkflowNodeMenu.tsx': { role: 'own-layer', why: '菜单自己的 Esc' },
   'src/workbench/ai/ProjectAgentResidentShell.tsx': { role: 'own-layer', why: 'Agent 面板弹层点外面收起' },
@@ -288,10 +285,8 @@ const GLOBAL_LISTENERS: Readonly<Record<string, { role: ListenerRole; why: strin
   'src/workbench/onboarding/OnboardingSpotlight.tsx': { role: 'own-layer', why: '教学聚光灯自己的 Esc / 外点' },
   'src/workbench/preview/EditingLayoutMenu.tsx': { role: 'own-layer', why: '布局菜单自己的 Esc' },
   'src/workbench/project/useProjectWindowLifecycle.ts': { role: 'window-command', why: '窗口硬刷新前先存盘，和有没有弹层无关' },
-  'src/workbench/settings/SettingsDialog.tsx': { role: 'own-layer', why: '设置对话框自己的 Esc' },
   'src/workbench/taskCenter/TaskCenterPanel.tsx': { role: 'own-layer', why: '任务中心自己的 Esc' },
   'src/workbench/timeline/TimelinePanel.tsx': { role: 'boundary', why: '时间轴快捷键和帮助键' },
-  'src/workbench/timeline/TimelineShortcutsDialog.tsx': { role: 'own-layer', why: '帮助框自己的 ?，自己在最上面才接' },
   'src/workbench/timeline/timelineGesture.ts': { role: 'boundary', why: '片段拖动手势，面失权就打断' },
 }
 

@@ -1,6 +1,7 @@
-import { createRequire } from 'node:module'
+import type { Editor } from '@tiptap/core'
 import { chromium, type Browser, type Page } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { bundleProduct, openProductPage } from '../../design/productPage.testkit'
 
 /**
  * 编辑器唯一入口（useNomiTiptapEditor）：每个实例出生时文档就是 owner 此刻的值（2026-11-21，#1573 换方向）。
@@ -121,6 +122,11 @@ async function hideChangeReveal(rig, store, next) {
   return rig.editor !== first
 }
 
+window.mountSelectionEditor = async (kind) => {
+  const { rig } = await mount({ initial: 'C19 prompt one', Editor: kind === 'prompt' ? PromptBox : DocEditor })
+  rig.editor.view.dom.setAttribute('data-selection-editor', kind)
+}
+
 const scenarios = {
   /** 首次挂载：出生就是 owner 的值。 */
   async firstMount() {
@@ -215,6 +221,7 @@ type ScenarioResult = {
 
 let browser: Browser
 let page: Page
+let harnessScript: string
 const results = new Map<string, ScenarioResult>()
 
 async function run(name: string): Promise<ScenarioResult> {
@@ -226,23 +233,12 @@ async function run(name: string): Promise<ScenarioResult> {
 }
 
 beforeAll(async () => {
-  const require = createRequire(import.meta.url)
-  const { build } = createRequire(require.resolve('vite/package.json'))('esbuild')
-  const bundle = await build({
-    stdin: { contents: HARNESS, resolveDir: process.cwd(), loader: 'tsx' },
-    bundle: true,
-    write: false,
-    platform: 'browser',
-    format: 'iife',
-    loader: { '.css': 'empty', '.svg': 'empty', '.png': 'empty' },
-    define: { 'process.env.NODE_ENV': '"development"' },
-  })
+  harnessScript = await bundleProduct(HARNESS)
   browser = await chromium.launch()
   page = await browser.newPage()
   page.setDefaultTimeout(5000)
-  await page.setContent('<main id="root"></main>')
-  await page.addScriptTag({ content: bundle.outputFiles[0].text })
-  await page.waitForFunction('window.harnessReady === true')
+  await openProductPage(page, { scripts: [harnessScript] })
+  expect(await page.evaluate('window.harnessReady')).toBe(true)
 }, 60_000)
 
 afterAll(async () => {
@@ -306,4 +302,28 @@ describe('useNomiTiptapEditor：每个实例出生时文档就是 owner 此刻�
     for (const name of BIRTHS) await run(name)
     expect(await page.evaluate('window.pageErrors')).toEqual([])
   })
+})
+
+it.each(['prompt', 'document'])('%s 聚焦后立即回行首再按 Shift+右，页面与编辑器都选中首字', async kind => {
+  const target = await browser.newPage()
+  try {
+    await target.addScriptTag({ content: harnessScript })
+    await target.evaluate(`window.mountSelectionEditor("${kind}")`)
+    const editor = target.locator('[data-selection-editor]')
+    const selection = () => editor.evaluate(element => {
+      const { from, to } = (element as HTMLElement & { editor: Editor }).editor.state.selection
+      const dom = window.getSelection()
+      return { from, to, anchor: dom?.anchorOffset, text: dom?.toString() }
+    })
+    // 固定墙钟，让真实按键始终落在 ProseMirror 聚焦后 200ms 的选区恢复窗口内。
+    await target.clock.setFixedTime(new Date())
+    await editor.click()
+    await expect.poll(selection).toEqual({ from: 15, to: 15, anchor: 14, text: '' })
+    await target.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowLeft' : 'Home')
+    await expect.poll(selection).toEqual({ from: 1, to: 1, anchor: 0, text: '' })
+    await target.keyboard.press('Shift+ArrowRight')
+    await expect.poll(selection).toEqual({ from: 1, to: 2, anchor: 0, text: 'C' })
+  } finally {
+    await target.close()
+  }
 })

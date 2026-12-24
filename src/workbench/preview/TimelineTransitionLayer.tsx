@@ -1,12 +1,10 @@
+import { filmFrame } from '../../../electron/shared/filmFrameColors'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { NomiImage } from '../../design/media'
 import type { TimelineClip } from '../timeline/timelineTypes'
 import { resolveOpacities, type ResolvedTimelineTransition } from '../timeline/timelineTransition'
 import { resolveClipFraming } from '../timeline/clipFraming'
-import { resolveTimelineClipPlaybackUrl } from '../timeline/timelinePlaybackUrl'
-import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
-import { selectStableCanvasNodes } from '../generationCanvas/store/canvasNodeProjection'
 import { useVideoPlaybackHeal } from '../../media/useVideoPlaybackHeal'
 import { cn } from '../../utils/cn'
 import { useWorkbenchStore } from '../workbenchStore'
@@ -48,11 +46,8 @@ function TransitionFrame({
   onPlaybackStop,
 }: TransitionFrameProps): JSX.Element {
   const { t } = useTranslation()
-  // 转场层同 TimelinePreview：只按 sourceNodeId 解析回放 URL，不读 position → 位置稳定投影（suspect #1）。
-  const generationNodes = useGenerationCanvasStore(selectStableCanvasNodes)
   const videoRef = React.useRef<HTMLVideoElement | null>(null)
-  const rawVideoUrl = clip.type === 'video' ? resolveTimelineClipPlaybackUrl(clip, generationNodes) : ''
-  const heal = useVideoPlaybackHeal({ rawUrl: rawVideoUrl })
+  const heal = useVideoPlaybackHeal({ rawUrl: clip.type === 'video' ? clip.url ?? '' : '' })
   const framing = resolveClipFraming(clip)
   const mediaStyle = framingToMediaStyle(framing, stageSize)
   const frame = playing ? playheadFrame : sampleFrame
@@ -86,7 +81,7 @@ function TransitionFrame({
   }, [heal.failureText, heal.healingText, onPlaybackError, t])
 
   return (
-    <div className="absolute inset-0 bg-[var(--nomi-paper)]" style={{ opacity }} aria-hidden="true">
+    <div className="absolute inset-0" style={{ opacity, backgroundColor: filmFrame.background }} aria-hidden="true">
       {clip.type === 'image' ? (
         <NomiImage
           eager
@@ -168,15 +163,14 @@ export function PreviewStageLayer({ resolved, playing, zIndex, outgoingOnTop = f
       className={cn(
         'absolute inset-0 overflow-hidden pointer-events-none',
         resolved && 'workbench-preview-transition',
-        resolved && (resolved.backdrop === 'black' ? 'bg-black' : 'bg-[var(--nomi-paper)]'),
       )}
       data-transition-type={resolved?.transition.type}
       data-transition-progress={resolved?.progress.toFixed(3)}
-      style={{ zIndex }}
+      style={{ zIndex, backgroundColor: resolved ? filmFrame.background : undefined }}
     >
       {children}
       {outgoingOnTop && resolved?.backdrop === 'black' && (
-        <div ref={blackRef} className="absolute inset-0 z-[1] bg-black" aria-hidden="true" />
+        <div ref={blackRef} className="absolute inset-0 z-[1]" style={{ backgroundColor: filmFrame.background }} aria-hidden="true" />
       )}
     </div>
   )

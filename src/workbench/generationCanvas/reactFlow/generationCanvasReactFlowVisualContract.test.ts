@@ -23,6 +23,18 @@ function node(kind: GenerationCanvasNode['kind'], meta?: Record<string, unknown>
 }
 
 describe('React Flow canvas connection affordance contract', () => {
+  it('enlarges only centered connection icons and keeps them hidden while dragging', () => {
+    const css = readFileSync(fileURLToPath(new URL('./generationCanvasReactFlow.css', import.meta.url)), 'utf8')
+    for (const [mode, scale] of [['dot', 1.25], ['magnetic', 1.12]] as const) {
+      const selector = `.generation-canvas-react-flow__handle--${mode} .generation-canvas-react-flow__handle-icon`
+      const rule = css.split(`${selector} {`)[1]?.split('}')[0]
+      expect(rule).toContain(`transform: translate(-50%, -50%) scale(${scale})`)
+    }
+    expect(css).toMatch(/__handle--dot\.connecting [^{]*__handle-icon\s*\{[^}]*scale\(1\.25\) scale\(1\.08\)/)
+    expect(css).not.toMatch(/__handle(?:--[\w-]+|-hit)?(?:\[[^\]]+\]|[.:][\w-]+(?:\([^)]*\))?)*\s*\{[^}]*scale\(/)
+    expect(css).toMatch(/\[data-dragging='true'\] [^{]*__handle-icon\s*\{[^}]*visibility: hidden !important/)
+  })
+
   // 遍历全部种类，按 connects 验证可用侧，覆盖新增种类。
   const SIDES = ['left', 'right'] as const
   it.each(GENERATION_NODE_KINDS)('gives the sole selected %s card the + ring only on a usable side', (kind) => {

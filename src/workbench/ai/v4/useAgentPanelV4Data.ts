@@ -8,10 +8,10 @@ import { undoableLaneToolCallId } from '../lane/laneReceiptUndo'
 import { laneClient } from '../lane/laneClient'
 import { providerFailureText } from '../lane/laneCommandFailure'
 import { useLogUnclassifiedProviderFailures } from './useLogUnclassifiedProviderFailures'
-import { laneInterventionSource, laneViewModel } from '../lane/laneViewModel'
+import { laneInterventionSource, laneViewModel, showsLaneWaitingRow } from '../lane/laneViewModel'
 import { readableToolName, readableToolSummary } from '../resident/residentToolDisplay'
 import { laneToolFailureDetail, laneToolFailureSummary } from '../lane/laneToolFailureText'
-import { projectV4Intervention } from './agentPanelV4Intervention'
+import { projectV4Intervention, useDeleteTargetSummary } from './agentPanelV4Intervention'
 import { useWorkbenchStore } from '../../workbenchStore'
 import type { ModelCatalogModelDto } from '../../api/modelCatalogApi'
 import {
@@ -287,8 +287,9 @@ export function useAgentPanelV4Data(): AgentPanelV4Data {
   const flow = React.useMemo(() => {
     const items = [...view.items]
     const last = items.at(-1)
-    if (view.retry || (view.running && !primaryPending && (!last || last.kind === 'user'))) {
-      items.push({ kind: 'thinking', label: view.retry ?? t('agentPanelV4.thinkingLabel'), meta: '' })
+    if (showsLaneWaitingRow(last, { running: view.running, retry: view.retry }, Boolean(primaryPending))) {
+      // `streaming` = 用组件自带的秒表；固定的 identity 让「正在想」换成「正在重试」时还是同一行、秒数不归零。
+      items.push({ kind: 'thinking', identity: 'lane-waiting', label: view.retry ?? t('agentPanelV4.thinkingLabel'), meta: '', streaming: true })
     }
     const next = collapseV4Flow(items, t, undefined, view.running)
     const shared = shareFlowItems(previousFlowRef.current, next)
@@ -320,10 +321,12 @@ export function useAgentPanelV4Data(): AgentPanelV4Data {
       }),
     }
   }, [planCallId, planState])
+  const targetSummary = useDeleteTargetSummary(primaryPending?.toolName, primaryPending?.args)
   const slot = primaryPending ? projectV4Intervention({
     ...laneInterventionSource(primaryPending),
     ...(planRows.length ? { planLines: planRows } : {}),
     uncheckedPlanRows: plan.unchecked,
+    ...(targetSummary ? { targetSummary } : {}),
   }, labels.interventionCopy, t) : undefined
   const queue = view.queues.map((entry) => ({
     title: entry.text || t('agentPanelV4.queueUntitled'),

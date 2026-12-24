@@ -83,6 +83,22 @@ describe("writeJsonFileAtomic", () => {
     expect(fs.readFileSync(file, "utf8")).toBe(previous);
     expect(fs.readdirSync(dir)).toEqual(["project.json"]);
   });
+
+  it("defaults to POSIX mode 0o600 and still honors explicit mode overrides", () => {
+    const dir = makeTempDir();
+    const defaultFile = path.join(dir, "default.json");
+    const explicitFile = path.join(dir, "explicit.json");
+
+    writeJsonFileAtomic(defaultFile, { kind: "default" });
+    writeJsonFileAtomic(explicitFile, { kind: "explicit" }, { mode: 0o644 });
+
+    if (process.platform !== "win32") {
+      expect(fs.statSync(defaultFile).mode & 0o777).toBe(0o600);
+      expect(fs.statSync(explicitFile).mode & 0o777).toBe(0o644);
+      writeJsonFileAtomic(explicitFile, { kind: "rewritten" });
+      expect(fs.statSync(explicitFile).mode & 0o777).toBe(0o600);
+    }
+  });
 });
 
 describe("writeJsonFileAtomicAsync & readJsonFileAsync", () => {
@@ -108,6 +124,22 @@ describe("writeJsonFileAtomicAsync & readJsonFileAsync", () => {
       expect(fs.statSync(file).mode & 0o777).toBe(0o600);
     }
     await expect(readJsonFileAsync(file)).resolves.toEqual({ token: "ok" });
+  });
+
+  it("defaults to POSIX mode 0o600 and still honors explicit mode overrides asynchronously", async () => {
+    const dir = makeTempDir();
+    const defaultFile = path.join(dir, "default-async.json");
+    const explicitFile = path.join(dir, "explicit-async.json");
+
+    await writeJsonFileAtomicAsync(defaultFile, { kind: "default" });
+    await writeJsonFileAtomicAsync(explicitFile, { kind: "explicit" }, { mode: 0o644 });
+
+    if (process.platform !== "win32") {
+      expect(fs.statSync(defaultFile).mode & 0o777).toBe(0o600);
+      expect(fs.statSync(explicitFile).mode & 0o777).toBe(0o644);
+      await writeJsonFileAtomicAsync(explicitFile, { kind: "rewritten" });
+      expect(fs.statSync(explicitFile).mode & 0o777).toBe(0o600);
+    }
   });
 
   it("preserves the previous file and cleans staging on ENOSPC during write or rename", async () => {

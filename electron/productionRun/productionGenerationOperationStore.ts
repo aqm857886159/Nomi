@@ -1,12 +1,17 @@
 import { anySubmissionMayHaveReachedProvider } from "../shared/productionShotJobs";
 import { GenerationOperationNotFoundError, ProductionRunNotFoundError } from './productionRunErrors';
 import type { GenerationOperation, GenerationOperationDraftShot, GenerationOperationStore } from "../capabilityCore/mcpGenerationTools";
-import type { ExecutionContractV1 } from "../capabilityCore/executionContract";
+import type { ExecutionContractV1, PlanCandidate } from "../capabilityCore/executionContract";
 import { generationShotEnvelopeOf } from "../shared/generationShotEnvelope";
+import { isStoppedRunStatus } from "../shared/productionRunStop";
+import { jobAwaitsHuman } from "../shared/productionShotPhase";
+import { REWORKABLE_JOB_STATUSES } from "./prepareProductionGenerationAuthorization";
+import { stableAuthorizationJson } from "./productionGenerationAuthorization";
+import type { ProductionRun } from "./productionRunTypes";
 import type { ProductionRunService } from "./productionRunService";
 import { resolveGenerationPatchTarget } from "./productionGenerationPlanEdits";
 import { spendAuthorizationGates } from "../shared/productionSpendAuthority";
-import { draftCardHidden, generationPresentationOutcome, handOverMayHaveReachedProvider } from "../shared/productionGenerationPresentation";
+import { draftCardHidden, generationPresentationOutcome, handOverMayHaveReachedProvider, planShotIds, presentationIsOpen, shotEverSent } from "../shared/productionGenerationPresentation";
 
 // Canvas and submission intents can create flat Runs directly. Production operations always use the batch driver.
 type DraftShots = readonly [GenerationOperationDraftShot, ...GenerationOperationDraftShot[]];
@@ -33,6 +38,7 @@ function operationFromRun(run: ReturnType<ProductionRunService["readFull"]>): Ge
     state: plan.state,
     ...(draftCardHidden(plan) ? { cardHidden: true } : {}),
     ...(outcome ? { presentationOutcome: outcome } : {}),
+    ...(plan.presentations?.length ? { presentations: structuredClone(plan.presentations) } : {}),
     ...(plan.presentations?.at(-1)?.presentationId ? { presentationId: plan.presentations.at(-1)!.presentationId } : {}),
     ...(plan.presentations?.at(-1)?.presentationEpoch !== undefined ? { presentationEpoch: plan.presentations.at(-1)!.presentationEpoch } : {}),
     ...(plan.presentations?.at(-1)?.policySnapshot ? { policySnapshot: structuredClone(plan.presentations.at(-1)!.policySnapshot) } : {}),
@@ -65,7 +71,47 @@ function operationFromRun(run: ReturnType<ProductionRunService["readFull"]>): Ge
  */
 export type ProductionGenerationOperationStoreHooks = {
   onPlanChanged?: (projectId: string, operationId: string) => void;
+  /** Optional project run listing used for advisory duplicate-generating checks on create. */
+  listRuns?: (projectId: string) => readonly ProductionRun[];
 };
+
+function isTerminalRunStatus(status: ProductionRun["status"]): boolean {
+  return status === "completed" || (isStoppedRunStatus(status) && status !== "pausing");
+}
+
+function frozenShotContent(item: Pick<PlanCandidate, "providerId" | "modelId" | "variantId" | "modeId" | "mode" | "prompt" | "parameters" | "references">): string {
+  return stableAuthorizationJson({
+    providerId: item.providerId,
+    modelId: item.modelId,
+    ...(item.variantId ? { variantId: item.variantId } : {}),
+    ...(item.modeId ? { modeId: item.modeId } : {}),
+    mode: item.mode,
+    prompt: item.prompt,
+    parameters: item.parameters,
+    references: item.references.map((ref) => ({
+      assetId: ref.assetId, contentHash: ref.contentHash, version: ref.version,
+      ...(ref.kind ? { kind: ref.kind } : {}), ...(ref.role ? { role: ref.role } : {}),
+    })),
+  });
+}
+
+function frozenPlanContent(plan: {
+  candidate: PlanCandidate;
+  contract?: ExecutionContractV1;
+  shots?: ReadonlyArray<{ included?: boolean; candidate: PlanCandidate; contract?: ExecutionContractV1 }>;
+}): string {
+  const units = plan.shots?.length
+    ? plan.shots.filter((shot) => shot.included !== false).map((shot) => shot.contract ?? shot.candidate)
+    : [plan.contract ?? plan.candidate];
+  return stableAuthorizationJson(units.map(frozenShotContent));
+}
+
+/** `cancel_job` 回给 Agent 的那一句：哪些能说停了、哪些不能。 */
+function stopNote(sentCount: number): string {
+  return sentCount === 0
+    ? "Nothing had been sent to the provider. No shot will be submitted and nothing was charged."
+    : "Shots in alreadySent were already submitted to the provider: they cannot be recalled, they finish (or have finished) and are billed. Never tell the user these were stopped. Shots in notSent were never submitted, will not be, and cost nothing.";
+}
 
 /** Durable adapter: the semantic MCP handler talks to ProductionRun, never to a second draft store. */
 export function createProductionGenerationOperationStore(
@@ -135,6 +181,33 @@ export function createProductionGenerationOperationStore(
       return operation;
     },
     read,
+    findGeneratingDuplicate(projectId, operation) {
+      if (!hooks.listRuns) return undefined;
+      const isGenerating = (run: ProductionRun): boolean => {
+        if (isTerminalRunStatus(run.status)) return false;
+        if (run.status !== "draft") {
+          return run.jobs.length === 0 || run.jobs.some((job) => !REWORKABLE_JOB_STATUSES.has(job.status) && !jobAwaitsHuman(job.status));
+        }
+        const latestByShot = new Map<string, { canvasRunId?: string; settled?: { outcome: string } }>();
+        for (const presentation of run.generationPlan?.presentations ?? []) {
+          for (const entry of presentation.handOvers ?? []) latestByShot.set(entry.shotId, entry);
+        }
+        return [...latestByShot.values()].some((entry) => {
+          if (!entry.settled) return true;
+          if (entry.settled.outcome !== "accepted" && entry.settled.outcome !== "unknown") return false;
+          if (!entry.canvasRunId) return true;
+          try { return !isTerminalRunStatus(owner.readFull(projectId, entry.canvasRunId).status); }
+          catch (error) { return error instanceof ProductionRunNotFoundError; }
+        });
+      };
+      const target = frozenPlanContent(operation);
+      return hooks.listRuns(projectId).find((run) =>
+        run.runId !== operation.operationId
+        && run.generationPlan
+        && isGenerating(run)
+        && frozenPlanContent(run.generationPlan) === target,
+      )?.runId;
+    },
     async patch(projectId, operationId, patch, now, shotId, target, envelope) {
       const current = read(projectId, operationId);
       const targetRun = owner.readFull(projectId, operationId);
@@ -257,7 +330,21 @@ export function createProductionGenerationOperationStore(
       notifyPlanChanged(operation.projectId, operation.operationId);
       return operation;
     },
+    // 停 = 没花的钱不再花，花出去的如实说。交给过画布的计划分两步：先和付费卡「取消」走同一条收回链（出价一关，
+    // 还没交出去的同意当场收回）；一镜都没发出去过才把计划记成 cancelled，否则逐镜报撤不回 / 没发。
     async cancel(projectId, operationId, now) {
+      const handedOver = () => Boolean(owner.readFull(projectId, operationId).generationPlan?.presentations?.some((presentation) => presentation.handOvers?.length));
+      const hadHandOvers = handedOver();
+      let stop: GenerationOperation["stop"];
+      if (hadHandOvers) {
+        const open = owner.readFull(projectId, operationId);
+        if (presentationIsOpen(open.generationPlan!)) await this.withdraw(projectId, operationId, now, "stopped");
+        const run = owner.readFull(projectId, operationId);
+        const shots = planShotIds(run.generationPlan!).map((shotId, index) => ({ shotId, number: index + 1 }));
+        const sent = shots.filter((shot) => shotEverSent(run, shot.shotId));
+        stop = { alreadySent: sent, notSent: shots.filter((shot) => !sent.includes(shot)), note: stopNote(sent.length) };
+        if (sent.length > 0) return { ...read(projectId, operationId), stop };
+      }
       const current = read(projectId, operationId);
       const result = await owner.command(projectId, operationId, {
         commandId: `generation.cancel:${operationId}:v${current.planVersion}:${current.state}`,
@@ -268,7 +355,7 @@ export function createProductionGenerationOperationStore(
       });
       const operation = operationFromRun(result.run);
       if (!operation) throw new Error("Production Run lost its generation plan");
-      return operation;
+      return stop ? { ...operation, stop } : operation;
     },
     async trialNarrow(projectId, operationId, now) {
       const current = read(projectId, operationId);

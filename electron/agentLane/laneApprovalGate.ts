@@ -43,6 +43,8 @@ type LaneApprovalRequest = Readonly<{
   toolName: string;
   args: unknown;
   readonly forceConfirmation?: boolean;
+  /** 宿主按账本判出这一次调用什么都撤不回（今天只有停已全部发出的生成）：确认一次换不到任何东西，不出卡。 */
+  readonly nothingToRevoke?: boolean;
 }>;
 
 /** 闸对一次调用的**结局**。`allow: false` 的三种各有各的文案，不折成一个「没批准」。 */
@@ -233,13 +235,17 @@ export function createLaneApprovalGate(options: LaneApprovalGateOptions): LaneAp
     // 原生规则允许复用用户授予的会话权限，恢复轮要求当次确认时则隔离这份授权。
     const subject = request.forceConfirmation || resolved?.forceConfirmation ? { ...base, hostMustConfirm: true } : base;
     const policy = options.policy?.();
-    const decided = resolved?.denialReason
+    const verdict = resolved?.denialReason
       ? { state: 'denied-by-policy' as const, grantable: false as const, reason: resolved.denialReason }
       : preflightLaneApproval(subject, {
           policy,
           workMode: options.workMode?.(), hasUserInterface: options.hasUserInterface,
           sessionGrants: request.forceConfirmation ? new Set<string>() : sessionGrants,
         });
+    // 只把「要问人」改成放行：工作模式 / 没有可问的人那两道拒绝原样不动。
+    const decided = verdict.state === 'awaiting-user' && request.nothingToRevoke && !subject.hostMustConfirm
+      ? { state: 'auto-granted' as const, grantable: false as const }
+      : verdict;
     return { resolved, subject, semanticArgs, decided };
   }
 

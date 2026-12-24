@@ -17,8 +17,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { checkOverlayLoc } from './check-overlay-loc.mjs'
-import { resolveMergeBase, readJsonAtRevision, readTreeTexts } from './lib/walkthroughBaselineGuard.mjs'
-import { checkMotionMirror, compareMotionBaseline, isMotionSource, scanMotionTokens } from './lib/motionTokenScan.mjs'
+import { checkMotionMirror, isMotionSource, scanMotionTokens } from './lib/motionTokenScan.mjs'
 import { NOMI_DURATION_VARS, NOMI_EASE_VARS } from '../src/design/motion.ts'
 import { gitPaths, trackedFiles } from "./lib/gitPaths.mjs";
 
@@ -84,29 +83,11 @@ for (const rel of files) {
 
 const errors = [];
 const warnings = [];
-const motionBaseline = JSON.parse(fs.readFileSync(path.join(ROOT, 'scripts/motion-token-baseline.json'), 'utf8'));
-const mergeBase = resolveMergeBase(ROOT);
-errors.push(...checkOverlayLoc(ROOT, mergeBase));
-if (!mergeBase && Object.keys(motionBaseline).length) {
-  errors.push('Cannot verify motion exceptions without a merge base with origin/main');
-} else if (mergeBase) {
-  // On first adoption only, measure the protected in-flight directories at the merge base.
-  const previous = readJsonAtRevision(ROOT, mergeBase, 'scripts/motion-token-baseline.json')
-    ?? Object.fromEntries(readTreeTexts(ROOT, mergeBase, ['src/ui/onboarding', 'src/workbench/settings'], /\.tsx?$/)
-      .map(({ path: file, text }) => [file, scanMotionTokens(file, text).map(hit => hit.signature)]));
-  for (const [file, exceptions] of Object.entries(motionBaseline)) {
-    const available = [...(previous[file] ?? [])];
-    for (const exception of exceptions) {
-      const index = available.indexOf(exception);
-      if (index < 0) errors.push(`✗ motion baseline grew: ${file} — ${exception}`);
-      else available.splice(index, 1);
-    }
+errors.push(...checkOverlayLoc(ROOT));
+for (const rel of trackedFiles({ cwd: ROOT, roots: ['src'] }).filter(isMotionSource)) {
+  for (const { line, token } of scanMotionTokens(rel, fs.readFileSync(path.join(ROOT, rel), 'utf8'))) {
+    errors.push(`${rel}:${line}  ${token} — use src/design/motion.ts`);
   }
-}
-const motionFiles = new Set(trackedFiles({ cwd: ROOT, roots: ['src'] }).filter(isMotionSource));
-for (const rel of new Set([...motionFiles, ...Object.keys(motionBaseline)])) {
-  const hits = motionFiles.has(rel) ? scanMotionTokens(rel, fs.readFileSync(path.join(ROOT, rel), 'utf8')) : [];
-  errors.push(...compareMotionBaseline(rel, hits, motionBaseline));
 }
 const cssMirror = fs.readFileSync(path.join(ROOT, 'src/theme/nomi-tokens.css'), 'utf8');
 errors.push(...checkMotionMirror(cssMirror, { ...NOMI_DURATION_VARS, ...NOMI_EASE_VARS }));

@@ -14,12 +14,18 @@
     {
       "path": "src/workbench/project/documentSessionPort.ts",
       "symbol": "positionUnavailable"
+    },
+    {
+      "path": "src/workbench/project/documentSessionPort.ts",
+      "symbol": "documentStateOnPage"
     }
   ],
   "forbidden_derivations": [],
   "allowed_consumers": [
-    "src/workbench/creation/WorkbenchEditor.tsx"
+    "src/workbench/creation/WorkbenchEditor.tsx",
+    "src/workbench/ai/resident/ResidentComposerContext.tsx",
+    "src/workbench/capability/capabilityApplyHandler.ts"
   ],
   "since": "2026-10-06",
-  "notes": "合同 docs/fixes/2026-10-06-agent-feedback-batch.root-cause.json（NF-1001-0001）：创作页编辑器没挂时，选区读 / 光标插入 / 定位锚回 document_position_unavailable（不是泛泛的 capability_unsupported，也不是过期）；增强端口整篇锚 insert 用同一个码。"
+  "notes": "合同 docs/fixes/2026-10-06-agent-feedback-batch.root-cause.json（NF-1001-0001）：创作页编辑器没挂时，选区读 / 光标插入 / 定位锚回 document_position_unavailable（不是泛泛的 capability_unsupported，也不是过期）；增强端口整篇锚 insert 用同一个码。2026-12-24：创作者不在创作页，藏着的编辑器报出的光标和选区不算位置；应用内 Agent 和外部 Agent 都从 documentStateOnPage 取；这一篇从没得到过焦点也算没有位置，由创作页编辑器的端口判一次。"
 }

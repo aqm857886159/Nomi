@@ -11,7 +11,7 @@ import { runGenerationNodesBatch } from './generationRunController'
 import { runGenerationNodesByPlan } from './generationRunWaves'
 import { QUEUE_BRAKE_THRESHOLD, useGenerationQueueStore } from './generationQueueStore'
 import { useWorkbenchStore } from '../../workbenchStore'
-import { createDefaultTimeline } from '../../timeline/timelineMath'
+import { loadTimeline } from '../../timeline/kernel/timelineSavedForm'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { setCanvasEventSinkForTests } from '../events/canvasEventEmitter'
 import { clearHistory } from '../events/canvasPatchHistory'
@@ -152,11 +152,10 @@ describe('生成队列外化', () => {
     const staleClip = {
       id: 'c-batch-1', type: 'image', sourceNodeId: id, label: id, url: 'https://example.com/old.png',
       startFrame: 0, endFrame: 90, frameCount: 90,
-    } as never
-    const base = createDefaultTimeline()
+    }
     // 生成模块树内不许直写 addTimelineClipAtFrame（adoption-bridge 铁律）——测试种子用 setState 直置。
     useWorkbenchStore.setState({
-      timeline: { ...base, tracks: base.tracks.map((track) => track.type === 'image' ? { ...track, clips: [staleClip] } : track) },
+      timeline: loadTimeline({ tracks: [{ id: 'imageTrack', type: 'image', clips: [staleClip] }] }).timeline,
       timelineHistory: createTimelineHistory(),
     })
 

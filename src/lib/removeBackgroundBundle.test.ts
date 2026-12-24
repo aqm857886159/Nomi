@@ -10,6 +10,7 @@
 // 所以这里直接对着 node_modules 里那份真实产物断言，把前提本身钉成不变量。
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
+import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 const require = createRequire(import.meta.url)
@@ -20,6 +21,13 @@ function readImglyBundle(): string {
 }
 
 describe('@imgly/background-removal 打包前提', () => {
+  it('镜像的 WASM 与抠图库实际加载的 ONNX 运行时满足同一版本约束', () => {
+    const entry = require.resolve('@imgly/background-removal')
+    const runtime = createRequire(entry).resolve('onnxruntime-web')
+    const manifest = (file: string) => JSON.parse(readFileSync(path.resolve(path.dirname(file), '../package.json'), 'utf8'))
+    expect(manifest(runtime).version).toBe(manifest(entry).peerDependencies['onnxruntime-web'])
+  })
+
   it('仍然在建 session 前自设 ort.env.wasm.wasmPaths', () => {
     // 前提失效 = 插件从「删死代码」变成「删活代码」。这条红了就去掉插件（或改用
     // 官方支持的 publicPath 配置自托管），别只改这条断言。

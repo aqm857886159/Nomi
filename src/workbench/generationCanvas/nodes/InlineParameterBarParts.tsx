@@ -1,4 +1,4 @@
-import { type JSX } from 'react'
+import { type JSX, type MouseEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { assertNever } from '../../../../electron/shared/contracts/remoteState'
@@ -12,7 +12,51 @@ import {
   WorkbenchButton,
   type NomiSelectOption,
 } from '../../../design'
-import { openApimartConnect, openModelSettingsHome } from '../../../ui/onboarding/apimartConnectRoute'
+import { openApimartConnect } from '../../../ui/onboarding/apimartConnectRoute'
+
+function handleComposerApimartConnect(event: MouseEvent<HTMLButtonElement>): void {
+  event.preventDefault()
+  event.stopPropagation()
+  openApimartConnect()
+}
+
+export function CatalogStatusNote({
+  content,
+  modelCatalogStatus,
+}: {
+  content: JSX.Element
+  modelCatalogStatus: { status: ModelCatalogStatus; message: string }
+}): JSX.Element {
+  switch (modelCatalogStatus.status) {
+    case 'stale_kept':
+      return (
+        <div className="flex min-w-0 flex-col gap-1">
+          {content}
+          <span role="status" data-model-catalog-stale="true" title={modelCatalogStatus.message} className="min-w-0 break-words text-micro text-nomi-warning">
+            {modelCatalogStatus.message}
+          </span>
+        </div>
+      )
+    case 'api_unreachable':
+    case 'incomplete':
+      if (!modelCatalogStatus.message) return content
+      return (
+        <div className="flex min-w-0 flex-col gap-1">
+          {content}
+          <span role="status" data-model-catalog-error="true" title={modelCatalogStatus.message} className="min-w-0 break-words text-micro text-nomi-danger-ink">
+            {modelCatalogStatus.message}
+          </span>
+        </div>
+      )
+    case 'loading':
+    case 'catalog_empty':
+    case 'kind_empty':
+    case 'ready':
+      return content
+    default:
+      return assertNever(modelCatalogStatus.status)
+  }
+}
 
 export function ComposerFooterConnectButton({ connectTooltip }: { connectTooltip?: string }): JSX.Element {
   const { t } = useTranslation()
@@ -26,11 +70,7 @@ export function ComposerFooterConnectButton({ connectTooltip }: { connectTooltip
             data-bar-segment="generate"
             data-board="entry.composer-connect"
             data-composer-connect="true"
-            onClick={(event) => {
-              event.preventDefault()
-              event.stopPropagation()
-              openApimartConnect()
-            }}
+            onClick={handleComposerApimartConnect}
           >
             {t('onboardingProviders.entries.connectModel')}
           </WorkbenchButton>
@@ -85,11 +125,7 @@ export function EmptyModelCatalogControl({
           className="shrink-0 rounded-pill px-3 font-semibold"
           data-board="entry.composer-connect"
           data-composer-connect="true"
-          onClick={(event) => {
-            event.preventDefault()
-            event.stopPropagation()
-            openModelSettingsHome()
-          }}
+          onClick={handleComposerApimartConnect}
         >
           {t('onboardingProviders.entries.connectModel')}
         </WorkbenchButton>

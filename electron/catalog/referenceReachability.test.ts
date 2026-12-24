@@ -74,8 +74,15 @@ describe("modeSlotReach · 专用 codec 零收窄（修完不能反过来误伤�
 });
 
 describe("modeSlotReach · 不误伤的边界", () => {
-  it("body 不引用任何参数（纯静态）→ 判不出来就全放行，与第三闸同口径", () => {
-    expect(modeSlotReach([slot("image_ref"), slot("video_ref")], { model: "x" })).toEqual(["full", "full"]);
+  it("有可检 body 但不引用任何参考参数（静态 / 零参数 / 仅 size）→ 全 none（与第三闸同口径）", () => {
+    expect(modeSlotReach([slot("image_ref"), slot("video_ref")], { model: "x" })).toEqual(["none", "none"]);
+    expect(modeSlotReach([slot("image_ref"), slot("video_ref")], { model: "{{model.modelKey}}", prompt: "{{request.prompt}}" })).toEqual(["none", "none"]);
+    expect(modeSlotReach([slot("image_ref"), slot("video_ref")], { model: "{{model.modelKey}}", size: "{{request.params.size}}" })).toEqual(["none", "none"]);
+  });
+
+  it("无可检 body（undefined / null：multipart、process、customCall 脚本）→ 判不出来就全放行", () => {
+    expect(modeSlotReach([slot("image_ref"), slot("video_ref")], undefined)).toEqual(["full", "full"]);
+    expect(modeSlotReach([slot("image_ref"), slot("video_ref")], null)).toEqual(["full", "full"]);
   });
 
   it("纯文生模式（没有参考槽）永远可用", () => {

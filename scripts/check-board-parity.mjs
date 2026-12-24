@@ -269,65 +269,27 @@ export function checkSameSurfacePriorArt({ board, manifest, date }) {
  * 两条都可以由这一项带 userApproved: { quote: 用户原话, date: YYYY-MM-DD } 放行（用户亲口同意的例外）。
  * 日期 ≥ PEER_REGISTRY_REQUIRED_FROM 的板才查，更早的板不追溯。纯函数、可测。
  */
-export const PEER_REGISTRY_REQUIRED_FROM = '2026-11-22'
-export const PEER_REGISTRY_FILE = 'docs/design/peers.json'
+import {
+  CROSS_DOMAIN_ALLOWED_LAYERS,
+  PEER_REGISTRY_FILE,
+  PEER_REGISTRY_REQUIRED_FROM,
+  PRIOR_ART_LAYERS,
+  checkPeerRegistry,
+  checkPeerRegistryFile,
+  loadPeerRegistry as loadPeerRegistryFromRoot,
+} from './lib/peerRegistry.mjs'
+
+export {
+  CROSS_DOMAIN_ALLOWED_LAYERS,
+  PEER_REGISTRY_FILE,
+  PEER_REGISTRY_REQUIRED_FROM,
+  PRIOR_ART_LAYERS,
+  checkPeerRegistry,
+  checkPeerRegistryFile,
+}
 
 export function loadPeerRegistry(root = REPO_ROOT) {
-  return JSON.parse(fs.readFileSync(path.join(root, PEER_REGISTRY_FILE), 'utf8'))
-}
-
-const lower = (value) => String(value ?? '').trim().toLowerCase()
-const namesOf = (entry) => [entry?.product, ...(Array.isArray(entry?.aliases) ? entry.aliases : [])].map(lower).filter(Boolean)
-const hasUserApproval = (item) => isNonEmptyString(item?.userApproved?.quote) && ISO_DAY.test(String(item?.userApproved?.date ?? ''))
-
-/** 登记表本身：用户拍过板（approval 有原话和日期），每家写清为什么算同类、对照哪几块、怎么看得到。 */
-export function checkPeerRegistryFile(registry) {
-  const tag = (msg) => `[${PEER_REGISTRY_FILE}] ${msg}`
-  if (!registry || typeof registry !== 'object') return [tag('读不到或不是对象')]
-  const errors = []
-  if (!isNonEmptyString(registry.approval?.quote) || !ISO_DAY.test(String(registry.approval?.date ?? ''))) {
-    errors.push(tag('approval 要写用户拍板的原话和日期 { quote, date }：同类是谁是产品判断，由用户定'))
-  }
-  const surfaces = new Set(Object.keys(registry.surfaces ?? {}))
-  if (!Array.isArray(registry.peers) || registry.peers.length === 0) errors.push(tag('peers 不能为空'))
-  for (const [index, peer] of (registry.peers ?? []).entries()) {
-    for (const field of ['product', 'why', 'access']) if (!isNonEmptyString(peer?.[field])) errors.push(tag(`peers[${index}] 缺 ${field}`))
-    if (!Array.isArray(peer?.surfaces) || peer.surfaces.length === 0) errors.push(tag(`peers[${index}] 缺 surfaces（按哪几块界面对照它）`))
-    else for (const surface of peer.surfaces) if (!surfaces.has(surface)) errors.push(tag(`peers[${index}].surfaces 里的「${surface}」不在 surfaces 词表里`))
-  }
-  for (const [index, group] of (registry.notPeers ?? []).entries()) {
-    if (!isNonEmptyString(group?.why)) errors.push(tag(`notPeers[${index}] 缺 why（为什么不算同类）`))
-    if (!Array.isArray(group?.members) || group.members.length === 0) errors.push(tag(`notPeers[${index}] 缺 members`))
-  }
-  const peerNames = new Set((registry.peers ?? []).flatMap(namesOf))
-  for (const member of (registry.notPeers ?? []).flatMap((group) => group?.members ?? [])) {
-    for (const name of namesOf(member)) if (peerNames.has(name)) errors.push(tag(`「${name}」同时在 peers 和 notPeers 里`))
-  }
-  return errors
-}
-
-export function checkPeerRegistry({ board, manifest, date, registry }) {
-  const day = boardDay(date, manifest)
-  if (!day || day < PEER_REGISTRY_REQUIRED_FROM) return []
-  const tag = (msg) => `[${board}] ${msg}`
-  if (!registry || !Array.isArray(registry.peers)) return [tag(`读不到同类产品登记表 ${PEER_REGISTRY_FILE}`)]
-  const items = Array.isArray(manifest?.priorArt) ? manifest.priorArt : []
-  const errors = []
-  const first = items[0]
-  if (first?.kind === 'same-surface' && !hasUserApproval(first)) {
-    const product = lower(first.product)
-    if (!registry.peers.some((peer) => namesOf(peer).includes(product))) {
-      errors.push(tag(`priorArt[0] 的「${first.product}」不在同类产品登记表（${PEER_REGISTRY_FILE} 的 peers）里：同类按 Nomi 的定位选，不按好不好打开选——先看登记表里同类的公开页面（官网、帮助中心、新手引导、更新日志）；要加一家先请用户拍板改登记表，或这一项带 userApproved: { quote: 用户原话, date }`))
-    }
-  }
-  const banned = (registry.notPeers ?? []).flatMap((group) => (group?.members ?? []).map((member) => ({ product: member.product, group: group.product, names: namesOf(member) })))
-  items.forEach((item, index) => {
-    if (hasUserApproval(item)) return
-    const text = lower([item?.product, item?.url, item?.takeaway].filter(Boolean).join(' '))
-    const hit = banned.find((entry) => entry.names.some((name) => text.includes(name)))
-    if (hit) errors.push(tag(`priorArt[${index}] 用了 ${hit.product}，登记表里它「不算同类」（${hit.group}）：换成登记表里同类的做法；确实要借它，这一项带 userApproved: { quote: 用户原话, date }`))
-  })
-  return errors
+  return loadPeerRegistryFromRoot(root)
 }
 
 /**

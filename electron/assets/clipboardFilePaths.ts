@@ -60,4 +60,45 @@ export function parseClipboardFilePaths(format: string, bytes: Buffer): string[]
   return paths;
 }
 
-export const CLIPBOARD_FILE_PATH_FORMATS = ["public.file-url", "text/uri-list", "text/plain", "FileNameW", "FileName"] as const;
+// Electron 44+ maps native file lists to text/uri-list. Prefer the full list over
+// a single Finder URL or a plain-text representation of the same selection.
+const FILE_FORMATS = ["text/uri-list", "public.file-url", "FileNameW", "FileName", "text/plain"] as const;
+
+type FileClipboardItem = {
+  readonly types: readonly string[];
+  getType(type: string): Promise<Blob | Electron.ClipboardBookmark>;
+};
+
+export type FileClipboard = {
+  read(): Promise<readonly FileClipboardItem[]>;
+};
+
+async function readFileItem(item: FileClipboardItem): Promise<string[]> {
+  let failure: unknown;
+  for (const format of FILE_FORMATS) {
+    const type = item.types.includes(format) ? format : `electron application/osclipboard;format="${format}"`;
+    if (!item.types.includes(type)) continue;
+    let bytes: Buffer;
+    try {
+      const payload = await item.getType(type);
+      if (!("arrayBuffer" in payload)) throw new Error("Expected file clipboard bytes");
+      bytes = Buffer.from(await payload.arrayBuffer());
+    } catch (error) {
+      // The clipboard owner may withdraw a representation after enumeration.
+      failure = error;
+      continue;
+    }
+    const paths = parseClipboardFilePaths(format, bytes);
+    if (paths.length) return paths;
+  }
+  if (failure) throw failure;
+  return [];
+}
+
+export async function readClipboardFilePaths(source: FileClipboard): Promise<string[]> {
+  const paths = new Set<string>();
+  for (const item of await source.read()) {
+    for (const file of await readFileItem(item)) paths.add(file);
+  }
+  return [...paths];
+}

@@ -5,7 +5,7 @@ import { spawnSync } from "node:child_process";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { resolveFfmpegPath } from "./ffmpegRunner";
 import ffprobeInstaller from "@ffprobe-installer/ffprobe";
-import { buildWebmToMp4Args } from "./ffmpegCommandBuilder";
+import { buildFilmMp4Args } from "./renderFilm";
 import { compileFfmpegFiltergraph } from "./ffmpegFiltergraph";
 import type { NomiRenderManifestV1 } from "./exportManifest";
 import type { FfmpegTextOverlayInput } from "./ffmpegTextOverlayGraph";
@@ -78,16 +78,10 @@ describe("FFmpeg clip audio integration", () => {
         tone: { id: "tone", kind: "audio", absolutePath: sourcePath, durationSeconds: 2 },
       },
     };
-    const filtergraph = compileFfmpegFiltergraph({ manifest });
-    const args = buildWebmToMp4Args({
-      inputPath: "",
-      outputPath,
-      profile: manifest.profile,
-      noAudio: false,
-      filtergraph,
-    });
+    const plan = compileFfmpegFiltergraph({ manifest });
+    fs.writeFileSync(path.join(root, "filtergraph.txt"), plan.filterComplex);
 
-    const rendered = spawnSync(ffmpegPath, args, { encoding: "utf8", maxBuffer: 10 * 1024 * 1024 });
+    const rendered = spawnSync(ffmpegPath, buildFilmMp4Args({ plan, profile: manifest.profile, outputPath }), { cwd: root, encoding: "utf8", maxBuffer: 10 * 1024 * 1024 });
     expect(rendered.status, rendered.stderr).toBe(0);
     expect(fs.statSync(outputPath).size).toBeGreaterThan(0);
 
@@ -123,17 +117,17 @@ describe("FFmpeg clip audio integration", () => {
 });
 
 // 每张素材帧的像素里写着「哪段素材、第几帧」，导出后逐帧读回来，和按帧号算出的答案比。
-// 白底亮度在 220 以上，素材只用 40–190，所以露底板认得出来，也不会和画面混。
+// 黑底亮度在 20 以下，素材只用 40–190，所以露底板认得出来，也不会和画面混。
 describe("每一帧显示哪张画面", () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-frame-identity-"));
   const SIZE = 64;
-  const PAPER = "底板";
+  const BLACK_BASE = "底板";
   const FPS = [24, 25, 29.97, 30, 60];
   const TITLE = 64;
   type Piece = { source: number; startFrame: number; endFrame: number; sourceStart: number; still?: boolean };
 
   const ffmpeg = (args: string[]): Buffer => {
-    const result = spawnSync(ffmpegPath, ["-hide_banner", "-loglevel", "error", "-y", ...args], { maxBuffer: 64 * 1024 * 1024 });
+    const result = spawnSync(ffmpegPath, ["-hide_banner", "-loglevel", "error", "-y", ...args], { cwd: root, maxBuffer: 64 * 1024 * 1024 });
     expect(result.status, String(result.stderr)).toBe(0);
     return result.stdout;
   };
@@ -158,18 +152,19 @@ describe("每一帧显示哪张画面", () => {
   const sourceCells = (source: number, frame: number): number[] =>
     [...[0, 1, 2, 3, 4, 5, 6].map((digit) => 40 + 50 * (Math.floor(frame / 4 ** digit) % 4)), 40 + 50 * source];
   const describeCells = (cells: number[]): string => {
-    if (cells.every((value) => value > 220)) return PAPER;
+    if (cells.every((value) => value < 20)) return BLACK_BASE;
     const digits = cells.map((value) => Math.round((value - 40) / 50));
     return `素材${digits[7]} 第${digits.slice(0, 7).reduce((sum, digit, index) => sum + digit * 4 ** index, 0)}帧`;
   };
 
   /** 按真实导出命令编码，再逐帧读回八格亮度。 */
   const exportCells = (manifest: NomiRenderManifestV1, textOverlays: FfmpegTextOverlayInput[] = []): number[][] => {
-    const filtergraph = compileFfmpegFiltergraph({ manifest, textOverlays });
+    const plan = compileFfmpegFiltergraph({ manifest, textOverlays });
     // 画面显示哪一张只由整数帧决定：图里不许再出现按秒开关画面的写法。
-    expect(filtergraph.filterComplex).not.toMatch(/enable=|\/TB/);
+    expect(plan.filterComplex).not.toMatch(/enable=|\/TB/);
     const outputPath = path.join(root, "out.mp4");
-    ffmpeg(buildWebmToMp4Args({ inputPath: "", outputPath, profile: manifest.profile, noAudio: true, filtergraph }));
+    fs.writeFileSync(path.join(root, "filtergraph.txt"), plan.filterComplex);
+    ffmpeg(buildFilmMp4Args({ plan, profile: manifest.profile, outputPath }));
     const pixels = ffmpeg(["-i", outputPath, "-fps_mode", "passthrough", "-vf", "format=gray", "-f", "rawvideo", "-"]);
     return Array.from({ length: pixels.length / SIZE ** 2 }, (_, frame) =>
       lumaCells(pixels.subarray(frame * SIZE ** 2, (frame + 1) * SIZE ** 2)));
@@ -270,7 +265,7 @@ describe("每一帧显示哪张画面", () => {
     };
     const expected = Array.from({ length: durationFrames }, (_, frame) => {
       const index = pieces.findIndex((piece) => frame >= piece.startFrame && frame < piece.endFrame);
-      if (index < 0) return PAPER;
+      if (index < 0) return BLACK_BASE;
       const own = cellsAt(pieces[index], frame);
       const progress = dissolve && pieces[index].startFrame === dissolve.seam ? (frame - dissolve.seam) / dissolve.frames : 1;
       if (progress >= 1) return describeCells(own);

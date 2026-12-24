@@ -141,12 +141,22 @@ function nextActionFor(
       return { kind: confirmed ? 'user_sees_confirm_card' : 'none',
         userSees: confirmed ? 'The nodes are gone from the canvas after the user confirmed.' : 'The nodes are gone from the canvas.' }
     case 'export_video':
+      if (record.accepted === false) return { kind: 'none', userSees: 'The export did not start, so no job is running. Tell the user why, as given in the result.' }
       return { kind: 'job_running', userSees: 'The export is running; progress shows in the task list.', ...(typeof record.jobId === 'string' ? { jobId: record.jobId } : {}) }
-    case 'cancel_job':
+    case 'cancel_job': {
+      // 交给过画布的生成：回执跟着逐镜实情走。有镜已经发给供应商时不许说「取消了」。
+      const stop = (record.operation as { stop?: { alreadySent: readonly { number: number }[]; notSent: readonly { number: number }[] } } | undefined)?.stop
+      if (stop?.alreadySent.length) {
+        const list = (shots: readonly { number: number }[]) => shots.map((shot) => shot.number).join(', ')
+        return { kind: confirmed ? 'user_sees_confirm_card' : 'none',
+          userSees: `Not stopped: shot ${list(stop.alreadySent)} already sent to the provider, cannot be recalled and will still be billed.`
+            + (stop.notSent.length ? ` Shot ${list(stop.notSent)} was never sent and will not be.` : '') }
+      }
       return { kind: confirmed ? 'user_sees_confirm_card' : 'none',
         userSees: confirmed
           ? 'The job was cancelled after the user confirmed; credit already spent is not refunded.'
           : 'The job was cancelled; credit already spent is not refunded.' }
+    }
     case 'save_skill':
       return { kind: 'none', userSees: 'The skill is in the user\'s library and can be deleted there.' }
     default:

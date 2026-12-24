@@ -40,8 +40,8 @@
       "symbol": "createMcpProtocol"
     },
     {
-      "path": "electron/capabilityCore/mcpNodeLauncher.ts",
-      "symbol": "invokeIfOpen"
+      "path": "electron/capabilityCore/mcpHttpForwarder.ts",
+      "symbol": "offlineDiscovery"
     },
     {
       "path": "electron/capabilityCore/mcpToolErrorResults.ts",
@@ -50,7 +50,6 @@
   ],
   "forbidden_derivations": [],
   "allowed_consumers": [
-    "electron/capabilityCore/mcpStdioServer.ts",
     "scripts/check-mcp-payload.ts",
     "electron/capabilityCore/mcpProtocolResources.ts",
     "electron/capabilityCore/mcpHttpForwarder.ts",

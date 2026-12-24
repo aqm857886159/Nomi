@@ -1,4 +1,5 @@
 import { useResidentComposerContext } from './resident/ResidentComposerContext'
+import { isPromptCompositionKey } from '../assets/promptSuggestionMenu'
 import { useAgentSlashMenu } from './resident/agentSlashMenu'
 // 常驻 Agent 面板的容器。
 //
@@ -547,7 +548,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
       data-agent-surface={surface}
       data-agent-approval-mode={actions.permission}
       onKeyDownCapture={(event) => {
-        if (event.key === 'Escape') {
+        if (event.key === 'Escape' && !isPromptCompositionKey(event.nativeEvent)) {
           const target = event.target as HTMLElement | null
           if (target instanceof HTMLInputElement && target.closest('[data-v4-model-search="true"]') && target.value.length > 0) {
             return

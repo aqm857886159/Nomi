@@ -1,0 +1,33 @@
+{
+  "name": "成片留边、空档、转场底色和字幕配色",
+  "subject": "export.film-frame-colors",
+  "lifecycle": "projection",
+  "authority_kind": "decision",
+  "trust_domain": "shared",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/shared/filmFrameColors.ts",
+    "symbol": "filmFrame"
+  },
+  "write_api": [
+    {
+      "path": "electron/shared/filmFrameColors.ts",
+      "symbol": "filmFrame"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "electron/shared/filmFrameColors.test.ts",
+  "allowed_consumers": [
+    "src/workbench/preview/TimelinePreview.tsx",
+    "src/workbench/preview/PreviewVideoStage.tsx",
+    "src/workbench/preview/TimelineTransitionLayer.tsx",
+    "src/workbench/generationCanvas/nodes/ClipNodePreview.tsx",
+    "src/workbench/timeline/textOverlayCanvas.ts",
+    "src/workbench/export/timelineFrameCanvas.ts",
+    "electron/export/ffmpegFiltergraph.ts",
+    "src/workbench/timeline/TimelineMiniPreview.tsx"
+  ],
+  "since": "2026-12-23",
+  "notes": "界面主题只管空项目、编辑控件和错误提示。影片颜色由 filmFrame 提供，空档提示只在预览可见。"
+}

@@ -31,7 +31,6 @@
   "allowed_consumers": [
     "electron/agentLane/laneDesktopRuntime.ts",
     "electron/capabilityCore/appIntegration.ts",
-    "electron/capabilityCore/mcpStdioServer.ts",
     "electron/capabilityCore/residentGenerationAdapterFactory.ts",
     "electron/productionRun/productionRunService.ts"
   ],

@@ -1,7 +1,7 @@
 // 付费放行只有一个 owner：主进程收据门（productionRunApprovalReceipt.createGateApprovalOwner）。
 //
 // 这条测试守的不变量：**没有主进程自己能背书的人证，任何 MCP 路径都拿不到付费授权**。
-// 历史上第二扇门（gateway.withPreApprovedSpend / createDiskGateway 的 NOMI_LOOP_SPEND_OK 分支）
+// 历史上第二扇门（gateway.withPreApprovedSpend / 走盘网关的 NOMI_LOOP_SPEND_OK 分支）
 // 凭「客户端自报 accept」或「本进程 env」直接铸 spendGrant——等于把授权判据交给了调用方，
 // 而调用方的资格只是「能读 ~/.nomi/capability-core/token」。删门后这里钉死它不许长回来。
 import fs from 'node:fs'
@@ -58,10 +58,10 @@ describe('付费放行单一 owner（删掉客户端自报的第二扇门）', (
     vi.resetModules()
   })
 
-  it('网关没有付费口：磁盘 / 混合 / 渲染层网关都不再有 confirmSpend（设了 NOMI_LOOP_SPEND_OK=1 也一样）', async () => {
+  it('网关没有付费口：唯一的网关没有 confirmSpend（设了 NOMI_LOOP_SPEND_OK=1 也一样）', async () => {
     vi.stubEnv("NOMI_LOOP_SPEND_OK", '1')
-    const { createDiskGateway, createHybridGateway, createRendererGateway } = await import('./gateway')
-    for (const gateway of [createDiskGateway('p1'), createHybridGateway('p1'), createRendererGateway('p1')]) {
+    const { createProjectGateway, withPreApprovedPlan } = await import('./gateway')
+    for (const gateway of [createProjectGateway('p1'), withPreApprovedPlan(createProjectGateway('p1'))]) {
       expect('confirmSpend' in gateway).toBe(false)
     }
   })

@@ -27,6 +27,13 @@ import { residentPlanShots, residentProposalParameters } from '../resident/resid
 import { readableToolName, readableToolPreview } from '../resident/residentToolDisplay'
 import { parseQuestionSheet, type V4QuestionAsk, type V4QuestionOption, type V4QuestionSheet } from './agentPanelV4Question'
 import type { InterventionData, PlanRow, V4InterventionKind } from './agentPanelV4Types'
+import { useTranslation } from 'react-i18next'
+import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
+import { selectCanvasNodeById } from '../../generationCanvas/store/canvasNodeGenerationIndex'
+import { formatStoryboardShotLabel, storyboardLabelSource } from '../../generation/list/storyboardLabels'
+import { useWorkbenchStore } from '../../workbenchStore'
+import { resolveStoryboardShotLabel } from '../../../../electron/shared/canvas/storyboardShotLabel'
+import { isCanvasDeleteToolName } from '../resident/residentToolDisplay'
 
 type Translate = (key: string, options?: Record<string, unknown>) => string
 
@@ -47,6 +54,8 @@ export type V4InterventionSource = Readonly<{
   toolName: string
   args: unknown
   effectClass: CapabilityEffectClass | undefined
+  /** 要动的是哪几个对象（删画布写出名字）。有就替掉按参数数出来的那一句。 */
+  targetSummary?: string
   /** 同时待决的总条数。>1 时槽头补一句「还有 N 条」，不静默藏起来。 */
   pendingCount: number
   /** 时间轴计划的行（`useTimelinePlanRows` 的输出）。有就用它当计划清单。 */
@@ -176,7 +185,7 @@ export function projectV4Intervention(
     : undefined
   const summaryParts = [
     // 反问那一档的问句已经是标题了（`titleOf`），这里不再印第二遍。
-    ask ? undefined : readableToolPreview(t, source.toolName, source.args),
+    ask ? undefined : source.targetSummary ?? readableToolPreview(t, source.toolName, source.args),
     // 熔断那一句（「试了 3 次都没通过，交给你定。」）紧跟问句：它解释的是**为什么这一刻在问**，
     // 离问句远一格就读成了一条无主的旁白。
     reasonLine,
@@ -278,4 +287,50 @@ function badgeOf(kind: V4InterventionKind, labels: V4InterventionLabels): string
   if (kind === 'approval-reversible') return labels.reversible
   if (kind === 'spend') return labels.spendBadge
   return undefined
+}
+
+// 删画布的确认卡那一行：写出删的是哪几张（创作者在任何页都能被问到，不能只给个数）。
+// 名字沿用画布读面已有的两样：有镜号说镜号，没有说节点名；不另算一套。选择器只回一个字符串。
+const NAMED = 2
+// 节点名可以是整段描述；卡上是一行指认，不是正文。按字符（不劈开代理对）截。
+const NAME_MAX = 24
+const clip = (name: string): string => {
+  const chars = Array.from(name)
+  return chars.length > NAME_MAX ? `${chars.slice(0, NAME_MAX).join('')}…` : name
+}
+
+/** 一行里指认几样东西：`names` 是要写名字的头几个，`total` 是一共几个，多出来的说「等 N 个」。 */
+function nameFew(names: readonly string[], total: number, t: (key: string, options?: Record<string, unknown>) => string): string {
+  const shown = names.slice(0, NAMED).join(t('agentResident.toolDeleteNamesSeparator'))
+  return total > NAMED ? t('agentResident.toolDeleteNamesMore', { names: shown, total, rest: total - NAMED }) : shown
+}
+
+/** 用不了的附件叫什么：主进程只说得出是哪个素材，名字看输入框里那几颗小块。 */
+export function attachmentNames(
+  assetIds: readonly string[],
+  attachments: readonly { assetId?: string; fileName: string }[],
+  t: (key: string, options?: Record<string, unknown>) => string,
+): string | undefined {
+  const names = attachments.filter(({ assetId }) => assetId && assetIds.includes(assetId)).map(({ fileName }) => clip(fileName))
+  return names.length ? nameFew(names, names.length, t) : undefined
+}
+
+export function useDeleteTargetSummary(toolName: string | undefined, args: unknown): string | undefined {
+  const { t } = useTranslation()
+  const designs = useWorkbenchStore((state) => state.storyboardDesignsByDocumentId)
+  // 选择器只回一个字符串：画布上别的节点在变时面板不跟着重渲。
+  return useGenerationCanvasStore((state) => {
+    if (!toolName || !isCanvasDeleteToolName(toolName, args)) return undefined
+    const ids = (args as { nodeIds?: unknown } | null)?.nodeIds
+    if (!Array.isArray(ids) || !ids.length) return undefined
+    const nodes = ids.slice(0, NAMED).map((id) => selectCanvasNodeById(state, String(id)))
+    // 画布上读不到（项目还没载完、id 不存在）时退回原来的个数句，不编名字。
+    if (nodes.some((node) => !node)) return undefined
+    const names = nodes.map((node) => {
+      const shot = resolveStoryboardShotLabel(node!, storyboardLabelSource(designs))
+      if (shot) return formatStoryboardShotLabel(t, shot)
+      return clip(node!.title?.trim() || t('nodePointer.untitled'))
+    })
+    return nameFew(names, ids.length, t)
+  })
 }

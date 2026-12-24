@@ -48,12 +48,14 @@ describe('B2e 审计 D1–D13：单一 Markdown 内核', () => {
         const output = md('这是**「重点」**的句子，做~~「删除」~~测试。');
         expect(output).toMatch(/<strong[^>]*>「重点」<\/strong>/);
         expect(output).toMatch(/<del[^>]*>「删除」<\/del>/);
+        expect(output.replace(/<[^>]*>/g, '')).toBe('这是「重点」的句子，做「删除」测试。');
     });
     it('D7 高亮走官方 code 插件，无自写关键词规则', () => {
         expect(readFileSync('src/workbench/common/NomiMarkdown.tsx', 'utf8')).toContain('@streamdown/code');
     });
     it('D8 内部锚点不打开新窗', () => {
         const output = md('[脚注](#note)');
+        expect(output).toContain('href="#note"');
         expect(output).not.toContain('_blank');
         expect(output).not.toContain('↗');
     });
@@ -119,11 +121,11 @@ it('六出口结构防线：模型正文不能直接作为 JSX children', async 
     expect(violations).toEqual([])
 })
 
-it('多个消息的脚注 ID 不碰撞且 href 指向本消息定义', () => {
+it('多个消息的脚注和回链 ID 不碰撞且双向链接都能定位', () => {
     const output = html(React.createElement('div', null, ...[1, 2].map(key => React.createElement(NomiMarkdown, { key, children: '正文[^1]\n\n[^1]: 本消息注释' }))))
-    const ids = [...output.matchAll(/id="([^"]*fn-1)"/g)].map(match => match[1])
-    expect(ids).toHaveLength(2)
-    expect(new Set(ids).size).toBe(2)
+    const ids = [...output.matchAll(/id="([^"]*fn(?:ref)?-1)"/g)].map(match => match[1])
+    expect(ids).toHaveLength(4)
+    expect(new Set(ids).size).toBe(4)
     for (const id of ids) expect(output).toContain(`href="#${id}"`)
 })
 

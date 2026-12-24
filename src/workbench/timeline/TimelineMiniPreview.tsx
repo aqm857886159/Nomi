@@ -1,3 +1,4 @@
+import { filmFrame } from '../../../electron/shared/filmFrameColors'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconChevronDown, IconChevronUp } from '@tabler/icons-react'
@@ -6,7 +7,9 @@ import { NomiImage } from '../../design/media'
 import { useWorkbenchStore } from '../workbenchStore'
 import { resolveActiveClipsAtFrame } from './timelineMath'
 import type { TimelineState } from './timelineTypes'
+import { usePlayableTimeline } from './timelinePlaybackUrl'
 import { useVideoPlaybackHeal } from '../../media/useVideoPlaybackHeal'
+import { VideoPlaybackStatusOverlay } from '../../media/VideoPlaybackStatusOverlay'
 import { usePreviewVideoPlayheadSync } from '../preview/usePreviewVideoPlayheadSync'
 import { findTimelineTransitionForClipType, resolveTimelineTransitionsAtFrame } from './timelineTransition'
 import { TimelineTransitionLayer } from '../preview/TimelineTransitionLayer'
@@ -55,7 +58,7 @@ function TimelineMiniPreviewLive({ onCollapse }: { onCollapse: () => void }): JS
   const playheadFrame = useWorkbenchStore((state) => state.timelinePlayheadFrame)
   const seekEpoch = useWorkbenchStore((state) => state.timelinePlayheadSeekEpoch)
   const playing = useWorkbenchStore((state) => state.timelinePlaying)
-  const timeline = useWorkbenchStore((state) => state.timeline)
+  const timeline = usePlayableTimeline(useWorkbenchStore((state) => state.timeline))
   const { fps } = timeline
   const activeClips = React.useMemo(() => resolveActiveClipsAtFrame(timeline, playheadFrame), [timeline, playheadFrame])
   const activeTransitions = React.useMemo(
@@ -117,7 +120,7 @@ function TimelineMiniPreviewLive({ onCollapse }: { onCollapse: () => void }): JS
           <IconChevronDown size={13} stroke={1.8} aria-hidden="true" />
         </button>
       </div>
-      <div className={cn('relative aspect-video w-full bg-[var(--nomi-paper)] overflow-hidden')}>
+      <div className="relative aspect-video w-full overflow-hidden" style={{ backgroundColor: filmFrame.background }} onClick={heal.playAgain}>
         {imageClip && !imageTransition ? (
           <NomiImage className="absolute inset-0 z-[1] h-full w-full object-contain" src={imageClip.url || imageClip.thumbnailUrl || ''} alt="" />
         ) : null}
@@ -151,6 +154,7 @@ function TimelineMiniPreviewLive({ onCollapse }: { onCollapse: () => void }): JS
             onCanPlay={(event) => recordVideoPlaybackState(withProjectAction((project) => project.binding.projectId) ?? '', { phase: 'canplay', rawUrl: videoClip?.url ?? '', readyState: event.currentTarget.readyState, networkState: event.currentTarget.networkState })}
           />
         ) : null}
+        {videoTransition ? null : <VideoPlaybackStatusOverlay healingText={heal.healingText} failureText={heal.failureText} className="bg-nomi-paper" />}
         {videoTransition ? (
           <TimelineTransitionLayer
             resolved={videoTransition}
@@ -163,7 +167,7 @@ function TimelineMiniPreviewLive({ onCollapse }: { onCollapse: () => void }): JS
         ) : null}
         {!videoClip && !imageClip && !videoTransition && !imageTransition ? (
           <div className={cn('absolute inset-0 grid place-items-center')}>
-            <span className="text-micro font-medium text-[var(--nomi-ink-40)]">{t('timelinePreview.gapHint')}</span>
+            <span className="text-micro font-medium" style={{ color: filmFrame.gapHint }}>{t('timelinePreview.gapHint')}</span>
           </div>
         ) : null}
       </div>

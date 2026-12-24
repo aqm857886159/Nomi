@@ -199,7 +199,8 @@ export interface OpenLaneOptions {
   /** Snapshot the composer per message; activate only after pi consumes that message. */
   input?: {
     capture(): LaneComposerContext
-    prepare?(context: LaneComposerContext): LaneComposerContext | Promise<LaneComposerContext>
+    /** 收下这条消息之前的最后一道门，`content` 是用户这句话；抛 = 不收，请求一次也不发。 */
+    prepare?(context: LaneComposerContext, content: string): LaneComposerContext | Promise<LaneComposerContext>
     activate(context: LaneComposerContext): void
     rewritePayload(payload: unknown, api: string): unknown
     /** Begin a live request before projecting its historical and current messages together. */
@@ -220,6 +221,8 @@ export interface OpenLaneOptions {
      */
     approved(call: RuntimeToolCall, record: (type: string, data: Record<string, string | number>) => Promise<void>, host?: LaneToolPreflightHost): Promise<void>
     settled(call: RuntimeToolCall): void
+    /** `prepare` 过的这一次调用是不是什么都撤不回（主进程账本说的，不看模型参数）。是 → 闸不出确认卡。缺席 = 照旧问。 */
+    nothingToRevoke?(toolCallId: string): boolean
   }
   /**
    * 这条 lane 看得见的技能索引（name + description + SKILL.md 绝对路径）。
@@ -240,13 +243,13 @@ export interface OpenLaneOptions {
    */
   modelDefaults?: () => LaneDeclaredDefaults
   /**
-   * 传输层看门狗的三个预算（毫秒）。缺省是 `laneProviderGuard` 的 `LANE_STREAM_WATCHDOG`。
+   * 传输层看门狗的两个预算（毫秒）。缺省是 `laneProviderGuard` 的 `LANE_STREAM_WATCHDOG`。
    *
    * **为什么是宿主可配而不是写死**：同一条 lane 可能指向一台本机 ComfyUI 旁边的
    * 小模型（首字节几百毫秒），也可能指向一个跨洋网关（几十秒）。用同一个数去卡两者，
    * 要么把慢的那条误杀，要么让快的那条卡满 90 秒。
    */
-  watchdog?: { firstResponseMs?: number; firstTokenMs?: number; idleMs?: number }
+  watchdog?: { firstTokenMs?: number; idleMs?: number }
   /** 一个回合最多几次模型请求。**缺省不设**（见 `LANE_MAX_MODEL_REQUESTS` 的注释）；设了才拦。 */
   limits?: { maxModelRequests?: number; contextTokenBudget?: number }
   /**
@@ -295,7 +298,7 @@ export type OpenDesktopLaneWorkspace = (options: Omit<OpenLaneOptions, 'model'> 
   /** 项目级的待决出价读口（见 `LaneWorkspaceProjection.spend`）。给函数不给快照，理由同 `attachments`。 */
   spend?: () => PendingSpendRead
   approval: LaneApprovalOptions
-  toolLifecycle: NonNullable<OpenLaneOptions['toolLifecycle']>
+  toolLifecycle: Required<NonNullable<OpenLaneOptions['toolLifecycle']>>
 }) => Promise<LaneWorkspaceHandle>
 
 export type RunLaneSingleShot = (options: {

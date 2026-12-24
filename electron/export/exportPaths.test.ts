@@ -50,32 +50,22 @@ describe("createExportTempDir", () => {
 });
 
 describe("createSafeOutputPaths", () => {
-  it("creates sanitized unique final and partial mp4 paths inside exports", () => {
+  it("creates a sanitized unique mp4 path inside exports", () => {
     const projectDir = makeTempDir();
 
-    const paths = createSafeOutputPaths({ projectDir, outputName: " My Export!.mp4 ", extension: "mp4" });
+    const paths = createSafeOutputPaths({ projectDir, outputName: " My Export!.mp4 " });
 
     expect(paths.relativeFinalPath).toMatch(/^exports\/My-Export-\d{12}\.mp4$/);
     expect(paths.finalPath).toBe(path.join(projectDir, paths.relativeFinalPath));
-    expect(paths.partialPath).toBe(paths.finalPath.replace(/\.mp4$/, ".partial.mp4"));
     expect(path.dirname(paths.finalPath)).toBe(path.join(projectDir, "exports"));
-  });
-
-  it("uses webm extension for webm final and partial paths", () => {
-    const projectDir = makeTempDir();
-
-    const paths = createSafeOutputPaths({ projectDir, outputName: "clip/webm", extension: "webm" });
-
-    expect(paths.relativeFinalPath).toMatch(/^exports\/clip-webm-\d{12}\.webm$/);
-    expect(paths.partialPath).toBe(paths.finalPath.replace(/\.webm$/, ".partial.webm"));
   });
 
   it("does not allow an existing final output path collision", () => {
     const projectDir = makeTempDir();
-    const first = createSafeOutputPaths({ projectDir, outputName: "same", extension: "mp4" });
+    const first = createSafeOutputPaths({ projectDir, outputName: "same" });
     fs.writeFileSync(first.finalPath, "existing");
 
-    const second = createSafeOutputPaths({ projectDir, outputName: "same", extension: "mp4" });
+    const second = createSafeOutputPaths({ projectDir, outputName: "same" });
 
     expect(second.finalPath).not.toBe(first.finalPath);
     expect(second.relativeFinalPath).toMatch(/^exports\/same-\d{12}-2\.mp4$/);

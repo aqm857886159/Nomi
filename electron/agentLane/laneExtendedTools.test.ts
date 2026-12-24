@@ -134,6 +134,24 @@ describe('工具回执从真实审批结论派生', () => {
     expect(outcome.nextAction?.userSees).toMatch(/now applied/)
   })
 
+  it('停生成：有镜已经发给供应商时，回执不许说取消了', async () => {
+    const shot = (number: number) => ({ shotId: `shot-${number}`, number })
+    const receipt = async (alreadySent: unknown[], notSent: unknown[]) => (await runVerb('cancel_job',
+      { operation: { stop: { alreadySent, notSent } } }, 'granted-once', { domain: 'generation', jobId: 'op-1' })).nextAction?.userSees
+    expect(await receipt([shot(1)], [shot(2), shot(3)])).toBe('Not stopped: shot 1 already sent to the provider, cannot be recalled and will still be billed. Shot 2, 3 was never sent and will not be.')
+    expect(await receipt([], [shot(1)])).toMatch(/^The job was cancelled/)
+  })
+
+  it('导出被拒：回执不许说正在导出，也不给任务号', async () => {
+    const args = { expectedRevision: 'r-1' }
+    for (const code of ['cannot_export', 'media_unavailable', 'media_saving', 'stale_revision']) {
+      const refused = await runVerb('export_video', { operation: 'export_timeline', accepted: false, code, currentRevision: 'r-1' }, 'granted-once', args)
+      expect(refused.nextAction).toMatchObject({ kind: 'none', userSees: expect.stringMatching(/^The export did not start/) })
+    }
+    const started = await runVerb('export_video', { operation: 'export_timeline', accepted: true, jobId: 'job-1' }, 'granted-once', args)
+    expect(started.nextAction).toMatchObject({ kind: 'job_running', jobId: 'job-1' })
+  })
+
   // 真实测试 ④：撤销一笔 3D-BOX 画布改动，回执却说「时间线回去了」。同一个动词撤两种面，回执跟 changeId 前缀走。
   it('撤销的回执说的是被撤的那一面', async () => {
     const canvas = await runVerb('undo', { operation: 'undo_timeline_edit', ok: true, undone: true, revision: 'r-1', changeId: 'canvas:v1:receipt-1' }, 'auto-granted', { changeId: 'canvas:v1:receipt-1' })

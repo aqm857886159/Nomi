@@ -670,6 +670,47 @@ describe('R16 同类产品登记表：先例按 Nomi 的定位选，不按好不
     const errors = checkBoardManifest({ board: 'Main', manifest, date: PEER_REGISTRY_REQUIRED_FROM, peerRegistry: registry })
     assert.ok(errors.some((line) => /用了 TypingMind/.test(line)))
   })
+  it('R16 分层放行正例：priorArt[1] mechanism 与 priorArt[2] interaction-ui 写清 whatNotCopied → 绿', () => {
+    const manifest = {
+      priorArt: [
+        { kind: 'same-surface', product: 'LibTV', absent: '查了公开更新日志' },
+        { url: 'https://github.com/CherryHQ/cherry-studio/blob/main/src/mcp.ts', takeaway: '本地 HTTP MCP 会话租约', decisionImpact: '确认了租约续期', layer: 'mechanism', whatNotCopied: '不搬它的中转站 Key 表单，只借本地 HTTP MCP 会话租约' },
+        { url: 'https://code.visualstudio.com/docs', takeaway: '折叠工具行交互', decisionImpact: '改了工具调用折叠样式', layer: 'interaction-ui', whatNotCopied: '不搬 JSON 设置，只借折叠工具行交互' },
+      ],
+    }
+    assert.deepEqual(peerCheck(manifest), [])
+  })
+  it('R16 分层放行反例：priorArt[1] mechanism 缺 whatNotCopied → 红', () => {
+    const manifest = {
+      priorArt: [
+        { kind: 'same-surface', product: 'LibTV', absent: '查了公开更新日志' },
+        { url: 'https://github.com/CherryHQ/cherry-studio/blob/main/src/mcp.ts', takeaway: '本地 HTTP MCP 会话租约', decisionImpact: '确认了租约续期', layer: 'mechanism' },
+      ],
+    }
+    assert.match(peerCheck(manifest).join('\n'), /缺 whatNotCopied/)
+  })
+  it('R16 分层放行反例：priorArt[0]（same-surface）标 layer 也不能绕过 peers → 红', () => {
+    const manifest = {
+      priorArt: [
+        { kind: 'same-surface', product: 'Chatbox', screenshotSha256: 'a'.repeat(64), seenOn: '2026-12-24', differences: [{ what: '布局', why: '简化' }], layer: 'interaction-ui', whatNotCopied: '不搬 Key 表单' },
+      ],
+    }
+    const errors = peerCheck(manifest).join('\n')
+    assert.match(errors, /不在同类产品登记表/)
+    assert.match(errors, /不能标 layer/)
+  })
+  it('R16 分层放行反例：非法 layer 字符串 → 红；layer=domain 命中 notPeers 即使带 whatNotCopied → 红', () => {
+    const manifest = {
+      priorArt: [
+        { kind: 'same-surface', product: 'LibTV', absent: '查了公开更新日志' },
+        { url: 'https://example.com/1', takeaway: '测试', decisionImpact: '确认了', layer: 'invalid-layer' },
+        { url: 'https://github.com/CherryHQ/cherry-studio/blob/main/src/app.ts', takeaway: '同类对比', decisionImpact: '参考', layer: 'domain', whatNotCopied: '不搬 Key 表单' },
+      ],
+    }
+    const errors = peerCheck(manifest).join('\n')
+    assert.match(errors, /priorArt\[1\]\.layer 非法/)
+    assert.match(errors, /priorArt\[2\] 用了 Cherry Studio/)
+  })
 })
 
 describe('R17 元素 component 必填（非 dropped 且非 change=remove 必须写 component）', () => {

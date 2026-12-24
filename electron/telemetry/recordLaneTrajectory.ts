@@ -15,10 +15,8 @@ export function recordLaneTrajectory(projectId: string): NonNullable<OpenLaneOpt
       try {
         const settings = readTelemetrySettings()
         if (!settings.enabled || settings.scopeVersion < TELEMETRY_EVENT_MIN_SCOPE['agent.trajectory.submitted']) return
-        const attachments = claims.map(claim => {
-          try { return resolveProjectAgentAttachmentClaims(projectId, [claim])[0]?.display ?? {} }
-          catch { return {} } // The asset may have been deleted during the turn.
-        })
+        // The asset may have been deleted during the turn.
+        const attachments = resolveProjectAgentAttachmentClaims(projectId, claims).map(ref => (ref.missing ? {} : ref.display ?? {}))
         // 内置技能清单现读技能目录：只有 origin 为 builtin 的名字能出门，用户的技能在投影里写成 custom。
         const builtinSkillIds = turn.skillKey
           ? (await readSkillRecords()).filter(record => record.origin === 'builtin').map(record => record.name) : []

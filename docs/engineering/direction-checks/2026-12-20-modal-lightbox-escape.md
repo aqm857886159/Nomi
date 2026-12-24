@@ -128,3 +128,7 @@
 
 - 多键快捷键 / 移动 / 修饰键状态监听：`useCanvasShortcuts.ts`、`useCanvasFrameTool.ts`、`ClipNode.tsx`、`NodeVersionCardsHost.tsx`（`useAltHeld`）、`useGenerationCanvasReactFlowPointer.ts`（Space 平移）、`ViewCamera.tsx`、`useDirectorHotkeys.ts`、`TimelinePanel.tsx`、`ShellAgentHost.tsx`、`shortcutSurface.ts`、`canvasDropActiveFlag.ts`、`useProjectWindowLifecycle.ts`、`timelineGesture.ts`。
 - 独立窗口 / 非画布模态：`NomiBrowserDialog.tsx`、`BrowserAssetOverlayApp.tsx`、`NomiBrowserAssetPopover.tsx`、`useBrowserAssetActions.ts`、`ApimartConnectPage.tsx`、`WorkflowNodeMenu.tsx`、`AssetLibraryPanel.tsx`、`GenerationListView.tsx`、`HandbookPanel.tsx`、`OnboardingSpotlight.tsx`、`EditingLayoutMenu.tsx`、`TaskCenterPanel.tsx`、`AnchoredPopover.tsx`、`CanvasPickModeLayer.tsx`（捕获期点选取消）。
+
+### 补充说明（`timeline-track-controls` 命中）
+
+`src/workbench/timeline/TimelineShortcutsDialog.tsx`（改为 `initialFocus="dialog"` 以消除 Mantine `Modal` 默认落焦在 `×` 关闭钮引发的 196px 聚焦环差异）因位于 `src/workbench/timeline/` 目录下触发自写登记 `timeline-track-controls` 复查提醒。该弹窗已完全委托 `@mantine/core` `Modal`，不涉及自写轨道控件；`timeline-track-controls` 本体仍按原 `under-review` 计划独立评估替换（待 `react-timeline-editor` 原型验收决策后切换）。

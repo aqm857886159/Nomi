@@ -27,6 +27,7 @@ it("uses one dispatch identity and one provider set from approval through paid s
     quote: () => ({ known: false }),
     observe: () => {},
     notifySettled: async () => {},
+    notifyWithdrawn: async () => {},
     buildSubmission: input => createProductionGenerationSubmission({
       ...input, repository: service.repository, intentMacKey: "intent",
       materializeOutput: async () => { throw Error("no output yet"); },

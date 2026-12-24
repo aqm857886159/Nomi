@@ -18,6 +18,7 @@ import { captureRendererObserver } from './rendererRequestObservation'
 import { ipcMain, type WebContents } from 'electron'
 import { assertTrustedFireAndForget, assertTrustedSender } from '../ipcSenderGuard'
 import { logWarn } from '../logging/logger'
+import type { CapabilityApplyReply } from '../shared/capabilityApplyReply'
 
 const CAPABILITY_APPLY_CHANNEL = 'nomi:capability:apply'
 export const CAPABILITY_APPLY_REPLY_CHANNEL = 'nomi:capability:apply-reply'
@@ -40,6 +41,9 @@ class RendererApplyError extends Error {
     this.name = 'RendererApplyError'
   }
 }
+
+/** 窗口说：要改的那个项目此刻不在我这儿。它没有执行（见 shared/capabilityApplyReply）。 */
+export class ProjectNotOpenInWindowError extends RendererApplyError {}
 
 let target: WebContents | null = null
 let seq = 0
@@ -197,7 +201,7 @@ function ensureIpcListeners(): void {
       if (entry.recipient === contents && !entry.delivered) deliver(entry, document)
     }
   })
-  ipcMain.on(CAPABILITY_APPLY_REPLY_CHANNEL, (event, payload: { id?: number; ok?: boolean; unavailable?: boolean; result?: unknown; error?: string }) => {
+  ipcMain.on(CAPABILITY_APPLY_REPLY_CHANNEL, (event, payload: CapabilityApplyReply) => {
     const id = Number(payload?.id)
     const entry = pending.get(id)
     if (!entry) return
@@ -216,12 +220,15 @@ function ensureIpcListeners(): void {
       })
       return
     }
-    entry.finishObservation?.(payload?.result)
+    entry.finishObservation?.(payload.ok ? payload.result : undefined)
     entry.settle()
-    if (payload?.ok) entry.resolve(payload.result)
+    if (payload.ok) entry.resolve(payload.result)
     // preload 收到时处理器槽是空的（摘掉与重挂之间）：这一步没执行，按「界面没有就绪」报。
-    else if (payload?.unavailable === true) entry.reject(new RendererUnavailableError('Nomi 界面这时没有挂好处理器，这一步没有执行'))
-    else entry.reject(new RendererApplyError(String(payload?.error || '渲染层处理失败')))
+    else if ('unavailable' in payload) entry.reject(new RendererUnavailableError('Nomi 界面这时没有挂好处理器，这一步没有执行'))
+    else {
+      const message = payload.error || '渲染层处理失败'
+      entry.reject(payload.projectNotOpen ? new ProjectNotOpenInWindowError(message) : new RendererApplyError(message))
+    }
   })
 }
 

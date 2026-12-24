@@ -1,0 +1,84 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-20-canvas-tab-focus",
+  "context": {"kind": "not-context-related"},
+  "problem_type": "Composer eligibility drift",
+  "symptom": "Hidden Tab could steal focus later. Try on an unselected card lost focus before mount.",
+  "direct_cause": "Tab checked only kind, and requests could outlive composer eligibility before deferred mount. Cleanup mistook lagging projected selection for deselection.",
+  "class_root": "Render hosts duplicated visibility rules and shortcut tests missed visibility changes after enqueue and the interval before selection projection.",
+  "affected_population": ["Creators pressing Tab with a grid or attached panel open", "Creators using Try on an unselected card"],
+  "scope_paths": ["src/workbench/generationCanvas/nodes/BaseGenerationNode.tsx", "src/workbench/generationCanvas/components/CanvasGroupProjectionLayer.tsx", "src/workbench/generationCanvas/nodes/generationComposerVisibility.ts", "src/workbench/generationCanvas/nodes/nodeAttachedPanel.ts", "src/workbench/generationCanvas/components/useCanvasShortcuts.ts", "src/workbench/generationCanvas/nodes/nodePromptFocus.ts"],
+  "entry_points": ["Single selection Tab and both composer hosts, including Try before selection projection"],
+  "external_sources": [],
+  "internal_only_reason": "Canvas owns both panel visibility and pending focus.",
+  "invariants": ["Tab only queues focus for an eligible composer and otherwise opens the add-node menu. Only actual loss of editability, sole selection or composer eligibility cancels pending focus."],
+  "invariant_owner_layer": {
+    "layer": "src/workbench/generationCanvas/nodes/generationComposerVisibility.ts",
+    "tests": ["src/workbench/generationCanvas/components/canvasTab.test.ts"]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-03",
+  "doors": [
+    {"kind": "read", "path": "src/workbench/generationCanvas/nodes/nodePromptFocus.ts", "symbol": "shouldMountGenerationComposer"},
+    {"kind": "write", "path": "src/workbench/generationCanvas/nodes/BaseGenerationNode.tsx", "symbol": "useClearHiddenNodePromptFocus"},
+    {"kind": "write", "path": "src/workbench/generationCanvas/components/useCanvasShortcuts.ts", "symbol": "clearNodePromptFocus"},
+    {"kind": "write", "path": "src/workbench/generationCanvas/nodes/nodePromptFocus.ts", "symbol": "clearNodePromptFocus"},
+    {"kind": "read", "path": "src/workbench/generationCanvas/components/CanvasGroupProjectionLayer.tsx", "symbol": "useShouldMountGenerationComposer"},
+    {"kind": "read", "path": "src/workbench/generationCanvas/components/useCanvasShortcuts.ts", "symbol": "shouldMountGenerationComposer"},
+    {"kind": "write", "path": "src/workbench/generationCanvas/components/useCanvasShortcuts.ts", "symbol": "requestNodePromptFocus"},
+    {"kind": "read", "path": "src/workbench/generationCanvas/nodes/BaseGenerationNode.tsx", "symbol": "useShouldMountGenerationComposer"},
+    {"kind": "read", "path": "src/workbench/generationCanvas/nodes/generationComposerVisibility.ts", "symbol": "hasNodeAttachedPanel"},
+    {"kind": "read", "path": "src/workbench/generationCanvas/nodes/generationComposerVisibility.ts", "symbol": "useHasNodeAttachedPanel"},
+    {"kind": "read", "path": "src/workbench/generationCanvas/nodes/generationComposerVisibility.ts", "symbol": "shouldMountGenerationComposer"},
+    {"kind": "read", "path": "src/workbench/generationCanvas/nodes/nodeAttachedPanel.ts", "symbol": "hasNodeAttachedPanel"},
+    {"kind": "read", "path": "src/workbench/generationCanvas/nodes/NodeGenerationComposer.tsx", "symbol": "useNodePromptFocusRequest"},
+    {"kind": "read", "path": "src/workbench/generationCanvas/nodes/render/TextDocumentNode.tsx", "symbol": "useNodePromptFocusRequest"},
+    {"kind": "write", "path": "src/workbench/generationCanvas/quickActions/nodeTryRecipes.ts", "symbol": "requestNodePromptFocus"}
+  ],
+  "door_reduction": {
+    "before": 6,
+    "after": 15,
+    "why_not": "Two producers (Tab and recipes) queue focus. Hidden Tab and the visibility effect cancel matching requests synchronously and after render respectively. The card triggers cleanup and the ten reads cover two editor consumers and shared host, shortcut and panel predicates."
+  },
+  "generality_proof": "Both hosts and Tab share eligibility across node kinds and observe the same attached panel store. Cleanup reads current domain selection and eligibility for both request producers.",
+  "shared_boundaries": [
+    {"path": "src/workbench/generationCanvas/nodes/generationComposerVisibility.ts", "symbol": "shouldMountGenerationComposer", "responsibility": "Tab only queues focus for an eligible composer and otherwise opens the add-node menu. Only actual loss of editability, sole selection or composer eligibility cancels pending focus."}
+  ],
+  "same_class_entry_points": [
+    {"path": "src/workbench/generationCanvas/quickActions/nodeTryRecipes.ts", "entry_point": "runNodeTryRecipe", "disposition": "enforced", "evidence": "Selects the target before requesting focus while the projected selection may lag."},
+    {"path": "src/workbench/generationCanvas/nodes/BaseGenerationNode.tsx", "entry_point": "BaseGenerationNode", "disposition": "enforced", "evidence": "Checks eligibility for the selected node."},
+    {"path": "src/workbench/generationCanvas/components/CanvasGroupProjectionLayer.tsx", "entry_point": "LiveGroupToolbarHost", "disposition": "enforced", "evidence": "Checks eligibility for the group candidate."},
+    {"path": "src/workbench/generationCanvas/components/useCanvasShortcuts.ts", "entry_point": "createCanvasKeydownHandler", "disposition": "enforced", "evidence": "Reads eligibility before requesting focus."}
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Every Tab while a panel excludes the composer could queue focus. Every Try before selection projection could lose it.",
+    "same_class_scan": ["door-map requestNodePromptFocus useNodePromptFocusRequest found recipe and keyboard writers and both editor consumers.", "Checked nodeHasVersionCards and useHasNodeAttachedPanel in both render hosts."]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "src/workbench/generationCanvas/nodes/generationComposerVisibility.ts",
+    "invariant": "Tab only queues focus for an eligible composer and otherwise opens the add-node menu. Only actual loss of editability, sole selection or composer eligibility cancels pending focus.",
+    "failure_mode": "Hidden composers route directly to the menu without a pending request.",
+    "exception_policy": "none",
+    "strategy": "Use the same predicate for reactive rendering and synchronous shortcut dispatch and cleanup. Recheck domain selection while the request is pending.",
+    "artifacts": ["src/workbench/generationCanvas/nodes/BaseGenerationNode.tsx", "src/workbench/generationCanvas/components/CanvasGroupProjectionLayer.tsx", "src/workbench/generationCanvas/nodes/generationComposerVisibility.ts", "src/workbench/generationCanvas/nodes/nodeAttachedPanel.ts", "src/workbench/generationCanvas/components/useCanvasShortcuts.ts", "src/workbench/generationCanvas/nodes/nodePromptFocus.ts"]
+  },
+  "regression_tests": ["src/workbench/generationCanvas/components/canvasTab.test.ts"],
+  "class_regression_tests": ["src/workbench/generationCanvas/components/canvasTab.test.ts"],
+  "legacy_paths": {
+    "status": "not-applicable",
+    "removed_paths": [],
+    "rationale": "Existing hosts and shortcut now share eligibility checks in place. No files were removed."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "Local canvas visibility controls this behavior.",
+    "exit_criteria": []
+  },
+  "migration": "Session-only behavior with no persisted changes.",
+  "residual_risks": ["Native Electron focus navigation remains unverified."]
+}

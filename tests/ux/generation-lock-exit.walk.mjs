@@ -2,7 +2,7 @@
 import path from 'node:path'
 import { runLockExitRehearsal } from './_generationLockExitRehearsal.mjs'
 import { threePageLockExitJourney } from './_generationLockExitThreePages.mjs'
-import { listEntryLockExitJourney } from './_generationLockExitListChecks.mjs'
+import { listEntryLockExitJourney, offscreenBatchFailure } from './_generationLockExitListChecks.mjs'
 import { a4LockExitJourney } from './_generationLockExitSteps.mjs'
 import { httpEightLockExitJourney } from './_generationLockExitHttpEight.mjs'
 import { matrixLockExitJourney } from './_generationLockExitMatrix.mjs'
@@ -15,7 +15,14 @@ const out = walkEvidenceDir({ configured: process.env.NOMI_LOCK_EXIT_OUT })
 process.env.EVIDENCE_DIR ||= out
 process.env.NOMI_LOCK_EXIT_OUT = out
 process.env.NOMI_LOCK_EXIT_SHOTS ||= path.join(out, 'shots')
-for (const locale of ['zh-CN', 'en']) for (const journey of journeys) {
-  try { await runLockExitRehearsal(locale, journey) }
-  catch (error) { process.exitCode = 1; console.error(`${locale}/${journey.name}: ${error.message}`) }
+for (const locale of ['zh-CN', 'en']) {
+  let failureProof
+  for (const journey of journeys) {
+    try {
+      if (journey === threePageLockExitJourney || journey === listEntryLockExitJourney) {
+        failureProof ??= (await runLockExitRehearsal(locale, offscreenBatchFailure)).proof
+      }
+      await runLockExitRehearsal(locale, journey, { failureProof })
+    } catch (error) { process.exitCode = 1; console.error(`${locale}/${journey.name}: ${error.message}`) }
+  }
 }

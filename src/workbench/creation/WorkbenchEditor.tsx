@@ -3,10 +3,9 @@ import { workspacePanelFrame, workspacePanelHeader } from '../WorkspacePanelFram
 import { CreationDocumentSwitcher } from './CreationDocumentSwitcher'
 import { useTranslation } from 'react-i18next'
 import { EditorContent, useEditorState, type Editor, type JSONContent } from '@tiptap/react'
+import type { Transaction } from '@tiptap/pm/state'
 import SelectionGeneratePopover from './SelectionGeneratePopover'
 import { AiRewriteBar } from './aiRewrite/AiRewriteBar'
-import { rewriteDocumentIdentity, setRewriteDocumentIdentityTransaction, setRewriteLabelProvider } from './aiRewrite/rewriteSession'
-import { useOpenProjectId } from '../project/useOpenProjectId'
 import { toast } from '../../ui/toast'
 import { useAiRewrite } from './aiRewrite/aiRewriteBinding'
 import { WorkbenchButton } from '../../design/actions'
@@ -14,7 +13,8 @@ import { NomiOverflowRow, TooltipProvider, type NomiOverflowRowGroup, type NomiO
 import { toMenuItem } from './editorToolbarMenuItem'
 import { cn } from '../../utils/cn'
 import { useWorkbenchStore } from '../workbenchStore'
-import { normalizeWorkbenchContentJson, type WorkbenchDocument } from '../workbenchTypes'
+import { normalizeWorkbenchContentJson } from '../../../electron/shared/document/documentContent'
+import type { WorkbenchDocument } from '../workbenchTypes'
 import { useTransientScrollingClass } from './useTransientScrollingClass'
 import { useNomiRichTextEditor, RICH_TEXT_FEATURE_EXTENSIONS, type NomiEditorOwner } from '../common/useNomiRichTextEditor'
 import { useRichTextActions, type RichTextAction } from '../common/richTextActions'
@@ -279,23 +279,7 @@ export default function WorkbenchEditor(): JSX.Element {
     [editor, focusEditorFromGutter],
   )
 
-  const rewrite = useAiRewrite(editor, { onDiscarded: () => toast(t('creationAi.rewrite.documentSwitched'), 'info') })
-  // 编辑器会被不同文稿复用（正文一样时连同步事务都没有）：改写会话只认「打开它的那篇文稿」，换了就作废。
-  const openProjectId = useOpenProjectId()
-  const rewriteIdentity = rewriteDocumentIdentity(openProjectId, workbenchDocument.id)
-  React.useLayoutEffect(() => {
-    if (!editor || editor.isDestroyed) return
-    editor.view.dispatch(setRewriteDocumentIdentityTransaction(editor.state, rewriteIdentity))
-  }, [editor, rewriteIdentity])
-  // 文档里的 ✓ ✕ 是裸 DOM 小部件，文案在挂载时从 i18n 取（语言切换后下一次画就是新语言）。
-  React.useEffect(() => {
-    setRewriteLabelProvider(() => ({
-      accept: t('creationAi.rewrite.accept'),
-      discard: t('creationAi.rewrite.discard'),
-      acceptHint: t('creationAi.rewrite.acceptHint'),
-      discardHint: t('creationAi.rewrite.discardHint'),
-    }))
-  }, [t])
+  const rewrite = useAiRewrite(editor, workbenchDocument.id, { onDiscarded: () => toast(t('creationAi.rewrite.documentSwitched'), 'info') })
 
   // 编辑器挂载时用**增强版**覆盖项目会话层的文稿端口（多了光标/选区锚与选区读），卸载时退回基线。
   // 基线本身随项目在（documentSessionPort），这里不是「有没有文稿能力」的开关。
@@ -310,11 +294,18 @@ export default function WorkbenchEditor(): JSX.Element {
       const state = useWorkbenchStore.getState()
       return state.workbenchDocuments.find((item) => item.id === workbenchDocumentRef.current.id) ?? workbenchDocumentRef.current
     }
+    // 编辑器生来就带一个位置，那不是创作者的光标：在这一篇里得到过焦点才算，换了一篇重新算。
+    let cursorIn: string | null = null
+    const trackCursor = ({ transaction }: { transaction: Transaction }) => {
+      if (transaction.getMeta('focus') || transaction.getMeta('preventUpdate')) cursorIn = editor.isFocused ? workbenchDocumentRef.current.id : null
+    }
+    editor.on('transaction', trackCursor)
     const enhanced: DocumentSessionPort = {
       readFullText: tools.readFullText,
       readSelectionText: tools.readSelectionText,
       // revision / contentHash 与基线同源（store 里的文档），只有锚是编辑器独有的。
-      readState: () => documentSessionState(liveDocument(), captureDocumentAnchor(documentReader(), editor.state.selection)),
+      readState: () => documentSessionState(liveDocument(),
+        cursorIn === workbenchDocumentRef.current.id ? captureDocumentAnchor(documentReader(), editor.state.selection) : undefined),
       applyDocumentWrite: (input) => {
         if (input.target.kind !== 'document' || input.target.documentId !== workbenchDocumentRef.current.id) {
           throw new SurfacePortWireError('surface_port_stale')
@@ -332,7 +323,8 @@ export default function WorkbenchEditor(): JSX.Element {
         return Object.freeze({ applied: true as const, revision: next.revision, contentHash: next.contentHash })
       },
     }
-    return overrideDocumentSessionPort(enhanced)
+    const restore = overrideDocumentSessionPort(enhanced)
+    return () => { editor.off('transaction', trackCursor); restore() }
   }, [editor, tools])
 
   return (

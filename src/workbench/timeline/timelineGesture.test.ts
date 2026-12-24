@@ -1,8 +1,9 @@
 import { createTimelineHistory } from '../history/historyMiddleware'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { beginPointerSession, isTimelineGestureActive, revertCapturedTimelineEdit } from './timelineGesture'
+import { beginPointerSession, isTimelineGestureActive } from './timelineGesture'
 import { useWorkbenchStore } from '../workbenchStore'
-import { createDefaultTimeline } from './timelineMath'
+import { createDefaultTimeline, loadTimeline, type KernelTimeline } from './kernel/timelineSavedForm'
+import { withTimelineView } from './kernel/timelineKernel'
 
 class FakeElement extends EventTarget {
   captured = new Set<number>()
@@ -133,16 +134,16 @@ describe('reverting an interrupted workbench timeline edit', () => {
     frameCount: 30, offsetStartFrame: 0, offsetEndFrame: 0, url: 'data:image/png;base64,AAAA',
   })
 
+  const withClipA = (): KernelTimeline => loadTimeline({ tracks: [{ id: 'imageTrack', type: 'image', clips: [clip('a', 0)] }] }).timeline
+
   it.each([0, 90])('commits only net movement after a drag ending at frame %i', end => {
-    const base = createDefaultTimeline()
-    const origin = clip('a', 0)
-    const timeline = { ...base, tracks: base.tracks.map(track => track.type === 'image' ? { ...track, clips: [origin] } : track) }
+    const timeline = withClipA()
     useWorkbenchStore.setState({ timeline, timelineHistory: createTimelineHistory() })
     const store = useWorkbenchStore.getState()
     const token = store.captureTimelineUndo()
-    store.dragTimelineClipTo(timeline, origin.id, 90)
-    store.dragTimelineClipTo(timeline, origin.id, end)
-    store.commitTimelineClipDrag([origin], token)
+    store.dragTimelineClipTo('a', 90)
+    store.dragTimelineClipTo('a', end)
+    store.commitTimelineGesture(token)
     store.timelineHistory.finishGesture(token)
     expect(useWorkbenchStore.getState().persistRevision).toBe(store.persistRevision + Number(end !== 0))
     expect(store.timelineHistory.entries.pastStates).toHaveLength(Number(end !== 0))
@@ -153,14 +154,13 @@ describe('reverting an interrupted workbench timeline edit', () => {
   })
 
   it('restores the pre-gesture timeline and leaves no redo entry', () => {
-    const base = createDefaultTimeline()
-    const original = { ...base, tracks: base.tracks.map((track) => track.type === 'image' ? { ...track, clips: [clip('a', 0)] } : track) }
+    const original = withClipA()
     useWorkbenchStore.setState({ timeline: original, timelineHistory: createTimelineHistory() })
     const store = useWorkbenchStore.getState()
     const captured = store.captureTimelineUndo()
-    store.dragTimelineClipTo(original, 'a', 90)
+    store.dragTimelineClipTo('a', 90)
     expect(useWorkbenchStore.getState().timeline).not.toBe(original)
-    revertCapturedTimelineEdit(captured)
+    store.cancelTimelineGesture(captured)
     const after = useWorkbenchStore.getState()
     expect(after.timeline).toBe(original)
     expect(after.timelineHistory.entries.pastStates).toHaveLength(0)
@@ -169,12 +169,87 @@ describe('reverting an interrupted workbench timeline edit', () => {
 
   it('does nothing when the gesture never changed anything (never undoes an unrelated edit)', () => {
     const base = createDefaultTimeline()
-    const earlier = { ...base, fps: 25 }
+    const earlier = withTimelineView(base, { scale: 2 })
     useWorkbenchStore.setState({ timeline: base, timelineHistory: createTimelineHistory() })
     useWorkbenchStore.getState().timelineHistory.record(earlier, base)
-    revertCapturedTimelineEdit(undefined)
+    useWorkbenchStore.getState().cancelTimelineGesture(undefined)
     const after = useWorkbenchStore.getState()
     expect(after.timeline).toBe(base)
     expect(after.timelineHistory.entries.pastStates.map(entry => entry.value)).toEqual([earlier])
+  })
+
+  // 每次移动都从按下之前重算：拖过头再拖回来，等于没拖过头（以前是一小步一小步累加，手柄和鼠标会错开）
+  it('recomputes every move from where the pointer went down', () => {
+    const video = { ...clip('v', 60), type: 'video' as const, frameCount: 90, offsetStartFrame: 30, offsetEndFrame: 30 }
+    const original = loadTimeline({ tracks: [{ id: 'videoTrack', type: 'video', clips: [video] }] }).timeline
+    useWorkbenchStore.setState({ timeline: original, timelineHistory: createTimelineHistory() })
+    const store = useWorkbenchStore.getState()
+    const token = store.captureTimelineUndo()
+    for (const delta of [10, 500, -5]) store.resizeTimelineClip('v', 'right', delta)
+    store.commitTimelineGesture(token)
+    store.timelineHistory.finishGesture(token)
+    expect(useWorkbenchStore.getState().timeline.tracks[1].clips).toMatchObject([{ startFrame: 60, endFrame: 85, offsetEndFrame: 35 }])
+    expect(store.timelineHistory.entries.pastStates).toHaveLength(1)
+    store.undoTimeline()
+    expect(useWorkbenchStore.getState().timeline.tracks).toEqual(original.tracks)
+  })
+
+  it('stops writing once something else edited the timeline mid-drag, and keeps that edit', () => {
+    useWorkbenchStore.setState({ timeline: withClipA(), timelineHistory: createTimelineHistory() })
+    const store = useWorkbenchStore.getState()
+    const token = store.captureTimelineUndo()
+    store.dragTimelineClipTo('a', 90)
+    const textId = store.addTimelineTextClip('caption', 0)
+    store.dragTimelineClipTo('a', 200)
+    store.commitTimelineGesture(token)
+    store.cancelTimelineGesture(token)
+    store.timelineHistory.finishGesture(token)
+    const { timeline } = useWorkbenchStore.getState()
+    expect(timeline.textClips.map((item) => item.id)).toEqual([textId])
+    expect(timeline.tracks[0].clips[0].startFrame).toBe(90)
+  })
+
+  it('松手时已经没有进行中的手势：不多记一次「有改动」', () => {
+    useWorkbenchStore.setState({ timeline: withClipA(), timelineHistory: createTimelineHistory() })
+    const store = useWorkbenchStore.getState()
+    const revision = () => useWorkbenchStore.getState().persistRevision
+    const interrupted = store.captureTimelineUndo()
+    store.dragTimelineClipTo('a', 90)
+    store.cancelTimelineGesture(interrupted)
+    const afterCancel = revision()
+    store.commitTimelineGesture(interrupted)
+    expect(revision()).toBe(afterCancel)
+
+    // 拖到一半别处改了时间轴：那次改动已经连同拖动的结果记过一次
+    const overtaken = store.captureTimelineUndo()
+    store.dragTimelineClipTo('a', 90)
+    store.addTimelineTextClip('caption', 0)
+    expect(revision()).toBe(afterCancel + 1)
+    store.commitTimelineGesture(overtaken)
+    store.timelineHistory.finishGesture(overtaken)
+    expect(revision()).toBe(afterCancel + 1)
+
+    // 正常拖动照旧记一次；拿着上一次的凭据松手，不算这一次松手
+    const live = store.captureTimelineUndo()
+    store.dragTimelineClipTo('a', 200)
+    store.commitTimelineGesture(overtaken)
+    expect(revision()).toBe(afterCancel + 1)
+    store.commitTimelineGesture(live)
+    store.timelineHistory.finishGesture(live)
+    expect(revision()).toBe(afterCancel + 2)
+  })
+
+  // 拖着一段的时候，画布上另一段的节点被删了：接着拖不会把它盖回来
+  it('a canvas change that lands mid-drag survives the rest of the drag', () => {
+    const timeline = loadTimeline({ tracks: [{ id: 'imageTrack', type: 'image', clips: [clip('a', 0), clip('b', 100)] }] }).timeline
+    useWorkbenchStore.setState({ timeline, timelineHistory: createTimelineHistory() })
+    const store = useWorkbenchStore.getState()
+    const token = store.captureTimelineUndo()
+    store.dragTimelineClipTo('a', 40)
+    store.reconcileTimelineForDeletedNodes(['b'])
+    store.dragTimelineClipTo('a', 60)
+    store.commitTimelineGesture(token)
+    store.timelineHistory.finishGesture(token)
+    expect(useWorkbenchStore.getState().timeline.tracks[0].clips.map((item) => [item.id, item.startFrame])).toEqual([['a', 60]])
   })
 })
