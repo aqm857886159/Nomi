@@ -83,7 +83,10 @@ export function draftCardHidden(plan: Pick<ProductionGenerationPlan, "state" | "
 }
 
 /** 计划里每一镜的 id（单镜旧形态只有顶层候选那一镜）。 */
-export function planShotIds(plan: Pick<ProductionGenerationPlan, "candidate" | "shots">): string[] {
+export function planShotIds(plan: Readonly<{
+  candidate: Pick<ProductionGenerationPlan["candidate"], "candidateId">;
+  shots?: readonly Readonly<{ shotId: string }>[];
+}>): string[] {
   return plan.shots?.length ? plan.shots.map((shot) => shot.shotId) : [plan.candidate.candidateId];
 }
 
@@ -380,13 +383,22 @@ export type HandedOverShotProgress = Readonly<{
   title?: string;
 }>;
 
-export type HandedOverBatchState =
-  | "awaiting_user"
-  | "not_started"
-  | "running"
-  | "needs_attention"
-  | "partial"
-  | "completed";
+export const HANDED_OVER_BATCH_STATES = [
+  "awaiting_user",
+  "not_started",
+  "running",
+  "needs_attention",
+  "partial",
+  "completed",
+] as const;
+
+export type HandedOverBatchState = (typeof HANDED_OVER_BATCH_STATES)[number];
+
+const HANDED_OVER_BATCH_STATE_SET: ReadonlySet<string> = new Set<string>(HANDED_OVER_BATCH_STATES);
+
+export function isHandedOverBatchState(value: string): value is HandedOverBatchState {
+  return HANDED_OVER_BATCH_STATE_SET.has(value);
+}
 
 export type HandedOverBatchProgress = Readonly<{
   state: HandedOverBatchState;
@@ -411,8 +423,21 @@ type CanvasRunProgressView = Pick<ProductionRun, "status" | "origin" | "budget" 
  * 或拿旧制作流程阶段报「草稿 / 定创意方向（尚未花费）」。
  * 没有出价记录的普通草稿与旧制作流程 Run 一律返回 undefined，行为零变化。
  */
+type HandedOverBatchPlanView = Readonly<{
+  state: ProductionGenerationPlan["state"];
+  candidate: Pick<ProductionGenerationPlan["candidate"], "candidateId">;
+  shots?: readonly Readonly<{
+    shotId: string;
+    included?: boolean;
+    nodeId?: string;
+    title?: string;
+  }>[];
+  presentations?: readonly GenerationPresentation[];
+  nodeId?: string;
+}>;
+
 export function projectHandedOverBatchProgress(input: Readonly<{
-  plan: (Pick<ProductionGenerationPlan, "state" | "candidate" | "shots" | "presentations"> & Partial<Pick<ProductionGenerationPlan, "nodeId">>) | undefined;
+  plan: HandedOverBatchPlanView | undefined;
   currency?: string;
   readCanvasRun?: (canvasRunId: string) => CanvasRunProgressView | null | undefined;
   canvasRunStatusOf?: (canvasRunId: string) => string | undefined;
@@ -476,7 +501,7 @@ export function projectHandedOverBatchProgress(input: Readonly<{
   };
   const titleFor = (shotId: string): string | undefined => {
     const shot = plan.shots?.length ? plan.shots.find((candidate) => candidate.shotId === shotId) : undefined;
-    const raw = shot?.title ?? (shotId === plan.candidate.candidateId ? plan.candidate.title : undefined);
+    const raw = shot?.title;
     const trimmed = typeof raw === "string" ? raw.trim() : "";
     return trimmed || undefined;
   };

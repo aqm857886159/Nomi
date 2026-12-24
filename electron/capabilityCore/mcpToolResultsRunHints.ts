@@ -2,7 +2,7 @@ import { landingShotList } from "../productionRun/landingFailureCopy";
 import { desktopT, type DesktopTranslationKey } from "../desktopStrings";
 import type { ResultLocale } from "./mcpToolResultsFormat";
 import type { ProductionRunStopReason } from "../productionRun/productionRunTypes";
-import type { HandedOverBatchProgress, HandedOverShotProgress } from "../shared/productionGenerationPresentation";
+import { isHandedOverBatchState, type HandedOverBatchProgress, type HandedOverShotProgress } from "../shared/productionGenerationPresentation";
 function str(value: unknown): string {
   return typeof value === "string" ? value : "";
 }
@@ -112,10 +112,6 @@ export function stalledDraftHint(value: Record<string, unknown>): (typeof RUN_ST
   };
 }
 
-const VALID_BATCH_STATES = new Set<HandedOverBatchProgress["state"]>([
-  "awaiting_user", "not_started", "running", "needs_attention", "partial", "completed",
-]);
-
 function readShotProgressList(value: unknown): HandedOverShotProgress[] {
   if (!Array.isArray(value)) return [];
   return value.flatMap((item) => {
@@ -131,8 +127,9 @@ function readShotProgressList(value: unknown): HandedOverShotProgress[] {
 
 export function readBatchProgress(value: unknown): HandedOverBatchProgress | undefined {
   const row = rec(value);
-  const state = str(row.state) as HandedOverBatchProgress["state"];
-  if (!VALID_BATCH_STATES.has(state)) return undefined;
+  const rawState = str(row.state);
+  if (!isHandedOverBatchState(rawState)) return undefined;
+  const state = rawState;
   const budget = rec(row.budget);
   const completedShots = readShotProgressList(row.completedShots);
   const inFlightShots = readShotProgressList(row.inFlightShots);
@@ -174,7 +171,7 @@ export function formatBatchProgressLines(
 ): { label: string; details: string[]; nextLines: string[] } {
   const done = batch.completedShots.length;
   const total = batch.totalShots;
-  const sep = locale === "en" ? ", " : "、";
+  const sep = desktopT("common.listSeparator", {}, locale);
   const label = batch.state === "completed"
     ? desktopT("batch.completed", { done, total }, locale)
     : batch.state === "running"

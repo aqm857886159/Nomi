@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
+import { desktopT } from "../desktopStrings";
 import { safeRunProjection } from "../productionRun/productionRunProjections";
 import type { ProductionRun } from "../productionRun/productionRunTypes";
 import { dispatchSemanticGeneration } from "./generationDispatcher";
 import { handleReadOperation } from "./generationGateProjections";
 import { issueGenerationPlanningForTest } from "./generationPlanningIssue";
 import type { GenerationOperation } from "./generationOperationTypes";
-import type { GenerationPlanningCallDependencies } from "./generationPlanningDependencies";
+import type { GenerationPlanningCallDependencies } from "./mcpGenerationTools";
 import { operationOutcome } from "./mcpOperationResult";
 import { buildToolOutcome } from "./mcpToolResults";
 import type { ProjectLeaseV2 } from "./projectLease";
@@ -403,9 +404,54 @@ describe("single-owner handed-over batch progress", () => {
     const runProj = safeRunProjection(parentRun);
     expect(runProj.batchProgress?.state).toBe("awaiting_user");
     const runOut = buildToolOutcome("nomi_read", { target: "run", projectId: PROJECT_ID, runId: OP_ID }, runProj, "zh-CN");
-    expect(runOut.text).toContain("等待用户确认生成");
+    expect(runOut.text).toContain(desktopT("batch.awaitingUser", {}, "zh-CN"));
     expect(runOut.text).not.toContain("定创意方向");
     expect(runOut.outcome).toMatchObject({ status: "awaiting_user", nextActions: ["await_user"] });
+  });
+
+  it("counterexample: 5 completed + 1 failed shot never claims 6/6 or completed in either run or operation", () => {
+    const childIds = Array.from({ length: 6 }, (_, i) => `canvas-${i + 1}`);
+    const nodeIds = Array.from({ length: 6 }, (_, i) => `node-${i + 1}`);
+    const childRuns = new Map(
+      childIds.map((id, i) => [
+        id,
+        makeChildCanvasRun(id, nodeIds[i]!, i === 5 ? "needs_attention" : "completed", { authorized: 2, reserved: i === 5 ? 2 : 0, actual: i === 5 ? 0 : 2 }),
+      ]),
+    );
+    const parentRun = makeSixShotParentRun({
+      presentations: [
+        {
+          shotIds: Array.from({ length: 6 }, (_, i) => `shot-${i + 1}`),
+          openedAt: NOW,
+          fromGate: 0,
+          closed: { at: NOW, by: "handed_to_canvas" },
+          handOvers: childIds.map((canvasRunId, i) => ({
+            shotId: `shot-${i + 1}`,
+            by: "gesture" as const,
+            at: NOW,
+            canvasRunId,
+            settled: { at: NOW, outcome: "accepted" as const },
+          })),
+        },
+      ],
+    });
+    const runProj = safeRunProjection(parentRun, (id) => childRuns.get(id));
+    expect(runProj.batchProgress?.state).toBe("needs_attention");
+    expect(runProj.batchProgress?.completedShots).toHaveLength(5);
+    expect(runProj.batchProgress?.attentionShots).toHaveLength(1);
+    const runOut = buildToolOutcome("nomi_read", { target: "run", projectId: PROJECT_ID, runId: OP_ID }, runProj, "zh-CN");
+    expect(runOut.text).not.toContain("已完成 6/6 镜");
+    expect(runOut.text).not.toContain("arrange_storyboard_to_timeline");
+    expect(runOut.outcome).toMatchObject({ status: "needs_attention" });
+
+    const opDeps = {
+      readCanvasRun: (_op: GenerationOperation, _lease: ProjectLeaseV2, id: string) => childRuns.get(id),
+    } as GenerationPlanningCallDependencies;
+    const opRead = handleReadOperation(opDeps, makeSixShotOperation(parentRun), lease, OP_ID) as Record<string, unknown>;
+    const opOut = operationOutcome("nomi_read", { target: "operation", projectId: PROJECT_ID, operationId: OP_ID }, opRead, "zh-CN");
+    expect(opOut.text).not.toContain("已完成 6/6 镜");
+    expect(opOut.text).not.toContain("arrange_storyboard_to_timeline");
+    expect(opOut.outcome).toMatchObject({ status: "needs_attention" });
   });
 
   it("truly unstarted draft (no presentations) still reports draft / 定创意方向（尚未花费）", () => {

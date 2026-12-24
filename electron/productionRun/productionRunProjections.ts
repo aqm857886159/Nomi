@@ -179,8 +179,13 @@ export function runProjection(
   run: ProductionRun,
   projectRootResolver: (projectId: string) => string | null,
   previewSecret: string,
-  readCanvasRun?: (canvasRunId: string) => ProductionRun | null | undefined,
+  readRun?: (projectId: string, runId: string) => ProductionRun | null,
 ): ProductionRunProjection {
+  const readCanvasRun = readRun
+    ? (canvasRunId: string) => {
+        try { return readRun(run.projectId, canvasRunId) } catch { return null }
+      }
+    : undefined
   const safeRun = safeRunProjection(run, readCanvasRun)
   const artifactSources: Array<{ ownerRun: ProductionRun; artifact: ProductionRun['artifacts'][number] }> =
     run.artifacts.length > 0 || !safeRun.batchProgress || !readCanvasRun
