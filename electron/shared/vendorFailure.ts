@@ -145,7 +145,7 @@ const ACCOUNT_EXHAUSTED = new RegExp([
   String.raw`\bno (?:(?:account|user|remaining) )?${ACCOUNT_NOUN}\b(?! (?:card|were|was|is|are|charged|deducted|spent|billed|debited|data|info|information|details?|history|record|available|found|returned|loaded|fetched)\b)`,
   String.raw`\b${ACCOUNT_NOUN} (?:(?:is|are|has been|have been) )?(?:too low|insufficient|not enough|exhausted|depleted|used up|ran out)\b`,
 ].join("|"), "i");
-const PAYMENT_REQUIRED = /\b(?:billing (?:hard |spend |usage )?limit|billing error|billing required|billing account (?:suspended|disabled|inactive)|payment required|arrears|recharge|top ?up|(?:purchase|add) (?:more )?credits?)\b|欠费|请充值/i;
+const PAYMENT_REQUIRED = /\b(?:billing (?:hard |spend |usage )?limit (?:(?:has been|was|is) )?(?:reached|exceeded)|billing error|billing required|billing account (?:suspended|disabled|inactive)|payment required|arrears|recharge|top ?up|(?:purchase|add) (?:more )?credits?(?! card\b))\b|欠费|请充值/i;
 
 /** 方案 B：原话只认明确的余额耗尽、付款要求或完整的 insufficient_quota。单凭 quota 或配额不判欠费。 */
 export function detectBalance(message: string): boolean {
@@ -167,8 +167,8 @@ export function categorizeVendorFailure(
   logicalCode?: number | string,
   fields: { readonly code?: string; readonly type?: string; readonly message?: string } = {},
 ): { category: VendorErrorCategory; retryable: boolean } {
+  if (matchesIdentifiers(fields, BALANCE_IDENTIFIERS) || httpStatus === 402) return { category: "balance", retryable: false };
   if (httpStatus === 409) return { category: "input", retryable: false };
-  if (matchesIdentifiers(fields, BALANCE_IDENTIFIERS)) return { category: "balance", retryable: false };
   if (matchesIdentifiers(fields, AUTH_IDENTIFIERS)) return { category: "auth", retryable: false };
   if (matchesIdentifiers(fields, QUOTA_IDENTIFIERS)) return { category: "quota", retryable: true };
   // 网关也用 403 拒绝余额不足的请求。明确的鉴权标识已在上面处理，裸 403 仍按权限错误归类。
