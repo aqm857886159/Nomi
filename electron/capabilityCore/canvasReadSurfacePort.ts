@@ -83,7 +83,7 @@ function record(value: unknown): Record<string, unknown> | null {
 
 function rendererReplyError(value: unknown): SurfacePortError | null {
   const failure = parseSurfacePortFailure(value);
-  return failure ? new SurfacePortError(failure.code, failure.reason) : null;
+  return failure ? new SurfacePortError(failure) : null;
 }
 
 function sendableFrame(value: object): SendableFrame {

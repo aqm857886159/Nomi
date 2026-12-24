@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { MODEL_TOOL_READ_TIMEOUT_MS_VALUE } from '../../../../electron/shared/agentCapabilities/verbDeclaration'
 import type { DesktopAssetDto } from '../../../desktop/bridge'
+import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
+import { createProjectSessionTestHarness } from '../../project/projectSessionTestHarness'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { loadTimeline } from '../kernel/timelineSavedForm'
 import { useSavedLinks } from '../timelinePlaybackUrl'
@@ -138,6 +140,18 @@ describe('project-scoped media Agent tools', () => {
   it('requires an explicit project and rejects cross-project records', async () => {
     await expect(applyMediaToolCall('search_media', {}, runtime())).rejects.toThrow('project_scope_required')
     await expect(applyMediaToolCall('get_media', { assetId: 'stable-video-id', projectId: 'project-2' }, runtime())).rejects.toThrow('media_not_found')
+  })
+
+  // 应用内那条路按打开的项目走，查不到别的项目；外部 Agent 会带着别的项目来。
+  it('does not recognise a shot of the open project when another project is searched', async () => {
+    const session = createProjectSessionTestHarness()
+    await session.open('project-1')
+    useGenerationCanvasStore.setState({ nodes: [{ id: 'node-d', kind: 'video', title: '备选', position: { x: 0, y: 0 } }] })
+    const refused = (projectId: string) => applyMediaToolCall('get_media', { assetId: 'node-d', projectId }, runtime()).catch((error: Error) => error.message)
+    expect(await refused('project-1')).toContain('node-d is canvas shot node-d "备选"')
+    expect(await refused('project-2')).toContain('Nothing is called node-d')
+    useGenerationCanvasStore.setState({ nodes: [] })
+    session.dispose()
   })
 
   // 2026-09-06 根因回归：素材库按 projectId 寻址，跟 GUI 打开哪个项目无关。只认显式 projectId

@@ -578,15 +578,23 @@ export function surfacePortFailureAdvice(failure: SurfacePortFailure): { message
     nextAction: "Read the current surface again and use its current identifiers and revision before retrying." };
 }
 
+/** 收到的失败要接着往上抛，就把整份交进来：没有逐格抄的写法，也就漏不掉哪一格。 */
 export class SurfacePortWireError extends Error {
-  constructor(readonly code: SurfacePortWireErrorCode, readonly reason?: SurfacePortFailure["reason"], readonly fields?: string) {
-    super(code);
+  readonly code: SurfacePortWireErrorCode;
+  readonly reason?: SurfacePortFailure["reason"];
+  readonly fields?: string;
+  constructor(failure: SurfacePortWireErrorCode | SurfacePortFailure) {
+    const whole: SurfacePortFailure = typeof failure === "string" ? { code: failure } : failure;
+    super(whole.code);
     this.name = "SurfacePortWireError";
+    this.code = whole.code;
+    this.reason = whole.reason;
+    this.fields = whole.fields;
   }
 }
 
 export function unwrapSurfacePortIpcResponse<T>(response: unknown): T {
   const reply = surfacePortReplyPayload(response);
-  if ("error" in reply) throw new SurfacePortWireError(reply.error.code, reply.error.reason, reply.error.fields);
+  if ("error" in reply) throw new SurfacePortWireError(reply.error);
   return reply.result as T;
 }
