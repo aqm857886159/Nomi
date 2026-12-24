@@ -21,6 +21,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { trackedFiles } from './lib/gitPaths.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const BASELINE_FILE = path.join(repoRoot, 'scripts', 'i18n-fragile-match-baseline.json')
@@ -35,19 +36,9 @@ function stripComments(source) {
 
 // 只扫**产品源**里的 .ts/.tsx,跳过测试(测试里喂写死的中文串是合法的夹具,不是分类逻辑)。
 function collectFiles() {
-  const files = []
-  const walk = (dir) => {
-    if (!fs.existsSync(dir)) return
-    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-      if (entry.name === 'node_modules' || entry.name === 'dist' || entry.name === 'dist-electron') continue
-      const full = path.join(dir, entry.name)
-      if (entry.isDirectory()) walk(full)
-      else if (/\.(tsx?|mts|cts)$/.test(entry.name) && !/\.(test|spec)\.[cm]?[jt]sx?$/.test(entry.name)) files.push(full)
-    }
-  }
-  walk(path.join(repoRoot, 'src'))
-  walk(path.join(repoRoot, 'electron'))
-  return files
+  return trackedFiles({ cwd: repoRoot, roots: ['src', 'electron'] })
+    .filter((file) => /\.(tsx?|mts|cts)$/.test(file) && !/\.(test|spec)\.[cm]?[jt]sx?$/.test(file))
+    .map((file) => path.join(repoRoot, file))
 }
 
 // 形状:`<expr>.includes('…中文…')` —— 用中文文案子串做分类判定。反引号模板串同样算
