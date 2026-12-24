@@ -88,3 +88,23 @@ describe("外层总时限与提交时限的关系", () => {
     expect(SUBMIT_STEP_MAX_MS).toBeGreaterThanOrEqual(PAID_SUBMIT_OUTER_TIMEOUT_MS);
   });
 });
+
+describe("脚本连续算的上限", () => {
+  const sandbox = (script: string, request: () => Promise<unknown> = async () => null) => runCustomCallSandbox({ script, globals: {},
+    signal: new AbortController().signal, deadlineAt: Date.now() + PAID_SUBMIT_OUTER_TIMEOUT_MS, request, saveFile: async () => "", redact: (text) => text });
+
+  it.each(["while (true) {}", "while (true) await 0"])("%s 在总时限之前就中断", async (script) => {
+    let now = Date.now();
+    vi.spyOn(Date, "now").mockImplementation(() => (now += 100));
+    const error = await sandbox(script).catch((reason: Error) => reason);
+    vi.mocked(Date.now).mockRestore();
+    expect((error as Error).message).toContain("停不下来的循环");
+  }, 60_000);
+
+  it("正当的重活不被误杀：3MB 图片转 base64", async () => {
+    const script = "const b = await request({}); const a = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'; let out = '';"
+      + "for (let i = 0; i < b.length; i += 3) { const n = (b[i] << 16) | (b[i+1] << 8) | b[i+2]; out += a[n >>> 18] + a[(n >>> 12) & 63] + a[(n >>> 6) & 63] + a[n & 63]; }"
+      + "return out.length";
+    expect(await sandbox(script, async () => new ArrayBuffer(3 * 1024 * 1024))).toBe(4 * 1024 * 1024);
+  }, 60_000);
+});
