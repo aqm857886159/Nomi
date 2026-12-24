@@ -84,6 +84,7 @@ function quarantineWhere(t: TFunction, item: QuarantineNoticeInput['item']): str
     const name = item.raw && typeof item.raw === 'object' ? (item.raw as { name?: unknown }).name : undefined
     return typeof name === 'string' && name.trim() ? t('studio.quarantineWhereCategory', { name: name.trim() }) : t('studio.quarantineWhereCategoryUnnamed')
   }
+  if (item.container === 'categoryViewports') return t('studio.quarantineWhereViewports')
   if (item.container === 'editingPanelLayout') return t('studio.quarantineWhereLayout')
   if (item.container === 'timeline') {
     const list = TIMELINE_LIST_KEYS[item.field]

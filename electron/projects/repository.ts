@@ -5,6 +5,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { isViewportSave, withSavedViewports } from "../shared/canvas/canvasViewports";
 import { ensureExportDirs } from "../export/exportPaths";
 import { readJsonFileAsync, writeJsonFileAtomicAsync } from "../jsonFile";
 import type { JsonRecord } from "../jsonUtils";
@@ -292,12 +293,14 @@ export async function saveProject(projectId: string, input: unknown): Promise<Pr
     const projectDir = legacyProjectDirById(id);
     if (!projectDir) throw new Error("Cannot save unknown workspace project");
     const { keepOriginal: _keepOriginal, ...content } = input as JsonRecord;
-    return writeUnregisteredProject(projectDir, { ...content, id });
+    const record = isViewportSave(input)
+      ? withSavedViewports(await readJsonFileAsync(path.join(projectDir, PROJECT_FILE), { retrySharingViolation: true }) as ProjectRecord, input.payload)
+      : normalizeProjectRecord({ ...content, id });
+    return writeUnregisteredProject(projectDir, record);
   });
 }
 
-async function writeUnregisteredProject(projectDir: string, input: JsonRecord): Promise<ProjectRecord> {
-  const record = normalizeProjectRecord(input);
+async function writeUnregisteredProject(projectDir: string, record: ProjectRecord): Promise<ProjectRecord> {
   ensureProjectFolders(projectDir);
   await writeJsonFileAtomicAsync(path.join(projectDir, PROJECT_FILE), record);
   return record;
@@ -319,7 +322,7 @@ export async function updateProject(
     if (!projectDir) return null;
     const current = normalizeProjectRecord((await readJsonFileAsync(path.join(projectDir, PROJECT_FILE), { retrySharingViolation: true })) as ProjectRecord);
     const next = change(current);
-    return next === null ? current : writeUnregisteredProject(projectDir, { ...next, id });
+    return next === null ? current : writeUnregisteredProject(projectDir, normalizeProjectRecord({ ...next, id }));
   });
 }
 

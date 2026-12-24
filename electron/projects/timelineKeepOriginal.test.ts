@@ -6,6 +6,7 @@ import { buildWorld, seedOldUserData } from '../../tests/world'
 import { listOldUserData } from '../../tests/world/oldUserData.mjs'
 import { createProject, readProject, readProjectAsync, saveProject } from './repository'
 import { openWorkspaceFolder } from '../workspace/workspaceIpc'
+import { restoredTimelineHeight } from '../../src/workbench/preview/panelLayout'
 import { createWorkbenchProjectPersistenceService } from '../../src/workbench/project/projectPersistenceService'
 import { persistActiveWorkbenchProjectNow } from '../../src/workbench/project/workbenchProjectSession'
 import type { TimelineClip } from '../../src/workbench/timeline/timelineTypes'
@@ -106,6 +107,15 @@ describe('新一点的 Nomi 存过的项目，用这一版改一刀', () => {
     expect(originals()).toHaveLength(2)
   })
 
+  it('只挪了挪画布就关掉：只多写视角，时间轴一字不差，也不留原文件', async () => {
+    placeProject('v0.24.1-storyboard')
+    const before = JSON.parse(await newerNomiSaves(newerTimeline)) as Saved
+    await saveProject(before.id, { viewportsOnly: true, payload: { categoryViewports: { shots: { zoom: 0.5, offset: { x: 12, y: 8 } } } } })
+    expect(parsed().payload.categoryViewports).toMatchObject({ shots: { zoom: 0.5, offset: { x: 12, y: 8 } } })
+    expect(JSON.stringify(parsed().payload.timeline)).toBe(JSON.stringify(before.payload.timeline))
+    expect(originals()).toEqual([])
+  })
+
   it('原文件留不成，这次就不存：项目文件一个字节不动，照报没能保存；能写了，下一次存照样先留', async () => {
     placeProject('v0.24.1-storyboard')
     const before = await newerNomiSaves(newerTimeline)
@@ -162,6 +172,9 @@ describe('老版本真存出来的项目照旧', () => {
     if (!lastShot) expected.textClips = saved.timeline.textClips
     else expect([...now].filter(([id, at]) => at.startFrame !== opened.get(id)!.startFrame).map(([id]) => id)).toContain(lastShot.id)
     for (const [key, value] of Object.entries(expected)) expect(JSON.stringify(saved.timeline[key]), key).toBe(JSON.stringify(value))
+    // 没拖过的面板打开时换成新的默认高度。
+    const layout = before.editingPanelLayout as { timelineHeight: number } | undefined
+    if (layout) layout.timelineHeight = restoredTimelineHeight(layout.timelineHeight)
     for (const key of ['workbenchDocuments', 'activeDocumentId', 'categories', 'editingPanelLayout', 'storyboardDesignsByDocumentId'].filter((key) => key in before)) {
       expect(JSON.stringify((saved as unknown as Record<string, unknown>)[key]), key).toBe(JSON.stringify(before[key]))
     }
