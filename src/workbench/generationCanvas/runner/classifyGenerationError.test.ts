@@ -636,10 +636,11 @@ describe('动作表：每类主 / 次动作都写在表里，改一类不许带�
       // 结果未知：不给重试（可能重复提交），只指路去核对。
       // 已生成、取回失败 / 已提交、这次没取回：只指路「重新取回」，不给第二个动作（重试 = 再生成一份）。
       // 本机处理失败：没有模型参与，只留重试。
+      // 脚本停不下来：这一笔可能已经计费，和结果未知一样不给一键重试（节点上再点生成会先问）。
       // 参考超上限 / 发不出：得改这个节点自己的参考才能过，不给重试。去别处能修好的几类走默认（次按钮是重试）。
       if (kind === 'reference-limit-exceeded') { expect({ kind, secondary }).toEqual({ kind, secondary: null }); continue }
       if (kind === 'reference-unsendable') { expect({ kind, secondary }).toEqual({ kind, secondary: 'edit-references' }); continue }
-      expect({ kind, secondary }).toEqual({ kind, secondary: kind === 'model-retired' || kind === 'output-unreadable' || kind === 'output-retrieval-failed' || kind === 'retrieval-incomplete' || kind === 'local-processing' || kind === 'local-refusal' ? null : kind === 'submission-unknown' ? 'reconcile' : before })
+      expect({ kind, secondary }).toEqual({ kind, secondary: kind === 'model-retired' || kind === 'output-unreadable' || kind === 'output-retrieval-failed' || kind === 'retrieval-incomplete' || kind === 'local-processing' || kind === 'local-refusal' || kind === 'custom-script-stalled' ? null : kind === 'submission-unknown' ? 'reconcile' : before })
     }
   })
 })

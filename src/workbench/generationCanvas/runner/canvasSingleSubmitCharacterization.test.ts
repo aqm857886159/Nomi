@@ -23,6 +23,7 @@ import { matchNomiErrorCode, RETRIEVAL_UNAVAILABLE_MESSAGE } from '../../../../e
 import { semanticCanvasNodeSnapshotFromGraph, type CanvasScopeStamp } from '../../../../electron/shared/canvas/canvasNodeScopeSnapshot'
 import { progressViewOf } from '../model/progressView'
 import { canBatchRetryNode, canRetryNode } from '../components/groupGenerate'
+import { generationFailureActions } from '../../observability/generationFailureActions'
 import { readCanvasScopeStamp } from '../store/canvasGuards'
 import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from '../../project/projectSessionTestHarness'
 import type { WorkbenchProjectRecordV1 } from '../../project/projectRecordSchema'
@@ -196,8 +197,9 @@ describe('画布单节点 ↑ —— 用户看得见的样子', () => {
     calls.runTask.mockRejectedValueOnce(new Error('NOMI_ERR::custom-script-stalled:: 脚本里有停不下来的循环。请求如果已经发出，服务商可能照常计费。'))
     await confirmAndRunNode(id, { initiator: 'user' })
     expect(classifyGenerationError(nodeOf(id).error ?? '').kind).toBe('custom-script-stalled')
-    // 节点上的「重试」还在（点了先问）；「全部重试」不许带上它，一带就是不问就再发一笔。
-    expect([canRetryNode(nodeOf(id)), canBatchRetryNode(nodeOf(id))]).toEqual([true, false])
+    // 卡上只有「打开脚本」，不给一键「重试」（节点上点 ↑ 先问）；整组和「全部重试」不许带上它，一带就是不问就再发一笔。
+    expect(generationFailureActions(nodeOf(id).error ?? '')).toMatchObject({ primary: 'open-script', secondary: null })
+    expect([canRetryNode(nodeOf(id)), canBatchRetryNode(nodeOf(id))]).toEqual([false, false])
 
     calls.confirm.mockResolvedValueOnce(false)
     await expect(confirmAndRunNode(id, { initiator: 'user' })).resolves.toBe('declined')

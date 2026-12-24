@@ -88,7 +88,7 @@ export const GENERATION = {
   'reference-limit-exceeded': generation('user', 'referenceLimitExceeded', { primary: 'edit-references', secondary: null, unchangedResend: 'trimmed-request' }, false),
   'reference-unsendable': generation('user', 'referenceUnsendable', { primary: 'switch-model', secondary: 'edit-references', unchangedResend: 'stops-here' }, false),
   'custom-script-failed': generation('user', 'customScriptFailed', fixElsewhere('open-script'), false),
-  'custom-script-stalled': generation('user', 'customScriptFailed', { ...fixElsewhere('open-script'), unchangedResend: 'not-offered' }, false),
+  'custom-script-stalled': generation('user', 'customScriptFailed', { primary: 'open-script', secondary: null, unchangedResend: 'not-offered' }, false),
   'model-disabled': generation('user', 'modelDisabled', fixElsewhere('open-model-access'), false),
   'request-header-invalid': generation('account', 'requestHeaderInvalid', fixElsewhere('open-model-access'), false),
   'connector-invalid': generation('user', 'connectorInvalid', fixElsewhere('open-model-access'), false),
