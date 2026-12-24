@@ -14,6 +14,10 @@
     {
       "path": "scripts/marketing/pages.mjs",
       "symbol": "sitePages"
+    },
+    {
+      "path": "scripts/marketing/html-scan.mjs",
+      "symbol": "NOT_FOUND_PAGE"
     }
   ],
   "forbidden_derivations": [],
@@ -24,5 +28,5 @@
     "scripts/marketing/docs-site.mjs"
   ],
   "since": "2026-10-01",
-  "notes": "「官网有哪些页面」只在这里说。页面生成器（build-marketing-site.mjs 经 renderSiteOutputs）、sitemap（computeSitemapEntries，lastmod 按内容哈希）都从它派生，每周 SEO 巡检读的是它的输出（已提交的 sitemap.xml）；地址 ↔ 文件的换算只在 routes.mjs。手写的 site-manifest.mjs（只列了 5 页）已删，合同 docs/fixes/2026-10-01-site-data-drift.root-cause.json。 2026-10-10：教程站（marketing-docs/，Astro Starlight）的页面也从这里进清单——sitePages() 读 marketing/data/docs-pages.json（由 scripts/build-marketing-docs.mjs 生成），条目标 prebuilt:true：只参与 sitemap 与孤儿清理，生成器不重写。孤儿清理的「应有页面」集合现在包含教程页。"
+  "notes": "「官网有哪些页面」只在这里说。页面生成器（build-marketing-site.mjs 经 renderSiteOutputs）、sitemap（computeSitemapEntries，lastmod 按内容哈希）都从它派生，每周 SEO 巡检读的是它的输出（已提交的 sitemap.xml）；地址 ↔ 文件的换算只在 routes.mjs。手写的 site-manifest.mjs（只列了 5 页）已删，合同 docs/fixes/2026-10-01-site-data-drift.root-cause.json。 2026-10-10：教程站（marketing-docs/，Astro Starlight）的页面也从这里进清单——sitePages() 读 marketing/data/docs-pages.json（由 scripts/build-marketing-docs.mjs 生成），条目标 prebuilt:true：只参与 sitemap 与孤儿清理，生成器不重写。孤儿清理的「应有页面」集合现在包含教程页。全站共用的错误响应 NOT_FOUND_PAGE 由构建脚本单独生成和核对，不是收录页。"
 }

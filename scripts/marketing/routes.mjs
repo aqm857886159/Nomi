@@ -1,3 +1,5 @@
+import { baseRoute } from './seo-limits.mjs'
+
 // 官网「地址 ↔ 落盘文件」的唯一换算。页面生成器（pages.mjs）、站内链接门岗、中英对应门岗都读这一份，
 // 不各写一遍「干净地址是什么、对应哪个文件」（2026-09-03 的干净地址漂移就是这样出来的）。
 //
@@ -29,8 +31,8 @@ export function fileCandidatesForPath(pathname) {
   return [`marketing/${trimmed}`, `marketing/${trimmed}.html`, `marketing/${trimmed}/index.html`]
 }
 
-/** 官网的规范地址里，只有这两个首页带结尾斜杠；其余都不带，也不带 .html。 */
-export const TRAILING_SLASH_ROUTES = new Set(['/', '/en/'])
+/** 官网的规范地址里，只有首页带结尾斜杠；其余都不带，也不带 .html。 */
+export const TRAILING_SLASH_ROUTES = new Set(['/', '/en/', '/ja/'])
 
 /** 同一页另一种语言的落盘路径：中文 `marketing/models.html` ←→ 英文 `marketing/en/models.html`（首页是 index.html）。 */
 export function counterpartOutputPath(relativePath) {
@@ -39,4 +41,21 @@ export function counterpartOutputPath(relativePath) {
     : `marketing/en/${relativePath.slice('marketing/'.length)}`
 }
 
-export const isEnglishOutputPath = (relativePath) => relativePath.startsWith('marketing/en/')
+// 日文只发布已翻译的整页。页面清单、站内导航、语言切换和 SEO 都从这里取同一组地址。
+const japaneseRoutes = new Set(['/', '/features', '/pricing', '/models', '/quickstart', '/faq', '/docs'])
+export { baseRoute }
+export const localeOfOutput = (file) => file.match(/^marketing\/(en|ja)\//)?.[1] ?? 'zh-CN'
+
+export function localizedRoutes(route) {
+  const base = baseRoute(route)
+  return { 'zh-CN': base, en: '/en' + base, ...(japaneseRoutes.has(base) ? { ja: '/ja' + base } : {}) }
+}
+
+// 尚未翻译的详情页链接到英文原文，保留锚点。调用方在日文链接旁标明「英語」。
+export function localizedPath(locale, pathname) {
+  const [path] = pathname.split(/[?#]/)
+  const routes = localizedRoutes(path)
+  const target = locale === 'ja' && !routes.ja ? routes.en : routes[locale]
+  if (!target) throw new Error('Unknown marketing locale: ' + locale)
+  return target + pathname.slice(path.length)
+}

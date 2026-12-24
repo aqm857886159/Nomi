@@ -140,6 +140,10 @@ export function spendDecidedByPolicy(policy: ProjectAgentApprovalPolicy | undefi
   return projectAgentApprovalPolicyOf(policy).mode === "direct";
 }
 
+/** The tool description and live authority section must both account for spendDecisionByPolicy's run checks. */
+export const DIRECT_GENERATION_AUTHORITY_EN =
+  "Direct mode auto-approves generation unless a safety check requires a spend confirmation card. Submitted charges are not undoable.";
+
 export function capabilityIsHardGated(subject: CapabilityApprovalSubject): boolean {
   if (subject.destructiveHint) return true;
   // ⑥ 「这个能力就是问用户一句」（`CapabilityContract.alwaysAsksUser`）。它是**唯一**一条

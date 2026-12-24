@@ -15,8 +15,8 @@ it.each(['en', 'zh-CN'])('lets the full %s export failure list wrap to the avail
   const project = createProjectSessionTestHarness()
   const startJob = vi.fn()
   const importRemoteUrl = async () => ({ ok: false, failure: { code: 'capability_execution_failed', reason: 'link-expired' } })
-  vi.stubGlobal('nomiDesktop', { assets: { importRemoteUrl }, exports: { startJob, waitForResult: vi.fn() } })
-  vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false })))
+  const missingFiles = async ({ urls }: { urls: string[] }) => urls
+  vi.stubGlobal('nomiDesktop', { assets: { importRemoteUrl, missingFiles }, exports: { startJob, waitForResult: vi.fn() } })
   const language = i18n.language
   const { nodes } = useGenerationCanvasStore.getState()
   const { workspaceMode } = useWorkbenchStore.getState()

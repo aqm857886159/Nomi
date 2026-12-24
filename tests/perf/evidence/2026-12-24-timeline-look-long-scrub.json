@@ -1,0 +1,66 @@
+{
+  "machine": "darwin arm64 Apple M5 x10 / 24GB",
+  "commit": "d22fb202ed",
+  "head": "d22fb202ed9ebc24fcbab93363e35f94ed9e01c2",
+  "dirty": false,
+  "sourceTree": "a86049a93b5ba211cfff5a070c7b00c32bb468e0",
+  "date": "2026-12-24",
+  "runs": 5,
+  "results": [
+    {
+      "id": "timeline-long-scrub",
+      "machine": "darwin arm64 Apple M5 x10 / 24GB",
+      "metrics": {
+        "frameGapP95": {
+          "runs": 5,
+          "median": 11.6,
+          "p95": 11.8
+        },
+        "longTasks": {
+          "runs": 5,
+          "median": 0,
+          "p95": 0
+        },
+        "scriptMs": {
+          "runs": 5,
+          "median": 182.9,
+          "p95": 204.4
+        }
+      },
+      "samples": {
+        "frameGapP95": [
+          11.6,
+          11.3,
+          11,
+          11.6,
+          11.8
+        ],
+        "longTasks": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "scriptMs": [
+          206.5,
+          182.9,
+          182,
+          196.1,
+          181
+        ],
+        "response": [],
+        "keyP50Ms": [],
+        "keyMaxMs": [],
+        "mainRoundTripMax": [],
+        "mediaRequests": [],
+        "blankCardPct": []
+      },
+      "budget": 33,
+      "verdict": {
+        "status": "no-same-machine-baseline",
+        "note": ""
+      }
+    }
+  ]
+}

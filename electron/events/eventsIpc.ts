@@ -2,7 +2,7 @@
 // 渲染层只缓冲与投递;seq/ts/redact/截断/分段全部在 appendEvents 单点完成(§1.2 写路径唯一)。
 import { ipcMain } from "electron";
 import { assertTrustedSender } from "../ipcSenderGuard";
-import { appendEvents, readEvents } from "./eventLogRepository";
+import { appendEvents, readEvents, readRecoveryTail } from "./eventLogRepository";
 import type { NewNomiEvent } from "./types";
 import { deriveGenerationEtaStats } from "./generationEtaStats";
 
@@ -16,12 +16,10 @@ export function registerEventsIpc(): void {
     return { ok: true, count: written.length, lastSeq: written.length ? written[written.length - 1].seq : 0 };
   });
 
-  // S5-b-1:hydrate 尾部重放 + 轨迹查看的读口(sidecar 已在仓库层还原)
-  ipcMain.handle("nomi:events:read", async (event, payload: { projectId?: string; fromSeq?: number }) => {
+  // S5-b-1:重开项目时接回画布的尾巴。哪几条能用在主进程判完,渲染层拿到就重放,不再自己挑。
+  ipcMain.handle("nomi:events:recovery-tail", async (event, payload: { projectId?: string; afterSeq?: number }) => {
     assertTrustedSender(event);
-    const projectId = String(payload?.projectId || "");
-    const fromSeq = Number(payload?.fromSeq) || 0;
-    return { ok: true, events: readEvents(projectId, { fromSeq }) };
+    return readRecoveryTail(String(payload?.projectId || ""), Number(payload?.afterSeq) || 0);
   });
 
   // ETA 读口只回按 vendor/model/kind 聚合后的数字，不把原始提示词或 URL 带进 renderer。

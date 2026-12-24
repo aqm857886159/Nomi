@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // 官网发版元数据的唯一写口（pnpm run site:refresh-releases）：
-// 读正式版 git 标签（vX.Y.Z），把最高正式版本号写进 marketing/data/site-data.json 的 releasedVersion，
+// 读正式版 git 标签（vX.Y.Z），把版本号和同一标签的 Electron 版本一起写进 marketing/data/site-data.json，
 // 把全部正式版标签的创建日期写进 marketing/data/release-dates.json。
 // 拿不到 git 标签或一个正式版标签都没有时直接报错退出，绝不静默写出 null 或空表。
 import { execFileSync } from 'node:child_process'
@@ -9,7 +9,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { writeFileAtomicSync } from '../lib/atomicFile.mjs'
-import { compareVersions, latestStableVersion, parseStableVersion } from './released-version.mjs'
+import { compareVersions, latestStableVersion, parseStableVersion, readSiteRelease } from './released-version.mjs'
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 export const DEFAULT_SITE_DATA_FILE = path.join(REPO_ROOT, 'marketing/data/site-data.json')
@@ -34,18 +34,10 @@ export function readGitReleaseTagLines(cwd = REPO_ROOT) {
 export function refreshSiteReleases({
   cwd = REPO_ROOT,
   releasedVersion,
-  listTagLines,
   siteDataFile = path.join(cwd, 'marketing/data/site-data.json'),
   releaseDatesFile = path.join(cwd, 'marketing/data/release-dates.json'),
 } = {}) {
-  let lines
-  try {
-    lines = listTagLines ? listTagLines() : readGitReleaseTagLines(cwd)
-  } catch (error) {
-    const detail = error instanceof Error ? error.message : String(error)
-    throw new Error(`读取 git 发布标签失败：${detail}`, { cause: error })
-  }
-
+  const lines = readGitReleaseTagLines(cwd)
   const entries = []
   for (const rawLine of lines) {
     const match = STABLE_TAG_DATE_LINE.exec(String(rawLine).trim())
@@ -75,24 +67,21 @@ export function refreshSiteReleases({
     }
   }
 
+  const tag = `v${resolvedVersion}`
+  if (!entries.some((entry) => entry.tag === tag)) throw new Error(`未找到正式版标签 ${tag}`)
+  const manifest = JSON.parse(execFileSync('git', ['show', `refs/tags/${tag}:package.json`], { cwd, encoding: 'utf8' }))
+  if (manifest.version !== resolvedVersion) throw new Error(`${tag} 与其 package.json 版本 ${manifest.version} 不符`)
+  const release = readSiteRelease({ releasedVersion: manifest.version, releasedElectronVersion: manifest.devDependencies?.electron })
   const dates = Object.fromEntries(entries.map((entry) => [entry.tag, entry.date]))
   const priorSiteData = JSON.parse(fs.readFileSync(siteDataFile, 'utf8'))
-  const schemaVersion = priorSiteData.schemaVersion ?? 1
-  const restSiteData = { ...priorSiteData }
-  delete restSiteData.schemaVersion
-  delete restSiteData.releasedVersion
-  const nextSiteData = {
-    schemaVersion,
-    releasedVersion: resolvedVersion,
-    ...restSiteData,
-  }
+  const nextSiteData = { ...priorSiteData, ...release }
 
   fs.mkdirSync(path.dirname(siteDataFile), { recursive: true })
   fs.mkdirSync(path.dirname(releaseDatesFile), { recursive: true })
   writeFileAtomicSync(siteDataFile, `${JSON.stringify(nextSiteData, null, 2)}\n`, { fsync: false })
   writeFileAtomicSync(releaseDatesFile, `${JSON.stringify({ schemaVersion: 1, dates }, null, 2)}\n`, { fsync: false })
 
-  return { releasedVersion: resolvedVersion, tagCount: entries.length, dates }
+  return { ...release, tagCount: entries.length, dates }
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -102,7 +91,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
       cwd: process.cwd(),
       ...(envOverride !== undefined && envOverride !== '' ? { releasedVersion: envOverride } : {}),
     })
-    console.log(`refreshed site releases: releasedVersion=${result.releasedVersion}, tags=${result.tagCount}`)
+    console.log(`refreshed site releases: releasedVersion=${result.releasedVersion}, Electron=${result.releasedElectronVersion}, tags=${result.tagCount}`)
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error))
     process.exitCode = 1

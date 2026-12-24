@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { CategoryViewports } from '../../../electron/shared/canvas/canvasViewports'
 import { canvasScopeStampSchema, type CanvasScopeStamp } from '../../../electron/shared/canvas/canvasNodeScopeSnapshot'
 
 import { createDefaultTimeline, saveTimeline, type SavedTimeline } from '../timeline/kernel/timelineSavedForm'
@@ -75,6 +76,7 @@ export const workbenchProjectPayloadSkeletonSchema = z.object({
   /** 每篇原稿的分镜设计（唯一持久化 owner）。每一项按 `storyboardDesignSchema` 逐项判。 */
   storyboardDesignsByDocumentId: z.record(z.unknown()).optional(),
   editingPanelLayout: z.unknown().optional(),
+  categoryViewports: z.unknown().optional(),
   /** 删掉的版本还没真删的文件（撤销窗口内 / App 直接退出时来不及删的）；打开项目时清扫。 */
   pendingAssetDeletions: z.array(z.unknown()).optional(),
 })
@@ -143,6 +145,7 @@ export type WorkbenchProjectPayload = {
   storyboardDesignsByDocumentId?: Record<string, StoryboardDesign[]>
   /** Preview editing surface dimensions and visibility are project-local UI state. */
   editingPanelLayout?: EditingPanelLayout
+  categoryViewports?: CategoryViewports
   /** 素材库显式删除的待回收文件；无来源标记的旧条目在打开时失效。 */
   pendingAssetDeletions?: Array<{ relativePath: string; source?: 'asset-library'; failedAttempts?: number }>
 }
