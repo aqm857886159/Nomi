@@ -834,11 +834,6 @@
       "count": 1
     }
   },
-  "scripts/pre-push-gate-inputs.mjs": {
-    "no-useless-assignment": {
-      "count": 1
-    }
-  },
   "scripts/pre-push-structure.node-test.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
