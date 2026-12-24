@@ -12,15 +12,20 @@ import type { CanvasReadSurfaceBridge } from '../../../electron/shared/surfacePo
 import type { WorkbenchProjectRecordV1 } from './projectRecordSchema'
 import { openFixtureWorld } from '../../../tests/fixtures/readonlyOpenProjects'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { readWorkspaceProject, saveWorkspaceProject } from '../../../electron/workspace/workspaceRepository'
+import { listWorkspaceProjects, readWorkspaceProject, saveWorkspaceProject } from '../../../electron/workspace/workspaceRepository'
+import { createElement } from 'react'
+import { createReactTestRenderer } from '../ai/v4/testReactRenderer'
+import { useAutoFitOnLoad } from '../generationCanvas/components/useAutoFitOnLoad'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { readCanvasScopeStamp } from '../generationCanvas/store/canvasGuards'
 import { loadTimeline } from '../timeline/kernel/timelineSavedForm'
 import { useWorkbenchStore } from '../workbenchStore'
+import { useProjectWindowLifecycle } from './useProjectWindowLifecycle'
 import { createWorkbenchProjectPersistenceService } from './projectPersistenceService'
-import { saveProjectRecord } from './projectRepository'
-import { flushPendingWorkbenchProjectSaves, persistActiveWorkbenchProjectNow } from './workbenchProjectSession'
+import { listLocalProjects, saveProjectRecord } from './projectRepository'
+import { flushPendingWorkbenchProjectSaves, persistActiveWorkbenchProjectNow, readCurrentWorkbenchProjectPayload } from './workbenchProjectSession'
 
+vi.mock('../../design', () => ({ confirmDialog: async () => true }))
 vi.mock('electron', () => ({ app: { getPath: () => os.tmpdir(), getAppPath: () => process.cwd() } }))
 
 const canvas = useGenerationCanvasStore.getState
@@ -56,14 +61,13 @@ async function open(letter: 'A' | 'B' | 'C', beforeBind?: () => void, prepare?: 
   }
   setEventLogProjectDirResolverForTests(owner => projects.find(entry => entry.id === owner)?.rootPath ?? null)
   setCanvasEventProjectIdProvider(() => id)
-  vi.stubGlobal('window', {
-    addEventListener: vi.fn(), removeEventListener: vi.fn(),
+  vi.stubGlobal('window', Object.assign(new EventTarget(), {
     localStorage: { getItem: () => null, setItem: vi.fn() },
     nomiDesktop: { events, projects: {
       readAsync: async (projectId: string) => readWorkspaceProject(projectId, deps),
-      save, listAsync: async () => [],
+      save, listAsync: () => listWorkspaceProjects(deps),
     } },
-  })
+  }))
   const service = createWorkbenchProjectPersistenceService({ setActiveProject: vi.fn(), isActiveProject: () => true })
   const guard = {
     signal: new AbortController().signal, assertCurrent: () => {},
@@ -98,6 +102,194 @@ describe('v0.24.1 project persistence', () => {
     if (letter === 'B') expect(canvas().nodes.some(node => node.status === 'recoverable')).toBe(true)
     expect(save.mock.calls.length).toBe(0)
     expect(bytes() === originalBytes).toBe(true)
+  })
+
+  it('remembers each category across a pan-only close without saving content, history or recency', async () => {
+    const { original, readDisk, save, reopen, bytes, originalBytes } = await open('A')
+    const order = async () => (await listLocalProjects()).map(project => project.id)
+    const initialOrder = await order()
+    expect(initialOrder.length).toBeGreaterThan(1)
+    const before = workbench()
+    const canvasBefore = canvas()
+    const shots = { offset: { x: -218, y: -125 }, zoom: 1 }
+    const cast = { offset: { x: 200, y: -70 }, zoom: 0.4 }
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    before.rememberCategoryViewport('shots', shots)
+    before.rememberCategoryViewport('cast', cast)
+    await vi.advanceTimersByTimeAsync(1500)
+    vi.useRealTimers()
+    expect(workbench().persistRevision).toBe(before.persistRevision)
+    expect(workbench().timelineHistory).toBe(before.timelineHistory)
+    expect(workbench().editingPanelHistory).toBe(before.editingPanelHistory)
+    expect(canvas().persistRevision).toBe(canvasBefore.persistRevision)
+    expect([canvas().canUndo, canvas().canRedo]).toEqual([false, false])
+    expect(save).not.toHaveBeenCalled()
+    expect(bytes()).toBe(originalBytes)
+    await persistActiveWorkbenchProjectNow('close')
+    const saved = readDisk()
+    expect(saved.updatedAt).toBe(original.updatedAt)
+    expect(saved.revision).toBe(original.revision)
+    expect(await order()).toEqual(initialOrder)
+    expect(save.mock.calls[0]?.[1]).toEqual({ viewportsOnly: true, payload: { categoryViewports: { shots, cast } } })
+    expect(saved.payload).toEqual({ ...original.payload, categoryViewports: { shots, cast } })
+    expect(save).toHaveBeenCalledTimes(1)
+    await dispose?.()
+    useWorkbenchStore.setState({ categoryViewports: {} })
+    await reopen()
+    expect(workbench().categoryViewports).toEqual({ shots, cast })
+  })
+
+  it('keeps automatic opening read-only and merges a later user view with the latest disk edit', async () => {
+    const { original, readDisk, save, bytes, originalBytes } = await open('A')
+    const view = { offset: { x: 16, y: 16 }, zoom: 0.2 }
+    workbench().rememberCategoryViewport('shots', { ...view, automatic: true })
+    await persistActiveWorkbenchProjectNow('close')
+    expect(bytes()).toBe(originalBytes)
+    const nodeId = canvas().nodes[0]!.id
+    await applyCanvasNodePatch({ projectId: original.id, nodeId, patch: { prompt: 'external change' } })
+    const edited = readDisk()
+    workbench().rememberCategoryViewport('shots', view)
+    await persistActiveWorkbenchProjectNow()
+    expect(save).not.toHaveBeenCalled()
+    await flushPendingWorkbenchProjectSaves()
+    expect(readDisk()).toEqual({ ...edited, payload: { ...edited.payload, categoryViewports: { shots: view } } })
+    await persistActiveWorkbenchProjectNow('close')
+    expect(save).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps opening fit out of a node edit and a later cast-only close', async () => {
+    const { readDisk, save } = await open('A')
+    workbench().rememberCategoryViewport('shots', { zoom: 0.2, offset: { x: 16, y: 16 }, automatic: true })
+    const projected = readCurrentWorkbenchProjectPayload()
+    canvas().updateNodePrompt(canvas().nodes[0]!.id, 'manual edit')
+    await persistActiveWorkbenchProjectNow()
+    expect(readDisk().payload.generationCanvas.nodes[0]?.prompt).toBe('manual edit')
+    expect(readDisk().payload.categoryViewports?.shots).toBeUndefined()
+    expect(projected.categoryViewports?.shots).toBeUndefined()
+    const cast = { zoom: 0.7, offset: { x: 21, y: 32 } }
+    workbench().setActiveCategoryId('cast')
+    workbench().rememberCategoryViewport('cast', cast)
+    await persistActiveWorkbenchProjectNow('close')
+    expect(save.mock.calls[1]?.[1]).toEqual({ viewportsOnly: true, payload: { categoryViewports: { cast } } })
+    expect(readDisk().payload.categoryViewports).toEqual({ cast })
+  })
+
+  it('preserves an earlier manual view when opening fit replaces it in memory', async () => {
+    const shots = { zoom: 1, offset: { x: -8000, y: -8000 } }
+    const { readDisk } = await open('A', undefined, record => { record.payload.categoryViewports = { shots } })
+    workbench().rememberCategoryViewport('shots', { zoom: 0.2, offset: { x: 16, y: 16 }, automatic: true })
+    canvas().updateNodePrompt(canvas().nodes[0]!.id, 'edited after fit')
+    await persistActiveWorkbenchProjectNow('close')
+    expect(readDisk().payload.categoryViewports).toEqual({ shots })
+    const cast = { zoom: 0.5, offset: { x: 10, y: 20 } }
+    workbench().rememberCategoryViewport('cast', cast)
+    await persistActiveWorkbenchProjectNow('close')
+    expect(readDisk().payload.categoryViewports).toEqual({ shots, cast })
+  })
+
+  it.each(['leave', 'shutdown'])('allows %s and disposal after a failed view-only save', async mode => {
+    const { save, originalBytes, bytes } = await open('A')
+    const report = vi.fn()
+    Object.assign(window.nomiDesktop!, { log: { report } })
+    const error = Object.assign(new Error('no space'), { code: 'ENOSPC' })
+    save.mockRejectedValueOnce(error)
+    workbench().rememberCategoryViewport('cast', { zoom: 0.5, offset: { x: 10, y: 20 } })
+    if (mode === 'leave') await persistActiveWorkbenchProjectNow('close')
+    else await flushPendingWorkbenchProjectSaves()
+    await dispose?.()
+    expect(save).toHaveBeenCalledOnce()
+    expect(bytes()).toBe(originalBytes)
+    expect(report).toHaveBeenCalledWith(expect.objectContaining({ level: 'warn', error: expect.objectContaining({ code: 'ENOSPC' }) }))
+  })
+
+  it.each(['window close', 'hard reload'])('acknowledges %s after a denied view-only write', async mode => {
+    const { save } = await open('A')
+    const confirmed = vi.fn(), cancelled = vi.fn(), reload = vi.fn()
+    const onCloseRequest = vi.fn<(request: (payload: { requestId: string }) => void) => void>()
+    Object.assign(window.nomiDesktop!, {
+      window: { onCloseRequest, confirmClose: confirmed, cancelClose: cancelled },
+      app: { hardReloadWindow: reload },
+    })
+    function WindowProbe() { useProjectWindowLifecycle(); return null }
+    const renderer = createReactTestRenderer()
+    try {
+      renderer.render(createElement(WindowProbe))
+      renderer.flushPassiveEffects()
+      workbench().rememberCategoryViewport('cast', { zoom: 0.5, offset: { x: 10, y: 20 } })
+      save.mockRejectedValueOnce(Object.assign(new Error('denied'), { code: 'EACCES' }))
+      if (mode === 'window close') {
+        onCloseRequest.mock.calls[0]![0]({ requestId: 'close-1' })
+        await vi.waitFor(() => expect(confirmed).toHaveBeenCalledWith('close-1'))
+      } else {
+        window.dispatchEvent(Object.assign(new Event('keydown', { cancelable: true }), { key: 'F5' }))
+        await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce())
+      }
+      expect(save.mock.calls[0]?.[1]).toMatchObject({ viewportsOnly: true })
+      expect(cancelled).not.toHaveBeenCalled()
+    } finally { renderer.close() }
+  })
+
+  it('still blocks close until a failed content write succeeds', async () => {
+    const { save, readDisk } = await open('A')
+    canvas().updateNodePrompt(canvas().nodes[0]!.id, 'must save')
+    save.mockRejectedValueOnce(new Error('EACCES'))
+    await expect(persistActiveWorkbenchProjectNow('close')).rejects.toThrow('EACCES')
+    await persistActiveWorkbenchProjectNow('close')
+    expect(readDisk().payload.generationCanvas.nodes[0]?.prompt).toBe('must save')
+  })
+
+  it('includes a pan during the debounce in the single content save and keeps it through undo and redo', async () => {
+    const { readDisk, save } = await open('A')
+    const shots = { offset: { x: 34, y: -80 }, zoom: 0.7 }
+    canvas().updateNodePrompt(canvas().nodes[0]!.id, 'viewport test')
+    workbench().rememberCategoryViewport('shots', shots)
+    await persistActiveWorkbenchProjectNow('close')
+    expect(save).toHaveBeenCalledTimes(1)
+    expect(readDisk().payload.categoryViewports).toEqual({ shots })
+    canvas().undo()
+    expect(canvas().nodes[0]!.prompt).not.toBe('viewport test')
+    expect(workbench().categoryViewports).toEqual({ shots })
+    canvas().redo()
+    expect(canvas().nodes[0]!.prompt).toBe('viewport test')
+    expect(workbench().categoryViewports).toEqual({ shots })
+  })
+
+  it.each([
+    ['old project', undefined, true],
+    ['only one shot visible in a smaller window', { offset: { x: 690, y: 300 }, zoom: 1 }, false],
+    ['saved view is empty', { offset: { x: -50000, y: 0 }, zoom: 1 }, true],
+  ] as const)('uses the restored viewport to decide first fit for %s', async (_, shots, expectedFit) => {
+    workbench().rememberCategoryViewport('shots', { zoom: 2, offset: { x: 0, y: 0 } })
+    await open('A', undefined, record => {
+      if (shots) record.payload.categoryViewports = { shots }
+      record.payload.generationCanvas.nodes.forEach((node, i) => { node.position = { x: i * 1000, y: 0 } })
+    })
+    const restored = workbench().categoryViewports.shots
+    expect(restored).toEqual(shots)
+    const fitView = vi.fn()
+    const revealRememberedSelection = vi.fn()
+    const stage = { getBoundingClientRect: () => ({ width: 700, height: 480 }) } as HTMLDivElement
+    const frame = vi.fn<(callback: FrameRequestCallback) => number>(() => 1)
+    vi.stubGlobal('requestAnimationFrame', frame)
+    vi.stubGlobal('cancelAnimationFrame', vi.fn())
+    function OpenCanvas() {
+      useAutoFitOnLoad({
+        nodes: canvas().nodes, ready: canvas().isReady, activeCategoryId: 'shots',
+        hasRememberedViewport: Boolean(restored), fitView, revealRememberedSelection,
+        stageRef: { current: stage }, hasFlowNode: () => true,
+        zoomRef: { current: restored?.zoom ?? 1 }, offsetRef: { current: restored?.offset ?? { x: 0, y: 0 } },
+      })
+      return null
+    }
+    const renderer = createReactTestRenderer()
+    try {
+      renderer.render(createElement(OpenCanvas))
+      renderer.flushPassiveEffects()
+      frame.mock.calls[0]![0](0)
+      expect(fitView).toHaveBeenCalledTimes(expectedFit ? 1 : 0)
+      expect(revealRememberedSelection).toHaveBeenCalledTimes(expectedFit ? 0 : 1)
+      if (expectedFit) expect(fitView).toHaveBeenCalledWith(false, true)
+    } finally { renderer.close() }
   })
 
   it('auto fit and clean close return the durable receipt without rewriting scale', async () => {

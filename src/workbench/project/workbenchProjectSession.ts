@@ -1,3 +1,7 @@
+import equal from 'fast-deep-equal'
+import { persistableCategoryViewports } from '../../../electron/shared/canvas/canvasViewports'
+import { logRendererWarn } from '../../desktop/rendererLog'
+import type { SaveProjectRecordOptions } from './projectRepository'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { readCanvasScopeStamp } from '../generationCanvas/store/canvasGuards'
 import { useShotVerifyStore } from '../generationCanvas/agent/shotVerifyStore'
@@ -25,7 +29,10 @@ export function restoreWorkbenchProjectPayload(payload: WorkbenchProjectPayload,
     payload.workbenchDocuments ?? (payload.workbenchDocument ? [payload.workbenchDocument] : []),
     payload.activeDocumentId ?? null,
   )
-  useWorkbenchStore.setState({ timelineHistory: createTimelineHistory(), detachedTimelineClips: {} })
+  useWorkbenchStore.setState({
+    timelineHistory: createTimelineHistory(), detachedTimelineClips: {},
+    categoryViewports: payload.categoryViewports ?? {},
+  })
   useWorkbenchStore.getState().setTimeline(payload.timeline)
   useWorkbenchStore.getState().setCategories(payload.categories)
   // P4：恢复整套分镜方案映射。用 hydrateStoryboardDesigns（非 setStoryboardPlan）载入不标脏。
@@ -59,9 +66,7 @@ export function replayCanvasRecoveryTail(projectId: string, payload: WorkbenchPr
   beginCanvasEventSession(projectId, tail[tail.length - 1]?.seq ?? payload.generationCanvasLastSeq ?? 0, { nodes, edges, groups })
 }
 
-export type WorkbenchProjectSaveOptions = {
-  previousRecord?: WorkbenchProjectRecordV1 | null
-}
+export type WorkbenchProjectSaveOptions = SaveProjectRecordOptions
 
 export type WorkbenchProjectSaveFn = (
   projectId: string,
@@ -72,11 +77,11 @@ export type WorkbenchProjectSaveFn = (
 type ActiveWorkbenchProjectSaveTarget = {
   projectId: string
   canPersist: () => boolean
-  persist: () => Promise<WorkbenchProjectRecordV1 | null>
+  persist: (reason?: 'close') => Promise<WorkbenchProjectRecordV1 | null>
 }
 
 let activeWorkbenchProjectSaveTarget: ActiveWorkbenchProjectSaveTarget | null = null
-const projectSaveOwners = new Map<ActiveWorkbenchProjectSaveTarget, () => Promise<WorkbenchProjectRecordV1 | null>>()
+const projectSaveOwners = new Map<ActiveWorkbenchProjectSaveTarget, ActiveWorkbenchProjectSaveTarget['persist']>()
 const activeWorkbenchProjectSaveTargetListeners = new Set<() => void>()
 const ACTIVE_PROJECT_SAVE_TARGET_WAIT_MS = 5_000
 
@@ -142,7 +147,7 @@ export function waitForActiveWorkbenchProjectSaveTarget(projectId: string): bool
   })
 }
 
-export async function persistActiveWorkbenchProjectNow(): Promise<WorkbenchProjectRecordV1 | null> {
+export async function persistActiveWorkbenchProjectNow(reason?: 'close'): Promise<WorkbenchProjectRecordV1 | null> {
   const current = activeWorkbenchProjectSaveTarget
   const target = current?.canPersist() ? current : null
   // UI hydration may clear activeProject before the outgoing subscription is
@@ -150,13 +155,13 @@ export async function persistActiveWorkbenchProjectNow(): Promise<WorkbenchProje
   const previous = [...projectSaveOwners].filter(([owner]) => owner !== target)
   if (previous.length) await Promise.all(previous.map(([, flush]) => flush()))
   if (!target) return null
-  if (activeWorkbenchProjectSaveTarget === target && target.canPersist()) return target.persist()
+  if (activeWorkbenchProjectSaveTarget === target && target.canPersist()) return target.persist(reason)
   return projectSaveOwners.get(target)?.() ?? null
 }
 
 /** OS shutdown drains every owner, including failed writes from outgoing projects. */
 export async function flushPendingWorkbenchProjectSaves(): Promise<void> {
-  const results = await Promise.allSettled([...projectSaveOwners.values()].map((flush) => flush()))
+  const results = await Promise.allSettled([...projectSaveOwners.values()].map((flush) => flush('close')))
   const failed = results.find((result) => result.status === 'rejected')
   if (failed) throw (failed as PromiseRejectedResult).reason
 }
@@ -178,12 +183,13 @@ export type WorkbenchProjectPersistenceOptions = {
 }
 
 type QueuedWorkbenchProjectSave = {
-  cursor: ReturnType<typeof captureCanvasEventCursor>
   projectId: string
   payload: WorkbenchProjectPayload
-  previousRecord?: WorkbenchProjectRecordV1 | null
   useLatestReceipt?: boolean
-}
+} & (
+  | { viewportsOnly: true; previousRecord: WorkbenchProjectRecordV1 }
+  | { viewportsOnly?: false; cursor: ReturnType<typeof captureCanvasEventCursor> }
+)
 
 const PROJECT_SAVE_DEBOUNCE_MS = 700
 
@@ -207,6 +213,24 @@ function createProjectSaveQueue(input: {
     waiters.forEach((resolve) => resolve())
   }
 
+  const write = async (next: QueuedWorkbenchProjectSave) => {
+    if (next.viewportsOnly) {
+      // 退出只补写视角。失败不能占用内容失败状态，否则 dispose 还会重试并阻止退出。
+      try {
+        return await input.saveProject(next.projectId, next.payload, { viewportsOnly: true, previousRecord: next.previousRecord })
+      } catch (error: unknown) {
+        logRendererWarn('project-viewport-save-failed', { projectId: next.projectId }, error)
+        return null
+      }
+    }
+    const cursor = next.cursor()
+    if (typeof cursor === 'number') next.payload.generationCanvasLastSeq = cursor
+    else if (!next.useLatestReceipt) next.payload.generationCanvasLastSeq = await cursor
+    return next.useLatestReceipt
+      ? input.saveProject(next.projectId, next.payload, { previousRecord: input.receipt.savedRecord })
+      : input.saveProject(next.projectId, next.payload)
+  }
+
   const drain = async (): Promise<void> => {
     if (running) return
     running = true
@@ -215,16 +239,8 @@ function createProjectSaveQueue(input: {
         const next = pending
         pending = null
         try {
-          const cursor = next.cursor()
-          if (typeof cursor === 'number') {
-            next.payload.generationCanvasLastSeq = cursor
-          } else if (!next.useLatestReceipt && next.previousRecord === undefined) {
-            next.payload.generationCanvasLastSeq = await cursor
-          }
-          const previousRecord = next.useLatestReceipt ? (input.receipt.savedRecord ?? null) : next.previousRecord
-          const saved = previousRecord !== undefined
-            ? await input.saveProject(next.projectId, next.payload, { previousRecord })
-            : await input.saveProject(next.projectId, next.payload)
+          const saved = await write(next)
+          if (saved === null) continue
           input.receipt.savedRecord = saved
           failed = false
           if (input.isActive()) input.onSaved(saved)
@@ -278,17 +294,37 @@ export function subscribeWorkbenchProjectPersistence(options: WorkbenchProjectPe
     onSaveError: options.onSaveError,
     isActive: () => !disposed && ownsRuntime(),
   })
-  const flushOwned = async (): Promise<WorkbenchProjectRecordV1 | null> => {
+  // 只更新仍属本项目、尚未发出的快照。切项目后的清理绝不从新项目取值。
+  const withLatestView = (save: QueuedWorkbenchProjectSave) => {
+    const live = !disposed && ownsRuntime() ? useWorkbenchStore.getState().categoryViewports : save.payload.categoryViewports
+    const categoryViewports = persistableCategoryViewports(live ?? {}, receipt.savedRecord?.payload?.categoryViewports)
+    return { ...save, payload: { ...save.payload, categoryViewports } }
+  }
+  const flushOwned = async (reason?: 'close'): Promise<WorkbenchProjectRecordV1 | null> => {
     let record: WorkbenchProjectRecordV1 | null
     // An edit can land while the write is awaited (saveIfReady re-arms saveScheduled): catch up until
     // nothing is owed, otherwise the newest edit would only have a debounce timer left.
     do {
       if (saveTimer) { clearTimeout(saveTimer); saveTimer = null }
       if ((saveScheduled || saveQueue.hasFailed()) && ownedSave) {
-        saveQueue.enqueue(ownedSave)
+        saveQueue.enqueue(withLatestView(ownedSave))
       }
       saveScheduled = false
       record = await saveQueue.flush()
+      // 仅在退出时补记用户留下的视角。等待在途内容保存后再比较，避免覆盖新回执或多写一次。
+      if (reason === 'close' && record && !saveScheduled && !disposed && ownsRuntime()) {
+        const views = persistableCategoryViewports(useWorkbenchStore.getState().categoryViewports)
+        const stored = record.payload.categoryViewports
+        // 只发用户改过的分类，其他分类以写锁内读到的盘上版本为准。
+        const changed = Object.entries(views).filter(([id, view]) => !equal(view, stored?.[id]))
+        if (changed.length) {
+          saveQueue.enqueue({
+            projectId: options.projectId, viewportsOnly: true, previousRecord: record,
+            payload: { ...record.payload, categoryViewports: Object.fromEntries(changed) },
+          })
+          record = await saveQueue.flush()
+        }
+      }
     } while (saveScheduled && !disposed)
     if (disposed) projectSaveOwners.delete(target)
     return record
@@ -300,7 +336,7 @@ export function subscribeWorkbenchProjectPersistence(options: WorkbenchProjectPe
     }
     saveScheduled = false
     if (disposed || !ownedSave) return
-    saveQueue.enqueue(ownedSave)
+    saveQueue.enqueue(withLatestView(ownedSave))
   }
   const flushPendingSave = () => {
     if (!saveScheduled || disposed || !ownedSave) return
@@ -312,7 +348,7 @@ export function subscribeWorkbenchProjectPersistence(options: WorkbenchProjectPe
     // 页面卸载/重载（pagehide/beforeunload）统一经 saveQueue 排队发 IPC：
     // 无在途写时 drain() 在事件同步栈内直接调用 saveProject；有在途写时等前写落盘并取最新
     // receipt.savedRecord 接续下发，失败经 onSaveError 报出，避免双发竞态与吞错。
-    saveQueue.enqueue({ ...ownedSave, useLatestReceipt: true })
+    saveQueue.enqueue({ ...withLatestView(ownedSave), useLatestReceipt: true })
   }
   const saveIfReady = () => {
     // The restored stores can receive edits while React is still opening the Agent lane.
@@ -332,7 +368,7 @@ export function subscribeWorkbenchProjectPersistence(options: WorkbenchProjectPe
   // Store listeners run inside set(), before the action emits its gesture. Pair that
   // gesture only with the document it describes, even if a later write is transient.
   const unsubscribeGesture = onAfterCanvasGesture((projectId) => {
-    if (projectId !== options.projectId || !ownedSave || !options.canPersist()) return
+    if (projectId !== options.projectId || !ownedSave || ownedSave.viewportsOnly || !options.canPersist()) return
     const { nodes, edges, groups } = useGenerationCanvasStore.getState()
     const snapshot = ownedSave.payload.generationCanvas
     if (snapshot.nodes === nodes && snapshot.edges === edges && snapshot.groups === groups) {
