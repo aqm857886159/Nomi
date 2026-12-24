@@ -113,11 +113,11 @@ describe("全目录普查（档案 × 变体 × 供应商分层 × 模式）", (
         const hasLandscape = control.options.some(({ value, text }) => sameAspectRatio(value, "16:9") || sameAspectRatio(text, "16:9"));
         const hasPortrait = control.options.some(({ value, text }) => sameAspectRatio(value, "9:16") || sameAspectRatio(text, "9:16"));
         if (isAspectRatioControl(dynamic)) {
-          if (hasLandscape) expect(videoAspectDefaultPatch([dynamic], "16:9"), combo.id).not.toEqual({});
-          if (hasPortrait) expect(videoAspectDefaultPatch([dynamic], "9:16"), combo.id).not.toEqual({});
+          if (hasLandscape) expect(videoAspectDefaultPatch([dynamic], { otherRatios: [] }), combo.id).not.toEqual({});
+          if (hasPortrait) expect(videoAspectDefaultPatch([dynamic], { otherRatios: [9 / 16] }), combo.id).not.toEqual({});
         } else {
-          expect(videoAspectDefaultPatch([dynamic], "16:9"), `${combo.id}:${control.key}`).toEqual({});
-          expect(videoAspectDefaultPatch([dynamic], "9:16"), `${combo.id}:${control.key}`).toEqual({});
+          expect(videoAspectDefaultPatch([dynamic], { otherRatios: [] }), `${combo.id}:${control.key}`).toEqual({});
+          expect(videoAspectDefaultPatch([dynamic], { otherRatios: [9 / 16] }), `${combo.id}:${control.key}`).toEqual({});
         }
       }
     }

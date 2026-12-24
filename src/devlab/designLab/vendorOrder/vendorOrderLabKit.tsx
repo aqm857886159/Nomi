@@ -58,7 +58,7 @@ export function ModelPickerStage({
   // 而且取景台自己变成「看着能点、其实是张图」——那就又是一份骗人的证据。
   const [picked, setPicked] = React.useState(selected)
   React.useEffect(() => { setPicked(selected) }, [selected])
-  // 菜单整个由**生产那份**算出（行、顺序、底部「隐藏模型 N」的 N 都是它给的），夹具里不写死任何一个数。
+  // 菜单整个由**生产那份**算出（行、顺序、底部管理入口的隐藏数量 都是它给的），夹具里不写死任何一个数。
   const menu = React.useMemo(
     () => buildModelMenu(
       dedupeModelOptions([...models]),

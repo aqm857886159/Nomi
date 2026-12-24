@@ -129,6 +129,10 @@ export function fitEditingBounds(bounds: CanvasFitRect, view: FocusViewRect, edi
     zoom = low
     content = editingFootprint(bounds, zoom, editor, true)
   }
+  // 开场全览即使缩到下限仍装不下时，从第一张开始看。恰好装得下仍居中。
+  if (!editor && zoom === CANVAS_MIN_ZOOM && (content.width > view.width || content.height > view.height)) {
+    return { zoom, x: view.left + CANVAS_FOCUS_PADDING - content.left, y: view.top + CANVAS_FOCUS_PADDING - content.top }
+  }
   const boundsLeft = bounds.x * zoom
   const boundsWidth = bounds.width * zoom
   let x = view.left + (view.width - boundsWidth) / 2 - boundsLeft

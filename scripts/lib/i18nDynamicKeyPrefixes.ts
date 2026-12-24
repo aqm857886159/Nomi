@@ -140,6 +140,7 @@ export const DYNAMIC_KEY_PREFIXES: DynamicPrefix[] = [
   { prefix: 'generationCommon.spend.cost.units', why: '动态: 花费单位;枚举来源: spendConfirm 的 kind(spend.cost.units.* 词条)' },
   // ── timelineEditor ──
   { prefix: 'timelineEditor.transition.types', why: '动态: 转场类型;枚举来源: 时间线转场 type 集(transition.types.* 词条)' },
+  { prefix: 'timelineEditor.transition.reasons', why: '动态: 转场放不出来的原因;枚举来源: timelineVisualFeedback.ts 的 TimelineTransitionFeedbackReason(transition.reasons.* 词条)' },
   // ── director(导演台 V2)──
   { prefix: 'director.topbar', why: '动态: 顶栏工具名;枚举来源: TopBar 的 TOOL_KEYS(select/translate/rotate/scale → topbar.* 词条)' },
   { prefix: 'director.cameraPreset', why: '动态: 机位预设 id;枚举来源: model/cameraPresets.ts 的 CAMERA_PRESETS[].id(cameraPreset.* 词条)' },

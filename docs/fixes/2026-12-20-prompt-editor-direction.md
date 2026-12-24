@@ -68,3 +68,11 @@
 创作者应能在可编辑且已绑定菜单的输入框里插入斜杠，缺少绑定时能看到原因。文稿和画布共用 useAiRewrite 签入项目与文档身份，避免换文档后接受旧结果。候选浮层沿用设计系统的 trackAnchoredPopover，由编辑器结束匹配时卸载。项目读口仍只有一处，模型调用仍在点击时单独签发。
 
 自写登记 site-live-demo-track 的第一选择是接入现成导览。按登记中的 [Driver.js API](https://driverjs.com/docs/api) 对照，导览高亮不能完成在访客浏览器里操作真实编辑器、校验结果并随时交还控制权的整段流程。保留现有演示播放器，把桌面端动作判定移到独立的 desktopOnly.ts，播放器和双语回归测试共用同一个判定。删掉判定会让访客点击提交后失去提示。2027-01-21 复核替换条件，若导览库能在网页内完成上述三步就迁移。同期复跑 promptSuggestionMenu 和三个结构守卫，要求可用入口能选中技能、不可用入口有原因、桌面提交受拦且帮写入口可打开，任何一项失败就重开。
+
+### 2026-12-25 同一编辑器内切换语言
+
+创作者切换语言后，读屏应立即读出当前语言的输入框名称，草稿、光标和选区留在原处（⑫）。最近两次文稿修复 b75ed75b49、baf0708b2b 处理外部写入。本次与 de20cf585e 的锁定往返同属会话内变化，漏测的是挂载后换语言。修前在 `src/workbench/assets/promptSuggestionMenu.test.tsx` 中切到英文，无论光标还是选区，原节点都还叫「给 Nomi 的消息」。
+
+`PromptEditor.tsx:141` 已重算属性。[TipTap React 的 useEditor](https://github.com/ueberdosis/tiptap/blob/main/packages/react/src/useEditor.ts) 在非空依赖保持不变时跳过选项更新（本仓 3.35.2 的 useEditor.ts:225–268）。把名称加进依赖会重建编辑器，手改 DOM 又会让下一次视图刷新用回旧值。沿用 `useNomiTiptapEditor` 统一调用 [setOptions](https://tiptap.dev/docs/editor/api/editor#setoptions)，让 ProseMirror 在原视图上更新属性。无需迁移草稿。
+
+2027-01-24 复跑上述测试的中英往返与画布锁定往返。任一名称滞后、节点被换、编辑被禁用、草稿或选区改变均重开。分镜的镜号也会改变可访问名，复查时在同一镜头上改序并核对名称。

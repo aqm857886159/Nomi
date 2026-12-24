@@ -27,7 +27,10 @@ function open(argv) {
   if (!file || file === '-' || tokens.filter(t => t.name === 'body-file').length !== 1) throw new Error('需要一份 --body-file <路径>')
   const body = readFileSync(file, 'utf8')
   // 首次创建没有 PR 时间。按现行规则校验编辑和创建，禁止 gh pr view 或继承旧正文。
-  const env = { ...process.env, NOMI_PR_BODY: body, PR_JUDGEMENT_CREATED_AT: new Date().toISOString() }
+  const env = {
+    ...process.env, NOMI_PR_BODY: body, PR_JUDGEMENT_CREATED_AT: new Date().toISOString(),
+    ...(values.title ? { NOMI_PR_TITLE: values.title } : {}),
+  }
   const checks = ['push', 'merge'].map(stage => {
     const result = spawnSync(process.execPath, [path.join(import.meta.dirname, 'check-pr-judgement.mjs'), `--stage=${stage}`,
       // 创建时还没有 PR 号，账本的 fixedInPr 填不出来；edit 时编号已有，照旧按合并档。

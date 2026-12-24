@@ -3,7 +3,7 @@ import { assetSourceId } from './clipSource'
 import type { TimelineClip, TimelineClipType } from './timelineTypes'
 import i18n from '../../i18n'
 
-const DEFAULT_DURATION_SECONDS: Record<TimelineClipType, number> = {
+export const DEFAULT_DURATION_SECONDS: Record<TimelineClipType, number> = {
   image: 3,
   video: 5,
   audio: 10,

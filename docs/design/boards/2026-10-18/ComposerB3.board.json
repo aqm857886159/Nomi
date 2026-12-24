@@ -726,7 +726,7 @@
     },
     {
       "id": "modelmenu.footer-hide",
-      "label": "模型菜单 · 底部「隐藏模型」",
+      "label": "模型菜单 · 底部「管理显示与排序」",
       "change": "restyle",
       "anchor": "未定",
       "status": "implemented",
@@ -735,7 +735,7 @@
         "zh-en",
         "dark"
       ],
-      "note": "「更多旧模型」折叠、隐藏数量脚注按现状保留（MODEL-05）",
+      "note": "#2118 A：折叠数与隐藏数分开，底栏直达整理页，见 ModelSurfaces/picker.hidden-footer",
       "assertions": ["board:ComposerB3/modelmenu.footer-hide"]
     },
     {

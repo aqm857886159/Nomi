@@ -1,5 +1,4 @@
 import { refuseArgument } from "./transportFailure";
-import { pinAssetReference } from "./semanticGenerationCandidate";
 import { createDocumentPlanAuthoring, dispatchDocumentAuthoringCapability, readOperationAllowMissing, startSealedGenerationOperation } from './generationDocumentPlan';
 import { GenerationOperationNotFoundError } from '../productionRun/productionRunErrors';
 import { generationTaskReference } from '../shared/agentCapabilities/taskReference';
@@ -32,7 +31,7 @@ import type { ProjectAgentApprovalPolicy } from "../shared/agentCapabilities/cap
 import { GenerationProviderCapabilityError } from "./generationRuntimeAdapter";
 import { resolveGenerationPlan } from "../shared/videoCapabilities/planResolver";
 import { generationResolveInputSchema } from "../shared/agentCapabilities/generation";
-import { executeCanvasPlanPatchBatch, normalizeStoredDraft } from "./generationPlanPatch";
+import { executeCanvasPlanPatchBatch, normalizeStoredDraft, resolvePatchReferencesFor } from "./generationPlanPatch";
 import { declaredDefaultDeviations } from "./semanticGenerationCandidate";
 import { createDraftAdmission, persistCreatedDraft } from "./generationDraftAdmission";
 import type { DraftParameterAdjustment } from "./generationAuthoredDuration";
@@ -138,19 +137,6 @@ function compileCandidateContract(
     ...videoCompileOptions(candidate, deps.videoModelCandidates),
     ...(referenceSourceUrls ? { referenceSourceUrls } : {}),
   });
-}
-
-/** patch 入口的参考素材身份补齐。与 create 那条同一个解析器，只是调用点不同。 */
-function resolvePatchReferencesFor(
-  deps: GenerationPlanningCallDependencies,
-  projectId: string,
-  value: unknown,
-): PlanCandidate["references"] {
-  if (!Array.isArray(value)) refuseArgument("references must be an array of asset ids.");
-  const resolve = deps.resolveAssetReferenceIdentity;
-  return generationCandidateSchema.shape.references.parse(
-    value.map((item) => pinAssetReference(item, resolve ? (assetId: string) => resolve(projectId, assetId) : undefined)),
-  ) as PlanCandidate["references"];
 }
 
 function resolvePlanAdvisory(deps: GenerationPlanningCallDependencies, params: Record<string, unknown>): unknown {
@@ -338,6 +324,7 @@ async function handlePlanPatchOperation(
     videoModelCandidates: ctx.deps.videoModelCandidates,
     defaultModelForTaskKind: ctx.deps.defaultModelForTaskKind,
     resolvePatchReferences: ctx.resolvePatchReferences,
+    resolveAsset: assetId => ctx.deps.resolveAssetReferenceIdentity?.(lease.projectId, assetId),
     applyPatch: (patch, now, shotId, envelope) => ctx.deps.operations.patch(lease.projectId, operationId, patch, now, shotId, input.storyboardTarget, envelope),
   });
 }
@@ -565,8 +552,16 @@ export function createGenerationPlanningHandler<Call extends GenerationCallCatal
     if (prepareAuthorization) inCall.prepareAuthorization = (prepare) => prepareAuthorization(prepare, call);
     if (start) inCall.start = (operation, lease) => start(operation, lease, call);
     if (reconcile) inCall.reconcile = (operation, outcome, lease) => reconcile(operation, outcome, lease, call);
+    // Pinning and frame selection read the same asset snapshot within this call. Hash each file once.
+    const resolve = shared.resolveAssetReferenceIdentity;
+    const assets = new Map<string, ReturnType<NonNullable<typeof resolve>>>();
     return planningForCall({
       ...shared,
+      ...(resolve ? { resolveAssetReferenceIdentity: (projectId: string, assetId: string) => {
+        const key = JSON.stringify([projectId, assetId]);
+        if (!assets.has(key)) assets.set(key, resolve(projectId, assetId));
+        return assets.get(key);
+      } } : {}),
       registry: call.registry,
       providerReadiness: call.providerReadiness,
       resolveShotPrice: call.resolveShotPrice,
