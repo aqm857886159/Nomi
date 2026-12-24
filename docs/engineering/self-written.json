@@ -1507,6 +1507,10 @@
       "reason": "多供应商模型目录、中转地址、单价换算与各家供应商适配：Nomi 的供应商面，没有第三方等价物"
     },
     {
+      "path": "electron/catalog/seedModelMeta.ts",
+      "reason": "多供应商模型目录、中转地址、单价换算与各家供应商适配：Nomi 的供应商面，没有第三方等价物"
+    },
+    {
       "path": "electron/catalog/seedModelIdentity.ts",
       "reason": "多供应商模型目录、中转地址、单价换算与各家供应商适配：Nomi 的供应商面，没有第三方等价物"
     },
