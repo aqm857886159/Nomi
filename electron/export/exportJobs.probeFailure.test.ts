@@ -42,7 +42,7 @@ const PROJECT_ID = "probe-failure-project";
 let tempRoot = "";
 
 type AssetKind = "image" | "video" | "audio";
-type AssetSpec = { kind: AssetKind; fileName: string; url?: string; name?: string };
+type AssetSpec = { kind: AssetKind; fileName: string; url?: string };
 
 function seedAsset(fileName: string): string {
   const dir = path.join(tempRoot, "assets", "imported");
@@ -56,7 +56,7 @@ function manifestWithAssets(specs: AssetSpec[], clipAudio?: Record<string, unkno
   const assets: Record<string, Record<string, unknown>> = {};
   const tracks = specs.map((spec, index) => {
     const assetId = `asset-${index}`;
-    assets[assetId] = { id: assetId, name: spec.name, kind: spec.kind, url: spec.url ?? seedAsset(spec.fileName) };
+    assets[assetId] = { id: assetId, kind: spec.kind, name: `镜头：${spec.fileName}`, url: spec.url ?? seedAsset(spec.fileName) };
     return {
       id: `track-${index}`,
       kind: spec.kind,
@@ -215,7 +215,7 @@ describe("successful probes export exactly as before", () => {
     ]);
 
     await expect(startExportJob({ projectId: PROJECT_ID, manifest, outputName: "out" }))
-      .rejects.toMatchObject({ code: "asset_unreadable", message: desktopT("export.assetUnreadable", { clips: "0:00 处的「bgm.m4a」" }) });
+      .rejects.toMatchObject({ code: "asset_unreadable", message: desktopT("export.assetUnreadable", { clips: "0:00 处的「镜头：bgm.m4a」", formats: "" }) });
     expect(listExportJobs(await identity())).toEqual([]);
   });
 });
@@ -250,7 +250,7 @@ describe("manifests that can never become a film", () => {
     const manifest = manifestWithAssets([
       { kind: "video", fileName: "local.mp4" },
       { kind: "video", fileName: "remote.mp4", url: "https://example.invalid/remote.mp4?sign=secret" },
-      { kind: "audio", name: "片尾曲", fileName: "deleted.m4a", url: `nomi-local://asset/${PROJECT_ID}/assets/deleted.m4a` },
+      { kind: "audio", fileName: "deleted.m4a", url: `nomi-local://asset/${PROJECT_ID}/assets/deleted.m4a` },
     ]);
 
     await expect(startExportJob({
@@ -259,7 +259,7 @@ describe("manifests that can never become a film", () => {
       outputName: "out",
     })).rejects.toMatchObject({
       code: "asset_unreadable",
-      message: desktopT("export.assetUnreadable", { clips: "0:00 处的「remote.mp4」、0:00 处的「片尾曲」" }),
+      message: desktopT("export.assetUnreadable", { clips: "0:00 处的「镜头：remote.mp4」、0:00 处的「镜头：deleted.m4a」", formats: "" }),
     });
     expect(renderFilm).not.toHaveBeenCalled();
     expect(listExportJobs(await identity())).toEqual([]);

@@ -17,7 +17,6 @@
     "electron/assets/projectAssetImportDedup.test.ts",
     "electron/assets/projectAssetStore.publishIdentity.test.ts",
     "electron/assets/projectAssetStore.test.ts",
-    "electron/assets/projectCacheFile.test.ts",
     "electron/assets/scratchCleanup.staging.test.ts",
     "electron/attentionSoundPlayer.test.ts",
     "electron/browser/media/browserImportCommit.test.ts",

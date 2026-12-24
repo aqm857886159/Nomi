@@ -1050,3 +1050,5 @@
 - [2026-12-18-agent-task-card-removal](2026-12-18-agent-task-card-removal.md)
 - [2026-12-18-progress-by-source](2026-12-18-progress-by-source.md)
 - [2026-12-23-export-one-render-path](2026-12-23-export-one-render-path.md)
+- [2026-12-23-timeline-look-clips](2026-12-23-timeline-look-clips.md)
+- [2026-12-23-timeline-look-states](2026-12-23-timeline-look-states.md)

@@ -102,7 +102,7 @@ describe("renderFilm", () => {
       manifest: {
         version: 1, projectId: "p", createdAt: "2026-12-23T00:00:00.000Z", profile: { ...profile, ...silent },
         timeline: { fps: 30, durationFrames: 60, range: { startFrame: 0, endFrame: 60 }, tracks: [{ id: "t", kind: "image", clips: [{ id: "c", assetId: "still", startFrame: 0, endFrame: 60 }] }] },
-        assets: { still: { id: "still", kind: "image", absolutePath: still } },
+        assets: { still: { id: "still", name: "镜 03", kind: "image", absolutePath: still } },
       },
       plan: { ...plan, inputs: [{ assetId: "still", path: still, kind: "image", inputArgs: [] }], audioOutputLabel: undefined },
       textImages: [{ path: "text-overlay-0.png", png: Buffer.from("caption") }],
@@ -163,7 +163,7 @@ describe("renderFilm", () => {
 
     it("names the clip whose file was deleted while rendering", async () => {
       ffmpegIs(`${half} fs.rmSync(${JSON.stringify(film.manifest.assets.still.absolutePath)}); process.exitCode = 1;`);
-      await expect(render()).rejects.toMatchObject({ code: "missing_file", message: desktopT("export.assetGone", { clips: desktopT("export.clipAt", { time: "0:00", name: "海边.png" }) }) });
+      await expect(render()).rejects.toMatchObject({ code: "missing_file", message: desktopT("export.assetGone", { clips: desktopT("export.clipAt", { time: "0:00", name: "镜 03" }) }) });
     });
 
     it("says the disk is full, whether ffmpeg or Nomi hits it first", async () => {

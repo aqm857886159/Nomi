@@ -37,7 +37,7 @@ async function exercise(ctx, mcp, leaseHandle) {
   const { createTimelineLaneTools } = load('../../../electron/agentLane/laneTimelineTools.ts', import.meta.url)
   const { previewMetadataSchema, previewResultSchema } = load('../../../electron/shared/agentCapabilities/timelineRead.ts', import.meta.url)
   const { FILM_IMAGE_MAX_BASE64, filmSheetLayout } = load('../../../electron/shared/agentCapabilities/filmSheet.ts', import.meta.url)
-  const { frameTimecode } = load('../../../src/workbench/generationCanvas/nodes/frameTimecode.ts', import.meta.url)
+  const { timelineTimecodePrecise } = load('../../../src/workbench/timeline/timelineTimecode.ts', import.meta.url)
   const read = args => mcp.callToolOrThrow('nomi_read', { leaseHandle, ...args })
   const revisionNow = async () => (await read({ target: 'timeline' })).structuredContent.revision
   /** 外部那条：图单独一块，其余和应用内的一字不差。 */
@@ -71,7 +71,7 @@ async function exercise(ctx, mcp, leaseHandle) {
     assert.deepEqual([facts.projectId, facts.revision, facts.aspectRatio, facts.startFrame, facts.endFrame],
       [projectId, expectedRevision, '16:9', range.startFrame ?? 0, range.endFrame ?? 24])
     // 干净的真素材：一处都不许报坏，也不许没看过。
-    const time = [facts.startFrame, facts.endFrame].map(frame => frameTimecode(frame / 24, 2)).join('-')
+    const time = [facts.startFrame, facts.endFrame].map(frame => timelineTimecodePrecise(frame, 24)).join('-')
     assert.deepEqual(facts.findings, [{ clipId, startFrame: facts.startFrame, endFrame: facts.endFrame, time, verdict: 'usable' }])
     const { cells, width, height } = facts.picture
     assert.ok(cells.length > 1 || facts.endFrame - facts.startFrame === 1, 'whole_film_needs_more_than_one_cell')

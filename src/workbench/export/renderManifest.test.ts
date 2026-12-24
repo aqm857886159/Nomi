@@ -83,20 +83,6 @@ describe('buildRenderManifestRequest', () => {
     expect(request.diagnostics.warnings).toContain('Timeline has no image or video clips to render.')
   })
 
-  it('每份素材带着它第一次出现那段在时间轴上的名字；没名字的不带', () => {
-    const clips = [
-      makeClip({ id: 'again', label: '回忆', startFrame: 90, endFrame: 120 }),
-      makeClip({ id: 'first', label: '雨夜' }),
-      makeClip({ id: 'plain', label: '', url: 'file:///project/media/plain.mp4', startFrame: 50, endFrame: 80 }),
-    ]
-    const { assets, timeline } = buildRenderManifestRequest({
-      projectId: 'project-1', timeline: makeTimeline([{ id: 'videoTrack', type: 'visual', label: 'Video', clips }]),
-      aspectRatio: '16:9', resolution: '1080p', quality: 'standard', preset: 'publish',
-    })
-    expect(Object.values(assets).map((asset) => asset.name).sort()).toEqual(['雨夜', undefined])
-    expect(JSON.stringify(timeline)).not.toMatch(/雨夜|回忆/)
-  })
-
   it('maps clip trim offsets to the source frame window [offsetStart, frameCount - offsetEnd]', () => {
     // 裁掉头 12、尾 20 帧的 100 帧素材 → 源窗口 [12, 80]（offset* 是裁帧数，不是源位置）。
     const clip = makeClip({ frameCount: 100, offsetStartFrame: 12, offsetEndFrame: 20 })
@@ -274,6 +260,19 @@ describe('buildRenderManifestRequest', () => {
     expect(Object.keys(request.assets)).toHaveLength(1)
     const clips = request.timeline.tracks[0]?.clips ?? []
     expect(clips[0].assetId).toBe(clips[1].assetId)
+  })
+
+  it('names each asset after the first clip that uses it, and leaves an unnamed one unnamed', () => {
+    const other = 'file:///project/media/other.mp4'
+    const request = buildRenderManifestRequest({
+      projectId: 'project-1',
+      timeline: makeTimeline([{ id: 'videoTrack', type: 'visual', label: 'Video', clips: [
+        makeClip({ id: 'later', label: '镜 02', startFrame: 40, endFrame: 70 }), makeClip({ id: 'first', label: '镜 01' }),
+        makeClip({ id: 'unnamed', label: '', sourceNodeId: 'asset-2', url: other, startFrame: 70, endFrame: 100 }),
+      ] }]),
+      aspectRatio: '16:9', resolution: '1080p', quality: 'standard', preset: 'publish',
+    })
+    expect(Object.values(request.assets).map(({ url, name }) => [url, name])).toEqual([['file:///project/media/clip.mp4', '镜 01'], [other, undefined]])
   })
 
   it('does not fake hasAudio but can carry it from future media probe clip metadata', () => {

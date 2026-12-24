@@ -67,7 +67,7 @@ async function prepareFilm(rawManifest: unknown, projectId: string): Promise<Pre
   const preparing = new AbortController();
   preparingExportAbortControllers.add(preparing);
   try {
-    const { manifest, textImages } = readRenderManifest(rawManifest, projectId);
+    const { manifest, textImages } = await readRenderManifest(rawManifest, projectId);
     // 界面那头每段都存好才交来；没有地址是清单坏了，不是哪个文件读不出。
     const { assets } = rawManifest as { assets: Record<string, { url?: string }> };
     if (Object.values(assets).some(({ url }) => !url)) throw new Error("every asset in an export manifest needs a url");

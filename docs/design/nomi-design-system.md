@@ -227,7 +227,7 @@ Script → Generate → Edit → Preview → Export
 
 | 手法 | 做什么 | 可达性代价 |
 |---|---|---|
-| **分组** | 控件一个不少，只是有了边界和名字 | 0 |
+| **分组** | 控件一个不少，排好次序、拉开距离 | 0 |
 | **去重** | 同功能的多个入口收成一个 | 0（减的是真冗余）|
 | **归位** | 放错地方的搬回它该在的地方 | 0 |
 | **就近** | 情境控件搬到它作用的那个对象旁边 | 0（且常驻条不再抖）|
@@ -235,7 +235,8 @@ Script → Generate → Edit → Preview → Export
 
 配套两条：
 - **动作不许压在内容上。** 半透明浮层按钮盖在图 / 视频 / 画布上 = 永久遮挡用户要看的东西。动作归浮条（浮在卡片*上方*）、归工具栏，别归内容角落。
-- **分段要有名字。** 一条 toolbar 里塞了多类心智时，光加 `w-px` 分隔线不够（实测真机上淡到看不见）——要有底色或标签，让人知道每段管什么。尤其**作用域不同的控件**（改整片 vs 改当前这一段）必须视觉可分。
+- **分组靠次序、距离和看得见的细线，不加带字的盒子。** 只管一段的按钮怎么交代对象，见 C3。
+- **一个面板最多两级底。** 同级的行共用一条很淡的底：贴紧、铺满，看着是一整块。
 
 ### 1.5.4 反例（真实踩过，别重来）
 
@@ -300,11 +301,10 @@ DaVinci Resolve 确实有「选中跟随播放头」，但它是 **opt-in 且默
 
 ### C3 不同作用域不混排
 
-整体级与对象级控件不得在同一条无标签的行里长成同款。跨作用域**必须分组、每组带名字**，
-对象级那组还要**写出当前对象名**（如「这一段 · 镜 3」）、没有对象时整组禁用。
-参考 `PreviewControlBar.tsx`：传输 / 整片 / 这一段 / 叠加 四组。
+整体级与对象级控件分开排，中间隔一根看得见的细线。只对一段起作用的，**没选中就禁用并说原因**；
+作用看不出来的，**把对象写在按钮上**（如「重新生成镜 05」）。参考 `TimelineToolbar.tsx`。
 
-> 真机实测教训：光加 `w-px` 分隔线不够——那 5 道线在真机上淡到基本看不见，等于没分。
+> 细线要在真窗口截图里认得出：`nomi-line` 对白底只有 1.31:1，等于没分；用 `nomi-ink-30`。
 
 ### C4 禁用不做沟通死路
 
@@ -433,6 +433,7 @@ DaVinci Resolve 确实有「选中跟随播放头」，但它是 **opt-in 且默
 **规则 3 · 文字标签的硬约束。**
 动词开头 · **≤4 字** · 不带「请 / 我的 / 使用 / 一下」· **不解释**（解释进 tooltip 或空态）·
 **同一个动作全 app 一个词**（规范词进 [`docs/GLOSSARY.md`「动作词」表](../GLOSSARY.md#动作词按钮--菜单文案的规范动词)）。
+例外只有一颗：空时间轴正中的「按顺序排好 N 个镜头」（协调 2026-12-23）。那里一整块都空着，只有这一颗；怎么排、排几个就是它的后果，得写全。
 
 **规则 4 · 否定动作只有两种画法（2026-10-07 用户拍板，取代 09-10 的「一律 ×」）。**
 ① **标题栏 / 卡片右上角的 ×** = 「关掉这个窗口、不做决定」（等同 Esc），不是「取消」；② **决定栏里文字「取消」**（有主动作的地方必须有它，放在主动作左边，见 §1.9）。不许「不要」「不用」「算了」「No」这类口语词再画第三种。
@@ -452,7 +453,7 @@ DaVinci Resolve 确实有「选中跟随播放头」，但它是 **opt-in 且默
 | ✅ 正例 | 为什么对 |
 |---|---|
 | 付费卡：一组指向元素 + 一行只读摘要；动作行 `取消 · 生成 3 段`（有段已交出去时主按钮说 `生成剩下 2 段`；「不生成 ×」长在每个指向元素上，悬停 / 聚焦时露出；2026-10-25 方案一）| 一张卡一颗确认：主按钮自己说清这一下管几段，数量不在页脚重复出现|
-| 时间轴工具条：分割 / 复制 / 删除 / 撤销 / 重做全是 icon，名字在 hover（`TimelinePanel.tsx:349`）| 五个动作都有公认图形（规则 2 左栏），写字只会把工具条撑长 |
+| 时间轴工具条：撤销 / 重做 / 分割 / 删除 / 吸附 / 看全片全是 icon，名字在 hover，灰着时停上去说为什么；选中才出的「重新生成镜 05」落在左右两组中间的空当里，别的钮一像素不挪（`TimelineToolbar.tsx`）| 都有公认图形（规则 2 左栏），写字只会把工具条撑长；重新生成要说清是哪一镜，才写字 |
 | 弹窗右上角 `×` 只负责关窗口；决定栏里有文字「取消」+ 主动作（§1.9） | 规则 4：否定动作两种画法各管一件事，用户学一次 |
 
 | ❌ 反例 | 错在哪 | 该怎么做 |
@@ -633,8 +634,8 @@ Mantine 组件的 `color` prop 收的是**色板名**（`red` / `grape` / `teal`
 | `--nomi-track-text` | = `--nomi-accent` | 蓝紫 | 文字轨（与 accent 同源）|
 | `--nomi-track-image` | `oklch(0.7 0.13 200)` | 青蓝 | 图片轨 |
 | `--nomi-track-video` | `oklch(0.65 0.13 150)` | 绿 | 视频轨 |
-| `--nomi-snap` | `oklch(0.72 0.18 30)` | 暖橙 | 时间轴吸附反馈（与 accent 蓝互补、对比最大；仅拖动中临时出现）|
-| `--nomi-snap-tag` | `oklch(0.45 0.18 30)` | 深橙 | 吸附标签 |
+| `--nomi-snap` | `oklch(0.67 0.18 30)`（暗 `0.78`）| 暖橙 | 时间轴吸附线（与 accent 蓝互补、对比最大；仅拖动中临时出现）。线上的字用 ink 底 paper 字 |
+| `--nomi-snap-tag` | `oklch(0.45 0.18 30)` | 深橙 | 确认框危险按钮的底（时间轴不再用它）|
 | `--workbench-text` | `oklch(0.56 0.17 305)` | 紫 | 预览时间轴文字轨（字幕/标题卡），与图片轨蓝、视频轨青区分 |
 
 #### 2.1.4 工作区语义色（定义在 tailwind.config.ts addBase `:root`，② 层）
@@ -649,6 +650,10 @@ Mantine 组件的 `color` prop 收的是**色板名**（`red` / `grape` / `teal`
 | `--workbench-danger` / `-soft` / `-ink` | `var(--nomi-danger)` / `-soft` / `-ink` | 错误语义（① 层别名）|
 | `--workbench-warning` / `-soft` / `-ink` | `var(--nomi-warning)` / `-soft` / `-ink` | 警示语义（① 层别名）|
 | `--workbench-video` / `-soft` | `#00a886` / `rgba(0,168,134,.11)` | 视频轨青 |
+| `--workbench-lane` | ink 2.4% 兑 paper | 时间轴一行的底 |
+| `--workbench-video-head` / `-wave-bg` / `-wave` | 视频轨青 26% / 11% 兑 paper；波形亮色 70% 兑 ink、暗色 78% 兑 paper | 画面片段：名字条 / 声音层底 / 波形 |
+| `--workbench-audio-head` / `-wave-bg` / `-wave` | 配乐紫 40% / 20% 兑 paper；波形 80% 兑 ink（暗色兑白）| 配乐片段：名字条 / 声音层底 / 波形 |
+| `--workbench-text-head` | 字幕紫 30% 兑 paper | 字幕片段的底 |
 | `--workbench-hover` | `rgba(60,60,67,.06)` | 通用 hover 底 |
 | `--workbench-pressed` | `rgba(60,60,67,.09)` | 通用按下底 |
 | `--workbench-backdrop` | `rgba(29,29,31,.16)` | 弹层遮罩 |
@@ -833,9 +838,11 @@ Tailwind 标准 spacing 已经是 4 的倍数（`p-1` = 4px、`gap-3` = 12px）�
 
 ### 3.4 表单 forms
 
-`DesignCheckbox` / `DesignTextInput` / `DesignTextarea` / `DesignNumberInput` / `DesignSegmentedControl` / `DesignSwitch`。Mantine-backed 一致风格。
+`DesignCheckbox` / `DesignTextInput` / `DesignTextarea` / `DesignNumberInput` / `DesignSegmentedControl` / `DesignSwitch` / `DesignSlider`。Mantine-backed 一致风格。
 **没有 `DesignSelect`**（旧文列过，它从不存在）——选择器用 `NomiSelect`（27 个文件在用）。
 2026-09-07 删除 `DesignFileInput`：生产 0 调用，而全仓 13 处文件选择走的是「隐藏 `<input type="file">` + 自己的按钮」，与 Mantine 的可见文本框不是同一形态。
+
+**`DesignSlider`**（`design/forms.tsx`，Mantine Slider）：2 像素细轨 + 12 的圆钮，整条 24 高都按得到；宽度经 className 给，数值由调用方写在旁边，不弹气泡。属性栏的滑杆都用它；预览条音量和画布上还有约 10 处原生 `<input type="range">` 没换。一行里标签不折行，窄了先让滑杆变短，读数和数字框不缩。
 
 **`DesignSearchInput`**（`design/searchInput.tsx`）：搜索框（搜索图标 + pill 描边 + accent 聚焦光环），**7 个文件已收口**；另有 3 处更小的内嵌过滤框（`ModelEnableEditor.tsx:92` / `ComfyuiTemplateLibrary.tsx:144` / `AssetPicker.tsx:79`）尚未收口——它们比 `size='sm'` 还矮，要收得先加一档更紧凑的 size。`size='sm'`(h-[30px] 紧凑面板)/`'md'`(h-9 宽松页)；宽度经 className 给。（注：Mantine 的 `DesignTextInput` 没有搜索图标，不适合做搜索框——用这个。`tc-*` 残留钩子已于 2026-09-07 全数删除，只留走查锚点 `tc-action-card`。）
 

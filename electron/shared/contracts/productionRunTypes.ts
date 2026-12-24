@@ -285,6 +285,8 @@ export type GenerationHandOverFailure = {
   kind: "parameter_rejected" | "not_sent";
   /** 语义码（如 `provider_rejected`、`director_preview_blocked`、`node_generation_in_flight`），只给卡选文案用。 */
   code: string;
+  /** 发送前拒发句子里要插的值（数字、模型名、参考种类名）。 */
+  params?: Record<string, string>;
 };
 
 /**

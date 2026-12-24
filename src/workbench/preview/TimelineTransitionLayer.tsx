@@ -5,6 +5,7 @@ import { NomiImage } from '../../design/media'
 import type { TimelineClip } from '../timeline/timelineTypes'
 import { resolveOpacities, type ResolvedTimelineTransition } from '../timeline/timelineTransition'
 import { resolveClipFraming } from '../timeline/clipFraming'
+import { useClipState } from '../timeline/useClipState'
 import { useVideoPlaybackHeal } from '../../media/useVideoPlaybackHeal'
 import { cn } from '../../utils/cn'
 import { useWorkbenchStore } from '../workbenchStore'
@@ -47,7 +48,8 @@ function TransitionFrame({
 }: TransitionFrameProps): JSX.Element {
   const { t } = useTranslation()
   const videoRef = React.useRef<HTMLVideoElement | null>(null)
-  const heal = useVideoPlaybackHeal({ rawUrl: clip.type === 'video' ? clip.url ?? '' : '' })
+  const { url } = useClipState(clip)
+  const heal = useVideoPlaybackHeal({ rawUrl: clip.type === 'video' ? url : '' })
   const framing = resolveClipFraming(clip)
   const mediaStyle = framingToMediaStyle(framing, stageSize)
   const frame = playing ? playheadFrame : sampleFrame
@@ -86,7 +88,7 @@ function TransitionFrame({
         <NomiImage
           eager
           className={cn('absolute inset-0 h-full w-full select-none', mediaFitClass(framing))}
-          src={clip.url || clip.thumbnailUrl || ''}
+          src={url}
           alt=""
           style={mediaStyle}
         />

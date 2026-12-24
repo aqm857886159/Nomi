@@ -10,7 +10,7 @@ import { parseNomiLocalAssetUrl } from './nomiLocalAssetUrl'
  * 产物落项目缓存区（.nomi/cache/），不进素材库（见 electron/assets/projectCacheFile.ts）。
  */
 type FilmstripEntry =
-  | { status: 'ready'; url: string; tiles: number }
+  | { status: 'ready'; url: string; tiles: number; /** 一格画面的宽高比 */ tileAspect: number }
   | { status: 'pending' }
   | { status: 'failed' }
 
@@ -43,8 +43,11 @@ function request(key: string, videoUrl: string, projectId: string): void {
   queue.push(() => {
     running += 1
     extract({ videoUrl, projectId })
-      .then((result) => {
-        cache.set(key, { status: 'ready', url: result.url, tiles: result.tiles })
+      .then(async (result) => {
+        const strip = new Image()
+        strip.src = result.url
+        await strip.decode()
+        cache.set(key, { status: 'ready', url: result.url, tiles: result.tiles, tileAspect: strip.naturalWidth / result.tiles / strip.naturalHeight })
       })
       .catch(() => {
         cache.set(key, { status: 'failed' })
@@ -56,6 +59,11 @@ function request(key: string, videoUrl: string, projectId: string): void {
       })
   })
   pump()
+}
+
+/** 文件放回来了：之前没抽出来的那几条不算数，下次用到时重抽。 */
+export function forgetFailedFilmstrips(videoUrls: readonly string[]): void {
+  for (const [key, entry] of cache) if (entry.status === 'failed' && videoUrls.some((url) => key.endsWith(`::${url}`))) cache.delete(key)
 }
 
 type FilmstripRequest = {

@@ -28,7 +28,7 @@ export type NomiRenderTransition = {
 
 export type NomiRenderAsset = {
   id: string;
-  /** 创作者在时间轴上看到的名字；没有就用文件名。 */
+  /** 创作者在时间轴上看到的名字。 */
   name?: string;
   kind: "image" | "video" | "audio";
   absolutePath: string;

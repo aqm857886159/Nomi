@@ -52,11 +52,6 @@ export function snapCenterToGuides(center: Vec2, threshold = SNAP_THRESHOLD_FRAC
   return { center: { x, y }, guideX, guideY }
 }
 
-/** 归一化中心 → 给定画布尺寸下的像素中心。*/
-export function centerToPixel(center: Vec2, width: number, height: number): Vec2 {
-  return { x: center.x * Math.max(1, width), y: center.y * Math.max(1, height) }
-}
-
 /** 像素中心 → 归一化中心。*/
 export function pixelToCenter(pixel: Vec2, width: number, height: number): Vec2 {
   return { x: pixel.x / Math.max(1, width), y: pixel.y / Math.max(1, height) }

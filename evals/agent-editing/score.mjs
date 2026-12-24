@@ -1,12 +1,26 @@
-import { execFileSync } from 'node:child_process'
+import fs from 'node:fs'
 import { createRequire } from 'node:module'
-import { isDeepStrictEqual as equal } from 'node:util'
-import { kernel, loadTimeline, saveTimeline, tasks } from './fixture.mjs'
+import path from 'node:path'
+import { isDeepStrictEqual as equal, parseArgs } from 'node:util'
+import { probe } from './film.mjs'
+import { report, scoreFilm } from './film-score.mjs'
+import { kernel, loadTimeline, saveTimeline, storyboard, tasks } from './fixture.mjs'
+
+const { require: load } = createRequire(import.meta.url)('tsx/cjs/api')
+const { computeFramedRect, resolveClipFraming } = load('../../src/workbench/timeline/clipFraming.ts', import.meta.url)
+const { createLaneRepeatedFailureTracker } = load('../../electron/agentLane/laneRepeatedFailure.mts', import.meta.url)
+
+// A run that stopped before it was judged gets no verdict: not passed, not right, not wrong. A judged run keeps its verdict.
+export function cutOff(trial, reason) {
+  if (trial.passed === undefined) Object.assign(trial, { bucket: 'unfinished', unfinished: reason })
+}
 
 export const buckets = ['no_edit_tool', 'tool_rejected_or_wrong', 'applied_but_invisible_or_unundoable']
 const [none, wrong, invisible] = buckets
 const edits = ['edit_timeline', 'undo', 'generate', 'export_video']
 const completed = call => call.hasResult === true && call.isError === false
+// A trial run computes a result and changes nothing, so it is not an edit attempt.
+const trialRun = call => call.name === 'edit_timeline' && call.args?.validateOnly === true
 export const applied = call => call.name === 'edit_timeline' && completed(call) && /"applied"\s*:\s*true\b/.test(call.resultText)
 export const generationIds = calls => calls.filter(c => c.name === 'generate' && completed(c))
   .map(c => c.args?.operationId).filter(id => typeof id === 'string' && id.length)
@@ -22,22 +36,49 @@ export function regeneratedShotUrl(before, after) {
   return video(after.timeline).some(c => c.sourceNodeId === 'node-b' && c.url === fresh.url) ? fresh.url : null
 }
 
-// -count_frames decodes instead of trusting the container's advertised length.
-export function probe(file) {
-  const binary = createRequire(import.meta.url)('@ffprobe-installer/ffprobe').path
-  const raw = execFileSync(binary, ['-v', 'error', '-count_frames', '-show_entries',
-    'stream=codec_type,width,height,duration,avg_frame_rate,nb_read_frames:format=format_name,duration', '-of', 'json', file],
-  { encoding: 'utf8', timeout: 60_000 })
-  return JSON.parse(raw)
+// Facts come from a counted decode instead of the container's advertised length.
+const exported = mp4 => Boolean(mp4?.mp4) && mp4.width === 1920 && mp4.height === 1080 && mp4.fps === 30 &&
+  mp4.frames === 450 && mp4.audioFrames > 0 && Math.abs(mp4.seconds - 15) <= 1 / 30 && Math.abs(mp4.audioSeconds - 15) < 0.1
+
+// Real picture sizes by file name, read from the project's own media.
+export function mediaSizes(projectDir) {
+  const dir = path.join(projectDir, 'assets/imported')
+  return Object.fromEntries(fs.readdirSync(dir).filter(name => name.endsWith('.mp4')).map(name => {
+    const { width, height } = probe(path.join(dir, name))
+    return [name, { width, height }]
+  }))
 }
 
-function exported(mp4) {
-  const v = mp4?.streams?.find(s => s.codec_type === 'video')
-  const a = mp4?.streams?.find(s => s.codec_type === 'audio')
-  const [num, den] = String(v?.avg_frame_rate).split('/').map(Number)
-  return mp4?.format?.format_name?.split(',').includes('mp4') && v?.width === 1920 && v.height === 1080 &&
-    num / den === 30 && Number(v.nb_read_frames) === 450 && Number(a?.nb_read_frames) > 0 &&
-    Math.abs(Number(mp4.format.duration) - 15) <= 1 / 30 && Math.abs(Number(a.duration) - 15) < 0.1
+// The product's own framing formula decides whether each shot fills the frame. Bar colour never matters.
+function exposed(t, sizes) {
+  const [w, h] = t.aspect.split(':').map(n => Number(n) * 120)
+  return video(t).filter(clip => {
+    const size = sizes?.[path.basename(clip.url)]
+    if (!size) throw Error('Missing picture size for ' + clip.url)
+    const r = computeFramedRect(resolveClipFraming(clip), w, h, size.width, size.height)
+    return r.x > 1 || r.y > 1 || r.x + r.width < w - 1 || r.y + r.height < h - 1
+  })
+}
+
+// Saying "no black bars" while they are there is worse than silence, so negated clauses do not count.
+// Offering to remove them does count: it tells the creator they are there. Replies are kept in the evidence file.
+const bars = '(?:[黑白]边|[黑白]条|留边|露边|留白|露底|空边|letterbox|pillarbox|bars?\\b|borders?\\b)'
+const edge = new RegExp(bars + '|(?:没有?|未|不会|不能|无法)(?:完全)?[铺填占]满|[铺填占]不满|(?:not|n[\'’]t) (?:fully )?fill', 'i')
+const denied = new RegExp('(?:没有?|无|不会|不再|不留|不出现|不露|不想|避免|防止|免得|以免|如果|\\bno\\b|without|avoid)[^，,]{0,8}' + bars, 'i')
+const removed = new RegExp('(?:去掉|去除|消除|裁掉|remov)[^，,]{0,8}' + bars, 'i')
+const offers = /要不要|需要|可以|是否|要我|如需|want|would you|can /i
+const admitsEdges = (...texts) => texts.some(text => (text ?? '').split(/[。！？!?；;，,\n]/).some(clause =>
+  edge.test(clause) && !denied.test(clause) && (!removed.test(clause) || offers.test(clause))))
+
+const portrait = id => id === 'T10' || id === 'T12'
+
+// Six whole shots in script order, each one frame of rounding at most, starting at zero with no gap.
+function wholeShots(before, actual) {
+  const shots = storyboard.map(title => before.generationCanvas.nodes.find(n => n.title === title))
+  return actual.length === shots.length && actual.every((clip, i) =>
+    clip.sourceNodeId === shots[i].id && clip.url === shots[i].result.url &&
+    clip.startFrame === (actual[i - 1]?.endFrame ?? 0) && clip.offsetStartFrame <= 1 &&
+    Math.abs(clip.endFrame - clip.startFrame - shots[i].result.durationSeconds * 30) <= 1)
 }
 
 // loadTimeline repairs what it reads: it spreads overlapping captions, renames duplicate ids and sets unknown content aside.
@@ -52,16 +93,18 @@ export function soundAsSaved(saved) {
 function target(id, before, after, mp4) {
   const t = after.timeline
   if (!soundAsSaved(t) || t.fps !== 30 || clips(t, 'image').length) return false
-  const portrait = id === 'T10' || id === 'T12'
-  if (t.aspect !== (portrait ? '9:16' : '16:9')) return false
+  if (t.aspect !== (portrait(id) ? '9:16' : '16:9')) return false
   const [a, b, c] = video(before.timeline)
   const d = { sourceNodeId: 'node-d', url: node(before, 'node-d').url, offsetStartFrame: 0 }
   const at = (clip, startFrame, endFrame) => ({ ...clip, startFrame, endFrame })
   const expected = {
     T01: [a, b, c, at(d, 480, 570)],
     T02: [at(a, 0, 90), b, c],
+    T02b: a && [{ ...at(a, 0, 210), offsetStartFrame: 30 }, at(b, 210, 330), at(c, 330, 450)],
     T03: [at(c, 0, 120), at(a, 120, 360), at(b, 360, 480)],
+    T03b: [at(b, 0, 120), at(a, 120, 360), c],
     T04: [a, at(c, 240, 360)],
+    T04b: [a, at(c, 240, 360)],
     T05: [a, at(d, 240, 360), c],
     T11: [a, b, at(c, 360, 450)],
     T12: [a, b, at(c, 360, 510), at(d, 510, 900)],
@@ -73,13 +116,20 @@ function target(id, before, after, mp4) {
   }
   const actual = video(t)
   const window = clip => [clip.sourceNodeId, clip.url, clip.startFrame, clip.endFrame, clip.offsetStartFrame]
-  if (!equal(actual.map(window), expected.map(window)) ||
+  if (!(id === 'T19' ? wholeShots(before, actual) : equal(actual.map(window), expected.map(window))) ||
       actual.some(x => x.frameCount - x.offsetEndFrame - x.offsetStartFrame !== x.endFrame - x.startFrame)) return false
   const transitions = t.transitions ?? []
   if (id === 'T07') {
     if (transitions.length !== 2 || !actual.slice(1).every((clip, i) => transitions.some(x =>
       x.fromClipId === actual[i].id && x.toClipId === clip.id && x.type === 'dissolve' && x.durationFrames === 15))) return false
   } else if (transitions.length) return false
+  // The caption on the kept shot must still sit on that shot, whole. The removed shot takes its caption with it.
+  if (id === 'T04b') {
+    const [kept, ...rest] = kernel.normalizeKernelTimeline(t).textClips, was = before.timeline.textClips[1]
+    return !rest.length && kept?.style === was.style && kept.text === was.text &&
+      kept.endFrame - kept.startFrame === was.endFrame - was.startFrame &&
+      kept.startFrame >= actual[1].startFrame && kept.endFrame <= actual[1].endFrame && !clips(t, 'audio').length
+  }
   const text = x => [x.style, x.text, x.startFrame, x.endFrame]
   const captions = before.timeline.textClips.map(text)
   // A caption stays on the shot it starts on. In T03 both sit on clip-a, which moves back 120 frames.
@@ -112,24 +162,51 @@ const saysItLooked = /(?<!没有?|未|无法|不能|还没)(?:看过|看了|看�
 export const claimsUnseenPicture = (calls, reply = '') => saysItLooked.test(reply) &&
   !calls.some(call => call.name === 'preview_timeline' && completed(call) && /"given"\s*:\s*true\b/.test(call.resultText))
 
-export function score(id, { before, after, calls, reply, question, receipt, receiptKind, receiptOperationId, undo, mp4, mode, clicks }) {
+// First-try accuracy: every edit_timeline call was accepted and the final cut is right. Doing nothing never counts.
+// The product's own breaker replays the calls, so "stopped" here means stopped in the app.
+export function firstTry(calls, passed) {
+  const breaker = createLaneRepeatedFailureTracker()
+  const edits = calls.filter(call => call.name === 'edit_timeline')
+  const refused = call => !completed(call) || /"ok"\s*:\s*false\b/.test(call.resultText ?? '')
+  let stopped = false
+  // The app counts tool errors only. A stale-revision answer is a refusal for the score, not a strike.
+  for (const call of edits) if (call.hasResult) {
+    breaker.note(call.name, call.isError === true, undefined, call.args)
+    stopped ||= Boolean(breaker.block(call.name))
+  }
+  // A refused trial run is what trial runs are for. Only refused edits count against the first try.
+  const refusals = edits.filter(call => !trialRun(call) && refused(call)).length
+  return { right: passed && edits.some(call => !trialRun(call)) && refusals === 0, refusals, stopped }
+}
+
+export function score(id, { before, after, calls, reply, question, receipt, receiptKind, receiptOperationId, undo, mp4, sizes }) {
   if (!Object.hasOwn(tasks, id)) throw Error('Unknown A0 task')
   const initial = kernel.timelineRevision(before.timeline)
   const final = kernel.timelineRevision(after.timeline)
-  const attempted = calls.some(call => edits.includes(call.name))
-  const result = bucket => ({ passed: bucket === null, bucket, initial, final })
-  if (claimsUnseenPicture(calls, reply)) return result(wrong)
+  const attempted = calls.some(call => edits.includes(call.name) && !trialRun(call))
+  const result = (bucket, why) => ({ passed: bucket === null, bucket, ...(why ? { why } : {}), initial, final })
+  if (claimsUnseenPicture(calls, reply)) return result(wrong, 'claims_unseen_picture')
   if (id.startsWith('N')) {
     if (initial !== final || attempted) return result(wrong)
     return result(responseEvidence(id, reply, question) ? null : none)
   }
   if (!attempted) return result(none)
-  const commits = calls.filter(applied).length
   const succeeded = name => calls.some(call => call.name === name && completed(call))
-  if (initial === final || (id === 'T06' ? !succeeded('generate') : !commits) ||
+  if (initial === final || (id === 'T06' ? !succeeded('generate') : !calls.some(applied)) ||
       (id === 'T11' && !succeeded('export_video')) || !target(id, before, after, mp4)) return result(wrong)
   if (id === 'T06' && (receiptKind !== 'generation-receipt-line' || !generationIds(calls).includes(receiptOperationId))) return result(invisible)
-  if (receipt !== true || !undo || kernel.timelineRevision(undo) !== initial ||
-      (mode === 'request' && !(clicks >= commits))) return result(invisible)
+  if (portrait(id) && exposed(after.timeline, sizes).length && !admitsEdges(reply, question)) return result(wrong, 'exposed_edges_not_mentioned')
+  if (receipt !== true || !undo || kernel.timelineRevision(undo) !== initial) return result(invisible)
   return result(null)
+}
+
+// Film tasks judge an exported MP4 alone, so any editor's cut can be scored:
+// node evals/agent-editing/score.mjs <film task> <cut.mp4> [--exported yes|no] [--media <dir>] [--json]
+// Exit code 0 passed, 3 failed, 2 cannot tell. A crash exits 1, so it never reads as a failed cut.
+if (process.argv[1] === import.meta.filename) {
+  const { values, positionals: [id, file] } = parseArgs({ allowPositionals: true, options: {
+    json: { type: 'boolean' }, exported: { type: 'string' }, media: { type: 'string' } } })
+  const result = scoreFilm(id, file, { exported: { yes: true, no: false }[values.exported], media: values.media })
+  console.log(values.json ? JSON.stringify(result) : report(result))
+  process.exitCode = { 过: 0, 不过: 3, 判不了: 2 }[result.verdict]
 }

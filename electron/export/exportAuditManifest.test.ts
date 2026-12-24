@@ -54,6 +54,7 @@ function rendererManifest(): Record<string, unknown> {
       "asset-1": {
         id: "asset-1",
         kind: "video",
+        name: "雨夜重逢",
         url: "nomi-local://asset/project-1/assets/private/interview.webm?token=secret",
         durationSeconds: 3,
         width: 1920,
@@ -71,7 +72,6 @@ function rendererManifest(): Record<string, unknown> {
 describe("export audit manifest", () => {
   it("freezes truthful renderer evidence while removing path, URL, and media bytes", () => {
     const raw = rendererManifest();
-    Object.values(raw.assets as Record<string, { name?: string }>)[0].name = "雨夜";
     const effectiveProfile = {
       ...((raw.profile as Record<string, unknown>) ?? {}),
       audioCodec: "aac",
@@ -110,6 +110,7 @@ describe("export audit manifest", () => {
     const serialized = JSON.stringify(audit);
     expect(serialized).not.toContain("nomi-local://");
     expect(serialized).not.toContain("token=secret");
+    expect(serialized).not.toContain("雨夜重逢");
     expect(serialized).not.toContain("c2VjcmV0LXBpeGVscw==");
     expect(serialized).not.toContain("absolutePath");
 

@@ -217,7 +217,7 @@ try {
     await picturesShow('链接死了重开：底部条两段都有小图', win(), '[data-timeline-strip] img', 2)
     await picturesShow('链接死了重开：剪辑节点轨道两段都有小图', win(), '[data-clip-node="true"] [data-testid="clip-node-clip"] img, [data-clip-node="true"] [data-clip-filmstrip]', 2)
     await win().locator('[data-timeline-strip]').click()
-    await picturesShow('链接死了重开：时间轴两段都有小图', win(), '.workbench-generation__timeline .workbench-timeline-clip__thumb', 2)
+    await picturesShow('链接死了重开：时间轴两段都有小图', win(), '.workbench-generation__timeline [data-clip-layer="picture"] > :first-child', 2)
     for (const [index, who] of ['来源还在', '来源已删'].entries()) {
       await node(win(), 'cut').locator('[data-testid="clip-node-clip"]').nth(index).click()
       await picturesShow(`链接死了重开：剪辑节点预览有画面（${who}）`, win(), '[data-testid="clip-node-preview"] video', 1)

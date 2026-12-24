@@ -33,10 +33,18 @@ export function reserve(ledger, trial, upper) {
   }
 }
 
+// Input tokens the vendor served from its cache, read the way the app's own client (pi-ai, parseChunkUsage) reads them.
+// A number that cannot be right counts as no hit, so the request is charged in full and the report says so.
+export function cacheHit(usage) {
+  const tokens = usage?.prompt_tokens_details?.cached_tokens ?? usage?.prompt_cache_hit_tokens ?? usage?.cached_tokens ?? 0
+  const invalid = !Number.isSafeInteger(tokens) || tokens < 0 || tokens > usage?.prompt_tokens
+  return invalid ? { tokens: 0, invalid: true } : { tokens, invalid: false }
+}
+
 export function quote(rates, model, body) {
   const price = rates[model.provider + '/' + model.modelKey]
   if (rates.date !== new Date().toISOString().slice(0, 10) ||
-      ![price?.input, price?.output].every(n => Number.isFinite(n) && n > 0)) throw Error('Need current USD/MTok rates')
+      ![price?.input, price?.output, price?.cacheRead ?? price?.input].every(n => Number.isFinite(n) && n > 0) || price.cacheRead > price.input) throw Error('Need current USD/MTok rates')
   if (body.model !== model.modelKey || (body.stream !== undefined && typeof body.stream !== 'boolean') ||
       (body.n ?? 1) !== 1 || !Array.isArray(body.messages) ||
       body.messages.some(m => Array.isArray(m.content) && m.content.some(part => part.type !== 'text'))) throw Error('Unquoted request')
@@ -47,12 +55,13 @@ export function quote(rates, model, body) {
   body.max_tokens = max
   if (body.stream) body.stream_options = { include_usage: true }
   else delete body.stream_options
-  const cost = (input, output) => {
+  const cost = (input, output, cached = 0) => {
     if (!Number.isSafeInteger(input) || input <= 0 || !Number.isSafeInteger(output) || output < 0) throw Error('Missing usage')
-    return Math.ceil(input * price.input + output * price.output)
+    return Math.ceil((input - cached) * price.input + cached * (price.cacheRead ?? price.input) + output * price.output)
   }
   return {
+    // The reservation never assumes a cache hit: it is what stops an overspend before the request leaves.
     upper: cost(Buffer.byteLength(JSON.stringify(body)) + 32 * body.messages.length, max),
-    actual: usage => cost(usage?.prompt_tokens, usage?.completion_tokens),
+    actual: usage => cost(usage?.prompt_tokens, usage?.completion_tokens, cacheHit(usage).tokens),
   }
 }

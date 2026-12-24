@@ -4898,6 +4898,26 @@
       "reason": "已采纳片段按画布节点展示再生成进度，保留原剪辑位置"
     },
     {
+      "path": "src/workbench/timeline/clipState.ts",
+      "reason": "时间轴上这一镜怎么了（正在生成、没生成出来、文件不在了、还没有画面）：镜头与生成结果的对应关系是 Nomi 独有"
+    },
+    {
+      "path": "src/workbench/timeline/TimelineEmpty.tsx",
+      "reason": "时间轴一段都没有时：数出已经出片的镜头，一颗按钮按分镜顺序排进来；一个都没有就带去生成。镜头与分镜顺序是 Nomi 独有，和 arrangeableShots 同一件事的界面"
+    },
+    {
+      "path": "src/workbench/timeline/TimelineShotGap.tsx",
+      "reason": "时间轴上缺的那一镜：按分镜方案说清缺哪几镜，在原处就能去生成；分镜与镜头领域本身"
+    },
+    {
+      "path": "src/workbench/timeline/missingShots.ts",
+      "reason": "从分镜方案和时间轴现算哪几处空是因为镜头还没生成；分镜镜号与时间轴的对应关系是 Nomi 独有"
+    },
+    {
+      "path": "src/workbench/timeline/arrangeableShots.ts",
+      "reason": "数一数按分镜顺序能排进时间轴的镜头有几个，和真去排的那一下同一套规则；分镜领域本身"
+    },
+    {
       "path": "src/workbench/timeline/addAssetToTimeline.ts",
       "reason": "素材采纳绑定动作签发的项目，区分画布与导入来源并记录采纳"
     },
@@ -6291,6 +6311,10 @@
     },
     {
       "path": "src/devlab/designLab/editing/states/04-shortcuts.tsx",
+      "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
+    },
+    {
+      "path": "src/devlab/designLab/editing/states/05-timeline-six-tracks.tsx",
       "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
     },
     {
@@ -9124,17 +9148,25 @@
       "reviewBy": "2027-01-19",
       "paths": [
         "src/workbench/timeline/TimelineClip.tsx",
+        "src/workbench/timeline/TimelineClipLayers.tsx",
         "src/workbench/timeline/TimelineContextMenu.tsx",
         "src/workbench/timeline/TimelineMiniPreview.tsx",
         "src/workbench/timeline/TimelinePanel.tsx",
         "src/workbench/timeline/TimelineResizeHandle.tsx",
-        "src/workbench/timeline/TimelineSeamHandle.tsx",
-        "src/workbench/timeline/TimelineSecondaryAddRow.tsx",
+        "src/workbench/timeline/TimelineRuler.tsx",
         "src/workbench/timeline/TimelineShortcutsDialog.tsx",
         "src/workbench/timeline/TimelineTextTrack.tsx",
+        "src/workbench/timeline/TimelineToolbar.tsx",
         "src/workbench/timeline/TimelineTrack.tsx",
+        "src/workbench/timeline/TimelineTrackHead.tsx",
+        "src/workbench/timeline/timelineClipFace.ts",
+        "src/workbench/timeline/timelineFiles.ts",
         "src/workbench/timeline/timelinePanelBounds.ts",
-        "src/workbench/timeline/timelineShortcuts.ts"
+        "src/workbench/timeline/timelineShortcuts.ts",
+        "src/workbench/timeline/timelineViewport.ts",
+        "src/workbench/timeline/useClipSound.ts",
+        "src/workbench/timeline/useClipState.ts",
+        "src/workbench/timeline/useTimelineClipName.ts"
       ],
       "alternativesChecked": [
         {
@@ -9163,8 +9195,7 @@
         "src/workbench/timeline/snapping/index.ts",
         "src/workbench/timeline/snapping/resolveSnap.ts",
         "src/workbench/timeline/snapping/snapPoints.ts",
-        "src/workbench/timeline/snapping/snapTypes.ts",
-        "src/workbench/timeline/timelineDropFeedback.ts"
+        "src/workbench/timeline/snapping/snapTypes.ts"
       ],
       "alternativesChecked": [
         {
@@ -9213,7 +9244,7 @@
       "paths": [
         "src/workbench/preview/TimelineTransitionLayer.tsx",
         "src/workbench/preview/inspector/ClipTransitionFields.tsx",
-        "src/workbench/timeline/TimelineTransitionMarker.tsx",
+        "src/workbench/timeline/TimelineSeam.tsx",
         "src/workbench/timeline/TimelineTransitionPicker.tsx",
         "src/workbench/timeline/openTransitionPicker.ts",
         "src/workbench/timeline/timelineTransition.ts",
@@ -9337,6 +9368,7 @@
       "reviewBy": "2027-01-19",
       "paths": [
         "src/workbench/preview/OverlaySelectionBox.tsx",
+        "src/workbench/preview/PlayheadNotice.tsx",
         "src/workbench/preview/PreviewMediaHost.tsx",
         "src/workbench/preview/PreviewVideoStage.tsx",
         "src/workbench/preview/TimelinePreview.tsx",
@@ -9643,6 +9675,37 @@
       ],
       "whyNotIntegrated": "领域约束：权限回调和调试开关均使用 Electron 原生接口。Nomi 决定哪些会话仅记录权限请求、哪些浏览器配置拒绝请求，以及哪些未打包的开发或端到端测试进程可启用调试端口。",
       "revisitWhen": "当 Nomi 结束会话权限观察期或取消开发及端到端测试的远程调试入口时，复核并删除不再需要的策略分支。"
+    },
+    {
+      "id": "acp-host-process-supervision",
+      "capability": "ACP 外部 Agent 子进程监管（连接重试、等待期禁超时、进程树回收）、跨平台零 spawn 本地 CLI 定位及 5 态会话切换策略",
+      "status": "under-review",
+      "reviewBy": "2027-01-21",
+      "paths": [
+        "electron/agentHost/acpHost.ts",
+        "electron/agentHost/localAgentDiscovery.ts",
+        "electron/agentHost/acpSessionTransition.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "@agentclientprotocol/sdk@2.16.0（只提供流上连接，不负责子进程生命周期）",
+          "source": "node_modules/@agentclientprotocol/sdk/dist/v1/stable/acp.d.ts"
+        },
+        {
+          "name": "zed-industries/zed（客户端自写子进程监管层）",
+          "source": "https://github.com/zed-industries/zed/blob/c50266eb764b94ceef92e23f4bf52567f3e15ab/crates/agent_servers/src/acp.rs"
+        },
+        {
+          "name": "farion1231/cc-switch（跨系统 CLI 发现、跳过 WindowsApps）",
+          "source": "https://github.com/farion1231/cc-switch/blob/2773c2fee01245384f3eafdd8cf0339f2baf7248/src-tauri/src/commands/tool_discovery.rs"
+        },
+        {
+          "name": "pingdotgg/t3code（5 态会话切换策略与 5s 探测缓存）",
+          "source": "https://github.com/pingdotgg/t3code/blob/952488d86121135b6dbf2b85d354d245a56aa2bc/apps/server/src/orchestration-v2/ProviderSessionTransitionPolicy.ts"
+        }
+      ],
+      "whyNotIntegrated": "ACP 规范把「Agent 是客户端子进程」的管理职责划给客户端，官方 TS SDK 只提供流上的协议连接，没有现成的 Electron 通用进程监管 + 零 spawn 跨系统 CLI 定位库；先以最薄一层落地（< 200 行）并设 30 天内复核。",
+      "revisitWhen": "官方 @agentclientprotocol/sdk 或成熟 Electron 辅助库提供内置子进程监管、Windows 进程树回收与跨系统 CLI 发现时评估替换。"
     }
   ]
 }

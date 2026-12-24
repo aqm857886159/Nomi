@@ -13,7 +13,6 @@
 //   · 文件读不出（损坏 / 不完整 / 被删 / 视频或音频探测超时 / 视频里没有画面，asset_unreadable）：一次把所有读不出的都点名，下一步是换掉或重新导入。
 // 取消就是取消：途中 signal 中止，一律报 ExportCancelledError，不报「读不出」（子进程被杀掉时自己也会以失败收场）。
 import os from "node:os";
-import path from "node:path";
 import pLimit from "p-limit";
 
 import { desktopT } from "../desktopStrings";
@@ -28,7 +27,7 @@ const PROBES_AT_ONCE = Math.min(8, os.cpus().length || 1);
 const MAX_NAMED = 5;
 export const NO_PICTURE = new MediaProbeError("unsupported_media", "video asset has no picture stream");
 
-/** 给创作者看的素材名：第一次用到它的那一段在几分几秒、叫什么（没有名字才用文件名）；按时间先后。 */
+/** 给创作者看的素材名：第一次用到它的那一段在几分几秒、在时间轴上叫什么；按时间先后。 */
 export function namedExportAssets({ timeline, assets }: Pick<NomiRenderManifestV1, "timeline" | "assets">, broken: ReadonlyMap<string, unknown>): string {
   const firstUse = new Map<string, number>();
   for (const { assetId, startFrame } of timeline.tracks.flatMap((track) => track.clips)) {
@@ -36,10 +35,9 @@ export function namedExportAssets({ timeline, assets }: Pick<NomiRenderManifestV
   }
   const names = [...firstUse].sort(([, a], [, b]) => a - b).map(([assetId, startFrame]) => {
     const seconds = Math.floor(startFrame / timeline.fps);
-    const clip = desktopT("export.clipAt", {
-      time: `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`,
-      name: assets[assetId].name || path.basename(assets[assetId].absolutePath),
-    });
+    const time = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+    const { name } = assets[assetId];
+    const clip = name ? desktopT("export.clipAt", { time, name }) : desktopT("export.clipWithoutName", { time });
     return broken.get(assetId) === NO_PICTURE ? desktopT("export.clipWithoutPicture", { clip }) : clip;
   });
   const clips = names.slice(0, MAX_NAMED).join(desktopT("export.clipSeparator"));
@@ -106,7 +104,10 @@ export async function probeExportAssets(
     }
     throw unavailable
       ? new ExportFailedError("probe_unavailable", desktopT("export.probeUnavailable"), unavailable)
-      : new ExportFailedError("asset_unreadable", desktopT("export.assetUnreadable", { clips: namedExportAssets(manifest, broken) }), [...broken.values()][0]);
+      : new ExportFailedError("asset_unreadable", desktopT("export.assetUnreadable", {
+        clips: namedExportAssets(manifest, broken),
+        formats: [...broken.keys()].some((id) => manifest.assets[id].kind === "image") ? desktopT("export.imageFormats") : "",
+      }), [...broken.values()][0]);
   }
   return { assets: Object.fromEntries(checked), anyHasAudio: checked.some(([, asset]) => asset.hasAudio === true) };
 }

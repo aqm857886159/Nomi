@@ -1,7 +1,7 @@
 import { describeSurfaceFailure } from '../../observability/classifyError'
 import { openComposerModelPickerFrom } from '../../observability/failureActionPorts'
 import { narrateErrorActionLabel } from '../../observability/narrate'
-import { pickFailureButtons } from '../../../../electron/shared/generationFailureCopy'
+import { allowsFallbackRetry, pickFailureButtons } from '../../../../electron/shared/generationFailureCopy'
 import { ErrorDetailsDisclosure } from '../../observability/ErrorDetailsDisclosure'
 import { WorkbenchButton, WorkbenchIconButton } from '../../../design/actions'
 import { openModelSettingsHome } from '../../../ui/onboarding/apimartConnectRoute'
@@ -393,7 +393,8 @@ function projectFailureView(
         null,
       )
     : { primary: null, secondary: null }
-  const primary: FailureView['primary'] = (table.primary && AGENT_TABLE_ACTION[table.primary]) || (options.hasOnAction ? 'retry' : 'feedback')
+  const primary: FailureView['primary'] = (table.primary && AGENT_TABLE_ACTION[table.primary])
+    || (options.hasOnAction && allowsFallbackRetry(report) ? 'retry' : 'feedback')
   const actionLabel = primary === 'retry'
     ? (options.action || t('agentPanelV4.retry'))
     : primary === 'feedback'

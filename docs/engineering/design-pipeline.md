@@ -25,7 +25,7 @@
    - 收进菜单或二级入口的控件，逐个写两件事：创作者多久用一次（有数据写数据，没有写不知道），最接近的成熟同类产品把它放在哪。常用的直接摆；写不知道的，按同类产品的摆法当默认。（2026-11-14 用户拍板）普查每项写去处属于哪种（直接摆 / 收进菜单或二级入口 / 删掉），留下来的每项写一句「删掉它创作者会做错什么」（设计系统 §1.5.2 第 5 条），都进清单 `functionCensus`。
    - 每块板附「以前定过什么」：查到哪几条、现在还算不算数；没查到写查了哪里。进清单 `priorDecisions`。
 
-   先调研再出图（2026-10-18 用户拍板；GOV.UK discovery 的做法：先了解用户、现有做法和已有服务，调研结论和图一起交出去）。调研 ≥3 条先例，每条「出处 · 它怎么做 · 对哪个设计决定的影响（改了 / 确认了）」，覆盖同类产品的交互、别人踩过的坑（论坛 / issue / 事故复盘）；摘要放在画布上探索图旁边，用户拍板时同屏看到，清单 `priorArt` 收同样的条目（`check:board-parity`，2026-10-19 起的板必填）。
+   先调研再出图（2026-10-18 用户拍板；GOV.UK discovery 的做法）。先过 **A/B 分流闸**：**A 外调**（新能力/新交互、通用底座、同处连修 2–3 次失灵）按四层解剖——**L1 底层机制协议**（跨界大用户量标杆）/ **L2 同类业务**（画布/视频同类取舍）/ **L3 交互与组件库 Icon 语义** → **L4 收敛落点**（直接引库 / 借心智 / 砍程序员配置包袱 / 守 Nomi 护城河）；**B 单源演进**（根因明确逻辑小修、成熟 owner 扩标准项、死代码清理）免凑外链。双轨检索（商业百万用户公开界面+Changelog / GitHub 高星活跃仓先核 LICENSE 再读 `package.json` 与源码），齐 **3 条停手判据**才停（①真凭据 `文件:行` 或 `screenshotSha256`；②挖出暗坑/边界特判；③改或确认 ≥1 具体决定）。调研 ≥3 条先例，每条「出处 · 它怎么做 · 对哪个设计决定的影响（改了 / 确认了）」，摘要放画布探索图旁，清单 `priorArt` 收同样条目（`check:board-parity`，2026-10-19 起的板必填）。
 
    - **确定性设计计算流程（2026-11-29 用户拍板）**：出方案不以和现有一致为目标——一致只是保底，目标是比现状更好。提方案与出图前先过四条确定性筛子，把有唯一解的部分在进画布前收干净，**只把无唯一解的偏好留给用户选**：
      1. **熟悉性收敛**：位置、触发与层级先看 `docs/design/peers.json` 成熟同类和 Nomi 已有模式；每处给 2–3 个方案并写明取舍，选更好的，不选最像现状的，也绝不为创新而另造心智；
@@ -33,7 +33,7 @@
      3. **图标盲测确定性**：遮住文字能一眼说出含义才用纯图标，同一动作全仓一图不撞车（如「定稿」统一 `IconLock`、`check:icon-semantics` 守词典与语义）；没有公认图形的概念不硬造图标；
      4. **组件几何 100% 走系统**：按钮（`WorkbenchButton`/`WorkbenchIconButton`）、菜单（`<WorkbenchMenu trigger={...} />`，普通下拉默认 `align="start"` 左对齐，贴容器右端 `⋯` 用 `align="end"` 往左展开，间距走系统默认 `gap=6`）、加载圈（`NomiLoadingMark`）、图标四档（`ICON_TIERS`）、层级刻度（`NOMI_OVERLAY_Z_INDEX`）、空态（`DesignEmptyState`）、进度条（`DesignProgress`）与徽章（`DesignBadge`/`StatusBadge`）先查 `src/design` 复用，不就地手写；底座存在手写旧件时先统一底座，再做上层界面改造（`check:controls` 规则七 / `check:icon-semantics` 规则五、六 / `check:tokens` 第 9 类均只减不增，存量见 `scripts/design-bypass-baseline.json` 与 `scripts/overlay-z-baseline.json`）。
    - 探索图的先例里，必须有一条是最接近的成熟同类产品同一处的真截图；和它不一样的地方，逐条写理由。它没有这个东西时，写明查了哪里。（2026-11-14 用户拍板）这一条放 `priorArt` 第一项；同类产品的截图不进仓库，清单只记产品名、截图文件的 sha256 和看的日期。
-   - 同类是谁只看 `docs/design/peers.json`（同类产品登记表，用户拍板）：按 Nomi 的定位选（AI 视频创作工具），不按好不好打开选；表里「不算同类」的一类（自己填 Key 的开发者聊天客户端等）不能拿来当先例。先收公开的——官网、帮助中心、新手引导、更新日志，公开的不够再请用户登录或开权限，看不到就写查了哪里，不换一个好打开的顶替。要加一家或借一次「不算同类」的，先请用户拍板（2026-11-21 用户：「我觉得不应该看这几个 他和我们的产品定位不一致吧」「为什么你会看这些 修复底层系统」）。
+   - 同类是谁只看 `docs/design/peers.json`（同类产品登记表，用户拍板）：`priorArt[0]`（`same-surface`）锁定 `peers` 里的 11 家 AI 视频/画布创作者产品，不按好不好打开选；先收公开的——官网、帮助中心、新手引导、更新日志，不够再请用户登录或开权限，看不到就写查了哪里，不换好打开的顶替。`priorArt[1..n]` 可按 `layer: "mechanism" | "domain" | "interaction-ui"` 分层引用：当 `layer` 为 `"mechanism"`（L1 底层机制/协议）或 `"interaction-ui"`（L3 交互组件/Icon 语义）时，允许引用跨界大用户量产品（含 `notPeers`），但该项**必须**带非空 `whatNotCopied`，写清砍掉了它哪块开发者填 Key / 配 JSON 包袱；未标 `layer`、`layer: "domain"` 或 `priorArt[0]` 命中 `notPeers` 仍须用户拍板 `userApproved`。
    - 同一个东西出现在几处，就是一套设计、一个组件。出图前先数清它出现在哪几处，每处各出一张图。（2026-11-14 用户拍板）「几处」包括设计实验室里复用同一个组件的屏：清单 `components` 写这块用到的生产组件文件，`check:board-parity` 按「谁直接引用了这些文件」列出引用方，每个引用方要么写进 `appearsIn`，要么写明不算的理由。
    - 出图前在真画布的截图上自查：图标盖住文字还认不认得、中英文最窄宽度、间距量一遍。（2026-11-14 用户拍板）
 
@@ -117,7 +117,7 @@
   - R13 普查加列：`functionCensus` 每项有 `placement`；`menu` 要 `frequency` 和 `peerPlacement`；没删的要 `ifRemoved`。
   - R14 以前定过什么：`priorDecisions` ≥1 行，或 `{ notFound }`。
   - R15 边界表覆盖：`states` 里有 `max-count` 或 `long-text` 的元素，必须被边界表某一行的 `element` 指到；边界表写 `{ none }` 却有这样的元素也红。它查不到「这个元素会变多却没标 `max-count`」——那一步还是出图的人数。
-- R16 同类产品登记表（日期目录 ≥ 2026-11-22 的板；2026-11-21 用户要求修底层）：`priorArt` 第一项的 `product` 必须是 `docs/design/peers.json` 的 `peers` 里的一家；任何一项（按产品名、链接、摘要里的名字或别名）命中 `notPeers` 就红；这一项带 `userApproved: { quote: 用户原话, date }` 才放行。登记表本身也查：`approval` 要有用户原话和日期，每家要有 `why / surfaces / access`，同一家不能两边都在。它查不到「登记表里漏了一类不算同类的」——新出现的那类，发现时补进登记表。
+- R16 同类产品登记表（日期目录 ≥ 2026-11-22 的板；2026-11-21 建闸、2026-12-24 升级分层跨界）：`priorArt[0]`（`same-surface`）永远锁定 `docs/design/peers.json` 的 `peers`（不可靠 `layer` 绕过，仅 `userApproved` 可例外）；`priorArt[1..n]` 可选 `layer: "mechanism" | "domain" | "interaction-ui"`，非法值红；命中 `notPeers` 时，仅当 `index > 0` 且 `layer` 为 `"mechanism"` 或 `"interaction-ui"` 且带非空 `whatNotCopied`（写清砍掉了哪块开发者配置包袱）放行，其余须带 `userApproved: { quote, date }`。登记表本身查 `approval`、`why / surfaces / access` 与两边重名。
   - 合同差异口径（`compareBoardManifests`，短档核实「base/head 清单有没有差异」用）：`components / appearsIn / appearsInExcluded / priorDecisions` 和普查的四个新列是出图依据，不算差异；`priorArt` 照旧算。
 - R17 按元素检查生产组件 `component`。已放弃和已移除的元素豁免，历史缺口沿用 `scripts/board-component-legacy.json` 的只减不增上限。
 - 合并前：`scripts/merge-preflight.mjs` 读 PR 正文的 `## 拍板图`（一行一板：`- Main: 元素id, 元素id`），这些元素在 PR 头上必须是 implemented，或带用户原话的 deferred / dropped，否则红。

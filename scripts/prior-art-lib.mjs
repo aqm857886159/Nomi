@@ -71,13 +71,13 @@ const PLAN_REFERENCE = /docs\/plan\/[\w./+-]+\.md/g
 export const PRIOR_ART_THRESHOLD_DATE = '2026-09-07'
 /** 一节里至少要有几条带出处的条目。模板四问（依赖 / 仓库 / 生态 / 自媒体）答满是 4，留 1 条余量。 */
 export const PRIOR_ART_MIN_SOURCED_ENTRIES = 3
-/** 报告模板的固定四问，写进报错文案，省得每个人再去翻文档。 */
+/** 报告模板的四层跨界提示，写进报错文案，省得每个人再去翻文档。 */
 export const PRIOR_ART_TEMPLATE_QUESTIONS = [
-  '依赖里已有？（node_modules 的 d.ts / README，带 file:line）',
-  '仓库里已有？（git grep 的结果，带 file:line）',
-  '生态里已有？（同类开源项目 / 官方文档，带 URL）',
-  'TikHub 自媒体里怎么说？（真实用户怎么解决这件事，带 URL）',
-  '结论：用已有 / 自研 + 理由',
+  '分流判定（A 外调 / B 仓内单源演进）',
+  'L1 底层机制与协议（跨界高用户量开源/SDK，带 file:line 或 blob URL）',
+  'L2 同类画布/视频业务取舍（带出处）',
+  'L3 交互编排、组件库与 Icon 语义 + 踩坑（论坛/issue/TikHub，带 URL）',
+  'L4 收敛结论：直接引库 / 借心智 / 砍包袱 / 守护城河',
 ]
 
 /** 从路径里取计划文档的日期前缀；没有日期前缀的一律当老文档（返回 null）。 */

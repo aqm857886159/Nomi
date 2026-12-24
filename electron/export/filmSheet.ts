@@ -95,7 +95,7 @@ export async function makeFilmSheet(input: FilmSheetInput): Promise<FilmSheetRep
 
 /** 渲染层的一次请求：落临时文件、画、清掉。 */
 export async function readFilmSheet(request: FilmSheetRequest, signal: AbortSignal): Promise<FilmSheetReply> {
-  const { manifest, textImages, webLinks } = readRenderManifest(request.manifest, request.projectId);
+  const { manifest, textImages, webLinks } = await readRenderManifest(request.manifest, request.projectId);
   const dir = await mkdtemp(path.join(os.tmpdir(), "nomi-film-look-"));
   try {
     const labelsPath = path.join(dir, "labels.png");

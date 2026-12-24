@@ -1,0 +1,24 @@
+{
+  "id": "timeline-filmstrip-reopen-48",
+  "feature": "重开 48 镜项目：时间轴段落出现起到 48 段胶片条全部画出来（量具另判重开不超过第一次打开的一半）",
+  "script": "tests/perf/node-json-bench.mjs",
+  "args": [
+    "--instrument",
+    "tests/perf/timeline-filmstrip-reopen-bench.mjs"
+  ],
+  "scale": "48 段本地 720p 视频；每个样本先清缓存冷启动打开一次，再冷启动重开一次；真 Electron，先 pnpm run build",
+  "metrics": [
+    "response"
+  ],
+  "budget": 300,
+  "budgetStatus": "approved",
+  "budgetBasis": "重开时画面跟着段落一起出来，人感觉不到等。",
+  "baseline": {
+    "median": 61.6,
+    "p95": 63.9,
+    "runs": 7,
+    "machine": "darwin arm64 Apple M5 x10 / 24GB",
+    "date": "2026-12-23",
+    "commit": "3239e5e19d"
+  }
+}

@@ -278,3 +278,4 @@ Claude Code 会依次调 `nomi_project_create` → `nomi_read`（target=models�
 - **当前公开 playbook**：Production Run 的完整驱动先覆盖 `brand.promo`；没有公开“批量生成所有片段”的工具。
 - **供应商差异**：只有供应商返回真实进度时 Nomi 才显示百分比；超时或提交结果不明会安全暂停，不会自动重下单。
 - **媒体查看**：外部宿主拿到的是去路径、去 prompt、去供应商内部字段的安全投影；真文件通过 project / Run / artifact 绑定的限时 loopback 预览访问。
+- **内置 ACP 宿主身份**：Nomi 自己启动外部 ACP Agent 会话时使用独立身份 `Nomi ACP`（`nomi-acp`），通过协议参数传入 MCP 服务，不写用户级配置文件。

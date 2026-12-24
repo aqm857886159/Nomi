@@ -10,7 +10,18 @@ import { buildVideoPlaybackUrl } from './videoPlaybackUrl'
  */
 export type VideoMetadata = { durationSeconds: number | null; aspectRatio: number | undefined }
 
-export function readVideoMetadata(url: string): Promise<VideoMetadata | null> {
+export const readVideoMetadata = (url: string): Promise<VideoMetadata | null> => probeVideo(url, (video) => ({
+  durationSeconds: Number.isFinite(video.duration) && video.duration > 0 ? video.duration : null,
+  aspectRatio: video.videoWidth > 0 && video.videoHeight > 0 ? video.videoWidth / video.videoHeight : undefined,
+}))
+
+/** 这个视频播起来有没有声音。波形读不出来时用它分清「没有声轨」和「有声音但画不出来」；问不出来是 null。 */
+export const readVideoHasSound = (url: string): Promise<boolean | null> => probeVideo(url, (video) => (
+  (video as HTMLVideoElement & { captureStream(): MediaStream }).captureStream().getAudioTracks().length > 0
+))
+
+/** 离屏打开一个视频，头信息一到就读；失败、超时、读的时候出错都是 null。 */
+function probeVideo<T>(url: string, read: (video: HTMLVideoElement) => T): Promise<T | null> {
   if (typeof document === 'undefined' || !url.trim()) return Promise.resolve(null)
   return new Promise((resolve) => {
     const video = document.createElement('video')
@@ -18,7 +29,7 @@ export function readVideoMetadata(url: string): Promise<VideoMetadata | null> {
     video.muted = true
     // 不带 crossOrigin：只读长度和宽高不用跨域许可，带上反而会被没给许可的供应商链接拦下，量不出来。
     let settled = false
-    const finish = (value: VideoMetadata | null) => {
+    const finish = (value: T | null) => {
       if (settled) return
       settled = true
       window.clearTimeout(timer)
@@ -28,11 +39,11 @@ export function readVideoMetadata(url: string): Promise<VideoMetadata | null> {
     }
     const timer = window.setTimeout(() => finish(null), 8000)
     video.onloadedmetadata = () => {
-      const duration = video.duration
-      finish({
-        durationSeconds: Number.isFinite(duration) && duration > 0 ? duration : null,
-        aspectRatio: video.videoWidth > 0 && video.videoHeight > 0 ? video.videoWidth / video.videoHeight : undefined,
-      })
+      try {
+        finish(read(video))
+      } catch {
+        finish(null)
+      }
     }
     video.onerror = () => finish(null)
     video.src = buildVideoPlaybackUrl(url)

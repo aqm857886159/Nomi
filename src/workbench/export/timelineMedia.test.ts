@@ -37,8 +37,8 @@ describe('导出前把素材存到本机', () => {
     importRemoteUrl = vi.fn(async ({ url }: { url: string }) => dead[url]
       ? { ok: false, failure: { code: 'capability_execution_failed', reason: dead[url] } }
       : { ok: true, asset: { id: 'a1', data: { url: localOf(url) } } })
-    vi.stubGlobal('window', { nomiDesktop: { assets: { importRemoteUrl } } })
-    vi.stubGlobal('fetch', vi.fn(async (url: string) => ({ ok: !gone.has(url) })))
+    const missingFiles = async ({ urls }: { urls: string[] }) => urls.filter((url) => gone.has(url))
+    vi.stubGlobal('window', { nomiDesktop: { assets: { importRemoteUrl, missingFiles } } })
   })
 
   it('网页片段存到本机再交出去：只换地址，起止不动（配乐更长也一样）；剪开的两段、两处用同一条地址只下一遍', async () => {
@@ -69,7 +69,7 @@ describe('导出前把素材存到本机', () => {
     const timeline = timelineOf(
       clip('雨夜', 'https://cdn.test/a.mp4'), clip('车站', 'https://cdn.test/b.mp4'), clip('好的', 'https://cdn.test/ok.mp4'),
       clip('配乐', 'https://cdn.test/s.mp3', { type: 'audio' }),
-      clip('', 'nomi-local://asset/p1/assets/gone.png', { type: 'image', startFrame: 288 }),
+      clip('', 'nomi-local://asset/p1/assets/gone.png', { type: 'image', startFrame: 302 }),
     )
     const nodes = [node('雨夜', 'https://cdn.test/a.mp4'), node('车站', 'https://cdn.test/b.mp4')]
     const error = await save(timeline, nodes).catch((caught: unknown) => caught)
@@ -83,10 +83,11 @@ describe('导出前把素材存到本机', () => {
     await expect(save(timeline, nodes)).rejects.toThrow("雨夜, 车站: the video link has expired, so this didn't start. Regenerate or replace on the canvas, then try again.")
   })
 
-  it('交出去的片段带着时间轴上看到的名字：节点改过名就用新的，主进程点名时和这里是同一个', async () => {
-    const web = 'https://cdn.test/a.mp4'
-    const saved = await save(timelineOf(clip('a', web, { label: '旧名字' })), [node('a', web, { title: '雨夜' })])
-    expect(saved.tracks.flatMap((track) => track.clips).map((one) => one.label)).toEqual(['雨夜'])
+  it('交出去的片段带着时间轴上看到的名字：节点改过的标题、缩短的长名；没名字的留空', async () => {
+    const local = 'nomi-local://asset/p1/assets/a.mp4'
+    const timeline = timelineOf(clip('旧名字', local), clip('雨夜街角的长镜头一直慢慢推到窗前第12条', local, { sourceNodeId: '' }), clip('', local))
+    const saved = await save(timeline, [node('旧名字', local, { title: '雨夜' })])
+    expect(saved.tracks.flatMap((track) => track.clips.map((one) => one.label))).toEqual(['雨夜', '雨夜街角的长镜头一直…窗前第12条', ''])
   })
 
   it('照提示到画布重新生成：时间轴跟着换成新的，再来一次就走得通', async () => {

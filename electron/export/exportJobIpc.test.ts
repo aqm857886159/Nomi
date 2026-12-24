@@ -181,11 +181,11 @@ describe("an export that cannot be made says so before any job exists", () => {
   });
 
   it.each([
-    ["a file that is not in the project", { url: "nomi-local://project-1/assets/video.webm" }],
-    ["a renderer-supplied absolutePath next to it", { url: "nomi-local://project-1/assets/video.webm", absolutePath: __filename }],
+    ["a file that is not in the project", { name: "雨夜", url: "nomi-local://project-1/assets/video.webm" }],
+    ["a renderer-supplied absolutePath next to it", { name: "雨夜", url: "nomi-local://project-1/assets/video.webm", absolutePath: __filename }],
   ])("names the clip for %s", async (_case, asset) => {
     await expect(start(manifestWithClip("video", asset))).rejects.toMatchObject({
-      name: "ExportFailedError", code: "asset_unreadable", message: expect.stringContaining("video.webm"),
+      name: "ExportFailedError", code: "asset_unreadable", message: expect.stringContaining(desktopT("export.clipAt", { time: "0:00", name: "雨夜" })),
     });
   });
 
