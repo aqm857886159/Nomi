@@ -6,7 +6,6 @@
 //   · reopenMs：重开项目第一次问，40 镜各读一次盘。
 // 接口同 tests/perf/node-json-bench.mjs 的约定：--runs N --out 文件 → { runs, noisy, metrics: { 名字: number[] } }。
 import fs from 'node:fs'
-import path from 'node:path'
 import { performance } from 'node:perf_hooks'
 import { require as tsxRequire } from 'tsx/cjs/api'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
