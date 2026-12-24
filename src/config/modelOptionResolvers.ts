@@ -1,6 +1,5 @@
 import type { ModelOption } from './models'
 import { pickImplicitVendorMatch } from './modelIdentity'
-import i18n from '../i18n'
 
 function normalizeModelId(value: string): string {
   if (!value) return ''

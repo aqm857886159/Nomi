@@ -13,6 +13,7 @@
     "src/workbench/generationCanvas/agent/plannedNodeMeta.ts",
     "src/config/modelOptionResolvers.ts",
     "src/workbench/generationCanvas/agent/availableModels.ts",
+    "electron/shared/agentCapabilities/availableModels.ts",
     "src/workbench/capability/landedShotIntent.ts",
     "src/workbench/capability/multiShotCanvasLanding.ts",
     "src/workbench/creation/storyboard/exec/storyboardRowDrafts.ts",
@@ -93,7 +94,7 @@
     },
     {
       "kind": "read",
-      "path": "src/workbench/generationCanvas/agent/availableModels.ts",
+      "path": "electron/shared/agentCapabilities/availableModels.ts",
       "symbol": "isAgentConfigurableModel"
     },
     {
@@ -140,7 +141,7 @@
       "responsibility": "节点模型身份唯一写法：只来自选择，不来自清单。"
     },
     {
-      "path": "src/workbench/generationCanvas/agent/availableModels.ts",
+      "path": "electron/shared/agentCapabilities/availableModels.ts",
       "symbol": "isAgentConfigurableModel",
       "responsibility": "「能不能让 Agent 或默认挑」唯一判据，与「列不列」分开。"
     }

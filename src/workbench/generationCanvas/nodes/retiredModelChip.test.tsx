@@ -1,3 +1,4 @@
+import i18n from '../../../i18n'
 import { describe, expect, it } from 'vitest'
 import type { ModelOption } from '../../../config/models'
 import { resolveUnavailableModelChip } from './retiredModelChip'
@@ -27,8 +28,8 @@ describe('resolveUnavailableModelChip', () => {
   })
 
   it('没登记下架的那一行也不装作没选过：记着供应商就显示记着的模型（不算下架）', () => {
-    expect(resolveUnavailableModelChip({ ...retiredSelection, modelKey: 'some-unknown-model' })).toEqual({ label: '原来的模型', retired: false })
-    expect(resolveUnavailableModelChip({ ...retiredSelection, vendorKey: 'someone-else' })).toEqual({ label: '原来的模型', retired: false })
+    expect(resolveUnavailableModelChip({ ...retiredSelection, modelKey: 'some-unknown-model' })).toEqual({ label: i18n.t('generationCommon.parameters.originalModel'), retired: false })
+    expect(resolveUnavailableModelChip({ ...retiredSelection, vendorKey: 'someone-else' })).toEqual({ label: i18n.t('generationCommon.parameters.originalModel'), retired: false })
     expect(resolveUnavailableModelChip({ ...retiredSelection, vendorKey: '', modelKey: 'some-unknown-model' })).toBeUndefined()
   })
 
@@ -36,7 +37,7 @@ describe('resolveUnavailableModelChip', () => {
     const saved = { ...retiredSelection, modelKey: 'seedream-4-0' }
     expect(resolveUnavailableModelChip({ ...saved, candidateCount: 0, catalogLabel: 'Seedream 4.0' })).toEqual({ label: 'Seedream 4.0', retired: false })
     expect(resolveUnavailableModelChip({ ...saved, candidateCount: 3, catalogLabel: 'Seedream 4.0' })).toEqual({ label: 'Seedream 4.0', retired: false })
-    expect(resolveUnavailableModelChip({ ...saved, candidateCount: 0 })).toEqual({ label: '原来的模型', retired: false })
+    expect(resolveUnavailableModelChip({ ...saved, candidateCount: 0 })).toEqual({ label: i18n.t('generationCommon.parameters.originalModel'), retired: false })
     expect(resolveUnavailableModelChip({ ...saved, candidateCount: 0, storedName: 'Seedream 4.0' })).toEqual({ label: 'Seedream 4.0', retired: false })
   })
 })

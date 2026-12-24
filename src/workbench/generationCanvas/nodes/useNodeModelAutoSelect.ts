@@ -26,7 +26,6 @@ import {
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import type { CanvasMutationOptions } from '../store/canvasGuards'
 import { whenCanvasWriteBoundarySettled } from '../events/canvasWriteBoundary'
-import { selectedModelKey } from '../runner/catalogTaskResolve'
 import { isModelRecentlyAiling } from '../runner/modelHealthMemory'
 import { useToastStore } from '../../../ui/toast'
 import { classifyGenerationError } from '../../observability/classifyError'

@@ -1,3 +1,4 @@
+import i18n from '../../../../i18n'
 import React from 'react'
 import { MantineProvider } from '@mantine/core'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -63,11 +64,11 @@ describe('分镜行：记着的模型已下架 → 原名 +「已下线」', () 
   it('记着供应商、目录里没有、下架表也没登记 → 写「原来的模型」（不可点），不露 id、不冒称已下线', () => {
     const { select } = renderShot('some-unknown-model')
     expect(select.triggerBadge).toBeUndefined()
-    expect(select.options.find((option) => option.value === select.value)).toMatchObject({ label: '原来的模型', disabled: true })
+    expect(select.options.find((option) => option.value === select.value)).toMatchObject({ label: i18n.t('generationCommon.parameters.originalModel'), disabled: true })
   })
 
   it.each([
-    { key: 'seedream-4-0', label: '原来的模型', retired: false },
+    { key: 'seedream-4-0', label: i18n.t('generationCommon.parameters.originalModel'), retired: false },
     { key: 'gemini-2.5-flash-image-preview', label: 'Nano Banana', retired: true },
   ])('空目录仍显示 $label 并保留生成按钮', ({ key, label, retired }) => {
     const { select, html } = renderShot(key, [])
@@ -99,6 +100,6 @@ describe('分镜行：模型胶囊只显示目录显示名（没接供应商也�
 
   it('目录里找不到（真下架 / 第三方已删）写「原来的模型」，不露 id', () => {
     const { select } = renderShot('some-removed-third-party-model', [])
-    expect(select.options.find((option) => option.value === select.value)?.label).toBe('原来的模型')
+    expect(select.options.find((option) => option.value === select.value)?.label).toBe(i18n.t('generationCommon.parameters.originalModel'))
   })
 })

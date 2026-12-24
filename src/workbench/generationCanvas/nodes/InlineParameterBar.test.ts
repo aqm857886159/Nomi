@@ -1,3 +1,4 @@
+import i18n from '../../../i18n'
 import React from 'react'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
@@ -289,7 +290,7 @@ describe('InlineParameterBar 清单空态（走查 §4）', () => {
       savedModel: { vendorKey: 'apimart', modelKey: 'seedance-2' },
       footer: { send: { ariaLabel: 'gen', onClick: vi.fn(), attrs: { 'data-test-send': 'true' } } },
     })
-    expect(html).toContain('原来的模型')
+    expect(html).toContain(i18n.t('generationCommon.parameters.originalModel'))
     expect(html).not.toContain('seedance-2')
     expect(html).toContain('data-test-send="true"')
     expect(html).toContain('data-model-catalog-error="true"')
