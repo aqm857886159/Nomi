@@ -115,7 +115,8 @@ const asked = (modelKey: string, modelDoc?: string, sawImage?: "sawImage"): Apim
 /**
  * apimart 的 curated 文本模型（单源）。
  *
- * - `deepseek-v4-pro`：默认大脑，思考型纯文本与工具调用的主控入口。
+ * - `gemini-4-neon`：新装机默认大脑（`APIMART_FRESH_AUTO_TEXT_PRIORITY` 初始写入 `autoTextPriority: 3`；老装机不覆盖、也不补写）。
+ * - `deepseek-v4-pro`：老装机默认大脑，也是新装机次选回退（`autoTextPriority: 2`）。
  * - `deepseek-v4.1-flash`：低延迟回退（`autoTextPriority: 1`）。
  *
  * `deepseek-v3.2` 2026-10-27 下架：APIMart 的 `/v1/models` 仍列着它，调用却确定性 404 `model_not_found`
@@ -286,6 +287,11 @@ const textModels: ApimartTextModel[] = [
     },
   },
 ];
+
+/** 仅在全新空目录首次播种（`isFreshCatalog === true`）时写入的初始 `autoTextPriority`。 */
+export const APIMART_FRESH_AUTO_TEXT_PRIORITY: Readonly<Record<string, number>> = {
+  "gemini-4-neon": 3,
+};
 
 function hasUpstreamFacts(key: string): key is UpstreamTextModelKey {
   return Object.prototype.hasOwnProperty.call(UPSTREAM_TEXT_MODEL_FACTS, key);

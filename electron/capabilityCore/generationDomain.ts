@@ -236,6 +236,9 @@ export function createGenerationDomain(host: GenerationHostPorts): GenerationDom
     canvasRunStatusOf: (_operation, lease, canvasRunId) => {
       try { return runs.repository.read(lease.projectId, canvasRunId)?.status; } catch { return undefined; }
     },
+    readCanvasRun: (_operation, lease, canvasRunId) => {
+      try { return runs.repository.read(lease.projectId, canvasRunId); } catch { return undefined; }
+    },
     reconcile: async (operation, outcome, lease, call) => {
       if (outcome === "not_found") return { operationId: operation.operationId, outcome, nextAction: "manual_review" };
       const { providers } = call.bootstrap;

@@ -33,6 +33,25 @@ describe('outbound redaction', () => {
     expect(redactKernel(value, { secrets: ['https'], urls: 'local' })).toBe('<redacted>');
   });
 
+  it.each(Array.from('，。；、！？）」』】'))('preserves Chinese punctuation %s after unquoted credentials', punctuation => {
+    const url = 'https://example.com/ref.png?key=abc123';
+    expect(redactKernel(`参考图 ${url}${punctuation}慢推。`)).toBe(`参考图 <url>${punctuation}慢推。`);
+    expect(redactKernel(`${url}${punctuation}慢推。`, { urls: 'local' })).toBe(`https://example.com/ref.png?key=<redacted>${punctuation}慢推。`);
+    expect(redactKernel(`token: 夜景${punctuation}慢推。`)).toBe(`token: <redacted>${punctuation}慢推。`);
+  });
+
+  it('still redacts API keys, authorization and signed supplier URLs', () => {
+    const jwt = ['eyJhbGciOiJIUzI1NiJ9', 'payload', 'signature'].join('.');
+    const signed = 'https://supplier.example/render?X-Amz-Signature=abc123';
+    expect(redactKernel(`${secrets[0]}，Bearer ${jwt}。 ${jwt}；${signed}！`))
+      .toBe('<redacted>，<redacted>。 <redacted>；<url>！');
+  });
+
+  it('preserves proxy URLs followed immediately by opening Chinese brackets', () => {
+    const message = '网络请求失败：无法连接到该地址。（当前代理：http://127.0.0.1:7890（来源：应用内设置））';
+    expect(redactKernel(message, { urls: 'local' })).toBe(message);
+  });
+
   it('scrubs quoted secrets without corrupting serialized tool arguments', () => {
     const json = JSON.stringify({ password: 'quote "and space"', text: 'trim the intro' });
     expect(JSON.parse(redactKernel(json))).toEqual({ password: '<redacted>', text: 'trim the intro' });
