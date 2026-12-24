@@ -96,7 +96,7 @@ export function TimelineContextMenu({
     // 打开菜单那一刻的播放头压不压得着这一段。
     const under = clip ? spansFrame(clip, useWorkbenchStore.getState().timelinePlayheadFrame) : false
     const cutItem = (side: 'left' | 'right', row: 'trimLeft' | 'trimRight'): MenuItem => ({
-      id: `trim-${side}`, label: t(`timelineEditor.context.${row}`), shortcut: timelineKeyLabel(row), disabled: !under,
+      id: `trim-${side}`, label: t(side === 'left' ? 'timelineEditor.context.trimLeft' : 'timelineEditor.context.trimRight'), shortcut: timelineKeyLabel(row), disabled: !under,
       disabledReason: under ? undefined : t('timelineEditor.context.trimNeedsPlayhead'),
       onClick: () => cutTimelineClipAtPlayhead(side, target.clipId),
     })

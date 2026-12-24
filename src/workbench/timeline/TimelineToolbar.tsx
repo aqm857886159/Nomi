@@ -207,7 +207,7 @@ export const TimelineToolbar = React.memo(function TimelineToolbar({ run, viewpo
         {/* Q / W 的两颗，和分割认同一段。Q 裁掉左边、留下右半：图标画的是留下的那一半。 */}
         {(['left', 'right'] as const).map((side) => {
           const row = side === 'left' ? 'trimLeft' : 'trimRight'
-          return <Tool key={side} item={`trim-${side}`} label={t(`timelineEditor.context.${row}`)} shortcut={timelineKeyLabel(row)}
+          return <Tool key={side} item={`trim-${side}`} label={t(side === 'left' ? 'timelineEditor.context.trimLeft' : 'timelineEditor.context.trimRight')} shortcut={timelineKeyLabel(row)}
             reason={splitClip ? undefined : t('timelineEditor.toolbar.splitNone')}
             icon={side === 'left' ? <IconBoxAlignRight /> : <IconBoxAlignLeft />}
             onClick={() => run({ type: 'cut-side', side }, splitId)} />

@@ -188,6 +188,7 @@ export const DYNAMIC_KEY_PREFIXES: DynamicPrefix[] = [
     members: [...MISSING_CARD_REASONS],
     why: '动态: 「本该有一张确认卡却没渲染」断在哪一环;枚举来源直接 import 自 missingInterventionCard.ts 的 MISSING_CARD_REASONS——那是这一族唯一的 owner,加一种 reason 而忘了配文案会在这里当场红',
   },
+  { prefix: 'timelineEditor.shortcuts.rows', why: '动态: 快捷键面板逐行列;枚举来源: timelineShortcuts.ts 的 TIMELINE_SHORTCUT_ROWS(由键表推出,行名类型即词条名)' },
   // ── assetLibrary.findReference ──
   { prefix: 'assetLibrary.findReference.platform', why: '动态: 参考平台名;枚举来源: electron/shared/contracts/referenceSearch.ts 的 REFERENCE_PLATFORMS(douyin/xhs/tiktok),UI 按平台 id 取名而不是让主进程回传中文文案(主进程不产出用户可见文字)' },
   { prefix: 'assetLibrary.findReference.reason', why: "动态: 关键词转译原因;枚举来源: ReferenceSearchResult.translationReason 的语义 token('english-index'),同上——主进程只回 token,文案归 UI" },
