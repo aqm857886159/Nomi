@@ -10,7 +10,7 @@
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { listIndexableHtmlFiles, metaContent, readRelative, rootFromArgs, titleOf } from './marketing/html-scan.mjs'
-import { isEnglishOutputPath } from './marketing/routes.mjs'
+import { localeOfOutput } from './marketing/routes.mjs'
 import { DESCRIPTION_LENGTH, descriptionLength } from './marketing/seo-limits.mjs'
 
 export function findDescriptionProblems({ pages }) {
@@ -23,7 +23,7 @@ export function findDescriptionProblems({ pages }) {
   }
 
   for (const [file, html] of pages) {
-    const locale = isEnglishOutputPath(file) ? 'en' : 'zh-CN'
+    const locale = localeOfOutput(file)
     const description = metaContent(html, 'name', 'description')
     const title = titleOf(html)
     if (!title) problems.push(`${file}: 没有 <title>`)

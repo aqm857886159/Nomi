@@ -1,5 +1,6 @@
 // 功能介绍页（/features）：按真实创作工作流展示 10 项核心能力（#8 清单）。每项配一张真实中文/英文界面图、三条具体能力与一条站内入口。
 // 只写已合入并可验证的能力；不支持的功能（精确对口型）与平台限制（Mac 未苹果签名）照实说明。截图集中在 FEATURE_SHOTS。
+import { localizedRoutes } from './routes.mjs'
 import { agentPermissions } from './agent-permissions.mjs'
 import { contentByLocale } from './content.mjs'
 import { libraryPaths } from './library/data.mjs'
@@ -239,13 +240,91 @@ const english = {
   localBody: 'No Nomi account required. Projects, media, and encrypted keys stay on your disk; basic anonymous diagnostics are on by default in Mainland China and the US with clear notice (Agent conversations stay separate and opt-in outside the US, scrubbed locally before upload and deleted after 30 days), ask-first in consent-required regions, and toggleable in one click under Settings. Every project is a plain folder on your drive, and the full codebase is open source under AGPL-3.0.',
 }
 
-const featuresByLocale = { 'zh-CN': zhCN, en: english }
+const japanese = {
+  path: '/ja/features',
+  meta: {
+    title: 'Nomiの10の機能 | 絵コンテからMP4の書き出しまで',
+    description: '絵コンテでのカット割り、人物の参照設定、テイクの比較、試し撮り、生成前の料金確認、ComfyUIとの連携、MP4への書き出しまで、Nomiの10の機能を画面付きで紹介します。',
+    imageAlt: 'Nomiの主な機能',
+  },
+  eyebrow: '主な機能 · 10選', titleLead: '絵コンテから', titleEmphasis: '一本の映像へ。',
+  lede: '脚本をカットに分け、キャンバスでテイクを比べて、MP4に書き出すまで。すべての素材は手元のプロジェクトフォルダーで管理できます。画面例は英語版です。',
+  flowLabel: '10の機能から選ぶ', more: '詳しく見る',
+  items: [
+    {
+      id: 'storyboard-table', kicker: '絵コンテ', title: 'カットごとにプロンプト、モデル、尺を編集',
+      body: '1行に1カット。冒頭のフレームや構図、縦横比を見比べながら、シーン全体の流れを組み立てます。',
+      points: ['表の中で指示や設定を直接修正', '文章、開始フレーム、参照素材から生成方法を選択', '複数行を選んで一括生成したり、エージェントに指示したりできる'],
+      link: { label: '演出スキル集（英語）', path: libraryPaths.skills },
+    },
+    {
+      id: 'storyboard-anchors', kicker: '人物と背景の設定', title: 'カットが変わっても衣装や小道具をそろえる',
+      body: '生成前に絵コンテの上部で人物、小道具、ロケーションの参照カードを設定すると、同じ素材を何度でも使えます。',
+      points: ['人物や背景の設定画を固定', 'カードを開いて説明を確認し、必要なら設定画を再生成', 'キャンバスの参照ノードと同じ素材を共有'],
+      link: { label: '人物のプロンプト（英語）', path: libraryPaths.effectGroup('character') },
+    },
+    {
+      id: 'canvas-versions', kicker: 'テイク管理', title: '撮り直しても、前のテイクが残る',
+      body: 'カットごとに生成履歴を保存。構図や動きを変えて何度試しても、気に入ったテイクに戻れます。',
+      points: ['複数の候補を並べて採用するテイクを選択', 'フレームの切り出し、トリミング、素材の保存に対応', '選んだ画像から別の動画やキーフレーム間の動きを生成'],
+      link: { label: '演出プロンプト集（英語）', path: libraryPaths.prompts },
+    },
+    {
+      id: 'canvas-list-view', kicker: 'リスト表示', title: '自由に並べて、一覧で見直す',
+      body: 'キャンバスでカメラの流れを考えたら、リストに切り替えて各カットの内容やモデルをまとめて確認できます。',
+      points: ['どちらの表示で編集しても変更が反映される', 'カードから指示を修正してカット単位で再生成', '上部のツールバーからカットを追加し、残りをまとめて生成'],
+      link: { label: '使い方を見る', path: '/quickstart' },
+    },
+    {
+      id: 'canvas-sample-mode', kicker: '試し撮りと概算料金', title: '本番の前に構図とテンポを確かめる',
+      body: 'サンプルモードでカメラの動きを試せます。料金表示にポインターを重ねると、APIMartの公開料金に基づく概算がわかります。',
+      points: ['実際の料金は接続先の請求額で確定', '動きを確認してから高解像度に切り替え', 'ツールバーからフレームの切り出しやトリミング、カット分解が可能'],
+      link: { label: 'モデルを選ぶ', path: libraryPaths.models },
+    },
+    {
+      id: 'agent-ask-cards', kicker: 'エージェントとの対話', title: 'まとめて生成する前に方針を確認',
+      body: 'エージェントが脚本や絵コンテ、選択中のノードを読み取り、判断が必要なところで右側のパネルに質問を表示します。',
+      points: ['既存のカットを生かして続きを作成', '推論モデルや制作スキルを自分で選択', '接続が切れた場合も完了済みの結果を再取得'],
+      link: { label: 'スキル一覧（英語）', path: libraryPaths.skills },
+    },
+    {
+      id: 'agent-permission', kicker: '実行権限', title: '生成の前に確認するかを選べる',
+      body: 'エージェントの入力欄で確認方法を切り替えられます。取り消せない操作はどちらの設定でも毎回確認します。',
+      points: ['初期設定では文章の修正やノードの配置はすぐに反映し、生成前に確認します。', '自動実行では続けて生成します。失敗が続いたり計画から外れたりすると一時停止します。文書の絵コンテ案からの生成は一括処理ごとに確認します。'],
+      link: null,
+    },
+    {
+      id: 'agent-connect-assistant', kicker: '外部ツールとの連携', title: 'ComfyUIや外部のAIをつなぐ',
+      body: 'APIMart、Kie.ai、Volcano Engine Ark、ModelScope、Jimengの会員アカウント、OpenAI互換API、ローカルやクラウドのComfyUIを設定できます。',
+      points: ['APIキーはOSの機能で暗号化して手元に保存', 'ComfyUIのworkflow.jsonやAPI形式のJSONを貼り付けて読み込み', 'MCP経由でClaude CodeやCodexからAPIキーを見せずに操作'],
+      link: { label: 'MCPの接続手順（英語）', path: '/docs/mcp/connect-clients' },
+    },
+    {
+      id: 'assets-mention-reference', kicker: '素材管理', title: '使いたい素材を「@」で指定',
+      body: '左のサイドバーで脚本や素材、ワークフローを整理。プロンプトやチャットに「@」と入力して、参照する画像や動画を選べます。',
+      points: ['素材は手元のフォルダーに保存', '脚本から編集可能な絵コンテを作成', '文書、絵コンテ、キャンバスで同じ素材を参照'],
+      link: { label: '使い方を見る', path: '/quickstart' },
+    },
+    {
+      id: 'timeline-send-to', kicker: '編集と書き出し', title: '選んだカットをつないでMP4に',
+      body: '採用した画像や動画をタイムラインに送り、音楽と字幕を重ねます。通しで再生してからプロジェクト内に書き出せます。',
+      points: ['映像、音量、字幕を同じ画面で調整', '縦横比の設定と1080pの書き出しに対応', '完成映像はプロジェクト内のexports/に保存'],
+      link: { label: '最初の作品をつくる（英語）', path: '/docs/start/first-project' },
+    },
+  ],
+  limitsTitle: '現在の制限',
+  limits: ['セリフに口の動きを正確に合わせるリップシンクには未対応です。', 'Mac版はAppleの公証前です。初回起動の手順を確認し、更新時は最新版をダウンロードしてください。'],
+  localTitle: 'プロジェクトも素材も手元に保存',
+  localBody: 'Nomiのアカウントは不要です。APIキーは暗号化して保存します。匿名の診断情報は中国本土と米国では初期設定で有効で、事前同意が必要な地域では許可を求めます。米国外での会話の共有は別途選択できます。設定からいつでも無効にできます。ソースコードはAGPL-3.0で公開しています。',
+}
+
+const featuresByLocale = { 'zh-CN': zhCN, en: english, ja: japanese }
 
 export function assertFeaturesParity() {
   const ids = (locale) => featuresByLocale[locale].items.map((item) => item.id).join(',')
-  if (ids('zh-CN') !== ids('en')) throw new Error('Locale parity error in features items')
+  if (ids('zh-CN') !== ids('en') || ids('en') !== ids('ja')) throw new Error('Locale parity error in features items')
   for (const id of zhCN.items.map((item) => item.id)) {
-    for (const locale of ['zh-CN', 'en']) {
+    for (const locale of Object.keys(featuresByLocale)) {
       if (!featureShotFor(id, locale)) throw new Error(`Feature ${id} (${locale}) has no screenshot`)
     }
   }
@@ -287,8 +366,8 @@ ${renderDownloadBand(locale)}`
     htmlLang: content.htmlLang,
     ogLocale: content.ogLocale,
     meta: page.meta,
-    alternates: { 'zh-CN': zhCN.path, en: english.path },
-    breadcrumbs: [{ name: locale === 'zh-CN' ? '首页' : 'Home', path: localizedPath(locale, '/') }, { name: page.eyebrow, path: page.path }],
+    alternates: localizedRoutes(page.path),
+    breadcrumbs: [{ name: locale === 'ja' ? 'ホーム' : locale === 'zh-CN' ? '首页' : 'Home', path: localizedPath(locale, '/') }, { name: page.eyebrow, path: page.path }],
   }, runtimeFacts)
   return renderDocument({ locale, pageKey: 'features', runtimeFacts, metadata, css: libraryCss() + featuresCss, main, alternateHref: featuresByLocale[otherLocale(locale)].path })
 }

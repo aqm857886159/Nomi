@@ -1,24 +1,13 @@
 #!/usr/bin/env node
-// 门岗：中英页面一一对应，hreflang 两边一致（方案 §8、§10 门岗）。
-//
-// 抓的是**页面一边有、另一边没有**的情形：只出了中文页、英文页被清掉了，页面 <head> 里的 hreflang
-// 却还指着它——搜索引擎拿到一个互相打架的语言标注，两个版本都可能被降权。检查四件事：
-//   1. 每个中文页都有对应的英文页，反之亦然（`marketing/models.html` ←→ `marketing/en/models.html`）；
-//   2. 每页 <html lang>、canonical 与自己的语言和地址一致；
-//   3. 每页 <head> 里恰好三条 hreflang：zh-CN、en、x-default（指中文），而且对面那一页写的是同一组；
-//   4. sitemap.xml 列的页面正好是磁盘上的页面，每条的 xhtml:link 跟页面 <head> 里的 hreflang 一致；
-//   5. 英文页的标题、描述和 <h1> 里没有汉字（模型名、合集名没有英文叫法时，生成器会把中文原名漏到英文页上）。
-//      页面正文里原样展示的中文技能全文不在此限（那是方案 §12 说好的，并标了语言）。
-//   6. 英文页正文里没有「句号、问号、感叹号后面直接贴着大写字母」（两段文字拼在一起时漏了空格，
-//      如 `video.Models`）。<pre>、<code> 里原样展示的提示词和代码不在此限。
-//
+// 中英全站成对。日文只覆盖已发布的页面，同组每一页与 sitemap 的语言地址必须完全一致。
+// 英文页检查中文串漏出、句间空格；日文页检查未替换的变量和漏译的标题、正文与辅助文字。
 // 用法：node scripts/check-site-locales.mjs [--root <官网副本目录>]
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { shared } from './marketing/content.mjs'
-import { alternatesOf, canonicalOf, h1TextOf, htmlLangOf, listIndexableHtmlFiles, metaContent, proseText, readRelative, rootFromArgs, titleOf } from './marketing/html-scan.mjs'
-import { counterpartOutputPath, isEnglishOutputPath, routeFromOutputPath } from './marketing/routes.mjs'
+import { alternatesOf, canonicalOf, decodeEntities, h1TextOf, htmlLangOf, listIndexableHtmlFiles, metaContent, proseText, readRelative, rootFromArgs, titleOf, visibleText } from './marketing/html-scan.mjs'
+import { baseRoute, localeOfOutput, outputPathFromRoute, routeFromOutputPath } from './marketing/routes.mjs'
 
 const HAN = /\p{Script=Han}/u
 const RUN_TOGETHER = /[a-z0-9)’”][.!?][A-Z][a-z]/g
@@ -39,32 +28,66 @@ export function parseSitemap(xml) {
   return entries
 }
 
+const KANA = /[\p{Script=Hiragana}\p{Script=Katakana}]/u
+const LEAK = /\{[^{}]+\}|\b(?:TODO|TBD|FIXME|undefined|null|NaN|placeholder|lorem ipsum|free download|see all features|section titled)\b|立即下载|免费下载|快速上手|常见问题|查看全部|开始使用|使用教程/i
+
+function japaneseCopyProblems(html, originals) {
+  const problems = []
+  const title = titleOf(html)
+  const description = metaContent(html, 'name', 'description')
+  for (const value of [title, description, h1TextOf(html)]) {
+    if (!KANA.test(value ?? '')) problems.push('日文文案缺少假名：' + value)
+  }
+  // 整段照搬中英文也要报。保留产品名、厂商名、命令和语言切换本身。
+  const segments = (source) => {
+    const body = source
+      .replace(/<a\b[^>]*\bdata-locale-choice=[^>]*>[\s\S]*?<\/a>/gi, '')
+      .replace(/<(head|script|style|code)\b[^>]*>[\s\S]*?<\/\1>/gi, '')
+    return [...body.split(/<[^>]*>/), ...[...body.matchAll(/\b(?:alt|aria-label|data-prompt|title)="([^"]+)"/g)].map((m) => m[1])]
+      .map((text) => decodeEntities(text).trim()).filter(Boolean)
+  }
+  const foreign = new Set(originals.flatMap(segments).filter((text) => /[\u4e00-\u9fff]{4}|(?:\b[a-z]+\b\s+){2}[a-z]+/.test(text)))
+  const copy = segments(html)
+  const marker = [title, description, visibleText(html), ...copy].find((value) => LEAK.test(value))
+  if (marker) problems.push('日文文案含占位符或未翻译文字：' + marker.match(LEAK)[0])
+  for (const text of new Set(copy)) {
+    if (foreign.has(text) && !KANA.test(text)) problems.push('日文文案与原文相同：' + text.slice(0, 70))
+  }
+  return problems
+}
+
 export function findLocaleProblems({ pages, siteUrl, sitemapXml = null }) {
   const problems = []
   for (const [file, html] of pages) {
-    const english = isEnglishOutputPath(file)
-    const counterpart = counterpartOutputPath(file)
+    const report = (message) => problems.push(file + ': ' + message)
+    const locale = localeOfOutput(file)
     const route = routeFromOutputPath(file)
-    const zhPath = english ? counterpart : file
-    const enPath = english ? file : counterpart
-
-    if (!pages.has(counterpart)) problems.push(`${file}: 没有对应的${english ? '中文' : '英文'}页 ${counterpart}`)
+    const base = baseRoute(route)
+    const variants = { 'zh-CN': base, en: '/en' + base }
+    if (pages.has(outputPathFromRoute('/ja' + base))) variants.ja = '/ja' + base
+    const originals = []
+    for (const [language, target] of Object.entries(variants)) {
+      const counterpart = outputPathFromRoute(target)
+      if (!pages.has(counterpart)) report('没有对应的' + (language === 'en' ? '英文' : '中文') + '页 ' + counterpart)
+      else if (language !== locale) originals.push(pages.get(counterpart))
+    }
     const lang = htmlLangOf(html)
-    if (lang !== (english ? 'en' : 'zh-CN')) problems.push(`${file}: <html lang> 是 ${JSON.stringify(lang)}，应该是 ${english ? 'en' : 'zh-CN'}`)
-    if (canonicalOf(html) !== `${siteUrl}${route}`) problems.push(`${file}: canonical 是 ${canonicalOf(html)}，应该是 ${siteUrl}${route}`)
-
+    if (lang !== locale) report('<html lang> 是 ' + JSON.stringify(lang) + '，应该是 ' + locale)
+    if (canonicalOf(html) !== siteUrl + route) report('canonical 是 ' + canonicalOf(html) + '，应该是 ' + siteUrl + route)
     const alternates = alternatesOf(html)
-    const expected = { 'zh-CN': `${siteUrl}${routeFromOutputPath(zhPath)}`, en: `${siteUrl}${routeFromOutputPath(enPath)}`, 'x-default': `${siteUrl}${routeFromOutputPath(zhPath)}` }
-    if (alternates.length !== 3) problems.push(`${file}: hreflang 应该恰好三条（zh-CN、en、x-default），现在是 ${alternates.length} 条`)
+    const expected = { ...variants, 'x-default': base }
+    if (alternates.length !== Object.keys(expected).length) {
+      report('hreflang 应该恰好' + (variants.ja ? '四' : '三') + '条，现在是 ' + alternates.length + ' 条')
+    }
     const table = asTable(alternates)
-    for (const [key, href] of Object.entries(expected)) {
-      if (table[key] !== href) problems.push(`${file}: hreflang ${key} 是 ${table[key] ?? '（没有）'}，应该是 ${href}`)
+    for (const [key, target] of Object.entries(expected)) {
+      const href = siteUrl + target
+      if (table[key] !== href) report('hreflang ' + key + ' 是 ' + (table[key] ?? '（没有）') + '，应该是 ' + href)
     }
-    if (pages.has(counterpart) && JSON.stringify(asTable(alternatesOf(pages.get(counterpart)))) !== JSON.stringify(table)) {
-      problems.push(`${file}: 跟对面的 ${counterpart} 写的 hreflang 不是同一组`)
+    if (locale === 'ja') {
+      for (const problem of japaneseCopyProblems(html, originals)) report(problem)
     }
-
-    if (english) {
+    if (locale === 'en') {
       for (const [label, text] of [['标题', titleOf(html)], ['描述', metaContent(html, 'name', 'description')], ['<h1>', h1TextOf(html)]]) {
         if (text && HAN.test(text)) problems.push(`${file}: 英文页的${label}里混进了中文「${text.match(HAN)[0]}」：${text.slice(0, 50)}`)
       }
@@ -86,7 +109,8 @@ export function findLocaleProblems({ pages, siteUrl, sitemapXml = null }) {
         problems.push(`sitemap.xml: ${loc} 没有对应的页面`)
         continue
       }
-      if (JSON.stringify(asTable(alternates)) !== JSON.stringify(asTable(alternatesOf(pages.get(file))))) {
+      const head = alternatesOf(pages.get(file))
+      if (alternates.length !== head.length || JSON.stringify(asTable(alternates)) !== JSON.stringify(asTable(head))) {
         problems.push(`sitemap.xml: ${loc} 的 xhtml:link 跟页面 ${file} <head> 里的 hreflang 不一致`)
       }
     }
@@ -101,11 +125,11 @@ export function main({ root = rootFromArgs(), log = console.log, error = console
   const sitemapXml = fs.readFileSync(path.join(root, 'marketing/sitemap.xml'), 'utf8')
   const problems = findLocaleProblems({ pages, siteUrl: shared.siteUrl, sitemapXml })
   if (problems.length) {
-    error(`✖ 中英对应门岗未通过：${problems.length} 处`)
+    error(`✖ 语言对应门岗未通过：${problems.length} 处`)
     for (const problem of problems) error(`  - ${problem}`)
     return 1
   }
-  log(`✅ 中英对应门岗通过：${files.length / 2} 对页面一一对应，hreflang 两边一致，sitemap 列的就是这些页面`)
+  log(`✅ 语言对应门岗通过：${files.length} 个页面，hreflang 同组一致，sitemap 列的就是这些页面`)
   return 0
 }
 
