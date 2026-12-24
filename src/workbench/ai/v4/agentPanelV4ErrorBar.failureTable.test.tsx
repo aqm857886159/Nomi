@@ -187,8 +187,10 @@ describe.each(['zh-CN', 'en'] as const)('Agent 错误条 · 上一环已经说�
   it('对话命令的每一个码都一样；只有兜底码还照实说「没认出来」', async () => {
     await i18n.changeLanguage(locale)
     for (const code of LANE_ERROR_CODES) {
-      const { bar } = await renderBar({ reason: 'x', raw: `${code}: internal`, localizedReason: 'x', identity: projectDomainProblem('lane', code), onAction: vi.fn() })
-      if (code === 'agent_lane_execute_failed') expect(bar.textContent, code).toContain(unknownHint())
+      const fallback = code === 'agent_lane_execute_failed'
+      // 兜底码交过来的只有原文，别的码是「码: 原文」（projectLaneCommandFailure）。
+      const { bar } = await renderBar({ reason: 'x', raw: fallback ? 'opaque internal detail' : `${code}: internal`, localizedReason: 'x', identity: projectDomainProblem('lane', code), onAction: vi.fn() })
+      if (fallback) expect(bar.textContent, code).toContain(unknownHint())
       else expect(Array.from(bar.querySelectorAll('p')).map((line) => line.textContent), code).toEqual(['x'])
     }
   })
