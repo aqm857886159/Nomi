@@ -812,6 +812,8 @@ export default tseslint.config(
       '.wrangler/**',
       'build/**',
       'public/**',
+      // Bundled third-party upstream runner (@agentclientprotocol/codex-acp@2.17.0 dist/index.js); not Nomi source.
+      'resources/acp/**',
       // TypeScript compiler spillover in the renderer tree (the source of truth is .ts/.tsx;
       // these CommonJS files/maps are rebuildable and must not become product source or lint input).
       'src/**/*.js',
