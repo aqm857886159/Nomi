@@ -13,6 +13,7 @@ import { resolveFfmpegPath } from "../export/ffmpegRunner";
 import { ensureExecutable } from "../export/ensureExecutable";
 import { probeMediaMetadata } from "../export/mediaProbe";
 import { absolutePathFromLocalAssetUrl } from "../assets/localAssetFile";
+import { savedLinkUrl } from "../assets/projectAssetSavedLinks";
 import { hardenedFetch } from "../hardenedFetch";
 import { writeGeneratedAsset } from "../runtime";
 import { captureAssetWriteContext } from "../assets/assetWriteContext";
@@ -56,11 +57,12 @@ const cacheKey = (p: ExtractVideoFramePayload) => `${p.projectId}::${p.videoUrl}
  * 导出给 detectShotCuts 共用——同一套 nomi-local 反解 / 有上限的下载 / 绝对路径判定只此一份（P1）。
  */
 export async function resolveVideoLocalPath(
-  videoUrl: string,
+  sourceUrl: string,
   projectId: string,
   signal?: AbortSignal,
 ): Promise<{ filePath: string; cleanup: () => void }> {
   const noop = () => {};
+  const videoUrl = await savedLinkUrl(projectId, sourceUrl, "video");
   if (videoUrl.startsWith("nomi-local://")) {
     const abs = absolutePathFromLocalAssetUrl(videoUrl, projectId);
     if (!abs) throw new VideoFrameError("源视频不在当前项目素材里（nomi-local 反解失败）");

@@ -45,6 +45,15 @@ export class ExportCancelledError extends Error {
   }
 }
 
+/** 导出没做出来。message 是写给创作者的整句（哪一段、为什么、怎么办），界面、任务中心、Agent 原样用；内部原话放 cause，只进日志。 */
+export class ExportFailedError extends Error {
+  constructor(readonly code: string, message: string, cause?: unknown) {
+    super(message)
+    this.name = 'ExportFailedError'
+    Object.assign(this, { cause })
+  }
+}
+
 /**
  * 跨主进程与渲染层共用的导出取消真值**唯一**判据（概念 `export.cancellation-verdict`）。
  * 主进程 `ipcMain.handle` 抛出的 `ExportCancelledError` 跨 Electron IPC 序列化后 `.name` 会退化为 `'Error'`，
