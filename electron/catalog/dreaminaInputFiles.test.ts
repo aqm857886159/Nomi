@@ -1,9 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
-import { describe, it, expect, onTestFinished } from "vitest";
+import { describe, it, expect, onTestFinished, vi } from "vitest";
 import { classifyGenerationError } from "../../src/workbench/observability/classifyError";
 import { buildWorld } from "../../tests/world";
 import { projectDirById } from "../projects/repository";
+import { startCodexImageOperation } from "./codexCli";
 import { materializeInputFiles, toUrlList, shapeFileParam } from "./dreaminaInputFiles";
 
 describe("toUrlList", () => {
@@ -58,13 +59,21 @@ describe("materializeInputFiles", () => {
     expect(params.images).toBe(images.map((image) => image.file).join(","));
   });
 
-  it.each([
-    ["删掉的", "gone.png"],
-    ["被 0.25 弄丢的", "lost-by-0.25/n1/image-1"],
-  ])("有一张是%s：停下，不少一张照样提交", async (_, name) => {
-    const { images: [kept], tmpDir } = twoProjects();
-    const sending = materializeInputFiles({ reference_images: [kept.url, kept.url.replace("a.png", name)] }, [spec], tmpDir);
-    const error = await sending.then(() => null, (reason: Error) => reason);
+  const senders = {
+    即梦会员: (urls: string[], { tmpDir }: ReturnType<typeof twoProjects>) => materializeInputFiles({ reference_images: urls }, [spec], tmpDir),
+    Codex: (urls: string[], { images: [notAProgram], tmpDir }: ReturnType<typeof twoProjects>) => {
+      // 这条就算红了也不碰本机：程序指到一个在、但跑不起来的文件（指到不存在的会退回去找真的 Codex），记录写进临时目录。
+      vi.stubEnv("CODEX_BIN", notAProgram.file);
+      vi.stubEnv("CODEX_HOME", path.join(tmpDir, "codex"));
+      return startCodexImageOperation({ projectId: "", prompt: "海报", referenceImages: urls, writeAsset: vi.fn() });
+    },
+  };
+  it.each((Object.keys(senders) as (keyof typeof senders)[]).flatMap((sender) => [
+    [sender, "删掉的", "gone.png"],
+    [sender, "被 0.25 弄丢的", "lost-by-0.25/n1/image-1"],
+  ] as const))("%s：有一张是%s，停下，不少一张照样提交", async (sender, _, name) => {
+    const projects = twoProjects(), { url } = projects.images[0];
+    const error = await senders[sender]([url, url.replace("a.png", name)], projects).then(() => null, (reason: Error) => reason);
     expect(classifyGenerationError(error?.message ?? "没停")).toMatchObject({ kind: "asset-invalid", vendorSide: false });
   });
 });
