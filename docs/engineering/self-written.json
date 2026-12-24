@@ -4286,6 +4286,10 @@
       "reason": "Agent 对画布的读写落地"
     },
     {
+      "path": "src/workbench/generationCanvas/agent/planModelNames.ts",
+      "reason": "Agent 对画布的读写落地"
+    },
+    {
       "path": "src/workbench/generationCanvas/agent/availableModels.ts",
       "reason": "Agent 对画布的读写落地"
     },
