@@ -273,6 +273,84 @@ export function handleReadOperation(
       notice: unknownShots.map((shot) => `${shot}: outcome unknown, the provider may have already received it; do not call generate for it again; ask the user to check the provider dashboard, and leave the decision to generate again to the user in the task center.`).join(" "),
     };
   }
+  if (current.state === "draft" && current.presentations?.length) {
+    const latest = current.presentations.at(-1)!;
+    if (!latest.closed) {
+      return {
+        operation: current,
+        taskRef: generationTaskReference(operationId),
+        executionState: "awaiting_user",
+        nextAction: "await_user",
+      };
+    }
+    const latestByShot = new Map<string, NonNullable<typeof latest.handOvers>[number]>();
+    for (const presentation of current.presentations) {
+      for (const entry of presentation.handOvers ?? []) latestByShot.set(entry.shotId, entry);
+    }
+    const handOvers = [...latestByShot.values()];
+    if (handOvers.length === 0) {
+      return {
+        operation: current,
+        taskRef: generationTaskReference(operationId),
+        executionState: "not_started",
+        nextAction: "present",
+      };
+    }
+    if (handOvers.some((entry) => !entry.settled)) {
+      return {
+        operation: current,
+        taskRef: generationTaskReference(operationId),
+        executionState: "submitted",
+        nextAction: "observe",
+      };
+    }
+    let hasInFlight = false;
+    let allSucceeded = true;
+    const succeededShots: string[] = [];
+    for (const entry of handOvers) {
+      if (entry.settled?.outcome !== "accepted") {
+        allSucceeded = false;
+        continue;
+      }
+      if (entry.canvasRunId && deps.canvasRunStatusOf) {
+        const status = deps.canvasRunStatusOf(current, lease, entry.canvasRunId);
+        if (status === "completed" || status === "succeeded") {
+          succeededShots.push(entry.shotId);
+          continue;
+        }
+        if (status === undefined || status === "needs_attention" || status === "cancelled" || status === "failed" || status === "paused") {
+          allSucceeded = false;
+        } else {
+          hasInFlight = true;
+          allSucceeded = false;
+        }
+      } else {
+        succeededShots.push(entry.shotId);
+      }
+    }
+    if (hasInFlight) {
+      return {
+        operation: current,
+        taskRef: generationTaskReference(operationId),
+        executionState: "submitted",
+        nextAction: "observe",
+      };
+    }
+    const unsubmittedShots = (current.shots ?? [])
+      .filter((shot) => shot.included !== false && latestByShot.get(shot.shotId)?.settled?.outcome !== "accepted")
+      .map((shot) => shot.shotId);
+    const hasUnsubmitted = unsubmittedShots.length > 0;
+    const notice = hasUnsubmitted
+      ? `${succeededShots.length > 0 ? `Succeeded: ${succeededShots.join(", ")}. ` : ""}Not submitted (still in draft): ${unsubmittedShots.join(", ")}.`
+      : undefined;
+    return {
+      operation: current,
+      taskRef: generationTaskReference(operationId),
+      executionState: !allSucceeded ? "needs_attention" : hasUnsubmitted ? "partial" : "succeeded",
+      nextAction: !allSucceeded ? "review_in_nomi" : hasUnsubmitted ? "present" : "view_output",
+      ...(hasUnsubmitted ? { unsubmittedShots, notice } : {}),
+    };
+  }
   return {
     operation: current,
     taskRef: generationTaskReference(operationId),

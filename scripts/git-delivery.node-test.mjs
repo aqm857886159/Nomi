@@ -738,7 +738,11 @@ test('preflight parses --fail-on-overdue / --overdue-days, preserves prLookupErr
   assert.equal(degraded.boardDebt.overdueBoards, 1)
 })
 
-const always = ['Quality Gate', 'Mac Package', 'Validation Scope', 'Contracts', 'Contracts (hook entrypoints)', 'Unit (1)']
+const always = [
+  'Quality Gate', 'Mac Package', 'Validation Scope', 'Contracts',
+  'Contracts (hook entrypoints) (1)', 'Contracts (hook entrypoints) (2)', 'Contracts (hook entrypoints) (3)',
+  'Unit (1)',
+]
 const fullNames = [
   ...always, 'Unit (2)', 'Unit (3)', 'Core Flow Smoke (empty)',
   ...[1, 2, 3].map((n) => `E2E Walkthroughs (Linux) (${n})`),
@@ -811,11 +815,13 @@ test('H4b skipped package or missing intermediate blocks the batch even with a l
 })
 
 
-test('H4b refuses a second parent, rejects failures immediately and stops the bisect range at the first red SHA', async (t) => {
-  const { options, runs, seen, m1, m2, m3, side, base } = batchFixture(t)
+test('H4b refuses a second parent, rejects failures with no subsequent green run and stops the bisect range at the first red SHA', async (t) => {
+  const { options, runs, seen, m1, m2, m3, tip, side, base } = batchFixture(t)
   const red = [checkRun('Quality Gate', 'failure')]
   await assert.rejects(verifyMergedDelivery({ ...options, expectedSha: side }), (e) => e.code === 'not_first_parent')
   assert.deepEqual(seen, [])
+  runs.set(m3, red)
+  runs.set(tip, red)
   for (const bad of [m1, m2]) {
     seen.length = 0
     runs.set(bad, red)
@@ -827,8 +833,6 @@ test('H4b refuses a second parent, rejects failures immediately and stops the bi
       assert.ok(e.message.includes(e.details.bisectCommand))
       return true
     })
-    assert.ok(!seen.includes(m3))
-    if (bad === m1) assert.ok(!seen.includes(m2))
     runs.set(bad, cancelled())
   }
   runs.set(m2, red)
@@ -836,6 +840,101 @@ test('H4b refuses a second parent, rejects failures immediately and stops the bi
   await assert.rejects(verifyMergedDelivery(options), (e) =>
     e.code === 'required_checks_failed' && e.details.bisectRange === 'unknown-base' &&
     !e.details.bisectCommand && /manually/.test(e.message))
+})
+
+test('H4b green-after-red: intermediate red with subsequent full-green issues receipt naming red commit and fixing commit/PR', async (t) => {
+  const f = fixture()
+  t.after(f.cleanup)
+  const cwd = f.work
+  const add = (file, msg = file) => {
+    write(path.join(cwd, file), file)
+    git(cwd, ['add', file])
+    git(cwd, ['commit', '-qm', msg])
+    return git(cwd, ['rev-parse', 'HEAD'])
+  }
+  const m1 = add('electron/main.ts', 'Merge pull request #2268 from example/broken-lockfile')
+  const m2 = add('docs/mid.md', 'docs: mid')
+  const m3 = add('pnpm-lock.yaml', 'Merge pull request #2270 from example/fix-lockfile')
+  const tip = add('docs/after.md', 'docs: after')
+  git(cwd, ['update-ref', 'refs/remotes/origin/main', tip])
+  const redCheck = checkRun('Quality Gate', 'failure', { id: 51459809717 })
+  const runs = new Map([
+    [f.baseSha, docsGreen()],
+    [m1, [redCheck]],
+    [m2, cancelled()],
+    [m3, green()],
+    [tip, docsGreen()],
+  ])
+  const options = {
+    cwd, expectedSha: m1, repository: 'example/nomi', fetchRemote: async () => {},
+    listCheckRuns: async ({ commitSha }) => runs.get(commitSha) ?? [],
+    ciTimeoutMs: 1000, pollIntervalMs: 1, sleep: async () => {},
+  }
+  const { receipt, receiptPath, state } = await verifyMergedDelivery(options)
+  assert.equal(receipt.kind, 'batch-descendant-ci-evidence')
+  assert.equal(receipt.verifiedOnSha, m3)
+  assert.deepEqual(receipt.coveredShas, [m1, m2, m3])
+  assert.equal(receipt.cancelled.length, 1)
+  assert.equal(receipt.cancelled[0].sha, m2)
+  assert.equal(receipt.intermediateFailures.length, 1)
+  assert.equal(receipt.intermediateFailures[0].sha, m1)
+  assert.equal(receipt.intermediateFailures[0].check.id, 51459809717)
+  assert.equal(receipt.intermediateFailures[0].check.conclusion, 'failure')
+  assert.deepEqual(receipt.intermediateFailures[0].failedChecks, [])
+  assert.equal(receipt.intermediateFailures[0].greenAtSha, m3)
+  assert.equal(receipt.intermediateFailures[0].greenAtSubject, 'Merge pull request #2270 from example/fix-lockfile')
+  assert.equal(receipt.intermediateFailures[0].greenAtPr, 2270)
+  // Reuse validates canonical receipt & checksum
+  assert.equal((await verifyMergedDelivery(options)).reused, true)
+  // Tampered intermediateFailures must be rejected even with a recomputed checksum
+  for (const patch of [
+    { intermediateFailures: [] },
+    { intermediateFailures: [{ ...receipt.intermediateFailures[0], greenAtSha: tip }] },
+    { intermediateFailures: [{ ...receipt.intermediateFailures[0], greenAtPr: 9999 }] },
+    { intermediateFailures: [{ ...receipt.intermediateFailures[0], check: { ...receipt.intermediateFailures[0].check, conclusion: 'success' } }] },
+    { intermediateFailures: [{ ...receipt.intermediateFailures[0], failedChecks: [checkRun('Core Flow Smoke (used)', 'failure')] }] },
+  ]) {
+    const edited = { ...receipt, ...patch }
+    delete edited.checksum
+    edited.checksum = createHash('sha256').update(JSON.stringify(edited)).digest('hex')
+    assert.throws(() => validateReceipt(edited, { ...options, state }), (e) => e.code === 'invalid_receipt')
+    write(receiptPath, JSON.stringify(edited))
+    await assert.rejects(verifyMergedDelivery(options), (e) => e.code === 'invalid_receipt')
+  }
+})
+
+test('H4b green-after-red negative: intermediate red with NO subsequent full-green run refuses receipt', async (t) => {
+  const { options, runs, m1, m2, m3, tip, base } = batchFixture(t)
+  runs.set(m1, [checkRun('Quality Gate', 'failure', { id: 9001 })])
+  // Case 1: m2 cancelled, m3 red, tip red -> refused at m1
+  runs.set(m3, [checkRun('Quality Gate', 'failure', { id: 9002 })])
+  runs.set(tip, [checkRun('Quality Gate', 'failure', { id: 9003 })])
+  await assert.rejects(verifyMergedDelivery(options), (e) =>
+    e.code === 'required_checks_failed' && e.details.failedSha === m1 && e.details.bisectRange === `(${base}, ${m1}]`)
+  // Case 2: tip itself is cancelled (no green commit after red) -> refused at m1
+  git(options.cwd, ['update-ref', 'refs/remotes/origin/main', m2])
+  await assert.rejects(verifyMergedDelivery(options), (e) =>
+    e.code === 'required_checks_failed' && e.details.failedSha === m1)
+  // Case 3: tip itself is red (m1 == tip) -> refused at m1
+  git(options.cwd, ['update-ref', 'refs/remotes/origin/main', m1])
+  await assert.rejects(verifyMergedDelivery(options), (e) =>
+    e.code === 'required_checks_failed' && e.details.failedSha === m1)
+})
+
+test('H4b green-after-red negative: subsequent green run missing ANY required check refuses receipt', async (t) => {
+  const { options, runs, m1, m3, tip } = batchFixture(t)
+  runs.set(m1, [checkRun('Quality Gate', 'failure', { id: 9101 })])
+  // Subcase 1: m3 is docsGreen() (missing Unit (2)/Unit (3)/visual and Mac Package skipped)
+  runs.set(m3, docsGreen())
+  await assert.rejects(verifyMergedDelivery(options), (e) =>
+    e.code === 'required_checks_failed' && e.details.failedSha === m1)
+  // Subcase 2: m3 omits a single required check (Unit (2)) at the tip
+  git(options.cwd, ['update-ref', 'refs/remotes/origin/main', m3])
+  runs.set(m3, green().filter((c) => c.name !== 'Unit (2)'))
+  await assert.rejects(verifyMergedDelivery({ ...options, ciTimeoutMs: 1 }), (e) =>
+    e.code === 'required_checks_timeout' && e.details.missing.includes('Unit (2)'))
+  // Restore tip so cleanup matches
+  git(options.cwd, ['update-ref', 'refs/remotes/origin/main', tip])
 })
 
 test('H4b no required shard can be skipped, neutral, pending, missing or failed', async (t) => {
@@ -857,7 +956,7 @@ test('H4b no required shard can be skipped, neutral, pending, missing or failed'
     runs.set(m3, green().map((c) => c.name === name ? { ...c, conclusion: 'skipped' } : c))
     await assert.rejects(verifyMergedDelivery(options), new RegExp(`${name.replace(/[()]/g, '\\$&')}.*skipped`))
   }
-  runs.set(m3, green())
+  runs.set(m3, [checkRun('Quality Gate', 'failure')])
   runs.set(m2, [...cancelled(), checkRun('Unit (1)', 'failure')])
   await assert.rejects(verifyMergedDelivery(options), (e) => e.code === 'required_checks_failed' && e.details.failedSha === m2)
 })
@@ -983,8 +1082,8 @@ test('H4b a job from another run or SHA and a truncated API page cannot establis
   assert.deepEqual(stopped.filter((c) => c.name === 'Quality Gate').map((c) => c.conclusion), ['cancelled'])
 })
 
-test('H4b a cancelled M1 ignores a shared-suite Docs Gate Autosync failure but stops on its own job failure', async (t) => {
-  const { options, runs, m1, m3 } = batchFixture(t)
+test('H4b a cancelled M1 ignores a shared-suite Docs Gate Autosync failure, records its own failure under green-after-red, and stops without green', async (t) => {
+  const { options, runs, m1, m3, tip } = batchFixture(t)
   const run = { ...mainRun, head_sha: m1, conclusion: 'cancelled' }
   const load = (conclusion) => listCommitCheckRuns({
     repository: options.repository, commitSha: m1,
@@ -1000,10 +1099,139 @@ test('H4b a cancelled M1 ignores a shared-suite Docs Gate Autosync failure but s
       return { stdout: JSON.stringify(route.includes('/jobs') ? { jobs, total_count: jobs.length } : { workflow_runs: [run] }) }
     },
   })
+  // Without a subsequent green run, M1's own Unit (2) failure stops the batch
   runs.set(m1, await load('failure'))
+  runs.set(m3, [checkRun('Quality Gate', 'failure')])
+  runs.set(tip, [checkRun('Quality Gate', 'failure')])
   await assert.rejects(verifyMergedDelivery(options), (e) => e.code === 'required_checks_failed' && e.details.failedSha === m1)
-  runs.set(m1, await load('cancelled'))
-  assert.equal((await verifyMergedDelivery(options)).receipt.verifiedOnSha, m3)
+  // With a full-green M3, M1's own Unit (2) failure is recorded in intermediateFailures
+  runs.set(m3, green())
+  runs.set(tip, docsGreen())
+  const covered = (await verifyMergedDelivery(options)).receipt
+  assert.equal(covered.verifiedOnSha, m3)
+  assert.equal(covered.intermediateFailures.length, 1)
+  assert.equal(covered.intermediateFailures[0].sha, m1)
+  assert.deepEqual(covered.intermediateFailures[0].failedChecks.map((c) => c.name), ['Unit (2)'])
+  assert.equal(covered.intermediateFailures[0].greenAtSha, m3)
+  // Shared-suite Docs Gate Autosync failure alone stays a pure cancellation
+  const f2 = batchFixture(t)
+  f2.runs.set(f2.m1, await load('cancelled'))
+  const pureCancel = (await verifyMergedDelivery(f2.options)).receipt
+  assert.equal(pureCancel.verifiedOnSha, f2.m3)
+  assert.equal(pureCancel.intermediateFailures, undefined)
+  assert.ok(pureCancel.cancelled.some((entry) => entry.sha === f2.m1))
+})
+
+test('H4b mac-runner-cancelled run (Quality Gate failure + only cancelled macOS jobs) counts as pure cancellation, not intermediateFailure', async (t) => {
+  const { options, runs, m1, m2, m3, tip } = batchFixture(t)
+  const macCancelledRun = { ...mainRun, id: 51496947060, head_sha: m1, conclusion: 'failure' }
+  const loadMacRun = (extraFailedJob = null) => listCommitCheckRuns({
+    repository: options.repository,
+    commitSha: m1,
+    runCommand: async (_, args) => {
+      const route = args.at(-1)
+      const jobs = green().filter((c) => c.name !== 'Quality Gate').map((job) => {
+        if (job.name === 'Mac Package' || job.name === 'Design Lab (macOS) visual') {
+          return { ...job, conclusion: 'cancelled', head_sha: m1, run_id: macCancelledRun.id }
+        }
+        if (extraFailedJob && job.name === extraFailedJob) {
+          return { ...job, conclusion: 'failure', head_sha: m1, run_id: macCancelledRun.id }
+        }
+        return { ...job, head_sha: m1, run_id: macCancelledRun.id }
+      })
+      return {
+        stdout: JSON.stringify(
+          route.includes('/jobs') ? { jobs, total_count: jobs.length } : { workflow_runs: [macCancelledRun] },
+        ),
+      }
+    },
+  })
+
+  // Positive: all Linux green + ONLY macOS jobs cancelled + Quality Gate failure -> pure cancelled[]
+  runs.set(m1, await loadMacRun())
+  const { receipt, receiptPath, state } = await verifyMergedDelivery(options)
+  assert.equal(receipt.kind, 'batch-descendant-ci-evidence')
+  assert.equal(receipt.verifiedOnSha, m3)
+  assert.equal(receipt.intermediateFailures, undefined)
+  const m1Entry = receipt.cancelled.find((entry) => entry.sha === m1)
+  assert.ok(m1Entry, 'Mac-cancelled run must be placed in cancelled[]')
+  assert.equal(m1Entry.check.id, 51496947060)
+  assert.equal(m1Entry.check.conclusion, 'failure')
+  assert.deepEqual(m1Entry.cancelledChecks.map((c) => c.name).toSorted(), ['Design Lab (macOS) visual', 'Mac Package'])
+  assert.equal((await verifyMergedDelivery(options)).reused, true)
+  // Tamper check: dropping cancelledChecks from a Quality Gate=failure cancellation must fail validation
+  for (const badCancelledEntry of [
+    { sha: m1, check: m1Entry.check },
+    { sha: m1, check: m1Entry.check, cancelledChecks: [] },
+    { sha: m1, check: m1Entry.check, cancelledChecks: [checkRun('Unit (1)', 'failure')] },
+  ]) {
+    const edited = { ...receipt, cancelled: [badCancelledEntry, receipt.cancelled.find((entry) => entry.sha === m2)] }
+    delete edited.checksum
+    edited.checksum = createHash('sha256').update(JSON.stringify(edited)).digest('hex')
+    assert.throws(() => validateReceipt(edited, { ...options, state }), (e) => e.code === 'invalid_receipt')
+    write(receiptPath, JSON.stringify(edited))
+    await assert.rejects(verifyMergedDelivery(options), (e) => e.code === 'invalid_receipt')
+  }
+
+  // Negative (a): ANY real non-aggregator failure alongside cancelled macOS jobs MUST NOT be classified as cancelled[]
+  const mixed = batchFixture(t)
+  mixed.runs.set(mixed.m1, await loadMacRun('Unit (1)'))
+  const mixedReceipt = (await verifyMergedDelivery(mixed.options)).receipt
+  assert.ok(!mixedReceipt.cancelled.some((entry) => entry.sha === mixed.m1), 'mixed failure must NOT be in cancelled[]')
+  assert.equal(mixedReceipt.intermediateFailures.length, 1)
+  assert.equal(mixedReceipt.intermediateFailures[0].sha, mixed.m1)
+  assert.deepEqual(mixedReceipt.intermediateFailures[0].failedChecks.map((c) => c.name), ['Unit (1)'])
+
+  // Negative (a2): advisory check failure alongside cancelled macOS jobs MUST NOT be classified as pure cancelled[]
+  const mixedAdvisory = batchFixture(t)
+  mixedAdvisory.runs.set(mixedAdvisory.m1, [...await loadMacRun(), checkRun('Core Flow Smoke (used)', 'failure')])
+  const advisoryReceipt = (await verifyMergedDelivery(mixedAdvisory.options)).receipt
+  assert.ok(!advisoryReceipt.cancelled.some((entry) => entry.sha === mixedAdvisory.m1), 'non-green advisory job must NOT be silently treated as pure cancelled[]')
+  assert.equal(advisoryReceipt.intermediateFailures.length, 1)
+
+  // Negative (a3): mixed failure with NO subsequent green run refuses receipt
+  const mixedNoGreen = batchFixture(t)
+  mixedNoGreen.runs.set(mixedNoGreen.m1, await loadMacRun('Unit (1)'))
+  mixedNoGreen.runs.set(mixedNoGreen.m3, [checkRun('Quality Gate', 'failure')])
+  mixedNoGreen.runs.set(mixedNoGreen.tip, [checkRun('Quality Gate', 'failure')])
+  await assert.rejects(verifyMergedDelivery(mixedNoGreen.options), (e) =>
+    e.code === 'required_checks_failed' && e.details.failedSha === mixedNoGreen.m1)
+
+  // Keep tip aligned on original fixture
+  git(options.cwd, ['update-ref', 'refs/remotes/origin/main', tip])
+})
+
+test('H4b accepts historical v4 receipt citing unsharded Contracts (hook entrypoints) and refuses missing shard on new receipts', async (t) => {
+  const { options, runs, seen, m1 } = batchFixture(t)
+  runs.set(m1, passedChecks())
+  const { receiptPath, receipt } = await verifyMergedDelivery(options)
+  const shardNames = ['Contracts (hook entrypoints) (1)', 'Contracts (hook entrypoints) (2)', 'Contracts (hook entrypoints) (3)']
+  const swapToLegacy = (list) => list.flatMap((item) => {
+    const name = typeof item === 'string' ? item : item.name
+    if (name === shardNames[0]) return [typeof item === 'string' ? 'Contracts (hook entrypoints)' : { ...item, name: 'Contracts (hook entrypoints)' }]
+    return shardNames.includes(name) ? [] : [item]
+  })
+  const historical = {
+    ...receipt,
+    requiredChecks: swapToLegacy(receipt.requiredChecks),
+    checks: swapToLegacy(receipt.checks),
+  }
+  delete historical.checksum
+  historical.checksum = createHash('sha256').update(JSON.stringify(historical)).digest('hex')
+  seen.length = 0
+  write(receiptPath, JSON.stringify(historical))
+  assert.equal((await verifyMergedDelivery(options)).reused, true)
+  assert.deepEqual(seen, [])
+  // Dropping a shard from a new sharded receipt must still fail validation
+  const missingShard = {
+    ...receipt,
+    requiredChecks: receipt.requiredChecks.filter((name) => name !== shardNames[2]),
+    checks: receipt.checks.filter((check) => check.name !== shardNames[2]),
+  }
+  delete missingShard.checksum
+  missingShard.checksum = createHash('sha256').update(JSON.stringify(missingShard)).digest('hex')
+  write(receiptPath, JSON.stringify(missingShard))
+  await assert.rejects(verifyMergedDelivery(options), (e) => e.code === 'invalid_receipt')
 })
 
 test('H4b missing prior evidence or an unknown baseline cannot certify a middle merge', async (t) => {

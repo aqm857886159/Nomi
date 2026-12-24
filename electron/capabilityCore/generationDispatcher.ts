@@ -15,6 +15,10 @@ import { approveGateByPolicy } from './runOwnedGenerationGateAuthority'
 import type { ProjectLeaseV2 } from './projectLease'
 import { isTrustedGenerationHost, leaseFailureCode } from './dispatcherProjectSession'
 import { spendDecisionByPolicy, withHandedOverAttempts } from '../shared/agentCapabilities/directGenerationBrakes'
+import { currentPresentation, generationPresentationOutcome, undecidedShotIds } from '../shared/productionGenerationPresentation'
+import { GenerationScopeRefusal } from '../shared/agentCapabilities/generationShotScope'
+import type { DraftCanvasLanding } from '../shared/agentLane/draftCanvasLanding'
+import { logWarn } from '../logging/logger'
 import type { DispatchContext } from './dispatcher'
 import { assertIssuedGenerationPlanning } from './generationPlanningIssue'
 import { RpcError, throwIfRequestAborted, type RpcPolicyErrorCode, type RpcPolicyErrorDetails } from './rpcError'
@@ -28,6 +32,7 @@ const SEMANTIC_GENERATION_ROUTES: Readonly<Record<string, Readonly<{
   nomi_get_generation_context: { capability: 'context', contextRead: true },
   nomi_operation_create: { capability: 'create' },
   nomi_submit_generation_plan: { capability: 'plan' },
+  nomi_present_generation_plan: { capability: 'present' },
   nomi_preview_execution: { capability: 'preview' },
   nomi_request_generation_gate: { capability: 'gate_request' },
   nomi_decide_generation_gate: { capability: 'gate_decide', requiresReceipt: true },
@@ -88,7 +93,8 @@ function leaseScopeForCapability(capability: McpGenerationCapability): string {
     case 'read': return 'generation:read'
     case 'events': return 'generation:events'
     case 'create': return 'generation:create'
-    case 'plan': return 'generation:plan'
+    case 'plan':
+    case 'present': return 'generation:plan'
     case 'preview': return 'generation:preview'
     case 'gate_request':
     case 'gate_decide': return 'generation:gate'
@@ -371,7 +377,28 @@ async function dispatchSemanticStub(
     && route.capability !== 'gate_request'
     && route.capability !== 'gate_decide') {
     throwIfRequestAborted(ctx.signal)
-    const result = await ctx.generationPlanning({ capability: route.capability, params: leased.params, lease: leased.lease, origin: ctx.origin })
+    const planningInput = {
+      capability: route.capability,
+      params: leased.params,
+      lease: leased.lease,
+      origin: ctx.origin,
+      ...(route.capability === 'present' && isTrustedGenerationHost(ctx) && ctx.handOverToCanvas && ctx.approvalPolicy
+        ? { approvalPolicy: ctx.approvalPolicy() }
+        : {}),
+    }
+    let result: unknown
+    try {
+      result = await ctx.generationPlanning(planningInput)
+    } catch (error) {
+      if (route.capability === 'present' && leased.lease && leased.params.shotIds === undefined && error instanceof GenerationScopeRefusal) {
+        const observed = idempotentObserveOnReentry(ctx, leased.lease, leased.params)
+        if (observed) return observed
+      }
+      throw error
+    }
+    if (route.capability === 'present' && leased.lease) {
+      return finalizePresentedPlan(result, ctx, leased.lease, leased.params)
+    }
     // Plan state stops at submitted. Completion and materialized media belong to the durable Run.
     const operationId = leased.params.operationId
     if ((route.capability === 'read' || route.capability === 'start') && leased.lease && typeof operationId === 'string'
@@ -393,6 +420,151 @@ async function dispatchSemanticStub(
     return result
   }
   throw unavailableSemanticRoute(route.capability)
+}
+
+const PRESENT_CANVAS_LANDING_TIMEOUT_MS = 10_000
+
+async function awaitBoundedDraftLanding(
+  draftLanding: NonNullable<DispatchContext['draftLanding']>,
+  projectId: string,
+  operationId: string,
+  timeoutMs = PRESENT_CANVAS_LANDING_TIMEOUT_MS,
+): Promise<DraftCanvasLanding | undefined> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    return await Promise.race([
+      draftLanding(projectId, operationId),
+      new Promise<DraftCanvasLanding>((resolve) => {
+        timer = setTimeout(() => resolve({ state: 'not_placed', reason: 'not_landed' }), timeoutMs)
+      }),
+    ])
+  } catch {
+    return { state: 'not_placed', reason: 'not_landed' }
+  } finally {
+    if (timer) clearTimeout(timer)
+  }
+}
+
+function idempotentObserveOnReentry(
+  ctx: DispatchContext,
+  lease: ProjectLeaseV2,
+  params: Record<string, unknown>,
+): Record<string, unknown> | undefined {
+  const operationId = typeof params.operationId === 'string' ? params.operationId : ''
+  if (!operationId) return undefined
+  let existing
+  try { existing = ctx.productionRuns.readFull(lease.projectId, operationId) }
+  catch { return undefined }
+  const plan = existing?.generationPlan
+  if (!existing || existing.runId !== operationId || !plan) return undefined
+  const includedShots = plan.shots?.length
+    ? plan.shots.filter((shot) => shot.included !== false)
+    : [{ shotId: plan.candidate.candidateId, candidate: plan.candidate }]
+  const outcome = generationPresentationOutcome(existing)
+  if (!outcome || outcome.undecided.length > 0 || outcome.generating.length === 0
+    || outcome.failedBeforeSending.length > 0 || outcome.removed.length > 0 || outcome.takenByCanvas.length > 0
+    || includedShots.length === 0 || !includedShots.every((shot) => outcome.generating.includes(shot.shotId))) {
+    return undefined
+  }
+  const revisions = currentPresentation(plan)?.shotRevisions
+  if (!revisions || !includedShots.every((shot) => revisions[shot.shotId] === shot.candidate.revision)) return undefined
+  const latestByShot = new Map<string, { by: string; settled?: { outcome: string } }>()
+  for (const presentation of plan.presentations ?? []) {
+    for (const entry of presentation.handOvers ?? []) latestByShot.set(entry.shotId, entry)
+  }
+  const allByPolicy = outcome.generating.every((shotId) => {
+    const entry = latestByShot.get(shotId)
+    return entry?.by === 'policy' && entry.settled?.outcome === 'accepted'
+  })
+  return {
+    operationId: existing.runId,
+    projectId: lease.projectId,
+    shots: [...outcome.generating],
+    nextAction: 'observe',
+    ...(allByPolicy ? { spendDecision: { decidedBy: 'policy:full_auto' }, started: { handedToCanvas: [...outcome.generating] } } : {}),
+  }
+}
+
+async function finalizePresentedPlan(
+  presented: unknown,
+  ctx: DispatchContext,
+  lease: ProjectLeaseV2,
+  params: Record<string, unknown>,
+): Promise<unknown> {
+  const value = presented && typeof presented === 'object' && !Array.isArray(presented)
+    ? (presented as Record<string, unknown>) : {}
+  const operation = value.operation && typeof value.operation === 'object' && !Array.isArray(value.operation)
+    ? (value.operation as Record<string, unknown>) : undefined
+  const operationId = typeof value.operationId === 'string' && value.operationId
+    ? value.operationId
+    : typeof operation?.operationId === 'string' && operation.operationId
+      ? operation.operationId
+      : typeof params.operationId === 'string' ? params.operationId : ''
+  const canvasLanding = ctx.draftLanding && operationId
+    ? await awaitBoundedDraftLanding(ctx.draftLanding, lease.projectId, operationId)
+    : undefined
+  const baseResult: Record<string, unknown> = {
+    ...value,
+    ...(operationId ? { operationId } : {}),
+    projectId: lease.projectId,
+    ...(canvasLanding ? { canvasLanding } : {}),
+    nextAction: 'await_user',
+  }
+  const markFailed = async () => {
+    if (!ctx.markPolicyDecisionFailed) return
+    try {
+      await ctx.markPolicyDecisionFailed({ params: { ...params, operationId }, lease })
+    } catch (error) {
+      logWarn('production-run', 'direct-generation-brake-marker-failed', { operationId }, error)
+    }
+  }
+  let readFailed = false
+  const readRunSafely = (id: string) => {
+    try { return ctx.productionRuns.readFull(lease.projectId, id) }
+    catch { readFailed = true; return undefined }
+  }
+  // Direct-generation policy uses the exact same owner (spendDecisionByPolicy + canvasHandOver) as the in-app lane,
+  // but never waits for 120s settlement inside an MCP tool call. Untrusted hosts and read errors fail closed to the card.
+  if (!operationId) return baseResult
+  if (!isTrustedGenerationHost(ctx) || !ctx.handOverToCanvas) {
+    const existing = readRunSafely(operationId)
+    const presentation = currentPresentation(existing?.generationPlan)
+    if (readFailed || (presentation?.policySnapshot?.mode === 'direct' && presentation.policyDecisionState === 'pending')) {
+      await markFailed()
+    }
+    return baseResult
+  }
+  const run = readRunSafely(operationId)
+  if (readFailed) {
+    await markFailed()
+    return baseResult
+  }
+  if (!run) return baseResult
+  const enrichedRun = withHandedOverAttempts(run, readRunSafely)
+  if (readFailed) {
+    await markFailed()
+    return baseResult
+  }
+  const decision = spendDecisionByPolicy(ctx.approvalPolicy?.(), () => enrichedRun)
+  if (!decision.decided) {
+    if (decision.brake) await markFailed()
+    return baseResult
+  }
+  const shotIds = undecidedShotIds(enrichedRun)
+  if (shotIds.length === 0) return baseResult
+  try {
+    await ctx.handOverToCanvas.handOver({ projectId: lease.projectId, runId: operationId, shotIds, by: 'policy' })
+    return {
+      ...baseResult,
+      spendDecision: { decidedBy: 'policy:full_auto' },
+      started: { handedToCanvas: shotIds },
+      nextAction: 'observe',
+    }
+  } catch (error) {
+    logWarn('production-run', 'mcp-direct-handover-failed', { operationId }, error)
+    await markFailed()
+    return baseResult
+  }
 }
 
 export async function dispatchSemanticGeneration(

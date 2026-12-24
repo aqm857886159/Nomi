@@ -25,11 +25,9 @@
   "allowed_consumers": [
     "scripts/root-cause-contracts.mjs",
     "scripts/escape-ledger-lib.mjs",
-    "scripts/claude-hooks/viol-add.sh",
     "scripts/eng-metrics.mjs",
-    "scripts/new-root-cause-contract.mjs",
-    "scripts/check-hook-behavior.mjs"
+    "scripts/new-root-cause-contract.mjs"
   ],
   "since": "2026-12-15",
-  "notes": "scripts/lib/context-attribution.json 是生效日、类别、标签和层级的唯一来源。Node 统一校验对象并区分未分类和无效，Python 违规日志直接读取同一文件校验分类名。合同与逃逸指标各自计数。"
+  "notes": "scripts/lib/context-attribution.json 是生效日、类别、标签和层级的唯一来源。Node 统一校验对象并区分未分类和无效。合同与逃逸指标各自计数。"
 }

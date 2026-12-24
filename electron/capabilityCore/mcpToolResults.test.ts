@@ -522,7 +522,7 @@ describe('External assistant recovery and receipts', () => {
     const tool = MCP_TOOL_RESOLVER.resolve('nomi_operation_control')!
     const args = { leaseHandle: 'lease', operationId: 'op', action: 'reconcile' }
     expect(tool.description).toContain('reconcile requires outcome')
-    expect(MCP_TOOL_RESOLVER.resolve('nomi_operation_gate')!.description).toMatch(/challenge.*submitted.*no decide/)
+    expect(MCP_TOOL_RESOLVER.resolve('nomi_operation_gate')!.description).toMatch(/spend confirmation card.*return immediately with operationId/i)
     for (const schema of [tool.inputSchema, tool.runtimeInputSchema]) {
       const invalid = validateToolArguments(tool.name, schema, args)
       expect(invalid).not.toBeNull()

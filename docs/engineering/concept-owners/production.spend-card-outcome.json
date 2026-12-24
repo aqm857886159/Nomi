@@ -26,6 +26,10 @@
     {
       "path": "electron/shared/productionGenerationPresentation.ts",
       "symbol": "offerShots"
+    },
+    {
+      "path": "electron/shared/productionGenerationPresentation.ts",
+      "symbol": "usesPendingSpendCard"
     }
   ],
   "forbidden_derivations": [],
