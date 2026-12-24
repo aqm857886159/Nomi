@@ -68,7 +68,7 @@ export function vendorErrorFromRuntimeFacts(error: RuntimeErrorFacts, vendorKey:
     ...(sseLogicalCode ? { logicalCode: sseLogicalCode } : {}),
     ...(error.kind === 'timeout' ? { reasonCode: 'response_timeout' as const } : {}),
     upstreamMsg: upstreamMsg.slice(0, 256), ...(upstreamCode ? { upstreamCode } : {}),
-    ...categorizeVendorFailure(error.status, sseLogicalCode, identifiers),
+    ...categorizeVendorFailure(error.status, sseLogicalCode, { ...identifiers, message: error.kind === 'http' ? upstreamMsg : undefined }),
   });
 }
 

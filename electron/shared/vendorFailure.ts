@@ -28,8 +28,7 @@ export type VendorErrorStructured = {
    */
   upstreamCode?: string;
   /**
-   * 查表分类,不是猜:先认上游自己给的余额一族标识（`error.code` / `error.type`，见 `BALANCE_IDENTIFIERS`）→ balance；
-   * 再按状态码:401/403→auth,402→balance,429→quota,400/422→input,5xx→server。
+   * 由 categorizeVendorFailure 统一判定。明确的余额拒绝优先于通用服务故障。
    */
   category: VendorErrorCategory;
   retryable: boolean;
@@ -67,6 +66,9 @@ export function encodeStructuredErrorMessage(structured: Record<string, unknown>
   return `${VENDOR_ERROR_IPC_MARKER}${b64}:: ${message}`;
 }
 
+/** 同时是 pi 回合重试能识别的终态标记。 */
+export const INSUFFICIENT_QUOTA = "insufficient_quota";
+
 /**
  * 上游自己说「钱不够 / 额度用完 / 花费到顶」的标识（`error.code` 或 `error.type` 里的那个词）。认到就是 balance、不可重试，
  * **先于状态码**：同一件事各家用的状态码不一样（one-api / new-api 回 403，OpenAI 回 429，APIMart / Anthropic 回 402），
@@ -79,7 +81,7 @@ const BALANCE_IDENTIFIERS: ReadonlySet<string> = new Set([
   "pre_consume_token_quota_failed",
   // OpenAI 错误码页（developers.openai.com/api/docs/guides/error-codes，2026-11-22）：账单 / 额度一族的 `error.type`，
   // 原话「Retrying billing, spend, or quota errors won't restore API access」；同页的四个 `error.code` 也在这里
-  "insufficient_quota",
+  INSUFFICIENT_QUOTA,
   "credit_balance_exhausted",
   "organization_spend_limit_exceeded",
   "project_spend_limit_exceeded",
@@ -135,19 +137,31 @@ function matchesIdentifiers(
   return [fields.code, fields.type].some((identifier) => identifier !== undefined && table.has(identifier));
 }
 
+/** 只认明确的耗尽或充值要求。查余额超时、普通限流和仅提到 quota 都不能证明欠费。 */
+export function detectBalance(message: string): boolean {
+  return /(?:余额|积分|额度|配额|点数)(?:已)?(?:不足|不够|为负|用[尽完光]|耗尽|耗完)|欠费|请充值/.test(message)
+    || /\b(?:insufficient|not enough|out of|no)[ _-]+(?:account[ _-]+|user[ _-]+|remaining[ _-]+)?(?:balance|credits?|funds|quota)\b/i.test(message)
+    || /\b(?:balance|credits?|quota)[ _-]+(?:(?:is|are|has been|have been)[ _-]+)?(?:too low|insufficient|not enough|exhausted|depleted|used up|ran out)\b/i.test(message)
+    || /\b(?:exceeded (?:your )?current quota|(?:exhausted|used up) (?:your |the )?(?:credits?|quota)|quota exceeded)\b/i.test(message)
+    || /\b(?:please (?:recharge|top[ -]?up)|top[ -]?up your (?:account|balance|credits?)|arrears)\b/i.test(message);
+}
+
 /**
  * 失败 → 类别（三扇门共用这一张表：vendorHttp 的媒体请求、runtimeVendorError 的模型调用、localAssetFile 的上传）。
- * `fields` 是上游响应体里它自己给的标识（`pickUpstreamCode` / `pickUpstreamType`）；认不出就按状态码查（数字逻辑码与 HTTP 状态同表）。
+ * `fields` 是上游响应体里它自己给的标识（`pickUpstreamCode` / `pickUpstreamType`）；通用故障码和 5xx 不能盖过原话里明确的余额拒绝。
  */
 export function categorizeVendorFailure(
   httpStatus?: number,
   logicalCode?: number | string,
-  fields: { readonly code?: string; readonly type?: string } = {},
+  fields: { readonly code?: string; readonly type?: string; readonly message?: string } = {},
 ): { category: VendorErrorCategory; retryable: boolean } {
   if (httpStatus === 409) return { category: "input", retryable: false };
   if (matchesIdentifiers(fields, BALANCE_IDENTIFIERS)) return { category: "balance", retryable: false };
   if (matchesIdentifiers(fields, AUTH_IDENTIFIERS)) return { category: "auth", retryable: false };
   if (matchesIdentifiers(fields, QUOTA_IDENTIFIERS)) return { category: "quota", retryable: true };
+  if (httpStatus !== 401 && httpStatus !== 403 && fields.message && detectBalance(fields.message)) {
+    return { category: "balance", retryable: false };
+  }
   if (matchesIdentifiers(fields, SERVER_IDENTIFIERS)) return { category: "server", retryable: true };
   const code = typeof httpStatus === "number" ? httpStatus : typeof logicalCode === "number" ? logicalCode : Number(logicalCode);
   if (Number.isFinite(code)) {

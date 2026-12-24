@@ -95,9 +95,25 @@ describe('classifyGenerationError — 已知分类', () => {
     expect(r.reason).toBe('余额不足')
   })
 
-  it('OpenAI insufficient_quota 仍归配额（不误判余额）', () => {
-    const r = classifyGenerationError('You exceeded your current quota: insufficient_quota')
-    expect(r.reason).toBe('配额或限流')
+  it.each([
+    'You exceeded your current quota: insufficient_quota',
+    'HTTP 500: You have exhausted your quota',
+    'Insufficient credits',
+    '积分已用完',
+  ])('旧项目的耗尽原话与结构化余额拒绝一致 · %s', message => {
+    expect(classifyGenerationError(message).kind).toBe('balance')
+  })
+
+  it.each([
+    { httpStatus: 500, category: 'server', upstreamMsg: '余额不足' },
+    { logicalCode: 'sse_error', category: 'unknown', upstreamMsg: 'Credits exhausted' },
+  ])('旧项目已落盘的 $category 仍按原话给出余额原因', facts => {
+    expect(classifyGenerationError(encodeStructuredErrorMessage(facts, 'Provider error')).kind).toBe('balance')
+  })
+
+  it('普通限流和余额查询超时保留各自原因', () => {
+    expect(classifyGenerationError('Rate limit exceeded').kind).toBe('quota')
+    expect(classifyGenerationError('账户余额查询超时').kind).not.toBe('balance')
   })
 
   it('轮询超时归「生成超时」而非「网络超时」', () => {

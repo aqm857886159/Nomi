@@ -12,7 +12,7 @@ import { vendorErrorFromRuntimeFacts } from "../ai/runtimeVendorError";
 import { postWithUploadRetry } from "../assets/localAssetFile";
 import { decideProblem } from "../shared/observability/errorTaxonomy";
 import { readGenerationFailureEvidence } from "../shared/generationFailureDetect";
-import { isJsonRecord, pickUpstreamCode, pickUpstreamType } from "../jsonUtils";
+import { isJsonRecord, pickUpstreamCode, pickUpstreamMessage, pickUpstreamType } from "../jsonUtils";
 import type { Vendor } from "../catalog/types";
 
 const vendor = { key: "kie", authType: "bearer", baseUrlHint: "https://api.kie.ai" } as unknown as Vendor;
@@ -91,6 +91,14 @@ const CORPUS: readonly Row[] = [
     status: 400, body: { type: "error", error: { type: "invalid_request_error", message: "You have reached your specified API usage limits." } }, category: "input", retryable: false },
   { id: "5xx-balance-code", source: "中转 500 + 余额码（结构先于状态码）",
     status: 500, body: { error: { message: "账户余额不足，请充值后重试", code: "insufficient_user_quota" } }, category: "balance", retryable: false },
+  { id: "plain-balance", source: "500 纯文本余额不足",
+    status: 500, body: "余额不足", category: "balance", retryable: false },
+  { id: "wrapped-credit", source: "网关只给通用错误类型，具体原因在原话里",
+    status: 502, body: { error: { type: "upstream_error", message: "Your credit balance is too low" } }, category: "balance", retryable: false },
+  { id: "quota-exhausted", source: "额度耗尽",
+    status: 500, body: { message: "Quota exhausted" }, category: "balance", retryable: false },
+  { id: "balance-timeout", source: "查余额超时不等于余额不足",
+    status: 503, body: { message: "账户余额查询超时" }, category: "server", retryable: true },
   { id: "5xx", source: "500 无码",
     status: 500, body: { error: { message: "upstream error" } }, category: "server", retryable: true },
   { id: "anthropic-413-too-large", source: "Anthropic 413 request_too_large（协议标准上下文/请求体超长）",
@@ -133,6 +141,7 @@ describe("S4 语料表 · 三扇门同一张归类表", () => {
       it(`${door} · #${row.id} ${row.source}`, async () => {
         const failure = await run(row);
         expect(failure).toBeInstanceOf(VendorRequestError);
+        if (typeof row.body === "string" && row.body) expect(failure.structured.upstreamMsg).toBe(row.body);
         expect(failure.structured).toMatchObject({ httpStatus: row.status, category: row.category, retryable: row.retryable });
       });
     }
@@ -166,9 +175,9 @@ describe("S4 语料表 · 三扇门同一张归类表", () => {
 
 describe("S4 语料表能分辨对错（替身各跑一遍，都必须有红行）", () => {
   const fieldsOf = (body: unknown) => {
-    const parsed: unknown = typeof body === "string" ? (body ? JSON.parse(body) : null) : body;
-    const record = isJsonRecord(parsed) ? parsed : {};
-    return { code: pickUpstreamCode(record), type: pickUpstreamType(record) };
+    if (typeof body === "string") return { message: body };
+    const record = isJsonRecord(body) ? body : {};
+    return { code: pickUpstreamCode(record), type: pickUpstreamType(record), message: pickUpstreamMessage(record) };
   };
   const mismatches = (classify: (row: Row) => { category: VendorErrorCategory; retryable: boolean }) =>
     CORPUS.filter((row) => {
@@ -182,8 +191,14 @@ describe("S4 语料表能分辨对错（替身各跑一遍，都必须有红行�
 
   it("「什么都不做」（只按状态码 = 改前）：一族网关的 403 余额码、OpenAI 429 额度用完、500 + 余额码都红", () => {
     expect(mismatches((row) => categorizeVendorFailure(row.status))).toEqual(
-      expect.arrayContaining(["1", "2", "3", "3b", "13a", "13a-spend", "14", "billing-hard-limit", "5xx-balance-code"]),
+      expect.arrayContaining(["1", "2", "3", "3b", "13a", "13a-spend", "14", "billing-hard-limit", "5xx-balance-code", "plain-balance", "quota-exhausted"]),
     );
+  });
+
+  it("拒绝一切 5xx 会误伤瞬时错误", () => {
+    expect(mismatches(row => row.status >= 500
+      ? { category: "balance", retryable: false }
+      : categorizeVendorFailure(row.status, undefined, fieldsOf(row.body)))).toContain("5xx");
   });
 
   it("「全拦」（4xx 一律当余额）：无权访问、限流、请求错、Key 无效都红", () => {
