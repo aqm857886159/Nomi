@@ -5,6 +5,7 @@
 // KIE 等具体供应商的端点/字段/响应路径只住在各自的声明里(单源),由 curatedAssetIngestion 提供。
 // 全部依赖注入(读本地字节 read / POST 上传 postJson),故可零网络零额度单测。
 
+import { invalidAsset } from "../shared/generationDefiniteSendRefusal";
 import { readAutomationPolicySettings } from "../settings/automationPolicySettings";
 import type { ProviderLinkVerdict } from "../assets/providerMediaFetch";
 import { DOMParser } from "@xmldom/xmldom";
@@ -139,7 +140,7 @@ export function assertLocalAssetMediaBytes(asset: LocalAsset, mediaKind = assetU
   const declared = asset.contentType.toLowerCase().split(";")[0].trim();
   const sniffed = contentTypeFromMagicBytes(asset.bytes);
   if (sniffed && !sniffed.startsWith("image/")) {
-    throw new Error(`图片素材「${asset.fileName}」的真实文件头是 ${sniffed}，不能作为图片上传。`);
+    throw invalidAsset(`图片素材「${asset.fileName}」的真实文件头是 ${sniffed}，不能作为图片上传。`);
   }
   if (declared === "image/svg+xml") {
     const svg = asset.bytes.toString("utf8").trim();
@@ -152,18 +153,18 @@ export function assertLocalAssetMediaBytes(asset: LocalAsset, mediaKind = assetU
         || document.documentElement.namespaceURI !== "http://www.w3.org/2000/svg") throw new Error("root is not svg");
       return;
     } catch {
-      throw new Error(`图片素材「${asset.fileName}」声明为 SVG，但内容不是完整且安全的 SVG 文档。`);
+      throw invalidAsset(`图片素材「${asset.fileName}」声明为 SVG，但内容不是完整且安全的 SVG 文档。`);
     }
   }
   if (!sniffed && isMarkupMasquerade(asset.bytes)) {
-    throw new Error(tagNomiError("asset-invalid", `图片素材「${asset.fileName}」的内容实际是 HTML/XML/SVG 文本，不是可用的图片素材。请换一张或重新导入原图。`));
+    throw invalidAsset(desktopT("assetUpload.notAnImage", { name: asset.fileName }));
   }
   const knownRasterTypes = new Set([
     "image/png", "image/jpeg", "image/webp", "image/gif", "image/avif",
     "image/bmp", "image/x-icon", "image/tiff", "image/heic",
   ]);
   if (knownRasterTypes.has(declared) && sniffed !== declared) {
-    throw new Error(`图片素材「${asset.fileName}」声明为 ${declared}，但文件头识别为 ${sniffed || "未知/损坏"}。请重新导入原图。`);
+    throw invalidAsset(`图片素材「${asset.fileName}」声明为 ${declared}，但文件头识别为 ${sniffed || "未知/损坏"}。请重新导入原图。`);
   }
 }
 

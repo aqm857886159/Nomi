@@ -5,7 +5,8 @@ import { IconChevronDown, IconChevronUp } from '@tabler/icons-react'
 import { cn } from '../../utils/cn'
 import { NomiImage } from '../../design/media'
 import { useWorkbenchStore } from '../workbenchStore'
-import { resolveActiveClipsAtFrame } from './timelineMath'
+import { isTimelineBlank, resolveActiveClipsAtFrame } from './timelineMath'
+import { timelineTimecodePrecise } from './timelineTimecode'
 import type { TimelineState } from './timelineTypes'
 import { useVideoPlaybackHeal } from '../../media/useVideoPlaybackHeal'
 import { usePreviewVideoPlayheadSync } from '../preview/usePreviewVideoPlayheadSync'
@@ -13,6 +14,8 @@ import { findTimelineTransitionForClipType, resolveTimelineTransitionsAtFrame } 
 import { TimelineTransitionLayer } from '../preview/TimelineTransitionLayer'
 import { recordVideoPlaybackState } from '../../media/videoPlaybackTelemetry'
 import { withProjectAction } from '../project/projectCanvasReadSurface'
+import { PlayheadNotice } from '../preview/PlayheadNotice'
+import { useClipState } from './useClipState'
 import { useDockCollapsed } from '../generation/useDockCollapsed'
 
 function selectHasAnyClip(state: { timeline: TimelineState }): boolean {
@@ -58,6 +61,7 @@ function TimelineMiniPreviewLive({ onCollapse }: { onCollapse: () => void }): JS
   const playing = useWorkbenchStore((state) => state.timelinePlaying)
   const timeline = useWorkbenchStore((state) => state.timeline)
   const { fps } = timeline
+  const isEmpty = isTimelineBlank(timeline)
   const activeClips = React.useMemo(() => resolveActiveClipsAtFrame(timeline, playheadFrame), [timeline, playheadFrame])
   const activeTransitions = React.useMemo(
     () => resolveTimelineTransitionsAtFrame(timeline, playheadFrame),
@@ -69,7 +73,9 @@ function TimelineMiniPreviewLive({ onCollapse }: { onCollapse: () => void }): JS
   const imageClip = activeClips.find((clip) => clip.type === 'image') ?? null
 
   const videoRef = React.useRef<HTMLVideoElement | null>(null)
-  const heal = useVideoPlaybackHeal({ rawUrl: videoClip?.url ?? '' })
+  const videoUrl = useClipState(videoClip).url
+  const imageUrl = useClipState(imageClip).url
+  const heal = useVideoPlaybackHeal({ rawUrl: videoUrl })
   const syncPlayback = React.useCallback((media: HTMLMediaElement) => {
     if (!playing) {
       if (!media.paused) media.pause()
@@ -88,7 +94,7 @@ function TimelineMiniPreviewLive({ onCollapse }: { onCollapse: () => void }): JS
     syncPlayback,
   })
 
-  const timecode = `${(playheadFrame / Math.max(1, fps)).toFixed(1)}s`
+  const timecode = timelineTimecodePrecise(playheadFrame, fps)
 
   return (
     <div
@@ -118,9 +124,9 @@ function TimelineMiniPreviewLive({ onCollapse }: { onCollapse: () => void }): JS
           <IconChevronDown size={13} stroke={1.8} aria-hidden="true" />
         </button>
       </div>
-      <div className="relative aspect-video w-full overflow-hidden" style={{ backgroundColor: filmFrame.background }}>
-        {imageClip && !imageTransition ? (
-          <NomiImage className="absolute inset-0 z-[1] h-full w-full object-contain" src={imageClip.url || imageClip.thumbnailUrl || ''} alt="" />
+      <div className="relative aspect-video w-full overflow-hidden" style={{ backgroundColor: isEmpty ? 'var(--nomi-paper)' : filmFrame.background }}>
+        {imageUrl && !imageTransition ? (
+          <NomiImage className="absolute inset-0 z-[1] h-full w-full object-contain" src={imageUrl} alt="" />
         ) : null}
         {imageTransition ? (
           <TimelineTransitionLayer
@@ -132,7 +138,7 @@ function TimelineMiniPreviewLive({ onCollapse }: { onCollapse: () => void }): JS
             zIndex={1}
           />
         ) : null}
-        {videoClip && !videoTransition ? (
+        {videoUrl && !videoTransition ? (
           <video
             ref={videoRef}
             className="absolute inset-0 z-[2] h-full w-full object-contain"
@@ -142,14 +148,14 @@ function TimelineMiniPreviewLive({ onCollapse }: { onCollapse: () => void }): JS
             playsInline
             preload="metadata"
             onError={(event) => {
-              recordVideoPlaybackState(withProjectAction((project) => project.binding.projectId) ?? '', { phase: 'error', rawUrl: videoClip?.url ?? '', readyState: event.currentTarget.readyState, networkState: event.currentTarget.networkState, mediaErrorCode: event.currentTarget.error?.code })
+              recordVideoPlaybackState(withProjectAction((project) => project.binding.projectId) ?? '', { phase: 'error', rawUrl: videoUrl, readyState: event.currentTarget.readyState, networkState: event.currentTarget.networkState, mediaErrorCode: event.currentTarget.error?.code })
               heal.onError(event)
             }}
             onLoadedMetadata={(event) => {
-              recordVideoPlaybackState(withProjectAction((project) => project.binding.projectId) ?? '', { phase: 'metadata', rawUrl: videoClip?.url ?? '', readyState: event.currentTarget.readyState, networkState: event.currentTarget.networkState })
+              recordVideoPlaybackState(withProjectAction((project) => project.binding.projectId) ?? '', { phase: 'metadata', rawUrl: videoUrl, readyState: event.currentTarget.readyState, networkState: event.currentTarget.networkState })
               heal.onLoadedMetadata(event)
             }}
-            onCanPlay={(event) => recordVideoPlaybackState(withProjectAction((project) => project.binding.projectId) ?? '', { phase: 'canplay', rawUrl: videoClip?.url ?? '', readyState: event.currentTarget.readyState, networkState: event.currentTarget.networkState })}
+            onCanPlay={(event) => recordVideoPlaybackState(withProjectAction((project) => project.binding.projectId) ?? '', { phase: 'canplay', rawUrl: videoUrl, readyState: event.currentTarget.readyState, networkState: event.currentTarget.networkState })}
           />
         ) : null}
         {videoTransition ? (
@@ -162,9 +168,9 @@ function TimelineMiniPreviewLive({ onCollapse }: { onCollapse: () => void }): JS
             zIndex={2}
           />
         ) : null}
-        {!videoClip && !imageClip && !videoTransition && !imageTransition ? (
-          <div className={cn('absolute inset-0 grid place-items-center')}>
-            <span className="text-micro font-medium" style={{ color: filmFrame.gapHint }}>{t('timelinePreview.gapHint')}</span>
+        {!videoUrl && !imageUrl && !videoTransition && !imageTransition ? (
+          <div className="absolute inset-0 grid place-items-center">
+            <PlayheadNotice clip={videoClip ?? imageClip} empty={isEmpty} compact />
           </div>
         ) : null}
       </div>

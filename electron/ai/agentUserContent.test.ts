@@ -18,13 +18,26 @@ const row = (vendorKey: string, modelKey: string, overrides: Partial<Model> = {}
 describe("modelImageInputSupport：能 / 不能 / 不知道，只认声明", () => {
   // 名字矩阵：旧正则会判「能」的、会判「不能」的、撞不上的新型号和自起名，判定一律与名字无关。
   const NAMES = [
-    "gpt-4o", "claude-3-5-sonnet", "gemini-2.0-flash", "llava-v1.6", "qwen2.5-vl", "grok-4-vision",
+    "gpt-4o", "claude-3-5-sonnet", "llava-v1.6", "qwen2.5-vl", "grok-4-vision",
     "my-gpt", "deepseek-chat", "gpt-5.5", "claude-opus-5", "glm-4.5v", "doubao-seed-1.6",
   ];
   it.each(NAMES)("自配行 %s：没声明 = 不知道；声明 true / false = 能 / 不能", (name) => {
     expect(modelImageInputSupport(row("my-relay", name))).toBe("unknown");
     expect(modelImageInputSupport(row("my-relay", name, { meta: { supportsImageInput: true } }))).toBe("supported");
     expect(modelImageInputSupport(row("my-relay", name, { meta: { supportsImageInput: false } }))).toBe("unsupported");
+  });
+
+  it("Gemini 非原生 google-generative-ai 协议一律不能读图；原生与非 Gemini 正例不受影响", () => {
+    expect(modelImageInputSupport(row("apimart", "gemini-4-neon", { meta: { textProtocol: "google-generative-ai", supportsImageInput: true } }))).toBe("supported");
+    expect(modelImageInputSupport(row("apimart", "gemini-4-hydrogen", { meta: { textProtocol: "google-generative-ai" } }))).toBe("unsupported");
+    expect(modelImageInputSupport(row("my-relay", "gemini-4-neon", { meta: { supportsImageInput: true } }), "openai-completions")).toBe("unsupported");
+    expect(modelImageInputSupport(row("my-relay", "gemini-4-neon", { meta: { textProtocol: "openai-compatible", supportsImageInput: true } }))).toBe("unsupported");
+    expect(modelImageInputSupport(row("my-relay", "my-alias", { modelAlias: "gemini-4-neon", meta: { textProtocol: "openai-compatible", supportsImageInput: true } }))).toBe("unsupported");
+    expect(modelImageInputSupport(row("my-relay", "google/gemini-4-neon", { meta: { supportsImageInput: true } }))).toBe("unsupported");
+    expect(modelImageInputSupport(row("my-relay", "google/gemini-4-neon", { meta: { textProtocol: "google-generative-ai", supportsImageInput: true } }))).toBe("supported");
+    expect(modelImageInputSupport(row("my-relay", "gemini-2.0-flash"))).toBe("unsupported");
+    expect(modelImageInputSupport(row("my-relay", "gemini-2.0-flash", { meta: { textProtocol: "google-generative-ai", supportsImageInput: true } }))).toBe("supported");
+    expect(modelImageInputSupport(row("my-relay", "gpt-4o", { meta: { supportsImageInput: true } }), "openai-completions")).toBe("supported");
   });
 
   it("别名不参与判定：自起名的行挂一个像能读图的别名，仍是不知道", () => {

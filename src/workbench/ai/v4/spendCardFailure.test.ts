@@ -58,7 +58,7 @@ describe('交给画布的一镜为什么没发出去', () => {
   it('每一个登记过的码都有自己那一句（加码不加句会在这里红）', () => {
     for (const code of EMITTED_CODES) {
       const key = handOverFailureCopy({ kind: 'not_sent', code })
-      expect(key, code).not.toBe('agentPanelV4.spendCard.failure.notSentFallback')
+      expect(key, code).not.toBe('generationCommon.observability.error.submissionNotSent.reason')
     }
   })
 

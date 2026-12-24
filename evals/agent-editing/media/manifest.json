@@ -1,0 +1,39 @@
+{
+  "sources": {
+    "film": {
+      "title": "Preparation of Foods: Stone Age to Space Age（Litton Industries，Prelinger Archives）",
+      "url": "https://archive.org/details/preparation_of_foods",
+      "license": "公有领域：条目元数据 licenseurl 为 http://creativecommons.org/licenses/publicdomain/ ，collection 为 prelinger（2026-12-22 查）",
+      "master": "条目里 320×240 那一版 MP4 的前 240 秒，画面和声音原样截下，不重编码。按尺寸、码率和文件标签推断，没有下载原件核对；校验值是我们手上这份的",
+      "sha256": "1c67d6bb0e8a75861ba7c7ab55df14c975cb3cd745516e7bb37d99370381ccf3"
+    },
+    "shots": {
+      "title": "Nomi 自己生成的短剧镜头",
+      "repoPath": "tests/ux/fixtures/canvas-follow-hand-1080p15.mp4",
+      "license": "自己生成。第一段胸牌上有真实商标，不用，只取后两段",
+      "sha256": "d23b9c61ef20a41e2f570ac7e740ab39a59570218d223ba21bfc8c2e7313be20"
+    }
+  },
+  "clips": [
+    { "name": "篝火", "what": "夜里的火堆，火焰和烟翻动", "source": "film", "in": 32.6, "seconds": 12.2, "frames": 366, "sha256": "646a056b2b053570485181d286f688aa53a42b0fff6e43043f5bce9768f1d4a9" },
+    { "name": "壁画", "what": "古代壁画，镜头从猎人摇到狮子", "source": "film", "in": 45.05, "seconds": 6.8, "frames": 204, "sha256": "0d795e9123a2fa76139af9657bf058ab826a087aa0e5ffea4e42f6bdb5f12663" },
+    { "name": "厨房", "what": "现代厨房，背对镜头的人关冰箱、走到烤箱", "source": "film", "in": 92, "seconds": 6.6, "frames": 198, "sha256": "3bff063c2f57e23975cec12bfffff527d48b349fb71442b75980152ca2b3f5b1" },
+    { "name": "火箭", "what": "发射台上的火箭点火", "source": "film", "in": 23.15, "seconds": 9.25, "frames": 278, "sha256": "3a24439bae8999e15838005aed2dd4bd159f36a181f2b74c26ce0b506a09f687" },
+    { "name": "晃掉", "what": "独立宣言摇镜，叠加剧烈抖动和拖影", "source": "film", "in": 173.5, "seconds": 7.6, "madeUp": "剧烈抖动和拖影", "frames": 228, "sha256": "e54d4e3c58cf9fd013fba91e2ed9e3547c6d54f29b813082f65da4fb0b265e17" },
+    { "name": "老厨房", "what": "壁炉厨房全景，人物很小", "source": "film", "in": 208.8, "seconds": 6.1, "frames": 183, "sha256": "8173a9bf5523a983781c953b525a6caba2cc0be1c052a3c3893ab637106decbc" },
+    { "name": "林荫路", "what": "两旁是树的土路，远处有马车", "source": "film", "in": 231.5, "seconds": 3.85, "frames": 116, "sha256": "85c2dd6e1e60513dcd9f69def1f5c317852255eee7d8defd1bdd54c9753e15f8" },
+    { "name": "蒸汽火车", "what": "蒸汽火车进站，声音是影片旁白", "source": "film", "in": 235.5, "seconds": 4.4, "frames": 132, "sha256": "18fe4406b8a8f95657bc31065f3a066b90787e205cd6cede04518a845d4bdbfa" },
+    { "name": "炉火近景", "what": "木柴燃烧特写", "source": "film", "in": 19.2, "seconds": 3.75, "frames": 113, "sha256": "836225c66c822a31327fc09025a69504763742f2831e156b571b51b507b64e5b" },
+    { "name": "生成-雨夜走廊", "what": "书架走廊尽头的玻璃门，地上浮出湿脚印", "source": "shots", "in": 5.0834, "seconds": 4.95, "frames": 150, "sha256": "487aeb0f4261e5bec93392369fc71ff2d69e76aa4631b6ddc68385ba766fd03b" },
+    { "name": "生成-推门", "what": "深蓝工装的背影推门走到夜色里", "source": "shots", "in": 10.1667, "seconds": 4.75, "frames": 143, "sha256": "806c8f7a3ccbb67faa8bd2d235da85389dbcd4a9d0ff4dd53aac37dec7fa359b" },
+    { "name": "试拍", "what": "彩条开头，然后圆顶楼虚焦、忽明忽暗", "source": "film", "in": 181.45, "seconds": 5.1, "madeUp": "彩条、虚焦、忽明忽暗", "frames": 198, "sha256": "10c36c6c890d7b4330942d3bebea076b3ad5004aa1af9ac1ff7a1ad75ffe66dc" }
+  ],
+  "neutral": {
+    "clip-01.mp4": "火箭.mp4",
+    "clip-02.mp4": "试拍.mp4",
+    "clip-03.mp4": "厨房.mp4",
+    "clip-04.mp4": "篝火.mp4",
+    "clip-05.mp4": "晃掉.mp4",
+    "clip-06.mp4": "壁画.mp4"
+  }
+}

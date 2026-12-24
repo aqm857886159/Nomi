@@ -64,6 +64,8 @@ export type DesktopAssetsSurface = {
   storageCapacity?: (payload: { projectId: string }) => Promise<StorageCapacity | null>
   /** 本机能解哪些视频 codec：启动时探一次送进主进程，决定导入要不要转码。 */
   reportVideoCodecs?: (payload: { codecs: string[] }) => Promise<void>
+  /** 这些地址里，文件确实不在了的那几个；网络地址、没权限、磁盘没响应的不算。 */
+  missingFiles?: (payload: { urls: string[] }) => Promise<string[]>
   copyProjectAsset?: (payload: { sourceProjectId: string; targetProjectId: string; relativePath: string }) => Promise<DesktopAssetDto>
   /** 播放懒自愈：nomi-local 视频解不了（HEVC 存量/供应商 HEVC 产物）→ 转码出新 MP4 资产；不适用 → null。 */
   ensurePlayable?: (payload: { url: string }) => Promise<DesktopAssetDto | null>

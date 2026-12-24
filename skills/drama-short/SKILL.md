@@ -189,3 +189,10 @@ frontmatter 里的 `stages[].skill-refs` 只作声明，运行时**不会自动�
 ## 示例
 
 - **《2:17 的男人》60 秒悬疑短剧**：深夜便利店收银员发现每晚 2:17 同一个男人来买同一瓶水——钩子、升级、反转三段式。
+
+## 扩展参考资料（按需读取）
+
+- `references/dramake/upstream-overview.md` — Dramake（MIT）短剧制作总览与按模型选路
+- `references/dramake/references/` — 角色/道具/声音圣经锁定、分镜、连续性、转场与物理失败模式（已剥离 `delivery-qa` 与脚本）
+- `references/dramake/subskills/` — 角色圣经、改编、分镜、反套路审片与模型专篇
+- `references/dramake/tested-observations.md` — 实拍观察与对比记录

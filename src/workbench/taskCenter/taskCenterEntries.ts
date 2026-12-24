@@ -32,6 +32,7 @@ import {
   resolveRunningCancelKind,
   failureLeadOf,
   retryActionFor,
+  fixOnlyActionFor,
   summarizeTaskCenterRows,
   type RankedRow,
   type TaskCenterSummary,
@@ -197,10 +198,10 @@ export function buildTaskCenterView(input: {
           : group === 'running' && resolveRunningCancelKind(node) === 'interrupt'
             ? { kind: 'interrupt_generation', nodeId: entry.nodeId }
             : failure && offersPaidRerun(failure)
-              ? retryActionFor(entry.draftTaskId ?? matchedRun?.attempt?.draftTaskId, entry.nodeId, node, now, isLatestForNode, failureLeadOf(failure))
+              ? retryActionFor(entry.draftTaskId ?? matchedRun?.attempt?.draftTaskId, entry.nodeId, node, now, isLatestForNode, failureLeadOf(failure), failure.actionContext)
               : recoverable
                 ? { kind: 'recover_generation', nodeId: entry.nodeId }
-                : sampleHdAction,
+                : (failure && fixOnlyActionFor(failure, entry.nodeId, node, isLatestForNode)) || sampleHdAction,
         ...(errorText ? { error: errorText } : {}),
       },
     })
@@ -270,10 +271,10 @@ export function buildTaskCenterView(input: {
           action: group === 'running' && isLatestForNode && resolveRunningCancelKind(node) === 'interrupt'
             ? { kind: 'interrupt_generation', nodeId: node.id }
             : failure && offersPaidRerun(failure)
-              ? retryActionFor(draftTaskId, node.id, node, now, isLatestForNode, failureLeadOf(failure))
+              ? retryActionFor(draftTaskId, node.id, node, now, isLatestForNode, failureLeadOf(failure), failure.actionContext)
               : recoverable
                 ? { kind: 'recover_generation', nodeId: node.id }
-                : sampleHdAction,
+                : (failure && fixOnlyActionFor(failure, node.id, node, isLatestForNode)) || sampleHdAction,
           ...(run.error ? { error: run.error } : {}),
         },
       })

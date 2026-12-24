@@ -73,6 +73,7 @@ const EXCLUDED_HEADERS: Record<string, string> = {
   "x-stainless-os": "SDK 报的操作系统（Mac / Linux CI 不同）",
   "x-stainless-arch": "SDK 报的 CPU 架构（arm64 / x64 不同）",
   "x-stainless-runtime-version": "SDK 报的 Node 小版本（本机与 CI 不同）",
+  "x-goog-api-client": "Google GenAI SDK 报的 Node 小版本（本机与 CI 不同）",
   "user-agent": "pi 报的操作系统版本与 CPU 架构（本机与 CI 不同）",
 };
 /** 每次跑都会变、但结构要比的值：换成占位符再比（同一次运行里同一个值始终换成同一个号，复用关系照样在比）。 */

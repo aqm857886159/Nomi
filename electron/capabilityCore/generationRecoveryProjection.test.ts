@@ -1,3 +1,4 @@
+import { desktopT } from '../desktopStrings'
 import { describe, expect, it } from 'vitest'
 import { projectGenerationRecovery } from './generationRecoveryProjection'
 
@@ -6,7 +7,7 @@ describe('projectGenerationRecovery', () => {
     expect(projectGenerationRecovery({ state: 'submission_unknown', profile: 'observe_only', providerReference: 'task-1' })).toEqual({
       state: 'submission_unknown',
       profile: 'observe_only',
-      title: '可能已经提交',
+      title: desktopT('recovery.uncertain', {}, 'zh-CN'),
       message: '供应商任务 task-1 可能已经接受；Nomi 可以继续查询，不会自动重提。',
       nextAction: 'reconcile',
       allowAutomaticRetry: false,
@@ -25,7 +26,7 @@ describe('projectGenerationRecovery', () => {
 
   it('stops local waiting without promising remote cancellation', () => {
     expect(projectGenerationRecovery({ state: 'cancel_requested', profile: 'observe_only', providerReference: 'task-1' })).toMatchObject({
-      title: '已停止等待',
+      title: desktopT('recovery.waitingStopped', {}, 'zh-CN'),
       status: 'detached',
       nextAction: 'observe',
       allowAutomaticRetry: false,

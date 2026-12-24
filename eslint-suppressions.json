@@ -59,11 +59,6 @@
       "count": 12
     }
   },
-  "electron/assets/projectCacheFile.ts": {
-    "hot-path-sync-fs/no-restricted-syntax": {
-      "count": 1
-    }
-  },
   "electron/assets/providerMediaFetch.ts": {
     "generic-map-eviction/no-restricted-syntax": {
       "count": 1
@@ -1202,11 +1197,6 @@
       "count": 1
     }
   },
-  "tests/ux/arrange-draft-cta.walk.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "tests/ux/asset-audio-upload.walk.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
@@ -2049,11 +2039,6 @@
     }
   },
   "tests/ux/timeline-transition-preview.walk.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "tests/ux/timeline-visual-feedback.walk.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
     }

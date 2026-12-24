@@ -11,6 +11,7 @@ import i18n from '../../../i18n'
  *
  * 排片单位以**视频节点**为镜位：
  * - 视频已生成 → 放视频本身（role: 'video'）
+ * - 视频未生成、节点里自己有一张图 → 用这张图占位（role: 'placeholder'）
  * - 视频未生成但有关键帧图 → 用关键帧占位（role: 'placeholder'，占该视频的镜位），保成片不断档
  * - 都没有 → 跳过并回报原因
  * - 关键帧被某视频引用的 → 不再独立成片（dedup，由视频镜位代表）
@@ -133,6 +134,11 @@ export function planStoryboardTimeline(
   for (const video of videoNodes) {
     if (hasVideoResult(video)) {
       units.push({ nodeId: video.id, shotIndex: shotOrder(video), role: 'video' })
+      continue
+    }
+    // 自己还没有视频、只有一张图：先拿这张图占着，比上游的关键帧更贴这一镜。
+    if (video.result?.type === 'image' && hasUsableResult(video)) {
+      units.push({ nodeId: video.id, shotIndex: shotOrder(video), role: 'placeholder' })
       continue
     }
     const keyframe = firstFrameOf(video)

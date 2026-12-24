@@ -1,8 +1,5 @@
 import type { TimelineClip, TimelineState, TimelineTextClip } from './timelineTypes'
 
-const DEFAULT_TIMELINE_SCALE = 1
-const TIMELINE_FIT_MARGIN = 0.08
-
 export function toFiniteNonNegativeInteger(value: unknown, fallback: number): number {
   const next = typeof value === 'number' ? value : Number(value)
   if (!Number.isFinite(next)) return fallback
@@ -13,18 +10,13 @@ export const DEFAULT_TIMELINE_PROFILE = {
   aspect: '16:9', aspectAuthority: 'default', resolution: '1080p', quality: 'standard',
 } as const
 
-export function resolveTimelineFitScale(durationFrame: number, availableWidth: number, margin = TIMELINE_FIT_MARGIN): number {
-  const duration = Number(durationFrame)
-  const width = Number(availableWidth)
-  if (!Number.isFinite(duration) || duration <= 0 || !Number.isFinite(width) || width <= 0) return DEFAULT_TIMELINE_SCALE
-  const usableWidth = width * Math.max(0.5, Math.min(0.99, 1 - Math.max(0, Number(margin))))
-  return Math.max(0.35, usableWidth / duration)
-}
-
 export function computeTimelineDuration(timeline: Pick<TimelineState, 'tracks' | 'textClips'>): number {
   // 末尾的标题卡 / 字幕也撑出时长。后加的字段旧时间轴里可能没有，没有就不撑。
   return [...(timeline.tracks ?? []).flatMap((track) => track.clips ?? []), ...(timeline.textClips ?? [])].reduce((end, clip) => Math.max(end, clip.endFrame), 0)
 }
+
+/** 画面和字幕一段都没有，只剩配乐也算：预览里不是片子中间断了，是还没有东西可看。 */
+export const isTimelineBlank = (timeline: TimelineState): boolean => !timelineHasVisualClips(timeline) && !timeline.textClips?.length
 
 /**
  * 时间轴是否已有「画面」片段（图 / 视频轨，不含配乐 / 字幕）。

@@ -121,6 +121,7 @@ export function buildClipFromGenerationNode(node: GenerationCanvasNode, options?
  *  - URL 口径：本地 url > providerUrl > thumbnailUrl（pickClipUrl，不过 vendor 白名单，保 file://）。
  *  - 图片停多久是用户设的、与产物无关 → 只换 URL；视频和声音才按新 durationSeconds 重算总长。
  * 无可用产物（url 空）→ 原样返回（防御，不破坏既有 clip）。
+ * 新产物和这段不是同一种（图片段来了视频，或反过来）→ 原样返回：图片段里塞一个视频文件只会是一张坏图。
  */
 export function applyRegeneratedResultToClip(
   clip: TimelineClip,
@@ -128,7 +129,7 @@ export function applyRegeneratedResultToClip(
   fps?: number,
 ): TimelineClip {
   const url = pickClipUrl(result)
-  if (!url) return clip
+  if (!url || result?.type !== clip.type) return clip
   const thumbnailUrl = readString(result?.thumbnailUrl) || (clip.type === 'image' ? url : clip.thumbnailUrl || '')
 
   if (clip.type === 'image') {

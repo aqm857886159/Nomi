@@ -49,16 +49,16 @@
 | 触发面 | 做什么 | 执行点 |
 |---|---|---|
 | 用第三方库 / 框架 / 模型的 API（R5.1） | Context7（或官方站）实查，照官方语义写 | `model-doc-check.sh` hook |
-| 做方案（R5.2，建议） | 读同用户任务 / 同媒介 / 同载体的近邻开源真实代码，给 `file:line`；找不到近邻要写明检索过哪些方向 | `check:prior-art`（只对新增通用能力） |
+| 做方案（R5.2，建议） | 四层跨界矩阵：L1 机制协议（跨界标杆，核 LICENSE/`package.json`/源码 `file:line`）+ L2 同类取舍 + L3 交互/组件/Icon → L4 收敛（引库/借心智/砍配置包袱/守护城河） | `check:prior-art`（新增通用能力） |
 | 要写一段通用能力（旧 R20） | build-vs-buy 三问：通用吗？别人怎么做（实查，不凭记忆）？在不在护城河上（在就自研到底，不在就用标准实现或行为对齐标准）？ | `check:self-written` |
 | 接框架 / SDK / 运行时（R5.4） | 四列表 + 参考实现逐层对照 + 逐字段裁决 | `check:framework-boundary`、`check:framework-surface` |
 | 外部也读写的格式 / 协议 / 契约（旧 R31，建议） | 先找规范或事实标准，写「规范链接 / 我们的偏差 / 偏差理由」；扩展只放标准留的扩展点，不另起平行文件；**偏好不是理由** | 无（原 `check:standard-formats` 零红已删） |
 
-判据速查：护城河（账本、预算 / 收据 / 幂等、锚一致性、Proposal 撤销、能力核权限）自研到底；标准协议 / 边界（MCP JSON-RPC、Electron IPC 合同、schema 校验、请求生命周期）用标准或对齐标准；通用交互内核先把瞬时状态和领域状态分开再谈换；已用成熟库（R3F、Tiptap、Leafer、TanStack Virtual）别迁移，修用法。
+判据速查：护城河（账本/预算/收据/幂等/锚/Proposal/能力核权限）自研到底；标准协议（MCP JSON-RPC、Electron IPC、schema、生命周期）对齐标准；通用交互先分瞬时与领域状态；成熟库（R3F/Tiptap/Leafer/TanStack Virtual）修用法不迁移。
 
 ### R5.1 接入模型：官方能力默认全接（绑定；三方库文档仍走同一条）
 
-正本在 `docs/engineering/rules.json` 的 R5.1。这里是执行细节。
+正本：`docs/engineering/rules.json` 的 R5.1。以下为执行细节。
 
 - 碰第三方库：`resolve-library-id` → `query-docs`，照官方推荐实现，官方没有才自定义并注释理由。Context7 没加载就退回官方站。
 - **只吃近期**：搜资料 / 开源项目必须看发布 / 更新时间，默认近 6–12 个月，每条结论标来源日期，写「最新 / SOTA」前先确认它现在还是。
