@@ -1,0 +1,149 @@
+{
+  "board": "CanvasImport",
+  "approvedOn": "2026-12-24",
+  "stage": "built",
+  "manifestOnly": true,
+  "approval": "协调 12-24 看图同意（改前改后、45 / 100 张排布、整批选中拖开、两句提示）。",
+  "visualReview": "协调 12-24 看图同意。preview/ 里是最终代码上重拍的真窗口图，中英、亮暗、最小窗口；素材是仓库里的公开夹具。",
+  "sourceBoundary": "Bug 修复的真实界面清单，没有新组件、没有 Claude Design 画布。只列这次变了的：两句提示、批量排布、整批选中。提示条、节点卡、选中框沿用现有样子。",
+  "designIntent": "拖多少素材进多少张卡，近似方阵排开、整批选中，抓一张就能整批挪开；同一张图连第二次只说已经连上了。",
+  "priorArt": [
+    {
+      "kind": "same-surface",
+      "product": "TapNow",
+      "absent": "查了 docs.tapnow.ai/en/docs 与 /en/docs/changelog：没有写一次导入多个素材后怎么排、是否选中，也没有写重复连线时说什么"
+    },
+    {
+      "url": "https://github.com/tldraw/tldraw/blob/main/packages/tldraw/src/lib/defaultExternalContentHandlers.ts",
+      "layer": "interaction-ui",
+      "takeaway": "tldraw 把一批外部文件建成图形后整批选中。",
+      "decisionImpact": "落点不变、不写避让，导入完整批选中。",
+      "whatNotCopied": "不搬它的形状系统和自动缩放到视野；仍用现有画布节点。"
+    },
+    {
+      "url": "https://github.com/xyflow/xyflow/blob/main/packages/system/src/utils/edges/general.ts",
+      "layer": "mechanism",
+      "takeaway": "React Flow 的 addEdge 对已经存在的连线原样返回、不提示。",
+      "decisionImpact": "去重照旧由连线函数做；要不要告诉创作者由唯一的连线入口决定。",
+      "whatNotCopied": "不照它静默：创作者需要知道这次为什么没有变化。"
+    }
+  ],
+  "priorDecisions": [
+    {
+      "what": "一次导入最多 8 个素材。",
+      "source": "首个公开提交 27ab140a81（2026-05-04），没找到理由记录",
+      "stillValid": "取消：创作者拖 45 个就该有 45 张，改成限并发。"
+    },
+    {
+      "what": "批量导入按固定列数排。",
+      "source": "assetImportAdapter 原 layoutColumns",
+      "stillValid": "改为按张数取平方根的列数，45 张不再排成 12 行。"
+    }
+  ],
+  "appearsIn": {
+    "none": "没有新组件：改的是两句提示、导入后的排布与选中"
+  },
+  "boundarySheet": [
+    {
+      "where": "一次导入",
+      "max": "100 张",
+      "source": "走查与性能量法的最大档；张数不设上限，受磁盘容量约束",
+      "layout": "列数取张数平方根向上取整，落点在松手处，不避让原有卡片，整批选中。",
+      "board": "CanvasImport",
+      "element": "import.grid"
+    }
+  ],
+  "elements": [
+    {
+      "id": "import.grid",
+      "label": "一次导入的一批按近似方阵排开、互不重叠；不再截到 8 个。",
+      "component": "src/workbench/generationCanvas/adapters/assetImportAdapter.ts#importLocalMediaFilesToGenerationCanvas",
+      "change": "changed",
+      "status": "implemented",
+      "assertions": [
+        "board:CanvasImport/import.grid"
+      ],
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow",
+        "max-count"
+      ],
+      "anchor": "未定"
+    },
+    {
+      "id": "import.selected",
+      "label": "进来的这一批整批选中，抓其中一张整批一起走；单张照旧选中那一张。",
+      "component": "src/workbench/generationCanvas/adapters/assetImportAdapter.ts#importLocalMediaFilesToGenerationCanvas",
+      "change": "changed",
+      "status": "implemented",
+      "assertions": [
+        "board:CanvasImport/import.selected"
+      ],
+      "states": [
+        "zh-en",
+        "dark",
+        "selected"
+      ],
+      "anchor": "未定"
+    },
+    {
+      "id": "import.limit-notice",
+      "label": "去掉「一次最多导入 8 个」那句提示。",
+      "component": "src/workbench/generationCanvas/adapters/assetImportAdapter.ts#importLocalMediaFilesToGenerationCanvas",
+      "change": "removed",
+      "status": "implemented",
+      "assertions": [
+        "board:CanvasImport/import.limit-notice"
+      ],
+      "states": [
+        "zh-en"
+      ],
+      "anchor": "未定"
+    },
+    {
+      "id": "connect.already-notice",
+      "label": "同一张图再连一次或同地址的另一张卡连进来：只说「这张已经连上了」（视频、音频各用自己的叫法），不多画边、不说上限。",
+      "component": "src/workbench/generationCanvas/nodes/completeNodeConnection.ts#completeNodeConnection",
+      "change": "changed",
+      "status": "implemented",
+      "assertions": [
+        "board:CanvasImport/connect.already-notice"
+      ],
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "anchor": "未定"
+    }
+  ],
+  "functionCensus": [
+    {
+      "function": "拖入 / 上传 / 粘贴素材建卡",
+      "before": "最多 8 个，多出的不进来",
+      "after": "import.grid",
+      "placement": "direct",
+      "ifRemoved": "创作者得分几次导入，且不知道漏了哪些"
+    },
+    {
+      "function": "挪开刚导入的一批",
+      "before": "只选中最后一张，要自己框选",
+      "after": "import.selected",
+      "placement": "direct",
+      "ifRemoved": "盖住原有卡片时要自己框选才能挪开"
+    },
+    {
+      "function": "超过上限的提示",
+      "before": "提示一次最多 8 个",
+      "after": "import.limit-notice",
+      "placement": "dropped"
+    },
+    {
+      "function": "重复连线的反馈",
+      "before": "说参考已满或没有反应",
+      "after": "connect.already-notice",
+      "placement": "direct",
+      "ifRemoved": "创作者以为连线坏了或额度满了"
+    }
+  ]
+}
