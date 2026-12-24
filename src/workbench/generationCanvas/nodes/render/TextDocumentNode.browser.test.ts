@@ -64,7 +64,7 @@ window.switchDocument = (id) => {
   else store.addWorkbenchDocument()
   return from
 }
-window.draft = () => useWorkbenchStore.getState().workbenchDocument.contentJson
+window.draft = () => { const { workbenchDocuments, activeDocumentId } = useWorkbenchStore.getState(); return workbenchDocuments.find((item) => item.id === activeDocumentId).contentJson }
 window.body = (id) => find(id).contentJson
 /** 编辑器以外的一方（Agent、画布撤销）换掉正文。 */
 window.writeFromOutside = (id, contentJson) => canvas().writeNodeBody(id, contentJson)
