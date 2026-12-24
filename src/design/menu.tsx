@@ -161,6 +161,8 @@ type WorkbenchMenuSkinProps = {
   escapeLayer?: string
   /** 透传到菜单面板上的额外 `data-*` 属性（如 `data-creation-resource-menu`）。 */
   contentData?: Readonly<Record<`data-${string}`, string | undefined>>
+  /** 可选：将菜单项第二行 `description` 收口为单行省略并补悬停 `title`（仅限含超长安装命令等需限宽菜单显式开启，默认多行换行）。 */
+  truncateDescription?: boolean
 }
 
 type WorkbenchMenuPlacement = {
@@ -234,9 +236,9 @@ export type WorkbenchContextMenuProps = WorkbenchMenuSkinProps & {
 // max-height 用 Radix 量出来的「这一边还剩多高」：两边都放不下时菜单收高度、里面滚动，而不是被推回去压住锚点。
 // 用 popper 层的变量名——DropdownMenu 与 ContextMenu 各自的别名都映射到它，一处兼容两个 Root。
 const CONTENT_CLASS =
-  'grid grid-cols-[minmax(0,1fr)] gap-0.5 p-[6px] border border-workbench-border rounded-nomi bg-nomi-paper shadow-workbench-pop max-h-[var(--radix-popper-available-height,100vh)] overflow-y-auto'
+  'grid gap-0.5 p-[6px] border border-workbench-border rounded-nomi bg-nomi-paper shadow-workbench-pop max-h-[var(--radix-popper-available-height,100vh)] overflow-y-auto'
 const ITEM_CLASS = cn(
-  'group/menu-item inline-flex min-w-0 items-center justify-between gap-2 w-full min-h-8 px-2 rounded-nomi',
+  'group/menu-item inline-flex items-center justify-between gap-2 w-full min-h-8 px-2 rounded-nomi',
   'font-[inherit] text-caption text-workbench-ink outline-none select-none cursor-pointer',
   'data-[highlighted]:bg-nomi-ink-05',
   'data-[disabled]:text-nomi-ink-40 data-[disabled]:cursor-not-allowed data-[disabled]:bg-transparent',
@@ -254,7 +256,7 @@ const GROUP_LABEL_CLASS = 'px-2 py-1 text-micro text-workbench-muted select-none
  * 时各占一行，但包进一个普通块级 div 之后会**横着排成一行**——面板的 max-content 宽于是等于所有项宽之和
  * （2026-10-04 快捷动作「改图▾」两段十项，面板被撑到 500+ px 宽）。
  */
-const GROUP_CLASS = 'grid grid-cols-[minmax(0,1fr)] gap-0.5'
+const GROUP_CLASS = 'grid gap-0.5'
 
 /**
  * 菜单项原语字典。两个 Root 的项原语签名一致，但各读各的 scope（DropdownMenu 的项塞进 ContextMenu 的面板会找不到上下文），
@@ -292,11 +294,13 @@ function MenuItemBody({
   shortcutClassName,
   primitives,
   withIndicator = false,
+  truncateDescription = false,
 }: {
   item: WorkbenchMenuItemBase
   shortcutClassName?: string
   primitives: MenuPrimitives
   withIndicator?: boolean
+  truncateDescription?: boolean
 }): JSX.Element {
   const Icon = item.icon
   return (
@@ -315,7 +319,13 @@ function MenuItemBody({
             {item.label}
           </span>
           {item.description ? (
-            <span data-menu-description className="max-w-full truncate text-micro text-nomi-ink-40">{item.description}</span>
+            <span
+              data-menu-description
+              title={truncateDescription ? item.description : undefined}
+              className={cn('text-micro text-nomi-ink-40', truncateDescription && 'max-w-full truncate')}
+            >
+              {item.description}
+            </span>
           ) : null}
         </span>
       </span>
@@ -343,7 +353,7 @@ function MenuItemBody({
   )
 }
 
-type RenderContext = Pick<WorkbenchMenuSkinProps, 'itemClassName' | 'shortcutClassName' | 'separatorClassName'> & {
+type RenderContext = Pick<WorkbenchMenuSkinProps, 'itemClassName' | 'shortcutClassName' | 'separatorClassName' | 'truncateDescription'> & {
   primitives: MenuPrimitives
 }
 
@@ -372,7 +382,7 @@ function renderNodes(nodes: readonly WorkbenchMenuNode[], ctx: RenderContext): R
     }
     if (node.kind === 'group') {
       return (
-        <p.Group key={node.id} className={GROUP_CLASS}>
+        <p.Group key={node.id} className={cn(GROUP_CLASS, ctx.truncateDescription && 'grid-cols-[minmax(0,1fr)]')}>
           {node.label ? (
             <p.Label data-menu-label className={GROUP_LABEL_CLASS}>{node.label}</p.Label>
           ) : null}
@@ -382,7 +392,7 @@ function renderNodes(nodes: readonly WorkbenchMenuNode[], ctx: RenderContext): R
     }
     if (node.kind === 'radio') {
       return (
-        <p.RadioGroup key={node.id} className={GROUP_CLASS} value={node.value} onValueChange={node.onValueChange}>
+        <p.RadioGroup key={node.id} className={cn(GROUP_CLASS, ctx.truncateDescription && 'grid-cols-[minmax(0,1fr)]')} value={node.value} onValueChange={node.onValueChange}>
           {node.label ? (
             <p.Label data-menu-label className={GROUP_LABEL_CLASS}>{node.label}</p.Label>
           ) : null}
@@ -394,10 +404,10 @@ function renderNodes(nodes: readonly WorkbenchMenuNode[], ctx: RenderContext): R
               title={option.disabled ? option.disabledReason : undefined}
               data-menu-item={option.id}
               {...option.dataAttributes}
-              className={cn(ITEM_CLASS, ctx.itemClassName)}
+              className={cn(ITEM_CLASS, ctx.truncateDescription && 'min-w-0', ctx.itemClassName)}
               onSelect={selectHandler(option)}
             >
-              <MenuItemBody item={option} shortcutClassName={ctx.shortcutClassName} primitives={p} withIndicator />
+              <MenuItemBody item={option} shortcutClassName={ctx.shortcutClassName} primitives={p} withIndicator truncateDescription={ctx.truncateDescription} />
             </p.RadioItem>
           ))}
         </p.RadioGroup>
@@ -413,10 +423,10 @@ function renderNodes(nodes: readonly WorkbenchMenuNode[], ctx: RenderContext): R
           title={node.disabled ? node.disabledReason : undefined}
           data-menu-item={node.id}
           {...node.dataAttributes}
-          className={cn(ITEM_CLASS, ctx.itemClassName)}
+          className={cn(ITEM_CLASS, ctx.truncateDescription && 'min-w-0', ctx.itemClassName)}
           onSelect={selectHandler(node)}
         >
-          <MenuItemBody item={node} shortcutClassName={ctx.shortcutClassName} primitives={p} withIndicator />
+          <MenuItemBody item={node} shortcutClassName={ctx.shortcutClassName} primitives={p} withIndicator truncateDescription={ctx.truncateDescription} />
         </p.CheckboxItem>
       )
     }
@@ -428,10 +438,10 @@ function renderNodes(nodes: readonly WorkbenchMenuNode[], ctx: RenderContext): R
         data-menu-item={node.id}
         data-danger={node.danger && !node.disabled ? 'true' : undefined}
         {...node.dataAttributes}
-        className={cn(ITEM_CLASS, ctx.itemClassName, node.danger && DANGER_ITEM_CLASS)}
+        className={cn(ITEM_CLASS, ctx.truncateDescription && 'min-w-0', ctx.itemClassName, node.danger && DANGER_ITEM_CLASS)}
         onSelect={selectHandler(node, node.onSelect)}
       >
-        <MenuItemBody item={node} shortcutClassName={ctx.shortcutClassName} primitives={p} />
+        <MenuItemBody item={node} shortcutClassName={ctx.shortcutClassName} primitives={p} truncateDescription={ctx.truncateDescription} />
       </p.Item>
     )
   })
@@ -451,7 +461,7 @@ function surfaceProps(skin: WorkbenchMenuSkinProps) {
     // 右键菜单上再右键，现役是 preventDefault（不弹浏览器原生菜单）。照抄。
     onContextMenu: (event: React.MouseEvent) => event.preventDefault(),
     style: { zIndex: NOMI_OVERLAY_Z_INDEX.popover },
-    className: cn(CONTENT_CLASS, skin.className),
+    className: cn(CONTENT_CLASS, skin.truncateDescription && 'grid-cols-[minmax(0,1fr)]', skin.className),
   }
 }
 

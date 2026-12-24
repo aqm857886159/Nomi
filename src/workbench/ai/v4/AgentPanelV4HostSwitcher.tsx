@@ -145,7 +145,7 @@ export function AgentPanelV4HostSwitcher({
   )
   return (
     <span className="inline-flex min-w-0 shrink items-center gap-1.5" data-v4-header-identity="">
-      <WorkbenchMenu trigger={trigger} items={items} align="start" ariaLabel={t('agentPanelV4.acpHost.switcherAria')} className="w-[min(360px,calc(100vw-24px))] max-w-[360px]" />
+      <WorkbenchMenu trigger={trigger} items={items} align="start" ariaLabel={t('agentPanelV4.acpHost.switcherAria')} truncateDescription className="w-[min(360px,calc(100vw-24px))] max-w-[360px]" />
       {hostState === 'connecting' || adapterProgress ? null : activeHostId !== 'nomi' ? (
         hostState === 'disconnected' || hostState === 'error' ? (
           <span className="inline-flex shrink-0 items-center gap-1" title={errorMessage ?? undefined}>
