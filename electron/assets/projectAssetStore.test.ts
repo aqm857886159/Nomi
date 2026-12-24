@@ -115,9 +115,9 @@ describe("writeAsset canonical media filename", () => {
 
   it("reference identity carries the asset's own media kind (the 3D-BOX preview mp4 is video, a png is image)", async () => {
     const video = await writeAsset("project-1", Buffer.concat([Buffer.from([0, 0, 0, 0x10]), Buffer.from("ftypisom", "ascii"), Buffer.alloc(4)]), "pre.mp4", "video/mp4", { kind: "imported" }) as { id: string };
-    const image = await writeAsset("project-1", Buffer.from("stable-image"), "pic.png", "image/png", { kind: "imported" }) as { id: string };
+    const image = await writeAsset("project-1", Buffer.from("stable-image"), "pic.png", "image/png", { kind: "imported", width: 720, height: 1280 }) as { id: string };
     expect(resolveProjectAssetReferenceIdentity("project-1", video.id)).toMatchObject({ kind: "video", version: 1 });
-    expect(resolveProjectAssetReferenceIdentity("project-1", image.id)).toMatchObject({ kind: "image", version: 1 });
+    expect(resolveProjectAssetReferenceIdentity("project-1", image.id)).toMatchObject({ kind: "image", version: 1, width: 720, height: 1280 });
   });
 
   it("sniffs an octet-stream video before selecting its stored extension", async () => {

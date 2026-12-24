@@ -35,6 +35,8 @@ export type PlanCandidate = {
   prompt: string;
   parameters: Record<string, unknown>;
   references: PlanAssetReference[];
+  /** Draft provenance only. A frame change can replace this default, never an authored option. */
+  derivedVideoAspectKey?: string | null;
   sealedContractHash?: string;
 };
 
