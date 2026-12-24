@@ -1,5 +1,6 @@
+import { withSavedViewports } from '../../../electron/shared/canvas/canvasViewports'
 import { unwrapIpcResult } from '../../../electron/shared/contracts/ipcResult'
-import { sameProjectAgentBinding, type ProjectBinding } from '../../../electron/shared/projectBinding'
+import { ProjectBindingValidationError, sameProjectAgentBinding, type ProjectBinding } from '../../../electron/shared/projectBinding'
 import type { ProjectDeleteIntent } from '../../../electron/shared/projectDeleteIntent'
 import {
   workbenchProjectRecordSchema,
@@ -34,6 +35,7 @@ import { SurfacePortWireError } from '../../../electron/shared/surfacePortBindin
 import { readBackupIndex, rememberProjectBackup } from './projectBackup'
 import {
   createProjectRecord,
+  normalizeCategoryViewports,
   normalizePayloadWithQuarantine,
   quarantineOfRecord,
   rememberQuarantine,
@@ -321,6 +323,11 @@ async function receiveProjectRecord(id: string, read: Readonly<{ record: unknown
 export type SaveProjectRecordOptions = {
   /** Pre-known previous record (e.g. unload flush): skips async pre-read so IPC save dispatches synchronously. */
   previousRecord?: WorkbenchProjectRecordV1 | null
+  viewportsOnly?: false
+} | {
+  /** 离开项目时只有视角变了。保留盘上原始内容、草稿身份和排序。 */
+  viewportsOnly: true
+  previousRecord: WorkbenchProjectRecordV1
 }
 
 export async function saveProjectRecord(
@@ -332,6 +339,23 @@ export async function saveProjectRecord(
   const id = String(projectId || '').trim()
   if (!id) throw new Error('projectId is required')
   const desktop = getDesktopBridge()
+  if (options?.viewportsOnly) {
+    if (expectedBinding) throw new ProjectBindingValidationError()
+    const quarantined: QuarantinedItem[] = []
+    const categoryViewports = normalizeCategoryViewports(state.categoryViewports, options.previousRecord.payload, quarantined)
+    if (unstashedByProject.get(id)?.length || quarantined.length) await stashQuarantineBeforeWrite(id, quarantined)
+    if (!categoryViewports || quarantined.length) return options.previousRecord
+    const payload = { categoryViewports }
+    if (desktop) {
+      const saved = await desktop.projects.save(id, { viewportsOnly: true, payload })
+      return unwrapIpcResult(saved, 'nomi:projects:save-async') as WorkbenchProjectRecordV1
+    }
+    const raw = readJson(projectRecordKey(id))
+    if (!raw || typeof raw !== 'object') throw new Error('Missing project')
+    const saved = withSavedViewports(raw as WorkbenchProjectRecordV1, payload)
+    writeJson(projectRecordKey(id), saved)
+    return saved
+  }
   const now = Date.now()
   // 自动保存每 700ms 走一次：只要旧记录的摘要字段（名称 / 创建时间 / 版本号 / 封面风格）。2026-09-25 画布跟手实测：
   // 原来同步 IPC 读回整份项目、再用完整 schema 校验一遍只为取 revision，每次在界面线程上卡 41–154ms。
