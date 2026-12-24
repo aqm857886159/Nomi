@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { productionRunRecordId } from '../../../../electron/shared/productionShotPhase'
 import { normalizeStoreSnapshot } from './canvasSnapshotNormalizer'
+import { throughDisk } from './testSupport/canvasEventDisk'
 import { __resetGenerationCanvasHistoryForTests, useGenerationCanvasStore } from './generationCanvasStore'
 import { classifyGenerationError } from '../../observability/classifyError'
 import { localStepRedoOf } from '../nodes/localStepRedo'
@@ -205,7 +206,7 @@ describe('重启收敛 — 被打断的本机处理（剪辑）', () => {
     __resetGenerationCanvasHistoryForTests()
     const store = useGenerationCanvasStore.getState()
     store.restoreSnapshot({ nodes: [], edges: [], selectedNodeIds: [], groups: [] })
-    store.applyEventTail([{ type: 'canvas.node.added', payload: { node: { ...trimCard(), progress: undefined, categoryId: 'shots' } } }])
+    store.applyEventTail(throughDisk([{ type: 'canvas.node.added', payload: { node: { ...trimCard(), progress: undefined, categoryId: 'shots' } } }]))
     const node = useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === 'trim')
     expect(node?.status).toBe('error')
   })

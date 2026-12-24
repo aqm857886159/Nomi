@@ -1,6 +1,6 @@
 {
   "/": {
-    "hash": "c4a4a0114350ca88",
+    "hash": "0b5e8e54ab040451",
     "date": "2026-12-24"
   },
   "/alternatives/libtv": {
@@ -12,31 +12,31 @@
     "date": "2026-12-24"
   },
   "/docs": {
-    "hash": "22f8b1868c8b380e",
+    "hash": "0cbe5d815032e7db",
     "date": "2026-12-24"
   },
   "/docs/mcp/before-you-connect": {
-    "hash": "7ad87e33c9fc2e52",
+    "hash": "dd9b9c8ebafb67ba",
     "date": "2026-12-24"
   },
   "/docs/mcp/connect-clients": {
-    "hash": "24fbf043b29ebfed",
+    "hash": "5867ded478816d61",
     "date": "2026-12-24"
   },
   "/docs/mcp/verify-and-troubleshoot": {
-    "hash": "12eefd07f6b4e9f5",
+    "hash": "debf9ca029e416d7",
     "date": "2026-12-24"
   },
   "/docs/start/first-project": {
-    "hash": "61a2750b1bc356b0",
+    "hash": "a4fdcd87eadf808a",
     "date": "2026-12-24"
   },
   "/docs/start/what-is-nomi": {
-    "hash": "66f58abad460e2be",
+    "hash": "e3db6b211f9c5d97",
     "date": "2026-12-24"
   },
   "/en/": {
-    "hash": "752cfe07d2cde54f",
+    "hash": "c2834d7ad73a3f36",
     "date": "2026-12-24"
   },
   "/en/alternatives/libtv": {
@@ -48,39 +48,39 @@
     "date": "2026-12-24"
   },
   "/en/docs": {
-    "hash": "4c9f229407068986",
+    "hash": "78ba3a1700336351",
     "date": "2026-12-24"
   },
   "/en/docs/mcp/before-you-connect": {
-    "hash": "60efa364f4c08a51",
+    "hash": "a21ee8c72741b5ec",
     "date": "2026-12-24"
   },
   "/en/docs/mcp/connect-clients": {
-    "hash": "a870258ea78ac7ef",
+    "hash": "f3d2e6d6aeb990b4",
     "date": "2026-12-24"
   },
   "/en/docs/mcp/verify-and-troubleshoot": {
-    "hash": "3a6236872fcc3381",
+    "hash": "55c1601e640477d0",
     "date": "2026-12-24"
   },
   "/en/docs/start/first-project": {
-    "hash": "96f648289c0ffb92",
+    "hash": "3f82b0b633828ce8",
     "date": "2026-12-24"
   },
   "/en/docs/start/what-is-nomi": {
-    "hash": "ded7b2a6d6951f5c",
+    "hash": "d719e3844f4f6774",
     "date": "2026-12-24"
   },
   "/en/faq": {
-    "hash": "15e4ccd0a16cf00c",
+    "hash": "88fae2ea064f1599",
     "date": "2026-12-24"
   },
   "/en/features": {
-    "hash": "d42feb5bcc9d9ad0",
+    "hash": "6ca9ddc092ebe8a8",
     "date": "2026-12-24"
   },
   "/en/models": {
-    "hash": "fe40a99e41c514ab",
+    "hash": "9d5c7e0bc2fd3041",
     "date": "2026-12-24"
   },
   "/en/models/agnes-image-2-1": {
@@ -288,7 +288,7 @@
     "date": "2026-12-24"
   },
   "/en/pricing": {
-    "hash": "550696e44422539c",
+    "hash": "fdf830258510dc7c",
     "date": "2026-12-24"
   },
   "/en/prompts": {
@@ -344,7 +344,7 @@
     "date": "2026-12-24"
   },
   "/en/quickstart": {
-    "hash": "c58b83bee804bc76",
+    "hash": "1c4946ccde9681f2",
     "date": "2026-12-24"
   },
   "/en/skills": {
@@ -540,15 +540,43 @@
     "date": "2026-12-24"
   },
   "/faq": {
-    "hash": "63f5306fd8b73640",
+    "hash": "ee0c1aed8544e509",
     "date": "2026-12-24"
   },
   "/features": {
-    "hash": "80b5fb7142a9d499",
+    "hash": "c7672258f40a6214",
+    "date": "2026-12-24"
+  },
+  "/ja/": {
+    "hash": "a104ed8844cc2467",
+    "date": "2026-12-24"
+  },
+  "/ja/docs": {
+    "hash": "6bb569bc5bf6e539",
+    "date": "2026-12-24"
+  },
+  "/ja/faq": {
+    "hash": "8d94e08bae7956cb",
+    "date": "2026-12-24"
+  },
+  "/ja/features": {
+    "hash": "ff104e23206be251",
+    "date": "2026-12-24"
+  },
+  "/ja/models": {
+    "hash": "d6f565ff956a93c0",
+    "date": "2026-12-24"
+  },
+  "/ja/pricing": {
+    "hash": "1852139194bafae8",
+    "date": "2026-12-24"
+  },
+  "/ja/quickstart": {
+    "hash": "ea9f7164c46b0f7b",
     "date": "2026-12-24"
   },
   "/models": {
-    "hash": "ed88d396b29bec57",
+    "hash": "4e9309f00d90b23f",
     "date": "2026-12-24"
   },
   "/models/agnes-image-2-1": {
@@ -756,7 +784,7 @@
     "date": "2026-12-24"
   },
   "/pricing": {
-    "hash": "90b7c69406dc642c",
+    "hash": "291c36ba3899d5d3",
     "date": "2026-12-24"
   },
   "/prompts": {
@@ -812,7 +840,7 @@
     "date": "2026-12-24"
   },
   "/quickstart": {
-    "hash": "fa0b9708be33a4ca",
+    "hash": "d088a16e3b400010",
     "date": "2026-12-24"
   },
   "/skills": {

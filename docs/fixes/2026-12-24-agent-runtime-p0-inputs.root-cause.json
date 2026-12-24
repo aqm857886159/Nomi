@@ -1,0 +1,647 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-24-agent-runtime-p0-inputs",
+  "problem_type": "agent-runtime-boundary-drops-or-falsifies-model-facing-context-and-errors",
+  "symptom": "Built-in Agent sessions hit 4 deterministic P0 bugs: (1) authority descriptions claim generate applies directly and is undoable and emit Chinese under en locale; (2) native pi coding tool errors wipe ENOENT/stderr/exit codes; (3) breaker stop messages contradict trailing Next: retry instructions, generation_not_started strips message/issues/problem, JSON Schema out_of_range drops bounds, and lane/mcp hints leak each other's tool/field names; (4) formatLaneAmbientFocus duplicates contextSnapshot handles and silently slices selection lists at 12 items. REV-AGENT-P0-INPUTS-01 also reproduced leaked native credentials, lost diagnostics and payment safeguards, an invalid media query, duplicate recovery instructions, omitted targets and conflicting authority copy.",
+  "direct_cause": "laneApprovalGate.describe ignored spec.nextAction, three capability contracts omitted undoable: false, and locale was hard-coded Chinese; settleLaneToolResult discarded result.content on native tool errors; reject/settle appended stop after conflicting Next: lines; laneFailureFromDecision early-returned without detail/issues/problem; issuesFromJsonSchema omitted min/max while renderToolInputIssue ignored expected; hint formatters were transport-blind; formatLaneAmbientFocus ignored contextSnapshot presence and sliced at 12. The patch treated any snapshot as coverage and arbitrary stderr as formatted advice. Later attempts to preserve parts of credential-bearing lines exposed values after delimiters and line breaks in both the warning and result. It copied tool names and inferred undo from the effect class alone.",
+  "class_root": "Missing single-source projection invariants across the Agent runtime's model-facing authority, error preservation, structured failure/hint transport projection, and ambient focus ownership boundaries.",
+  "affected_population": [
+    "All Nomi desktop Agent lane sessions across zh-CN and en locales",
+    "External MCP callers receiving generation admission and generationProblem errors"
+  ],
+  "scope_paths": [
+    "electron/agentLane/laneApprovalGate.ts",
+    "electron/agentLane/laneHostRecovery.mts",
+    "electron/agentLane/laneToolInputBoundary.mts",
+    "electron/agentLane/laneModelContext.ts",
+    "electron/shared/agentCapabilities/generation.ts",
+    "electron/shared/agentCapabilities/modelSetup.ts",
+    "electron/shared/agentCapabilities/skillWrite.ts",
+    "electron/shared/agentCapabilities/admissionRejectionHints.ts",
+    "electron/shared/agentLane/laneFailureFromDecision.ts",
+    "electron/shared/agentLane/toolInputIssues.ts",
+    "electron/shared/generationProblem.ts",
+    "electron/capabilityCore/mcpToolErrorResults.ts",
+    "electron/desktopStrings.ts",
+    "electron/agentLane/laneTools.mts",
+    "electron/shared/agentLane/laneToolContract.ts",
+    "electron/shared/agentCapabilities/verbDeclaration.ts",
+    "electron/shared/agentCapabilities/verbs/writeVerbs.ts",
+    "electron/shared/agentCapabilities/capabilityApprovalPolicy.ts",
+    "electron/capabilityCore/mcpGenerationVideoResolve.ts",
+    "electron/shared/agentContextSnapshot.ts",
+    "electron/agentLane/laneDesktopInput.ts",
+    "electron/agentLane/laneContextBudget.mts",
+    "electron/shared/agentCapabilities/capabilityErrorProjection.ts",
+    "electron/shared/agentLane/laneToolFailureEnvelope.ts",
+    "electron/agentLane/laneModelRead.mts"
+  ],
+  "entry_points": [
+    "System prompt authority section (renderLaneAuthoritySection / gate.describe)",
+    "Tool settlement and input validation boundary (settleLaneToolResult / createLaneToolInputBoundary)",
+    "Transport-to-model failure projection (laneFailureFromDecision / buildToolErrorOutcome)",
+    "Per-turn ambient workspace focus header (formatLaneAmbientFocus)"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "All invariants govern Nomi's internal capability contracts, lane approval/settlement/focus adapters, and lane/MCP dual-transport error projections. Spend-card safety for generate in request mode was verified directly against laneExtendedDesktopPorts.ts and directGenerationBrakes.ts.",
+  "invariants": [
+    "gate.describe checks policy denial and spec.nextAction before capabilitySupportsUndo, uses desktopT with the active desktop locale for zh-CN/en parity, avoids the substring '可撤销' in non-undoable Chinese wording, and generation.plan, model.setup.open, and skill.write explicitly declare undoable: false.",
+    "Classify the full diagnostic before model lookup errors, capability detail or joined Pi results can be recorded, replayed or logged. Never trust raw content just because a failure was recorded.",
+    "Preserve other diagnostics through redactKernel, including literal Next: lines, boolean short options and exit status. Reprocessing the same result must leave text unchanged, including a breaker stop.",
+    "Input and execution stops replace retry instructions but retain unknown-submission reconciliation and payment safeguards. Generation refusal details and bounds remain visible.",
+    "Admission details name the violation once. Only the transport-specific next step names the recovery tool. External media calls must pass the published and runtime schemas and build a media search.",
+    "Only entities actually listed by the bounded snapshot projection may be elided from the focus line, in both provider input and compaction.",
+    "Tool descriptions and gate authority use the same undo contract and explain when direct generation falls back to the spend confirmation card."
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/shared/agentLane/laneToolFailureEnvelope.ts",
+    "tests": [
+      "electron/agentLane/agentRuntimeP0Inputs.test.ts",
+      "electron/shared/agentCapabilities/admissionRejectionHints.test.ts"
+    ]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-24",
+  "context": {
+    "kind": "multi-source-drift",
+    "evidence": "Authority descriptions drifted from spend-card/undoable contracts, lane and MCP error hints leaked each other's tool/field names, and formatLaneAmbientFocus duplicated ContextSnapshot handles."
+  },
+  "doors": [
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneHostDrive.mts",
+      "symbol": "settleLaneToolResult"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneHostDrive.mts",
+      "symbol": "renderLaneAuthoritySection"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneDesktopTools.ts",
+      "symbol": "laneFailureFromDecision"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneExtendedTools.ts",
+      "symbol": "laneFailureFromDecision"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneContextBudget.mts",
+      "symbol": "formatLaneAmbientFocus"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneDesktopInput.ts",
+      "symbol": "formatLaneAmbientFocus"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpToolErrorResults.ts",
+      "symbol": "generationProblemNextActionEn"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/agentLane/laneFailureFromDecision.ts",
+      "symbol": "generationProblemNextActionEn"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpInputValidationDetails.ts",
+      "symbol": "issuesFromJsonSchema"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneApprovalGate.ts",
+      "symbol": "capabilitySupportsUndo"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneHostRecovery.mts",
+      "symbol": "createLaneApprovalGate"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneHostRecovery.mts",
+      "symbol": "createLaneToolInputBoundary"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneHost.mts",
+      "symbol": "createLaneApprovalGate"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneHost.mts",
+      "symbol": "createLaneToolInputBoundary"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneHost.mts",
+      "symbol": "createLaneApprovalGate"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneHostDrive.mts",
+      "symbol": "createLaneToolInputBoundary"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneHostDrive.mts",
+      "symbol": "createLaneApprovalGate"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/skillWriteTransportAdapters.ts",
+      "symbol": "SKILL_WRITE_CAPABILITY"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentCapabilities/admissionRejectionHints.ts",
+      "symbol": "ADMISSION_REJECTION_HINTS"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentCapabilities/registry.ts",
+      "symbol": "SKILL_WRITE_CAPABILITY"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentCapabilities/registry.ts",
+      "symbol": "GENERATION_PLAN_CAPABILITY"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentCapabilities/registry.ts",
+      "symbol": "MODEL_SETUP_OPEN_CAPABILITY"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentLane/laneToolContract.ts",
+      "symbol": "safeToolIssue"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/generationFailureCopy.ts",
+      "symbol": "ADMISSION_REJECTION_HINTS"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/generationProblem.ts",
+      "symbol": "GENERATION_PROBLEM_NEXT_ACTION_EN"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneCodingPaths.mts",
+      "symbol": "renderLaneToolFailure"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneHostDrive.mts",
+      "symbol": "renderLaneToolFailure"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneHostRecovery.mts",
+      "symbol": "renderLaneToolFailure"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneToolInputBoundary.mts",
+      "symbol": "renderLaneToolFailure"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneTools.mts",
+      "symbol": "renderLaneToolFailure"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpProtocol.ts",
+      "symbol": "buildToolErrorOutcome"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpRpcError.ts",
+      "symbol": "buildToolErrorOutcome"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpToolErrorResults.ts",
+      "symbol": "buildToolErrorOutcome"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/transportFailure.ts",
+      "symbol": "generationProblemModelText"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/agentLane/laneFailureFromDecision.ts",
+      "symbol": "admissionNextActionEn"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/agentLane/laneToolContract.ts",
+      "symbol": "renderToolInputIssue"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/agentLane/toolInputIssues.ts",
+      "symbol": "safeToolIssue"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/ai/lane/laneViewModel.ts",
+      "symbol": "capabilitySupportsUndo"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/ai/v4/agentPanelV4Intervention.ts",
+      "symbol": "capabilitySupportsUndo"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneModelContext.ts",
+      "symbol": "contextSnapshot"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/agentCapabilities/generation.ts",
+      "symbol": "undoable"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/agentCapabilities/modelSetup.ts",
+      "symbol": "undoable"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/agentCapabilities/skillWrite.ts",
+      "symbol": "undoable"
+    },
+    {
+      "kind": "read",
+      "path": "electron/desktopStrings.ts",
+      "symbol": "getDesktopLocale"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneApprovalGate.ts",
+      "symbol": "desktopT"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpToolErrorResults.ts",
+      "symbol": "MCP_MEDIA_SEARCH"
+    },
+    {
+      "kind": "read",
+      "path": "electron/desktopStrings.ts",
+      "symbol": "DIRECT_GENERATION_AUTHORITY_EN"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentCapabilities/admissionRejectionHints.ts",
+      "symbol": "MCP_MEDIA_SEARCH"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentCapabilities/verbDeclaration.ts",
+      "symbol": "DIRECT_GENERATION_AUTHORITY_EN"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneHostRecovery.mts",
+      "symbol": "takePendingToolFailure"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneHostRecovery.mts",
+      "symbol": "takeLaneToolFailure"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneModelContext.ts",
+      "symbol": "projectAgentContextSnapshot"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneModelRead.mts",
+      "symbol": "rememberToolFailure"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneTools.mts",
+      "symbol": "rememberToolFailure"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneTools.mts",
+      "symbol": "takePendingToolFailure"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/generationPlanPatch.ts",
+      "symbol": "admitExplicitModeInputs"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpGenerationVideoResolve.ts",
+      "symbol": "admitExplicitModeInputs"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/agentCapabilities/modelFacingTools.ts",
+      "symbol": "renderVerbDescription"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/agentCapabilities/verbDeclaration.ts",
+      "symbol": "capabilitySupportsUndo"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/agentCapabilities/verbDeclaration.ts",
+      "symbol": "verbConsequence"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/agentContextSnapshot.ts",
+      "symbol": "projectAgentContextSnapshot"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneVerbTransport.ts",
+      "symbol": "generateModelSchema"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentCapabilities/verbs/verbProjections.ts",
+      "symbol": "generateModelSchema"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentCapabilities/verbs/writeVerbs.ts",
+      "symbol": "generateModelSchema"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/agentCapabilities/capabilityApprovalPolicy.ts",
+      "symbol": "spendDecidedByPolicy"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/agentCapabilities/directGenerationBrakes.ts",
+      "symbol": "spendDecidedByPolicy"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/agentCapabilities/capabilityErrorProjection.ts",
+      "symbol": "isBlockedAction"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/agentLane/laneToolContract.ts",
+      "symbol": "isBlockedAction"
+    },
+    { "kind": "write", "path": "electron/agentLane/laneHostRecovery.mts", "symbol": "redactKernel" },
+    { "kind": "write", "path": "electron/ai/onboarding/modelListSafety.ts", "symbol": "redactKernel" },
+    { "kind": "write", "path": "electron/ai/requestPipeline.ts", "symbol": "redactKernel" },
+    { "kind": "write", "path": "electron/capabilityCore/mcpInstanceBoot.ts", "symbol": "redactKernel" },
+    { "kind": "write", "path": "electron/capabilityCore/mcpOperationResult.ts", "symbol": "redactKernel" },
+    { "kind": "write", "path": "electron/diagnostics/catalogRedaction.ts", "symbol": "redactKernel" },
+    { "kind": "write", "path": "electron/diagnostics/diagnosticsBundle.ts", "symbol": "redactKernel" },
+    { "kind": "write", "path": "electron/feedback/feedbackLogTail.ts", "symbol": "redactKernel" },
+    { "kind": "write", "path": "electron/feedback/feedbackReport.ts", "symbol": "redactKernel" },
+    { "kind": "write", "path": "electron/integrationCertification/credentialElicitationHttp.ts", "symbol": "redactKernel" },
+    { "kind": "write", "path": "electron/logging/redact.ts", "symbol": "redactKernel" },
+    { "kind": "write", "path": "electron/networkErrorDetails.ts", "symbol": "redactKernel" },
+    { "kind": "write", "path": "electron/parity/outboundRecord.ts", "symbol": "redactKernel" },
+    { "kind": "write", "path": "electron/providerAdapter/redaction.ts", "symbol": "redactKernel" },
+    { "kind": "write", "path": "electron/shared/agentCapabilities/capabilityErrorProjection.ts", "symbol": "redactKernel" },
+    { "kind": "write", "path": "electron/shared/contracts/trajectorySubmission.ts", "symbol": "redactKernel" },
+    { "kind": "write", "path": "electron/shared/redaction/redactKernel.ts", "symbol": "redactKernel" },
+    { "kind": "write", "path": "electron/telemetry/trajectoryProjection.ts", "symbol": "redactKernel" },
+    { "kind": "write", "path": "src/workbench/ai/resident/residentToolText.ts", "symbol": "redactKernel" },
+    { "kind": "write", "path": "electron/agentLane/laneHostRecovery.mts", "symbol": "hasCredentialBearingDiagnostic" },
+    { "kind": "write", "path": "electron/agentLane/laneNativeAssembly.mts", "symbol": "createLaneModelRead" },
+    { "kind": "write", "path": "electron/agentLane/laneModelRead.mts", "symbol": "hasCredentialBearingDiagnostic" },
+    { "kind": "write", "path": "electron/agentLane/laneModelRead.mts", "symbol": "redactKernel" },
+    { "kind": "write", "path": "electron/shared/agentLane/laneFailureFromDecision.ts", "symbol": "hasCredentialBearingDiagnostic" }
+  ],
+  "door_reduction": {
+    "before": 74,
+    "after": 92,
+    "why_not": "Provider input and compaction both require the same selection context. Validation, settlement and replay require distinct public receipts. Tool and gate descriptions share contract flags and spend policy. Both MCP exits consume the same media search. Logs, model responses, local diagnostics and outbound reports have distinct destinations and share one credential parser. Model discovery must produce a replayable result before settlement. Generation refusal details are guarded before entering laneFailureFromDecision."
+  },
+  "generality_proof": "The same credential predicate guards model lookup errors at creation, generation_not_started detail before projection, and joined Pi text before settlement. One decision over all Pi text blocks selects the same safe text for logging and the model regardless of chunk boundaries. Typed failures own their action through settlement. Draft creation and patch share one admission decision, both MCP projections use the same media query, and both prompt paths consume the exact visible snapshot. Gate and verb copy use the same authority rules.",
+  "shared_boundaries": [
+    {
+      "path": "electron/agentLane/laneApprovalGate.ts",
+      "symbol": "createLaneApprovalGate",
+      "responsibility": "Describes tool authority by policy and spec.nextAction before undoability in the active desktop locale."
+    },
+    {
+      "path": "electron/agentLane/laneHostRecovery.mts",
+      "symbol": "settleLaneToolResult",
+      "responsibility": "Choose one safe body for both outputs, rendering a safe decision instead of forwarding unsafe Pi text even for recorded failures."
+    },
+    {
+      "path": "electron/shared/agentLane/laneFailureFromDecision.ts",
+      "symbol": "laneFailureFromDecision",
+      "responsibility": "Preserves sanitized detail, issues, and problem on generation_not_started and requests lane-transport hint wording."
+    },
+    {
+      "path": "electron/shared/agentCapabilities/admissionRejectionHints.ts",
+      "symbol": "admissionNextActionEn",
+      "responsibility": "Single source for transport-aware admission rejection recovery hints ('lane' vs 'mcp')."
+    },
+    {
+      "path": "electron/shared/generationProblem.ts",
+      "symbol": "generationProblemNextActionEn",
+      "responsibility": "Single source for transport-aware generation problem text and next actions ('lane' vs 'mcp')."
+    },
+    {
+      "path": "electron/agentLane/laneModelContext.ts",
+      "symbol": "formatLaneAmbientFocus",
+      "responsibility": "Projects workspace focus without duplicating contextSnapshot handles or silently truncating selection lists."
+    },
+    {
+      "path": "electron/shared/agentLane/laneToolContract.ts",
+      "symbol": "renderLaneToolFailure",
+      "responsibility": "Combine the stop and mandatory safety guidance in one instruction."
+    },
+    {
+      "path": "electron/shared/agentCapabilities/verbDeclaration.ts",
+      "symbol": "renderVerbDescription",
+      "responsibility": "Read contract undoability and direct approval restrictions for model-facing tools."
+    },
+    {
+      "path": "electron/capabilityCore/mcpGenerationVideoResolve.ts",
+      "symbol": "admitExplicitModeInputs",
+      "responsibility": "Describe the missing slot without embedding transport-specific retries."
+    },
+    {
+      "path": "electron/shared/agentContextSnapshot.ts",
+      "symbol": "projectAgentContextSnapshot",
+      "responsibility": "Return the same visible identities used to encode the bounded selection."
+    },
+    {
+      "path": "electron/shared/agentLane/laneToolFailureEnvelope.ts",
+      "symbol": "hasCredentialBearingDiagnostic",
+      "responsibility": "Classify escaped, split and continued diagnostics using the same normalized views for every producer."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/agentLane/laneHostDrive.mts",
+      "entry_point": "afterToolCall",
+      "disposition": "enforced",
+      "evidence": "Passes the complete Pi tool result to settleLaneToolResult before logging the failure and returning its content."
+    },
+    {
+      "path": "electron/logging/redact.ts",
+      "entry_point": "redactLogValue",
+      "disposition": "not-affected",
+      "evidence": "The logger receives the safe first line chosen by settlement. Its own calls to redactKernel remain unchanged."
+    },
+    {
+      "path": "electron/agentLane/laneToolInputBoundary.mts",
+      "entry_point": "reject",
+      "disposition": "enforced",
+      "evidence": "Uses renderLaneToolFailure to apply a breaker stop to structured guidance."
+    },
+    {
+      "path": "electron/capabilityCore/mcpToolErrorResults.ts",
+      "entry_point": "buildToolErrorOutcome",
+      "disposition": "enforced",
+      "evidence": "Calls generationProblemNextActionEn(problem, 'mcp') and projects internal verb names in externalCopy."
+    },
+    {
+      "path": "electron/shared/agentLane/toolInputIssues.ts",
+      "entry_point": "issuesFromJsonSchema",
+      "disposition": "enforced",
+      "evidence": "Emits min/max alongside expected for out_of_range JSON Schema errors; renderToolInputIssue renders min/max or expected."
+    },
+    {
+      "path": "electron/shared/agentCapabilities/generation.ts",
+      "entry_point": "GENERATION_PLAN_CAPABILITY",
+      "disposition": "enforced",
+      "evidence": "Declares explicit undoable: false."
+    },
+    {
+      "path": "electron/shared/agentCapabilities/modelSetup.ts",
+      "entry_point": "MODEL_SETUP_OPEN_CAPABILITY",
+      "disposition": "enforced",
+      "evidence": "Declares explicit undoable: false."
+    },
+    {
+      "path": "electron/shared/agentCapabilities/skillWrite.ts",
+      "entry_point": "SKILL_WRITE_CAPABILITY",
+      "disposition": "enforced",
+      "evidence": "Declares explicit undoable: false."
+    },
+    {
+      "path": "electron/agentLane/laneModelRead.mts",
+      "entry_point": "createLaneModelRead",
+      "disposition": "enforced",
+      "evidence": "Unknown and ambiguous model errors share the safe identity in the returned payload and pending failure, including replay without settlement."
+    },
+    {
+      "path": "electron/shared/agentCapabilities/capabilityErrorProjection.ts",
+      "entry_point": "sanitizeCapabilityErrorText",
+      "disposition": "enforced",
+      "evidence": "Reject the entire unsafe message before generation_not_started can append it to the no-spend decision."
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Every en-locale turn, native coding tool error, tripped breaker, out_of_range JSON Schema rejection, cross-transport hint, and snapshotted canvas/timeline selection hits these shared boundaries deterministically.",
+    "same_class_scan": [
+      "node scripts/door-map.mjs settleLaneToolResult renderLaneAuthoritySection laneFailureFromDecision formatLaneAmbientFocus generationProblemNextActionEn issuesFromJsonSchema capabilitySupportsUndo createLaneApprovalGate createLaneToolInputBoundary GENERATION_PLAN_CAPABILITY MODEL_SETUP_OPEN_CAPABILITY SKILL_WRITE_CAPABILITY admissionNextActionEn ADMISSION_REJECTION_HINTS generationProblemModelText renderToolInputIssue buildToolErrorOutcome renderLaneToolFailure safeToolIssue GENERATION_PROBLEM_NEXT_ACTION_EN",
+      "scripts/door-map.mjs mapDoors: contextSnapshot in laneModelContext.ts and undoable declarations (includeKeys, forced write) in generation.ts, modelSetup.ts and skillWrite.ts. Checked desktopT and getDesktopLocale in laneApprovalGate.ts and desktopStrings.ts. Compared the same symbols before and after the fix.",
+      "git grep -n 'nomi_model_setup|allowedKeys|look_at_media|look_at_canvas|list_models' -- electron/shared/agentCapabilities/admissionRejectionHints.ts electron/shared/generationProblem.ts",
+      "node scripts/door-map.mjs admitExplicitModeInputs verbConsequence renderVerbDescription takeLaneToolFailure takePendingToolFailure rememberToolFailure projectAgentContextSnapshot formatAgentContextSnapshot capabilitySupportsUndo DIRECT_GENERATION_AUTHORITY_EN MCP_MEDIA_SEARCH spendDecidedByPolicy generateModelSchema isBlockedAction. Checked draft creation and patch, provider input and compaction, lane settlement and replay.",
+      "node scripts/door-map.mjs redactKernel. Checked native stderr in laneHostRecovery.mts and diagnostic text in logging/redact.ts. REV-AGENT-P0-INPUTS-04 reproduced inconsistent value boundaries and invalid outer JSON hiding complete inner records. The earlier fixtures missed adjacent commands, spaced names and interrupted records.",
+      "node scripts/door-map.mjs settleLaneToolResult sanitizeCapabilityErrorText createLaneModelRead rememberToolFailure takePendingToolFailure laneFailureFromDecision hasCredentialBearingDiagnostic redactKernel. REV-AGENT-P0-INPUTS-09 reproduced six encoded or continued stderr leaks, raw list_models and generation receipt echoes, unstable query masking and false positives for Basic prose."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "enforcement_path": "electron/shared/agentLane/laneToolFailureEnvelope.ts",
+    "invariant": "Authority descriptions, tool errors, breaker stops, generation_not_started details, out_of_range bounds, transport hints, and ambient focus derive strictly from their authoritative typed source.",
+    "failure_mode": "A detected credential rules out forwarding any stderr to logWarn or the model. Native stderr cannot set the retry action. Advice, authority and selection are derived from typed decisions, contract flags and the visible snapshot rows.",
+    "exception_policy": "none",
+    "strategy": "Remove the host-only credential rules. Share one decision over normalized views before forming structured errors and before selecting the body for both Pi output and logWarn. Keep typed authority, recovery and selection projections.",
+    "artifacts": [
+      "electron/agentLane/laneApprovalGate.ts",
+      "electron/agentLane/laneHostRecovery.mts",
+      "electron/agentLane/laneToolInputBoundary.mts",
+      "electron/agentLane/laneModelContext.ts",
+      "electron/shared/agentCapabilities/generation.ts",
+      "electron/shared/agentCapabilities/modelSetup.ts",
+      "electron/shared/agentCapabilities/skillWrite.ts",
+      "electron/shared/agentCapabilities/admissionRejectionHints.ts",
+      "electron/shared/agentLane/laneFailureFromDecision.ts",
+      "electron/shared/agentLane/toolInputIssues.ts",
+      "electron/shared/generationProblem.ts",
+      "electron/capabilityCore/mcpToolErrorResults.ts",
+      "electron/desktopStrings.ts",
+      "electron/agentLane/laneTools.mts",
+      "electron/shared/agentLane/laneToolContract.ts",
+      "electron/shared/agentCapabilities/verbDeclaration.ts",
+      "electron/shared/agentCapabilities/verbs/writeVerbs.ts",
+      "electron/shared/agentCapabilities/capabilityApprovalPolicy.ts",
+      "electron/capabilityCore/mcpGenerationVideoResolve.ts",
+      "electron/shared/agentContextSnapshot.ts",
+      "electron/agentLane/laneDesktopInput.ts",
+      "electron/agentLane/laneContextBudget.mts",
+      "electron/shared/agentCapabilities/capabilityErrorProjection.ts",
+      "electron/shared/agentLane/laneToolFailureEnvelope.ts",
+      "electron/agentLane/laneModelRead.mts"
+    ],
+    "source_mechanism": "shared-core"
+  },
+  "regression_tests": [
+    "electron/agentLane/agentRuntimeP0Inputs.test.ts",
+    "electron/agentLane/agentSameKernelPokaYoke.test.ts",
+    "electron/shared/agentCapabilities/admissionRejectionHints.test.ts",
+    "electron/shared/agentCapabilities/verbDeclarations.test.ts",
+    "electron/capabilityCore/draftTimeParameterAdmission.test.ts",
+    "electron/shared/agentContextSnapshot.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/agentLane/agentRuntimeP0Inputs.test.ts",
+    "electron/agentLane/agentSameKernelPokaYoke.test.ts",
+    "electron/shared/agentCapabilities/admissionRejectionHints.test.ts",
+    "electron/shared/agentCapabilities/verbDeclarations.test.ts",
+    "electron/capabilityCore/draftTimeParameterAdmission.test.ts",
+    "electron/shared/agentContextSnapshot.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/agentLane/laneHostRecovery.mts",
+      "electron/agentLane/laneToolInputBoundary.mts",
+      "electron/agentLane/laneApprovalGate.ts",
+      "electron/agentLane/laneModelContext.ts"
+    ],
+    "rationale": "Removed partial native line splicing, raw native forwarding, parsing of Next: lines, blanket selection suppression, effect-only undo claims and duplicate transport-specific guidance in the draft validator. Removed host-local credential matching and unconditional forwarding of recorded text."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "All fixes are in Nomi's own approval gate, tool settlement, error projection, hint rendering, and ambient focus helpers; no third-party dependency controls these invariants.",
+    "exit_criteria": []
+  },
+  "migration": "No persisted schema migration required. Existing transcripts and contracts remain readable unchanged.",
+  "residual_risks": [
+    "Matching a credential discards unrelated lines in the same diagnostic. Unrecognized formats rely on the existing shared redaction rules.",
+    "Prompt-tail authority section text and per-turn ambient focus header changed; held pending Mac1's「放镜头」PR merge.",
+    "Un-snapshotted target selections with very large ID arrays are no longer truncated at 12; envelope byte limits in laneDesktopInput.ts still bound total request size."
+  ]
+}

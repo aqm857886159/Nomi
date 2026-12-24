@@ -14,6 +14,7 @@
 // ③ **等待期写进转录的记录不会被 abort 冲出去**（abort 不是一个边界，探针 §2.1）。
 //    所以 `cancelled` 的记录不在钩子里写——它进 `drainNotes()`，由宿主在 abort **之后**的
 //    idle 路径上补。写在钩子里的那条会悬在 `queues` 里，用户永远看不到。
+import { desktopT } from "../desktopStrings";
 import { BoundedCache } from "../shared/boundedCache";
 import {
   preflightLaneApproval,
@@ -36,7 +37,7 @@ import type {
 } from "../shared/agentLane/laneContracts";
 import { aliasBoundInputOf, modelToolCapabilityId, toSemanticInput } from "../shared/agentCapabilities/modelFacingTools";
 import type { LaneToolSpec } from "../shared/agentLane/laneToolContract";
-import type { ProjectAgentApprovalPolicy, ProjectAgentWorkMode } from '../shared/agentCapabilities/capabilityApprovalPolicy';
+import { projectAgentApprovalPolicyOf, type ProjectAgentApprovalPolicy, type ProjectAgentWorkMode } from '../shared/agentCapabilities/capabilityApprovalPolicy';
 
 type LaneApprovalRequest = Readonly<{
   toolCallId: string;
@@ -246,7 +247,7 @@ export function createLaneApprovalGate(options: LaneApprovalGateOptions): LaneAp
     const decided = verdict.state === 'awaiting-user' && request.nothingToRevoke && !subject.hostMustConfirm
       ? { state: 'auto-granted' as const, grantable: false as const }
       : verdict;
-    return { resolved, subject, semanticArgs, decided };
+    return { resolved, subject, semanticArgs, decided, policy };
   }
 
   function settleWaiting(toolCallId: string, outcome: LaneApprovalOutcome): boolean {
@@ -317,11 +318,21 @@ export function createLaneApprovalGate(options: LaneApprovalGateOptions): LaneAp
     answerFor: (toolCallId) => answers.get(toolCallId),
     forget: (toolCallId) => { answers.delete(toolCallId); decisions.delete(toolCallId); },
     describe: (request) => {
-      const { subject, semanticArgs, decided } = decisionOf(request);
-      if (decided.state === 'denied-by-policy') return '当前策略禁止此动作';
-      if (decided.state === 'awaiting-user') return '此动作会向用户确认';
-      if (subject.effect === 'read') return '只读，不修改项目';
-      return capabilitySupportsUndo(subject.capabilityId, semanticArgs) ? '此动作直接生效并可撤销' : '此动作直接生效';
+      const { subject, semanticArgs, decided, policy } = decisionOf(request);
+      const spec = specByTool.get(request.toolName);
+      if (decided.state === 'denied-by-policy') return desktopT('agent.authority.denied');
+      if (spec?.nextAction === 'user_sees_spend_card') {
+        return projectAgentApprovalPolicyOf(policy).mode === 'direct'
+          ? desktopT('agent.authority.directSpend')
+          : desktopT('agent.authority.confirmSpend');
+      }
+      if (spec?.nextAction === 'user_sees_question_card') return desktopT('agent.authority.question');
+      if (spec?.nextAction === 'user_sees_panel') return desktopT('agent.authority.setup');
+      if (decided.state === 'awaiting-user') return desktopT('agent.authority.confirm');
+      if (subject.effect === 'read') return desktopT('agent.authority.read');
+      return capabilitySupportsUndo(subject.capabilityId, semanticArgs)
+        ? desktopT('agent.authority.undoable')
+        : desktopT('agent.authority.irreversible');
     },
 
     drainNotes: () => undrained.splice(0, undrained.length),

@@ -4,8 +4,10 @@
 //  - seq 由本仓库统一编号(全局顺序唯一权威);重启后从最新段的最后完整行恢复;
 //  - 撕裂尾行容忍:最后一行 parse 失败即视为不存在(JSONL 标配);
 //  - 单事件 ≤4KB:超限的 payload 字段截断为 {truncated, head, sha256, sidecarRef};
-//  - 分段:每段 5000 事件或 5MB rotation;
-//  - 落盘前去掉上游原话(diskSafePayload,只留结构事实)再 redactDeep(评测安全铁律)。
+//  - 分段:每段 5000 事件或 5MB rotation。
+// 日志里有两种东西,写法和读法都分开:
+//  - 恢复事件(`canvas.*`,v2):项目数据。原样写,一个字不改;重开项目时由 readRecoveryTail 接回画布;
+//  - 记录(其余,v1):给人看的。落盘前去掉上游原话(diskSafePayload,只留结构事实)再 redactDeep(评测安全铁律)。
 // 失败策略:事件落盘是旁路观察,任何 IO 失败只记一条日志(logging/logger),绝不打断产品主流程。
 import { createInterface } from "node:readline";
 import crypto from "node:crypto";
@@ -15,7 +17,8 @@ import { getWorkspaceRepositoryDeps } from "../runtimePaths";
 import { resolveWorkspaceProjectDir } from "../workspace/workspaceRepository";
 import { redactDeep } from "../shared/redaction/redactKernel";
 import { diskSafePayload } from "../logging/diskSafeFailure";
-import { logError, logInfo, type LogFields } from "../logging/logger";
+import { logError, logInfo, logWarn, type LogFields } from "../logging/logger";
+import type { CanvasRecoveryEvent } from "../shared/canvas/canvasRecoveryEvent";
 import type { NewNomiEvent, NomiEvent, TruncatedPayloadField } from "./types";
 
 const MAX_EVENT_BYTES = 4096;
@@ -23,7 +26,8 @@ const SEGMENT_MAX_EVENTS = 5000;
 const SEGMENT_MAX_BYTES = 5 * 1024 * 1024;
 const HEAD_CHARS = 256;
 /**
- * 单字段硬上限：超过它的字符串**当场丢内容**，只留体积——不脱敏扫、不算 sha256、不落 sidecar。
+ * 记录的单字段硬上限：超过它的字符串**当场丢内容**，只留体积——不脱敏扫、不算 sha256、不落 sidecar。
+ * 恢复事件没有这条上限：丢了内容就接不回去；画布上也不再放整段图片（先存文件，再写地址）。
  *
  * 为什么必须有（2026-08-20 用户报「九宫格切图卡了半个小时」的主项）：本模块整条写路径是
  * **同步**跑在主进程里的。当年切图把 9 段 PNG base64 塞进 store，每次 updateNode 的 patch
@@ -37,6 +41,8 @@ const HEAD_CHARS = 256;
  * 这里是结构保证：以后**任何**路径再塞大字段进来，日志层也只是少记一点，绝不拖垮 app。
  */
 const MAX_FIELD_BYTES = 256 * 1024;
+/** 和 project.json 一样只给本人读写：恢复事件是没遮过的原文。只管新建，已有的文件不动。 */
+const OWNER_ONLY = { encoding: "utf8", mode: 0o600 } as const;
 
 type LogState = {
   dir: string;
@@ -82,22 +88,27 @@ function listSegments(dir: string): number[] {
     .sort((a, b) => a - b);
 }
 
-function parseLines(filePath: string): NomiEvent[] {
+/** 一行一条,按原顺序;读不懂的行(写到一半被杀、坏盘)是 null。 */
+function parseEntries(filePath: string): (NomiEvent | null)[] {
   if (!fs.existsSync(filePath)) return [];
   const lines = fs.readFileSync(filePath, "utf8").split("\n");
-  const events: NomiEvent[] = [];
+  const entries: (NomiEvent | null)[] = [];
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i].trim();
     if (!line) continue;
     try {
-      events.push(JSON.parse(line) as NomiEvent);
+      entries.push(JSON.parse(line) as NomiEvent);
     } catch {
+      entries.push(null);
       // 撕裂尾行容忍:只允许最后一个非空行损坏;中间行损坏也跳过但记录告警。
       if (i < lines.length - 2) logError("events", "corrupt-line-skipped", undefined, { line: i + 1 });
     }
   }
-  return events;
+  return entries;
 }
+
+const parseLines = (filePath: string): NomiEvent[] =>
+  parseEntries(filePath).filter((entry): entry is NomiEvent => entry !== null);
 
 function eventLogDir(projectId: string): string | null {
   const root = projectDirResolver(projectId);
@@ -119,7 +130,8 @@ function openProjectEventLogWriter(projectId: string): LogState | null {
   const existing = parseLines(segmentPath(dir, segIndex));
   const state: LogState = {
     dir,
-    seq: existing.length > 0 ? existing[existing.length - 1].seq : recoverSeqHighWater(dir, segments),
+    // 上一批写失败时盘上比内存少几条:接着内存里的号往后排,缺口留在那里,读回来的一方才看得出丢过东西。
+    seq: Math.max(cached?.seq ?? 0, existing.length > 0 ? existing[existing.length - 1].seq : recoverSeqHighWater(dir, segments)),
     segIndex,
     segEvents: existing.length,
     segBytes: fs.statSync(segmentPath(dir, segIndex), { throwIfNoEntry: false })?.size ?? 0,
@@ -143,18 +155,22 @@ function sealTornTail(filePath: string): void {
   }
 }
 
-// seq 高水位恢复:扫所有段的**原始文本**取最大 "seq":N——连 JSON 解析失败的损坏行也能救回 seq 号,
-// 防「最新段全损(或仅一段且全损)→ seq 回退 0 → 与历史重号」(破坏 seq 全局唯一顺序权威)。
-// 返回已存在的最大 seq(append 时 +1);确实无任何可救的 seq 时才 0。seq 单调,故多段场景等价于
-// 旧的"最近非空段末事件 seq",且额外覆盖当前段损坏的情形。
+// seq 高水位恢复:最新段没有一条完整事件时(刚换段,或整段都坏了)往前面的段里找,防「seq 回退 0 → 与历史重号」。
+// 完整的行认解析出来的 seq;坏行只认行尾那一个(我们自己写的一行永远以 "seq":N,"ts":"…"} 收尾)。
+// 不在全文里搜 "seq":N —— 恢复事件是原文,创作者的内容里就可能有这几个字,认错了会造出一个假缺口。
 function recoverSeqHighWater(dir: string, segments: number[]): number {
   let maxSeq = 0;
   for (const seg of segments) {
     const filePath = segmentPath(dir, seg);
     if (!fs.existsSync(filePath)) continue;
-    for (const match of fs.readFileSync(filePath, "utf8").matchAll(/"seq"\s*:\s*(\d+)/g)) {
-      const n = Number(match[1]);
-      if (Number.isFinite(n) && n > maxSeq) maxSeq = n;
+    for (const line of fs.readFileSync(filePath, "utf8").split("\n")) {
+      let seq: number;
+      try {
+        seq = Number((JSON.parse(line) as NomiEvent).seq);
+      } catch {
+        seq = Number(/"seq":(\d+),"ts":"[^"]*"\}?\s*$/.exec(line)?.[1] ?? 0);
+      }
+      if (seq > maxSeq) maxSeq = seq;
     }
   }
   return maxSeq;
@@ -208,7 +224,7 @@ function capPayload(dir: string, seq: number, payload: Record<string, unknown>):
       const sidecarDir = path.join(dir, "sidecar");
       fs.mkdirSync(sidecarDir, { recursive: true });
       const ref = `sidecar/${seq}-${key}.json`;
-      fs.writeFileSync(path.join(dir, ref), text, "utf8");
+      fs.writeFileSync(path.join(dir, ref), text, OWNER_ONLY);
       field.sidecarRef = ref;
     } catch (error) {
       logError("events", "sidecar-write-failed", error);
@@ -217,6 +233,8 @@ function capPayload(dir: string, seq: number, payload: Record<string, unknown>):
   }
   return out;
 }
+
+const isRecoveryType = (type: string): type is CanvasRecoveryEvent["type"] => type.startsWith("canvas.");
 
 /** 追加事件(批量)。返回写入的完整事件;项目不可解析或 IO 失败时返回 [](绝不 throw)。 */
 export function appendEvents(projectId: string, newEvents: readonly NewNomiEvent[]): NomiEvent[] {
@@ -242,22 +260,23 @@ export function appendEvents(projectId: string, newEvents: readonly NewNomiEvent
       state.seq += 1;
       // 顺序有讲究:先砍超大字段(只看 length),再去掉上游原话、脱敏,最后才 sidecar —— 后几步的成本都随长度涨。
       // diskSafePayload:上游原话(upstreamMsg)不落项目目录,供应商失败只留结构事实(唯一写者兜住所有写入方)。
-      const payload = capPayload(state.dir, state.seq, safePayload(raw));
-      const event: NomiEvent = { v: 1, ...raw, payload, seq: state.seq, ts: new Date().toISOString() };
+      const recovery = isRecoveryType(raw.type);
+      const payload = capPayload(state.dir, state.seq, recovery ? raw.payload : safePayload(raw));
+      const event: NomiEvent = { ...raw, v: recovery ? 2 : 1, payload, seq: state.seq, ts: new Date().toISOString() };
       const line = `${JSON.stringify(event)}\n`;
       buffer += line;
       state.segEvents += 1;
       state.segBytes += Buffer.byteLength(line);
       written.push(event);
       if (state.segEvents >= SEGMENT_MAX_EVENTS || state.segBytes >= SEGMENT_MAX_BYTES) {
-        fs.appendFileSync(segmentPath(state.dir, state.segIndex), buffer, "utf8");
+        fs.appendFileSync(segmentPath(state.dir, state.segIndex), buffer, OWNER_ONLY);
         buffer = "";
         state.segIndex += 1;
         state.segEvents = 0;
         state.segBytes = 0;
       }
     }
-    if (buffer) fs.appendFileSync(segmentPath(state.dir, state.segIndex), buffer, "utf8");
+    if (buffer) fs.appendFileSync(segmentPath(state.dir, state.segIndex), buffer, OWNER_ONLY);
     return written;
   } catch (error) {
     logError("events", "append-failed", error);
@@ -265,24 +284,84 @@ export function appendEvents(projectId: string, newEvents: readonly NewNomiEvent
   }
 }
 
-/** sidecar 回读:被截断的字段还原全文(S5-a3——否则 >4KB 的 canvas 事件重放会拿到残值)。 */
-function rehydratePayload(dir: string, payload: Record<string, unknown>): Record<string, unknown> {
-  let out: Record<string, unknown> | null = null;
+/**
+ * sidecar 回读:被截断的字段还原全文(S5-a3——否则 >4KB 的事件读到的是残值)。
+ * 小文件丢了、读不了、和记下的校验值对不上:保留截断形态(head/sha256 仍可审计),`complete` 为 false。
+ */
+function rehydratePayload(dir: string, payload: Record<string, unknown>): { payload: Record<string, unknown>; complete: boolean } {
+  const out = { ...payload };
+  let complete = true;
   for (const [key, value] of Object.entries(payload)) {
     const field = value as Partial<TruncatedPayloadField> | null;
-    if (!field || typeof field !== "object" || field.truncated !== true || !field.sidecarRef) continue;
+    if (!field || typeof field !== "object" || field.truncated !== true) continue;
     try {
-      const text = fs.readFileSync(path.join(dir, field.sidecarRef), "utf8");
-      if (!out) out = { ...payload };
+      const text = fs.readFileSync(path.join(dir, field.sidecarRef!), "utf8");
+      if (sha256(text) !== field.sha256) throw new Error("sidecar changed");
       out[key] = field.valueKind === "json" ? (JSON.parse(text) as unknown) : text;
     } catch {
-      // sidecar 丢失:保留截断形态(head/sha256 仍可审计),不抛错
+      complete = false;
     }
   }
-  return out ?? payload;
+  return { payload: out, complete };
 }
 
-/** 读事件(全部段按 seq 升序,截断字段经 sidecar 还原),供轨迹查看/重放/评测消费。 */
+/** 存盘位置之后的每一行(含读不懂的 null)。从最新的段往前读,够到存盘位置就停,不翻整部历史。 */
+function entriesAfter(dir: string, afterSeq: number): (NomiEvent | null)[] {
+  let entries: (NomiEvent | null)[] = [];
+  for (const seg of listSegments(dir).reverse()) {
+    entries = [...parseEntries(segmentPath(dir, seg)), ...entries];
+    const saved = entries.map((entry) => entry !== null && entry.seq <= afterSeq).lastIndexOf(true);
+    if (saved >= 0) return entries.slice(saved + 1);
+  }
+  return entries;
+}
+
+/**
+ * 重开项目时接回画布的那几笔:从最后一份完整的整张画布往后接(没有就从存盘位置接),碰到第一条不完整的就停。
+ * 不完整 = 0.25.1 及以前写的(可能遮过字)、小文件丢了或被改过、这一行读不懂、序号断了;停在半笔手势里,那一笔整个不用。
+ *
+ * 唯一造得出 CanvasRecoveryEvent 的地方:readEvents 读出来的是给人看的,拿去重放编译不过。
+ */
+export function readRecoveryTail(projectId: string, afterSeq: number): CanvasRecoveryEvent[] {
+  try {
+    const dir = eventLogDir(projectId);
+    if (!dir) return [];
+    const tail = entriesAfter(dir, afterSeq);
+    const recover = (entry: NomiEvent | null | undefined): NomiEvent | null => {
+      if (entry?.v !== 2 || !isRecoveryType(entry.type)) return null;
+      const { payload, complete } = rehydratePayload(dir, entry.payload);
+      return complete ? { ...entry, payload } : null;
+    };
+    const used: NomiEvent[] = [];
+    let at = 0;
+    for (let i = tail.length - 1; i >= 0 && !used.length; i -= 1) {
+      const whole = tail[i]?.type === "canvas.snapshot.restored" ? recover(tail[i]) : null;
+      if (whole) { used.push(whole); at = i + 1; }
+    }
+    const bases = used.length;
+    let expected = (used[0]?.seq ?? afterSeq) + 1;
+    for (; at < tail.length; at += 1, expected += 1) {
+      const entry = tail[at];
+      if (entry?.seq === expected && !isRecoveryType(entry.type)) continue;
+      const event = entry?.seq === expected ? recover(entry) : null;
+      if (event) { used.push(event); continue; }
+      while (used.length > bases && entry?.txnId && used[used.length - 1].txnId === entry.txnId) used.pop();
+      break;
+    }
+    const unused = tail.slice(at).filter((entry) => !entry || isRecoveryType(entry.type));
+    // 主进程直接改盘的那几笔(付费结果落进关着的项目)已经在项目文件里,每笔自成一体:停下以后照样接上,不然会被前面那份整张画布盖回去。
+    const onDisk = unused.flatMap((entry) => (entry?.source === "system" ? recover(entry) ?? [] : []));
+    if (unused.length > onDisk.length) {
+      logWarn("events", "recovery-tail-partial", { stoppedAt: expected, used: used.length + onDisk.length, unused: unused.length - onDisk.length });
+    }
+    return [...used, ...onDisk].map(({ seq, type, payload }) => ({ seq, type, payload }) as CanvasRecoveryEvent);
+  } catch (error) {
+    logError("events", "recovery-tail-unreadable", error);
+    return [];
+  }
+}
+
+/** 读事件(全部段按 seq 升序,截断字段经 sidecar 还原),供轨迹查看/评测/统计消费。接回画布不走这里,走 readRecoveryTail。 */
 export function readEvents(projectId: string, opts: { fromSeq?: number } = {}): NomiEvent[] {
   try {
     const dir = eventLogDir(projectId);
@@ -292,7 +371,7 @@ export function readEvents(projectId: string, opts: { fromSeq?: number } = {}): 
     for (const segIndex of listSegments(dir)) {
       for (const event of parseLines(segmentPath(dir, segIndex))) {
         // 旧日志(2026-10-22 之前)里可能存着 upstreamMsg:照常读,但原话不再往外传(渲染层 / 评测 / 重放)。
-        if (event.seq > fromSeq) events.push({ ...event, payload: diskSafePayload(rehydratePayload(dir, event.payload)) });
+        if (event.seq > fromSeq) events.push({ ...event, payload: diskSafePayload(rehydratePayload(dir, event.payload).payload) });
       }
     }
     return events;
@@ -312,7 +391,7 @@ export async function* streamProjectEvents(projectId: string, types: ReadonlySet
       for await (const line of createInterface({ input, crlfDelay: Infinity })) {
         let event: NomiEvent;
         try { event = JSON.parse(line) as NomiEvent; } catch { continue; }
-        if (types.has(event?.type)) yield { ...event, payload: rehydratePayload(dir, event.payload) };
+        if (types.has(event?.type)) yield { ...event, payload: rehydratePayload(dir, event.payload).payload };
       }
     } finally { input.destroy(); }
   }
