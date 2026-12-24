@@ -230,6 +230,9 @@ export function createGenerationDomain(host: GenerationHostPorts): GenerationDom
     // 结果未知的镜（供应商可能已经收下）：读任务状态时逐镜点名，告诉 Agent 别再 generate。
     // 2026-11-21：独立进程那个宿主一直没接这一行——创作者关掉 Nomi 之后助手读到的是「还在等」。
     unknownShotsOf: (operation, lease) => unknownSubmissionShotLabels(runs.repository.read(lease.projectId, operation.operationId)),
+    canvasRunStatusOf: (_operation, lease, canvasRunId) => {
+      try { return runs.repository.read(lease.projectId, canvasRunId)?.status; } catch { return undefined; }
+    },
     reconcile: async (operation, outcome, lease, call) => {
       if (outcome === "not_found") return { operationId: operation.operationId, outcome, nextAction: "manual_review" };
       const { providers } = call.bootstrap;

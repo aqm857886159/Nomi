@@ -1,4 +1,4 @@
-import type { GenerationOperationState, GenerationPresentationCloser, ProductionGateStatus } from "../shared/contracts/productionRunTypes";
+import type { GenerationOperationState, GenerationPresentation, GenerationPresentationCloser, ProductionGateStatus } from "../shared/contracts/productionRunTypes";
 import type { GeneratePresentationOutcome } from "../shared/productionGenerationPresentation";
 // 生成 operation 的**数据形状与存储接口**（从 `mcpGenerationTools.ts` 拆出：那个文件顶着 800 行门岗，
 // 而这一段是纯类型、零运行时）。两份 store（内存版 / Run 账本版）与规划 handler 都从这里取同一份。
@@ -46,6 +46,8 @@ export type GenerationOperation = Readonly<{
   authorization?: GenerationOperationAuthorization;
   /** 这一次出价（付费卡）的结局：宿主从 Run 现算，Agent 的 generate 回执只读它。 */
   presentationOutcome?: GeneratePresentationOutcome;
+  /** Durable presentation records (open/closed, handOvers, canvasRunId, settlement) for MCP operation reads. */
+  presentations?: ReadonlyArray<GenerationPresentation>;
   presentationId?: string;
   presentationEpoch?: number;
   policySnapshot?: ProjectAgentApprovalPolicy;

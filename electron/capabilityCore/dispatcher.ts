@@ -74,7 +74,7 @@ export type DispatchContext = {
   generationContext?: (params: Record<string, unknown>) => unknown | Promise<unknown>
   /** Shared semantic planning/editing seam. MCP and GUI must provide the same handler; no provider call here.
    *  只认生成装配工厂发的那一个（类型带记号；用到的那一刻再核名单）。 */
-  generationPlanning?: ((input: { capability: string; params: Record<string, unknown>; lease?: ProjectLeaseV2; origin?: { host: CapabilityOriginHost; actorId?: string; sourceDocument?: { documentId: string; revision: number; contentHash: string } }; storyboardTarget?: GenerationInvocationContext['storyboardTarget']; modelNames?: GenerationInvocationContext['modelNames'] }) => unknown | Promise<unknown>) & IssuedByGenerationDomain
+  generationPlanning?: ((input: { capability: string; params: Record<string, unknown>; lease?: ProjectLeaseV2; origin?: { host: CapabilityOriginHost; actorId?: string; sourceDocument?: { documentId: string; revision: number; contentHash: string } }; storyboardTarget?: GenerationInvocationContext['storyboardTarget']; modelNames?: GenerationInvocationContext['modelNames']; approvalPolicy?: import('../shared/agentCapabilities/capabilityApprovalPolicy').ProjectAgentApprovalPolicy }) => unknown | Promise<unknown>) & IssuedByGenerationDomain
   /** Main-process approval-receipt authority. Gate routes verify receipts here; the Run owner consumes them. */
   approvalReceiptAuthority?: ApprovalReceiptAuthority
   /** Run-owned challenge projection. It must recompute model/cost/contract from main-process state. */
@@ -101,6 +101,12 @@ export type DispatchContext = {
   /** GUI-owned credential handoff effect. Called after the durable handoff is queued. */
   openCredentialsInNomi?: (input: { sessionId: string; vendorName: string }) => { opened: boolean } | void | Promise<{ opened: boolean } | void>
   approvalPolicy?: () => import('../shared/agentCapabilities/capabilityApprovalPolicy').ProjectAgentApprovalPolicy | undefined
+  /** Bounded canvas landing check after creating/presenting a draft so MCP can report honest node placement. */
+  draftLanding?: (projectId: string, operationId: string) => Promise<import('../shared/agentLane/draftCanvasLanding').DraftCanvasLanding | undefined>
+  /** Single-engine canvas hand-over shared with the in-app agent panel (D2 Step 3). */
+  handOverToCanvas?: Pick<import('./canvasHandOver').CanvasHandOver, 'handOver'>
+  /** Marks a direct-policy presentation as requiring manual review on brake or hand-over failure. */
+  markPolicyDecisionFailed?: (input: { params: Record<string, unknown>; lease: ProjectLeaseV2 }) => unknown | Promise<unknown>
 }
 
 function mcpSkillAccess(origin: DispatchContext['origin']): SkillMcpAccess {
