@@ -137,7 +137,7 @@ async function main() {
       await settleResponse;
       const parts = lane.projection().parts.slice(start);
       turns.push({ input: text, result, parts, requestStart, requestEnd: requests.length,
-        loadedSkill: parts.some(p => p.kind === 'tool-result' && JSON.stringify(p).includes('"skill"')),
+        loadedSkill: parts.some(p => p.kind === 'tool' && JSON.stringify(p).includes('"skill"')),
         shotCount: shots.length, correctTiers: shots.filter(s => s.modelKey === 'MiniMax-H3'
           && (s.params as Record<string, unknown> | undefined)?.resolution === '768P').length });
       const cost = lane.projection().usage.cost;

@@ -14,6 +14,7 @@ overrides:
   '@earendil-works/pi-telemetry': 1.10.0
   '@earendil-works/pi-tui': 1.10.0
   '@peculiar/asn1-schema': 2.11.1
+  streamdown>remend: 1.4.0
 
 patchedDependencies:
   ffmpeg-static@5.3.0:
@@ -30,6 +31,9 @@ importers:
 
   .:
     dependencies:
+      '@agentclientprotocol/sdk':
+        specifier: 2.16.0
+        version: 2.16.0(@modelcontextprotocol/server@2.5.0)(zod@3.25.76)
       '@anthropic-ai/sandbox-runtime':
         specifier: 0.0.83
         version: 0.0.83
@@ -87,6 +91,9 @@ importers:
       marked:
         specifier: 18.4.2
         version: 18.4.2
+      minisearch:
+        specifier: ^7.3.0
+        version: 7.3.0
       onnxruntime-web:
         specifier: 1.21.0
         version: 1.21.0
@@ -311,8 +318,8 @@ importers:
         specifier: 8.0.4
         version: 8.0.4
       electron:
-        specifier: 43.4.1
-        version: 43.4.1
+        specifier: 45.8.1
+        version: 45.8.1
       electron-builder:
         specifier: 26.18.0
         version: 26.18.0(electron-builder-squirrel-windows@25.1.8)
@@ -489,6 +496,15 @@ packages:
 
   '@acemir/cssom@0.9.33':
     resolution: {integrity: sha512-52IMmrBsIsDZLp/KFM+KmaMLJ8GTj113K+iFGFCoOjstZSZbsAxMJE8KYtwao7bz1LsEG810ts1m5wvkVEqPlg==}
+
+  '@agentclientprotocol/sdk@2.16.0':
+    resolution: {integrity: sha512-5OZ8Q5YBQDMjaPyn1K6L1VjnJpPMG8x3szl1a66mKMY3a70mKdyOGoyrwZO3pguxkuM6rvIhRuX+Qr91/lF+gA==}
+    peerDependencies:
+      '@modelcontextprotocol/server': ^2.4.0
+      zod: ^3.25.76 || ^4.0.0
+    peerDependenciesMeta:
+      '@modelcontextprotocol/server':
+        optional: true
 
   '@ai-sdk/provider-utils@4.0.66':
     resolution: {integrity: sha512-tITCIYBJlxD4PmDIAI2VXb67yEbWRepvJBJrv2pIY5vMRUta51AFRxLlxm0IexRGdIBGuQ10+ClClZMXtawkbA==}
@@ -4062,8 +4078,8 @@ packages:
   electron-updater@6.8.11:
     resolution: {integrity: sha512-12U/mbzaIKQS3Q543aQ7DjyAZMXeVJy1Wpu0qdq5ne4RXpIQDpWYm25zRjgXngAoo6swMrm4C4owGyiIipelsg==}
 
-  electron@43.4.1:
-    resolution: {integrity: sha512-5b+EuiwkgG5iRcsEL34rimgRpkYp15SsfZOa0pC5kXs0Tb82TH4n95rpQzTZa7yRCbA7tm0WoEbuBL6NaAhAcA==}
+  electron@45.8.1:
+    resolution: {integrity: sha512-3d2izUW6e6NBlGMToQLQ6PUj4/MJx2xNmxpLjIC21cLIa012dkSgjbtmBnrmASXxmxhtDdXKh2TBLUe1YX3nyA==}
     engines: {node: '>= 22.12.0'}
     hasBin: true
 
@@ -4538,9 +4554,6 @@ packages:
   got@11.8.6:
     resolution: {integrity: sha512-6tfZ91bOr7bOXnK7PRDCGBLa1H4U080YHNaAQ2KsMGlLEzRbk44nsZF2E1IeRc3vtJHPVbKCYgdFbaGO2ljd8g==}
     engines: {node: '>=10.19.0'}
-
-  graceful-fs@4.2.11:
-    resolution: {integrity: sha512-RbJ5/jmFcNNCcDV5o9eTnBLJ/HszWV0P73bc+Ff4nS/rJj+YaS6IGyiOL0VoBYX+l1Wrl3k63h/KrH+nhJ0XvQ==}
 
   graceful-fs@4.2.12:
     resolution: {integrity: sha512-iuyGF2E4oafQfPsRrG2wtY2ILupMhvtdrhzrxB+0VcjsPpSPttpfYdjnGFGsTi5MaJFjI1jOKHPQ6UTbTj9TAw==}
@@ -5125,12 +5138,12 @@ packages:
   lru-cache@10.4.3:
     resolution: {integrity: sha512-JNAzZcXrCt42VGLuYz0zfAzDfAvJWW6AfYlDBQyDV5DClI2m5sAmK+OIO7s59XfsRsWHp02jAJrRadPRGTt6SQ==}
 
-  lru-cache@11.6.3:
-    resolution: {integrity: sha512-bRx0MIfLd1NVOLmgnbTRw81pAj6UkXquFg2M3n6e2f8Bsw2C3Woh0gNMIgYdeZ8pbiPCEGAMBC1iy1FOjVLosg==}
-    engines: {node: 20 || >=22}
-
   lru-cache@11.6.0:
     resolution: {integrity: sha512-YkzBl7mf6lJnQyG73hQg/cP4ScPVne3glI5MWlBRdHawpugolNHSQE6hQQ98JhSLldiMpC0JC38DUgZsKqXrDQ==}
+    engines: {node: 20 || >=22}
+
+  lru-cache@11.6.3:
+    resolution: {integrity: sha512-bRx0MIfLd1NVOLmgnbTRw81pAj6UkXquFg2M3n6e2f8Bsw2C3Woh0gNMIgYdeZ8pbiPCEGAMBC1iy1FOjVLosg==}
     engines: {node: 20 || >=22}
 
   lru-cache@5.1.1:
@@ -5494,6 +5507,9 @@ packages:
   minipass@7.1.3:
     resolution: {integrity: sha512-tEBHqDnIoM/1rXME1zgka9g6Q2lcoCkxHLuc7ODJ5BxbP5d4c2Z5cGgtXAku59200Cx7diuHTOYfSBD8n6mm8A==}
     engines: {node: '>=16 || 14 >=14.17'}
+
+  minisearch@7.3.0:
+    resolution: {integrity: sha512-dFOn261UbRa6cNNnqBCclMQhxfsCKj1RoiYADll9z38mk0Usk791AASyc3iznUCXTmzRu7W0Gpd+tQJ6hlzKdQ==}
 
   minizlib@2.1.2:
     resolution: {integrity: sha512-bAxsR8BVfj60DWXHE3u30oHzfl4G7khkSuPW+qvpd7jFRHm7dLxOjUk1EHACJ/hxLY8phGJ0YhYHZo7jil7Qdg==}
@@ -6347,8 +6363,8 @@ packages:
   remark-stringify@11.0.0:
     resolution: {integrity: sha512-1OSmLd3awB/t8qdoEOMazZkNsfVTeY4fTsgzcQFdXNq8ToTN4ZGwrMnlda4K6smTFKD+GRV6O48i6Z4iKgPPpw==}
 
-  remend@1.5.2:
-    resolution: {integrity: sha512-2WiKnYfBzVqBYDAKWjkJ1Fpb4RUpI7peLFGAj30RYDuBB9dlU0pQJCf9lVuijpVCWtDYTgg3c6cuwUqk53qRuw==}
+  remend@1.4.0:
+    resolution: {integrity: sha512-mHiYhhwphs1IgIZmkToKLwJn0U99IjPXuutkA2acrNcG0vlEq2G4TGnd2eT0saIHwh2KjaCpvleHcsd5SAz96A==}
 
   require-directory@2.1.1:
     resolution: {integrity: sha512-fGxEI7+wsG9xrvdjsrlmL22OMTTiHRwAMroiEeMgq8gzoLC/PQr7RsRDSTLUg/bZAZtF+TVIkHc6/4RIKrui+Q==}
@@ -7473,6 +7489,12 @@ snapshots:
 
   '@acemir/cssom@0.9.33': {}
 
+  '@agentclientprotocol/sdk@2.16.0(@modelcontextprotocol/server@2.5.0)(zod@3.25.76)':
+    dependencies:
+      zod: 3.25.76
+    optionalDependencies:
+      '@modelcontextprotocol/server': 2.5.0
+
   '@ai-sdk/provider-utils@4.0.66(zod@3.25.76)':
     dependencies:
       '@ai-sdk/provider': 3.0.19
@@ -8066,7 +8088,7 @@ snapshots:
     dependencies:
       debug: 4.4.3
       env-paths: 3.0.0
-      graceful-fs: 4.2.11
+      graceful-fs: 4.2.12
       progress: 2.0.3
       semver: 7.8.6
       sumchecker: 3.0.1
@@ -11084,7 +11106,7 @@ snapshots:
       remark-gfm: 4.0.1
       remark-parse: 11.0.0
       remark-stringify: 11.0.0
-      remend: 1.5.2
+      remend: 1.4.0
       unified: 11.0.5
     optionalDependencies:
       '@opentelemetry/api': 1.9.1
@@ -11518,7 +11540,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  electron@43.4.1:
+  electron@45.8.1:
     dependencies:
       '@electron-internal/extract-zip': 1.0.5
       '@electron/get': 5.1.0
@@ -12156,8 +12178,6 @@ snapshots:
       lowercase-keys: 2.0.0
       p-cancelable: 2.1.1
       responselike: 2.0.1
-
-  graceful-fs@4.2.11: {}
 
   graceful-fs@4.2.12: {}
 
@@ -12797,9 +12817,9 @@ snapshots:
 
   lru-cache@10.4.3: {}
 
-  lru-cache@11.6.3: {}
-
   lru-cache@11.6.0: {}
+
+  lru-cache@11.6.3: {}
 
   lru-cache@5.1.1:
     dependencies:
@@ -13391,6 +13411,8 @@ snapshots:
   minipass@5.0.0: {}
 
   minipass@7.1.3: {}
+
+  minisearch@7.3.0: {}
 
   minizlib@2.1.2:
     dependencies:
@@ -14307,7 +14329,7 @@ snapshots:
       mdast-util-to-markdown: 2.2.6
       unified: 11.0.5
 
-  remend@1.5.2: {}
+  remend@1.4.0: {}
 
   require-directory@2.1.1: {}
 
@@ -14631,7 +14653,7 @@ snapshots:
       remark-gfm: 4.0.1
       remark-parse: 11.0.0
       remark-rehype: 11.1.2
-      remend: 1.5.2
+      remend: 1.4.0
       tailwind-merge: 3.7.3
       unified: 11.0.5
       unist-util-visit: 5.2.0

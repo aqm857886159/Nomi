@@ -1,3 +1,4 @@
+import { desktopT } from '../desktopStrings'
 import { describe, expect, it, vi, type MockedFunction } from 'vitest'
 
 import { handleSemanticGenerationGate, waitForOperation } from './mcpSemanticGenerationFlow'
@@ -133,7 +134,7 @@ describe('semantic generation flow', () => {
     await handleSemanticGenerationGate('call-zh-boundary', 'nomi_operation_gate', { phase: 'request' }, { operationId: 'op-1' }, deps)
 
     expect(deps.reply).toHaveBeenCalledWith('call-zh-boundary', expect.objectContaining({
-      content: [{ type: 'text', text: '未开始：请在当前客户端确认这次生成，或在唯一的 Nomi 兜底卡中确认。' }],
+      content: [{ type: 'text', text: desktopT('spend.confirmInClient', {}, 'zh-CN') }],
       isError: true,
     }))
   })

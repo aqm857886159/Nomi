@@ -678,3 +678,37 @@ test('SM-gates-B2 全量真实 ESLint 配置内存正反单测（9 道退役门�
     )
   }
 })
+
+test('时间轴的戳只有内核能盖：内核目录以外把别的东西断言成 KernelTimeline 一律红，正常标注不误伤', async () => {
+  const eslint = new ESLint({ cwd: repoRoot })
+  const rule = 'timeline-kernel-stamp/no-restricted-syntax'
+  const hits = async (code, filePath) => {
+    const [result] = await eslint.lintText(code, { filePath })
+    assert.ok(!result.messages.some((m) => m.fatal), `探针自己写错了：${code}`)
+    return result.messages.filter((m) => m.ruleId === rule && m.severity === 2).length
+  }
+  const blocked = [
+    'export const a = { ...timeline } as KernelTimeline;',
+    'export const a = { ...timeline } as unknown as KernelTimeline;',
+    'export const a = <KernelTimeline>{ ...timeline };',
+    'export const a = { ...timeline } as Composition & KernelTimeline;',
+    'export const a = payload as { timeline: KernelTimeline };',
+    'export function isTimeline(value: unknown): value is KernelTimeline { return true }',
+    'import type { KernelTimeline as Raw } from "./kernel/timelineSavedForm"; export type A = Raw;',
+    'import type * as S from "./kernel/timelineSavedForm"; export const a = { ...timeline } as S.KernelTimeline;',
+    'export const a = { ...timeline } as import("./kernel/timelineSavedForm").KernelTimeline;',
+  ]
+  for (const code of blocked) {
+    for (const file of ['src/workbench/timeline/stampProbe.ts', 'src/workbench/timeline/stampProbe.test.ts', 'src/workbench/preview/stampProbe.ts']) {
+      assert.ok(await hits(code, file) > 0, `应被拦（${file}）：${code}`)
+    }
+  }
+  const allowed = [
+    'import type { KernelTimeline } from "./kernel/timelineSavedForm"; export const a = (timeline: KernelTimeline): KernelTimeline => timeline;',
+    'export const a = list.map((timeline: KernelTimeline) => timeline.fps) as number[];',
+    'export const a = timeline as TimelineState;',
+    'import type * as S from "./kernel/timelineSavedForm"; export const a = (timeline: S.KernelTimeline): S.KernelTimeline => timeline;',
+  ]
+  for (const code of allowed) assert.equal(await hits(code, 'src/workbench/timeline/stampProbe.ts'), 0, `误伤：${code}`)
+  assert.equal(await hits(blocked[0], 'src/workbench/timeline/kernel/stampProbe.ts'), 0, '内核自己要能盖戳')
+})

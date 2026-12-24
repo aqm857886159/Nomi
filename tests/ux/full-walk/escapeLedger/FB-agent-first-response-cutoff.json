@@ -1,0 +1,25 @@
+{
+  "id": "FB-agent-first-response-cutoff",
+  "since": "2026-12-23",
+  "source": "应用内反馈：Agent 对话在 90 秒处连续两次被掐断重发（0.25.0）",
+  "category": "claims-and-outcomes",
+  "problem": "中转站攒着响应头时，模型的思考时间全算在 90 秒首响应里：被掐断、整份上下文最多再发 3 次；等待时界面看不出已等多久、是不是在重发",
+  "existingInvariants": [],
+  "ironLaws": [
+    "⑫"
+  ],
+  "useCases": [],
+  "fullWalkJourneys": [],
+  "status": "fixed",
+  "fixedInPr": 2239,
+  "manualReview": "reviewed",
+  "evidence": [
+    "tests/agent-runtime/observer.test.mts：生产预算下 120 秒才给响应头不掐、299 秒给响应头总计 300 秒收尾",
+    "tests/agent-runtime/lane-resilience.test.mts：一直不回应恰好发出 2 次请求"
+  ],
+  "completionCommits": ["bf6ddd4af0", "1374408976", "aca2259db4"],
+  "classCheck": { "kind": "matrix", "file": "tests/agent-runtime/observer.test.mts" },
+  "notes": "协调开 PR 后挂真实编号（fixedInPr）并把 status 改为 fixed。",
+  "context": {"kind": "not-context-related"},
+  "rootCauseContract": "docs/fixes/2026-12-23-lane-first-response-deadline.root-cause.json"
+}

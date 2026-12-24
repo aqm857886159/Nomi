@@ -5,7 +5,6 @@ import os from 'node:os'
 import path from 'node:path'
 import { spawn, spawnSync } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
-import { chromium } from '@playwright/test'
 import { LAB_SCREEN_IDS, pendingApprovalScreens, readLabStates } from './labStates.mjs'
 import { labChildEnv } from './labServer.mjs'
 import { collectDiffImages, formatLabFailure, triageLabRun } from './failureTriage.mjs'
@@ -18,6 +17,15 @@ function gitCommand(root, args) {
   const result = spawnSync('git', args, { cwd: root, encoding: 'utf8' })
   if (result.status !== 0) throw new Error(result.stderr || result.error?.message || `git ${args[0]} failed`)
   return result.stdout.trim()
+}
+
+// 浏览器版本去各自的目录里另起进程问。Playwright 在一个进程里只许加载一份：两边装的不是同一份时，
+// 在这里再 import 一次会直接报错，整道比较就跑不起来（2026-12-24）。
+function browserVersionOf(root) {
+  const source = "import { chromium } from '@playwright/test'; const browser = await chromium.launch(); process.stdout.write(browser.version()); await browser.close()"
+  const result = spawnSync(process.execPath, ['--input-type=module', '-e', source], { cwd: root, encoding: 'utf8' })
+  if (result.status !== 0 || !result.stdout) throw new Error(`问不到浏览器版本（${root}）：${result.stderr || result.error?.message || '没有输出'}`)
+  return result.stdout
 }
 
 export async function withBaselineSource({ repoRoot, commit, tempRoot, git = gitCommand }, render) {
@@ -166,9 +174,7 @@ export async function runLocalRelative({ repoRoot, runner, calibration, resultsD
   const scratch = fs.mkdtempSync(path.join(cacheRoot, 'run-'))
   try {
     const commit = gitCommand(repoRoot, ['merge-base', 'HEAD', 'origin/main'])
-    const browser = await chromium.launch()
-    let browserVersion
-    try { browserVersion = browser.version() } finally { await browser.close() }
+    const browserVersion = browserVersionOf(repoRoot)
     const identity = { format: 1, runner, host: os.hostname(), kernel: os.release(), browser: browserVersion, viewport: calibration.viewport, colorScheme: calibration.colorScheme, commit }
     const cache = path.join(cacheRoot, cacheKey(identity))
     const manifestFile = path.join(cache, 'manifest.json')
@@ -184,11 +190,7 @@ export async function runLocalRelative({ repoRoot, runner, calibration, resultsD
       const snapshots = path.join(staging, 'snapshots')
       fs.mkdirSync(snapshots, { recursive: true })
       await withBaselineSource({ repoRoot, commit, tempRoot: scratch }, async (sourceRoot) => {
-        const { chromium: baselineChromium } = await import(pathToFileURL(path.join(sourceRoot, 'node_modules/@playwright/test/index.mjs')).href)
-        const baselineBrowser = await baselineChromium.launch()
-        try {
-          if (baselineBrowser.version() !== browserVersion) throw new Error('两端浏览器内核版本不同，不能给出同机像素结论')
-        } finally { await baselineBrowser.close() }
+        if (browserVersionOf(sourceRoot) !== browserVersion) throw new Error('两端浏览器内核版本不同，不能给出同机像素结论')
         const options = { sourceRoot, snapshots, calibration, configDir: scratch, results: path.join(staging, 'test-results'), report: path.join(staging, 'render.json') }
         await render({ ...options, update: true })
         const baseline = snapshotNames(snapshots)

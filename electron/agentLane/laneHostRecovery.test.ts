@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import { cleanupTestTemp, makeTempDir } from '../../scripts/_test-temp.mjs'
-import { LANE_APPROVAL_NOTE_TYPE } from '../shared/agentLane/laneContracts'
+import { LANE_APPROVAL_NOTE_TYPE, laneToolTextOf } from '../shared/agentLane/laneContracts'
 import { createLaneHostDrive } from './laneHostDrive.mts'
 import { createLaneApprovalGate } from './laneApprovalGate'
 import { openLaneHistoryPage } from './laneHistoryPage.mts'
@@ -177,11 +177,12 @@ it.each(['interactive', 'headless', 'no-gate'])('直接模式重启续跑不能�
       expect(execute).toHaveBeenCalledTimes(1)
     } else {
       expect(active().pending).toBeUndefined()
-      const results = active().parts.filter(part => part.kind === 'tool-result')
+      const results = active().parts.filter(part => part.kind === 'tool')
       expect(results).toHaveLength(2)
-      expect(results[1]).toMatchObject({ isError: true, text: expect.stringMatching(
+      expect(results[1]?.kind === 'tool' ? results[1].toolCall.status : '').toBe('failed')
+      expect(results[1]?.kind === 'tool' ? laneToolTextOf(results[1].toolCall) : '').toMatch(
         mode === 'no-gate' ? /fresh user confirmation after restart/i : /no window/i,
-      ) })
+      )
       if (mode === 'headless') expect(active().parts).toContainEqual(expect.objectContaining({
         kind: 'host-note', data: expect.objectContaining({ decision: 'denied-by-policy' }),
       }))
@@ -237,9 +238,10 @@ it.each(['interactive', 'headless', 'no-gate'] as const)('直接模式非恢复�
     expect(sawPending).toBe(false)
     expect(active().pending).toBeUndefined()
     expect(execute).toHaveBeenCalledTimes(1)
-    expect(active().parts.filter(p => p.kind === 'tool-result')).toMatchObject([
-      { isError: false, text: expect.stringContaining('Confirmed.') },
-    ])
+    const toolResults = active().parts.filter(p => p.kind === 'tool')
+    expect(toolResults).toHaveLength(1)
+    expect(toolResults[0]?.kind === 'tool' ? toolResults[0].toolCall.status : '').toBe('completed')
+    expect(toolResults[0]?.kind === 'tool' ? laneToolTextOf(toolResults[0].toolCall) : '').toContain('Confirmed.')
     await turn
   } finally {
     stopObserve()

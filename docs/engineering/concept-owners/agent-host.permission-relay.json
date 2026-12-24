@@ -1,0 +1,23 @@
+{
+  "name": "外部 Agent 授权转交",
+  "subject": "agent-host.permission-relay",
+  "lifecycle": "execution",
+  "authority_kind": "writer",
+  "trust_domain": "main",
+  "fact_kind": "state-machine",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/agentHost/acpHost.ts",
+    "symbol": "relayAcpPermissionRequest"
+  },
+  "write_api": [
+    {
+      "path": "electron/agentHost/acpHost.ts",
+      "symbol": "relayAcpPermissionRequest"
+    }
+  ],
+  "forbidden_derivations": [],
+  "allowed_consumers": [],
+  "since": "2026-12-23",
+  "notes": "外部 Agent 自身 ACP session/request_permission 请求的转交口（只原样转发与回传用户选择，不签发 Nomi 花钱令牌）。与 pi lane 的 agent-lane.awaiting-user 分属两件事：后者判据归 Nomi，前者判据归外部 Agent。"
+}

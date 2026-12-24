@@ -25,6 +25,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { launchNomiApp } from './_launchApp.mjs'
+import { writeClipboardFile } from './_nativeClipboard.mjs'
 import { DEFAULT_TIMEOUT_MS, clickOrFail, expectVisible } from './_assert.mjs'
 
 import { openRailDrawer } from './_shell.mjs'
@@ -34,8 +35,7 @@ import { requireRealMediaAssets } from './fixtures/realMedia.mjs'
 const FIXTURE_DIR = process.env.NOMI_MEDIA_FIXTURE_DIR
 if (!FIXTURE_DIR) throw new Error('缺 NOMI_MEDIA_FIXTURE_DIR：指向按文件头注释用 ffmpeg 造好的媒体夹具目录')
 const HUGE_VIDEO = process.env.NOMI_HUGE_VIDEO || requireRealMediaAssets(['video-4k-hevc-10bit']).assets.get('video-4k-hevc-10bit').file
-// 默认落仓库根 scratchpad/（已 .gitignore，只住 worktree）。要留档的那一轮用
-// NOMI_MATRIX_OUT=docs/evidence/<日期>-<主题> 指过去，别把中间产物提进树。
+// 默认落仓库根 scratchpad/（已 .gitignore，只住 worktree）。用 NOMI_MATRIX_OUT 指定本机或 CI 产物目录，截图不进仓库。
 const OUT_DIR = process.env.NOMI_MATRIX_OUT || path.join(process.cwd(), 'scratchpad/media-import')
 const SHOT_DIR = path.join(process.env.NOMI_MATRIX_OUT || path.join(process.cwd(), 'scratchpad/media-import'), 'shots', process.env.NOMI_MATRIX_TAG || 'run')
 const CELL_TIMEOUT_MS = Number(process.env.NOMI_MATRIX_CELL_TIMEOUT_MS || 15000)
@@ -253,7 +253,7 @@ const ENTRIES = [
     id: 'library-paste', label: '素材库 Finder 粘贴 (Cmd+V)',
     act: async (m, ctx) => {
       const { win, app, panel } = ctx
-      await app.evaluate(({ clipboard }, url) => { clipboard.clear(); clipboard.writeText(url) }, pathToFileURL(m.file).href)
+      await app.evaluate(writeClipboardFile, pathToFileURL(m.file).href)
       await panel.click({ position: { x: 10, y: 10 } }).catch(() => {})
       await panel.focus().catch(() => {})
       await win.keyboard.press(process.platform === 'darwin' ? 'Meta+V' : 'Control+V')

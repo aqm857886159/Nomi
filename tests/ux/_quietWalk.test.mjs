@@ -7,16 +7,20 @@ import { describe, expect, test } from 'vitest'
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const quietWalk = path.join(repoRoot, 'tests/ux/_quietWalk.cjs')
 
-function runInstrumentProbe(extraEnv = {}) {
+function runInstrumentProbe(extraEnv = {}, platform = 'darwin') {
   const script = `
     const Module = require('node:module')
     const { EventEmitter } = require('node:events')
-    // 仪表只在 macOS 上切 accessory：探针一律按 Mac 跑，Linux CI 上也验得到这一条。
-    Object.defineProperty(process, 'platform', { value: 'darwin' })
+    Object.defineProperty(process, 'platform', { value: ${JSON.stringify(platform)} })
     const nativeCalls = []
     class FakeWindow extends EventEmitter {
       static getAllWindows() { return [] }
-      constructor(options) { super(); this.options = options; this.position = [options.x ?? 0, options.y ?? 0]; this.destroyed = false }
+      // 和 Electron 同一个次序：构造半路先发「窗口已建」，之后才按建窗选项写全屏开关（没给就是能全屏）。
+      constructor(options) {
+        super(); this.options = options; this.position = [options.x ?? 0, options.y ?? 0]; this.destroyed = false
+        app.emit('browser-window-created', {}, this)
+        this.fullScreenable = options.fullscreenable ?? true
+      }
       showInactive(...args) { nativeCalls.push(['showInactive', args]); this.emit('show') }
       show(...args) { nativeCalls.push(['show', args]) }
       focus(...args) { nativeCalls.push(['focus', args]) }
@@ -27,6 +31,10 @@ function runInstrumentProbe(extraEnv = {}) {
       getPosition() { return this.position }
       setPosition(x, y) { this.position = [x, y]; nativeCalls.push(['setPosition', [x, y]]); this.emit('moved') }
       isDestroyed() { return this.destroyed }
+      // 和 Electron 原生同一条（NativeWindowMac / NativeWindowViews::SetFullScreen）：不许全屏的窗口直接返回。页面的 requestFullscreen 走的也是它。
+      setFullScreenable(value) { this.fullScreenable = value }
+      setFullScreen(value) { if (this.fullScreenable) this.fullScreen = value }
+      isFullScreen() { return this.fullScreen === true }
     }
     const app = new EventEmitter()
     app.setActivationPolicy = (...args) => nativeCalls.push(['setActivationPolicy', args])
@@ -64,7 +72,14 @@ function runInstrumentProbe(extraEnv = {}) {
     const notification = new injected.Notification({ title: 'walk' }); notification.show()
     let dialogError = null
     try { injected.dialog.showOpenDialog({}) } catch (error) { dialogError = error.message }
-    console.log(JSON.stringify({ options: win.options, nativeCalls, events: globalThis.__nomiQuietWalk.events, dialogError, policyAt }))
+    // 第二扇窗放最后开，上面那扇的原生调用先抄出来，各数各的。
+    const callsOfFirstWindow = [...nativeCalls]
+    // 页面自己开的窗口（window.open）不经构造函数，只有 browser-window-created 这一条路。
+    const popup = new FakeWindow({})
+    setImmediate(() => {
+      const fullScreen = [win, popup].map((one) => { one.setFullScreenable(true); one.setFullScreen(true); return one.isFullScreen() })
+      console.log(JSON.stringify({ options: win.options, nativeCalls: callsOfFirstWindow, events: globalThis.__nomiQuietWalk.events, dialogError, policyAt, fullScreen }))
+    })
   `
   const result = spawnSync(process.execPath, ['-e', script], { cwd: repoRoot, env: { ...process.env, ...extraEnv }, encoding: 'utf8' })
   expect(result.status, result.stderr).toBe(0)
@@ -72,6 +87,24 @@ function runInstrumentProbe(extraEnv = {}) {
 }
 
 describe('quiet-walk main-process instrument', () => {
+  test('谁也进不了系统全屏：App 开的窗口、页面开的窗口、放行了前台的走查都一样', () => {
+    expect(runInstrumentProbe().fullScreen).toEqual([false, false])
+    expect(runInstrumentProbe({ NOMI_WALK_FOREGROUND_OK: '1' }).fullScreen).toEqual([false, false])
+  })
+
+  test('hosted Linux keeps rendering offscreen without granting foreground access', () => {
+    const hosted = runInstrumentProbe({ RUNNER_ENVIRONMENT: 'github-hosted' }, 'linux')
+    expect(hosted.options).toMatchObject({ x: -32000, y: -32000, show: false, focusable: false, opacity: 1 })
+    expect(hosted.nativeCalls.filter(([name]) => name === 'setOpacity')).toEqual([['setOpacity', [1]]])
+    expect(hosted.nativeCalls.filter(([name]) => name === 'setIgnoreMouseEvents')).toEqual([['setIgnoreMouseEvents', [true]]])
+    expect(hosted.nativeCalls.filter(([name]) => name === 'showInactive')).toHaveLength(2)
+    expect(hosted.nativeCalls.some(([name]) => ['show', 'focus', 'moveTop', 'openExternal'].includes(name))).toBe(false)
+    for (const runner of ['self-hosted', '']) {
+      expect(runInstrumentProbe({ RUNNER_ENVIRONMENT: runner }, 'linux').options)
+        .toMatchObject({ x: -32000, y: -32000, focusable: false, opacity: 0 })
+    }
+  })
+
   test('constructs hidden offscreen windows and rewrites show/focus/moveTop', () => {
     const probe = runInstrumentProbe()
     expect(probe.options).toMatchObject({ show: false, x: -32000, y: -32000, focusable: false })

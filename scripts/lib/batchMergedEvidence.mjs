@@ -90,7 +90,8 @@ function requiredBy(policies) {
   if (any('desktop') || any('journeys') || policies.some((p) => p.canvas === 'critical')) shards('E2E Walkthroughs (Linux)', 3)
   if (policies.some((p) => p.canvas === 'full')) shards('Canvas Acceptance (Linux)', 2)
   if (any('performance')) shards('Canvas Performance (Linux)', 2)
-  if (any('visual')) names.push('Design Lab (macOS) visual')
+  // 短末行的片数随那个提交的格数变，这里只点必有的第 1 片；任何一片没过，Quality Gate 就不是 success。
+  if (any('visual')) names.push('Design Lab (macOS) visual', 'Design Lab (Linux) orphan (1)')
   return {
     names,
     successOnly: names.filter((name) => name !== 'Mac Package' || any('package')),

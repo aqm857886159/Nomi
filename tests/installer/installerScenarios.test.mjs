@@ -25,7 +25,7 @@ import { DEFAULT_OLD_VERSION, SCENARIO_RUNNERS, applyMutation, expectedTopLevelN
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const require = createRequire(import.meta.url)
-const { manifestPaths, renderNsh } = require('../../scripts/packaging/installer-manifest.cjs')
+const { computeInstallerManifest, manifestPaths, renderNsh } = require('../../scripts/packaging/installer-manifest.cjs')
 
 const INSTALLER_NSH = 'build/installer.nsh'
 const WORKFLOW = '.github/workflows/win-installer.yml'
@@ -181,7 +181,7 @@ function workflowProblems(text) {
   for (const step of runner) {
     if (!/(^|\s)--counterexamples(\s|$)/.test(step.run)) problems.push('the runner step does not pass --counterexamples')
     if (/(^|\s)--only(\s|=|$)/.test(step.run)) problems.push('the runner step passes --only (every scenario must run)')
-    for (const flag of ['--old', '--old-sums', '--old-version', '--new', '--manifest', '--unpacked', '--work', '--report']) {
+    for (const flag of ['--old', '--old-sums', '--old-version', '--latest', '--latest-sums', '--latest-version', '--new', '--manifest', '--unpacked', '--work', '--report']) {
       if (!new RegExp(`(^|\\s)${flag}\\s`).test(step.run)) problems.push(`the runner step is missing ${flag}`)
     }
   }
@@ -344,10 +344,41 @@ describe('build/installer.nsh', () => {
     const include = /^!include "\$\{PROJECT_DIR\}\\(.+)"$/m.exec(source)?.[1]
     const generated = path.relative('/project', manifestPaths('/project', '${PRODUCT_FILENAME}', 'x64').nsh).split(path.sep).join(String.fromCharCode(92))
     expect(include).toBe(generated)
-    const rendered = renderNsh({ version: '1.0.0', files: ['Nomi.exe'], dirs: ['resources'], topLevelNames: ['Nomi.exe', 'resources'] })
+    const rendered = renderNsh({
+      version: '1.0.0', files: ['Nomi.exe'], dirs: ['resources'], topLevelNames: ['Nomi.exe', 'resources'],
+      legacyUpgrade: { versions: [], files: [] },
+    })
     const used = new Set([...source.matchAll(/\bNOMI_INSTALLER_[A-Z_]+\b/g)].map((match) => match[0]))
     expect([...used].filter((name) => !rendered.includes(`!macro ${name} _M`) && !rendered.includes(`!define ${name} `))).toEqual([])
     expect(used.size).toBeGreaterThanOrEqual(3)
+  })
+
+  it('retires only the Electron 43 DLLs missing from the new payload during legacy upgrade, including rollback', () => {
+    const appOutDir = makeTempDir('installer-electron-45-')
+    temps.push(appOutDir)
+    fs.mkdirSync(path.join(appOutDir, 'resources'))
+    for (const name of ['Nomi.exe', 'dxcompiler.dll', 'electron_wer.dll']) fs.writeFileSync(path.join(appOutDir, name), '')
+    const build = () => computeInstallerManifest({ appOutDir, productFilename: 'Nomi', version: '0.26.0', arch: 'x64' })
+    const manifest = build()
+    // v0.24.0 legacy probe in Windows run 51227815249, with original casing.
+    const removed = ['dxil.dll', 'libEGL.dll', 'libGLESv2.dll']
+    expect(manifest.legacyUpgrade?.files).toEqual(removed)
+    expect(manifest.legacyUpgrade.versions).toContain(DEFAULT_OLD_VERSION)
+    expect(manifest.legacyUpgrade.versions).not.toContain(manifest.version)
+    const nsh = renderNsh(manifest)
+    const legacyMacro = nsh.split('!macro NOMI_INSTALLER_LEGACY_FILES _M\n')[1].split('!macroend')[0]
+    expect(legacyMacro.trimEnd().split('\n')).toEqual(removed.map((name) => `  !insertmacro \${_M} "${name}"`))
+    for (const name of removed) {
+      expect(manifest.files).not.toContain(name)
+      expect(manifest.topLevelNames).not.toContain(name)
+    }
+    expect(source).toContain('!insertmacro NOMI_INSTALLER_LEGACY_FILES ${_Action}')
+    expect(source).toContain('!insertmacro nomiUnUpgradeFiles nomiUnMoveOwnedFile')
+    expect(source).toContain('!insertmacro nomiUnUpgradeFiles nomiUnRestoreOwnedFile')
+    expect(source).toContain('${AndIfNot} ${FileExists} "$INSTDIR\\$0\\*.*"')
+    expect(source).toContain('!insertmacro NOMI_INSTALLER_FILES nomiUnDeleteOwnedFile')
+    fs.writeFileSync(path.join(appOutDir, 'libegl.dll'), '')
+    expect(build().legacyUpgrade.files).toEqual(['dxil.dll', 'libGLESv2.dll'])
   })
 
   it('both replacement mutations test A1, A14 and A15 in the same built package', () => {
