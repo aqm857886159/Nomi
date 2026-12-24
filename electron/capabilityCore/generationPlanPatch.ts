@@ -5,8 +5,9 @@
 // 完整的单元（两种参数两种待遇那条分界线就住在这里），拆出来比塞在 handler 里更好读、可单测。
 import { admitPlanCandidate, type PlanCandidate } from "./executionContract";
 import type { DraftParameterAdjustment } from "./generationAuthoredDuration";
+import type { GenerationPlanningCoreDependencies } from "./generationPlanningDependencies";
 import { admitExplicitModeInputs, normalizeAuthoredCandidate, normalizeVideoCandidate, seedVideoCandidateAspect, stripParametersNotAccepted, videoCompileOptions } from "./mcpGenerationVideoResolve";
-import { admitShotIdentity, declaredModeForModel, resolvePatchedModel, type ResolveAssetReferenceIdentity, type SemanticGenerationCandidateDeps } from "./semanticGenerationCandidate";
+import { admitShotIdentity, declaredModeForModel, pinAssetReference, resolvePatchedModel, type ResolveAssetReferenceIdentity, type SemanticGenerationCandidateDeps } from "./semanticGenerationCandidate";
 import { refuseArgument } from "./transportFailure";
 import type { ModuleRegistry } from "./moduleRegistry";
 import type { VideoModelCandidate } from "../shared/videoCapabilities/recommendation";
@@ -14,11 +15,25 @@ import { resolveModelArchetype } from "../shared/modelArchetypes";
 import { modeTransportFor } from "../shared/videoCapabilities/modeTransport";
 import { statedMode } from "../shared/modelArchetypes/modeForInputs";
 import type { ResolvedModelName } from "../shared/agentCapabilities/modelHandle";
+import { generationCandidateSchema } from "../shared/agentCapabilities/generationPlanSchemas";
 import { generationTaskReference } from "../shared/agentCapabilities/taskReference";
 import { mergeNamedParameters, parameterChanges } from "../shared/generationParameterPatch";
 import type { ReferenceDemand } from "../shared/canvas/edgeAdmission";
 import { resolveAnchorIds } from "../shared/visualAnchorKind";
 import { resolveGenerationPatchTarget } from "../productionRun/productionGenerationPlanEdits";
+
+/** patch 入口的参考素材身份补齐。与 create 那条同一个解析器，只是调用点不同。 */
+export function resolvePatchReferencesFor(
+  deps: Pick<GenerationPlanningCoreDependencies, "resolveAssetReferenceIdentity">,
+  projectId: string,
+  value: unknown,
+): PlanCandidate["references"] {
+  if (!Array.isArray(value)) refuseArgument("references must be an array of asset ids.");
+  const resolve = deps.resolveAssetReferenceIdentity;
+  return generationCandidateSchema.shape.references.parse(
+    value.map((item) => pinAssetReference(item, resolve ? (assetId: string) => resolve(projectId, assetId) : undefined)),
+  ) as PlanCandidate["references"];
+}
 
 /** 读盘归一只需要草稿的这几样（避免把 handler 的大类型拖进来）。 */
 type GenerationOperationLike = {
