@@ -23,7 +23,8 @@ import { BoundedResponseError, readBoundedResponseBytes } from "./boundedRespons
 import { providerDispatcher } from "../providerNetwork";
 import { declaredContentLength } from "../hardenedFetch";
 import { PROVIDER_MEDIA_IDLE_TIMEOUT_MS, providerMediaFileRetrievalTotalMs } from "../shared/assets/providerMediaRetrievalBudget";
-import { createFreshConnectionDispatcher } from "../systemProxy";
+import { createFreshConnectionDispatcher, leaveTimingToCaller } from "../systemProxy";
+import { VENDOR_SUBMIT_TIMEOUT_MS } from "../shared/vendorSubmitTimeout";
 import type { Dispatcher } from "undici";
 import { authorizeSubmitDestination } from "./vendorOutboundGuard";
 import { isTransportLevelFailure, outboundRequestWasNeverWritten } from "../outboundDispatchEvidence";
@@ -33,9 +34,8 @@ export { VENDOR_ERROR_IPC_MARKER, VendorRequestError, categorizeVendorFailure, e
 export type { VendorErrorCategory, VendorErrorStructured } from "../shared/vendorFailure";
 
 // 单次 vendor HTTP 请求的硬超时（堵无界阻塞 P2 根因：此前裸 fetch 无 timeout，vendor 一 hang
-// 整条生成链 await 死，外部 MCP 端跟着永久转圈）。一次往返足够慢的同步图生成也走得完；异步 vendor
-// 首调返 queued 后由 core.ts 轮询循环（240s/300s）接管，故这里只兜「单次请求别永久挂死」。
-// 可经 NOMI_VENDOR_HTTP_TIMEOUT_MS 调（大模型同步出图慢可调大）。
+// 整条生成链 await 死，外部 MCP 端跟着永久转圈）。这里是查询、取消、小请求的那一档；付费提交另一档
+// （同步出图要画几分钟才回话）。经 NOMI_VENDOR_HTTP_TIMEOUT_MS 可调，两档一起压。
 const DEFAULT_VENDOR_HTTP_TIMEOUT_MS = 120_000;
 export const DEFAULT_VENDOR_RESPONSE_MAX_BYTES = 8 * 1024 * 1024;
 export const MEDIA_VENDOR_RESPONSE_MAX_BYTES = Math.ceil((25 * 1024 * 1024 * 4) / 3) + 1024 * 1024;
@@ -51,10 +51,11 @@ export function vendorResponseLimitForKind(kind: string): number {
     : DEFAULT_VENDOR_RESPONSE_MAX_BYTES;
 }
 
-/** 付费提交 / 供应商请求的响应超时（含读响应体）。付费提交的另一条传输（目录供应商）读同一个值。 */
-export function vendorHttpTimeoutMs(): number {
+/** 供应商请求的响应超时（含读响应体）。付费提交等得更久（`VENDOR_SUBMIT_TIMEOUT_MS`）；环境变量两种都压得住。 */
+export function vendorHttpTimeoutMs(paidSubmit?: boolean): number {
   const raw = Number(process.env.NOMI_VENDOR_HTTP_TIMEOUT_MS);
-  return Number.isFinite(raw) && raw > 0 ? raw : DEFAULT_VENDOR_HTTP_TIMEOUT_MS;
+  if (Number.isFinite(raw) && raw > 0) return raw;
+  return paidSubmit ? VENDOR_SUBMIT_TIMEOUT_MS : DEFAULT_VENDOR_HTTP_TIMEOUT_MS;
 }
 
 function callerCancellation(signal?: AbortSignal): Error | null {
@@ -123,6 +124,8 @@ type VendorRequestBaseOptions = {
   maxResponseBytes?: number;
   fetchImpl?: typeof fetch;
   retryOnNotWritten?: boolean;
+  /** 这一发是付费提交（供应商收下就开始画、开始扣钱），不是查询、取消或下载。由组装请求的那一方点名。 */
+  paidSubmit?: boolean;
   idempotencyHeader?: string;
   logicalSuccessCodes?: readonly (number | string)[];
 };
@@ -190,7 +193,7 @@ async function requestVendor(
   // 抛 auth 类（不可重试）+ 说人话的 upstreamMsg，让错误卡指向「重新粘贴密钥」而非网络。
   const headerFailure = illegalHeaderRequestError(requestHeaders, { vendorKey: vendor.key, method: upperMethod, url: diagnosticUrl });
   if (headerFailure) throw headerFailure;
-  const timeoutMs = vendorHttpTimeoutMs();
+  const timeoutMs = vendorHttpTimeoutMs(options.paidSubmit);
   const networkMessage = (error: unknown) => redactRequestMessage(
     networkFailureDetails(error)?.message ?? (error instanceof Error ? error.message : String(error)),
     256,
@@ -261,11 +264,13 @@ async function requestVendor(
         }
         // 经 vendorBaseFallback：主域被墙（连接从未建立）→ 零额度探测官方备用域 → 换线重发一次。
         // 仅连接层安全码触发重发；统一出口额外允许的预写重发也最多一轮。
+        // 提交要等的时间比出网库缺省的响应头时限（300 秒）长：这一发只认上面那一个定时器。
+        const route = dispatcher ?? freshDispatcher;
         received = await fetchRequest(finalUrl, {
           method: upperMethod,
           headers: requestHeaders,
           signal: controller.signal,
-          ...(dispatcher ?? freshDispatcher ? { dispatcher: dispatcher ?? freshDispatcher } : {}),
+          ...(route ? { dispatcher: options.paidSubmit ? leaveTimingToCaller(route) : route } : {}),
           ...(hasBody ? { body: bodyInit } : {}),
         });
         if (responseKind === "file" && received.ok) {

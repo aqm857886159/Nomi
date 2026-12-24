@@ -334,6 +334,7 @@ export async function runCustomCallScript(input: {
     return record(method, url, body, async () => {
       const wire = await requestBinary(vendor, apiKey, method, url, headers, init.query || {}, body, controller.signal, {
           maxResponseBytes: vendorResponseLimitForKind(input.model.kind),
+          paidSubmit: !["GET", "HEAD"].includes(method.toUpperCase()),
         });
       const response = decodeCustomCallHttpResponse(wire);
       input.onHttpResponse?.({ method, url, requestHash, contentType: wire.contentType }, response);

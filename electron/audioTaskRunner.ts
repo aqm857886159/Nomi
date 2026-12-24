@@ -112,7 +112,7 @@ async function runDoubaoUnidirectionalTts(input: AudioTaskInput, op: HttpOperati
       {},
       body,
       undefined,
-      { maxResponseBytes: MAX_AUDIO_BYTES },
+      { maxResponseBytes: MAX_AUDIO_BYTES, paidSubmit: true },
     )).bytes;
   } catch (error: unknown) {
     if (isRedirectRefusal(error)) throw Object.assign(new Error(desktopT("network.credentialRedirect")), { cause: error });
@@ -202,7 +202,7 @@ async function runTranscribe(input: AudioTaskInput): Promise<TaskResult> {
     send: async (form) => {
       const headers = Object.fromEntries(Object.entries(built.headers).filter(([key]) => key.toLowerCase() !== "content-type"));
       try {
-        return await requestMultipart(vendor, apiKey, built.url, headers, built.query, form);
+        return await requestMultipart(vendor, apiKey, built.url, headers, built.query, form, undefined, { paidSubmit: true });
       } catch (error: unknown) {
         if (isRedirectRefusal(error)) throw Object.assign(new Error(desktopT("network.credentialRedirect")), { cause: error });
         if (error instanceof VendorRequestError && error.structured.httpStatus) {

@@ -14,6 +14,7 @@
 //      正在等的那个 IPC 留在后台（主进程侧自己的时限会让它结束），不再有人听它的结果。
 import type { GenerationProgressPhase } from '../../observability/narrate'
 import { PROVIDER_MEDIA_RETRIEVAL_MAX_MS } from '../../../../electron/shared/assets/providerMediaRetrievalBudget'
+import { VENDOR_SUBMIT_TIMEOUT_MS } from '../../../../electron/shared/vendorSubmitTimeout'
 import i18n from '../../../i18n'
 
 const MINUTE_MS = 60_000
@@ -44,6 +45,12 @@ export const MEDIA_TRANSFER_STEP_MAX_MS = PROVIDER_MEDIA_RETRIEVAL_MAX_MS + 2 * 
  */
 export type DeadlineExpiry = 'recoverable' | 'fail-uncharged' | 'fail-maybe-charged'
 
+/**
+ * 提交那一步 = 上传参考素材 + 付费请求。声明了幂等键的接法超时后会原样再发一次，所以按两个提交时限算，
+ * 再留上传的余量；不能比主进程先放弃。
+ */
+export const SUBMIT_STEP_MAX_MS = Math.max(MEDIA_TRANSFER_STEP_MAX_MS, 2 * VENDOR_SUBMIT_TIMEOUT_MS + 2 * MINUTE_MS)
+
 export type PhaseDeadline = Readonly<{ maxMs: number; onExpiry: DeadlineExpiry }>
 
 export const GENERATION_PHASE_DEADLINE: Readonly<Record<GenerationProgressPhase, PhaseDeadline>> = {
@@ -52,7 +59,7 @@ export const GENERATION_PHASE_DEADLINE: Readonly<Record<GenerationProgressPhase,
   // 解析模型，外加视频接力抽帧（抽帧可能要先把源视频取回来）。
   resolving: { maxMs: MEDIA_TRANSFER_STEP_MAX_MS, onExpiry: 'fail-uncharged' },
   // 提交：上传参考素材 + 付费请求。同步模型在这一步里就把结果取回落地——那时主进程广播，节点切到 finalizing。
-  requesting: { maxMs: MEDIA_TRANSFER_STEP_MAX_MS, onExpiry: 'fail-maybe-charged' },
+  requesting: { maxMs: SUBMIT_STEP_MAX_MS, onExpiry: 'fail-maybe-charged' },
   waiting: { maxMs: POLL_TICK_MAX_MS, onExpiry: 'recoverable' },
   generating: { maxMs: POLL_TICK_MAX_MS, onExpiry: 'recoverable' },
   'still-generating': { maxMs: POLL_TICK_MAX_MS, onExpiry: 'recoverable' },

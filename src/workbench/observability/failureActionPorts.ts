@@ -66,7 +66,7 @@ const nextFrame = () => new Promise<void>((resolve) => { requestAnimationFrame((
 const REFOCUS_EVERY_FRAMES = 30
 
 /**
- * 从别处（任务中心）对某个节点「换个模型」：`focus` 把画布带到这个节点（切到画布、选中、居中——画布只渲染看得见的节点），
+ * 对某个节点「换个模型」（节点失败卡、任务中心）：`focus` 让这个节点的底栏出现（任务中心：切到画布、选中、居中——画布只渲染看得见的节点；节点卡：选中），
  * 等它那颗模型下拉真出现再点开；约 2 秒内没出现就停在节点上（人已经到了对的地方），不编报错。
  */
 export async function openNodeModelPickerWhenReady(nodeId: string, options: Readonly<{
@@ -78,7 +78,8 @@ export async function openNodeModelPickerWhenReady(nodeId: string, options: Read
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
     const node = document.querySelector(`[data-node-id="${CSS.escape(nodeId)}"]`)
     if (modelPickerIn(node)) return openModelPickerIn(node)
-    if (!node && attempt % REFOCUS_EVERY_FRAMES === 0) focus(nodeId)
+    // 节点在屏上但没选中时，底栏（模型下拉住在那里）没挂载——同样要先对焦。
+    if (attempt % REFOCUS_EVERY_FRAMES === 0) focus(nodeId)
     await waitFrame()
   }
   return false
