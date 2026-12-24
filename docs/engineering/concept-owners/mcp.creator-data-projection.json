@@ -1,0 +1,60 @@
+{
+  "name": "External MCP creator-authored project data projection",
+  "subject": "mcp.creator-data-projection",
+  "lifecycle": "projection",
+  "authority_kind": "projection",
+  "trust_domain": "main",
+  "fact_kind": "projection",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/capabilityCore/mcpOperationResult.ts",
+    "symbol": "operationOutcome"
+  },
+  "write_api": [
+    {
+      "path": "electron/capabilityCore/mcpOperationResult.ts",
+      "symbol": "operationOutcome"
+    },
+    {
+      "path": "electron/capabilityCore/mcpOperationResult.ts",
+      "symbol": "publicRunData"
+    },
+    {
+      "path": "electron/capabilityCore/mcpOperationResult.ts",
+      "symbol": "projectArtifactData"
+    },
+    {
+      "path": "electron/productionRun/productionRunProjectionSanitizer.ts",
+      "symbol": "creatorSummary"
+    },
+    {
+      "path": "electron/capabilityCore/mcpOperationResult.ts",
+      "symbol": "publicDirectionCandidates"
+    }
+  ],
+  "forbidden_derivations": [
+    {
+      "symbol": "safeExternalText",
+      "kind": "definition",
+      "why": "Author summaries preserve the original text and diagnostics use sanitizeCapabilityErrorText."
+    },
+    {
+      "symbol": "safeArtifactValue",
+      "kind": "definition",
+      "why": "Artifact bodies are creator-authored data and must not be scanned for credentials or secret-like object keys."
+    }
+  ],
+  "parity_test": "electron/capabilityCore/mcpSelfHealing.test.ts",
+  "allowed_consumers": [
+    "electron/capabilityCore/mcpProtocol.ts",
+    "electron/capabilityCore/mcpToolResults.ts",
+    "electron/capabilityCore/mcpProtocolResources.ts",
+    "electron/capabilityCore/mcpToolResultsArtifact.ts",
+    "electron/capabilityCore/mcpToolResultsRunRead.ts",
+    "electron/capabilityCore/mcpToolResultsRunActions.ts",
+    "electron/productionRun/productionRunProjections.ts",
+    "electron/productionRun/productionRunProjectionSanitizer.ts"
+  ],
+  "since": "2026-12-24",
+  "notes": "Contract docs/fixes/2026-12-24-mcp-creator-data-verbatim.root-cause.json. Author ownership follows the envelope; diagnostic message redaction remains owned by diagnostics.generation-error-copy. External MCP agents are explicitly connected by the creator to read/edit their own project data."
+}

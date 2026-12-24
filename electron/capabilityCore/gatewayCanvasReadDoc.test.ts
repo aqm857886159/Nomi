@@ -1,21 +1,26 @@
 import fs from 'node:fs'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { createDiskGateway, createRendererGateway } from './gateway'
+import { createProjectGateway } from './gateway'
 
 const io = vi.hoisted(() => ({
-  readProject: vi.fn(),
-  saveProject: vi.fn(),
+  readProjectAsync: vi.fn(),
+  updateProject: vi.fn(),
   requestRenderer: vi.fn(),
+  presence: 'closed' as 'open' | 'closed',
 }))
 
 vi.mock('../projects/repository', () => ({
-  readProject: io.readProject,
-  saveProject: io.saveProject,
+  readProjectAsync: io.readProjectAsync,
+  updateProject: io.updateProject,
 }))
 
 vi.mock('./rendererBridge', () => ({
   requestRenderer: io.requestRenderer,
+}))
+
+vi.mock('./canvasReadSurfaceRuntime', () => ({
+  canvasReadSurfaceRuntime: { registry: { projectPresence: () => io.presence, lifecycleVersion: () => 0 } },
 }))
 
 const RAW_DOCUMENT = {
@@ -33,22 +38,30 @@ const RAW_DOCUMENT = {
 }
 
 describe('ProjectGateway raw canvas document port', () => {
+  beforeEach(() => vi.clearAllMocks())
+
   it('does not relabel an external canvas edit as a delayed renderer save', async () => {
-    io.readProject.mockReturnValue({ payload: { generationCanvas: structuredClone(RAW_DOCUMENT), generationCanvasScopeStamp: { epoch: 'renderer', seq: 4 } } })
-    const gateway = createDiskGateway('project-a')
+    io.presence = 'closed'
+    const onDisk = { payload: { generationCanvas: structuredClone(RAW_DOCUMENT), generationCanvasScopeStamp: { epoch: 'renderer', seq: 4 } } }
+    io.readProjectAsync.mockResolvedValue(onDisk)
+    let saved = onDisk.payload
+    io.updateProject.mockImplementation(async (_id: string, change: (current: typeof onDisk) => typeof onDisk) => (saved = change(structuredClone(onDisk)).payload))
+    const gateway = createProjectGateway('project-a')
     const base = await gateway.readDoc()
     await gateway.apply({ ...base, nodes: base.nodes.map(node => ({ ...node, prompt: 'external edit' })) }, base)
-    const saved = io.saveProject.mock.lastCall?.[1].payload
     expect(saved.generationCanvas.nodes[0].prompt).toBe('external edit')
     expect(saved.generationCanvasScopeStamp).toBeUndefined()
   })
 
   it('keeps disk and renderer raw reads for write read-modify-write without becoming canvas.read projection', async () => {
-    io.readProject.mockReturnValue({ payload: { generationCanvas: structuredClone(RAW_DOCUMENT) } })
+    io.readProjectAsync.mockResolvedValue({ payload: { generationCanvas: structuredClone(RAW_DOCUMENT) } })
     io.requestRenderer.mockResolvedValue(structuredClone(RAW_DOCUMENT))
 
-    const disk = await createDiskGateway('project-a').readDoc()
-    const renderer = await createRendererGateway('project-a').readDoc()
+    const gateway = createProjectGateway('project-a')
+    io.presence = 'closed'
+    const disk = await gateway.readDoc()
+    io.presence = 'open'
+    const renderer = await gateway.readDoc()
 
     // Domain repair adds a stable number while retaining the private RMW payload.
     const repaired = { ...RAW_DOCUMENT, nodes: [{ ...RAW_DOCUMENT.nodes[0], shotIndex: 1 }] }
@@ -56,7 +69,7 @@ describe('ProjectGateway raw canvas document port', () => {
     expect(renderer).toEqual(repaired)
     expect(JSON.stringify(disk)).toContain('private-rmw-data')
     expect(JSON.stringify(renderer)).toContain('private-rmw-data')
-    expect(io.readProject).toHaveBeenCalledWith('project-a')
+    expect(io.readProjectAsync).toHaveBeenCalledExactlyOnceWith('project-a')
     expect(io.requestRenderer).toHaveBeenCalledWith(
       'canvas.read-doc',
       { projectId: 'project-a' },

@@ -1,79 +1,72 @@
-# 方向检查：同一件事在几处各猜各的（本篇记第一、五刀：等多久与换模型）
+# 方向检查：零参数请求体静默跳过参考护栏（RW）
 
-**这一处的全图在哪**：`docs/plan/2026-11-22-gen-chain-s4.md`（上游回错归码）；本页只讲「等多久」，交接处表外。
+**这一处的全图在哪**：交接处见 `docs/engineering/concept-owners/generation.headless-reference-key-projection.json`（`electron/catalog/referenceReachability.ts`、`electron/catalog/taskParamsGuard.ts` 与 `electron/shared/generationLowering/`）。引擎 A（`electron/runtime.ts:331`）与引擎 B（`electron/capabilityCore/apimartGenerationProvider.ts:236`）在发请求前都经 `taskParamsGuard.ts` 的第三闸核「连上的参考到底发不发得出去」；渲染层参考槽收窄与门禁共用 `referenceReachability.ts` 的 `modeSlotReach`。
 
 ### 0. 一句话根因
 
-一发付费提交外面套着三个互不知道的时限（请求定时器、出网库响应头时限、渲染层阶段时限），数字是为「查一次」定的，提交和查询共用同一个。
+第三闸和槽承载力判据把「没有可检请求体（`undefined` / `null`）」与「有可检请求体但没引用任何 `{{request.params.*}}`（如 `{ model: "{{model.modelKey}}", prompt: "{{request.prompt}}" }`）」混成同一个早退条件 `referencedKeys.length === 0`，导致明确不含任何参考位的模板静默放行、丢弃参考图并照常计费。
 
-### 1. 归类表
+### 1. 归类表：bug → 直接原因 → 类
 
-| bug | 直接原因 | 类 |
+| 提交 / bug | 直接原因 | 类 |
 |---|---|---|
-| 图还在画，卡上已说失败 | 提交和查询共用 120 秒 | 一个时限管两种性质不同的请求 |
-| 只改这个数仍会在约 300 秒断 | 出网库缺省响应头时限 | 库的缺省钟没人认领 |
-| 「换个模型」点了没反应 | 错误卡自己找下拉，任务中心那条路另走「对焦再点开」 | 同一个动作两条实现，一条漏了没选中 |
-| 重放一次时渲染层先放弃（推断，读常量） | 渲染层时限是手抄的独立数字 | 两处各记一份 |
+| 自定义 / 极简中转模板 `{ model: "{{model.modelKey}}", prompt: "{{request.prompt}}" }` 附参考图仍成功发包计费 | `electron/catalog/taskParamsGuard.ts:32` 见 `referencedKeys.length === 0` 直接返回 `[]`，跳过所有携带参考的核对 | 把「不可检」与「确认零参数」混为一谈 |
+| UI 参考槽收窄对纯静态 / 零参数模板放行成 `["full", "full"]` | `electron/catalog/referenceReachability.ts:66` 见 `referenced.size === 0` 返回全 `"full"`，与「确知没有任何参考位」相反 | 同一混用口径复制到UI收窄侧 |
+| `imageEditGuardRefusal` 仅用 `typeof effectiveBody !== "undefined"` 判断是否进入第三闸 | 显式传入 `null` 时不会按「无请求体」跳过 | `undefined` 与 `null` 口径不一致 |
 
-### 2. 为什么会一直出现
+### 2. 为什么这一类会一直出现
 
-「等多久」没有按请求性质声明的地方。改法：提交由组装请求的一方点名 `paidSubmit`；提交上限只写一份（`electron/shared/vendorSubmitTimeout.ts`），渲染层时限由它推出；点名的那一发关掉出网库的钟，只剩一个。「换个模型」收成一个口 `openNodeModelPickerWhenReady`（先对焦再点开），错误卡和任务中心共用。三条体验铁律：点击目标上，按钮点了必须真的打开模型选择（本刀修的就是这条）；参数与可选项不涉及。
+历史代码为了避免误伤 `multipart` / `process` / `customCall` 这类没有 HTTP `body` 模板的接入方式，用了 `referencedKeys.length === 0` 作为「看不清就放行（fail-open）」的代理判据。但它同时命中了两件语义相反的事：
+- `createBody === undefined || createBody === null`：真的没有可检请求体（无证据，应放行）；
+- `createBody` 是对象/模板且 `referencedKeys.length === 0`：请求体白纸黑字没有引用任何 `{{request.params.*}}`（有确凿证据表明携带的参考一定进不了请求体，应拒发且零扣费）。
 
-### 3. 不改结构会冒出什么
+#### 三条体验铁律
 
-| 预测 | 怎么验证 |
+落在 **⑫ 点了=以为的**：创作者连了参考图并点生成，以为这次生成会按参考图出结果（或发不出时明确拒发并说清原因）；旧代码静默把参考图丢掉并照常发包计费，直接违反「点了=以为的」。⑩、⑪ 在本缺陷中不适用（UI 层同时随 `modeSlotReach` 收口为 `"none"`，保持单判据一致）。
+
+### 3. 不改结构的话，接下来会冒出什么
+
+| 预测 | 怎么验证（命令或步骤） |
 |---|---|
-| 配了单独代理的服务商仍在 300 秒断 | `vendorSubmitTiming.test.ts` 去掉 `leaveTimingToCaller` 应红 |
-| 新加一种提交路径忘了点名，仍是 120 秒 | `git grep -nE "request(Json\|Binary\|Multipart)\(" electron` 逐处看；忘了退回旧行为，不涉及多花钱 |
+| 任何仅含 `{{model.modelKey}}` 与 `{{request.prompt}}` 的自定义模板带参考图/首尾帧/视频/音频仍会静默退化成纯文生并计费 | 在 `electron/catalog/unreachableReferences.test.ts` 对 `{ model: "{{model.modelKey}}", prompt: "{{request.prompt}}" }` + 任意参考族运行断言，修复前返回 `[]` |
+| 同一模板在 UI 中仍把所有参考槽误标为 `full`，引导用户连线后再在发送前或上游失败 | 在 `electron/catalog/referenceReachability.test.ts` 对 `{ model: "x" }` 跑 `modeSlotReach`，修复前返回 `["full", "full"]` |
+| 含 `{{request.params.size}}` 的模板会拒发，不含它的更小模板却反而放行（单调性破缺） | 对比 `sizeOnlyBody` 与 `zeroParamBody`，修复前前者拦、后者漏 |
 
-### 4. 靶子独立性
+### 4. 靶子独立性检查
 
-本机替身按秒数延迟回图，量请求数与卡面，和实现无关。
+- 旧单测 `unreachableReferences.test.ts:59-61` 与 `referenceReachability.test.ts:78` 曾把 `{ model: "x" }` 钉成「放行 / 全 `full`」，那是把混用代理判据写进了旧期望，属于靶子本身错了。
+- 本次同步翻转这两条旧期望，并新增「不可检请求体（`undefined` / `null`）仍放行」与「零参数可检模板带参考拒发、不带参考放行」正反对照，确保修复不会误伤 `multipart` / `process` / `customCall` 与纯文生请求。
+- 已核全量内置目录审计（`ff44ca475f`）：346 条内置映射中 `noBody = 12`、`zeroRef = 0`，零条内置映射被误伤。`electron/catalog/antigravityCatalog.ts:22` 不在 `applyBuiltinSeeds` 中，按运行态动态生成：其 `text_to_image` 模板为 `{ prompt: "{{request.prompt}}" }`（带参考时应拒发），`image_edit` 模板含 `reference_images: "{{request.params.reference_images}}"`（不受影响）。
 
 ### 5. 这一整块归谁（P0）
 
-这一整块：一次供应商请求等多久
-归谁：我们唯一的主人 electron/vendor/vendorHttp.ts#requestVendor；出网时限用 undici 6.19.8 的 DispatchOptions.headersTimeout / bodyTimeout 与 Dispatcher.compose（https://undici.nodejs.org/#/docs/api/Dispatcher）
-我们哪里绕开了它：electron/systemProxy.ts 的专用分派器用 new Agent() 缺省时限，requestVendor 的定时器以为自己是唯一的钟
+这一整块：发送前与 UI 收窄共用的「这条映射的请求体到底带不带得动本次参考素材」可达性判据。
+归谁：我们自己的唯一判据主人——发送前拦截归 `electron/catalog/taskParamsGuard.ts:26`（`unreachableReferenceLabels` / `imageEditGuardRefusal`），UI 与门禁承载力归 `electron/catalog/referenceReachability.ts:63`（`modeSlotReach`）。
+我们哪里绕开了它：`electron/catalog/taskParamsGuard.ts:32` 与 `electron/catalog/referenceReachability.ts:66` 用 `referencedKeys.length === 0` / `referenced.size === 0` 代替 `createBody === undefined || createBody === null` 做 fail-open，把「确定零参数」漏出了唯一判据。
 
-**成熟实现对照**：OpenAI 官方 SDK 默认 10 分钟（https://github.com/openai/openai-python#timeouts ）；Node 侧用 undici 的逐请求时限关掉库缺省钟，同仓先例 `electron/systemProxy.ts` 私网分派器。
-自写登记 `network-stack`（under-review）：本刀只用 undici 现成接口加 6 行，没有新增网络栈文件，不改代理架构；评估结论仍按该条 `reviewBy` 出。
+**成熟实现对照（必填）**
 
-### 6. 三条路
+- **L1（通用参数与模板校验）**：与 RFC 9457（https://www.rfc-editor.org/rfc/rfc9457.html ）及 axios 错误传递（https://github.com/axios/axios/blob/v1.x/lib/core/AxiosError.js ）一致，结构化区分「缺失/不可检（absent/unknown）」与「存在但空集（present-empty）」，禁止用派生数组长度 0 充当「未提供」信号。
+- **L2（多供应商 AI 网关）**：Vercel AI SDK 的错误与能力契约（https://github.com/vercel/ai/blob/main/packages/provider/src/errors/ai-sdk-error.ts ）只在能力显式未声明时报错，不会在模板明知不消费输入时静默丢弃用户媒体附件并计费。
+- **L3（UI 能力收窄）**：UI 槽位与发送闸门共用同一个 `modeSlotReach` 判据，不在渲染层另写一套特判。
+- 领域约束：Nomi 独有「创作者连线参考图 + 渠道自定义 JSON 模板 + 按镜头扣费」的组合，通用 HTTP 客户端不理解「丢参考后静默成功扣费」这一业务语义，因此在领域唯一判据处收口。
 
-| 选项 | 做什么 | 代价 | 同类还会不会出现 | 风险 | 推荐 |
+### 6. 三条路对比表 + 推荐
+
+| 选项 | 做什么 | 代价 | 选了以后同一类还会不会出现、从哪出现 | 风险 | 推荐 |
 |---|---|---|---|---|---|
-| 沿原方向修 | 只把 120 改 600 | 1 行 | 会，300 秒那个钟还在；查询也跟着变慢 | 假绿 | 否 |
-| 换一种做法 | 按请求性质声明，一个钟 | 约 50 行 | 只会在新提交路径忘点名时出现，退回旧行为 | 幂等接法最长 20 分钟 | 是 |
-| 删掉 | 去掉请求定时器 | 少几行 | 服务商挂死就永远转 | 卡死 | 否 |
+| 沿原方向修 | 在 `runtime.ts` / 引擎 B 外层再补一层「零参数模板检查」 | 双份判据，UI 收窄仍漂移 | 会：新入口或 `modeSlotReach` 仍按 `size === 0` 放行 | 漂移加剧 | 否 |
+| 换一种做法 | 在唯一判据 `taskParamsGuard.ts` 与 `referenceReachability.ts` 把 fail-open 精确收窄为 `createBody === undefined \|\| createBody === null`，并将 `referenced.size === 0` 明确归为拒发 / `none` | 需翻转 2 条钉住旧漏洞的单测并补齐反例 | 不会：可检体零参数与可检体仅 `size` 走同一条集合包含判定，无第二口径 | 已核内置 346 条映射 0 误伤；`multipart`/`process`/`customCall`（`undefined`/`null`）仍放行 | 是 |
+| 删掉 | 删除 fail-open 分支（连 `undefined` / `null` 也拒发） | 较小 | 会误伤全部无 `body` 的 `multipart`、`process` 与 `customCall` 渠道 | 高：破坏已知真机跑通通道 | 否 |
 
 ### 7. 用户要权衡的核心
 
-慢图能收回来，代价是真挂死的提交最多 10 分钟（带幂等键 20 分钟）后才说。
+宁可在明确没有参考位的模板上零扣费拒发并说清原因，也绝不把创作者连上的参考图静默丢掉还照常花钱。
 
-## 类根因复盘：脚本停不下来，取回时又把它跑了七遍（同一 PR 第二次验收不过）
+## 特征测试清单（动结构前先锁住）
 
-现象（验收线量的）：脚本发出 1 次付费请求、收到回话后死循环。点下去 78 秒才收场，主进程卡住 7 次、每次约 10 秒，付费请求始终 1 次；点「重新取回」又卡 9.8 秒。
-
-类根因：「这个错再试一次会不会变」没有唯一的回答处。取回（`acceptedTaskResult`）和提交出口（`submissionOutbox`）各写一句「是不是坏图」，别的错默认再试；中断脚本又借了 `timeout` 这个名字，和「等服务商超时」（再试会变）分不开。本该在设计时拦住：加「10 秒中断」这种新错时，没有任何地方要求回答它归哪边。
-
-取回会遇到的错（回话已经存下之后）：
-
-| 错 | 再试会不会变 | 归哪边 |
-|---|---|---|
-| 连接停用、没有密钥、地址改了 | 会（用户改好就通） | 再试 |
-| 查询断网、5xx、429 | 会 | 再试 |
-| 结果里暂时读不出产物 | 可能（服务商补上） | 再试 |
-| 下载中断、链接暂时拒绝 | 多半会 | 再试 |
-| 本机写盘失败 | 会（腾出空间） | 再试 |
-| 产物解不开、类型不对（坏图） | 不会 | 收场 |
-| 脚本停不下来 | 不会（同一份脚本、同一份回话） | 收场（本次补上） |
-| 脚本总时限到（在等服务商） | 会 | 再试 |
-| 取消 | 会 | 再试 |
-| 脚本运行时抛错 | 多半不会，但脚本可能又去查了一次服务商 | 再试（不改现状） |
-| 脚本重放时要发一笔新的写请求 | 不会；不卡主进程、不花钱 | 再试（不改现状，已报协调） |
-| 脚本语法错 | 回话到了以后不会出现（同一份脚本刚跑过） | 不适用 |
-
-默认归「再试」。理由：收据是拿回已付费结果的唯一凭据，错判成收场是丢钱、找不回；错判成再试只是多等。例外是再试本身伤人（卡住整个应用）或结果注定一样，这种必须点名。
-
-下次加一种错怎么不能漏答：沙箱的错误种类是封闭类型，`paidSubmissionReceipt.ts` 用 `Record<种类, …>` 逐一回答，加一种不答 typecheck 就红；两处取回路径只问这一个函数。边界：沙箱之外新造的错误类没有类型能强制，走默认（再试）。
+- `electron/catalog/unreachableReferences.test.ts`（已翻转旧漏洞断言，新增零参数模板 × 5 种参考族、`sizeOnly` 对照、`undefined`/`null` 放行）
+- `electron/catalog/referenceReachability.test.ts`（已翻转 `{ model: "x" }` 为 `["none", "none"]`，新增 `undefined`/`null` → `["full", "full"]`）
+- `electron/runtime.referenceSelection.test.ts`（引擎 A：零参数模板带参考拒发且 0 HTTP 请求，纯文生照常发 1 次）
+- `electron/capabilityCore/apimartGenerationProvider.test.ts`（引擎 B：零参数模板带参考发送前拒发且 0 HTTP 请求，纯文生照常发 1 次）
+- `electron/providerAdapter/relayConformanceShapes.integration.test.ts`（`multipart` / `process` 形状不误伤）

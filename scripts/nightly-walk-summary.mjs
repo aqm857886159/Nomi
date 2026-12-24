@@ -243,7 +243,8 @@ export function summarizeRows(rows, readLog = () => null, options = {}) {
 export const FAILURE_SHOT_DIRS = Object.freeze(['artifacts/feel', 'tests/ux/shots'])
 export function collectFailureShots({ root = repoRoot, scratch = os.tmpdir(), walk, status, since, into }) {
   if (!walk || !into || ![status, since].every((value) => /^\d+$/.test(String(value)))) throw new Error('用法：--failure-shots <归档目录> <走查> <退出码> <开跑毫秒>')
-  if (walkVerdict(status) !== 'red') return []
+  // 点名跑（工作流给了 WALKS）绿的也收，好让人看图。
+  if (!process.env.WALKS && walkVerdict(status) !== 'red') return []
   const fresh = (file) => fs.statSync(file).mtimeMs >= Number(since)
   const inCheckout = (file) => { const relative = path.relative(root, file); return relative !== '' && !relative.startsWith(`..${path.sep}`) && relative !== '..' && !path.isAbsolute(relative) }
   const sheetShots = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')).map((record) => record?.screenshot).filter((shot) => typeof shot === 'string') } catch { return [] } }

@@ -1,4 +1,4 @@
-import { safeExternalText } from './productionRunProjectionSanitizer'
+import { sanitizeCapabilityErrorText } from '../shared/agentCapabilities/capabilityErrorProjection'
 import { buildProductionDeepLink } from './productionDeepLink'
 import { safeProjectRelativePath, type ArtifactProjection } from './artifactProjection'
 import type { ProductionArtifact, ProductionRun } from './productionRunTypes'
@@ -119,7 +119,7 @@ export function metadataProjection(run: ProductionRun, artifact: ProductionArtif
     ...(artifact.source ? { source: artifact.source } : {}),
     ...(artifact.parentArtifactId ? { parentArtifactId: artifact.parentArtifactId } : {}),
     ...(artifact.retryCount !== undefined ? { retryCount: artifact.retryCount } : {}),
-    ...(artifact.retryReason ? { retryReason: safeExternalText(artifact.retryReason) } : {}),
+    ...(artifact.retryReason ? { retryReason: sanitizeCapabilityErrorText(artifact.retryReason, 500) } : {}),
     ...(artifact.contentHash ? { contentHash: artifact.contentHash } : {}),
     ...(artifact.sourceArtifactId ? { sourceArtifactId: artifact.sourceArtifactId } : {}),
     ...(artifact.sourceVersion !== undefined ? { sourceVersion: artifact.sourceVersion } : {}),

@@ -16,6 +16,7 @@ import { sendFeedbackReport } from './feedbackSend'
 import * as queue from '../telemetry/intakeQueue'
 import * as client from '../telemetry/intakeClient'
 import { SETTINGS_ROOT_ENV } from '../settings/settingsRoot'
+import { buildWorld, damageWorldFile } from '../../tests/world'
 import { zhFeedbackReport, enFeedbackReport } from '../../src/i18n/locales/feedbackReport'
 
 vi.mock('electron', () => ({ app: { isPackaged: true }, ipcMain: { handle: vi.fn() } }))
@@ -160,8 +161,8 @@ describe('反馈出站收尾合同', () => {
     fs.rmSync(root, { recursive: true, force: true })
   })
   const plantTwo = () => {
-    queue.enqueueIntake('feedback', { old: 1 })
-    queue.enqueueIntake('feedback', { old: 2 })
+    queue.enqueueIntake({ old: 1 })
+    queue.enqueueIntake({ old: 2 })
   }
   const denyReads = (code: string) => {
     const read = fs.readFileSync.bind(fs)
@@ -169,6 +170,13 @@ describe('反馈出站收尾合同', () => {
       if (args[0] === file) throw Object.assign(new Error('synthetic read failure'), { code })
       return read(...args)
     })
+  }
+
+  const readPending = (): Array<{ payload: unknown }> => {
+    try {
+      const raw = JSON.parse(fs.readFileSync(file, 'utf8')) as { pending?: Array<{ payload: unknown }> }
+      return Array.isArray(raw.pending) ? raw.pending : []
+    } catch { return [] }
   }
 
   it.each(['EACCES', 'EBUSY', 'EPERM', 'EIO'])('Q1 %s: 读不了时新反馈失败，旧件按字节保留，恢复后能补发', async (code) => {
@@ -180,11 +188,11 @@ describe('反馈出站收尾合同', () => {
     unreadable.mockRestore()
     expect(result).toEqual({ ok: false, reason: 'failed' })
     expect(fs.readFileSync(file)).toEqual(before)
-    expect(queue.readIntakeQueue('feedback')).toHaveLength(2)
+    expect(readPending()).toHaveLength(2)
     post.mockResolvedValue({ id: 'fake-receipt' })
-    await queue.flushIntakeQueue('feedback')
+    await queue.flushIntakeQueue()
     expect(post.mock.calls.slice(1).map((call) => call[1])).toEqual([{ old: 1 }, { old: 2 }])
-    expect(queue.readIntakeQueue('feedback')).toHaveLength(0)
+    expect(readPending()).toHaveLength(0)
   })
 
   it('Q2: 送达出账时读不了，旧件不少，自动补发不抛异常', async () => {
@@ -195,26 +203,27 @@ describe('反馈出站收尾合同', () => {
       return { id: 'fake-receipt' }
     })
     const result = await sendFeedbackReport(await report(undefined, undefined), { waitMs: 100 })
-    await queue.flushIntakeQueue('feedback')
+    await queue.flushIntakeQueue()
     unreadable?.mockRestore()
     expect(result).toMatchObject({ ok: true, queued: false })
-    expect(queue.readIntakeQueue('feedback').map((item) => item.payload)).toEqual(expect.arrayContaining([{ old: 1 }, { old: 2 }]))
+    expect(readPending().map((item) => item.payload)).toEqual(expect.arrayContaining([{ old: 1 }, { old: 2 }]))
   })
 
   it('Q3: JSON 损坏原样留底，新反馈可入队', () => {
-    const broken = '{ broken json'
-    fs.writeFileSync(file, broken)
-    queue.enqueueIntake('feedback', { fresh: true })
-    expect(queue.readIntakeQueue('feedback').map((item) => item.payload)).toEqual([{ fresh: true }])
+    const world = buildWorld({ builtinSeeds: false, projects: [], settingsDir: root, feedbackQueue: [{ old: 1 }] })
+    const damaged = damageWorldFile(world, 'intake-queue-feedback.json', 'invalid-json')
+    const broken = fs.readFileSync(damaged, 'utf8')
+    queue.enqueueIntake({ fresh: true })
+    expect(readPending().map((item) => item.payload)).toEqual([{ fresh: true }])
     const backups = fs.readdirSync(root).filter((name) => name.startsWith('intake-queue-feedback.json.') && name.endsWith('.corrupt'))
     expect(backups).toHaveLength(1)
     expect(fs.readFileSync(path.join(root, backups[0]), 'utf8')).toBe(broken)
   })
 
   it('Q4: 文件不存在照常从空队列入队', () => {
-    expect(queue.readIntakeQueue('feedback')).toEqual([])
-    queue.enqueueIntake('feedback', { fresh: true })
-    expect(queue.readIntakeQueue('feedback').map((item) => item.payload)).toEqual([{ fresh: true }])
+    expect(readPending()).toEqual([])
+    queue.enqueueIntake({ fresh: true })
+    expect(readPending().map((item) => item.payload)).toEqual([{ fresh: true }])
   })
 
   it('S1: 默认不勾内容，摘要里的未知 host、路径、假密钥在整包零命中', async () => {
@@ -273,7 +282,7 @@ describe('旧包补发：真实旧 builder 产物与新包共用发送前口', (
     vi.spyOn(client, 'intakeConfigured').mockReturnValue(true)
     vi.spyOn(logger, 'logWarn').mockImplementation(() => undefined)
     registerFeedbackIpc()
-    await queue.flushIntakeQueue('feedback')
+    await queue.flushIntakeQueue()
   })
   afterEach(() => {
     queue.resetIntakeQueueTimers()
@@ -303,8 +312,8 @@ describe('旧包补发：真实旧 builder 产物与新包共用发送前口', (
     expect(old.attachments[ITEMS.modelCatalog]).not.toHaveProperty('mappingsOmitted')
     expect(old.attachments[ITEMS.modelCatalog]).toBeTruthy()
     const post = vi.spyOn(client, 'postIntake').mockResolvedValue({ id: 'fake-receipt' })
-    queue.enqueueIntake('feedback', old)
-    await queue.flushIntakeQueue('feedback')
+    queue.enqueueIntake(old)
+    await queue.flushIntakeQueue()
     expect(post).toHaveBeenCalledTimes(1)
     const sent = post.mock.calls[0][1] as FeedbackReportPayload
     expect(sent.attachments).not.toHaveProperty(ITEMS.modelCatalog)
@@ -324,8 +333,8 @@ describe('旧包补发：真实旧 builder 产物与新包共用发送前口', (
     expect(typeof projected.modelsOmitted).toBe('number')
     expect(typeof projected.mappingsOmitted).toBe('number')
     const post = vi.spyOn(client, 'postIntake').mockResolvedValue({ id: 'fake-receipt' })
-    queue.enqueueIntake('feedback', fresh)
-    await queue.flushIntakeQueue('feedback')
+    queue.enqueueIntake(fresh)
+    await queue.flushIntakeQueue()
     expect(post.mock.calls[0][1]).toEqual(fresh)
     expect(JSON.stringify(post.mock.calls[0][1])).toBe(JSON.stringify(fresh))
   })
@@ -335,7 +344,7 @@ describe('旧包补发：真实旧 builder 产物与新包共用发送前口', (
     expect(fresh.attachments[ITEMS.modelCatalog]).toMatchObject({ modelsOmitted: 0, mappingsOmitted: 0 })
     const post = vi.spyOn(client, 'postIntake').mockResolvedValue({ id: 'fake-receipt' })
     expect(await sendFeedbackReport(fresh)).toMatchObject({ ok: true, queued: false, trimmed: false })
-    await queue.flushIntakeQueue('feedback')
+    await queue.flushIntakeQueue()
     expect(post.mock.calls[0][1]).toEqual(fresh)
   })
 
@@ -346,8 +355,8 @@ describe('旧包补发：真实旧 builder 产物与新包共用发送前口', (
     const old = legacyReport(legacyCatalogs[0])
     Object.assign(old.attachments[ITEMS.modelCatalog] as object, counters)
     const post = vi.spyOn(client, 'postIntake').mockResolvedValue({ id: 'fake-receipt' })
-    queue.enqueueIntake('feedback', old)
-    await queue.flushIntakeQueue('feedback')
+    queue.enqueueIntake(old)
+    await queue.flushIntakeQueue()
     expect((post.mock.calls[0][1] as FeedbackReportPayload).attachments).not.toHaveProperty(ITEMS.modelCatalog)
   })
 
@@ -355,8 +364,8 @@ describe('旧包补发：真实旧 builder 产物与新包共用发送前口', (
     const old = legacyReport(legacyCatalogs[0])
     Object.assign(old.attachments[ITEMS.modelCatalog] as object, { modelsOmitted: 0, mappingsOmitted: 0 })
     const post = vi.spyOn(client, 'postIntake').mockResolvedValue({ id: 'fake-receipt' })
-    queue.enqueueIntake('feedback', old)
-    await queue.flushIntakeQueue('feedback')
+    queue.enqueueIntake(old)
+    await queue.flushIntakeQueue()
     expect(post.mock.calls[0][1]).toEqual(old)
   })
 
@@ -364,7 +373,7 @@ describe('旧包补发：真实旧 builder 产物与新包共用发送前口', (
     const old = legacyReport(legacyCatalogs[0])
     const post = vi.spyOn(client, 'postIntake').mockRejectedValueOnce(new client.IntakeHttpError(413)).mockResolvedValue({ id: 'fake-receipt' })
     expect(await sendFeedbackReport(old)).toMatchObject({ ok: true, queued: false, trimmed: true })
-    await queue.flushIntakeQueue('feedback')
+    await queue.flushIntakeQueue()
     expect(post).toHaveBeenCalledTimes(2)
     expect((post.mock.calls[0][1] as FeedbackReportPayload).attachments).not.toHaveProperty(ITEMS.modelCatalog)
     const smaller = post.mock.calls[1][1] as FeedbackReportPayload
@@ -376,10 +385,11 @@ describe('旧包补发：真实旧 builder 产物与新包共用发送前口', (
   it('目录需要剥离但清单坏了时不发送，也不丢原件', async () => {
     const malformed = { ...legacyReport(legacyCatalogs[0]), manifest: null }
     const post = vi.spyOn(client, 'postIntake').mockResolvedValue({ id: 'fake-receipt' })
-    queue.enqueueIntake('feedback', malformed)
-    await queue.flushIntakeQueue('feedback')
+    queue.enqueueIntake(malformed)
+    await queue.flushIntakeQueue()
     expect(post).not.toHaveBeenCalled()
-    expect(queue.readIntakeQueue('feedback')[0].payload).toEqual(malformed)
+    const saved = JSON.parse(fs.readFileSync(path.join(root, 'intake-queue-feedback.json'), 'utf8')) as { pending: Array<{ payload: unknown }> }
+    expect(saved.pending[0].payload).toEqual(malformed)
   })
 
   it('新增排除原因有双语翻译', () => {

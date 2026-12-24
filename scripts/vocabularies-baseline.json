@@ -2360,6 +2360,30 @@
       ],
       "reason": "ACP 外部 Agent 子进程宿主的连接生命周期状态（electron/agentHost/acpHost.ts，参照 AionUi 可靠性状态机）。只描述本机 stdio 适配器进程的连断，与内置 pi lane 回合状态及制作任务状态不同层。",
       "site": "electron/agentHost/acpHost.ts::type:AcpHostState/type-union"
+    },
+    {
+      "members": [
+        "awaiting_user",
+        "completed",
+        "needs_attention",
+        "not_started",
+        "partial",
+        "running"
+      ],
+      "reason": "交给画布的批次进度聚合状态（electron/shared/productionGenerationPresentation.ts）：由 projectHandedOverBatchProgress 唯一算出，供 nomi_read(target=run) 与 nomi_read(target=operation) 共用同一套人话与状态。与旧制作流程 run.status 及操作协议的 executionState（submitted/succeeded）分层不同，不可合并。",
+      "site": "electron/shared/productionGenerationPresentation.ts::variable:HANDED_OVER_BATCH_STATES/as-const"
+    },
+    {
+      "members": [
+        "awaiting_user",
+        "needs_attention",
+        "not_started",
+        "partial",
+        "submitted",
+        "succeeded"
+      ],
+      "reason": "nomi_read(target=operation) 的线上 executionState 投影词表（沿用既有操作回执合约的 submitted / succeeded 词汇，由 projectHandedOverBatchProgress 与批次 state 同步产出）。与批次展示态 running / completed 不同层，不可互替。",
+      "site": "electron/shared/productionGenerationPresentation.ts::type:HandedOverBatchProgress/property:executionState/type-union"
     }
   ],
   "debt": [
