@@ -102,7 +102,7 @@ type WorkbenchState = WorkbenchDocumentSlice & EditingPanelLayoutSlice & Timelin
   timelinePlayheadSeekEpoch: number
   persistedTimelineScale: number
   /** 当前 timeline.scale 上一次是按多长的片、多宽的面板适配出来的（与 scale 同放一处，两个时间轴面板共读；0 = 还没适配过）。 */
-  timelineFittedTo: { durationFrame: number; viewportWidth: number }
+  timelineFit: { auto: boolean; viewportWidth: number }
   timelinePlaying: boolean
   /** 多选：选中 clip id 集合（单一真相源）。单片工具取末位为 primary。 */
   selectedTimelineClipIds: string[]
@@ -207,8 +207,8 @@ type WorkbenchState = WorkbenchDocumentSlice & EditingPanelLayoutSlice & Timelin
   setTimelineSelection: (clipIds: string[]) => void
   setTimelinePlayhead: (frame: number, source?: PlayheadUpdateSource) => void
   setTimelineZoom: (scale: number, source?: 'user' | 'viewport') => void
-  /** 按面板自己的时长与视口宽度适配：与 timelineFittedTo 一致就跳过；宽度 / 时长不是正数（面板隐藏）不写。 */
-  fitTimelineToViewport: (durationFrame: number, viewportWidth: number) => void
+  /** 自动时按面板的时长与宽度适配；缩放过就不动，reset（「看全片」）回到自动。宽度 / 时长不是正数（面板隐藏）不写。 */
+  fitTimelineToViewport: (durationFrame: number, viewportWidth: number, reset?: boolean) => void
   /** 文字轨（字幕/标题卡）。在 playhead 处加一条，选中并返回 id。 */
   addTimelineTextClip: (style: TimelineTextStyle, startFrame: number) => string
   updateTimelineTextClip: (id: string, text: string) => void
@@ -232,7 +232,8 @@ function stillThere(timeline: TimelineState, ids: readonly string[]): string[] {
 function travelTimeline(state: WorkbenchState, direction: HistoryDirection): Partial<WorkbenchState> {
   const traveled = state.timelineHistory.travel(liveTimeline(state), direction)
   if (!traveled) return state
-  const timeline = withTimelineProfile(traveled, resolveCompositionAspect({ kind: 'travel', current: state.timeline, traveled }))
+  // 撤销只退内容，看到多大不跟着退。
+  const timeline = withTimelineView(withTimelineProfile(traveled, resolveCompositionAspect({ kind: 'travel', current: state.timeline, traveled })), { scale: state.timeline.scale })
   return {
     timeline,
     timelinePlayheadFrame: timeline.playheadFrame,
@@ -355,7 +356,7 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
   setProjectAgentApprovalPolicy: (projectAgentApprovalPolicy) => set({ projectAgentApprovalPolicy: Object.freeze({ mode: projectAgentApprovalPolicy.mode }) }),
   ...projectTimeline(createDefaultTimeline()),
   unreadTimelineContent: null,
-  timelineFittedTo: { durationFrame: 0, viewportWidth: 0 },
+  timelineFit: { auto: true, viewportWidth: 0 },
   timelinePlayheadSeekEpoch: 0,
   timelinePlaying: false,
   selectedTimelineClipIds: [],
@@ -568,18 +569,23 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
   },
   setTimelineZoom: (scale, source = 'user') => {
     set((state) => {
-      const smallest = minTimelineScale(computeTimelineDuration(state.timeline), state.timelineFittedTo.viewportWidth, state.timeline.fps)
+      const smallest = minTimelineScale(computeTimelineDuration(state.timeline), state.timelineFit.viewportWidth, state.timeline.fps)
       const timeline = withTimelineView(state.timeline, { scale: Math.max(smallest, scale) })
-      if (source === 'viewport' || timeline.scale === state.persistedTimelineScale) return { timeline }
+      // 亲手改过比例：之后编辑不再重新适配。
+      const timelineFit = source === 'user' && timeline.scale !== state.timeline.scale ? { ...state.timelineFit, auto: false } : state.timelineFit
+      if (source === 'viewport' || timeline.scale === state.persistedTimelineScale) return { timeline, timelineFit }
       // 只记下缩放；播放头另有主人（timelinePlayheadFrame），这里不许拿时间轴里那份旧的盖回去。
-      return { timeline, persistedTimelineScale: timeline.scale, persistRevision: state.persistRevision + 1 }
+      return { timeline, timelineFit, persistedTimelineScale: timeline.scale, persistRevision: state.persistRevision + 1 }
     })
   },
-  fitTimelineToViewport: (durationFrame, viewportWidth) => {
+  fitTimelineToViewport: (durationFrame, viewportWidth, reset) => {
     if (durationFrame <= 0 || viewportWidth <= 0) return
-    set((state) => (state.timelineFittedTo.durationFrame === durationFrame && state.timelineFittedTo.viewportWidth === viewportWidth
-      ? state
-      : { timeline: withTimelineView(state.timeline, { scale: fitTimelineScale(durationFrame, viewportWidth) }), timelineFittedTo: { durationFrame, viewportWidth } }))
+    set((state) => {
+      const auto = reset || state.timelineFit.auto
+      const scale = auto ? fitTimelineScale(durationFrame, viewportWidth) : state.timeline.scale
+      if (scale === state.timeline.scale && auto === state.timelineFit.auto && viewportWidth === state.timelineFit.viewportWidth) return state
+      return { timeline: withTimelineView(state.timeline, { scale }), timelineFit: { auto, viewportWidth } }
+    })
   },
   addTimelineTextClip: (style, startFrame) => {
     // 编号必须跨会话唯一：自增序列每次加载归零，会撞上存盘里的旧字幕，改一条变成改两条。

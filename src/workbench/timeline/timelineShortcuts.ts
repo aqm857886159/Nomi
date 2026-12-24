@@ -235,7 +235,7 @@ export function cutFrame(clips: readonly Span[], frame: number, to: CutTarget, e
   return later.length ? Math.min(...later) : frame
 }
 
-export function executeTimelinePanelShortcutAction(action: TimelineShortcutAction, { clipId, fitScale, zoom, toggleSnap, showsCaptions }: { /** 工具条点名的那一段；不给就是选中的那段。 */ clipId?: string; fitScale: number; zoom: (scale: number) => void; toggleSnap: () => void; showsCaptions: boolean }): void {
+export function executeTimelinePanelShortcutAction(action: TimelineShortcutAction, { clipId, fit, zoom, toggleSnap, showsCaptions }: { /** 工具条点名的那一段；不给就是选中的那段。 */ clipId?: string; fit: () => void; zoom: (scale: number) => void; toggleSnap: () => void; showsCaptions: boolean }): void {
   const store = useWorkbenchStore.getState()
   const { timeline, selectedTimelineClipIds: selected, timelinePlayheadFrame: playheadFrame } = store
   const { tracks, scale } = timeline
@@ -268,7 +268,7 @@ export function executeTimelinePanelShortcutAction(action: TimelineShortcutActio
       break
     case 'toggle-snap': toggleSnap(); break
     case 'zoom':
-      if (action.direction === 'fit') store.setTimelineZoom(fitScale)
+      if (action.direction === 'fit') fit()
       else zoom(action.direction === 'in' ? scale * 1.25 : scale / 1.25)
       break
     case 'remove-selection': store.removeTimelineClips(selected, true); break

@@ -14,7 +14,7 @@ import { TimelineRuler } from './TimelineRuler'
 import { createTimelineViewport, TimelineViewportContext, useHiddenLeft } from './timelineViewport'
 import { readTimelineIncoming, type TimelineIncoming } from './timelineDragPayload'
 import { trackAccepts, trackForClipType } from './timelineTypes'
-import { fitTimelineScale, frameToPixel, pixelToFrame, primaryClipIdOf, resolveTimelineRulerEndFrame } from './kernel/timelineGeometry'
+import { frameToPixel, pixelToFrame, primaryClipIdOf, resolveTimelineRulerEndFrame } from './kernel/timelineGeometry'
 import { buildSnapPoints, resolveSnap, pixelThresholdToFrames, snapLabel } from './snapping'
 import { notify } from '../../ui/notificationPolicy'
 import { reportAdoptionOutcome } from '../adoption/adoptionReceipt'
@@ -174,11 +174,8 @@ export default function TimelinePanel({ density = 'compact', regionLabel, showTe
     observer.observe(element)
     return () => observer.disconnect()
   }, [viewport])
-  // 自动 fit 只在内容时长/视口宽度变化时执行——**不订阅 timeline.scale**。旧版把 scale
-  // 放进依赖，用户手动缩放（⌘±/滚轮）改 scale 即重跑本 effect、立即弹回 fittedScale，
-  // 手动缩放形同虚设。去掉 scale 依赖后：缩放不被回退；加片/删片/窗口 resize 仍自动 refit。
-  // 手势进行中冻结：拖末段会改总时长，比例跟着变就让片段跟不住鼠标（甚至被判回滚）；松手后再适配。
-  // 「上次按什么适配」存在 store（与 scale 同处、两个面板共读一份）：只有本面板的时长 / 宽度与它不同才重新适配——否则每次拖播放头、拉把手都会把手动缩放弹回去，切面板宽度变了则会重新适配。
+  // 没亲手缩放过：时长或面板宽一变就重新看全片。缩放过就不动（规矩在 store 的 fitTimelineToViewport）。
+  // 依赖里不放 timeline.scale。手势进行中冻结：拖末段会改总时长，比例跟着变就让片段跟不住鼠标。
   const gestureActive = useTimelineGestureActive()
   const fitTimelineToViewport = useWorkbenchStore((state) => state.fitTimelineToViewport)
   React.useEffect(() => {
@@ -188,12 +185,12 @@ export default function TimelinePanel({ density = 'compact', regionLabel, showTe
   const runAction = React.useCallback((action: TimelineShortcutAction, clipId?: string) => {
     executeTimelinePanelShortcutAction(action, {
       clipId,
-      fitScale: fitTimelineScale(durationFrame, contentViewportWidth),
+      fit: () => fitTimelineToViewport(durationFrame, contentViewportWidth, true),
       zoom: zoomAtPlayhead,
       toggleSnap: () => useWorkbenchStore.getState().setTimelineSnapEnabled((enabled) => !enabled),
       showsCaptions: showTextTrack,
     })
-  }, [contentViewportWidth, durationFrame, showTextTrack, zoomAtPlayhead])
+  }, [contentViewportWidth, durationFrame, fitTimelineToViewport, showTextTrack, zoomAtPlayhead])
   React.useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       // 预览(full)与生成(compact)两个 TimelinePanel 因 keep-alive 同时挂载，各注册一个 window keydown。
