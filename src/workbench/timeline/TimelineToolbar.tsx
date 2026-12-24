@@ -77,7 +77,7 @@ function Tool({ item, label, shortcut, reason, pressed, icon, small, onClick }: 
 }
 
 /** 分组靠次序、距离和这道细线。比 nomi-line 深两档：那一档在白底上只有 1.31:1，看不出来。 */
-const Divider = () => <span className="mx-2 h-4 w-px flex-none bg-nomi-ink-30" aria-hidden="true" />
+const Divider = () => <span className="mx-2 h-4 w-px flex-none bg-nomi-ink-30 [@container_(max-width:668px)]:mx-1" aria-hidden="true" />
 
 /** 选中的那一镜能重新生成；没生成出来、文件不在了的，就在这里说原因，旁边是「重新生成」。导入的素材没有「重新生成」。 */
 function ShotSlot({ clip, selected, onRegenerate }: { clip: TimelineClip; selected: boolean; onRegenerate: (clipId: string) => void }): JSX.Element | null {
@@ -92,23 +92,30 @@ function ShotSlot({ clip, selected, onRegenerate }: { clip: TimelineClip; select
     <WorkbenchButton
       size={wrong ? 'xs' : 'sm'}
       iconTier="corner"
-      className={cn('flex-none gap-1 rounded-full text-caption text-nomi-ink-80', wrong ? 'px-2.5' : 'border-0 bg-transparent px-2 disabled:text-nomi-ink-30 disabled:opacity-100')}
+      className={cn('gap-1 rounded-full text-caption text-nomi-ink-80', wrong ? 'px-2.5' : 'min-w-24 border-0 bg-transparent px-2 disabled:text-nomi-ink-30 disabled:opacity-100')}
+      aria-label={t('timelineEditor.toolbar.regenerate', { clip: name })}
       disabled={state.kind === 'generating'}
       data-toolbar-item="regenerate"
       onClick={() => onRegenerate(clip.id)}
     >
-      <IconRefresh aria-hidden="true" />
-      <span className="max-w-48 truncate">{t('timelineEditor.toolbar.regenerate', { clip: name })}</span>
+      <IconRefresh className="flex-none" aria-hidden="true" />
+      {/* 左边刚说过是哪一镜，钮上就不再写一遍。 */}
+      <span className="max-w-48 truncate">{wrong ? t('generationCommon.composer.regenerate') : t('timelineEditor.toolbar.regenerate', { clip: name })}</span>
     </WorkbenchButton>
   ) : null
   if (!wrong) return <><Divider />{regenerate}</>
   return (
     <>
       <Divider />
-      <div role="status" className="flex min-w-24 items-center gap-2 whitespace-nowrap text-caption" data-toolbar-item={state.kind}>
-        <IconAlertTriangle {...ICON_TIERS.tool} className="flex-none text-nomi-danger-ink" aria-hidden="true" />
-        <span className="max-w-48 flex-none truncate font-semibold text-nomi-ink">{state.title}</span>
-        <span className="min-w-0 truncate text-nomi-ink-60" title={state.detail}>{state.detail}</span>
+      {/* 窄了先让灰色那句原因（1fr 只分剩下的），让完了再省略名字；怎么了和「重新生成」一直占着自己的位置，谁也不压谁。 */}
+      <div role="status" className="grid auto-cols-max grid-flow-col grid-cols-[max-content_auto_minmax(0,1fr)] items-center gap-2 whitespace-nowrap text-caption" data-toolbar-item={state.kind}>
+        <IconAlertTriangle {...ICON_TIERS.tool} className="text-nomi-danger-ink" aria-hidden="true" />
+        <span className="grid auto-cols-max grid-flow-col grid-cols-[minmax(0,max-content)] font-semibold text-nomi-ink" title={state.title}>
+          <span className="max-w-48 truncate">{name}</span>
+          {/* 中英文都是名字在前、怎么了在后，中间那个空格要留着。 */}
+          <span className="whitespace-pre">{state.title.replace(name, '')}</span>
+        </span>
+        <span className="truncate text-nomi-ink-60" title={state.detail}>{state.detail}</span>
         {regenerate}
       </div>
     </>
@@ -186,7 +193,7 @@ export const TimelineToolbar = React.memo(function TimelineToolbar({ run, viewpo
   return (
     <div className="workbench-timeline__controls-row flex h-10 min-w-0 items-center gap-0.5 border-b border-nomi-line-soft pl-1 pr-2 [container-type:inline-size]">
       <div
-        className="workbench-timeline__controls flex h-full min-w-0 flex-1 items-center gap-0.5 overflow-x-auto overflow-y-hidden px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        className="workbench-timeline__controls group/tools flex h-full min-w-0 flex-1 items-center gap-0.5 overflow-x-auto overflow-y-hidden px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         role="toolbar"
         aria-label={t('timelineEditor.toolbarLabel')}
         data-timeline-toolbar-row="true"
@@ -218,7 +225,8 @@ export const TimelineToolbar = React.memo(function TimelineToolbar({ run, viewpo
         <div role="group" aria-label={t('timelineEditor.toolbar.zoom')} className={cn('flex flex-none items-center gap-0.5', duration === 0 && 'opacity-[0.45]')} inert={duration === 0}>
           <Tool small item="zoom-out" label={t('timelineEditor.zoomOut')} shortcut="−" icon={<IconMinus />} onClick={() => run({ type: 'zoom', direction: 'out' })} />
           <DesignSlider
-            className="w-24 [@container_(max-width:680px)]:hidden"
+            // 面板窄到 680 才收；中间有一镜没成要说时多占约 200，窄到 880 就先收它。这一行左右留了白（共 12），量到的各少 12。
+            className="w-24 [@container_(max-width:668px)]:hidden [@container_(max-width:868px)]:group-has-[[role=status]]/tools:hidden"
             aria-label={t('timelineEditor.toolbar.zoom')}
             // 按倍数走：每挪一截都放大同样的倍数，短片长片手感一样。
             min={lowest}

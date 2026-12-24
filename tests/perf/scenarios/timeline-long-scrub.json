@@ -1,0 +1,27 @@
+{
+  "id": "timeline-long-scrub",
+  "feature": "预览页沿标尺拖着播放头走过前 20 镜再拖回来（约 2 秒），统计拖动期间帧间隔与长任务",
+  "script": "tests/perf/canvas-scale-bench.mjs",
+  "args": [
+    "--scales",
+    "M",
+    "--scenarios",
+    "timeline-long-scrub",
+    "--warmup",
+    "1"
+  ],
+  "scale": "48 镜、三分钟、整条配乐的长片，预览页看全片",
+  "metrics": [
+    "frameGapP95",
+    "longTasks",
+    "scriptMs"
+  ],
+  "budget": 33,
+  "group": "⑩ 时间轴拖动",
+  "budgetStatus": "proposed",
+  "budgetBasis": "连续手势要跟手：60Hz 下 p95 帧间隔不超过 2 帧（33ms），仓库默认预算同此；设计卡 docs/plan/2026-12-23-timeline-look-clips.md ★7",
+  "measurement": {
+    "state": "pending",
+    "reason": "等独立验收在安静窗口里量出基线"
+  }
+}

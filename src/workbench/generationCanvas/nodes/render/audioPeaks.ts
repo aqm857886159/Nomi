@@ -66,22 +66,21 @@ export function extractAudioBufferPeaks(buffer: AudioBuffer, barCount: number): 
   return normalized
 }
 
-/** 一次只解一个文件：一支片子几十段一起解，内存会顶到几个 G。 */
+/** 一次只读进、解开一个文件：一支片子几十段一起解，内存会顶到几个 G。 */
 const decodeOneAtATime = pLimit(1)
 
 /** 一个地址里那段声音的峰值；读不出来是 null。 */
 export async function decodeAudioPeaksFromUrl(url: string, barCount: number): Promise<number[] | null> {
   const ctx = getAudioContext()
   if (!ctx || typeof fetch !== 'function') return null
-  return decodeOneAtATime(async () => {
-    try {
-      const response = await fetch(url)
-      if (!response.ok) return null
-      return extractAudioBufferPeaks(await ctx.decodeAudioData(await response.arrayBuffer()), barCount)
-    } catch {
-      return null
-    }
-  })
+  try {
+    // 等对方应答不排队：一个连不上的链接只耽误它自己。
+    const response = await fetch(url)
+    if (!response.ok) return null
+    return await decodeOneAtATime(async () => extractAudioBufferPeaks(await ctx.decodeAudioData(await response.arrayBuffer()), barCount))
+  } catch {
+    return null
+  }
 }
 
 /** 一段声音的峰值；还没解完是 undefined，读不出来是 null。 */

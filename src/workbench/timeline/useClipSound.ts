@@ -13,9 +13,10 @@ const LONGEST_DECODED_SECONDS = 20 * 60
  * · `none` 不留声音那一层（图片、没有声轨的视频；视频还没读完也先不留）；
  * · `reading` 配乐还没读完，先留着底；
  * · `drawn` 画波形，真静音是一条平线；
- * · `unreadable` 有声音但波形没读出来（太长没解、解不了），留着底、不画线，停上去说一句。
+ * · `unreadable` 有声音但波形没读出来（太长没解、解不了），留着底、不画线，停上去说一句；
+ * · `unknown` 有没有声音也问不出来（链接太慢、打不开），一样留着底，只说波形没读出来，不说有没有声音。
  */
-export type ClipSound = { wave: 'drawn'; peaks: readonly number[] } | { wave: 'none' | 'reading' | 'unreadable' }
+export type ClipSound = { wave: 'drawn'; peaks: readonly number[] } | { wave: 'none' | 'reading' | 'unreadable' | 'unknown' }
 
 export function useClipSound(clip: TimelineClip, fps: number): ClipSound {
   const seconds = clip.frameCount / fps
@@ -27,5 +28,5 @@ export function useClipSound(clip: TimelineClip, fps: number): ClipSound {
   const hasSound = useSWRImmutable(clip.type === 'video' && url && peaks === null ? (['video-has-sound', url] as const) : null, ([, source]) => readVideoHasSound(source)).data
   if (peaks) return { wave: 'drawn', peaks }
   if (clip.type === 'audio') return { wave: peaks === null ? 'unreadable' : 'reading' }
-  return { wave: hasSound ? 'unreadable' : 'none' }
+  return { wave: hasSound === null ? 'unknown' : hasSound ? 'unreadable' : 'none' }
 }
