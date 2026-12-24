@@ -61,7 +61,7 @@ import { openApimartConnect, openModelSettingsHome } from '../../ui/onboarding/a
 import { useHasTextModel } from '../library/useHasTextModel'
 import { NoTextModelRecoveryCard } from './NoTextModelRecoveryCard'
 import { useAcpHostSession } from './acp/useAcpHostSession'
-import { buildAcpPanelSlots } from './v4/AgentPanelV4HostSwitcher'
+import { AcpHostComposerBadge, AcpHostHeaderSlot, AcpHostPermissionSlot } from './v4/AgentPanelV4HostSwitcher'
 import { AGENT_HEADER_COMPACT_WIDTH } from '../../ui/app-shell/shell/agentPanelHeaderSlot'
 
 /**
@@ -118,7 +118,6 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
   const data = useAgentPanelV4Data()
   const acpHost = useAcpHostSession()
   const isExternalHost = acpHost.activeHostId !== 'nomi'
-  const acpSlots = buildAcpPanelSlots(acpHost, size.width < AGENT_HEADER_COMPACT_WIDTH)
   const { hasTextModel } = useHasTextModel()
   const actions = useAgentPanelV4Actions(surface, data)
   const connectionFailure = data.connectionFailure && !data.connectionFailure.ok
@@ -598,8 +597,8 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
         persona={useProjectedOverride
           ? { status: projectedStatus, face: projectedFace ?? 'idle', pendingCount: projectedPending }
           : { status: dockStatus, face: dockFaceStatus, pendingCount: dockPendingCount }}
-        hostSwitcher={acpSlots.hostSwitcher}
-        permissionCard={acpSlots.permissionCard}
+        hostSwitcher={acpHost.available ? (nomiFace) => <AcpHostHeaderSlot acpHost={acpHost} compact={size.width < AGENT_HEADER_COMPACT_WIDTH} nomiHeaderFace={nomiFace} /> : undefined}
+        permissionCard={acpHost.pendingPermission ? <AcpHostPermissionSlot acpHost={acpHost} /> : undefined}
         onHistory={() => setThreadsOpen((value) => !value)}
         onCollapse={() => setCollapsed(true)}
         flowHandlers={{
@@ -643,7 +642,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
           onMentionSelect: mentions.onMentionSelect,
           onSubmit: submit,
           onStop: isExternalHost ? () => { void acpHost.cancelTurn() } : actions.stop,
-          externalHostBadge: acpSlots.externalHostBadge,
+          externalHostBadge: isExternalHost ? <AcpHostComposerBadge acpHost={acpHost} /> : undefined,
           onAddFile: () => attachmentApi.inputRef.current?.click(),
           onAddReference: pickReferenceOnCanvas,
           modelLabel: hasTextModel === false && !data.selectedModel

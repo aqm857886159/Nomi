@@ -191,36 +191,42 @@ export function AgentPanelV4HostSwitcher({
   )
 }
 
-/** Keeps ACP host slot assembly outside ProjectAgentResidentShell so it stays under the 800-line ceiling. */
-export function buildAcpPanelSlots(acpHost: AcpHostSessionState, compact: boolean) {
-  const isExternalHost = acpHost.activeHostId !== 'nomi'
-  return {
-    hostSwitcher: acpHost.available
-      ? (nomiFace: React.ReactNode) => (
-          <AgentPanelV4HostSwitcher
-            activeHostId={acpHost.activeHostId}
-            agents={acpHost.agents}
-            hostState={acpHost.hostState}
-            nomiHeaderFace={nomiFace}
-            compact={compact}
-            copiedAgentId={acpHost.copiedAgentId}
-            onSelectHost={(hostId) => { void acpHost.selectHost(hostId) }}
-            onCopyInstallCommand={acpHost.copyInstallCommand}
-            onReconnect={() => { void acpHost.reconnect() }}
-          />
-        )
-      : undefined,
-    permissionCard: acpHost.pendingPermission ? (
-      <AgentPanelV4PermissionCard
-        prompt={acpHost.pendingPermission}
-        hostName={acpHost.activeHostName}
-        onRespond={(requestId, optionId) => { void acpHost.respondPermission(requestId, optionId) }}
-      />
-    ) : undefined,
-    externalHostBadge: isExternalHost ? (
-      <DesignBadge tone="neutral" size="sm" className="min-w-0 max-w-[140px] shrink truncate" data-acp-composer-badge={acpHost.activeHostId}>
-        {acpHost.activeHostName}
-      </DesignBadge>
-    ) : undefined,
-  }
+/** React component wrappers so this file only exports components (react-refresh clean). */
+export function AcpHostHeaderSlot({ acpHost, compact, nomiHeaderFace }: Readonly<{
+  acpHost: AcpHostSessionState; compact: boolean; nomiHeaderFace?: React.ReactNode
+}>): JSX.Element | null {
+  if (!acpHost.available) return null
+  return (
+    <AgentPanelV4HostSwitcher
+      activeHostId={acpHost.activeHostId}
+      agents={acpHost.agents}
+      hostState={acpHost.hostState}
+      nomiHeaderFace={nomiHeaderFace}
+      compact={compact}
+      copiedAgentId={acpHost.copiedAgentId}
+      onSelectHost={(hostId) => { void acpHost.selectHost(hostId) }}
+      onCopyInstallCommand={acpHost.copyInstallCommand}
+      onReconnect={() => { void acpHost.reconnect() }}
+    />
+  )
+}
+
+export function AcpHostPermissionSlot({ acpHost }: Readonly<{ acpHost: AcpHostSessionState }>): JSX.Element | null {
+  if (!acpHost.pendingPermission) return null
+  return (
+    <AgentPanelV4PermissionCard
+      prompt={acpHost.pendingPermission}
+      hostName={acpHost.activeHostName}
+      onRespond={(requestId, optionId) => { void acpHost.respondPermission(requestId, optionId) }}
+    />
+  )
+}
+
+export function AcpHostComposerBadge({ acpHost }: Readonly<{ acpHost: AcpHostSessionState }>): JSX.Element | null {
+  if (acpHost.activeHostId === 'nomi') return null
+  return (
+    <DesignBadge tone="neutral" size="sm" className="min-w-0 max-w-[140px] shrink truncate" data-acp-composer-badge={acpHost.activeHostId}>
+      {acpHost.activeHostName}
+    </DesignBadge>
+  )
 }
