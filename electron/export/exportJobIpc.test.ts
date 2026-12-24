@@ -50,6 +50,7 @@ function manifestWithClip(kind: "video" | "audio", asset: Record<string, unknown
       tracks: [{ id: "track", kind, clips: [{ id: "clip-1", assetId: "asset1", startFrame: 0, endFrame: 30, ...(audio ? { audio } : {}) }] }],
     },
     assets: { asset1: { id: "asset1", kind, ...asset } },
+    clipNames: { "clip-1": "0:00 处的「雨夜」" },
   });
 }
 
@@ -181,11 +182,11 @@ describe("an export that cannot be made says so before any job exists", () => {
   });
 
   it.each([
-    ["a file that is not in the project", { name: "雨夜", url: "nomi-local://project-1/assets/video.webm" }],
-    ["a renderer-supplied absolutePath next to it", { name: "雨夜", url: "nomi-local://project-1/assets/video.webm", absolutePath: __filename }],
+    ["a file that is not in the project", { url: "nomi-local://project-1/assets/video.webm" }],
+    ["a renderer-supplied absolutePath next to it", { url: "nomi-local://project-1/assets/video.webm", absolutePath: __filename }],
   ])("names the clip for %s", async (_case, asset) => {
     await expect(start(manifestWithClip("video", asset))).rejects.toMatchObject({
-      name: "ExportFailedError", code: "asset_unreadable", message: expect.stringContaining(desktopT("export.clipAt", { time: "0:00", name: "雨夜" })),
+      name: "ExportClipError", code: "asset_unreadable", message: desktopT("export.assetUnreadable", { clips: "0:00 处的「雨夜」", formats: "" }),
     });
   });
 

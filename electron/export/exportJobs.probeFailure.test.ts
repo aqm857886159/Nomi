@@ -56,7 +56,7 @@ function manifestWithAssets(specs: AssetSpec[], clipAudio?: Record<string, unkno
   const assets: Record<string, Record<string, unknown>> = {};
   const tracks = specs.map((spec, index) => {
     const assetId = `asset-${index}`;
-    assets[assetId] = { id: assetId, kind: spec.kind, name: `镜头：${spec.fileName}`, url: spec.url ?? seedAsset(spec.fileName) };
+    assets[assetId] = { id: assetId, kind: spec.kind, url: spec.url ?? seedAsset(spec.fileName) };
     return {
       id: `track-${index}`,
       kind: spec.kind,
@@ -90,6 +90,7 @@ function manifestWithAssets(specs: AssetSpec[], clipAudio?: Record<string, unkno
       quality: "standard",
     },
     assets,
+    clipNames: Object.fromEntries(specs.map(({ fileName }, index) => [`clip-${index}`, `镜头：${fileName}`])),
     diagnostics: { warnings: [] },
   };
 }
@@ -152,7 +153,7 @@ describe.each<Exclude<AssetKind, "image">>(["video", "audio"])("a %s asset whose
     expect(renderFilm).not.toHaveBeenCalled();
     expect(outcome).toBeInstanceOf(Error);
     expect((outcome as Error).message).toContain(fileName);
-    expect(outcome).toMatchObject({ name: "ExportFailedError", code: "asset_unreadable" });
+    expect(outcome).toMatchObject({ name: "ExportClipError", code: "asset_unreadable" });
   });
 });
 
@@ -215,7 +216,7 @@ describe("successful probes export exactly as before", () => {
     ]);
 
     await expect(startExportJob({ projectId: PROJECT_ID, manifest, outputName: "out" }))
-      .rejects.toMatchObject({ code: "asset_unreadable", message: desktopT("export.assetUnreadable", { clips: "0:00 处的「镜头：bgm.m4a」", formats: "" }) });
+      .rejects.toMatchObject({ code: "asset_unreadable", message: desktopT("export.assetUnreadable", { clips: "镜头：bgm.m4a", formats: "" }) });
     expect(listExportJobs(await identity())).toEqual([]);
   });
 });
@@ -259,7 +260,7 @@ describe("manifests that can never become a film", () => {
       outputName: "out",
     })).rejects.toMatchObject({
       code: "asset_unreadable",
-      message: desktopT("export.assetUnreadable", { clips: "0:00 处的「镜头：remote.mp4」、0:00 处的「镜头：deleted.m4a」", formats: "" }),
+      message: desktopT("export.assetUnreadable", { clips: "镜头：remote.mp4、镜头：deleted.m4a", formats: "" }),
     });
     expect(renderFilm).not.toHaveBeenCalled();
     expect(listExportJobs(await identity())).toEqual([]);

@@ -12,8 +12,8 @@ const THIN_TIMELINE_MODEL_WARNING =
 const OMIT_UNSUPPORTED_TRACKS_WARNING =
   'Renderer request omits effect/keyframe tracks instead of synthesizing unsupported timeline data.'
 
-function buildAsset({ id, type, url, hasAudio }: ReadAsset, name: string | undefined): RendererRenderAsset {
-  return { id, kind: type, ...(name ? { name } : {}), ...(url ? { url } : {}), ...(hasAudio === undefined ? {} : { hasAudio }) }
+function buildAsset({ id, type, url, hasAudio }: ReadAsset): RendererRenderAsset {
+  return { id, kind: type, ...(url ? { url } : {}), ...(hasAudio === undefined ? {} : { hasAudio }) }
 }
 
 function buildClip(
@@ -48,10 +48,6 @@ export function buildRenderManifestRequest(options: {
     ...(transition.durationFrames ? { durationFrames: transition.durationFrames } : {}),
   }))
 
-  const labels = new Map(options.timeline.tracks.flatMap((track) => track.clips.map((clip) => [clip.id, clip.label])))
-  // 从后往前放，留下的是第一次用到它的那段。
-  const names = new Map(tracks.flatMap((track) => track.clips).sort((a, b) => b.startFrame - a.startFrame).map((clip) => [clip.assetId, labels.get(clip.id)]))
-
   if (tracks.length === 0) {
     warnings.unshift('Timeline has no image or video clips to render.')
   }
@@ -79,7 +75,8 @@ export function buildRenderManifestRequest(options: {
       pixelFormat: 'yuv420p',
       quality: options.quality,
     },
-    assets: Object.fromEntries(Object.entries(assets).map(([id, asset]) => [id, buildAsset(asset, names.get(id))])),
+    assets: Object.fromEntries(Object.entries(assets).map(([id, asset]) => [id, buildAsset(asset)])),
+    clipNames: options.timeline.clipNames,
     diagnostics: { warnings },
   }
 }

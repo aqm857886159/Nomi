@@ -72,7 +72,8 @@ async function prepareFilm(rawManifest: unknown, projectId: string): Promise<Pre
   preparingExportAbortControllers.add(preparing);
   try {
     const raw = rawManifest as NomiRenderManifestV1 & {
-      assets: Record<string, { id: string; kind: NomiRenderManifestV1["assets"][string]["kind"]; url: string; name?: string }>;
+      assets: Record<string, { id: string; kind: NomiRenderManifestV1["assets"][string]["kind"]; url: string }>;
+      clipNames: Record<string, string>;
       textOverlays?: { startFrame: number; endFrame: number; pngBase64: string }[];
     };
     const overlays = raw.textOverlays ?? [];
@@ -87,18 +88,18 @@ async function prepareFilm(rawManifest: unknown, projectId: string): Promise<Pre
       timeline: raw.timeline,
       profile: profileWithAudio(raw.profile, false),
       // 信 URL 自带 projectId(C4):跨项目拖进来的素材也能导出。不在本机的只留文件名，下一步检查时会点名。
-      assets: Object.fromEntries(Object.entries(raw.assets).map(([id, { kind, url, name }], index) => {
+      assets: Object.fromEntries(Object.entries(raw.assets).map(([id, { kind, url }], index) => {
         const file = files[index];
         return [id, {
           id,
-          name,
           kind,
           absolutePath: file?.state === "present" ? file.absolutePath : path.resolve(path.sep, "nomi-not-on-this-computer", path.basename(url.replace(/[?#].*$/, ""))),
         }];
       })),
     };
     assertValidManifest(manifest);
-    const probed = await probeExportAssets(manifest, { signal: preparing.signal });
+    const { clipNames } = raw;
+    const probed = await probeExportAssets({ manifest, clipNames }, { signal: preparing.signal });
     manifest.assets = probed.assets;
     manifest.profile = profileWithAudio(raw.profile, probed.anyHasAudio);
     assertValidManifest(manifest);
@@ -106,7 +107,7 @@ async function prepareFilm(rawManifest: unknown, projectId: string): Promise<Pre
       { path: `text-overlay-${index}.png`, startFrame, endFrame, png: Buffer.from(pngBase64, "base64") }
     ));
     const plan = compileFfmpegFiltergraph({ manifest, textOverlays: textImages });
-    return { manifest, plan, textImages, audit: createExportAuditManifest(rawManifest, { projectId, effectiveProfile: manifest.profile }) };
+    return { manifest, clipNames, plan, textImages, audit: createExportAuditManifest(rawManifest, { projectId, effectiveProfile: manifest.profile }) };
   } catch (error) {
     if (error instanceof ExportFailedError || error instanceof ExportCancelledError) throw error;
     logError("export", "film_prepare_failed", error, { projectId });
