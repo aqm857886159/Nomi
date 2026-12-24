@@ -7,7 +7,7 @@
 
 import { writeFileSync } from "node:fs";
 import path from "node:path";
-import { absolutePathFromLocalAssetUrlAnyProject } from "../assets/localAssetFile";
+import { locateLocalAssets } from "../assets/localAssetFile";
 import { extensionFromMime, extensionFromUrl } from "../assets/assetPaths";
 import { hardenedFetch } from "../hardenedFetch";
 import { unreadableLocalAsset } from "./assetValueScheme";
@@ -42,9 +42,9 @@ export async function materializeAssetToPath(url: string, tmpDir: string): Promi
 
   // nomi-local：直接取绝对路径（零拷贝）。认地址自带的项目：从别的项目拖来的图也读得到。
   if (u.startsWith("nomi-local://")) {
-    const filePath = absolutePathFromLocalAssetUrlAnyProject(u);
-    if (!filePath) throw unreadableLocalAsset(u);
-    return { filePath, temp: false };
+    const [file] = await locateLocalAssets([u]);
+    if (file?.state !== "present") throw unreadableLocalAsset(u);
+    return { filePath: file.absolutePath, temp: false };
   }
 
   // file://：剥成本地路径。
