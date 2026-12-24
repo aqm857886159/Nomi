@@ -48,7 +48,7 @@
       "scripts/_test-temp-owned-only.node-test.mjs"
     ]
   },
-  "detected_by": "user",
+  "detected_by": "walkthrough",
   "recurrence_check_on": "2027-01-24",
   "doors": [
     { "kind": "write", "path": "scripts/_test-temp.mjs", "symbol": "registerTestTemp" },
