@@ -70,7 +70,7 @@ export async function makeFilmSheet(input: FilmSheetInput): Promise<FilmSheetRep
     : "Nothing more got measured this time, this computer is too busy or too slow for them: do not keep looking again, tell the user they were not checked.";
   const seen = { findings, ...(unfinished ? { unfinished: `Clips not fully measured yet: ${unfinished}. Their unchecked stretches may hold anything, so do not call them fine. ${next}` } : {}) };
   const visual = manifest.timeline.tracks.filter((track) => !isSoundTrack(track)).flatMap((track) => track.clips);
-  const undrawable = visual.filter((clip) => facts.get(clip.id)?.lost || input.webLinks?.has(clip.assetId ?? ""));
+  const undrawable = visual.filter((clip) => facts.get(clip.id)?.lost || facts.get(clip.id)?.unseen || input.webLinks?.has(clip.assetId ?? ""));
   // 这一帧要用哪几份素材，问滤镜图：转场里正在退场的前一段也算。
   const cells = input.cells.map((cell): DrawnCell => {
     const needs = new Set(compileFfmpegFiltergraph({ manifest, frames: [cell.frame] }).inputs.map((each) => each.assetId));

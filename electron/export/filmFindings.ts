@@ -6,8 +6,8 @@ import { filmGaps, isSoundTrack, shownClips, type FilmFinding, type FilmTextBox,
 export type ClipFacts = {
   /** 整段画不出来的原因。 */
   lost?: string;
-  /** 还是网页链接：没存到本机，看不了。 */
-  webLink?: true;
+  /** 是我们看不了，不是素材坏：为什么。 */
+  unseen?: string;
   width?: number; height?: number;
   black?: FrameRange[]; white?: FrameRange[];
   /** 从这一帧起解不出画面。 */
@@ -61,7 +61,7 @@ export function filmFindings(input: { manifest: NomiRenderManifestV1; textBoxes:
     const note = (span: FrameRange, verdict: Verdict, why: string): Note => ({ startFrame: span.startFrame, endFrame: span.endFrame, verdict, why });
     return rowsFor({ clipId: clip.id, ...visible(clip) }, [
       ...(known.lost ? [note(clip, "broken", known.lost)] : []),
-      ...(known.webLink ? [note(clip, "unchecked", "source is still a web link, not saved on this computer, so it was not looked at")] : []),
+      ...(known.unseen ? [note(clip, "unchecked", known.unseen)] : []),
       ...(known.black ?? []).map((span) => note(span, "broken", `black picture for ${long(span)}`)),
       ...(known.white ?? []).map((span) => note(span, "broken", `white picture for ${long(span)}`)),
       ...(known.undecodable ? [note(known.undecodable, "broken", `source file cannot be decoded for the last ${long(known.undecodable)}`)] : []),

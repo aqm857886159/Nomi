@@ -8,7 +8,7 @@ import type { ClipFacts } from "./filmFindings";
 import { SOURCE_LEAD_SECONDS } from "./ffmpegGraphPrimitives";
 import { resolveFfmpegPath } from "./ffmpegRunner";
 import { MISSING_PICTURE_SECONDS, NO_PICTURE, probeExportAsset, probeUnavailable } from "./exportAssetProbe";
-import { MEDIA_DECODER_PROTOCOL_WHITELIST, runBoundedProcess, type MediaProbeMetadata } from "./mediaProbe";
+import { MEDIA_DECODER_PROTOCOL_WHITELIST, MediaProbeError, runBoundedProcess, type MediaProbeMetadata } from "./mediaProbe";
 import { isSoundTrack, type FrameRange } from "../shared/agentCapabilities/filmSheet";
 
 const CHUNK_SECONDS = 15;
@@ -35,7 +35,7 @@ type Kind = "sound" | "video" | "image";
 /** 一块素材量出来的事实，单位是素材里的秒。 */
 type Chunk = Span & { black: Span[]; white: Span[]; turned: boolean; silence: number; stopsAt?: number };
 type Opened = { path: string; key: string; probe: MediaProbeMetadata };
-type Source = Opened | { lost: string } | null;
+type Source = Opened | { lost: string } | { unseen: string } | null;
 
 /** 打开过的素材、量过的每一块都记着，再看一次只补没做完的；文件一变（时间、大小）就不算数。 */
 const opened = new BoundedCache<string, Opened>({ maxEntries: 1_000 });
@@ -60,18 +60,23 @@ async function openSource(asset: NomiRenderAsset, signal: AbortSignal, onNew: ()
     return source;
   } catch (error) {
     // 停了，或者 FFmpeg 自己起不来：没看过，不是素材坏。打不开的不记，下次重新试。
-    return signal.aborted || probeUnavailable(error) ? null : { lost: error === NO_PICTURE ? "source file has no picture" : "source file cannot be decoded" };
+    if (signal.aborted || probeUnavailable(error)) return null;
+    // 图片先试读过一张才去查尺寸：读得出、只是查不了尺寸的（AVIF），是我们看不了，导出照样能用。
+    if (asset.kind === "image" && error instanceof MediaProbeError) return { unseen: "this picture could not be looked at this time, the file itself may be fine" };
+    return { lost: error === NO_PICTURE ? "source file has no picture" : "source file cannot be decoded" };
   }
 }
 
 async function measureChunk(file: string, kind: Kind, { from, to }: Span, signal: AbortSignal): Promise<Chunk> {
   const length = to - from, sound = kind === "sound";
-  const part = `trim=start=${Math.max(0, from - HAIR).toFixed(6)}:end=${(to - HAIR).toFixed(6)}`;
+  // 图片没有时间：不跳转、不按时间截，取第一张。跳到第 0 秒，JPG 就一张也读不进来；AVIF 一张算一秒，按时间截也会截没。
+  const still = kind === "image";
+  const part = still ? "trim=end_frame=1" : `trim=start=${Math.max(0, from - HAIR).toFixed(6)}:end=${(to - HAIR).toFixed(6)}`;
   // 缩小时取平均，不跳着取点：噪点抹平了，4K 上的细线、小字也不会整个消失。
   const filter = sound
     ? `a${part},silencedetect=n=-50dB:d=0.1`
-    : `${part},setpts=PTS-${from.toFixed(6)}/TB,${kind === "image" ? CLEAR_IS_COLORED : ""}showinfo=checksum=0,${EMPTY_CHECKS}`;
-  const { code, stderr } = await runQuietly(["-loglevel", "level+info", "-protocol_whitelist", MEDIA_DECODER_PROTOCOL_WHITELIST, "-copyts", "-start_at_zero", "-threads", "2", "-noaccurate_seek", "-ss", Math.max(0, from - SOURCE_LEAD_SECONDS).toFixed(6), "-i", file,
+    : `${part},setpts=PTS-${from.toFixed(6)}/TB,${still ? CLEAR_IS_COLORED : ""}showinfo=checksum=0,${EMPTY_CHECKS}`;
+  const { code, stderr } = await runQuietly(["-loglevel", "level+info", "-protocol_whitelist", MEDIA_DECODER_PROTOCOL_WHITELIST, "-copyts", "-start_at_zero", "-threads", "2", ...(still ? [] : ["-noaccurate_seek", "-ss", Math.max(0, from - SOURCE_LEAD_SECONDS).toFixed(6)]), "-i", file,
     "-map", sound ? "0:a:0" : "0:v:0", sound ? "-af" : "-vf", filter, "-f", "null", "-"], signal);
   const spans = [...stderr.matchAll(/black_start:([\d.]+) black_end:([\d.]+)/g)].map((match) => ({ from: Number(match[1]), to: Number(match[2]) }));
   const last = [...stderr.matchAll(/ pts_time:(-?[\d.]+)/g)].at(-1)?.[1];
@@ -127,16 +132,16 @@ export async function measureClips(input: { manifest: NomiRenderManifestV1; webL
     facts.set(clip.id, { unmeasured: [seen] });
     const asset = clip.assetId ? manifest.assets[clip.assetId] : undefined;
     if (!asset) return void facts.set(clip.id, { lost: "source file is missing" });
-    if (input.webLinks?.has(asset.id)) return void facts.set(clip.id, { webLink: true });
+    if (input.webLinks?.has(asset.id)) return void facts.set(clip.id, { unseen: "source is still a web link, not saved on this computer, so it was not looked at" });
     const source = await sourceOf(asset);
     if (!source) return;
-    if ("lost" in source) return void facts.set(clip.id, { lost: source.lost });
+    if (!("probe" in source)) return void facts.set(clip.id, source);
     const { probe } = source;
     if (sound && !probe.hasAudio) return void facts.set(clip.id, { lost: "source file has no sound" });
     const size = { width: probe.width, height: probe.height };
-    // 图片只有一张，整段是同一个结论。FFmpeg 按每秒 25 张读图片，留给它的比一张短，就一张也读不进来。
+    // 图片只有一张，整段是同一个结论。
     if (asset.kind === "image") return void slow.push(async () => {
-      const still = await measured(source, "image", { from: 0, to: 0.05 });
+      const still = await measured(source, "image", { from: 0, to: 1 });
       const whole = (spans: Span[]) => spans.length ? [seen] : [];
       facts.set(clip.id, { ...size, ...(still ? { black: whole(still.black), white: whole(still.white) } : { unmeasured: [seen] }) });
     });

@@ -273,7 +273,7 @@ describe("坏在哪里", () => {
     const sheet = await look({ manifest: inARow([
       ["noisy-black", drawn("noisy-black.mp4", "black", noise, video), 30],
       ["noisy-white", drawn("noisy-white.mp4", "white", noise, video), 30],
-      ["heavy-grain", drawn("heavy-grain.mp4", "0x020202", "noise=alls=22:allf=t:all_seed=7", ["-c:v", "libx264", "-preset", "veryfast", "-crf", "30", "-pix_fmt", "yuv420p"]), 30],
+      ["heavy-grain", drawn("heavy-grain.mp4", "black", "noise=alls=22:allf=t:all_seed=7", ["-c:v", "libx264", "-preset", "veryfast", "-crf", "30", "-pix_fmt", "yuv420p"]), 30],
       ["black-inside", realShot("real-shot-640x360.mp4", "black-inside", "drawbox=t=fill:color=black:enable='between(n,30,50)'", 3), 90],
       ["black-image", drawn("black.jpg", "black", noise, picture1), 30],
       ["white-image", drawn("white.png", "white", "null", picture1), 45],
@@ -400,6 +400,21 @@ describe("坏在哪里", () => {
       ["sound-only.mp4", "broken", "source file has no picture"], ["one.mp4", "usable", undefined],
     ]);
     expect(sheet.picture.given).toBe(true);
+  }, 60_000);
+
+  it("图片读得出、只是查不了尺寸（AVIF）：写「看不了」，不说坏；别的镜头照样给看", async () => {
+    const still = path.join(root, "no-size.png");
+    ffmpeg(["-i", source("one"), "-frames:v", "1", still]);
+    const shot = { id: "shot", file: source("one"), startFrame: 0, endFrame: 30 }, manifest = film([shot, { id: "no-size", file: still, startFrame: 30, endFrame: 60 }]);
+    manifest.assets["asset-no-size"].kind = "image";
+    // 镜头先打开过、记着；接着让查尺寸那一步认不得新来的图片。各平台带的 ffprobe 不一样新，不拿真 AVIF 试。
+    await look({ manifest: film([shot]) });
+    vi.stubEnv("NOMI_FFPROBE_PATH", resolveFfmpegPath());
+    try {
+      const sheet = await look({ manifest });
+      expect(sheet.findings.map((row) => [row.clipId, row.verdict, row.why])).toEqual([["shot", "usable", undefined], ["no-size", "unchecked", expect.stringMatching(/could not be looked at this time/)]]);
+      expect(picture(sheet).cells.every((cell) => Boolean(cell.notSeen) === cell.frame >= 30)).toBe(true);
+    } finally { vi.unstubAllEnvs(); }
   }, 60_000);
 
   it("下载到一半的文件：前面能看的算能用，解不开的那一截报坏", async () => {
