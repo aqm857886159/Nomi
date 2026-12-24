@@ -64,7 +64,7 @@ export const models = [
   directDeepSeek(),
   apimart(pick('claude-sonnet-5-5'), pick('claude-opus-5-5')),
   // The product's default is moving to a model that sees pictures and video. Measured here before and after.
-  written(pick('gemini-3.8-flash')),
+  written(pick('gemini-4-neon')),
 ]
 
 // Only for the cache sample (run.mjs --cache-sample): one Claude and one Gemini behind the same relay.

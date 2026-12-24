@@ -121,6 +121,6 @@ test('Process facts name refusals by cause, and say when the picture was checked
 
 test('The slots are written out, so a new product default cannot move the baseline', () => {
   assert.deepEqual(models.map(model => model.provider + '/' + model.modelKey), [
-    'apimart/deepseek-v4-pro', 'deepseek/deepseek-v4-pro', 'apimart/claude-sonnet-5-5', 'apimart/gemini-3.8-flash'])
+    'apimart/deepseek-v4-pro', 'deepseek/deepseek-v4-pro', 'apimart/claude-sonnet-5-5', 'apimart/gemini-4-neon'])
   assert.doesNotMatch(fs.readFileSync(path.join(import.meta.dirname, 'fixture.mjs'), 'utf8'), /autoTextPriority/)
 })
