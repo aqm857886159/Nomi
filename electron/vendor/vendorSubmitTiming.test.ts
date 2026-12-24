@@ -74,6 +74,28 @@ describe("提交那一发不受出网库缺省时限", () => {
     expect(await dispatchedOptions(target, true)).toMatchObject({ headersTimeout: 0, bodyTimeout: 0 });
   });
 
+  it("声明成 GET 的付费提交也一样；查询的 GET 照旧走共享连接、120 秒断", async () => {
+    const seen: Array<{ headersTimeout?: number; bodyTimeout?: number }> = [];
+    vi.spyOn(Agent.prototype, "dispatch").mockImplementation((options: unknown) => { seen.push(options as never); return true; });
+    const routes: unknown[] = [];
+    const send = (paidSubmit: boolean) => requestJson(vendor, "k", "GET", url, {}, {}, undefined, undefined, {
+      paidSubmit,
+      fetchImpl: (async (_target: string, init?: RequestInit & { dispatcher?: import("undici").Dispatcher }) => {
+        routes.push(init!.dispatcher);
+        init!.dispatcher?.dispatch({ origin: "http://relay.example", path: "/", method: "GET" }, {});
+        return new Response("{}", { headers: { "content-type": "application/json" } });
+      }) as typeof fetch,
+    });
+    await send(true);
+    expect(seen[0]).toMatchObject({ headersTimeout: 0, bodyTimeout: 0 });
+    await send(false);
+    expect(routes[1]).toBeUndefined();
+    vi.useFakeTimers();
+    const query = requestJson(vendor, "k", "GET", url, {}, {}, undefined, undefined, { fetchImpl: repliesAfter(121_000) }).catch((error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(121_001);
+    expect(timedOut(await query)).toBe(true);
+  });
+
   it("不是提交就不动出网库的时限", async () => {
     expect((await dispatchedOptions(vendor, false)).headersTimeout).toBeUndefined();
   });

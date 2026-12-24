@@ -232,7 +232,7 @@ async function requestVendor(
       retryable: false,
     });
   }
-  // 付费提交（非 GET/HEAD）每次用**全新连接**，不与任何别的请求共用连接池：共享池里的空闲 keep-alive 连接
+  // 付费提交与非 GET/HEAD 每次用**全新连接**，不与任何别的请求共用连接池：共享池里的空闲 keep-alive 连接
   // 可能已被对面关掉，那时抛出的 UND_ERR_SOCKET 和「请求写出去后连接被重置」一模一样，分不清哪个才是「没发出去」。
   // 显式供应商代理（`dispatcher`）本来就是每请求新建的，不重复造。判据与由来见 outboundDispatchEvidence.ts。
   // FormData generates a new boundary per fetch. Freeze it once for opted-in replays.
@@ -259,7 +259,7 @@ async function requestVendor(
       try {
         const cancelled = callerCancellation(signal);
         if (cancelled) throw cancelled;
-        if (!dispatcher && upperMethod !== "GET" && upperMethod !== "HEAD") {
+        if (!dispatcher && (options.paidSubmit || (upperMethod !== "GET" && upperMethod !== "HEAD"))) {
           freshDispatcher = await createFreshConnectionDispatcher(controller.signal, finalUrl);
         }
         // 经 vendorBaseFallback：主域被墙（连接从未建立）→ 零额度探测官方备用域 → 换线重发一次。

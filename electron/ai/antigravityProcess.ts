@@ -143,7 +143,7 @@ export function assertAntigravityPlatform(platform: NodeJS.Platform = process.pl
 }
 
 function antigravityRuntimeBudget(capability: AntigravityCapability): { workMs: number; drainMs: number } {
-  return { workMs: VENDOR_SUBMIT_TIMEOUT_MS, drainMs: capability === "text" ? 2_000 : 30_000 };
+  return capability === "text" ? { workMs: 120_000, drainMs: 2_000 } : { workMs: VENDOR_SUBMIT_TIMEOUT_MS, drainMs: 30_000 };
 }
 
 export async function runAntigravityProcess(input: AntigravityRunOptions, options: ProcessOptions = {}): Promise<AntigravityResult> {
