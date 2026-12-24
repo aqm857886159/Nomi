@@ -5,6 +5,7 @@ import { useGenerationCanvasStore } from '../generationCanvas/store/generationCa
 import { useGenerationFeedback } from '../observability/useGenerationFeedback'
 import { clipStateKind, isWrong, type ClipStateKind } from './clipState'
 import { clipFile, useMissingFiles } from './timelineFiles'
+import { useSavedLinks } from './timelinePlaybackUrl'
 import type { TimelineClip } from './timelineTypes'
 import { useClipSourceNode, useSpokenClipName, useTimelineClipName } from './useTimelineClipName'
 
@@ -31,7 +32,7 @@ export function useClipState(clip: TimelineClip | null | undefined): ClipState {
   const feedback = useGenerationFeedback(node)
   const missing = useMissingFiles()
   const queued = useQueued(node?.id)
-  const file = clipFile(clip, node)
+  const file = clipFile(clip, node, useSavedLinks((state) => state.local))
   const kind = clip ? clipStateKind(node, queued, file, missing) : 'ready'
   const url = missing.has(file) ? '' : file
   const say = (title: string, detail = '', percent?: number): ClipState => ({ kind, wrong: isWrong(kind), title, detail, percent, url })
@@ -51,6 +52,7 @@ export function useClipState(clip: TimelineClip | null | undefined): ClipState {
 /** 整条时间轴里最早要创作者动手的那一段。 */
 export function useFirstWrongClip(clips: readonly TimelineClip[]): TimelineClip | undefined {
   const missing = useMissingFiles()
+  const saved = useSavedLinks((state) => state.local)
   const entries = useGenerationQueueStore((state) => state.entries)
   const id = useGenerationCanvasStore((state) => {
     let first: TimelineClip | undefined
@@ -58,7 +60,7 @@ export function useFirstWrongClip(clips: readonly TimelineClip[]): TimelineClip 
       if (first && first.startFrame <= clip.startFrame) continue
       const node = selectCanvasNodeById(state, clip.sourceNodeId)
       const queued = entries.some((entry) => entry.state === 'queued' && entry.nodeId === clip.sourceNodeId)
-      if (isWrong(clipStateKind(node, queued, clipFile(clip, node), missing))) first = clip
+      if (isWrong(clipStateKind(node, queued, clipFile(clip, node, saved), missing))) first = clip
     }
     return first?.id
   })

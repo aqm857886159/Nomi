@@ -10,6 +10,9 @@ export function ensureExportDirs(projectDir: string): { exportsDir: string; cach
   return { exportsDir, cacheDir };
 }
 
+/** 任务目录里只归渲染用的那一格（字幕图、滤镜图、还没做完的成片），渲染一结束就整个删掉。 */
+export const FILM_WORK_DIR = "work";
+
 function sanitizeOutputBaseName(value: string | undefined): string {
   const cleaned = String(value || "nomi-export")
     .trim()
@@ -38,35 +41,29 @@ export function createExportTempDir(projectDir: string, jobId: string): string {
 export function createSafeOutputPaths(options: {
   projectDir: string;
   outputName?: string;
-  extension: "mp4" | "webm";
-}): { finalPath: string; partialPath: string; relativeFinalPath: string } {
+}): { finalPath: string; relativeFinalPath: string } {
   const { exportsDir } = ensureExportDirs(options.projectDir);
   const resolvedProjectDir = path.resolve(options.projectDir);
   const stamp = localTimestamp();
   const base = `${sanitizeOutputBaseName(options.outputName)}-${stamp}`;
-  let finalPath = path.join(exportsDir, `${base}.${options.extension}`);
+  let finalPath = path.join(exportsDir, `${base}.mp4`);
   let suffix = 2;
-  while (fs.existsSync(finalPath) || fs.existsSync(partialPathFor(finalPath, options.extension))) {
-    finalPath = path.join(exportsDir, `${base}-${suffix}.${options.extension}`);
+  while (fs.existsSync(finalPath)) {
+    finalPath = path.join(exportsDir, `${base}-${suffix}.mp4`);
     suffix += 1;
   }
   return {
     finalPath,
-    partialPath: partialPathFor(finalPath, options.extension),
     relativeFinalPath: path.relative(resolvedProjectDir, finalPath).split(path.sep).join("/"),
   };
 }
 
-// 导出文件名时间戳用本地时间（YYYYMMDDHHmm），与渲染端 createTimelineExportFilename 口径一致。
+// 导出文件名时间戳用本地时间（YYYYMMDDHHmm）。
 // 旧实现用 toISOString()（UTC），UTC+8 用户导出会得到早 8 小时、常跨到前一天的文件名。
 function localTimestamp(): string {
   const now = new Date();
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}${pad(now.getHours())}${pad(now.getMinutes())}`;
-}
-
-function partialPathFor(finalPath: string, extension: "mp4" | "webm"): string {
-  return finalPath.replace(new RegExp(`\\.${extension}$`), `.partial.${extension}`);
 }
 
 export function assertProjectExportRelativePath(relativePath: string): string {

@@ -215,8 +215,7 @@ export const mediaBridge = {
   exports: {
     startJob: (payload: unknown) => ipcRenderer.invoke("nomi:exports:start-job", payload),
     list: () => ipcRenderer.invoke("nomi:exports:list"),
-    writeTempInput: (payload: unknown) => ipcRenderer.invoke("nomi:exports:write-temp-input", payload),
-    finishTempInput: (payload: unknown) => ipcRenderer.invoke("nomi:exports:finish-temp-input", payload),
+    waitForResult: (jobId: string) => ipcRenderer.invoke("nomi:exports:wait", jobId),
     status: (jobId: string) => ipcRenderer.invoke("nomi:exports:status", jobId),
     verify: (jobId: string) => ipcRenderer.invoke("nomi:exports:verify", jobId),
     cancel: (jobId: string) => ipcRenderer.invoke("nomi:exports:cancel", jobId),

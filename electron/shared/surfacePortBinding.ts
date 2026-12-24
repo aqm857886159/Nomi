@@ -261,6 +261,13 @@ export type CapturedCanvasReadSnapshotHandleWire = Readonly<{
   nonce: string;
 }>;
 
+/**
+ * How a request that crosses into the renderer learns it was cancelled. contextBridge proxies functions
+ * but turns an AbortSignal into an empty object (no `aborted`, no `throwIfAborted`), so no request type
+ * carries a signal; the renderer makes its own from this (projectCanvasReadSurface, `runRequest`).
+ */
+export type SurfaceRequestOnCancel = (cancel: () => void) => () => void;
+
 export type CanvasReadSurfaceBridge = Readonly<{
   suspend(input: Readonly<{ surfaceInstanceId: string }>): Promise<Readonly<{ suspension: SurfaceSuspensionWire }>>;
   commitCanvasRead(
@@ -294,7 +301,7 @@ export type CanvasReadSurfaceBridge = Readonly<{
   ) => () => void;
   onDocumentWrite: (
     handler: (
-      request: Readonly<Omit<DocumentWriteSurfaceRequestWire, "requestId"> & { signal: AbortSignal }>,
+      request: Readonly<Omit<DocumentWriteSurfaceRequestWire, "requestId"> & { onCancel: SurfaceRequestOnCancel }>,
     ) => SurfacePortHandlerResult | Promise<SurfacePortHandlerResult>,
   ) => () => void;
   onCanvasWriteCapture: (
@@ -317,7 +324,7 @@ export type CanvasReadSurfaceBridge = Readonly<{
         receiptProposalId: string;
         approvalId: string;
         actionHash: string;
-        signal: AbortSignal;
+        onCancel: SurfaceRequestOnCancel;
       }>,
     ) => SurfacePortHandlerResult | Promise<SurfacePortHandlerResult>,
   ) => () => void;
@@ -325,7 +332,7 @@ export type CanvasReadSurfaceBridge = Readonly<{
     handler: (request: Readonly<{
       binding: SurfacePortBindingWire;
       input: TimelineReadInput;
-      onCancel: (cancel: () => void) => () => void;
+      onCancel: SurfaceRequestOnCancel;
       target: unknown;
       preconditions: unknown;
     }>) => SurfacePortHandlerResult | Promise<SurfacePortHandlerResult>,
@@ -339,7 +346,7 @@ export type CanvasReadSurfaceBridge = Readonly<{
       receiptProposalId: string;
       approvalId: string;
       actionHash: string;
-      signal: AbortSignal;
+      onCancel: SurfaceRequestOnCancel;
     }>) => SurfacePortHandlerResult | Promise<SurfacePortHandlerResult>,
   ) => () => void;
   onAssetRead: (
@@ -348,8 +355,7 @@ export type CanvasReadSurfaceBridge = Readonly<{
       input: AssetReadInput;
       target: unknown;
       preconditions: unknown;
-      /** contextBridge proxies callbacks; the renderer constructs its own AbortSignal. */
-      onCancel: (cancel: () => void) => () => void;
+      onCancel: SurfaceRequestOnCancel;
     }>) => SurfacePortHandlerResult | Promise<SurfacePortHandlerResult>,
   ) => () => void;
   onExportRead: (
@@ -369,7 +375,7 @@ export type CanvasReadSurfaceBridge = Readonly<{
       receiptProposalId: string;
       approvalId: string;
       actionHash: string;
-      signal: AbortSignal;
+      onCancel: SurfaceRequestOnCancel;
     }>) => SurfacePortHandlerResult | Promise<SurfacePortHandlerResult>,
   ) => () => void;
 }>;

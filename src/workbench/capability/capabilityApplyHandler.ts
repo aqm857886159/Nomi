@@ -21,7 +21,7 @@ import { runSingleShotAgent } from '../ai/agentLoopMode'
 import { useWorkbenchStore } from '../workbenchStore'
 import { arrangeStoryboardToTimeline } from '../generationCanvas/agent/sendStoryboardToTimeline'
 import { createTimelineExportManifest } from '../export/exportApi'
-import { exportTimelineToWebm } from '../export/timelineWebmExport'
+import { saveTimelineMedia, TimelineMediaError } from '../export/timelineMedia'
 import { mapShotVerifyReportToProductionVerdicts } from '../generationCanvas/agent/shotVerify'
 import { verifyShotsAndReport, isShotVerifyEnabled } from '../generationCanvas/agent/shotVerifyStore'
 import { assertDraftFilmReady, draftFilmTimelineFromState } from '../preview/timelineSubtitleTransitionContract'
@@ -256,6 +256,21 @@ async function verifyShotsForProduction(shotNodeIds: readonly string[], loaded: 
   const report = await verifyShotsAndReport(reviewedShotIds, loaded)
   const titleByShotId = new Map(useGenerationCanvasStore.getState().nodes.map((node) => [node.id, node.title || '']))
   return { reviewedShotIds, verdicts: mapShotVerifyReportToProductionVerdicts(reviewedShotIds, report.shotOutcomes, titleByShotId) }
+}
+
+/** 制作流程要的导出清单：和手动导出同一步，先把素材存到本机；存不下来就把点名那句交回去，停在任务卡上。 */
+async function productionExportManifest(projectId: string, state: ReturnType<typeof useWorkbenchStore.getState>) {
+  const timeline = await saveTimelineMedia({ projectId, timeline: state.timeline, generationNodes: useGenerationCanvasStore.getState().nodes })
+    .catch((error: unknown) => { if (error instanceof TimelineMediaError) return error; throw error })
+  if (timeline instanceof TimelineMediaError) return { stopped: timeline.message }
+  const { manifest } = createTimelineExportManifest({
+    projectId,
+    timeline,
+    aspectRatio: selectCompositionAspectRatio(state),
+    resolution: selectCompositionResolution(state),
+    quality: selectCompositionQuality(state),
+  })
+  return { manifest }
 }
 
 /** 处理一条主进程转发来的能力操作。未知操作抛错（主进程会把错误透传给 agent）。 */
@@ -667,37 +682,7 @@ export async function handleCapabilityApply(op: string, payload: unknown): Promi
       if (typeof data.runId === 'string' && data.runId.trim()) {
         assertDraftFilmReady(draftFilmTimelineFromState(state.timeline))
       }
-      const { manifest } = createTimelineExportManifest({
-        projectId: project || activeId || '',
-        timeline: state.timeline,
-        aspectRatio: selectCompositionAspectRatio(state),
-        resolution: selectCompositionResolution(state),
-        quality: selectCompositionQuality(state),
-        generationNodes: useGenerationCanvasStore.getState().nodes,
-      })
-      return { manifest }
-    }
-    case 'production.capture-export': {
-      const project = typeof data.projectId === 'string' ? data.projectId : ''
-      const state = useWorkbenchStore.getState()
-      if (typeof data.runId === 'string' && data.runId.trim()) {
-        assertDraftFilmReady(draftFilmTimelineFromState(state.timeline))
-      }
-      const { timeline, manifest } = createTimelineExportManifest({
-        projectId: project || activeId || '',
-        timeline: state.timeline,
-        aspectRatio: selectCompositionAspectRatio(state),
-        resolution: selectCompositionResolution(state),
-        quality: selectCompositionQuality(state),
-        generationNodes: useGenerationCanvasStore.getState().nodes,
-      })
-      const webm = await exportTimelineToWebm({
-        timeline,
-        aspectRatio: selectCompositionAspectRatio(state),
-        width: manifest.profile.width,
-        autoDownload: false,
-      })
-      return { webmBytes: await webm.arrayBuffer() }
+      return productionExportManifest(project || activeId || '', state)
     }
     default:
       throw new Error(i18n.t('runtime.capability.unknownOperation', { operation: op }))

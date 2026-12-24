@@ -10,7 +10,8 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 //   ④ 项目素材：拖一张到画布 → 多一张卡（复制）；拖到文件夹 → 归进文件夹
 //   ⑤ 项目素材：点对勾选两张 → 删除按钮计数 2 → 确认 → 两张都没了（两个页签都不列；文件真进了回收站）
 //   ⑥ 项目素材：删画布上那张卡的素材 → 两个页签都不再列（文件等撤销窗口过去才进回收站，这期间也不许换个名字列回来）
-//   ⑦ 项目素材：删一张只被时间轴片段用着的图 → 留着，顶上说还在用、先从那里移除（2026-10-24 之前说「暂时无法删除」）
+//   ⑦ 项目素材：删两张只被时间轴片段用着的图 → 都留着，顶上说还在用、先从那里移除（2026-10-24 之前说「暂时无法删除」）；
+//      其中一张，片段上写的还是网页链接，放的是以前存下来的这份
 // 用法: pnpm build && node tests/ux/asset-library-interactions.walk.mjs [--locale en] [--scheme dark]
 // 判据 = 断言 + 截图（tests/ux/shots/asset-library-interactions-<locale>/）人眼过。
 //
@@ -27,7 +28,7 @@ import { stationTimeout } from './_station-budget.mjs'
 import { expect, expectAbsent, proveProbe } from './_assert.mjs'
 import { deriveRegisteredFrames, requireRealMediaAssets } from './fixtures/realMedia.mjs'
 import { backToLibrary, canvasFitViewButton, openRailDrawer, switchWorkspace } from './_shell.mjs'
-import { uiText } from './full-walk/invariants.mjs'
+import { uiText, uiTextWith } from './full-walk/invariants.mjs'
 
 
 const locale = process.argv.includes('--locale') ? process.argv[process.argv.indexOf('--locale') + 1] : 'zh-CN'
@@ -83,11 +84,15 @@ const localUrl = (projectId, relative) =>
 const { assets: realMedia } = requireRealMediaAssets(['video-ai-shot-640x360'])
 const realVideo = realMedia.get('video-ai-shot-640x360').file
 
+// 保留域名，永远连不上：放得出只能靠以前存下来的那份。
+const WEB_LINK = 'https://nomi-walk.invalid/shot.png'
+
 /**
  * 写一个项目：真实镜头 + 若干抽帧进 assets/imported；可选在画布上放一张引用第一帧的卡；
- * 可选把某一帧放上时间轴图片轨（和从素材库加到时间轴同款：sourceNodeId = asset:<相对路径>），画布上不放它。
+ * 可选把某一帧放上时间轴图片轨（和从素材库加到时间轴同款：sourceNodeId = asset:<相对路径>），画布上不放它；
+ * 可选再放一段：片段上写的是网页链接，文件以前存过（旁边记着原链接），来源节点已经不在。
  */
-function writeProject({ id, name, frames, withCanvasNode, onTimeline }) {
+function writeProject({ id, name, frames, withCanvasNode, onTimeline, savedFromWeb }) {
   const root = path.join(projectsDir, `walk-${id}`)
   const importedDir = path.join(root, 'assets', 'imported')
   fs.mkdirSync(path.join(root, '.nomi'), { recursive: true })
@@ -97,6 +102,12 @@ function writeProject({ id, name, frames, withCanvasNode, onTimeline }) {
     const relative = `assets/imported/${path.basename(file)}`
     return { relative, url: localUrl(id, relative) }
   })
+  if (savedFromWeb) {
+    const generated = path.join(root, 'assets', 'generated')
+    fs.mkdirSync(generated, { recursive: true })
+    deriveRegisteredFrames('image-ai-shot-frame-png', generated, [{ name: savedFromWeb, at: '3.3' }])
+    fs.writeFileSync(path.join(generated, `${savedFromWeb}.meta`), JSON.stringify({ kind: 'generated', originalUrl: WEB_LINK }))
+  }
   const nodes = withCanvasNode
     ? [{
         id: `${id}-node-1`, kind: 'image', title: '画布上的卡', prompt: '', categoryId: 'shots', references: [], runs: [],
@@ -113,6 +124,9 @@ function writeProject({ id, name, frames, withCanvasNode, onTimeline }) {
         clips: [{
           id: `clip-asset:${timelineFile.relative}-image-0`, type: 'image', sourceNodeId: `asset:${timelineFile.relative}`, label: onTimeline,
           startFrame: 0, endFrame: 90, frameCount: 90, offsetStartFrame: 0, offsetEndFrame: 0, url: timelineFile.url,
+        }, {
+          id: 'clip-web', type: 'image', sourceNodeId: 'gone', label: savedFromWeb,
+          startFrame: 90, endFrame: 180, frameCount: 90, offsetStartFrame: 0, offsetEndFrame: 0, url: WEB_LINK,
         }],
       }]
     : []
@@ -137,6 +151,7 @@ const projectA = writeProject({
   frames: [{ name: 'a-hero.png', at: '0.5' }, { name: 'a-street.png', at: '1.3' }, { name: 'a-night.png', at: '2.1' }, { name: 'a-spare.png', at: '2.9' }, { name: 'a-onclip.png', at: '1.7' }],
   withCanvasNode: true,
   onTimeline: 'a-onclip.png',
+  savedFromWeb: 'a-saved.png',
 })
 
 const results = []
@@ -349,31 +364,35 @@ try {
     await snap(win, '12-all-tab-after-delete-canvas-card')
   }
 
-  // ⑦ 只被时间轴片段用着的图：不删、格子留着，顶上说还在用、先从那里移除。
-  const ON_CLIP = 'a-onclip.png'
+  // ⑦ 只被时间轴片段用着的图：不删、格子留着，顶上说还在用、先从那里移除。片段上写的是本机地址还是网页链接，都一样。
+  const IN_USE = [['a-onclip.png', importedFile('a-onclip.png')], ['a-saved.png', path.join(projectA.root, 'assets', 'generated', 'a-saved.png')]]
   await win.locator('[role="tab"]', { hasText: PROJECT_TAB }).first().click()
-  await proveProbe(tile(ON_CLIP), '删除前项目素材里有 a-onclip.png')
-  await tile(ON_CLIP).hover()
-  await clickTick(ON_CLIP)
+  for (const [name] of IN_USE) {
+    await proveProbe(tile(name), `删除前项目素材里有 ${name}`)
+    await tile(name).hover()
+    await clickTick(name)
+  }
   await win.waitForTimeout(300)
-  check('⑦ 只选中时间轴上那张图', (await selectedCount()) === 1, `selected=${await selectedCount()}`)
+  check('⑦ 选中时间轴上那两张图', (await selectedCount()) === 2, `selected=${await selectedCount()}`)
   await deleteButton.click()
   await win.waitForTimeout(500)
   await confirmDelete()
-  const keptMessage = uiText(locale, 'assetLibrary.keptInUse_one')
+  const keptMessage = uiTextWith(locale, 'assetLibrary.keptInUse', { count: 2 })
   try {
-    await expect(feedbackLine, '删一张时间轴在用的图，顶上要说还在用').toContainText(keptMessage, { timeout: stationTimeout() })
-    check('⑦ 顶上说还在时间轴上用着', true, keptMessage)
+    await expect(feedbackLine, '删两张时间轴在用的图，顶上要说两张都还在用').toContainText(keptMessage, { timeout: stationTimeout() })
+    check('⑦ 顶上说两张都还在用着', true, keptMessage)
   } catch (error) {
-    check('⑦ 顶上说还在时间轴上用着', false, String(error?.message || error).split('\n')[0])
+    check('⑦ 顶上说两张都还在用着', false, String(error?.message || error).split('\n')[0])
   }
-  try {
-    await expect(tile(ON_CLIP), '时间轴在用的图不该被删掉').toBeVisible({ timeout: stationTimeout() })
-    check('⑦ 时间轴在用的图留着', true)
-  } catch (error) {
-    check('⑦ 时间轴在用的图留着', false, String(error?.message || error).split('\n')[0])
+  for (const [name, file] of IN_USE) {
+    try {
+      await expect(tile(name), '时间轴在用的图不该被删掉').toBeVisible({ timeout: stationTimeout() })
+      check(`⑦ ${name} 留着`, true)
+    } catch (error) {
+      check(`⑦ ${name} 留着`, false, String(error?.message || error).split('\n')[0])
+    }
+    check(`⑦ ${name} 文件还在盘上`, fs.existsSync(file))
   }
-  check('⑦ 文件还在盘上', fs.existsSync(importedFile(ON_CLIP)))
   await confirmDialogGone()
   await snap(win, '13-kept-in-use')
   await backToLibrary(win, { label: 'End the library deletion undo window' })
@@ -387,7 +406,7 @@ try {
       !fs.existsSync(importedFile('a-hero.png')) && (!volume || binned().includes('a-hero.png')),
     )
   }
-  check('⑦ 关项目后时间轴在用原文件仍在', fs.existsSync(importedFile(ON_CLIP)))
+  check('⑦ 关项目后时间轴在用的两份原文件仍在', IN_USE.every(([, file]) => fs.existsSync(file)))
 } catch (error) {
   console.log(`  FAIL walk crashed: ${error?.stack || error}`)
   results.push({ name: 'crash', ok: false })
