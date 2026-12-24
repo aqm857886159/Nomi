@@ -1,4 +1,5 @@
 import type { ProfileKind } from '../../electron/catalog/types'
+import type { CustomCallTranscriptEntry } from '../../electron/shared/customCapabilityContract'
 
 export type CustomCallDraftIdentity = {
   vendorKey: string
@@ -18,16 +19,6 @@ type CustomCallDraftBridge = {
   }) => { ok: true; identity: CustomCallDraftIdentity } | { ok: false; error: string }
   customCallDraftFinalize?: (payload: { vendorKey: string; modelKey: string; script: string }) =>
     { ok: true; identity: CustomCallDraftIdentity } | { ok: false; error: string }
-}
-
-type CustomCallTranscriptEntry = {
-  method: string
-  url: string
-  status: 'ok' | 'error' | 'pending'
-  durationMs: number
-  requestPreview?: string
-  responsePreview?: string
-  errorMessage?: string
 }
 
 export type CustomCallTestResult = {

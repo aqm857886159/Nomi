@@ -17,17 +17,7 @@ import type { Model, ProfileKind, Vendor } from "./types";
 import { desktopT } from "../i18n";
 import { PAID_SUBMIT_OUTER_TIMEOUT_MS } from "../shared/vendorSubmitTimeout";
 import { connectionWireModel, WIRE_MODEL_PARAM } from "../shared/modelArchetypes/wireModelIdentity";
-
-export type CustomCallTranscriptEntry = {
-  method: string;
-  url: string;
-  /** pending = 已经发出、还没等到回话（脚本没 await 就返回、或发完卡死时停在这里）。 */
-  status: "ok" | "error" | "pending";
-  durationMs: number;
-  requestPreview?: string;
-  responsePreview?: string;
-  errorMessage?: string;
-};
+import type { CustomCallTranscriptEntry } from "../shared/customCapabilityContract";
 
 export type CustomCallScriptResult = {
   /** 归一后的产物（URL 或 dataURL）。 */
