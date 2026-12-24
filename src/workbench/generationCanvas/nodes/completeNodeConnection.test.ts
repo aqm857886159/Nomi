@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { projectParameterReferenceSlots } from '../model/parameterReferenceSlots'
 import { notify } from '../../../ui/notificationPolicy'
+import i18n from '../../../i18n'
 vi.mock('../../../ui/notificationPolicy', () => ({ notify: vi.fn() }))
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { completeNodeConnection } from './completeNodeConnection'
@@ -130,5 +131,66 @@ describe('completeNodeConnection — 捷径 B（地基收口：数组参考也�
     store.startConnection('src'); completeNodeConnection('dst')
     store.startConnection('src'); completeNodeConnection('dst')
     expect(edgesTo('dst')).toHaveLength(1)
+  })
+})
+
+describe('同一张图连第二次 → 说「已经连上了」，不提上限、不多加边（2026-12-24）', () => {
+  const connect = (source: string, target: string) => {
+    useGenerationCanvasStore.getState().startConnection(source)
+    completeNodeConnection(target)
+  }
+  const messages = () => vi.mocked(notify).mock.calls.map(([call]) => (call as { message: string }).message)
+  const video = (id: string, url: string) => ({ id, kind: 'video', title: id, position: { x: 0, y: 0 }, prompt: '', result: { id: `${id}-r`, type: 'video', url } }) as GenerationCanvasNode
+
+  it('首次连照常成功、不弹任何提示', () => {
+    seed([imageNode('src', 'https://cdn/x.png'), omniVideoNode('dst')])
+    connect('src', 'dst')
+    expect(edgesTo('dst')).toHaveLength(1)
+    expect(notify).not.toHaveBeenCalled()
+  })
+
+  it('同一条边再连一次', () => {
+    seed([imageNode('src', 'https://cdn/x.png'), omniVideoNode('dst')])
+    connect('src', 'dst'); connect('src', 'dst')
+    expect(edgesTo('dst')).toHaveLength(1)
+    expect(messages()).toEqual([i18n.t('connection.alreadyConnectedImage')])
+    expect(useGenerationCanvasStore.getState().pendingConnectionSourceId).toBe('')
+  })
+
+  it('地址相同的另一张卡连进来', () => {
+    seed([imageNode('src', 'https://cdn/x.png'), imageNode('twin', 'https://cdn/x.png'), omniVideoNode('dst')])
+    connect('src', 'dst'); connect('twin', 'dst')
+    expect(edgesTo('dst').map((edge) => edge.source)).toEqual(['src'])
+    expect(messages()).toEqual([i18n.t('connection.alreadyConnectedImage')])
+  })
+
+  it('视频用视频的叫法', () => {
+    seed([video('src', 'https://cdn/a.mp4'), video('twin', 'https://cdn/a.mp4'), omniVideoNode('dst')])
+    connect('src', 'dst'); connect('twin', 'dst')
+    expect(edgesTo('dst')).toHaveLength(1)
+    expect(messages()).toEqual([i18n.t('connection.alreadyConnectedVideo')])
+  })
+
+  it('同一张图还能补进空着的尾帧格时照常连上', () => {
+    const target = plainVideoNode('dst')
+    target.meta = projectParameterReferenceSlots({ modelKey: 'custom-video', modelVendor: 'custom' }, {
+      parameters: [{ key: 'input_a', label: 'A', type: 'image-url' }, { key: 'input_b', label: 'B', type: 'image-url' }],
+    })
+    seed([imageNode('src', 'https://cdn/x.png'), target])
+    connect('src', 'dst'); connect('src', 'dst')
+    expect(edgesTo('dst')).toHaveLength(2)
+    expect(notify).not.toHaveBeenCalled()
+  })
+
+  it('真放满了、连的是另一张图 → 不说「已经连上了」', () => {
+    const target = plainVideoNode('dst')
+    target.meta = projectParameterReferenceSlots({ modelKey: 'custom-video', modelVendor: 'custom' }, {
+      parameters: [{ key: 'input_a', label: 'A', type: 'image-url' }],
+    })
+    seed([imageNode('src', 'https://cdn/x.png'), imageNode('other', 'https://cdn/y.png'), target])
+    connect('src', 'dst'); connect('other', 'dst')
+    expect(edgesTo('dst')).toHaveLength(1)
+    expect(messages()).toHaveLength(1)
+    expect(messages()[0]).not.toContain('已经连上')
   })
 })
