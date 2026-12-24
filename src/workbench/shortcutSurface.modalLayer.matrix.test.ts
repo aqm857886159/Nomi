@@ -32,7 +32,7 @@ const TIMELINES = ['generation-timeline', 'preview-timeline'] as const
 function host(active = true): Element {
   const element = {
     isConnected: true,
-    closest: (selector: string) => selector.includes('="false"') ? (active ? null : element) : element,
+    closest: (selector: string) => selector.includes('="menu"') ? null : selector.includes('="false"') ? (active ? null : element) : element,
     contains: (target: unknown) => target === element,
   }
   return element as unknown as Element

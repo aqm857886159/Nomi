@@ -224,7 +224,7 @@ async function panelShot(kit, name) {
 
 async function removeClip(kit, index) {
   await kit.clipLoc(index).click({ position: { x: 40, y: 12 } })
-  await kit.win.keyboard.press('Delete')
+  await kit.win.keyboard.press('Shift+Delete') // ⌫ 会让后面靠上来；这里要的是空位
   await kit.win.waitForTimeout(300)
   if (await kit.clipLoc(index).count()) throw new Error(`clip-${index} 没删掉`)
 }

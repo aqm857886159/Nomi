@@ -253,7 +253,11 @@ export const TimelineToolbar = React.memo(function TimelineToolbar({ run, viewpo
                 { id: 'duplicate', label: t('timelineEditor.context.duplicate'), shortcut: timelineKeyLabel('duplicate'), disabled: !hasSelection, disabledReason: t('timelineEditor.toolbar.selectFirst'), onSelect: () => run({ type: 'duplicate-selection' }) },
                 { id: 'add-music', label: t('timelineEditor.toolbar.addMusic'), onSelect: onAddMusic },
                 { id: 'arrange', label: count > 0 ? t('timelineEditor.toolbar.arrange', { count }) : t('timelineEditor.toolbar.arrangeShots'), disabled: count === 0, disabledReason: blocked && t(blocked), onSelect: onArrange },
-                { id: 'shortcuts', label: t('timelineEditor.shortcuts.title'), shortcut: '?', onSelect: onOpenShortcuts },
+                { id: 'shortcuts', label: t('timelineEditor.shortcuts.title'), shortcut: '?', onSelect: () => {
+                  // 面板关掉时把焦点还给打开它时拿着焦点的那个；菜单项那时已经不在了，先交回「更多」。
+                  document.querySelector<HTMLElement>('[data-toolbar-item="more"]')?.focus()
+                  onOpenShortcuts()
+                } },
               ]
             }}
           />

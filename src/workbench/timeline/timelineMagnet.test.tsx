@@ -46,6 +46,18 @@ const dragToThreePxFromNeighbour = (init: MouseEventInit = {}) => {
   fire(window, 'pointermove', { clientX: 173, ...init })
 }
 
+describe('⌥ drag', () => {
+  it('pressing or releasing ⌥ without moving the mouse swaps between copy and move at once', () => {
+    const videos = () => store().timeline.tracks.find((track) => track.id === 'videoTrack')!.clips
+    const alt = (type: 'keydown' | 'keyup') => act(() => { window.dispatchEvent(new KeyboardEvent(type, { key: 'Alt', altKey: type === 'keydown', bubbles: true })) })
+    dragToThreePxFromNeighbour()
+    alt('keydown')
+    expect(videos()).toHaveLength(3)
+    alt('keyup')
+    expect([videos().length, clipB().startFrame]).toEqual([2, 63])
+  })
+})
+
 describe('magnet switch', () => {
   it('off: a dragged clip stays where it was let go', () => {
     dragToThreePxFromNeighbour()

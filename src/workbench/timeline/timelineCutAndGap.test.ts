@@ -73,6 +73,11 @@ describe('Q / W 裁播放头压着的那一段', () => {
       const before = store().timeline
       store().cutTimelineClipAtPlayhead('left')
       store().cutTimelineClipAtPlayhead('right')
+      // 工具条和右键是点名裁的：点了名、播放头不压着它，也不许把它拉长或裁掉。
+      for (const id of frame === 90 ? ['a', 'b'] : ['a']) {
+        store().cutTimelineClipAtPlayhead('left', id)
+        store().cutTimelineClipAtPlayhead('right', id)
+      }
       expect(store().timeline).toBe(before)
     }
   })

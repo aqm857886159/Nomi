@@ -190,27 +190,13 @@ function ClipBody({ clip, enterFrames, enterFrom, fps, name, duration, sound, st
 
       setIsDragging(true)
 
-      let lastMove: PointerEvent | null = null
-      // 鼠标没动、只按下或松开 ⌥ 也要立刻换过来。
-      const watchAlt = (key: KeyboardEvent) => {
-        if (key.key !== 'Alt' || !lastMove) return
-        dragTo({ clientX: lastMove.clientX, altKey: key.type === 'keydown', metaKey: key.metaKey, ctrlKey: key.ctrlKey })
-      }
-      const stopWatchingAlt = () => { window.removeEventListener('keydown', watchAlt); window.removeEventListener('keyup', watchAlt) }
-      window.addEventListener('keydown', watchAlt)
-      window.addEventListener('keyup', watchAlt)
-
       startEditSession({
         event,
         clickSlop: 3,
-        onMove: (moveEvent) => {
-          lastMove = moveEvent
-          dragTo(moveEvent)
-        },
+        onMove: dragTo,
         // 被系统打断：没有 click 会跟来，别让「刚拖过」的标记吞掉用户下一次真点击。
         onCancel: () => { didDragRef.current = false },
         onEnd: () => {
-          stopWatchingAlt()
           setIsDragging(false)
           useWorkbenchStore.getState().setTimelineSnapGuide(null)
         },

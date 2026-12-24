@@ -6,6 +6,7 @@ import {
   installShortcutSurfaceTracker,
   keyboardHoldsControl,
   RELEASES_OUTSIDE_FOCUS_ATTRIBUTE,
+  pressedInEditingArea,
   resetShortcutSurfaceForTest,
   SHORTCUT_SURFACE_ATTRIBUTE,
   shortcutSurfaceMayHandle,
@@ -29,6 +30,17 @@ function mount(): void {
       <div ${SHORTCUT_SURFACE_ATTRIBUTE}="canvas"><div id="node">节点</div></div>
     </div>`
 }
+
+describe('picking a menu item does not count as leaving', () => {
+  it.each([['clip', true], ['elsewhere', false]] as const)('after pressing %s then a menu item, the editing area is %s', (spot, inside) => {
+    mount()
+    document.body.insertAdjacentHTML('beforeend', '<div role="menu"><div id="item" role="menuitem">删除</div></div>')
+    const surface = document.querySelector(`[${SHORTCUT_SURFACE_ATTRIBUTE}="timeline"]`)
+    press(spot)
+    press('item')
+    expect(pressedInEditingArea(surface)).toBe(inside)
+  })
+})
 
 describe('outside focus is released when the pointer moves to the timeline or the preview picture', () => {
   it.each(['clip', 'picture'].flatMap((spot) => ['outside', 'field', 'script'].map((id) => [id, spot])))('releases %s on pointerdown in %s', (id, spot) => {

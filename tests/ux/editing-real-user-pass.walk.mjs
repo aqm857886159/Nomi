@@ -380,7 +380,7 @@ try {
   const shortcutsProof = await proveProbe(shortcuts, '快捷键面板')
   const shortcutText = (await shortcuts.innerText()).replace(/\s+/g, ' ')
   check('快捷键面板列出吸附 N / 缩放与适配 / 收起 Nomi ⌘\\',
-    /切换吸附 N/.test(shortcutText) && /缩小 \/ 放大 \S*− \/ − \/ \S*＋ \/ ＋/.test(shortcutText) && /适配全片 ⇧?\S*Z \/ 0/.test(shortcutText) && /收起 \/ 展开 Nomi (⌘|Ctrl\+)\\/.test(shortcutText), shortcutText)
+    /切换吸附 N/.test(shortcutText) && /缩小 \/ 放大 \S*− \/ − \/ \S*＋ \/ ＋/.test(shortcutText) && /看全片 ⇧?\S*Z \/ 0/.test(shortcutText) && /收起 \/ 展开 Nomi (⌘|Ctrl\+)\\/.test(shortcutText), shortcutText)
   await snap('06-shortcuts')
   await win.keyboard.press('Escape')
 

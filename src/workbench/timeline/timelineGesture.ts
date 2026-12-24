@@ -85,12 +85,12 @@ export function beginPointerSession(input: PointerSessionInput): PointerSession 
     if (event.pointerId !== pointerId) return
     finish(workspaceInputSurfaceIsActive(target) ? 'release' : 'interrupted', event)
   }
-  // ⌘ / Ctrl 按下松开不产生指针事件：用最后一次的位置重放一遍，拖到一半也立刻生效。
+  // ⌘ / Ctrl / ⌥ 按下松开不产生指针事件：用最后一次的位置重放一遍，拖到一半也立刻生效。
   const handleModifier = (event: KeyboardEvent) => {
-    if ((event.key !== 'Meta' && event.key !== 'Control') || !lastMove || finished) return
+    if (!['Meta', 'Control', 'Alt'].includes(event.key) || !lastMove || finished) return
     const { clientX, clientY } = lastMove
-    const { metaKey, ctrlKey, shiftKey } = event
-    input.onMove?.({ pointerId, clientX, clientY, metaKey, ctrlKey, shiftKey, preventDefault: () => {} } as PointerEvent)
+    const { metaKey, ctrlKey, shiftKey, altKey } = event
+    input.onMove?.({ pointerId, clientX, clientY, metaKey, ctrlKey, shiftKey, altKey, preventDefault: () => {} } as PointerEvent)
   }
   const handleKeyDown = (event: KeyboardEvent) => {
     handleModifier(event)

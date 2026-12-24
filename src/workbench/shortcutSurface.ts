@@ -73,7 +73,9 @@ function handleFocusIn(event: Event): void {
 /** focusin 只记归属；放开焦点只跟真的按下走。 */
 function handlePointerDown(event: Event): void {
   tabbedTo = null
-  lastPressed = typeof (event.target as Partial<Element> | null)?.closest === 'function' ? event.target as Element : null
+  const pressed = typeof (event.target as Partial<Element> | null)?.closest === 'function' ? event.target as Element : null
+  // 菜单是打开它的那一处的延伸：在里面点一项，不算离开时间轴（否则点完菜单，单个字母和删除键就没反应）。
+  if (!pressed?.closest('[role="menu"]')) lastPressed = pressed
   recordPointer(event)
   releaseOutsideFocus(event)
 }

@@ -6,6 +6,7 @@ import { markNativeCanvasCopy, ownsNativeCanvasPaste, setClipboard } from '../ge
 import { createTimelineHistory } from '../history/historyMiddleware'
 import * as surfaces from '../shortcutSurface'
 import { useWorkbenchStore } from '../workbenchStore'
+import { workbenchStoreLifetime } from '../workbenchStoreLifetime'
 import { timelineContentOf } from './kernel/timelineKernel'
 import { createDefaultTimeline } from './kernel/timelineSavedForm'
 import { registerTimelineClipboard } from './timelineShortcuts'
@@ -68,6 +69,12 @@ describe('复制、剪切、粘贴', () => {
     at(60)
     store().pasteTimelineClips()
     expect(spans()).toEqual({ b: [0, 60], 'a-copy': [60, 120], 'line-copy': [70, 100] })
+  })
+
+  it('换项目：剪贴板跟着清掉，别的项目贴不出这个项目的片段', () => {
+    store().copyTimelineClips(['a'])
+    workbenchStoreLifetime.releaseProject?.()
+    expect(store().timelineClipboard).toBeNull()
   })
 
   it('⌘D：选中的几段接在它们后面，一步撤销', () => {

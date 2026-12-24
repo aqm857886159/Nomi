@@ -69,6 +69,10 @@ describe('timeline fit lives in the store next to scale', () => {
     store().addTimelineTextClip('caption', 900)
     store().undoTimeline()
     expect(scale()).toBe(4)
+    // 再撤一步退到缩放之前的那次编辑：内容退回去，比例还是现在看的这个。
+    store().undoTimeline()
+    expect(store().timeline.textClips).toHaveLength(1)
+    expect(scale()).toBe(4)
     store().fitTimelineToViewport(1200, PREVIEW_WIDTH, true)
     expect(scale()).toBe(fitTimelineScale(1200, PREVIEW_WIDTH))
     fit(1500, PREVIEW_WIDTH)
