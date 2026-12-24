@@ -410,9 +410,7 @@ async function dispatchSemanticStub(
       catch { return result }
       if (run && run.runId === operationId && run.projectId === leased.lease.projectId) {
         const bp = run.batchProgress
-        const terminal = bp
-          ? ['completed', 'needs_attention', 'partial'].includes(bp.state)
-          : ['completed', 'needs_attention', 'cancelled'].includes(run.status)
+        const terminal = ['completed', 'needs_attention', 'cancelled'].includes(run.status)
         return {
           ...value, projectId: run.projectId, operationId, openInNomi: run.openInNomi,
           ...(bp ? {

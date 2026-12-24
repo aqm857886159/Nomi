@@ -213,6 +213,26 @@ describe("single-owner handed-over batch progress", () => {
     },
   );
 
+  it.each(["missing", "mixed currencies"] as const)("reports unknown batch totals for %s child budgets", (scenario) => {
+    const parentRun = makeSixShotParentRun({
+      presentations: [{
+        shotIds: ["shot-1", "shot-2"], openedAt: NOW, fromGate: 0,
+        closed: { at: NOW, by: "handed_to_canvas" },
+        handOvers: ["canvas-1", "canvas-2"].map((canvasRunId, index) => ({
+          shotId: `shot-${index + 1}`, by: "gesture", at: NOW, canvasRunId,
+          settled: { at: NOW, outcome: "accepted" },
+        })),
+      }],
+    });
+    const readCanvasRun = (id: string) => id === "canvas-1"
+      ? makeChildCanvasRun(id, "node-1", "completed")
+      : scenario === "missing" ? undefined : makeChildCanvasRun(id, "node-2", "completed", { currency: "USD" });
+    const budget = { authorized: null, actual: null };
+    expect(safeRunProjection(parentRun, readCanvasRun).budget).toMatchObject(budget);
+    const deps = { readCanvasRun: (_op: GenerationOperation, _lease: ProjectLeaseV2, id: string) => readCanvasRun(id) } as GenerationPlanningCallDependencies;
+    expect(handleReadOperation(deps, makeSixShotOperation(parentRun), lease, OP_ID)).toMatchObject({ budget });
+  });
+
   it("pending actual spend (reserved > 0) reports approved cap honestly without saying 未花费 or 0", () => {
     const childRuns = new Map([
       ["canvas-1", makeChildCanvasRun("canvas-1", "node-1", "completed", { authorized: 3.5, reserved: 3.5, actual: 0 })],
