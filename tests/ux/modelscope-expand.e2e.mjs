@@ -6,10 +6,11 @@
 // 用法：MODELSCOPE_E2E=1 pnpm run build && node tests/ux/modelscope-expand.e2e.mjs
 import { launchNomiApp } from "./_launchApp.mjs";
 import { runAgentProbe } from "./_agentProbe.mjs";
+import { WALK_SKIPPED_EXIT_CODE } from './_walkSkipCode.mjs'
 
 if (!process.env.MODELSCOPE_E2E) {
   console.log("SKIP modelscope-expand: 会花魔搭额度。MODELSCOPE_E2E=1 node tests/ux/modelscope-expand.e2e.mjs 才跑（用 app 已配魔搭 key）。");
-  process.exit(0);
+  process.exit(WALK_SKIPPED_EXIT_CODE);
 }
 
 const LLM_CANDIDATES = (process.env.MS_LLM || "deepseek-ai/DeepSeek-R1,Qwen/Qwen3-32B,Qwen/Qwen3-235B-A22B,Qwen/Qwen2.5-72B-Instruct,ZhipuAI/GLM-4.5").split(",").map((s) => s.trim()).filter(Boolean);
@@ -41,7 +42,7 @@ try {
   // 前置：魔搭已配 key？
   const vendors = await win.evaluate(() => window.nomiDesktop.modelCatalog.listVendors());
   const ms = (vendors || []).find((v) => v.key === "modelscope");
-  if (!ms?.hasApiKey) { console.log("SKIP: 魔搭未配 key（app 模型接入里配）。"); await app.close(); process.exit(0); }
+  if (!ms?.hasApiKey) { console.log("SKIP: 魔搭未配 key（app 模型接入里配）。"); await app.close(); process.exit(WALK_SKIPPED_EXIT_CODE); }
 
   // ① LLM：逐个 upsert 成 text 模型 → chatV2 验 chat + tool_use。
   console.log("\n▶ ① 魔搭 LLM（免费文本大脑）chat + tool_use");

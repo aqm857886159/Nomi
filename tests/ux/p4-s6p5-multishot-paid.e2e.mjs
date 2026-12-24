@@ -27,6 +27,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import readline from 'node:readline'
 import path from 'node:path'
+import { WALK_SKIPPED_EXIT_CODE } from './_walkSkipCode.mjs'
 
 
 // MCP 客户端证明：HMAC-SHA256(capabilityToken, "nomi-mcp-client:v1:<client>") → 让 stdio 子进程被认成
@@ -38,11 +39,11 @@ function signMcpClientProof(capToken, client) {
 if (!process.env.APIMART_E2E || !process.env.NOMI_SPEND_OK) {
   console.log('SKIP p4-s6p5-multishot-paid: 需真 catalog + 真花额度。APIMART_E2E=1 NOMI_SPEND_OK=1 才跑。')
   console.log('  pnpm run build && APIMART_E2E=1 NOMI_SPEND_OK=1 node tests/ux/p4-s6p5-multishot-paid.e2e.mjs')
-  process.exit(0)
+  process.exit(WALK_SKIPPED_EXIT_CODE)
 }
 if (!fs.existsSync(realNomiProfile().catalogPath)) {
   console.log(`SKIP: 真实 model-catalog.json 不存在（${realNomiProfile().catalogPath}）——需已配置 APIMart key。`)
-  process.exit(0)
+  process.exit(WALK_SKIPPED_EXIT_CODE)
 }
 
 const shotsDir = path.join(repoRoot, 'tests/ux/shots/p4-s6p5-multishot-paid')
