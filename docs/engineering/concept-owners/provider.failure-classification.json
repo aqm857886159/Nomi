@@ -18,6 +18,10 @@
     {
       "path": "electron/shared/vendorFailure.ts",
       "symbol": "detectBalance"
+    },
+    {
+      "path": "electron/ai/modelCallFetch.ts",
+      "symbol": "extractSseErrorPayload"
     }
   ],
   "forbidden_derivations": [],
