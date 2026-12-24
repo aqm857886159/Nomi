@@ -1,5 +1,5 @@
-// 「用户主动交出去的东西，必须最终送达」的落盘队列。现在只有一键反馈一个调用方
-// （独立的 Agent 轨迹货物 2026-11-13 删了：没有任何发布版本往里放过东西）。
+// 「用户主动交出去的反馈，必须最终送达」的落盘队列。
+// （独立的 Agent 轨迹货物 2026-11-13 删了：没有任何发布版本往里放过东西。）
 //
 // 与 `telemetryOutbox.ts` 的分工（**为什么是两个模块而不是一个**，别来合并）：
 //   · telemetryOutbox 的契约是「攒一批匿名计数，并把待发/已发条数给设置页看」。
@@ -16,9 +16,8 @@ import { getSettingsRoot } from '../settings/settingsRoot'
 import { exponentialBackoffMs } from '../shared/retryPolicy'
 import { intakeConfigured, IntakeHttpError, postIntake, type IntakeResult } from './intakeClient'
 
-/** 队列按货物分文件（文件名带货物名）；现在只有反馈一种。 */
-export type IntakeQueueKind = 'feedback'
-
+const QUEUE_FILENAME = 'intake-queue-feedback.json'
+const FEEDBACK_ROUTE = '/v1/feedback' as const
 const MAX_PENDING = 50
 const MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000
 /**
@@ -58,8 +57,8 @@ export type IntakeSubmission =
   | { status: 'pending' }
   | { status: 'lost' }
 
-function queuePath(kind: IntakeQueueKind): string {
-  return path.join(getSettingsRoot(), `intake-queue-${kind}.json`)
+function queuePath(): string {
+  return path.join(getSettingsRoot(), QUEUE_FILENAME)
 }
 
 function validItem(value: unknown): value is IntakeQueueItem {
@@ -68,16 +67,16 @@ function validItem(value: unknown): value is IntakeQueueItem {
   return typeof item.id === 'string' && typeof item.queuedAt === 'string' && 'payload' in item
 }
 
-function readQueueStore(kind: IntakeQueueKind): QueueStore {
+function readQueueStore(): QueueStore {
   try {
-    const raw = readJsonFile(queuePath(kind)) as Partial<QueueStore>
+    const raw = readJsonFile(queuePath()) as Partial<QueueStore>
     const pending = Array.isArray(raw.pending) ? raw.pending.filter(validItem) : []
     return { schemaVersion: 1, pending }
   } catch (error) {
     if ((error as NodeJS.ErrnoException)?.code === 'ENOENT') return { schemaVersion: 1, pending: [] }
     if (!(error instanceof SyntaxError)) throw error
     // 只有坏 JSON 才从空开始；先留底成功，才能让后续写入替换原文件。
-    const file = queuePath(kind)
+    const file = queuePath()
     renameSyncWithRetry(file, `${file}.${crypto.randomUUID()}.corrupt`)
     return { schemaVersion: 1, pending: [] }
   }
@@ -99,108 +98,99 @@ function newItem(payload: unknown): IntakeQueueItem {
   return { id: crypto.randomUUID(), queuedAt: new Date().toISOString(), payload }
 }
 
-export function enqueueIntake(kind: IntakeQueueKind, payload: unknown): IntakeQueueItem {
+export function enqueueIntake(payload: unknown): IntakeQueueItem {
   const item = newItem(payload)
-  const store = readQueueStore(kind)
+  const store = readQueueStore()
   store.pending.push(item)
   const dropped = prune(store)
-  writeJsonFileAtomic(queuePath(kind), store)
-  if (dropped > 0) logWarn('diagnostics', 'intake-queue-pruned', { kind, dropped })
+  writeJsonFileAtomic(queuePath(), store)
+  if (dropped > 0) logWarn('diagnostics', 'intake-queue-pruned', { dropped })
   return item
 }
 
-export function readIntakeQueue(kind: IntakeQueueKind): IntakeQueueItem[] {
-  const store = readQueueStore(kind)
-  prune(store)
-  return store.pending
-}
-
 /** 改队列文件失败只记一笔：货已经送到或已被拒收，这时候抛出去没有人接得住。 */
-function updateStore(kind: IntakeQueueKind, change: (store: QueueStore) => void): void {
+function updateStore(change: (store: QueueStore) => void): void {
   try {
-    const store = readQueueStore(kind)
+    const store = readQueueStore()
     change(store)
-    writeJsonFileAtomic(queuePath(kind), store)
+    writeJsonFileAtomic(queuePath(), store)
   } catch (error) {
-    logWarn('diagnostics', 'intake-queue-write-failed', { kind }, error)
+    logWarn('diagnostics', 'intake-queue-write-failed', undefined, error)
   }
 }
 
-function removeItem(kind: IntakeQueueKind, id: string): void {
-  updateStore(kind, (store) => {
+function removeItem(id: string): void {
+  updateStore((store) => {
     store.pending = store.pending.filter((pending) => pending.id !== id)
   })
 }
 
-const prepareHandlers = new Map<IntakeQueueKind, (payload: unknown) => unknown>()
+let prepareHandler: ((payload: unknown) => unknown) | undefined
 
-/** 新发与补发共用的出门前处理；只由对应货物的 owner 注册。 */
-export function setIntakePrepareHandler(kind: IntakeQueueKind, handler: (payload: unknown) => unknown): void {
-  prepareHandlers.set(kind, handler)
+/** 新发与补发共用的出门前处理；只由反馈 owner 注册。 */
+export function setIntakePrepareHandler(handler: (payload: unknown) => unknown): void {
+  prepareHandler = handler
 }
 
 type TooLargeHandler = (payload: unknown) => unknown | null
 
-const tooLargeHandlers = new Map<IntakeQueueKind, TooLargeHandler>()
+let tooLargeHandler: TooLargeHandler | undefined
 
-/** 这种货被回 413 时怎么缩。回 null 表示缩不了。在启动补发之前注册，排队的旧货也要走得到。 */
-export function setIntakeTooLargeHandler(kind: IntakeQueueKind, handler: TooLargeHandler): void {
-  tooLargeHandlers.set(kind, handler)
+/** 反馈被回 413 时怎么缩。回 null 表示缩不了。在启动补发之前注册，排队的旧货也要走得到。 */
+export function setIntakeTooLargeHandler(handler: TooLargeHandler): void {
+  tooLargeHandler = handler
 }
 
-function shrunkItem(kind: IntakeQueueKind, item: IntakeQueueItem): IntakeQueueItem | null {
+function shrunkItem(item: IntakeQueueItem): IntakeQueueItem | null {
   if (item.shrunk) return null
   try {
-    const payload = tooLargeHandlers.get(kind)?.(item.payload) ?? null
+    const payload = tooLargeHandler?.(item.payload) ?? null
     return payload === null ? null : { ...item, payload, shrunk: true }
   } catch (error) {
-    logWarn('diagnostics', 'intake-shrink-failed', { kind }, error)
+    logWarn('diagnostics', 'intake-shrink-failed', undefined, error)
     return null
   }
 }
 
-const retryTimers = new Map<IntakeQueueKind, ReturnType<typeof setTimeout>>()
-const retrySteps = new Map<IntakeQueueKind, number>()
+let retryTimer: ReturnType<typeof setTimeout> | undefined
+let retryStep = 0
 
-function scheduleRetry(kind: IntakeQueueKind): void {
-  if (retryTimers.has(kind)) return
-  const step = retrySteps.get(kind) ?? 0
-  const delay = exponentialBackoffMs(RETRY_BASE_MS, step, RETRY_MAX_MS)
-  retrySteps.set(kind, step + 1)
-  const timer = setTimeout(() => {
-    retryTimers.delete(kind)
-    void flushIntakeQueue(kind)
+function scheduleRetry(): void {
+  if (retryTimer) return
+  const delay = exponentialBackoffMs(RETRY_BASE_MS, retryStep, RETRY_MAX_MS)
+  retryStep += 1
+  retryTimer = setTimeout(() => {
+    retryTimer = undefined
+    void flushIntakeQueue()
   }, delay)
   // 不让重试定时器拖住进程退出：这是尽力投递，不是必须完成的事务。
-  timer.unref?.()
-  retryTimers.set(kind, timer)
+  retryTimer.unref?.()
 }
 
-async function sendItem(kind: IntakeQueueKind, first: IntakeQueueItem): Promise<IntakeDelivery> {
+async function sendItem(first: IntakeQueueItem): Promise<IntakeDelivery> {
   let item = first
   for (;;) {
     try {
-      const prepare = prepareHandlers.get(kind)
-      if (prepare) item = { ...item, payload: prepare(item.payload) }
-      const result = await postIntake(`/v1/${kind}`, item.payload)
-      retrySteps.delete(kind)
-      removeItem(kind, item.id)
+      if (prepareHandler) item = { ...item, payload: prepareHandler(item.payload) }
+      const result = await postIntake(FEEDBACK_ROUTE, item.payload)
+      retryStep = 0
+      removeItem(item.id)
       return { status: 'delivered', result, shrunk: item.shrunk === true }
     } catch (error) {
       const status = error instanceof IntakeHttpError ? error.status : undefined
       if (status === undefined || !REJECTED_STATUSES.has(status)) {
-        logWarn('diagnostics', 'intake-send-failed', { kind, status }, error)
+        logWarn('diagnostics', 'intake-send-failed', { status }, error)
         return { status: 'failed' }
       }
-      const smaller = status === 413 ? shrunkItem(kind, item) : null
+      const smaller = status === 413 ? shrunkItem(item) : null
       if (!smaller) {
-        logWarn('diagnostics', 'intake-item-rejected', { kind, status })
-        removeItem(kind, item.id)
+        logWarn('diagnostics', 'intake-item-rejected', { status })
+        removeItem(item.id)
         return { status: 'rejected' }
       }
       item = smaller
       const shrunk = smaller
-      updateStore(kind, (store) => {
+      updateStore((store) => {
         store.pending = store.pending.map((pending) => (pending.id === shrunk.id ? shrunk : pending))
       })
     }
@@ -210,10 +200,10 @@ async function sendItem(kind: IntakeQueueKind, first: IntakeQueueItem): Promise<
 const delivering = new Map<string, Promise<IntakeDelivery>>()
 
 /** 同一件货同一时刻只有一个请求在飞：用户那次发送和后台补发可能同时碰到它。 */
-function deliver(kind: IntakeQueueKind, item: IntakeQueueItem): Promise<IntakeDelivery> {
+function deliver(item: IntakeQueueItem): Promise<IntakeDelivery> {
   const inflight = delivering.get(item.id)
   if (inflight) return inflight
-  const run = sendItem(kind, item).finally(() => {
+  const run = sendItem(item).finally(() => {
     delivering.delete(item.id)
   })
   delivering.set(item.id, run)
@@ -227,24 +217,23 @@ function deliver(kind: IntakeQueueKind, item: IntakeQueueItem): Promise<IntakeDe
  * 等不到回答不算失败：货在盘上，后台接着发，下次启动也会补。永不抛。
  */
 export async function submitIntake(
-  kind: IntakeQueueKind,
   payload: unknown,
   options: { waitMs: number },
 ): Promise<IntakeSubmission> {
   let saved = true
   let item: IntakeQueueItem
   try {
-    item = enqueueIntake(kind, payload)
+    item = enqueueIntake(payload)
   } catch (error) {
     // 盘写不了也要试着发：这时只有这一次机会，发不成要明着告诉用户。
     saved = false
     item = newItem(payload)
-    logWarn('diagnostics', 'intake-save-failed', { kind }, error)
+    logWarn('diagnostics', 'intake-save-failed', undefined, error)
   }
-  const delivery = deliver(kind, item).then((outcome) => {
+  const delivery = deliver(item).then((outcome) => {
     // 顺手把上次没发出去的也带走——用户这次联网了。
-    if (outcome.status === 'delivered') void flushIntakeQueue(kind)
-    if (outcome.status === 'failed') scheduleRetry(kind)
+    if (outcome.status === 'delivered') void flushIntakeQueue()
+    if (outcome.status === 'failed') scheduleRetry()
     return outcome
   })
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -258,52 +247,51 @@ export async function submitIntake(
   return { status: saved ? 'pending' : 'lost' }
 }
 
-const flushing = new Map<IntakeQueueKind, Promise<void>>()
+let flushing: Promise<void> | undefined
 
 /**
  * 把队列里的东西发出去。**永不抛、永不阻塞 UI**：失败就留在队列里，排一次重试。
  *
  * 一条一发而不是攒批：反馈那一路要拿到每一条自己的编号，攒批就拿不到了。
  */
-export function flushIntakeQueue(kind: IntakeQueueKind): Promise<void> {
-  const inflight = flushing.get(kind)
-  if (inflight) return inflight
+export function flushIntakeQueue(): Promise<void> {
+  if (flushing) return flushing
   const run = (async () => {
     if (!intakeConfigured()) return
-    const store = readQueueStore(kind)
+    const store = readQueueStore()
     const dropped = prune(store)
     if (dropped > 0) {
-      logWarn('diagnostics', 'intake-queue-pruned', { kind, dropped })
-      updateStore(kind, (latest) => void prune(latest))
+      logWarn('diagnostics', 'intake-queue-pruned', { dropped })
+      updateStore((latest) => void prune(latest))
     }
     for (const item of store.pending) {
       // 一条发不出去，后面的多半也发不出去（同一个端点）。留着，下一轮再来。
-      if ((await deliver(kind, item)).status === 'failed') break
+      if ((await deliver(item)).status === 'failed') break
     }
-    if (readQueueStore(kind).pending.length > 0) {
-      scheduleRetry(kind)
+    if (readQueueStore().pending.length > 0) {
+      scheduleRetry()
     } else {
       // clearTimeout(undefined) 是 no-op，所以不用先取再判。
-      clearTimeout(retryTimers.get(kind))
-      retryTimers.delete(kind)
-      retrySteps.delete(kind)
+      clearTimeout(retryTimer)
+      retryTimer = undefined
+      retryStep = 0
     }
   })().catch((error: unknown) => {
-    logWarn('diagnostics', 'intake-queue-read-failed', { kind }, error)
-    scheduleRetry(kind)
+    logWarn('diagnostics', 'intake-queue-read-failed', undefined, error)
+    scheduleRetry()
   }).finally(() => {
-    flushing.delete(kind)
+    flushing = undefined
   })
-  flushing.set(kind, run)
+  flushing = run
   return run
 }
 
 /** 测试用：清掉进程内的重试定时器与在飞标记。 */
 export function resetIntakeQueueTimers(): void {
-  for (const timer of retryTimers.values()) clearTimeout(timer)
-  retryTimers.clear()
-  retrySteps.clear()
-  flushing.clear()
+  clearTimeout(retryTimer)
+  retryTimer = undefined
+  retryStep = 0
+  flushing = undefined
   delivering.clear()
-  prepareHandlers.clear()
+  prepareHandler = undefined
 }

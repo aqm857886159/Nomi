@@ -12,7 +12,15 @@ import {
   type RunOutcomeScope,
   type ToolOutcome,
 } from "./mcpToolResultsFormat";
-import { landingHint, stopReasonOf, stalledDraftHint, RUN_STATUS_HINT, STOP_REASON_HINT } from "./mcpToolResultsRunHints";
+import {
+  formatBatchProgressLines,
+  landingHint,
+  readBatchProgress,
+  stopReasonOf,
+  stalledDraftHint,
+  RUN_STATUS_HINT,
+  STOP_REASON_HINT,
+} from "./mcpToolResultsRunHints";
 import { isAnchorCheckpointGate } from "../productionRun/anchorCheckpoint";
 import { projectGenerationRecovery } from "./generationRecoveryProjection";
 import { userStopDetailsForRun, userStopTextLines } from "./mcpToolResultsUserStop";
@@ -90,24 +98,29 @@ export function buildRunReadOutcome(
   scope: RunOutcomeScope,
 ): ToolOutcome {
   const { runId, projectId, openInNomi, openLine } = scope;
+  const batchProgress = readBatchProgress(value.batchProgress);
   const status = str(value.status) || "unknown";
   const stopReason = stopReasonOf(value);
-  const hint =
-    stalledDraftHint(value) ??
-    (status === "needs_attention" && stopReason
-      ? stopReason === "landing_failed"
-        ? (landingHint(value, ctx.locale) ?? STOP_REASON_HINT.landing_failed)
-        : STOP_REASON_HINT[stopReason]
-      : RUN_STATUS_HINT[status]);
+  const hint = batchProgress
+    ? undefined
+    : stalledDraftHint(value) ??
+      (status === "needs_attention" && stopReason
+        ? stopReason === "landing_failed"
+          ? (landingHint(value, ctx.locale) ?? STOP_REASON_HINT.landing_failed)
+          : STOP_REASON_HINT[stopReason]
+        : RUN_STATUS_HINT[status]);
   const artifacts = Array.isArray(value.artifacts) ? (value.artifacts as Array<Record<string, unknown>>) : [];
   const latest = artifacts.at(-1);
   const preview = latest ? rec(latest.preview) : {};
   const stopDetails = userStopDetailsForRun(ctx, value, stopReason ?? "", hint?.action);
   const budget = rec(value.budget);
-  const budgetLine = echoLine([
-    typeof budget.authorized === "number" ? `${desktopT("run.budget", {}, ctx.locale)} ${budget.authorized}` : null,
-    typeof budget.actual === "number" ? `${desktopT("run.spent", {}, ctx.locale)} ${budget.actual}` : null,
-  ]);
+  const batchLines = batchProgress ? formatBatchProgressLines(batchProgress, ctx.locale) : undefined;
+  const budgetLine = batchProgress
+    ? null
+    : echoLine([
+        typeof budget.authorized === "number" ? `${desktopT("run.budget", {}, ctx.locale)} ${budget.authorized}` : null,
+        typeof budget.actual === "number" ? `${desktopT("run.spent", {}, ctx.locale)} ${budget.actual}` : null,
+      ]);
   const direction = waitingDirectionGate(value);
   const candidateLines = direction ? directionCandidateLines(ctx, direction.candidates) : [];
   const sampleGateId = waitingSampleGateId(value);
@@ -156,8 +169,9 @@ export function buildRunReadOutcome(
   const trustLevel = str(value.trustLevel) || "key_confirm";
   const text =
     [
-      `[Nomi] ${runId} · ${hint ? desktopT(hint.label, hint.values, ctx.locale) : status} · ${str(value.stageId) || "unknown"}`,
+      `[Nomi] ${runId} · ${batchLines ? batchLines.label : hint ? desktopT(hint.label, hint.values, ctx.locale) : status} · ${batchProgress ? batchProgress.state : str(value.stageId) || "unknown"}`,
       budgetLine ? `  ${budgetLine}` : null,
+      ...(batchLines ? batchLines.details.map((line) => `  ${line}`) : []),
       trustLevel !== "key_confirm" ? `  ${desktopT("run.trust", {}, ctx.locale)}：${trustLabel(ctx, trustLevel)}` : null,
       preview.url
         ? `${desktopT("run.latestPreview", {}, ctx.locale)} ${str(preview.url)}（${str(preview.expiresAt) || desktopT("run.expiring", {}, ctx.locale)}）`
@@ -167,7 +181,7 @@ export function buildRunReadOutcome(
       ...checkpointLines,
       ...shotLines,
       ...reconciliationLines,
-      ...userStopTextLines(ctx, stopDetails, hint),
+      ...(batchLines ? batchLines.nextLines : userStopTextLines(ctx, stopDetails, hint)),
     ]
       .filter(Boolean)
       .join("\n") + openLine;
@@ -177,10 +191,11 @@ export function buildRunReadOutcome(
       kind: "run_status",
       runId,
       projectId,
-      status,
+      status: batchProgress ? batchProgress.state : status,
       stopReason,
       stageId: str(value.stageId) || null,
       trustLevel,
+      ...(batchProgress ? { batchProgress, readyNodeIds: batchProgress.readyNodeIds } : {}),
       ...(stopDetails.stoppedShots ? { stoppedShots: stopDetails.stoppedShots } : {}),
       budget: { authorized: budget.authorized ?? null, actual: budget.actual ?? null },
       latestPreviewUrl: str(preview.url) || null,
@@ -201,7 +216,9 @@ export function buildRunReadOutcome(
               ? ["review_anchor_checkpoint"]
               : shotGate
                 ? ["review_shot_in_nomi"]
-                : stopDetails.nextActions,
+                : batchProgress
+                  ? [batchProgress.nextAction]
+                  : stopDetails.nextActions,
       openInNomi: openInNomi || null,
     },
   };
