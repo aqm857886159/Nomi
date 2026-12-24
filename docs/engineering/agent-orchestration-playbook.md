@@ -120,8 +120,6 @@ CI 上一轮接一轮红在不同走查时，本机用它一次跑完七步；**
 
 **反例**：CI 门岗红被误判成回归——实为 perf 预算按 macOS 校准、CI 在 xvfb 软渲染下慢 1.3-2x；若当时改预算「让它绿」就是移靶，真相是量具没对平台校准。
 
-## 8. Codex 执行体专项：full clone + 结构护栏
-
 ## 8. 执行体隔离与 worktree 纪律
 
 **原则**：每条写码线使用独立干净的 sibling worktree（`git worktree add`），先装依赖并跑 `pnpm run delivery:preflight`；不在共享主仓切分支、提交或解冲突。
@@ -170,10 +168,6 @@ CI 上一轮接一轮红在不同走查时，本机用它一次跑完七步；**
 - **押的风险与对冲**：语义冲突（两个各自绿的 PR 组合后红）会在合入后才暴露。对冲三件：① 战役成果必须同 PR 落回归锁（§10）——组合树上锁会替你叫；② 冲突落在别人战场必跑解冲突三查（§9），禁盲选边；③ main push CI 红 = 组合树坏了，最高优先级处置（修复或 revert），不许带红挂着。
 
 **实证**：M1 终装 PR #301 的六轮罚考（§11）暴露 strict=on 在单人多执行体高吞吐下的墙钟成本，权衡后落本裁决。现状可核验：`gh api repos/:owner/:repo/branches/main/protection` 应见 `required_status_checks.strict=false`。
-
-## 13. （已并入设计卡）纵切开工前先审链
-
-2026-10-02 起并进 [`design-card.md`](design-card.md) 的格 5（中途表）与格 6（外部数据与失败）：每片纵切动工前先对目标链做一次真走查审计，问题清单就是红灯弹药；「这条链的既有测试在 main 上是绿的」是首查项，网破了修网优先于切片。实证与长文见 git 历史。
 
 ## 14. 门岗验「没变坏」，不验「做到了」：把 P3 机器化进派工合同
 
@@ -412,7 +406,7 @@ node scripts/research/tikhub-search.mjs \
 - 工具边界：协调会话不能新开会话，也不能 `clear` 别人开的会话。所以新活的去向是：
   - 同一概念、还活着的会话 → 用 `send_message` 发给它；
   - 只读调研 → 后台 subagent，只拿结论回来；
-  - 新的实现 lane → 后台 subagent，在 D 盘独立工作树里做，并且自己装依赖。
+  - 新的实现 lane → 后台 subagent，在独立工作树里做，并且自己装依赖。
 - 每份任务书必带三样：概念占用表（§18）、验收门、「不自己合并，完成后报协调」。
 - **子 agent 只本地提交**：任务书写到「本地提交 + 把 PR 正文草稿写进 worktree 的 `.tmp-pr-body.md`」为止，不写「推送 / 开 PR / 跑合并前扫描」。写了，线会卡在「任务书要我推、我的硬规矩不许推」上白来回一轮（2026-10-07 三条线同时停在这里）；任务书里出现推送字样，还会被 Bash 推送闸门把整条命令拦掉，要求写进文件再引用。推送、开 PR、正文判据自检（`check-pr-judgement`）、`merge-preflight` 由协调会话做。
 - **子 agent / Codex 不认转述的同意**：真付费、真凭据一律由协调会话亲自跑（用户的同意是直接对它说的），见 delivery-and-review「真付费验证」。
@@ -428,7 +422,7 @@ node scripts/research/tikhub-search.mjs \
 - 扫描（私有编号、价格、密钥）在 PR 一打开就做，不等合并前一刻；合并时用 `--match-head-commit` 钉住扫过的那个 head，之后又被推了新提交就重扫。
 - 换了合并方式或停掉合并链之后，先查有没有旧的合并进程还活着（Windows 上停任务和后台超时都不杀子进程，旧链会和新链抢着合同一个 PR），按命令行认出自己的再停。
 - 换数据形状的 PR（例如把一个大 JSON 账本拆成一条一个文件）自己过不了新旧两版合并前扫描：改为逐条深比 main 与分支的数据，一致就手动合并并在 PR 留言说明。
-- 如果两个数据账本在合并时冲突，**不要拼冲突块的文本**：JSON 能解析、门岗也不报，但对象会被从中间切开。按条目三方合并；账本已拆成一条一个文件后，旧分支合 main 的 modify/delete 冲突跑 `docs/engineering/codex/rules.md` 里那条 `--catchup` 命令。
+- 如果两个数据账本在合并时冲突，**不要拼冲突块的文本**：JSON 能解析、门岗也不报，但对象会被从中间切开。按条目三方合并。
 
 ### 19.3a PR 切法：一个概念一个 PR，按阶段攒（2026-10-01 用户拍板，R27）
 
@@ -499,7 +493,6 @@ node scripts/research/tikhub-search.mjs \
 |---|---|
 | 派工 | 发任务前 `node scripts/check-dispatch-brief.mjs <任务书>` 自动取「范围」节反引号中的已存在仓库文件，以 `origin/main` 调用 `fix-churn.mjs` 的共享 `findHotspots`（CLI 尚无 `--ref`）；文件本身命中且未引用 `docs/engineering/direction-checks/*.md` 时拦截，先派独立方向检查；仅目录 / 概念 / 自写登记命中提示不拦（P1 例外仍须满足换或删、不新增分支的条件，由协调判断）；「第 N 轮」N≥3、或同一 PR 验收第二次不通过，照旧改派复盘（§2） |
 | git commit-msg | `scripts/check-direction-trailer.mjs`：fix 提交碰热点必须带 `Direction-Check: <复盘文档路径>`；按内容判，没有环境变量开关；revert 与 merge 不拦 |
-| CI | `quality-gate.yml` contracts 里只警告：列出热点 fix 却没带 trailer 的提交（兜 `--no-verify`） |
 | Claude 编辑 | `edit-time-reminder` 调同一个计数器，提醒不拦 |
 
 **省 token 七条**（正本是 `rules.json` 的 R27）：
@@ -528,15 +521,7 @@ node scripts/research/tikhub-search.mjs \
 
 **提交前缀如实写**：修 bug 就是 `fix`，不许为了绕方向检查或其他门岗改前缀（把 fix 写成 feat 之类），评审发现就退回。原因：前缀是自报的，门岗按前缀数次数，改前缀等于关掉门岗（2026-10-09 一条实现线为绕开「第 3 个 fix 要先做方向检查」这么写过）。
 
-**限制（写明，不假装全覆盖）**：`git commit --no-verify` 能绕过 commit-msg，只有 CI 警告兜底；「评测分数下降被回滚」「同线第 3 轮」「第三个特例分支」三条触发没有 git 上可算的信号，靠任务书检查（只认「第 N 轮」字样）和人工。
-
-## 21. 规则对标例行（2026-10-18 用户拍板）
-
-**起因**：规则体系长期只从自己的事故里长，没人定期看别人的流程怎么管同一件事。Rust RFC 的 Prior art、Kubernetes KEP 的 Alternatives、GOV.UK discovery 阶段、Google 的 Goals-Signals-Metrics 都是现成的做法，本轮「调研与指标进流程」（`docs/plan/2026-10-19-research-and-metrics-in-flow.md`）就是这么来的。
-
-**例行**：协调会话每月读 1–2 份外部流程资料（RFC / KEP / GOV.UK 服务手册 / 事故复盘模板等），把发现写成规则提案：每条提案写「出处 · 他们怎么做 · 我们对应哪条规则 / 哪个缺口 · 建议改什么（加 / 改 / 删）」，改规则照 `docs/engineering-rules.md`「规则的增、理、删」第 7 条（协调会话定、事后报，改产品方向的先给用户看一页）；走 `rules.json`（加一删二、`check:rule-aliases`）和 CLAUDE.md 的常规路径。提案落在 `docs/research/<日期>-rules-benchmark.md`。
-
-**不做**：不为「有先例」就加规则（先例本身不是理由，要对得上我们真实的逃逸）；不另起门岗去查这件事有没有做，做没做看每月提案文件在不在。
+**限制（写明，不假装全覆盖）**：`git commit --no-verify` 能绕过 commit-msg；「评测分数下降被回滚」「同线第 3 轮」「第三个特例分支」三条触发没有 git 上可算的信号，靠任务书检查（只认「第 N 轮」字样）和人工。
 
 ## 22. 效率：只留真风险的关（2026-11-22 用户）
 
