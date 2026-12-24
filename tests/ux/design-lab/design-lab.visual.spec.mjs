@@ -40,26 +40,30 @@ for (const screen of LAB_SCREEN_IDS) {
 
     // 画布卡片的图排队加载，轮到之前页面上连 <img> 都没有。旗不等它，截到的就是占位（2026-12-24，pf-fx-final-reveal 差 8314 像素）。
     if (screen === 'process-feedback') {
-      const openWithPictureHeld = async (page) => {
-        let release
-        const held = new Promise((resolve) => { release = resolve })
-        await page.route('**/process-feedback-result.svg', async (route) => { await held; await route.continue() })
-        await page.goto('/design-lab.html?screen=process-feedback&frame=1&state=pf-fx-final-reveal')
-        return release
-      }
+      const cell = '/design-lab.html?screen=process-feedback&frame=1&state=pf-fx-final-reveal'
 
-      test('画布上的图没画出来，旗不举；画出来了才举', async ({ page }) => {
-        const release = await openWithPictureHeld(page)
-        await page.locator('[data-node-media-state="loading"]').waitFor({ state: 'attached' })
-        expect(await page.evaluate(() => window.__designLabReady === true)).toBe(false)
-        release()
+      test('画布上的图迟迟没轮到，旗也等到它画出来才举', async ({ page }) => {
+        await page.addInitScript(() => {
+          // 「进了窗口」晚 60 帧才告诉产品
+          window.IntersectionObserver = class extends window.IntersectionObserver {
+            constructor(report, options) {
+              super((entries, observer) => {
+                let frames = 60
+                const tick = () => { frames -= 1; if (frames > 0) window.requestAnimationFrame(tick); else report(entries, observer) }
+                tick()
+              }, options)
+            }
+          }
+        })
+        await page.goto(cell)
         const atFlag = await page.waitForFunction(() => window.__designLabReady === true
           && [...document.querySelectorAll('[data-node-media-state]')].map((anchor) => anchor.dataset.nodeMediaState))
         expect(await atFlag.jsonValue()).toEqual(['ready'])
       })
 
       test('画布上的图一直不来：到时限就红，写明是哪张', async ({ page }) => {
-        await openWithPictureHeld(page)
+        await page.route('**/process-feedback-result.svg', () => {})
+        await page.goto(cell)
         await expect(page.waitForFunction(() => window.__designLabReady === true)).rejects.toThrow('process-feedback-node')
       })
     }
