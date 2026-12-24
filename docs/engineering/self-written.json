@@ -6908,6 +6908,10 @@
     {
       "path": "electron/shared/catalog/vendorModelAliases.ts",
       "reason": "Nomi 模型目录的供应商官方模型别名归并表（如 APIMart nano-banana-pro-ext → gemini-3-pro-image-preview），属 Nomi 模型目录领域本身"
+    },
+    {
+      "path": "electron/shared/modelArchetypes/imageOutputCount.ts",
+      "reason": "Nomi 图片模型档案共用的出图张数参数声明（默认 1，匹配各官方档案的 n 上限），属 Nomi 模型档案领域本身"
     }
   ],
   "genericZones": [
