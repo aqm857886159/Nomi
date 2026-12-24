@@ -28,7 +28,8 @@
     "electron/telemetry/recordLaneTrajectory.ts",
     "src/workbench/ai/lane/laneCommandFailure.ts",
     "src/workbench/ai/v4/agentPanelV4Intervention.ts",
-    "src/workbench/ai/v4/useAgentPanelV4Actions.ts"
+    "src/workbench/ai/v4/useAgentPanelV4Actions.ts",
+    "src/workbench/ai/v4/AgentPanelV4Receipt.tsx"
   ],
   "entry_points": [
     "每次请求前重拼整段对话：laneHostDrive.mts 的 convertToLlm，再到 providerContent",
@@ -166,7 +167,8 @@
     "electron/agentLane/laneIpc.test.ts",
     "electron/assets/projectAssetStore.test.ts",
     "electron/ai/agentUserContent.test.ts",
-    "src/workbench/ai/v4/useAgentPanelV4Actions.test.ts"
+    "src/workbench/ai/v4/useAgentPanelV4Actions.test.ts",
+    "src/workbench/ai/v4/agentPanelV4ErrorBar.failureTable.test.tsx"
   ],
   "class_regression_tests": [
     "electron/agentLane/laneMissingAttachment.test.ts"

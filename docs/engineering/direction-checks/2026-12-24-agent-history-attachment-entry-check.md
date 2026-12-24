@@ -24,6 +24,7 @@
 - 压缩旧消息走同一个入口，一起好了。摘要里附的「创作者原话」另有一处漏：@ 的内部地址原样进了摘要，之后每次请求都带着。这次一起改成文件名。
 - 创作区一次性改写（`laneSingleShot.mts`）只有一条消息，就是这次要发的：先严格查，没了就 0 次请求。
 - 撤回排队消息、脱敏轨迹各自接过错误，没出事。现在也不用自己接了。
+- 红条也是拿错了判断来用：标题已经写清是哪个附件，下面却把内部错误码交给「生成失败」那张表再猜一遍，猜不出就写「没能认出原因」。改成：错误码已经认出原因的，只留标题那一句；只有兜底码才照实说没认出来。对话命令的 27 个码走同一条。
 
 **哪一步该拦住，这次改成什么样**：最早是 09-30 那份合同的同类扫描。现在「没了 / 没读到」是解析结果的一种，不看就取不到文件信息，编译不过；会停下的只剩 `requireLaneAttachments` 一处，只在收下之前跑。
 
@@ -66,4 +67,4 @@
 ## 特征测试清单
 
 - `electron/agentLane/laneMissingAttachment.test.ts`：@ 过和只挂着的图片、视频、音频、PDF；两张没一张；放回原处；多步工具中途没了；排队、重试、接着写、压缩；这次要发的没了。
-- `electron/agentLane/laneRestoredInput.test.ts`、`electron/assets/projectAssetStore.test.ts`、`electron/ai/agentUserContent.test.ts`、`src/workbench/ai/v4/useAgentPanelV4Actions.test.ts`。
+- `electron/agentLane/laneRestoredInput.test.ts`、`electron/assets/projectAssetStore.test.ts`、`electron/ai/agentUserContent.test.ts`、`src/workbench/ai/v4/useAgentPanelV4Actions.test.ts`、`src/workbench/ai/v4/agentPanelV4ErrorBar.failureTable.test.tsx`。
