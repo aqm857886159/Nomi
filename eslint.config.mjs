@@ -132,6 +132,18 @@ export const WINDOW_PRESENCE_EXEMPT_FILES = [
   'electron/browser/overlay/browserViewOverlay.ts',
 ]
 
+// 发送前守卫拒发要说得出原因：这几份文件里新写的拒发用 PreSendError（原因码 + 插值），裸 Error 到卡上只剩「没发出去」。
+// 保留裸 Error 的那几处（按字面另认的老话术）逐行写明。
+const PRE_SEND_GUARD_FILES = [
+  'electron/catalog/executableModel.ts',
+  'electron/catalog/referenceReachability.ts',
+  'electron/catalog/taskParamsGuard.ts',
+  'electron/catalog/modeInputRefusal.ts',
+  'electron/catalog/multipartOperation.ts',
+]
+const preSendReasonPlugin = { rules: { 'no-restricted-syntax': builtinRules.get('no-restricted-syntax') } }
+const PRE_SEND_REASON_MESSAGE = 'Refuse before sending with PreSendError(code, message, params) so the card can name the reason; a bare Error only shows "not sent".'
+
 const hotPathSyncFsPlugin = { rules: { 'no-restricted-syntax': builtinRules.get('no-restricted-syntax') } }
 const HOT_PATH_SYNC_FS_MESSAGE = '保存 / 项目 / 目录这些热路径上不再新增同步文件读写（主进程上一次慢盘 / 杀毒占用就冻住所有 IPC）：改 fs/promises（await），或登记进 eslint-suppressions.json 并写清为什么只能同步。方向检查 2026-11-13-main-thread-sync-wait。'
 // 认 6 种写法：fs.xxxSync()（原有）、具名导入、整体导入 / 默认导入换名、解构、方括号取属性、require 直接链式或换名。
@@ -1701,6 +1713,11 @@ export default tseslint.config(
     rules: {
       'silent-empty-catch-strict/no-restricted-syntax': ['error', ...SILENT_EMPTY_CATCH_STRICT_SELECTORS],
     },
+  },
+  {
+    files: PRE_SEND_GUARD_FILES,
+    plugins: { 'pre-send-reason': preSendReasonPlugin },
+    rules: { 'pre-send-reason/no-restricted-syntax': ['error', { selector: ':matches(ThrowStatement, ReturnStatement) > NewExpression[callee.name="Error"]', message: PRE_SEND_REASON_MESSAGE }] },
   },
   ...t8StructuralGuardBlocks,
   ...remoteTristateGuardBlocks,

@@ -81,6 +81,13 @@ try {
   await newProjectEntry(gui.win).click()
   await gui.win.waitForFunction(() => window.location.hash.includes('projectId='), undefined, { timeout: stationTimeout() })
   await gui.win.waitForTimeout(1_000)
+  // Persist the synthetic fake key inside the isolated GUI process so Engine A (canvas submit)
+  // owns the same safeStorage identity as the catalog writer used by Settings.
+  await gui.app.evaluate(async (_electron, root) => {
+    const require = process.mainModule.require.bind(process.mainModule)
+    const { upsertModelCatalogVendorApiKey } = require(`${root}/dist-electron/catalog/catalogStore.js`)
+    upsertModelCatalogVendorApiKey('apimart', { apiKey: 'semantic-fixture-key', enabled: true })
+  }, process.cwd())
   const token = fs.readFileSync(path.join(dirs.capabilityDir, 'token'), 'utf8').trim()
   const clientEnv = { ...fixtureEnv(provider.origin), NOMI_MCP_CLIENT: 'codex', NOMI_MCP_CLIENT_PROOF: proofFor(token, 'codex') }
   const spawnClient = (name) => spawnMcpStdioClient({

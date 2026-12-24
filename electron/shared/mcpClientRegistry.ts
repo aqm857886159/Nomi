@@ -122,6 +122,17 @@ export const MCP_CLIENT_REGISTRY = {
     requiresHostApproval: false,
     spec: 'https://www.workbuddy.ai/docs/zh/workbuddy/From-Beginner-to-Expert-Guide/Function-Description/MCP-Guide',
   },
+  // Nomi 自己起的 ACP 会话（session/new 传入 mcpServers，不写用户级配置文件）。
+  // 独立 client 键避免与用户手配的 Codex `nomi` 同名撞车被 codex-acp 静默跳过（CodexAcpClient.ts:1410-1413）。
+  'nomi-acp': {
+    label: 'Nomi ACP',
+    format: 'json',
+    configPath: {},
+    installMarkers: {},
+    defaultTrusted: false,
+    requiresHostApproval: false,
+    spec: 'https://agentclientprotocol.com/protocol/overview',
+  },
 } as const satisfies Record<string, McpClientSpec>
 
 export type BuiltinMcpClient = keyof typeof MCP_CLIENT_REGISTRY
