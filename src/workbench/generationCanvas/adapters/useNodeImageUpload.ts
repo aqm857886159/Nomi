@@ -20,6 +20,7 @@ export function useNodeImageUpload(nodeId: string, source: string): (dataUrl: st
       // context 由选文件那一刻（读 FileReader 之前）捕获后传入；这里只复验，不再现取当前项目。
       if (!isProjectExecutionContextCurrent(context)) return
       const createdAt = Date.now()
+      const preview = { id: `upload-${createdAt}`, type: 'image' as const, url: dataUrl, createdAt }
       const mergeMeta = (patch: Record<string, unknown>) => {
         const current = useGenerationCanvasStore.getState().nodes.find((node) => node.id === nodeId)?.meta || {}
         return { ...current, ...patch }
@@ -27,7 +28,6 @@ export function useNodeImageUpload(nodeId: string, source: string): (dataUrl: st
       const shown = (result: GenerationNodeResult, uploadStatus: string, localOnly: boolean) => ({
         result, history: [result], status: 'success' as const, meta: mergeMeta({ source, uploadStatus, localOnly }),
       })
-      const preview = { id: `upload-${createdAt}`, type: 'image' as const, url: dataUrl, createdAt }
       updateNode(nodeId, shown(preview, 'uploading', true), { persist: false, emit: false })
       void persistNodeMediaFile(file, nodeId, context).catch((error) => {
         if (isProjectExecutionContextCurrent(context) && !isProjectImportCancellation(error)) logRendererError('node-image-upload-failed', error)

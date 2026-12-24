@@ -1,6 +1,6 @@
 # 全图：创作者改了一下，到关掉再打开还是那样
 
-> 2026-12-24。标「实测」的在真 0.25.1 隔离窗口里跑过，标「推断」的没跑。「写盘」那一站内部的细账在 `docs/engineering/direction-checks/2026-12-23-draft-save-seam.md`，不重抄。
+> 状态：🚧 随画布日志第一刀一起交。2026-12-24。标「实测」的在真 0.25.1 隔离窗口里跑过，标「推断」的没跑。「写盘」那一站内部的细账在 `docs/engineering/direction-checks/2026-12-23-draft-save-seam.md`，不重抄。
 > 简写：`P/` = `src/workbench/project/`，`G/` = `src/workbench/generationCanvas/`。
 
 **一句话**：只有画布有第二份（日志）；日志是唯一一处「写之前改了内容、读回来又当数据用」的地方，图和字就坏在这里。

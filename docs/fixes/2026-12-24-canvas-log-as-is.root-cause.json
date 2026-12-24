@@ -198,8 +198,8 @@
   "shared_boundaries": [
     {
       "path": "electron/events/eventLogRepository.ts",
-      "symbol": "appendEvents",
-      "responsibility": "按事件类型决定原样写还是遮过再写；调用方不能选。"
+      "symbol": "isRecoveryType",
+      "responsibility": "按事件类型定：原样写、能接回画布，还是遮过再写、只给人看。写和读都问它，调用方不能选。"
     },
     {
       "path": "electron/events/eventLogRepository.ts",
@@ -207,19 +207,14 @@
       "responsibility": "从最后一份完整的整张画布往后接，碰到第一条不完整的就停；唯一造得出恢复事件的地方。"
     },
     {
-      "path": "electron/projects/repository.ts",
-      "symbol": "updateProject",
-      "responsibility": "主进程改盘上画布的唯一出口，写成功后把差别记进同一份日志。"
+      "path": "electron/projects/canvasChangeLog.ts",
+      "symbol": "logCanvasChange",
+      "responsibility": "主进程改盘上画布只走 updateProject，写成功后由它把差别记进同一份日志。"
     },
     {
       "path": "src/workbench/generationCanvas/store/canvasGuards.ts",
       "symbol": "CanvasMutationOptions",
       "responsibility": "存盘的一定进日志；不记日志的写法只能是只在屏幕上。"
-    },
-    {
-      "path": "electron/shared/canvas/canvasRecoveryEvent.ts",
-      "symbol": "CanvasRecoveryEvent",
-      "responsibility": "能交给重放的事件单独是一个类型，只有 readRecoveryTail 造得出来。"
     }
   ],
   "same_class_entry_points": [
@@ -280,7 +275,7 @@
     "kind": "type-system",
     "poka_yoke_tier": "impossible-by-construction",
     "source_mechanism": "type-or-schema",
-    "enforcement_path": "electron/shared/canvas/canvasRecoveryEvent.ts",
+    "enforcement_path": "electron/events/eventLogRepository.ts",
     "invariant": "重放只收从盘上原样读回来的恢复事件；会存盘的画布写法一定同时记日志。",
     "failure_mode": "把给人看的事件拿去重放、或写一个只存盘不记日志的动作，编译不过；读回来不完整就停在那一条之前，并记一条警告。",
     "exception_policy": "none",

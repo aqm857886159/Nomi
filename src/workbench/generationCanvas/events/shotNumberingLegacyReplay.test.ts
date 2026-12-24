@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { replayCanvasEvents, type CanvasProjection } from './canvasEventReducer'
 import { setCanvasEventSinkForTests, type CanvasShadowEvent } from './canvasEventEmitter'
-import { throughDisk } from './canvasEventDiskTestUtils'
+import { throughDisk } from '../testSupport/canvasEventDisk'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 

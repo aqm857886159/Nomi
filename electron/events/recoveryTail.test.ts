@@ -40,7 +40,7 @@ const texts = (afterSeq = 0) => readRecoveryTail("p1", afterSeq).map(({ payload 
 
 describe("画布事件写进去什么,读回来就是什么", () => {
   it.each([
-    ["图片地址", { nodeId: "n1", patch: { result: { url: "nomi-local://asset/p1/assets/generated/2026-12/shot.png?token=a%2Bb" } } }],
+    ["本机图片链接", { nodeId: "n1", patch: { result: { url: "nomi-local://asset/p1/assets/generated/2026-12/shot.png?token=a%2Bb" } } }],
     ["邮箱、电话、网址、钥匙样子的字", { nodeId: "n1", patch: { prompt: "致电 13800138000 或 hi@nomi.example，见 https://nomi.example/a?key=1，sk-test-supersecret-12345" } }],
     ["字段名像密钥", { nodeId: "n1", patch: { meta: { token: "风铃", password: "芝麻开门", authorization: "授权书" } } }],
     ["上游原话字段", { nodeId: "n1", patch: { runs: [{ id: "r1", error: "NOMI_ERR::x::", upstreamMsg: "原话" }] } }],

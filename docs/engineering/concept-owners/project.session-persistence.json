@@ -42,6 +42,14 @@
     {
       "path": "electron/projects/canvasChangeLog.ts",
       "symbol": "logCanvasChange"
+    },
+    {
+      "path": "electron/events/eventLogRepository.ts",
+      "symbol": "isRecoveryType"
+    },
+    {
+      "path": "src/workbench/generationCanvas/store/canvasGuards.ts",
+      "symbol": "CanvasMutationOptions"
     }
   ],
   "forbidden_derivations": [],
