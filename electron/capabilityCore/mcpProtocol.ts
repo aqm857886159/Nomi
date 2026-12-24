@@ -302,7 +302,6 @@ export function createNomiMcpServer(host: Required<McpHost>) {
     const args = (rawArgs as Record<string, unknown>) || {}
     const rawToken = ctx.mcpReq._meta?.progressToken
     const isLongTool = tool.name === 'nomi_run_start' || tool.name === 'nomi_operation_execute'
-      || (tool.name === 'nomi_operation_gate' && args.phase === 'request')
       || (tool.name === 'nomi_read' && args.target === 'operation' && !!args.waitMs)
     const progress = createProgressReporter({
       send: (notification) => { void ctx.mcpReq.notify(notification as Parameters<typeof ctx.mcpReq.notify>[0]).catch(ignoreMcpError) },
