@@ -60,6 +60,8 @@ function userSets(key: string, value: unknown): void {
   useGenerationCanvasStore.getState().updateNode(node.id, { meta: { ...metaOf(node), [key]: value } })
 }
 
+import { ASPECT_EXPLICIT_META_KEY } from '../generationCanvas/nodes/aspectExplicit'
+
 describe('Agent 改稿只写它真改了的那几样（节点是唯一 owner）', () => {
   let landingProject: ProjectSessionTestHarness
   beforeEach(async () => {
@@ -149,5 +151,20 @@ describe('Agent 改稿只写它真改了的那几样（节点是唯一 owner）'
     const meta = metaOf(landedNode())
     expect(meta.duration).toBe(7)
     expect(meta.generate_audio).toBe(false)
+  })
+
+  it('8. 用户在画布显式选择 auto 或 16:9 后，Agent 换竖屏首帧仍保留显式比例与标记', async () => {
+    for (const explicit of ['auto', '16:9'] as const) {
+      await land([shot(1, { modeId: 'i2v', parameters: { aspect_ratio: '1:1' }, derivedVideoAspectKey: 'aspect_ratio' })])
+      const node = landedNode()
+      useGenerationCanvasStore.getState().updateNode(node.id, {
+        meta: { ...metaOf(node), aspect_ratio: explicit, [ASPECT_EXPLICIT_META_KEY]: true },
+      })
+      await land([shot(2, { modeId: 'i2v', parameters: { aspect_ratio: '9:16' }, derivedVideoAspectKey: 'aspect_ratio' })])
+      const after = metaOf(landedNode())
+      expect(after.aspect_ratio).toBe(explicit)
+      expect(after[ASPECT_EXPLICIT_META_KEY]).toBe(true)
+      useGenerationCanvasStore.setState({ nodes: [], edges: [] })
+    }
   })
 })

@@ -185,7 +185,9 @@ export function applyAgentRevision(
   const input = plannedInputFromCandidate(intent.candidate)
   const full = input ? buildPlannedNodeMeta(input, entryByKey) : undefined
   const meta: Record<string, unknown> = { ...currentMeta }
-  if (input?.derivedVideoAspectKey && (changed.has('model') || changed.has(`param:${input.derivedVideoAspectKey}`))) {
+  const derivedKey = input?.derivedVideoAspectKey
+  const preserveExplicitAspect = Boolean(derivedKey && currentMeta[ASPECT_EXPLICIT_META_KEY] === true && !changed.has('model'))
+  if (derivedKey && changed.has('model')) {
     delete meta[ASPECT_EXPLICIT_META_KEY]
   }
   if (full && changed.has('model')) {
@@ -195,6 +197,7 @@ export function applyAgentRevision(
     if (modeChanged) meta.archetype = full.archetype
     for (const [key, value] of Object.entries(full)) {
       if ((MODEL_IDENTITY_META_KEYS as readonly string[]).includes(key) || key === ASPECT_EXPLICIT_META_KEY) continue
+      if (preserveExplicitAspect && key === derivedKey) continue
       // 新方式里这个键还没有值 → 取构造器给的（默认或 Agent 写的）。
       if (modeChanged && !(key in currentMeta)) meta[key] = value
       if (changed.has(`param:${key}`)) meta[key] = value
@@ -202,6 +205,7 @@ export function applyAgentRevision(
     // Agent 删掉的参数，这个方式没有默认值 → 键也删掉（没写 = 档案默认；没有默认 = 不填）。
     for (const field of changed) {
       const key = field.startsWith('param:') ? field.slice('param:'.length) : ''
+      if (preserveExplicitAspect && key === derivedKey) continue
       if (key && !(key in full)) delete meta[key]
     }
     // Agent 写了合法比例 = 明确选过（与首次落地同一条，用户 2026-10-22 Q2）。
