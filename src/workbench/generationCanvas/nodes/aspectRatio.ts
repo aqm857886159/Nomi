@@ -8,7 +8,7 @@
 // 不同档案的 key 命名不一：多数是 `aspect_ratio`，imagen4/qwen 用 `size`，
 // Seedream 改图模式用 `image_size`（named bucket 格式，映射表在 shared 那份）。
 import type { GenerationCanvasEdge, GenerationCanvasNode } from "../model/generationCanvasTypes";
-import { ASPECT_RATIO_META_KEYS, isAutoOptionValue, normalizeAspectRatioToWH, parseAspectRatioValue } from "../../../../electron/shared/aspectRatioValue";
+import { aspectRatioParameter, imageDimensionRatio, isAutoOptionValue, normalizeAspectRatioToWH, parseAspectRatioValue } from "../../../../electron/shared/aspectRatioValue";
 
 /**
  * 节点 meta 上承载画面比例的那个值：按 ASPECT_RATIO_META_KEYS（shared 那一份比例键）顺序，第一个能解析成比例的
@@ -21,12 +21,7 @@ import { ASPECT_RATIO_META_KEYS, isAutoOptionValue, normalizeAspectRatioToWH, pa
 export function nodeAspectRatioValue(node: GenerationCanvasNode | undefined): string | null {
   const meta = node?.meta;
   if (!meta || typeof meta !== "object") return null;
-  const bag = meta as Record<string, unknown>;
-  for (const key of ASPECT_RATIO_META_KEYS) {
-    const value = bag[key];
-    if (typeof value === "string" && parseAspectRatioValue(value)) return value;
-  }
-  return null;
+  return aspectRatioParameter(meta, "display") ?? null;
 }
 
 /** 节点当前选定的画面比例（数值，宽 / 高）。读法见 `nodeAspectRatioValue`。 */
@@ -52,15 +47,7 @@ export function commonRatioSortKey(rawValue: string, rawLabel: string): number {
   return idx >= 0 ? idx : COMMON_RATIO_ORDER.length;
 }
 
-/**
- * 视频默认比例（2026-07-17 用户拍板）：首选 16:9；仅当**已连接的输入图全部为竖构图**（ratio<1，
- * 至少一个可读）才默认 9:16。输入一个都读不出（未连/素材无比例）→ 16:9。
- */
-export function preferredVideoAspect(inputRatios: readonly number[]): "16:9" | "9:16" {
-  const readable = inputRatios.filter((r) => Number.isFinite(r) && r > 0);
-  if (readable.length > 0 && readable.every((r) => r < 1)) return "9:16";
-  return "16:9";
-}
+export { preferredVideoAspect } from "../../../../electron/shared/aspectRatioValue";
 
 /**
  * 这种边算不算「比例规则要看的输入」（首帧 / 尾帧 / 参考；角色参考、风格参考、构图参考不算）。
@@ -81,6 +68,7 @@ export function collectInputAspectRatios(
     .filter((e) => e.target === nodeId && isAspectInputEdgeMode(e.mode))
     .map((e) => nodes.find((n) => n.id === e.source))
     .filter((n): n is GenerationCanvasNode => Boolean(n))
-    .map((n) => readNodeAspectRatio(n))
+    .map((n) => readNodeAspectRatio(n) ?? (n.result?.type === "image"
+      ? parseAspectRatioValue(imageDimensionRatio(n.meta?.imageWidth, n.meta?.imageHeight)) : null))
     .filter((r): r is number => r !== null);
 }
