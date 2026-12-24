@@ -23,7 +23,7 @@ import type { CapabilityRecoveryAction, CapabilityTargetSurface } from "../agent
 
 const CREDENTIAL_NAME = 'api[-_ ]?key|api[-_ ]?secret|client[-_ ]?secret|private[-_ ]?key|access[-_ ]?token|refresh[-_ ]?token|auth[-_ ]?token|lease[-_ ]?handle|lease|token|secret|password|passwd|passphrase|pwd|authorization|credentials?';
 const CREDENTIAL_ASSIGNMENT = new RegExp(String.raw`(?<![a-z0-9])(?:${CREDENTIAL_NAME})["']? ?[:=]`, 'i');
-const CREDENTIAL_CAMEL_ASSIGNMENT = /(?<=[a-z])(?:ApiKey|ApiSecret|ClientSecret|PrivateKey|AccessToken|RefreshToken|AuthToken|LeaseHandle|Token|Secret|Password|Passwd|Passphrase|Pwd|Authorization|Credentials?)["']? ?[:=]/;
+const CREDENTIAL_CAMEL_ASSIGNMENT = /(?<=[a-z0-9])(?:ApiKey|APIKey|ApiSecret|APISecret|ClientSecret|PrivateKey|AccessToken|RefreshToken|AuthToken|LeaseHandle|Token|Secret|Password|Passwd|Passphrase|Pwd|Authorization|Credentials?)["']? ?[:=]/;
 const CREDENTIAL_FLAG = new RegExp(String.raw`(?<![\w-])--(?:${CREDENTIAL_NAME}) (?![\r\n]|-[a-z-](?:[\s;]|$))`, 'i');
 const CREDENTIAL_QUERY_PARAM = /[?&](?:api[-_]?key|access[-_]?token|token|secret|password|sig|signature|key)=/i;
 const BEARER_SCHEME = /\bBearer [^\r\n]|\bBearer[\r\n]/i;
@@ -35,17 +35,22 @@ const collapseHorizontal = (text: string) => text.replace(/[ \t]+/g, ' ');
 
 function decodeDiagnosticViews(raw: string): string[] {
   // Only start at the first slash in a run, even when a truncated escape cannot match.
-  const decoded = raw.replace(
-    /(?<!\\)\\+(?:u([0-9a-f]{4})|u\{([0-9a-f]{1,6})\}|x([0-9a-f]{2})|([rn])|([tfv0])|(["']))/gi,
-    (match, unit, point, byte, newline, space, quote) => {
-      if (unit || byte) return String.fromCharCode(parseInt(unit || byte, 16));
-      if (point) {
-        const cp = parseInt(point, 16);
-        return cp <= 0x10ffff ? String.fromCodePoint(cp) : match;
-      }
-      return newline ? '\n' : space ? ' ' : quote;
-    },
-  );
+  let decoded = raw;
+  for (let pass = 0; pass < 3; pass++) {
+    const next = decoded.replace(
+      /(?<!\\)\\+(?:u([0-9a-f]{4})|u\{([0-9a-f]{1,6})\}|x([0-9a-f]{2})|([rn])|([tfv0])|(["']))/gi,
+      (match, unit, point, byte, newline, space, quote) => {
+        if (unit || byte) return String.fromCharCode(parseInt(unit || byte, 16));
+        if (point) {
+          const cp = parseInt(point, 16);
+          return cp <= 0x10ffff ? String.fromCodePoint(cp) : match;
+        }
+        return newline ? (match.length > 2 ? '\\\n' : '\n') : space ? ' ' : quote;
+      },
+    );
+    if (next === decoded) break;
+    decoded = next;
+  }
   const plain = collapseHorizontal(decoded);
   if (!/\\[\r\n]/.test(decoded)) return [plain];
   // A shell continuation can split a name or separate a flag from its value.

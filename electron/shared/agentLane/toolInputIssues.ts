@@ -12,7 +12,7 @@
 // Zod / pi-schema 只取结构，不引入校验器。渲染层要读它的类型，主进程两种岛
 // （NodeNext `.mts` 与 CommonJS）都要调它的函数。
 import { sanitizeCapabilityErrorText, toolField } from "../agentCapabilities/capabilityErrorProjection";
-import { isToolInputIssueKind, type LaneToolPublicIssue } from "./laneToolFailureEnvelope";
+import { hasCredentialBearingDiagnostic, isToolInputIssueKind, type LaneToolPublicIssue } from "./laneToolFailureEnvelope";
 
 export type { LaneToolPublicIssue } from "./laneToolFailureEnvelope";
 
@@ -522,7 +522,8 @@ export function publicToolInputIssues(issues: readonly ToolInputIssue[]): LaneTo
 
 /** Both SDKs and RPC use this closed set of facts. Do not spread a validator issue. */
 export function safeToolIssue(issue: ToolInputIssue): ToolInputIssue {
-  const clean = sanitizeCapabilityErrorText;
+  const clean = (value: string | undefined, max?: number) =>
+    value && hasCredentialBearingDiagnostic(value) ? "" : sanitizeCapabilityErrorText(value, max);
   const choices = Array.isArray(issue.allowed) ? issue.allowed.map(item => clean(item, 160)).filter(Boolean) : [];
   const expected = clean(issue.expected, 240);
   const received = clean(issue.received, 64);

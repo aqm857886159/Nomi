@@ -35,7 +35,7 @@ export { verbMutates as laneToolMutates, verbBillable as laneToolBillable, appro
 import type { ModelFacingToolExample as LaneToolExample, ModelFacingToolSpec as LaneToolSpec } from "../agentCapabilities/modelFacingTools";
 import { VERB_EFFECTS, VERB_NEXT_ACTIONS, verbMaySubmitGeneration } from "../agentCapabilities/verbDeclaration";
 import { issuesFromToolError, publicToolInputIssues, renderToolInputIssue, safeToolIssue, zodIssuesOfError, type ToolInputIssue } from "./toolInputIssues";
-import type { LaneToolPublicFailure } from "./laneToolFailureEnvelope";
+import { hasCredentialBearingDiagnostic, type LaneToolPublicFailure } from "./laneToolFailureEnvelope";
 import type { GenerationProblem } from "../generationProblem";
 import { capabilityProjectionSpecFor, isBlockedAction, safeGenerationProblem, sanitizeCapabilityErrorText, toolFailureAdvice, toolField, type CapabilityRecoveryAction, type CapabilityTargetSurface } from "../agentCapabilities/capabilityErrorProjection";
 
@@ -227,8 +227,10 @@ export function laneFailureOfThrown(
     const issues = issuesFromToolError(error, input.args, input.schema);
     const base = toolArgumentsRejected(toolName, issues.length ? issues : [{ path: "(root)", kind: "invalid" }], input.example);
     if (code !== "capability_input_invalid") return base;
+    const rawDetail = typeof record.detail === "string" && !hasCredentialBearingDiagnostic(record.detail)
+      ? sanitizeCapabilityErrorText(record.detail) : "";
     return { ...base, code, recoveryAction: "retry-turn",
-      message: `Validation failed for tool "${toolName}" (${code}): nothing ran. ${sanitizeCapabilityErrorText(typeof record.detail === "string" ? record.detail : "")}`.trim() };
+      message: `Validation failed for tool "${toolName}" (${code}): nothing ran. ${rawDetail}`.trim() };
   }
   const reason = capabilityProjectionSpecFor(code) ? code : "tool_execution_failed";
   return { code: reason, ...toolFailureAdvice(reason, {}, "lane", toolName) };
@@ -247,11 +249,17 @@ export function safeLaneFailure(input: LaneToolFailureShape): LaneToolFailureSha
           key === "allowed" ? entry.allowed?.length === original.allowed?.length
             && entry.allowed?.every((v, i) => v === original.allowed?.[i]) : entry[key] === original[key]);
     }) ? input.issues : normalized;
-  const allowed = input.allowed?.map(value => sanitizeCapabilityErrorText(value, 160)).filter(Boolean);
+  const allowed = input.allowed?.filter(value => !hasCredentialBearingDiagnostic(value))
+    .map(value => sanitizeCapabilityErrorText(value, 160)).filter(Boolean);
   const problem = safeGenerationProblem(input.problem);
   const useInstead = toolField(input.useInstead);
+  const safeInput: LaneToolFailureShape = {
+    ...input,
+    message: hasCredentialBearingDiagnostic(input.message) ? "" : input.message,
+    nextAction: hasCredentialBearingDiagnostic(input.nextAction) ? "" : input.nextAction,
+  };
   return {
-    code, ...toolFailureAdvice(code, input),
+    code, ...toolFailureAdvice(code, safeInput),
     ...(input.preserveNextActionOnStop ? { preserveNextActionOnStop: true } : {}),
     ...(issues?.length ? { issues } : {}),
     ...(allowed?.length ? { allowed } : {}),

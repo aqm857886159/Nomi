@@ -120,6 +120,13 @@ export function renderLaneAuthoritySection(
     .join('\n');
 }
 
+function safeFailureText(toolName: string, candidate: ReturnType<typeof laneFailureOfThrown>, stop?: string) {
+  const rendered = renderLaneToolFailure(candidate, stop);
+  if (!hasCredentialBearingDiagnostic(rendered)) return { safe: candidate, text: rendered };
+  const fallback = laneFailureOfThrown(toolName, undefined);
+  return { safe: fallback, text: renderLaneToolFailure(fallback, stop) };
+}
+
 export function settleLaneToolResult(input: {
   toolCall: { id: string; name: string };
   args: unknown;
@@ -150,16 +157,13 @@ export function settleLaneToolResult(input: {
     const diagnostic = !recorded && !unsafeText ? redactKernel(text) : undefined;
     const keepRecorded = Boolean(recorded && !stop && !unsafeText);
     let body = text;
+    let outFailure = failure;
     if (!keepRecorded) {
-      if (diagnostic !== undefined) {
-        body = diagnostic;
-      } else if (recorded && unsafeText) {
-        const renderedRecorded = renderLaneToolFailure(recorded, stop);
-        body = hasCredentialBearingDiagnostic(renderedRecorded)
-          ? renderLaneToolFailure(laneFailureOfThrown(toolCall.name, undefined), stop)
-          : renderedRecorded;
-      } else {
-        body = renderLaneToolFailure(decision, stop);
+      if (diagnostic !== undefined) body = diagnostic;
+      else {
+        const chosen = safeFailureText(toolCall.name, recorded && unsafeText ? recorded : decision, stop);
+        outFailure = laneToolPublicFailure(chosen.safe);
+        body = chosen.text;
       }
     }
     logWarn('agent', 'lane-tool-failed', {
@@ -167,7 +171,7 @@ export function settleLaneToolResult(input: {
       firstLine: body.split('\n', 1)[0]!.slice(0, 200),
       consecutive,
     });
-    const details = { failure };
+    const details = { failure: outFailure };
     if (keepRecorded) return { details };
     const contentText = diagnostic !== undefined && stop && !body.endsWith(stop) ? `${body}\n\n${stop}` : body;
     return { details, content: [{ type: 'text' as const, text: contentText }] };
@@ -245,12 +249,18 @@ export async function replayInterruptedToolCalls(input: {
           content = res.content;
           details = res.details;
           isError = res.isError === true;
+          if (isError && hasCredentialBearingDiagnostic(content.map((p) => (p.type === 'text' ? (p.text ?? '') : '')).join(''))) {
+            const fallback = laneFailureOfThrown(call.name, undefined);
+            details = { failure: laneToolPublicFailure(fallback) };
+            content = [{ type: 'text', text: renderLaneToolFailure(fallback) }];
+          }
         } catch (err) {
           isError = true;
           const recorded = takeLaneToolFailure(call.id);
-          const failure = laneFailureOfThrown(call.name, err, { args: call.arguments });
-          details = { failure: recorded ?? laneToolPublicFailure(failure) };
-          content = [{ type: 'text', text: renderLaneToolFailure(failure) }];
+          const candidate = laneFailureOfThrown(call.name, err, { args: call.arguments });
+          const { safe, text } = safeFailureText(call.name, candidate);
+          details = { failure: safe === candidate && recorded ? recorded : laneToolPublicFailure(safe) };
+          content = [{ type: 'text', text }];
         }
       } else {
         isError = true;

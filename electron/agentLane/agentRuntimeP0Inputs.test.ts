@@ -17,11 +17,11 @@ import {
 import { ADMISSION_REJECTION_CODES } from '../shared/observability/errorTaxonomy';
 import { laneFailureFromDecision } from '../shared/agentLane/laneFailureFromDecision';
 import { hasCredentialBearingDiagnostic } from '../shared/agentLane/laneToolFailureEnvelope';
-import { issuesFromJsonSchema, renderToolInputIssue, issuesFromParameterRejection } from '../shared/agentLane/toolInputIssues';
-import { laneFailureOfThrown, toolArgumentsRejected, renderLaneToolFailure } from '../shared/agentLane/laneToolContract';
+import { issuesFromJsonSchema, renderToolInputIssue, issuesFromParameterRejection, safeToolIssue } from '../shared/agentLane/toolInputIssues';
+import { laneFailureOfThrown, safeLaneFailure, toolArgumentsRejected, renderLaneToolFailure } from '../shared/agentLane/laneToolContract';
 import { buildToolErrorOutcome } from '../capabilityCore/mcpToolErrorResults';
 import { createLaneApprovalGate } from './laneApprovalGate';
-import { renderLaneAuthoritySection, settleLaneToolResult } from './laneHostRecovery.mts';
+import { renderLaneAuthoritySection, replayInterruptedToolCalls, settleLaneToolResult } from './laneHostRecovery.mts';
 import { createLaneModelRead } from './laneModelRead.mts';
 import { rememberToolFailure } from './laneTools.mts';
 import { createLaneRepeatedFailureTracker } from './laneRepeatedFailure.mjs';
@@ -398,6 +398,101 @@ describe('Wave P1 · Agent Runtime P0 Deterministic Fixes (PR #2)', () => {
           onQuantifierLeave() { depth--; },
         });
       }
+    });
+
+    it.each([
+      JSON.stringify({ stderr: '--api-\\\nkey=demo987' }),
+      JSON.stringify({ stderr: '--api-\\\r\nkey=demo987' }),
+      'clientAPIKey=demo987',
+      'oauth2Token=demo987',
+      '{"pass\\u005cu0077ord":"demo987"}',
+    ])('catches REV-10 encoded/camelCase credential markers: %s', raw => {
+      expect(hasCredentialBearingDiagnostic(raw)).toBe(true);
+      expectNativeDiagnostic(raw, genericFailure);
+    });
+
+    it('drops credential-bearing message, nextAction, and allowed values in safeLaneFailure and breaker stops', () => {
+      const unsafe = safeLaneFailure({
+        code: 'generation_not_started',
+        message: '--api-\\\nkey=demo987',
+        nextAction: '--token demo987',
+        allowed: ['--lease-handle=demo987', '720P'],
+      });
+      expect(JSON.stringify(unsafe)).not.toContain('demo987');
+      expect(unsafe.allowed).toEqual(['720P']);
+
+      const warn = vi.spyOn(logger, 'logWarn').mockImplementation(() => undefined);
+      const tracker = createLaneRepeatedFailureTracker();
+      const boundary = createLaneToolInputBoundary({ failures: tracker, turn: createLaneTurnBudget(tracker, undefined), specs: [] });
+      for (const id of ['r1', 'r2']) {
+        rememberToolFailure(id, {
+          code: 'generation_not_started',
+          message: '--api-\\\nkey=demo987',
+          nextAction: '--token demo987',
+          allowed: ['--lease-handle=demo987', '720P'],
+        });
+        const settled = settleLaneToolResult({
+          toolCall: { id, name: 'bash' }, args: { cmd: 'x' },
+          result: { content: [{ type: 'text', text: '--api-\\\nkey=demo987' }] },
+          isError: true, options: {}, gate: undefined, directlyApplied: new Set(), toolInput: boundary,
+        });
+        expect(JSON.stringify(settled)).not.toContain('demo987');
+      }
+      expect(JSON.stringify(warn.mock.calls)).not.toContain('demo987');
+    });
+
+    it.each([
+      'API\tKey: demo987',
+      'API  Key: demo987',
+      JSON.stringify({ stderr: 'error\nPASSWORD=a,demo987' }),
+      JSON.stringify({ stderr: '--token\tdemo987' }),
+      '{"pass\\u0077ord":"demo987"}',
+      '--api-\\\nkey=demo987',
+      '--api-key demo987',
+    ])('redacts credential-bearing values in safeToolIssue immediate rejections: %s', raw => {
+      const cleaned = safeToolIssue({ path: 'scope', kind: 'not_allowed', received: raw, allowed: ['full', raw] });
+      expect(JSON.stringify(cleaned)).not.toContain('demo987');
+      expect(cleaned.allowed).toEqual(['full']);
+    });
+
+    it('scrubs credential-bearing errors in replayInterruptedToolCalls before session persistence', async () => {
+      const appended: unknown[] = [];
+      const historyItems: unknown[] = [];
+      await replayInterruptedToolCalls({
+        laneName: 'test',
+        session: {
+          getTipId: () => 'tip-1',
+          appendMessage: async (msg: unknown) => { appended.push(msg); return `e-${appended.length}`; },
+          getEntry: (id: string) => ({ id }),
+        } as unknown as Parameters<typeof replayInterruptedToolCalls>[0]['session'],
+        history: { append: (item: unknown) => { historyItems.push(item); } } as unknown as Parameters<typeof replayInterruptedToolCalls>[0]['history'],
+        interrupted: {
+          ids: ['c-replay-1', 'c-replay-2'],
+          unpairedCalls: [
+            { type: 'toolCall', id: 'c-replay-1', name: 'look_at_media', arguments: {} },
+            { type: 'toolCall', id: 'c-replay-2', name: 'look_at_media', arguments: {} },
+          ],
+        },
+        executableTools: () => [{
+          name: 'look_at_media',
+          executionPolicy: { kind: 'pure_read', replay: 'safe' },
+          replay: 'safe',
+          execute: async (id: string) => {
+            if (id === 'c-replay-1') {
+              return { isError: true, content: [{ type: 'text', text: '--api-key demo987' }], details: { error: '--api-key demo987' } };
+            }
+            throw Object.assign(new Error('--api-key demo987'), { code: 'capability_execution_failed' });
+          },
+        } as unknown as ReturnType<Parameters<typeof replayInterruptedToolCalls>[0]['executableTools']>[number]],
+        runBeforeToolHook: async () => undefined,
+        flushDeferredNotes: async () => undefined,
+        publish: () => undefined,
+        driveOperation: async () => undefined,
+        signal: new AbortController().signal,
+      });
+      expect(appended).toHaveLength(2);
+      expect(historyItems).toHaveLength(2);
+      expect(JSON.stringify(appended)).not.toContain('demo987');
     });
   });
 
