@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { DirectorObject, DirectorScene } from '../model/directorTypes'
-import { describeCharacterPositions } from './describeCharacterPositions'
+import { describeCharacterPositions, isDefaultCharacterName } from './describeCharacterPositions'
 
 function character(id: string, name: string, position: { x: number; y: number; z: number }, extra: Partial<DirectorObject> = {}): DirectorObject {
   return {
@@ -17,25 +17,53 @@ function character(id: string, name: string, position: { x: number; y: number; z
 }
 
 const frontCamera = { position: { x: 0, y: 1.5, z: 5 }, yaw: 180, pitch: 0, roll: 0, fov: 50 }
+const rearCamera = { position: { x: 0, y: 1.5, z: -5 }, yaw: 0, pitch: 0, roll: 0, fov: 50 }
 
 function makeScene(objects: DirectorObject[], visible = true): Pick<DirectorScene, 'objects' | 'visible'> {
   return { visible, objects }
 }
 
+describe('isDefaultCharacterName', () => {
+  it('detects built-in default character and mannequin names', () => {
+    for (const name of ['角色 1', '角色1', '角色A', '角色 A', 'Character 1', 'Character1', 'Character A', '人偶 1', 'Mannequin 2']) {
+      expect(isDefaultCharacterName(name)).toBe(true)
+    }
+    for (const name of ['林小雨', '陈默', 'Alice', 'Bob', 'Hero', 'Character Alice']) {
+      expect(isDefaultCharacterName(name)).toBe(false)
+    }
+  })
+})
+
 describe('describeCharacterPositions', () => {
-  it('returns empty string for 0 characters, hidden scene, or missing camera', () => {
+  it('returns empty string for 0 characters, 1 character, hidden scene, or missing camera', () => {
     expect(describeCharacterPositions({ scene: makeScene([]), camera: frontCamera, locale: 'zh' })).toBe('')
-    expect(describeCharacterPositions({ scene: makeScene([character('a', 'Alice', { x: 0, y: 0, z: 0 })], false), camera: frontCamera, locale: 'en' })).toBe('')
-    expect(describeCharacterPositions({ scene: makeScene([character('a', 'Alice', { x: 0, y: 0, z: 0 })]), camera: null, locale: 'zh' })).toBe('')
+    expect(describeCharacterPositions({ scene: makeScene([character('a', '林小雨', { x: -1.5, y: 0, z: 0 })]), camera: frontCamera, locale: 'zh' })).toBe('')
+    expect(describeCharacterPositions({ scene: makeScene([character('a', 'Alice', { x: 0, y: 0, z: 0 })]), camera: frontCamera, locale: 'en' })).toBe('')
+    expect(describeCharacterPositions({ scene: makeScene([character('a', 'Alice', { x: -1, y: 0, z: 0 }), character('b', 'Bob', { x: 1, y: 0, z: 0 })], false), camera: frontCamera, locale: 'en' })).toBe('')
+    expect(describeCharacterPositions({ scene: makeScene([character('a', 'Alice', { x: -1, y: 0, z: 0 }), character('b', 'Bob', { x: 1, y: 0, z: 0 })]), camera: null, locale: 'zh' })).toBe('')
   })
 
-  it('describes a single character position in zh and en', () => {
-    const scene = makeScene([character('a', '林小雨', { x: -1.5, y: 0, z: 0 })])
-    expect(describeCharacterPositions({ scene, camera: frontCamera, locale: 'zh' })).toBe('林小雨（画面左侧）')
-    expect(describeCharacterPositions({ scene: makeScene([character('a', 'Alice', { x: 0, y: 0, z: 0 })]), camera: frontCamera, locale: 'en' })).toBe('Alice (center of frame)')
+  it('omits default/unnamed mannequin names and skips the whole line if fewer than 2 named characters remain', () => {
+    const onlyDefaults = makeScene([
+      character('a', '角色 1', { x: -1.5, y: 0, z: 0 }),
+      character('b', 'Character 2', { x: 1.5, y: 0, z: 0 }),
+    ])
+    expect(describeCharacterPositions({ scene: onlyDefaults, camera: frontCamera, locale: 'zh' })).toBe('')
+    const oneNamedOneDefault = makeScene([
+      character('a', '林小雨', { x: -1.5, y: 0, z: 0 }),
+      character('b', '角色 1', { x: 1.5, y: 0, z: 0 }),
+    ])
+    expect(describeCharacterPositions({ scene: oneNamedOneDefault, camera: frontCamera, locale: 'zh' })).toBe('')
+    const twoNamedOneDefault = makeScene([
+      character('a', '林小雨', { x: -1.5, y: 0, z: 0 }),
+      character('u', '人偶 1', { x: 0, y: 0, z: 0 }),
+      character('b', '陈默', { x: 1.5, y: 0, z: 0 }),
+    ])
+    expect(describeCharacterPositions({ scene: twoNamedOneDefault, camera: frontCamera, locale: 'zh' }))
+      .toBe('画面从左到右：林小雨（左侧）、陈默（右侧）')
   })
 
-  it('orders 2+ characters left to right from the camera perspective and adds depth cues when spread', () => {
+  it('orders 2+ characters left to right from the camera perspective and supports openingFrame phrasing', () => {
     const scene = makeScene([
       character('b', 'Bob', { x: 1.6, y: 0, z: -2 }),
       character('a', 'Alice', { x: -1.6, y: 0, z: 1.5 }),
@@ -44,15 +72,21 @@ describe('describeCharacterPositions', () => {
       .toBe('Left to right in frame: Alice (left, closer), Bob (right, farther)')
     expect(describeCharacterPositions({ scene, camera: frontCamera, locale: 'zh' }))
       .toBe('画面从左到右：Alice（左侧，较近）、Bob（右侧，较远）')
+    expect(describeCharacterPositions({ scene, camera: frontCamera, locale: 'en', openingFrame: true }))
+      .toBe('In the opening frame, left to right: Alice (left, closer), Bob (right, farther)')
+    expect(describeCharacterPositions({ scene, camera: frontCamera, locale: 'zh', openingFrame: true }))
+      .toBe('开头画面里，从左到右：Alice（左侧，较近）、Bob（右侧，较远）')
   })
 
-  it('omits depth cues when characters are at similar camera distance', () => {
+  it('flips left-to-right order when the camera is rotated to face from the opposite side', () => {
     const scene = makeScene([
-      character('b', '小红', { x: 1.5, y: 0, z: 0 }),
-      character('a', '小明', { x: -1.5, y: 0, z: 0 }),
+      character('a', 'Alice', { x: -1.6, y: 0, z: 0 }),
+      character('b', 'Bob', { x: 1.6, y: 0, z: 0 }),
     ])
-    expect(describeCharacterPositions({ scene, camera: frontCamera, locale: 'zh' }))
-      .toBe('画面从左到右：小明（左侧）、小红（右侧）')
+    expect(describeCharacterPositions({ scene, camera: frontCamera, locale: 'en', openingFrame: true }))
+      .toBe('In the opening frame, left to right: Alice (left), Bob (right)')
+    expect(describeCharacterPositions({ scene, camera: rearCamera, locale: 'en', openingFrame: true }))
+      .toBe('In the opening frame, left to right: Bob (left), Alice (right)')
   })
 
   it('skips hidden ancestors, auxiliary characters, non-characters, and characters behind the camera', () => {
@@ -72,9 +106,11 @@ describe('describeCharacterPositions', () => {
       character('nested-hidden', 'Ghost', { x: -1, y: 0, z: 0 }, { parentId: 'g-hidden' }),
       character('aux', 'Helper', { x: 1, y: 0, z: 0 }, { isAuxiliary: true }),
       character('behind', 'Behind', { x: 0, y: 0, z: 10 }),
-      character('ok', 'Hero', { x: 1.8, y: 0, z: 0 }),
+      character('ok1', 'Alice', { x: -1.8, y: 0, z: 0 }),
+      character('ok2', 'Hero', { x: 1.8, y: 0, z: 0 }),
     ])
-    expect(describeCharacterPositions({ scene, camera: frontCamera, locale: 'en' })).toBe('Hero (right of frame)')
+    expect(describeCharacterPositions({ scene, camera: frontCamera, locale: 'en' }))
+      .toBe('Left to right in frame: Alice (left), Hero (right)')
   })
 
   it('prefers captured world subjectPositions over raw local position', () => {

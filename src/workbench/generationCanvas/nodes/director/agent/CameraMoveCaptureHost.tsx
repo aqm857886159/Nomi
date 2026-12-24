@@ -142,6 +142,7 @@ async function persistPreview(nodeId: string, revision: string, sourceFingerprin
       camera: readback.camera,
       subjectPositions: readback.subjectPositions,
       aspect: capture.width / Math.max(1, capture.height),
+      openingFrame: true,
     })
     : undefined
   const createdAt = Date.now()

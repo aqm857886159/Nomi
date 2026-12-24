@@ -82,7 +82,7 @@ function previewActionLine(directive: AttachPreviewDirective): string {
 
 function previewLayoutLine(directive: AttachPreviewDirective): string {
   const layout = directive.characterLayout?.trim()
-  return layout ? `\n${PREVIEW_LAYOUT_MARK}${layout}（不要在画面中生成任何头顶文字或标签）` : ''
+  return layout ? `\n${PREVIEW_LAYOUT_MARK}${layout}` : ''
 }
 
 /** 核之外的上下文：画布上此刻连到目标镜头的视频边（连线排在上传之前，决定预演在实际发送列表里排第几）。 */

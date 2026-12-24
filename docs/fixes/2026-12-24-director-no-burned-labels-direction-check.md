@@ -67,7 +67,7 @@
 - `src/workbench/generationCanvas/nodes/director/agent/DirectorHeadlessCapture.test.ts` — 锁住 `DirectorHeadlessCaptureProps` 无 `burnLabels` 属性且运行时固定传 `burnLabels: false`。
 - `src/workbench/generationCanvas/nodes/director/useDirectorOutputs.test.ts` — 锁住 `takeScreenshot` 与 `recordVideo` 固定传 `burnLabels: false`。
 - `src/workbench/generationCanvas/nodes/director/useMobilePreview.test.ts` — 锁住手机监看仍传 `burnLabels: true`。
-- `src/workbench/generationCanvas/nodes/director/agent/describeCharacterPositions.test.ts` — 锁住 0/1/2+ 角色、zh/en、左右排序、近远提示、隐藏祖先与相机后剔除。
+- `src/workbench/generationCanvas/nodes/director/agent/describeCharacterPositions.test.ts` — 锁住 0/1/2+ 角色、默认人偶名省略、反方向机位左右翻转、开头帧措辞、zh/en、隐藏祖先与相机后剔除。
 - `src/workbench/generationCanvas/nodes/director/model/directorPreviewState.test.ts` — 锁住不含 `captureFormatVersion: 2` 的旧预演指纹自动判 `stale` 并触发免费重渲。
 - `src/workbench/generationCanvas/nodes/director/agent/attachCameraMoveToTarget.test.ts` — 锁住 3D-BOX 预演提示词里的 `3D-BOX 人物位置：` 行替换与禁文字说明。
 - `src/workbench/creation/storyboard/exec/outboundContract.test.ts` — 锁住站位构图参考后缀包含禁文字标签说明与人物位置。

@@ -115,5 +115,11 @@ describe('directorPreviewSpendBlock (3D-BOX 花钱闸唯一判据)', () => {
 
     const freshPreview = { ...oldPreview, sourceFingerprint: directorPreviewSourceFingerprint(project) }
     expect(directorPreviewIsStale(freshPreview, project)).toBe(false)
+    expect(directorProduceState(freshPreview, project, 1)).toEqual({ kind: 'ready' })
+    const freshNodes = [
+      shot('v1', { archetype: { id: 'seedance-2-apimart', modeId: 'omni' }, referenceVideoUrls: ['nomi://old.mp4'], cameraMoveAttachedUrl: 'nomi://old.mp4' }),
+      { id: 'd1', kind: 'director', title: '', position: { x: 0, y: 0 }, meta: { [DIRECTOR_PROJECT_META_KEY]: project, directorPreview: freshPreview } } as unknown as GenerationCanvasNode,
+    ]
+    expect(directorPreviewSpendBlock('v1', freshNodes)).toBeNull()
   })
 })

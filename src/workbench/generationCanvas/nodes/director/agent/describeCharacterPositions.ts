@@ -20,11 +20,18 @@ export type DescribeCharacterPositionsInput = {
   subjectPositions?: Readonly<Record<string, Vec3>>
   aspect?: number
   locale?: CharacterPositionsLocale
+  /** 预演视频会运镜和走位：仅描述开头画面。 */
+  openingFrame?: boolean
 }
 
 const CENTER_NDC_THRESHOLD = 0.18
 const DEPTH_CUE_MIN_SPREAD = 0.8
 const DEPTH_CUE_BAND = 0.25
+const DEFAULT_CHARACTER_NAME_RE = /^(?:角色|人偶|人物|Character|Mannequin)\s*(?:\d+|[A-Z])?$/i
+
+export function isDefaultCharacterName(name: string): boolean {
+  return DEFAULT_CHARACTER_NAME_RE.test(name.trim())
+}
 
 function isObjectVisibleInScene(object: DirectorObject, byId: ReadonlyMap<string, DirectorObject>): boolean {
   let current: DirectorObject | undefined = object
@@ -55,6 +62,7 @@ export function describeCharacterPositions({
   subjectPositions,
   aspect = 16 / 9,
   locale = defaultLocale(),
+  openingFrame = false,
 }: DescribeCharacterPositionsInput): string {
   if (!scene.visible || !camera) return ''
   const byId = new Map(scene.objects.map((object) => [object.id, object]))
@@ -71,7 +79,7 @@ export function describeCharacterPositions({
   for (const object of scene.objects) {
     if (object.type !== 'character') continue
     const name = object.name.trim()
-    if (!name || !isObjectVisibleInScene(object, byId)) continue
+    if (!name || isDefaultCharacterName(name) || !isObjectVisibleInScene(object, byId)) continue
     const world = subjectPositions?.[object.id] ?? (object.parentId ? undefined : object.position)
     if (!world) continue
     const point = new THREE.Vector3(world.x, world.y, world.z)
@@ -81,14 +89,9 @@ export function describeCharacterPositions({
     projected.push({ name, ndcX: point.x, distance })
   }
 
-  if (projected.length === 0) return ''
+  // 单人或少于两个有名字角色时不输出位置说明。
+  if (projected.length < 2) return ''
   projected.sort((a, b) => a.ndcX - b.ndcX || a.distance - b.distance || a.name.localeCompare(b.name))
-
-  if (projected.length === 1) {
-    const [only] = projected
-    const side = horizontalLabel(only.ndcX, locale)
-    return locale === 'en' ? `${only.name} (${side} of frame)` : `${only.name}（画面${side}）`
-  }
 
   const distances = projected.map((item) => item.distance)
   const minDist = Math.min(...distances)
@@ -104,6 +107,11 @@ export function describeCharacterPositions({
     return locale === 'en' ? `${item.name} (${cues.join(', ')})` : `${item.name}（${cues.join('，')}）`
   })
 
+  if (openingFrame) {
+    return locale === 'en'
+      ? `In the opening frame, left to right: ${parts.join(', ')}`
+      : `开头画面里，从左到右：${parts.join('、')}`
+  }
   return locale === 'en'
     ? `Left to right in frame: ${parts.join(', ')}`
     : `画面从左到右：${parts.join('、')}`

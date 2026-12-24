@@ -182,7 +182,7 @@ describe('画布节点生成（buildCatalogTaskRequest，imageActions / videoAct
     expect(request.prompt.startsWith('两个人在街头对视')).toBe(true)
     expect(request.prompt).not.toBe('两个人在街头对视')
     expect(request.prompt).toContain('完全写实地重新渲染')
-    expect(request.prompt).toContain('不要在画面中生成任何头顶文字、标签或名字牌')
+    expect(request.prompt).toContain('参考图里人物头顶如果有名字，那是标注，不要画进画面')
     expect(request.prompt).toContain('人物位置：画面从左到右：甲（左侧）、乙（右侧）')
   })
 
