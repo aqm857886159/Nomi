@@ -7,11 +7,12 @@
 //   可选 HAPPYHORSE_MODE=ref + HAPPYHORSE_REF_IMAGE=<url> 验角色参考（reference_image 尾随空格键）。
 import { launchNomiApp } from "./_launchApp.mjs";
 import { paidProviderKey } from "./_paidProviderKey.mjs";
+import { WALK_SKIPPED_EXIT_CODE } from './_walkSkipCode.mjs'
 
 const KEY = paidProviderKey("KIE_API_KEY");
 if (!KEY) {
   console.log("SKIP happyhorse.e2e: 未设 KIE_API_KEY 或没设 NOMI_SPEND_OK=1（这条会花额度，按需手动跑）。");
-  process.exit(0);
+  process.exit(WALK_SKIPPED_EXIT_CODE);
 }
 const MODE = process.env.HAPPYHORSE_MODE === "ref" ? "ref" : "t2v";
 const REF_IMAGE = process.env.HAPPYHORSE_REF_IMAGE || "https://picsum.photos/seed/nomi-hh/720/1280";

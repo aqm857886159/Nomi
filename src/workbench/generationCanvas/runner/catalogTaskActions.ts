@@ -316,10 +316,11 @@ export function buildCatalogTaskRequest(
     : orderedReferenceUrls
   const prompt = projectPromptForSend(rawPrompt, orderedPromptReferences)
   // 站位构图参考：出关键帧时把 staging 灰模图当「构图蓝图」而非编辑底图——照站位/姿势/机位，
-  // 但写实重渲染，别照搬灰模 3D 外观（评测发现 image_edit 直喂会出 CGI 感）。只对图像生成加。
+  // 写实重渲染且说明旧站位图头顶名字只是标注；无烧录标签时附带投影得到的人物左右顺序。只对图像生成加。
+  const stagingPositions = references.stagingCharacterPositions?.filter(Boolean).join('；')
   const renderedPrompt =
     references.stagingComposition && (kind === 'text_to_image' || kind === 'image_edit')
-      ? modelText`${prompt}\n\n（构图参考仅用于确定人物站位、各自姿势和镜头机位；请据此完全写实地重新渲染人物与场景——真实皮肤/衣物/光影，不要保留参考图里灰色人偶或 3D 渲染的外观。）`
+      ? modelText`${prompt}\n\n（构图参考仅用于确定人物站位、各自姿势和镜头机位；请据此完全写实地重新渲染人物与场景——真实皮肤/衣物/光影，不要保留参考图里灰色人偶或 3D 渲染的外观。参考图里人物头顶如果有名字，那是标注，不要画进画面。${stagingPositions ? `人物位置：${stagingPositions}。` : ''}）`
       : prompt
   // Production QA targeted retries carry a short, machine-authored correction directive.
   // Keep it out of the node's durable prompt (the original remains inspectable) and append it

@@ -761,6 +761,8 @@
     {
       "members": [
         "agent_lane_approval_missing",
+        "agent_lane_attachment_gone",
+        "agent_lane_attachment_unread",
         "agent_lane_bridge_absent",
         "agent_lane_busy_running",
         "agent_lane_closed",
@@ -781,6 +783,7 @@
         "agent_lane_workspace_stale",
         "agent_skill_unavailable",
         "agent_skill_version_changed",
+        "project_agent_attachment_invalid",
         "project_agent_unavailable",
         "project_binding_stale",
         "project_identity_unavailable"

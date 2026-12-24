@@ -207,6 +207,18 @@
 - **归谁**：没变。跨窗口的回话只有 `surfacePortBinding.ts` 一处定有哪几格。
 - **为什么不算再加特例**：没有提到任何工具名或错误码；少了一个自己列格子的类。
 
+### 16. 给外部助手的提示，叫它用一个已经删掉的操作（2026-12-25 补，登记 `timeline-edit-operations`）
+
+| 看到的 | 直接原因 | 这次怎么改 |
+|---|---|---|
+| 一批镜头全部出完，提示外部助手「调 `arrange_storyboard_to_timeline` 排进时间轴」，照着调一定被拒。这个操作已经收进 `place` | 主干那边新写了这句提示，这条分支删了这个操作。两边改的是不同的行，git 自动合好，两边的测试也都绿 | 提示里的工具名和写法都从声明取：`timelineWrite.ts` 的 `placeShotsCall`。旧操作填错时的那句指路也用它。投影里手写的 `arrangeCall` 删掉 |
+
+- **哪步本该拦住**：写提示的那一步。操作名写成普通字符串，编译器不知道它指的是哪个操作，改名、删除都不响；测试比的是整句话，只证明「说了这句」，没证明「照着做能成」。
+- **试过能拦住**：把 `place` 改名，或把它的 `items` 改名，编译都红在 `placeShotsCall`。`handedOverBatchProgress.test.ts` 另有一条，把提示里的写法取出来，用时间轴操作的声明解析，解析不过就红。
+- **归谁**：操作叫什么、怎么写，归 `timelineOperations.ts` 的声明；提示只引用。
+- **为什么不算再加特例**：两处手写换成同一个取法，没有按工具或场景加分支。
+- **还剩的**：时间轴自己的拒绝说明里还有 15 句手写操作名或工具名，现在写的都对。剪辑工具拆小时一起换成从声明取，由那一单加检查。
+
 ## 特征测试清单
 
 - 新增：`src/workbench/timeline/timelineManualAgentParity.test.tsx`（动手前 20 条里 17 红 3 绿，现在 24 条全绿）、`kernel/timelineSavedForm.test.ts`（存盘读写、老项目、绕不过内核）、`kernel/timelineReading.test.ts`、`clipSource.test.ts`、`agent/timelineHostOnlyOperations.test.ts`、`src/workbench/preview/inspector/PreviewInspector.sliders.test.tsx`。

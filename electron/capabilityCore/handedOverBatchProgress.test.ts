@@ -1,3 +1,4 @@
+import { timelineOperationSchema } from "../shared/timeline/timelineOperations";
 import { describe, expect, it } from "vitest";
 import { desktopT } from "../desktopStrings";
 import { safeRunProjection } from "../productionRun/productionRunProjections";
@@ -146,7 +147,7 @@ describe("single-owner handed-over batch progress", () => {
   } as unknown as ProjectLeaseV2;
 
   it.each(["zh-CN", "en"] as const)(
-    "6/6 completed shots: BOTH run and operation report completed shots, spend, and arrange_storyboard_to_timeline (%s)",
+    "6/6 completed shots: BOTH run and operation report completed shots, spend, and place_on_timeline (%s)",
     (locale) => {
       const childIds = Array.from({ length: 6 }, (_, i) => `canvas-${i + 1}`);
       const nodeIds = Array.from({ length: 6 }, (_, i) => `node-${i + 1}`);
@@ -182,13 +183,13 @@ describe("single-owner handed-over batch progress", () => {
       expect(runOut.text).not.toContain("nothing spent yet");
       expect(runOut.text).not.toContain("定创意方向");
       expect(runOut.text).not.toContain("creative direction");
-      expect(runOut.text).toContain("arrange_storyboard_to_timeline");
+      expect(runOut.text).toContain("nomi_timeline_edit");
       expect(runOut.text).toContain("9");
       for (const nodeId of nodeIds) expect(runOut.text).toContain(nodeId);
       expect(runOut.outcome).toMatchObject({
         status: "completed",
         readyNodeIds: nodeIds,
-        nextActions: ["arrange_storyboard_to_timeline"],
+        nextActions: ["place_on_timeline"],
       });
 
       // Reader 2: nomi_read(target="operation")
@@ -198,7 +199,7 @@ describe("single-owner handed-over batch progress", () => {
       const opRead = handleReadOperation(opDeps, makeSixShotOperation(parentRun), lease, OP_ID) as Record<string, unknown>;
       expect(opRead).toMatchObject({
         executionState: "succeeded",
-        nextAction: "arrange_storyboard_to_timeline",
+        nextAction: "place_on_timeline",
         readyNodeIds: nodeIds,
         budget: { currency: "CNY", authorized: 12, actual: 9 },
       });
@@ -206,10 +207,15 @@ describe("single-owner handed-over batch progress", () => {
       expect(opOut.text).not.toContain("尚未花费");
       expect(opOut.text).not.toContain("nothing spent yet");
       expect(opOut.text).not.toContain("定创意方向");
-      expect(opOut.text).toContain("arrange_storyboard_to_timeline");
+      expect(opOut.text).toContain("nomi_timeline_edit");
       expect(opOut.text).toContain("9");
       for (const nodeId of nodeIds) expect(opOut.text).toContain(nodeId);
-      expect(opOut.outcome).toMatchObject({ nextActions: ["arrange_storyboard_to_timeline"] });
+      expect(opOut.outcome).toMatchObject({ nextActions: ["place_on_timeline"] });
+      // 提示里那段照抄就能用：按镜头顺序，每镜一项，过得了工具自己的入参校验。
+      for (const text of [runOut.text, opOut.text]) {
+        const operations = JSON.parse(/nomi_timeline_edit.*?operations=(\[.*?\])[）)]/.exec(text ?? "")![1]!);
+        expect(timelineOperationSchema.array().parse(operations)).toEqual([{ kind: "place", items: nodeIds.map((sourceId) => ({ sourceId })) }]);
+      }
     },
   );
 
@@ -281,7 +287,7 @@ describe("single-owner handed-over batch progress", () => {
     const runProj = safeRunProjection(parentRun, (id) => childRuns.get(id));
     expect(runProj.status).toBe("running");
     const runOut = buildToolOutcome("nomi_read", { target: "run", projectId: PROJECT_ID, runId: OP_ID }, runProj, "zh-CN");
-    expect(runOut.text).not.toContain("arrange_storyboard_to_timeline");
+    expect(runOut.text).not.toContain("nomi_timeline_edit");
     expect(runOut.outcome).toMatchObject({ status: "running", nextActions: ["observe"] });
 
     const opDeps = {
@@ -290,7 +296,7 @@ describe("single-owner handed-over batch progress", () => {
     const opRead = handleReadOperation(opDeps, makeSixShotOperation(parentRun), lease, OP_ID) as Record<string, unknown>;
     expect(opRead).toMatchObject({ executionState: "submitted", nextAction: "observe" });
     const opOut = operationOutcome("nomi_read", { target: "operation", projectId: PROJECT_ID, operationId: OP_ID }, opRead, "zh-CN");
-    expect(opOut.text).not.toContain("arrange_storyboard_to_timeline");
+    expect(opOut.text).not.toContain("nomi_timeline_edit");
     expect(opOut.outcome).toMatchObject({ nextActions: ["observe"] });
   });
 
@@ -317,11 +323,11 @@ describe("single-owner handed-over batch progress", () => {
     });
     const runProj = safeRunProjection(parentRun, (id) => childRuns.get(id));
     const runOut = buildToolOutcome("nomi_read", { target: "run", projectId: PROJECT_ID, runId: OP_ID }, runProj, "en");
-    expect(runOut.text).not.toContain("arrange_storyboard_to_timeline");
+    expect(runOut.text).not.toContain("nomi_timeline_edit");
     expect(runOut.outcome).toMatchObject({ status: "partial", nextActions: ["present"] });
   });
 
-  it("dispatchSemanticGeneration preserves arrange_storyboard_to_timeline instead of overwriting with view_output", async () => {
+  it("dispatchSemanticGeneration preserves place_on_timeline instead of overwriting with view_output", async () => {
     const childIds = Array.from({ length: 6 }, (_, i) => `canvas-${i + 1}`);
     const nodeIds = Array.from({ length: 6 }, (_, i) => `node-${i + 1}`);
     const childRuns = new Map(
@@ -359,18 +365,18 @@ describe("single-owner handed-over batch progress", () => {
         generationPlanning: issueGenerationPlanningForTest(async () => ({
           operationId: OP_ID,
           executionState: "succeeded",
-          nextAction: "arrange_storyboard_to_timeline",
+          nextAction: "place_on_timeline",
         })),
       } as never,
     ) as Record<string, unknown>;
     expect(merged).toMatchObject({
       executionState: "succeeded",
-      nextAction: "arrange_storyboard_to_timeline",
+      nextAction: "place_on_timeline",
       readyNodeIds: nodeIds,
     });
   });
 
-  it("6/6 completed shots with realistic reserved-only ledger reports approved cap CNY 12, all 6 nodeIds, and arrange_storyboard_to_timeline", () => {
+  it("6/6 completed shots with realistic reserved-only ledger reports approved cap CNY 12, all 6 nodeIds, and place_on_timeline", () => {
     const childIds = Array.from({ length: 6 }, (_, i) => `canvas-${i + 1}`);
     const nodeIds = Array.from({ length: 6 }, (_, i) => `node-${i + 1}`);
     const childRuns = new Map(
@@ -399,7 +405,7 @@ describe("single-owner handed-over batch progress", () => {
     const runOut = buildToolOutcome("nomi_read", { target: "run", projectId: PROJECT_ID, runId: OP_ID }, runProj, "zh-CN");
     expect(runOut.text).toContain("已完成 6/6 镜");
     expect(runOut.text).toContain("已批准上限 CNY 12");
-    expect(runOut.text).toContain("arrange_storyboard_to_timeline");
+    expect(runOut.text).toContain("nomi_timeline_edit");
     expect(runOut.text).not.toContain("尚未花费");
     expect(runOut.text).not.toContain("定创意方向");
     for (const nodeId of nodeIds) expect(runOut.text).toContain(nodeId);
@@ -411,7 +417,7 @@ describe("single-owner handed-over batch progress", () => {
     const opOut = operationOutcome("nomi_read", { target: "operation", projectId: PROJECT_ID, operationId: OP_ID }, opRead, "zh-CN");
     expect(opOut.text).toContain("已完成 6/6 镜");
     expect(opOut.text).toContain("已批准上限 CNY 12");
-    expect(opOut.text).toContain("arrange_storyboard_to_timeline");
+    expect(opOut.text).toContain("nomi_timeline_edit");
     expect(opOut.text).not.toContain("尚未花费");
     expect(opOut.text).not.toContain("定创意方向");
     for (const nodeId of nodeIds) expect(opOut.text).toContain(nodeId);
@@ -461,7 +467,7 @@ describe("single-owner handed-over batch progress", () => {
     expect(runProj.batchProgress?.attentionShots).toHaveLength(1);
     const runOut = buildToolOutcome("nomi_read", { target: "run", projectId: PROJECT_ID, runId: OP_ID }, runProj, "zh-CN");
     expect(runOut.text).not.toContain("已完成 6/6 镜");
-    expect(runOut.text).not.toContain("arrange_storyboard_to_timeline");
+    expect(runOut.text).not.toContain("nomi_timeline_edit");
     expect(runOut.outcome).toMatchObject({ status: "needs_attention" });
 
     const opDeps = {
@@ -470,7 +476,7 @@ describe("single-owner handed-over batch progress", () => {
     const opRead = handleReadOperation(opDeps, makeSixShotOperation(parentRun), lease, OP_ID) as Record<string, unknown>;
     const opOut = operationOutcome("nomi_read", { target: "operation", projectId: PROJECT_ID, operationId: OP_ID }, opRead, "zh-CN");
     expect(opOut.text).not.toContain("已完成 6/6 镜");
-    expect(opOut.text).not.toContain("arrange_storyboard_to_timeline");
+    expect(opOut.text).not.toContain("nomi_timeline_edit");
     expect(opOut.outcome).toMatchObject({ status: "needs_attention" });
   });
 
