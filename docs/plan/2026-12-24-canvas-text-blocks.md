@@ -36,10 +36,10 @@
 - 官方有没有现成的：有。`enableContentCheck` 加 `onContentError`。https://tiptap.dev/docs/guides/invalid-schema 的建议是设成不可改、不发 update、告诉用户。
 - 能不能删自写：能。删掉「可选内容列表」这个参数和格式钮的 `requires` 过滤。
 
-出口：TipTap 官方指南 · 认不出时锁住编辑器并告诉用户 · 改变了：用它的检查，不自己写；锁法改成「不交出编辑器」
-出口：tldraw `richText.ts` · 画布文字的编辑、画出来、读成字用同一份扩展 · 确认了：一份内容规则
-出口：ComfyUI `markdownEditor.ts` · 节点里的表格直接画出来，只读 · 确认了：窄节点里画表格是同类常态
-出口：BlockNote [`AIExtension.ts`](https://github.com/TypeCellOS/BlockNote/blob/main/packages/xl-ai/src/AIExtension.ts) `acceptChanges` · AI 一段一段写进来，撤销一次直接回到写之前 · 确认了：一次续写算一步撤销
+- 出口：TipTap 官方指南 https://tiptap.dev/docs/guides/invalid-schema · 认不出时锁住编辑器并告诉用户 · 改变了：用它的检查，不自己写；锁法改成「不交出编辑器」
+- 出口：tldraw [`richText.ts`](https://github.com/tldraw/tldraw/blob/main/packages/tldraw/src/lib/utils/text/richText.ts) · 画布文字的编辑、画出来、读成字用同一份扩展 · 确认了：一份内容规则
+- 出口：ComfyUI [`markdownEditor.ts`](https://github.com/Comfy-Org/ComfyUI_frontend/blob/main/src/renderer/extensions/vueNodes/widgets/composables/markdownEditor.ts) · 节点里的表格直接画出来，只读 · 确认了：窄节点里画表格是同类常态
+- 出口：BlockNote [`AIExtension.ts`](https://github.com/TypeCellOS/BlockNote/blob/main/packages/xl-ai/src/AIExtension.ts) `acceptChanges` · AI 一段一段写进来，撤销一次直接回到写之前 · 确认了：一次续写算一步撤销
 
 没经 Context7 查（我手里没有这个工具），读的是源码和官方页面。
 
