@@ -40,6 +40,8 @@ export type NomiEditorOwner<V> = {
   getSnapshot: () => V
   /** 编辑器里的内容变了（创作者编辑）。`previous` 按需取：这次编辑之前的那一版；`mapping`：之前的位置到了现在的哪里。 */
   write: (next: V, previous: () => V, mapping: Mapping) => void
+  /** 外面每写一次都是一整份（节点：一次运行落一次），退一步退一份。不给 = 可能一截一截长出来（引导在稿子里逐字写），挨着的几截算一份。 */
+  wholeWrites?: true
   /** 要让撤销记录活过实例的才给（文稿）。按那一版值的对象记：值换过就认不到；没人再用那个对象，记录跟着回收。 */
   leftUndo?: WeakMap<object, EditorState>
   /** 编辑器没开着时，此刻的值整个换掉过原来的：换之前的那一版。实例出生时补成一个撤销步，退一步就是它。 */
@@ -77,21 +79,21 @@ type NomiTiptapEditorOptions<V> = {
   keepSelectionOnExternalWrite?: boolean
 }
 
-/** 这一笔是外面写进来的。创作者打的字不标。 */
-const WRITTEN_IN = 'nomiWrittenIn'
+/** 这一笔是谁写的。创作者打的字不标；标的是同一个，才算同一份。 */
+const WRITER = 'nomiWriter'
 
 /**
- * 外面写进来一次就是一个撤销步：和创作者前后打的字、和上一次写进来的，退的时候各退各的。
+ * 写的人换了，下一笔就另起一个撤销步：外面写进来的和创作者前后打的字，退的时候各退各的。
  * 不靠时间分：撤销历史把相隔半秒以内的并成一步，写完时编辑器自动补的空段（表格、待办后面那行）又把时间记成了现在。
  */
-const UndoStepPerWrite = Extension.create<object, { last: boolean }>({
-  name: 'undoStepPerWrite',
-  addStorage: () => ({ last: false }),
+const UndoStepPerWriter = Extension.create<object, { last: unknown }>({
+  name: 'undoStepPerWriter',
+  addStorage: () => ({ last: undefined }),
   dispatchTransaction({ transaction, next }) {
     if (transaction.docChanged) {
-      const writtenIn = Boolean(transaction.getMeta(WRITTEN_IN))
-      if (writtenIn || this.storage.last) closeHistory(transaction)
-      this.storage.last = writtenIn
+      const writer: unknown = transaction.getMeta(WRITER)
+      if (writer !== this.storage.last) closeHistory(transaction)
+      this.storage.last = writer
     }
     next(transaction)
   },
@@ -158,7 +160,7 @@ export function useNomiTiptapEditor<V>(options: NomiTiptapEditorOptions<V>, deps
 
   const editor = useEditor(
     {
-      extensions: [...extensions, UndoStepPerWrite],
+      extensions: [...extensions, UndoStepPerWriter],
       // 出生时认不认得由 TipTap 自己查，发 contentError；之后写进来的由 readDoc 查。
       enableContentCheck: true,
       onContentError: ({ editor: current }) => { if (!current.isInitialized) unreadRef.current = current },
@@ -225,7 +227,7 @@ export function useNomiTiptapEditor<V>(options: NomiTiptapEditorOptions<V>, deps
       // 选着的那段字换掉了就不再选着，光标落到它后面：接着打字不会把刚写好的抹掉。
       else if (!picked.eq(tr.selection.content())) tr.setSelection(Selection.near(tr.doc.resolve(tr.selection.to), -1))
       tr.setMeta('preventUpdate', true)
-      tr.setMeta(WRITTEN_IN, true)
+      tr.setMeta(WRITER, ownerRef.current.wholeWrites ? Symbol('whole') : '')
       return true
     })
   }, [editor, valueKey, sync])
@@ -370,7 +372,7 @@ export function useNomiRichTextEditor(options: {
           const [$anchor, $head] = [anchor, head].map((position) => tr.mapping.mapResult(position, -1))
           const follow = (range.from === caretFrom && range.to === caretTo) || $anchor.deleted || $head.deleted
           tr.setSelection(follow ? written : TextSelection.between(tr.doc.resolve($anchor.pos), tr.doc.resolve($head.pos)))
-          tr.setMeta(WRITTEN_IN, true)
+          tr.setMeta(WRITER, Symbol('applyAtRange'))
           return true
         })
         return end

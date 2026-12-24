@@ -678,6 +678,19 @@ describe('写的时候看得见，没换上的拿得回来', () => {
     expect(await page.locator(RESULT).count()).toBe(0)
   })
 
+  it('「看结果」开着，按退格、删除键，点了里面的字再按：卡都在', async () => {
+    const id = await leftOver('她把旧船票折进口袋。')
+    await run('select', id)
+    await page.locator(SEE).click()
+    for (const from of ['一打开', '点了字']) {
+      if (from === '点了字') await page.locator(`${RESULT} p`).click()
+      await page.keyboard.press('Backspace')
+      await page.keyboard.press('Delete')
+      expect(await run('statusOf', id), from).toBe('idle')
+    }
+    expect(await page.locator(RESULT).locator('p').allInnerTexts()).toEqual(['她把旧船票折进口袋。'])
+  })
+
   it('一个字都没收到就停下：没有这一行', async () => {
     const id = await open(ORIGINAL)
     await run('begin', id, 'replace')

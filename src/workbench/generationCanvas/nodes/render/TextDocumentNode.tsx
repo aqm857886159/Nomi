@@ -86,6 +86,7 @@ function TextDocumentNodeImpl({ node, onEditingChange }: Props): JSX.Element {
     id: node.id,
     subscribe: useGenerationCanvasStore.subscribe,
     getSnapshot: () => (useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === node.id)?.contentJson ?? EMPTY_DOC) as JSONContent,
+    wholeWrites: true,
     replaced: () => {
       const current = useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === node.id)
       return current && bodyBeforeReplaced(current) as JSONContent | undefined

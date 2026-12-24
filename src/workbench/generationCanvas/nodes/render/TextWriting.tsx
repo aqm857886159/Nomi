@@ -98,7 +98,13 @@ export function WrittenResult({ text, anchorRef, onClose }: {
   }, [copied])
   return (
     <AnchoredPopover anchorRef={anchorRef} align="end" onClose={onClose}>
-      <div data-text-written-result className="flex w-64 flex-col gap-2 rounded-nomi border border-nomi-line bg-nomi-paper p-3 shadow-nomi-lg">
+      <div
+        data-text-written-result
+        // 点了字，键盘就在这一块里；退格、删除键到这儿为止，不会把底下那张卡删掉。
+        tabIndex={-1}
+        onKeyDown={(event) => { if (event.key === 'Backspace' || event.key === 'Delete') event.stopPropagation() }}
+        className="flex w-64 flex-col gap-2 rounded-nomi border border-nomi-line bg-nomi-paper p-3 shadow-nomi-lg outline-none"
+      >
         <div data-streaming="true" className={cn(NODE_SCROLL_REGION_CLASS_NAME, 'max-h-40 select-text overflow-auto', TEXT_BODY_CLASS_NAME, '[&_.ProseMirror]:!p-0')}>
           <EditorContent editor={editor} />
         </div>
