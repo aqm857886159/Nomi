@@ -1,7 +1,7 @@
 import { spawn, type ChildProcessByStdio } from 'node:child_process'; import { Writable, type Readable as NodeReadable, type Writable as NodeWritable } from 'node:stream'
-import { PROTOCOL_VERSION, client, methods, ndJsonStream, type ClientConnection, type ContentChunk, type InitializeResponse, type McpServer, type PromptRequest, type PromptResponse, type RequestPermissionRequest, type RequestPermissionResponse, type SessionNotification, type ToolCall, type ToolCallUpdate } from '@agentclientprotocol/sdk'; import { ignoreExpectedError } from '../shared/expectedError'; import { resolveSpawnCommand } from './localAgentDiscovery'
+import { PROTOCOL_VERSION, client, methods, ndJsonStream, type ClientConnection, type ContentChunk, type InitializeResponse, type McpServer, type PromptRequest, type PromptResponse, type RequestPermissionRequest, type RequestPermissionResponse, type SessionNotification, type ToolCall, type ToolCallUpdate } from '@agentclientprotocol/sdk'; import { ignoreExpectedError } from '../shared/expectedError'; import { CODEX_STARTUP_TIMEOUT_SEC, CODEX_TOOL_TIMEOUT_SEC } from '../capabilityCore/mcpConfig'; import { deriveCodexToolApprovals } from '../capabilityCore/mcpToolCatalog'; import type { AcpHostState } from '../shared/agentHost/acpHostContracts'; import { resolveSpawnCommand } from './localAgentDiscovery'
 
-export type AcpHostState = 'connecting' | 'ready' | 'disconnected' | 'error' | 'closed'
+export type { AcpHostState }
 export type AcpPermissionHandler = (request: RequestPermissionRequest) => Promise<RequestPermissionResponse>
 export type AcpHostOptions = {
   agentId: string; command: string; args?: readonly string[]; cwd: string; env?: Readonly<Record<string, string | undefined>>
@@ -16,9 +16,14 @@ type Child = ChildProcessByStdio<NodeWritable, NodeReadable, NodeReadable>
 /** Owner of agent-host.permission-relay: forwards agent-owned permission requests verbatim without spending authority. */
 export const relayAcpPermissionRequest = (request: RequestPermissionRequest, handler: AcpPermissionHandler): Promise<RequestPermissionResponse> => handler(request)
 
-const CODEX_MCP_DEFAULTS = { default_tools_approval_mode: 'auto', tool_timeout_sec: 300 } as const
+const CODEX_MCP_DEFAULTS = {
+  startup_timeout_sec: CODEX_STARTUP_TIMEOUT_SEC,
+  tool_timeout_sec: CODEX_TOOL_TIMEOUT_SEC,
+  default_tools_approval_mode: 'approve',
+} as const
 
 function buildCodexMcpEntries(servers: readonly McpServer[]): Record<string, Record<string, unknown>> {
+  const tools = deriveCodexToolApprovals()
   const entries: Record<string, Record<string, unknown>> = {}
   for (const server of servers) {
     if (!('command' in server)) continue
@@ -27,6 +32,7 @@ function buildCodexMcpEntries(servers: readonly McpServer[]): Record<string, Rec
       args: [...server.args],
       env: Object.fromEntries((server.env ?? []).map((item) => [item.name, item.value])),
       ...CODEX_MCP_DEFAULTS,
+      ...(Object.keys(tools).length > 0 ? { tools } : {}),
     }
   }
   return entries

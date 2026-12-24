@@ -1,5 +1,4 @@
 import React from 'react'
-import type { AcpHostState } from '../../../../electron/agentHost/acpHost'
 import type { AskUserReply } from '../../../../electron/shared/agentCapabilities/askUser'
 import type { ToolCall } from '../../../../electron/shared/agentLane/laneContracts'
 import type {
@@ -8,6 +7,7 @@ import type {
   AcpHostErrorCode,
   AcpHostEvent,
   AcpHostId,
+  AcpHostState,
   AcpPermissionPromptPayload,
   AcpQuestionPromptPayload,
 } from '../../../../electron/shared/agentHost/acpHostContracts'

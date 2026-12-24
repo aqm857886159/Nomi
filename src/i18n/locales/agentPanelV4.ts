@@ -681,7 +681,7 @@ export const zhAgentPanelV4 = {
     codexName: 'Codex',
     codexNeedsApproval: 'Codex · 等你确认',
     emptyTitle: 'Codex 能读这个项目，也能直接改它',
-    placeholder: '继续告诉 Codex 要改什么…',
+    placeholder: '告诉 Codex 要改什么…',
     message: '给 Codex 的消息',
     connecting: '正在连接 {{host}}…',
     errorStartFailed: 'Codex 没启动起来',

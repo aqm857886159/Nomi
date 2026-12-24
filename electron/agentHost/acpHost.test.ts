@@ -96,7 +96,7 @@ afterEach(() => {
 })
 
 describe('createAcpAgentHost (real stdio child process via @agentclientprotocol/sdk)', () => {
-  it('completes handshake, injects single-place CODEX_CONFIG (with command/args/env/auto/300s), skips duplicate mcpServers on Codex sessions, relays permission, streams updates, survives long tool call, retries once, and exits cleanly', async () => {
+  it('completes handshake, injects single-place CODEX_CONFIG (with command/args/env/approve/600s/60s + catalog-derived prompts), skips duplicate mcpServers on Codex sessions, relays permission, streams updates, survives long tool call, retries once, and exits cleanly', async () => {
     const dir = makeTempDir()
     const agentFile = path.join(dir, 'mock-agent.mjs')
     const failOnceFile = path.join(dir, 'fail-once.flag')
@@ -165,8 +165,13 @@ describe('createAcpAgentHost (real stdio child process via @agentclientprotocol/
           command: '/bin/echo',
           args: ['mcp'],
           env: { NOMI_MCP_CLIENT: 'nomi-acp' },
-          default_tools_approval_mode: 'auto',
-          tool_timeout_sec: 300,
+          startup_timeout_sec: 60,
+          tool_timeout_sec: 600,
+          default_tools_approval_mode: 'approve',
+          tools: {
+            nomi_operation_cancel: { approval_mode: 'prompt' },
+            nomi_run_cancel: { approval_mode: 'prompt' },
+          },
         },
       },
     })

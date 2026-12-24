@@ -270,7 +270,12 @@ export function AcpHostStatusBanner({
       role="alert"
       data-acp-error="true"
       data-acp-error-code={acpHost.errorCode ?? undefined}
-      className="flex items-center gap-2 rounded-nomi-sm border border-nomi-danger-edge bg-nomi-danger-soft px-3 py-1.5 text-caption text-nomi-danger-ink"
+      className={cn(
+        'flex items-center gap-2 rounded-nomi-sm border px-3 py-1.5 text-caption',
+        isNotInstalled
+          ? 'border-nomi-line bg-nomi-ink-05 text-nomi-ink'
+          : 'border-nomi-danger-edge bg-nomi-danger-soft text-nomi-danger-ink',
+      )}
     >
       <span className="min-w-0 flex-1 break-words" title={rawDetail}>{message}</span>
       <WorkbenchButton

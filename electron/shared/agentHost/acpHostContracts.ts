@@ -1,8 +1,9 @@
 import type { RequestPermissionRequest, ToolCall, ToolCallUpdate } from '@agentclientprotocol/sdk'
-import type { AcpHostState } from '../../agentHost/acpHost'
 import type { AskUserQuestion, AskUserReply } from '../agentCapabilities/askUser'
 import type { AcpHostErrorCode } from '../observability/errorTaxonomyDomains'
 export type { AcpHostErrorCode }
+
+export type AcpHostState = 'connecting' | 'ready' | 'disconnected' | 'error' | 'closed'
 
 /** S2 ships Nomi and Codex only. */
 export type SupportedAcpAgentId = 'codex'

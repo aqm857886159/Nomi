@@ -331,8 +331,8 @@ const tomlEscape = tomlEscapeValue
  *    = 用户看到的「发消息之后没反应」。
  * ③ auto 让 Codex 按明确的效果注解分流。可逆编辑的委托仍须独立验签，付费仍走确认门。
  */
-const CODEX_STARTUP_TIMEOUT_SEC = 60
-const CODEX_TOOL_TIMEOUT_SEC = 600
+export const CODEX_STARTUP_TIMEOUT_SEC = 60
+export const CODEX_TOOL_TIMEOUT_SEC = 600
 
 function codexBlock(server: McpServerEntry): string {
   const args = server.args.map((arg) => `"${tomlEscape(arg)}"`).join(', ')

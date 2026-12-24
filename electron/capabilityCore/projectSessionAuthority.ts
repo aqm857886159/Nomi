@@ -108,8 +108,8 @@ export function deriveProjectSessionScopes(): readonly string[] {
     'asset:read',
     // 接模型（App 级能力，`nomi_model_setup` / `nomi_remove_provider`）。同样是「scope 是传输能力，
     // 不是批准」：接一家的人闸在贴 key 页——**没有用户在那一页上粘贴并保存，这条路一步都走不完**，
-    // 而工具本身连地址都决定不了（§6.1）；删一家的人闸是宿主按 destructiveHint 弹的那一下，
-    // 外加「先读再删」的指纹（`ifUnchanged` 不符就什么都不删）。
+    // 而工具本身连地址都决定不了（§6.1）；删一家的人闸在 Nomi 主进程的 `provider.remove.confirm`
+    // 弹窗（`requestRendererDecision`），外加「先读再删」的指纹（`ifUnchanged` 不符就什么都不删）。
     // 不发这两个的后果不是多一道闸，而是把工具从 tools/list 上公开着、却谁都调不动
     //（`timeline:write` 已经栽过这一次）。
     MODEL_ONBOARDING_SETUP_CAPABILITY.requiredScope,

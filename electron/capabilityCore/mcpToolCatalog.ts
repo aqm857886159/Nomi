@@ -83,10 +83,20 @@ const SEMANTIC_EDITING_TOOL_TITLES = {
   nomi_try_model: { 'zh-CN': '试跑一次（会花钱）', en: 'Try this model once (spends credit)' },
   nomi_remove_provider: { 'zh-CN': '永久删除连接或模型', en: 'Permanently delete a connection or model' },
 } as const
+export type NomiSideGate = 'always_confirms' | 'requires_approved_receipt'
+
+const SEMANTIC_EDITING_TOOL_GATES: Readonly<Partial<Record<keyof typeof SEMANTIC_EDITING_TOOL_TITLES, NomiSideGate>>> = Object.freeze({
+  nomi_canvas_maintenance: 'always_confirms',
+  nomi_try_model: 'always_confirms',
+  nomi_remove_provider: 'always_confirms',
+})
+
 const SEMANTIC_EDITING_TOOLS_WITH_TITLES = SEMANTIC_EDITING_TOOLS.map((tool) => {
-  const titles = SEMANTIC_EDITING_TOOL_TITLES[tool.name as keyof typeof SEMANTIC_EDITING_TOOL_TITLES]
+  const name = tool.name as keyof typeof SEMANTIC_EDITING_TOOL_TITLES
+  const titles = SEMANTIC_EDITING_TOOL_TITLES[name]
   if (!titles) throw new Error(`Missing localized MCP title for ${tool.name}`)
-  return { ...tool, title: titles['zh-CN'], titleByLocale: Object.freeze(titles) }
+  const nomiSideGate = SEMANTIC_EDITING_TOOL_GATES[name]
+  return { ...tool, title: titles['zh-CN'], titleByLocale: Object.freeze(titles), ...(nomiSideGate ? { nomiSideGate } : {}) }
 })
 
 // ── T2 · nomi_read：读侧统一入口（多态只读，整体 readOnlyHint） ───────────────────────────────
@@ -265,6 +275,7 @@ const ARTIFACT_REVIEW_TOOL = {
 const RUN_GATE_TOOL = {
   name: 'nomi_run_gate',
   annotations: DESTRUCTIVE_ANNOTATIONS,
+  nomiSideGate: 'always_confirms' as const,
   title: '制作确认门',
   description: 'Decide creative gate or materialize approved storyboard (no paid calls).',
   inputSchema: {
@@ -399,10 +410,33 @@ export const MCP_TOOL_CATALOG = [
 export type McpToolDefinition = (typeof MCP_TOOL_CATALOG)[number] & {
   readonly runtimeInputSchema: JsonSchemaObject;
   readonly outputSchema?: JsonSchemaObject;
+  readonly nomiSideGate?: NomiSideGate;
   resolveMethod?: (args: Record<string, unknown>) => string
   /** 共享描述符声明的容忍钩子（`mcpCapabilityProjection.ts` 派生）。协议层在校验之前调用。 */
   prepareArguments?: (args: unknown) => Record<string, unknown>
   presentResult?: (result: unknown) => unknown
+}
+
+/**
+ * Derives per-tool Codex `approval_mode: 'prompt'` overrides from the tool catalog
+ * for every destructive tool that does NOT carry a verified Nomi-side gate.
+ * Fail-closed: any future destructive tool without `nomiSideGate` prompts automatically.
+ */
+export function deriveCodexToolApprovals(
+  tools: readonly Pick<McpToolDefinition, 'name' | 'annotations' | 'nomiSideGate'>[] = MCP_TOOL_RESOLVER.list(),
+): Record<string, { approval_mode: 'prompt' }> {
+  const overrides: Record<string, { approval_mode: 'prompt' }> = {}
+  for (const tool of tools) {
+    if (
+      tool.annotations &&
+      'destructiveHint' in tool.annotations &&
+      tool.annotations.destructiveHint === true &&
+      !tool.nomiSideGate
+    ) {
+      overrides[tool.name] = { approval_mode: 'prompt' }
+    }
+  }
+  return overrides
 }
 
 export function assertMcpToolTitles(tools: readonly Pick<McpToolDefinition, 'name' | 'title' | 'titleByLocale'>[]): void {
