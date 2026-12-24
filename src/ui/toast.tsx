@@ -169,6 +169,20 @@ function watch(id: string, validity: ToastValidity | undefined): void {
   validityWatchers.set(id, stop)
 }
 
+/**
+ * 同一个 id 上换了新话，停留时间要从头数。Mantine 8.3 的通知容器只在 autoClose 这个**值**变了时重新计时
+ * （换消息不算；换 id 会弄断撤回与关闭记账），所以要重来时在基准值和基准值 +1 毫秒之间换一下，不重来时沿用上一条的值。
+ * 鼠标正停在上面时不换：换了计时会在鼠标底下开始；移开时容器本来就从头数。
+ */
+function restartableAutoClose(id: string, next: NotificationData['autoClose'], previous: NotificationData | undefined, restart: boolean): NotificationData['autoClose'] {
+  if (typeof next !== 'number' || !previous) return next
+  const held = previous.autoClose
+  const sameDuration = held === next || held === next + 1
+  const hovered = typeof document !== 'undefined' && document.getElementById(id)?.matches(':hover')
+  if (restart && !hovered) return held === next ? next + 1 : next
+  return sameDuration ? held : next
+}
+
 /** 提示消失了（关闭 / 撤回 / 到点）：不再监视，并记住这一次事件已经被关掉。 */
 function settle(id: string, occurrence: string | undefined): void {
   unwatch(id)
@@ -191,8 +205,10 @@ const toastStore = {
       const previousCount = Number(previous?.['data-notification-count'] ?? 1)
       // 新原因 → 从 1 起算；同原因同事件 → 只是重新宣布，不涨；同原因新事件 → 又发生了一次。
       const count = !sameReason ? 1 : sameOccurrence ? previousCount : previousCount + 1
+      const built = buildToastNotification({ ...input, id, count, onClose: () => settle(id, input.occurrence) })
       const notification = {
-        ...buildToastNotification({ ...input, id, count, onClose: () => settle(id, input.occurrence) }),
+        ...built,
+        autoClose: restartableAutoClose(id, built.autoClose, previous, !(sameReason && sameOccurrence)),
         'data-notification-reason': reason,
         'data-notification-count': count,
         ...(input.occurrence !== undefined ? { 'data-notification-occurrence': input.occurrence } : {}),
