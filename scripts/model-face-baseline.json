@@ -1,5 +1,5 @@
 {
-  "verbCount": 34,
+  "verbCount": 43,
   "tools": [
     {
       "aliasBoundInput": null,
@@ -90,7 +90,7 @@
       "aliasBoundInput": null,
       "alsoCovers": null,
       "contractId": "timeline.read",
-      "description": "Read timeline metadata and revision, optionally by startFrame and endFrame. Before edit_timeline, and when the user talks about a moment (\"the part around 0:30\" — pass startFrame and endFrame to read only that range). Not for canvas shots that are not on the timeline yet (look_at_canvas). Frames, not seconds: convert with the fps this verb returns. startFrame and endFrame are optional integer frames at the project fps; give both to read one range, neither to read the whole timeline (which is the only call that returns the revision). Nothing changes; it only reads.",
+      "description": "Read timeline metadata and revision, optionally by startFrame and endFrame. Before editing the timeline, and when the user talks about a moment (\"the part around 0:30\" — pass startFrame and endFrame to read only that range). Not for canvas shots that are not on the timeline yet (look_at_canvas). Frames, not seconds: convert with the fps this verb returns. startFrame and endFrame are optional integer frames at the project fps; give both to read one range, neither to read the whole timeline (which is the only call that returns the revision). Nothing changes; it only reads.",
       "effect": "read",
       "effectGroups": null,
       "examples": [
@@ -182,7 +182,7 @@
       "aliasBoundInput": null,
       "alsoCovers": null,
       "contractId": "asset.read",
-      "description": "Search project media or inspect one asset's record, codec, frame usage or waveform. The user asks whether a kind of footage exists, or you need the id of library media. A canvas shot needs no lookup: its id from look_at_canvas goes straight into edit_timeline. It reports container facts only and never describes what is visible or audible. Not for canvas nodes (look_at_canvas) or timeline clips (read_timeline). Give query, kinds and limit to search; give assetId alone to read one asset's record and facts; add startFrame and endFrame to validate a source-frame range; add waveform to read amplitude buckets for a seconds range. Nothing changes; it only reads.",
+      "description": "Search project media or inspect one asset's record, codec, frame usage or waveform. The user asks whether a kind of footage exists, or you need the id of library media. A canvas shot needs no lookup: its id from look_at_canvas goes straight into add_clips. It reports container facts only and never describes what is visible or audible. Not for canvas nodes (look_at_canvas) or timeline clips (read_timeline). Give query, kinds and limit to search; give assetId alone to read one asset's record and facts; add startFrame and endFrame to validate a source-frame range; add waveform to read amplitude buckets for a seconds range. Nothing changes; it only reads.",
       "effect": "read",
       "effectGroups": null,
       "examples": [
@@ -2058,21 +2058,16 @@
       },
       "alsoCovers": null,
       "contractId": "timeline.write",
-      "description": "Edit the timeline in one batch, applied whole or not at all. Put shots on the timeline, cut, reframe, mix audio, edit text or add transitions. Not for shot content (draft_shots). To revert use undo. Send 1-128 operations. place adds shots or assets in play order: pictures at the end, sound at frame 0, or where beforeClipId or startFrame says. replace swaps what a clip shows and keeps its position and length. move takes one of those two. Later clips shift by themselves; captions, stills and audio follow their shot. trim cuts one end and leaves a gap; with ripple:true the later shots follow. text edit takes only the fields that change.",
+      "description": "Put shots or assets on the timeline in the order given. Pictures go after the last one and sound starts at frame 0 unless startFrame is given. To push into the middle use insert_clips.",
       "effect": "reversible_local",
       "effectGroups": null,
       "examples": [
         {
           "arguments": {
-            "operations": [
+            "clips": [
               {
-                "items": [
-                  {
-                    "sourceEndFrame": 90,
-                    "sourceId": "node-4"
-                  }
-                ],
-                "kind": "place"
+                "sourceEndFrame": 90,
+                "sourceId": "node-4"
               }
             ]
           },
@@ -2084,7 +2079,7 @@
       },
       "internalGroup": "timeline",
       "mcpTransportFields": null,
-      "name": "edit_timeline",
+      "name": "add_clips",
       "nextAction": "none",
       "profileReason": "headlessHost",
       "profiles": [
@@ -2093,673 +2088,645 @@
       "promptGuidelines": [
         "Use integer frames at the timeline fps for all positions and durations."
       ],
-      "promptSnippet": "Edit the timeline in one batch, applied whole or not at all.",
+      "promptSnippet": "Put shots or assets on the timeline in the order given.",
       "publishedJsonSchema": {
-        "$defs": {
-          "d0": {
-            "additionalProperties": false,
-            "description": "Text center",
-            "properties": {
-              "x": {
-                "description": "Center from left, fraction of width.",
-                "maximum": 1,
-                "minimum": 0,
-                "type": "number"
-              },
-              "y": {
-                "description": "Center from top, fraction of height.",
-                "maximum": 1,
-                "minimum": 0,
-                "type": "number"
-              }
-            },
-            "type": "object"
-          },
-          "d1": {
-            "description": "Clips and captions",
+        "additionalProperties": false,
+        "properties": {
+          "clips": {
+            "description": "In order",
             "items": {
-              "pattern": "\\S",
-              "type": "string"
+              "additionalProperties": false,
+              "properties": {
+                "sourceEndFrame": {
+                  "description": "Source frame to stop before; default the whole source",
+                  "exclusiveMinimum": 0,
+                  "type": "integer"
+                },
+                "sourceId": {
+                  "description": "A shot, shot:version or asset id",
+                  "pattern": "\\S",
+                  "type": "string"
+                },
+                "sourceStartFrame": {
+                  "description": "First source frame; default 0",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "startFrame": {
+                  "description": "Where this one lands; the others are not affected",
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "sourceId"
+              ],
+              "type": "object"
             },
+            "maxItems": 48,
             "minItems": 1,
             "type": "array"
           }
         },
+        "required": [
+          "clips"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "aliasBoundInput": {
+        "operation": "apply_edit_plan"
+      },
+      "alsoCovers": null,
+      "contractId": "timeline.write",
+      "description": "Insert shots or assets in front of a clip. Everything from that clip on moves later; nothing is covered.",
+      "effect": "reversible_local",
+      "effectGroups": null,
+      "examples": [],
+      "execution": {
+        "timeoutMs": 60000
+      },
+      "internalGroup": "timeline",
+      "mcpTransportFields": null,
+      "name": "insert_clips",
+      "nextAction": "none",
+      "profileReason": "headlessHost",
+      "profiles": [
+        "internal"
+      ],
+      "promptGuidelines": [
+        "Use integer frames at the timeline fps for all positions and durations."
+      ],
+      "promptSnippet": "Insert shots or assets in front of a clip.",
+      "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
-          "operations": {
-            "description": "Ordered edits",
+          "beforeClipId": {
+            "description": "Insert before",
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "clips": {
+            "description": "In order",
             "items": {
-              "anyOf": [
-                {
-                  "additionalProperties": false,
-                  "properties": {
-                    "beforeClipId": {
-                      "description": "Insert before",
-                      "pattern": "\\S",
-                      "type": "string"
-                    },
-                    "items": {
-                      "description": "Play order",
-                      "items": {
-                        "additionalProperties": false,
-                        "properties": {
-                          "clipId": {
-                            "description": "New clip",
-                            "pattern": "\\S",
-                            "type": "string"
-                          },
-                          "sourceEndFrame": {
-                            "description": "Source out",
-                            "exclusiveMinimum": 0,
-                            "type": "integer"
-                          },
-                          "sourceId": {
-                            "description": "Shot, shot:version or asset",
-                            "pattern": "\\S",
-                            "type": "string"
-                          },
-                          "sourceStartFrame": {
-                            "description": "Source in",
-                            "minimum": 0,
-                            "type": "integer"
-                          }
-                        },
-                        "required": [
-                          "sourceId"
-                        ],
-                        "type": "object"
-                      },
-                      "maxItems": 48,
-                      "minItems": 1,
-                      "type": "array"
-                    },
-                    "kind": {
-                      "description": "Edit",
-                      "enum": [
-                        "place"
-                      ],
-                      "type": "string"
-                    },
-                    "startFrame": {
-                      "description": "First frame",
-                      "minimum": 0,
-                      "type": "integer"
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "items"
-                  ],
-                  "type": "object"
+              "additionalProperties": false,
+              "properties": {
+                "sourceEndFrame": {
+                  "description": "Source frame to stop before; default the whole source",
+                  "exclusiveMinimum": 0,
+                  "type": "integer"
                 },
-                {
-                  "additionalProperties": false,
-                  "properties": {
-                    "clipId": {
-                      "description": "Target",
-                      "pattern": "\\S",
-                      "type": "string"
-                    },
-                    "kind": {
-                      "description": "Edit",
-                      "enum": [
-                        "replace"
-                      ],
-                      "type": "string"
-                    },
-                    "sourceId": {
-                      "description": "Shot, shot:version or asset",
-                      "pattern": "\\S",
-                      "type": "string"
-                    },
-                    "sourceStartFrame": {
-                      "description": "Source in",
-                      "minimum": 0,
-                      "type": "integer"
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "clipId"
-                  ],
-                  "type": "object"
+                "sourceId": {
+                  "description": "A shot, shot:version or asset id",
+                  "pattern": "\\S",
+                  "type": "string"
                 },
-                {
-                  "additionalProperties": false,
-                  "properties": {
-                    "beforeClipId": {
-                      "description": "\"end\" = last",
-                      "pattern": "\\S",
-                      "type": "string"
-                    },
-                    "clipId": {
-                      "description": "Target",
-                      "pattern": "\\S",
-                      "type": "string"
-                    },
-                    "kind": {
-                      "description": "Edit",
-                      "enum": [
-                        "move"
-                      ],
-                      "type": "string"
-                    },
-                    "startFrame": {
-                      "description": "First frame",
-                      "minimum": 0,
-                      "type": "integer"
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "clipId"
-                  ],
-                  "type": "object"
-                },
-                {
-                  "additionalProperties": false,
-                  "properties": {
-                    "clipId": {
-                      "description": "Target",
-                      "pattern": "\\S",
-                      "type": "string"
-                    },
-                    "clipIds": {
-                      "$ref": "#/$defs/d1"
-                    },
-                    "kind": {
-                      "description": "Edit",
-                      "enum": [
-                        "remove"
-                      ],
-                      "type": "string"
-                    },
-                    "ripple": {
-                      "description": "Close gap",
-                      "type": "boolean"
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "clipId"
-                  ],
-                  "type": "object"
-                },
-                {
-                  "additionalProperties": false,
-                  "properties": {
-                    "clipIds": {
-                      "$ref": "#/$defs/d1"
-                    },
-                    "kind": {
-                      "description": "Edit",
-                      "enum": [
-                        "remove"
-                      ],
-                      "type": "string"
-                    },
-                    "ripple": {
-                      "description": "Close gap",
-                      "type": "boolean"
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "clipIds"
-                  ],
-                  "type": "object"
-                },
-                {
-                  "additionalProperties": false,
-                  "properties": {
-                    "atFrame": {
-                      "description": "Cut point",
-                      "minimum": 0,
-                      "type": "integer"
-                    },
-                    "clipId": {
-                      "description": "Target",
-                      "pattern": "\\S",
-                      "type": "string"
-                    },
-                    "kind": {
-                      "description": "Edit",
-                      "enum": [
-                        "split"
-                      ],
-                      "type": "string"
-                    },
-                    "rightClipId": {
-                      "description": "New segment",
-                      "pattern": "\\S",
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "clipId",
-                    "atFrame"
-                  ],
-                  "type": "object"
-                },
-                {
-                  "additionalProperties": false,
-                  "properties": {
-                    "clipId": {
-                      "description": "Target",
-                      "pattern": "\\S",
-                      "type": "string"
-                    },
-                    "deltaFrame": {
-                      "description": "Frames to move, minus = earlier",
-                      "type": "integer"
-                    },
-                    "edge": {
-                      "description": "Trim side",
-                      "enum": [
-                        "left",
-                        "right"
-                      ],
-                      "type": "string"
-                    },
-                    "kind": {
-                      "description": "Edit",
-                      "enum": [
-                        "trim"
-                      ],
-                      "type": "string"
-                    },
-                    "ripple": {
-                      "description": "Later shots follow",
-                      "type": "boolean"
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "clipId",
-                    "edge",
-                    "deltaFrame"
-                  ],
-                  "type": "object"
-                },
-                {
-                  "additionalProperties": false,
-                  "properties": {
-                    "clipId": {
-                      "description": "Target",
-                      "pattern": "\\S",
-                      "type": "string"
-                    },
-                    "durationFrames": {
-                      "description": "New length; the end moves",
-                      "exclusiveMinimum": 0,
-                      "type": "integer"
-                    },
-                    "kind": {
-                      "description": "Edit",
-                      "enum": [
-                        "trim"
-                      ],
-                      "type": "string"
-                    },
-                    "ripple": {
-                      "description": "Later shots follow",
-                      "type": "boolean"
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "clipId",
-                    "durationFrames"
-                  ],
-                  "type": "object"
-                },
-                {
-                  "additionalProperties": false,
-                  "properties": {
-                    "action": {
-                      "description": "Mode",
-                      "enum": [
-                        "set"
-                      ],
-                      "type": "string"
-                    },
-                    "durationFrames": {
-                      "description": "Length",
-                      "exclusiveMinimum": 0,
-                      "type": "integer"
-                    },
-                    "fromClipId": {
-                      "description": "Outgoing",
-                      "pattern": "\\S",
-                      "type": "string"
-                    },
-                    "kind": {
-                      "description": "Edit",
-                      "enum": [
-                        "transition"
-                      ],
-                      "type": "string"
-                    },
-                    "toClipId": {
-                      "description": "Incoming",
-                      "pattern": "\\S",
-                      "type": "string"
-                    },
-                    "type": {
-                      "description": "Effect",
-                      "enum": [
-                        "cut",
-                        "dissolve",
-                        "fade",
-                        "match_cut",
-                        "whip_pan"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "fromClipId",
-                    "toClipId",
-                    "action",
-                    "type"
-                  ],
-                  "type": "object"
-                },
-                {
-                  "additionalProperties": false,
-                  "properties": {
-                    "action": {
-                      "description": "Mode",
-                      "enum": [
-                        "remove"
-                      ],
-                      "type": "string"
-                    },
-                    "fromClipId": {
-                      "description": "Outgoing",
-                      "pattern": "\\S",
-                      "type": "string"
-                    },
-                    "kind": {
-                      "description": "Edit",
-                      "enum": [
-                        "transition"
-                      ],
-                      "type": "string"
-                    },
-                    "toClipId": {
-                      "description": "Incoming",
-                      "pattern": "\\S",
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "fromClipId",
-                    "toClipId",
-                    "action"
-                  ],
-                  "type": "object"
-                },
-                {
-                  "additionalProperties": false,
-                  "properties": {
-                    "action": {
-                      "description": "Mode",
-                      "enum": [
-                        "add"
-                      ],
-                      "type": "string"
-                    },
-                    "endFrame": {
-                      "description": "End frame",
-                      "minimum": 0,
-                      "type": "integer"
-                    },
-                    "fontFamily": {
-                      "description": "Typeface",
-                      "enum": [
-                        "default",
-                        "songti",
-                        "kaiti",
-                        "yuanti",
-                        "serif-en"
-                      ],
-                      "type": "string"
-                    },
-                    "id": {
-                      "description": "New clip",
-                      "pattern": "\\S",
-                      "type": "string"
-                    },
-                    "kind": {
-                      "description": "Edit",
-                      "enum": [
-                        "text"
-                      ],
-                      "type": "string"
-                    },
-                    "position": {
-                      "$ref": "#/$defs/d0"
-                    },
-                    "scale": {
-                      "description": "Text zoom",
-                      "maximum": 5,
-                      "minimum": 0.2,
-                      "type": "number"
-                    },
-                    "sourceNodeId": {
-                      "description": "Canvas source",
-                      "pattern": "\\S",
-                      "type": "string"
-                    },
-                    "startFrame": {
-                      "description": "First frame",
-                      "minimum": 0,
-                      "type": "integer"
-                    },
-                    "style": {
-                      "description": "Preset",
-                      "enum": [
-                        "caption",
-                        "title"
-                      ],
-                      "type": "string"
-                    },
-                    "text": {
-                      "description": "Display text",
-                      "pattern": "\\S",
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "action",
-                    "id",
-                    "text",
-                    "style",
-                    "startFrame",
-                    "endFrame"
-                  ],
-                  "type": "object"
-                },
-                {
-                  "additionalProperties": false,
-                  "properties": {
-                    "action": {
-                      "description": "Mode",
-                      "enum": [
-                        "edit"
-                      ],
-                      "type": "string"
-                    },
-                    "clipId": {
-                      "description": "Target",
-                      "pattern": "\\S",
-                      "type": "string"
-                    },
-                    "endFrame": {
-                      "description": "End frame",
-                      "minimum": 0,
-                      "type": "integer"
-                    },
-                    "fontFamily": {
-                      "description": "Typeface",
-                      "enum": [
-                        "default",
-                        "songti",
-                        "kaiti",
-                        "yuanti",
-                        "serif-en"
-                      ],
-                      "type": "string"
-                    },
-                    "kind": {
-                      "description": "Edit",
-                      "enum": [
-                        "text"
-                      ],
-                      "type": "string"
-                    },
-                    "position": {
-                      "$ref": "#/$defs/d0"
-                    },
-                    "scale": {
-                      "description": "Text zoom",
-                      "maximum": 5,
-                      "minimum": 0.2,
-                      "type": "number"
-                    },
-                    "startFrame": {
-                      "description": "First frame",
-                      "minimum": 0,
-                      "type": "integer"
-                    },
-                    "style": {
-                      "description": "Preset",
-                      "enum": [
-                        "caption",
-                        "title"
-                      ],
-                      "type": "string"
-                    },
-                    "text": {
-                      "description": "Display text",
-                      "pattern": "\\S",
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "clipId",
-                    "action"
-                  ],
-                  "type": "object"
-                },
-                {
-                  "additionalProperties": false,
-                  "properties": {
-                    "audio": {
-                      "additionalProperties": false,
-                      "description": "Mix patch",
-                      "properties": {
-                        "fadeInFrames": {
-                          "description": "Fade in",
-                          "minimum": 0,
-                          "type": "integer"
-                        },
-                        "fadeOutFrames": {
-                          "description": "Fade out",
-                          "minimum": 0,
-                          "type": "integer"
-                        },
-                        "gainDb": {
-                          "description": "Gain in dB",
-                          "type": "number"
-                        },
-                        "muted": {
-                          "description": "Silence",
-                          "type": "boolean"
-                        }
-                      },
-                      "type": "object"
-                    },
-                    "clipId": {
-                      "description": "Target",
-                      "pattern": "\\S",
-                      "type": "string"
-                    },
-                    "kind": {
-                      "description": "Edit",
-                      "enum": [
-                        "clip-audio"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "clipId",
-                    "audio"
-                  ],
-                  "type": "object"
-                },
-                {
-                  "additionalProperties": false,
-                  "properties": {
-                    "clipId": {
-                      "description": "Target",
-                      "pattern": "\\S",
-                      "type": "string"
-                    },
-                    "framing": {
-                      "additionalProperties": false,
-                      "description": "View patch",
-                      "properties": {
-                        "fit": {
-                          "description": "Contain the whole image or cover the frame.",
-                          "enum": [
-                            "contain",
-                            "cover"
-                          ],
-                          "type": "string"
-                        },
-                        "offsetX": {
-                          "description": "Frame widths right of center.",
-                          "type": "number"
-                        },
-                        "offsetY": {
-                          "description": "Frame heights below center.",
-                          "type": "number"
-                        },
-                        "scale": {
-                          "description": "Zoom relative to fit.",
-                          "maximum": 4,
-                          "minimum": 0.25,
-                          "type": "number"
-                        }
-                      },
-                      "type": "object"
-                    },
-                    "kind": {
-                      "description": "Edit",
-                      "enum": [
-                        "clip-framing"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "clipId",
-                    "framing"
-                  ],
-                  "type": "object"
+                "sourceStartFrame": {
+                  "description": "First source frame; default 0",
+                  "minimum": 0,
+                  "type": "integer"
                 }
-              ]
+              },
+              "required": [
+                "sourceId"
+              ],
+              "type": "object"
+            },
+            "maxItems": 48,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "beforeClipId",
+          "clips"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "aliasBoundInput": {
+        "operation": "apply_edit_plan"
+      },
+      "alsoCovers": null,
+      "contractId": "timeline.write",
+      "description": "Move clips. Pictures: name the clip to land in front of, or \"end\"; the rest closes up. Sound, captions and titles: give startFrame.",
+      "effect": "reversible_local",
+      "effectGroups": null,
+      "examples": [],
+      "execution": {
+        "timeoutMs": 60000
+      },
+      "internalGroup": "timeline",
+      "mcpTransportFields": null,
+      "name": "move_clips",
+      "nextAction": "none",
+      "profileReason": "headlessHost",
+      "profiles": [
+        "internal"
+      ],
+      "promptGuidelines": [
+        "Use integer frames at the timeline fps for all positions and durations."
+      ],
+      "promptSnippet": "Move clips.",
+      "publishedJsonSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "moves": {
+            "description": "In order",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "beforeClipId": {
+                  "description": "\"end\" = last",
+                  "pattern": "\\S",
+                  "type": "string"
+                },
+                "clipId": {
+                  "description": "Target",
+                  "pattern": "\\S",
+                  "type": "string"
+                },
+                "startFrame": {
+                  "description": "First frame",
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "clipId"
+              ],
+              "type": "object"
+            },
+            "maxItems": 64,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "moves"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "aliasBoundInput": {
+        "operation": "apply_edit_plan"
+      },
+      "alsoCovers": null,
+      "contractId": "timeline.write",
+      "description": "Remove clips, captions or titles by id. ripple closes the gap; without it the gap stays.",
+      "effect": "reversible_local",
+      "effectGroups": null,
+      "examples": [],
+      "execution": {
+        "timeoutMs": 60000
+      },
+      "internalGroup": "timeline",
+      "mcpTransportFields": null,
+      "name": "remove_clips",
+      "nextAction": "none",
+      "profileReason": "headlessHost",
+      "profiles": [
+        "internal"
+      ],
+      "promptGuidelines": [
+        "Use integer frames at the timeline fps for all positions and durations."
+      ],
+      "promptSnippet": "Remove clips, captions or titles by id.",
+      "publishedJsonSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "clipIds": {
+            "description": "In order",
+            "items": {
+              "description": "Target",
+              "pattern": "\\S",
+              "type": "string"
+            },
+            "maxItems": 128,
+            "minItems": 1,
+            "type": "array"
+          },
+          "ripple": {
+            "description": "Later shots follow",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "clipIds"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "aliasBoundInput": {
+        "operation": "apply_edit_plan"
+      },
+      "alsoCovers": null,
+      "contractId": "timeline.write",
+      "description": "Cut clips in two without moving anything. Returns the new ids.",
+      "effect": "reversible_local",
+      "effectGroups": null,
+      "examples": [],
+      "execution": {
+        "timeoutMs": 60000
+      },
+      "internalGroup": "timeline",
+      "mcpTransportFields": null,
+      "name": "split_clips",
+      "nextAction": "none",
+      "profileReason": "headlessHost",
+      "profiles": [
+        "internal"
+      ],
+      "promptGuidelines": [
+        "Use integer frames at the timeline fps for all positions and durations."
+      ],
+      "promptSnippet": "Cut clips in two without moving anything.",
+      "publishedJsonSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "splits": {
+            "description": "In order",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "atFrame": {
+                  "description": "Timeline frame",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "clipId": {
+                  "description": "Clip to cut; repeat the same id for several cuts",
+                  "pattern": "\\S",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "clipId",
+                "atFrame"
+              ],
+              "type": "object"
+            },
+            "maxItems": 64,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "splits"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "aliasBoundInput": {
+        "operation": "apply_edit_plan"
+      },
+      "alsoCovers": null,
+      "contractId": "timeline.write",
+      "description": "Change length, sound or framing of clips; each item has its own values and only the fields you write change. A new length is cut from or given back at the end. For other footage use swap_clip_media.",
+      "effect": "reversible_local",
+      "effectGroups": null,
+      "examples": [
+        {
+          "arguments": {
+            "items": [
+              {
+                "clipId": "c1",
+                "durationFrames": 90,
+                "ripple": true
+              },
+              {
+                "clipId": "c2",
+                "gainDb": -12
+              }
+            ]
+          },
+          "when": "Cut one clip to 3 seconds and turn another down:"
+        }
+      ],
+      "execution": {
+        "timeoutMs": 60000
+      },
+      "internalGroup": "timeline",
+      "mcpTransportFields": null,
+      "name": "set_clip_properties",
+      "nextAction": "none",
+      "profileReason": "headlessHost",
+      "profiles": [
+        "internal"
+      ],
+      "promptGuidelines": [
+        "Use integer frames at the timeline fps for all positions and durations."
+      ],
+      "promptSnippet": "Change length, sound or framing of clips; each item has its own values and only the fields you write change.",
+      "publishedJsonSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "description": "In order",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "clipId": {
+                  "description": "Target",
+                  "pattern": "\\S",
+                  "type": "string"
+                },
+                "durationFrames": {
+                  "description": "New length on the timeline",
+                  "exclusiveMinimum": 0,
+                  "type": "integer"
+                },
+                "fadeInFrames": {
+                  "description": "Fade in",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "fadeOutFrames": {
+                  "description": "Fade out",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "fit": {
+                  "description": "Contain the whole image or cover the frame.",
+                  "enum": [
+                    "contain",
+                    "cover"
+                  ],
+                  "type": "string"
+                },
+                "gainDb": {
+                  "description": "0 = as recorded, lower is quieter",
+                  "type": "number"
+                },
+                "muted": {
+                  "description": "Silence",
+                  "type": "boolean"
+                },
+                "offsetX": {
+                  "description": "Frame widths right of center.",
+                  "type": "number"
+                },
+                "offsetY": {
+                  "description": "Frame heights below center.",
+                  "type": "number"
+                },
+                "ripple": {
+                  "description": "Later shots follow the new end",
+                  "type": "boolean"
+                },
+                "scale": {
+                  "description": "Zoom relative to fit.",
+                  "maximum": 4,
+                  "minimum": 0.25,
+                  "type": "number"
+                },
+                "trimStartFrames": {
+                  "description": "Take this many frames off the start; negative gives them back",
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "clipId"
+              ],
+              "type": "object"
+            },
+            "maxItems": 64,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "aliasBoundInput": {
+        "operation": "apply_edit_plan"
+      },
+      "alsoCovers": null,
+      "contractId": "timeline.write",
+      "description": "Show another shot or asset in a clip, or another part of the same one. Its place, length and framing stay. If the source is too short nothing changes and the answer says by how many frames.",
+      "effect": "reversible_local",
+      "effectGroups": null,
+      "examples": [],
+      "execution": {
+        "timeoutMs": 60000
+      },
+      "internalGroup": "timeline",
+      "mcpTransportFields": null,
+      "name": "swap_clip_media",
+      "nextAction": "none",
+      "profileReason": "headlessHost",
+      "profiles": [
+        "internal"
+      ],
+      "promptGuidelines": [
+        "Use integer frames at the timeline fps for all positions and durations."
+      ],
+      "promptSnippet": "Show another shot or asset in a clip, or another part of the same one.",
+      "publishedJsonSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "clipId": {
+            "description": "Target",
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "sourceId": {
+            "description": "A shot, shot:version or asset id",
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "sourceStartFrame": {
+            "description": "First source frame; default 0",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "clipId"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "aliasBoundInput": {
+        "operation": "apply_edit_plan"
+      },
+      "alsoCovers": null,
+      "contractId": "timeline.write",
+      "description": "Set the transition on cuts between neighbouring clips. cut removes it.",
+      "effect": "reversible_local",
+      "effectGroups": null,
+      "examples": [],
+      "execution": {
+        "timeoutMs": 60000
+      },
+      "internalGroup": "timeline",
+      "mcpTransportFields": null,
+      "name": "set_transitions",
+      "nextAction": "none",
+      "profileReason": "headlessHost",
+      "profiles": [
+        "internal"
+      ],
+      "promptGuidelines": [
+        "Use integer frames at the timeline fps for all positions and durations."
+      ],
+      "promptSnippet": "Set the transition on cuts between neighbouring clips.",
+      "publishedJsonSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "description": "In order",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "durationFrames": {
+                  "description": "Length in frames; leave it out for cut",
+                  "exclusiveMinimum": 0,
+                  "type": "integer"
+                },
+                "fromClipId": {
+                  "description": "Outgoing",
+                  "pattern": "\\S",
+                  "type": "string"
+                },
+                "toClipId": {
+                  "description": "Incoming",
+                  "pattern": "\\S",
+                  "type": "string"
+                },
+                "type": {
+                  "description": "Effect",
+                  "enum": [
+                    "cut",
+                    "dissolve",
+                    "fade",
+                    "match_cut",
+                    "whip_pan"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "fromClipId",
+                "toClipId",
+                "type"
+              ],
+              "type": "object"
+            },
+            "maxItems": 64,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "aliasBoundInput": {
+        "operation": "apply_edit_plan"
+      },
+      "alsoCovers": null,
+      "contractId": "timeline.write",
+      "description": "Add captions or titles.",
+      "effect": "reversible_local",
+      "effectGroups": null,
+      "examples": [],
+      "execution": {
+        "timeoutMs": 60000
+      },
+      "internalGroup": "timeline",
+      "mcpTransportFields": null,
+      "name": "add_texts",
+      "nextAction": "none",
+      "profileReason": "headlessHost",
+      "profiles": [
+        "internal"
+      ],
+      "promptGuidelines": [
+        "Use integer frames at the timeline fps for all positions and durations."
+      ],
+      "promptSnippet": "Add captions or titles.",
+      "publishedJsonSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "texts": {
+            "description": "In order",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "endFrame": {
+                  "description": "Stops before this frame",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "fontFamily": {
+                  "description": "Typeface",
+                  "enum": [
+                    "default",
+                    "songti",
+                    "kaiti",
+                    "yuanti",
+                    "serif-en"
+                  ],
+                  "type": "string"
+                },
+                "scale": {
+                  "description": "Text zoom",
+                  "maximum": 5,
+                  "minimum": 0.2,
+                  "type": "number"
+                },
+                "startFrame": {
+                  "description": "First frame",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "style": {
+                  "description": "Preset",
+                  "enum": [
+                    "caption",
+                    "title"
+                  ],
+                  "type": "string"
+                },
+                "text": {
+                  "description": "Display text",
+                  "pattern": "\\S",
+                  "type": "string"
+                },
+                "x": {
+                  "description": "0-1 of the width",
+                  "maximum": 1,
+                  "minimum": 0,
+                  "type": "number"
+                },
+                "y": {
+                  "description": "0-1 of the height",
+                  "maximum": 1,
+                  "minimum": 0,
+                  "type": "number"
+                }
+              },
+              "required": [
+                "text",
+                "startFrame",
+                "endFrame",
+                "style"
+              ],
+              "type": "object"
             },
             "maxItems": 128,
             "minItems": 1,
@@ -2767,7 +2734,114 @@
           }
         },
         "required": [
-          "operations"
+          "texts"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "aliasBoundInput": {
+        "operation": "apply_edit_plan"
+      },
+      "alsoCovers": null,
+      "contractId": "timeline.write",
+      "description": "Change wording, time or look of captions and titles; only the fields you write change. Remove them with remove_clips.",
+      "effect": "reversible_local",
+      "effectGroups": null,
+      "examples": [],
+      "execution": {
+        "timeoutMs": 60000
+      },
+      "internalGroup": "timeline",
+      "mcpTransportFields": null,
+      "name": "update_texts",
+      "nextAction": "none",
+      "profileReason": "headlessHost",
+      "profiles": [
+        "internal"
+      ],
+      "promptGuidelines": [
+        "Use integer frames at the timeline fps for all positions and durations."
+      ],
+      "promptSnippet": "Change wording, time or look of captions and titles; only the fields you write change.",
+      "publishedJsonSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "description": "In order",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "clipId": {
+                  "description": "Target",
+                  "pattern": "\\S",
+                  "type": "string"
+                },
+                "endFrame": {
+                  "description": "End frame",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "fontFamily": {
+                  "description": "Typeface",
+                  "enum": [
+                    "default",
+                    "songti",
+                    "kaiti",
+                    "yuanti",
+                    "serif-en"
+                  ],
+                  "type": "string"
+                },
+                "scale": {
+                  "description": "Text zoom",
+                  "maximum": 5,
+                  "minimum": 0.2,
+                  "type": "number"
+                },
+                "startFrame": {
+                  "description": "First frame",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "style": {
+                  "description": "Preset",
+                  "enum": [
+                    "caption",
+                    "title"
+                  ],
+                  "type": "string"
+                },
+                "text": {
+                  "description": "Display text",
+                  "pattern": "\\S",
+                  "type": "string"
+                },
+                "x": {
+                  "description": "0-1 of the width",
+                  "maximum": 1,
+                  "minimum": 0,
+                  "type": "number"
+                },
+                "y": {
+                  "description": "0-1 of the height",
+                  "maximum": 1,
+                  "minimum": 0,
+                  "type": "number"
+                }
+              },
+              "required": [
+                "clipId"
+              ],
+              "type": "object"
+            },
+            "maxItems": 128,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
         ],
         "type": "object"
       }

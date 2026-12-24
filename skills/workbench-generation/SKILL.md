@@ -11,7 +11,8 @@ metadata:
       - arrange_canvas
       - look_at_media
       - read_timeline
-      - edit_timeline
+      - add_clips
+      - set_clip_properties
       - preview_timeline
       - generate
     required-providers:
@@ -55,7 +56,7 @@ license: AGPL-3.0-only
 
 1. 先弄清素材。生成的镜头看 `look_at_canvas`；素材库里的用 `look_at_media` 看画面和台词，没看过就不要凭文件名描述内容。
 2. 定下顺序、每镜用哪一段、总时长，用两三句话告诉用户，不用等他回答。
-3. `read_timeline` 之后用一次 `edit_timeline` 提交整批：`place` 按分镜号顺序放，要截取就写起止帧；裁短要接上就写 `ripple`。
+3. `read_timeline` 之后用 `add_clips` 按分镜号顺序一次放完，要截取就写起止帧；裁长短用 `set_clip_properties`，要接上就写 `ripple`。
 4. 看回执里的漏放和重复，再用 `preview_timeline` 看一遍，只修黑屏、缺口、出画这类硬伤。
 5. 手上的素材够用就不要提议生成。不够时说清第几秒缺多长，用 `draft_shots` 起草缺的几镜，由价格卡征得同意。
 

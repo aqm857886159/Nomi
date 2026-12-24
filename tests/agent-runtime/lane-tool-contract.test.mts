@@ -109,7 +109,7 @@ test('改完就落、能撤、不花钱的工具：后果只说一次，点到�
   assert.equal(said.length, 1);
   const named = said[0].slice('- '.length, said[0].indexOf(':')).split(', ');
   assert.deepEqual(named, tools.filter((tool) => tool.effect === 'reversible_local' && tool.nextAction === 'none').map((tool) => tool.name));
-  assert.ok(named.includes('edit_timeline'));
+  assert.ok(named.includes('add_clips'));
 });
 
 // ── 扁平化（G-01 / G-05）────────────────────────────────────────────────────
@@ -317,7 +317,7 @@ test('常驻和延迟工具按最严格的后果决定执行与重放', async ()
   const named = (name: string) => built.find(tool => tool.name === name)!;
   for (const name of ['ask_user', 'start_model_setup']) checkPolicy(named(name), gate);
   for (const name of ['generate', 'delete_from_canvas', 'export_video', 'cancel_job']) checkPolicy(named(name), external);
-  for (const name of ['write_script', 'draft_shots', 'edit_timeline']) checkPolicy(named(name), write);
+  for (const name of ['write_script', 'draft_shots', 'add_clips']) checkPolicy(named(name), write);
   checkPolicy(named('read_script'), read);
   for (const tool of built) {
     const expected = tool.effect === 'irreversible' || tool.nextAction === 'user_sees_spend_card' ? external

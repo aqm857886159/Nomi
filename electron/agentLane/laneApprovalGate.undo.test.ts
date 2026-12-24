@@ -44,9 +44,9 @@ describe('时间轴改动与撤销不出卡，别的确认一张不少', () => {
     expect(lane.decisionFor('256')).toBeUndefined()
   })
 
-  it.each(['request', 'direct'] as const)('%s 档下 edit_timeline 直接放行，不出卡', async (mode) => {
+  it.each(['request', 'direct'] as const)('%s 档下改时间轴直接放行，不出卡', async (mode) => {
     const lane = createLaneApprovalGate({ specs: LANE_DEFERRED_TOOL_CATALOG, hasUserInterface: true, policy: () => ({ mode }), workMode: () => 'agent' })
-    const outcome = await lane.preflight({ toolCallId: 'call-edit', toolName: 'edit_timeline', args: { operations: [{ kind: 'move', clipId: 'clip-1', startFrame: 0 }] } }, undefined)
+    const outcome = await lane.preflight({ toolCallId: 'call-edit', toolName: 'move_clips', args: { moves: [{ clipId: 'clip-1', startFrame: 0 }] } }, undefined)
     expect(outcome).toMatchObject({ allow: true, decision: 'auto-granted' })
     expect(lane.pending()).toBeUndefined()
   })

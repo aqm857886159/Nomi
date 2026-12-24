@@ -179,7 +179,7 @@ export function assertVerbFieldProvenance(declarations: readonly VerbDeclaration
     if (!declaration) throw new Error(`verbFieldProvenance: 声明了不存在的动词 "${name}"`);
     const declared = Object.keys(RAW[name]!);
     for (const field of modelFieldPaths(declaration)) {
-      // 粒度由声明自己选：整只数组声明一条（`edit_timeline.operations`）够了，逐项声明（`draft_shots`
+      // 粒度由声明自己选：整只数组声明一条（`add_clips.clips`）够了，逐项声明（`draft_shots`
       // 的 `shots.*`）更严——2026-09-18 静默丢掉的正是逐项的 `candidate.providerId`，所以那个动词逐项写。
       if (declared.includes(field) || declared.includes(field.split(".")[0]!)) continue;
       throw new Error(`verbFieldProvenance: ${name} 的模型面字段 "${field}" 没说清模型从哪拿到它。`

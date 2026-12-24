@@ -9,6 +9,7 @@ import { storyboardModelFaceSchema } from '../generationPlanSchemas'
 // 只有 `generate` 会把报价卡摆到用户面前；它的返回值是 GitHub MCP `issue_write` 的形状：isError + 明文「不要再调工具」。
 import { z } from "zod";
 import { TIMELINE_WRITE_ALIASES, timelineWriteResultSchema } from "../timelineWrite";
+import { shapeOf } from "../../timeline/timelineOperations";
 import { TIMELINE_TOOLS } from "../../timeline/timelineTools";
 import { exportWriteResultSchema } from "../exportCapabilities";
 
@@ -421,7 +422,7 @@ export function writeVerbs(): VerbDeclaration[] {
     describe, schema, outputSchema: timelineWriteResultSchema.options[0],
     promptGuidelines: ["Use integer frames at the timeline fps for all positions and durations."],
     examples: example ? [example] : [],
-    prepareArguments: modelArgumentTolerance({ arrayFields: Object.entries(schema.shape).flatMap(([field, type]) => type instanceof z.ZodArray ? [field] : []) }),
+    prepareArguments: modelArgumentTolerance({ arrayFields: Object.entries(shapeOf(schema) as z.ZodRawShape).flatMap(([field, type]) => type instanceof z.ZodArray ? [field] : []) }),
   }));
 
   const undo: VerbDeclaration = {

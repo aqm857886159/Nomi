@@ -422,7 +422,7 @@ describe("timeline capability Pi transports", () => {
         receiptProposalId: `receipt-${index}`, approvalId: `approval-${index}`, actionHash: prepared!.invocation.actionHash,
       }, signal);
       expect(decision, code).toMatchObject({ ok: false, code });
-      const told = projectForModel({ toolName: "edit_timeline", ...(decision as { code: string }) });
+      const told = projectForModel({ toolName: "split_clips", ...(decision as { code: string }) });
       expect(told.message, code).toContain(`Fact ${index}. Next: do it`);
       expect(told.nextAction, code).toMatch(/^Fix everything named above/);
     }

@@ -97,8 +97,8 @@ test('C27 · prompt approval projection follows current policy changes', async t
   workMode = 'ask';
   await lane.execute({ kind: 'prompt', text: '再看一下' });
   const said = (i: number) => (f.http.requests[i].body.messages as Array<{ role: string; content: unknown }>).filter(m => m.role === 'system')
-    .flatMap(m => String(m.content).split('\n')).filter(line => line.startsWith('- edit_timeline: 此动作') || line.startsWith('- edit_timeline: 当前策略'));
-  assert.deepEqual([said(0), said(1)], [['- edit_timeline: 此动作直接生效并可撤销'], ['- edit_timeline: 当前策略禁止此动作']]);
+    .flatMap(m => String(m.content).split('\n')).filter(line => line.startsWith('- add_clips: 此动作') || line.startsWith('- add_clips: 当前策略'));
+  assert.deepEqual([said(0), said(1)], [['- add_clips: 此动作直接生效并可撤销'], ['- add_clips: 当前策略禁止此动作']]);
 });
 
 test('C42 · steer immediately releases approval and precedes the next assistant request', async t => {

@@ -65,7 +65,7 @@ describe("动词声明 · 装配期不变量", () => {
   it("A2 · 参数没有分支的只写 does 就够；有分支的少一槽都抛", () => {
     const onlyDoes = (d: VerbDeclaration): VerbDeclaration => ({ ...d, describe: { does: d.describe.does } });
     expect(() => assemble(mutate("undo", onlyDoes))).not.toThrow();
-    expect(() => assemble(mutate("edit_timeline", onlyDoes))).toThrow(/describe\.useWhen empty; its parameters branch/);
+    expect(() => assemble(mutate("stage_shot", onlyDoes))).toThrow(/describe\.useWhen empty; its parameters branch/);
   });
 
   it("改完就落、能撤、不花钱的工具，后果那句不跟着每个工具说；别的后果照旧跟着自己的工具", () => {

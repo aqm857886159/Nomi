@@ -8,12 +8,13 @@ import { collectVendorCompatibilityFailures, toPublishedJsonSchema } from '../sh
 import { modelFacingToolSpecs } from '../shared/agentCapabilities/modelFacingToolRegistry'
 import { LANE_MODEL_TOOL_CATALOG, LANE_TOOL_BUDGET, LANE_DEFERRED_TOOL_CATALOG, LANE_DEFERRED_TOOL_GROUPS } from './laneToolCatalog'
 import { VERB_DECLARATIONS } from '../shared/agentCapabilities/verbDeclarations'
+import { TIMELINE_TOOLS } from '../shared/timeline/timelineTools'
 import { objectFieldKeys } from '../shared/agentCapabilities/verbs/verbProjections'
 import {
   LANE_TOOL_NEXT_ACTION_REFS, renderLaneToolNextAction, type LaneToolNextAction,
 } from '../shared/agentLane/laneToolNextAction'
 
-const preserved = ['edit_timeline', 'undo', 'export_video',
+const preserved = [...Object.keys(TIMELINE_TOOLS), 'undo', 'export_video',
   'make_artifact', 'stage_shot', 'draft_shots', 'check_job',
   'look_at_media', 'cancel_job', 'delete_from_canvas']
 
@@ -98,7 +99,7 @@ describe('domain failure message reaches the model', () => {
 // ── T-ED-02：回执必须从**真实的审批结论**派生，不许照静态表抄 ──────────────────
 //
 // 2026-09-12 真实会话：用户让 Agent 把素材「劈成两半」，模型回「请在确认卡里批准」，
-// 槽里一张卡都没有。成因是这一层对 `edit_timeline` 无条件回 `user_sees_review_card` ——
+// 槽里一张卡都没有。成因是这一层对改时间轴无条件回 `user_sees_review_card` ——
 // 而闸跑在 `before_tool`，回执写出来的那一刻，卡要么早被答完、要么这一档压根没出过。
 describe('工具回执从真实审批结论派生', () => {
   const signal = new AbortController().signal
@@ -113,12 +114,10 @@ describe('工具回执从真实审批结论派生', () => {
     }) as Promise<{ ok: boolean; nextAction?: LaneToolNextAction }>
   }
 
-  const editArgs = {
-    operations: [{ kind: 'split', clipId: 'clip-1', atFrame: 30 }],
-  }
+  const editArgs = { splits: [{ clipId: 'clip-1', atFrame: 30 }] }
 
   it.each(['auto-granted', 'granted-once'] as const)('时间轴改动的回执只说「已经应用、撤得回」，一个字不提确认（%s）', async (decision) => {
-    const outcome = await runVerb('edit_timeline', { changeId: 'undo-1' }, decision, editArgs)
+    const outcome = await runVerb('split_clips', { changeId: 'undo-1' }, decision, editArgs)
     expect(outcome.nextAction?.kind).toBe('none')
     expect(outcome.nextAction?.userSees).toMatch(/is applied/)
     expect(outcome.nextAction?.userSees).toMatch(/undo/)
@@ -295,7 +294,7 @@ describe('工具回执从真实审批结论派生', () => {
 // 「下一步要填的那个值在这里」。所以那一行里出现的每个名字，都必须是某个动词 schema 上**真的有**
 // 的字段——否则模型照着填就是一个未知字段，照着不填就得自己猜。
 //
-// 这条曾经抓到过：`edit_timeline` 的末行印 `changeId=`，而 `undo` 收的字段却叫 `undoToken`；
+// 这条曾经抓到过：改时间轴的末行印 `changeId=`，而 `undo` 收的字段却叫 `undoToken`；
 // `draft_shots` 的末行把草稿 id 印成 `jobId=`，而下一步 `draft_shots` / `generate` 要求填 `operationId`。
 // 断言里没有写死任何期望名字——期望值从注册表里的动词 schema 取，动词改名这两条自己跟着走。
 describe('工具结果末行里的引用名 = 模型下一步真能填的字段名', () => {
@@ -314,10 +313,8 @@ describe('工具结果末行里的引用名 = 模型下一步真能填的字段�
     return outcome.nextAction!
   }
 
-  it('edit_timeline 的正文已带 canonical changeId，尾行不重复同一句柄', async () => {
-    const next = await nextActionOf('edit_timeline', { changeId: 'timeline:v1:undo-1' }, {
-      operations: [{ kind: 'split', clipId: 'clip-1', atFrame: 30 }],
-    })
+  it('改时间轴的正文已带 canonical changeId，尾行不重复同一句柄', async () => {
+    const next = await nextActionOf('split_clips', { changeId: 'timeline:v1:undo-1' }, { splits: [{ clipId: 'clip-1', atFrame: 30 }] })
     expect(renderLaneToolNextAction(next)).not.toContain('changeId=timeline:v1:undo-1')
   })
 
@@ -475,7 +472,7 @@ describe('the reminder about paid submissions', () => {
     expect(reminded.sort()).toEqual(canSubmit.filter(name => LANE_DEFERRED_TOOL_CATALOG.some(tool => tool.name === name)).sort())
     expect(reminded).toContain('generate')
     expect(reminded).not.toContain('look_at_media')
-    expect(reminded).not.toContain('edit_timeline')
+    expect(reminded).not.toContain('move_clips')
   })
 
   it('stays word for word for generate, whose outcome can be unknown', async () => {

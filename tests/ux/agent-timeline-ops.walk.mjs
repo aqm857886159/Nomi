@@ -3,7 +3,7 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 // R13/R16 · 设计合同 §2.6：剪辑面里「让 Nomi 改时间轴」的完整闭环，走真实 loopback Agent 链——
 // 选中片段 → Agent 直接改（2026-12-22 起不再先问）→ 改动段高亮 → 聊天回执列出改了哪几处 → 收据 toast → 撤销。
 //
-// 2026-09-18（T-ED-02）：模型可见动词早就收敛成 20 个（`edit_timeline` / `undo`），而这条走查还在
+// 2026-09-18：模型可见动词早就换过名，而这条走查还在
 // 断言 `propose_edit_plan` / `apply_edit_plan` 那套**传输层方法名**——于是它一直红在第一步，
 // 「剪辑面的 Agent 能不能改时间轴」实际上没人在看。锚点跟着真实工具面走。
 // 三类新 op（transition / text / audio）在第二轮同一条链上一起验。
@@ -126,7 +126,7 @@ async function resize(width, height) {
 }
 
 /** One Agent round: prompt → read_timeline → plan → applied. */
-async function proposePlan({ prompt, readToolId, planToolId, plan, doneText, readbackId }) {
+async function proposePlan({ prompt, readToolId, planToolId, edits, doneText, readbackId }) {
   const readCall = fixture.expectText({
     label: `${planToolId}: the Agent reads the live timeline first`,
     match: (body) => flattenRequestText(body).includes(prompt) && !hasToolResult(body, readToolId),
@@ -152,15 +152,13 @@ async function proposePlan({ prompt, readToolId, planToolId, plan, doneText, rea
   await input.fill(prompt)
   await clickOrFail(win.locator(`${PREVIEW_PANEL} ${COMPOSER_SEND}`), `发送剪辑指令：${prompt}`)
   const readWire = await recorded(readCall.received, `${planToolId} read_timeline request`)
-  // 模型面是 20 个动词：改时间轴叫 `edit_timeline`，撤回叫 `undo`。
   // `propose_edit_plan` / `apply_edit_plan` / `undo_timeline_edit` 是**传输层**的方法词表，模型看不到它们。
   expect((readWire.body.tools ?? []).map((tool) => tool.function.name), 'The preview surface must advertise the timeline write chain')
-    .toEqual(expect.arrayContaining(['read_timeline', 'edit_timeline', 'undo']))
+    .toEqual(expect.arrayContaining(['read_timeline', ...edits.map(([name]) => name), 'undo']))
   await recorded(planCall.received, `${planToolId} plan request`)
-  planCall.release({
-    type: 'tool', id: planToolId, name: 'edit_timeline',
-    args: { operations: plan.operations },
-  })
+  // 一句话要做几件事就一次发几个调用；最后一个的编号是 `planToolId`。
+  const calls = edits.map(([name, args], index) => ({ id: index === edits.length - 1 ? planToolId : `${planToolId}-${index + 1}`, name, args }))
+  planCall.release(calls.length > 1 ? { type: 'batch', calls } : { type: 'tool', ...calls[0] })
   return settled
 }
 
@@ -212,7 +210,7 @@ try {
     prompt: '把这段结尾收紧一点',
     readToolId: 'walk-read-1',
     planToolId: 'walk-trim-1',
-    plan: { operations: [{ kind: 'trim', clipId: 'clip-b', edge: 'right', deltaFrame: -30 }] },
+    edits: [['set_clip_properties', { items: [{ clipId: 'clip-b', durationFrames: 90 }] }]],
     doneText: 'WALK_TRIM_DONE：已按计划把结尾收紧。',
   })
   const trimWire = await recorded(trimmed.received, '已应用的剪辑结果回到模型')
@@ -244,45 +242,45 @@ try {
   const shotsBefore = await pictures()
   const shotEdits = [
     {
-      name: 'append', prompt: '把备选的前 3 秒接到片尾', operation: { kind: 'place', items: [{ sourceId: 'node-spare', sourceEndFrame: 90 }] },
+      name: 'append', prompt: '把备选的前 3 秒接到片尾', edit: ['add_clips', { clips: [{ sourceId: 'node-spare', sourceEndFrame: 90 }] }],
       line: planLine('place', { clip: '备选', start: '0:12.00', end: '0:15.00' }), receipt: ['"startFrame":360,"endFrame":450'],
       pictures: [...shotsBefore, ['node-spare', 360, 450, 0]], caption: [[120, 180]], marks: ['added:360'], plays: ['spare.mp4', 0],
     },
     {
-      name: 'insert', prompt: '把备选的前 3 秒插到推门近景前面', operation: { kind: 'place', items: [{ sourceId: 'node-spare:node-spare-r1', sourceEndFrame: 90 }], beforeClipId: 'clip-b' },
+      name: 'insert', prompt: '把备选的前 3 秒插到推门近景前面', edit: ['insert_clips', { beforeClipId: 'clip-b', clips: [{ sourceId: 'node-spare:node-spare-r1', sourceEndFrame: 90 }] }],
       line: planLine('place', { clip: '备选', start: '0:04.00', end: '0:07.00' }), receipt: ['"pushed":[{"clipId":"clip-b","startFrame":210,"wasStartFrame":120}', '"captionsMoved":[{"clipId":"caption-2","startFrame":210,"wasStartFrame":120}'],
       pictures: [['node-clip-a', 0, 120, 20], ['node-spare', 120, 210, 0], ['node-clip-b', 210, 330, 0], ['node-clip-c', 330, 450, 15]], caption: [[210, 270]], marks: ['added:120'], plays: ['spare.mp4', 0],
     },
     {
-      name: 'replace', prompt: '推门近景换成备选，从第 1 秒放起', operation: { kind: 'replace', clipId: 'clip-b', sourceId: 'node-spare-r1', sourceStartFrame: 30 },
+      name: 'replace', prompt: '推门近景换成备选，从第 1 秒放起', edit: ['swap_clip_media', { clipId: 'clip-b', sourceId: 'node-spare-r1', sourceStartFrame: 30 }],
       line: planLine('spanKept', { change: planLine('replace', { clip: '推门近景', source: '备选' }) }), receipt: ['"op":"replace","clipId":"clip-b","sourceId":"node-spare","startFrame":120,"endFrame":240'],
       pictures: [['node-clip-a', 0, 120, 20], ['node-spare', 120, 240, 30], ['node-clip-c', 240, 360, 15]], caption: [[120, 180]], marks: ['changed:120'], plays: ['spare.mp4', 1],
     },
     {
-      name: 'source-ends', prompt: '眼神反应再长 2 秒', operation: { kind: 'trim', clipId: 'clip-c', edge: 'right', deltaFrame: 60 },
+      name: 'source-ends', prompt: '眼神反应再长 2 秒', edit: ['set_clip_properties', { items: [{ clipId: 'clip-c', durationFrames: 180 }] }],
       line: planLine('missLonger', { clip: '眼神反应', asked: '2.00', got: '0.50', why: planLine('why_source_end') }), receipt: ['clip-c got 15 of the 60 frames longer'],
       pictures: [...shotsBefore.slice(0, 2), ['node-clip-c', 240, 375, 15]], caption: [[120, 180]], marks: ['changed:240'], plays: ['short.mp4', 0.5],
     },
     {
-      name: 'taken', prompt: '把眼神反应放到第 3 秒', operation: { kind: 'move', clipId: 'clip-c', startFrame: 90 },
+      name: 'taken', prompt: '把眼神反应放到第 3 秒', edit: ['move_clips', { moves: [{ clipId: 'clip-c', startFrame: 90 }] }],
       line: planLine('missPlace', { clip: '眼神反应', landed: planLine('textTime', { start: '0:04.00', end: '0:08.00' }), asked: planLine('textTime', { start: '0:03.00', end: '0:07.00' }), why: planLine('why_taken', { clips: planLine('named', { clip: '开场远景' }) }) }), receipt: ['clip-c is at 120-240, not 90-210: clip-a (0-120) is there'],
       pictures: [['node-clip-a', 0, 120, 20], ['node-clip-c', 120, 240, 15], ['node-clip-b', 240, 360, 0]], caption: [[240, 300]], marks: ['changed:120'], plays: ['short.mp4', 0.5],
     },
     {
       // 配乐比画面长：删掉最后一段以后那一处只剩声音，播放头退到前面最后一帧画面。
-      name: 'drop-last', prompt: '删掉眼神反应', operation: { kind: 'remove', clipIds: ['clip-c'] },
+      name: 'drop-last', prompt: '删掉眼神反应', edit: ['remove_clips', { clipIds: ['clip-c'] }],
       line: planLine('remove', { clips: planLine('named', { clip: '眼神反应' }) }), receipt: ['music now runs 120 frames past the last picture'],
       pictures: shotsBefore.slice(0, 2), caption: [[120, 180]], marks: ['removed:240'], plays: ['long.mp4', 4],
     },
     {
-      name: 'seam', prompt: '推门近景和眼神反应之间加一秒淡入淡出', operation: { kind: 'transition', action: 'set', fromClipId: 'clip-b', toClipId: 'clip-c', type: 'fade', durationFrames: 30 },
+      name: 'seam', prompt: '推门近景和眼神反应之间加一秒淡入淡出', edit: ['set_transitions', { items: [{ fromClipId: 'clip-b', toClipId: 'clip-c', type: 'fade', durationFrames: 30 }] }],
       line: planLine('transitionSet', { from: '推门近景', to: '眼神反应', effect: planLine('transitionFor', { type: copy('timelineEditor.transition.types.fade'), seconds: '1.00' }) }), receipt: [],
       pictures: shotsBefore, caption: [[120, 180]], marks: ['added:240'], plays: ['short.mp4', 0.5],
     },
   ]
   for (const [index, edit] of shotEdits.entries()) {
     const planToolId = `walk-shot-${edit.name}`
-    const landed = await proposePlan({ prompt: edit.prompt, readToolId: `walk-read-${edit.name}`, planToolId, plan: { operations: [edit.operation] }, doneText: `WALK_SHOT_${edit.name}` })
+    const landed = await proposePlan({ prompt: edit.prompt, readToolId: `walk-read-${edit.name}`, planToolId, edits: [edit.edit], doneText: `WALK_SHOT_${edit.name}` })
     const wire = await recorded(landed.received, `${edit.name} 的结果回到模型`)
     for (const part of ['"applied":true', ...edit.receipt]) expect(toolResultText(wire.body, planToolId), `${edit.name}：回执要写明落在哪、动了谁`).toContain(part)
     await expect.poll(pictures, { message: `${edit.name}：盘上的画面要落在该在的位置`, timeout: DEFAULT_TIMEOUT_MS }).toEqual(edit.pictures)
@@ -300,7 +298,7 @@ try {
   // 说了等于没说：时间轴没变，就不标、不动播放头、不多一步撤销，那一行也不说改过。
   const playhead = () => win.locator('.workbench-preview .workbench-timeline__playhead').first().evaluate((node) => node.style.transform)
   const parked = await playhead()
-  const same = await proposePlan({ prompt: '把开场远景放到最前面', readToolId: 'walk-read-same', planToolId: 'walk-shot-same', plan: { operations: [{ kind: 'move', clipId: 'clip-a', startFrame: 0 }] }, doneText: 'WALK_SHOT_same' })
+  const same = await proposePlan({ prompt: '把开场远景放到最前面', readToolId: 'walk-read-same', planToolId: 'walk-shot-same', edits: [['move_clips', { moves: [{ clipId: 'clip-a', startFrame: 0 }] }]], doneText: 'WALK_SHOT_same' })
   const sameWire = await recorded(same.received, '没有变化的结果回到模型')
   for (const part of ['"applied":false', 'Nothing on the timeline changed']) expect(toolResultText(sameWire.body, 'walk-shot-same'), '没有变化也要让 Agent 知道').toContain(part)
   await expect(agent).toContainText('WALK_SHOT_same')
@@ -318,21 +316,20 @@ try {
   const visual = await proposePlan({
     prompt: '把推门近景放大并填满画面，补一个楷体标题「归来」，删除旧字幕',
     readToolId: 'walk-visual-before', planToolId: 'walk-visual', readbackId: 'walk-visual-after',
-    plan: {
-      operations: [
-        { kind: 'clip-framing', clipId: 'clip-b', framing },
-        { kind: 'text', action: 'add', id: 'title-new', text: '归来', style: 'title', startFrame: 165, endFrame: 195, position },
-        { kind: 'text', action: 'edit', clipId: 'title-new', scale: 1.5, fontFamily: 'kaiti' },
-        { kind: 'remove', clipIds: ['caption-2'] },
-      ],
-    },
+    edits: [
+      ['set_clip_properties', { items: [{ clipId: 'clip-b', ...framing }] }],
+      ['add_texts', { texts: [{ text: '归来', style: 'title', startFrame: 165, endFrame: 195, ...position, scale: 1.5, fontFamily: 'kaiti' }] }],
+      ['remove_clips', { clipIds: ['caption-2'] }],
+    ],
     doneText: 'WALK_VISUAL_DONE',
   })
   const visualWire = await recorded(visual.received, '应用后从工具读回取景与文字')
+  await expect.poll(async () => (await persistedTimeline()).textClips.map((clip) => clip.text), { timeout: DEFAULT_TIMEOUT_MS }).toEqual(['归来'])
+  const titleId = (await persistedTimeline()).textClips[0].id
   expect(toolResultText(visualWire.body, 'walk-visual')).toContain('"applied":true')
   for (const part of [
     planLine('framing', { clip: '推门近景', changes: copy('timelinePreview.cover') }),
-    // 同一批里先加、再改大小和字体：只说最后的样子，一句。
+    // 位置、大小、字体和加标题写在一句里。
     [planLine('textAdd', { text: '归来', time: '0:06.00', style: copy('timelineEditor.agentPlan.textStyle_title') }), planLine('position', { x: '40%', y: '30%' }), planLine('scale', { scale: '150%' }), copy('timelinePreview.textStyle.fonts.kaiti')].join(' · '),
     planLine('textRemove', { clip: '旧字幕' }),
     // 占着那里的旧字幕后来删了：说当时被占着。
@@ -340,7 +337,7 @@ try {
   ]) {
     await expect(agent, '聊天回执要逐条列出改了哪里').toContainText(part)
   }
-  for (const [id, kind, start] of [['clip-b', 'changed', 120], ['title-new', 'added', 180], ['caption-2', 'removed', 120]]) {
+  for (const [id, kind, start] of [['clip-b', 'changed', 120], [titleId, 'added', 180], ['caption-2', 'removed', 120]]) {
     await expect(win.locator(`[data-plan-preview-clip-id="${id}"][data-plan-preview-band="${kind}"]`)).toHaveAttribute('data-plan-preview-start-frame', String(start))
   }
   const visualState = state => ({
@@ -350,13 +347,13 @@ try {
   await screenshotSettled(win, { path: path.join(shotsDir, '04a-visual-highlight.png') })
   const readback = toolResultText(visualWire.body, 'walk-visual-after')
   expect(revisionFromToolResult(visualWire.body, 'walk-visual-after')).toBe(revisionFromToolResult(visualWire.body, 'walk-visual'))
-  for (const field of ['"fit":"cover"', '"offsetX":-0.1', '"fontFamily":"kaiti"', '"id":"title-new"', '"scale":1.5']) expect(readback).toContain(field)
+  for (const field of ['"fit":"cover"', '"offsetX":-0.1', '"fontFamily":"kaiti"', `"id":"${titleId}"`, '"scale":1.5']) expect(readback).toContain(field)
   expect(readback).not.toContain('caption-2')
   await expect.poll(async () => visualState(await persistedTimeline()), { timeout: DEFAULT_TIMEOUT_MS }).toEqual({
-    framing, textClips: [{ id: 'title-new', text: '归来', style: 'title', startFrame: 180, endFrame: 210, position, scale: 1.5, fontFamily: 'kaiti' }],
+    framing, textClips: [{ id: titleId, text: '归来', style: 'title', startFrame: 180, endFrame: 210, position, scale: 1.5, fontFamily: 'kaiti' }],
   })
   // The previous playhead can sit a frame before the newly placed title.
-  await clickOrFail(timelinePanel.locator('[data-text-clip-id="title-new"]'), '定位到新标题')
+  await clickOrFail(timelinePanel.locator(`[data-text-clip-id="${titleId}"]`), '定位到新标题')
   const renderedTitle = win.locator('.workbench-preview-player__text-layer').getByText('归来', { exact: true })
   await expect(renderedTitle).toBeVisible()
   await expect(renderedTitle).toHaveCSS('font-family', /Kaiti SC/)
@@ -365,18 +362,16 @@ try {
   await expect.poll(async () => visualState(await persistedTimeline()), { timeout: DEFAULT_TIMEOUT_MS }).toEqual(visualState(beforeVisual))
   await screenshotSettled(win, { path: path.join(shotsDir, '04c-visual-undone.png') })
 
-  // ⑤ 第二轮：三类新 op 同走一条链（转场 / 字幕 / 音频）
+  // ⑤ 第二轮：三种改动同走一条链（转场 / 字幕 / 音频）
   const authored = await proposePlan({
     prompt: '在镜头 2 和 3 之间加叠化，把第 2 镜字幕改成「他终于推开了门」，并把镜头 2 音量降 6dB、淡出半秒',
     readToolId: 'walk-read-2',
     planToolId: 'walk-ops-2',
-    plan: {
-      operations: [
-        { kind: 'transition', action: 'set', fromClipId: 'clip-b', toClipId: 'clip-c', type: 'dissolve', durationFrames: 15 },
-        { kind: 'text', action: 'edit', clipId: 'caption-2', text: '他终于推开了门' },
-        { kind: 'clip-audio', clipId: 'clip-b', audio: { gainDb: -6, fadeOutFrames: 15 } },
-      ],
-    },
+    edits: [
+      ['set_transitions', { items: [{ fromClipId: 'clip-b', toClipId: 'clip-c', type: 'dissolve', durationFrames: 15 }] }],
+      ['update_texts', { items: [{ clipId: 'caption-2', text: '他终于推开了门' }] }],
+      ['set_clip_properties', { items: [{ clipId: 'clip-b', gainDb: -6, fadeOutFrames: 15 }] }],
+    ],
     doneText: 'WALK_OPS_DONE：转场、字幕、音量都按计划改好了。',
   })
   const opsWire = await recorded(authored.received, '三类 op 的结果回到模型')

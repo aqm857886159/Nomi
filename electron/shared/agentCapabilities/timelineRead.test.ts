@@ -10,7 +10,7 @@ import {
   timelineReadInputForAlias,
   timelineReadPiInputSchemaForAlias,
 } from "./timelineRead";
-import { inAppTimelineOperationSchema } from "../timeline/timelineOperations";
+import { TIMELINE_TOOLS } from "../timeline/timelineTools";
 
 describe("timeline.read capability contract", () => {
   it("owns the four strict Pi projections", () => {
@@ -66,11 +66,13 @@ describe("timeline.read capability contract", () => {
 
   it.each([
     { action: 'style', style: 'title' }, { action: 'time', startFrame: 10, endFrame: 50 }, { action: 'layout', scale: 2 }, { action: 'remove' },
-  ])('改字幕的旧写法 $action：外部照旧收，应用内只有 edit 和 remove', (old) => {
+  ])('改字幕的旧写法 $action：外部照旧收，应用内没有动作这一格', (old) => {
     const op = { kind: 'text', clipId: 'caption-b', ...old }
-    expect([timelineOperationSchema, inAppTimelineOperationSchema].map((schema) => schema.safeParse(op).success)).toEqual([true, false])
-    const now = old.action === 'remove' ? { kind: 'remove', clipIds: ['caption-b'] } : { ...op, action: 'edit' }
-    expect([timelineOperationSchema, inAppTimelineOperationSchema].map((schema) => schema.safeParse(now).success)).toEqual([true, true])
+    expect([timelineOperationSchema.safeParse(op).success, TIMELINE_TOOLS.update_texts.schema.safeParse({ items: [op] }).success]).toEqual([true, false])
+    const { action, ...patch } = { clipId: 'caption-b', ...old }
+    const now = action === 'remove' ? { kind: 'remove', clipIds: ['caption-b'] } : { kind: 'text', action: 'edit', ...patch }
+    expect(timelineOperationSchema.safeParse(now).success).toBe(true)
+    expect(TIMELINE_TOOLS.update_texts.schema.safeParse({ items: [patch] }).success).toBe(action !== 'remove')
   })
 
   it('enforces framing and action-specific text fields in nested plans', () => {

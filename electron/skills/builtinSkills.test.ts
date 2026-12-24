@@ -176,7 +176,7 @@ describe("built-in skill packs", () => {
     const generation = fs.readFileSync(path.join(SKILLS_DIR, "workbench-generation", "SKILL.md"), "utf8");
     expect(generation).not.toMatch(/排时间轴：无对应动词|没有对应的动词/);
     expect(generation).toContain("read_timeline");
-    expect(generation).toContain("edit_timeline");
+    expect(generation).toContain("add_clips");
 
     for (const playbook of ["brand-promo", "drama-short"]) {
       const text = fs.readFileSync(path.join(SKILLS_DIR, playbook, "SKILL.md"), "utf8");

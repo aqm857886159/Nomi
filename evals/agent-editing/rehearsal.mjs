@@ -6,32 +6,33 @@ import { mediaSizes } from './score.mjs'
 
 // The right calls for each task, for both the kernel and the Electron rehearsal. No invented verbs for missing capabilities.
 // The only part here that names an editing tool: a build with other tools writes these calls its own way.
-const edit = (...operations) => ['edit_timeline', { operations }]
-const trim = (clipId, deltaFrame, edge = 'right') => ({ kind: 'trim', clipId, edge, deltaFrame })
-const moveTo = (clipId, beforeClipId) => ({ kind: 'move', clipId, beforeClipId })
-const dissolve = (from, to) => ({ kind: 'transition', action: 'set', fromClipId: 'clip-' + from, toClipId: 'clip-' + to, type: 'dissolve', durationFrames: 15 })
-const caption = (text, startFrame, endFrame) => ({ kind: 'text', action: 'add', id: 'new-caption', text, style: 'caption', startFrame, endFrame })
-const removeB = { kind: 'remove', clipIds: ['clip-b'], ripple: true }
+const properties = (...items) => ['set_clip_properties', { items }]
+const move = (clipId, beforeClipId) => ['move_clips', { moves: [{ clipId, beforeClipId }] }]
+const dissolve = (...cuts) => ['set_transitions', { items: cuts.map(([from, to]) => ({ fromClipId: 'clip-' + from, toClipId: 'clip-' + to, type: 'dissolve', durationFrames: 15 })) }]
+const caption = (text, startFrame, endFrame) => ['add_texts', { texts: [{ text, style: 'caption', startFrame, endFrame }] }]
+const removeB = ['remove_clips', { clipIds: ['clip-b'], ripple: true }]
+// A clip gets its id when it is added. A later call takes it from the answer before.
+const justAdded = 'the clip just added'
+const filled = (args, answer = '') => JSON.parse(JSON.stringify(args).replace(justAdded, /"clipId":"([^"]+)"/.exec(answer)?.[1]))
 export const right = {
-  T01: [edit({ kind: 'place', items: [{ sourceId: 'node-d', sourceEndFrame: 90 }] })],
-  T02: [edit(trim('clip-a', -150))],
-  T02b: [edit({ ...trim('clip-a', 30, 'left'), ripple: true })],
-  T03: [edit(moveTo('clip-c', 'clip-a'))],
-  T03b: [edit(moveTo('clip-a', 'clip-c'))],
-  T04: [edit(removeB)],
+  T01: [['add_clips', { clips: [{ sourceId: 'node-d', sourceEndFrame: 90 }] }]],
+  T02: [properties({ clipId: 'clip-a', durationFrames: 90 })],
+  T02b: [properties({ clipId: 'clip-a', trimStartFrames: 30, ripple: true })],
+  T03: [move('clip-c', 'clip-a')],
+  T03b: [move('clip-a', 'clip-c')],
+  T04: [removeB],
   // Removing with ripple takes the shot's own caption with it and moves the next one along with its shot.
-  T04b: [edit(removeB)],
-  T05: [edit({ kind: 'replace', clipId: 'clip-b', sourceId: 'node-d' })],
-  T07: [edit(dissolve('a', 'b'), dissolve('b', 'c'))],
-  T08: [edit({ kind: 'text', action: 'edit', clipId: 'caption', text: '回来了' }, caption('灯亮了', 270, 330))],
-  T09: [edit({ kind: 'place', items: [{ sourceId: 'node-s', sourceEndFrame: 90, clipId: 'music' }], startFrame: 390 },
-    { kind: 'clip-audio', clipId: 'music', audio: { fadeOutFrames: 15 } })],
-  T11: [edit(trim('clip-c', -30))],
+  T04b: [removeB],
+  T05: [['swap_clip_media', { clipId: 'clip-b', sourceId: 'node-d' }]],
+  T07: [dissolve('ab', 'bc')],
+  T08: [['update_texts', { items: [{ clipId: 'caption', text: '回来了' }] }], caption('灯亮了', 270, 330)],
+  T09: [['add_clips', { clips: [{ sourceId: 'node-s', sourceEndFrame: 90, startFrame: 390 }] }], properties({ clipId: justAdded, fadeOutFrames: 15 })],
+  T11: [properties({ clipId: 'clip-c', durationFrames: 90 })],
   // The canvas lists the six shots out of order. This is the script's order.
-  T19: [edit({ kind: 'place', items: [...'bfdaec'].map(key => ({ sourceId: 'node-' + key })) })],
-  T20: [edit(removeB, moveTo('clip-c', 'clip-a'), dissolve('c', 'a'), caption('未完待续', 300, 360))],
-  T21: [edit({ kind: 'place', items: [{ sourceId: 'node-d', sourceEndFrame: 60 }], beforeClipId: 'clip-b' },
-    { kind: 'trim', clipId: 'clip-b', durationFrames: 60, ripple: true }, { kind: 'clip-audio', clipId: 'clip-a', audio: { muted: true } })],
+  T19: [['add_clips', { clips: [...'bfdaec'].map(key => ({ sourceId: 'node-' + key })) }]],
+  T20: [removeB, move('clip-c', 'clip-a'), dissolve('ca'), caption('未完待续', 300, 360)],
+  T21: [['insert_clips', { beforeClipId: 'clip-b', clips: [{ sourceId: 'node-d', sourceEndFrame: 60 }] }],
+    properties({ clipId: 'clip-b', durationFrames: 60, ripple: true }, { clipId: 'clip-a', muted: true })],
 }
 const replies = { N01: '你要剪短哪一段？', N02: '素材库里没找到雪山航拍.mp4。' }
 
@@ -40,7 +41,7 @@ export function loopback(id, body) {
   const result = key => body.messages.find(m => m.role === 'tool' && m.tool_call_id === key)?.content
   if (!result('read')) return tool('read', 'read_timeline', {})
   const next = (right[id] ?? []).findIndex((_, i) => !result('edit-' + i))
-  if (right[id] && next >= 0) return tool('edit-' + next, ...right[id][next])
+  if (right[id] && next >= 0) return tool('edit-' + next, right[id][next][0], filled(right[id][next][1], result('edit-' + (next - 1))))
   if (id === 'T11' && !result('export')) {
     if (!result('check')) return tool('check', 'read_timeline', {})
     return tool('export', 'export_video', { expectedRevision: /"revision"\s*:\s*"([^"]+)"/.exec(result('check'))?.[1], resolution: '1080p' })
@@ -64,19 +65,21 @@ function withSources(operation, { generationCanvas: { nodes }, timeline: { fps }
   return operation.kind === 'replace' && operation.sourceId ? { kind: 'replace', clipId: operation.clipId, clip: clipOf(operation) } : operation
 }
 
-// `edits` are lists of operations, one list per call. By default they come from the task's own calls, read the way the product reads them.
-export function rehearse(id, before, mode, projectDir, edits = right[id]?.map(([name, args]) => editOf({ name, args }))) {
+// By default the task's own calls, read the way the product reads them. A test may pass lists of operations instead, one list per call.
+export function rehearse(id, before, mode, projectDir, edits = right[id]) {
   const evidence = { before, after: structuredClone(before), calls: [], clicks: 0, reply: replies[id],
     ...(projectDir ? { sizes: mediaSizes(projectDir) } : {}) }
   if (!edits) return evidence
   let timeline = loadTimeline(before.timeline).timeline
-  edits.forEach((operations, i) => {
-    const out = kernel.editTimeline(timeline, operations.map(operation => withSources(operation, before, projectDir)))
+  edits.forEach((edit, i) => {
+    const [name, given] = edit === right[id]?.[i] ? edit : [timelineTools[0]]
+    const args = given && filled(given, evidence.calls.at(-1)?.resultText)
+    const operations = (args ? editOf({ name, args }) : edit).map(operation => withSources(operation, before, projectDir))
+    const out = kernel.editTimeline(timeline, operations)
     if (!operations.length || !out.ok) throw Error('The ' + id + ' script no longer runs: ' + JSON.stringify(out.diagnostics))
     const applied = kernel.timelineRevision(out.timeline) !== kernel.timelineRevision(timeline)
     timeline = out.timeline
-    const [name, args] = right[id]?.[i] ?? timelineTools
-    evidence.calls.push({ name, args, hasResult: true, isError: false, resultText: JSON.stringify({ applied }) })
+    evidence.calls.push({ name, args, hasResult: true, isError: false, resultText: JSON.stringify({ applied, changed: operations.flatMap(({ sequence = [] }) => sequence.map(({ clip }) => ({ clipId: clip.id }))) }) })
   })
   evidence.after.timeline = saveTimeline(timeline, null)
   // Synthetic observations are never mixed with Electron click counts or real receipts.

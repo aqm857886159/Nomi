@@ -182,7 +182,7 @@ describe("looking up an id the media library does not have", () => {
     const failure = await whatTheAgentReads(assetId);
     expect(failure.code).toBe("media_not_found");
     expect(failure.message).toContain(which);
-    expect(failure.message).toContain(`write ${assetId} as sourceId in edit_timeline`);
+    expect(failure.message).toContain(`write ${assetId} as sourceId when you put it on the timeline`);
     expect(JSON.stringify(failure)).not.toMatch(/paid|approval|capability_execution_failed/i);
   });
 

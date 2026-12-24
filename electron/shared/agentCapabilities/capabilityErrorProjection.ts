@@ -1,6 +1,7 @@
 import type { LaneToolPublicIssue } from "../agentLane/laneToolFailureEnvelope";
 import { generationProblemOf, type GenerationProblem } from "../generationProblem";
 import { MCP_READ_TOOL_NAME } from "./mcpTransportNames";
+import { isTimelineTool } from "../timeline/timelineTools";
 import { redactKernel } from "../redaction/redactKernel";
 import { DOCUMENT_POSITION_UNAVAILABLE_ADVICE } from "../surfacePortBinding";
 
@@ -113,7 +114,7 @@ export function inferTargetSurfaceForTool(
   if (normalized) return normalized;
   if (!toolName) return undefined;
   const name = toolName.toLowerCase();
-  if (/timeline|export|edit_plan|undo_timeline/.test(name)) return "preview";
+  if (isTimelineTool(name) || /timeline|export|edit_plan/.test(name)) return "preview";
   if (/storyboard|propose_storyboard_plan|patch_shots/.test(name)) return "storyboard";
   if (/canvas|shot|generate|director|node_text|artifact/.test(name)) return "generation";
   if (/document|script|append_to_end|insert_at_cursor/.test(name)) return "creation";
@@ -318,8 +319,8 @@ const PROJECTION_SPECS = {
     external: {
       zhLine: '素材库里没有这个编号。',
       enLine: 'The media library has nothing with this id.',
-      zhSteps: ['画布镜头的编号不用在这里查，直接写进 edit_timeline 的 sourceId。要找素材就按名字搜'],
-      enSteps: ['A canvas shot needs no lookup here: write its id as sourceId in edit_timeline. To find media, search by name'],
+      zhSteps: ['画布镜头的编号不用在这里查，放上时间轴时直接写进 sourceId。要找素材就按名字搜'],
+      enSteps: ['A canvas shot needs no lookup here: write its id as sourceId when you put it on the timeline. To find media, search by name'],
     },
     modelMessage: (toolName) => `${toolName} has no library media with this id (media_not_found).`,
     nextAction: "Do not look this id up again. If it is a canvas shot, use it as said above; otherwise search by name with query.",

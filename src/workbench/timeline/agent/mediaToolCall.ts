@@ -325,7 +325,7 @@ async function requireMedia(assetId: string, runtime: MediaToolRuntime, boundPro
   const asset = (await mediaAssets(runtime, boundProjectId, signal)).find((candidate) => candidate.id === assetId)
   if (asset) return asset
   const fields = shot
-    ? `${assetId} is ${shot.resultId ? 'a version of ' : ''}canvas shot ${shot.node.id} "${shot.node.title}", not library media. It needs no lookup: write ${assetId} as sourceId in edit_timeline.`
+    ? `${assetId} is ${shot.resultId ? 'a version of ' : ''}canvas shot ${shot.node.id} "${shot.node.title}", not library media. It needs no lookup: write ${assetId} as sourceId when you put it on the timeline.`
     : `Nothing is called ${assetId}, in the library or on the canvas.`
   throw Object.assign(new Error(`media_not_found: ${fields}`), { code: 'media_not_found', fields })
 }

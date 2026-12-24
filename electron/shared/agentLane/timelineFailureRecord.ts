@@ -1,4 +1,4 @@
-// `edit_timeline` 失败时我们自己多记的那两格：哪种操作、真正的原因。两格都是闭合词表里的固定词，
+// 改时间轴失败时我们自己多记的那两格：哪种操作、真正的原因。两格都是闭合词表里的固定词，
 // 不带创作者写的字、不带入参。模型和外部客户端看到的公开码不变——约 40 种原因今天共用
 // `capability_execution_failed`，这里只让我们的失败记录分得开。
 import { TIMELINE_OPERATIONS, TIMELINE_REFUSAL_CODES, type RefusalCode } from "../timeline/timelineOperations";

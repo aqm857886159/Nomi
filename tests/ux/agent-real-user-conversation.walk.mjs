@@ -8,7 +8,7 @@ import { stationTimeout } from './_station-budget.mjs'
 // 最后去剪辑面让 Nomi 加一条片头字幕。
 //
 // 这条走查同时是审批分档、队列/插队/停止、模式弹层单一语义 owner 三件事的运行时证据：
-//   · reversible_local 的 edit_timeline → 不出卡，直接落盘（2026-12-22 起不先问）；
+//   · reversible_local 的改时间轴 → 不出卡，直接落盘（2026-12-22 起不先问）；
 //   · irreversible（delete_from_canvas）→ 只给「这次」，并且必须画出边界行；
 //   · reversible_local 且不需读计划的（draft_shots 建草稿）→ safe-auto 下**不出卡**，
 //     但写入必须真的发生（先证探针会亮，再断言它不亮，避免空洞通过）。
@@ -72,7 +72,6 @@ const TIMELINE_READ_CALL = 'k-timeline-read-1'
 const TIMELINE_PLAN_CALL = 'k-timeline-plan-1'
 const TIMELINE_ASK = 'K_TL：片头加一条字幕「汤先到，人后到」，前两秒。'
 const TIMELINE_REPLY = 'K_TL_DONE：片头字幕加好了。'
-const CAPTION_ID = 'k-caption-1'
 const CAPTION_TEXT = '汤先到，人后到'
 
 const AFTER_DELETE_ASK = 'K_AFTER：旧对话删掉了，我还能接着跟你说话吗？'
@@ -599,19 +598,13 @@ try {
   note(`剪辑面工具目录：${toolNames(readWire.body).join(', ')}`)
   expect(toolNames(readWire.body), '剪辑面必须摆出时间轴读写链')
     .toContain('read_timeline')
-  // afe85411d8（2026-09-14，20 动词、不留别名）：`apply_edit_plan` → `edit_timeline`、`undo_timeline_edit` → `undo`（timeline.write）。
-  expect(toolNames(readWire.body), '时间轴写工具常驻，改动可撤、不先问').toContain('edit_timeline')
+  expect(toolNames(readWire.body), '时间轴写工具常驻，改动可撤、不先问').toContain('add_texts')
   const planWire = await recorded(planCall.received, 'timeline plan request')
-  expect(toolNames(planWire.body)).toEqual(expect.arrayContaining(['edit_timeline', 'undo']))
+  expect(toolNames(planWire.body)).toEqual(expect.arrayContaining(['add_texts', 'undo']))
   planCall.release({
-    // 模型只写操作：编号、摘要、版本都由宿主补（`withTimelineHost`）。
-    type: 'tool', id: TIMELINE_PLAN_CALL, name: 'edit_timeline',
-    args: {
-      operations: [{
-        kind: 'text', action: 'add', id: CAPTION_ID, text: CAPTION_TEXT,
-        style: 'caption', startFrame: 0, endFrame: 60,
-      }],
-    },
+    // 编号、摘要、版本都由宿主补（`withTimelineHost`）。
+    type: 'tool', id: TIMELINE_PLAN_CALL, name: 'add_texts',
+    args: { texts: [{ text: CAPTION_TEXT, style: 'caption', startFrame: 0, endFrame: 60 }] },
   })
 
   const planResultWire = await recorded(planResult.received, 'timeline plan tool-result request')
@@ -697,7 +690,7 @@ try {
   }
   expect(await persistedCaptions(), '重启后落盘的片头字幕必须还在').toContain(CAPTION_TEXT)
   await clickOrFail(win.locator('nav.nomi-stepper [data-mode="preview"]'), '重启后进入剪辑面')
-  await expect(win.locator(`.workbench-timeline-text-clip[data-text-clip-id="${CAPTION_ID}"]`),
+  await expect(win.locator('.workbench-timeline-text-clip').filter({ hasText: CAPTION_TEXT }),
     '重启后片头字幕必须仍画在时间轴上').toContainText(CAPTION_TEXT)
   await walk.snap('14-cold-restart-state-survives')
   note(`冷重启：誊本、${nodesBeforeRestart.length} 个画布节点、片头字幕（UI + 落盘）全都还在`)

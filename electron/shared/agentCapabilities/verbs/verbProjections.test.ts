@@ -174,16 +174,16 @@ describe("覆盖：每一份声明出来的宿主自补值都被上面那三条�
 describe("改时间轴的工具：模型只写自己那几个字段，其余都由宿主补——有的凭这次调用就够，版本要问那条对话", () => {
   it.each(Object.values(TIMELINE_TOOLS).map(({ name, schema }) => [name, schema] as const))("%s 的参数里没有宿主补的那几样", (_name, schema) => {
     const hostKeys = objectFieldKeys(timelineWriteSemanticInputSchema.options[0], "timeline apply host");
-    expect(objectFieldKeys(schema, "tool").filter((field) => hostKeys.includes(field) && field !== "operations")).toEqual([]);
+    expect(objectFieldKeys(schema, "tool").filter((field) => hostKeys.includes(field))).toEqual([]);
   });
 
   it("补完重过同一份宿主 schema，一个字节不变；少了补的那几样过不了", () => {
     const operations = [{ kind: "move", clipId: "clip-1", startFrame: 0 }];
-    const { args, toolName } = withTimelineHost(verbToTransportCall({ toolCallId: "call-1", toolName: "edit_timeline", args: { operations } }, [])!.call as TimelineVerbCall,
+    const { args, toolName } = withTimelineHost(verbToTransportCall({ toolCallId: "call-1", toolName: "move_clips", args: { moves: [{ clipId: "clip-1", startFrame: 0 }] } }, [])!.call as TimelineVerbCall,
       { revision: "revision-1", lastChange: () => "unused" });
     expect(toolName).toBe(TIMELINE_WRITE_ALIASES.applyPlan);
     expect(timelineWriteInputForAlias(TIMELINE_WRITE_ALIASES.applyPlan, args)).toEqual({ operation: "apply_edit_plan", ...args });
-    expect(args).toEqual({ planId: "plan-call-1", summary: "edit_timeline", baseRevision: "revision-1", operations, from: [["operations[0]"]] });
+    expect(args).toEqual({ planId: "plan-call-1", summary: "move_clips", baseRevision: "revision-1", operations, from: [["moves[0]"]] });
     expect(timelineWriteSemanticInputSchema.options[0].safeParse({ operation: "apply_edit_plan", operations }).success).toBe(false);
   });
 });

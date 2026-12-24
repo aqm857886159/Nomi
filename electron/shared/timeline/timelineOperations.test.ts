@@ -39,14 +39,17 @@ describe("做不成时叫模型怎么办", () => {
       for (const inner of [node._def.schema, node._def.innerType, node._def.type, ...(node._def.options ?? [])]) fieldsOf(inner, out);
       return out;
     };
+    const cannot: string[] = [];
     for (const [kind, { forms, refusals, tools }] of Object.entries(TIMELINE_OPERATIONS)) {
       const fields = fieldsOf(undefined);
       forms.forEach((form) => fieldsOf(form, fields));
       const writable = [[kind, fields], ...tools.map((name) => [name, fieldsOf(TIMELINE_TOOLS[name].schema)])] as [string, Set<string>][];
       for (const code of Object.keys(refusals)) {
         const named = everyStep(code).match(/\b[a-z]+[A-Z]\w*/g) ?? [];
-        for (const [name, has] of writable) expect(named.filter((field) => !has.has(field)), `${name} ${code}`).toEqual([]);
+        for (const [name, has] of writable) if (named.some((field) => !has.has(field))) cannot.push(`${name} ${code}`);
       }
     }
+    // add_clips 只往后接或给起点，从来不写「插在谁前面」，这一句它碰不到。
+    expect(cannot).toEqual(["add_clips before_needs_picture"]);
   });
 });

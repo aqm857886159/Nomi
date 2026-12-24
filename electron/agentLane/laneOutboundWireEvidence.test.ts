@@ -108,9 +108,9 @@ beforeAll(async () => { tools = await declarations() })
 it('accounts for both profiles, native factories, shared verb identities and the group selector', () => {
   const mcp = MCP_TOOL_RESOLVER.list().map(tool => tool.name)
   expect([LANE_MODEL_TOOL_CATALOG.length, LANE_DEFERRED_TOOL_CATALOG.length, LANE_NATIVE_TOOL_CATALOG.length, mcp.length])
-    .toEqual([10, 14, 1, 26])
-  expect(new Set([...published.keys(), ...mcp]).size).toBe(51)
-  expect(new Set([...tools.map(t => t.name), ...mcp]).size).toBe(60)
+    .toEqual([10, 23, 1, 26])
+  expect(new Set([...published.keys(), ...mcp]).size).toBe(60)
+  expect(new Set([...tools.map(t => t.name), ...mcp]).size).toBe(69)
   expect(tools.filter(t => !published.has(t.name)).map(t => t.name))
     .toEqual([...LANE_WINDOWS_CODING_TOOL_NAMES, 'nomi_request_tools'])
   expect(tools.filter(t => t.constrainedSampling).map(t => t.name)).toEqual(preferred)
@@ -151,7 +151,7 @@ it('accounts for both profiles, native factories, shared verb identities and the
     'read_script', 'read_timeline', 'read_transcript', 'write_script'])
   expect(new Set(inputs.map(([name]) => name))).toEqual(new Set(published.keys()))
   expect(inputs.filter(row => row[3] === 'normal').map(row => row[0])).toEqual(Object.keys(optional))
-  expect(new Set(inputs.map(([name, id]) => name + '/' + id)).size).toBe(112)
+  expect(new Set(inputs.map(([name, id]) => name + '/' + id)).size).toBe(106)
   for (const name of published.keys()) {
     const samples = inputs.filter(row => row[0] === name)
     expect(new Set(samples.map(row => row[4] === 'ok')), name).toEqual(new Set([true, false]))
@@ -184,7 +184,7 @@ function checkSchemas(rows: WireTool[], protocol: number, enabled: boolean) {
   expect(rows.map(t => t.name).sort()).toEqual(tools.map(t => t.name).sort())
   for (const name of published.keys()) {
     const schema = rows.find(row => row.name === name)!.parameters
-    if (name !== 'stage_shot' && name !== 'edit_timeline') {
+    if (name !== 'stage_shot') {
       expect(JSON.stringify(schema), name).not.toMatch(/"\$(?:defs|ref)":/)
       continue
     }
@@ -227,13 +227,11 @@ function checkSchemas(rows: WireTool[], protocol: number, enabled: boolean) {
     const normal = protocol === 3 ? { ...source, required: source.required ?? [] } : source
     expect(row.parameters, name).toStrictEqual(strict ? strictProjection(source) : normal)
   }
-  const timeline = rows.find(t => t.name === 'edit_timeline')!
   for (const value of ['', ' \n']) {
-    const move = { kind: 'move', clipId: 'c', startFrame: 0 }
-    expect(wireAccepts(timeline, { operations: [{ ...move, clipId: value }] })).toBe(false)
-    expect(wireAccepts(timeline, { operations: [{ kind: 'text', action: 'edit', clipId: 'c', text: value }] })).toBe(false)
+    expect(wireAccepts(rows.find(t => t.name === 'move_clips')!, { moves: [{ clipId: value, startFrame: 0 }] })).toBe(false)
+    expect(wireAccepts(rows.find(t => t.name === 'update_texts')!, { items: [{ clipId: 'c', text: value }] })).toBe(false)
   }
-  expect(identical).toBe(protocol === 3 ? (enabled ? 11 : 15) : (enabled ? 17 : 25))
+  expect(identical).toBe(protocol === 3 ? (enabled ? 20 : 24) : (enabled ? 26 : 34))
 }
 
 function wireAccepts(tool: WireTool, args: JsonObject): boolean {
@@ -291,10 +289,10 @@ function checkCorpus(rows: WireTool[], enabled: boolean) {
   // Optional scope:null is dropped on normal schemas. In strict mode pi can coerce "" to
   // the null branch of outputName or changeId, but the actual pattern must still reject that string.
   expect(coercions).toEqual(enabled ? ['undo/blank', 'export_video/blank'] : ['read_script/null'])
-  expect([inputs.length, rawGap, preparedGap, reverse]).toEqual(enabled ? [112, 28, 31, 9] : [112, 27, 30, 2])
+  expect([inputs.length, rawGap, preparedGap, reverse]).toEqual(enabled ? [106, 28, 31, 9] : [106, 27, 30, 2])
   expect(gaps).toEqual({
     ...(enabled ? { read_script: 1 } : {}), read_timeline: 2, arrange_canvas: 3, stage_shot: 5, look_at_media: 4,
-    read_transcript: 1, draft_shots: 10, edit_timeline: 4, delete_from_canvas: 1,
+    read_transcript: 1, draft_shots: 10, move_clips: 1, set_clip_properties: 1, swap_clip_media: 1, update_texts: 1, delete_from_canvas: 1,
   })
 }
 
@@ -444,34 +442,28 @@ const inputs: Sample[] = [
   ['draft_shots', 'same', {"shots":[{"prompt":"x","durationSec":2,"parameters":{"duration":2}}]}, 'both', 'ok', '时长一致'],
   ['generate', 'plan', {"operationId":"o"}, 'both', 'ok', '计划号非空'],
   ['generate', 'shot', {"operationId":"o","shotIds":[""]}, 'neither', 'too_small:shotIds.0', '镜号为空'],
-  ['edit_timeline', 'move', {"operations":[{"kind":"move","clipId":"c","startFrame":0}]}, 'both', 'ok', '分支字段齐全'],
-  ['edit_timeline', 'move-bad', {"operations":[{"kind":"move","clipId":"c"}]}, 'both', 'custom:operations.0', 'startFrame 和 beforeClipId 都没填'],
-  ['edit_timeline', 'place', {"operations":[{"kind":"place","items":[{"sourceId":"s"}]}]}, 'both', 'ok', '分支字段齐全'],
-  ['edit_timeline', 'place-bad', {"operations":[{"kind":"place"}]}, 'neither', 'invalid_union:operations.0', '缺 items'],
-  ['edit_timeline', 'remove', {"operations":[{"kind":"remove","clipId":"c"}]}, 'both', 'ok', '分支字段齐全'],
-  ['edit_timeline', 'remove-bad', {"operations":[{"kind":"remove"}]}, 'neither', 'invalid_union:operations.0', '缺 clipId 或 clipIds'],
-  ['edit_timeline', 'split', {"operations":[{"kind":"split","clipId":"c","atFrame":1}]}, 'both', 'ok', '分支字段齐全'],
-  ['edit_timeline', 'split-bad', {"operations":[{"kind":"split","clipId":"c"}]}, 'neither', 'invalid_union:operations.0', '缺 atFrame'],
-  ['edit_timeline', 'trim', {"operations":[{"kind":"trim","clipId":"c","edge":"left","deltaFrame":1}]}, 'both', 'ok', '分支字段齐全'],
-  ['edit_timeline', 'trim-bad', {"operations":[{"kind":"trim","clipId":"c","deltaFrame":1}]}, 'neither', 'invalid_union:operations.0', '缺 edge'],
-  ['edit_timeline', 'replace', {"operations":[{"kind":"replace","clipId":"c","sourceId":"s"}]}, 'both', 'ok', '分支字段齐全'],
-  ['edit_timeline', 'replace-bad', {"operations":[{"kind":"replace","sourceId":"s"}]}, 'neither', 'invalid_union:operations.0', '缺 clipId'],
-  ['edit_timeline', 'trim-ripple', {"operations":[{"kind":"trim","clipId":"c","edge":"right","deltaFrame":-1,"ripple":true}]}, 'both', 'ok', '裁短并合拢'],
-  ['edit_timeline', 'ripple', {"operations":[{"kind":"ripple","fromFrame":1,"deltaFrame":1}]}, 'neither', 'invalid_union:operations.0', '只给外部客户端'],
-  ['edit_timeline', 'source-window', {"operations":[{"kind":"source-window","clipId":"c","sourceStartFrame":0,"sourceEndFrame":9}]}, 'neither', 'invalid_union:operations.0', '只给外部客户端'],
-  ['edit_timeline', 'transition', {"operations":[{"kind":"transition","action":"set","fromClipId":"c","toClipId":"d","type":"cut"}]}, 'both', 'ok', '分支字段齐全'],
-  ['edit_timeline', 'transition-bad', {"operations":[{"kind":"transition","action":"set","fromClipId":"c","toClipId":"d"}]}, 'neither', 'invalid_union:operations.0', '设置缺 type'],
-  ['edit_timeline', 'text', {"operations":[{"kind":"text","action":"edit","clipId":"c","text":"x","style":"title","startFrame":0,"endFrame":9,"scale":1}]}, 'both', 'ok', '分支字段齐全'],
-  ['edit_timeline', 'text-bad', {"operations":[{"kind":"text","action":"edit","clipId":"c"}]}, 'both', 'custom:operations.0', '一样都没改'],
-  ['edit_timeline', 'clip-audio', {"operations":[{"kind":"clip-audio","clipId":"c","audio":{"muted":true}}]}, 'both', 'ok', '分支字段齐全'],
-  ['edit_timeline', 'clip-audio-bad', {"operations":[{"kind":"clip-audio","clipId":"c","audio":{}}]}, 'both', 'custom:operations.0.audio', '空音频补丁'],
-  ['edit_timeline', 'clip-framing', {"operations":[{"kind":"clip-framing","clipId":"c","framing":{"scale":1}}]}, 'both', 'ok', '分支字段齐全'],
-  ['edit_timeline', 'clip-framing-bad', {"operations":[{"kind":"clip-framing","clipId":"c","framing":{}}]}, 'both', 'custom:operations.0.framing', '空构图补丁'],
-  ['edit_timeline', 'transition-action', {"operations":[{"kind":"transition","fromClipId":"c","toClipId":"d","action":"layout"}]}, 'neither', 'invalid_union:operations.0', '转场动作越界'],
-  ['edit_timeline', 'transition-remove', {"operations":[{"kind":"transition","fromClipId":"c","toClipId":"d","action":"remove","type":"cut"}]}, 'neither', 'unrecognized_keys:operations.0', '移除禁带 type'],
-  ['edit_timeline', 'text-old', {"operations":[{"kind":"text","action":"layout","clipId":"c","scale":1}]}, 'neither', 'invalid_union:operations.0', '旧写法'],
-  ['edit_timeline', 'text-by-part', {"operations":[{"kind":"text","action":"remove","clipId":"c"}]}, 'neither', 'invalid_union:operations.0', '只给外部客户端，应用内用 remove'],
-  ['edit_timeline', 'move-extra', {"operations":[{"kind":"move","clipId":"c","startFrame":1,"atFrame":1}]}, 'neither', 'unrecognized_keys:operations.0', '混入切分字段'],
+  ['add_clips', 'end', {"clips":[{"sourceId":"s"}]}, 'both', 'ok', '只写来源'],
+  ['add_clips', 'empty', {"clips":[]}, 'neither', 'too_small:clips', '至少一段'],
+  ['insert_clips', 'before', {"beforeClipId":"c","clips":[{"sourceId":"s"}]}, 'both', 'ok', '写了插在谁前面'],
+  ['insert_clips', 'where', {"clips":[{"sourceId":"s"}]}, 'neither', 'invalid_type:beforeClipId', '没写插在谁前面'],
+  ['move_clips', 'frame', {"moves":[{"clipId":"c","startFrame":0}]}, 'both', 'ok', '声音和文字写起点'],
+  ['move_clips', 'order', {"moves":[{"clipId":"c","beforeClipId":"end"}]}, 'both', 'ok', '画面写在谁前面'],
+  ['move_clips', 'neither', {"moves":[{"clipId":"c"}]}, 'both', 'custom:moves.0', '两种位置都没写'],
+  ['move_clips', 'extra', {"moves":[{"clipId":"c","startFrame":1,"atFrame":1}]}, 'neither', 'unrecognized_keys:moves.0', '混入切分字段'],
+  ['remove_clips', 'ripple', {"clipIds":["c","t"],"ripple":true}, 'both', 'ok', '画面和文字一起删并合拢'],
+  ['remove_clips', 'one', {"clipId":"c"}, 'neither', 'invalid_type:clipIds', '只收一组编号'],
+  ['split_clips', 'one', {"splits":[{"clipId":"c","atFrame":1}]}, 'both', 'ok', '写了切在哪'],
+  ['split_clips', 'where', {"splits":[{"clipId":"c"}]}, 'neither', 'invalid_type:splits.0.atFrame', '没写切在哪'],
+  ['set_clip_properties', 'mixed', {"items":[{"clipId":"c","durationFrames":90,"ripple":true,"gainDb":-6,"fit":"cover"}]}, 'both', 'ok', '长度、声音、取景一起写'],
+  ['set_clip_properties', 'nothing', {"items":[{"clipId":"c","ripple":true}]}, 'both', 'custom:items.0', '一样都没改'],
+  ['swap_clip_media', 'source', {"clipId":"c","sourceId":"s"}, 'both', 'ok', '换成别的素材'],
+  ['swap_clip_media', 'nothing', {"clipId":"c"}, 'both', 'custom:', '没写换成什么'],
+  ['set_transitions', 'cut', {"items":[{"fromClipId":"c","toClipId":"d","type":"cut"}]}, 'both', 'ok', '去掉转场'],
+  ['set_transitions', 'type', {"items":[{"fromClipId":"c","toClipId":"d"}]}, 'neither', 'invalid_type:items.0.type', '没写哪种转场'],
+  ['add_texts', 'caption', {"texts":[{"text":"x","startFrame":0,"endFrame":9,"style":"caption"}]}, 'both', 'ok', '起止和样式齐全'],
+  ['add_texts', 'blank', {"texts":[{"text":" ","startFrame":0,"endFrame":9,"style":"caption"}]}, 'neither', 'too_small:texts.0.text', '去空白后没有字'],
+  ['update_texts', 'wording', {"items":[{"clipId":"t","text":"x","y":0.8}]}, 'both', 'ok', '只写要改的'],
+  ['update_texts', 'nothing', {"items":[{"clipId":"t"}]}, 'both', 'custom:items.0', '一样都没改'],
   ['undo', 'latest', {}, 'normal', 'ok', '不点名就是最近一次'],
   ['undo', 'named', {"changeId":"canvas:v1:c"}, 'both', 'ok', '点名撤哪一次'],
   ['undo', 'blank', {"changeId":""}, 'neither', 'too_small:changeId', '变更号为空'],

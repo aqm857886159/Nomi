@@ -1,0 +1,289 @@
+// 从模型那扇门进：调一个改时间轴的工具，看时间轴真的变成什么样、模型读到什么回执、被拒时读到哪句话。只有列素材库和打开媒体文件这两步是替身。
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { useGenerationCanvasStore } from '../../src/workbench/generationCanvas/store/generationCanvasStore'
+import { executeTimelineWriteTarget, type TimelineWriteTargetExecution } from '../../src/workbench/timeline/agent/timelineCapabilityTarget'
+import { timelineRevision } from '../../src/workbench/timeline/kernel/timelineKernel'
+import { loadTimeline } from '../../src/workbench/timeline/kernel/timelineSavedForm'
+import { useWorkbenchStore } from '../../src/workbench/workbenchStore'
+import type { z } from 'zod'
+import { toPublishedJsonSchema } from '../shared/agentCapabilities/modelVisibleJsonSchema'
+import { timelineEditPlanModelSchema } from '../shared/agentCapabilities/timelineRead'
+import { TIMELINE_TOOLS, type TimelineToolName } from '../shared/timeline/timelineTools'
+import { clips, openTimelineLane, seedTimeline, shot, texts, timeline } from '../../tests/setup/timelineLane'
+
+const LENGTHS: Record<string, number> = { a: 15, b: 5, c: 15, d: 15, e: 15, f: 15, short: 3, s: 12 }
+const secondsOf = (url: string) => LENGTHS[/\/([a-z]+)\.\w+$/.exec(url)?.[1] ?? ''] ?? null
+vi.mock('../../src/media/videoDurationProbe', () => ({
+  readVideoMetadata: async (url: string) => { const durationSeconds = secondsOf(url); return durationSeconds ? { durationSeconds, aspectRatio: 16 / 9 } : null },
+  readImageAspectRatio: async (url: string) => url.includes('gone') ? null : 16 / 9,
+}))
+const SOUND = { id: 'asset-9', name: '雨声.mp3', kind: 'audio', projectId: 'project-a', renderUrl: 'nomi-local://asset/project-a/s.mp3', relativePath: 'assets/s.mp3',
+  dto: { id: 'asset-9', name: '雨声.mp3', projectId: 'project-a', data: { mediaType: 'audio', url: 'nomi-local://asset/project-a/s.mp3', relativePath: 'assets/s.mp3' } } }
+vi.mock('../../src/workbench/timeline/agent/mediaToolCall', async (original) => ({ ...await original<object>(), projectMediaAssets: async () => [SOUND] }))
+vi.mock('../../src/media/audioDurationProbe', () => ({ readAudioDurationSeconds: async (url: string) => secondsOf(url) }))
+
+type Args<T extends TimelineToolName> = z.input<(typeof TIMELINE_TOOLS)[T]['schema']>
+type Receipt = { changed: { op: string; clipId: string; startFrame: number; endFrame: number }[]; notes?: string[] }
+/** 做成了的一次，交回回执。 */
+async function edit<T extends TimelineToolName>(tool: T, args: Args<T>): Promise<Receipt> {
+  const outcome = await (await openTimelineLane()).call(tool, args)
+  if (!outcome.ok) throw new Error(JSON.stringify(outcome))
+  return JSON.parse(outcome.text) as Receipt
+}
+/** 被拒的一次，交回模型读到的那句话；顺带确认时间轴一处没动。 */
+async function refusal<T extends TimelineToolName>(tool: T, args: Args<T>): Promise<string> {
+  const [before, undoable] = [timelineRevision(timeline()), useWorkbenchStore.getState().timelineHistory.entries.pastStates.length]
+  const outcome = await (await openTimelineLane()).call(tool, args)
+  expect([timelineRevision(timeline()), useWorkbenchStore.getState().timelineHistory.entries.pastStates.length]).toEqual([before, undoable])
+  if (outcome.ok) throw new Error(`没有拒绝：${outcome.text}`)
+  const { message, issues } = outcome.failure
+  // 句子里已经说全了，不再跟一行「哪个字段不对」。
+  expect(issues).toBeUndefined()
+  expect(message).toMatch(/^Nothing was changed\. .+ Next: /)
+  return message.slice('Nothing was changed. '.length)
+}
+const item = (id: string) => timeline().tracks.flatMap((track) => track.clips).find((clip) => clip.id === id)
+/** 放一段旁白，交回它的编号。 */
+const narration = async (startFrame?: number) => (await edit('add_clips', { clips: [{ sourceId: 'node-s', sourceEndFrame: 90, startFrame }] })).changed[0].clipId
+const START = ['clip-a 0-240', 'clip-b 240-360', 'clip-c 360-480']
+beforeEach(seedTimeline)
+
+describe('add_clips', () => {
+  it('备选的前 3 秒接到片尾，回执说清落在哪', async () => {
+    const receipt = await edit('add_clips', { clips: [{ sourceId: 'node-d', sourceEndFrame: 90 }] })
+    const added = timeline().tracks.flatMap((track) => track.clips).at(-1)
+    expect(added).toMatchObject({ sourceNodeId: 'node-d', url: 'nomi-local://asset/project-a/d.mp4', startFrame: 480, endFrame: 570, offsetStartFrame: 0, offsetEndFrame: 360 })
+    expect(clips().slice(0, 3)).toEqual(START)
+    expect(receipt).toMatchObject({ ok: true, applied: true, timelineId: 'main', totalFrames: 570, changed: [{ op: 'place', clipId: added?.id, sourceId: 'node-d', startFrame: 480, endFrame: 570 }] })
+  })
+
+  it('六个镜头按顺序上空时间轴：首尾相接，各带各的字幕，回执不说漏了谁', async () => {
+    const letters = ['a', 'b', 'c', 'd', 'e', 'f']
+    useWorkbenchStore.setState({ timeline: loadTimeline({ version: 1, fps: 30, tracks: [], textClips: [] }).timeline })
+    useGenerationCanvasStore.setState({ nodes: letters.map((letter, index) => shot(letter, 'video', { meta: { subtitle: `第 ${index + 1} 句` } })) })
+    const receipt = await edit('add_clips', { clips: letters.map((letter) => ({ sourceId: `node-${letter}`, sourceEndFrame: 60 })) })
+    expect(timeline().tracks.flatMap((track) => track.clips).map(({ sourceNodeId, startFrame, endFrame }) => `${sourceNodeId} ${startFrame}-${endFrame}`))
+      .toEqual(letters.map((letter, index) => `node-${letter} ${index * 60}-${index * 60 + 60}`))
+    expect(texts()).toEqual(letters.map((_letter, index) => `第 ${index + 1} 句 ${index * 60}-${index * 60 + 60}`))
+    expect(receipt).toMatchObject({ totalFrames: 360, revision: timelineRevision(timeline()) })
+    expect(JSON.stringify(receipt)).not.toContain('not on the timeline')
+  })
+
+  it('旁白默认从头放，写了起点的只管自己；别的一处不动', async () => {
+    const { changed } = await edit('add_clips', { clips: [{ sourceId: 'node-s', sourceEndFrame: 90, startFrame: 390 }, { sourceId: 'node-s', sourceEndFrame: 60 }] })
+    expect(clips()).toEqual([...START, `${changed.find(({ startFrame }) => startFrame === 0)?.clipId} 0-60`, `${changed.find(({ startFrame }) => startFrame > 0)?.clipId} 390-480`])
+  })
+
+  it('那里已经有声音：不盖掉、不推开，拒绝并给出第一个放得下的位置', async () => {
+    const opening = await narration()
+    expect(await refusal('add_clips', { clips: [{ sourceId: 'node-d' }, { sourceId: 'node-s', sourceEndFrame: 60, startFrame: 60 }] })).toMatch(new RegExp(`^clips\\[1\\]: .*${opening} \\(0-90\\).*put it at frame 90`))
+  })
+
+  it('一个来源找不到、一个还没生成：整批不动，照它写的那一条一次点名', async () => {
+    useGenerationCanvasStore.setState({ nodes: [shot('d'), shot('s', 'audio'), shot('e', 'video', { status: 'idle', result: undefined })] })
+    expect(await refusal('add_clips', { clips: [{ sourceId: 'node-d' }, { sourceId: 'node-s', startFrame: 0 }, { sourceId: 'node-x' }, { sourceId: 'node-e' }] }))
+      .toMatch(/^clips\[2\]: No shot or asset is called node-x\. Next: .*clips\[3\]: node-e has no finished picture/)
+  })
+
+  it.each([['版本编号', 'node-d-r1', 'd'], ['镜头:版本', 'node-d:node-d-r1', 'd'], ['素材编号', 'asset-9', 's'], ['素材路径', 'asset:assets/s.mp3', 's']])('来源写成%s也认', async (_name, sourceId, letter) => {
+    const { changed: [{ clipId }] } = await edit('add_clips', { clips: [{ sourceId, sourceEndFrame: 30 }] })
+    expect(item(clipId)?.url).toMatch(new RegExp(`/${letter}\\.mp[34]$`))
+  })
+})
+
+describe('insert_clips', () => {
+  it('插到回望前面：后面的镜头和它的字幕一起让位，回执说清谁动了', async () => {
+    const later = { id: 'later', style: 'caption', text: '回望', startFrame: 400, endFrame: 460 }
+    useWorkbenchStore.setState({ timeline: loadTimeline({ ...timeline(), textClips: [...timeline().textClips, later] }).timeline })
+    const receipt = await edit('insert_clips', { beforeClipId: 'clip-c', clips: [{ sourceId: 'node-d', sourceStartFrame: 30, sourceEndFrame: 120 }] })
+    expect(clips()).toEqual([...START.slice(0, 2), `${receipt.changed[0].clipId} 360-450`, 'clip-c 450-570'])
+    expect(texts()).toEqual(['归途 0-30', '旧字幕 250-290', '回望 490-550'])
+    expect(receipt).toMatchObject({ pushed: [{ clipId: 'clip-c', startFrame: 450, wasStartFrame: 360 }], captionsMoved: [{ clipId: 'later', startFrame: 490, wasStartFrame: 400 }] })
+  })
+
+  it('图片和视频混着插：排在同一个先后里，图片也被推开', async () => {
+    useGenerationCanvasStore.setState({ nodes: [shot('d'), shot('p', 'image')] })
+    const [still, tail] = (await edit('add_clips', { clips: [{ sourceId: 'node-p', sourceEndFrame: 45 }, { sourceId: 'node-d', sourceEndFrame: 60 }] })).changed
+    const receipt = await edit('insert_clips', { beforeClipId: still.clipId, clips: [{ sourceId: 'node-d', sourceEndFrame: 30 }] })
+    expect(clips()).toEqual(expect.arrayContaining([`${receipt.changed[0].clipId} 480-510`, `${still.clipId} 510-555`, `${tail.clipId} 555-615`]))
+    expect(receipt).toMatchObject({ pushed: expect.arrayContaining([expect.objectContaining({ clipId: still.clipId, startFrame: 510 })]) })
+  })
+})
+
+describe('move_clips', () => {
+  it('回望挪到开场前面：只写在谁前面，不算帧', async () => {
+    const receipt = await edit('move_clips', { moves: [{ clipId: 'clip-c', beforeClipId: 'clip-a' }] })
+    expect(clips()).toEqual(['clip-c 0-120', 'clip-a 120-360', 'clip-b 360-480'])
+    expect(receipt).toMatchObject({ changed: [{ op: 'move', clipId: 'clip-c', startFrame: 0 }], pushed: [{ clipId: 'clip-a', startFrame: 120 }, { clipId: 'clip-b', startFrame: 360 }] })
+  })
+
+  it('两段旁白对调：中间一步压着、最后不压，不拒绝', async () => {
+    const [first, second] = [await narration(), await narration(90)]
+    await edit('move_clips', { moves: [{ clipId: first, startFrame: 90 }, { clipId: second, startFrame: 0 }] })
+    expect(clips()).toEqual([...START, `${second} 0-90`, `${first} 90-180`])
+  })
+
+  it('两条点了不存在的编号：两条都点名，没错的那条不提', async () => {
+    const said = await refusal('move_clips', { moves: [{ clipId: 'ghost-1', startFrame: 0 }, { clipId: 'clip-a', beforeClipId: 'end' }, { clipId: 'ghost-2', startFrame: 0 }] })
+    expect(said).toMatch(/^moves\[0\]: Clip not found: ghost-1\..*moves\[2\]: Clip not found: ghost-2\./)
+    expect(said).not.toContain('moves[1]')
+  })
+})
+
+describe('remove_clips · split_clips', () => {
+  it('去掉近景并合拢；不写 ripple 就留着空', async () => {
+    await edit('remove_clips', { clipIds: ['clip-b'], ripple: true })
+    expect(clips()).toEqual(['clip-a 0-240', 'clip-c 240-360'])
+    await edit('remove_clips', { clipIds: ['clip-a', 'title'] })
+    expect([clips(), texts()]).toEqual([['clip-c 240-360'], []])
+  })
+
+  it('同一段切两刀，次序不讲究：三段都在原处，回执给出新编号；切错的那刀照它写的位置点名', async () => {
+    const { changed } = await edit('split_clips', { splits: [{ clipId: 'clip-a', atFrame: 90 }, { clipId: 'clip-a', atFrame: 150 }] })
+    expect(clips().map((clip) => clip.split(' ')[1])).toEqual(['0-90', '90-150', '150-240', '240-360', '360-480'])
+    expect(changed.map(({ clipId }) => clipId)).toEqual(expect.arrayContaining(clips().slice(1, 3).map((clip) => clip.split(' ')[0])))
+    expect(await refusal('split_clips', { splits: [{ clipId: 'clip-b', atFrame: 300 }, { clipId: 'clip-b', atFrame: 900 }] })).toMatch(/^splits\[1\]: /)
+  })
+})
+
+describe('set_clip_properties', () => {
+  it('一条里裁头、定长、调音量、取景一起写；另一条只调音量，别的一样不动', async () => {
+    await edit('set_clip_properties', { items: [{ clipId: 'clip-a', trimStartFrames: 40, durationFrames: 90, ripple: true, gainDb: -6, fit: 'cover' }, { clipId: 'clip-b', gainDb: -12 }] })
+    expect(clips()).toEqual(['clip-a 0-90', 'clip-b 90-210', 'clip-c 210-330'])
+    expect(item('clip-a')).toMatchObject({ offsetStartFrame: 40, audio: { gainDb: -6 }, framing: { fit: 'cover' } })
+    expect(item('clip-b')).toMatchObject({ audio: { gainDb: -12 } })
+    expect(item('clip-b')?.framing).toBeUndefined()
+  })
+
+  it('素材不够长不算错：能给多少给多少，回执说清差在哪', async () => {
+    const { notes } = await edit('set_clip_properties', { items: [{ clipId: 'clip-b', durationFrames: 180, ripple: true }] })
+    expect(clips()[1]).toBe('clip-b 240-390')
+    expect(notes?.join()).toContain('clip-b got 30 of the 60 frames longer: its source has no more frames on that side')
+  })
+})
+
+describe('swap_clip_media', () => {
+  it('近景换成备选：位置和长度不动，字幕不动，回执说清多出几帧没放进来', async () => {
+    const receipt = await edit('swap_clip_media', { clipId: 'clip-b', sourceId: 'node-d' })
+    expect(clips()).toEqual(START)
+    expect(item('clip-b')).toMatchObject({ sourceNodeId: 'node-d', url: shot('d').result?.url, frameCount: 450, offsetStartFrame: 0, offsetEndFrame: 330 })
+    expect(texts()).toEqual(['归途 0-30', '旧字幕 250-290'])
+    expect(receipt).toMatchObject({ changed: [{ op: 'replace', clipId: 'clip-b', sourceId: 'node-d', startFrame: 240, endFrame: 360 }], notes: ['End of the new source left out, because a replaced clip keeps its length (1): clip-b 330 frames'] })
+    expect(receipt).not.toHaveProperty('pushed')
+  })
+
+  it('同一条素材换一段放，调好的音量和取景还在', async () => {
+    await edit('set_clip_properties', { items: [{ clipId: 'clip-a', gainDb: -6, fit: 'cover' }] })
+    await edit('swap_clip_media', { clipId: 'clip-a', sourceStartFrame: 210 })
+    expect(item('clip-a')).toMatchObject({ startFrame: 0, endFrame: 240, offsetStartFrame: 210, offsetEndFrame: 0, audio: { gainDb: -6 }, framing: { fit: 'cover' } })
+  })
+
+  it('视频换成图片、再换回视频：都在原来的位置', async () => {
+    useGenerationCanvasStore.setState({ nodes: [shot('a'), { ...shot('d', 'image'), id: 'node-p' }] })
+    await edit('swap_clip_media', { clipId: 'clip-b', sourceId: 'node-p' })
+    expect(item('clip-b')).toMatchObject({ type: 'image', startFrame: 240, endFrame: 360 })
+    await edit('swap_clip_media', { clipId: 'clip-b', sourceId: 'node-a', sourceStartFrame: 30 })
+    expect(item('clip-b')).toMatchObject({ type: 'video', startFrame: 240, endFrame: 360, offsetStartFrame: 30 })
+    expect(texts()).toEqual(['归途 0-30', '旧字幕 250-290'])
+  })
+
+  it('素材不够长：照拒绝里说的先缩短，再换就成；起点太靠后、声音换画面，各说各的出路', async () => {
+    expect(await refusal('swap_clip_media', { clipId: 'clip-b', sourceId: 'node-d', sourceStartFrame: 400 })).toContain('write sourceStartFrame 330 or lower')
+    expect(await refusal('swap_clip_media', { clipId: 'clip-b', sourceId: 'node-s' })).toContain('use a source of the same kind, or remove clip-b and add this one')
+    expect(await refusal('swap_clip_media', { clipId: 'clip-b', sourceId: 'node-short' })).toContain('first shorten clip-b to 90 frames')
+    await edit('set_clip_properties', { items: [{ clipId: 'clip-b', durationFrames: 90 }] })
+    await edit('swap_clip_media', { clipId: 'clip-b', sourceId: 'node-short' })
+    expect(item('clip-b')).toMatchObject({ sourceNodeId: 'node-short', startFrame: 240, endFrame: 330 })
+  })
+})
+
+describe('转场和文字', () => {
+  it('叠化加上去，写 cut 就去掉', async () => {
+    const seam = { fromClipId: 'clip-a', toClipId: 'clip-b' }
+    await edit('set_transitions', { items: [{ ...seam, type: 'dissolve', durationFrames: 15 }] })
+    expect(timeline().transitions).toEqual([expect.objectContaining({ ...seam, type: 'dissolve', durationFrames: 15 })])
+    await edit('set_transitions', { items: [{ ...seam, type: 'cut' }] })
+    expect(timeline().transitions ?? []).toEqual([])
+  })
+
+  it('加两条字幕：各有各的编号，回执给出来，拿着就能改；只写了高低的，左右还在正中', async () => {
+    const { changed } = await edit('add_texts', { texts: [{ text: '灯亮了', startFrame: 300, endFrame: 330, style: 'caption' }, { text: '完', startFrame: 420, endFrame: 480, style: 'title', y: 0.2 }] })
+    expect(texts()).toEqual(['归途 0-30', '旧字幕 250-290', '灯亮了 300-330', '完 420-480'])
+    expect(timeline().textClips.at(-1)).toMatchObject({ position: { x: 0.5, y: 0.2 } })
+    await edit('update_texts', { items: [{ clipId: changed[0].clipId, text: '回来了' }, { clipId: 'title', scale: 1.5 }] })
+    expect(texts()).toEqual(['归途 0-30', '旧字幕 250-290', '回来了 300-330', '完 420-480'])
+    expect(timeline().textClips[0]).toMatchObject({ scale: 1.5 })
+  })
+})
+
+describe('写错了，那句话照它写的那一处说，并给出能照做的下一步', () => {
+  const SHOTS = 'clip-a, clip-b, clip-c'
+  it.each<[string, TimelineToolName, (sound: string) => object, (sound: string) => string]>([
+    ['要的那一段超出素材', 'add_clips', () => ({ clips: [{ sourceId: 'node-d', sourceEndFrame: 900 }] }), () => 'clips[0]: node-d has 450 frames. Next: keep sourceStartFrame below 450 and sourceEndFrame at most 450.'],
+    ['插到旁白前面', 'insert_clips', (sound) => ({ beforeClipId: sound, clips: [{ sourceId: 'node-d' }] }), (sound) => `beforeClipId: ${sound} is sound, and only pictures have an order. Next: name a picture as beforeClipId.`],
+    ['旁白没有先后', 'move_clips', (sound) => ({ moves: [{ clipId: sound, beforeClipId: 'clip-a' }] }), (sound) => `moves[0]: ${sound} is sound, and only pictures have an order. Next: write startFrame 0 instead of beforeClipId.`],
+    ['写成画布上的编号', 'remove_clips', () => ({ clipIds: ['node-b'] }), (sound) => `clipIds: Clip not found: node-b. The timeline has ${SHOTS}, ${sound}, title, caption. Next: use one of the clip ids listed here.`],
+    ['切点不在这一段里', 'split_clips', () => ({ splits: [{ clipId: 'clip-a', atFrame: 300 }] }), () => 'splits[0]: clip-a runs 0-240 and 300 is not inside it. Next: write atFrame from 1 to 239.'],
+    ['音量超出范围', 'set_clip_properties', () => ({ items: [{ clipId: 'clip-a', gainDb: 6 }] }), () => 'items[0]: gainDb 6 is out of range. Next: write gainDb from -60 to 0.'],
+    ['素材不够长', 'swap_clip_media', () => ({ clipId: 'clip-b', sourceId: 'node-short' }), () => 'The source has 90 frames from its frame 0 on, and clip-b is 120 long: 30 short. Next: pick a longer source, or first shorten clip-b to 90 frames.'],
+    ['两段没挨着', 'set_transitions', () => ({ items: [{ fromClipId: 'clip-a', toClipId: 'clip-c', type: 'dissolve' }] }), () => 'items[0]: No transition fits between clip-a (video, 0-240) and clip-c (video, 360-480): not adjacent. Next: use two clips with nothing between them.'],
+    ['起止写反', 'add_texts', () => ({ texts: [{ text: '灯亮了', startFrame: 330, endFrame: 270, style: 'caption' }] }), () => 'texts[0]: Text cannot run from 330 to 270. Next: write an endFrame after startFrame.'],
+    ['改字写了镜头编号', 'update_texts', () => ({ items: [{ clipId: 'clip-a', text: '回来了' }] }), () => 'items[0]: Text not found: clip-a. The timeline has title, caption. Next: use one of the text ids listed here.'],
+  ])('%s', async (_name, tool, args, said) => {
+    const sound = await narration()
+    expect(await refusal(tool, args(sound) as never)).toBe(said(sound))
+  })
+
+  it.each<[string, TimelineToolName, object]>([
+    ['两种位置都写', 'move_clips', { moves: [{ clipId: 'clip-c', beforeClipId: 'clip-a', startFrame: 0 }] }], ['两种位置都没写', 'move_clips', { moves: [{ clipId: 'clip-c' }] }],
+    ['只写了编号', 'set_clip_properties', { items: [{ clipId: 'clip-a' }] }], ['只写了 ripple', 'set_clip_properties', { items: [{ clipId: 'clip-a', ripple: true }] }],
+    ['换成什么没写', 'swap_clip_media', { clipId: 'clip-b' }], ['改什么没写', 'update_texts', { items: [{ clipId: 'title' }] }], ['多写一格', 'remove_clips', { clipIds: ['clip-a'], trackId: 'v1' }],
+  ])('%s：参数这一关就过不了', async (_name, tool, args) => {
+    expect(TIMELINE_TOOLS[tool].schema.safeParse(args).success).toBe(false)
+    await expect((await openTimelineLane()).call(tool, args)).rejects.toThrow()
+    expect(clips()).toEqual(START)
+  })
+})
+
+it('参数一眼看得完：没有分支、没有随便填的格子、最多两层；外部那张整表只改个名字过不了这一关', () => {
+  const layers = (node: unknown): number => node && typeof node === 'object' ? Math.max(0, ...Object.values(node).map(layers)) + Number('properties' in node) : 0
+  const problems = (schema: z.ZodTypeAny) => {
+    const published = toPublishedJsonSchema(schema)
+    const text = JSON.stringify(published)
+    return [/"(anyOf|oneOf|allOf|\$ref)":/.test(text) && '有分支', /"additionalProperties":(?!false)/.test(text) && '随便填', layers(published) > 2 && '太深'].filter(Boolean)
+  }
+  for (const { name, schema } of Object.values(TIMELINE_TOOLS)) expect(problems(schema), name).toEqual([])
+  expect(problems(timelineEditPlanModelSchema)).toContain('有分支')
+})
+
+it('一轮里用了四个工具：一步撤回，逐字节回到动手之前', async () => {
+  const [before, lane] = [timelineRevision(timeline()), await openTimelineLane()]
+  for (const [tool, args] of [['add_clips', { clips: [{ sourceId: 'node-d' }] }], ['remove_clips', { clipIds: ['clip-b'], ripple: true }], ['set_clip_properties', { items: [{ clipId: 'clip-a', durationFrames: 90, ripple: true }] }], ['update_texts', { items: [{ clipId: 'title', text: '回家' }] }]] as const) {
+    expect(await lane.call(tool, args)).toMatchObject({ ok: true })
+  }
+  expect(await lane.call('undo')).toMatchObject({ ok: true })
+  expect(timelineRevision(timeline())).toBe(before)
+})
+
+// 一批里跨种类的写法只剩外部客户端有：它看到的还是「第几步」。
+describe('外部客户端的一整批', () => {
+  const refused = async (operations: unknown[]) => {
+    const revision = timelineRevision(timeline())
+    const result = await executeTimelineWriteTarget({ projectId: 'project-a', receiptProposalId: 'receipt', approvalId: 'approval', actionHash: 'a'.repeat(64), signal: new AbortController().signal, assertCurrent: () => undefined,
+      input: { operation: 'apply_edit_plan', planId: 'plan', summary: 'Edit', baseRevision: revision, operations }, target: { kind: 'timeline', clipIds: [] }, preconditions: { timeline: { revision } } } as unknown as TimelineWriteTargetExecution)
+    expect(timelineRevision(timeline())).toBe(revision)
+    return ('diagnostics' in result ? result.diagnostics ?? [] : []).map(({ message }) => message)
+  }
+
+  it('几步点了不存在的编号，一次说全；要等前面那步才有的编号，不算找不到', async () => {
+    expect(await refused([{ kind: 'move', clipId: 'ghost-1', startFrame: 0 }, { kind: 'trim', clipId: 'clip-a', edge: 'right', deltaFrame: -30 }, { kind: 'remove', clipIds: ['ghost-2'] }, { kind: 'replace', clipId: 'ghost-3', sourceId: 'node-d' }]))
+      .toEqual([expect.stringMatching(/^Operation 1 \(move ghost-1\): /), expect.stringMatching(/^Operation 3 \(remove\): .*ghost-2/), expect.stringMatching(/^Operation 4 \(replace ghost-3\): /)])
+    expect(await refused([{ kind: 'place', items: [{ sourceId: 'node-x', clipId: 'new' }] }, { kind: 'move', clipId: 'new', beforeClipId: 'clip-a' }, { kind: 'clip-audio', clipId: 'ghost', audio: { muted: true } }]))
+      .toEqual([expect.stringMatching(/^Operation 1 \(place\): /), expect.stringMatching(/^Operation 3 \(clip-audio ghost\): /)])
+  })
+
+  it('整批做完才看出压着了：只说压着，后面做过的步骤不当成错', async () => {
+    const sound = (startFrame: number) => ({ kind: 'place', startFrame, items: [{ sourceId: 'node-s', sourceEndFrame: 60 }] })
+    expect(await refused([sound(0), sound(30), { kind: 'remove', clipIds: ['caption'] }])).toEqual([expect.stringMatching(/^Operation 2 \(place\): /)])
+  })
+})

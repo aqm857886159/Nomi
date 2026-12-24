@@ -8,6 +8,7 @@ import {
   sanitizeCapabilityErrorText,
 } from "./capabilityErrorProjection";
 import { buildToolErrorOutcome } from "../../capabilityCore/mcpToolErrorResults";
+import { TIMELINE_TOOLS } from "../timeline/timelineTools";
 import { enLibraries, zhLibraries } from "../../../src/i18n/locales/libraries";
 
 describe("capabilityErrorProjection (single owner for model semantics & MCP projection)", () => {
@@ -35,8 +36,8 @@ describe("capabilityErrorProjection (single owner for model semantics & MCP proj
           ? [{ path: "operations.0.startFrame", code: "move_overlap", message: "Overlaps clip-b at frame 24" }]
           : undefined,
       });
-      const mcpZh = buildToolErrorOutcome("edit_timeline", Object.assign(new Error(code), { code }), "zh-CN");
-      const mcpEn = buildToolErrorOutcome("edit_timeline", Object.assign(new Error(code), { code }), "en");
+      const mcpZh = buildToolErrorOutcome("move_clips", Object.assign(new Error(code), { code }), "zh-CN");
+      const mcpEn = buildToolErrorOutcome("move_clips", Object.assign(new Error(code), { code }), "en");
 
       expect(hasCapabilityErrorProjection(code)).toBe(true);
       expect(capabilityProjectionSpecFor(code)).toBeDefined();
@@ -74,7 +75,7 @@ describe("capabilityErrorProjection (single owner for model semantics & MCP proj
     expect(docPos.nextAction).toContain("select the text");
     expect(docPos.nextAction).not.toContain("append/replace");
 
-    expect(inferTargetSurfaceForTool("edit_timeline")).toBe("preview");
+    for (const name of [...Object.keys(TIMELINE_TOOLS), "read_timeline", "undo_timeline_edit"]) expect(inferTargetSurfaceForTool(name), name).toBe("preview");
     expect(inferTargetSurfaceForTool("create_canvas_nodes")).toBe("generation");
     expect(inferTargetSurfaceForTool("patch_shots")).toBe("storyboard");
     expect(formatCapabilityDiagnosticsSummary([

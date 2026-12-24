@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { framingSchema, textLayoutSchema } from "./timelineVisuals";
-import { inAppTimelineOperationSchema, timelineOperationSchema } from "../timeline/timelineOperations";
+import { timelineOperationSchema } from "../timeline/timelineOperations";
 
 import type { CapabilityContract } from "./capabilityContract";
 
@@ -10,19 +10,17 @@ const canonicalIdSchema = z.string().trim().min(1);
 const revisionSchema = canonicalIdSchema.max(64);
 const nonNegativeFrameSchema = z.number().int().safe().nonnegative();
 const positiveFrameSchema = z.number().int().safe().positive();
-const orderedEdits = <T extends z.ZodTypeAny>(operation: T) => z.array(operation).min(1).max(128).describe("Ordered edits");
 
 export const timelineEditPlanSchema = z
   .object({
     planId: canonicalIdSchema.max(120),
     baseRevision: revisionSchema,
     summary: canonicalIdSchema.max(500),
-    operations: orderedEdits(timelineOperationSchema),
+    operations: z.array(timelineOperationSchema).min(1).max(128).describe("Ordered edits"),
   })
   .strict();
 
 export const timelineEditPlanModelSchema = timelineEditPlanSchema;
-export const inAppTimelineEditPlanModelSchema = timelineEditPlanSchema.extend({ operations: orderedEdits(inAppTimelineOperationSchema) });
 
 const timelineRangeFields = {
   startFrame: nonNegativeFrameSchema,

@@ -12,6 +12,7 @@ import { enAgentResident, zhAgentResident } from '../../../i18n/locales/agentRes
 import { partitionResidentProposalFields } from './residentProposalDisplay'
 import { CAPABILITY_ALIAS_ENTRIES, CAPABILITY_CONTRACTS } from '../../../../electron/shared/agentCapabilities/registry'
 import { modelFacingToolSpecs, resolveModelToolCapabilityId } from '../../../../electron/shared/agentCapabilities/modelFacingToolRegistry'
+import { isTimelineTool } from '../../../../electron/shared/timeline/timelineTools'
 
 const translate = (key: string, options?: Record<string, unknown>): string => {
   if (!options) return key
@@ -38,9 +39,11 @@ describe('resident tool display projection', () => {
     const clashes: string[] = []
     for (const spec of modelFacingToolSpecs('internal')) {
       const said = `${readableToolName(translate, spec.name)} | ${readableToolSummary(translate, spec.name, {})}`
+      // 改时间轴的那几个是一回事：都叫「调整时间线」，改了哪几处由回执那几行说。
+      const thing = isTimelineTool(spec.name) ? 'timeline edits' : spec.name
       const other = seen.get(said)
-      if (other) clashes.push(`${other} = ${spec.name}`)
-      seen.set(said, spec.name)
+      if (other && other !== thing) clashes.push(`${other} = ${thing}`)
+      seen.set(said, thing)
     }
     expect(clashes).toEqual([])
   })

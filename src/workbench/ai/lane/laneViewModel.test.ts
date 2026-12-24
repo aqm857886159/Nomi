@@ -805,7 +805,7 @@ describe('laneViewModel · 工具卡与失败行不摆原始内容', () => {
 
     const deniedResult = toolRow({
       toolCallId: 'denied-1',
-      toolName: 'edit_timeline',
+      toolName: 'move_clips',
       status: 'failed',
       text: 'surface_authority_denied: This action requires the preview surface.',
     })
