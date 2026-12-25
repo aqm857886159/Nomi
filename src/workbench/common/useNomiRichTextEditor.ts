@@ -97,7 +97,8 @@ const FollowWriteEnd = Extension.create({
       key: followEnd,
       appendTransaction(transactions, _before, state) {
         if (!transactions.some((tr) => tr.getMeta(followEnd))) return null
-        return state.tr.setSelection(Selection.atEnd(state.doc)).scrollIntoView()
+        // 预览已跟到底，或创作者已上翻。定稿只放光标，保留眼前那一行。
+        return state.tr.setSelection(Selection.atEnd(state.doc))
       },
     })]
   },

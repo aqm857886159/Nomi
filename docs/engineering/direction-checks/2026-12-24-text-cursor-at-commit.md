@@ -12,6 +12,7 @@
 |---|---|---|
 | 续写后打「她没有回头」，两字进旧段、三字进新段 | 发起方只听按键和鼠标，直接输入经过了 `beforeinput` | 旧请求替正在写字的人决定位置 |
 | 重试排队时已去另一张卡输入，错误卡撤开又收回键盘 | 留待正文可用才处理的请求，没再确认键盘是否还在错误卡外层 | 同一张旧请求越过了创作者的选择 |
+| 续写时上滚读原文，定稿时又被拉到底 | 放好光标时顺手要求滚到光标处 | 写入方替创作者决定眼前要看哪一段 |
 | `1b2f432138` 修过写稿时另一张卡里输入中断 | 外部写入顺手拿走键盘 | 写入方替创作者选了目标 |
 | `b8316b4203` 修过出字时按退格删整卡 | 按钮变灰后，等写完才交键盘 | 键盘在两次动作之间无人接管 |
 
@@ -24,6 +25,7 @@
 - 只多听输入事件，仍会有五字全在旧段的情况。让正文先完成、发起函数暂不返回，输入 `hello` 可检验。
 - 只取新内容的最后一个位置，表格会写进最后一格。四种结尾都查最后一个顶层段落和撤销两步。
 - 重试只要碰过就撤掉交接，会把在错误卡外层按过退格的人留在页面上。让外层接到正文可用为止，已去别处就不拿回来。
+- 把选区送到末尾时再要求滚动，会把上滚读原文的人也带回底部。实际按发送，分别留在底部和向上翻，比较定稿前后的滚动位置，再直接打字验证落点。
 
 ### 4. 靶子独立性检查
 
@@ -32,6 +34,7 @@
 ### 5. 这一整块归谁
 
 这一整块：画布文字卡一次主动写入，下一次输入落在哪。
+视线跟随归 `src/workbench/generationCanvas/nodes/render/TextWriting.tsx:47` 的 `useStickToBottom`。定稿时只交接选区，保留它已经跟到的地方和创作者亲手翻到的地方。
 归谁：ProseMirror State 1.4.4 [Transaction.setSelection](https://github.com/ProseMirror/prosemirror-state/blob/master/src/transaction.ts)，TipTap 3.35.2 [一次命令链提交](https://tiptap.dev/docs/editor/api/commands)。本地唯一入口 `src/workbench/common/useNomiRichTextEditor.ts:143`。
 我们哪里绕开了它：`src/workbench/generationCanvas/nodes/textProcessRun.ts:76` 写后再发请求，`src/workbench/generationCanvas/nodes/nodePromptFocus.ts:69` 到下一帧才处理。编辑器本来就用 replaceChanged 只改不同的一截，保留没动过的选区。它还不知道这是创作者刚刚按下的续写。
 

@@ -640,6 +640,27 @@ describe('写的时候看得见，没换上的拿得回来', () => {
     expect(await placeOf(FIRST)).toBe(before)
   })
 
+  it.each(['接着看', '往上滚'])('按了续写又%s，写完尊重滚到的地方，接着打字在新字后面', async (what) => {
+    await styled()
+    const { id } = await openTwo(LONG)
+    await run('prepare', id, { meta: { textGenMode: 'append' } }, lines(10))
+    await press(id, SEND)
+    await toBottom()
+    if (what === '往上滚') {
+      await page.locator('[data-node] section').hover()
+      await page.mouse.wheel(0, -160)
+      await expect.poll(async () => (await region()).left).toBeGreaterThan(100)
+    }
+    const before = await region()
+    await letItFinish()
+    const after = await region()
+    if (what === '往上滚') expect(after.top).toBe(before.top)
+    else expect(after.left).toBeLessThanOrEqual(1)
+    expect(await keyboardIn()).toBe('正文')
+    await page.keyboard.type('好')
+    expect((await savedWords(id)).endsWith('新 10好')).toBe(true)
+  })
+
   it.each(['往上滚', '在正文里打字'])('%s：不再跟；下一次写又跟', async (what) => {
     await styled()
     const id = await open(LONG)
