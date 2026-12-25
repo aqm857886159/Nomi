@@ -67,6 +67,16 @@ describe("production job state", () => {
     });
   });
 
+  it.each(["provider_accepted", "polling"] as const)("never demotes %s for a vendor message or an ordinary failed query", status => {
+    const accepted = job(status);
+    const reason = { errorCode: "script_writes_unconfirmed", scriptWritesAnswered: false, providerTaskId: "" };
+    expect(() => transitionJob(accepted, "submission_unknown", NOW)).toThrow(IllegalProductionTransitionError);
+    expect(() => transitionJob(accepted, "submission_unknown", NOW, { errorCode: reason.errorCode })).toThrow(IllegalProductionTransitionError);
+    expect(() => transitionJob(accepted, "submission_unknown", NOW, { ...reason, providerTaskId: "real" })).toThrow(IllegalProductionTransitionError);
+    expect(() => transitionJob({ ...accepted, scriptWritesAnswered: true }, "submission_unknown", NOW, reason)).toThrow(IllegalProductionTransitionError);
+    expect(transitionJob(accepted, "submission_unknown", NOW, reason).status).toBe("submission_unknown");
+  });
+
   it("allows reconciliation to recover the original provider task", () => {
     expect(transitionJob(job("submission_unknown"), "reconciling", NOW).status).toBe("reconciling");
     expect(transitionJob(job("reconciling"), "provider_accepted", NOW).status).toBe("provider_accepted");

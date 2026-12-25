@@ -11,6 +11,8 @@ import { productionRunPaths } from "./productionRunPaths";
 import { createProductionRunIntentLog } from "./productionRunIntentLog";
 import { ProductionRunLockLostError, createProductionRunLock } from "./productionRunLock";
 import { checkpointPaidResponse } from "./paidSubmissionReceipt";
+import { CustomCallSandboxError } from "../catalog/customCallSandbox";
+import { CustomCallScriptError } from "../catalog/customCallRunner";
 import { generatedMediaValidationError } from "../assets/generatedMediaDecode";
 import { withResultLandingEvidence } from "../outboundDispatchEvidence";
 import { matchNomiErrorCode, tagNomiError } from "../shared/nomiErrorCodes";
@@ -317,6 +319,82 @@ describe("SubmissionOutbox", () => {
     await expect(first).resolves.toMatchObject({ providerTaskId: "provider-task-1" });
     await expect(second).resolves.toMatchObject({ providerTaskId: "provider-task-1" });
     expect(dispatch).toHaveBeenCalledTimes(1);
+  });
+
+  describe("同一段脚本出错，只有确实答过且没有远端编号的才当场收场", () => {
+    function interrupted(statuses: ("ok" | "error" | "pending")[], method = "POST", kind: CustomCallSandboxError["kind"] = "stalled") {
+      return new CustomCallScriptError("余额不足", statuses.map((status) => ({
+        method, status, durationMs: 1, url: "https://api.example/jobs",
+      })), new CustomCallSandboxError(kind, "script interrupted"));
+    }
+
+    it.each([
+      ["没有写请求", interrupted([])],
+      ["只有查询", interrupted(["ok"], "GET")],
+      ["只有 HEAD", interrupted(["ok"], "HEAD")],
+      ["还有写入未返回", interrupted(["ok", "pending"])],
+      ["另一次连接断开", interrupted(["error", "ok"])],
+      ["普通等待超时", interrupted(["ok"], "POST", "timeout")],
+      ["脚本运行报错", interrupted(["ok"], "POST", "runtime")],
+      ["只有文字相同", new Error("余额不足")],
+      ["伪造的请求记录", Object.assign(new Error("余额不足"), {
+        transcript: [{ method: "POST", status: "ok" }], causeError: new CustomCallSandboxError("stalled", "script interrupted"),
+      })],
+      ["回话在停住之后才到", (() => {
+        const fault = interrupted(["pending"]);
+        fault.transcript[0].status = "ok";
+        return fault;
+      })()],
+    ] as const)("%s，缺少本笔可确定的回答，不放开重发", async (_name, error) => {
+      const repository = setup();
+      const dispatch = vi.fn(async () => { throw error; });
+      const box = outbox({ repository, dispatch });
+      await expect(box.submit(request)).rejects.toBeInstanceOf(SubmissionReceiptUnknownError);
+      expect(repository.read("project-1", "run-1")?.jobs[0].status).toBe("submission_unknown");
+      await expect(box.submit(request)).rejects.toBeInstanceOf(SubmissionReconciliationRequiredError);
+      expect(dispatch).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(["可查询的远端编号", "只有编号没有查询", "首笔有图，另有写入未回", "首笔有图，另一笔连接断开"])("%s", async (kind) => {
+      const queryable = kind === "可查询的远端编号";
+      const hasId = queryable || kind === "只有编号没有查询";
+      const id = hasId ? "remote-1" : "local-only";
+      const repository = setup();
+      const dispatch = vi.fn(async () => {
+        checkpointPaidResponse({
+          vendor: { key: "tapcanvas", name: "TapCanvas", enabled: true, createdAt: "", updatedAt: "", baseUrlHint: "https://api.example" },
+          model: { vendorKey: "tapcanvas", modelKey: "seedance-1.0", kind: "image", labelZh: "Test", enabled: true, createdAt: "", updatedAt: "" },
+          modeId: "text_to_image", source: "script", remoteTaskId: hasId ? id : null, taskId: id,
+          mapping: queryable ? {
+            vendorKey: "tapcanvas", taskKind: "text_to_image", id: "one", name: "Test", enabled: true, createdAt: "", updatedAt: "",
+            create: { method: "POST", path: "/draw" }, query: { method: "GET", path: "/lookup" },
+          } : undefined,
+          rawAcceptance: hasId ? { task_id: id } : { url: "https://cdn.example/a.png" },
+        });
+        throw interrupted(hasId ? ["ok"] : ["ok", kind.endsWith("未回") ? "pending" : "error"]);
+      });
+      const box = outbox({ repository, dispatch, persistAcceptance: vi.fn() });
+      if (hasId && !queryable) {
+        const reason = await box.submit(request).then(() => "", (error: Error) => error.message);
+        expect(matchNomiErrorCode(reason)).toBe("custom-script-stalled");
+        const job = repository.read("project-1", "run-1")!.jobs[0];
+        expect(job.status).toBe("needs_attention");
+        expect(jobAwaitsRetrieval(job)).toBe(false);
+      } else if (queryable) {
+        await expect(box.submit(request)).resolves.toMatchObject({ providerTaskId: id });
+        expect(repository.read("project-1", "run-1")?.jobs[0]).toMatchObject({ status: "provider_accepted", providerTaskId: id });
+      } else {
+        await expect(box.submit(request)).rejects.toBeInstanceOf(SubmissionReceiptUnknownError);
+        expect(repository.read("project-1", "run-1")?.jobs[0]).toMatchObject({
+          status: "submission_unknown", scriptWritesAnswered: false, providerTaskId: "",
+        });
+        await expect(box.submit(request)).rejects.toBeInstanceOf(SubmissionReconciliationRequiredError);
+      }
+      expect(repository.read("project-1", "run-1")?.budget).toMatchObject(
+        hasId ? { reserved: 5, unsettled: 0 } : { reserved: 0, unsettled: 5 },
+      );
+      expect(dispatch).toHaveBeenCalledTimes(1);
+    });
   });
 
   it("sync checkpointed receipt followed by deterministic GeneratedMediaValidationError does not swallow into queued — lands as result_landing_failed and throws output-unreadable", async () => {

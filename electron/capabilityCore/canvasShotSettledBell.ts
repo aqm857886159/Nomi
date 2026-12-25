@@ -9,7 +9,7 @@
  * 摇没接住（没有窗口 / 渲染层报错）：盘上「没收尾」标记留着，打开项目时再摇；接住了才删标记。每个进程里一笔只成功摇一次。
  * 渲染层收它走和收自己等到的结局同一本账（按号进这一镜的运行记录），这里不判节点上该显示哪一张。
  */
-import { blockingReason, latestJob } from "./canvasShotResult";
+import { blockingReason, latestJob, stalledScriptJob } from "./canvasShotResult";
 import { isCanvasRunId, CANVAS_RUN_PREFIX, markCanvasRunSettled } from "../productionRun/canvasShotRunIndex";
 import type { GenerationAuthorizationProjectIdentity } from "../productionRun/prepareProductionGenerationAuthorization";
 import type { ProductionRun } from "../productionRun/productionRunTypes";
@@ -43,19 +43,21 @@ export function createCanvasShotSettledBell(deps: CanvasShotSettledBellDeps) {
     const id = key(run.projectId, run.runId);
     const nodeId = run.origin.nodeId;
     if (!nodeId || ringing.has(id) || delivered.has(id)) return;
+    const stalled = stalledScriptJob(run);
     let projectRoot: string;
     let notice: CanvasShotSettledNotice;
     try {
       const { lease, projectRoot: root } = deps.identity(run.projectId);
       projectRoot = root;
-      notice = { projectId: run.projectId, immutableProjectUuid: lease.immutableProjectUuid, projectGeneration: lease.projectGeneration, nodeId, runRecordId: run.runId.slice(CANVAS_RUN_PREFIX.length) };
+      notice = { projectId: run.projectId, immutableProjectUuid: lease.immutableProjectUuid, projectGeneration: lease.projectGeneration, nodeId, runRecordId: run.runId.slice(CANVAS_RUN_PREFIX.length),
+        ...(stalled ? { stalledAt: Date.parse(run.createdAt) } : {}) };
     } catch (error) {
       logWarn("production-run", "canvas-shot-settled-bell-skipped", { runId: run.runId }, error);
       return;
     }
     ringing.add(id);
     void deps.notifySettled(notice).then(
-      () => { delivered.add(id); markCanvasRunSettled(projectRoot, run.runId); },
+      () => { delivered.add(id); if (!stalled) markCanvasRunSettled(projectRoot, run.runId); },
       (error) => logWarn("production-run", "canvas-shot-settled-bell-unanswered", { runId: run.runId }, error),
     ).finally(() => ringing.delete(id));
   }
@@ -86,7 +88,7 @@ export function createCanvasShotSettledBell(deps: CanvasShotSettledBellDeps) {
      */
     settledOutside(projectRoot: string, runId: string, run: ProductionRun | null): void {
       if (hasOutcomeToLand(run) && !delivered.has(key(run.projectId, run.runId))) ring(run);
-      else markCanvasRunSettled(projectRoot, runId);
+      else if (!stalledScriptJob(run)) markCanvasRunSettled(projectRoot, runId);
     },
   };
 }

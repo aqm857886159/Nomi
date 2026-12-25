@@ -18,6 +18,7 @@ import {
 import { authorizationGateForJob } from "../shared/productionSpendAuthority";
 import { DispatchConsentLapsedError, dispatchConsentOpen } from "../shared/productionDispatchConsent";
 import { prepareProviderOrLandRefusal, type JobRefusalPatch } from "./productionProviderPreparation";
+import { LOCAL_REPLAY_FAILURE } from "./paidSubmissionReceipt";
 import { createProductionRunRuntimeEnvelope, type ProductionRunRuntimeEnvelope } from "./productionRunRuntimeEnvelope";
 import { createProductionRunIntentLog } from "./productionRunIntentLog";
 import { productionRunPaths } from "./productionRunPaths";
@@ -29,11 +30,12 @@ import {
   SubmissionReceiptUnknownError,
   SubmissionReconciliationRequiredError,
   createSubmissionOutbox,
+  markSubmissionUnconfirmed,
   submissionFailureOutcome,
 } from "./submissionOutbox";
 import { ensureBinding, envelopeRefFor, sealedBindingFor } from "./productionGenerationBinding";
 import { OUTPUT_RETRIEVAL_FAILED, type ProductionArtifact, type ProductionJob, type ProductionRun, type RunCommand } from "./productionRunTypes";
-import { tagNomiError } from "../shared/nomiErrorCodes";
+import { matchNomiErrorCode, tagNomiError } from "../shared/nomiErrorCodes";
 import { isReferenceFetchRefusal } from "../shared/assets/referenceFetchRefusal";
 import { taskFailureMessageFromResponse } from "../tasks/responseParsing";
 import { markInterruptedSingleShotUnknown, restoreEnvelopeAcceptance, singleShotRunningCommand } from "./singleShotRunLifecycle";
@@ -472,7 +474,7 @@ export function createProductionGenerationSubmission(deps: ProductionGenerationS
     // 这笔任务的模型 / 模式从冻结合同里读、随查询递下去：供应商实例是每次新建的，
     // 它自己内存里记的「这笔任务用的哪个模型」活不过观察窗重踢 / 重开项目 / 重启（见 GenerationProviderTaskContext）。
     const envelopeStore = envelope(run.runId, job.jobId);
-    const onChanged = (next: ProductionRunRuntimeEnvelope) => {
+    const onChanged = (next: ProductionRunRuntimeEnvelope, localFailure?: string) => {
       let current = requiredRun(deps.repository, input.projectId, input.operationId);
       let currentJob = current.jobs.find((candidate) => candidate.jobId === job.jobId)!;
       if (!currentJob.providerTaskId && stored) {
@@ -481,13 +483,20 @@ export function createProductionGenerationSubmission(deps: ProductionGenerationS
       }
       const providerStatus = next.lastPoll!.status;
       const statusClass = classifyProviderStatus(providerStatus);
+      // Replaying the first saved answer cannot prove the original script received every answer.
+      if (statusClass === "failed" && localFailure && matchNomiErrorCode(localFailure) === "custom-script-stalled"
+        && stored.acceptance?.source === "script" && currentJob.scriptWritesAnswered !== true) {
+        markSubmissionUnconfirmed(deps.repository, current, currentJob, now(), "unconfirmed_script");
+        return;
+      }
       const observedAt = next.lastPoll!.observedAt;
       const statusChanged = currentJob.providerStatus !== providerStatus;
       const nextStatus = statusClass === "pending" ? "polling" : statusClass === "failed" || statusClass === "unknown" ? "needs_attention" : currentJob.status;
-      const failure = statusClass === "failed" ? taskFailureMessageFromResponse(next.lastPoll!.raw, null) : "";
+      const failure = statusClass === "failed" && !localFailure ? taskFailureMessageFromResponse(next.lastPoll!.raw, null) : "";
       const patch = { providerStatus, lastPollAt: observedAt,
         ...(statusChanged ? { lastVendorStateChangeAt: observedAt } : {}),
-        ...(statusClass === "failed" ? { errorCode: "provider_task_failed", errorMessage: isReferenceFetchRefusal({ text: failure }) ? failure : polledFailureMessage(failure) }
+        ...(statusClass === "failed" && localFailure ? { errorCode: OUTPUT_RETRIEVAL_FAILED, errorMessage: localFailure, providerTaskId: "" }
+          : statusClass === "failed" ? { errorCode: "provider_task_failed", errorMessage: isReferenceFetchRefusal({ text: failure }) ? failure : polledFailureMessage(failure) }
           : statusClass === "unknown" ? { errorCode: "provider_status_unknown", errorMessage: "供应商返回了未识别的任务状态，需要人工核对" } : {}),
       };
       if (statusClass !== "pending" || statusChanged || nextStatus !== currentJob.status) command(current, nextStatus === currentJob.status ? "job.patch" : "job.status", {
@@ -500,11 +509,13 @@ export function createProductionGenerationSubmission(deps: ProductionGenerationS
         const result = await adapter.query({ providerId: job.provider, providerTaskId, context: { modelId: contract.modelId, mode: contract.mode, parameters: contract.parameters, acceptance: stored.acceptance, rawReceipt: stored.rawReceipt } });
         observation = { status: result.providerStatus, raw: result.raw };
       } catch (error) { observation = { error }; }
+      // Read only local evidence before the envelope clones the reply. A provider string cannot supply it.
+      const localFailure = "raw" in observation ? (observation.raw as { [LOCAL_REPLAY_FAILURE]?: string } | null)?.[LOCAL_REPLAY_FAILURE] : undefined;
       return envelopeStore.markPolled({
         observed: stored,
         ...(input.transient ? { transient: true } : {}),
         ...observation,
-      }, onChanged);
+      }, (next) => onChanged(next, localFailure));
     })();
     const statusClass = classifyProviderStatus(pollOutcome.providerStatus);
     return {

@@ -13,6 +13,7 @@ import { createHash } from "node:crypto";
 import { isJsonRecord, type JsonRecord } from "../jsonUtils";
 import { requestBinary, vendorResponseLimitForKind, VendorRequestError, type BinaryVendorResponse } from "../vendor/vendorHttp";
 import { CustomCallSandboxError, runCustomCallSandbox } from "./customCallSandbox";
+import { CustomCallScriptError } from "./customCallScriptError";
 import type { Model, ProfileKind, Vendor } from "./types";
 import { desktopT } from "../i18n";
 import { PAID_SUBMIT_OUTER_TIMEOUT_MS } from "../shared/vendorSubmitTimeout";
@@ -397,15 +398,4 @@ export async function runCustomCallScript(input: {
   }
 }
 
-/** 带 transcript 的失败：试跑面板要摊开「发了什么、错在哪」。cause 保留原始错误
- *  （VendorRequestError 的结构化分类信息），runtime 派发点会解包重抛给渲染层分类器。 */
-export class CustomCallScriptError extends Error {
-  transcript: CustomCallTranscriptEntry[];
-  causeError: unknown;
-  constructor(message: string, transcript: CustomCallTranscriptEntry[], causeError?: unknown) {
-    super(message);
-    this.name = "CustomCallScriptError";
-    this.transcript = transcript;
-    this.causeError = causeError;
-  }
-}
+export { CustomCallScriptError };

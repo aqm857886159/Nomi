@@ -2,7 +2,7 @@ import { decryptApiKeyRecord, decryptCustomConfigWithLegacy } from "../catalog/s
 import { readCatalog } from "../catalog/catalogStore";
 import { saveCustomCallMedia } from "../catalog/customCallDispatch";
 import { runCustomCallScript } from "../catalog/customCallRunner";
-import { definitiveAnsweredFailure, vendorForReceipt } from "../productionRun/paidSubmissionReceipt";
+import { definitiveAnsweredFailure, LOCAL_REPLAY_FAILURE, receiptQueryMapping, vendorForReceipt } from "../productionRun/paidSubmissionReceipt";
 import { localizeTaskAssets } from "../assets/localizeTaskAsset";
 import { trim } from "../jsonUtils";
 import type { PaidSubmissionReceipt } from "../productionRun/paidSubmissionReceipt";
@@ -21,7 +21,7 @@ export async function recoverAcceptedTask(receipt: PaidSubmissionReceipt, reques
     settleGenerationPoll(result);
     return result;
   } catch (error) {
-    const definitive = definitiveAnsweredFailure(error);
+    const definitive = definitiveAnsweredFailure(error, "answered");
     if (!definitive) throw error;
     // 同一份已落盘的回话再取一次结果一样（坏图、脚本停不下来）：立刻返回终态 failed（带上 NOMI_ERR 码），
     // 防止轮询器把它当暂时性网络错无限重查。暂时性下载中断仍照常抛出以便重试取回。
@@ -33,6 +33,7 @@ export async function recoverAcceptedTask(receipt: PaidSubmissionReceipt, reques
       raw: receipt.rawAcceptance,
       error: definitive.message,
     };
+    if (!receiptQueryMapping(receipt)) Object.assign(failed, { [LOCAL_REPLAY_FAILURE]: definitive.message });
     settleGenerationPoll(failed);
     return failed;
   }
@@ -115,10 +116,11 @@ async function recoverAcceptedTaskInner(receipt: PaidSubmissionReceipt, request:
     const key = catalog.apiKeysByVendor[receipt.vendorKey];
     const apiKey = receipt.authType === "none" ? "" : decryptApiKeyRecord(key);
     if (receipt.authType !== "none" && !apiKey) throw new Error(RETRIEVAL_UNAVAILABLE_MESSAGE);
-    if (mapping?.query && receipt.remoteTaskId) {
-      const providerMeta = profileAcceptanceIdentity(response, mapping.create, taskId).providerMeta;
+    const queryMapping = receiptQueryMapping(receipt);
+    if (queryMapping) {
+      const providerMeta = profileAcceptanceIdentity(response, queryMapping.create, taskId).providerMeta;
       const fingerprint = recipeFingerprint(
-        buildNormalizedRecipe({ vendor: connection, model, mappingId: trim((mapping as { id?: unknown }).id), request }),
+        buildNormalizedRecipe({ vendor: connection, model, mappingId: trim(queryMapping.id), request }),
       );
       return (
         await executeTaskQuery(
@@ -127,7 +129,7 @@ async function recoverAcceptedTaskInner(receipt: PaidSubmissionReceipt, request:
             vendor: receipt.vendorKey,
             request,
             raw: response,
-            mapping,
+            mapping: queryMapping,
             model,
             providerMeta,
             projectId,

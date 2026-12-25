@@ -340,9 +340,21 @@ export async function landObservedCanvasRun(notice: CanvasShotSettledNotice): Pr
   const target: RunProjectTarget = { projectId: notice.projectId, immutableProjectUuid: notice.immutableProjectUuid, projectGeneration: notice.projectGeneration }
   const node = (await readRunGraph(target))?.nodes.find((candidate) => candidate.id === notice.nodeId)
   const record = node?.runs?.find((run) => run.id === notice.runRecordId)
-  if (!node || !record || record.status === 'success') return
-  const current = await pollCanvasShotRun({ projectId: target.projectId, runRecordId: record.id })
+  const { runRecordId, stalledAt } = notice
+  if (!node || (!record && !stalledAt) || record?.status === 'success') return
+  if (record?.projectId && record.projectId !== target.projectId) return
+  if (stalledAt && record?.status === 'error' && !record.taskId && matchNomiErrorCode(record.error ?? '') === 'custom-script-stalled') return
+  const current = await pollCanvasShotRun({ projectId: target.projectId, runRecordId })
   if (!current) return
+  if (stalledAt && current.status === 'failed' && current.error && matchNomiErrorCode(current.error) === 'custom-script-stalled') {
+    const landed = await deliverRunOutcome(target, node.id, {
+      kind: 'host-open-run', reason: 'script_stalled', error: current.error,
+      runId: runRecordId, projectId: target.projectId, startedAt: stalledAt,
+    })
+    if (landed) await persistActiveWorkbenchProjectNow()
+    return
+  }
+  if (!record) return
   // 又被放回查询了（不该发生：只在有结局时才摇）：交回观察者，它收尾时会再摇。
   if (!isTerminalTaskStatus(current.status)) return releaseCanvasShotRun({ projectId: target.projectId, runRecordId: record.id })
   await landRetrievedResult(target, node, record.id, current)

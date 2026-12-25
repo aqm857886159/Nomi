@@ -1,4 +1,5 @@
-import { definitiveAnsweredFailure, withPaidReceiptWriter, type PaidSubmissionReceipt } from "./paidSubmissionReceipt";
+import { AnsweredScriptStall, definitiveAnsweredFailure, receiptQueryMapping, withPaidReceiptWriter, type PaidSubmissionReceipt } from "./paidSubmissionReceipt";
+import { CustomCallScriptError } from "../catalog/customCallScriptError";
 import { dedupeSubmission } from "../submissionLedger";
 import { answeredSubmissionFailure, providerExplicitlyRejected, type NotDispatchedReason } from "../outboundDispatchEvidence";
 import { observeGenerationSubmission } from "../tasks/generationSettlement";
@@ -139,6 +140,32 @@ function isRevisionConflict(error: unknown): boolean {
     || (error instanceof Error && error.name === "ProductionRunRevisionConflictError");
 }
 
+/** A job and its outstanding reservation move together. Keeping the receipt is not a new submission. */
+export function markSubmissionUnconfirmed(
+  repository: ProductionRunRepository, run: ProductionRun, job: ProductionJob, issuedAt: string,
+  evidence: "interrupted" | "unconfirmed_script",
+): ProductionRun {
+  const { projectId, runId } = run;
+  const reservationId = `${runId}:${job.jobId}:${job.attempt}`;
+  const commands: Omit<RunCommand, "expectedRevision">[] = [];
+  const script = evidence === "unconfirmed_script";
+  if (script || job.status === "submit_intent_persisted" || job.status === "submitting") commands.push({
+    commandId: `${reservationId}:submission-unknown`, type: "job.status", issuedAt,
+    payload: { jobId: job.jobId, status: "submission_unknown", patch: script ? {
+      scriptWritesAnswered: false, providerTaskId: "", errorCode: "script_writes_unconfirmed",
+      errorMessage: new SubmissionReceiptUnknownError().message,
+    } : {} },
+  });
+  if (repository.readBudgetLedger(projectId, runId).reservations[reservationId]?.status === "reserved") {
+    commands.push({
+      commandId: `${reservationId}:budget:mark-unsettled`, type: "budget.entry", issuedAt,
+      payload: { entry: { billingEntryId: `${reservationId}:mark-unsettled`, kind: "mark_unsettled", reservationId, occurredAt: issuedAt } },
+    });
+  }
+  if (!commands.length) return run;
+  return repository.executeBatch(projectId, runId, run.revision, commands).at(-1)!.run;
+}
+
 export function createSubmissionOutbox(deps: SubmissionOutboxDependencies) {
   const now = deps.now ?? (() => new Date().toISOString());
   const inflight = new Map();
@@ -170,21 +197,9 @@ export function createSubmissionOutbox(deps: SubmissionOutboxDependencies) {
     }).run;
   }
 
-  function markSubmissionUnknown(request: SubmissionOutboxRequest): ProductionRun {
-    let run = requiredRun(deps.repository, request.projectId, request.runId);
-    const job = requiredJob(run, request.jobId);
-    if (job.status === "submitting" || job.status === "submit_intent_persisted") run = jobCommand(request, "submission-unknown", "submission_unknown");
-    const reservationId = `${request.runId}:${request.jobId}:${job.attempt}`;
-    const ledger = deps.repository.readBudgetLedger(request.projectId, request.runId);
-    if (ledger.reservations[reservationId]?.status === "reserved") {
-      run = budgetCommand(request, "mark-unsettled", {
-        billingEntryId: `${reservationId}:mark-unsettled`,
-        kind: "mark_unsettled",
-        reservationId,
-        occurredAt: now(),
-      });
-    }
-    return run;
+  function markSubmissionUnknown(request: SubmissionOutboxRequest, evidence: "interrupted" | "unconfirmed_script" = "interrupted"): ProductionRun {
+    const run = requiredRun(deps.repository, request.projectId, request.runId);
+    return markSubmissionUnconfirmed(deps.repository, run, requiredJob(run, request.jobId), now(), evidence);
   }
 
   /**
@@ -224,15 +239,18 @@ export function createSubmissionOutbox(deps: SubmissionOutboxDependencies) {
   function markResultLandingFailed(
     request: SubmissionOutboxRequest,
     reason: string,
-    options?: { clearSyntheticTaskId?: boolean },
+    options?: { clearUnqueryableTaskId?: boolean; scriptWritesAnswered?: boolean },
   ): ProductionRun {
     let run = requiredRun(deps.repository, request.projectId, request.runId);
     const job = requiredJob(run, request.jobId);
     if (job.status === "submitting" || job.status === "submit_intent_persisted" || job.status === "provider_accepted") {
       run = jobCommand(request, "result-landing-failed", "needs_attention", {
         errorCode: OUTPUT_RETRIEVAL_FAILED,
-        errorMessage: reason.slice(0, 512),
-        ...(options?.clearSyntheticTaskId ? { providerTaskId: "" } : {}),
+        // The encoded local explanation includes a structured marker. Slicing that marker
+        // breaks both the error card and old-project recovery for e.g. Chinese.
+        errorMessage: options?.scriptWritesAnswered ? reason : reason.slice(0, 512),
+        ...(options?.clearUnqueryableTaskId ? { providerTaskId: "" } : {}),
+        ...(options?.scriptWritesAnswered ? { scriptWritesAnswered: true } : {}),
       });
     }
     return run;
@@ -426,12 +444,12 @@ export function createSubmissionOutbox(deps: SubmissionOutboxDependencies) {
 
     return observeGenerationSubmission(async () => {
       let durableId: string | undefined;
-      let durableHasRemoteTask = false;
+      let canQuery = false;
       const dispatch = () => withPaidReceiptWriter((receipt) => {
         if (durableId || !deps.persistAcceptance) return;
         deps.persistAcceptance(receipt, dispatchInput);
         durableId = receipt.taskId;
-        durableHasRemoteTask = Boolean(receipt.remoteTaskId);
+        canQuery = Boolean(receipt.source === "script" ? receiptQueryMapping(receipt) : receipt.remoteTaskId);
         recordAcceptance(durableId);
       }, () => deps.dispatch(dispatchInput));
 
@@ -453,10 +471,18 @@ export function createSubmissionOutbox(deps: SubmissionOutboxDependencies) {
         const outcome = submissionFailureOutcome(error, false);
         // 同步供应商先落盘受理收据（防崩溃/网络中断时重复下单）后，若同一份回话再取一次结果一样（坏图、脚本停不下来），
         // 不能因已有 durableId 吞错并返回 queued；暂时性下载中断仍走下方 durableId 恢复路，保住零重扣。
-        // 有远端任务号的留着：按号去查不用重放脚本。
-        const definitive = outcome === "result_landing_failed" || (durableId && !durableHasRemoteTask) ? definitiveAnsweredFailure(error) : null;
+        // 有独立查询途径的留着。脚本即使没留下收据，也可能已经拿到全部回话。
+        const evidence = outcome === "result_landing_failed" ? "answered"
+          : canQuery ? "queryable" : durableId ? "answered" : "unconfirmed";
+        const replies = error instanceof CustomCallScriptError ? error.writeReplies : "none";
+        if (durableId && !canQuery && replies === "incomplete") {
+          assertOwned();
+          markSubmissionUnknown(request, "unconfirmed_script");
+          throw new SubmissionReceiptUnknownError();
+        }
+        const definitive = definitiveAnsweredFailure(error, evidence);
         // 坏图抛原错误（它带着阶段码），停不下来抛带码的那一个。
-        const surfaced = definitive && outcome !== "result_landing_failed" ? definitive : error;
+        const surfaced = definitive instanceof AnsweredScriptStall || (definitive && outcome !== "result_landing_failed") ? definitive : error;
         const message = surfaced instanceof Error ? surfaced.message : String(surfaced);
         if (!definitive) {
           if (durableId) {
@@ -482,7 +508,10 @@ export function createSubmissionOutbox(deps: SubmissionOutboxDependencies) {
             markProviderRejected(request, message);
             throw error;
           case "result_landing_failed":
-            markResultLandingFailed(request, message, { clearSyntheticTaskId: Boolean(durableId && !durableHasRemoteTask) });
+            markResultLandingFailed(request, message, {
+              clearUnqueryableTaskId: Boolean(durableId && !canQuery),
+              scriptWritesAnswered: definitive instanceof AnsweredScriptStall && replies === "complete",
+            });
             throw surfaced;
           case "unknown":
             markSubmissionUnknown(request);
@@ -511,4 +540,3 @@ export function createSubmissionOutbox(deps: SubmissionOutboxDependencies) {
 
   return { submit };
 }
-

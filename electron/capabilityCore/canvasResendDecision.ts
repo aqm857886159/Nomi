@@ -12,6 +12,8 @@ import { deriveProductionShotState, productionJobOpenAs, productionShotIdForNode
 
 export type CanvasResendDecideInput = CanvasResendDecidePayload & { senderId: number };
 export type { CanvasOpenRunEntry };
+/** Never advertise a terminal script failure as an active or retryable job. */
+export type CanvasAdmission = CanvasOpenRunEntry | { reason: "script_stalled"; runId: string; jobId: string };
 
 type ResendDecisionScope = { projectId: string; nodeId?: string; senderId: number };
 
@@ -19,6 +21,7 @@ type ResendDecision = ResendDecisionScope & {
   decisionId: string;
   /** 卡打开那一刻这个节点还在路上的画布 Run → 它最新那一笔作业号（换了一笔就不算同一件事）。 */
   inFlight: ReadonlyMap<string, string | undefined>;
+  stalled?: ReadonlyMap<string, string>;
   /** 结果未知、人确认后可以放行的那几笔（画布 Run 或制作 Run 里的那一笔）。 */
   release: ReadonlyArray<{ runId: string; jobId: string }>;
   /** Only a user-requested resend may authorize another completed derived order. */
@@ -41,9 +44,9 @@ export function createResendDecisions(now: () => number = Date.now) {
   }
 
   return {
-    mint(scope: ResendDecisionScope, open: { inFlight: ReadonlyMap<string, string | undefined>; release: ReadonlyArray<{ runId: string; jobId: string }>; completedRunId?: string }): ResendDecision {
+    mint(scope: ResendDecisionScope, open: { inFlight: ReadonlyMap<string, string | undefined>; stalled?: ReadonlyMap<string, string>; release: ReadonlyArray<{ runId: string; jobId: string }>; completedRunId?: string }): ResendDecision {
       for (const [id, decision] of decisions) if (decision.expiresAt <= now()) decisions.delete(id);
-      const decision: ResendDecision = { ...scope, decisionId: crypto.randomUUID(), inFlight: new Map(open.inFlight), release: [...open.release], completedRunId: open.completedRunId, expiresAt: now() + DECISION_TTL_MS };
+      const decision: ResendDecision = { ...scope, decisionId: crypto.randomUUID(), inFlight: new Map(open.inFlight), stalled: new Map(open.stalled), release: [...open.release], completedRunId: open.completedRunId, expiresAt: now() + DECISION_TTL_MS };
       decisions.set(decision.decisionId, decision);
       return decision;
     },
@@ -73,7 +76,7 @@ type ResendDecisions = ReturnType<typeof createResendDecisions>;
  * `openRuns` 是准入同一份占用读法；`repository` 读制作 Run（结果未知的那一笔在哪个作业）。
  */
 export function createCanvasShotResend(
-  openRuns: (input: { projectId: string; nodeId?: string }) => CanvasOpenRunEntry[],
+  openRuns: (input: { projectId: string; nodeId?: string }) => CanvasAdmission[],
   repository: () => { read(projectId: string, runId: string): ProductionRun | null },
 ) {
   const decisions = createResendDecisions();
@@ -99,9 +102,11 @@ export function createCanvasShotResend(
      * 号绑死此刻那几笔。不是人发起的遇到没收尾的 → 拒；其余照常发（走普通花钱卡）。
      */
     decideResend(input: CanvasResendDecideInput): CanvasResendDecision {
-      const open = input.nodeId ? openRuns({ projectId: input.projectId, nodeId: input.nodeId }) : [];
-      if (input.initiator !== "user") return open.length ? { action: "refuse", code: "node_generation_in_flight" } : { action: "send" };
-      if (!input.resend && open.length === 0) return { action: "send" };
+      const admissions = input.nodeId ? openRuns({ projectId: input.projectId, nodeId: input.nodeId }) : [];
+      if (input.initiator !== "user") return admissions.length ? { action: "refuse", code: "node_generation_in_flight" } : { action: "send" };
+      if (!input.resend && admissions.length === 0) return { action: "send" };
+      const open = admissions.filter(entry => entry.reason !== "script_stalled");
+      const stalled = new Map(admissions.filter(entry => entry.reason === "script_stalled").map(entry => [entry.runId, entry.jobId]));
       const release = open.flatMap(entry => entry.reason === "needs_reconcile" && entry.jobId ? [{ runId: entry.runId, jobId: entry.jobId }] : []);
       const production = unknownProductionJob(input.projectId, input.nodeId, input.production);
       if (production && !release.some(entry => entry.runId === production.runId && entry.jobId === production.jobId)) release.push(production);
@@ -109,18 +114,19 @@ export function createCanvasShotResend(
       completedPrompts.delete(promptKey(input));
       const decision = decisions.mint(
         { projectId: input.projectId, ...(input.nodeId ? { nodeId: input.nodeId } : {}), senderId: input.senderId },
-        { inFlight: new Map(open.filter(entry => entry.reason === "in_flight").map(entry => [entry.runId, entry.jobId])), release, completedRunId },
+        { inFlight: new Map(open.filter(entry => entry.reason === "in_flight").map(entry => [entry.runId, entry.jobId])), stalled, release, completedRunId },
       );
-      return { action: "ask", decisionId: decision.decisionId, resultUnknown: release.length > 0 || input.resultUnknown === true, release, open };
+      return { action: "ask", decisionId: decision.decisionId, resultUnknown: stalled.size > 0 || release.length > 0 || input.resultUnknown === true, release, open };
     },
     /**
      * 提交准入：`open` 是这个节点上别的没收尾的（主人刚读的），回挡住这一次提交的第一笔（没有就放行）。
      * 只有受信窗口里人点的单镜提交（`trusted`）认决定号；批量卡上的同意、交给画布的那一镜永远不放行别人的在途。
      * 号里记的是卡打开那一刻的那一笔：同一个 Run 换了一笔作业不算；那一刻还没有作业号的，认这个 Run。
      */
-    firstBlocked(open: CanvasOpenRunEntry[], input: ResendDecisionScope & { nodeId: string; runRecordId: string; resendDecisionId?: string }, trusted: boolean): CanvasOpenRunEntry | undefined {
+    firstBlocked(open: CanvasAdmission[], input: ResendDecisionScope & { nodeId: string; runRecordId: string; resendDecisionId?: string }, trusted: boolean): CanvasAdmission | undefined {
       const decision = open.length && trusted ? decisions.take(input.resendDecisionId, input) : undefined;
-      const covered = (entry: CanvasOpenRunEntry) => {
+      const covered = (entry: CanvasAdmission) => {
+        if (entry.reason === "script_stalled") return decision?.stalled?.get(entry.runId) === entry.jobId;
         if (!decision?.inFlight.has(entry.runId)) return false;
         const decided = decision.inFlight.get(entry.runId);
         return decided === undefined || decided === entry.jobId;

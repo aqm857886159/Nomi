@@ -36,7 +36,10 @@ export type NodeRunOutcome = (
   | Readonly<{ kind: 'retrieval-reopened'; runId: string }>
   /** 主进程说这一镜还有一笔没收尾（开项目、被拒、问要不要再发时同步）：按那一笔自己的记录号写记录，显示从记录算。
    *  渲染端没有这一笔（点下去、还没拿到准入回执就关了）→ 按它建起来的时刻补一条；已经出片的那条不动。 */
-  | Readonly<{ kind: 'host-open-run'; runId: string; projectId: string; reason: 'in_flight' | 'needs_reconcile'; startedAt: number }>
+  | Readonly<{ kind: 'host-open-run'; runId: string; projectId: string; startedAt: number } & (
+    | { reason: 'in_flight' | 'needs_reconcile' }
+    | { reason: 'script_stalled'; error: string }
+  )>
 
 ) & Readonly<{ runId?: string; transient?: boolean }>
 
@@ -271,15 +274,21 @@ function hostOpenRunPatch(node: GenerationCanvasNode, outcome: Extract<NodeRunOu
   const runs = node.runs || []
   const index = runs.findIndex((run) => run.id === outcome.runId)
   const target = index >= 0 ? runs[index] : undefined
-  if (target?.status === 'success') return {}
-  const next = outcome.reason === 'in_flight'
-    ? { status: 'recoverable' as const, error: target?.error }
-    : { status: 'error' as const, error: target?.error?.includes(SUBMISSION_UNKNOWN_TAG) ? target.error : HOST_SUBMISSION_UNKNOWN }
-  if (target && target.status === next.status && target.error === next.error) return {}
+  if (target?.status === 'success' || (target?.projectId && target.projectId !== outcome.projectId)) return {}
+  // A late failure can fill a blank after a crash but must not displace a different attempt.
+  const stalled = outcome.reason === 'script_stalled'
+  if (stalled && !target && (node.result || runs.length || node.error || (node.progress?.runId && node.progress.runId !== outcome.runId))) return {}
+  const next = stalled
+    ? { status: 'error' as const, error: outcome.error, taskId: undefined }
+    : outcome.reason === 'in_flight'
+      ? { status: 'recoverable' as const, error: target?.error }
+      : { status: 'error' as const, error: target?.error?.includes(SUBMISSION_UNKNOWN_TAG) ? target.error : HOST_SUBMISSION_UNKNOWN }
+  if (target && target.status === next.status && target.error === next.error && !(stalled && target.taskId)) return {}
   const nextRuns = target
     ? replaceRun(runs, index, mergeRunRecord(target, next))
     : insertRun(runs, { id: outcome.runId, projectId: outcome.projectId, startedAt: outcome.startedAt, updatedAt: outcome.startedAt, ...next })
-  return { ...projectNodeDisplay({ ...node, progress: undefined }, nextRuns), runs: nextRuns }
+  const display = projectNodeDisplay(stalled ? node : { ...node, progress: undefined }, nextRuns)
+  return { ...display, runs: nextRuns }
 }
 
 function runStartedPatch(node: GenerationCanvasNode, run: GenerationNodeRunRecord): NodeRunOutcomePatch {
