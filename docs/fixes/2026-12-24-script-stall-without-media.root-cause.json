@@ -1,0 +1,834 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-24-script-stall-without-media",
+  "problem_type": "A synchronous script can have a recorded reply without proof of every write or permission to retry",
+  "symptom": "A script stalled after receiving a text-only reply and offered a second order. With an image, a forced close between receipt and card update left an empty card. On reopening, a normal Generate click sent a second identical POST without asking. A saved order still offering retrieval also sent a second identical POST from the original card when Generate was clicked before the first retry. A pure computation that stalled before sending its first request also offered to repeat the same local failure. A fire-and-forget write arrived after the UI reported that nothing was sent. A failed status check unlocked another order. Background replay repeatedly stalled on an older uncollected result.",
+  "direct_cause": "The live exit skipped replies without media. Recovery trusted the first saved response as proof of every write, attributed a local replay error to the provider and dropped the job from admission. The UI could miss the run before its first save. Slicing a tagged localized message at 512 characters also lost the action code. Settlement discarded the order when polling stopped, even if the original result could still be retrieved. A saved card with a task id was treated as a fresh request. The local refusal treated a typed watchdog stop as an ordinary repairable script exception. An empty network ledger could precede bridge handoff. Unwrapping a query rejection discarded the earlier write. The transition guard did not admit recovery from retrieval attention.",
+  "class_root": "The original invocation owns the evidence of which writes completed. Neither a replay of one response, an error string, a missing renderer record nor a reopened window can supply that evidence or authorize a second charge. A run that has stopped polling can still be an outstanding paid order.",
+  "affected_population": [
+    "Custom image, video, model and audio scripts parsing synchronous replies, across providers and locales.",
+    "Existing canvas orders awaiting retrieval, including older projects whose host had already discarded the open marker.",
+    "Local scripts interrupted before the first outbound request, including busy and idle loops."
+  ],
+  "scope_paths": [
+    "electron/productionRun/paidSubmissionReceipt.ts",
+    "electron/productionRun/submissionOutbox.ts",
+    "electron/tasks/acceptedTaskResult.ts",
+    "electron/catalog/customCallRunner.ts",
+    "electron/catalog/customCallScriptError.ts",
+    "electron/productionRun/productionGenerationSubmission.ts",
+    "electron/productionRun/productionGenerationMaterialization.ts",
+    "electron/capabilityCore/appIntegrationCanvasShot.ts",
+    "electron/capabilityCore/canvasShotAdmission.ts",
+    "electron/capabilityCore/canvasResendDecision.ts",
+    "electron/capabilityCore/canvasShotSettledBell.ts",
+    "electron/capabilityCore/canvasShotResult.ts",
+    "src/workbench/generationCanvas/runner/recoverTaskActions.ts",
+    "electron/shared/canvas/canvasShotSettled.ts",
+    "src/workbench/generationCanvas/store/nodeRunOutcome.ts",
+    "electron/productionRun/productionRunReducer.ts",
+    "electron/productionRun/productionRunState.ts",
+    "electron/productionRun/singleShotRunLifecycle.ts",
+    "electron/shared/contracts/productionRunTypes.ts",
+    "src/workbench/generationCanvas/runner/retrievalRecovery.ts",
+    "src/workbench/generationCanvas/runner/generationRunController.ts",
+    "electron/shared/nomiErrorCodes.ts",
+    "electron/shared/observability/errorTaxonomy.ts",
+    "electron/shared/observability/errorTaxonomyDomains.ts",
+    "electron/catalog/customCallDispatch.ts",
+    "electron/outboundDispatchEvidence.ts"
+  ],
+  "entry_points": [
+    "Submission through a custom connection with or without media or a remote handle",
+    "Recovery of the original saved synchronous response after reopening a project",
+    "Opening a project before the renderer saved its own run and receiving the final observation",
+    "Generation and explicit retry on the same node after restart or another script stall",
+    "Direct Generate and agent submission while a paid result can still be retrieved, before any manual retry",
+    "Local pre-send script failure on a canvas card, a reference card and batch retry"
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://www.rfc-editor.org/rfc/rfc9110.html#section-9.2.2",
+      "checked_at": "2026-12-25",
+      "purpose": "Use evidence of non-application before retrying a non-idempotent write."
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/API/AbortController/abort",
+      "checked_at": "2026-12-25",
+      "purpose": "End pending fetch operations when the sandbox finishes."
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://learn.microsoft.com/en-us/azure/architecture/patterns/async-request-reply",
+      "checked_at": "2026-12-25",
+      "purpose": "A lookup can return 404 after the original operation was accepted."
+    }
+  ],
+  "invariants": [
+    "A typed script stall after completed writes has one terminal outcome and opens the script. It cannot authorize an automatic resubmission or release the reservation.",
+    "An existing remote handle stays queryable. A GET alone, no write, a pending or failed write and arbitrary exception text cannot supply the missing evidence.",
+    "A message-only reply yields no synthetic provider handle and no replay receipt. A saved reply can still be recovered without sending another write.",
+    "The immutable write summary is taken when the script stops. Unanswered writes cannot borrow a previous local receipt or a later completion. A script task id alone does not supply a query route.",
+    "A saved reply can be read. If the only replay stalls and original write evidence is missing or incomplete, the run and its reservation stay unresolved together. Late observation cannot settle it as a provider rejection.",
+    "The host requires a fresh, single-use decision scoped to the original job, node, project and sending window. A definitive provider refusal remains retryable. A model message alone cannot authorize a new order.",
+    "A notification may restore the original missing record once. It may not replace a newer result or another project’s record.",
+    "An uncollected order survives settlement, recovery, acknowledgement and a declined resend. Reading the same order remains possible. A successful pickup or a confirmed replacement retires its marker. The saved card may demand consent but cannot give it.",
+    "The only action for the typed script stall is to open the script. Only a proven local refusal may report that no request was sent. An ordinary exception remains retryable after repair.",
+    "Script exit cancels pending bridge work. A pending write or a failed read after a completed write cannot authorize another order. An isolated pre-send failure or a rejected second write after upload remains retryable.",
+    "Only a recoverable attention record with the same local unconfirmed script evidence can use the existing unknown settlement. Successful recovery remains enabled."
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/productionRun/paidSubmissionReceipt.ts",
+    "tests": [
+      "electron/tasks/acceptedScriptStall.test.ts",
+      "electron/tasks/acceptedScriptStall.resend.test.ts",
+      "electron/tasks/acceptedScriptStall.oldRuns.test.ts",
+      "electron/productionRun/submissionOutbox.test.ts"
+    ]
+  },
+  "detected_by": "walkthrough",
+  "recurrence_check_on": "2027-01-07",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/appIntegrationCanvasShot.ts",
+      "symbol": "settledOutside"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/appIntegrationCanvasShot.ts",
+      "symbol": "readCanvasAdmissions"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/appIntegrationCanvasShot.ts",
+      "symbol": "canvasOpenRuns"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/canvasResendDecision.ts",
+      "symbol": "createResendDecisions"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/canvasResendDecision.ts",
+      "symbol": "CanvasAdmission"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/canvasShotAdmission.ts",
+      "symbol": "CanvasAdmission"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/canvasShotAdmission.ts",
+      "symbol": "readCanvasAdmissions"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/canvasShotAdmission.ts",
+      "symbol": "canvasOpenRuns"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/canvasShotResult.ts",
+      "symbol": "scriptWritesAnswered"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpToolResultsRunActions.ts",
+      "symbol": "ProductionJobStatus"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/customCallDispatch.ts",
+      "symbol": "CustomCallScriptError"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/customCallDispatch.ts",
+      "symbol": "unconfirmedSubmission"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/customCallIpc.ts",
+      "symbol": "CustomCallScriptError"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/customCallRunner.ts",
+      "symbol": "CustomCallScriptError"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/customCallScriptError.ts",
+      "symbol": "unconfirmedSubmission"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/customCallScriptError.ts",
+      "symbol": "writeReplies"
+    },
+    {
+      "kind": "read",
+      "path": "electron/outboundDispatchEvidence.ts",
+      "symbol": "CustomCallScriptError"
+    },
+    {
+      "kind": "read",
+      "path": "electron/outboundDispatchEvidence.ts",
+      "symbol": "unconfirmedSubmission"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/paidSubmissionReceipt.ts",
+      "symbol": "CustomCallScriptError"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/paidSubmissionReceipt.ts",
+      "symbol": "writeReplies"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/paidSubmissionReceipt.ts",
+      "symbol": "AnsweredScriptStall"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionGenerationSubmission.ts",
+      "symbol": "scriptWritesAnswered"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionGenerationSubmission.ts",
+      "symbol": "LOCAL_REPLAY_FAILURE"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionRunReducer.ts",
+      "symbol": "ProductionJobStatus"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionRunState.ts",
+      "symbol": "ProductionJobStatus"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionRunState.ts",
+      "symbol": "scriptWritesAnswered"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionRunTestHelpers.ts",
+      "symbol": "ProductionJobStatus"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/submissionOutbox.ts",
+      "symbol": "scriptWritesAnswered"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/submissionOutbox.ts",
+      "symbol": "CustomCallScriptError"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/submissionOutbox.ts",
+      "symbol": "writeReplies"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/submissionOutbox.ts",
+      "symbol": "AnsweredScriptStall"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/canvas/canvasShotSettled.ts",
+      "symbol": "stalledAt"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/contracts/productionRunTypes.ts",
+      "symbol": "ProductionJobStatus"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/decideShotClaim.ts",
+      "symbol": "ProductionJobStatus"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/observability/errorTaxonomyDomains.ts",
+      "symbol": "STALLED_SCRIPT"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/productionJobOpenAs.ts",
+      "symbol": "ProductionJobStatus"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/productionShotPhase.ts",
+      "symbol": "ProductionJobStatus"
+    },
+    {
+      "kind": "read",
+      "path": "electron/tasks/acceptedTaskResult.ts",
+      "symbol": "LOCAL_REPLAY_FAILURE"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/api/taskApi.ts",
+      "symbol": "canvasOpenRuns"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/recoverTaskActions.ts",
+      "symbol": "stalledAt"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/appIntegrationCanvasShot.ts",
+      "symbol": "createCanvasAdmissionReader"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/appIntegrationCanvasShot.ts",
+      "symbol": "createCanvasShotResend"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/appIntegrationCanvasShot.ts",
+      "symbol": "markCanvasRunSettled"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/appIntegrationCanvasShot.ts",
+      "symbol": "markSingleShotAttention"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/appIntegrationCanvasShot.ts",
+      "symbol": "unretrievedJob"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/appIntegrationCanvasShot.ts",
+      "symbol": "productionJobOpenAs"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/appIntegrationCanvasShot.ts",
+      "symbol": "jobAwaitsRetrieval"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/appIntegrationCanvasShot.ts",
+      "symbol": "settledOutside"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/appIntegrationRunObservation.ts",
+      "symbol": "markSingleShotAttention"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/canvasDerivedSubmission.ts",
+      "symbol": "productionJobOpenAs"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/canvasDerivedSubmission.ts",
+      "symbol": "jobAwaitsRetrieval"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/canvasResendDecision.ts",
+      "symbol": "createResendDecisions"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/canvasResendDecision.ts",
+      "symbol": "productionJobOpenAs"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/canvasShotAdmission.ts",
+      "symbol": "settledOutside"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/canvasShotAdmission.ts",
+      "symbol": "unretrievedJob"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/canvasShotHandover.ts",
+      "symbol": "jobEndedAfterProviderAnswer"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/canvasShotResult.ts",
+      "symbol": "jobAwaitsRetrieval"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/canvasShotResult.ts",
+      "symbol": "stalledScriptJob"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/canvasShotResult.ts",
+      "symbol": "jobEndedAfterProviderAnswer"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/canvasShotResult.ts",
+      "symbol": "productionJobOpenAs"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/canvasShotRunApi.ts",
+      "symbol": "canvasOpenRuns"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/canvasShotSettledBell.ts",
+      "symbol": "jobAwaitsRetrieval"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/canvasShotSettledBell.ts",
+      "symbol": "stalledScriptJob"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/canvasShotSettledBell.ts",
+      "symbol": "markCanvasRunSettled"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/canvasShotSettledBell.ts",
+      "symbol": "unretrievedJob"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/canvasTransportProvider.ts",
+      "symbol": "recoverAcceptedTask"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/modelOnboarding/tryModel.ts",
+      "symbol": "recoverAcceptedTask"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/customCallDispatch.ts",
+      "symbol": "runCustomCallScript"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/customCallDispatch.ts",
+      "symbol": "isScriptWrite"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/customCallIpc.ts",
+      "symbol": "runCustomCallScript"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/customCallRunner.ts",
+      "symbol": "isScriptWrite"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/customCallRunner.ts",
+      "symbol": "hasPendingWrite"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/customCallScriptError.ts",
+      "symbol": "isScriptWrite"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/customCallScriptError.ts",
+      "symbol": "hasPendingWrite"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/productionGenerationMaterialization.ts",
+      "symbol": "polledFailureMessage"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/productionGenerationSubmission.ts",
+      "symbol": "observeSubmissionHandoffs"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/productionGenerationSubmission.ts",
+      "symbol": "polledJobChange"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/productionGenerationSubmission.ts",
+      "symbol": "markSubmissionUnconfirmed"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/productionRetrievalReopen.ts",
+      "symbol": "jobAwaitsRetrieval"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/productionRunCanvasLandingReducer.ts",
+      "symbol": "transitionJob"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/productionRunEventTap.ts",
+      "symbol": "productionJobOpenAs"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/productionRunHandoverReducer.ts",
+      "symbol": "transitionJob"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/productionRunReducer.ts",
+      "symbol": "transitionJob"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/productionRunState.ts",
+      "symbol": "jobAwaitsRetrieval"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/singleShotRunLifecycle.ts",
+      "symbol": "productionJobOpenAs"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/singleShotRunLifecycle.ts",
+      "symbol": "jobAwaitsRetrieval"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/submissionIntent.ts",
+      "symbol": "observeSubmissionHandoffs"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/submissionOutbox.ts",
+      "symbol": "markSubmissionUnconfirmed"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/submissionOutbox.ts",
+      "symbol": "receiptQueryMapping"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/submissionOutbox.ts",
+      "symbol": "definitiveAnsweredFailure"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/decideShotClaim.ts",
+      "symbol": "productionJobOpenAs"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/productionShotPhase.ts",
+      "symbol": "productionJobOpenAs"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/productionShotPhase.ts",
+      "symbol": "jobAwaitsRetrieval"
+    },
+    {
+      "kind": "write",
+      "path": "electron/tasks/acceptedTaskResult.ts",
+      "symbol": "definitiveAnsweredFailure"
+    },
+    {
+      "kind": "write",
+      "path": "electron/tasks/acceptedTaskResult.ts",
+      "symbol": "receiptQueryMapping"
+    },
+    {
+      "kind": "write",
+      "path": "electron/tasks/acceptedTaskResult.ts",
+      "symbol": "runCustomCallScript"
+    },
+    {
+      "kind": "write",
+      "path": "electron/tasks/taskIpcHandlers.ts",
+      "symbol": "canvasOpenRuns"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/api/canvasResendDecideTestUtils.ts",
+      "symbol": "canvasOpenRuns"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/capability/capabilityApplyHandler.ts",
+      "symbol": "parseCanvasShotSettledNotice"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/creation/storyboard/exec/storyboardRowActions.ts",
+      "symbol": "canvasOpenRuns"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/components/batchPlanPreview.ts",
+      "symbol": "canvasOpenRuns"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/generationRunController.ts",
+      "symbol": "canvasOpenRuns"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/generationRunController.ts",
+      "symbol": "hasRecoveryCard"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/generationRunController.ts",
+      "symbol": "recoveryTaskId"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/recoverTaskActions.ts",
+      "symbol": "recoveryTaskId"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/recoverTaskActions.ts",
+      "symbol": "hasRecoveryCard"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/store/nodeRunOutcome.ts",
+      "symbol": "hostOpenRunPatch"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/production/ProductionCanvasLandingHost.tsx",
+      "symbol": "canvasOpenRuns"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/production/productionRunView.ts",
+      "symbol": "jobAwaitsRetrieval"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/nomiErrorCodes.ts",
+      "symbol": "MAY_STILL_BE_BILLED"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/observability/errorTaxonomy.ts",
+      "symbol": "choosePresentation"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/retrievalRecovery.ts",
+      "symbol": "recoveryTaskId"
+    }
+  ],
+  "door_reduction": {
+    "before": 37,
+    "after": 112,
+    "why_not": "The same live and replay exits still own submission and retrieval. The extra entries are shared receipt helpers, typed evidence and delivery checks, not new routes to send a request. The runner freezes its transcript. The outbox records the original result. The reducer validates any downgrade. An observation cannot claim the original reply was complete. The host reconciles the job and its reservation together. Both the active window and background observer can notify one renderer. A single host decision guards retries for both. The IPC reader validates the notice and the node projection checks its owner. The shared admissions reader still calls settledOutside to deliver or clear an old marker. It also retains uncollected results until pickup or confirmed replacement. Only the poll projection is pure. The scan includes all canvasOpenRuns consumers and labels the factory and projection calls as writes by name. The extended scan includes retrieval predicates and their existing readers across production and canvas. The shared resend decision is still the only authorization for an extra order. The action table uses one shared description for local and answered stalls. The current scan of 38 production symbols includes request facts for the script and handoff plus the pre-existing retrieval predicate. The original baseline for this PR remains unchanged. Three further entries identify the billing message, action selection and saved task id read directly in their owner files."
+  },
+  "generality_proof": "Both the live exit and recovery classify the typed failure through one function. The transcript of the failing script is local to this attempt. No content keys, provider names or locale-specific messages authorize terminal treatment. Queryability is derived from the same mapping as the retrieval path. The thrown script error captures the write summary before a pending request can complete. The same status and task predicates cover script receipts, asynchronous tasks and other output delivery failures.",
+  "shared_boundaries": [
+    {
+      "path": "electron/productionRun/paidSubmissionReceipt.ts",
+      "symbol": "definitiveAnsweredFailure",
+      "responsibility": "Check the source of reply evidence before assigning a deterministic failure. Treat a queryable handle as recoverable."
+    },
+    {
+      "path": "electron/productionRun/submissionOutbox.ts",
+      "symbol": "markSubmissionUnconfirmed",
+      "responsibility": "Persist the unresolved job and unsettled reservation in one command, including recovery after restart."
+    },
+    {
+      "path": "electron/capabilityCore/canvasResendDecision.ts",
+      "symbol": "createCanvasShotResend",
+      "responsibility": "Read the same host admissions for the prompt and the write. Only a scoped human decision can cover the previous order."
+    },
+    {
+      "path": "electron/capabilityCore/canvasShotResult.ts",
+      "symbol": "unretrievedJob",
+      "responsibility": "Keep the original job available to the host decision when it can be queried or the provider already answered without a delivered result."
+    },
+    {
+      "path": "electron/shared/observability/errorTaxonomyDomains.ts",
+      "symbol": "STALLED_SCRIPT",
+      "responsibility": "Both local and answered stalls go to the script editor without offering an immediate retry."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/productionRun/submissionOutbox.ts",
+      "entry_point": "createSubmissionOutbox",
+      "disposition": "enforced",
+      "evidence": "The submit catch calls the central decision even if there is no media to checkpoint. The outbox regressions cover mixed pending and failed writes and a remote id."
+    },
+    {
+      "path": "electron/tasks/acceptedTaskResult.ts",
+      "entry_point": "recoverAcceptedTask",
+      "disposition": "enforced",
+      "evidence": "A replay has the previously saved response. The recovery regression checks one script run and zero new POSTs after reopening."
+    },
+    {
+      "path": "electron/productionRun/productionGenerationSubmission.ts",
+      "entry_point": "onChanged",
+      "disposition": "enforced",
+      "evidence": "Only the local receipt reader can attach evidence to failed replay. Unknown legacy jobs stay unresolved after repeated polling and reopening."
+    },
+    {
+      "path": "electron/capabilityCore/canvasResendDecision.ts",
+      "entry_point": "createCanvasShotResend",
+      "disposition": "enforced",
+      "evidence": "Tests exercise missing and partial evidence, a rejected order, repeat clicks, a second stall, a stale decision and a different sender."
+    },
+    {
+      "path": "src/workbench/generationCanvas/runner/recoverTaskActions.ts",
+      "entry_point": "landObservedCanvasRun",
+      "disposition": "enforced",
+      "evidence": "The original run is re-read for the bound project. Missing, stale, duplicate, ordinary error and newer-success cases exercise delivery."
+    },
+    {
+      "path": "src/workbench/generationCanvas/runner/generationRunController.ts",
+      "entry_point": "confirmAndRunNode",
+      "disposition": "enforced",
+      "evidence": "A saved recoverable card with a task id and no open marker asks on Generate. Declining preserves its original task. A background agent cannot confirm on its behalf."
+    },
+    {
+      "path": "electron/catalog/customCallRunner.ts",
+      "entry_point": "runCustomCallScript",
+      "disposition": "enforced",
+      "evidence": "Only the sandbox watchdog produces the typed stall. The pre-send refusal matrix checks no posts, no unsettled reservation and one successful submission after editing."
+    }
+  ],
+  "recurrence_of": [
+    "2026-12-11-oloop-t2-failure-consistency",
+    "2026-10-28-sync-landing-not-unknown"
+  ],
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Any custom script can compute indefinitely after an HTTP response which contains neither an asset nor a job id.",
+    "same_class_scan": [
+      "door-map.mjs definitiveAnsweredFailure found the live exit and recovery.",
+      "Checked runCustomCallScript.record, customCallDispatch.onHttpResponse, submissionFailureOutcome and the observation of network handoffs. The asset landing proof has a separate single owner.",
+      "Compared the same 23 targets in production with doorsForTargets before and after. The two classification call sites and the single host admission owner remain. Checked both live observation and the task center after restart.",
+      "Compared the 33 production symbols in the extended scan. Followed receipt handoff, settlement, admission and restart before retry. On the legacy reproduction the renderer still had a task id after the host had dropped the open marker.",
+      "Searched every use of the local script refusal and the answered stall. Rechecked ordinary errors, execution after a write, the task center and group retry.",
+      "Compared the same 38 symbols on 3bf174e99d and this change. 99 doors became 109. Followed pending bridge writes, error provenance and a local replay failure from retrieval attention. Both submission engines enter observeSubmissionHandoffs.",
+      "Added three source definitions by hand to the 109 automated references. These cover the prior shared billing copy, the presentation function and the saved receipt lookup (112 entries total)."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/productionRun/paidSubmissionReceipt.ts",
+    "invariant": "Original write evidence travels with the production job. Recovery and resubmission cannot manufacture it from a cached first reply, provider error text or a blank node.",
+    "failure_mode": "Missing or ambiguous write evidence preserves the existing unknown outcome. A remote task can still be queried. Only a deterministic failure with evidence can reach the terminal card.",
+    "exception_policy": "none",
+    "strategy": "Freeze the write evidence at the script boundary. Use one classifier for submission and recovery and one job transition for uncertain writes. Carry the typed replay decision only in process. Resolve the actual run again on the host before displaying it or allowing a new request. Reuse the same retrieval predicate for settlement and admission. Treat the saved card as a reason to require confirmation if a previous version already removed its marker. Display the same corrective action for a stalled script regardless of dispatch, while preserving the distinct origins of the billing evidence. Capture an immutable request snapshot before aborting unfinished bridge operations. Read its submission evidence before interpreting the outbound ledger or unwrapping a provider rejection.",
+    "artifacts": [
+      "electron/productionRun/paidSubmissionReceipt.ts",
+      "electron/productionRun/submissionOutbox.ts",
+      "electron/tasks/acceptedTaskResult.ts",
+      "electron/catalog/customCallRunner.ts",
+      "electron/catalog/customCallScriptError.ts",
+      "electron/productionRun/productionGenerationSubmission.ts",
+      "electron/capabilityCore/appIntegrationCanvasShot.ts",
+      "electron/capabilityCore/canvasResendDecision.ts",
+      "electron/capabilityCore/canvasShotSettledBell.ts",
+      "electron/capabilityCore/canvasShotResult.ts",
+      "src/workbench/generationCanvas/runner/recoverTaskActions.ts",
+      "electron/shared/canvas/canvasShotSettled.ts",
+      "src/workbench/generationCanvas/store/nodeRunOutcome.ts",
+      "electron/productionRun/productionRunReducer.ts",
+      "electron/productionRun/productionRunState.ts",
+      "electron/productionRun/singleShotRunLifecycle.ts",
+      "src/workbench/generationCanvas/runner/retrievalRecovery.ts",
+      "src/workbench/generationCanvas/runner/generationRunController.ts",
+      "electron/capabilityCore/canvasShotAdmission.ts",
+      "electron/shared/nomiErrorCodes.ts",
+      "electron/shared/observability/errorTaxonomy.ts",
+      "electron/shared/observability/errorTaxonomyDomains.ts",
+      "electron/catalog/customCallDispatch.ts",
+      "electron/outboundDispatchEvidence.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/productionRun/submissionOutbox.test.ts",
+    "electron/tasks/acceptedScriptStall.test.ts",
+    "electron/tasks/acceptedScriptStall.resend.test.ts",
+    "electron/tasks/acceptedScriptStall.oldRuns.test.ts",
+    "electron/productionRun/productionRunState.test.ts",
+    "src/workbench/generationCanvas/runner/recoverTaskActions.projectIdentity.test.ts",
+    "electron/capabilityCore/canvasPaidRecovery.test.ts",
+    "src/workbench/generationCanvas/runner/generationOpenRuns.test.ts",
+    "electron/productionRun/unsentAttemptClaim.matrix.test.ts",
+    "src/workbench/generationCanvas/components/groupRetryPreSend.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/productionRun/submissionOutbox.test.ts",
+    "electron/tasks/acceptedScriptStall.test.ts",
+    "electron/tasks/acceptedScriptStall.resend.test.ts",
+    "electron/tasks/acceptedScriptStall.oldRuns.test.ts",
+    "electron/productionRun/productionRunState.test.ts",
+    "src/workbench/generationCanvas/runner/recoverTaskActions.projectIdentity.test.ts",
+    "electron/capabilityCore/canvasPaidRecovery.test.ts",
+    "src/workbench/generationCanvas/runner/generationOpenRuns.test.ts",
+    "electron/productionRun/unsentAttemptClaim.matrix.test.ts",
+    "src/workbench/generationCanvas/components/groupRetryPreSend.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/productionRun/submissionOutbox.ts",
+      "electron/productionRun/productionGenerationSubmission.ts"
+    ],
+    "rationale": "Removed the receipt-only classification gate and the unconditional provider-failure path for a locally stalled replay without evidence of all writes."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "The sandbox already emits a typed stall and the runner already records every request before it starts. The missing decision is owned by the application.",
+    "exit_criteria": []
+  },
+  "migration": "ProductionJob.scriptWritesAnswered is optional. Only a typed live watchdog failure with a nonempty, fully answered write set records true. Missing and false preserve uncertainty when replay stalls. No historical job is backfilled and no project file is rewritten just for migration. A saved successful result or real query route remains usable. Old cards can use their original saved task id to request confirmation when the open marker is already gone. Previously saved generic local exceptions remain generic because their text does not prove a watchdog stop.",
+  "residual_risks": [
+    "A completed HTTP exchange does not prove acceptance or billing. The UI preserves the charge warning and asks before an intentional resend.",
+    "An interrupted connection without a recorded answer remains unresolved. Recheck both script-stall suites and the card on 2027-01-07. Reopen on any automatic extra POST or incorrect primary action.",
+    "When several requests share one invocation, the checkpoint only preserves the first receipt. An incomplete later write cannot be settled from it. This change does not add storage of extra remote handles.",
+    "A local stall with all replies is actionable but does not prove a refund. A real provider was not charged in these tests. The storage and permission changes require separate review before merging.",
+    "The loopback tests observe actual local requests and re-opened job records. A pre-existing local asset stands in for re-import in the successful old-receipt test. External billing and file download are outside this test."
+  ],
+  "context": {
+    "kind": "multi-source-drift",
+    "evidence": "The paid loopback saw a second POST on a single click after restart. The raw receipt still existed. The host had recorded a provider failure from a local replay while the node had no run. Live text-only and asset replies also diverged before the fix. Even with a saved task, recovering an existing project removed its open marker before the user clicked Generate. Querying first changed the outcome."
+  }
+}

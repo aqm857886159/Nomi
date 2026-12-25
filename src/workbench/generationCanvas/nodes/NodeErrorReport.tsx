@@ -19,7 +19,7 @@ import { getDesktopBridge } from '../../../desktop/bridge'
 import { nodeSelectedModelAddress } from './controls/parameterControlModel'
 import { generationFailureActions } from '../../observability/generationFailureActions'
 import { pickFailureButtons } from '../../../../electron/shared/generationFailureCopy'
-import { FAILURE_ACTION_ICON, customCallTargetOf, openCustomCallScript, focusNodeReferencesWhenReady, openModelAccess, openModelPickerIn } from '../../observability/failureActionPorts'
+import { FAILURE_ACTION_ICON, customCallTargetOf, openCustomCallScript, focusNodeReferencesWhenReady, openModelAccess, openNodeModelPickerWhenReady } from '../../observability/failureActionPorts'
 import { narrateErrorActionLabel, narrateModelKind, type GenerationErrorAction } from '../../observability/narrate'
 import { NODE_SCROLL_REGION_CLASS_NAME, useNodeScrollMore } from './nodeScrollRegionClassName'
 import { copyFailureDetails } from './copyFailureDetails'
@@ -147,9 +147,9 @@ export function NodeErrorReport({
   const handleSwitchModel = React.useCallback(
     (event?: StopEvent) => {
       event?.stopPropagation()
-      openModelPickerIn(rootRef.current?.closest('[data-node-id]'))
+      if (nodeId) void openNodeModelPickerWhenReady(nodeId, { focus: (id) => useGenerationCanvasStore.getState().selectNode(id) })
     },
-    [],
+    [nodeId],
   )
 
   const handleEditReferences = React.useCallback((event?: StopEvent) => {

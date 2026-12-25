@@ -1,5 +1,15 @@
 import { isRetrievalStageCode, matchNomiErrorCode } from '../../../../electron/shared/nomiErrorCodes'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
+import { asTrimmedString } from './catalogTaskResolve'
+
+/** The previous receipt can still be on a saved card after an older host removed its open marker. */
+export function recoveryTaskId(node: GenerationCanvasNode): string {
+  return asTrimmedString(node.runs?.[0]?.taskId) || asTrimmedString(node.progress?.taskId)
+}
+
+export function hasRecoveryCard(node: GenerationCanvasNode): boolean {
+  return node.status === 'recoverable' || node.runs?.[0]?.status === 'recoverable'
+}
 
 /**
  * 「这次失败是结果**取回**那一步没成的吗——而且还找得回来吗？」

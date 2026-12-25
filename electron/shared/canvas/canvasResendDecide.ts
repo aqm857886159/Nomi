@@ -20,6 +20,13 @@ export type CanvasResendDecidePayload = {
  */
 export type CanvasOpenRunEntry = { runId: string; runRecordId: string; startedAt: number; jobId?: string; reason: "in_flight" | "needs_reconcile"; hasTaskId: boolean; nodeId: string };
 
+/** 停止等待仍可取回。只有用户在待取回卡明确标记失败，才带上对应节点和任务号。 */
+export type CanvasReleasePayload = {
+  projectId: string;
+  runRecordId: string;
+  dismiss?: { nodeId: string; taskId: string };
+};
+
 export type CanvasResendDecision =
   | { action: "send" }
   | { action: "refuse"; code: "node_generation_in_flight" }

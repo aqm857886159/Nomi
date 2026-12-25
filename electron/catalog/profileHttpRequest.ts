@@ -163,6 +163,8 @@ export async function sendNoMappingImageFallback(input: { vendor: Vendor; model:
       response_format: "url",
       extras: request.extras,
     },
+    undefined,
+    { paidSubmit: true },
   );
 }
 

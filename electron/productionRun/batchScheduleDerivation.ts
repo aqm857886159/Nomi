@@ -9,7 +9,7 @@ import type {
 import { productionGenerationJobId } from "./productionGenerationAuthorization";
 import { jobAwaitsHuman, productionJobPhase } from "../shared/productionShotPhase";
 import { decideShotClaim } from "../shared/decideShotClaim";
-import { jobsForShot, shotCountsTowardBatch, shotIncluded } from "../shared/productionShotJobs";
+import { effectiveAnchorJobForContract, jobsForShot, shotCountsTowardBatch, shotIncluded } from "../shared/productionShotJobs";
 import { isStoppedRunStatus } from "../shared/productionRunStop";
 
 /**
@@ -207,7 +207,15 @@ function deriveCheckpoint(input: BatchDerivationInput, anchors: ProductionGenera
   if (anchors.length === 0) return { status: "not_required", readyAnchorJobIds: [] };
   const readyAnchorJobIds: string[] = [];
   for (const anchor of anchors) {
-    const job = jobForShot(input.run, anchor);
+    const hash = anchor.contract?.contractHash;
+    const job = hash
+      ? effectiveAnchorJobForContract(
+          input.run,
+          anchor.shotId,
+          currentAttemptOf(anchor),
+          (attempt) => productionGenerationJobId(input.run.runId, hash, attempt, anchor.shotId),
+        )
+      : undefined;
     if (!job || !TERMINAL_DONE.has(job.status)) return { status: "pending_anchors", readyAnchorJobIds };
     readyAnchorJobIds.push(job.jobId);
   }

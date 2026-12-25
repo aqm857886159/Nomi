@@ -3,8 +3,11 @@ import type { ResolveBlocker } from "../videoCapabilities/planResolver";
 
 export type GenerationRunOutcome = "started" | "declined" | "nothing-to-run" | "unavailable";
 
+/** 照常落下、但发不出去的一镜。 */
+export type StoryboardUnavailableShot = Readonly<{ shotId: string; field: string; reason: string; allowedValues: readonly string[] }>;
+
 export type StoryboardPresentResult =
-  | { status: "presented"; designId: string; shotIds: readonly string[]; decision: GenerationRunOutcome; operations?: string[] }
+  | { status: "presented"; designId: string; shotIds: readonly string[]; decision: GenerationRunOutcome; operations?: string[]; unavailableShots?: readonly StoryboardUnavailableShot[] }
   | { status: "blocked"; designId: string; shotIds: readonly string[]; blocker: ResolveBlocker };
 
 export function generateUserDecisionOfRunOutcome(outcome: GenerationRunOutcome): GenerateUserDecision | undefined {
