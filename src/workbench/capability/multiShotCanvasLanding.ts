@@ -30,7 +30,7 @@ import { ANCHOR_KIND_META_KEY, anchorKindToNodeKind, type VisualAnchorKind } fro
 import { withCanvasGestureContext } from '../generationCanvas/events/canvasGestureContext'
 import { pushUndoSnapshot } from '../generationCanvas/events/canvasPatchHistory'
 import { interruptPendingCanvasWrite } from '../generationCanvas/events/canvasWriteBoundary'
-import { CATEGORY_IDS, type BuiltinCanvasCategoryId, type GenerationNodeKind, type GenerationNodeResult } from '../generationCanvas/model/generationCanvasTypes'
+import type { BuiltinCanvasCategoryId, GenerationNodeKind, GenerationNodeResult } from '../generationCanvas/model/generationCanvasTypes'
 import { persistActiveWorkbenchProjectNow } from '../project/workbenchProjectSession'
 import { isProductionRunRecord } from '../../../electron/shared/productionShotPhase'
 import type { MediaDimensions } from '../generationCanvas/nodes/nodeSizing'
@@ -492,6 +492,3 @@ export async function handleMultiShotCanvasLandingOp(op: string, data: Record<st
       return null
   }
 }
-
-// P4 S5 词表小工具类不在此文件（CATEGORY_IDS 仅为 groupCategoryId 校验保留引用点）。
-void CATEGORY_IDS
