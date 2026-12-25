@@ -25,7 +25,7 @@ import { skillCurationSchema } from "../shared/skillCuration";
  *
  * 线上（YAML）用 kebab-case，与 frontmatter 的既有习惯（`allowed-tools`、
  * `disable-model-invocation`）一致；schema 在这里一次性转成 camelCase，
- * 让下游消费者一个字都不用改。
+ * 让下游消费者一个字都不用改。清单和阶段对象忽略未知字段，保留旧包的可见性与阶段。
  *
  * `name` 与 `description` **不在这里**：它们是规范的顶层必填字段，唯一真相源是
  * frontmatter 顶层（`electron/skills/skillStore.ts`），不许在扩展块里再写一份。
@@ -95,7 +95,6 @@ const skillStageSchema = z
     /** 阶段级模型偏好（能力身份，见 skillStageModelPrefSchema）。 */
     "model-prefs": z.array(skillStageModelPrefSchema).optional(),
   })
-  .strict()
   .transform((stage): SkillStage => ({
     id: stage.id,
     goal: stage.goal,
@@ -150,7 +149,6 @@ export const skillManifestSchema = z
     /** Multi-stage playbook skeleton (optional). Absent ⇒ single-stage pack. */
     stages: z.array(skillStageSchema).optional(),
   })
-  .strict()
   .transform((manifest): SkillManifest => ({
     version: manifest.version,
     label: manifest.label,
