@@ -164,7 +164,8 @@ describe("诊断包内容", () => {
         headers: [["Authorization", "Custom pair-value"]],
         requestHeaders: [{ name: "X-API-Key", value: "header-value" }],
         authHeader: "Custom auth-value",
-        detail: "request failed: Authorization: Custom inline-value",
+        note: "request failed: Authorization: Custom inline-value",
+        stop: { reason: "failed", detail: "视频没有导出：0:12 处的「雨夜重逢」读不出来" },
         metadata: { "Proxy-Authorization": "Basic proxy-value", key: "bare-value" },
         phase: "export",
         status: "failed",
@@ -196,7 +197,10 @@ describe("诊断包内容", () => {
     expect(raw).not.toContain("topsecret");
     expect(raw).not.toContain("X-Amz-Signature");
 
+    // 停在哪、为什么停还在；创作者给片段起的名字不出这台电脑。
+    expect(raw).not.toContain("雨夜重逢");
     const parsed = JSON.parse(raw) as Record<string, unknown>;
+    expect(parsed.stop).toEqual({ reason: "failed" });
     expect(parsed.runId).toBe("run-3");
     expect(parsed.phase).toBe("export");
     expect(parsed.status).toBe("failed");
