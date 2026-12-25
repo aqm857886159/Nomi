@@ -38,13 +38,20 @@ function createRepo(t, { baseFiles = {}, originRef = true } = {}) {
   fs.symlinkSync(path.join(repoRoot, 'node_modules'), nodeModulesLink, 'junction')
   fs.mkdirSync(path.join(root, 'src'), { recursive: true })
   fs.mkdirSync(path.join(root, 'electron'), { recursive: true })
+  // 依赖只给 Prettier 用。Windows 的联接是目录，Unix 的链接不是目录，末尾不能加斜杠。
+  fs.writeFileSync(path.join(root, '.gitignore'), '/node_modules\n')
   writeFiles(root, baseFiles)
 
   const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' })
   git('init', '--quiet', '-b', 'main')
   git('config', 'user.email', 'test@example.com')
   git('config', 'user.name', 'Test')
+  // 暂存前先验，规则漏掉时不用等 Git 走完真实依赖目录才能报错。
+  assert.equal(git('check-ignore', '--', 'node_modules').trim(), 'node_modules')
   git('add', '-A')
+  assert.deepEqual(git('ls-files', '-z').split('\0').filter(Boolean).sort(), [
+    '.gitignore', 'scripts/check-file-sizes.mjs', 'scripts/lib/gitPaths.mjs', ...Object.keys(baseFiles),
+  ].sort(), '临时仓库只收当前案例的材料')
   git('commit', '--quiet', '--no-verify', '-m', 'base')
   if (originRef) {
     git('update-ref', 'refs/remotes/origin/main', 'HEAD')

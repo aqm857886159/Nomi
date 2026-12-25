@@ -100,39 +100,20 @@ function isValidImageDimensions(value: ImageDimensions | null): value is ImageDi
   )
 }
 
-function previewHeightForDimensions(dimensions: ImageDimensions): number {
-  const nodeWidth = nodeWidthForDimensions(dimensions)
-  const rawHeight = Math.round(nodeWidth * (dimensions.height / dimensions.width))
-  return Math.min(520, Math.max(120, rawHeight))
-}
-
-function nodeWidthForDimensions(dimensions: ImageDimensions): number {
+/** 落点按可见卡面定位，节点足迹还要预留卡下方控件。尺寸和回执都取这一次量到的像素。 */
+function initialImageLayout(dimensions: ImageDimensions | null) {
+  if (!isValidImageDimensions(dimensions)) return { visible: getGenerationNodeDefaultSize('asset') }
   const aspectRatio = dimensions.width / dimensions.height
-  if (aspectRatio >= 1.75) return 420
-  if (aspectRatio <= 0.72) return 260
-  return 340
-}
-
-function nodeSizeForDimensions(dimensions: ImageDimensions | null): { width: number; height: number } | undefined {
-  if (!isValidImageDimensions(dimensions)) return undefined
+  const width = aspectRatio >= 1.75 ? 420 : aspectRatio <= 0.72 ? 260 : 340
+  const previewHeight = Math.min(520, Math.max(120, Math.round(width * (dimensions.height / dimensions.width))))
   return {
-    width: nodeWidthForDimensions(dimensions),
-    height: previewHeightForDimensions(dimensions) + 188,
+    visible: { width, height: previewHeight },
+    size: { width, height: previewHeight + 188 },
+    meta: {
+      ...(computeMediaMetaPatch({ resultType: 'image', meta: {}, width: dimensions.width, height: dimensions.height })?.meta || {}),
+      previewHeight,
+    },
   }
-}
-
-function imageMetaForDimensions(dimensions: ImageDimensions | null): Record<string, unknown> {
-  if (!isValidImageDimensions(dimensions)) return {}
-  return {
-    ...(computeMediaMetaPatch({ resultType: 'image', meta: {}, width: dimensions.width, height: dimensions.height })?.meta || {}),
-    previewHeight: previewHeightForDimensions(dimensions),
-  }
-}
-
-/** 画布上看得见的卡面尺寸：图片卡 = 按像素比例的宽 × 预览高；其余用默认卡尺寸。 */
-function visibleCardSize(dimensions: ImageDimensions | null): { width: number; height: number } {
-  if (!isValidImageDimensions(dimensions)) return getGenerationNodeDefaultSize('asset')
-  return { width: nodeWidthForDimensions(dimensions), height: previewHeightForDimensions(dimensions) }
 }
 
 function layoutColumns(count: number): number {
@@ -380,23 +361,10 @@ async function importFilesInProject(
   const createObjectUrl = options.createObjectUrl ?? ((file: File) => URL.createObjectURL(file))
   const revokeObjectUrl = options.revokeObjectUrl ?? ((url: string) => URL.revokeObjectURL(url))
   const readImageDimensions = options.readImageDimensions ?? readBrowserImageDimensions
-  const probeVideoDuration = options.readVideoDuration ?? readVideoDurationSeconds
-  const uploadFile = options.uploadFile ?? importWorkbenchLocalAssetFile
-  const recoverFile = options.recoverFile ?? recoverImportedWorkbenchLocalAssetFile
   const capacity = options.capacity !== undefined ? options.capacity : await readStorageCapacitySnapshot(context.binding.projectId)
   context.assertCurrent()
-  const filtered = filterImportableMediaFiles(inputFiles, capacity)
-  const created: GenerationAssetImportItem[] = []
-  const accepted = filtered.files
-  if (!accepted.length) {
-    return {
-      created,
-      succeededNodeIds: [],
-      skippedDuplicateCount: filtered.skippedDuplicateCount,
-      rejected: filtered.rejected,
-      failedCount: 0,
-    }
-  }
+  const { files: accepted, ...admission } = filterImportableMediaFiles(inputFiles, capacity)
+  if (!accepted.length) return { ...admission, created: [], succeededNodeIds: [], failedCount: 0 }
 
   const limit = pLimit(IMPORT_CONCURRENCY)
   const prepared = await Promise.all(accepted.map((file) => limit(async () => {
@@ -412,13 +380,12 @@ async function importFilesInProject(
       finally { revokeObjectUrl(objectUrl) }
       context.assertCurrent()
     }
-    const size = nodeSizeForDimensions(dimensions)
-    return { file, kind, dimensions, size }
+    return { file, kind, ...initialImageLayout(dimensions) }
   })))
   context.assertCurrent()
   const positions = layoutImportPositions(
     options.anchor
-      ? placementOrigin({ point: options.basePosition, anchor: options.anchor }, visibleCardSize(prepared[0]?.dimensions ?? null))
+      ? placementOrigin({ point: options.basePosition, anchor: options.anchor }, prepared[0]!.visible)
       : options.basePosition,
     prepared.map((item) => item.size),
   )
@@ -426,54 +393,37 @@ async function importFilesInProject(
   // 一个撤销点：建第一张卡之前打一个屏障，之后这次导入的每一笔写都压住自己的屏障。
   const undoTxn = options.undoTxn ?? `asset-import-${crypto.randomUUID()}`
   pushUndoSnapshot()
-  prepared.forEach(({ dimensions, file, kind, size }, index) => {
-    context.assertCurrent()
-    const node = inUndoTxn(undoTxn, () => useGenerationCanvasStore.getState().addNode({
-      kind: 'asset',
-      title:
-        file.name ||
-        i18n.t(
-          kind === 'video'
-            ? 'generationCommon.defaultTitles.referenceVideo'
-            : 'generationCommon.defaultTitles.referenceImage',
-        ),
-      prompt: '',
-      position: positions[index],
-      categoryId: options.categoryId,
-      exactPosition: options.exactPosition,
-    }))
-    context.assertCurrent()
-    inUndoTxn(undoTxn, () => useGenerationCanvasStore.getState().updateNode(node.id, {
-      ...(size ? { size } : {}),
-      // 'queued' 是生成词表里的「排队等模型」；导入只是在拷文件，套上它整套生成过程反馈就会误挂上来。
-      // 导入中的唯一真相是 meta.uploadStatus:'uploading'。
-      status: 'idle',
-      meta: {
-        ...(node.meta || {}),
-        source: 'local-drop',
-        fileName: file.name,
-        uploadStatus: 'uploading',
-        ...imageMetaForDimensions(dimensions),
-      },
-    }, { persist: false }))
-    created.push({ node, file, kind })
-  })
+  // 一次发布完整占位。工厂默认 idle，文件导入进度只由 uploadStatus 表达。
+  const inputs = prepared.map(({ file, kind, size, meta }, index) => ({
+    kind: 'asset' as const,
+    title: file.name || i18n.t(kind === 'video'
+      ? 'generationCommon.defaultTitles.referenceVideo'
+      : 'generationCommon.defaultTitles.referenceImage'),
+    position: positions[index],
+    categoryId: options.categoryId,
+    exactPosition: options.exactPosition,
+    size,
+    meta: {
+      source: 'local-drop',
+      fileName: file.name,
+      uploadStatus: 'uploading',
+      ...meta,
+    },
+  }))
+  context.assertCurrent()
+  const nodes = inUndoTxn(undoTxn, () => useGenerationCanvasStore.getState().addNodes(inputs))
+  context.assertCurrent()
+  const created = prepared.map(({ file, kind }, index) => ({ node: nodes[index]!, file, kind }))
   // 整批选中（单张本来就选中着）：落点不避让原有卡片，创作者抓一张就能把这批整个挪开。
-  useGenerationCanvasStore.getState().selectNodes(created.map(({ node }) => node.id))
+  useGenerationCanvasStore.getState().selectNodes(nodes.map(node => node.id))
 
-  let failedCount = 0
-  const succeeded = new Set<string>()
-  await Promise.all(created.map(({ node, file, kind }) => limit(async () => {
-    const ok = await uploadAndApplyAssetToNode(node.id, file, kind, { uploadFile, recoverFile, probeVideoDuration }, context, undoTxn)
-    if (ok) succeeded.add(node.id)
-    else failedCount += 1
-  })))
-
-  return {
-    created,
-    succeededNodeIds: created.map((item) => item.node.id).filter((id) => succeeded.has(id)),
-    skippedDuplicateCount: filtered.skippedDuplicateCount,
-    rejected: filtered.rejected,
-    failedCount,
+  const deps = {
+    probeVideoDuration: options.readVideoDuration ?? readVideoDurationSeconds,
+    uploadFile: options.uploadFile ?? importWorkbenchLocalAssetFile,
+    recoverFile: options.recoverFile ?? recoverImportedWorkbenchLocalAssetFile,
   }
+  const uploaded = await Promise.all(created.map(({ node, file, kind }) =>
+    limit(() => uploadAndApplyAssetToNode(node.id, file, kind, deps, context, undoTxn))))
+  const succeededNodeIds = nodes.filter((_, index) => uploaded[index]).map(node => node.id)
+  return { ...admission, created, succeededNodeIds, failedCount: nodes.length - succeededNodeIds.length }
 }
