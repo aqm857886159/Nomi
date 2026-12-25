@@ -48,7 +48,7 @@ export function readDraftPlans(projectDir) {
       }
       return {
         shotId: anchor ? row.id : row.shotId ?? 'shot-' + row.index, role: anchor ? 'anchor' : 'shot',
-        title: row.name ?? row.title, storyboard: row,
+        title: row.name ?? row.title, anchorIds: row.anchorIds,
         candidate: { prompt: row.prompt ?? row.description, modelId: row.modelKey, providerId: row.modelVendor,
           parameters, references: Object.values(row.referenceBindings ?? {}).flat() },
       }
