@@ -10,6 +10,8 @@ import { approvalCommand, boardApprovalSubject, checkSuppressionContracts, descr
 export { checkSuppressionContracts }
 import { pinScenarioPolicy } from './perf-scenarios-lib.mjs'
 import { localEvidenceInputs } from './lib/prEvidenceInputs.mjs'
+import { checkDeferredPromises, checkSingleOwner } from './lib/prBodyLines.mjs'
+export { checkDeferredPromises, checkSingleOwner, DEFERRED_PROMISE, PROMISE_RULE_EFFECTIVE_AT } from './lib/prBodyLines.mjs'
 import defaultAllowlist from '../docs/engineering/generated-allowlist.json' with { type: 'json' }
 import { checkGeneratedWeight, deriveUiVerification, evaluatePrJudgement, evaluateProcessTier, evidenceJudgementEnforced, extractSection, inferRoutes, loadRoutingTable, PROCESS_TIERS, processTieringEnforced, REAL_SCENE_SECTION, realSceneVerdict } from './pr-judgement-lib.mjs'
 import { checkModelCapabilityMatrix } from './model-capability-matrix.mjs'
@@ -122,7 +124,9 @@ export const shaMatches = (a, b) => {
 const reportHead = (text) => (/验收\s*HEAD[^0-9a-fA-F\n]{0,12}([0-9a-f]{7,40})/i.exec(text) ?? /(?:验收头|HEAD)[^0-9a-fA-F\n]{0,12}([0-9a-f]{7,40})/i.exec(text))?.[1] ?? null
 /** 验收线编号规范化后精确比较：去掉括注 / 「·」后缀，不分大小写——不用子串（V-x 不能冒充 V-x-unrelated，S3）。 */
 const lineKey = (text) => String(text ?? '').replace(/[（(·].*$|^[\s`'"@]+|[`'"]/g, '').trim().toLowerCase()
-const reportVerifier = (text) => /验收线\s*[:：]\s*([^（(，,；;|\r\n]+)/.exec(text)?.[1]?.trim() ?? null
+// 排除自验时也识别全角字、内嵌空白和标点装饰。正文和报告的一致性仍按原来的精确编号核对。
+const identityKey = (text) => lineKey(text).normalize('NFKC').toLowerCase().replace(/[\s\p{Cf}]/gu, '').replace(/^\p{P}+|\p{P}+$/gu, '')
+const reportVerifier = (text) => /验收线\s*[:：]([^（(，,；;|\r\n]+)/.exec(text)?.[1]?.trim() ?? null
 
 /**
  * 独立验收。旧判据只看「贴了链接 + 验收线 ≠ 实现线」——#1264 的报告结论是「不通过」时也能全绿。
@@ -147,14 +151,14 @@ export function checkIndependentAcceptance(body, { stage = 'merge', strict = fal
       lines.push('✖ 独立验收没有带报告链接')
     }
   }
-  const verifier = /验收线\s*(?:编号)?\s*[:：]\s*([^，,；;|\r\n]+)/.exec(section)
+  const verifier = /验收线\s*(?:编号)?\s*[:：]([^，,；;|\r\n]+)/.exec(section)
   const implementer = implementationLine(body)
   const verifierId = verifier ? verifier[1].trim() : null
-  if (!verifier) {
+  if (!identityKey(verifierId)) {
     ok = false
     lines.push('✖ 独立验收没写验收线编号（格式：验收线：<编号>）')
   } else if (!implementer) lines.push(`⚠ 验收线 ${verifierId}：正文里没找到实现线编号（设计卡「线/负责人」或「实现线：」），无法核对是否同一条，请人工核`)
-  else if (lineKey(implementer) === lineKey(verifierId)) {
+  else if (identityKey(implementer) === identityKey(verifierId)) {
     ok = false
     lines.push(`✖ 验收线编号 ${verifierId} 和实现线相同——验收必须另一条线做`)
   } else lines.push(`✅ 验收线 ${verifierId} ≠ 实现线 ${implementer}`)
@@ -201,7 +205,7 @@ export function checkIndependentAcceptance(body, { stage = 'merge', strict = fal
         const reportLine = reportVerifier(text)
         if (!reportLine) flag('报告里没写「验收线：<编号>」')
         else if (verifierId && lineKey(reportLine) !== lineKey(verifierId)) flag(`报告里的验收线 ${reportLine} 和正文写的 ${verifierId} 不同`)
-        else if (implementer && lineKey(reportLine) === lineKey(implementer)) flag(`报告里的验收线 ${reportLine} 和实现线相同`)
+        else if (implementer && identityKey(reportLine) === identityKey(implementer)) flag(`报告里的验收线 ${reportLine} 和实现线相同`)
       }
     }
   }
@@ -414,38 +418,6 @@ export function checkEscapeContract(body, contracts, transitions = [], ledgerIds
  * 规则生效时刻 = 引入本套规则的 PR（#961）的合并时间（2026-10-03T06:49:25Z，写死：推送前没有 gh 也得判）。
  * 比它更早开的 PR（#947、#962 等）没有机会照新模板写，只给警告、不判红。effectiveAt 显式传 null = 规则尚未生效（测试用）。
  */
-/**
- * 正文里的「承诺」：写下「后续提交 / 等 X 合入后再做」，合并时没人回头核对——#1136 正文自己写了「加节点条等 #1133 合入后作为本 PR 后续提交」，
- * 结果没做就合进去了，用户看真 App 才发现（2026-10-10，逃逸账本 FB-20261010-shell-canvas-chrome-parity）。
- * 判据：正文某一行出现承诺措辞，且这一行没有标「已完成 <提交号>」或「移交 <PR / 待办 / 文档>」，合并档判红（推送档只警告）。
- * 标法只认这两种——「已完成」要带提交号（让人能核）；「移交」要有去处（#PR、待办编号、docs/ 路径），不许一句「以后再说」。
- */
-export const DEFERRED_PROMISE = /后续提交|后续\s*PR|后面(?:再)?(?:补|做|提交)|之后(?:再)?(?:补|做)|稍后(?:补|提交)|(?:等|待)\s*[^。\n;；]{0,30}?(?:合入|合并|落地)\s*后/
-const PROMISE_SETTLED = /已完成\s*[`(（]?\s*[0-9a-f]{7,40}\b|移交\s*[：:]?\s*(?:#\d+|PR\s*#?\d+|待办\s*\S+|docs\/\S+)/
-/** 这条规则生效日：之前开的 PR 只警告（它们的正文不是按这条写的）。 */
-export const PROMISE_RULE_EFFECTIVE_AT = '2026-10-10T00:00:00Z'
-
-export function checkDeferredPromises(body, { stage = 'merge', createdAt = null, enforce = false } = {}) {
-  const offending = []
-  let inFence = false
-  for (const raw of String(body || '').split(/\r?\n/)) {
-    if (/^\s*```/.test(raw)) { inFence = !inFence; continue }
-    if (inFence) continue
-    if (DEFERRED_PROMISE.test(raw) && !PROMISE_SETTLED.test(raw)) offending.push(raw.trim().slice(0, 120))
-  }
-  if (offending.length === 0) return { ok: true, lines: [] }
-  const grandfathered = !enforce && createdAt && new Date(createdAt) < new Date(PROMISE_RULE_EFFECTIVE_AT)
-  const soft = stage === 'push' || grandfathered
-  const head = soft ? '⚠' : '✖'
-  return {
-    ok: soft,
-    lines: [
-      `${head} PR 正文里有没落实的承诺（「后续提交 / 等 … 合入后」这类），每一条要标「已完成 <提交号>」或「移交 <#PR / 待办编号 / docs 路径>」：${grandfathered ? '（规则生效前开的 PR，只警告）' : stage === 'push' ? '（推送档只警告，「PR Body」检查与合并前扫描判红）' : ''}`,
-      ...offending.map((line) => `    - ${line}`),
-    ],
-  }
-}
-
 export const RULES_INTRODUCED_BY_PR = 961
 export const RULES_EFFECTIVE_AT = '2026-10-03T06:49:25Z'
 
@@ -456,14 +428,14 @@ export function isGrandfathered({ createdAt, effectiveAt = RULES_EFFECTIVE_AT })
 }
 
 /** 正文判据的逐行输出与是否判红；renderReport（合并前）和推送前各自加抬头 / 结论。 */
-export function renderBodyLines({ classification, processTier = null, weight = { ok: true, lines: [] }, design, acceptance, escape, promises = { ok: true, lines: [] }, scope = { ok: true, lines: [] }, routing = { blocking: false, lines: [], ok: true }, board = { ok: true, lines: [] }, perfPolicy = { ok: true, lines: [] }, suppressions = { ok: true, lines: [] }, matrix = { ok: true, lines: [] }, grandfathered = false }) {
+export function renderBodyLines({ classification, processTier = null, weight = { ok: true, lines: [] }, design, owner = { ok: true, lines: [] }, acceptance, escape, promises = { ok: true, lines: [] }, scope = { ok: true, lines: [] }, routing = { blocking: false, lines: [], ok: true }, board = { ok: true, lines: [] }, perfPolicy = { ok: true, lines: [] }, suppressions = { ok: true, lines: [] }, matrix = { ok: true, lines: [] }, grandfathered = false }) {
   const lines = []
   lines.push(classification.fourClass
     ? `· 四类：命中（${classification.classes.join('、')}）——${classification.hits.slice(0, 5).map((hit) => hit.path).join('、')}${classification.hits.length > 5 ? ' …' : ''}`
     : '· 四类：未命中，只查设计卡 ★ 格')
   if (processTier) lines.push(...processTier.lines)
   const soften = (list) => (grandfathered ? list.map((line) => line.replace(/^✖/, '⚠')) : list)
-  lines.push(...soften(design.lines))
+  lines.push(...soften(design.lines), ...owner.lines)
   if (classification.fourClass) lines.push(...soften(acceptance.lines))
   lines.push(...soften(escape.lines))
   lines.push(...promises.lines)
@@ -476,8 +448,8 @@ export function renderBodyLines({ classification, processTier = null, weight = {
   lines.push(...matrix.lines)
   // 规则与门岗的改动范围不吃「规则生效前开的 PR」那条宽限：#1032 这种回退正是旧分支带出来的。
   lines.push(...scope.lines, ...weight.lines)
-  if (grandfathered) lines.push('· 这是规则生效（#961 合并）之前开的 PR：缺项只给警告，不判红')
-  const blocked = !weight.ok || !scope.ok || !promises.ok || routing.blocking || !board.ok || !perfPolicy.ok || !suppressions.ok || !matrix.ok || (!grandfathered && (!design.ok || (classification.fourClass && !acceptance.ok) || !escape.ok))
+  if (grandfathered) lines.push('· 这是 #961 合并前开的 PR，设计卡、独立验收与逃逸合同的缺项只给警告，归谁仍按改动范围检查')
+  const blocked = !owner.ok || !weight.ok || !scope.ok || !promises.ok || routing.blocking || !board.ok || !perfPolicy.ok || !suppressions.ok || !matrix.ok || (!grandfathered && (!design.ok || (classification.fourClass && !acceptance.ok) || !escape.ok))
   return { lines, blocked }
 }
 
@@ -499,7 +471,7 @@ export const renderReport = ({ pr, ...rest }) => mergeReport(pr, renderBodyLines
  *   uiVerification: 短档声明的界面核实结果（测试注入；不传就用 evidence 里的 base / head 拍板图清单现算，且只有声明短档的 PR 才会去取）。
  *   返回里的 processTier = 流程档位（严 ≡ 四类 classification.fourClass；其余分短 / 标准，见 pr-judgement-lib 的 evaluateProcessTier）。
  */
-export function evaluatePrBody({ body, files, allowlist = defaultAllowlist, baseAllowlist = undefined, headAllowlist = undefined, addedLines = '', addedByFile = null, removedByFile = null, contracts = [], ledger = {}, createdAt = null, enforce = false, stage = 'merge', scenarios = null, table = undefined, paidStrict = false, evidence = undefined, uiVerification = null }) {
+export function evaluatePrBody({ title = '', body, files, allowlist = defaultAllowlist, baseAllowlist = undefined, headAllowlist = undefined, addedLines = '', addedByFile = null, removedByFile = null, contracts = [], ledger = {}, createdAt = null, enforce = false, stage = 'merge', scenarios = null, table = undefined, paidStrict = false, evidence = undefined, uiVerification = null }) {
   const normalized = files.map((file) => ({ ...file, status: file.status === 'added' ? 'A' : file.status }))
   const withAdded = addedByFile ? normalized.map((file) => ({ ...file, added: addedByFile.get(file.path) ?? '' })) : normalized
   const classification = classifyChange(withAdded, addedLines, table)
@@ -542,6 +514,7 @@ export function evaluatePrBody({ body, files, allowlist = defaultAllowlist, base
     classification,
     processTier,
     design: checkDesignCard(body, { fourClass: classification.fourClass, short }),
+    owner: checkSingleOwner(body, title, normalized),
     acceptance: checkIndependentAcceptance(body, { stage, strict: strictEvidence, headSha: inputs.headSha ?? null, readReport: inputs.readReport, headRelation: inputs.headRelation }),
     escape: checkEscapeContract(body, contracts, ledger.transitions ?? [], ledger.ids ?? [], ledger.settledContracts ?? [], { stage, reviewed: ledger.preparedContracts ?? [], createdAt, enforce }),
     promises: checkDeferredPromises(body, { stage, createdAt, enforce }),

@@ -28,11 +28,14 @@
 // 码、字段路径、合法值只留作诊断：拒收正文和转提问的选项照旧用它们，计数不看。
 // 连续改错不同字段的有限自纠也会在同参第 2 次或渐进第 5 次停下转提问——这是 2026-11-09 用户拍板接受的取舍。
 //
-// 累计次数不在这里算——「这个工具总在坏」是审计的活，不是拦截的活。
+// 一条助手消息是一次纠错机会。等同一工具在该消息中的结果收齐，才知道能否发出警告：
+// 任一次成功都重置，否则有失败才记一次，每种参数也只记一次。政策拒绝等只结清调用，不改变连败。
 // 触发熔断（同参 2 次或渐进 5 次）之后模型还发这个工具 = 无视了「这一轮别再发」：宿主当场结束这一轮（`laneHost.mts` 的回合预算，
 // 下一次模型请求不再发出）。墙不再无限地产生「不执行」的立即结果。
 export const LANE_IDENTICAL_FAILURE_BLOCK = 2;
 export const LANE_PROGRESSIVE_FAILURE_BLOCK = 5;
+
+import type { TimelineFailureRecord } from "../shared/agentLane/timelineFailureRecord.js";
 
 /** 一次失败的诊断事实（`LaneToolPublicFailure` 的子集，不 import 它以免把 zod 那条链拖进来）。 */
 export type LaneFailureIdentity = Readonly<{
@@ -41,15 +44,11 @@ export type LaneFailureIdentity = Readonly<{
   allowed?: readonly string[];
   /** 起草期被拒的闭合原因：只拿码去报遥测（认墙仍按码 + 字段路径，不按它）。 */
   problem?: { readonly code: string };
+  /** 我们自己失败记录多记的两格（闭合词表）；认墙不看它。 */
+  record?: TimelineFailureRecord;
 }>;
 
-export type LaneRepeatedFailureTracker = Readonly<{
-  /**
-   * 记一次结果（入参边界和执行层共用）。失败 → 这个工具的连败数 +1；这个工具成功一次 → 它自己归零
-   * （别的工具不受影响）。返回这个工具当前的连败数。
-   * 传 `args` 时区分「原样重复撞墙（2 次即停）」与「每次换字段渐进纠错（最多 5 次）」。
-   */
-  note(toolName: string, isError: boolean, failure?: LaneFailureIdentity | readonly string[], args?: unknown): number;
+type FailureStatus = Readonly<{
   /** 这个工具是否已经触发连续失败拦截（同参 2 次或渐进 5 次）；到了就给出模型看到的那句拦截理由。 */
   block(toolName: string): { reason: string } | null;
   /**
@@ -57,7 +56,21 @@ export type LaneRepeatedFailureTracker = Readonly<{
    * `undefined` = 现在没有撞满的连败，这次提问是模型自己要问的（不该盖上「试了 N 次」那句话）。
    */
   exhausted(): { attempts: number; allowed?: readonly string[] } | undefined;
-  /** 一条用户消息进了模型的上下文：计数归零，工具重新可用。 */
+}>;
+
+export type LaneFailureBatch = FailureStatus & Readonly<{
+  /** 每次调用回报一次。只有同工具的最后一条回执能触发警告。 */
+  note(toolName: string, isError: boolean, failure?: LaneFailureIdentity | readonly string[], args?: unknown): number;
+  /** 没有可计次的结果。若同组此前的失败在此刻触发警告，交给这条回执。 */
+  skip(toolName: string): string | undefined;
+  /** 中断等情况下，未执行的调用按中性结算，已收到的结果仍然生效。 */
+  finish(): void;
+}>;
+
+export type LaneRepeatedFailureTracker = FailureStatus & Readonly<{
+  /** 一条助手消息的完整调用列表，保留重复的工具名。 */
+  forMessage(toolNames: readonly string[]): LaneFailureBatch;
+  /** 用户发话即清零连败。原批次仍须接收回执，但不再计次。 */
   reset(): void;
 }>;
 
@@ -96,6 +109,8 @@ type ToolFailureStreak = {
   identicalWall: boolean;
 };
 
+type BatchTool = { remaining: number; failed: boolean; cleared: boolean; args: Set<string>; allowed?: readonly string[] };
+
 export function createLaneRepeatedFailureTracker(): LaneRepeatedFailureTracker {
   const streaks = new Map<string, ToolFailureStreak>();
   // Insertion order records which blocked tool tripped most recently; deleting/re-adding keeps
@@ -104,35 +119,7 @@ export function createLaneRepeatedFailureTracker(): LaneRepeatedFailureTracker {
   const isBlocked = (streak: ToolFailureStreak | undefined): boolean =>
     Boolean(streak && (streak.identicalWall || streak.count >= LANE_PROGRESSIVE_FAILURE_BLOCK));
 
-  return Object.freeze({
-    note(toolName, isError, failure, args) {
-      if (!isError) {
-        // 这个工具自己成功了 → 它自己的连败归零。**别的工具一个都不动**：
-        // 一次无关的读成功不证明 draft_shots 那条连败结束了（A3 seq 30 就是这么被抹平的）。
-        streaks.delete(toolName);
-        blockedOrder.delete(toolName);
-        return 0;
-      }
-      const identity = identityOf(failure);
-      const previous = streaks.get(toolName);
-      const allowed = identity?.allowed && identity.allowed.length > 0 ? identity.allowed : previous?.allowed;
-      const count = (previous?.count ?? 0) + 1;
-      const argCounts = previous?.argCounts ?? new Map<string, number>();
-      let identicalWall = previous?.identicalWall ?? false;
-      if (args !== undefined) {
-        const key = stableArgsKey(args);
-        const argCount = (argCounts.get(key) ?? 0) + 1;
-        argCounts.set(key, argCount);
-        if (argCount >= LANE_IDENTICAL_FAILURE_BLOCK) identicalWall = true;
-      }
-      const next: ToolFailureStreak = { count, argCounts, identicalWall, ...(allowed ? { allowed } : {}) };
-      streaks.set(toolName, next);
-      if (isBlocked(next)) {
-        blockedOrder.delete(toolName);
-        blockedOrder.add(toolName);
-      }
-      return count;
-    },
+  const status: FailureStatus = {
     block(toolName) {
       const streak = streaks.get(toolName);
       if (!streak || !isBlocked(streak)) return null;
@@ -164,6 +151,90 @@ export function createLaneRepeatedFailureTracker(): LaneRepeatedFailureTracker {
       if (!streak || !isBlocked(streak)) return undefined;
       return { attempts: streak.count, ...(streak.allowed && streak.allowed.length > 0 ? { allowed: streak.allowed } : {}) };
     },
-    reset() { streaks.clear(); blockedOrder.clear(); },
+  };
+
+  // 打字回答或改口时，原调用还在等回执。只有结批才能关闭槽位，用户输入只划分连败计数。
+  let streakEpoch = 0;
+  let activeBatch: LaneFailureBatch | undefined;
+  function forMessage(toolNames: readonly string[]): LaneFailureBatch {
+    activeBatch?.finish();
+    const batchEpoch = streakEpoch;
+    const tools = new Map<string, BatchTool>();
+    for (const name of toolNames) {
+      const tool = tools.get(name);
+      if (tool) tool.remaining += 1;
+      else tools.set(name, { remaining: 1, failed: false, cleared: false, args: new Set() });
+    }
+
+    function consume(name: string) {
+      const tool = tools.get(name);
+      if (!tool || !tool.remaining) throw new Error('Unexpected tool result outside its assistant message');
+      tool.remaining -= 1;
+      return tool;
+    }
+
+    function commit(name: string, tool: BatchTool) {
+      if (batchEpoch !== streakEpoch || !tool.failed || tool.cleared) return 0;
+      const previous = streaks.get(name);
+      const count = (previous?.count ?? 0) + 1;
+      if (tool.remaining) return count;
+
+      const argCounts = previous?.argCounts ?? new Map<string, number>();
+      let identicalWall = previous?.identicalWall ?? false;
+      for (const key of tool.args) {
+        const times = (argCounts.get(key) ?? 0) + 1;
+        argCounts.set(key, times);
+        if (times >= LANE_IDENTICAL_FAILURE_BLOCK) identicalWall = true;
+      }
+      const next = { count, argCounts, identicalWall, allowed: tool.allowed ?? previous?.allowed };
+      streaks.set(name, next);
+      if (isBlocked(next)) {
+        blockedOrder.delete(name);
+        blockedOrder.add(name);
+      }
+      return count;
+    }
+
+    activeBatch = Object.freeze<LaneFailureBatch>({
+      ...status,
+      note(name, isError, failure, args) {
+        const tool = consume(name);
+        if (!isError) {
+          tool.cleared = true;
+          streaks.delete(name);
+          blockedOrder.delete(name);
+        } else if (!tool.cleared) {
+          tool.failed = true;
+          const allowed = identityOf(failure)?.allowed;
+          if (allowed?.length) tool.allowed = allowed;
+          if (args !== undefined) tool.args.add(stableArgsKey(args));
+        }
+        return commit(name, tool);
+      },
+      skip(name) {
+        const tool = consume(name);
+        if (tool.remaining || !tool.failed || tool.cleared) return;
+        commit(name, tool);
+        return status.block(name)?.reason;
+      },
+      finish() {
+        for (const [name, tool] of tools) {
+          if (!tool.remaining) continue;
+          tool.remaining = 0;
+          commit(name, tool);
+        }
+      },
+    });
+    return activeBatch;
+  }
+
+  return Object.freeze({
+    ...status,
+    forMessage,
+    reset() {
+      streakEpoch += 1;
+      streaks.clear();
+      blockedOrder.clear();
+    },
   });
 }

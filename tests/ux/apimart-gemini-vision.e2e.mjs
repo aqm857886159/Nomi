@@ -17,10 +17,11 @@ import { paidProviderKey } from "./_paidProviderKey.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { WALK_SKIPPED_EXIT_CODE } from './_walkSkipCode.mjs'
 
 if (!process.env.APIMART_E2E && !paidProviderKey("APIMART_API_KEY")) {
   console.log("SKIP apimart-gemini-vision.e2e: 会花额度。APIMART_E2E=1 node tests/ux/apimart-gemini-vision.e2e.mjs 才跑。");
-  process.exit(0);
+  process.exit(WALK_SKIPPED_EXIT_CODE);
 }
 
 const MODEL_KEY = process.env.APIMART_VISION_MODEL || "gemini-3.8-flash";
@@ -44,7 +45,7 @@ const draw = spawnSync("ffmpeg", [
 ]);
 if (draw.status !== 0 || !fs.existsSync(fixture)) {
   console.log("SKIP: 造不出夹具图（需要 ffmpeg 在 PATH）：", String(draw.stderr || "").slice(0, 200));
-  process.exit(0);
+  process.exit(WALK_SKIPPED_EXIT_CODE);
 }
 const dataUrl = `data:image/jpeg;base64,${fs.readFileSync(fixture).toString("base64")}`;
 
@@ -68,7 +69,7 @@ try {
     if (!(apimart && (apimart.hasApiKey || apimart.enabledApiKey))) {
       console.log("SKIP: apimart 未配 API key（app「模型接入」里配，或设 APIMART_API_KEY）。");
       await app.close();
-      process.exit(0);
+      process.exit(WALK_SKIPPED_EXIT_CODE);
     }
   }
 

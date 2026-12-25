@@ -163,7 +163,7 @@ try {
       const menu = win.locator('[data-nomi-select-dropdown]:visible').first()
       const pick = async (pattern, label) => {
         await clickOrFail(picker, `open model picker for ${label}`)
-        const more = menu.getByRole('button', { name: uiText(locale, 'onboardingProviders.modelControls.more'), exact: true })
+        const more = menu.locator('[data-nomi-select-expand]')
         const row = menu.getByRole('option').filter({ has: win.locator('[data-nomi-select-option-label]', { hasText: pattern }) }).first()
         const menuOpen = await proveProbe(menu, 'model menu is open')
         if (!(await row.isVisible()) && await more.isVisible().catch(() => false)) await clickOrFail(more, 'expand more models')

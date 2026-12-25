@@ -28,6 +28,8 @@ type Toast = {
   ttl?: number | false
   actionLabel?: string
   onAction?: () => void
+  /** 点了动作不收起（「下一张」这类要连着点的）。默认点了就收。 */
+  keepOpenOnAction?: boolean
   dismissible?: boolean
   /**
    * 这条提示描述的**那一次事件**的身份（如「某个节点的某一次失败」）。同一个 id 上再推来同一个 occurrence =
@@ -84,11 +86,12 @@ function ToastMessage({
   message,
   actionLabel,
   onAction,
+  keepOpenOnAction,
   count = 1,
-}: Pick<Toast, 'id' | 'message' | 'actionLabel' | 'onAction' | 'count'>): JSX.Element {
+}: Pick<Toast, 'id' | 'message' | 'actionLabel' | 'onAction' | 'keepOpenOnAction' | 'count'>): JSX.Element {
   const handleAction = (event: React.MouseEvent<HTMLButtonElement>) => {
     event.stopPropagation()
-    notifications.hide(id)
+    if (!keepOpenOnAction) notifications.hide(id)
     onAction?.()
   }
 
@@ -127,6 +130,7 @@ export function buildToastNotification(input: Toast & { onClose?: () => void }):
         message={input.message}
         actionLabel={input.actionLabel}
         onAction={input.onAction}
+        keepOpenOnAction={input.keepOpenOnAction}
         count={input.count}
       />
     ),

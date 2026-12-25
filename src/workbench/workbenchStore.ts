@@ -1,22 +1,24 @@
+import type { CategoryViewports } from '../../electron/shared/canvas/canvasViewports'
 import type { LibraryPrompt } from './api/promptLibraryApi'
 import { applyStoryboardPlanProjection } from './creation/storyboard/exec/applyStoryboardPlanProjection'
 import equal from 'fast-deep-equal'
 import { create } from 'zustand'
 import { subscribeWithSelector } from 'zustand/middleware'
+import i18n from '../i18n'
 import { clampAssistantWidth } from './assistantWidthBounds'
 import { commitTimelineEdit, liveTimeline } from './timeline/timelineCommit'
 import { clipsOfNodes, stashDetachedClips, takeDetachedClips, type DetachedClips } from './timeline/timelineDetachedClips'
 import { applyRegeneratedResultToClip } from './generationCanvas/model/buildClipFromGenerationNode'
 import type { GenerationNodeResult } from './generationCanvas/model/generationCanvasTypes'
 import { clampCenter, clampScale, type Vec2 } from './timeline/overlayTransform'
-import { DEFAULT_TEXT_CLIP_SECONDS, defaultTextForStyle } from './timeline/textLayout'
+import { DEFAULT_TEXT_CLIP_SECONDS } from './timeline/textLayout'
 import type { TextFontId } from './timeline/textFonts'
 import { resolveCompositionAspect, type CompositionQuality, type CompositionResolution } from './timeline/composition'
 import type { TimelineClip, TimelineTextStyle, TimelineTransition } from './timeline/timelineTypes'
 import { withTimelineProfile, withTimelineView } from './timeline/kernel/timelineKernel'
-import { clampInteger } from './timeline/kernel/timelineGeometry'
+import { clampInteger, fitTimelineScale, minTimelineScale } from './timeline/kernel/timelineGeometry'
 import { createDefaultTimeline, loadTimeline, type KernelTimeline, type UnreadTimelineContent } from './timeline/kernel/timelineSavedForm'
-import { resolveTimelineFitScale } from './timeline/timelineMath'
+import { computeTimelineDuration } from './timeline/timelineMath'
 import { createTimelineHistory, type HistoryDirection } from './history/historyMiddleware'
 import { normalizeWorkbenchDocument, type PreviewAspectRatio, type WorkbenchDocument } from './workbenchTypes'
 import type { ComposerAttachment } from './ai/composer/composerAttachmentTypes'
@@ -36,7 +38,7 @@ import { DEFAULT_PROJECT_AGENT_APPROVAL_POLICY, type ProjectAgentApprovalPolicy 
 import { createEditingPanelLayoutSlice, type EditingPanelLayoutSlice } from './preview/editingPanelLayoutSlice'
 import { createTimelineClipWritesSlice, type TimelineClipWritesSlice } from './timeline/timelineClipWritesSlice'
 import { readDockCollapsed, writeDockCollapsed } from './generation/dockCollapsePrefs'
-import { TIMELINE_PANEL_DEFAULT, clampTimelinePanelHeight } from './timeline/timelinePanelBounds'
+import { clampTimelinePanelHeight } from './timeline/timelinePanelBounds'
 import { registerTimelineReconciler } from './generationCanvas/store/canvasTimelineBridge'
 
 /** 拖动中临时吸附辅助线（非持久化）。 */
@@ -48,7 +50,7 @@ export type WorkspaceMode = (typeof WORKSPACE_MODES)[number]
 
 export type PlayheadUpdateSource = 'seek' | 'playback'
 
-type GraphViewport = { zoom: number; offset: { x: number; y: number } }
+export type GraphViewport = CategoryViewports[string] & { automatic?: true }
 
 export type ProjectAgentReference = Readonly<{
   id: string
@@ -100,8 +102,8 @@ type WorkbenchState = WorkbenchDocumentSlice & EditingPanelLayoutSlice & Timelin
   /** Monotonic epoch incremented only by explicit seeks (scrub/click/step/jump/restore), never by steady playback clock ticks. */
   timelinePlayheadSeekEpoch: number
   persistedTimelineScale: number
-  /** 当前 timeline.scale 上一次是按哪个「时长 × 视口宽度」适配出来的（与 scale 同放一处，两个时间轴面板共读；'' = 还没适配过）。 */
-  timelineFitKey: string
+  /** 当前 timeline.scale 上一次是按多长的片、多宽的面板适配出来的（与 scale 同放一处，两个时间轴面板共读；0 = 还没适配过）。 */
+  timelineFittedTo: { durationFrame: number; viewportWidth: number }
   timelinePlaying: boolean
   /** 多选：选中 clip id 集合（单一真相源）。单片工具取末位为 primary。 */
   selectedTimelineClipIds: string[]
@@ -114,9 +116,9 @@ type WorkbenchState = WorkbenchDocumentSlice & EditingPanelLayoutSlice & Timelin
   /** 生成页底部时间轴收起/展开（会话级 UI 态；节点「加入时间轴」成功后会展开它）。 */
   timelinePanelCollapsed: boolean
   setTimelinePanelCollapsed: (collapsed: boolean) => void
-  /** 跨生成/预览共享的时间轴高度（会话级 UI 态，不写入项目）。 */
-  timelinePanelHeight: number
-  setTimelinePanelHeight: (height: number) => void
+  /** 生成页时间轴拖到的高度，没拖过是 null（会话级 UI 态，不写入项目）；真画多高见 generationTimelineHeight。 */
+  timelinePanelHeight: number | null
+  setTimelinePanelHeight: (height: number | null) => void
   setCompositionAspect: (aspect: PreviewAspectRatio, authority?: 'explicit' | 'storyboard') => void
   setCompositionResolution: (resolution: CompositionResolution) => void
   setCompositionQuality: (quality: CompositionQuality) => void
@@ -195,7 +197,7 @@ type WorkbenchState = WorkbenchDocumentSlice & EditingPanelLayoutSlice & Timelin
   setTimelineSelection: (clipIds: string[]) => void
   setTimelinePlayhead: (frame: number, source?: PlayheadUpdateSource) => void
   setTimelineZoom: (scale: number, source?: 'user' | 'viewport') => void
-  /** 按面板自己的时长与视口宽度适配：与 timelineFitKey 一致就跳过；宽度 / 时长不是正数（面板隐藏）不写。 */
+  /** 按面板自己的时长与视口宽度适配：与 timelineFittedTo 一致就跳过；宽度 / 时长不是正数（面板隐藏）不写。 */
   fitTimelineToViewport: (durationFrame: number, viewportWidth: number) => void
   /** 文字轨（字幕/标题卡）。在 playhead 处加一条，选中并返回 id。 */
   addTimelineTextClip: (style: TimelineTextStyle, startFrame: number) => string
@@ -334,7 +336,7 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
   setProjectAgentApprovalPolicy: (projectAgentApprovalPolicy) => set({ projectAgentApprovalPolicy: Object.freeze({ mode: projectAgentApprovalPolicy.mode }) }),
   ...projectTimeline(createDefaultTimeline()),
   unreadTimelineContent: null,
-  timelineFitKey: '',
+  timelineFittedTo: { durationFrame: 0, viewportWidth: 0 },
   timelinePlayheadSeekEpoch: 0,
   timelinePlaying: false,
   selectedTimelineClipIds: [],
@@ -347,7 +349,7 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
     writeDockCollapsed('timelinePanel', Boolean(collapsed))
     set({ timelinePanelCollapsed: Boolean(collapsed) })
   },
-  timelinePanelHeight: TIMELINE_PANEL_DEFAULT,
+  timelinePanelHeight: null,
   setTimelinePanelHeight: (height) => set({ timelinePanelHeight: clampTimelinePanelHeight(height) }),
   ...createEditingPanelLayoutSlice(set, get, store),
   timelineHistory: createTimelineHistory(),
@@ -473,16 +475,20 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
     const id = String(nodeId || '').trim()
     const operations = (id ? state.timeline.tracks.flatMap(track => track.clips) : []).flatMap((current) => {
       const clip = current.sourceNodeId === id ? applyRegeneratedResultToClip(current, result, state.timeline.fps) : current
-      return clip === current ? [] : [{ kind: 'set-source' as const, clipId: current.id, clip }]
+      return clip === current ? [] : [{ kind: 'replace' as const, clipId: current.id, clip, regenerated: true as const }]
     })
     return commitTimelineEdit(state, operations, { undoable: false }) ?? state
   }),
   splitTimelineClip: (clipId, frame) => set(state => ({
     ...commitTimelineEdit(state, [{ kind: 'split', clipId, atFrame: clampInteger(frame, 0) }]), selectedTimelineClipIds: [clipId],
   })),
-  duplicateTimelineClip: (clipId) => set(state => ({
-    ...commitTimelineEdit(state, [{ kind: 'duplicate', clipId }]), selectedTimelineClipIds: [clipId],
-  })),
+  duplicateTimelineClip: (clipId) => set(state => {
+    const edit = commitTimelineEdit(state, [{ kind: 'duplicate', clipId }])
+    const texts = new Set(state.timeline.textClips.map(clip => clip.id))
+    if (!texts.has(clipId)) return { ...edit, selectedTimelineClipIds: [clipId] }
+    // 字幕复制完选中新的那条，接着就能改字。
+    return { ...edit, selectedTextClipId: edit?.timeline.textClips.find(clip => !texts.has(clip.id))?.id ?? clipId, selectedTimelineClipIds: [] }
+  }),
   nudgeTimelineClip: (clipId, deltaFrame) => set(state => {
     const clip = state.timeline.tracks.flatMap(track => track.clips).find(item => item.id === clipId)
     if (!clip) return state
@@ -526,17 +532,17 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
   },
   setTimelineZoom: (scale, source = 'user') => {
     set((state) => {
-      const timeline = withTimelineView(state.timeline, { scale })
+      const smallest = minTimelineScale(computeTimelineDuration(state.timeline), state.timelineFittedTo.viewportWidth, state.timeline.fps)
+      const timeline = withTimelineView(state.timeline, { scale: Math.max(smallest, scale) })
       if (source === 'viewport' || timeline.scale === state.persistedTimelineScale) return { timeline }
       return { ...projectTimeline(timeline), persistRevision: state.persistRevision + 1 }
     })
   },
   fitTimelineToViewport: (durationFrame, viewportWidth) => {
     if (durationFrame <= 0 || viewportWidth <= 0) return
-    const key = `${durationFrame}x${viewportWidth}`
-    set((state) => (state.timelineFitKey === key
+    set((state) => (state.timelineFittedTo.durationFrame === durationFrame && state.timelineFittedTo.viewportWidth === viewportWidth
       ? state
-      : { timeline: withTimelineView(state.timeline, { scale: resolveTimelineFitScale(durationFrame, viewportWidth) }), timelineFitKey: key }))
+      : { timeline: withTimelineView(state.timeline, { scale: fitTimelineScale(durationFrame, viewportWidth) }), timelineFittedTo: { durationFrame, viewportWidth } }))
   },
   addTimelineTextClip: (style, startFrame) => {
     // 编号必须跨会话唯一：自增序列每次加载归零，会撞上存盘里的旧字幕，改一条变成改两条。
@@ -544,7 +550,8 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
     set((state) => {
       const start = clampInteger(startFrame, 0)
       const endFrame = start + Math.max(1, Math.round(DEFAULT_TEXT_CLIP_SECONDS * state.timeline.fps))
-      const edit = commitTimelineEdit(state, [{ kind: 'text', action: 'add', id, text: defaultTextForStyle(style), style, startFrame: start, endFrame }])
+      const text = i18n.t(style === 'title' ? 'timelineEditor.defaultTitleText' : 'timelineEditor.defaultSubtitleText')
+      const edit = commitTimelineEdit(state, [{ kind: 'text', action: 'add', id, text, style, startFrame: start, endFrame }])
       return edit ? { ...edit, selectedTextClipId: id, selectedTimelineClipIds: [] } : state
     })
     return id
@@ -552,7 +559,7 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
   updateTimelineTextClip: (id, text) =>
     set(state => commitTimelineEdit(state, [{ kind: 'text', action: 'edit', clipId: id, text }]) ?? state),
   retimeTimelineTextClip: (id, startFrame, endFrame) =>
-    set(state => commitTimelineEdit(state, [{ kind: 'text', action: 'time', clipId: id, startFrame, endFrame }], { whileDragging: true }) ?? state),
+    set(state => commitTimelineEdit(state, [{ kind: 'text', action: 'edit', clipId: id, startFrame, endFrame }], { whileDragging: true }) ?? state),
   removeTimelineTextClip: (id) => set(state => ({
     ...commitTimelineEdit(state, [{ kind: 'text', action: 'remove', clipId: id }]),
     selectedTextClipId: state.selectedTextClipId === id ? '' : state.selectedTextClipId,
@@ -564,10 +571,10 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
   },
   updateTimelineTextClipTransform: (id, { position, scale }) => set(state => {
     const layout = { ...(position ? { position: clampCenter(position) } : {}), ...(scale === undefined ? {} : { scale: clampScale(scale) }) }
-    return commitTimelineEdit(state, [{ kind: 'text', action: 'layout', clipId: id, ...layout }], { whileDragging: true }) ?? state
+    return commitTimelineEdit(state, [{ kind: 'text', action: 'edit', clipId: id, ...layout }], { whileDragging: true }) ?? state
   }),
   updateTimelineTextClipFont: (id, fontFamily) =>
-    set(state => commitTimelineEdit(state, [{ kind: 'text', action: 'layout', clipId: id, fontFamily }]) ?? state),
+    set(state => commitTimelineEdit(state, [{ kind: 'text', action: 'edit', clipId: id, fontFamily }]) ?? state),
   ...createTimelineClipWritesSlice(set, get, store),
 })))
 

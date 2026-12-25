@@ -1,9 +1,4 @@
 {
-  "electron/agentLane/laneProviderGuard.mts": {
-    "vendor-failure-one-home/no-restricted-syntax": {
-      "count": 2
-    }
-  },
   "electron/assets/assetBytes.ts": {
     "hot-path-sync-fs/no-restricted-syntax": {
       "count": 2
@@ -236,7 +231,7 @@
   },
   "electron/productionRun/productionRunE2eFixture.ts": {
     "hot-path-sync-fs/no-restricted-syntax": {
-      "count": 10
+      "count": 6
     }
   },
   "electron/productionRun/productionRunIntentLog.ts": {
@@ -291,11 +286,6 @@
   },
   "electron/providerAdapter/store.ts": {
     "main-sync-wait/no-restricted-syntax": {
-      "count": 1
-    }
-  },
-  "electron/shared/generationFailureDetect.ts": {
-    "vendor-failure-one-home/no-restricted-syntax": {
       "count": 1
     }
   },
@@ -844,11 +834,6 @@
       "count": 1
     }
   },
-  "scripts/pre-push-gate-inputs.mjs": {
-    "no-useless-assignment": {
-      "count": 1
-    }
-  },
   "scripts/pre-push-structure.node-test.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
@@ -1183,11 +1168,6 @@
     }
   },
   "tests/ux/archetype-modebar.e2e.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "tests/ux/arrange-draft-cta.walk.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
@@ -2034,11 +2014,6 @@
     }
   },
   "tests/ux/timeline-transition-preview.walk.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "tests/ux/timeline-visual-feedback.walk.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
     }

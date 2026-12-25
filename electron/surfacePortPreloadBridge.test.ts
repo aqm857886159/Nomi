@@ -263,7 +263,7 @@ describe('Surface preload bridge', () => {
     }
     receivers.get('nomi:surface:timelineWrite:request')?.({
       requestId: 'write-a', binding, input, target, preconditions,
-      receiptProposalId: 'receipt-a', approvalId: 'approval-a', actionHash: 'action-a',
+      receiptProposalId: 'receipt-a', approvalId: 'approval-a', actionHash: 'action-a', turnId: 'turn-a',
     })
     await vi.waitFor(() => expect(send).toHaveBeenCalledWith('nomi:surface:timelineWrite:reply', {
       requestId: 'write-a', binding,
@@ -271,7 +271,7 @@ describe('Surface preload bridge', () => {
     }))
     expect(write).toHaveBeenCalledWith({
       binding, input, target, preconditions,
-      receiptProposalId: 'receipt-a', approvalId: 'approval-a', actionHash: 'action-a',
+      receiptProposalId: 'receipt-a', approvalId: 'approval-a', actionHash: 'action-a', turnId: 'turn-a',
       onCancel: expect.any(Function),
     })
 
@@ -395,7 +395,7 @@ const approved = { receiptProposalId: 'receipt-a', approvalId: 'approval-a', act
 
 it.each([
   ['onAssetRead', 'assetRead', { operation: 'get_media', assetId: 'asset-a' }, {}],
-  ['onTimelineRead', 'timelineRead', { operation: 'preview_timeline', frame: 1 }, {}],
+  ['onTimelineRead', 'timelineRead', { operation: 'preview_timeline', startFrame: 0, endFrame: 1 }, {}],
   ['onDocumentWrite', 'documentWrite', undefined, { documentId: 'doc-a', operation: 'append', content: '一句' }],
   ['onCanvasWriteExecute', 'canvasWrite:execute', { operation: 'set_node_prompt', nodeId: 'node-a', prompt: 'new' }, approved],
   ['onTimelineWrite', 'timelineWrite', { operation: 'undo_timeline_edit', changeId: 'timeline:v1:receipt-a', expectedRevision: 'revision-a' }, approved],
@@ -443,4 +443,27 @@ it.each([
     requestId: 'asset-read-a', binding, error: { code: 'capability_cancelled' },
   }))
   expect(receivers.has(cancelChannel)).toBe(false)
+})
+
+// 写通道整份交给处理方：线上多带一格，对面要收得到（逐字段抄写漏掉过时间轴的轮次编号）。
+it.each([
+  ['onDocumentWrite', 'documentWrite', { documentId: 'doc', operation: 'append', content: 'text' }],
+  ['onCanvasWriteCapture', 'canvasWrite:capture', { operation: 'set_node_prompt', nodeId: 'node' }],
+  ['onCanvasWriteExecute', 'canvasWrite:execute', { input: {} }],
+  ['onTimelineWrite', 'timelineWrite', { input: { operation: 'undo_timeline_edit', changeId: 'undo', expectedRevision: 'rev' } }],
+] as const)('%s hands the renderer every field the request carries', (method, channel, fields) => {
+  const receivers = new Map<string, (payload: unknown) => void>()
+  const bridge = createCanvasReadSurfacePreloadBridge(vi.fn(), {
+    subscribe(name, callback) { receivers.set(name, callback); return () => receivers.delete(name) },
+    send: vi.fn(),
+  })
+  const handler = vi.fn(() => ({ applied: true }))
+  const register = bridge[method] as (next: unknown) => () => void
+  register(handler)
+  receivers.get(`nomi:surface:${channel}:request`)?.({
+    requestId: 'request', binding: { version: 1 }, target: {}, preconditions: {},
+    receiptProposalId: 'receipt', approvalId: 'approval', actionHash: 'hash', addedLater: 'kept', ...fields,
+  })
+  expect(handler).toHaveBeenCalledWith(expect.objectContaining({ ...fields, addedLater: 'kept' }))
+  expect(handler).not.toHaveBeenCalledWith(expect.objectContaining({ requestId: 'request' }))
 })

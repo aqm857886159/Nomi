@@ -223,6 +223,21 @@ it('a malformed persisted layout is quarantined as one item and never reaches wo
 })
 
 
+it('quarantines a corrupt viewport map like layout, retaining only a valid previous version', () => {
+  const shots = { offset: { x: 21, y: -30 }, zoom: 0.5 }
+  const previous = { categoryViewports: { shots } }
+  for (const categoryViewports of [null, [], 'bad', { shots, cast: {} }, { shots: { ...shots, offset: { x: NaN, y: 2 } } },
+    { shots: { ...shots, offset: { x: 0, y: Infinity } } }, ...[0, -1, 0.1, 4, Infinity, '1'].map(zoom => ({ shots: { ...shots, zoom } }))]) {
+    const input = { ...createDefaultWorkbenchProjectPayload(), categoryViewports }
+    const opened = normalizePayloadWithQuarantine(input)
+    expect(opened.payload.categoryViewports).toBeUndefined()
+    expect(opened.quarantined).toMatchObject([{ container: 'categoryViewports', raw: categoryViewports, keptPreviousVersion: false }])
+    const saved = normalizePayloadWithQuarantine(input, { previous })
+    expect(saved.payload.categoryViewports).toEqual(previous.categoryViewports)
+    expect(saved.quarantined).toMatchObject([{ container: 'categoryViewports', keptPreviousVersion: true }])
+  }
+})
+
 it('keeps the existing immutable workspace identity through the original record normalizer', () => {
   const summary = { id: 'original-project', name: 'Original', createdAt: 1, updatedAt: 1 }
   const identity = { immutableProjectUuid: '11111111-1111-4111-8111-111111111111', projectGeneration: 4 }

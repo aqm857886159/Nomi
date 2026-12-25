@@ -163,6 +163,7 @@ export async function confirmAndRunPlan(
   const draftNodes = deferred ? deferred.draftNodes : ids.map((id) => nodesById.get(id)).filter((node): node is GenerationCanvasNode => Boolean(node))
   const draftKinds = new Set(draftNodes.map((node) => spendCostKind(node.kind)))
   const draftCostKind = draftKinds.size === 1 ? [...draftKinds][0] : draftKinds.size === 0 ? 'image' : 'mixed'
+  const price = options.skipSpendConfirmation ? [] : deferred ? deferred.price : draftNodes.map((node) => priceCandidateOf(node, useGenerationCanvasStore.getState()))
   const ok = options.skipSpendConfirmation
     ? true
     : await confirmGenerationSpend(ids.map((id) => nodesById.get(id)), {
@@ -172,10 +173,10 @@ export async function confirmAndRunPlan(
         ...generationCostContextForNodes(draftNodes, project.binding.projectId),
         concurrency: normalizeCanvasBatchConcurrency(options.concurrency),
         waveSizes: executionPlan.waves.map((wave) => wave.length),
-      })),
+      }), price),
       confirmLabel: i18n.t('generationCommon.batchPlan.confirmGenerate'),
       // 卡上的预估问的是这批每一个要发的节点（逐项时含默认没勾的，卡上按勾选过滤），和发送键 / 批量条同一个问价入口。
-      price: deferred ? deferred.price : draftNodes.map((node) => priceCandidateOf(node, useGenerationCanvasStore.getState())),
+      price,
       ...(itemized ? {
         message: '',
         planRows: itemized.rows,
@@ -311,7 +312,7 @@ export async function runPlanWithToasts(
  * C1 寿命声明：批量计划预览是这个项目画布上的一次待确认动作。
  * `running` 尤其不能留——切过去看到一个「正在跑」而其实什么都没跑。
  */
-export const batchPlanPreviewStoreLifetime = declareStoreLifetime({
+declareStoreLifetime({
   store: 'useBatchPlanPreviewStore',
   fields: { plan: 'project', running: 'project' },
   releaseProject: () => useBatchPlanPreviewStore.setState({ plan: null, running: false }),

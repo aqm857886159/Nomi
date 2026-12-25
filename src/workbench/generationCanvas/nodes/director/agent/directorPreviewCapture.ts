@@ -22,6 +22,7 @@ import type { DirectorProject } from '../model/directorTypes'
 import { programCameraIdAt } from '../model/programCamera'
 import { sceneContentEndSeconds } from '../model/timeGrid'
 import { attachCameraMoveForNode } from './attachCameraMoveForNode'
+import { buildPreviewAttachDirective } from './attachCameraMoveToTarget'
 import { frameTimes } from './cameraMoveSchedule'
 import { DIRECTOR_PREVIEW_DISMISSED_URL_KEY } from './directorPreviewReferenceLifecycle'
 
@@ -75,7 +76,7 @@ function inProposal<T>(preview: DirectorPreviewMeta, fn: () => T): T {
  * 预演 mp4 已落盘 → 挂到它的视频节点（唯一挂接核心）→ 导演节点预演写回 ready（含挂法：参考视频 / 只写进提示词）。
  * 返回挂接给出的提示（模型不接参考视频时那句「精度会低」由调用方 toast）。修订已变 = 丢弃，返回 null。
  */
-export function applyPreviewCaptured(nodeId: string, revision: string, videoUrl: string, assetId: string | undefined, output: Readonly<{ id: string; name: string; width: number; height: number; duration: number; createdAt: number }>, sourceFingerprint: string):
+export function applyPreviewCaptured(nodeId: string, revision: string, videoUrl: string, assetId: string | undefined, output: Readonly<{ id: string; name: string; width: number; height: number; duration: number; createdAt: number }>, sourceFingerprint: string, characterLayout?: string):
   { toast?: { message: string; level: 'warning' } } | null {
   const node = sameRevision(nodeId, revision)
   if (!node) return null
@@ -87,20 +88,23 @@ export function applyPreviewCaptured(nodeId: string, revision: string, videoUrl:
     : undefined
   // 用户显式删掉旧预演后，重渲出的新 URL 只是新的、尚未挂接的产物；只有导演台「出成片」这条显式入口才恢复挂接。
   const dismissed = target?.meta?.[DIRECTOR_PREVIEW_DISMISSED_URL_KEY]
+  const normalizedLayout = characterLayout?.trim() || undefined
   const outcome = typeof dismissed === 'string' && dismissed.trim()
     ? { kind: 'noop' as const }
-    : attachCameraMoveForNode(preview.targetNodeId, videoUrl, { kind: 'preview', cuts, notes: preview.notes ?? [] })
+    : attachCameraMoveForNode(preview.targetNodeId, videoUrl, buildPreviewAttachDirective({ notes: preview.notes, characterLayout: normalizedLayout }, cuts))
   return inProposal(preview, () => {
     if (outcome.kind === 'patch' && preview.targetNodeId) useGenerationCanvasStore.getState().updateNode(preview.targetNodeId, outcome.patch)
     const fresh = useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === nodeId)
     const freshProject = normalizeDirectorProject(fresh?.meta?.[DIRECTOR_PROJECT_META_KEY] ?? project)
+    const { characterLayout: _previousLayout, ...previewWithoutLayout } = preview
     const next: DirectorPreviewMeta = {
-      ...preview,
+      ...previewWithoutLayout,
       status: 'ready',
       videoUrl,
       ...(assetId ? { assetId } : {}),
       durationSeconds: output.duration,
       ...(outcome.kind === 'patch' ? { attach: outcome.mode } : {}),
+      ...(normalizedLayout ? { characterLayout: normalizedLayout } : {}),
       sourceFingerprint,
       updatedAt: Date.now(),
     }

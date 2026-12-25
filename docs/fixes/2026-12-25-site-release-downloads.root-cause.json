@@ -1,0 +1,201 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-25-site-release-downloads",
+  "problem_type": "静态站没有按实际交付物生成用户入口",
+  "symptom": "v0.25.1 支持 macOS 12，但 240 个页面都写 13+ 且缺旧版放行路径。访问失效地址也没有 404 页面可回首页或技能库。",
+  "direct_cause": "主干 Electron 已到 45.8.1，下载包仍用 43.4.1。#2192 的静态测试和生成器都读开发依赖。教程生成器丢弃 Astro 404，官网未生成自己的错误页。",
+  "class_root": "构建入口未把对外承诺绑定到交付对象。发版刷新只写版本号和日期，站点检查也未覆盖非收录的错误页。",
+  "affected_population": [
+    "从任一中英文页面下载的 Mac 用户",
+    "打开失效深层链接的访客"
+  ],
+  "scope_paths": [
+    "scripts/site/refresh-releases.mjs",
+    "scripts/site/released-version.mjs",
+    "scripts/site/export-site-data.mts",
+    "scripts/marketing/content.mjs",
+    "scripts/build-marketing-site.mjs",
+    "scripts/build-marketing-sitemap.mjs",
+    "scripts/marketing/shell.mjs",
+    "scripts/marketing/html-scan.mjs",
+    "scripts/check-site-locales.mjs",
+    "scripts/check-site-descriptions.mjs",
+    "scripts/check-site-schema.mjs",
+    "marketing/"
+  ],
+  "entry_points": [
+    "site:refresh-releases → build:site → 快速上手、弹窗、无脚本入口和结构化数据",
+    "wrangler.json 的 404-page → marketing/404.html"
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://www.electronjs.org/docs/latest/breaking-changes",
+      "checked_at": "2026-12-25",
+      "purpose": "核对 Electron 38 和 44 两个 macOS 支持分界。"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://developers.cloudflare.com/workers/static-assets/routing/static-site-generation/",
+      "checked_at": "2026-12-25",
+      "purpose": "确认未命中路由按最近的 404.html 返回 404。"
+    }
+  ],
+  "invariants": [
+    "下载者看到已发布包对应的版本、最低系统和可操作的放行路径。只升级主干不改变输出。",
+    "错误页双语可用，深层地址能返回首页和技能库，站点地图不收录。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "scripts/site/refresh-releases.mjs",
+    "tests": [
+      "scripts/site/released-version.node-test.mjs",
+      "scripts/marketing/serving-contract.test.mjs",
+      "tests/ux/marketing-home.static.mjs"
+    ]
+  },
+  "context": {
+    "kind": "multi-source-drift",
+    "evidence": "同一下载包的版本取自主干、技能取自已提交数据、系统要求取自开发依赖，三者可以独立变化。Wrangler 的错误页也没有构建产物。"
+  },
+  "detected_by": "user",
+  "recurrence_check_on": "2027-01-24",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "scripts/build-marketing-site.mjs",
+      "symbol": "renderSiteOutputs"
+    },
+    {
+      "kind": "read",
+      "path": "scripts/build-marketing-site.mjs",
+      "symbol": "renderNotFound"
+    },
+    {
+      "kind": "read",
+      "path": "scripts/marketing/content.mjs",
+      "symbol": "readSiteRelease"
+    },
+    {
+      "kind": "read",
+      "path": "scripts/marketing/content.mjs",
+      "symbol": "macFloorForElectron"
+    },
+    {
+      "kind": "read",
+      "path": "scripts/marketing/pages.mjs",
+      "symbol": "renderSiteOutputs"
+    },
+    {
+      "kind": "read",
+      "path": "scripts/site/export-site-data.mts",
+      "symbol": "readSiteRelease"
+    },
+    {
+      "kind": "read",
+      "path": "scripts/site/refresh-releases.mjs",
+      "symbol": "readSiteRelease"
+    },
+    {
+      "kind": "write",
+      "path": "scripts/site/refresh-releases.mjs",
+      "symbol": "refreshSiteReleases"
+    }
+  ],
+  "door_reduction": {
+    "before": 5,
+    "after": 8,
+    "why_not": "发版写入、导出和渲染共用 readSiteRelease。两个语言的安装提示只算一次。页面写盘和 sitemap 分别渲染收录页，错误响应由生成器单独写盘。"
+  },
+  "generality_proof": "所有语言、机型、弹窗和无脚本路径复用同一份发版快照。生成器同时写出并逐字核对根错误页，所有深层地址共用它。",
+  "shared_boundaries": [
+    {
+      "path": "scripts/site/refresh-releases.mjs",
+      "symbol": "refreshSiteReleases",
+      "responsibility": "只从选定正式标签读取包版本与 Electron 并同时写入。"
+    },
+    {
+      "path": "scripts/site/released-version.mjs",
+      "symbol": "readSiteRelease",
+      "responsibility": "导出和渲染成对取用精确版本，任何字段缺失都不能生成。"
+    },
+    {
+      "path": "scripts/marketing/html-scan.mjs",
+      "symbol": "NOT_FOUND_PAGE",
+      "responsibility": "生成器和 SEO 检查共用唯一错误页路径。构建逐字核对，收录页清单排除。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "scripts/marketing/content.mjs",
+      "entry_point": "contentByLocale",
+      "disposition": "enforced",
+      "evidence": "两种语言的两种芯片提示和放行步骤消费同一个 macOS 下限。"
+    },
+    {
+      "path": "scripts/marketing/shell.mjs",
+      "entry_point": "renderNoScriptDownload",
+      "disposition": "enforced",
+      "evidence": "与弹窗复用 renderDownloadOptions 和 renderMacInstallGuide。"
+    },
+    {
+      "path": "scripts/build-marketing-docs.mjs",
+      "entry_point": "collectOutputs",
+      "disposition": "not-affected",
+      "evidence": "只负责教程页和静态资源，不输出根 404。"
+    }
+  ],
+  "recurrence_of": "2026-12-20-electron-45-compatibility",
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "每次主干提前升级、无标签构建或访问不存在的路径都会再触发。",
+    "same_class_scan": [
+      "搜索 softwareVersion、releasedVersion 和 devDependencies.electron，核对刷新、导出、页面与 sitemap。",
+      "搜索 download-options、mac-install-guide 和 404.html，核对弹窗、无脚本、快速上手、教程构建与 Wrangler。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "route-deletion",
+    "enforcement_path": "scripts/site/refresh-releases.mjs",
+    "invariant": "标签内的版本和运行时一起刷新。站点生成和校验共用产物列表。",
+    "failure_mode": "缺标签、版本不符或缺 Electron 时在写盘前失败。错误页缺失或过期时 --check 失败。",
+    "exception_policy": "none",
+    "strategy": "删除独立读取主干版本与开发依赖的分支。用真实标签夹具复查 43→45 发版切换、仅升级主干和选择旧标签。复查日若有一页偏离或错误页被收录即重开。",
+    "artifacts": [
+      "scripts/site/refresh-releases.mjs",
+      "scripts/site/released-version.mjs",
+      "scripts/marketing/content.mjs",
+      "scripts/build-marketing-site.mjs",
+      "scripts/marketing/html-scan.mjs"
+    ]
+  },
+  "regression_tests": [
+    "scripts/site/released-version.node-test.mjs",
+    "scripts/marketing/serving-contract.test.mjs",
+    "tests/ux/marketing-home.static.mjs"
+  ],
+  "class_regression_tests": [
+    "scripts/site/released-version.node-test.mjs",
+    "scripts/marketing/serving-contract.test.mjs",
+    "tests/ux/marketing-home.static.mjs"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "scripts/marketing/content.mjs",
+      "scripts/build-marketing-site.mjs",
+      "scripts/build-marketing-sitemap.mjs"
+    ],
+    "rationale": "删除从工作树 package.json 推测发布版本和平台的读取路径。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "现有 Electron 兼容表和 Wrangler 的静态资源配置已能表达所需行为。错误在构建数据归属。",
+    "exit_criteria": []
+  },
+  "migration": "用 site:refresh-releases 从 v0.25.1 补齐已提交数据，随后 build:site 重建，无用户数据变更。",
+  "residual_risks": [
+    "本地验证覆盖静态站和版本切换，未在生产环境部署或安装 DMG。"
+  ]
+}

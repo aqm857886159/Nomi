@@ -376,16 +376,16 @@
    "run": "dc61f0367d7f91c0"
   },
   "doubao-seedream-4.5|edit|n=1": {
-   "canvas": "f0716a2728421957",
-   "run": "f0716a2728421957"
+   "canvas": "951576c917d3fb4e",
+   "run": "951576c917d3fb4e"
   },
   "doubao-seedream-4.5|edit|n=14": {
-   "canvas": "19fe079a84fc75eb",
-   "run": "19fe079a84fc75eb"
+   "canvas": "833afc713b27b527",
+   "run": "833afc713b27b527"
   },
   "doubao-seedream-4.5|t2i|n=0": {
-   "canvas": "51cba6142b6779ea",
-   "run": "51cba6142b6779ea"
+   "canvas": "8dab446dc511be0f",
+   "run": "8dab446dc511be0f"
   },
   "doubao-seedream-5-0-pro|edit|n=0": {
    "canvas": "b39d5855a1b9ac86",
@@ -512,32 +512,32 @@
    "run": "dc61f0367d7f91c0"
   },
   "gemini-3.1-flash-lite-image-ext|i2i|n=1": {
-   "canvas": "e2f58c138206cf3d",
-   "run": "e2f58c138206cf3d"
+   "canvas": "82618883faea70b2",
+   "run": "82618883faea70b2"
   },
   "gemini-3.1-flash-lite-image-ext|i2i|n=14": {
-   "canvas": "cdd03ca0847ed23b",
-   "run": "cdd03ca0847ed23b"
+   "canvas": "58f1f428d8239a01",
+   "run": "58f1f428d8239a01"
   },
   "gemini-3.1-flash-lite-image-ext|t2i|n=0": {
-   "canvas": "deed9e6a79f43a2b",
-   "run": "deed9e6a79f43a2b"
+   "canvas": "72a32f57a043b721",
+   "run": "72a32f57a043b721"
   },
   "gemini-3.1-flash-lite-image|i2i|n=0": {
    "canvas": "b39d5855a1b9ac86",
    "run": "dc61f0367d7f91c0"
   },
   "gemini-3.1-flash-lite-image|i2i|n=1": {
-   "canvas": "674f5cf38185d45d",
-   "run": "674f5cf38185d45d"
+   "canvas": "c1cfe65bae9c1e1f",
+   "run": "c1cfe65bae9c1e1f"
   },
   "gemini-3.1-flash-lite-image|i2i|n=14": {
-   "canvas": "ee33f36d1502afa7",
-   "run": "ee33f36d1502afa7"
+   "canvas": "de23984f1db59466",
+   "run": "de23984f1db59466"
   },
   "gemini-3.1-flash-lite-image|t2i|n=0": {
-   "canvas": "132f66d31d0a66a3",
-   "run": "132f66d31d0a66a3"
+   "canvas": "db9ba281fbba5421",
+   "run": "db9ba281fbba5421"
   },
   "gemini-nano-banana-2.1-ext|i2i|n=0": {
    "canvas": "b39d5855a1b9ac86",
@@ -560,16 +560,16 @@
    "run": "dc61f0367d7f91c0"
   },
   "gemini-nano-banana-2.1|i2i|n=1": {
-   "canvas": "f8d52b0c743a355a",
-   "run": "f8d52b0c743a355a"
+   "canvas": "8234f443584279a6",
+   "run": "8234f443584279a6"
   },
   "gemini-nano-banana-2.1|i2i|n=14": {
-   "canvas": "5f2dd4a061202d82",
-   "run": "5f2dd4a061202d82"
+   "canvas": "a28bf3426097143e",
+   "run": "a28bf3426097143e"
   },
   "gemini-nano-banana-2.1|t2i|n=0": {
-   "canvas": "2db8f07dee08436a",
-   "run": "2db8f07dee08436a"
+   "canvas": "7b4192a3f3591e10",
+   "run": "7b4192a3f3591e10"
   },
   "gemini-nano-banana-3-ext|i2i|n=0": {
    "canvas": "b39d5855a1b9ac86",
@@ -704,32 +704,32 @@
    "run": "dc61f0367d7f91c0"
   },
   "gpt-image-2.5-flare|i2i|n=1": {
-   "canvas": "066dbc77a30e41ba",
-   "run": "066dbc77a30e41ba"
+   "canvas": "cad6a45687492206",
+   "run": "cad6a45687492206"
   },
   "gpt-image-2.5-flare|i2i|n=16": {
-   "canvas": "ee776581b30abb75",
-   "run": "ee776581b30abb75"
+   "canvas": "1f7caa356b57683d",
+   "run": "1f7caa356b57683d"
   },
   "gpt-image-2.5-flare|t2i|n=0": {
-   "canvas": "9b43477afbf87123",
-   "run": "9b43477afbf87123"
+   "canvas": "41893bdd7a5966f0",
+   "run": "41893bdd7a5966f0"
   },
   "gpt-image-2.5-sunburst|i2i|n=0": {
    "canvas": "b39d5855a1b9ac86",
    "run": "dc61f0367d7f91c0"
   },
   "gpt-image-2.5-sunburst|i2i|n=1": {
-   "canvas": "7278a68776448069",
-   "run": "7278a68776448069"
+   "canvas": "f11fba97704a7ef7",
+   "run": "f11fba97704a7ef7"
   },
   "gpt-image-2.5-sunburst|i2i|n=16": {
-   "canvas": "3191093b17f45185",
-   "run": "3191093b17f45185"
+   "canvas": "dba789e12b7a830a",
+   "run": "dba789e12b7a830a"
   },
   "gpt-image-2.5-sunburst|t2i|n=0": {
-   "canvas": "8701d1dfc902d12a",
-   "run": "8701d1dfc902d12a"
+   "canvas": "413c4413fe02364f",
+   "run": "413c4413fe02364f"
   },
   "gpt-image-2.6-flare|i2i|n=0": {
    "canvas": "b39d5855a1b9ac86",
@@ -808,24 +808,24 @@
    "run": "393f9eb9f5b645b3"
   },
   "grok-imagine-2.0-ext|t2i|n=0": {
-   "canvas": "5367f856d5a1486a",
-   "run": "5367f856d5a1486a"
+   "canvas": "f9840e364996c657",
+   "run": "f9840e364996c657"
   },
   "grok-imagine-image-2.0|i2i|n=0": {
    "canvas": "b39d5855a1b9ac86",
    "run": "dc61f0367d7f91c0"
   },
   "grok-imagine-image-2.0|i2i|n=1": {
-   "canvas": "9437b9f605ad24b0",
-   "run": "9437b9f605ad24b0"
+   "canvas": "82d3d114a2c87680",
+   "run": "82d3d114a2c87680"
   },
   "grok-imagine-image-2.0|i2i|n=3": {
-   "canvas": "203aded478ccdb70",
-   "run": "203aded478ccdb70"
+   "canvas": "cd89606b96f0e647",
+   "run": "cd89606b96f0e647"
   },
   "grok-imagine-image-2.0|t2i|n=0": {
-   "canvas": "81bf5c5d2b10d5f4",
-   "run": "81bf5c5d2b10d5f4"
+   "canvas": "4d489320d82f83b7",
+   "run": "4d489320d82f83b7"
   },
   "grok-imagine-video-1.5|i2v|n=0": {
    "canvas": "b39d5855a1b9ac86",
@@ -876,36 +876,36 @@
    "run": "54a9ac8df34a5e4d"
   },
   "happywan-prime|firstlast|n=1": {
-   "canvas": "17d9e269043cb292",
-   "run": "17d9e269043cb292"
+   "canvas": "f984f24ce8315045",
+   "run": "f984f24ce8315045"
   },
   "happywan-prime|firstlast|n=2": {
-   "canvas": "cc9fbc999c6bf9d7",
-   "run": "cc9fbc999c6bf9d7"
+   "canvas": "6b89a46ffccc5dea",
+   "run": "6b89a46ffccc5dea"
   },
   "happywan-prime|first|n=0": {
    "canvas": "b39d5855a1b9ac86",
    "run": "54a9ac8df34a5e4d"
   },
   "happywan-prime|first|n=1": {
-   "canvas": "17d9e269043cb292",
-   "run": "17d9e269043cb292"
+   "canvas": "f984f24ce8315045",
+   "run": "f984f24ce8315045"
   },
   "happywan-prime|ref|n=0": {
    "canvas": "b39d5855a1b9ac86",
    "run": "aaf0bfe49d2cb182"
   },
   "happywan-prime|ref|n=1": {
-   "canvas": "08780e5b603388e2",
-   "run": "08780e5b603388e2"
+   "canvas": "ceaa18bc9b0c33d3",
+   "run": "ceaa18bc9b0c33d3"
   },
   "happywan-prime|ref|n=50": {
-   "canvas": "d64b7814d47d487f",
-   "run": "d64b7814d47d487f"
+   "canvas": "1a93941a90d0f78a",
+   "run": "1a93941a90d0f78a"
   },
   "happywan-prime|t2v|n=0": {
-   "canvas": "a9e9190e14061517",
-   "run": "a9e9190e14061517"
+   "canvas": "3a51b8a34901f869",
+   "run": "3a51b8a34901f869"
   },
   "happywan|edit|n=0": {
    "canvas": "b39d5855a1b9ac86",
@@ -984,16 +984,16 @@
    "run": "2fb65ad46dc3d884"
   },
   "kling-v3|i2v|n=1": {
-   "canvas": "4da4a0769792f5ac",
-   "run": "4da4a0769792f5ac"
+   "canvas": "fe3e89ec961c4557",
+   "run": "fe3e89ec961c4557"
   },
   "kling-v3|i2v|n=2": {
-   "canvas": "4084a6b6a9b3efe9",
-   "run": "4084a6b6a9b3efe9"
+   "canvas": "fb871da9c03660a9",
+   "run": "fb871da9c03660a9"
   },
   "kling-v3|t2v|n=0": {
-   "canvas": "1e094ffb02cbed86",
-   "run": "1e094ffb02cbed86"
+   "canvas": "9ad51a81316893c9",
+   "run": "9ad51a81316893c9"
   },
   "kling-v4-flash|edit|n=0": {
    "canvas": "b39d5855a1b9ac86",
@@ -1168,32 +1168,32 @@
    "run": "dc61f0367d7f91c0"
   },
   "qwen-image-2.0|edit|n=1": {
-   "canvas": "8c34334b494579ec",
-   "run": "8c34334b494579ec"
+   "canvas": "cff4d003ddd7255e",
+   "run": "cff4d003ddd7255e"
   },
   "qwen-image-2.0|edit|n=4": {
-   "canvas": "2adad4cba0e467fb",
-   "run": "2adad4cba0e467fb"
+   "canvas": "fc9679be9a8d694f",
+   "run": "fc9679be9a8d694f"
   },
   "qwen-image-2.0|t2i|n=0": {
-   "canvas": "f705099ed35f3189",
-   "run": "f705099ed35f3189"
+   "canvas": "06869766e15577e3",
+   "run": "06869766e15577e3"
   },
   "qwen-image-3.0|edit|n=0": {
    "canvas": "b39d5855a1b9ac86",
    "run": "dc61f0367d7f91c0"
   },
   "qwen-image-3.0|edit|n=1": {
-   "canvas": "251e522d4b1cce25",
-   "run": "251e522d4b1cce25"
+   "canvas": "a356d0a74605d86f",
+   "run": "a356d0a74605d86f"
   },
   "qwen-image-3.0|edit|n=3": {
-   "canvas": "57821ab1cf4cb360",
-   "run": "57821ab1cf4cb360"
+   "canvas": "077144d70f91137d",
+   "run": "077144d70f91137d"
   },
   "qwen-image-3.0|t2i|n=0": {
-   "canvas": "2a6a621443512694",
-   "run": "2a6a621443512694"
+   "canvas": "cd401814a45fff18",
+   "run": "cd401814a45fff18"
   },
   "seedance-2-6|edit|n=0": {
    "canvas": "b39d5855a1b9ac86",
@@ -1300,28 +1300,28 @@
    "run": "54a9ac8df34a5e4d"
   },
   "veo3.1-fast|frame|n=1": {
-   "canvas": "320edd850b6ebb84",
-   "run": "320edd850b6ebb84"
+   "canvas": "fe85ba6078e815bb",
+   "run": "fe85ba6078e815bb"
   },
   "veo3.1-fast|frame|n=2": {
-   "canvas": "db250eac1c4f0d62",
-   "run": "db250eac1c4f0d62"
+   "canvas": "386c1346828dd6b8",
+   "run": "386c1346828dd6b8"
   },
   "veo3.1-fast|reference|n=0": {
    "canvas": "b39d5855a1b9ac86",
    "run": "1f6e18743de7e58b"
   },
   "veo3.1-fast|reference|n=1": {
-   "canvas": "ab6eaed08c78e43c",
-   "run": "ab6eaed08c78e43c"
+   "canvas": "dec750b3b5740b30",
+   "run": "dec750b3b5740b30"
   },
   "veo3.1-fast|reference|n=3": {
-   "canvas": "e821f98888418bed",
-   "run": "e821f98888418bed"
+   "canvas": "fe7f90d6a4dde025",
+   "run": "fe7f90d6a4dde025"
   },
   "veo3.1-fast|t2v|n=0": {
-   "canvas": "1118e5a23921472d",
-   "run": "1118e5a23921472d"
+   "canvas": "e0dc031058f23290",
+   "run": "e0dc031058f23290"
   },
   "veo3.1-quality-official|i2v|n=0": {
    "canvas": "b39d5855a1b9ac86",
@@ -1408,32 +1408,32 @@
    "run": "dc61f0367d7f91c0"
   },
   "wan2.7-image-pro|i2i|n=1": {
-   "canvas": "b587f79395f319bf",
-   "run": "b587f79395f319bf"
+   "canvas": "1b8a537aaf6ceaaf",
+   "run": "1b8a537aaf6ceaaf"
   },
   "wan2.7-image-pro|i2i|n=9": {
-   "canvas": "713452659c129191",
-   "run": "713452659c129191"
+   "canvas": "0b42a68790919b13",
+   "run": "0b42a68790919b13"
   },
   "wan2.7-image-pro|t2i|n=0": {
-   "canvas": "66a33a7389b15080",
-   "run": "66a33a7389b15080"
+   "canvas": "0ed82c81b84bb5ec",
+   "run": "0ed82c81b84bb5ec"
   },
   "wan2.7-image|i2i|n=0": {
    "canvas": "b39d5855a1b9ac86",
    "run": "dc61f0367d7f91c0"
   },
   "wan2.7-image|i2i|n=1": {
-   "canvas": "527a7b8c99cb2e6b",
-   "run": "527a7b8c99cb2e6b"
+   "canvas": "f503d0a22c872832",
+   "run": "f503d0a22c872832"
   },
   "wan2.7-image|i2i|n=9": {
-   "canvas": "39c72d2da89bfc7e",
-   "run": "39c72d2da89bfc7e"
+   "canvas": "662b0e0057648852",
+   "run": "662b0e0057648852"
   },
   "wan2.7-image|t2i|n=0": {
-   "canvas": "6b79839f55284d9d",
-   "run": "6b79839f55284d9d"
+   "canvas": "3f3c8c3a7d4d9727",
+   "run": "3f3c8c3a7d4d9727"
   },
   "wan2.7|i2v|n=0": {
    "canvas": "b39d5855a1b9ac86",

@@ -5,20 +5,22 @@ import path from "node:path";
 import { desktopT } from "../desktopStrings";
 import { renameWithRetry } from "../jsonFile";
 import { logError, logWarn } from "../logging/logger";
-import { ExportCancelledError, ExportFailedError } from "../shared/contracts/exportTypes";
+import { ExportCancelledError, ExportClipError, ExportFailedError } from "../shared/contracts/exportTypes";
 import { delaysFromTable, SHARING_RETRY_LONG_DELAYS_MS } from "../sharingRetry";
-import { namedExportAssets } from "./exportAssetProbe";
+import { findUnfinishedVideo, namedExportAssets } from "./exportAssetProbe";
 import type { NomiRenderManifestV1 } from "./exportManifest";
 import { createSafeOutputPaths } from "./exportPaths";
 import type { ExportProfile, ExportQuality } from "./exportTypes";
 import type { FfmpegFiltergraphPlan } from "./ffmpegFiltergraph";
 import { progressFromOutTime } from "./ffmpegProgress";
 import { resolveFfmpegPath } from "./ffmpegRunner";
-import { BoundedProcessError, isFfmpegProgressLine, runBoundedProcess } from "./mediaProbe";
+import { BoundedProcessError, runBoundedProcess } from "./mediaProbe";
 
 /** 编好、随时能渲染的一部片子。字幕图在这里还是字节，开始渲染才写进工作目录。 */
 export type PreparedFilm = {
   manifest: NomiRenderManifestV1;
+  /** 每段在给创作者看的句子里怎么叫，按片段 id。 */
+  clipNames: Readonly<Record<string, string>>;
   plan: FfmpegFiltergraphPlan;
   textImages: ReadonlyArray<{ path: string; png: Buffer }>;
 };
@@ -99,11 +101,11 @@ export function buildFilmMp4Args({ plan, profile, outputPath }: { plan: FfmpegFi
 }
 
 /** 渲染途中的任何失败 → 写给创作者的一句话。原话留在 cause 和 ffmpeg.log。 */
-export async function asExportFailure(error: unknown, { manifest }: PreparedFilm): Promise<ExportFailedError> {
+export async function asExportFailure(error: unknown, film: PreparedFilm): Promise<ExportFailedError> {
   if (error instanceof ExportFailedError) return error;
   const gone = new Map<string, unknown>();
-  for (const { id, absolutePath } of Object.values(manifest.assets)) await fs.access(absolutePath).catch((missing) => gone.set(id, missing));
-  if (gone.size > 0) return new ExportFailedError("missing_file", desktopT("export.assetGone", { clips: namedExportAssets(manifest, gone) }), error);
+  for (const { id, absolutePath } of Object.values(film.manifest.assets)) await fs.access(absolutePath).catch((missing) => gone.set(id, missing));
+  if (gone.size > 0) return new ExportClipError("missing_file", desktopT("export.assetGone", { clips: namedExportAssets(film, gone) }), error);
   if (/no space left on device/i.test(String(error))) return new ExportFailedError("ENOSPC", desktopT("export.diskFull"), error);
   const stopped = error instanceof BoundedProcessError ? error.code : null;
   if (stopped === "spawn_failed") return new ExportFailedError("encoder_missing", desktopT("export.codecMissing"), error);
@@ -133,7 +135,7 @@ export async function renderFilm(options: RenderFilmOptions): Promise<{ absolute
     await fs.mkdir(workDir, { recursive: true });
     for (const image of textImages) await fs.writeFile(path.join(workDir, image.path), image.png);
     await fs.writeFile(path.join(workDir, FILTERGRAPH_FILE), plan.filterComplex);
-    const { code, stderr } = await runBoundedProcess(resolveFfmpegPath(), buildFilmMp4Args({ plan, profile, outputPath: UNFINISHED_FILM }), {
+    const { code, stderr: complaints } = await runBoundedProcess(resolveFfmpegPath(), buildFilmMp4Args({ plan, profile, outputPath: UNFINISHED_FILM }), {
       cwd: workDir,
       signal,
       timeoutMode: "stalled",
@@ -143,17 +145,22 @@ export async function renderFilm(options: RenderFilmOptions): Promise<{ absolute
       stderrMode: "tail",
       onProgress: ({ outTimeMs }) => { if (outTimeMs !== undefined) onProgress?.(progressFromOutTime(outTimeMs, durationMs)); },
     });
-    const complaints = stderr.split("\n").filter((line) => !isFfmpegProgressLine(line)).join("\n");
     await fs.writeFile(logPath, complaints);
     if (code !== 0) throw new Error(`ffmpeg exited with code ${code}: ${complaints}`);
     if ((await fs.stat(unfinished)).size <= 0) throw new Error("ffmpeg produced an empty file");
+    // 退出码是 0 也不一定是好片子：抱怨过就查一遍是不是哪份视频没下完。
+    const cut = complaints ? await findUnfinishedVideo(film, signal) : null;
+    if (cut) throw cut;
+    signal?.throwIfAborted();
     const { finalPath, relativeFinalPath } = createSafeOutputPaths({ projectDir: options.projectDir, outputName: options.outputName });
     // Windows：旧导出 MP4 被播放器/资源管理器预览持有会 EPERM，共享重试收口（P2）。
     await renameWithRetry(unfinished, finalPath, { delayMs: delaysFromTable(SHARING_RETRY_LONG_DELAYS_MS) });
     return { absolutePath: finalPath, relativePath: relativeFinalPath, size: (await fs.stat(finalPath)).size };
   } catch (error) {
     if (signal?.aborted) throw new ExportCancelledError();
-    const failure = await asExportFailure(error, film);
+    let failure = await asExportFailure(error, film);
+    if (failure.code === "render_failed") failure = await findUnfinishedVideo(film, signal) ?? failure;
+    if (signal?.aborted) throw new ExportCancelledError();
     logError("export", "film_render_failed", error, { code: failure.code });
     throw failure;
   } finally {

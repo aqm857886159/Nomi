@@ -32,6 +32,7 @@ import { DEFAULT_TIMEOUT_MS, clickOrFail, expect, expectAbsent, expectVisible, p
 import { canvasFitViewButton, canvasResetView, canvasZoomPercent, canvasZoomSlider, closeCanvasViewOptions, newProjectEntry, switchWorkspace, collapseAgentPanel } from './_shell.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
+import { WALK_SKIPPED_EXIT_CODE } from './_walkSkipCode.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const root = makeTempDir('nomi-deconstruction-interrupted-recovery-')
@@ -45,7 +46,7 @@ process.env.EVIDENCE_DIR = shotsDir
 const FIXTURE = path.join(repoRoot, 'tests/ux/fixtures/fixture-video.mp4')
 if (!fs.existsSync(FIXTURE)) {
   console.log(`SKIP: 找不到 fixture 视频 ${FIXTURE}`)
-  process.exit(0)
+  process.exit(WALK_SKIPPED_EXIT_CODE)
 }
 
 // 走查里要认的两句用户可见文案（唯一真相源是 src/i18n/locales/shotTable.ts，这里只抄断言用的片段）。

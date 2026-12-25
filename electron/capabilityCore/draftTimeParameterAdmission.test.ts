@@ -10,13 +10,20 @@ import { createModuleRegistry } from "./moduleRegistry";
 import { createGenerationPlanningHandler, createInMemoryGenerationOperationStore } from "./mcpGenerationTools";
 import { createPiGenerationTransportAdapterForTest as createPiGenerationTransportAdapter } from "./generationPlanning.testkit";
 import { ContractCompilationError } from "./executionContract";
-import { buildVideoModelCandidates } from "../shared/videoCapabilities";
+import type { ArchetypeMode } from "../shared/videoCapabilities/types";
+import { videoAspectSeedPatch } from "../../src/workbench/generationCanvas/nodes/videoAspectSeed";
+import { ASPECT_EXPLICIT_META_KEY } from "../../src/workbench/generationCanvas/nodes/aspectExplicit";
+import { normalizeAuthoredCandidate, videoRecommendationInput } from "./mcpGenerationVideoResolve";
+import { buildVideoModelCandidates, recommendVideoGeneration } from "../shared/videoCapabilities";
 import { PROJECT_LEASE_ALGORITHM, PROJECT_LEASE_AUDIENCE, PROJECT_LEASE_VERSION, type ProjectLeaseV2 } from "./projectLease";
 import { verbToTransportCall } from "../agentLane/laneVerbTransport";
+import { laneFailureFromDecision } from "../shared/agentLane/laneFailureFromDecision";
+import { renderLaneToolFailure } from "../shared/agentLane/laneToolContract";
 import type { ProjectBinding } from "../shared/projectBinding";
 import { withFixedCatalog } from "./generationFixedCatalog.testkit";
 
 const videoModelCandidates = buildVideoModelCandidates([
+  { provider: "apimart", modelKey: "magi-2", label: "MAGI-2" },
   { provider: "apimart", modelKey: "doubao-seedance-2.0", label: "Seedance 2.0" },
   { provider: "runway", modelKey: "gen4_turbo", label: "Runway Gen-4 Turbo" },
 ]);
@@ -32,6 +39,8 @@ const registry = createModuleRegistry([{
     {
       providerId: "apimart",
       models: [
+        { modelId: "magi-2", modes: ["image_to_video"], parameterSchema: {},
+          capabilities: { submitIdempotency: true, query: true, reconcile: true, cancel: true } },
         {
           modelId: "doubao-seedance-2.0",
           modes: ["text_to_video", "image_to_video"],
@@ -75,6 +84,7 @@ const WRITTEN_BY_BRAIN = { resolution: "480p", size: "16:9", generate_audio: fal
 
 /** 这条消息带上来的可用模型清单（`draft_shots` 的完整名字在 lane 这一侧按它查）。 */
 const LANE_MODELS = [
+  { vendor: "apimart", modelId: "magi-2", modelAlias: null },
   { vendor: "apimart", modelId: "doubao-seedance-2.0", modelAlias: null },
   { vendor: "apimart", modelId: "gpt-image-2", modelAlias: null },
   { vendor: "runway", modelId: "gen4_turbo", modelAlias: null },
@@ -87,12 +97,13 @@ const shotWith = (parameters: Record<string, unknown>, title?: string) => ({
   parameters,
 });
 
-function harness() {
+function harness(images: Record<string, { width: number; height: number }> = {}) {
   const operations = createInMemoryGenerationOperationStore();
   const create = vi.spyOn(operations, "create");
   const handler = createGenerationPlanningHandler(withFixedCatalog({
     registry, operations, videoModelCandidates, now: () => "2026-10-18T00:00:00.000Z",
     resolveAssetReferenceIdentity: (_projectId: string, assetId: string) => ({
+      ...images[assetId],
       contentHash: assetId.padEnd(64, "0").slice(0, 64),
       version: 1,
       kind: assetId.startsWith("audio-") ? "audio" as const : "image" as const,
@@ -221,10 +232,15 @@ describe("起草就判显式吃图方式的必填参考槽（铁律 ⑩：说的
       }],
     });
     expect(decision).toMatchObject({ ok: false, admission: "mode_input_missing" });
-    const text = JSON.stringify(decision);
-    expect(text).toContain("mode_input_missing");
+    if (!decision || decision.ok) throw new Error("Expected draft rejection");
+    const text = renderLaneToolFailure(laneFailureFromDecision({
+      toolName: "draft_shots", code: decision.code, message: decision.message,
+      admission: decision.admission, issues: decision.issues, problem: decision.problem,
+      fallbackCode: "capability_execution_failed", nextAction: "",
+    }));
     expect(text).toContain("first_frame");
-    expect(text).toContain("look_at_media");
+    expect(text.match(/look_at_media/g)).toHaveLength(1);
+    expect(text).toMatch(/Next: Call look_at_media.*shots\[\]\.references/);
     expect(create).not.toHaveBeenCalled();
   });
 
@@ -353,5 +369,109 @@ describe("起草就判显式吃图方式的必填参考槽（铁律 ⑩：说的
     });
     expect(decision).toMatchObject({ ok: true });
     expect(create).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("I2V aspect parity across MCP, Agent and canvas", () => {
+  const first = { assetId: "still", role: "first_frame" };
+  const shot = { prompt: "A boat drifts", taskKind: "image_to_video", modeId: "i2v", references: [first] };
+  const external = { ...shot, providerId: "apimart", modelId: "magi-2" };
+
+  function canvasPatch(mode: ArchetypeMode, width: number, height: number, meta: Record<string, unknown>) {
+    const controls = mode.params.map(control => ({ ...control, binding: "parameter" as const }));
+    return videoAspectSeedPatch({
+      nodeId: "shot", controls, mode, meta, respectExplicit: true,
+      edges: [{ id: "edge", source: "source", target: "shot", mode: "first_frame" }],
+      nodes: [{ id: "source", title: "Still", kind: "image", categoryId: "shots", position: { x: 0, y: 0 },
+        meta: { imageWidth: width, imageHeight: height, ...(width ? { aspect_ratio: "21:9" } : {}) },
+        result: { id: "image", type: "image", url: "nomi-local://still.png", createdAt: 1 } }],
+    });
+  }
+
+  it.each([
+    [1920, 1080, undefined, "16:9", "magi-2"],
+    [1080, 1920, undefined, "9:16", "magi-2"],
+    [1024, 1024, undefined, "1:1", "magi-2"],
+    [1200, 900, undefined, "4:3", "magi-2"],
+    [900, 1200, undefined, "3:4", "magi-2"],
+    [800, 1200, undefined, "9:16", "magi-2"],
+    [1200, 800, undefined, "auto", "magi-2"],
+    [0, 0, undefined, "auto", "magi-2"],
+    [1024, 1024, "auto", "auto", "magi-2"],
+    [1080, 1920, "16:9", "16:9", "magi-2"],
+    [1080, 1920, undefined, "720:1280", "gen4_turbo"],
+    [1024, 1024, undefined, "960:960", "gen4_turbo"],
+    [0, 0, undefined, "1280:720", "gen4_turbo"],
+    [1200, 800, undefined, "adaptive", "doubao-seedance-2.0"],
+    [1080, 1920, undefined, "9:16", "doubao-seedance-2.0"],
+  ] as const)("uses the same option for %d × %d with override %s (%s)", async (width, height, override, expected, modelId) => {
+    const model = videoModelCandidates.find(item => item.modelKey === modelId)!;
+    const mode = model.archetype.modes.find(item => item.id === (modelId === "doubao-seedance-2.0" ? "firstlast" : "i2v"))!;
+    const images = { still: { width, height } };
+    const key = modelId === "doubao-seedance-2.0" ? "size" : "aspect_ratio";
+    const meta: Record<string, unknown> = override ? { [key]: override, [ASPECT_EXPLICIT_META_KEY]: true } : {};
+    const canvas = canvasPatch(mode, width, height, meta);
+    const ratio = { ...meta, ...canvas }[key];
+    expect(ratio).toBe(expected);
+    const mcp = harness(images);
+    await mcp.direct("create", { ...shot, modeId: mode.id, providerId: model.provider, modelId, parameters: override ? { aspectRatio: override } : {} });
+    const draft = mcp.create.mock.calls[0]![0];
+    const agent = harness(images);
+    const result = await agent.draftShots({ shots: [{ ...shot, modeId: mode.id, references: [first.assetId], model: `${modelId}@${model.provider}`, ...(override ? { aspectRatio: override } : {}) }] });
+    expect(result).toMatchObject({ ok: true });
+    const preview = await mcp.direct("preview", { operationId: draft.operationId }) as { contract: { parameters: unknown } };
+    for (const params of [draft.candidate.parameters, agent.create.mock.calls[0]![0].candidate.parameters, preview.contract.parameters]) {
+      expect(params).toEqual({ [key]: ratio });
+    }
+    expect(draft.candidate.references[0]).not.toHaveProperty("width");
+  });
+
+  it("leaves both surfaces unset when the selected I2V mode follows the image without a control", () => {
+    const providerId = "runninghub";
+    const modelId = "kling-v3.0-pro";
+    const candidates = buildVideoModelCandidates([{ provider: providerId, modelKey: modelId, label: "Kling" }]);
+    const mode = candidates[0]!.archetype.modes.find(item => item.id === "image")!;
+    const asset = { kind: "image" as const, contentHash: "still", version: 1, width: 900, height: 1600 };
+    const candidate = normalizeAuthoredCandidate({
+      candidateId: "draft", revision: 1, moduleId: "generation.single-shot", providerId, modelId, mode: "image_to_video",
+      modeId: mode.id, prompt: shot.prompt, parameters: {},
+      references: [{ assetId: first.assetId, role: "first_frame", kind: asset.kind, version: asset.version, contentHash: asset.contentHash }],
+    }, registry, candidates, undefined, { resolveAsset: () => asset });
+    const canvas = canvasPatch(mode, asset.width, asset.height, {});
+    expect(canvas).toEqual({});
+    expect(candidate.parameters).toEqual(canvas);
+  });
+
+  it("does not confuse a resolution size with the ratio or assume the vendor key is aspect_ratio", async () => {
+    const { create, direct } = harness({ still: { width: 720, height: 1280 } });
+    await direct("create", external);
+    const draft = create.mock.calls[0]![0].candidate;
+    const input = videoRecommendationInput({ ...draft, parameters: { size: "720p", ratio: draft.parameters.aspect_ratio } })!;
+    expect(input.goals?.aspectRatio).toBe("9:16");
+    const candidates = buildVideoModelCandidates([{ provider: "runninghub", modelKey: "rhart-video-v3.1-pro-official", label: "Veo" }]);
+    expect(recommendVideoGeneration(input, candidates).recommendations[0]?.params.aspectRatio).toBe("9:16");
+  });
+
+  it("applies the selected mode to every shot and keeps the first frame ahead of the last", async () => {
+    const { create, draftShots } = harness({ still: { width: 800, height: 1200 }, end: { width: 1600, height: 900 } });
+    const draft = { ...shot, model: "magi-2@apimart" };
+    expect(await draftShots({ shots: [
+      { ...draft, title: "Mixed", references: ["still", "end"] },
+      { ...draft, title: "Landscape", references: ["end"] },
+    ] })).toMatchObject({ ok: true });
+    expect(create.mock.calls[0]![0].shots?.map(item => item.candidate.parameters.aspect_ratio)).toEqual(["auto", "16:9"]);
+  });
+
+  it("replaces a derived square on a new frame but preserves an identical explicit square", async () => {
+    for (const explicit of ["never", "create", "patch"]) {
+      const { direct, create, operations } = harness({ still: { width: 900, height: 900 }, next: { width: 900, height: 1600 } });
+      await direct("create", { ...external, parameters: explicit === "create" ? { aspect_ratio: "1:1" } : {} });
+      const { operationId, candidate } = create.mock.calls[0]![0];
+      expect(candidate.parameters).toEqual({ aspect_ratio: "1:1" });
+      if (explicit === "patch") await direct("plan", { operationId, patch: { parameters: { aspectRatio: "1:1" } } });
+      await direct("plan", { operationId, patch: { references: [{ ...first, assetId: "next" }] } });
+      expect((await operations.read(binding.projectId, operationId))?.candidate.parameters)
+        .toEqual({ aspect_ratio: explicit === "never" ? "9:16" : "1:1" });
+    }
   });
 });

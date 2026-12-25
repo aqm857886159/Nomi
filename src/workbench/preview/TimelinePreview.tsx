@@ -9,7 +9,8 @@ import { useTimelineEditSession } from '../timeline/timelineGesture'
 import { selectCompositionQuality, selectCompositionResolution } from '../timeline/composition'
 import { useWorkbenchStore } from '../workbenchStore'
 import type { TimelineState } from '../timeline/timelineTypes'
-import { computeTimelineDuration, resolveActiveClipsAtFrame, resolveActiveTextClipsAtFrame } from '../timeline/timelineMath'
+import { computeTimelineDuration, isTimelineBlank, resolveActiveClipsAtFrame, resolveActiveTextClipsAtFrame } from '../timeline/timelineMath'
+import { timelineTimecodePrecise } from '../timeline/timelineTimecode'
 import { resolveTextBox, resolveOverlayTransform } from '../timeline/textLayout'
 import { resolveClipFraming } from '../timeline/clipFraming'
 import { framingOfTarget, resolveFramingTarget } from '../timeline/framingTarget'
@@ -23,13 +24,16 @@ import { PreviewAudioHost } from './PreviewMediaHost'
 import { usePreviewBgmPlayback } from './usePreviewBgmPlayback'
 import { resumePreviewAudioOutput } from './previewAudioOutput'
 import { PREVIEW_RATIOS } from './previewAspectRatios'
-import { exportFailureSentence, exportTimelineToMp4, isExportCancelledError, type ExportTimelineToMp4Options } from '../export/exportApi'
+import { exportFailureStands, exportTimelineToMp4, isExportCancelledError, readExportFailure, type ExportFailure, type ExportTimelineToMp4Options } from '../export/exportApi'
 import { markChecklistStep } from '../onboarding/onboardingState'
 import { reportPreviewExportFailure, reportPreviewExportSuccess } from './previewExportFeedback'
 import { isProjectOpen, withProjectAction } from '../project/projectCanvasReadSurface'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { selectStableCanvasNodes } from '../generationCanvas/store/canvasNodeProjection'
+import { useMissingFiles } from '../timeline/timelineFiles'
 import { usePlayableTimeline } from '../timeline/timelinePlaybackUrl'
+import { useClipState } from '../timeline/useClipState'
+import { PlayheadNotice } from './PlayheadNotice'
 import type { PreviewVideoMediaClockBridge } from './previewMediaSync'
 import { PreviewVideoStage } from './PreviewVideoStage'
 import { createPreviewVideoStagePlanner } from './previewVideoStagePlan'
@@ -72,7 +76,8 @@ export default function TimelinePreview({
   const [stageSize, setStageSize] = React.useState<{ width: number; height: number } | null>(null)
   // 导出阶段/进度的真相源在事件桥模块里（顶栏那颗按钮也读它），本组件不再私存一份（P1）。
   const { status: exportStatus, progress: exportProgress } = usePreviewExportState()
-  const [exportError, setExportError] = React.useState<{ projectId: string; message: string; sentence: boolean } | null>(null)
+  // 说的是哪份时间轴导不出来：再点导出、或内容改了就收掉。网好了不收，创作者可能还没看见。
+  const [exportError, setExportError] = React.useState<{ projectId: string; message: string; failure: ExportFailure } | null>(null)
   const [editingTextId, setEditingTextId] = React.useState('')
   const [editingDraft, setEditingDraft] = React.useState('')
   const [textMenuOpen, setTextMenuOpen] = React.useState(false)
@@ -111,11 +116,13 @@ export default function TimelinePreview({
   )
   const imageTransition = findTimelineTransitionForClipType(activeTransitions, 'image')
   const videoTransition = findTimelineTransitionForClipType(activeTransitions, 'video')
-  const planVideoStage = React.useMemo(() => createPreviewVideoStagePlanner(playable), [playable])
+  const missingFiles = useMissingFiles()
+  const planVideoStage = React.useMemo(() => createPreviewVideoStagePlanner(playable, missingFiles), [playable, missingFiles])
   const videoPlan = planVideoStage(playheadFrame, videoTransition, playing)
   const videoClip = videoPlan.activeVideoSlot?.clip
   const activeRatio = PREVIEW_RATIOS.find((ratio) => ratio.value === aspectRatio) || PREVIEW_RATIOS[0]
-  const hasMedia = Boolean(videoPlan.activeVideoSlot?.url || imageClip?.url)
+  const imageUrl = useClipState(imageClip).url
+  const hasMedia = Boolean(videoPlan.activeVideoSlot?.url || imageUrl)
   // 取景 per-clip（P0-5）。2026-08-03 根治「作用域跟播放头漂移」：
   //   · 渲染 → 仍按播放头取 activeClips，每个媒体用自己的 framing（下面 imageFraming/videoFraming 不变）
   //   · 编辑 → 只认用户**选中**的那一个媒体片段（resolveFramingTarget，纯函数+不变量测试钉死）
@@ -129,9 +136,9 @@ export default function TimelinePreview({
   // 舞台上此刻看得见的那个媒体片段——拖拽取景以它为准（拖你看见的那张，不是选中的那张）。
   const visibleMediaClip = videoClip ?? imageClip
   const visibleFraming = videoClip ? videoFraming : imageFraming
-  const isEmpty = timeline.tracks.every(t => t.clips.length === 0) && (timeline.textClips ?? []).length === 0
+  const isEmpty = isTimelineBlank(timeline)
   const totalFrames = computeTimelineDuration(timeline)
-  const totalSeconds = (totalFrames / (timeline.fps || 30)).toFixed(1)
+  const totalTime = timelineTimecodePrecise(totalFrames, timeline.fps)
   const exportBusy = isPreviewExportBusy(exportStatus)
   const exportPercent = Math.round(exportProgress * 100)
   const exportStageKey = previewExportStageKey(exportStatus)
@@ -269,9 +276,10 @@ export default function TimelinePreview({
         return
       }
       // 已经写好哪一段、为什么、去哪改的，原样给创作者看；归类会把它吃成「生成失败」。
-      const sentence = exportFailureSentence(error)
-      const message = sentence ?? (error instanceof Error ? error.message : t('timelinePreview.exportFailed'))
-      reportPreviewExportFailure({ projectId, message: sentence ?? describeSurfaceFailure(message).reason, actionLabel: t('taskCenter.title'), hostConnected: Boolean(playerRef.current?.isConnected), present: () => setExportError({ projectId, message, sentence: sentence !== null }) })
+      // 途中切去了别的项目：store 里是别的片子，这一部没人动过。
+      const failure = readExportFailure(error, timeline, isProjectOpen(projectId) ? useWorkbenchStore.getState().timeline : undefined)
+      const message = failure.sentence ?? (error instanceof Error ? error.message : t('timelinePreview.exportFailed'))
+      reportPreviewExportFailure({ projectId, message: failure.sentence ?? describeSurfaceFailure(message).reason, actionLabel: t('taskCenter.title'), hostConnected: Boolean(playerRef.current?.isConnected), present: () => setExportError({ projectId, message, failure }) })
     } finally {
       unregisterCancel()
       if (activeExportAbortRef.current === controller) {
@@ -329,7 +337,7 @@ export default function TimelinePreview({
 
   // 文字叠加层（字幕/标题卡）：当前帧 active 的文字 clip，按 stage 像素几何摆放。
   const activeTextClips = resolveActiveTextClipsAtFrame(timeline, playheadFrame)
-  // 选中的文字 clip → 控制条出字号/字体精确控件
+  const visibleExportError = exportError && isProjectOpen(exportError.projectId) && exportFailureStands(exportError.failure, timeline) ? exportError : null
   return (
     <section className={cn(
       'workbench-preview-player',
@@ -337,16 +345,32 @@ export default function TimelinePreview({
       // （合同 §2.2 要求它贴时间轴上沿）。padding 只给舞台区，transport 才能真正压到列底边。
       'relative h-full w-full min-w-0 min-h-0 flex flex-col bg-[var(--nomi-ink-05)]',
     )} aria-label={t('timelinePreview.player')}>
-      {exportError && isProjectOpen(exportError.projectId) ? <div role="status" className="m-0 px-3 py-2 text-caption text-nomi-danger" data-preview-export-error>{exportError.sentence ? <p className="m-0 max-h-48 overflow-y-auto whitespace-pre-line [overflow-wrap:anywhere]">{exportError.message}</p> : <SurfaceFailure raw={exportError.message} title={() => t('timelinePreview.exportFailed')} />}</div> : null}
+      {/* 按实际折行给失败清单留高。只有画面和控制条之外的空间用尽，正文才滚动。 */}
+      {visibleExportError ? (
+        <div
+          role="status"
+          data-preview-export-error
+          className={cn('px-3 py-2 text-caption text-nomi-danger', visibleExportError.failure.sentence && 'flex min-h-0 flex-col')}
+        >
+          {visibleExportError.failure.sentence ? (
+            <p className="m-0 overflow-y-auto whitespace-pre-line [overflow-wrap:anywhere]">{visibleExportError.message}</p>
+          ) : (
+            <SurfaceFailure raw={visibleExportError.message} title={() => t('timelinePreview.exportFailed')} />
+          )}
+        </div>
+      ) : null}
       {/* 测量区：stage 居中于此（控制条之上的可用高度），控制条作为下方独立一行不再压住画面。 */}
-      <div ref={playerRef} className="workbench-preview-player__stage-area min-h-0 min-w-0 flex-1 w-full grid place-items-center p-6">
+      <div ref={playerRef} className={cn(
+        'workbench-preview-player__stage-area min-w-0 flex-1 w-full grid place-items-center',
+        visibleExportError?.failure.sentence ? 'min-h-32 px-6 py-3' : 'min-h-0 p-6',
+      )}>
       <div
         ref={stageRef}
         className={cn(
           'workbench-preview-player__stage',
           'relative max-w-full max-h-full grid place-items-center overflow-hidden',
           'rounded-[var(--nomi-radius-lg)] border border-[var(--workbench-border)]',
-          'shadow-[var(--workbench-shadow-md)]',
+          'shadow-workbench-md',
           'cursor-default touch-none',
           hasMedia && 'cursor-grab active:cursor-grabbing',
         )}
@@ -365,35 +389,15 @@ export default function TimelinePreview({
           'absolute inset-0 grid place-items-center pointer-events-none',
           isEmpty && 'bg-nomi-ink-05/40',
         )} aria-hidden={hasMedia ? 'true' : 'false'}>
-          {!hasMedia ? (
-            <div
-              data-board="u3.preview.empty-stage"
-              style={{ color: isEmpty ? undefined : filmFrame.gapHint }}
-              className={cn(
-                'workbench-preview-player__placeholder',
-                'flex max-w-[320px] flex-col items-center gap-1.5 px-4 text-center bg-transparent border-none',
-              )}
-            >
-              <span className={cn(
-                'workbench-preview-player__placeholder-title',
-                'font-nomi-display text-title tracking-tight',
-                isEmpty && 'text-[var(--workbench-muted)]',
-              )}>{t('timelinePreview.canvas')}</span>
-              <span className={cn(
-                'workbench-preview-player__placeholder-sub',
-                'text-caption leading-snug',
-                isEmpty && 'text-[var(--workbench-muted-soft)]',
-              )}>{isEmpty ? t('timelinePreview.emptyHint') : t('timelinePreview.gapHint')}</span>
-            </div>
-          ) : null}
+          {!hasMedia ? <PlayheadNotice clip={videoClip ?? imageClip} empty={isEmpty} /> : null}
         </div>
-        {imageClip?.url && !imageTransition ? (
+        {imageClip && imageUrl && !imageTransition ? (
           <img className={cn(
             'workbench-preview-player__image',
             'absolute inset-0 z-[1] w-full h-full bg-transparent select-none',
             hasImageTransform && 'will-change-transform',
             imageFitClass,
-          )} src={imageClip.url} alt={imageClip.label || ''} style={imageStyle} />
+          )} src={imageUrl} alt={imageClip.label || ''} style={imageStyle} />
         ) : null}
         {imageTransition ? (
           <TimelineTransitionLayer
@@ -554,11 +558,11 @@ export default function TimelinePreview({
       ) : null}
       <PreviewControlBar
         playing={playing}
-        isEmpty={isEmpty}
+        isEmpty={totalFrames === 0}
         onTogglePlayback={togglePlayback}
         onStepFrame={stepFrame}
         fps={timeline.fps}
-        totalSeconds={totalSeconds}
+        totalTime={totalTime}
         muted={muted}
         onMutedChange={setMuted}
         volume={volume}

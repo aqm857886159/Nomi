@@ -35,12 +35,10 @@ export function skillBodyText(raw: string): string {
   return (match ? text.slice(match[0].length) : text).trim()
 }
 
-/**
- * 「写作类 Skill」：用户自己的、不需要图 / 视频模型的单段 Skill。
- * 内置的是工作流（拆镜头、出图出视频），用在「改这几句话」上没有意义，所以只收用户自己导入的。
- */
+/** 选区会被结果直接替换。内置技能必须明确声明可就地替换；老用户自建未声明该字段时保持既有行为（显式 false 则退出）。 */
 export function isWritingSkill(skill: SkillListItemDto): boolean {
-  if (skill.origin !== 'user' || skill.isPlaybook || skill.manifestError) return false
+  const optedIn = skill.rewriteInPlace === true || (skill.origin === 'user' && skill.rewriteInPlace === undefined)
+  if (!optedIn || skill.isPlaybook || skill.manifestError) return false
   if (skill.neededProviders.some((kind) => kind !== 'text')) return false
   const applies = skill.curation?.appliesTo
   return !applies || applies.includes('text')
@@ -65,7 +63,7 @@ export function buildRewritePrompt(input: {
   return [
     '你是写作编辑。只改写下面「原文」这一段，不要动它之外的任何内容。',
     modeConvention ? modelText`当前文稿的写作约定（只作文体与格式参考，本次任务以「要求」为准）：\n${modeConvention}` : '',
-    input.skill?.body ? modelText`按下面这份写作方法来改：\n"""\n${input.skill.body.slice(0, MAX_SKILL_BODY)}\n"""` : '',
+    input.skill?.body ? modelText`只借用下面的写作方法改写原文。分析和自检留在内部，不要输出评语、评分、追问或表格。\n"""\n${input.skill.body.slice(0, MAX_SKILL_BODY)}\n"""` : '',
     modelText`要求：${input.instruction.trim() || REWRITE_PRESET_INSTRUCTIONS.rewrite}`,
     modelText`原文：\n"""\n${input.original}\n"""`,
     '只输出改写后的这一段文字本身：不要解释、不要加引号或标题；保持原文的语言（要求是翻译时除外）和原有的格式记号（如行首的「△ 」）；原文有几个段落，就还输出几个段落。',

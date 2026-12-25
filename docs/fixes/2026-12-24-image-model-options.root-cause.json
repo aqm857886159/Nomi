@@ -1,0 +1,383 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-24-image-model-options",
+  "problem_type": "Provider-specific image option domains missing from executable profiles",
+  "symptom": "Creators can select rejected sizes and cannot order supported output counts.",
+  "direct_cause": "Model documentation recorded limits in prose while transport and controls declared independent fields.",
+  "class_root": "The model audit did not cover valid and invalid combinations at the shared mode boundary.",
+  "affected_population": [
+    "Canvas creators and headless callers using text and image editing modes"
+  ],
+  "scope_paths": [
+    "electron/ai/onboarding/vendorPricePreview.ts",
+    "electron/ai/onboarding/vendorPriceRequest.ts",
+    "electron/catalog/apimartImages.ts",
+    "electron/catalog/apimartModelHealth.ts",
+    "electron/catalog/executableModel.ts",
+    "electron/catalog/kieGptImage25.ts",
+    "electron/catalog/taskParams.ts",
+    "electron/catalog/types.ts",
+    "electron/shared/catalog/vendorModelAliases.ts",
+    "electron/shared/imageCapabilities/kieImageWireFacts.ts",
+    "electron/shared/modelArchetypes/imageOutputCount.ts",
+    "electron/shared/modelArchetypes/gptImage2.ts",
+    "electron/shared/modelArchetypes/gptImage25.ts",
+    "electron/shared/modelArchetypes/gptImage26.ts",
+    "electron/shared/modelArchetypes/grokImageOfficial.ts",
+    "electron/shared/modelArchetypes/nanoBanana21.ts",
+    "electron/shared/modelArchetypes/nanoBanana3.ts",
+    "electron/shared/modelArchetypes/nanoBananaLite.ts",
+    "electron/shared/modelArchetypes/qwenImage.ts",
+    "electron/shared/modelArchetypes/qwenImage3.ts",
+    "electron/shared/modelArchetypes/runwayNativeImage.ts",
+    "electron/shared/modelArchetypes/seedream.ts",
+    "electron/shared/modelArchetypes/wan27Image.ts",
+    "electron/shared/videoCapabilities/crossFieldConstraints.ts",
+    "electron/shared/videoCapabilities/types.ts",
+    "src/workbench/generationCanvas/components/batchPlanPreview.ts",
+    "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
+    "src/workbench/generationCanvas/runner/generationRunController.ts",
+    "src/workbench/generationCanvas/spend/spendConfirm.ts",
+    "src/workbench/generationCanvas/spend/useNodePricePreview.ts",
+    "src/workbench/taskCenter/retryFailedRows.ts",
+    "electron/catalog/__snapshots__/apimartMediaRestWire.test.ts.snap"
+  ],
+  "entry_points": [
+    "Canvas resolution selection and paid generation confirmation",
+    "Headless APIMart create mappings"
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://docs.kie.ai/market/gpt/gpt-image-2-5-flare-text-to-image.md",
+      "checked_at": "2026-12-24",
+      "purpose": "Determine the exact 1K-only aspect ratios"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://docs.apimart.ai/en/api-reference/images/seedream-4.5/generation.md",
+      "checked_at": "2026-12-24",
+      "purpose": "Determine the combined input and output limit"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://docs.apimart.ai/en/api-reference/images/gemini-3-pro/generation.md",
+      "checked_at": "2026-12-24",
+      "purpose": "Verify the standard-channel alias"
+    }
+  ],
+  "invariants": [
+    "Every selectable size belongs to the active model and vendor. Fixed-count modes preserve their original request bytes.",
+    "Every declared output count is reachable with the minimum required references. Seedream 4.5 permits 15 outputs from text or 14 with one reference, and references plus outputs never exceed 15."
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/shared/videoCapabilities/crossFieldConstraints.ts",
+    "tests": [
+      "electron/shared/modelArchetypes/image2026Models.test.ts",
+      "electron/catalog/apimartMediaRestWire.test.ts"
+    ]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-07",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "electron/ai/onboarding/vendorPricePreview.ts",
+      "symbol": "resolveCatalogShotPrice"
+    },
+    {
+      "kind": "read",
+      "path": "electron/ai/onboarding/vendorPricePreview.ts",
+      "symbol": "quoteFinalRequest"
+    },
+    {
+      "kind": "read",
+      "path": "electron/ai/onboarding/vendorPriceRequest.ts",
+      "symbol": "catalogPriceSelection"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/apimartImages.ts",
+      "symbol": "APIMART_IMAGE_MODELS"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/apimartModelHealth.ts",
+      "symbol": "buildApimartHealthInventory"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/executableModel.ts",
+      "symbol": "findExecutableModel"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/kieGptImage25.ts",
+      "symbol": "validateKieGptImage25Body"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/kieGptImage25.ts",
+      "symbol": "KIE_GPT_IMAGE_25_ONE_K_ONLY_RATIOS"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/modelArchetypes/gptImage25.ts",
+      "symbol": "KIE_GPT_IMAGE_25_ONE_K_ONLY_RATIOS"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/taskParams.ts",
+      "symbol": "applyHeadlessParamDefaults"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/types.ts",
+      "symbol": "selectExecutableModel"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/catalog/vendorModelAliases.ts",
+      "symbol": "catalogKeyForVendorAlias"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/imageCapabilities/kieImageWireFacts.ts",
+      "symbol": "KIE_GPT_IMAGE_25_ONE_K_ONLY_RATIOS"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/modelArchetypes/imageOutputCount.ts",
+      "symbol": "imageOutputCount"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/modelArchetypes/gptImage2.ts",
+      "symbol": "GPT_IMAGE_2_ARCHETYPE"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/modelArchetypes/gptImage25.ts",
+      "symbol": "GPT_IMAGE_25_FLARE_ARCHETYPE"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/modelArchetypes/gptImage25.ts",
+      "symbol": "GPT_IMAGE_25_SUNBURST_ARCHETYPE"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/modelArchetypes/gptImage26.ts",
+      "symbol": "GPT_IMAGE_26_FLARE_ARCHETYPE"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/modelArchetypes/gptImage26.ts",
+      "symbol": "GPT_IMAGE_26_SUNBURST_ARCHETYPE"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/modelArchetypes/grokImageOfficial.ts",
+      "symbol": "GROK_IMAGINE_IMAGE_20_OFFICIAL_ARCHETYPE"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/modelArchetypes/nanoBanana21.ts",
+      "symbol": "NANO_BANANA_21_ARCHETYPE"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/modelArchetypes/nanoBanana21.ts",
+      "symbol": "NANO_BANANA_21_EXT_ARCHETYPE"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/modelArchetypes/nanoBanana3.ts",
+      "symbol": "NANO_BANANA_3_ARCHETYPE"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/modelArchetypes/nanoBanana3.ts",
+      "symbol": "NANO_BANANA_3_EXT_ARCHETYPE"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/modelArchetypes/nanoBananaLite.ts",
+      "symbol": "NANO_BANANA_LITE_ARCHETYPE"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/modelArchetypes/nanoBananaLite.ts",
+      "symbol": "NANO_BANANA_LITE_EXT_ARCHETYPE"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/modelArchetypes/qwenImage.ts",
+      "symbol": "QWEN_IMAGE_ARCHETYPE"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/modelArchetypes/qwenImage3.ts",
+      "symbol": "QWEN_IMAGE_3_ARCHETYPE"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/modelArchetypes/runwayNativeImage.ts",
+      "symbol": "GROK_IMAGINE_IMAGE_2_ARCHETYPE"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/modelArchetypes/runwayNativeImage.ts",
+      "symbol": "GEMINI_IMAGE_3_PRO_ARCHETYPE"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/modelArchetypes/seedream.ts",
+      "symbol": "SEEDREAM_ARCHETYPE"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/modelArchetypes/wan27Image.ts",
+      "symbol": "WAN_27_IMAGE_ARCHETYPE"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/modelArchetypes/wan27Image.ts",
+      "symbol": "WAN_27_IMAGE_PRO_ARCHETYPE"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/videoCapabilities/crossFieldConstraints.ts",
+      "symbol": "constrainParameterControls"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/videoCapabilities/crossFieldConstraints.ts",
+      "symbol": "validateModeConstraints"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/videoCapabilities/types.ts",
+      "symbol": "ModelParameterControl"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/components/batchPlanPreview.ts",
+      "symbol": "confirmAndRunPlan"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/nodeModelArchetype.ts",
+      "symbol": "resolveRenderedControls"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
+      "symbol": "buildCatalogTaskRequest"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/generationRunController.ts",
+      "symbol": "confirmAndRunNode"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/spend/spendConfirm.ts",
+      "symbol": "describeGenerationCost"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/spend/useNodePricePreview.ts",
+      "symbol": "priceCandidateOf"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/taskCenter/retryFailedRows.ts",
+      "symbol": "retryFailedGenerationRows"
+    }
+  ],
+  "door_reduction": {
+    "before": 38,
+    "after": 43,
+    "why_not": "Existing vendor profiles, renderer entry points and direct requests independently consume the shared declarations. The KIE profile needs the 1K ratios to project choices and the wire validator needs them for stored mappings. Both read one shared list."
+  },
+  "generality_proof": "Mode parameters drive normalization, displayed choices and the paid request guard for both editing and generation.",
+  "shared_boundaries": [
+    {
+      "path": "electron/shared/videoCapabilities/crossFieldConstraints.ts",
+      "symbol": "validateModeConstraints",
+      "responsibility": "Validate conditional options and reference totals from shared facts"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/generationCanvas/nodes/nodeModelArchetype.ts",
+      "entry_point": "resolveRenderedControls",
+      "disposition": "enforced",
+      "evidence": "Consumes constrained options for current metadata"
+    },
+    {
+      "path": "electron/catalog/taskParams.ts",
+      "entry_point": "applyHeadlessParamDefaults",
+      "disposition": "enforced",
+      "evidence": "Applies the resolved vendor mode and validates the final reference counts before transport."
+    },
+    {
+      "path": "electron/shared/agentCapabilities/availableModelsSchema.ts",
+      "entry_point": "agentParamShape",
+      "disposition": "not-affected",
+      "evidence": "The Agent key table validates the shape of sharedSlotBudget under 2026-11-27-agent-param-keys. Only crossFieldConstraints.ts compares output counts with remaining reference capacity."
+    }
+  ],
+  "recurrence_of": "2026-09-08-model-contract-cross-field-limits",
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "A model with different channel and mode domains can expose unreachable choices on every run.",
+    "same_class_scan": [
+      "Compared both KIE generation modes and all APIMart image mappings.",
+      "Traced priceRequest and taskResultReading through spend previews and canvas landing.",
+      "Checked imageOutputCount declarations for sharedSlotBudget. Only Seedream 4.5 edits share a budget with required images. The wire test previously assumed a model-wide maximum even when modes differ."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/shared/videoCapabilities/crossFieldConstraints.ts",
+    "invariant": "Choice projection and request validation evaluate the same vendor-specific resolution and output budget.",
+    "failure_mode": "Unsupported combinations are filtered at selection and rejected in direct requests.",
+    "exception_policy": "none",
+    "strategy": "Declare constraints on the specialized mode and use the existing shared evaluator at both entry points.",
+    "artifacts": [
+      "electron/shared/videoCapabilities/crossFieldConstraints.ts",
+      "electron/shared/imageCapabilities/kieImageWireFacts.ts",
+      "electron/shared/modelArchetypes/seedream.ts",
+      "electron/catalog/apimartImages.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/shared/modelArchetypes/image2026Models.test.ts",
+    "electron/catalog/apimartMediaRestWire.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/shared/modelArchetypes/image2026Models.test.ts",
+    "electron/catalog/apimartMediaRestWire.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "not-applicable",
+    "removed_paths": [],
+    "rationale": "Existing profiles and mapping IDs acquire their audited option domains in place."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "The parameter projection uses existing internal profile types and no package upgrade.",
+    "exit_criteria": []
+  },
+  "migration": "Existing node IDs and mappings resolve through the same profiles, with the default remaining one image.",
+  "residual_risks": [
+    "Paid acceptance and vendor billing were not exercised. Recheck the positive and negative matrices at the next model audit."
+  ],
+  "context": {
+    "kind": "not-context-related"
+  }
+}

@@ -105,6 +105,20 @@ export function Panel({ threadId }: { threadId: string }) {
   expect(scan(guarded)).toEqual([])
 })
 
+it('包了很多层也按最里面那句判：到底是 Promise.resolve 就放行，还有下一层追不动才算会失败', () => {
+  const nested = (levels) => fixture({
+    'src/ui/hostCommands.ts': `import '../desktop/bridge'
+export async function step0() { return Promise.resolve(null) }
+${Array.from({ length: levels }, (_, index) => `export async function step${index + 1}() { return step${index}() }`).join('\n')}
+`,
+    'src/ui/Panel.tsx': `import { step${levels} } from './hostCommands'
+export function Panel() { return <button onClick={() => void step${levels}()}>加入</button> }
+`,
+  })
+  expect(scan(nested(6))).toEqual([])
+  expect(scan(nested(7))).toHaveLength(1)
+})
+
 it('三种拼法都算丢弃：void、async handler、飘着的 Promise', () => {
   for (const handler of [
     '() => void removeProjectAgentThread(threadId)',

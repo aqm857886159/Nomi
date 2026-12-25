@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { timelineOperationSchema } from '../../../../electron/shared/timeline/timelineOperations'
 import { computeTimelineDuration, resolveActiveTextClipsAtFrame } from '../timelineMath'
 import { editTimeline, type TimelineOperation } from './timelineKernel'
 import { createDefaultTimeline, type KernelTimeline } from './timelineSavedForm'
@@ -8,7 +9,7 @@ const edit = (timeline: KernelTimeline, operation: Text) => editTimeline(timelin
 const add = (timeline: KernelTimeline, id: string, style: 'caption' | 'title', startFrame: number, duration = 90): KernelTimeline =>
   edit(timeline, { kind: 'text', action: 'add', id, text: id, style, startFrame, endFrame: startFrame + duration }).timeline
 const time = (timeline: KernelTimeline, clipId: string, startFrame: number, endFrame: number) =>
-  edit(timeline, { kind: 'text', action: 'time', clipId, startFrame, endFrame })
+  edit(timeline, { kind: 'text', action: 'edit', clipId, startFrame, endFrame })
 const spans = (timeline: KernelTimeline) => timeline.textClips.map((clip) => [clip.id, clip.startFrame, clip.endFrame])
 
 describe('timeline 文字 clip 编辑', () => {
@@ -24,6 +25,16 @@ describe('timeline 文字 clip 编辑', () => {
     const next = edit(base, { kind: 'text', action: 'edit', clipId: 't0', text: '只改第一条' }).timeline
     expect(next.textClips.map((clip) => clip.text)).toEqual(['只改第一条', 't1', 't2', 't3', 't4'])
     expect(edit(next, { kind: 'text', action: 'edit', clipId: 't0', text: '只改第一条' }).timeline).toBe(next)
+  })
+
+  it('复制：字、样式、位置、字体、大小都和原来一样，排在后面最近的空位；前面更近的空当不去', () => {
+    const base = [['a', 0], ['b', 190], ['c', 280], ['d', 370]].reduce<KernelTimeline>((timeline, [id, at]) => add(timeline, String(id), 'title', Number(at)), createDefaultTimeline())
+    const styled = edit(base, { kind: 'text', action: 'layout', clipId: 'b', position: { x: 0.2, y: 0.3 }, scale: 1.5, fontFamily: 'songti' }).timeline
+    const { timeline: next, ok } = editTimeline(styled, [{ kind: 'duplicate', clipId: 'b' }])
+    expect(ok).toBe(true)
+    expect(spans(next)).toEqual([['a', 0, 90], ['b', 190, 280], ['c', 280, 370], ['d', 370, 460], ['b-copy', 460, 550]])
+    expect(next.textClips[4]).toEqual({ ...next.textClips[1], id: 'b-copy', startFrame: 460, endFrame: 550 })
+    expect(next.textClips[1]).toEqual(styled.textClips[1])
   })
 
   it('整条挪走：保持时长，落到被占的位置就滑到最近的空位', () => {
@@ -63,10 +74,28 @@ describe('timeline 文字 clip 编辑', () => {
 
   it('换位置、缩放、字体；空补丁不动', () => {
     const base = add(createDefaultTimeline(), 'a', 'caption', 0)
-    const moved = edit(base, { kind: 'text', action: 'layout', clipId: 'a', position: { x: 0.2, y: 0.3 }, scale: 2, fontFamily: 'songti' }).timeline
+    const moved = edit(base, { kind: 'text', action: 'edit', clipId: 'a', position: { x: 0.2, y: 0.3 }, scale: 2, fontFamily: 'songti' }).timeline
     expect(moved.textClips[0]).toMatchObject({ position: { x: 0.2, y: 0.3 }, scale: 2, fontFamily: 'songti' })
-    expect(edit(moved, { kind: 'text', action: 'layout', clipId: 'a', fontFamily: 'songti' }).timeline).toBe(moved) // 同值无变化返回同引用
-    expect(edit(base, { kind: 'text', action: 'layout', clipId: 'a' }).timeline).toBe(base)
+    expect(edit(moved, { kind: 'text', action: 'edit', clipId: 'a', fontFamily: 'songti' }).timeline).toBe(moved) // 同值无变化返回同引用
+    expect(edit(base, { kind: 'text', action: 'edit', clipId: 'a' }).timeline).toBe(base)
+  })
+})
+
+describe('外部客户端照 0.25.1 的说明写', () => {
+  const C = { id: 'c', text: '开场', style: 'caption', startFrame: 0, endFrame: 30 } as const
+  const D = { id: 'd', text: '回望', style: 'caption', startFrame: 60, endFrame: 90 } as const
+  // 右边是 0.25.1 的内核对同一句话给出的结果。
+  it.each([
+    [{ action: 'style', style: 'title' }, [{ ...C, style: 'title' }, D]],
+    [{ action: 'time', startFrame: 10, endFrame: 50 }, [{ ...C, startFrame: 10, endFrame: 50 }, D]],
+    [{ action: 'layout', position: { x: 0.5, y: 0.2 }, scale: 2, fontFamily: 'kaiti' }, [{ ...C, position: { x: 0.5, y: 0.2 }, scale: 2, fontFamily: 'kaiti' }, D]],
+    [{ action: 'edit', text: '新的开场' }, [{ ...C, text: '新的开场' }, D]],
+    [{ action: 'remove' }, [D]],
+  ])('%o', (fields, after) => {
+    const base = { ...createDefaultTimeline(), textClips: [C, D] } as KernelTimeline
+    const result = editTimeline(base, [timelineOperationSchema.parse({ kind: 'text', clipId: 'c', ...fields }) as TimelineOperation])
+    expect(result.diagnostics).toEqual([])
+    expect(result.timeline.textClips).toEqual(after)
   })
 })
 

@@ -213,9 +213,13 @@ try {
     `img 数 = ${await win.locator('[data-anchor-thumb] img').count()}`)
   // 徽标：一张新拍、一张…这里两张都新拍（reuse 机制未合，默认全新拍）
   await expectVisible(win.locator('[data-anchor-badge="new"]').first(), '「新拍」徽标应在')
+  await expectAbsent(win.locator('[data-anchor-badge="reuse"]'), {
+    provenBy: await proveProbe(win.locator('[data-anchor-badge="new"]'), '定妆照有新拍徽标'),
+    message: '两张定妆照均不应标成复用',
+  })
   record('② 徽标语义正确（当前 reuse 未合 → 全「新拍」）',
-    await win.locator('[data-anchor-badge="new"]').count() === 2 && await win.locator('[data-anchor-badge="reuse"]').count() === 0,
-    `新拍=${await win.locator('[data-anchor-badge="new"]').count()} 复用=${await win.locator('[data-anchor-badge="reuse"]').count()}`)
+    await win.locator('[data-anchor-badge="new"]').count() === 2,
+    `新拍=${await win.locator('[data-anchor-badge="new"]').count()}`)
 
   // 说明行只写确认后的动作，不对费用作断言。
   const noteText = await scopedText(win.locator('[data-anchor-checkpoint-note]'))

@@ -19,7 +19,7 @@ import { retiredModelFor } from '../shared/modelRetirement';
 import { type CatalogState, type HttpOperation } from './types';
 import { CATALOG_LATEST_SAMPLES, actualChargeOf, runCatalogLatestSamples, settleSampleTask } from '../../tests/ux/catalogLatestSamples';
 
-const VERSIONS = ['v6', 'v6-wild', 'v6-mini'];
+const VERSIONS = ['v6', 'v6-wild', 'v6-mini', 'v6.1', 'v6.1-wild'];
 const BRAINS = ['gpt-6-astra', 'gpt-6.1-sol', 'gpt-6.1-terra', 'gpt-6-luna',
   'claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-fable-5.1',
   'gemini-4-neon', 'gemini-4-carbon', 'gemini-4-hydrogen', 'gemini-3.8-flash', 'deepseek-v4-pro', 'deepseek-v4.1-flash',

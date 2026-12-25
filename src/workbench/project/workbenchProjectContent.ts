@@ -1,3 +1,4 @@
+import { persistableCategoryViewports } from '../../../electron/shared/canvas/canvasViewports'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { useWorkbenchStore } from '../workbenchStore'
 import { getCanvasEventLastSeq } from '../generationCanvas/events/canvasEventEmitter'
@@ -18,7 +19,7 @@ export function readCurrentWorkbenchProjectContent(): WorkbenchProjectContent {
   return {
     workbenchDocuments: workbench.workbenchDocuments,
     activeDocumentId: workbench.activeDocumentId,
-    timeline: { ...saveTimeline(liveTimeline(workbench), workbench.unreadTimelineContent), scale: workbench.persistedTimelineScale },
+    timeline: saveTimeline(liveTimeline(workbench), workbench.unreadTimelineContent, workbench.persistedTimelineScale),
     // S5-b-0:持久化走 document 视图(选区是会话态不进项目文件)
     generationCanvas: generation.readDocumentSnapshot(),
     categories: workbench.categories,
@@ -26,6 +27,7 @@ export function readCurrentWorkbenchProjectContent(): WorkbenchProjectContent {
     generationCanvasLastSeq: getCanvasEventLastSeq(),
     storyboardDesignsByDocumentId: workbench.storyboardDesignsByDocumentId,
     editingPanelLayout: workbench.editingPanelLayout,
+    categoryViewports: persistableCategoryViewports(workbench.categoryViewports),
   }
 }
 
@@ -45,19 +47,19 @@ const UI_STATE = { none: '界面 / 选择 / 进度状态，只存 id、计数或
 export const PROJECT_SESSION_FIELD_ROLES: Readonly<Record<string, Readonly<Record<string, ProjectSessionFieldRole>>>> = {
   'useWorkbenchStore': {
     workbenchDocuments: 'content', activeDocumentId: 'content', categories: 'content', timeline: 'content', unreadTimelineContent: 'content',
-    storyboardDesignsByDocumentId: 'content', editingPanelLayout: 'content',
+    storyboardDesignsByDocumentId: 'content', editingPanelLayout: 'content', categoryViewports: 'content',
     projectAgentDraft: 'pending', projectAgentDraftDisplayText: 'pending', projectAgentDraftIntent: 'pending',
     projectAgentAttachments: 'pending', projectAgentReferences: 'pending', selectedLibraryPrompt: 'pending', creationActiveSkill: 'pending',
     persistedTimelineScale: { none: '手动确认的时间轴缩放数值' },
-    timelineFitKey: { none: '上次适配用的时长与宽度键，只用来跳过重复适配' },
+    timelineFittedTo: { none: '上次适配用的时长与面板宽：跳过重复适配，也用来算能缩到多小' },
     timelinePlayheadFrame: { none: '实时播放头帧，持久化时并入 timeline.playheadFrame' },
     timelineHistory: 'session-undo', detachedTimelineClips: 'session-undo',
-    workspaceMode: UI_STATE, activeCategoryId: UI_STATE, categoryViewports: UI_STATE, canvasFitNonce: UI_STATE, canvasFitCategoryId: UI_STATE,
+    workspaceMode: UI_STATE, activeCategoryId: UI_STATE, canvasFitNonce: UI_STATE, canvasFitCategoryId: UI_STATE,
     creationAiModeId: UI_STATE, storyboardPlannerLauncher: { none: '视图发布的回调函数，不是数据' },
     activeStoryboardId: UI_STATE, storyboardRowFocus: UI_STATE, projectAgentDraftRevision: UI_STATE, projectAgentAdmissionId: UI_STATE,
     projectAgentApprovalPolicy: UI_STATE, projectAgentDockCollapsed: UI_STATE, timelinePlaying: UI_STATE,
     selectedTimelineClipIds: UI_STATE, selectedTextClipId: UI_STATE, timelineSnapGuide: UI_STATE, timelineSplitMode: UI_STATE,
-    editingPanelHistory: { none: '面板尺寸 / 显隐的撤销，不装文件' }, editingPanelKeep: UI_STATE,
+    editingPanelHistory: { none: '面板尺寸 / 显隐的撤销，不装文件' }, editingPanelKeep: UI_STATE, previewAssetKinds: UI_STATE,
   },
   sessionFrameStore: {
     value: { none: 'temporal 的 present 是同步用的镜像。可恢复的引用只来自 workbench 的 timeline 和 timelineHistory.entries；旅行前以当前内容覆盖镜像。' },
@@ -79,6 +81,7 @@ export const PROJECT_SESSION_FIELD_ROLES: Readonly<Record<string, Readonly<Recor
     unverified: { none: '审片未校验说明（原因码 + 节点 id），不是素材引用' }, budget: UI_STATE,
     projectId: UI_STATE, requestId: UI_STATE, exhausted: UI_STATE,
   },
+  'useMissing': { urls: { none: '时间轴用到、文件此刻不在了的那几个地址：每次打开项目、切回窗口重新问，引用来自 timeline 本身（已在 content 里）' } },
   'useAssetImportProgressStore': { byNode: UI_STATE, settled: UI_STATE },
   'useNodeExternalHighlightStore': { hoverNodeId: UI_STATE, claims: UI_STATE, flashNodeIds: UI_STATE },
   'useSpendConfirmStore': { pending: { none: '付费确认卡：参数来自节点本身（已在 content 里）' }, queue: { none: '同 pending' } },

@@ -146,6 +146,12 @@ export const LANE_ERROR_CODES = [
   /** Stop cancelled this input before pi accepted it. The unsent draft remains editable. */
   'agent_lane_input_cancelled',
   'agent_lane_original_media_unavailable',
+  /** 这次要发的附件，文件已经不在项目里了（以前发过的不走这里：那条照发、照实说）。 */
+  'agent_lane_attachment_gone',
+  /** 这次要发的附件没读到，不知道文件还在不在。 */
+  'agent_lane_attachment_unread',
+  /** 这句话里 @ 的素材没有对应的附件。 */
+  'project_agent_attachment_invalid',
   /** 项目身份在命令飞行途中变了（切项目/重新绑定）。 */
   'project_binding_stale',
   /** 拿不到项目目录。 */
@@ -197,6 +203,8 @@ export const LANE_TOOL_OWN_FAILURE_CODE_LIST = [
   "generation_input_invalid",
   // 入参边界：同一工具自上次成功以来连败 3 次后又被调用，这一次没执行、这一轮结束（`laneToolInputBoundary.mts`）。
   "tool_retry_stopped",
+  // 导出被拒：没有任务。为什么由信封里的 `creatorSentence` 说。
+  "export_not_started",
 ] as const;
 
 export type LaneToolOwnFailureCode = (typeof LANE_TOOL_OWN_FAILURE_CODE_LIST)[number];
@@ -257,6 +265,7 @@ const MCP_HINT_CLASSES = {
   generation_input_invalid: 'user',
   asset_not_localized: 'user',
   capability_input_invalid: 'user',
+  media_not_found: 'user',
   renderer_or_provider_unknown: 'unknown',
 } as const
 
@@ -271,6 +280,9 @@ const DOMAIN_PROBLEM_CLASSES = {
     agent_lane_input_reference_invalid: 'user',
     agent_lane_input_cancelled: 'user',
     agent_lane_original_media_unavailable: 'user',
+    agent_lane_attachment_gone: 'user',
+    agent_lane_attachment_unread: 'user',
+    project_agent_attachment_invalid: 'user',
     agent_lane_conversation_exists: 'user',
     agent_lane_conversation_in_use: 'user',
     agent_lane_busy_running: 'user',
@@ -286,6 +298,7 @@ const DOMAIN_PROBLEM_CLASSES = {
     generation_not_started: 'user',
     generation_provider_unavailable: 'vendor',
     generation_input_invalid: 'user',
+    export_not_started: 'user',
   } satisfies Record<LaneToolOwnFailureCode, NomiProblemClass>,
   resolve: {
     [GenerationResolveErrorCode.InputInvalid]: 'user',

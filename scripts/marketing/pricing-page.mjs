@@ -1,5 +1,6 @@
 // 价格透明 / 参考价页（/pricing 与 /en/pricing）：完整展示 §9 核实过的官方价对照、APIMart 公开参考价、
 // 零订阅费用结构、点选参数预估规则与出处链接。所有金额仅通过 prices.mjs 的 [data-price-table] 渲染。
+import { localizedRoutes } from './routes.mjs'
 import { contentByLocale } from './content.mjs'
 import { renderDownloadBand, renderLibraryHero } from './library/common.mjs'
 import { libraryCss } from './library/styles.mjs'
@@ -8,20 +9,20 @@ import { PRICE_CHECKED, renderPriceTable, renderReferencePriceTable } from './pr
 import { escapeAttr, escapeText, externalAttrs, localizedPath, otherLocale, renderDocument } from './shell.mjs'
 
 const SOURCES_VERIFIED = [
-  { label: 'APIMart · 可灵 3.0 价格页', enLabel: 'APIMart · Kling 3.0 pricing', url: 'https://apimart.ai/zh/model/kling' },
-  { label: 'Kling AI 官方视频定价文档', enLabel: 'Kling AI official video pricing', url: 'https://kling.ai/document-api/pricing/base/video' },
-  { label: 'APIMart · Nano Banana Pro 价格页', enLabel: 'APIMart · Nano Banana Pro pricing', url: 'https://apimart.ai/zh/model/nano-banana-pro' },
-  { label: 'Google AI Studio 官方定价', enLabel: 'Google AI Studio official pricing', url: 'https://aistudio.google.com/docs/pricing' },
-  { label: 'APIMart · GPT Image 2 价格页', enLabel: 'APIMart · GPT Image 2 pricing', url: 'https://apimart.ai/zh/model/gpt-image-2' },
-  { label: 'OpenAI 官方 API 定价', enLabel: 'OpenAI official API pricing', url: 'https://developers.openai.com/api/docs/pricing' },
+  { label: 'APIMart · 可灵 3.0 价格页', enLabel: 'APIMart · Kling 3.0 pricing', jaLabel: 'APIMart · Kling 3.0 料金', url: 'https://apimart.ai/zh/model/kling' },
+  { label: 'Kling AI 官方视频定价文档', enLabel: 'Kling AI official video pricing', jaLabel: 'Kling AI 動画の公式料金', url: 'https://kling.ai/document-api/pricing/base/video' },
+  { label: 'APIMart · Nano Banana Pro 价格页', enLabel: 'APIMart · Nano Banana Pro pricing', jaLabel: 'APIMart · Nano Banana Pro 料金', url: 'https://apimart.ai/zh/model/nano-banana-pro' },
+  { label: 'Google AI Studio 官方定价', enLabel: 'Google AI Studio official pricing', jaLabel: 'Google AI Studio 公式料金', url: 'https://aistudio.google.com/docs/pricing' },
+  { label: 'APIMart · GPT Image 2 价格页', enLabel: 'APIMart · GPT Image 2 pricing', jaLabel: 'APIMart · GPT Image 2 料金', url: 'https://apimart.ai/zh/model/gpt-image-2' },
+  { label: 'OpenAI 官方 API 定价', enLabel: 'OpenAI official API pricing', jaLabel: 'OpenAI API公式料金', url: 'https://developers.openai.com/api/docs/pricing' },
 ]
 
 const SOURCES_REF = [
-  { label: 'APIMart · 价格汇总页', enLabel: 'APIMart · Pricing overview', url: 'https://apimart.ai/zh/pricing' },
-  { label: 'APIMart · Seedance 2.0', enLabel: 'APIMart · Seedance 2.0', url: 'https://apimart.ai/zh/model/doubao-seedance-2-0' },
-  { label: 'APIMart · Seedance 2.5', enLabel: 'APIMart · Seedance 2.5', url: 'https://apimart.ai/zh/model/doubao-seedance-2-5' },
-  { label: 'APIMart · Veo 3.1', enLabel: 'APIMart · Veo 3.1', url: 'https://apimart.ai/zh/model/veo-3-1' },
-  { label: 'APIMart · Suno V6', enLabel: 'APIMart · Suno V6', url: 'https://apimart.ai/zh/model/music-api' },
+  { label: 'APIMart · 价格汇总页', enLabel: 'APIMart · Pricing overview', jaLabel: 'APIMart · 料金一覧', url: 'https://apimart.ai/zh/pricing' },
+  { label: 'APIMart · Seedance 2.0', enLabel: 'APIMart · Seedance 2.0', jaLabel: 'APIMart · Seedance 2.0', url: 'https://apimart.ai/zh/model/doubao-seedance-2-0' },
+  { label: 'APIMart · Seedance 2.5', enLabel: 'APIMart · Seedance 2.5', jaLabel: 'APIMart · Seedance 2.5', url: 'https://apimart.ai/zh/model/doubao-seedance-2-5' },
+  { label: 'APIMart · Veo 3.1', enLabel: 'APIMart · Veo 3.1', jaLabel: 'APIMart · Veo 3.1', url: 'https://apimart.ai/zh/model/veo-3-1' },
+  { label: 'APIMart · Suno V6', enLabel: 'APIMart · Suno V6', jaLabel: 'APIMart · Suno V6', url: 'https://apimart.ai/zh/model/music-api' },
 ]
 
 const zhCN = {
@@ -136,17 +137,48 @@ const english = {
   shotAlt: 'Nomi canvas composer showing model selection and pre-run APIMart estimate tooltip',
 }
 
-const byLocale = { 'zh-CN': zhCN, en: english }
+const japanese = {
+  path: '/ja/pricing',
+  meta: {
+    title: 'Nomiの料金 | AI動画・画像生成の費用とモデル別の参考価格',
+    description: `Nomiの月額料金と手数料は無料です。各社の公式料金とAPIMartの公開料金を比較し、生成前に費用を見積もる方法と無料で試す方法を紹介します（${PRICE_CHECKED}確認）。`,
+    imageAlt: 'モデル別の生成料金と見積もり',
+  },
+  eyebrow: `料金表 · ${PRICE_CHECKED}確認`,
+  titleLead: '月額料金は不要。', titleEmphasis: '生成料金は接続先へ。',
+  lede: 'NomiはAGPL-3.0で公開している無料のデスクトップアプリです。APIMart、Kie.ai、Volcano Engine、ModelScope、OpenAI互換の中継サービスやローカルのComfyUIに接続できます。Nomiの手数料はかかりません。',
+  faqCta: 'よくある質問を見る',
+  calcCard: {
+    tag: '制作費の見積もり', title: '作品全体でいくらかかる？',
+    body: 'カット数、尺、撮り直しの回数、動画モデル、キーフレーム、音楽を指定すると、下の表と同じAPIMartの公開料金で概算できます。',
+    cta: '費用を計算する（英語）→',
+  },
+  s1Kicker: '01 / 公式料金との比較', s1Title: english.s1Title,
+  s1Body: `${PRICE_CHECKED}時点で、APIMartが比較用に掲載する料金と、モデル提供元の公式料金が同じ条件で一致したものを掲載しています。`,
+  s1Sources: '料金の出典',
+  s2Kicker: '02 / その他の主要モデルの参考料金', s2Title: english.s2Title,
+  s2Body: `同じ条件で比較できる公式単価が公開されていないモデルは、${PRICE_CHECKED}時点のAPIMartの参考料金のみを掲載しています。`,
+  s2Models: english.s2Models.map(({ label, href }) => ({ label: label.replace(/ guide$/, 'の解説（英語）'), href })),
+  s3Kicker: '03 / 料金の仕組み', s3Title: '生成する前に費用を確認',
+  cards: [
+    { tag: 'アプリの利用料', title: '登録不要、支払いは接続先へ直接', body: 'Nomiのアカウントは不要です。APIキーはOSの機能で暗号化して保存し、生成のリクエストは接続先に直接送信します。' },
+    { tag: 'カットごとの概算', title: 'モデルや尺を変えて比べる', body: 'キャンバスでモデル、解像度、尺を選ぶと、APIMartの公開料金に基づく概算が表示されます。実際の料金は接続先の請求額で確定します。' },
+    { tag: '試し撮り', title: 'まずは低コストで構図を確認', body: '本番の前にサンプルモードで構図を試せます。ModelScopeの無料枠や、手元のComfyUIも使えます。' },
+  ],
+  shotAlt: 'モデル選択欄と生成前の概算料金',
+}
+
+const byLocale = { 'zh-CN': zhCN, en: english, ja: japanese }
 
 export function renderPricingPage(locale, runtimeFacts) {
   const content = contentByLocale[locale]
   const page = byLocale[locale]
   const crumbs = [
-    { name: locale === 'zh-CN' ? '首页' : 'Home', path: '/' },
-    { name: locale === 'zh-CN' ? '价格透明' : 'Pricing', path: '/pricing' },
+    { name: locale === 'ja' ? 'ホーム' : locale === 'zh-CN' ? '首页' : 'Home', path: '/' },
+    { name: locale === 'ja' ? content.footer.pricing : locale === 'zh-CN' ? '价格透明' : 'Pricing', path: '/pricing' },
   ]
-  const s1Links = SOURCES_VERIFIED.map((s) => `<li><a href="${escapeAttr(s.url)}" ${externalAttrs}>${escapeText(locale === 'zh-CN' ? s.label : s.enLabel)}</a></li>`).join('')
-  const s2Links = SOURCES_REF.map((s) => `<li><a href="${escapeAttr(s.url)}" ${externalAttrs}>${escapeText(locale === 'zh-CN' ? s.label : s.enLabel)}</a></li>`).join('')
+  const s1Links = SOURCES_VERIFIED.map((s) => `<li><a href="${escapeAttr(s.url)}" ${externalAttrs}>${escapeText(locale === 'ja' ? s.jaLabel : locale === 'zh-CN' ? s.label : s.enLabel)}</a></li>`).join('')
+  const s2Links = SOURCES_REF.map((s) => `<li><a href="${escapeAttr(s.url)}" ${externalAttrs}>${escapeText(locale === 'ja' ? s.jaLabel : locale === 'zh-CN' ? s.label : s.enLabel)}</a></li>`).join('')
   const modelChips = page.s2Models.map((m) => `<a class="pricing-chip" href="${escapeAttr(localizedPath(locale, m.href))}">${escapeText(m.label)} →</a>`).join('')
   const cardsHtml = page.cards.map((card) => `<article class="pricing-card">
   <p class="pricing-card-tag">${escapeText(card.tag)}</p>
@@ -219,7 +251,7 @@ ${renderDownloadBand(locale)}`
     htmlLang: content.htmlLang,
     ogLocale: content.ogLocale,
     meta: page.meta,
-    alternates: { 'zh-CN': zhCN.path, en: english.path },
+    alternates: localizedRoutes(page.path),
     breadcrumbs: crumbs.map((c) => ({ name: c.name, path: localizedPath(locale, c.path) })),
   }, runtimeFacts)
   return renderDocument({

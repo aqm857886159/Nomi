@@ -223,19 +223,3 @@ describe("槽位下限：Run 路显式首尾帧只给 1 张图（协调 2026-11-
     expect(record.request?.body).toMatchObject({ first_frame_image: IMG_A, last_frame_image: `${IMG_A}?last` });
   });
 });
-
-// 2026-12-05：APIMart 的 Suno V5.5 下架（electron/shared/modelRetirement.ts），「APIMart 上续写 / 翻唱走不了」这个真实缺口随行消失；
-// 「这家没有这个方式」的判定仍由 electron/catalog/taskParams.modeInputRoutes.test.ts 的 fal / Runway 分层格子钉住。
-describe("Suno V5.5 在 kie 上续写 / 翻唱（kie 有原曲那条路）", () => {
-  const sunoCanvas = (vendorKey: string, modeId: string) => driveEngineA(capture, {
-    vendorKey, kind: "text_to_audio", prompt: "一段旋律",
-    extras: { modelKey: "suno-v5.5", nodeId: "parity-node", projectId: "parity-project", archetype: { id: "suno-v5.5", modeId }, referenceAudioUrls: [AUD_A] },
-  });
-  beforeAll(async () => { await seedParityCatalog(["apimart", "kie"]); });
-
-  it.each(["extend", "cover"])("反过来：kie 上有 %s 这条路、原曲给全 → 照发，请求体里带着原曲", async (modeId) => {
-    const record = await sunoCanvas("kie", modeId);
-    expect(record.failure, JSON.stringify(record.failure)).toBeUndefined();
-    expect(JSON.stringify(record.request?.body)).toContain(AUD_A);
-  });
-});

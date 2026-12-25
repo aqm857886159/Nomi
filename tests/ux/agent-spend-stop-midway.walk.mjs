@@ -60,7 +60,9 @@ async function sendingRound(walk, win, projectId, locale) {
     await clickOrFail(card.locator(CARD_PRIMARY), `${locale}：「全部生成（12）」`, { noWaitAfter: true })
     await expect(card.locator(CARD_PROGRESS), `${A.progress}：确认条只剩一行「正在发出第 1 张」（还没有一张落定）`)
       .toContainText(say(locale, 'agentPanelV4.spendBatchProgressImage', { current: 1, total: 12 }), { timeout: stationTimeout({ operations: 4 }) })
-    await expect(card.locator(CARD_TITLE), `${A.stop}：正在发出时不画标题`).toHaveCount(0)
+    await expectAbsent(card.locator(CARD_TITLE), {
+      provenBy: await proveProbe(card.locator(CARD_PROGRESS), '确认条显示发送进度'), message: `${A.stop}：正在发出时不画标题`,
+    })
     expect(await sendingControls(card), `${A.progress}：正在发出时没有主按钮、没有「不生成 ×」，「取消」在且可点`).toEqual({ confirm: 0, dismiss: 1, toggles: 0 })
     await expect.poll(() => vendorCounts(walk, imagesBefore).received, { message: `${locale}：画布批量并发的那一批到了供应商门口`, timeout: stationTimeout({ operations: 6 }) }).toBe(BATCH_CONCURRENCY)
     peak = vendorCounts(walk, imagesBefore).received

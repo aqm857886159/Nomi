@@ -3,7 +3,8 @@ import { describeGenerateOutcome } from '../shared/agentLane/generateOutcomeRece
 import type { RuntimeToolCall, RuntimeToolDecision } from '../shared/agentCapabilities/transportContracts'
 import type { LaneApprovalDecision } from '../shared/agentLane/laneContracts'
 import type { LaneToolNextAction } from '../shared/agentLane/laneToolContract'
-import { laneFailureFromDecision } from '../shared/agentLane/laneFailureFromDecision'
+import { laneFailureFromDecision, toolMaySubmitGeneration } from '../shared/agentLane/laneFailureFromDecision'
+import { creatorSentenceOf } from '../shared/agentLane/laneToolFailureEnvelope'
 import { generateUserDecisionOf } from '../shared/agentLane/generateUserDecision'
 import { LANE_DEFERRED_TOOL_CATALOG } from './laneToolCatalog'
 import { bindLaneTool, LaneDomainFailure, type LaneToolDescriptor } from './laneRuntimePort'
@@ -112,15 +113,13 @@ function nextActionFor(
       return { ...draftSavedAction(result, generationHeld), ...(draftOperationId ? { operationId: draftOperationId } : {}) }
     case 'generate':
       return generateReceipt(result)
-    case 'edit_timeline': {
+    case 'edit_timeline':
       // 闸跑在执行**之前**，所以能走到这一行就说明编辑已经落到时间轴上了。回执讲的是那件事。
-      const how = confirmed
-        ? 'The user approved the review card, so the planned timeline edit is now applied.'
-        : 'The timeline edit applied directly — this approval mode did not ask, and no card is waiting for the user.'
       // The canonical changeId is already in the serialized timeline result;
       // keep the provider-facing tail single-source instead of repeating it.
-      return { kind: 'none', userSees: `${how} It is reversible; call undo to take it back.` }
-    }
+      // 没有编号 = 什么都没变，也就没有可撤的（重放同一份计划的带着原来的编号）。
+      if (typeof record.changeId !== 'string') return { kind: 'none', userSees: 'Nothing on the timeline changed, so there is nothing to undo. The notes say what was not possible.' }
+      return { kind: 'none', userSees: 'The timeline edit is applied and marked on the timeline. It is reversible: one undo takes back everything you changed on the timeline this turn.' }
     case 'arrange_canvas':
     case 'make_artifact':
     case 'write_node_text':
@@ -133,7 +132,7 @@ function nextActionFor(
       const kind = typeof record.changeId === 'string' ? parseChangeId(record.changeId)?.kind : undefined
       return { kind: 'none', userSees: kind === 'canvas'
         ? 'The canvas is back to before that change (for a 3D-BOX plan edit: back to its previous revision, and any hand adjustments that edit replaced are restored).'
-        : 'The timeline is back to before that change.' }
+        : 'The timeline is back to before your changes of that turn.' }
     }
     case 'delete_from_canvas':
       // 不可逆动词在每一档都先出确认卡（`capabilityIsHardGated`），但 `kind` 仍从真实结论取：
@@ -141,7 +140,6 @@ function nextActionFor(
       return { kind: confirmed ? 'user_sees_confirm_card' : 'none',
         userSees: confirmed ? 'The nodes are gone from the canvas after the user confirmed.' : 'The nodes are gone from the canvas.' }
     case 'export_video':
-      if (record.accepted === false) return { kind: 'none', userSees: 'The export did not start, so no job is running. Tell the user why, as given in the result.' }
       return { kind: 'job_running', userSees: 'The export is running; progress shows in the task list.', ...(typeof record.jobId === 'string' ? { jobId: record.jobId } : {}) }
     case 'cancel_job': {
       // 交给过画布的生成：回执跟着逐镜实情走。有镜已经发给供应商时不许说「取消了」。
@@ -225,6 +223,17 @@ function generateDecisionAction(result: unknown, decision: ReturnType<typeof gen
   })
 }
 
+/** 导出被拒 = 这一步没做成：抛出去，对话里那一行才说没导成，而不是「完成」。 */
+function throwIfExportRefused(toolName: string, result: unknown): void {
+  const refused = result as { accepted?: boolean; code?: string; message?: string } | null
+  if (toolName !== 'export_video' || refused?.accepted !== false) return
+  throw new LaneDomainFailure({
+    ...laneFailureFromDecision({ toolName, code: refused.code === 'stale_revision' ? refused.code : undefined, fallbackCode: 'export_not_started',
+      message: refused.message, nextAction: 'No export is running. Tell the user why, as this result says. Export again only after that is fixed.' }),
+    ...creatorSentenceOf(refused.message),
+  })
+}
+
 export function createExtendedLaneTools(port: LaneExtendedPort): LaneToolDescriptor[] {
   // Visibility groups do not transfer execution ownership: timeline reads keep their typed port
   // (`laneTimelineTools.ts`); `list_models` is native-assembled (`laneModelRead.mts`) and never reaches here.
@@ -243,9 +252,12 @@ export function createExtendedLaneTools(port: LaneExtendedPort): LaneToolDescrip
         issues: decision.issues,
         problem: decision.problem,
         diagnostics: decision.diagnostics,
+        args,
         fallbackCode: 'capability_execution_failed',
-        nextAction: 'Read the current project state and review the current identifiers, revision and approval before requesting a new action. Do not repeat an unknown paid submission.',
+        nextAction: 'Read the current project state and review the current identifiers, revision and approval before requesting a new action.'
+          + (toolMaySubmitGeneration(spec.name) ? ' Do not repeat an unknown paid submission.' : ''),
       }))
+      throwIfExportRefused(spec.name, decision.result)
       const summary = spec.name === 'draft_shots' ? summarizeDraftedShotsForModel(decision.result) : undefined
       const payload = JSON.stringify(decision.result ?? null)
       const text = summary ? `${summary}\n${payload}` : payload

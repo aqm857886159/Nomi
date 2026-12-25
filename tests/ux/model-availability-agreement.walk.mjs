@@ -158,12 +158,16 @@ async function dismissFirstRun() {
 
 /** 设置是层叠的页：Escape 一次只退一层，退到没有遮罩为止。 */
 async function closeSettings() {
-  for (let index = 0; index < 8; index += 1) {
-    if (await getWin().locator('[data-settings-overlay="true"]').count() === 0) return
-    await getWin().keyboard.press('Escape')
-    await getWin().waitForTimeout(400)
+  const overlay = getWin().locator('[data-settings-overlay="true"]')
+  if (await overlay.count() > 0) {
+    const settingsProof = await proveProbe(overlay, '退出前设置浮层已打开')
+    for (let index = 0; index < 8 && await overlay.count() > 0; index += 1) {
+      await getWin().keyboard.press('Escape')
+      await getWin().waitForTimeout(400)
+    }
+    await expectAbsent(overlay, { provenBy: settingsProof, message: '逐层退出后设置浮层关闭' })
   }
-  throw new Error('WALK FAIL: 设置浮层关不掉')
+  await expectVisible(newProjectEntry(getWin()), '退出设置后回到项目库')
 }
 
 /** 像真人一样点开设置 → 模型（入口锚点用 data-testid，不认文案）。 */
@@ -229,8 +233,12 @@ async function assertAgentDropdown(brainReady, shot) {
     labels = await list.locator('[data-v4-model-option-label]').allTextContents()
     check(labels.some(x => /Qwen/i.test(x)), '保存凭据后真实 Agent 下拉提供文本模型', JSON.stringify(labels))
   } else {
-    await expectVisible(popover.getByText('目录里没有可用的', { exact: true }).first(), '没有凭据时 Agent 明确显示不可用')
-    check(await popover.locator('[data-v4-model-option-label]').count() === 0, '无凭据时没有可选模型')
+    const emptyNotice = popover.getByText('目录里没有可用的', { exact: true })
+    await expectVisible(emptyNotice.first(), '没有凭据时 Agent 明确显示不可用')
+    await expectAbsent(popover.locator('[data-v4-model-option-label]'), {
+      provenBy: await proveProbe(emptyNotice, '模型弹层显示不可用提示'),
+      message: '无凭据时没有可选模型',
+    })
   }
   console.log('AGENT_MENU', shot, JSON.stringify(labels))
   await snap('agent-' + shot)

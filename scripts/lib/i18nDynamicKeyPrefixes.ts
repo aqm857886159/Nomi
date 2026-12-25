@@ -109,7 +109,7 @@ export const DYNAMIC_KEY_PREFIXES: DynamicPrefix[] = [
   { prefix: 'onboardingProviders.customCall.vars', why: '动态: 自定义调用变量名;枚举来源: CustomCallEditor 的变量名集(customCall.vars.* 词条)' },
   { prefix: 'onboardingProviders.journey.beats', why: '动态: 引导旅途节拍;枚举来源: JourneyTourController 的 beat.id(journey.beats.${id}.title/.body 词条)' },
   // ── runtime ──
-  { prefix: 'runtime.export.media', members: [...ASSET_IMPORT_FAILURE_REASONS, 'file-missing', 'notStarted', 'cannotPlay', 'cannotPlayNow', 'checkNetwork', 'freeSpace', 'replace', 'replaceOnCanvas', 'replaceOnTimeline'], why: '动态：素材不在本机时，按「为什么、这次怎么了、怎么办」拼一句；枚举来源 resultAssetLocalization.ts 的 describeMissingMedia，原因是 ASSET_IMPORT_FAILURE_REASONS 加「文件不在本机了」。' },
+  { prefix: 'runtime.export.media', members: [...ASSET_IMPORT_FAILURE_REASONS, 'file-missing', 'notStarted', 'cannotPlay', 'cannotPlayNow', 'checkNetwork', 'freeSpace', 'replace', 'replaceOnCanvas', 'replaceOnTimeline', 'replaceSomewhere', 'anyKind'], why: '动态：素材不在本机时，按「为什么、这次怎么了、怎么办」拼一句；枚举来源 resultAssetLocalization.ts 的 describeMissingMedia，原因是 ASSET_IMPORT_FAILURE_REASONS 加「文件不在本机了」。' },
   { prefix: 'runtime.modelCatalog.kind', members: ['image', 'video', 'audio', 'text', 'model3d'], why: '动态：素材种类的叫法按类型取；枚举来源：时间轴片段的 type（image / video / audio）与模型目录的种类。' },
   { prefix: 'runtime.capability.intent', why: '动态: 能力应用意图;枚举来源: capabilityApplyHandler 归一化后的 intent(capability.intent.* 词条)' },
   // ── generationCommon ──
@@ -139,7 +139,9 @@ export const DYNAMIC_KEY_PREFIXES: DynamicPrefix[] = [
   { prefix: 'taskCenter.groups', why: '动态: 任务分组名;枚举来源: taskCenterProjection 的 TASK_CENTER_GROUPS(区段标题与 ProductionRunTaskCard 状态签共用 taskCenter.groups.* 词条)' },
   { prefix: 'generationCommon.spend.cost.units', why: '动态: 花费单位;枚举来源: spendConfirm 的 kind(spend.cost.units.* 词条)' },
   // ── timelineEditor ──
+  { prefix: 'timelineEditor.agentPlan', why: '动态: Agent 改完时间轴的那几句;枚举来源: timelinePlanSummary.ts 的 Sentence 类型(由 agentPlan.* 词条推出,写错名字过不了类型检查)' },
   { prefix: 'timelineEditor.transition.types', why: '动态: 转场类型;枚举来源: 时间线转场 type 集(transition.types.* 词条)' },
+  { prefix: 'timelineEditor.transition.reasons', why: '动态: 转场放不出来的原因;枚举来源: timelineVisualFeedback.ts 的 TimelineTransitionFeedbackReason(transition.reasons.* 词条)' },
   // ── director(导演台 V2)──
   { prefix: 'director.topbar', why: '动态: 顶栏工具名;枚举来源: TopBar 的 TOOL_KEYS(select/translate/rotate/scale → topbar.* 词条)' },
   { prefix: 'director.cameraPreset', why: '动态: 机位预设 id;枚举来源: model/cameraPresets.ts 的 CAMERA_PRESETS[].id(cameraPreset.* 词条)' },

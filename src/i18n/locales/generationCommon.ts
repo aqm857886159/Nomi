@@ -19,7 +19,6 @@ export const zhGenerationCommon = {
     clipSummary_one: '{{count}} 段 · {{duration}}',
     clipSummary_other: '{{count}} 段 · {{duration}}',
     resizeAssistant: '拖动调整助手宽度',
-    timelineActionPrefix: '生成时间轴-',
   },
   comfyuiCancel: {
     queueOnly: '这版 ComfyUI 只能安全移除排队任务；如果任务已经运行，它会在本地继续完成',
@@ -466,7 +465,7 @@ export const zhGenerationCommon = {
       },
       assetInvalid: {
         reason: '参考素材本身有问题',
-        hint: '这张参考素材没通过发送前的本机检查：文件读不到、认不出类型，或者内容不是真正的图片/视频（比如把网页存成了 .png）。请求还没发出去。同一个文件重试结果不会变——请在画布上换一张参考素材，或重新导入原文件，再点重试。具体是哪个文件，见下方技术详情。',
+        hint: '有参考素材读不出来（文件丢了、损坏，或不是真正的图片、视频），请求没有发出去。请换一张，或重新导入原文件，再点重试。',
       },
       outboundBlockedCredentialOrigin: {
         reason: '这次生成没发出去：密钥要去的地址不是你保存它时确认过的那个',
@@ -919,9 +918,11 @@ export const zhGenerationCommon = {
     unlisted: '暂未列出',
     noVendorConnected: '还没连模型',
     connectVendorAction: '连接模型',
-    // 模型框底部脚注：列表变短了要说出来，否则「我藏的」和「坏了」在屏幕上长得一样。
-    // 模型框最后一行「隐藏模型 N」：点它去设置里的模型顺序页（N = 眼下被收起的行数）。
-    hiddenModels: '隐藏模型 {{count}}',
+    expandMoreModels_one: '展开更多模型（{{count}}）',
+    expandMoreModels_other: '展开更多模型（{{count}}）',
+    manageModels: '管理显示与排序',
+    hiddenModelCount_one: '· 已隐藏 {{count}}',
+    hiddenModelCount_other: '· 已隐藏 {{count}}',
     // 模型框每行第二行的一句能力描述（至多 3 项，一行放不下就省略号 + 悬停看全）。
     modelLine: {
       text: '文生',
@@ -1045,6 +1046,8 @@ export const zhGenerationCommon = {
     formattingAria: '文本格式',
     dragAria: '拖动文本节点',
     label: '文本',
+    // 节点底部和写作页同一句：正文里有这一版编辑器不认识的格式，只给看，不给写。
+    unread: '有这一版不认识的格式，更新 Nomi 后再改',
   },
   // 节点生成浮框底栏 v1（样张 docs/design/2026-09-10-node-composer-bar-v1.md，2026-09-10 拍板的三类归位）。
   // A 类（决定出什么/花多少）留底栏；B 类（帮我写提示词）收成提示词框右上角一簇纯 icon；锁回节点浮条。
@@ -1333,9 +1336,6 @@ export const zhGenerationCommon = {
       runGenerationBatch_one: '批量生成 {{count}} 个节点',
       runGenerationBatch_other: '批量生成 {{count}} 个节点',
       readCanvasState: '读取画布当前状态',
-      arrangeTimeline_one: '把 {{count}} 个镜头按剧本时序排入时间轴',
-      arrangeTimeline_other: '把 {{count}} 个镜头按剧本时序排入时间轴',
-      arrangeTimelineAll: '把整条故事板按剧本时序排入时间轴',
       tidyCanvas: '整理{{target}}（按镜序归位 · ⌘Z 可撤销）',
       tidyCanvasCurrent: '当前画布',
       stagingReference: '建站位参考图（{{parts}}）',
@@ -1402,6 +1402,8 @@ export const zhGenerationCommon = {
   },
   audio: {
     progress: '播放进度',
+    waveformUnreadable: '波形没读出来，声音照常播',
+    waveformUnknown: '波形没读出来',
     uploadFailed: '音频存进项目失败，请重试导入',
     noSubtitleContent: '暂无可生成字幕的内容',
     subtitleCopied: '字幕已复制（SRT，可粘贴为 .srt）',
@@ -2118,9 +2120,6 @@ export const zhGenerationCommon = {
     blobUrlNotPersistable: '本地项目记录包含不可持久化图片地址：{{id}}',
   },
   adoption: {
-    missingTrack: '采纳落点指向不存在的轨道：{{track}}',
-    duplicateClipId: '采纳会产生重复 clip id：{{id}}',
-    invalidDuration: '采纳落点时长非法：{{id}}（{{start}}→{{end}}）',
     overlap: '采纳落点在「{{track}}」轨上与既有片段重叠',
     verifyMissing_one: '采纳写入后校验失败：{{count}} 个片段没落到轴上',
     verifyMissing_other: '采纳写入后校验失败：{{count}} 个片段没落到轴上',
@@ -2152,7 +2151,6 @@ export const enGenerationCommon = {
     clipSummary_one: '1 clip · {{duration}}',
     clipSummary_other: '{{count}} clips · {{duration}}',
     resizeAssistant: 'Drag to resize assistant',
-    timelineActionPrefix: 'Generation timeline - ',
   },
   comfyuiCancel: {
     queueOnly: 'This ComfyUI version can only remove queued jobs safely. A running job will continue locally.',
@@ -2588,7 +2586,7 @@ export const enGenerationCommon = {
       },
       assetInvalid: {
         reason: 'The reference asset itself is invalid',
-        hint: 'This reference asset failed the local check before sending: the file could not be read, its type could not be identified, or its content is not a real image or video (for example, a web page saved as .png). Nothing was sent. Retrying the same file will not change the result — replace the reference on the canvas or re-import the original file, then retry. The technical details below name the file.',
+        hint: 'A reference can’t be read (missing, damaged, or not a real image or video). Nothing was sent. Replace it or re-import the original, then retry.',
       },
       outboundBlockedCredentialOrigin: {
         reason: 'This generation was never sent: the key was about to go somewhere you did not confirm',
@@ -3015,7 +3013,11 @@ export const enGenerationCommon = {
     unlisted: 'unlisted',
     noVendorConnected: 'No model connected yet',
     connectVendorAction: 'Connect',
-    hiddenModels: 'Hidden models {{count}}',
+    expandMoreModels_one: 'Show {{count}} more model',
+    expandMoreModels_other: 'Show {{count}} more models',
+    manageModels: 'Manage models',
+    hiddenModelCount_one: '· {{count}} hidden',
+    hiddenModelCount_other: '· {{count}} hidden',
     modelLine: {
       text: 'Text',
       image: 'Image',
@@ -3133,6 +3135,7 @@ export const enGenerationCommon = {
     formattingAria: 'Text formatting',
     dragAria: 'Drag text node',
     label: 'Text',
+    unread: 'Unknown formatting. Update Nomi to edit.',
   },
   composerB3: {
     generateTip: 'Generate',
@@ -3410,9 +3413,6 @@ export const enGenerationCommon = {
       runGenerationBatch_one: 'Generate 1 node',
       runGenerationBatch_other: 'Generate {{count}} nodes',
       readCanvasState: 'Read the current canvas state',
-      arrangeTimeline_one: 'Arrange 1 shot on the timeline in script order',
-      arrangeTimeline_other: 'Arrange {{count}} shots on the timeline in script order',
-      arrangeTimelineAll: 'Arrange the whole storyboard on the timeline in script order',
       tidyCanvas: 'Tidy {{target}} (reordered by shot · ⌘Z to undo)',
       tidyCanvasCurrent: 'the current canvas',
       stagingReference: 'Create a blocking reference image ({{parts}})',
@@ -3479,6 +3479,8 @@ export const enGenerationCommon = {
   },
   audio: {
     progress: 'Playback progress',
+    waveformUnreadable: 'Couldn’t draw the waveform. Sound still plays.',
+    waveformUnknown: 'Couldn’t draw the waveform.',
     uploadFailed: 'Saving the audio into the project failed. Try importing it again.',
     noSubtitleContent: 'No content is available for subtitles',
     subtitleCopied: 'Subtitles copied as SRT. Paste them into an .srt file.',
@@ -4197,9 +4199,6 @@ export const enGenerationCommon = {
     blobUrlNotPersistable: 'The local project record contains an image address that can\'t be saved: {{id}}',
   },
   adoption: {
-    missingTrack: 'The adoption target points to a track that doesn\'t exist: {{track}}',
-    duplicateClipId: 'Adopting would create a duplicate clip id: {{id}}',
-    invalidDuration: 'The adoption target has an invalid duration: {{id}} ({{start}}→{{end}})',
     overlap: 'The adoption target overlaps an existing clip on the "{{track}}" track',
     verifyMissing_one: 'Adoption check failed after writing: 1 clip did not land on the timeline',
     verifyMissing_other: 'Adoption check failed after writing: {{count}} clips did not land on the timeline',

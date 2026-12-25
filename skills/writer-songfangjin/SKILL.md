@@ -4,6 +4,7 @@ description: 宋方金编剧方法论（中国编剧《手机》《给青年编�
 metadata:
   nomi:
     selectable-in-workbench: true
+    rewrite-in-place: true
     library:
       kind: skill
       title:

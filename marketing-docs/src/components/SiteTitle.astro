@@ -1,9 +1,10 @@
 ---
 // 官网同款品牌位：logo + 字标，点回官网首页（中英各回各的）。
-const english = Astro.locals.starlightRoute.lang === 'en'
+import { localizedPath } from '../../../scripts/marketing/routes.mjs'
+const { lang } = Astro.locals.starlightRoute
 ---
 
-<a class="nomi-brand" href={english ? '/en/' : '/'} aria-label="Nomi">
+<a class="nomi-brand" href={localizedPath(lang, '/')} aria-label="Nomi">
   <span class="wordmark">Nomi</span>
-  <span class="docs-tag">{english ? 'Docs' : '教程'}</span>
+  <span class="docs-tag">{{ en: 'Docs', ja: 'ガイド', 'zh-CN': '教程' }[lang]}</span>
 </a>

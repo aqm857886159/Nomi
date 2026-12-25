@@ -1,0 +1,31 @@
+{
+  "id": "timeline-long-zoom",
+  "feature": "预览页按住 Ctrl 滚轮放大再缩回来（约 2 秒），统计缩放期间帧间隔与长任务",
+  "script": "tests/perf/canvas-scale-bench.mjs",
+  "args": [
+    "--scales",
+    "M",
+    "--scenarios",
+    "timeline-long-zoom",
+    "--warmup",
+    "1"
+  ],
+  "scale": "48 镜、三分钟、整条配乐的长片，预览页看全片起",
+  "metrics": [
+    "frameGapP95",
+    "longTasks",
+    "scriptMs"
+  ],
+  "budget": 33,
+  "group": "⑩ 时间轴拖动",
+  "budgetStatus": "proposed",
+  "budgetBasis": "连续手势要跟手：60Hz 下 p95 帧间隔不超过 2 帧（33ms），仓库默认预算同此；设计卡 docs/plan/2026-12-23-timeline-look-clips.md ★7",
+  "baseline": {
+    "median": 13.5,
+    "p95": 13.8,
+    "runs": 5,
+    "machine": "darwin arm64 Apple M5 x10 / 24GB",
+    "date": "2026-12-24",
+    "commit": "d22fb202ed"
+  }
+}

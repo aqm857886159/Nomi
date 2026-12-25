@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { parseSkillManifest, skillManifestSchema } from "./skillManifestSchema";
+import { parseSkillManifest, readSkillManifest, skillManifestSchema } from "./skillManifestSchema";
 
 // 这些对象就是 SKILL.md frontmatter 里 `metadata.nomi` 那一块的解析结果。
 // 线上是 kebab-case（与 frontmatter 既有习惯一致），schema 转成 camelCase 给下游。
 describe("skillManifestSchema (metadata.nomi)", () => {
+  const base = { version: "1.0.0", tools: [], "required-providers": [] };
+
   it("accepts available-since as x.y.z and rejects anything else", () => {
-    const base = { version: "1.0.0", tools: [], "required-providers": [] };
     const ok = parseSkillManifest({ ...base, "available-since": "0.24.0" });
     expect(ok.ok && ok.manifest.availableSince).toBe("0.24.0");
     expect(parseSkillManifest({ ...base, "available-since": "0.24" }).ok).toBe(false);
@@ -26,6 +27,7 @@ describe("skillManifestSchema (metadata.nomi)", () => {
     const result = parseSkillManifest({
       version: "1.0.0",
       "selectable-in-workbench": true,
+      "rewrite-in-place": true,
       "requested-capabilities": [],
       tools: ["propose_storyboard_plan"],
       "required-providers": ["text", "image"],
@@ -33,23 +35,38 @@ describe("skillManifestSchema (metadata.nomi)", () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.manifest.selectableInWorkbench).toBe(true);
+    expect(result.manifest.rewriteInPlace).toBe(true);
     expect(result.manifest.requestedCapabilities).toEqual([]);
     expect(result.manifest.requiredProviders).toEqual(["text", "image"]);
   });
 
-  it("rejects a block that restates name or description (frontmatter owns those)", () => {
-    const result = parseSkillManifest({
+  it("only opts in via the exact rewrite-in-place key", () => {
+    expect(skillManifestSchema.parse(base).rewriteInPlace).toBeUndefined();
+    expect(skillManifestSchema.parse({ ...base, "rewrite-in-place": false }).rewriteInPlace).toBe(false);
+    const typos = { rewriteInPlace: true, "rewrite-inplace": true };
+    expect(skillManifestSchema.parse({ ...base, ...typos }).rewriteInPlace).toBeUndefined();
+    expect(skillManifestSchema.parse({ ...base, ...typos, "rewrite-in-place": false }).rewriteInPlace).toBe(false);
+  });
+
+  it.each(["true", "yes", 1])("rejects non-boolean rewrite-in-place %j without opting in", (value) => {
+    const result = readSkillManifest({
+      values: { metadata: { nomi: { ...base, "rewrite-in-place": value } } },
+    });
+    expect(result.manifest).toBeNull();
+    expect(result.error).toContain("rewrite-in-place");
+  });
+
+  it.each([false, true])("preserves selectable-in-workbench=%s with a legacy name", (selectable) => {
+    const manifest = skillManifestSchema.parse({
+      ...base,
       name: "workbench-example",
       description: "Example skill",
-      version: "1.0.0",
-      tools: [],
-      "required-providers": ["text"],
+      "selectable-in-workbench": selectable,
     });
-    expect(result.ok).toBe(true);
-    if (result.ok) {
-      expect((result.manifest as Record<string, unknown>).name).toBeUndefined();
-      expect((result.manifest as Record<string, unknown>).description).toBeUndefined();
-    }
+    expect(manifest.selectableInWorkbench).toBe(selectable);
+    expect(manifest).not.toHaveProperty("name");
+    expect(manifest).not.toHaveProperty("description");
+    expect(manifest.rewriteInPlace).toBeUndefined();
   });
 
   it("rejects missing required fields", () => {
@@ -72,6 +89,15 @@ describe("skillManifestSchema (metadata.nomi)", () => {
   });
 
   // --- Playbook stages（向后兼容：无 stages = 单段包） ---
+
+  it("keeps playbook stages while ignoring extra stage notes", () => {
+    const stage = { id: "script", goal: "Write dialogue", tools: ["read_full_text"] };
+    const manifest = skillManifestSchema.parse({
+      ...base,
+      stages: [{ ...stage, notes: "First draft" }],
+    });
+    expect(manifest.stages).toEqual([stage]);
+  });
 
   it("stays valid with no stages", () => {
     const result = parseSkillManifest({

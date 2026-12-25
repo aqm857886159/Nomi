@@ -96,7 +96,9 @@ try {
   // 「已填」不再有自己的标记（生成框只在空节点时出推荐那一行）：新节点带着效果正文、推荐行不出现，就是放上去了。
   const editor = page.locator('.generation-canvas-v2-node__composer [contenteditable="true"]').first()
   await expect(editor, '放上画布后新节点没带上效果正文').not.toHaveText('')
-  await expect(page.locator('[data-node-effect-chips="empty"]'), '有正文时不该出空节点推荐').toHaveCount(0)
+  await expectAbsent(page.locator('[data-node-effect-chips="empty"]'), {
+    provenBy: await proveProbe(editor, '生成框已有正文'), message: '有正文时不该出空节点推荐',
+  })
   await clearComposerText(editor)
   await expect(page.locator('[data-node-effect-chips="empty"] [data-effect-chip]')).toHaveCount(4)
   const chipsProof = await proveProbe(page.locator('[data-effect-chip]'), '空节点四个常用效果')

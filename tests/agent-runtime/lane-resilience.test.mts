@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { z } from 'zod';
 
+import { zhGenerationCommon } from '../../src/i18n/locales/generationCommon.js';
 import { LANE_RETRY_POLICY } from '../../electron/agentLane/laneHost.mjs';
 import type { LaneToolDescriptor } from '../../electron/agentLane/laneRuntimePort.js';
 import { bindLaneTool } from '../../electron/agentLane/laneRuntimePort.js';
@@ -315,26 +316,30 @@ test('G-12 · a 5xx whose body carries a balance code is not retried three times
   assert.equal(fixture.http.requests.length, 1);
 });
 
-test('G-12 · a 5xx that only says “balance” in words, with no code, is retried like any 5xx', async (t) => {
-  // 带 HTTP 结构的失败不再读正文认余额（协调 11-22 定 A）：这种「500 + 只有文字」的形状是手编的、没见过真样本，
-  // 多重试 3 次也不花钱。渲染层 `generationFailureDetect.ts` 的 detectBalance 仍会按文字把这一行说成余额不足——
-  // 两处口径不一，残留挂 S7、和那处文字判读同一刀删（docs/plan/2026-11-22-gen-chain-s4.md）。
-  const fixture = await createLaneFixture(t, [
-    { type: 'error', status: 500, message: '账户余额不足，请充值后重试' },
-    { type: 'text', text: 'Recovered.' },
-  ]);
-  const lane = await fixture.openLane(fixture.options);
-  const retries = collectRetries(lane);
+for (const failure of [
+  { type: 'error', status: 500, message: zhGenerationCommon.observability.error.balance.reason },
+  { type: 'streamError', message: 'Internal Server Error: insufficient credits' },
+] as const) {
+  test(`G-12 · uncoded balance failure via ${failure.type} stops on the first request`, async (t) => {
+    const fixture = await createLaneFixture(t, [failure, { type: 'text', text: 'Must not be reached.' }]);
+    const lane = await fixture.openLane(fixture.options);
+    const retries = collectRetries(lane);
+    await lane.execute({ kind: 'prompt', text: 'Say something.' });
 
-  await lane.execute({ kind: 'prompt', text: 'Say something.' });
-
-  assert.equal(retries.length, 1, 'structure decides; the words alone no longer demote a 5xx');
-  assert.equal(fixture.http.requests.length, 2);
-});
+    assert.equal(fixture.http.requests.length, 1);
+    assert.equal(retries.length, 0);
+    const errors = errorParts(lane.projection());
+    assert.equal(errors.length, 1);
+    const detail = parseVendorErrorFromMessage(errors[0]!.text);
+    assert.equal(detail?.category, 'balance');
+    assert.equal(detail.retryable, false);
+    assert.equal(detail.upstreamMsg, failure.message);
+  });
+}
 
 test('G-12 阳性对照 · a 5xx with no billing wording is still retried', async (t) => {
   const fixture = await createLaneFixture(t, [
-    { type: 'error', status: 500, message: 'internal error' },
+    { type: 'error', status: 500, message: 'Internal Server Error' },
     { type: 'text', text: 'Recovered.' },
   ]);
   const lane = await fixture.openLane(fixture.options);
@@ -448,8 +453,7 @@ test('S4 #18 阳性对照 · a 429 rate_limit_error is still throttling and is s
   assert.equal(fixture.http.requests.length, 2);
 });
 
-test('S4 #19 · a balance sentence inside a 200 stream (no HTTP structure) is still caught by the text row, and not retried', async (t) => {
-  // 流里报错没有状态码、没有码，只有文字：余额那一行正则只为这一种留着（协调 11-22 定 A）。
+test('S4 #19 · a balance sentence inside a 200 stream stops immediately', async (t) => {
   const fixture = await createLaneFixture(t, [
     { type: 'streamError', message: '账户余额不足，请充值后重试' },
     { type: 'text', text: 'Must not be reached.' },
@@ -640,7 +644,7 @@ test('阳性对照 · waiting in the domain preflight (the priced card) does not
   const fixture = await createLaneFixture(t, [
     { type: 'tool', calls: [{ id: 'call-held', name: 'held_in_preflight', arguments: {} }] },
     { type: 'text', text: 'The user answered and it ran.' },
-  ], { hasUserInterface: true, policy: () => ({ mode: 'request' }) });
+  ], { hasUserInterface: true, spendPolicy: () => ({ mode: 'request' }) });
   let waitedInPreflight = false;
   const lane = await fixture.openLane({
     ...fixture.options,

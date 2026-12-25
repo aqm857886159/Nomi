@@ -35,9 +35,10 @@ export { verbMutates as laneToolMutates, verbBillable as laneToolBillable, appro
 import type { ModelFacingToolExample as LaneToolExample, ModelFacingToolSpec as LaneToolSpec } from "../agentCapabilities/modelFacingTools";
 import { VERB_EFFECTS, VERB_NEXT_ACTIONS, verbMaySubmitGeneration } from "../agentCapabilities/verbDeclaration";
 import { issuesFromToolError, publicToolInputIssues, renderToolInputIssue, safeToolIssue, zodIssuesOfError, type ToolInputIssue } from "./toolInputIssues";
-import type { LaneToolPublicFailure } from "./laneToolFailureEnvelope";
-import type { GenerationProblem } from "../generationProblem";
-import { capabilityProjectionSpecFor, safeGenerationProblem, sanitizeCapabilityErrorText, toolFailureAdvice, toolField, type CapabilityRecoveryAction, type CapabilityTargetSurface } from "../agentCapabilities/capabilityErrorProjection";
+import { hasCredentialBearingDiagnostic, type CreatorSentence, type LaneToolPublicFailure } from "./laneToolFailureEnvelope";
+import { generationProblemOf, type GenerationProblem } from "../generationProblem";
+import { timelineFailureRecordFrom, type TimelineFailureRecord } from "./timelineFailureRecord";
+import { capabilityProjectionSpecFor, isBlockedAction, safeGenerationProblem, sanitizeCapabilityErrorText, toolFailureAdvice, toolField, type CapabilityRecoveryAction, type CapabilityTargetSurface } from "../agentCapabilities/capabilityErrorProjection";
 
 export {
   MODEL_TOOL_READ_TIMEOUT_MS as LANE_READ_TOOL_TIMEOUT_MS,
@@ -105,6 +106,8 @@ export interface LaneToolFailureShape {
   readonly message: string;
   /** 下一步具体怎么做。「把 nodes 直接给数组本体，不要 JSON.stringify」这种。 */
   readonly nextAction: string;
+  /** Reconciliation must survive a retry stop. This stays out of the public receipt. */
+  readonly preserveNextActionOnStop?: true;
   /** 枚举/operation 的全部合法值。模型自纠时最有用的一样东西。 */
   readonly allowed?: readonly string[];
   /**
@@ -121,8 +124,12 @@ export interface LaneToolFailureShape {
   readonly useInstead?: string;
   /** 生成起草期被拒的闭合原因（`generationProblem.ts`）。公开信封里原样带出去：它只有码和目录事实，没有收到的值。 */
   readonly problem?: GenerationProblem;
+  /** 有它时，模型读到的第一行也是它：和创作者看到的是同一句。 */
+  readonly creatorSentence?: CreatorSentence;
   readonly recoveryAction?: CapabilityRecoveryAction;
   readonly targetSurface?: CapabilityTargetSurface;
+  /** 只给我们自己的失败记录：时间轴写入失败时哪种操作、什么原因（闭合词表）。模型与外部客户端不读。 */
+  readonly record?: TimelineFailureRecord;
 }
 
 /** 一个例子塞进拒收信的上限：再长就不是「照着改」，是又一份要读的说明书。 */
@@ -176,9 +183,9 @@ export { renderLaneToolNextAction } from "./laneToolNextAction";
  * （方案 §3.6），不再各写一份。形状对照 `capabilityCore/dispatcher.ts:557-565`——
  * 对外 MCP 今天已经是这个样子，反倒是我们自己的 Agent 拿到一个错误码（#547 §2.2⑤）。
  */
-export function renderLaneToolFailure(input: LaneToolFailureShape): string {
+export function renderLaneToolFailure(input: LaneToolFailureShape, stop?: string): string {
   const failure = safeLaneFailure(input);
-  const lines = [failure.message];
+  const lines: string[] = [failure.creatorSentence ?? failure.message];
   for (const issue of failure.issues ?? []) lines.push(renderToolInputIssue(issue));
   // 某条 issue 已经逐字列过这份合法值（`toolArgumentsRejected` 挂上来的就是同一个数组）就不再印第二遍。
   if (failure.allowed && failure.allowed.length > 0 && !failure.issues?.some((issue) => issue.allowed?.join(", ") === failure.allowed?.join(", "))) {
@@ -189,7 +196,9 @@ export function renderLaneToolFailure(input: LaneToolFailureShape): string {
     const example = JSON.stringify(failure.example);
     if (example && example.length <= EXAMPLE_TEXT_LIMIT && sanitizeCapabilityErrorText(example, EXAMPLE_TEXT_LIMIT) === example) lines.push(`Example of a valid call: ${example}`);
   }
-  lines.push(`Next: ${failure.nextAction}`);
+  const mandatory = failure.preserveNextActionOnStop || isBlockedAction(failure.code);
+  const action = stop && !mandatory ? stop : [failure.nextAction, stop].filter(Boolean).join(" ");
+  lines.push(`Next: ${action}`);
   return lines.join("\n");
 }
 
@@ -223,11 +232,29 @@ export function laneFailureOfThrown(
     const issues = issuesFromToolError(error, input.args, input.schema);
     const base = toolArgumentsRejected(toolName, issues.length ? issues : [{ path: "(root)", kind: "invalid" }], input.example);
     if (code !== "capability_input_invalid") return base;
+    const rawDetail = typeof record.detail === "string" && !hasCredentialBearingDiagnostic(record.detail)
+      ? sanitizeCapabilityErrorText(record.detail) : "";
     return { ...base, code, recoveryAction: "retry-turn",
-      message: `Validation failed for tool "${toolName}" (${code}): nothing ran. ${sanitizeCapabilityErrorText(typeof record.detail === "string" ? record.detail : "")}`.trim() };
+      message: `Validation failed for tool "${toolName}" (${code}): nothing ran. ${rawDetail}`.trim() };
   }
   const reason = capabilityProjectionSpecFor(code) ? code : "tool_execution_failed";
   return { code: reason, ...toolFailureAdvice(reason, {}, "lane", toolName) };
+}
+
+export function scrubGenerationProblem(value: unknown): GenerationProblem | undefined {
+  const raw = generationProblemOf(value);
+  if (!raw) return undefined;
+  const { nearest, allowed, next, ...rest } = raw;
+  const safeNearest = nearest && !hasCredentialBearingDiagnostic(nearest) ? nearest : undefined;
+  const safeAllowed = allowed?.filter(item => !hasCredentialBearingDiagnostic(item));
+  const nextStep = raw.code === "unknown_model" && nearest && !safeNearest && next === "use_nearest_model"
+    ? "pick_from_list_models" : next;
+  return safeGenerationProblem({
+    ...rest,
+    ...(safeNearest !== undefined ? { nearest: safeNearest } : {}),
+    ...(safeAllowed?.length ? { allowed: safeAllowed } : {}),
+    ...(nextStep !== undefined ? { next: nextStep } : {}),
+  });
 }
 
 /** Only known facts survive, including in the retry tracker and RPC payload. */
@@ -243,11 +270,19 @@ export function safeLaneFailure(input: LaneToolFailureShape): LaneToolFailureSha
           key === "allowed" ? entry.allowed?.length === original.allowed?.length
             && entry.allowed?.every((v, i) => v === original.allowed?.[i]) : entry[key] === original[key]);
     }) ? input.issues : normalized;
-  const allowed = input.allowed?.map(value => sanitizeCapabilityErrorText(value, 160)).filter(Boolean);
-  const problem = safeGenerationProblem(input.problem);
+  const allowed = input.allowed?.filter(value => !hasCredentialBearingDiagnostic(value))
+    .map(value => sanitizeCapabilityErrorText(value, 160)).filter(Boolean);
+  const problem = scrubGenerationProblem(input.problem);
+  const record = timelineFailureRecordFrom(input.record);
   const useInstead = toolField(input.useInstead);
+  const safeInput: LaneToolFailureShape = {
+    ...input,
+    message: hasCredentialBearingDiagnostic(input.message) ? "" : input.message,
+    nextAction: hasCredentialBearingDiagnostic(input.nextAction) ? "" : input.nextAction,
+  };
   return {
-    code, ...toolFailureAdvice(code, input),
+    code, ...toolFailureAdvice(code, safeInput),
+    ...(input.preserveNextActionOnStop ? { preserveNextActionOnStop: true } : {}),
     ...(issues?.length ? { issues } : {}),
     ...(allowed?.length ? { allowed } : {}),
     ...(useInstead ? { useInstead } : {}),
@@ -256,6 +291,8 @@ export function safeLaneFailure(input: LaneToolFailureShape): LaneToolFailureSha
     ...(input.recoveryAction ? { recoveryAction: input.recoveryAction } : {}),
     ...(input.targetSurface ? { targetSurface: input.targetSurface } : {}),
     ...(problem ? { problem } : {}),
+    ...(input.creatorSentence ? { creatorSentence: input.creatorSentence } : {}),
+    ...(record ? { record } : {}),
   };
 }
 
@@ -271,8 +308,10 @@ export function laneToolPublicFailure(input: LaneToolFailureShape): LaneToolPubl
     ...(failure.issues ? { issues: publicToolInputIssues(failure.issues) } : {}),
     ...(failure.useInstead ? { useInstead: failure.useInstead } : {}),
     ...(failure.problem ? { problem: failure.problem } : {}),
+    ...(failure.creatorSentence ? { creatorSentence: failure.creatorSentence } : {}),
     ...(failure.recoveryAction ? { recoveryAction: failure.recoveryAction } : {}),
     ...(failure.targetSurface ? { targetSurface: failure.targetSurface } : {}),
+    ...(failure.record ? { record: failure.record } : {}),
   };
 }
 
@@ -285,8 +324,10 @@ export function laneToolPublicFailure(input: LaneToolFailureShape): LaneToolPubl
  */
 export function laneToolFailureToRpc(input: LaneToolFailureShape): Readonly<Record<string, unknown>> {
   const failure = safeLaneFailure(input);
+  // 对外 MCP 的形状不变：那两格只给本机自己的记录。
+  const { record: _record, ...publicFailure } = laneToolPublicFailure(failure);
   return {
-    ...laneToolPublicFailure(failure),
+    ...publicFailure,
     ...(failure.reason ? { reason: failure.reason } : {}),
     message: failure.message,
     nextAction: failure.nextAction,

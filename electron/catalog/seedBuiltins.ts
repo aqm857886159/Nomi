@@ -17,6 +17,7 @@ import { withModelDeclarationDefaults } from "./modelDeclarationDefaults";
 import {
   KIE_VENDOR_SEED,
   SEEDANCE_2_CREATE_OP,
+  SEEDANCE_2_MAPPING_IDS,
   SEEDANCE_2_IMAGE_TO_VIDEO_MAPPING,
   SEEDANCE_2_TEXT_TO_VIDEO_MAPPING,
   SEEDANCE_2_MODEL_SEED,
@@ -63,7 +64,7 @@ import { MODELSCOPE_IMAGE_MODELS, MODELSCOPE_IMAGE_QUERY, MODELSCOPE_IMAGE_STATU
 import { MODELSCOPE_TEXT_MODELS } from "./modelscopeTexts";
 import { VOLCENGINE_VENDOR_SEED, VOLCENGINE_SPEECH_VENDOR_SEED } from "./volcengineVendor";
 import { BUILTIN_VENDOR_SEEDS, builtinVendorSeed, type VendorSeed } from "./builtinVendorSeeds";
-import { pruneRetiredBuiltins, restoreBuiltinOwnedFields, wholeVendorDeletions } from "./builtinOwnedFields";
+import { pruneRetiredBuiltins, purgeDiscontinuedBuiltins, restoreBuiltinOwnedFields, wholeVendorDeletions } from "./builtinOwnedFields";
 import { RETIRED_MODELS } from "../shared/modelRetirement";
 import { DREAMINA_VENDOR_SEED } from "./dreaminaVendor";
 import { DREAMINA_CURATED_MODELS, DREAMINA_CURATED_MAPPINGS } from "./dreaminaVideos";
@@ -80,7 +81,6 @@ import { modelHasPublishedExecution } from "../shared/modelPublication";
 import { operationSelectsArchetypeWireModel, withoutArchetypeWireModel } from "../shared/modelArchetypes/wireModelIdentity";
 import { builtinVendorKeyOfKey } from "../shared/builtinVendorIdentity";
 import { GEMINI_OMNI_11_MAPPINGS, GEMINI_OMNI_11_MODEL_SEED } from "./kieGeminiOmni11";
-import { KIE_SUNO_MUSIC_MAPPINGS, KIE_SUNO_MUSIC_MODEL_SEED, KIE_SUNO_SFX_MAPPING, KIE_SUNO_SFX_MODEL_SEED } from "./kieSunoAudio";
 import { METASO_VENDOR_SEED } from "./metasoVendor";
 import { METASO_VIDEO_MODELS } from "./metasoVideos";
 import { METASO_IMAGE_MODELS } from "./metasoImages";
@@ -96,8 +96,6 @@ import { RUNWAY_OFFICIAL_MODELS, RUNWAY_VENDOR_SEED } from "./runwayOfficial";
 type CuratedMapping = Omit<Mapping, "vendorKey" | "enabled" | "createdAt" | "updatedAt">;
 
 /** 稳定 id：按 (vendor, taskKind, model) 固定，便于幂等与排查。 */
-const SEEDANCE_MAPPING_ID = "seed-kie-seedance2-image_to_video";
-const SEEDANCE_T2V_MAPPING_ID = "seed-kie-seedance2-text_to_video";
 const HAPPYHORSE_MAPPING_ID = "seed-kie-happyhorse-text_to_video";
 const GPT_IMAGE_2_T2I_MAPPING_ID = "seed-kie-gpt-image-2-text_to_image";
 const GPT_IMAGE_2_I2I_MAPPING_ID = "seed-kie-gpt-image-2-image_edit";
@@ -132,15 +130,13 @@ const KIE_CURATED_MODELS: CuratedModel[] = [
   // 通用图片放大（Topaz / Recraft，2026-10-06）：浮条「高清」按能力找到它们。
   ...KIE_UPSCALE_MODELS.map((m) => ({ modelKey: m.modelKey, labelZh: m.labelZh, kind: "image" as const, archetypeId: m.archetypeId })),
   { ...GEMINI_OMNI_11_MODEL_SEED, archetypeId: "gemini-omni-1.1" },
-  { ...KIE_SUNO_MUSIC_MODEL_SEED, archetypeId: "suno-v5.5" },
-  { ...KIE_SUNO_SFX_MODEL_SEED, archetypeId: "suno-sfx-v5.5" },
 ];
 
 /** kie 的 curated mapping（单源；create/query/statusMapping = 代码所有，强制对账）。 */
 const KIE_CURATED_MAPPINGS: CuratedMapping[] = [
-  { id: SEEDANCE_MAPPING_ID, taskKind: SEEDANCE_2_IMAGE_TO_VIDEO_MAPPING.taskKind, name: SEEDANCE_2_IMAGE_TO_VIDEO_MAPPING.name, create: SEEDANCE_2_CREATE_OP, query: SEEDANCE_2_QUERY_OP },
+  { id: SEEDANCE_2_MAPPING_IDS.imageToVideo, taskKind: SEEDANCE_2_IMAGE_TO_VIDEO_MAPPING.taskKind, name: SEEDANCE_2_IMAGE_TO_VIDEO_MAPPING.name, create: SEEDANCE_2_CREATE_OP, query: SEEDANCE_2_QUERY_OP },
   // 文生视频（2026-06-30 补：kie 文档实证 Seedance 支持纯 prompt 出片，此前漏接 → 无文生视频 tab）。复用同 create/query op。
-  { id: SEEDANCE_T2V_MAPPING_ID, taskKind: SEEDANCE_2_TEXT_TO_VIDEO_MAPPING.taskKind, name: SEEDANCE_2_TEXT_TO_VIDEO_MAPPING.name, create: SEEDANCE_2_CREATE_OP, query: SEEDANCE_2_QUERY_OP },
+  { id: SEEDANCE_2_MAPPING_IDS.textToVideo, taskKind: SEEDANCE_2_TEXT_TO_VIDEO_MAPPING.taskKind, name: SEEDANCE_2_TEXT_TO_VIDEO_MAPPING.name, create: SEEDANCE_2_CREATE_OP, query: SEEDANCE_2_QUERY_OP },
   { id: HAPPYHORSE_MAPPING_ID, taskKind: HAPPYHORSE_MAPPING.taskKind, modelKey: HAPPYHORSE_MODEL_SEED.modelKey, name: HAPPYHORSE_MAPPING.name, create: HAPPYHORSE_CREATE_OP, query: HAPPYHORSE_QUERY_OP },
   { id: GPT_IMAGE_2_T2I_MAPPING_ID, taskKind: GPT_IMAGE_2_T2I_MAPPING.taskKind, name: GPT_IMAGE_2_T2I_MAPPING.name, create: GPT_IMAGE_2_T2I_MAPPING.create, query: GPT_IMAGE_2_T2I_MAPPING.query, statusMapping: GPT_IMAGE_2_T2I_MAPPING.statusMapping },
   { id: GPT_IMAGE_2_I2I_MAPPING_ID, taskKind: GPT_IMAGE_2_I2I_MAPPING.taskKind, name: GPT_IMAGE_2_I2I_MAPPING.name, create: GPT_IMAGE_2_I2I_MAPPING.create, query: GPT_IMAGE_2_I2I_MAPPING.query, statusMapping: GPT_IMAGE_2_I2I_MAPPING.statusMapping },
@@ -164,8 +160,6 @@ const KIE_CURATED_MAPPINGS: CuratedMapping[] = [
     })),
   ),
   ...GEMINI_OMNI_11_MAPPINGS,
-  ...KIE_SUNO_MUSIC_MAPPINGS,
-  KIE_SUNO_SFX_MAPPING,
 ];
 
 /** apimart 的 curated 模型 + mapping，从单源 APIMART_IMAGE_MODELS / APIMART_VIDEO_MODELS 派生。 */
@@ -495,6 +489,7 @@ export function applyBuiltinSeeds(
 
   // 下架表里的行与路由摘掉（对老装机同样生效：种子不碰 enabled，那是用户数据；只有走 prune 才摘得掉已落盘的行）。
   if (pruneRetiredBuiltins(models, mappings, RETIRED_MODELS)) changed = true;
+  if (purgeDiscontinuedBuiltins(models, mappings)) changed = true;
   // Explicit one-time migration: keep user configuration, including manual re-enabling afterwards.
   // 2026-09-21：这里原来连 `enabled: false` 一起写——和上面那行「种子不碰 enabled（那是用户数据）」
   // 自相矛盾，也和后台对账是同一个毛病：把「供应商不再列出」当成「替用户停用」。现在只落旁注，

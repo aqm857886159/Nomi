@@ -107,7 +107,9 @@ try {
   let pickerProof
   for (const kind of ['image','video','text']) {
     await win.locator('.react-flow__pane').first().click({ position: { x: 24, y: 24 } })
-    await expect(win.locator('.react-flow__node.selected')).toHaveCount(0)
+    await expectAbsent(win.locator('.react-flow__node.selected'), {
+      provenBy: await proveProbe(win.locator('.react-flow__pane'), '添加节点前画布已挂载'), message: '点空白清除节点选择',
+    })
     const direct = toolbar.locator(`[data-node-kind="${kind}"]`).first()
     if (await direct.isVisible()) await direct.click()
     else { await toolbar.locator('[data-canvas-add-more="true"]').click(); await canvasAddMoreMenu(win).locator(`[data-node-kind="${kind}"]`).click() }
