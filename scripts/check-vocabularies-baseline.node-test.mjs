@@ -43,10 +43,6 @@ test('cross-process exact copies stay debt until a neutral runtime contract exis
       'src/desktop/bridge.ts::type:DesktopBrowserPromptScreenshotSelection/property:reason/type-union',
     ],
     [
-      'electron/catalog/customCallRunner.ts::type:CustomCallTranscriptEntry/property:status/type-union',
-      'src/desktop/modelCatalogBridgeTypes.ts::type:CustomCallTranscriptEntry/property:status/type-union',
-    ],
-    [
       'electron/catalog/customCallTestRuns.ts::type:CustomCallTestRunState/type-union',
       'src/desktop/modelCatalogBridgeTypes.ts::type:CustomCallTestRunSnapshot/property:state/type-union',
     ],

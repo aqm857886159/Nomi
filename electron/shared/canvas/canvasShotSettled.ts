@@ -7,7 +7,7 @@ import { assertProjectAgentBinding, type ProjectBinding } from "../projectBindin
  */
 export const CANVAS_SHOT_SETTLED_OP = "canvas.run-settled";
 
-export type CanvasShotSettledNotice = ProjectBinding & Readonly<{ nodeId: string; runRecordId: string }>;
+export type CanvasShotSettledNotice = ProjectBinding & Readonly<{ nodeId: string; runRecordId: string; stalledAt?: number }>;
 
 const text = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
 
@@ -23,5 +23,8 @@ export function parseCanvasShotSettledNotice(payload: unknown): CanvasShotSettle
   const nodeId = text(data.nodeId);
   const runRecordId = text(data.runRecordId);
   if (!nodeId || !runRecordId) throw new Error("canvas_run_settled_invalid");
-  return { ...binding, nodeId, runRecordId };
+  const { stalledAt } = data;
+  if (stalledAt === undefined) return { ...binding, nodeId, runRecordId };
+  if (typeof stalledAt !== "number" || !Number.isSafeInteger(stalledAt) || stalledAt <= 0) throw new Error("canvas_run_settled_invalid");
+  return { ...binding, nodeId, runRecordId, stalledAt };
 }

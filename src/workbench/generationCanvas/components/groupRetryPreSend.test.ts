@@ -42,6 +42,15 @@ describe('去别处修好就能原样再发的', () => {
   })
 })
 
+it('卡住的脚本要先改，单个和整组都不直接重试，普通脚本报错仍可重试', () => {
+  const stopped = [failed('local', 'custom-script-stalled-local'), failed('answered', 'custom-script-stalled')]
+  for (const node of stopped) {
+    expect(canRetryNode(node)).toBe(false)
+    expect(canBatchRetryNode(node)).toBe(false)
+  }
+  expect(retriedFromTaskCenter([...stopped, failed('fixed', 'custom-script-failed')])).toEqual(['fixed'])
+})
+
 describe('参考发不出：卡上不给重试，原样再发还停在本机，整组带得上', () => {
   it('reference-unsendable', () => {
     const nodes = [failed('a', 'reference-unsendable')]

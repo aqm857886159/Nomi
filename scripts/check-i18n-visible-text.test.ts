@@ -324,7 +324,7 @@ describe('模板字符串里的中文（check:i18n，棘轮）', () => {
 
   it('正例：同一句话走 i18n 的 t(key, { count }) → 绿（不误伤合规写法）', () => {
     const { code, output } = runGate({
-      files: { [NOTE_FILE]: "import i18n from '../../../i18n'\nexport function note(n: number): string[] { const notes: string[] = []; notes.push(i18n.t('generationCommon.canvas.importOverLimit', { count: n })); return notes }\n" },
+      files: { [NOTE_FILE]: "import i18n from '../../../i18n'\nexport function note(n: number): string[] { const notes: string[] = []; notes.push(i18n.t('generationCommon.clipboard.importFailed', { count: n })); return notes }\n" },
     })
     expect(code, output).toBe(0)
   })

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { MODEL_ARCHETYPES } from '../../../../electron/shared/modelArchetypes/builtInCatalog'
 import { anchorsConsumedBy } from '../../../../electron/shared/modelArchetypes/anchorPolicy'
 import { validatePlan } from './storyboardPlanEdits'
@@ -20,6 +20,12 @@ const plan: StoryboardPlan = { title: '锚策略', anchors: [{ id: 'hero', kind:
   { index: 2, prompt: '回头', durationSec: 5, anchorIds: [], referenceBindings: bound, modelKey, modeId: imageMode.id },
   { index: 3, prompt: '只有 anchorIds 的一镜', durationSec: 5, anchorIds: ['hero'], modelKey, modeId: textMode.id },
 ] }
+
+// 提方案时写的型号要在 Agent 读得到的清单里：这里给它那一行。
+vi.mock('./availableModels', async importOriginal => {
+  const actual = await importOriginal<typeof import('./availableModels')>()
+  return { ...actual, listAvailableModelsForAgent: async () => actual.buildAgentModelEntries([{ value: modelKey, label: profile.label, modelKey, kind: 'video' }]) }
+})
 
 describe('visual anchors with explicit text-only mode', () => {
   it('advises a concrete same-model mode for a reference that sits on a text-only row; anchorIds alone never warn', () => {

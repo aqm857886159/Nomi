@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { normalizeForScan, scanDictionaries, scanDictionaryKeys, scanSourceStrings, validateNotMoneyEntries } from './check-i18n-no-cost-claims.mjs'
+import { CHARGE_RISK_DISCLOSURE_EXACT, normalizeForScan, scanDictionaries, scanDictionaryKeys, scanSourceStrings, validateNotMoneyEntries } from './check-i18n-no-cost-claims.mjs'
 
 const dict = (zh, en = {}) => ({ 'zh-CN': zh, en })
 
@@ -59,6 +59,16 @@ test('结果不明的「可能扣费」只放行登记键的精确原句：改�
   assert.deepEqual(changed.hits.map((h) => `${h.locale}:${h.key}`), ['zh-CN:card.reason', 'en:card.reason'])
   const otherKey = scanDictionaries(dict({ other: '再发一次可能会再扣一次钱。' }, { other: 'Sending it again may charge you again.' }), { notMoney: {}, chargeRiskExact })
   assert.deepEqual(otherKey.hits.map((h) => `${h.locale}:${h.key}`), ['zh-CN:other', 'en:other'])
+})
+
+test('试跑停止那句：登记的整句绿；「可能」换成「会」、挪到别的键都红', () => {
+  const key = 'onboardingProviders.customCall.testCancelled'
+  const { 'zh-CN': zh, en } = CHARGE_RISK_DISCLOSURE_EXACT[key]
+  const scan = (zhValue, enValue, leaf = 'testCancelled') => scanDictionaries(dict(
+    { onboardingProviders: { customCall: { [leaf]: zhValue } } }, { onboardingProviders: { customCall: { [leaf]: enValue } } })).hits.map((h) => h.locale)
+  assert.deepEqual(scan(zh, en), [])
+  assert.deepEqual(scan(zh.replace('可能', '会'), en.replace('may still', 'will')), ['zh-CN', 'en'])
+  assert.deepEqual(scan(zh, en, 'testFailed'), ['zh-CN', 'en'])
 })
 
 test('upstream error wording may be explicitly exempted with a reasoned key', () => {

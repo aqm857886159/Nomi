@@ -46,6 +46,10 @@
     {
       "path": "electron/productionRun/submissionOutbox.ts",
       "symbol": "createSubmissionOutbox"
+    },
+    {
+      "path": "electron/productionRun/submissionOutbox.ts",
+      "symbol": "markSubmissionUnconfirmed"
     }
   ],
   "forbidden_derivations": [],

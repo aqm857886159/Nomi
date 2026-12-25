@@ -2,7 +2,7 @@ import { decryptApiKeyRecord, decryptCustomConfigWithLegacy } from "../catalog/s
 import { readCatalog } from "../catalog/catalogStore";
 import { saveCustomCallMedia } from "../catalog/customCallDispatch";
 import { runCustomCallScript } from "../catalog/customCallRunner";
-import { deterministicMediaLandingFailure, vendorForReceipt } from "../productionRun/paidSubmissionReceipt";
+import { definitiveAnsweredFailure, LOCAL_REPLAY_FAILURE, receiptQueryMapping, vendorForReceipt } from "../productionRun/paidSubmissionReceipt";
 import { localizeTaskAssets } from "../assets/localizeTaskAsset";
 import { trim } from "../jsonUtils";
 import type { PaidSubmissionReceipt } from "../productionRun/paidSubmissionReceipt";
@@ -24,20 +24,22 @@ export async function recoverAcceptedTask(receipt: PaidSubmissionReceipt, reques
     settleGenerationPoll(result);
     return result;
   } catch (error) {
-    const validationError = deterministicMediaLandingFailure(error);
-    if (!validationError) throw error;
-    // 停止本轮自动轮询。只有确有远端任务的取回校验失败才可手动再取，
-    // 同步回执的本地合成号不能充当远端任务号。
-    const retrievable = trim(receipt.remoteTaskId) && isRetrievalStageCode(matchNomiErrorCode(validationError.message));
+    const definitive = definitiveAnsweredFailure(error, "answered");
+    if (!definitive) throw error;
+    // 同一份已落盘的回话再取一次结果一样（坏图、脚本停不下来）：立刻返回终态 failed（带上 NOMI_ERR 码），
+    // 防止轮询器把它当暂时性网络错无限重查。暂时性下载中断仍照常抛出以便重试取回。
+    // 只有确有远端任务的取回校验失败才可手动再取，同步回执的本地合成号不能充当远端任务号。
+    const retrievable = trim(receipt.remoteTaskId) && isRetrievalStageCode(matchNomiErrorCode(definitive.message));
     const failed: AcceptedTaskResult = {
       id: receipt.taskId,
       kind: request.kind,
       status: "failed",
       assets: [],
       raw: receipt.rawAcceptance,
-      error: validationError.message,
+      error: definitive.message,
       ...(retrievable ? { errorCode: OUTPUT_RETRIEVAL_FAILED } : {}),
     };
+    if (!receiptQueryMapping(receipt)) Object.assign(failed, { [LOCAL_REPLAY_FAILURE]: definitive.message });
     settleGenerationPoll(failed);
     return failed;
   }
@@ -120,10 +122,11 @@ async function recoverAcceptedTaskInner(receipt: PaidSubmissionReceipt, request:
     const key = catalog.apiKeysByVendor[receipt.vendorKey];
     const apiKey = receipt.authType === "none" ? "" : decryptApiKeyRecord(key);
     if (receipt.authType !== "none" && !apiKey) throw new Error(RETRIEVAL_UNAVAILABLE_MESSAGE);
-    if (mapping?.query && receipt.remoteTaskId) {
-      const providerMeta = profileAcceptanceIdentity(response, mapping.create, taskId).providerMeta;
+    const queryMapping = receiptQueryMapping(receipt);
+    if (queryMapping) {
+      const providerMeta = profileAcceptanceIdentity(response, queryMapping.create, taskId).providerMeta;
       const fingerprint = recipeFingerprint(
-        buildNormalizedRecipe({ vendor: connection, model, mappingId: trim((mapping as { id?: unknown }).id), request }),
+        buildNormalizedRecipe({ vendor: connection, model, mappingId: trim(queryMapping.id), request }),
       );
       return (
         await executeTaskQuery(
@@ -132,7 +135,7 @@ async function recoverAcceptedTaskInner(receipt: PaidSubmissionReceipt, request:
             vendor: receipt.vendorKey,
             request,
             raw: response,
-            mapping,
+            mapping: queryMapping,
             model,
             providerMeta,
             projectId,
