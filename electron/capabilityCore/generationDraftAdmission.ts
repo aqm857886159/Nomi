@@ -19,6 +19,7 @@ import { refuseArgument } from "./transportFailure";
 import type { ResolvedModelName } from "../shared/agentCapabilities/modelHandle";
 import { generationTaskReference } from "../shared/agentCapabilities/taskReference";
 import type { VideoModelCandidate } from "../shared/videoCapabilities/recommendation";
+import { paramSeconds } from "../shared/videoCapabilities/paramValue";
 import type { GenerationDefaultTaskKind } from "../shared/contracts/generationModelDefaultsContract";
 import { referenceDemandForRole, type ReferenceDemand } from "../shared/canvas/edgeAdmission";
 import type { ProjectAgentApprovalPolicy } from "../shared/agentCapabilities/capabilityApprovalPolicy";
@@ -129,7 +130,23 @@ export function createDraftAdmission(deps: DraftAdmissionDependencies) {
       const detail = failures.map((item) => `shots[${item.index}] (${item.shotId}): ${readableErrorOf(item.error)}`).join("; ");
       refuseArgument(`${failures.length} shots failed validation (nothing was saved — fix all listed shots in one call): ${detail}`);
     }
-    return { ...draft, shots: normalizedShots };
+    // A mode may snap a proposed duration to a legal tier. Only admitted clips
+    // can establish coverage, including for planners without a batch cursor.
+    const { scriptBatch, targetDurationSeconds } = draft;
+    if (!scriptBatch && targetDurationSeconds === undefined) return { shots: normalizedShots };
+    const wholeScript = !scriptBatch || (scriptBatch.startSegment === 1 && !scriptBatch.hasMore);
+    const requiredDurationSeconds = wholeScript ? targetDurationSeconds ?? scriptBatch?.durationSeconds
+      : scriptBatch.durationSeconds ?? targetDurationSeconds;
+    const durations = normalizedShots
+      .filter(shot => shot.role !== "anchor" && shot.included !== false)
+      .map(shot => paramSeconds(shot.candidate.parameters) ?? 0);
+    const durationSeconds = durations.length > 0 && durations.every(value => value > 0)
+      ? durations.reduce((sum, value) => sum + value, 0) : undefined;
+    if (requiredDurationSeconds !== undefined && (durationSeconds === undefined || durationSeconds < requiredDurationSeconds)) {
+      refuseArgument(`拟镜未覆盖目标时长 ${requiredDurationSeconds} 秒；每个视频镜头必须带有效 duration`);
+    }
+    const batch = scriptBatch && durationSeconds !== undefined ? { ...scriptBatch, durationSeconds } : scriptBatch;
+    return { shots: normalizedShots, scriptBatch: batch };
   };
 
   /** 单镜起草（一句话生成一张图）的准入。新建单镜草稿与「补一镜到这一请求的方案」共用。 */
@@ -178,6 +195,10 @@ export type DraftReceiptFields = {
   adjustments?: readonly DraftParameterAdjustment[];
   scriptBatch?: ScriptBatch;
 };
+
+export function draftNextAction(names: DraftReceiptFields) {
+  return names.scriptBatch?.hasMore ? "nomi_operation_plan" : "preview";
+}
 
 /** Persist a draft, save its document plan (when scoped), and build its receipt with any in-flight duplicate notice. */
 export async function persistCreatedDraft(input: {
@@ -246,7 +267,7 @@ export function buildCreatedDraftReceipt(input: {
   return {
     operation: input.operation,
     taskRef: generationTaskReference(input.operation.operationId),
-    nextAction: input.namesReceipt.scriptBatch?.hasMore ? "nomi_operation_plan" : "preview",
+    nextAction: draftNextAction(input.namesReceipt),
     ...(input.savedPlan ? { storyboardSaved: input.savedPlan } : {}),
     ...input.namesReceipt,
     ...(deviations.length ? { modelDeviatesFromUserDefault: deviations, defaultDeviationNote: DECLARED_DEFAULT_DEVIATION_NOTE } : {}),

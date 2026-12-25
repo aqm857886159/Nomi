@@ -7,7 +7,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createMcpProtocol, type McpTransport } from "./mcpProtocol";
 import { dispatch } from "./dispatcher";
 import type { McpConnectionContext } from "./mcpConnectionContext";
-import { createGenerationPlanningHandler } from "./mcpGenerationTools";
+import { createGenerationPlanningHandler, type GenerationOperation } from "./mcpGenerationTools";
+import type { ScriptBatch } from "./mcpGenerationMultiShot";
 import { MAX_SHOTS, planStoryboardFromScript } from "./mcpStoryboardPlanner";
 import { createModuleRegistry } from "./moduleRegistry";
 import { createCatalogModuleRegistry } from "./moduleCatalogBootstrap";
@@ -241,6 +242,23 @@ afterEach(() => {
   for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
 });
 
+async function scriptPlanning() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-mcp-script-"));
+  roots.push(root);
+  const repository = createProductionRunRepository({ projectDirResolver: () => root });
+  const service = createProductionRunService({ repository, projectRootResolver: () => root });
+  const operations = createProductionGenerationOperationStore(service);
+  const authority = makeAuthority(root);
+  const lease = await makeLease(authority, ["generation:create"]);
+  const defaults = {
+    registry: videoEditableRegistry, operations, planStoryboard: planStoryboardFromScript,
+    defaultModelForTaskKind: () => ({
+      moduleId: "generation.single-shot", providerId: "video-provider", modelId: "video-model", mode: "text-to-video",
+    }),
+  };
+  return { service, operations, authority, lease, defaults };
+}
+
 describe("MCP semantic generation planning journey", () => {
   it("advertises the optional script cursor and never routes a continuation as an edit", async () => {
     const harness = new McpJourneyHarness(async () => { throw new Error("invalid request reached dispatch"); });
@@ -261,24 +279,16 @@ describe("MCP semantic generation planning journey", () => {
   });
 
   it.each([
-    { field: "scriptText", label: "分镜", count: MAX_SHOTS, target: undefined },
-    { field: "scriptText", label: "镜头", count: MAX_SHOTS + 1, target: undefined },
-    { field: "scriptText", label: "Scene", count: 100, target: 1_003 },
-    { field: "prompt", label: "分镜", count: MAX_SHOTS + 1, target: 251 },
-  ])("plans every $field segment once through tools/call ($count segments)", async ({ field, label, count, target }) => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-mcp-script-"));
-    roots.push(root);
-    const repository = createProductionRunRepository({ projectDirResolver: () => root });
-    const service = createProductionRunService({ repository, projectRootResolver: () => root });
-    const operations = createProductionGenerationOperationStore(service);
-    const handler = createGenerationPlanningHandler(withFixedCatalog({
-      registry: videoEditableRegistry, operations, planStoryboard: planStoryboardFromScript,
-      defaultModelForTaskKind: () => ({
-        moduleId: "generation.single-shot", providerId: "video-provider", modelId: "video-model", mode: "text-to-video",
-      }),
-    }));
-    const authority = makeAuthority(root);
-    const leaseHandle = (await makeLease(authority, ["generation:create"])).token;
+    { field: "scriptText", line: "分镜 #", count: MAX_SHOTS, target: undefined },
+    { field: "scriptText", line: "镜头 #", count: MAX_SHOTS + 1, target: undefined },
+    { field: "scriptText", line: "Scene # shows a sunrise", count: 49, target: undefined },
+    { field: "scriptText", line: "第#分镜。", count: 50, target: undefined },
+    { field: "scriptText", line: "Scene #", count: 100, target: 1_003 },
+    { field: "prompt", line: "分镜 #", count: MAX_SHOTS + 1, target: 251 },
+  ])("plans every $field segment once through tools/call ($count segments, $line)", async ({ field, line, count, target }) => {
+    const { service, operations, authority, lease, defaults } = await scriptPlanning();
+    const handler = createGenerationPlanningHandler(withFixedCatalog(defaults));
+    const leaseHandle = lease.token;
     const harness = new McpJourneyHarness((method, params) => dispatch(method, params, {
       runTask: async () => { throw new Error("planning cannot submit a job"); },
       makeGateway: () => { throw new Error("planning cannot call providers"); },
@@ -286,7 +296,7 @@ describe("MCP semantic generation planning journey", () => {
       projectSession: makeProjectSession(authority), generationPlanning: issueGenerationPlanningForTest(handler),
     }));
     await harness.call(1, "initialize", { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "Codex", version: "1" } });
-    const segments = Array.from({ length: count }, (_, i) => `${label} ${i + 1}`);
+    const segments = Array.from({ length: count }, (_, i) => line.replace("#", String(i + 1)));
     const prompts: string[] = [];
     let startSegment: number | undefined;
     let duration = 0;
@@ -294,7 +304,7 @@ describe("MCP semantic generation planning journey", () => {
       const frame = await harness.call(offset + 2, "tools/call", {
         name: "nomi_operation_plan",
         arguments: {
-          leaseHandle, [field]: segments.join("\n"),
+          leaseHandle, [field]: segments.join(line.endsWith("。") ? "" : "\n"),
           ...(target ? { targetDurationSeconds: target } : {}),
           ...(startSegment ? { startSegment } : {}),
         },
@@ -324,7 +334,110 @@ describe("MCP semantic generation planning journey", () => {
       }
     }
     expect(prompts).toEqual(segments);
-    if (target) expect(duration).toBe(target);
+    expect(duration).toBe(target ?? 0);
+  });
+
+  it("promotes a wrapped duration to a 300-second storyboard", async () => {
+    const { lease, defaults } = await scriptPlanning();
+    const handler = createGenerationPlanningHandler(withFixedCatalog(defaults));
+    const result = await handler({
+      capability: "create", lease: lease.lease, params: { taskKind: "text_to_video", prompt: "Make a 5\nminute video" },
+    }) as { operation: GenerationOperation; scriptBatch: ScriptBatch };
+    expect(result.scriptBatch).toMatchObject({ durationSeconds: 300, hasMore: false });
+    expect(result.operation.shots?.reduce((sum, shot) => sum + Number(shot.candidate.parameters.duration), 0)).toBe(300);
+  });
+
+  it("covers 390s across 49 MiniMax-Hailuo-2.3 shots with receipts matching each saved batch", async () => {
+    const { lease, operations } = await scriptPlanning();
+    const handler = createGenerationPlanningHandler(withFixedCatalog({
+      registry: realCatalogVideoRegistry, videoModelCandidates: realCatalogVideoModelCandidates,
+      operations, planStoryboard: planStoryboardFromScript,
+    }));
+    const scriptText = Array.from({ length: 49 }, (_, i) => `Scene ${i + 1}`).join("\n");
+    const clips: number[] = [];
+    const receipts: number[] = [];
+    const saved: number[] = [];
+    for (const startSegment of [1, 49]) {
+      const { operation, scriptBatch } = await handler({
+        capability: "create", lease: lease.lease,
+        params: { scriptText, startSegment, targetDurationSeconds: 390, providerId: "apimart", modelId: "MiniMax-Hailuo-2.3" },
+      }) as { operation: GenerationOperation; scriptBatch: ScriptBatch };
+      expect(scriptBatch.nextStartSegment).toBe(startSegment === 1 ? 49 : null);
+      const shots = (await operations.read(projectIdentity.projectId, operation.operationId))!.shots!;
+      const seconds = shots.map(shot => Number(shot.candidate.parameters.duration));
+      clips.push(...seconds);
+      receipts.push(scriptBatch.durationSeconds!);
+      saved.push(seconds.reduce((sum, n) => sum + n, 0));
+    }
+    expect(receipts).toEqual(saved);
+    expect(clips).toHaveLength(49);
+    expect(clips.filter(n => n === 10)).toHaveLength(24);
+    expect(clips.filter(n => n === 6)).toHaveLength(25);
+    expect(saved[0] + saved[1]).toBe(390);
+  });
+
+  it("uses the saved model and its resolution limit before choosing how many shots to plan", async () => {
+    const { lease, operations } = await scriptPlanning();
+    const handler = createGenerationPlanningHandler(withFixedCatalog({
+      registry: realCatalogVideoRegistry, videoModelCandidates: realCatalogVideoModelCandidates,
+      operations, planStoryboard: planStoryboardFromScript,
+      defaultModelForTaskKind: () => ({
+        moduleId: "generation.single-shot", providerId: "apimart", modelId: "MiniMax-Hailuo-2.3", mode: "text_to_video",
+      }),
+    }));
+    const result = await handler({
+      capability: "create", lease: lease.lease,
+      params: { scriptText: "Sunrise", targetDurationSeconds: 30, parameters: { resolution: "1080p" } },
+    }) as { operation: GenerationOperation; scriptBatch: ScriptBatch };
+    expect(result.operation.shots?.map(shot => shot.candidate.parameters.duration)).toEqual([6, 6, 6, 6, 6]);
+    expect(result.scriptBatch.durationSeconds).toBe(30);
+  });
+
+  it("checks coverage after normalization and receipts count only admitted, included shots", async () => {
+    const { lease, operations } = await scriptPlanning();
+    const handler = createGenerationPlanningHandler(withFixedCatalog({
+      registry: realCatalogVideoRegistry, videoModelCandidates: realCatalogVideoModelCandidates, operations,
+      planStoryboard: ({ targetDurationSeconds }) => ({
+        shots: [{ prompt: "Opening", durationSeconds: targetDurationSeconds }, { prompt: "Unused", durationSeconds: 10, included: false }],
+        scriptBatch: { startSegment: 1, endSegment: 1, totalSegments: 1, durationSeconds: targetDurationSeconds, hasMore: false, nextStartSegment: null },
+      }),
+    }));
+    const plan = (targetDurationSeconds: number) => handler({
+      capability: "create", lease: lease.lease,
+      params: { scriptText: "Sunrise", targetDurationSeconds, providerId: "apimart", modelId: "MiniMax-Hailuo-2.3" },
+    });
+    await expect(plan(9)).resolves.toMatchObject({ scriptBatch: { durationSeconds: 10 } });
+    await expect(plan(7)).rejects.toThrow(/未覆盖目标时长/);
+  });
+
+  it("continues a 100-segment document plan through both extensions before preview", async () => {
+    const { lease, defaults } = await scriptPlanning();
+    const writes: string[] = [];
+    const handler = createGenerationPlanningHandler(withFixedCatalog({
+      ...defaults,
+      requestRenderer: async (op, payload) => {
+        const { designId, subjects } = payload as { designId: string; subjects?: unknown[] };
+        writes.push(op);
+        return { status: "saved", designId, added: subjects };
+      },
+    }));
+    const scriptText = Array.from({ length: 100 }, (_, i) => `Scene ${i + 1}`).join("\n");
+    const ids = new Set<string>();
+    const actions: string[] = [];
+    for (const startSegment of [1, 49, 97]) {
+      const result = await handler({
+        capability: "create", lease: lease.lease, params: { scriptText, startSegment },
+        origin: { host: "codex", sourceDocument: { documentId: "doc", revision: 1, contentHash: "hash" } },
+        storyboardTarget: { projectId: projectIdentity.projectId, requestId: "request", targetKind: "storyboard",
+          sourceDocumentId: "doc", sourceDocumentRevision: 1, sourceDocumentContentHash: "hash", plans: [] },
+      }) as { operation: GenerationOperation; scriptBatch: ScriptBatch; nextAction: string };
+      ids.add(result.operation.operationId);
+      actions.push(result.nextAction);
+      expect(result.scriptBatch).toMatchObject({ startSegment, hasMore: startSegment < 97, nextStartSegment: startSegment < 97 ? startSegment + 48 : null });
+    }
+    expect(ids.size).toBe(1);
+    expect(writes).toEqual(["storyboard.upsert-design", "storyboard.extend-design", "storyboard.extend-design"]);
+    expect(actions).toEqual(["nomi_operation_plan", "nomi_operation_plan", "preview"]);
   });
 
   it.each([

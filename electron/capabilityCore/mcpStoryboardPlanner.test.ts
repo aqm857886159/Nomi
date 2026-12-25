@@ -22,18 +22,47 @@ describe("desktop storyboard planner", () => {
       targetDurationSeconds: 300,
     });
     expect(result.shots).toHaveLength(20);
+    expect(new Set(result.shots.map(shot => shot.prompt)).size).toBe(20);
     expect(result.shots.every((shot) => shot.role === "shot" && shot.included === true)).toBe(true);
     expect(result.shots.reduce((sum, shot) => sum + (shot.durationSeconds ?? 0), 0)).toBe(300);
     expect(result.shots.every((shot) => shot.durationSeconds === 15)).toBe(true);
     expect(result.targetDurationSeconds).toBe(300);
   });
 
+  it.each([
+    { tiers: [6, 10], target: 18, expected: [6, 6, 6] },
+    { tiers: [6, 10], target: 19, expected: [10, 10] },
+    { tiers: [3, 5, 10], target: 13, expected: [10, 3] },
+    { tiers: [4, 6, 8], target: 12, expected: [6, 6] },
+  ])("finds the shortest supported total covering $target seconds on $tiers", ({ tiers, target, expected }) => {
+    const result = planStoryboardFromScript({
+      projectId: "project-1", scriptText: "Sunrise", targetDurationSeconds: target,
+      durationRangeFor: () => ({ min: Math.min(...tiers), max: Math.max(...tiers), enum: tiers }),
+    });
+    expect(result.shots.map(shot => shot.durationSeconds)).toEqual(expected);
+    expect(result.scriptBatch.durationSeconds).toBe(expected.reduce((sum, value) => sum + value, 0));
+  });
+
   it("keeps source prompts first when a single batch needs additional phases", () => {
     const result = planStoryboardFromScript({
       projectId: "project-1", scriptText: "日出。日落。", targetDurationSeconds: 60,
     });
-    expect(result.shots.map(shot => shot.prompt)).toEqual(["日出。", "日落。", "发展：日出。", "收束：日出。"]);
+    expect(result.shots.map(shot => shot.prompt)).toEqual(["日出。", "日落。", "发展：日出。", "收束：日落。"]);
     expect(result.scriptBatch).toMatchObject({ startSegment: 1, endSegment: 2, totalSegments: 2, hasMore: false });
+  });
+
+  it("attributes all 60 shots to their assigned sources across a 49-segment script", () => {
+    const segments = Array.from({ length: 49 }, (_, i) => `Scene ${i + 1}.`);
+    const request = { projectId: "project-1", scriptText: segments.join("\n"), targetDurationSeconds: 900 };
+    const first = planStoryboardFromScript(request);
+    expect(first.scriptBatch.nextStartSegment).toBe(41);
+    const last = planStoryboardFromScript({ ...request, startSegment: 41 });
+    expect(last.scriptBatch.hasMore).toBe(false);
+    const prompts = [...first.shots, ...last.shots].map(shot => shot.prompt);
+    expect(prompts).toHaveLength(60);
+    expect(new Set(prompts).size).toBe(60);
+    expect(prompts.filter(prompt => prompt.includes("：")).map(prompt => prompt.split("：")[1]))
+      .toEqual([5, 9, 14, 18, 23, 27, 32, 36, 41, 45, 49].map(i => segments[i - 1]));
   });
 
   it("reports a genuinely infeasible duration using the entire script", () => {
