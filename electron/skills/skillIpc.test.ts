@@ -41,8 +41,8 @@ describe("listSkillsForRenderer", () => {
   it("projects the writing packs' explicit choices without hiding analysis from the library", async () => {
     const { records } = await discoverSkillRecords([{ path: path.resolve("skills"), origin: "builtin" }]);
     const writing = projectSkillsForRenderer(records).filter(item => item.curation?.group.en === "Writing");
-    expect(writing.filter(item => item.rewriteInPlace === true)).toHaveLength(5);
-    expect(writing.filter(item => item.rewriteInPlace === false)).toHaveLength(7);
+    expect(writing.filter(item => item.rewriteInPlace === true)).toHaveLength(3);
+    expect(writing.filter(item => item.rewriteInPlace === false)).toHaveLength(9);
     expect(writing.find(item => item.name === "writer-review")?.rewriteInPlace).toBe(false);
     expect(writing.find(item => item.name === "writer-dialogue")?.rewriteInPlace).toBe(true);
   });

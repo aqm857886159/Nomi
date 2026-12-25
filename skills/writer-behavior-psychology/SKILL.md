@@ -4,7 +4,7 @@ description: 行为心理学编剧工具——把认知失调 / 依恋理论 / �
 metadata:
   nomi:
     selectable-in-workbench: true
-    rewrite-in-place: true
+    rewrite-in-place: false
     library:
       kind: skill
       title:
