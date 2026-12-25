@@ -12,6 +12,7 @@ import { enAgentResident, zhAgentResident } from '../../../i18n/locales/agentRes
 import { partitionResidentProposalFields } from './residentProposalDisplay'
 import { CAPABILITY_ALIAS_ENTRIES, CAPABILITY_CONTRACTS } from '../../../../electron/shared/agentCapabilities/registry'
 import { modelFacingToolSpecs, resolveModelToolCapabilityId } from '../../../../electron/shared/agentCapabilities/modelFacingToolRegistry'
+import { isTimelineTool } from '../../../../electron/shared/timeline/timelineTools'
 
 const translate = (key: string, options?: Record<string, unknown>): string => {
   if (!options) return key
@@ -38,9 +39,11 @@ describe('resident tool display projection', () => {
     const clashes: string[] = []
     for (const spec of modelFacingToolSpecs('internal')) {
       const said = `${readableToolName(translate, spec.name)} | ${readableToolSummary(translate, spec.name, {})}`
+      // 改时间轴的那几个是一回事：都叫「调整时间线」，改了哪几处由回执那几行说。
+      const thing = isTimelineTool(spec.name) ? 'timeline edits' : spec.name
       const other = seen.get(said)
-      if (other) clashes.push(`${other} = ${spec.name}`)
-      seen.set(said, spec.name)
+      if (other && other !== thing) clashes.push(`${other} = ${thing}`)
+      seen.set(said, thing)
     }
     expect(clashes).toEqual([])
   })
@@ -78,8 +81,12 @@ describe('resident tool display projection', () => {
     expect(readableToolName(translate, 'undo', { changeId: 'canvas:v1:receipt-1' })).toBe('agentResident.toolUndo')
     expect(readableToolSummary(translate, 'undo', { changeId: 'canvas:v1:receipt-1' })).toBe('agentResident.toolUndoCanvasSummary')
     expect(readableToolPreview(translate, 'undo', { changeId: 'canvas:v1:receipt-1' })).toBe('agentResident.toolUndoCanvasSummary')
-    expect(readableToolSummary(translate, 'undo', { changeId: 'timeline:v1:receipt-2', expectedRevision: 'r-2' })).toBe('agentResident.toolUndoTimelineSummary')
-    expect(readableToolName(translate, 'edit_timeline', { baseRevision: 'r-1', summary: 's', operations: [] })).toBe('agentResident.toolTimelineWrite')
+    expect(readableToolSummary(translate, 'undo', { changeId: 'timeline:v1:receipt-2' })).toBe('agentResident.toolUndoTimelineSummary')
+    // 没点名：撤的是哪一面等结果说；还不知道就不说，不猜成时间线。
+    expect(readableToolSummary(translate, 'undo', {})).toBe('')
+    expect(readableToolPreview(translate, 'undo', {})).toBe('agentResident.toolUndo')
+    expect(readableToolSummary(translate, 'undo', { undone: 'canvas' })).toBe('agentResident.toolUndoCanvasSummary')
+    expect(readableToolName(translate, 'edit_timeline', { operations: [] })).toBe('agentResident.toolTimelineWrite')
   })
 
   it('keeps the first layer compact while retaining generation intent', () => {

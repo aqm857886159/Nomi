@@ -36,7 +36,7 @@ const CANVAS_ACTION_LAYERS = {
   ungroup: 'edit', ungroupGroups: 'edit', deleteGroup: 'edit', moveNodeToGroup: 'edit',
   removeNodeFromGroup: 'edit', reorderGroup: 'edit',
   applyRunOutcome: 'fact:run', setNodeStatus: 'fact:run', dismissNodeError: 'fact:run', setNodeProgress: 'fact:run', appendNodeRun: 'fact:run',
-  trackNodeRun: 'fact:run', holdRunOutcome: 'fact:run', addNodeResult: 'fact:landing', landNodeContent: 'fact:landing',
+  trackNodeRun: 'fact:run', holdRunOutcome: 'fact:run', addNodeResult: 'fact:landing',
   restoreSnapshot: 'document', applyEventTail: 'document', undo: 'document', redo: 'document',
   applyExternalGraph: 'document', restoreGraph: 'document', restoreNodeFields: 'document',
 } as const satisfies Record<ActionName, CanvasActionLayer>

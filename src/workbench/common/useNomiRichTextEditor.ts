@@ -1,43 +1,17 @@
 import React from 'react'
 import { useEditor, useEditorState, type Editor, type JSONContent, type UseEditorOptions } from '@tiptap/react'
-import { createNodeFromContent, Extension, markInputRule, markPasteRule, selectionToInsertionEnd, type AnyExtension, type EditorOptions } from '@tiptap/core'
+import { createNodeFromContent, Extension, selectionToInsertionEnd, type EditorOptions } from '@tiptap/core'
 import { closeHistory } from '@tiptap/pm/history'
-import { Fragment, Slice } from '@tiptap/pm/model'
-import { Selection, TextSelection, type EditorState } from '@tiptap/pm/state'
-import StarterKit from '@tiptap/starter-kit'
+import { Fragment, Slice, type Node as ProseMirrorNode } from '@tiptap/pm/model'
+import { EditorState, Plugin, PluginKey, Selection, TextSelection } from '@tiptap/pm/state'
+import { Mapping } from '@tiptap/pm/transform'
 import Placeholder from '@tiptap/extension-placeholder'
-import { Highlight } from '@tiptap/extension-highlight'
-import { TaskItem, TaskList } from '@tiptap/extension-list'
-import { TableKit } from '@tiptap/extension-table'
 import { markdownToTiptapContent } from '../../../electron/shared/document/markdownToTiptap'
 import { sanitizePastedHtml } from './sanitizePastedHtml'
 import { PersistentSelectionExtension } from './persistentSelection'
 import { createControlledEditorSync, type ControlledEditorSync } from './controlledEditorSync'
-import { AiRewriteExtension, replaceWithBlocks } from '../creation/aiRewrite/rewriteSession'
-
-// ==高亮== 输入/粘贴规则：Tiptap 默认规则要求 `==` 前是行首或空白，中文「这是==重点==」
-// 无空格场景会失效；这里放宽为任意位置触发，对齐 ColaMD 的 `/==([^=]+)==/`。
-const HighlightWithZh = Highlight.extend({
-  addInputRules() {
-    return [markInputRule({ find: /==([^=]+)==$/, type: this.type })]
-  },
-  addPasteRules() {
-    return [markPasteRule({ find: /==([^=]+)==/g, type: this.type })]
-  },
-})
-
-/**
- * 正文认得哪些内容，只有这一份：文稿和画布文字节点都用它，没有「挂不挂」可选。
- * 少一种，TipTap 遇到它就把整篇换成空文档——画布节点曾经少挂三种，续写出表格后整篇变空（v0.25.1）。
- */
-export const RICH_TEXT_CONTENT_EXTENSIONS: AnyExtension[] = [
-  StarterKit,
-  HighlightWithZh,
-  TaskList,
-  // TipTap 画待办项时不带 data-type，勾选框会掉到字的上一行；这里补上，workbench.css 那几条才生效。
-  TaskItem.configure({ HTMLAttributes: { 'data-type': 'taskItem' } }),
-  TableKit,
-]
+import { AiRewriteExtension } from '../creation/aiRewrite/rewriteSession'
+import { RICH_TEXT_CONTENT_EXTENSIONS, replaceChanged, replaceWithBlocks, trimmedRange, type TextSpan } from './richTextContent'
 
 const EMPTY_EDITOR_PROPS: EditorOptions['editorProps'] = {}
 
@@ -66,12 +40,18 @@ export type NomiEditorOwner<V> = {
   subscribe: (onStoreChange: () => void) => () => void
   /** owner 此刻的值。值没变时必须返回同一个引用（useSyncExternalStore 的要求）。 */
   getSnapshot: () => V
-  /** 编辑器里的内容变了（创作者编辑）。`previous` 按需取：这次编辑之前的那一版。 */
-  write: (next: V, previous: () => V) => void
-  /** 此刻这一版是哪次运行写进来的；不是运行写的就不答。同一次运行一段一段写进来的，撤销一次全退。 */
-  landedRun?: () => string | undefined
+  /** 编辑器里的内容变了（创作者编辑）。`previous` 按需取：这次编辑之前的那一版；`mapping`：之前的位置到了现在的哪里。 */
+  write: (next: V, previous: () => V, mapping: Mapping) => void
+  /** 外面每写一次都是一整份（节点：一次运行落一次），退一步退一份。不给 = 可能一截一截长出来（引导在稿子里逐字写），挨着的几截算一份。 */
+  wholeWrites?: { followEnd: () => boolean }
+  /** 一笔逐字回放的逻辑起点。按键、普通远端写入和其它稿子仍按各自的事务时间计算。 */
+  externalWriteStart?: () => number | undefined
+  /** 正在回放时的原文。即使实例在中途重建，已播前缀也走下方的外部写入事务。 */
+  replayBaseline?: () => V | undefined
   /** 要让撤销记录活过实例的才给（文稿）。按那一版值的对象记：值换过就认不到；没人再用那个对象，记录跟着回收。 */
   leftUndo?: WeakMap<object, EditorState>
+  /** 编辑器没开着时，此刻的值整个换掉过原来的：换之前的那一版。实例出生时补成一个撤销步，退一步就是它。 */
+  replaced?: () => V | undefined
 }
 
 /** owner 的读口（谁的字、subscribe / getSnapshot）：宿主一层层往下交，到编辑器那一层再配上写口。 */
@@ -99,14 +79,34 @@ type NomiTiptapEditorOptions<V> = {
   editable?: boolean
   onSelectionUpdate?: EditorOptions['onSelectionUpdate']
   /**
-   * 外部写入落进**正在聚焦**的编辑器后，把光标放回原来的位置（按新文档长度截）。不开 = TipTap 默认（落到写入内容之后）。
+   * 外部写入以后，光标和选区留在原来的字上。不开 = 落到写入内容之后。
    * 文稿编辑器开（Agent / AI 往正在写的文稿里写，光标不跳）；提示词框维持原样不开。
    */
   keepSelectionOnExternalWrite?: boolean
 }
 
-/** 这一笔是谁写的。创作者打的字不标；标的是同一个，才算同一次写进来的。 */
+/** 这一笔是谁写的。创作者打的字不标；标的是同一个，才算同一份。 */
 const WRITER = 'nomiWriter'
+
+/**
+ * 表格、待办和代码块后面的空段由 StarterKit 的 TrailingNode 自动补。
+ * 同一笔 applyTransaction 中，等它补完再取落点，视图只更新一次，不会先把光标交给最后一个单元格。
+ */
+const followEnd = new PluginKey('followWriteEnd')
+const FollowWriteEnd = Extension.create({
+  name: 'followWriteEnd',
+  priority: 90, // 在 TrailingNode（默认 100）之后
+  addProseMirrorPlugins() {
+    return [new Plugin({
+      key: followEnd,
+      appendTransaction(transactions, _before, state) {
+        if (!transactions.some((tr) => tr.getMeta(followEnd))) return null
+        // 预览已跟到底，或创作者已上翻。定稿只放光标，保留眼前那一行。
+        return state.tr.setSelection(Selection.atEnd(state.doc))
+      },
+    })]
+  },
+})
 
 /**
  * 写的人换了，下一笔就另起一个撤销步：外面写进来的和创作者前后打的字，退的时候各退各的。
@@ -125,13 +125,42 @@ const UndoStepPerWriter = Extension.create<object, { last: unknown }>({
   },
 })
 
-/** 受控内容按编辑器 schema 解析后，是否与当前文档结构相同。解析不了（非法内容）按「不同」处理。 */
-function docsAreEqual(editor: Editor, content: JSONContent): boolean {
+/**
+ * 重做到头再按，什么都不变。Windows 开着大写锁定时，Ctrl+Shift+Z 给的键值是小写 z：
+ * 重做没有下一步就不接这一下，键位表会接着去找不带 Shift 的那条，变成撤销，退掉最后一个字。
+ */
+const RedoStopsAtEnd = Extension.create({
+  name: 'redoStopsAtEnd',
+  priority: 110, // 在 UndoRedo（默认 100）之前
+  addKeyboardShortcuts() {
+    const redo = () => {
+      this.editor.commands.redo()
+      return true
+    }
+    return { 'Shift-Mod-z': redo, 'Shift-Mod-я': redo, 'Mod-y': redo }
+  },
+})
+
+/** owner 的内容按编辑器自己的 schema 读成文档；有这一版不认识的格式就是 null。 */
+function readDoc({ schema }: Editor, content: JSONContent): ProseMirrorNode | null {
   try {
-    return editor.schema.nodeFromJSON(content).eq(editor.state.doc)
+    const doc = schema.nodeFromJSON(content)
+    doc.check()
+    return doc
   } catch {
-    return false
+    return null
   }
+}
+
+/** 换掉的那一刻编辑器没开着：从换之前的那一版写到现在这一版，和开着时写进来的一样是一个撤销步。 */
+function stateAfterReplacing(editor: Editor, before: JSONContent, truth: JSONContent): EditorState | undefined {
+  const [doc, now] = [readDoc(editor, before), readDoc(editor, truth)]
+  if (!doc || !now) return undefined
+  const state = EditorState.create({ doc, plugins: editor.extensionManager.plugins })
+  const { tr } = state
+  replaceChanged(tr, now)
+  const replaced = state.apply(tr.setSelection(Selection.atStart(tr.doc)))
+  return replaced.apply(closeHistory(replaced.tr))
 }
 
 /**
@@ -173,8 +202,8 @@ export function useNomiTiptapEditor<V>(options: NomiTiptapEditorOptions<V>, deps
 
   const editor = useEditor(
     {
-      extensions: [...extensions, UndoStepPerWriter],
-      // 认不认得由 TipTap 自己查：出生时发 contentError，之后的 setContent 直接抛。
+      extensions: [...extensions, RedoStopsAtEnd, UndoStepPerWriter, ...(owner.wholeWrites ? [FollowWriteEnd] : [])],
+      // 出生时认不认得由 TipTap 自己查，发 contentError；之后写进来的由 readDoc 查。
       enableContentCheck: true,
       onContentError: ({ editor: current }) => { if (!current.isInitialized) unreadRef.current = current },
       editorProps,
@@ -183,10 +212,14 @@ export function useNomiTiptapEditor<V>(options: NomiTiptapEditorOptions<V>, deps
       ...(onSelectionUpdate === undefined ? {} : { onSelectionUpdate }),
       onBeforeCreate: ({ editor: created }) => {
         ownerRef.current = nextOwnerRef.current
-        const truth = ownerRef.current.getSnapshot()
+        const baseline = ownerRef.current.replayBaseline?.()
+        const truth = baseline ?? ownerRef.current.getSnapshot()
         created.setOptions({ content: codecRef.current.toDoc(truth, created.schema) })
         sync.reset(codecRef.current.keyOf(truth))
+        if (baseline !== undefined) return
+        const replaced = ownerRef.current.replaced?.()
         const left = ownerRef.current.leftUndo?.get(truth as object)
+          ?? (replaced && stateAfterReplacing(created, codecRef.current.toDoc(replaced, created.schema), codecRef.current.toDoc(truth, created.schema)))
         if (!left) return
         // 撤销记录里的字属于留下它的那份 schema，新实例沿用同一份才接得上。
         created.schema = created.extensionManager.schema = left.schema
@@ -195,17 +228,20 @@ export function useNomiTiptapEditor<V>(options: NomiTiptapEditorOptions<V>, deps
       onUnmount: ({ editor: gone }) => {
         const { leftUndo, getSnapshot } = ownerRef.current
         const truth = getSnapshot()
-        if (!leftUndo || !docsAreEqual(gone, codecRef.current.toDoc(truth, gone.schema))) return
+        if (!leftUndo || !readDoc(gone, codecRef.current.toDoc(truth, gone.schema))?.eq(gone.state.doc)) return
         // 只留撤销记录：选区、改写会话这些不跟着回来。
         const plugins = gone.state.plugins.filter((plugin) => (plugin as unknown as { key: string }).key === 'history$')
         const { tr } = gone.state
         leftUndo.set(truth as object, gone.state.apply(tr.setSelection(Selection.atStart(tr.doc))).reconfigure({ plugins }))
       },
-      onUpdate: ({ editor: current, transaction }) => {
+      onUpdate: ({ editor: current, transaction, appendedTransactions }) => {
         if (!transaction.docChanged) return
         const { fromDoc, keyOf } = codecRef.current
         const next = fromDoc(current.getJSON())
-        if (sync.emit(keyOf(next))) ownerRef.current.write(next, () => fromDoc(transaction.before.toJSON() as JSONContent))
+        if (sync.emit(keyOf(next))) {
+          const mapping = new Mapping([transaction, ...appendedTransactions].flatMap((tr) => tr.mapping.maps))
+          ownerRef.current.write(next, () => fromDoc(transaction.before.toJSON() as JSONContent), mapping)
+        }
       },
       ...NOMI_TIPTAP_EDITOR_OPTIONS,
     } satisfies UseEditorOptions,
@@ -222,37 +258,33 @@ export function useNomiTiptapEditor<V>(options: NomiTiptapEditorOptions<V>, deps
   const valueKey = codec.keyOf(value)
   const keepSelectionRef = React.useRef(keepSelectionOnExternalWrite)
   keepSelectionRef.current = keepSelectionOnExternalWrite
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
     if (!isEditorReady(editor)) return
     const truth = ownerRef.current.getSnapshot()
     if (!sync.receive(codecRef.current.keyOf(truth))) return
-    const doc = codecRef.current.toDoc(truth, editor.schema)
-    // owner 回流的是「同一篇文档的另一种写法」（键序 / 空段落省不省 content 不同，字符串比不等）时，
-    // 这不是外部改写：再 setContent 只会往撤销栈里压一条看不见的等价记录。按文档结构比，相等就什么都不做。
-    if (docsAreEqual(editor, doc)) return
-    const previousSelection = editor.state.selection
-    // 外部写入（切节点 / AI / Agent 写入 / 撤销）是 owner 的值，不是用户编辑：不发 update，不回写。
+    const doc = readDoc(editor, codecRef.current.toDoc(truth, editor.schema))
     const wasUnread = unreadRef.current === editor
-    const writer = ownerRef.current.landedRun?.() ?? ''
-    try {
-      editor.chain().setContent(doc, { emitUpdate: false }).command(({ tr }) => {
-        tr.setMeta(WRITER, writer)
-        // 同一次运行一段一段写进来，一律记同一刻，隔多久都是一步。
-        if (writer) tr.setTime(1)
-        return true
-      }).run()
-      unreadRef.current = null
-    } catch {
-      unreadRef.current = editor
-    }
-    if (wasUnread !== (unreadRef.current === editor)) refresh()
-    if (unreadRef.current !== editor && keepSelectionRef.current && editor.isFocused) {
-      const maxPosition = editor.state.doc.content.size
-      editor.commands.setTextSelection({
-        from: Math.min(previousSelection.from, maxPosition),
-        to: Math.min(previousSelection.to, maxPosition),
-      })
-    }
+    unreadRef.current = doc ? null : editor
+    if (wasUnread === Boolean(doc)) refresh()
+    // owner 回流的是「同一篇文档的另一种写法」（键序 / 空段落省不省 content 不同，字符串比不等）时，
+    // 这不是外部改写：再写一遍只会往撤销栈里压一条看不见的等价记录。按文档结构比，相等就什么都不做。
+    if (!doc || doc.eq(editor.state.doc)) return
+    // 外部写入（切节点 / AI / Agent 写入 / 撤销）是 owner 的值，不是用户编辑：不发 update，不回写。
+    editor.commands.command(({ tr }) => {
+      const picked = tr.selection.content()
+      const started = ownerRef.current.externalWriteStart?.()
+      // 在段落外插入下一段和在上一段末输入，位置隔着一个结束标记。
+      // 预置回放在同一范围更新，避免历史把换段看作另一笔。普通写入仍只替换差异。
+      if (started === undefined) replaceChanged(tr, doc)
+      else tr.replaceWith(0, tr.doc.content.size, doc.content).setTime(started)
+      if (ownerRef.current.wholeWrites?.followEnd()) tr.setMeta(followEnd, true)
+      else if (!keepSelectionRef.current) tr.setSelection(Selection.atEnd(tr.doc))
+      // 选着的那段字换掉了就不再选着，光标落到它后面：接着打字不会把刚写好的抹掉。
+      else if (!picked.eq(tr.selection.content())) tr.setSelection(Selection.near(tr.doc.resolve(tr.selection.to), -1))
+      tr.setMeta('preventUpdate', true)
+      tr.setMeta(WRITER, ownerRef.current.wholeWrites ? Symbol('whole') : started ?? '')
+      return true
+    })
   }, [editor, valueKey, sync])
 
   return unreadRef.current === editor ? null : editor
@@ -290,10 +322,8 @@ export function isEditorReady(editor: Editor | null): editor is Editor {
   return Boolean(editor && !editor.isDestroyed)
 }
 
-function readSelectedText(editor: Editor): string {
-  const { from, to, empty } = editor.state.selection
-  if (empty || from === to) return ''
-  return editor.state.doc.textBetween(from, to, '\n').trim()
+function readSelection({ state: { doc, selection } }: Editor): TextSpan | null {
+  return trimmedRange(doc, selection.from, selection.to)
 }
 
 /** 文稿的编解码：值就是 TipTap JSON，比较键是它的 JSON 串。 */
@@ -320,8 +350,8 @@ export function useNomiRichTextEditor(options: {
   sanitizePaste?: boolean
   /** Keep a selected creation range visibly marked while a sibling surface owns focus. */
   persistentSelection?: boolean
-  /** Fires on selection change with the selected plain text (empty when none). */
-  onSelectionChange?: (text: string) => void
+  /** 选区变了：选中的那段字和它的位置；没选就是 null。 */
+  onSelectionChange?: (selection: TextSpan | null) => void
 }): { editor: Editor | null; tools: NomiRichTextTools } {
   const {
     owner,
@@ -351,10 +381,15 @@ export function useNomiRichTextEditor(options: {
       // 列表的样式写在这里，不写全局 CSS：Tailwind 的 preflight 把 ul / ol 的 list-style 清成 none，
       // 之前全局 CSS 只补了缩进没补符号——点「无序 / 有序列表」只看到整段右移，像没生效（2026-10-23 用户实测）。
       // 待办列表（ul[data-type=taskList]）在 workbench.css 里以更高优先级去掉符号。
-      attributes: { class: 'workbench-editor__content [&_ul]:mb-3.5 [&_ul]:pl-6 [&_ul]:list-disc [&_ol]:mb-3.5 [&_ol]:pl-6 [&_ol]:list-decimal' },
+      attributes: {
+        class: 'workbench-editor__content [&_ul]:mb-3.5 [&_ul]:pl-6 [&_ul]:list-disc [&_ol]:mb-3.5 [&_ol]:pl-6 [&_ol]:list-decimal',
+        // 只读的也要接得住键盘：prosemirror-view 被点时会让别处松开键盘、拦掉浏览器默认动作，自己又接不住，
+        // 键盘就掉到页面上，在画布里按退格删的是整张卡。
+        ...(editable ? {} : { tabindex: '-1' }),
+      },
       transformPastedHTML: sanitizePaste ? (html: string) => sanitizePastedHtml(html) : undefined,
     }),
-    [sanitizePaste],
+    [editable, sanitizePaste],
   )
 
   // 首填、重建后再填、防回写都在入口里（useNomiTiptapEditor）；这里只交 owner 与编解码。
@@ -366,7 +401,7 @@ export function useNomiRichTextEditor(options: {
       extensions,
       editorProps,
       onSelectionUpdate: ({ editor: current }) => {
-        onSelectionChangeRef.current?.(readSelectedText(current))
+        onSelectionChangeRef.current?.(readSelection(current))
       },
       keepSelectionOnExternalWrite: true,
     },
@@ -380,7 +415,7 @@ export function useNomiRichTextEditor(options: {
   const tools = React.useMemo<NomiRichTextTools>(() => {
     return {
       readFullText: () => (isEditorReady(editor) ? editor.getText({ blockSeparator: '\n' }).trim() : ''),
-      readSelectionText: () => (isEditorReady(editor) ? readSelectedText(editor) : ''),
+      readSelectionText: () => (isEditorReady(editor) ? readSelection(editor)?.text ?? '' : ''),
       applyAtRange: (text, range) => {
         if (!isEditorReady(editor)) return null
         const blocks = Fragment.from(createNodeFromContent(markdownToTiptapContent(text), editor.schema))

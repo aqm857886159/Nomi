@@ -75,7 +75,7 @@ describe("意图表：每个入口的默认只在这一张表里", () => {
 
 describe("规划：成员、补参考、分波", () => {
   const facts = (items: ScopeItemFacts[], edges: Array<[string, string]> = []): ScopeFacts => ({
-    items, edges: edges.map(([source, target]) => ({ source, target })),
+    items, edges: edges.map(([source, target]) => ({ source, target, gives: "reference" })),
   });
 
   it("成员 = 默认勾上的行；灰行 / 默认不勾的在 rows 里、不在 members 里", () => {
@@ -99,7 +99,7 @@ describe("规划：成员、补参考、分波", () => {
 });
 
 describe("缩范围：一律再问主人，不从旧波次里删", () => {
-  const graph: ScopeFacts = { items: [item("A"), item("B")], edges: [{ source: "A", target: "B" }] };
+  const graph: ScopeFacts = { items: [item("A"), item("B")], edges: [{ source: "A", target: "B", gives: "reference" }] };
 
   it("剔掉没结果的上游 → 下游拦下「等上游」（旧做法从波次里删 A，B 照跑、缺参考）", () => {
     const plan = planGenerationScope({ intent: "group", selection: ["A", "B"], facts: graph });

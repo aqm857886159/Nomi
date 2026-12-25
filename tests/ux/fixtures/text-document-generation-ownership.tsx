@@ -9,6 +9,7 @@ import { generationCanvasSnapshotSchema } from '../../../src/workbench/generatio
 import { createProjectSessionTestHarness } from '../../../src/workbench/project/projectSessionTestHarness'
 import { generateText, docToPlainText } from '../../../src/workbench/generationCanvas/runner/textActions'
 import { captureApprovedGenerationInputs } from '../../../src/workbench/generationCanvas/runner/runProjectDelivery'
+import { runGenerationNode } from '../../../src/workbench/generationCanvas/runner/generationRunController'
 import '@mantine/core/styles.css'
 
 const session = createProjectSessionTestHarness()
@@ -17,17 +18,18 @@ const store = useGenerationCanvasStore.getState()
 store.restoreSnapshot({ nodes: [], edges: [], groups: [], selectedNodeIds: [] })
 const text = store.addNode({ kind: 'text', prompt: 'rewrite selected phrase' })
 const image = store.addNode({ kind: 'image', prompt: 'illustrate text' })
-store.updateNode(text.id, {
-  contentJson: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Keep OLD tail' }] }] },
-  meta: { modelVendor: 'v', modelKey: 'm', textGenMode: 'rewrite' },
-})
+store.writeNodeBody(text.id, { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Keep OLD tail' }] }] })
+store.updateNode(text.id, { meta: { modelVendor: 'v', modelKey: 'm', textGenMode: 'rewrite' } })
 store.connectNodes(text.id, image.id, 'reference')
-let beforeApplyRevision = -1
 let mount = 0
 let savedGraph = ''
 let check: ReturnType<typeof captureApprovedGenerationInputs>
+const bodiesSeen: string[] = []
 // Observe the same persisted-change boundary as project saving; JSON/schema round trip is controlled storage.
 useGenerationCanvasStore.subscribe((state, previous) => {
+  const node = state.nodes.find(candidate => candidate.id === text.id)
+  const seen = `${docToPlainText(node?.contentJson)}${node?.result ? ' + result' : ''}`
+  if (bodiesSeen.at(-1) !== seen) bodiesSeen.push(seen)
   if (state.persistRevision === previous.persistRevision) return
   savedGraph = JSON.stringify(generationCanvasSnapshotSchema.parse(state))
 })
@@ -36,9 +38,8 @@ function snapshot() {
   const state = useGenerationCanvasStore.getState()
   const node = state.nodes.find(candidate => candidate.id === text.id)!
   return {
-    persistRevision: state.persistRevision, beforeApplyRevision,
-    text: docToPlainText(node.contentJson), selection: node.meta?.textGenSelection,
-    pending: node.meta?.textPendingSelectionApply, result: node.result,
+    bodiesSeen: [...bodiesSeen],
+    text: docToPlainText(node.contentJson), selection: node.meta?.textGenSelection, result: node.result,
     appliedRun: node.runs?.find(run => run.resultId === node.result?.id),
   }
 }
@@ -64,25 +65,19 @@ Object.assign(window, { textOwnership: {
     editor.commands.setTextSelection(ranges[0])
     return { screen: window.getSelection()?.toString() ?? '', stored: snapshot().selection }
   },
-  prepare() {
-    check = captureApprovedGenerationInputs([text.id, image.id])
-    useGenerationCanvasStore.getState().appendNodeRun(text.id, {
-      id: 'approved-text-run', status: 'queued', projectId: target.projectId, startedAt: 1, updatedAt: 1,
-    })
-    check(useGenerationCanvasStore.getState(), text.id)
-  },
   async generate() {
-    const node = useGenerationCanvasStore.getState().nodes.find(candidate => candidate.id === text.id)!
-    const [result] = await generateText(node, {
-      projectTarget: target,
-      runTask: async () => ({
-        id: 'rewrite-task', kind: 'chat', status: 'succeeded', assets: [],
-        raw: { choices: [{ message: { content: 'NEW' } }] },
+    check = captureApprovedGenerationInputs([text.id, image.id])
+    await runGenerationNode(text.id, {
+      target,
+      assertApprovedInputs: check,
+      executor: (node, context) => generateText(node, {
+        ...context,
+        runTextStream: async (_vendor, _request, _project, { onDelta }) => {
+          onDelta?.('NEW')
+          return { id: 'rewrite-task', kind: 'chat', status: 'succeeded', assets: [], raw: { choices: [{ message: { content: 'NEW' } }] } }
+        },
       }),
     })
-    // Same as the run controller: a result lands with the number of the run that produced it.
-    useGenerationCanvasStore.getState().addNodeResult(text.id, result, undefined, 'approved-text-run')
-    beforeApplyRevision = useGenerationCanvasStore.getState().persistRevision
   },
   reopen() {
     const saved = generationCanvasSnapshotSchema.parse(JSON.parse(savedGraph))

@@ -277,7 +277,7 @@ function commands(file, fact, input, problems, handedOff) {
   } else if (file === 'evals/agent-editing/run.mjs') {
     const smoke = ' --stage smoke --approval-mode request --single-cap-usd .38 --stage-cap-usd .50'
     add('eval-rehearsal', node + ' --dry-run',
-      '核对 artifacts/agent-editing/fixture-full-*/report.json 的 complete=true、零调用和零花费，request 与 direct 各 18 项符合预期分桶，回执与撤销均为模拟',
+      '核对 artifacts/agent-editing/fixture-full-*/report.json 的 complete=true、零调用和零花费，request 与 direct 每一题都符合预期分桶，回执与撤销均为模拟',
       { mode: 'fixture', build: false })
     add('eval-rehearsal', node + ' --dry-run --ui' + smoke,
       '核对 artifacts/agent-editing/loopback-smoke-*/report.json 的 complete=true 和零花费，逐项查 T02、T07 的可见回执与撤销，N01 追问且时间轴不变',

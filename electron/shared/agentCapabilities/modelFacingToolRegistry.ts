@@ -57,7 +57,8 @@ export const MODEL_FACING_TOOL_SPECS: readonly ModelFacingToolSpec[] = collectSp
 /** Resolve current model names and external aliases through their actual descriptor owners. */
 export function resolveModelToolCapabilityId(name: string, args?: unknown): string | undefined {
   const spec = MODEL_FACING_TOOL_SPECS.find(candidate => candidate.name === name);
-  return spec ? modelToolCapabilityId(spec, args) : resolveCapabilityAlias(name)?.contract.id;
+  // 老对话里存着的 `edit_timeline` 只还要一个名字：面板照旧显示「调整时间线」，不能再调用。
+  return spec ? modelToolCapabilityId(spec, args) : resolveCapabilityAlias(name)?.contract.id ?? (name === "edit_timeline" ? "timeline.write" : undefined);
 }
 
 /**

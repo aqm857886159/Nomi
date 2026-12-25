@@ -1,0 +1,29 @@
+{
+  "name": "官网剪辑课各语言版本的时间轴",
+  "subject": "site.lesson-timeline",
+  "lifecycle": "projection",
+  "authority_kind": "decision",
+  "trust_domain": "tooling",
+  "fact_kind": "projection",
+  "migration_status": "converged",
+  "owner": {
+    "path": "scripts/marketing/watch-pages.mjs",
+    "symbol": "lessonTimeline"
+  },
+  "write_api": [
+    {
+      "path": "scripts/marketing/watch-pages.mjs",
+      "symbol": "lessonTimeline"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "scripts/marketing/watch-pages.node-test.mjs",
+  "allowed_consumers": [
+    "scripts/marketing/features.mjs",
+    "scripts/marketing/llms.mjs",
+    "scripts/marketing/pages.mjs",
+    "scripts/build-marketing-site.mjs"
+  ],
+  "since": "2026-12-25",
+  "notes": "课程表为每个剪法分别记录时间码、停顿和章节。lessonTimeline 校验本语言的字幕与边界，统一派生片长、结束时间和章节偏移。播放器、逐句回放、WebVTT、Clip 和入口只使用这份投影。切换语言时按同一情节定位。页面清单仍归 site.page-list。"
+}

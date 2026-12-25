@@ -8,7 +8,7 @@ import i18n from '../i18n'
 const dialogMocks = vi.hoisted(() => {
   // 让 @radix-ui/react-use-layout-effect 在模块加载期识别到浏览器宿主并绑定真实 React.useLayoutEffect。
   if (typeof globalThis.document === 'undefined') {
-    ;(globalThis as unknown as Record<string, unknown>).document = { documentElement: { lang: '' } }
+    ;(globalThis as unknown as Record<string, unknown>).document = { documentElement: { lang: '', style: {} } }
   }
   return {
     confirmDialog: vi.fn(async () => true),
