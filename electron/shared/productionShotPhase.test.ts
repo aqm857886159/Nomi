@@ -8,6 +8,7 @@ import {
   productionShotIdForNode,
 } from './productionShotPhase'
 import { decideShotClaim } from './decideShotClaim'
+import { currentShotAttempt, shotCountsTowardBatch } from './productionShotJobs'
 import { applyProductionCommand } from '../productionRun/productionRunReducer'
 import type { ProductionGenerationPlan, ProductionJob, ProductionJobStatus, ProductionRun, ProductionRunStatus, ProductionRunStopReason } from '../productionRun/productionRunTypes'
 
@@ -375,5 +376,28 @@ describe('decideShotClaim — durable matrix regressions', () => {
     expect(decideShotClaim(r, 's1', 'canvas').reason).toBe('canvas_detached')
     r.jobs[0].status = 'polling'
     expect(decideShotClaim(r, 's1', 'canvas').holder).toBe('production')
+  })
+
+  it.each(['ready', 'adopted'] as const)('rejected rework over prior %s preserves batch count and done phase while keeping max attempt', (priorStatus) => {
+    const prior = job('s1', priorStatus, { jobId: 'job-s1-a1', attempt: 1 })
+    const rejected = job('s1', 'detached', { jobId: 'job-s1-a2', attempt: 2, errorCode: 'production_gate_rejected' })
+    const r = run({ shots: [{ shotId: 's1' }], jobs: [prior, rejected] })
+    expect(shotCountsTowardBatch(r, r.generationPlan!.shots![0])).toBe(true)
+    expect(deriveProductionShotState(r, 's1')).toMatchObject({ phase: 'done', job: prior })
+    expect(currentShotAttempt(r, 's1')).toBe(2)
+  })
+
+  it('does not mask non-rework detach or an intervening failed attempt behind an earlier ready job', () => {
+    const prior = job('s1', 'ready', { jobId: 'job-s1-a1', attempt: 1 })
+    const claimed = job('s1', 'detached', { jobId: 'job-s1-a2', attempt: 2, errorCode: 'canvas_claimed' })
+    const claimedRun = run({ shots: [{ shotId: 's1' }], jobs: [prior, claimed] })
+    expect(shotCountsTowardBatch(claimedRun, claimedRun.generationPlan!.shots![0])).toBe(false)
+    expect(deriveProductionShotState(claimedRun, 's1')).toBeNull()
+
+    const failed = job('s1', 'needs_attention', { jobId: 'job-s1-a2', attempt: 2, errorCode: 'provider_task_failed' })
+    const rejected = job('s1', 'detached', { jobId: 'job-s1-a3', attempt: 3, errorCode: 'production_gate_rejected' })
+    const failedRun = run({ shots: [{ shotId: 's1' }], jobs: [prior, failed, rejected] })
+    expect(shotCountsTowardBatch(failedRun, failedRun.generationPlan!.shots![0])).toBe(false)
+    expect(deriveProductionShotState(failedRun, 's1')).toBeNull()
   })
 })

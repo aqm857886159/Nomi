@@ -72,4 +72,19 @@ describe('MCP 素材导入的拒绝路径', () => {
     expect(importLocalFile.mock.calls[0][0]).toMatchObject({ projectId: project.id, kind: 'imported' })
     expect(importLocalFile.mock.calls[0][1]).toEqual({ allowSourcePath: true })
   })
+
+  it('收下了但文件只有前半段能播：这句提醒跟着回执给到外部助手，没有提醒时不多出这一格', async () => {
+    const { createNamedProject, importProjectAsset } = await loadCore()
+    const project = createNamedProject('半截视频')
+    const source = path.join(projectsRoot, 'clip.mp4')
+    fs.writeFileSync(source, Buffer.alloc(2048, 7))
+    const landed = {
+      id: 'clip', name: 'clip.mp4',
+      data: { url: `nomi-local://asset/${project.id}/clip.mp4`, size: 2048, contentType: 'video/mp4', contentHash: 'sha256:clip' },
+    }
+    importLocalFile.mockResolvedValueOnce({ ...landed, warning: '这个文件只有前半段能播' }).mockResolvedValueOnce(landed)
+
+    await expect(importProjectAsset({ projectId: project.id, path: source })).resolves.toMatchObject({ assetId: 'clip', warning: '这个文件只有前半段能播' })
+    expect(await importProjectAsset({ projectId: project.id, path: source })).not.toHaveProperty('warning')
+  })
 })

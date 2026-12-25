@@ -119,7 +119,7 @@ export async function executeSynchronousAudioOperation(input: {
     built.query,
     built.body,
     input.signal,
-    { maxResponseBytes: MAX_SYNCHRONOUS_AUDIO_BYTES },
+    { maxResponseBytes: MAX_SYNCHRONOUS_AUDIO_BYTES, paidSubmit: true },
   );
   if (input.taskId) checkpointAudioResponse({ vendor: input.vendor, model: input.model, modeId: input.request.kind, taskId: input.taskId, bytes: response.bytes,
     audio: { contentType: response.contentType, codec: input.operation.audioResponse, format: audioFormatFromWire(built.body, built.query) } });
