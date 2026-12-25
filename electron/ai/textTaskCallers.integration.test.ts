@@ -88,7 +88,7 @@ describe.each(CALLERS)("$id", (caller) => {
     // 一次性门的错误由 Electron 再包一层「Error invoking remote method …」，人话照样在里面。
     expect(textTaskFailureText(new Error(seen.error))).toContain(desktopT("textTask.streamCut"));
     expect(textTaskFailureText(new Error(seen.error)).toLowerCase()).not.toContain("terminated");
-    expect(rendererFailureKind(seen.error)).toBe("network");
+    expect(rendererFailureKind(seen.error)).toBe("no-complete-reply");
   });
 
   it("流结束却没有 finish_reason（D3，协调 10-21 定：算失败）", async () => {

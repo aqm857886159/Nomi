@@ -175,7 +175,8 @@ export function importBrowserAssetsToGenerationCanvas(
       const node = store.addNode({
         kind: 'text',
         title: asset.title.replace(/\.[^.]+$/, '') || i18n.t('generationCommon.defaultTitles.prompt'),
-        prompt,
+        // 拖进来的字就是正文。文字卡的 prompt 是「要怎么改」，他还没写。
+        prompt: '',
         position: positions[index],
         categoryId: options.categoryId,
         exactPosition: true,

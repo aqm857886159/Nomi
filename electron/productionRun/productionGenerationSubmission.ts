@@ -484,10 +484,15 @@ export function createProductionGenerationSubmission(deps: ProductionGenerationS
       const observedAt = next.lastPoll!.observedAt;
       const statusChanged = currentJob.providerStatus !== providerStatus;
       const nextStatus = statusClass === "pending" ? "polling" : statusClass === "failed" || statusClass === "unknown" ? "needs_attention" : currentJob.status;
-      const failure = statusClass === "failed" ? taskFailureMessageFromResponse(next.lastPoll!.raw, null) : "";
+      const raw = next.lastPoll!.raw;
+      const result = statusClass === "failed" ? localizedCanvasResult(currentJob.provider, raw) : undefined;
+      // 只把本地校验器在同一笔任务上给出的诊断原样落账。供应商原文仍走安全投影。
+      const retrieval = result?.errorCode === OUTPUT_RETRIEVAL_FAILED && result.id === currentJob.providerTaskId && result.error;
+      const failure = statusClass === "failed" && !retrieval ? taskFailureMessageFromResponse(raw, null) : "";
       const patch = { providerStatus, lastPollAt: observedAt,
         ...(statusChanged ? { lastVendorStateChangeAt: observedAt } : {}),
-        ...(statusClass === "failed" ? { errorCode: "provider_task_failed", errorMessage: isReferenceFetchRefusal({ text: failure }) ? failure : polledFailureMessage(failure) }
+        ...(retrieval ? { errorCode: OUTPUT_RETRIEVAL_FAILED, errorMessage: retrieval }
+          : statusClass === "failed" ? { errorCode: "provider_task_failed", errorMessage: isReferenceFetchRefusal({ text: failure }) ? failure : polledFailureMessage(failure) }
           : statusClass === "unknown" ? { errorCode: "provider_status_unknown", errorMessage: "供应商返回了未识别的任务状态，需要人工核对" } : {}),
       };
       if (statusClass !== "pending" || statusChanged || nextStatus !== currentJob.status) command(current, nextStatus === currentJob.status ? "job.patch" : "job.status", {

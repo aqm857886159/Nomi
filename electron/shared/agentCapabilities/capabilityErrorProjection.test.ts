@@ -8,6 +8,7 @@ import {
   sanitizeCapabilityErrorText,
 } from "./capabilityErrorProjection";
 import { buildToolErrorOutcome } from "../../capabilityCore/mcpToolErrorResults";
+import { TIMELINE_TOOLS } from "../timeline/timelineTools";
 import { enLibraries, zhLibraries } from "../../../src/i18n/locales/libraries";
 
 describe("capabilityErrorProjection (single owner for model semantics & MCP projection)", () => {
@@ -17,6 +18,7 @@ describe("capabilityErrorProjection (single owner for model semantics & MCP proj
       "timeline_plan_invalid",
       "move_overlap",
       "stale_revision",
+      "timeline_edited_since_seen",
       "clip_not_found",
       "text_clip_not_found",
       "media_not_found",
@@ -34,8 +36,8 @@ describe("capabilityErrorProjection (single owner for model semantics & MCP proj
           ? [{ path: "operations.0.startFrame", code: "move_overlap", message: "Overlaps clip-b at frame 24" }]
           : undefined,
       });
-      const mcpZh = buildToolErrorOutcome("edit_timeline", Object.assign(new Error(code), { code }), "zh-CN");
-      const mcpEn = buildToolErrorOutcome("edit_timeline", Object.assign(new Error(code), { code }), "en");
+      const mcpZh = buildToolErrorOutcome("move_clips", Object.assign(new Error(code), { code }), "zh-CN");
+      const mcpEn = buildToolErrorOutcome("move_clips", Object.assign(new Error(code), { code }), "en");
 
       expect(hasCapabilityErrorProjection(code)).toBe(true);
       expect(capabilityProjectionSpecFor(code)).toBeDefined();
@@ -77,7 +79,7 @@ describe("capabilityErrorProjection (single owner for model semantics & MCP proj
       expect(buildToolErrorOutcome("write_script", Object.assign(new Error("x"), { code: "document_position_unavailable" }), locale).text).toContain('where="end"');
     }
 
-    expect(inferTargetSurfaceForTool("edit_timeline")).toBe("preview");
+    for (const name of [...Object.keys(TIMELINE_TOOLS), "read_timeline", "undo_timeline_edit"]) expect(inferTargetSurfaceForTool(name), name).toBe("preview");
     expect(inferTargetSurfaceForTool("create_canvas_nodes")).toBe("generation");
     expect(inferTargetSurfaceForTool("patch_shots")).toBe("storyboard");
     expect(formatCapabilityDiagnosticsSummary([

@@ -12,7 +12,9 @@ import { annotateRetries } from './askback-trajectory.mjs'
 /** 写入类工具（算「工具写对率」的分母）。generate 是请示卡，不是入参写入，不在里面。 */
 export const WRITE_TOOLS = new Set([
   'draft_shots', 'write_node_text', 'arrange_canvas', 'stage_shot', 'make_artifact',
-  'write_script', 'edit_timeline', 'undo', 'delete_from_canvas',
+  'write_script', 'undo', 'delete_from_canvas',
+  'add_clips', 'insert_clips', 'move_clips', 'remove_clips', 'split_clips',
+  'set_clip_properties', 'swap_clip_media', 'set_transitions', 'add_texts', 'update_texts',
 ])
 /** 「第一个写入动作」的候选：写入类 + generate。 */
 const FIRST_WRITE_TOOLS = new Set([...WRITE_TOOLS, 'generate'])

@@ -1,3 +1,4 @@
+import type { SpawnOptions } from 'node:child_process'
 import { EventEmitter } from 'node:events'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -13,17 +14,24 @@ vi.mock('../export/ensureExecutable', () => ({ ensureExecutable: () => undefined
 // The real ffmpeg step is the long await this contract is about: hold it open until the test
 // has replaced the project, then emit a real PNG where ffmpeg would have written it.
 // A spawn `signal` behaves like Node's: abort kills the child, `error` (AbortError) first, then `close`.
-vi.mock('node:child_process', async (importOriginal) => ({ ...await importOriginal<typeof import('node:child_process')>(), spawn: (_bin: string, args: string[], options?: { signal?: AbortSignal }) => {
-  const child = Object.assign(new EventEmitter(), { stderr: new EventEmitter() })
-  mock.finishFfmpeg = () => { fs.writeFileSync(args[args.length - 1], PNG); child.emit('close', 0) }
-  mock.spawnSignal = options?.signal
-  options?.signal?.addEventListener('abort', () => {
-    child.emit('error', Object.assign(new Error('The operation was aborted'), { name: 'AbortError' }))
-    child.emit('close', null)
-  }, { once: true })
-  mock.ffmpegStarted()
-  return child
-} }))
+vi.mock('node:child_process', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:child_process')>()
+  return {
+    ...actual,
+    spawn: (bin: string, args: string[], options?: SpawnOptions) => {
+      if (!args.includes('-update')) return options ? actual.spawn(bin, args, options) : actual.spawn(bin, args)
+      const child = Object.assign(new EventEmitter(), { stderr: new EventEmitter() })
+      mock.finishFfmpeg = () => { fs.writeFileSync(args[args.length - 1], PNG); child.emit('close', 0) }
+      mock.spawnSignal = options?.signal
+      options?.signal?.addEventListener('abort', () => {
+        child.emit('error', Object.assign(new Error('The operation was aborted'), { name: 'AbortError' }))
+        child.emit('close', null)
+      }, { once: true })
+      mock.ffmpegStarted()
+      return child
+    },
+  }
+})
 
 const roots: string[] = []
 function temp(): string { const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-frame-context-')); roots.push(root); return root }

@@ -805,7 +805,7 @@ describe('V4ErrorBar, V4ToolFailureRow & receipt tooltip projection', () => {
           failed: true,
           toolCount: 1,
           retries: 0,
-          label: '已调用 edit_timeline',
+          label: '已调用 move_clips',
           details: [
             {
               index: 1,

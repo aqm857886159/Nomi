@@ -1,7 +1,7 @@
 // 生成范围的事实适配器 + 共用主人的依赖分波（原 dependencyWaves / referenceAncestors 两份测试搬过来，判据原样）。
 import { describe, expect, it } from 'vitest'
-import { waveIndexByNode } from '../../../../electron/shared/agentCapabilities/generationShotScope'
-import { collectUngeneratedReferenceAncestors, planCanvasGenerationScope } from './generationScopeFacts'
+import { narrowGenerationScope, waveIndexByNode } from '../../../../electron/shared/agentCapabilities/generationShotScope'
+import { collectUngeneratedReferenceAncestors, planCanvasGenerationScope, scopeFactsOf } from './generationScopeFacts'
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../model/generationCanvasTypes'
 
 const node = (id: string, withResult = false): GenerationCanvasNode =>
@@ -46,6 +46,45 @@ describe('依赖分波', () => {
     expect(plan.waves).toEqual([['图片']])
     expect(plan.blocked).toEqual([])
     expect(plan.edgesUsed).toEqual([])
+  })
+
+  describe('文字和接着它的一起框', () => {
+    const words = (id: string, more: Partial<GenerationCanvasNode> = {}) => ({ ...node(id), kind: 'text' as const, prompt: '写长一点', ...more }) as GenerationCanvasNode
+    const target = (kind: string) => ({ ...node('下游'), kind }) as GenerationCanvasNode
+
+    it.each(['image', 'video', 'model3d', 'text'])('文字也要写 → 它先写，%s 在后一波', (kind) => {
+      const plan = waves(['下游', '文字'], { nodes: [words('文字'), { ...target(kind), prompt: '要求' } as GenerationCanvasNode], edges: [edge('文字', '下游', 'reference')] })
+      expect(plan.waves).toEqual([['文字'], ['下游']])
+      expect(plan.blocked).toEqual([])
+    })
+
+    it.each([
+      ['什么都没叫它写', { prompt: ' ' }, false],
+      ['写了要求', { prompt: '写长一点' }, true],
+      ['选过续写', { prompt: '', meta: { textGenMode: 'append' } }, true],
+      ['点过扩写', { prompt: '', meta: { textGenPreset: 'expand' } }, true],
+      ['留着一个不认识的预设', { prompt: '', meta: { textGenPreset: 'later-version' } }, false],
+    ] as const)('%s：这一批带不带它', (_label, more, joins) => {
+      const plan = waves(['文字', '图'], { nodes: [words('文字', more as Partial<GenerationCanvasNode>), node('图')], edges: [edge('文字', '图', 'reference')] })
+      expect(plan.rows.map((row) => row.id)).toEqual(joins ? ['文字', '图'] : ['图'])
+      expect(plan.waves).toEqual(joins ? [['文字'], ['图']] : [['图']])
+    })
+
+    it('写好的文字默认不勾，图不等它；勾上了就先重写', () => {
+      const graph = { nodes: [words('文字', { status: 'success' }), node('图')], edges: [edge('文字', '图', 'reference')] }
+      const plan = waves(['文字', '图'], graph)
+      expect(plan.waves).toEqual([['图']])
+      expect(narrowGenerationScope(plan, ['文字', '图'], scopeFactsOf(graph)).waves).toEqual([['文字'], ['图']])
+    })
+
+    it('图 → 看图写描述 → 同一张图：不算绕圈，图先出、再写描述；只用这段描述的另一张图等它', () => {
+      const plan = waves(['图', '描述', '另一张'], {
+        nodes: [node('图'), words('描述', { meta: { textGenPreset: 'describe' } }), node('另一张')],
+        edges: [edge('图', '描述', 'reference'), edge('描述', '图', 'reference'), edge('描述', '另一张', 'reference')],
+      })
+      expect(plan.waves).toEqual([['图'], ['描述'], ['另一张']])
+      expect(plan.blocked).toEqual([])
+    })
   })
 
   it('环检测:循环引用的节点全部拦下,不死循环', () => {

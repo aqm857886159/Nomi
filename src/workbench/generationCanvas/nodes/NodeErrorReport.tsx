@@ -1,4 +1,4 @@
-import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
+import type { GenerationCanvasNode, TextWriting } from '../model/generationCanvasTypes'
 import { confirmAndRunNode } from '../runner/generationRunController'
 import { dismissRecoverableNode, recoverNodeResult } from '../runner/recoverTaskActions'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
@@ -31,6 +31,7 @@ import { useRetiredSuccessor, useSameCapabilityAlternative } from './useSameCapa
 import { productionMetaOf } from '../model/productionMeta'
 import { withProjectAction } from '../../project/projectCanvasReadSurface'
 import { reopenRecoverableNode } from '../runner/recoverTaskActions'
+import { WrittenResult } from './render/TextWriting'
 
 /** 动作既从行内按钮点（带事件，要拦冒泡防选中节点），也从「⋯」菜单点（没有事件）。 */
 type StopEvent = { stopPropagation: () => void }
@@ -62,8 +63,9 @@ export function NodeErrorReport({
   /**
    * 这次运行的记录（节点 runs[0]）。`taskId` 是服务商那边的任务号：画布任务有它，「已提交、没取回」那一类才能回到可找回面板；
    * `id` 是记录号：制作投影写的记录没有任务号，任务住在制作 Run 里（任务中心那一笔）。
+   * `writing` 是文本运行断掉以前写的、没进正文的字。
    */
-  run?: Readonly<{ id?: string; taskId?: string }>
+  run?: Readonly<{ id?: string; taskId?: string; writing?: TextWriting }>
   /** False when the owning node already displays this same failure summary inline. */
   summaryVisible?: boolean
   onRetry?: () => void
@@ -259,6 +261,9 @@ export function NodeErrorReport({
     }))
   }, [meta, report.kind, copy])
 
+  const written = run?.writing?.text.trim()
+  const actionRowRef = React.useRef<HTMLDivElement>(null)
+  const [seeingResult, setSeeingResult] = React.useState(false)
   const toggleRaw = React.useCallback(() => setShowRaw((value) => !value), [])
   const secondaryLabel = secondaryAction
     ? (unknownResult && secondaryAction === 'reconcile' ? t('generationCommon.observability.action.reconcile.main') : narrateErrorActionLabel(secondaryAction, 'secondary', actionLabelParams))
@@ -267,7 +272,16 @@ export function NodeErrorReport({
   const detailGroups: NomiOverflowRowGroup[] = [{
     id: 'failure-details',
     items: [
-      // 次动作排第一：同优先级时靠后的先收，所以它最后才进「⋯」（英文 240 窄卡「Set to image and retry · Switch model」一行放不下）。
+      ...(written ? [{
+        id: 'written',
+        node: (
+          <WorkbenchButton variant="text" size="sm" data-text-see-result aria-expanded={seeingResult} onClick={(event) => { event.stopPropagation(); setSeeingResult((open) => !open) }} className="shrink-0 font-normal">
+            {t('generationCommon.textDocument.seeResult')}
+          </WorkbenchButton>
+        ),
+        menuItem: { label: t('generationCommon.textDocument.seeResult'), onSelect: () => setSeeingResult(true) },
+      }] : []),
+      // 次动作排在最前（有写了一半的字时，「看结果」在它前面）：同优先级时靠后的先收，所以它最后才进「⋯」（英文 240 窄卡「Set to image and retry · Switch model」一行放不下）。
       ...(secondaryAction && secondaryHandler ? [{
         id: 'secondary',
         node: (
@@ -380,7 +394,7 @@ export function NodeErrorReport({
           设计系统唯一的「放不下就收」——`NomiOverflowRow`（量出来放不下才从右往左收进「⋯」，不按卡宽写断点）。
           放得下时与原来一模一样：每颗之间 8px（项自带 pr-1 + 这里 mr-1），「技术详情」靠右（NomiOverflowRow 的 pushToEnd 占位；收起后「⋯」接着靠右）。
           每颗仍是 shrink-0 whitespace-nowrap：窄处整颗收起，不把字劈两半（2026-08-11「换个模/型」）。 */}
-      <div data-board="retired.fail-footer-overflow" className="flex items-center gap-2">
+      <div ref={actionRowRef} data-board="retired.fail-footer-overflow" className="flex items-center gap-2">
         {(() => {
           const PrimaryIcon = FAILURE_ACTION_ICON[primaryAction]
           const label = narrateErrorActionLabel(primaryAction, 'primary', actionLabelParams)
@@ -402,10 +416,11 @@ export function NodeErrorReport({
             groups={detailGroups}
             overflowLabel={t('generationCommon.error.moreActions')}
             overflowButtonClassName="size-6"
-            className="[&>[data-overflow-item=secondary]>*]:mr-1 [&>[data-overflow-item=copy]>*]:mr-1 [&>[data-overflow-item=feedback]>*]:mr-1 [&>[data-overflow-item=technical]]:pr-0"
+            className="[&>[data-overflow-item=written]>*]:mr-1 [&>[data-overflow-item=secondary]>*]:mr-1 [&>[data-overflow-item=copy]>*]:mr-1 [&>[data-overflow-item=feedback]>*]:mr-1 [&>[data-overflow-item=technical]]:pr-0"
           />
         </TooltipProvider>
       </div>
+      {written && seeingResult ? <WrittenResult text={written} anchorRef={actionRowRef} onClose={() => setSeeingResult(false)} /> : null}
     </div>
   )
 }

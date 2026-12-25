@@ -21,7 +21,7 @@ const schemas = {
       },
     },
   },
-  edit_timeline: {
+  export_video: {
     type: 'object', additionalProperties: false,
     properties: { baseRevision: { type: 'string' }, summary: { type: 'string' } },
   },
@@ -41,11 +41,11 @@ test('checks each array element against its own branch, including referenced fie
     ] } } },
     $defs: { transition: { properties: { kind: { enum: ['transition'] }, fromClipId: {}, options: { properties: { duration: {} } } } } },
   }
-  const text = `send({ name: 'edit_timeline', args: { operations: [
+  const text = `send({ name: 'export_video', args: { operations: [
     { kind: 'move', startFrame: 0 },
     { kind: 'transition', fromClipId: 'c', options: { duration: 1, typo: true }, startFrame: 3 },
   ] } })`
-  const result = collectWalkthroughToolArgViolations([{ path: 'probe.mjs', text }], { edit_timeline: schema },
+  const result = collectWalkthroughToolArgViolations([{ path: 'probe.mjs', text }], { export_video: schema },
     (root, ref) => root.$defs[ref.split('/').at(-1)])
   assert.deepEqual(result.violations.map(v => v.key), ['operations[].options.typo', 'operations[].startFrame'])
   assert.equal(result.checked, 9)
@@ -65,7 +65,7 @@ test('阳性 1 · 事故原句：#814 改名后走查还写 modelKey，嵌在 sh
 })
 
 test('阳性 2 · 顶层键改名：revision → baseRevision', () => {
-  const result = run(`call.release({ type: 'tool', name: 'edit_timeline', args: { revision: r, summary: 's' } })`)
+  const result = run(`call.release({ type: 'tool', name: 'export_video', args: { revision: r, summary: 's' } })`)
   assert.equal(result.violations.length, 1)
   assert.equal(result.violations[0].key, 'revision')
 })

@@ -31,6 +31,7 @@ import { MCP_TOOL_RESOLVER } from "../electron/capabilityCore/mcpToolCatalog";
 import {
   collectStructuralFailures, collectVendorCompatibilityFailures, toPublishedJsonSchema,
 } from "../electron/shared/agentCapabilities/modelVisibleJsonSchema";
+import { fieldDescriptionsOf, paramsAreFlat } from "../electron/shared/agentCapabilities/verbDeclaration";
 import { collectStandardSchemaFailures } from "../electron/capabilityCore/modelSchemaStandardCheck";
 import { LANE_MODEL_TOOL_CATALOG, LANE_DEFERRED_TOOL_CATALOG, LANE_NATIVE_TOOL_CATALOG, LANE_TOOL_BUDGET } from "../electron/agentLane/laneToolCatalog";
 import {
@@ -190,6 +191,13 @@ function countFields(schema: Record<string, unknown>): number {
   return Object.keys(properties as Record<string, unknown>).length;
 }
 
+/** 说明够不够厚，数的是模型读到的字：参数没有分支的，字段说明就是「怎么填」，合在一起数。 */
+export function saidAbout({ description, schema }: Pick<ModelVisibleTool, "description" | "schema">): number {
+  const fields: Array<{ pointer: string; text: string }> = [];
+  if (paramsAreFlat(schema)) fieldDescriptionsOf(schema, "", fields);
+  return [description, ...fields.map(({ text }) => text)].reduce((total, text) => total + text.trim().length, 0);
+}
+
 function analyse(tools: readonly ModelVisibleTool[]): Finding[] {
   const findings: Finding[] = [];
 
@@ -219,11 +227,11 @@ function analyse(tools: readonly ModelVisibleTool[]): Finding[] {
       });
     }
 
-    if (tool.description.trim().length < MIN_DESCRIPTION_CHARS) {
+    if (saidAbout(tool) < MIN_DESCRIPTION_CHARS) {
       findings.push({
         rule: "thin-description",
         identity: where,
-        detail: `${where} 的描述只有 ${tool.description.trim().length} 字符`
+        detail: `${where} 的描述只有 ${saidAbout(tool)} 字符`
           + `（门槛 ${MIN_DESCRIPTION_CHARS}）——说清「干什么 / 有什么限制 / 输出会不会被截断」`,
       });
     }
